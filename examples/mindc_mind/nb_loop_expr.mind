@@ -1,0 +1,394 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The loop table of one function, part 6: the facts of each kind of expression.
+//
+// A kind that this part does not know has an effect that is not known, and moves.
+// PART RULE: intrinsics and other parts only.
+
+import nb_loop_form;
+import nb_loop_name;
+import nb_loop_near;
+import nb_loop_rows;
+import nb_loop_value;
+import nb_opt_licm_facts;
+
+pub fn nlx_deep() -> i64 {
+    400
+}
+pub fn nlx_strange(t: i64) -> i64 {
+    nlu_new(t, nlt_b_bad() | nlt_b_effect() | nlt_b_moves(), 0, 0)
+}
+
+// The facts of expression `node`, `d` levels deep. Rows are written on the way.
+pub fn nlx_of(t: i64, node: i64, d: i64) -> i64 {
+    if node == 0 {
+        return nlx_strange(t);
+    }
+    if d > nlx_deep() {
+        return nlx_strange(t);
+    }
+    let r: i64 = nlx_kind(t, node, nbl_f(node, 0), d);
+    let _n: i64 = nlt_set(r, 9, node);
+    r
+}
+
+pub fn nlx_kind(t: i64, node: i64, k: i64, d: i64) -> i64 {
+    if k == 1 {
+        return nlx_int(t, node);
+    }
+    if k == 2 {
+        return nlu_name(t, node);
+    }
+    if k == 3 {
+        return nlx_binop(t, node, d);
+    }
+    if k == 4 {
+        return nlx_call(t, node, d);
+    }
+    if k == 12 {
+        return nlx_of(t, nbl_f(node, 3), d + 1);
+    }
+    if k == 14 {
+        return nlx_neg(t, node, d);
+    }
+    if k == 15 {
+        let a: i64 = nlx_of(t, nbl_f(node, 3), d + 1);
+        return nlu_join(t, node, a, 0, nlx_known(nlt_w(a, 6)), 1, 1);
+    }
+    if k == 16 {
+        return nlx_if(t, node, d);
+    }
+    if k == 24 {
+        return nlu_new(t, 0, 0, 2);
+    }
+    if k == 25 {
+        return nlx_cast(t, node, d);
+    }
+    if k == 34 {
+        return nlu_new(t, 0, 0, 0);
+    }
+    nlx_memory(t, node, k, d)
+}
+
+// A read of memory whose address is not written as a number: `p.x`, `a[i]`, `*p`.
+pub fn nlx_memory(t: i64, node: i64, k: i64, d: i64) -> i64 {
+    let bits: i64 = nlt_b_load() | nlt_b_wild();
+    if k == 17 {
+        return nlx_read(t, node, nlx_of(t, nbl_f(node, 3), d + 1), 0, bits);
+    }
+    if k == 31 {
+        return nlx_read(t, node, nlx_of(t, nbl_f(node, 3), d + 1), 0, bits);
+    }
+    if k == 28 {
+        let a: i64 = nlx_of(t, nbl_f(node, 3), d + 1);
+        let i: i64 = nlx_of(t, nbl_f(node, 4), d + 1);
+        return nlx_read(t, node, a, i, bits | nlt_b_stop());
+    }
+    nlx_strange(t)
+}
+pub fn nlx_read(t: i64, node: i64, a: i64, b: i64, bits: i64) -> i64 {
+    let r: i64 = nlu_join(t, node, a, b, bits, 4, 0);
+    let _a: i64 = nlx_access(t, 0, 8, node, 0, r);
+    r
+}
+
+// One ACCESS row.
+pub fn nlx_access(t: i64, store: i64, bytes: i64, node: i64, form: i64, r: i64) -> i64 {
+    if nlt_t(t, nlt_at_loop()) < 0 {
+        return 0;
+    }
+    if nlt_t(t, nlt_at_mute()) == 1 {
+        return 0;
+    }
+    let row: i64 = nlt_add4(t, nlt_accesses(), nlt_t(t, nlt_at_loop()), store, bytes, node);
+    let _f: i64 = nlt_set(row, 4, form);
+    let _r: i64 = nlt_set(row, 5, r);
+    let lr: i64 = nlt_loop(t, nlt_t(t, nlt_at_loop()));
+    nlt_set(lr, 10, nlt_w(lr, 10) + store)
+}
+
+// An operand of a type that is not known: `==` of two texts reads memory, for example.
+pub fn nlx_known(ty: i64) -> i64 {
+    if ty == 0 {
+        return nlt_b_bad();
+    }
+    0
+}
+
+pub fn nlx_int(t: i64, node: i64) -> i64 {
+    let r: i64 = nlu_new(t, 0, 0, 1);
+    let v: i64 = nlt_lit(nlt_t(t, 0), node);
+    let _f: i64 = nlt_set(r, 5, nlf_number(v));
+    if v < 0 {
+        return r;
+    }
+    let _n: i64 = nlt_set(r, 8, 1);
+    r
+}
+
+pub fn nlx_neg(t: i64, node: i64, d: i64) -> i64 {
+    let a: i64 = nlx_of(t, nbl_f(node, 3), d + 1);
+    let r: i64 = nlu_join(t, node, a, 0, nlx_known(nlt_w(a, 6)), 1, nlt_w(a, 6));
+    if nlt_w(a, 6) == 1 {
+        let _f: i64 = nlt_set(r, 5, nlf_sum(nlt_t(t, 0), nlf_number(0), nlt_w(a, 5), 0 - 1));
+    }
+    r
+}
+
+// ---- operators ----
+pub fn nlx_is_compare(op: i64) -> i64 {
+    if op < 5 {
+        return 0;
+    }
+    if op > 10 {
+        return 0;
+    }
+    1
+}
+pub fn nlx_op_type(op: i64, a: i64, b: i64) -> i64 {
+    if a * b == 0 {
+        return 0;
+    }
+    if nlx_is_compare(op) == 1 {
+        return 1;
+    }
+    if a == 2 {
+        return 2;
+    }
+    nlt_type_join(a, b)
+}
+// A division or a rest can stop, but for a number of the source that is not 0 or -1.
+pub fn nlx_divides(t: i64, op: i64, right: i64, ty: i64) -> i64 {
+    if op == 4 {
+        if ty == 2 {
+            return 0;
+        }
+        return 1 + nlx_safe_divisor(t, right);
+    }
+    if op == 16 {
+        return 1 + nlx_safe_divisor(t, right);
+    }
+    0
+}
+pub fn nlx_safe_divisor(t: i64, right: i64) -> i64 {
+    if nbl_f(right, 0) == 12 {
+        return nlx_safe_divisor(t, nbl_f(right, 3));
+    }
+    if nbl_f(right, 0) != 1 {
+        return 0;
+    }
+    let v: i64 = nlt_lit(nlt_t(t, 0), right);
+    if v == 0 {
+        return 0;
+    }
+    if v == 0 - 1 {
+        return 0;
+    }
+    1
+}
+pub fn nlx_op_weight(op: i64, divides: i64, ty: i64) -> i64 {
+    if divides == 1 {
+        return 20;
+    }
+    if divides == 2 {
+        return 5;
+    }
+    if op == 3 {
+        return 3;
+    }
+    if op == 4 {
+        return 13;
+    }
+    1
+}
+
+pub fn nlx_binop(t: i64, node: i64, d: i64) -> i64 {
+    let op: i64 = nbl_f(node, 6);
+    let a: i64 = nlx_of(t, nbl_f(node, 3), d + 1);
+    let b: i64 = nlx_of(t, nbl_f(node, 4), d + 1);
+    let ty: i64 = nlx_op_type(op, nlt_w(a, 6), nlt_w(b, 6));
+    let divides: i64 = nlx_divides(t, op, nbl_f(node, 4), ty);
+    let stop: i64 = if divides == 1 {
+        nlt_b_stop()
+    } else {
+        0
+    };
+    let r: i64 = nlu_join(t, node, a, b, nlx_known(ty) | stop, nlx_op_weight(op, divides, ty), ty);
+    if ty != 1 {
+        return r;
+    }
+    let _n: i64 = nlt_set(r, 8, nlx_not_negative(op, nlt_w(a, 8), nlt_w(b, 8), divides));
+    if nlt_key_most(nlt_t(t, 0), node) != 0 {
+        return nlx_key(t, node, r, a);
+    }
+    let _f: i64 = nlt_set(r, 5, nlx_op_form(nlt_t(t, 0), op, nlt_w(a, 5), nlt_w(b, 5)));
+    r
+}
+pub fn nlx_op_form(buf: i64, op: i64, a: i64, b: i64) -> i64 {
+    if op == 1 {
+        return nlf_sum(buf, a, b, 1);
+    }
+    if op == 2 {
+        return nlf_sum(buf, a, b, 0 - 1);
+    }
+    if op == 3 {
+        return nlf_product(buf, a, b);
+    }
+    0
+}
+// 1 when the result cannot be negative. A sum or a product can wrap, so it never counts.
+pub fn nlx_not_negative(op: i64, a: i64, b: i64, divides: i64) -> i64 {
+    if op == 11 {
+        return a | b;
+    }
+    if nlx_is_compare(op) == 1 {
+        return 1;
+    }
+    if divides == 2 {
+        return a * b;
+    }
+    0
+}
+
+// A masked index, `e & m` or `e % n` with e that moves, stands for itself from here on: what it
+// is made of is calculated in each round. `a` = the facts of e.
+pub fn nlx_key(t: i64, node: i64, r: i64, a: i64) -> i64 {
+    if nlt_t(t, nlt_at_loop()) < 0 {
+        return r;
+    }
+    if nlt_any(nlt_w(r, 0), nlt_b_counter() | nlt_b_moves()) == 0 {
+        return r;
+    }
+    if nlu_keeps_key(r) == 1 {
+        return r;
+    }
+    let _k: i64 = nlt_set(r, 2, node);
+    let _b: i64 = nlt_set(r, 3, 0);
+    let _w: i64 = nlt_set(r, 4, 0);
+    let _f: i64 = nlt_set(r, 5, nlf_of(0 - node));
+    if nlt_t(t, nlt_at_mute()) == 1 {
+        return r;
+    }
+    let _a: i64 = nlu_left(t, r, a);
+    let _g: i64 = nlt_add4(t, nlt_groups(), nlt_t(t, nlt_at_loop()), node, 1 - nlt_w(r, 8), 0);
+    r
+}
+
+// ---- casts ----
+pub fn nlx_cast(t: i64, node: i64, d: i64) -> i64 {
+    let a: i64 = nlx_of(t, nbl_f(node, 3), d + 1);
+    let from: i64 = nlt_w(a, 6);
+    let to: i64 = nlt_text_type(nlt_t(t, 0), nbl_f(node, 4), nbl_f(node, 5));
+    let r: i64 = nlu_join(t, node, a, 0, nlx_known(from * to), nlx_cast_weight(from, to), to);
+    if from != 1 {
+        return r;
+    }
+    if to != 1 {
+        return r;
+    }
+    let _f: i64 = nlt_set(r, 5, nlt_w(a, 5));
+    let _n: i64 = nlt_set(r, 8, nlt_w(a, 8));
+    r
+}
+pub fn nlx_cast_weight(from: i64, to: i64) -> i64 {
+    if from == to {
+        return 0;
+    }
+    if from == 2 {
+        return 4;
+    }
+    if to == 2 {
+        return 4;
+    }
+    1
+}
+
+// ---- `if` as a value ----
+// Both arms hold one expression. An arm runs in some rounds only.
+pub fn nlx_if(t: i64, node: i64, d: i64) -> i64 {
+    let c: i64 = nlx_of(t, nbl_f(node, 3), d + 1);
+    let each: i64 = nlt_t(t, nlt_at_each());
+    let _e0: i64 = nlt_t_put(t, nlt_at_each(), 0);
+    let a: i64 = nlx_arm(t, nbl_f(node, 4), d);
+    let b: i64 = nlx_arm(t, nbl_f(node, 5), d);
+    let _e1: i64 = nlt_t_put(t, nlt_at_each(), each);
+    let ty: i64 = nlt_type_join(nlt_w(a, 6), nlt_w(b, 6));
+    let r: i64 = nlu_new(t, nlx_known(nlt_w(c, 6)) | nlx_known(ty), 1, ty);
+    let _c: i64 = nlu_take(r, c) + nlu_take(r, a) + nlu_take(r, b);
+    let _l: i64 = nlu_left(t, r, c) + nlu_left(t, r, a) + nlu_left(t, r, b);
+    let _n: i64 = nlt_set(r, 8, nlt_w(a, 8) * nlt_w(b, 8));
+    r
+}
+pub fn nlx_arm(t: i64, blk: i64, d: i64) -> i64 {
+    if blk == 0 {
+        return nlx_strange(t);
+    }
+    if nbl_f(blk, 0) == 16 {
+        return nlx_of(t, blk, d + 1);
+    }
+    if nbl_f(blk, 0) != 10 {
+        return nlx_strange(t);
+    }
+    if nbl_f(blk, 6) != 1 {
+        return nlx_strange(t);
+    }
+    nlx_of(t, __mind_load_i64(nbl_f(blk, 3)), d + 1)
+}
+
+// ---- calls ----
+pub fn nlx_arg(node: i64, i: i64) -> i64 {
+    __mind_load_i64(nbl_f(node, 4) + i * 8)
+}
+pub fn nlx_call(t: i64, node: i64, d: i64) -> i64 {
+    let kind: i64 = nlt_call_kind(t, node);
+    if nbl_f(node, 6) == 1 {
+        if kind > 0 {
+            if kind < 9 {
+                return nlx_load(t, node, kind, d);
+            }
+        }
+        if kind == 32 {
+            return nlx_bits(t, node, d, 1);
+        }
+        if kind == 33 {
+            return nlx_bits(t, node, d, 2);
+        }
+    }
+    nlx_call_other(t, node, d, nlt_call_type(t, node, kind))
+}
+pub fn nlx_bits(t: i64, node: i64, d: i64, ty: i64) -> i64 {
+    let a: i64 = nlx_of(t, nlx_arg(node, 0), d + 1);
+    nlu_join(t, node, a, 0, nlx_known(nlt_w(a, 6)), 1, ty)
+}
+pub fn nlx_load(t: i64, node: i64, bytes: i64, d: i64) -> i64 {
+    let a: i64 = nlx_of(t, nlx_arg(node, 0), d + 1);
+    let bits: i64 = if nlt_w(a, 5) == 0 {
+        nlt_b_load() | nlt_b_wild()
+    } else {
+        nlt_b_load()
+    };
+    let r: i64 = nlu_join(t, node, a, 0, bits, 4, 1);
+    let _a: i64 = nlx_access(t, 0, bytes, nlx_arg(node, 0), nlt_w(a, 5), a);
+    r
+}
+// A call that no part of the table looks into.
+pub fn nlx_call_other(t: i64, node: i64, d: i64, ty: i64) -> i64 {
+    let n: i64 = nbl_f(node, 6);
+    let r: i64 = nlu_new(t, nlt_b_effect(), 20, ty);
+    let parts: i64 = __mind_alloc(n * 8 + 8);
+    let mut i: i64 = 0;
+    while i < n {
+        let a: i64 = nlx_of(t, nlx_arg(node, i), d + 1);
+        __mind_store_i64(parts + i * 8, a);
+        let _t: i64 = nlu_take(r, a);
+        i = i + 1;
+    }
+    let mut j: i64 = 0;
+    while j < n {
+        let _l: i64 = nlu_left(t, r, __mind_load_i64(parts + j * 8));
+        j = j + 1;
+    }
+    r
+}

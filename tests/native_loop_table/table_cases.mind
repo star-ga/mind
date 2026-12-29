@@ -1,0 +1,81 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The cases: `=== NAME`, a program, a line `---`, and the text that its table must give.
+
+import std.string;
+import nb_loop_say;
+import table_program;
+import table_text;
+
+// Runs each case of [a, a + n). Failures go to o, or, with write = 1, the whole file with the
+// text of today. Returns [cases, failed].
+pub fn run_cases(o: i64, a: i64, n: i64, write: i64) -> i64 {
+    let out: i64 = __mind_alloc(16);
+    let mut cases: i64 = 0;
+    let mut failed: i64 = 0;
+    let mut at: i64 = next_line(a, 0, n, "=== ");
+    while at < n {
+        let next: i64 = next_line(a, at + 1, n, "=== ");
+        let from: i64 = line_end(a, at, n) + 1;
+        let split: i64 = next_line(a, from, next, "---");
+        let want: i64 = line_end(a, split, next) + 1;
+        let got: i64 = nly_new();
+        say_program(got, padded(a + from, split - from), split - from, say_rows());
+        let same: i64 = text_is(got, a + want, next - want);
+        if write == 1 {
+            put_raw(o, a + at, split - at);
+            nly_text(o, "---\n");
+            put_raw(o, __mind_load_i64(got), __mind_load_i64(got + 8))
+        }
+        if same == 0 {
+            failed = failed + 1;
+            if write == 0 {
+                put_raw(o, a + at, from - at);
+                put_raw(o, __mind_load_i64(got), __mind_load_i64(got + 8))
+            }
+        }
+        cases = cases + 1;
+        at = next;
+    }
+    __mind_store_i64(out, cases);
+    __mind_store_i64(out + 8, failed);
+    out
+}
+
+// A program with `count` loops, each around another one: count / 2 functions.
+pub fn many_loops(count: i64) -> i64 {
+    let o: i64 = nly_new();
+    let mut i: i64 = 0;
+    while i < count / 2 {
+        nly_text(o, "fn f");
+        nly_number(o, i);
+        nly_text(o, "(at: i64, w: i64, h: i64) {\n    for x in 0..w {\n        for y in 0..h {\n");
+        nly_text(o, "            let v = ((y as f64) * 64.0 / 37.0) as i64;\n");
+        nly_text(o, "            __mind_store_i8(at + y * w + x, v);\n        }\n    }\n}\n");
+        i = i + 1;
+    }
+    o
+}
+// The same number of loops, one behind the other, in one function.
+pub fn loops_in_a_row(count: i64) -> i64 {
+    let o: i64 = nly_new();
+    nly_text(o, "fn f(at: i64, n: i64) {\n");
+    let mut i: i64 = 0;
+    while i < count {
+        nly_text(o, "    for i in 0..n { let k = i & 63; __mind_store_i8(at + i, k); }\n");
+        i = i + 1;
+    }
+    nly_text(o, "}\n");
+    o
+}
+// 1 when the table of program p has `count` loops.
+pub fn has_loops(p: i64, count: i64) -> i64 {
+    let n: i64 = __mind_load_i64(p + 8);
+    let r: i64 = say_program(nly_new(), padded(__mind_load_i64(p), n), n, say_decisions());
+    if __mind_load_i64(r + 8) == count {
+        return 1;
+    }
+    0
+}

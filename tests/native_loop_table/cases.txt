@@ -1,0 +1,996 @@
+=== a range around a range: a value of the inner counter is kept
+fn run(at: i64, w: i64, h: i64) {
+    for x in 0..w { for y in 0..h {
+        let v = ((y as f64) * 64.0 / 37.0) as i64;
+        __mind_store_i8(at + y * w + x, v);
+    } }
+}
+---
+loop run 1 in 0 range x from 0 to w inner
+  moves x
+  moves y
+loop run 2 in 1 range y from 0 to h
+  moves y
+  store 1 at + #*w + x
+  value of the counter, weight 24 each kept `y as f64) * 64.0 / 37.0) as i64`
+  value of the counter, weight 4 each too_cheap `at + y * w`
+  value of the counter, weight 5 each changes_in_outer_loop `at + y * w + x`
+run	1	R	never	no_check	-
+run	1	B	never	no_outer_loop	-
+run	1	C	never	no_value	-
+run	2	R	never	no_check	-
+run	2	B	fires	-	rounds
+run	2	C	never	no_value	-
+=== a while of the program with the same look is no range: its body changes the counter
+fn run(at: i64, w: i64, h: i64) {
+    for x in 0..w {
+        let mut y = 0;
+        while y < h {
+            let v = ((y as f64) * 64.0 / 37.0) as i64;
+            __mind_store_i8(at + y * w + x, v);
+            if v == 20 { y = y + x; }
+            y = y + 1;
+        }
+    }
+}
+---
+loop run 1 in 0 range x from 0 to w inner
+  moves x
+  moves y
+loop run 2 in 1
+  moves y
+  store 1 ?
+run	1	R	never	no_check	-
+run	1	B	never	no_outer_loop	-
+run	1	C	never	no_value	-
+run	2	R	never	no_range	-
+run	2	B	never	no_range	-
+run	2	C	never	no_range	-
+=== a while of the program is no range, also when it could be one
+fn run(at: i64, n: i64, g: f64) {
+    let mut i = 0;
+    while i < n {
+        if i < 0 || i + 1 > n { assert(false); }
+        let k = i & 63;
+        __mind_store_i8(at + 64 + i, ((__mind_load_i8(at + k) as f64) * g / 3.0) as i64);
+        i = i + 1;
+    }
+}
+---
+loop run 1 in 0
+  moves i
+  chain i + `1` type 1 each
+  check `i < 0 || i + 1 > n`
+  load 1 at + @
+  store 1 ?
+  index `i & 63` values 1
+  value of an index to 63, weight 29 each load no_known_range `__mind_load_i8(at + k) as f64) * g / 3.0) as i64`
+run	1	R	never	no_range	-
+run	1	B	never	no_range	-
+run	1	C	never	no_range	-
+=== the outer loop is a while of the program
+fn run(at: i64, w: i64, h: i64) {
+    let mut x = 0;
+    while x < w {
+        for y in 0..h { __mind_store_i8(at + y * w + x, ((y as f64) * 64.0 / 37.0) as i64); }
+        x = x + 1;
+    }
+}
+---
+loop run 1 in 0 inner
+  moves x
+  moves y
+  chain x + `1` type 1 each
+loop run 2 in 1 range y from 0 to h
+  moves y
+  store 1 at + #*w + x
+  value of the counter, weight 4 each too_cheap `at + y * w`
+  value of the counter, weight 5 each changes_in_outer_loop `at + y * w + x`
+  value of the counter, weight 24 each kept `y as f64) * 64.0 / 37.0) as i64`
+run	1	R	never	no_range	-
+run	1	B	never	no_range	-
+run	1	C	never	no_range	-
+run	2	R	never	no_check	-
+run	2	B	never	no_range	-
+run	2	C	never	no_value	-
+=== the body writes the variable of a for: the rounds stay, the variable moves
+fn run(at: i64, w: i64, h: i64) {
+    for x in 0..w { for y in 0..h {
+        if x == 3 { y = y + 1; }
+        let v = ((y as f64) * 64.0 / 37.0) as i64;
+        __mind_store_i8(at + x, v);
+    } }
+}
+---
+loop run 1 in 0 range x from 0 to w inner
+  moves x
+  moves for y
+  moves y
+loop run 2 in 1 range for y from 0 to h
+  moves y
+  moves for y
+  store 1 at + x
+run	1	R	never	no_check	-
+run	1	B	never	no_outer_loop	-
+run	1	C	never	no_value	-
+run	2	R	never	no_check	-
+run	2	B	never	no_value	-
+run	2	C	never	no_value	-
+=== a for in a for with the same variable
+fn run(at: i64, w: i64, h: i64) {
+    for i in 0..w { for i in 0..h {
+        __mind_store_i8(at + i, ((i as f64) * 64.0 / 37.0) as i64);
+    } }
+}
+---
+loop run 1 in 0 inner
+  moves for i
+  moves i
+loop run 2 in 1 range for i from 0 to h
+  moves for i
+  store 1 at + #
+  value of the counter, weight 1 each too_cheap `at + i`
+  value of the counter, weight 24 each kept `i as f64) * 64.0 / 37.0) as i64`
+run	1	R	never	no_range	-
+run	1	B	never	no_range	-
+run	1	C	never	no_range	-
+run	2	R	never	no_check	-
+run	2	B	never	no_range	-
+run	2	C	never	no_value	-
+=== a continue in the body, and an end that is no plain name
+fn run(at: i64, w: i64, h: i64, top: i64) {
+    for x in 0..w { for y in top..h - 1 {
+        let v = ((y as f64) * 64.0 / 37.0) as i64;
+        if v == x { continue; }
+        let late = ((y as f64) * 65.0 / 37.0) as i64;
+        __mind_store_i8(at + y * w + x, v + late);
+    } }
+}
+---
+loop run 1 in 0 range x from 0 to w inner
+  moves for y
+  moves x
+loop run 2 in 1 range for y from top to h + -1 continue
+  moves for y
+  store 1 at + #*w + x
+  value of the counter, weight 24 each kept `y as f64) * 64.0 / 37.0) as i64`
+  value of the counter, weight 1 each changes_in_outer_loop `v == x`
+  value of the counter, weight 24 not_in_each_round `y as f64) * 65.0 / 37.0) as i64`
+  value of the counter, weight 4 not_in_each_round `at + y * w`
+  value of the counter, weight 5 changes_in_outer_loop `at + y * w + x`
+  value of the counter, weight 1 not_in_each_round `v + late`
+run	1	R	never	no_check	-
+run	1	B	never	no_outer_loop	-
+run	1	C	never	no_value	-
+run	2	R	never	no_check	-
+run	2	B	fires	-	rounds
+run	2	C	never	no_value	-
+=== a name of the value is assigned behind it in the inner loop
+fn run(at: i64, w: i64, h: i64) {
+    let mut size = 7;
+    for x in 0..w { for y in 0..h {
+        let v = ((y as f64) * 64.0 / (size as f64)) as i64;
+        __mind_store_i8(at + y, v);
+        size = size + 1;
+    } }
+}
+---
+loop run 1 in 0 range x from 0 to w inner
+  moves size
+  moves y
+  moves x
+loop run 2 in 1 range y from 0 to h
+  moves size
+  moves y
+  chain size + `1` type 1 each
+  store 1 at + #
+  value of the counter, weight 7 each too_cheap `y as f64) * 64.0`
+  value of the counter, weight 1 each too_cheap `at + y`
+run	1	R	never	no_check	-
+run	1	B	never	no_outer_loop	-
+run	1	C	never	no_value	-
+run	2	R	never	no_check	-
+run	2	B	never	too_cheap	-
+run	2	C	never	no_value	-
+=== a name of the value is bound again behind it in the loop
+fn run(at: i64, w: i64, h: i64, size: i64) {
+    for x in 0..w { for y in 0..h {
+        let v = ((y as f64) * 64.0 / (size as f64)) as i64;
+        let size = x;
+        __mind_store_i8(at + size, v);
+    } }
+}
+---
+loop run 1 in 0 range x from 0 to w inner
+  moves y
+  moves x
+loop run 2 in 1 range y from 0 to h
+  moves y
+  store 1 at + x
+  value of the counter, weight 7 each too_cheap `y as f64) * 64.0`
+run	1	R	never	no_check	-
+run	1	B	never	no_outer_loop	-
+run	1	C	never	no_value	-
+run	2	R	never	no_check	-
+run	2	B	never	too_cheap	-
+run	2	C	never	no_value	-
+=== the address of a name of the value is taken
+fn grow(p: i64) -> i64 { *p = 9; return 0; }
+fn run(at: i64, w: i64, h: i64) {
+    let mut size = 7;
+    let p = &size;
+    for x in 0..w { for y in 0..h {
+        let v = ((y as f64) * 64.0 / (size as f64)) as i64;
+        let q = grow(p);
+        __mind_store_i8(at + y, v);
+    } }
+}
+---
+loop run 1 in 0 range x from 0 to w effect inner
+  moves x
+  moves y
+loop run 2 in 1 range y from 0 to h effect
+  moves y
+  store 1 at + #
+  value of the counter, weight 7 each too_cheap `y as f64) * 64.0`
+  value of the counter, weight 1 each too_cheap `at + y`
+run	1	R	never	no_check	-
+run	1	B	never	no_outer_loop	-
+run	1	C	never	no_value	-
+run	2	R	never	no_check	-
+run	2	B	never	too_cheap	-
+run	2	C	never	no_value	-
+=== a value with a stop is kept in its own round, and says that it can stop
+fn run(at: i64, w: i64, h: i64, d: i64) {
+    for x in 0..w { for y in 0..h {
+        __mind_store_i8(at + y, 100000 / (y - d));
+        __mind_store_i8(at + y, (y * 7 * 5 * 3 * 9) / 6 % 5);
+    } }
+}
+---
+loop run 1 in 0 range x from 0 to w inner
+  moves x
+  moves y
+loop run 2 in 1 range y from 0 to h
+  moves y
+  store 1 at + #
+  store 1 at + #
+  index `y * 7 * 5 * 3 * 9) / 6 % 5` sign values 0
+  value of the counter, weight 1 each too_cheap `at + y`
+  value of the counter, weight 21 each stop kept `100000 / (y - d`
+  value of the counter, weight 1 each too_cheap `at + y`
+  value of the counter, weight 22 each kept `y * 7 * 5 * 3 * 9) / 6 % 5`
+run	1	R	never	no_check	-
+run	1	B	never	no_outer_loop	-
+run	1	C	never	no_value	-
+run	2	R	never	no_check	-
+run	2	B	fires	-	rounds
+run	2	C	never	no_value	-
+=== a value in an arm and on the right of || is not in each round
+fn run(at: i64, w: i64, h: i64, d: i64) {
+    for x in 0..w { for y in 0..h {
+        let a = if x > 3 { 100000 / (y - d) } else { 0 };
+        if x == 1 || 100000 / (y - d) > 5 { __mind_store_i8(at + y, a); }
+    } }
+}
+---
+loop run 1 in 0 range x from 0 to w inner
+  moves x
+  moves y
+loop run 2 in 1 range y from 0 to h
+  moves y
+  store 1 at + #
+  value of the counter, weight 21 stop not_in_each_round `100000 / (y - d`
+  value of the counter, weight 23 each stop changes_in_outer_loop `if x > 3 { 100000 / (y - d) } else { 0 }`
+  value of the counter, weight 23 stop not_in_each_round `x == 1 || 100000 / (y - d) > 5`
+  value of the counter, weight 25 each stop changes_in_outer_loop `x == 1 || 100000 / (y - d) > 5`
+  value of the counter, weight 1 not_in_each_round `at + y`
+run	1	R	never	no_check	-
+run	1	B	never	no_outer_loop	-
+run	1	C	never	no_value	-
+run	2	R	never	no_check	-
+run	2	B	never	changes_in_outer_loop	-
+run	2	C	never	no_value	-
+=== the function reaches itself through another one
+fn next(at: i64, w: i64) -> i64 { if w > 0 { run(at, w - 1, 5); } return 0; }
+fn run(at: i64, w: i64, h: i64) {
+    for x in 0..w { for y in 0..h {
+        let k = y & 7;
+        __mind_store_i8(at + y, ((y as f64) * 64.0 / 37.0) as i64 + k * k * k * k * k * k);
+    } }
+    let n = next(at, w);
+}
+---
+loop run 1 in 0 range x from 0 to w inner
+  moves x
+  moves y
+loop run 2 in 1 range y from 0 to h
+  moves y
+  store 1 at + #
+  index `y & 7` values 2
+  value of the counter, weight 1 each too_cheap `y & 7`
+  value of the counter, weight 1 each too_cheap `at + y`
+  value of an index to 7, weight 15 each kept `k * k * k * k * k * k`
+  value of the counter, weight 40 each kept `y as f64) * 64.0 / 37.0) as i64 + k * k * k * k * k * k`
+  value of an index to 7, weight 40 each changes_in_loop `y as f64) * 64.0 / 37.0) as i64 + k * k * k * k * k * k`
+run	1	R	never	no_check	-
+run	1	B	never	calls_itself	-
+run	1	C	never	calls_itself	-
+run	2	R	never	no_check	-
+run	2	B	never	calls_itself	-
+run	2	C	never	calls_itself	-
+=== a marked function
+// marked: run
+fn run(at: i64, w: i64, h: i64) {
+    for x in 0..w { for y in 0..h {
+        if y < 0 || y + 1 > h { assert(false); }
+        __mind_store_i8(at + y, ((y as f64) * 64.0 / 37.0) as i64);
+    } }
+}
+---
+loop run 1 in 0 range x from 0 to w inner
+  moves x
+  moves y
+loop run 2 in 1 range y from 0 to h
+  moves y
+  check `y < 0 || y + 1 > h` form
+  store 1 at + #
+  value of the counter, weight 5 each too_cheap `y < 0 || y + 1 > h`
+  value of the counter, weight 1 each too_cheap `at + y`
+  value of the counter, weight 24 each kept `y as f64) * 64.0 / 37.0) as i64`
+run	1	R	never	marked_function	-
+run	1	B	never	marked_function	-
+run	1	C	never	marked_function	-
+run	2	R	never	marked_function	-
+run	2	B	never	marked_function	-
+run	2	C	never	marked_function	-
+=== a kind that is not known: a method
+fn run(at: i64, w: i64, h: i64, v: Vec) {
+    for x in 0..w { for y in 0..h {
+        __mind_store_i8(at + y, ((y as f64) * 64.0 / 37.0) as i64);
+    } }
+    v.push(w);
+}
+---
+loop run 1 in 0 range x from 0 to w inner
+  moves x
+  moves y
+loop run 2 in 1 range y from 0 to h
+  moves y
+  store 1 at + #
+  value of the counter, weight 1 each too_cheap `at + y`
+  value of the counter, weight 24 each kept `y as f64) * 64.0 / 37.0) as i64`
+run	1	R	never	unknown_kind	-
+run	1	B	never	unknown_kind	-
+run	1	C	never	unknown_kind	-
+run	2	R	never	unknown_kind	-
+run	2	B	never	unknown_kind	-
+run	2	C	never	unknown_kind	-
+=== chains: a fixed step, a step that changes, two writes, a step out of memory
+fn run(at: i64, n: i64, st: i64) -> i64 {
+    let mut a = 0; let mut b = 0; let mut c = 0; let mut d = 0; let mut e = 0.5; let mut s = st;
+    for i in 0..n {
+        a = a + st * 2;
+        b = b + s;
+        c = c + 1; c = c + 2;
+        d = d + __mind_load_i8(at + i);
+        if i > 5 { e = 0.25 + e; }
+        s = s + i;
+    }
+    return a + b + c + d + (e as i64) + s;
+}
+---
+loop run 1 in 0 range i from 0 to n
+  moves d
+  moves e
+  moves a
+  moves b
+  moves c
+  moves i
+  moves s
+  chain a + `st * 2` type 1 each
+  chain e + `0.25` type 2
+  load 1 at + #
+  value of the counter, weight 5 each load reads_memory `__mind_load_i8(at + i)`
+  value of the counter, weight 1 each too_cheap `i > 5`
+run	1	R	never	no_check	-
+run	1	B	never	no_outer_loop	-
+run	1	C	never	no_mask	-
+=== the store meets the source of the value: the same bytes
+fn run(t: i64, n: i64, g: f64) {
+    for i in 0..n {
+        let k = i & 63;
+        __mind_store_i8(t + 63, ((__mind_load_i8(t + k) as f64) * g / 3.0) as i64);
+    }
+}
+---
+loop run 1 in 0 range i from 0 to n
+  moves i
+  load 1 t + @
+  store 1 t + 63
+  index `i & 63` values 1
+  value of the counter, weight 1 each too_cheap `i & 63`
+  value of the counter, weight 29 each load reads_memory `__mind_load_i8(t + k) as f64) * g / 3.0) as i64`
+  value of an index to 63, weight 29 each load blocks_meet `__mind_load_i8(t + k) as f64) * g / 3.0) as i64`
+run	1	R	never	no_check	-
+run	1	B	never	no_outer_loop	-
+run	1	C	never	blocks_meet	-
+=== the store is one byte behind the source of the value
+fn run(t: i64, n: i64, g: f64) {
+    for i in 0..n {
+        let k = i & 63;
+        __mind_store_i8(t + 64, ((__mind_load_i8(t + k) as f64) * g / 3.0) as i64);
+    }
+}
+---
+loop run 1 in 0 range i from 0 to n
+  moves i
+  load 1 t + @
+  store 1 t + 64
+  index `i & 63` values 1
+  value of the counter, weight 1 each too_cheap `i & 63`
+  value of the counter, weight 29 each load reads_memory `__mind_load_i8(t + k) as f64) * g / 3.0) as i64`
+  value of an index to 63, weight 29 each load kept `__mind_load_i8(t + k) as f64) * g / 3.0) as i64`
+run	1	R	never	no_check	-
+run	1	B	never	no_outer_loop	-
+run	1	C	fires	-	rounds
+=== the store is one byte before the source, and eight bytes wide
+fn run(t: i64, n: i64, g: f64) {
+    for i in 0..n {
+        let k = i & 63;
+        __mind_store_i64(t + 1, ((__mind_load_i8(t + 8 + k) as f64) * g / 3.0) as i64);
+    }
+}
+---
+loop run 1 in 0 range i from 0 to n
+  moves i
+  load 1 t + 8 + @
+  store 8 t + 1
+  index `i & 63` values 1
+  value of the counter, weight 1 each too_cheap `i & 63`
+  value of the counter, weight 30 each load reads_memory `__mind_load_i8(t + 8 + k) as f64) * g / 3.0) as i64`
+  value of an index to 63, weight 30 each load blocks_meet `__mind_load_i8(t + 8 + k) as f64) * g / 3.0) as i64`
+run	1	R	never	no_check	-
+run	1	B	never	no_outer_loop	-
+run	1	C	never	blocks_meet	-
+=== the store walks into the source: the ends are numbers
+fn run(t: i64, g: f64) {
+    for i in 0..100 {
+        let k = i & 63;
+        __mind_store_i8(t + 163 - i, ((__mind_load_i8(t + k) as f64) * g / 3.0) as i64);
+    }
+    for i in 0..101 {
+        let k = i & 63;
+        __mind_store_i8(t + 163 - i, ((__mind_load_i8(t + k) as f64) * g / 3.0) as i64);
+    }
+}
+---
+loop run 1 in 0 range i from 0 to 100
+  moves i
+  load 1 t + @
+  store 1 t + 163 + -1*#
+  index `i & 63` values 1
+  value of the counter, weight 1 each too_cheap `i & 63`
+  value of the counter, weight 2 each too_cheap `t + 163 - i`
+  value of the counter, weight 29 each load reads_memory `__mind_load_i8(t + k) as f64) * g / 3.0) as i64`
+  value of an index to 63, weight 29 each load kept `__mind_load_i8(t + k) as f64) * g / 3.0) as i64`
+loop run 2 in 0 range i from 0 to 101
+  moves i
+  load 1 t + @
+  store 1 t + 163 + -1*#
+  index `i & 63` values 1
+  value of the counter, weight 1 each too_cheap `i & 63`
+  value of the counter, weight 2 each too_cheap `t + 163 - i`
+  value of the counter, weight 29 each load reads_memory `__mind_load_i8(t + k) as f64) * g / 3.0) as i64`
+  value of an index to 63, weight 29 each load blocks_meet `__mind_load_i8(t + k) as f64) * g / 3.0) as i64`
+run	1	R	never	no_check	-
+run	1	B	never	no_outer_loop	-
+run	1	C	fires	-	rounds
+run	2	R	never	no_check	-
+run	2	B	never	no_outer_loop	-
+run	2	C	never	blocks_meet	-
+=== the store has another base: the program tests both ranges
+fn run(t: i64, out: i64, n: i64, g: f64) {
+    for i in 0..n {
+        let k = i & 63;
+        __mind_store_i8(out + i, ((__mind_load_i8(t + k) as f64) * g / 3.0) as i64);
+    }
+}
+---
+loop run 1 in 0 range i from 0 to n
+  moves i
+  load 1 t + @
+  store 1 out + #
+  index `i & 63` values 1
+  value of the counter, weight 1 each too_cheap `i & 63`
+  value of the counter, weight 1 each too_cheap `out + i`
+  value of the counter, weight 29 each load reads_memory `__mind_load_i8(t + k) as f64) * g / 3.0) as i64`
+  value of an index to 63, weight 29 each load kept `__mind_load_i8(t + k) as f64) * g / 3.0) as i64`
+run	1	R	never	no_check	-
+run	1	B	never	no_outer_loop	-
+run	1	C	fires	-	rounds blocks_meet
+=== the store has an address with no form
+fn run(t: i64, out: i64, n: i64, g: f64) {
+    for i in 0..n {
+        let k = i & 63;
+        __mind_store_i8(out + i / 3, ((__mind_load_i8(t + k) as f64) * g / 3.0) as i64);
+    }
+}
+---
+loop run 1 in 0 range i from 0 to n
+  moves i
+  load 1 t + @
+  store 1 ?
+  index `i & 63` values 1
+  value of the counter, weight 1 each too_cheap `i & 63`
+  value of the counter, weight 6 each too_cheap `out + i / 3`
+  value of the counter, weight 29 each load reads_memory `__mind_load_i8(t + k) as f64) * g / 3.0) as i64`
+  value of an index to 63, weight 29 each load no_known_range `__mind_load_i8(t + k) as f64) * g / 3.0) as i64`
+run	1	R	never	no_check	-
+run	1	B	never	no_outer_loop	-
+run	1	C	never	no_known_range	-
+=== the store stands in an inner loop
+fn run(t: i64, out: i64, n: i64, g: f64) {
+    for i in 0..n {
+        let k = i & 63;
+        let v = ((__mind_load_i8(t + k) as f64) * g / 3.0) as i64;
+        for j in 0..4 { __mind_store_i8(out + j, v); }
+    }
+}
+---
+loop run 1 in 0 range i from 0 to n inner
+  moves i
+  moves j
+  load 1 t + @
+  index `i & 63` values 1
+  value of the counter, weight 1 each too_cheap `i & 63`
+  value of the counter, weight 29 each load reads_memory `__mind_load_i8(t + k) as f64) * g / 3.0) as i64`
+  value of an index to 63, weight 29 each load no_known_range `__mind_load_i8(t + k) as f64) * g / 3.0) as i64`
+loop run 2 in 1 range j from 0 to 4
+  moves j
+  store 1 out + #
+  value of the counter, weight 1 each too_cheap `out + j`
+run	1	R	never	no_check	-
+run	1	B	never	no_outer_loop	-
+run	1	C	never	no_known_range	-
+run	2	R	never	no_check	-
+run	2	B	never	too_cheap	-
+run	2	C	never	no_value	-
+=== stores into a list, a record and through an address
+struct P { x: i64 }
+fn run(t: i64, n: i64, g: f64, p: P, r: i64) {
+    let mut a = [0, 0];
+    for i in 0..n { let k = i & 63; a[1] = ((__mind_load_i8(t + k) as f64) * g / 3.0) as i64; }
+    for i in 0..n { let k = i & 63; p.x = ((__mind_load_i8(t + k) as f64) * g / 3.0) as i64; }
+    for i in 0..n { let k = i & 63; *r = ((__mind_load_i8(t + k) as f64) * g / 3.0) as i64; }
+}
+---
+loop run 1 in 0 range i from 0 to n
+  moves i
+  load 1 t + @
+  store 8 ?
+  index `i & 63` values 1
+  value of the counter, weight 1 each too_cheap `i & 63`
+  value of the counter, weight 29 each load reads_memory `__mind_load_i8(t + k) as f64) * g / 3.0) as i64`
+  value of an index to 63, weight 29 each load no_known_range `__mind_load_i8(t + k) as f64) * g / 3.0) as i64`
+loop run 2 in 0 range i from 0 to n
+  moves i
+  load 1 t + @
+  store 8 ?
+  index `i & 63` values 1
+  value of the counter, weight 1 each too_cheap `i & 63`
+  value of the counter, weight 29 each load reads_memory `__mind_load_i8(t + k) as f64) * g / 3.0) as i64`
+  value of an index to 63, weight 29 each load no_known_range `__mind_load_i8(t + k) as f64) * g / 3.0) as i64`
+loop run 3 in 0 range i from 0 to n
+  moves i
+  load 1 t + @
+  store 8 ?
+  index `i & 63` values 1
+  value of the counter, weight 1 each too_cheap `i & 63`
+  value of the counter, weight 29 each load reads_memory `__mind_load_i8(t + k) as f64) * g / 3.0) as i64`
+  value of an index to 63, weight 29 each load no_known_range `__mind_load_i8(t + k) as f64) * g / 3.0) as i64`
+run	1	R	never	no_check	-
+run	1	B	never	no_outer_loop	-
+run	1	C	never	no_known_range	-
+run	2	R	never	no_check	-
+run	2	B	never	no_outer_loop	-
+run	2	C	never	no_known_range	-
+run	3	R	never	no_check	-
+run	3	B	never	no_outer_loop	-
+run	3	C	never	no_known_range	-
+=== a call in the loop can store or free the source, a value with no load does not mind
+fn other(t: i64) -> i64 { __mind_store_i8(t, 3); return 0; }
+fn run(t: i64, n: i64, g: f64) -> i64 {
+    let mut s = 0;
+    for i in 0..n { let k = i & 63; s = s ^ ((__mind_load_i8(t + k) as f64) * g / 3.0) as i64; let q = other(t); }
+    for i in 0..n { let k = i & 63; s = s ^ ((__mind_load_i8(t + k) as f64) * g / 3.0) as i64; __mind_free(t); }
+    for i in 0..n { let k = i & 63; s = s ^ ((k as f64) * g / 3.0) as i64; let q = other(t); }
+    return s;
+}
+---
+loop run 1 in 0 range i from 0 to n effect
+  moves s
+  moves i
+  load 1 t + @
+  index `i & 63` values 2
+  value of the counter, weight 1 each too_cheap `i & 63`
+  value of the counter, weight 29 each load reads_memory `__mind_load_i8(t + k) as f64) * g / 3.0) as i64`
+  value of an index to 63, weight 29 each load effect_of_call `__mind_load_i8(t + k) as f64) * g / 3.0) as i64`
+  value of an index to 63, weight 30 each load changes_in_loop `s ^ ((__mind_load_i8(t + k) as f64) * g / 3.0) as i64`
+loop run 2 in 0 range i from 0 to n effect
+  moves s
+  moves i
+  load 1 t + @
+  index `i & 63` values 2
+  value of the counter, weight 1 each too_cheap `i & 63`
+  value of the counter, weight 29 each load reads_memory `__mind_load_i8(t + k) as f64) * g / 3.0) as i64`
+  value of an index to 63, weight 29 each load effect_of_call `__mind_load_i8(t + k) as f64) * g / 3.0) as i64`
+  value of an index to 63, weight 30 each load changes_in_loop `s ^ ((__mind_load_i8(t + k) as f64) * g / 3.0) as i64`
+loop run 3 in 0 range i from 0 to n effect
+  moves s
+  moves i
+  index `i & 63` values 2
+  value of the counter, weight 1 each too_cheap `i & 63`
+  value of the counter, weight 24 each kept `k as f64) * g / 3.0) as i64`
+  value of an index to 63, weight 24 each kept `k as f64) * g / 3.0) as i64`
+  value of an index to 63, weight 25 each changes_in_loop `s ^ ((k as f64) * g / 3.0) as i64`
+run	1	R	never	no_check	-
+run	1	B	never	no_outer_loop	-
+run	1	C	never	effect_of_call	-
+run	2	R	never	no_check	-
+run	2	B	never	no_outer_loop	-
+run	2	C	never	effect_of_call	-
+run	3	R	never	no_check	-
+run	3	B	never	no_outer_loop	-
+run	3	C	fires	-	rounds
+=== a function of the program with the name of a load or of the stop is no load and no stop
+fn __mind_load_i8(a: i64) -> i64 { return a; }
+fn assert(a: i64) -> i64 { return a; }
+fn run(t: i64, n: i64, g: f64) -> i64 {
+    let mut s = 0;
+    for i in 0..n {
+        if i < 0 || i + 1 > n { assert(false); }
+        let k = i & 63; s = s ^ ((__mind_load_i8(t + k) as f64) * g / 3.0) as i64;
+    }
+    return s;
+}
+---
+loop run 1 in 0 range i from 0 to n effect
+  moves s
+  moves i
+  index `i & 63` values 2
+  value of the counter, weight 5 each too_cheap `i < 0 || i + 1 > n`
+  value of the counter, weight 1 each too_cheap `i & 63`
+  value of the counter, weight 45 each effect_of_call `__mind_load_i8(t + k) as f64) * g / 3.0) as i64`
+  value of an index to 63, weight 45 each effect_of_call `__mind_load_i8(t + k) as f64) * g / 3.0) as i64`
+  value of an index to 63, weight 46 each changes_in_loop `s ^ ((__mind_load_i8(t + k) as f64) * g / 3.0) as i64`
+run	1	R	never	no_check	-
+run	1	B	never	no_outer_loop	-
+run	1	C	never	effect_of_call	-
+=== masks: 255 and 256 entries, too many, by a name, a sign, a rest that has none
+fn run(n: i64, m: i64, g: f64) -> i64 {
+    let mut s = 0;
+    for i in 0..n { let k = (s * 3) & 255; s = s ^ ((k as f64) * g / 3.0) as i64; }
+    for i in 0..n { let k = (s * 3) & 256; s = s ^ ((k as f64) * g / 3.0) as i64; }
+    for i in 0..n { let k = (s * 3) & m; s = s ^ ((k as f64) * g / 3.0) as i64; }
+    for i in 0..n { let k = (s * 3) % 256; s = s ^ ((k as f64) * g / 3.0) as i64; }
+    for i in 0..n { let k = i % 256; s = s ^ ((k as f64) * g / 3.0) as i64; }
+    for i in m..n { let k = i % 256; s = s ^ ((k as f64) * g / 3.0) as i64; }
+    for i in 0..n { let k = 15 & s; s = s ^ ((k as f64) * g / 3.0) as i64; }
+    return s;
+}
+---
+loop run 1 in 0 range i from 0 to n
+  moves s
+  moves i
+  index `s * 3) & 255` values 2
+  value of an index to 255, weight 24 each kept `k as f64) * g / 3.0) as i64`
+  value of an index to 255, weight 25 each changes_in_loop `s ^ ((k as f64) * g / 3.0) as i64`
+loop run 2 in 0 range i from 0 to n
+  moves s
+  moves i
+loop run 3 in 0 range i from 0 to n
+  moves s
+  moves i
+loop run 4 in 0 range i from 0 to n
+  moves s
+  moves i
+  index `s * 3) % 256` sign values 2
+  value of an index to 255, weight 24 each key_may_be_negative `k as f64) * g / 3.0) as i64`
+  value of an index to 255, weight 25 each changes_in_loop `s ^ ((k as f64) * g / 3.0) as i64`
+loop run 5 in 0 range i from 0 to n
+  moves s
+  moves i
+  index `i % 256` values 2
+  value of the counter, weight 5 each too_cheap `i % 256`
+  value of the counter, weight 24 each kept `k as f64) * g / 3.0) as i64`
+  value of an index to 255, weight 24 each kept `k as f64) * g / 3.0) as i64`
+  value of an index to 255, weight 25 each changes_in_loop `s ^ ((k as f64) * g / 3.0) as i64`
+loop run 6 in 0 range i from m to n
+  moves s
+  moves i
+  index `i % 256` sign values 2
+  value of the counter, weight 5 each too_cheap `i % 256`
+  value of the counter, weight 24 each kept `k as f64) * g / 3.0) as i64`
+  value of an index to 255, weight 24 each key_may_be_negative `k as f64) * g / 3.0) as i64`
+  value of an index to 255, weight 25 each changes_in_loop `s ^ ((k as f64) * g / 3.0) as i64`
+loop run 7 in 0 range i from 0 to n
+  moves s
+  moves i
+  index `15 & s` values 2
+  value of an index to 15, weight 24 each kept `k as f64) * g / 3.0) as i64`
+  value of an index to 15, weight 25 each changes_in_loop `s ^ ((k as f64) * g / 3.0) as i64`
+run	1	R	never	no_check	-
+run	1	B	never	no_outer_loop	-
+run	1	C	fires	-	rounds
+run	2	R	never	no_check	-
+run	2	B	never	no_outer_loop	-
+run	2	C	never	no_value	-
+run	3	R	never	no_check	-
+run	3	B	never	no_outer_loop	-
+run	3	C	never	no_value	-
+run	4	R	never	no_check	-
+run	4	B	never	no_outer_loop	-
+run	4	C	never	key_may_be_negative	a key test in each round would do
+run	5	R	never	no_check	-
+run	5	B	never	no_outer_loop	-
+run	5	C	fires	-	rounds
+run	6	R	never	no_check	-
+run	6	B	never	no_outer_loop	-
+run	6	C	never	key_may_be_negative	a key test in each round would do
+run	7	R	never	no_check	-
+run	7	B	never	no_outer_loop	-
+run	7	C	fires	-	rounds
+=== two indexes in one value, and the same index two times
+fn run(t: i64, n: i64, g: f64) -> i64 {
+    let mut s = 0;
+    for i in 0..n { let k = i & 63; let l = i & 7; s = s ^ (((k * l) as f64) * g / 3.0) as i64; }
+    for i in 0..n { let k = i & 63; s = s ^ (((__mind_load_i8(t + k) * __mind_load_i8(t + k + 64)) as f64) * g / 3.0) as i64; }
+    return s;
+}
+---
+loop run 1 in 0 range i from 0 to n
+  moves s
+  moves i
+  index `i & 63` values 1
+  index `i & 7` values 0
+  value of the counter, weight 1 each too_cheap `i & 63`
+  value of the counter, weight 1 each too_cheap `i & 7`
+  value of the counter, weight 27 each kept `k * l) as f64) * g / 3.0) as i64`
+  value of an index to 63, weight 28 each changes_in_loop `s ^ (((k * l) as f64) * g / 3.0) as i64`
+loop run 2 in 0 range i from 0 to n
+  moves s
+  moves i
+  load 1 t + @
+  load 1 t + @ + 64
+  index `i & 63` values 2
+  value of the counter, weight 1 each too_cheap `i & 63`
+  value of the counter, weight 38 each load reads_memory `__mind_load_i8(t + k) * __mind_load_i8(t + k + 64)) as f64) * g / 3.0) as i64`
+  value of an index to 63, weight 38 each load kept `__mind_load_i8(t + k) * __mind_load_i8(t + k + 64)) as f64) * g / 3.0) as i64`
+  value of an index to 63, weight 39 each load changes_in_loop `s ^ (((__mind_load_i8(t + k) * __mind_load_i8(t + k + 64)) as f64) * g / 3.0) as i64`
+run	1	R	never	no_check	-
+run	1	B	never	no_outer_loop	-
+run	1	C	never	changes_in_loop	-
+run	2	R	never	no_check	-
+run	2	B	never	no_outer_loop	-
+run	2	C	fires	-	rounds
+=== numbers of another width have no form
+fn run(at: i64, w: i32, n: i64) {
+    for i in 0..n {
+        let j: i32 = (i * 3) as i32;
+        if i + w > n { assert(false); }
+        __mind_store_i8(at + w + i, 1);
+        __mind_store_i8(at + j, 1);
+    }
+}
+---
+loop run 1 in 0 range i from 0 to n
+  moves i
+  check `i + w > n`
+  store 1 ?
+  store 1 ?
+  value of the counter, weight 4 each too_cheap `i * 3) as i32`
+  value of the counter, weight 2 each too_cheap `i + w > n`
+  value of the counter, weight 2 each too_cheap `at + w + i`
+  value of the counter, weight 1 each too_cheap `at + j`
+run	1	R	never	no_known_range	-
+run	1	B	never	no_outer_loop	-
+run	1	C	never	no_value	-
+=== checks: another stop, a stop of a true, an else, an and, a product of the counter
+fn run(at: i64, n: i64) {
+    for i in 0..n { if i > n { __mind_free(at); } }
+    for i in 0..n { if i > n { assert(true); } }
+    for i in 0..n { if i > n { assert(false); } else { __mind_store_i8(at, 1); } }
+    for i in 0..n { if i > n && i > 5 { assert(false); } }
+    for i in 0..n { if i * i > n { assert(false); } }
+    for i in 0..n { if (i & 7) * 3 + 2 > n || i > n || 0 > i { assert(false); } }
+}
+---
+loop run 1 in 0 range i from 0 to n effect
+  moves i
+  value of the counter, weight 1 each too_cheap `i > n`
+loop run 2 in 0 range i from 0 to n
+  moves i
+  value of the counter, weight 1 each too_cheap `i > n`
+loop run 3 in 0 range i from 0 to n
+  moves i
+  store 1 at
+  value of the counter, weight 1 each too_cheap `i > n`
+loop run 4 in 0 range i from 0 to n
+  moves i
+  check `i > n && i > 5`
+  value of the counter, weight 4 each too_cheap `i > n && i > 5`
+loop run 5 in 0 range i from 0 to n
+  moves i
+  check `i * i > n`
+  value of the counter, weight 4 each too_cheap `i * i > n`
+loop run 6 in 0 range i from 0 to n
+  moves i
+  check `i & 7) * 3 + 2 > n || i > n || 0 > i` form
+  index `i & 7` values 2
+  value of an index to 7, weight 5 each too_cheap `i & 7) * 3 + 2 > n`
+  value of the counter, weight 13 each kept `i & 7) * 3 + 2 > n || i > n || 0 > i`
+  value of an index to 7, weight 12 each changes_in_loop `i & 7) * 3 + 2 > n || i > n || 0 > i`
+run	1	R	never	no_check	-
+run	1	B	never	no_outer_loop	-
+run	1	C	never	no_value	-
+run	2	R	never	no_check	-
+run	2	B	never	no_outer_loop	-
+run	2	C	never	no_value	-
+run	3	R	never	no_check	-
+run	3	B	never	no_outer_loop	-
+run	3	C	never	no_value	-
+run	4	R	never	no_known_range	-
+run	4	B	never	no_outer_loop	-
+run	4	C	never	no_value	-
+run	5	R	never	no_known_range	-
+run	5	B	never	no_outer_loop	-
+run	5	C	never	no_value	-
+run	6	R	fires	-	range
+run	6	B	never	no_outer_loop	-
+run	6	C	never	changes_in_loop	-
+=== an end that moves, and an end out of memory
+fn run(at: i64, w: i64, h: i64) {
+    let mut e = h;
+    for x in 0..w {
+        for y in 0..e { if y > h { assert(false); } __mind_store_i8(at + y, ((y as f64) * 64.0 / 37.0) as i64); }
+        for y in 0..__mind_load_i64(at) { if y > h { assert(false); } __mind_store_i8(at + y, ((y as f64) * 64.0 / 37.0) as i64); }
+        e = e - 1;
+    }
+}
+---
+loop run 1 in 0 range x from 0 to w inner
+  moves e
+  moves for y
+  moves x
+  moves y
+  load 8 at
+loop run 2 in 1 range y from 0 to e
+  moves y
+  check `y > h` form
+  store 1 at + #
+  value of the counter, weight 1 each too_cheap `y > h`
+  value of the counter, weight 1 each too_cheap `at + y`
+  value of the counter, weight 24 each kept `y as f64) * 64.0 / 37.0) as i64`
+loop run 3 in 1 range for y from 0 to ?
+  moves for y
+  check `y > h` form
+  store 1 at + #
+  value of the counter, weight 1 each too_cheap `y > h`
+  value of the counter, weight 1 each too_cheap `at + y`
+  value of the counter, weight 24 each kept `y as f64) * 64.0 / 37.0) as i64`
+run	1	R	never	no_check	-
+run	1	B	never	no_outer_loop	-
+run	1	C	never	no_value	-
+run	2	R	fires	-	range
+run	2	B	never	end_moves	-
+run	2	C	never	no_value	-
+run	3	R	never	end_moves	-
+run	3	B	never	end_moves	-
+run	3	C	never	end_moves	-
+=== a value out of a record and out of a list reads memory
+struct P { x: f64 }
+fn run(at: i64, w: i64, h: i64, p: P) {
+    let a = [3, 5];
+    for x in 0..w { for y in 0..h {
+        let v = ((y as f64) * p.x / 37.0) as i64;
+        __mind_store_i8(at + y, v);
+    } }
+    for x in 0..w { for y in 0..h { __mind_store_i8(at + y, 1000 / (a[y & 1] + y)); } }
+}
+---
+loop run 1 in 0 range x from 0 to w inner
+  moves x
+  moves y
+loop run 2 in 1 range y from 0 to h
+  moves y
+  load 8 ?
+  store 1 at + #
+  value of the counter, weight 32 each load stop reads_memory `y as f64) * p.x / 37.0) as i64`
+  value of the counter, weight 1 each too_cheap `at + y`
+loop run 3 in 0 range x from 0 to w inner
+  moves x
+  moves y
+loop run 4 in 3 range y from 0 to h
+  moves y
+  load 8 ?
+  store 1 at + #
+  index `y & 1` values 2
+  value of the counter, weight 1 each too_cheap `at + y`
+  value of an index to 1, weight 4 each load stop no_known_range `a[y & 1]`
+  value of the counter, weight 26 each load stop reads_memory `1000 / (a[y & 1] + y`
+  value of an index to 1, weight 25 each load stop changes_in_loop `1000 / (a[y & 1] + y`
+run	1	R	never	no_check	-
+run	1	B	never	no_outer_loop	-
+run	1	C	never	no_value	-
+run	2	R	never	no_check	-
+run	2	B	never	reads_memory	-
+run	2	C	never	no_value	-
+run	3	R	never	no_check	-
+run	3	B	never	no_outer_loop	-
+run	3	C	never	no_value	-
+run	4	R	never	no_check	-
+run	4	B	never	reads_memory	-
+run	4	C	never	changes_in_loop	-
+=== a name that the function does not bind, and a type that is not known
+fn run(at: i64, w: i64, h: i64, s: String) {
+    for x in 0..w { for y in 0..h {
+        let v = ((y as f64) * other / 37.0) as i64;
+        let q = if s == "a" { y * 1000 / (y + w) } else { y };
+        __mind_store_i8(at + y, v + q);
+    } }
+}
+---
+loop run 1 in 0 range x from 0 to w inner
+  moves x
+  moves y
+loop run 2 in 1 range y from 0 to h
+  moves y
+  store 1 at + #
+  value of the counter, weight 4 each too_cheap `y as f64`
+  value of the counter, weight 26 each stop type_not_known `if s == "a" { y * 1000 / (y + w) } else { y }`
+  value of the counter, weight 1 each too_cheap `at + y`
+run	1	R	never	no_check	-
+run	1	B	never	no_outer_loop	-
+run	1	C	never	no_value	-
+run	2	R	never	no_check	-
+run	2	B	never	type_not_known	-
+run	2	C	never	no_value	-
+=== loop, break and return
+fn run(at: i64, w: i64, h: i64) -> i64 {
+    for x in 0..w {
+        for y in 0..h { __mind_store_i8(at + y, ((y as f64) * 64.0 / 37.0) as i64); if y > x { break; } }
+        for y in 0..h { __mind_store_i8(at + y, ((y as f64) * 64.0 / 37.0) as i64); if y > x { return 1; } }
+        loop { break; }
+    }
+    return 0;
+}
+---
+loop run 1 in 0 range x from 0 to w return inner
+  moves x
+  moves y
+loop run 2 in 1 range y from 0 to h break
+  moves y
+  store 1 at + #
+  value of the counter, weight 1 each too_cheap `at + y`
+  value of the counter, weight 24 each kept `y as f64) * 64.0 / 37.0) as i64`
+  value of the counter, weight 1 each changes_in_outer_loop `y > x`
+loop run 3 in 1 range y from 0 to h return
+  moves y
+  store 1 at + #
+  value of the counter, weight 1 each too_cheap `at + y`
+  value of the counter, weight 24 each kept `y as f64) * 64.0 / 37.0) as i64`
+  value of the counter, weight 1 each changes_in_outer_loop `y > x`
+loop run 4 in 1 break
+run	1	R	never	no_check	-
+run	1	B	never	no_outer_loop	-
+run	1	C	never	no_value	-
+run	2	R	never	no_check	-
+run	2	B	never	early_exit	-
+run	2	C	never	no_value	-
+run	3	R	never	no_check	-
+run	3	B	never	early_exit	-
+run	3	C	never	no_value	-
+run	4	R	never	no_range	-
+run	4	B	never	no_range	-
+run	4	C	never	no_range	-

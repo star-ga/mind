@@ -1,0 +1,23 @@
+right/row_01_mask	run	2	B	fires	-	rounds
+right/row_02_all_skipped	run	2	B	fires	-	rounds
+right/row_03_stop_in_value	run	2	B	fires	-	rounds
+right/row_09_many_rows	run	2	B	fires	-	rounds
+right/row_10_few_rounds	run	2	B	fires	-	rounds
+right/row_11_odd_values	run	2	B	fires	-	rounds
+right/row_12_three_loops	run	3	B	fires	-	rounds
+right/row_14_ends_of_type	run	2	B	fires	-	rounds
+right/row_16_two_values	run	2	B	fires	-	rounds
+right/row_17_two_chunks	run	2	B	fires	-	rounds
+right/tab_05_stop_in_value	run	1	C	fires	-	rounds blocks_meet
+right/tab_08_float_bits	run	1	C	fires	-	rounds
+in_place/row_01_mask	run	2	R	fires	-	range
+in_place/row_01_mask	run	2	B	fires	-	rounds
+in_place/row_04_reads_memory	run	2	R	fires	-	range
+in_place/tab_01_sound	note	1	R	fires	-	range
+in_place/tab_01_sound	note	1	C	fires	-	rounds blocks_meet
+in_place/tab_06_short_source	run	1	R	fires	-	range
+in_place/tab_06_short_source	run	1	C	fires	-	rounds blocks_meet
+in_place/tab_09_few_rows	note	1	R	fires	-	range
+in_place/tab_09_few_rows	note	1	C	fires	-	rounds blocks_meet
+in_place/tab_10_check_is_no_block	volume	1	R	fires	-	range
+in_place/tab_10_check_is_no_block	volume	1	C	fires	-	rounds

@@ -1,0 +1,313 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The loop table of one function, part 2: names, their types, and the calls that are known.
+//
+// A name set holds each name that a tree assigns, binds or takes the address of, found by its
+// text. The facts come from nb_opt_licm_facts.mind.
+// PART RULE: intrinsics and other parts only.
+
+import nb_loop_rows;
+import nb_opt_licm_facts;
+
+// Bits of a name: assigned (1), bound by a `let` (2), address taken (8) as in
+// nb_opt_licm_facts, and a parameter (16).
+pub fn nlt_n_param() -> i64 {
+    16
+}
+
+// ---- types ----
+// 0 not known, 1 i64, 2 f64, 3 another number, whose arithmetic can wrap at another width.
+pub fn nlt_word(buf: i64, lo: i64, hi: i64) -> i64 {
+    let n: i64 = hi - lo;
+    if n > 7 {
+        return 0;
+    }
+    if n < 1 {
+        return 0;
+    }
+    __mind_load_i64(buf + lo) & ((1 << (n * 8)) - 1)
+}
+
+pub fn nlt_text_type(buf: i64, lo: i64, hi: i64) -> i64 {
+    let w: i64 = nlt_word(buf, lo, hi);
+    if w == 3421801 {
+        return 1;
+    }
+    if w == 3421798 {
+        return 2;
+    }
+    if w == 3289958 {
+        return 3;
+    }
+    if w == 1819242338 {
+        return 3;
+    }
+    if nlt_text_narrow(w) == 1 {
+        return 3;
+    }
+    0
+}
+
+// i8 u8 i16 u16 i32 u32 u64
+pub fn nlt_text_narrow(w: i64) -> i64 {
+    if w == 14441 || w == 14453 || w == 3551593 || w == 3551605 || w == 3289961 || w == 3289973 || w == 3421813 {
+        return 1;
+    }
+    0
+}
+
+// One type for a name that two places bind.
+pub fn nlt_type_join(a: i64, b: i64) -> i64 {
+    if a == b {
+        return a;
+    }
+    if a * b == 0 {
+        return 0;
+    }
+    3
+}
+
+// ---- name sets ----
+// [mask, slots], slot = [bits, first byte, end, times assigned, type + 1 (0: no type yet)]
+pub fn nlt_hash(buf: i64, lo: i64, hi: i64) -> i64 {
+    let mut h: i64 = 5381;
+    let mut i: i64 = lo;
+    while i < hi {
+        h = (h * 33) ^ (__mind_load_i64(buf + i) & 255);
+        i = i + 1;
+    }
+    (h ^ (h >> 17)) & 1073741823
+}
+
+pub fn nlt_room(n: i64, size: i64) -> i64 {
+    if size > n * 2 {
+        return size;
+    }
+    nlt_room(n, size * 2)
+}
+
+pub fn nlt_set_new(n: i64) -> i64 {
+    let size: i64 = nlt_room(n, 8);
+    let s: i64 = __mind_alloc(16);
+    let a: i64 = __mind_alloc(size * 40);
+    __mind_store_i64(s, size - 1);
+    __mind_store_i64(s + 8, a);
+    let mut i: i64 = 0;
+    while i < size * 5 {
+        __mind_store_i64(a + i * 8, 0);
+        i = i + 1;
+    }
+    s
+}
+
+// The slot of the name [lo, hi), or the empty slot where it belongs.
+pub fn nlt_slot(buf: i64, s: i64, lo: i64, hi: i64) -> i64 {
+    nlt_slot_from(buf, s, lo, hi, nlt_hash(buf, lo, hi))
+}
+pub fn nlt_slot_from(buf: i64, s: i64, lo: i64, hi: i64, h: i64) -> i64 {
+    let e: i64 = __mind_load_i64(s + 8) + (h & __mind_load_i64(s)) * 40;
+    if __mind_load_i64(e + 16) == 0 {
+        return e;
+    }
+    if nbl_span_eq(buf, __mind_load_i64(e + 8), __mind_load_i64(e + 16), lo, hi) == 1 {
+        return e;
+    }
+    nlt_slot_from(buf, s, lo, hi, h + 1)
+}
+
+pub fn nlt_set_add(buf: i64, s: i64, bits: i64, lo: i64, hi: i64) -> i64 {
+    let e: i64 = nlt_slot(buf, s, lo, hi);
+    __mind_store_i64(e, __mind_load_i64(e) | bits);
+    __mind_store_i64(e + 8, lo);
+    __mind_store_i64(e + 16, hi);
+    __mind_store_i64(e + 24, __mind_load_i64(e + 24) + (bits & 1));
+    e
+}
+
+pub fn nlt_set_bits(buf: i64, s: i64, lo: i64, hi: i64) -> i64 {
+    __mind_load_i64(nlt_slot(buf, s, lo, hi))
+}
+pub fn nlt_set_times(buf: i64, s: i64, lo: i64, hi: i64) -> i64 {
+    __mind_load_i64(nlt_slot(buf, s, lo, hi) + 24)
+}
+
+// The set of the names of `facts` (nbl_facts), with room for `more` names.
+pub fn nlt_set_of(buf: i64, facts: i64, more: i64) -> i64 {
+    let n: i64 = __mind_load_i64(facts + 8);
+    let s: i64 = nlt_set_new(n + more);
+    let mut i: i64 = 0;
+    while i < n {
+        let e: i64 = facts + 24 + i * 24;
+        let _a: i64 = nlt_set_add(buf, s, __mind_load_i64(e), __mind_load_i64(e + 8), __mind_load_i64(e + 16));
+        i = i + 1;
+    }
+    s
+}
+
+// ---- the types of the names of the function ----
+pub fn nlt_name_type(t: i64, leaf: i64) -> i64 {
+    let e: i64 = nlt_slot(nlt_t(t, 0), nlt_t(t, 11), nbl_f(leaf, 1), nbl_f(leaf, 2));
+    if __mind_load_i64(e + 32) == 0 {
+        return 0;
+    }
+    __mind_load_i64(e + 32) - 1
+}
+pub fn nlt_name_type_put(t: i64, leaf: i64, ty: i64) -> i64 {
+    let e: i64 = nlt_slot(nlt_t(t, 0), nlt_t(t, 11), nbl_f(leaf, 1), nbl_f(leaf, 2));
+    if __mind_load_i64(e + 16) == 0 {
+        return 0;
+    }
+    if __mind_load_i64(e + 32) == 0 {
+        __mind_store_i64(e + 32, ty + 1);
+        return ty;
+    }
+    __mind_store_i64(e + 32, nlt_type_join(__mind_load_i64(e + 32) - 1, ty) + 1);
+    ty
+}
+
+// ---- calls ----
+// The fn node of the program with the name of `leaf`, or 0.
+pub fn nlt_own_fn(t: i64, leaf: i64) -> i64 {
+    let mut found: i64 = 0;
+    let mut i: i64 = 0;
+    while i < nlt_t(t, 3) {
+        found = found + nlt_own_hit(t, leaf, i, found);
+        i = i + 1;
+    }
+    found
+}
+pub fn nlt_own_hit(t: i64, leaf: i64, i: i64, found: i64) -> i64 {
+    if found != 0 {
+        return 0;
+    }
+    let f: i64 = __mind_load_i64(nlt_t(t, 2) + i * 8);
+    let nm: i64 = nbl_f(f, 3);
+    f * nbl_named(nlt_t(t, 0), leaf, nbl_f(nm, 1), nbl_f(nm, 2))
+}
+
+// The word at `at` of a text that ends at `hi`, 0 behind its end.
+pub fn nlt_tail(buf: i64, at: i64, hi: i64) -> i64 {
+    if at >= hi {
+        return 0;
+    }
+    if hi - at >= 8 {
+        return __mind_load_i64(buf + at);
+    }
+    nlt_word(buf, at, hi)
+}
+
+// What a call does, by the declaration that its name reaches: 0 a function with an effect that
+// is not known, 1 to 8 a load of that many bytes, 17 to 24 a store of the number minus 16,
+// 32 bits of a float as a number, 33 the way back, 34 a stop with no other effect, 35 output, 36 new memory.
+pub fn nlt_call_kind(t: i64, node: i64) -> i64 {
+    let leaf: i64 = nbl_f(node, 3);
+    if leaf == 0 {
+        return 0;
+    }
+    if nlt_own_fn(t, leaf) != 0 {
+        return 0;
+    }
+    let buf: i64 = nlt_t(t, 0);
+    let lo: i64 = nbl_f(leaf, 1);
+    let hi: i64 = nbl_f(leaf, 2);
+    let w: i64 = nlt_word(buf, lo, hi);
+    if w == 128034677158753 {
+        return nlt_when(nbl_f(node, 6), 1, 34);
+    }
+    if w == 500068610672 {
+        return 35;
+    }
+    if hi - lo < 12 {
+        return 0;
+    }
+    nlt_call_builtin(buf, lo, hi)
+}
+pub fn nlt_call_builtin(buf: i64, lo: i64, hi: i64) -> i64 {
+    let a: i64 = __mind_load_i64(buf + lo);
+    let b: i64 = nlt_tail(buf, lo + 8, hi);
+    let c: i64 = nlt_tail(buf, lo + 16, hi);
+    if a == 7809070704261685087 {
+        return nlt_call_load(b, c);
+    }
+    if a == 8313473862527180639 {
+        return nlt_call_store(b, c);
+    }
+    if a == 7016437169844477791 {
+        return nlt_when(b, 1668246636, nlt_when(c, 0, 36));
+    }
+    if a == 7376725140034117471 {
+        return nlt_when(b, 7593736853998482486, nlt_when(c, 29556, 32));
+    }
+    if a == 7088494763882405727 {
+        return nlt_when(b, 7376737260264453225, nlt_when(c, 13366, 33));
+    }
+    0
+}
+
+// v when a and b are equal, else 0.
+pub fn nlt_when(a: i64, b: i64, v: i64) -> i64 {
+    if a == b {
+        return v;
+    }
+    0
+}
+
+// The bytes that a load reads or a store writes: the rest of the name says it.
+pub fn nlt_call_load(b: i64, c: i64) -> i64 {
+    if c != 0 {
+        return 0;
+    }
+    nlt_when(b, 62025223135599, 1) + nlt_when(b, 15253977384116591, 2) + nlt_when(b, 14130276500529519, 4) + nlt_when(b, 14696524988834159, 8)
+}
+pub fn nlt_call_store(b: i64, c: i64) -> i64 {
+    if c != 0 {
+        return 0;
+    }
+    nlt_when(b, 15878457140604788, 17) + nlt_when(b, 3905018210351738740, 18) + nlt_when(b, 3617350784153448308, 20) + nlt_when(b, 3762310397159436148, 24)
+}
+
+// The type that a call gives, by the text in front of the body of its function. 0: not known.
+pub fn nlt_call_type(t: i64, node: i64, kind: i64) -> i64 {
+    if kind == 33 {
+        return 2;
+    }
+    if kind > 0 {
+        return 1;
+    }
+    let f: i64 = nlt_own_fn(t, nbl_f(node, 3));
+    if f == 0 {
+        return 0;
+    }
+    if nbl_f(f, 5) == 0 {
+        return 0;
+    }
+    let buf: i64 = nlt_t(t, 0);
+    let hi: i64 = nlt_back(buf, nbl_f(nbl_f(f, 5), 1), 1);
+    nlt_text_type(buf, nlt_back(buf, hi, 0), hi)
+}
+
+// The end of the word in front of `at` (blank = 1), or the start of the word that ends there.
+pub fn nlt_back(buf: i64, at: i64, blank: i64) -> i64 {
+    if at <= 0 {
+        return at;
+    }
+    let c: i64 = __mind_load_i64(buf + at - 1) & 255;
+    if nlt_blank(c) != blank {
+        return at;
+    }
+    nlt_back(buf, at - 1, blank)
+}
+pub fn nlt_blank(c: i64) -> i64 {
+    if c == 32 {
+        return 1;
+    }
+    if c == 10 {
+        return 1;
+    }
+    if c == 13 {
+        return 1;
+    }
+    nlt_when(c, 9, 1)
+}

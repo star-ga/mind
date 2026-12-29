@@ -1,0 +1,196 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The loop table of one function, part 1: the rows and their words.
+//
+// The table says what a function body tells about its loops, as flat words. It holds facts and
+// decisions only: no tree is changed and no code is made here. main.mind does not import the
+// nb_loop_* parts yet. docs/native-loop-table.md has the rows and the words of the decisions.
+//
+// Order of the parts: rows, name (names, types, calls), form (addresses), near (ranges that
+// meet), value and expr (what an expression depends on, its weight), scan (what a tree does),
+// chain (chains, checks), range, find (the walk), rule (decisions), say (text).
+// In doubt each part says "moves", "no form" or "unknown", and then no rule fires.
+// PART RULE: intrinsics and other parts only.
+
+import nb_table;
+
+// ---- the handle, in words ----
+// 0 source, 1 fn node, 2 address of the fn nodes of the program, 3 their count, 4 to 10 the
+// tables, 11 names of the function, 12 unknown kind seen, 13 marked, 14 can reach itself,
+// 15 names bound in the loops around a statement, 16 to 19 the place of the walk.
+pub fn nlt_t(t: i64, k: i64) -> i64 {
+    __mind_load_i64(t + k * 8)
+}
+pub fn nlt_t_put(t: i64, k: i64, v: i64) -> i64 {
+    __mind_store_i64(t + k * 8, v);
+    v
+}
+
+pub fn nlt_loops() -> i64 {
+    4
+}
+pub fn nlt_names() -> i64 {
+    5
+}
+pub fn nlt_chains() -> i64 {
+    6
+}
+pub fn nlt_accesses() -> i64 {
+    7
+}
+pub fn nlt_values() -> i64 {
+    8
+}
+pub fn nlt_groups() -> i64 {
+    9
+}
+pub fn nlt_checks() -> i64 {
+    10
+}
+
+// The place of the walk: loop (-1: none), first bound name of that loop, 1 when each round
+// comes here, 1 when no row is written.
+pub fn nlt_at_loop() -> i64 {
+    16
+}
+pub fn nlt_at_base() -> i64 {
+    17
+}
+pub fn nlt_at_each() -> i64 {
+    18
+}
+pub fn nlt_at_mute() -> i64 {
+    19
+}
+
+pub fn nlt_new(buf: i64, node: i64, fns: i64, n_fns: i64, mark: i64) -> i64 {
+    let t: i64 = __mind_alloc(20 * 8);
+    __mind_store_i64(t, buf);
+    __mind_store_i64(t + 8, node);
+    __mind_store_i64(t + 16, fns);
+    __mind_store_i64(t + 24, n_fns);
+    let _l: i64 = nlt_t_put(t, nlt_loops(), nbtb_new(nlt_loop_words(), 8, 0));
+    let _n: i64 = nlt_t_put(t, nlt_names(), nbtb_new(4, 16, 0));
+    let _c: i64 = nlt_t_put(t, nlt_chains(), nbtb_new(5, 8, 0));
+    let _a: i64 = nlt_t_put(t, nlt_accesses(), nbtb_new(6, 16, 0));
+    let _v: i64 = nlt_t_put(t, nlt_values(), nbtb_new(9, 16, 0));
+    let _g: i64 = nlt_t_put(t, nlt_groups(), nbtb_new(4, 8, 0));
+    let _k: i64 = nlt_t_put(t, nlt_checks(), nbtb_new(3, 8, 0));
+    __mind_store_i64(t + 88, 0);
+    __mind_store_i64(t + 96, 0);
+    __mind_store_i64(t + 104, mark);
+    __mind_store_i64(t + 112, 0);
+    let _e: i64 = nlt_t_put(t, 15, nbtb_new(3, 16, 0));
+    let _p0: i64 = nlt_t_put(t, nlt_at_loop(), 0 - 1);
+    let _p1: i64 = nlt_t_put(t, nlt_at_base(), 0);
+    let _p2: i64 = nlt_t_put(t, nlt_at_each(), 0);
+    let _p3: i64 = nlt_t_put(t, nlt_at_mute(), 0);
+    t
+}
+
+// Row i of table k, and the count of its rows.
+pub fn nlt_row(t: i64, k: i64, i: i64) -> i64 {
+    nbtb_row(nlt_t(t, k), i)
+}
+pub fn nlt_count(t: i64, k: i64) -> i64 {
+    nbtb_count(nlt_t(t, k))
+}
+pub fn nlt_w(row: i64, k: i64) -> i64 {
+    __mind_load_i64(row + k * 8)
+}
+pub fn nlt_set(row: i64, k: i64, v: i64) -> i64 {
+    __mind_store_i64(row + k * 8, v);
+    v
+}
+
+// A new row whose first words are a to d.
+pub fn nlt_add4(t: i64, k: i64, a: i64, b: i64, c: i64, d: i64) -> i64 {
+    let r: i64 = nbtb_add(nlt_t(t, k));
+    __mind_store_i64(r, a);
+    __mind_store_i64(r + 8, b);
+    __mind_store_i64(r + 16, c);
+    __mind_store_i64(r + 24, d);
+    r
+}
+
+// ---- LOOP ----
+// 0 node, 1 row of the loop around it (-1: none), 2 the counter (a name leaf, 0: no range),
+// 3 first value, 4 end, 5 flags, 6 names of the loop, 7 facts of the first value, 8 facts of
+// the end, 9 stores seen, 10 stores written as rows. The step of a range is 1.
+pub fn nlt_loop_words() -> i64 {
+    11
+}
+pub fn nlt_loop(t: i64, i: i64) -> i64 {
+    nlt_row(t, nlt_loops(), i)
+}
+
+// The flags of a loop. Those of a loop inside of it count, but its `break` and `continue`.
+pub fn nlt_f_break() -> i64 {
+    1
+}
+pub fn nlt_f_continue() -> i64 {
+    2
+}
+pub fn nlt_f_return() -> i64 {
+    4
+}
+pub fn nlt_f_print() -> i64 {
+    8
+}
+pub fn nlt_f_unknown() -> i64 {
+    16
+}
+pub fn nlt_f_effect() -> i64 {
+    32
+}
+pub fn nlt_f_inner() -> i64 {
+    64
+}
+
+// ---- the other rows ----
+// NAME: loop, first byte, end, bits (nb_loop_name).
+// CHAIN: loop, name leaf, node of the step, type, 1 when each round comes here.
+// ACCESS: loop, 0 load or 1 store, bytes, address node, form (0: none), facts of the address.
+// VALUE: loop, facts, 1 the key is the counter or 2 a masked index, largest key, key node,
+//   weight, 1 when each round comes here, 1 when the key can be negative, node.
+// GROUP: loop, key node, 1 when it can be negative, count of the values with this key.
+// CHECK: loop, node of the condition, 1 when both sides of each comparison have a form.
+
+// ---- facts of an expression, as bits ----
+// The counter of the loop is in it, a name that moves in the loop, one that moves in the loop
+// around it, a load, a call with an effect, a stop, a form that is not known, a load whose
+// address has no form.
+pub fn nlt_b_counter() -> i64 {
+    1
+}
+pub fn nlt_b_moves() -> i64 {
+    2
+}
+pub fn nlt_b_outer() -> i64 {
+    4
+}
+pub fn nlt_b_load() -> i64 {
+    8
+}
+pub fn nlt_b_effect() -> i64 {
+    16
+}
+pub fn nlt_b_stop() -> i64 {
+    32
+}
+pub fn nlt_b_bad() -> i64 {
+    64
+}
+pub fn nlt_b_wild() -> i64 {
+    128
+}
+
+// 1 when bits has one of `want`.
+pub fn nlt_any(bits: i64, want: i64) -> i64 {
+    if (bits & want) == 0 {
+        return 0;
+    }
+    1
+}
