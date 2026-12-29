@@ -53,6 +53,7 @@
 # unused_none: every function is written. unused_blind: the walk over the bodies with their calls in place sees no call.
 # The functions that the code still calls are then written behind the others: the values stay right, the order does not.
 # unused_jump: on top of that no function is written behind the others; a call meets other code, and the value must show it.
+# field_place: a read takes the field beside it. field_late: only the final form does, and its proof refuses it.
 # frem_kept: r8 is not said to be written by the remainder. frem_swap: the operands change places. The proof of the
 # final code refuses both, and the function keeps its slots.
 # cast_max, cast_nan: a value above the range gives MIN, and a NaN gives MIN. The proof of the final code
@@ -213,6 +214,12 @@
      "old": "        if g > 0 {\n            __mind_store_i64(nbl_f(",
      "new": "        if g > n_fns {\n            __mind_store_i64(nbl_f(",
      "red": ["calls_kept_full"], "value": "direct:", "green": ["calls_gone_full", "calls_kept_off"]},
+    {"id": "field_place", "file": "nb_opt_field.mind", "family": "homes",
+     "old": "    nbh_mem(plan, code, 3, ids, d, far)\n", "new": "    nbh_mem(plan, code, 3, ids, d, far ^ 8)\n",
+     "red": ["home_fields_full"], "value": "direct: ", "green": ["home_fields_off", "cast_ends_full"]},
+    {"id": "field_late", "file": "nb_opt_home_ops2.mind", "family": "homes",
+     "old": "                return nbh_end(plan, nbh_rd(c1, 242, 0, 3856, nbr_hw(rd), base, far));\n", "new": "                return nbh_end(plan, nbh_rd(c1, 242, 0, 3856, nbr_hw(rd), base, far + 8));\n",
+     "red": ["home_fields_full"], "value": "objdump lacks", "green": ["home_fields_off", "cast_ends_full"]},
     {"id": "frem_kept", "file": "nb_opt_home_code2.mind", "family": "homes",
      "old": "nbhd_gp(1) + nbhd_gp(2) + nbhd_gp(8)", "new": "nbhd_gp(1) + nbhd_gp(2) + 0 * nbhd_gp(8)",
      "red": ["home_frem_full"], "value": "objdump lacks", "green": ["home_frem_off"]},

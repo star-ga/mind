@@ -182,6 +182,7 @@ import nb_opt_home_ops;
 import nb_opt_home_ops2;
 import nb_opt_home_ops3;
 import nb_opt_disp;
+import nb_opt_field;
 import nb_opt_drop;
 import nb_opt_home_image2;
 import nb_opt_home_same;
@@ -29663,19 +29664,12 @@ pub fn nb_expr(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
             let rep: i64 = nb_field_array_rep_r(recv, node, buf, lets, lcell);
             return nb_materialize_field_array_ctx(s_recv, ptr_id, off, n, rep, __mind_load_i64(lcell + 120), __mind_load_i64(lcell + 136));
         }
-        // RI-D2 S-D: an f64/f32 struct field READ returns a FLOAT-tagged value. Classify
-        // the field's dtype from the struct binding (nb_field_dtype, value-node based for
-        // a struct-literal binding); a FLOAT field loads through the SSE register file
-        // (movsd) and tags its result slot FLOAT so it flows into float expressions, while
-        // an INT/pointer field takes the UNCHANGED integer load. main.mind's own structs
-        // have ZERO float fields, so every field read here classifies INT and emits the
-        // byte-identical integer path during self-compile. Early-return statement form (no
-        // struct-valued if-expr — the mis-lower trap).
+        // An f64 field gives a value with the tag of an f64.
         let fdt: i64 = nb_field_dtype(recv, node, buf, lets, lcell);
         if fdt == nb_dtype_float() {
-            return nb_field_read_fp(s_recv.code, s_recv.next_id, ptr_id, off, s_recv.ncalls, __mind_load_i64(lcell + 8));
+            return nb_field_read_fp(__mind_load_i64(lcell + 96), s_recv.code, s_recv.next_id, ptr_id, off, s_recv.ncalls, __mind_load_i64(lcell + 8));
         }
-        let s_fr: NbState = nb_field_read(s_recv.code, s_recv.next_id, ptr_id, off, s_recv.ncalls);
+        let s_fr: NbState = nb_field_read(__mind_load_i64(lcell + 96), s_recv.code, s_recv.next_id, ptr_id, off, s_recv.ncalls);
         let _tf: i64 = nb_dtype_tag_slot(__mind_load_i64(lcell + 8), s_fr.last_id, fdt);
         return s_fr;
     }
@@ -30525,13 +30519,13 @@ pub fn nb_let_descriptor(init0: i64, ty_node: i64, buf: i64, srt: i64, frt: i64,
     nb_struct_decl_descriptor(srt, buf, sk)
 }
 
-// Emit a field READ at byte offset `off` through the base pointer slot `ptr_id`:
-//   off==0 -> __mind_load_i64(ptr) -> dst
-//   off>0  -> CONST off ; ADD(ptr,off) -> addr ; __mind_load_i64(addr) -> dst
-// A standalone tail-return helper (two returns are fine at fn scope; the hazard
-// was a dual-return INSIDE a value-producing if-arm of nb_expr). Returns the
-// NbState whose last_id is the loaded value's slot.
-pub fn nb_field_read(code: String, next_id: i64, ptr_id: i64, off: i64, ncalls: i64) -> NbState {
+// The field at byte `off` of the record in slot `ptr_id`: at 0 a load; else the number, the sum and the load, a slot
+// each. Under register homes one operation with the same numbers (nb_opt_field.mind).
+pub fn nb_field_read(plan: i64, code: String, next_id: i64, ptr_id: i64, off: i64, ncalls: i64) -> NbState {
+    if nbh_of(plan) != 0 {
+        let d: i64 = nbrf_id(next_id, off);
+        return NbState { code: nbrf_load(plan, code, ptr_id, off, d), next_id: d + 1, last_id: d, ncalls: ncalls };
+    }
     if off == 0 {
         let ld_id: i64 = next_id;
         let l1: String = nb_emit_load_i64(code, nb_slot_disp(ptr_id));
@@ -30553,16 +30547,11 @@ pub fn nb_field_read(code: String, next_id: i64, ptr_id: i64, off: i64, ncalls: 
     NbState { code: e2, next_id: ld_id + 1, last_id: ld_id, ncalls: ncalls }
 }
 
-// Resolve a field's ADDRESS into a fresh slot for the field-STORE arm:
-// CONST off ; ADD(ptr,off) -> addr (2 fresh ids, uniform for EVERY offset —
-// adding 0 for field 0 keeps the fn straight-line, the same proven shape class
-// as nb_deref_store; an off==0 early-return-struct-lit arm is outside the nfn
-// driver's supported shapes and fail-closes the whole-module mic@3 flip).
-// The same address computation nb_field_read performs before its final load —
-// the store twin stops at the address (the caller then lowers the RHS and
-// emits __mind_store_i64(addr, val)). Returns the NbState whose last_id is
-// the address slot.
-pub fn nb_field_addr(code: String, next_id: i64, ptr_id: i64, off: i64, ncalls: i64) -> NbState {
+// The address of that field, for a store: the number and the sum, a slot each, at 0 too.
+pub fn nb_field_addr(plan: i64, code: String, next_id: i64, ptr_id: i64, off: i64, ncalls: i64) -> NbState {
+    if nbh_of(plan) != 0 {
+        return NbState { code: nbrf_addr(plan, code, ptr_id, off, next_id + 1), next_id: next_id + 2, last_id: next_id + 1, ncalls: ncalls };
+    }
     let off_id: i64 = next_id;
     let o1: String = nb_push(code, 72);
     let o2: String = nb_push(o1, 184);
@@ -30985,16 +30974,13 @@ pub fn nb_field_dtype(recv: i64, field_node: i64, buf: i64, lets: i64, lcell: i6
     nb_node_dtype(value_node)
 }
 
-// Emit a FLOAT field READ at byte offset `off` through the base-pointer slot `ptr_id`,
-// TAGGING the result slot FLOAT in the per-fn dtype table `dtbl` so downstream float
-// exprs route the SSE2 encoders. Byte-for-byte the SAME address computation and SSA-id
-// consumption as nb_field_read (off==0 -> one id ; off>0 -> off+add+ld = three ids), but
-// the final value load uses the SSE register file: mov rax,[rbp+addr] (the pointer) ;
-// movsd xmm0,[rax] ; movsd [rbp+dst],xmm0. Only reached when nb_field_dtype classifies
-// the field FLOAT — never during main.mind's float-free self-compile. A standalone
-// tail-return helper (two returns are fine at fn scope; the dual-return hazard is INSIDE
-// a value-producing if-arm).
-pub fn nb_field_read_fp(code: String, next_id: i64, ptr_id: i64, off: i64, ncalls: i64, dtbl: i64) -> NbState {
+// nb_field_read for an f64 field: the same numbers, a load by xmm0, and the result has the tag of an f64 in `dtbl`.
+pub fn nb_field_read_fp(plan: i64, code: String, next_id: i64, ptr_id: i64, off: i64, ncalls: i64, dtbl: i64) -> NbState {
+    if nbh_of(plan) != 0 {
+        let s: NbState = nb_field_read(plan, code, next_id, ptr_id, off, ncalls);
+        let _tp: i64 = nb_dtype_tag_slot(dtbl, s.last_id, nb_dtype_float());
+        return s;
+    }
     if off == 0 {
         let ld_id: i64 = next_id;
         let l1: String = nb_load_rax(code, nb_slot_disp(ptr_id));
@@ -31294,10 +31280,8 @@ pub fn nb_tail_check(lcell: i64, buf: i64, stmts_addr: i64, stmts_len: i64, slot
     nb_result_check(lcell, buf, tail, slot)
 }
 
-// Emit each struct-literal field's store, in SOURCE order. For field i: emit the
-// value expr -> val slot ; addr = (i==0 ? ptr_id : CONST(8*i)+ADD(ptr,off)) ;
-// __mind_store_i64(addr, val) — the store's own dst id is consumed (the front-end
-// never reads a store's result) so the SSA numbering matches the oracle exactly.
+// The stores of a record literal, in the order of the source: the value, then the store at its declared place.
+// The number of the store itself is used up too.
 pub fn nb_struct_fields(st: NbState, buf: i64, snode: i64, fields_addr: i64, nfields: i64, i: i64, ptr_id: i64, params_addr: i64, n_params: i64, calls: i64, lets: i64, lcell: i64) -> NbState {
     if i >= nfields {
         return st;
@@ -31365,16 +31349,22 @@ pub fn nb_struct_fields(st: NbState, buf: i64, snode: i64, fields_addr: i64, nfi
     let val_id: i64 = sv.last_id;
     let val_nc: i64 = sv.ncalls;
     // The NaN step: the declared type of the field decides, else the type of the value.
+    let vplan: i64 = __mind_load_i64(lcell + 96);
+    if nbh_of(vplan) != 0 {
+        let nan: i64 = if nb_field_tag(srt, buf, sk, di) == 1 {
+            1 - nbn_known(buf, value_node)
+        } else {
+            nb_nan_needs(buf, value_node, val_id, lcell)
+        };
+        let d: i64 = nbrf_id(sv.next_id, off);
+        let s_plan: NbState = NbState { code: nbrf_store(vplan, sv.code, ptr_id, off, val_id, nan), next_id: d + 1, last_id: d, ncalls: val_nc };
+        return nb_struct_fields(s_plan, buf, snode, fields_addr, nfields, i + 1, ptr_id, params_addr, n_params, calls, lets, lcell);
+    }
     let vcode: String = if nb_field_tag(srt, buf, sk, di) == 1 {
         nbn_step(sv.code, buf, value_node, nb_slot_disp(val_id))
     } else {
         nb_nan_value(sv.code, buf, value_node, val_id, lcell)
     };
-    // Emit the per-field store, threading the code String + next_id through a
-    // single tail-return helper per offset case (NOT a two-branch NbState whose
-    // fields are read afterward — that shape confuses the value tracker into
-    // dropping the code handle). field 0 stores at the base ptr; field i>0 first
-    // materialises addr = ptr + 8*i (CONST + ADD).
     if off == 0 {
         let s_after: NbState = nb_struct_field_store0(vcode, sv.next_id, ptr_id, val_id, val_nc);
         return nb_struct_fields(s_after, buf, snode, fields_addr, nfields, i + 1, ptr_id, params_addr, n_params, calls, lets, lcell);
@@ -31433,7 +31423,7 @@ pub fn nb_copy_array_to_record_cells(st: NbState, src_ptr: i64, src_base: i64, d
         let after_store0: NbState = nb_record_array_store_off(after_load0.code, after_load0.next_id, dst_ptr, val_id0, after_load0.ncalls, dst_off0, rep);
         return nb_copy_array_to_record_cells(after_store0, src_ptr, src_base, dst_ptr, dst_base, n, i + 1, rep);
     }
-    let s_addr: NbState = nb_field_addr(st.code, st.next_id, src_ptr, src_off, st.ncalls);
+    let s_addr: NbState = nb_field_addr(0, st.code, st.next_id, src_ptr, src_off, st.ncalls);
     let val_id: i64 = s_addr.next_id;
     let l1: String = nb_emit_load_i64(s_addr.code, nb_slot_disp(s_addr.last_id));
     let l2: String = nb_store_rax(l1, nb_slot_disp(val_id));
@@ -31487,7 +31477,7 @@ pub fn nb_copy_record_to_array_cells(st: NbState, src_ptr: i64, src_base: i64, d
     if src_off == 0 {
         return nb_copy_record_to_array_from_addr(st, src_ptr, src_ptr, src_base, dst_ptr, dst_base, n, i, rep);
     }
-    let after_addr: NbState = nb_field_addr(st.code, st.next_id, src_ptr, src_off, st.ncalls);
+    let after_addr: NbState = nb_field_addr(0, st.code, st.next_id, src_ptr, src_off, st.ncalls);
     nb_copy_record_to_array_from_addr(after_addr, after_addr.last_id, src_ptr, src_base, dst_ptr, dst_base, n, i, rep)
 }
 
@@ -31530,7 +31520,7 @@ pub fn nb_u8_field_index_read(st: NbState, buf: i64, field_node: i64, idx: i64, 
         return nb_emit_const0(st);
     }
     let s_recv: NbState = nb_expr(st, buf, recv, params_addr, n_params, calls, lets, lcell);
-    let s_field: NbState = nb_field_addr(s_recv.code, s_recv.next_id, s_recv.last_id, off, s_recv.ncalls);
+    let s_field: NbState = nb_field_addr(__mind_load_i64(lcell + 96), s_recv.code, s_recv.next_id, s_recv.last_id, off, s_recv.ncalls);
     let s_idx: NbState = nb_expr(s_field, buf, idx, params_addr, n_params, calls, lets, lcell);
     let _oi: i64 = nb_origin_require_scalar(lcell, s_idx.last_id);
     if nb_index_oob(field_node, idx, buf, lets, lcell) == 1 {
@@ -33298,7 +33288,7 @@ pub fn nb_record_field_assign_stmt(st: NbState, buf: i64, node: i64, params_addr
     if ast_kind(fa_v) == ast_array_lit() {
         let _rv: i64 = nb_index_refuse(lcell, fa_t);
     }
-    let s_fa: NbState = nb_field_addr(s_fb.code, s_fb.next_id, fb_id, foff, s_fb.ncalls);
+    let s_fa: NbState = nb_field_addr(__mind_load_i64(lcell + 96), s_fb.code, s_fb.next_id, fb_id, foff, s_fb.ncalls);
     let faddr_id: i64 = s_fa.last_id;
     // The stored value is wrapped to the field's declared narrow width
     // (nb_wrap_bound_w). The receiver's struct is resolved by field name over
@@ -33321,6 +33311,11 @@ pub fn nb_record_field_assign_stmt(st: NbState, buf: i64, node: i64, params_addr
     // so its store is that of a word, behind the step that gives each NaN one form.
     let fa_dt: i64 = nb_field_dtype(fa_recv, fa_t, buf, lets, lcell);
     let _td: i64 = nb_mismatch(lcell, fa_v, nb_tags_differ(fa_dt, nb_value_dtype(fa_v, s_fv0.last_id, lcell)));
+    let fplan: i64 = __mind_load_i64(lcell + 96);
+    if nbh_of(fplan) != 0 {
+        let fs: String = nbrf_store(fplan, s_fv.code, faddr_id, 0, s_fv.last_id, nb_nan_needs(buf, fa_v, s_fv.last_id, lcell));
+        return NbState { code: fs, next_id: s_fv.next_id + 1, last_id: s_fv.next_id, ncalls: s_fv.ncalls };
+    }
     let fs0: String = nb_nan_value(s_fv.code, buf, fa_v, s_fv.last_id, lcell);
     // __mind_store_i64(addr, val); the store's dst id is consumed unread.
     let fdst_id: i64 = s_fv.next_id;

@@ -250,6 +250,9 @@ pub fn nbh_mem(plan: i64, code: String, kind: i64, ids: i64, dst: i64, far: i64)
             if rd < 13 {
                 return nbh_end(plan, nbh_load(c1, kind, nbr_hw(rd), base, far));
             }
+            if kind == 3 {
+                return nbh_end(plan, nbh_rd(c1, 242, 0, 3856, nbr_hw(rd), base, far));
+            }
         }
         return nbh_end(plan, nbh_put_rax(hp, nbh_load(c1, kind, 0, base, far), dst));
     }
