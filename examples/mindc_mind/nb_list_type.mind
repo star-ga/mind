@@ -11,7 +11,7 @@
 //       its name (nb_list_rec.mind), or an `Option<T>`, `Result<T, E>` (nb_sum_type.mind)
 //
 // A type text is one token (nb_list_tok.mind), so the leaf of a parameter or of a `let`
-// holds all of it. Two types are equal when their texts are, blanks left out.
+// holds all of it. Two types are equal when their texts are, blanks and comments left out.
 //
 // Walk record (words): +0 src, +8 the names in scope, +16 the reason word of the first
 // refusal, +24 the fns of the user region and of the list text, +32 their count, +40 the
@@ -31,13 +31,10 @@ pub fn nbgl_never() -> i64 {
     0 - 2
 }
 
-// The first byte at or after p that is no blank.
+// The first byte at or after p that is no blank and in no comment. A type text ends with a `>`, so the
+// bound is met only by a comment of that length.
 pub fn nbgl_solid(src: i64, p: i64) -> i64 {
-    let mut q: i64 = p;
-    while load_byte(src, q) == 32 {
-        q = q + 1;
-    }
-    q
+    nbls_gap(src, p, p + 65536)
 }
 
 // lo when a list type stands at src[lo..hi), else 0.
@@ -67,7 +64,7 @@ pub fn nbgl_elem_lo(src: i64, t: i64) -> i64 {
     nbgl_solid(src, nbgl_solid(src, t + 5) + 1)
 }
 
-// 1 iff the type texts at a and b are equal, blanks left out. Each one ends with its last `>`.
+// 1 iff the type texts at a and b are equal, blanks and comments left out. Each one ends with its last `>`.
 pub fn nbgl_same(src: i64, a: i64, b: i64) -> i64 {
     let mut p: i64 = a;
     let mut q: i64 = b;

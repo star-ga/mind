@@ -30,6 +30,7 @@
 // after all of them), so evaluation order is unobservable and a substituted
 // argument computes what the call passed. PART RULE: intrinsics and parts only.
 
+import nb_narrow_code;
 import nb_opt_licm_facts;
 
 pub fn nbi_b(buf: i64, i: i64) -> i64 {
@@ -88,20 +89,20 @@ pub fn nbi_back_ws(buf: i64, p: i64) -> i64 {
     p
 }
 
-// 1 iff the text before the body brace at `lo` reads `-> i64`.
-pub fn nbi_ret_i64(buf: i64, lo: i64) -> i64 {
-    let p: i64 = nbi_back_ws(buf, lo - 1);
-    if p < 4 {
+// The result type of function f as a word of three letters, or 0 when it has another length. A
+// comment beside the type is no part of it: `-> u8 // was -> i64` is no i64 function.
+pub fn nbi_ret_word(buf: i64, f: i64) -> i64 {
+    let lo: i64 = nbl_f(f, 1);
+    let last: i64 = skip_signature_trivia_back(buf, nbl_f(nbl_f(f, 5), 1) - 1, lo);
+    if is_direct_return_type_start(buf, last - 2, lo) == 0 {
         return 0;
     }
-    if (__mind_load_i64(buf + p - 2) & 16777215) != 3421801 {
-        return 0;
-    }
-    let q: i64 = nbi_back_ws(buf, p - 3);
-    if q < 1 {
-        return 0;
-    }
-    nbi_b(buf, q) == 62 && nbi_b(buf, q - 1) == 45
+    __mind_load_i64(buf + last - 2) & 16777215
+}
+
+// 1 iff function f is declared `-> i64`.
+pub fn nbi_ret_i64(buf: i64, f: i64) -> i64 {
+    nbi_ret_word(buf, f) == 3421801
 }
 
 // 1 iff function f is declared without a result: the mark of the parser (ast_no_result) and the
@@ -338,7 +339,7 @@ pub fn nbi_leaf(buf: i64, fnn: i64) -> i64 {
     if nbi_b(buf, blo) != 123 {
         return 0;
     }
-    if nbi_ret_i64(buf, blo) == 0 {
+    if nbi_ret_i64(buf, fnn) == 0 {
         return 0;
     }
     let params: i64 = nbl_f(fnn, 4);

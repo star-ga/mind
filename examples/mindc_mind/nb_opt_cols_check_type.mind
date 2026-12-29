@@ -111,7 +111,7 @@ pub fn nbcv_ty_result(cv: i64, leaf: i64) -> i64 {
     if f == 0 {
         return 0;
     }
-    let t: i64 = nbj_ret(nbcv_g(cv, 1), nblc_f(nblc_f(f, 5), 1));
+    let t: i64 = nbj_ret(nbcv_g(cv, 1), f);
     if t == 0 { 3 } else { t }
 }
 

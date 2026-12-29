@@ -108,6 +108,14 @@ pub fn both(row: &str, main: &str, files: Files, want: &str) {
     assert!(exe.exists(), "{row}: the native build refuses the program");
 }
 
+/// [`gives`], and the native build refuses the program with `key`: `prints 5 | lane.type.int_width`.
+pub fn lacks(row: &str, main: &str, files: Files, want: &str, key: &str) {
+    gives(row, main, files, want);
+    let (out, exe) = build(&scratch_dir("name_rows").join(row), "native");
+    let named = !exe.exists() && text(&out).contains(key);
+    assert!(named, "{row}: native: {key}\n{}", text(&out));
+}
+
 /// `mindc check` and both builds refuse the program, with no image. The check and the MLIR build
 /// give `code` and `said`.
 pub fn refused(row: &str, main: &str, files: Files, code: &str, said: &str) {
@@ -214,6 +222,7 @@ pub fn table(rule: &str, text: &str) {
         let want = parts.next().unwrap_or_default();
         match (want.split_once(' '), parts.next()) {
             (Some(("prints", numbers)), None) => gives(&row, main, &files, numbers),
+            (Some(("prints", numbers)), Some(key)) => lacks(&row, main, &files, numbers, key),
             (Some(("both", numbers)), None) => both(&row, main, &files, numbers),
             (Some(("ends", status)), Some(numbers)) => {
                 let status = status.parse().expect("an exit status");

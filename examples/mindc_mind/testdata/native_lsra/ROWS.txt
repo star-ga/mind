@@ -422,8 +422,16 @@
      "objdump_forbidden": ["sbb    $0x0,"], "fixture": "fn val(k: i64, z: f64) -> f64 {\n    if k == 0 { return z / z; }\n    if k == 1 { return 1.0 / z; }\n    if k == 2 { return 0.0 - 1.0 / z; }\n    if k == 3 { return 9223372036854775808.0; }\n    if k == 4 { return 0.0 - 9223372036854775808.0; }\n    if k == 5 { return 9223372036854774784.0; }\n    if k == 6 { return 0.0 - 9223372036854777856.0; }\n    if k == 7 { return 1.9; }\n    if k == 8 { return 0.0 - 1.9; }\n    if k == 9 { return 0.0 - z; }\n    return 4611686018427387904.0;\n}\nfn mix(h: i64, v: i64) -> i64 { return (h * 31 + (v % 1000003) + 1000003) % 1000003; }\nfn many(z: f64) -> i64 {\n    let mut h = 7;\n    for k in 0..11 {\n        let a = val(k, z); let b = a * 0.5; let c = a + 1.0; let d = a - 3.5; let e = a * 2.0; let f = 0.0 - a;\n        let g = b + c; let i = d + e; let j = f - b; let l = c * 1.5; let m = d * 0.25; let n = e - f; let o = a * a;\n        h = mix(mix(mix(mix(mix(mix(h, a as i64), b as i64), c as i64), d as i64), e as i64), f as i64);\n        h = mix(mix(mix(mix(mix(mix(mix(h, g as i64), i as i64), j as i64), l as i64), m as i64), n as i64), o as i64);\n    }\n    return h;\n}\nfn plain(z: f64) -> i64 {\n    let mut h = 3;\n    for k in 0..11 { let a = val(k, z); h = mix(h, a as i64); print(a as i64); }\n    return h;\n}\nfn main() -> i64 { let a = many(0.0); let b = plain(0.0); print(a); print(b); return (a + b) % 251; }\n"},
     # open_ends: a function that comes to its end without a value gives 0 there (nb_open_end.mind). The MLIR route
     # gives the same exit. Red before: two of the functions stop the compiler with a signal.
-    {"id": "open_ends_full", "family": "lsra", "direct_feed": True, "pending_seed": True, "expect_exit": 86,
+    {"id": "open_ends_full", "family": "lsra", "direct_feed": True, "pending_seed": True, "expect_exit": 160,
      "fixture": "testdata/native_lsra/open_ends_full.mind"},
-    {"id": "open_ends_off", "family": "lsra", "direct_feed": True, "expect_exit": 86,
+    {"id": "open_ends_off", "family": "lsra", "direct_feed": True, "expect_exit": 160,
      "fixture": "testdata/native_lsra/open_ends_off.mind"},
+    {"id": "result_marks_full", "family": "lsra", "direct_feed": True, "pending_seed": True, "expect_exit": 166,
+     "fixture": "testdata/native_lsra/result_marks_full.mind"},
+    {"id": "result_marks_off", "family": "lsra", "direct_feed": True, "expect_exit": 166,
+     "fixture": "testdata/native_lsra/result_marks_off.mind"},
+    {"id": "type_gaps_full", "family": "lsra", "direct_feed": True, "pending_seed": True, "expect_exit": 113,
+     "fixture": "testdata/native_lsra/type_gaps_full.mind"},
+    {"id": "type_gaps_off", "family": "lsra", "direct_feed": True, "expect_exit": 113,
+     "fixture": "testdata/native_lsra/type_gaps_off.mind"},
 ]

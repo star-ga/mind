@@ -124,35 +124,52 @@ pub fn nbio_open(ordered: i64, n_fns: i64) -> i64 {
 
 // ---- the result of a function ----
 
-// 1 iff function f is declared without a result: from the name to the brace of the body stands
-// one group in parentheses, and nothing else but blanks.
+// The first place from i on that holds no blank and no comment, at most end.
+pub fn nbio_word(buf: i64, i: i64, end: i64) -> i64 {
+    let mut at: i64 = i;
+    let mut note: i64 = 0;
+    while at < end {
+        let c: i64 = __mind_load_i64(buf + at) & 65535;
+        if c == 12079 {
+            note = 1;
+        }
+        if note == 0 {
+            if (c & 255) > 32 {
+                return at;
+            }
+        }
+        if (c & 255) == 10 {
+            note = 0;
+        }
+        at = at + 1;
+    }
+    end
+}
+
+// The place behind the parameters of function f, a comment is no part of it: the brace of the body
+// where no result is declared, else the arrow.
+pub fn nbio_behind(buf: i64, f: i64) -> i64 {
+    let end: i64 = nbl_f(nbl_f(f, 5), 1);
+    let mut at: i64 = nbio_word(buf, nbl_f(nbl_f(f, 3), 2), end);
+    let mut open: i64 = 0;
+    while at < end {
+        let c: i64 = __mind_load_i64(buf + at) & 255;
+        open = open + (c == 40) - (c == 41);
+        at = nbio_word(buf, at + 1, end);
+        if open == 0 {
+            return at;
+        }
+    }
+    end
+}
+
+// 1 iff function f is declared without a result: behind the parameters stands the brace of the body.
 pub fn nbio_none(buf: i64, f: i64) -> i64 {
     let body: i64 = nbl_f(f, 5);
     if body == 0 {
         return 0;
     }
-    let mut open: i64 = 0;
-    let mut groups: i64 = 0;
-    let mut i: i64 = nbl_f(nbl_f(f, 3), 2);
-    while i < nbl_f(body, 1) {
-        let c: i64 = __mind_load_i64(buf + i) & 255;
-        if c == 40 {
-            groups = groups + (open == 0);
-            open = open + 1;
-        } else {
-            if c == 41 {
-                open = open - 1;
-            } else {
-                if open == 0 {
-                    if c > 32 {
-                        return 0;
-                    }
-                }
-            }
-        }
-        i = i + 1;
-    }
-    open == 0 && groups == 1
+    nbio_behind(buf, f) == nbl_f(body, 1)
 }
 
 // 1 iff the three bytes at lo are `i64` or `f64`.
@@ -183,15 +200,14 @@ pub fn nbio_enters(buf: i64, f: i64, n: i64) -> i64 {
     if nbio_none(buf, f) == 1 {
         return 1;
     }
-    let mut p: i64 = nbl_f(nbl_f(f, 5), 1) - 1;
-    while (__mind_load_i64(buf + p) & 255) < 33 {
-        p = p - 1;
+    // The arrow, three letters, the brace.
+    let end: i64 = nbl_f(nbl_f(f, 5), 1);
+    let arrow: i64 = nbio_behind(buf, f);
+    if (__mind_load_i64(buf + arrow) & 65535) != 15917 {
+        return 0;
     }
-    let mut q: i64 = p - 3;
-    while (__mind_load_i64(buf + q) & 255) < 33 {
-        q = q - 1;
-    }
-    nbio_wide_at(buf, p - 2) == 1 && (__mind_load_i64(buf + q - 1) & 65535) == 15917
+    let ty: i64 = nbio_word(buf, arrow + 2, end);
+    nbio_wide_at(buf, ty) == 1 && nbio_word(buf, ty + 3, end) == end
 }
 
 // ---- operations ----

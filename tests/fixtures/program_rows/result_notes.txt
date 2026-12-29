@@ -1,0 +1,172 @@
+# A comment beside the result type names another type, or holds a parenthesis: the type that stands there
+# counts. Our own back end puts such small functions in the place of their calls at the level full, and asks
+# for the type then. It refuses a result of 8 or 32 bits by name; each other program is built.
+# One section is one program, read by tests/program_rows_run.rs.
+
+=== u8_sum_none | prints 41 | lane.type.int_width
+// mind: native_opt = full
+fn h(n: i64) -> u8
+{ let a: u8 = n as u8; a + 250 }
+fn main() -> i64 { print(h(303) as i64); return 0; }
+
+=== u8_sum_i64 | prints 41 | lane.type.int_width
+// mind: native_opt = full
+fn h(n: i64) -> u8 // was -> i64
+{ let a: u8 = n as u8; a + 250 }
+fn main() -> i64 { print(h(303) as i64); return 0; }
+
+=== u8_sum_f64 | prints 41 | lane.type.int_width
+// mind: native_opt = full
+fn h(n: i64) -> u8 // was -> f64
+{ let a: u8 = n as u8; a + 250 }
+fn main() -> i64 { print(h(303) as i64); return 0; }
+
+=== u8_sum_paren | prints 41 | lane.type.int_width
+// mind: native_opt = full
+fn h(n: i64) -> u8 // (a + b)
+{ let a: u8 = n as u8; a + 250 }
+fn main() -> i64 { print(h(303) as i64); return 0; }
+
+=== u8_cast_none | prints 47 | lane.type.int_width
+// mind: native_opt = full
+fn h(n: i64) -> u8
+{ n as u8 }
+fn main() -> i64 { print(h(303) as i64); return 0; }
+
+=== u8_cast_i64 | prints 47 | lane.type.int_width
+// mind: native_opt = full
+fn h(n: i64) -> u8 // was -> i64
+{ n as u8 }
+fn main() -> i64 { print(h(303) as i64); return 0; }
+
+=== u8_cast_f64 | prints 47 | lane.type.int_width
+// mind: native_opt = full
+fn h(n: i64) -> u8 // was -> f64
+{ n as u8 }
+fn main() -> i64 { print(h(303) as i64); return 0; }
+
+=== u8_cast_paren | prints 47 | lane.type.int_width
+// mind: native_opt = full
+fn h(n: i64) -> u8 // (a + b)
+{ n as u8 }
+fn main() -> i64 { print(h(303) as i64); return 0; }
+
+=== i32_cast_none | prints 605033404 | lane.type.int_width
+// mind: native_opt = full
+fn h(n: i64) -> i32
+{ (n * 7000001) as i32 }
+fn main() -> i64 { print(h(700) as i64); return 0; }
+
+=== i32_cast_i64 | prints 605033404 | lane.type.int_width
+// mind: native_opt = full
+fn h(n: i64) -> i32 // was -> i64
+{ (n * 7000001) as i32 }
+fn main() -> i64 { print(h(700) as i64); return 0; }
+
+=== i32_cast_f64 | prints 605033404 | lane.type.int_width
+// mind: native_opt = full
+fn h(n: i64) -> i32 // was -> f64
+{ (n * 7000001) as i32 }
+fn main() -> i64 { print(h(700) as i64); return 0; }
+
+=== i32_cast_paren | prints 605033404 | lane.type.int_width
+// mind: native_opt = full
+fn h(n: i64) -> i32 // (a + b)
+{ (n * 7000001) as i32 }
+fn main() -> i64 { print(h(700) as i64); return 0; }
+
+=== truth_none | both 7
+// mind: native_opt = full
+fn h(n: i64) -> bool
+{ n - 300 != 0 }
+fn main() -> i64 { print((h(303) as i64) * 7 + (h(300) as i64)); return 0; }
+
+=== truth_i64 | both 7
+// mind: native_opt = full
+fn h(n: i64) -> bool // was -> i64
+{ n - 300 != 0 }
+fn main() -> i64 { print((h(303) as i64) * 7 + (h(300) as i64)); return 0; }
+
+=== truth_f64 | both 7
+// mind: native_opt = full
+fn h(n: i64) -> bool // was -> f64
+{ n - 300 != 0 }
+fn main() -> i64 { print((h(303) as i64) * 7 + (h(300) as i64)); return 0; }
+
+=== truth_paren | both 7
+// mind: native_opt = full
+fn h(n: i64) -> bool // (a + b)
+{ n - 300 != 0 }
+fn main() -> i64 { print((h(303) as i64) * 7 + (h(300) as i64)); return 0; }
+
+=== half_none | both 606
+// mind: native_opt = full
+fn h(n: i64) -> f64
+{ (n as f64) * 0.5 }
+fn main() -> i64 { print((h(303) * 4.0) as i64); return 0; }
+
+=== half_i64 | both 606
+// mind: native_opt = full
+fn h(n: i64) -> f64 // was -> i64
+{ (n as f64) * 0.5 }
+fn main() -> i64 { print((h(303) * 4.0) as i64); return 0; }
+
+=== half_f64 | both 606
+// mind: native_opt = full
+fn h(n: i64) -> f64 // was -> f64
+{ (n as f64) * 0.5 }
+fn main() -> i64 { print((h(303) * 4.0) as i64); return 0; }
+
+=== half_paren | both 606
+// mind: native_opt = full
+fn h(n: i64) -> f64 // (a + b)
+{ (n as f64) * 0.5 }
+fn main() -> i64 { print((h(303) * 4.0) as i64); return 0; }
+
+=== whole_none | both 610
+// mind: native_opt = full
+fn h(n: i64) -> i64
+{ n * 2 + 1 }
+fn main() -> i64 { print(h(303) + h(1)); return 0; }
+
+=== whole_i64 | both 610
+// mind: native_opt = full
+fn h(n: i64) -> i64 // was -> i64
+{ n * 2 + 1 }
+fn main() -> i64 { print(h(303) + h(1)); return 0; }
+
+=== whole_f64 | both 610
+// mind: native_opt = full
+fn h(n: i64) -> i64 // was -> f64
+{ n * 2 + 1 }
+fn main() -> i64 { print(h(303) + h(1)); return 0; }
+
+=== whole_paren | both 610
+// mind: native_opt = full
+fn h(n: i64) -> i64 // (a + b)
+{ n * 2 + 1 }
+fn main() -> i64 { print(h(303) + h(1)); return 0; }
+
+=== in_a_loop_none | both 45
+// mind: native_opt = full
+fn h(n: i64) -> f64
+{ (n as f64) * 0.5 }
+fn main() -> i64 { let mut s: f64 = 0.0; let mut i: i64 = 0; while i < 10 { s = s + h(i); i = i + 1; } print((s * 2.0) as i64); return 0; }
+
+=== in_a_loop_i64 | both 45
+// mind: native_opt = full
+fn h(n: i64) -> f64 // was -> i64
+{ (n as f64) * 0.5 }
+fn main() -> i64 { let mut s: f64 = 0.0; let mut i: i64 = 0; while i < 10 { s = s + h(i); i = i + 1; } print((s * 2.0) as i64); return 0; }
+
+=== in_a_loop_f64 | both 45
+// mind: native_opt = full
+fn h(n: i64) -> f64 // was -> f64
+{ (n as f64) * 0.5 }
+fn main() -> i64 { let mut s: f64 = 0.0; let mut i: i64 = 0; while i < 10 { s = s + h(i); i = i + 1; } print((s * 2.0) as i64); return 0; }
+
+=== in_a_loop_paren | both 45
+// mind: native_opt = full
+fn h(n: i64) -> f64 // (a + b)
+{ (n as f64) * 0.5 }
+fn main() -> i64 { let mut s: f64 = 0.0; let mut i: i64 = 0; while i < 10 { s = s + h(i); i = i + 1; } print((s * 2.0) as i64); return 0; }

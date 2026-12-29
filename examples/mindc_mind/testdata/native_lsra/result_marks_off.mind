@@ -1,0 +1,43 @@
+// The mark of a function without a result type: it comes from the words of the source, and a comment
+// beside the type says nothing of it. The formatter moves such a comment, so this file has no fixed form.
+fn quiet(n: i64) {
+    let b: i64 = n;
+}
+fn silent(n: i64) -> unit
+// was -> i64
+{
+    let b: i64 = n;
+}
+fn noted(n: i64) -> i64
+// gives the next number (as i64)
+{
+    return n + 1;
+}
+fn note_end(n: i64) -> i64
+// ends in the word unit
+{
+    if n > 5 {
+        return 9;
+    }
+    let b: i64 = n;
+}
+fn read_note(n: i64) -> i64 {
+    silent(n);
+    noted(n)
+}
+fn half_or_none(n: i64) -> f64 {
+    if n > 5 {
+        return 2.5;
+    }
+    quiet(n);
+}
+fn small(n: i64) -> i64 // not f64 (a note)
+{
+    n * 3 + 1
+}
+fn all(n: i64) -> i64 {
+    read_note(n) + note_end(n) * 7 + ((half_or_none(n) * 2.0) as i64) * 11 + small(n)
+}
+fn main() -> i64 {
+    all(3) + all(8)
+}
