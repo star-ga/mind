@@ -21,6 +21,7 @@
 import std.string;
 import nb_opt_home_code;
 import nb_opt_pack_read;
+import nb_table_bytes;
 
 pub fn nbpk_unit() -> i64 {
     1048576
@@ -67,12 +68,14 @@ pub fn nbpk_scan(base: i64, n: i64, map: i64) -> i64 {
 }
 
 // The place behind the bytes that stand as they are: the stop of an `assert` with the line that it writes
-// (nbhd_trap). It names the line by its distance, and both move together. A place at or before `at`: none.
+// (nbhd_trap), which names the line by its distance, and both move together; or a block of a table in front
+// of a loop (nb_table_bytes.mind), whose jumps stay inside of it and which uses no slot. A place at or
+// before `at`: none.
 pub fn nbpk_still(base: i64, n: i64, at: i64, still: i64) -> i64 {
     if at < still {
         return still;
     }
-    at + nbhd_trap(base, n, at)
+    at + nbhd_trap(base, n, at) + nbtc_known(base, n, at)
 }
 
 // Such bytes go in pieces: an instruction has 15 bytes at most, and so has a piece.
