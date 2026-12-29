@@ -573,8 +573,16 @@ line every program builds to the same bytes as before the parts existed.
   inliner (which functions are leaves, which arguments may be substituted, the
   rewrite of the tree). `nb_opt_inline_check.mind`: an independent check of each
   inlined call, which derives the parameter-to-argument binding again from the call
-  and the callee and refuses the compile (`opt.inline.binding`) when the substituted
+  and the callee and refuses the body (`opt.inline.binding`) when the substituted
   tree does not match it.
+- `nb_opt_back.mind`: the way back of one function. When a check of the level refuses the
+  plan or the body of a function, the function is written in the form of the level Off,
+  through the checks of that level, and the build goes on. The compiler writes the key of the
+  check and `opt.level.off NAME` on stderr. `mindc build` prints the number and the names,
+  and with `--verbose` also the number 0. A row of the tests with such a line is red, so the
+  number is 0 for all programs that we hold. Two refusals have no way back:
+  `opt.home.image` (the final code is not the code of the proven plan) and `opt.inline.source`
+  (a rewrite changed the declared body, so the form of the level Off is lost too).
 - `nb_loop_rows.mind`, `_name`, `_form`, `_near`, `_value`, `_expr`, `_scan`, `_field`, `_chain`, `_stop`, `_range`, `_find`: the
   loop table (docs/native-loop-table.md), facts about the loops of one function.
 - `nb_loop_test_gate.mind` (where the rule may look, and the one call from `nb_lower_fn_routed_ctx`),
@@ -594,8 +602,20 @@ line every program builds to the same bytes as before the parts existed.
   become arms, and an `assert` in it keeps its record. A loop, a call cycle, a narrow
   or a record parameter keep the call. `nb_opt_call_check.mind` with
   `nb_opt_call_list.mind`: the independent check, which runs the rewritten and the
-  declared body, compares each load, store, division, call, branch and return in
-  order, and refuses the compile (`opt.inline.order`) at a difference.
+  declared body, compares each store, division, call, branch and return in order, with the
+  loads between two of them, and refuses the body (`opt.inline.order`) at a difference. It
+  stands behind the last rewrite, that of the leaves, so it reads the body that is lowered.
+  After an `if` it joins only the names that an arm changed, so its work grows with the
+  text and not with its square. Its tables hold at most 524,288 rows; beyond them the
+  answer is no, for that function. `nb_opt_call_own.mind`: which function a name means, which
+  function has no result and which operation cannot stop, written apart from the
+  answers that the rewrites use, for the checks of both inliners alone.
+  `nb_opt_call_sum.mind`: a sum over the declared parameters and body of each function,
+  taken before the first rewrite. The inliner asks for the sum of a callee before it copies
+  the body, the check asks for it when it runs the body, a function asks for its own before
+  it is lowered, and the module asks for all sums behind the last function. So a rewrite that
+  writes into a declared body is never compared with its own damage. A wrong sum stops the
+  compile (`opt.inline.source`), since the level Off would read the same damaged body.
   `nb_opt_call_kids.mind`: the table of the children of each kind of node, for that
   check alone. The check goes into every child of a form that it does not know, so an
   assignment in an index or in an argument of a builtin is seen; a kind with no row,
@@ -623,7 +643,7 @@ largest total and fixed part of every expression in front of the loop
 (`nb_opt_hoist_facts.mind` holds what total means). `nb_opt_hoist_check.mind` and
 `nb_opt_hoist_same.mind` share no rule with them: they prove that the names in front of
 a loop are fixed in it, and that the new tree, with each hidden name read as its value,
-is the tree before the pass. A tree that fails is refused (`opt.hoist.unproven`).
+is the tree before the pass. A tree that fails is refused (`opt.hoist.unproven`): the function goes back.
 
 ## The row rule parts
 

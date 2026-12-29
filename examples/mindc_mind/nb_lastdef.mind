@@ -20,7 +20,7 @@
 // "MINDLDT\x01" little-endian, tab[1] = the array it indexes, tab[2] = its length, tab[3] =
 // cap = 2n + 1 slots; tab[4 + s] = k + 1 for the fn that owns slot s, 0 =
 // empty; behind the slots: 2 words for the body held for one fn (nbi_held) and 512 for the f64
-// literals (nb_float_lit_held), 0 at first. Fail closed: every producer of a fn array (nb_collect_fns,
+// literals (nb_float_lit_held), and 1 for the list of the checks (nbio_at), 0 at first. Fail closed: every producer of a fn array (nb_collect_fns,
 // nb_order_rest, nb_build_kept, nb_build_kept_all) ends it with nbld_end, so
 // the spare word is 0 until attach writes it, and a lookup on an array
 // without a matching header writes a named diagnostic and traps
@@ -93,7 +93,7 @@ pub fn nbld_end(fns: i64, n: i64) -> i64 {
 // fns[n] = 0, so the first lookup traps by name.
 pub fn nb_last_def_attach(buf: i64, fns: i64, n: i64) -> i64 {
     let cap: i64 = n * 2 + 1;
-    let tab: i64 = __mind_alloc((cap + 518) * 8);
+    let tab: i64 = __mind_alloc((cap + 519) * 8);
     if tab == 0 {
         return nbld_end(fns, n);
     }
@@ -102,7 +102,7 @@ pub fn nb_last_def_attach(buf: i64, fns: i64, n: i64) -> i64 {
     __mind_store_i64(tab + 16, n);
     __mind_store_i64(tab + 24, cap);
     let mut s: i64 = 0;
-    while s < cap + 514 {
+    while s < cap + 515 {
         __mind_store_i64(tab + 32 + s * 8, 0);
         s = s + 1;
     }
