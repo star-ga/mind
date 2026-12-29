@@ -1,0 +1,29 @@
+// args: 0 1 2
+// An index `e & m` has the range 0 to m, also when e is negative or wraps.
+fn arg() -> i64 { return (__mind_load_i8(__mind_argv(1)) & 255) - 48; }
+fn sum(at: i64, n: i64) -> i64 {
+    let mut s = 1469598103934665603;
+    for i in 0..n { s = (s ^ (__mind_load_i8(at + i) & 255)) * 1099511628211; }
+    return s;
+}
+fn run(at: i64, n: i64, t: i64, size: i64, lo: i64) -> i64 {
+    let mut s = 0; let mut pos = lo;
+    for i in 0..n {
+        let k = t + (pos & 31) * 6;
+        pos = pos + 3;
+        if k < 0 { __mind_sys_exit_group(80); }
+        if k + 6 > size { __mind_sys_exit_group(81); }
+        s = s * 5 + __mind_load_i16(at + k);
+        __mind_store_i8(at + k + 2, s);
+    }
+    return s;
+}
+fn main() -> i64 {
+    let k = arg(); let at = __mind_alloc(400);
+    for i in 0..400 { __mind_store_i8(at + i, i * 7); }
+    print(run(at, 100, 12, 204, 0 - 40), " ", sum(at, 400), "\n");
+    if k == 1 { print(run(at, 100, 12, 203, 0 - 40), "\n"); }
+    if k == 2 { print(run(at, 100, 0 - 1, 400, 0 - 40), "\n"); }
+    print(run(at, 9223372036, 0 - 6 * 32, 100, 9223372036854775800), "\n");
+    return 0;
+}

@@ -1,0 +1,14 @@
+// args: 0
+// A `while` of the program is no range, a function that calls itself keeps its frame, and so does one with an address.
+fn down(at: i64, n: i64, size: i64) -> i64 {
+    let mut s = 0;
+    for i in 0..20 { if i + n > size { __mind_sys_exit_group(9); } s = s + i * n; }
+    if n == 0 { return s; }
+    return s + down(at, n - 1, size);
+}
+fn main() -> i64 {
+    let mut i = 0; let mut s = 0; let size = 60;
+    while i < 40 { if i > size { __mind_sys_exit_group(9); } s = s + i; i = i + 1; }
+    print(s, " ", down(0, 30, 49), "\n"); print(down(0, 30, 48), "\n");
+    return 0;
+}

@@ -12,6 +12,7 @@ import nb_loop_name;
 import nb_loop_rows;
 import nb_loop_scan;
 import nb_loop_test;
+import nb_loop_test_check;
 import nb_loop_test_tree;
 import nb_opt_inline_rw;
 import nb_opt_level;
@@ -148,7 +149,7 @@ pub fn nbrt_fn_new(buf: i64, node: i64, body: i64, ordered: i64, n_fns: i64) -> 
     if nb == body {
         return node;
     }
-    nbl_with(node, 5, nb)
+    nbl_with(node, 5, nbrv_verdict(buf, node, body, nb, ordered, n_fns))
 }
 
 // 1 iff the lowering of a function with the rule counts: it gave code (its next id is no
