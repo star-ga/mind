@@ -3,7 +3,9 @@
 
 //! The call-resolution chain of the lane (`types.rs`).
 
+use super::super::operators::binary;
 use super::*;
+use crate::ir::BinOp;
 
 fn table(name: &str, params: Vec<Ty>, result: Ty) -> Functions {
     Functions::from([(name.to_string(), Signature { params, result })])

@@ -159,6 +159,10 @@ pub fn nbp_kind_ok(kind: i64, args_len: i64) -> i64 {
     if kind == 93 {
         return nbm_kind_ok(kind, args_len);
     }
+    // The trap of an `assert` (nb_assert.mind) has a record in the place of its arguments.
+    if kind == 94 {
+        return 1;
+    }
     0
 }
 

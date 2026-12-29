@@ -5,11 +5,12 @@
 //! `admit_ir`).
 
 use super::admit_extern;
+use super::operators::{ast_bin, binary};
 use super::records::Records;
 use super::signature::{drops_last, signature};
 use super::types::{
-    Callees, Check, Functions, LaneProfileRejection, Signature, Ty, ast_bin, binary, call_type,
-    equal, narrow, reject, unify, value,
+    Callees, Check, Functions, LaneProfileRejection, Signature, Ty, call_type, equal, narrow,
+    reject, unify, value,
 };
 use super::{alloc_size, arrays, lists, names};
 use crate::ast::{self, Literal, Node, TypeAnn};
@@ -101,6 +102,7 @@ impl Source<'_> {
                 .copied()
                 .ok_or_else(|| arrays::not_scalar(name, env)),
             Node::Paren(inner, _) => self.node(inner, env),
+            Node::Assert { cond, .. } => equal(self.node(cond, env)?, Ty::I64).map(|()| Ty::Unit),
             Node::Binary {
                 op, left, right, ..
             } => binary(&ast_bin(*op), self.node(left, env)?, self.node(right, env)?),
@@ -164,7 +166,7 @@ impl Source<'_> {
                 }
                 // Never is an extern result: it matches the annotation already. A narrow number
                 // keeps its type, so it reaches i64 code through a cast only.
-                if matches!(ty, Ty::Unit | Ty::Ptr | Ty::Store) {
+                if matches!(ty, Ty::Unit | Ty::Ptr | Ty::Store | Ty::U64) {
                     return reject("lane.source.binding_type");
                 }
                 env.insert(name.clone(), ty);
@@ -324,8 +326,9 @@ impl Source<'_> {
                 // round-to-nearest-even and f64 -> an integer by SATURATING truncation (NaN -> 0,
                 // out of range -> the nearest number of the type). A value of i32 / u32 / 8 or 16
                 // bits / a pointer has no operator and no return, so it reaches only a binding of
-                // that type, an extern argument or a further cast. See `conversion_type` for the IR.
-                let int_like = matches!(from, Ty::I64 | Ty::I32 | Ty::U32 | Ty::Ptr | Ty::Never);
+                // that type, an extern argument or a further cast; two u64 are compared.
+                let word = matches!(from, Ty::I32 | Ty::U32 | Ty::U64 | Ty::Ptr);
+                let int_like = word || matches!(from, Ty::I64 | Ty::Never);
                 match ty {
                     TypeAnn::ScalarI64 if int_like || matches!(from, Ty::F64 | Ty::Small(_)) => {
                         Ok(Ty::I64)
@@ -333,6 +336,7 @@ impl Source<'_> {
                     TypeAnn::ScalarF64 if matches!(from, Ty::I64 | Ty::Never) => Ok(Ty::F64),
                     TypeAnn::ScalarI32 if int_like => Ok(Ty::I32),
                     TypeAnn::ScalarU32 if int_like => Ok(Ty::U32),
+                    TypeAnn::Named(name) if name == "u64" && int_like => Ok(Ty::U64),
                     TypeAnn::RawPtr { .. } if int_like => Ok(Ty::Ptr),
                     ty if from == Ty::F64 => {
                         narrow(ty).map_or_else(|| reject("lane.source.cast"), Ok)
@@ -403,7 +407,6 @@ impl Source<'_> {
             | Node::TypeAlias { .. }
             | Node::StructDef { .. }
             | Node::EnumDef { .. }
-            | Node::Assert { .. }
             | Node::StructLit { .. }
             | Node::SliceRange { .. }
             | Node::IndexAssign { .. }

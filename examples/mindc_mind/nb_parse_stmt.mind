@@ -5,6 +5,7 @@
 // The recursive core, part 3: the statement chain, the assignment forms and `return`.
 
 import std.vec;
+import nb_assert;
 import nb_ast;
 import nb_lex_kinds;
 import nb_parse_node;
@@ -49,6 +50,9 @@ pub fn parse_stmt(toks: Vec, pos: i64, buf: i64) -> ParseResult {
         }
         if is_ident_match(buf, lo, hi) == 1 {
             return parse_match_form(toks, pos, buf);
+        }
+        if is_ident_assert(buf, lo, hi) == 1 {
+            return parse_assert(toks, pos, buf);
         }
         // `NAME = VALUE` assignment statement: an ident immediately followed by a
         // single `=` (NOT `==`, which is a comparison expr). Mirrors the Rust
