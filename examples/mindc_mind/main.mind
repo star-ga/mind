@@ -37705,13 +37705,13 @@ pub fn nb_lower_fn_home_ctx(buf: i64, node: i64, is_entry: i64, calls: i64, ncal
         if only == 1 {
             return nb_poison_state(ncalls0);
         }
-        return rec;
+        return nbh_framed(hp, rec);
     }
     if plan == 1 {
         let _r: i64 = nbh_back_rod(rod, rod0) + nb_fc_rollback(ctx);
         let fin: NbState = nb_lower_fn_home_run(buf, node, is_entry, calls, ncalls0, srt, frt, uses_argv, ordered, n_fns, rod, ctx, hp);
         if nbh_proof(hp, fin.code, fin.next_id) == 1 {
-            return fin;
+            return nbh_framed(hp, fin);
         }
     }
     let _d: i64 = nbh_report(plan);
@@ -37848,7 +37848,18 @@ pub fn nb_lower_fn_home_run(buf: i64, node: i64, is_entry: i64, calls: i64, ncal
     let _pf: i64 = hm_patch_frame(st_body.code, sub_off + 3, final_frame);
     let njmps: i64 = __mind_load_i64(jcell);
     let _pj: i64 = nb_patch_jmps(string_addr(st_body.code), jmps, njmps, 0);
+    if hp != 0 {
+        // The check of a large frame comes behind the proof (nbh_framed).
+        let _fr: i64 = nbh_frame_is(hp, sub_off, final_frame);
+        return st_body;
+    }
     nb_framed(st_body, sub_off, final_frame)
+}
+
+// The proven code with the check of a large frame, which the plan and its proofs never see: it takes the
+// place of one instruction of the prologue and stands behind the function.
+pub fn nbh_framed(hp: i64, st: NbState) -> NbState {
+    nb_framed(st, __mind_load_i64(hp + 232), __mind_load_i64(hp + 240))
 }
 
 // ---- routing: which functions take the HOME lowering ----
@@ -40498,6 +40509,16 @@ pub fn selftest_native_elf_stage(src_addr: i64, src_len: i64, user_lo: i64) -> E
 }
 
 // The image of the tokens of src_addr. The note of a program that is not proven, or has the list text, is of note_addr.
+// The source note, with the level in it (nb_opt_note.mind), for each image that takes one.
+pub fn nb_source_note(note_addr: i64, note_len: i64, hslot: i64, src_addr: i64, user_lo: i64, src_len: i64) -> i64 {
+    let _sh: i64 = nb_sha256(note_addr, note_len, hslot);
+    let pre: i64 = nbo_note_preimage(hslot, src_addr, user_lo, src_len);
+    if pre == 0 {
+        return 0;
+    }
+    nb_sha256(pre, 58, hslot)
+}
+
 pub fn nb_stage_image(tokens: Vec, src_addr: i64, src_len: i64, user_lo: i64, note_addr: i64, note_len: i64) -> EmitState {
     let hslot: i64 = __mind_alloc(32);
     let class: i64 = __mind_alloc(8);
@@ -40511,7 +40532,7 @@ pub fn nb_stage_image(tokens: Vec, src_addr: i64, src_len: i64, user_lo: i64, no
     if h32 != 0 {
         if __mind_load_i64(class) + (src_len - note_len) != 0 {
             // A form that is not proven equal to the reference: the same code, the hash of the source.
-            let _ss: i64 = nb_sha256(note_addr, note_len, hslot);
+            let _ss: i64 = nb_source_note(note_addr, note_len, hslot, src_addr, user_lo, src_len);
             let _rc: i64 = nb_arena_reclaim(ckpt);
             let same: EmitState = selftest_native_elf_hb_route(tokens, src_addr, hslot, user_lo, 0);
             return hm_mark_source_note(same);
@@ -40525,11 +40546,7 @@ pub fn nb_stage_image(tokens: Vec, src_addr: i64, src_len: i64, user_lo: i64, no
         return es_new();
     }
     let nf: i64 = __mind_load_i64(route);
-    let _sh: i64 = nb_sha256(note_addr, note_len, hslot);
-    let note_pre: i64 = nbo_note_preimage(hslot, src_addr, user_lo, src_len);
-    if note_pre != 0 {
-        let _nw: i64 = nb_sha256(note_pre, 58, hslot);
-    }
+    let _sh: i64 = nb_source_note(note_addr, note_len, hslot, src_addr, user_lo, src_len);
     let _rs2: i64 = nb_arena_reclaim(ckpt);
     if nf < 0 {
         return es_new();
