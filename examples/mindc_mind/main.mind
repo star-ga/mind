@@ -27575,7 +27575,7 @@ pub fn nb_emit_intrinsic_ctx(code: String, kind: i64, ids: i64, dst_id: i64, ctx
         return nbe_assert_trap(code);
     }
     if kind >= 60 {
-        if kind < 100 {
+        if kind <= nbp_kind_top() {
             return nbp_emit_intrinsic(code, kind, ids, dst_id, ctx);
         }
     }
@@ -30323,8 +30323,8 @@ pub fn nb_nan_value(code: String, buf: i64, node: i64, slot: i64, lcell: i64) ->
 // __mind_f64_to_bits (53) step on the way to their result, the others in the slot.
 pub fn nb_nan_intrinsic(code: String, kind: i64, buf: i64, args_addr: i64, n: i64, ids: i64, dst_id: i64, lcell: i64) -> String {
     let ctx: i64 = __mind_load_i64(lcell + 120);
-    if kind == 95 {
-        return nbat_trap(code, buf, args_addr, __mind_load_i64(lcell + 168));
+    if kind == 101 {
+        return nbat_trap(code, buf, args_addr, __mind_load_i64(lcell + 184));
     }
     if kind == 2 {
         if n == 2 {

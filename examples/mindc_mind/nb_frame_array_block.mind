@@ -45,11 +45,11 @@ pub fn nbfb_fn_slots() -> i64 {
     nbfb_fn_max() / 8 + 2
 }
 
-// Add a block of `n` words to the sum in the let cell `cell`, +184. Past nbfb_fn_max(), or with a block past
+// Add a block of `n` words to the sum in the let cell `cell`, +176. Past nbfb_fn_max(), or with a block past
 // nbfb_max(), the function is refused (+80).
 pub fn nbfb_sum(cell: i64, n: i64) -> i64 {
-    let words: i64 = __mind_load_i64(cell + 184) + n;
-    __mind_store_i64(cell + 184, words);
+    let words: i64 = __mind_load_i64(cell + 176) + n;
+    __mind_store_i64(cell + 176, words);
     if words * 8 > nbfb_fn_max() {
         __mind_store_i64(cell + 80, 1)
     }

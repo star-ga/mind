@@ -489,9 +489,9 @@ the divisor in rcx. The divisors 0 and -1 keep the forms of `nb_div.mind`.
 `nb_assert.mind` reads `assert` (`parse_assert`) as `if COND { } else { TRAP }` and emits the trap: one
 write of the whole line to fd 2 and `exit_group(77)`, with the text behind the code. The trap is a call
 node whose callee is the word `assert` and the byte behind it, which no name of a program is;
-`nbat_kind` gives it the kind 95. Bits 6 and up of the flags word are the address of the record of
+`nbat_kind` gives it the kind 101. Bits 6 and up of the flags word are the address of the record of
 `nbat_places`: the first user byte and the line `//@assert ` that the bridge writes when a place moved.
-Word +168 of the cell of a function (`nbwm_cell`) holds it.
+Word +184 of the cell of a function (`nbwm_cell`) holds it.
 
 ## The read of a name
 
