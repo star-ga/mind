@@ -24,6 +24,7 @@ import nb_ast;
 import nb_emit_core;
 import nb_imm;
 import nb_opt_home;
+import nb_opt_home_ops3;
 import nb_opt_lsra;
 import nb_opt_regs;
 import nb_paren;
@@ -82,8 +83,13 @@ pub fn nbcj_answer_int(code: String, lcell: i64, setcc: i64, side: i64, v: i64, 
     nb_i32le_signed(nb_le(code, 8731464, 3), disp)
 }
 
-// The same for the right operand `id`: cmp rax,reg when the plan gives it a register.
-pub fn nbcj_answer_val(plan: i64, id: i64, code: String, lcell: i64, setcc: i64, side: i64, v: i64) -> String {
+// The same for the operands `left` and `id`: cmp rax,reg when the plan gives it a register.
+pub fn nbcj_answer_val(plan: i64, left: i64, id: i64, code0: String, lcell: i64, setcc: i64, side: i64, v: i64) -> String {
+    if nbh_of(plan) != 0 {
+        __mind_store_i64(lcell + 160, nbcj_opposite(setcc));
+        return nbh3_jump(plan, code0, side, v, left, id);
+    }
+    let code: String = nb_val_load_rax(plan, left, code0);
     if side == 0 {
         let rc: i64 = nbr_use(plan, id, code);
         let _i: i64 = nbh_int(plan, id);

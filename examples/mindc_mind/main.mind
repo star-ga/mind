@@ -167,6 +167,7 @@ import nb_opt_note;
 import nb_opt_home;
 import nb_opt_home_ops;
 import nb_opt_home_ops2;
+import nb_opt_home_ops3;
 import nb_opt_home_image2;
 import nb_sum_type;
 
@@ -29382,8 +29383,7 @@ pub fn nb_expr(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
             parse_int_span(buf, ast_span_lo(node), ast_span_hi(node), 0)
         };
         let id: i64 = st.next_id;
-        let c3: String = nbim_load_rax(st.code, val);
-        let c4: String = nb_val_store_rax(__mind_load_i64(lcell + 96), id, c3);
+        let c4: String = nbh3_literal(__mind_load_i64(lcell + 96), st.code, val, id);
         return NbState { code: c4, next_id: id + 1, last_id: id, ncalls: st.ncalls };
     }
     if k == ast_float_lit() {
@@ -29710,13 +29710,10 @@ pub fn nb_expr(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
             if intr == 52 {
                 let _tb: i64 = nb_dtype_tag_slot(__mind_load_i64(lcell + 8), id, nb_dtype_float());
             }
-            // A store intrinsic reached HERE is in VALUE position (a let init, a
-            // `return`, an operand / argument): its result is the defined 0 the
-            // C runtime returns, so write it (xor rax,rax ; mov [dst],rax) instead
-            // of leaving the slot stale. A store in STATEMENT position never gets
-            // here — nb_stmt routes it to nb_store_stmt (unchanged bytes).
+            // A store in VALUE position gives the 0 that the C runtime returns (nbh3_zero). One in
+            // STATEMENT position goes through nb_store_stmt.
             if nb_intr_is_store(intr) == 1 {
-                let c_z: String = nb_store_rax(nb_emit_free_xor(c_intr), nb_slot_disp(id));
+                let c_z: String = nbh3_zero(__mind_load_i64(lcell + 96), c_intr, id);
                 return NbState { code: c_z, next_id: id + 1, last_id: id, ncalls: sa.ncalls };
             }
             return NbState { code: c_intr, next_id: id + 1, last_id: id, ncalls: sa.ncalls };
@@ -30084,8 +30081,7 @@ pub fn nb_expr(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
             __mind_store_i64(lcell + 80, 1);
             return NbState { code: s2.code, next_id: id + 1, last_id: id, ncalls: s2.ncalls };
         }
-        // mov rax,[lhs] ; OP rax,[rhs] ; mov [dst],rax. A comparison op routes through
-        // cmp+setcc+movzx (-> 0/1); Add/Sub/Mul through the in-place arith form.
+        // mov rax,[lhs] ; OP rax,[rhs] ; mov [dst],rax; one operation under a plan (nbh3_bin).
         // W2-trap unsigned fence: a `/` or `%` that is not known to be signed, in a fn that can
         // hold a u64 value, is refused (lane.binop.non_scalar), never a signed idiv.
         if nb_div_unsigned_fenced(vw_sign_open(node, op), lcell, nb_div_site_pos(node)) == 1 {
@@ -30095,22 +30091,26 @@ pub fn nb_expr(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
             __mind_store_i64(lcell + 80, 1)
         }
         let dplan: i64 = __mind_load_i64(lcell + 96);
-        let c1: String = nb_val_load_rax(dplan, nbim_pick(side, lhs_id, rhs_id), s2.code);
+        let left: i64 = nbim_pick(side, lhs_id, rhs_id);
         let op_e: i64 = nbim_op(node, side);
         let setcc: i64 = vw_setcc(nb_setcc_opcode(op_e), node, op_e);
+        let lit: i64 = nbcj_literal(node, buf, side);
         if asked == 1 {
-            let cj: String = nbcj_answer_val(dplan, rhs_id, c1, lcell, setcc, side, nbcj_literal(node, buf, side));
+            let cj: String = nbcj_answer_val(dplan, left, rhs_id, s2.code, lcell, setcc, side, lit);
             return NbState { code: cj, next_id: id + 1, last_id: id, ncalls: s2.ncalls };
         }
+        if nbh3_takes(dplan, side, op_e, setcc, lit, vw_wrap_code(node, op)) == 1 {
+            let ch: String = nbh3_bin(dplan, s2.code, side, op_e, setcc, lit, vw_count_width(node, op), left, rhs_id, id);
+            return NbState { code: ch, next_id: id + 1, last_id: id, ncalls: s2.ncalls };
+        }
+        let c1: String = nb_val_load_rax(dplan, left, s2.code);
         let c2: String = if side > 0 {
-            nbid_op_rax(c1, op_e, setcc, nbim_side_value(node, buf, side), vw_count_width(node, op))
+            nbid_op_rax(c1, op_e, setcc, lit, vw_count_width(node, op))
         } else {
             nb_val_op_rax(dplan, rhs_id, c1, node, op, setcc, lcell, buf)
         };
-        // W2-trap narrow lattice: an arithmetic result of narrow type is wrapped
-        // to its width before it is stored (the native twin of the mic@3
-        // flatten_narrow_binop_result), so `(a + b) / 3` on u8 divides the
-        // wrapped sum, as MLIR does. Wide and comparison results emit nothing.
+        // An arithmetic result of narrow type is wrapped to its width before it is stored, so
+        // `(a + b) / 3` on u8 divides the wrapped sum. Wide and comparison results emit nothing.
         let c2n: String = nb_wrap_narrow_result(c2, vw_wrap_code(node, op));
         let c3: String = nb_val_store_rax(dplan, id, c2n);
         return NbState { code: c3, next_id: id + 1, last_id: id, ncalls: s2.ncalls };
