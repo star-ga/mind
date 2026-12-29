@@ -19,6 +19,7 @@ import nb_opt_licm_scan;
 // ---- 1. the front of loop w ----
 // 1 iff w is `while C < B { .. ; C = C + 1 }`, C has no other assignment and no `let` in it,
 // and B is a number or a name that w leaves alone.
+// Who made the loop is no question here: with these three each round has the next counter.
 pub fn nbfz_range(buf: i64, w: i64) -> i64 {
     let c: i64 = nblc_f(w, 3);
     let old: i64 = nblc_f(w, 4);
