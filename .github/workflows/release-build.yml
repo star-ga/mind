@@ -102,8 +102,9 @@ jobs:
         shell: bash
         run: echo "version=$(awk -F'"' '/^version = "/{print $2; exit}' Cargo.toml)" >> "$GITHUB_OUTPUT"
 
-      # rustup installs the parts that the list of a Rust version names, each with its SHA-256. The digest of that
-      # list stands here, for the one version of this build: a new version of Rust is a new digest.
+      # rustup installs the parts that the list of a Rust version names, each with its SHA-256. This step loads that
+      # list and compares it with the digest below; rustup then loads the list a second time, from the same address,
+      # and this step does not judge that second load. A new version of Rust is a new digest here.
       - name: The list of the Rust toolchain has the pinned digest
         shell: bash
         env:
