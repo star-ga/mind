@@ -192,6 +192,11 @@
      "fixture": "testdata/native_lsra/home_order_full.mind"},
     {"id": "home_order_off", "family": "homes", "direct_feed": True, "expect_exit": 80,
      "fixture": "testdata/native_lsra/home_order_off.mind"},
+    # The slots of a block in the frame are no values: a function with a table of 8 KB and more than 1,023 values has registers.
+    {"id": "home_frame_block_full", "family": "homes", "pending_seed": True, "direct_feed": True, "expect_exit": 23,
+     "fixture": "testdata/native_lsra/home_frame_block_full.mind", "objdump_required": ["%r15"]},
+    {"id": "home_frame_block_off", "family": "homes", "direct_feed": True, "expect_exit": 23,
+     "fixture": "testdata/native_lsra/home_frame_block_off.mind", "objdump_forbidden": ["%r15"]},
     {"id": "home_pressure_full", "family": "homes", "pending_seed": True, "direct_feed": True, "expect_exit": 196,
      "fixture": "testdata/native_lsra/home_pressure_full.mind", "objdump_required": ["%xmm15", "%r15", "(%rbp)"]},
     {"id": "home_pressure_off", "family": "homes", "direct_feed": True, "expect_exit": 196,

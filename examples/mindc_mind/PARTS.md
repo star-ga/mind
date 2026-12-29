@@ -686,3 +686,16 @@ begin with, `p + i`, `p + i + 1`, `p + i + 2`. It runs behind the hoist, in a fu
 ends in front of the first statement that writes or binds a name of the sum. `nb_opt_base_check.mind` derives each
 group again from the new tree. After a violation the function keeps its tree; a compiler with
 `nboc_test_mode` = 1 refuses it (`opt.base.unproven`). Programs: `testdata/native_row_test`.
+
+## The column rule (native_opt = full, pass bit 256)
+
+An inner loop that reads its key from the counter table (`nb_loop_keep.mind`) and draws three bytes a row, or nothing, takes its colours
+from a table of 64 entries in the frame. One block of constant code draws the rows and gives back the key of an empty entry; the
+statements of the program fill it.
+
+- `nb_masked_copy_bytes.mind`: the block. `nb_table_code.mind` has its node (kind 3).
+- `nb_masked_copy_form.mind`, `nb_masked_copy_way.mind`, `nb_masked_copy.mind`: the finder, the fill and the front. `nb_masked_copy_site.mind`: where it stands,
+  and the call in the lowering.
+- `nb_masked_copy_read.mind`, `nb_masked_copy_check.mind`, `nb_masked_copy_front.mind`, `nb_masked_copy_verdict.mind`: the second reading. It uses no function of
+  the finder. After a no the function is lowered as written; `nbsz_test_mode() = 1` makes a no loud (`opt.draw.illegal`).
+- Programs: `testdata/native_masked_copy` (yes_* takes the rule, no_* stays as written).

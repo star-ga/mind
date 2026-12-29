@@ -118,6 +118,7 @@ number with two rows, a use without a row and a row without a use are red. A new
 | pass | 8 | nb_loop_fill.mind | the loop fill rule |
 | pass | 16 | nb_loop_test_gate.mind | the row test |
 | pass | 32 | nb_loop_keep.mind | the counter table rule |
+| pass | 256 | nb_masked_copy_site.mind | the column rule |
 | literal | 0 | nb_parse_node.mind | an array |
 | literal | 1 | nb_parse_node.mind | a tuple |
 | literal | 2-3 | nb_frame_array.mind | the answer about the frame |

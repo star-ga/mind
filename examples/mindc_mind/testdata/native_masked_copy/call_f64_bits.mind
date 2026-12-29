@@ -1,0 +1,17 @@
+// The two words for the bits of an f64 stand in a function that comes into place of its call: in a condition, as a value and as an argument.
+fn rf(p: i64, k: i64) -> f64 { return __mind_bits_to_f64(__mind_load_i64(p + k * 8)); }
+fn wf(p: i64, k: i64, v: f64) { __mind_store_i64(p + k * 8, __mind_f64_to_bits(v)); }
+fn bits(v: f64) -> i64 { return __mind_f64_to_bits(v); }
+fn main() -> i64 {
+    let p = __mind_alloc(64);
+    for k in 0..8 { wf(p, k, (k as f64) * 0.75 - 2.0); }
+    let mut n = 0; let mut sum = 0.0;
+    for k in 0..8 {
+        if rf(p, k) > 0.0 { n = n + 1; }
+        wf(p, k, rf(p, 7 - k) + rf(p, k) * 2.0);
+        sum = sum + rf(p, k);
+    }
+    __mind_store_i64(p, 9221120237041090561);
+    print(n, " ", bits(sum), " ", bits(rf(p, 0)), " ", bits(rf(p, 3)), "\n");
+    return 0;
+}

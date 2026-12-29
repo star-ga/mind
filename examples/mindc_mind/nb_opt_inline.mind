@@ -55,6 +55,26 @@ pub fn nbi_is_load(buf: i64, leaf: i64) -> i64 {
     __mind_load_i64(buf + lo) == 7809070704261685087 && (__mind_load_i64(buf + lo + 8) & 72057594037927935) == 14696524988834159
 }
 
+// 1 iff leaf is `__mind_bits_to_f64` or `__mind_f64_to_bits`: the same 64 bits, no memory, no stop.
+pub fn nbi_is_bits(buf: i64, leaf: i64) -> i64 {
+    let lo: i64 = nbl_f(leaf, 1);
+    if nbl_f(leaf, 2) - lo != 18 {
+        return 0;
+    }
+    let a: i64 = __mind_load_i64(buf + lo);
+    let b: i64 = __mind_load_i64(buf + lo + 8);
+    let c: i64 = __mind_load_i64(buf + lo + 16) & 65535;
+    let to: i64 = (a ^ 7088494763882405727) | (b ^ 7376737260264453225) | (c ^ 13366);
+    let from: i64 = (a ^ 7376725140034117471) | (b ^ 7593736853998482486) | (c ^ 29556);
+    if to == 0 {
+        return 1;
+    }
+    if from == 0 {
+        return 1;
+    }
+    0
+}
+
 // 1 iff the name leaf spells __mind_store_i64.
 pub fn nbi_is_store(buf: i64, leaf: i64) -> i64 {
     let lo: i64 = nbl_f(leaf, 1);

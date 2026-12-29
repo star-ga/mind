@@ -1,0 +1,233 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The second reading of the column rule (nb_masked_copy.mind), the front of one new way: the ranges, the inputs of the block, the key, and the
+// ends. The points and their numbers stand in the head of nb_masked_copy_check.mind.
+//   tx: 0 text block, 1 buffer, 2 fn node, 3 the body as written.
+// PART RULE: intrinsics and other parts only.
+
+import nb_loop_fill_node;
+import nb_loop_fill_proof;
+import nb_loop_fill_pure;
+import nb_loop_fill_ranges;
+import nb_loop_keep_proof;
+import nb_opt_licm_scan;
+import nb_masked_copy_check;
+import nb_masked_copy_read;
+
+// ---- the new way in front of the loop w ----
+pub fn nbsz_front(tx: i64, wo: i64, w: i64, front: i64) -> i64 {
+    let buf: i64 = __mind_load_i64(tx + 8);
+    if nbsq_and(nbfc_is(front, 16), nbfc_is(w, 20)) == 0 {
+        return 0;
+    }
+    let b: i64 = nblc_f(front, 4);
+    let old: i64 = nblc_f(w, 4);
+    if nbsq_and(nbfc_is(b, 10), nbfc_is(old, 10)) == 0 {
+        return 0;
+    }
+    let last: i64 = nbfc_stmt(b, nblc_f(b, 6) - 1);
+    if nbfc_is(last, 16) == 0 {
+        return 0;
+    }
+    if nblc_f(front, 5) + nblc_f(last, 5) != 0 {
+        return 0;
+    }
+    let c: i64 = nbky_counter(buf, w);
+    if nbfc_is(c, 2) == 0 {
+        return 0;
+    }
+    if nbfp_eq(buf, nblc_f(nblc_f(w, 3), 3), c) == 0 {
+        return 0;
+    }
+    let kx: i64 = __mind_alloc(72);
+    let mut i: i64 = 0;
+    while i < 4 {
+        __mind_store_i64(kx + i * 8, __mind_load_i64(tx + i * 8));
+        i = i + 1;
+    }
+    __mind_store_i64(kx + 32, wo);
+    __mind_store_i64(kx + 40, w);
+    __mind_store_i64(kx + 48, c);
+    __mind_store_i64(kx + 56, 0);
+    __mind_store_i64(kx + 64, 400);
+    let bnd: i64 = nblc_f(nblc_f(w, 3), 4);
+    if nbky_rounds(kx) == 0 {
+        return 0;
+    }
+    if nbfc_is(bnd, 1) == 0 {
+        if nbfc_is(bnd, 2) == 0 {
+            return 0;
+        }
+        if nbfc_untouched(buf, w, bnd) == 0 {
+            return 0;
+        }
+    }
+    let vx: i64 = __mind_alloc(80);
+    __mind_store_i64(vx, __mind_load_i64(tx));
+    __mind_store_i64(vx + 8, buf);
+    __mind_store_i64(vx + 16, w);
+    __mind_store_i64(vx + 24, nbsz_lets(b, 0, nblc_f(b, 6) - 1));
+    __mind_store_i64(vx + 32, nblc_f(last, 3));
+    __mind_store_i64(vx + 40, 63);
+    __mind_store_i64(vx + 48, c);
+    __mind_store_i64(vx + 56, 0);
+    // the first one is the key, which stays a name
+    __mind_store_i64(vx + 64, nbsz_lets(old, 1, nblc_f(old, 6)));
+    __mind_store_i64(vx + 72, 0);
+    if nbsq_and(nbfc_fixed(buf, w, c, nblc_f(front, 3)), nbfc_fixed(buf, w, c, nblc_f(last, 3))) == 0 {
+        return 0;
+    }
+    if nbsq_and(nbfc_front_ok(vx, nblc_f(front, 3), bnd), nbfc_lets_ok(vx, 0)) == 0 {
+        return 0;
+    }
+    if nbfn_len(nbfv_at(vx, 3)) != nblc_f(b, 6) - 1 {
+        return 0;
+    }
+    nbsz_go(tx, kx, vx, w, nblc_f(last, 4))
+}
+
+// The `let`s among the statements from number `from` to n - 1 of block b.
+pub fn nbsz_lets(b: i64, from: i64, n: i64) -> i64 {
+    let l: i64 = nbfn_list(n + 1);
+    let mut i: i64 = from;
+    while i < n {
+        if nbfc_is(nbfc_stmt(b, i), 6) == 1 {
+            let _s: i64 = nbfn_add(l, nbfc_stmt(b, i));
+        }
+        i = i + 1;
+    }
+    l
+}
+
+// The five inputs, had, the first call, the loop of the fill, `valid = 1` and `C = B`.
+pub fn nbsz_go(tx: i64, kx: i64, vx: i64, w: i64, go: i64) -> i64 {
+    let buf: i64 = __mind_load_i64(tx + 8);
+    let old: i64 = nblc_f(w, 4);
+    let first: i64 = nbfc_stmt(old, 0);
+    let c: i64 = nbfv_at(vx, 6);
+    let bnd: i64 = nblc_f(nblc_f(w, 3), 4);
+    let n: i64 = nblc_f(go, 6);
+    if nbsq_and(nbfc_is(go, 10), nbfc_is(first, 6)) == 0 {
+        return 0;
+    }
+    if n < 9 {
+        return 0;
+    }
+    if n > 11 {
+        return 0;
+    }
+    // the key: `let k = load(P + C * 8)`, bound one time in the loop and never assigned
+    let e: i64 = nblc_f(first, 5);
+    if nbfc_is(e, 4) == 0 {
+        return 0;
+    }
+    if nbfn_call_class(buf, e) != 8 {
+        return 0;
+    }
+    let ka: i64 = nbfn_arg(e, 0);
+    if nbsq_and(nbfc_is(ka, 3), nbfc_is(nblc_f(ka, 3), 2)) == 0 {
+        return 0;
+    }
+    let p: i64 = nbfv_hidden(buf, nblc_f(ka, 3));
+    if (p - 73) * (p - 74) != 0 {
+        return 0;
+    }
+    if nbfp_eq(buf, ka, nbfn_bin(1, nblc_f(ka, 3), nbfn_bin(3, c, nbfn_int(8)))) == 0 {
+        return 0;
+    }
+    let d: i64 = nbsk_stored(tx, nbfc_stmt(go, 0), 256);
+    let s: i64 = nbsk_stored(tx, nbfc_stmt(go, 1), 264);
+    let k: i64 = nbsk_stored(tx, nbfc_stmt(go, 2), 272);
+    let f: i64 = nbsk_stored(tx, nbfc_stmt(go, 4), 288);
+    if nbsq_and(nbsq_and(d, s), nbsq_and(k, nbfc_is(f, 16))) == 0 {
+        return 0;
+    }
+    if nbsq_and(nbfp_eq(buf, k, ka), nbsk_input(tx, nbfc_stmt(go, 3), 280, nbfn_name(tx, 3))) == 0 {
+        return 0;
+    }
+    let one: i64 = nbfp_eq(buf, nblc_f(f, 5), nbfn_one(nbfn_int(1)));
+    if nbsq_and(one, nbfv_holds(buf, nblc_f(f, 3), nbfn_bin(7, nbfn_name(tx, 84), nbfn_int(1)))) == 0 {
+        return 0;
+    }
+    let mut i: i64 = 5;
+    while i < n - 4 {
+        let id: i64 = nbfc_sets(buf, nbfc_stmt(go, i), 21);
+        if (id - 82) * (id - 83) != 0 {
+            return 0;
+        }
+        i = i + 1;
+    }
+    let loop: i64 = nbfc_stmt(go, n - 3);
+    if nbsq_and(nbsk_draws(tx, nbfc_stmt(go, n - 4), 6), nbfc_is(loop, 20)) == 0 {
+        return 0;
+    }
+    if nbfp_eq(buf, nblc_f(loop, 3), nbfn_bin(9, nbfn_name(tx, 2), nbfn_int(0))) == 0 {
+        return 0;
+    }
+    let ends: i64 = nbfp_eq(buf, nbfc_stmt(go, n - 1), nbfn_new(21, c, 0, bnd, 0));
+    if nbsq_and(ends, nbfp_eq(buf, nbfc_stmt(go, n - 2), nbfn_set(tx, 81, nbfn_int(1)))) == 0 {
+        return 0;
+    }
+    let cx: i64 = __mind_alloc(88);
+    __mind_store_i64(cx, __mind_load_i64(tx));
+    __mind_store_i64(cx + 8, buf);
+    __mind_store_i64(cx + 16, w);
+    __mind_store_i64(cx + 24, c);
+    __mind_store_i64(cx + 32, nblc_f(first, 3));
+    __mind_store_i64(cx + 40, nbfn_list(nbky_count(old, 6) + 1));
+    __mind_store_i64(cx + 48, nbfp_read(buf, nbfv_at(vx, 3), d));
+    __mind_store_i64(cx + 56, nbfp_read(buf, nbfv_at(vx, 3), s));
+    __mind_store_i64(cx + 64, nbfv_at(vx, 8));
+    __mind_store_i64(cx + 72, vx);
+    __mind_store_i64(cx + 80, nbfn_list(24));
+    if nbfn_type(buf, nblc_f(first, 4)) > 1 {
+        return 0;
+    }
+    if nbsq_scan(cx, w, 1, nblc_f(first, 3)) != 0 {
+        return 0;
+    }
+    if nbsq_scan(cx, w, 2, nblc_f(first, 3)) != 1 {
+        return 0;
+    }
+    if nbsq_nothing(cx, old, 1, 0 - 9223372036854775807 - 1, 0 - 1) == 0 {
+        return 0;
+    }
+    if nbsq_nothing(cx, old, 1, 64, 9223372036854775807) == 0 {
+        return 0;
+    }
+    if nbsz_shows(cx, old, 1) == 0 {
+        return 0;
+    }
+    if nbfc_is(nblc_f(loop, 4), 10) == 0 {
+        return 0;
+    }
+    nbsk_fill(cx, kx, nblc_f(loop, 4), nblc_f(f, 3), go)
+}
+
+// 1 iff each round with a key of 0 to 63 makes a load that shows it, in the first `if` or in a `let` in front of it.
+pub fn nbsz_shows(cx: i64, b: i64, i: i64) -> i64 {
+    let s: i64 = nbfc_stmt(b, i);
+    let seen: i64 = __mind_alloc(16);
+    __mind_store_i64(seen, 0);
+    __mind_store_i64(seen + 8, 0);
+    if nbfc_is(s, 6) == 1 {
+        let _l: i64 = nbsq_steps(cx, nblc_f(s, 5), seen);
+        if __mind_load_i64(seen + 8) == 1 {
+            return 1;
+        }
+        return nbsz_shows(cx, b, i + 1);
+    }
+    if nbfc_is(s, 16) == 0 {
+        return 0;
+    }
+    let t: i64 = nbsq_truth(cx, nblc_f(s, 3), 0, 63, seen);
+    if __mind_load_i64(seen + 8) == 1 {
+        return 1;
+    }
+    if t != 0 {
+        return 0;
+    }
+    nbsz_shows(cx, b, i + 1)
+}

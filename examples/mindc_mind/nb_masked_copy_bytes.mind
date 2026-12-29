@@ -1,0 +1,61 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The machine code of one column of rows from a table of 64 entries (nb_masked_copy.mind): one block of constant bytes, SSE2 only. Its input
+// is r11, the address of a block in the frame; every register but rax, rcx, rdx, r10, r11 and xmm0 keeps its content. So the
+// reader of the register homes (nb_opt_home_code2.mind) takes it for one instruction that touches nothing.
+//
+// The block in the frame:
+//   +0    64 entries of 4 bytes: 0 empty, 1 draws nothing, bit 31 set draws the bytes 0 to 2
+//   +256  D  the address of this row (3 bytes)      +264  W  its step (any sign)
+//   +272  K  the address of the key of this row     +280  n  the rows left, 1 or more; the keys are i64, 8 bytes apart
+//   +288  not 0: the table is emptied first (the block puts 0 back)
+// It draws rows until it meets an empty entry: rax = the key of it (0 to 63), D, K and n stand at that row, which is not drawn yet.
+// Or -1: all rows are done. A key below 0 or above 63 draws nothing. It reads the keys and the block only.
+//     push rsi ; push rdi ; cmp qword [r11+288],0 ; je 2 ; pxor xmm0,xmm0 ; mov eax,256
+//     3: movups [r11+rax-16],xmm0 ; movups [r11+rax-32],xmm0 ; sub eax,32 ; jne 3 ; mov [r11+288],rax
+//     2: mov r10,[r11+256] ; mov rdx,[r11+264] ; mov rsi,[r11+272] ; mov rcx,[r11+280]
+//     4: mov rax,[rsi] ; cmp rax,64 ; jae 6 ; mov edi,[r11+rax*4] ; test edi,edi ; jns 7
+//        mov [r10],di ; shr edi,16 ; mov [r10+2],dil
+//     6: add rsi,8 ; add r10,rdx ; dec rcx ; jne 4 ; mov rax,-1 ; jmp 9
+//     7: jne 6 ; mov [r11+256],r10 ; mov [r11+272],rsi ; mov [r11+280],rcx
+//     9: pop rdi ; pop rsi
+// PART RULE: std, intrinsics and other parts only.
+
+import std.string;
+import nb_emit_core;
+
+pub fn nbcb_first() -> i64 {
+    317464710305622
+}
+pub fn nbcb_column(code: String) -> String {
+    nbcb_column_1(nbcb_column_0(code))
+}
+pub fn nbcb_column_0(code: String) -> String {
+    let mut c: String = code;
+    c = nb_le(c, 317464710305622, 8);
+    c = nb_le(c, 0 - 4544396567671209984, 8);
+    c = nb_le(c, 1229272691551305912, 8);
+    c = nb_le(c, 235331837758538564, 8);
+    c = nb_le(c, 0 - 8554042730871225376, 8);
+    c = nb_le(c, 0 - 7815068065975951229, 8);
+    c = nb_le(c, 617990719528763648, 8);
+    c = nb_le(c, 76758604471861249, 8);
+    c = nb_le(c, 308462593048576, 8);
+    c
+}
+pub fn nbcb_column_1(code: String) -> String {
+    let mut c: String = code;
+    c = nb_le(c, 4681636158022305792, 8);
+    c = nb_le(c, 0 - 34477126077836429, 8);
+    c = nb_le(c, 0 - 1170590066957475719, 8);
+    c = nb_le(c, 0 - 4142388056767839984, 8);
+    c = nb_le(c, 8487595660982438152, 8);
+    c = nb_le(c, 0 - 1060681512, 8);
+    c = nb_le(c, 41527789298718699, 8);
+    c = nb_le(c, 76758595881926657, 8);
+    c = nb_le(c, 308462559494144, 8);
+    c = nb_le(c, 6184704, 3);
+    c
+}
