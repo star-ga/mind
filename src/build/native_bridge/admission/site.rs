@@ -4,7 +4,7 @@
 
 //! The place of a refusal of the native lane, and what to write instead.
 
-use crate::ir::native_lane_profile::LaneProfileRejection;
+use crate::ir::native_lane_profile::{CHANGED_ARGUMENT, LaneProfileRejection};
 
 /// Where a candidate-lane refusal happened, as text for its diagnostic: the
 /// function and the 1-based line/column of the refused node in `text`, the
@@ -58,7 +58,7 @@ const WAY_BACK: &str = ": this function of std changes the record of its first a
 /// own function where the back end has the name for itself (`fn vec_push` beside an `array`). In a
 /// text of std there is nothing to write.
 fn way_out(r: &LaneProfileRejection, text: Option<&str>) -> Option<String> {
-    if r.construct == super::second_names::CHANGED_ARGUMENT {
+    if r.construct == CHANGED_ARGUMENT {
         return Some(WAY_BACK.to_string());
     }
     if r.construct != "lane.call.ambiguous" || r.seed_module.is_some() {

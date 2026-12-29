@@ -25,6 +25,11 @@ pub(super) const OPEN: [(&str, &str); 7] = [
     ("string_edit", "string_parse_i64"),
 ];
 
+/// The refusal of a call that changes its first argument at another place than the root of its own
+/// name (`type_checker/push_alias/strict/roots.rs`).
+#[cfg_attr(not(feature = "std-surface"), allow(dead_code))]
+pub(crate) const CHANGED_ARGUMENT: &str = "lane.call.changed_argument";
+
 pub(super) fn is_open(module: &str, name: &str) -> bool {
     OPEN.contains(&(module, name))
 }
