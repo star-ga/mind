@@ -271,5 +271,6 @@ pub fn nbcg_fn_node(buf: i64, node: i64, flags: i64, ordered: i64, n_fns: i64, s
     if nlt_t(t, 12) != 0 || nlt_t_put(t, 1, nlt_own_fn(t, ast_child0(node))) == 0 || nls_reaches_itself(t) == 1 {
         return node;
     }
-    nbl_with(node, 5, nbl_with(b, 5, nbl_f(body, 5) + nbsd_count(b) * 2 + nbck_mark()))
+    // Word 5 is the room for the tables of the lowering, in nodes: the nodes that are new here.
+    nbl_with(node, 5, nbl_with(b, 5, nbl_f(body, 5) + nbsd_count(b) - nbsd_count(body) + nbck_mark()))
 }
