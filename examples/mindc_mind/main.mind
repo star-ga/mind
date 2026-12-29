@@ -38021,7 +38021,7 @@ pub fn nb_lower_fn_home_run(buf: i64, node: i64, is_entry: i64, calls: i64, ncal
 // The proven code with its slots shared and the check of a large frame, which the plan and its proofs never see:
 // the check takes the place of one instruction of the prologue and stands behind the function.
 pub fn nbh_framed(hp: i64, st: NbState, ctx: i64) -> NbState {
-    nb_framed(st, __mind_load_i64(hp + 232), __mind_load_i64(hp + 240), ctx, __mind_load_i64(hp + 264))
+    nb_framed(st, __mind_load_i64(hp + 232), __mind_load_i64(hp + 240), ctx, __mind_load_i64(hp + 272))
 }
 
 // ---- routing: which functions take the HOME lowering ----
