@@ -150,7 +150,10 @@ pub fn nbrv_loop(cx: i64, w: i64, f: i64, now: i64) -> i64 {
     }
     // 1, or 5 for the rows of a pair of loops whose own word 6 is 5.
     if nblc_f(new, 6) != 1 {
-        if nblc_f(new, 6) != 5 || nblc_f(w, 6) != 5 {
+        if nblc_f(new, 6) * nblc_f(w, 6) != 25 {
+            return 0;
+        }
+        if nblc_f(new, 6) != 5 {
             return 0;
         }
     }
