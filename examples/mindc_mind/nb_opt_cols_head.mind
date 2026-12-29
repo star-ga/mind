@@ -76,7 +76,7 @@ pub fn nbch_access(g: i64, a0: i64, width: i64, stored: i64) -> i64 {
         off = nbsd_math(buf, op_add(), nbl_f(a, 4), off);
         a = nbsd_inner(nbl_f(a, 3));
     }
-    if nbsd_is(a, ast_ident()) == 0 || nbsd_fixed(cx, a) == 0 {
+    if nbsd_is(a, ast_ident()) == 0 || nbsd_fixed(cx, a) == 0 || nbsd_ty(cx, a, 0) != 1 {
         return nbcn_no(g, nbsd_why_base());
     }
     let lo: i64 = nbch_rng(cx, off, 0, 0);
@@ -179,7 +179,8 @@ pub fn nbch_fn_call(g: i64, e: i64, deep: i64, d: i64) -> i64 {
     }
     let mut i: i64 = 0;
     while i < nbsd_params(f) {
-        if nbsd_type_text(nbl_f(g, 2), nbl_f(__mind_load_i64(nbl_f(f, 4) + i * 8), 4)) == 0 {
+        let ty: i64 = nbsd_type_text(nbl_f(g, 2), nbl_f(__mind_load_i64(nbl_f(f, 4) + i * 8), 4));
+        if ty != 1 && ty != 2 {
             return nbcn_no(g, nbsd_why_call());
         }
         i = i + 1;
