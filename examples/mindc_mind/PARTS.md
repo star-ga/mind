@@ -520,7 +520,9 @@ No instruction goes, comes or moves. `nb_opt_pack_read.mind` reads the instructi
 forms that the emitters write; with any other form the function keeps its bytes. So **a new form of
 an emitter needs a line there**, or each function that has it stays long. `nb_packed` in `main.mind`
 calls it for each function, before the code joins the image; a component build (`ctx`) stays as it
-is. The check is `testdata/compiler_parts/pack_check_driver.mind` (family `parts`).
+is. The stop of an `assert` and the line behind it (`nbhd_trap`) stand as they are, in pieces
+(`nbpk_still`), in both passes. The check is `testdata/compiler_parts/pack_check_driver.mind`
+(family `parts`).
 
 ## The shared stack slots
 

@@ -93,20 +93,22 @@ pub fn nbsl_at(t: i64, slots: i64, column: i64, i: i64) -> i64 {
 // Fill `map`. 1 when every instruction is known, uses the frame in a known way, and the last one ends at n.
 pub fn nbsl_scan(base: i64, from: i64, n: i64, map: i64, slots: i64) -> i64 {
     let mut at: i64 = from;
+    let mut still: i64 = 0;
     while at < n {
-        let w: i64 = nbpr_read(base + at);
-        let e: i64 = nbsl_entry(base + at, w, slots);
+        still = nbpk_still(base, n, at, still);
+        let e: i64 = nbsl_step(base, at, still, slots);
         __mind_store_i64(map + at * 8, e);
-        at = nbpk_next(at, (w % 32) * nbpr_is(nbsl_known(e), 1), n);
+        at = nbpk_next(at, nbsl_len(e), n);
     }
     nbpr_is(at, n)
 }
 
-pub fn nbsl_known(e: i64) -> i64 {
-    if e == 0 {
-        return 0;
+// The word of the instruction at `at`, or of a piece of the bytes that stand as they are: it uses no slot.
+pub fn nbsl_step(base: i64, at: i64, still: i64, slots: i64) -> i64 {
+    if at < still {
+        return nbsl_far() * nbpk_piece(still - at);
     }
-    1
+    nbsl_entry(base + at, nbpr_read(base + at), slots)
 }
 
 // The word of one instruction, or 0 for one that stops the pass.

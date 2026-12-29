@@ -175,6 +175,21 @@ pub fn slc_plain(a: i64, b: i64, w: i64, n: i64) -> String {
     slc_exit(slc_get(slc_put(nb_le(c1, w, n), b), b))
 }
 
+// The stop of an `assert` between two values stops nothing. Its line, 7 bytes, looks like a use of slot 9, which
+// the function does not have.
+pub fn slc_stop(c: String) -> String {
+    let c1: String = nb_le(nb_le(nb_le(nb_le(nb_push(nb_le(nb_le(c, 3509576, 3), 31, 4), 186), 7, 4), 191, 1), 2, 4), 184, 1);
+    let c2: String = nb_le(nb_push(nb_le(nb_push(nb_le(nb_le(c1, 1, 4), 1295, 2), 191), 77, 4), 184), 231, 4);
+    slc_get(nb_le(nb_le(c2, 1295, 2), 2831, 2), 9)
+}
+pub fn slc_over(frame: i64, a: i64, b: i64) -> String {
+    let c1: String = slc_je(slc_get(slc_put(slc_open(frame), a), a), 45);
+    slc_exit(slc_get(slc_put(slc_stop(c1), b), b))
+}
+pub fn slc_stops(bad: i64) -> i64 {
+    slc_row(bad, 40, slc_over(64, 3, 5), 64, slc_over(16, 1, 1), 16)
+}
+
 pub fn main() -> i64 {
-    slc_refused(slc_many(slc_shared()))
+    slc_stops(slc_refused(slc_many(slc_shared())))
 }

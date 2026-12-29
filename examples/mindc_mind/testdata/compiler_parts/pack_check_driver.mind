@@ -182,6 +182,38 @@ pub fn pkc_calls(bad0: i64) -> i64 {
     0
 }
 
+// The stop of an `assert` (nbat_trap): 38 bytes, the first one an address of the line behind them, `far` bytes on.
+pub fn pkc_stop(c: String, far: i64, len: i64) -> String {
+    let c1: String = nb_le(nb_push(nb_le(nb_le(c, 3509576, 3), far, 4), 186), len, 4);
+    let c2: String = nb_le(nb_push(nb_le(nb_push(c1, 191), 2, 4), 184), 1, 4);
+    let c3: String = nb_le(nb_push(nb_le(nb_push(nb_le(c2, 1295, 2), 191), 77, 4), 184), 231, 4);
+    nb_le(nb_le(c3, 1295, 2), 2831, 2)
+}
+// The line of 17 bytes: a store that could be shorter (never run), then the last piece, 48 B8 and 0 (a `movabs`).
+pub fn pkc_line(c: String) -> String {
+    nb_le(nb_le(nb_i32le_signed(nb_le(c, 8751432, 3), 0 - 8), 47176, 2), 0, 8)
+}
+// A `je` over the stop and its line; the stores around them get shorter, and the stop does not.
+pub fn pkc_stops(bad0: i64) -> i64 {
+    let long: String = pkc_line(pkc_stop(nb_le(nb_le(pkc_store32(0 - 8), 33807, 2), 55, 4), 31, 17));
+    let short: String = pkc_line(pkc_stop(nb_le(pkc_store8(0 - 8), 14196, 2), 31, 17));
+    let b1: i64 = pkc_row(bad0, 60, pkc_tail32(long), pkc_tail8(short));
+    // another distance is another form, and a line that is longer than the function is none
+    let other: String = pkc_tail32(pkc_line(pkc_stop(nb_le(nb_le(pkc_store32(0 - 8), 33807, 2), 55, 4), 30, 17)));
+    let b2: i64 = pkc_row(b1, 61, other, pkc_copy(other));
+    let cut: String = pkc_line(pkc_stop(pkc_store32(0 - 8), 31, 18));
+    pkc_row(b2, 62, cut, pkc_copy(cut))
+}
+pub fn pkc_tail32(c: String) -> String {
+    nb_push(nb_i32le_signed(nb_le(c, 8751432, 3), 0 - 16), 195)
+}
+pub fn pkc_tail8(c: String) -> String {
+    nb_push(nb_push(nb_le(c, 4557128, 3), 240), 195)
+}
+pub fn pkc_copy(c: String) -> String {
+    string_push_str(string_new(), c)
+}
+
 pub fn main() -> i64 {
-    pkc_calls(pkc_kept(pkc_jumps(pkc_wides(pkc_fields(0)))))
+    pkc_stops(pkc_calls(pkc_kept(pkc_jumps(pkc_wides(pkc_fields(0))))))
 }
