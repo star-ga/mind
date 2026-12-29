@@ -37,7 +37,15 @@ pub(super) fn lower_without_panicking(ast: &Module, path: &str) -> Result<IRModu
     if ast.items.iter().any(empty_trait) {
         ast.to_mut().items.retain(|n| !empty_trait(n));
     }
-    if ast.items.iter().any(|n| matches!(n, Node::Const { ty: Some(TypeAnn::Array { .. }), .. })) {
+    if ast.items.iter().any(|n| {
+        matches!(
+            n,
+            Node::Const {
+                ty: Some(TypeAnn::Array { .. }),
+                ..
+            }
+        )
+    }) {
         for text in ast.to_mut().items.iter_mut().filter_map(texts).flatten() {
             if let Node::Lit(Literal::Str(_), at) = text {
                 *text = Node::Lit(Literal::Int(0), *at);

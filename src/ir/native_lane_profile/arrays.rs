@@ -7,9 +7,12 @@
 //! marked compiler emits the reads, the runtime bounds trap (exit 77) and the
 //! constant-index refusal; these checks only admit that shape. Every other use of an array (an element store, the
 //! array as an operand, argument, return value or assignment, a non-constant
-//! element, an array-typed parameter) refuses with a named kind.
+//! element, an array-typed parameter) refuses with a named kind. A constant list
+//! (`const A: [T; N] = [..]`) is read in the same way, with i64, f64 or String elements.
 
-use super::types::{Check, LaneProfileRejection, Ty, equal, reject, scalar};
+use super::names::scalar_named;
+use super::records::NO_RECORDS;
+use super::types::{Check, LaneProfileRejection, Ty, equal, reject};
 use crate::ast::{Literal, Node, TypeAnn};
 use crate::ir::{ArrayType, ValueId};
 use crate::types::{DType, ScalarType, SemanticType};
@@ -77,10 +80,16 @@ pub(super) fn bind_const(
         _ if text => matches!(node, Node::Lit(Literal::Str(_), _)),
         _ => int_literal(node),
     };
-    let ty = scalar(element).ok().filter(|ty| matches!(ty, Ty::I64 | Ty::F64));
-    match ty.filter(|_| elements.iter().all(known)) {
-        Some(ty) if env.insert(key(name), ty).is_none() && !env.contains_key(name) => Ok(()),
-        _ => reject("lane.source.array_element"),
+    let ty = scalar_named(element, &NO_RECORDS)?;
+    if !matches!(ty, Ty::I64 | Ty::F64) {
+        return reject("lane.type.array");
+    }
+    if !elements.iter().all(known) {
+        return reject("lane.source.array_element");
+    }
+    match env.insert(key(name), ty) {
+        None if !env.contains_key(name) => Ok(()),
+        _ => reject("lane.source.const_type"),
     }
 }
 

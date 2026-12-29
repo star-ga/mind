@@ -10,7 +10,7 @@
 // the first one, so a read is the read of an array: the bounds check, then one load.
 //
 // Only a name in front of `[` is a list here (ncl_use). A copy, an argument and a store of the
-// list stay refused, so nothing writes into the read-only segment.
+// list stay refused (a store: nw_moves), so nothing writes into the read-only segment.
 //
 // Each use has the same node: an array literal whose word 3 is the address of its record
 //   [0] 1 = i64, 2 = f64, 3 = String   [8] the address of the N words of the elements

@@ -28,7 +28,7 @@ in_loop_many	7	const A: [f64; 8] = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0]; fn 
 local_wins	6	const A: [i64; 2] = [1, 2]; fn main() -> i64 { let A = [5, 6]; return A[1]; }
 param_wins	3	const A: [i64; 2] = [1, 2]; fn f(A: i64) -> i64 { return A + 1; } fn main() -> i64 { return f(A[1]); }
 literal_over	REFUSED	const A: [i64; 2] = [1, 2]; fn main() -> i64 { return A[2]; }
-store	REFUSED	const A: [i64; 3] = [1, 2, 3]; fn main() -> i64 { A[0] = 5; return A[0]; }
+store	REFUSED:lane.source.index	const A: [i64; 3] = [1, 2, 3]; fn main() -> i64 { A[0] = 5; return A[0]; }
 store_sum	REFUSED	const A: [i64; 3] = [1, 2, 3]; fn main() -> i64 { A[0] += 5; return A[0]; }
 copy	REFUSED	const A: [i64; 3] = [1, 2, 3]; fn main() -> i64 { let b = A; return b[1]; }
 argument	REFUSED	const A: [i64; 3] = [1, 2, 3]; fn f(a: i64) -> i64 { return a; } fn main() -> i64 { return f(A); }
