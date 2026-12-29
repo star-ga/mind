@@ -1,0 +1,103 @@
+// What the name of an arm holds: a text, a record, a bool; and a `match` with an f64 as its value.
+struct P {
+    x: i64,
+    y: f64,
+}
+fn size(s: String) -> i64 {
+    return s.len;
+}
+fn wide(p: P) -> i64 {
+    return p.x * 10 + (p.y * 2.0) as i64;
+}
+fn root(n: i64) -> Option<i64> {
+    if n < 0 {
+        return None;
+    }
+    return Some(n * 5);
+}
+fn name(n: i64) -> Result<String, i64> {
+    if n == 1 {
+        return Ok("one");
+    }
+    return Err(n);
+}
+fn point(n: i64) -> Result<P, String> {
+    if n > 0 {
+        return Ok(P { x: n, y: 1.5 });
+    }
+    return Err("none");
+}
+fn yes(n: i64) -> Option<bool> {
+    if n > 3 {
+        return Some(true);
+    }
+    if n > 1 {
+        return Some(false);
+    }
+    return None;
+}
+fn len(n: i64) -> i64 {
+    match name(n) {
+        Ok(s) => {
+            return size(s);
+        },
+        Err(e) => {
+            return e * 10;
+        },
+    }
+}
+fn main() -> i64 {
+    let z: f64 = match root(9) {
+        Some(r) => r as f64 * 2.0,
+        None => 1.5,
+    };
+    print((z * 10.0) as i64);
+    let w: f64 = match root(0 - 9) {
+        Some(r) => r as f64 * 2.0,
+        None => 1.5,
+    };
+    print((w * 10.0) as i64);
+    print(len(1));
+    print(len(4));
+    match point(3) {
+        Ok(p) => {
+            print(wide(p));
+        },
+        Err(e) => {
+            print(size(e));
+        },
+    }
+    match point(0) {
+        Ok(p) => {
+            print(wide(p));
+        },
+        Err(e) => {
+            print(size(e));
+        },
+    }
+    match yes(9) {
+        Some(b) => {
+            if b {
+                print(1);
+            } else {
+                print(2);
+            }
+        },
+        None => {
+            print(3);
+        },
+    }
+    match yes(2) {
+        Some(b) => {
+            if !b {
+                print(2);
+            } else {
+                print(1);
+            }
+        },
+        None => {
+            print(3);
+        },
+    }
+    return 0;
+}

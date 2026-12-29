@@ -1,0 +1,78 @@
+// args: 0 1 7
+// A write of a name of the sum, a second name with the same text or a block that writes it ends the group.
+fn sum(at: i64, n: i64) -> i64 {
+    let mut s = 7;
+    for i in 0..n {
+        s = (s ^ (__mind_load_i8(at + i) & 255)) * 1099511628211;
+    }
+    return s;
+}
+fn arg() -> i64 {
+    return (__mind_load_i8(__mind_argv(1)) & 255) - 48;
+}
+fn written(at: i64, n: i64) {
+    let mut i = 0;
+    while i < n {
+        __mind_store_i8(at + i, i + 1);
+        i = i + 5;
+        __mind_store_i8(at + i, i + 2);
+        __mind_store_i8(at + i + 1, i + 3);
+        if i % 2 == 0 {
+            i = i + 1;
+        }
+        __mind_store_i8(at + i + 1, i + 4);
+        __mind_store_i8(at + i + 2, i + 5)
+    }
+}
+fn shadowed(at: i64, i: i64) -> i64 {
+    __mind_store_i8(at + i, 1);
+    __mind_store_i8(at + i + 1, 2);
+    let i = i + 20;
+    __mind_store_i8(at + i, 3);
+    __mind_store_i8(at + i + 1, 4);
+    let mut s = __mind_load_i8(at + i);
+    for i in 0..3 {
+        s = s * 7 + __mind_load_i8(at + i) + __mind_load_i8(at + i + 1);
+    }
+    return s * 7 + __mind_load_i8(at + i + 1);
+}
+fn later(at: i64, i: i64, n: i64) -> i64 {
+    let mut j = i;
+    let mut s = 0;
+    for k in 0..n {
+        s = s * 3 + __mind_load_i8(at + j) + __mind_load_i8(at + j + 1);
+        for m in 0..2 {
+            j = j + m;
+        }
+        s = s * 3 + __mind_load_i8(at + j + 2);
+    }
+    return s;
+}
+fn chosen(at: i64, i: i64, n: i64) -> i64 {
+    let mut j = i;
+    let mut s = 0;
+    for k in 0..n {
+        let a = __mind_load_i8(at + j) + (if k % 3 == 1 {
+            j = j + 2;
+            j
+        } else {
+            1
+        }) + __mind_load_i8(at + j + 1);
+        s = s * 5 + a + __mind_load_i8(at + j + 2);
+    }
+    return s;
+}
+fn main() -> i64 {
+    let v = arg();
+    let at = __mind_alloc(2048);
+    for i in 0..2048 {
+        __mind_store_i8(at + i, i * 7 + v)
+    }
+    written(at, 60 + v);
+    print(sum(at, 2048), "\n");
+    print(shadowed(at, 100 + v), "\n");
+    print(later(at, 50, 40 + v), "\n");
+    print(chosen(at, 200, 40 + v), "\n");
+    print(sum(at, 2048), "\n");
+    return 0;
+}

@@ -13,8 +13,9 @@
 // 84 __mind_cpu_relax · 85 __mind_atomic_load_acquire_i64 · 86 __mind_atomic_store_release_i64
 // 87 __mind_group_bank_i64(ptrs,bank,plane,pixels,group) · 88 __mind_group_acc32_i64(out,bank,off,pos,neg,init) · 89 __mind_group_accrows_i64(desc)
 // sys family: 90 __mind_sys_mmap · 91 __mind_sys_munmap · 92 __mind_sys_sched_setaffinity · 93 __mind_sys_perf_event_open
-// 94 __mind_now_ns(unused): of std.time alone, no registry row
-// 95 the trap of an `assert` (nb_assert.mind), no name of a program
+// 94..99 the epilogue rows of the ymm bank (nb_x86_ymm_epi.mind)
+// 120 __mind_now_ns(unused): of std.time alone, no registry row
+// 121 the trap of an `assert` (nb_assert.mind), no name of a program
 //
 // Entry-guard flag word (nb_entry_prefix): bit 0 argv capture, bit 1 ymm rows
 // reachable (ISA guard), bit 2 rdtscp reachable (CPUID guard). An entry guard runs
@@ -297,7 +298,7 @@ pub fn tcp_native_only_span(buf: i64, len: i64) -> i64 {
     if tc_shoc_span_eq(buf, len, 7016437169844477791, 7759730, 0, 0, 11, 0, 0) == 1 {
         return 1;
     }
-    // Kind 94 has no registry row: E2024 for a program that calls it.
+    // Kind 120 has no registry row: E2024 for a program that calls it.
     if nbp_intrinsic_id(buf, 0, len) > 0 {
         if nbp_intrinsic_id(buf, 0, len) != 120 {
             return 1;

@@ -66,7 +66,7 @@ MAP_FNS = ("nb_intrinsic_id", "nb_sys_intrinsic_id")
 EMIT_FN = "nb_emit_intrinsic"
 FALLTHROUGH_ID = 9
 PART_KINDS = range(60, 122)
-PART_MAP = re.compile(r"^pub fn (nb[a-z]_(?:(?:sys_)?intrinsic|now)_id)\(", re.M)
+PART_MAP = re.compile(r"^pub fn (nb[a-z]_(?:sys_)?intrinsic_id)\(", re.M)
 PART_EMIT = re.compile(r"^pub fn (nb[a-z]_(?:sys_)?emit)\(", re.M)
 
 
@@ -436,10 +436,11 @@ def subset_selftest() -> int:
 
 # ===== WORDS.md: one owner for each number that parts share =====
 WORDS = "WORDS.md"
-WORD_ROW = re.compile(r"^\| (kind|cell|home|flag|pass|literal|name) \| (\d+)(-?)(\d*) \| ([^|]+) \| [^|]+ \|$", re.M)
+WORD_ROW = re.compile(r"^\| (kind|cell|home|plan|flag|pass|literal|name) \| (\d+)(-?)(\d*) \| ([^|]+) \| [^|]+ \|$", re.M)
 KIND_FN = re.compile(r"^pub fn nb\w*_(?:id|kind)\(buf: i64, lo: i64[^)]*\) -> i64 \{\n(.*?)^\}", re.M | re.S)
 CELL_USE = re.compile(r"__mind_(store|load)_i64\((?:lcell|clcell0?|cell) \+ (\d+)")
 HOME_USE = re.compile(r"__mind_(store|load)_i64\(hc \+ (\d+)")
+PLAN_USE = re.compile(r"__mind_(store|load)_i64\(hp \+ (\d+)")
 # The parts that name the cell of a function `cell`; elsewhere that name is another table.
 CELL_PARTS = ("nb_branch_memo.mind", "nb_frame_array.mind", "nb_frame_array_block.mind")
 # The one reader of the bits 6 and up, and the writer of word +184.
@@ -468,6 +469,8 @@ def word_problems(texts: dict, table: str) -> list[str]:
             seen["home", int(n)] |= set()
         for how, n in HOME_USE.findall(re.sub(r"^pub fn hm_new_ctx\(.*?^\}", "", code, flags=re.M | re.S)):  # it clears each word
             seen["home", int(n)] |= {f} if how == "store" else set()
+        for how, n in PLAN_USE.findall(code):
+            seen["plan", int(n)] |= {f} if how == "store" else set()
         high = len(re.findall(r"\b(?:flags|uses_argv) (?:/ 64|>> 6)\b", code))
         if high != HIGH_FLAGS.get(f, 0):
             out.append(f"{f} reads the bits 6 and up of the flags word {high} times, want {HIGH_FLAGS.get(f, 0)} (nbo_user_lo)")
@@ -477,14 +480,18 @@ def word_problems(texts: dict, table: str) -> list[str]:
             out.append(f"{space} {n} has no row, used by {', '.join(sorted(parts)) or 'a reader'}")
         elif owner != "any part" and not parts <= set(owner.split(", ")):
             out.append(f"{space} {n} belongs to {owner}, but {', '.join(sorted(parts))} gives it")
-    # A bank kind is made from the name (70 to 83, 94 to 99), so no `return` shows it.
-    made = {"nb_x86_ymm_bank.mind", "nb_x86_ymm_epi.mind", "nb_group_sum_acc.mind, nb_group_sum_bank.mind"}
+    # A bank kind (70 to 83, 94 to 99) and a row kernel (200 or 210 + the record size) are made from the name, so no `return` shows them.
+    made = {"nb_x86_ymm_bank.mind", "nb_x86_ymm_epi.mind", "nb_group_sum_acc.mind, nb_group_sum_bank.mind", "nb_opt_rows_emit.mind"}
     out += [f"{space} {n} has a row and no use" for (space, n), owner in sorted(own.items())
-            if space in ("kind", "cell", "home") and (space, n) not in seen and owner not in made and n]
+            if space in ("kind", "cell", "home", "plan") and (space, n) not in seen and owner not in made and n]
     cell = re.search(r"pub fn nbwm_cell\(\) -> i64 \{\n    let c: i64 = __mind_alloc\((\d+)\);(.*?)^\}", texts["nb_branch_memo.mind"], re.M | re.S)
     top = max(n for space, n in own if space == "cell")
     if int(cell[1]) != top + 8:
         out.append(f"the cell of a function has {cell[1]} bytes, its last word is +{top}")
+    room = re.search(r"let hp: i64 = nbh_fill\(__mind_alloc\((\d+)\), (\d+), 0\);", texts["nb_opt_home.mind"])
+    last = max(n for space, n in own if space == "plan")
+    if (int(room[1]), int(room[2])) != (last + 8, last // 8 + 1):
+        out.append(f"the record of the register homes has {room[1]} bytes, its last word is +{last}")
     out += [f"word +{n} of the cell of a function does not start as 0" for n in range(128, top + 8, 8) if f"(c + {n}, 0)" not in cell[2]]
     return out
 
@@ -507,6 +514,8 @@ def words_rc() -> int:
         ("a word past the cell", with_("nb_assert.mind", "(lcell + 184,", "(lcell + 192,"), table, "cell 192 has no row"),
         ("two rows for one word", texts, table + "| cell | 168 | nb_new.mind | x |\n", "cell 168 has two rows"),
         ("a HOME word of another part", with_("main.mind", "(hc + 96, held)", "(hc + 88, held)"), table, "home 88 belongs to nb_opt_home_image2.mind"),
+        ("a word of the register homes with two owners", with_("nb_opt_home.mind", "(hp + 248, t)", "(hp + 256, t)"), table, "plan 256 belongs to nb_opt_home_image2.mind"),
+        ("a record of the register homes that is too small", with_("nb_opt_home.mind", "__mind_alloc(264), 33, 0", "__mind_alloc(256), 32, 0"), table, "its last word is +256"),
         ("a second reader of the high bits", with_("nb_loop_keep.mind", "nbo_user_lo(flags)", "flags / 64"), table, "nb_loop_keep.mind reads the bits 6 and up"),
     ]
     bad = 0

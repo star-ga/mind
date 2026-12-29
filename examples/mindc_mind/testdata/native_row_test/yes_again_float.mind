@@ -1,0 +1,28 @@
+// args: 0 1
+// Names of a check (a factor, the limit) are bound again later, in another block, with another type.
+fn arg() -> i64 {
+    return (__mind_load_i8(__mind_argv(1)) & 255) - 48;
+}
+fn run(n: i64, k: i64, most: i64) -> i64 {
+    let mut s = 1;
+    for i in 0..n {
+        if i * k >= most {
+            __mind_sys_exit_group(41)
+        }
+        s = s * 3 + i;
+    }
+    if n > 5 {
+        let k: f64 = 1.5;
+        let most = k * 2.0;
+        s = s + ((most * 4.0) as i64);
+    }
+    return s;
+}
+fn main() -> i64 {
+    print(run(40, 3, 1000), "\n");
+    print(run(40, 3, 118), "\n");
+    if arg() == 1 {
+        print(run(40, 3, 117), "\n");
+    }
+    return 0;
+}

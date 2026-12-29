@@ -224,6 +224,9 @@ impl<'a> Walk<'a> {
 
     fn pattern(&mut self, p: &'a Pattern, span: Span) {
         match p {
+            // `None` is the variant and binds nothing. A program with a `None` of its own has no
+            // `match` that the lane admits.
+            Pattern::Ident(name) if crate::eval::sum_methods::prelude_variant(name).is_some() => {}
             Pattern::Ident(name) => self.bind(name, span, "match binding"),
             Pattern::EnumVariant { args, .. } | Pattern::Tuple(args) => {
                 for a in args {

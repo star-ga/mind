@@ -16,6 +16,11 @@ static int capped;  // default layout: OB = A, no overflow region (a full arena 
 typedef int64_t (*fn2)(int64_t, int64_t);
 static fn2 f_alloc, f_free, f_realloc;
 
+// One byte for each word of both regions: 1 = the walk met a free block there and the
+// lists did not name it yet.
+static uint8_t *free_p, *free_o;
+static uint8_t *free_mark(uint64_t d) { return d < ST ? free_p + (d - A) / 8 : free_o + (d - OB) / 8; }
+
 static void die(const char *m, long a, long b) {
     fprintf(stderr, "FAIL %s %ld %ld\n", m, a, b);
     exit(3);
@@ -30,6 +35,9 @@ static void setup(const char *bin, uint64_t arena_bytes) {
     void *ar = mmap((void *)A, AB, PROT_READ | PROT_WRITE,
                     MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0);
     if (ar != (void *)A) die("arena map", 0, 0);
+    free_p = mmap(NULL, AB / 8, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
+    free_o = mmap(NULL, 1ULL << 31, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
+    if (free_p == MAP_FAILED || free_o == MAP_FAILED) die("mark map", 0, 0);
     FILE *f = fopen(bin, "rb");
     uint8_t buf[8192];
     size_t n = fread(buf, 1, sizeof buf, f);
@@ -64,8 +72,8 @@ static uint64_t head(int i) { return W(ST + 8 * (uint64_t)i); }
 static int mapped(int i) { return (int)(W(ST + 8 * (uint64_t)(i / 64)) >> (i % 64) & 1); }
 static uint64_t bound(int k) { return W(ST + 1024 + 8 * (uint64_t)k); }
 
-// Walk one region [lo, end) of blocks; check headers, P bits, footers, free
-// blocks in bins. Returns number of free blocks seen.
+// Walk one region [lo, end) of blocks; check headers, P bits, footers, and mark
+// the free blocks for the lists. Returns number of free blocks seen.
 static long walk(uint64_t lo, uint64_t end, int is_top_region) {
     uint64_t h = lo, prev_free = 0;
     long nfree = 0;
@@ -77,15 +85,7 @@ static long walk(uint64_t lo, uint64_t end, int is_top_region) {
             if (prev_free) die("adjacent free", (long)h, 0);
             if (s < 24) die("small free", (long)h, (long)s);
             if (W(h + s) != s) die("footer", (long)h, (long)s);
-            int k = list_of(s);
-            uint64_t d = head(k), pv = 0, found = 0;
-            while (d) {
-                if (W(d + 8) != pv) die("prev link", (long)d, (long)pv);
-                if (d == h + 8) found = 1;
-                pv = d; d = W(d);
-            }
-            if (!found) die("free not in its list", (long)h, k);
-            if (!mapped(k)) die("map", k, 0);
+            *free_mark(h + 8) = 1;
             nfree++;
             if (is_top_region && h + 8 + s == end) die("free below top", (long)h, 0);
         }
@@ -107,18 +107,21 @@ static void check(void) {
     }
     long nb = 0;
     for (int i = L0; i < LEND; i++) {
-        uint64_t d = head(i);
+        uint64_t d = head(i), pv = 0;
         if (mapped(i) != (d != 0)) die("map bit against its list", i, 0);
         while (d) {
             uint64_t s = W(d - 8) & ~7ULL;
-            if (!(W(d - 8) & 1)) die("listed block not free", (long)d, i);
+            if (W(d + 8) != pv) die("prev link", (long)d, (long)pv);
+            if (!*free_mark(d)) die("listed two times, or no free block of the heap", (long)d, i);
+            *free_mark(d) = 0;
             if (list_of(s) != i) die("wrong list", (long)d, i);
             if (s >= SMALL && s > bound(63 - __builtin_clzll(s))) die("bound below a listed size", (long)s, i);
             nb++;
+            pv = d;
             d = W(d);
         }
     }
-    if (nb != nf) die("list count", nb, nf);
+    if (nb != nf) die("free blocks in no list", nb, nf);
 }
 
 #define MAXL 4096
@@ -146,8 +149,11 @@ static void overlap(int64_t p, int64_t n, int skip) {
     }
 }
 
+// Mode 2: sizes around the borders of the exact lists, of the map words and of the bins.
 static int64_t gen_size(int mode) {
+    static const int64_t edge[] = {1, 24, 25, 496, 504, 505, 512, 520, 1008, 1016, 1017, 1024, 1032, 2040, 2048};
     uint64_t r = rnd() % 100;
+    if (mode == 2) return r < 40 ? edge[rnd() % (sizeof edge / sizeof *edge)] : (int64_t)(rnd() % 1200) + 1;
     if (mode == 1) return (int64_t)(rnd() % 3000000) + 1;
     if (r < 50) return (int64_t)(rnd() % 64) + 1;
     if (r < 80) return (int64_t)(rnd() % 1024) + 1;
@@ -155,12 +161,17 @@ static int64_t gen_size(int mode) {
     return (int64_t)(rnd() % 4000000) + 1;
 }
 
+// Each address that the trace was given, folded into one number: equal in each run of a
+// blob, and of two blobs that place blocks alike.
+static uint64_t places = 14695981039346656037ULL;
+static int64_t placed(int64_t p) { places = (places ^ (uint64_t)p) * 1099511628211ULL; return p; }
+
 static void trace(long steps, int mode) {
     for (long st = 0; st < steps; st++) {
         uint64_t op = rnd() % 10;
         if ((op < 4 && nl < MAXL) || nl == 0) {
             int64_t n = gen_size(mode);
-            int64_t p = f_alloc(0, n);
+            int64_t p = placed(f_alloc(0, n));
             if (!p || (p & 7)) die("alloc ret", p, n);
             zero_ok(p, 0, n, "alloc not zero");
             overlap(p, n, -1);
@@ -174,7 +185,7 @@ static void trace(long steps, int mode) {
             int i = (int)(rnd() % nl);
             int64_t n = (rnd() % 3) ? ln[i] + gen_size(mode) / 4 + 1 : (int64_t)(rnd() % (ln[i] + 1)) + 1;
             verify(lp[i], ln[i], lseed[i], "before realloc");
-            int64_t q = f_realloc(lp[i], n);
+            int64_t q = placed(f_realloc(lp[i], n));
             if (!q || (q & 7)) die("realloc ret", q, n);
             int64_t keep = n < ln[i] ? n : ln[i];
             verify(q, keep, lseed[i], "realloc kept");
@@ -343,6 +354,42 @@ static void capped_test(void) {
     }
 }
 
+// Lists that grow by push, as a program that draws output after output makes them: while
+// the output is live, texts are built: a record of 24 bytes, a buffer of 16, then buffers of
+// 2n + 16 bytes (48, 112, 240, 496, 1008, ..) with a copy and a free of the old one. Three of
+// four texts stay for good, so the freed buffers between them join to sizes (144, 208, ..)
+// that no request has. One list with a bound collects them, and each request of its largest
+// size walks over all of them. Prints the requests and the blocks that scans looked at (a
+// blob that was assembled with STEPS=1 counts them), then those of the last tenth alone.
+static uint64_t count_at(int j) { return W(ST + 600 + 8 * (uint64_t)j); }
+static void grow_lists(int frames, int64_t longest) {
+    uint64_t c[4], late[4];
+    for (int j = 0; j < 4; j++) c[j] = late[j] = count_at(j);
+    for (int f = 0; f < frames; f++) {
+        if (f == frames - frames / 10) for (int j = 0; j < 4; j++) late[j] = count_at(j);
+        int64_t pic = f_alloc(0, 691200), depth = f_alloc(0, 5120);
+        for (int t = 0; t < 8; t++) {
+            int64_t rec = f_alloc(0, 24), n = 16, b = f_alloc(0, n), to = longest >> ((t * 5 + f) % 4);
+            *(int64_t *)rec = b;
+            while (n < to) {
+                int64_t q = f_alloc(0, 2 * n + 16);
+                memcpy((void *)q, (void *)b, (size_t)n);
+                f_free(b, 0);
+                b = q;
+                n = 2 * n + 16;
+            }
+            if (t % 4 == 3) f_free(b, 0);
+        }
+        f_free(depth, 0);
+        f_free(pic, 0);
+    }
+    check();
+    for (int j = 0; j < 4; j++) late[j] = count_at(j) - late[j], c[j] = count_at(j) - c[j];
+    printf("lists to %ld bytes, %d frames: below 1024 %lu requests %lu steps (last tenth %lu, %lu); from 1024 on %lu requests %lu steps (last tenth %lu, %lu)\n",
+           (long)longest, frames, c[0], c[2], late[0], late[2], c[1], c[3], late[1], late[3]);
+    if (c[0] == 0) die("the blob does not count (assemble it with STEPS=1)", 0, 0);
+}
+
 int main(int argc, char **argv) {
     capped = argc > 6 && strcmp(argv[6], "cap") == 0;
     uint64_t ab = argc > 2 ? strtoull(argv[2], 0, 0) : (16u << 20);
@@ -351,6 +398,22 @@ int main(int argc, char **argv) {
     rng ^= argc > 5 ? strtoull(argv[5], 0, 0) : 0;
     setup(argv[1], ab);
     if (capped) capped_test();
+    if (argc > 6 && strcmp(argv[6], "steps") == 0) {
+        // Positive control: two free blocks of one bin, the head too small: two steps.
+        int64_t a = f_alloc(0, 2040), s1 = f_alloc(0, 8), b = f_alloc(0, 2000), s2 = f_alloc(0, 8);
+        f_free(a, 0); f_free(b, 0);
+        uint64_t n0 = W(ST + 624);
+        if (f_alloc(0, 2040) != a || W(ST + 624) != n0 + 2) die("the counter of the scans does not count", (long)W(ST + 624), (long)n0);
+        if (s1 == s2) die("pins", s1, s2);
+        f_free(a, 0); f_free(s1, 0); f_free(b, 0); f_free(s2, 0);
+        exact_list_test();
+        grow_lists((int)steps, 496);
+        if (W(ST + 616) != 0) die("a request below 1024 bytes walked a list", (long)W(ST + 616), 0);
+        grow_lists((int)steps, 8176);
+        if (W(ST + 616) != 0) die("a request below 1024 bytes walked a list", (long)W(ST + 616), 0);
+        printf("OK steps\n");
+        return 0;
+    }
     // edge cases (C runtime parity)
     if (f_alloc(0, 0) != 0 || f_alloc(0, -1) != 0 || f_alloc(0, INT64_MIN) != 0) die("alloc nonpos", 0, 0);
     int64_t z = f_realloc(0, 0);
@@ -366,6 +429,7 @@ int main(int argc, char **argv) {
     exact_list_test();
     big_top_test();
     trace(steps, mode);
+    printf("trace of %ld operations, places %016lx\n", steps, places);
     // grow loops: in-place at top
     int64_t b = f_alloc(0, 8);
     for (int64_t i = 1; i < 30000; i++) {

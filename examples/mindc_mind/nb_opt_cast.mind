@@ -20,7 +20,7 @@
 //
 // The step stands behind the one of the addresses and works in its way (nb_opt_addr.mind): the
 // conversion goes out of the log, and the remainder reads x. Its number is read by the remainder
-// alone, and nothing writes x between the two. The table at word +280 of the cell: for the number
+// alone, and nothing writes x between the two. The table at word +288 of the cell: for the number
 // of the conversion the record [x, entry of the remainder], else 0. nb_opt_cast_check.mind reads it
 // again. PART RULE: std, intrinsics and other parts only.
 
@@ -86,7 +86,7 @@ pub fn nbcm_power(code: i64, b: i64, e: i64, v: i64) -> i64 {
 pub fn nbcm_step(hp: i64) -> i64 {
     let ns: i64 = __mind_load_i64(hp + 16);
     let nl: i64 = __mind_load_i64(hp + 32);
-    __mind_store_i64(hp + 280, nbh_fill(__mind_alloc(ns * 8 + 8), ns, 0));
+    __mind_store_i64(hp + 288, nbh_fill(__mind_alloc(ns * 8 + 8), ns, 0));
     let tb: i64 = nbha_tables(hp);
     let mut i: i64 = 0;
     while i < nl {
@@ -137,7 +137,7 @@ pub fn nbcm_one(hp: i64, tb: i64, i: i64, j: i64) -> i64 {
     let r: i64 = __mind_alloc(16);
     __mind_store_i64(r, x);
     __mind_store_i64(r + 8, i);
-    __mind_store_i64(__mind_load_i64(hp + 280) + v * 8, r);
+    __mind_store_i64(__mind_load_i64(hp + 288) + v * 8, r);
     nbha_set(hp, i + 1, x, nbh_k_use()) + nbha_set(hp, i + 2, x, nbh_k_f64())
 }
 
@@ -147,7 +147,7 @@ pub fn nbcm_record(hp: i64, op: i64, v: i64) -> i64 {
     if op != op_mod() {
         return 0;
     }
-    __mind_load_i64(__mind_load_i64(hp + 280) + v * 8)
+    __mind_load_i64(__mind_load_i64(hp + 288) + v * 8)
 }
 // Value d = the f64 of record r as an i64, % 2^k.
 pub fn nbcm_code(hp: i64, code: String, r: i64, v: i64, d: i64) -> String {
@@ -162,7 +162,7 @@ pub fn nbcm_code(hp: i64, code: String, r: i64, v: i64, d: i64) -> String {
     let c1: String = if rx >= 9 {
         nbh_rr(code, 242, 1, 3884, to, nbr_hw(rx))
     } else {
-        nbh_rz(code, 242, 1, 3884, to, nbh_root(hp, x))
+        nbh_rs(code, 242, 1, 3884, to, nbh_root(hp, x))
     };
     let mask: i64 = v - 1;
     let far: i64 = nbh_x0_len(hp, x);

@@ -1,12 +1,12 @@
 arm	clause	off	rows
-m_slot_check	S2	slot check off: any argument is accepted in a String slot	str_refused_computed_argument,edge_03,edge_19,s2_int_literal,s2_i64_param,s2_shadow_let,s2_call_result,s2_len_value,s2_addr_value,s2_spelling_not_binding,s6_argument,paren_int_refused
+m_slot_check	S2	slot check off: any argument is accepted in a String slot	s2_if_no_else,edge_19,s2_int_literal,s2_i64_param,s2_shadow_let,s2_call_result,s2_len_value,s2_addr_value,s2_spelling_not_binding,s6_argument,paren_int_refused
 m_binding_resolution	S2/S3	binding resolution off (spelling only, or shadow ignored): a name is a String parameter by spelling	s2_shadow_let,s2_spelling_not_binding,s3_shadow_addr,edge_30
 m_receiver_check	S3/S5	receiver check off: .len/.addr accepted on any receiver	edge_31,s3_nonstring_addr,s3_shadow_addr,s3_call_receiver,s6_receiver,edge_30
 m_print_check	S5	print check off: print(String) accepted	s5_print,s6_print
-m_const_check	S5	const check off: const of type String accepted	s5_const,s5_const_used
-m_s5_result	S5	result value arm off: a returned value that is not a String value is accepted in a String result	seed_result,ret_trailing_comma,ret_head_comment,s2_return_i64_call,s2_if_value_tail,s2_concat_tail,s2_tail_i64,s2_dead_result_i64
+m_const_check	S5	const check off: const of type String with any value accepted	s5_const
+m_s5_result	S5	result value arm off: a returned value that is not a String value is accepted in a String result	seed_result,ret_trailing_comma,ret_head_comment,s2_return_i64_call,s2_if_value_mixed,s2_concat_tail,s2_tail_i64,s2_dead_result_i64
 m_s5_binding	S5	let-String arm off	seed_binding_std,s1_annot_from_i64_call
-m_s5_assign_name	S5	assign-to-name arm off	assign,str_refused_assign,edge_02,s5_assign_name,s6_assign
+m_s5_assign_name	S5	assign-to-name arm off	s5_assign_number,s5_assign_if_mixed
 m_s5_assign_field	S5	assign-to-field arm off	edge_29,s5_assign_len,s5_assign_addr
 m_s5_equality	S5	equality arm off	equality,str_refused_equality,edge_07,edge_08,edge_09,s5_eq,s5_neq,s6_equality,tie_first_eq_then_cap,dead_user_eq
 m_s5_other_operator	S5	binary-operator arm off (String + String, a < b): lane.binop.non_scalar	edge_24,edge_25,str_refused_string_sum,string_plus_string,s5_arith_add,s6_arith
@@ -19,7 +19,7 @@ m_s5_field	S5	unknown-field arm off	edge_32,s5_field_unknown
 m_s5_use_extern_arg	S5	String-as-extern-argument arm off	s5_extern_arg,s6_extern_arg
 m_s5_use_return	S5	String-as-return-value arm off	s5_return_value,s6_return_value,edge_17,return_paren
 m_s5_literal	S5	literal-elsewhere arm off (source.string)	str_refused_literal_to_i64_parameter,edge_12,edge_13,s5_literal_return,lit_field,s5_literal_left_equality,tie_literal_neq_left,tie_literal_receiver_arg
-m_s6_std_walk	S6/dead_fn	std walk off: refused shapes in std functions the image emits are not judged (needs the std carriers)	s6_std_reached_cap,s6_std_reached_eq
+m_s6_std_walk	S6/dead_fn	std walk off: refused shapes in std functions the image emits are not judged (needs the std carriers)	s6_std_reached_sum,s6_std_reached_eq
 m_s3_bounds_proof_back	S3	a per-read bounds proof reintroduced (lane.string.read_unbounded): admitted reads turn into refusals	read_unbounded,str_refused_unbounded_read,str_refused_unbounded_index,str_refused_empty_text_read,oob_load_i64,put_loop,s3_addr_plus_i,s3_copy_to_buffer
 m_s3_addr_use_back	S3	lane.string.addr_use reintroduced: .addr outside a load/write operand refused	addr_use,str_refused_store_via_let,str_refused_store_via_call,s3_addr_return,s3_addr_let,s3_addr_call,s3_extern_cast,s3_addr_mem
 m_s3_store_key_back	S3/S4	lane.string.store reintroduced: a store through .addr refused	store,str_refused_store,s4_store_literal,store_1,store_8
@@ -51,7 +51,7 @@ m_s1_local_annot_class	S1	an annotated String let does not bind a String local (
 m_s2_result_admit	S2	String result admission off: a String result is refused at the String word as before rung 1	result,str_refused_result,edge_05,s5_result,s6_result,s6_dead_refused,s2_result_param,s2_result_literal,s2_result_nested,s2_result_tail,s2_result_branch,s2_result_through_local,s2_result_recursion,s2_result_two_params,s2_canary
 m_s2_strval_call	S2	a String-result call is not a String value (String slot, String let, returned value)	s2_result_nested,s2_result_through_local,s2_result_recursion,s2_result_two_params,s2_canary
 m_s2_call_value	S2	a String-result call outside an admitted place is not noted	s2_print_call,s2_eq_call,s2_len_call,s2_cast_call,s2_mismatch_call,s2_return_call_i64,s2_i64_arg_call,s2_stmt_call
-m_s2_tail	S2	the last statement of a String-result body is not judged as a returned value	s2_result_tail,s2_if_value_tail,s2_concat_tail,s2_tail_i64
+m_s2_tail	S2	the last statement of a String-result body is not judged as a returned value	s2_result_tail,s2_if_value_mixed,s2_concat_tail,s2_tail_i64
 m_s2_strval_args	S2	the arguments of a String-result call in an admitted String place (String slot, String let init, returned value) are not judged	s2_strval_let_cap,s2_strval_slot_cap,s2_strval_return_cap,s2_strval_tail_cap,s2_strval_let_eq,s2_strval_slot_mismatch
 m_s2_strval_annot_let	S2	the arguments of a String-result call that inits a local with a String annotation are not judged	s2_strval_annot_let_cap,s2_strval_annot_let_eq,s2_strval_annot_let_nested
 m_s2_empty_block	S2	the empty-body guard of a String-result body is off: a String result with no statement is not refused	s2_empty_body_let,s2_empty_body_param

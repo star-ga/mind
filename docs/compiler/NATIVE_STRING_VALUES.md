@@ -20,21 +20,19 @@ capacity`) after rejecting negative values and oversized offsets. Both passes
 use bounded iteration with constant call depth. The decoder's readable, immutable source
 span is supplied by the parser; these helpers are not arbitrary-pointer parsers.
 
-The default native route refuses `const NAME: String = "literal"`. `mindc build`
-with a compiler minted from this tree names the refusal `lane.string.const` at
-the const item (line 1, column 1 when that const is the first line) and writes
-no artifact. The same source fed to that compiler with no mode magic is the
-same refusal. A lowercase `const value: String` is the same key. A literal
-argument of a `String` parameter still builds on that route: `take("abc")`,
-where `take` returns `s.len`, writes an image and the image exits 3.
+The default native route takes `const NAME: String = "literal"`, with or without a
+trailing semicolon, also with a lowercase name: each use of the name is the literal,
+so it stands where a literal of a `String` may stand. A use in another place is
+refused at the name with the key of a String name there (`lane.type.mismatch` for
+`NAME + 1`). A value that is no literal alone (a name, a call, parentheses, two
+literals) is `lane.string.const` at the const item, also when nothing reads it.
 
-Substitution of that const onto the literal runs when the lane is off (self
-mode, where the lane rules return 0). In that mode the const is the literal, with
-or without a trailing semicolon: `__mind_load_i64(VALUE + 8)` on
+In self mode, where the lane rules return 0, the const is the literal in every
+place: `__mind_load_i64(VALUE + 8)` on
 `const VALUE: String = "ab"` exits 2. A duplicate declaration, a composite
-initializer (`"a" + "b"`), another annotation (`const VALUE: i64 = "ab"`)
-and a lowercase name each refuse with `unsupported construct; use --backend=mlir`
-when that name is read. When the name is not read, each of those four programs
+initializer (`"a" + "b"`) and another annotation (`const VALUE: i64 = "ab"`)
+each refuse with `unsupported construct; use --backend=mlir`
+when that name is read. When the name is not read, each of those three programs
 builds in that mode and the image exits 0. A matching binding anywhere in the
 source prevents substitution, for a `String` const and for an integer const.
 The bindings are an ordinary `let`, a mutable `let`, a tuple pattern, a

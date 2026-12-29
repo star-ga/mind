@@ -58,12 +58,13 @@ def cases():
  def add(name,decl,body,want):
   rows.append(dict(name=name,source='import std.string;\n'+decl+'\nfn main()->i64 {'+body+'}\n',refuse=False,plain=False,stdout_hex=want.hex()))
  add('const-semicolon','const VALUE:String="x\\tY";',write.replace('VALUE','VALUE'),b'x\tY')
+ add('const-lowercase','const value:String="a"',write.replace('VALUE','value'),b'a')
  add('const-empty','const VALUE:String=""',write,b'')
  add('const-utf8','const VALUE:String="π\\0界"',write,'π'.encode()+b'\0'+'界'.encode())
  add('local-shadows-const','const VALUE:String="wrong"','let VALUE:String="local\\n";'+write,b'local\n')
  add('param-shadows-const','const VALUE:String="wrong"\nfn emit(VALUE:String)->i64 {'+write+'}','return emit("param\\n");',b'param\n')
- for name,decl in [('const-duplicate','const VALUE:String="a"\nconst VALUE:String="b"'),('const-nonscalar','const VALUE:i64="a"'),('const-expression','const VALUE:String="a"+"b"'),('const-lowercase','const value:String="a"')]:
-  rows.append(dict(name=name,source='import std.string;\n'+decl+'\nfn main()->i64 {return string_len('+('value' if name=='const-lowercase' else 'VALUE')+');}\n',refuse=True,native_only=True))
+ for name,decl in [('const-duplicate','const VALUE:String="a"\nconst VALUE:String="b"'),('const-nonscalar','const VALUE:i64="a"'),('const-expression','const VALUE:String="a"+"b"')]:
+  rows.append(dict(name=name,source='import std.string;\n'+decl+'\nfn main()->i64 {return string_len(VALUE);}\n',refuse=True,native_only=True))
  # Independent review found six silent wrong results in these exact binding
  # shapes. Keep the no-global controls and the original failing inputs.
  for kind in ('for','tuple','match'):

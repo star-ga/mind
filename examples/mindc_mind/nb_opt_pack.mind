@@ -1,0 +1,377 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The bytes of a finished function in their short forms. The emitters write each offset, jump and constant with
+// 32 or 64 bits, because its value is not known yet. Here it is known:
+//   an offset from a register that fits in 8 bits        3 bytes less (a stack slot below 16, most of all)
+//   `jcc` and `jmp` to a place that is near              4 and 3 bytes less
+//   a constant of `81 /r` that fits in 8 bits            3 bytes less
+//   `movabs reg, v` with 0 <= v < 2^32                   5 bytes less (`mov reg32, v` clears the high half)
+// Each instruction does the same work on the same operands: none goes, none comes, none moves. So the values,
+// the stops and their order are those of the long forms.
+//
+// A function with a form that nb_opt_pack_read.mind does not know, or with a jump or a call that does not meet
+// the start of an instruction, keeps its bytes. The stop of an `assert` stands as it is, in pieces (nbpk_still).
+//
+// `map` has one word for each byte of the function: 0 inside of an instruction, and at its start the answer
+// of nbpr_read + 2^20 * its new length. `to` has the new place of each start.
+// PART RULE: std.* and other parts only.
+
+import std.string;
+import nb_opt_home_code;
+import nb_opt_pack_read;
+
+pub fn nbpk_unit() -> i64 {
+    1048576
+}
+
+// `code` in its short forms. The rows c0 .. c1 of `calls` (3 words, the place of the rel32 first) are its calls.
+pub fn nbpk_pack(code: String, calls: i64, c0: i64, c1: i64) -> String {
+    let n: i64 = string_len(code);
+    if n == 0 {
+        return code;
+    }
+    let base: i64 = string_addr(code);
+    let map: i64 = __mind_alloc((n + 1) * 16);
+    let to: i64 = map + (n + 1) * 8;
+    if nbpk_scan(base, n, map) == 0 {
+        return code;
+    }
+    if nbpk_joins(base, n, map) + nbpk_calls_ok(base, map, calls, c0, c1) != 2 {
+        return code;
+    }
+    let size: i64 = nbpk_places(base, n, map, to);
+    let out: i64 = __mind_alloc(size + 32);
+    let _w: i64 = nbpk_write(base, n, map, to, out);
+    let _c: i64 = nbpk_move_calls(to, calls, c0, c1);
+    String { addr: out, len: size, cap: size + 32 }
+}
+
+// Fill `map`. 1 when every instruction is known and the last one ends at n.
+pub fn nbpk_scan(base: i64, n: i64, map: i64) -> i64 {
+    let mut z: i64 = 0;
+    while z <= n {
+        __mind_store_i64(map + z * 8, 0);
+        z = z + 1;
+    }
+    let mut at: i64 = 0;
+    let mut still: i64 = 0;
+    while at < n {
+        still = nbpk_still(base, n, at, still);
+        let e: i64 = nbpk_entry(base, at, still);
+        __mind_store_i64(map + at * 8, e);
+        at = nbpk_next(at, e % 32, n);
+    }
+    nbpr_is(at, n)
+}
+
+// The place behind the bytes that stand as they are: the stop of an `assert` with the line that it writes
+// (nbhd_trap). It names the line by its distance, and both move together. A place at or before `at`: none.
+pub fn nbpk_still(base: i64, n: i64, at: i64, still: i64) -> i64 {
+    if at < still {
+        return still;
+    }
+    at + nbhd_trap(base, n, at)
+}
+
+// Such bytes go in pieces: an instruction has 15 bytes at most, and so has a piece.
+pub fn nbpk_piece(left: i64) -> i64 {
+    if left > 15 {
+        return 15;
+    }
+    left
+}
+
+// The word of the instruction or of the piece at `at`.
+pub fn nbpk_entry(base: i64, at: i64, still: i64) -> i64 {
+    if at < still {
+        return nbpk_piece(still - at) * (nbpk_unit() + 1);
+    }
+    let w: i64 = nbpr_read(base + at);
+    w + nbpk_unit() * nbpk_least(base + at, w, at)
+}
+
+// The place behind an instruction of `len` bytes; one past the end for a form that is not known.
+pub fn nbpk_next(at: i64, len: i64, n: i64) -> i64 {
+    if len == 0 {
+        return n + 1;
+    }
+    at + len
+}
+
+// The shortest length of the instruction with the answer w. A jump starts with its short form.
+pub fn nbpk_least(p: i64, w: i64, at: i64) -> i64 {
+    let len: i64 = w % 32;
+    let kind: i64 = w / 32768;
+    if kind == 1 {
+        return 2;
+    }
+    if kind == 2 {
+        return 2;
+    }
+    if nbpk_wide_cut(p, at) * nbpr_is(len, 10) > 0 {
+        return 5;
+    }
+    len - nbpk_cut(p, (w / 32) % 32) - nbpk_cut(p, (w / 1024) % 32)
+}
+
+// 3 when the instruction has a field at `f` and 8 bits with their sign hold it.
+pub fn nbpk_cut(p: i64, f: i64) -> i64 {
+    if f == 0 {
+        return 0;
+    }
+    let v: i64 = nbpr_i32(p + f);
+    if v > 127 {
+        return 0;
+    }
+    if v < 0 - 128 {
+        return 0;
+    }
+    3
+}
+
+// 5 when the 10 bytes at p are `movabs reg, v` (48 B8+r iq, r < 8) with 0 <= v < 2^32. The first bytes of an
+// entry stay: the host reads there that the arguments of the process are bound.
+pub fn nbpk_wide_cut(p: i64, at: i64) -> i64 {
+    if at < 48 {
+        return 0;
+    }
+    if nbpr_byte(p) != 72 {
+        return 0;
+    }
+    if nbpr_byte(p + 1) / 8 != 23 {
+        return 0;
+    }
+    if __mind_load_i32(p + 6) != 0 {
+        return 0;
+    }
+    5
+}
+
+// 1 when each jump of the function meets the start of an instruction.
+pub fn nbpk_joins(base: i64, n: i64, map: i64) -> i64 {
+    let mut at: i64 = 0;
+    let mut ok: i64 = 1;
+    while at < n {
+        let w: i64 = __mind_load_i64(map + at * 8);
+        ok = ok * nbpk_join_ok(base, n, map, at, w);
+        at = at + w % 32;
+    }
+    ok
+}
+
+pub fn nbpk_join_ok(base: i64, n: i64, map: i64, at: i64, w: i64) -> i64 {
+    if nbpk_kind(w) == 0 {
+        return 1;
+    }
+    let t: i64 = nbpk_target(base, at, w);
+    if t < 0 {
+        return 0;
+    }
+    if t >= n {
+        return 0;
+    }
+    if __mind_load_i64(map + t * 8) == 0 {
+        return 0;
+    }
+    1
+}
+
+pub fn nbpk_kind(w: i64) -> i64 {
+    (w % nbpk_unit()) / 32768
+}
+
+// The old place that the jump at `at` goes to.
+pub fn nbpk_target(base: i64, at: i64, w: i64) -> i64 {
+    let end: i64 = at + w % 32;
+    if nbpk_kind(w) > 2 {
+        return end + nbpr_i8(base + end - 1);
+    }
+    end + nbpr_i32(base + end - 4)
+}
+
+// 1 when each call row stands on the rel32 of a `call`.
+pub fn nbpk_calls_ok(base: i64, map: i64, calls: i64, c0: i64, c1: i64) -> i64 {
+    let mut c: i64 = c0;
+    let mut ok: i64 = 1;
+    while c < c1 {
+        ok = ok * nbpk_call_ok(base, map, __mind_load_i64(calls + c * 24) - 1);
+        c = c + 1;
+    }
+    ok
+}
+
+pub fn nbpk_call_ok(base: i64, map: i64, at: i64) -> i64 {
+    if at < 0 {
+        return 0;
+    }
+    if nbpr_byte(base + at) != 232 {
+        return 0;
+    }
+    if __mind_load_i64(map + at * 8) == 0 {
+        return 0;
+    }
+    1
+}
+
+pub fn nbpk_move_calls(to: i64, calls: i64, c0: i64, c1: i64) -> i64 {
+    let mut c: i64 = c0;
+    while c < c1 {
+        let row: i64 = calls + c * 24;
+        __mind_store_i64(row, __mind_load_i64(to + (__mind_load_i64(row) - 1) * 8) + 1);
+        c = c + 1;
+    }
+    0
+}
+
+// Fill `to` and return the new length. A jump that does not reach in its short form takes the long one, which
+// can move another jump out of reach. A jump never goes back to the short form, so this ends.
+pub fn nbpk_places(base: i64, n: i64, map: i64, to: i64) -> i64 {
+    let mut size: i64 = nbpk_lay(n, map, to);
+    while nbpk_grow(base, n, map, to) > 0 {
+        size = nbpk_lay(n, map, to);
+    }
+    size
+}
+
+pub fn nbpk_lay(n: i64, map: i64, to: i64) -> i64 {
+    let mut at: i64 = 0;
+    let mut place: i64 = 0;
+    while at < n {
+        let w: i64 = __mind_load_i64(map + at * 8);
+        __mind_store_i64(to + at * 8, place);
+        place = place + w / nbpk_unit();
+        at = at + w % 32;
+    }
+    place
+}
+
+// How many jumps took the long form.
+pub fn nbpk_grow(base: i64, n: i64, map: i64, to: i64) -> i64 {
+    let mut at: i64 = 0;
+    let mut grown: i64 = 0;
+    while at < n {
+        let w: i64 = __mind_load_i64(map + at * 8);
+        grown = grown + nbpk_grow_one(base, map, to, at, w);
+        at = at + w % 32;
+    }
+    grown
+}
+
+pub fn nbpk_grow_one(base: i64, map: i64, to: i64, at: i64, w: i64) -> i64 {
+    let kind: i64 = nbpk_kind(w);
+    if kind == 0 {
+        return 0;
+    }
+    if kind > 2 {
+        return 0;
+    }
+    if w / nbpk_unit() > 2 {
+        return 0;
+    }
+    let far: i64 = nbpk_far(base, to, at, w);
+    if far < 128 {
+        if far > 0 - 129 {
+            return 0;
+        }
+    }
+    __mind_store_i64(map + at * 8, w % nbpk_unit() + nbpk_unit() * (w % 32));
+    1
+}
+
+// The distance of the jump at `at` in the new places, from its new end.
+pub fn nbpk_far(base: i64, to: i64, at: i64, w: i64) -> i64 {
+    let t: i64 = __mind_load_i64(to + nbpk_target(base, at, w) * 8);
+    t - __mind_load_i64(to + at * 8) - w / nbpk_unit()
+}
+
+// Write each instruction at its new place in `out`. A step can write bytes behind its instruction: the next
+// step writes over them, and `out` has room behind the last one.
+pub fn nbpk_write(base: i64, n: i64, map: i64, to: i64, out: i64) -> i64 {
+    let mut at: i64 = 0;
+    while at < n {
+        let w: i64 = __mind_load_i64(map + at * 8);
+        let dst: i64 = out + __mind_load_i64(to + at * 8);
+        let _i: i64 = nbpk_write_one(base, to, at, w, dst);
+        at = at + w % 32;
+    }
+    0
+}
+
+pub fn nbpk_write_one(base: i64, to: i64, at: i64, w: i64, dst: i64) -> i64 {
+    let src: i64 = base + at;
+    let size: i64 = w / nbpk_unit();
+    let kind: i64 = nbpk_kind(w);
+    __mind_store_i64(dst, __mind_load_i64(src));
+    __mind_store_i64(dst + 8, __mind_load_i64(src + 8));
+    if kind > 0 {
+        return nbpk_write_jump(src, dst, size, kind, nbpk_far(base, to, at, w));
+    }
+    if size == w % 32 {
+        return 0;
+    }
+    if w % 32 == 10 {
+        if (w / 32) % 1024 == 0 {
+            // 48 B8+r iq -> B8+r id
+            __mind_store_i64(dst, __mind_load_i64(src + 1));
+            return 0;
+        }
+    }
+    nbpk_write_fields(src, dst, w)
+}
+
+// 7x ib = the condition of 0F 8x ; EB ib = E9. A jump that was short in the old form has only a new distance.
+pub fn nbpk_write_jump(src: i64, dst: i64, size: i64, kind: i64, far: i64) -> i64 {
+    if size > 2 {
+        __mind_store_i32(dst + size - 4, far);
+        return 0;
+    }
+    if kind == 1 {
+        __mind_store_i8(dst, nbpr_byte(src + 1) - 16)
+    }
+    if kind == 2 {
+        __mind_store_i8(dst, 235)
+    }
+    __mind_store_i8(dst + 1, far & 255);
+    0
+}
+
+// An offset and a constant that fit in 8 bits. The mode of the ModRM byte goes from 2 (32 bits) to 1 (8 bits),
+// and the opcode from 81 to 83.
+pub fn nbpk_write_fields(src: i64, dst: i64, w: i64) -> i64 {
+    let disp: i64 = (w / 32) % 32;
+    let imm: i64 = (w / 1024) % 32;
+    let op: i64 = nbpk_op_place(src);
+    let mut end: i64 = 0;
+    if nbpk_cut(src, disp) > 0 {
+        let modrm: i64 = op + 1 + nbpr_is(nbpr_byte(src + op), 15);
+        __mind_store_i8(dst + modrm, nbpr_byte(src + modrm) - 64);
+        // the byte of the offset stays where it is, and what stands behind the offset moves up
+        __mind_store_i64(dst + disp + 1, __mind_load_i64(src + disp + 4));
+        end = 3;
+    }
+    if nbpk_cut(src, imm) > 0 {
+        __mind_store_i8(dst + op, 131);
+        __mind_store_i8(dst + imm - end, nbpr_byte(src + imm))
+    }
+    0
+}
+
+// The place of the opcode: behind the prefixes and the REX byte.
+pub fn nbpk_op_place(p: i64) -> i64 {
+    let b: i64 = nbpr_byte(p);
+    let mut at: i64 = 0;
+    if b == 102 {
+        at = 1;
+    }
+    if b > 241 {
+        if b < 244 {
+            at = 1;
+        }
+    }
+    if nbpr_byte(p + at) / 16 == 4 {
+        at = at + 1;
+    }
+    at
+}

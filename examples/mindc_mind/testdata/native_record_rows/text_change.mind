@@ -1,0 +1,72 @@
+import std.string;
+
+// A change of a text whose result goes back to its own name, a local of the function. Each other
+// holder of the text stands behind the last change. Each line is what the MLIR route prints.
+struct Page { title: i64, body: i64 }
+
+fn count(n: i64) -> String {
+    let mut s: String = string_push_i64("n=", n);
+    s = string_push_str(s, ";");
+    return s;
+}
+
+fn row(n: i64) -> String {
+    let mut s: String = "";
+    for i in 0..n {
+        s = string_push_byte(s, 65 + i);
+        s = string_push_str(s, "..");
+    }
+    return s;
+}
+
+// A number that says each byte of the text and its length.
+fn shown(s: String) -> i64 {
+    let mut n: i64 = string_len(s);
+    for i in 0..string_len(s) {
+        n = (n * 31 + string_get_byte(s, i)) % 1000003;
+    }
+    return n;
+}
+
+fn copied(t: String) -> i64 {
+    let mut s: String = string_slice_from(t, 0);
+    s = string_push_str(s, "+");
+    return shown(s) + string_len(t);
+}
+
+fn main() -> i64 {
+    print(shown(count(0 - 640)));
+    print(shown(count(3)) + shown(count(3)));
+    print(shown(row(9)));
+    let mut a: String = row(2);
+    a = string_push_byte(string_push_i64(string_push_str(a, " x "), 70), 33);
+    print(shown(a));
+    let view: String = a;
+    print(string_len(view) + string_len(a));
+    print(copied(view));
+    print(string_len(view));
+    let mut b: String = "P6 ";
+    let long: i64 = 40;
+    while string_len(b) < long {
+        b = string_push_str(b, "0123456789");
+    }
+    print(shown(b));
+    for i in 0..3 {
+        let mut c: String = "ab";
+        c = string_push_byte(c, 97 + i);
+        let d: String = c;
+        print(shown(d));
+    }
+    let mut g: String = count(7);
+    if string_len(b) > 99 {
+        g = string_push_str(g, "?");
+    } else {
+        b = g;
+    }
+    print(shown(g) + shown(b));
+    let p = Page { title: string_len(a), body: string_len(b) };
+    let e: String = if p.title > 4 { string_push_byte("ab", 99) } else { "bench" };
+    print(shown(e));
+    print(string_eq(e, "abc"));
+    return string_get_byte(a, 0) + p.body;
+}

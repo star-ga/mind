@@ -1,0 +1,315 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Which string literals need a record of their own.
+//
+// Each evaluation of a literal makes a new record `{ addr, len, cap }`. One read-only record
+// stands for all of them where no change can reach it, and that is what the emitter writes. The
+// push functions of std change the record that they get, so in an image with such a function
+// each literal that a change can reach is marked (word 6 of its node is 1), and the emitter
+// makes a new record at each evaluation (nb_own_text, main.mind). An image without one keeps
+// its literals and its bytes.
+//
+// A place of a value is one of three: it reads the text (1), it hands the text on (0), or it
+// calculates with the address or gives it to an intrinsic (2), which is how a body of std stores
+// in a record. A parameter only reads when each use of it stands in a place that reads, and an
+// argument has the place of its parameter: the answer for all functions is one fixed point.
+// PART RULE: intrinsics and other parts only.
+//
+// The record d of the walk: +0 src, +8 the functions of the image, +16 their count, +24 the first
+// slot of each function, +32 the slots (1: a String parameter that only reads), +40 the question
+// (1 a use that does not read, 2 a use that calculates, 3 mark the literals), +48 +56 the name,
+// +64 the body of the function.
+
+import nb_ast;
+import nb_lane_scan;
+import nb_lastdef;
+import nb_walk;
+
+// 1 iff the callee [lo, hi) is an intrinsic, `__mind_..`.
+pub fn nbto_intrinsic(src: i64, lo: i64, hi: i64) -> i64 {
+    if hi - lo < 8 {
+        return 0;
+    }
+    nbls_word(src, lo, 72057594037927935, 26850548165467999)
+}
+
+// The place of argument i of `call`.
+pub fn nbto_slot(d: i64, call: i64, i: i64) -> i64 {
+    let src: i64 = __mind_load_i64(d);
+    let lo: i64 = ast_span_lo(ast_child0(call));
+    let hi: i64 = ast_span_hi(ast_child0(call));
+    // "print" as a little-endian word of five bytes
+    if hi - lo == 5 {
+        if nbls_word(src, lo, 1099511627775, 500068610672) == 1 {
+            return 1;
+        }
+    }
+    if nbto_intrinsic(src, lo, hi) == 1 {
+        // "load_" behind `__mind_`
+        if nbls_word(src, lo + 7, 1099511627775, 409706000236) == 1 {
+            return 1;
+        }
+        return 2;
+    }
+    let k: i64 = nb_last_def_idx(src, __mind_load_i64(d + 8), __mind_load_i64(d + 16), lo, hi);
+    if k < 0 {
+        return 2;
+    }
+    if i >= ast_aux(__mind_load_i64(__mind_load_i64(d + 8) + k * 8)) / 2 {
+        return 0;
+    }
+    __mind_load_i64(__mind_load_i64(d + 32) + (__mind_load_i64(__mind_load_i64(d + 24) + k * 8) + i) * 8)
+}
+
+// The place of an operand of the operator `op`: a comparison reads.
+pub fn nbto_operand(op: i64) -> i64 {
+    if (op - op_eq()) * (op - op_ne()) * (op - op_lt()) == 0 {
+        return 1;
+    }
+    if (op - op_le()) * (op - op_gt()) * (op - op_ge()) == 0 {
+        return 1;
+    }
+    2
+}
+
+// ===== The walk =====
+
+// The answer for the name `node` in a value of the place c.
+pub fn nbto_name(d: i64, node: i64, c: i64) -> i64 {
+    let what: i64 = __mind_load_i64(d + 40);
+    if what == 3 {
+        return 0;
+    }
+    if span_bytes_equal(__mind_load_i64(d), ast_span_lo(node), ast_span_hi(node), __mind_load_i64(d + 48), __mind_load_i64(d + 56)) == 0 {
+        return 0;
+    }
+    if what == 2 {
+        return c / 2;
+    }
+    if c == 1 {
+        return 0;
+    }
+    1
+}
+
+// The value of a `let`: a literal takes the place that the uses of the new name give it.
+pub fn nbto_let(d: i64, node: i64) -> i64 {
+    let v: i64 = ast_child2(node);
+    if __mind_load_i64(d + 40) != 3 {
+        return nbto_walk(d, v, 0);
+    }
+    if ast_kind(v) != ast_str_lit() {
+        return nbto_walk(d, v, 0);
+    }
+    nbto_walk(d, v, 1 - nbto_ask(d, 1, ast_child0(node), __mind_load_i64(d + 64)))
+}
+
+// n nodes from `at`, `step` words apart, in the place 0.
+pub fn nbto_list(d: i64, at: i64, n: i64, step: i64) -> i64 {
+    let mut r: i64 = 0;
+    let mut i: i64 = 0;
+    while i < n {
+        r = r | nbto_walk(d, __mind_load_i64(at + i * step * 8), 0);
+        i = i + 1;
+    }
+    r
+}
+
+pub fn nbto_call(d: i64, node: i64) -> i64 {
+    let args: i64 = ast_child1(node);
+    let mut r: i64 = 0;
+    let mut i: i64 = 0;
+    while i < ast_aux(node) {
+        r = r | nbto_walk(d, __mind_load_i64(args + i * 8), nbto_slot(d, node, i));
+        i = i + 1;
+    }
+    r
+}
+
+// The nodes in the words of `node` (nw_row), each in the place 0.
+pub fn nbto_words(d: i64, node: i64, row: i64) -> i64 {
+    let mut r: i64 = 0;
+    if (row & 1) != 0 {
+        r = r | nbto_walk(d, ast_child0(node), 0);
+    }
+    if (row & 2) != 0 {
+        r = r | nbto_walk(d, ast_child1(node), 0);
+    }
+    if (row & 4) != 0 {
+        r = r | nbto_walk(d, ast_child2(node), 0);
+    }
+    if (row & 8) != 0 {
+        r = r | nbto_list(d, ast_child0(node), ast_aux(node), 1);
+    }
+    if (row & 16) != 0 {
+        r = r | nbto_list(d, ast_child1(node), ast_aux(node), 1);
+    }
+    if (row & 32) != 0 {
+        r = r | nbto_list(d, ast_child1(node) + 16, ast_aux(node), 3);
+    }
+    r
+}
+
+// Ask the question of d for `node`, whose value stands in a place c.
+pub fn nbto_walk(d: i64, node: i64, c: i64) -> i64 {
+    if node == 0 {
+        return 0;
+    }
+    let k: i64 = ast_kind(node);
+    if k == ast_ident() {
+        return nbto_name(d, node, c);
+    }
+    if k == ast_str_lit() {
+        if __mind_load_i64(d + 40) == 3 {
+            if c != 1 {
+                __mind_store_i64(node + 48, 1)
+            }
+        }
+        return 0;
+    }
+    if k == ast_paren() {
+        return nbto_walk(d, ast_child0(node), c);
+    }
+    if k == ast_field() {
+        return nbto_walk(d, ast_child0(node), 1);
+    }
+    if k == ast_call() {
+        return nbto_call(d, node);
+    }
+    if k == ast_binop() {
+        let o: i64 = nbto_operand(ast_aux(node));
+        let l: i64 = nbto_walk(d, ast_child0(node), o);
+        return l | nbto_walk(d, ast_child1(node), o);
+    }
+    if k == ast_let() {
+        return nbto_let(d, node);
+    }
+    if k == ast_assign() {
+        return nbto_walk(d, ast_child2(node), 0);
+    }
+    let row: i64 = nw_row(k);
+    if row < 0 {
+        return 1;
+    }
+    nbto_words(d, node, row)
+}
+
+// ===== The questions =====
+
+// The answer of question `what` for the name leaf `name` in `body`.
+pub fn nbto_ask(d: i64, what: i64, name: i64, body: i64) -> i64 {
+    let q: i64 = __mind_alloc(72);
+    let mut i: i64 = 0;
+    while i < 5 {
+        __mind_store_i64(q + i * 8, __mind_load_i64(d + i * 8));
+        i = i + 1;
+    }
+    __mind_store_i64(q + 40, what);
+    __mind_store_i64(q + 48, ast_span_lo(name));
+    __mind_store_i64(q + 56, ast_span_hi(name));
+    __mind_store_i64(q + 64, body);
+    nbto_walk(q, body, 0)
+}
+
+// Question `what` for each String parameter of function k that only reads so far. 1 iff one says yes.
+// With `take` 1 such a parameter does not only read from now on.
+pub fn nbto_params(d: i64, k: i64, what: i64, take: i64) -> i64 {
+    let f: i64 = __mind_load_i64(__mind_load_i64(d + 8) + k * 8);
+    let at: i64 = __mind_load_i64(d + 32) + __mind_load_i64(__mind_load_i64(d + 24) + k * 8) * 8;
+    let mut any: i64 = 0;
+    let mut i: i64 = 0;
+    while i < ast_aux(f) / 2 {
+        any = any | nbto_param(d, f, at + i * 8, i, what, take);
+        i = i + 1;
+    }
+    any
+}
+
+pub fn nbto_param(d: i64, f: i64, slot: i64, i: i64, what: i64, take: i64) -> i64 {
+    if __mind_load_i64(slot) == 0 {
+        return 0;
+    }
+    let name: i64 = ast_child0(__mind_load_i64(ast_child1(f) + i * 8));
+    if nbto_ask(d, what, name, ast_child2(f)) == 0 {
+        return 0;
+    }
+    if take == 1 {
+        __mind_store_i64(slot, 0)
+    }
+    1
+}
+
+pub fn nbto_all(d: i64, what: i64, take: i64) -> i64 {
+    let mut any: i64 = 0;
+    let mut k: i64 = 0;
+    while k < __mind_load_i64(d + 16) {
+        any = any | nbto_params(d, k, what, take);
+        k = k + 1;
+    }
+    any
+}
+
+// ===== The entry =====
+
+// The slots of function k: 1 for each String parameter. Returns the first slot of the next one.
+pub fn nbto_slots(d: i64, k: i64, first: i64) -> i64 {
+    let f: i64 = __mind_load_i64(__mind_load_i64(d + 8) + k * 8);
+    let n: i64 = ast_aux(f) / 2;
+    __mind_store_i64(__mind_load_i64(d + 24) + k * 8, first);
+    let mut i: i64 = 0;
+    while i < n {
+        let ty: i64 = ast_child1(__mind_load_i64(ast_child1(f) + i * 8));
+        __mind_store_i64(__mind_load_i64(d + 32) + (first + i) * 8, nbls_ty_is_string(__mind_load_i64(d), ty));
+        i = i + 1;
+    }
+    first + n
+}
+
+pub fn nbto_count(fns: i64, n_fns: i64) -> i64 {
+    let mut m: i64 = 1;
+    let mut k: i64 = 0;
+    while k < n_fns {
+        m = m + ast_aux(__mind_load_i64(fns + k * 8)) / 2;
+        k = k + 1;
+    }
+    m
+}
+
+pub fn nbto_mark_fn(d: i64, k: i64) -> i64 {
+    let body: i64 = ast_child2(__mind_load_i64(__mind_load_i64(d + 8) + k * 8));
+    __mind_store_i64(d + 64, body);
+    nbto_walk(d, body, 0)
+}
+
+// Mark the literals of the functions `fns` of the image that need a record of their own. The
+// array has its table of names (nb_last_def_attach). Returns 0.
+pub fn nbto_run(src: i64, fns: i64, n_fns: i64) -> i64 {
+    let d: i64 = __mind_alloc(72);
+    __mind_store_i64(d, src);
+    __mind_store_i64(d + 8, fns);
+    __mind_store_i64(d + 16, n_fns);
+    __mind_store_i64(d + 24, __mind_alloc((n_fns + 1) * 8));
+    __mind_store_i64(d + 32, __mind_alloc(nbto_count(fns, n_fns) * 8));
+    let mut first: i64 = 0;
+    let mut k: i64 = 0;
+    while k < n_fns {
+        first = nbto_slots(d, k, first);
+        k = k + 1;
+    }
+    if nbto_all(d, 2, 0) == 0 {
+        return 0;
+    }
+    let mut more: i64 = 1;
+    while more == 1 {
+        more = nbto_all(d, 1, 1);
+    }
+    __mind_store_i64(d + 40, 3);
+    k = 0;
+    while k < n_fns {
+        let _m: i64 = nbto_mark_fn(d, k);
+        k = k + 1;
+    }
+    0
+}

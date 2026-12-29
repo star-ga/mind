@@ -1,0 +1,26 @@
+// args: 0 1
+// The name of the counter is bound again with another type behind the loop. The loop table joins the types of a name, so the rule stays out.
+fn arg() -> i64 {
+    return (__mind_load_i8(__mind_argv(1)) & 255) - 48;
+}
+fn run(n: i64, k: i64, most: i64) -> i64 {
+    let mut s = 1;
+    for i in 0..n {
+        if i * k >= most {
+            __mind_sys_exit_group(41)
+        }
+        s = s * 3 + i;
+    }
+    if n > 5 {
+        let i: f64 = 2.75;
+        s = s + ((i * 4.0) as i64);
+    }
+    return s;
+}
+fn main() -> i64 {
+    print(run(40, 3, 118), "\n");
+    if arg() == 1 {
+        print(run(40, 3, 117), "\n");
+    }
+    return 0;
+}

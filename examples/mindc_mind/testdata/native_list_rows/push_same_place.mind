@@ -1,0 +1,51 @@
+// A push of std whose result goes back into the same place, or whose old value nobody reads any more:
+// the image and the MLIR route give one answer. Each other push is refused (lane.call.changed_argument).
+import std.vec;
+struct Row {
+    v: Vec,
+    n: i64,
+}
+fn add(v: Vec, x: i64) -> Vec {
+    if x < 0 {
+        return v;
+    }
+    return vec_push(v, x);
+}
+fn fill(n: i64) -> Vec {
+    let mut o: Vec = vec_new();
+    for i in 0..n {
+        o = vec_push(o, i * i);
+    }
+    return o;
+}
+fn sum(v: Vec) -> i64 {
+    let mut s: i64 = 0;
+    for i in 0..vec_len(v) {
+        s = s * 10 + vec_get(v, i);
+    }
+    return s;
+}
+fn main() -> i64 {
+    let mut a: Vec = fill(3);
+    a = vec_push(vec_push(a, 1), 2);
+    a = add(a, 3);
+    a = add(a, 0 - 1);
+    print(sum(a));
+    let mut r: Row = Row { v: vec_new(), n: 1 };
+    for i in 0..6 {
+        r.v = vec_push(r.v, i);
+        r.n += vec_len(r.v);
+    }
+    print(r.n);
+    let mut l: array<Vec> = [vec_new(), fill(2)];
+    l[1] = vec_push(l[1], 9);
+    print(vec_len(l[0]) * 10 + vec_len(l[1]));
+    while vec_len(a) < 9 {
+        let n: i64 = vec_len(a);
+        a = vec_push(a, n);
+    }
+    let b: Vec = vec_push(a, 4);
+    print(sum(b));
+    let c: Vec = b;
+    return vec_len(b) + vec_len(c);
+}

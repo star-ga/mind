@@ -56,8 +56,13 @@ fn tree(dir: &Path) -> Vec<(String, u32, Vec<u8>)> {
 
 type Seen = (Option<i32>, String, Vec<(String, u32, Vec<u8>)>);
 
-/// A folder with `program`: `body` as `main`, built with `backend`.
+/// A folder with `program`: `body` as `main`, built with `backend` and the std of the tree.
 fn built(body: &str, backend: &str) -> tempfile::TempDir {
+    let std = Path::new(env!("CARGO_MANIFEST_DIR")).join("std");
+    built_with(body, backend, &std)
+}
+
+fn built_with(body: &str, backend: &str, std: &Path) -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
     let source = format!("{HEAD}fn main() -> i64 {{\n{body}\n}}\n");
     std::fs::write(dir.path().join("main.mind"), source).unwrap();
@@ -71,10 +76,9 @@ fn built(body: &str, backend: &str) -> tempfile::TempDir {
             "--out",
             "program",
         ])
-        .env(
-            "MINDC_STD_DIR",
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("std"),
-        )
+        // The two routes ask for the folder by two names.
+        .env("MINDC_STD_DIR", std)
+        .env("MIND_STDLIB_PATH", std)
         .output()
         .expect("spawn mindc");
     let image = std::fs::read(dir.path().join("program"))
@@ -231,6 +235,35 @@ fn a_path_has_the_size_the_kind_and_the_time_of_its_target() {
     assert_eq!(lines[12..], ["0"; 8]);
 }
 
+/// No function of the shipped std.fs describes a link itself, so `fs_stat` of a copy of std does.
+#[test]
+fn a_link_is_described_itself_when_a_std_text_asks_for_it() {
+    let std = tempfile::tempdir().unwrap();
+    for entry in std::fs::read_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("std")).unwrap() {
+        let path = entry.unwrap().path();
+        std::fs::copy(&path, std.path().join(path.file_name().unwrap())).unwrap();
+    }
+    let module = std.path().join("fs.mind");
+    let source = std::fs::read_to_string(&module).unwrap();
+    let (target, itself) = (
+        "\n    fs_stat_record(path_addr, 1)\n}",
+        "\n    fs_stat_record(path_addr, 0)\n}",
+    );
+    assert_eq!(source.matches(target).count(), 1, "the body of fs_stat");
+    std::fs::write(&module, source.replace(target, itself)).unwrap();
+    let show = |path: &str| format!("    print(filestat_mode(fs_stat({})));\n", text(path));
+    let body = format!("{}{}    return 0;", show("link"), show("file"));
+    for backend in ["native", "mlir"] {
+        let dir = built_with(&body, backend, std.path());
+        std::fs::write(dir.path().join("file"), "x").unwrap();
+        std::os::unix::fs::symlink("file", dir.path().join("link")).unwrap();
+        let ran = Command::new("./program").current_dir(dir.path()).output();
+        let stdout = String::from_utf8(ran.expect("run").stdout).unwrap();
+        // 0o120777, the link, and 0o100644, the file behind it.
+        assert_eq!(stdout, "41471\n33188\n", "{backend}");
+    }
+}
+
 #[test]
 fn the_clock_runs_and_an_unknown_clock_is_an_error() {
     let body = "    let a: i64 = __mind_alloc(16);\n    let b: i64 = __mind_alloc(16);\n    \
@@ -278,7 +311,7 @@ fn the_nanoseconds_of_std_time_are_those_of_the_system() {
     assert!(before <= now && now <= nanoseconds(), "{before} {now}");
     let (printed, errors) = run(own);
     assert!(
-        printed.is_none() && errors.contains("__mind_now_ns"),
+        printed.is_none() && errors.contains("(lane.call.unknown) in fn `main`"),
         "{errors}"
     );
 }

@@ -51,7 +51,7 @@ pub fn nbhv_ok(hp: i64) -> i64 {
     __mind_store_i64(cell + 40, live);
     let mut v: i64 = 0;
     while v < ns {
-        let r: i64 = __mind_load_i64(__mind_load_i64(hp + 272) + v * 8);
+        let r: i64 = __mind_load_i64(__mind_load_i64(hp + 280) + v * 8);
         if r != 0 {
             if nbhv_one(hp, cell, v, r) == 0 {
                 return 0;
@@ -60,6 +60,24 @@ pub fn nbhv_ok(hp: i64) -> i64 {
         v = v + 1;
     }
     1
+}
+// The number that the operation of entry i has in its address beside the one of its record code.
+pub fn nbhv_more(hp: i64, i: i64) -> i64 {
+    let t: i64 = nbhv_slot(__mind_load_i64(hp + 144), nbhv_word(hp, i, 0));
+    if t < 0 {
+        return 0;
+    }
+    if t >= __mind_load_i64(hp + 16) {
+        return 0;
+    }
+    let r: i64 = __mind_load_i64(__mind_load_i64(hp + 280) + t * 8);
+    if r == 0 {
+        return 0;
+    }
+    if __mind_load_i64(r + 32) != i {
+        return 0;
+    }
+    __mind_load_i64(r + 24)
 }
 pub fn nbhv_one(hp: i64, cell: i64, t: i64, r: i64) -> i64 {
     let i: i64 = __mind_load_i64(r + 32);

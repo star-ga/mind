@@ -1,0 +1,125 @@
+// The head of a `match` runs one time, and an arm leaves a loop or the function.
+fn told(n: i64) -> i64 {
+    print(n);
+    return n;
+}
+fn opt(n: i64) -> Option<i64> {
+    print(n * 100);
+    if n > 0 {
+        return Some(n);
+    }
+    return None;
+}
+fn early(n: i64) -> i64 {
+    let x: i64 = 50;
+    let r: i64 = match opt(n) {
+        Some(q) => q + 1,
+        None => {
+            return 9;
+        },
+    };
+    return r + x;
+}
+fn loops(n: i64) -> i64 {
+    let mut s: i64 = 0;
+    let mut i: i64 = 0;
+    while i < n {
+        i = i + 1;
+        match opt(i - 2) {
+            Some(x) => {
+                if x == 3 {
+                    break
+                }
+                s = s + x;
+            },
+            None => {
+                continue;
+            },
+        }
+        s = s + 1000;
+    }
+    return s;
+}
+fn nest(a: Option<i64>, b: Option<i64>) -> i64 {
+    match a {
+        Some(x) => {
+            match b {
+                Some(z) => {
+                    return z;
+                },
+                None => {
+                    return x * 10;
+                },
+            }
+        },
+        None => {
+            match b {
+                Some(y) => {
+                    return y * 100;
+                },
+                None => {
+                    return 7;
+                },
+            }
+        },
+    }
+}
+fn main() -> i64 {
+    print(early(3));
+    print(early(0));
+    print(loops(6));
+    print(nest(Some(1), Some(2)));
+    print(nest(Some(1), None));
+    print(nest(None, Some(2)));
+    print(nest(None, None));
+    let x: i64 = 5;
+    match opt(4) {
+        Some(w) => {
+            print(w);
+        },
+        None => {
+            print(x);
+        },
+    }
+    print(x);
+    let mut o: Option<i64> = Some(8);
+    match o {
+        Some(y) => {
+            o = Some(y + 1);
+            print(y);
+        },
+        None => {
+            print(0);
+        },
+    }
+    print(o.unwrap_or(0));
+    let mut t: i64 = 1;
+    match o {
+        Some(y) => {
+            t = y;
+            let u: i64 = 70;
+            print(u);
+        },
+        None => {
+            t = 2;
+        },
+    }
+    print(t);
+    print(opt(0).unwrap_or(opt(2).unwrap_or(told(3))));
+    print(opt(1).unwrap_or(told(4)) + opt(0).unwrap_or(told(5)) * 10);
+    let k: i64 = match opt(6) {
+        Some(a) => a,
+        _ => 0,
+    } + match opt(0) {
+        None => 40,
+        Some(b) => b,
+    };
+    print(k);
+    if match opt(1) {
+        Some(a) => a,
+        None => 0,
+    } == 1 {
+        print(11);
+    }
+    return early(1);
+}

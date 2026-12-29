@@ -1,0 +1,153 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Neighbour columns on their colour tables, part 7: the names of a pair of loops. This walk is the
+// first one, it goes over the whole pair (the end of the outer loop, the head, the rows, every
+// address, limit and step), and it asks one function, nbcw_read, what a name is bound to at the place
+// where it is read. The other parts look a name up by its text alone. They may do that because a pair
+// passes here only when
+//   - each name that the pair binds has this one `let` in the whole function and is no parameter,
+//     and each place that reads or writes it stands behind the `let`, in its block or below;
+//   - each other name that the pair reads is bound one time in the function (one `let` or a
+//     parameter), and the pair does not write it, but for the step of the outer counter.
+// So a text means one binding at every place of the pair, also at the places where the rule puts
+// a copy of a tree. A larger pair than nbcw_most() nodes, or rows with more names than the hidden
+// names have room for, is not read at all. A kind of node that is not known: refused.
+// PART RULE: intrinsics, std and other parts only.
+
+import nb_ast;
+import nb_opt_cols_node;
+import nb_opt_licm_facts;
+import nb_opt_side_node;
+import nb_opt_side_read;
+import nb_opt_side_tree;
+
+pub fn nbcw_most() -> i64 {
+    2048
+}
+
+// The names of the rows: hidden names 20 to 83 stand for them.
+pub fn nbcw_most_rows() -> i64 {
+    64
+}
+
+pub fn nbcw_times(buf: i64, lets: i64, leaf: i64) -> i64 {
+    let mut n: i64 = 0;
+    let mut i: i64 = 0;
+    while i < nbsd_len(lets) {
+        n = n + nbsd_eq(buf, nbl_f(nbsd_at(lets, i), 3), leaf);
+        i = i + 1;
+    }
+    n
+}
+
+pub fn nbcw_params(buf: i64, f: i64, leaf: i64) -> i64 {
+    let mut n: i64 = 0;
+    let mut i: i64 = 0;
+    while i < nbl_f(f, 6) / 2 {
+        n = n + nbsd_eq(buf, nbl_f(__mind_load_i64(nbl_f(f, 4) + i * 8), 3), leaf);
+        i = i + 1;
+    }
+    n
+}
+
+// How often the function binds the name.
+pub fn nbcw_bound(cx: i64, leaf: i64) -> i64 {
+    nbcw_times(nbsd_g(cx, 0), nbsd_g(cx, 27), leaf) + nbcw_params(nbsd_g(cx, 0), nbsd_g(cx, 1), leaf)
+}
+
+// THE question: is the name bound by the pair at this place (1), around the pair (2), or is it one
+// that the rule does not follow (0, and the pair is refused)?
+pub fn nbcw_read(cx: i64, env: i64, own: i64, leaf: i64) -> i64 {
+    let buf: i64 = nbsd_g(cx, 0);
+    if nbsd_find(buf, env, leaf) >= 0 {
+        return 1;
+    }
+    if nbcw_times(buf, own, leaf) == 0 && nbcw_bound(cx, leaf) == 1 {
+        return 2;
+    }
+    let _n: i64 = nbsd_no(cx, nbsd_why_names());
+    0
+}
+
+pub fn nbcw_all(cx: i64, env: i64, own: i64, a: i64, n: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < n && nbsd_g(cx, 4) == 0 {
+        let _w: i64 = nbcw_walk(cx, env, own, __mind_load_i64(a + i * 8));
+        i = i + 1;
+    }
+    0
+}
+
+pub fn nbcw_walk(cx: i64, env: i64, own: i64, e: i64) -> i64 {
+    if e == 0 || nbsd_g(cx, 4) != 0 {
+        return 0;
+    }
+    let k: i64 = nbl_f(e, 0);
+    if k == ast_int_lit() || k == ast_float_lit() || k == ast_str_lit() || k == ast_break() || k == ast_continue() {
+        return 0;
+    }
+    if k == ast_ident() {
+        return nbcw_read(cx, env, own, e) * 0;
+    }
+    if k == ast_binop() {
+        return nbcw_walk(cx, env, own, nbl_f(e, 3)) + nbcw_walk(cx, env, own, nbl_f(e, 4));
+    }
+    if k == ast_paren() || k == ast_neg() || k == ast_not() || k == ast_cast() {
+        return nbcw_walk(cx, env, own, nbl_f(e, 3));
+    }
+    if k == ast_call() {
+        return nbcw_all(cx, env, own, nbl_f(e, 4), nbl_f(e, 6));
+    }
+    if k == ast_block() {
+        let mark: i64 = nbsd_len(env);
+        let _w: i64 = nbcw_all(cx, env, own, nbl_f(e, 3), nbl_f(e, 6));
+        __mind_store_i64(env, mark);
+        return 0;
+    }
+    if k == ast_if() || k == ast_while() {
+        let _c: i64 = nbcw_walk(cx, env, own, nbl_f(e, 3));
+        let mark: i64 = nbsd_len(env);
+        let _a: i64 = nbcw_walk(cx, env, own, nbl_f(e, 4));
+        __mind_store_i64(env, mark);
+        if k == ast_if() {
+            let _b: i64 = nbcw_walk(cx, env, own, nbl_f(e, 5));
+            __mind_store_i64(env, mark);
+        }
+        return 0;
+    }
+    let name: i64 = nbl_f(e, 3);
+    if k != ast_let() && k != ast_assign() || nbsd_is(name, ast_ident()) == 0 || nbl_f(e, 5) == 0 {
+        return nbsd_no(cx, nbsd_why_kind()) * 0;
+    }
+    let _v: i64 = nbcw_walk(cx, env, own, nbl_f(e, 5));
+    if k == ast_let() {
+        if nbcw_times(nbsd_g(cx, 0), own, name) != 1 || nbcw_bound(cx, name) != 1 {
+            return nbsd_no(cx, nbsd_why_names()) * 0;
+        }
+        return nbsd_add(env, name) * 0;
+    }
+    if nbcw_read(cx, env, own, name) == 2 {
+        return nbsd_no(cx, nbsd_why_outer()) * 0;
+    }
+    0
+}
+
+// The names of the pair whose outer while is word 5 of cx; word 27 holds the lets of the function.
+pub fn nbcw_pair(cx: i64) -> i64 {
+    let w: i64 = nbsd_g(cx, 5);
+    let body: i64 = nbl_f(w, 4);
+    if nbsd_count(w) > nbcw_most() || nbsd_g(cx, 15) > nbcw_most_rows() * 2 {
+        return nbsd_no(cx, nbsd_why_size());
+    }
+    let own: i64 = nbsd_list();
+    let env: i64 = nbsd_list();
+    if nbsd_all(body, ast_let(), own) == 0 {
+        return nbsd_no(cx, nbsd_why_kind());
+    }
+    let _c: i64 = nbcw_walk(cx, env, own, nbl_f(w, 3));
+    // The last statement is the step `x = x + 1` of the outer counter (nbsd_range).
+    let _b: i64 = nbcw_all(cx, env, own, nbl_f(body, 3), nbl_f(body, 6) - 1);
+    nbsd_g(cx, 4)
+}

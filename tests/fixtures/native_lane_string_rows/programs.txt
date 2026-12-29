@@ -2405,15 +2405,15 @@ fn main() -> i64 {
     return f("ab");
 }
 === s5_const | text
-// s5_const: const of type String
+// s5_const: const of type String whose value is no literal alone
 // expected: REFUSE lane.string.const
-const K: String = "ab";
+const K: String = ("ab");
 fn main() -> i64 {
     return 0;
 }
 === s5_const_used | text
-// s5_const_used: const of type String, also used as an argument: the declaration is first in source order
-// expected: REFUSE lane.string.const
+// s5_const_used: const of type String with a literal: a use is the literal
+// expected: ADMIT exit 2
 const K: String = "ab";
 fn take(s: String) -> i64 {
     return s.len;
@@ -3360,14 +3360,14 @@ fn main() -> i64 {
     return 0;
 }
 === s6_std_unreached_module | text
-// s6_std_unreached_module: refused shape (.cap) inside a std function of a module the program does not reac
+// s6_std_unreached_module: refused shape (String + String) inside a std function of a module the program does not reac
 // expected: ADMIT
 fn main() -> i64 {
     return 0;
 }
 === s6_std_unreached_module@carrier | carrier
 # std module zz_str_unreached: in the std blob; not imported and not reached by main
-fn zz_unreached_cap(s: String) -> i64 { return s.cap; }
+fn zz_unreached_cap(s: String) -> i64 { return s + s; }
 === s6_std_unreached_fn | text
 // s6_std_unreached_fn: refused shape (==) in a std function the program does not reach inside a module 
 // expected: ADMIT
@@ -3378,15 +3378,15 @@ fn main() -> i64 {
 # std module zz_str_mixed: in the std blob; main reaches the module but calls only zz_reached_len
 fn zz_reached_len(s: String) -> i64 { return s.len; }
 fn zz_unreached_eq(a: String, b: String) -> i64 { return a == b; }
-=== s6_std_reached_cap | text
-// s6_std_reached_cap: refused shape (.cap) inside a std function the image emits: refused, site in the
-// expected: REFUSE lane.string.cap
+=== s6_std_reached_sum | text
+// s6_std_reached_sum: refused shape (String + String) inside a std function the image emits: refused, site in the
+// expected: REFUSE lane.binop.non_scalar
 fn main() -> i64 {
-    return zz_reached_cap("ab");
+    return zz_reached_sum("ab");
 }
-=== s6_std_reached_cap@carrier | carrier
-# std module zz_str_reached: in the std blob; main calls zz_reached_cap
-fn zz_reached_cap(s: String) -> i64 { return s.cap; }
+=== s6_std_reached_sum@carrier | carrier
+# std module zz_str_reached: in the std blob; main calls zz_reached_sum
+fn zz_reached_sum(s: String) -> i64 { return s + s; }
 === s6_std_reached_eq | text
 // s6_std_reached_eq: refused shape (==) inside a std function the image emits: refused, site in the s
 // expected: REFUSE lane.string.equality

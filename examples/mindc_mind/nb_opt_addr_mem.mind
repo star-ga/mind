@@ -4,6 +4,7 @@
 //
 // The load and the store with an address of parts (nb_opt_addr.mind), as the final run writes them:
 //   OP reg,[base + index * scale + number]
+// The number is the one of the parts and `far`, which nb_opt_disp.mind took out of the address.
 // A base in its slot goes through rax, an index in its slot through rdx, the value of a store
 // through rcx. A load of 1 or 2 bytes writes the 32-bit register: the high half gets zeros.
 // PART RULE: std, intrinsics and other parts only.
@@ -20,7 +21,7 @@ pub fn nbha_record(hp: i64, t: i64) -> i64 {
     if __mind_load_i64(hp) != 2 {
         return 0;
     }
-    __mind_load_i64(__mind_load_i64(hp + 272) + t * 8)
+    __mind_load_i64(__mind_load_i64(hp + 280) + t * 8)
 }
 // Where part v of an address is: its register, or work register `work`.
 pub fn nbha_where(hp: i64, v: i64, work: i64) -> i64 {
@@ -37,12 +38,12 @@ pub fn nbha_fetch(hp: i64, code: String, v: i64, work: i64) -> String {
     if nbh_reg(hp, v) >= 0 {
         return code;
     }
-    nbh_rz(code, 0, 1, 139, work, nbh_root(hp, v))
+    nbh_rs(code, 0, 1, 139, work, nbh_root(hp, v))
 }
 // [prefix] op reg,[the address of record r].
-pub fn nbha_at(hp: i64, code: String, pfx: i64, w: i64, op: i64, reg: i64, r: i64) -> String {
+pub fn nbha_at(hp: i64, code: String, pfx: i64, w: i64, op: i64, reg: i64, r: i64, far: i64) -> String {
     let base: i64 = nbha_where(hp, __mind_load_i64(r), 0);
-    let n: i64 = __mind_load_i64(r + 24);
+    let n: i64 = __mind_load_i64(r + 24) + far;
     if __mind_load_i64(r + 8) < 0 {
         return nbh3_at(code, pfx, w, op, reg, base, 0 - 1, 0, n);
     }
@@ -57,7 +58,7 @@ pub fn nbha_at(hp: i64, code: String, pfx: i64, w: i64, op: i64, reg: i64, r: i6
     nbh3_at(code, pfx, w, op, reg, base, index, scale, n)
 }
 // The load or store of `kind` (nbh_mem), whose operation is open and is closed here.
-pub fn nbha_mem(plan: i64, code: String, kind: i64, ids: i64, dst: i64, r: i64) -> String {
+pub fn nbha_mem(plan: i64, code: String, kind: i64, ids: i64, dst: i64, r: i64, far: i64) -> String {
     let hp: i64 = nbh_of(plan);
     let c1: String = nbha_fetch(hp, nbha_fetch(hp, code, __mind_load_i64(r), 0), __mind_load_i64(r + 8), 2);
     if nbh_is_load(kind) == 1 {
@@ -71,7 +72,7 @@ pub fn nbha_mem(plan: i64, code: String, kind: i64, ids: i64, dst: i64, r: i64) 
         } else {
             0
         };
-        let c2: String = nbha_load(hp, c1, kind, to, r);
+        let c2: String = nbha_load(hp, c1, kind, to, r, far);
         if to != 0 {
             return nbh_end(plan, c2);
         }
@@ -80,38 +81,38 @@ pub fn nbha_mem(plan: i64, code: String, kind: i64, ids: i64, dst: i64, r: i64) 
     let v: i64 = __mind_load_i64(ids + 8);
     let rv: i64 = nbh_reg(hp, v);
     if rv < 0 {
-        return nbh_end(plan, nbha_store(hp, nbh_rz(c1, 0, 1, 139, 1, nbh_root(hp, v)), kind, 1, r));
+        return nbh_end(plan, nbha_store(hp, nbh_rs(c1, 0, 1, 139, 1, nbh_root(hp, v)), kind, 1, r, far));
     }
     if rv < 9 {
-        return nbh_end(plan, nbha_store(hp, c1, kind, nbr_hw(rv), r));
+        return nbh_end(plan, nbha_store(hp, c1, kind, nbr_hw(rv), r, far));
     }
     if kind == 2 {
-        return nbh_end(plan, nbha_at(hp, c1, 242, 0, 3857, nbr_hw(rv), r));
+        return nbh_end(plan, nbha_at(hp, c1, 242, 0, 3857, nbr_hw(rv), r, far));
     }
-    nbh_end(plan, nbha_store(hp, nbh_rr(c1, 102, 1, 3966, nbr_hw(rv), 1), kind, 1, r))
+    nbh_end(plan, nbha_store(hp, nbh_rr(c1, 102, 1, 3966, nbr_hw(rv), 1), kind, 1, r, far))
 }
-pub fn nbha_load(hp: i64, code: String, kind: i64, reg: i64, r: i64) -> String {
+pub fn nbha_load(hp: i64, code: String, kind: i64, reg: i64, r: i64, far: i64) -> String {
     if kind == 3 {
-        return nbha_at(hp, code, 0, 1, 139, reg, r);
+        return nbha_at(hp, code, 0, 1, 139, reg, r, far);
     }
     if kind == 5 {
-        return nbha_at(hp, code, 0, 0, 4022, reg, r);
+        return nbha_at(hp, code, 0, 0, 4022, reg, r, far);
     }
     if kind == 14 {
-        return nbha_at(hp, code, 0, 0, 4023, reg, r);
+        return nbha_at(hp, code, 0, 0, 4023, reg, r, far);
     }
-    nbha_at(hp, code, 0, 0, 139, reg, r)
+    nbha_at(hp, code, 0, 0, 139, reg, r, far)
 }
 // A byte of rsi or rdi needs a REX byte, as in nbh_store.
-pub fn nbha_store(hp: i64, code: String, kind: i64, reg: i64, r: i64) -> String {
+pub fn nbha_store(hp: i64, code: String, kind: i64, reg: i64, r: i64, far: i64) -> String {
     if kind == 2 {
-        return nbha_at(hp, code, 0, 1, 137, reg, r);
+        return nbha_at(hp, code, 0, 1, 137, reg, r, far);
     }
     if kind == 4 {
-        return nbha_at(hp, code, 0, reg / 4 - reg / 8 * 2, 136, reg, r);
+        return nbha_at(hp, code, 0, reg / 4 - reg / 8 * 2, 136, reg, r, far);
     }
     if kind == 13 {
-        return nbha_at(hp, code, 102, 0, 137, reg, r);
+        return nbha_at(hp, code, 102, 0, 137, reg, r, far);
     }
-    nbha_at(hp, code, 0, 0, 137, reg, r)
+    nbha_at(hp, code, 0, 0, 137, reg, r, far)
 }

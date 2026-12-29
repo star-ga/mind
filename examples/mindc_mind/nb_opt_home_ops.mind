@@ -23,20 +23,11 @@ pub fn nbh_rr(code: String, pfx: i64, w: i64, op: i64, reg: i64, rm: i64) -> Str
 pub fn nbh_rs(code: String, pfx: i64, w: i64, op: i64, reg: i64, slot: i64) -> String {
     nb_i32le_signed(nb_push(nbh_head(code, pfx, w, op, reg, 0), 133 + (reg & 7) * 8), nb_slot_disp(slot))
 }
-// The same in the final run: a slot in the first 128 bytes takes a displacement of one byte. The
-// record run keeps the long form, which the steps on its bytes read.
-pub fn nbh_rz(code: String, pfx: i64, w: i64, op: i64, reg: i64, slot: i64) -> String {
-    let d: i64 = nb_slot_disp(slot);
-    if d < 0 - 128 {
-        return nbh_rs(code, pfx, w, op, reg, slot);
-    }
-    nb_push(nb_push(nbh_head(code, pfx, w, op, reg, 0), 69 + (reg & 7) * 8), d & 255)
-}
 // The form of the run of cell hp for the slot of value `id`.
 pub fn nbh_rv(hp: i64, code: String, pfx: i64, w: i64, op: i64, reg: i64, id: i64) -> String {
     if hp != 0 {
         if __mind_load_i64(hp) == 2 {
-            return nbh_rz(code, pfx, w, op, reg, nbh_root(hp, id));
+            return nbh_rs(code, pfx, w, op, reg, nbh_root(hp, id));
         }
     }
     nbh_rs(code, pfx, w, op, reg, id)
@@ -52,6 +43,34 @@ pub fn nbh_rm(code: String, pfx: i64, w: i64, op: i64, reg: i64, base: i64) -> S
         return nb_push(nb_push(c, m + 64), 0);
     }
     nb_push(c, m)
+}
+// The same with [base + far]: the number of the address in one signed byte or in four.
+pub fn nbh_rd(code: String, pfx: i64, w: i64, op: i64, reg: i64, base: i64, far: i64) -> String {
+    if far == 0 {
+        return nbh_rm(code, pfx, w, op, reg, base);
+    }
+    let short: i64 = nbh_short(far);
+    let m: i64 = 128 - short * 64 + (reg & 7) * 8 + (base & 7);
+    let c1: String = nb_push(nbh_head(code, pfx, w, op, reg, base), m);
+    let c2: String = if (base & 7) == 4 {
+        nb_push(c1, 36)
+    } else {
+        c1
+    };
+    if short == 1 {
+        return nb_push(c2, far & 255);
+    }
+    nb_i32le_signed(c2, far)
+}
+// 1 when one signed byte holds the number.
+pub fn nbh_short(far: i64) -> i64 {
+    if far > 127 {
+        return 0;
+    }
+    if far < 0 - 128 {
+        return 0;
+    }
+    1
 }
 pub fn nbh_head(code: String, pfx: i64, w: i64, op: i64, reg: i64, rm: i64) -> String {
     let c0: String = if pfx == 0 {
@@ -81,9 +100,9 @@ pub fn nbh_get(hp: i64, code: String, s: i64, c: i64) -> String {
     let to: i64 = nbr_hw(c);
     if r < 0 {
         if c >= 9 {
-            return nbh_rz(code, 242, 0, 3856, to, nbh_root(hp, s));
+            return nbh_rs(code, 242, 0, 3856, to, nbh_root(hp, s));
         }
-        return nbh_rz(code, 0, 1, 139, to, nbh_root(hp, s));
+        return nbh_rs(code, 0, 1, 139, to, nbh_root(hp, s));
     }
     let from: i64 = nbr_hw(r);
     if c >= 9 {
@@ -106,9 +125,9 @@ pub fn nbh_put(hp: i64, code: String, d: i64, c: i64) -> String {
     let from: i64 = nbr_hw(c);
     if r < 0 {
         if c >= 9 {
-            return nbh_rz(code, 242, 0, 3857, from, nbh_root(hp, d));
+            return nbh_rs(code, 242, 0, 3857, from, nbh_root(hp, d));
         }
-        return nbh_rz(code, 0, 1, 137, from, nbh_root(hp, d));
+        return nbh_rs(code, 0, 1, 137, from, nbh_root(hp, d));
     }
     let to: i64 = nbr_hw(r);
     if c >= 9 {
@@ -126,14 +145,14 @@ pub fn nbh_put(hp: i64, code: String, d: i64, c: i64) -> String {
 pub fn nbh_get_rax(hp: i64, code: String, s: i64) -> String {
     let r: i64 = nbh_reg(hp, s);
     if r < 0 {
-        return nbh_rz(code, 0, 1, 139, 0, nbh_root(hp, s));
+        return nbh_rs(code, 0, 1, 139, 0, nbh_root(hp, s));
     }
     nbr_rax_reg(code, r, 139)
 }
 pub fn nbh_get_x0(hp: i64, code: String, s: i64) -> String {
     let r: i64 = nbh_reg(hp, s);
     if r < 0 {
-        return nbh_rz(code, 242, 0, 3856, 0, nbh_root(hp, s));
+        return nbh_rs(code, 242, 0, 3856, 0, nbh_root(hp, s));
     }
     if r >= 9 {
         return nbh_rr(code, 0, 0, 3880, 0, nbr_hw(r));
@@ -143,7 +162,7 @@ pub fn nbh_get_x0(hp: i64, code: String, s: i64) -> String {
 pub fn nbh_put_x0(hp: i64, code: String, d: i64) -> String {
     let r: i64 = nbh_reg(hp, d);
     if r < 0 {
-        return nbh_rz(code, 242, 0, 3857, 0, nbh_root(hp, d));
+        return nbh_rs(code, 242, 0, 3857, 0, nbh_root(hp, d));
     }
     if r >= 9 {
         return nbh_rr(code, 0, 0, 3880, nbr_hw(r), 0);
@@ -175,7 +194,7 @@ pub fn nbh_copy(plan: i64, code: String, s: i64, d: i64) -> String {
     if nbh_root(hp, s) == nbh_root(hp, d) {
         return nbh_end(plan, code);
     }
-    nbh_end(plan, nbh_rz(nbh_get_rax(hp, code, s), 0, 1, 137, 0, nbh_root(hp, d)))
+    nbh_end(plan, nbh_rs(nbh_get_rax(hp, code, s), 0, 1, 137, 0, nbh_root(hp, d)))
 }
 
 // ---- f64 ----
@@ -310,7 +329,7 @@ pub fn nbh_from_int(plan: i64, code: String, a: i64, d: i64) -> String {
     let c2: String = if ra >= 0 {
         nbh_rr(c1, 242, 1, 3882, x, nbr_hw(ra))
     } else {
-        nbh_rz(c1, 242, 1, 3882, x, nbh_root(hp, a))
+        nbh_rs(c1, 242, 1, 3882, x, nbh_root(hp, a))
     };
     if rd >= 9 {
         return nbh_end(plan, c2);

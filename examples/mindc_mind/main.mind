@@ -40,6 +40,8 @@ import nb_name_read;
 import nb_cond_jump;
 import nb_opt_cond;
 import nb_opt_turn;
+import nb_opt_pack;
+import nb_opt_slots;
 import nb_fp_to_int;
 import nb_part_dispatch;
 import tc_std_surface_table;
@@ -52,6 +54,8 @@ import nb_x86_ymm_bank;
 import nb_exit;
 import nb_opt_level;
 import nb_opt_licm;
+import nb_opt_cols;
+import nb_opt_cols_kernel;
 import nb_opt_rows_emit;
 import nb_opt_rows_env;
 import nb_opt_rows_make;
@@ -153,6 +157,7 @@ import nb_note_words;
 import nb_note_class;
 import nb_region_tables;
 import nb_code_window;
+import nb_image_front;
 import nb_image_head;
 import nb_frame;
 import nb_frame_array_block;
@@ -173,6 +178,7 @@ import nb_opt_home;
 import nb_opt_home_ops;
 import nb_opt_home_ops2;
 import nb_opt_home_ops3;
+import nb_opt_disp;
 import nb_opt_home_image2;
 import nb_sum_type;
 
@@ -25776,10 +25782,9 @@ pub fn nb_emit_alloc_core_u(code: String, user: i64) -> String {
 // Memory: the arena's first word is the bump cursor, an offset from A+8 (the
 // header address of the first block, so the first block's data is A+16 — the
 // layout cell). The arena's LAST 4096 bytes are the state page (zero at load):
-//   [ST + 8k]            free-list bin k (k < 64): free blocks whose size has
-//                        its highest set bit at k, doubly linked
+//   [ST + 40/48/56]      map of the non-empty free lists: bit i of the bit
+//                        string at ST for list i
 //   [ST + 512]           mapped end of the overflow region (0 = never used)
-//   [ST + 520]           bitmap of the non-empty bins
 //   [ST + 536/544/552]   alloc / free / realloc entry addresses
 //   [ST + 560/568]       primary / overflow high water: memory at or above it
 //                        was never handed out and still reads zero
@@ -25787,6 +25792,10 @@ pub fn nb_emit_alloc_core_u(code: String, user: i64) -> String {
 //                        insert raises it; a scan of the whole bin that finds
 //                        no fit lowers it to the largest size it saw), so a
 //                        request above it skips the bin without walking it
+//   [ST + 8i]            head of free list i, doubly linked, 320 <= i < 512:
+//                        i = 320 + size/8 below 1024 bytes (one size in each
+//                        list), else i = 438 + k, bin k: the sizes whose
+//                        highest set bit is k (k >= 10)
 // A block is a header word (size | 1 if free | 2 if the physically preceding
 // block is free) followed by `size` data bytes (a multiple of 8, at least 24).
 // A free block keeps its bin links in its first two data words and its size
@@ -25799,12 +25808,14 @@ pub fn nb_emit_alloc_core_u(code: String, user: i64) -> String {
 // becomes a free block and the cursor continues in the overflow region.
 //
 //   alloc(n)       n <= 0 -> 0 (runtime-support/mind_intrinsics.c). Else
-//                  r = max(round8(n), 24): first fit in bin bsr(r) (skipped
-//                  when r is above the bin's size bound), else the
-//                  head of the lowest non-empty higher bin (every block there
-//                  fits), so a large-enough free block is always found when
-//                  one exists; a remainder of >= 32 bytes is split off. With
-//                  no free block, bump the cursor.
+//                  r = max(round8(n), 24). Below 1024: the head of the first
+//                  non-empty list from the one of r on, found in the map, no
+//                  walk. From 1024 on: first fit in bin bsr(r) (skipped when r
+//                  is above the bin's size bound), else the head of the lowest
+//                  non-empty higher bin. Every block of a higher list fits, so
+//                  a large-enough free block is always found when one exists;
+//                  a remainder of >= 32 bytes is split off. With no free
+//                  block, bump the cursor.
 //   free(p)        p that is not a live block of this heap (null, unaligned,
 //                  a string literal, argv, the stack, already free) is
 //                  ignored. Else merge with free neighbours; a block that ends
@@ -27207,8 +27218,12 @@ pub fn nb_sys_intrinsic_id(buf: i64, lo: i64, n: i64) -> i64 {
 
 pub fn nb_intrinsic_id(buf: i64, lo: i64, hi: i64) -> i64 {
     let n: i64 = hi - lo;
-    // A kernel of the row rule (nb_opt_rows.mind): `%` begins no name of a source.
+    // A kernel of the columns (nb_opt_cols.mind) or of the row rule (nb_opt_rows.mind): `%` begins
+    // no name of a source.
     if load_byte(buf, lo) == 37 {
+        if nbck_named(buf, lo, hi) != 0 {
+            return nbck_named(buf, lo, hi);
+        }
         return nbrw_kind(buf, lo, hi);
     }
     // Common prefix "__mind_" guard (7 bytes). If absent, not an intrinsic, but the trap of an `assert`.
@@ -27613,6 +27628,9 @@ pub fn nb_emit_intrinsic_ctx(code: String, kind: i64, ids: i64, dst_id: i64, ctx
     }
     if kind == 54 {
         return nbe_assert_trap(code);
+    }
+    if nbck_is_kind(kind) == 1 {
+        return nbck_emit(code, kind, ids);
     }
     if kind >= 60 {
         if kind <= nbp_kind_top() {
@@ -29491,7 +29509,11 @@ pub fn nb_expr(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
         let c2: String = nb_push(c1, 184);
         let c3: String = nb_i64le(c2, rbase + hoff);
         let c4: String = nb_val_store_rax(__mind_load_i64(lcell + 96), id, c3);
-        return NbState { code: c4, next_id: id + 1, last_id: id, ncalls: st.ncalls };
+        let shared: NbState = NbState { code: c4, next_id: id + 1, last_id: id, ncalls: st.ncalls };
+        if ast_aux(node) == 1 {
+            return nb_own_text(shared, rbase + off, slen, lcell);
+        }
+        return shared;
     }
     if k == ast_struct_lit() {
         // `Name { f0: e0, .. }` for an all-i64 struct (legacy 8-byte-stride path,
@@ -29564,7 +29586,7 @@ pub fn nb_expr(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
         let aelems_addr: i64 = ast_child1(node);
         let anelems: i64 = ast_aux(node);
         if nbfa_framed(buf, node, lcell) == 1 {
-            let fb: NbState = nb_frame_block(st, anelems);
+            let fb: NbState = nb_frame_block(st, nbfb_note(lcell, st.next_id, anelems));
             let fe: NbState = nb_array_elems(fb, buf, aelems_addr, anelems, 0, fb.last_id, params_addr, n_params, calls, lets, lcell, node);
             return NbState { code: fe.code, next_id: fe.next_id, last_id: fb.last_id, ncalls: fe.ncalls };
         }
@@ -29678,12 +29700,12 @@ pub fn nb_expr(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
         // The node of a block of the frame (nbfb_node): no source has it.
         let row: i64 = nbfb_slots(buf, node);
         if row > 0 {
-            return nb_frame_block(st, nbfb_sum(lcell, row));
+            return nb_frame_block(st, nbfb_note(lcell, st.next_id, nbfb_sum(lcell, row)));
         }
         // The slot and the type of each argument: nb_emit_argregs gives an f64 an xmm register.
         let ids: i64 = __mind_alloc((args_len + 1) * 8);
         let arg_dts: i64 = __mind_alloc((args_len + 1) * 8);
-        let sa: NbState = nb_call_args(st, buf, args_addr, args_len, 0, params_addr, n_params, calls, ids, arg_dts, lets, lcell);
+        let sa: NbState = nb_mem_args(st, buf, node, args_addr, args_len, params_addr, n_params, calls, ids, arg_dts, lets, lcell);
         let id: i64 = sa.next_id;
         if nb_is_builtin_print(__mind_load_i64(lcell + 16), buf, ast_span_lo(callee), ast_span_hi(callee)) == 1 {
             let c_pr: String = nbp_print(sa.code, args_addr, args_len, ids, arg_dts, id, lcell);
@@ -30283,7 +30305,7 @@ pub fn nb_nan_intrinsic(code: String, kind: i64, buf: i64, args_addr: i64, n: i6
     if kind == 2 {
         if n == 2 {
             if nb_nan_needs(buf, __mind_load_i64(args_addr + 8), __mind_load_i64(ids + 8), lcell) == 1 {
-                return nbh_mem_nan(__mind_load_i64(lcell + 96), code, ids);
+                return nbh_mem_nan(__mind_load_i64(lcell + 96), code, ids, __mind_load_i64(ids + 16));
             }
         }
     }
@@ -30292,8 +30314,9 @@ pub fn nb_nan_intrinsic(code: String, kind: i64, buf: i64, args_addr: i64, n: i6
     } else {
         nb_nan_args(code, buf, args_addr, n, 0, ids, lcell)
     };
-    if nbh_mem_open(__mind_load_i64(lcell + 96), c1, kind, ids, dst_id) == 1 {
-        return nbh_mem(__mind_load_i64(lcell + 96), c1, kind, ids, dst_id);
+    let far: i64 = __mind_load_i64(ids + n * 8);
+    if nbh_mem_open(__mind_load_i64(lcell + 96), c1, kind, ids, dst_id) + nbh_far(far) != 0 {
+        return nbh_mem(__mind_load_i64(lcell + 96), c1, kind, ids, dst_id, far);
     }
     nbh_mem_end(__mind_load_i64(lcell + 96), nb_emit_intrinsic_ctx(c1, kind, ids, dst_id, ctx, nbas_site_am(lcell)))
 }
@@ -30335,6 +30358,42 @@ pub fn nb_use_arg(st: NbState, buf: i64, args_addr: i64, args_len: i64, i: i64, 
         return nb_use_name(st, buf, name, params_addr, n_params, calls, lets, lcell);
     }
     nb_expr(st, buf, node, params_addr, n_params, calls, lets, lcell)
+}
+
+// The arguments of call `node`. With register homes the number of an address `base + number` goes into
+// the instruction (nb_opt_disp.mind): word n of ids holds it (0 = none), and the sum keeps its ids.
+pub fn nb_mem_args(st: NbState, buf: i64, node: i64, args_addr: i64, args_len: i64, params_addr: i64, n_params: i64, calls: i64, ids: i64, arg_dts: i64, lets: i64, lcell: i64) -> NbState {
+    __mind_store_i64(ids + args_len * 8, 0);
+    let callee: i64 = ast_child0(node);
+    let side: i64 = if nbh_of(__mind_load_i64(lcell + 96)) == 0 {
+        0
+    } else {
+        nbad_side(buf, nb_intrinsic_id(buf, ast_span_lo(callee), ast_span_hi(callee)), args_addr, args_len)
+    };
+    if side == 0 {
+        return nb_call_args(st, buf, args_addr, args_len, 0, params_addr, n_params, calls, ids, arg_dts, lets, lcell);
+    }
+    let sum: i64 = paren_inner(__mind_load_i64(args_addr));
+    let base: i64 = nbad_base(sum, side);
+    let later: i64 = if args_len == 2 {
+        __mind_load_i64(args_addr + 8)
+    } else {
+        0
+    };
+    let s1: NbState = nb_use(st, buf, base, params_addr, n_params, calls, lets, lcell, later);
+    // What the sum refuses is refused: an array or an f64 is no address.
+    if nb_index_len(paren_inner(base), buf, lets, lcell) >= 0 {
+        __mind_store_i64(lcell + 80, 1)
+    }
+    if nb_value_dtype(base, s1.last_id, lcell) == nb_dtype_float() {
+        __mind_store_i64(lcell + 80, 1)
+    }
+    let _op: i64 = nb_origin_require_scalar(lcell, s1.last_id);
+    __mind_store_i64(ids, s1.last_id);
+    __mind_store_i64(arg_dts, nbn_scalar_tag(nb_value_dtype(base, s1.last_id, lcell)));
+    __mind_store_i64(ids + args_len * 8, nbad_value(buf, sum, side));
+    let s2: NbState = NbState { code: s1.code, next_id: s1.next_id + nbim_ids(nbad_number(sum, side)) + 1, last_id: s1.last_id, ncalls: s1.ncalls };
+    nb_call_args(s2, buf, args_addr, args_len, 1, params_addr, n_params, calls, ids, arg_dts, lets, lcell)
 }
 
 // Lower each call arg in order, storing each arg's resulting slot id into ids[i] and
@@ -31640,10 +31699,10 @@ pub fn nb_array_elems(st: NbState, buf: i64, elems_addr: i64, nelems: i64, i: i6
     let value_node: i64 = __mind_load_i64(elems_addr + i * 8);
     let sv: NbState = nb_use(st, buf, value_node, params_addr, n_params, calls, lets, lcell, 0);
     let _oa: i64 = nb_origin_require_scalar(lcell, sv.last_id);
-    // An element whose dtype differs from element 0's poisons the whole compile (0B): a
-    // MIXED array (`[1.0, 2]`) is a type error the reference refuses. The value store is a
-    // plain 8-byte GP copy for i64 and f64, after the NaN step; the poison allocates no slot,
-    // so nb_count_array_elems stays in lockstep.
+    // Each element has the type of element 0: a mixed array (`[1.0, 2]`) poisons the compile.
+    // An f32 is refused in front of this (nb_user_float_tok). The store is a copy of 8 bytes for
+    // an i64 and for an f64, after the NaN step: the slot of the element has its bits. A poison
+    // takes no slot, so nb_count_array_elems counts the same ids.
     let dt_i: i64 = nb_value_dtype(value_node, sv.last_id, lcell);
     if i == 0 {
         // The literal keeps its element type (nb_arr_leaf_dtype reads it), its slot the array's.
@@ -32115,12 +32174,29 @@ pub fn nb_emit_stack_cleanup(code: String, arg_dts: i64, n: i64) -> String {
 // even a diverging one; see eval/lower.rs Node::If). movabs rax,0 ; mov [slot],rax.
 // Advances next_id, sets last_id to the consumed id.
 pub fn nb_emit_const0(st: NbState) -> NbState {
+    nb_emit_word(st, 0)
+}
+pub fn nb_emit_word(st: NbState, v: i64) -> NbState {
     let id: i64 = st.next_id;
     let c1: String = nb_push(st.code, 72);
     let c2: String = nb_push(c1, 184);
-    let c3: String = nb_i64le(c2, 0);
+    let c3: String = nb_i64le(c2, v);
     let c4: String = nb_store_rax(c3, nb_slot_disp(id));
     NbState { code: c4, next_id: id + 1, last_id: id, ncalls: st.ncalls }
+}
+// A new record { addr, len, cap 0 } for a literal that a change can reach (nb_text_own.mind).
+pub fn nb_own_text(st: NbState, addr: i64, len: i64, lcell: i64) -> NbState {
+    let sz: NbState = nb_emit_word(st, 24);
+    let ptr: i64 = sz.next_id;
+    let a1: String = nb_emit_alloc_am(sz.code, nb_slot_disp(sz.last_id), __mind_load_i64(lcell + 120), __mind_load_i64(lcell + 136));
+    let a2: String = nb_store_rax(a1, nb_slot_disp(ptr));
+    let v0: NbState = nb_emit_word(NbState { code: a2, next_id: ptr + 1, last_id: ptr, ncalls: st.ncalls }, addr);
+    let s0: NbState = nb_struct_field_store0(v0.code, v0.next_id, ptr, v0.last_id, v0.ncalls);
+    let v1: NbState = nb_emit_word(s0, len);
+    let s1: NbState = nb_struct_field_store_off(v1.code, v1.next_id, ptr, v1.last_id, v1.ncalls, 8);
+    let v2: NbState = nb_emit_word(s1, 0);
+    let s2: NbState = nb_struct_field_store_off(v2.code, v2.next_id, ptr, v2.last_id, v2.ncalls, 16);
+    NbState { code: s2.code, next_id: s2.next_id, last_id: ptr, ncalls: s2.ncalls }
 }
 
 // True if a statement is a terminator (diverges — control never falls through).
@@ -33293,7 +33369,7 @@ pub fn nb_store_stmt(st: NbState, buf: i64, node: i64, params_addr: i64, n_param
     let args_len: i64 = ast_aux(node);
     let ids: i64 = __mind_alloc((args_len + 1) * 8);
     let arg_dts: i64 = __mind_alloc((args_len + 1) * 8);
-    let sa: NbState = nb_call_args(st, buf, args_addr, args_len, 0, params_addr, n_params, calls, ids, arg_dts, lets, lcell);
+    let sa: NbState = nb_mem_args(st, buf, node, args_addr, args_len, params_addr, n_params, calls, ids, arg_dts, lets, lcell);
     let id: i64 = sa.next_id;
     let intr: i64 = nb_intrinsic_id(buf, ast_span_lo(callee), ast_span_hi(callee));
     if nbp_kind_ok(intr, args_len) == 0 {
@@ -34700,10 +34776,8 @@ pub fn nb_count_expr(next_id: i64, buf: i64, node: i64, params_addr: i64, n_para
         return nb_count_expr(next_id, buf, ast_child0(node), params_addr, n_params, clets, clcell);
     }
     if k == ast_str_lit() {
-        // Mirror nb_expr's ast_str_lit arm: one movabs of the handle address = 1 id.
-        // main.mind's own native-emitted source has no string literals, so this never
-        // fires during self-compile and every frame size stays byte-identical.
-        return next_id + 1;
+        // The address of the shared record, and 12 ids for one of its own (nb_own_text).
+        return next_id + 1 + 12 * ast_aux(node);
     }
     if k == ast_struct_lit() {
         // sz + nf + mul + alloc-ptr = 4 ids, then per DECLARED-order field i:
@@ -34715,11 +34789,12 @@ pub fn nb_count_expr(next_id: i64, buf: i64, node: i64, params_addr: i64, n_para
         return after_fields;
     }
     if k == ast_array_lit() {
+        // As in nb_expr: a constant list is one id, an array in the frame is the row, its address and the
+        // values (nb_frame_array.mind), else 4 ids and for each element its value, its address
+        // (nb_field_addr_ids) and its store.
         if ncl_is(node) == 1 {
             return next_id + 1;
         }
-        // As in nb_expr: the row, its address and the values in the frame (nb_frame_array.mind), else 4 ids and
-        // for each element its value, its address (nb_field_addr_ids) and its store. A constant list is one id.
         if nbfa_framed(buf, node, clcell) == 1 {
             return nb_count_args(next_id + ast_aux(node) + 1, buf, ast_child1(node), ast_aux(node), 0, params_addr, n_params, clets, clcell);
         }
@@ -37754,9 +37829,15 @@ pub fn hm_patch_frame(code: String, off: i64, frame: i64) -> i64 {
     0
 }
 
-// The finished fn `st` with the stack check of a large frame (nb_frame.mind); its `sub rsp` stands at `off`.
-pub fn nb_framed(st: NbState, off: i64, frame: i64) -> NbState {
-    NbState { code: nb_frame_probe(st.code, off, frame), next_id: st.next_id, last_id: st.last_id, ncalls: st.ncalls }
+// The finished fn `st`, whose `sub rsp` stands at `off`: its slots shared (nb_opt_slots.mind; a component build
+// keeps the places of its records), then the stack check of a large frame (nb_frame.mind). `blocks`: nbfb_note.
+pub fn nb_framed(st: NbState, off: i64, frame: i64, ctx: i64, blocks: i64) -> NbState {
+    let used: i64 = if ctx == 0 {
+        nbsl_share(st.code, off, frame, blocks)
+    } else {
+        frame
+    };
+    NbState { code: nb_frame_probe(st.code, off, used), next_id: st.next_id, last_id: st.last_id, ncalls: st.ncalls }
 }
 
 // HOME twin of nb_lower_fn: same entry prefix, prologue, parameter spill and
@@ -37780,13 +37861,13 @@ pub fn nb_lower_fn_home_ctx(buf: i64, node: i64, is_entry: i64, calls: i64, ncal
         if only == 1 {
             return nb_poison_state(ncalls0);
         }
-        return nbh_framed(hp, rec);
+        return nbh_framed(hp, rec, ctx);
     }
     if plan == 1 {
         let _r: i64 = nbh_back_rod(rod, rod0) + nb_fc_rollback(ctx);
         let fin: NbState = nb_lower_fn_home_run(buf, node, is_entry, calls, ncalls0, srt, frt, uses_argv, ordered, n_fns, rod, ctx, hp);
         if nbh_proof(hp, fin.code, fin.next_id) == 1 {
-            return nbh_framed(hp, fin);
+            return nbh_framed(hp, fin, ctx);
         }
     }
     let _d: i64 = nbh_report(plan);
@@ -37926,16 +38007,16 @@ pub fn nb_lower_fn_home_run(buf: i64, node: i64, is_entry: i64, calls: i64, ncal
     let _pj: i64 = nb_patch_jmps(string_addr(st_body.code), jmps, njmps, 0);
     if hp != 0 {
         // The check of a large frame comes behind the proof (nbh_framed).
-        let _fr: i64 = nbh_frame_is(hp, sub_off, final_frame);
+        let _fr: i64 = nbh_frame_is(hp, sub_off, final_frame, __mind_load_i64(lcell + 192));
         return st_body;
     }
-    nb_framed(st_body, sub_off, final_frame)
+    nb_framed(st_body, sub_off, final_frame, ctx, __mind_load_i64(lcell + 192))
 }
 
-// The proven code with the check of a large frame, which the plan and its proofs never see: it takes the
-// place of one instruction of the prologue and stands behind the function.
-pub fn nbh_framed(hp: i64, st: NbState) -> NbState {
-    nb_framed(st, __mind_load_i64(hp + 232), __mind_load_i64(hp + 240))
+// The proven code with its slots shared and the check of a large frame, which the plan and its proofs never see:
+// the check takes the place of one instruction of the prologue and stands behind the function.
+pub fn nbh_framed(hp: i64, st: NbState, ctx: i64) -> NbState {
+    nb_framed(st, __mind_load_i64(hp + 232), __mind_load_i64(hp + 240), ctx, __mind_load_i64(hp + 272))
 }
 
 // ---- routing: which functions take the HOME lowering ----
@@ -38222,11 +38303,27 @@ pub fn nb_lower_fn_routed_ctx(buf: i64, node: i64, is_entry: i64, calls: i64, nc
     nb_lower_fn_loops(buf, node, is_entry, calls, ncalls0, srt, frt, uses_argv, ordered, n_fns, rod, route, fobs, ctx)
 }
 
+// Neighbour columns on their colour tables (nb_opt_cols.mind) come in front of all other rules for
+// loops. A body with them that cannot be lowered is lowered again without them.
+pub fn nb_lower_fn_loops(buf: i64, node: i64, is_entry: i64, calls: i64, ncalls0: i64, srt: i64, frt: i64, uses_argv: i64, ordered: i64, n_fns: i64, rod: i64, route: i64, fobs: i64, ctx: i64) -> NbState {
+    let ready: i64 = nbi_ready(buf, node, uses_argv, ordered, n_fns);
+    let arena_end: i64 = if ctx == 0 { nb_arena_addr() + nb_arena_bytes() } else { 0 };
+    let cols: i64 = nbcg_fn_node(buf, ready, uses_argv, ordered, n_fns, srt, nb_arena_addr(), arena_end);
+    if cols != ready {
+        let rod0: i64 = nbh_mark_rod(rod);
+        let cs: NbState = nb_lower_fn_rules(buf, node, cols, is_entry, calls, ncalls0, srt, frt, uses_argv, ordered, n_fns, rod, route, fobs, ctx);
+        if cs.next_id >= 0 {
+            return cs;
+        }
+        let _cl: i64 = nbh_back_rod(rod, rod0) + nb_fc_rollback(ctx);
+    }
+    nb_lower_fn_rules(buf, node, ready, is_entry, calls, ncalls0, srt, frt, uses_argv, ordered, n_fns, rod, route, fobs, ctx)
+}
+
 // A body with the row test (nb_loop_test.mind) and then a table of values (nb_loop_fill.mind,
 // nb_loop_keep.mind) in it has home slots. When it cannot be lowered there, the function is lowered
 // with the row test alone, and at last as written.
-pub fn nb_lower_fn_loops(buf: i64, node: i64, is_entry: i64, calls: i64, ncalls0: i64, srt: i64, frt: i64, uses_argv: i64, ordered: i64, n_fns: i64, rod: i64, route: i64, fobs: i64, ctx: i64) -> NbState {
-    let ready: i64 = nbi_ready(buf, node, uses_argv, ordered, n_fns);
+pub fn nb_lower_fn_rules(buf: i64, node: i64, ready: i64, is_entry: i64, calls: i64, ncalls0: i64, srt: i64, frt: i64, uses_argv: i64, ordered: i64, n_fns: i64, rod: i64, route: i64, fobs: i64, ctx: i64) -> NbState {
     let tested: i64 = nbrt_fn_node(buf, ready, uses_argv, ordered, n_fns, srt);
     let filled: i64 = nbkp_fn_node(buf, tested, uses_argv, ordered, n_fns);
     let rod0: i64 = nbh_mark_rod(rod);
@@ -38243,6 +38340,10 @@ pub fn nb_lower_fn_loops(buf: i64, node: i64, is_entry: i64, calls: i64, ncalls0
             return ts;
         }
         let _tl: i64 = nbh_back_rod(rod, rod0) + nb_fc_rollback(ctx);
+    }
+    // Only the rule for columns gives a body that ends its lowering here with a table of its own.
+    if nbck_drawn(ready) == 1 {
+        return nb_lower_fn_home_ctx(buf, ready, is_entry, calls, ncalls0, srt, frt, uses_argv, ordered, n_fns, rod, ctx, 0);
     }
     nb_lower_fn_way(buf, node, is_entry, calls, ncalls0, srt, frt, uses_argv, ordered, n_fns, rod, route, fobs, ctx)
 }
@@ -38634,7 +38735,7 @@ pub fn nb_lower_fn_ctx(buf: i64, node: i64, is_entry: i64, calls: i64, ncalls0: 
     let fn_code_addr: i64 = string_addr(st_body.code);
     let _ff: i64 = nb_fc_frame(ctx, frame);
     let _pj: i64 = nb_patch_jmps(fn_code_addr, jmps, njmps, 0);
-    nb_framed(st_body, sub_off, frame)
+    nb_framed(st_body, sub_off, frame, ctx, __mind_load_i64(lcell + 192))
 }
 
 // Count stack-passed params in [0,t) under the SysV two-pool rule (int gp>=6 or
@@ -38869,6 +38970,22 @@ pub fn nb_write_elf_rod(code: String, entry_off: i64, note: String, rodata: Stri
     let j2: String = string_push_str(j1, note);
     let j3: String = nb_zeros(j2, rod_pad);
     string_push_str(j3, rodata)
+}
+
+// The image without filling (nb_image_front.mind); `front` = the literals behind room for the headers. The ceiling of
+// the code is the one of nb_write_elf_rod, which also writes the image when `room` is 0 or no literal is there.
+pub fn nb_write_elf_front(code: String, note: String, front: String, room: i64) -> String {
+    if room * string_len(front) == 0 {
+        return nb_write_elf_rod(code, 0, note, front);
+    }
+    let need: i64 = nb_hdrs(1) + string_len(code);
+    let window: i64 = nb_rodata_addr() - nb_load_addr();
+    if need > window {
+        let _w: i64 = nbcw_refuse(nb_xcell(5), nb_xcell(6), need, window);
+        return string_new();
+    }
+    let at: i64 = nbif_code_at(string_len(front), string_len(code), nb_load_addr(), nb_rodata_addr());
+    nbif_image(nbx_ehdr(at, (nb_hdrs(1) - 64) / 56), front, code, note, at, nb_rodata_addr(), nb_arena_addr(), nb_arena_bytes(), nb_stack_addr(), nb_stack_bytes())
 }
 
 // Round `off` up to the next 4096 multiple (page size). off >= 0.
@@ -40279,12 +40396,12 @@ pub fn nb_running_arena_scan(ph: i64, n: i64, i: i64) -> i64 {
 }
 // Reclaim in an explicit-layout image (the runtime blob's heap). Every block
 // whose header lies at or above t = ckpt - 8 (the cursor's header address at
-// the mark) is dead: free blocks there leave their bins. A free block below t
+// the mark) is dead: free blocks there leave their lists. A free block below t
 // that reaches or straddles t is dead space as well and joins the bump region;
 // the cursor moves to the lowest such start (t when there is none), so the
 // next bump block starts exactly where the mark's would have and no stale word
 // sits between blocks. A cursor already at or below t has nothing above it.
-// Live blocks below t are untouched; a block a bin handed out after the mark
+// Live blocks below t are untouched; a block a list handed out after the mark
 // merely stays allocated.
 pub fn nb_arena_reclaim_free_list(ckpt: i64) -> i64 {
     let ab: i64 = nb_running_arena_bytes();
@@ -40298,53 +40415,67 @@ pub fn nb_arena_reclaim_free_list(ckpt: i64) -> i64 {
     if top <= t {
         return 0;
     }
-    let _p: i64 = nb_rfl_purge(st, t, 0);
-    let nt: i64 = nb_rfl_settle(st, t);
+    let lo: i64 = nb_rfl_lo(st);
+    let _p: i64 = nb_rfl_purge(st, lo, t, lo);
+    let nt: i64 = nb_rfl_settle(st, lo, t, lo);
     let _c: i64 = __mind_store_i64(nb_arena_addr(), nt - a8);
     0
 }
 
-// Drop every binned free block whose header is at or above t (bins k..63).
-pub fn nb_rfl_purge(st: i64, t: i64, k: i64) -> i64 {
-    if k >= 64 {
+// The first free list of the RUNNING image: the lists are [lo, nb_rfl_end(lo)), the head
+// of list k stands at st + 8k. lo = 320: the lists of nb_rt_blob. lo = 0: the 64 bins of an
+// image that a compiler from before those lists emitted; its map st + 520 is a word that
+// nb_rt_blob never writes, and is not 0 as long as a free block exists.
+// deferred: lo = 0 goes when the pinned seed emits the lists; until then the first bounded
+// stage of a mint is this source over the allocator of that seed.
+pub fn nb_rfl_lo(st: i64) -> i64 {
+    if __mind_load_i64(st + 520) != 0 {
         return 0;
     }
-    let _w: i64 = nb_rfl_purge_list(st, t, __mind_load_i64(st + k * 8));
-    nb_rfl_purge(st, t, k + 1)
+    320
 }
-pub fn nb_rfl_purge_list(st: i64, t: i64, d: i64) -> i64 {
+pub fn nb_rfl_end(lo: i64) -> i64 {
+    if lo == 0 {
+        return 64;
+    }
+    512
+}
+
+// Drop every listed free block whose header is at or above t (lists k and up).
+pub fn nb_rfl_purge(st: i64, lo: i64, t: i64, k: i64) -> i64 {
+    if k >= nb_rfl_end(lo) {
+        return 0;
+    }
+    let _w: i64 = nb_rfl_purge_list(st, lo, t, k, __mind_load_i64(st + k * 8));
+    nb_rfl_purge(st, lo, t, k + 1)
+}
+pub fn nb_rfl_purge_list(st: i64, lo: i64, t: i64, k: i64, d: i64) -> i64 {
     if d == 0 {
         return 0;
     }
     let nx: i64 = __mind_load_i64(d);
     if d - 8 >= t {
-        let _u: i64 = nb_rfl_unlink(st, d);
-        return nb_rfl_purge_list(st, t, nx);
+        let _u: i64 = nb_rfl_unlink(st, lo, d, k);
+        return nb_rfl_purge_list(st, lo, t, k, nx);
     }
-    nb_rfl_purge_list(st, t, nx)
+    nb_rfl_purge_list(st, lo, t, k, nx)
 }
 
-// Lowest cursor (header address) the free blocks reaching `top` allow.
-pub fn nb_rfl_settle(st: i64, top: i64) -> i64 {
-    let d: i64 = nb_rfl_find(st, top, 0);
-    if d == 0 {
+// Lowest cursor (header address) the free blocks reaching `top` allow, from list k on; each
+// block that reaches it leaves its list, and the search starts again below that block.
+pub fn nb_rfl_settle(st: i64, lo: i64, top: i64, k: i64) -> i64 {
+    if k >= nb_rfl_end(lo) {
         return top;
     }
-    let _u: i64 = nb_rfl_unlink(st, d);
-    nb_rfl_settle(st, d - 8)
+    let d: i64 = nb_rfl_find_list(top, __mind_load_i64(st + k * 8));
+    if d == 0 {
+        return nb_rfl_settle(st, lo, top, k + 1);
+    }
+    let _u: i64 = nb_rfl_unlink(st, lo, d, k);
+    nb_rfl_settle(st, lo, d - 8, lo)
 }
 
-// A binned free block whose header h satisfies h < top <= h + 8 + size, or 0.
-pub fn nb_rfl_find(st: i64, top: i64, k: i64) -> i64 {
-    if k >= 64 {
-        return 0;
-    }
-    let d: i64 = nb_rfl_find_list(top, __mind_load_i64(st + k * 8));
-    if d != 0 {
-        return d;
-    }
-    nb_rfl_find(st, top, k + 1)
-}
+// A block of the list d whose header h satisfies h < top <= h + 8 + size, or 0.
 pub fn nb_rfl_find_list(top: i64, d: i64) -> i64 {
     if d == 0 {
         return 0;
@@ -40359,9 +40490,9 @@ pub fn nb_rfl_find_list(top: i64, d: i64) -> i64 {
     nb_rfl_find_list(top, __mind_load_i64(d))
 }
 
-// Unlink free block d from its bin (the runtime blob's `unlink`): fix the
-// neighbours' links, or the bin head and, when the bin empties, its bitmap bit.
-pub fn nb_rfl_unlink(st: i64, d: i64) -> i64 {
+// Unlink free block d from its list k (the runtime blob's `unlink`): fix the
+// neighbours' links, or the list head and, when the list empties, its map bit.
+pub fn nb_rfl_unlink(st: i64, lo: i64, d: i64, k: i64) -> i64 {
     let nx: i64 = __mind_load_i64(d);
     let pv: i64 = __mind_load_i64(d + 8);
     let _n: i64 = nb_rfl_set_prev(nx, pv);
@@ -40369,13 +40500,16 @@ pub fn nb_rfl_unlink(st: i64, d: i64) -> i64 {
         let _s: i64 = __mind_store_i64(pv, nx);
         return 0;
     }
-    let k: i64 = nb_rfl_bsr(__mind_load_i64(d - 8) & (0 - 8), 0);
     let _h: i64 = __mind_store_i64(st + k * 8, nx);
     if nx != 0 {
         return 0;
     }
-    let bm: i64 = __mind_load_i64(st + 520);
-    let _b: i64 = __mind_store_i64(st + 520, bm - (1 << k));
+    let map: i64 = if lo == 0 {
+        st + 520
+    } else {
+        st + (k / 64) * 8
+    };
+    let _b: i64 = __mind_store_i64(map, __mind_load_i64(map) - (1 << (k & 63)));
     0
 }
 pub fn nb_rfl_set_prev(nx: i64, pv: i64) -> i64 {
@@ -40384,13 +40518,6 @@ pub fn nb_rfl_set_prev(nx: i64, pv: i64) -> i64 {
     }
     let _s: i64 = __mind_store_i64(nx + 8, pv);
     0
-}
-// Index of the highest set bit of s >= 1.
-pub fn nb_rfl_bsr(s: i64, k: i64) -> i64 {
-    if s < 2 {
-        return k;
-    }
-    nb_rfl_bsr(s / 2, k + 1)
 }
 
 // Reset the native bump-arena cursor to reclaim everything allocated after the
@@ -41284,7 +41411,7 @@ pub fn nb_lower_parts_finish(lr: NbState, calls: i64, starts: i64, call_owner: i
     }
 
     let note: String = nb_build_note(string_new(), hash_addr);
-    let rod_len: i64 = __mind_load_i64(rod);
+    let rod_len: i64 = nbif_length(rod, __mind_load_i64(parts + 200) / 4);
     let rodata: String = nb_rod_to_string(string_new(), rod + 8, 0, rod_len);
     if parts == 0 {
         return 0;
@@ -41495,9 +41622,11 @@ pub fn nb_lower_parts_hb_route(tokens: Vec, src_addr: i64, hash_addr: i64, user_
     // argv-free programs stay byte-identical); bits 1-2 = part entry guards; bit 3 = native_opt full;
     // bit 4 = allocator class RECLAIM (nb_alloc_select.mind), stored in parts + 200; bit 5 = USER
     // allocation calls return 0, stored in parts + 200 as bit 1; bits 6 and up = the record of nbat_places.
+    // Bits 2 and up of parts + 200 = the bytes in front of the first literal (nbif_front).
     let uses_argv: i64 = nb_fns_use_argv(src_addr, ordered, n_fns, 0) + nbp_fns_use_guard(src_addr, ordered, n_fns) + nbi_level(src_addr, ordered, n_fns, user_lo, src_len) + nbas_alloc_flag(src_addr, ordered, n_fns, user_lo, src_len, ctx) + nb_alloc_ret0_flag(tokens, src_addr, user_lo, src_len, ctx);
+    __mind_store_i64(parts + 200, 0);
     if ctx == 0 {
-        __mind_store_i64(parts + 200, (uses_argv / 16) % 2 + ((uses_argv / 32) % 2) * 2)
+        __mind_store_i64(parts + 200, (uses_argv / 16) % 2 + ((uses_argv / 32) % 2) * 2 + nbif_front(nbr_full(uses_argv), xt) * 4)
     }
     let mut uses_stream: i64 = 0;
     if ctx != 0 {
@@ -41547,6 +41676,7 @@ pub fn nb_lower_parts_hb_route(tokens: Vec, src_addr: i64, hash_addr: i64, user_
     // so the buffer cannot be scribbled past even if a caller skips the arm's
     // fail-closed window bound.
     let rod: i64 = ncl_buffer(16 + nb_ctx_literal_capacity(ctx));
+    let _front: i64 = nbif_open(rod, __mind_load_i64(parts + 200) / 4);
     // The word after the literal window carries the foreign table (nbx_table_of).
     __mind_store_i64(rod + 8 + nb_ctx_literal_capacity(ctx), xt);
     // A program that calls `main` starts with a stub; `main` is then lowered as a function.
@@ -41631,7 +41761,7 @@ pub fn selftest_native_elf_hb_route(tokens: Vec, src_addr: i64, hash_addr: i64, 
     // Explicit-layout and RECLAIM images start with the allocator runtime blob (it
     // is the ELF entry and jumps to the stub / `main` that follows), so every fn
     // start also shifts by its length. BUMP images get no prefix.
-    let rt: String = nb_rt_prefix(__mind_load_i64(parts + 200));
+    let rt: String = nb_rt_prefix(__mind_load_i64(parts + 200) % 4);
     let _ss: i64 = nb_shift_starts(starts, n_fns, stub_len + string_len(rt), 0);
     let image1: String = if entry_idx < 0 {
         string_push_str(nb_synth_entry(), image0)
@@ -41651,7 +41781,7 @@ pub fn selftest_native_elf_hb_route(tokens: Vec, src_addr: i64, hash_addr: i64, 
     let elf: String = if xt != 0 {
         nbx_write_elf(image, note, rodata, calls, total_calls, call_owner, starts, xt)
     } else {
-        nb_write_elf_rod(image, 0, note, rodata)
+        nb_write_elf_front(image, note, rodata, __mind_load_i64(parts + 200) / 4)
     };
     let _f: i64 = nb_parts_free(parts);
     __mind_free(parts);
@@ -41759,7 +41889,8 @@ pub fn nb_lower_all_ctx(acc: NbState, buf: i64, ordered: i64, n_fns: i64, k: i64
     // Per-function arena reclaim: the ownership rule is in nb_lower_loop.mind.
     let cell: i64 = __mind_alloc(24);
     let fn_ckpt: i64 = nb_arena_mark();
-    let fr: NbState = nb_lower_fn_routed_ctx(buf, node, is_entry, calls, ncalls0, srt, frt, uses_argv, ordered, n_fns, rod, route, nb_obs_flag(obs, k), ctx);
+    let long: NbState = nb_lower_fn_routed_ctx(buf, node, is_entry, calls, ncalls0, srt, frt, uses_argv, ordered, n_fns, rod, route, nb_obs_flag(obs, k), ctx);
+    let fr: NbState = nb_packed(long, calls, ncalls0, ctx);
     if nb_fc_rebase(ctx, string_len(image), string_len(fr.code)) == 0 {
         return nb_poison_state(ncalls0);
     }
@@ -41782,6 +41913,16 @@ pub fn nb_lower_all_ctx(acc: NbState, buf: i64, ordered: i64, n_fns: i64, k: i64
     let image3: String = nb_parts_string(cell);
     let acc2: NbState = NbState { code: image3, next_id: pn, last_id: 0, ncalls: frc };
     nb_lower_all_ctx(acc2, buf, ordered, n_fns, k + 1, calls, starts, call_owner, entry_idx, srt, frt, uses_argv, rod, route, obs, ctx)
+}
+// The finished fn `st` in short forms (nb_opt_pack.mind). A component build (ctx) keeps the places of its records.
+pub fn nb_packed(st: NbState, calls: i64, ncalls0: i64, ctx: i64) -> NbState {
+    if ctx != 0 {
+        return st;
+    }
+    if st.next_id < 0 {
+        return st;
+    }
+    NbState { code: nbpk_pack(st.code, calls, ncalls0, st.ncalls), next_id: st.next_id, last_id: st.last_id, ncalls: st.ncalls }
 }
 // The REFUSED-fn sentinel NbState (fail-closed): empty code + next_id == -1.
 // A single-expression helper (the es_new shape) so nb_lower_fn's poison gate
