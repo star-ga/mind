@@ -1,0 +1,27 @@
+// FIRES. A mask scaled to a box. Some columns skip the inner loop, and some rows leave a round early.
+fn sum(at: i64, n: i64) -> i64 {
+    let mut s = 1469598103934665603;
+    for i in 0..n { s = (s ^ (__mind_load_i8(at + i) & 255)) * 1099511628211; }
+    return s;
+}
+fn run(at: i64, art: i64, w: i64, h: i64, left: i64, top: i64, size: i64) {
+    for x in left..left + size {
+        let sx = (((x - left) as f64) * 16.0 / (size as f64)) as i64;
+        if x < 0 || x >= w || sx % 5 == 4 { continue; }
+        for y in 0..h {
+            let sy = (((y - top) as f64) * 16.0 / (size as f64)) as i64;
+            if sy < 0 || sy >= 16 { continue; }
+            let s = art + (sy * 16 + sx) * 3;
+            if __mind_load_i8(s) & 255 < 40 { continue; }
+            __mind_store_i8(at + (y * w + x) * 3, __mind_load_i8(s));
+            __mind_store_i8(at + (y * w + x) * 3 + 1, __mind_load_i8(s + 1));
+        }
+    }
+}
+fn main() -> i64 {
+    let w = 64; let h = 50; let at = __mind_alloc(w * h * 3); let art = __mind_alloc(768);
+    for i in 0..768 { __mind_store_i8(art + i, i * 73 + i / 7 * 31); }
+    for i in 0..9 { run(at, art, w, h, i * 9 - 12, i * 5 - 9, 7 + i * 4); }
+    print(sum(at, w * h * 3), "\n");
+    return 0;
+}

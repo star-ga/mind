@@ -1,0 +1,18 @@
+// RULE C, STOP: the value divides by an entry, and entry 40 is 0. No round uses entry 40 (each index is odd), so today nothing stops.
+fn sum(at: i64, n: i64) -> i64 {
+    let mut s = 1469598103934665603;
+    for i in 0..n { s = (s ^ (__mind_load_i8(at + i) & 255)) * 1099511628211; }
+    return s;
+}
+fn run(t: i64, out: i64, n: i64) {
+    for i in 0..n {
+        let k = (i * 6 + 1) & 63;
+        __mind_store_i8(out + i, 10000 / __mind_load_i64(t + k * 8));
+    }
+}
+fn main() -> i64 {
+    let t = __mind_alloc(512); for i in 0..64 { __mind_store_i64(t + i * 8, (i - 40) * 3); }
+    let out = __mind_alloc(500); run(t, out, 500);
+    print(sum(out, 500), "\n");
+    return 0;
+}

@@ -289,23 +289,21 @@ pub fn nbi_blk(cx: i64, b: i64) -> i64 {
     nbl_with(nbl_with(b, 3, out), 6, total)
 }
 
-// The body the native lowering compiles for fn node: the declared body, or
-// under OptLevel::Full the one with its calls put in place (nb_opt_call_rw.mind), then
-// leaf-inlined, then LICM-rewritten.
-// ordered/n_fns are the module's emission set, where a callee is looked up.
-pub fn nbi_fn_body(buf: i64, node: i64, flags: i64, ordered: i64, n_fns: i64) -> i64 {
+// The declared body of fn node with its leaf calls inlined: the body itself when the pass is
+// off or changes nothing, a refused body when the re-check says no.
+pub fn nbi_inlined(buf: i64, node: i64, ordered: i64, n_fns: i64) -> i64 {
     let body: i64 = nbl_f(node, 5);
-    if (flags & nbo_flag_full()) == 0 {
-        return body;
-    }
     if body == 0 {
         return body;
     }
     if (nbo_pass_mask() & 4) == 0 {
-        return nbl_fn_body(buf, node, flags);
+        return body;
     }
     if nbl_f(body, 0) != 10 {
-        return nbl_fn_body(buf, node, flags);
+        return body;
+    }
+    if nbl_f(body, 5) >= nbi_done() {
+        return body;
     }
     let cx: i64 = __mind_alloc(40);
     __mind_store_i64(cx, buf);
@@ -322,12 +320,46 @@ pub fn nbi_fn_body(buf: i64, node: i64, flags: i64, ordered: i64, n_fns: i64) ->
         return nbic_refused(body, nbi_cx(cx, 4));
     }
     if nbi_cx(cx, 3) != 0 {
-        return nbl_fn_body(buf, node, flags);
+        return body;
     }
+    nb
+}
+
+// The body the native lowering compiles for fn node: the declared body, or
+// under OptLevel::Full the leaf-inlined one (then the LICM-rewritten one).
+// ordered/n_fns are the module's emission set, where a callee is looked up.
+pub fn nbi_fn_body(buf: i64, node: i64, flags: i64, ordered: i64, n_fns: i64) -> i64 {
+    let body: i64 = nbl_f(node, 5);
+    if (flags & nbo_flag_full()) == 0 {
+        return body;
+    }
+    let nb: i64 = nbi_inlined(buf, node, ordered, n_fns);
     if nb == body {
         return nbl_fn_body(buf, node, flags);
     }
     nbl_fn_body(buf, nbl_with(node, 5, nb), flags)
+}
+
+// Word 5 of a body, its count of nodes from callees, is at least this when no call in it may be
+// put in place any more: the rules for loops (nb_lower_fn_loops) read and rewrite such a body.
+pub fn nbi_done() -> i64 {
+    1099511627776
+}
+// The fn node with its calls put in place once and for all, and with room for the loops that the
+// rules write two or more times: the source bytes of the function, counted as nodes.
+pub fn nbi_ready(buf: i64, node: i64, flags: i64, ordered: i64, n_fns: i64) -> i64 {
+    if (flags & nbo_flag_full()) == 0 {
+        return node;
+    }
+    let body: i64 = nbi_inlined(buf, node, ordered, n_fns);
+    if body == 0 {
+        return node;
+    }
+    if nbl_f(body, 0) != 10 {
+        return node;
+    }
+    let room: i64 = nbl_f(body, 5) * 4 + nbl_f(node, 2) - nbl_f(node, 1);
+    nbl_with(node, 5, nbl_with(body, 5, nbi_done() + room))
 }
 
 // The fn node whose body the lowering will compile, for the choice of the lowering:
@@ -345,7 +377,7 @@ pub fn nbj_room(body: i64, flags: i64) -> i64 {
     if (flags & nbo_flag_full()) == 0 {
         return 0;
     }
-    nbl_f(body, 5) * 4
+    (nbl_f(body, 5) % nbi_done()) * 4
 }
 
 // 1 iff the level is Full and the body that will be lowered is not the declared one.

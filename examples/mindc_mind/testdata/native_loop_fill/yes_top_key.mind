@@ -1,0 +1,24 @@
+// FIRES. The highest key of the widest mask: bit 63 of the bits is their sign.
+fn sum(at: i64, n: i64) -> i64 {
+    let mut s = 1469598103934665603;
+    for i in 0..n { s = (s ^ (__mind_load_i8(at + i) & 255)) * 1099511628211; }
+    return s;
+}
+fn table(n: i64) -> i64 {
+    let t = __mind_alloc(n);
+    for i in 0..n { __mind_store_i8(t + i, (i * 73 + i / 192 * 149) % 251); }
+    return t;
+}
+fn run(out: i64, n: i64, t: i64, from: i64) {
+    for i in 0..n {
+        let k = (from - i / 4) & 63;
+        let v = __mind_load_i64(t + k * 72) * 3 + 11;
+        __mind_store_i64(out + i * 8, v);
+    }
+}
+fn main() -> i64 {
+    let t = table(5000); let out = __mind_alloc(4000);
+    run(out, 100, t, 63); run(out + 800, 300, t, 130);
+    print(sum(out, 3200), "\n");
+    return 0;
+}

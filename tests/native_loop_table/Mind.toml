@@ -1,0 +1,6 @@
+[package]
+name = "native_loop_table"
+version = "0.1.0"
+
+[build]
+entry = "main.mind"

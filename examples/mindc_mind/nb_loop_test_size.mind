@@ -1,0 +1,126 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The row test, part 3: how large the sides of a check can be. nb_loop_test.mind has the rule,
+// nb_loop_test_find.mind the record lx.
+// PART RULE: intrinsics and other parts only.
+
+import nb_ast;
+import nb_loop_near;
+import nb_loop_rows;
+import nb_loop_test_find;
+import nb_table;
+
+// ---- how large a side can be ----
+// Each side, made with exact numbers, stays at or below this, so the i64 of the program is the
+// exact number. nbrt_over() says "larger".
+pub fn nbrt_limit() -> i64 {
+    2305843009213693952
+}
+pub fn nbrt_over() -> i64 {
+    2305843009213693953
+}
+pub fn nbrt_plus(a: i64, b: i64) -> i64 {
+    if a > nbrt_limit() - b {
+        return nbrt_over();
+    }
+    a + b
+}
+pub fn nbrt_times(a: i64, b: i64) -> i64 {
+    if a > nbrt_limit() || b > nbrt_limit() {
+        return nbrt_over();
+    }
+    if a == 0 {
+        return 0;
+    }
+    if b > nbrt_limit() / a {
+        return nbrt_over();
+    }
+    a * b
+}
+pub fn nbrt_number_size(v: i64) -> i64 {
+    if v > nbrt_limit() || v < 0 - nbrt_limit() {
+        return nbrt_over();
+    }
+    if v < 0 {
+        return 0 - v;
+    }
+    v
+}
+
+// The largest size of e when each name from outside and the counter are at most 2^b. The two
+// sides of a comparison and the parts of `||` are added.
+pub fn nbrt_size(lx: i64, e: i64, at: i64, b: i64) -> i64 {
+    let k: i64 = ast_kind(e);
+    if k == ast_int_lit() {
+        return nbrt_number_size(nlt_lit(nbrt_x(lx, 0), e));
+    }
+    if k == ast_ident() {
+        return nbrt_size_name(lx, e, at, b);
+    }
+    if k == ast_block() {
+        return nbrt_size(lx, __mind_load_i64(ast_child0(e)), at, b);
+    }
+    if k == ast_if() {
+        let two: i64 = nbrt_plus(nbrt_size(lx, ast_child0(e), at, b), nbrt_size(lx, ast_child1(e), at, b));
+        return nbrt_plus(two, nbrt_size(lx, ast_child2(e), at, b));
+    }
+    if k != ast_binop() {
+        return nbrt_size(lx, ast_child0(e), at, b);
+    }
+    let r: i64 = nbrt_index_row(nbrt_x(lx, 11), e, 0);
+    if r != 0 {
+        return nlt_w(r, 2);
+    }
+    let l: i64 = nbrt_size(lx, ast_child0(e), at, b);
+    let m: i64 = nbrt_size(lx, ast_child1(e), at, b);
+    if ast_aux(e) == op_mul() {
+        return nbrt_times(l, m);
+    }
+    nbrt_plus(nbrt_plus(l, m), 1)
+}
+pub fn nbrt_size_name(lx: i64, e: i64, at: i64, b: i64) -> i64 {
+    if nbrt_same_name(nbrt_x(lx, 0), e, nbrt_x(lx, 4)) == 1 {
+        return (1 << b) + 1;
+    }
+    let j: i64 = nbrt_bind(lx, e, at);
+    if j < 0 {
+        return 1 << b;
+    }
+    let memo: i64 = nbrt_x(lx, 12) + j * 8;
+    if __mind_load_i64(memo) >= 0 {
+        return __mind_load_i64(memo);
+    }
+    let v: i64 = nbrt_size(lx, ast_child2(nbrt_body(lx, j)), j, b);
+    __mind_store_i64(memo, v);
+    v
+}
+pub fn nbrt_memo(lx: i64, v: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < nbrt_x(lx, 3) {
+        __mind_store_i64(nbrt_x(lx, 12) + i * 8, v);
+        i = i + 1;
+    }
+    0
+}
+
+// The largest b from `b` down for which no side of a check is too large, or 0.
+pub fn nbrt_bits(lx: i64, b: i64) -> i64 {
+    if b < 20 {
+        return 0;
+    }
+    let _m: i64 = nbrt_memo(lx, 0 - 1);
+    let mut most: i64 = 0;
+    let mut i: i64 = 0;
+    while i < nbtb_count(nbrt_x(lx, 9)) {
+        let at: i64 = nbrt_one(lx, 9, i);
+        let v: i64 = nbrt_size(lx, ast_child0(nbrt_body(lx, at)), at, b);
+        most = if v > most { v } else { most };
+        i = i + 1;
+    }
+    if most <= nbrt_limit() {
+        return b;
+    }
+    nbrt_bits(lx, b - 1)
+}

@@ -1,0 +1,344 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The loop fill rule for the native lowering: in an innermost range loop, the pure values
+// that depend on one masked key K = `e & m` or `e % (m + 1)` (m = 2^n - 1, at most 63) and
+// on names that the loop leaves alone are calculated at the FIRST use of each key and taken
+// from a table after that. It is a rewrite of the tree, so the frame, the names and the
+// emitter all read one body.
+//
+//     while C { .. S .. rest .. }              becomes
+//
+//     if ROWS { TEST; if NO-STORE-MEETS-A-LOAD {
+//         let F = 0;                           // one bit for each key, cleared for each loop
+//         while C { ..
+//             let k = K;
+//             if (k is in 0..m) and (bit k of F) { OUT = the entry k of T }
+//             else { S; OUT = its values;
+//                    if k is in 0..m { entry k of T = OUT; F = F | 1 << k } }
+//             .. rest .. } } }
+//     while C { .. S .. rest .. }              // as written
+//
+// The loop as written stands behind the new one. When the new one ran, the counter has met
+// the bound and the old one has no round left; when a test fails, all rounds run there.
+// S is the set of the `let`s of the body whose value needs K, fixed names and other members
+// only, and of the checks `if c { END }` of the same kind: with the same key they give the
+// same answer. OUT is what the rest of the body reads. A key outside of 0..m takes S each
+// time. No load runs ahead: a member loads in the round where the program loads, or not at
+// all. The test (nb_loop_apart.mind) shows that no store of the loop meets a byte that S
+// loads; the entries keep their 64 bits.
+//
+// TIME. With this rule the time of a loop depends on which of its keys are equal. So the rule
+// fires only where the program as written shows the key already: S must hold a load that
+// runs in each round, with no condition around it, at c0 + c * K with the same node K and a
+// literal |c| of 64 bytes or more. Each key touches its own cache line there. A value that
+// is only calculated from the key, and a table with a smaller step, stay as written, so code
+// that hides a key by its form keeps that. It never fires in a function of the standard
+// library (by position: such text stands in front of user_lo) or with an attribute.
+//
+// Everything else is left as written. nb_loop_fill_reread.mind reads the new body
+// again (its points: nb_loop_fill_check.mind).
+// PART RULE: intrinsics and other parts only.
+
+import nb_ast;
+import nb_loop_fill_find;
+import nb_loop_fill_node;
+import nb_loop_fill_reread;
+import nb_loop_fill_tree;
+import nb_opt_inline_rw;
+import nb_opt_level;
+import nb_opt_licm_facts;
+
+
+// The function record fx: 0 text block, 1 buffer, 2 fn node, 3 fn facts, 4 the literal node
+// with the bytes of the table, 5 loops that fired, 6 a list of pairs (loop, reason) that a
+// check driver reads, or 0.
+pub fn nbfl_new(buf: i64, fnn: i64, body: i64, say: i64) -> i64 {
+    let fx: i64 = __mind_alloc(56);
+    __mind_store_i64(fx, nbfn_text());
+    __mind_store_i64(fx + 8, buf);
+    __mind_store_i64(fx + 16, fnn);
+    __mind_store_i64(fx + 24, nbl_facts(body));
+    __mind_store_i64(fx + 32, nbfn_int(0));
+    __mind_store_i64(fx + 40, 0);
+    __mind_store_i64(fx + 48, say);
+    fx
+}
+
+pub fn nbfl_note(fx: i64, w: i64, why: i64) -> i64 {
+    let say: i64 = __mind_load_i64(fx + 48);
+    if say == 0 {
+        return 0;
+    }
+    if nbfn_len(say) + 2 > __mind_load_i64(say) {
+        return 0;
+    }
+    let _w: i64 = nbfn_add(say, w);
+    nbfn_add(say, why)
+}
+
+// What stands in front of the innermost loop w in the new body, or 0 when the rule does not
+// fire there.
+pub fn nbfl_try(fx: i64, w: i64) -> i64 {
+    let r: i64 = __mind_alloc(96);
+    let why: i64 = nbff_find(r, __mind_load_i64(fx + 8), __mind_load_i64(fx + 16), __mind_load_i64(fx + 24), w);
+    if why != 0 {
+        let _n: i64 = nbfl_note(fx, w, why);
+        return 0;
+    }
+    let front: i64 = nbfl_front(fx, r);
+    if front == 0 {
+        let _m: i64 = nbfl_note(fx, w, 11);
+        return 0;
+    }
+    __mind_store_i64(fx + 40, __mind_load_i64(fx + 40) + 1);
+    let _y: i64 = nbfl_note(fx, w, 0);
+    front
+}
+
+// 1 iff a loop stands in the statements below node.
+pub fn nbfl_has_loop(node: i64) -> i64 {
+    if node == 0 {
+        return 0;
+    }
+    let k: i64 = ast_kind(node);
+    if k == ast_while() {
+        return 1;
+    }
+    if k == ast_if() {
+        return nbfl_has_loop(ast_child1(node)) | nbfl_has_loop(ast_child2(node));
+    }
+    if k != ast_block() {
+        return 0;
+    }
+    nbfl_any_loop(ast_child0(node), ast_aux(node), 0)
+}
+
+pub fn nbfl_any_loop(sa: i64, n: i64, i: i64) -> i64 {
+    if i >= n {
+        return 0;
+    }
+    if nbfl_has_loop(__mind_load_i64(sa + i * 8)) == 1 {
+        return 1;
+    }
+    nbfl_any_loop(sa, n, i + 1)
+}
+
+// Loop nests deeper than this keep their inner levels as written.
+pub fn nbfl_depth() -> i64 {
+    64
+}
+
+// Statement s with the rule in the loops below it. What belongs in front of s goes to `at`.
+pub fn nbfl_stmt(fx: i64, s: i64, at: i64, d: i64) -> i64 {
+    __mind_store_i64(at, 0);
+    let k: i64 = ast_kind(s);
+    if d > nbfl_depth() {
+        return s;
+    }
+    if k == ast_while() {
+        if nbfl_has_loop(ast_child1(s)) == 0 {
+            __mind_store_i64(at, nbfl_try(fx, s));
+            return s;
+        }
+        return nbfl_child(s, 4, nbfl_block(fx, ast_child1(s), d + 1));
+    }
+    if k == ast_block() {
+        return nbfl_block(fx, s, d + 1);
+    }
+    if k != ast_if() {
+        return s;
+    }
+    let t: i64 = nbfl_child(s, 4, nbfl_block(fx, ast_child1(s), d + 1));
+    nbfl_child(t, 5, nbfl_block(fx, ast_child2(s), d + 1))
+}
+
+pub fn nbfl_child(s: i64, k: i64, v: i64) -> i64 {
+    if __mind_load_i64(s + k * 8) == v {
+        return s;
+    }
+    nbl_with(s, k, v)
+}
+
+pub fn nbfl_put_two(l: i64, front: i64, s: i64) -> i64 {
+    if front != 0 {
+        let _f: i64 = nbfn_add(l, front);
+    }
+    nbfn_add(l, s)
+}
+
+pub fn nbfl_differs(a: i64, b: i64, front: i64) -> i64 {
+    if front != 0 {
+        return 1;
+    }
+    if a != b {
+        return 1;
+    }
+    0
+}
+
+pub fn nbfl_block(fx: i64, b: i64, d: i64) -> i64 {
+    if b == 0 {
+        return b;
+    }
+    if ast_kind(b) != ast_block() {
+        return b;
+    }
+    let n: i64 = ast_aux(b);
+    let l: i64 = nbfn_list(n * 2 + 1);
+    let at: i64 = __mind_alloc(8);
+    let mut new: i64 = 0;
+    let mut i: i64 = 0;
+    while i < n {
+        let s: i64 = __mind_load_i64(ast_child0(b) + i * 8);
+        let t: i64 = nbfl_stmt(fx, s, at, d);
+        let front: i64 = __mind_load_i64(at);
+        let _p: i64 = nbfl_put_two(l, front, t);
+        new = new | nbfl_differs(s, t, front);
+        i = i + 1;
+    }
+    if new == 0 {
+        return b;
+    }
+    nbl_with(nbl_with(b, 3, l + 16), 6, nbfn_len(l))
+}
+
+// ---- where the rule may look ----
+// 1 iff a `#` stands between the function at `lo` and the line in front of it that starts
+// with `}` (the end of the item before it), or the start of the user part. An attribute
+// stands there; a `#` of a comment counts too, and the rule stays out.
+pub fn nbfl_marked(buf: i64, user_lo: i64, lo: i64) -> i64 {
+    let mut p: i64 = lo - 1;
+    let mut hit: i64 = 0;
+    while p >= user_lo {
+        let c: i64 = __mind_load_i8(buf + p) & 255;
+        if c == 35 {
+            hit = 1;
+        }
+        p = p - 1 - nbfl_item_end(buf, user_lo, p, c) * p;
+    }
+    hit
+}
+
+pub fn nbfl_item_end(buf: i64, user_lo: i64, p: i64, c: i64) -> i64 {
+    if c != 125 {
+        return 0;
+    }
+    if p == user_lo {
+        return 1;
+    }
+    if (__mind_load_i8(buf + p - 1) & 255) == 10 {
+        return 1;
+    }
+    0
+}
+
+// The flags word of the compile with user_lo in bits 6 and up when the optimiser is on; the
+// word of the return-0 allocation (bit 5, nbas_ret0_word) holds it there already.
+pub fn nbfl_flags(flags: i64, user_lo: i64) -> i64 {
+    if (flags & nbo_flag_full()) == 0 {
+        return flags;
+    }
+    if flags >= 64 {
+        return flags;
+    }
+    flags + user_lo * 64
+}
+
+// The body of function fnn with the rule in it, or `body` itself when the rule fires nowhere.
+pub fn nbfl_fn_body(buf: i64, fnn: i64, body: i64, flags: i64) -> i64 {
+    if (flags & nbo_flag_full()) == 0 {
+        return body;
+    }
+    nbfl_body_say(buf, fnn, body, flags / 64, 0)
+}
+
+pub fn nbfl_body_say(buf: i64, fnn: i64, body: i64, user_lo: i64, say: i64) -> i64 {
+    if body == 0 {
+        return body;
+    }
+    if ast_kind(body) != ast_block() {
+        return body;
+    }
+    if nbfl_has_loop(body) == 0 {
+        return body;
+    }
+    if ast_span_lo(fnn) < user_lo {
+        return body;
+    }
+    if nbfl_marked(buf, user_lo, ast_span_lo(fnn)) == 1 {
+        return body;
+    }
+    let fx: i64 = nbfl_new(buf, fnn, body, say);
+    // A name whose address is taken can change through memory.
+    if nbfl_any_fact(__mind_load_i64(fx + 24), 8) == 1 {
+        return body;
+    }
+    let nb: i64 = nbfl_block(fx, body, 0);
+    if __mind_load_i64(fx + 40) == 0 {
+        return body;
+    }
+    // `let T = the block` in front of all.
+    let l: i64 = nbfn_list(ast_aux(nb) + 1);
+    let _t: i64 = nbfn_add(l, nbfn_let(fx, 0, nbfl_table(fx)));
+    let _c: i64 = nbfl_copy(l, ast_child0(nb), ast_aux(nb), 0);
+    nbfz_verdict(buf, body, nbl_with(nbl_with(nb, 3, l + 16), 6, nbfn_len(l)))
+}
+
+pub fn nbfl_copy(l: i64, sa: i64, n: i64, i: i64) -> i64 {
+    if i >= n {
+        return 0;
+    }
+    let _a: i64 = nbfn_add(l, __mind_load_i64(sa + i * 8));
+    nbfl_copy(l, sa, n, i + 1)
+}
+
+// 1 iff the facts hold one of `bits`, or are not complete.
+pub fn nbfl_any_fact(acc: i64, bits: i64) -> i64 {
+    if nbl_facts_unknown(acc) == 1 {
+        return 1;
+    }
+    let mut hit: i64 = 0;
+    let mut i: i64 = 0;
+    while i < __mind_load_i64(acc + 8) {
+        hit = hit | (__mind_load_i64(acc + 24 + i * 24) & bits);
+        i = i + 1;
+    }
+    if hit != 0 {
+        return 1;
+    }
+    0
+}
+
+// ---- the call in the lowering (nb_lower_fn_routed_ctx) ----
+// The fn node with the rule in its body, or the node itself. The rule comes behind the leaf
+// inliner and in front of the hoist: the lowering runs both over the new body, where the
+// inliner finds no leaf call any more. A body that the inliner refused is refused there too.
+pub fn nbfl_fn_node(buf: i64, node: i64, flags: i64, ordered: i64, n_fns: i64) -> i64 {
+    if (flags & nbo_flag_full()) * (nbo_pass_mask() & 8) == 0 {
+        return node;
+    }
+    if nbfl_has_loop(ast_child2(node)) == 0 {
+        return node;
+    }
+    let body: i64 = nbi_inlined(buf, node, ordered, n_fns);
+    let nb: i64 = nbfl_fn_body(buf, node, body, flags);
+    if nb == body {
+        return node;
+    }
+    nbl_with(node, 5, nb)
+}
+
+// 1 iff the lowering of a filled function counts: it gave code (its next id is no negative
+// number), or a test build refused the body (nbfc_test_mode), and that refusal must stand.
+pub fn nbfl_keeps(node: i64, next_id: i64) -> i64 {
+    if next_id >= 0 {
+        return 1;
+    }
+    let first: i64 = __mind_load_i64(ast_child0(ast_child2(node)));
+    if ast_kind(first) == ast_unsupported() {
+        return 1;
+    }
+    0
+}

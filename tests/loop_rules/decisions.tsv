@@ -1,0 +1,80 @@
+program	rule	fires_from_step	reason
+fill_01_records	D	D	-
+fill_02_gap	D	never	gap_in_record
+fill_03_reads_itself	D	never	reads_memory
+fill_04_stop	D	never	no_known_block (the memory is a mapped file)
+fill_05_empty_and_wrap	D	D	a row with no record runs as today (at run time)
+fill_06_bytes_beside	D	never	no_known_block (the memory is mapped)
+fill_07_one_beyond	D	never	no_known_block (the memory is a mapped file)
+fill_08_own_end	D	D	-
+jam_01_columns	A	A5	-
+jam_02_filters	A	A5	-
+jam_03_ranges	A	A5	groups with fewer than 8 common rows go one by one (common_rows, at run time)
+jam_04_small_width	A	A5	widths 0 to 3: fewer than 4 rounds (at run time)
+jam_05_short_inner	A	never	common_rows (at run time); speed gate
+jam_06_float_bits	A	A5	-
+jam_07_casts	A	A5	the position test fails for 7 of 8 lanes, so the wide cast stays scalar or the group goes one by one (at run time)
+jam_08_float_sum	A	never	float_sum_over_rounds
+jam_09_int_sum	A	A6	value_over_rounds (before A6)
+jam_10_rows_meet	A	never	rows_meet (at run time)
+jam_11_reads_storage	A	never	blocks_meet (at run time)
+jam_12_print	A	never	effect_of_call
+jam_13_break	A	never	early_exit
+jam_14_stop_lane3	A	never	no_known_block (the memory is a mapped file)
+jam_15_stop_head	A	never	no_known_block (the memory is a mapped file)
+jam_16_two_stops	A	never	no_known_block (the memory is a mapped file); jam_30 is the same loop with memory of the program
+jam_17_width_wraps	A	never	index_wraps (at run time)
+jam_18_head_reads	A	never	blocks_meet (at run time)
+jam_19_push	A	never	effect_of_call
+jam_20_head_stores	A	A5	-
+jam_21_end_of_type	A	A5	-
+jam_22_own_column	A	A5	-
+jam_23_next_column	A	never	order_of_rounds
+jam_24_wide_writes	A	never	columns_meet
+jam_25_tail	A	never	code_after_inner_loop
+jam_26_same_row	A	never	order_of_rounds
+jam_27_endless_head	A	never	no_known_block (the memory is a mapped file); jam_31 is the same loop with memory of the program
+jam_28_raw_store	A	never	no_known_block
+jam_29_last_record	A	never	no_known_block for the source; the packing may fire and must read 3 bytes only
+jam_30_two_stops_own_memory	A	A5	the row test of lane 1 fails, so the head of lane 2 never starts (at run time)
+jam_31_head_over_limit	A	A5	the counter of passes: the waiting lanes are finished at the limit (at run time)
+jam_32_head_goes_on	A	A5	the counter of passes: the head goes on from its state (at run time)
+jam_33_long_heads	A	A5	most heads go over the limit, so the rest of the loop runs as today (at run time); speed gate
+row_01_mask	B	B1	-
+row_02_all_skipped	B	B1	the table stays empty
+row_03_stop_in_value	B	B1	the stop comes in the filling round
+row_04_reads_memory	B	never	reads_memory
+row_05_outer_name	B	never	changes_in_outer_loop
+row_06_moving_start	B	never	start_moves
+row_07_inner_break	B	B2	early_exit (before B2)
+row_08_under_if	B	never	not_in_each_round
+row_09_many_rows	B	B1	rows 0 to 1023 from the table, the rest as today
+row_10_few_rounds	B	never	fewer than 8 rounds (at run time); speed gate
+row_11_odd_values	B	B1	-
+row_12_three_loops	B	B1	-
+row_13_print_in_value	B	never	effect_of_call
+row_14_ends_of_type	B	B1	-
+row_15_cheap	B	never	too_cheap; speed gate
+row_16_two_values	B	B1	both values, not the one that holds x
+row_17_two_chunks	B	B1	one table for each part of the rounds when threads share the loop
+row_18_no_load_ahead	B	B3	each load in the row that makes it
+tab_01_sound	C	C	-
+tab_02_store_hits_source	C	never	blocks_meet (at run time)
+tab_03_no_mask	C	never	no_mask
+tab_04_negative	C	never	key_may_be_negative
+tab_05_stop_in_value	C	C	an entry is filled at its first use, so an entry that no row uses never stops the program
+tab_06_short_source	C	C	an entry is filled at its first use, so an entry that no row uses is not loaded
+tab_07_volume_moves	C	never	changes_in_loop
+tab_08_float_bits	C	C	-
+tab_09_few_rows	C	never	fewer rows than entries (at run time)
+tab_10_check_is_no_block	C	C	the table loads only what the program loads
+tab_11_block_replaced	C	never	changes_in_loop
+time_01_masked_secret	C	never	marked_function
+time_02_position_test	A	never	marked_function
+zero_01_full	E	never	rule_not_built
+zero_02_one_short	E	never	rule_not_built
+zero_03_read_first	E	never	rule_not_built
+zero_04_leaves_early	E	never	rule_not_built
+zero_05_gap_in_rows	E	never	rule_not_built
+zero_06_other_size	E	never	rule_not_built
+zero_07_under_if	E	never	rule_not_built

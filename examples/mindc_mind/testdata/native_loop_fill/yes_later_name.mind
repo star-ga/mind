@@ -1,0 +1,33 @@
+// FIRES. The loop changes names behind the values that read them: `pos` of the key and `last` that a row keeps.
+fn sum(at: i64, n: i64) -> i64 {
+    let mut s = 1469598103934665603;
+    for i in 0..n { s = (s ^ (__mind_load_i8(at + i) & 255)) * 1099511628211; }
+    return s;
+}
+fn table(n: i64) -> i64 {
+    let t = __mind_alloc(n);
+    for i in 0..n { __mind_store_i8(t + i, (i * 73 + i / 192 * 149) % 251); }
+    return t;
+}
+fn run(out: i64, n: i64, t: i64, step: i64) -> i64 {
+    let mut pos = 0 - 40; let mut last = 0; let mut turn = 1;
+    for i in 0..n {
+        let a = (pos >> 3) & 31;
+        let old = last + turn;
+        pos = pos + step * turn;
+        let v = (__mind_load_i16(t + a * 66) & 65535) * 3;
+        turn = 0 - turn * (1 + (i & 1));
+        let u = v + a;
+        last = v;
+        if turn > 1000 { turn = 1; }
+        if turn < 0 - 1000 { turn = 0 - 1; }
+        __mind_store_i32(out + i * 4, u + old);
+    }
+    return last + pos;
+}
+fn main() -> i64 {
+    let t = table(2200); let out = __mind_alloc(4000);
+    let a = run(out, 500, t, 5); let b = run(out + 2000, 500, t, 1);
+    print(sum(out, 4000) + a * 7 + b, "\n");
+    return 0;
+}

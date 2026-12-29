@@ -1,0 +1,15 @@
+// WRONG ON PURPOSE: the table is filled before the loops.
+fn check(i: i64, n: i64, size: i64) { if i < 0 || i + n > size { assert(false); } }
+fn run(at: i64, w: i64, h: i64, d: i64) {
+    let t = __mind_alloc(h * 8);
+    for y in 0..h { __mind_store_i64(t + y * 8, (y * 1000 + 7) / d % 251 + (y * 77) / (d + 5) % 3); }
+    for x in 0..w {
+        if x >= 0 { continue; }
+        for y in 0..h { check(y * w + x, 1, w * h); __mind_store_i8(at + y * w + x, __mind_load_i64(t + y * 8)); }
+    }
+}
+fn main() -> i64 {
+    run(__mind_alloc(600), 20, 30, 0);
+    print("end\n");
+    return 0;
+}

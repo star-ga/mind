@@ -1,0 +1,311 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The row test, part 2: which checks of a loop leave it, and what the test in front must hold.
+// nb_loop_test.mind has the rule. The facts of the loop come from the loop table
+// (nb_loop_find.mind); this part reads the SOURCE of each check through the `let`s in front of
+// it, for its names and for the size of its numbers.
+//
+// The record lx, in words: 0 source, 1 the loop, 2 its statements, 3 their count, 4 the counter,
+// 5 1 when the counter goes up at the head of the round, 6 the end, 7 the loop table, 8 the row
+// of the loop in it, 9 the checks that leave (the number of the statement), 10 the names in
+// them, 11 their masked indexes, 12 one word for each statement, 13 the parts of the test
+// (forms that must be 0 or more), 14 the bits of the bound for each name, 15 indexes with a
+// start that must be shown, 16 the text block of the hidden names.
+// PART RULE: intrinsics and other parts only.
+
+import nb_ast;
+import nb_loop_expr;
+import nb_loop_form;
+import nb_loop_name;
+import nb_loop_near;
+import nb_loop_rows;
+import nb_opt_licm_facts;
+import nb_table;
+
+pub fn nbrt_x(lx: i64, k: i64) -> i64 {
+    __mind_load_i64(lx + k * 8)
+}
+pub fn nbrt_put(lx: i64, k: i64, v: i64) -> i64 {
+    __mind_store_i64(lx + k * 8, v);
+    v
+}
+pub fn nbrt_body(lx: i64, i: i64) -> i64 {
+    __mind_load_i64(nbrt_x(lx, 2) + i * 8)
+}
+
+// The only word of row i of the table in word k.
+pub fn nbrt_one(lx: i64, k: i64, i: i64) -> i64 {
+    __mind_load_i64(nbtb_row(nbrt_x(lx, k), i))
+}
+pub fn nbrt_add(tab: i64, v: i64) -> i64 {
+    let r: i64 = nbtb_add(tab);
+    __mind_store_i64(r, v);
+    r
+}
+
+pub fn nbrt_strip(e: i64) -> i64 {
+    if ast_kind(e) == ast_paren() {
+        return nbrt_strip(ast_child0(e));
+    }
+    e
+}
+
+pub fn nbrt_same_name(buf: i64, a: i64, b: i64) -> i64 {
+    if ast_kind(b) != ast_ident() {
+        return 0;
+    }
+    if ast_kind(a) != ast_ident() {
+        return 0;
+    }
+    nbl_named(buf, a, ast_span_lo(b), ast_span_hi(b))
+}
+
+// The number of the last `let` of the body in front of statement `at` that binds the name, or -1.
+pub fn nbrt_bind(lx: i64, leaf: i64, at: i64) -> i64 {
+    if at <= 0 {
+        return 0 - 1;
+    }
+    let s: i64 = nbrt_body(lx, at - 1);
+    if ast_kind(s) == ast_let() {
+        if nbrt_same_name(nbrt_x(lx, 0), leaf, ast_child0(s)) == 1 {
+            return at - 1;
+        }
+    }
+    nbrt_bind(lx, leaf, at - 1)
+}
+
+// ---- a condition that can go without a trace ----
+// 1 iff the value of e has no effect, cannot stop and reads no memory.
+pub fn nbrt_quiet(lx: i64, e: i64) -> i64 {
+    if e == 0 {
+        return 0;
+    }
+    let k: i64 = ast_kind(e);
+    if k == ast_int_lit() || k == ast_ident() || k == ast_float_lit() {
+        return 1;
+    }
+    if k == ast_paren() || k == ast_neg() || k == ast_not() || k == ast_cast() {
+        return nbrt_quiet(lx, ast_child0(e));
+    }
+    if k == ast_if() {
+        return nbrt_quiet(lx, ast_child0(e)) * nbrt_quiet(lx, ast_child1(e)) * nbrt_quiet(lx, ast_child2(e));
+    }
+    if k == ast_block() {
+        if ast_aux(e) != 1 {
+            return 0;
+        }
+        return nbrt_quiet(lx, __mind_load_i64(ast_child0(e)));
+    }
+    if k != ast_binop() {
+        return 0;
+    }
+    if ast_aux(e) == op_div() || ast_aux(e) == op_mod() {
+        if nlx_safe_divisor(nbrt_x(lx, 7), ast_child1(e)) == 0 {
+            return 0;
+        }
+    }
+    nbrt_quiet(lx, ast_child0(e)) * nbrt_quiet(lx, ast_child1(e))
+}
+
+// ---- which checks leave ----
+// The row of statement s in the checks of the table when its comparisons have forms, else 0.
+pub fn nbrt_row_of(lx: i64, s: i64, i: i64) -> i64 {
+    let t: i64 = nbrt_x(lx, 7);
+    if i >= nlt_count(t, nlt_checks()) {
+        return 0;
+    }
+    let row: i64 = nlt_row(t, nlt_checks(), i);
+    if nlt_w(row, 0) == nbrt_x(lx, 8) {
+        if nlt_w(row, 1) == ast_child0(s) {
+            return row * nlt_w(row, 2);
+        }
+    }
+    nbrt_row_of(lx, s, i + 1)
+}
+
+// `a op b` is false exactly when this form is 0 or more: a - b for <, b - a for >, and one less
+// for <= and >=.
+pub fn nbrt_rest(buf: i64, side: i64) -> i64 {
+    let op: i64 = nlt_w(side, 0);
+    let a: i64 = nlt_w(side, 1);
+    let b: i64 = nlt_w(side, 2);
+    if op == op_lt() {
+        return nlf_sum(buf, a, b, 0 - 1);
+    }
+    if op == op_gt() {
+        return nlf_sum(buf, b, a, 0 - 1);
+    }
+    if op == op_le() {
+        return nlf_sum(buf, nlf_sum(buf, a, b, 0 - 1), nlf_number(1), 0 - 1);
+    }
+    nlf_sum(buf, nlf_sum(buf, b, a, 0 - 1), nlf_number(1), 0 - 1)
+}
+
+// The factors that move in form d, one row each.
+pub fn nbrt_movers(d: i64) -> i64 {
+    let tab: i64 = nbtb_new(1, 4, 0);
+    let mut i: i64 = 0;
+    while i < nlf_count(d) {
+        let _t: i64 = nbrt_movers_term(tab, nlf_term(d, i), 0);
+        i = i + 1;
+    }
+    tab
+}
+pub fn nbrt_movers_term(tab: i64, term: i64, j: i64) -> i64 {
+    if j >= __mind_load_i64(term + 8) {
+        return 0;
+    }
+    let f: i64 = nlf_factor(term, j);
+    if f < 0 {
+        if nbrt_number_of(tab, f, 0) < 0 {
+            let _a: i64 = nbrt_add(tab, f);
+        }
+    }
+    nbrt_movers_term(tab, term, j + 1)
+}
+// The place of v in a table of one word, or -1.
+pub fn nbrt_number_of(tab: i64, v: i64, i: i64) -> i64 {
+    if i >= nbtb_count(tab) {
+        return 0 - 1;
+    }
+    if __mind_load_i64(nbtb_row(tab, i)) == v {
+        return i;
+    }
+    nbrt_number_of(tab, v, i + 1)
+}
+
+// The parts that the comparisons of one check give, or 0 when one is too long. The parts of all
+// checks stand in one test, so their count has a limit.
+pub fn nbrt_parts(lx: i64, sides: i64, out: i64, i: i64) -> i64 {
+    if i >= nbtb_count(sides) {
+        return 1;
+    }
+    let d: i64 = nbrt_rest(nbrt_x(lx, 0), nbtb_row(sides, i));
+    if d == 0 {
+        return 0;
+    }
+    if nbtb_count(nbrt_movers(d)) > 2 {
+        return 0;
+    }
+    let _a: i64 = nbrt_add(out, d);
+    nbrt_parts(lx, sides, out, i + 1)
+}
+pub fn nbrt_most_parts() -> i64 {
+    12
+}
+
+pub fn nbrt_check(lx: i64, i: i64) -> i64 {
+    let s: i64 = nbrt_body(lx, i);
+    if ast_kind(s) != ast_if() {
+        return 0;
+    }
+    let row: i64 = nbrt_row_of(lx, s, 0);
+    if row == 0 {
+        return 0;
+    }
+    if nbrt_quiet(lx, ast_child0(s)) == 0 {
+        return 0;
+    }
+    let sides: i64 = nlt_w(row, 3);
+    if nbtb_count(nbrt_x(lx, 13)) + nbtb_count(sides) > nbrt_most_parts() {
+        return 0;
+    }
+    let new: i64 = nbtb_new(1, 4, 0);
+    if nbrt_parts(lx, sides, new, 0) == 0 {
+        return 0;
+    }
+    let mut k: i64 = 0;
+    while k < nbtb_count(new) {
+        let _p: i64 = nbrt_add(nbrt_x(lx, 13), __mind_load_i64(nbtb_row(new, k)));
+        k = k + 1;
+    }
+    nbrt_add(nbrt_x(lx, 9), i)
+}
+
+// ---- the names and the indexes of a check, read in its source ----
+// An index row: the node, its statement, its largest value, the least value or 0, the number of
+// its hidden name or -1. 0 when the check has something that this part does not read.
+pub fn nbrt_read(lx: i64, e: i64, at: i64) -> i64 {
+    if e == 0 {
+        return 0;
+    }
+    let k: i64 = ast_kind(e);
+    if k == ast_int_lit() {
+        return 1;
+    }
+    if k == ast_ident() {
+        return nbrt_read_name(lx, e, at);
+    }
+    if k == ast_paren() || k == ast_neg() || k == ast_cast() {
+        return nbrt_read(lx, ast_child0(e), at);
+    }
+    if k == ast_if() {
+        return nbrt_read(lx, ast_child0(e), at) * nbrt_read(lx, ast_child1(e), at) * nbrt_read(lx, ast_child2(e), at);
+    }
+    if k == ast_block() {
+        return nbrt_read(lx, __mind_load_i64(ast_child0(e)), at);
+    }
+    if k != ast_binop() {
+        return 0;
+    }
+    if nlt_key_most(nbrt_x(lx, 0), e) != 0 {
+        return nbrt_read_index(lx, e, at);
+    }
+    nbrt_read(lx, ast_child0(e), at) * nbrt_read(lx, ast_child1(e), at)
+}
+
+pub fn nbrt_read_name(lx: i64, e: i64, at: i64) -> i64 {
+    if nbrt_same_name(nbrt_x(lx, 0), e, nbrt_x(lx, 4)) == 1 {
+        return 1;
+    }
+    let j: i64 = nbrt_bind(lx, e, at);
+    if j < 0 {
+        return nbrt_free(lx, e, 0);
+    }
+    let memo: i64 = nbrt_x(lx, 12) + j * 8;
+    if __mind_load_i64(memo) == 1 {
+        return 1;
+    }
+    __mind_store_i64(memo, 1);
+    nbrt_read(lx, ast_child2(nbrt_body(lx, j)), j)
+}
+// One row for each name that comes from outside of the loop.
+pub fn nbrt_free(lx: i64, e: i64, i: i64) -> i64 {
+    if i >= nbtb_count(nbrt_x(lx, 10)) {
+        let _a: i64 = nbrt_add(nbrt_x(lx, 10), e);
+        return 1;
+    }
+    if nbrt_same_name(nbrt_x(lx, 0), nbrt_one(lx, 10, i), e) == 1 {
+        return 1;
+    }
+    nbrt_free(lx, e, i + 1)
+}
+
+pub fn nbrt_read_index(lx: i64, e: i64, at: i64) -> i64 {
+    let tab: i64 = nbrt_x(lx, 11);
+    if nbrt_index_row(tab, e, 0) != 0 {
+        return 1;
+    }
+    let most: i64 = nlt_key_most(nbrt_x(lx, 0), e);
+    let r: i64 = nbtb_add(tab);
+    __mind_store_i64(r, e);
+    __mind_store_i64(r + 8, at);
+    __mind_store_i64(r + 16, most);
+    __mind_store_i64(r + 24, 0);
+    __mind_store_i64(r + 32, 0 - 1);
+    if ast_aux(e) == op_mod() {
+        __mind_store_i64(r + 24, 0 - most);
+    }
+    1
+}
+pub fn nbrt_index_row(tab: i64, e: i64, i: i64) -> i64 {
+    if i >= nbtb_count(tab) {
+        return 0;
+    }
+    if __mind_load_i64(nbtb_row(tab, i)) == e {
+        return nbtb_row(tab, i);
+    }
+    nbrt_index_row(tab, e, i + 1)
+}
