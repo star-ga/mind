@@ -49,11 +49,12 @@ pub fn nbcn_tx(g: i64) -> i64 {
 
 // The hidden names and the callees, laid out as nbfn_text does it: 96 names of 8 bytes, then
 // callees of 24 bytes. A name here is the byte 2 and one more byte: no name of a source holds
-// that byte, and no other pass makes such a name. Callee 4 is __mind_store_i32, 5 is `%cols`.
+// that byte, and no other pass makes such a name. Callee 4 is __mind_store_i32, 5 is `%cols`,
+// 6 is `%cola`.
 // Behind them stand the type words `i64` and `f64`, which a cast node names.
 pub fn nbcn_text() -> i64 {
     let from: i64 = nbfn_text();
-    let t: i64 = __mind_alloc(nbfn_names() * 8 + 6 * 24 + 16);
+    let t: i64 = __mind_alloc(nbfn_names() * 8 + 7 * 24 + 16);
     let mut i: i64 = 0;
     while i < nbfn_names() {
         __mind_store_i64(t + i * 8, 2 + (33 + i) * 256);
@@ -67,8 +68,9 @@ pub fn nbcn_text() -> i64 {
     let c: i64 = t + nbfn_names() * 8 + 96;
     let _s: i64 = nbfn_word3(c, 8313473862527180639, 3617350784153448308, 0);
     let _k: i64 = nbfn_word3(c + 24, 495740478245, 0, 0);
-    __mind_store_i64(c + 48, 3421801);
-    __mind_store_i64(c + 56, 3421798);
+    let _a: i64 = nbfn_word3(c + 48, 418431066917, 0, 0);
+    __mind_store_i64(c + 72, 3421801);
+    __mind_store_i64(c + 80, 3421798);
     t
 }
 
@@ -95,7 +97,7 @@ pub fn nbcn_f64(bits: i64, g: i64) -> i64 {
 
 // `e as i64` and `e as f64`.
 pub fn nbcn_cast(g: i64, e: i64, width: i64) -> i64 {
-    let at: i64 = nbl_f(g, 1) + nbfn_names() * 8 + 6 * 24 - nbl_f(g, 2) + if width == 64 { 0 } else { 8 };
+    let at: i64 = nbl_f(g, 1) + nbfn_names() * 8 + 7 * 24 - nbl_f(g, 2) + if width == 64 { 0 } else { 8 };
     ast_new_cast(0, 0, e, at, at + 3, width)
 }
 
