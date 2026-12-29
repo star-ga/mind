@@ -4,9 +4,11 @@
 //
 // String literal scans of the lexer: the escape table and the bounded-depth scans
 // over the bytes between two quotes. Behind them the test for a word in a range of source bytes, which the
-// counts of the router ask (hm_ld_one and hm_count_one in main.mind).
+// loop-nest scan of the router asks (hm_ld_one in main.mind), and the counts of a function text that
+// size the tables of its lowering.
 
 import nb_emit_core;
+import nb_ast;
 import nb_float_lit;
 import nb_lex_scan;
 
@@ -172,4 +174,126 @@ pub fn hm_pow256(k: i64) -> i64 {
         return 1;
     }
     256 * hm_pow256(k - 1)
+}
+
+// Source-span size of a fn body, the basis of every HOME table capacity.
+pub fn hm_fn_span(node: i64) -> i64 {
+    let body: i64 = ast_child2(node);
+    let a: i64 = ast_span_hi(node) - ast_span_lo(node);
+    let b: i64 = ast_span_hi(body) - ast_span_lo(body);
+    let m: i64 = if a > b {
+        a
+    } else {
+        b
+    };
+    if m < 0 {
+        return 0;
+    }
+    m
+}
+
+// Word counts over a fn's source span (see hm_count_words), in a fresh 32-byte
+// cell block: +0 lets, +8 jump estimate, +16 non-whitespace bytes, +24
+// statement ends (`;` and `}` bytes: every statement of every block ends in one,
+// so +24 + 1 bounds the statement count of any block and of any nest of blocks).
+pub fn hm_fn_counts(buf: i64, node: i64) -> i64 {
+    let lo: i64 = ast_span_lo(node);
+    let cells: i64 = __mind_alloc(32);
+    __mind_store_i64(cells, 0);
+    __mind_store_i64(cells + 8, 0);
+    __mind_store_i64(cells + 16, 0);
+    __mind_store_i64(cells + 24, 0);
+    let _c: i64 = hm_count_words(buf, lo, lo + hm_fn_span(node), cells);
+    cells
+}
+
+// cells+0 += lets; cells+8 += jump estimate (if/while/loop 2, break/continue 1,
+// && / || 4: the short-circuit desugar is two value-ifs); cells+16 += bytes
+// that are not whitespace (<= 32). The scan halves the span so the stack depth
+// is log2(span / 256) + 256 frames: one frame per source byte overflowed the
+// bounded native compiler's stack on a giant function (census X1).
+pub fn hm_count_words(buf: i64, i: i64, hi: i64, cells: i64) -> i64 {
+    let _e: i64 = hm_count_span(buf, i, i, hi, hi, cells);
+    0
+}
+
+// Scan from position `i` every word that STARTS in [a, b) (one may end past b,
+// exactly as in a single left-to-right scan); returns the first position at or
+// past b, where the scan of the next range resumes.
+pub fn hm_count_span(buf: i64, i: i64, a: i64, b: i64, hi: i64, cells: i64) -> i64 {
+    if b - a <= 256 {
+        return hm_count_run(buf, i, b, hi, cells);
+    }
+    let mid: i64 = a + (b - a) / 2;
+    let j: i64 = hm_count_span(buf, i, a, mid, hi, cells);
+    hm_count_span(buf, j, mid, b, hi, cells)
+}
+
+pub fn hm_count_run(buf: i64, i: i64, b: i64, hi: i64, cells: i64) -> i64 {
+    if i >= b {
+        return i;
+    }
+    let c: i64 = load_byte(buf, i);
+    let step: i64 = hm_count_one(buf, i, hi, c, cells);
+    if c > 32 {
+        __mind_store_i64(cells + 16, __mind_load_i64(cells + 16) + step)
+    }
+    hm_count_run(buf, i + step, b, hi, cells)
+}
+pub fn hm_count_one(buf: i64, i: i64, hi: i64, c: i64, cells: i64) -> i64 {
+    if c == 59 {
+        __mind_store_i64(cells + 24, __mind_load_i64(cells + 24) + 1);
+        return 1;
+    }
+    if c == 125 {
+        __mind_store_i64(cells + 24, __mind_load_i64(cells + 24) + 1);
+        return 1;
+    }
+    if c == 108 {
+        if hm_word_at(buf, i, hi, 7628140, 3) == 1 {
+            __mind_store_i64(cells, __mind_load_i64(cells) + 1);
+            return 3;
+        }
+        if hm_word_at(buf, i, hi, 1886351212, 4) == 1 {
+            __mind_store_i64(cells + 8, __mind_load_i64(cells + 8) + 2);
+            return 4;
+        }
+    }
+    if c == 105 {
+        if hm_word_at(buf, i, hi, 26217, 2) == 1 {
+            __mind_store_i64(cells + 8, __mind_load_i64(cells + 8) + 2);
+            return 2;
+        }
+    }
+    if c == 119 {
+        if hm_word_at(buf, i, hi, 435610544247, 5) == 1 {
+            __mind_store_i64(cells + 8, __mind_load_i64(cells + 8) + 2);
+            return 5;
+        }
+    }
+    if c == 98 {
+        if hm_word_at(buf, i, hi, 461195539042, 5) == 1 {
+            __mind_store_i64(cells + 8, __mind_load_i64(cells + 8) + 1);
+            return 5;
+        }
+    }
+    if c == 99 {
+        if hm_word_at(buf, i, hi, 7310870969309884259, 8) == 1 {
+            __mind_store_i64(cells + 8, __mind_load_i64(cells + 8) + 1);
+            return 8;
+        }
+    }
+    if c == 38 {
+        if load_byte(buf, i + 1) == 38 {
+            __mind_store_i64(cells + 8, __mind_load_i64(cells + 8) + 4);
+            return 2;
+        }
+    }
+    if c == 124 {
+        if load_byte(buf, i + 1) == 124 {
+            __mind_store_i64(cells + 8, __mind_load_i64(cells + 8) + 4);
+            return 2;
+        }
+    }
+    1
 }
