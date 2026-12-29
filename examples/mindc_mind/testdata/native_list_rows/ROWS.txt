@@ -77,4 +77,6 @@
     {"id": "list_refused_compound_call_record", "family": "list_records", "fixture": "struct Spot { x: i64, y: i64 }\nfn g(p: Spot) -> Spot { print(4); return p; }\nfn main() -> i64 { let p: Spot = Spot { x: 1, y: 2 }; g(p).x += 5; return p.x; }\n", "pending_seed": True, "direct_feed": True, "refusal": "error[backend-native]: unsupported construct"},
     {"id": "list_of_record_lists", "family": "list_records", "fixture": "testdata/native_list_rows/list_of_record_lists.mind", "expect_exit": 16, "expect_stdout": b"42\n552\n11\n11\n", "mark": "nbrecs01", "pending_seed": True, "direct_feed": True},
     {"id": "list_of_record_lists_mlir", "family": "list_records_mlir", "fixture": "testdata/native_list_rows/list_of_record_lists.mind", "expect_exit": 16, "expect_stdout": b"42\n552\n11\n11\n", "front_door": "mlir"},
+    {"id": "list_record_floats", "family": "list_records", "fixture": "testdata/native_list_rows/list_record_floats.mind", "expect_exit": 17, "expect_stdout": b"1670\n1310\n5\n4709\n2\n90\n50\n", "mark": "nbrecs01", "pending_seed": True, "direct_feed": True, "front_door": True},
+    {"id": "list_record_floats_mlir", "family": "list_records_mlir", "fixture": "testdata/native_list_rows/list_record_floats.mind", "expect_exit": 17, "expect_stdout": b"1670\n1310\n5\n4709\n2\n90\n50\n", "front_door": "mlir"},
 ]
