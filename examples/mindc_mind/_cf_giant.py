@@ -16,8 +16,6 @@ import tempfile
 import _cf_corpus as C
 from _selfhost_sources import start_child
 
-BOUNDED = (768 << 20, 384 << 20, 1 << 20)  # arena, stack, guard (self_host_bounded_profile_smoke)
-
 
 def giant_program(arms: int) -> tuple:
     """X1 shape: one function holding a huge else-if chain inside a loop."""

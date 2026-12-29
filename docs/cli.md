@@ -70,7 +70,9 @@ native image. It is a build flag like `--backend`, and it is only accepted with
 
 In both profiles the header `PT_GNU_STACK` marks the stack as not executable, and
 the code is the only executable segment. `bounded` images, and the bounded compiler seed itself, load and run under
-`RLIMIT_AS` = 2 GiB. The arena and stack sizes come from one table in
+`RLIMIT_AS` = 2 GiB. No flag selects the layout in which the gates let the compiler
+build its own source (768 MiB arena, 512 MiB stack): the `bounded` stack does not hold
+that source. The arena and stack sizes come from one table in
 `examples/mindc_mind/main.mind` (`nb_arena_bytes`, `nb_stack_bytes`,
 `nb_guard_bytes`). The PT_LOAD headers, the stack address, the entry stack
 pointer and every allocation guard all read that table, so the layout is never

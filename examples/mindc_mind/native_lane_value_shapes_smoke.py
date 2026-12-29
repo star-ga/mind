@@ -63,7 +63,7 @@ REPO = HERE.parents[1]
 sys.path.insert(0, str(HERE))
 from _selfhost_sources import ROW_RULE_PARTS, capture_bundle, core_limit_argv, core_limit_check, direct_compile, driver_compile, mutant_selftest  # noqa: E402
 from _selfhost_identity import SEAM_PARTS, add_selfhost_args, order_problems, run_image, selfhost_modes_main, without_hash  # noqa: E402
-from _w8_native import cast_edges_oracle, cast_exprs_oracle, cast_words, extern_key_rows, group_accrows_rows, group_probe_skip_rows, mint_stage1  # noqa: E402
+from _w8_native import cast_edges_oracle, cast_exprs_oracle, cast_words, extern_key_rows, group_accrows_rows, group_probe_skip_rows, mint_stage1, self_builder  # noqa: E402
 FIXTURES = HERE / "testdata" / "native_lane_values"
 MARK = b"\x48\xb8nblane02"
 # The part of the generic native refusal that the seed text (with "; use --backend=mlir") and the tree text hold.
@@ -630,7 +630,7 @@ def run_native_only(rows: list[dict], compiler: str, mindc: str, env: dict, tmp:
         if row.get("compiler_driver"):
             ran += 1
             exe = case_dir / "composed"
-            r = driver_compile("examples/mindc_mind/" + src, pathlib.Path(compiler), exe, parts=row.get("parts", ()))
+            r = driver_compile("examples/mindc_mind/" + src, self_builder(pathlib.Path(compiler)), exe, parts=row.get("parts", ()))
             seen += [f"composed: {b}" for b in (_check_elf(row, exe, tmp) if exe.exists()
                                                  else [f"no ELF rc={r.returncode} {r.stderr[-200:]!r}"])]
         bad = [x for x in seen if x != "refused"] if ran else [row.get("row_error", "no leg ran")]

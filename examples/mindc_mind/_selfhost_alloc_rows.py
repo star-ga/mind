@@ -601,14 +601,21 @@ def self_compile_verdict(seed: tuple | None, cand: tuple | None) -> list[str]:
 
 
 def self_compile_row(compiler: str) -> tuple[list[str], str]:
-    """The Off self-compile cost row: the compiler under test and the committed seed of its memory layout each compile
-    the compiler source of this tree (stage1 form, self mode) once under perf; self_compile_verdict on the counts."""
-    seeds = [_REPO / FROZEN_SEED, _REPO / FROZEN_SEED.replace("selfhost_loop/", "selfhost_loop_bounded/")]
-    want = _layout(pathlib.Path(compiler).read_bytes())
-    seed = next((p for p in seeds if p.exists() and _layout(p.read_bytes()) == want), None)
-    if seed is None:
-        return ["self_compile: no committed seed has the memory layout of the compiler"], "no seed"
-    image = capture_bundle(_REPO, COMPILER_COMPONENTS).stdin_image
+    """The Off self-compile cost row: the compiler under test and the committed default seed each compile the compiler
+    source of this tree (stage1 form, self mode) once under perf; self_compile_verdict on the counts. Both have the default
+    layout: a compiler of another one (a minted stage2) builds itself in the default layout first and that image is measured,
+    because the other committed seed has the user's 384 MiB of stack, which does not hold this source."""
+    seed, image = _REPO / FROZEN_SEED, capture_bundle(_REPO, COMPILER_COMPONENTS).stdin_image
+    if _layout(pathlib.Path(compiler).read_bytes()) != _layout(seed.read_bytes()):
+        built = start_child([compiler], self_mode_image(image, pathlib.Path(compiler)), capture_output=True, timeout=1800)
+        if built.returncode != 0 or built.stdout[:4] != b"\x7fELF":
+            return [f"self_compile: the compiler does not build itself: rc={built.returncode} {built.stderr[-160:]!r}"], "none"
+        with tempfile.TemporaryDirectory() as td:
+            own = pathlib.Path(td) / "default.elf"
+            own.write_bytes(built.stdout)
+            own.chmod(0o755)
+            return self_compile_row(str(own)) if _layout(built.stdout) == _layout(seed.read_bytes()) else (
+                ["self_compile: the compiler does not emit the memory layout of the committed seed"], "none")
 
     def count(elf: pathlib.Path) -> tuple | None:
         r = start_child(["perf", "stat", "-x,", "-e", "instructions:u", str(elf)], self_mode_image(image, elf),
@@ -654,7 +661,7 @@ def speed_ratio(compiler: str, programs: list, jobs: int = 6) -> int:
     instructions:u of both images. Red when a Full build is refused while Off builds, when an exit status or stdout
     differs, when a program of >= 1M Off instructions runs Full with a ratio Off/Full below 0.99, when the geomean
     of those ratios is below 1.0, or when fewer than 3 ran (void); and red when the self-compile cost row is
-    (self_compile_row: Off instructions:u of the compiler above SELF_COMPILE_MAX times the seed of its layout)."""
+    (self_compile_row: Off instructions:u of the compiler above SELF_COMPILE_MAX times the default seed)."""
     from concurrent.futures import ThreadPoolExecutor
     std = capture_bundle(_REPO).std_prefix
 

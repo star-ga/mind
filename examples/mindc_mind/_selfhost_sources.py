@@ -90,8 +90,8 @@ SELF_MAGIC = b"MINDSLF\x01"  # self mode: the lane rules stay off (the compiler 
 KEY_MAGIC = b"MINDKEY\x01"   # the compiler prints its key table (id, a space, the name; one line per key)
 HOOK_MAGIC = b"MINDHOOK"     # test input: the next 8 bytes (LE) are the word nb_lane_rules_run returns
 BOUNDED_LAYOUT = (768 << 20, 384 << 20, 1 << 20)  # arena, stack, guard of the profile `bounded` that a user asks for
-# The layout in which the compiler builds itself. Its stack holds 1,468,006 tokens of source (nb_stack_budget.mind); the
-# one of BOUNDED_LAYOUT holds 1,048,576, and the compiler has nearly as many. A page that no walk reaches takes no memory.
+# The layout in which the compiler builds itself: its stack holds 1,468,006 tokens (nb_stack_budget.mind; its arena ends near 1,430,000),
+# the user's 1,048,576. Measured: a self-build touches 2.2 MiB of this stack and runs in 340 MiB of memory with no swap, not in 300.
 SELF_BUILD_LAYOUT = (768 << 20, 512 << 20, 1 << 20)
 _REPO = pathlib.Path(__file__).resolve().parents[2]
 _MAX_I64 = (1 << 63) - 1

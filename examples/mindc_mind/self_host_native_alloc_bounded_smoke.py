@@ -5,7 +5,7 @@ RLIMIT_AS = 2 GiB.
 The bounded profile (v2 stdin header: 768 MiB arena + 1 MiB guard + 384 MiB
 stack) loads under a 2 GiB address-space limit, but its bump arena used to be
 a hard 768 MiB ceiling with a no-op free. This gate builds the CURRENT tree's
-compiler in the bounded profile, entirely natively:
+compiler with that allocator, natively, in SELF_BUILD_LAYOUT (384 MiB of stack do not hold its source):
 
   B1 = frozen default seed (testdata/selfhost_loop/stage1.elf) + v2 + tree source
   B2 = B1 + v2 + tree source           (under the cap; emitted by the tree's emitter)
@@ -27,7 +27,7 @@ assembles alloc_rt.s with the system assembler, (a) runs the C stress harness
 alloc_rt_harness.c over it (random alloc/free/realloc traces against a model
 with a full heap walk after every operation, the C-runtime edge cases and the
 grow/free/interleaved loops) and (b) checks that B2 and the first fixture image
-start with exactly that blob, patched for the bounded layout (the byte chunks
+start with exactly that blob, patched for the layout of each (the byte chunks
 in main.mind are generated from it by rt/gen_mind.py). Missing as/objcopy or a
 C compiler prints SKIP for those checks only.
 
@@ -54,8 +54,7 @@ Peak VmPeak (sampled from /proc/<pid>/status) and ru_maxrss (wait4) are
 printed for every compile and run.
 
 Flags:
-  --compiler PATH  skip the derivation and use PATH as the bounded compiler
-                   (e.g. the pinned testdata/selfhost_loop_bounded/stage1.elf)
+  --compiler PATH  skip the derivation and use PATH, a compiler in the self-build layout (a B2 of --keep) or the default one
   --base-compiler PATH|NAME  (the CI form, needs MINDC_BIN) a compiler minted from the base sources, or the name of a planted change
                    (optin_dead: bit 5 clear) that is minted here: the default-profile rows of class BUMP and
                    the no-line twins must give its image byte for byte
@@ -86,11 +85,11 @@ from self_host_loop_smoke import build_seed, is_static_elf  # noqa: E402
 from _selfhost_alloc_rows import (BASE_ROWS, CASES, CTX_PROGRAM, LINE_PREFIX, LITERAL_USER_ROWS, MUTANT_ROWS, MUTANTS, parts_record_fits,  # noqa: E402
                                 OPTIN_ROWS, RET0_LINE, RET0_ROWS, TWIN_STDOUT, generated_row, user_alloc)
 from _selfhost_alloc_rows import _extract_fns as extract_fns  # noqa: E402  (one copy of the extractor, shared with the generated rows)
-from _selfhost_sources import COMPILER_COMPONENTS, capture_bundle, self_mode_image, start_child  # noqa: E402
+from _selfhost_sources import BOUNDED_LAYOUT, COMPILER_COMPONENTS, SELF_BUILD_LAYOUT, capture_bundle, self_mode_image, start_child  # noqa: E402
 
 AS_CAP = 2 * 1024**3
 LAYOUT_MAGIC = int.from_bytes(b"MINDLAY\x01", "little")
-BOUNDED = (768 << 20, 384 << 20, 1 << 20)  # arena, stack, guard
+BOUNDED = BOUNDED_LAYOUT  # the user's profile: each fixture image. The compiler that builds them has SELF_BUILD_LAYOUT
 DEFAULT_SEED = _HERE / "testdata" / "selfhost_loop" / "stage1.elf"
 FIX = _HERE / "testdata" / "native_alloc_bounded"
 OOM_DIAG = b"error: native arena exhausted\n"
@@ -163,17 +162,17 @@ def run(argv, stdin: bytes, *, cap=True, timeout=900):
 def v2_image(user: bytes) -> bytes:
     """[v2 hdr][user_lo][src_len][std prefix + user]: a user program. Compiler source goes through v2_compiler_image."""
     combined, _, user_lo = build_seed()
-    return _v2_frame(combined[:user_lo] + user, user_lo)
+    return _v2_frame(combined[:user_lo] + user, user_lo, BOUNDED)
 
 
 def v2_compiler_image() -> bytes:
-    """The v2 image of the whole compiler source: send it through self_mode_image."""
+    """The v2 image of the whole compiler source, in the layout in which it builds itself: send it through self_mode_image."""
     combined, _, user_lo = build_seed()
-    return _v2_frame(combined, user_lo)
+    return _v2_frame(combined, user_lo, SELF_BUILD_LAYOUT)
 
 
-def _v2_frame(combined: bytes, user_lo: int) -> bytes:
-    return (struct.pack("<qqqq", LAYOUT_MAGIC, *BOUNDED)
+def _v2_frame(combined: bytes, user_lo: int, layout: tuple[int, int, int]) -> bytes:
+    return (struct.pack("<qqqq", LAYOUT_MAGIC, *layout)
             + struct.pack("<qq", user_lo, len(combined)) + combined)
 
 
@@ -220,7 +219,8 @@ def derive(td: pathlib.Path) -> pathlib.Path | None:
             return None
         stages.append(r[1])
         exe = write_exec(td, f"B{k}.elf", r[1])
-    want = [(0x100_0000, BOUNDED[0]), (0x100_0000 + BOUNDED[0] + BOUNDED[2], BOUNDED[1])]
+    arena, stack, guard = SELF_BUILD_LAYOUT
+    want = [(0x100_0000, arena), (0x100_0000 + arena + guard, stack)]
     report(stages[0] == stages[1], "derive/fixed-point",
            f"B2 == B3 under RLIMIT_AS=2 GiB ({len(stages[0])} B sha256={sha(stages[0])[:16]})")
     report(rw_loads(stages[0]) == want, "derive/layout", f"rw PT_LOADs {rw_loads(stages[0])}")
@@ -239,9 +239,9 @@ ARENA_ADDR = 0x100_0000
 LOAD_ADDR = 0x40_0000
 
 
-def rt_layout() -> dict[int, int]:
-    """Placeholder byte -> value for the bounded layout (see alloc_rt.s)."""
-    arena, stack, guard = BOUNDED
+def rt_layout(layout: tuple[int, int, int] = BOUNDED) -> dict[int, int]:
+    """Placeholder byte -> value for an explicit layout (see alloc_rt.s)."""
+    arena, stack, guard = layout
     st = ARENA_ADDR + arena - 4096
     ob = ARENA_ADDR + arena + guard + stack + guard
     return {1: ARENA_ADDR, 2: ARENA_ADDR + 8, 3: st, 4: ob, 5: ARENA_ADDR + 16, 6: ob + 8}
@@ -609,7 +609,7 @@ def ctx_rows(comp: pathlib.Path, td: pathlib.Path, src_dir: pathlib.Path = _HERE
     call (exit 70 and the exhaustion line) and equal each other except for the source digest of the note (base-identity)."""
     b = capture_bundle(src_dir.parents[1], COMPILER_COMPONENTS + CTX_PARTS, driver="examples/mindc_mind/native_source_driver.mind")
     unit = b.std_prefix + b.library_bytes + b"\n" + b.by_role("driver")[0].data
-    pk = struct.pack("<6q", LAYOUT_MAGIC, 805306368, 402653184, 1048576, len(b.std_prefix), len(unit)) + unit
+    pk = struct.pack("<6q", LAYOUT_MAGIC, *SELF_BUILD_LAYOUT, len(b.std_prefix), len(unit)) + unit
     a = run([str(comp)], self_mode_image(pk, comp), cap=False, timeout=DERIVE_TIMEOUT)
     if a[0] != 0 or not a[1].startswith(b"\x7fELF"):
         report(False, "default/ctx_image/adapter", describe("build", a) + f" err={a[2][-160:]!r}")
@@ -755,7 +755,7 @@ def main(argv: list[str]) -> int:
                 for k in (1, 2, 3):
                     write_exec(keep, f"B{k}.elf", (td / f"B{k}.elf").read_bytes())
             # B2 was emitted by the tree's emitter: it starts with the blob.
-            check_blob("B2", (td / "B2.elf").read_bytes(), raw)
+            check_blob("B2", (td / "B2.elf").read_bytes(), raw, rt_layout(SELF_BUILD_LAYOUT))
         for name, (want_rc, want_out, portable) in CASES.items():
             src = FIX / f"{name.removeprefix(LINE_PREFIX)}.mind"
             text = (RET0_LINE.encode() if name.startswith(LINE_PREFIX) else b"") + src.read_bytes()
