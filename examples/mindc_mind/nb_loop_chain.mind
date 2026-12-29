@@ -146,7 +146,7 @@ pub fn nlc_pair(t: i64, op: i64, a: i64, b: i64) -> i64 {
 }
 // 1 for < > <= >=. The ends of a range say nothing about `==` and `!=` in a round between them.
 pub fn nlc_is_order(op: i64) -> i64 {
-    if op == 5 || op == 6 || op == 8 || op == 9 {
+    if (op - 5) * (op - 6) * (op - 8) * (op - 9) == 0 {
         return 1;
     }
     0

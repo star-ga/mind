@@ -58,10 +58,10 @@ pub fn nbrv_still(buf: i64, e: i64) -> i64 {
         return 0;
     }
     let k: i64 = nblc_f(e, 0);
-    if k == 1 || k == 2 || k == 24 {
+    if (k - 1) * (k - 2) * (k - 24) == 0 {
         return 1;
     }
-    if k == 12 || k == 14 || k == 15 || k == 25 {
+    if (k - 12) * (k - 14) * (k - 15) * (k - 25) == 0 {
         return nbrv_still(buf, nblc_f(e, 3));
     }
     if k == 16 {
@@ -76,7 +76,7 @@ pub fn nbrv_still(buf: i64, e: i64) -> i64 {
     if k != 3 {
         return 0;
     }
-    if nblc_f(e, 6) == 4 || nblc_f(e, 6) == 16 {
+    if (nblc_f(e, 6) - 4) * (nblc_f(e, 6) - 16) == 0 {
         if nbrv_divisor(buf, nbrv_strip(nblc_f(e, 4))) == 0 {
             return 0;
         }
@@ -98,7 +98,7 @@ pub fn nbrv_index(ex: i64, e: i64, at: i64, most: i64) -> i64 {
     let mut j: i64 = nbrv_place(tab, e, 0);
     if j < 0 {
         j = nbtb_count(tab);
-        __mind_store_i64(nbtb_add(tab), e);
+        __mind_store_i64(nbtb_add(tab), e)
     }
     if ((nbrv_x(ex, 11) >> (j + 1)) & 1) == 1 {
         return nbrv_const(most);
@@ -199,7 +199,7 @@ pub fn nbrv_value(ex: i64, e: i64, at: i64) -> i64 {
         return 0;
     }
     let op: i64 = nblc_f(e, 6);
-    if op == 11 || op == 16 {
+    if (op - 11) * (op - 16) == 0 {
         let most: i64 = nbrv_most(buf, e);
         if most < 1 {
             return 0;
@@ -320,7 +320,7 @@ pub fn nbrv_parts(ex: i64, i: i64) -> i64 {
     }
     if nblc_f(p, 6) == 9 {
         if nbrv_is(nbrv_x(ex, 0), nblc_f(p, 4), 0) == 1 {
-            __mind_store_i64(r + 8, x);
+            __mind_store_i64(r + 8, x)
         }
     }
     nbrv_parts(ex, i + 1)
@@ -344,12 +344,15 @@ pub fn nbrv_held(ex: i64, d: i64, i: i64) -> i64 {
 // 1 iff the test shows that `l op r` in statement `at` is false in each round.
 pub fn nbrv_never(ex: i64, op: i64, l: i64, r: i64, at: i64, c: i64) -> i64 {
     if c == 0 {
-        __mind_store_i64(nbrv_x(ex, 10), 0);
+        __mind_store_i64(nbrv_x(ex, 10), 0)
     }
     let _c: i64 = nbrv_corner(ex, c);
     let a: i64 = nbrv_value(ex, l, at);
     let b: i64 = nbrv_value(ex, r, at);
-    if a == 0 || b == 0 {
+    if a == 0 {
+        return 0;
+    }
+    if b == 0 {
         return 0;
     }
     if nbrv_sum(nbrv_size(a), nbrv_size(b)) >= nbrv_top() {

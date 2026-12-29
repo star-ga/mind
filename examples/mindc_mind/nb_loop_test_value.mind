@@ -106,7 +106,10 @@ pub fn nbrv_sum(a: i64, b: i64) -> i64 {
     a + b
 }
 pub fn nbrv_mul(a: i64, b: i64) -> i64 {
-    if a >= nbrv_top() || b >= nbrv_top() {
+    if a >= nbrv_top() {
+        return nbrv_top();
+    }
+    if b >= nbrv_top() {
         return nbrv_top();
     }
     if a == 0 {
@@ -291,7 +294,7 @@ pub fn nbrv_shows_other(buf: i64, e: i64) -> i64 {
     if k == 25 {
         return 1 - nbrv_word(buf, nblc_f(e, 4), nblc_f(e, 5), 3421801, 3);
     }
-    if k == 12 || k == 14 {
+    if (k - 12) * (k - 14) == 0 {
         return nbrv_shows_other(buf, nblc_f(e, 3));
     }
     if k != 3 {
@@ -312,7 +315,7 @@ pub fn nbrv_outside(ex: i64, leaf: i64) -> i64 {
         if nbrv_other_type(ex, leaf) == 1 {
             return 0;
         }
-        __mind_store_i64(nbtb_add(nbrv_x(ex, 13)), leaf);
+        __mind_store_i64(nbtb_add(nbrv_x(ex, 13)), leaf)
     }
     nbrv_bounded(ex, leaf)
 }

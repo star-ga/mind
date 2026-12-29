@@ -28,7 +28,10 @@ pub fn nbrt_plus(a: i64, b: i64) -> i64 {
     a + b
 }
 pub fn nbrt_times(a: i64, b: i64) -> i64 {
-    if a > nbrt_limit() || b > nbrt_limit() {
+    if a > nbrt_limit() {
+        return nbrt_over();
+    }
+    if b > nbrt_limit() {
         return nbrt_over();
     }
     if a == 0 {
@@ -40,7 +43,10 @@ pub fn nbrt_times(a: i64, b: i64) -> i64 {
     a * b
 }
 pub fn nbrt_number_size(v: i64) -> i64 {
-    if v > nbrt_limit() || v < 0 - nbrt_limit() {
+    if v > nbrt_limit() {
+        return nbrt_over();
+    }
+    if v < 0 - nbrt_limit() {
         return nbrt_over();
     }
     if v < 0 {
@@ -116,7 +122,11 @@ pub fn nbrt_bits(lx: i64, b: i64) -> i64 {
     while i < nbtb_count(nbrt_x(lx, 9)) {
         let at: i64 = nbrt_one(lx, 9, i);
         let v: i64 = nbrt_size(lx, ast_child0(nbrt_body(lx, at)), at, b);
-        most = if v > most { v } else { most };
+        most = if v > most {
+            v
+        } else {
+            most
+        };
         i = i + 1;
     }
     if most <= nbrt_limit() {

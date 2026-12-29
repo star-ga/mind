@@ -18,16 +18,25 @@ pub fn nbrv_stops(ex: i64, b: i64) -> i64 {
     if b == 0 {
         return 0;
     }
-    if nblc_f(b, 0) != 10 || nblc_f(b, 6) != 1 {
+    if nblc_f(b, 0) != 10 {
+        return 0;
+    }
+    if nblc_f(b, 6) != 1 {
         return 0;
     }
     let c: i64 = nbrv_stmt(b, 0);
-    if nblc_f(c, 0) != 4 || nblc_f(c, 6) != 1 {
+    if nblc_f(c, 0) != 4 {
+        return 0;
+    }
+    if nblc_f(c, 6) != 1 {
         return 0;
     }
     let leaf: i64 = nblc_f(c, 3);
     let a: i64 = __mind_load_i64(nblc_f(c, 4));
-    if nblc_f(a, 0) != 1 || nblc_f(leaf, 0) != 2 {
+    if nblc_f(a, 0) != 1 {
+        return 0;
+    }
+    if nblc_f(leaf, 0) != 2 {
         return 0;
     }
     let buf: i64 = nbrv_x(ex, 0);
@@ -60,7 +69,10 @@ pub fn nbrv_false(ex: i64, c0: i64, at: i64) -> i64 {
     if nblc_f(c, 0) == 16 {
         let yes: i64 = nblc_f(c, 4);
         let no: i64 = nblc_f(c, 5);
-        if nblc_f(yes, 6) != 1 || nblc_f(no, 6) != 1 {
+        if nblc_f(yes, 6) != 1 {
+            return 0;
+        }
+        if nblc_f(no, 6) != 1 {
             return 0;
         }
         if nbrv_is(buf, nbrv_stmt(yes, 0), 1) == 0 {
@@ -81,14 +93,17 @@ pub fn nbrv_false(ex: i64, c0: i64, at: i64) -> i64 {
         }
         return nbrv_is(buf, nblc_f(c, 4), 0) * nbrv_false(ex, nblc_f(c, 3), at);
     }
-    if op == 5 || op == 6 || op == 8 || op == 9 {
+    if (op - 5) * (op - 6) * (op - 8) * (op - 9) == 0 {
         return nbrv_never(ex, op, nblc_f(c, 3), nblc_f(c, 4), at, 0);
     }
     0
 }
 // 1 iff statement s, number `at` of the loop as written, may be missing.
 pub fn nbrv_check(ex: i64, s: i64, at: i64) -> i64 {
-    if nblc_f(s, 0) != 16 || nblc_f(s, 5) != 0 {
+    if nblc_f(s, 0) != 16 {
+        return 0;
+    }
+    if nblc_f(s, 5) != 0 {
         return 0;
     }
     if nbrv_stops(ex, nblc_f(s, 4)) == 0 {
@@ -122,7 +137,10 @@ pub fn nbrv_is_step(ex: i64, s: i64) -> i64 {
         return 0;
     }
     let v: i64 = nblc_f(s, 5);
-    if nblc_f(v, 0) != 3 || nblc_f(v, 6) != 1 {
+    if nblc_f(v, 0) != 3 {
+        return 0;
+    }
+    if nblc_f(v, 6) != 1 {
         return 0;
     }
     let buf: i64 = nbrv_x(ex, 0);

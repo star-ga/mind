@@ -83,10 +83,10 @@ pub fn nbrt_quiet(lx: i64, e: i64) -> i64 {
         return 0;
     }
     let k: i64 = ast_kind(e);
-    if k == ast_int_lit() || k == ast_ident() || k == ast_float_lit() {
+    if (k - ast_int_lit()) * (k - ast_ident()) * (k - ast_float_lit()) == 0 {
         return 1;
     }
-    if k == ast_paren() || k == ast_neg() || k == ast_not() || k == ast_cast() {
+    if (k - ast_paren()) * (k - ast_neg()) * (k - ast_not()) * (k - ast_cast()) == 0 {
         return nbrt_quiet(lx, ast_child0(e));
     }
     if k == ast_if() {
@@ -101,7 +101,7 @@ pub fn nbrt_quiet(lx: i64, e: i64) -> i64 {
     if k != ast_binop() {
         return 0;
     }
-    if ast_aux(e) == op_div() || ast_aux(e) == op_mod() {
+    if (ast_aux(e) - op_div()) * (ast_aux(e) - op_mod()) == 0 {
         if nlx_safe_divisor(nbrt_x(lx, 7), ast_child1(e)) == 0 {
             return 0;
         }
@@ -238,7 +238,7 @@ pub fn nbrt_read(lx: i64, e: i64, at: i64) -> i64 {
     if k == ast_ident() {
         return nbrt_read_name(lx, e, at);
     }
-    if k == ast_paren() || k == ast_neg() || k == ast_cast() {
+    if (k - ast_paren()) * (k - ast_neg()) * (k - ast_cast()) == 0 {
         return nbrt_read(lx, ast_child0(e), at);
     }
     if k == ast_if() {
@@ -296,7 +296,7 @@ pub fn nbrt_read_index(lx: i64, e: i64, at: i64) -> i64 {
     __mind_store_i64(r + 24, 0);
     __mind_store_i64(r + 32, 0 - 1);
     if ast_aux(e) == op_mod() {
-        __mind_store_i64(r + 24, 0 - most);
+        __mind_store_i64(r + 24, 0 - most)
     }
     1
 }

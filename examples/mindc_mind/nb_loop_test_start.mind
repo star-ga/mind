@@ -14,7 +14,10 @@ import nb_table;
 // ---- 7. the least value of an index ----
 // 1 iff e is the f64 with these bits.
 pub fn nbrv_float(buf: i64, e: i64, bits: i64) -> i64 {
-    if nblc_f(e, 0) != 4 || nblc_f(e, 6) != 1 {
+    if nblc_f(e, 0) != 4 {
+        return 0;
+    }
+    if nblc_f(e, 6) != 1 {
         return 0;
     }
     let lo: i64 = nblc_f(nblc_f(e, 3), 1);
@@ -28,7 +31,10 @@ pub fn nbrv_float(buf: i64, e: i64, bits: i64) -> i64 {
 }
 // 1 iff p is `v op f64(bits)`.
 pub fn nbrv_limits(buf: i64, p: i64, v: i64, op: i64, bits: i64) -> i64 {
-    if nblc_f(p, 0) != 3 || nblc_f(p, 6) != op {
+    if nblc_f(p, 0) != 3 {
+        return 0;
+    }
+    if nblc_f(p, 6) != op {
         return 0;
     }
     nbrv_alike(buf, nblc_f(p, 3), v) * nbrv_float(buf, nblc_f(p, 4), bits)
@@ -81,7 +87,10 @@ pub fn nbrv_grows(ex: i64, pos: i64, step: i64) -> i64 {
         return 0;
     }
     let v: i64 = nblc_f(w, 5);
-    if nblc_f(v, 0) != 3 || nblc_f(v, 6) != 1 {
+    if nblc_f(v, 0) != 3 {
+        return 0;
+    }
+    if nblc_f(v, 6) != 1 {
         return 0;
     }
     let mut by: i64 = 0;
@@ -108,21 +117,33 @@ pub fn nbrv_grows(ex: i64, pos: i64, step: i64) -> i64 {
 // Row number `at` of the least values from `let K = ((five tests) - 1) * (n - 1)`; 0 for any other form.
 pub fn nbrv_least_of(ex: i64, s: i64) -> i64 {
     let buf: i64 = nbrv_x(ex, 0);
-    if nblc_f(s, 0) != 6 || nblc_f(s, 4) != 0 {
+    if nblc_f(s, 0) != 6 {
+        return 0;
+    }
+    if nblc_f(s, 4) != 0 {
         return 0;
     }
     if nblc_byte(buf, nblc_f(nblc_f(s, 3), 1)) != 2 {
         return 0;
     }
     let m: i64 = nblc_f(s, 5);
-    if nblc_f(m, 0) != 3 || nblc_f(m, 6) != 3 {
+    if nblc_f(m, 0) != 3 {
+        return 0;
+    }
+    if nblc_f(m, 6) != 3 {
         return 0;
     }
     let d: i64 = nblc_f(m, 3);
-    if nblc_f(nblc_f(m, 4), 0) != 1 || nblc_f(d, 0) != 3 {
+    if nblc_f(nblc_f(m, 4), 0) != 1 {
         return 0;
     }
-    if nblc_f(d, 6) != 2 || nbrv_is(buf, nblc_f(d, 4), 1) == 0 {
+    if nblc_f(d, 0) != 3 {
+        return 0;
+    }
+    if nblc_f(d, 6) != 2 {
+        return 0;
+    }
+    if nbrv_is(buf, nblc_f(d, 4), 1) == 0 {
         return 0;
     }
     let keep: i64 = nbrv_x(ex, 8);
@@ -155,7 +176,10 @@ pub fn nbrv_part(tab: i64, i: i64) -> i64 {
 }
 // 1 iff p is `end - first <= 2^31`. The names have their bounds in the test behind it.
 pub fn nbrv_rounds(ex: i64, p: i64) -> i64 {
-    if nblc_f(p, 0) != 3 || nblc_f(p, 6) != 8 {
+    if nblc_f(p, 0) != 3 {
+        return 0;
+    }
+    if nblc_f(p, 6) != 8 {
         return 0;
     }
     if nbrv_is(nbrv_x(ex, 0), nblc_f(p, 4), 2147483648) == 0 {
@@ -163,7 +187,10 @@ pub fn nbrv_rounds(ex: i64, p: i64) -> i64 {
     }
     let v: i64 = nbrv_front(ex, nblc_f(p, 3));
     let w: i64 = nbrv_op(2, nbrv_end(ex), nbrv_first(ex));
-    if v == 0 || w == 0 {
+    if v == 0 {
+        return 0;
+    }
+    if w == 0 {
         return 0;
     }
     nbrv_same(v, w)

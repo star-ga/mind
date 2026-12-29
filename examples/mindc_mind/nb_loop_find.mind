@@ -127,7 +127,7 @@ pub fn nlw_stmt(t: i64, sa: i64, i: i64) -> i64 {
     if k == 4 {
         return nlw_call(t, s);
     }
-    if k == 29 || k == 32 || k == 33 {
+    if (k - 29) * (k - 32) * (k - 33) == 0 {
         return nlw_store(t, s, k);
     }
     if nls_inside(k) <= 0 {

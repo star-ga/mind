@@ -95,7 +95,7 @@ pub fn nbrt_record(t: i64, text: i64, w: i64) -> i64 {
     __mind_store_i64(lx + 32, nlt_w(row, 2));
     __mind_store_i64(lx + 40, 0);
     if ast_kind(ast_child0(c)) == ast_binop() {
-        __mind_store_i64(lx + 40, 1);
+        __mind_store_i64(lx + 40, 1)
     }
     __mind_store_i64(lx + 48, ast_child1(c));
     __mind_store_i64(lx + 56, t);
@@ -161,7 +161,10 @@ pub fn nbrt_ready(lx: i64) -> i64 {
         return 1;
     }
     let v: i64 = nlt_lit(nbrt_x(lx, 0), e);
-    if v > (1 << b) || v < 0 - (1 << b) {
+    if v > (1 << b) {
+        return 0;
+    }
+    if v < 0 - (1 << b) {
         return 0;
     }
     1

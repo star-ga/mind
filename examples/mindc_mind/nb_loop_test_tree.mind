@@ -267,7 +267,7 @@ pub fn nbrt_term(lx: i64, term: i64, movers: i64, corner: i64, acc: i64, j: i64)
     __mind_store_i64(acc, __mind_load_i64(acc) * __mind_load_i64(v));
     let n: i64 = __mind_load_i64(v + 8);
     if n != 0 {
-        __mind_store_i64(acc + 8, nbrt_product(__mind_load_i64(acc + 8), n));
+        __mind_store_i64(acc + 8, nbrt_product(__mind_load_i64(acc + 8), n))
     }
     nbrt_term(lx, term, movers, corner, acc, j + 1)
 }

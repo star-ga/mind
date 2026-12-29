@@ -14,4 +14,4 @@ a name whose address is taken counted as fixed	nb_loop_value.mind	    if nlt_any
 a value behind a test counted as one of each round	nb_loop_rule.mind	    if nlt_w(row, 6) == 0 {	    if nlt_w(row, 6) == 9 {
 an index that a step of 32 bytes shows	nb_loop_why.mind	    64\n}	    32\n}
 an index that a load behind a test shows	nb_loop_rule.mind	if nlt_w(nlt_w(a, 5), 7) == 0 || nlf	if nlt_w(nlt_w(a, 5), 7) == 9 || nlf
-a check for == counted as one that the ends decide	nb_loop_chain.mind	    if op == 5 || op == 6	    if op == 7 || op == 5 || op == 6
+a check for == counted as one that the ends decide	nb_loop_chain.mind	    if (op - 5) * (op - 6)	    if (op - 7) * (op - 5) * (op - 6)
