@@ -291,22 +291,27 @@ pub fn nb_dtype_table_new(n: i64) -> i64 {
     __mind_store_i64(base, n);
     __mind_store_i64(base + 8, 0);
     let tbl: i64 = base + 16;
-    let _z: i64 = nb_dtype_table_fill(tbl, 0, n);
-    let _o: i64 = nb_dtype_table_fill(tbl + n * 8, 0, n);
+    let _z: i64 = nb_dtype_table_fill(tbl, 0, n * 2);
     tbl
 }
 
-// Zero slots [lo, hi) by halving, so the stack depth is log2(n / 64) + 64
-// frames whatever the table size. The plain walk (nb_dtype_table_init) took
-// one frame per slot: a HOME table sized for a giant function overflowed the
-// bounded native compiler's stack (census X1, SIGSEGV past ~349 KB of fn).
+// Slots [lo, hi) = INT (0), so an un-tagged SSA id reads back INT. Four slots in one step and
+// no call for a slot: a HOME table has eight slots for each byte of its function.
 pub fn nb_dtype_table_fill(tbl: i64, lo: i64, hi: i64) -> i64 {
-    if hi - lo <= 64 {
-        return nb_dtype_table_init(tbl, hi, lo);
+    let end: i64 = tbl + hi * 8;
+    let mut at: i64 = tbl + lo * 8;
+    while at + 24 < end {
+        __mind_store_i64(at, 0);
+        __mind_store_i64(at + 8, 0);
+        __mind_store_i64(at + 16, 0);
+        __mind_store_i64(at + 24, 0);
+        at = at + 32;
     }
-    let mid: i64 = lo + (hi - lo) / 2;
-    let _a: i64 = nb_dtype_table_fill(tbl, lo, mid);
-    nb_dtype_table_fill(tbl, mid, hi)
+    while at < end {
+        __mind_store_i64(at, 0);
+        at = at + 8;
+    }
+    tbl
 }
 
 pub fn nb_dtype_overflowed(tbl: i64) -> i64 {
@@ -314,16 +319,6 @@ pub fn nb_dtype_overflowed(tbl: i64) -> i64 {
         return 0;
     }
     __mind_load_i64(tbl - 8)
-}
-
-// Zero (= INT) every slot, so an un-tagged SSA id reads back INT by default.
-// Recursion (mirrors nb_call_args) keeps this in the self-host subset — no while.
-pub fn nb_dtype_table_init(tbl: i64, n: i64, i: i64) -> i64 {
-    if i >= n {
-        return tbl;
-    }
-    __mind_store_i64(tbl + i * 8, nb_dtype_int());
-    nb_dtype_table_init(tbl, n, i + 1)
 }
 
 // Tag SSA id `id` with dtype `dt`; returns the table (immutable-threading style).

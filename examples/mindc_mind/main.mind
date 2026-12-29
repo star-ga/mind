@@ -29396,7 +29396,7 @@ pub fn nb_expr(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
             __mind_store_i64(lcell + 80, 1);
             return NbState { code: st.code, next_id: st.next_id, last_id: 0 - 1, ncalls: st.ncalls };
         }
-        let bits: i64 = nb_float_lit_bits(buf, ast_span_lo(node), ast_span_hi(node));
+        let bits: i64 = nb_float_lit_held(__mind_load_i64(lcell + 88), buf, ast_span_lo(node), ast_span_hi(node));
         let id: i64 = st.next_id;
         let cs: String = nbh_fconst(__mind_load_i64(lcell + 96), st.code, bits, id);
         let _tl: i64 = nb_dtype_tag_slot(__mind_load_i64(lcell + 8), id, nb_dtype_float());
@@ -37723,22 +37723,6 @@ pub fn hm_return(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i
     NbState { code: c3, next_id: s1.next_id, last_id: s1.last_id, ncalls: s1.ncalls }
 }
 
-// Source-span size of a fn body, the basis of every HOME table capacity.
-pub fn hm_fn_span(node: i64) -> i64 {
-    let body: i64 = ast_child2(node);
-    let a: i64 = ast_span_hi(node) - ast_span_lo(node);
-    let b: i64 = ast_span_hi(body) - ast_span_lo(body);
-    let m: i64 = if a > b {
-        a
-    } else {
-        b
-    };
-    if m < 0 {
-        return 0;
-    }
-    m
-}
-
 // Write the frame size into the prologue's `sub rsp, imm32` once it is known.
 pub fn hm_patch_frame(code: String, off: i64, frame: i64) -> i64 {
     let a: i64 = string_addr(code);
@@ -37822,12 +37806,12 @@ pub fn nb_lower_fn_home_run(buf: i64, node: i64, is_entry: i64, calls: i64, ncal
     // a deep nest is most of a giant function). Census X1 capacity: a function
     // whose tables could not fit the native arena budget is refused here, before
     // anything is allocated (a clean rc 3, never an arena trap or a crash).
-    let dense: i64 = __mind_load_i64(hm_fn_counts(buf, node) + 16) + nbj_room(body, uses_argv);
+    let dense: i64 = hm_dense(buf, node, body, uses_argv, hp);
     if nb_arena_short(dense * 256 + 4194304) == 1 {
         let _r: EmitState = nb_refuse_arena();
         return nb_poison_state(ncalls0);
     }
-    let idcap: i64 = dense * 8 + n_params + 1024 + nbfb_fn_slots();
+    let idcap: i64 = nbh_ids(hp, dense * 8 + n_params + 1024 + nbfb_fn_slots());
     let jcap: i64 = dense * 4 + 256;
     let lcap: i64 = dense + n_params + 256;
     let hc: i64 = hm_new_ctx(dense + 64, jcap, lcap);
@@ -38166,110 +38150,13 @@ pub fn hm_ld_close(st: i64) -> i64 {
     1
 }
 
-// Word counts over a fn's source span (see hm_count_words), in a fresh 32-byte
-// cell block: +0 lets, +8 jump estimate, +16 non-whitespace bytes, +24
-// statement ends (`;` and `}` bytes: every statement of every block ends in one,
-// so +24 + 1 bounds the statement count of any block and of any nest of blocks).
-pub fn hm_fn_counts(buf: i64, node: i64) -> i64 {
-    let lo: i64 = ast_span_lo(node);
-    let cells: i64 = __mind_alloc(32);
-    __mind_store_i64(cells, 0);
-    __mind_store_i64(cells + 8, 0);
-    __mind_store_i64(cells + 16, 0);
-    __mind_store_i64(cells + 24, 0);
-    let _c: i64 = hm_count_words(buf, lo, lo + hm_fn_span(node), cells);
-    cells
-}
-
-// cells+0 += lets; cells+8 += jump estimate (if/while/loop 2, break/continue 1,
-// && / || 4: the short-circuit desugar is two value-ifs); cells+16 += bytes
-// that are not whitespace (<= 32). The scan halves the span so the stack depth
-// is log2(span / 256) + 256 frames: one frame per source byte overflowed the
-// bounded native compiler's stack on a giant function (census X1).
-pub fn hm_count_words(buf: i64, i: i64, hi: i64, cells: i64) -> i64 {
-    let _e: i64 = hm_count_span(buf, i, i, hi, hi, cells);
-    0
-}
-
-// Scan from position `i` every word that STARTS in [a, b) (one may end past b,
-// exactly as in a single left-to-right scan); returns the first position at or
-// past b, where the scan of the next range resumes.
-pub fn hm_count_span(buf: i64, i: i64, a: i64, b: i64, hi: i64, cells: i64) -> i64 {
-    if b - a <= 256 {
-        return hm_count_run(buf, i, b, hi, cells);
+// The bytes that size the tables of a HOME run: the text of the fn and the room of the calls
+// put in place. The cell hp of the register homes has them.
+pub fn hm_dense(buf: i64, node: i64, body: i64, flags: i64, hp: i64) -> i64 {
+    if hp != 0 {
+        return nbh_dense(hp);
     }
-    let mid: i64 = a + (b - a) / 2;
-    let j: i64 = hm_count_span(buf, i, a, mid, hi, cells);
-    hm_count_span(buf, j, mid, b, hi, cells)
-}
-
-pub fn hm_count_run(buf: i64, i: i64, b: i64, hi: i64, cells: i64) -> i64 {
-    if i >= b {
-        return i;
-    }
-    let c: i64 = load_byte(buf, i);
-    let step: i64 = hm_count_one(buf, i, hi, c, cells);
-    if c > 32 {
-        __mind_store_i64(cells + 16, __mind_load_i64(cells + 16) + step)
-    }
-    hm_count_run(buf, i + step, b, hi, cells)
-}
-pub fn hm_count_one(buf: i64, i: i64, hi: i64, c: i64, cells: i64) -> i64 {
-    if c == 59 {
-        __mind_store_i64(cells + 24, __mind_load_i64(cells + 24) + 1);
-        return 1;
-    }
-    if c == 125 {
-        __mind_store_i64(cells + 24, __mind_load_i64(cells + 24) + 1);
-        return 1;
-    }
-    if c == 108 {
-        if hm_word_at(buf, i, hi, 7628140, 3) == 1 {
-            __mind_store_i64(cells, __mind_load_i64(cells) + 1);
-            return 3;
-        }
-        if hm_word_at(buf, i, hi, 1886351212, 4) == 1 {
-            __mind_store_i64(cells + 8, __mind_load_i64(cells + 8) + 2);
-            return 4;
-        }
-    }
-    if c == 105 {
-        if hm_word_at(buf, i, hi, 26217, 2) == 1 {
-            __mind_store_i64(cells + 8, __mind_load_i64(cells + 8) + 2);
-            return 2;
-        }
-    }
-    if c == 119 {
-        if hm_word_at(buf, i, hi, 435610544247, 5) == 1 {
-            __mind_store_i64(cells + 8, __mind_load_i64(cells + 8) + 2);
-            return 5;
-        }
-    }
-    if c == 98 {
-        if hm_word_at(buf, i, hi, 461195539042, 5) == 1 {
-            __mind_store_i64(cells + 8, __mind_load_i64(cells + 8) + 1);
-            return 5;
-        }
-    }
-    if c == 99 {
-        if hm_word_at(buf, i, hi, 7310870969309884259, 8) == 1 {
-            __mind_store_i64(cells + 8, __mind_load_i64(cells + 8) + 1);
-            return 8;
-        }
-    }
-    if c == 38 {
-        if load_byte(buf, i + 1) == 38 {
-            __mind_store_i64(cells + 8, __mind_load_i64(cells + 8) + 4);
-            return 2;
-        }
-    }
-    if c == 124 {
-        if load_byte(buf, i + 1) == 124 {
-            __mind_store_i64(cells + 8, __mind_load_i64(cells + 8) + 4);
-            return 2;
-        }
-    }
-    1
+    __mind_load_i64(hm_fn_counts(buf, node) + 16) + nbj_room(body, flags)
 }
 
 pub fn hm_route_home(buf: i64, node: i64, route: i64) -> i64 {
@@ -40042,7 +39929,8 @@ pub fn nb_build_mic3_from_tokens(tokens: Vec, src_addr: i64, src_len: i64, user_
 // record each kept fn the twin cannot lower into `route` (see hm_twin_fail_walk),
 // then return the empty state. route == 0 is the unchanged module build.
 // `class` != 0: the cell that takes the answer of nbnc_outside for the program (0: each form of
-// it is proven equal to the reference). It reads the tree before the passes change it.
+// it is proven equal to the reference). It reads the tree before the passes change it. Its second
+// word is the route that a refused module build fills (hm_twin_refused).
 pub fn nb_build_mic3_from_tokens_r(tokens: Vec, src_addr: i64, src_len: i64, user_lo: i64, route: i64, class: i64) -> EmitState {
     let ast_root: i64 = parse(tokens, src_addr);
     let items_addr: i64 = ast_child0(ast_root);
@@ -40154,7 +40042,7 @@ pub fn nb_build_mic3_from_tokens_r(tokens: Vec, src_addr: i64, src_len: i64, use
     // synthesised callee spans against the SAME buffer the prefold wrote them for.
     let s6: EmitState = nb_emit_items(s5, src_use, items_addr, items_len, strbuf, offs, ncount, tconst, kept, n_kept, ok_cell, 0, aliases);
     if __mind_load_i64(ok_cell) == 0 {
-        return es_new();
+        return hm_twin_refused(class, src_use, items_addr, items_len, strbuf, offs, ncount, tconst, kept, n_kept);
     }
     if n_structs == 0 {
         return emit_mic3_empty_registries(s6);
@@ -40620,9 +40508,10 @@ pub fn nb_source_note(note_addr: i64, note_len: i64, hslot: i64, src_addr: i64, 
 
 pub fn nb_stage_image(tokens: Vec, src_addr: i64, src_len: i64, user_lo: i64, note_addr: i64, note_len: i64) -> EmitState {
     let hslot: i64 = __mind_alloc(32);
-    let class: i64 = __mind_alloc(8);
+    let class: i64 = __mind_alloc(16);
     __mind_store_i64(class, 1);
     let route: i64 = hm_route_new(tokens);
+    __mind_store_i64(class + 8, route);
     let ckpt: i64 = nb_arena_mark();
     let h32: i64 = nb_trace_hash_class(tokens, src_addr, src_len, user_lo, class);
     if nb_arena_refused() == 1 {
@@ -40640,7 +40529,7 @@ pub fn nb_stage_image(tokens: Vec, src_addr: i64, src_len: i64, user_lo: i64, no
         let _rs: i64 = nb_arena_reclaim(ckpt);
         return selftest_native_elf_hb_route(tokens, src_addr, hslot, user_lo, 0);
     }
-    let _fr: EmitState = nb_build_mic3_from_tokens_r(tokens, src_addr, src_len, user_lo, route, 0);
+    let _fr: i64 = hm_route_fill(tokens, src_addr, src_len, user_lo, route);
     if nb_arena_refused() == 1 {
         return es_new();
     }
@@ -40825,6 +40714,29 @@ pub fn hm_twin_fail_item(src: i64, items_addr: i64, items_len: i64, strbuf: i64,
         let _a: i64 = hm_route_add(route, item);
     }
     i + 1
+}
+
+// The module build failed: with the trees and the tables that it made, find each function that
+// the twin rejects, so the stage does not build them all again for the walk. With more than half
+// of the arena in use the stage does build them again, after it gave this build back.
+pub fn hm_twin_refused(class: i64, src: i64, items_addr: i64, items_len: i64, strbuf: i64, offs: i64, ncount: i64, tconst: i64, kept: i64, n_kept: i64) -> EmitState {
+    if class == 0 {
+        return es_new();
+    }
+    if nb_own_arena_end() - nb_arena_mark() < nb_arena_bytes() / 2 {
+        return es_new();
+    }
+    let _w: i64 = hm_twin_fail_walk(src, items_addr, items_len, strbuf, offs, ncount, tconst, kept, n_kept, 0, __mind_load_i64(class + 8));
+    es_new()
+}
+// Build the route when the walk behind the module build gave none: no row, or no room for it.
+pub fn hm_route_fill(tokens: Vec, src_addr: i64, src_len: i64, user_lo: i64, route: i64) -> i64 {
+    if __mind_load_i64(route) > 0 {
+        return 0;
+    }
+    __mind_store_i64(route, 0);
+    let _fr: EmitState = nb_build_mic3_from_tokens_r(tokens, src_addr, src_len, user_lo, route, 0);
+    0
 }
 
 // Gate entry: run the mic@3 twin's refusal walk over a combined source. Writes
