@@ -170,6 +170,16 @@ pub fn ast_unsupported() -> i64 {
 pub fn ast_array_lit() -> i64 {
     27
 }
+// Child word 0 of an array literal has three owners: 0 an array, 1 a tuple (ast_new_tuple_lit),
+// 2 and 3 the answer about the frame (nb_frame_array.mind), above 3 the address of the record of
+// a constant list (nb_const_list.mind). This gives the address, or 0.
+pub fn ast_list_record(lit: i64) -> i64 {
+    let word: i64 = ast_child0(lit);
+    if word > 3 {
+        return word;
+    }
+    0
+}
 // `BASE[IDX]` index READ: child0 = base expr, child1 = index expr. Lowers to
 // __mind_load_i64(base + idx*8). Composes as a postfix (chains, binop
 // operands, call args, return values).

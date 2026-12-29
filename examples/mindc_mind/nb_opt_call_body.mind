@@ -2,9 +2,9 @@
 // Licensed under the Apache License, Version 2.0.
 // Part of the MIND project (Machine Intelligence Native Design).
 //
-// Calls put in place, beyond the leaves: the lists, the hidden names and the
-// renamed copy of a callee body. The rules are in nb_opt_call.mind, the rewrite in
-// nb_opt_call_rw.mind.
+// Calls put in place, beyond the leaves: the lists, the hidden names, the renamed
+// copy of a callee body, and where a statement ends it. The rules are in
+// nb_opt_call.mind, the rewrite in nb_opt_call_rw.mind.
 //
 // A hidden name is the text `}N;` with N a count of the function that is lowered.
 // No identifier spells it, and no other hidden name of the function has the same
@@ -190,6 +190,10 @@ pub fn nbj_copy(cx: i64, mp: i64, e: i64) -> i64 {
         return nbj_copy_kid(cx, mp, nbj_copy_kid(cx, mp, e, 3), 4);
     }
     if k == 4 {
+        // No argument: word 4 may be the record of an `assert` (nbj_trap), and stays.
+        if nbl_f(e, 6) == 0 {
+            return nbl_with(e, 0, k);
+        }
         return nbj_copy_list(cx, mp, e, 4);
     }
     if k == 10 {
@@ -227,4 +231,45 @@ pub fn nbj_copy_let(cx: i64, mp: i64, s: i64) -> i64 {
     let name: i64 = nbj_hidden(cx, nbl_f(s, 3));
     let _b: i64 = nbj_bind(mp, nbl_f(s, 3), name);
     nbl_with(nbl_with(nbl_with(s, 3, name), 5, init), 2, nbl_f(s, 1))
+}
+
+// ---- statements ----
+
+// 1 iff the statements [i, n) end with an exit: a return, or an `if` whose two arms do.
+pub fn nbj_exits(sa: i64, n: i64) -> i64 {
+    if n <= 0 {
+        return 0;
+    }
+    let s: i64 = __mind_load_i64(sa + n * 8 - 8);
+    let k: i64 = nbl_f(s, 0);
+    if k == 8 {
+        return 1;
+    }
+    if k != 16 {
+        return 0;
+    }
+    if nbl_f(s, 5) == 0 {
+        return 0;
+    }
+    if nbj_exits_blk(nbl_f(s, 4)) == 0 {
+        return 0;
+    }
+    nbj_exits_blk(nbl_f(s, 5))
+}
+pub fn nbj_exits_blk(b: i64) -> i64 {
+    if nbl_f(b, 0) != 10 {
+        return 0;
+    }
+    nbj_exits(nbl_f(b, 3), nbl_f(b, 6))
+}
+
+// 1 iff statement s is `if C { .. return A; }` with no else: the rest is its else.
+pub fn nbj_guard(s: i64) -> i64 {
+    if nbl_f(s, 0) != 16 {
+        return 0;
+    }
+    if nbl_f(s, 5) != 0 {
+        return 0;
+    }
+    nbj_exits_blk(nbl_f(s, 4))
 }

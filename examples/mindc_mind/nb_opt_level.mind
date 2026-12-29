@@ -82,6 +82,15 @@ pub fn nbo_opt_flags(buf: i64, user_lo: i64, src_len: i64) -> i64 {
     0
 }
 
+// The first byte of the user part. Bits 6 and up of the flags word are the address of the record
+// of nbat_places (nb_assert.mind), whose word 0 it is; a word without a record gives 0.
+pub fn nbo_user_lo(flags: i64) -> i64 {
+    if flags < 64 {
+        return 0;
+    }
+    __mind_load_i64(flags / 64)
+}
+
 // Test-only switches. The shipped source returns these constants; the test
 // harness mints a measuring compiler with one body swapped (mint_stage2,
 // --mint-switch). No source line and no environment variable reaches them.
@@ -98,7 +107,9 @@ pub fn nbo_poison() -> i64 {
 pub fn nbo_homes() -> i64 {
     1
 }
-// The passes OptLevel::Full runs: 1 = LICM, 2 = linear-scan homes, 4 = leaf inlining.
+// The passes OptLevel::Full runs: 1 = LICM, 2 = linear-scan homes, 4 = leaf inlining,
+// 8 = the loop fill rule (nb_loop_fill.mind), 16 = the row test (nb_loop_test.mind), 32 = the
+// counter table rule (nb_loop_keep.mind).
 pub fn nbo_pass_mask() -> i64 {
-    7
+    63
 }

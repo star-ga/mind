@@ -1,0 +1,25 @@
+// FIRES. The kept value is an f64: a NaN with a payload, both zeros, both infinities and small numbers keep their bits.
+fn sum(at: i64, n: i64) -> i64 {
+    let mut s = 1469598103934665603;
+    for i in 0..n { s = (s ^ (__mind_load_i8(at + i) & 255)) * 1099511628211; }
+    return s;
+}
+fn run(at: i64, w: i64, h: i64, size: f64, k: f64) {
+    for x in 0..w {
+        for y in 0..h {
+            let v = ((y - 4) as f64) * k / size;
+            __mind_store_i64(at + (y * w + x) * 8, __mind_f64_to_bits(v) + x);
+        }
+    }
+}
+fn main() -> i64 {
+    let zero = 0.0; let at = __mind_alloc(10 * 9 * 8);
+    let odd = __mind_bits_to_f64(9221120237041090561 + 4660);
+    for i in 0..5 {
+        let size = if i == 0 { zero } else { if i == 1 { 0.0 - 3.0 } else { if i == 2 { 1.0e300 } else { if i == 3 { odd } else { 3.0 } } } };
+        run(at, 10, 9, size, if i == 2 { 1.0e-10 } else { 64.0 });
+        let first = __mind_load_i64(at); let mid = __mind_load_i64(at + 49 * 8); let all = sum(at, 720);
+        print(first, " ", mid, " ", all, "\n");
+    }
+    return 0;
+}

@@ -1,0 +1,163 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The loop table of one function, part 14: the rows as text, a line for each.
+// PART RULE: std, intrinsics and other parts only.
+
+import std.string;
+import nb_loop_rows;
+import nb_loop_rule;
+import nb_loop_say;
+import nb_loop_why;
+import nb_opt_licm_facts;
+
+pub fn nly_flag(o: i64, bits: i64, want: i64, s: String) -> i64 {
+    if nlt_any(bits, want) == 0 {
+        return 0;
+    }
+    nly_byte(o, 32);
+    nly_text(o, s)
+}
+pub fn nly_node(o: i64, t: i64, node: i64) -> i64 {
+    nly_byte(o, 32);
+    nly_byte(o, 96);
+    nly_bytes(o, nlt_t(t, 0), nbl_f(node, 1), nbl_f(node, 2));
+    nly_byte(o, 96)
+}
+pub fn nly_leaf(o: i64, t: i64, leaf: i64) -> i64 {
+    nly_byte(o, 32);
+    nly_name(o, nlt_t(t, 0), nbl_f(leaf, 1), nbl_f(leaf, 2))
+}
+
+pub fn nly_loop(o: i64, t: i64, lp: i64) -> i64 {
+    let row: i64 = nlt_loop(t, lp);
+    let nm: i64 = nbl_f(nlt_t(t, 1), 3);
+    nly_text(o, "loop ");
+    nly_bytes(o, nlt_t(t, 0), nbl_f(nm, 1), nbl_f(nm, 2));
+    nly_byte(o, 32);
+    nly_number(o, lp + 1);
+    nly_text(o, " in ");
+    nly_number(o, nlt_w(row, 1) + 1);
+    if nlt_w(row, 2) != 0 {
+        nly_text(o, " range");
+        nly_leaf(o, t, nlt_w(row, 2));
+        nly_text(o, " from ");
+        nly_form(o, nlt_t(t, 0), nlt_w(nlt_w(row, 7), 5));
+        nly_text(o, " to ");
+        nly_form(o, nlt_t(t, 0), nlt_w(nlt_w(row, 8), 5))
+    }
+    let f: i64 = nlt_w(row, 5);
+    nly_flag(o, f, nlt_f_break(), "break");
+    nly_flag(o, f, nlt_f_continue(), "continue");
+    nly_flag(o, f, nlt_f_return(), "return");
+    nly_flag(o, f, nlt_f_print(), "print");
+    nly_flag(o, f, nlt_f_effect(), "effect");
+    nly_flag(o, f, nlt_f_inner(), "inner");
+    nly_flag(o, f, nlt_f_unknown(), "unknown");
+    nly_byte(o, 10)
+}
+
+// The rows of table k that belong to loop lp.
+pub fn nly_table(o: i64, t: i64, lp: i64, k: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < nlt_count(t, k) {
+        let row: i64 = nlt_row(t, k, i);
+        if nlt_w(row, 0) == lp {
+            nly_row(o, t, k, row)
+        }
+        i = i + 1;
+    }
+    0
+}
+pub fn nly_row(o: i64, t: i64, k: i64, row: i64) -> i64 {
+    if k == nlt_chains() {
+        nly_text(o, "  chain");
+        nly_leaf(o, t, nlt_w(row, 1));
+        nly_text(o, " +");
+        nly_node(o, t, nlt_w(row, 2));
+        nly_text(o, " type ");
+        nly_number(o, nlt_w(row, 3));
+        nly_flag(o, nlt_w(row, 4), 1, "each");
+        return nly_byte(o, 10);
+    }
+    if k == nlt_accesses() {
+        if nlt_w(row, 1) == 1 {
+            nly_text(o, "  store ")
+        } else {
+            nly_text(o, "  load ")
+        }
+        nly_number(o, nlt_w(row, 2));
+        nly_byte(o, 32);
+        nly_form(o, nlt_t(t, 0), nlt_w(row, 4));
+        return nly_byte(o, 10);
+    }
+    if k == nlt_checks() {
+        nly_text(o, "  check");
+        nly_node(o, t, nlt_w(row, 1));
+        nly_flag(o, nlt_w(row, 2), 1, "form");
+        return nly_byte(o, 10);
+    }
+    if k == nlt_groups() {
+        nly_text(o, "  index");
+        nly_node(o, t, nlt_w(row, 1));
+        nly_flag(o, nlt_w(row, 2), 1, "sign");
+        nly_text(o, " values ");
+        nly_number(o, nlt_w(row, 3));
+        return nly_byte(o, 10);
+    }
+    if k == nlt_names() {
+        return nly_moving(o, t, row);
+    }
+    nly_value(o, t, row)
+}
+// A name that the loop assigns, or whose address it takes.
+pub fn nly_moving(o: i64, t: i64, row: i64) -> i64 {
+    if nlt_any(nlt_w(row, 3), 9) == 0 {
+        return 0;
+    }
+    nly_text(o, "  moves ");
+    nly_name(o, nlt_t(t, 0), nlt_w(row, 1), nlt_w(row, 2));
+    nly_flag(o, nlt_w(row, 3), 8, "address");
+    nly_byte(o, 10)
+}
+pub fn nly_value(o: i64, t: i64, row: i64) -> i64 {
+    let f: i64 = nlt_w(row, 1);
+    let mut bits: i64 = nlt_w(f, 0);
+    if nlt_w(row, 2) == 1 {
+        nly_text(o, "  value of the counter, weight ")
+    } else {
+        nly_text(o, "  value of an index to ");
+        nly_number(o, nlt_w(row, 3));
+        nly_text(o, ", weight ");
+        bits = nlt_w(f, 3);
+    }
+    nly_number(o, nlt_w(row, 5));
+    nly_flag(o, nlt_w(row, 6), 1, "each");
+    nly_flag(o, bits, nlt_b_load(), "load");
+    nly_flag(o, bits, nlt_b_stop(), "stop");
+    nly_byte(o, 32);
+    let why: i64 = nlg_value(t, row);
+    if why == nlg_fires() {
+        nly_text(o, "kept")
+    } else {
+        nly_text(o, nly_reason(why))
+    }
+    nly_node(o, t, nlt_w(row, 8));
+    nly_byte(o, 10)
+}
+
+pub fn nly_rows(o: i64, t: i64) -> i64 {
+    let mut lp: i64 = 0;
+    while lp < nlt_count(t, nlt_loops()) {
+        nly_loop(o, t, lp);
+        nly_table(o, t, lp, nlt_names());
+        nly_table(o, t, lp, nlt_chains());
+        nly_table(o, t, lp, nlt_checks());
+        nly_table(o, t, lp, nlt_accesses());
+        nly_table(o, t, lp, nlt_groups());
+        nly_table(o, t, lp, nlt_values());
+        lp = lp + 1;
+    }
+    0
+}

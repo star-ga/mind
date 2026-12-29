@@ -1,0 +1,25 @@
+// A list of lists of records: each name of an inner list is that list.
+struct Spot {
+    x: i64,
+    y: i64,
+}
+fn main() -> i64 {
+    let mut v: array<Spot> = [Spot { x: 90, y: 1 }, Spot { x: 41, y: 2 }];
+    let mut g: array<array<Spot>> = [v, v, []];
+    g[2].push(v[1]);
+    g[2][0].x = 42;
+    print(v[1].x);
+    v.push(Spot { x: 7, y: 3 });
+    let mut n: i64 = 0;
+    for r in g {
+        for p in r {
+            n = n * 3 % 1009 + p.x;
+        }
+        r[0].y += 5;
+    }
+    print(n);
+    print(v[0].y);
+    g[1] = [Spot { x: 8, y: 9 }];
+    print(g[1][0].x + g[0].len());
+    return g[1][0].y + v[1].y;
+}

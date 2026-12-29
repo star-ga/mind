@@ -225,9 +225,14 @@ U64_REFUSED = [
     ("usize 10 / 3",
      "fn main() -> i64 {\n    let a: usize = 10;\n    let b: usize = 3;\n"
      "    return (a / b) as i64;\n}\n", 3),
-    ("i64 division in a module that also spells u64",
-     "fn main() -> i64 {\n    let a: i64 = 10;\n    let b: i64 = 3;\n"
-     "    let c: u64 = 5 as u64;\n    return a / b + (c as i64) - 5;\n}\n", 3),
+    ("u64 as the value of an if",
+     "fn f(a: i64, u: u64) -> i64 {\n    let t = if a > 0 { u } else { u };\n    return (t / 3) as i64;\n}\n"
+     "fn main() -> i64 {\n    return f(1, 18446744073709551615);\n}\n", 0x5555555555555555 & 255),
+    ("i64 plus u64",
+     "fn f(a: i64, b: u64) -> i64 {\n    return ((a + b) / 2) as i64;\n}\n"
+     "fn main() -> i64 {\n    return f(0 - 10, 2 as u64) + 10;\n}\n", 6),
+    ("two numbers of a u64 let",
+     "fn main() -> i64 {\n    let h: u64 = 18446744073709551615 / 2;\n    return h as i64;\n}\n", None),
     ("u64 from a call, divided in a fn that never spells u64",
      "fn g() -> u64 {\n    return 18446744073709551615;\n}\n"
      "fn main() -> i64 {\n    let q = g() / 2;\n"
@@ -248,12 +253,19 @@ U64_REFUSED = [
 ]
 
 # Controls for the fence: `u64` only inside a comment or a string literal is not
-# a type, so the division still builds natively and divides.
+# a type, and a division of two values that are known to be signed is no u64 one
+# whatever else its fn spells, so the division still builds natively and divides.
 U64_NOT_FENCED = [
     ("u64 only in a comment",
      "// a u64 or usize mention in a comment is not a type\n"
      "fn main() -> i64 {\n    let a: i64 = 17;\n    let b: i64 = 5;\n"
      "    return a / b + a % b;\n}\n", 5),
+    ("i64 division in a module that also spells u64",
+     "fn main() -> i64 {\n    let a: i64 = 10;\n    let b: i64 = 3;\n"
+     "    let c: u64 = 5 as u64;\n    return a / b + (c as i64) - 5;\n}\n", 3),
+    ("u64 cast back to i64 beside a negative i64",
+     "fn f(a: i64, b: u64) -> i64 {\n    return (a + (b as i64)) / 3 + a % 7;\n}\n"
+     "fn main() -> i64 {\n    return f(0 - 10, 2 as u64) + 10;\n}\n", 5),
     ("u64 confined to another fn returning i64",
      "fn w() -> i64 {\n    let z: u64 = 3;\n    return z as i64;\n}\n"
      "fn main() -> i64 {\n    let a: i64 = 17;\n    let b: i64 = 5;\n"

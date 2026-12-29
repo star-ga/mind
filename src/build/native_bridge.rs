@@ -55,6 +55,10 @@ mod seed;
 #[cfg(feature = "std-surface")]
 mod shadow;
 #[cfg(feature = "std-surface")]
+mod std_parts;
+#[cfg(feature = "std-surface")]
+mod texts;
+#[cfg(feature = "std-surface")]
 pub mod tool;
 #[cfg(feature = "std-surface")]
 mod truth_places;
@@ -194,12 +198,18 @@ pub fn run_native_build(req: &NativeRequest<'_>) {
 }
 
 /// The user region at the full level: the line that the compiler reads stands before the first file.
-/// A source that has the line already stays as it is. Without `full` the source decides alone.
+/// A source that has the line already stays as it is. Without `full` the source decides alone. The line moves
+/// each `assert`, so `asserts`, the places in the files as written, go behind the text again.
 #[cfg(feature = "std-surface")]
-fn at_full_level(mut sources: Vec<Vec<u8>>, full: bool) -> Vec<Vec<u8>> {
+fn at_full_level(
+    mut sources: Vec<Vec<u8>>,
+    full: bool,
+    asserts: &[crate::ast::Span],
+) -> Vec<Vec<u8>> {
     let line = crate::parser::directives::OPT_FULL.as_bytes();
     if let Some(first) = sources.first_mut().filter(|s| full && !s.starts_with(line)) {
         *first = [line, b"\n", first].concat();
+        texts::note(&mut sources, asserts);
     }
     sources
 }
@@ -243,12 +253,7 @@ pub const BOUNDED_SEED_PATH: &str = "examples/mindc_mind/testdata/selfhost_loop_
 /// bounded seed unless `MINDC_NATIVE_ELF` overrides it, and refuses an artifact
 /// whose arena/stack segments do not match the requested layout.
 #[cfg(feature = "std-surface")]
-fn run_native_backend_bridge_profile(
-    paths: &[String],
-    out_path: &str,
-    profile: &str,
-    full: bool,
-) {
+fn run_native_backend_bridge_profile(paths: &[String], out_path: &str, profile: &str, full: bool) {
     let layout = match crate::build::native_image::NativeLayout::from_profile(profile) {
         Ok(l) => l,
         Err(msg) => {
@@ -264,13 +269,8 @@ fn run_native_backend_bridge_profile(
     }
 
     // EXECUTABLE TARGETS ONLY: `run_native_build` refused `--emit cdylib|object`.
-    // EXACTLY ONE argv path, and it is the ENTRY. Siblings are never taken from
-    // argv: the image's module order is a wire contract (the frozen compiler
-    // resolves duplicate bare names last-definition-wins, so order decides which
-    // program runs), and argv order is whatever a caller happened to type.
-    // Siblings come from the project resolver instead.
-    // NO PATH: `run_native_build` passes the entry the manifest declares, as an ordinary
-    // `mindc build` in a project does. Empty here means no project.
+    // EXACTLY ONE argv path, the ENTRY: the image's module order decides which program runs, so
+    // siblings come from the project resolver, never from argv. No path means no project.
     let resolved_entry: String = if paths.is_empty() {
         eprintln!(
             "error[backend-native]: no source given and no project entry could be \
@@ -302,8 +302,6 @@ fn run_native_backend_bridge_profile(
         }
     };
 
-    // Resolve the source set through the SAME project scope every other path uses. A program of
-    // one file comes back with its bytes verbatim: the pinned artifact corpus stays as it is.
     let (source_set, resolved_scope) =
         match crate::build::native_scope::resolve_native_sources(entry_path, &entry_src, "cpu") {
             Ok(pair) => pair,
@@ -327,13 +325,10 @@ fn run_native_backend_bridge_profile(
         crate::parser::lost::of_joined_files();
     }
 
-    // Compose the std blob exactly as the pure-MIND compiler expects: the seed std
-    // modules in the manifest's fixed order, '\n'-joined with a trailing '\n'.
-    // enforced-by: STDLIB-MANIFEST (one committed manifest for this reader and the Python
-    // smokes; examples/mindc_mind/stdlib_manifest_lint.py fails on drift in both directions).
-    let std_modules = frozen_std_seed_modules();
-    // The frozen stage1.elf was minted from EXACTLY this many modules in EXACTLY this
-    // order. A changed seed set is a whole-corpus RESEED event, never a quiet edit: refuse.
+    // The seed std modules in the manifest's fixed order, '\n'-joined with a trailing '\n'.
+    // enforced-by: STDLIB-MANIFEST (examples/mindc_mind/stdlib_manifest_lint.py).
+    let mut std_modules = frozen_std_seed_modules();
+    // The stage1.elf was minted from exactly these: a changed seed set is a RESEED event.
     const FROZEN_STD_SEED_COUNT: usize = 29;
     if std_modules.len() != FROZEN_STD_SEED_COUNT {
         eprintln!(
@@ -346,17 +341,19 @@ fn run_native_backend_bridge_profile(
         );
         process::exit(2);
     }
-    // `MINDC_STD_DIR` when set, otherwise the copy embedded in this binary,
-    // verified against the manifest's SEED_BLOB_SHA256 pin before use.
-    let std_sources = seed::std_seed_sources(&std_modules).unwrap_or_else(|e| {
+    // `MINDC_STD_DIR` when set, else the embedded copy, verified against its SEED_BLOB_SHA256 pin.
+    let mut std_sources = seed::std_seed_sources(&std_modules).unwrap_or_else(|e| {
         eprintln!("error[backend-native]: {e}");
         process::exit(2);
     });
-
-    // Composition goes through `native_image` so the single-file path and the
-    // coming multi-module path build the image with the SAME code. With one
-    // source the joiner contributes nothing, which is what makes "single-file
-    // bytes did not move" a mechanical check instead of an argument.
+    // A module outside of the seed joins only the build that imports it (`std_parts`).
+    let in_seed = std_modules.len();
+    let parts = std_parts::of(&source_set.ordered(), &std_modules);
+    let parts = parts.unwrap_or_else(|e| refuse_native(&e));
+    std_modules.extend(parts.iter().map(|part| part.module));
+    std_sources.extend(parts.iter().map(|part| part.source.clone()));
+    std_parts::shared_name(&std_modules, &std_sources, in_seed)
+        .unwrap_or_else(|e| refuse_native(&e));
     let std_blob = crate::build::native_image::compose_std_blob(&std_sources);
     // Layout and feature admission are independent: a memory limit is not a
     // compiler capability. The compiler runs only when it carries `nblane02`.
@@ -379,15 +376,13 @@ fn run_native_backend_bridge_profile(
     // Admission and the image see a number at the place of a `bool`, number calls and dynamic
     // alloc sizes as the MLIR build does.
     let written = shadow::origins(&source_set, &paths[0], &user_sources);
-    let (user_sources, number_in_bool) = truth_places::route(user_sources, &written);
-    let mut user_sources =
-        alloc_guard::route_dynamic_sizes(alloc_guard::number_fns::route(user_sources), lane_v1);
+    let asserts = texts::places(&user_sources);
+    let (user_sources, number_in_bool) = texts::of(user_sources, &written, lane_v1);
 
     // Admission and emission use the same captured, composed user region. The lane check walks
     // every retained user body, including uncalled functions, and each reached seed body
     // (`LaneSeed`). A function with a name of the seed is refused only where `own_names::refused`
     // says so. The compiler's own refusal is a second fence, with no backend fallback.
-    open_host::host_open_errors(&mut user_sources);
     let fence_source = crate::build::native_image::compose_user_region(&user_sources);
     // MARK FIRST: the compiler judges a source with the word `raw_memory` before each check below.
     if fence_source.windows(10).any(|w| w == b"raw_memory") {
@@ -451,7 +446,9 @@ fn run_native_backend_bridge_profile(
     let seed = crate::ir::native_lane_profile::LaneSeed::new(&std_modules, &std_sources)
         .binding_seed_externs(seed::compiler_binds_seed_externs(layout.is_some()))
         .with_print(print)
-        .with_own_names(seed::compiler_keeps_own_names(layout.is_some()));
+        .with_own_names(seed::compiler_keeps_own_names(layout.is_some()))
+        .with_records(seed::compiler_lowers_records(layout.is_some()))
+        .with_sums(seed::compiler_lowers_sums(layout.is_some()));
     let (merged_ast, omit_seed) = match admit_merged_program(
         &paths[0],
         &fence_source,
@@ -513,7 +510,7 @@ fn run_native_backend_bridge_profile(
         std_blob
     };
     // The level comes last: no check above sees the line, so each place in a message stays right.
-    let user_sources = at_full_level(user_sources, full);
+    let user_sources = at_full_level(user_sources, full, &asserts);
     let leveled = crate::build::native_image::compose_user_region(&user_sources);
     let compile = |std: &[Vec<u8>]| {
         let std = crate::build::native_image::compose_std_blob(std);
@@ -525,7 +522,7 @@ fn run_native_backend_bridge_profile(
     let program = (&leveled[..], &merged_ast);
     let own = std::env::var_os("MINDC_NATIVE_ELF").is_none();
     let ((run, elf), early) = oracle_note::beside(std_texts, program, own, compile, outcome::note);
-    let elf_bytes = match outcome::finish_compiler_run(run) {
+    let mut elf_bytes = match outcome::finish_compiler_run(run) {
         Ok(bytes) => bytes,
         Err(code) => process::exit(code),
     };
@@ -592,6 +589,12 @@ fn run_native_backend_bridge_profile(
         oracle_note::check_trace_note(&elf_bytes, texts, source, &merged_ast, &paths[0])
     {
         refuse_native(&msg);
+    }
+    if !parts.is_empty() && !omit_seed {
+        let text = std_parts::evidence(&parts, &source_set.ordered().join(&b'\n'));
+        eprint!("native: std modules behind the seed, by the hash of their source:\n{text}");
+        elf_bytes = std_parts::with_note(elf_bytes, &text)
+            .unwrap_or_else(|| refuse_native("the image has no note (native.trace_note_absent)"));
     }
     let _ = std::path::Path::new(out_path)
         .parent()

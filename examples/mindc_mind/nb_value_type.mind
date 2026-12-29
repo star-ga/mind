@@ -54,6 +54,22 @@ pub fn nb_type_differs(buf: i64, lo: i64, hi: i64, tag: i64) -> i64 {
     nb_tags_differ(prim_code_is_float(c), tag)
 }
 
+// 1 when `node` stands for the missing value of a `return` (return_none gives it the place of the
+// word) and the function `f` has a result; buf[lo..hi) is its type when that is one token.
+pub fn nb_none_due(buf: i64, node: i64, f: i64, lo: i64, hi: i64) -> i64 {
+    if is_ident_return(buf, ast_span_lo(node), ast_span_hi(node)) == 0 {
+        return 0;
+    }
+    if __mind_load_i64(f + 56) == ast_no_result() {
+        return 0;
+    }
+    if hi - lo != 4 {
+        return 1;
+    }
+    // "unit" as a little-endian word
+    ((__mind_load_i64(buf + lo) & 4294967295) != 1953066613) as i64
+}
+
 // 1 when one of the two tags is that of an f64 and the other is not.
 pub fn nb_tags_differ(a: i64, b: i64) -> i64 {
     if nbn_scalar_tag(a) == nbn_scalar_tag(b) {
@@ -187,7 +203,7 @@ pub fn nb_node_dtype(node: i64) -> i64 {
     // source contains no float literals, so every binop here recurses to INT and
     // this branch never fires during self-compile.
     if k == ast_binop() {
-        if nb_fp_opsel(ast_aux(node)) >= 0 {
+        if nb_fp_is_arith(ast_aux(node)) == 1 {
             if nb_node_dtype(ast_child0(node)) == nb_dtype_float() {
                 if nb_node_dtype(ast_child1(node)) == nb_dtype_float() {
                     return nb_dtype_float();
@@ -243,6 +259,17 @@ pub fn nb_fp_opsel(op: i64) -> i64 {
         return 3;
     }
     0 - 1
+}
+
+// 1 iff `op` gives an f64 of two f64: an SSE operator or `%` (nb_f64_rem.mind).
+pub fn nb_fp_is_arith(op: i64) -> i64 {
+    if op == op_mod() {
+        return 1;
+    }
+    if nb_fp_opsel(op) >= 0 {
+        return 1;
+    }
+    0
 }
 
 // A per-SSA dtype table: `n` i64 slots indexed by SSA id, all initialised to INT

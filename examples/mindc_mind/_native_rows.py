@@ -16,7 +16,7 @@ import sys
 import threading
 import time
 
-from _selfhost_sources import start_child
+from _selfhost_sources import compiler_library, self_mode_image, start_child
 from _stdlib_manifest import seed_blob
 
 # A fork in a sibling thread holds a copy of the write descriptor of a file that was just written until its child
@@ -125,7 +125,7 @@ def check_exec_retry(wd: pathlib.Path) -> int:
 _DATA = pathlib.Path(__file__).resolve().parent / "testdata"
 # table -> the least count of rows: names declared again with the other type (i64, f64) in every kind of block; the
 # integer type of a value (width and sign) in every form; the
-# scrutinee of a match, which runs one time, and the type of its value inside of an expression; the cast of a u64 to f64; programs that need
+# scrutinee of a match, which runs one time, and the type of its value inside of an expression; the cast of a u64 to f64 and of an f64 to a narrow integer; programs that need
 # two of these at once; `/` and `%` at every signed width, native only, and of numbers that the parser makes;
 # a constant whose name a loop, a let, a match arm or a parameter takes;
 # the operand of a unary `-` or `!`;
@@ -141,17 +141,20 @@ _DATA = pathlib.Path(__file__).resolve().parent / "testdata"
 # a `continue`, `break` or `return` inside of a value, in each place of a value;
 # the order of an index, a store, a record literal and the head of a match;
 # the payload name of an enum, a call of a value, a loop exit with no loop round it, a loop in the place of a value, and a file that is cut;
-# an i64 constant with an expression as its value;
-# a `let` inside a range `for` over an outer name or over the counter.
+# an i64 constant with an expression as its value, and a constant list;
+# a `let` inside a range `for` over an outer name or over the counter;
+# system calls in the place of the C functions that std declares; a `return` with no value;
+# an array of a `let` in the frame of its function, and one that something keeps.
 VALUE_TABLES = {"native_names/ROWS": 365, "native_names/WIDTHS": 166, "native_names/TYPES": 298,
-                "native_match_head/ROWS": 122, "native_match_head/WIDTHS": 349, "native_u64_f64/ROWS": 30, "native_crossed/ROWS": 61, "native_div/ROWS": 226, "native_div/NARROW": 204, "native_div/PLACE": 128,
+                "native_match_head/ROWS": 122, "native_match_head/WIDTHS": 349, "native_u64_f64/ROWS": 30, "native_f64_narrow/ROWS": 108, "native_const_list/ROWS": 48, "native_crossed/ROWS": 61, "native_div/ROWS": 226, "native_div/NARROW": 204, "native_div/PLACE": 128,
                 "native_loop_const/ROWS": 216, "native_loop_const/MODULES": 124, "native_loop_const/PAIRS": 130, "native_loop_const/LET": 30,
                 "native_unary/ROWS": 58, "native_form_end/ROWS": 61, "native_std_trim/ROWS": 19,
                 "native_let_head/ROWS": 24, "native_array_count/ROWS": 22, "native_line_end/ROWS": 56, "native_type_store/ROWS": 54, "native_guards/ROWS": 6, "native_std_range/ROWS": 54,
                 "native_unfinished/ROWS": 79, "native_numbers/ROWS": 339, "native_numbers/PARTS": 91,
                 "native_forms/EXITS": 234, "native_forms/ORDER": 59, "native_forms/NAMES": 165,
-                "native_const_expr/ROWS": 77, "native_for_scope/ROWS": 10}
-_LIST_TEXT = pathlib.Path(__file__).with_name("nb_list_text.mind")
+                "native_const_expr/ROWS": 77, "native_for_scope/ROWS": 10, "native_sys_rows/ROWS": 23, "native_return/ROWS": 22, "native_frame_array/ROWS": 37}
+# The parts that hold MIND text in words -> the prefix of their functions.
+_LIST_TEXT = {pathlib.Path(__file__).with_name("nb_list_text.mind"): "nbgl", pathlib.Path(__file__).with_name("nb_sum_text.mind"): "nbsm"}
 
 
 def rows_of(table: str) -> list[list[str]]:
@@ -224,28 +227,27 @@ def name_rows() -> list[list[str]]:
                    ["reach.chain", "7", fn + many(20000) + "return x19999 - 19993;" + end]]
 
 
-def list_text(source: str) -> str:
-    """nb_list_text.mind with the words of its `//|` lines: 8 bytes in each word, the first lowest, 48 words in a function."""
+def list_text(source: str, fn: str) -> str:
+    """nb_list_text.mind or nb_sum_text.mind with the words of its `//|` lines: 8 bytes in each word, the first lowest, 48 words in a function."""
     text = "".join(line[4:] + "\n" for line in source.split("\n") if line.startswith("//| "))
-    # The last line ends the text as nb_list_tok.mind reads it.
-    if len(text) % 8 or not text.endswith("// 0 = __mind_list_len( __mind_list_get(\n"):
-        raise ValueError("the list text has no whole number of words, or another last line")
+    # The last line ends the list text as nb_list_tok.mind reads it.
+    if len(text) % 8 or (fn == "nbgl" and not text.endswith("// 0 = __mind_list_len( __mind_list_get(\n")):
+        raise ValueError(f"the text of {fn} has {len(text)} bytes, no whole number of words, or another last line")
     words = [struct.unpack("<q", text[i:i + 8].encode())[0] for i in range(0, len(text), 8)]
-    out = f"\n// The length of the text in bytes.\npub fn nbgl_text_len() -> i64 {{\n    {len(text)}\n}}\n"
-    names = [f"nbgl_text_{i}" for i in range((len(words) + 47) // 48)]
+    out = f"\n// The length of the text in bytes.\npub fn {fn}_text_len() -> i64 {{\n    {len(text)}\n}}\n"
+    names = [f"{fn}_text_{i}" for i in range((len(words) + 47) // 48)]
     for i, name in enumerate(names):
         rows = "".join(f"    __mind_store_i64(p + {(48 * i + k) * 8}, {w});\n" for k, w in enumerate(words[48 * i:48 * i + 48]))
         out += f"\npub fn {name}(p: i64) -> i64 {{\n{rows}    0\n}}\n"
     calls = "".join(f"    let _{chr(97 + i)}: i64 = {name}(p);\n" for i, name in enumerate(names))
     head = source[:source.index("\n// The length of the text in bytes.")]
-    return head + out + f"\n// Write the text at p.\npub fn nbgl_text_put(p: i64) -> i64 {{\n{calls}    0\n}}\n"
+    return head + out + f"\n// Write the text at p.\npub fn {fn}_text_put(p: i64) -> i64 {{\n{calls}    0\n}}\n"
 
 
 def check_list_text() -> int:
-    source = _LIST_TEXT.read_text(encoding="utf-8")
-    bad = list_text(source) != source
-    print(f"  {'FAIL' if bad else 'PASS'}  the words of nb_list_text.mind are its text")
-    return int(bad)
+    bad = [path.name for path, fn in _LIST_TEXT.items() if list_text(source := path.read_text(encoding="utf-8"), fn) != source]
+    print(f"  {'FAIL' if bad else 'PASS'}  the words of nb_list_text.mind and nb_sum_text.mind are their text {bad or ''}")
+    return len(bad)
 
 
 def check_value_rows(st, wd) -> int:
@@ -258,6 +260,59 @@ def check_value_rows(st, wd) -> int:
         for name, want, got in bad:
             print(f"  FAIL  {table} {name}: {got} for {want}")
         print(f"  {'FAIL' if bad or len(rows) < least else 'PASS'}  {table}: {len(rows) - len(bad)} of {len(rows)} right")
+    return fails
+
+
+# The compiler of BLOCK.tsv: `frame_bl(N)` in a source is the node of a block of N bytes, made by the builder itself.
+_BLOCK_CALL = ("    let callee: i64 = ast_child0(call);\n    let lo: i64 = ast_span_lo(callee);\n", """
+    if ast_span_hi(callee) - lo == 8 {
+        if __mind_load_i64(buf + lo) == 7809909593045299814 {
+            let count: i64 = __mind_load_i64(ast_child1(call));
+            let own: i64 = nbfb_node(buf, lo, parse_int_span(buf, ast_span_lo(count), ast_span_hi(count), 0));
+            if own == 0 {
+                return 0;
+            }
+            return nbfb_slots(buf, own);
+        }
+    }
+""")
+# name -> (text, planted text, rows that have to turn red)
+BLOCK_FAULTS = {"distance": ("nb_slot_disp(first + n - 1)", "nb_slot_disp(first + n - 2)", {"side.by.side", "ssa.most"}),
+                "page touch": ("    if frame < nbfr_page() {\n", "    if frame > 0 {\n", {"deep.stop"})}
+
+
+def block_compiler(wd: pathlib.Path, name: str, *changes) -> pathlib.Path:
+    """A compiler that the committed seed makes from this tree with `changes`, each a text that stands one time and its new text."""
+    text = compiler_library().decode()
+    for old, new in changes:
+        if text.count(old) != 1:
+            raise ValueError(f"{name}: a planted text stands {text.count(old)} times")
+        text = text.replace(old, new)
+    blob, here = seed_blob(), pathlib.Path(__file__).resolve().parent
+    source = blob + text.encode() + b"\n" + (here / "selfhost_driver.mind").read_bytes()
+    seed = here / "testdata/selfhost_loop/stage1.elf"
+    image = self_mode_image(struct.pack("<qq", len(blob), len(source)) + source, seed)
+    r = start_child([str(seed)], image, capture_output=True, timeout=1200)
+    if r.returncode != 0 or r.stdout[:4] != b"\x7fELF":
+        raise RuntimeError(f"{name}: the seed made no compiler: {r.returncode} {r.stderr[-300:]!r}")
+    out = wd / f"block_{name.replace(' ', '_')}.elf"
+    out.write_bytes(r.stdout)
+    out.chmod(0o755)
+    return out
+
+
+def check_frame_block(wd) -> int:
+    """native_frame_array/BLOCK.tsv: each row has its status, and each compiler of BLOCK_FAULTS turns its rows red."""
+    spell = (_BLOCK_CALL[0], _BLOCK_CALL[0] + _BLOCK_CALL[1].lstrip("\n"))
+    rows = rows_of("native_frame_array/BLOCK")
+    wrong = lambda st: {name for name, want, src in rows if not row_right(want, value_row(st, wd, src))}  # noqa: E731
+    bad = wrong(block_compiler(wd, "right", spell))
+    print(f"  {'FAIL' if bad or len(rows) < 15 else 'PASS'}  native_frame_array/BLOCK: {len(rows) - len(bad)} of {len(rows)} right {sorted(bad)}")
+    fails = len(bad) + (len(rows) < 15)
+    for name, (old, new, red) in BLOCK_FAULTS.items():
+        got = wrong(block_compiler(wd, name, spell, (old, new)))
+        print(f"  {'PASS' if red <= got else 'FAIL'}  planted fault `{name}`: red {sorted(got)}")
+        fails += not red <= got
     return fails
 
 
@@ -300,4 +355,5 @@ def code_bytes(elf: pathlib.Path) -> bytes:
 
 
 if __name__ == "__main__" and sys.argv[1:] == ["--write-list-text"]:
-    _LIST_TEXT.write_text(list_text(_LIST_TEXT.read_text(encoding="utf-8")), encoding="utf-8")
+    for _path, _fn in _LIST_TEXT.items():
+        _path.write_text(list_text(_path.read_text(encoding="utf-8"), _fn), encoding="utf-8")

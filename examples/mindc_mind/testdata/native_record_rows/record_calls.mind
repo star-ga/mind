@@ -1,0 +1,83 @@
+// Records of whole numbers in a function, as parameters and as results. Each line is what the
+// MLIR route prints.
+struct Box { left: i64, top: i64, wide: i64, high: i64 }
+struct Pair { lo: i64, hi: i64 }
+
+fn area(b: Box) -> i64 {
+    return b.wide * b.high;
+}
+
+// A record between other arguments, and behind the six that stand in registers.
+fn mixed(a: i64, b: Box, c: i64, d: i64, p: Pair, e: i64, f: i64, q: Pair, g: i64) -> i64 {
+    return a + b.wide * 10 + c + d + p.lo * 100 + e + f + q.hi * 1000 + g;
+}
+
+fn order(a: i64, b: i64) -> Pair {
+    if a < b {
+        return Pair { lo: a, hi: b };
+    }
+    Pair { hi: a, lo: b }
+}
+
+// The write stands in the record of the caller.
+fn move_by(b: Box, dx: i64) -> i64 {
+    b.left = b.left + dx;
+    if b.left > 100 {
+        return 1;
+    }
+    b.top = b.left;
+    return 0;
+}
+
+// Gives one of the two records, not a copy of it.
+fn larger(a: Box, b: Box) -> Box {
+    if area(a) > area(b) {
+        return a;
+    }
+    return b;
+}
+
+fn fresh(n: i64) -> i64 {
+    let mut sum: i64 = 0;
+    let mut i: i64 = 0;
+    while i < n {
+        let p: Pair = Pair { lo: i, hi: i + 1 };
+        p.lo = p.lo + p.hi;
+        sum = sum + p.lo;
+        i = i + 1;
+    }
+    return sum;
+}
+
+fn main() -> i64 {
+    let a = Box { left: 1, top: 2, wide: 3, high: 4 };
+    let b = Box { high: 6, wide: 5, top: 8, left: 7 };
+    print(a.left);
+    print(b.left);
+    print(b.high);
+    print(area(b));
+    print(mixed(1, a, 2, 3, Pair { lo: 4, hi: 5 }, 6, 7, order(9, 8), 5));
+    let p: Pair = order(9, 3);
+    print(p.lo);
+    print(p.hi);
+    print(order(5, 6).hi);
+    print(move_by(a, 10));
+    print(a.left);
+    print(a.top);
+    print(move_by(a, 200));
+    print(a.left);
+    print(a.top);
+    // Two names of one record, and a name that gets another record.
+    let c = larger(a, b);
+    c.high = 60;
+    print(b.high);
+    let mut d = c;
+    d.wide = 50;
+    print(c.wide);
+    d = Box { left: 0, top: 0, wide: 1, high: 1 };
+    d.wide = 9;
+    print(c.wide);
+    print(d.wide);
+    print(fresh(1000));
+    return 0;
+}

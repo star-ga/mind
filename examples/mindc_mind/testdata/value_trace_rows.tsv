@@ -284,8 +284,6 @@ neg_i32	6728ab042363ca990514e94d315cf018c84d2f0b01c6c0f7ba7b7efe9a2bd6b1	fn f(a:
 f_parneg	d19d4faf12c69d4c98d68ca40fc884b6a3f79fa19aee64d60571849f539c9273	fn main() -> i64 { let a: f64 = 4.0; let u = [(-4.0), 1.0]; return u[0] as i64; }
 # Two operands of other sizes, by what gives the type: a parameter, a `let`, a cast, a call, a constant or a variant.
 par_par_cast	0b3a7ec2b8d0d393ce41afb4c6ce8bd677453a12a64212fed3c9c3bf957916b1	const K: i32 = 7; fn h() -> i32 { return 3; } fn w(x: i32) -> i64 { return x as i64; } fn v(x: i64) -> i64 { return x; } fn f(p: i32, m: i64) -> i64 { return (p + p) as i64; } fn main() -> i64 { return f(3, 4); }
-let_let_cast	none	const K: i32 = 7; fn h() -> i32 { return 3; } fn w(x: i32) -> i64 { return x as i64; } fn v(x: i64) -> i64 { return x; } fn f(p: i32, m: i64) -> i64 { let a: i32 = p; return (a + a) as i64; } fn main() -> i64 { return f(3, 4); }
-cast_lit_let32	none	const K: i32 = 7; fn h() -> i32 { return 3; } fn w(x: i32) -> i64 { return x as i64; } fn v(x: i64) -> i64 { return x; } fn f(p: i32, m: i64) -> i64 { let x: i32 = (m as i32) + 5; return x as i64; } fn main() -> i64 { return f(3, 4); }
 par_lit_arg32	93641f06fcf3e22dc0e063003c5652012412f4573b2469f772076113b874cb5a	const K: i32 = 7; fn h() -> i32 { return 3; } fn w(x: i32) -> i64 { return x as i64; } fn v(x: i64) -> i64 { return x; } fn f(p: i32, m: i64) -> i64 { return w(p + 5); } fn main() -> i64 { return f(3, 4); }
 call_const_ret	none	const K: i32 = 7; fn h() -> i32 { return 3; } fn w(x: i32) -> i64 { return x as i64; } fn v(x: i64) -> i64 { return x; } fn f(p: i32, m: i64) -> i64 { return h() + K; } fn main() -> i64 { return f(3, 4); }
 call_lit_ret	5516ea8c02f90d56ab100f15f36956b691e58d577e9473f0d01737b7b088d902	const K: i32 = 7; fn h() -> i32 { return 3; } fn w(x: i32) -> i64 { return x as i64; } fn v(x: i64) -> i64 { return x; } fn f(p: i32, m: i64) -> i64 { return h() + 5; } fn main() -> i64 { return f(3, 4); }
@@ -298,3 +296,5 @@ e2	dadb8917b74c6e227b0a00054f0ca03cb81cd4a213bc1f4067ed291fc62af836	enum C { A, 
 e11	none	enum C { A, B } fn main() -> i64 { let a: u8 = 3; let b: i32 = 4; return (a + b) as i64; }
 e10	02359a4b2c4f6439005ac8e537fc2ffd0255384f18335de15380d38ee373cf5b	enum C { A, B } fn main() -> i64 { let a: i32 = 3; let b: i64 = 4; return (a + b) as i64; }
 cs15	0d10b53cce88c7cffb4e71f8f806c6e2f2bd152747a1e9bb3017fc3dcafc3052	fn g(x: u8) -> u8 { return x; } fn main() -> i64 { let a: i64 = 1; let k: u8 = 3; return a + g(k); }
+const_32_beside_8	944f098cf5bc108667a3c23ab39e702a5e385e7d162fcbdacad8aa8400a0c9ed	const A: u8 = 100; const C: i32 = 70000; fn main() -> i64 { (C - 69900) + (A - 50) }
+const_32_beside_16	none	const C: i32 = 70000; const H: i16 = 1; fn main() -> i64 { C + H }

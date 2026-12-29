@@ -216,9 +216,21 @@ fn the_level_of_the_optimizer_is_a_part_of_the_note() {
     for end in ["\n", "\r\n"] {
         let full = format!("{line}{end}{USER}");
         assert_eq!(at_level([7; 32], full.as_bytes(), true), bound, "{full:?}");
-        assert_eq!(at_level([7; 32], full.as_bytes(), false), [7; 32], "no mark");
+        assert_eq!(
+            at_level([7; 32], full.as_bytes(), false),
+            [7; 32],
+            "no mark"
+        );
     }
-    for other in [USER.to_string(), format!("// a\n{line}\n{USER}"), format!("{line}x\n{USER}")] {
-        assert_eq!(at_level([7; 32], other.as_bytes(), true), [7; 32], "{other:?}");
+    for other in [
+        USER.to_string(),
+        format!("// a\n{line}\n{USER}"),
+        format!("{line}x\n{USER}"),
+    ] {
+        assert_eq!(
+            at_level([7; 32], other.as_bytes(), true),
+            [7; 32],
+            "{other:?}"
+        );
     }
 }

@@ -1,0 +1,25 @@
+// FIRES, and the inner range is empty (y1 = y0, y1 below y0) or has one row.
+fn sum(at: i64, n: i64) -> i64 {
+    let mut s = 1469598103934665603;
+    for i in 0..n { s = (s ^ (__mind_load_i8(at + i) & 255)) * 1099511628211; }
+    return s;
+}
+fn run(at: i64, w: i64, lo: i64, hi: i64, size: i64) -> i64 {
+    let mut n = 0;
+    for x in 0..w {
+        for y in lo..hi {
+            let v = (((y - 3) as f64) * 640.0 / (size as f64)) as i64;
+            __mind_store_i8(at + y * w + x, v + x); n = n * 3 + v;
+        }
+        n = n + 1;
+    }
+    return n;
+}
+fn main() -> i64 {
+    let at = __mind_alloc(20 * 30);
+    for k in 0..600 { __mind_store_i8(at + k, 0); }
+    let a = run(at, 20, 7, 7, 37); let b = run(at, 20, 9, 4, 37); let c = run(at, 20, 5, 6, 37); let d = run(at, 20, 5, 7, 0 - 37);
+    print(a, " ", b, " ", c, " ", d, "\n");
+    print(sum(at, 600), "\n");
+    return 0;
+}

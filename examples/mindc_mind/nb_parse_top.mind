@@ -242,7 +242,7 @@ pub fn parse(toks: Vec, buf: i64) -> i64 {
     let s: i64 = pr_node(res);
     let items_addr: i64 = ast_child0(s);
     let items_len: i64 = ast_aux(s);
-    let lists: i64 = nbgl_pass(buf, items_addr, items_len);
+    let lists: i64 = nbgl_pass(named, buf, items_addr, items_len);
     if lists != 0 {
         let _lr: i64 = cn_untaken_put(named, lists);
     }

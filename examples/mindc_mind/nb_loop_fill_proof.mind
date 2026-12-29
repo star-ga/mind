@@ -1,0 +1,373 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Each store and each load of a filled loop against the test in front of it: the walk of the
+// second reading (nb_loop_fill_check.mind) that asks nb_loop_fill_ranges.mind. A node kind
+// or a call that the walk does not know makes the whole body illegal.
+// PART RULE: intrinsics and other parts only.
+
+import nb_ast;
+import nb_loop_fill_node;
+import nb_loop_fill_ranges;
+import nb_opt_licm_scan;
+
+// The record vx: 0 text block, 1 buffer (the tx of nb_loop_fill_node.mind), 2 the loop as
+// written, 3 the `let`s of the test (list), 4 the condition of the test, 5 m, 6 the counter,
+// 7 1 when a load that runs in each round shows the key, 8 the statements in front (list),
+// 9 1 in S, 0 in the rest of the body.
+pub fn nbfv_at(vx: i64, k: i64) -> i64 {
+    __mind_load_i64(vx + k * 8)
+}
+
+pub fn nbfv_h(vx: i64, i: i64) -> i64 {
+    nbfn_name(vx, i)
+}
+
+// The number of a hidden name, or -1.
+pub fn nbfv_hidden(buf: i64, leaf: i64) -> i64 {
+    if nblc_f(leaf, 0) != 2 {
+        return 0 - 1;
+    }
+    if nblc_f(leaf, 2) - nblc_f(leaf, 1) != 2 {
+        return 0 - 1;
+    }
+    if nblc_byte(buf, nblc_f(leaf, 1)) != 1 {
+        return 0 - 1;
+    }
+    nblc_byte(buf, nblc_f(leaf, 1) + 1) - 33
+}
+
+// ---- the condition of the test ----
+// 1 iff the tree `want` is one part of the `&` tree c.
+pub fn nbfv_holds(buf: i64, c: i64, want: i64) -> i64 {
+    if nbfp_eq(buf, c, want) == 1 {
+        return 1;
+    }
+    if nblc_f(c, 0) != 3 {
+        return 0;
+    }
+    if nblc_f(c, 6) != 11 {
+        return 0;
+    }
+    nbfv_holds(buf, nblc_f(c, 3), want) | nbfv_holds(buf, nblc_f(c, 4), want)
+}
+
+// 1 iff e is `x + g` with a number g <= most, for the hidden name x.
+pub fn nbfv_beside(buf: i64, e: i64, x: i64, most: i64) -> i64 {
+    if nblc_f(e, 0) != 3 {
+        return 0;
+    }
+    if nblc_f(e, 6) != 1 {
+        return 0;
+    }
+    if nbfv_hidden(buf, nblc_f(e, 3)) != x {
+        return 0;
+    }
+    if nblc_f(nblc_f(e, 4), 0) != 1 {
+        return 0;
+    }
+    let g: i64 = nbfn_lit(buf, nblc_f(e, 4));
+    if g > most {
+        return 0;
+    }
+    if g < 0 - 4294967296 {
+        return 0;
+    }
+    if g > 4294967296 {
+        return 0;
+    }
+    1
+}
+
+// 1 iff e is `x <= y + g` with g <= most.
+pub fn nbfv_below(buf: i64, e: i64, x: i64, y: i64, most: i64) -> i64 {
+    if nblc_f(e, 0) != 3 {
+        return 0;
+    }
+    if nblc_f(e, 6) != 8 {
+        return 0;
+    }
+    if nbfv_hidden(buf, nblc_f(e, 3)) != x {
+        return 0;
+    }
+    nbfv_beside(buf, nblc_f(e, 4), y, most)
+}
+
+// 1 iff c has a part that keeps store row i (its bytes from low + slo to high + shi) and
+// load row j (its bytes from b + llo to b + lhi) apart.
+pub fn nbfv_apart(buf: i64, c: i64, i: i64, slo: i64, shi: i64, j: i64, llo: i64, lhi: i64) -> i64 {
+    if nblc_f(c, 0) != 3 {
+        return 0;
+    }
+    if nblc_f(c, 6) == 11 {
+        return nbfv_apart(buf, nblc_f(c, 3), i, slo, shi, j, llo, lhi) | nbfv_apart(buf, nblc_f(c, 4), i, slo, shi, j, llo, lhi);
+    }
+    if nblc_f(c, 6) != 12 {
+        return 0;
+    }
+    let under: i64 = nbfv_below(buf, nblc_f(c, 3), 20 + i * 5, 56 + j, llo - shi);
+    under * nbfv_below(buf, nblc_f(c, 4), 56 + j, 19 + i * 5, slo - lhi)
+}
+
+pub fn nbfv_inside(vx: i64, x: i64) -> i64 {
+    let buf: i64 = nbfv_at(vx, 1);
+    let c: i64 = nbfv_at(vx, 4);
+    let lo: i64 = nbfv_holds(buf, c, nbfn_bin(9, nbfv_h(vx, x), nbfn_int(0)));
+    lo * nbfv_holds(buf, c, nbfn_bin(5, nbfv_h(vx, x), nbfn_int(4611686018427387904)))
+}
+
+// ---- the rows of the test ----
+pub fn nbfv_value(vx: i64, x: i64) -> i64 {
+    let h: i64 = nbfv_h(vx, x);
+    nbfp_value(nbfv_at(vx, 1), nbfv_at(vx, 3), 0, nblc_f(h, 1), nblc_f(h, 2))
+}
+
+pub fn nbfv_pick(vx: i64, op: i64, a: i64, e: i64) -> i64 {
+    nbfn_if(nbfn_bin(op, nbfv_h(vx, a), nbfv_h(vx, e)), nbfn_one(nbfv_h(vx, a)), nbfn_one(nbfv_h(vx, e)))
+}
+
+// 1 iff store row i has its end, its low and its high in the one form that covers all rows,
+// and the test bounds its address and its step.
+pub fn nbfv_row_ok(vx: i64, i: i64) -> i64 {
+    let buf: i64 = nbfv_at(vx, 1);
+    let a: i64 = 16 + i * 5;
+    let last: i64 = nbfn_bin(2, nbfv_h(vx, 3), nbfn_int(1));
+    let end: i64 = nbfn_bin(1, nbfv_h(vx, a), nbfn_bin(3, nbfv_h(vx, a + 1), last));
+    if nbfp_eq(buf, nbfv_value(vx, a + 2), end) == 0 {
+        return 0;
+    }
+    if nbfp_eq(buf, nbfv_value(vx, a + 3), nbfv_pick(vx, 5, a, a + 2)) == 0 {
+        return 0;
+    }
+    if nbfp_eq(buf, nbfv_value(vx, a + 4), nbfv_pick(vx, 6, a, a + 2)) == 0 {
+        return 0;
+    }
+    let up: i64 = nbfv_holds(buf, nbfv_at(vx, 4), nbfn_bin(5, nbfv_h(vx, a + 1), nbfn_int(2147483648)));
+    let down: i64 = nbfv_holds(buf, nbfv_at(vx, 4), nbfn_bin(6, nbfv_h(vx, a + 1), nbfn_int(0 - 2147483648)));
+    up * down * nbfv_inside(vx, a)
+}
+
+// The numbers that a store or a load has against a row: [row, low, high, the same for the
+// next row that fits, or 0]. Rows can differ by a number only, so one access can fit several.
+pub fn nbfv_fit(row: i64, lo: i64, hi: i64, next: i64) -> i64 {
+    let f: i64 = __mind_alloc(32);
+    __mind_store_i64(f + 24, next);
+    __mind_store_i64(f, row);
+    __mind_store_i64(f + 8, lo);
+    __mind_store_i64(f + 16, hi);
+    f
+}
+
+pub fn nbfv_store_row(vx: i64, p: i64, bytes: i64, i: i64) -> i64 {
+    if i >= 8 {
+        return 0;
+    }
+    let buf: i64 = nbfv_at(vx, 1);
+    let va: i64 = nbfv_value(vx, 16 + i * 5);
+    let vs: i64 = nbfv_value(vx, 17 + i * 5);
+    if va * vs == 0 {
+        return 0;
+    }
+    let d: i64 = nbfp_sum(buf, p, nbfp_read(buf, nbfv_at(vx, 3), va), 0 - 1);
+    if nbfp_is_number(d, 0) == 0 {
+        return nbfv_store_row(vx, p, bytes, i + 1);
+    }
+    let g: i64 = nbfp_sum(buf, nbfp_gain(buf, p, nbfv_at(vx, 6)), nbfp_read(buf, nbfv_at(vx, 3), vs), 0 - 1);
+    let more: i64 = nbfv_store_row(vx, p, bytes, i + 1);
+    if nbfp_is_number(g, 0) == 0 {
+        return more;
+    }
+    if nbfp_number(g) != 0 {
+        return more;
+    }
+    if nbfv_row_ok(vx, i) == 0 {
+        return more;
+    }
+    nbfv_fit(i, nbfp_number(d), nbfp_number(d) + bytes, more)
+}
+
+pub fn nbfv_load_row(vx: i64, r: i64, c: i64, bytes: i64, j: i64) -> i64 {
+    if j >= 8 {
+        return 0;
+    }
+    let buf: i64 = nbfv_at(vx, 1);
+    let vb: i64 = nbfv_value(vx, 56 + j);
+    if vb == 0 {
+        return 0;
+    }
+    let d: i64 = nbfp_sum(buf, r, nbfp_read(buf, nbfv_at(vx, 3), vb), 0 - 1);
+    if nbfp_is_number(d, 0) == 0 {
+        return nbfv_load_row(vx, r, c, bytes, j + 1);
+    }
+    let more: i64 = nbfv_load_row(vx, r, c, bytes, j + 1);
+    if nbfv_inside(vx, 56 + j) == 0 {
+        return more;
+    }
+    let far: i64 = c * nbfv_at(vx, 5);
+    let lo: i64 = nbfp_number(d) + if far < 0 {
+        far
+    } else {
+        0
+    };
+    let hi: i64 = nbfp_number(d) + bytes + if far > 0 {
+        far
+    } else {
+        0
+    };
+    nbfv_fit(j, lo, hi, more)
+}
+
+// ---- the walk ----
+// fits = a list that takes the row of each load (S) or each store (the rest).
+pub fn nbfv_load(vx: i64, a: i64, bytes: i64, under: i64, fits: i64) -> i64 {
+    let buf: i64 = nbfv_at(vx, 1);
+    let k: i64 = nbfv_h(vx, 2);
+    let p: i64 = nbfp_read(buf, nbfv_at(vx, 8), a);
+    let g: i64 = nbfp_gain(buf, p, k);
+    if nbfp_is_number(g, 0) == 0 {
+        return 0;
+    }
+    let c: i64 = nbfp_number(g);
+    if c > 1048576 {
+        return 0;
+    }
+    if c < 0 - 1048576 {
+        return 0;
+    }
+    let one: i64 = nbfp_product(1);
+    __mind_store_i64(one + 8, 1);
+    __mind_store_i64(one + 16, k);
+    let base: i64 = nbfp_sum(buf, p, nbfp_put(buf, nbfp_new(), one, 0), 0 - c);
+    let f: i64 = nbfv_load_row(vx, base, c, bytes, 0);
+    if f == 0 {
+        return 0;
+    }
+    // 64 bytes: one cache line (see the guard in the head of nb_loop_fill.mind).
+    if c * c >= 4096 {
+        __mind_store_i64(vx + 56, nbfv_at(vx, 7) | (1 - under))
+    }
+    nbfv_take(fits, f)
+}
+
+pub fn nbfv_store(vx: i64, a: i64, bytes: i64, fits: i64) -> i64 {
+    let p: i64 = nbfp_read(nbfv_at(vx, 1), nbfv_at(vx, 8), a);
+    if __mind_load_i64(p) == 0 {
+        return 0;
+    }
+    let f: i64 = nbfv_store_row(vx, p, bytes, 0);
+    if f == 0 {
+        return 0;
+    }
+    nbfv_take(fits, f)
+}
+
+pub fn nbfv_take(fits: i64, f: i64) -> i64 {
+    if nbfn_len(fits) >= __mind_load_i64(fits) {
+        return 0;
+    }
+    let _a: i64 = nbfn_add(fits, f);
+    1
+}
+
+pub fn nbfv_list(vx: i64, a: i64, n: i64, under: i64, fits: i64) -> i64 {
+    let mut ok: i64 = 1;
+    let mut i: i64 = 0;
+    while i < n {
+        ok = ok * nbfv_walk(vx, __mind_load_i64(a + i * 8), under, fits);
+        i = i + 1;
+    }
+    ok
+}
+
+// 1 iff each load (in S) or store (in the rest) below node has a row, and nothing stands
+// there that the rule does not know.
+pub fn nbfv_walk(vx: i64, node: i64, under: i64, fits: i64) -> i64 {
+    if node == 0 {
+        return 1;
+    }
+    let k: i64 = nblc_f(node, 0);
+    if (k - 1) * (k - 2) * (k - 24) == 0 {
+        return 1;
+    }
+    if (k - 12) * (k - 14) * (k - 15) * (k - 25) == 0 {
+        return nbfv_walk(vx, nblc_f(node, 3), under, fits);
+    }
+    if k == 3 {
+        return nbfv_walk(vx, nblc_f(node, 3), under, fits) * nbfv_walk(vx, nblc_f(node, 4), under, fits);
+    }
+    if (k - 6) * (k - 21) == 0 {
+        return nbfv_walk(vx, nblc_f(node, 5), under, fits);
+    }
+    if k == 10 {
+        return nbfv_list(vx, nblc_f(node, 3), nblc_f(node, 6), under, fits);
+    }
+    if k == 16 {
+        let arms: i64 = nbfv_walk(vx, nblc_f(node, 4), 1, fits) * nbfv_walk(vx, nblc_f(node, 5), 1, fits);
+        return arms * nbfv_walk(vx, nblc_f(node, 3), under, fits);
+    }
+    if k != 4 {
+        return 0;
+    }
+    let c: i64 = nbfn_call_class(nbfv_at(vx, 1), node);
+    if c == 0 {
+        return 0;
+    }
+    let below: i64 = nbfv_list(vx, nblc_f(node, 4), nblc_f(node, 6), under, fits);
+    if c < 9 {
+        if nbfv_at(vx, 9) == 1 {
+            return below * nbfv_load(vx, nbfn_arg(node, 0), c, under, fits);
+        }
+        return below;
+    }
+    if c > 31 {
+        return below;
+    }
+    if nbfv_at(vx, 9) == 1 {
+        return 0;
+    }
+    below * nbfv_store(vx, nbfn_arg(node, 0), c - 16, fits)
+}
+
+// 1 iff the test keeps one row of the store s apart from one row of the load l: each row that
+// fits is the whole range of the access, so one such pair is enough.
+pub fn nbfv_pair(vx: i64, s: i64, l: i64) -> i64 {
+    if l == 0 {
+        return 0;
+    }
+    if nbfv_apart(nbfv_at(vx, 1), nbfv_at(vx, 4), nblc_f(s, 0), nblc_f(s, 1), nblc_f(s, 2), nblc_f(l, 0), nblc_f(l, 1), nblc_f(l, 2)) == 1 {
+        return 1;
+    }
+    nbfv_pair(vx, s, nblc_f(l, 3))
+}
+
+pub fn nbfv_some_pair(vx: i64, s: i64, l: i64) -> i64 {
+    if s == 0 {
+        return 0;
+    }
+    if nbfv_pair(vx, s, l) == 1 {
+        return 1;
+    }
+    nbfv_some_pair(vx, nblc_f(s, 3), l)
+}
+
+// 1 iff the test keeps the store s apart from each load of the list.
+pub fn nbfv_loads_apart(vx: i64, s: i64, loads: i64, j: i64) -> i64 {
+    if j >= nbfn_len(loads) {
+        return 1;
+    }
+    if nbfv_some_pair(vx, s, nbfn_at(loads, j)) == 0 {
+        return 0;
+    }
+    nbfv_loads_apart(vx, s, loads, j + 1)
+}
+
+pub fn nbfv_all_apart(vx: i64, stores: i64, loads: i64, i: i64) -> i64 {
+    if i >= nbfn_len(stores) {
+        return 1;
+    }
+    if nbfv_loads_apart(vx, nbfn_at(stores, i), loads, 0) == 0 {
+        return 0;
+    }
+    nbfv_all_apart(vx, stores, loads, i + 1)
+}

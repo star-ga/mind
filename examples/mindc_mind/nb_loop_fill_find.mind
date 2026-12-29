@@ -1,0 +1,399 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The finder of the loop fill rule (nb_loop_fill.mind): it reads one innermost range loop
+// and fills the record that the rewrite takes. It decides from the form alone. No name, no
+// size and no number of a program stands here.
+//
+// The record (nbff_w reads word k):
+//   0 the loop W    1 the key node K    2 m
+//   3 S: a list with one entry for each statement of the body: 0 not a member, else 1, 2, 3
+//        (nbfq_value), and + 8 for a check that only ends the program
+//   4 OUT: a list of pairs (statement, 1 whole number or 2 f64)
+//   5 the stores of the body: triples (address, bytes, statement)
+//   6 the loads of S: triples (address, bytes, statement)
+//   7 the counter leaf  8 the bound  9 the first and 10 the last member
+//  11 the context of nb_loop_fill_forms.mind
+// The answer is 0 with a full record, else the number of the reason (nbff_reason_text in
+// the check driver has the words).
+// PART RULE: intrinsics and other parts only.
+
+import nb_ast;
+import nb_loop_fill_body;
+import nb_loop_fill_forms;
+import nb_loop_fill_node;
+import nb_loop_fill_value;
+import nb_opt_licm_facts;
+import nb_walk_ask;
+
+pub fn nbff_w(r: i64, k: i64) -> i64 {
+    __mind_load_i64(r + k * 8)
+}
+
+pub fn nbff_put(r: i64, k: i64, v: i64) -> i64 {
+    __mind_store_i64(r + k * 8, v);
+    0
+}
+
+// ---- the range: `while C < BND { .. ; C = C + 1 }` with a counter that the parser made ----
+// The row test (nb_loop_test.mind) writes word 6 of a loop, the parser leaves it 0: 1 is the
+// loop that it makes from a range, 2 the loop as written that stands behind that one. The
+// second has no row left in the usual case, so a table there would only cost bytes.
+pub fn nbff_made(buf: i64, w: i64, c: i64) -> i64 {
+    if ast_aux(w) != 0 {
+        return nbft_both(ast_aux(w), 1);
+    }
+    if span_is_for_counter(buf, ast_span_lo(c), ast_span_hi(c)) == 1 {
+        return 1;
+    }
+    nbl_named(buf, ast_child2(w), ast_span_lo(c), ast_span_hi(c))
+}
+
+// 1 iff s is `C = C + 1`.
+pub fn nbff_steps(buf: i64, s: i64, c: i64) -> i64 {
+    if ast_kind(s) != ast_assign() {
+        return 0;
+    }
+    if nbl_named(buf, ast_child0(s), ast_span_lo(c), ast_span_hi(c)) == 0 {
+        return 0;
+    }
+    let v: i64 = ast_child2(s);
+    if ast_kind(v) != ast_binop() {
+        return 0;
+    }
+    if ast_aux(v) != op_add() {
+        return 0;
+    }
+    let l: i64 = ast_child0(v);
+    if ast_kind(l) != ast_ident() {
+        return 0;
+    }
+    if ast_kind(ast_child1(v)) != ast_int_lit() {
+        return 0;
+    }
+    if nbfn_lit(buf, ast_child1(v)) != 1 {
+        return 0;
+    }
+    nbl_named(buf, l, ast_span_lo(c), ast_span_hi(c)) * nbfm_wide(v)
+}
+
+// Fill the words 0, 7 and 8. 1 iff w is a range.
+pub fn nbff_range(r: i64, buf: i64, w: i64) -> i64 {
+    let cond: i64 = ast_child0(w);
+    let body: i64 = ast_child1(w);
+    if ast_kind(cond) != ast_binop() {
+        return 0;
+    }
+    if ast_aux(cond) != op_lt() {
+        return 0;
+    }
+    let c: i64 = ast_child0(cond);
+    let bnd: i64 = ast_child1(cond);
+    if ast_kind(c) != ast_ident() {
+        return 0;
+    }
+    if ast_kind(body) != ast_block() {
+        return 0;
+    }
+    if ast_aux(body) < 2 {
+        return 0;
+    }
+    if nbff_made(buf, w, c) == 0 {
+        return 0;
+    }
+    let last: i64 = __mind_load_i64(ast_child0(body) + (ast_aux(body) - 1) * 8);
+    if nbff_steps(buf, last, c) == 0 {
+        return 0;
+    }
+    if nbfm_wide(c) * nbfm_wide(bnd) == 0 {
+        return 0;
+    }
+    let _w: i64 = nbff_put(r, 0, w);
+    let _c: i64 = nbff_put(r, 7, c);
+    let _b: i64 = nbff_put(r, 8, bnd);
+    1
+}
+
+// 1 iff the bound is a literal or a name that the loop leaves alone, and the counter has
+// one assignment (its step) and no `let` in the loop.
+pub fn nbff_range_fixed(r: i64) -> i64 {
+    let lx: i64 = nbff_w(r, 11);
+    let c: i64 = nbff_w(r, 7);
+    let bnd: i64 = nbff_w(r, 8);
+    if nbfm_count(lx, 1, ast_span_lo(c), ast_span_hi(c)) != 1 {
+        return 0;
+    }
+    if nbfm_count(lx, 2, ast_span_lo(c), ast_span_hi(c)) != 0 {
+        return 0;
+    }
+    if ast_kind(bnd) == ast_int_lit() {
+        return 1;
+    }
+    if ast_kind(bnd) != ast_ident() {
+        return 0;
+    }
+    if nbfm_bind(lx, bnd, nbfm_n(lx)) != 0 - 1 {
+        return 0;
+    }
+    1
+}
+
+// ---- S ----
+// The mark of statement i while the key is chosen.
+pub fn nbff_mark(lx: i64, s: i64, i: i64) -> i64 {
+    if ast_kind(s) == ast_let() {
+        let nm: i64 = ast_child0(s);
+        if nbfm_bind(lx, nm, nbfm_n(lx)) != i {
+            return 0;
+        }
+        if nbfm_reads(lx, nbfm_key(lx), nm) != 0 {
+            return 0;
+        }
+        return nbfq_value(lx, ast_child2(s), i);
+    }
+    if nbfq_is_stop(lx, s) == 1 {
+        let q: i64 = nbfq_value(lx, ast_child0(s), i);
+        if q == 3 {
+            return 3 + 8;
+        }
+    }
+    0
+}
+
+// 1 iff a member behind i reads the name that statement i binds.
+pub fn nbff_needed(lx: i64, marks: i64, i: i64, j: i64) -> i64 {
+    if j >= nbfn_len(marks) {
+        return 0;
+    }
+    if nbfn_at(marks, j) != 0 {
+        if nbfm_reads(lx, nbfm_stmt(lx, j), ast_child0(nbfm_stmt(lx, i))) != 0 {
+            return 1;
+        }
+    }
+    nbff_needed(lx, marks, i, j + 1)
+}
+
+// A member with no key in it (1) stays only for a member that reads it. From the end on.
+pub fn nbff_prune(lx: i64, marks: i64, i: i64) -> i64 {
+    if i < 0 {
+        return 0;
+    }
+    if nbfn_at(marks, i) == 1 {
+        if nbff_needed(lx, marks, i, i + 1) == 0 {
+            __mind_store_i64(marks + 16 + i * 8, 0)
+        }
+    }
+    nbff_prune(lx, marks, i - 1)
+}
+
+pub fn nbff_first(marks: i64, i: i64, step: i64) -> i64 {
+    if i < 0 {
+        return 0 - 1;
+    }
+    if i >= nbfn_len(marks) {
+        return 0 - 1;
+    }
+    if nbfn_at(marks, i) != 0 {
+        return i;
+    }
+    nbff_first(marks, i + step, step)
+}
+
+// Between the first and the last member stands only a pure `let` or assignment with no load.
+pub fn nbff_between(lx: i64, marks: i64, i: i64, l: i64) -> i64 {
+    if i > l {
+        return 1;
+    }
+    if nbfn_at(marks, i) == 0 {
+        let s: i64 = nbfm_stmt(lx, i);
+        if (ast_kind(s) - ast_let()) * (ast_kind(s) - ast_assign()) != 0 {
+            return 0;
+        }
+        if nbfq_total(lx, ast_child2(s), 0) == 0 {
+            return 0;
+        }
+    }
+    nbff_between(lx, marks, i + 1, l)
+}
+
+// ---- the key has one value from the first member to the last statement that holds it ----
+// 1 iff no statement of (i, l] that stands before a use of the key gives `leaf` a new value.
+pub fn nbff_leaf_stays(lx: i64, leaf: i64, i: i64, l: i64) -> i64 {
+    if i >= l {
+        return 1;
+    }
+    let s: i64 = nbfm_stmt(lx, i);
+    if nbl_acc_has(nbfm_buf(lx), nbl_facts(s), 3, ast_span_lo(leaf), ast_span_hi(leaf)) == 1 {
+        return 0;
+    }
+    nbff_leaf_stays(lx, leaf, i + 1, l)
+}
+
+pub fn nbff_last_key(lx: i64, marks: i64, i: i64) -> i64 {
+    if i < 0 {
+        return 0 - 1;
+    }
+    if nbfn_at(marks, i) != 0 {
+        if nbfq_holds_key(lx, nbfm_stmt(lx, i)) == 1 {
+            return i;
+        }
+    }
+    nbff_last_key(lx, marks, i - 1)
+}
+
+// 1 iff each name of the key expression e is bound outside of the loop or by one `let` in
+// front of statement f, and keeps its value up to statement l.
+pub fn nbff_key_stays(lx: i64, e: i64, f: i64, l: i64) -> i64 {
+    let k: i64 = ast_kind(e);
+    if k == ast_ident() {
+        let b: i64 = nbfm_bind(lx, e, f);
+        if b >= 0 - 1 {
+            return 1;
+        }
+        if nbfm_count(lx, 2, ast_span_lo(e), ast_span_hi(e)) != 0 {
+            return 0;
+        }
+        return nbff_leaf_stays(lx, e, f, l);
+    }
+    if k == ast_binop() {
+        return nbff_key_stays(lx, ast_child0(e), f, l) * nbff_key_stays(lx, ast_child1(e), f, l);
+    }
+    if k == ast_call() {
+        return nbff_key_stays(lx, nbfn_arg(e, 0), f, l);
+    }
+    if (k - ast_int_lit()) * (k - ast_float_lit()) == 0 {
+        return 1;
+    }
+    nbff_key_stays(lx, ast_child0(e), f, l)
+}
+
+// ---- OUT ----
+pub fn nbff_read_outside(lx: i64, marks: i64, i: i64, j: i64) -> i64 {
+    if j >= nbfn_len(marks) {
+        return 0;
+    }
+    if nbfn_at(marks, j) == 0 {
+        if nbfm_reads(lx, nbfm_stmt(lx, j), ast_child0(nbfm_stmt(lx, i))) != 0 {
+            return 1;
+        }
+    }
+    nbff_read_outside(lx, marks, i, j + 1)
+}
+
+// Add the members from i on that something outside of S reads. 0, or the reason 9 for a
+// value whose type is not known.
+pub fn nbff_outs(lx: i64, marks: i64, outs: i64, i: i64) -> i64 {
+    if i >= nbfn_len(marks) {
+        return 0;
+    }
+    let q: i64 = nbfn_at(marks, i);
+    if q * (q - 11) != 0 {
+        if nbff_read_outside(lx, marks, i, 0) == 1 {
+            let _q: i64 = nbfm_ask(lx);
+            let dt: i64 = nbft_let(lx, nbfm_stmt(lx, i), i);
+            if (dt - 1) * (dt - 2) != 0 {
+                return 9;
+            }
+            let _i: i64 = nbfn_add(outs, i);
+            let _d: i64 = nbfn_add(outs, dt);
+        }
+    }
+    nbff_outs(lx, marks, outs, i + 1)
+}
+
+// Choose the group of the key that lx holds. 0, or the reason.
+pub fn nbff_group(r: i64, lx: i64) -> i64 {
+    let n: i64 = nbfm_n(lx);
+    let marks: i64 = nbfm_marks(lx);
+    __mind_store_i64(marks + 8, 0);
+    let mut i: i64 = 0;
+    while i < n {
+        let _m: i64 = nbfn_add(marks, nbff_mark(lx, nbfm_stmt(lx, i), i));
+        i = i + 1;
+    }
+    let _p: i64 = nbff_prune(lx, marks, n - 1);
+    let f: i64 = nbff_first(marks, 0, 1);
+    if f < 0 {
+        return 3;
+    }
+    let l: i64 = nbff_first(marks, n - 1, 0 - 1);
+    if nbff_between(lx, marks, f, l) == 0 {
+        return 6;
+    }
+    if nbff_key_stays(lx, nbfm_key(lx), f, nbff_last_key(lx, marks, l)) == 0 {
+        return 10;
+    }
+    if nbfq_has_load(lx, nbfm_key(lx)) == 1 {
+        if nbfq_any_stop(marks, 0) == 1 {
+            return 10;
+        }
+    }
+    let loads: i64 = nbfn_list(nbfm_loads_cap() * 3);
+    let bad: i64 = nbfy_loads(lx, marks, loads, 0);
+    if bad != 0 {
+        return bad;
+    }
+    if nbfm_seen(lx) == 0 {
+        return 5;
+    }
+    let outs: i64 = nbfn_list(n * 2 + 2);
+    let ob: i64 = nbff_outs(lx, marks, outs, 0);
+    if ob != 0 {
+        return ob;
+    }
+    if nbfn_len(outs) == 0 {
+        return 9;
+    }
+    if nbfn_len(outs) > 16 {
+        return 11;
+    }
+    let _k: i64 = nbff_put(r, 1, nbfm_key(lx));
+    let _m2: i64 = nbff_put(r, 2, nbfm_mask(lx));
+    let _s: i64 = nbff_put(r, 3, marks);
+    let _o: i64 = nbff_put(r, 4, outs);
+    let _l: i64 = nbff_put(r, 6, loads);
+    let _f: i64 = nbff_put(r, 9, f);
+    nbff_put(r, 10, l)
+}
+
+// Try the masked keys of the body from number c on, at most 8 of them.
+pub fn nbff_keys(r: i64, lx: i64, c: i64, why: i64) -> i64 {
+    if c >= 8 {
+        return why;
+    }
+    if nbfq_nth_key(lx, c) == 0 {
+        return why;
+    }
+    let got: i64 = nbff_group(r, lx);
+    if got == 0 {
+        return 0;
+    }
+    nbff_keys(r, lx, c + 1, got)
+}
+
+// Fill r for the loop w of function fnn with the facts fnf. 0, or the reason.
+pub fn nbff_find(r: i64, buf: i64, fnn: i64, fnf: i64, w: i64) -> i64 {
+    if nbff_range(r, buf, w) == 0 {
+        return 1;
+    }
+    // The questions about a body compare each statement with each other one.
+    if ast_aux(ast_child1(w)) > 128 {
+        return 11;
+    }
+    let lx: i64 = nbfm_new(buf, w, fnn, fnf, nbff_w(r, 7));
+    let _x: i64 = nbff_put(r, 11, lx);
+    if nbfm_unknown(lx) == 1 {
+        return 2;
+    }
+    if nbff_range_fixed(r) == 0 {
+        return 1;
+    }
+    let stores: i64 = nbfn_list(nbfm_stores_cap() * 3);
+    let body: i64 = nbfy_body(lx, stores, 0);
+    if body != 0 {
+        return body;
+    }
+    let _s: i64 = nbff_put(r, 5, stores);
+    nbff_keys(r, lx, 0, 3)
+}

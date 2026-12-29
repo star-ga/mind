@@ -398,6 +398,7 @@ examples/mindc_mind/nb_value_width.mind
 examples/mindc_mind/nb_width_env.mind
 # Parts for constants, lists and signature records: a `while` or a list type is their first refused form.
 examples/mindc_mind/nb_const_zero.mind
+examples/mindc_mind/nb_list_rec.mind
 examples/mindc_mind/nb_list_type.mind
 examples/mindc_mind/nb_list_walk.mind
 examples/mindc_mind/nb_sig_alias.mind

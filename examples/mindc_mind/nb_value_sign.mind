@@ -60,19 +60,46 @@ pub fn vw_is_order(op: i64) -> i64 {
     0
 }
 
-// 1 when the machine form depends on a sign that the pass does not know: a `/` or `%`,
-// and an order or `>>` of a value with an unknown type.
+// 1 when the machine form depends on a sign that the pass does not know: an order or `>>` of
+// a value with an unknown type, and a `/` or `%` of two values that are not both signed. Two
+// literals have the type of their place, which is not known here.
 pub fn vw_sign_open(node: i64, op: i64) -> i64 {
-    if op == op_div() {
-        return 1;
-    }
-    if op == op_mod() {
-        return 1;
+    if (op - op_div()) * (op - op_mod()) == 0 {
+        if vw_join(vw_code_of(ast_child0(node)), vw_code_of(ast_child1(node))) == 0 {
+            return 1;
+        }
+        return 1 - vw_is_signed(ast_child0(node)) * vw_is_signed(ast_child1(node));
     }
     if vw_sign_code(node, op) == vw_unknown() {
         return 1;
     }
     0
+}
+
+// 1 when `node` and each value that it is made of has a known type that is not u64. The code
+// of the node alone does not say it: vw_join keeps an i64 beside a u64 or an unknown type.
+pub fn vw_is_signed(node: i64) -> i64 {
+    if node == 0 {
+        return 1;
+    }
+    let c: i64 = vw_code_of(node);
+    if (c - vw_unknown()) * (c - vw_u64()) == 0 {
+        return 0;
+    }
+    let k: i64 = ast_kind(node);
+    if k == ast_paren() {
+        return vw_is_signed(ast_child0(node));
+    }
+    if k == ast_neg() {
+        return vw_is_signed(ast_child0(node));
+    }
+    if k == ast_binop() {
+        return vw_is_signed(ast_child0(node)) * vw_is_signed(ast_child1(node));
+    }
+    if k == ast_if() {
+        return vw_is_signed(vw_tail_of(ast_child1(node))) * vw_is_signed(vw_tail_of(ast_child2(node)));
+    }
+    1
 }
 
 // What the conversion of an integer to f64 asks: 1 when the type of the value is not

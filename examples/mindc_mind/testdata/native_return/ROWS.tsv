@@ -1,0 +1,26 @@
+# A `return` with no value, native back end: in the middle of a function with no result, as its last statement, in a branch, a loop and a
+# match, with a `;`, in front of a `}` and at the end of a line. The status is that of `--backend mlir`. The rows `result`: the function has
+# a result, so a `return` with no value is refused. The rows `value`: a value behind the word, also on the next line, is still the result.
+# One row: id, exit status or key, program. Read by self_host_native_shadow_scope_smoke.py.
+middle	4	fn g(p: i64) { if p == 0 { return; } __mind_store_i64(p, 4); } fn main() -> i64 { let p = __mind_alloc(8); __mind_store_i64(p, 1); g(0); g(p); return __mind_load_i64(p); }
+last	4	fn g(p: i64) { __mind_store_i64(p, 4); return; } fn main() -> i64 { let p = __mind_alloc(8); g(p); return __mind_load_i64(p); }
+no.semicolon	4	fn g(p: i64) { if p == 0 { return } __mind_store_i64(p, 4); return } fn main() -> i64 { let p = __mind_alloc(8); g(0); g(p); return __mind_load_i64(p); }
+line.end	34	fn g(p: i64, n: i64) {\n    if n > 3 {\n        __mind_store_i64(p, n)\n        return\n    }\n    __mind_store_i64(p, n * 10)\n    return\n}\nfn main() -> i64 {\n    let p = __mind_alloc(8)\n    g(p, 4)\n    let a = __mind_load_i64(p)\n    g(p, 3)\n    return a + __mind_load_i64(p)\n}
+loops	182	fn find(p: i64, n: i64, k: i64) { for i in 0..n { if i * i > k { __mind_store_i64(p, i); return; } } __mind_store_i64(p, 99); } fn wh(p: i64, n: i64) { let mut i = 0; while i < n { i = i + 1; if i == 5 { return; } __mind_store_i64(p, i); } __mind_store_i64(p, 77); } fn main() -> i64 { let p = __mind_alloc(8); find(p, 10, 20); let a = __mind_load_i64(p); find(p, 3, 20); let b = __mind_load_i64(p); wh(p, 9); let c = __mind_load_i64(p); wh(p, 2); return a * 2 + b - c + __mind_load_i64(p); }
+entry	0	fn main() { print(3); if 2 > 1 { return; } print(4); }
+dead.code	4	fn g(p: i64) { __mind_store_i64(p, 4); return; __mind_store_i64(p, 5); } fn main() -> i64 { let p = __mind_alloc(8); g(p); return __mind_load_i64(p); }
+both.branches	46	fn g(p: i64, k: i64) { if k == 0 { __mind_store_i64(p, 4); return; } else { if k == 1 { return; } else { __mind_store_i64(p, 6); } } __mind_store_i64(p, __mind_load_i64(p) + 1); } fn h(p: i64, k: i64) { if k == 0 { return; } else { __mind_store_i64(p, 9); return; } } fn main() -> i64 { let p = __mind_alloc(8); __mind_store_i64(p, 1); g(p, 1); let a = __mind_load_i64(p); g(p, 0); let b = __mind_load_i64(p); g(p, 2); let c = __mind_load_i64(p); h(p, 0); let d = __mind_load_i64(p); h(p, 1); return a + b * 2 + c * 3 + d + __mind_load_i64(p); }
+recursion	55	fn sum(p: i64, n: i64) { if n == 0 { return; } __mind_store_i64(p, __mind_load_i64(p) + n); sum(p, n - 1); } fn main() -> i64 { let p = __mind_alloc(8); __mind_store_i64(p, 0); sum(p, 10); return __mind_load_i64(p); }
+alone	3	fn g() { return; } fn main() -> i64 { g(); return 3; }
+f64	17	fn g(p: i64, x: f64, y: f64) { let mut z = x; if x > y { z = y; } if z < 0.5 { return; } __mind_store_i64(p, (z * 10.0) as i64); } fn main() -> i64 { let p = __mind_alloc(8); __mind_store_i64(p, 2); g(p, 3.0, 0.1); let a = __mind_load_i64(p); g(p, 3.0, 1.5); return a + __mind_load_i64(p); }
+unit	4	fn g(p: i64) -> unit { if p == 0 { return; } __mind_store_i64(p, 4); } fn main() -> i64 { let p = __mind_alloc(8); g(p); return __mind_load_i64(p); }
+match	16	fn g(p: i64, k: i64) { match k { 0 => { return; }, 1 => { __mind_store_i64(p, 5); }, _ => { __mind_store_i64(p, 6); } } __mind_store_i64(p + 8, 1); } fn main() -> i64 { let p = __mind_alloc(16); __mind_store_i64(p, 1); __mind_store_i64(p + 8, 0); g(p, 0); let a = __mind_load_i64(p) + __mind_load_i64(p + 8); g(p, 1); return a * 10 + __mind_load_i64(p) + __mind_load_i64(p + 8); }
+result.i64	REFUSED:lane.type.mismatch	fn g(p: i64) -> i64 { if p == 0 { return; } return 4; } fn main() -> i64 { return g(1); }
+result.f64	REFUSED:lane.type.mismatch	fn g(p: i64) -> f64 { if p == 0 { return; } return 4.0; } fn main() -> i64 { return g(1) as i64; }
+result.entry	REFUSED:lane.type.mismatch	fn main() -> i64 { return; }
+result.text	REFUSED:lane.string.result	fn g(p: i64) -> String { if p == 0 { return; } return "a"; } fn main() -> i64 { let s = g(1); return s.len; }
+result.pair	REFUSED	fn g(p: i64) -> (i64, i64) { if p == 0 { return; } return (1, 2); } fn main() -> i64 { let (a, b) = g(1); return a + b; }
+result.narrow	REFUSED:lane.type.mismatch	fn g(p: i64) -> i32 { if p == 0 { return; } return 4; } fn main() -> i64 { return g(1) as i64; }
+result.bool	REFUSED:lane.type.mismatch	fn g(p: i64) -> bool { if p == 0 { return; } return p > 3; } fn main() -> i64 { if g(5) { return 1; } return 2; }
+value.next.line	7	fn g(p: i64) -> i64 {\n    return\n        p + 3;\n}\nfn main() -> i64 { return g(4); }
+value.zero	0	fn g(p: i64) -> i64 { if p == 0 { return 0; } return 4; } fn main() -> i64 { return g(0); }

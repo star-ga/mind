@@ -1,0 +1,355 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The row test for the native lowering: a check that stands in each round of an innermost range
+// loop is made one time, in front of the loop, for the first and the last round.
+//
+//     while C { .. if a < b { STOP } .. rest .. }          becomes
+//
+//     if ROUNDS >= 16 {
+//         let K = ..;                      // the least value of an index `(pos as i64) % n`
+//         if T { while C { .. rest .. } }  // the same loop without the checks
+//     }
+//     while C { .. if a < b { STOP } .. rest .. }          // as written
+//
+// T is true only when no round stops. The loop as written stands behind the new one: when the
+// new one ran, the counter has met the end and no round is left; when T is false, all rounds
+// run there, so a stop comes in the same round, with the same stores and the same output.
+//
+// A CHECK is `if c { STOP }`, or `if c { } else { STOP }`, which the parser makes of `assert c`. STOP
+// is the trap of an assert, assert(false) or __mind_sys_exit_group(number). c is a comparison
+// < > <= >=, also `(a as u64) <= (b as u64)`, or `||` and `&&` where they say that all of them hold;
+// its sides are sums of products (nb_loop_form.mind) that the counter or one masked index moves,
+// and c reads no memory and has no effect. A check of another kind stays in the new loop, in its
+// place, so the first check that fails is the same one. A check can stand under an `if` or behind
+// a `continue`: T holds for all values of the counter, so also for the rounds that come there.
+//
+// WHY T IS ENOUGH. Each side is linear in the counter and in the index, so a difference of two
+// sides has its least value at a corner of their ranges. T has one part for each corner. No
+// part can overflow, and no side of the program can: T holds each name of a check between
+// -2^b and 2^b, with b so small that the largest side stays below 2^61. A name outside of that
+// makes T false. The range of `e & m` is 0..m, of `e % n` it is -(n-1)..n-1, or 0..n-1 when a
+// test shows that e starts at 0 or above and only grows (nb_loop_test_tree.mind).
+//
+// T has only + - * and comparisons, so it cannot stop and has no effect. A loop with a `break`
+// stays as written, because the loop behind it would go on. So does a function that can call
+// itself, because its frame would grow, a function of the standard library (by position: that
+// text stands in front of user_lo) and one with an attribute.
+//
+// nb_loop_test_check.mind reads the new body again, with no function of this rule.
+// PART RULE: intrinsics and other parts only.
+
+import nb_ast;
+import nb_loop_find;
+import nb_loop_form;
+import nb_loop_name;
+import nb_loop_near;
+import nb_loop_rows;
+import nb_loop_scan;
+import nb_loop_test_find;
+import nb_loop_test_size;
+import nb_loop_test_tree;
+import nb_opt_inline_rw;
+import nb_opt_level;
+import nb_opt_licm_facts;
+import nb_table;
+
+// ---- one loop ----
+// The row of loop w in the table, or -1.
+pub fn nbrt_loop_row(t: i64, w: i64, i: i64) -> i64 {
+    if i >= nlt_count(t, nlt_loops()) {
+        return 0 - 1;
+    }
+    if nlt_w(nlt_loop(t, i), 0) == w {
+        return i;
+    }
+    nbrt_loop_row(t, w, i + 1)
+}
+
+// The record of loop w, or 0 when the loop is no range that the rule takes.
+pub fn nbrt_record(t: i64, text: i64, w: i64) -> i64 {
+    let lp: i64 = nbrt_loop_row(t, w, 0);
+    if lp < 0 {
+        return 0;
+    }
+    let row: i64 = nlt_loop(t, lp);
+    if nlt_w(row, 2) == 0 {
+        return 0;
+    }
+    if (nlt_w(row, 5) & (nlt_f_break() | nlt_f_unknown() | nlt_f_inner())) != 0 {
+        return 0;
+    }
+    let c: i64 = ast_child0(w);
+    let body: i64 = ast_child1(w);
+    if nbrt_end_stays(t, row, ast_child1(c)) == 0 {
+        return 0;
+    }
+    let lx: i64 = __mind_alloc(17 * 8);
+    __mind_store_i64(lx, nlt_t(t, 0));
+    __mind_store_i64(lx + 8, w);
+    __mind_store_i64(lx + 16, ast_child0(body));
+    __mind_store_i64(lx + 24, ast_aux(body));
+    __mind_store_i64(lx + 32, nlt_w(row, 2));
+    __mind_store_i64(lx + 40, 0);
+    if ast_kind(ast_child0(c)) == ast_binop() {
+        __mind_store_i64(lx + 40, 1)
+    }
+    __mind_store_i64(lx + 48, ast_child1(c));
+    __mind_store_i64(lx + 56, t);
+    __mind_store_i64(lx + 64, lp);
+    __mind_store_i64(lx + 72, nbtb_new(2, 8, 0));
+    __mind_store_i64(lx + 80, nbtb_new(1, 8, 0));
+    __mind_store_i64(lx + 88, nbtb_new(5, 4, 0));
+    __mind_store_i64(lx + 96, nbtb_new(1, 16, 0));
+    __mind_store_i64(lx + 104, nbtb_new(1, 8, 0));
+    __mind_store_i64(lx + 112, 0);
+    __mind_store_i64(lx + 120, 0);
+    __mind_store_i64(lx + 128, text);
+    lx
+}
+// 1 iff the end is a number, or a name of i64 that the loop does not write or bind and whose
+// address nobody takes.
+pub fn nbrt_end_stays(t: i64, row: i64, e: i64) -> i64 {
+    if ast_kind(e) == ast_int_lit() {
+        return 1;
+    }
+    if ast_kind(e) != ast_ident() {
+        return 0;
+    }
+    if nlt_name_type(t, e) != 1 {
+        return 0;
+    }
+    let lo: i64 = ast_span_lo(e);
+    let hi: i64 = ast_span_hi(e);
+    if nlt_set_bits(nlt_t(t, 0), nlt_w(row, 6), lo, hi) != 0 {
+        return 0;
+    }
+    if (nlt_set_bits(nlt_t(t, 0), nlt_t(t, 11), lo, hi) & 8) != 0 {
+        return 0;
+    }
+    1
+}
+
+// 1 iff the record has a check that leaves, and all that the test needs.
+pub fn nbrt_ready(lx: i64) -> i64 {
+    if nlt_name_type(nbrt_x(lx, 7), nbrt_x(lx, 4)) != 1 {
+        return 0;
+    }
+    let _l: i64 = nbrt_look(lx, ast_child1(nbrt_x(lx, 1)), 0, 0);
+    if nbtb_count(nbrt_x(lx, 9)) == 0 {
+        return 0;
+    }
+    if nbrt_read_all(lx, 0) == 0 {
+        return 0;
+    }
+    if nbtb_count(nbrt_x(lx, 11)) > 4 {
+        return 0;
+    }
+    let b: i64 = nbrt_put(lx, 14, nbrt_bits(lx, 52));
+    if b == 0 {
+        return 0;
+    }
+    let e: i64 = nbrt_x(lx, 6);
+    if ast_kind(e) == ast_ident() {
+        return 1;
+    }
+    let v: i64 = nlt_lit(nbrt_x(lx, 0), e);
+    if v > (1 << b) {
+        return 0;
+    }
+    if v < 0 - (1 << b) {
+        return 0;
+    }
+    1
+}
+pub fn nbrt_read_all(lx: i64, i: i64) -> i64 {
+    if i == 0 {
+        let _m: i64 = nbrt_memo(lx, 0);
+    }
+    if i >= nbtb_count(nbrt_x(lx, 9)) {
+        return 1;
+    }
+    let r: i64 = nbtb_row(nbrt_x(lx, 9), i);
+    if nbrt_read(lx, ast_child0(__mind_load_i64(r)), __mind_load_i64(r + 8)) == 0 {
+        return 0;
+    }
+    nbrt_read_all(lx, i + 1)
+}
+
+// T: the bounds of the names, then a part for each corner of each comparison.
+pub fn nbrt_all(lx: i64) -> i64 {
+    let b: i64 = nbrt_x(lx, 14);
+    let mut c: i64 = nbrt_inside(0, nbrt_x(lx, 4), b);
+    if ast_kind(nbrt_x(lx, 6)) == ast_ident() {
+        c = nbrt_inside(c, nbrt_x(lx, 6), b);
+    }
+    let mut i: i64 = 0;
+    while i < nbtb_count(nbrt_x(lx, 10)) {
+        c = nbrt_bound(lx, c, nbrt_one(lx, 10, i), b);
+        i = i + 1;
+    }
+    let mut k: i64 = 0;
+    while k < nbtb_count(nbrt_x(lx, 13)) {
+        let d: i64 = nbrt_one(lx, 13, k);
+        let movers: i64 = nbrt_movers(d);
+        c = nbrt_corners(lx, c, d, movers, 0);
+        k = k + 1;
+    }
+    c
+}
+pub fn nbrt_bound(lx: i64, c: i64, nm: i64, b: i64) -> i64 {
+    if nbrt_same_name(nbrt_x(lx, 0), nm, nbrt_x(lx, 6)) == 1 {
+        return c;
+    }
+    nbrt_inside(c, nm, b)
+}
+pub fn nbrt_corners(lx: i64, c: i64, d: i64, movers: i64, corner: i64) -> i64 {
+    if corner >= (1 << nbtb_count(movers)) {
+        return c;
+    }
+    let part: i64 = nbrt_bin(op_ge(), nbrt_value(lx, d, movers, corner), nbrt_int(0));
+    nbrt_corners(lx, nbrt_and(c, part), d, movers, corner + 1)
+}
+
+// The loop without the checks. Its counter stays bound behind it (word 5 is 0). Word 6, which the
+// parser leaves 0, is 1: the loop comes from a range, so a rule that reads ranges takes it.
+pub fn nbrt_new_loop(lx: i64) -> i64 {
+    let w: i64 = nbrt_x(lx, 1);
+    nbl_with(nbl_with(nbl_with(w, 4, nbrt_cut(lx, ast_child1(w))), 5, 0), 6, 1)
+}
+// Block or `if` b without the checks that leave, or b itself.
+pub fn nbrt_cut(lx: i64, b: i64) -> i64 {
+    if b == 0 {
+        return 0;
+    }
+    if ast_kind(b) == ast_if() {
+        return nbrt_child(nbrt_child(b, 4, nbrt_cut(lx, ast_child1(b))), 5, nbrt_cut(lx, ast_child2(b)));
+    }
+    if ast_kind(b) != ast_block() {
+        return b;
+    }
+    let l: i64 = nbtb_new(1, ast_aux(b) + 1, 0);
+    let mut new: i64 = 0;
+    let mut i: i64 = 0;
+    while i < ast_aux(b) {
+        new = new | nbrt_keep(lx, l, __mind_load_i64(ast_child0(b) + i * 8));
+        i = i + 1;
+    }
+    if new == 0 {
+        return b;
+    }
+    nbl_with(nbl_with(b, 3, __mind_load_i64(l + 24)), 6, nbtb_count(l))
+}
+// Adds statement s to l when it stays. 1 when something changed.
+pub fn nbrt_keep(lx: i64, l: i64, s: i64) -> i64 {
+    if nbrt_number_of(nbrt_x(lx, 9), s, 0) >= 0 {
+        return 1;
+    }
+    let n: i64 = nbrt_cut(lx, s);
+    let _a: i64 = nbrt_add(l, n);
+    if n == s {
+        return 0;
+    }
+    1
+}
+
+// The loop as written. The hoist (nb_opt_licm.mind) names what it takes out of a loop by the
+// end of the `let`, and both loops have the same ones: here each ends one byte earlier. Word 6 is
+// 2: a loop of this rule stands in front, so another rule for loops leaves this one alone.
+pub fn nbrt_old_loop(lx: i64) -> i64 {
+    let w: i64 = nbrt_x(lx, 1);
+    let l: i64 = nbtb_new(1, nbrt_x(lx, 3) + 1, 0);
+    let mut i: i64 = 0;
+    while i < nbrt_x(lx, 3) {
+        let _a: i64 = nbrt_add(l, nbrt_shorter(__mind_load_i64(nbrt_x(lx, 2) + i * 8)));
+        i = i + 1;
+    }
+    nbl_with(nbl_with(w, 4, nbl_with(ast_child1(w), 3, __mind_load_i64(l + 24))), 6, 2)
+}
+pub fn nbrt_shorter(s: i64) -> i64 {
+    if ast_kind(s) != ast_let() {
+        return s;
+    }
+    if ast_span_hi(s) - ast_span_lo(s) < 2 {
+        return s;
+    }
+    nbl_with(s, 2, ast_span_hi(s) - 1)
+}
+
+// The statement in front of the loop as written.
+pub fn nbrt_front(lx: i64) -> i64 {
+    let l: i64 = nbtb_new(1, 4, 0);
+    let _k: i64 = nbrt_leasts(lx, l, 0);
+    let go: i64 = nbtb_new(1, 1, 0);
+    let _w: i64 = nbrt_add(go, nbrt_new_loop(lx));
+    let _t: i64 = nbrt_add(l, nbrt_node(ast_if(), nbrt_all(lx), nbrt_block_of(go), 0, 0));
+    nbrt_node(ast_if(), nbrt_bin(op_ge(), nbrt_rounds(lx), nbrt_int(nbrt_fewest())), nbrt_block_of(l), 0, 0)
+}
+
+// ---- the whole body ----
+// fx, in words: 0 the loop table, 1 the text block, 2 how many loops have a test.
+pub fn nbrt_put_loop(fx: i64, w: i64, l: i64) -> i64 {
+    let lx: i64 = nbrt_record(__mind_load_i64(fx), __mind_load_i64(fx + 8), w);
+    if lx == 0 {
+        return nbrt_add(l, w);
+    }
+    if nbrt_ready(lx) == 0 {
+        return nbrt_add(l, w);
+    }
+    __mind_store_i64(fx + 16, __mind_load_i64(fx + 16) + 1);
+    let _f: i64 = nbrt_add(l, nbrt_front(lx));
+    nbrt_add(l, nbrt_old_loop(lx))
+}
+
+// Loop nests deeper than this keep their inner levels as written.
+pub fn nbrt_depth() -> i64 {
+    64
+}
+// Adds statement s to l, with the rule in the loops below it.
+pub fn nbrt_stmt(fx: i64, s: i64, l: i64, d: i64) -> i64 {
+    let k: i64 = ast_kind(s);
+    if d > nbrt_depth() {
+        return nbrt_add(l, s);
+    }
+    if k == ast_while() {
+        if nls_has_loop(ast_child1(s)) == 0 {
+            return nbrt_put_loop(fx, s, l);
+        }
+        return nbrt_add(l, nbrt_child(s, 4, nbrt_block(fx, ast_child1(s), d + 1)));
+    }
+    if k == ast_block() {
+        return nbrt_add(l, nbrt_block(fx, s, d + 1));
+    }
+    if k != ast_if() {
+        return nbrt_add(l, s);
+    }
+    let t: i64 = nbrt_child(s, 4, nbrt_block(fx, ast_child1(s), d + 1));
+    nbrt_add(l, nbrt_child(t, 5, nbrt_block(fx, ast_child2(s), d + 1)))
+}
+pub fn nbrt_child(s: i64, k: i64, v: i64) -> i64 {
+    if __mind_load_i64(s + k * 8) == v {
+        return s;
+    }
+    nbl_with(s, k, v)
+}
+pub fn nbrt_block(fx: i64, b: i64, d: i64) -> i64 {
+    if b == 0 {
+        return b;
+    }
+    if ast_kind(b) != ast_block() {
+        return b;
+    }
+    let before: i64 = __mind_load_i64(fx + 16);
+    let n: i64 = ast_aux(b);
+    let l: i64 = nbtb_new(1, n + 2, 0);
+    let mut i: i64 = 0;
+    while i < n {
+        let _s: i64 = nbrt_stmt(fx, __mind_load_i64(ast_child0(b) + i * 8), l, d);
+        i = i + 1;
+    }
+    if __mind_load_i64(fx + 16) == before {
+        return b;
+    }
+    nbl_with(nbl_with(b, 3, __mind_load_i64(l + 24)), 6, nbtb_count(l))
+}

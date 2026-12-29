@@ -485,6 +485,23 @@ one result that the processor gives for a NaN, a value outside the range and -2^
 `nb_imm_div.mind` holds `/` and `%` by a literal: a shift or a mask for 2^k and -2^k, else
 the divisor in rcx. The divisors 0 and -1 keep the forms of `nb_div.mind`.
 
+## The assert part
+
+`nb_assert.mind` reads `assert` (`parse_assert`) as `if COND { } else { TRAP }` and emits the trap: one
+write of the whole line to fd 2 and `exit_group(77)`, with the text behind the code. The trap is a call
+node whose callee is the word `assert` and the byte behind it, which no name of a program is;
+`nbat_kind` gives it the kind 121. Bits 6 and up of the flags word are the address of the record of
+`nbat_places`: the first user byte and the line `//@assert ` that the bridge writes when a place moved.
+Word +184 of the cell of a function (`nbwm_cell`) holds it.
+
+## The read of a name
+
+`nb_name_read.mind` decides when a read of a name on the HOME path may hand out the slot of
+the name itself: when no expression between the read and the use assigns the name (`nb_use`
+and `nb_use_arg` in `main.mind` ask it). Every other read makes a copy, as in
+`x + { x = 2; x }`. A `let` takes the slot of its value as the home of the name when the value
+made that slot itself. `nb_use_base` keeps the copies of the indexes of a row that is read again.
+
 ## The read of a name
 
 `nb_name_read.mind` decides when a read of a name on the HOME path may hand out the slot of
@@ -520,6 +537,30 @@ line every program builds to the same bytes as before the parts existed.
   inlined call, which derives the parameter-to-argument binding again from the call
   and the callee and refuses the compile (`opt.inline.binding`) when the substituted
   tree does not match it.
+- `nb_loop_rows.mind`, `_name`, `_form`, `_near`, `_value`, `_expr`, `_scan`, `_field`, `_chain`, `_stop`, `_range`, `_find`: the
+  loop table (docs/native-loop-table.md), facts about the loops of one function.
+- `nb_loop_test_gate.mind` (where the rule may look, and the one call from `nb_lower_fn_routed_ctx`),
+  `nb_loop_test.mind`, `_find`, `_size`, `_tree`: the row test, which makes the checks of a range loop in front of
+  it. `nb_loop_test_check.mind`, `_loop`, `_sides`, `_start`, `_value`: its second reading, with no function of
+  the rule. It refuses the compile (`opt.rowtest.illegal`). It runs behind the leaf inliner and in front of
+  each other rule for loops and of the hoist. Word 6 of a While is 0 from the parser, 1 for its new loop and 2 for the
+  loop as written behind it.
+- `nb_opt_call.mind`, `nb_opt_call_val.mind`, `nb_opt_call_body.mind`,
+  `nb_opt_call_rw.mind`, `nb_opt_call_fn.mind`: calls put in place beyond the leaves. A callee with locals,
+  stores, `if`, early returns and calls of other small functions comes in front of
+  the statement that holds the call, with its arguments bound one time and in order
+  (which callee qualifies and its size, the questions about one node and the caps,
+  the hidden names and the renamed copy, the rewrite, one function of the program). A
+  callee without a result comes in place where its call is a statement; its `return`s
+  become arms, and an `assert` in it keeps its record. A loop, a call cycle, a narrow
+  or a record parameter keep the call. `nb_opt_call_check.mind` with
+  `nb_opt_call_list.mind`: the independent check, which runs the rewritten and the
+  declared body, compares each load, store, division, call, branch and return in
+  order, and refuses the compile (`opt.inline.order`) at a difference.
+  `nb_opt_call_index.mind`: the index of the functions by name and the answers that
+  one module keeps. A function with a changed body is lowered from its declared body
+  first (`nb_lower_fn_routed_ctx`), so a program that is refused without the
+  directive is refused with it, with the same text.
 
 Under the directive the image note is SHA-256 over the base note (the mic@3 digest
 of a type 1 note, the source hash of a type 2 note) followed by the 26 directive

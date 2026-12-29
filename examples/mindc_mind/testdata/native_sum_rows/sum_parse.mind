@@ -1,0 +1,31 @@
+// `unwrap_or` on the `Result` of a std function: the value, or the other number for a text that is no number.
+import std.string;
+import std.string_edit;
+fn told(n: i64) -> i64 {
+    print(n);
+    return n;
+}
+fn number(s: String, other: i64) -> i64 {
+    return string_parse_i64(s).unwrap_or(other);
+}
+fn main() -> i64 {
+    print(string_parse_i64("42").unwrap_or(9));
+    print(string_parse_i64("x").unwrap_or(9));
+    print(string_parse_i64("-7").unwrap_or(9));
+    print(string_parse_i64("0").unwrap_or(9));
+    print(string_parse_i64("").unwrap_or(5));
+    print(string_parse_i64("9223372036854775807").unwrap_or(1));
+    print(string_parse_i64("9223372036854775808").unwrap_or(1));
+    let s: String = "12";
+    let mut sum: i64 = string_parse_i64(s).unwrap_or(0) + number("3", 100) * number("three", 100);
+    for i in 0..3 {
+        sum = sum + number("5", i) + number("?", i);
+    }
+    print(sum);
+    print(string_parse_i64("3").unwrap_or(told(4)));
+    print(string_parse_i64("-").unwrap_or(told(6)));
+    if string_parse_i64("8").unwrap_or(0) > 7 {
+        return number("30", 0) % 7;
+    }
+    return 99;
+}

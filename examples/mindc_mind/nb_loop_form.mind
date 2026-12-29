@@ -1,0 +1,330 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The loop table of one function, part 3: the form of a whole number, mostly of an address.
+//
+// A form is a sum of products: [terms, then for each term: number, factors, four factors]. A
+// factor is a name that is fixed in the loop (its leaf), the counter of the loop (-1), or a
+// masked index (0 minus its node). The arithmetic of i64 wraps, and + - * agree with it, so a
+// form is the exact value of the expression. A rule that takes ends of a range from a form
+// makes them before the loop and tests each step for an overflow. 0 is "no form": a sum or a
+// product that is too long, or anything but + - * of i64.
+// PART RULE: intrinsics and other parts only.
+
+import nb_opt_licm_facts;
+
+pub fn nlf_most() -> i64 {
+    12
+}
+pub fn nlf_new() -> i64 {
+    let p: i64 = __mind_alloc(8 + nlf_most() * 48);
+    __mind_store_i64(p, 0);
+    p
+}
+pub fn nlf_counter() -> i64 {
+    0 - 1
+}
+pub fn nlf_count(p: i64) -> i64 {
+    __mind_load_i64(p)
+}
+pub fn nlf_term(p: i64, i: i64) -> i64 {
+    p + 8 + i * 48
+}
+pub fn nlf_factor(term: i64, i: i64) -> i64 {
+    __mind_load_i64(term + 16 + i * 8)
+}
+
+pub fn nlf_number(v: i64) -> i64 {
+    let p: i64 = nlf_new();
+    if v == 0 {
+        return p;
+    }
+    __mind_store_i64(p, 1);
+    __mind_store_i64(p + 8, v);
+    __mind_store_i64(p + 16, 0);
+    p
+}
+pub fn nlf_of(factor: i64) -> i64 {
+    let p: i64 = nlf_new();
+    __mind_store_i64(p, 1);
+    __mind_store_i64(p + 8, 1);
+    __mind_store_i64(p + 16, 1);
+    __mind_store_i64(p + 24, factor);
+    p
+}
+
+pub fn nlf_same_factor(buf: i64, a: i64, b: i64) -> i64 {
+    if a == b {
+        return 1;
+    }
+    if a <= 0 {
+        return 0;
+    }
+    if b <= 0 {
+        return 0;
+    }
+    nbl_span_eq(buf, nbl_f(a, 1), nbl_f(a, 2), nbl_f(b, 1), nbl_f(b, 2))
+}
+
+// How often factor f stands in a term.
+pub fn nlf_times(buf: i64, term: i64, f: i64) -> i64 {
+    let n: i64 = __mind_load_i64(term + 8);
+    let mut c: i64 = 0;
+    let mut i: i64 = 0;
+    while i < n {
+        c = c + nlf_same_factor(buf, nlf_factor(term, i), f);
+        i = i + 1;
+    }
+    c
+}
+
+// 1 when two terms have the same factors, in any order.
+pub fn nlf_alike(buf: i64, a: i64, b: i64) -> i64 {
+    let n: i64 = __mind_load_i64(a + 8);
+    if __mind_load_i64(b + 8) != n {
+        return 0;
+    }
+    let mut odd: i64 = 0;
+    let mut i: i64 = 0;
+    while i < n {
+        let f: i64 = nlf_factor(a, i);
+        let d: i64 = nlf_times(buf, a, f) - nlf_times(buf, b, f);
+        odd = odd | d;
+        i = i + 1;
+    }
+    if odd == 0 {
+        return 1;
+    }
+    0
+}
+
+// The place of a term like `x` in p, or the count of its terms.
+pub fn nlf_place(buf: i64, p: i64, x: i64, i: i64) -> i64 {
+    if i >= nlf_count(p) {
+        return i;
+    }
+    if nlf_alike(buf, nlf_term(p, i), x) == 1 {
+        return i;
+    }
+    nlf_place(buf, p, x, i + 1)
+}
+
+// p with `by` times the term x more. 0 when p is full.
+pub fn nlf_put(buf: i64, p: i64, x: i64, by: i64) -> i64 {
+    if p == 0 {
+        return 0;
+    }
+    let at: i64 = nlf_place(buf, p, x, 0);
+    let to: i64 = nlf_term(p, at);
+    if at < nlf_count(p) {
+        __mind_store_i64(to, __mind_load_i64(to) + __mind_load_i64(x) * by);
+        return nlf_drop(p, at);
+    }
+    if at >= nlf_most() {
+        return 0;
+    }
+    let mut i: i64 = 1;
+    while i < 6 {
+        __mind_store_i64(to + i * 8, __mind_load_i64(x + i * 8));
+        i = i + 1;
+    }
+    __mind_store_i64(to, __mind_load_i64(x) * by);
+    __mind_store_i64(p, at + 1);
+    nlf_drop(p, at)
+}
+
+// p without its term `at` when the number of that term is 0.
+pub fn nlf_drop(p: i64, at: i64) -> i64 {
+    if __mind_load_i64(nlf_term(p, at)) != 0 {
+        return p;
+    }
+    let last: i64 = nlf_term(p, nlf_count(p) - 1);
+    let to: i64 = nlf_term(p, at);
+    let mut i: i64 = 0;
+    while i < 6 {
+        __mind_store_i64(to + i * 8, __mind_load_i64(last + i * 8));
+        i = i + 1;
+    }
+    __mind_store_i64(p, nlf_count(p) - 1);
+    p
+}
+
+// a + b * by, by a number.
+pub fn nlf_sum(buf: i64, a: i64, b: i64, by: i64) -> i64 {
+    if a == 0 {
+        return 0;
+    }
+    if b == 0 {
+        return 0;
+    }
+    let mut p: i64 = nlf_new();
+    let mut i: i64 = 0;
+    while i < nlf_count(a) {
+        p = nlf_put(buf, p, nlf_term(a, i), 1);
+        i = i + 1;
+    }
+    let mut j: i64 = 0;
+    while j < nlf_count(b) {
+        p = nlf_put(buf, p, nlf_term(b, j), by);
+        j = j + 1;
+    }
+    p
+}
+
+// The product of two terms, or 0 when it has more than four factors.
+pub fn nlf_term_product(a: i64, b: i64) -> i64 {
+    let n: i64 = __mind_load_i64(a + 8);
+    let m: i64 = __mind_load_i64(b + 8);
+    if n + m > 4 {
+        return 0;
+    }
+    let x: i64 = __mind_alloc(48);
+    __mind_store_i64(x, __mind_load_i64(a) * __mind_load_i64(b));
+    __mind_store_i64(x + 8, n + m);
+    let mut i: i64 = 0;
+    while i < 4 {
+        __mind_store_i64(x + 16 + i * 8, nlf_factor(a, i));
+        i = i + 1;
+    }
+    let mut j: i64 = 0;
+    while j < m {
+        __mind_store_i64(x + 16 + (n + j) * 8, nlf_factor(b, j));
+        j = j + 1;
+    }
+    x
+}
+
+pub fn nlf_product(buf: i64, a: i64, b: i64) -> i64 {
+    if a == 0 {
+        return 0;
+    }
+    if b == 0 {
+        return 0;
+    }
+    let mut p: i64 = nlf_new();
+    let mut i: i64 = 0;
+    while i < nlf_count(a) * nlf_count(b) {
+        p = nlf_product_step(buf, p, nlf_term(a, i / nlf_count(b)), nlf_term(b, i % nlf_count(b)));
+        i = i + 1;
+    }
+    p
+}
+pub fn nlf_product_step(buf: i64, p: i64, a: i64, b: i64) -> i64 {
+    let x: i64 = nlf_term_product(a, b);
+    if x == 0 {
+        return 0;
+    }
+    nlf_put(buf, p, x, 1)
+}
+
+// 1 when the form is one number.
+pub fn nlf_is_number(p: i64) -> i64 {
+    if p == 0 {
+        return 0;
+    }
+    if nlf_count(p) == 0 {
+        return 1;
+    }
+    if nlf_count(p) > 1 {
+        return 0;
+    }
+    if __mind_load_i64(p + 16) == 0 {
+        return 1;
+    }
+    0
+}
+pub fn nlf_value(p: i64) -> i64 {
+    if nlf_count(p) == 0 {
+        return 0;
+    }
+    __mind_load_i64(p + 8)
+}
+
+// ---- what moves in a form ----
+// The factor of a term that moves: the counter or a masked index, 0 for none, and 1 when the
+// term has two of them.
+pub fn nlf_moving(term: i64) -> i64 {
+    let mut found: i64 = 0;
+    let mut i: i64 = 0;
+    while i < __mind_load_i64(term + 8) {
+        found = nlf_moving_join(found, nlf_factor(term, i), 1);
+        i = i + 1;
+    }
+    found
+}
+pub fn nlf_moving_join(found: i64, f: i64, product: i64) -> i64 {
+    if f > 1 {
+        return found;
+    }
+    if f == 0 {
+        return found;
+    }
+    if found == 0 {
+        return f;
+    }
+    if product == 1 {
+        return 1;
+    }
+    if found == f {
+        return f;
+    }
+    1
+}
+
+// The one factor that moves in the form: 0 none (the form is fixed), -1 the counter, another
+// number below 0 a masked index, 1 when two of them move it.
+pub fn nlf_mover(p: i64) -> i64 {
+    let mut found: i64 = 0;
+    let mut i: i64 = 0;
+    while i < nlf_count(p) {
+        found = nlf_moving_join(found, nlf_moving(nlf_term(p, i)), 0);
+        i = i + 1;
+    }
+    found
+}
+
+// The part of p that does not move (step = 0), or what one step of its mover adds (step = 1).
+pub fn nlf_part(buf: i64, p: i64, step: i64) -> i64 {
+    let mut out: i64 = nlf_new();
+    let mut i: i64 = 0;
+    while i < nlf_count(p) {
+        out = nlf_part_put(buf, out, nlf_term(p, i), step);
+        i = i + 1;
+    }
+    out
+}
+pub fn nlf_part_put(buf: i64, out: i64, term: i64, step: i64) -> i64 {
+    let f: i64 = nlf_moving(term);
+    if step == 0 {
+        if f != 0 {
+            return out;
+        }
+        return nlf_put(buf, out, term, 1);
+    }
+    if f == 0 {
+        return out;
+    }
+    nlf_put(buf, out, nlf_without(term, f), 1)
+}
+pub fn nlf_without(term: i64, f: i64) -> i64 {
+    let x: i64 = __mind_alloc(48);
+    let n: i64 = __mind_load_i64(term + 8);
+    __mind_store_i64(x, __mind_load_i64(term));
+    __mind_store_i64(x + 8, n - 1);
+    let mut at: i64 = 0;
+    let mut i: i64 = 0;
+    while i < n {
+        let g: i64 = nlf_factor(term, i);
+        at = nlf_keep(x, at, g, f);
+        i = i + 1;
+    }
+    x
+}
+pub fn nlf_keep(x: i64, at: i64, g: i64, f: i64) -> i64 {
+    if g == f {
+        return at;
+    }
+    __mind_store_i64(x + 16 + at * 8, g);
+    at + 1
+}

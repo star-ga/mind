@@ -1,6 +1,6 @@
 // Copyright 2026 STARGA Inc.
-// Measurement rows (M-A3): rdtscp 68, lfence 69, sys perf_event_open 93, RDTSCP guard.
-// All three read host state (registry rows Det::World): a program reaching one is
+// Measurement rows (M-A3): rdtscp 68, lfence 69, sys perf_event_open 93, RDTSCP guard; the clock of std.time 94.
+// All of them read host state (registry rows Det::World): a program reaching one is
 // attested nondeterministic. x86-64 Linux only; the Rust/MLIR leg refuses the names.
 //
 // PART RULE: std.* and other parts only. The byte helpers (nb_le, nb_store_rax,
@@ -19,7 +19,11 @@ pub fn nb_cap_measure_v1() -> i64 {
 }
 
 // 68 rdtscp_v1 / 69 lfence_v1: exact 16-byte callee span (prefix already checked).
+// 94 now_ns, 13 bytes: only the text of std calls it (the check of a program refuses the name, E2024).
 pub fn nbm_intrinsic_id(buf: i64, lo: i64, hi: i64) -> i64 {
+    if hi - lo == 13 {
+        return nbm_now_id(buf, lo);
+    }
     if hi - lo != 16 {
         return 0 - 1;
     }
@@ -30,6 +34,16 @@ pub fn nbm_intrinsic_id(buf: i64, lo: i64, hi: i64) -> i64 {
         return 69;
     }
     0 - 1
+}
+
+pub fn nbm_now_id(buf: i64, lo: i64) -> i64 {
+    if nbm_bytes_eq(buf, lo, 7953185892337540959, 8) == 0 {
+        return 0 - 1;
+    }
+    if nbm_bytes_eq(buf, lo + 8, 495772989295, 5) == 0 {
+        return 0 - 1;
+    }
+    return 120;
 }
 
 // sys 93 sys_perf_event_open: exact 26-byte callee span at buf+lo.
@@ -50,7 +64,7 @@ pub fn nbm_sys_intrinsic_id(buf: i64, lo: i64, n: i64) -> i64 {
 }
 
 // 1 iff this part emits `kind` at `args_len` arguments (nbp_kind_ok): 68 and 69
-// take none, sys 93 takes five. Anything else is not emitted here.
+// take none, sys 93 takes five, 120 takes one. Anything else is not emitted here.
 pub fn nbm_kind_ok(kind: i64, args_len: i64) -> i64 {
     if kind == 68 {
         if args_len == 0 {
@@ -64,6 +78,11 @@ pub fn nbm_kind_ok(kind: i64, args_len: i64) -> i64 {
     }
     if kind == 93 {
         if args_len == 5 {
+            return 1;
+        }
+    }
+    if kind == 120 {
+        if args_len == 1 {
             return 1;
         }
     }
@@ -84,7 +103,25 @@ pub fn nbm_emit(code: String, kind: i64, ids: i64, dst_id: i64, ctx: i64) -> Str
     if kind == 69 {
         return nb_store_rax(nb_le(code, 211317909138959, 6), nb_slot_disp(dst_id));
     }
+    if kind == 120 {
+        return nb_store_rax(nbm_now(code), nb_slot_disp(dst_id));
+    }
     string_new()
+}
+
+// kind 94: __mind_now_ns(unused), what runtime-support gives: clock_gettime(CLOCK_REALTIME) as
+// seconds * 10^9 + nanoseconds, or 0 when the system refuses it.
+pub fn nbm_now(code: String) -> String {
+    // sub rsp, 16 ; xor edi, edi ; mov rsi, rsp ; mov eax, 228 ; syscall
+    let c1: String = nb_le(code, 20546784525583176, 7);
+    let c2: String = nb_le(c1, 3837322889, 7);
+    // mov rcx, [rsp] ; mov rdx, [rsp+8] ; add rsp, 16 ; test rax, rax ; mov eax, 0
+    let c3: String = nb_le(c2, 20305834618127631, 7);
+    let c4: String = nb_le(c3, 55313440832771211, 7);
+    let c5: String = nb_le(c4, 793503942672, 7);
+    // jne +10 ; imul rax, rcx, 1000000000 ; add rax, rdx
+    let c6: String = nb_le(c5, 54440428639158272, 7);
+    nb_le(c6, 58548204905089536, 7)
 }
 
 // kind 93: __mind_sys_perf_event_open(attr, pid, cpu, group_fd, flags), Linux

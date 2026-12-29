@@ -220,3 +220,57 @@ fn ir_arrays_are_read_only_by_array_load() {
         Err("lane.ir.untyped_value")
     );
 }
+
+/// `const A: [T; N] = [..]`: an element is an i64, an f64 or the word of a text. The list is no value.
+#[test]
+fn a_constant_list_is_read_by_its_index_only() {
+    for (list, read) in [
+        ("[i64; 2] = [1, 0 - 2]", "return A[i];"),
+        ("[f64; 2] = [1.5, -2.0]", "return (A[i] * 2.0) as i64;"),
+        ("[f64; 2] = [1, 2.5]", "let x: f64 = A[1]; return x as i64;"),
+        (
+            "[String; 2] = [\"a\", \"b\"]",
+            "let s: String = A[i]; return s.len;",
+        ),
+        ("[i64; 1] = [4]", "let A = [5, 6]; return A[i];"),
+    ] {
+        let source = format!("const A: {list};\nfn main() -> i64 {{ let i = 0; {read} }}\n");
+        let ast = crate::parser::parse(&source).expect(&source);
+        assert_eq!(profile_lane_admits_source(&ast, true), Ok(()), "{source}");
+    }
+    for (list, read, kind) in [
+        ("[i64; 2] = [1, 2]", "return A;", "lane.source.array_value"),
+        (
+            "[i64; 2] = [1, 2]",
+            "let b = A; return 0;",
+            "lane.source.array_value",
+        ),
+        (
+            "[i64; 2] = [1, 2]",
+            "A[0] = 5; return 0;",
+            "lane.source.index_store",
+        ),
+        (
+            "[f64; 2] = [1.0, 2.0]",
+            "return A[0];",
+            "lane.type.mismatch",
+        ),
+        (
+            "[f64; 2] = [1.0, 2.0]",
+            "return A[1.0] as i64;",
+            "lane.type.mismatch",
+        ),
+        ("[i32; 2] = [1, 2]", "return 0;", "lane.type.int_width"),
+        ("[bool; 2] = [true, false]", "return 0;", "lane.type.array"),
+        (
+            "[String; 2] = [\"a\", 5]",
+            "return 0;",
+            "lane.source.array_element",
+        ),
+    ] {
+        let source = format!("const A: {list};\nfn main() -> i64 {{ {read} }}\n");
+        let ast = crate::parser::parse(&source).expect(&source);
+        let refused = profile_lane_admits_source(&ast, true).expect_err(&source);
+        assert_eq!(refused.construct, kind, "{source}");
+    }
+}

@@ -1,0 +1,35 @@
+// RULE A: a position that is negative, a NaN, above 2 to the 31, above 2 to the 63. A vector cast to 32 bits is wrong here.
+fn check(i: i64, n: i64, size: i64) { if i < 0 || i + n > size { assert(false); } }
+fn put(at: i64, size: i64, i: i64, r: i64, g: i64, b: i64) {
+    check(i, 3, size);
+    __mind_store_i8(at + i, r); __mind_store_i8(at + i + 1, g); __mind_store_i8(at + i + 2, b);
+}
+fn sum(at: i64, n: i64) -> i64 {
+    let mut s = 1469598103934665603;
+    for i in 0..n { s = (s ^ __mind_load_i8(at + i)) * 1099511628211; }
+    return s;
+}
+fn get(a: i64, i: i64) -> f64 { __mind_bits_to_f64(__mind_load_i64(a + i * 8)) }
+fn set(a: i64, i: i64, v: f64) { __mind_store_i64(a + i * 8, __mind_f64_to_bits(v)); }
+fn run(at: i64, size: i64, first: i64, step: i64, w: i64, h: i64) {
+    for x in 0..w {
+        let mut pos = get(first, x); let add = get(step, x);
+        for y in 0..h {
+            let i = pos as i64; pos = pos + add;
+            put(at, size, (y * w + x) * 3, i % 251 + 251, i / 65536 % 256, i / 4294967296 % 256);
+        }
+    }
+}
+fn main() -> i64 {
+    let zero = 0.0; let w = 8; let h = 30; let size = w * h * 3; let at = __mind_alloc(size);
+    let first = __mind_alloc(64);
+    set(first, 0, -7.5); set(first, 1, zero / zero); set(first, 2, 2147483640.0); set(first, 3, 4.0e18);
+    set(first, 4, -3.0e10); set(first, 5, 1.0 / zero); set(first, 6, 0.25); set(first, 7, -9.3e18);
+    let step = __mind_alloc(64);
+    set(step, 0, 0.5); set(step, 1, 1.0); set(step, 2, 1.5); set(step, 3, 3.0e17);
+    set(step, 4, 1.0e9); set(step, 5, 1.0); set(step, 6, 7.0e8); set(step, 7, 1.0e16);
+    run(at, size, first, step, w, h);
+    for x in 0..w { print(__mind_load_i8(at + (29 * w + x) * 3), " "); }
+    print(sum(at, size), "\n");
+    return 0;
+}

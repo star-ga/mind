@@ -1,0 +1,22 @@
+// tests/loop_rules/right/row_04_reads_memory.mind with the body of check written in place.
+fn check(i: i64, n: i64, size: i64) { if i < 0 || i + n > size { assert(false); } }
+fn sum(at: i64, n: i64) -> i64 {
+    let mut s = 1469598103934665603;
+    for i in 0..n { s = (s ^ __mind_load_i8(at + i)) * 1099511628211; }
+    return s;
+}
+fn run(at: i64, w: i64, h: i64, cells: i64) {
+    for x in 0..w {
+        for y in 0..h {
+            let v = (((__mind_load_i64(cells + y * 8) * 9 + y) as f64) / 7.0 * 3.0) as i64;
+            if y * w + x < 0 || y * w + x + 1 > w * h { assert(false); } __mind_store_i8(at + y * w + x, v % 256);
+            __mind_store_i64(cells + y * 8, (v + x) % 1000);
+        }
+    }
+}
+fn main() -> i64 {
+    let at = __mind_alloc(20 * 30);
+    run(at, 20, 30, __mind_alloc(30 * 8));
+    print(sum(at, 600), "\n");
+    return 0;
+}

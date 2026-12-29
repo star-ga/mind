@@ -56,7 +56,7 @@ use crate::intrinsics::registered_intrinsic_arity as declared_intrinsic_arity;
 /// stay as they are until the reseed. Every other count is refused.
 const ASSERT_TRAP_SPAN_FORM: (&str, usize) = ("__mind_assert_fail", 3);
 
-fn arity_admitted(name: &str, declared: usize, got: usize) -> bool {
+pub(super) fn arity_admitted(name: &str, declared: usize, got: usize) -> bool {
     got == declared || (name == ASSERT_TRAP_SPAN_FORM.0 && got == ASSERT_TRAP_SPAN_FORM.1)
 }
 

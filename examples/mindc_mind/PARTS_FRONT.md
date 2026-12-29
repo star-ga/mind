@@ -115,6 +115,8 @@ new digests in `tests/fixtures/strlit_unchanged_rebless.tsv`.
   and the merge set of an `if` with its memo.
 - `nb_f64_bits.mind`: The bits of an f64 that a program can see: the one NaN, the sign flip
   of a negation and the type tag of f64 cells.
+- `nb_const_list.mind`: A constant list of i64, f64 or texts: its elements stand one time in the read-only segment.
+- `nb_f64_narrow.mind`: The cast of an f64 to an integer of 8, 16 or 32 bits: the nearest number of the type, NaN gives 0.
 - `nb_names.mind`: The names of a native function: the let table, the parameters and
   `nb_name_slot`, the one lookup of a name. It gives a slot, the innermost declaration first.
 - `nb_twin_refuse.mind`: The forms that the reference lowers in another way than the mic@3 twin: the twin refuses
@@ -199,6 +201,18 @@ writes that leave a region, and the writes and exits that leave an expression.
   program, one token for each list type, and the long form of `for x in list`.
 - `nb_list_type.mind`, `nb_list_walk.mind`, `nb_list_pass.mind`: The list pass. `parse` calls it once: it
   types each value of the program and makes each form on a list a call of a function of the text.
+- `nb_list_rec.mind`: The records of the list pass: the table of the records of the program, the type of
+  a field, of a parameter and of an element of `array<R>`, and the name of the record at the call that
+  reads an element.
+- `nb_sum_text.mind`: The functions of `Option<T>` and `Result<T, E>` as MIND text, in words, behind the
+  text of the growing list.
+- `nb_sum_type.mind`: The two types: one token for each one, in the std text too, the payload types of the
+  list pass, and the mark `nbsums01`.
+- `nb_sum_walk.mind`: In the list pass: a constructor in a place that takes such a type, and `unwrap_or`,
+  become calls of a function of the text.
+- `nb_parse_place.mind`: `PLACE OP= VALUE ;` for an element or a field, when a second read of the place
+  runs no code.
+- `nb_rec_type.mind`: The records of a program: the mark `nbrecs01`, for which the host admits them.
 - `nb_name_reach.mind`: The limit of 16,384 local names between a read and the declaration of
   its name (`lane.source.local_names`), one pass over the tokens before every other pass.
 - `nb_const_names.mind`: The table of the names of the constants of a parse: a range `for`
@@ -216,6 +230,9 @@ writes that leave a region, and the writes and exits that leave an expression.
   static image, one header as bytes, and the mark that the stack is not executable.
 - `nb_frame.mind`: The prologue of a function, and the check of a frame of a page or more: each page is
   touched in order, so an overflow of the stack meets the gap below it.
+- `nb_frame_array_block.mind`: A block of memory in the frame: the node that asks for it, its slots, its code.
+- `nb_frame_array.mind`: Which array of a `let` takes such a block: one that nothing keeps longer than the
+  block of its `let`. Each other array keeps its memory from the allocator.
 
 ## The std text in front of a program
 

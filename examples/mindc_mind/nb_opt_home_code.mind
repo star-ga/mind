@@ -131,6 +131,38 @@ pub fn nbhd_exit(code: i64, n: i64, p: i64) -> i64 {
     1
 }
 
+// The stop of an `assert` (nbat_trap): 38 bytes that write a line and end the process, then the
+// bytes of that line. Its length with the line, or 0. One instruction for the reader: the line is
+// no code, and the registers that it takes are free, because nothing runs behind it.
+pub fn nbhd_trap(code: i64, n: i64, p: i64) -> i64 {
+    if p + 38 > n {
+        return 0;
+    }
+    if __mind_load_i64(code + p) != 0 - 5044031582131352248 {
+        return 0;
+    }
+    if __mind_load_i64(code + p + 12) != 483785116222143 {
+        return 0;
+    }
+    if __mind_load_i64(code + p + 20) != 85482818961408 {
+        return 0;
+    }
+    if (__mind_load_i64(code + p + 28) & 65535) != 47104 {
+        return 0;
+    }
+    if __mind_load_i64(code + p + 30) != 796861221050515687 {
+        return 0;
+    }
+    let line: i64 = nbhd_i32(code + p + 8);
+    if line < 1 {
+        return 0;
+    }
+    if p + 38 + line > n {
+        return 0;
+    }
+    38 + line
+}
+
 // ModRM (and SIB, displacement) at code[q]. `reg` and `rm` say what the two fields name:
 // 0 nothing (an opcode extension), 1 a general register, 2 an xmm register, 3 a byte
 // register. `wr` 1 = the instruction only writes its memory operand. Returns the end.

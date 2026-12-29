@@ -1,0 +1,173 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The trees that the counter table rule builds from one record of nb_loop_keep_find.mind.
+// nb_loop_keep.mind has the rule and its form.
+//
+// Hidden names (nb_loop_fill_node.mind), by number: 70 and 71 the tables T0 and T1, 72 the
+// state S, 73 and 74 the places P0 and P1 where row 0 of the two tables would stand.
+// tx = [text block, buffer, ..], the function record of nb_loop_keep.mind.
+// PART RULE: intrinsics and other parts only.
+
+import nb_ast;
+import nb_frame_array_block;
+import nb_loop_apart;
+import nb_loop_fill_find;
+import nb_loop_fill_forms;
+import nb_loop_fill_node;
+import nb_loop_fill_tree;
+import nb_loop_keep_find;
+import nb_loop_keep_value;
+import nb_opt_licm_facts;
+
+// The fewest outer rounds that use a table, and the rows of a table.
+pub fn nbkt_rounds() -> i64 {
+    8
+}
+pub fn nbkt_rows() -> i64 {
+    1024
+}
+
+// The address of the row of the counter for value j: `Pj + C * 8`.
+pub fn nbkt_cell(tx: i64, r: i64, j: i64) -> i64 {
+    nbfn_bin(op_add(), nbfn_name(tx, 73 + j), nbfn_bin(op_mul(), nbff_w(r, 5), nbfn_int(8)))
+}
+
+pub fn nbkt_values(r: i64) -> i64 {
+    nbfn_len(nbff_w(r, 9)) / 2
+}
+
+pub fn nbkt_dt(r: i64, j: i64) -> i64 {
+    nbfn_at(nbff_w(r, 9), j * 2 + 1)
+}
+
+// ---- the loop that fills: the loop as written, and each value is stored behind its `let` ----
+pub fn nbkt_fill_put(tx: i64, r: i64, l: i64, i: i64) -> i64 {
+    let s: i64 = nbfm_stmt(nbff_w(r, 2), i);
+    let _s: i64 = nbfn_add(l, nbfl_own(s));
+    let j: i64 = nbkv_kept(r, i, 0);
+    if j < 0 {
+        return 0;
+    }
+    let nm: i64 = ast_child0(s);
+    let v: i64 = nbl_ident(ast_span_lo(nm), ast_span_hi(nm));
+    nbfn_add(l, nbfn_store(tx, nbkt_cell(tx, r, j), v, nbkt_dt(r, j)))
+}
+
+// ---- the loop that reads: a kept value is loaded, a value that nothing reads is left out ----
+// A copy of statement s for this loop. The hoist pass names a hoisted `let` by the end of its
+// span, one byte less for each loop around it. This loop is the hot one, so its `let`s stay
+// open to the hoist, with an end that no other copy uses: `deep` loops stand around s, and the
+// loop as written behind a row test has ends that are one byte shorter.
+pub fn nbkt_own(s: i64, deep: i64) -> i64 {
+    if ast_kind(s) != ast_let() {
+        return s;
+    }
+    let hi: i64 = ast_span_hi(s) - deep - 1;
+    if hi - deep <= ast_span_lo(s) {
+        return nbfl_own(s);
+    }
+    nbl_with(s, 2, hi)
+}
+
+pub fn nbkt_read_put(tx: i64, r: i64, l: i64, i: i64, deep: i64) -> i64 {
+    if __mind_load_i64(nbff_w(r, 10) + i * 8) == 1 {
+        return 0;
+    }
+    let s: i64 = nbfm_stmt(nbff_w(r, 2), i);
+    let j: i64 = nbkv_kept(r, i, 0);
+    if j < 0 {
+        return nbfn_add(l, nbkt_own(s, deep));
+    }
+    nbfn_add(l, nbl_with(nbfl_own(s), 5, nbfn_load(tx, nbkt_cell(tx, r, j), nbkt_dt(r, j))))
+}
+
+// The inner loop with another body. Its counter stays bound behind it, for the loop as
+// written (word 5 is 0).
+pub fn nbkt_loop(tx: i64, r: i64, reads: i64, deep: i64) -> i64 {
+    let n: i64 = nbfm_n(nbff_w(r, 2));
+    let l: i64 = nbfn_list(n + 2);
+    let mut i: i64 = 0;
+    while i < n {
+        let _p: i64 = nbkt_put(tx, r, l, i, reads, deep);
+        i = i + 1;
+    }
+    nbl_with(nbl_with(nbff_w(r, 1), 4, nbfn_block(l)), 5, 0)
+}
+
+pub fn nbkt_put(tx: i64, r: i64, l: i64, i: i64, reads: i64, deep: i64) -> i64 {
+    if reads == 1 {
+        return nbkt_read_put(tx, r, l, i, deep);
+    }
+    nbkt_fill_put(tx, r, l, i)
+}
+
+// ---- the tests ----
+// `(a < b) & (b - a >= least)`: without the first part a difference that wraps would count.
+pub fn nbkt_apart(a: i64, b: i64, least: i64) -> i64 {
+    nbfa_and(nbfn_bin(op_lt(), a, b), nbfn_bin(op_ge(), nbfn_bin(op_sub(), b, a), nbfn_int(least)))
+}
+
+// `let S = if ROUNDS { 1 } else { 0 }`, in front of the outer loop.
+pub fn nbkt_front(tx: i64, r: i64) -> i64 {
+    let cond: i64 = ast_child0(nbff_w(r, 0));
+    let c: i64 = nbkt_apart(ast_child0(cond), ast_child1(cond), nbkt_rounds());
+    nbfn_let(tx, 72, nbfn_if(c, nbfn_one(nbfn_int(1)), nbfn_one(nbfn_int(0))))
+}
+
+pub fn nbkt_state(tx: i64, v: i64) -> i64 {
+    nbfn_bin(op_eq(), nbfn_name(tx, 72), nbfn_int(v))
+}
+
+// `if S == 1 { if ROWS { the loop that fills; S = 2 } else { S = 0 } }`
+pub fn nbkt_first(tx: i64, r: i64) -> i64 {
+    let a: i64 = nbff_w(r, 3);
+    let b: i64 = nbff_w(r, 4);
+    let most: i64 = nbfn_bin(op_le(), nbfn_bin(op_sub(), b, a), nbfn_int(nbkt_rows()));
+    let go: i64 = nbfn_list(2);
+    let _w: i64 = nbfn_add(go, nbkt_loop(tx, r, 0, 0));
+    let _s: i64 = nbfn_add(go, nbfn_set(tx, 72, nbfn_int(2)));
+    let rows: i64 = nbfn_if(nbfa_and(nbkt_apart(a, b, 1), most), nbfn_block(go), nbfn_one(nbfn_set(tx, 72, nbfn_int(0))));
+    nbfn_if(nbkt_state(tx, 1), nbfn_one(rows), 0)
+}
+
+// Add to list l what stands in front of the inner loop.
+pub fn nbkt_inner(tx: i64, r: i64, l: i64, deep: i64) -> i64 {
+    let mut j: i64 = 0;
+    while j < nbkt_values(r) {
+        let base: i64 = nbfn_bin(op_mul(), nbff_w(r, 3), nbfn_int(8));
+        let _p: i64 = nbfn_add(l, nbfn_let(tx, 73 + j, nbfn_bin(op_sub(), nbfn_name(tx, 70 + j), base)));
+        j = j + 1;
+    }
+    let again: i64 = nbfn_one(nbkt_loop(tx, r, 1, deep));
+    nbfn_add(l, nbfn_if(nbkt_state(tx, 2), again, nbfn_one(nbkt_first(tx, r))))
+}
+
+// Block b with the new statements in front of its statement p, the inner loop.
+pub fn nbkt_site(tx: i64, r: i64, b: i64, p: i64, deep: i64) -> i64 {
+    let n: i64 = ast_aux(b);
+    let l: i64 = nbfn_list(n + 4);
+    let _a: i64 = nbkt_copy(l, ast_child0(b), 0, p);
+    let _i: i64 = nbkt_inner(tx, r, l, deep);
+    let _b: i64 = nbkt_copy(l, ast_child0(b), p, n);
+    nbl_with(nbl_with(b, 3, l + 16), 6, nbfn_len(l))
+}
+
+pub fn nbkt_copy(l: i64, sa: i64, i: i64, n: i64) -> i64 {
+    if i >= n {
+        return 0;
+    }
+    let _a: i64 = nbfn_add(l, __mind_load_i64(sa + i * 8));
+    nbkt_copy(l, sa, i + 1, n)
+}
+
+// `let Tj = a block of the frame` for each table, in front of the body of the function.
+pub fn nbkt_tables(tx: i64, l: i64, n: i64, j: i64) -> i64 {
+    if j >= n {
+        return 0;
+    }
+    let at: i64 = ast_span_lo(__mind_load_i64(tx + 16));
+    let _t: i64 = nbfn_add(l, nbfn_let(tx, 70 + j, nbfb_node(__mind_load_i64(tx + 8), at, nbkt_rows() * 8)));
+    nbkt_tables(tx, l, n, j + 1)
+}

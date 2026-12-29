@@ -1,0 +1,232 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The second reading of the counter table rule, the type of a name and of a value. A value of
+// another type than a whole number, an f64 or a yes or no may stand for memory, so an operation
+// on it is no value of a row. The record vx: nb_loop_keep_proof.mind.
+// PART RULE: intrinsics and other parts only.
+
+import nb_loop_fill_node;
+import nb_loop_fill_proof;
+import nb_loop_fill_pure;
+import nb_loop_fill_ranges;
+import nb_opt_licm_scan;
+
+pub fn nbky_wide(e: i64) -> i64 {
+    if nblc_f(e, 7) * (nblc_f(e, 7) - 64) == 0 {
+        return 1;
+    }
+    0
+}
+
+pub fn nbky_none(v: i64) -> i64 {
+    if v <= 0 {
+        return 1;
+    }
+    0
+}
+
+pub fn nbky_both(a: i64, b: i64) -> i64 {
+    a * nbfp_same_word(a, b)
+}
+
+// The number of the `let` of the inner body in front of statement `at` that binds the name
+// of leaf, or -1.
+pub fn nbky_let(vx: i64, leaf: i64, at: i64) -> i64 {
+    if at <= 0 {
+        return 0 - 1;
+    }
+    let s: i64 = nbfc_stmt(nblc_f(nbfv_at(vx, 5), 4), at - 1);
+    if nbfc_is(s, 6) == 1 {
+        if nblc_hits(nbfv_at(vx, 1), nblc_f(s, 3), nblc_f(leaf, 1), nblc_f(leaf, 2)) == 1 {
+            return at - 1;
+        }
+    }
+    nbky_let(vx, leaf, at - 1)
+}
+
+// ---- types: 0 not known, 1 whole number, 2 f64, 3 yes or no ----
+pub fn nbky_type_let(vx: i64, s: i64, at: i64) -> i64 {
+    let t: i64 = nbfn_type(nbfv_at(vx, 1), nblc_f(s, 4));
+    if t == 4 {
+        return 0;
+    }
+    if t != 0 {
+        return t;
+    }
+    if nblc_f(s, 5) == 0 {
+        return 0;
+    }
+    nbky_wide(nblc_f(s, 5)) * nbky_type(vx, nblc_f(s, 5), at)
+}
+
+// The type of e, read in statement `at` of the inner body, or outside of it (at = -1).
+pub fn nbky_type(vx: i64, e: i64, at: i64) -> i64 {
+    let left: i64 = nbfv_at(vx, 8);
+    __mind_store_i64(vx + 64, left - 1);
+    if e * nbfp_same_word(nbky_none(left), 0) == 0 {
+        return 0;
+    }
+    let k: i64 = nblc_f(e, 0);
+    if (k - 1) * (k - 24) == 0 {
+        return 1 + nbfp_same_word(k, 24);
+    }
+    if (k - 12) * (k - 14) == 0 {
+        return nbky_type(vx, nblc_f(e, 3), at);
+    }
+    if k == 15 {
+        return 3;
+    }
+    if k == 25 {
+        if nblc_f(e, 6) == 1064 {
+            return 2;
+        }
+        return nbky_none(nblc_f(e, 6) - 64);
+    }
+    if k == 4 {
+        let c: i64 = nbfn_call_class(nbfv_at(vx, 1), e);
+        if c == 33 {
+            return 2;
+        }
+        if (c - 1) * (c - 2) * (c - 4) * (c - 8) * (c - 34) == 0 {
+            return 1;
+        }
+        return 0;
+    }
+    if k == 3 {
+        if (nblc_f(e, 6) - 5) * (10 - nblc_f(e, 6)) >= 0 {
+            return 3;
+        }
+        return nbky_both(nbky_type(vx, nblc_f(e, 3), at), nbky_type(vx, nblc_f(e, 4), at));
+    }
+    if k == 16 {
+        return nbky_both(nbky_type(vx, nbfc_only(nblc_f(e, 4)), at), nbky_type(vx, nbfc_only(nblc_f(e, 5)), at));
+    }
+    if k != 2 {
+        return 0;
+    }
+    let x: i64 = nbfv_at(vx, 6);
+    if nblc_hits(nbfv_at(vx, 1), e, nblc_f(x, 1), nblc_f(x, 2)) == 1 {
+        return 1;
+    }
+    let i: i64 = nbky_let(vx, e, at);
+    if i >= 0 {
+        return nbky_type_let(vx, nbfc_stmt(nblc_f(nbfv_at(vx, 5), 4), i), i);
+    }
+    nbky_outside(vx, e)
+}
+
+// The type of a name from outside of the outer loop: the written type of a parameter when the
+// function has no `let` of the name, or the type of its one `let`.
+pub fn nbky_outside(vx: i64, leaf: i64) -> i64 {
+    let buf: i64 = nbfv_at(vx, 1);
+    let body: i64 = nbfv_at(vx, 3);
+    let lets: i64 = nblc_scan(buf, body, 2, nblc_f(leaf, 1), nblc_f(leaf, 2));
+    let p: i64 = nbky_param(vx, leaf, 0);
+    if p != 0 {
+        let t: i64 = nbfn_type(buf, nblc_f(p, 4));
+        if t == 4 {
+            return 0;
+        }
+        return t * nbfp_same_word(lets, 0);
+    }
+    if lets != 1 {
+        return 0;
+    }
+    let s: i64 = nbky_find(buf, body, leaf);
+    if s == 0 {
+        return 0;
+    }
+    nbky_type_let(vx, s, 0 - 1)
+}
+
+pub fn nbky_param(vx: i64, leaf: i64, i: i64) -> i64 {
+    let f: i64 = nbfv_at(vx, 2);
+    if i >= nblc_f(f, 6) / 2 {
+        return 0;
+    }
+    let p: i64 = __mind_load_i64(nblc_f(f, 4) + i * 8);
+    if nblc_hits(nbfv_at(vx, 1), nblc_f(p, 3), nblc_f(leaf, 1), nblc_f(leaf, 2)) == 1 {
+        return p;
+    }
+    nbky_param(vx, leaf, i + 1)
+}
+
+// The `let` of the name among the statements below node, or 0.
+pub fn nbky_find(buf: i64, node: i64, leaf: i64) -> i64 {
+    if node == 0 {
+        return 0;
+    }
+    let k: i64 = nblc_f(node, 0);
+    if k == 6 {
+        return node * nblc_hits(buf, nblc_f(node, 3), nblc_f(leaf, 1), nblc_f(leaf, 2));
+    }
+    if k == 20 {
+        return nbky_find(buf, nblc_f(node, 4), leaf);
+    }
+    if k == 16 {
+        let t: i64 = nbky_find(buf, nblc_f(node, 4), leaf);
+        if t != 0 {
+            return t;
+        }
+        return nbky_find(buf, nblc_f(node, 5), leaf);
+    }
+    if k != 10 {
+        return 0;
+    }
+    let mut r: i64 = 0;
+    let mut i: i64 = 0;
+    while i < nblc_f(node, 6) {
+        r = r | nbky_find(buf, __mind_load_i64(nblc_f(node, 3) + i * 8), leaf);
+        i = i + 1;
+    }
+    r
+}
+
+// 1 iff e, read outside of the outer loop, is a number or a yes or no by its text: an operation
+// but `+` gives one, and a `+` with one side that is one.
+pub fn nbky_number(vx: i64, e: i64) -> i64 {
+    let left: i64 = nbfv_at(vx, 8);
+    __mind_store_i64(vx + 64, left - 1);
+    if e == 0 {
+        return 0;
+    }
+    if left <= 0 {
+        return 0;
+    }
+    let k: i64 = nblc_f(e, 0);
+    if (k - 1) * (k - 14) * (k - 15) * (k - 24) * (k - 25) == 0 {
+        return 1;
+    }
+    if k == 12 {
+        return nbky_number(vx, nblc_f(e, 3));
+    }
+    if k == 3 {
+        if nblc_f(e, 6) != 1 {
+            return 1;
+        }
+        return nbky_number(vx, nblc_f(e, 3)) | nbky_number(vx, nblc_f(e, 4));
+    }
+    if k == 16 {
+        return nbky_number(vx, nbfc_only(nblc_f(e, 4))) * nbky_number(vx, nbfc_only(nblc_f(e, 5)));
+    }
+    if k != 2 {
+        return 1 - nbfp_same_word(nbky_type(vx, e, 0 - 1), 0);
+    }
+    if nbky_outside(vx, e) != 0 {
+        return 1;
+    }
+    if nbky_param(vx, e, 0) != 0 {
+        return 0;
+    }
+    let body: i64 = nbfv_at(vx, 3);
+    if nblc_scan(nbfv_at(vx, 1), body, 2, nblc_f(e, 1), nblc_f(e, 2)) != 1 {
+        return 0;
+    }
+    let s: i64 = nbky_find(nbfv_at(vx, 1), body, e);
+    if s == 0 {
+        return 0;
+    }
+    nbfp_same_word(nbfn_type(nbfv_at(vx, 1), nblc_f(s, 4)), 0) * nbky_number(vx, nblc_f(s, 5))
+}
