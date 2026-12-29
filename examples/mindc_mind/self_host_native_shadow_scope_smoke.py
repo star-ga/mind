@@ -81,7 +81,7 @@ HERE = pathlib.Path(__file__).parent.resolve()
 sys.path.insert(0, str(HERE))
 import _cf_corpus  # noqa: E402
 from _frozen_native_oracle import check_trace_rows  # noqa: E402
-from _native_rows import check_exec_retry, check_paren_rows, check_value_rows, exec_run, native_exit  # noqa: E402
+from _native_rows import check_exec_retry, check_frame_block, check_paren_rows, check_value_rows, exec_run, native_exit  # noqa: E402
 from _stdlib_manifest import seed_blob  # noqa: E402
 from _selfhost_sources import compiler_library, self_mode_image  # noqa: E402
 from _shadow_scope_lang import (  # noqa: E402
@@ -543,6 +543,7 @@ def main(argv=None) -> int:
     fails += check_paren_rows(st, td)
     fails += check_fixtures(st, td, lib)
     fails += check_value_rows(st, td)
+    fails += check_frame_block(td)
     has_mark = MARK in st.read_bytes()
     fails += not has_mark
     print(f"  {'PASS' if has_mark else 'FAIL'}  stage1 carries the scoped-nested-bindings mark "
