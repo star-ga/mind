@@ -67,6 +67,15 @@ def build_stage1(mutant: str | None = None) -> pathlib.Path:
     return out
 
 
+def self_builder(compiler: pathlib.Path) -> pathlib.Path:
+    """The compiler that builds the compiler's own source where a gate names `compiler`. The committed seed of the profile
+    `bounded` has a stack of 384 MiB, which does not hold that source: the committed default seed is the same compiler with a
+    larger stack (the row `derive` of self_host_bounded_profile_smoke). Each other compiler builds it itself."""
+    bounded = HERE / "testdata" / "selfhost_loop_bounded" / "stage1.elf"
+    same = bounded.exists() and pathlib.Path(compiler).read_bytes() == bounded.read_bytes()
+    return FROZEN_SEED if same else pathlib.Path(compiler)
+
+
 def mint_stage1(out: str, mutant: str | None = None) -> int:
     """Rehearsal compiler (never a seed move): copy the stage1 that the frozen seed builds from this
     tree to `out` and print its sha256. Returns the exit status of `--mint-stage1`."""

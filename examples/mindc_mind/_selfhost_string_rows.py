@@ -80,7 +80,7 @@ def _program_records(base: pathlib.Path) -> tuple[dict, dict, dict, dict]:
     return programs, carriers, beyond, recipes
 
 
-STACK_FLOOR = 402653184  # nb_own_stack_bytes: 384 MiB when the compiler can not read its own stack (not a native image)
+STACK_FLOOR = BOUNDED_LAYOUT[1]  # nb_own_stack_bytes: the 384 MiB of the user's profile when the compiler can not read its own stack (not a native image)
 
 
 def nesting_ceiling(stack: int) -> int:
@@ -513,7 +513,7 @@ def _selftest_pure(check) -> StringRows:
         check(f"judge: one level past a ceiling row: {name}", (judge_beyond(o) == "") == want, judge_beyond(o))
     check("a ceiling row of status run has its @beyond record", any(i in srows.beyond for i in ids), str(sorted(srows.beyond)))
     check("the nesting ceiling of the bounded stack, the default stack, a 64 MiB stack and stack 0 (the fallback)",
-          (nesting_ceiling(0x18000000), nesting_ceiling(0x100000000), nesting_ceiling(0x4000000), nesting_ceiling(0)) == (18022, 208076, 1638, 18022))
+          (nesting_ceiling(BOUNDED_LAYOUT[1]), nesting_ceiling(0x100000000), nesting_ceiling(0x4000000), nesting_ceiling(0)) == (18022, 208076, 1638, 18022))
     n = collections.Counter(r["status"] for r in srows.rows)
     check("rows load; skipped rows are counted, only run rows run, a host row is neither", n["run"] > 0 and srows.mutants and len(ids) == n["run"]
           and len(ids) + len(skipped) + n["host"] == len(srows.rows) and _skipped_text(skipped) == (

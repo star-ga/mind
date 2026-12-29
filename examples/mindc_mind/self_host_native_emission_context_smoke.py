@@ -287,11 +287,11 @@ def main():
     deps=paths+[POINTER_CATALOGUE,Path('/lib64/ld-linux-x86-64.so.2').resolve(),Path('/lib/x86_64-linux-gnu/libc.so.6').resolve()]+stdpaths+[Path(__file__).resolve(),HERE/'_stdlib_manifest.py',HERE/'testdata/stdlib_manifest.txt',ROOT/'runtime-support/mind_intrinsics.c',ROOT/'runtime-support/mind_fs_read.h']
     captured={str(f.resolve()):f.read_bytes() for f in deps}
     inputs={f:sha(b) for f,b in captured.items()};inputs.update({str(seed):a.seed_sha256,str(mindc):a.mindc_sha256})
-    sys.path.insert(0,str(HERE));from _stdlib_manifest import seed_modules;from _selfhost_sources import self_mode_image
+    sys.path.insert(0,str(HERE));from _stdlib_manifest import seed_modules;from _selfhost_sources import SELF_BUILD_LAYOUT,self_mode_image
     modules=seed_modules();prefix=b'\n'.join(captured[str((ROOT/'std'/f'{m}.mind').resolve())] for m in modules)+b'\n'
     source=b'\n'.join(captured[str(f.resolve())] for f in paths)+b'\n'+DRIVER.encode()
     combined=prefix+source
-    buildpacket=struct.pack('<6q',int.from_bytes(b'MINDLAY\x01','little'),805306368,402653184,1048576,len(prefix),len(combined))+combined
+    buildpacket=struct.pack('<6q',int.from_bytes(b'MINDLAY\x01','little'),*SELF_BUILD_LAYOUT,len(prefix),len(combined))+combined
     (e/'build.packet').write_bytes(buildpacket);(e/'source.mind').write_bytes(source);(e/'prefix.mind').write_bytes(prefix)
     (e/'harness.snapshot.py').write_bytes(Path(__file__).read_bytes())
     env=os.environ.copy()

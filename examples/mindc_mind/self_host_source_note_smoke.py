@@ -5,7 +5,8 @@ Usage: python3 self_host_source_note_smoke.py --compiler <native ELF> \
     --evidence-dir <new directory>
 The Python process only supplies bytes and checks observations. Both ELF
 emission and record validation execute the actual MIND compiler source.
-No seed is published. Every child is capped at 2 GiB address space.
+No seed is published. Every child is capped at 2 GiB address space, but not the frozen
+seed that builds the compiler of the current source: its layout reserves 5 GiB.
 """
 from __future__ import annotations
 
@@ -21,7 +22,7 @@ import tempfile
 import time
 
 import self_host_loop_smoke as loop
-from _selfhost_sources import self_mode_image, start_child
+from _selfhost_sources import FROZEN_SEED, SELF_BUILD_LAYOUT, self_mode_image, start_child
 
 HERE = Path(__file__).resolve().parent
 
@@ -132,14 +133,14 @@ def supplemental_cases() -> list[tuple[str, bytes, bytes, int, int]]:
     return rows
 
 
-def limits(cpu_seconds: int = 120) -> None:
-    resource.setrlimit(resource.RLIMIT_AS, (2 << 30, 2 << 30))
+def limits(cpu_seconds: int = 120, address_space: int = 2 << 30) -> None:
+    resource.setrlimit(resource.RLIMIT_AS, (address_space, address_space))
     resource.setrlimit(resource.RLIMIT_CPU, (cpu_seconds, cpu_seconds + 5))
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--compiler', type=Path, help='Explicit diagnostic instrument; otherwise build current source from the frozen bounded seed')
+    parser.add_argument('--compiler', type=Path, help='Explicit diagnostic instrument; otherwise build current source from the frozen seed')
     parser.add_argument('--evidence-dir', type=Path)
     parser.add_argument('--build-cpu-seconds', type=int, default=120,
                         help='Initial compiler/diagnostic-driver build CPU budget (1..3600, default120); all fixture build/run CPU120/wall150 and 2GiB limits stay unchanged')
@@ -148,7 +149,7 @@ def main() -> int:
         parser.error('--build-cpu-seconds must be between1 and3600')
     out = (args.evidence_dir or (Path(tempfile.mkdtemp(prefix='mind-source-note-')) / 'run')).resolve()
     out.mkdir(parents=True, exist_ok=False)
-    compiler = (args.compiler or (HERE / 'testdata/selfhost_loop_bounded/stage1.elf')).resolve()
+    compiler = (args.compiler or (HERE.parents[1] / FROZEN_SEED)).resolve()
     compiler_hash = digest(compiler.read_bytes())
     source_hash = digest((HERE / 'main.mind').read_bytes())
     original_cases = cases()
@@ -165,13 +166,14 @@ def main() -> int:
     (out / 'SUPPLEMENTAL_CASES.json').chmod(0o444)
     records = []
 
-    def run(name: str, exe: Path, data: bytes, *, compiler_build: bool = False) -> subprocess.CompletedProcess:
+    def run(name: str, exe: Path, data: bytes, *, compiler_build: bool = False,
+            address_space: int = 2 << 30) -> subprocess.CompletedProcess:
         start = time.monotonic()
         cpu_seconds = args.build_cpu_seconds if compiler_build else 120
         wall_seconds = cpu_seconds + 30
         result = start_child([str(exe)], data, capture_output=True,
                                 timeout=wall_seconds,
-                                preexec_fn=functools.partial(limits, cpu_seconds))
+                                preexec_fn=functools.partial(limits, cpu_seconds, address_space))
         (out / f'{name}.stdin').write_bytes(data)
         (out / f'{name}.stdout').write_bytes(result.stdout)
         (out / f'{name}.stderr').write_bytes(result.stderr)
@@ -179,7 +181,7 @@ def main() -> int:
                         'elapsed': time.monotonic() - start,
                         'compiler_build': compiler_build,
                         'cpu_soft_seconds': cpu_seconds, 'cpu_hard_seconds': cpu_seconds + 5,
-                        'wall_seconds': wall_seconds, 'address_space_bytes': 2 << 30,
+                        'wall_seconds': wall_seconds, 'address_space_bytes': address_space,
                         'stdout_sha256': digest(result.stdout),
                         'stderr_sha256': digest(result.stderr)})
         (out / 'RESULTS.json').write_text(json.dumps(records, indent=2) + '\n')
@@ -191,10 +193,11 @@ def main() -> int:
     combined, image, lo = loop.build_seed()
     bootstrap_hash = compiler_hash
     if args.compiler is None:
-        # The established bounded self-host layout; never rewrite frozen seeds.
-        bootstrap = struct.pack('<4q', int.from_bytes(b'MINDLAY\x01', 'little'),
-                                805306368, 402653184, 1048576) + image
-        built = run('compiler-build', compiler, self_mode_image(bootstrap, compiler), compiler_build=True)
+        # The layout in which the compiler builds itself: the next step builds that source again. The
+        # seed of the profile `bounded` can not start here: its stack does not hold the source.
+        bootstrap = struct.pack('<4q', int.from_bytes(b'MINDLAY\x01', 'little'), *SELF_BUILD_LAYOUT) + image
+        built = run('compiler-build', compiler, self_mode_image(bootstrap, compiler), compiler_build=True,
+                    address_space=6 << 30)
         assert built.returncode == 0 and not built.stderr and built.stdout.startswith(b'\x7fELF'), 'COMPILER_BUILD_FAILED'
         compiler = out / 'current-compiler.elf'
         compiler.write_bytes(built.stdout)

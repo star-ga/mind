@@ -18,10 +18,9 @@ import time
 _HERE = pathlib.Path(__file__).resolve().parent
 _REPO = _HERE.parents[1]
 sys.path.insert(0, str(_HERE))
-from _selfhost_sources import compiler_library, self_mode_image, start_child  # noqa: E402
+from _selfhost_sources import BOUNDED_LAYOUT, compiler_library, self_mode_image, start_child  # noqa: E402
 import _cf_corpus as C  # noqa: E402
 from _cf_giant import (  # noqa: E402
-    BOUNDED,
     capacity_cases,
     deep_cases,
     deep_default_cases,
@@ -114,7 +113,7 @@ AS_CAP = 2 << 30  # the downstream consumer harness runs every compile and progr
 
 def v2_header() -> bytes:
     magic = int.from_bytes(b"MINDLAY\x01", "little", signed=True)
-    return b"".join(int(v).to_bytes(8, "little", signed=True) for v in (magic, *BOUNDED))
+    return b"".join(int(v).to_bytes(8, "little", signed=True) for v in (magic, *BOUNDED_LAYOUT))
 
 
 def derive_stage1_bounded(td: pathlib.Path) -> pathlib.Path:

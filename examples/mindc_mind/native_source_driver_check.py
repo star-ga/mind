@@ -21,7 +21,7 @@ import subprocess
 import sys
 import time
 
-from _selfhost_sources import capture_bundle, compiler_feed, start_child
+from _selfhost_sources import SELF_BUILD_LAYOUT, capture_bundle, compiler_feed, start_child
 import self_host_source_note_smoke as historical
 
 HERE = Path(__file__).resolve().parent
@@ -251,7 +251,7 @@ def main():
         native_prefix = b'' if variant.startswith('note-') else prefix
         combined = native_prefix + source
         packet = struct.pack('<6q', int.from_bytes(b'MINDLAY\x01', 'little'),
-                             805306368, 402653184, 1048576, len(native_prefix), len(combined)) + combined
+                             *SELF_BUILD_LAYOUT, len(native_prefix), len(combined)) + combined
         project = run_dir / variant
         project.mkdir()
         (project / 'main.mind').write_bytes(source)
