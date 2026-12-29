@@ -86,8 +86,10 @@ pub fn nbh_k_int() -> i64 {
 }
 
 // Limits: a function past one of them keeps its slots.
+// 2,048 values, and the slots of the blocks in the frame (nbfb_fn_slots of nb_frame_array_block.mind), which count as
+// values and hold none.
 pub fn nbh_max_values() -> i64 {
-    2048
+    2048 + 2050
 }
 pub fn nbh_max_loops() -> i64 {
     256
