@@ -39,6 +39,10 @@ These calls are refused:
 
 For a float power, import `std.detmath` and call its `pow`.
 
+Each function of `std.detmath` gives the `f64` nearest to the true value. A result that does not
+exist is a NaN with the bits 7ff8000000000000: `log` of a negative number, `sin`, `cos` and `tan` of
+an infinity, a negative number to a power that is not whole.
+
 ## Integers
 
 The results wrap in two's complement, as `+` and `*` do

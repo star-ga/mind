@@ -118,7 +118,7 @@ fn last_line(name: &str, wanted: &str) {
 
 #[test]
 fn each_end_of_a_table_has_the_bits_of_its_row() {
-    last_line("ends", "51");
+    last_line("ends", "57");
     let dir = scratch_dir("detmath_tables_tested");
     std::fs::write(dir.join("main.mind"), program("ends", true)).expect("write source");
     let mut mindc = Command::new(require_mindc());

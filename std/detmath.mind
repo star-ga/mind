@@ -1679,6 +1679,10 @@ fn dm_tangent_round(s: i64, c: i64, t: i64, n: i64) -> f64 {
 
 // sine (kind 0) or cosine (1) of x, rounded one time. x is finite and not 0.
 pub fn trig_exact(kind: i64, x: f64) -> f64 {
+    // below 2^-947 the sine is x, and dm_row_round makes no number that small
+    if kind == 0 && dm_exponent(x) < -1000 {
+        return x;
+    }
     let v: i64 = dm_mantissa(x);
     let e: i64 = dm_exponent(x);
     let k: i64 = dm_turn_limbs(e);

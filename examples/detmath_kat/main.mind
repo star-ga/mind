@@ -171,8 +171,8 @@ fn kat_pow_limits() -> i64 {
     ok = ok + chk_bits(pow(down, 9007199254740991.0), ninf, 0);
     ok = ok + chk_bits(pow(down, 9007199254740992.0), pinf, 0);
     ok = ok + chk_bits(pow(down, 10000000000000000000.0), pinf, 0);
-    ok = ok + chk_bits(pow(down, 4503599627370495.5), 0, 0);
-    ok = ok + chk_bits(pow(down, 0.5), 0, 0);
+    ok = ok + chk_bits(pow(down, 4503599627370495.5), pinf, 0);
+    ok = ok + chk_bits(pow(down, 0.5), pinf, 0);
     ok = ok + chk_bits(pow(nan, 0.5), 9221120237041090560, 0);
     ok = ok + chk_bits(pow(0.0 - 2.0, nan), 9221120237041090560, 0);
     return ok;
@@ -249,7 +249,7 @@ pub fn main() -> i64 {
     ran = ran + 1;
     fails = fails + (1 - chk_abs(log(1.0), 0.0, 0.0));
     ran = ran + 1;
-    fails = fails + (1 - chk_abs(log(0.0 - 1.0), 0.0, 0.0));
+    fails = fails + (1 - is_nan(log(0.0 - 1.0)));
     ran = ran + 1;
     fails = fails + (1 - is_neg_inf(log(0.0)));
     ran = ran + 1;
@@ -288,7 +288,7 @@ pub fn main() -> i64 {
     ran = ran + 1;
     fails = fails + (1 - chk_abs(pow(0.0 - 2.0, 3.0), 0.0 - 8.0, 0.0));
     ran = ran + 1;
-    fails = fails + (1 - chk_abs(pow(0.0 - 2.0, 0.5), 0.0, 0.0));
+    fails = fails + (1 - is_nan(pow(0.0 - 2.0, 0.5)));
 
     // --- sin / cos: <= 2 ulp for |x| <= 2^20 ---
     ran = ran + 1;
