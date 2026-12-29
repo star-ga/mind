@@ -1,0 +1,362 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Questions about the round of a loop for the column rule (nb_masked_copy.mind): which values depend on the key and on names that the loop
+// leaves alone, which only on the counter, and what a round does with a key outside of 0 to 63.
+//
+// The context sx (nbsp_at reads word k):
+//   0 the context of nb_loop_fill_forms.mind for the loop    1 the key leaf      2 the counter leaf
+//   3 the names of the kept `let`s (list)    4 the names of the `let`s that only make an address (list)
+//   5 the loads: triples (address, bytes, statement)    6 the stores, the same    7 1: a load shows the key by its step
+//   8 the base of the stores, 0 so far   9 their smallest offset   10 the outer loop's facts   11 names that the outer loop changes (list)
+//  12 the statement of the body that is read now   13 the types of all names (nb_loop_find.mind)
+// PART RULE: intrinsics and other parts only.
+
+import nb_ast;
+import nb_loop_field;
+import nb_loop_fill_body;
+import nb_loop_fill_forms;
+import nb_loop_fill_node;
+import nb_loop_fill_value;
+import nb_loop_name;
+import nb_loop_rows;
+import nb_opt_licm_facts;
+import nb_masked_copy_inside;
+
+pub fn nbsp_at(sx: i64, k: i64) -> i64 {
+    __mind_load_i64(sx + k * 8)
+}
+pub fn nbsp_put(sx: i64, k: i64, v: i64) -> i64 {
+    __mind_store_i64(sx + k * 8, v);
+    0
+}
+pub fn nbsp_buf(sx: i64) -> i64 {
+    nbfm_buf(nbsp_at(sx, 0))
+}
+// The keys of the table: 0 to 63.
+pub fn nbsp_most() -> i64 {
+    63
+}
+
+// 1 iff leaf spells the name of one of the leaves of l.
+pub fn nbsp_listed(buf: i64, l: i64, leaf: i64, i: i64) -> i64 {
+    if i >= nbfn_len(l) {
+        return 0;
+    }
+    let x: i64 = nbfn_at(l, i);
+    if nbl_named(buf, leaf, ast_span_lo(x), ast_span_hi(x)) == 1 {
+        return 1;
+    }
+    nbsp_listed(buf, l, leaf, i + 1)
+}
+
+pub fn nbsp_is_key(sx: i64, e: i64) -> i64 {
+    if ast_kind(e) != ast_ident() {
+        return 0;
+    }
+    let k: i64 = nbsp_at(sx, 1);
+    nbl_named(nbsp_buf(sx), e, ast_span_lo(k), ast_span_hi(k))
+}
+
+// The type of the name by its binding: 1 i64, 2 f64, 0 any other or not known.
+pub fn nbsp_typed(sx: i64, leaf: i64) -> i64 {
+    let t: i64 = nlt_name_type(nbsp_at(sx, 13), leaf);
+    if (t - 1) * (t - 2) != 0 {
+        return 0;
+    }
+    t
+}
+
+// 1 iff leaf is a parameter whose written type is a record.
+pub fn nbsp_record(sx: i64, leaf: i64) -> i64 {
+    let t: i64 = nbsp_at(sx, 13);
+    if nlt_param_struct(__mind_load_i64(nlt_t(t, 2) + 24), nbsp_buf(sx), nbfm_at(nbsp_at(sx, 0), 10), nlt_t(t, 11), leaf) < 0 {
+        return 0;
+    }
+    1
+}
+
+// ---- values ----
+// 1 iff the name has one value for a key: the key, a kept `let`, or a name that the loop neither binds nor assigns. A name
+// that the outer loop changes goes to list 11.
+pub fn nbsp_name(sx: i64, leaf: i64) -> i64 {
+    if nbfm_wide(leaf) == 0 {
+        return 0;
+    }
+    if nbsp_is_key(sx, leaf) == 1 {
+        return 1;
+    }
+    let buf: i64 = nbsp_buf(sx);
+    if nbsp_listed(buf, nbsp_at(sx, 3), leaf, 0) == 1 {
+        return 1;
+    }
+    let lo: i64 = ast_span_lo(leaf);
+    let hi: i64 = ast_span_hi(leaf);
+    if nbl_acc_has(buf, nbfm_at(nbsp_at(sx, 0), 4), 3, lo, hi) == 1 {
+        return 0;
+    }
+    let ty: i64 = nbsp_typed(sx, leaf);
+    if ty == 0 {
+        // the address of a record, in front of the place of a field (nb_masked_copy_field.mind)
+        return nbsp_record(sx, leaf) * (1 - nbl_acc_has(buf, nbsp_at(sx, 10), 3, lo, hi));
+    }
+    let work: i64 = __mind_alloc(8);
+    __mind_store_i64(work, 1000);
+    let body: i64 = ast_child2(nbfm_at(nbsp_at(sx, 0), 10));
+    if nbsi_lets(buf, body, body, lo, hi, work, 10) == 0 {
+        return 0;
+    }
+    if nbl_acc_has(buf, nbsp_at(sx, 10), 3, lo, hi) == 0 {
+        return 1;
+    }
+    let l: i64 = nbsp_at(sx, 11);
+    if nbsp_listed(buf, l, leaf, 0) == 1 {
+        return 1;
+    }
+    // The compare with the last column takes whole numbers, two of them at most.
+    if ty != 1 {
+        return 0;
+    }
+    if nbfn_len(l) >= 2 {
+        return 0;
+    }
+    let _a: i64 = nbfn_add(l, leaf);
+    1
+}
+
+// 1 iff the condition e is `want` for each key of 0 to 63.
+pub fn nbsp_always(sx: i64, e: i64, want: i64) -> i64 {
+    nbsi_all(nbsp_buf(sx), nbsp_at(sx, 1), e, want)
+}
+
+// 1 iff e has one value for a key, no effect and no way to end the program; its loads go to list 5. `free` 1: each round with
+// a key in 0 to 63 calculates e.
+pub fn nbsp_value(sx: i64, e: i64, free: i64) -> i64 {
+    if e == 0 {
+        return 0;
+    }
+    let k: i64 = ast_kind(e);
+    if nbfq_leaf(k) == 1 {
+        return 1;
+    }
+    if k == ast_ident() {
+        return nbsp_name(sx, e);
+    }
+    if nbfq_unary(k) == 1 {
+        return nbsp_wide(e) * nbsp_value(sx, ast_child0(e), free);
+    }
+    if k == ast_binop() {
+        return nbfq_op_safe(nbsp_at(sx, 0), e) * nbsp_value(sx, ast_child0(e), free) * nbsp_value(sx, ast_child1(e), free);
+    }
+    if k == ast_if() {
+        let c: i64 = ast_child0(e);
+        let yes: i64 = nbsp_value(sx, nbfq_only(ast_child1(e)), free * nbsp_always(sx, c, 1));
+        return nbsp_value(sx, c, free) * yes * nbsp_value(sx, nbfq_only(ast_child2(e)), free * nbsp_always(sx, c, 0));
+    }
+    if k != ast_call() {
+        return 0;
+    }
+    let class: i64 = nbfn_call_class(nbsp_buf(sx), e);
+    if nbfq_no_effect(class) == 0 {
+        return 0;
+    }
+    if nbfq_is_load(class) == 0 {
+        return nbsp_value(sx, nbfn_arg(e, 0), free);
+    }
+    nbsp_load(sx, nbfn_arg(e, 0), class, free)
+}
+
+// 0 for a cast to another type than i64 and f64 (nb_castw_f64).
+pub fn nbsp_wide(e: i64) -> i64 {
+    if ast_kind(e) != ast_cast() {
+        return 1;
+    }
+    if (ast_aux(e) - 64) * (ast_aux(e) - nb_castw_f64()) == 0 {
+        return 1;
+    }
+    0
+}
+
+// The load of so many bytes at a: its address is a number, or goes up by a literal with the key.
+pub fn nbsp_load(sx: i64, a: i64, bytes: i64, free: i64) -> i64 {
+    if nbsp_value(sx, a, 0) == 0 {
+        return 0;
+    }
+    let lx: i64 = nbsp_at(sx, 0);
+    let at: i64 = nbsp_at(sx, 12);
+    let _q: i64 = nbfm_ask(lx);
+    let step: i64 = nbfm_step(lx, a, at, 1);
+    if nbfm_number(step) == 0 {
+        return 0;
+    }
+    let _s: i64 = nbsp_put(sx, 7, nbsp_at(sx, 7) | (free * nbfy_shows(step)));
+    if nbfy_triple(nbsp_at(sx, 5), a, bytes, at) != 0 {
+        return 0;
+    }
+    1
+}
+
+// ---- a key outside of 0 to 63 ----
+// The value of the condition e as 0 or 1 for each key below 0 (high = 0) or above 63 (high = 1), 2 when it is not known or when
+// something else than the key is needed for it.
+pub fn nbsp_sure(sx: i64, e: i64, high: i64) -> i64 {
+    if e == 0 {
+        return 2;
+    }
+    let k: i64 = ast_kind(e);
+    if k == ast_int_lit() {
+        return nbsp_bit(nbfn_lit(nbsp_buf(sx), e));
+    }
+    if k == ast_paren() {
+        return nbsp_sure(sx, ast_child0(e), high);
+    }
+    if k == ast_if() {
+        let c: i64 = nbsp_sure(sx, ast_child0(e), high);
+        if c == 1 {
+            return nbsp_sure(sx, nbfq_only(ast_child1(e)), high);
+        }
+        if c == 0 {
+            return nbsp_sure(sx, nbfq_only(ast_child2(e)), high);
+        }
+        return 2;
+    }
+    if k != ast_binop() {
+        return 2;
+    }
+    let r: i64 = nbfn_strip(ast_child1(e));
+    if ast_kind(r) != ast_int_lit() {
+        return 2;
+    }
+    let v: i64 = nbfn_lit(nbsp_buf(sx), r);
+    if nbsp_is_key(sx, nbfn_strip(ast_child0(e))) == 1 {
+        return nbsp_sure_key(ast_aux(e), v, high);
+    }
+    // `x != 0` and `x == 0` of a condition x
+    if v != 0 {
+        return 2;
+    }
+    let x: i64 = nbsp_sure(sx, ast_child0(e), high);
+    if x == 2 {
+        return 2;
+    }
+    if ast_aux(e) == op_ne() {
+        return x;
+    }
+    if ast_aux(e) == op_eq() {
+        return 1 - x;
+    }
+    2
+}
+
+pub fn nbsp_bit(v: i64) -> i64 {
+    if v * (v - 1) == 0 {
+        return v;
+    }
+    2
+}
+
+// `key OP v` for all keys below 0, or for all keys above 63.
+pub fn nbsp_sure_key(op: i64, v: i64, high: i64) -> i64 {
+    if v < 0 {
+        return 2;
+    }
+    if v > nbsp_most() + 1 {
+        return 2;
+    }
+    if op == op_eq() {
+        if v > nbsp_most() {
+            return 2;
+        }
+        return 0;
+    }
+    if op == op_ne() {
+        if v > nbsp_most() {
+            return 2;
+        }
+        return 1;
+    }
+    if op == op_lt() {
+        return 1 - high;
+    }
+    if op == op_ge() {
+        return high;
+    }
+    // `>` and `<=` with 64 say nothing about the key 64
+    if v > nbsp_most() {
+        return 2;
+    }
+    if op == op_le() {
+        return 1 - high;
+    }
+    if op == op_gt() {
+        return high;
+    }
+    2
+}
+
+// 1 iff a round with such a key does nothing from statement i of the list on: no store, no load, no end of the program.
+pub fn nbsp_idle(sx: i64, sa: i64, n: i64, i: i64, high: i64) -> i64 {
+    if i >= n {
+        return 1;
+    }
+    let s: i64 = __mind_load_i64(sa + i * 8);
+    let k: i64 = ast_kind(s);
+    if k == ast_continue() {
+        return 1;
+    }
+    if (k - ast_let()) * (k - ast_assign()) == 0 {
+        let e: i64 = ast_child2(s);
+        if i == 0 {
+            if nbsp_is_key(sx, ast_child0(s)) == 1 {
+                return nbsp_idle(sx, sa, n, 1, high);
+            }
+        }
+        if nbfq_total(nbsp_at(sx, 0), e, 0) == 0 {
+            return 0;
+        }
+        return nbsp_idle(sx, sa, n, i + 1, high);
+    }
+    if k != ast_if() {
+        return 0;
+    }
+    let c: i64 = nbsp_sure(sx, ast_child0(s), high);
+    if c == 2 {
+        return 0;
+    }
+    let arm: i64 = if c == 1 {
+        ast_child1(s)
+    } else {
+        ast_child2(s)
+    };
+    if arm == 0 {
+        return nbsp_idle(sx, sa, n, i + 1, high);
+    }
+    if ast_kind(arm) != ast_block() {
+        return 0;
+    }
+    if nbsp_idle(sx, ast_child0(arm), ast_aux(arm), 0, high) == 0 {
+        return 0;
+    }
+    if nbsp_ends(arm) == 1 {
+        return 1;
+    }
+    nbsp_idle(sx, sa, n, i + 1, high)
+}
+
+// 1 iff the last statement of block b is `continue`.
+pub fn nbsp_ends(b: i64) -> i64 {
+    if b == 0 {
+        return 0;
+    }
+    if ast_kind(b) * ast_aux(b) == 0 {
+        return 0;
+    }
+    if ast_kind(b) != ast_block() {
+        return 0;
+    }
+    if ast_kind(__mind_load_i64(ast_child0(b) + ast_aux(b) * 8 - 8)) == ast_continue() {
+        return 1;
+    }
+    0
+}

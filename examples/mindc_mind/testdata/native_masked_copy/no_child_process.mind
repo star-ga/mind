@@ -1,0 +1,41 @@
+// Stays as written. A child process changes the colours in shared memory.
+fn sum(img: i64, n: i64) -> i64 { let mut s = 7; for i in 0..n { s = (s * 31 + (__mind_load_i8(img + i) & 255)) % 1000000007; } return s; }
+fn init(p: i64, n: i64) { for i in 0..n { __mind_store_i8(p + i, (i * 7 + i / 64) % 251); } }
+fn child(tex: i64, img: i64, flag: i64, w: i64, n: i64) {
+    for f in 1..n + 1 {
+        for i in 0..64 { __mind_store_i64(tex + i * 256 + 20, 65793 * (1 + (f * 7 + i) % 250)); }
+        __mind_store_i64(flag, f);
+        while __mind_load_i8(img + (54 * w + f) * 3) == 0 { let z = 0; }
+    }
+    __mind_store_i64(flag, n + 1);
+}
+fn draw(img: i64, tex: i64, flag: i64, w: i64, h: i64, top: i64, size: i64, n: i64, most: i64) -> i64 {
+    let mut last = 0; let mut c0 = 0;
+    for x in 0..most * 1 {
+        let f = __mind_load_i64(flag);
+        if f == last { continue; }
+        if f > n { break; }
+        last = f; c0 = c0 + 1;
+        for y in 0..h {
+            let k = ((y - top) * 64) / size;
+            if k < 0 { continue; } if k >= 64 { continue; }
+            let o = (y * w + f) * 3; assert(o <= 7197);
+            let c = __mind_load_i64(tex + k * 256 + 20);
+            __mind_store_i8(img + o, c); __mind_store_i8(img + o + 1, c >> 8); __mind_store_i8(img + o + 2, c >> 16);
+        }
+    }
+    return c0;
+}
+fn main() -> i64 {
+    let m = __mind_sys_mmap(0, 65536, 3, 33, 0 - 1, 0);
+    if m < 0 { return 1; }
+    let tex = m; let img = m + 20480; let flag = m + 40960;
+    let pid = __mind_sys_fork();
+    if pid < 0 { return 3; }
+    if pid == 0 { child(tex, img, flag, 40, 30); return 0; }
+    let c = draw(img, tex, flag, 40, 60, 5, 50, 30, 1099511627776);
+    let st = __mind_alloc(8); __mind_sys_wait4(pid, st, 0, 0);
+    print(c, " ", sum(img, 7200), "\n");
+    for f in 1..31 { print(__mind_load_i8(img + (54 * 40 + f) * 3) & 255, " "); }
+    return 0;
+}

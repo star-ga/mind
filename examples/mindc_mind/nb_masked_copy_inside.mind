@@ -1,0 +1,181 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// A condition on the key alone, for each key of 0 to 63, for the finder of the column rule (nb_masked_copy_form.mind): a load counts as made in
+// each round only when every condition in front of it goes the same way for all of these keys.
+// And one about a name: the table of the types (nb_loop_find.mind) gives a yes or no the type of a whole number, and it knows what a function
+// of the program returns. The second reading (nb_masked_copy_types.mind) takes neither, so the finder leaves such names out itself.
+// PART RULE: intrinsics and other parts only.
+
+import nb_ast;
+import nb_loop_fill_node;
+import nb_loop_fill_value;
+import nb_opt_licm_facts;
+
+// 1 or 0 for the condition e with the key `at`; 2 when anything but the key and numbers stands on the way.
+pub fn nbsi_one(buf: i64, key: i64, e: i64, at: i64) -> i64 {
+    if e == 0 {
+        return 2;
+    }
+    let k: i64 = ast_kind(e);
+    if k == ast_paren() {
+        return nbsi_one(buf, key, ast_child0(e), at);
+    }
+    if k == ast_int_lit() {
+        let v: i64 = nbfn_lit(buf, e);
+        if v * (v - 1) == 0 {
+            return v;
+        }
+        return 2;
+    }
+    if k == ast_if() {
+        let c: i64 = nbsi_one(buf, key, ast_child0(e), at);
+        if c == 1 {
+            return nbsi_one(buf, key, nbfq_only(ast_child1(e)), at);
+        }
+        if c == 0 {
+            return nbsi_one(buf, key, nbfq_only(ast_child2(e)), at);
+        }
+        return 2;
+    }
+    if k != ast_binop() {
+        return 2;
+    }
+    let r: i64 = nbfn_strip(ast_child1(e));
+    if ast_kind(r) != ast_int_lit() {
+        return 2;
+    }
+    let l: i64 = nbfn_strip(ast_child0(e));
+    if ast_kind(l) == ast_ident() {
+        if nbl_named(buf, l, ast_span_lo(key), ast_span_hi(key)) == 0 {
+            return 2;
+        }
+        return nbsi_holds(ast_aux(e), at, nbfn_lit(buf, r));
+    }
+    let x: i64 = nbsi_one(buf, key, l, at);
+    if x == 2 {
+        return 2;
+    }
+    nbsi_holds(ast_aux(e), x, nbfn_lit(buf, r))
+}
+pub fn nbsi_holds(op: i64, a: i64, b: i64) -> i64 {
+    let less: i64 = if a < b {
+        1
+    } else {
+        0
+    };
+    let same: i64 = if a == b {
+        1
+    } else {
+        0
+    };
+    if op == op_lt() {
+        return less;
+    }
+    if op == op_le() {
+        return less + same;
+    }
+    if op == op_gt() {
+        return 1 - less - same;
+    }
+    if op == op_ge() {
+        return 1 - less;
+    }
+    if op == op_eq() {
+        return same;
+    }
+    if op == op_ne() {
+        return 1 - same;
+    }
+    2
+}
+// 1 iff the condition e is `want` for each key of 0 to 63.
+pub fn nbsi_all(buf: i64, key: i64, e: i64, want: i64) -> i64 {
+    let mut at: i64 = 0;
+    while at < 64 {
+        if nbsi_one(buf, key, e, at) != want {
+            return 0;
+        }
+        at = at + 1;
+    }
+    1
+}
+
+// ---- the value that a name has ----
+// 1 iff each `let` of the name [lo, hi) below node has a value that is a number by its text (nbsi_number). `work` is a cell with the
+// work that is left, `deep` the names that may still stand behind one another; a name without a `let` is a parameter.
+pub fn nbsi_lets(buf: i64, body: i64, node: i64, lo: i64, hi: i64, work: i64, deep: i64) -> i64 {
+    if node == 0 {
+        return 1;
+    }
+    let k: i64 = ast_kind(node);
+    if k == ast_let() {
+        if nbl_named(buf, ast_child0(node), lo, hi) == 0 {
+            return 1;
+        }
+        return nbsi_number(buf, body, ast_child2(node), work, deep);
+    }
+    if k == ast_while() {
+        return nbsi_lets(buf, body, ast_child1(node), lo, hi, work, deep);
+    }
+    if k == ast_if() {
+        return nbsi_lets(buf, body, ast_child1(node), lo, hi, work, deep) * nbsi_lets(buf, body, ast_child2(node), lo, hi, work, deep);
+    }
+    if k != ast_block() {
+        return 1;
+    }
+    let mut ok: i64 = 1;
+    let mut i: i64 = 0;
+    while i < ast_aux(node) {
+        ok = ok * nbsi_lets(buf, body, __mind_load_i64(ast_child0(node) + i * 8), lo, hi, work, deep);
+        i = i + 1;
+    }
+    ok
+}
+// 0 for a comparison, a `not`, a call of a function of the program, and what is made of these alone.
+pub fn nbsi_number(buf: i64, body: i64, e: i64, work: i64, deep: i64) -> i64 {
+    let left: i64 = __mind_load_i64(work);
+    __mind_store_i64(work, left - 1);
+    if left <= 0 {
+        return 0;
+    }
+    if deep <= 0 {
+        return 0;
+    }
+    if e == 0 {
+        return 0;
+    }
+    let k: i64 = ast_kind(e);
+    if (k - ast_paren()) * (k - ast_neg()) == 0 {
+        return nbsi_number(buf, body, ast_child0(e), work, deep);
+    }
+    if k == ast_not() {
+        return 0;
+    }
+    if k == ast_ident() {
+        return nbsi_lets(buf, body, body, ast_span_lo(e), ast_span_hi(e), work, deep - 1);
+    }
+    if k == ast_if() {
+        if nbsi_number(buf, body, nbfq_only(ast_child1(e)), work, deep) == 0 {
+            return 0;
+        }
+        return nbsi_number(buf, body, nbfq_only(ast_child2(e)), work, deep);
+    }
+    if k == ast_call() {
+        if nbfn_call_class(buf, e) == 0 {
+            return 0;
+        }
+        return 1;
+    }
+    if k != ast_binop() {
+        return 1;
+    }
+    if (ast_aux(e) - op_lt()) * (ast_aux(e) - op_gt()) * (ast_aux(e) - op_le()) * (ast_aux(e) - op_ge()) * (ast_aux(e) - op_eq()) * (ast_aux(e) - op_ne()) == 0 {
+        return 0;
+    }
+    if nbsi_number(buf, body, ast_child0(e), work, deep) == 1 {
+        return 1;
+    }
+    nbsi_number(buf, body, ast_child1(e), work, deep)
+}

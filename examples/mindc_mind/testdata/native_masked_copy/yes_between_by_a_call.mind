@@ -1,0 +1,14 @@
+// FIRES. The program writes into what the colour reads between two columns (by_a_call): no entry is kept.
+fn sum(img: i64, n: i64) -> i64 { let mut s = 7; for i in 0..n { s = (s * 31 + (__mind_load_i8(img + i) & 255)) % 1000000007; } return s; }
+fn init(p: i64, n: i64) { for i in 0..n { __mind_store_i8(p + i, (i * 7 + i / 64) % 251); } }
+fn touch(p: i64, v: i64) { __mind_store_i8(p, v); __mind_store_i8(p + 256, v + 3); }
+fn draw(img: i64, tex: i64, w: i64, h: i64, top: i64, size: i64) {
+    for x in 0..w * 1 {
+        if x == 7 { continue; }
+        let tx = 5;
+        if x >= 0 { touch(tex + 20 * 256 + 20, x * 5); for y in 0..h { let k = ((y - top) * 64) / size; if k < 0 { continue; } if k >= 64 { continue; } let o = (y * w + x) * 3; assert((o as u64) <= (7197 as u64));
+let a = tex + k * 256 + tx * 4; let r = __mind_load_i8(a) & 255; let g = __mind_load_i8(a + 1) & 255; let b = __mind_load_i8(a + 2) & 255;
+let d = img + o; __mind_store_i8(d, r); __mind_store_i8(d + 1, g); __mind_store_i8(d + 2, b); } }
+    }
+}
+fn main() -> i64 { let w = 40; let h = 60; let img = __mind_alloc(w * h * 3 + 64); let tex = __mind_alloc(64 * 64 * 4 + 64); init(tex, 64 * 64 * 4); init(img, w * h * 3); draw(img, tex, w, h, 5, 50); print(sum(img, w * h * 3), "\n"); return 0; }

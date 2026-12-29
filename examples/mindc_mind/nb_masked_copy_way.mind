@@ -1,0 +1,290 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The round of a loop as the colour of a key, for the column rule (nb_masked_copy.mind). The body is read as a tree of `if`s whose ends are
+// "nothing" or three stores of one byte side by side. The statements that give the colour are written again with the name k2 for
+// the key, and at each end with stores stands
+//     V = (x & 255) | (y & 255) << 8 | (z & 255) << 16 | 2^31
+// for the bytes x, y, z at the offsets 0, 1, 2. V starts as 1, so an end without stores leaves "draws nothing". A `let` that needs
+// the counter serves an address only and falls out; so do the stores and the steps of the counter.
+// PART RULE: intrinsics and other parts only.
+
+import nb_ast;
+import nb_loop_apart;
+import nb_loop_fill;
+import nb_loop_fill_find;
+import nb_loop_fill_forms;
+import nb_loop_fill_node;
+import nb_loop_fill_tree;
+import nb_loop_fill_value;
+import nb_opt_licm_facts;
+import nb_masked_copy_form;
+
+// Statement e with k2 for the key.
+pub fn nbsw_put(tx: i64, sx: i64, e: i64) -> i64 {
+    nbfl_rekey(tx, nbsp_at(sx, 0), e)
+}
+
+// ---- one `let` ----
+// 1 iff s has a place in the rule. A value of the key goes to l, a value of the counter to the names of the addresses.
+pub fn nbsw_let(tx: i64, sx: i64, s: i64, l: i64, free: i64) -> i64 {
+    let lx: i64 = nbsp_at(sx, 0);
+    let buf: i64 = nbfm_buf(lx);
+    let nm: i64 = ast_child0(s);
+    let lo: i64 = ast_span_lo(nm);
+    let hi: i64 = ast_span_hi(nm);
+    if nbfn_type(buf, ast_child1(s)) > 2 {
+        return 0;
+    }
+    if nbfm_count(lx, 1, lo, hi) != 0 {
+        return 0;
+    }
+    if nbfm_count(lx, 2, lo, hi) != 1 {
+        return 0;
+    }
+    if nbsp_is_key(sx, nm) == 1 {
+        return 0;
+    }
+    if nbsw_counts(sx, ast_child2(s)) == 1 {
+        if nbfq_total(lx, ast_child2(s), 0) == 0 {
+            return 0;
+        }
+        return 1 - nbfn_add(nbsp_at(sx, 4), nm);
+    }
+    if nbsp_value(sx, ast_child2(s), free) == 0 {
+        return 0;
+    }
+    let _l: i64 = nbfn_add(l, nbfl_own(nbsw_put(tx, sx, s)));
+    1 - nbfn_add(nbsp_at(sx, 3), nm)
+}
+
+// 1 iff the counter, or a name that was made from it, stands in e.
+pub fn nbsw_counts(sx: i64, e: i64) -> i64 {
+    let lx: i64 = nbsp_at(sx, 0);
+    let l: i64 = nbsp_at(sx, 4);
+    let mut n: i64 = nbfm_reads(lx, e, nbsp_at(sx, 2));
+    let mut i: i64 = 0;
+    while i < nbfn_len(l) {
+        n = n + nbfm_reads(lx, e, nbfn_at(l, i));
+        i = i + 1;
+    }
+    if n == 0 {
+        return 0;
+    }
+    1
+}
+
+// ---- three stores ----
+// The bytes of the offsets 0, 1 and 2 of the way go to b; 1 iff statement s stores one of them.
+pub fn nbsw_store(sx: i64, s: i64, b: i64) -> i64 {
+    let lx: i64 = nbsp_at(sx, 0);
+    let buf: i64 = nbfm_buf(lx);
+    let at: i64 = nbsp_at(sx, 12);
+    if ast_kind(s) != ast_call() {
+        return 0;
+    }
+    if nbfn_call_class(buf, s) != 17 {
+        return 0;
+    }
+    let a: i64 = nbfn_arg(s, 0);
+    let _q: i64 = nbfm_ask(lx);
+    if nbfm_step(lx, a, at, 0) == nbfm_none() {
+        return 0;
+    }
+    if nbfa_size(lx, a, at, 0, 64) > 64 {
+        return 0;
+    }
+    if nbsp_value(sx, nbfn_arg(s, 1), 0) == 0 {
+        return 0;
+    }
+    let e: i64 = nbfa_put(lx, a, at, 0, nbsp_at(sx, 2));
+    let base: i64 = nbfa_part_base(buf, e);
+    let off: i64 = nbfa_offset(buf, e);
+    if nbfa_near(off) == 0 {
+        return 0;
+    }
+    if nbsp_at(sx, 8) == 0 {
+        let _b: i64 = nbsp_put(sx, 8, base);
+    }
+    if nbfm_same(buf, base, nbsp_at(sx, 8)) == 0 {
+        return 0;
+    }
+    if nbfy_triple(nbsp_at(sx, 6), a, 1, at) != 0 {
+        return 0;
+    }
+    let _o: i64 = nbfn_add(b, off);
+    1 - nbfn_add(b, nbfn_arg(s, 1))
+}
+
+pub fn nbsw_least(b: i64) -> i64 {
+    nbfa_min(nbfn_at(b, 0), nbfa_min(nbfn_at(b, 2), nbfn_at(b, 4)))
+}
+
+// The value with offset d of the way, or 0.
+pub fn nbsw_byte(b: i64, d: i64, i: i64) -> i64 {
+    if i >= 6 {
+        return 0;
+    }
+    if nbfn_at(b, i) == d {
+        return nbfn_at(b, i + 1);
+    }
+    nbsw_byte(b, d, i + 2)
+}
+
+pub fn nbsw_part(tx: i64, sx: i64, x: i64, by: i64) -> i64 {
+    let low: i64 = nbfn_bin(op_bitand(), nbsw_put(tx, sx, x), nbfn_int(255));
+    if by == 0 {
+        return low;
+    }
+    nbfn_bin(op_shl(), low, nbfn_int(by))
+}
+
+// The statements from i on are three stores and then the end of the way. The word goes to l.
+pub fn nbsw_word(tx: i64, sx: i64, sa: i64, n: i64, i: i64, l: i64) -> i64 {
+    if i + 3 > n {
+        return 0;
+    }
+    let b: i64 = nbfn_list(6);
+    let mut j: i64 = 0;
+    while j < 3 {
+        if nbsw_store(sx, __mind_load_i64(sa + (i + j) * 8), b) == 0 {
+            return 0;
+        }
+        j = j + 1;
+    }
+    if nbsw_tail(sx, sa, n, i + 3) == 0 {
+        return 0;
+    }
+    let d: i64 = nbsw_least(b);
+    let x: i64 = nbsw_byte(b, d, 0);
+    let y: i64 = nbsw_byte(b, d + 1, 0);
+    let z: i64 = nbsw_byte(b, d + 2, 0);
+    if nbsw_all(x, y, z) == 0 {
+        return 0;
+    }
+    if nbfn_len(nbsp_at(sx, 6)) == 9 {
+        let _d: i64 = nbsp_put(sx, 9, d);
+    }
+    if nbsp_at(sx, 9) != d {
+        return 0;
+    }
+    let two: i64 = nbfn_bin(op_bitor(), nbsw_part(tx, sx, x, 0), nbsw_part(tx, sx, y, 8));
+    let all: i64 = nbfn_bin(op_bitor(), two, nbsw_part(tx, sx, z, 16));
+    1 - nbfn_add(l, nbfn_set(tx, 85, nbfn_bin(op_bitor(), all, nbfn_int(2147483648))))
+}
+pub fn nbsw_all(x: i64, y: i64, z: i64) -> i64 {
+    if x == 0 {
+        return 0;
+    }
+    if y == 0 {
+        return 0;
+    }
+    if z == 0 {
+        return 0;
+    }
+    1
+}
+
+// ---- the end of a way ----
+// 1 iff from statement i on stands nothing, or only the step of the counter, with a `continue` or without.
+pub fn nbsw_tail(sx: i64, sa: i64, n: i64, i: i64) -> i64 {
+    if i >= n {
+        return 1;
+    }
+    let s: i64 = __mind_load_i64(sa + i * 8);
+    if nbff_steps(nbsp_buf(sx), s, nbsp_at(sx, 2)) == 0 {
+        return 0;
+    }
+    if i + 1 == n {
+        return 1;
+    }
+    if i + 2 != n {
+        return 0;
+    }
+    if ast_kind(__mind_load_i64(sa + i * 8 + 8)) == ast_continue() {
+        return 1;
+    }
+    0
+}
+
+// ---- a way ----
+// Block b as a way; its names are gone behind it.
+pub fn nbsw_arm(tx: i64, sx: i64, b: i64, free: i64) -> i64 {
+    let l: i64 = nbfn_list(nbsw_room(b));
+    if b == 0 {
+        return nbfn_block(l);
+    }
+    if ast_kind(b) != ast_block() {
+        return 0;
+    }
+    let kept: i64 = nbfn_len(nbsp_at(sx, 3));
+    let made: i64 = nbfn_len(nbsp_at(sx, 4));
+    let ok: i64 = nbsw_way(tx, sx, ast_child0(b), ast_aux(b), 0, l, free);
+    __mind_store_i64(nbsp_at(sx, 3) + 8, kept);
+    __mind_store_i64(nbsp_at(sx, 4) + 8, made);
+    if ok == 0 {
+        return 0;
+    }
+    nbfn_block(l)
+}
+pub fn nbsw_room(b: i64) -> i64 {
+    if b == 0 {
+        return 1;
+    }
+    ast_aux(b) + 1
+}
+
+// The statements from i on, written for the key into l. 1 iff the form fits. In the body itself (sa = its list) word 12 of the
+// context is the number of the statement.
+pub fn nbsw_way(tx: i64, sx: i64, sa: i64, n: i64, i: i64, l: i64, free: i64) -> i64 {
+    if sa == nbfm_at(nbsp_at(sx, 0), 2) {
+        let _i: i64 = nbsp_put(sx, 12, i);
+    }
+    if nbsw_tail(sx, sa, n, i) == 1 {
+        return 1;
+    }
+    let s: i64 = __mind_load_i64(sa + i * 8);
+    let k: i64 = ast_kind(s);
+    if k == ast_let() {
+        if nbsw_let(tx, sx, s, l, free) == 0 {
+            return 0;
+        }
+        return nbsw_way(tx, sx, sa, n, i + 1, l, free);
+    }
+    if k == ast_call() {
+        return nbsw_word(tx, sx, sa, n, i, l);
+    }
+    if k != ast_if() {
+        return 0;
+    }
+    let c: i64 = ast_child0(s);
+    if nbsp_value(sx, c, free) == 0 {
+        return 0;
+    }
+    // what stands under the condition runs in each round only when the condition goes one way for all keys
+    let other: i64 = free * nbsp_always(sx, c, 0);
+    let a: i64 = nbsw_arm(tx, sx, ast_child1(s), free * nbsp_always(sx, c, 1));
+    if a == 0 {
+        return 0;
+    }
+    // `if c { .. continue }` and the statements behind it, or an `if` that ends the way.
+    if nbsp_ends(ast_child1(s)) == 1 {
+        if ast_child2(s) != 0 {
+            return 0;
+        }
+        let r: i64 = nbfn_list(n - i + 1);
+        if nbsw_way(tx, sx, sa, n, i + 1, r, other) == 0 {
+            return 0;
+        }
+        return 1 - nbfn_add(l, nbfn_if(nbsw_put(tx, sx, c), a, nbfn_block(r)));
+    }
+    if nbsw_tail(sx, sa, n, i + 1) == 0 {
+        return 0;
+    }
+    let e: i64 = nbsw_arm(tx, sx, ast_child2(s), other);
+    if e == 0 {
+        return 0;
+    }
+    1 - nbfn_add(l, nbfn_if(nbsw_put(tx, sx, c), a, e))
+}

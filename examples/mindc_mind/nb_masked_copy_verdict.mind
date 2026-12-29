@@ -1,0 +1,315 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The second reading of the column rule (nb_masked_copy.mind), the way in: it walks the finished tree beside the tree as written. Everything
+// must be equal but these: the block Q in front of all, the names valid and had in front of an outer loop, `was = valid; valid = 0` in
+// its rounds, and the new way in front of one inner loop, which nb_masked_copy_check.mind reads. When the new way asks for the entries
+// of the last column, nothing that can run between two blocks may store: the test of the outer loop, each statement beside the way in at
+// each depth, and each condition on it (nbsz_between). A loop behind the block with its test has no round left. A way of a round that does
+// not come to the block leaves valid = 0.
+//
+// After a violation the function is lowered as written. A compiler that a test builds with nbsz_test_mode() = 1 writes
+// `opt.draw.illegal` to fd 2 and gives a body that both lowering ways refuse.
+// PART RULE: intrinsics and other parts only.
+
+import nb_frame_array_block;
+import nb_loop_fill_node;
+import nb_loop_fill_proof;
+import nb_loop_fill_pure;
+import nb_loop_fill_ranges;
+import nb_loop_keep_proof;
+import nb_opt_licm_check;
+import nb_opt_licm_scan;
+import nb_masked_copy_field_check;
+import nb_masked_copy_front;
+import nb_masked_copy_read;
+
+pub fn nbsz_test_mode() -> i64 {
+    0
+}
+
+// The tx of this reading: 0 text block, 1 buffer, 2 fn node, 3 the body as written, 4 the table of the records,
+// 5: 1 when the new way that was read last asks for the entries of the last column.
+
+// ---- the two trees side by side ----
+// 1 iff s stores nothing and calls nothing.
+pub fn nbsz_still(tx: i64, s: i64) -> i64 {
+    if s == 0 {
+        return 1;
+    }
+    let k: i64 = nblc_f(s, 0);
+    if (k - 22) * (k - 23) == 0 {
+        return 1;
+    }
+    let vx: i64 = tx;
+    if (k - 6) * (k - 21) == 0 {
+        return nbfc_pure(vx, 0, 0, nblc_f(s, 5), 0, 1);
+    }
+    if k == 16 {
+        return nbsq_and(nbfc_pure(vx, 0, 0, nblc_f(s, 3), 0, 1), nbsq_and(nbsz_still(tx, nblc_f(s, 4)), nbsz_still(tx, nblc_f(s, 5))));
+    }
+    if k != 10 {
+        return 0;
+    }
+    let mut ok: i64 = 1;
+    let mut i: i64 = 0;
+    while i < nblc_f(s, 6) {
+        ok = nbsq_and(ok, nbsz_still(tx, nbfc_stmt(s, i)));
+        i = i + 1;
+    }
+    ok
+}
+
+// 1 iff no statement of block b from i to n - 1 stores. Behind the loop w (w not 0) a loop with its test has no round left.
+pub fn nbsz_calm(tx: i64, b: i64, i: i64, n: i64, w: i64) -> i64 {
+    if i >= n {
+        return 1;
+    }
+    let s: i64 = nbfc_stmt(b, i);
+    let mut ok: i64 = 0;
+    if nbfc_is(s, 20) == 0 {
+        ok = nbsz_still(tx, s);
+    }
+    if nbsq_and(w, nbfc_is(s, 20)) == 1 {
+        ok = nbfp_eq(__mind_load_i64(tx + 8), nblc_f(s, 3), nblc_f(w, 3));
+    }
+    nbsq_and(ok, nbsz_calm(tx, b, i + 1, n, w))
+}
+// 1 iff the entries are asked for no column, or nothing beside statement i of block b, the way to the loop w, stores.
+pub fn nbsz_between(tx: i64, b: i64, i: i64, w: i64) -> i64 {
+    if __mind_load_i64(tx + 40) == 0 {
+        return 1;
+    }
+    nbsq_and(nbsz_calm(tx, b, 0, i, 0), nbsz_calm(tx, b, i + 1, nblc_f(b, 6), w))
+}
+
+// Statement s as written and t in the new tree: the inner loop with a right new way in front, somewhere in the branches of s, or 0.
+pub fn nbsz_inside(tx: i64, wo: i64, s: i64, t: i64) -> i64 {
+    if s == t {
+        return 0;
+    }
+    if nbsq_and(s, t) == 0 {
+        return 0;
+    }
+    let k: i64 = nblc_f(s, 0);
+    if k != nblc_f(t, 0) {
+        return 0;
+    }
+    if k == 16 {
+        if nbfp_eq(__mind_load_i64(tx + 8), nblc_f(s, 3), nblc_f(t, 3)) == 0 {
+            return 0;
+        }
+        let mut arm: i64 = 4;
+        if nblc_f(s, 4) == nblc_f(t, 4) {
+            arm = 5;
+        }
+        if nblc_f(s, 9 - arm) != nblc_f(t, 9 - arm) {
+            return 0;
+        }
+        let found: i64 = nbsz_inside(tx, wo, nblc_f(s, arm), nblc_f(t, arm));
+        if __mind_load_i64(tx + 40) == 1 {
+            return found * nbfc_pure(tx, 0, 0, nblc_f(s, 3), 0, 1);
+        }
+        return found;
+    }
+    if k != 10 {
+        return 0;
+    }
+    let mut i: i64 = 0;
+    while nbsq_and(nbfc_stmt(s, i), nbfp_same_word(nbfc_stmt(s, i), nbfc_stmt(t, i))) == 1 {
+        i = i + 1;
+    }
+    let more: i64 = nblc_f(t, 6) - nblc_f(s, 6);
+    let mut w: i64 = 0;
+    if more == 1 {
+        if nbsz_front(tx, wo, nbfc_stmt(s, i), nbfc_stmt(t, i)) == 0 {
+            return 0;
+        }
+        w = nbfc_stmt(s, i);
+        if nbsz_tail(s, i, t, i + 1) == 0 {
+            return 0;
+        }
+        return w * nbsz_between(tx, s, i, w);
+    }
+    if more == 0 {
+        w = nbsz_inside(tx, wo, nbfc_stmt(s, i), nbfc_stmt(t, i));
+    }
+    if w == 0 {
+        return 0;
+    }
+    if nbsz_tail(s, i + 1, t, i + 1) == 0 {
+        return 0;
+    }
+    w * nbsz_between(tx, s, i, w)
+}
+// 1 iff block s from i on has the very statements of block t from j on.
+pub fn nbsz_tail(s: i64, i: i64, t: i64, j: i64) -> i64 {
+    if nblc_f(s, 6) - i != nblc_f(t, 6) - j {
+        return 0;
+    }
+    if i >= nblc_f(s, 6) {
+        return 1;
+    }
+    if nbfc_stmt(s, i) != nbfc_stmt(t, j) {
+        return 0;
+    }
+    nbsz_tail(s, i + 1, t, j + 1)
+}
+
+// 1 iff the outer loop t is the loop s with the rule in one place of its body.
+pub fn nbsz_outer(tx: i64, s: i64, t: i64) -> i64 {
+    let buf: i64 = __mind_load_i64(tx + 8);
+    if nbsq_and(nbfc_is(s, 20), nbfc_is(t, 20)) == 0 {
+        return 0;
+    }
+    if nblc_f(s, 3) != nblc_f(t, 3) {
+        return 0;
+    }
+    let a: i64 = nblc_f(s, 4);
+    let b: i64 = nblc_f(t, 4);
+    if nbsq_and(nbfc_is(a, 10), nbfc_is(b, 10)) == 0 {
+        return 0;
+    }
+    let mut i: i64 = 0;
+    while nbsq_and(nbfc_stmt(a, i), nbfp_same_word(nbfc_stmt(a, i), nbfc_stmt(b, i))) == 1 {
+        i = i + 1;
+    }
+    let was: i64 = nbfp_eq(buf, nbfc_stmt(b, i), nbfn_let(tx, 84, nbfn_name(tx, 81)));
+    if nbsq_and(was, nbfp_eq(buf, nbfc_stmt(b, i + 1), nbfn_set(tx, 81, nbfn_int(0)))) == 0 {
+        return 0;
+    }
+    let w: i64 = nbsz_inside(tx, s, nbfc_stmt(a, i), nbfc_stmt(b, i + 2));
+    if w == 0 {
+        return 0;
+    }
+    if __mind_load_i64(tx + 40) == 1 {
+        if nbfc_pure(tx, 0, 0, nblc_f(s, 3), 0, 1) == 0 {
+            return 0;
+        }
+    }
+    nbsq_and(nbsz_tail(a, i + 1, b, i + 3), nbsz_between(tx, a, i, w))
+}
+
+// 1 iff block t from j on is block s from i on, with the rule in outer loops.
+pub fn nbsz_list(tx: i64, s: i64, i: i64, t: i64, j: i64) -> i64 {
+    if i >= nblc_f(s, 6) {
+        return nbfp_same_word(j, nblc_f(t, 6));
+    }
+    let x: i64 = nbfc_stmt(s, i);
+    let y: i64 = nbfc_stmt(t, j);
+    if y == 0 {
+        return 0;
+    }
+    if nbfc_sets(__mind_load_i64(tx + 8), y, 6) == 81 {
+        let mut k: i64 = 0;
+        while k < 3 {
+            if nbfp_eq(__mind_load_i64(tx + 8), nbfc_stmt(t, j + k), nbfn_let(tx, 81 + k, nbfn_int(0))) == 0 {
+                return 0;
+            }
+            k = k + 1;
+        }
+        if nbsz_outer(tx, x, nbfc_stmt(t, j + 3)) == 0 {
+            return 0;
+        }
+        return nbsz_list(tx, s, i + 1, t, j + 4);
+    }
+    if nbsz_same(tx, x, y) == 0 {
+        return 0;
+    }
+    nbsz_list(tx, s, i + 1, t, j + 1)
+}
+pub fn nbsz_same(tx: i64, x: i64, y: i64) -> i64 {
+    if x == y {
+        return 1;
+    }
+    if nbsq_and(x, y) == 0 {
+        return 0;
+    }
+    let k: i64 = nblc_f(x, 0);
+    if k != nblc_f(y, 0) {
+        return 0;
+    }
+    if k == 10 {
+        return nbsz_list(tx, x, 0, y, 0);
+    }
+    if (k - 16) * (k - 20) != 0 {
+        return 0;
+    }
+    if nblc_f(x, 3) != nblc_f(y, 3) {
+        return 0;
+    }
+    if k == 20 {
+        return nbsq_and(nbfp_same_word(nblc_f(x, 5), nblc_f(y, 5)), nbsz_same(tx, nblc_f(x, 4), nblc_f(y, 4)));
+    }
+    nbsq_and(nbsz_same(tx, nblc_f(x, 4), nblc_f(y, 4)), nbsz_same(tx, nblc_f(x, 5), nblc_f(y, 5)))
+}
+
+// ---- the whole function ----
+// How often a hidden name of the rule, number id to 85, stands in the body as written.
+pub fn nbsz_names(tx: i64, id: i64) -> i64 {
+    if id > 85 {
+        return 0;
+    }
+    let x: i64 = nbfn_name(tx, id);
+    nblc_scan(__mind_load_i64(tx + 8), __mind_load_i64(tx + 24), 4, nblc_f(x, 1), nblc_f(x, 2)) + nbsz_names(tx, id + 1)
+}
+pub fn nbsz_right(tx: i64, rw: i64) -> i64 {
+    let buf: i64 = __mind_load_i64(tx + 8);
+    let old: i64 = __mind_load_i64(tx + 24);
+    if nbsq_and(nbfc_is(old, 10), nbfc_is(rw, 10)) == 0 {
+        return 0;
+    }
+    let q: i64 = nbfc_stmt(rw, 0);
+    if nbfc_sets(buf, q, 6) != 80 {
+        return 0;
+    }
+    if nbfc_is(nblc_f(q, 5), 4) == 0 {
+        return 0;
+    }
+    if nbfb_slots(buf, nblc_f(q, 5)) < 37 {
+        return 0;
+    }
+    if nbsz_names(tx, 80) + nbky_count(old, 30) != 0 {
+        return 0;
+    }
+    nbsz_list(tx, old, 0, rw, 1)
+}
+// The fn node `new` when its body keeps the meaning of the body of `node`, else `node` (or a refused body in a test build). `plain` is the
+// node with the fields of its inner loops as loads (nb_masked_copy_field.mind), from which `new` was made.
+// `alone` is the answer of nb_opt_cols_check_module.mind for the module: nobody but this program can write what the fill loads.
+pub fn nbsz_verdict(buf: i64, node: i64, plain: i64, new: i64, srt: i64, alone: i64) -> i64 {
+    let tx: i64 = __mind_alloc(48);
+    __mind_store_i64(tx + 40, 1);
+    __mind_store_i64(tx + 32, srt);
+    __mind_store_i64(tx, nbfn_text());
+    __mind_store_i64(tx + 8, buf);
+    __mind_store_i64(tx + 16, node);
+    __mind_store_i64(tx + 24, nblc_f(plain, 5));
+    if alone * nbsz_right(tx, nblc_f(new, 5)) * nbso_same(tx, srt, nblc_f(node, 5), nblc_f(plain, 5), 0) == 1 {
+        return new;
+    }
+    if nbsz_test_mode() == 0 {
+        return node;
+    }
+    // `opt.draw.illegal`
+    let m: i64 = __mind_alloc(24);
+    __mind_store_i64(m, 8602282537856036975);
+    __mind_store_i64(m + 8, 7809636914145552686);
+    __mind_store_i64(m + 16, 10);
+    let _w: i64 = __mind_write(2, m, 17, 0 - 1);
+    let bad: i64 = nblc_zeroed();
+    __mind_store_i64(bad, 26);
+    __mind_store_i64(bad + 8, nblc_f(node, 1));
+    __mind_store_i64(bad + 16, nblc_f(node, 1));
+    let l: i64 = nbfn_list(1);
+    let _b: i64 = nbfn_add(l, bad);
+    let out: i64 = nblc_zeroed();
+    let mut i: i64 = 0;
+    while i < 8 {
+        __mind_store_i64(out + i * 8, nblc_f(new, i));
+        i = i + 1;
+    }
+    __mind_store_i64(out + 40, nbfn_block(l));
+    out
+}

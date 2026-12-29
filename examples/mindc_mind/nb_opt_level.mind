@@ -109,7 +109,8 @@ pub fn nbo_homes() -> i64 {
 }
 // The passes OptLevel::Full runs: 1 = LICM, 2 = linear-scan homes, 4 = leaf inlining,
 // 8 = the loop fill rule (nb_loop_fill.mind), 16 = the row test (nb_loop_test.mind), 32 = the
-// counter table rule (nb_loop_keep.mind), 64 = neighbour columns (nb_opt_cols.mind).
+// counter table rule (nb_loop_keep.mind), 64 = neighbour columns (nb_opt_cols.mind), 256 = the
+// column rule (nb_masked_copy.mind). 128 is taken by another change.
 pub fn nbo_pass_mask() -> i64 {
-    127
+    383
 }
