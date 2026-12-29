@@ -317,11 +317,6 @@ fn print_needs_the_print_mark_and_its_argument_contract() {
 fn the_rust_check_no_longer_decides_what_the_string_rule_decides() {
     let seed = LaneSeed::new(&[], &[]).with_print(true);
     for source in [
-        // an integer in a String slot
-        "fn g(s: String) -> i64 { return 1; } fn main() -> i64 { return g(5); }",
-        // a field read on an i64, and on a name that re-binds a String parameter
-        "fn f(x: i64) -> i64 { return x.len; }",
-        "fn f(s: String) -> i64 { let s = 5; return s.len; }",
         // a String const, a String result, a String let, another field
         "const S: String = \"hi\"; fn main() -> i64 { return 0; }",
         "fn mk() -> String { return \"a\"; }",
@@ -336,12 +331,35 @@ fn the_rust_check_no_longer_decides_what_the_string_rule_decides() {
             "{source}"
         );
     }
+    // A text is a record: this check says which value has one, as for each other record.
+    for (source, key) in [
+        (
+            "fn g(s: String) -> i64 { return 1; } fn main() -> i64 { return g(5); }",
+            "lane.type.mismatch",
+        ),
+        (
+            "fn f(x: i64) -> i64 { return x.len; }",
+            "lane.source.struct",
+        ),
+        (
+            "fn f(s: String) -> i64 { let s = 5; return s.len; }",
+            "lane.source.struct",
+        ),
+        (
+            "fn f(s: String) -> i64 { let n: i64 = s; return n; }",
+            "lane.type.mismatch",
+        ),
+    ] {
+        let ast = crate::parser::parse(source).expect(source);
+        let refusal = profile_lane_admits_source_seeded(&ast, &seed, true).unwrap_err();
+        assert_eq!(refusal.construct, key, "{source}");
+    }
 }
 
-/// Only the exact name `String` is the i64 word. `Named(_)` must keep refusing
+/// Only the exact name `String` is a text. `Named(_)` must keep refusing
 /// every other name, and u8, i16 and usize depend on it.
 #[test]
-fn only_the_exact_name_string_is_typed_as_the_word() {
+fn only_the_exact_name_string_is_typed_as_a_text() {
     let kind = |source: &str| {
         profile_lane_admits_source(&crate::parser::parse(source).expect(source), true)
             .expect_err(source)
@@ -390,17 +408,18 @@ fn a_field_read_walks_its_receiver_and_a_field_write_stays_refused() {
             "fn f(s: String) -> i64 { s.len.cap = 3; return 0; }",
             "lane.source.struct",
         ),
+        // The length is a number, and a number has no field.
+        (
+            "fn f(s: String) -> i64 { return s.len.addr; }",
+            "lane.source.struct",
+        ),
     ] {
         assert_eq!(kind(source), expected, "{source}");
     }
-    // Positive control: the same shapes with a walkable receiver are admitted.
-    for source in [
-        "fn f(s: String) -> i64 { return s.len; }",
-        "fn f(s: String) -> i64 { return s.len.addr; }",
-    ] {
-        let ast = crate::parser::parse(source).expect(source);
-        assert_eq!(profile_lane_admits_source(&ast, true), Ok(()), "{source}");
-    }
+    // Positive control: the same shape with a text in front of the field is admitted.
+    let source = "fn f(s: String) -> i64 { return s.len; }";
+    let ast = crate::parser::parse(source).expect(source);
+    assert_eq!(profile_lane_admits_source(&ast, true), Ok(()), "{source}");
 }
 /// The host types an `extern "C"` declaration by its ABI classes and decides
 /// nothing about the symbol: which names exist, and with which signature, is

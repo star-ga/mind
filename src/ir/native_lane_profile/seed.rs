@@ -216,8 +216,10 @@ struct Reached<'s> {
     visible: Functions,
     /// The seed `extern "C"` declarations the reached bodies call.
     externs: Functions,
-    /// The records of the seed, once a call reaches it.
+    /// The records of std that the program sees: those of the functions it calls.
     records: Records,
+    /// What a seed body sees of the records of std (`Records::words`).
+    words: Records,
 }
 
 fn reach<'s>(source: &ast::Module, seed: &'s LaneSeed) -> Check<Reached<'s>> {
@@ -227,6 +229,7 @@ fn reach<'s>(source: &ast::Module, seed: &'s LaneSeed) -> Check<Reached<'s>> {
         visible: Functions::new(),
         externs: Functions::new(),
         records: Records::default(),
+        words: Records::words(BTreeSet::new()),
     };
     let mut user = BTreeMap::new();
     for item in &source.items {
@@ -242,10 +245,8 @@ fn reach<'s>(source: &ast::Module, seed: &'s LaneSeed) -> Check<Reached<'s>> {
         return Ok(reached);
     }
     let index = index(seed.parsed()?);
-    if seed.records {
-        let declare = |module: &ast::Module| reached.records.declare(&module.items);
-        seed.parsed()?.iter().for_each(declare);
-    }
+    let std_records = names::std_records(seed)?;
+    reached.words = Records::words(std_records.clone());
     // A user call binds only to a public function of an imported seed module;
     // any other call stays unresolved and refuses `lane.call.unknown` at its
     // own call site.
@@ -257,7 +258,7 @@ fn reach<'s>(source: &ast::Module, seed: &'s LaneSeed) -> Check<Reached<'s>> {
     };
     let mut queue = Vec::new();
     let mut called = BTreeSet::new();
-    for name in wanted.into_iter().filter(bound) {
+    for name in wanted.iter().filter(|name| bound(name)).cloned() {
         match user.get(name.as_str()) {
             // The user image and a bindable seed function both define the
             // name. The seed body is neither typed nor reached: its entry
@@ -286,7 +287,7 @@ fn reach<'s>(source: &ast::Module, seed: &'s LaneSeed) -> Check<Reached<'s>> {
             let duplicate = LaneProfileRejection::new("lane.call.ambiguous");
             return Err(refuse(duplicate, second));
         }
-        let sig = signature(found.def, &reached.records).map_err(|r| refuse(r, found))?;
+        let sig = signature(found.def, &reached.words).map_err(|r| refuse(r, found))?;
         // A seed body's call reaches the seed definition even when the user
         // image defines the same name; for a compiler without `nbowns01` the
         // body walk then refuses it as `lane.call.ambiguous`.
@@ -294,8 +295,10 @@ fn reach<'s>(source: &ast::Module, seed: &'s LaneSeed) -> Check<Reached<'s>> {
         calls(&found.def.body, &mut next);
         called.extend(next.iter().cloned());
         queue.extend(next.into_iter().filter(|n| index.contains_key(n.as_str())));
-        if bindable(&found) {
-            reached.visible.insert(name.clone(), sig.clone());
+        if bindable(&found) && wanted.contains(&name) {
+            let seen = names::seen(found.def, &std_records, &mut reached.records);
+            let seen = seen.map_err(|r| refuse(r, found))?;
+            reached.visible.insert(name.clone(), seen);
         }
         reached.tier.insert(name.clone(), sig);
         reached.functions.insert(name, found);

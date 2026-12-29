@@ -1,0 +1,28 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+
+// Two records with a field of one name and two types: a field is looked up by its record.
+struct Way { x: f64, n: i64 }
+struct Spot { x: i64, y: i64, on: bool }
+fn far(w: Way) -> f64 { return w.x * 2.0; }
+fn sum(s: Spot) -> i64 { if s.on { return s.x + s.y; } return s.x - s.y; }
+fn main() -> i64 {
+    let w = Way { n: 3, x: 2.25 };
+    let s = Spot { x: 40, y: 2, on: w.x > 1.0 };
+    print((far(w) * 100.0) as i64);
+    print(sum(s));
+    w.x = w.x + 0.5;
+    s.x = s.x + w.n;
+    let off = s.y > 5;
+    s.on = off;
+    print((w.x * 100.0) as i64);
+    print(sum(s));
+    let mut l: array<Spot> = [s, Spot { x: 7, y: 1, on: true }];
+    let b = l[1];
+    b.on = l[0].on;
+    b.x = b.x * 256;
+    for e in l { print(sum(e)); }
+    s.on = b.x > 256 && w.x < 9.0;
+    print(s.on);
+    return sum(l[0]);
+}

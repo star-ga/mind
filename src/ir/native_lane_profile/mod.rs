@@ -16,8 +16,10 @@
 mod admit;
 mod admit_extern;
 mod admit_ir;
+mod admit_records;
 mod alloc_size;
 mod arrays;
+mod fits;
 mod lists;
 mod names;
 mod records;

@@ -6,12 +6,12 @@
 //! lowers them (`examples/mindc_mind/nb_list_walk.mind`); these checks only admit the forms. The
 //! type of a list has one use in the source walk. The lowered module has the handle as an i64.
 
-use super::types::{Callees, Check, Ty, equal, reject, value};
+use super::types::{Callees, Cell, Check, Ty, equal, reject, value};
 use crate::ast::{Node, TypeAnn};
 use crate::ir::{IRModule, Instr};
 use std::collections::BTreeMap;
 
-/// `array<i64>`, or `array<R>` for a record `R` (`Records::is_list` asks if it is one). A list of
+/// `array<i64>`, or `array<R>` for a record `R` (`Records::list` asks if it is one). A list of
 /// other elements keeps `lane.type.generic`.
 pub(crate) fn is_list(ann: &TypeAnn) -> bool {
     matches!(ann, TypeAnn::Generic { name, args }
@@ -28,19 +28,23 @@ pub(crate) const HELPERS: [(&str, usize); 6] = [
     ("vec_set", 3),
 ];
 
-/// The value of `list.name(args)`. `push` gives none: `v = v.push(x)` is [`rebinds`].
-pub(super) fn method(name: &str, args: &[Ty]) -> Check<Ty> {
-    let (count, result) = match name {
-        "push" => (1, Ty::Unit),
-        "pop" | "len" | "length" => (0, Ty::I64),
-        "get" => (1, Ty::I64),
-        "set" => (2, Ty::Store),
+/// The value of `list.name(args)` for a list of `cell`. `push` gives none: `v = v.push(x)` is
+/// [`rebinds`].
+pub(super) fn method(name: &str, args: &[Ty], cell: Cell) -> Check<Ty> {
+    let of = cell.ty();
+    let (params, result): (&[Ty], Ty) = match name {
+        "push" => (&[of], Ty::Unit),
+        "pop" => (&[], of),
+        "len" | "length" => (&[], Ty::I64),
+        "get" => (&[Ty::I64], of),
+        "set" => (&[Ty::I64, of], Ty::Store),
         _ => return reject("lane.source.method_call"),
     };
-    if args.len() != count {
+    if args.len() != params.len() {
         return reject("lane.call.arity");
     }
-    args.iter().try_for_each(|&arg| equal(arg, Ty::I64))?;
+    let mut pairs = args.iter().zip(params);
+    pairs.try_for_each(|(&arg, &param)| equal(arg, param))?;
     Ok(result)
 }
 

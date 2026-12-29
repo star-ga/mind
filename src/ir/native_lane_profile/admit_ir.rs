@@ -23,8 +23,8 @@ fn get(env: &Values, id: &ValueId) -> Check<Ty> {
 }
 fn put(env: &mut Values, id: ValueId, ty: Ty) -> Check<()> {
     let ty = match ty {
-        Ty::Bool | Ty::List => Ty::I64,
-        _ => ty,
+        Ty::Bool => Ty::I64,
+        _ => word(ty),
     };
     if let Some(old) = env.insert(id, ty) {
         equal(ty, old)?;
