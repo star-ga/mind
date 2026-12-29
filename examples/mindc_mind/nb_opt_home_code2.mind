@@ -7,6 +7,7 @@
 // PART RULE: intrinsics and other parts only.
 
 import nb_opt_home_code;
+import nb_table_bytes;
 
 // Decode the instruction at code[p] into `ic`; returns its length, or 0 (refused). `n` is
 // the length of the code. A jump target is an offset in the code.
@@ -17,6 +18,12 @@ pub fn nbhd_at(code: i64, n: i64, p: i64, ic: i64) -> i64 {
         let _f: i64 = nbhd_flow(ic, nbhd_stop(), 0);
         __mind_store_i64(ic, ends);
         return ends;
+    }
+    // A block of constant code that touches no register with a name and no slot, control stays in it.
+    let block: i64 = nbtc_known(code, n, p);
+    if block != 0 {
+        __mind_store_i64(ic, block);
+        return block;
     }
     let b0: i64 = __mind_load_i8(code + p) & 255;
     let pfx: i64 = nbhd_is_pfx(b0);

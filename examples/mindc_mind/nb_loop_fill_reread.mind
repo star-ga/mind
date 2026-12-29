@@ -8,6 +8,7 @@
 // PART RULE: intrinsics and other parts only.
 
 import nb_frame_array_block;
+import nb_loop_ahead_check;
 import nb_loop_fill_check;
 import nb_loop_fill_node;
 import nb_loop_fill_proof;
@@ -76,16 +77,6 @@ pub fn nbfz_loop(tx: i64, front: i64, w: i64, bytes: i64) -> i64 {
     if nblc_f(run, 6) != 2 {
         return 0;
     }
-    let new: i64 = nbfc_stmt(run, 1);
-    if nbfp_eq(buf, nbfc_stmt(run, 0), nbfn_let(tx, 1, nbfn_int(0))) * nbfc_is(new, 20) == 0 {
-        return 0;
-    }
-    if nblc_f(new, 5) != 0 {
-        return 0;
-    }
-    if nbfp_eq(buf, nblc_f(new, 3), nblc_f(w, 3)) * nbfc_is(nblc_f(new, 4), 10) == 0 {
-        return 0;
-    }
     let vx: i64 = __mind_alloc(80);
     let ctr: i64 = nblc_f(nblc_f(w, 3), 3);
     __mind_store_i64(vx, nbfv_at(tx, 0));
@@ -102,6 +93,19 @@ pub fn nbfz_loop(tx: i64, front: i64, w: i64, bytes: i64) -> i64 {
         return 0;
     }
     if nbfc_front_ok(vx, nblc_f(front, 3), nblc_f(nblc_f(w, 3), 4)) * nbfc_lets_ok(vx, 0) == 0 {
+        return 0;
+    }
+    if nbfc_sets(buf, nbfc_stmt(run, 0), 6) == 5 {
+        return nbaz_run(vx, run, bytes);
+    }
+    let new: i64 = nbfc_stmt(run, 1);
+    if nbfp_eq(buf, nbfc_stmt(run, 0), nbfn_let(tx, 1, nbfn_int(0))) * nbfc_is(new, 20) == 0 {
+        return 0;
+    }
+    if nblc_f(new, 5) != 0 {
+        return 0;
+    }
+    if nbfp_eq(buf, nblc_f(new, 3), nblc_f(w, 3)) * nbfc_is(nblc_f(new, 4), 10) == 0 {
         return 0;
     }
     nbfz_bodies(vx, nblc_f(w, 4), nblc_f(new, 4), bytes)
