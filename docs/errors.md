@@ -542,11 +542,20 @@ it.
 A decimal literal above 9223372036854775807 needs a `u64`. Without one, `E2408` also refuses it
 beside another literal, as a loop bound beside a signed value, and in a value without a written type
 that is more than the literal itself (`let a = 9223372036854775808 / 2`). `print` shows the whole
-number, and a constant without a written type holds it as a `u64`. A hexadecimal, octal or binary
-literal is as a decimal one there; in a place with a written type and in a mask it is bits. Write
-`9223372036854775808u64`, or `9223372036854775808u64 as i64` for the `i64` with these bits. `0 -
-9223372036854775808` stays. An array element without a written type keeps the 64 bits of its
-literal, and a list or a map of `u64`, `usize` or no declared type takes it.
+number. Write `9223372036854775808u64`, or `9223372036854775808u64 as i64` for the `i64` with these
+bits. `0 - 9223372036854775808` stays. An array element without a written type keeps the 64 bits of
+its literal, which an `i64` reads: `[18446744073709551615, 1][0]` is -1, and a `u64` that takes it
+has the number. A list or a map of `u64`, `usize` or no declared type takes such a literal.
+
+A hexadecimal, octal or binary literal above 9223372036854775807 writes 64 bits. A new name (a `let`,
+or a `const` in a function), a loop variable and a tuple part without a written type have them as a
+`u64`; everywhere else they have the type of the place or of the value beside them, so `x ^
+0xcbf29ce484222325` with an `i64` is an `i64`, and `print(0xFFFFFFFFFFFFFFFF)` shows -1. A constant of
+the file without a written type is the same: after `const M = 0xcbf29ce484222325;` the name `M` is an
+`i64` beside an `i64`, and alone it has the bits of an `i64`. A constant with a decimal number has
+these bits in a calculation, with the warning `narrowing`, and alone it is the number, a `u64`. Under
+`<`, `<=`, `>`, `>=`, `/` and `%`, and in a value without a written type that is more than the
+literal itself, `E2408` refuses such a literal as it refuses a decimal one.
 
 A number below zero beside a `u64` is `E2408` under `/` and `%`, which read it as a large number. Under
 `<`, `<=`, `>` and `>=` the answer is right and is the same for each value: it gets the warning

@@ -72,6 +72,9 @@ impl Typer<'_> {
             }
         } else {
             self.note_mark(*span, value);
+            if self.whole_constant(value) {
+                ty = Ty::Is(TypeAnn::Named("u64".to_string()));
+            }
             if ty == Ty::Lit {
                 open = Some(*span);
                 if above_i64(value) || self.unsigned.contains(span) {

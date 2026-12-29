@@ -95,6 +95,9 @@ pub struct SourceSpelling {
     /// `(span, value, nearest f32 of the text)` per float literal whose value rounds to another
     /// `f32` than its text: a place of the type `f32` takes the third one.
     pub single_floats: Vec<(Span, f64, f32)>,
+    /// `(end, word)` per decimal integer literal above the largest `i64`. Alone it is the number that
+    /// it writes; one in base 16, 8 or 2 writes the 64 bits of the word.
+    pub whole_numbers: Vec<(usize, i64)>,
     /// The functions that `eval::desugar_traits` makes of the `impl` blocks, each with the type
     /// that its block names: `string_len` can be of `string` and of a struct `String`. The check
     /// of the number of arguments of a method call reads them, after the blocks are dropped.
@@ -143,10 +146,12 @@ impl SourceSpelling {
         let mut kept = Self {
             bool_literals: self.bool_literals,
             single_floats: self.single_floats,
+            whole_numbers: self.whole_numbers,
             ..Self::default()
         };
         if let Some(joined) = joined {
             kept.single_floats.extend(&joined.single_floats);
+            kept.whole_numbers.extend(&joined.whole_numbers);
         }
         kept
     }

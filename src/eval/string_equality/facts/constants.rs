@@ -8,12 +8,13 @@
 //! a text or a list where it stands. A method of an `impl` of the program, also of an import,
 //! says itself what it does, whatever its name is.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use super::super::borders::refused;
 use super::super::{Refused, RefusedKind, loads_memory};
 use super::{Decls, Env, Fact, fn_key, merge};
-use crate::ast::{Literal, Module, Node};
+use crate::ast::{Literal, Module, Node, TypeAnn};
+use crate::eval::int_types::above_i64;
 use crate::eval::string_record::std_method::stays;
 use crate::parser::unit_variants::root;
 use crate::type_checker::lowering_refusals::COLLECTION_MUTATORS;
@@ -42,6 +43,8 @@ pub(super) struct Constants {
     loads: bool,
     /// The method calls on a constant of a function (`SourceSpelling::on_const`).
     calls: BTreeMap<(usize, usize), String>,
+    /// The decimal literals above the largest `i64` (`SourceSpelling::whole_numbers`).
+    whole: HashSet<(usize, i64)>,
 }
 
 impl Constants {
@@ -60,6 +63,7 @@ impl Constants {
             names,
             loads: loads_memory(module),
             calls,
+            whole: module.spelling.whole_numbers.iter().copied().collect(),
         }
     }
 }
@@ -68,6 +72,18 @@ impl Decls {
     /// Does the module load from an address or store at one itself?
     pub(in super::super) fn loads(&self) -> bool {
         self.constants.loads
+    }
+
+    /// Is `node` a literal above the largest `i64` in base 16, 8 or 2? It writes the 64 bits of an
+    /// `i64`, and a decimal one is the number.
+    pub(in super::super) fn writes_bits(&self, node: &Node) -> bool {
+        let whole =
+            |span: &crate::ast::Span, word| self.constants.whole.contains(&(span.end(), word));
+        match node {
+            Node::Paren(inner, _) => self.writes_bits(inner),
+            Node::Lit(Literal::Int(word), span) => above_i64(node) && !whole(span, *word),
+            _ => false,
+        }
     }
 
     /// The fact of the constant `name` of another file, where the files of a folder are checked and
@@ -143,7 +159,15 @@ impl Decls {
             let (name, fact) = match item {
                 Node::Const {
                     name, ty, value, ..
-                } => (name, self.let_fact(ty.as_ref(), value, empty)),
+                } => {
+                    let bits = ty.is_none() && self.writes_bits(value);
+                    let ty = if bits {
+                        Some(&TypeAnn::ScalarI64)
+                    } else {
+                        ty.as_ref()
+                    };
+                    (name, self.let_fact(ty, value, empty))
+                }
                 Node::Let {
                     name, ann, value, ..
                 } => (name, self.let_fact(ann.as_ref(), value, empty)),

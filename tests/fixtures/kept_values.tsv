@@ -5,6 +5,30 @@
 # `mindc check` and the build give, `-` for none. native: `builds` where the native back end of 0.10.8
 # built the program, so this one does; `-` where it may refuse it by name.
 rule	name	want	warned	native	program
+constant_without_a_type	shift	-436646286	-	-	const M = 0xcbf29ce484222325;\nfn f(x: i64) -> i64 { return (x ^ M) >> 33; }\nfn value() -> i64 { return f(97); }
+constant_without_a_type	product	-3	-	-	const M = 0x9E3779B97F4A7C15;\nfn f(x: i64) -> i64 { return (x * M) >> 60; }\nfn value() -> i64 { return f(3); }
+constant_without_a_type	remainder	-1	-	-	const M = 0x9E3779B97F4A7C15;\nfn f(x: i64) -> i64 { return (x * M) % 16; }\nfn value() -> i64 { return f(3); }
+constant_without_a_type	quotient	-7046029254386353	-	-	const M = 0x9E3779B97F4A7C15;\nfn f(x: i64) -> i64 { return (x + M) / 1000; }\nfn value() -> i64 { return f(3); }
+constant_without_a_type	below_zero	1	-	-	const M = 0x9E3779B97F4A7C15;\nfn f(x: i64) -> i64 { if x * M < 0 { return 1; } return 2; }\nfn value() -> i64 { return f(1); }
+constant_without_a_type	equal	1	-	-	const M = 0xE4D971771B652C20;\nfn h() -> i64 { return 0xE4D971771B652C20; }\nfn value() -> i64 { if h() == M { return 1; } return 2; }
+constant_without_a_type	name	-436646286	-	-	const M = 0xcbf29ce484222325;\nfn value() -> i64 { let h = M; return h >> 33; }
+constant_without_a_type	hash_of_a_text	-6	-	-	const OFFSET = 0xcbf29ce484222325;\nconst PRIME = 0x100000001b3;\nfn slot(s: string, n: i64) -> i64 { let mut h = OFFSET; let mut i: i64 = 0; while i < string_len(s) { h = (h ^ string_get_byte(s, i)) * PRIME; i = i + 1; } return h % n; }\nfn value() -> i64 { return slot("abd", 16); }
+constant_without_a_type	steps_of_a_generator	2748217288011717306	-	-	const GAMMA = 0x9E3779B97F4A7C15;\nconst A = 0xBF58476D1CE4E5B9;\nconst B = 0x94D049BB133111EB;\nfn next(s: i64) -> i64 { let mut z = s + GAMMA; z = (z ^ (z >> 30)) * A; z = (z ^ (z >> 27)) * B; return z ^ (z >> 31); }\nfn value() -> i64 { return next(1); }
+constant_without_a_type	of_another_file	-436646286	-	-	import util;\nfn f(x: i64) -> i64 { return (x ^ util.M) >> 33; }\nfn value() -> i64 { return f(97); }\n--- util.mind\npub const M = 0xcbf29ce484222325;
+constant_without_a_type	as_a_float	1	-	-	const M = 0xcbf29ce484222325;\nfn value() -> i64 { let f: f64 = M as f64; if f < 0.0 { return 1; } return 2; }
+constant_without_a_type	in_a_u64	1710837362	-	-	const M = 0xcbf29ce484222325;\nfn value() -> i64 { let u: u64 = M; return (u >> 33) as i64; }
+constant_without_a_type	decimal_alone	1710837362	-	-	const M = 14695981039346656037;\nfn value() -> i64 { let h = M; return (h >> 33) as i64; }
+constant_without_a_type	decimal_in_a_tuple	1710837362	-	-	const M = 14695981039346656037;\nfn value() -> i64 { let (h, n) = (M, 1); return (h >> 33) as i64; }
+element_without_a_type	shift	-36028797010575232	-	builds	fn value() -> i64 { let k = [0x8000000080008081, 5]; return k[0] >> 8; }
+element_without_a_type	quotient	-4611686018427387903	-	builds	fn value() -> i64 { let k = [0x8000000000000001, 1]; let x = k[0]; return x / 2; }
+element_without_a_type	order	1	-	builds	fn value() -> i64 { let k = [0xF000000000000000, 5]; if k[0] < k[1] { return 1; } return 2; }
+element_without_a_type	equal	1	-	builds	fn value() -> i64 { let k = [0x8000000000000001, 5]; let h: i64 = 0x8000000000000001; if h == k[0] { return 1; } return 2; }
+element_without_a_type	round_constants	-36028797010575495	-	builds	fn step(a: i64, i: i64) -> i64 { let rc = [0x0000000000000001, 0x8000000080008081, 0x800000000000808A]; return ((a ^ rc[i]) >> 8) + rc[i] % 1000; }\nfn value() -> i64 { return step(7, 1); }
+element_without_a_type	in_a_loop	-1	-	-	fn value() -> i64 { let k = [0xF000000000000000, 5]; let mut n: i64 = 0; for v in k { n = n + (v >> 60); } return n; }
+element_without_a_type	in_a_row	-1	-	-	fn value() -> i64 { let k = [[0xFF00000000000000, 1], [2, 3]]; return k[0][0] >> 56; }
+element_without_a_type	decimal	-1	-	builds	fn value() -> i64 { let k = [18446744073709551615, 1]; return k[0] >> 8; }
+element_without_a_type	read_into_a_u64	9223372036854775807	-	-	fn value() -> i64 { let k = [18446744073709551615, 1]; let u: u64 = k[0]; return (u / 2) as i64; }
+element_without_a_type	with_a_type	255	-	-	fn value() -> i64 { let k: [u64; 2] = [0xFF00000000000000, 1]; return (k[0] >> 56) as i64; }
 value_of_a_test_run	float_literal	1	-	-	fn value() -> i64 { let a: f32 = 1.00000005960464477539062500001; let b: f32 = 1.00000011920928955078125; if a == b { return 1; } return 0; }
 value_of_a_test_run	float_literal_of_another_file	1	-	-	import util;\nfn value() -> i64 { return util.f(); }\n--- util.mind\npub fn f() -> i64 { let a: f32 = 1.00000005960464477539062500001; let b: f32 = 1.00000011920928955078125; if a == b { return 1; } return 0; }
 value_of_a_test_run	float_as_a_default	1	-	-	fn value() -> i64 { let o: Option<f32> = None; let a: f32 = o.unwrap_or(1.00000005960464477539062500001); let b: f32 = 1.00000011920928955078125; if a == b { return 1; } return 0; }

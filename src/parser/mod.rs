@@ -37,6 +37,7 @@ mod enum_numbers;
 mod eval_imports;
 pub(crate) mod forms;
 mod head;
+mod int_literal;
 mod invariant;
 #[cfg(feature = "std-surface")]
 mod jump;
@@ -475,23 +476,6 @@ impl<'a> P<'a> {
 
     fn starts_with(&self, s: &[u8]) -> bool {
         self.b[self.pos..].starts_with(s)
-    }
-
-    /// Parse a decimal digit string as an i64 literal.
-    ///
-    /// Values in `[0, i64::MAX]` are returned as-is.
-    /// Values in `(i64::MAX, u64::MAX]` are reinterpreted as signed i64 via
-    /// the standard Rust `u64 as i64` bit-pattern cast (two's complement), so
-    /// `14695981039346656037` (FNV-1a 64-bit offset basis) becomes
-    /// `-3750762994362895579i64` with the same byte representation.
-    /// Values exceeding `u64::MAX` produce an `integer overflow` error.
-    fn parse_i64_literal(&self, d: &str) -> Result<i64, ParseError> {
-        if let Ok(v) = d.parse::<i64>() {
-            return Ok(v);
-        }
-        d.parse::<u64>()
-            .map(|u| u as i64)
-            .map_err(|_| self.err("integer overflow".into()))
     }
 
     /// Same as `parse_i64_literal` but for pattern-match positions; the

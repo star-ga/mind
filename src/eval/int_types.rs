@@ -65,6 +65,7 @@ mod ty;
 pub(crate) mod unread_args;
 mod variants;
 mod vec_element;
+mod whole;
 mod wide_constants;
 mod wide_counts;
 
@@ -137,6 +138,7 @@ pub(super) struct Typer<'d> {
     none: none_arm::State,
     mixed: mixed::State,
     float: float_payload::State,
+    whole: whole::Whole,
     /// The calls whose result the back end holds in 32 bits and no declaration says so (`calls`).
     halves: HashSet<Span>,
     /// The bases of compound assignments that are fixed arrays (`two_arrays`).
@@ -197,6 +199,7 @@ impl<'d> Typer<'d> {
             none: none_arm::State::default(),
             mixed: Default::default(),
             float: Default::default(),
+            whole: Default::default(),
             halves: HashSet::new(),
             bases: HashMap::new(),
             part: false,

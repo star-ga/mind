@@ -227,15 +227,6 @@ pub(crate) fn above_i64(node: &Node) -> bool {
     }
 }
 
-/// The type of an integer literal without a written one, as a variable or a constant has it.
-pub(super) fn literal_type(value: &Node) -> Option<TypeAnn> {
-    match value {
-        Node::Lit(Literal::Int(n), _) if *n < 0 => Some(TypeAnn::Named("u64".to_string())),
-        Node::Lit(Literal::Int(_), _) => Some(TypeAnn::ScalarI64),
-        _ => None,
-    }
-}
-
 /// A borrow of an integer is that integer in an operation: it has the sign and the width.
 pub(super) fn through_ref(ty: Ty) -> Ty {
     let mut of = match &ty {

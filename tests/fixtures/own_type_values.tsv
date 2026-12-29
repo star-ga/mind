@@ -296,10 +296,10 @@ numbers_alone	step_behind_a_shift	-127	fn main() -> i64 { let a: i8 = -((64 << 1
 numbers_alone	remainder	99	fn main() -> i64 { let a: i8 = 99 % 100 + 0 * 7; print(a); return 0; }
 numbers_alone	constant	-9223372036854775808	const A: i64 = 9223372036854775807 + 1;\nfn main() -> i64 { print(A); return 0; }
 numbers_alone	name_of_a_constant	144	const K: u8 = 200;\nfn main() -> i64 { let a: u8 = K + K; print(a); return 0; }
-number_is_never_cut	hexadecimal	18446744073709551615 9223372036854775808	fn main() -> i64 { print(0xFFFFFFFFFFFFFFFF); print((0x8000_0000_0000_0000)); return 0; }
+number_is_never_cut	hexadecimal	-1 -9223372036854775808	fn main() -> i64 { print(0xFFFFFFFFFFFFFFFF); print((0x8000_0000_0000_0000)); return 0; }
 number_is_never_cut	decimal	18446744073709551615	fn main() -> i64 { print(18446744073709551615); return 0; }
-number_is_never_cut	binary	18446744073709551615	fn main() -> i64 { print(0b1111111111111111111111111111111111111111111111111111111111111111); return 0; }
-number_is_never_cut	constant	18446744073709551615 1	const A = 0xFFFFFFFFFFFFFFFF;\nfn main() -> i64 { print(A); let u: u64 = 5; print(u < A); return 0; }
+number_is_never_cut	binary	-1	fn main() -> i64 { print(0b1111111111111111111111111111111111111111111111111111111111111111); return 0; }
+number_is_never_cut	constant	-1 1	const A = 0xFFFFFFFFFFFFFFFF;\nfn main() -> i64 { print(A); let u: u64 = 5; print(u < A); return 0; }
 number_is_never_cut	decimal_constant	18446744073709551615	const A = 18446744073709551615;\nfn main() -> i64 { print(A); return 0; }
 number_is_never_cut	mask_in_an_i64	-1 5 -2	fn main() -> i64 { let a: i64 = 0xFFFFFFFFFFFFFFFF; print(a); let b: i64 = 5; print(b & 0xFFFFFFFFFFFFFFFF); print(b ^ 0xFFFFFFFFFFFFFFFB); return 0; }
 number_is_never_cut	divided	E2408	fn main() -> i64 { let a = 0xFFFFFFFFFFFFFFFF / 2; print(a); return 0; }
