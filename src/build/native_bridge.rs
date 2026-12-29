@@ -671,6 +671,8 @@ fn admit_merged_program(
     let known = [std_modules, seed.supplied()].concat();
     crate::build::native_scope::refuse_non_seed_std_imports(&ast, text, path, &known)?;
     admission::refuse_lists(&ast, seed::compiler_lowers_lists(bounded)).map_err(lane_error)?;
+    admission::refuse_second_names(&ast, text, seed::compiler_lowers_records(bounded))
+        .map_err(lane_error)?;
     // enforced-by: RI-D1-PROFILE
     crate::ir::native_lane_profile::profile_lane_admits_source_seeded(&ast, seed, extern_fixed)
         .map_err(lane_error)?;

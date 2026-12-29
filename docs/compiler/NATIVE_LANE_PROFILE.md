@@ -104,6 +104,12 @@ type. A name that two records give to fields of two types fits each place, and t
 judges it. A field of a narrow integer, of f32 or of a fixed array keeps its refusal. A compiler
 without the mark keeps `lane.type.named` and `lane.source.struct` for each use.
 
+A push of std (`vec_push`, `args_push`, `map_insert`, `string_push_*`, `tui_*`) changes the record of its
+first argument on the MLIR route and gives a new record back in a native image. When the program can
+read the old value behind the push, the two would give two answers, so the call is refused with
+`lane.call.changed_argument`. The result goes back into the same place (`a = vec_push(a, x)`, also a
+field or an element), or nobody reads the old value any more: both are taken.
+
 `Option<T>` and `Result<T, E>` are admitted for a compiler that carries the mark `nbsums01`, with a
 payload of i64, bool, f64, `String`, a record or a growing list: as a parameter, a result (not of
 `main`), a `let` and a field, with `Ok(x)`, `Err(e)`, `Some(x)` and `None` where the type is wanted,
