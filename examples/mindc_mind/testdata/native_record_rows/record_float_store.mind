@@ -1,0 +1,67 @@
+// A store in an f64 field, also with an operator and through a record in a record. Each line is
+// what the MLIR route prints.
+struct Point { x: f64, n: i64, y: f64 }
+struct Line { from: Point, to: Point, w: f64 }
+
+fn shift(p: Point, dx: f64) {
+    p.x = p.x + dx;
+    p.y -= dx * 0.5;
+    p.n += 1;
+}
+
+fn turned(p: Point) -> Point {
+    let x = p.x;
+    p.x = 0.0 - p.y;
+    p.y = x;
+    return p;
+}
+
+fn shown(v: f64) -> i64 {
+    return (v * 1000.0) as i64;
+}
+
+fn main() -> i64 {
+    let p = Point { x: 1.5, n: 5, y: 8.0 };
+    shift(p, 0.25);
+    print(shown(p.x));
+    print(shown(p.y));
+    print(p.n);
+    let q = turned(p);
+    print(shown(p.x));
+    q.x *= 0.5;
+    q.x /= 4.0;
+    print(shown(p.x));
+    let l = Line { from: p, to: Point { x: 0.0, n: 0, y: 1.0 }, w: 2.0 };
+    l.to.x = l.from.y;
+    l.from.x = l.w * 3.0;
+    l.w = l.to.x + l.to.y;
+    shift(l.to, 1.0);
+    print(shown(l.to.x));
+    print(shown(p.x));
+    print(shown(l.w));
+    print(l.to.n);
+    let mut i: i64 = 0;
+    while i < 1000 {
+        p.y += 0.001;
+        if p.y > 2.5 {
+            p.y = i as f64;
+        }
+        i += 1;
+    }
+    print(shown(p.y));
+    // The word in memory: a NaN has one form there, and 0.5 its bits, behind the two fields in front.
+    p.x = 0.0 / (p.x - p.x);
+    print(__mind_load_i64(p as i64));
+    p.y = 0.5;
+    print(__mind_load_i64(p as i64 + 16));
+    // A NaN that the program wrote as a word gets the one form when it goes to another field.
+    __mind_store_i64(p as i64, 9221120237041090567);
+    l.w = p.x;
+    print(__mind_load_i64(l as i64 + 16));
+    if p.x == p.x {
+        print(1);
+    } else {
+        print(0);
+    }
+    return 0;
+}
