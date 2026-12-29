@@ -85,8 +85,15 @@ pub(super) fn given_on<'s>(
     let mut open: Vec<&str> = imported.iter().copied().collect();
     while let Some(module) = open.pop() {
         let place = modules.iter().position(|m| *m == module);
-        for item in place.and_then(|at| parsed.get(at)).iter().flat_map(|m| &m.items) {
-            if let Node::Import { path, public: true, .. } = item {
+        for item in place
+            .and_then(|at| parsed.get(at))
+            .iter()
+            .flat_map(|m| &m.items)
+        {
+            if let Node::Import {
+                path, public: true, ..
+            } = item
+            {
                 if path.len() == 2 && path[0] == "std" && given.insert(path[1].as_str()) {
                     open.push(&path[1]);
                 }
