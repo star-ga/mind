@@ -1,0 +1,12 @@
+// RULE E MUST NOT FIRE: the last byte is not written, and it is read.
+fn sum(at: i64, n: i64) -> i64 {
+    let mut s = 1469598103934665603;
+    for i in 0..n { s = (s ^ (__mind_load_i8(at + i) & 255)) * 1099511628211; }
+    return s;
+}
+fn main() -> i64 {
+    let size = 4000; let at = __mind_alloc(size);
+    for i in 0..size - 1 { __mind_store_i8(at + i, i * i); }
+    print(sum(at, size), "\n");
+    return 0;
+}

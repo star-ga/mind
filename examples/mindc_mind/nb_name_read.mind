@@ -54,3 +54,20 @@ pub fn nbrs_list_keeps(buf: i64, name: i64, a: i64, n: i64) -> i64 {
     }
     nbrs_list_keeps(buf, name, a + 8, n - 1)
 }
+
+// nbrs_list_keeps for each name of e, a value of literals, names and operations.
+pub fn nbrs_names_keep(buf: i64, e: i64, a: i64, n: i64) -> i64 {
+    let k: i64 = ast_kind(e);
+    if k == ast_ident() {
+        return nbrs_list_keeps(buf, e, a, n);
+    }
+    if nw_row(k) == 0 {
+        return 1;
+    }
+    if k == ast_binop() {
+        if nbrs_names_keep(buf, ast_child1(e), a, n) == 0 {
+            return 0;
+        }
+    }
+    nbrs_names_keep(buf, ast_child0(e), a, n)
+}

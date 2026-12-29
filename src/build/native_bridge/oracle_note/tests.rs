@@ -2,7 +2,7 @@
 // Licensed under the Apache License, Version 2.0.
 
 use super::super::elf_note::tests::elf_with_notes;
-use super::{beside, check_trace_note, oracle_trace_hash};
+use super::{at_level, beside, check_trace_note, oracle_trace_hash};
 
 type Hash = [u8; 32];
 
@@ -170,6 +170,25 @@ fn the_compiler_reads_the_std_that_the_program_names() {
     assert_eq!(runs_of(false, USER, USER, right), [whole]);
 }
 
+/// The hash of a program outside of the class is computed only when the compiler wrote one.
+// Mutant: the class is not asked before the hash.
+#[test]
+fn a_program_without_a_trace_hash_costs_none() {
+    let std = [WHOLE.as_bytes().to_vec()];
+    let early = |text: &str, wrote: Option<(u32, Hash)>| {
+        let user = crate::parser::parse(text).expect("the program parses");
+        beside(&std, (text.as_bytes(), &user), false, |_| (), |()| wrote).1
+    };
+    let outside = format!("const K: i64 = 3;\n{USER}");
+    let user = crate::parser::parse(&outside).unwrap();
+    let hash = oracle_trace_hash(&std, &user).ok();
+    assert!(hash.is_some(), "the control: there is a hash to compute");
+    assert_eq!(early(&outside, None), None);
+    assert_eq!(early(&outside, Some((2, [7; 32]))), None);
+    assert_eq!(early(&outside, Some((1, [7; 32]))), hash);
+    assert!(early(USER, None).is_some(), "a program of the class");
+}
+
 /// A name of std in the text of the program keeps the function and what it calls.
 #[test]
 fn a_function_stays_with_all_that_it_calls() {
@@ -206,4 +225,31 @@ fn a_call_of_what_went_gives_no_hash() {
     };
     assert!(hash(USER), "the control");
     assert!(!hash(&USER.replace('3', "helper()")));
+}
+
+/// The line of the level is a part of the note, for a compiler that has the mark and for no other.
+#[test]
+fn the_level_of_the_optimizer_is_a_part_of_the_note() {
+    let line = "// mind: native_opt = full";
+    let bound = crate::deps::mini_sha256(&[&[7; 32][..], line.as_bytes()].concat());
+    for end in ["\n", "\r\n"] {
+        let full = format!("{line}{end}{USER}");
+        assert_eq!(at_level([7; 32], full.as_bytes(), true), bound, "{full:?}");
+        assert_eq!(
+            at_level([7; 32], full.as_bytes(), false),
+            [7; 32],
+            "no mark"
+        );
+    }
+    for other in [
+        USER.to_string(),
+        format!("// a\n{line}\n{USER}"),
+        format!("{line}x\n{USER}"),
+    ] {
+        assert_eq!(
+            at_level([7; 32], other.as_bytes(), true),
+            [7; 32],
+            "{other:?}"
+        );
+    }
 }

@@ -1,6 +1,6 @@
 // Copyright 2026 STARGA Inc.
 // SHA-256 compression and block loops of the native trace-hash section.
-// Moved verbatim from main.mind; a part calls std.* and other parts only.
+// A part calls std.* and other parts only.
 
 import std.string;
 import nb_emit_core;
@@ -32,134 +32,276 @@ pub fn nb_h_init(i: i64) -> i64 {
     1541459225
 }
 
-// W schedule helpers — 64 words stored stride-8 (like a Vec element).
-pub fn nb_w_get(w_addr: i64, i: i64) -> i64 {
-    __mind_load_i64(w_addr + i * 8)
-}
+// One block. The words live in memory with 8 bytes for each; the steps have no loop over single
+// bytes and no call for one round: a call and the address of each word cost more than the round.
+//
+// A TWIN is a word two times in 64 bits (word * 4294967297). `twin >> n` with n under 32 has
+// the word turned right by n in its low half, and each step needs the low half only: the bits
+// above are cut by the last mask.
 
-pub fn nb_w_set(w_addr: i64, i: i64, v: i64) -> i64 {
-    __mind_store_i64(w_addr + i * 8, v);
+// The 16 big-endian words of the block into w: 8 bytes in one load, their order changed inside
+// of both halves at the same time.
+pub fn nb_sha256_words(block_addr: i64, w_addr: i64) -> i64 {
+    let bytes: i64 = 71777214294589695;
+    let halves: i64 = 281470681808895;
+    let m: i64 = 4294967295;
+    let s8: i64 = 8;
+    let s16: i64 = 16;
+    let s32: i64 = 32;
+    let end: i64 = block_addr + 64;
+    let mut at: i64 = block_addr;
+    while at < end {
+        let q: i64 = __mind_load_i64(at);
+        let r: i64 = ((q & bytes) << s8) | ((q >> s8) & bytes);
+        let t: i64 = ((r & halves) << s16) | ((r >> s16) & halves);
+        let to: i64 = w_addr + (at - block_addr) * 2;
+        __mind_store_i64(to, t & m);
+        __mind_store_i64(to + s8, (t >> s32) & m);
+        at = at + s8;
+    }
     0
 }
 
-// compress_block — process one 64-byte block at `block_addr` (stride-1 bytes)
-// into the 8-word H state at `h_addr` (stride-8). Mirrors sha256_compress.
-// One round of compression. Working vars a..h live in the stride-8 scratch `v`
-// (v[0]=a..v[7]=h); state stays in MEMORY so the 64-round driver carries ONLY its
-// loop counter (single-carry while — the nfn-emittable subset; an 8-`let mut`
-// loop-carry is out of subset and fails the flip). Pure i64 + &0xffffffff masks.
-pub fn nb_sha256_round(v: i64, w_addr: i64, rnd: i64) -> i64 {
-    let va: i64 = __mind_load_i64(v + 0 * 8);
-    let vb: i64 = __mind_load_i64(v + 1 * 8);
-    let vc: i64 = __mind_load_i64(v + 2 * 8);
-    let vd: i64 = __mind_load_i64(v + 3 * 8);
-    let ve: i64 = __mind_load_i64(v + 4 * 8);
-    let vf: i64 = __mind_load_i64(v + 5 * 8);
-    let vg: i64 = __mind_load_i64(v + 6 * 8);
-    let vh: i64 = __mind_load_i64(v + 7 * 8);
-    // The word two times in 64 bits: `>> n` with n under 32 has the rotated word in its low
-    // half. The bits above are cut by the last mask.
-    let e2: i64 = ve | (ve << 32);
-    let a2: i64 = va | (va << 32);
-    let ch: i64 = vg ^ (ve & (vf ^ vg));
-    let maj: i64 = (va & vb) | (vc & (va | vb));
-    let wk: i64 = __mind_load_i64(w_addr + rnd * 8) + __mind_load_i64(w_addr + 512 + rnd * 8);
-    let t1: i64 = (vh + ((e2 >> 6) ^ (e2 >> 11) ^ (e2 >> 25)) + ch + wk) & 4294967295;
-    let t2: i64 = ((a2 >> 2) ^ (a2 >> 13) ^ (a2 >> 22)) + maj;
-    __mind_store_i64(v + 7 * 8, vg);
-    __mind_store_i64(v + 6 * 8, vf);
-    __mind_store_i64(v + 5 * 8, ve);
-    __mind_store_i64(v + 4 * 8, (vd + t1) & 4294967295);
-    __mind_store_i64(v + 3 * 8, vc);
-    __mind_store_i64(v + 2 * 8, vb);
-    __mind_store_i64(v + 1 * 8, va);
-    __mind_store_i64(v + 0 * 8, (t1 + t2) & 4294967295);
+// The next 16 words of the schedule in place of the last 16.
+pub fn nb_sha256_extend(w_addr: i64) -> i64 {
+    let two: i64 = 4294967297;
+    let m: i64 = 4294967295;
+    let r7: i64 = 7;
+    let r18: i64 = 18;
+    let s3: i64 = 3;
+    let r17: i64 = 17;
+    let r19: i64 = 19;
+    let s10: i64 = 10;
+    let w0: i64 = __mind_load_i64(w_addr);
+    let w1: i64 = __mind_load_i64(w_addr + 8);
+    let w2: i64 = __mind_load_i64(w_addr + 16);
+    let w3: i64 = __mind_load_i64(w_addr + 24);
+    let w4: i64 = __mind_load_i64(w_addr + 32);
+    let w5: i64 = __mind_load_i64(w_addr + 40);
+    let w6: i64 = __mind_load_i64(w_addr + 48);
+    let w7: i64 = __mind_load_i64(w_addr + 56);
+    let w8: i64 = __mind_load_i64(w_addr + 64);
+    let w9: i64 = __mind_load_i64(w_addr + 72);
+    let w10: i64 = __mind_load_i64(w_addr + 80);
+    let w11: i64 = __mind_load_i64(w_addr + 88);
+    let w12: i64 = __mind_load_i64(w_addr + 96);
+    let w13: i64 = __mind_load_i64(w_addr + 104);
+    let w14: i64 = __mind_load_i64(w_addr + 112);
+    let w15: i64 = __mind_load_i64(w_addr + 120);
+    let x1: i64 = w1 * two;
+    let y14: i64 = w14 * two;
+    let w16: i64 = (w0 + ((x1 >> r7) ^ (x1 >> r18) ^ (w1 >> s3)) + w9 + ((y14 >> r17) ^ (y14 >> r19) ^ (w14 >> s10))) & m;
+    let x2: i64 = w2 * two;
+    let y15: i64 = w15 * two;
+    let w17: i64 = (w1 + ((x2 >> r7) ^ (x2 >> r18) ^ (w2 >> s3)) + w10 + ((y15 >> r17) ^ (y15 >> r19) ^ (w15 >> s10))) & m;
+    let x3: i64 = w3 * two;
+    let y16: i64 = w16 * two;
+    let w18: i64 = (w2 + ((x3 >> r7) ^ (x3 >> r18) ^ (w3 >> s3)) + w11 + ((y16 >> r17) ^ (y16 >> r19) ^ (w16 >> s10))) & m;
+    let x4: i64 = w4 * two;
+    let y17: i64 = w17 * two;
+    let w19: i64 = (w3 + ((x4 >> r7) ^ (x4 >> r18) ^ (w4 >> s3)) + w12 + ((y17 >> r17) ^ (y17 >> r19) ^ (w17 >> s10))) & m;
+    let x5: i64 = w5 * two;
+    let y18: i64 = w18 * two;
+    let w20: i64 = (w4 + ((x5 >> r7) ^ (x5 >> r18) ^ (w5 >> s3)) + w13 + ((y18 >> r17) ^ (y18 >> r19) ^ (w18 >> s10))) & m;
+    let x6: i64 = w6 * two;
+    let y19: i64 = w19 * two;
+    let w21: i64 = (w5 + ((x6 >> r7) ^ (x6 >> r18) ^ (w6 >> s3)) + w14 + ((y19 >> r17) ^ (y19 >> r19) ^ (w19 >> s10))) & m;
+    let x7: i64 = w7 * two;
+    let y20: i64 = w20 * two;
+    let w22: i64 = (w6 + ((x7 >> r7) ^ (x7 >> r18) ^ (w7 >> s3)) + w15 + ((y20 >> r17) ^ (y20 >> r19) ^ (w20 >> s10))) & m;
+    let x8: i64 = w8 * two;
+    let y21: i64 = w21 * two;
+    let w23: i64 = (w7 + ((x8 >> r7) ^ (x8 >> r18) ^ (w8 >> s3)) + w16 + ((y21 >> r17) ^ (y21 >> r19) ^ (w21 >> s10))) & m;
+    let x9: i64 = w9 * two;
+    let y22: i64 = w22 * two;
+    let w24: i64 = (w8 + ((x9 >> r7) ^ (x9 >> r18) ^ (w9 >> s3)) + w17 + ((y22 >> r17) ^ (y22 >> r19) ^ (w22 >> s10))) & m;
+    let x10: i64 = w10 * two;
+    let y23: i64 = w23 * two;
+    let w25: i64 = (w9 + ((x10 >> r7) ^ (x10 >> r18) ^ (w10 >> s3)) + w18 + ((y23 >> r17) ^ (y23 >> r19) ^ (w23 >> s10))) & m;
+    let x11: i64 = w11 * two;
+    let y24: i64 = w24 * two;
+    let w26: i64 = (w10 + ((x11 >> r7) ^ (x11 >> r18) ^ (w11 >> s3)) + w19 + ((y24 >> r17) ^ (y24 >> r19) ^ (w24 >> s10))) & m;
+    let x12: i64 = w12 * two;
+    let y25: i64 = w25 * two;
+    let w27: i64 = (w11 + ((x12 >> r7) ^ (x12 >> r18) ^ (w12 >> s3)) + w20 + ((y25 >> r17) ^ (y25 >> r19) ^ (w25 >> s10))) & m;
+    let x13: i64 = w13 * two;
+    let y26: i64 = w26 * two;
+    let w28: i64 = (w12 + ((x13 >> r7) ^ (x13 >> r18) ^ (w13 >> s3)) + w21 + ((y26 >> r17) ^ (y26 >> r19) ^ (w26 >> s10))) & m;
+    let x14: i64 = w14 * two;
+    let y27: i64 = w27 * two;
+    let w29: i64 = (w13 + ((x14 >> r7) ^ (x14 >> r18) ^ (w14 >> s3)) + w22 + ((y27 >> r17) ^ (y27 >> r19) ^ (w27 >> s10))) & m;
+    let x15: i64 = w15 * two;
+    let y28: i64 = w28 * two;
+    let w30: i64 = (w14 + ((x15 >> r7) ^ (x15 >> r18) ^ (w15 >> s3)) + w23 + ((y28 >> r17) ^ (y28 >> r19) ^ (w28 >> s10))) & m;
+    let x16: i64 = w16 * two;
+    let y29: i64 = w29 * two;
+    let w31: i64 = (w15 + ((x16 >> r7) ^ (x16 >> r18) ^ (w16 >> s3)) + w24 + ((y29 >> r17) ^ (y29 >> r19) ^ (w29 >> s10))) & m;
+    __mind_store_i64(w_addr, w16);
+    __mind_store_i64(w_addr + 8, w17);
+    __mind_store_i64(w_addr + 16, w18);
+    __mind_store_i64(w_addr + 24, w19);
+    __mind_store_i64(w_addr + 32, w20);
+    __mind_store_i64(w_addr + 40, w21);
+    __mind_store_i64(w_addr + 48, w22);
+    __mind_store_i64(w_addr + 56, w23);
+    __mind_store_i64(w_addr + 64, w24);
+    __mind_store_i64(w_addr + 72, w25);
+    __mind_store_i64(w_addr + 80, w26);
+    __mind_store_i64(w_addr + 88, w27);
+    __mind_store_i64(w_addr + 96, w28);
+    __mind_store_i64(w_addr + 104, w29);
+    __mind_store_i64(w_addr + 112, w30);
+    __mind_store_i64(w_addr + 120, w31);
     0
 }
 
-// Pack one big-endian message word W[wi] from 4 stride-1 bytes at block_addr.
-pub fn nb_sha256_w0(block_addr: i64, w_addr: i64, wi: i64) -> i64 {
-    let base: i64 = wi * 4;
-    let b0: i64 = __mind_load_i8(block_addr + base + 0);
-    let b1: i64 = __mind_load_i8(block_addr + base + 1);
-    let b2: i64 = __mind_load_i8(block_addr + base + 2);
-    let b3: i64 = __mind_load_i8(block_addr + base + 3);
-    let word: i64 = (b0 << 24) | (b1 << 16) | (b2 << 8) | b3;
-    nb_w_set(w_addr, wi, word)
+// 16 rounds with the words at w and the constants at k. v holds the twins of a..h; the rounds
+// read a, b, c, d as a3, a2, a1, a0 and e, f, g, h as e3, e2, e1, e0, and round n makes a(n+4)
+// and e(n+4). The majority of a, b, c is ((a ^ b) & (b ^ c)) ^ b, and a ^ b is the b ^ c of the
+// next round.
+pub fn nb_sha256_rounds(v: i64, w: i64, k: i64) -> i64 {
+    let two: i64 = 4294967297;
+    let m: i64 = 4294967295;
+    let r2: i64 = 2;
+    let r13: i64 = 13;
+    let r22: i64 = 22;
+    let r6: i64 = 6;
+    let r11: i64 = 11;
+    let r25: i64 = 25;
+    let a0: i64 = __mind_load_i64(v + 24);
+    let a1: i64 = __mind_load_i64(v + 16);
+    let a2: i64 = __mind_load_i64(v + 8);
+    let a3: i64 = __mind_load_i64(v);
+    let e0: i64 = __mind_load_i64(v + 56);
+    let e1: i64 = __mind_load_i64(v + 48);
+    let e2: i64 = __mind_load_i64(v + 40);
+    let e3: i64 = __mind_load_i64(v + 32);
+    let x0: i64 = a2 ^ a1;
+    let t0: i64 = e0 + ((e3 >> r6) ^ (e3 >> r11) ^ (e3 >> r25)) + (e1 ^ (e3 & (e2 ^ e1))) + __mind_load_i64(w) + __mind_load_i64(k);
+    let e4: i64 = ((a0 + t0) & m) * two;
+    let x1: i64 = a3 ^ a2;
+    let a4: i64 = ((t0 + ((a3 >> r2) ^ (a3 >> r13) ^ (a3 >> r22)) + ((x1 & x0) ^ a2)) & m) * two;
+    let t1: i64 = e1 + ((e4 >> r6) ^ (e4 >> r11) ^ (e4 >> r25)) + (e2 ^ (e4 & (e3 ^ e2))) + __mind_load_i64(w + 8) + __mind_load_i64(k + 8);
+    let e5: i64 = ((a1 + t1) & m) * two;
+    let x2: i64 = a4 ^ a3;
+    let a5: i64 = ((t1 + ((a4 >> r2) ^ (a4 >> r13) ^ (a4 >> r22)) + ((x2 & x1) ^ a3)) & m) * two;
+    let t2: i64 = e2 + ((e5 >> r6) ^ (e5 >> r11) ^ (e5 >> r25)) + (e3 ^ (e5 & (e4 ^ e3))) + __mind_load_i64(w + 16) + __mind_load_i64(k + 16);
+    let e6: i64 = ((a2 + t2) & m) * two;
+    let x3: i64 = a5 ^ a4;
+    let a6: i64 = ((t2 + ((a5 >> r2) ^ (a5 >> r13) ^ (a5 >> r22)) + ((x3 & x2) ^ a4)) & m) * two;
+    let t3: i64 = e3 + ((e6 >> r6) ^ (e6 >> r11) ^ (e6 >> r25)) + (e4 ^ (e6 & (e5 ^ e4))) + __mind_load_i64(w + 24) + __mind_load_i64(k + 24);
+    let e7: i64 = ((a3 + t3) & m) * two;
+    let x4: i64 = a6 ^ a5;
+    let a7: i64 = ((t3 + ((a6 >> r2) ^ (a6 >> r13) ^ (a6 >> r22)) + ((x4 & x3) ^ a5)) & m) * two;
+    let t4: i64 = e4 + ((e7 >> r6) ^ (e7 >> r11) ^ (e7 >> r25)) + (e5 ^ (e7 & (e6 ^ e5))) + __mind_load_i64(w + 32) + __mind_load_i64(k + 32);
+    let e8: i64 = ((a4 + t4) & m) * two;
+    let x5: i64 = a7 ^ a6;
+    let a8: i64 = ((t4 + ((a7 >> r2) ^ (a7 >> r13) ^ (a7 >> r22)) + ((x5 & x4) ^ a6)) & m) * two;
+    let t5: i64 = e5 + ((e8 >> r6) ^ (e8 >> r11) ^ (e8 >> r25)) + (e6 ^ (e8 & (e7 ^ e6))) + __mind_load_i64(w + 40) + __mind_load_i64(k + 40);
+    let e9: i64 = ((a5 + t5) & m) * two;
+    let x6: i64 = a8 ^ a7;
+    let a9: i64 = ((t5 + ((a8 >> r2) ^ (a8 >> r13) ^ (a8 >> r22)) + ((x6 & x5) ^ a7)) & m) * two;
+    let t6: i64 = e6 + ((e9 >> r6) ^ (e9 >> r11) ^ (e9 >> r25)) + (e7 ^ (e9 & (e8 ^ e7))) + __mind_load_i64(w + 48) + __mind_load_i64(k + 48);
+    let e10: i64 = ((a6 + t6) & m) * two;
+    let x7: i64 = a9 ^ a8;
+    let a10: i64 = ((t6 + ((a9 >> r2) ^ (a9 >> r13) ^ (a9 >> r22)) + ((x7 & x6) ^ a8)) & m) * two;
+    let t7: i64 = e7 + ((e10 >> r6) ^ (e10 >> r11) ^ (e10 >> r25)) + (e8 ^ (e10 & (e9 ^ e8))) + __mind_load_i64(w + 56) + __mind_load_i64(k + 56);
+    let e11: i64 = ((a7 + t7) & m) * two;
+    let x8: i64 = a10 ^ a9;
+    let a11: i64 = ((t7 + ((a10 >> r2) ^ (a10 >> r13) ^ (a10 >> r22)) + ((x8 & x7) ^ a9)) & m) * two;
+    let t8: i64 = e8 + ((e11 >> r6) ^ (e11 >> r11) ^ (e11 >> r25)) + (e9 ^ (e11 & (e10 ^ e9))) + __mind_load_i64(w + 64) + __mind_load_i64(k + 64);
+    let e12: i64 = ((a8 + t8) & m) * two;
+    let x9: i64 = a11 ^ a10;
+    let a12: i64 = ((t8 + ((a11 >> r2) ^ (a11 >> r13) ^ (a11 >> r22)) + ((x9 & x8) ^ a10)) & m) * two;
+    let t9: i64 = e9 + ((e12 >> r6) ^ (e12 >> r11) ^ (e12 >> r25)) + (e10 ^ (e12 & (e11 ^ e10))) + __mind_load_i64(w + 72) + __mind_load_i64(k + 72);
+    let e13: i64 = ((a9 + t9) & m) * two;
+    let x10: i64 = a12 ^ a11;
+    let a13: i64 = ((t9 + ((a12 >> r2) ^ (a12 >> r13) ^ (a12 >> r22)) + ((x10 & x9) ^ a11)) & m) * two;
+    let t10: i64 = e10 + ((e13 >> r6) ^ (e13 >> r11) ^ (e13 >> r25)) + (e11 ^ (e13 & (e12 ^ e11))) + __mind_load_i64(w + 80) + __mind_load_i64(k + 80);
+    let e14: i64 = ((a10 + t10) & m) * two;
+    let x11: i64 = a13 ^ a12;
+    let a14: i64 = ((t10 + ((a13 >> r2) ^ (a13 >> r13) ^ (a13 >> r22)) + ((x11 & x10) ^ a12)) & m) * two;
+    let t11: i64 = e11 + ((e14 >> r6) ^ (e14 >> r11) ^ (e14 >> r25)) + (e12 ^ (e14 & (e13 ^ e12))) + __mind_load_i64(w + 88) + __mind_load_i64(k + 88);
+    let e15: i64 = ((a11 + t11) & m) * two;
+    let x12: i64 = a14 ^ a13;
+    let a15: i64 = ((t11 + ((a14 >> r2) ^ (a14 >> r13) ^ (a14 >> r22)) + ((x12 & x11) ^ a13)) & m) * two;
+    let t12: i64 = e12 + ((e15 >> r6) ^ (e15 >> r11) ^ (e15 >> r25)) + (e13 ^ (e15 & (e14 ^ e13))) + __mind_load_i64(w + 96) + __mind_load_i64(k + 96);
+    let e16: i64 = ((a12 + t12) & m) * two;
+    let x13: i64 = a15 ^ a14;
+    let a16: i64 = ((t12 + ((a15 >> r2) ^ (a15 >> r13) ^ (a15 >> r22)) + ((x13 & x12) ^ a14)) & m) * two;
+    let t13: i64 = e13 + ((e16 >> r6) ^ (e16 >> r11) ^ (e16 >> r25)) + (e14 ^ (e16 & (e15 ^ e14))) + __mind_load_i64(w + 104) + __mind_load_i64(k + 104);
+    let e17: i64 = ((a13 + t13) & m) * two;
+    let x14: i64 = a16 ^ a15;
+    let a17: i64 = ((t13 + ((a16 >> r2) ^ (a16 >> r13) ^ (a16 >> r22)) + ((x14 & x13) ^ a15)) & m) * two;
+    let t14: i64 = e14 + ((e17 >> r6) ^ (e17 >> r11) ^ (e17 >> r25)) + (e15 ^ (e17 & (e16 ^ e15))) + __mind_load_i64(w + 112) + __mind_load_i64(k + 112);
+    let e18: i64 = ((a14 + t14) & m) * two;
+    let x15: i64 = a17 ^ a16;
+    let a18: i64 = ((t14 + ((a17 >> r2) ^ (a17 >> r13) ^ (a17 >> r22)) + ((x15 & x14) ^ a16)) & m) * two;
+    let t15: i64 = e15 + ((e18 >> r6) ^ (e18 >> r11) ^ (e18 >> r25)) + (e16 ^ (e18 & (e17 ^ e16))) + __mind_load_i64(w + 120) + __mind_load_i64(k + 120);
+    let e19: i64 = ((a15 + t15) & m) * two;
+    let x16: i64 = a18 ^ a17;
+    let a19: i64 = ((t15 + ((a18 >> r2) ^ (a18 >> r13) ^ (a18 >> r22)) + ((x16 & x15) ^ a17)) & m) * two;
+    __mind_store_i64(v, a19);
+    __mind_store_i64(v + 8, a18);
+    __mind_store_i64(v + 16, a17);
+    __mind_store_i64(v + 24, a16);
+    __mind_store_i64(v + 32, e19);
+    __mind_store_i64(v + 40, e18);
+    __mind_store_i64(v + 48, e17);
+    __mind_store_i64(v + 56, e16);
+    0
 }
 
-// W[0..15]: big-endian pack, indices wi..15.
-pub fn nb_sha256_w0_loop(block_addr: i64, w_addr: i64, wi: i64) -> i64 {
-    if wi >= 16 {
-        return 0;
-    }
-    let _s: i64 = nb_sha256_w0(block_addr, w_addr, wi);
-    nb_sha256_w0_loop(block_addr, w_addr, wi + 1)
-}
-
-// W[16..63]: schedule extension, indices wj..63.
-pub fn nb_sha256_wsched_loop(w_addr: i64, wj: i64) -> i64 {
-    if wj >= 64 {
-        return 0;
-    }
-    let at: i64 = w_addr + wj * 8;
-    let x: i64 = __mind_load_i64(at - 120);
-    let y: i64 = __mind_load_i64(at - 16);
-    let x2: i64 = x | (x << 32);
-    let y2: i64 = y | (y << 32);
-    let s0: i64 = (x2 >> 7) ^ (x2 >> 18) ^ (x >> 3);
-    let s1: i64 = (y2 >> 17) ^ (y2 >> 19) ^ (y >> 10);
-    __mind_store_i64(at, (__mind_load_i64(at - 128) + s0 + __mind_load_i64(at - 56) + s1) & 4294967295);
-    nb_sha256_wsched_loop(w_addr, wj + 1)
-}
-
-// Copy 8 H words into the working-var scratch `v`, indices vi..7.
-pub fn nb_sha256_vinit_loop(v: i64, h_addr: i64, vi: i64) -> i64 {
-    if vi >= 8 {
-        return 0;
-    }
-    __mind_store_i64(v + vi * 8, __mind_load_i64(h_addr + vi * 8));
-    nb_sha256_vinit_loop(v, h_addr, vi + 1)
-}
-
-// The 64 constants of the rounds behind the 64 words of W, one time for each hash.
-pub fn nb_sha256_k_loop(w_addr: i64, k: i64) -> i64 {
+// The 64 constants of the rounds behind the 16 words of W, one time for each hash.
+pub fn nb_sha256_k_loop(k_addr: i64, k: i64) -> i64 {
     if k >= 64 {
         return 0;
     }
-    __mind_store_i64(w_addr + 512 + k * 8, nb_k_word(k));
-    nb_sha256_k_loop(w_addr, k + 1)
+    __mind_store_i64(k_addr + k * 8, nb_k_word(k));
+    nb_sha256_k_loop(k_addr, k + 1)
 }
 
-// 64 rounds, indices rnd..63 (state is memory-backed so this carries only rnd).
-pub fn nb_sha256_round_loop(v: i64, w_addr: i64, rnd: i64) -> i64 {
-    if rnd >= 64 {
-        return 0;
+// The twins of the 8 words of H, before the rounds of a block.
+pub fn nb_sha256_twins(v: i64, h_addr: i64) -> i64 {
+    let two: i64 = 4294967297;
+    let s8: i64 = 8;
+    let end: i64 = 64;
+    let mut i: i64 = 0;
+    while i < end {
+        __mind_store_i64(v + i, __mind_load_i64(h_addr + i) * two);
+        i = i + s8;
     }
-    let _r: i64 = nb_sha256_round(v, w_addr, rnd);
-    nb_sha256_round_loop(v, w_addr, rnd + 1)
+    0
 }
 
-// Fold the working vars back into H, indices fi..7.
-pub fn nb_sha256_fold_loop(h_addr: i64, v: i64, fi: i64) -> i64 {
-    if fi >= 8 {
-        return 0;
+// Fold the working words back into H.
+pub fn nb_sha256_fold(h_addr: i64, v: i64) -> i64 {
+    let m: i64 = 4294967295;
+    let s8: i64 = 8;
+    let end: i64 = 64;
+    let mut i: i64 = 0;
+    while i < end {
+        let at: i64 = h_addr + i;
+        __mind_store_i64(at, (__mind_load_i64(at) + __mind_load_i64(v + i)) & m);
+        i = i + s8;
     }
-    __mind_store_i64(h_addr + fi * 8, nb_mask32(__mind_load_i64(h_addr + fi * 8) + __mind_load_i64(v + fi * 8)));
-    nb_sha256_fold_loop(h_addr, v, fi + 1)
+    0
 }
 
-// Compress one block using scratch owned by the enclosing hash invocation.
-// nb_sha256_w0_loop overwrites W[0..15], nb_sha256_wsched_loop overwrites
-// W[16..63], and nb_sha256_vinit_loop overwrites v[0..7] before any round reads
-// them, so the same buffers are lifetime-safe to reuse for the next block.
+// Compress one block using scratch owned by the enclosing hash invocation: w has 16 words and
+// then the 64 constants, v 8 words. Each step writes its words before one of them is read, so
+// the same buffers serve the next block.
 pub fn nb_sha256_compress(block_addr: i64, h_addr: i64, w_addr: i64, v: i64) -> i64 {
-    let _w0: i64 = nb_sha256_w0_loop(block_addr, w_addr, 0);
-    let _ws: i64 = nb_sha256_wsched_loop(w_addr, 16);
-    // Working vars a..h in a stride-8 scratch (memory-backed, single-carry round).
-    let _vi: i64 = nb_sha256_vinit_loop(v, h_addr, 0);
-    let _rl: i64 = nb_sha256_round_loop(v, w_addr, 0);
-    nb_sha256_fold_loop(h_addr, v, 0)
+    let _w: i64 = nb_sha256_words(block_addr, w_addr);
+    let _v: i64 = nb_sha256_twins(v, h_addr);
+    let _r0: i64 = nb_sha256_rounds(v, w_addr, w_addr + 128);
+    let _x1: i64 = nb_sha256_extend(w_addr);
+    let _r1: i64 = nb_sha256_rounds(v, w_addr, w_addr + 256);
+    let _x2: i64 = nb_sha256_extend(w_addr);
+    let _r2: i64 = nb_sha256_rounds(v, w_addr, w_addr + 384);
+    let _x3: i64 = nb_sha256_extend(w_addr);
+    let _r3: i64 = nb_sha256_rounds(v, w_addr, w_addr + 512);
+    nb_sha256_fold(h_addr, v)
 }
 
 // Copy in_len input bytes into the pad buffer, indices ci..in_len-1.
@@ -218,11 +360,8 @@ pub fn nb_sha256_out_loop(h_addr: i64, out_addr: i64, di: i64) -> i64 {
 // writing the 32-byte big-endian digest to `out_addr` (stride-1, H0 high byte
 // first). Mirrors `mini_sha256` / std/sha256.mind's `sha256` byte-for-byte.
 pub fn nb_sha256(in_addr: i64, in_len: i64, out_addr: i64) -> i64 {
-    // Process complete input blocks in place, then materialize only the final
-    // padded 64/128-byte tail. The old path copied the whole input into a second
-    // padded buffer; for a self-compile trace this retained another ~669 KiB in
-    // the fixed bump arena even though SHA never mutates a complete input block.
-    // Every tail byte consumed below is initialized before compression.
+    // The full blocks are read in place; only the last 64 or 128 bytes with the padding are
+    // copied, and each byte of them is written before it is read.
     let tail: i64 = in_len & 63;
     let tail_padded: i64 = if tail < 56 {
         64
@@ -250,17 +389,11 @@ pub fn nb_sha256(in_addr: i64, in_len: i64, out_addr: i64) -> i64 {
     // H state, stride-8.
     let h_addr: i64 = __mind_alloc(64);
     let _hi: i64 = nb_sha256_hinit_loop(h_addr, 0);
-    // Per-invocation compression scratch. The old implementation allocated a
-    // fresh 512-byte schedule + 64-byte working state for EVERY 64-byte block;
-    // the fixed native bump arena retained all of that dead scratch until the
-    // outer trace-hash reclaim. One private pair per hash keeps concurrent hash
-    // invocations independent while bounding scratch to 1104 arena bytes total.
-    // W, then the constants of the rounds.
-    let w_addr: i64 = __mind_alloc(1024);
-    let _ki: i64 = nb_sha256_k_loop(w_addr, 0);
+    // One scratch for all blocks of this hash, private to it.
+    // 16 words of W, then the constants of the rounds.
+    let w_addr: i64 = __mind_alloc(640);
+    let _ki: i64 = nb_sha256_k_loop(w_addr + 128, 0);
     let v: i64 = __mind_alloc(64);
-    // Complete input blocks are read directly; the final one/two blocks come
-    // from the private initialized tail buffer. Scratch remains invocation-local.
     let _fb: i64 = nb_sha256_blocks_loop(in_addr, h_addr, w_addr, v, 0, full_blocks);
     let _tb: i64 = nb_sha256_blocks_loop(tail_buf, h_addr, w_addr, v, 0, tail_padded / 64);
     nb_sha256_out_loop(h_addr, out_addr, 0)

@@ -252,6 +252,21 @@ pub fn nbsm_class(src: i64, p: i64) -> i64 {
     0
 }
 
+// What a read gives: the tag, the payload of Some and Ok, the one of Err, and the whole value for the
+// `return` of a `?`, in a fn that can give another type for Ok.
+pub fn nbsm_r_tag() -> i64 {
+    0
+}
+pub fn nbsm_r_first() -> i64 {
+    1
+}
+pub fn nbsm_r_second() -> i64 {
+    2
+}
+pub fn nbsm_r_whole() -> i64 {
+    3
+}
+
 // ===== The fns of the sum text =====
 // By number in the order of nb_sum_text.mind. The first three have a twin for an f64, one for a text
 // and one for a bool behind them: number + nbsm_class.
@@ -273,19 +288,6 @@ pub fn nbsm_f_is() -> i64 {
 }
 pub fn nbsm_f_tag() -> i64 {
     13
-}
-
-// 1 iff the fn has a name of the sum text, `__mind_sum_..`. Such a fn holds a text as the word that it
-// is, so the string rule, which asks each std fn that an image keeps, does not judge it.
-pub fn nbsm_is_text_fn(src: i64, f: i64) -> i64 {
-    let lo: i64 = ast_span_lo(ast_child0(f));
-    if __mind_load_i64(src + lo) != 8313473862527180639 {
-        return 0;
-    }
-    if (__mind_load_i64(src + lo + 8) & 16777215) != 6253941 {
-        return 0;
-    }
-    1
 }
 
 // 1 iff the item is the first fn of the sum text, `__mind_sum_of`.

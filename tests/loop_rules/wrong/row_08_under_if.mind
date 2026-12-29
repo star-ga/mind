@@ -1,0 +1,22 @@
+// WRONG ON PURPOSE: the value is calculated before the test that protects it.
+fn check(i: i64, n: i64, size: i64) { if i < 0 || i + n > size { assert(false); } }
+fn sum(at: i64, n: i64) -> i64 {
+    let mut s = 1469598103934665603;
+    for i in 0..n { s = (s ^ __mind_load_i8(at + i)) * 1099511628211; }
+    return s;
+}
+fn run(at: i64, w: i64, h: i64) {
+    for x in 0..w {
+        for y in 0..h {
+            let v = 100000 / (y - 9) * 7 / (y + 1);
+            if y == 9 || (x + y) % 3 == 0 { continue; }
+            check(y * w + x, 1, w * h); __mind_store_i8(at + y * w + x, v % 100 + 120);
+        }
+    }
+}
+fn main() -> i64 {
+    let at = __mind_alloc(20 * 30);
+    run(at, 20, 30);
+    print(sum(at, 600), "\n");
+    return 0;
+}

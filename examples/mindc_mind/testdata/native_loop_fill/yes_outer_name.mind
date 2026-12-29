@@ -1,0 +1,29 @@
+// FIRES. The names of the row stand in front of the loop too, with other values: a value that the table does not hold
+// would be taken from there without a message.
+fn sum(at: i64, n: i64) -> i64 {
+    let mut s = 1469598103934665603;
+    for i in 0..n { s = (s ^ (__mind_load_i8(at + i) & 255)) * 1099511628211; }
+    return s;
+}
+fn table(n: i64) -> i64 {
+    let t = __mind_alloc(n);
+    for i in 0..n { __mind_store_i8(t + i, (i * 73 + i / 192 * 149) % 251); }
+    return t;
+}
+fn run(out: i64, n: i64, t: i64) -> i64 {
+    let a = 700001; let b = 800002; let c = 900003;
+    for i in 0..n {
+        let k = (i / 3) & 15;
+        let a = (__mind_load_i8(t + k * 100) & 255) + 1;
+        let b = a * 3 + k;
+        let c = b ^ a;
+        __mind_store_i32(out + i * 12, a); __mind_store_i32(out + i * 12 + 4, b); __mind_store_i32(out + i * 12 + 8, c);
+    }
+    return a + b + c;
+}
+fn main() -> i64 {
+    let t = table(2000); let out = __mind_alloc(3000);
+    let r = run(out, 200, t);
+    print(sum(out, 3000), " ", r, "\n");
+    return 0;
+}

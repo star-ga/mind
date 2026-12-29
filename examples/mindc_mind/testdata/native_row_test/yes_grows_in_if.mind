@@ -1,0 +1,35 @@
+// args: 0
+// The step runs in some rounds only, and a second index has another start.
+fn run(at: i64, n: i64, size: i64, from: f64, step: f64) -> i64 {
+    let mut s = 0;
+    let mut pos = from;
+    let mut q = from * 2.0;
+    for y in 0..n {
+        if y % 3 != 1 {
+            pos = step + pos;
+            s = s + 1;
+        }
+        let a = (pos as i64) % 32;
+        let b = (q as i64) % 32;
+        let c = (pos as i64) % 32;
+        q = q + 0.75;
+        if a * 8 < 0 || b * 8 + 8 > size {
+            __mind_sys_exit_group(45)
+        }
+        if a - 31 > 0 || c + a * 8 >= size {
+            __mind_sys_exit_group(46)
+        }
+        s = (s * 31 + __mind_load_i8(at + a * 8 + b)) % 1000003;
+    }
+    return s;
+}
+fn main() -> i64 {
+    let at = __mind_alloc(400);
+    for i in 0..400 {
+        __mind_store_i8(at + i, i % 101)
+    }
+    print(run(at, 90, 280, 0.0, 0.7), "\n");
+    print(run(at, 90, 279, 0.5, 0.7), "\n");
+    print(run(at, 90, 256, 0.5, 0.7), "\n");
+    return 0;
+}

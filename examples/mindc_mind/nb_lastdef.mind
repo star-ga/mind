@@ -19,7 +19,8 @@
 // (every fn array is allocated with one spare word). Header: tab[0] =
 // "MINDLDT\x01" little-endian, tab[1] = the array it indexes, tab[2] = its length, tab[3] =
 // cap = 2n + 1 slots; tab[4 + s] = k + 1 for the fn that owns slot s, 0 =
-// empty. Fail closed: every producer of a fn array (nb_collect_fns,
+// empty; behind the slots: 2 words for the body held for one fn (nbi_held) and 512 for the f64
+// literals (nb_float_lit_held), 0 at first. Fail closed: every producer of a fn array (nb_collect_fns,
 // nb_order_rest, nb_build_kept, nb_build_kept_all) ends it with nbld_end, so
 // the spare word is 0 until attach writes it, and a lookup on an array
 // without a matching header writes a named diagnostic and traps
@@ -29,24 +30,26 @@ import nb_emit_core;
 import nb_ast;
 import nb_table;
 
-// 1 if buf[alo..ahi] equals buf[blo..bhi] byte-for-byte, else 0.
+// 1 if buf[alo..ahi] equals buf[blo..bhi] byte-for-byte, else 0: 8 bytes in one step, then the rest.
 pub fn span_bytes_equal(buf: i64, alo: i64, ahi: i64, blo: i64, bhi: i64) -> i64 {
-    if (ahi - alo) == (bhi - blo) {
-        span_bytes_equal_loop(buf, alo, ahi, blo, 0)
-    } else {
-        0
+    let n: i64 = ahi - alo;
+    if n != bhi - blo {
+        return 0;
     }
-}
-pub fn span_bytes_equal_loop(buf: i64, alo: i64, ahi: i64, blo: i64, k: i64) -> i64 {
-    if alo + k >= ahi {
-        1
-    } else {
-        if load_byte(buf, alo + k) == load_byte(buf, blo + k) {
-            span_bytes_equal_loop(buf, alo, ahi, blo, k + 1)
-        } else {
-            0
+    let mut a: i64 = buf + alo;
+    let by: i64 = blo - alo;
+    let mut left: i64 = n;
+    while left >= 8 {
+        if __mind_load_i64(a) != __mind_load_i64(a + by) {
+            return 0;
         }
+        a = a + 8;
+        left = left - 8;
     }
+    if left <= 0 {
+        return 1;
+    }
+    ((__mind_load_i64(a) ^ __mind_load_i64(a + by)) & ((1 << (left * 8)) - 1)) == 0
 }
 
 // The hash of the name buf[lo..hi): h = (31 h + byte) mod 1000003.
@@ -90,7 +93,7 @@ pub fn nbld_end(fns: i64, n: i64) -> i64 {
 // fns[n] = 0, so the first lookup traps by name.
 pub fn nb_last_def_attach(buf: i64, fns: i64, n: i64) -> i64 {
     let cap: i64 = n * 2 + 1;
-    let tab: i64 = __mind_alloc((cap + 4) * 8);
+    let tab: i64 = __mind_alloc((cap + 518) * 8);
     if tab == 0 {
         return nbld_end(fns, n);
     }
@@ -99,7 +102,7 @@ pub fn nb_last_def_attach(buf: i64, fns: i64, n: i64) -> i64 {
     __mind_store_i64(tab + 16, n);
     __mind_store_i64(tab + 24, cap);
     let mut s: i64 = 0;
-    while s < cap {
+    while s < cap + 514 {
         __mind_store_i64(tab + 32 + s * 8, 0);
         s = s + 1;
     }

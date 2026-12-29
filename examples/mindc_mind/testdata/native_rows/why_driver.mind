@@ -1,0 +1,393 @@
+// Copyright 2026 STARGA Inc.
+// The decisions of the row rule: composed after main.mind and the compiler parts, so it calls
+// the parser, the pass over the types and the rule directly. argv[1] = ROWS.tsv or ROWS_CHECKS.tsv. For each row
+// it takes the program apart as the lowering does and asks the rule about fn `row`: the
+// reason and the record size of its loop must be those of the table, and a loop that is
+// taken must pass the second reading. Exit 0: all rows; else the count of red rows (at most
+// 99), each with a line on fd 1. 100: no table, or fewer than 10 rows.
+
+pub fn rd_fill(fd: i64, buf: i64, cap: i64, got: i64) -> i64 {
+    let n: i64 = __mind_read(fd, buf + got, cap - got, 0 - 1);
+    if n <= 0 {
+        return got;
+    }
+    rd_fill(fd, buf, cap, got + n)
+}
+
+// The place of byte b in buf[i..n), or n.
+pub fn rd_find(buf: i64, i: i64, n: i64, b: i64) -> i64 {
+    if i >= n {
+        return n;
+    }
+    if __mind_load_i8(buf + i) == b {
+        return i;
+    }
+    rd_find(buf, i + 1, n, b)
+}
+
+pub fn rd_copy(dst: i64, src: i64, i: i64, n: i64) -> i64 {
+    if i >= n {
+        return n;
+    }
+    __mind_store_i8(dst + i, __mind_load_i8(src + i));
+    rd_copy(dst, src, i + 1, n)
+}
+
+pub fn rd_zero(dst: i64, n: i64) -> i64 {
+    if n <= 0 {
+        return 0;
+    }
+    __mind_store_i64(dst + n * 8 - 8, 0);
+    rd_zero(dst, n - 1)
+}
+
+// The fn with the name [lo, hi) of buf among the emitted fns.
+pub fn rd_fn(src: i64, fns: i64, n: i64, k: i64) -> i64 {
+    if k >= n {
+        return 0;
+    }
+    let nm: i64 = ast_child0(__mind_load_i64(fns + k * 8));
+    let lo: i64 = ast_span_lo(nm);
+    // "row"
+    if ast_span_hi(nm) - lo == 3 {
+        if (__mind_load_i64(src + lo) & 16777215) == 7827314 {
+            return __mind_load_i64(fns + k * 8);
+        }
+    }
+    rd_fn(src, fns, n, k + 1)
+}
+
+// reason * 100 + size for the loop of fn `row` of the program src[0..n), or a negative
+// number: -1 no such fn, -2 no loop, -3 the second reading says no. Of two loops, one in the
+// other, the inner one answers.
+pub fn rd_decide(src: i64, n: i64) -> i64 {
+    let tokens: Vec = lex_capped(src, n, nb_lex_cap(n, 0));
+    let root: i64 = parse_native(tokens, src);
+    let items: i64 = ast_child0(root);
+    let count: i64 = ast_aux(root);
+    let all: i64 = __mind_alloc((count + 1) * 8);
+    let n_fns: i64 = nb_collect_fns(items, count, 0, all, 0);
+    let fns: i64 = __mind_alloc((n_fns + 1) * 8);
+    let _o: i64 = nb_order_fns(all, n_fns, nb_find_main(src, all, n_fns, 0), fns);
+    let _l: i64 = nb_last_def_attach(src, fns, n_fns);
+    let srt: i64 = srt_build_from_tokens(tokens, src);
+    let frt: i64 = frt_build_from_tokens(tokens, src);
+    let al: i64 = alias_prepare_native_module(tokens, src, frt);
+    let _w: i64 = nrw_prepare(frt, al);
+    let _s: i64 = alias_set_srt(al, srt);
+    let _x: i64 = alias_set_extern(al, 0);
+    let _p: i64 = alias_annotate_params(src, al, fns, n_fns, 0);
+    let _a: i64 = alias_annotate_call_module(src, al, frt, fns, n_fns, 0);
+    let f0: i64 = rd_fn(src, fns, n_fns, 0);
+    if f0 == 0 {
+        return 0 - 1;
+    }
+    // a copy of the node, as a pass in front of the rule makes it
+    let f: i64 = nbl_with(f0, 5, ast_child2(f0));
+    let say: i64 = __mind_alloc(64 * 24);
+    let cell: i64 = __mind_alloc(nbrw_cell_words() * 8);
+    let body: i64 = nbrw_body(src, f, fns, n_fns, say, cell);
+    if __mind_load_i64(cell + 56) < 1 {
+        return 0 - 2;
+    }
+    if body != ast_child2(f) {
+        if nbrz_ok(src, f, body, fns, n_fns) == 0 {
+            return 0 - 3;
+        }
+    }
+    __mind_load_i64(say + 8) * 100 + rd_size(__mind_load_i64(say + 8), __mind_load_i64(say + 16))
+}
+
+pub fn rd_size(reason: i64, size: i64) -> i64 {
+    if reason == 0 {
+        return size;
+    }
+    0
+}
+
+pub fn rd_digits(v: i64, at: i64) -> i64 {
+    let n: i64 = if v >= 10 {
+        rd_digits(v / 10, at)
+    } else {
+        0
+    };
+    __mind_store_i8(at + n, 48 + v % 10);
+    n + 1
+}
+
+// "NAME: GOT\n" on fd 1.
+pub fn rd_red(name: i64, n: i64, got: i64) -> i64 {
+    let t: i64 = __mind_alloc(n + 40);
+    let _c: i64 = rd_copy(t, name, 0, n);
+    __mind_store_i8(t + n, 58);
+    __mind_store_i8(t + n + 1, 32);
+    let d: i64 = if got < 0 {
+        __mind_store_i8(t + n + 2, 45);
+        1 + rd_digits(0 - got, t + n + 3)
+    } else {
+        rd_digits(got, t + n + 2)
+    };
+    __mind_store_i8(t + n + 2 + d, 10);
+    let _w: i64 = __mind_write(1, t, n + 3 + d, 0 - 1);
+    1
+}
+
+// One line [lo, hi): 0 right, 1 red.
+pub fn rd_row(buf: i64, lo: i64, hi: i64) -> i64 {
+    let a: i64 = rd_find(buf, lo, hi, 9);
+    let b: i64 = rd_find(buf, a + 1, hi, 9);
+    let c: i64 = rd_find(buf, b + 1, hi, 9);
+    let d: i64 = rd_find(buf, c + 1, hi, 9);
+    let want: i64 = parse_int_span(buf, a + 1, b, 0) * 100 + parse_int_span(buf, b + 1, c, 0);
+    let n: i64 = hi - d - 1;
+    let src: i64 = __mind_alloc(n + 64);
+    let _z: i64 = rd_zero(src, n / 8 + 8);
+    let _p: i64 = rd_copy(src, buf + d + 1, 0, n);
+    let got: i64 = rd_decide(src, n);
+    if got == want {
+        return 0;
+    }
+    rd_red(buf + lo, a - lo, got)
+}
+
+// The rows from byte i on: 1000 * rows + red ones.
+pub fn rd_rows(buf: i64, i: i64, n: i64, acc: i64) -> i64 {
+    if i >= n {
+        return acc;
+    }
+    let e: i64 = rd_find(buf, i, n, 10);
+    if __mind_load_i8(buf + i) == 35 {
+        return rd_rows(buf, e + 1, n, acc);
+    }
+    rd_rows(buf, e + 1, n, acc + 1000 + rd_row(buf, i, e))
+}
+
+pub fn nbrz_kids(node: i64) -> i64 {
+    let k: i64 = nblc_f(node, 0);
+    if k == ast_block() {
+        return nblc_f(node, 6);
+    }
+    if k == ast_call() {
+        return nblc_f(node, 6);
+    }
+    if k == ast_array_lit() {
+        return nblc_f(node, 6);
+    }
+    if k == ast_struct_lit() {
+        return nblc_f(node, 6);
+    }
+    if nblc_leaf(k) == 1 {
+        return 0;
+    }
+    if k == ast_ident() {
+        return 0;
+    }
+    if k == ast_let() {
+        return 1;
+    }
+    if k == ast_assign() {
+        return 1;
+    }
+    if k == ast_binop() {
+        return 2;
+    }
+    if k == ast_while() {
+        return 2;
+    }
+    if k == ast_index() {
+        return 2;
+    }
+    if k == ast_enum_ctor() {
+        return 2;
+    }
+    if k == ast_field_assign() {
+        return 2;
+    }
+    if k == ast_deref_assign() {
+        return 2;
+    }
+    if k == ast_if() {
+        return 3;
+    }
+    if k == ast_index_assign() {
+        return 3;
+    }
+    1
+}
+
+pub fn nbrz_kid(node: i64, i: i64) -> i64 {
+    let k: i64 = nblc_f(node, 0);
+    if k == ast_block() {
+        return __mind_load_i64(nblc_f(node, 3) + i * 8);
+    }
+    if k == ast_call() {
+        return __mind_load_i64(nblc_f(node, 4) + i * 8);
+    }
+    if k == ast_array_lit() {
+        return __mind_load_i64(nblc_f(node, 4) + i * 8);
+    }
+    if k == ast_struct_lit() {
+        return __mind_load_i64(nblc_f(node, 4) + i * 24 + 16);
+    }
+    if k == ast_let() {
+        return nblc_f(node, 5);
+    }
+    if k == ast_assign() {
+        return nblc_f(node, 5);
+    }
+    if k == ast_field_assign() {
+        return nblc_f(node, 3 + i * 2);
+    }
+    if k == ast_deref_assign() {
+        return nblc_f(node, 3 + i * 2);
+    }
+    nblc_f(node, 3 + i)
+}
+
+// The decision of the row rule for each loop of each fn of the program argv[1], on the tree behind the inliner:
+// NAME: reason*100+size, one line for each loop.
+pub fn wy_loops(name: i64, n: i64, say: i64, k: i64, i: i64) -> i64 {
+    if i >= k {
+        return 0;
+    }
+    let _r: i64 = rd_red(name, n, __mind_load_i64(say + i * 24 + 8) * 100 + __mind_load_i64(say + i * 24 + 16));
+    wy_loops(name, n, say, k, i + 1)
+}
+
+// The tree of a loop body as text, for a reader.
+pub fn wy_put(b: i64) -> i64 {
+    let t: i64 = __mind_alloc(8);
+    __mind_store_i64(t, b);
+    __mind_write(1, t, 1, 0 - 1)
+}
+pub fn wy_num(v: i64) -> i64 {
+    let t: i64 = __mind_alloc(40);
+    let _m: i64 = if v < 0 { wy_put(45) } else { 0 };
+    let n: i64 = rd_digits(if v < 0 { 0 - v } else { v }, t);
+    __mind_write(1, t, n, 0 - 1)
+}
+pub fn wy_span(src: i64, lo: i64, hi: i64) -> i64 {
+    __mind_write(1, src + lo, hi - lo, 0 - 1)
+}
+pub fn wy_kids(src: i64, sa: i64, n: i64, stride: i64, i: i64, d: i64) -> i64 {
+    if i >= n {
+        return 0;
+    }
+    let _s: i64 = wy_put(32);
+    let _d: i64 = wy_dump(src, __mind_load_i64(sa + i * stride + stride - 8), d + 1);
+    wy_kids(src, sa, n, stride, i + 1, d)
+}
+pub fn wy_line(d: i64) -> i64 {
+    if d <= 0 {
+        return 0;
+    }
+    let _s: i64 = wy_put(32);
+    wy_line(d - 1)
+}
+pub fn wy_block(src: i64, sa: i64, n: i64, i: i64, d: i64) -> i64 {
+    if i >= n {
+        return 0;
+    }
+    let _l: i64 = wy_put(10) + wy_line(d);
+    let _d: i64 = wy_dump(src, __mind_load_i64(sa + i * 8), d + 1);
+    wy_block(src, sa, n, i + 1, d)
+}
+pub fn wy_dump(src: i64, n: i64, d: i64) -> i64 {
+    if n == 0 {
+        return wy_put(95);
+    }
+    let k: i64 = nbl_f(n, 0);
+    if k == ast_ident() {
+        return wy_span(src, nbl_f(n, 1), nbl_f(n, 2));
+    }
+    if k == ast_int_lit() {
+        if nbl_f(n, 4) == 1 {
+            return wy_num(nbl_f(n, 3));
+        }
+        return wy_span(src, nbl_f(n, 1), nbl_f(n, 2));
+    }
+    let _o: i64 = wy_put(40) + wy_num(k);
+    if k == ast_binop() {
+        let _p: i64 = wy_put(35) + wy_num(nbl_f(n, 6));
+    }
+    if k == ast_cast() {
+        let _c: i64 = wy_put(58) + wy_span(src, nbl_f(n, 4), nbl_f(n, 5));
+    }
+    if k == ast_field() {
+        let _c: i64 = wy_put(46) + wy_span(src, nbl_f(n, 4), nbl_f(n, 5));
+    }
+    if k == ast_block() {
+        let _b: i64 = wy_block(src, nbl_f(n, 3), nbl_f(n, 6), 0, d);
+        return wy_put(41);
+    }
+    if k == ast_call() {
+        let _s: i64 = wy_put(32) + wy_dump(src, nbl_f(n, 3), d);
+        let _a: i64 = wy_kids(src, nbl_f(n, 4), nbl_f(n, 6), 8, 0, d);
+        return wy_put(41);
+    }
+    let _a: i64 = wy_all(src, n, nbrz_kids(n), 0, d);
+    if k == ast_let() {
+        let _n: i64 = wy_put(61) + wy_dump(src, nbl_f(n, 3), d);
+    }
+    if k == ast_assign() {
+        let _n: i64 = wy_put(60) + wy_dump(src, nbl_f(n, 3), d);
+    }
+    wy_put(41)
+}
+pub fn wy_all(src: i64, n: i64, c: i64, i: i64, d: i64) -> i64 {
+    if i >= c {
+        return 0;
+    }
+    let _s: i64 = wy_put(32) + wy_dump(src, nbrz_kid(n, i), d);
+    wy_all(src, n, c, i + 1, d)
+}
+pub fn wy_fns(src: i64, fns: i64, n_fns: i64, k: i64) -> i64 {
+    if k >= n_fns {
+        return 0;
+    }
+    let f0: i64 = __mind_load_i64(fns + k * 8);
+    let body0: i64 = nbj_fn(src, f0, ast_child2(f0), fns, n_fns);
+    let f: i64 = nbl_with(f0, 5, body0);
+    let say: i64 = __mind_alloc(256 * 24);
+    let cell: i64 = __mind_alloc(nbrw_cell_words() * 8);
+    __mind_store_i64(cell + 56, 0);
+    let _b: i64 = nbrw_body(src, f, fns, n_fns, say, cell);
+    let nm: i64 = ast_child0(f0);
+    if __mind_argc() > 2 {
+        let _d: i64 = wy_span(src, ast_span_lo(nm), ast_span_hi(nm)) + wy_dump(src, body0, 1) + wy_put(10);
+        if __mind_argc() > 3 {
+            let _e: i64 = wy_put(62) + wy_dump(src, _b, 1) + wy_put(10);
+        }
+    }
+    if _b != body0 {
+        if nbrz_ok(src, f, _b, fns, n_fns) == 0 {
+            let _r: i64 = wy_span(src, ast_span_lo(nm), ast_span_hi(nm)) + wy_put(33) + wy_put(33) + wy_put(10);
+        }
+    }
+    let _l: i64 = wy_loops(src + ast_span_lo(nm), ast_span_hi(nm) - ast_span_lo(nm), say, __mind_load_i64(cell + 56), 0);
+    wy_fns(src, fns, n_fns, k + 1)
+}
+pub fn main() -> i64 {
+    let fd: i64 = __mind_open(__mind_argv(1));
+    let src: i64 = __mind_alloc(262144 + 64);
+    let _z: i64 = rd_zero(src, 262144 / 8 + 8);
+    let n: i64 = rd_fill(fd, src, 262144, 0);
+    let tokens: Vec = lex_capped(src, n, nb_lex_cap(n, 0));
+    let root: i64 = parse_native(tokens, src);
+    let items: i64 = ast_child0(root);
+    let count: i64 = ast_aux(root);
+    let all: i64 = __mind_alloc((count + 1) * 8);
+    let n_fns: i64 = nb_collect_fns(items, count, 0, all, 0);
+    let fns: i64 = __mind_alloc((n_fns + 1) * 8);
+    let _o: i64 = nb_order_fns(all, n_fns, nb_find_main(src, all, n_fns, 0), fns);
+    let _l: i64 = nb_last_def_attach(src, fns, n_fns);
+    let srt: i64 = srt_build_from_tokens(tokens, src);
+    let frt: i64 = frt_build_from_tokens(tokens, src);
+    let al: i64 = alias_prepare_native_module(tokens, src, frt);
+    let _w: i64 = nrw_prepare(frt, al);
+    let _s: i64 = alias_set_srt(al, srt);
+    let _x: i64 = alias_set_extern(al, 0);
+    let _p: i64 = alias_annotate_params(src, al, fns, n_fns, 0);
+    let _a: i64 = alias_annotate_call_module(src, al, frt, fns, n_fns, 0);
+    wy_fns(src, fns, n_fns, 0)
+}

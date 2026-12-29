@@ -1,0 +1,13 @@
+// RULE D: rows with no record, a range that runs backwards, and one record. The number of bytes is never taken from a range below 1.
+fn sum(at: i64, n: i64) -> i64 {
+    let mut s = 1469598103934665603;
+    for i in 0..n { s = (s ^ (__mind_load_i8(at + i) & 255)) * 1099511628211; }
+    return s;
+}
+fn clear(at: i64, a: i64, b: i64) { for i in a..b { __mind_store_i8(at + i * 3, 1); __mind_store_i8(at + i * 3 + 1, 2); __mind_store_i8(at + i * 3 + 2, 3); } }
+fn main() -> i64 {
+    let at = __mind_alloc(300);
+    clear(at, 50, 50); clear(at, 60, 10); clear(at, 99, 100); clear(at, 9223372036854775807, 0 - 9223372036854775807); clear(at, 3, 40);
+    print(sum(at, 300), "\n");
+    return 0;
+}

@@ -110,6 +110,10 @@ enum Command {
         #[arg(long, value_name = "PROFILE", default_value = "default",
               value_parser = ["default", "bounded"])]
         native_profile: String,
+        /// Optimiser of the native backend: full | off. A `--release` build is `full`, each other
+        /// build `off`, where the line `// mind: native_opt = full` of the source can still ask for it.
+        #[arg(long, value_name = "LEVEL", value_parser = ["full", "off"])]
+        native_opt: Option<String>,
         /// Output artifact type: binary | cdylib | object.
         /// Overrides `[build].emit` in Mind.toml.
         #[arg(long, value_name = "EMIT")]
@@ -558,6 +562,7 @@ fn mindc_main() {
             target,
             backend,
             native_profile,
+            native_opt,
             emit,
             optimize,
             out,
@@ -572,6 +577,7 @@ fn mindc_main() {
                 target,
                 backend.as_deref(),
                 native_profile,
+                native_opt.as_deref(),
                 emit,
                 optimize,
                 out,
@@ -954,6 +960,7 @@ fn run_mindc_build(
     target: &Option<String>,
     backend: Option<&str>,
     native_profile: &str,
+    native_opt: Option<&str>,
     emit: &Option<String>,
     optimize: &Option<String>,
     out: &Option<String>,
@@ -973,6 +980,10 @@ fn run_mindc_build(
             );
             process::exit(2);
         }
+        Backend::Mlir if native_opt.is_some() => {
+            eprintln!("error[build]: --native-opt requires the native backend");
+            process::exit(2);
+        }
         Backend::Mlir => {}
         Backend::Native => {
             native_bridge::run_native_build(&native_bridge::NativeRequest {
@@ -983,6 +994,7 @@ fn run_mindc_build(
                 package,
                 workspace_root: workspace.is_some(),
                 optimize: eff_optimize,
+                native_opt,
                 profile: native_profile,
             });
             return;

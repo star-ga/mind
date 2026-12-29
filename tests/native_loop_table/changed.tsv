@@ -1,0 +1,7 @@
+program	rule	fires_from_step	reason
+tab_01_sound	C	never	key_not_shown; the index is not shown by a load of 64 bytes for each step
+tab_05_stop_in_value	C	never	key_not_shown; the index is not shown by a load of 64 bytes for each step
+tab_06_short_source	C	never	key_not_shown; the index is not shown by a load of 64 bytes for each step
+tab_08_float_bits	C	never	key_not_shown; the index is not shown by a load of 64 bytes for each step
+tab_09_few_rows	C	never	key_not_shown; the index is not shown by a load of 64 bytes for each step
+tab_04_negative	C	never	key_not_shown; the sign is no reason any more, each round tests its index; the index is not shown by a load of 64 bytes for each step

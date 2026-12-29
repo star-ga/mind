@@ -15,7 +15,7 @@ import nb_lane_scan;
 import nb_lane_str;
 import nb_const_list;
 import nb_const_use;
-import nb_sum_type;
+import nb_sum_text;
 import nb_lane_text;
 // ---- calls ----
 

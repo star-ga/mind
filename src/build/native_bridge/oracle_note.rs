@@ -30,7 +30,8 @@ fn may_have_trace_hash(region: &[u8], user: &Module) -> bool {
     numbers && std::str::from_utf8(region).is_ok_and(|t| !outside.iter().any(|o| t.contains(o)))
 }
 
-/// Run `compile` on the std texts that it needs and compute the hash of the note beside it.
+/// Run `compile` on the std texts that it needs and compute the hash of the note beside it, for a
+/// program that can have one.
 ///
 /// A trace hash covers what the program reaches. So a program that names no function of std is
 /// compiled by the compiler that ships (`own`) with an empty one in the place of each first, and `note` reads what the run wrote. That
@@ -44,9 +45,18 @@ pub(super) fn beside<R>(
     compile: impl Fn(&[Vec<u8>]) -> R,
     note: impl Fn(&R) -> Option<(u32, [u8; 32])>,
 ) -> Run<R> {
+    if !may_have_trace_hash(user_region, user) {
+        // The note is the hash of the source, so the trace hash waits for a compiler that writes one.
+        let run = compile(std_sources);
+        let wrote = note(&run).is_some_and(|(kind, _)| kind == 1);
+        let short = wrote.then(|| reached::shorten(std_sources, user_region));
+        let hash = short
+            .flatten()
+            .and_then(|s| hashed(Some(&s), user, || ()).1);
+        return (run, hash);
+    }
     let short = reached::shorten(std_sources, user_region);
     let alone = short.as_ref().filter(|short| own && short.kept == 0);
-    let alone = alone.filter(|_| may_have_trace_hash(user_region, user));
     let Some(alone) = alone else {
         return hashed(short.as_ref(), user, || compile(std_sources));
     };
@@ -68,6 +78,17 @@ fn hashed<R>(short: Option<&Short>, user: &Module, compile: impl FnOnce() -> R) 
         let early = early.ok().and_then(|thread| thread.join().ok());
         (run, early.flatten())
     })
+}
+
+/// The note of a program whose hash is `hash`. A `marked` compiler binds the level into it: under
+/// the line `// mind: native_opt = full` the note is the sha256 of the hash and of that line.
+fn at_level(hash: [u8; 32], user_region: &[u8], marked: bool) -> [u8; 32] {
+    let full = |text| crate::parser::directives::active_set(text) & 1 != 0;
+    if !marked || !std::str::from_utf8(user_region).is_ok_and(full) {
+        return hash;
+    }
+    let line = user_region.split(|b| matches!(b, b'\r' | b'\n')).next();
+    crate::deps::mini_sha256(&[&hash[..], line.unwrap_or_default()].concat())
 }
 
 /// Compare the provenance note of `elf` with its oracle. Type 1 (the trace hash) must equal the
@@ -94,12 +115,14 @@ pub(super) fn check_trace_note(
             "`{path}`: the artifact carries no MIND provenance note. No artifact written. (native.trace_note_absent)"
         ));
     };
+    let marked = super::seed::compiler_notes_level();
+    let level = |hash| at_level(hash, user_region, marked);
     let (oracle, what) = if kind == 1 {
-        if early == Some(note) {
+        if early.map(level) == Some(note) {
             return Ok(());
         }
         match oracle_trace_hash(std_sources, user) {
-            Ok(hash) => (hash, "trace note"),
+            Ok(hash) => (level(hash), "trace note"),
             Err(why) => {
                 crate::diagnostics::release_notice::warn(
                     "backend-native",
@@ -113,7 +136,7 @@ pub(super) fn check_trace_note(
         }
     } else {
         let source = [std_blob, user_region].concat();
-        (crate::deps::mini_sha256(&source), "source note")
+        (level(crate::deps::mini_sha256(&source)), "source note")
     };
     if note != oracle {
         let hex = |d: &[u8; 32]| d.iter().map(|b| format!("{b:02x}")).collect::<String>();

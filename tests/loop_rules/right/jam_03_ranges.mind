@@ -1,0 +1,29 @@
+// RULE A FIRES in some groups. Inner ranges that are empty, that end before they start, that share no row, and one long column beside three short ones.
+fn check(i: i64, n: i64, size: i64) { if i < 0 || i + n > size { assert(false); } }
+fn put(at: i64, size: i64, i: i64, r: i64, g: i64, b: i64) {
+    check(i, 3, size);
+    __mind_store_i8(at + i, r); __mind_store_i8(at + i + 1, g); __mind_store_i8(at + i + 2, b);
+}
+fn sum(at: i64, n: i64) -> i64 {
+    let mut s = 1469598103934665603;
+    for i in 0..n { s = (s ^ __mind_load_i8(at + i)) * 1099511628211; }
+    return s;
+}
+fn run(at: i64, size: i64, w: i64, h: i64) {
+    for x in 0..w {
+        let k = x / 4 % 6; let l = x % 4;
+        let y0 = if k == 0 { l * 3 } else if k == 1 { l * 16 } else if k == 2 && l == 1 { 40 } else if k == 3 && l == 2 { 9 } else if k == 5 { 63 - l } else { 0 };
+        let y1 = if k == 1 { l * 16 + 16 } else if k == 2 && l == 1 { 12 } else if k == 3 && l == 2 { 9 } else if k == 4 && l != 3 { 2 } else { h };
+        let mut v = x;
+        for y in y0..y1 {
+            v = v * 5 + y;
+            put(at, size, (y * w + x) * 3, v % 256, v / 256 % 256, x);
+        }
+    }
+}
+fn main() -> i64 {
+    let w = 50; let h = 64; let at = __mind_alloc(w * h * 3);
+    run(at, w * h * 3, w, h);
+    print(sum(at, w * h * 3), "\n");
+    return 0;
+}

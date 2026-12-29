@@ -1,0 +1,133 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The second reading of the counter table rule, the way in: the tables in front of the body
+// and the answer. The points are in the head of nb_loop_keep_check.mind.
+// PART RULE: intrinsics and other parts only.
+
+import nb_frame_array_block;
+import nb_loop_fill_node;
+import nb_loop_fill_proof;
+import nb_loop_fill_pure;
+import nb_loop_fill_ranges;
+import nb_loop_keep_check;
+import nb_loop_keep_proof;
+import nb_loop_test_check;
+import nb_opt_licm_check;
+import nb_opt_licm_scan;
+
+// Test-only switch: the shipped source gives 0. No source line reaches it. 1 shows a violation,
+// 2 shows each pair of loops that has a table, 3 counts the pairs given back (nbrv_back).
+pub fn nbkc_test_mode() -> i64 {
+    0
+}
+
+// `opt.keep.` and seven more letters, on a line of fd 2.
+pub fn nbkc_say(end: i64) -> i64 {
+    let m: i64 = __mind_alloc(24);
+    __mind_store_i64(m, 8098991015910994031);
+    __mind_store_i64(m + 8, end);
+    __mind_store_i64(m + 16, 10);
+    __mind_write(2, m, 17, 0 - 1)
+}
+
+// rw when the reading `ok` is 1, else the body as written (see the head of the check part).
+// `pairs` = the pairs of loops with a table.
+pub fn nbkc_answer(body: i64, rw: i64, ok: i64, pairs: i64) -> i64 {
+    if ok == 1 {
+        let mut p: i64 = pairs * nbfp_same_word(nbkc_test_mode(), 2);
+        while p > 0 {
+            let _t: i64 = nbkc_say(2314971590340736046);
+            p = p - 1;
+        }
+        return rw;
+    }
+    if nbkc_test_mode() != 1 {
+        let _b: i64 = nbrv_back(9042522951476587, pairs * (nbkc_test_mode() / 3));
+        return body;
+    }
+    let _w: i64 = nbkc_say(7809636914145552686);
+    let bad: i64 = nblc_zeroed();
+    __mind_store_i64(bad, 26);
+    __mind_store_i64(bad + 8, nblc_f(body, 1));
+    __mind_store_i64(bad + 16, nblc_f(body, 1));
+    let sa: i64 = __mind_alloc(8);
+    __mind_store_i64(sa, bad);
+    let out: i64 = nblc_zeroed();
+    let mut i: i64 = 0;
+    while i < 8 {
+        __mind_store_i64(out + i * 8, nblc_f(body, i));
+        i = i + 1;
+    }
+    __mind_store_i64(out + 24, sa);
+    __mind_store_i64(out + 48, 1);
+    out
+}
+
+// The slots of the block that statement j binds to the name Tj, or 0.
+pub fn nbkc_table(cx: i64, rw: i64, j: i64) -> i64 {
+    let s: i64 = nbfc_stmt(rw, j);
+    if nbkc_name(cx, s, 6) != 70 + j {
+        return 0;
+    }
+    if nbfc_is(nblc_f(s, 5), 4) == 0 {
+        return 0;
+    }
+    nbfb_slots(nbfv_at(cx, 1), nblc_f(s, 5))
+}
+
+// How often a hidden name of the rule, number id to 74, stands in the body as written.
+pub fn nbkc_names(cx: i64, id: i64) -> i64 {
+    if id > 74 {
+        return 0;
+    }
+    let x: i64 = nbfn_name(cx, id);
+    nblc_scan(nbfv_at(cx, 1), nbfv_at(cx, 3), 4, nblc_f(x, 1), nblc_f(x, 2)) + nbkc_names(cx, id + 1)
+}
+
+// rw when it keeps the meaning of the function, else what nbkc_answer gives for a violation.
+pub fn nbkc_verdict(buf: i64, fnn: i64, body: i64, rw: i64, pairs: i64) -> i64 {
+    let cx: i64 = __mind_alloc(72);
+    __mind_store_i64(cx, nbfn_text());
+    __mind_store_i64(cx + 8, buf);
+    __mind_store_i64(cx + 16, fnn);
+    __mind_store_i64(cx + 24, body);
+    __mind_store_i64(cx + 48, 0);
+    __mind_store_i64(cx + 56, 0);
+    __mind_store_i64(cx + 64, 0);
+    if nbfc_is(body, 10) * nbfc_is(rw, 10) == 0 {
+        return nbkc_answer(body, rw, 0, pairs);
+    }
+    let one: i64 = nbkc_table(cx, rw, 0);
+    let two: i64 = nbkc_table(cx, rw, 1);
+    if one == 0 {
+        return nbkc_answer(body, rw, 0, pairs);
+    }
+    // A table has the rows of the smaller block; one node at two places would be one block.
+    let less: i64 = if two == 0 {
+        one
+    } else {
+        if two < one {
+            two
+        } else {
+            one
+        }
+    };
+    let tables: i64 = if two == 0 {
+        1
+    } else {
+        2
+    };
+    __mind_store_i64(cx + 32, tables);
+    __mind_store_i64(cx + 40, less);
+    if tables == 2 {
+        if nblc_f(nbfc_stmt(rw, 0), 5) == nblc_f(nbfc_stmt(rw, 1), 5) {
+            return nbkc_answer(body, rw, 0, pairs);
+        }
+    }
+    if nbkc_names(cx, 70) + nbky_count(body, 30) != 0 {
+        return nbkc_answer(body, rw, 0, pairs);
+    }
+    nbkc_answer(body, rw, nbkc_list(cx, body, 0, rw, tables), pairs)
+}

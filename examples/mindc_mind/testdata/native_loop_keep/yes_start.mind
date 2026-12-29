@@ -1,0 +1,21 @@
+// FIRES. The rows start above 0 and below 0: the place in the table is y - y0.
+fn sum(at: i64, n: i64) -> i64 {
+    let mut s = 1469598103934665603;
+    for i in 0..n { s = (s ^ (__mind_load_i8(at + i) & 255)) * 1099511628211; }
+    return s;
+}
+fn run(at: i64, w: i64, lo: i64, hi: i64, size: i64) {
+    for x in 0..w {
+        for y in lo..hi {
+            let v = (((y * 3 - 7) as f64) * 640.0 / (size as f64)) as i64; let row = y - lo;
+            __mind_store_i8(at + row * w + x, v + x);
+        }
+    }
+}
+fn main() -> i64 {
+    let at = __mind_alloc(20 * 30);
+    run(at, 20, 900, 930, 37); print(sum(at, 600), "\n");
+    run(at, 20, 0 - 2000, 0 - 1970, 37); print(sum(at, 600), "\n");
+    run(at, 20, 5000000, 5000030, 37); print(sum(at, 600), "\n");
+    return 0;
+}

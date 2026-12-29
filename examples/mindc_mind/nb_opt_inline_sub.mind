@@ -1,0 +1,184 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Leaf inlining for the native lowering (0.10.4): the argument rule, the
+// callee lookup and the substitution of arguments into a leaf body. The leaf
+// rules are in nb_opt_inline.mind, the tree rewrite in nb_opt_inline_rw.mind.
+// PART RULE: intrinsics and other parts only.
+
+import nb_opt_licm_facts;
+import nb_opt_inline;
+import nb_opt_inline_check;
+import nb_opt_call_index;
+
+// 1 iff call argument e has no side effect and nothing narrow (see header).
+pub fn nbi_arg_ok(buf: i64, e: i64) -> i64 {
+    if e == 0 {
+        return 0;
+    }
+    if nbi_ann_ok(e) == 0 {
+        return 0;
+    }
+    let k: i64 = nbl_f(e, 0);
+    if k == 1 {
+        return 1;
+    }
+    if k == 2 {
+        return 1;
+    }
+    if k == 12 {
+        return nbi_arg_ok(buf, nbl_f(e, 3));
+    }
+    if k == 3 {
+        if nbl_op_ok(nbl_f(e, 6)) == 0 {
+            return 0;
+        }
+        if nbi_arg_ok(buf, nbl_f(e, 3)) == 0 {
+            return 0;
+        }
+        return nbi_arg_ok(buf, nbl_f(e, 4));
+    }
+    if k != 4 {
+        return 0;
+    }
+    if nbi_is_load(buf, nbl_f(e, 3)) == 0 {
+        return 0;
+    }
+    if nbl_f(e, 6) != 1 {
+        return 0;
+    }
+    nbi_arg_ok(buf, __mind_load_i64(nbl_f(e, 4)))
+}
+
+pub fn nbi_args_ok(buf: i64, args: i64, n: i64, i: i64) -> i64 {
+    if i >= n {
+        return 1;
+    }
+    if nbi_arg_ok(buf, __mind_load_i64(args + i * 8)) == 0 {
+        return 0;
+    }
+    nbi_args_ok(buf, args, n, i + 1)
+}
+
+// ctx cell: [buf, ordered, n_fns, unknown, wrong binding]
+pub fn nbi_cx(cx: i64, k: i64) -> i64 {
+    __mind_load_i64(cx + k * 8)
+}
+
+// The function of the module that leaf names, or 0.
+pub fn nbi_find(cx: i64, leaf: i64) -> i64 {
+    nbix_find(nbi_cx(cx, 0), nbi_cx(cx, 1), nbi_cx(cx, 2), leaf)
+}
+
+// A copy of the 8-byte slots [0, n) of arr.
+pub fn nbi_copy_arr(arr: i64, n: i64) -> i64 {
+    let a: i64 = __mind_alloc(n * 8 + 8);
+    let mut i: i64 = 0;
+    while i < n {
+        __mind_store_i64(a + i * 8, __mind_load_i64(arr + i * 8));
+        i = i + 1;
+    }
+    a
+}
+
+// The callee expression e with every parameter replaced by its argument node
+// and every other node copied (a literal shared between sites would be one node
+// in two places).
+pub fn nbi_subst(cx: i64, e: i64, params: i64, n: i64, args: i64) -> i64 {
+    let k: i64 = nbl_f(e, 0);
+    if k == 2 {
+        let idx: i64 = nbi_param_idx(nbi_cx(cx, 0), params, n, e, 0);
+        return __mind_load_i64(args + idx * 8);
+    }
+    if k == 1 {
+        return nbl_with(e, 7, nbl_f(e, 7));
+    }
+    if k == 12 {
+        return nbl_with(e, 3, nbi_subst(cx, nbl_f(e, 3), params, n, args));
+    }
+    if k == 3 {
+        let l: i64 = nbi_subst(cx, nbl_f(e, 3), params, n, args);
+        let r: i64 = nbi_subst(cx, nbl_f(e, 4), params, n, args);
+        return nbl_with(nbl_with(e, 3, l), 4, r);
+    }
+    nbi_subst_call(cx, e, params, n, args)
+}
+
+// A call node of the callee body (the load or store intrinsic): its argument
+// array is rebuilt with each argument substituted.
+pub fn nbi_subst_call(cx: i64, e: i64, params: i64, n: i64, args: i64) -> i64 {
+    let cnt: i64 = nbl_f(e, 6);
+    let arr: i64 = __mind_alloc(cnt * 8 + 8);
+    let src: i64 = nbl_f(e, 4);
+    let mut i: i64 = 0;
+    while i < cnt {
+        __mind_store_i64(arr + i * 8, nbi_subst(cx, __mind_load_i64(src + i * 8), params, n, args));
+        i = i + 1;
+    }
+    nbl_with(e, 4, arr)
+}
+
+// The callee of call node c when it is a leaf of one of the shapes in `want`
+// (a bit set: 1 expression, 2 load, 4 store) and c's arguments qualify; else 0.
+pub fn nbi_callee(cx: i64, c: i64, want: i64) -> i64 {
+    let buf: i64 = nbi_cx(cx, 0);
+    let callee: i64 = nbl_f(c, 3);
+    if callee == 0 {
+        return 0;
+    }
+    if nbl_f(callee, 0) != 2 {
+        return 0;
+    }
+    if nbi_ann_ok(c) == 0 {
+        return 0;
+    }
+    let f: i64 = nbi_find(cx, callee);
+    if f == 0 {
+        return 0;
+    }
+    let shape: i64 = nbi_leaf(buf, f);
+    if shape == 0 {
+        return 0;
+    }
+    let bit: i64 = 1 << (shape - 1);
+    let n: i64 = nbl_f(f, 6) / 2;
+    if (bit & want) == 0 {
+        return 0;
+    }
+    if nbl_f(c, 6) != n {
+        return 0;
+    }
+    if nbi_args_ok(buf, nbl_f(c, 4), n, 0) == 0 {
+        return 0;
+    }
+    f
+}
+
+// The inlined value of call c (arguments already rewritten), or c itself.
+pub fn nbi_value(cx: i64, c: i64) -> i64 {
+    let f: i64 = nbi_callee(cx, c, 3);
+    if f == 0 {
+        return c;
+    }
+    let e: i64 = __mind_load_i64(nbl_f(nbl_f(f, 5), 3));
+    let r: i64 = nbic_check(cx, f, c, e, nbi_subst(cx, e, nbl_f(f, 4), nbl_f(f, 6) / 2, nbl_f(c, 4)));
+    nbl_with(r, 7, nbl_f(c, 7))
+}
+
+// The substituted store call of a shape 3 leaf call c, or 0.
+pub fn nbi_store(cx: i64, c: i64) -> i64 {
+    let f: i64 = nbi_callee(cx, c, 4);
+    if f == 0 {
+        return 0;
+    }
+    let s0: i64 = __mind_load_i64(nbl_f(nbl_f(f, 5), 3));
+    nbic_check(cx, f, c, s0, nbi_subst(cx, s0, nbl_f(f, 4), nbl_f(f, 6) / 2, nbl_f(c, 4)))
+}
+
+// The literal K a shape 3 leaf call returns, as a node of the call's lattice word.
+pub fn nbi_store_k(cx: i64, c: i64) -> i64 {
+    let f: i64 = nbi_callee(cx, c, 4);
+    let k: i64 = __mind_load_i64(nbl_f(nbl_f(f, 5), 3) + 8);
+    nbl_with(k, 7, nbl_f(c, 7))
+}

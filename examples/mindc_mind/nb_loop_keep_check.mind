@@ -1,0 +1,357 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The second reading of the counter table rule (nb_loop_keep.mind). It reads the finished
+// tree beside the tree as written and derives each fact again, with no function of the finder
+// or of the tree builder:
+//   1. without the statements of points 2 and 3 the new body is the old one, statement by
+//      statement, and the old one has none of the hidden names;
+//   2. in front of an outer loop S gets 1 or 0, by the count of its rounds, and one pair of
+//      loops belongs to that S. No other front stands inside of that outer loop;
+//   3. in front of the inner loop, which stays as written: the places P = T - first row * 8,
+//      then the loop that reads when S is 2, else, when S is 1 and there are 1 row to as many
+//      rows as the block has, the loop that fills and behind it S = 2, else S = 0;
+//   4. the inner loop has no `break`, one step in each round, and the same first row and end
+//      in each outer round (nb_loop_keep_proof.mind);
+//   5. the loop that fills is the inner loop as written, and each kept value is stored behind
+//      its `let` at P + row * 8, with its type;
+//   6. the loop that reads is the inner loop as written, but a kept value is loaded from
+//      there, and a `let` can be missing when nothing in that loop reads its name;
+//   7. each `let` that is loaded or missing has one value for a row: the counter, still names
+//      and other such values, no load, no call, and no `continue` in front of it.
+// After a violation the function is lowered without this rule. A compiler that a test builds
+// with nbkc_test_mode() = 1 writes `opt.keep.illegal` to fd 2 there and gives a body of one
+// unsupported statement, which both lowering ways refuse, so that a test sees each violation.
+// PART RULE: intrinsics and other parts only.
+
+import nb_frame_array_block;
+import nb_loop_fill_node;
+import nb_loop_fill_proof;
+import nb_loop_fill_pure;
+import nb_loop_fill_ranges;
+import nb_loop_keep_proof;
+import nb_opt_licm_check;
+import nb_opt_licm_scan;
+
+// The record cx: 0 text block, 1 buffer, 2 fn node, 3 the body as written, 4 the tables, 5
+// the rows of one, 6 the outer loop around the statements that are read now, or 0, 7 the
+// pairs that this outer loop had, 8 the place of the `if` around the statements, or 0.
+pub fn nbkc_put(cx: i64, k: i64, v: i64) -> i64 {
+    __mind_store_i64(cx + k * 8, v);
+    0
+}
+
+// The number of the hidden name that statement s binds or assigns, or -1.
+pub fn nbkc_name(cx: i64, s: i64, kind: i64) -> i64 {
+    nbfc_sets(nbfv_at(cx, 1), s, kind)
+}
+
+pub fn nbkc_eq(cx: i64, x: i64, y: i64) -> i64 {
+    nbfp_eq(nbfv_at(cx, 1), x, y)
+}
+
+// ---- 1. the two bodies side by side ----
+pub fn nbkc_list(cx: i64, old: i64, i: i64, new: i64, a: i64) -> i64 {
+    let s: i64 = nbfc_stmt(old, i);
+    let t: i64 = nbfc_stmt(new, a);
+    if s == 0 {
+        return nbfp_same_word(t, 0);
+    }
+    if t == 0 {
+        return 0;
+    }
+    let id: i64 = nbkc_name(cx, t, 6);
+    if id == 72 {
+        if nbkc_outer(cx, s, t, nbfc_stmt(new, a + 1)) == 0 {
+            return 0;
+        }
+        return nbkc_list(cx, old, i + 1, new, a + 2);
+    }
+    if id == 73 {
+        let m: i64 = nbkc_places(cx, new, a, nbky_counter(nbfv_at(cx, 1), s), s, 0);
+        if nbkc_inner(cx, old, i, nbfc_stmt(new, a + m), m) == 0 {
+            return 0;
+        }
+        return nbkc_same(cx, s, nbfc_stmt(new, a + m + 1)) * nbkc_list(cx, old, i + 1, new, a + m + 2);
+    }
+    let up: i64 = nbfv_at(cx, 8);
+    let _p: i64 = nbkc_put(cx, 8, nbky_place(old, i, up) * nbfc_is(s, 16));
+    let ok: i64 = nbkc_same(cx, s, t);
+    let _u: i64 = nbkc_put(cx, 8, up);
+    if ok == 0 {
+        return 0;
+    }
+    nbkc_list(cx, old, i + 1, new, a + 1)
+}
+
+pub fn nbkc_block(cx: i64, old: i64, new: i64) -> i64 {
+    if old == new {
+        return 1;
+    }
+    if nbfc_is(old, 10) * nbfc_is(new, 10) == 0 {
+        return 0;
+    }
+    nbkc_list(cx, old, 0, new, 0)
+}
+
+pub fn nbkc_same(cx: i64, s: i64, t: i64) -> i64 {
+    if s == t {
+        return 1;
+    }
+    if s * t == 0 {
+        return 0;
+    }
+    let k: i64 = nblc_f(s, 0);
+    if k != nblc_f(t, 0) {
+        return 0;
+    }
+    if k == 10 {
+        return nbkc_block(cx, s, t);
+    }
+    if k == 16 {
+        return nbkc_eq(cx, nblc_f(s, 3), nblc_f(t, 3)) * nbkc_block(cx, nblc_f(s, 4), nblc_f(t, 4)) * nbkc_block(cx, nblc_f(s, 5), nblc_f(t, 5));
+    }
+    if k == 20 {
+        return nbkc_head(cx, s, t) * nbfp_same_word(nblc_f(s, 5), nblc_f(t, 5)) * nbkc_block(cx, nblc_f(s, 4), nblc_f(t, 4));
+    }
+    nbkc_eq(cx, s, t)
+}
+
+// The two loops have one test and one word 6.
+pub fn nbkc_head(cx: i64, w: i64, v: i64) -> i64 {
+    nbfc_is(v, 20) * nbfp_same_word(nblc_f(w, 6), nblc_f(v, 6)) * nbkc_eq(cx, nblc_f(w, 3), nblc_f(v, 3))
+}
+
+// ---- 2. the front ----
+pub fn nbkc_outer(cx: i64, wo: i64, front: i64, new: i64) -> i64 {
+    if nbfc_is(wo, 20) == 0 {
+        return 0;
+    }
+    if nbfv_at(cx, 6) != 0 {
+        return 0;
+    }
+    let c: i64 = nblc_f(wo, 3);
+    if nbfc_is(c, 3) == 0 {
+        return 0;
+    }
+    if nblc_f(c, 6) != 5 {
+        return 0;
+    }
+    let l: i64 = nblc_f(c, 3);
+    let b: i64 = nblc_f(c, 4);
+    if nbky_counter(nbfv_at(cx, 1), wo) * (nbfc_is(b, 1) + nbfc_is(b, 2)) == 0 {
+        return 0;
+    }
+    let many: i64 = nbfn_bin(11, nbfn_bin(5, l, b), nbfn_bin(9, nbfn_bin(2, b, l), nbfn_int(8)));
+    let on: i64 = nbfn_if(many, nbfn_one(nbfn_int(1)), nbfn_one(nbfn_int(0)));
+    if nbkc_eq(cx, front, nbfn_let(cx, 72, on)) == 0 {
+        return 0;
+    }
+    if nbkc_head(cx, wo, new) == 0 {
+        return 0;
+    }
+    if nblc_f(wo, 5) != nblc_f(new, 5) {
+        return 0;
+    }
+    let up: i64 = nbfv_at(cx, 8);
+    let _u: i64 = nbkc_put(cx, 8, 0);
+    let _a: i64 = nbkc_put(cx, 6, wo);
+    let _b: i64 = nbkc_put(cx, 7, 0);
+    let ok: i64 = nbkc_block(cx, nblc_f(wo, 4), nblc_f(new, 4));
+    let _c: i64 = nbkc_put(cx, 6, 0);
+    let _d: i64 = nbkc_put(cx, 8, up);
+    ok * nbfp_same_word(nbfv_at(cx, 7), 1)
+}
+
+// ---- 3. in front of the inner loop ----
+// How many statements from number a on are `let Pj = Tj - first row * 8`, j = 0, 1, ..
+pub fn nbkc_places(cx: i64, new: i64, a: i64, c: i64, w: i64, j: i64) -> i64 {
+    if c * nbfc_is(w, 20) == 0 {
+        return 0;
+    }
+    if j >= nbfv_at(cx, 4) {
+        return j;
+    }
+    let row: i64 = nblc_f(nblc_f(w, 3), 3);
+    let p: i64 = nbfn_bin(2, nbfn_name(cx, 70 + j), nbfn_bin(3, row, nbfn_int(8)));
+    if nbkc_eq(cx, nbfc_stmt(new, a + j), nbfn_let(cx, 73 + j, p)) == 0 {
+        return j;
+    }
+    nbkc_places(cx, new, a, c, w, j + 1)
+}
+
+pub fn nbkc_state(cx: i64, v: i64) -> i64 {
+    nbfn_bin(7, nbfn_name(cx, 72), nbfn_int(v))
+}
+
+// The one loop in block b in front of its last `more` statements, or 0.
+pub fn nbkc_only_loop(b: i64, more: i64) -> i64 {
+    if nbfc_is(b, 10) == 0 {
+        return 0;
+    }
+    if nblc_f(b, 6) != 1 + more {
+        return 0;
+    }
+    nbfc_stmt(b, 0) * nbfc_is(nbfc_stmt(b, 0), 20)
+}
+
+// 1 iff `pick` in front of the inner loop w (statement i of block old) is right for m values.
+pub fn nbkc_inner(cx: i64, old: i64, i: i64, pick: i64, m: i64) -> i64 {
+    let w: i64 = nbfc_stmt(old, i);
+    if nbfv_at(cx, 6) * m * nbfc_is(pick, 16) == 0 {
+        return 0;
+    }
+    if nbfv_at(cx, 7) != 0 {
+        return 0;
+    }
+    let _s: i64 = nbkc_put(cx, 7, 1);
+    let first: i64 = nbfc_only(nblc_f(pick, 5));
+    if nbkc_eq(cx, nblc_f(pick, 3), nbkc_state(cx, 2)) * nbfc_is(first, 16) == 0 {
+        return 0;
+    }
+    if nbkc_eq(cx, nblc_f(first, 3), nbkc_state(cx, 1)) * nbfp_same_word(nblc_f(first, 5), 0) == 0 {
+        return 0;
+    }
+    let rows: i64 = nbfc_only(nblc_f(first, 4));
+    if nbfc_is(rows, 16) == 0 {
+        return 0;
+    }
+    let none: i64 = nbfc_only(nblc_f(rows, 5));
+    if nbkc_eq(cx, none, nbfn_set(cx, 72, nbfn_int(0))) == 0 {
+        return 0;
+    }
+    let l: i64 = nblc_f(nblc_f(w, 3), 3);
+    let b: i64 = nblc_f(nblc_f(w, 3), 4);
+    let d: i64 = nbfn_bin(2, b, l);
+    let buf: i64 = nbfv_at(cx, 1);
+    let c: i64 = nblc_f(rows, 3);
+    if nbfv_holds(buf, c, nbfn_bin(5, l, b)) * nbfv_holds(buf, c, nbfn_bin(9, d, nbfn_int(1))) == 0 {
+        return 0;
+    }
+    if nbfv_holds(buf, c, nbfn_bin(8, d, nbfn_int(nbfv_at(cx, 5)))) == 0 {
+        return 0;
+    }
+    let fill: i64 = nbkc_only_loop(nblc_f(rows, 4), 1);
+    let read: i64 = nbkc_only_loop(nblc_f(pick, 4), 0);
+    if fill * read == 0 {
+        return 0;
+    }
+    if nbkc_eq(cx, nbfc_stmt(nblc_f(rows, 4), 1), nbfn_set(cx, 72, nbfn_int(2))) == 0 {
+        return 0;
+    }
+    if nbkc_head(cx, w, fill) * nbkc_head(cx, w, read) == 0 {
+        return 0;
+    }
+    if nblc_f(fill, 5) + nblc_f(read, 5) != 0 {
+        return 0;
+    }
+    nbkc_bodies(cx, w, nbky_place(old, i, nbfv_at(cx, 8)), nblc_f(fill, 4), nblc_f(read, 4), m)
+}
+
+// ---- 4 to 7. the three inner bodies ----
+pub fn nbkc_bodies(cx: i64, w: i64, place: i64, fill: i64, read: i64, m: i64) -> i64 {
+    let body: i64 = nblc_f(w, 4);
+    if nbfc_is(body, 10) * nbfc_is(fill, 10) * nbfc_is(read, 10) == 0 {
+        return 0;
+    }
+    let vx: i64 = __mind_alloc(72);
+    __mind_store_i64(vx, nbfv_at(cx, 0));
+    __mind_store_i64(vx + 8, nbfv_at(cx, 1));
+    __mind_store_i64(vx + 16, nbfv_at(cx, 2));
+    __mind_store_i64(vx + 24, nbfv_at(cx, 3));
+    __mind_store_i64(vx + 32, nbfv_at(cx, 6));
+    __mind_store_i64(vx + 40, w);
+    __mind_store_i64(vx + 48, nbky_counter(nbfv_at(cx, 1), w));
+    __mind_store_i64(vx + 56, __mind_alloc(nblc_f(body, 6) * 8 + 8));
+    __mind_store_i64(vx + 64, 0);
+    if nbfv_at(vx, 6) == 0 {
+        return 0;
+    }
+    if nbky_rounds(vx) * nbky_same_rows(vx, place) == 0 {
+        return 0;
+    }
+    let _v: i64 = nbky_values(vx, 0, 1);
+    let kept: i64 = nbfn_list(m * 2);
+    if nbkc_fill(vx, body, 0, fill, 0, kept, m) == 0 {
+        return 0;
+    }
+    nbkc_read(vx, body, 0, read, 0, kept, 0)
+}
+
+pub fn nbkc_cell(vx: i64, j: i64) -> i64 {
+    nbfn_bin(1, nbfv_h(vx, 73 + j), nbfn_bin(3, nbfv_at(vx, 6), nbfn_int(8)))
+}
+
+// 5. The old body from i on is the body that fills from a on, but for the stores; `kept`
+// takes the pairs (statement, type).
+pub fn nbkc_fill(vx: i64, old: i64, i: i64, new: i64, a: i64, kept: i64, m: i64) -> i64 {
+    let j: i64 = nbfn_len(kept) / 2;
+    let s: i64 = nbfc_stmt(old, i);
+    let t: i64 = nbfc_stmt(new, a);
+    if s * t == 0 {
+        return nbfp_same_word(s + t, 0) * nbfp_same_word(j, m);
+    }
+    if nbkc_eq(vx, s, t) + nbfp_same_word(s, t) == 0 {
+        return 0;
+    }
+    if j < m {
+        let dt: i64 = nbkc_stored(vx, s, i, nbfc_stmt(new, a + 1), j);
+        if dt != 0 {
+            let _i: i64 = nbfn_add(kept, i);
+            let _d: i64 = nbfn_add(kept, dt);
+            return nbkc_fill(vx, old, i + 1, new, a + 2, kept, m);
+        }
+    }
+    nbkc_fill(vx, old, i + 1, new, a + 1, kept, m)
+}
+
+// The type of the value that `st` stores for the `let` s (statement i) in cell j, or 0.
+pub fn nbkc_stored(vx: i64, s: i64, i: i64, st: i64, j: i64) -> i64 {
+    if __mind_load_i64(nbfv_at(vx, 7) + i * 8) == 0 {
+        return 0;
+    }
+    __mind_store_i64(vx + 64, 400);
+    let dt: i64 = nbky_type_let(vx, s, i);
+    if (dt - 1) * (dt - 2) != 0 {
+        return 0;
+    }
+    dt * nbkc_eq(vx, st, nbfn_store(vx, nbkc_cell(vx, j), nblc_f(s, 3), dt))
+}
+
+// 6. The old body from i on is the body that reads from a on; j values were loaded.
+pub fn nbkc_read(vx: i64, old: i64, i: i64, new: i64, a: i64, kept: i64, done: i64) -> i64 {
+    let s: i64 = nbfc_stmt(old, i);
+    let t: i64 = nbfc_stmt(new, a);
+    if s == 0 {
+        return nbfp_same_word(t, 0) * nbfp_same_word(done * 2, nbfn_len(kept));
+    }
+    let j: i64 = nbkc_kept(kept, i, 0);
+    if j >= 0 {
+        let v: i64 = nbfn_load(vx, nbkc_cell(vx, j), nbfn_at(kept, j * 2 + 1));
+        if nbkc_eq(vx, t, nbfn_new(6, nblc_f(s, 3), nblc_f(s, 4), v, nblc_f(s, 6))) == 0 {
+            return 0;
+        }
+        return nbkc_read(vx, old, i + 1, new, a + 1, kept, done + 1);
+    }
+    if nbkc_eq(vx, s, t) + nbfp_same_word(s, t) != 0 {
+        return nbkc_read(vx, old, i + 1, new, a + 1, kept, done);
+    }
+    if __mind_load_i64(nbfv_at(vx, 7) + i * 8) == 0 {
+        return 0;
+    }
+    if nbky_scan(vx, new, 4, nblc_f(s, 3)) != 0 {
+        return 0;
+    }
+    nbkc_read(vx, old, i + 1, new, a, kept, done)
+}
+
+pub fn nbkc_kept(kept: i64, i: i64, j: i64) -> i64 {
+    if j * 2 >= nbfn_len(kept) {
+        return 0 - 1;
+    }
+    if nbfn_at(kept, j * 2) == i {
+        return j;
+    }
+    nbkc_kept(kept, i, j + 1)
+}

@@ -52,20 +52,34 @@ impl StdAsserts {
 }
 
 /// `sources` as the MLIR build means them, and the refusal of a number at the place of a `bool`.
-/// `written` are the files of the composed sources, `std` the texts of std with their `assert`s.
+/// `written` are the files of the composed sources, `places` those of their `assert`s.
 pub(super) fn of(
     sources: Vec<Vec<u8>>,
     written: &[(String, usize)],
     lane_v1: bool,
-    std: (&StdAsserts, &[Vec<u8>]),
+    places: &Places,
 ) -> (Vec<Vec<u8>>, Option<String>) {
-    let own: Vec<Span> = sources.iter().flat_map(|s| asserts(s)).collect();
     let (sources, number_in_bool) = truth_places::route(sources, written);
     let sources = alloc_guard::number_fns::route(sources);
     let mut sources = alloc_guard::route_dynamic_sizes(sources, lane_v1);
     open_host::host_open_errors(&mut sources);
-    note(&mut sources, &own, &std.0.rows(std.1));
+    note(&mut sources, places);
     (sources, number_in_bool)
+}
+
+/// Where each `assert` of a build stands in its own file.
+pub(super) struct Places {
+    program: Vec<Span>,
+    std: Vec<[usize; 3]>,
+}
+
+impl Places {
+    /// `sources` are the files as written, `std` the `assert`s of `std_texts`, the texts of the build.
+    pub(super) fn of(sources: &[Vec<u8>], std: &StdAsserts, std_texts: &[Vec<u8>]) -> Self {
+        let program = sources.iter().flat_map(|s| asserts(s)).collect();
+        let std = std.rows(std_texts);
+        Self { program, std }
+    }
 }
 
 /// The place of each `assert` of `text`, in source order.
@@ -85,19 +99,19 @@ fn asserts(text: &[u8]) -> Vec<Span> {
 
 /// The line of the places, when an `assert` moved, when std has one, or when the program itself has
 /// such a line.
-fn note(sources: &mut [Vec<u8>], own: &[Span], std: &[[usize; 3]]) {
+pub(super) fn note(sources: &mut [Vec<u8>], places: &Places) {
     let region = compose_user_region(sources);
     let now = asserts(&region);
     let line = region.windows(LINE.len()).any(|w| w == LINE.as_bytes());
-    let needed = line || now != own || !std.is_empty();
+    let needed = line || now != places.program || !places.std.is_empty();
     let Some(last) = sources.last_mut().filter(|_| needed) else {
         return;
     };
-    let rows = now.iter().zip(own).map(|(now, own)| {
+    let rows = now.iter().zip(&places.program).map(|(now, own)| {
         let (start, end) = (own.start(), own.end());
         format!("{} {start} {end} ", now.start())
     });
-    let std = std.iter().map(|[at, start, end]| format!("{at} {start} {end} "));
+    let std = places.std.iter().map(|[at, start, end]| format!("{at} {start} {end} "));
     let rows: String = rows.chain(std).collect();
     last.extend_from_slice(format!("\n{LINE}{rows}").as_bytes());
 }
@@ -107,9 +121,9 @@ mod tests {
     use super::*;
 
     fn texts(sources: &[&str]) -> Vec<String> {
-        let bytes = sources.iter().map(|s| s.as_bytes().to_vec()).collect();
-        let none = StdAsserts::of(&[], 0);
-        let (texts, _) = of(bytes, &[("a.mind".to_string(), 0)], true, (&none, &[]));
+        let bytes: Vec<Vec<u8>> = sources.iter().map(|s| s.as_bytes().to_vec()).collect();
+        let places = Places::of(&bytes, &StdAsserts::of(&[], 0), &[]);
+        let (texts, _) = of(bytes, &[("a.mind".to_string(), 0)], true, &places);
         let texts = texts.into_iter().map(|t| String::from_utf8(t).unwrap());
         texts.collect()
     }
@@ -150,10 +164,25 @@ mod tests {
         let program = vec![b"fn main() {}".to_vec()];
         let longer = bytes(["fn s() { assert(1 > 0); }", "fn t() {}", &format!(" {text}")]);
         let files = [("a.mind".to_string(), 0)];
-        let (texts, _) = of(program, &files, true, (&asserts, &longer));
+        let places = Places::of(&program, &asserts, &longer);
+        let (texts, _) = of(program, &files, true, &places);
         let at = STD_BASE + 26 + 10 + 1 + 22;
         let expected = format!("fn main() {{}}\n//@assert {at} 22 36 ");
         assert_eq!(String::from_utf8_lossy(&texts[0]), expected);
+    }
+
+    #[test]
+    fn the_line_of_the_level_moves_no_assert() {
+        let source = b"fn f(n: i64) -> i64 { assert(n > 1); return n; }".to_vec();
+        let own = Places::of(&[source.clone()], &StdAsserts::of(&[], 0), &[]);
+        let at = |full| super::super::at_full_level(vec![source.clone()], full, &own);
+        assert_eq!(at(false), [source.clone()]);
+        assert!(at(true)[0].ends_with(b"\n//@assert 49 22 36 "));
+        // The last line counts, so the one of the level has the rows of std too.
+        let std = [b"fn s() { assert(1 > 0); }".to_vec()];
+        let own = Places::of(&[source.clone()], &StdAsserts::of(&std, 0), &std);
+        let row = format!("\n//@assert 49 22 36 {} 9 23 ", STD_BASE + 9);
+        assert!(super::super::at_full_level(vec![source], true, &own)[0].ends_with(row.as_bytes()));
     }
 
     #[test]

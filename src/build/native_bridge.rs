@@ -131,7 +131,8 @@ pub fn select_route(paths: &[String], flag: Option<&str>) -> Backend {
 /// One `mindc build` on the native backend, as the command line gave it: `out`
 /// (none: a governed build takes the MLIR path function), the `emit`, `target`,
 /// `package` and `workspace_root` requests (refused by name unless binary, cpu,
-/// absent, false), `optimize` (output directory only) and `profile`.
+/// absent, false), `optimize` (output directory; `release` selects the full optimiser of the native
+/// back end), `native_opt` (`off` or `full`, before that choice) and `profile`.
 pub struct NativeRequest<'a> {
     pub paths: &'a [String],
     pub out: Option<&'a str>,
@@ -140,6 +141,7 @@ pub struct NativeRequest<'a> {
     pub package: Option<&'a str>,
     pub workspace_root: bool,
     pub optimize: Option<crate::project::OptimizeLevel>,
+    pub native_opt: Option<&'a str>,
     pub profile: &'a str,
 }
 
@@ -192,7 +194,26 @@ pub fn run_native_build(req: &NativeRequest<'_>) {
         req.paths
     };
     refuse_unparsed(paths);
-    run_native_backend_bridge_profile(paths, &out, req.profile);
+    let release = req.optimize == Some(crate::project::OptimizeLevel::Release);
+    let full = req.native_opt.map_or(release, |level| level == "full");
+    run_native_backend_bridge_profile(paths, &out, req.profile, full);
+}
+
+/// The user region at the full level: the line that the compiler reads stands before the first file.
+/// A source that has the line already stays as it is. Without `full` the source decides alone. The line moves
+/// each `assert`, so `places`, those in the files as written, go behind the text again.
+#[cfg(feature = "std-surface")]
+fn at_full_level(
+    mut sources: Vec<Vec<u8>>,
+    full: bool,
+    places: &texts::Places,
+) -> Vec<Vec<u8>> {
+    let line = crate::parser::directives::OPT_FULL.as_bytes();
+    if let Some(first) = sources.first_mut().filter(|s| full && !s.starts_with(line)) {
+        *first = [line, b"\n", first].concat();
+        texts::note(&mut sources, places);
+    }
+    sources
 }
 
 /// The one place that refuses an unparsable source, before any native admission. In a build with
@@ -213,7 +234,7 @@ fn refuse_unparsed(paths: &[String]) {
 
 /// Refuse native requests when the build lacks the closure-admission surface.
 #[cfg(not(feature = "std-surface"))]
-fn run_native_backend_bridge_profile(_paths: &[String], _out: &str, _profile: &str) {
+fn run_native_backend_bridge_profile(_paths: &[String], _out: &str, _profile: &str, _full: bool) {
     refuse_native(
         "the native backend is not available in this build (feature `std-surface` is \
          disabled), so closure admission cannot run. Refusing rather than emitting an \
@@ -234,7 +255,7 @@ pub const BOUNDED_SEED_PATH: &str = "examples/mindc_mind/testdata/selfhost_loop_
 /// bounded seed unless `MINDC_NATIVE_ELF` overrides it, and refuses an artifact
 /// whose arena/stack segments do not match the requested layout.
 #[cfg(feature = "std-surface")]
-fn run_native_backend_bridge_profile(paths: &[String], out_path: &str, profile: &str) {
+fn run_native_backend_bridge_profile(paths: &[String], out_path: &str, profile: &str, full: bool) {
     let layout = match crate::build::native_image::NativeLayout::from_profile(profile) {
         Ok(l) => l,
         Err(msg) => {
@@ -366,8 +387,8 @@ fn run_native_backend_bridge_profile(paths: &[String], out_path: &str, profile: 
     // Admission and the image see a number at the place of a `bool`, number calls and dynamic
     // alloc sizes as the MLIR build does.
     let written = shadow::origins(&source_set, &paths[0], &user_sources);
-    let std_texts = (&std_asserts, &std_sources[..]);
-    let (user_sources, number_in_bool) = texts::of(user_sources, &written, lane_v1, std_texts);
+    let places = texts::Places::of(&user_sources, &std_asserts, &std_sources);
+    let (user_sources, number_in_bool) = texts::of(user_sources, &written, lane_v1, &places);
 
     // Admission and emission use the same captured, composed user region. The lane check walks
     // every retained user body, including uncalled functions, and each reached seed body
@@ -498,6 +519,9 @@ fn run_native_backend_bridge_profile(paths: &[String], out_path: &str, profile: 
     } else {
         std_blob
     };
+    // The level comes last: no check above sees the line, so each place in a message stays right.
+    let user_sources = at_full_level(user_sources, full, &places);
+    let leveled = crate::build::native_image::compose_user_region(&user_sources);
     let compile = |std: &[Vec<u8>]| {
         let std = crate::build::native_image::compose_std_blob(std);
         let (user, layout) = (&user_sources, layout.as_ref());
@@ -505,7 +529,7 @@ fn run_native_backend_bridge_profile(paths: &[String], out_path: &str, profile: 
         outcome::run_compiler(&image.bytes, layout.is_some())
     };
     let std_texts: &[Vec<u8>] = if omit_seed { &[] } else { &std_sources };
-    let program = (&fence_source[..], &merged_ast);
+    let program = (&leveled[..], &merged_ast);
     let own = std::env::var_os("MINDC_NATIVE_ELF").is_none();
     let ((run, elf), early) = oracle_note::beside(std_texts, program, own, compile, outcome::note);
     let mut elf_bytes = match outcome::finish_compiler_run(run) {
@@ -569,7 +593,7 @@ fn run_native_backend_bridge_profile(paths: &[String], out_path: &str, profile: 
     // ORACLE-NOTE: the provenance note must equal its oracle; admission's lowering scope ends first.
     #[cfg(feature = "cross-module-imports")]
     drop(_scope_guard);
-    let source = (selected_std.as_bytes(), &fence_source[..]);
+    let source = (selected_std.as_bytes(), &leveled[..]);
     let texts = (std_texts, early);
     if let Err(msg) =
         oracle_note::check_trace_note(&elf_bytes, texts, source, &merged_ast, &paths[0])

@@ -1,0 +1,392 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Calls put in place, beyond the leaves: which function qualifies, and its size.
+// The leaf inliner (nb_opt_inline*.mind) substitutes arguments into one
+// expression. This pass binds each argument to a hidden name and puts the
+// statements of the callee in front of the statement that holds the call, so a
+// parameter may occur never or many times, and a callee may hold locals, stores,
+// `if` and calls of other small functions. The rewrite is in nb_opt_call_rw.mind
+// and nb_opt_call_body.mind, the independent check in nb_opt_call_check.mind;
+// all run only under `// mind: native_opt = full`.
+//
+// nbj_size answers the node count of a callee with all that it calls, or -1. A
+// function qualifies when ALL hold:
+//   * a block body with a `{` brace, a declared result `i64` or `f64` or none
+//     (then it is QUIET), every parameter `i64` or `f64`; its name is not `main`;
+//   * its statements are `let` (no type, `i64` or `f64`), assignments of its own
+//     names, `if`, calls and one exit on each way: a tail value, a `return` at the
+//     end, or `if C { .. return A; }` in front of the rest. A quiet callee has no
+//     tail value, and its ways may end anywhere. A loop, a `return` in another
+//     place, or any other statement keeps the call;
+//   * its expressions are literals, its own names, parentheses, binops, `-x`,
+//     `!x`, casts, `if` values, raw loads and stores, and calls that qualify, a
+//     quiet one and the trap of an `assert` only as a statement;
+//   * no name of a parameter or `let` occurs twice, so a renamed body cannot
+//     change which declaration a name means;
+//   * the calls nest at most nbj_depth_cap() deep, and it is in no call cycle;
+//   * the count is at most nbj_size_cap().
+// The answer reads only the tree and the source bytes. PART RULE: intrinsics and
+// other parts only.
+
+import nb_opt_licm_facts;
+import nb_opt_inline;
+import nb_opt_inline_sub;
+import nb_opt_call_val;
+
+// The count cell of one callee: +0 buf, +8 nodes (-1 = does not qualify), +16 the
+// names of the callee (name leaves), +24 their count, +32 the ctx, +40 how deep its
+// calls nest, +48 1 = the callee is quiet.
+pub fn nbj_names_cap() -> i64 {
+    48
+}
+pub fn nbj_bad(st: i64) -> i64 {
+    __mind_store_i64(st + 8, 0 - 1);
+    0
+}
+pub fn nbj_add(st: i64, n: i64) -> i64 {
+    let c: i64 = __mind_load_i64(st + 8);
+    if c < 0 {
+        return 0;
+    }
+    if c + n > nbj_size_cap() {
+        return nbj_bad(st);
+    }
+    __mind_store_i64(st + 8, c + n);
+    1
+}
+
+// Index of the callee name that `leaf` spells, or -1.
+pub fn nbj_name_at(st: i64, leaf: i64, i: i64) -> i64 {
+    if i >= __mind_load_i64(st + 24) {
+        return 0 - 1;
+    }
+    let nm: i64 = __mind_load_i64(__mind_load_i64(st + 16) + i * 8);
+    if nbl_named(__mind_load_i64(st), nm, nbl_f(leaf, 1), nbl_f(leaf, 2)) == 1 {
+        return i;
+    }
+    nbj_name_at(st, leaf, i + 1)
+}
+
+// A parameter or a let: a second one with the same name does not qualify.
+pub fn nbj_declare(st: i64, leaf: i64) -> i64 {
+    if nbj_name_at(st, leaf, 0) >= 0 {
+        return nbj_bad(st);
+    }
+    let n: i64 = __mind_load_i64(st + 24);
+    if n >= nbj_names_cap() {
+        return nbj_bad(st);
+    }
+    __mind_store_i64(__mind_load_i64(st + 16) + n * 8, leaf);
+    __mind_store_i64(st + 24, n + 1);
+    nbj_add(st, 1)
+}
+
+pub fn nbj_params(st: i64, params: i64, n: i64, i: i64) -> i64 {
+    if i >= n {
+        return 0;
+    }
+    let p: i64 = __mind_load_i64(params + i * 8);
+    if nbl_f(p, 0) != 9 {
+        return nbj_bad(st);
+    }
+    if nbj_ty(__mind_load_i64(st), nbl_f(p, 4)) == 0 {
+        return nbj_bad(st);
+    }
+    let _d: i64 = nbj_declare(st, nbl_f(p, 3));
+    nbj_params(st, params, n, i + 1)
+}
+
+// The statements [i, n) of a body or of an arm that gives the value of the body.
+pub fn nbj_way(st: i64, sa: i64, n: i64, i: i64) -> i64 {
+    if __mind_load_i64(st + 8) < 0 {
+        return 0;
+    }
+    if i >= n {
+        if __mind_load_i64(st + 48) == 1 {
+            return 0;
+        }
+        return nbj_bad(st);
+    }
+    let s: i64 = __mind_load_i64(sa + i * 8);
+    if i + 1 == n {
+        return nbj_last(st, s);
+    }
+    if nbj_guard(s) == 1 {
+        let _a: i64 = nbj_add(st, 3);
+        let _c: i64 = nbj_expr(st, nbl_f(s, 3));
+        let _t: i64 = nbj_way_blk(st, nbl_f(s, 4));
+        return nbj_way(st, sa, n, i + 1);
+    }
+    let _s: i64 = nbj_step(st, s);
+    nbj_way(st, sa, n, i + 1)
+}
+pub fn nbj_way_blk(st: i64, b: i64) -> i64 {
+    if b == 0 {
+        return nbj_bad(st);
+    }
+    if nbl_f(b, 0) != 10 {
+        return nbj_bad(st);
+    }
+    nbj_way(st, nbl_f(b, 3), nbl_f(b, 6), 0)
+}
+
+// The last statement of a way: `return E;`, a value, or an `if` with two ways. In a quiet
+// callee: `return;`, whose value is the literal 0, an `if` with one way or two, or any step.
+pub fn nbj_last(st: i64, s: i64) -> i64 {
+    let k: i64 = nbl_f(s, 0);
+    let quiet: i64 = __mind_load_i64(st + 48);
+    if k == 8 {
+        if quiet * (nbl_f(nbl_f(s, 3), 0) - 1) != 0 {
+            return nbj_bad(st);
+        }
+        return nbj_expr(st, nbl_f(s, 3));
+    }
+    if k == 16 {
+        let _a: i64 = nbj_add(st, 3);
+        let _c: i64 = nbj_expr(st, nbl_f(s, 3));
+        let _t: i64 = nbj_way_blk(st, nbl_f(s, 4));
+        if quiet == 1 {
+            if nbl_f(s, 5) == 0 {
+                return 0;
+            }
+        }
+        return nbj_way_blk(st, nbl_f(s, 5));
+    }
+    if quiet == 1 {
+        return nbj_step(st, s);
+    }
+    nbj_expr(st, s)
+}
+
+// A statement in front of the last one: no return in it.
+pub fn nbj_step(st: i64, s: i64) -> i64 {
+    let k: i64 = nbl_f(s, 0);
+    if k == 6 {
+        if nbl_f(s, 4) != 0 {
+            if nbj_ty(__mind_load_i64(st), nbl_f(s, 4)) == 0 {
+                return nbj_bad(st);
+            }
+        }
+        let _i: i64 = nbj_expr(st, nbl_f(s, 5));
+        return nbj_declare(st, nbl_f(s, 3));
+    }
+    if k == 21 {
+        if nbj_name_at(st, nbl_f(s, 3), 0) < 0 {
+            return nbj_bad(st);
+        }
+        let _a: i64 = nbj_add(st, 1);
+        return nbj_expr(st, nbl_f(s, 5));
+    }
+    if k == 16 {
+        let _a: i64 = nbj_add(st, 3);
+        let _c: i64 = nbj_expr(st, nbl_f(s, 3));
+        let _t: i64 = nbj_plain_blk(st, nbl_f(s, 4));
+        if nbl_f(s, 5) == 0 {
+            return 0;
+        }
+        return nbj_plain_blk(st, nbl_f(s, 5));
+    }
+    if k == 4 {
+        return nbj_call_step(st, s, nbl_f(s, 3));
+    }
+    nbj_bad(st)
+}
+// A call as a statement: the one place of a quiet callee and of the trap of an `assert`,
+// which writes its line in place and counts as 8 nodes.
+pub fn nbj_call_step(st: i64, s: i64, callee: i64) -> i64 {
+    if nbj_quiet(__mind_load_i64(st + 32), callee) == 1 {
+        let _a: i64 = nbj_add(st, 1);
+        return nbj_call(st, s);
+    }
+    if nbj_trap(__mind_load_i64(st), callee) == 1 {
+        return nbj_add(st, 8);
+    }
+    nbj_expr(st, s)
+}
+pub fn nbj_plain_blk(st: i64, b: i64) -> i64 {
+    if nbl_f(b, 0) != 10 {
+        return nbj_bad(st);
+    }
+    nbj_plain(st, nbl_f(b, 3), nbl_f(b, 6), 0)
+}
+pub fn nbj_plain(st: i64, sa: i64, n: i64, i: i64) -> i64 {
+    if i >= n {
+        return 0;
+    }
+    let _s: i64 = nbj_step(st, __mind_load_i64(sa + i * 8));
+    nbj_plain(st, sa, n, i + 1)
+}
+
+pub fn nbj_expr(st: i64, e: i64) -> i64 {
+    if __mind_load_i64(st + 8) < 0 {
+        return 0;
+    }
+    if e == 0 {
+        return nbj_bad(st);
+    }
+    let _a: i64 = nbj_add(st, 1);
+    let k: i64 = nbl_f(e, 0);
+    if k == 12 {
+        return nbj_expr(st, nbl_f(e, 3));
+    }
+    if k == 16 {
+        return nbj_value_if(st, e);
+    }
+    if nbj_wide(e) == 0 {
+        return nbj_bad(st);
+    }
+    if k == 1 {
+        return 1;
+    }
+    if k == 24 {
+        return 1;
+    }
+    if k == 2 {
+        if nbj_name_at(st, e, 0) < 0 {
+            return nbj_bad(st);
+        }
+        return 1;
+    }
+    if k == 3 {
+        let _l: i64 = nbj_expr(st, nbj_side(nbl_f(e, 6), nbl_f(e, 3)));
+        return nbj_expr(st, nbj_side(nbl_f(e, 6), nbl_f(e, 4)));
+    }
+    if k == 14 {
+        return nbj_expr(st, nbl_f(e, 3));
+    }
+    if k == 15 {
+        return nbj_expr(st, nbl_f(e, 3));
+    }
+    if k == 25 {
+        return nbj_expr(st, nbl_f(e, 3));
+    }
+    if k == 4 {
+        if nbj_quiet(__mind_load_i64(st + 32), nbl_f(e, 3)) == 1 {
+            return nbj_bad(st);
+        }
+        return nbj_call(st, e);
+    }
+    nbj_bad(st)
+}
+
+pub fn nbj_value_if(st: i64, e: i64) -> i64 {
+    let _b: i64 = nbj_add(st, 2);
+    let _c: i64 = nbj_expr(st, nbl_f(e, 3));
+    let _t: i64 = nbj_arm(st, nbl_f(e, 4));
+    nbj_arm(st, nbl_f(e, 5))
+}
+// An arm of an `if` value: statements with no return, then its value.
+pub fn nbj_arm(st: i64, b: i64) -> i64 {
+    if b == 0 {
+        return nbj_bad(st);
+    }
+    if nbl_f(b, 0) != 10 {
+        return nbj_bad(st);
+    }
+    let n: i64 = nbl_f(b, 6);
+    if n < 1 {
+        return nbj_bad(st);
+    }
+    let _p: i64 = nbj_plain(st, nbl_f(b, 3), n - 1, 0);
+    nbj_expr(st, __mind_load_i64(nbl_f(b, 3) + n * 8 - 8))
+}
+
+pub fn nbj_call(st: i64, c: i64) -> i64 {
+    let callee: i64 = nbl_f(c, 3);
+    if callee == 0 {
+        return nbj_bad(st);
+    }
+    if nbl_f(callee, 0) != 2 {
+        return nbj_bad(st);
+    }
+    let n: i64 = nbl_f(c, 6);
+    let _a: i64 = nbj_args(st, nbl_f(c, 4), n, 0);
+    if nbj_raw(__mind_load_i64(st), callee) == n {
+        return 1;
+    }
+    let cx: i64 = __mind_load_i64(st + 32);
+    let f: i64 = nbi_find(cx, callee);
+    if f == 0 {
+        return nbj_bad(st);
+    }
+    let inner: i64 = nbj_size(cx, f);
+    if inner < 0 {
+        return nbj_bad(st);
+    }
+    if nbj_deep(f) > __mind_load_i64(st + 40) {
+        __mind_store_i64(st + 40, nbj_deep(f))
+    }
+    nbj_add(st, inner)
+}
+pub fn nbj_args(st: i64, args: i64, n: i64, i: i64) -> i64 {
+    if i >= n {
+        return 0;
+    }
+    let _e: i64 = nbj_expr(st, __mind_load_i64(args + i * 8));
+    nbj_args(st, args, n, i + 1)
+}
+
+// ---- the whole callee ----
+
+// The answer for f stands in word 3 of its name leaf (nb_opt_call_index.mind): 1 it
+// does not qualify, 2 the count is open, else 16 * (size + 1) + how deep its calls
+// nest. An open count that is asked again is a call cycle, and no function of a
+// cycle qualifies.
+pub fn nbj_size(cx: i64, f: i64) -> i64 {
+    let cell: i64 = nbl_f(f, 3) + 24;
+    if __mind_load_i64(cell) == 0 {
+        __mind_store_i64(cell, 2);
+        __mind_store_i64(cell, nbj_size_code(cx, f))
+    }
+    if __mind_load_i64(cell) < 16 {
+        return 0 - 1;
+    }
+    __mind_load_i64(cell) / 16 - 1
+}
+// How deep the calls of a function that qualifies nest: 1 for a callee with none.
+pub fn nbj_deep(f: i64) -> i64 {
+    nbl_f(nbl_f(f, 3), 3) % 16
+}
+pub fn nbj_size_code(cx: i64, f: i64) -> i64 {
+    let buf: i64 = nbi_cx(cx, 0);
+    if nbl_f(f, 0) != 5 {
+        return 1;
+    }
+    if nbi_is_main(buf, nbl_f(f, 3)) == 1 {
+        return 1;
+    }
+    let body: i64 = nbl_f(f, 5);
+    if body == 0 {
+        return 1;
+    }
+    if nbl_f(body, 0) != 10 {
+        return 1;
+    }
+    if nbi_b(buf, nbl_f(body, 1)) != 123 {
+        return 1;
+    }
+    let quiet: i64 = nbi_no_result(buf, f);
+    if nbj_ret(buf, nbl_f(body, 1)) + quiet == 0 {
+        return 1;
+    }
+    let st: i64 = __mind_alloc(56);
+    __mind_store_i64(st, buf);
+    __mind_store_i64(st + 8, 0);
+    __mind_store_i64(st + 16, __mind_alloc(nbj_names_cap() * 8));
+    __mind_store_i64(st + 24, 0);
+    __mind_store_i64(st + 32, cx);
+    __mind_store_i64(st + 40, 0);
+    __mind_store_i64(st + 48, quiet);
+    let _p: i64 = nbj_params(st, nbl_f(f, 4), nbl_f(f, 6) / 2, 0);
+    let _b: i64 = nbj_way(st, nbl_f(body, 3), nbl_f(body, 6), 0);
+    let deep: i64 = __mind_load_i64(st + 40) + 1;
+    if __mind_load_i64(st + 8) < 0 {
+        return 1;
+    }
+    if deep > nbj_depth_cap() {
+        return 1;
+    }
+    (__mind_load_i64(st + 8) + 1) * 16 + deep
+}

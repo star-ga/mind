@@ -1,0 +1,32 @@
+// WRONG ON PURPOSE: four rounds side by side although the form of the address says nothing about the memory.
+// The storage is a file that stays after the stop, so the stores before the stop can be read.
+extern "C" {
+    fn open(path: i64, flags: i32, mode: i32) -> i32;
+    fn ftruncate(fd: i32, size: i64) -> i32;
+    fn mmap(at: i64, len: i64, prot: i32, flags: i32, fd: i32, off: i64) -> i64;
+}
+import std.string;
+fn shared(len: i64) -> i64 {
+    let name: String = string_push_byte(string_slice_from("storage.bin", 0), 0);
+    let fd = open(string_addr(name), 578, 420);
+    if ftruncate(fd, len) != 0 { return 0; }
+    return mmap(0, len, 3, 1, fd, 0);
+}
+fn run(at: i64, w: i64, h: i64) {
+    for g in 0..w / 4 {
+        for y in 0..h {
+            for k in 0..4 {
+                let x = g * 4 + k; let far = if x == 2 { 70368744177664 } else { 0 };
+                let i = (y * w + x) * 3 + (if y >= 5 { far } else { 0 });
+                __mind_store_i8(at + i, x + 1); __mind_store_i8(at + i + 1, y + 1); __mind_store_i8(at + i + 2, 7);
+            }
+        }
+    }
+}
+fn main() -> i64 {
+    let w = 8; let h = 24; let at = shared(w * h * 3);
+    print("start\n");
+    run(at, w, h);
+    print("not reached\n");
+    return 0;
+}

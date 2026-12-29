@@ -1,0 +1,30 @@
+// args: 0 1
+// The variable of an earlier `for` has the name of a factor. It ends with its loop, so the check reads the parameter.
+fn arg() -> i64 {
+    return (__mind_load_i8(__mind_argv(1)) & 255) - 48;
+}
+fn run(n: i64, k: i64, most: i64) -> i64 {
+    let mut s = 1;
+    if n > 3 {
+        for k in 0..5 { s = s * 5 + k; }
+    }
+    for k in 0..4 { s = s * 5 + k; }
+    for i in 0..n {
+        if i * k >= most {
+            __mind_sys_exit_group(44)
+        }
+        s = s * 3 + i;
+    }
+    if s != 0 {
+        let k = [s, 2, 3];
+        s = s + k[0];
+    }
+    return s;
+}
+fn main() -> i64 {
+    print(run(40, 3, 118), "\n");
+    if arg() == 1 {
+        print(run(40, 3, 117), "\n");
+    }
+    return 0;
+}

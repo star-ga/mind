@@ -17,7 +17,7 @@
 // literal that is not the direct value of a `let`, for a tuple, for the last statement of a block, and for a
 // literal of more than nbfa_most() elements. A name of an inner `let` that hides the array counts as the array.
 //
-// The answer is a mark in child word 0 of the literal: 1 is a tuple (ast_new_tuple_lit), 0 an array. All literals
+// The answer is a mark in child word 0 of the literal (ast_list_record names its owners). All literals
 // of a function get their mark at the first literal that the lowering meets (nbfa_framed), so a function with no
 // literal pays nothing, and the count of the slots and the code read the same answer.
 // PART RULE: intrinsics and other parts only.
@@ -243,6 +243,9 @@ pub fn nbfa_literal(s: i64) -> i64 {
     }
     let lit: i64 = paren_inner(ast_child2(s));
     if ast_kind(lit) != ast_array_lit() {
+        return 0;
+    }
+    if ast_list_record(lit) != 0 {
         return 0;
     }
     if (ast_child0(lit) - 1) * (ast_child0(lit) - nbfa_out()) == 0 {

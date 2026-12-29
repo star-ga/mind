@@ -1,0 +1,330 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Nodes, hidden names and callee classes of the loop fill rule (nb_loop_fill.mind).
+//
+// A name is a span of bytes relative to the source buffer. The hidden names and the
+// intrinsics that the rewrite calls stand in ONE text block outside of the source
+// (nbfn_text): a hidden name is the byte 1 and one more byte. No source text holds a byte 1
+// in a name, so no name of the program can spell one, and the hoist pass (whose own hidden
+// names start with a brace) never takes one for its own.
+// PART RULE: intrinsics and other parts only.
+
+import nb_ast;
+import nb_emit_core;
+import nb_float_lit;
+import nb_walk;
+
+// ---- the text block: 96 hidden names (8 bytes each), then the intrinsics (24 bytes each) ----
+pub fn nbfn_names() -> i64 {
+    96
+}
+
+pub fn nbfn_text() -> i64 {
+    let t: i64 = __mind_alloc(nbfn_names() * 8 + 5 * 24);
+    let mut i: i64 = 0;
+    while i < nbfn_names() {
+        __mind_store_i64(t + i * 8, 1 + (33 + i) * 256);
+        i = i + 1;
+    }
+    let c: i64 = t + nbfn_names() * 8;
+    // __mind_load_i64, __mind_store_i64, __mind_bits_to_f64, __mind_f64_to_bits
+    let _l: i64 = nbfn_word3(c, 7809070704261685087, 14696524988834159, 0);
+    let _s: i64 = nbfn_word3(c + 24, 8313473862527180639, 3762310397159436148, 0);
+    let _b: i64 = nbfn_word3(c + 48, 7088494763882405727, 7376737260264453225, 13366);
+    let _f: i64 = nbfn_word3(c + 72, 7376725140034117471, 7593736853998482486, 29556);
+    t
+}
+
+pub fn nbfn_word3(at: i64, a: i64, b: i64, c: i64) -> i64 {
+    __mind_store_i64(at, a);
+    __mind_store_i64(at + 8, b);
+    __mind_store_i64(at + 16, c);
+    0
+}
+
+// ---- nodes ----
+pub fn nbfn_new(kind: i64, c0: i64, c1: i64, c2: i64, aux: i64) -> i64 {
+    let n: i64 = __mind_alloc(64);
+    __mind_store_i64(n, kind);
+    __mind_store_i64(n + 8, 0);
+    __mind_store_i64(n + 16, 0);
+    __mind_store_i64(n + 24, c0);
+    __mind_store_i64(n + 32, c1);
+    __mind_store_i64(n + 40, c2);
+    __mind_store_i64(n + 48, aux);
+    __mind_store_i64(n + 56, 0);
+    n
+}
+
+pub fn nbfn_int(v: i64) -> i64 {
+    nbfn_new(1, v, 1, 0, 0)
+}
+
+pub fn nbfn_bin(op: i64, l: i64, r: i64) -> i64 {
+    nbfn_new(3, l, r, 0, op)
+}
+
+// A name leaf of len bytes at address `at` (tx = [text block, source buffer]).
+pub fn nbfn_leaf(tx: i64, at: i64, len: i64) -> i64 {
+    let n: i64 = nbfn_new(2, 0, 0, 0, 0);
+    let lo: i64 = __mind_load_i64(tx) + at - __mind_load_i64(tx + 8);
+    __mind_store_i64(n + 8, lo);
+    __mind_store_i64(n + 16, lo + len);
+    n
+}
+
+// The hidden name number i.
+pub fn nbfn_name(tx: i64, i: i64) -> i64 {
+    nbfn_leaf(tx, i * 8, 2)
+}
+
+pub fn nbfn_let(tx: i64, i: i64, v: i64) -> i64 {
+    nbfn_new(6, nbfn_name(tx, i), 0, v, 0)
+}
+
+pub fn nbfn_set(tx: i64, i: i64, v: i64) -> i64 {
+    nbfn_new(21, nbfn_name(tx, i), 0, v, 0)
+}
+
+// `if c { t } else { e }`; e = 0 for no else. t and e are blocks.
+pub fn nbfn_if(c: i64, t: i64, e: i64) -> i64 {
+    nbfn_new(16, c, t, e, 0)
+}
+
+pub fn nbfn_one(e: i64) -> i64 {
+    let l: i64 = nbfn_list(1);
+    let _a: i64 = nbfn_add(l, e);
+    nbfn_block(l)
+}
+
+// ---- a list [capacity, count, items] ----
+pub fn nbfn_list(cap: i64) -> i64 {
+    let l: i64 = __mind_alloc(16 + cap * 8 + 8);
+    __mind_store_i64(l, cap);
+    __mind_store_i64(l + 8, 0);
+    l
+}
+
+pub fn nbfn_len(l: i64) -> i64 {
+    __mind_load_i64(l + 8)
+}
+
+pub fn nbfn_at(l: i64, i: i64) -> i64 {
+    __mind_load_i64(l + 16 + i * 8)
+}
+
+// Each caller sizes its list for all that it can add; a full list stops the compiler.
+pub fn nbfn_add(l: i64, v: i64) -> i64 {
+    let n: i64 = __mind_load_i64(l + 8);
+    if n >= __mind_load_i64(l) {
+        return __mind_load_i64(8);
+    }
+    __mind_store_i64(l + 16 + n * 8, v);
+    __mind_store_i64(l + 8, n + 1);
+    0
+}
+
+pub fn nbfn_block(l: i64) -> i64 {
+    nbfn_new(10, l + 16, 0, 0, nbfn_len(l))
+}
+
+// ---- calls of the intrinsics in the text block ----
+pub fn nbfn_call(tx: i64, which: i64, len: i64, a: i64, b: i64) -> i64 {
+    let args: i64 = nbfn_list(2);
+    let _a: i64 = nbfn_add(args, a);
+    if b != 0 {
+        let _b: i64 = nbfn_add(args, b);
+    }
+    nbfn_new(4, nbfn_leaf(tx, nbfn_names() * 8 + which * 24, len), args + 16, 0, nbfn_len(args))
+}
+
+// The value of type dt (1 whole number, 2 f64) in the 8 bytes at address a, and its store.
+pub fn nbfn_load(tx: i64, a: i64, dt: i64) -> i64 {
+    let v: i64 = nbfn_call(tx, 0, 15, a, 0);
+    if dt == 2 {
+        return nbfn_call(tx, 2, 18, v, 0);
+    }
+    v
+}
+
+// The value 0 of type dt.
+pub fn nbfn_zero(tx: i64, dt: i64) -> i64 {
+    if dt == 2 {
+        return nbfn_call(tx, 2, 18, nbfn_int(0), 0);
+    }
+    nbfn_int(0)
+}
+
+pub fn nbfn_store(tx: i64, a: i64, v: i64, dt: i64) -> i64 {
+    if dt == 2 {
+        return nbfn_call(tx, 1, 16, a, nbfn_call(tx, 3, 18, v, 0));
+    }
+    nbfn_call(tx, 1, 16, a, v)
+}
+
+// ---- where a node comes from ----
+// 1 iff a node at or below `node` has its text in front of byte `lo`, or its kind has no row. A
+// node that a step of the compiler made has no text: its span is empty, or stands in a block
+// of hidden names, which is no part of the source.
+pub fn nbfn_in_front(node: i64, lo: i64) -> i64 {
+    if node == 0 {
+        return 0;
+    }
+    if ast_span_hi(node) > ast_span_lo(node) {
+        if ast_span_lo(node) < lo {
+            if ast_span_lo(node) >= 0 {
+                return 1;
+            }
+        }
+    }
+    let row: i64 = nw_row(ast_kind(node));
+    if row < 0 {
+        return 1;
+    }
+    let mut r: i64 = nbfn_in_front(ast_child0(node) * (row & 1), lo);
+    r = r | nbfn_in_front(ast_child1(node) * ((row >> 1) & 1), lo);
+    r = r | nbfn_in_front(ast_child2(node) * ((row >> 2) & 1), lo);
+    if (row & 8) != 0 {
+        r = r | nbfn_front_list(ast_child0(node), ast_aux(node), 8, 0, lo);
+    }
+    if (row & 16) != 0 {
+        r = r | nbfn_front_list(ast_child1(node), ast_aux(node), 8, 0, lo);
+    }
+    if (row & 32) != 0 {
+        r = r | nbfn_front_list(ast_child1(node), ast_aux(node), 24, 16, lo);
+    }
+    r
+}
+pub fn nbfn_front_list(a: i64, n: i64, step: i64, off: i64, lo: i64) -> i64 {
+    let mut r: i64 = 0;
+    let mut i: i64 = 0;
+    while i < n {
+        r = r | nbfn_in_front(__mind_load_i64(a + i * step + off), lo);
+        i = i + 1;
+    }
+    r
+}
+
+// ---- what a callee does ----
+//   1, 2, 4, 8       a load of so many bytes      17, 18, 20, 24   a store of 1, 2, 4, 8 bytes
+//   32               ends the program             33               f64 of 64 bits, no effect
+//   34               the 64 bits of an f64        0                anything else
+pub fn nbfn_callee(buf: i64, leaf: i64) -> i64 {
+    if ast_kind(leaf) != ast_ident() {
+        return 0;
+    }
+    let at: i64 = buf + ast_span_lo(leaf);
+    let n: i64 = ast_span_hi(leaf) - ast_span_lo(leaf);
+    if tc_shoc_span_eq(at, n, 7809070704261685087, 62025223135599, 0, 0, 14, 0, 0) == 1 {
+        return 1;
+    }
+    if tc_shoc_span_eq(at, n, 7809070704261685087, 15253977384116591, 0, 0, 15, 0, 0) == 1 {
+        return 2;
+    }
+    if tc_shoc_span_eq(at, n, 7809070704261685087, 14130276500529519, 0, 0, 15, 0, 0) == 1 {
+        return 4;
+    }
+    if tc_shoc_span_eq(at, n, 7809070704261685087, 14696524988834159, 0, 0, 15, 0, 0) == 1 {
+        return 8;
+    }
+    if tc_shoc_span_eq(at, n, 8313473862527180639, 15878457140604788, 0, 0, 15, 0, 0) == 1 {
+        return 17;
+    }
+    if tc_shoc_span_eq(at, n, 8313473862527180639, 3905018210351738740, 0, 0, 16, 0, 0) == 1 {
+        return 18;
+    }
+    if tc_shoc_span_eq(at, n, 8313473862527180639, 3617350784153448308, 0, 0, 16, 0, 0) == 1 {
+        return 20;
+    }
+    if tc_shoc_span_eq(at, n, 8313473862527180639, 3762310397159436148, 0, 0, 16, 0, 0) == 1 {
+        return 24;
+    }
+    nbfn_callee_other(at, n)
+}
+
+pub fn nbfn_callee_other(at: i64, n: i64) -> i64 {
+    // __mind_sys_exit_group, __mind_assert_fail
+    if tc_shoc_span_eq(at, n, 8313473862527180639, 6878238496719336313, 483006575207, 0, 21, 0, 0) == 1 {
+        return 32;
+    }
+    if tc_shoc_span_eq(at, n, 7016437169844477791, 7018402023043593075, 27753, 0, 18, 0, 0) == 1 {
+        return 32;
+    }
+    if tc_shoc_span_eq(at, n, 7088494763882405727, 7376737260264453225, 13366, 0, 18, 0, 0) == 1 {
+        return 33;
+    }
+    if tc_shoc_span_eq(at, n, 7376725140034117471, 7593736853998482486, 29556, 0, 18, 0, 0) == 1 {
+        return 34;
+    }
+    0
+}
+
+// The class of the call node e when its count of arguments fits, else 0.
+pub fn nbfn_call_class(buf: i64, e: i64) -> i64 {
+    let c: i64 = nbfn_callee(buf, ast_child0(e));
+    let want: i64 = nbfn_arity(c);
+    if ast_aux(e) != want {
+        return 0;
+    }
+    c
+}
+
+pub fn nbfn_arity(c: i64) -> i64 {
+    if c == 0 {
+        return 0 - 1;
+    }
+    if c > 16 {
+        if c < 32 {
+            return 2;
+        }
+    }
+    1
+}
+
+pub fn nbfn_arg(e: i64, i: i64) -> i64 {
+    __mind_load_i64(ast_child1(e) + i * 8)
+}
+
+// The value of an integer literal (vw_lit_value of nb_value_elem.mind reads it so).
+pub fn nbfn_lit(buf: i64, e: i64) -> i64 {
+    if ast_child1(e) == 1 {
+        return ast_child0(e);
+    }
+    parse_int_span(buf, ast_span_lo(e), ast_span_hi(e), 0)
+}
+
+pub fn nbfn_strip(e: i64) -> i64 {
+    if ast_kind(e) == ast_paren() {
+        return nbfn_strip(ast_child0(e));
+    }
+    e
+}
+
+// ---- written types ----
+// 0 none (also the empty leaf of a range), 1 i64, 2 f64, 3 bool, 4 any other.
+pub fn nbfn_type(buf: i64, t: i64) -> i64 {
+    if t == 0 {
+        return 0;
+    }
+    let n: i64 = ast_span_hi(t) - ast_span_lo(t);
+    if n == 0 {
+        return 0;
+    }
+    let w: i64 = __mind_load_i64(buf + ast_span_lo(t));
+    if n == 3 {
+        if (w & 16777215) == 3421801 {
+            return 1;
+        }
+        if (w & 16777215) == 3421798 {
+            return 2;
+        }
+    }
+    if n == 4 {
+        if (w & 4294967295) == 1819242338 {
+            return 3;
+        }
+    }
+    4
+}

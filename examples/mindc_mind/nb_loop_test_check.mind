@@ -1,0 +1,352 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The second reading of the row test (nb_loop_test.mind). It reads the finished tree and the
+// body it was made from, and derives each fact again with no function of the finder, of the loop
+// table or of the tree builder:
+//   1. outside of the loops with a test each node is the old one;
+//   2. behind the test stands the loop as written: its statements are the old ones, only the
+//      end of the span of a `let` can differ. Word 6 of a loop is 0 from the parser, 1 for the
+//      new loop and 2 for this one;
+//   3. the new loop has the old condition and the old statements in their order, also below an
+//      `if`. What is missing is a check, `if c { STOP }` or `if c { } else { STOP }`, with a
+//      condition that has no effect and cannot stop;
+//   4. the loop counts from its first value to the end by steps of 1, nobody else writes the
+//      counter, and it has no `break`;
+//   5. for each comparison of a missing check, and for each corner of the ranges of the counter
+//      and of the indexes in it, one part of the test says that it does not stop
+//      there (nb_loop_test_sides.mind). The sizes of both sides and of the part stay below 2^62;
+//      A mover stands at most one time in a product (nb_loop_test_value.mind), so each side is a
+//      straight line in it and has its least value at a corner;
+//   6. each name in it comes from outside of the loop, has two bounds in the test, and is
+//      no name of another type as far as the text shows;
+//   7. the least value 0 of an index `(pos as i64) % n` has its own test: pos starts in
+//      0.0 to 2^52, its only write is `pos = pos + step`, step is in 0.0 to 2^21 and the loop
+//      does not change it, and there are at most 2^31 rounds.
+// After a violation the function is lowered as written: no part of the rewrite is kept, so a
+// reading that is too strict costs time and no program. A compiler that a test builds with
+// nbrv_test_mode() = 1 writes `opt.rowtest.illegal` and the number of the point to fd 2 there
+// and gives a body of one unsupported statement, which both lowering ways refuse, so that a
+// test sees each violation.
+// PART RULE: intrinsics and other parts only.
+
+import nb_loop_test_loop;
+import nb_loop_test_sides;
+import nb_loop_test_start;
+import nb_loop_test_value;
+import nb_opt_licm_check;
+import nb_opt_licm_facts;
+import nb_opt_licm_scan;
+import nb_table;
+
+// 1 iff the words of two nodes are equal, but for word k.
+pub fn nbrv_twins(a: i64, b: i64, k: i64) -> i64 {
+    let mut odd: i64 = 0;
+    let mut i: i64 = 0;
+    while i < 8 {
+        odd = odd | ((nblc_f(a, i) ^ nblc_f(b, i)) * nbrv_not_word(i, k));
+        i = i + 1;
+    }
+    if odd == 0 {
+        return 1;
+    }
+    0
+}
+pub fn nbrv_not_word(i: i64, k: i64) -> i64 {
+    if i == k {
+        return 0;
+    }
+    1
+}
+
+// ---- 2. the loop as written ----
+pub fn nbrv_kept(old: i64, now: i64) -> i64 {
+    if nblc_f(now, 0) != 20 {
+        return 0;
+    }
+    if nblc_f(now, 6) != 2 {
+        return 0;
+    }
+    if nbrv_twins(old, nbl_with(now, 6, nblc_f(old, 6)), 4) == 0 {
+        return 0;
+    }
+    let a: i64 = nblc_f(old, 4);
+    let b: i64 = nblc_f(now, 4);
+    nbrv_twins(a, b, 3) * nbrv_kept_all(a, b, 0)
+}
+pub fn nbrv_kept_all(a: i64, b: i64, i: i64) -> i64 {
+    if i >= nblc_f(a, 6) {
+        return 1;
+    }
+    let s: i64 = nbrv_stmt(a, i);
+    let t: i64 = nbrv_stmt(b, i);
+    if s != t {
+        if nblc_f(s, 0) != 6 {
+            return 0;
+        }
+        if nbrv_twins(s, t, 2) == 0 {
+            return 0;
+        }
+        if nblc_f(t, 2) <= nblc_f(t, 1) {
+            return 0;
+        }
+        if nblc_f(t, 2) >= nblc_f(s, 2) {
+            return 0;
+        }
+    }
+    nbrv_kept_all(a, b, i + 1)
+}
+
+// ---- one loop with its test ----
+// cx, in words: 0 source, 1 the fn node, 2 its body before the rule, 3 the functions of the
+// program, 4 their count, 5 the point that a violation is against. w = the loop as it was,
+// f = the test, behind it `now`.
+pub fn nbrv_loop(cx: i64, w: i64, f: i64, now: i64) -> i64 {
+    if nblc_f(w, 0) != 20 {
+        return 0;
+    }
+    if nblc_f(f, 0) != 16 {
+        return 0;
+    }
+    if nbrv_kept(w, now) == 0 {
+        return nbrv_no(cx, 2);
+    }
+    let _p: i64 = nbrv_no(cx, 3);
+    let c: i64 = nblc_f(w, 3);
+    let body: i64 = nblc_f(w, 4);
+    if nblc_f(c, 0) != 3 {
+        return 0;
+    }
+    if nblc_f(c, 6) != 5 {
+        return 0;
+    }
+    let b: i64 = nblc_f(f, 4);
+    if nblc_f(f, 5) != 0 {
+        return 0;
+    }
+    if nblc_f(b, 0) != 10 {
+        return 0;
+    }
+    let n: i64 = nblc_f(b, 6);
+    let go: i64 = nbrv_stmt(b, n - 1);
+    if nblc_f(go, 0) != 16 {
+        return 0;
+    }
+    if nblc_f(go, 5) != 0 {
+        return 0;
+    }
+    let run: i64 = nblc_f(go, 4);
+    if nblc_f(run, 0) != 10 {
+        return 0;
+    }
+    if nblc_f(run, 6) != 1 {
+        return 0;
+    }
+    let new: i64 = nbrv_stmt(run, 0);
+    if nblc_f(new, 0) != 20 {
+        return 0;
+    }
+    if nblc_f(new, 3) != c {
+        return 0;
+    }
+    if nblc_f(new, 5) != 0 {
+        return 0;
+    }
+    if nblc_f(new, 6) != 1 {
+        return 0;
+    }
+    if nblc_f(nblc_f(new, 4), 0) != 10 {
+        return 0;
+    }
+    if nblc_pure(nblc_f(go, 3)) == 0 {
+        return 0;
+    }
+    let mut ctr: i64 = nblc_f(c, 3);
+    let mut head: i64 = 0;
+    if nblc_f(ctr, 0) == 3 {
+        if nblc_f(ctr, 6) != 1 {
+            return 0;
+        }
+        if nbrv_is(nblc_f(cx, 0), nblc_f(ctr, 4), 1) == 0 {
+            return 0;
+        }
+        ctr = nblc_f(ctr, 3);
+        head = 1;
+    }
+    if nblc_f(ctr, 0) != 2 {
+        return 0;
+    }
+    if nblc_f(nblc_f(c, 4), 0) > 2 {
+        return 0;
+    }
+    let ex: i64 = __mind_alloc(17 * 8);
+    __mind_store_i64(ex, nblc_f(cx, 0));
+    __mind_store_i64(ex + 8, nblc_f(cx, 1));
+    __mind_store_i64(ex + 16, nblc_f(cx, 2));
+    __mind_store_i64(ex + 24, w);
+    __mind_store_i64(ex + 32, body);
+    __mind_store_i64(ex + 40, ctr);
+    __mind_store_i64(ex + 48, head);
+    __mind_store_i64(ex + 56, nblc_f(c, 4));
+    __mind_store_i64(ex + 64, nbtb_new(2, 32, 0));
+    __mind_store_i64(ex + 72, nbtb_new(3, 4, 0));
+    __mind_store_i64(ex + 80, nbtb_new(1, 8, 0));
+    __mind_store_i64(ex + 88, 0);
+    __mind_store_i64(ex + 96, 0);
+    __mind_store_i64(ex + 104, nbtb_new(1, 8, 0));
+    __mind_store_i64(ex + 112, nblc_f(cx, 3));
+    __mind_store_i64(ex + 120, nblc_f(cx, 4));
+    __mind_store_i64(ex + 128, 0);
+    let _t: i64 = nbrv_split(ex, nblc_f(go, 3));
+    if nbrv_counts(ex) == 0 {
+        return nbrv_no(cx, 4);
+    }
+    if nbrv_starts(ex, nblc_f(f, 3)) == 0 {
+        return nbrv_no(cx, 5 + nbrv_x(ex, 16));
+    }
+    if nbrv_leasts(ex, b, 0, n - 1) == 0 {
+        return nbrv_no(cx, 7);
+    }
+    if nbrv_parts(ex, 0) * nbrv_bodies(ex, body, nblc_f(new, 4), 0, 0, 0) == 0 {
+        return nbrv_no(cx, 5 + nbrv_x(ex, 16));
+    }
+    __mind_store_i64(cx + 40, 1);
+    1
+}
+// Keeps the number of the point, and answers 0.
+pub fn nbrv_no(cx: i64, point: i64) -> i64 {
+    __mind_store_i64(cx + 40, point);
+    0
+}
+// 1 iff the outer condition compares a tree of the test with a number.
+pub fn nbrv_starts(ex: i64, c: i64) -> i64 {
+    if nblc_f(c, 0) != 3 {
+        return 0;
+    }
+    if nblc_f(c, 6) != 9 {
+        return 0;
+    }
+    if nblc_f(nblc_f(c, 4), 0) != 1 {
+        return 0;
+    }
+    if nbrv_front(ex, nblc_f(c, 3)) == 0 {
+        return 0;
+    }
+    1
+}
+
+// ---- 1. the whole body ----
+// The statements of block a from i on against those of the new block b from j on.
+pub fn nbrv_block(cx: i64, a: i64, b: i64, i: i64, j: i64) -> i64 {
+    if i >= nblc_f(a, 6) {
+        if j == nblc_f(b, 6) {
+            return 1;
+        }
+        return 0;
+    }
+    if j >= nblc_f(b, 6) {
+        return 0;
+    }
+    let s: i64 = nbrv_stmt(a, i);
+    let t: i64 = nbrv_stmt(b, j);
+    if s == t {
+        return nbrv_block(cx, a, b, i + 1, j + 1);
+    }
+    if nblc_f(s, 0) == 20 {
+        if nblc_f(t, 0) == 16 {
+            if j + 1 >= nblc_f(b, 6) {
+                return 0;
+            }
+            if nbrv_loop(cx, s, t, nbrv_stmt(b, j + 1)) == 0 {
+                return 0;
+            }
+            return nbrv_block(cx, a, b, i + 1, j + 2);
+        }
+    }
+    if nbrv_tree(cx, s, t) == 0 {
+        return 0;
+    }
+    nbrv_block(cx, a, b, i + 1, j + 1)
+}
+// 1 iff t is s with the rule in the loops below it.
+pub fn nbrv_tree(cx: i64, s: i64, t: i64) -> i64 {
+    if s == t {
+        return 1;
+    }
+    if s == 0 {
+        return 0;
+    }
+    if t == 0 {
+        return 0;
+    }
+    let k: i64 = nblc_f(s, 0);
+    if k == 10 {
+        let odd: i64 = (nblc_f(s, 1) ^ nblc_f(t, 1)) | (nblc_f(s, 2) ^ nblc_f(t, 2)) | (nblc_f(t, 0) ^ 10);
+        if odd != 0 {
+            return 0;
+        }
+        return nbrv_block(cx, s, t, 0, 0);
+    }
+    if k == 20 {
+        return nbrv_twins(s, t, 4) * nbrv_tree(cx, nblc_f(s, 4), nblc_f(t, 4));
+    }
+    if k != 16 {
+        return 0;
+    }
+    let half: i64 = nbl_with(t, 5, nblc_f(s, 5));
+    nbrv_twins(s, half, 4) * nbrv_tree(cx, nblc_f(s, 4), nblc_f(t, 4)) * nbrv_tree(cx, nblc_f(s, 5), nblc_f(t, 5))
+}
+
+// ---- the answer ----
+// `opt.back.` and seven more letters on a line of fd 2 for each of n loops: a second reading gave
+// them back, so they are lowered as written. The three rules for loops say it with their
+// switch at 3, so a test can count what the shipped compiler does in silence.
+pub fn nbrv_back(rule: i64, n: i64) -> i64 {
+    if n <= 0 {
+        return 0;
+    }
+    let m: i64 = __mind_alloc(24);
+    __mind_store_i64(m, 7738135659066716271);
+    __mind_store_i64(m + 8, 46 + rule * 256);
+    __mind_store_i64(m + 16, 10);
+    let _w: i64 = __mind_write(2, m, 17, 0 - 1);
+    nbrv_back(rule, n - 1)
+}
+// Test-only switch: the shipped source gives 0. No source line reaches it. 1 shows a violation,
+// 3 counts the loops given back.
+pub fn nbrv_test_mode() -> i64 {
+    0
+}
+
+// rw when it keeps the meaning of the function, else the body as written (see the header).
+// `loops` = the loops with a test in rw.
+pub fn nbrv_verdict(buf: i64, fnn: i64, body: i64, rw: i64, fns: i64, n: i64, loops: i64) -> i64 {
+    let cx: i64 = __mind_alloc(48);
+    __mind_store_i64(cx, buf);
+    __mind_store_i64(cx + 8, fnn);
+    __mind_store_i64(cx + 16, body);
+    __mind_store_i64(cx + 24, fns);
+    __mind_store_i64(cx + 32, n);
+    __mind_store_i64(cx + 40, 1);
+    if nbrv_tree(cx, body, rw) == 1 {
+        return rw;
+    }
+    if nbrv_test_mode() != 1 {
+        let _b: i64 = nbrv_back(32777976881311602, loops * (nbrv_test_mode() / 3));
+        return body;
+    }
+    // "opt.rowtest.illegal N\n"
+    let m: i64 = __mind_alloc(24);
+    __mind_store_i64(m, 8392298966824546415);
+    __mind_store_i64(m + 8, 7308335494322221925);
+    __mind_store_i64(m + 16, 11201818681703 + nblc_f(cx, 5) * 4294967296);
+    let _w: i64 = __mind_write(2, m, 22, 0 - 1);
+    let bad: i64 = nblc_zeroed();
+    __mind_store_i64(bad, 26);
+    __mind_store_i64(bad + 8, nblc_f(body, 1));
+    __mind_store_i64(bad + 16, nblc_f(body, 1));
+    let sa: i64 = __mind_alloc(8);
+    __mind_store_i64(sa, bad);
+    nbl_with(nbl_with(body, 3, sa), 6, 1)
+}

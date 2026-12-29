@@ -1,0 +1,35 @@
+// FIRES behind the loop fill rule: its table and one table of this rule fit in one frame, a third block does not.
+fn sum(at: i64, n: i64) -> i64 {
+    let mut s = 1469598103934665603;
+    for i in 0..n { s = (s ^ (__mind_load_i8(at + i) & 255)) * 1099511628211; }
+    return s;
+}
+fn run(at: i64, w: i64, h: i64, t: i64, size: i64, start: f64, gain: f64) {
+    let mut pos = start;
+    for y in 0..h {
+        let i = t + (pos as i64) % 64 * 192;
+        pos = pos + 0.19;
+        let r = (__mind_load_i8(i) & 255) as f64 * gain;
+        let g = (__mind_load_i8(i + 1) & 255) as f64 * gain;
+        let c = (__mind_load_i8(i + 2) & 255) as f64 * gain;
+        let r8 = if r > 255.0 { 255 } else { r as i64 };
+        let g8 = if g > 255.0 { 255 } else { g as i64 };
+        let c8 = if c > 255.0 { 255 } else { c as i64 };
+        __mind_store_i8(at + y * 3, r8); __mind_store_i8(at + y * 3 + 1, g8); __mind_store_i8(at + y * 3 + 2, c8);
+    }
+    for x in 0..w {
+        for y in 0..h {
+            let a = (((y - 3) as f64) * 640.0 / (size as f64)) as i64;
+            let b = (y * 100000 + 9) / size;
+            __mind_store_i8(at + (y + 3) * w + x, a + b + x);
+        }
+    }
+}
+fn main() -> i64 {
+    let at = __mind_alloc(20 * 100); let t = __mind_alloc(12288);
+    for k in 0..2000 { __mind_store_i8(at + k, 0); }
+    for k in 0..12288 { __mind_store_i8(t + k, (k * 73 + k / 192 * 149) % 251); }
+    run(at, 18, 90, t, 37, 0.5, 0.7);
+    print(sum(at, 2000), "\n");
+    return 0;
+}
