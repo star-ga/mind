@@ -262,8 +262,23 @@ pub fn nbcv_all_fixed(cv: i64, e: i64) -> i64 {
     ok
 }
 
+// 1 iff the note of the parser on node e (a name or a type word) says a type of less than 64 bits, or u64. 0 and
+// 64 say i64 or nothing, 1 says f64. A counter whose end is narrow has no other sign of it.
+pub fn nbcv_narrow(e: i64) -> i64 {
+    if e == 0 {
+        return 0;
+    }
+    if nblc_f(e, 7) * (nblc_f(e, 7) - 1) * (nblc_f(e, 7) - 64) == 0 {
+        return 0;
+    }
+    1
+}
+
 // 1 iff a `let` with this type word keeps its value as it is.
 pub fn nbcv_plain_let(cv: i64, s: i64) -> i64 {
+    if nbcv_narrow(nblc_f(s, 4)) == 1 {
+        return 0;
+    }
     if nbfn_type(nbcv_g(cv, 1), nblc_f(s, 4)) > 2 {
         return 0;
     }

@@ -61,6 +61,9 @@ pub fn nbcv_ty(cv: i64, e0: i64) -> i64 {
             let q3: i64 = h >= 2 && h <= 14;
             return if q3 == 1 { 1 } else { 0 };
         }
+        if nbcv_narrow(e) == 1 {
+            return 3;
+        }
         return nbcv_ty_name(cv, e);
     }
     if k == 14 {
@@ -156,7 +159,7 @@ pub fn nbcv_ty_name(cv: i64, leaf: i64) -> i64 {
     while i < nbfn_len(l) {
         let s: i64 = nbfn_at(l, i);
         if nbcv_name_is(cv, leaf, nblc_f(s, 3)) == 1 {
-            let w: i64 = nbfn_type(buf, nblc_f(s, 4));
+            let w: i64 = if nbcv_narrow(nblc_f(s, 4)) + nbcv_narrow(nblc_f(s, 3)) > 0 { 3 } else { nbfn_type(buf, nblc_f(s, 4)) };
             t = nbcv_ty_bind(t, if w == 0 { nbcv_ty(cv, nblc_f(s, 5)) } else { w });
         }
         i = i + 1;
