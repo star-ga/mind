@@ -228,7 +228,11 @@ body of a `while`, or the body of a `for`. The call may be direct or reached
 through calls, over every function of the image (the user functions and the
 standard-library functions they reach). So a loop that calls `tcp_listen_port`,
 `udp_send_to` or another `std.net` function that releases its blocks chooses
-RECLAIM (rows `std_net_loop` and `std_net_loop_no_block`). A `for` bound that is
+RECLAIM (rows `std_net_loop` and `std_net_loop_no_block`). RECLAIM is chosen too when a
+`__mind_realloc` stands in a loop inside of a loop, counted through calls in the same way
+(`nb_alloc_depth.mind`): a text or a list that grows in each round of an outer loop leaves its old
+blocks behind, and the arena would fill up. One that grows in a single loop keeps BUMP, for its old
+blocks together are smaller than the last one. A `for` bound that is
 evaluated before the loop is not a loop position. Recursion without a loop is not
 counted.
 

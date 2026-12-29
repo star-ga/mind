@@ -406,10 +406,10 @@ class RECLAIM, at the alloc, realloc and free decisions and in `nb_rt_prefix`.
 `nb_emit_alloc_ctx` stays as a 3-argument wrapper of `nb_emit_alloc_am`;
 `nb_emit_intrinsic_ctx` and `nb_materialize_field_array_ctx` take `am` as their last
 argument. The walk is one flat worklist: each emitted fn is walked once at depth 0
-and, when a call at a loop position names it, once more with its whole body at a
-loop position; every loop has a helper fn per position (twin-shaped loops above).
+and, when a call at a loop position names it, once more with its whole body at that
+depth, 1 or 2 (`nb_alloc_depth.mind`); every loop has a helper fn per position (twin-shaped loops above).
 The directive scan reads the leading `//` block of the user region. The part calls
-`nb_ast.mind` and `nb_lastdef.mind` only. `MAIN_MIND_LINE_PIN` went up to 67668. The dev
+`nb_alloc_depth.mind`, `nb_ast.mind` and `nb_lastdef.mind` only. `MAIN_MIND_LINE_PIN` went up to 67668. The dev
 drivers (`native_emission_context.mind`,
 `native_scoped_source_image.mind`) allocate a 208-byte `parts` record, the size the
 route writes: an i64 at `finished + 192` on every successful return, and the class
