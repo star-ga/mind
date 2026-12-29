@@ -6,13 +6,11 @@
 // of 40 lines had a frame of 3 KB. Most values live for a few instructions. Here such values share slots, and
 // the slots that are used most stand nearest to rbp, where nb_opt_pack.mind has a short form for them.
 //
-// Which values share: a TRACE is the code from one place that a jump goes to, to the next such place. So a trace
-// is entered at its first instruction alone. A slot whose every use is in one trace, and whose first use there
-// writes all of it, is a SHORT one: from its first use to its last one it holds its value, and nobody reads it
-// before or after. Two short slots whose uses do not overlap can be one slot. Every other slot keeps one for
-// itself, as before.
+// Which values share: two slots are apart when no write of one stands where the other holds a value that is still
+// read (nb_opt_slots_live.mind). The slots take their places in the order of their uses, the most used one first:
+// the lowest place that no slot has which is not apart from it. An offset of 8 bits reaches 16 places.
 //
-// Only the offsets change, and the size of the frame. No instruction goes, comes or moves. When one use of rbp
+// Only the offsets change, and the size of the frame. No instruction goes, comes or moves here. When one use of rbp
 // or rsp is not known (nb_opt_frame_use.mind), the function keeps its slots.
 //
 // A block of the frame (nb_frame_array_block.mind) is a row of slots that the code reaches by an address too. It
@@ -20,8 +18,8 @@
 // has. An address that is not the one of a block of the chain keeps the slots of the function.
 //
 // The table: one word for each byte of the code (0 inside of an instruction, else its use + 8 * the place of
-// its offset + 256 at the start of a trace + 512 * (slot + 1) + 2^40 * (its length + 16 * the kind of nbpr_read)),
-// then 7 words for each slot.
+// its offset + 256 at a place that a jump goes to + 512 * (slot + 1) + 2^40 * (its length + 16 * the kind of nbpr_read)),
+// then 3 words for each slot.
 // PART RULE: std.* and other parts only.
 
 import std.string;
@@ -30,30 +28,18 @@ import nb_opt_frame_use;
 import nb_opt_moves;
 import nb_opt_pack;
 import nb_opt_pack_read;
+import nb_opt_slots_live;
 
-// The columns of the table of the slots, each `slots` words long. The trace of a slot: from 1 on that of a short
-// one, -1 for a slot that keeps one for itself, -2 for a slot of a block.
+// The columns of the table of the slots, each `slots` words long: -2 for a slot of a block and 0 for a single one;
+// the number of a single slot that is in use (nb_opt_slots_live.mind); the new place, from 1 on.
 pub fn nbsl_trace() -> i64 {
     0
 }
-pub fn nbsl_last() -> i64 {
+pub fn nbsl_number() -> i64 {
     1
 }
-pub fn nbsl_count() -> i64 {
-    2
-}
-pub fn nbsl_unit() -> i64 {
-    3
-}
-// Of a unit (a new slot): +4 taken now, +5 its uses, +6 its new place + 1.
-pub fn nbsl_taken() -> i64 {
-    4
-}
-pub fn nbsl_weight() -> i64 {
-    5
-}
 pub fn nbsl_place() -> i64 {
-    6
+    2
 }
 
 // Share the slots of `code`, whose `sub rsp,frame` (48 81 EC id) stands at `off` and whose blocks are the chain
@@ -66,9 +52,9 @@ pub fn nbsl_share(code: String, off: i64, frame: i64, blocks: i64, full: i64) ->
         return frame;
     }
     let base: i64 = string_addr(code);
-    let map: i64 = __mind_alloc((n + 1) * 8 + slots * 56);
+    let map: i64 = __mind_alloc((n + 1) * 8 + slots * 24);
     let t: i64 = map + (n + 1) * 8;
-    let _z: i64 = nbsl_zero(map, n + 1 + slots * 7);
+    let _z: i64 = nbsl_zero(map, n + 1 + slots * 3);
     if nbsl_scan(base, from, n, map, slots) == 0 {
         return frame;
     }
@@ -82,11 +68,13 @@ pub fn nbsl_share(code: String, off: i64, frame: i64, blocks: i64, full: i64) ->
     if full == 1 {
         let _m: i64 = nbmv_clean(base, from, n, map, t, slots);
     }
-    let _l: i64 = nbsl_lives(from, n, map, t, slots);
-    let short: i64 = nbsl_give(from, n, map, t, slots);
-    let units: i64 = nbsl_give_own(t, slots, short);
-    let _o: i64 = nbsl_order(t, slots, units);
-    let all: i64 = nbsb_lay(from, n, map, t, slots, blocks, units);
+    let l: i64 = nblv_new(base, from, n, map, t, slots);
+    if l == 0 {
+        return frame;
+    }
+    let _f: i64 = nblv_flow(l);
+    let _a: i64 = nblv_apart(l, full);
+    let all: i64 = nbsb_lay(from, n, map, t, slots, blocks, nbsl_places(l, t, slots));
     let _w: i64 = nbsl_write(from, n, base, map, t, slots);
     let small: i64 = ((all * 8 + 15) / 16) * 16;
     __mind_store_i32(base + off + 3, small);
@@ -207,161 +195,80 @@ pub fn nbsl_join(base: i64, from: i64, n: i64, map: i64, at: i64, w: i64) -> i64
     1
 }
 
-// The trace of each short slot (from 1 on; -1 for a slot that keeps one for itself), its last use, its uses.
-pub fn nbsl_lives(from: i64, n: i64, map: i64, t: i64, slots: i64) -> i64 {
-    let mut at: i64 = from;
-    let mut trace: i64 = 1;
-    while at < n {
-        let e: i64 = __mind_load_i64(map + at * 8);
-        trace = trace + nbsl_starts(e);
-        if nbsl_use(e) != nbsb_act() {
-            let _s: i64 = nbsl_live(t, slots, nbsl_slot(e), nbsl_use(e), trace, at);
+// The place of each single slot in use, from 1 on. Returns the last one.
+pub fn nbsl_places(l: i64, t: i64, slots: i64) -> i64 {
+    let m: i64 = nblv_get(l, 48);
+    let order: i64 = __mind_alloc((m + 1) * 24 + 8);
+    let place: i64 = order + (m + 1) * 8;
+    let taken: i64 = place + (m + 1) * 8;
+    let _z: i64 = nbsl_zero(order, (m + 1) * 3 + 1);
+    let count: i64 = nbsl_order(l, m, order);
+    let mut i: i64 = 0;
+    let mut most: i64 = 0;
+    while i < count {
+        let d: i64 = __mind_load_i64(order + i * 8);
+        let p: i64 = nbsl_lowest(l, order, i, place, taken, d);
+        __mind_store_i64(place + d * 8, p);
+        if p > most {
+            most = p;
         }
-        at = at + nbsl_len(e);
+        i = i + 1;
     }
-    0
-}
-
-pub fn nbsl_live(t: i64, slots: i64, slot: i64, act: i64, trace: i64, at: i64) -> i64 {
-    if slot < 0 {
-        return 0;
-    }
-    let count: i64 = nbsl_at(t, slots, nbsl_count(), slot);
-    let uses: i64 = __mind_load_i64(count);
-    let home: i64 = nbsl_at(t, slots, nbsl_trace(), slot);
-    if __mind_load_i64(home) == 0 - 2 {
-        return 0;
-    }
-    __mind_store_i64(count, uses + 1);
-    __mind_store_i64(nbsl_at(t, slots, nbsl_last(), slot), at);
-    if uses == 0 {
-        if act == 1 {
-            __mind_store_i64(home, trace);
-            return 0;
+    let mut s: i64 = 0;
+    while s < slots {
+        let d: i64 = __mind_load_i64(nbsl_at(t, slots, nbsl_number(), s));
+        if d > 0 {
+            __mind_store_i64(nbsl_at(t, slots, nbsl_place(), s), __mind_load_i64(place + d * 8))
         }
-    }
-    if __mind_load_i64(home) != trace {
-        __mind_store_i64(home, 0 - 1)
-    }
-    0
-}
-
-// Give the short slots their units: at its first use the lowest unit that is free, which is free again behind
-// its last use. Returns how many units they need.
-pub fn nbsl_give(from: i64, n: i64, map: i64, t: i64, slots: i64) -> i64 {
-    let mut at: i64 = from;
-    let mut units: i64 = 0;
-    while at < n {
-        let e: i64 = __mind_load_i64(map + at * 8);
-        units = nbsl_give_one(t, slots, nbsl_slot(e), at, units);
-        at = at + nbsl_len(e);
-    }
-    units
-}
-
-pub fn nbsl_give_one(t: i64, slots: i64, slot: i64, at: i64, units: i64) -> i64 {
-    if slot < 0 {
-        return units;
-    }
-    if __mind_load_i64(nbsl_at(t, slots, nbsl_trace(), slot)) < 0 {
-        return units;
-    }
-    let mine: i64 = nbsl_at(t, slots, nbsl_unit(), slot);
-    let mut most: i64 = units;
-    if __mind_load_i64(mine) == 0 {
-        let u: i64 = nbsl_free(nbsl_at(t, slots, nbsl_taken(), 0), 0);
-        __mind_store_i64(mine, u + 1);
-        __mind_store_i64(nbsl_at(t, slots, nbsl_taken(), u), 1);
-        let weight: i64 = nbsl_at(t, slots, nbsl_weight(), u);
-        __mind_store_i64(weight, __mind_load_i64(weight) + __mind_load_i64(nbsl_at(t, slots, nbsl_count(), slot)));
-        if u >= units {
-            most = u + 1;
-        }
-    }
-    if __mind_load_i64(nbsl_at(t, slots, nbsl_last(), slot)) == at {
-        __mind_store_i64(nbsl_at(t, slots, nbsl_taken(), __mind_load_i64(mine) - 1), 0)
+        s = s + 1;
     }
     most
 }
 
-// The first free unit from u on. One is free: there are as many units as slots.
-pub fn nbsl_free(taken: i64, u: i64) -> i64 {
-    let mut i: i64 = u;
-    while __mind_load_i64(taken + i * 8) == 1 {
-        i = i + 1;
+// The numbers 1 to m in the order of their uses, the most used one first, then in their own order. One without a
+// use is left out. Returns how many there are.
+pub fn nbsl_order(l: i64, m: i64, order: i64) -> i64 {
+    let uses: i64 = nblv_get(l, 72);
+    let heads: i64 = __mind_alloc((uses + m + 2) * 8);
+    let next: i64 = heads + (uses + 1) * 8;
+    let _z: i64 = nbsl_zero(heads, uses + m + 2);
+    let mut d: i64 = m;
+    while d > 0 {
+        let head: i64 = heads + __mind_load_i64(nblv_get(l, 136) + (d - 1) * 8) * 8;
+        __mind_store_i64(next + d * 8, __mind_load_i64(head));
+        __mind_store_i64(head, d);
+        d = d - 1;
+    }
+    let mut c: i64 = uses;
+    let mut i: i64 = 0;
+    while c > 0 {
+        let mut e: i64 = __mind_load_i64(heads + c * 8);
+        while e > 0 {
+            __mind_store_i64(order + i * 8, e);
+            i = i + 1;
+            e = __mind_load_i64(next + e * 8);
+        }
+        c = c - 1;
     }
     i
 }
 
-// A unit for each slot that keeps one for itself, behind those of the short slots. Returns the count of all.
-pub fn nbsl_give_own(t: i64, slots: i64, short: i64) -> i64 {
-    let mut units: i64 = short;
-    let mut s: i64 = 0;
-    while s < slots {
-        units = nbsl_own_one(t, slots, s, units);
-        s = s + 1;
-    }
-    units
-}
-
-pub fn nbsl_own_one(t: i64, slots: i64, s: i64, units: i64) -> i64 {
-    if __mind_load_i64(nbsl_at(t, slots, nbsl_trace(), s)) != 0 - 1 {
-        return units;
-    }
-    __mind_store_i64(nbsl_at(t, slots, nbsl_unit(), s), units + 1);
-    __mind_store_i64(nbsl_at(t, slots, nbsl_weight(), units), __mind_load_i64(nbsl_at(t, slots, nbsl_count(), s)));
-    units + 1
-}
-
-// The places of the units. An offset of 8 bits reaches 16 slots: they go to the 16 units with the most uses, in
-// the order of the uses, then of the number. The others follow in the order of their numbers.
-pub fn nbsl_order(t: i64, slots: i64, units: i64) -> i64 {
-    let mut place: i64 = 0;
-    while place < 16 {
-        place = nbsl_nearest(t, slots, units, place);
-    }
-    let mut u: i64 = 0;
-    while u < units {
-        place = nbsl_rest(t, slots, u, place);
-        u = u + 1;
-    }
-    0
-}
-
-pub fn nbsl_nearest(t: i64, slots: i64, units: i64, place: i64) -> i64 {
-    let mut best: i64 = 0 - 1;
-    let mut most: i64 = 0;
-    let mut u: i64 = 0;
-    while u < units {
-        let v: i64 = nbsl_open(t, slots, u);
-        if v > most {
-            most = v;
-            best = u;
+// The lowest place for the slot d that none of the first `count` slots of the order has which holds a value at the
+// same time.
+pub fn nbsl_lowest(l: i64, order: i64, count: i64, place: i64, taken: i64, d: i64) -> i64 {
+    let mut j: i64 = 0;
+    while j < count {
+        let e: i64 = __mind_load_i64(order + j * 8);
+        if nblv_meet(l, d, e) == 1 {
+            __mind_store_i64(taken + __mind_load_i64(place + e * 8) * 8, d)
         }
-        u = u + 1;
+        j = j + 1;
     }
-    if best < 0 {
-        return 16;
+    let mut p: i64 = 1;
+    while __mind_load_i64(taken + p * 8) == d {
+        p = p + 1;
     }
-    __mind_store_i64(nbsl_at(t, slots, nbsl_place(), best), place + 1);
-    place + 1
-}
-
-// The uses of a unit that has no place yet, or 0.
-pub fn nbsl_open(t: i64, slots: i64, u: i64) -> i64 {
-    if __mind_load_i64(nbsl_at(t, slots, nbsl_place(), u)) != 0 {
-        return 0;
-    }
-    __mind_load_i64(nbsl_at(t, slots, nbsl_weight(), u))
-}
-
-pub fn nbsl_rest(t: i64, slots: i64, u: i64, place: i64) -> i64 {
-    let mine: i64 = nbsl_at(t, slots, nbsl_place(), u);
-    if __mind_load_i64(mine) != 0 {
-        return place;
-    }
-    __mind_store_i64(mine, place + 1);
-    place + 1
+    p
 }
 
 // The new offset of each slot, in its 32 bits.
@@ -380,8 +287,7 @@ pub fn nbsl_write_one(t: i64, slots: i64, slot: i64, p: i64, sign: i64) -> i64 {
     if slot < 0 {
         return 0;
     }
-    let unit: i64 = __mind_load_i64(nbsl_at(t, slots, nbsl_unit(), slot)) - 1;
-    let place: i64 = __mind_load_i64(nbsl_at(t, slots, nbsl_place(), unit));
+    let place: i64 = __mind_load_i64(nbsl_at(t, slots, nbsl_place(), slot));
     __mind_store_i32(p, sign * 8 * place);
     0
 }

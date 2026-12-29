@@ -95,7 +95,7 @@ pub fn slc_join(frame: i64, a: i64, b: i64) -> String {
     let c1: String = slc_jmp(slc_put(slc_je(slc_open(frame), 12), a), 21);
     slc_exit(slc_get(slc_get(slc_put(slc_put(c1, a), b), b), a))
 }
-// `a` is read before anything writes it, then `b` lives: `a` keeps a slot for itself.
+// `a` is read before anything writes it, and never again: `b` takes its place.
 pub fn slc_early(frame: i64, a: i64, b: i64) -> String {
     slc_exit(slc_get(slc_put(slc_get(slc_open(frame), a), b), b))
 }
@@ -103,9 +103,9 @@ pub fn slc_early(frame: i64, a: i64, b: i64) -> String {
 pub fn slc_shared() -> i64 {
     let b1: i64 = slc_row(0, 1, slc_three(64, 3, 5, 8), 64, slc_three(16, 1, 1, 1), 16);
     let b2: i64 = slc_row(b1, 2, slc_two(64, 3, 5), 64, slc_two(16, 1, 2), 16);
-    let b3: i64 = slc_row(b2, 3, slc_loop(64, 3, 5), 64, slc_loop(16, 2, 1), 16);
+    let b3: i64 = slc_row(b2, 3, slc_loop(64, 3, 5), 64, slc_loop(16, 1, 2), 16);
     let b4: i64 = slc_row(b3, 4, slc_join(64, 7, 2), 64, slc_join(16, 1, 2), 16);
-    let b5: i64 = slc_row(b4, 5, slc_early(64, 4, 6), 64, slc_early(16, 2, 1), 16);
+    let b5: i64 = slc_row(b4, 5, slc_early(64, 4, 6), 64, slc_early(16, 1, 1), 16);
     // An argument on the stack, [rbp+16], is no slot: 48 8B 85 id
     let arg: String = slc_exit(slc_put(nb_le(nb_le(slc_open(64), 8751944, 3), 16, 4), 6));
     let same: String = slc_exit(slc_put(nb_le(nb_le(slc_open(16), 8751944, 3), 16, 4), 1));
@@ -292,8 +292,8 @@ pub fn slc_moves(bad: i64) -> i64 {
     let b74: i64 = slc_clean(b73, 74, nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 1089241416, 7), 72057593644026184, 7), 65449027864921928, 7), 26437247213502463, 7), 195, 1), nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 283935048, 7), 72057593912461640, 7), 69952627492292424, 7), 26437247213502463, 7), 195, 1), 16, 0);
     // another store into the slot: the load takes the newer value, rcx
     let b75: i64 = slc_clean(b74, 75, nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 1089241416, 7), 72057593644026184, 7), 72057593644550472, 7), 72057593644026696, 7), 839094405448, 5), nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 15499592, 7), 8396559, 7), 8396559, 7), 70502152964424, 7), 839094405448, 5), 0, 0);
-    // an f64 goes into the slot: the load stays
-    let b76: i64 = slc_clean(b75, 76, nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 1089241416, 7), 72057593644026184, 7), 72057493191200754, 7), 72057493199210751, 7), 214808167794943, 6), nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 283935048, 7), 72057593912461640, 7), 72057561910677490, 7), 72057561918687487, 7), 214808167794943, 6), 16, 0);
+    // an f64 goes into the slot: the load stays, and the store in front of it goes
+    let b76: i64 = slc_clean(b75, 76, nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 1089241416, 7), 72057593644026184, 7), 72057493191200754, 7), 72057493199210751, 7), 214808167794943, 6), nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 283935048, 7), 8396559, 7), 72057561910677490, 7), 72057561918687487, 7), 214808167794943, 6), 16, 0);
     // the same store two times, and a read by an xmm register
     let b77: i64 = slc_clean(b76, 77, nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 1089241416, 7), 72057593644026184, 7), 72057593644026184, 7), 72057493191135218, 7), 214808167794943, 6), nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 283935048, 7), 72057593912461640, 7), 8396559, 7), 72057561910611954, 7), 214808167794943, 6), 16, 0);
     // a place that a jump goes to: je +7 over the store
@@ -322,6 +322,33 @@ pub fn slc_moves(bad: i64) -> i64 {
     slc_row(b92, 93, nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 1089241416, 7), 72057593644026184, 7), 72057593644016456, 7), 38641511150784329, 7), 27946287043172485, 7), 38642336158177413, 7), 12803564, 3), 64, nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 283935048, 7), 72057593912461640, 7), 72057593912451912, 7), 38641511150784329, 7), 27946287043180677, 7), 38642336158185605, 7), 12803564, 3), 16)
 }
 
+// Values that live over jumps (nb_opt_slots_live.mind): slots 3 and 5 of a frame of 64, and their new places.
+pub fn slc_ways(bad: i64) -> i64 {
+    // two loops, one behind the other: the values share
+    let b100: i64 = slc_row(bad, 100, nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 1089241416, 7), 72057593644026184, 7), 72057593644026696, 7), 20547673299059727, 7), 20547673297290633, 7), 4503599624783243, 7), 38642336158184324, 7), 12803564, 3), 64, nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 283935048, 7), 72057593912461640, 7), 72057593912462152, 7), 20547673299059727, 7), 20547673299387785, 7), 4503599626880395, 7), 38642336158184324, 7), 12803564, 3), 16);
+    // b is read at the start of a round and written at its end, and a lives only between the two
+    let b101: i64 = slc_row(b100, 101, nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 1089241416, 7), 72057593375590728, 7), 72057593375591240, 7), 72057593644026184, 7), 72057593644026696, 7), 72057593375590728, 7), 20547673297683471, 7), 3277712521, 4), 64, nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 283935048, 7), 72057593912461640, 7), 72057593912462152, 7), 72057593912461640, 7), 72057593912462152, 7), 72057593912461640, 7), 20547673297683471, 7), 3277712521, 4), 16);
+    // the same with the read of a behind the store of b
+    let b102: i64 = slc_row(b101, 102, nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 1089241416, 7), 72057593375590728, 7), 72057593375591240, 7), 72057593644026184, 7), 72057593375590728, 7), 72057593644026696, 7), 20547673297683471, 7), 3277712521, 4), 64, nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 283935048, 7), 72057593912461640, 7), 72057593912462152, 7), 72057593778243912, 7), 72057593912461640, 7), 72057593778244424, 7), 20547673297683471, 7), 3277712521, 4), 16);
+    // a is written, and b in one arm alone; a is read behind the arms
+    let b103: i64 = slc_row(b102, 103, nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 1089241416, 7), 72057593644026184, 7), 20266198324118543, 7), 20547673297290633, 7), 20547673297290635, 7), 20547673298339211, 7), 3277712521, 4), 64, nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 283935048, 7), 72057593912461640, 7), 20266198324118543, 7), 20547673298863497, 7), 20547673298863499, 7), 20547673299387787, 7), 3277712521, 4), 16);
+    // a is not read on the way behind the return, where b lives
+    let b104: i64 = slc_row(b103, 104, nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 1089241416, 7), 72057593644026184, 7), 20266198323987471, 7), 20547673298339211, 7), 37587117510880393, 7), 37589317551390680, 7), 66579041129332696, 7), 50013, 2), 64, nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 283935048, 7), 72057593912461640, 7), 20266198323987471, 7), 20547673299387787, 7), 37587117510880393, 7), 37589317551390712, 7), 66579041129332728, 7), 50013, 2), 16);
+    // the same behind ud2
+    let b105: i64 = slc_row(b104, 105, nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 1089241416, 7), 72057593644026184, 7), 20266198323790863, 7), 4503599625831819, 7), 72057424479602699, 7), 72057424479734015, 7), 214808167794943, 6), 64, nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 283935048, 7), 72057593912461640, 7), 20266198323790863, 7), 4503599626880395, 7), 72057561918556171, 7), 72057561918687487, 7), 214808167794943, 6), 16);
+    // b is read before anything writes it, on one way: a is written while b holds that value
+    let b106: i64 = slc_row(b105, 106, nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 1089241416, 7), 20266198323659791, 7), 20547673297290633, 7), 20547673298339209, 7), 20547673298339211, 7), 20547673297290635, 7), 3277712521, 4), 64, nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 283935048, 7), 20266198323659791, 7), 20547673298863497, 7), 20547673299387785, 7), 20547673299387787, 7), 20547673298863499, 7), 3277712521, 4), 16);
+    // a jump over the store of b to its read: a, written in front of it, meets b
+    let b107: i64 = slc_row(b106, 107, nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 1089241416, 7), 72057593644026184, 7), 38641236646561769, 7), 39205286111598725, 7), 39205286111598725, 7), 38642336158181509, 7), 12803564, 3), 64, nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 283935048, 7), 72057593912461640, 7), 38641236646561769, 7), 39205286111604869, 7), 39205286111604869, 7), 38642336158185605, 7), 12803564, 3), 16);
+    // under full, a store in an arm: the load behind the arms stays, and both stores
+    let b108: i64 = slc_clean(b107, 108, nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 1089241416, 7), 72057593644026184, 7), 20266198323659791, 7), 20547673298341257, 7), 20547673298339211, 7), 3277712521, 4), nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 283935048, 7), 72057593912461640, 7), 20266198323659791, 7), 20547673299389833, 7), 20547673299387787, 7), 3277712521, 4), 16, 0);
+    // both arms write the slot again: the first store goes
+    let b109: i64 = slc_clean(b108, 109, nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 1089241416, 7), 72057593644026184, 7), 20266198323987471, 7), 65865144548756873, 7), 42090713860538375, 7), 37589317551390696, 7), 66579041129332712, 7), 50013, 2), nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 283935048, 7), 8396559, 7), 20266198323987471, 7), 65865144549805449, 7), 42090713860538375, 7), 37589317551390712, 7), 66579041129332728, 7), 50013, 2), 16, 0);
+    // a store at the end of a round, read by the next round, stays; the one behind the loop goes
+    let b110: i64 = slc_clean(b109, 110, nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 1089241416, 7), 72057593644026184, 7), 72057593644550984, 7), 65449019274953032, 7), 72032872474607615, 7), 72031779292774399, 7), 54990890955505663, 7), nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 283935048, 7), 72057593912461640, 7), 72057593912986440, 7), 69952618902323528, 7), 72032872474607615, 7), 550276956159, 7), 54990890955440128, 7), 16, 0);
+    b110
+}
+
 pub fn main() -> i64 {
-    slc_moves(slc_pairs(slc_framed(slc_products(slc_stops(slc_refused(slc_many(slc_shared())))))))
+    slc_ways(slc_moves(slc_pairs(slc_framed(slc_products(slc_stops(slc_refused(slc_many(slc_shared()))))))))
 }

@@ -7,7 +7,7 @@
 //   a load of what its register holds                      goes
 //   a store of what its slot holds already                 goes
 //   a load of what another register holds                  is a move between the two (3 bytes in place of 4)
-//   a store into a slot that nothing in the function reads goes
+//   a store that no way from there reads                  goes (nblv_back in nb_opt_slots_live.mind)
 // The pass walks the code in order and knows for each register which slot has the same value. It forgets all of
 // them at a place that a jump goes to, behind a jump that is always taken, and behind a call. It forgets one when
 // an instruction writes the register or the slot (nb_opt_moves_regs.mind says which registers an instruction can
@@ -28,11 +28,10 @@ import nb_opt_pack_read;
 import nb_opt_slots;
 
 // Clean the code [from, n) with the table `map` and the columns `t` of the slots, where the slots of a block have
-// the trace -2 already.
+// the mark -2 already.
 pub fn nbmv_clean(base: i64, from: i64, n: i64, map: i64, t: i64, slots: i64) -> i64 {
-    let held: i64 = __mind_alloc(16 * 8 + slots * 8);
-    let reads: i64 = held + 16 * 8;
-    let _z: i64 = nbsl_zero(held, 16 + slots);
+    let held: i64 = __mind_alloc(16 * 8);
+    let _z: i64 = nbsl_zero(held, 16);
     let mut at: i64 = from;
     while at < n {
         let e: i64 = __mind_load_i64(map + at * 8);
@@ -42,8 +41,7 @@ pub fn nbmv_clean(base: i64, from: i64, n: i64, map: i64, t: i64, slots: i64) ->
         let _s: i64 = nbmv_step(base + at, map + at * 8, e, held, nbmv_single(t, slots, nbsl_slot(e)));
         at = at + nbsl_len(e);
     }
-    let _r: i64 = nbmv_count(from, n, map, reads);
-    nbmv_dead(base, from, n, map, t, slots, reads)
+    0
 }
 
 // The slot + 1 when it is a single slot, or 0: no slot, or one of a block.
@@ -156,42 +154,4 @@ pub fn nbmv_nop(p: i64, len: i64) -> i64 {
     __mind_store_i32(q, 8658703);
     __mind_store_i32(q + 4, 0);
     0
-}
-
-// How often the code reads each slot.
-pub fn nbmv_count(from: i64, n: i64, map: i64, reads: i64) -> i64 {
-    let mut at: i64 = from;
-    while at < n {
-        let e: i64 = __mind_load_i64(map + at * 8);
-        if nbsl_use(e) == 2 {
-            let c: i64 = reads + nbsl_slot(e) * 8;
-            __mind_store_i64(c, __mind_load_i64(c) + 1);
-        }
-        at = at + nbsl_len(e);
-    }
-    0
-}
-
-// The stores into single slots that nothing reads go.
-pub fn nbmv_dead(base: i64, from: i64, n: i64, map: i64, t: i64, slots: i64, reads: i64) -> i64 {
-    let mut at: i64 = from;
-    while at < n {
-        let e: i64 = __mind_load_i64(map + at * 8);
-        if nbsl_use(e) == 1 {
-            let s: i64 = nbmv_single(t, slots, nbsl_slot(e));
-            let _d: i64 = nbmv_dead_one(base + at, map + at * 8, e, s, reads);
-        }
-        at = at + nbsl_len(e);
-    }
-    0
-}
-
-pub fn nbmv_dead_one(p: i64, m: i64, e: i64, s: i64, reads: i64) -> i64 {
-    if s == 0 {
-        return 0;
-    }
-    if __mind_load_i64(reads + (s - 1) * 8) > 0 {
-        return 0;
-    }
-    nbmv_gone(p, m, e)
 }
