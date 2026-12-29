@@ -1,0 +1,40 @@
+// DOES NOT FIRE: both functions with a loop can call themselves, `walk` by its own name and `down`
+// through `back`, so a table in their frames would end the room for the stack.
+fn table(n: i64) -> i64 {
+    let t = __mind_alloc(n);
+    for i in 0..n { __mind_store_i8(t + i, (i * 73 + i / 192 * 149) % 251); }
+    return t;
+}
+fn walk(t: i64, n: i64, d: i64) -> i64 {
+    let mut s = d;
+    if d > 0 { s = walk(t, n, d - 1); }
+    for i in 0..n {
+        let k = (i / 3 + d) & 63;
+        let a = (((__mind_load_i8(t + k * 64) & 255) * 9 + 4) ^ 77) * 5 + k * 3 - ((k ^ 21) * 7 + 9);
+        let b = ((((a + 3) * 11) ^ (a / 4)) * 3 + (a & 31) * k - 6) ^ ((k + 5) * 13 + (a / 32));
+        s = s * 31 + (a ^ b * 3);
+    }
+    return s;
+}
+fn back(t: i64, n: i64, d: i64) -> i64 {
+    if d == 0 { return 5; }
+    let s = down(t, n, d - 1);
+    return s ^ d;
+}
+fn down(t: i64, n: i64, d: i64) -> i64 {
+    let mut s = back(t, n, d);
+    for i in 0..n {
+        let k = (i / 3 + d) & 63;
+        let a = (((__mind_load_i8(t + k * 64) & 255) * 9 + 4) ^ 77) * 5 + k * 3 - ((k ^ 21) * 7 + 9);
+        let b = ((((a + 3) * 11) ^ (a / 4)) * 3 + (a & 31) * k - 6) ^ ((k + 5) * 13 + (a / 32));
+        s = s * 31 + (a ^ b * 3);
+    }
+    return s;
+}
+fn main() -> i64 {
+    let t = table(4200);
+    print(walk(t, 40, 3), "\n");
+    print(walk(t, 40, 7000), "\n");
+    print(down(t, 40, 6000), "\n");
+    return 0;
+}

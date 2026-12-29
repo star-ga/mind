@@ -1,0 +1,380 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Columns side by side (rule A), the second reading, first half: is a new tree the old one
+// under other names, and is a head the old head with its tests? It is written apart from
+// the parts that decide and make: it reads the old and the new tree step by step and uses
+// no list and no search of theirs. The second half is nb_opt_side_check2.mind.
+// PART RULE: intrinsics, std and other parts only.
+
+import nb_opt_licm_scan;
+
+// ---- small questions ----
+pub fn nbsv_kind(e: i64, k: i64) -> i64 {
+    if e == 0 {
+        return 0;
+    }
+    if nblc_f(e, 0) == k {
+        return 1;
+    }
+    0
+}
+
+pub fn nbsv_item(l: i64, i: i64) -> i64 {
+    if nbsv_kind(l, 10) == 0 || i < 0 || i >= nblc_f(l, 6) {
+        return 0;
+    }
+    __mind_load_i64(nblc_f(l, 3) + i * 8)
+}
+
+// 1 iff e is the bare name with the text of `leaf`.
+pub fn nbsv_named(buf: i64, e: i64, leaf: i64) -> i64 {
+    if nbsv_kind(e, 2) == 0 || leaf == 0 {
+        return 0;
+    }
+    nblc_hits(buf, e, nblc_f(leaf, 1), nblc_f(leaf, 2))
+}
+
+// A made name begins with a blank.
+pub fn nbsv_made(buf: i64, e: i64) -> i64 {
+    if nbsv_kind(e, 2) == 0 || nblc_f(e, 2) <= nblc_f(e, 1) || nblc_byte(buf, nblc_f(e, 1)) > 32 {
+        return 0;
+    }
+    1
+}
+
+// 1 iff e is a made number (its value stands in the node) with the value v.
+pub fn nbsv_num(e: i64, v: i64) -> i64 {
+    if nbsv_kind(e, 1) == 1 && nblc_f(e, 4) == 1 && nblc_f(e, 3) == v {
+        return 1;
+    }
+    0
+}
+
+pub fn nbsv_op(e: i64, op: i64) -> i64 {
+    if nbsv_kind(e, 3) == 1 && nblc_f(e, 6) == op {
+        return 1;
+    }
+    0
+}
+
+// `name = value` with a bare name as the value.
+pub fn nbsv_moves(buf: i64, s: i64, name: i64, value: i64) -> i64 {
+    if nbsv_kind(s, 21) == 0 {
+        return 0;
+    }
+    nbsv_named(buf, nblc_f(s, 3), name) * nbsv_named(buf, nblc_f(s, 5), value)
+}
+
+// `name = name + by`, `by` a bare name, or the number n when it is 0.
+pub fn nbsv_adds(buf: i64, s: i64, name: i64, by: i64, n: i64) -> i64 {
+    if nbsv_kind(s, 21) == 0 || nbsv_op(nblc_f(s, 5), 1) == 0 {
+        return 0;
+    }
+    let v: i64 = nblc_f(s, 5);
+    let right: i64 = if by == 0 { nbsv_num(nblc_f(v, 4), n) } else { nbsv_named(buf, nblc_f(v, 4), by) };
+    nbsv_named(buf, nblc_f(s, 3), name) * nbsv_named(buf, nblc_f(v, 3), name) * right
+}
+
+pub fn nbsv_puts(buf: i64, s: i64, name: i64, v: i64) -> i64 {
+    if nbsv_kind(s, 21) == 0 {
+        return 0;
+    }
+    nbsv_named(buf, nblc_f(s, 3), name) * nbsv_num(nblc_f(s, 5), v)
+}
+
+// `if` with no else and this many statements: its block, else 0.
+pub fn nbsv_then(s: i64, n: i64) -> i64 {
+    if nbsv_kind(s, 16) == 0 || nblc_f(s, 5) != 0 || nblc_f(nblc_f(s, 4), 6) != n {
+        return 0;
+    }
+    nblc_f(s, 4)
+}
+
+// ---- pairs of names: [count, old, new, old, new ..], room for 200 ----
+pub fn nbsv_pairs() -> i64 {
+    let m: i64 = __mind_alloc(8 + 200 * 16);
+    __mind_store_i64(m, 0);
+    m
+}
+
+pub fn nbsv_old(m: i64, i: i64) -> i64 {
+    __mind_load_i64(m + 8 + i * 16)
+}
+
+pub fn nbsv_new(m: i64, i: i64) -> i64 {
+    __mind_load_i64(m + 16 + i * 16)
+}
+
+// The new name of `leaf`, or 0.
+pub fn nbsv_to(buf: i64, m: i64, leaf: i64) -> i64 {
+    let mut i: i64 = 0;
+    let mut hit: i64 = 0;
+    while i < __mind_load_i64(m) {
+        if nbsv_named(buf, nbsv_old(m, i), leaf) == 1 {
+            hit = nbsv_new(m, i);
+        }
+        i = i + 1;
+    }
+    hit
+}
+
+// One old name has one new name everywhere.
+pub fn nbsv_pair(buf: i64, m: i64, o: i64, n: i64) -> i64 {
+    let to: i64 = nbsv_to(buf, m, o);
+    if to != 0 {
+        return nbsv_named(buf, to, n);
+    }
+    let c: i64 = __mind_load_i64(m);
+    if c >= 200 {
+        return 0;
+    }
+    __mind_store_i64(m + 8 + c * 16, o);
+    __mind_store_i64(m + 16 + c * 16, n);
+    __mind_store_i64(m, c + 1);
+    1
+}
+
+// ---- the same tree under other names. `p` != 0: a head, each load stands in a test ----
+pub fn nbsv_mem(buf: i64, callee: i64, store: i64) -> i64 {
+    let lo: i64 = nblc_f(callee, 1);
+    let n: i64 = nblc_f(callee, 2) - lo;
+    // __mind_l and __mind_s
+    let word: i64 = __mind_load_i64(buf + lo);
+    if n >= 14 && word == 7809070704261685087 {
+        return 1;
+    }
+    if store == 1 && n >= 15 && word == 8313473862527180639 {
+        return 1;
+    }
+    0
+}
+
+pub fn nbsv_words(o: i64, n: i64, from: i64, to: i64) -> i64 {
+    if from > to {
+        return 1;
+    }
+    if nblc_f(o, from) != nblc_f(n, from) {
+        return 0;
+    }
+    nbsv_words(o, n, from + 1, to)
+}
+
+pub fn nbsv_same_all(buf: i64, m: i64, oa: i64, na: i64, n: i64, p: i64) -> i64 {
+    let mut ok: i64 = 1;
+    let mut i: i64 = 0;
+    while i < n && ok == 1 {
+        ok = nbsv_same(buf, m, __mind_load_i64(oa + i * 8), __mind_load_i64(na + i * 8), p);
+        i = i + 1;
+    }
+    ok
+}
+
+pub fn nbsv_same(buf: i64, m: i64, o: i64, n: i64, p: i64) -> i64 {
+    if o == 0 || n == 0 {
+        return if o == n { 1 } else { 0 };
+    }
+    let k: i64 = nblc_f(o, 0);
+    if k == 4 && p != 0 {
+        return nbsv_tested(buf, m, o, n, p);
+    }
+    if k != nblc_f(n, 0) || nblc_f(o, 6) != nblc_f(n, 6) || nblc_f(o, 7) != nblc_f(n, 7) && k != 6 && k != 21 && k != 10 {
+        return 0;
+    }
+    if k == 2 {
+        return nbsv_pair(buf, m, o, n);
+    }
+    if k == 1 || k == 24 {
+        return nbsv_words(o, n, 1, 5);
+    }
+    if k == 10 {
+        return nbsv_same_all(buf, m, nblc_f(o, 3), nblc_f(n, 3), nblc_f(o, 6), p);
+    }
+    if k == 4 {
+        if nbsv_words(nblc_f(o, 3), nblc_f(n, 3), 0, 2) == 0 || nbsv_mem(buf, nblc_f(o, 3), 1) == 0 {
+            return 0;
+        }
+        return nbsv_same_all(buf, m, nblc_f(o, 4), nblc_f(n, 4), nblc_f(o, 6), p);
+    }
+    if k == 25 {
+        return nbsv_words(o, n, 4, 6) * nbsv_same(buf, m, nblc_f(o, 3), nblc_f(n, 3), p);
+    }
+    if k == 6 && nblc_f(o, 4) != nblc_f(n, 4) {
+        return 0;
+    }
+    let a: i64 = nbsv_same(buf, m, nblc_f(o, 3), nblc_f(n, 3), p);
+    if k == 12 || k == 14 || k == 15 {
+        return a;
+    }
+    if k == 6 || k == 21 {
+        return a * nbsv_same(buf, m, nblc_f(o, 5), nblc_f(n, 5), p);
+    }
+    if k == 3 {
+        return a * nbsv_same(buf, m, nblc_f(o, 4), nblc_f(n, 4), p);
+    }
+    if k == 16 {
+        return a * nbsv_same(buf, m, nblc_f(o, 4), nblc_f(n, 4), p) * nbsv_same(buf, m, nblc_f(o, 5), nblc_f(n, 5), p);
+    }
+    0
+}
+
+// A load of a head: `if d >= 0 & d <= last { load } else { p = over; 0 }`.
+pub fn nbsv_tested(buf: i64, m: i64, o: i64, n: i64, p: i64) -> i64 {
+    let c: i64 = nblc_f(n, 3);
+    let no: i64 = nblc_f(n, 5);
+    if nbsv_kind(n, 16) == 0 || nbsv_op(c, 11) == 0 || nbsv_kind(no, 10) == 0 {
+        return 0;
+    }
+    if nblc_f(nblc_f(n, 4), 6) != 1 || nblc_f(no, 6) != 2 || nbsv_num(nbsv_item(no, 1), 0) == 0 {
+        return 0;
+    }
+    let over: i64 = nbsv_item(no, 0);
+    if nbsv_kind(over, 21) == 0 || nbsv_named(buf, nblc_f(over, 3), p) == 0 || nbsv_num(nblc_f(over, 5), nbsv_limit() + 1) == 0 {
+        return 0;
+    }
+    let low: i64 = nblc_f(c, 3);
+    let high: i64 = nblc_f(c, 4);
+    if nbsv_op(low, 9) == 0 || nbsv_num(nblc_f(low, 4), 0) == 0 || nbsv_op(high, 8) == 0 {
+        return 0;
+    }
+    if nbsv_same(buf, nbsv_pairs(), nblc_f(low, 3), nblc_f(high, 3), 0) == 0 {
+        return 0;
+    }
+    let l: i64 = nbsv_item(nblc_f(n, 4), 0);
+    if nbsv_kind(l, 4) == 0 || nbsv_words(nblc_f(o, 3), nblc_f(l, 3), 0, 2) == 0 || nbsv_mem(buf, nblc_f(o, 3), 0) == 0 {
+        return 0;
+    }
+    nbsv_same_all(buf, m, nblc_f(o, 4), nblc_f(l, 4), nblc_f(o, 6), p)
+}
+
+pub fn nbsv_limit() -> i64 {
+    1024
+}
+
+// ---- a head. The answer is the block of the statements behind it, and its place there:
+// word 0 the block, word 1 the place; 0 = this is not the old head ----
+pub fn nbsv_place(b: i64, i: i64) -> i64 {
+    let r: i64 = __mind_alloc(16);
+    __mind_store_i64(r, b);
+    __mind_store_i64(r + 8, i);
+    r
+}
+
+pub fn nbsv_ends(buf: i64, s: i64) -> i64 {
+    // A search for a name that is no name counts nothing but the kinds that it knows.
+    if nbsv_holds(s) == 1 {
+        return 1;
+    }
+    0
+}
+
+// 1 iff a call or a loop stands under e (or a kind that is not known).
+pub fn nbsv_holds(e: i64) -> i64 {
+    if e == 0 {
+        return 0;
+    }
+    let k: i64 = nblc_f(e, 0);
+    if nblc_leaf(k) == 1 || k == 2 {
+        return 0;
+    }
+    if k == 10 {
+        let mut t: i64 = 0;
+        let mut i: i64 = 0;
+        while i < nblc_f(e, 6) {
+            t = t | nbsv_holds(nbsv_item(e, i));
+            i = i + 1;
+        }
+        return t;
+    }
+    if k == 6 || k == 21 {
+        return nbsv_holds(nblc_f(e, 5));
+    }
+    if k == 12 || k == 14 || k == 15 || k == 25 {
+        return nbsv_holds(nblc_f(e, 3));
+    }
+    if k == 3 {
+        return nbsv_holds(nblc_f(e, 3)) | nbsv_holds(nblc_f(e, 4));
+    }
+    if k == 16 {
+        return nbsv_holds(nblc_f(e, 3)) | nbsv_holds(nblc_f(e, 4)) | nbsv_holds(nblc_f(e, 5));
+    }
+    1
+}
+
+// Old statements oa[i..n) against block b from place j.
+pub fn nbsv_head(buf: i64, m: i64, oa: i64, n: i64, i: i64, b: i64, j: i64, p: i64) -> i64 {
+    if i >= n {
+        return nbsv_place(b, j);
+    }
+    let o: i64 = __mind_load_i64(oa + i * 8);
+    if nbsv_head_one(buf, m, o, nbsv_item(b, j), p) == 0 {
+        return 0;
+    }
+    if nbsv_ends(buf, o) == 0 {
+        return nbsv_head(buf, m, oa, n, i + 1, b, j + 1, p);
+    }
+    if j + 1 == nblc_f(b, 6) {
+        // Nothing stands behind it, so nothing may be left.
+        return if i + 1 == n { nbsv_place(b, j + 1) } else { 0 };
+    }
+    let rest: i64 = nbsv_item(b, j + 1);
+    let c: i64 = nblc_f(rest, 3);
+    if j + 2 != nblc_f(b, 6) || nbsv_kind(rest, 16) == 0 || nblc_f(rest, 5) != 0 || nbsv_op(c, 8) == 0 {
+        return 0;
+    }
+    if nbsv_named(buf, nblc_f(c, 3), p) == 0 || nbsv_num(nblc_f(c, 4), nbsv_limit()) == 0 {
+        return 0;
+    }
+    nbsv_head(buf, m, oa, n, i + 1, nblc_f(rest, 4), 0, p)
+}
+
+// A block of the head against its copy, to the last statement.
+pub fn nbsv_head_block(buf: i64, m: i64, o: i64, n: i64, from: i64, p: i64) -> i64 {
+    if o == 0 || n == 0 {
+        return if o == n { 1 } else { 0 };
+    }
+    if nbsv_kind(o, 16) == 1 {
+        return nbsv_head_one(buf, m, o, n, p);
+    }
+    if nbsv_kind(o, 10) * nbsv_kind(n, 10) == 0 {
+        return 0;
+    }
+    let r: i64 = nbsv_head(buf, m, nblc_f(o, 3), nblc_f(o, 6), 0, n, from, p);
+    if r == 0 {
+        return 0;
+    }
+    if __mind_load_i64(r + 8) == nblc_f(__mind_load_i64(r), 6) {
+        return 1;
+    }
+    0
+}
+
+pub fn nbsv_head_one(buf: i64, m: i64, o: i64, n: i64, p: i64) -> i64 {
+    if o == 0 || n == 0 {
+        return 0;
+    }
+    let k: i64 = nblc_f(o, 0);
+    if k == 22 || k == 23 {
+        return nbsv_kind(n, k);
+    }
+    if k == 10 {
+        return nbsv_head_block(buf, m, o, n, 0, p);
+    }
+    if k == 16 && nbsv_kind(n, 16) == 1 {
+        return nbsv_same(buf, m, nblc_f(o, 3), nblc_f(n, 3), p) * nbsv_head_block(buf, m, nblc_f(o, 4), nblc_f(n, 4), 0, p) * nbsv_head_block(buf, m, nblc_f(o, 5), nblc_f(n, 5), 0, p);
+    }
+    if k != 20 {
+        return nbsv_same(buf, m, o, n, p);
+    }
+    let b: i64 = nblc_f(n, 4);
+    let stop: i64 = nbsv_then(nbsv_item(b, 1), 1);
+    if nbsv_kind(n, 20) == 0 || nblc_f(n, 5) != nblc_f(o, 5) || nbsv_adds(buf, nbsv_item(b, 0), p, 0, 1) == 0 || stop == 0 {
+        return 0;
+    }
+    let c: i64 = nblc_f(nbsv_item(b, 1), 3);
+    if nbsv_op(c, 6) == 0 || nbsv_named(buf, nblc_f(c, 3), p) == 0 || nbsv_num(nblc_f(c, 4), nbsv_limit()) == 0 || nbsv_kind(nbsv_item(stop, 0), 22) == 0 {
+        return 0;
+    }
+    nbsv_same(buf, m, nblc_f(o, 3), nblc_f(n, 3), p) * nbsv_head_block(buf, m, nblc_f(o, 4), b, 2, p)
+}

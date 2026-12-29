@@ -48,6 +48,7 @@ pub fn nbhd_clear(ic: i64) -> i64 {
     __mind_store_i64(ic + 24, 0);
     __mind_store_i64(ic + 32, 0);
     __mind_store_i64(ic + 40, 0);
+    __mind_store_i64(ic + 64, 0);
     0
 }
 pub fn nbhd_is_rex(b: i64) -> i64 {
@@ -140,6 +141,8 @@ pub fn nbhd_one_rest(code: i64, q: i64, op: i64, ic: i64) -> i64 {
         if __mind_load_i64(ic + 16) != 0 {
             return 0;
         }
+        // It reads no memory: its number is a value and no part of an address.
+        __mind_store_i64(ic + 64, 0);
         return e;
     }
     if op == 144 {
@@ -302,6 +305,13 @@ pub fn nbhd_sse(code: i64, q: i64, op: i64, ic: i64) -> i64 {
     }
     if op == 110 {
         return nbhd_modrm(code, q, 2, 1, 0, ic);
+    }
+    if op == 230 {
+        // cvttpd2dq xmm, xmm (66): the kernel of nb_opt_cols_kernel.mind
+        if __mind_load_i64(ic + 48) != 102 {
+            return 0;
+        }
+        return nbhd_modrm(code, q, 2, 2, 0, ic);
     }
     if op == 239 {
         // pxor xmm, xmm

@@ -34,6 +34,34 @@ pub fn nbh_rm(code: String, pfx: i64, w: i64, op: i64, reg: i64, base: i64) -> S
     }
     nb_push(c, m)
 }
+// The same with [base + far]: the number of the address in one signed byte or in four.
+pub fn nbh_rd(code: String, pfx: i64, w: i64, op: i64, reg: i64, base: i64, far: i64) -> String {
+    if far == 0 {
+        return nbh_rm(code, pfx, w, op, reg, base);
+    }
+    let short: i64 = nbh_short(far);
+    let m: i64 = 128 - short * 64 + (reg & 7) * 8 + (base & 7);
+    let c1: String = nb_push(nbh_head(code, pfx, w, op, reg, base), m);
+    let c2: String = if (base & 7) == 4 {
+        nb_push(c1, 36)
+    } else {
+        c1
+    };
+    if short == 1 {
+        return nb_push(c2, far & 255);
+    }
+    nb_i32le_signed(c2, far)
+}
+// 1 when one signed byte holds the number.
+pub fn nbh_short(far: i64) -> i64 {
+    if far > 127 {
+        return 0;
+    }
+    if far < 0 - 128 {
+        return 0;
+    }
+    1
+}
 pub fn nbh_head(code: String, pfx: i64, w: i64, op: i64, reg: i64, rm: i64) -> String {
     let c0: String = if pfx == 0 {
         code

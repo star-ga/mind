@@ -1,0 +1,37 @@
+// args: 0 1 2 3
+// The assert stands in a small function that is written in place in two loops: the place in the message is that of the function.
+fn arg() -> i64 {
+    return (__mind_load_i8(__mind_argv(1)) & 255) - 48;
+}
+fn put(at: i64, size: i64, i: i64, v: i64) {
+    assert (i as u64) <= ((size - 1) as u64), "outside of the block";
+    __mind_store_i8(at + i, v);
+}
+fn run(at: i64, size: i64, w: i64, n: i64, y: i64) -> i64 {
+    let mut s = 0;
+    for x in 0..n {
+        put(at, size, y * w + x, x * 7 + y);
+        s = s * 3 + x;
+    }
+    for x in 0..n {
+        put(at, size, (n - 1 - x) * w + y, x);
+        s = s ^ x;
+    }
+    return s;
+}
+fn sum(at: i64, n: i64) -> i64 {
+    let mut s = 7;
+    for i in 0..n { s = (s ^ (__mind_load_i8(at + i) & 255)) * 1099511628211; }
+    return s;
+}
+fn main() -> i64 {
+    let at = __mind_alloc(900);
+    for i in 0..900 { __mind_store_i8(at + i, 0); }
+    let k = arg();
+    for y in 0..20 { print(run(at, 600, 30, 20, y), " "); }
+    print(sum(at, 900), "\n");
+    if k == 1 { print(run(at, 599, 30, 20, 29), "\n"); }
+    if k == 2 { print(run(at, 600, 30, 21, 0), "\n"); }
+    if k == 3 { print(run(at, 600, 30, 20, 0 - 1), "\n"); }
+    return 0;
+}

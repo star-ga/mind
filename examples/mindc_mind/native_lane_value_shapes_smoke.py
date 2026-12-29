@@ -122,7 +122,7 @@ EXIT_CASES += [(n, (FIXTURES / f"{n}.mind").read_text(), 42) for n in ("loop_cop
 # without it must refuse the fixture), pending_seed (no seed carries the mark yet: left out of the default
 # run), encoder_table + parts (the emitter's byte table, checked through the compiled parts; see below).
 from _value_shape_data import BANK_ACC8, BANK_CANARY, BANK_FORMS, BANK_FORMS_ASM, EPI_FORMS, EPI_FORMS_ASM  # noqa: E402
-NATIVE_ONLY_CASES = ast.literal_eval((HERE / "testdata/native_libc_rows/ROWS.txt").read_text()) + ast.literal_eval((HERE / "testdata/guard_run_rows/ROWS.txt").read_text()) + ast.literal_eval((HERE / "testdata/native_list_rows/ROWS.txt").read_text()) + ast.literal_eval((HERE / "testdata/native_small_forms/ROWS.txt").read_text()) + ast.literal_eval((HERE / "testdata/native_record_rows/ROWS.txt").read_text()) + ast.literal_eval((HERE / "testdata/native_lsra/ROWS.txt").read_text()) + ast.literal_eval((HERE / "testdata/native_sum_rows/ROWS.txt").read_text()) + extern_key_rows(capture_bundle(REPO)) + [
+NATIVE_ONLY_CASES = ast.literal_eval((HERE / "testdata/native_libc_rows/ROWS.txt").read_text()) + ast.literal_eval((HERE / "testdata/guard_run_rows/ROWS.txt").read_text()) + ast.literal_eval((HERE / "testdata/native_cols/ROWS.txt").read_text()) + ast.literal_eval((HERE / "testdata/native_list_rows/ROWS.txt").read_text()) + ast.literal_eval((HERE / "testdata/native_small_forms/ROWS.txt").read_text()) + ast.literal_eval((HERE / "testdata/native_record_rows/ROWS.txt").read_text()) + ast.literal_eval((HERE / "testdata/native_lsra/ROWS.txt").read_text()) + ast.literal_eval((HERE / "testdata/native_sum_rows/ROWS.txt").read_text()) + extern_key_rows(capture_bundle(REPO)) + [
     {"id": "e1_direct_feed_control", "family": "control", "fixture": "fn main() -> i64 { 7 }",
      "direct_feed": True, "front_door": True, "expect_exit": 7,
      "objdump_required": ["syscall"], "readelf_required": ["LOAD"]},
@@ -233,6 +233,10 @@ NATIVE_ONLY_CASES = ast.literal_eval((HERE / "testdata/native_libc_rows/ROWS.txt
       for tag, pre in (("off", ""), ("on", LICM_DIRECTIVE))],
     {"id": "e1_part_dispatch_check", "family": "parts", "compiler_driver": True, "expect_exit": 0,
      "fixture": "testdata/compiler_parts/part_dispatch_check_driver.mind", "mlir_expect": "skip"},
+    {"id": "pack_check", "family": "parts", "compiler_driver": True, "expect_exit": 0,
+     "fixture": "testdata/compiler_parts/pack_check_driver.mind", "mlir_expect": "skip"},
+    {"id": "slots_check", "family": "parts", "compiler_driver": True, "expect_exit": 0,
+     "fixture": "testdata/compiler_parts/slots_check_driver.mind", "mlir_expect": "skip"},
     *[{"id": f"gs_{n}{'_westmere' if w else ''}", "family": "avx2_groupsum", "direct_feed": True,
        "fixture": f"{GROUP_SUM}{n}.mind", "expect_stdout": _gs_hex(n), "runner_prefix": GS_WESTMERE if w else [],
        "objdump_required": ["vpaddq", "vpsubq", "%ymm", "cpuid", "vzeroupper"]}

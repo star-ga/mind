@@ -7,7 +7,7 @@ number with two rows, a use without a row and a row without a use are red. A new
 - `kind`: the kind of a call that a part gives (`nb*_id`, `nb*_kind`). The next free one is 122.
 - `cell`: a word of the cell of a function (`nbwm_cell`), by its offset. The owner writes it. The next free one is +192.
 - `home`: a word of the context of the HOME lowering (`hm_new_ctx`), which stands in word +96 of the cell.
-- `plan`: a word of the record of the register homes (`nbh_new`), which stands in word +88 of the HOME context. The next free one is +264.
+- `plan`: a word of the record of the register homes (`nbh_new`), which stands in word +88 of the HOME context. The next free one is +272.
 - `flag`: a bit of the flags word of a compile (`uses_argv`). None is free.
 - `pass`: a bit of `nbo_pass_mask`. This mask is no flags word: bit 3 there is the level, 8 here is the loop fill rule.
 - `literal`: child word 0 of an array literal.
@@ -61,7 +61,6 @@ number with two rows, a use without a row and a row without a use are red. A new
 | home | 32 | main.mind | their count |
 | home | 40 | main.mind | their room |
 | home | 48 | main.mind | loop depth |
-| home | 56 | main.mind | scope depth |
 | home | 64 | main.mind, nb_walk_writes.mind | values |
 | home | 72 | main.mind | room for jumps |
 | home | 80 | main.mind | room for lets |
@@ -98,8 +97,9 @@ number with two rows, a use without a row and a row without a use are red. A new
 | plan | 224 | nb_opt_home_facts.mind | their count |
 | plan | 232 | nb_opt_home.mind | where the frame is made |
 | plan | 240 | nb_opt_home.mind | the frame of the last run |
-| plan | 248 | nb_opt_home_image2.mind | the registers that each operation touches |
-| plan | 256 | nb_opt_home.mind | how often each value is read |
+| plan | 248 | nb_opt_home.mind | how often each value is read |
+| plan | 256 | nb_opt_home_image2.mind | the registers that each operation touches, and the numbers of its addresses |
+| plan | 264 | nb_opt_home.mind | where the jump back of each loop comes to |
 | flag | 0 | main.mind | argv is read |
 | flag | 1-2 | nb_part_dispatch.mind | start guards: ymm, rdtscp |
 | flag | 3 | nb_opt_level.mind | the level full |

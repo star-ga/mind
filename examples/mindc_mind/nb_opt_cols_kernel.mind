@@ -1,0 +1,241 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Neighbour columns on their colour tables, part 1: the machine code of the kernel `%cols`
+// (x86-64, SSE2 only), which draws the columns that wait. nb_opt_cols.mind has the rule.
+//
+// `%cols(B, D, W, n)`: B the block of the group (a multiple of 16), D the address of the cell in
+// row 0 of the first column, W the bytes from one row to the next, n = 0 to 16 columns.
+//   B +   0  the position of each column, f64      B + 128  its step, f64
+//   B + 256  its next row                          B + 384  the row behind its last one
+//   B + 512  words of the kernel                   B + 576  the tables, 288 bytes for each column
+// A cell of column c is the entry (position as i64) & 63 of table c, 3 bytes; then the position
+// gets its step, one addition for each row, in the order of the rows. With 16 columns and 4 or
+// more rows that all of them have, each column runs alone to the first common row, the common
+// rows go side by side (16 cells, 48 bytes, no gap), and each column runs alone to its end.
+// Else column after column. Nothing but the cells of the n columns is written.
+//
+// `%cola(B, D, W, n)` draws the same columns one after the other, in 124 bytes. It stands where a
+// head has run too long, and leaves B + 0 .. B + 511 as they are.
+//
+// The words below are the assembled text of testdata/native_cols/kernel.s, filled up with nop;
+// the row `cols_kernels` compares the emitter with it. Registers written: rax, rcx, rdx,
+// rsi, rdi, r8 to r11, xmm0 to xmm8 and the flags. No call, no push.
+// PART RULE: std and nb_emit_core only.
+
+import std.string;
+import nb_emit_core;
+
+pub fn nbck_kind() -> i64 {
+    231
+}
+
+pub fn nbck_kind_alone() -> i64 {
+    232
+}
+
+// The bytes of the block of a group, with room to start at a multiple of 16.
+pub fn nbck_bytes() -> i64 {
+    5192
+}
+
+// The kind of the callee name [lo, hi) when it is `%cols` or `%cola`, else 0: no name of a source
+// begins with `%`.
+pub fn nbck_named(buf: i64, lo: i64, hi: i64) -> i64 {
+    if hi - lo != 5 {
+        return 0;
+    }
+    let w: i64 = __mind_load_i64(buf + lo) & 1099511627775;
+    if w == 495740478245 {
+        return nbck_kind();
+    }
+    if w == 418431066917 {
+        return nbck_kind_alone();
+    }
+    0
+}
+
+pub fn nbck_is_kind(kind: i64) -> i64 {
+    if kind < nbck_kind() {
+        return 0;
+    }
+    if kind > nbck_kind_alone() {
+        return 0;
+    }
+    1
+}
+
+// mov REG, [slot of argument i]: the REX byte, 8B, modrm, disp32
+fn nbck_arg(code: String, op: i64, ids: i64, i: i64) -> String {
+    nb_i32le_signed(nb_le(code, op, 3), nb_slot_disp(__mind_load_i64(ids + i * 8)))
+}
+
+// rdi = B, rdx = D, rcx = W, r11 = n, then the kernel.
+pub fn nbck_emit(code: String, kind: i64, ids: i64) -> String {
+    let a: String = nbck_arg(nbck_arg(code, 12421960, ids, 0), 9800520, ids, 1);
+    let b: String = nbck_arg(nbck_arg(a, 9276232, ids, 2), 10324812, ids, 3);
+    if kind == nbck_kind_alone() {
+        return nbck_a1(b);
+    }
+    nbck_w4(nbck_w3(nbck_w2(nbck_w1(b))))
+}
+
+fn nbck_w1(code: String) -> String {
+    let c1: String = nb_le(code, 5188146779330677064, 8);
+    let c2: String = nb_le(c1, 0 - 8553461592249299063, 8);
+    let c3: String = nb_le(c2, 0 - 8662876193386524513, 8);
+    let c4: String = nb_le(c3, 4294967848, 8);
+    let c5: String = nb_le(c4, 0 - 8409250243899849911, 8);
+    let c6: String = nb_le(c5, 0 - 8103299541639298937, 8);
+    let c7: String = nb_le(c6, 17282948399488, 8);
+    let c8: String = nb_le(c7, 282332167359488, 8);
+    let c9: String = nb_le(c8, 0 - 4445317480545956608, 8);
+    let c10: String = nb_le(c9, 1652615842636, 8);
+    let c11: String = nb_le(c10, 0 - 15116020129056435, 8);
+    let c12: String = nb_le(c11, 151019611286828488, 8);
+    let c13: String = nb_le(c12, 598750809292800, 8);
+    let c14: String = nb_le(c13, 358461998149225728, 8);
+    let c15: String = nb_le(c14, 607513582504828, 8);
+    let c16: String = nb_le(c15, 5257443491071393792, 8);
+    let c17: String = nb_le(c16, 0 - 8282401189676402885, 8);
+    let c18: String = nb_le(c17, 0 - 611210490881769317, 8);
+    let c19: String = nb_le(c18, 0 - 604455091440713472, 8);
+    let c20: String = nb_le(c19, 2936209827329737088, 8);
+    let c21: String = nb_le(c20, 0 - 6970429504170754046, 8);
+    let c22: String = nb_le(c21, 5609665774672151064, 8);
+    let c23: String = nb_le(c22, 0 - 608960888422087895, 8);
+    let c24: String = nb_le(c23, 616864815326953728, 8);
+    let c25: String = nb_le(c24, 5530894297622118402, 8);
+    let c26: String = nb_le(c25, 0 - 8266357116004956413, 8);
+    let c27: String = nb_le(c26, 0 - 2996779680909199852, 8);
+    nb_le(c27, 1699138325572485408, 8)
+}
+
+fn nbck_w2(code: String) -> String {
+    let c1: String = nb_le(code, 292751507835585088, 8);
+    let c2: String = nb_le(c1, 36300977955926775, 8);
+    let c3: String = nb_le(c2, 1149192150411509760, 8);
+    let c4: String = nb_le(c3, 327427140519969112, 8);
+    let c5: String = nb_le(c4, 0 - 8642151769255090558, 8);
+    let c6: String = nb_le(c5, 0 - 3747195232995245502, 8);
+    let c7: String = nb_le(c6, 5257675561306873973, 8);
+    let c8: String = nb_le(c7, 581329113106175, 8);
+    let c9: String = nb_le(c8, 5260204362177449728, 8);
+    let c10: String = nb_le(c9, 1080863910605143939, 8);
+    let c11: String = nb_le(c10, 0 - 8662876193386509435, 8);
+    let c12: String = nb_le(c11, 4294967848, 8);
+    let c13: String = nb_le(c12, 5188146779464371016, 8);
+    let c14: String = nb_le(c13, 0 - 8409346404172392565, 8);
+    let c15: String = nb_le(c14, 0 - 3780405749805342577, 8);
+    let c16: String = nb_le(c15, 5247167521044506953, 8);
+    let c17: String = nb_le(c16, 1132655306317272835, 8);
+    let c18: String = nb_le(c17, 56168041678897152, 8);
+    let c19: String = nb_le(c18, 5329018163264749569, 8);
+    let c20: String = nb_le(c19, 69269232566200, 8);
+    let c21: String = nb_le(c20, 1157255809777755648, 8);
+    let c22: String = nb_le(c21, 7358977517612830799, 8);
+    let c23: String = nb_le(c22, 7426452717106565135, 8);
+    let c24: String = nb_le(c23, 1109662796134442560, 8);
+    let c25: String = nb_le(c24, 8106215512618333968, 8);
+    let c26: String = nb_le(c25, 6345403378667832422, 8);
+    let c27: String = nb_le(c26, 1102368158984994951, 8);
+    nb_le(c27, 5244030274404925566, 8)
+}
+
+fn nbck_w3(code: String) -> String {
+    let c1: String = nb_le(code, 4663350468936788161, 8);
+    let c2: String = nb_le(c1, 6955691475359236098, 8);
+    let c3: String = nb_le(c2, 0 - 8555701807429451773, 8);
+    let c4: String = nb_le(c3, 7404452215620240210, 8);
+    let c5: String = nb_le(c4, 7349874594293962767, 8);
+    let c6: String = nb_le(c5, 0 - 8520773881454260404, 8);
+    let c7: String = nb_le(c6, 0 - 8319480978502235962, 8);
+    let c8: String = nb_le(c7, 0 - 7743020367542452041, 8);
+    let c9: String = nb_le(c8, 5370898797407084679, 8);
+    let c10: String = nb_le(c9, 1100116399210710022, 8);
+    let c11: String = nb_le(c10, 45202400745013990, 8);
+    let c12: String = nb_le(c11, 5530558946582331392, 8);
+    let c13: String = nb_le(c12, 2371357722123288609, 8);
+    let c14: String = nb_le(c13, 7424782928708, 8);
+    let c15: String = nb_le(c14, 8660928727876, 8);
+    let c16: String = nb_le(c15, 1104095784016185668, 8);
+    let c17: String = nb_le(c16, 6345403391552734310, 8);
+    let c18: String = nb_le(c17, 1102368158985007263, 8);
+    let c19: String = nb_le(c18, 5244030274404925566, 8);
+    let c20: String = nb_le(c19, 51664450509400257, 8);
+    let c21: String = nb_le(c20, 2344005456931848201, 8);
+    let c22: String = nb_le(c21, 4905064897571717130, 8);
+    let c23: String = nb_le(c22, 0 - 4258699611187359095, 8);
+    let c24: String = nb_le(c23, 827441287014, 8);
+    let c25: String = nb_le(c24, 0 - 4602312954563572634, 8);
+    let c26: String = nb_le(c25, 0 - 8411562019973970295, 8);
+    let c27: String = nb_le(c26, 0 - 8411598203832453236, 8);
+    nb_le(c27, 0 - 8555713391889447020, 8)
+}
+
+fn nbck_w4(code: String) -> String {
+    let c1: String = nb_le(code, 4928656883507796042, 8);
+    let c2: String = nb_le(c1, 0 - 3409409569724176881, 8);
+    let c3: String = nb_le(c2, 0 - 4576203350558638080, 8);
+    let c4: String = nb_le(c3, 0 - 1674977568853319348, 8);
+    let c5: String = nb_le(c4, 3800700522546208, 8);
+    let c6: String = nb_le(c5, 4117153847133184, 8);
+    let c7: String = nb_le(c6, 5947359679809668096, 8);
+    let c8: String = nb_le(c7, 1109793049594324513, 8);
+    let c9: String = nb_le(c8, 5505087594521737048, 8);
+    let c10: String = nb_le(c9, 0 - 4140567133136323057, 8);
+    let c11: String = nb_le(c10, 0 - 5220644743303085752, 8);
+    let c12: String = nb_le(c11, 0 - 8677157457862062144, 8);
+    let c13: String = nb_le(c12, 2615053458792780000, 8);
+    let c14: String = nb_le(c13, 0 - 1869200114798393020, 8);
+    let c15: String = nb_le(c14, 264704606824135, 8);
+    let c16: String = nb_le(c15, 2399504349136709120, 8);
+    let c17: String = nb_le(c16, 4909179510681143744, 8);
+    let c18: String = nb_le(c17, 4899916471900540043, 8);
+    let c19: String = nb_le(c18, 4899916476729234571, 8);
+    let c20: String = nb_le(c19, 3265823606661859977, 8);
+    let c21: String = nb_le(c20, 3409937693795860801, 8);
+    let c22: String = nb_le(c21, 0 - 8858637644699401912, 8);
+    let c23: String = nb_le(c22, 509205167925624404, 8);
+    let c24: String = nb_le(c23, 1229313443527462758, 8);
+    let c25: String = nb_le(c24, 7363489917628194903, 8);
+    let c26: String = nb_le(c25, 8003194944655659279, 8);
+    let c27: String = nb_le(c26, 1109680422697002576, 8);
+    nb_le(c27, 0 - 3307503321327, 8)
+}
+
+fn nbck_a1(code: String) -> String {
+    let c1: String = nb_le(code, 5476377155482388808, 8);
+    let c2: String = nb_le(c1, 0 - 706783666485813367, 8);
+    let c3: String = nb_le(c2, 1103664286540, 8);
+    let c4: String = nb_le(c3, 1653421673292, 8);
+    let c5: String = nb_le(c4, 0 - 5832359105288525491, 8);
+    let c6: String = nb_le(c5, 2201288395969, 8);
+    let c7: String = nb_le(c6, 5530984720274591048, 8);
+    let c8: String = nb_le(c7, 0 - 8264668266159352215, 8);
+    let c9: String = nb_le(c8, 1148980854970652564, 8);
+    let c10: String = nb_le(c9, 0 - 954714673990138864, 8);
+    let c11: String = nb_le(c10, 553908459535, 8);
+    let c12: String = nb_le(c11, 7386471334982705283, 8);
+    let c13: String = nb_le(c12, 162842142744576649, 8);
+    let c14: String = nb_le(c13, 0 - 2632974109813112504, 8);
+    let c15: String = nb_le(c14, 148820252955180872, 8);
+    nb_le(c15, 0 - 8029759184960749568, 8)
+}
+
+// ---- the mark of a body with waiting columns: a second bit above nbi_done() in its word 5 ----
+pub fn nbck_mark() -> i64 {
+    2199023255552
+}
+
+pub fn nbck_drawn(node: i64) -> i64 {
+    let body: i64 = __mind_load_i64(node + 40);
+    if body == 0 {
+        return 0;
+    }
+    if __mind_load_i64(body) != 10 {
+        return 0;
+    }
+    (__mind_load_i64(body + 40) / nbck_mark()) % 2
+}

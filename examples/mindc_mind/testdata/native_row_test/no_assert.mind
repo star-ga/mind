@@ -1,0 +1,31 @@
+// args: 0 1 2
+// Asserts that stay in the loop: `!=`, a load, a call with an effect, `||` that must hold, and u64 with `>=`.
+fn arg() -> i64 {
+    return (__mind_load_i8(__mind_argv(1)) & 255) - 48;
+}
+fn count(at: i64) -> i64 {
+    __mind_store_i64(at, __mind_load_i64(at) + 1);
+    return __mind_load_i64(at);
+}
+fn run(at: i64, n: i64, a: i64, b: i64) -> i64 {
+    let mut s = 1;
+    for i in 0..n {
+        assert i != a, "the one row";
+        assert __mind_load_i64(at) >= 0;
+        assert count(at) < 1000;
+        assert i < a || i > b;
+        assert ((i + b) as u64) >= (b as u64);
+        s = s * 7 + i;
+    }
+    return s;
+}
+fn main() -> i64 {
+    let at = __mind_alloc(8);
+    __mind_store_i64(at, 0);
+    let k = arg();
+    print(run(at, 30, 40, 50), "\n");
+    if k == 1 { print(run(at, 30, 17, 16), "\n"); }
+    if k == 2 { print(run(at, 30, 12, 20), "\n"); }
+    print(__mind_load_i64(at), "\n");
+    return 0;
+}

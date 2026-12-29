@@ -1,0 +1,273 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Reads one instruction of a finished function: its length, and which of its fields could be shorter
+// (nb_opt_pack.mind). It knows the forms that the emitters write. For any other form the answer is 0, and
+// the function then keeps its bytes. So a new form of an emitter can cost bytes, never a wrong program.
+//
+// The answer is one word: the length + 32 * the place of a 32-bit offset from a base register + 1024 * the
+// place of a 32-bit constant that has a short form + 32768 * the kind (0 plain, 1 `jcc rel32`, 2 `jmp rel32`,
+// 3 `jcc rel8`, 4 `jmp rel8`). A place counts from the first byte of the instruction; 0 = no such field.
+// PART RULE: intrinsics and other parts only.
+
+pub fn nbpr_byte(at: i64) -> i64 {
+    __mind_load_i8(at)
+}
+
+pub fn nbpr_kind(k: i64) -> i64 {
+    k * 32768
+}
+
+// The four bytes at `at` as a number with its sign.
+pub fn nbpr_i32(at: i64) -> i64 {
+    let u: i64 = __mind_load_i64(at) & 4294967295;
+    if u > 2147483647 {
+        return u - 4294967296;
+    }
+    u
+}
+
+pub fn nbpr_i8(at: i64) -> i64 {
+    let b: i64 = nbpr_byte(at);
+    if b > 127 {
+        return b - 256;
+    }
+    b
+}
+
+// The instruction at `at`. The prefixes 66, F2 and F3 stand in front of a REX byte (40 to 4F).
+pub fn nbpr_read(at: i64) -> i64 {
+    let mut p: i64 = 0;
+    let mut op: i64 = nbpr_byte(at);
+    let small: i64 = if op == 102 {
+        1
+    } else {
+        0
+    };
+    if small + nbpr_is(op, 242) + nbpr_is(op, 243) > 0 {
+        p = 1;
+        op = nbpr_byte(at + 1);
+    }
+    let mut wide: i64 = 0;
+    if op / 16 == 4 {
+        wide = (op / 8) % 2;
+        p = p + 1;
+        op = nbpr_byte(at + p);
+    }
+    if op == 15 {
+        return nbpr_two(at, p + 2, nbpr_byte(at + p + 1));
+    }
+    nbpr_one(at, p + 1, op, small, wide)
+}
+
+pub fn nbpr_is(a: i64, b: i64) -> i64 {
+    if a == b {
+        return 1;
+    }
+    0
+}
+
+// An opcode of one byte; `p` is the place behind it.
+pub fn nbpr_one(at: i64, p: i64, op: i64, small: i64, wide: i64) -> i64 {
+    // add, or, adc, sbb, and, sub, xor, cmp: with a ModRM byte (0 to 3), with 8 bits (4), with 32 (5).
+    if op < 64 {
+        let low: i64 = op % 8;
+        if low < 4 {
+            return nbpr_modrm(at, p, 0, 0);
+        }
+        if low == 4 {
+            return p + 1;
+        }
+        if low == 5 {
+            return nbpr_whole(p + 4, small);
+        }
+        return 0;
+    }
+    if op < 80 {
+        return 0;
+    }
+    // push and pop of a register
+    if op < 96 {
+        return p;
+    }
+    if op == 99 {
+        return nbpr_modrm(at, p, 0, 0);
+    }
+    if op == 105 {
+        return nbpr_whole(nbpr_modrm(at, p, 4, 0), small);
+    }
+    if op == 107 {
+        return nbpr_modrm(at, p, 1, 0);
+    }
+    if op / 16 == 7 {
+        return p + 1 + nbpr_kind(3);
+    }
+    if op == 129 {
+        return nbpr_whole(nbpr_modrm(at, p, 4, 1), small);
+    }
+    if op == 131 {
+        return nbpr_modrm(at, p, 1, 0);
+    }
+    // test, mov, lea
+    if op > 131 {
+        if op < 142 {
+            return nbpr_modrm(at, p, 0, 0);
+        }
+    }
+    // nop, cqo
+    if op == 144 {
+        return p;
+    }
+    if op == 153 {
+        return p;
+    }
+    if op > 175 {
+        if op < 184 {
+            return p + 1;
+        }
+        if op < 192 {
+            return nbpr_whole(p + 4 + 4 * wide, small);
+        }
+    }
+    nbpr_high(at, p, op, small)
+}
+
+// C0 to FF.
+pub fn nbpr_high(at: i64, p: i64, op: i64, small: i64) -> i64 {
+    if op == 192 {
+        return nbpr_modrm(at, p, 1, 0);
+    }
+    if op == 193 {
+        return nbpr_modrm(at, p, 1, 0);
+    }
+    // ret, leave
+    if op == 195 {
+        return p;
+    }
+    if op == 201 {
+        return p;
+    }
+    if op == 198 {
+        return nbpr_modrm(at, p, 1, 0);
+    }
+    if op == 199 {
+        return nbpr_whole(nbpr_modrm(at, p, 4, 0), small);
+    }
+    if op / 4 == 52 {
+        return nbpr_modrm(at, p, 0, 0);
+    }
+    if op == 232 {
+        return p + 4;
+    }
+    if op == 233 {
+        return p + 4 + nbpr_kind(2);
+    }
+    if op == 235 {
+        return p + 1 + nbpr_kind(4);
+    }
+    // test with a constant (reg field 0), not, neg, mul, imul, div, idiv
+    if op / 2 == 123 {
+        if (nbpr_byte(at + p) / 8) % 8 < 2 {
+            return nbpr_whole(nbpr_modrm(at, p, 1 + 3 * (op % 2), 0), small);
+        }
+        return nbpr_modrm(at, p, 0, 0);
+    }
+    if op / 2 == 127 {
+        return nbpr_modrm(at, p, 0, 0);
+    }
+    0
+}
+
+// An opcode of two bytes, 0F `op`; `p` is the place behind it.
+pub fn nbpr_two(at: i64, p: i64, op: i64) -> i64 {
+    // syscall, ud2, rdtsc
+    if op == 5 {
+        return p;
+    }
+    if op == 11 {
+        return p;
+    }
+    if op == 49 {
+        return p;
+    }
+    if op / 16 == 8 {
+        return p + 4 + nbpr_kind(1);
+    }
+    // the moves of xmm, the conversions, ucomisd
+    if op / 8 == 2 {
+        return nbpr_modrm(at, p, 0, 0);
+    }
+    if op / 8 == 5 {
+        return nbpr_modrm(at, p, 0, 0);
+    }
+    // cmovcc, the arithmetic of xmm, movd and movq
+    if op > 63 {
+        if op < 112 {
+            return nbpr_modrm(at, p, 0, 0);
+        }
+    }
+    if op == 126 {
+        return nbpr_modrm(at, p, 0, 0);
+    }
+    if op == 214 {
+        return nbpr_modrm(at, p, 0, 0);
+    }
+    // pxor, and bt, bts, btr, btc with a constant
+    if op == 239 {
+        return nbpr_modrm(at, p, 0, 0);
+    }
+    if op == 186 {
+        return nbpr_modrm(at, p, 1, 0);
+    }
+    // setcc
+    if op / 16 == 9 {
+        return nbpr_modrm(at, p, 0, 0);
+    }
+    // imul, movzx, movsx
+    if op == 175 {
+        return nbpr_modrm(at, p, 0, 0);
+    }
+    if op / 2 == 91 {
+        return nbpr_modrm(at, p, 0, 0);
+    }
+    if op / 2 == 95 {
+        return nbpr_modrm(at, p, 0, 0);
+    }
+    0
+}
+
+// `len`, or 0 when a prefix 66 makes the constant of the instruction shorter: no emitter writes that.
+pub fn nbpr_whole(len: i64, small: i64) -> i64 {
+    len * (1 - small)
+}
+
+// The ModRM byte at `p` with its operand, and `imm` bytes of a constant behind it. `sign` = 1 when the constant
+// has a form of 8 bits. An address from the instruction pointer (rip) has the answer 0: its value would move.
+pub fn nbpr_modrm(at: i64, p: i64, imm: i64, sign: i64) -> i64 {
+    let m: i64 = nbpr_byte(at + p);
+    let mode: i64 = m / 64;
+    let base: i64 = m % 8;
+    if mode == 3 {
+        return p + 1 + imm + 1024 * (p + 1) * sign;
+    }
+    let mut end: i64 = p + 1;
+    let mut from: i64 = base;
+    if base == 4 {
+        from = nbpr_byte(at + end) % 8;
+        end = end + 1;
+    }
+    if mode == 0 {
+        if from != 5 {
+            return end + imm + 1024 * end * sign;
+        }
+        if base == 5 {
+            return 0;
+        }
+        return end + 4 + imm + 1024 * (end + 4) * sign;
+    }
+    if mode == 1 {
+        return end + 1 + imm + 1024 * (end + 1) * sign;
+    }
+    end + 4 + imm + 32 * end + 1024 * (end + 4) * sign
+}

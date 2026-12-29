@@ -1,0 +1,24 @@
+// args: 0 1 2 3 4 5
+// `(a as u64) <= (b as u64)`: 0 <= a <= b, and a negative b keeps the loop as written.
+fn arg() -> i64 {
+    return (__mind_load_i8(__mind_argv(1)) & 255) - 48;
+}
+fn run(n: i64, t: i64, size: i64) -> i64 {
+    let mut s = 0;
+    for i in 0..n {
+        if ((i * 3 + t) as u64) <= ((size - 3) as u64) { } else { __mind_sys_exit_group(36); }
+        if ((i + t) as u64) < 4000 { } else { __mind_sys_exit_group(37); }
+        s = s * 7 + i;
+    }
+    return s;
+}
+fn main() -> i64 {
+    let k = arg();
+    print(run(40, 0, 120), "\n");
+    if k == 1 { print(run(40, 0, 119), "\n"); }
+    if k == 2 { print(run(40, 0 - 1, 500), "\n"); }
+    if k == 3 { print(run(40, 0 - 200, 0 - 60), "\n"); }
+    if k == 4 { print(run(40, 3961, 9000), "\n"); }
+    if k == 5 { print(run(40, 3960, 9000), "\n"); }
+    return 0;
+}

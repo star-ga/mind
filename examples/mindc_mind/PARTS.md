@@ -475,6 +475,16 @@ a value, as its Rust twin does.
 `nb_leave_if_false` in `main.mind` emits it. Every other condition keeps its 0 or 1 in a slot.
 With a NaN `<`, `<=`, `>`, `>=` and `==` are false and `!=` is true, as before.
 
+`nb_opt_cond.mind` makes the plan of a whole condition of the HOME lowering at level full:
+`&&`, `||`, `!` and a compare of such a value with 0 or 1 are jumps between its tests, in
+the order of the source, and no test writes a 0 or 1 that the next instruction compares.
+An `if` with an empty first branch, as in each `assert`, tests the opposite.
+
+`nb_opt_turn.mind` turns a `while` of that lowering: its condition stands in front of the body
+and again behind it, so a round has one jump. Only a small condition without a call is turned.
+The log has an entry for the place of the jump back (`nbh_k_again`), and the two checks of the
+register homes read it from word +256 of the cell.
+
 ## The conversion of an f64 to an i64
 
 `nb_fp_to_int.mind` holds `x as i64`: one `cvttsd2si`, and a repair that runs only for the
@@ -512,6 +522,28 @@ made that slot itself. `nb_use_base` keeps the copies of the indexes of a row th
 `nbrs_names_keep` asks the same for each name of a value: `nb_opt_call_rw.mind` and
 `nb_opt_call_val.mind` bind such a value to a hidden name before statements move in front of it.
 
+## The short forms of a finished function
+
+`nb_opt_pack.mind` writes a finished function again with the shortest form of each instruction: an
+offset or a constant that fits in 8 bits, a jump to a near place, a `movabs` of a value below 2^32.
+No instruction goes, comes or moves. `nb_opt_pack_read.mind` reads the instructions. It knows the
+forms that the emitters write; with any other form the function keeps its bytes. So **a new form of
+an emitter needs a line there**, or each function that has it stays long. `nb_packed` in `main.mind`
+calls it for each function, before the code joins the image; a component build (`ctx`) stays as it
+is. The check is `testdata/compiler_parts/pack_check_driver.mind` (family `parts`).
+
+## The shared stack slots
+
+Each value has a stack slot of its own in the emitters. `nb_opt_slots.mind` lets values that live
+for some instructions share slots, and gives the 16 places next to `rbp`, which have a short form, to
+the slots with the most uses. It runs in `nb_framed`, before the check of a large frame and before
+the short forms. Only the offsets and the size of the frame change. The rule of a short value (one
+trace, first use a write of the whole slot) needs no flow of values over jumps; every other slot
+keeps a place for itself. `nb_opt_frame_use.mind` names each use of `rbp` and `rsp` that is known.
+With another one, such as the address of a slot, the function keeps its slots: **an emitter that
+uses the frame in a new way needs no change here, only a line when the function shall share**. The
+check is `testdata/compiler_parts/slots_check_driver.mind` (family `parts`).
+
 ## The lexer and the parser
 
 Their parts, with `nb_lex_scan.mind`, and the trim of the std text are in
@@ -543,8 +575,9 @@ line every program builds to the same bytes as before the parts existed.
   loop table (docs/native-loop-table.md), facts about the loops of one function.
 - `nb_loop_test_gate.mind` (where the rule may look, and the one call from `nb_lower_fn_routed_ctx`),
   `nb_loop_test.mind`, `_find`, `_size`, `_tree`: the row test, which makes the checks of a range loop in front of
-  it. `nb_loop_test_check.mind`, `_loop`, `_sides`, `_start`, `_value`: its second reading, with no function of
-  the rule. It refuses the compile (`opt.rowtest.illegal`). It runs behind the leaf inliner and in front of
+  it. `nb_loop_test_check.mind`, `_loop`, `_names`, `_sides`, `_start`, `_value`: its second reading, with no function of
+  the rule. After a violation the function is lowered as written; a compiler of a test, `nbrv_test_mode` = 1, says
+  `opt.rowtest.illegal N` (N = the point of its head comment) and refuses. It runs behind the leaf inliner and in front of
   each other rule for loops and of the hoist. Word 6 of a While is 0 from the parser, 1 for its new loop and 2 for the
   loop as written behind it.
 - `nb_opt_call.mind`, `nb_opt_call_val.mind`, `nb_opt_call_body.mind`,
@@ -608,3 +641,37 @@ other, writes its row in words of 8 bytes. The rule is a rewrite of the tree und
 
 `main.mind` asks the rule between the inliner and the hoist (`nbi_rows` in `nb_opt_inline_rw.mind`).
 Tests: `testdata/native_rows/` and family `rows` of `native_lane_value_shapes_smoke.py`.
+
+## The parts for columns side by side (not imported yet)
+
+`nb_opt_side*.mind` rewrite a pair of range loops that draws a block column after
+column, so that the rows of some neighbour rounds run side by side. `main.mind` does
+not import them, and `COMPILER_COMPONENTS` does not name them: no image has them.
+
+- Decide: `nb_opt_side_read.mind` (the walk, the reasons), `nb_opt_side_base.mind`
+  (the known block), `nb_opt_side_form.mind`, `nb_opt_side_need.mind` (the tests at run
+  time), `nb_opt_side.mind` (one pair).
+- Make: `nb_opt_side_make.mind` (heads and lanes), `nb_opt_side_group.mind` (`nbsd_fn`,
+  the entry).
+- Read again: `nb_opt_side_check.mind`, `nb_opt_side_check2.mind` and
+  `nb_opt_side_check3.mind` (`nbsv_verdict`) use nothing of the parts above.
+- Shared: `nb_opt_side_node.mind`, `nb_opt_side_tree.mind`.
+
+`testdata/side_by_side/run.sh FOLDER` tests them. `SEAM` in `compose.py` beside it is
+the change that `main.mind` needs: the call before the route of a function is chosen,
+the size of the tables from the new tree, and the start of the program in the flags
+word. A function with new loops takes the HOME way: the tables of the other way are
+sized by the source text.
+
+## The address of a load or a store
+
+`nb_opt_disp.mind`: with register homes the number of an address `base + number` goes into the instruction
+(`[reg + number]`), so neighbours need no sum of their own (`nb_mem_args` in `main.mind`, `nbh_mem` in
+`nb_opt_home_ops2.mind`). The number has to fit into the instruction; the processor adds in 64 bits, as the
+sum does, so the base needs no test. The image check adds up the numbers of both forms of an operation.
+
+`nb_opt_base.mind` (with `nb_opt_base_sum.mind`): one hidden name for the sum that several accesses of a block
+begin with, `p + i`, `p + i + 1`, `p + i + 2`. It runs behind the hoist, in a function of the user part. The group
+ends in front of the first statement that writes or binds a name of the sum. `nb_opt_base_check.mind` derives each
+group again from the new tree. After a violation the function keeps its tree; a compiler with
+`nboc_test_mode` = 1 refuses it (`opt.base.unproven`). Programs: `testdata/native_row_test`.
