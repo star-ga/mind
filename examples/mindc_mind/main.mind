@@ -46,6 +46,7 @@ import nb_opt_level;
 import nb_opt_licm;
 import nb_loop_fill;
 import nb_loop_test_gate;
+import nb_loop_keep;
 import nb_opt_licm_facts;
 import nb_prim_desc;
 import nb_narrow_rebind;
@@ -140,6 +141,7 @@ import nb_code_window;
 import nb_image_head;
 import nb_frame;
 import nb_frame_array_block;
+import nb_frame_array;
 import nb_std_trim_scan;
 import nb_std_trim;
 import nb_own_names;
@@ -28944,11 +28946,9 @@ pub fn nb_record_index_expr(st: NbState, buf: i64, node: i64, params_addr: i64, 
             __mind_store_i64(lcell + 80, 1)
         }
     }
-    // RUNTIME bounds guard (direct let-bound known-length arrays only): a
-    // variable/computed index that would read OUT OF BOUNDS halts
-    // deterministically (_exit(nb_oob_trap_code)) instead of an unchecked
-    // load. Consumes NO SSA id (raw rax compare + fixed rel8 jumps), so the
-    // count mirror stays in lockstep. -1 length (call-boundary) => no guard.
+    // The bounds guard of an array whose length is known: an index out of it that only the run
+    // knows ends the program (nb_oob_trap_code) in front of the load. It takes no id. A length of
+    // -1 (the array came through a call) has no guard.
     let x_guard: String = nb_emit_bounds_guard(s_xr.code, nb_slot_disp(xi_id), nb_index_len(ix_base, buf, lets, lcell), nb_oob_trap_code(), lcell);
     let s_xe: NbState = nb_elem_read(x_guard, s_xr.next_id, s_xr.last_id, xi_id, s_xr.ncalls);
     // f64-element array READ: tag the result slot FLOAT so a binop over it
@@ -29495,6 +29495,11 @@ pub fn nb_expr(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
         // the source: value, address (base, or CONST(8*i)+ADD), store. The value is the slot of the base.
         let aelems_addr: i64 = ast_child1(node);
         let anelems: i64 = ast_aux(node);
+        if nbfa_framed(buf, node, lcell) == 1 {
+            let fb: NbState = nb_frame_block(st, anelems);
+            let fe: NbState = nb_array_elems(fb, buf, aelems_addr, anelems, 0, fb.last_id, params_addr, n_params, calls, lets, lcell, node);
+            return NbState { code: fe.code, next_id: fe.next_id, last_id: fb.last_id, ncalls: fe.ncalls };
+        }
         // CONST 8 (element size).
         let asz_id: i64 = st.next_id;
         let aa1: String = nb_push(st.code, 72);
@@ -29607,13 +29612,9 @@ pub fn nb_expr(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
         // The node of a block of the frame (nbfb_node): no source has it.
         let row: i64 = nbfb_slots(buf, node);
         if row > 0 {
-            return nb_frame_block(st, row);
+            return nb_frame_block(st, nbfb_sum(lcell, row));
         }
-        // Lower each arg expr (advancing SSA ids), recording each arg's slot id AND
-        // its classified dtype (arg_dts, parallel to ids). Both buffers are bounded by
-        // the arg count (no full-source alloc) — arg_dts drives the two-pool arg ABI in
-        // nb_emit_argregs (RI-D2 S-C2): a FLOAT arg is marshalled in the SSE pool
-        // (xmm0..7) while int/ptr args keep the GP pool, mirroring nb_emit_params.
+        // The slot and the type of each argument: nb_emit_argregs gives an f64 an xmm register.
         let ids: i64 = __mind_alloc((args_len + 1) * 8);
         let arg_dts: i64 = __mind_alloc((args_len + 1) * 8);
         let sa: NbState = nb_call_args(st, buf, args_addr, args_len, 0, params_addr, n_params, calls, ids, arg_dts, lets, lcell);
@@ -31593,15 +31594,10 @@ pub fn nb_frame_block(st: NbState, n: i64) -> NbState {
     NbState { code: nbfb_open(st.code, st.next_id, n), next_id: p + 1, last_id: p, ncalls: st.ncalls }
 }
 
-// Per-element stores for an `[e0, e1, ...]` array literal (mirror
-// nb_struct_fields; elements live at elems_addr + i*8 — one node ptr per
-// element, no name triples). Reuses the struct-field store helpers
-// byte-for-byte: element 0 stores at the base ptr, element i>0 materialises
-// CONST(8*i)+ADD first. `anode` is the literal; its child0 is the marker (1 for a
-// `(...)` TUPLE, 0 for an `[...]` array — see ast_new_tuple_lit): the f64
-// element tier is ARRAY-ONLY, so a FLOAT element in a TUPLE STILL poisons
-// (i64-only positional structs). Emission continues so the SSA-id progression
-// still matches nb_count_array_elems (the poisoned output is discarded whole).
+// The stores of the elements of the literal `anode` (one node for each 8 bytes at elems_addr), with the
+// helpers of a struct field. Child word 0 of the literal: 1 is a tuple, whose elements are i64 only,
+// nbfa_in() an array in the frame, whose words are slots. The ids are those of nb_count_array_elems, and in
+// the frame those of the values alone. A refused element goes on, so the ids stay the same.
 pub fn nb_array_elems(st: NbState, buf: i64, elems_addr: i64, nelems: i64, i: i64, ptr_id: i64, params_addr: i64, n_params: i64, calls: i64, lets: i64, lcell: i64, anode: i64) -> NbState {
     if i >= nelems {
         return st;
@@ -31617,22 +31613,24 @@ pub fn nb_array_elems(st: NbState, buf: i64, elems_addr: i64, nelems: i64, i: i6
     if i == 0 {
         // The literal keeps its element type (nb_arr_leaf_dtype reads it), its slot the array's.
         __mind_store_i64(anode + 40, dt_i);
-        if ast_child0(anode) == 0 {
+        if ast_child0(anode) != 1 {
             let _ta: i64 = nb_dtype_tag_slot(__mind_load_i64(lcell + 8), ptr_id, nbn_array_tag(dt_i));
         }
     }
     if dt_i != ast_child2(anode) {
         __mind_store_i64(lcell + 80, 1)
     }
-    // ARRAY-ONLY f64 acceptance: a TUPLE (child0==1) shares this node kind but
-    // is i64-only in the supported subset, so an f64 or an array of f64 in a tuple
-    // STILL poisons — `(1.5, 2.5)` refuses (0B), never a raw-bit-in-i64-slot leak.
+    // A tuple holds i64 only: an f64 or an array of f64 in it is refused.
     if dt_i != nb_dtype_int() {
         if ast_child0(anode) == 1 {
             __mind_store_i64(lcell + 80, 1)
         }
     }
     let vcode: String = nb_nan_value(sv.code, buf, value_node, sv.last_id, lcell);
+    if ast_child0(anode) == nbfa_in() {
+        let s_fr: NbState = NbState { code: nbfb_put(vcode, ptr_id, i, sv.last_id), next_id: sv.next_id, last_id: sv.last_id, ncalls: sv.ncalls };
+        return nb_array_elems(s_fr, buf, elems_addr, nelems, i + 1, ptr_id, params_addr, n_params, calls, lets, lcell, anode);
+    }
     if i == 0 {
         let s_after0: NbState = nb_struct_field_store0(vcode, sv.next_id, ptr_id, sv.last_id, sv.ncalls);
         return nb_array_elems(s_after0, buf, elems_addr, nelems, i + 1, ptr_id, params_addr, n_params, calls, lets, lcell, anode);
@@ -31808,8 +31806,7 @@ pub fn nb_emit_bounds_guard(code: String, idx_disp: i64, n: i64, exit_code: i64,
 // bits and `as i64` no-ops to the low byte (0) — a silent miscompile. A nested-i64
 // index proves INT here and keeps running. Element 0 classifies the whole
 // dimension because nb_array_elems' homogeneity gate already refused any
-// non-homogeneous array. main.mind has no index node, so this never fires during
-// self-compile.
+// non-homogeneous array.
 // deferred: correct nested-FLOAT support (movsd the leaf through the inner row
 // pointer) is a FEATURE, not this safety fix — upgrade path: tag the inner index's
 // result slot with the row's element dtype and movsd-read a float leaf.
@@ -34669,10 +34666,11 @@ pub fn nb_count_expr(next_id: i64, buf: i64, node: i64, params_addr: i64, n_para
         return after_fields;
     }
     if k == ast_array_lit() {
-        // sz + n + mul + alloc-ptr = 4 ids, then per element i: value ids +
-        // (i==0 ? 0 : 2 for CONST off + ADD) + 1 store-dst — the EXACT mirror
-        // of nb_expr's ast_array_lit arm (nb_array_elems). The array VALUE is
-        // the alloc-ptr slot (next_id+3); no extra id.
+        // As in nb_expr: the row, its address and the values in the frame (nb_frame_array.mind), else 4 ids and
+        // for each element its value, its address (nb_field_addr_ids) and its store.
+        if nbfa_framed(buf, node, clcell) == 1 {
+            return nb_count_args(next_id + ast_aux(node) + 1, buf, ast_child1(node), ast_aux(node), 0, params_addr, n_params, clets, clcell);
+        }
         return nb_count_array_elems(next_id + 4, buf, ast_child1(node), ast_aux(node), 0, params_addr, n_params, clets, clcell);
     }
     if k == ast_enum_ctor() {
@@ -37724,7 +37722,7 @@ pub fn nb_lower_fn_home_ctx(buf: i64, node: i64, is_entry: i64, calls: i64, ncal
         let _r: EmitState = nb_refuse_arena();
         return nb_poison_state(ncalls0);
     }
-    let idcap: i64 = dense * 8 + n_params + 1024;
+    let idcap: i64 = dense * 8 + n_params + 1024 + nbfb_fn_slots();
     let jcap: i64 = dense * 4 + 256;
     let lcap: i64 = dense + n_params + 256;
     let hc: i64 = hm_new_ctx(dense + 64, jcap, lcap);
@@ -37785,6 +37783,7 @@ pub fn nb_lower_fn_home_ctx(buf: i64, node: i64, is_entry: i64, calls: i64, ncal
         let _pa: i64 = hm_poison(lcell);
     }
 
+    let _fa: i64 = nbfa_begin(lcell, body);
     let st_body0: NbState = hm_stmts(st_p, buf, stmts_addr, stmts_len, 0, params_addr, n_params, calls, is_entry, jmps, jcell, lets, lcell, srt, hc);
     if nb_last_emits_return(stmts_addr, stmts_len) == 0 {
         if stmts_len > 0 {
@@ -38182,11 +38181,11 @@ pub fn nb_lower_fn_routed_ctx(buf: i64, node: i64, is_entry: i64, calls: i64, nc
     if nb_fc_begin(ctx, node) == 0 {
         return nb_poison_state(ncalls0);
     }
-    // A body with the row test (nb_loop_test.mind) and then the loop fill rule (nb_loop_fill.mind) in
-    // it has home slots. When it cannot be lowered there, the function is lowered with one rule
+    // A body with the row test (nb_loop_test.mind) and then a table of values (nb_loop_fill.mind,
+    // nb_loop_keep.mind) in it has home slots. When it cannot be lowered there, the function is lowered with one rule
     // less, and at last as written.
     let tested: i64 = nbrt_fn_node(buf, node, uses_argv, ordered, n_fns);
-    let filled: i64 = nbfl_fn_node(buf, tested, uses_argv, ordered, n_fns);
+    let filled: i64 = nbkp_fn_node(buf, tested, uses_argv, ordered, n_fns);
     if filled != tested {
         let fs: NbState = nb_lower_fn_home_ctx(buf, filled, is_entry, calls, ncalls0, srt, frt, uses_argv, ordered, n_fns, rod, ctx);
         if nbfl_keeps(filled, fs.next_id) == 1 {
@@ -38315,6 +38314,8 @@ pub fn nb_lower_fn_ctx(buf: i64, node: i64, is_entry: i64, calls: i64, ncalls0: 
     // count recovers the same 8*declared-index offset the emission does (the extra
     // CONST+ADD ids for a nonzero-offset field read must be counted into nslots).
     let _crp: i64 = nb_register_struct_params(srt, buf, params_addr, n_params, clets0, clcell0, 0);
+    // The arrays of the body get their places at the first literal that the count meets (nb_frame_array.mind).
+    let _fa: i64 = nbfa_begin(clcell0, body);
     let nslots: i64 = nb_count_stmts(n_params, buf, stmts_addr, stmts_len, 0, params_addr, n_params, clets0, clcell0, srt);
     // A full count-pass let-env (see nb_lets_bind) means binds were dropped and
     // nslots is unreliable: poison, so nb_lower_fn_routed retries on HOME.
