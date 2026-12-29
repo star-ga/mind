@@ -31,7 +31,7 @@ pub(super) struct Source<'a> {
     pub(super) assigned: BTreeSet<String>,
 }
 impl Source<'_> {
-    /// `print(a, b, ..)`: each argument is a string literal, an i64 or a bool. Both back ends evaluate
+    /// `print(a, b, ..)`: each argument is a text, an i64 or a bool. Both back ends evaluate
     /// every argument, from left to right, before the first byte is written.
     /// `print` and its runtime helper names must not have a user or extern definition.
     fn print_statement(&mut self, args: &[Node], env: &mut BTreeMap<String, Ty>) -> Check<Ty> {

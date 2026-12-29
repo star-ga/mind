@@ -104,6 +104,7 @@ impl LintRule for UnusedImport {
                 if crate::type_checker::cm_imported_export_names(path)
                     .iter()
                     .any(|name| count_word_occurrences(&code, name) > 0)
+                    || gives_on(ctx.module, &path.join("."))
                 {
                     continue;
                 }
@@ -126,6 +127,19 @@ impl LintRule for UnusedImport {
 
         diagnostics
     }
+}
+
+/// Does the file call a function that the module `path` gives on with `pub import`?
+#[cfg(feature = "cross-module-imports")]
+fn gives_on(module: &crate::ast::Module, path: &str) -> bool {
+    let given = |node: &Node| match node {
+        Node::Call { callee, .. } => {
+            !crate::project::module_table::members::given_by(path, callee).is_empty()
+        }
+        _ => false,
+    };
+    let mut items = module.items.iter();
+    items.any(|item| crate::type_checker::nerve_walk::any(item, &given))
 }
 
 /// Count word-boundary occurrences of `needle` in `code`, the source with its comments blanked.

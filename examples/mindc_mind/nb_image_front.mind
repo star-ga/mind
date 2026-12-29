@@ -28,9 +28,9 @@
 // WHAT STANDS AROUND: a mapping is whole pages. In front of the first literal stand the headers of this file (the
 // older image had no memory there). Behind the last literal stands the code up to the end of its page (the older image
 // had zeros there); both can be read and not written. The last word of the literals is the 0 of a handle, when the last
-// one is a text. The page of the file where the literals end is mapped a second time, with the code: there the same
-// bytes can be reached at 0x400000 + their place, read and execute. No page can be written and executed, and at its
-// own address no literal can be written or executed.
+// one is a text. No page can be written and executed, and at its own address no literal can be written or executed.
+// The last page of the literals is also mapped with the code, so the bytes of a literal in it can be read and executed at
+// the address of the code (0x400000 + their place), and only filling would prevent this.
 // WHAT IT COSTS: 400 bytes of the 8 MiB window of the literals. The ceiling of the code is the same.
 // PART RULE: std, intrinsics and other parts only.
 

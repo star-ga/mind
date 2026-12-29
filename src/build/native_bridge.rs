@@ -201,17 +201,13 @@ pub fn run_native_build(req: &NativeRequest<'_>) {
 
 /// The user region at the full level: the line that the compiler reads stands before the first file.
 /// A source that has the line already stays as it is. Without `full` the source decides alone. The line moves
-/// each `assert`, so `asserts`, the places in the files as written, go behind the text again.
+/// each `assert`, so `places`, those in the files as written, go behind the text again.
 #[cfg(feature = "std-surface")]
-fn at_full_level(
-    mut sources: Vec<Vec<u8>>,
-    full: bool,
-    asserts: &[crate::ast::Span],
-) -> Vec<Vec<u8>> {
+fn at_full_level(mut sources: Vec<Vec<u8>>, full: bool, places: &texts::Places) -> Vec<Vec<u8>> {
     let line = crate::parser::directives::OPT_FULL.as_bytes();
     if let Some(first) = sources.first_mut().filter(|s| full && !s.starts_with(line)) {
         *first = [line, b"\n", first].concat();
-        texts::note(&mut sources, asserts);
+        texts::note(&mut sources, places);
     }
     sources
 }
@@ -350,7 +346,7 @@ fn run_native_backend_bridge_profile(paths: &[String], out_path: &str, profile: 
     });
     // A module outside of the seed joins only the build that imports it (`std_parts`).
     let in_seed = std_modules.len();
-    let parts = std_parts::of(&source_set, &std_modules);
+    let parts = std_parts::of(&source_set, &std_modules, &std_sources);
     let parts = parts.unwrap_or_else(|e| refuse_native(&e));
     for part in parts.iter().filter(|part| !part.own) {
         std_modules.push(part.module);
@@ -360,6 +356,7 @@ fn run_native_backend_bridge_profile(paths: &[String], out_path: &str, profile: 
     let supplied: Vec<&str> = own.map(|part| part.module).collect();
     // A std text that is not the shipped one is read as the text of a program.
     let compiler_scopes = || seed::compiler_scopes_nested_bindings(layout.is_some());
+    let std_asserts = texts::StdAsserts::of(&std_sources, in_seed);
     let others = std_other::route(&std_modules, &mut std_sources, &compiler_scopes);
     let others = others.unwrap_or_else(|e| refuse_native(&e));
     std_parts::shared_name(&std_modules, &std_sources, in_seed, &others)
@@ -386,8 +383,8 @@ fn run_native_backend_bridge_profile(paths: &[String], out_path: &str, profile: 
     // Admission and the image see a number at the place of a `bool`, number calls and dynamic
     // alloc sizes as the MLIR build does.
     let written = shadow::origins(&source_set, &paths[0], &user_sources);
-    let asserts = texts::places(&user_sources);
-    let (user_sources, number_in_bool) = texts::of(user_sources, &written, lane_v1);
+    let places = texts::Places::of(&user_sources, &std_asserts, &std_sources);
+    let (user_sources, number_in_bool) = texts::of(user_sources, &written, lane_v1, &places);
 
     // Admission and emission use the same captured, composed user region. The lane check walks
     // every retained user body, including uncalled functions, and each reached seed body
@@ -519,7 +516,7 @@ fn run_native_backend_bridge_profile(paths: &[String], out_path: &str, profile: 
         std_blob
     };
     // The level comes last: no check above sees the line, so each place in a message stays right.
-    let user_sources = at_full_level(user_sources, full, &asserts);
+    let user_sources = at_full_level(user_sources, full, &places);
     let leveled = crate::build::native_image::compose_user_region(&user_sources);
     let compile = |std: &[Vec<u8>]| {
         let std = crate::build::native_image::compose_std_blob(std);

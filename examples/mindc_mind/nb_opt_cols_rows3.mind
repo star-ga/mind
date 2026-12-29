@@ -1,0 +1,213 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Goes on from nb_opt_cols_rows.mind, which says what these functions are for.
+// PART RULE: intrinsics, std and other parts only.
+
+import nb_assert;
+import nb_ast;
+import nb_loop_fill_node;
+import nb_opt_cols_names;
+import nb_opt_cols_node;
+import nb_opt_cols_rows2;
+import nb_opt_cols_rows4;
+import nb_opt_cols_rows;
+import nb_opt_licm_facts;
+import nb_opt_side_form2;
+import nb_opt_side_form;
+import nb_opt_side_need2;
+import nb_opt_side_need3;
+import nb_opt_side_need;
+import nb_opt_side_node2;
+import nb_opt_side_node;
+import nb_opt_side_read2;
+import nb_opt_side_read3;
+import nb_opt_side_read;
+import nb_opt_side_tree;
+
+// One address of a byte, stored 2 for a store and 3 for a load: [base, check, largest c, stored]
+// in the list l0, one entry for each base and check.
+pub fn nbcr_access(g: i64, a: i64, stored: i64, l0: i64) -> i64 {
+    let cx: i64 = nbl_f(g, 0);
+    let l: i64 = nbsd_list();
+    let _p: i64 = nbcr_parts(g, a, l, 0);
+    let mut base: i64 = 0;
+    let mut core: i64 = 0 - 1;
+    let mut c: i64 = 0;
+    let mut i: i64 = 0;
+    while i < nbsd_len(l) {
+        let e: i64 = nbsd_at(l, i);
+        if nbcr_core(g, e) >= 0 {
+            if core < 0 {
+                core = nbcr_core(g, e);
+            } else {
+                if nbsd_is(e, ast_int_lit()) == 1 {
+                    if nbsd_val(nbl_f(g, 2), e) >= 0 {
+                        if nbsd_val(nbl_f(g, 2), e) < 4096 {
+                            c = c + nbsd_val(nbl_f(g, 2), e);
+                        } else {
+                            if nbsd_is(e, ast_ident()) == 1 {
+                                if nbsd_fixed(cx, e) == 1 {
+                                    if nbsd_ty(cx, e, 0) == 1 {
+                                        if base == 0 {
+                                            base = e;
+                                        } else {
+                                            return nbcn_no(g, nbsd_why_base());
+                                        }
+                                    } else {
+                                        return nbcn_no(g, nbsd_why_base());
+                                    }
+                                } else {
+                                    return nbcn_no(g, nbsd_why_base());
+                                }
+                            } else {
+                                return nbcn_no(g, nbsd_why_base());
+                            }
+                        }
+                    } else {
+                        if nbsd_is(e, ast_ident()) == 1 {
+                            if nbsd_fixed(cx, e) == 1 {
+                                if nbsd_ty(cx, e, 0) == 1 {
+                                    if base == 0 {
+                                        base = e;
+                                    } else {
+                                        return nbcn_no(g, nbsd_why_base());
+                                    }
+                                } else {
+                                    return nbcn_no(g, nbsd_why_base());
+                                }
+                            } else {
+                                return nbcn_no(g, nbsd_why_base());
+                            }
+                        } else {
+                            return nbcn_no(g, nbsd_why_base());
+                        }
+                    }
+                } else {
+                    if nbsd_is(e, ast_ident()) == 1 {
+                        if nbsd_fixed(cx, e) == 1 {
+                            if nbsd_ty(cx, e, 0) == 1 {
+                                if base == 0 {
+                                    base = e;
+                                } else {
+                                    return nbcn_no(g, nbsd_why_base());
+                                }
+                            } else {
+                                return nbcn_no(g, nbsd_why_base());
+                            }
+                        } else {
+                            return nbcn_no(g, nbsd_why_base());
+                        }
+                    } else {
+                        return nbcn_no(g, nbsd_why_base());
+                    }
+                }
+            }
+        } else {
+            if nbsd_is(e, ast_int_lit()) == 1 {
+                if nbsd_val(nbl_f(g, 2), e) >= 0 {
+                    if nbsd_val(nbl_f(g, 2), e) < 4096 {
+                        c = c + nbsd_val(nbl_f(g, 2), e);
+                    } else {
+                        if nbsd_is(e, ast_ident()) == 1 {
+                            if nbsd_fixed(cx, e) == 1 {
+                                if nbsd_ty(cx, e, 0) == 1 {
+                                    if base == 0 {
+                                        base = e;
+                                    } else {
+                                        return nbcn_no(g, nbsd_why_base());
+                                    }
+                                } else {
+                                    return nbcn_no(g, nbsd_why_base());
+                                }
+                            } else {
+                                return nbcn_no(g, nbsd_why_base());
+                            }
+                        } else {
+                            return nbcn_no(g, nbsd_why_base());
+                        }
+                    }
+                } else {
+                    if nbsd_is(e, ast_ident()) == 1 {
+                        if nbsd_fixed(cx, e) == 1 {
+                            if nbsd_ty(cx, e, 0) == 1 {
+                                if base == 0 {
+                                    base = e;
+                                } else {
+                                    return nbcn_no(g, nbsd_why_base());
+                                }
+                            } else {
+                                return nbcn_no(g, nbsd_why_base());
+                            }
+                        } else {
+                            return nbcn_no(g, nbsd_why_base());
+                        }
+                    } else {
+                        return nbcn_no(g, nbsd_why_base());
+                    }
+                }
+            } else {
+                if nbsd_is(e, ast_ident()) == 1 {
+                    if nbsd_fixed(cx, e) == 1 {
+                        if nbsd_ty(cx, e, 0) == 1 {
+                            if base == 0 {
+                                base = e;
+                            } else {
+                                return nbcn_no(g, nbsd_why_base());
+                            }
+                        } else {
+                            return nbcn_no(g, nbsd_why_base());
+                        }
+                    } else {
+                        return nbcn_no(g, nbsd_why_base());
+                    }
+                } else {
+                    return nbcn_no(g, nbsd_why_base());
+                }
+            }
+        }
+        i = i + 1;
+    }
+    if base == 0 {
+        return nbcn_no(g, nbsd_why_base());
+    }
+    if core < 0 {
+        return nbcn_no(g, nbsd_why_base());
+    }
+    i = 0;
+    while i < nbsd_len(l0) {
+        let r: i64 = nbsd_at(l0, i);
+        if nbl_f(r, 1) == core {
+            if nbl_f(r, 3) == stored {
+                if nbsd_eq(nbl_f(g, 2), nbl_f(r, 0), base) == 1 {
+                    if c > nbl_f(r, 2) {
+                        __mind_store_i64(r + 16, c)
+                    }
+                    return 0;
+                }
+            }
+        }
+        i = i + 1;
+    }
+    let r: i64 = __mind_alloc(32);
+    __mind_store_i64(r, base);
+    __mind_store_i64(r + 8, core);
+    __mind_store_i64(r + 16, c);
+    __mind_store_i64(r + 24, stored);
+    nbsd_add(l0, r) * 0
+}
+
+// The regions of the rows: base .. base + L + c + 1 for each base and check.
+pub fn nbcr_regions(g: i64, l0: i64) -> i64 {
+    let buf: i64 = nbl_f(g, 2);
+    let mut i: i64 = 0;
+    while i < nbsd_len(l0) {
+        let r: i64 = nbsd_at(l0, i);
+        let limit: i64 = nbl_f(nbsd_at(nbl_f(g, 7), nbl_f(r, 1)), 1);
+        let end: i64 = nbsd_math(buf, op_add(), nbsd_copy(buf, 0, limit), nbsd_lit(nbl_f(r, 2) + 1));
+        let _a: i64 = nbcn_region(g, nbl_f(r, 0), nbsd_lit(0), end, nbl_f(r, 3));
+        i = i + 1;
+    }
+    0
+}

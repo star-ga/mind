@@ -7,7 +7,7 @@ number with two rows, a use without a row and a row without a use are red. A new
 - `kind`: the kind of a call that a part gives (`nb*_id`, `nb*_kind`). The next free one is 122.
 - `cell`: a word of the cell of a function (`nbwm_cell`), by its offset. The owner writes it. The next free one is +200.
 - `home`: a word of the context of the HOME lowering (`hm_new_ctx`), which stands in word +96 of the cell.
-- `plan`: a word of the record of the register homes (`nbh_new`), which stands in word +88 of the HOME context. The next free one is +280.
+- `plan`: a word of the record of the register homes (`nbh_new`), which stands in word +88 of the HOME context. The next free one is +296.
 - `flag`: a bit of the flags word of a compile (`uses_argv`). None is free.
 - `pass`: a bit of `nbo_pass_mask`. This mask is no flags word: bit 3 there is the level, 8 here is the loop fill rule.
 - `literal`: child word 0 of an array literal.
@@ -30,6 +30,8 @@ number with two rows, a use without a row and a row without a use are red. A new
 | kind | 121 | nb_assert.mind | the trap of an `assert` |
 | kind | 201-208 | nb_opt_rows_emit.mind | `%fit1` to `%fit8`: does a row lie in the arena |
 | kind | 211-218 | nb_opt_rows_emit.mind | `%fil1` to `%fil8`: the row in words of 8 bytes |
+| kind | 231 | nb_opt_cols_kernel.mind | `%cols`: the columns that wait, 16 side by side |
+| kind | 232 | nb_opt_cols_kernel.mind | `%cola`: the same columns one after the other |
 | cell | 0 | main.mind | names bound so far |
 | cell | 8 | main.mind | type tag of each slot |
 | cell | 16 | main.mind | return types |
@@ -102,6 +104,8 @@ number with two rows, a use without a row and a row without a use are red. A new
 | plan | 256 | nb_opt_home_image2.mind | the registers that each operation touches, and the numbers of its addresses |
 | plan | 264 | nb_opt_home.mind | where the jump back of each loop comes to |
 | plan | 272 | nb_opt_home.mind | the blocks of the frame of the last run |
+| plan | 280 | nb_opt_addr.mind | the address of each value that is one, in parts |
+| plan | 288 | nb_opt_cast.mind | the conversion whose remainder is one operation with it |
 | flag | 0 | main.mind | argv is read |
 | flag | 1-2 | nb_part_dispatch.mind | start guards: ymm, rdtscp |
 | flag | 3 | nb_opt_level.mind | the level full |

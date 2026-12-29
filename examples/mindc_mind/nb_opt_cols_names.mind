@@ -20,7 +20,10 @@ import nb_ast;
 import nb_opt_cols_node;
 import nb_opt_licm_facts;
 import nb_opt_side_node;
+import nb_opt_side_node2;
 import nb_opt_side_read;
+import nb_opt_side_read2;
+import nb_opt_side_read3;
 import nb_opt_side_tree;
 
 pub fn nbcw_most() -> i64 {
@@ -64,8 +67,10 @@ pub fn nbcw_read(cx: i64, env: i64, own: i64, leaf: i64) -> i64 {
     if nbsd_find(buf, env, leaf) >= 0 {
         return 1;
     }
-    if nbcw_times(buf, own, leaf) == 0 && nbcw_bound(cx, leaf) == 1 {
-        return 2;
+    if nbcw_times(buf, own, leaf) == 0 {
+        if nbcw_bound(cx, leaf) == 1 {
+            return 2;
+        }
     }
     let _n: i64 = nbsd_no(cx, nbsd_why_names());
     0
@@ -73,19 +78,43 @@ pub fn nbcw_read(cx: i64, env: i64, own: i64, leaf: i64) -> i64 {
 
 pub fn nbcw_all(cx: i64, env: i64, own: i64, a: i64, n: i64) -> i64 {
     let mut i: i64 = 0;
-    while i < n && nbsd_g(cx, 4) == 0 {
-        let _w: i64 = nbcw_walk(cx, env, own, __mind_load_i64(a + i * 8));
-        i = i + 1;
+    let mut go1: i64 = 1;
+    while go1 == 1 {
+        if i < n {
+            if nbsd_g(cx, 4) == 0 {
+                let _w: i64 = nbcw_walk(cx, env, own, __mind_load_i64(a + i * 8));
+                i = i + 1;
+            } else {
+                go1 = 0;
+            }
+        } else {
+            go1 = 0;
+        }
     }
     0
 }
 
 pub fn nbcw_walk(cx: i64, env: i64, own: i64, e: i64) -> i64 {
-    if e == 0 || nbsd_g(cx, 4) != 0 {
+    if e == 0 {
+        return 0;
+    }
+    if nbsd_g(cx, 4) != 0 {
         return 0;
     }
     let k: i64 = nbl_f(e, 0);
-    if k == ast_int_lit() || k == ast_float_lit() || k == ast_str_lit() || k == ast_break() || k == ast_continue() {
+    if k == ast_int_lit() {
+        return 0;
+    }
+    if k == ast_float_lit() {
+        return 0;
+    }
+    if k == ast_str_lit() {
+        return 0;
+    }
+    if k == ast_break() {
+        return 0;
+    }
+    if k == ast_continue() {
         return 0;
     }
     if k == ast_ident() {
@@ -94,7 +123,16 @@ pub fn nbcw_walk(cx: i64, env: i64, own: i64, e: i64) -> i64 {
     if k == ast_binop() {
         return nbcw_walk(cx, env, own, nbl_f(e, 3)) + nbcw_walk(cx, env, own, nbl_f(e, 4));
     }
-    if k == ast_paren() || k == ast_neg() || k == ast_not() || k == ast_cast() {
+    if k == ast_paren() {
+        return nbcw_walk(cx, env, own, nbl_f(e, 3));
+    }
+    if k == ast_neg() {
+        return nbcw_walk(cx, env, own, nbl_f(e, 3));
+    }
+    if k == ast_not() {
+        return nbcw_walk(cx, env, own, nbl_f(e, 3));
+    }
+    if k == ast_cast() {
         return nbcw_walk(cx, env, own, nbl_f(e, 3));
     }
     if k == ast_call() {
@@ -106,24 +144,47 @@ pub fn nbcw_walk(cx: i64, env: i64, own: i64, e: i64) -> i64 {
         __mind_store_i64(env, mark);
         return 0;
     }
-    if k == ast_if() || k == ast_while() {
+    if k == ast_if() {
         let _c: i64 = nbcw_walk(cx, env, own, nbl_f(e, 3));
         let mark: i64 = nbsd_len(env);
         let _a: i64 = nbcw_walk(cx, env, own, nbl_f(e, 4));
         __mind_store_i64(env, mark);
         if k == ast_if() {
             let _b: i64 = nbcw_walk(cx, env, own, nbl_f(e, 5));
-            __mind_store_i64(env, mark);
+            __mind_store_i64(env, mark)
         }
         return 0;
+    } else {
+        if k == ast_while() {
+            let _c: i64 = nbcw_walk(cx, env, own, nbl_f(e, 3));
+            let mark: i64 = nbsd_len(env);
+            let _a: i64 = nbcw_walk(cx, env, own, nbl_f(e, 4));
+            __mind_store_i64(env, mark);
+            if k == ast_if() {
+                let _b: i64 = nbcw_walk(cx, env, own, nbl_f(e, 5));
+                __mind_store_i64(env, mark)
+            }
+            return 0;
+        }
     }
     let name: i64 = nbl_f(e, 3);
-    if k != ast_let() && k != ast_assign() || nbsd_is(name, ast_ident()) == 0 || nbl_f(e, 5) == 0 {
+    if k != ast_let() {
+        if k != ast_assign() {
+            return nbsd_no(cx, nbsd_why_kind()) * 0;
+        }
+    }
+    if nbsd_is(name, ast_ident()) == 0 {
+        return nbsd_no(cx, nbsd_why_kind()) * 0;
+    }
+    if nbl_f(e, 5) == 0 {
         return nbsd_no(cx, nbsd_why_kind()) * 0;
     }
     let _v: i64 = nbcw_walk(cx, env, own, nbl_f(e, 5));
     if k == ast_let() {
-        if nbcw_times(nbsd_g(cx, 0), own, name) != 1 || nbcw_bound(cx, name) != 1 {
+        if nbcw_times(nbsd_g(cx, 0), own, name) != 1 {
+            return nbsd_no(cx, nbsd_why_names()) * 0;
+        }
+        if nbcw_bound(cx, name) != 1 {
             return nbsd_no(cx, nbsd_why_names()) * 0;
         }
         return nbsd_add(env, name) * 0;
@@ -138,7 +199,10 @@ pub fn nbcw_walk(cx: i64, env: i64, own: i64, e: i64) -> i64 {
 pub fn nbcw_pair(cx: i64) -> i64 {
     let w: i64 = nbsd_g(cx, 5);
     let body: i64 = nbl_f(w, 4);
-    if nbsd_count(w) > nbcw_most() || nbsd_g(cx, 15) > nbcw_most_rows() * 2 {
+    if nbsd_count(w) > nbcw_most() {
+        return nbsd_no(cx, nbsd_why_size());
+    }
+    if nbsd_g(cx, 15) > nbcw_most_rows() * 2 {
         return nbsd_no(cx, nbsd_why_size());
     }
     let own: i64 = nbsd_list();

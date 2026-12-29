@@ -1,0 +1,260 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Goes on from nb_opt_side_base.mind, which says what these functions are for.
+// PART RULE: intrinsics, std and other parts only.
+
+import nb_ast;
+import nb_opt_licm_facts;
+import nb_opt_side_base3;
+import nb_opt_side_base;
+import nb_opt_side_form2;
+import nb_opt_side_form;
+import nb_opt_side_node2;
+import nb_opt_side_node;
+import nb_opt_side_tree;
+import nb_parse_result;
+
+pub fn nbsd_uses_call(cx: i64, fnode: i64, e: i64, leaf: i64, d: i64) -> i64 {
+    let buf: i64 = nbsd_g(cx, 0);
+    let m: i64 = nbsd_mem(buf, nbl_f(e, 3));
+    let a: i64 = nbl_f(e, 4);
+    let n: i64 = nbl_f(e, 6);
+    let callee: i64 = if m == 0 {
+        nbsd_fn_named(cx, nbl_f(e, 3))
+    } else {
+        0
+    };
+    let mut ok: i64 = 1;
+    let mut i: i64 = 0;
+    let mut go1: i64 = 1;
+    while go1 == 1 {
+        if i < n {
+            if ok == 1 {
+                let x: i64 = __mind_load_i64(a + i * 8);
+                let plain: i64 = nbsd_is_name(buf, x, leaf);
+                if m == 101 {
+                    ok = nbsd_uses(cx, fnode, x, leaf, 1, d);
+                } else {
+                    if m != 0 {
+                        if m < 100 {
+                            if i == 0 {
+                                ok = nbsd_uses(cx, fnode, x, leaf, 1, d);
+                            } else {
+                                if plain == 1 {
+                                    if callee != 0 {
+                                        if i < nbsd_params(callee) {
+                                            ok = nbsd_clean(cx, callee, nbsd_param(callee, i), d + 1);
+                                        } else {
+                                            ok = nbsd_uses(cx, fnode, x, leaf, 0, d);
+                                        }
+                                    } else {
+                                        ok = nbsd_uses(cx, fnode, x, leaf, 0, d);
+                                    }
+                                } else {
+                                    ok = nbsd_uses(cx, fnode, x, leaf, 0, d);
+                                }
+                            }
+                        } else {
+                            if plain == 1 {
+                                if callee != 0 {
+                                    if i < nbsd_params(callee) {
+                                        ok = nbsd_clean(cx, callee, nbsd_param(callee, i), d + 1);
+                                    } else {
+                                        ok = nbsd_uses(cx, fnode, x, leaf, 0, d);
+                                    }
+                                } else {
+                                    ok = nbsd_uses(cx, fnode, x, leaf, 0, d);
+                                }
+                            } else {
+                                ok = nbsd_uses(cx, fnode, x, leaf, 0, d);
+                            }
+                        }
+                    } else {
+                        if plain == 1 {
+                            if callee != 0 {
+                                if i < nbsd_params(callee) {
+                                    ok = nbsd_clean(cx, callee, nbsd_param(callee, i), d + 1);
+                                } else {
+                                    ok = nbsd_uses(cx, fnode, x, leaf, 0, d);
+                                }
+                            } else {
+                                ok = nbsd_uses(cx, fnode, x, leaf, 0, d);
+                            }
+                        } else {
+                            ok = nbsd_uses(cx, fnode, x, leaf, 0, d);
+                        }
+                    }
+                }
+                i = i + 1;
+            } else {
+                go1 = 0;
+            }
+        } else {
+            go1 = 0;
+        }
+    }
+    ok
+}
+
+// ---- the block: [sites (the lets), size (a tree in the names of the function)] ----
+pub fn nbsd_known(cx: i64, fnode: i64, leaf: i64, d: i64) -> i64 {
+    if d > 4 {
+        return 0;
+    }
+    if nbsd_clean(cx, fnode, leaf, d) == 0 {
+        return 0;
+    }
+    let how: i64 = nbsd_bound(cx, fnode, leaf);
+    if how == 1 {
+        return nbsd_known_param(cx, fnode, nbsd_param_of(nbsd_g(cx, 0), fnode, leaf), d);
+    }
+    let body: i64 = nbl_f(fnode, 5);
+    let mut top: i64 = 0;
+    let mut i: i64 = 0;
+    while i < nbl_f(body, 6) {
+        if __mind_load_i64(nbl_f(body, 3) + i * 8) == how {
+            top = 1;
+        }
+        i = i + 1;
+    }
+    let c: i64 = nbsd_inner(nbl_f(how, 5));
+    if top == 0 {
+        return 0;
+    }
+    if nbsd_is(c, ast_call()) == 0 {
+        return 0;
+    }
+    if nbsd_mem(nbsd_g(cx, 0), nbl_f(c, 3)) != 100 {
+        return 0;
+    }
+    if nbl_f(c, 6) != 1 {
+        return 0;
+    }
+    let size: i64 = nbsd_inner(__mind_load_i64(nbl_f(c, 4)));
+    if nbsd_steady(cx, fnode, size) == 0 {
+        return 0;
+    }
+    let r: i64 = __mind_alloc(16);
+    let sites: i64 = nbsd_list();
+    let _s: i64 = nbsd_add(sites, how);
+    __mind_store_i64(r, sites);
+    __mind_store_i64(r + 8, size);
+    r
+}
+
+// The calls of the function in the program: pairs (caller, call). 0 = one is not seen.
+pub fn nbsd_calls_of(cx: i64, fnode: i64, out: i64) -> i64 {
+    let buf: i64 = nbsd_g(cx, 0);
+    let mut ok: i64 = 1;
+    let mut i: i64 = 0;
+    while i < nbsd_g(cx, 3) {
+        let g: i64 = __mind_load_i64(nbsd_g(cx, 2) + i * 8);
+        if nbsd_is(g, ast_fn_def()) == 1 {
+            if nbl_f(g, 1) >= nbsd_g(cx, 41) {
+                let l: i64 = nbsd_list();
+                ok = ok * nbsd_all(nbl_f(g, 5), ast_call(), l);
+                let mut j: i64 = 0;
+                while j < nbsd_len(l) {
+                    if nbsd_eq(buf, nbl_f(nbsd_at(l, j), 3), nbl_f(fnode, 3)) == 1 {
+                        let _a: i64 = nbsd_add(out, g) + nbsd_add(out, nbsd_at(l, j));
+                    }
+                    j = j + 1;
+                }
+            }
+        }
+        i = i + 1;
+    }
+    ok
+}
+
+pub fn nbsd_known_param(cx: i64, fnode: i64, p: i64, d: i64) -> i64 {
+    let calls: i64 = nbsd_list();
+    if nbsd_calls_of(cx, fnode, calls) == 0 {
+        return 0;
+    }
+    if nbsd_len(calls) == 0 {
+        return 0;
+    }
+    if nbsd_fn_named(cx, nbl_f(fnode, 3)) != fnode {
+        return 0;
+    }
+    let sites: i64 = nbsd_list();
+    let mut size: i64 = 0;
+    let mut ok: i64 = 1;
+    let mut i: i64 = 0;
+    let mut go1: i64 = 1;
+    while go1 == 1 {
+        if i < nbsd_len(calls) {
+            if ok == 1 {
+                let one: i64 = nbsd_known_arg(cx, fnode, nbsd_at(calls, i), nbsd_at(calls, i + 1), p, sites, d);
+                size = nbsd_size_both(nbsd_g(cx, 0), size, one, i);
+                if size == 0 {
+                    ok = 0;
+                }
+                i = i + 2;
+            } else {
+                go1 = 0;
+            }
+        } else {
+            go1 = 0;
+        }
+    }
+    if ok == 0 {
+        return 0;
+    }
+    let r: i64 = __mind_alloc(16);
+    __mind_store_i64(r, sites);
+    __mind_store_i64(r + 8, size);
+    r
+}
+
+// The size of one call in the names of the callee, or 0.
+pub fn nbsd_known_arg(cx: i64, fnode: i64, caller: i64, call: i64, p: i64, sites: i64, d: i64) -> i64 {
+    if nbl_f(call, 6) != nbsd_params(fnode) {
+        return 0;
+    }
+    let x: i64 = nbsd_inner(__mind_load_i64(nbl_f(call, 4) + p * 8));
+    if nbsd_is(x, ast_ident()) == 0 {
+        return 0;
+    }
+    let r: i64 = nbsd_known(cx, caller, x, d + 1);
+    if r == 0 {
+        return 0;
+    }
+    let from: i64 = __mind_load_i64(r);
+    let mut i: i64 = 0;
+    while i < nbsd_len(from) {
+        let _s: i64 = nbsd_add(sites, nbsd_at(from, i));
+        i = i + 1;
+    }
+    let size: i64 = __mind_load_i64(r + 8);
+    let mut q: i64 = if nbsd_is(size, ast_ident()) == 1 {
+        nbsd_params(fnode) - 1
+    } else {
+        0 - 1
+    };
+    let mut go1: i64 = 1;
+    while go1 == 1 {
+        if q >= 0 {
+            if nbsd_is_name(nbsd_g(cx, 0), __mind_load_i64(nbl_f(call, 4) + q * 8), size) == 0 {
+                q = q - 1;
+            } else {
+                go1 = 0;
+            }
+        } else {
+            go1 = 0;
+        }
+    }
+    if q >= 0 {
+        if nbsd_bound(cx, fnode, nbsd_param(fnode, q)) == 1 {
+            return nbsd_param(fnode, q);
+        }
+    }
+    let v: i64 = nbsd_number(cx, caller, size, 0);
+    if v <= 0 {
+        return 0;
+    }
+    mk_syn_intlit(v)
+}

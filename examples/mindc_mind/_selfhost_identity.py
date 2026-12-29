@@ -177,7 +177,7 @@ FRAME_KEYS = {"frame/raw_newline": "lane.string.raw_newline", "frame/escape": "l
 # The host stops these programs with the key of its row; the compiler image alone names the type, or the number that is too large.
 FRAME_KEYS |= {f"corpus/{n}": "lane.type.mismatch" for n in (
     "r3_wrap_through_fn", "f64_from_i64_field", "f64_match_into_i64_let", "w3_conv_f64", "w3_conv_f64_arity")}
-FRAME_KEYS |= {f"examples/mindc_mind/testdata/native_record_array/{n}_refuse.mind": k for n, k in (("extent_overflow", "lane.source.number"), ("field_store", "lane.source.index"))} | {f"examples/mindc_mind/testdata/{n}.mind": "lane.call.unknown" for n in ("native_avx2/encoder_table_driver", "native_lane_values/nb_opt_level_cases", "native_source_driver/note_fixture_tail")}
+FRAME_KEYS |= {f"examples/mindc_mind/testdata/native_record_array/{n}_refuse.mind": k for n, k in (("extent_overflow", "lane.source.number"), ("field_store", "lane.source.index"))} | {f"examples/mindc_mind/testdata/{n}.mind": "lane.call.unknown" for n in ("native_avx2/encoder_table_driver", "native_lane_values/nb_opt_level_cases", "native_lane_values/own_head_cases", "native_source_driver/note_fixture_tail")}
 
 
 def _alloc_row_exits(root: pathlib.Path) -> tuple[dict[str, tuple[int, tuple]], dict[str, str]]:

@@ -55,8 +55,16 @@ pub fn nbsv_calls_ok(v: i64, e: i64, mode: i64, h: i64) -> i64 {
         return 1;
     }
     if k == 10 || k == 4 {
-        let a: i64 = if k == 10 { nblc_f(e, 3) } else { nblc_f(e, 4) };
-        let mut ok: i64 = if k == 10 { 1 } else { nbsv_call_ok(v, e, mode, h) };
+        let a: i64 = if k == 10 {
+            nblc_f(e, 3)
+        } else {
+            nblc_f(e, 4)
+        };
+        let mut ok: i64 = if k == 10 {
+            1
+        } else {
+            nbsv_call_ok(v, e, mode, h)
+        };
         let mut i: i64 = 0;
         while i < nblc_f(e, 6) && ok == 1 {
             ok = nbsv_calls_ok(v, __mind_load_i64(a + i * 8), mode, h);
@@ -113,7 +121,11 @@ pub fn nbsv_call_ok(v: i64, e: i64, mode: i64, h: i64) -> i64 {
         if nbsv_mem(buf, nblc_f(e, 3), 1) == 0 {
             return 0;
         }
-        return if nbsv_address(v, a, 0) == 1 { 1 } else { 0 };
+        return if nbsv_address(v, a, 0) == 1 {
+            1
+        } else {
+            0
+        };
     }
     if nbsv_mem(buf, nblc_f(e, 3), 0) == 1 {
         return 1;
@@ -172,7 +184,11 @@ pub fn nbsv_stays(v: i64, o: i64) -> i64 {
     let lo: i64 = nblc_f(o, 1);
     let hi: i64 = nblc_f(o, 2);
     if nblc_list(buf, nbsv_c(v, 4), nbsv_c(v, 5), 8, 0, 2, lo, hi) > 0 {
-        return if nblc_list(buf, nblc_f(nbsv_c(v, 3), 3), nbsv_c(v, 12), 8, 0, 2, lo, hi) == 0 { 1 } else { 0 };
+        return if nblc_list(buf, nblc_f(nbsv_c(v, 3), 3), nbsv_c(v, 12), 8, 0, 2, lo, hi) == 0 {
+            1
+        } else {
+            0
+        };
     }
     if nblc_scan(buf, nbsv_c(v, 3), 1, lo, hi) + nblc_scan(buf, nbsv_c(v, 3), 2, lo, hi) == 0 {
         return 1;
@@ -207,7 +223,11 @@ pub fn nbsv_of(v: i64, k: i64, old: i64) -> i64 {
 pub fn nbsv_lane(v: i64, b: i64, k: i64, begun: i64, heads: i64, tested: i64) -> i64 {
     let buf: i64 = nbsv_c(v, 0);
     let x: i64 = nbsv_c(v, 7);
-    let f: i64 = if k == 0 { 0 } else { 1 };
+    let f: i64 = if k == 0 {
+        0
+    } else {
+        1
+    };
     if k > 0 {
         let s: i64 = nbsv_item(b, 0);
         let e: i64 = nblc_f(s, 5);
@@ -233,7 +253,11 @@ pub fn nbsv_lane(v: i64, b: i64, k: i64, begun: i64, heads: i64, tested: i64) ->
         j = j + 1;
     }
     __mind_store_i64(nbsv_c(v, 10) + k * 8, m);
-    let yes: i64 = nbsv_then(nbsv_item(t, j + 1), if k + 1 < nbsv_c(v, 9) { 2 } else { 1 });
+    let yes: i64 = nbsv_then(nbsv_item(t, j + 1), if k + 1 < nbsv_c(v, 9) {
+        2
+    } else {
+        1
+    });
     if ok == 0 || nbsv_puts(buf, nbsv_item(t, j), heads, k + 1) == 0 || yes == 0 || j + 2 != nblc_f(t, 6) {
         return 0;
     }
@@ -265,7 +289,11 @@ pub fn nbsv_hand(v: i64, s: i64, m: i64, k: i64) -> i64 {
     let mut i: i64 = 0;
     let mut ok: i64 = nbsv_made(buf, n);
     while i <= k && ok == 1 {
-        let other: i64 = if i == k { m } else { nbsv_lane_of(v, i) };
+        let other: i64 = if i == k {
+            m
+        } else {
+            nbsv_lane_of(v, i)
+        };
         let mut q: i64 = 0;
         while q < __mind_load_i64(other) {
             if nbsv_named(buf, nbsv_new(other, q), n) == 1 {

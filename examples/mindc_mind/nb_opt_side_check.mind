@@ -73,7 +73,11 @@ pub fn nbsv_adds(buf: i64, s: i64, name: i64, by: i64, n: i64) -> i64 {
         return 0;
     }
     let v: i64 = nblc_f(s, 5);
-    let right: i64 = if by == 0 { nbsv_num(nblc_f(v, 4), n) } else { nbsv_named(buf, nblc_f(v, 4), by) };
+    let right: i64 = if by == 0 {
+        nbsv_num(nblc_f(v, 4), n)
+    } else {
+        nbsv_named(buf, nblc_f(v, 4), by)
+    };
     nbsv_named(buf, nblc_f(s, 3), name) * nbsv_named(buf, nblc_f(v, 3), name) * right
 }
 
@@ -173,7 +177,11 @@ pub fn nbsv_same_all(buf: i64, m: i64, oa: i64, na: i64, n: i64, p: i64) -> i64 
 
 pub fn nbsv_same(buf: i64, m: i64, o: i64, n: i64, p: i64) -> i64 {
     if o == 0 || n == 0 {
-        return if o == n { 1 } else { 0 };
+        return if o == n {
+            1
+        } else {
+            0
+        };
     }
     let k: i64 = nblc_f(o, 0);
     if k == 4 && p != 0 {
@@ -316,7 +324,11 @@ pub fn nbsv_head(buf: i64, m: i64, oa: i64, n: i64, i: i64, b: i64, j: i64, p: i
     }
     if j + 1 == nblc_f(b, 6) {
         // Nothing stands behind it, so nothing may be left.
-        return if i + 1 == n { nbsv_place(b, j + 1) } else { 0 };
+        return if i + 1 == n {
+            nbsv_place(b, j + 1)
+        } else {
+            0
+        };
     }
     let rest: i64 = nbsv_item(b, j + 1);
     let c: i64 = nblc_f(rest, 3);
@@ -332,7 +344,11 @@ pub fn nbsv_head(buf: i64, m: i64, oa: i64, n: i64, i: i64, b: i64, j: i64, p: i
 // A block of the head against its copy, to the last statement.
 pub fn nbsv_head_block(buf: i64, m: i64, o: i64, n: i64, from: i64, p: i64) -> i64 {
     if o == 0 || n == 0 {
-        return if o == n { 1 } else { 0 };
+        return if o == n {
+            1
+        } else {
+            0
+        };
     }
     if nbsv_kind(o, 16) == 1 {
         return nbsv_head_one(buf, m, o, n, p);

@@ -1,0 +1,279 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Goes on from nb_opt_cols_head.mind, which says what these functions are for.
+// PART RULE: intrinsics, std and other parts only.
+
+import nb_assert;
+import nb_ast;
+import nb_loop_fill_node;
+import nb_opt_cols_head2;
+import nb_opt_cols_head;
+import nb_opt_cols_node;
+import nb_opt_licm_facts;
+import nb_opt_side_base2;
+import nb_opt_side_base3;
+import nb_opt_side_base;
+import nb_opt_side_form2;
+import nb_opt_side_form;
+import nb_opt_side_need2;
+import nb_opt_side_need3;
+import nb_opt_side_need;
+import nb_opt_side_node2;
+import nb_opt_side_node;
+import nb_opt_side_read2;
+import nb_opt_side_read3;
+import nb_opt_side_read;
+
+pub fn nbch_walk(g: i64, e: i64, deep: i64, d: i64) -> i64 {
+    if e == 0 {
+        return 0;
+    }
+    if nbsd_g(nbl_f(g, 0), 4) != 0 {
+        return 0;
+    }
+    let k: i64 = nbl_f(e, 0);
+    if k == ast_int_lit() {
+        return 0;
+    }
+    if k == ast_float_lit() {
+        return 0;
+    }
+    if k == ast_ident() {
+        return 0;
+    }
+    if k == ast_break() {
+        return if deep > 0 {
+            0
+        } else {
+            nbcn_no(g, nbsd_why_exit())
+        };
+    } else {
+        if k == ast_continue() {
+            return if deep > 0 {
+                0
+            } else {
+                nbcn_no(g, nbsd_why_exit())
+            };
+        }
+    }
+    if k == ast_call() {
+        return nbch_call(g, e, deep, d);
+    }
+    if k == ast_block() {
+        return nbch_walk_all(g, nbl_f(e, 3), nbl_f(e, 6), deep, d);
+    }
+    if k == ast_paren() {
+        if k == ast_cast() {
+            if nbl_f(e, 5) > nbl_f(e, 4) {
+                if nbsd_byte(nbl_f(g, 2), nbl_f(e, 4)) == 42 {
+                    return nbcn_no(g, nbsd_why_kind());
+                }
+            }
+        }
+        let _a: i64 = nbch_walk(g, nbl_f(e, 3), deep, d);
+        if k == ast_while() {
+            __mind_store_i64(g + 88, nbl_f(g, 11) + 1);
+            return nbch_walk(g, nbl_f(e, 4), deep + 1, d);
+        }
+        if k == ast_binop() {
+            let _b: i64 = nbch_walk(g, nbl_f(e, 4), deep, d);
+        } else {
+            if k == ast_if() {
+                let _b: i64 = nbch_walk(g, nbl_f(e, 4), deep, d);
+            }
+        }
+        return if k == ast_if() {
+            nbch_walk(g, nbl_f(e, 5), deep, d)
+        } else {
+            0
+        };
+    } else {
+        if k == ast_neg() {
+            if k == ast_cast() {
+                if nbl_f(e, 5) > nbl_f(e, 4) {
+                    if nbsd_byte(nbl_f(g, 2), nbl_f(e, 4)) == 42 {
+                        return nbcn_no(g, nbsd_why_kind());
+                    }
+                }
+            }
+            let _a: i64 = nbch_walk(g, nbl_f(e, 3), deep, d);
+            if k == ast_while() {
+                __mind_store_i64(g + 88, nbl_f(g, 11) + 1);
+                return nbch_walk(g, nbl_f(e, 4), deep + 1, d);
+            }
+            if k == ast_binop() {
+                let _b: i64 = nbch_walk(g, nbl_f(e, 4), deep, d);
+            } else {
+                if k == ast_if() {
+                    let _b: i64 = nbch_walk(g, nbl_f(e, 4), deep, d);
+                }
+            }
+            return if k == ast_if() {
+                nbch_walk(g, nbl_f(e, 5), deep, d)
+            } else {
+                0
+            };
+        } else {
+            if k == ast_not() {
+                if k == ast_cast() {
+                    if nbl_f(e, 5) > nbl_f(e, 4) {
+                        if nbsd_byte(nbl_f(g, 2), nbl_f(e, 4)) == 42 {
+                            return nbcn_no(g, nbsd_why_kind());
+                        }
+                    }
+                }
+                let _a: i64 = nbch_walk(g, nbl_f(e, 3), deep, d);
+                if k == ast_while() {
+                    __mind_store_i64(g + 88, nbl_f(g, 11) + 1);
+                    return nbch_walk(g, nbl_f(e, 4), deep + 1, d);
+                }
+                if k == ast_binop() {
+                    let _b: i64 = nbch_walk(g, nbl_f(e, 4), deep, d);
+                } else {
+                    if k == ast_if() {
+                        let _b: i64 = nbch_walk(g, nbl_f(e, 4), deep, d);
+                    }
+                }
+                return if k == ast_if() {
+                    nbch_walk(g, nbl_f(e, 5), deep, d)
+                } else {
+                    0
+                };
+            } else {
+                if k == ast_binop() {
+                    if k == ast_cast() {
+                        if nbl_f(e, 5) > nbl_f(e, 4) {
+                            if nbsd_byte(nbl_f(g, 2), nbl_f(e, 4)) == 42 {
+                                return nbcn_no(g, nbsd_why_kind());
+                            }
+                        }
+                    }
+                    let _a: i64 = nbch_walk(g, nbl_f(e, 3), deep, d);
+                    if k == ast_while() {
+                        __mind_store_i64(g + 88, nbl_f(g, 11) + 1);
+                        return nbch_walk(g, nbl_f(e, 4), deep + 1, d);
+                    }
+                    if k == ast_binop() {
+                        let _b: i64 = nbch_walk(g, nbl_f(e, 4), deep, d);
+                    } else {
+                        if k == ast_if() {
+                            let _b: i64 = nbch_walk(g, nbl_f(e, 4), deep, d);
+                        }
+                    }
+                    return if k == ast_if() {
+                        nbch_walk(g, nbl_f(e, 5), deep, d)
+                    } else {
+                        0
+                    };
+                } else {
+                    if k == ast_cast() {
+                        if k == ast_cast() {
+                            if nbl_f(e, 5) > nbl_f(e, 4) {
+                                if nbsd_byte(nbl_f(g, 2), nbl_f(e, 4)) == 42 {
+                                    return nbcn_no(g, nbsd_why_kind());
+                                }
+                            }
+                        }
+                        let _a: i64 = nbch_walk(g, nbl_f(e, 3), deep, d);
+                        if k == ast_while() {
+                            __mind_store_i64(g + 88, nbl_f(g, 11) + 1);
+                            return nbch_walk(g, nbl_f(e, 4), deep + 1, d);
+                        }
+                        if k == ast_binop() {
+                            let _b: i64 = nbch_walk(g, nbl_f(e, 4), deep, d);
+                        } else {
+                            if k == ast_if() {
+                                let _b: i64 = nbch_walk(g, nbl_f(e, 4), deep, d);
+                            }
+                        }
+                        return if k == ast_if() {
+                            nbch_walk(g, nbl_f(e, 5), deep, d)
+                        } else {
+                            0
+                        };
+                    } else {
+                        if k == ast_if() {
+                            if k == ast_cast() {
+                                if nbl_f(e, 5) > nbl_f(e, 4) {
+                                    if nbsd_byte(nbl_f(g, 2), nbl_f(e, 4)) == 42 {
+                                        return nbcn_no(g, nbsd_why_kind());
+                                    }
+                                }
+                            }
+                            let _a: i64 = nbch_walk(g, nbl_f(e, 3), deep, d);
+                            if k == ast_while() {
+                                __mind_store_i64(g + 88, nbl_f(g, 11) + 1);
+                                return nbch_walk(g, nbl_f(e, 4), deep + 1, d);
+                            }
+                            if k == ast_binop() {
+                                let _b: i64 = nbch_walk(g, nbl_f(e, 4), deep, d);
+                            } else {
+                                if k == ast_if() {
+                                    let _b: i64 = nbch_walk(g, nbl_f(e, 4), deep, d);
+                                }
+                            }
+                            return if k == ast_if() {
+                                nbch_walk(g, nbl_f(e, 5), deep, d)
+                            } else {
+                                0
+                            };
+                        } else {
+                            if k == ast_while() {
+                                if k == ast_cast() {
+                                    if nbl_f(e, 5) > nbl_f(e, 4) {
+                                        if nbsd_byte(nbl_f(g, 2), nbl_f(e, 4)) == 42 {
+                                            return nbcn_no(g, nbsd_why_kind());
+                                        }
+                                    }
+                                }
+                                let _a: i64 = nbch_walk(g, nbl_f(e, 3), deep, d);
+                                if k == ast_while() {
+                                    __mind_store_i64(g + 88, nbl_f(g, 11) + 1);
+                                    return nbch_walk(g, nbl_f(e, 4), deep + 1, d);
+                                }
+                                if k == ast_binop() {
+                                    let _b: i64 = nbch_walk(g, nbl_f(e, 4), deep, d);
+                                } else {
+                                    if k == ast_if() {
+                                        let _b: i64 = nbch_walk(g, nbl_f(e, 4), deep, d);
+                                    }
+                                }
+                                return if k == ast_if() {
+                                    nbch_walk(g, nbl_f(e, 5), deep, d)
+                                } else {
+                                    0
+                                };
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if k == ast_let() {
+        if nbsd_is(nbl_f(e, 3), ast_ident()) == 0 {
+            return nbcn_no(g, nbsd_why_kind());
+        }
+        if nbl_f(e, 5) == 0 {
+            return nbcn_no(g, nbsd_why_kind());
+        }
+        return nbch_walk(g, nbl_f(e, 5), deep, d);
+    } else {
+        if k == ast_assign() {
+            if nbsd_is(nbl_f(e, 3), ast_ident()) == 0 {
+                return nbcn_no(g, nbsd_why_kind());
+            }
+            if nbl_f(e, 5) == 0 {
+                return nbcn_no(g, nbsd_why_kind());
+            }
+            return nbch_walk(g, nbl_f(e, 5), deep, d);
+        }
+    }
+    nbcn_no(g, if k == ast_return() {
+        nbsd_why_exit()
+    } else {
+        nbsd_why_kind()
+    })
+}

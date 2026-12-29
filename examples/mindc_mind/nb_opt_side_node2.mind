@@ -1,0 +1,221 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Goes on from nb_opt_side_node.mind, which says what these functions are for.
+// PART RULE: intrinsics, std and other parts only.
+
+import nb_ast;
+import nb_float_lit;
+import nb_opt_licm_facts;
+import nb_opt_side_node;
+import nb_parse_node;
+import nb_parse_result;
+
+// 1 iff e is the bare name `leaf` (another node can have the span of a name).
+pub fn nbsd_is_name(buf: i64, e: i64, leaf: i64) -> i64 {
+    let v: i64 = nbsd_inner(e);
+    if nbsd_is(v, ast_ident()) == 0 {
+        return 0;
+    }
+    nbsd_eq(buf, v, leaf)
+}
+
+// The value of an integer literal node.
+pub fn nbsd_val(buf: i64, e: i64) -> i64 {
+    if nbl_f(e, 4) == 1 {
+        return nbl_f(e, 3);
+    }
+    parse_int_span(buf, nbl_f(e, 1), nbl_f(e, 2), 0)
+}
+
+// What a callee does to memory: 1, 2, 4, 8 = a load of so many bytes, the same below 0 =
+// a store, 100 = an allocation, 101 = output of a block, 0 = any other name.
+pub fn nbsd_mem(buf: i64, leaf: i64) -> i64 {
+    let lo: i64 = nbl_f(leaf, 1);
+    let n: i64 = nbl_f(leaf, 2) - lo;
+    if n < 12 {
+        return 0;
+    }
+    if n > 16 {
+        return 0;
+    }
+    let a: i64 = __mind_load_i64(buf + lo);
+    let w: i64 = __mind_load_i64(buf + lo + 8);
+    if a == 7809070704261685087 {
+        let b: i64 = w & 72057594037927935;
+        if n == 14 {
+            if (w & 281474976710655) == 62025223135599 {
+                return 1;
+            }
+        }
+        if n != 15 {
+            return 0;
+        }
+        return nbsd_width(b, 15253977384116591, 14130276500529519, 14696524988834159);
+    }
+    if a == 8313473862527180639 {
+        if n == 15 {
+            if (w & 72057594037927935) == 15878457140604788 {
+                return 0 - 1;
+            }
+        }
+        if n != 16 {
+            return 0;
+        }
+        return 0 - nbsd_width(w, 3905018210351738740, 3617350784153448308, 3762310397159436148);
+    }
+    if n != 12 {
+        return 0;
+    }
+    if a == 7016437169844477791 {
+        if (w & 4294967295) == 1668246636 {
+            return 100;
+        }
+    }
+    if a == 8601704238678892383 {
+        if (w & 4294967295) == 1702127986 {
+            return 101;
+        }
+    }
+    0
+}
+
+pub fn nbsd_width(w: i64, w16: i64, w32: i64, w64: i64) -> i64 {
+    if w == w16 {
+        return 2;
+    }
+    if w == w32 {
+        return 4;
+    }
+    if w == w64 {
+        return 8;
+    }
+    0
+}
+
+// ---- made nodes ----
+pub fn nbsd_bin(op: i64, a: i64, b: i64) -> i64 {
+    ast_new_binop(nbl_f(a, 1), nbl_f(a, 2), a, b, op)
+}
+
+pub fn nbsd_let(name: i64, init: i64) -> i64 {
+    let l: i64 = ast_new_let(nbl_f(name, 1), nbl_f(name, 1), nbl_ident(nbl_f(name, 1), nbl_f(name, 2)), 0, init);
+    __mind_store_i64(l + 56, 0);
+    l
+}
+
+pub fn nbsd_set(name: i64, value: i64) -> i64 {
+    let s: i64 = ast_new_assign(nbl_f(name, 1), nbl_f(name, 1), nbl_ident(nbl_f(name, 1), nbl_f(name, 2)), value);
+    __mind_store_i64(s + 56, 0);
+    s
+}
+
+pub fn nbsd_use(name: i64) -> i64 {
+    nbl_ident(nbl_f(name, 1), nbl_f(name, 2))
+}
+
+pub fn nbsd_block(at: i64, l: i64) -> i64 {
+    let b: i64 = ast_new_block(at, at, __mind_load_i64(l + 16), nbsd_len(l));
+    __mind_store_i64(b + 56, 0);
+    b
+}
+
+pub fn nbsd_while(at: i64, cond: i64, l: i64) -> i64 {
+    let w: i64 = ast_new_while(at, at, cond, nbsd_block(at, l));
+    __mind_store_i64(w + 56, 0);
+    w
+}
+
+pub fn nbsd_if(at: i64, cond: i64, yes: i64, no: i64) -> i64 {
+    if no == 0 {
+        return ast_new_if(at, at, cond, nbsd_block(at, yes), 0);
+    }
+    ast_new_if(at, at, cond, nbsd_block(at, yes), nbsd_block(at, no))
+}
+
+// ---- the copy of a tree; `map` = leaves in pairs (name, made name), 0 = no other names ----
+pub fn nbsd_new_name(buf: i64, map: i64, leaf: i64) -> i64 {
+    if map == 0 {
+        return nbl_with(leaf, 0, 2);
+    }
+    let mut i: i64 = 0;
+    let n: i64 = nbsd_len(map);
+    let mut go1: i64 = 1;
+    while go1 == 1 {
+        if i < n {
+            if nbsd_eq(buf, nbsd_at(map, i), leaf) == 0 {
+                i = i + 2;
+            } else {
+                go1 = 0;
+            }
+        } else {
+            go1 = 0;
+        }
+    }
+    if i >= n {
+        return nbl_with(leaf, 0, 2);
+    }
+    let to: i64 = nbsd_at(map, i + 1);
+    nbl_respan(leaf, nbl_f(to, 1), nbl_f(to, 2))
+}
+
+pub fn nbsd_copy_all(buf: i64, map: i64, a: i64, n: i64) -> i64 {
+    let to: i64 = __mind_alloc(n * 8 + 8);
+    let mut i: i64 = 0;
+    while i < n {
+        __mind_store_i64(to + i * 8, nbsd_copy(buf, map, __mind_load_i64(a + i * 8)));
+        i = i + 1;
+    }
+    to
+}
+
+pub fn nbsd_copy(buf: i64, map: i64, e: i64) -> i64 {
+    if e == 0 {
+        return 0;
+    }
+    let k: i64 = nbl_f(e, 0);
+    if k == ast_ident() {
+        return nbsd_new_name(buf, map, e);
+    }
+    let c: i64 = nbl_with(e, 0, k);
+    if k == ast_int_lit() {
+        return c;
+    }
+    if k == ast_float_lit() {
+        return c;
+    }
+    if k == ast_break() {
+        return c;
+    }
+    if k == ast_continue() {
+        return c;
+    }
+    if k == ast_block() {
+        __mind_store_i64(c + 24, nbsd_copy_all(buf, map, nbl_f(e, 3), nbl_f(e, 6)));
+        return c;
+    }
+    if k == ast_call() {
+        __mind_store_i64(c + 24, nbl_with(nbl_f(e, 3), 0, 2));
+        __mind_store_i64(c + 32, nbsd_copy_all(buf, map, nbl_f(e, 4), nbl_f(e, 6)));
+        return c;
+    }
+    __mind_store_i64(c + 24, nbsd_copy(buf, map, nbl_f(e, 3)));
+    if k == ast_cast() {
+        return c;
+    }
+    if k == ast_paren() {
+        return c;
+    }
+    if k == ast_neg() {
+        return c;
+    }
+    if k == ast_not() {
+        return c;
+    }
+    if k != ast_let() {
+        __mind_store_i64(c + 32, nbsd_copy(buf, map, nbl_f(e, 4)))
+    }
+    __mind_store_i64(c + 40, nbsd_copy(buf, map, nbl_f(e, 5)));
+    c
+}

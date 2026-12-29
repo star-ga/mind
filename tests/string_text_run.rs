@@ -182,3 +182,61 @@ fn an_unfinished_value_stops() {
         );
     }
 }
+
+/// 100,000 values with 0 to 17 places on the MLIR back end: the limits, drawn numbers, exact halves
+/// and their neighbours. The hash is the one of the texts that an exact decimal calculation gives;
+/// the text of Rust beside each line names the first wrong one.
+#[test]
+fn an_f64_has_the_wanted_places() {
+    let src = String::from_utf8(fixture("string_f64_places.mind")).expect("utf-8");
+    let (out, app) = build("places", "mlir", &src);
+    if !common::gate::compiled("string_text_run", &out) {
+        return;
+    }
+    let (code, stdout, err) = run(&app);
+    assert_eq!(code, Some(0), "{}", String::from_utf8_lossy(&err));
+    let text = String::from_utf8(stdout).expect("utf-8");
+    for line in text.lines() {
+        let parts: Vec<&str> = line.split(' ').collect();
+        let x = f64::from_bits(parts[0].parse::<i64>().expect("bits") as u64);
+        let places: usize = parts[1].parse().expect("places");
+        let wanted = format!("{x:.places$}").replace("NaN", "nan");
+        assert_eq!(parts[2], wanted, "{x:?} with {places} places");
+    }
+    assert_eq!(text.lines().count(), 100_000);
+    use sha2::Digest as _;
+    let hash = format!("{:x}", sha2::Sha256::digest(text.as_bytes()));
+    assert_eq!(
+        hash,
+        "1ae189cb7ab3789eb2c721e8848227f0e836608798d9ebfc431bab427d0473f8"
+    );
+}
+
+/// A count of places below 0 or above 17 stops with a text. A wrong argument is refused.
+#[test]
+fn a_count_of_places_outside_of_the_range_stops() {
+    let call = |args: &str| {
+        format!(
+            "import std.string_f64;\nfn main() -> i64 {{\n    \
+             print(string_from_f64_places({args}));\n    return 0;\n}}\n"
+        )
+    };
+    for (tag, places) in [("below", "-1"), ("above", "18"), ("least", "1 << 63")] {
+        let (out, app) = build(tag, "mlir", &call(&format!("1.5, {places}")));
+        if !common::gate::compiled("string_text_run", &out) {
+            return;
+        }
+        let (code, stdout, err) = run(&app);
+        assert_eq!((code, &stdout[..]), (Some(77), &b""[..]), "{tag}");
+        let err = String::from_utf8_lossy(&err);
+        assert!(err.contains("takes 0 to 17 places"), "{tag}: {err}");
+    }
+    for (tag, args, code) in [("one", "1.5", "E2005"), ("text", "\"1.5\", 2", "E2001")] {
+        let out = check(&format!("places_{tag}"), &call(args));
+        let text = String::from_utf8_lossy(&out.stdout).into_owned();
+        assert!(
+            !out.status.success() && text.contains(code),
+            "{tag}: {text}"
+        );
+    }
+}

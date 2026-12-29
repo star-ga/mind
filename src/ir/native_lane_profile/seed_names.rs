@@ -37,6 +37,24 @@ pub(super) fn std_records(seed: &LaneSeed) -> Check<BTreeSet<String>> {
     Ok(records.collect())
 }
 
+/// The records that the text of the std module `module` reads the fields of: its own, and those of
+/// the modules that it imports. `parsed` are the texts of `modules`.
+pub(super) fn seen_records<'s>(
+    module: &'s ast::Module,
+    modules: &[&str],
+    parsed: &'s [ast::Module],
+) -> impl Iterator<Item = &'s Node> {
+    let imported = imported_std_modules(module);
+    let given = modules.iter().zip(parsed);
+    let given: Vec<_> = given.filter(|(name, _)| imported.contains(*name)).collect();
+    let others = given.into_iter().map(|(_, text)| text);
+    let mut names = BTreeSet::new();
+    let texts = std::iter::once(module).chain(others);
+    texts.flat_map(|text| &text.items).filter(
+        move |item| matches!(item, Node::StructDef { name, .. } if names.insert(name.as_str())),
+    )
+}
+
 /// The signature of the seed function `def` for a program: a record of `std_records` in it is one
 /// that the program hands on (`Records::declare_closed`).
 pub(super) fn seen(
@@ -53,6 +71,35 @@ pub(super) fn seen(
         }
     }
     signature(def, records)
+}
+
+/// The modules that `imported` give on with `pub import`, and those that these give on. `parsed`
+/// are the texts of `modules`.
+pub(super) fn given_on<'s>(
+    imported: &BTreeSet<&str>,
+    modules: &[&str],
+    parsed: &'s [ast::Module],
+) -> BTreeSet<&'s str> {
+    let mut given = BTreeSet::new();
+    let mut open: Vec<&str> = imported.iter().copied().collect();
+    while let Some(module) = open.pop() {
+        let place = modules.iter().position(|m| *m == module);
+        for item in place
+            .and_then(|at| parsed.get(at))
+            .iter()
+            .flat_map(|m| &m.items)
+        {
+            if let Node::Import {
+                path, public: true, ..
+            } = item
+            {
+                if path.len() == 2 && path[0] == "std" && given.insert(path[1].as_str()) {
+                    open.push(&path[1]);
+                }
+            }
+        }
+    }
+    given
 }
 
 /// The part of the user image a seed body's calls collide with.

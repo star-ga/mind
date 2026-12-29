@@ -48,20 +48,33 @@ import nb_loop_name;
 import nb_loop_stop;
 import nb_loop_test_gate;
 import nb_opt_cols_head;
+import nb_opt_cols_head2;
+import nb_opt_cols_head3;
 import nb_opt_cols_kernel;
 import nb_opt_cols_make;
+import nb_opt_cols_make2;
 import nb_opt_cols_names;
 import nb_opt_cols_node;
 import nb_opt_cols_rows;
+import nb_opt_cols_rows2;
+import nb_opt_cols_rows3;
+import nb_opt_cols_rows4;
 import nb_opt_call_index;
 import nb_opt_inline_check;
 import nb_opt_level;
 import nb_opt_licm;
+import nb_opt_private;
 import nb_opt_licm_facts;
-import nb_opt_side;
 import nb_opt_side_form;
+import nb_opt_side_form2;
+import nb_opt_side_need;
+import nb_opt_side_need2;
+import nb_opt_side_need3;
 import nb_opt_side_node;
+import nb_opt_side_node2;
 import nb_opt_side_read;
+import nb_opt_side_read2;
+import nb_opt_side_read3;
 import nb_opt_side_tree;
 
 // Read the pair whose outer while stands at sa[i]. The answer is the reason (0 = fires).
@@ -76,7 +89,11 @@ pub fn nbcg_pair(g: i64, sa: i64, i: i64) -> i64 {
     let body: i64 = nbl_f(w, 4);
     let at: i64 = nbsd_inner_at(nbl_f(body, 3), nbl_f(body, 6));
     if at < 0 {
-        return nbsd_no(cx, if at == 0 - 1 { nbsd_why_tail() } else { nbsd_why_pair() });
+        return nbsd_no(cx, if at == 0 - 1 {
+            nbsd_why_tail()
+        } else {
+            nbsd_why_pair()
+        });
     }
     let y: i64 = nbsd_range(buf, nbl_f(body, 3), at);
     if y == 0 {
@@ -88,14 +105,26 @@ pub fn nbcg_pair(g: i64, sa: i64, i: i64) -> i64 {
     let _c: i64 = nbsd_s(cx, 13, nbl_f(nbl_f(v, 3), 4)) + nbsd_s(cx, 14, nbl_f(nbl_f(v, 4), 3)) + nbsd_s(cx, 15, nbl_f(nbl_f(v, 4), 6) - 1);
     let _d: i64 = nbsd_s(cx, 33, nbl_facts(nbl_f(v, 4))) + nbsd_s(cx, 40, nbl_facts(body));
     let _l: i64 = nbsd_lists(cx);
-    if nbsd_all(nbl_f(nbsd_g(cx, 1), 5), ast_let(), nbsd_g(cx, 27)) == 0 || nbl_facts_unknown(nbsd_g(cx, 40)) == 1 {
+    if nbsd_all(nbl_f(nbsd_g(cx, 1), 5), ast_let(), nbsd_g(cx, 27)) == 0 {
+        return nbsd_no(cx, nbsd_why_kind());
+    }
+    if nbl_facts_unknown(nbsd_g(cx, 40)) == 1 {
         return nbsd_no(cx, nbsd_why_kind());
     }
     // First of all: what each name means (nb_opt_cols_names.mind).
     if nbcw_pair(cx) != 0 {
         return nbsd_g(cx, 4);
     }
-    if nbsd_ty(cx, x, 0) != 1 || nbsd_ty(cx, y, 0) != 1 || nbsd_ty(cx, nbsd_g(cx, 7), 0) != 1 || nbsd_ty(cx, nbsd_g(cx, 13), 0) != 1 {
+    if nbsd_ty(cx, x, 0) != 1 {
+        return nbsd_no(cx, nbsd_why_type());
+    }
+    if nbsd_ty(cx, y, 0) != 1 {
+        return nbsd_no(cx, nbsd_why_type());
+    }
+    if nbsd_ty(cx, nbsd_g(cx, 7), 0) != 1 {
+        return nbsd_no(cx, nbsd_why_type());
+    }
+    if nbsd_ty(cx, nbsd_g(cx, 13), 0) != 1 {
         return nbsd_no(cx, nbsd_why_type());
     }
     let _h: i64 = nbsd_head_lets(cx) + nbsd_rows_lets(cx);
@@ -113,7 +142,10 @@ pub fn nbcg_pair(g: i64, sa: i64, i: i64) -> i64 {
 // end, start of the program, pairs that fired] ----
 pub fn nbcg_try(st: i64, sa: i64, i: i64) -> i64 {
     let s: i64 = __mind_load_i64(sa + i * 8);
-    if nbl_f(st, 7) != 0 || nbsd_range(nbl_f(st, 0), sa, i) == 0 {
+    if nbl_f(st, 7) != 0 {
+        return s;
+    }
+    if nbsd_range(nbl_f(st, 0), sa, i) == 0 {
         return s;
     }
     let inner: i64 = nbsd_list();
@@ -127,7 +159,10 @@ pub fn nbcg_try(st: i64, sa: i64, i: i64) -> i64 {
         return s;
     }
     let r: i64 = nbcm_make(g);
-    if r == 0 || nbsd_g(cx, 4) != 0 {
+    if r == 0 {
+        return s;
+    }
+    if nbsd_g(cx, 4) != 0 {
         return s;
     }
     __mind_store_i64(st + 56, 1);
@@ -143,8 +178,10 @@ pub fn nbcg_stmt(st: i64, sa: i64, i: i64) -> i64 {
     if k == ast_if() {
         let t: i64 = nbcg_blk(st, nbl_f(s, 4));
         let e: i64 = nbcg_blk(st, nbl_f(s, 5));
-        if t == nbl_f(s, 4) && e == nbl_f(s, 5) {
-            return s;
+        if t == nbl_f(s, 4) {
+            if e == nbl_f(s, 5) {
+                return s;
+            }
         }
         return nbl_with(nbl_with(s, 4, t), 5, e);
     }
@@ -187,7 +224,11 @@ pub fn nbcg_hopes(e: i64, deep: i64) -> i64 {
     }
     let k: i64 = nbl_f(e, 0);
     if k == ast_while() {
-        return if deep == 1 { 1 } else { nbcg_hopes(nbl_f(e, 4), 1) };
+        return if deep == 1 {
+            1
+        } else {
+            nbcg_hopes(nbl_f(e, 4), 1)
+        };
     }
     if k == ast_if() {
         return nbcg_hopes(nbl_f(e, 4), deep) | nbcg_hopes(nbl_f(e, 5), deep);
@@ -197,9 +238,18 @@ pub fn nbcg_hopes(e: i64, deep: i64) -> i64 {
     }
     let mut hit: i64 = 0;
     let mut i: i64 = 0;
-    while i < nbl_f(e, 6) && hit == 0 {
-        hit = nbcg_hopes(__mind_load_i64(nbl_f(e, 3) + i * 8), deep);
-        i = i + 1;
+    let mut go1: i64 = 1;
+    while go1 == 1 {
+        if i < nbl_f(e, 6) {
+            if hit == 0 {
+                hit = nbcg_hopes(__mind_load_i64(nbl_f(e, 3) + i * 8), deep);
+                i = i + 1;
+            } else {
+                go1 = 0;
+            }
+        } else {
+            go1 = 0;
+        }
     }
     hit
 }
@@ -209,10 +259,19 @@ pub fn nbcg_hopes(e: i64, deep: i64) -> i64 {
 // would be there once for each call. first and end are the bytes of the arena, 0 = none.
 pub fn nbcg_fn_node(buf: i64, node: i64, flags: i64, ordered: i64, n_fns: i64, srt: i64, first: i64, end: i64) -> i64 {
     let body: i64 = nbl_f(node, 5);
-    if (flags & nbo_flag_full()) * (nbo_pass_mask() & 64) == 0 || end <= first || nbsd_is(body, ast_block()) == 0 {
+    if (flags & nbo_flag_full()) * (nbo_pass_mask() & 64) == 0 {
         return node;
     }
-    if nbl_f(node, 1) < nbo_user_lo(flags) || nbcg_hopes(body, 0) == 0 {
+    if end <= first {
+        return node;
+    }
+    if nbsd_is(body, ast_block()) == 0 {
+        return node;
+    }
+    if nbl_f(node, 1) < nbo_user_lo(flags) {
+        return node;
+    }
+    if nbcg_hopes(body, 0) == 0 {
         return node;
     }
     if nbrt_marked(buf, nbo_user_lo(flags), nbl_f(node, 1)) == 1 {
@@ -231,10 +290,19 @@ pub fn nbcg_fn_node(buf: i64, node: i64, flags: i64, ordered: i64, n_fns: i64, s
     if b == body {
         return node;
     }
+    if nbop_alone(buf, ordered, n_fns) == 0 {
+        return node;
+    }
     let fns: i64 = nlt_functions(buf, ordered, n_fns);
     __mind_store_i64(fns + 24, srt);
     let t: i64 = nlt_fill(buf, node, fns, 0);
-    if nlt_t(t, 12) != 0 || nlt_t_put(t, 1, nlt_own_fn(t, ast_child0(node))) == 0 || nls_reaches_itself(t) == 1 {
+    if nlt_t(t, 12) != 0 {
+        return node;
+    }
+    if nlt_t_put(t, 1, nlt_own_fn(t, ast_child0(node))) == 0 {
+        return node;
+    }
+    if nls_reaches_itself(t) == 1 {
         return node;
     }
     // Word 5 is the room for the tables of the lowering (nbj_room gives 4 bytes for each): 8 bytes for
