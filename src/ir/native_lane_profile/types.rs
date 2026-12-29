@@ -305,6 +305,7 @@ fn intrinsic_signature(name: &str) -> Option<Signature> {
         // --- end rows: cpu_features ---
         // --- rows: measure (M-A3) ---
         "__mind_rdtscp_v1" | "__mind_lfence_v1" => (vec![], I64),
+        "__mind_now_ns" => (vec![I64], I64), // the clock of std.time (kind 94)
         "__mind_sys_perf_event_open" => (vec![I64; 5], I64),
         // --- end rows: measure ---
         // --- rows: shm (A5) ---

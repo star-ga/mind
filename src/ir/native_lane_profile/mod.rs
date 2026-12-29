@@ -62,6 +62,7 @@ mod forms_tests;
 mod lists_tests;
 #[cfg(test)]
 mod records_tests;
+#[cfg(test)]
 mod statement_tests;
 #[cfg(test)]
 mod tests;

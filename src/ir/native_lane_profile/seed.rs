@@ -337,7 +337,7 @@ impl Reached<'_> {
         Ok(())
     }
 
-    /// The IR leg: each module's reached functions lowered together.
+    /// The IR leg: each module's reached functions lowered together. Guarded: types can be unknown there.
     fn lowered(&self, callees: Callees, seed: &LaneSeed) -> Check<()> {
         // No reached seed function: nothing to lower, and the seed stays unparsed.
         if self.tier.is_empty() {
@@ -369,7 +369,7 @@ impl Reached<'_> {
                 items,
                 spelling: parsed[index].spelling.clone(),
             };
-            let ir = crate::eval::lower_to_ir(&lowering)
+            let ir = crate::eval::lower_to_ir_guarded(&lowering, Default::default())
                 .map_err(|_| in_seed(LaneProfileRejection::new("lane.seed.lowering")))?;
             check_ir(&ir, &own, callees).map_err(in_seed)?;
         }

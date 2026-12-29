@@ -69,6 +69,7 @@ import nb_lower_loop;
 import nb_lex_scan;
 import nb_stack_budget;
 import nbx_bind;
+import nbx_sys_rows;
 import nb_print;
 import nb_arr_fold;
 import nb_branch_memo;
@@ -55252,11 +55253,10 @@ pub fn nbx_refused(w: i64) -> i64 {
     }
     0 - 1
 }
-// Table index of registry row `row` when the rule family (nbt_extern_keys) binds
-// it, else the refusal. `base` is the offset of the registry's source in the
-// composed image: the site of a refusal is base + the name offset.
+// Table index of registry row `row` when the rule family (nbt_extern_keys) binds it, else the refusal. `base` is
+// the offset of the registry's source in the composed image: the site of a refusal is base + the name offset.
 pub fn nbx_check_row(r: i64, row: i64, out: i64, base: i64) -> i64 {
-    let k: i64 = nbx_find(__mind_load_i64(r), __mind_load_i64(row), __mind_load_i64(row + 8), out);
+    let k: i64 = nbsy_found(nbx_find(__mind_load_i64(r), __mind_load_i64(row), __mind_load_i64(row + 8), out), r);
     let w: i64 = nb_lane_extern_check(__mind_load_i64(row + 16), __mind_load_i64(row + 32), k, __mind_load_i64(row + 40), nbx_row_sig(row), nbx_row_sig_hi(row), out, base + __mind_load_i64(row));
     if w != 0 {
         return nbx_refused(w);
@@ -55369,11 +55369,8 @@ pub fn nbx_seed_clash(src: i64, all: i64, reach: i64, afns: i64, na: i64, k: i64
     }
     1
 }
-// The foreign table of the image: the user table (nbx_build) joined with the
-// seed-region declarations that kept seed functions call. nbx_bind.mind has the
-// rule and the pure steps. An image that calls no seed declaration gets the
-// user table back unchanged and keeps every byte it had. A user function that
-// calls a private seed function refuses the image.
+// The foreign table of the image: the user table (nbx_build) joined with the seed declarations that kept
+// seed functions call (rule: nbx_bind.mind; system calls: nbx_sys_rows.mind).
 pub fn nbx_build_image(t: Vec, src: i64, src_len: i64, user_lo: i64, items: i64, count: i64, afns: i64, na: i64, fns: i64, n_fns: i64) -> i64 {
     let ut: i64 = nbx_build(src, src_len, user_lo, items, count);
     if nbs_off(user_lo, ut, fns, n_fns) == 1 {
@@ -55414,7 +55411,11 @@ pub fn nbx_build_image(t: Vec, src: i64, src_len: i64, user_lo: i64, items: i64,
     if r <= 0 {
         return nbs_keep(ut, r);
     }
-    nbs_edge(nbx_table(r, 0), user_lo)
+    let jt: i64 = nbsy_table(nbx_table(r, 0));
+    if nbsy_errno(jt) != 0 {
+        return nbx_refused(nbsy_errno(jt));
+    }
+    nbs_edge(jt, user_lo)
 }
 // The table rides in the word after the module literal window (rod), which
 // only the ctx0 stage path allocates; every other lowering sees 0.
@@ -55482,18 +55483,17 @@ pub fn nbx_arg_ok(c: i64, dt: i64, origin: i64) -> i64 {
     }
     1
 }
-// The 6-or-fewer-argument call tail, byte-identical to the historical
-// sequence: mov r11,rsp ; and rsp,-16 ; push r11 ; push r11 ;
-// call [rip+disp32] ; mov rsp,[rsp]. Records one call row (lo is -1 - row;
-// the writer binds the disp32) and returns the code so far.
-pub fn nbx_tail_simple(code: String, calls: i64, ncalls: i64, xr: i64) -> String {
-    let a1: String = nb_le(code, 14911817, 3);
-    let a2: String = nb_le(a1, 4041507656, 4);
-    let a3: String = nb_le(a2, 1396790081, 4);
-    let a4: String = nb_le(a3, 5631, 2);
-    let at: i64 = string_len(a4);
+// The call tail for up to 6 arguments: mov r11,rsp ; and rsp,-16 ; push r11 ; push r11 ; call [rip+disp32] ;
+// mov rsp,[rsp], and one call row (lo is -1 - row; the writer binds the disp32). A system call (k: a row of
+// nbx_sys_rows) has code of its own and no call row.
+pub fn nbx_tail_simple(code: String, calls: i64, ncalls: i64, xr: i64, k: i64) -> String {
+    if nbsy_is(k) == 1 {
+        return nbsy_emit(code, k);
+    }
+    let a2: String = nb_le(nb_le(code, 14911817, 3), 4041507656, 4);
+    let a4: String = nb_le(nb_le(a2, 1396790081, 4), 5631, 2);
+    let _nc: i64 = nb_calls_push(calls, ncalls, string_len(a4), 0 - 1 - xr, 0);
     let a5: String = nb_u32(a4, 0);
-    let _nc: i64 = nb_calls_push(calls, ncalls, at, 0 - 1 - xr, 0);
     nb_le(a5, 606374728, 4)
 }
 
@@ -55595,7 +55595,7 @@ pub fn nbx_call(st: NbState, t: i64, xr: i64, callee: i64, ids: i64, dts: i64, n
         return st;
     }
     let tail: String = if n <= 6 {
-        nbx_tail_simple(code, calls, st.ncalls, xr)
+        nbx_tail_simple(code, calls, st.ncalls, xr, __mind_load_i64(rec))
     } else {
         nbx_tail_stack(code, calls, st.ncalls, xr, ids, n)
     };
@@ -55626,7 +55626,7 @@ pub fn nbx_call(st: NbState, t: i64, xr: i64, callee: i64, ids: i64, dts: i64, n
         }
     };
     let _o: i64 = nb_origin_set(__mind_load_i64(lcell + 8), id, origin);
-    NbState { code: a8, next_id: id + 1, last_id: id, ncalls: st.ncalls + 1 }
+    NbState { code: a8, next_id: id + 1, last_id: id, ncalls: st.ncalls + 1 - nbsy_is(__mind_load_i64(rec)) }
 }
 
 // ---- static-layout dynamic ELF writer (port of native_dynamic.mind) ----
