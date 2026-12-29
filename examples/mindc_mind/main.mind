@@ -131,7 +131,6 @@ import nb_enum_ctor;
 import nb_f64_bits;
 import nb_f64_narrow;
 import nb_const_list;
-import nb_f64_rem;
 import nb_type_tag;
 import nb_parse_attr;
 import nb_parse_top;
@@ -30091,7 +30090,7 @@ pub fn nb_expr(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
                     return NbState { code: g3, next_id: id + 1, last_id: id, ncalls: s2.ncalls };
                 }
                 if op == op_mod() {
-                    let rm: String = nbfr_rem(s2.code, nb_slot_disp(lhs_id), nb_slot_disp(rhs_id), nb_slot_disp(id));
+                    let rm: String = nbh_frem(__mind_load_i64(lcell + 96), s2.code, lhs_id, rhs_id, id);
                     let _tgr: i64 = nb_dtype_tag_slot(dtbl, id, nb_dtype_float());
                     return NbState { code: rm, next_id: id + 1, last_id: id, ncalls: s2.ncalls };
                 }

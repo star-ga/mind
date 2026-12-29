@@ -21,10 +21,14 @@
 // number from there. When one lane has 255, the four entries take the f64 way: cvtsi2sd, mulsd, cvttsd2si.
 // The last four entries can overlap the ones before them; fewer than four take the f64 way. Only the three
 // bytes of each entry are read. It keeps rsi, rdi and xmm2 to xmm7 below the frame.
+//
+// nbtc_known knows a third block, the remainder of two f64 (nb_f64_rem.mind). It writes work registers that can
+// hold a name, and each reader says so.
 // PART RULE: std, intrinsics and other parts only.
 
 import std.string;
 import nb_emit_core;
+import nb_f64_rem;
 
 pub fn nbtc_rows(code: String) -> String {
     nbtc_rows_0(code)
@@ -136,6 +140,9 @@ pub fn nbtc_known(code: i64, n: i64, p: i64) -> i64 {
     }
     if w == 1229307792226539350 {
         return nbtc_is(code, n, p, nbtc_fill(string_new()));
+    }
+    if w == nbfr_first() {
+        return nbtc_is(code, n, p, nbfr_block(string_new()));
     }
     0
 }

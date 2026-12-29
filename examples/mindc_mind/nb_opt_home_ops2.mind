@@ -12,6 +12,7 @@ import std.string;
 import nb_emit_core;
 import nb_opt_addr_mem;
 import nb_f64_bits;
+import nb_f64_rem;
 import nb_opt_regs;
 import nb_type_tag;
 import nb_opt_home;
@@ -80,7 +81,7 @@ pub fn nbh_cmp_0(hp: i64, code: String, x: i64, r: i64) -> String {
     if r < 0 {
         return nbh_rs(code, 102, 0, 3886, 1, nbh_root(hp, x));
     }
-    if r < 9 {
+    if r < 13 {
         return nbh_rr(nbh_get_x0(hp, code, x), 102, 0, 3886, 1, 0);
     }
     nbh_rr(code, 102, 0, 3886, 1, nbr_hw(r))
@@ -90,10 +91,45 @@ pub fn nbh_cmp_len(r: i64) -> i64 {
     if r < 0 {
         return 8;
     }
-    if r < 9 {
+    if r < 13 {
         return 9;
     }
     4 + nbr_hw(r) / 8
+}
+// d = the remainder of the f64 a by the f64 b (nb_f64_rem.mind): the bits of a go in by rax and those of b
+// by r10, the result comes out in r11.
+pub fn nbh_frem(plan: i64, code: String, a: i64, b: i64, d: i64) -> String {
+    let hp: i64 = nbh_of(plan);
+    if nbh_final(plan) == 0 {
+        if hp != 0 {
+            let _b: i64 = nbh_begin(hp, code) + nbh_markf(hp, a, nbh_k_use()) + nbh_markf(hp, b, nbh_k_use()) + nbh_markf(hp, d, nbh_k_def());
+        }
+        return nbh_end(plan, nbfr_rem(code, nb_slot_disp(a), nb_slot_disp(b), nb_slot_disp(d)));
+    }
+    let _o: i64 = nbh_begin(hp, code);
+    if nbh3_dead(hp, d) == 1 {
+        return nbh_end(plan, code);
+    }
+    let c1: String = nbfr_block(nbh_bits(hp, nbh_bits(hp, code, b, 10), a, 0));
+    let rd: i64 = nbh_reg(hp, d);
+    if rd < 0 {
+        return nbh_end(plan, nbh_rs(c1, 0, 1, 137, 11, nbh_root(hp, d)));
+    }
+    if rd < 13 {
+        return nbh_end(plan, nbh_rr(c1, 0, 1, 139, nbr_hw(rd), 11));
+    }
+    nbh_end(plan, nbh_rr(c1, 102, 1, 3950, nbr_hw(rd), 11))
+}
+// The bits of the f64 x in the general register `to`.
+pub fn nbh_bits(hp: i64, code: String, x: i64, to: i64) -> String {
+    let r: i64 = nbh_reg(hp, x);
+    if r < 0 {
+        return nbh_rs(code, 0, 1, 139, to, nbh_root(hp, x));
+    }
+    if r < 13 {
+        return nbh_rr(code, 0, 1, 139, to, nbr_hw(r));
+    }
+    nbh_rr(code, 102, 1, 3966, nbr_hw(r), to)
 }
 pub fn nbh_put_rax(hp: i64, code: String, d: i64) -> String {
     let r: i64 = nbh_reg(hp, d);
