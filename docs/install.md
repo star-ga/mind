@@ -79,7 +79,7 @@ powershell -File scripts/install.ps1 -Version v0.10.9
 
 The script runs in Windows PowerShell 5.1 and in PowerShell 7. It downloads
 `mindc-windows-x64.zip` and `mindc-windows-x64.zip.sha256` from the release
-page of the tag, and installs to `%USERPROFILE%\.local\bin` unless
+page of the tag, each over `https` only, also behind a redirect, and installs to `%USERPROFILE%\.local\bin` unless
 `-InstallDir` names another directory. It does these steps in order:
 
 1. It compares the SHA-256 of the zip with the first field of the first line

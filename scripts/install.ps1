@@ -57,6 +57,31 @@ function Get-MindcAssetName {
     }
 }
 
+# One download. Every address on the way is https: PowerShell 7 follows no redirect from
+# https to http, and in Windows PowerShell 5.1 this function sends each request of a chain
+# of redirects itself and reads the address before it.
+function Invoke-MindcRequest {
+    param([string]$Url, [string]$OutFile = "")
+    Set-StrictMode -Version Latest
+
+    $options = @{ UseBasicParsing = $true; ErrorAction = 'Stop' }
+    if ($OutFile -ne "") { $options.OutFile = $OutFile; $options.PassThru = $true }
+    if ($PSVersionTable.PSVersion.Major -lt 6) {
+        # 5.1 reports a redirect that it does not follow as an error and still returns the answer.
+        $options.MaximumRedirection = 0
+        $options.ErrorAction = 'SilentlyContinue'
+    }
+    $address = [Uri]$Url
+    foreach ($hop in 1..6) {
+        if ($address.Scheme -ne 'https') { throw "error: Refused an address that is not https: $address" }
+        $response = Invoke-WebRequest -Uri $address.AbsoluteUri @options
+        if ($null -eq $response) { throw "error: No answer from $address" }
+        if (@(301, 302, 303, 307, 308) -notcontains [int]$response.StatusCode) { return $response }
+        $address = New-Object Uri -ArgumentList $address, ([string]$response.Headers['Location'])
+    }
+    throw "error: Too many redirects: $Url"
+}
+
 # The release tag: the pinned one, or the latest release from the GitHub API.
 function Get-MindcTag {
     param([string]$Pinned)
@@ -68,7 +93,7 @@ function Get-MindcTag {
     } else {
         Write-Host "Fetching latest release tag from GitHub..."
         try {
-            $release = Invoke-RestMethod -Uri "https://api.github.com/repos/$MindcRepo/releases/latest" -UseBasicParsing -ErrorAction Stop
+            $release = (Invoke-MindcRequest -Url "https://api.github.com/repos/$MindcRepo/releases/latest").Content | ConvertFrom-Json
         } catch {
             throw "error: Failed to fetch latest release: $($_.Exception.Message)"
         }
@@ -104,7 +129,7 @@ function Save-MindcChecksum {
 
     foreach ($attempt in 1..3) {
         try {
-            Invoke-WebRequest -Uri $Url -OutFile $OutFile -UseBasicParsing -ErrorAction Stop
+            Invoke-MindcRequest -Url $Url -OutFile $OutFile | Out-Null
             return $true
         } catch {
             $response = if ($_.Exception.PSObject.Properties['Response']) { $_.Exception.Response } else { $null }
@@ -132,7 +157,9 @@ function Assert-MindcSha256 {
         throw "error: SHA-256 mismatch for ${AssetName}:`n  expected: $($expected.ToLowerInvariant())`n  actual  : $($actual.ToLowerInvariant())"
     }
     Write-Host "Checksum OK."
-    Write-Host "The checksum shows that the download is whole. To check its origin: gh attestation verify (https://github.com/star-ga/mind/blob/main/docs/install.md)"
+    Write-Host "The checksum shows that the download is whole."
+    Write-Host "To check its origin: gh attestation verify"
+    Write-Host "  (https://github.com/star-ga/mind/blob/main/docs/install.md)"
 }
 
 # Downloads, verifies and unpacks the release asset in a new temporary directory,
@@ -150,7 +177,7 @@ function Install-MindcAsset {
 
         Write-Host "Downloading $AssetName..."
         try {
-            Invoke-WebRequest -Uri $AssetUrl -OutFile $zipPath -UseBasicParsing -ErrorAction Stop
+            Invoke-MindcRequest -Url $AssetUrl -OutFile $zipPath | Out-Null
         } catch {
             throw "error: Download failed ($AssetUrl): $($_.Exception.Message)"
         }
@@ -201,8 +228,8 @@ function Install-Mindc {
     $ErrorActionPreference = "Stop"
     $ProgressPreference    = "SilentlyContinue"   # the progress bar slows Windows PowerShell 5.1 downloads
     if ($PSVersionTable.PSVersion.Major -lt 6) {
-        # Windows PowerShell 5.1 can default to a TLS version that github.com refuses.
-        [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+        # Windows PowerShell 5.1 can default to a TLS version that github.com refuses: take TLS 1.2 alone.
+        [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
     }
 
     Write-Host "=== mindc installer (Windows) ==="

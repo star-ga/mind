@@ -156,13 +156,13 @@ jobs:
           $global:ZipOut = $null
           function Invoke-WebRequest {
             [CmdletBinding()]
-            param([string]$Uri, [string]$OutFile, [switch]$UseBasicParsing)
+            param([string]$Uri, [string]$OutFile, [switch]$UseBasicParsing, [switch]$PassThru, [int]$MaximumRedirection)
             if ($Uri.EndsWith('.sha256')) {
               Set-Content -Path $OutFile -Value (('0' * 64) + '  mindc-windows-x64.zip')
-              return
+              return [pscustomobject]@{ StatusCode = 200 }
             }
             $global:ZipOut = $OutFile
-            Microsoft.PowerShell.Utility\Invoke-WebRequest -Uri $Uri -OutFile $OutFile -UseBasicParsing -ErrorAction Stop
+            Microsoft.PowerShell.Utility\Invoke-WebRequest @PSBoundParameters
           }
           $message = $null
           try { Install-Mindc -Version $env:TAG -InstallDir $dir } catch { $message = $_.Exception.Message }
@@ -184,9 +184,9 @@ jobs:
           . .\scripts\install.ps1
           function Invoke-WebRequest {
             [CmdletBinding()]
-            param([string]$Uri, [string]$OutFile, [switch]$UseBasicParsing)
-            if ($Uri.EndsWith('.sha256')) { $Uri = "$Uri-absent" }
-            Microsoft.PowerShell.Utility\Invoke-WebRequest -Uri $Uri -OutFile $OutFile -UseBasicParsing -ErrorAction Stop
+            param([string]$Uri, [string]$OutFile, [switch]$UseBasicParsing, [switch]$PassThru, [int]$MaximumRedirection)
+            if ($Uri.EndsWith('.sha256')) { $PSBoundParameters['Uri'] = "$Uri-absent" }
+            Microsoft.PowerShell.Utility\Invoke-WebRequest @PSBoundParameters
           }
           $dir = Join-Path $env:RUNNER_TEMP 'mindc-nosum-bin'
           $message = $null
@@ -201,6 +201,26 @@ jobs:
           Remove-Item -Path Function:\Invoke-WebRequest
           if (-not (Test-Path -LiteralPath (Join-Path $dir 'mindc.exe'))) { throw "MIND_ALLOW_UNVERIFIED=1 did not install mindc.exe" }
           Write-Host "PASS: a missing checksum file stops the install; MIND_ALLOW_UNVERIFIED=1 installs"
+
+      - name: A redirect to an address that is not https installs nothing
+        # The positive control is the step "Install the latest release" above: there each
+        # download is a redirect to an https address. The stand-in answers with a redirect to http.
+        run: |
+          . .\scripts\install.ps1
+          function Invoke-WebRequest {
+            [CmdletBinding()]
+            param([string]$Uri, [string]$OutFile, [switch]$UseBasicParsing, [switch]$PassThru, [int]$MaximumRedirection)
+            [pscustomobject]@{ StatusCode = 302; Headers = @{ Location = 'http://example.invalid/mindc-windows-x64.zip' } }
+          }
+          $dir = Join-Path $env:RUNNER_TEMP 'mindc-http-bin'
+          $message = $null
+          try { Install-Mindc -Version $env:TAG -InstallDir $dir } catch { $message = $_.Exception.Message }
+          Remove-Item -Path Function:\Invoke-WebRequest
+          Write-Host "install failed with: $message"
+          if ($null -eq $message) { throw "the install succeeded behind a redirect to http" }
+          if ($message -notmatch 'Refused an address that is not https: http://example\.invalid/') { throw "the install failed for another reason: $message" }
+          if (Test-Path -LiteralPath $dir) { throw "the install directory $dir was created" }
+          Write-Host "PASS: a redirect to an address that is not https stops the install"
 
       - name: Pack the installed mindc.exe in the release layout
         uses: ./.github/actions/package-release
@@ -253,8 +273,9 @@ jobs:
           . .\scripts\install.ps1
           function Invoke-WebRequest {
             [CmdletBinding()]
-            param([string]$Uri, [string]$OutFile, [switch]$UseBasicParsing)
+            param([string]$Uri, [string]$OutFile, [switch]$UseBasicParsing, [switch]$PassThru, [int]$MaximumRedirection)
             Copy-Item -LiteralPath (Join-Path $global:LayoutDir (Split-Path -Leaf $Uri)) -Destination $OutFile -ErrorAction Stop
+            [pscustomobject]@{ StatusCode = 200 }
           }
           $out = Install-Mindc -Version $env:TAG -InstallDir $dir 6>&1 | Out-String
           Remove-Item -Path Function:\Invoke-WebRequest
