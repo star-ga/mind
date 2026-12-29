@@ -176,7 +176,13 @@ fn a_refusal_ends_a_compiler_that_goes_on() {
     let p = project("goes_on", REFUSED);
     let script = "#!/bin/sh\necho $$ > pid\ncat > /dev/null\nexec sleep 60\n";
     let compiler = fixture_compiler(&p, "fixture.sh", script);
-    let run = build(&p, Some(&compiler), 2, true);
+    // The host can refuse before the script has written its number, so there are more tries.
+    let mut run = build(&p, Some(&compiler), 2, true);
+    for _ in 0..20 {
+        if !p.root().join("pid").exists() {
+            run = build(&p, Some(&compiler), 2, true);
+        }
+    }
     assert_eq!(run.code, 3, "{}", run.stderr);
     assert!(run.elapsed < Duration::from_secs(30), "{:?}", run.elapsed);
     let pid = std::fs::read_to_string(p.root().join("pid")).expect("it had started");
