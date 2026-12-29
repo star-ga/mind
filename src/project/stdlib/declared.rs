@@ -41,6 +41,12 @@ pub(crate) fn declared_std_module(module: &str) -> Option<&'static Module> {
     })
 }
 
+/// The declarations of the module `std.<name>`, when `text` is its text.
+pub(crate) fn declarations_of(name: &str, text: &str) -> Option<&'static Module> {
+    let path = format!("std.{name}");
+    (std_source(&path)? == text).then(|| declared_std_module(&path))?
+}
+
 /// The text of a bundled module with blanks in the place of its comments and of the bodies that a
 /// reader of declarations does not ask for: the rest keeps its place. The modules are formatted: a
 /// body opens at the end of a line and closes with a `}` that is a line of its own. The body of a

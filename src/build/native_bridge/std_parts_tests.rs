@@ -108,6 +108,14 @@ fn each_shipped_module_but_posix_has_names_of_its_own_beside_the_seed() {
     sources.push(text(&"posix"));
     let why = shared_name(&modules, &sources, seed.len(), &[]).expect_err("posix");
     assert!(why.starts_with("`std.posix` and `std."), "{why}");
+    // The names of the declarations are the ones of the whole texts: a comment more makes each text
+    // another one than the shipped one.
+    let others: Vec<Vec<u8>> = sources
+        .iter()
+        .map(|text| [text, &b"\n// more\n"[..]].concat())
+        .collect();
+    let whole = shared_name(&modules, &others, seed.len(), &[]).expect_err("posix");
+    assert_eq!(why, whole);
 }
 
 #[test]
