@@ -18,7 +18,7 @@ pub fn nbcv_ok(hp: i64) -> i64 {
     let live: i64 = nbhv_live(hp);
     let mut v: i64 = 0;
     while v < ns {
-        let r: i64 = __mind_load_i64(__mind_load_i64(hp + 272) + v * 8);
+        let r: i64 = __mind_load_i64(__mind_load_i64(hp + 280) + v * 8);
         if r != 0 {
             if __mind_load_i64(live + v * 8) + __mind_load_i64(__mind_load_i64(hp + 160) + v * 8) != 0 {
                 return 0;

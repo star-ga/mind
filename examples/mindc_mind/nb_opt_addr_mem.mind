@@ -20,7 +20,7 @@ pub fn nbha_record(hp: i64, t: i64) -> i64 {
     if __mind_load_i64(hp) != 2 {
         return 0;
     }
-    __mind_load_i64(__mind_load_i64(hp + 264) + t * 8)
+    __mind_load_i64(__mind_load_i64(hp + 272) + t * 8)
 }
 // Where part v of an address is: its register, or work register `work`.
 pub fn nbha_where(hp: i64, v: i64, work: i64) -> i64 {

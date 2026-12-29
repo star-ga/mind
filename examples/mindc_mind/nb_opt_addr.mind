@@ -18,7 +18,7 @@
 // operation and the load nothing writes an operand, and no loop begins or ends there, so the
 // operand still has the content of then.
 //
-// The table at word +264 of the cell: for each value 0, or its record [base, index (-1 none), scale,
+// The table at word +272 of the cell: for each value 0, or its record [base, index (-1 none), scale,
 // number, entry of the load]. nb_opt_addr_check.mind reads it again from the bytes.
 // PART RULE: std, intrinsics and other parts only.
 
@@ -193,7 +193,7 @@ pub fn nbha_word(tb: i64, w: i64, v: i64) -> i64 {
 pub fn nbha_step(hp: i64) -> i64 {
     let ns: i64 = __mind_load_i64(hp + 16);
     let nl: i64 = __mind_load_i64(hp + 32);
-    __mind_store_i64(hp + 264, nbh_fill(__mind_alloc(ns * 8 + 8), ns, 0));
+    __mind_store_i64(hp + 272, nbh_fill(__mind_alloc(ns * 8 + 8), ns, 0));
     let tb: i64 = nbha_tables(hp);
     let mut i: i64 = 0;
     while i < nl {
@@ -233,7 +233,7 @@ pub fn nbha_one(hp: i64, tb: i64, i: i64, t: i64) -> i64 {
     if some == 0 {
         return 0;
     }
-    __mind_store_i64(__mind_load_i64(hp + 264) + t * 8, r);
+    __mind_store_i64(__mind_load_i64(hp + 272) + t * 8, r);
     // The load reads the base and the index in place of the sum.
     let _b: i64 = nbha_set(hp, i + 1, __mind_load_i64(r), nbh_k_use());
     if __mind_load_i64(r + 8) >= 0 {

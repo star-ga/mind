@@ -17,7 +17,7 @@
 //
 // The loop of the plan begins where it did, in front of the first C: a register is filled there
 // once. The jump back comes to `top`, so the log has an entry of its own for that place
-// (nbh_k_again), and word +256 of the cell holds the place for each loop. A loop as written has its
+// (nbh_k_again), and word +264 of the cell holds the place for each loop. A loop as written has its
 // begin there.
 // PART RULE: intrinsics and other parts only.
 
@@ -95,7 +95,7 @@ pub fn nbct_top(plan: i64, turns: i64, header: i64, code: String) -> i64 {
     let hp: i64 = nbh_of(plan);
     if __mind_load_i64(hp) == 1 {
         let k: i64 = __mind_load_i64(hp + 88);
-        __mind_store_i64(__mind_load_i64(hp + 256) + k * 8, string_len(code));
+        __mind_store_i64(__mind_load_i64(hp + 264) + k * 8, string_len(code));
         let _l: i64 = nbh_log(hp, string_len(code), k, nbh_k_again());
     }
     string_len(code)
@@ -136,7 +136,7 @@ pub fn nbct_opposite(node: i64) -> i64 {
 // The loop with the jump back to t that holds p, or -1. Two loops can have one such place, when the
 // body of the outer one begins with the inner one: the jump from inside of both is of the inner one.
 pub fn nbhc_loop_at(hp: i64, t: i64, p: i64) -> i64 {
-    let a: i64 = __mind_load_i64(hp + 256);
+    let a: i64 = __mind_load_i64(hp + 264);
     let l: i64 = __mind_load_i64(hp + 72);
     let mut k: i64 = __mind_load_i64(hp + 80) - 1;
     while k >= 0 {
@@ -151,5 +151,5 @@ pub fn nbhc_loop_at(hp: i64, t: i64, p: i64) -> i64 {
 }
 // 1 when the jump back of loop k comes to its begin.
 pub fn nbct_plain(hp: i64, k: i64) -> i64 {
-    (__mind_load_i64(__mind_load_i64(hp + 256) + k * 8) == __mind_load_i64(__mind_load_i64(hp + 72) + k * 24)) as i64
+    (__mind_load_i64(__mind_load_i64(hp + 264) + k * 8) == __mind_load_i64(__mind_load_i64(hp + 72) + k * 24)) as i64
 }

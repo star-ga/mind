@@ -31,9 +31,11 @@
 //   +216 jumps outside of the operations, +224 count: (position, target)
 //   +232 where `sub rsp,frame` stands, +240 the frame of the last run
 //   +248 how often each value is read (nb_opt_home_ops3.mind)
-//   +256 where the jump back of each loop comes to (nb_opt_turn.mind)
-//   +264 the address of each value that is one, in parts (nb_opt_addr.mind)
-//   +272 the conversion whose remainder is one operation with it (nb_opt_cast.mind)
+//   +256 for each entry that begins an operation: the registers that its record code
+//        touches, -1 not read yet (nbhc_op_mask)
+//   +264 where the jump back of each loop comes to (nb_opt_turn.mind)
+//   +272 the address of each value that is one, in parts (nb_opt_addr.mind)
+//   +280 the conversion whose remainder is one operation with it (nb_opt_cast.mind)
 // PART RULE: intrinsics and other parts only.
 
 import std.string;
@@ -130,14 +132,14 @@ pub fn nbh_final(plan: i64) -> i64 {
     0
 }
 pub fn nbh_new(n_params: i64, cap: i64) -> i64 {
-    let hp: i64 = nbh_fill(__mind_alloc(280), 35, 0);
+    let hp: i64 = nbh_fill(__mind_alloc(288), 36, 0);
     __mind_store_i64(hp, 1);
     __mind_store_i64(hp + 8, n_params);
     __mind_store_i64(hp + 24, __mind_alloc(cap * 24));
     __mind_store_i64(hp + 40, cap);
     __mind_store_i64(hp + 48, __mind_alloc(cap * 16));
     __mind_store_i64(hp + 72, __mind_alloc(nbh_max_loops() * 24));
-    __mind_store_i64(hp + 256, __mind_alloc(nbh_max_loops() * 8));
+    __mind_store_i64(hp + 264, __mind_alloc(nbh_max_loops() * 8));
     __mind_store_i64(hp + 88, 0 - 1);
     __mind_store_i64(hp + 200, 0 - 1);
     hp
@@ -345,7 +347,7 @@ pub fn nbh_loop_in(hp: i64, pos: i64) -> i64 {
         }
         let l: i64 = __mind_load_i64(hp + 72) + n * 24;
         __mind_store_i64(l, pos);
-        __mind_store_i64(__mind_load_i64(hp + 256) + n * 8, pos);
+        __mind_store_i64(__mind_load_i64(hp + 264) + n * 8, pos);
         __mind_store_i64(l + 8, 0 - 1);
         __mind_store_i64(l + 16, __mind_load_i64(hp + 88));
         __mind_store_i64(hp + 80, n + 1);

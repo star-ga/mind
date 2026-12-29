@@ -51,7 +51,7 @@ pub fn nbhv_ok(hp: i64) -> i64 {
     __mind_store_i64(cell + 40, live);
     let mut v: i64 = 0;
     while v < ns {
-        let r: i64 = __mind_load_i64(__mind_load_i64(hp + 264) + v * 8);
+        let r: i64 = __mind_load_i64(__mind_load_i64(hp + 272) + v * 8);
         if r != 0 {
             if nbhv_one(hp, cell, v, r) == 0 {
                 return 0;

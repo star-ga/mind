@@ -18,11 +18,13 @@ import nb_opt_home;
 import nb_opt_home_facts;
 
 // The table cell: +0 first entry of each value or root, +8 last, +16 writes, +24 entry that
-// closes each loop, +32 entry that opens it.
+// closes each loop, +32 entry that opens it. Behind the joins (nbh_share_lists): +40 first
+// entry of each place, +48 the next one of that place, +56 loops open at each entry, +64 the
+// loops as they close. So a question about one place never reads the log of the others.
 pub fn nbh_share(hp: i64) -> i64 {
     let ns: i64 = __mind_load_i64(hp + 16);
     let nl: i64 = __mind_load_i64(hp + 32);
-    let sc: i64 = __mind_alloc(40);
+    let sc: i64 = __mind_alloc(72);
     __mind_store_i64(sc, nbh_fill(__mind_alloc(ns * 8 + 8), ns, 0 - 1));
     __mind_store_i64(sc + 8, nbh_fill(__mind_alloc(ns * 8 + 8), ns, 0 - 1));
     __mind_store_i64(sc + 16, nbh_fill(__mind_alloc(ns * 8 + 8), ns, 0));
@@ -47,7 +49,69 @@ pub fn nbh_share(hp: i64) -> i64 {
         }
         j = j + 1;
     }
+    nbh_share_lists(hp, sc, ns, nl)
+}
+// With the places fixed: the entries of each place in the order of the log, the loops open
+// at each entry, and the loops in the order in which they close.
+pub fn nbh_share_lists(hp: i64, sc: i64, ns: i64, nl: i64) -> i64 {
+    let first: i64 = nbh_fill(__mind_alloc(ns * 8 + 8), ns, nl);
+    let next: i64 = __mind_alloc(nl * 8 + 8);
+    let deep: i64 = __mind_alloc(nl * 8 + 8);
+    let ends: i64 = __mind_alloc(nbh_max_loops() * 8);
+    __mind_store_i64(sc + 40, first);
+    __mind_store_i64(sc + 48, next);
+    __mind_store_i64(sc + 56, deep);
+    __mind_store_i64(sc + 64, ends);
+    let mut d: i64 = 0;
+    let mut c: i64 = 0;
+    let mut j: i64 = 0;
+    while j < nl {
+        let k: i64 = nbh_kind(hp, j);
+        __mind_store_i64(deep + j * 8, d);
+        if k == nbh_k_open() {
+            d = d + 1;
+        }
+        if k == nbh_k_close() {
+            d = d - 1;
+            __mind_store_i64(ends + c * 8, nbh_val(hp, j));
+            c = c + 1;
+        }
+        j = j + 1;
+    }
+    while j > 0 {
+        j = j - 1;
+        if nbh_is_event(nbh_kind(hp, j)) == 1 {
+            let f: i64 = first + nbh_root(hp, nbh_val(hp, j)) * 8;
+            __mind_store_i64(next + j * 8, __mind_load_i64(f));
+            __mind_store_i64(f, j);
+        }
+    }
     sc
+}
+// The first entry of place r from entry i on; the number of the entries when there is none.
+pub fn nbh_entry_from(sc: i64, r: i64, i: i64) -> i64 {
+    let next: i64 = __mind_load_i64(sc + 48);
+    let mut j: i64 = __mind_load_i64(__mind_load_i64(sc + 40) + r * 8);
+    while j < i {
+        j = __mind_load_i64(next + j * 8);
+    }
+    j
+}
+// The place in the order of the closing loops of the first one that closes behind entry i.
+pub fn nbh_close_from(hp: i64, sc: i64, i: i64) -> i64 {
+    let ends: i64 = __mind_load_i64(sc + 64);
+    let at: i64 = __mind_load_i64(sc + 24);
+    let mut lo: i64 = 0;
+    let mut hi: i64 = __mind_load_i64(hp + 80);
+    while lo < hi {
+        let mid: i64 = (lo + hi) / 2;
+        if __mind_load_i64(at + __mind_load_i64(ends + mid * 8) * 8) < i {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    lo
 }
 pub fn nbh_share_count(hp: i64, sc: i64, i: i64) -> i64 {
     let k: i64 = nbh_kind(hp, i);

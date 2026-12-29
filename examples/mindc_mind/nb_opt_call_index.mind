@@ -46,7 +46,12 @@ pub fn nbix_build(buf: i64, ordered: i64, n_fns: i64) -> i64 {
     if nbl_f(nbl_f(__mind_load_i64(ordered), 3), 5) != 0 {
         return 0;
     }
-    let k: i64 = nbix_slots(n_fns, 16);
+    __mind_store_i64(nbl_f(__mind_load_i64(ordered), 3) + 40, nbix_items(buf, ordered, n_fns));
+    0
+}
+// The index of the functions among the n items.
+pub fn nbix_items(buf: i64, items: i64, n: i64) -> i64 {
+    let k: i64 = nbix_slots(n, 16);
     let t: i64 = __mind_alloc(k * 8 + 8);
     let mut i: i64 = 0;
     while i < k {
@@ -55,12 +60,14 @@ pub fn nbix_build(buf: i64, ordered: i64, n_fns: i64) -> i64 {
     }
     __mind_store_i64(t, k - 1);
     let mut j: i64 = 0;
-    while j < n_fns {
-        let _p: i64 = nbix_put(buf, t, __mind_load_i64(ordered + j * 8));
+    while j < n {
+        let f: i64 = __mind_load_i64(items + j * 8);
+        if nbl_f(f, 0) == 5 {
+            let _p: i64 = nbix_put(buf, t, f);
+        }
         j = j + 1;
     }
-    __mind_store_i64(nbl_f(__mind_load_i64(ordered), 3) + 40, t);
-    0
+    t
 }
 // The slot of the name of leaf: the one that holds its function, or an empty one.
 pub fn nbix_slot(buf: i64, t: i64, leaf: i64, at: i64) -> i64 {
@@ -120,6 +127,14 @@ pub fn nbi_closed(body: i64) -> i64 {
         return 0;
     }
     nbl_f(body, 5) < nbi_done()
+}
+
+// Two words behind the name table of the emission set (nb_lastdef.mind): a fn node that a rule
+// for loops made, and its hoisted body (nbi_hoisted). The table outlives the function and the
+// body does not, so nbi_opens clears the first word at the start of each function.
+pub fn nbi_held(ordered: i64, n_fns: i64) -> i64 {
+    let tab: i64 = __mind_load_i64(ordered + n_fns * 8);
+    tab + 32 + __mind_load_i64(tab + 24) * 8
 }
 
 // Word 5 of a body, its count of nodes from callees, is at least this when no call in it may be

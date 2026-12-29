@@ -23,6 +23,7 @@ import nb_arr_fold;
 import nb_ast;
 import nb_prim_desc;
 import nb_opt_licm_facts;
+import nb_opt_call_index;
 import nb_walk_writes;
 
 // Marker in the aux word of a width-wrap paren (a parser paren has aux 0).
@@ -422,23 +423,15 @@ pub fn nrb_root(env: i64) -> i64 {
     f
 }
 
+// The first function of the module with the name of the callee, by the index of the names.
 pub fn nrb_half_call(buf: i64, root: i64, callee: i64) -> i64 {
-    let items: i64 = __mind_load_i64(root + 24);
-    let n: i64 = __mind_load_i64(root + 32);
-    nrb_half_item(buf, items, n, 0, callee)
-}
-
-pub fn nrb_half_item(buf: i64, items: i64, n: i64, i: i64, callee: i64) -> i64 {
-    if i >= n {
+    if __mind_load_i64(root + 48) == 0 {
+        __mind_store_i64(root + 48, nbix_items(buf, __mind_load_i64(root + 24), __mind_load_i64(root + 32)))
+    }
+    let h: i64 = nbix_hash(buf, ast_span_lo(callee), ast_span_hi(callee));
+    let it: i64 = __mind_load_i64(nbix_slot(buf, __mind_load_i64(root + 48), callee, h));
+    if it == 0 {
         return 0;
-    }
-    let it: i64 = __mind_load_i64(items + i * 8);
-    if ast_kind(it) != 5 {
-        return nrb_half_item(buf, items, n, i + 1, callee);
-    }
-    let name: i64 = ast_child0(it);
-    if nbl_span_eq(buf, ast_span_lo(callee), ast_span_hi(callee), ast_span_lo(name), ast_span_hi(name)) == 0 {
-        return nrb_half_item(buf, items, n, i + 1, callee);
     }
     nrb_half_code(nrb_result_code(buf, ast_span_lo(ast_child2(it))))
 }
@@ -774,13 +767,14 @@ pub fn nrb_param_let(p: i64, code: i64) -> i64 {
 
 // Apply nrb_fn to every function item (kind 5).
 pub fn nrb_rewrite_module(buf: i64, items: i64, n: i64, i: i64) -> i64 {
-    let root: i64 = __mind_alloc(48);
+    let root: i64 = __mind_alloc(56);
     __mind_store_i64(root, 0);
     __mind_store_i64(root + 8, 0);
     __mind_store_i64(root + 16, 0);
     __mind_store_i64(root + 24, items);
     __mind_store_i64(root + 32, n);
     __mind_store_i64(root + 40, 0);
+    __mind_store_i64(root + 48, 0);
     let mut k: i64 = i;
     while k < n {
         let _f: i64 = nrb_fn_item(buf, __mind_load_i64(items + k * 8), root);
