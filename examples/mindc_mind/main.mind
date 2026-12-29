@@ -44,6 +44,7 @@ import nb_x86_ymm_bank;
 import nb_exit;
 import nb_opt_level;
 import nb_opt_licm;
+import nb_loop_fill;
 import nb_prim_desc;
 import nb_narrow_rebind;
 import nb_intern_names;
@@ -37326,21 +37327,6 @@ pub fn hm_wrap(code: String, w: i64) -> String {
     code
 }
 
-// 1 iff a statement ends control flow on its path (return / break / continue).
-pub fn hm_is_exit(node: i64) -> i64 {
-    let k: i64 = ast_kind(node);
-    if k == ast_return() {
-        return 1;
-    }
-    if k == ast_break() {
-        return 1;
-    }
-    if k == ast_continue() {
-        return 1;
-    }
-    0
-}
-
 // 1 iff the block's last statement can carry a VALUE into a value-if result
 // (an expression statement or a nested if), 0 for an empty block, a binding,
 // a loop or an exit.
@@ -38200,6 +38186,16 @@ pub fn nb_lower_fn_routed(buf: i64, node: i64, is_entry: i64, calls: i64, ncalls
 pub fn nb_lower_fn_routed_ctx(buf: i64, node: i64, is_entry: i64, calls: i64, ncalls0: i64, srt: i64, frt: i64, uses_argv: i64, ordered: i64, n_fns: i64, rod: i64, route: i64, fobs: i64, ctx: i64) -> NbState {
     if nb_fc_begin(ctx, node) == 0 {
         return nb_poison_state(ncalls0);
+    }
+    // A body with the loop fill rule in it (nb_loop_fill.mind) has home slots. When it cannot be
+    // lowered there, the function is lowered as written.
+    let filled: i64 = nbfl_fn_node(buf, node, uses_argv);
+    if filled != node {
+        let fs: NbState = nb_lower_fn_home_ctx(buf, filled, is_entry, calls, ncalls0, srt, frt, uses_argv, ordered, n_fns, rod, ctx);
+        if nbfl_keeps(filled, fs.next_id) == 1 {
+            return fs;
+        }
+        let _fl: i64 = nb_fc_rollback(ctx);
     }
     if hm_route_home(buf, node, route) == 1 {
         return nb_lower_fn_home_ctx(buf, node, is_entry, calls, ncalls0, srt, frt, uses_argv, ordered, n_fns, rod, ctx);
@@ -41394,8 +41390,8 @@ pub fn nb_lower_parts_hb_route(tokens: Vec, src_addr: i64, hash_addr: i64, user_
     // emitted `ordered` set references argv (a seeded-but-pruned std.cli mention does not count, so
     // argv-free programs stay byte-identical); bits 1-2 = part entry guards; bit 3 = native_opt full;
     // bit 4 = allocator class RECLAIM (nb_alloc_select.mind), stored in parts + 200; bit 5 = USER
-    // allocation calls return 0 (bits 6 and up = user_lo), stored in parts + 200 as bit 1.
-    let uses_argv: i64 = nb_fns_use_argv(src_addr, ordered, n_fns, 0) + nbp_fns_use_guard(src_addr, ordered, n_fns) + nbo_opt_flags(src_addr, user_lo, src_len) + nbas_alloc_flag(src_addr, ordered, n_fns, user_lo, src_len, ctx) + nb_alloc_ret0_flag(tokens, src_addr, user_lo, src_len, ctx);
+    // allocation calls return 0, stored in parts + 200 as bit 1. Bits 6 and up = user_lo with bit 3 or 5.
+    let uses_argv: i64 = nbfl_flags(nb_fns_use_argv(src_addr, ordered, n_fns, 0) + nbp_fns_use_guard(src_addr, ordered, n_fns) + nbo_opt_flags(src_addr, user_lo, src_len) + nbas_alloc_flag(src_addr, ordered, n_fns, user_lo, src_len, ctx) + nb_alloc_ret0_flag(tokens, src_addr, user_lo, src_len, ctx), user_lo);
     if ctx == 0 {
         __mind_store_i64(parts + 200, (uses_argv / 16) % 2 + ((uses_argv / 32) % 2) * 2)
     }
