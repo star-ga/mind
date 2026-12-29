@@ -68,12 +68,13 @@ pub fn nbsz_front(tx: i64, wo: i64, w: i64, front: i64) -> i64 {
     __mind_store_i64(vx, __mind_load_i64(tx));
     __mind_store_i64(vx + 8, buf);
     __mind_store_i64(vx + 16, w);
-    __mind_store_i64(vx + 24, nbsz_lets(b, nblc_f(b, 6) - 1));
+    __mind_store_i64(vx + 24, nbsz_lets(b, 0, nblc_f(b, 6) - 1));
     __mind_store_i64(vx + 32, nblc_f(last, 3));
     __mind_store_i64(vx + 40, 63);
     __mind_store_i64(vx + 48, c);
     __mind_store_i64(vx + 56, 0);
-    __mind_store_i64(vx + 64, nbsz_lets(old, nblc_f(old, 6)));
+    // the first one is the key, which stays a name
+    __mind_store_i64(vx + 64, nbsz_lets(old, 1, nblc_f(old, 6)));
     __mind_store_i64(vx + 72, 0);
     if nbsq_and(nbfc_fixed(buf, w, c, nblc_f(front, 3)), nbfc_fixed(buf, w, c, nblc_f(last, 3))) == 0 {
         return 0;
@@ -87,10 +88,10 @@ pub fn nbsz_front(tx: i64, wo: i64, w: i64, front: i64) -> i64 {
     nbsz_go(tx, kx, vx, w, nblc_f(last, 4))
 }
 
-// The `let`s among the first n statements of block b.
-pub fn nbsz_lets(b: i64, n: i64) -> i64 {
+// The `let`s among the statements from number `from` to n - 1 of block b.
+pub fn nbsz_lets(b: i64, from: i64, n: i64) -> i64 {
     let l: i64 = nbfn_list(n + 1);
-    let mut i: i64 = 0;
+    let mut i: i64 = from;
     while i < n {
         if nbfc_is(nbfc_stmt(b, i), 6) == 1 {
             let _s: i64 = nbfn_add(l, nbfc_stmt(b, i));
