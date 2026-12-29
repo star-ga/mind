@@ -142,10 +142,8 @@ nb_stack_budget.mind	nb_stack_tok_cap	cap	nb_stack_tok_cap	1	named	tokens that t
 nb_strlit_pre.mind	slp_bal	block	528	1	sink	brackets round, or length of, a string literal: past it the twin leaves the module and the image has a source note
 nb_strlit_pre.mind	slp_bal_tok	bound	64	1	sink	brackets round, or length of, a string literal: past it the twin leaves the module and the image has a source note
 nb_strlit_pre.mind	slp_pad	bound	65536	1	sink	brackets round, or length of, a string literal: past it the twin leaves the module and the image has a source note
-nb_synth_sha2.mind	nb_sha256	block	1024	1	code	a constant of an algorithm or of a fixed text
+nb_synth_sha2.mind	nb_sha256	block	640	1	code	a constant of an algorithm or of a fixed text
 nb_synth_sha2.mind	nb_sha256_k_loop	bound	64	1	code	a constant of an algorithm or of a fixed text
-nb_synth_sha2.mind	nb_sha256_round_loop	bound	64	1	code	a constant of an algorithm or of a fixed text
-nb_synth_sha2.mind	nb_sha256_wsched_loop	bound	64	1	code	a constant of an algorithm or of a fixed text
 nb_walk_ask.mind	nb_at_add	bound	1024	1	sound	names of one function: one more sets the flag that every name is in the table, so each value is copied
 nb_walk_writes.mind	nb_assigned_table	block	16400	1	sound	names of one function: one more sets the flag that every name is in the table, so each value is copied
 nbx_bind.mind	nbs_join	bound	4096	1	unnamed	extern declarations of one module, 256 parameters each: checked before a row is written
