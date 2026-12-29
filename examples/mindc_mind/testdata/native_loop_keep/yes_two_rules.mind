@@ -1,0 +1,25 @@
+// FIRES behind the loop fill rule: its table and one table of this rule fit in one frame, a third block does not.
+fn sum(at: i64, n: i64) -> i64 {
+    let mut s = 1469598103934665603;
+    for i in 0..n { s = (s ^ (__mind_load_i8(at + i) & 255)) * 1099511628211; }
+    return s;
+}
+fn run(at: i64, w: i64, h: i64, t: i64, size: i64) -> i64 {
+    let mut n = 0;
+    for i in 0..200 { let v = (__mind_load_i8(t + (i / 3 & 31) * 64) & 255) * 9 + 4; n = n * 3 + v; }
+    for x in 0..w {
+        for y in 0..h {
+            let a = (((y - 3) as f64) * 640.0 / (size as f64)) as i64;
+            let b = (y * 100000 + 9) / size;
+            __mind_store_i8(at + y * w + x, a + b + x);
+        }
+    }
+    return n;
+}
+fn main() -> i64 {
+    let at = __mind_alloc(20 * 30); let t = __mind_alloc(2100);
+    for k in 0..2100 { __mind_store_i8(t + k, k * 7 + k / 64); }
+    let a = run(at, 20, 30, t, 37); let s = sum(at, 600);
+    print(a, " ", s, "\n");
+    return 0;
+}
