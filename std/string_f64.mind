@@ -215,3 +215,64 @@ pub fn string_from_f64_bits(bits: i64) -> String {
 pub fn string_from_f64(x: f64) -> String {
     return string_from_f64_bits(__mind_f64_to_bits(x));
 }
+
+// string_from_f64_places — x with exactly `places` digits behind the point, for a count of places
+// from 0 to 17; the program stops with a text at every other count.
+//
+// The digits come from the exact value of x, in whole numbers only. A value exactly between two
+// texts takes the one with the even last digit: 0.125 gives 0.12, 2.5 gives 2. Each NaN gives nan,
+// whatever its sign and its bits are, and an infinity gives inf or -inf. The sign of x stays when
+// all digits are 0: -0.001 gives -0.00. With 0 places there is no point.
+pub fn string_from_f64_places(x: f64, places: i64) -> String {
+    assert places >= 0 && places <= 17, "string_from_f64_places takes 0 to 17 places";
+    let bits: i64 = __mind_f64_to_bits(x);
+    let exp: i64 = (bits >> 52) & 2047;
+    let frac: i64 = bits & 4503599627370495;
+    if exp == 2047 {
+        if frac != 0 {
+            return "nan";
+        }
+        if bits < 0 {
+            return "-inf";
+        }
+        return "inf";
+    }
+    // |x| is mant * 2^e2.
+    let mut mant: i64 = frac;
+    let mut e2: i64 = 0 - 1074;
+    if exp != 0 {
+        mant = frac + 4503599627370496;
+        e2 = exp - 1075;
+    }
+    let one: BigInt = big_one();
+    let base: BigInt = big_from_i64(mant);
+    let num: BigInt = big_shl(base, max(e2, 0));
+    let den: BigInt = big_shl(one, max(0 - e2, 0));
+    let whole: BigInt = f64_scaled(num, den, places);
+    let digits: String = big_to_string(whole);
+    big_free(one);
+    big_free(base);
+    big_free(num);
+    big_free(den);
+    big_free(whole);
+    let n: i64 = string_len(digits);
+    let mut out: String = string_new();
+    if bits < 0 {
+        out = string_push_byte(out, 45);
+    }
+    // `left` digits are open. A 0 stands in the place of a digit that the whole number does not have.
+    let mut left: i64 = max(n, places + 1);
+    while left > 0 {
+        if left == places {
+            out = string_push_byte(out, 46);
+        }
+        if left > n {
+            out = string_push_byte(out, 48);
+        } else {
+            out = string_push_byte(out, string_get_byte(digits, n - left));
+        }
+        left = left - 1;
+    }
+    big_text_free(digits);
+    return out;
+}

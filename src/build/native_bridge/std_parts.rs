@@ -10,13 +10,15 @@
 //! its place, and the compiler leaves out what nothing calls. The order is the one of the names.
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use super::seed::sha256_hex;
-use crate::ast::Node;
+use crate::ast::{Module, Node};
 use crate::build::native_scope::NativeSourceSet;
 use crate::ir::native_lane_profile::imported_std_modules;
-use crate::project::stdlib::{STDLIB_MIND_SOURCES, own_std_name, std_source};
+use crate::project::stdlib::{
+    STDLIB_MIND_SOURCES, given_on, own_std_name, std_import_roots, std_source,
+};
 use crate::project::toolchain_pin::MLIR_OR;
 
 /// One module of this build: its name behind `std.`, its text, and whether the text is a file of the
@@ -27,23 +29,37 @@ pub(super) struct StdPart {
     pub(super) own: bool,
 }
 
-/// The modules that the sources of `set` import, and those that these import. One that the project
-/// supplies itself (`src/std/<m>.mind`) is that file, as in the MLIR build, and no shipped text stands
-/// beside it. Each other one of `seed` is left out. The text is the file in `MINDC_STD_DIR` when that is set, as for the seed, else the one that the
-/// MLIR build takes. A program that does not parse gives nothing here: admission refuses it.
-pub(super) fn of(set: &NativeSourceSet, seed: &[&str]) -> Result<Vec<StdPart>, String> {
+/// The modules that the sources of `set` import, those that these import, and those that a std module
+/// gives on to them (`given_on`). One that the project supplies itself (`src/std/<m>.mind`) is that
+/// file, as in the MLIR build, and no shipped text stands beside it. Each other one of `seed`, whose
+/// texts are `seeds`, is left out. The text is the file in `MINDC_STD_DIR` when that is set, as for
+/// the seed, else the one that the MLIR build takes. A program that does not parse gives nothing
+/// here: admission refuses it.
+pub(super) fn of(
+    set: &NativeSourceSet,
+    seed: &[&str],
+    seeds: &[Vec<u8>],
+) -> Result<Vec<StdPart>, String> {
     let project = match set {
         NativeSourceSet::Project { sources } => &sources[..],
         NativeSourceSet::SingleFile { .. } => &[],
     };
+    let supplied: Vec<String> = project
+        .iter()
+        .map(|s| own_std_name(&s.module_path).to_string())
+        .collect();
     let dir = std::env::var_os("MINDC_STD_DIR").map(PathBuf::from);
+    let parse = |text: &&[u8]| {
+        let text = std::str::from_utf8(text).ok()?;
+        crate::parser::parse(text).ok()
+    };
+    let programs: Vec<Module> = set.ordered().iter().filter_map(parse).collect();
     let mut wanted = Vec::new();
-    for text in set.ordered() {
-        let parsed = std::str::from_utf8(text).map(crate::parser::parse);
-        if let Ok(Ok(ast)) = &parsed {
-            wanted.extend(imported_std_modules(ast).into_iter().map(str::to_string));
-        }
+    for ast in &programs {
+        wanted.extend(imported_std_modules(ast).into_iter().map(str::to_string));
     }
+    let given = Given::of(&programs, seed, seeds, dir.as_deref(), &supplied);
+    wanted.extend(given.modules()?);
     let mut found: BTreeMap<&'static str, (Vec<u8>, bool)> = BTreeMap::new();
     while let Some(name) = wanted.pop() {
         let shipped = STDLIB_MIND_SOURCES.iter();
@@ -74,7 +90,10 @@ pub(super) fn of(set: &NativeSourceSet, seed: &[&str]) -> Result<Vec<StdPart>, S
         };
         let file = format!("std/{module}.mind");
         match crate::parser::parse_with_diagnostics_in_file(&text, Some(&file)) {
-            Ok(ast) => wanted.extend(imported_std_modules(&ast).into_iter().map(str::to_string)),
+            Ok(ast) => {
+                let plain = given_on::plain(&ast).into_iter();
+                wanted.extend(plain.filter_map(|p| Some(p.strip_prefix("std.")?.to_string())));
+            }
             Err(errors) => super::refuse_parse(&errors, &text),
         }
         found.insert(module, (text.into_bytes(), false));
@@ -87,6 +106,85 @@ pub(super) fn of(set: &NativeSourceSet, seed: &[&str]) -> Result<Vec<StdPart>, S
             own,
         })
         .collect())
+}
+
+/// The std modules that others give on to a program, read from the texts of this build.
+struct Given<'p> {
+    programs: &'p [Module],
+    texts: BTreeMap<String, Module>,
+}
+
+impl<'p> Given<'p> {
+    /// Only a module with a `pub import` is parsed, and what it names. One of `supplied` stands in
+    /// `programs`, so the shipped text gives nothing on for it.
+    fn of(
+        programs: &'p [Module],
+        seed: &[&str],
+        seeds: &[Vec<u8>],
+        dir: Option<&Path>,
+        supplied: &[String],
+    ) -> Self {
+        let mut texts = BTreeMap::new();
+        let mut open: Vec<String> = programs.iter().flat_map(std_import_roots).collect();
+        while let Some(path) = open.pop() {
+            let Some(module) = path.strip_prefix("std.") else {
+                continue;
+            };
+            if supplied.contains(&path) {
+                continue;
+            }
+            let place = seed.iter().position(|m| *m == module);
+            let text = match (place.and_then(|at| seeds.get(at)), dir) {
+                (Some(text), _) => String::from_utf8_lossy(text).into_owned(),
+                (_, Some(dir)) => {
+                    std::fs::read_to_string(dir.join(format!("{module}.mind"))).unwrap_or_default()
+                }
+                _ => std_source(&path).unwrap_or_default().to_string(),
+            };
+            let named = texts.values().any(|m| given_on::passes(m).contains(&path));
+            if texts.contains_key(&path) || !named && !text.contains("pub import ") {
+                continue;
+            }
+            if let Ok(ast) = crate::parser::parse(&text) {
+                texts.insert(path, ast);
+                open.extend(texts.values().flat_map(given_on::passes));
+            }
+        }
+        Self { programs, texts }
+    }
+
+    /// The names of the modules that join. A name of one of them that one file of the program
+    /// defines and another file calls is refused: the image has one table of names, and the call
+    /// would take the function of the program where the MLIR build takes the one of std.
+    fn modules(&self) -> Result<Vec<String>, String> {
+        let programs: Vec<&Module> = self.programs.iter().collect();
+        let joined = given_on::joined(&programs, |path| self.texts.get(path));
+        let words = |program| {
+            let mut words = given_on::Words::default();
+            words.add(program);
+            words
+        };
+        let files: Vec<given_on::Words> = programs.into_iter().map(words).collect();
+        for path in &joined {
+            let names = self.texts.get(path).and_then(given_on::functions);
+            for name in names.into_iter().flatten() {
+                let defined = files.iter().any(|file| file.defined.contains(name));
+                let elsewhere = |file: &given_on::Words| {
+                    file.used.contains(name) && !file.defined.contains(name)
+                };
+                if defined && files.iter().any(elsewhere) {
+                    return Err(format!(
+                        "`{name}` is a function of `{path}` and one of this program, and a file \
+                         without a function of that name calls it: a native build has one table of \
+                         names, so the call could take the wrong one. Give the function of the \
+                         program another name{MLIR_OR}. No artifact written. (lane.call.ambiguous)"
+                    ));
+                }
+            }
+        }
+        let names = joined.iter().filter_map(|path| path.strip_prefix("std."));
+        Ok(names.map(str::to_string).collect())
+    }
 }
 
 /// The refusal of a name that two std texts of this build declare, or a text and the compiler: the

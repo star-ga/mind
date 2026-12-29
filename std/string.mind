@@ -1,6 +1,7 @@
 // std/string.mind — byte buffer (addr, len, cap) plus an RFC 3629 check.
-// string_push_byte keeps any byte. A bad index, a negative length, or a
-// length past the capacity ends at status 77. A push copies a cap 0 view.
+// string_push_byte keeps any byte and copies a cap 0 view. A bad index, a negative length, or a
+// length past the capacity ends at status 77. The text of an f64 comes from std.string_f64.
+pub import std.string_f64;
 
 struct String {
     addr: i64,
@@ -166,8 +167,7 @@ pub fn string_push_capacity(len: i64, cap: i64) -> i64 {
     next
 }
 
-// string_null_check — the range rule of a record with the address 0: it has no
-// byte and no capacity.
+// string_null_check — a record with the address 0 has no byte and no capacity.
 fn string_null_check(len: i64, cap: i64) -> i64 {
     if len > 0 {
         return string_bounds_stop(3);
