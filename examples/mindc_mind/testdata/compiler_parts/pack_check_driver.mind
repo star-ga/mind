@@ -74,7 +74,9 @@ pub fn pkc_fields(bad0: i64) -> i64 {
     // pxor xmm0,xmm0 = 66 0F EF C0 ; btr r10,63 = 49 0F BA F2 3F ; movmskpd ecx,xmm1 = 66 0F 50 C9: known forms
     let b13: i64 = pkc_row(b12, 13, pkc_behind(3236892518, 4, 1), pkc_behind(3236892518, 4, 0));
     let b14: i64 = pkc_row(b13, 14, pkc_behind(274655219529, 5, 1), pkc_behind(274655219529, 5, 0));
-    pkc_row(b14, 15, pkc_behind(3377467238, 4, 1), pkc_behind(3377467238, 4, 0))
+    let b15: i64 = pkc_row(b14, 15, pkc_behind(3377467238, 4, 1), pkc_behind(3377467238, 4, 0));
+    // cvttpd2dq xmm8,xmm3 = 66 44 0F E6 C3
+    pkc_row(b15, 16, pkc_behind(841378382950, 5, 1), pkc_behind(841378382950, 5, 0))
 }
 
 // The instruction w (n bytes), then mov [rbp-8],rax in its long form or its short one.
