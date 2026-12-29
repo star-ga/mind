@@ -608,6 +608,8 @@ These forms get the warning `value_change`, and release 0.11 refuses them:
   number counts. Write a `match` that gives the variant, or compare the numbers, `a as i64 == b as
   i64`;
 - a plain enum under an operator that calculates or orders: it is its number. Write `e as i64`;
+- a plain enum in a place of a number type, as a part of a tuple too: it is its number. Write the cast
+  to the type of the place, `e as i64`;
 - a prefix `-` on a value of an unsigned type: it wraps. Write `0 - x`.
 
 An index that is a float is `E2005`, and so is a method of a list or a map with another number of

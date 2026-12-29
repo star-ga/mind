@@ -89,6 +89,8 @@ pub(crate) enum Soon {
     Condition,
     /// A `bool` in a place of a number type.
     Number,
+    /// A plain enum in a place of a number type.
+    Variant,
     /// A number that is not written in a place of the type `bool`: `if b` asks `n != 0`, and `b ==
     /// true` and `b as i64` read the number itself.
     Truth,

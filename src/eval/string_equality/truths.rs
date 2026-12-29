@@ -120,6 +120,9 @@ impl Decls {
         if let Some(kind) = other_truth(declared, fact, value) {
             let what = format!("{}, and this is {}", text(declared), text(fact));
             self.report(refused(kind, value.span(), what));
+        } else if let Some(what) = variant_as_number(declared, fact) {
+            let kind = RefusedKind::Soon(Soon::Variant);
+            self.report(refused(kind, value.span(), what));
         }
     }
 
@@ -265,6 +268,21 @@ fn other_truth(declared: &Fact, fact: &Fact, value: &Node) -> Option<RefusedKind
     })
 }
 
+/// What a plain enum is in a place of a number type, and the cast to that type.
+fn variant_as_number(declared: &Fact, fact: &Fact) -> Option<String> {
+    let Num::Is(name) = declared.num() else {
+        return None;
+    };
+    let counts = is_written(declared.num()) && plain(fact).is_some() && fact.by() < By::Path;
+    counts.then(|| {
+        format!(
+            "`{name}`, and this is a value of {}, which counts as its number here; write the \
+             cast, `e as {name}`",
+            text(fact)
+        )
+    })
+}
+
 /// Is a value with `from` no truth value where a part of a value is a `bool`? `two_kinds` judges a
 /// float beside another kind.
 fn is_other_part(of: &Fact, from: &Fact) -> bool {
@@ -296,6 +314,7 @@ pub(super) fn message(refused: &Refused) -> String {
             format!("expected {what}; write the cast, `b as i64`"),
             "E2001",
         ),
+        Soon::Variant => (format!("expected {what}"), "E2001"),
         Soon::OtherEnum("") => (
             format!(
                 "expected {what}, which counts as its number here; write a `match` that gives the variant"
@@ -342,7 +361,7 @@ pub(super) fn message(refused: &Refused) -> String {
 /// Why the form of the message is needed.
 pub(super) fn help(kind: RefusedKind) -> &'static str {
     match kind {
-        RefusedKind::Soon(Soon::OnEnum(_) | Soon::OtherEnum(_)) => {
+        RefusedKind::Soon(Soon::OnEnum(_) | Soon::OtherEnum(_) | Soon::Variant) => {
             "only a cast reads the number of a variant"
         }
         RefusedKind::Soon(Soon::Minus) => "no negative number has an unsigned type",
