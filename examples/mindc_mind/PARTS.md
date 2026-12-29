@@ -723,8 +723,9 @@ its slot, the final form follows the plan. `nb_opt_home_check.mind` proves the p
 - `nb_opt_home_flow.mind`: every move of a loop, of the entry and of a return is there. The code between the
   operations reads no register that differs in the two forms.
 
-A form that is not the same is refused (`opt.home.image`). An instruction that the proof does not know is no
-pass: the function keeps its slots, and with `nbhp_test_mode` = 1 it is refused (`opt.home.unknown`). A new form in a
+A form that is not the same is refused, and an instruction that the proof does not know is no pass: the function
+keeps its slots, the program is built, and `mindc build --verbose` counts it (`home`, `slot`). With
+`nbhp_test_mode` = 1 the compile ends with `opt.home.image` or `opt.home.unknown`. A new form in a
 writer needs an arm in `nb_opt_home_read.mind` and in `nb_opt_home_exec.mind`. `native_home_forms_driver.mind`
 (in place of `selfhost_driver.mind`) runs every writer over the places of its values, and each form has to be proven.
 Programs: `home_*.mind` in `testdata/native_row_test`.
