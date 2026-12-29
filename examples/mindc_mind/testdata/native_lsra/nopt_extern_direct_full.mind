@@ -1,0 +1,23 @@
+// mind: native_opt = full
+// Register homes around a direct user extern call (lseek with the invalid whence 77:
+// the result is -1 for every fd and offset): direct keeps a, b and the offset o live across the call,
+// and no other construct of direct leaves it to Basic. The call class leaves a fn
+// that calls a declared extern to Basic (a home of the extern result was read stale:
+// exit 102). An extern call reads its operands from frame slots and writes its result
+// to a frame slot, so a plan that homes one must be refused by the homes checker
+// (opt.lsra.call_clobber). The exit is the same with and without native_opt.
+extern "C" {
+    safe fn lseek(fd: i32, offset: i64, whence: i32) -> i64;
+}
+
+fn direct(n: i64) -> i64 {
+    let a: i64 = n * 7 + 2;
+    let b: i64 = a * a + n;
+    let o: i64 = b - a;
+    let p: i64 = lseek(999, o, 77);
+    a + b * 3 + o + p
+}
+
+fn main() -> i64 {
+    direct(4) % 251
+}

@@ -367,7 +367,7 @@ pub fn nbl_block(buf: i64, fnf: i64, fblo: i64, blk: i64, d: i64) -> i64 {
 // Off: one flag test, nothing allocated, nothing written.
 pub fn nbl_fn_body(buf: i64, node: i64, flags: i64) -> i64 {
     let body: i64 = nbl_f(node, 5);
-    if (flags & nbo_flag_full()) == 0 {
+    if (flags & nbo_flag_full()) * (nbo_pass_mask() & 1) == 0 {
         return body;
     }
     if body == 0 {

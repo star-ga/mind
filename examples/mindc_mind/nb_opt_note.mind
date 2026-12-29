@@ -1,0 +1,38 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The evidence note of a native_opt Full image (the level is read by
+// nb_opt_level.mind). The note of a Full image is SHA-256 over its base note
+// followed by the 26 directive bytes; the note of an Off image is the base note.
+// The part builds only the preimage. main.mind hashes it with nb_sha256 (a part
+// calls nothing in main.mind): nb_trace_hash for a type 1 note and the source
+// note of the stage entry for a type 2 note (SHA-256 of the compiled source).
+
+import nb_opt_level;
+
+// The image note binds the level: under Full the note is SHA-256 over the
+// 32-byte base note h32 followed by the 26 directive bytes of the source, so the
+// Off and the Full image of one program carry different notes.
+// Returns that 58-byte preimage, or 0 (Off, or no base note: the note stays h32).
+pub fn nbo_note_preimage(h32: i64, buf: i64, user_lo: i64, src_len: i64) -> i64 {
+    if h32 == 0 {
+        return 0;
+    }
+    if nbo_opt_flags(buf, user_lo, src_len) == 0 {
+        return 0;
+    }
+    let pre: i64 = __mind_alloc(58);
+    let _h: i64 = nbo_copy_bytes(pre, h32, 32, 0);
+    let _d: i64 = nbo_copy_bytes(pre + 32, buf + user_lo, 26, 0);
+    pre
+}
+
+// Copy bytes [i, n) of src to dst.
+pub fn nbo_copy_bytes(dst: i64, src: i64, n: i64, i: i64) -> i64 {
+    if i >= n {
+        return 0;
+    }
+    __mind_store_i8(dst + i, __mind_load_i8(src + i));
+    nbo_copy_bytes(dst, src, n, i + 1)
+}

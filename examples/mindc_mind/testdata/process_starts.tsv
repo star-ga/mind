@@ -26,11 +26,15 @@ examples/mindc_mind/_mindfuzz_twin_emit.py	unseeded_mic3	mindc (the Rust host co
 examples/mindc_mind/_mindfuzz_twin_emit.py	check	mindc (the Rust host compiler, not a seed or candidate)
 examples/mindc_mind/_mindfuzz_twin_emit.py	_run	a program the test built
 examples/mindc_mind/_process_starts.py	process_start_errors	git
+examples/mindc_mind/_selfhost_alloc_rows.py	_perf_count	perf stat counts the instructions:u or cycles:u of one built image (it feeds no compiler)
+examples/mindc_mind/_selfhost_alloc_rows.py	speed_floors	git log and git show read the committed versions of the speed floor file (it feeds no compiler)
 examples/mindc_mind/_selfhost_identity.py	_alloc_row_exits	exec of the _R, CASES and DEFAULT_ROWS assignments of the tracked self_host_native_alloc_bounded_smoke.py (this rule scans that file) into an empty namespace; it starts no process
 examples/mindc_mind/_selfhost_identity.py	run_image	a program the test built
 examples/mindc_mind/_selfhost_loop_reseed.py	git	git
 examples/mindc_mind/_selfhost_so.py	_build_fresh	mindc (the Rust host compiler, not a seed or candidate)
 examples/mindc_mind/_selfhost_so.py	build_captured_so	mindc (the Rust host compiler, not a seed or candidate)
+examples/mindc_mind/_selfhost_sources.py	mutant_selftest	the value-shape runner (a tracked Python script, no input); its own starts have their own rows
+examples/mindc_mind/_selfhost_sources.py	verdicts	the value-shape runner (a tracked Python script, no input); its own starts have their own rows
 examples/mindc_mind/_selfhost_string_rows.py	_selftest_mutants	exec of a one-line mutant of this tracked file's own source into a new module, for the self-test; it starts no process
 examples/mindc_mind/_selfhost_string_rows.py	observe_host	mindc (the Rust host compiler, not a seed or candidate)
 examples/mindc_mind/_w8_native.py	run_elf_bytes	a program the test built

@@ -1,0 +1,44 @@
+// Direct checks for the leaf type spelling and the once count.
+// i64 bytes 105,54,52 pack to 3421801. u64 packs to 3421813. i32 packs to 3289961.
+// A null type, u64 and i32 are not i64. A name used twice or never is not once.
+
+pub fn nbit_node(k: i64, a: i64, b: i64, c: i64, d: i64) -> i64 {
+    let n: i64 = __mind_alloc(64);
+    __mind_store_i64(n, k);
+    __mind_store_i64(n + 8, a);
+    __mind_store_i64(n + 16, b);
+    __mind_store_i64(n + 24, c);
+    __mind_store_i64(n + 32, d);
+    __mind_store_i64(n + 40, 0);
+    __mind_store_i64(n + 48, 0);
+    __mind_store_i64(n + 56, 0);
+    n
+}
+
+pub fn nbit_bad(got: i64, want: i64) -> i64 {
+    if got == want {
+        return 0;
+    }
+    1
+}
+
+pub fn main() -> i64 {
+    let buf: i64 = __mind_alloc(32);
+    __mind_store_i64(buf, 3421801);
+    __mind_store_i64(buf + 8, 3421813);
+    __mind_store_i64(buf + 16, 3289961);
+    __mind_store_i64(buf + 24, 25185);
+    let nm: i64 = nbit_node(2, 24, 25, 0, 0);
+    let other: i64 = nbit_node(2, 25, 26, 0, 0);
+    let param: i64 = nbit_node(9, 0, 0, nm, 0);
+    let params: i64 = __mind_alloc(8);
+    __mind_store_i64(params, param);
+    let two: i64 = nbit_node(3, 0, 0, nm, nm);
+    let ty_good: i64 = nbit_node(0, 0, 3, 0, 0);
+    let ty_u64: i64 = nbit_node(0, 8, 11, 0, 0);
+    let ty_i32: i64 = nbit_node(0, 16, 19, 0, 0);
+    let bad: i64 = nbit_bad(nbi_ty_i64(buf, 0), 0) + nbit_bad(nbi_ty_i64(buf, ty_good), 1);
+    let bad2: i64 = bad + nbit_bad(nbi_ty_i64(buf, ty_u64), 0) + nbit_bad(nbi_ty_i64(buf, ty_i32), 0);
+    let bad3: i64 = bad2 + nbit_bad(nbi_once(buf, params, 1, nm, 0, 0), 1);
+    bad3 + nbit_bad(nbi_once(buf, params, 1, two, 0, 0), 0) + nbit_bad(nbi_once(buf, params, 1, other, 0, 0), 0)
+}
