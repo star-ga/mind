@@ -29558,8 +29558,8 @@ pub fn nb_expr(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
         // and emit the read through a SINGLE tail-return helper, so this if-arm has
         // exactly one return (a dual-return branch lowers to an extra leading
         // const0 in the self-host subset, breaking the mic@3 flip).
-        let off: i64 = nb_field_offset_r(recv, node, buf, lets, lcell);
-        // FAIL CLOSED: nb_field_offset_r returns -1 for an unsupported shape
+        let off: i64 = nb_field_offset(recv, node, buf, lets, lcell);
+        // FAIL CLOSED: nb_field_offset returns -1 for an unsupported shape
         // (a non-struct-returning call, unbound receiver name, unknown field). POISON
         // lcell+80 and emit a placeholder const-0 (discarded — the poisoned
         // compile returns 0 bytes) instead of silently reading field 0.
@@ -30460,42 +30460,6 @@ pub fn nb_field_addr(code: String, next_id: i64, ptr_id: i64, off: i64, ncalls: 
     NbState { code: d3, next_id: add_id + 1, last_id: add_id, ncalls: ncalls }
 }
 
-// The byte offset of the target `recv.field` of a store, or -1 (the caller refuses): a receiver
-// that is no name and no element of a list, a name with no struct, a field that the struct has not.
-pub fn nb_field_offset(recv: i64, field_node: i64, buf: i64, lets: i64, lcell: i64) -> i64 {
-    // An element of a list is the record itself, so `a[i].x = v` has a place (nb_list_rec.mind).
-    if nbgr_of_call(recv) != 0 {
-        return nb_field_offset_r(recv, field_node, buf, lets, lcell);
-    }
-    if ast_kind(recv) != ast_ident() {
-        return 0 - 1;
-    }
-    let slit: i64 = nb_lets_lookup_slit(lets, lcell, buf, ast_span_lo(recv), ast_span_hi(recv));
-    if slit == 0 {
-        return 0 - 1;
-    }
-    let fidx: i64 = nb_slit_field_index(slit, buf, ast_child1(field_node), ast_child2(field_node));
-    if fidx < 0 {
-        return 0 - 1;
-    }
-    // Canonicalize to the DECLARED index (the physical slot the store walk now
-    // lays out): a literal-bound receiver resolves its struct name in srt so an
-    // out-of-declared-order literal still reads the right slot; the synthetic
-    // decl descriptor (0,0 name span) falls back to fidx, which IS declared
-    // order there. A field present in the literal but absent from the declared
-    // list fails closed (-1) — the constructor was poisoned anyway.
-    let didx: i64 = nb_slit_decl_index(slit, buf, __mind_load_i64(lcell + 24), ast_child1(field_node), ast_child2(field_node), fidx);
-    if didx < 0 {
-        return 0 - 1;
-    }
-    let srt: i64 = __mind_load_i64(lcell + 24);
-    let sk: i64 = srt_find_by_name(srt, buf, ast_child0(slit), ast_child2(slit), 0);
-    if sk < 0 {
-        return didx * 8;
-    }
-    srt_field_native_offset(srt, buf, sk, didx)
-}
-
 // Read-side receiver DESCRIPTOR for `recv.field`:
 //   * IDENT receiver -> the let-env slit binding (nb_lets_lookup_slit); the SAME
 //     value nb_field_offset resolves, so an ident-receiver field read (all of
@@ -30544,13 +30508,31 @@ pub fn nb_field_type_desc(field_node: i64, buf: i64, lets: i64, lcell: i64) -> i
         if ast_kind(vslot) == ast_array_lit() {
             return vslot;
         }
-        return 0;
+        return nb_declared_field_desc(recv_desc, field_node, buf, __mind_load_i64(lcell + 24));
     }
     if vslot < 0 {
         let inner_sk: i64 = 0 - vslot - 2;
         return nb_struct_decl_descriptor(__mind_load_i64(lcell + 24), buf, inner_sk);
     }
     0
+}
+
+// The descriptor of the declared struct of a field of the struct literal `desc` whose value is no
+// literal (`O { i: x }`), or 0: no struct, or a struct with no declaration.
+pub fn nb_declared_field_desc(desc: i64, field_node: i64, buf: i64, srt: i64) -> i64 {
+    let sk: i64 = srt_find_by_name(srt, buf, ast_child0(desc), ast_child2(desc), 0);
+    if sk < 0 {
+        return 0;
+    }
+    let j: i64 = srt_field_index(srt, sk, buf, ast_child1(field_node), ast_child2(field_node), 0);
+    if j < 0 {
+        return 0;
+    }
+    let inner: i64 = srt_field_type_sk(srt, buf, sk, j);
+    if inner < 0 {
+        return 0;
+    }
+    nb_struct_decl_descriptor(srt, buf, inner)
 }
 
 pub fn nb_field_recv_desc_r(recv: i64, buf: i64, lets: i64, lcell: i64) -> i64 {
@@ -30751,18 +30733,12 @@ pub fn nb_return_record_owner_ok(value: i64, buf: i64, lets: i64, lcell: i64) ->
     1
 }
 
-// Read-side field byte offset — like nb_field_offset (ident receiver) but ALSO
-// resolves a struct-returning CALL receiver `mk().field` via nb_field_recv_desc_r,
-// so a DIRECT field access on a call result reads the right slot (the call returns
-// the struct's i64 handle in its dst slot exactly like a let-bound receiver). The
-// WRITE path keeps calling ident-only nb_field_offset, so `mk().x = v` stays
-// fail-closed (never a store to a throwaway temporary). Used by BOTH the emit
-// (nb_expr ast_field) and count (nb_count_expr ast_field) READ arms so their SSA
-// id accounting stays in lockstep. FAIL CLOSED (-1) on an unresolvable descriptor,
-// an unknown field, or a field absent from the declared list. main.mind's own
-// field reads are all ident receivers, so this returns the SAME offset the prior
-// nb_field_offset did there -> the emitted read bytes are byte-identical.
-pub fn nb_field_offset_r(recv: i64, field_node: i64, buf: i64, lets: i64, lcell: i64) -> i64 {
+// The byte offset of the field that `field_node` reads or writes, or -1 (FAIL CLOSED, the caller
+// refuses): a receiver whose struct is not known, a field that the struct has not. The receiver is
+// a name, a call, an element of a list or a field that holds a struct (nb_field_recv_desc_r). A
+// store goes to the struct that the receiver gives, whatever gave it. The count walk and the emit
+// walk ask this one fn for reads and for writes, so their ids stay in lockstep.
+pub fn nb_field_offset(recv: i64, field_node: i64, buf: i64, lets: i64, lcell: i64) -> i64 {
     let slit: i64 = nb_field_recv_desc_r(recv, buf, lets, lcell);
     if slit == 0 {
         return 0 - 1;
@@ -31426,7 +31402,7 @@ pub fn nb_copy_record_to_array_loaded(code: String, val_id: i64, ncalls: i64, sr
 // The final byte load zero-extends to the semantic i64 value representation.
 pub fn nb_u8_field_index_read(st: NbState, buf: i64, field_node: i64, idx: i64, params_addr: i64, n_params: i64, calls: i64, lets: i64, lcell: i64) -> NbState {
     let recv: i64 = ast_child0(field_node);
-    let off: i64 = nb_field_offset_r(recv, field_node, buf, lets, lcell);
+    let off: i64 = nb_field_offset(recv, field_node, buf, lets, lcell);
     let n: i64 = nb_field_array_len_r(recv, field_node, buf, lets, lcell);
     if off < 0 {
         __mind_store_i64(lcell + 80, 1);
@@ -33163,7 +33139,7 @@ pub fn nb_record_field_assign_stmt(st: NbState, buf: i64, node: i64, params_addr
     // `RECV.FIELD = RHS ;` WRITE, as the index store above with the byte offset of the field. Order (as in
     // nb_count_stmt): recv, CONST off, ADD -> addr (offset 0 too), RHS, store. The record is the one that
     // RECV had in front of RHS: a name that RHS binds again moves nothing. Refused: a target that
-    // nb_field_offset does not resolve (`p.q.x`, no name in front, an unknown field), an f64.
+    // nb_field_offset does not resolve, and a value of another class than the field.
     let fa_t: i64 = ast_child0(node);
     let fa_v: i64 = ast_child2(node);
     let fa_recv: i64 = ast_child0(fa_t);
@@ -33184,11 +33160,6 @@ pub fn nb_record_field_assign_stmt(st: NbState, buf: i64, node: i64, params_addr
     if ast_kind(fa_v) == ast_array_lit() {
         let _rv: i64 = nb_index_refuse(lcell, fa_t);
     }
-    // i64-only: a FLOAT field target refuses (the store would drop the SSE
-    // classification), as does a FLOAT rhs below.
-    if nb_field_dtype(fa_recv, fa_t, buf, lets, lcell) == nb_dtype_float() {
-        __mind_store_i64(lcell + 80, 1)
-    }
     let s_fa: NbState = nb_field_addr(s_fb.code, s_fb.next_id, fb_id, foff, s_fb.ncalls);
     let faddr_id: i64 = s_fa.last_id;
     // The stored value is wrapped to the field's declared narrow width
@@ -33208,12 +33179,14 @@ pub fn nb_record_field_assign_stmt(st: NbState, buf: i64, node: i64, params_addr
     let s_fv0: NbState = nb_expr(s_fa, buf, fa_v, params_addr, n_params, calls, lets, lcell);
     let _ov: i64 = nb_origin_require_scalar(lcell, s_fv0.last_id);
     let s_fv: NbState = nb_wrap_bound_w(s_fv0, fa_v, fa_w, lcell);
-    if nb_value_dtype(fa_v, s_fv0.last_id, lcell) == nb_dtype_float() {
-        __mind_store_i64(lcell + 80, 1)
-    }
+    // The field and the value are both an f64 or both none. An f64 stands in its slot as its bits,
+    // so its store is that of a word, behind the step that gives each NaN one form.
+    let fa_dt: i64 = nb_field_dtype(fa_recv, fa_t, buf, lets, lcell);
+    let _td: i64 = nb_mismatch(lcell, fa_v, nb_tags_differ(fa_dt, nb_value_dtype(fa_v, s_fv0.last_id, lcell)));
+    let fs0: String = nb_nan_value(s_fv.code, buf, fa_v, s_fv.last_id, lcell);
     // __mind_store_i64(addr, val); the store's dst id is consumed unread.
     let fdst_id: i64 = s_fv.next_id;
-    let fs1: String = nb_emit_store_i64(s_fv.code, nb_slot_disp(faddr_id), nb_slot_disp(s_fv.last_id));
+    let fs1: String = nb_emit_store_i64(fs0, nb_slot_disp(faddr_id), nb_slot_disp(s_fv.last_id));
     return NbState { code: fs1, next_id: fdst_id + 1, last_id: fdst_id, ncalls: s_fv.ncalls };
 }
 
@@ -34727,7 +34700,7 @@ pub fn nb_count_expr(next_id: i64, buf: i64, node: i64, params_addr: i64, n_para
         // Offset resolved via the same helper as emission (no value-if-let phis).
         let recv: i64 = ast_child0(node);
         let after_recv: i64 = nb_count_expr(next_id, buf, recv, params_addr, n_params, clets, clcell);
-        let off: i64 = nb_field_offset_r(recv, node, buf, clets, clcell);
+        let off: i64 = nb_field_offset(recv, node, buf, clets, clcell);
         let array_status: i64 = nb_field_array_status_r(recv, node, buf, clets, clcell);
         if array_status == 1 {
             let n: i64 = nb_field_array_len_r(recv, node, buf, clets, clcell);
