@@ -436,7 +436,7 @@ def subset_selftest() -> int:
 
 # ===== WORDS.md: one owner for each number that parts share =====
 WORDS = "WORDS.md"
-WORD_ROW = re.compile(r"^\| (kind|cell|home|plan|flag|pass|literal|name) \| (\d+)(-?)(\d*) \| ([^|]+) \| [^|]+ \|$", re.M)
+WORD_ROW = re.compile(r"^\| (kind|cell|home|plan|flag|pass|literal|name|if) \| (\d+)(-?)(\d*) \| ([^|]+) \| [^|]+ \|$", re.M)
 KIND_FN = re.compile(r"^pub fn nb\w*_(?:id|kind)\(buf: i64, lo: i64[^)]*\) -> i64 \{\n(.*?)^\}", re.M | re.S)
 CELL_USE = re.compile(r"__mind_(store|load)_i64\((?:lcell|clcell0?|cell) \+ (\d+)")
 HOME_USE = re.compile(r"__mind_(store|load)_i64\(hc \+ (\d+)")
