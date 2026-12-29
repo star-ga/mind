@@ -1,0 +1,35 @@
+// A sum in the field of a record, read, stored and matched.
+struct Slot {
+    id: i64,
+    at: Option<i64>,
+    name: Result<String, i64>,
+}
+fn size(s: String) -> i64 {
+    return s.len;
+}
+fn make(n: i64) -> Slot {
+    if n > 0 {
+        return Slot { id: n, at: Some(n * 2), name: Ok("abc") };
+    }
+    return Slot { id: 0, at: None, name: Err(7) };
+}
+fn main() -> i64 {
+    let mut s: Slot = make(4);
+    print(s.at.unwrap_or(0));
+    let a: String = s.name.unwrap_or("zz");
+    print(a.len);
+    let t: Slot = make(0);
+    print(t.at.unwrap_or(5));
+    let b: String = t.name.unwrap_or("zz");
+    print(b.len);
+    if t.at.is_none() {
+        print(1);
+    }
+    s.at = None;
+    print(s.at.unwrap_or(8));
+    match t.name {
+        Ok(n) => print(size(n)),
+        Err(e) => print(e),
+    }
+    return 0;
+}

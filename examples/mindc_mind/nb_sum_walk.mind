@@ -8,8 +8,10 @@
 //
 //   Ok(x), Err(e), Some(x), None   where the type is wanted   __mind_sum_of(tag, x)
 //   r.unwrap_or(d)                                            __mind_sum_or(r, d)
+//   r.is_ok(), r.is_err(), r.is_some(), r.is_none()           __mind_sum_is(r, tag)
+//   a read of nb_sum_match.mind                               __mind_sum_tag(r), __mind_sum_get(r)
 //
-// An f64 and a text take the twin of the function for it. The operands run once, in the order in
+// An f64, a text and a bool take the twin of the function for it. The operands run once, in the order in
 // which they are written, as in the MLIR route. A payload that is a list or a record has that type
 // in the pass, and a call that gives a record has the name of it (nbgr_mark).
 //
@@ -26,6 +28,7 @@ import nb_list_walk;
 import nb_parse_node;
 import nb_parse_payload;
 import nb_parse_result;
+import nb_sum_match;
 import nb_sum_type;
 
 // The name of fn k of the sum text; its first item stands at walk record +72.
@@ -33,14 +36,14 @@ pub fn nbsm_f_name(w: i64, k: i64) -> i64 {
     ast_child0(__mind_load_i64(__mind_load_i64(w + 72) + k * 8))
 }
 
-// `node` is from now on a call of fn k of the sum text on a and b.
+// `node` is from now on a call of fn k of the sum text on a and b, or on a alone when b is 0.
 pub fn nbsm_call(w: i64, node: i64, k: i64, a: i64, b: i64) -> i64 {
     let nm: i64 = nbsm_f_name(w, k);
     __mind_store_i64(node, ast_call());
     __mind_store_i64(node + 24, ast_new_leaf(ast_ident(), ast_span_lo(nm), ast_span_hi(nm)));
     __mind_store_i64(node + 32, nbgl_args(a, b, 0));
     __mind_store_i64(node + 40, 0);
-    __mind_store_i64(node + 48, 2);
+    __mind_store_i64(node + 48, 1 + nbgl_positive(b));
     __mind_store_i64(node + 56, 0);
     0
 }
@@ -88,15 +91,30 @@ pub fn nbsm_ctor(w: i64, node: i64, want: i64) -> i64 {
 // `recv.name(..)` on a value of the type t.
 pub fn nbsm_method(w: i64, node: i64, t: i64) -> i64 {
     let src: i64 = __mind_load_i64(w);
-    let args: i64 = __mind_load_i64(node + 56);
+    let tag: i64 = nbsm_named_is(src, node, nbsm_is_result(src, t));
+    if tag >= 0 {
+        let at: i64 = syn_intlit_at(tag, ast_child1(node), ast_child2(node));
+        return nbsm_call(w, node, nbsm_f_is(), ast_child0(node), at);
+    }
     if nbsm_named_or(src, node) == 0 {
         return 0;
     }
     let p: i64 = nbsm_payload(src, t, 0);
-    let d: i64 = __mind_load_i64(args);
+    let d: i64 = __mind_load_i64(__mind_load_i64(node + 56));
     let _d: i64 = nbsm_given(w, d, p);
     let _c: i64 = nbsm_call(w, node, nbsm_f_or() + nbsm_class(src, p), ast_child0(node), d);
     nbsm_taken(w, node, p)
+}
+
+// The tag that the method of `node` asks for, on a Result or on an Option, or -1 for another method.
+pub fn nbsm_named_is(src: i64, node: i64, result: i64) -> i64 {
+    if ast_aux(node) != 0 {
+        return 0 - 1;
+    }
+    if result == 1 {
+        return nbgl_word(src, node, 5, 1099511627775, 461430027113) - 1 + 2 * nbgl_word(src, node, 6, 281474976710655, 125835652592489);
+    }
+    nbgl_word(src, node, 7, 72057594037927935, 28549298092209001) - 1 + 2 * nbgl_word(src, node, 7, 72057594037927935, 28550397519950697)
 }
 
 // 1 iff the method of `node` is `unwrap_or` with one argument.
@@ -112,6 +130,88 @@ pub fn nbsm_named_or(src: i64, node: i64) -> i64 {
         return 0;
     }
     1
+}
+
+// ===== The reads of a `match` and of a `?` =====
+
+// `node` is a read (nbsm_part) of a value: a call of the sum text from now on. Returns its type.
+pub fn nbsm_read(w: i64, node: i64) -> i64 {
+    let src: i64 = __mind_load_i64(w);
+    let base: i64 = ast_child0(node);
+    let what: i64 = ast_child1(node);
+    let bind: i64 = ast_child2(node);
+    let t: i64 = nbgl_value(w, base, 0 - 1);
+    if nbsm_is(src, t) == 0 {
+        return nbgl_refuse(w, 17, ast_span_lo(node));
+    }
+    if what == nbsm_r_tag() {
+        return nbsm_call(w, node, nbsm_f_tag(), base, 0);
+    }
+    if what == nbsm_r_whole() {
+        return nbsm_handed(w, node, base, t);
+    }
+    let p: i64 = nbsm_payload(src, t, what - 1);
+    let _c: i64 = nbsm_call(w, node, nbsm_f_get() + nbsm_class(src, p), base, 0);
+    let u: i64 = nbsm_taken(w, node, p);
+    if bind != 0 {
+        if nbgr_is_list(src, u) + nbsm_is(src, u) == 0 {
+            __mind_store_i64(bind + 32, ast_new_leaf(ast_ident(), p, nbgr_word_end(src, p)))
+        }
+    }
+    u
+}
+
+// The `return` of a `?`: the block of a None or an Err is that of the result of the fn too, when both
+// are an Option, or a Result with one type for Err.
+pub fn nbsm_handed(w: i64, node: i64, base: i64, t: i64) -> i64 {
+    let src: i64 = __mind_load_i64(w);
+    let want: i64 = __mind_load_i64(w + 56);
+    if nbsm_is(src, want) == 0 {
+        return nbgl_refuse(w, 17, ast_span_lo(node));
+    }
+    if nbsm_is_result(src, t) != nbsm_is_result(src, want) {
+        return nbgl_refuse(w, 17, ast_span_lo(node));
+    }
+    if nbsm_is_result(src, t) == 1 {
+        if nbsm_text_same(src, nbsm_payload(src, t, 1), nbsm_payload(src, want, 1)) == 0 {
+            return nbgl_refuse(w, 17, ast_span_lo(node));
+        }
+    }
+    let _b: i64 = nbsm_copy(base, node);
+    want
+}
+
+// The words of the node `from` in the node `to`.
+pub fn nbsm_copy(from: i64, to: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < 64 {
+        __mind_store_i64(to + i, __mind_load_i64(from + i));
+        i = i + 8;
+    }
+    0
+}
+
+// 1 iff the last payload types at a and b are equal texts up to the `>` of the whole type, blanks left out.
+pub fn nbsm_text_same(src: i64, a: i64, b: i64) -> i64 {
+    let mut p: i64 = nbgl_solid(src, a);
+    let mut q: i64 = nbgl_solid(src, b);
+    let mut depth: i64 = 1;
+    let mut same: i64 = 1;
+    while depth * same > 0 {
+        let c: i64 = load_byte(src, p);
+        if c != load_byte(src, q) {
+            same = 0;
+        }
+        if c == 60 {
+            depth = depth + 1;
+        }
+        if c == 62 {
+            depth = depth - 1;
+        }
+        p = nbgl_solid(src, p + 1);
+        q = nbgl_solid(src, q + 1);
+    }
+    same
 }
 
 // `node` is a call that gives a payload of the type text at p: the type of the payload.
@@ -182,13 +282,6 @@ pub fn nbsm_check_payload(w: i64, p: i64) -> i64 {
     let src: i64 = __mind_load_i64(w);
     if nbsm_class(src, p) != 0 {
         return 0;
-    }
-    let e: i64 = nbgr_word_end(src, p);
-    // "bool" as a little-endian word of four bytes
-    if e - p == 4 {
-        if (__mind_load_i64(src + p) & 4294967295) == 1819242338 {
-            return 0;
-        }
     }
     let t: i64 = nbgr_type_from(w, p);
     if nbsm_is(src, t) == 1 {

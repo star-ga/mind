@@ -60,3 +60,113 @@ fn a_name_of_two_records_is_left_to_the_compiler() {
                   fn main() -> i64 { return 0; }";
     assert_eq!(verdict(source, true), "");
 }
+
+/// `Option` and `Result` (`sums.rs`): the refusal of `source` for a compiler with or without the mark.
+fn summed(source: &str, marked: bool) -> &'static str {
+    let head = "fn opt(n: i64) -> Option<i64> { if n > 0 { return Some(n); } return None; }\n\
+                fn res(n: i64) -> Result<bool, String> { if n > 0 { return Ok(true); } return Err(\"no\"); }\n";
+    let ast = crate::parser::parse(&format!("{head}{source}")).expect(source);
+    let seed = LaneSeed::new(&[], &[]).with_sums(marked);
+    let verdict = profile_lane_admits_source_seeded(&ast, &seed, true);
+    verdict.map_or_else(|refusal| refusal.construct, |()| "")
+}
+
+#[test]
+fn a_sum_needs_a_compiler_that_takes_it() {
+    let source = "fn main() -> i64 { return opt(1).unwrap_or(2); }";
+    assert_eq!(summed(source, true), "");
+    assert_eq!(summed(source, false), "lane.type.generic");
+}
+
+#[test]
+fn each_form_of_a_sum_has_the_type_of_its_payload() {
+    let cases = [
+        (
+            "let b: bool = res(1).unwrap_or(false); if !b { return 1; }",
+            "",
+        ),
+        (
+            "let o: Option<i64> = None; if o.is_none() { return 1; }",
+            "",
+        ),
+        (
+            "match opt(1) { Some(x) => { return x; } _ => { return 2; } }",
+            "",
+        ),
+        ("let n: i64 = match opt(1) { None => 0, Some(x) => x };", ""),
+        ("let x: f64 = opt(1).unwrap_or(2);", "lane.type.mismatch"),
+        ("let x: i64 = opt(1).unwrap_or(1.5);", "lane.type.mismatch"),
+        ("if opt(1).is_ok() { return 1; }", "lane.source.method_call"),
+        ("let x = opt(1).unwrap();", "lane.source.method_call"),
+        (
+            "match opt(1) { Ok(x) => { return 1; } _ => { return 2; } }",
+            "lane.source.match",
+        ),
+        (
+            "match opt(1) { Some(3) => { return 1; } _ => { return 2; } }",
+            "lane.source.match",
+        ),
+        (
+            "match opt(1) { Some(x) if x > 1 => { return 1; } _ => { return 2; } }",
+            "lane.source.match",
+        ),
+        ("let o: Option<i64> = res(1);", "lane.type.mismatch"),
+        (
+            "let o: Option<Option<i64>> = None;",
+            "lane.source.sum_payload",
+        ),
+        ("let o: Option<i32> = None;", "lane.type.int_width"),
+        ("let o = Some(3);", "lane.source.binding_type"),
+        ("let n: i64 = opt(1);", "lane.type.mismatch"),
+    ];
+    for (line, wanted) in cases {
+        let source = format!("fn main() -> i64 {{ {line} return 0; }}");
+        assert_eq!(summed(&source, true), wanted, "{line}");
+    }
+}
+
+#[test]
+fn a_question_mark_leaves_a_function_of_the_same_error() {
+    let main = "fn main() -> i64 { return 0; }";
+    let cases = [
+        ("fn f() -> Option<bool> { return Some(opt(1)? > 2); }", ""),
+        (
+            "fn f() -> Result<i64, String> { if res(1)? { return Ok(1); } return Ok(2); }",
+            "",
+        ),
+        (
+            "fn f() -> Result<i64, f64> { if res(1)? { return Ok(1); } return Ok(2); }",
+            "lane.type.mismatch",
+        ),
+        (
+            "fn f() -> Option<i64> { if res(1)? { return Some(1); } return None; }",
+            "lane.type.mismatch",
+        ),
+    ];
+    for (function, wanted) in cases {
+        assert_eq!(
+            summed(&format!("{function}\n{main}"), true),
+            wanted,
+            "{function}"
+        );
+    }
+}
+
+/// A program with one of the names of its own keeps the refusal, and the entry gives no sum.
+#[test]
+fn an_own_name_and_an_entry_keep_the_refusal() {
+    let used = "fn main() -> i64 { return opt(1).unwrap_or(2); }";
+    for own in [
+        "enum Result { A, B }",
+        "enum E { Some(i64), No }",
+        "struct Ok { a: i64 }",
+    ] {
+        assert_eq!(
+            summed(&format!("{own}\n{used}"), true),
+            "lane.type.generic",
+            "{own}"
+        );
+    }
+    let entry = "fn main() -> Option<i64> { return None; }";
+    assert_eq!(summed(entry, true), "lane.type.generic");
+}

@@ -372,6 +372,7 @@ pub(super) fn unify(a: Ty, b: Ty) -> Check<Ty> {
     match (a, b) {
         (Ty::Bool, Ty::I64) | (Ty::I64, Ty::Bool) => Ok(Ty::Bool),
         (Ty::Store, Ty::I64) | (Ty::I64, Ty::Store) => Ok(Ty::I64),
+        (Ty::Sum(a), Ty::Sum(b)) if super::sums::fit(a, b) => Ok(Ty::Sum(super::sums::join(a, b))),
         _ => reject("lane.type.branch_mismatch"),
     }
 }

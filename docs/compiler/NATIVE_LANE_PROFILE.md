@@ -106,8 +106,13 @@ without the mark keeps `lane.type.named` and `lane.source.struct` for each use.
 
 `Option<T>` and `Result<T, E>` are admitted for a compiler that carries the mark `nbsums01`, with a
 payload of i64, bool, f64, `String`, a record or a growing list: as a parameter, a result (not of
-`main`), a `let` and a field, with `Ok(x)`, `Err(e)`, `Some(x)` and `None` where the type is wanted, and
-with `r.unwrap_or(d)`. The value is the address of a block of two words, the tag and the payload, as in
+`main`), a `let` and a field, with `Ok(x)`, `Err(e)`, `Some(x)` and `None` where the type is wanted,
+with `r.unwrap_or(d)`, `is_ok`, `is_err`, `is_some` and `is_none`, with a `match` whose arms name the
+variants, each with a name or `_` for its payload, or are `_`, and with `r?` in a function whose result
+is an `Option` too, or a `Result` with the same type for Err. A float in the payload is refused in front
+of this check, as in the MLIR build. Another pattern and a guard are `lane.source.match`, a sum as a
+payload is `lane.source.sum_payload`, and `let a = Some(3);` without a type is
+`lane.source.binding_type`. The value is the address of a block of two words, the tag and the payload, as in
 the MLIR build. A program that declares one of these names itself, and a compiler without the mark,
 keep `lane.type.generic`.
 

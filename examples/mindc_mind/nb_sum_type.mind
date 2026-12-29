@@ -18,7 +18,6 @@ import nb_lex_kinds;
 import nb_list_text;
 import nb_list_tok;
 import nb_list_type;
-import nb_parse_words;
 import nb_std_trim_scan;
 import nb_sum_text;
 
@@ -233,7 +232,7 @@ pub fn nbsm_payload(src: i64, t: i64, k: i64) -> i64 {
     nbgl_solid(src, nbsm_comma(src, t))
 }
 
-// How a payload of the type text at p is held: 0 a word, 1 an f64, 2 a text.
+// How a payload of the type text at p is held: 0 a word, 1 an f64, 2 a text, 3 a bool.
 pub fn nbsm_class(src: i64, p: i64) -> i64 {
     if (__mind_load_i64(src + p) & 16777215) == 3421798 {
         if nbls_idchar(load_byte(src, p + 3)) == 0 {
@@ -243,6 +242,11 @@ pub fn nbsm_class(src: i64, p: i64) -> i64 {
     if (__mind_load_i64(src + p) & 281474976710655) == 113723913172051 {
         if nbls_idchar(load_byte(src, p + 6)) == 0 {
             return 2;
+        }
+    }
+    if (__mind_load_i64(src + p) & 4294967295) == 1819242338 {
+        if nbls_idchar(load_byte(src, p + 4)) == 0 {
+            return 3;
         }
     }
     0
@@ -264,17 +268,26 @@ pub fn nbsm_std_text(src: i64, node: i64, user_lo: i64) -> i64 {
 }
 
 // ===== The fns of the sum text =====
-// By number in the order of nb_sum_text.mind. Each of the two has a twin for an f64 behind it and
-// one for a text behind that: number + nbsm_class.
+// By number in the order of nb_sum_text.mind. The first three have a twin for an f64, one for a text
+// and one for a bool behind them: number + nbsm_class.
 
 pub fn nbsm_text_fns() -> i64 {
-    6
+    14
 }
 pub fn nbsm_f_of() -> i64 {
     0
 }
 pub fn nbsm_f_or() -> i64 {
-    3
+    4
+}
+pub fn nbsm_f_get() -> i64 {
+    8
+}
+pub fn nbsm_f_is() -> i64 {
+    12
+}
+pub fn nbsm_f_tag() -> i64 {
+    13
 }
 
 // 1 iff the fn has a name of the sum text, `__mind_sum_..`. Such a fn holds a text as the word that it
