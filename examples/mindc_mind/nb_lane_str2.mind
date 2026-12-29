@@ -4,9 +4,8 @@
 //
 // The string rule of the native lane, part 3 of 3: the call handlers, the node
 // handlers and the entry nb_lane_str_walk (the rule: nb_lane_str.mind). A handler
-// is one flat step: it notes its own refusals and pushes its children with the
-// context it gives them. A call finds its callee among the kept fns that have a
-// String param (the table); only a String NAME argument needs the wider lookup.
+// is one flat step: it notes its own refusals and pushes its children with their context. A call finds
+// its callee among the kept fns with a String param (the table); only a String NAME argument needs the wider lookup.
 
 import nb_ast;
 import nb_paren;
@@ -14,6 +13,7 @@ import nb_lastdef;
 import nb_lane_keys;
 import nb_lane_scan;
 import nb_lane_str;
+import nb_const_list;
 // ---- calls ----
 
 // 1 iff some argument of the call is a String name.
@@ -63,6 +63,9 @@ pub fn nbls_push_strval(w: i64, e: i64, env: i64, depth: i64) -> i64 {
     let u: i64 = paren_inner(e);
     if ast_kind(u) == ast_call() {
         return nbls_push(w, u, 16, env, depth);
+    }
+    if ncl_is_text(u) == 1 {
+        return nbls_push(w, ast_child1(u), 0, env, depth);
     }
     0
 }
@@ -186,9 +189,8 @@ pub fn nbls_ret_value(w: i64, e: i64, env: i64, depth: i64) -> i64 {
     nbls_push(w, e, 0, env, depth)
 }
 
-// A block. In context 17 (the body of a fn with a String result) its last
-// statement, unless it is a return, is a value of the result, and an empty
-// body is lane.string.result.
+// A block. In context 17 (the body of a fn with a String result) its last statement, unless it is a
+// return, is a value of the result, and an empty body is lane.string.result.
 pub fn nbls_v_block(w: i64, node: i64, ctx: i64, env: i64, depth: i64) -> i64 {
     let sa: i64 = ast_child0(node);
     let n: i64 = ast_aux(node);
@@ -209,9 +211,8 @@ pub fn nbls_v_block(w: i64, node: i64, ctx: i64, env: i64, depth: i64) -> i64 {
     0
 }
 
-// 1 iff statement st (index i of n) is the tail of a block in context 17 and
-// is not a return. Early returns keep the block loop in a form that the mic@3
-// emitter lowers (no nested if with an assignment inside the while body).
+// 1 iff statement st (index i of n) is the tail of a block in context 17 and is not a return. Early
+// returns keep the block loop in a form that the mic@3 emitter lowers.
 pub fn nbls_is_tail_stmt(ctx: i64, i: i64, n: i64, st: i64) -> i64 {
     if ctx != 17 {
         return 0;
@@ -380,9 +381,12 @@ pub fn nbls_visit(w: i64, node: i64, ctx: i64, env: i64, depth: i64) -> i64 {
         return nbls_v_list(w, ast_child1(node), ast_aux(node), 3, 2, env, depth);
     }
     if k == ast_array_lit() {
-        return nbls_v_list(w, ast_child1(node), ast_aux(node), 1, 0, env, depth);
+        return nbls_v_list(w, ast_child1(node), ncl_walked(node), 1, 0, env, depth);
     }
     if k == ast_index() {
+        if ncl_is_text(node) == 1 {
+            let _n: i64 = nbls_note(w, nbls_ident_key(ctx), ast_span_lo(node), depth);
+        }
         return nbls_push2(w, ast_child0(node), 12, ast_child1(node), 0, env, d);
     }
     if k == ast_index_assign() {
@@ -417,15 +421,14 @@ pub fn nbls_drain(w: i64) -> i64 {
     0
 }
 
-// A const item is a leaf, so its initializer is not a child the walk can push.
-// Read the span the way the lexer does and note the first well-formed string
-// literal as lane.source.string. A const whose type is String is already noted
-// at the start of the item, which is earlier, so that key stays the one reported.
+// A const item is a leaf: read its span the way the lexer does and note the first well-formed
+// string literal as lane.source.string. A const of type String is noted at the start of the item.
+// The literals of a `[String; N]` are its elements.
 pub fn nbls_const_lits(w: i64, it: i64) -> i64 {
     let src: i64 = __mind_load_i64(w);
     let lo: i64 = ast_span_lo(it);
     let hi: i64 = ast_span_hi(it);
-    if nbls_word(src, lo, 1099511627775, 500152823651) == 0 {
+    if nbls_word(src, lo, 1099511627775, 500152823651) * (1 - ncl_texts_declared(src, lo, hi)) == 0 {
         return 0;
     }
     if nbls_idchar_at(src, lo + 5, hi) == 1 {
@@ -444,8 +447,7 @@ pub fn nbls_const_lits(w: i64, it: i64) -> i64 {
     0
 }
 
-// Walk one fn: its body, in context 17 when the fn has a String result (each
-// returned value is then judged by nbls_ret_value).
+// Walk one fn: its body, in context 17 when the fn has a String result (nbls_ret_value judges each one).
 pub fn nbls_fn(w: i64, f: i64) -> i64 {
     __mind_store_i64(w + 88, f);
     let rp: i64 = nbls_ret_pos(__mind_load_i64(w), f);
@@ -518,11 +520,9 @@ pub fn nbls_new(src: i64, user_lo: i64, fns: i64, n_fns: i64) -> i64 {
     w
 }
 
-// The string rule of the native lane. src is the composed image (src_len bytes),
-// items the top-level items, user_lo the start of the user region, fns the kept
-// fns. Returns 0, or nb_lane_pack(key, site) of the first refusal: of the walk's
-// refusals and the first literal the lexer refuses (key 40 or 41, read from the
-// bytes) the smaller site wins, and at one site the literal.
+// The string rule of the native lane. src is the composed image (src_len bytes), items the top-level
+// items, user_lo the start of the user region, fns the kept fns. Returns 0, or nb_lane_pack(key, site)
+// of the first refusal: the walk's, or the first literal the lexer refuses (key 40 or 41), which wins at one site.
 pub fn nb_lane_str_walk(src: i64, src_len: i64, items_addr: i64, items_len: i64, user_lo: i64, fns: i64, n_fns: i64) -> i64 {
     let w: i64 = nbls_new(src, user_lo, fns, n_fns);
     let _t: i64 = nbls_tab_fill(w);

@@ -113,6 +113,7 @@ import nb_parse_for_step;
 import nb_enum_ctor;
 import nb_f64_bits;
 import nb_f64_narrow;
+import nb_const_list;
 import nb_type_tag;
 import nb_parse_attr;
 import nb_parse_top;
@@ -29486,17 +29487,14 @@ pub fn nb_expr(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
         return NbState { code: s_fields.code, next_id: s_fields.next_id, last_id: ptr_id, ncalls: s_fields.ncalls };
     }
     if k == ast_array_lit() {
-        // `[e0, e1, ...]` fixed i64 ARRAY literal — byte-for-byte the SAME
-        // alloc + base+8*i store ABI as the struct-literal arm above (and as
-        // main.mind's own manual __mind_alloc records): CONST 8 ; CONST n ;
-        // MUL -> size ; __mind_alloc(size) -> base ; per element i in SOURCE
-        // order: value -> val ; addr = (i==0 ? base : CONST(8*i)+ADD) ;
+        if ncl_is(node) == 1 {
+            return nb_const_list(st, buf, node, params_addr, n_params, calls, lets, lcell);
+        }
+        // `[e0, e1, ...]`: the alloc + base+8*i store ABI of the struct-literal arm above:
+        // CONST 8 ; CONST n ; MUL -> size ; __mind_alloc(size) -> base ; per element i in
+        // source order: value -> val ; addr = (i==0 ? base : CONST(8*i)+ADD) ;
         // __mind_store_i64(addr, val) (store-dst id consumed, never read).
-        // The array's VALUE is the base-pointer slot. i64 elements ONLY this
-        // pass: a FLOAT element poisons (fail-closed) inside nb_array_elems —
-        // never a silent raw-bit store. main.mind's own source contains no
-        // `[` bytes outside comments, so this arm never fires during
-        // self-compile and the integer native-ELF oracle stays byte-identical.
+        // The array's VALUE is the base-pointer slot.
         let aelems_addr: i64 = ast_child1(node);
         let anelems: i64 = ast_aux(node);
         // CONST 8 (element size).
@@ -31636,17 +31634,10 @@ pub fn nb_array_elems(st: NbState, buf: i64, elems_addr: i64, nelems: i64, i: i6
     let value_node: i64 = __mind_load_i64(elems_addr + i * 8);
     let sv: NbState = nb_expr(st, buf, value_node, params_addr, n_params, calls, lets, lcell);
     let _oa: i64 = nb_origin_require_scalar(lcell, sv.last_id);
-    // f64-element ARRAYS now emit (roadmap: f64 element tier). HOMOGENEITY gate
-    // (fail-closed B0): an element whose dtype differs from element 0's poisons
-    // the whole compile (0B) — a MIXED array (`[1.0, 2]`) is a type error the
-    // reference refuses, never a silent raw-bit store. All-i64 (unchanged) and
-    // all-f64 arrays pass; f32 is already refused module-wide (nb_user_float_tok
-    // pre-gate), so only f64 floats reach here. The value store is a plain 8-byte
-    // GP copy for BOTH dtypes (nb_expr already spilled the f64 IEEE bits to the
-    // element's SSA slot), after the NaN step, so no SSE store is needed and the SSA-id
-    // progression is UNCHANGED — nb_count_array_elems stays in exact lockstep
-    // (the poison allocates no slot). main.mind is float-free and array-free, so
-    // this never fires during self-compile and the loop stays byte-identical.
+    // An element whose dtype differs from element 0's poisons the whole compile (0B): a
+    // MIXED array (`[1.0, 2]`) is a type error the reference refuses. The value store is a
+    // plain 8-byte GP copy for i64 and f64, after the NaN step; the poison allocates no slot,
+    // so nb_count_array_elems stays in lockstep.
     let dt_i: i64 = nb_value_dtype(value_node, sv.last_id, lcell);
     if i == 0 {
         // The literal keeps its element type (nb_arr_leaf_dtype reads it), its slot the array's.
@@ -31673,6 +31664,32 @@ pub fn nb_array_elems(st: NbState, buf: i64, elems_addr: i64, nelems: i64, i: i6
     }
     let s_after: NbState = nb_struct_field_store_off(vcode, sv.next_id, ptr_id, sv.last_id, sv.ncalls, i * 8);
     nb_array_elems(s_after, buf, elems_addr, nelems, i + 1, ptr_id, params_addr, n_params, calls, lets, lcell, anode)
+}
+
+// The value of a constant list: the address of its elements in the literal buffer, where its first
+// use puts them (nb_const_list.mind). One id. nb_expr writes the handle of each text of a list;
+// its code is dropped, because no code reads the slot.
+pub fn nb_const_list(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64, calls: i64, lets: i64, lcell: i64) -> NbState {
+    let rod: i64 = __mind_load_i64(lcell + 104);
+    let ctx: i64 = __mind_load_i64(lcell + 120);
+    if rod == 0 {
+        __mind_store_i64(lcell + 80, 1);
+    } else {
+        if ncl_is_new(node, rod) == 1 {
+            let mut i: i64 = 0;
+            while i < ast_aux(node) * ncl_has_texts(node) {
+                let _s: NbState = nb_expr(st, buf, paren_inner(__mind_load_i64(ast_child1(node) + i * 8)), params_addr, n_params, calls, lets, lcell);
+                let _t: i64 = ncl_text_put(node, i, rod, nb_ctx_literal_base(ctx));
+                i = i + 1;
+            }
+            if ncl_place(node, rod, nb_ctx_literal_base(ctx), nb_ctx_literal_capacity(ctx)) == 0 {
+                __mind_store_i64(lcell + 80, 1);
+            }
+        }
+    }
+    let id: i64 = st.next_id;
+    let _g: i64 = nb_dtype_tag_slot(__mind_load_i64(lcell + 8), id, ncl_tag(node));
+    NbState { code: nb_val_store_rax(__mind_load_i64(lcell + 96), id, ncl_load(st.code, node)), next_id: id + 1, last_id: id, ncalls: st.ncalls }
 }
 
 // Compile-time bounds refusal for `BASE[IDX]` (read AND write): 1 iff the
@@ -34726,8 +34743,10 @@ pub fn nb_count_expr(next_id: i64, buf: i64, node: i64, params_addr: i64, n_para
     if k == ast_array_lit() {
         // sz + n + mul + alloc-ptr = 4 ids, then per element i: value ids +
         // (i==0 ? 0 : 2 for CONST off + ADD) + 1 store-dst — the EXACT mirror
-        // of nb_expr's ast_array_lit arm (nb_array_elems). The array VALUE is
-        // the alloc-ptr slot (next_id+3); no extra id.
+        // of nb_expr's ast_array_lit arm. A constant list is one id.
+        if ncl_is(node) == 1 {
+            return next_id + 1;
+        }
         return nb_count_array_elems(next_id + 4, buf, ast_child1(node), ast_aux(node), 0, params_addr, n_params, clets, clcell);
     }
     if k == ast_enum_ctor() {

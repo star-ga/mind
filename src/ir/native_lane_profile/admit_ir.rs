@@ -14,6 +14,7 @@ use super::types::{
 use super::{arrays, lists, names};
 use crate::ast;
 use crate::ir::{IRModule, Instr, ValueId};
+use crate::types::DType;
 use std::collections::{BTreeMap, BTreeSet};
 
 fn get(env: &Values, id: &ValueId) -> Check<Ty> {
@@ -37,9 +38,9 @@ struct Ir<'a> {
     result: Ty,
     loops: Vec<BTreeMap<String, Ty>>,
     params: &'a [(String, ValueId)],
-    /// `ConstArray` results of this function: read only by `ArrayLoad`, never
+    /// The constant arrays of this function: read only by `ArrayLoad`, never
     /// typed in the value env, so any other use is an untyped value.
-    arrays: BTreeSet<ValueId>,
+    arrays: arrays::Arrays,
 }
 impl Ir<'_> {
     fn walk(&mut self, body: &[Instr], env: &mut Values) -> Check<()> {
@@ -51,14 +52,17 @@ impl Ir<'_> {
                 // `__mind_alloc` result was.
                 Instr::ConstStr { dst, .. } => put(env, *dst, Ty::I64)?,
                 Instr::ConstArray { dst, .. } => {
-                    self.arrays.insert(*dst);
+                    self.arrays.insert(*dst, Ty::I64);
+                }
+                Instr::ConstDenseTensor { dst, dtype, .. } if *dtype == DType::F64 => {
+                    self.arrays.insert(*dst, Ty::F64);
                 }
                 Instr::ArrayLoad { dst, base, index } => {
-                    if !self.arrays.contains(base) {
+                    let Some(element) = self.arrays.get(base).copied() else {
                         return reject("lane.ir.array_base");
-                    }
+                    };
                     equal(get(env, index)?, Ty::I64)?;
-                    put(env, *dst, Ty::I64)?;
+                    put(env, *dst, element)?;
                 }
                 Instr::Param { dst, name, index } => {
                     if self.params.get(*index) != Some(&(name.clone(), *dst)) {
@@ -95,6 +99,8 @@ impl Ir<'_> {
                         .unwrap_or(Ty::Unit),
                     self.result,
                 )?,
+                // The declaration of a constant array gives no value.
+                Instr::Output(id) if self.arrays.contains_key(id) => {}
                 Instr::Output(id) => {
                     equal(get(env, id)?, Ty::I64)?;
                 }
@@ -278,6 +284,7 @@ pub(super) fn check_ir(ir: &IRModule, functions: &Functions, callees: Callees) -
     crate::ir::check_ssa_well_formed(ir).map_err(|_| LaneProfileRejection::new("lane.ir.ssa"))?;
     let mut seen = BTreeSet::new();
     let mut globals = Values::new();
+    let mut tables = arrays::Arrays::new();
     for instr in &ir.instrs {
         if let Instr::FnDef {
             name,
@@ -315,7 +322,7 @@ pub(super) fn check_ir(ir: &IRModule, functions: &Functions, callees: Callees) -
                     result,
                     loops: vec![],
                     params,
-                    arrays: BTreeSet::new(),
+                    arrays: arrays::Arrays::new(),
                 };
                 walk.walk(body, &mut env)?;
                 arrays::metadata(&walk.arrays, value_types)?;
@@ -338,14 +345,15 @@ pub(super) fn check_ir(ir: &IRModule, functions: &Functions, callees: Callees) -
             })()
             .map_err(|r| r.in_function(name))?;
         } else {
-            Ir {
+            let mut top = Ir {
                 callees,
                 result: Ty::Unit,
                 loops: vec![],
                 params: &[],
-                arrays: BTreeSet::new(),
-            }
-            .walk(std::slice::from_ref(instr), &mut globals)?;
+                arrays: std::mem::take(&mut tables),
+            };
+            top.walk(std::slice::from_ref(instr), &mut globals)?;
+            tables = top.arrays;
         }
     }
     if seen.len() != functions.len() {

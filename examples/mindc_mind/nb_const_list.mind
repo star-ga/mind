@@ -1,0 +1,353 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// A constant list: `const A: [T; N] = [e0, e1, ..];` with T = i64, f64 or String, read as `A[i]`.
+//
+// The elements have their values when the program is compiled. They stand one time in the
+// read-only segment of the image, 8 bytes each, beside the text literals; an element of a list
+// of texts is the address of the handle of its literal. `A` in front of `[` is the address of
+// the first one, so a read is the read of an array: the bounds check, then one load.
+//
+// Only a name in front of `[` is a list here (ncl_use). A copy, an argument and a store of the
+// list stay refused, so nothing writes into the read-only segment.
+//
+// Each use has the same node: an array literal whose word 3 is the address of its record
+//   [0] 1 = i64, 2 = f64, 3 = String   [8] the address of the N words of the elements
+//   [16] the literal buffer of the image that holds them, or 0   [24] their address in it
+// (word 3 of a written literal is 0, of a tuple 1).
+
+import std.vec;
+import nb_ast;
+import nb_const_fold;
+import nb_const_names;
+import nb_emit_core;
+import nb_float_lit2;
+import nb_lex_kinds;
+import nb_lex_words;
+import nb_line_end;
+import nb_number;
+import nb_paren;
+import nb_parse_const;
+import nb_parse_for_names;
+import nb_parse_primary;
+import nb_parse_result;
+import nb_parse_words;
+import nb_type_tag;
+
+// The node of the constant list that the name buf[lo..hi) at token `pos` reads, or 0.
+pub fn ncl_use(toks: Vec, buf: i64, pos: i64, lo: i64, hi: i64) -> i64 {
+    if tok_joins(toks, buf, pos, tk_lbracket()) == 0 {
+        return 0;
+    }
+    let row: i64 = cn_row(toks, buf, lo, hi);
+    if row == 0 {
+        return 0;
+    }
+    if for_var_visible(toks, buf, pos - 1, 0, lo, hi) == 1 {
+        return 0;
+    }
+    // Word 2 of the row keeps the answer: 0 = not asked yet, 1 = no list.
+    if __mind_load_i64(row + 16) == 0 {
+        __mind_store_i64(row + 16, 1);
+        __mind_store_i64(row + 16, ncl_read(toks, buf, lo, hi));
+    }
+    let node: i64 = __mind_load_i64(row + 16);
+    if node == 1 {
+        return 0;
+    }
+    node
+}
+
+// The list of the one declaration of the name, or 1.
+pub fn ncl_read(toks: Vec, buf: i64, lo: i64, hi: i64) -> i64 {
+    let np: i64 = const_find_from(toks, buf, 0, lo, hi);
+    if np < 0 {
+        return 1;
+    }
+    if const_find_from(toks, buf, np + 1, lo, hi) >= 0 {
+        return 1;
+    }
+    let class: i64 = ncl_class(toks, buf, np);
+    if class == 0 {
+        return 1;
+    }
+    let read: ParseResult = parse_array_lit(toks, np + 8, buf);
+    let lit: i64 = pr_node(read);
+    if ast_kind(lit) != ast_array_lit() {
+        return 1;
+    }
+    if const_init_ends(toks, buf, pr_pos(read)) == 0 {
+        return 1;
+    }
+    if parse_int_span(buf, tok_lo(toks, np + 5), tok_hi(toks, np + 5), 0) != ast_aux(lit) {
+        return 1;
+    }
+    if ncl_numbers_fit(toks, buf, np + 8, pr_pos(read)) == 0 {
+        return 1;
+    }
+    ncl_mark(buf, lit, class)
+}
+
+// The element type of `NAME: [T; N] = [` with NAME at token np, or 0.
+pub fn ncl_class(toks: Vec, buf: i64, np: i64) -> i64 {
+    if tok_kind(toks, np + 1) != tk_colon() {
+        return 0;
+    }
+    if tok_kind(toks, np + 2) != tk_lbracket() {
+        return 0;
+    }
+    if tok_kind(toks, np + 3) != tk_ident() {
+        return 0;
+    }
+    if tok_kind(toks, np + 4) != tk_semi() {
+        return 0;
+    }
+    if tok_kind(toks, np + 5) != tk_int() {
+        return 0;
+    }
+    if tok_kind(toks, np + 6) != tk_rbracket() {
+        return 0;
+    }
+    if tok_kind(toks, np + 7) != tk_eq() {
+        return 0;
+    }
+    if tok_kind(toks, np + 8) != tk_lbracket() {
+        return 0;
+    }
+    ncl_class_of(buf, tok_lo(toks, np + 3), tok_hi(toks, np + 3))
+}
+
+pub fn ncl_class_of(buf: i64, lo: i64, hi: i64) -> i64 {
+    if is_ident_i64(buf, lo, hi) == 1 {
+        return 1;
+    }
+    if is_ident_f64(buf, lo, hi) == 1 {
+        return 2;
+    }
+    if const_type_is_string(buf, lo, hi) == 1 {
+        return 3;
+    }
+    0
+}
+
+// 1 when no whole number between tokens p and end has the value 2^63 or more. `-2^63` alone is
+// an i64: the number, a `-` in front of it, and the end of an element on both sides.
+pub fn ncl_numbers_fit(toks: Vec, buf: i64, p: i64, end: i64) -> i64 {
+    if p >= end {
+        return 1;
+    }
+    if tok_kind(toks, p) == tk_int() {
+        if const_int_fits(toks, buf, p) == 0 {
+            if tok_kind(toks, p - 1) != tk_minus() {
+                return 0;
+            }
+            if ncl_edge(toks, p - 2) * ncl_edge(toks, p + 1) == 0 {
+                return 0;
+            }
+            if parse_int_span(buf, tok_lo(toks, p), tok_hi(toks, p), 0) != 0 - 9223372036854775807 - 1 {
+                return 0;
+            }
+        }
+    }
+    ncl_numbers_fit(toks, buf, p + 1, end)
+}
+
+pub fn ncl_edge(toks: Vec, p: i64) -> i64 {
+    let k: i64 = tok_kind(toks, p);
+    if (k - tk_comma()) * (k - tk_lbracket()) * (k - tk_rbracket()) == 0 {
+        return 1;
+    }
+    0
+}
+
+// The literal with its record, or 1 when an element has no value of the type.
+pub fn ncl_mark(buf: i64, lit: i64, class: i64) -> i64 {
+    let n: i64 = ast_aux(lit);
+    let words: i64 = __mind_alloc(n * 8);
+    let mut i: i64 = 0;
+    let mut all: i64 = 1;
+    while i < n {
+        all = all * ncl_word(buf, __mind_load_i64(ast_child1(lit) + i * 8), class, words + i * 8);
+        i = i + 1;
+    }
+    if all == 0 {
+        return 1;
+    }
+    let rec: i64 = __mind_alloc(32);
+    __mind_store_i64(rec, class);
+    __mind_store_i64(rec + 8, words);
+    __mind_store_i64(rec + 16, 0);
+    __mind_store_i64(rec + 24, 0);
+    __mind_store_i64(lit + 24, rec);
+    // Word 5 of an array literal is the type tag of its elements (nb_arr_leaf_dtype).
+    if class == 2 {
+        __mind_store_i64(lit + 40, nb_dtype_float());
+    }
+    lit
+}
+
+// 1 when the element `node` has a value of the type, which is then stored at `out`. A text gets its
+// word when it is placed (ncl_text_put).
+pub fn ncl_word(buf: i64, node: i64, class: i64, out: i64) -> i64 {
+    let v: i64 = paren_inner(node);
+    if class == 3 {
+        __mind_store_i64(out, 0);
+        return 1 - bic_differ(ast_kind(v), ast_str_lit());
+    }
+    if ast_kind(v) == ast_neg() {
+        let known: i64 = ncl_word(buf, ast_child0(v), class, out);
+        if class == 1 {
+            __mind_store_i64(out, 0 - __mind_load_i64(out));
+            return known;
+        }
+        __mind_store_i64(out, __mind_load_i64(out) ^ (0 - 9223372036854775807 - 1));
+        return known;
+    }
+    if class == 1 {
+        return const_fold_node(buf, v, out);
+    }
+    if (ast_kind(v) - ast_float_lit()) * (ast_kind(v) - ast_int_lit()) != 0 {
+        return 0;
+    }
+    // A whole number in a list of f64 is an f64. That of a constant (word 4 is 1) is not written here.
+    if nbnum_base(buf, ast_span_lo(v), ast_span_hi(v)) != 10 {
+        return 0;
+    }
+    if ast_kind(v) == ast_int_lit() {
+        if ast_child1(v) == 1 {
+            return 0;
+        }
+    }
+    __mind_store_i64(out, nb_float_lit_bits(buf, ast_span_lo(v), ast_span_hi(v)));
+    1
+}
+
+// ===== The emitter =====
+
+// 1 when the array literal `node` is a constant list.
+pub fn ncl_is(node: i64) -> i64 {
+    if ast_kind(node) != ast_array_lit() {
+        return 0;
+    }
+    if ast_child0(node) > 1 {
+        return 1;
+    }
+    0
+}
+
+// 1 when the constant list `node` is not in the literal buffer `rod` yet.
+pub fn ncl_is_new(node: i64, rod: i64) -> i64 {
+    bic_differ(__mind_load_i64(ast_child0(node) + 16), rod)
+}
+
+pub fn ncl_has_texts(node: i64) -> i64 {
+    1 - bic_differ(__mind_load_i64(ast_child0(node)), 3)
+}
+
+// Element i of a list of texts is the literal whose handle is the last thing in the buffer
+// `rod` (a length, then the bytes, which start at the address `base`): 24 bytes at its end.
+pub fn ncl_text_put(node: i64, i: i64, rod: i64, base: i64) -> i64 {
+    __mind_store_i64(__mind_load_i64(ast_child0(node) + 8) + i * 8, base + __mind_load_i64(rod) - 24);
+    0
+}
+
+// Put the words of the list behind the bytes of the buffer, at an address that 8 divides. 0 when
+// `cap` bytes do not hold them.
+pub fn ncl_place(node: i64, rod: i64, base: i64, cap: i64) -> i64 {
+    let rec: i64 = ast_child0(node);
+    let n: i64 = ast_aux(node);
+    let off: i64 = __mind_load_i64(rod);
+    let at: i64 = (base + off + 7) / 8 * 8 - base;
+    if at + n * 8 > cap {
+        return 0;
+    }
+    let mut p: i64 = off;
+    while p < at {
+        __mind_store_i8(rod + 8 + p, 0);
+        p = p + 1;
+    }
+    let mut i: i64 = 0;
+    while i < n {
+        __mind_store_i64(rod + 8 + at + i * 8, __mind_load_i64(__mind_load_i64(rec + 8) + i * 8));
+        i = i + 1;
+    }
+    __mind_store_i64(rod, at + n * 8);
+    __mind_store_i64(rec + 16, rod);
+    __mind_store_i64(rec + 24, base + at);
+    1
+}
+
+// 48 B8 imm64: rax = the address of the first element.
+pub fn ncl_load(code: String, node: i64) -> String {
+    nb_le(nb_le(code, 47176, 2), __mind_load_i64(ast_child0(node) + 24), 8)
+}
+
+// The type tag of the slot that holds this address.
+pub fn ncl_tag(node: i64) -> i64 {
+    nbn_array_tag(ast_child2(node))
+}
+
+// ===== The text rules of the lane =====
+
+// 1 when `node` reads an element of a constant list of texts: a value of type String.
+pub fn ncl_is_text(node: i64) -> i64 {
+    if ast_kind(node) != ast_index() {
+        return 0;
+    }
+    if ncl_is(ast_child0(node)) == 0 {
+        return 0;
+    }
+    ncl_has_texts(ast_child0(node))
+}
+
+// The number of elements that a walk over the program meets at the literal `node`. Those of a
+// constant list stand in its declaration.
+pub fn ncl_walked(node: i64) -> i64 {
+    if ast_child0(node) > 1 {
+        return 0;
+    }
+    ast_aux(node)
+}
+
+// 1 when src[lo..hi), a constant declaration, has the type `[String; N]`: the literals in it are
+// elements, and ncl_read judges them.
+pub fn ncl_texts_declared(src: i64, lo: i64, hi: i64) -> i64 {
+    let a: i64 = ncl_blank_end(src, ncl_type_at(src, lo, hi), hi);
+    if a + 1 >= hi {
+        return 0;
+    }
+    if load_byte(src, a) != 91 {
+        return 0;
+    }
+    let b: i64 = ncl_blank_end(src, a + 1, hi);
+    if b + 7 > hi {
+        return 0;
+    }
+    if const_type_is_string(src, b, b + 6) == 0 {
+        return 0;
+    }
+    nbn_ends_word(src, b + 6, hi)
+}
+
+// The byte behind the first `:` from p on, or hi.
+pub fn ncl_type_at(src: i64, p: i64, hi: i64) -> i64 {
+    if p >= hi {
+        return hi;
+    }
+    if load_byte(src, p) == 58 {
+        return p + 1;
+    }
+    ncl_type_at(src, p + 1, hi)
+}
+
+// The first byte from p on that is no blank.
+pub fn ncl_blank_end(src: i64, p: i64, hi: i64) -> i64 {
+    if p >= hi {
+        return p;
+    }
+    if load_byte(src, p) > 32 {
+        return p;
+    }
+    ncl_blank_end(src, p + 1, hi)
+}
