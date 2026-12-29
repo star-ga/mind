@@ -1,0 +1,96 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Goes on from nb_opt_side_base.mind, which says what these functions are for.
+// PART RULE: intrinsics, std and other parts only.
+
+import nb_ast;
+import nb_opt_licm_facts;
+import nb_opt_side_base2;
+import nb_opt_side_base;
+import nb_opt_side_form2;
+import nb_opt_side_form;
+import nb_opt_side_node2;
+import nb_opt_side_node;
+import nb_opt_side_tree;
+import nb_parse_result;
+
+// The number that an expression of names with one `let` each always has, or -1. Sizes
+// only: a number that is not between 0 and 2^40 is no answer.
+pub fn nbsd_number(cx: i64, fnode: i64, e0: i64, d: i64) -> i64 {
+    let e: i64 = nbsd_inner(e0);
+    let k: i64 = if e == 0 {
+        0
+    } else {
+        if d > 12 {
+            0
+        } else {
+            nbl_f(e, 0)
+        }
+    };
+    let mut v: i64 = 0 - 1;
+    if k == ast_int_lit() {
+        v = nbsd_val(nbsd_g(cx, 0), e);
+    }
+    if k == ast_ident() {
+        let l: i64 = nbsd_bound(cx, fnode, e);
+        if l <= 1 {
+            return 0 - 1;
+        }
+        if nbl_f(l, 4) != 0 {
+            if nbsd_type_text(nbsd_g(cx, 0), nbl_f(l, 4)) != 1 {
+                return 0 - 1;
+            }
+        }
+        v = nbsd_number(cx, fnode, nbl_f(l, 5), d + 1);
+    }
+    if k == ast_binop() {
+        let a: i64 = nbsd_number(cx, fnode, nbl_f(e, 3), d + 1);
+        let b: i64 = nbsd_number(cx, fnode, nbl_f(e, 4), d + 1);
+        if a < 0 {
+            return 0 - 1;
+        }
+        if b < 0 {
+            return 0 - 1;
+        }
+        if nbl_f(e, 6) == op_add() {
+            v = a + b;
+        }
+        if nbl_f(e, 6) == op_mul() {
+            if a < 2147483648 {
+                if b < 2147483648 {
+                    v = a * b;
+                }
+            }
+        }
+    }
+    if v > 1099511627776 {
+        return 0 - 1;
+    }
+    v
+}
+
+// The size that holds for both calls: the same name, or the smaller number.
+pub fn nbsd_size_both(buf: i64, a: i64, b: i64, i: i64) -> i64 {
+    if i == 0 {
+        return b;
+    }
+    if b == 0 {
+        return b;
+    }
+    if nbsd_is(a, ast_ident()) * nbsd_is(b, ast_ident()) == 1 {
+        return if nbsd_eq(buf, a, b) == 1 {
+            a
+        } else {
+            0
+        };
+    }
+    if nbsd_is(a, ast_int_lit()) * nbsd_is(b, ast_int_lit()) == 0 {
+        return 0;
+    }
+    if nbsd_val(buf, a) < nbsd_val(buf, b) {
+        return a;
+    }
+    b
+}

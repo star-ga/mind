@@ -173,5 +173,7 @@ nb_loop_near.mind	nlt_key_number	bound	255	1	sound	the largest number of a loop 
 nb_opt_hoist.mind	nbh_cap	cap	nbh_cap	1	sound	values and names that move out of one loop: the rest stays in place
 nb_opt_hoist_loops.mind	nbh_tree	bound	64	1	sound	nested loops: deeper ones are not optimised
 nb_opt_home.mind	nbh_new	block	272	1	fits	the 34 words of the cell of the register homes
+nb_opt_cols_rows.mind	nbcr_key	bound	64	1	fits	a key with more values than a table has entries is no key: the loops stay as written
+nb_opt_side_node.mind	nbsd_new	block	384	1	fits	the 48 words of the record of a pair of loops
 nb_opt_home_code.mind	nbhd_i8	bound	128	1	code	the sign of a byte
 nb_opt_home_image2.mind	nbh_start	bound	32768	1	sound	bytes of the text of one function: with more it gets no register homes

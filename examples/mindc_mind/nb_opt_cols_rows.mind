@@ -22,9 +22,15 @@ import nb_opt_cols_names;
 import nb_opt_cols_node;
 import nb_opt_licm_facts;
 import nb_opt_side_form;
+import nb_opt_side_form2;
 import nb_opt_side_need;
+import nb_opt_side_need2;
+import nb_opt_side_need3;
 import nb_opt_side_node;
+import nb_opt_side_node2;
 import nb_opt_side_read;
+import nb_opt_side_read2;
+import nb_opt_side_read3;
 import nb_opt_side_tree;
 
 // ---- the key ----
@@ -37,22 +43,37 @@ pub fn nbcr_key(g: i64, e0: i64) -> i64 {
     }
     let c: i64 = nbsd_inner(nbl_f(e, 3));
     let m: i64 = nbsd_inner(nbl_f(e, 4));
-    if nbsd_is(c, ast_cast()) * nbsd_is(m, ast_int_lit()) == 0 || nbl_f(c, 6) != 64 || nbsd_is_name(buf, nbl_f(c, 3), nbl_f(g, 3)) == 0 {
+    if nbsd_is(c, ast_cast()) * nbsd_is(m, ast_int_lit()) == 0 {
+        return 0;
+    }
+    if nbl_f(c, 6) != 64 {
+        return 0;
+    }
+    if nbsd_is_name(buf, nbl_f(c, 3), nbl_f(g, 3)) == 0 {
         return 0;
     }
     if nbcr_word(buf, c, 3421801) == 0 {
         return 0;
     }
     let v: i64 = nbsd_val(buf, m);
-    let n: i64 = if nbl_f(e, 6) == op_bitand() { v + 1 } else { v };
-    if n < 2 || n > 64 {
+    let n: i64 = if nbl_f(e, 6) == op_bitand() {
+        v + 1
+    } else {
+        v
+    };
+    if n < 2 {
+        return 0;
+    }
+    if n > 64 {
         return 0;
     }
     if nbl_f(e, 6) == op_mod() {
         return n;
     }
-    if nbl_f(e, 6) == op_bitand() && (n & v) == 0 {
-        return n;
+    if nbl_f(e, 6) == op_bitand() {
+        if (n & v) == 0 {
+            return n;
+        }
     }
     0
 }
@@ -71,11 +92,17 @@ pub fn nbcr_word(buf: i64, c: i64, w: i64) -> i64 {
 // ---- values ----
 pub fn nbcr_value(g: i64, e: i64) -> i64 {
     let cx: i64 = nbl_f(g, 0);
-    if e == 0 || nbsd_g(cx, 4) != 0 {
+    if e == 0 {
+        return 0;
+    }
+    if nbsd_g(cx, 4) != 0 {
         return 0;
     }
     let k: i64 = nbl_f(e, 0);
-    if k == ast_int_lit() || k == ast_float_lit() {
+    if k == ast_int_lit() {
+        return 0;
+    }
+    if k == ast_float_lit() {
         return 0;
     }
     if k == ast_ident() {
@@ -87,25 +114,39 @@ pub fn nbcr_value(g: i64, e: i64) -> i64 {
     }
     let n: i64 = nbcr_key(g, e);
     if n != 0 {
-        if nbl_f(g, 6) == 1 || nbl_f(g, 5) != 0 && nbl_f(g, 5) != n {
+        if nbl_f(g, 6) == 1 {
             return nbcn_no(g, nbsd_why_form());
+        }
+        if nbl_f(g, 5) != 0 {
+            if nbl_f(g, 5) != n {
+                return nbcn_no(g, nbsd_why_form());
+            }
         }
         __mind_store_i64(g + 40, n);
         return 0;
     }
-    if k == ast_paren() || k == ast_neg() {
+    if k == ast_paren() {
+        return nbcr_value(g, nbl_f(e, 3));
+    }
+    if k == ast_neg() {
         return nbcr_value(g, nbl_f(e, 3));
     }
     if k == ast_cast() {
-        if nbl_f(e, 6) != 64 && nbl_f(e, 6) != 1064 {
-            return nbcn_no(g, nbsd_why_type());
+        if nbl_f(e, 6) != 64 {
+            if nbl_f(e, 6) != 1064 {
+                return nbcn_no(g, nbsd_why_type());
+            }
         }
         return nbcr_value(g, nbl_f(e, 3));
     }
     if k == ast_binop() {
         let op: i64 = nbl_f(e, 6);
-        if op == op_div() || op == op_mod() {
+        if op == op_div() {
             let _o: i64 = nbsd_op_ok(cx, e);
+        } else {
+            if op == op_mod() {
+                let _o: i64 = nbsd_op_ok(cx, e);
+            }
         }
         return nbcr_value(g, nbl_f(e, 3)) + nbcr_value(g, nbl_f(e, 4));
     }
@@ -113,8 +154,12 @@ pub fn nbcr_value(g: i64, e: i64) -> i64 {
         let c: i64 = nbfn_call_class(nbl_f(g, 2), e);
         if c == 1 {
             let _a: i64 = nbsd_add(nbl_f(g, 10), e);
-        } else if c != 33 && c != 34 {
-            return nbcn_no(g, nbsd_why_call());
+        } else {
+            if c != 33 {
+                if c != 34 {
+                    return nbcn_no(g, nbsd_why_call());
+                }
+            }
         }
         return nbcr_value(g, __mind_load_i64(nbl_f(e, 4)));
     }
@@ -127,26 +172,53 @@ pub fn nbcr_check(g: i64, s: i64) -> i64 {
     let buf: i64 = nbl_f(g, 2);
     let yes: i64 = nbl_f(s, 4);
     let no: i64 = nbl_f(s, 5);
-    if nbsd_is(yes, ast_block()) * nbsd_is(no, ast_block()) == 0 || nbl_f(yes, 6) != 0 || nbl_f(no, 6) != 1 {
+    if nbsd_is(yes, ast_block()) * nbsd_is(no, ast_block()) == 0 {
+        return 0;
+    }
+    if nbl_f(yes, 6) != 0 {
+        return 0;
+    }
+    if nbl_f(no, 6) != 1 {
         return 0;
     }
     let t: i64 = __mind_load_i64(nbl_f(no, 3));
-    if nbsd_is(t, ast_call()) == 0 || nbat_kind(buf, nbl_f(nbl_f(t, 3), 1), nbl_f(nbl_f(t, 3), 2)) != 121 {
+    if nbsd_is(t, ast_call()) == 0 {
+        return 0;
+    }
+    if nbat_kind(buf, nbl_f(nbl_f(t, 3), 1), nbl_f(nbl_f(t, 3), 2)) != 121 {
         return 0;
     }
     let c: i64 = nbsd_inner(nbl_f(s, 3));
-    if nbsd_is(c, ast_binop()) == 0 || nbl_f(c, 6) != op_le() {
+    if nbsd_is(c, ast_binop()) == 0 {
+        return 0;
+    }
+    if nbl_f(c, 6) != op_le() {
         return 0;
     }
     let a: i64 = nbsd_inner(nbl_f(c, 3));
     let b: i64 = nbsd_inner(nbl_f(c, 4));
-    if nbsd_is(a, ast_cast()) * nbsd_is(b, ast_cast()) == 0 || nbcr_word(buf, a, 3421813) * nbcr_word(buf, b, 3421813) == 0 {
+    if nbsd_is(a, ast_cast()) * nbsd_is(b, ast_cast()) == 0 {
+        return 0;
+    }
+    if nbcr_word(buf, a, 3421813) * nbcr_word(buf, b, 3421813) == 0 {
         return 0;
     }
     let cx: i64 = nbl_f(g, 0);
     let e: i64 = nbsd_inner(nbl_f(a, 3));
     let l: i64 = nbsd_inner(nbl_f(b, 3));
-    if nbsd_ty(cx, e, 0) != 1 || nbsd_ty(cx, l, 0) != 1 || nbl_pure(l) == 0 || nbsd_all_fixed(cx, l) == 0 || nbsd_plain(cx, l) == 0 {
+    if nbsd_ty(cx, e, 0) != 1 {
+        return 0;
+    }
+    if nbsd_ty(cx, l, 0) != 1 {
+        return 0;
+    }
+    if nbl_pure(l) == 0 {
+        return 0;
+    }
+    if nbsd_all_fixed(cx, l) == 0 {
+        return 0;
+    }
+    if nbsd_plain(cx, l) == 0 {
         return 0;
     }
     let r: i64 = __mind_alloc(16);
@@ -161,273 +233,42 @@ pub fn nbcr_step(g: i64, s: i64) -> i64 {
     let buf: i64 = nbl_f(g, 2);
     let p: i64 = nbl_f(s, 3);
     let v: i64 = nbsd_inner(nbl_f(s, 5));
-    if nbsd_is(p, ast_ident()) == 0 || nbsd_is(v, ast_binop()) == 0 || nbl_f(v, 6) != op_add() || nbsd_is_name(buf, nbl_f(v, 3), p) == 0 {
+    if nbsd_is(p, ast_ident()) == 0 {
+        return 0;
+    }
+    if nbsd_is(v, ast_binop()) == 0 {
+        return 0;
+    }
+    if nbl_f(v, 6) != op_add() {
+        return 0;
+    }
+    if nbsd_is_name(buf, nbl_f(v, 3), p) == 0 {
         return 0;
     }
     let by: i64 = nbsd_inner(nbl_f(v, 4));
-    if nbsd_is(by, ast_ident()) == 0 || nbsd_eq(buf, by, p) == 1 || nbsd_eq(buf, by, nbsd_g(cx, 12)) == 1 || nbsd_find_let(buf, nbsd_g(cx, 18), by) >= 0 {
+    if nbsd_is(by, ast_float_lit()) == 1 {
+        return by;
+    }
+    if nbsd_is(by, ast_ident()) == 0 {
         return 0;
     }
-    if nbsd_find_let(buf, nbsd_g(cx, 17), p) < 0 || nbsd_ty(cx, p, 0) != 2 || nbsd_ty(cx, by, 0) != 2 {
+    if nbsd_eq(buf, by, p) == 1 {
+        return 0;
+    }
+    if nbsd_eq(buf, by, nbsd_g(cx, 12)) == 1 {
+        return 0;
+    }
+    if nbsd_find_let(buf, nbsd_g(cx, 18), by) >= 0 {
+        return 0;
+    }
+    if nbsd_find_let(buf, nbsd_g(cx, 17), p) < 0 {
+        return 0;
+    }
+    if nbsd_ty(cx, p, 0) != 2 {
+        return 0;
+    }
+    if nbsd_ty(cx, by, 0) != 2 {
         return 0;
     }
     by
-}
-
-pub fn nbcr_stmt(g: i64, s: i64) -> i64 {
-    let cx: i64 = nbl_f(g, 0);
-    let k: i64 = nbl_f(s, 0);
-    if k == ast_let() {
-        if nbsd_is(nbl_f(s, 3), ast_ident()) == 0 || nbl_f(s, 5) == 0 {
-            return nbcn_no(g, nbsd_why_kind());
-        }
-        return nbcr_value(g, nbl_f(s, 5));
-    }
-    if k == ast_assign() {
-        if nbl_f(g, 6) == 1 {
-            return nbcn_no(g, nbsd_why_outer());
-        }
-        __mind_store_i64(g + 48, 1);
-        return 0;
-    }
-    if k == ast_if() {
-        let c: i64 = nbcr_check(g, s);
-        if c == 0 {
-            return nbcn_no(g, nbsd_why_if_store());
-        }
-        let _a: i64 = nbsd_add(nbl_f(g, 7), c);
-        return nbcr_value(g, nbl_f(c, 0));
-    }
-    if k == ast_call() && nbsd_mem(nbl_f(g, 2), nbl_f(s, 3)) == 0 - 1 && nbl_f(s, 6) == 2 {
-        let r: i64 = __mind_alloc(16);
-        __mind_store_i64(r, s);
-        __mind_store_i64(r + 8, nbsd_lin(cx, __mind_load_i64(nbl_f(s, 4)), 0));
-        let _a: i64 = nbsd_add(nbl_f(g, 8), r);
-        return nbcr_value(g, __mind_load_i64(nbl_f(s, 4))) + nbcr_value(g, __mind_load_i64(nbl_f(s, 4) + 8));
-    }
-    nbcn_no(g, nbsd_why_kind())
-}
-
-// The one assignment of the rows is known before they are read: words 3 and 4.
-pub fn nbcr_position(g: i64) -> i64 {
-    let cx: i64 = nbl_f(g, 0);
-    let mut at: i64 = 0 - 1;
-    let mut i: i64 = 0;
-    while i < nbsd_g(cx, 15) {
-        let s: i64 = __mind_load_i64(nbsd_g(cx, 14) + i * 8);
-        if nbsd_is(s, ast_assign()) == 1 {
-            if at >= 0 || nbcr_step(g, s) == 0 {
-                return nbcn_no(g, nbsd_why_form());
-            }
-            at = i;
-            __mind_store_i64(g + 24, nbl_f(s, 3));
-            __mind_store_i64(g + 32, nbcr_step(g, s));
-            let _a: i64 = nbsd_add(nbsd_g(cx, 19), s);
-        }
-        i = i + 1;
-    }
-    if at < 0 {
-        return nbcn_no(g, nbsd_why_form());
-    }
-    0
-}
-
-// ---- the accesses ----
-// Add the parts of the sum a to l; a name of the rows that is no checked value is opened.
-pub fn nbcr_parts(g: i64, a0: i64, l: i64, d: i64) -> i64 {
-    let cx: i64 = nbl_f(g, 0);
-    let a: i64 = nbsd_inner(a0);
-    if a == 0 || d > 20 {
-        return nbcn_no(g, nbsd_why_base());
-    }
-    if nbcr_core(g, a) >= 0 {
-        return nbsd_add(l, a);
-    }
-    if nbsd_is(a, ast_binop()) == 1 && nbl_f(a, 6) == op_add() {
-        let _l: i64 = nbcr_parts(g, nbl_f(a, 3), l, d + 1);
-        return nbcr_parts(g, nbl_f(a, 4), l, d + 1);
-    }
-    if nbsd_is(a, ast_ident()) == 1 && nbsd_find_let(nbl_f(g, 2), nbsd_g(cx, 18), a) >= 0 {
-        return nbcr_parts(g, nbsd_meaning(cx, a, 0), l, d + 1);
-    }
-    nbsd_add(l, a)
-}
-
-// The number of the check whose value is the tree a, or -1.
-pub fn nbcr_core(g: i64, a: i64) -> i64 {
-    let l: i64 = nbl_f(g, 7);
-    let mut i: i64 = nbsd_len(l) - 1;
-    while i >= 0 && nbsd_same(nbl_f(g, 2), nbl_f(nbsd_at(l, i), 0), a) == 0 {
-        i = i - 1;
-    }
-    i
-}
-
-// One address of a byte, stored 2 for a store and 3 for a load: [base, check, largest c, stored]
-// in the list l0, one entry for each base and check.
-pub fn nbcr_access(g: i64, a: i64, stored: i64, l0: i64) -> i64 {
-    let cx: i64 = nbl_f(g, 0);
-    let l: i64 = nbsd_list();
-    let _p: i64 = nbcr_parts(g, a, l, 0);
-    let mut base: i64 = 0;
-    let mut core: i64 = 0 - 1;
-    let mut c: i64 = 0;
-    let mut i: i64 = 0;
-    while i < nbsd_len(l) {
-        let e: i64 = nbsd_at(l, i);
-        if nbcr_core(g, e) >= 0 && core < 0 {
-            core = nbcr_core(g, e);
-        } else if nbsd_is(e, ast_int_lit()) == 1 && nbsd_val(nbl_f(g, 2), e) >= 0 && nbsd_val(nbl_f(g, 2), e) < 4096 {
-            c = c + nbsd_val(nbl_f(g, 2), e);
-        } else if nbsd_is(e, ast_ident()) == 1 && nbsd_fixed(cx, e) == 1 && nbsd_ty(cx, e, 0) == 1 && base == 0 {
-            base = e;
-        } else {
-            return nbcn_no(g, nbsd_why_base());
-        }
-        i = i + 1;
-    }
-    if base == 0 || core < 0 {
-        return nbcn_no(g, nbsd_why_base());
-    }
-    i = 0;
-    while i < nbsd_len(l0) {
-        let r: i64 = nbsd_at(l0, i);
-        if nbl_f(r, 1) == core && nbl_f(r, 3) == stored && nbsd_eq(nbl_f(g, 2), nbl_f(r, 0), base) == 1 {
-            if c > nbl_f(r, 2) {
-                __mind_store_i64(r + 16, c);
-            }
-            return 0;
-        }
-        i = i + 1;
-    }
-    let r: i64 = __mind_alloc(32);
-    __mind_store_i64(r, base);
-    __mind_store_i64(r + 8, core);
-    __mind_store_i64(r + 16, c);
-    __mind_store_i64(r + 24, stored);
-    nbsd_add(l0, r) * 0
-}
-
-// The regions of the rows: base .. base + L + c + 1 for each base and check.
-pub fn nbcr_regions(g: i64, l0: i64) -> i64 {
-    let buf: i64 = nbl_f(g, 2);
-    let mut i: i64 = 0;
-    while i < nbsd_len(l0) {
-        let r: i64 = nbsd_at(l0, i);
-        let limit: i64 = nbl_f(nbsd_at(nbl_f(g, 7), nbl_f(r, 1)), 1);
-        let end: i64 = nbsd_math(buf, op_add(), nbsd_copy(buf, 0, limit), nbsd_lit(nbl_f(r, 2) + 1));
-        let _a: i64 = nbcn_region(g, nbl_f(r, 0), nbsd_lit(0), end, nbl_f(r, 3));
-        i = i + 1;
-    }
-    0
-}
-
-// The three stores are the bytes 0, 1 and 2 of the cell at c0 + 3 * x + cy * y; they are put
-// in this order. 16 cells fit into the way from one row to the next.
-pub fn nbcr_stores(g: i64) -> i64 {
-    let cx: i64 = nbl_f(g, 0);
-    let l: i64 = nbl_f(g, 8);
-    if nbsd_len(l) != 3 {
-        return nbcn_no(g, nbsd_why_no_store());
-    }
-    let a: i64 = nbl_f(nbsd_at(l, 0), 1);
-    let mut low: i64 = 0;
-    let mut i: i64 = 0;
-    while i < 3 {
-        let f: i64 = nbl_f(nbsd_at(l, i), 1);
-        if f == 0 || a == 0 {
-            return nbcn_no(g, nbsd_why_form());
-        }
-        if nbsd_one_form(nbl_f(g, 2), a, f) == 0 || nbl_f(f, 0) != 0 || nbl_f(f, 1) != 3 {
-            return nbcn_no(g, nbsd_why_form());
-        }
-        low = if i == 0 || nbl_f(f, 5) < low { nbl_f(f, 5) } else { low };
-        i = i + 1;
-    }
-    let by: i64 = nbsd_list();
-    let mut c: i64 = 0;
-    while c < 3 {
-        i = 0;
-        while i < 3 {
-            if nbl_f(nbl_f(nbsd_at(l, i), 1), 5) == low + c {
-                let _a: i64 = nbsd_add(by, nbsd_at(l, i));
-            }
-            i = i + 1;
-        }
-        c = c + 1;
-    }
-    if nbsd_len(by) != 3 {
-        return nbcn_no(g, nbsd_why_form());
-    }
-    __mind_store_i64(g + 64, by);
-    let w: i64 = nbsd_whole(nbl_f(g, 2), nbl_f(a, 2), nbl_f(a, 3));
-    if nbsd_all_fixed(cx, w) == 0 || nbl_f(a, 4) == 0 || nbsd_all_fixed(cx, nbl_f(a, 4)) == 0 {
-        return nbcn_no(g, nbsd_why_form());
-    }
-    nbsd_need_ge(cx, w, nbsd_lit(48))
-}
-
-// ---- all rows ----
-pub fn nbcr_rows(g: i64) -> i64 {
-    let cx: i64 = nbl_f(g, 0);
-    let mut i: i64 = 0;
-    while i < nbsd_g(cx, 15) {
-        let s: i64 = __mind_load_i64(nbsd_g(cx, 14) + i * 8);
-        if nbsd_is(s, ast_let()) == 1 {
-            if nbsd_find_let(nbl_f(g, 2), nbsd_g(cx, 18), nbl_f(s, 3)) >= 0 {
-                return nbcn_no(g, nbsd_why_names());
-            }
-            let _a: i64 = nbsd_add(nbsd_g(cx, 18), s);
-        }
-        i = i + 1;
-    }
-    if nbsd_len(nbsd_g(cx, 18)) > nbcw_most_rows() {
-        return nbcn_no(g, nbsd_why_size());
-    }
-    let _p: i64 = nbcr_position(g);
-    i = 0;
-    while i < nbsd_g(cx, 15) && nbsd_g(cx, 4) == 0 {
-        let _s: i64 = nbcr_stmt(g, __mind_load_i64(nbsd_g(cx, 14) + i * 8));
-        i = i + 1;
-    }
-    if nbsd_g(cx, 4) != 0 {
-        return 0;
-    }
-    if nbl_f(g, 5) == 0 {
-        return nbcn_no(g, nbsd_why_form());
-    }
-    let _t: i64 = nbcr_stores(g);
-    let l0: i64 = nbsd_list();
-    i = 0;
-    while i < 3 && nbsd_g(cx, 4) == 0 {
-        let _a: i64 = nbcr_access(g, __mind_load_i64(nbl_f(nbl_f(nbsd_at(nbl_f(g, 8), i), 0), 4)), 2, l0);
-        i = i + 1;
-    }
-    i = 0;
-    while i < nbsd_len(nbl_f(g, 10)) && nbsd_g(cx, 4) == 0 {
-        let _a: i64 = nbcr_access(g, __mind_load_i64(nbl_f(nbsd_at(nbl_f(g, 10), i), 4)), 3, l0);
-        i = i + 1;
-    }
-    if nbsd_g(cx, 4) != 0 {
-        return 0;
-    }
-    nbcr_regions(g, l0) + nbcr_hold(g)
-}
-
-// The tests of a column: each check holds in all of its rows.
-pub fn nbcr_hold(g: i64) -> i64 {
-    let cx: i64 = nbl_f(g, 0);
-    let l: i64 = nbl_f(g, 7);
-    let mut i: i64 = 0;
-    while i < nbsd_len(l) && nbsd_g(cx, 4) == 0 {
-        let c: i64 = nbsd_at(l, i);
-        let lo: i64 = nbsd_rng(cx, nbl_f(c, 0), 0, 0);
-        let hi: i64 = nbsd_rng(cx, nbl_f(c, 0), 1, 0);
-        if lo == 0 || hi == 0 {
-            return nbcn_no(g, nbsd_why_range());
-        }
-        let _a: i64 = nbsd_need_ge(cx, lo, nbsd_lit(0)) + nbsd_need_ge(cx, nbsd_copy(nbl_f(g, 2), 0, nbl_f(c, 1)), hi);
-        i = i + 1;
-    }
-    0
 }

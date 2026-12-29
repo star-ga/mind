@@ -1,0 +1,94 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Goes on from nb_opt_cols_head.mind, which says what these functions are for.
+// PART RULE: intrinsics, std and other parts only.
+
+import nb_assert;
+import nb_ast;
+import nb_loop_fill_node;
+import nb_opt_cols_head3;
+import nb_opt_cols_head;
+import nb_opt_cols_node;
+import nb_opt_licm_facts;
+import nb_opt_side_base2;
+import nb_opt_side_base3;
+import nb_opt_side_base;
+import nb_opt_side_form2;
+import nb_opt_side_form;
+import nb_opt_side_need2;
+import nb_opt_side_need3;
+import nb_opt_side_need;
+import nb_opt_side_node2;
+import nb_opt_side_node;
+import nb_opt_side_read2;
+import nb_opt_side_read3;
+import nb_opt_side_read;
+
+pub fn nbch_call(g: i64, e: i64, deep: i64, d: i64) -> i64 {
+    let buf: i64 = nbl_f(g, 2);
+    let leaf: i64 = nbl_f(e, 3);
+    let m: i64 = nbsd_mem(buf, leaf);
+    let n: i64 = nbl_f(e, 6);
+    if nbat_kind(buf, nbl_f(leaf, 1), nbl_f(leaf, 2)) == 121 {
+        return 0;
+    }
+    if m != 0 {
+        if m < 100 {
+            if m > 0 {
+                if n != 1 {
+                    return nbcn_no(g, nbsd_why_call());
+                }
+            }
+            if m < 0 {
+                if n != 2 {
+                    return nbcn_no(g, nbsd_why_call());
+                }
+            }
+            let _a: i64 = nbch_access(g, __mind_load_i64(nbl_f(e, 4)), if m < 0 {
+                0 - m
+            } else {
+                m
+            }, if m < 0 {
+                1
+            } else {
+                0
+            });
+            return nbch_walk_all(g, nbl_f(e, 4), n, deep, d);
+        }
+    }
+    let c: i64 = nbfn_call_class(buf, e);
+    if c == 33 {
+        return nbch_walk_all(g, nbl_f(e, 4), n, deep, d);
+    }
+    if c == 34 {
+        return nbch_walk_all(g, nbl_f(e, 4), n, deep, d);
+    }
+    if m != 0 {
+        return nbcn_no(g, nbsd_why_call());
+    }
+    if c != 0 {
+        return nbcn_no(g, nbsd_why_call());
+    }
+    nbch_fn_call(g, e, deep, d)
+}
+
+// ---- the walk; `deep` loops of the head stand around e, `d` calls were opened ----
+pub fn nbch_walk_all(g: i64, a: i64, n: i64, deep: i64, d: i64) -> i64 {
+    let mut i: i64 = 0;
+    let mut go1: i64 = 1;
+    while go1 == 1 {
+        if i < n {
+            if nbsd_g(nbl_f(g, 0), 4) == 0 {
+                let _w: i64 = nbch_walk(g, __mind_load_i64(a + i * 8), deep, d);
+                i = i + 1;
+            } else {
+                go1 = 0;
+            }
+        } else {
+            go1 = 0;
+        }
+    }
+    0
+}
