@@ -10,14 +10,17 @@ use std::rc::Rc;
 use crate::ast::Node;
 
 use super::super::facts::{Bound, Decls, Env, Fact, tuple_parts};
+use super::super::kinds::Num;
 use super::super::members::is_store;
 use super::super::slots::Contradicted;
 use super::OPEN_END;
+use crate::type_checker::nerve_walk::any;
 
-/// `env` as the scope that judges what a function with the result `of` gives.
-pub(in super::super) fn open_end(env: &Env, of: Fact) -> Env {
+/// `env` as the scope that judges what a function with the result `of` gives, where a way without a
+/// value has the fact `none`.
+fn open_end(env: &Env, of: Fact, none: Fact) -> Env {
     let end = Bound {
-        fact: Fact::Never,
+        fact: none,
         site: None,
         shape: Some(of),
     };
@@ -26,10 +29,15 @@ pub(in super::super) fn open_end(env: &Env, of: Fact) -> Env {
     judged
 }
 
-/// Does `env` judge what a function gives whose result is a number?
-fn ends_in_a_number(env: &Env) -> bool {
+/// Is `of` a number or an enum? Beside such a value a collection is none.
+fn is_value(of: &Fact) -> bool {
+    of.is_number() || matches!(of, Fact::Enum(..))
+}
+
+/// Does `env` judge what a function gives whose result is such a value?
+fn ends_in_a_value(env: &Env) -> bool {
     let result = env.get(OPEN_END).and_then(|end| end.shape.as_ref());
-    result.is_some_and(Fact::is_number)
+    result.is_some_and(is_value)
 }
 
 /// Does every way through `node` leave the list that holds it?
@@ -97,21 +105,21 @@ impl Decls {
     }
 
     /// The fact of `last`, the statement that ends a way. A store in a collection, `v.push(1)`, gives
-    /// the collection, but as the end of a function whose result is a number it gives no value: the
-    /// warning `no_value` names that way where the result is read.
+    /// the collection, but as the end of a function whose result is a number or an enum it gives no
+    /// value: the warning `no_value` names that way.
     pub(in super::super) fn end_fact(&self, last: &Node, env: &Env, depth: usize) -> Fact {
         match last {
             Node::Paren(inner, _) => self.end_fact(inner, env, depth),
             Node::MethodCall {
                 receiver, method, ..
-            } if is_store(method) && ends_in_a_number(env) => {
+            } if is_store(method) && ends_in_a_value(env) => {
                 let (of, fact) = (
                     self.fact_at(receiver, env, depth),
                     self.fact_at(last, env, depth),
                 );
                 // A method of the program gives what it declares.
                 match of == fact && matches!(of, Fact::Elems(..) | Fact::Map(..)) {
-                    true => Fact::Never,
+                    true => super::no_value(env),
                     false => fact,
                 }
             }
@@ -150,5 +158,35 @@ impl Decls {
         let at = self.scope_after(init, env, 0)?;
         let fact = self.end_fact(last, &at, 0);
         Some((last, fact, at))
+    }
+
+    /// [`Self::tail_of`] for the whole body of a function whose declared result has the fact
+    /// `result`. Where no result is written, a way that ends in a store gives no value beside one
+    /// that gives a number or an enum, as a way that ends in an assignment: a read has the warning.
+    pub(in super::super) fn result_of<'a>(
+        &self,
+        body: &'a [Node],
+        env: &Env,
+        result: Option<Fact>,
+    ) -> Option<(&'a Node, Fact, Env)> {
+        let judged = |env: &Env| {
+            let (last, fact, mut at) = self.tail_of(body, env)?;
+            Rc::make_mut(&mut at).remove(OPEN_END);
+            Some((last, fact, at))
+        };
+        if let Some(of) = result {
+            return judged(&open_end(env, of, Fact::Never));
+        }
+        let tail = judged(env)?;
+        if is_value(&tail.1) {
+            return Some(tail);
+        }
+        let beside = judged(&open_end(env, Fact::NUMBER, Fact::NOTHING))?;
+        let returns = |node: &Node| matches!(node, Node::Return { value: Some(_), .. });
+        let other = match beside.1.num() {
+            Num::NoValue(_) => body.iter().any(|stmt| any(stmt, &returns)),
+            _ => is_value(&beside.1),
+        };
+        Some(if other { beside } else { tail })
     }
 }

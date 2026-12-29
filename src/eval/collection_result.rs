@@ -205,6 +205,25 @@ fn stores_at_end(body: &[ast::Node], own: Option<&BTreeSet<&str>>, every: bool) 
     ends_with(body.last(), &is_store, every)
 }
 
+/// Does `body`, of a function without a written result, end with a mutator on one way and with a
+/// value on another one? A way that ends in a statement without a value is told where the ways are
+/// judged (`unit_values::open_ends`).
+fn beside_a_value(body: &[ast::Node], own: &BTreeSet<&str>) -> bool {
+    use ast::Node as N;
+    let ends = |node: &N| match node {
+        N::Paren(..) | N::Block { .. } | N::Region { .. } | N::If { .. } | N::Match { .. } => false,
+        N::Let { .. } | N::LetTuple { .. } | N::Print { .. } | N::Assert { .. } => false,
+        N::While { .. } | N::For { .. } | N::ForEach { .. } => false,
+        N::Assign { .. } | N::FieldAssign { .. } | N::IndexAssign { .. } => {
+            written_back(node).is_some()
+        }
+        _ => true,
+    };
+    ends_with(body.last(), &ends, true)
+        && left_over(body, Some(own), false)
+        && !left_over(body, Some(own), true)
+}
+
 /// Is `receiver` a variable that `body` binds to a new map or set of the language? It is no
 /// record of the program then, whatever methods the program has.
 fn new_in(body: &[ast::Node], receiver: &ast::Node) -> bool {

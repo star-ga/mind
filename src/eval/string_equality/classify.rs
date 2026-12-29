@@ -28,16 +28,14 @@ use super::slots::{contradicts, holds_local, is_null, stores_nothing};
 /// would otherwise grow the compiler thread stack.
 const MAX_DEPTH: usize = 64;
 
-/// In a scope that judges what a function with a result type gives.
+/// In a scope that judges what a function gives: its result, and the fact of a way without a value.
 pub(super) const OPEN_END: &str = "@open_end";
 
-/// The fact of a way that ends without a value. In `OPEN_END` it gives no value of another type,
-/// so the result stays the declared one.
+/// The fact of a way that ends without a value. In `OPEN_END` a function with a result type gives no
+/// value of another type there, so its result stays the declared one.
 fn no_value(env: &Env) -> Fact {
-    match env.contains_key(OPEN_END) {
-        true => Fact::Never,
-        false => Fact::NOTHING,
-    }
+    env.get(OPEN_END)
+        .map_or(Fact::NOTHING, |end| end.fact.clone())
 }
 
 pub(super) mod tail;

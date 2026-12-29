@@ -38,7 +38,7 @@ use std::rc::Rc;
 use crate::ast::{ClosureData, FnDefData, Node, StructLitField};
 
 use super::borders::{is_struct, kept_address};
-use super::classify::{OPEN_END, lowered_args, tail::open_end};
+use super::classify::lowered_args;
 use super::facts::typed::{result_key, tail_value};
 use super::facts::{Bound, CLOSURE_RECORD, Decls, Env, Fact, Ret, join};
 use super::kinds::{By, Num};
@@ -202,9 +202,7 @@ impl Decls {
             _ => None,
         };
         if valued.is_none() || tail_value(&fd.body) {
-            let judged = valued.map_or_else(|| env.clone(), |of| open_end(env, of));
-            if let Some((last, tail, mut at)) = self.tail_of(&fd.body, &judged) {
-                Rc::make_mut(&mut at).remove(OPEN_END);
+            if let Some((last, tail, at)) = self.result_of(&fd.body, env, valued) {
                 self.tail_flow(name, (last, &tail), [env, &at], out);
             }
         }

@@ -45,7 +45,8 @@ fn a_function_with_one_way_that_pushes_is_warned_where_it_is_read() {
 
 /// Catches: a store at the end of one way judged as a value of the type of its collection, by the
 /// check of the kinds (`push`) or by the one of the stored types (a map, a set).
-/// Red when `ends_in_a_number` always says no, and when `number` in `check_end` does.
+/// Red when `ends_in_a_value` always says no, for an enum too, when `number` in `check_end` does, and
+/// when `unwritten_tail` gives the first tail or knows no `return`.
 #[test]
 fn a_store_at_the_end_of_one_way_is_no_value_of_another_type() {
     let stores = [
@@ -59,22 +60,30 @@ fn a_store_at_the_end_of_one_way_is_no_value_of_another_type() {
         ("add", "v: set<i64>", "s", "v.add(1)"),
         ("add_field", "v: B", "b", "v.s.add(1)"),
     ];
+    // The last three are functions without a written result.
     let results = [
-        ("i64", "k", "== 5"),
-        ("u64", "k as u64", "== 5"),
-        ("i32", "k as i32", "== 5"),
-        ("u8", "k as u8", "== 5"),
-        ("f64", "k as f64", "== 5.0"),
-        ("bool", "k > 2", ""),
+        ("i64", "-> i64", "k", "== 5"),
+        ("u64", "-> u64", "k as u64", "== 5"),
+        ("i32", "-> i32", "k as i32", "== 5"),
+        ("u8", "-> u8", "k as u8", "== 5"),
+        ("f64", "-> f64", "k as f64", "== 5.0"),
+        ("bool", "-> bool", "k > 2", ""),
+        ("enum", "-> E", "E::Y", "== E::Y"),
+        ("alias", "-> A", "E::Y", "== E::Y"),
+        ("open", "", "k", "== 5"),
+        ("open_bool", "", "k > 2", "== true"),
+        ("open_enum", "", "E::Y", "== E::Y"),
     ];
-    let mut items = "struct B { xs: array<i64>, m: map<i64, i64>, s: set<i64> }\n".to_string();
+    let mut items = "enum E { X, Y }\ntype A = E;\n\
+                     struct B { xs: array<i64>, m: map<i64, i64>, s: set<i64> }\n"
+        .to_string();
     let mut reads = "let t: array<string> = [\"a\"]; let l: array<array<i64>> = [[1]]; \
                      let m: map<i64, i64> = {}; let s: set<i64> = {}; \
                      let b = B { xs: [1], m: m, s: s }; let mut n = 0;"
         .to_string();
-    let mut all = 0;
+    let (mut all, mut doubts) = (0, 0);
     for (store, param, list, line) in stores {
-        for (ty, value, same) in results {
+        for (ty, result, value, same) in results {
             for (way, body) in [
                 ("last", format!("if k > 0 {{ {value} }} else {{ {line} }}")),
                 (
@@ -88,9 +97,11 @@ fn a_store_at_the_end_of_one_way_is_no_value_of_another_type() {
                     continue;
                 }
                 let name = format!("{store}_{ty}_{way}");
-                items += &format!("fn {name}(k: i64, {param}) -> {ty} {{ {body} }}\n");
+                items += &format!("fn {name}(k: i64, {param}) {result} {{ {body} }}\n");
                 reads += &format!("if {name}(5, {list}) {same} {{ n = n + 1; }}\n");
                 all += 1;
+                // An enum is no number: the warning stands at the end of its function.
+                doubts += i32::from(!matches!(ty, "enum" | "alias"));
             }
         }
     }
@@ -100,7 +111,7 @@ fn a_store_at_the_end_of_one_way_is_no_value_of_another_type() {
     assert_eq!(status, 0, "check\n{said}");
     assert_eq!(
         said.matches(DOUBT).count(),
-        all,
+        doubts as usize,
         "a warning for each read\n{said}"
     );
     // `mindc test` has no map literal.
