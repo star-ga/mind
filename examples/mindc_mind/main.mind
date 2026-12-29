@@ -31196,7 +31196,9 @@ pub fn nb_result_check(lcell: i64, buf: i64, node: i64, slot: i64) -> i64 {
     if k < 0 {
         return 0;
     }
-    nb_mismatch(lcell, node, nb_type_differs(buf, frt_retty_lo(frt, k), frt_retty_hi(frt, k), nb_value_dtype(node, slot, lcell)))
+    let lo: i64 = frt_retty_lo(frt, k);
+    let hi: i64 = frt_retty_hi(frt, k);
+    nb_mismatch(lcell, node, nb_none_due(buf, node, fn_node, lo, hi) | nb_type_differs(buf, lo, hi, nb_value_dtype(node, slot, lcell)))
 }
 
 // nb_result_check for the value at the end of a body, if it has one.
