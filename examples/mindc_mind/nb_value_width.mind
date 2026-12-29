@@ -34,7 +34,7 @@ pub fn vw_u64() -> i64 {
 
 // The type of an operation on two values of the types l and r. A literal takes the
 // other type, a known type stands before an unknown one, and the wider of two known
-// types wins (the left one when they are equal).
+// types wins (the left one when they are equal, and a u64 beside an i64).
 pub fn vw_join(l: i64, r: i64) -> i64 {
     if l == 0 {
         return r;
@@ -48,7 +48,7 @@ pub fn vw_join(l: i64, r: i64) -> i64 {
     if r == vw_unknown() {
         return l;
     }
-    if vw_bits(r) > vw_bits(l) {
+    if vw_bits(r) + (r == vw_u64()) as i64 > vw_bits(l) {
         return r;
     }
     l

@@ -5,7 +5,7 @@
 // `assert COND`, `assert COND, "message"` and the same in parentheses. The statement is
 // `if COND { } else { TRAP }`, as in the Rust front end (src/eval/assert_trap.rs). The trap writes one
 // line to stderr and ends the process with status 77, the bytes of the C runtime:
-//   mind: assertion failed at source span 41..58: x must be 2
+//   "mind: assertion failed at source span 41..58: x must be 2"
 // The span is the statement in its own file, with its `;`. The message is the text between the quotes as
 // it is written, no escape decoded. All of it is known here, so the line stands behind the code of the trap.
 //

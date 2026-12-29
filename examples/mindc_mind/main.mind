@@ -30047,7 +30047,8 @@ pub fn nb_expr(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
             __mind_store_i64(lcell + 80, 1)
         }
         // A literal operand that goes into the instruction (nb_imm.mind) takes its numbers and emits nothing.
-        let side: i64 = nbim_side(node, buf);
+        let mixed: i64 = nbms_kind(node, ast_aux(node));
+        let side: i64 = nbim_side(node, buf) * (mixed == 0) as i64;
         let s1: NbState = nb_operand(st, buf, ast_child0(node), params_addr, n_params, calls, lets, lcell, side - 2, ast_child1(node));
         let lhs_id: i64 = s1.last_id;
         let s2: NbState = nb_operand(s1, buf, ast_child1(node), params_addr, n_params, calls, lets, lcell, side - 1, 0);
@@ -30119,6 +30120,9 @@ pub fn nb_expr(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
             __mind_store_i64(lcell + 80, 1)
         }
         let dplan: i64 = __mind_load_i64(lcell + 96);
+        if mixed > 0 {
+            return NbState { code: nbms_op(dplan, s2.code, mixed, node, op, nb_setcc_opcode(op), lhs_id, rhs_id, id), next_id: id + 1, last_id: id, ncalls: s2.ncalls };
+        }
         let left: i64 = nbim_pick(side, lhs_id, rhs_id);
         let op_e: i64 = nbim_op(node, side);
         let setcc: i64 = vw_setcc(nb_setcc_opcode(op_e), node, op_e);
@@ -31271,6 +31275,18 @@ pub fn nb_result_check(lcell: i64, buf: i64, node: i64, slot: i64) -> i64 {
     let lo: i64 = frt_retty_lo(frt, k);
     let hi: i64 = frt_retty_hi(frt, k);
     nb_mismatch(lcell, node, nb_none_due(buf, node, fn_node, lo, hi) | nb_type_differs(buf, lo, hi, nb_value_dtype(node, slot, lcell)))
+}
+
+// nb_result_check for the value of a `return`, which a function without a result does not take.
+pub fn nb_return_check(lcell: i64, buf: i64, node: i64, slot: i64) -> i64 {
+    let at: i64 = __mind_load_i64(lcell + 88);
+    if at == 0 {
+        return 0;
+    }
+    if nb_value_surplus(buf, node, nb_at_native_current(at), __mind_load_i64(lcell + 16)) > __mind_load_i64(lcell + 80) {
+        __mind_store_i64(lcell + 80, 1 + nb_lane_reason_put(nb_lane_pack(17, ast_span_lo(node))))
+    }
+    nb_result_check(lcell, buf, node, slot)
 }
 
 // nb_result_check for the value at the end of a body, if it has one.
@@ -33674,7 +33690,7 @@ pub fn nb_stmt(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
             let _mo: i64 = nb_if_read(lcell, ret_operand);
             let sv: NbState = nb_if_value(st, buf, ret_operand, params_addr, n_params, calls, is_entry, jmps, jcell, lets, lcell, srt, loops, lpcell);
             let _or: i64 = nb_origin_require_scalar(lcell, sv.last_id);
-            let _tr: i64 = nb_result_check(lcell, buf, ret_operand, sv.last_id);
+            let _tr: i64 = nb_return_check(lcell, buf, ret_operand, sv.last_id);
             let rvdt: i64 = nb_value_dtype(ret_operand, sv.last_id, lcell);
             let cv: String = if rvdt == nb_dtype_float() {
                 nb_ret_float_load(__mind_load_i64(lcell + 96), sv.code, sv.last_id, is_entry)
@@ -33690,7 +33706,7 @@ pub fn nb_stmt(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
         let _rb: i64 = nb_bless_bound_div(ret_operand, __mind_load_i64(lcell + 72));
         let s1: NbState = nb_expr(st, buf, ret_operand, params_addr, n_params, calls, lets, lcell);
         let _or: i64 = nb_origin_require_scalar(lcell, s1.last_id);
-        let _tr: i64 = nb_result_check(lcell, buf, ret_operand, s1.last_id);
+        let _tr: i64 = nb_return_check(lcell, buf, ret_operand, s1.last_id);
         // The type of the value picks the return register: xmm0 for an f64, else rax.
         let ret_dt166: i64 = nb_value_dtype(ret_operand, s1.last_id, lcell);
         let c1: String = if ret_dt166 == nb_dtype_float() {
@@ -37826,7 +37842,7 @@ pub fn hm_return(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i
     }
     let s1: NbState = nb_use(st, buf, v, params_addr, n_params, calls, lets, lcell, 0);
     let _or: i64 = nb_origin_require_scalar(lcell, s1.last_id);
-    let _tr: i64 = nb_result_check(lcell, buf, v, s1.last_id);
+    let _tr: i64 = nb_return_check(lcell, buf, v, s1.last_id);
     let dt: i64 = nb_value_dtype(v, s1.last_id, lcell);
     let c1: String = if dt == nb_dtype_float() {
         nb_ret_float_load(__mind_load_i64(lcell + 96), s1.code, s1.last_id, is_entry)
@@ -44423,7 +44439,7 @@ pub fn alias_annotate_call_item(src: i64, aliases: i64, frt: i64, item: i64) -> 
     if alias_annotate_call_stmts(src, aliases, frt, params, ast_child0(body), ast_aux(body), 0) == alias_env_refusal() {
         return alias_env_refusal();
     }
-    0
+    twk_copies(src, aliases, body)
 }
 
 // The LAST fn whose NAME span equals src[lo..hi), or -1 (last-definition-wins),
