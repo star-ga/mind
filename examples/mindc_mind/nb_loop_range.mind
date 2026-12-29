@@ -1,0 +1,210 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The loop table of one function, part 10: which loop is a range.
+//
+// A range is a loop that the parser made from `for x in a..b` and nothing else. The parser marks
+// it: the While names its variable in word 5 (nb_parse_loop.mind), or its counter is spelled as
+// the text of the whole `for`, which no name of a program can be. A `while` of the program with
+// the same look is no range: its body can change the counter. All the same each write of the
+// counter is looked at here: it must be the step that the parser made.
+// PART RULE: intrinsics and other parts only.
+
+import nb_loop_chain;
+import nb_loop_name;
+import nb_loop_rows;
+import nb_opt_licm_facts;
+import nb_walk_ask;
+
+// Statement i of the list sa is loop s, row lp of the table. Writes the counter, the first
+// value, the end and the facts of both when it is a range.
+pub fn nlr_range(t: i64, lp: i64, sa: i64, i: i64, s: i64) -> i64 {
+    let c: i64 = nbl_f(s, 3);
+    if c == 0 {
+        return 0;
+    }
+    if nbl_f(c, 0) != 3 {
+        return 0;
+    }
+    if nbl_f(c, 6) != 5 {
+        return 0;
+    }
+    if nbl_f(s, 5) != 0 {
+        return nlr_plain(t, lp, sa, i, s, c);
+    }
+    nlr_hidden(t, lp, sa, i, s, c)
+}
+
+// `let x = a; while x < b { ..; x = x + 1; }`, marked by the parser with x.
+pub fn nlr_plain(t: i64, lp: i64, sa: i64, i: i64, s: i64, c: i64) -> i64 {
+    let x: i64 = nbl_f(s, 5);
+    if nlr_same(t, nbl_f(c, 3), x) == 0 {
+        return 0;
+    }
+    let first: i64 = nlr_let(t, sa, i - 1, x);
+    if first == 0 {
+        return 0;
+    }
+    if nlr_steps_only(t, lp, s, x) == 0 {
+        return 0;
+    }
+    nlr_put(t, lp, x, first, nbl_f(c, 4))
+}
+
+// `let CTR = a; let END = b; while CTR < END { let x = CTR; ..; CTR = CTR + 1; }`, or, with a
+// `continue` in the body, `let CTR = a - 1; ..; while CTR + 1 < END { CTR = CTR + 1; let x = CTR; .. }`.
+pub fn nlr_hidden(t: i64, lp: i64, sa: i64, i: i64, s: i64, c: i64) -> i64 {
+    let left: i64 = nbl_f(c, 3);
+    let end: i64 = nbl_f(c, 4);
+    let mut ctr: i64 = left;
+    if nbl_f(left, 0) == 3 {
+        ctr = nbl_f(left, 3);
+    }
+    if nbl_f(ctr, 0) != 2 {
+        return 0;
+    }
+    if span_is_for_counter(nlt_t(t, 0), nbl_f(ctr, 1), nbl_f(ctr, 2)) == 0 {
+        return 0;
+    }
+    if nbl_f(end, 0) != 2 {
+        return 0;
+    }
+    let last: i64 = nlr_let(t, sa, i - 1, end);
+    if last == 0 {
+        return 0;
+    }
+    let mut first: i64 = nlr_let(t, sa, i - 2, ctr);
+    if first == 0 {
+        return 0;
+    }
+    if nbl_f(left, 0) == 3 {
+        first = nlr_less_one(first);
+    }
+    if first == 0 {
+        return 0;
+    }
+    if nlr_steps_only(t, lp, s, ctr) == 0 {
+        return 0;
+    }
+    nlr_put(t, lp, ctr, first, last)
+}
+// a of the `a - 1` that the parser made, else 0.
+pub fn nlr_less_one(v: i64) -> i64 {
+    if nbl_f(v, 0) != 3 {
+        return 0;
+    }
+    if nbl_f(v, 6) != 2 {
+        return 0;
+    }
+    if nlr_made_one(nbl_f(v, 4)) == 0 {
+        return 0;
+    }
+    nbl_f(v, 3)
+}
+// 1 for a number 1 that stands nowhere in the source.
+pub fn nlr_made_one(v: i64) -> i64 {
+    if nbl_f(v, 0) != 1 {
+        return 0;
+    }
+    if nbl_f(v, 4) != 1 {
+        return 0;
+    }
+    if nbl_f(v, 2) != 0 {
+        return 0;
+    }
+    if nbl_f(v, 3) != 1 {
+        return 0;
+    }
+    1
+}
+
+pub fn nlr_same(t: i64, a: i64, x: i64) -> i64 {
+    if nbl_f(a, 0) != 2 {
+        return 0;
+    }
+    nbl_named(nlt_t(t, 0), a, nbl_f(x, 1), nbl_f(x, 2))
+}
+// The first value of statement i when it is `let x = ..`, else 0.
+pub fn nlr_let(t: i64, sa: i64, i: i64, x: i64) -> i64 {
+    if i < 0 {
+        return 0;
+    }
+    let s: i64 = __mind_load_i64(sa + i * 8);
+    if nbl_f(s, 0) != 6 {
+        return 0;
+    }
+    if nlr_same(t, nbl_f(s, 3), x) == 0 {
+        return 0;
+    }
+    nbl_f(s, 5)
+}
+
+// 1 when each write of x in loop s is a step of the parser and nobody holds its address.
+pub fn nlr_steps_only(t: i64, lp: i64, s: i64, x: i64) -> i64 {
+    let buf: i64 = nlt_t(t, 0);
+    let lo: i64 = nbl_f(x, 1);
+    let hi: i64 = nbl_f(x, 2);
+    let set: i64 = nlt_w(nlt_loop(t, lp), 6);
+    if nlt_any(nlt_set_bits(buf, set, lo, hi), 2) == 1 {
+        return 0;
+    }
+    if nlt_any(nlt_set_bits(buf, nlt_t(t, 11), lo, hi), 8) == 1 {
+        return 0;
+    }
+    let steps: i64 = nlr_steps(t, nbl_f(s, 4), x);
+    if steps == 0 {
+        return 0;
+    }
+    if steps != nlt_set_times(buf, set, lo, hi) {
+        return 0;
+    }
+    1
+}
+// How often the parser wrote `x = x + 1` under `node`: in lists and in the arms of an `if`.
+pub fn nlr_steps(t: i64, node: i64, x: i64) -> i64 {
+    if node == 0 {
+        return 0;
+    }
+    let k: i64 = nbl_f(node, 0);
+    if k == 21 {
+        return nlr_step(t, node, x);
+    }
+    if k == 16 {
+        return nlr_steps(t, nbl_f(node, 4), x) + nlr_steps(t, nbl_f(node, 5), x);
+    }
+    if k != 10 {
+        return 0;
+    }
+    let mut n: i64 = 0;
+    let mut i: i64 = 0;
+    while i < nbl_f(node, 6) {
+        n = n + nlr_steps(t, __mind_load_i64(nbl_f(node, 3) + i * 8), x);
+        i = i + 1;
+    }
+    n
+}
+pub fn nlr_step(t: i64, s: i64, x: i64) -> i64 {
+    if nlr_same(t, nbl_f(s, 3), x) == 0 {
+        return 0;
+    }
+    let v: i64 = nbl_f(s, 5);
+    if nbl_f(v, 0) != 3 {
+        return 0;
+    }
+    if nbl_f(v, 6) != 1 {
+        return 0;
+    }
+    nlr_same(t, nbl_f(v, 3), x) * nlr_made_one(nbl_f(v, 4))
+}
+
+pub fn nlr_put(t: i64, lp: i64, x: i64, first: i64, end: i64) -> i64 {
+    let a: i64 = nlc_quiet(t, first);
+    let b: i64 = nlc_quiet(t, end);
+    let row: i64 = nlt_loop(t, lp);
+    let _x: i64 = nlt_set(row, 2, x);
+    let _f: i64 = nlt_set(row, 3, first);
+    let _e: i64 = nlt_set(row, 4, end);
+    let _a: i64 = nlt_set(row, 7, a);
+    nlt_set(row, 8, b)
+}

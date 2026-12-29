@@ -1,0 +1,35 @@
+// RULE A MUST NOT FIRE: the head of round x = 2 goes in a ring and never ends. A clock ends the program after 1 second (status 142). The columns 0 and 1 are in the file.
+// The storage is a file that stays after the stop, so the stores before the stop can be read.
+extern "C" {
+    fn open(path: i64, flags: i32, mode: i32) -> i32;
+    fn ftruncate(fd: i32, size: i64) -> i32;
+    fn alarm(seconds: i32) -> i32;
+    fn mmap(at: i64, len: i64, prot: i32, flags: i32, fd: i32, off: i64) -> i64;
+}
+import std.string;
+fn shared(len: i64) -> i64 {
+    let name: String = string_push_byte(string_slice_from("storage.bin", 0), 0);
+    let fd = open(string_addr(name), 578, 420);
+    if ftruncate(fd, len) != 0 { return 0; }
+    return mmap(0, len, 3, 1, fd, 0);
+}
+fn check(i: i64, n: i64, size: i64) { if i < 0 || i + n > size { assert(false); } }
+fn put(at: i64, size: i64, i: i64, r: i64, g: i64, b: i64) {
+    check(i, 3, size);
+    __mind_store_i8(at + i, r); __mind_store_i8(at + i + 1, g); __mind_store_i8(at + i + 2, b);
+}
+fn run(at: i64, size: i64, cells: i64, w: i64, h: i64) {
+    for x in 0..w {
+        let mut p = x; let mut c = 48;
+        while c == 48 { p = if x == 2 { (p + 1) % 8 } else { 9 }; c = __mind_load_i8(cells + p); }
+        for y in 0..h { put(at, size, (y * w + x) * 3, x + 1, y + 1, c); }
+    }
+}
+fn main() -> i64 {
+    let w = 8; let h = 24; let size = w * h * 3; let at = shared(size); let cells = __mind_alloc(16);
+    for i in 0..16 { __mind_store_i8(cells + i, if i == 9 { 49 } else { 48 }); }
+    print("start\n");
+    alarm(1); run(at, size, cells, w, h);
+    print("not reached\n");
+    return 0;
+}

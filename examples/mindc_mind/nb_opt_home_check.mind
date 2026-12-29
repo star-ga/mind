@@ -1,0 +1,224 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Register homes of the HOME lowering, part 9: the independent check of a plan. It knows
+// nothing of lives, weights or the sharing rules. It walks the code of the record run along
+// its jumps and holds for each value the SET OF PLACES that hold its present content: the
+// registers (bits 0..22), its own slot (bit 23), the slot of the value whose place it shares
+// (bit 24). An operation that reads a value must find the place that the plan names in that
+// set; a write empties the place for every other value; a register event empties the
+// register; where two ways meet, only what both hold is left. A loop is walked until
+// nothing changes. 1 = every read of the plan finds its content.
+// PART RULE: intrinsics and other parts only.
+
+import nb_opt_home;
+
+pub fn nbhc_own() -> i64 {
+    8388608
+}
+pub fn nbhc_shared() -> i64 {
+    16777216
+}
+
+// The walk cell: +0 the sets now, +8 1 when this place is reachable, +16 sets at each code
+// position that a jump forward names (0: none), +24 sets behind the start of each loop,
+// +32 changed, +40 bad, +48 register of each root now, +56 values, +64 instruction cell.
+pub fn nbhc_bad(w: i64) -> i64 {
+    __mind_store_i64(w + 40, 1);
+    0
+}
+// A way from elsewhere comes in here: `at` holds its sets.
+pub fn nbhc_arrive(w: i64, at: i64) -> i64 {
+    let t: i64 = __mind_load_i64(at);
+    if t == 0 {
+        return 0;
+    }
+    let c: i64 = __mind_load_i64(w);
+    let ns: i64 = __mind_load_i64(w + 56);
+    if __mind_load_i64(w + 8) == 1 {
+        let _k: i64 = nbhc_meet(w, at);
+    }
+    let mut i: i64 = 0;
+    while i < ns {
+        __mind_store_i64(c + i * 8, __mind_load_i64(t + i * 8));
+        i = i + 1;
+    }
+    __mind_store_i64(w + 8, 1);
+    0
+}
+// The present sets go to `at`: what is there keeps only what both hold.
+pub fn nbhc_meet(w: i64, at: i64) -> i64 {
+    if __mind_load_i64(w + 8) == 0 {
+        return 0;
+    }
+    let ns: i64 = __mind_load_i64(w + 56);
+    if __mind_load_i64(at) == 0 {
+        __mind_store_i64(at, nbh_fill(__mind_alloc(ns * 8 + 8), ns, 0 - 1));
+    }
+    let t: i64 = __mind_load_i64(at);
+    let c: i64 = __mind_load_i64(w);
+    let mut i: i64 = 0;
+    while i < ns {
+        let a: i64 = __mind_load_i64(t + i * 8);
+        let b: i64 = a & __mind_load_i64(c + i * 8);
+        if a != b {
+            __mind_store_i64(t + i * 8, b);
+            __mind_store_i64(w + 32, 1);
+        }
+        i = i + 1;
+    }
+    0
+}
+
+// ---- one value and its places ----
+pub fn nbhc_get(w: i64, id: i64) -> i64 {
+    __mind_load_i64(__mind_load_i64(w) + id * 8)
+}
+pub fn nbhc_set(w: i64, id: i64, m: i64) -> i64 {
+    __mind_store_i64(__mind_load_i64(w) + id * 8, m);
+    0
+}
+pub fn nbhc_root(hp: i64, id: i64) -> i64 {
+    let r: i64 = __mind_load_i64(__mind_load_i64(hp + 104) + id * 8);
+    if r == id {
+        return r;
+    }
+    nbhc_root(hp, r)
+}
+// The place that the plan names for value `id` now: one bit of its set.
+pub fn nbhc_place(hp: i64, w: i64, id: i64) -> i64 {
+    let r: i64 = nbhc_root(hp, id);
+    let c: i64 = __mind_load_i64(__mind_load_i64(w + 48) + r * 8);
+    if c >= 0 {
+        return 1 << c;
+    }
+    if r == id {
+        return nbhc_own();
+    }
+    nbhc_shared()
+}
+pub fn nbhc_read(hp: i64, w: i64, id: i64) -> i64 {
+    if __mind_load_i64(w + 8) == 0 {
+        return 0;
+    }
+    if (nbhc_get(w, id) & nbhc_place(hp, w, id)) == 0 {
+        return nbhc_bad(w);
+    }
+    0
+}
+// The registers of mask m lose what they held.
+pub fn nbhc_lose(w: i64, m: i64) -> i64 {
+    if m == 0 {
+        return 0;
+    }
+    let ns: i64 = __mind_load_i64(w + 56);
+    let mut i: i64 = 0;
+    while i < ns {
+        let _d: i64 = nbhc_drop(w, i, m);
+        i = i + 1;
+    }
+    0
+}
+pub fn nbhc_drop(w: i64, id: i64, m: i64) -> i64 {
+    let a: i64 = nbhc_get(w, id);
+    if (a & m) != 0 {
+        return nbhc_set(w, id, a - (a & m));
+    }
+    0
+}
+// Slot r gets another content: nobody shares it any more, and its own value left it.
+pub fn nbhc_lose_slot(hp: i64, w: i64, r: i64) -> i64 {
+    let ns: i64 = __mind_load_i64(w + 56);
+    let mut i: i64 = 0;
+    while i < ns {
+        if (nbhc_get(w, i) & nbhc_shared()) != 0 {
+            if nbhc_root(hp, i) == r {
+                let _d: i64 = nbhc_drop(w, i, nbhc_shared());
+            }
+        }
+        i = i + 1;
+    }
+    nbhc_drop(w, r, nbhc_own())
+}
+// Value `id` is made new in the place that the plan names for it.
+pub fn nbhc_write(hp: i64, w: i64, id: i64) -> i64 {
+    let q: i64 = nbhc_place(hp, w, id);
+    if q >= nbhc_own() {
+        let _s: i64 = nbhc_lose_slot(hp, w, nbhc_root(hp, id));
+    } else {
+        let _l: i64 = nbhc_lose(w, q);
+    }
+    nbhc_set(w, id, q)
+}
+// Value d becomes value s. In one common place nothing moves and nothing is lost.
+pub fn nbhc_copy(hp: i64, w: i64, s: i64, d: i64) -> i64 {
+    let rs: i64 = nbhc_root(hp, s);
+    let q: i64 = nbhc_place(hp, w, d);
+    let have: i64 = nbhc_get(w, s);
+    // The registers that hold s hold d now.
+    let regs: i64 = have & (nbhc_own() - 1);
+    if rs != nbhc_root(hp, d) {
+        let _w: i64 = nbhc_write(hp, w, d);
+        return nbhc_set(w, d, regs | q);
+    }
+    // So does the common slot, when it holds s.
+    let of_s: i64 = if rs == s {
+        have & nbhc_own()
+    } else {
+        have & nbhc_shared()
+    };
+    let slot: i64 = if of_s == 0 {
+        0
+    } else {
+        if rs == d {
+            nbhc_own()
+        } else {
+            nbhc_shared()
+        }
+    };
+    nbhc_set(w, d, regs | q | slot)
+}
+// The register of unit u is filled from the slot of its root, or written back to it.
+pub fn nbhc_fill(hp: i64, w: i64, root: i64, c: i64) -> i64 {
+    if __mind_load_i64(w + 8) == 1 {
+        if (nbhc_get(w, root) & nbhc_own()) == 0 {
+            return nbhc_bad(w);
+        }
+    }
+    let _l: i64 = nbhc_lose(w, 1 << c);
+    let ns: i64 = __mind_load_i64(w + 56);
+    let mut i: i64 = 0;
+    while i < ns {
+        if (nbhc_get(w, i) & nbhc_shared()) != 0 {
+            if nbhc_root(hp, i) == root {
+                let _d: i64 = nbhc_set(w, i, nbhc_get(w, i) | (1 << c));
+            }
+        }
+        i = i + 1;
+    }
+    nbhc_set(w, root, nbhc_get(w, root) | (1 << c))
+}
+pub fn nbhc_back(hp: i64, w: i64, root: i64, c: i64) -> i64 {
+    if __mind_load_i64(w + 8) == 1 {
+        if (nbhc_get(w, root) & (1 << c)) == 0 {
+            return nbhc_bad(w);
+        }
+    }
+    let _s: i64 = nbhc_lose_slot(hp, w, root);
+    let ns: i64 = __mind_load_i64(w + 56);
+    let mut i: i64 = 0;
+    while i < ns {
+        if (nbhc_get(w, i) & (1 << c)) != 0 {
+            if i == root {
+                let _d: i64 = nbhc_set(w, i, nbhc_get(w, i) | nbhc_own());
+            } else {
+                if nbhc_root(hp, i) == root {
+                    let _d: i64 = nbhc_set(w, i, nbhc_get(w, i) | nbhc_shared());
+                }
+            }
+        }
+        i = i + 1;
+    }
+    0
+}

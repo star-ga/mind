@@ -1,0 +1,28 @@
+// RULE D MUST NOT FIRE, no known block: the check of the program names 8,192 bytes, but the memory ends after 4,096 (signal 11, status 139). The file has the 1,023 whole records before the end.
+// The storage is a file that stays after the stop, so the stores before the stop can be read.
+extern "C" {
+    fn open(path: i64, flags: i32, mode: i32) -> i32;
+    fn ftruncate(fd: i32, size: i64) -> i32;
+    fn mprotect(at: i64, len: i64, prot: i32) -> i32;
+    fn sleep(seconds: i32) -> i32;
+    fn mmap(at: i64, len: i64, prot: i32, flags: i32, fd: i32, off: i64) -> i64;
+}
+import std.string;
+fn shared(len: i64) -> i64 {
+    let name: String = string_push_byte(string_slice_from("storage.bin", 0), 0);
+    let fd = open(string_addr(name), 578, 420);
+    if ftruncate(fd, len) != 0 { return 0; }
+    return mmap(0, len, 3, 1, fd, 0);
+}
+fn check(i: i64, n: i64, size: i64) { if i < 0 || i + n > size { assert(false); } }
+fn row(at: i64, size: i64, n: i64, a: i64, b: i64) {
+    for x in 0..n { check(x * 4, 4, size); __mind_store_i8(at + x * 4, a); __mind_store_i8(at + x * 4 + 1, b); __mind_store_i8(at + x * 4 + 2, a + b); __mind_store_i8(at + x * 4 + 3, 9); }
+}
+fn main() -> i64 {
+    let at = shared(8192); if mprotect(at + 4096, 4096, 0) != 0 { return 1; }
+    print("start\n");
+    let zero = sleep(0); // a number that the compiler does not know, so the check stays in the loop
+    row(at + 2, 8190 + zero, 1024 + zero, 17, 30); // the last record needs 2 bytes of the closed page
+    print("not reached\n");
+    return 0;
+}

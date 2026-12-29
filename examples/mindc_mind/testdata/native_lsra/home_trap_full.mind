@@ -1,0 +1,16 @@
+// mind: native_opt = full
+// A divisor that is 0 in the loop ends the program with its status, homes or not.
+fn work(n: i64) -> i64 {
+    let mut a: i64 = 1000;
+    let mut s: f64 = 0.5;
+    let mut i: i64 = 0;
+    while i < n {
+        a = a / (5 - i) + 7;
+        s = s + (a as f64);
+        i = i + 1;
+    }
+    a + (s as i64)
+}
+fn main() -> i64 {
+    work(9)
+}

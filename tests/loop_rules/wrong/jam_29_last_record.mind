@@ -1,0 +1,33 @@
+// WRONG ON PURPOSE: one wide load takes the three bytes and the bytes behind them.
+extern "C" {
+    fn mmap(at: i64, len: i64, prot: i32, flags: i32, fd: i32, off: i64) -> i64;
+    fn mprotect(at: i64, len: i64, prot: i32) -> i32;
+}
+fn check(i: i64, n: i64, size: i64) { if i < 0 || i + n > size { assert(false); } }
+fn put(at: i64, size: i64, i: i64, r: i64, g: i64, b: i64) {
+    check(i, 3, size);
+    __mind_store_i8(at + i, r); __mind_store_i8(at + i + 1, g); __mind_store_i8(at + i + 2, b);
+}
+fn lit(at: i64, shade: f64) -> i64 { ((__mind_load_i8(at) as f64) * shade) as u8 as i64 }
+fn sum(at: i64, n: i64) -> i64 {
+    let mut s = 1469598103934665603;
+    for i in 0..n { s = (s ^ __mind_load_i8(at + i)) * 1099511628211; }
+    return s;
+}
+fn run(at: i64, size: i64, tex: i64, w: i64, h: i64) {
+    for x in 0..w {
+        let shade = 1.0 / (1.0 + (x as f64) * 0.1);
+        for y in 0..h {
+            let four = __mind_load_i64(tex + (h - 1 - y) * 3);
+            put(at, size, (y * w + x) * 3, (((four & 255) as f64) * shade) as u8 as i64, (((four >> 8 & 255) as f64) * shade) as u8 as i64, (((four >> 16 & 255) as f64) * shade) as u8 as i64);
+        }
+    }
+}
+fn main() -> i64 {
+    let w = 16; let h = 30; let size = w * h * 3; let at = __mind_alloc(size);
+    let two = mmap(0, 8192, 3, 34, -1, 0); if mprotect(two + 4096, 4096, 0) != 0 { return 1; }
+    for i in 0..4096 { __mind_store_i8(two + i, i * 73 % 251); }
+    run(at, size, two + 4096 - h * 3, w, h);
+    print(sum(at, size), "\n");
+    return 0;
+}

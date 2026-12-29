@@ -1,0 +1,27 @@
+// RULE C, SECOND PROGRAM, OTHER DATA: a tone out of a wave of 256 samples. The position runs through a masked index, the volume is fixed for a note.
+fn sum(at: i64, n: i64) -> i64 {
+    let mut s = 1469598103934665603;
+    for i in 0..n { s = (s ^ (__mind_load_i8(at + i) & 255)) * 1099511628211; }
+    return s;
+}
+fn check(i: i64, n: i64, size: i64) { if i < 0 || i + n > size { assert(false); } }
+fn wave(at: i64) {
+    for i in 0..256 { let t = (i * 37 + 11) % 256; __mind_store_i8(at + i, (t * t / 256 + i / 2) & 255); }
+}
+fn note(out: i64, size: i64, from: i64, n: i64, w: i64, step: i64, volume: f64) {
+    let mut pos = from * 13;
+    for i in 0..n {
+        let k = (pos >> 8) & 255;
+        check(k, 1, 256); check(from + i, 1, size);
+        let v = ((__mind_load_i8(w + k) & 255) as f64 * volume + 3.5) * 0.75;
+        __mind_store_i8(out + from + i, v as i64);
+        pos = pos + step;
+    }
+}
+fn main() -> i64 {
+    let w = __mind_alloc(256); wave(w);
+    let size = 60000; let out = __mind_alloc(size);
+    for j in 0..20 { note(out, size, j * 3000, 3000, w, 90 + j * 41, 1.0 / (1.0 + j as f64 * 0.16)); }
+    print(sum(out, size), "\n");
+    return 0;
+}

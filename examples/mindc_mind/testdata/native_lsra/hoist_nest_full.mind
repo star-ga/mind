@@ -1,0 +1,28 @@
+// mind: native_opt = full
+// Fixed values of an inner loop that are fixed in the outer loop too: a part leaves one
+// loop, or two, or stays between them, and a name of the outer body stands for its value.
+fn nest(a: i64, b: i64, u: f64) -> i64 {
+    let mut h = 7;
+    let mut x = 0;
+    while x < 3 {
+        x = x + 1;
+        let f: f64 = (u + u) + 0.5;
+        let c = a * 3;
+        let d = c;
+        let mut y = 0;
+        if a < b {
+            while y < 2 {
+                y = y + 1;
+                let mut g = ((0.0 - (1 as f64)) * (f / (2 as f64))) + (0.0 - (255.0 / (f + f)));
+                g = g + (d * 5 + x * 7) as f64;
+                h = h * 31 + (g as i64) + d * y + (f * 4.0) as i64;
+            }
+        }
+    }
+    return h;
+}
+
+fn main() -> i64 {
+    let h = nest(2, 3, 4.25) ^ nest(3, 2, 1.0) ^ nest(0 - 5, 9, 0.0 - 7.75);
+    return ((h % 251) + 251) % 251;
+}

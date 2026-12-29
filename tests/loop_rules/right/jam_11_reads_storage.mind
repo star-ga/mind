@@ -1,0 +1,25 @@
+// RULE A MUST NOT FIRE: the table that is read lies inside of the storage that is written.
+fn check(i: i64, n: i64, size: i64) { if i < 0 || i + n > size { assert(false); } }
+fn put(at: i64, size: i64, i: i64, r: i64, g: i64, b: i64) {
+    check(i, 3, size);
+    __mind_store_i8(at + i, r); __mind_store_i8(at + i + 1, g); __mind_store_i8(at + i + 2, b);
+}
+fn sum(at: i64, n: i64) -> i64 {
+    let mut s = 1469598103934665603;
+    for i in 0..n { s = (s ^ __mind_load_i8(at + i)) * 1099511628211; }
+    return s;
+}
+fn run(at: i64, size: i64, tex: i64, w: i64, h: i64) {
+    for x in 0..w {
+        for y in 0..h {
+            let t = tex + (y * 5 + x * 3) % 64;
+            put(at, size, (y * w + x) * 3, __mind_load_i8(t) + x, __mind_load_i8(t + 1) + y, __mind_load_i8(t + 2) + 1);
+        }
+    }
+}
+fn main() -> i64 {
+    let w = 16; let h = 40; let size = w * h * 3; let at = __mind_alloc(size);
+    run(at, size, at + 700, w, h);
+    print(sum(at, size), "\n");
+    return 0;
+}

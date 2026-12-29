@@ -1,0 +1,9 @@
+// REFUSED. A function with the mark for code whose time must not show its data does not get past this back end, so the
+// rule never sees one.
+#[constant_time]
+fn pick(t: i64, n: i64, k: i64) -> i64 {
+    let mut s = 0;
+    for i in 0..n { let v = __mind_load_i64(t + ((i + k) & 15) * 64) * 3; s = s + v; }
+    return s;
+}
+fn main() -> i64 { let t = __mind_alloc(1024); return pick(t, 40, 3); }

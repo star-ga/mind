@@ -1,0 +1,334 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The second reading of the row test, part 1: numbers. nb_loop_test_check.mind has the points.
+//
+// The first reading makes sums of products and writes them as trees. This one makes none: it
+// calculates a side of a check at four fixed points, through the `let`s of the round, with the
+// counter and each index at one end of its range, and so it calculates the parts of the test.
+// Two trees of + - * that agree at four odd points of 64 bits are taken as the same number.
+// Beside the four values stands the largest size that the tree can have when each name is
+// inside of its two bounds in the test.
+//
+// The record ex, in words: 0 source, 1 the fn node, 2 its body, 3 the loop as written, 4 the
+// statements of that loop, 5 the counter, 6 1 when it goes up at the head of the round, 7 the
+// end, 8 the parts of the test (rows: node, its values or 0), 9 the least values (rows: hidden
+// name, pos, n - 1), 10 the indexes of the check in work, 11 the corner in work, 12 a value for
+// each statement, 13 names that were asked already, 14 the functions of the program, 15 their
+// count.
+// PART RULE: intrinsics and other parts only.
+
+import nb_float_lit;
+import nb_opt_licm_scan;
+import nb_table;
+import nb_walk;
+
+pub fn nbrv_x(ex: i64, k: i64) -> i64 {
+    __mind_load_i64(ex + k * 8)
+}
+// Statement i of block b.
+pub fn nbrv_stmt(b: i64, i: i64) -> i64 {
+    __mind_load_i64(nblc_f(b, 3) + i * 8)
+}
+pub fn nbrv_strip(e: i64) -> i64 {
+    if nblc_f(e, 0) == 12 {
+        return nbrv_strip(nblc_f(e, 3));
+    }
+    e
+}
+pub fn nbrv_named(buf: i64, a: i64, b: i64) -> i64 {
+    if nblc_f(a, 0) != 2 {
+        return 0;
+    }
+    if nblc_f(b, 0) != 2 {
+        return 0;
+    }
+    nblc_hits(buf, a, nblc_f(b, 1), nblc_f(b, 2))
+}
+pub fn nbrv_number(buf: i64, e: i64) -> i64 {
+    if nblc_f(e, 4) == 1 {
+        return nblc_f(e, 3);
+    }
+    parse_int_span(buf, nblc_f(e, 1), nblc_f(e, 2), 0)
+}
+// 1 iff e is the number v.
+pub fn nbrv_is(buf: i64, e: i64, v: i64) -> i64 {
+    if nblc_f(e, 0) != 1 {
+        return 0;
+    }
+    if nbrv_number(buf, e) == v {
+        return 1;
+    }
+    0
+}
+// 1 iff the bytes [lo, hi) are the `n` low bytes of w.
+pub fn nbrv_word(buf: i64, lo: i64, hi: i64, w: i64, n: i64) -> i64 {
+    if hi - lo != n {
+        return 0;
+    }
+    if (__mind_load_i64(buf + lo) & ((1 << (n * 8)) - 1)) == w {
+        return 1;
+    }
+    0
+}
+
+// ---- values: [size, four numbers] ----
+pub fn nbrv_top() -> i64 {
+    4611686018427387904
+}
+pub fn nbrv_new(size: i64, a: i64, b: i64, c: i64, d: i64) -> i64 {
+    let v: i64 = __mind_alloc(40);
+    __mind_store_i64(v, size);
+    __mind_store_i64(v + 8, a);
+    __mind_store_i64(v + 16, b);
+    __mind_store_i64(v + 24, c);
+    __mind_store_i64(v + 32, d);
+    v
+}
+pub fn nbrv_size(v: i64) -> i64 {
+    __mind_load_i64(v)
+}
+pub fn nbrv_const(n: i64) -> i64 {
+    let mut size: i64 = n;
+    if n < 0 {
+        size = 0 - n;
+    }
+    if size < 0 {
+        size = nbrv_top();
+    }
+    nbrv_new(size, n, n, n, n)
+}
+pub fn nbrv_sum(a: i64, b: i64) -> i64 {
+    if a >= nbrv_top() - b {
+        return nbrv_top();
+    }
+    a + b
+}
+pub fn nbrv_mul(a: i64, b: i64) -> i64 {
+    if a >= nbrv_top() || b >= nbrv_top() {
+        return nbrv_top();
+    }
+    if a == 0 {
+        return 0;
+    }
+    if b >= nbrv_top() / a {
+        return nbrv_top();
+    }
+    a * b
+}
+pub fn nbrv_op(op: i64, a: i64, b: i64) -> i64 {
+    if a == 0 {
+        return 0;
+    }
+    if b == 0 {
+        return 0;
+    }
+    let size: i64 = nbrv_sum(nbrv_size(a), nbrv_size(b));
+    let a0: i64 = __mind_load_i64(a + 8);
+    let a1: i64 = __mind_load_i64(a + 16);
+    let a2: i64 = __mind_load_i64(a + 24);
+    let a3: i64 = __mind_load_i64(a + 32);
+    let b0: i64 = __mind_load_i64(b + 8);
+    let b1: i64 = __mind_load_i64(b + 16);
+    let b2: i64 = __mind_load_i64(b + 24);
+    let b3: i64 = __mind_load_i64(b + 32);
+    if op == 1 {
+        return nbrv_new(size, a0 + b0, a1 + b1, a2 + b2, a3 + b3);
+    }
+    if op == 2 {
+        return nbrv_new(size, a0 - b0, a1 - b1, a2 - b2, a3 - b3);
+    }
+    if op == 3 {
+        return nbrv_new(nbrv_mul(nbrv_size(a), nbrv_size(b)), a0 * b0, a1 * b1, a2 * b2, a3 * b3);
+    }
+    0
+}
+pub fn nbrv_same(a: i64, b: i64) -> i64 {
+    let mut i: i64 = 1;
+    let mut odd: i64 = 0;
+    while i < 5 {
+        odd = odd | (__mind_load_i64(a + i * 8) ^ __mind_load_i64(b + i * 8));
+        i = i + 1;
+    }
+    if odd == 0 {
+        return 1;
+    }
+    0
+}
+// The four odd numbers of a name, made from its text.
+pub fn nbrv_point(buf: i64, leaf: i64, seed: i64) -> i64 {
+    let mut h: i64 = seed;
+    let mut i: i64 = nblc_f(leaf, 1);
+    while i < nblc_f(leaf, 2) {
+        h = (h ^ nblc_byte(buf, i)) * 1099511628211;
+        h = h ^ ((h >> 29) & 34359738367);
+        i = i + 1;
+    }
+    h | 1
+}
+pub fn nbrv_points(buf: i64, leaf: i64, size: i64) -> i64 {
+    nbrv_new(size, nbrv_point(buf, leaf, 1469598103934665603), nbrv_point(buf, leaf, 6620516959819538809), nbrv_point(buf, leaf, 2862933555777941757), nbrv_point(buf, leaf, 7809847782465536322))
+}
+
+// ---- names ----
+// The largest size of the name that two parts `x <= a` and `x >= b` of the test allow, or -1.
+pub fn nbrv_bound(ex: i64, leaf: i64) -> i64 {
+    let up: i64 = nbrv_limit(ex, leaf, 8, 0);
+    let low: i64 = nbrv_limit(ex, leaf, 9, 0);
+    if up <= 0 {
+        return 0 - 1;
+    }
+    if low >= 0 {
+        return 0 - 1;
+    }
+    if 0 - low > up {
+        return 0 - low;
+    }
+    up
+}
+// The number c of the first part `leaf op c` with c != 0 from row i on, or 0.
+pub fn nbrv_limit(ex: i64, leaf: i64, op: i64, i: i64) -> i64 {
+    if i >= nbtb_count(nbrv_x(ex, 8)) {
+        return 0;
+    }
+    let p: i64 = __mind_load_i64(nbtb_row(nbrv_x(ex, 8), i));
+    if nblc_f(p, 0) == 3 {
+        if nblc_f(p, 6) == op {
+            if nbrv_named(nbrv_x(ex, 0), nblc_f(p, 3), leaf) == 1 {
+                if nblc_f(nblc_f(p, 4), 0) == 1 {
+                    let c: i64 = nbrv_number(nbrv_x(ex, 0), nblc_f(p, 4));
+                    if c != 0 {
+                        return c;
+                    }
+                }
+            }
+        }
+    }
+    nbrv_limit(ex, leaf, op, i + 1)
+}
+
+// 1 iff the loop neither writes nor binds the name and nobody takes its address.
+pub fn nbrv_free(ex: i64, leaf: i64) -> i64 {
+    let buf: i64 = nbrv_x(ex, 0);
+    let lo: i64 = nblc_f(leaf, 1);
+    let hi: i64 = nblc_f(leaf, 2);
+    if nblc_scan(buf, nbrv_x(ex, 3), 1, lo, hi) != 0 {
+        return 0;
+    }
+    if nblc_scan(buf, nbrv_x(ex, 3), 2, lo, hi) != 0 {
+        return 0;
+    }
+    if nblc_scan(buf, nbrv_x(ex, 2), 3, lo, hi) != 0 {
+        return 0;
+    }
+    1
+}
+
+// 1 iff a place of the function binds the name with a type that is not i64, as far as its text
+// shows it.
+pub fn nbrv_other_type(ex: i64, leaf: i64) -> i64 {
+    let f: i64 = nbrv_x(ex, 1);
+    let mut hit: i64 = 0;
+    let mut i: i64 = 0;
+    while i < nblc_f(f, 6) / 2 {
+        hit = hit | nbrv_binds_other(ex, __mind_load_i64(nblc_f(f, 4) + i * 8), leaf);
+        i = i + 1;
+    }
+    hit | nbrv_lets_other(ex, nbrv_x(ex, 2), leaf)
+}
+// The same for one parameter or `let`.
+pub fn nbrv_binds_other(ex: i64, s: i64, leaf: i64) -> i64 {
+    let buf: i64 = nbrv_x(ex, 0);
+    if nbrv_named(buf, nblc_f(s, 3), leaf) == 0 {
+        return 0;
+    }
+    let t: i64 = nblc_f(s, 4);
+    if t != 0 {
+        if nblc_f(t, 2) > nblc_f(t, 1) {
+            return 1 - nbrv_word(buf, nblc_f(t, 1), nblc_f(t, 2), 3421801, 3);
+        }
+    }
+    if nblc_f(s, 0) != 6 {
+        return 1;
+    }
+    nbrv_shows_other(buf, nblc_f(s, 5))
+}
+pub fn nbrv_lets_other(ex: i64, node: i64, leaf: i64) -> i64 {
+    if node == 0 {
+        return 0;
+    }
+    let k: i64 = nblc_f(node, 0);
+    if k == 6 {
+        return nbrv_binds_other(ex, node, leaf);
+    }
+    if k == 20 {
+        return nbrv_lets_other(ex, nblc_f(node, 4), leaf);
+    }
+    if k == 16 {
+        return nbrv_lets_other(ex, nblc_f(node, 4), leaf) | nbrv_lets_other(ex, nblc_f(node, 5), leaf);
+    }
+    if k != 10 {
+        return 0;
+    }
+    let mut hit: i64 = 0;
+    let mut i: i64 = 0;
+    while i < nblc_f(node, 6) {
+        hit = hit | nbrv_lets_other(ex, nbrv_stmt(node, i), leaf);
+        i = i + 1;
+    }
+    hit
+}
+// 1 iff the text of e shows that it is no i64: a float, a cast to another type, a sum of such.
+pub fn nbrv_shows_other(buf: i64, e: i64) -> i64 {
+    if e == 0 {
+        return 1;
+    }
+    let k: i64 = nblc_f(e, 0);
+    if k == 24 {
+        return 1;
+    }
+    if k == 25 {
+        return 1 - nbrv_word(buf, nblc_f(e, 4), nblc_f(e, 5), 3421801, 3);
+    }
+    if k == 12 || k == 14 {
+        return nbrv_shows_other(buf, nblc_f(e, 3));
+    }
+    if k != 3 {
+        return 0;
+    }
+    if nblc_f(e, 6) > 4 {
+        return 0;
+    }
+    nbrv_shows_other(buf, nblc_f(e, 3)) | nbrv_shows_other(buf, nblc_f(e, 4))
+}
+
+// The value of a name that the loop leaves alone, 0 when it is none.
+pub fn nbrv_outside(ex: i64, leaf: i64) -> i64 {
+    if nbrv_asked(ex, leaf, 0) == 0 {
+        if nbrv_free(ex, leaf) == 0 {
+            return 0;
+        }
+        if nbrv_other_type(ex, leaf) == 1 {
+            return 0;
+        }
+        __mind_store_i64(nbtb_add(nbrv_x(ex, 13)), leaf);
+    }
+    nbrv_bounded(ex, leaf)
+}
+pub fn nbrv_asked(ex: i64, leaf: i64, i: i64) -> i64 {
+    if i >= nbtb_count(nbrv_x(ex, 13)) {
+        return 0;
+    }
+    if nbrv_named(nbrv_x(ex, 0), __mind_load_i64(nbtb_row(nbrv_x(ex, 13), i)), leaf) == 1 {
+        return 1;
+    }
+    nbrv_asked(ex, leaf, i + 1)
+}
+pub fn nbrv_bounded(ex: i64, leaf: i64) -> i64 {
+    let b: i64 = nbrv_bound(ex, leaf);
+    if b < 0 {
+        return 0;
+    }
+    nbrv_points(nbrv_x(ex, 0), leaf, b)
+}

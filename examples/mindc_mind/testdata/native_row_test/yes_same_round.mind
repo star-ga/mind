@@ -1,0 +1,20 @@
+// args: 0 1 2
+// Both checks fail in the same round: the first one gives the status, with the output between them missing.
+fn arg() -> i64 { return (__mind_load_i8(__mind_argv(1)) & 255) - 48; }
+fn run(n: i64, a: i64, b: i64) -> i64 {
+    let mut s = 0;
+    for i in 0..n {
+        if i > a { __mind_sys_exit_group(73); }
+        s = s + i;
+        print("between ", s, "\n");
+        if i > b { __mind_sys_exit_group(74); }
+    }
+    return s;
+}
+fn main() -> i64 {
+    let k = arg();
+    if k == 0 { print(run(30, 20, 20), "\n"); }
+    if k == 1 { print(run(30, 21, 20), "\n"); }
+    if k == 2 { print(run(30, 29, 29), "\n"); print(run(30, 40, 28), "\n"); }
+    return 0;
+}

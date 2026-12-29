@@ -1,0 +1,218 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The second reading of the row test, part 3: the loop as written, its checks and its counter.
+// nb_loop_test_check.mind has the points.
+// PART RULE: intrinsics and other parts only.
+
+import nb_loop_test_sides;
+import nb_loop_test_value;
+import nb_opt_licm_scan;
+import nb_table;
+import nb_walk;
+
+// ---- 3. the checks ----
+// 1 iff block b is one call that ends the program and does nothing else.
+pub fn nbrv_stops(ex: i64, b: i64) -> i64 {
+    if b == 0 {
+        return 0;
+    }
+    if nblc_f(b, 0) != 10 || nblc_f(b, 6) != 1 {
+        return 0;
+    }
+    let c: i64 = nbrv_stmt(b, 0);
+    if nblc_f(c, 0) != 4 || nblc_f(c, 6) != 1 {
+        return 0;
+    }
+    let leaf: i64 = nblc_f(c, 3);
+    let a: i64 = __mind_load_i64(nblc_f(c, 4));
+    if nblc_f(a, 0) != 1 || nblc_f(leaf, 0) != 2 {
+        return 0;
+    }
+    let buf: i64 = nbrv_x(ex, 0);
+    if nbrv_of_program(buf, nbrv_x(ex, 14), nbrv_x(ex, 15), leaf, 0) == 1 {
+        return 0;
+    }
+    let lo: i64 = nblc_f(leaf, 1);
+    if nbrv_word(buf, lo, nblc_f(leaf, 2), 128034677158753, 6) == 1 {
+        return nbrv_is(buf, a, 0);
+    }
+    if nblc_f(leaf, 2) - lo != 21 {
+        return 0;
+    }
+    nbrv_word(buf, lo, lo + 7, 26850548165467999, 7) * nbrv_word(buf, lo + 7, lo + 14, 29687249343052147, 7) * nbrv_word(buf, lo + 14, lo + 21, 31654318912790388, 7)
+}
+pub fn nbrv_of_program(buf: i64, fns: i64, n: i64, leaf: i64, i: i64) -> i64 {
+    if i >= n {
+        return 0;
+    }
+    if nbrv_named(buf, nblc_f(__mind_load_i64(fns + i * 8), 3), leaf) == 1 {
+        return 1;
+    }
+    nbrv_of_program(buf, fns, n, leaf, i + 1)
+}
+
+// 1 iff the test shows that condition c of statement `at` is false in each round.
+pub fn nbrv_false(ex: i64, c0: i64, at: i64) -> i64 {
+    let c: i64 = nbrv_strip(c0);
+    let buf: i64 = nbrv_x(ex, 0);
+    if nblc_f(c, 0) == 16 {
+        let yes: i64 = nblc_f(c, 4);
+        let no: i64 = nblc_f(c, 5);
+        if nblc_f(yes, 6) != 1 || nblc_f(no, 6) != 1 {
+            return 0;
+        }
+        if nbrv_is(buf, nbrv_stmt(yes, 0), 1) == 0 {
+            return 0;
+        }
+        if nbrv_is(buf, nbrv_stmt(no, 0), 0) == 1 {
+            return nbrv_false(ex, nblc_f(c, 3), at);
+        }
+        return nbrv_false(ex, nblc_f(c, 3), at) * nbrv_false(ex, nbrv_stmt(no, 0), at);
+    }
+    if nblc_f(c, 0) != 3 {
+        return 0;
+    }
+    let op: i64 = nblc_f(c, 6);
+    if op == 10 {
+        if nblc_f(nbrv_strip(nblc_f(c, 3)), 0) != 16 {
+            return 0;
+        }
+        return nbrv_is(buf, nblc_f(c, 4), 0) * nbrv_false(ex, nblc_f(c, 3), at);
+    }
+    if op == 5 || op == 6 || op == 8 || op == 9 {
+        return nbrv_never(ex, op, nblc_f(c, 3), nblc_f(c, 4), at, 0);
+    }
+    0
+}
+// 1 iff statement s, number `at` of the loop as written, may be missing.
+pub fn nbrv_check(ex: i64, s: i64, at: i64) -> i64 {
+    if nblc_f(s, 0) != 16 || nblc_f(s, 5) != 0 {
+        return 0;
+    }
+    if nbrv_stops(ex, nblc_f(s, 4)) == 0 {
+        return 0;
+    }
+    nbrv_still(nbrv_x(ex, 0), nblc_f(s, 3)) * nbrv_false(ex, nblc_f(s, 3), at)
+}
+// The statements of the new body from j on against those of the old one from i on.
+pub fn nbrv_bodies(ex: i64, new: i64, i: i64, j: i64) -> i64 {
+    let old: i64 = nbrv_x(ex, 4);
+    if i >= nblc_f(old, 6) {
+        if j == nblc_f(new, 6) {
+            return 1;
+        }
+        return 0;
+    }
+    if j < nblc_f(new, 6) {
+        if nbrv_stmt(new, j) == nbrv_stmt(old, i) {
+            return nbrv_bodies(ex, new, i + 1, j + 1);
+        }
+    }
+    if nbrv_check(ex, nbrv_stmt(old, i), i) == 0 {
+        return 0;
+    }
+    nbrv_bodies(ex, new, i + 1, j)
+}
+
+// ---- 4. the counter ----
+pub fn nbrv_is_step(ex: i64, s: i64) -> i64 {
+    if nblc_f(s, 0) != 21 {
+        return 0;
+    }
+    let v: i64 = nblc_f(s, 5);
+    if nblc_f(v, 0) != 3 || nblc_f(v, 6) != 1 {
+        return 0;
+    }
+    let buf: i64 = nbrv_x(ex, 0);
+    nbrv_named(buf, nblc_f(s, 3), nbrv_x(ex, 5)) * nbrv_named(buf, nblc_f(v, 3), nbrv_x(ex, 5)) * nbrv_is(buf, nblc_f(v, 4), 1)
+}
+// The steps under node that a `continue` follows at once.
+pub fn nbrv_jumps(ex: i64, node: i64) -> i64 {
+    if node == 0 {
+        return 0;
+    }
+    if nblc_f(node, 0) == 16 {
+        return nbrv_jumps(ex, nblc_f(node, 4)) + nbrv_jumps(ex, nblc_f(node, 5));
+    }
+    if nblc_f(node, 0) != 10 {
+        return 0;
+    }
+    let mut n: i64 = 0;
+    let mut i: i64 = 0;
+    while i < nblc_f(node, 6) {
+        n = n + nbrv_jumps(ex, nbrv_stmt(node, i)) + nbrv_jump(ex, node, i);
+        i = i + 1;
+    }
+    n
+}
+pub fn nbrv_jump(ex: i64, b: i64, i: i64) -> i64 {
+    if i + 1 >= nblc_f(b, 6) {
+        return 0;
+    }
+    if nblc_f(nbrv_stmt(b, i + 1), 0) != 23 {
+        return 0;
+    }
+    nbrv_is_step(ex, nbrv_stmt(b, i))
+}
+// 1 iff a node of kind `want` stands below node, or one that the walk does not know.
+pub fn nbrv_has(node: i64, want: i64) -> i64 {
+    if node == 0 {
+        return 0;
+    }
+    let k: i64 = nblc_f(node, 0);
+    if k == want {
+        return 1;
+    }
+    let row: i64 = nw_row(k);
+    if row < 0 {
+        return 1;
+    }
+    let mut r: i64 = nbrv_has(nblc_f(node, 3) * (row & 1), want);
+    r = r | nbrv_has(nblc_f(node, 4) * ((row >> 1) & 1), want);
+    r = r | nbrv_has(nblc_f(node, 5) * ((row >> 2) & 1), want);
+    if (row & 8) != 0 {
+        r = r | nbrv_has_in(nblc_f(node, 3), nblc_f(node, 6), 8, 0, want);
+    }
+    if (row & 16) != 0 {
+        r = r | nbrv_has_in(nblc_f(node, 4), nblc_f(node, 6), 8, 0, want);
+    }
+    if (row & 32) != 0 {
+        r = r | nbrv_has_in(nblc_f(node, 4), nblc_f(node, 6), 24, 16, want);
+    }
+    r
+}
+pub fn nbrv_has_in(a: i64, n: i64, step: i64, off: i64, want: i64) -> i64 {
+    let mut r: i64 = 0;
+    let mut i: i64 = 0;
+    while i < n {
+        r = r | nbrv_has(__mind_load_i64(a + i * step + off), want);
+        i = i + 1;
+    }
+    r
+}
+pub fn nbrv_counts(ex: i64) -> i64 {
+    let c: i64 = nbrv_x(ex, 5);
+    let body: i64 = nbrv_x(ex, 4);
+    let buf: i64 = nbrv_x(ex, 0);
+    let lo: i64 = nblc_f(c, 1);
+    let hi: i64 = nblc_f(c, 2);
+    if nblc_scan(buf, body, 2, lo, hi) + nblc_scan(buf, nbrv_x(ex, 2), 3, lo, hi) != 0 {
+        return 0;
+    }
+    if nbrv_has(body, 22) + nbrv_has(body, 20) + nbrv_other_type(ex, c) != 0 {
+        return 0;
+    }
+    let writes: i64 = nblc_scan(buf, body, 1, lo, hi);
+    if nbrv_x(ex, 6) == 1 {
+        if writes != 1 {
+            return 0;
+        }
+        return nbrv_is_step(ex, nbrv_stmt(body, 0));
+    }
+    if writes != 1 + nbrv_jumps(ex, body) {
+        return 0;
+    }
+    nbrv_is_step(ex, nbrv_stmt(body, nblc_f(body, 6) - 1))
+}

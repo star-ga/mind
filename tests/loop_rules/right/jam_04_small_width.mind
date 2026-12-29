@@ -1,0 +1,28 @@
+// RULE A: widths 0 to 9, so no group, one group, and 1, 2 or 3 rounds after the last group.
+fn check(i: i64, n: i64, size: i64) { if i < 0 || i + n > size { assert(false); } }
+fn put(at: i64, size: i64, i: i64, r: i64, g: i64, b: i64) {
+    check(i, 3, size);
+    __mind_store_i8(at + i, r); __mind_store_i8(at + i + 1, g); __mind_store_i8(at + i + 2, b);
+}
+fn sum(at: i64, n: i64) -> i64 {
+    let mut s = 1469598103934665603;
+    for i in 0..n { s = (s ^ __mind_load_i8(at + i)) * 1099511628211; }
+    return s;
+}
+fn run(at: i64, size: i64, w: i64, h: i64) {
+    for x in 0..w {
+        let mut pos = 0.5 + (x as f64);
+        for y in 0..h {
+            pos = pos * 1.125 + 0.25;
+            put(at, size, (y * w + x) * 3, (pos as i64) % 256, y, x + 1);
+        }
+    }
+}
+fn main() -> i64 {
+    for w in 0..10 {
+        let size = w * 20 * 3; let at = __mind_alloc(size + 1);
+        run(at, size, w, 20);
+        print(w, " ", sum(at, size + 1), "\n");
+    }
+    return 0;
+}

@@ -1,0 +1,153 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Two questions of the counter table rule (nb_loop_keep.mind) about a whole function: how many
+// bytes its blocks of the frame have, and whether it can call itself.
+// PART RULE: intrinsics and other parts only.
+
+import nb_ast;
+import nb_frame_array_block;
+import nb_loop_fill_node;
+import nb_opt_licm_facts;
+import nb_walk;
+
+// A walk: w = [what, buffer, functions, their count, queue (list)]. What: 0 the bytes of the
+// blocks, 1 the functions that a call names go to the queue, and the answer counts the nodes
+// whose callee nobody can tell.
+pub fn nbks_node(w: i64, node: i64) -> i64 {
+    if node == 0 {
+        return 0;
+    }
+    let k: i64 = ast_kind(node);
+    let row: i64 = nw_row(k);
+    if row < 0 {
+        return __mind_load_i64(w);
+    }
+    let mut r: i64 = 0;
+    if k == ast_call() {
+        r = nbks_call(w, node);
+    }
+    if k == ast_method() {
+        r = __mind_load_i64(w);
+    }
+    if (row & 1) != 0 {
+        r = r + nbks_node(w, ast_child0(node));
+    }
+    if (row & 2) != 0 {
+        r = r + nbks_node(w, ast_child1(node));
+    }
+    if (row & 4) != 0 {
+        r = r + nbks_node(w, ast_child2(node));
+    }
+    if (row & 8) != 0 {
+        r = r + nbks_list(w, ast_child0(node), ast_aux(node), 8, 0);
+    }
+    if (row & 16) != 0 {
+        r = r + nbks_list(w, ast_child1(node), ast_aux(node), 8, 0);
+    }
+    if (row & 32) != 0 {
+        r = r + nbks_list(w, ast_child1(node), ast_aux(node), 24, 16);
+    }
+    r
+}
+
+pub fn nbks_list(w: i64, a: i64, n: i64, step: i64, off: i64) -> i64 {
+    let mut r: i64 = 0;
+    let mut i: i64 = 0;
+    while i < n {
+        r = r + nbks_node(w, __mind_load_i64(a + i * step + off));
+        i = i + 1;
+    }
+    r
+}
+
+pub fn nbks_call(w: i64, node: i64) -> i64 {
+    let buf: i64 = __mind_load_i64(w + 8);
+    if __mind_load_i64(w) == 0 {
+        return nbfb_slots(buf, node) * 8;
+    }
+    nbks_visit(w, ast_child0(node), 0)
+}
+
+// Each function with the name of the callee goes to the queue, one time.
+pub fn nbks_visit(w: i64, callee: i64, i: i64) -> i64 {
+    if i >= __mind_load_i64(w + 24) {
+        return 0;
+    }
+    let f: i64 = __mind_load_i64(__mind_load_i64(w + 16) + i * 8);
+    if nbl_named(__mind_load_i64(w + 8), ast_child0(f), ast_span_lo(callee), ast_span_hi(callee)) == 1 {
+        let _q: i64 = nbks_push(__mind_load_i64(w + 32), f, 0);
+    }
+    nbks_visit(w, callee, i + 1)
+}
+
+pub fn nbks_push(q: i64, f: i64, i: i64) -> i64 {
+    if i < nbfn_len(q) {
+        if nbfn_at(q, i) == f {
+            return 0;
+        }
+        return nbks_push(q, f, i + 1);
+    }
+    nbfn_add(q, f)
+}
+
+pub fn nbks_walk(what: i64, buf: i64, ordered: i64, n_fns: i64, q: i64) -> i64 {
+    let w: i64 = __mind_alloc(40);
+    __mind_store_i64(w, what);
+    __mind_store_i64(w + 8, buf);
+    __mind_store_i64(w + 16, ordered);
+    __mind_store_i64(w + 24, n_fns);
+    __mind_store_i64(w + 32, q);
+    w
+}
+
+// The bytes of all blocks of the frame that stand in the body.
+pub fn nbks_blocks(buf: i64, body: i64) -> i64 {
+    nbks_node(nbks_walk(0, buf, 0, 0, 0), body)
+}
+
+// 1 iff function fnn can be on the stack two times, or when that is not known: a method, a
+// node kind with no row, or a list of functions without fnn. A callee that is not in the list
+// is no function of the program, and nothing outside of the program can call back.
+pub fn nbks_calls_itself(buf: i64, fnn: i64, ordered: i64, n_fns: i64) -> i64 {
+    if nbks_listed(buf, ordered, n_fns, ast_child0(fnn), 0) == 0 {
+        return 1;
+    }
+    let q: i64 = nbfn_list(n_fns + 1);
+    let w: i64 = nbks_walk(1, buf, ordered, n_fns, q);
+    if nbks_node(w, ast_child2(fnn)) != 0 {
+        return 1;
+    }
+    let mut odd: i64 = 0;
+    let mut i: i64 = 0;
+    while i < nbfn_len(q) {
+        odd = odd + nbks_node(w, ast_child2(nbfn_at(q, i)));
+        i = i + 1;
+    }
+    if odd != 0 {
+        return 1;
+    }
+    nbks_queued(buf, q, fnn, 0)
+}
+
+pub fn nbks_listed(buf: i64, ordered: i64, n: i64, nm: i64, i: i64) -> i64 {
+    if i >= n {
+        return 0;
+    }
+    if nbl_named(buf, ast_child0(__mind_load_i64(ordered + i * 8)), ast_span_lo(nm), ast_span_hi(nm)) == 1 {
+        return 1;
+    }
+    nbks_listed(buf, ordered, n, nm, i + 1)
+}
+
+pub fn nbks_queued(buf: i64, q: i64, fnn: i64, i: i64) -> i64 {
+    if i >= nbfn_len(q) {
+        return 0;
+    }
+    let nm: i64 = ast_child0(fnn);
+    if nbl_named(buf, ast_child0(nbfn_at(q, i)), ast_span_lo(nm), ast_span_hi(nm)) == 1 {
+        return 1;
+    }
+    nbks_queued(buf, q, fnn, i + 1)
+}

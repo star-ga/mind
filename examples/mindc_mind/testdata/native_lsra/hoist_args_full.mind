@@ -1,0 +1,31 @@
+// mind: native_opt = full
+// A loop gives a function values that no round changes: a product, a quotient by a
+// literal and two conversions. They are calculated one time, before the loop.
+fn put(at: i64, i: i64, a: i64, b: i64, c: i64) -> i64 {
+    __mind_store_i8(at + i, a);
+    __mind_store_i8(at + i + 1, b);
+    __mind_store_i8(at + i + 2, c);
+    return 0;
+}
+
+fn row(at: i64, w: i64, y: i64, r: f64, g: f64) -> i64 {
+    for x in 0..w {
+        let k = put(at, (y * w + x) * 3, r as i64, (g * 0.5) as i64, w / 2 + (y - 1) % 3);
+    }
+    return 0;
+}
+
+fn mix(at: i64) -> i64 {
+    let mut h = 7;
+    for i in 0..60 {
+        h = (h * 31 + __mind_load_i8(at + i)) % 1000003;
+    }
+    return h % 251;
+}
+
+fn main() -> i64 {
+    let at = __mind_alloc(4096);
+    let a = row(at, 5, 0, 7.9, 40.0) + row(at, 5, 1, 18.9, 39.0);
+    let b = row(at, 5, 2, 29.9, 38.0) + row(at, 5, 3, 40.9, 37.0);
+    return mix(at) + a + b;
+}
