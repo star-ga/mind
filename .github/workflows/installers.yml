@@ -124,6 +124,7 @@ jobs:
           if ($code -ne 0) { throw "install.ps1 exited with $code" }
           # The release publishes mindc-windows-x64.zip.sha256, so the check must have run.
           if ($out -notmatch 'Checksum OK\.') { throw "install.ps1 did not report a verified checksum" }
+          if ($out -notmatch 'To check its origin: gh attestation verify') { throw "install.ps1 did not name the check of the origin" }
 
       - name: The installed mindc.exe reports the release version
         run: |

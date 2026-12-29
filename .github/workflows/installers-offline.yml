@@ -100,6 +100,7 @@ jobs:
           says() { grep -qF -- "$1" "$t/out-$n" || { cat "$t/out-$n"; echo "FAIL case $n: no text '$1'"; fails=$((fails + 1)); }; }
           zeros=0000000000000000000000000000000000000000000000000000000000000000
           check ok "$good"
+          says "The checksum shows that the download is whole. To check its origin: gh attestation verify"
           check refuse "$zeros  asset.tar.gz"
           check refuse ""
           check refuse "not-a-hash  asset.tar.gz"

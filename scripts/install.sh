@@ -130,6 +130,7 @@ main() {
         is_sha256 "$actual" || err "could not compute the SHA-256 of ${asset}; nothing was installed."
         [ "$expected" = "$actual" ] || err "SHA-256 mismatch (expected $expected, got $actual)"
         ok "SHA-256 verified"
+        info "The checksum shows that the download is whole. To check its origin: gh attestation verify (https://github.com/star-ga/mind/blob/main/docs/install.md)"
     elif [ "$sha_status" = "404" ] && [ "${MIND_ALLOW_UNVERIFIED:-0}" = "1" ]; then
         warn "the release has no .sha256 file for this asset (HTTP 404) -- installing unverified (MIND_ALLOW_UNVERIFIED=1)"
     elif [ "$sha_status" = "404" ]; then

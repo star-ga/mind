@@ -132,6 +132,7 @@ function Assert-MindcSha256 {
         throw "error: SHA-256 mismatch for ${AssetName}:`n  expected: $($expected.ToLowerInvariant())`n  actual  : $($actual.ToLowerInvariant())"
     }
     Write-Host "Checksum OK."
+    Write-Host "The checksum shows that the download is whole. To check its origin: gh attestation verify (https://github.com/star-ga/mind/blob/main/docs/install.md)"
 }
 
 # Downloads, verifies and unpacks the release asset in a new temporary directory,
