@@ -6,7 +6,7 @@
 
 use super::super::types::{Check, LaneProfileRejection};
 use crate::ast::{FnDefData, Module, Node, Span};
-use crate::project::stdlib::{declared_std_module, std_source};
+use crate::project::stdlib::declarations_of;
 use std::cell::OnceCell;
 
 /// A seed text that does not parse.
@@ -38,7 +38,7 @@ impl<'a> SeedTexts<'a> {
             let text = std::str::from_utf8(bytes).ok()?;
             let one = SeedText {
                 text,
-                declared: alone.then(|| shipped(module, text)).flatten(),
+                declared: alone.then(|| declarations_of(module, text)).flatten(),
                 whole: OnceCell::new(),
             };
             (one.declared.is_some() || one.whole().is_some()).then_some(one)
@@ -72,12 +72,6 @@ impl<'a> SeedTexts<'a> {
     pub(super) fn whole_count(&self) -> usize {
         self.0.iter().filter(|t| t.whole.get().is_some()).count()
     }
-}
-
-/// The declarations of the shipped `module`, when `text` is its text.
-fn shipped(module: &str, text: &str) -> Option<&'static Module> {
-    let path = format!("std.{module}");
-    (std_source(&path)? == text).then(|| declared_std_module(&path))?
 }
 
 /// The names of a project can decide how a text is read, so its scope reads each text itself.
