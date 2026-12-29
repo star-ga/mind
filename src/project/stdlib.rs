@@ -78,6 +78,7 @@ pub const STDLIB_MIND_SOURCES: &[(&str, &str)] = &[
     ("std.evidence_mic", include_str!("../../std/evidence_mic.mind")),
     ("std.fs", include_str!("../../std/fs.mind")),
     ("std.fs_checked", include_str!("../../std/fs_checked.mind")),
+    ("std.fs_text", include_str!("../../std/fs_text.mind")),
     ("std.hkdf", include_str!("../../std/hkdf.mind")),
     ("std.hpack", include_str!("../../std/hpack.mind")),
     ("std.http", include_str!("../../std/http.mind")),

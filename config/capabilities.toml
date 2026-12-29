@@ -202,7 +202,8 @@ note              = '"11 unit tests under tools/pytorch_bridge/tests/" — exact
 # std/string_edit.mind, std/string_f64.mind, std/string_f64_core.mind and
 # std/string_f64_parse.mind.
 # Raised 94 -> 102: the eight parts of std.toml.
-declared  = 102
+# Raised 102 -> 103: std/fs_text.mind.
+declared  = 103
 mode      = "floor"
 floor_tolerance = 4
 kind      = "glob_count"

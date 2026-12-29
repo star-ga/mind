@@ -14,6 +14,7 @@
     target_arch = "x86_64"
 ))]
 
+use std::io::Read as _;
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::process::Command;
@@ -56,10 +57,14 @@ fn tree(dir: &Path) -> Vec<(String, u32, Vec<u8>)> {
 
 type Seen = (Option<i32>, String, Vec<(String, u32, Vec<u8>)>);
 
-/// A folder with `program`: `body` as `main`, built with `backend`.
+/// A folder with `program`: `body` as `main`, or as the whole source, built with `backend`.
 fn built(body: &str, backend: &str) -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
-    let source = format!("{HEAD}fn main() -> i64 {{\n{body}\n}}\n");
+    let source = if body.starts_with("import ") {
+        body.replace("LONG", &long())
+    } else {
+        format!("{HEAD}fn main() -> i64 {{\n{body}\n}}\n")
+    };
     std::fs::write(dir.path().join("main.mind"), source).unwrap();
     let out = Command::new(MINDC)
         .current_dir(dir.path())
@@ -98,7 +103,7 @@ fn seen(body: &str, backend: &str, prepare: &dyn Fn(&Path), limit: Option<u32>) 
         .current_dir(&place)
         .args([
             "-c",
-            &format!("umask 022; ulimit -f {limit}; exec ../program"),
+            &format!("umask 022; ulimit -n 32 -f {limit}; exec ../program"),
         ])
         .output()
         .expect("run");
@@ -281,4 +286,106 @@ fn the_nanoseconds_of_std_time_are_those_of_the_system() {
         printed.is_none() && errors.contains("__mind_now_ns"),
         "{errors}"
     );
+}
+
+/// 300,000 letters that differ by their place: LONG in the programs of `std.fs_text`.
+fn long() -> String {
+    let mut x: i64 = 7;
+    let mut next = || {
+        x = (x * 1_103_515_245 + 12345) & 0x7fff_ffff;
+        char::from(b'a' + ((x >> 16) % 26) as u8)
+    };
+    (0..300_000).map(|_| next()).collect()
+}
+
+#[test]
+fn a_string_names_a_file() {
+    let prepare = |place: &Path| {
+        std::fs::write(place.join("old.txt"), "a longer text").unwrap();
+        std::fs::create_dir(place.join("folder")).unwrap();
+    };
+    let source = include_str!("fixtures/std_fs_text.mind");
+    let (status, printed, tree) = both(source, &prepare, None);
+    assert_eq!(status, Some(0));
+    assert_eq!(printed.replace('\n', " "), "1 1 1 1 99 0 0 0 0 0 ");
+    let tree: Vec<String> = tree
+        .iter()
+        .map(|(name, mode, bytes)| {
+            let kind = [("", 0o040755), ("text", 0o100644)];
+            let kind = kind.iter().find(|(_, m)| m == mode).expect(name).0;
+            let whole = bytes == long().as_bytes();
+            let bytes = String::from_utf8_lossy(&bytes[..bytes.len().min(20)]);
+            format!("{name} {kind} {}", if whole { "LONG" } else { &bytes })
+        })
+        .collect();
+    let first = "by_old.txt text LONG|empty.txt text |folder  |last.txt text x";
+    let expected = format!("{first}|new.txt text LONG|old.txt text short");
+    assert_eq!(tree.join("|"), expected);
+}
+
+/// The text that the LLVM route alone can build, and one that the system takes in two calls.
+#[test]
+fn a_large_text_is_written_whole() {
+    let source = include_str!("fixtures/std_fs_text_large.mind");
+    let (status, printed, tree) = seen(source, "mlir", &|_| {}, None);
+    assert_eq!(
+        (status, &printed[..]),
+        (Some(0), "1\n1\n0\n0\n0\n1\n0\n0\n")
+    );
+    let byte = |i: u32| (i + (i >> 8) + (i >> 16)) as u8;
+    let bytes: Vec<u8> = (0..2_764_816).map(byte).collect();
+    let file = ("content".to_string(), 0o100644, bytes);
+    let last = ("p".to_string(), 0o100644, b"x".to_vec());
+    assert!(tree == [last, file], "other files or bytes");
+}
+
+/// A stop while a writer waits for room in a pipe ends the system call with the part that it wrote.
+/// The old name shows that the part comes; the new one goes on behind it.
+#[test]
+fn a_short_write_goes_on_behind_its_part() {
+    for backend in ["native", "mlir"] {
+        let dir = built(include_str!("fixtures/std_fs_text_short.mind"), backend);
+        let place = |name: &str| dir.path().join(name);
+        let mut program = Command::new("bash");
+        let line = "umask 0; trap '' XFSZ; ulimit -f 2; exec ./program > answers";
+        program.current_dir(dir.path()).args(["-c", line]);
+        let pipes = ["by_new", "by_old"].map(place);
+        let made = Command::new("mkfifo").args(&pipes).status();
+        assert!(made.unwrap().success());
+        let mut program = program.spawn().expect("run");
+        let id = program.id().to_string();
+        let signal = |name: &str| {
+            let sent = Command::new("kill").args([name, &id]).status();
+            assert!(sent.unwrap().success());
+        };
+        let wait = |wanted: &str| loop {
+            let stat = std::fs::read_to_string(format!("/proc/{id}/stat")).unwrap();
+            let state = &stat.rsplit(") ").next().unwrap()[..1];
+            assert_ne!(state, "Z", "the program ended");
+            if state == wanted {
+                break;
+            }
+            std::thread::yield_now();
+        };
+        let read = pipes.map(|pipe| {
+            let mut pipe = std::fs::File::open(pipe).unwrap();
+            let mut bytes = vec![0];
+            pipe.read_exact(&mut bytes).unwrap();
+            wait("S");
+            signal("-STOP");
+            wait("T");
+            signal("-CONT");
+            // Bounded: a writer that does not close would hold a read to the end for ever.
+            pipe.take(299_999).read_to_end(&mut bytes).unwrap();
+            bytes
+        });
+        assert_eq!(program.wait().unwrap().code(), Some(0));
+        let file = |name: &str| std::fs::read(place(name)).unwrap();
+        assert_eq!(file("answers"), b"1\n0\n0\n", "{backend}");
+        let mode = |name: &str| std::fs::metadata(place(name)).unwrap().permissions().mode();
+        assert_eq!(mode("cut"), 0o100644);
+        assert!(read[0] == long().as_bytes(), "{backend}: other bytes");
+        assert!(read[1].len() < 300_000, "{backend}: no short write came");
+        assert_eq!(file("cut"), &long().as_bytes()[..2048]);
+    }
 }

@@ -106,6 +106,7 @@ pub const SUBSTRATE_MODULES: &[&str] = &[
     "std.evidence_mic",
     "std.fs",
     "std.fs_checked",
+    "std.fs_text",
     "std.hkdf",
     "std.hpack",
     "std.http",
