@@ -183,3 +183,5 @@ nb_opt_home_image2.mind	nbh_start	bound	32768	1	sound	bytes of the text of one f
 nb_opt_home_same.mind	nbhp_new	block	416	1	fits	the 52 words of the cell of what an operation reads
 nb_opt_home_step.mind	nbhx_entry	bound	64	2	code	a place from 64 up is a slot, below it a register
 nb_opt_home_step.mind	nbhx_new	block	1040	1	fits	the 130 words of the machine of terms
+nb_masked_copy_read.mind	nbsq_steps	bound	4096	1	sound	the square of 64, the bytes of a cache line: with a smaller step the load does not show the key, and the loop stays
+nb_masked_copy_way.mind	nbsw_store	bound	64	1	sound	nodes of the address of a store: with more the loop stays as it is
