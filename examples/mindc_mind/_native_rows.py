@@ -152,7 +152,8 @@ VALUE_TABLES = {"native_names/ROWS": 365, "native_names/WIDTHS": 166, "native_na
                 "native_unfinished/ROWS": 79, "native_numbers/ROWS": 339, "native_numbers/PARTS": 91,
                 "native_forms/EXITS": 234, "native_forms/ORDER": 59, "native_forms/NAMES": 165,
                 "native_const_expr/ROWS": 77, "native_for_scope/ROWS": 10, "native_sys_rows/ROWS": 23, "native_return/ROWS": 22}
-_LIST_TEXT = pathlib.Path(__file__).with_name("nb_list_text.mind")
+# The parts that hold MIND text in words -> the prefix of their functions.
+_LIST_TEXT = {pathlib.Path(__file__).with_name("nb_list_text.mind"): "nbgl", pathlib.Path(__file__).with_name("nb_sum_text.mind"): "nbsm"}
 
 
 def rows_of(table: str) -> list[list[str]]:
@@ -225,28 +226,27 @@ def name_rows() -> list[list[str]]:
                    ["reach.chain", "7", fn + many(20000) + "return x19999 - 19993;" + end]]
 
 
-def list_text(source: str) -> str:
-    """nb_list_text.mind with the words of its `//|` lines: 8 bytes in each word, the first lowest, 48 words in a function."""
+def list_text(source: str, fn: str) -> str:
+    """nb_list_text.mind or nb_sum_text.mind with the words of its `//|` lines: 8 bytes in each word, the first lowest, 48 words in a function."""
     text = "".join(line[4:] + "\n" for line in source.split("\n") if line.startswith("//| "))
-    # The last line ends the text as nb_list_tok.mind reads it.
-    if len(text) % 8 or not text.endswith("// 0 = __mind_list_len( __mind_list_get(\n"):
-        raise ValueError("the list text has no whole number of words, or another last line")
+    # The last line ends the list text as nb_list_tok.mind reads it.
+    if len(text) % 8 or (fn == "nbgl" and not text.endswith("// 0 = __mind_list_len( __mind_list_get(\n")):
+        raise ValueError(f"the text of {fn} has {len(text)} bytes, no whole number of words, or another last line")
     words = [struct.unpack("<q", text[i:i + 8].encode())[0] for i in range(0, len(text), 8)]
-    out = f"\n// The length of the text in bytes.\npub fn nbgl_text_len() -> i64 {{\n    {len(text)}\n}}\n"
-    names = [f"nbgl_text_{i}" for i in range((len(words) + 47) // 48)]
+    out = f"\n// The length of the text in bytes.\npub fn {fn}_text_len() -> i64 {{\n    {len(text)}\n}}\n"
+    names = [f"{fn}_text_{i}" for i in range((len(words) + 47) // 48)]
     for i, name in enumerate(names):
         rows = "".join(f"    __mind_store_i64(p + {(48 * i + k) * 8}, {w});\n" for k, w in enumerate(words[48 * i:48 * i + 48]))
         out += f"\npub fn {name}(p: i64) -> i64 {{\n{rows}    0\n}}\n"
     calls = "".join(f"    let _{chr(97 + i)}: i64 = {name}(p);\n" for i, name in enumerate(names))
     head = source[:source.index("\n// The length of the text in bytes.")]
-    return head + out + f"\n// Write the text at p.\npub fn nbgl_text_put(p: i64) -> i64 {{\n{calls}    0\n}}\n"
+    return head + out + f"\n// Write the text at p.\npub fn {fn}_text_put(p: i64) -> i64 {{\n{calls}    0\n}}\n"
 
 
 def check_list_text() -> int:
-    source = _LIST_TEXT.read_text(encoding="utf-8")
-    bad = list_text(source) != source
-    print(f"  {'FAIL' if bad else 'PASS'}  the words of nb_list_text.mind are its text")
-    return int(bad)
+    bad = [path.name for path, fn in _LIST_TEXT.items() if list_text(source := path.read_text(encoding="utf-8"), fn) != source]
+    print(f"  {'FAIL' if bad else 'PASS'}  the words of nb_list_text.mind and nb_sum_text.mind are their text {bad or ''}")
+    return len(bad)
 
 
 def check_value_rows(st, wd) -> int:
@@ -301,4 +301,5 @@ def code_bytes(elf: pathlib.Path) -> bytes:
 
 
 if __name__ == "__main__" and sys.argv[1:] == ["--write-list-text"]:
-    _LIST_TEXT.write_text(list_text(_LIST_TEXT.read_text(encoding="utf-8")), encoding="utf-8")
+    for _path, _fn in _LIST_TEXT.items():
+        _path.write_text(list_text(_path.read_text(encoding="utf-8"), _fn), encoding="utf-8")

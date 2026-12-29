@@ -6,9 +6,9 @@
 // what. A type is one number:
 //
 //   -2  the value of a form that never ends in its place (return, break, continue)
-//    0  no list and no record
+//    0  no list, no record and no sum
 //   >0  a list: the place of its type text `array<T>` in the source, or a record: the place of
-//       its name (nb_list_rec.mind)
+//       its name (nb_list_rec.mind), or an `Option<T>`, `Result<T, E>` (nb_sum_type.mind)
 //
 // A type text is one token (nb_list_tok.mind), so the leaf of a parameter or of a `let`
 // holds all of it. Two types are equal when their texts are, blanks left out.
@@ -16,7 +16,8 @@
 // Walk record (words): +0 src, +8 the names in scope, +16 the reason word of the first
 // refusal, +24 the fns of the user region and of the list text, +32 their count, +40 the
 // first item of the list text, +48 the end of its last one, +56 the result type of the current fn,
-// +64 the records (nb_list_rec.mind).
+// +64 the records (nb_list_rec.mind), +72 the first item of the sum text or 0, +80 the end of its
+// last one, which is that of the list text without a sum text.
 // PART RULE: intrinsics and other parts only.
 
 import nb_ast;
@@ -145,12 +146,26 @@ pub fn nbgl_fn(w: i64, callee: i64) -> i64 {
     __mind_load_i64(tab + k * 8)
 }
 
-// 1 iff the fn f stands in the list text.
+// 1 iff the fn f stands in the list text. The std text is in front of it.
 pub fn nbgl_is_own(w: i64, f: i64) -> i64 {
+    if ast_span_lo(f) < ast_span_lo(__mind_load_i64(__mind_load_i64(w + 40))) {
+        return 0;
+    }
     if ast_span_lo(f) < __mind_load_i64(w + 48) {
         return 1;
     }
     0
+}
+
+// 1 iff the fn f stands in the sum text, which follows the list text.
+pub fn nbgl_is_sum(w: i64, f: i64) -> i64 {
+    if ast_span_lo(f) >= __mind_load_i64(w + 80) {
+        return 0;
+    }
+    if ast_span_lo(f) < __mind_load_i64(w + 48) {
+        return 0;
+    }
+    1
 }
 
 // The fns of the list text by number, in the order of nb_list_text.mind.

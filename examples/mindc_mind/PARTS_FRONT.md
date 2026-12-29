@@ -204,6 +204,12 @@ writes that leave a region, and the writes and exits that leave an expression.
 - `nb_list_rec.mind`: The records of the list pass: the table of the records of the program, the type of
   a field, of a parameter and of an element of `array<R>`, and the name of the record at the call that
   reads an element.
+- `nb_sum_text.mind`: The functions of `Option<T>` and `Result<T, E>` as MIND text, in words, behind the
+  text of the growing list.
+- `nb_sum_type.mind`: The two types: one token for each one, in the std text too, the payload types of the
+  list pass, and the mark `nbsums01`.
+- `nb_sum_walk.mind`: In the list pass: a constructor in a place that takes such a type, and `unwrap_or`,
+  become calls of a function of the text.
 - `nb_parse_place.mind`: `PLACE OP= VALUE ;` for an element or a field, when a second read of the place
   runs no code.
 - `nb_rec_type.mind`: The records of a program: the mark `nbrecs01`, for which the host admits them.

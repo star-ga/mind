@@ -90,6 +90,13 @@ type. A name that two records give to fields of two types fits each place, and t
 judges it. A field of a narrow integer, of f32 or of a fixed array keeps its refusal. A compiler
 without the mark keeps `lane.type.named` and `lane.source.struct` for each use.
 
+`Option<T>` and `Result<T, E>` are admitted for a compiler that carries the mark `nbsums01`, with a
+payload of i64, bool, f64, `String`, a record or a growing list: as a parameter, a result (not of
+`main`), a `let` and a field, with `Ok(x)`, `Err(e)`, `Some(x)` and `None` where the type is wanted, and
+with `r.unwrap_or(d)`. The value is the address of a block of two words, the tag and the payload, as in
+the MLIR build. A program that declares one of these names itself, and a compiler without the mark,
+keep `lane.type.generic`.
+
 A type declaration has no code. A `struct` and an `enum` that is not `pub` are
 admitted as declarations when each field or payload type is a type of this
 profile, and the name is new and is not `String`, `unit`, `i64`, `f64` or `bool`. A `trait`
