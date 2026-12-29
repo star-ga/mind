@@ -17,7 +17,10 @@ import nb_walk;
 // ---- the size of a body ----
 // `left` less the nodes below e; it stops below 0. A kind that nb_walk.mind does not know is too large.
 pub fn nbrt_nodes(e: i64, left: i64) -> i64 {
-    if left < 0 || e == 0 {
+    if left < 0 {
+        return left;
+    }
+    if e == 0 {
         return left;
     }
     let row: i64 = nw_row(ast_kind(e));
@@ -42,7 +45,10 @@ pub fn nbrt_nodes(e: i64, left: i64) -> i64 {
 pub fn nbrt_nodes_list(a: i64, n: i64, step: i64, off: i64, left: i64) -> i64 {
     let mut rest: i64 = left;
     let mut i: i64 = 0;
-    while i < n && rest >= 0 {
+    while i < n {
+        if rest < 0 {
+            return rest;
+        }
         rest = nbrt_nodes(__mind_load_i64(a + i * step + off), rest);
         i = i + 1;
     }
