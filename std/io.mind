@@ -68,40 +68,17 @@ pub fn file_write(f: File, buf_addr: i64, count: i64, offset: i64) -> i64 {
 }
 
 // print_bytes — convenience wrapper: write `count` bytes from
-// `buf_addr` to stdout at the current position, without a buffer
-// at this layer.  Where a write takes a part of them (a pipe with a
-// slow reader), the next one goes on behind it.  Returns the bytes
-// written, or the negative answer of the first write.
+// `buf_addr` to stdout at the current position.  The deterministic
+// shape lets mind-nerve's streaming-tokens emit one syscall per
+// chunk without buffering at this layer.
 pub fn print_bytes(buf_addr: i64, count: i64) -> i64 {
-    io_write_all(1, buf_addr, std_bounds_count(count, 9223372036854775807))
+    __mind_write(1, buf_addr, std_bounds_count(count, 9223372036854775807), 0 - 1)
 }
 
 // eprint_bytes — same, to stderr.  Negative offset sentinel is the
 // "use current position" convention from `pread`/`pwrite`.
 pub fn eprint_bytes(buf_addr: i64, count: i64) -> i64 {
-    io_write_all(2, buf_addr, std_bounds_count(count, 9223372036854775807))
-}
-
-// All bytes of a text to `fd`.  -4 is EINTR on the native back end; the
-// runtime of the other one does such a write again itself.
-fn io_write_all(fd: i64, addr: i64, count: i64) -> i64 {
-    let mut done: i64 = 0;
-    let mut took: i64 = 0;
-    let mut open: i64 = 1;
-    while open == 1 && done < count {
-        took = __mind_write(fd, addr + done, count - done, 0 - 1);
-        if took > 0 {
-            done = done + took;
-        } else {
-            if took != 0 - 4 {
-                open = 0;
-            }
-        }
-    }
-    if done > 0 {
-        return done;
-    }
-    took
+    __mind_write(2, buf_addr, std_bounds_count(count, 9223372036854775807), 0 - 1)
 }
 
 // read_stdin_bytes — read up to `count` bytes from stdin into
