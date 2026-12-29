@@ -98,7 +98,7 @@ pub fn nbrv_index(ex: i64, e: i64, scope: i64, most: i64) -> i64 {
     let mut j: i64 = nbrv_place(tab, e, 0);
     if j < 0 {
         j = nbtb_count(tab);
-        __mind_store_i64(nbtb_add(tab), e);
+        __mind_store_i64(nbtb_add(tab), e)
     }
     // The corners of so many indexes are not asked (nbrv_always).
     if j > 6 {
@@ -335,7 +335,7 @@ pub fn nbrv_held(ex: i64, d: i64, i: i64) -> i64 {
 // l is 0 or more, as `(l as u64) op (r as u64)` needs it.
 pub fn nbrv_always(ex: i64, op: i64, l: i64, r: i64, scope: i64, whole: i64, c: i64) -> i64 {
     if c == 0 {
-        __mind_store_i64(nbrv_x(ex, 10), 0);
+        __mind_store_i64(nbrv_x(ex, 10), 0)
     }
     let _c: i64 = nbrv_corner(ex, c);
     let a: i64 = nbrv_value(ex, l, scope);

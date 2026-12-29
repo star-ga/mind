@@ -520,7 +520,7 @@ line every program builds to the same bytes as before the parts existed.
   inlined call, which derives the parameter-to-argument binding again from the call
   and the callee and refuses the compile (`opt.inline.binding`) when the substituted
   tree does not match it.
-- `nb_loop_rows.mind`, `_name`, `_form`, `_near`, `_value`, `_expr`, `_scan`, `_chain`, `_range`, `_find`: the
+- `nb_loop_rows.mind`, `_name`, `_form`, `_near`, `_value`, `_expr`, `_scan`, `_field`, `_chain`, `_stop`, `_range`, `_find`: the
   loop table (docs/native-loop-table.md), facts about the loops of one function.
 - `nb_loop_test_gate.mind` (where the rule may look, and the one call from `nb_lower_fn_routed_ctx`),
   `nb_loop_test.mind`, `_find`, `_size`, `_tree`: the row test, which makes the checks of a range loop in front of

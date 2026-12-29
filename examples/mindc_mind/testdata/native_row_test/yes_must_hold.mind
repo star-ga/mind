@@ -4,14 +4,30 @@ fn arg() -> i64 {
     return (__mind_load_i8(__mind_argv(1)) & 255) - 48;
 }
 fn inside(i: i64, m: i64) -> i64 {
-    return if i < 0 { 0 } else { if i > m { 0 } else { 1 } };
+    return if i < 0 {
+        0
+    } else {
+        if i > m {
+            0
+        } else {
+            1
+        }
+    };
 }
 fn run(n: i64, a: i64, b: i64, c: i64) -> i64 {
     let mut s = 0;
     for i in 0..n {
-        if i >= a && i + 2 < b { } else { __mind_sys_exit_group(33); }
-        if i * 2 <= c { } else { __mind_sys_exit_group(34); }
-        if inside(i, c) == 0 { __mind_sys_exit_group(35); }
+        if i >= a && i + 2 < b {
+        } else {
+            __mind_sys_exit_group(33)
+        }
+        if i * 2 <= c {
+        } else {
+            __mind_sys_exit_group(34)
+        }
+        if inside(i, c) == 0 {
+            __mind_sys_exit_group(35)
+        }
         s = s * 7 + i;
     }
     return s;
@@ -19,9 +35,17 @@ fn run(n: i64, a: i64, b: i64, c: i64) -> i64 {
 fn main() -> i64 {
     let k = arg();
     print(run(40, 0, 42, 78), "\n");
-    if k == 1 { print(run(40, 1, 42, 78), "\n"); }
-    if k == 2 { print(run(40, 0, 41, 78), "\n"); }
-    if k == 3 { print(run(40, 0, 42, 77), "\n"); }
-    if k == 4 { print(run(40, 0, 41, 77), "\n"); }
+    if k == 1 {
+        print(run(40, 1, 42, 78), "\n");
+    }
+    if k == 2 {
+        print(run(40, 0, 41, 78), "\n");
+    }
+    if k == 3 {
+        print(run(40, 0, 42, 77), "\n");
+    }
+    if k == 4 {
+        print(run(40, 0, 41, 77), "\n");
+    }
     return 0;
 }
