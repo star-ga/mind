@@ -60,7 +60,7 @@ pub fn nbsr_bytes() -> i64 {
 
 // Hidden names (nb_loop_fill_node.mind), by number: 2 r, 3 the rows, 16 to 20 the range of the stores, 56 and up those of the loads,
 // 80 Q, 81 valid, 82 and 83 had, 84 was, 85 the word of S.
-// The function record fx: 0 text block, 1 buffer, 2 fn node, 3 fn facts, 4 the loops that fired, 5 the types of the names (nb_loop_find.mind).
+// The function record fx: 0 text block, 1 buffer, 2 fn node, 3 fn facts, 4 the loops that fired, 5 the types of the names (nb_loop_find.mind), 6 the flag `empty`.
 pub fn nbsr_q(fx: i64, off: i64) -> i64 {
     nbfn_bin(op_add(), nbfn_name(fx, 80), nbfn_int(off))
 }
@@ -240,7 +240,9 @@ pub fn nbsr_front(fx: i64, r: i64, sx: i64, at: i64, fill: i64) -> i64 {
     let _b: i64 = nbsr_put(fx, go, 264, nbfn_name(fx, 17));
     let _c: i64 = nbsr_put(fx, go, 272, at);
     let _d: i64 = nbsr_put(fx, go, 280, nbfn_name(fx, 3));
-    let _e: i64 = nbsr_put(fx, go, 288, nbsr_empty(fx, names));
+    // the places (nb_masked_copy_site.mind) set this node to 1 when something can store between two columns
+    __mind_store_i64(fx + 48, nbsr_empty(fx, names));
+    let _e: i64 = nbsr_put(fx, go, 288, __mind_load_i64(fx + 48));
     let mut i: i64 = 0;
     while i < nbfn_len(names) {
         let _h: i64 = nbfn_add(go, nbfn_set(fx, 82 + i, nbfn_at(names, i)));

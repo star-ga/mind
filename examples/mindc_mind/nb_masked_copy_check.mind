@@ -164,6 +164,10 @@ pub fn nbsk_name(cx: i64, kx: i64, leaf: i64, fill: i64, c: i64, go: i64, real: 
     if nbfc_untouched(buf, nbfv_at(kx, 4), leaf) == 1 {
         return 1;
     }
+    // a table that is empty for each column asks for no value of the last one
+    if nbfv_at(kx, 7) == 0 {
+        return 1;
+    }
     nbsk_had(cx, kx, leaf, c, go, 0)
 }
 // 1 iff the outer name of leaf is a whole number that the test c compares with had number i, and `go` keeps it there.

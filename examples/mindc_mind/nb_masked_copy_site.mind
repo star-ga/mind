@@ -56,30 +56,29 @@ pub fn nbss_quiet_list(lx: i64, sa: i64, n: i64, i: i64) -> i64 {
     nbss_quiet_list(lx, sa, n, i + 1)
 }
 
-// The first statement from i on that is not quiet, or n.
-pub fn nbss_first(lx: i64, sa: i64, n: i64, i: i64) -> i64 {
-    if i >= n {
-        return n;
-    }
-    if nbss_quiet(lx, __mind_load_i64(sa + i * 8)) == 0 {
-        return i;
-    }
-    nbss_first(lx, sa, n, i + 1)
-}
-
-// 1 iff all statements from i on are loops with the test of loop w: when w has run, they have no round left.
+// 1 iff nothing from statement i on stores behind loop w: a quiet statement, or a loop with the test of w, which has no round left.
 pub fn nbss_behind(lx: i64, w: i64, sa: i64, n: i64, i: i64) -> i64 {
     if i >= n {
         return 1;
     }
     let s: i64 = __mind_load_i64(sa + i * 8);
     if ast_kind(s) != ast_while() {
+        return nbss_quiet(lx, s) * nbss_behind(lx, w, sa, n, i + 1);
+    }
+    nbfm_same(nbfm_buf(lx), ast_child0(s), ast_child0(w)) * nbss_behind(lx, w, sa, n, i + 1)
+}
+
+// The way in is free of stores so far only when `ok` is 1. Else the table is empty for each column: the flag of the front is 1.
+pub fn nbss_keep(fx: i64, ok: i64) -> i64 {
+    if ok == 1 {
         return 0;
     }
-    if nbfm_same(nbfm_buf(lx), ast_child0(s), ast_child0(w)) == 0 {
-        return 0;
-    }
-    nbss_behind(lx, w, sa, n, i + 1)
+    let f: i64 = __mind_load_i64(fx + 48);
+    __mind_store_i64(f, ast_int_lit());
+    __mind_store_i64(f + 24, 1);
+    __mind_store_i64(f + 32, 1);
+    __mind_store_i64(f + 40, 0);
+    0
 }
 
 // ---- the way to the inner loop ----
@@ -90,11 +89,16 @@ pub fn nbss_in(fx: i64, wo: i64, s: i64, at: i64) -> i64 {
     }
     let k: i64 = ast_kind(s);
     if k == ast_if() {
-        let t: i64 = nbss_in(fx, wo, ast_child1(s), at);
-        if t != ast_child1(s) {
-            return nbl_with(s, 4, t);
+        let t: i64 = nbfl_child(s, 4, nbss_in(fx, wo, ast_child1(s), at));
+        let u: i64 = if t != s {
+            t
+        } else {
+            nbfl_child(s, 5, nbss_in(fx, wo, ast_child2(s), at))
+        };
+        if u != s {
+            let _c: i64 = nbss_keep(fx, nbfq_total(nbss_names(fx, wo), ast_child0(s), 1));
         }
-        return nbfl_child(s, 5, nbss_in(fx, wo, ast_child2(s), at));
+        return u;
     }
     if k != ast_block() {
         return s;
@@ -112,35 +116,35 @@ pub fn nbss_in(fx: i64, wo: i64, s: i64, at: i64) -> i64 {
     s
 }
 
-// Block b with the new way for its statement p, or b.
+pub fn nbss_names(fx: i64, wo: i64) -> i64 {
+    nbfm_new(__mind_load_i64(fx + 8), wo, __mind_load_i64(fx + 16), __mind_load_i64(fx + 24), 0)
+}
+
+// Block b with the new way for its statement p, or b. What stands in front of p and behind it in b is asked for stores.
 pub fn nbss_one(fx: i64, wo: i64, b: i64, p: i64, at: i64) -> i64 {
     let sa: i64 = ast_child0(b);
     let n: i64 = ast_aux(b);
     let x: i64 = __mind_load_i64(sa + p * 8);
-    let lx: i64 = nbfm_new(__mind_load_i64(fx + 8), wo, __mind_load_i64(fx + 16), __mind_load_i64(fx + 24), 0);
-    if ast_kind(x) == ast_while() {
-        if nbss_behind(lx, x, sa, n, p + 1) == 0 {
+    let lx: i64 = nbss_names(fx, wo);
+    if ast_kind(x) != ast_while() {
+        let t: i64 = nbss_in(fx, wo, x, at);
+        if t == x {
             return b;
         }
-        let front: i64 = nbsr_try(fx, wo, x);
-        if front == 0 {
-            return b;
-        }
-        __mind_store_i64(at, x);
-        let l: i64 = nbfn_list(n + 1);
-        let _a: i64 = nbkt_copy(l, sa, 0, p);
-        let _f: i64 = nbfn_add(l, front);
-        let _b: i64 = nbkt_copy(l, sa, p, n);
-        return nbl_with(nbl_with(b, 3, l + 16), 6, nbfn_len(l));
+        let _k: i64 = nbss_keep(fx, nbss_quiet_list(lx, sa, p, 0) * nbss_behind(lx, __mind_load_i64(at), sa, n, p + 1));
+        return nbkp_swap(b, p, t);
     }
-    let t: i64 = nbss_in(fx, wo, x, at);
-    if t == x {
+    let front: i64 = nbsr_try(fx, wo, x);
+    if front == 0 {
         return b;
     }
-    if nbss_behind(lx, __mind_load_i64(at), sa, n, p + 1) == 0 {
-        return b;
-    }
-    nbkp_swap(b, p, t)
+    __mind_store_i64(at, x);
+    let _q: i64 = nbss_keep(fx, nbss_quiet_list(lx, sa, p, 0) * nbss_behind(lx, x, sa, n, p + 1));
+    let l: i64 = nbfn_list(n + 1);
+    let _a: i64 = nbkt_copy(l, sa, 0, p);
+    let _f: i64 = nbfn_add(l, front);
+    let _b: i64 = nbkt_copy(l, sa, p, n);
+    nbl_with(nbl_with(b, 3, l + 16), 6, nbfn_len(l))
 }
 
 // ---- the outer loop ----
@@ -155,32 +159,37 @@ pub fn nbss_round(fx: i64, b: i64, p: i64, t: i64) -> i64 {
     nbl_with(nbl_with(b, 3, l + 16), 6, nbfn_len(l))
 }
 
-// The loop wo with the rule in one inner loop of its body, or wo. The statements in front of it store nothing, and those behind
-// it are loops with no round left.
+// The loop wo with the rule in one inner loop of its body, or wo. The entries stay for the next column only when all that can run between
+// two draws is free of stores: the test of wo, the statements of its body in front of statement p and behind it, and on the way in
+// (nbss_in, nbss_one) the statements beside it and the conditions. A way that does not come to the block leaves valid = 0.
 pub fn nbss_outer(fx: i64, wo: i64) -> i64 {
     let b: i64 = ast_child1(wo);
     if ast_kind(b) != ast_block() {
         return wo;
     }
-    let lx: i64 = nbfm_new(__mind_load_i64(fx + 8), wo, __mind_load_i64(fx + 16), __mind_load_i64(fx + 24), 0);
-    let sa: i64 = ast_child0(b);
-    let n: i64 = ast_aux(b);
-    let at: i64 = nbss_first(lx, sa, n, 0);
-    if at >= n {
-        return wo;
-    }
-    let s: i64 = __mind_load_i64(sa + at * 8);
     let cell: i64 = __mind_alloc(8);
     __mind_store_i64(cell, 0);
-    let t: i64 = nbss_in(fx, wo, s, cell);
-    if t == s {
-        return wo;
+    let mut p: i64 = 0;
+    while p < ast_aux(b) {
+        let s: i64 = __mind_load_i64(ast_child0(b) + p * 8);
+        if ast_kind(s) != ast_while() {
+            let t: i64 = nbss_in(fx, wo, s, cell);
+            if t != s {
+                return nbss_drawn(fx, wo, p, t, __mind_load_i64(cell));
+            }
+        }
+        p = p + 1;
     }
-    if nbss_behind(lx, __mind_load_i64(cell), sa, n, at + 1) == 0 {
-        return wo;
-    }
+    wo
+}
+pub fn nbss_drawn(fx: i64, wo: i64, p: i64, t: i64, w: i64) -> i64 {
+    let b: i64 = ast_child1(wo);
+    let lx: i64 = nbss_names(fx, wo);
+    let sa: i64 = ast_child0(b);
+    let calm: i64 = nbfq_total(lx, ast_child0(wo), 1) * nbss_quiet_list(lx, sa, p, 0) * nbss_behind(lx, w, sa, ast_aux(b), p + 1);
+    let _k: i64 = nbss_keep(fx, calm);
     __mind_store_i64(fx + 32, __mind_load_i64(fx + 32) + 1);
-    nbl_with(wo, 4, nbss_round(fx, b, at, t))
+    nbl_with(wo, 4, nbss_round(fx, b, p, t))
 }
 
 // Statement s with the rule in the loops below it; 1 goes to `at` when the names of a table must stand in front of it.
@@ -263,7 +272,7 @@ pub fn nbss_fn_node(buf: i64, written: i64, before: i64, flags: i64, srt: i64, o
     if (nbks_blocks(buf, body) + nbsr_bytes()) > nbfb_fn_max() {
         return written;
     }
-    let fx: i64 = __mind_alloc(48);
+    let fx: i64 = __mind_alloc(56);
     __mind_store_i64(fx, nbfn_text());
     __mind_store_i64(fx + 8, buf);
     __mind_store_i64(fx + 16, node);
