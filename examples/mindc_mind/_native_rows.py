@@ -309,9 +309,8 @@ def check_frame_block(wd) -> int:
 # rule of its folder, each other one the same, and refused_* has none. A first line `// args: ..` names the runs. The programs of
 # LOOP_OTHER only have to give equal output: numbers in an address, an assert in a callee, and a table that pays in a test build only.
 LOOP_FOLDERS = {"native_row_test": 53, "native_loop_fill": 42, "native_loop_keep": 48, "native_loop_ahead": 63, "native_masked_copy": 99}
-# The blocks of constant bytes that a rule leaves (their first bytes), and the programs that have one: no other program has it.
-LOOP_BLOCKS = {"f20f2cc0f20f58c1418b0483": ("native_loop_ahead/yes_blocks_", "native_masked_copy/yes_beside_fill"),  # nb_table_bytes.mind, reads the table
-               "56574983bb20010000007421660fefc0": ("native_masked_copy/yes_",)}  # nb_masked_copy_bytes.mind
+# The first bytes of a block that reads a table (nb_table_bytes.mind, nb_masked_copy_bytes.mind), and the programs that have it: no other one has.
+LOOP_BLOCKS = {"f20f2cc0f20f58c1418b0483": ("native_loop_ahead/yes_blocks_", "native_masked_copy/yes_beside_fill"), "56574983bb20010000007421660fefc0": ("native_masked_copy/yes_",)}
 LOOP_OTHER = ("yes_offset_", "yes_one_base", "call_assert", "no_light")
 
 
@@ -334,14 +333,13 @@ def loop_right(st, off, wd: pathlib.Path, f: pathlib.Path) -> bool:
             return False
         seen.append([(e.returncode, e.stdout) for e in runs])
         p.unlink()
-    blocks = all((bytes.fromhex(b) in images[1]) == f"{f.parent.name}/{f.name}".startswith(names) for b, names in LOOP_BLOCKS.items())
-    return seen[0] == seen[1] and blocks and (f.name.startswith(LOOP_OTHER) or (images[1] != images[2]) == f.name.startswith("yes_"))
+    return seen[0] == seen[1] and all((bytes.fromhex(b) in images[1]) == f"{f.parent.name}/{f.name}".startswith(names) for b, names in LOOP_BLOCKS.items()) and (f.name.startswith(LOOP_OTHER) or (images[1] != images[2]) == f.name.startswith("yes_"))
 
 
 def check_loops(wd) -> int:
     """Each program of LOOP_FOLDERS is right, and each planted fault of testdata/LOOPS.tsv turns its programs red."""
     fails, plants, made = 0, [[c.replace("\\n", "\n") for c in row] for row in rows_of("LOOPS")], {}
-    faults = list(dict.fromkeys(r[1] for r in plants if r[1] not in ("all", "off")))
+    faults = {r[1] for r in plants} - {"all", "off"}
     for folder, who, old, new, _ in plants:
         for name in ["on", *faults, *(f"{d} off" for d in LOOP_FOLDERS)] if who == "all" else [f"{folder} off" if who == "off" else who]:
             made.setdefault(name, []).append((old, new))
@@ -349,7 +347,7 @@ def check_loops(wd) -> int:
         made = {who: pool.submit(block_compiler, wd, f"loops {who}", *changes) for who, changes in made.items()}
         for folder, least in LOOP_FOLDERS.items():
             files, off = sorted((_DATA / folder).glob("*.mind")), made[f"{folder} off"].result()
-            for who in ["on", *(w for w in faults if any(r[:2] == [folder, w] for r in plants))]:
+            for who in ["on", *dict.fromkeys(r[1] for r in plants if r[0] == folder and r[1] in faults)]:
                 red = {n for r in plants if r[:2] == [folder, who] for n in r[4].split()}
                 runs = files if who in ("on", "1", "2") else [f for f in files if f.stem in red]
                 got = {f.stem for f, ok in zip(runs, pool.map(loop_right, *zip(*((made[who].result(), off, wd, f) for f in runs)))) if not ok}
