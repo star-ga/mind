@@ -43,6 +43,7 @@ import nb_opt_regs;
 import nb_opt_lsra_scan;
 import nb_opt_lsra_check;
 import nb_opt_level;
+import nb_opt_home;
 
 pub fn nbr_slot_cap() -> i64 {
     2048
@@ -153,6 +154,9 @@ pub fn nbr_seam(plan: i64, id: i64, code: String, kind: i64) -> i64 {
     if tag < 0 {
         return 0 - 1;
     }
+    if tag == 0 {
+        return nbh_seam(nbh_of(plan), id, code, kind);
+    }
     nbr_dtk_find(plan, tag, id, 0)
 }
 pub fn nbr_reg_of(lc: i64, id: i64) -> i64 {
@@ -234,9 +238,8 @@ pub fn nbr_note_ops(plan: i64, pos: i64, ids: i64, n: i64, i: i64) -> i64 {
     let _o: i64 = nbr_log(plan, pos, __mind_load_i64(ids + i * 8), nbr_ev_operand());
     nbr_note_ops(plan, pos, ids, n, i + 1)
 }
-// The narrow let of the lowering copies the slot of its init value to its own
-// slot (load, wrap, store) outside the seam: the record pass logs that copy as
-// a kind -5 site with the two values. Returns `code`.
+// A narrow let copies the slot of its init value to its own slot outside the seam: the
+// record pass logs that copy as a kind -5 site with the two values. Returns `code`.
 pub fn nbr_slot_copy_at(plan: i64, code: String, src: i64, dst: i64) -> String {
     if nbr_recording(plan) == 0 {
         return code;
@@ -279,21 +282,18 @@ pub fn nbr_note_call(plan: i64) -> i64 {
     __mind_store_i64(plan + 104, 1);
     0
 }
-// Call emission uses a record cell or a linear-scan plan. A Basic plan (and
-// plan 0) stays on the slot bytes, so a compile without the directive does
-// not move.
+// Call emission uses a plan of native_opt = full; a Basic plan and plan 0 keep the slots.
 pub fn nbr_call_plan(plan: i64) -> i64 {
     if plan == 0 {
         return 0;
     }
-    let tag: i64 = __mind_load_i64(plan);
-    if tag == nbr_tag_record() {
+    if __mind_load_i64(plan) < 0 {
         return plan;
     }
-    if tag == nbr_tag_plan() {
-        return plan;
+    if nbh_of(plan) == 0 {
+        return 0;
     }
-    0
+    plan
 }
 pub fn nbr_log(lc: i64, pos: i64, id: i64, kind: i64) -> i64 {
     if __mind_load_i64(lc + 80) == nbr_why_order() {

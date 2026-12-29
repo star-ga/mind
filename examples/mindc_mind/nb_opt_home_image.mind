@@ -1,0 +1,185 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Register homes of the HOME lowering, part 11: the check of the finished code. The record
+// image and the final image are read side by side. Outside of the operations every
+// instruction must be the same, byte for byte, but for the distance of a jump and the size
+// of the frame. Inside of one the final code touches only the registers and the slots that
+// the plan names for its values, and the registers that its record form touches. Every jump
+// goes to the place that its record jump names. So no emitter can write a register that
+// holds a value, and no instruction can read the old slot of one.
+// PART RULE: intrinsics and other parts only.
+
+import nb_opt_home;
+import nb_opt_home_code;
+import nb_opt_home_code2;
+import nb_opt_home_walk;
+
+// The cell: +0 final code, +8 its length, +16 final position of each record position,
+// +24 final position behind the start of each loop, +32 register of each root now,
+// +40 mask allowed, +48 next final operation, +56 instruction cell, +64 a second one,
+// +72 jumps (record target, final target, record position), +80 their count, +88 bad.
+pub fn nbhm_bad(c: i64) -> i64 {
+    __mind_store_i64(c + 88, 1);
+    0
+}
+// What stands at entry i: i itself = nothing at p, i + 1 = an entry without record code,
+// minus the index behind the end = an operation.
+pub fn nbhm_entry(hp: i64, c: i64, p: i64, q: i64, i: i64, nl: i64) -> i64 {
+    if i >= nl {
+        return i;
+    }
+    if nbhc_word(hp, i, 0) != p {
+        return i;
+    }
+    if nbhc_word(hp, i, 2) != nbh_k_begin() {
+        return i + 1;
+    }
+    let mut e: i64 = i + 1;
+    while nbhc_word(hp, e, 2) != nbh_k_end() {
+        e = e + 1;
+    }
+    0 - (e + 1)
+}
+// The units of loop k (-1, -2 as in the plan) are in registers from here on; the mask of
+// these registers goes to the cell.
+pub fn nbhm_units(hp: i64, c: i64, k: i64) -> i64 {
+    let n: i64 = __mind_load_i64(hp + 128);
+    let mut u: i64 = 0;
+    let mut m: i64 = 0;
+    while u < n {
+        let e: i64 = nbh_unit(hp, u);
+        if __mind_load_i64(e + 32) == k {
+            __mind_store_i64(__mind_load_i64(c + 32) + __mind_load_i64(e) * 8, __mind_load_i64(e + 24));
+            m = m | (1 << __mind_load_i64(e + 24));
+        }
+        u = u + 1;
+    }
+    __mind_store_i64(c + 40, m);
+    0
+}
+
+// The final operation that must start at q: its end, or q with the cell marked bad.
+pub fn nbhm_take(hp: i64, c: i64, q: i64) -> i64 {
+    let o: i64 = __mind_load_i64(c + 48);
+    if o >= __mind_load_i64(hp + 56) {
+        let _b: i64 = nbhm_bad(c);
+        return q;
+    }
+    let f: i64 = __mind_load_i64(hp + 48) + o * 16;
+    if __mind_load_i64(f) != q {
+        let _b: i64 = nbhm_bad(c);
+        return q;
+    }
+    __mind_store_i64(c + 48, o + 1);
+    __mind_load_i64(f + 8)
+}
+// An entry without record code at final position q; returns the position behind it.
+// Filling only reads slots, writing back only writes them.
+pub fn nbhm_next(hp: i64, c: i64, q: i64, i: i64) -> i64 {
+    let k: i64 = nbhc_word(hp, i, 2);
+    if k == nbh_k_pin() {
+        return q;
+    }
+    let v: i64 = nbhc_word(hp, i, 1);
+    let e: i64 = nbhm_take(hp, c, q);
+    if k == nbh_k_open() {
+        let _u: i64 = nbhm_units(hp, c, v);
+        __mind_store_i64(__mind_load_i64(c + 24) + v * 8, e);
+        return nbhm_moves(hp, c, q, e, v, 0);
+    }
+    if k == nbh_k_close() {
+        let _u: i64 = nbhm_units(hp, c, v);
+        let _m: i64 = nbhm_moves(hp, c, q, e, v, 1);
+        return nbhm_home(hp, c, v, e);
+    }
+    if k == nbh_k_enter() {
+        let _u: i64 = nbhm_units(hp, c, 0 - 2);
+        __mind_store_i64(c + 40, __mind_load_i64(c + 40) | __mind_load_i64(hp + 168));
+        return nbhm_moves(hp, c, q, e, 0 - 2, 2);
+    }
+    if k == nbh_k_leave() {
+        __mind_store_i64(c + 40, __mind_load_i64(hp + 168));
+        return nbhm_moves(hp, c, q, e, 0 - 3, 0);
+    }
+    let _b: i64 = nbhm_bad(c);
+    e
+}
+// The units of loop k are in their slots again.
+pub fn nbhm_home(hp: i64, c: i64, k: i64, e: i64) -> i64 {
+    let n: i64 = __mind_load_i64(hp + 128);
+    let mut u: i64 = 0;
+    while u < n {
+        let x: i64 = nbh_unit(hp, u);
+        if __mind_load_i64(x + 32) == k {
+            __mind_store_i64(__mind_load_i64(c + 32) + __mind_load_i64(x) * 8, 0 - 1);
+        }
+        u = u + 1;
+    }
+    e
+}
+// Final code [q, e) holds only moves between the registers of the mask and the slots of the
+// units of loop k or the save slots. `wr` 0 = slots are read, 1 = written, 2 = both.
+pub fn nbhm_moves(hp: i64, c: i64, q: i64, e: i64, k: i64, wr: i64) -> i64 {
+    let ic: i64 = __mind_load_i64(c + 56);
+    let mut x: i64 = q;
+    while x < e {
+        let len: i64 = nbhd_at(__mind_load_i64(c), __mind_load_i64(c + 8), x, ic);
+        let d: i64 = __mind_load_i64(ic + 16);
+        if nbhm_move_ok(hp, c, len, d, k, wr, ic) == 0 {
+            let _b: i64 = nbhm_bad(c);
+            return e;
+        }
+        x = x + len;
+    }
+    e
+}
+pub fn nbhm_move_ok(hp: i64, c: i64, len: i64, d: i64, k: i64, wr: i64, ic: i64) -> i64 {
+    if len == 0 {
+        return 0;
+    }
+    if d == 0 {
+        return 0;
+    }
+    if __mind_load_i64(ic + 32) != 0 {
+        return 0;
+    }
+    let t: i64 = __mind_load_i64(ic + 8);
+    if t == 0 {
+        return 0;
+    }
+    if (t & __mind_load_i64(c + 40)) != t {
+        return 0;
+    }
+    if wr != 2 {
+        if __mind_load_i64(ic + 24) != wr {
+            return 0;
+        }
+    }
+    let id: i64 = (0 - d) / 8 - 1;
+    let ns: i64 = __mind_load_i64(hp + 16);
+    if id >= ns {
+        // A save slot, behind all values.
+        if k > 0 - 2 {
+            return 0;
+        }
+        if id < ns + 5 {
+            return 1;
+        }
+        return 0;
+    }
+    nbhm_is_unit(hp, id, k, 0)
+}
+pub fn nbhm_is_unit(hp: i64, id: i64, k: i64, u: i64) -> i64 {
+    if u >= __mind_load_i64(hp + 128) {
+        return 0;
+    }
+    let e: i64 = nbh_unit(hp, u);
+    if __mind_load_i64(e + 32) == k {
+        if __mind_load_i64(e) == id {
+            return 1;
+        }
+    }
+    nbhm_is_unit(hp, id, k, u + 1)
+}

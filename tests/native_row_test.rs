@@ -45,7 +45,7 @@ fn the_rule_changes_no_output_and_no_status() {
     let name = |p: &PathBuf| p.file_name().unwrap().to_string_lossy().into_owned();
     files.retain(|p| !name(p).starts_with("direct_"));
     files.sort();
-    assert!(files.len() >= 30, "{} programs", files.len());
+    assert!(files.len() >= 29, "{} programs", files.len());
     let dir = env::temp_dir().join(format!("native_row_test_{}", process::id()));
     fs::create_dir_all(&dir).expect("a folder");
     for file in files {

@@ -15,12 +15,19 @@ import nb_region_tables;
 
 // A native let cell: the 16 words +0..+120 (see nb_lower_fn_ctx), the memo
 // word +128, 0 until the first query, and the allocator class word +136
-// (nb_alloc_select.mind), 0 unless a production route stores it.
+// (nb_alloc_select.mind), 0 unless a production route stores it. +152 and +160 are
+// the question and the answer of a condition (nb_cond_jump.mind). The body whose array
+// literals have no mark yet is +168 (nb_frame_array.mind), the words of the frame blocks so
+// far +176 (nbfb_sum).
 pub fn nbwm_cell() -> i64 {
-    let c: i64 = __mind_alloc(152);
+    let c: i64 = __mind_alloc(184);
     __mind_store_i64(c + 128, 0);
     __mind_store_i64(c + 136, 0);
     __mind_store_i64(c + 144, 0);
+    __mind_store_i64(c + 152, 0);
+    __mind_store_i64(c + 160, 0);
+    __mind_store_i64(c + 168, 0);
+    __mind_store_i64(c + 176, 0);
     c
 }
 
@@ -348,9 +355,10 @@ pub fn nbwm_cnew(w: i64, key: i64) -> i64 {
     nbwm_set(__mind_load_i64(w), __mind_load_i64(w + 8), key, rec)
 }
 
-// SSA jump table of fn source [lo, lo + span): 512 records, or 400 + 2 per `>`
-// byte when that is more. The router keeps a fn on the SSA path only when its
-// jump estimate is <= 400 (hm_over_ssa_caps), and that estimate does not see
+// SSA jump table of fn source [lo, lo + span): 600 records and 2 per `>` byte.
+// The router keeps a fn on the SSA path only when its jump estimate is <= 400
+// (hm_over_ssa_caps). That estimate counts 2 for an `if`, which takes 3 when its
+// condition is `==` on f64 (nbcj_jump), so 600 hold them. It does not see
 // match arms: each int-literal or enum arm desugars at parse time to an if with
 // a je and a jmp record. The parser takes an arm by tokens (tk_eq then tk_gt,
 // mt_pat_arrow_ok), so `= >` is an arm too: a count of adjacent `=>` bytes
@@ -359,11 +367,7 @@ pub fn nbwm_cnew(w: i64, key: i64) -> i64 {
 // arms for every spelling the lexer takes. Only the table size changes, never
 // an emitted byte, and a push past the table is refused (nbt_jump_table.mind).
 pub fn nbwm_jcap(buf: i64, lo: i64, span: i64) -> i64 {
-    let need: i64 = 400 + 2 * nbwm_gts(buf, lo, lo + span);
-    if need > 512 {
-        return need;
-    }
-    512
+    600 + 2 * nbwm_gts(buf, lo, lo + span)
 }
 
 // The `>` bytes in [a, b). Halves the range, so the stack depth is

@@ -1,0 +1,42 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// `x as i64` of an f64: cut toward zero, a NaN gives 0, and a value outside the range of an
+// i64 gives the nearest limit. The processor gives 0x8000000000000000 for each value that has
+// no i64 and for -2^63 itself. That one result goes to the repair (nbfi_repair), and every
+// other one is finished after the first instruction.
+// PART RULE: intrinsics and other parts only.
+
+import std.string;
+import nb_emit_core;
+
+// rax = the f64 in the slot at `x` as an i64.
+pub fn nbfi_trunc_sat(code: String, x: i64) -> String {
+    nbfi_repair(nbfi_trunc(code, x), x)
+}
+
+// cvttsd2si rax,[rbp+x] = F2 48 0F 2C 85 <disp32>. Right for each x that has an i64.
+pub fn nbfi_trunc(code: String, x: i64) -> String {
+    nb_i32le_signed(nb_le(code, 571969849586, 5), x)
+}
+
+// cmp rax,1 overflows for 0x8000000000000000 only:
+//    0  cmp rax,1            = 48 83 F8 01
+//    4  jno end              = 71 24
+//    6  movsd xmm1,[rbp+x]   = F2 0F 10 8D <disp32>
+//   14  xor eax,eax          = 31 C0
+//   16  ucomisd xmm1,xmm1    = 66 0F 2E C9
+//   20  jp end               = 7A 14
+//   22  movabs rax,MAX       = 48 B8 FF FF FF FF FF FF FF 7F
+//   32  movmskpd ecx,xmm1    = 66 0F 50 C9
+//   36  and ecx,1            = 83 E1 01
+//   39  add rax,rcx          = 48 01 C8 ; MAX + 1 is the lowest i64
+//   42  end:
+pub fn nbfi_repair(code: String, x: i64) -> String {
+    let c1: String = nb_le(code, 40067782968136, 6);
+    let c2: String = nb_i32le_signed(nb_le(c1, 2366640114, 4), x);
+    let c3: String = nb_le(c2, 1475713027581329457, 8);
+    let c4: String = nb_le(nb_le(c3, 47176, 2), 9223372036854775807, 8);
+    nb_le(nb_le(c4, 529431111143270, 7), 13107528, 3)
+}

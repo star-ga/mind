@@ -1,0 +1,320 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Register homes of the HOME lowering, part 2: the opcode tables of the code reader
+// (nb_opt_home_code.mind) and its entry nbhd_at. An opcode that no arm names is refused.
+// PART RULE: intrinsics and other parts only.
+
+import nb_opt_home_code;
+
+// Decode the instruction at code[p] into `ic`; returns its length, or 0 (refused). `n` is
+// the length of the code. A jump target is an offset in the code.
+pub fn nbhd_at(code: i64, n: i64, p: i64, ic: i64) -> i64 {
+    let _c: i64 = nbhd_clear(ic);
+    if nbhd_exit(code, n, p) == 1 {
+        let _f: i64 = nbhd_flow(ic, nbhd_stop(), 0);
+        __mind_store_i64(ic, 12);
+        return 12;
+    }
+    let b0: i64 = __mind_load_i8(code + p) & 255;
+    let pfx: i64 = nbhd_is_pfx(b0);
+    __mind_store_i64(ic + 48, b0 * pfx);
+    let b1: i64 = __mind_load_i8(code + p + pfx) & 255;
+    let has: i64 = nbhd_is_rex(b1);
+    __mind_store_i64(ic + 56, b1 * has);
+    let q: i64 = p + pfx + has;
+    let op: i64 = __mind_load_i8(code + q) & 255;
+    let end: i64 = if op == 15 {
+        nbhd_two(code, q + 2, __mind_load_i8(code + q + 1) & 255, ic)
+    } else {
+        nbhd_one(code, q + 1, op, ic)
+    };
+    if end == 0 {
+        return 0;
+    }
+    if end > n {
+        return 0;
+    }
+    __mind_store_i64(ic + 40, __mind_load_i64(ic + 40) + end);
+    __mind_store_i64(ic, end - p);
+    end - p
+}
+pub fn nbhd_clear(ic: i64) -> i64 {
+    __mind_store_i64(ic, 0);
+    __mind_store_i64(ic + 8, 0);
+    __mind_store_i64(ic + 16, 0);
+    __mind_store_i64(ic + 24, 0);
+    __mind_store_i64(ic + 32, 0);
+    __mind_store_i64(ic + 40, 0);
+    0
+}
+pub fn nbhd_is_rex(b: i64) -> i64 {
+    if (b >> 4) == 4 {
+        return 1;
+    }
+    0
+}
+
+// One-byte opcodes. q = the byte behind the opcode.
+pub fn nbhd_one(code: i64, q: i64, op: i64, ic: i64) -> i64 {
+    let rex: i64 = __mind_load_i64(ic + 56);
+    if __mind_load_i64(ic + 48) == 102 {
+        // The prefix 66 makes a 4-byte immediate shorter: only a plain move may carry it.
+        if (op & 253) != 137 {
+            return 0;
+        }
+    }
+    if op < 64 {
+        return nbhd_alu(code, q, op, ic);
+    }
+    if op >= 80 {
+        if op < 96 {
+            // push r, pop r
+            let _t: i64 = nbhd_touch(ic, nbhd_gp((op & 7) + (rex & 1) * 8));
+            return q;
+        }
+    }
+    if op == 99 {
+        return nbhd_modrm(code, q, 1, 1, 0, ic);
+    }
+    if op >= 112 {
+        if op < 128 {
+            let _j: i64 = nbhd_flow(ic, nbhd_jcc(), nbhd_i8(code + q));
+            return q + 1;
+        }
+    }
+    if op >= 176 {
+        if op < 184 {
+            let _b: i64 = nbhd_touch(ic, nbhd_byte((op & 7) + (rex & 1) * 8, rex));
+            return q + 1;
+        }
+        if op < 192 {
+            let _m: i64 = nbhd_touch(ic, nbhd_gp((op & 7) + (rex & 1) * 8));
+            if (rex & 8) != 0 {
+                return q + 8;
+            }
+            return q + 4;
+        }
+    }
+    nbhd_one_rest(code, q, op, ic)
+}
+pub fn nbhd_one_rest(code: i64, q: i64, op: i64, ic: i64) -> i64 {
+    if op == 105 {
+        return nbhd_imm(nbhd_modrm(code, q, 1, 1, 0, ic), 4);
+    }
+    if op == 107 {
+        return nbhd_imm(nbhd_modrm(code, q, 1, 1, 0, ic), 1);
+    }
+    if op == 128 {
+        return nbhd_imm(nbhd_modrm(code, q, 0, 3, 0, ic), 1);
+    }
+    if op == 129 {
+        return nbhd_imm(nbhd_modrm(code, q, 0, 1, 0, ic), 4);
+    }
+    if op == 131 {
+        return nbhd_imm(nbhd_modrm(code, q, 0, 1, 0, ic), 1);
+    }
+    if op == 132 {
+        return nbhd_modrm(code, q, 3, 3, 0, ic);
+    }
+    if op == 133 {
+        return nbhd_modrm(code, q, 1, 1, 0, ic);
+    }
+    if op == 136 {
+        return nbhd_modrm(code, q, 3, 3, 1, ic);
+    }
+    if op == 137 {
+        return nbhd_modrm(code, q, 1, 1, 1, ic);
+    }
+    if op == 138 {
+        return nbhd_modrm(code, q, 3, 3, 0, ic);
+    }
+    if op == 139 {
+        return nbhd_modrm(code, q, 1, 1, 0, ic);
+    }
+    if op == 141 {
+        // lea: the address of a frame slot must not leave the instruction.
+        let e: i64 = nbhd_modrm(code, q, 1, 1, 0, ic);
+        if __mind_load_i64(ic + 16) != 0 {
+            return 0;
+        }
+        return e;
+    }
+    if op == 144 {
+        return q;
+    }
+    if op == 153 {
+        return q;
+    }
+    if op == 195 {
+        let _s: i64 = nbhd_flow(ic, nbhd_stop(), 0);
+        return q;
+    }
+    if op == 198 {
+        return nbhd_imm(nbhd_modrm(code, q, 0, 3, 1, ic), 1);
+    }
+    if op == 199 {
+        return nbhd_imm(nbhd_modrm(code, q, 0, 1, 1, ic), 4);
+    }
+    nbhd_one_last(code, q, op, ic)
+}
+pub fn nbhd_one_last(code: i64, q: i64, op: i64, ic: i64) -> i64 {
+    if op == 193 {
+        return nbhd_imm(nbhd_modrm(code, q, 0, 1, 0, ic), 1);
+    }
+    if op == 209 {
+        return nbhd_modrm(code, q, 0, 1, 0, ic);
+    }
+    if op == 211 {
+        return nbhd_modrm(code, q, 0, 1, 0, ic);
+    }
+    if op == 232 {
+        let _c: i64 = nbhd_flow(ic, nbhd_call(), 0);
+        let _l: i64 = nbhd_touch(ic, nbhd_lost());
+        return q + 4;
+    }
+    if op == 233 {
+        let _j: i64 = nbhd_flow(ic, nbhd_jmp(), nbhd_i32(code + q));
+        return q + 4;
+    }
+    if op == 235 {
+        let _k: i64 = nbhd_flow(ic, nbhd_jmp(), nbhd_i8(code + q));
+        return q + 1;
+    }
+    if op == 247 {
+        // /0 test has an immediate; /2 not, /3 neg, /4 to /7 mul, imul, div, idiv have none.
+        let e: i64 = nbhd_modrm(code, q, 0, 1, 0, ic);
+        if ((__mind_load_i8(code + q) >> 3) & 7) < 2 {
+            return nbhd_imm(e, 4);
+        }
+        return e;
+    }
+    if op == 255 {
+        // /0 inc, /1 dec; an indirect call or jump and push of memory are refused.
+        if ((__mind_load_i8(code + q) >> 3) & 7) < 2 {
+            return nbhd_modrm(code, q, 0, 1, 0, ic);
+        }
+    }
+    0
+}
+// 00..3F: add, or, adc, sbb, and, sub, xor, cmp in their six forms.
+pub fn nbhd_alu(code: i64, q: i64, op: i64, ic: i64) -> i64 {
+    let form: i64 = op & 7;
+    if form == 0 {
+        return nbhd_modrm(code, q, 3, 3, 0, ic);
+    }
+    if form == 1 {
+        return nbhd_modrm(code, q, 1, 1, 0, ic);
+    }
+    if form == 2 {
+        return nbhd_modrm(code, q, 3, 3, 0, ic);
+    }
+    if form == 3 {
+        return nbhd_modrm(code, q, 1, 1, 0, ic);
+    }
+    if form == 4 {
+        return q + 1;
+    }
+    if form == 5 {
+        return q + 4;
+    }
+    0
+}
+
+// Two-byte opcodes 0F xx. q = the byte behind the opcode.
+pub fn nbhd_two(code: i64, q: i64, op: i64, ic: i64) -> i64 {
+    if op == 5 {
+        let _s: i64 = nbhd_flow(ic, nbhd_sys(), 0);
+        let _l: i64 = nbhd_touch(ic, nbhd_lost());
+        return q;
+    }
+    if op == 11 {
+        let _u: i64 = nbhd_flow(ic, nbhd_stop(), 0);
+        return q;
+    }
+    if (op & 240) == 64 {
+        return nbhd_modrm(code, q, 1, 1, 0, ic);
+    }
+    if (op & 240) == 128 {
+        let _j: i64 = nbhd_flow(ic, nbhd_jcc(), nbhd_i32(code + q));
+        return q + 4;
+    }
+    if (op & 240) == 144 {
+        return nbhd_modrm(code, q, 0, 3, 1, ic);
+    }
+    if op == 175 {
+        return nbhd_modrm(code, q, 1, 1, 0, ic);
+    }
+    if op == 182 {
+        return nbhd_modrm(code, q, 1, 3, 0, ic);
+    }
+    if op == 183 {
+        return nbhd_modrm(code, q, 1, 1, 0, ic);
+    }
+    if op == 186 {
+        return nbhd_imm(nbhd_modrm(code, q, 0, 1, 0, ic), 1);
+    }
+    if op == 190 {
+        return nbhd_modrm(code, q, 1, 3, 0, ic);
+    }
+    if op == 191 {
+        return nbhd_modrm(code, q, 1, 1, 0, ic);
+    }
+    nbhd_sse(code, q, op, ic)
+}
+pub fn nbhd_sse(code: i64, q: i64, op: i64, ic: i64) -> i64 {
+    if op == 16 {
+        return nbhd_modrm(code, q, 2, 2, 0, ic);
+    }
+    if op == 17 {
+        return nbhd_modrm(code, q, 2, 2, 1, ic);
+    }
+    if op == 40 {
+        return nbhd_modrm(code, q, 2, 2, 0, ic);
+    }
+    if op == 42 {
+        return nbhd_modrm(code, q, 2, 1, 0, ic);
+    }
+    if op == 44 {
+        return nbhd_modrm(code, q, 1, 2, 0, ic);
+    }
+    if op == 46 {
+        return nbhd_modrm(code, q, 2, 2, 0, ic);
+    }
+    if op == 80 {
+        // movmskpd r32, xmm
+        return nbhd_modrm(code, q, 1, 2, 0, ic);
+    }
+    if op == 81 {
+        return nbhd_modrm(code, q, 2, 2, 0, ic);
+    }
+    if op == 87 {
+        return nbhd_modrm(code, q, 2, 2, 0, ic);
+    }
+    if op >= 88 {
+        if op <= 94 {
+            if op != 91 {
+                return nbhd_modrm(code, q, 2, 2, 0, ic);
+            }
+        }
+    }
+    if op == 110 {
+        return nbhd_modrm(code, q, 2, 1, 0, ic);
+    }
+    if op == 239 {
+        // pxor xmm, xmm
+        return nbhd_modrm(code, q, 2, 2, 0, ic);
+    }
+    if op == 126 {
+        // 66 0F 7E moves an xmm register to a general one; F3 0F 7E is another instruction.
+        if __mind_load_i64(ic + 48) == 102 {
+            return nbhd_modrm(code, q, 2, 1, 1, ic);
+        }
+        return 0;
+    }
+    if op == 194 {
+        return nbhd_imm(nbhd_modrm(code, q, 2, 2, 0, ic), 1);
+    }
+    0
+}

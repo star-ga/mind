@@ -87,7 +87,10 @@ pub fn nbn_ends_word(buf: i64, at: i64, hi: i64) -> i64 {
 //   48 85 C0 test rax,rax ; 78 07 js +7 ; F2 48 0F 2A C0 cvtsi2sd xmm0,rax ; EB 15 jmp +21
 //   48 89 C1 mov rcx,rax ; 48 D1 E9 shr rcx,1 ; 83 E0 01 and eax,1 ; 48 09 C1 or rcx,rax
 //   F2 48 0F 2A C1 cvtsi2sd xmm0,rcx ; F2 0F 58 C0 addsd xmm0,xmm0
-pub fn nbn_from_int(code: String, disp: i64, unsigned: i64) -> String {
+// 66 0F EF C0 pxor xmm0,xmm0 comes first: cvtsi2sd keeps the high half of xmm0, so without
+// it the processor waits for the last value of xmm0, which a loop turns into one long chain.
+pub fn nbn_from_int(code0: String, disp: i64, unsigned: i64) -> String {
+    let code: String = nb_le(code0, 3236892518, 4);
     if unsigned == 0 {
         // F2 48 0F 2A 85 <disp32>: cvtsi2sd xmm0, qword [rbp + disp32], a signed i64
         return nb_i32le_signed(nb_le(code, 571936295154, 5), disp);

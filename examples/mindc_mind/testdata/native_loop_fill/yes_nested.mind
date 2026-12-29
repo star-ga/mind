@@ -1,0 +1,37 @@
+// FIRES in the inner loop of a branch of a loop. Each round of the outer loops has other values, and the bits start at 0.
+fn sum(at: i64, n: i64) -> i64 {
+    let mut s = 1469598103934665603;
+    for i in 0..n { s = (s ^ (__mind_load_i8(at + i) & 255)) * 1099511628211; }
+    return s;
+}
+fn table(n: i64) -> i64 {
+    let t = __mind_alloc(n);
+    for i in 0..n { __mind_store_i8(t + i, (i * 73 + i / 192 * 149) % 251); }
+    return t;
+}
+fn run(out: i64, h: i64, w: i64, t: i64) {
+    let mut row = out;
+    for y in 0..h {
+        let gain = y * 3 + 1;
+        if y % 4 != 1 {
+            let mut pos = y * 17;
+            for x in 0..w {
+                let i = pos % 32 * 128;
+                let j = x * 8;
+                let r = __mind_load_i32(t + i + 4) * gain;
+                let g = __mind_load_i8(t + i) - gain;
+                pos = pos + 3 - (x & 1);
+                __mind_store_i64(row + j, r + g);
+            }
+        } else {
+            for x in 0..w { __mind_store_i64(row + x * 8, y); }
+        }
+        row = row + w * 8;
+    }
+}
+fn main() -> i64 {
+    let t = table(13000); let out = __mind_alloc(4000);
+    run(out, 9, 50, t);
+    print(sum(out, 4000), "\n");
+    return 0;
+}

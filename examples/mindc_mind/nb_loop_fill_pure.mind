@@ -1,0 +1,270 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The front and the members of S for the second reading of the loop fill rule
+// (nb_loop_fill_check.mind, points 1 and 3): the names that the test may use, and the
+// statements that the table may skip.
+// PART RULE: intrinsics and other parts only.
+
+import nb_loop_fill_node;
+import nb_loop_fill_proof;
+import nb_loop_fill_ranges;
+import nb_opt_licm_scan;
+
+pub fn nbfc_stmt(block: i64, i: i64) -> i64 {
+    if i < 0 {
+        return 0;
+    }
+    if i >= nblc_f(block, 6) {
+        return 0;
+    }
+    __mind_load_i64(nblc_f(block, 3) + i * 8)
+}
+
+pub fn nbfc_is(node: i64, kind: i64) -> i64 {
+    if node == 0 {
+        return 0;
+    }
+    if nblc_f(node, 0) == kind {
+        return 1;
+    }
+    0
+}
+
+// The number of the hidden name that the `let` or assignment s binds, or -1.
+pub fn nbfc_sets(buf: i64, s: i64, kind: i64) -> i64 {
+    if nbfc_is(s, kind) == 0 {
+        return 0 - 1;
+    }
+    nbfv_hidden(buf, nblc_f(s, 3))
+}
+
+// ---- 1. the front ----
+// 1 iff c holds `C < B` and `B - C < 2^31`, and the rows n are `B - C`. So n is 1 or more, and
+// its value does not wrap.
+pub fn nbfc_front_ok(vx: i64, c: i64, bnd: i64) -> i64 {
+    let buf: i64 = nbfv_at(vx, 1);
+    let ctr: i64 = nbfv_at(vx, 6);
+    let n: i64 = nbfn_bin(2, bnd, ctr);
+    if nbfp_eq(buf, nbfv_value(vx, 3), n) == 0 {
+        return 0;
+    }
+    if nbfv_holds(buf, c, nbfn_bin(5, ctr, bnd)) == 0 {
+        return 0;
+    }
+    if nbfv_holds(buf, c, nbfn_bin(5, n, nbfn_int(2147483648))) == 0 {
+        return 0;
+    }
+    1
+}
+
+// 1 iff each name of node is a hidden one, the counter, or one that loop w leaves alone.
+pub fn nbfc_fixed(buf: i64, w: i64, ctr: i64, node: i64) -> i64 {
+    if node == 0 {
+        return 1;
+    }
+    let k: i64 = nblc_f(node, 0);
+    if k == 2 {
+        if nbfv_hidden(buf, node) >= 0 {
+            return 1;
+        }
+        if nblc_hits(buf, node, nblc_f(ctr, 1), nblc_f(ctr, 2)) == 1 {
+            return 1;
+        }
+        return nbfc_untouched(buf, w, node);
+    }
+    if k == 1 {
+        return 1;
+    }
+    if k == 3 {
+        return nbfc_fixed(buf, w, ctr, nblc_f(node, 3)) * nbfc_fixed(buf, w, ctr, nblc_f(node, 4));
+    }
+    if k == 16 {
+        return nbfc_fixed(buf, w, ctr, nblc_f(node, 3)) * nbfc_fixed(buf, w, ctr, nbfc_stmt(nblc_f(node, 4), 0)) * nbfc_fixed(buf, w, ctr, nbfc_stmt(nblc_f(node, 5), 0));
+    }
+    0
+}
+
+pub fn nbfc_untouched(buf: i64, w: i64, leaf: i64) -> i64 {
+    let lo: i64 = nblc_f(leaf, 1);
+    let hi: i64 = nblc_f(leaf, 2);
+    if nblc_scan(buf, w, 1, lo, hi) + nblc_scan(buf, w, 2, lo, hi) == 0 {
+        return 1;
+    }
+    0
+}
+
+// The `let`s of the test: hidden names, each once, over fixed names, with no memory.
+pub fn nbfc_lets_ok(vx: i64, i: i64) -> i64 {
+    let l: i64 = nbfv_at(vx, 3);
+    if i >= nbfn_len(l) {
+        return 1;
+    }
+    let buf: i64 = nbfv_at(vx, 1);
+    let s: i64 = nbfn_at(l, i);
+    let id: i64 = nbfc_sets(buf, s, 6);
+    if id < 3 {
+        return 0;
+    }
+    if nbfp_same_word(nbfv_value(vx, id), nblc_f(s, 5)) == 0 {
+        return 0;
+    }
+    if nbfc_fixed(buf, nbfv_at(vx, 2), nbfv_at(vx, 6), nblc_f(s, 5)) == 0 {
+        return 0;
+    }
+    nbfc_lets_ok(vx, i + 1)
+}
+
+// ---- 3. what S and the skipped statements may be ----
+// 1 iff e has no effect and cannot end the program; each name of it is good: `names` = 0 any
+// name, 1 only k, a name that an S statement in front of number `at` binds, or a fixed one.
+pub fn nbfc_pure(vx: i64, sl: i64, at: i64, e: i64, names: i64, loads: i64) -> i64 {
+    if e == 0 {
+        return 0;
+    }
+    let buf: i64 = nbfv_at(vx, 1);
+    let k: i64 = nblc_f(e, 0);
+    if (k - 1) * (k - 24) == 0 {
+        return 1;
+    }
+    if k == 2 {
+        if names == 0 {
+            return 1;
+        }
+        return nbfc_name_ok(vx, sl, at, e);
+    }
+    if (k - 12) * (k - 14) * (k - 15) * (k - 25) == 0 {
+        return nbfc_pure(vx, sl, at, nblc_f(e, 3), names, loads);
+    }
+    if k == 3 {
+        let op: i64 = nblc_f(e, 6);
+        if (op - 4) * (op - 16) == 0 {
+            if nbfc_divides(buf, e) == 0 {
+                return 0;
+            }
+        }
+        return nbfc_pure(vx, sl, at, nblc_f(e, 3), names, loads) * nbfc_pure(vx, sl, at, nblc_f(e, 4), names, loads);
+    }
+    if k == 16 {
+        if nblc_f(e, 5) == 0 {
+            return 0;
+        }
+        let arms: i64 = nbfc_pure(vx, sl, at, nbfc_only(nblc_f(e, 4)), names, loads) * nbfc_pure(vx, sl, at, nbfc_only(nblc_f(e, 5)), names, loads);
+        return arms * nbfc_pure(vx, sl, at, nblc_f(e, 3), names, loads);
+    }
+    if k != 4 {
+        return 0;
+    }
+    let c: i64 = nbfn_call_class(buf, e);
+    if (c - 33) * (c - 34) != 0 {
+        if c < 1 {
+            return 0;
+        }
+        if c > 8 * loads {
+            return 0;
+        }
+    }
+    nbfc_pure(vx, sl, at, nbfn_arg(e, 0), names, loads)
+}
+
+pub fn nbfc_only(b: i64) -> i64 {
+    if nbfc_is(b, 10) == 0 {
+        return 0;
+    }
+    if nblc_f(b, 6) != 1 {
+        return 0;
+    }
+    nbfc_stmt(b, 0)
+}
+
+// `/` and `%` by a literal above 0, or a side that is an f64 by its text.
+pub fn nbfc_divides(buf: i64, e: i64) -> i64 {
+    let r: i64 = nbfp_skip(nblc_f(e, 4));
+    if nblc_f(r, 0) == 1 {
+        if nbfn_lit(buf, r) > 0 {
+            return 1;
+        }
+        return 0;
+    }
+    nbfc_float(nblc_f(e, 3)) | nbfc_float(r)
+}
+
+pub fn nbfc_float(x: i64) -> i64 {
+    let e: i64 = nbfp_skip(x);
+    let k: i64 = nblc_f(e, 0);
+    if k == 24 {
+        return 1;
+    }
+    if k == 14 {
+        return nbfc_float(nblc_f(e, 3));
+    }
+    if k == 25 {
+        if nblc_f(e, 6) == 1064 {
+            return 1;
+        }
+        return 0;
+    }
+    if k != 3 {
+        return 0;
+    }
+    if nblc_f(e, 6) > 4 {
+        return 0;
+    }
+    nbfc_float(nblc_f(e, 3)) | nbfc_float(nblc_f(e, 4))
+}
+
+pub fn nbfc_name_ok(vx: i64, sl: i64, at: i64, leaf: i64) -> i64 {
+    let buf: i64 = nbfv_at(vx, 1);
+    let h: i64 = nbfv_hidden(buf, leaf);
+    if h >= 0 {
+        return nbfp_same_word(h, 2);
+    }
+    let lo: i64 = nblc_f(leaf, 1);
+    let hi: i64 = nblc_f(leaf, 2);
+    let w: i64 = nbfv_at(vx, 2);
+    if nblc_list(buf, sl + 16, at, 8, 0, 2, lo, hi) == 1 {
+        if nblc_scan(buf, w, 2, lo, hi) == 1 {
+            if nblc_scan(buf, w, 1, lo, hi) == 0 {
+                return 1;
+            }
+        }
+        return 0;
+    }
+    nbfc_untouched(buf, w, leaf)
+}
+
+// 1 iff statement `at` of S is a pure `let`, or `if c { END(literal) }` with a pure c.
+pub fn nbfc_member_ok(vx: i64, sl: i64, at: i64) -> i64 {
+    let s: i64 = nbfn_at(sl, at);
+    if nbfc_is(s, 6) == 1 {
+        if nbfv_hidden(nbfv_at(vx, 1), nblc_f(s, 3)) >= 0 {
+            return 0;
+        }
+        return nbfc_pure(vx, sl, at, nblc_f(s, 5), 1, 1);
+    }
+    if nbfc_is(s, 16) == 0 {
+        return 0;
+    }
+    if nblc_f(s, 5) != 0 {
+        return 0;
+    }
+    let c: i64 = nbfc_only(nblc_f(s, 4));
+    if nbfc_is(c, 4) == 0 {
+        return 0;
+    }
+    if nbfn_call_class(nbfv_at(vx, 1), c) != 32 {
+        return 0;
+    }
+    nbfc_is(nbfn_arg(c, 0), 1) * nbfc_pure(vx, sl, at, nblc_f(s, 3), 1, 1)
+}
+
+pub fn nbfc_members_ok(vx: i64, sl: i64, i: i64) -> i64 {
+    if i >= nbfn_len(sl) {
+        return 1;
+    }
+    if nbfc_member_ok(vx, sl, i) == 0 {
+        return 0;
+    }
+    nbfc_members_ok(vx, sl, i + 1)
+}

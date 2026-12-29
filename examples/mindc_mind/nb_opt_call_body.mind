@@ -1,0 +1,230 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Calls put in place, beyond the leaves: the lists, the hidden names and the
+// renamed copy of a callee body. The rules are in nb_opt_call.mind, the rewrite in
+// nb_opt_call_rw.mind.
+//
+// A hidden name is the text `}N;` with N a count of the function that is lowered.
+// No identifier spells it, and no other hidden name of the function has the same
+// text. A name leaf is a span relative to the source, so the leaf of a hidden name
+// holds the distance from the source to that text. A copied `let` gets an empty
+// span (its end is its start): the loop-invariant pass names a hoisted let after
+// the end of its span and passes over an empty one.
+// PART RULE: intrinsics and other parts only.
+
+import nb_opt_licm_facts;
+import nb_opt_inline;
+import nb_opt_inline_sub;
+
+// ---- the ctx cell: words 0 to 4 as in nb_opt_inline_sub.mind (buf, the emission
+// set, its size, unknown, wrong), 5 hidden names, 6 nodes taken from callees, 7 one
+// statement cannot be split, 8 how many callees are open, 9 how many loops are open ----
+pub fn nbj_cx_new(buf: i64, ordered: i64, n_fns: i64) -> i64 {
+    let cx: i64 = __mind_alloc(80);
+    __mind_store_i64(cx, buf);
+    __mind_store_i64(cx + 8, ordered);
+    __mind_store_i64(cx + 16, n_fns);
+    __mind_store_i64(cx + 24, 0);
+    __mind_store_i64(cx + 32, 0);
+    __mind_store_i64(cx + 40, 0);
+    __mind_store_i64(cx + 48, 0);
+    __mind_store_i64(cx + 56, 0);
+    __mind_store_i64(cx + 64, 0);
+    __mind_store_i64(cx + 72, 0);
+    cx
+}
+
+// ---- a list of nodes that grows: +0 room, +8 count, +16 the slots ----
+pub fn nbj_vec() -> i64 {
+    let v: i64 = __mind_alloc(24);
+    __mind_store_i64(v, 8);
+    __mind_store_i64(v + 8, 0);
+    __mind_store_i64(v + 16, __mind_alloc(64));
+    v
+}
+pub fn nbj_vlen(v: i64) -> i64 {
+    __mind_load_i64(v + 8)
+}
+pub fn nbj_vat(v: i64, i: i64) -> i64 {
+    __mind_load_i64(__mind_load_i64(v + 16) + i * 8)
+}
+pub fn nbj_push(v: i64, x: i64) -> i64 {
+    let n: i64 = __mind_load_i64(v + 8);
+    if n >= __mind_load_i64(v) {
+        let _g: i64 = nbj_grow(v, n);
+    }
+    __mind_store_i64(__mind_load_i64(v + 16) + n * 8, x);
+    __mind_store_i64(v + 8, n + 1);
+    0
+}
+pub fn nbj_grow(v: i64, n: i64) -> i64 {
+    let d: i64 = __mind_alloc(n * 16);
+    let _c: i64 = nbj_move(__mind_load_i64(v + 16), d, n);
+    __mind_store_i64(v + 16, d);
+    __mind_store_i64(v, n * 2);
+    0
+}
+pub fn nbj_move(src: i64, dst: i64, n: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < n {
+        __mind_store_i64(dst + i * 8, __mind_load_i64(src + i * 8));
+        i = i + 1;
+    }
+    0
+}
+pub fn nbj_append(v: i64, w: i64, i: i64) -> i64 {
+    if i >= nbj_vlen(w) {
+        return 0;
+    }
+    let _p: i64 = nbj_push(v, nbj_vat(w, i));
+    nbj_append(v, w, i + 1)
+}
+
+// Block b with the statements of v.
+pub fn nbj_blk_of(b: i64, v: i64) -> i64 {
+    nbl_with(nbl_with(b, 3, __mind_load_i64(v + 16)), 6, nbj_vlen(v))
+}
+
+// ---- hidden names ----
+pub fn nbj_digits(at: i64, n: i64) -> i64 {
+    if n < 10 {
+        __mind_store_i8(at, 48 + n);
+        return at + 1;
+    }
+    let p: i64 = nbj_digits(at, n / 10);
+    __mind_store_i8(p, 48 + n % 10);
+    p + 1
+}
+// A new hidden name as a name leaf; `like` gives its width code (word 7).
+pub fn nbj_hidden(cx: i64, like: i64) -> i64 {
+    let n: i64 = nbi_cx(cx, 5);
+    __mind_store_i64(cx + 40, n + 1);
+    let t: i64 = __mind_alloc(32);
+    __mind_store_i8(t, 125);
+    let e: i64 = nbj_digits(t + 1, n);
+    __mind_store_i8(e, 59);
+    let lo: i64 = t - nbi_cx(cx, 0);
+    let leaf: i64 = nbl_ident(lo, e + 1 - nbi_cx(cx, 0));
+    __mind_store_i64(leaf + 56, nbl_f(like, 7));
+    leaf
+}
+// `let NAME = init;` with an empty span at the place of init.
+pub fn nbj_let(name: i64, init: i64) -> i64 {
+    let s: i64 = nbl_with(name, 0, 6);
+    __mind_store_i64(s + 8, nbl_f(init, 1));
+    __mind_store_i64(s + 16, nbl_f(init, 1));
+    __mind_store_i64(s + 24, name);
+    __mind_store_i64(s + 32, 0);
+    __mind_store_i64(s + 40, init);
+    __mind_store_i64(s + 48, 0);
+    __mind_store_i64(s + 56, 0);
+    s
+}
+
+// ---- the names of one call: a list of pairs (name leaf of the callee, the leaf
+// that stands for it) ----
+pub fn nbj_bind(mp: i64, leaf: i64, to: i64) -> i64 {
+    let _a: i64 = nbj_push(mp, leaf);
+    nbj_push(mp, to)
+}
+pub fn nbj_meant(cx: i64, mp: i64, leaf: i64, i: i64) -> i64 {
+    if i >= nbj_vlen(mp) {
+        return 0;
+    }
+    if nbl_named(nbi_cx(cx, 0), nbj_vat(mp, i), nbl_f(leaf, 1), nbl_f(leaf, 2)) == 1 {
+        return nbj_vat(mp, i + 1);
+    }
+    nbj_meant(cx, mp, leaf, i + 2)
+}
+
+// The node for a use of a callee name: the bound name with the width code of the
+// use, a copy of the bound literal, or the bound value, which has this one use. A
+// name that is not bound marks the ctx.
+pub fn nbj_use(cx: i64, mp: i64, leaf: i64) -> i64 {
+    let to: i64 = nbj_meant(cx, mp, leaf, 0);
+    if to == 0 {
+        __mind_store_i64(cx + 24, 1);
+        return leaf;
+    }
+    if nbl_f(to, 0) != 2 {
+        return nbl_with(to, 7, nbl_f(to, 7));
+    }
+    nbl_respan(leaf, nbl_f(to, 1), nbl_f(to, 2))
+}
+
+// ---- the copy ----
+pub fn nbj_copy_kid(cx: i64, mp: i64, e: i64, k: i64) -> i64 {
+    nbl_with(e, k, nbj_copy(cx, mp, nbl_f(e, k)))
+}
+pub fn nbj_copy_list(cx: i64, mp: i64, e: i64, k: i64) -> i64 {
+    let n: i64 = nbl_f(e, 6);
+    let d: i64 = __mind_alloc(n * 8 + 8);
+    let _f: i64 = nbj_copy_from(cx, mp, nbl_f(e, k), d, n, 0);
+    nbl_with(e, k, d)
+}
+pub fn nbj_copy_from(cx: i64, mp: i64, src: i64, dst: i64, n: i64, i: i64) -> i64 {
+    if i >= n {
+        return 0;
+    }
+    __mind_store_i64(dst + i * 8, nbj_copy(cx, mp, __mind_load_i64(src + i * 8)));
+    nbj_copy_from(cx, mp, src, dst, n, i + 1)
+}
+// Node e of a callee that qualifies, copied with its names bound (0 for 0).
+pub fn nbj_copy(cx: i64, mp: i64, e: i64) -> i64 {
+    if e == 0 {
+        return 0;
+    }
+    let k: i64 = nbl_f(e, 0);
+    if k == 2 {
+        return nbj_use(cx, mp, e);
+    }
+    if k == 1 {
+        return nbl_with(e, 0, k);
+    }
+    if k == 24 {
+        return nbl_with(e, 0, k);
+    }
+    if k == 3 {
+        return nbj_copy_kid(cx, mp, nbj_copy_kid(cx, mp, e, 3), 4);
+    }
+    if k == 4 {
+        return nbj_copy_list(cx, mp, e, 4);
+    }
+    if k == 10 {
+        return nbj_copy_list(cx, mp, e, 3);
+    }
+    if k == 16 {
+        let c: i64 = nbj_copy_kid(cx, mp, e, 3);
+        return nbj_copy_kid(cx, mp, nbj_copy_kid(cx, mp, c, 4), 5);
+    }
+    if k == 21 {
+        return nbj_copy_kid(cx, mp, nbj_copy_kid(cx, mp, e, 3), 5);
+    }
+    if k == 6 {
+        return nbj_copy_let(cx, mp, e);
+    }
+    if nbj_one_kid(k) == 1 {
+        return nbj_copy_kid(cx, mp, e, 3);
+    }
+    __mind_store_i64(cx + 24, 1);
+    e
+}
+// Parentheses, a negation, a `!` and a cast.
+pub fn nbj_one_kid(k: i64) -> i64 {
+    if k == 12 {
+        return 1;
+    }
+    if k == 14 {
+        return 1;
+    }
+    k == 15 || k == 25
+}
+// The initializer reads the names in front of the let; the let binds a new one.
+pub fn nbj_copy_let(cx: i64, mp: i64, s: i64) -> i64 {
+    let init: i64 = nbj_copy(cx, mp, nbl_f(s, 5));
+    let name: i64 = nbj_hidden(cx, nbl_f(s, 3));
+    let _b: i64 = nbj_bind(mp, nbl_f(s, 3), name);
+    nbl_with(nbl_with(nbl_with(s, 3, name), 5, init), 2, nbl_f(s, 1))
+}

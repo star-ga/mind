@@ -1,0 +1,18 @@
+// Names of a loop, i64 and f64, fixed and changing: each has a register, and the f64 chain
+// goes through no slot. The sum is read behind the loop, from its slot.
+fn wave(n: i64, step: f64, gain: f64) -> i64 {
+    let mut pos: f64 = 0.25;
+    let mut acc: f64 = 0.0;
+    let mut k: i64 = 0;
+    let mut low: i64 = 7;
+    while k < n {
+        acc = acc + pos * gain - 0.5;
+        pos = pos + step;
+        low = (low * 31 + k) & 65535;
+        k = k + 1;
+    }
+    (acc as i64) + low + k
+}
+fn main() -> i64 {
+    wave(1000, 0.125, 1.5) % 251
+}
