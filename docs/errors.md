@@ -600,7 +600,7 @@ A `bool` is a truth value and no number. A place of the type `bool` (a binding, 
 result, a field, an element, a payload) takes no float: it is `E2001`. A prefix `-` or `~` on a
 written `true` or `false` is `E2005`. A written 0 and 1 stand for `false` and `true`. The lowest bit
 `n & 1` and what a predicate of std gives (`string_eq(a, b)`, `m.contains(k)`) are 0 or 1, so they are
-right as a truth value and as a number.
+right as a truth value and as a number. In a file with `type bool = i64;` the name is that type.
 
 These forms get the warning `value_change`, and release 0.11 refuses them:
 

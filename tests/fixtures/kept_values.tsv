@@ -29,6 +29,22 @@ element_without_a_type	in_a_row	-1	-	-	fn value() -> i64 { let k = [[0xFF0000000
 element_without_a_type	decimal	-1	-	builds	fn value() -> i64 { let k = [18446744073709551615, 1]; return k[0] >> 8; }
 element_without_a_type	read_into_a_u64	9223372036854775807	-	-	fn value() -> i64 { let k = [18446744073709551615, 1]; let u: u64 = k[0]; return (u / 2) as i64; }
 element_without_a_type	with_a_type	255	-	-	fn value() -> i64 { let k: [u64; 2] = [0xFF00000000000000, 1]; return (k[0] >> 56) as i64; }
+number_in_the_place_of_a_bool	written	1	a `bool` is wanted here	builds	fn value() -> i64 { let a: bool = 7; return a; }
+number_in_the_place_of_a_bool	name	1	a `bool` is wanted here	builds	fn value() -> i64 { let n: i64 = 7; let a: bool = n; return a; }
+number_in_the_place_of_a_bool	store	1	a `bool` is wanted here	builds	fn value() -> i64 { let mut a: bool = true; a = 7; return a; }
+number_in_the_place_of_a_bool	argument	1	a `bool` is wanted here	builds	fn g(a: bool) -> i64 { return a; }\nfn value() -> i64 { return g(7); }
+number_in_the_place_of_a_bool	result	1	a `bool` is wanted here	builds	fn g(n: i64) -> bool { return n; }\nfn value() -> i64 { return g(7); }
+number_in_the_place_of_a_bool	alias_of_bool	1	a `bool` is wanted here	-	type flag = bool;\nfn value() -> i64 { let a: flag = 7; return a; }
+number_in_the_place_of_a_bool	comparison	1	-	builds	fn value() -> i64 { let a: bool = 7 != 0; return a as i64; }
+number_in_the_place_of_a_bool	alias_with_the_name	7	-	-	type bool = i64;\nfn value() -> i64 { let a: bool = 7; return a; }
+number_in_the_place_of_a_bool	alias_behind_its_use	7	-	-	fn value() -> i64 { let a: bool = 7; return a; }\ntype bool = i64;
+number_in_the_place_of_a_bool	alias_of_a_parameter	7	-	-	type bool = i64;\nfn g(a: bool) -> i64 { return a; }\nfn value() -> i64 { return g(7); }
+number_in_the_place_of_a_bool	alias_of_a_result	7	-	-	type bool = i64;\nfn g() -> bool { return 7; }\nfn value() -> i64 { return g(); }
+number_in_the_place_of_a_bool	alias_of_a_field	7	-	-	type bool = i64;\nstruct S { x: bool }\nfn value() -> i64 { let s = S { x: 7 }; return s.x; }
+number_in_the_place_of_a_bool	alias_of_an_element	7	-	-	type bool = i64;\nfn value() -> i64 { let a: array<bool> = [7, 8]; return a[0]; }
+number_in_the_place_of_a_bool	alias_in_a_function	7	-	-	fn value() -> i64 { type bool = i64; let a: bool = 7; return a; }
+number_in_the_place_of_a_bool	alias_in_a_block	7	-	-	fn value() -> i64 { let n: i64 = 7; { type bool = i64; let a: bool = n; return a; } }
+number_in_the_place_of_a_bool	bool_beside_the_block	1	a `bool` is wanted here	-	fn value() -> i64 { let n: i64 = 7; { type bool = i64; let a: bool = n; } let b: bool = n; return b; }
 value_of_a_test_run	float_literal	1	-	-	fn value() -> i64 { let a: f32 = 1.00000005960464477539062500001; let b: f32 = 1.00000011920928955078125; if a == b { return 1; } return 0; }
 value_of_a_test_run	float_literal_of_another_file	1	-	-	import util;\nfn value() -> i64 { return util.f(); }\n--- util.mind\npub fn f() -> i64 { let a: f32 = 1.00000005960464477539062500001; let b: f32 = 1.00000011920928955078125; if a == b { return 1; } return 0; }
 value_of_a_test_run	float_as_a_default	1	-	-	fn value() -> i64 { let o: Option<f32> = None; let a: f32 = o.unwrap_or(1.00000005960464477539062500001); let b: f32 = 1.00000011920928955078125; if a == b { return 1; } return 0; }

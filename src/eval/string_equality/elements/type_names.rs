@@ -48,10 +48,13 @@ pub(in super::super) fn has_typed_places(item: &Node) -> bool {
         | TypeAnn::Array { .. }
         | TypeAnn::Slice { .. }
         | TypeAnn::Ref { .. }
+        | TypeAnn::ScalarBool
         | TypeAnn::Tuple { .. } => true,
         _ => false,
     };
     match item {
+        // A number in the place of a `bool` has a warning of its own.
+        Node::Let { ann: Some(ty), .. } => typed(ty),
         Node::EnumDef { .. } | Node::Import { .. } | Node::StructDef { .. } => true,
         Node::FnDef(fd, _) => fd
             .params
