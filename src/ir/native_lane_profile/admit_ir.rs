@@ -323,7 +323,9 @@ pub(super) fn check_ir(ir: &IRModule, functions: &Functions, callees: Callees) -
                 };
                 let mut env = Values::new();
                 for ((_, id), ty) in params.iter().zip(&sig.params) {
-                    put(&mut env, *id, *ty)?;
+                    // The address of a sum is a word in the module.
+                    let sum = matches!(ty, Ty::Sum(_));
+                    put(&mut env, *id, if sum { Ty::I64 } else { *ty })?;
                 }
                 let mut walk = Ir {
                     callees,

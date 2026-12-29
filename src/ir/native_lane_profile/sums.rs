@@ -9,7 +9,7 @@
 use super::names::scalar_named;
 use super::records::Records;
 use super::types::{Check, Ty, equal, reject};
-use crate::ast::{Node, TypeAnn};
+use crate::ast::{Literal, Node, Pattern, TypeAnn};
 use crate::eval::sum_methods::{Family, prelude_variant};
 
 /// The type of a payload. `Any`: the form does not say it (`Ok(1)` has no type for its error).
@@ -36,7 +36,7 @@ impl Payload {
         }
     }
 
-    fn ty(self) -> Ty {
+    pub(super) fn ty(self) -> Ty {
         match self {
             Payload::I64 => Ty::I64,
             Payload::Bool => Ty::Bool,
@@ -111,6 +111,55 @@ pub(super) fn built(name: &str, given: &[Ty], records: &Records) -> Option<Check
     Some(payloads.map(Ty::Sum))
 }
 
+/// Is `node` a constructor itself? Its value has the type of its place alone.
+pub(super) fn is_built(node: &Node, records: &Records) -> bool {
+    match node {
+        Node::Paren(inner, _) => is_built(inner, records),
+        Node::Call { callee: name, .. } | Node::Lit(Literal::Ident(name), _) => {
+            records.sums && prelude_variant(name).is_some()
+        }
+        _ => false,
+    }
+}
+
+/// The variant that a pattern names, and the pattern of its payload: a name or `_`.
+pub(super) fn variant(pattern: &Pattern) -> Option<((Family, bool), Option<&Pattern>)> {
+    let (path, inner) = match pattern {
+        Pattern::EnumVariant { path, args } => match args.as_slice() {
+            [] => (path, None),
+            [inner @ (Pattern::Ident(_) | Pattern::Wildcard)] => (path, Some(inner)),
+            _ => return None,
+        },
+        Pattern::Ident(name) => (name, None),
+        _ => return None,
+    };
+    Some((prelude_variant(path)?, inner))
+}
+
+/// The payload of the variant of a value of the payloads `of`, when it has that variant and the
+/// pattern takes a payload just where there is one.
+pub(super) fn payload(
+    of: [Payload; 2],
+    (family, success): (Family, bool),
+    taken: bool,
+) -> Option<Payload> {
+    let option = of[1] == Payload::Absent;
+    let none = family == Family::Option && !success;
+    ((family == Family::Option) == option && taken != none)
+        .then_some(of[usize::from(!success && !option)])
+}
+
+/// Can a `?` on a value of the payloads `of` leave a function with the result `result`?
+pub(super) fn hands_on(of: [Payload; 2], result: [Payload; 2]) -> bool {
+    of[1].fits(result[1])
+}
+
+/// The type of two branches with a value of a sum each: what one leaves open says the other.
+pub(super) fn join(a: [Payload; 2], b: [Payload; 2]) -> [Payload; 2] {
+    let both = |i: usize| if a[i] == Payload::Any { b[i] } else { a[i] };
+    [both(0), both(1)]
+}
+
 /// The value of `sum.name(args)`.
 pub(super) fn method(of: [Payload; 2], name: &str, args: &[Ty]) -> Check<Ty> {
     match (name, args) {
@@ -122,6 +171,8 @@ pub(super) fn method(of: [Payload; 2], name: &str, args: &[Ty]) -> Check<Ty> {
                 of[0].ty()
             })
         }
+        ("is_ok" | "is_err", []) if of[1] != Payload::Absent => Ok(Ty::Bool),
+        ("is_some" | "is_none", []) if of[1] == Payload::Absent => Ok(Ty::Bool),
         _ => reject("lane.source.method_call"),
     }
 }

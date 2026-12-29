@@ -208,8 +208,9 @@ writes that leave a region, and the writes and exits that leave an expression.
   text of the growing list.
 - `nb_sum_type.mind`: The two types: one token for each one, in the std text too, the payload types of the
   list pass, and the mark `nbsums01`.
-- `nb_sum_walk.mind`: In the list pass: a constructor in a place that takes such a type, and `unwrap_or`,
-  become calls of a function of the text.
+- `nb_sum_walk.mind`: In the list pass: a constructor in a place that takes such a type, `unwrap_or`, `is_ok`,
+  `is_err`, `is_some`, `is_none` and each read of a `match` or a `?` become calls of a function of the text.
+- `nb_sum_match.mind`: The parse of a `match` on such a value and of a `?` behind one.
 - `nb_parse_place.mind`: `PLACE OP= VALUE ;` for an element or a field, when a second read of the place
   runs no code.
 - `nb_rec_type.mind`: The records of a program: the mark `nbrecs01`, for which the host admits them.

@@ -196,9 +196,13 @@ pub fn nbgr_field(w: i64, t: i64, lo: i64, hi: i64) -> i64 {
 
 // ===== The value in a place =====
 
-// 1 iff the form of `node` gives a number: it has no record.
+// 1 iff the form of `node` gives a number: it has no record. The 0 that the parser puts behind a form
+// that runs one time (mt_once) stands for each type.
 pub fn nbgr_counts(node: i64) -> i64 {
     let k: i64 = ast_kind(node);
+    if k == ast_int_lit() {
+        return 1 - ast_child1(node);
+    }
     if (k - ast_int_lit()) * (k - ast_float_lit()) * (k - ast_binop()) == 0 {
         return 1;
     }
@@ -288,10 +292,14 @@ pub fn nbgl_field_want(w: i64, t: i64, lo: i64, hi: i64) -> i64 {
     nbgr_field(w, t, lo, hi)
 }
 
+// A node with no form of its own: a read of a sum (nbsm_part), or `[]`.
 // `[]`: the parser refuses the two brackets as a value. Where a list is wanted they are a new one.
 pub fn nbgl_empty(w: i64, node: i64, want: i64) -> i64 {
     let src: i64 = __mind_load_i64(w);
     let lo: i64 = ast_span_lo(node);
+    if ast_child0(node) != 0 {
+        return nbsm_read(w, node);
+    }
     if nbgr_is_list(src, want) == 0 {
         return 0;
     }

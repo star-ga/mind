@@ -16,6 +16,9 @@ use super::{alloc_size, arrays, lists, names, sums};
 use crate::ast::{self, Literal, Node, TypeAnn};
 use std::collections::{BTreeMap, BTreeSet};
 
+#[path = "admit_sums.rs"]
+mod sum_forms;
+
 struct Source<'a> {
     callees: Callees<'a>,
     result: Ty,
@@ -157,9 +160,12 @@ impl Source<'_> {
                         ty = annotated;
                     }
                 }
-                // Never is an extern result: it matches the annotation already. A narrow number
+                // Never is an extern result: it matches the annotation already. `let a = Some(3);` has
+                // no type for the compiler. A narrow number
                 // keeps its type, so it reaches i64 code through a cast only.
-                if matches!(ty, Ty::Unit | Ty::Ptr | Ty::Store | Ty::U64) {
+                if matches!(ty, Ty::Unit | Ty::Ptr | Ty::Store | Ty::U64)
+                    || ann.is_none() && sums::is_built(init, records)
+                {
                     return reject("lane.source.binding_type");
                 }
                 env.insert(name.clone(), ty);
@@ -195,17 +201,10 @@ impl Source<'_> {
                 let types: Check<Vec<_>> = args.iter().map(|a| self.node(a, env)).collect();
                 lists::method(method, &types?)
             }
-            Node::MethodCall {
-                receiver,
-                method,
-                args,
-                ..
-            } if self.callees.records.sums && crate::eval::sum_methods::is_sum_method(method) => {
-                let Ty::Sum(of) = self.node(receiver, env)? else {
-                    return reject(names::source(node));
-                };
-                let types: Check<Vec<_>> = args.iter().map(|a| self.node(a, env)).collect();
-                sums::method(of, method, &types?)
+            Node::MethodCall { .. } | Node::Match { .. } | Node::Try { .. }
+                if self.callees.records.sums =>
+            {
+                self.sum_form(node, env)
             }
             Node::Assign { name, value, .. } => {
                 let old = *env.get(name).ok_or_else(|| arrays::not_scalar(name, env))?;
