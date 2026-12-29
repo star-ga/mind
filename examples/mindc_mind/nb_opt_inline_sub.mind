@@ -10,6 +10,7 @@
 import nb_opt_licm_facts;
 import nb_opt_inline;
 import nb_opt_inline_check;
+import nb_lastdef;
 
 // 1 iff call argument e has no side effect and nothing narrow (see header).
 pub fn nbi_arg_ok(buf: i64, e: i64) -> i64 {
@@ -65,16 +66,14 @@ pub fn nbi_cx(cx: i64, k: i64) -> i64 {
     __mind_load_i64(cx + k * 8)
 }
 
+// The fn of the emission set from place i on that `leaf` names, or 0. The set holds one fn
+// for each name, so the name table answers what a search from the start answers.
 pub fn nbi_find(cx: i64, leaf: i64, i: i64) -> i64 {
-    if i >= nbi_cx(cx, 2) {
+    let k: i64 = nb_last_def_idx(nbi_cx(cx, 0), nbi_cx(cx, 1), nbi_cx(cx, 2), nbl_f(leaf, 1), nbl_f(leaf, 2));
+    if k < i {
         return 0;
     }
-    let f: i64 = __mind_load_i64(nbi_cx(cx, 1) + i * 8);
-    let nm: i64 = nbl_f(f, 3);
-    if nbl_span_eq(nbi_cx(cx, 0), nbl_f(nm, 1), nbl_f(nm, 2), nbl_f(leaf, 1), nbl_f(leaf, 2)) == 1 {
-        return f;
-    }
-    nbi_find(cx, leaf, i + 1)
+    __mind_load_i64(nbi_cx(cx, 1) + k * 8)
 }
 
 // The held body: two words behind the name table of the emission set (nb_lastdef.mind),
