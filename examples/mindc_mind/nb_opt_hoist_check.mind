@@ -158,36 +158,42 @@ pub fn nbhc_divisor(buf: i64, e: i64) -> i64 {
     (any > 0) * (bad == 0)
 }
 
-// 1 iff the text shows an f64: a literal with a point, `as f64`, or `+ - * /` with one.
-pub fn nbhc_f64(e: i64) -> i64 {
+// 1 iff the text shows an f64: a literal with a point, `as f64`, `+ - * /` with one, or
+// a hidden name whose value shows it (through at most `left` such names).
+pub fn nbhc_f64(cx: i64, e: i64, left: i64) -> i64 {
     let k: i64 = nblc_f(e, 0);
+    let no: i64 = nbhc_no(cx, e);
+    if (no >= 0) * (no < nbhc_g(cx, 5)) * (left > 0) == 1 {
+        return nbhc_f64(cx, nblc_f(__mind_load_i64(nbhc_g(cx, 3) + no * 8), 5), left - 1);
+    }
     if k == 3 {
         if nblc_f(e, 6) >= 5 {
             return 0;
         }
-        return nbhc_f64(nblc_f(e, 3)) + nbhc_f64(nblc_f(e, 4)) > 0;
+        return nbhc_f64(cx, nblc_f(e, 3), left) + nbhc_f64(cx, nblc_f(e, 4), left) > 0;
     }
     if k == 25 {
         return nblc_f(e, 6) == 1064;
     }
     if (k == 12) + (k == 14) == 1 {
-        return nbhc_f64(nblc_f(e, 3));
+        return nbhc_f64(cx, nblc_f(e, 3), left);
     }
     k == 24
 }
 
 // 1 iff e always ends and reads names and literals only.
-pub fn nbhc_total(buf: i64, e: i64) -> i64 {
+pub fn nbhc_total(cx: i64, e: i64) -> i64 {
+    let buf: i64 = nbhc_g(cx, 0);
     let k: i64 = nblc_f(e, 0);
     if (k == 1) + (k == 2) + (k == 24) == 1 {
         return 1;
     }
     if (k == 12) + (k == 14) == 1 {
-        return nbhc_total(buf, nblc_f(e, 3));
+        return nbhc_total(cx, nblc_f(e, 3));
     }
     if k == 25 {
         let to_i64: i64 = (nblc_f(e, 6) == 64) * (nblc_byte(buf, nblc_f(e, 4)) == 105);
-        return (to_i64 + (nblc_f(e, 6) == 1064) == 1) * nbhc_total(buf, nblc_f(e, 3));
+        return (to_i64 + (nblc_f(e, 6) == 1064) == 1) * nbhc_total(cx, nblc_f(e, 3));
     }
     if k != 3 {
         return 0;
@@ -195,14 +201,14 @@ pub fn nbhc_total(buf: i64, e: i64) -> i64 {
     let op: i64 = nblc_f(e, 6);
     if (op == 4) + (op == 16) == 1 {
         let whole: i64 = nbhc_divisor(buf, nblc_f(e, 4));
-        if whole + (op == 4) * nbhc_f64(e) == 0 {
+        if whole + (op == 4) * nbhc_f64(cx, e, 64) == 0 {
             return 0;
         }
     }
     if (op < 1) + (op > 16) + (op > 4) * (op < 11) > 0 {
         return 0;
     }
-    nbhc_total(buf, nblc_f(e, 3)) * nbhc_total(buf, nblc_f(e, 4))
+    nbhc_total(cx, nblc_f(e, 3)) * nbhc_total(cx, nblc_f(e, 4))
 }
 
 // 1 iff every name of e keeps its value in all rounds of w.
@@ -237,7 +243,7 @@ pub fn nbhc_lets_ok(cx: i64, no: i64) -> i64 {
     if (nblc_f(s, 4) == 0) * (nblc_f(s, 6) == 0) * (nblc_f(e, 7) == 64) == 0 {
         return 0;
     }
-    if nbhc_total(nbhc_g(cx, 0), e) == 0 {
+    if nbhc_total(cx, e) == 0 {
         return 0;
     }
     if nbhc_steady(cx, e, __mind_load_i64(nbhc_g(cx, 4) + no * 8)) == 0 {

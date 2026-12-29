@@ -144,4 +144,9 @@
      "fixture": "testdata/native_lsra/hoist_edges_full.mind"},
     {"id": "hoist_edges_off", "family": "hoist", "direct_feed": True, "expect_exit": 211,
      "fixture": "testdata/native_lsra/hoist_edges_off.mind"},
+    # nest: a part leaves one loop, or two; `1 as f64` leaves a quotient whose text then shows no f64 any more.
+    {"id": "hoist_nest_full", "family": "hoist", "direct_feed": True, "expect_exit": 40,
+     "fixture": "testdata/native_lsra/hoist_nest_full.mind"},
+    {"id": "hoist_nest_off", "family": "hoist", "direct_feed": True, "expect_exit": 40,
+     "fixture": "testdata/native_lsra/hoist_nest_off.mind"},
 ]

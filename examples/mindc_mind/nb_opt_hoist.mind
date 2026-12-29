@@ -292,7 +292,9 @@ pub fn nbh_let(cx: i64, s: i64) -> i64 {
     if v == 0 {
         return s;
     }
-    if (nbl_f(v, 0) == 2) * (nbl_f(v, 7) == 64) * nbh_type_wide(nbh_g(cx, 0), nbl_f(s, 4)) == 0 {
+    // A name that nb_opt_licm.mind made has no type word; it has the type of its X.
+    let known: i64 = (nbl_f(v, 7) == 64) + nbl_hidden(nbh_g(cx, 0), v) > 0;
+    if (nbl_f(v, 0) == 2) * known * nbh_type_wide(nbh_g(cx, 0), nbl_f(s, 4)) == 0 {
         return s;
     }
     if nbh_fixed(cx, v) * nbh_once(cx, nbl_f(nbl_f(s, 3), 1), nbl_f(nbl_f(s, 3), 2)) == 0 {
