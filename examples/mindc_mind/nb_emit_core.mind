@@ -17,9 +17,25 @@ pub fn load_byte(buf: i64, i: i64) -> i64 {
 }
 
 // ---- low-level byte emitters into a code String ----
-// Push the low byte of `b` (string_push_byte stores via __mind_store_i8).
+// Push the low byte of `b`: into the room that the String has, else as string_push_byte does it.
 pub fn nb_push(code: String, b: i64) -> String {
-    string_push_byte(code, b)
+    let n: i64 = code.len;
+    if nb_room(code.addr, n, code.cap, 1) == 0 {
+        return string_push_byte(code, b);
+    }
+    __mind_store_i8(code.addr + n, b);
+    __mind_store_i64(code + 8, n + 1);
+    code
+}
+// 1 iff a buffer stands at `addr` and k bytes more fit behind the first n of its `cap`.
+pub fn nb_room(addr: i64, n: i64, cap: i64, k: i64) -> i64 {
+    if addr == 0 {
+        return 0;
+    }
+    if n < 0 {
+        return 0;
+    }
+    n + k <= cap
 }
 
 // Append `n` low bytes of `v`, least-significant first (two's-complement i64).
@@ -36,6 +52,14 @@ pub fn nb_push(code: String, b: i64) -> String {
 pub fn nb_le(code: String, v: i64, n: i64) -> String {
     if n <= 0 {
         return code;
+    }
+    // With room for 8 bytes one store writes them all; the length counts the first n.
+    if n <= 8 {
+        if nb_room(code.addr, code.len, code.cap, 8) == 1 {
+            __mind_store_i64(code.addr + code.len, v);
+            __mind_store_i64(code + 8, code.len + n);
+            return code;
+        }
     }
     let c1: String = string_push_byte(code, v & 255);
     let next: i64 = if v < 0 {
