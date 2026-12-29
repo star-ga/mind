@@ -1,0 +1,337 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Columns side by side (rule A), part 1: the record of one pair of loops, small lists,
+// made nodes and the copy of a tree with other names. The rule itself is described in
+// nb_opt_side.mind. PART RULE: intrinsics, std and other parts only.
+
+import nb_ast;
+import nb_float_lit;
+import nb_opt_licm_facts;
+import nb_parse_node;
+import nb_parse_result;
+
+// How many rounds of the outer loop go side by side.
+pub fn nbsd_lanes() -> i64 {
+    4
+}
+
+// The passes that the loops of one head may make before the waiting lanes are finished.
+pub fn nbsd_passes() -> i64 {
+    1024
+}
+
+// Common rows below this count are not worth a group.
+pub fn nbsd_rows_min() -> i64 {
+    8
+}
+
+// ---- lists: [count, room, address] ----
+pub fn nbsd_list() -> i64 {
+    let l: i64 = __mind_alloc(24);
+    __mind_store_i64(l, 0);
+    __mind_store_i64(l + 8, 16);
+    __mind_store_i64(l + 16, __mind_alloc(128));
+    l
+}
+
+pub fn nbsd_len(l: i64) -> i64 {
+    __mind_load_i64(l)
+}
+
+pub fn nbsd_at(l: i64, i: i64) -> i64 {
+    __mind_load_i64(__mind_load_i64(l + 16) + i * 8)
+}
+
+pub fn nbsd_put(l: i64, i: i64, v: i64) -> i64 {
+    __mind_store_i64(__mind_load_i64(l + 16) + i * 8, v);
+    0
+}
+
+pub fn nbsd_words(to: i64, from: i64, n: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < n {
+        __mind_store_i64(to + i * 8, __mind_load_i64(from + i * 8));
+        i = i + 1;
+    }
+    to
+}
+
+pub fn nbsd_add(l: i64, v: i64) -> i64 {
+    let n: i64 = __mind_load_i64(l);
+    let room: i64 = __mind_load_i64(l + 8);
+    if n >= room {
+        let big: i64 = nbsd_words(__mind_alloc(room * 16), __mind_load_i64(l + 16), n);
+        __mind_store_i64(l + 16, big);
+        __mind_store_i64(l + 8, room * 2);
+    }
+    let _p: i64 = nbsd_put(l, n, v);
+    __mind_store_i64(l, n + 1);
+    n
+}
+
+// ---- the record of one pair: words by number, see nbsd_new ----
+pub fn nbsd_g(cx: i64, k: i64) -> i64 {
+    __mind_load_i64(cx + k * 8)
+}
+
+pub fn nbsd_s(cx: i64, k: i64, v: i64) -> i64 {
+    __mind_store_i64(cx + k * 8, v);
+    v
+}
+
+// 0 source, 1 fn node, 2 fns of the program, 3 their count, 4 reason (0 = fires),
+// 5 outer while, 6 its counter (leaf), 7 its end, 8 its statements, 9 their count,
+// 10 place of the inner while in them, 11 inner while, 12 its counter, 13 its end,
+// 14 the rows, 15 their count (the step left out), 16 names in scope, 17 lets at the
+// top of the head, 18 lets of the rows, 19 assignments of the rows, 20 accesses of the
+// rows (call nodes), 21 tests of the pair, 22 tests of one lane, 23 states (leaves),
+// 24 their types, 25 1 in the rows, 26 depth of `if` in the rows, 27 lets of the fn,
+// 28 names tested for size: of the pair, 29 of the lane, 30 loops around, 31 depth of a
+// question, 32 blocks (leaf, sites, size), 33 facts of the rows,
+// 34 the facts of the fn, 35 first byte of the made names, 36 end of the last made
+// name, 37 end of the source of the fn, 38 loads of the head, 40 facts of the body of the
+// outer loop, 41 first byte of the program behind std, 42 the addresses of list 20 as
+// [block, distance], 43 depth of a value, 44 1 = a divisor in this value may be 0.
+pub fn nbsd_new(buf: i64, node: i64, items: i64, n: i64) -> i64 {
+    let cx: i64 = __mind_alloc(48 * 8);
+    let mut i: i64 = 0;
+    while i < 48 {
+        __mind_store_i64(cx + i * 8, 0);
+        i = i + 1;
+    }
+    let _a: i64 = nbsd_s(cx, 0, buf);
+    let _b: i64 = nbsd_s(cx, 1, node);
+    let _c: i64 = nbsd_s(cx, 2, items);
+    let _d: i64 = nbsd_s(cx, 3, n);
+    cx
+}
+
+// Keep the first reason. The answer is the reason that stands.
+pub fn nbsd_no(cx: i64, why: i64) -> i64 {
+    if nbsd_g(cx, 4) == 0 {
+        return nbsd_s(cx, 4, why);
+    }
+    nbsd_g(cx, 4)
+}
+
+// ---- names ----
+pub fn nbsd_eq(buf: i64, a: i64, b: i64) -> i64 {
+    if a == 0 || b == 0 {
+        return 0;
+    }
+    nbl_span_eq(buf, nbl_f(a, 1), nbl_f(a, 2), nbl_f(b, 1), nbl_f(b, 2))
+}
+
+// The place of a leaf with the text of `leaf` in a list of leaves (from the end), or -1.
+pub fn nbsd_find(buf: i64, l: i64, leaf: i64) -> i64 {
+    let mut i: i64 = nbsd_len(l) - 1;
+    while i >= 0 && nbsd_eq(buf, nbsd_at(l, i), leaf) == 0 {
+        i = i - 1;
+    }
+    i
+}
+
+// The same in a list of `let` or assignment nodes.
+pub fn nbsd_find_let(buf: i64, l: i64, leaf: i64) -> i64 {
+    let mut i: i64 = nbsd_len(l) - 1;
+    while i >= 0 && nbsd_eq(buf, nbl_f(nbsd_at(l, i), 3), leaf) == 0 {
+        i = i - 1;
+    }
+    i
+}
+
+pub fn nbsd_byte(buf: i64, i: i64) -> i64 {
+    __mind_load_i64(buf + i) & 255
+}
+
+pub fn nbsd_inner(e: i64) -> i64 {
+    if e == 0 {
+        return 0;
+    }
+    if nbl_f(e, 0) == ast_paren() {
+        return nbsd_inner(nbl_f(e, 3));
+    }
+    e
+}
+
+pub fn nbsd_is(e: i64, kind: i64) -> i64 {
+    if e == 0 {
+        return 0;
+    }
+    if nbl_f(e, 0) == kind {
+        return 1;
+    }
+    0
+}
+
+// 1 iff e is the bare name `leaf` (another node can have the span of a name).
+pub fn nbsd_is_name(buf: i64, e: i64, leaf: i64) -> i64 {
+    let v: i64 = nbsd_inner(e);
+    if nbsd_is(v, ast_ident()) == 0 {
+        return 0;
+    }
+    nbsd_eq(buf, v, leaf)
+}
+
+// The value of an integer literal node.
+pub fn nbsd_val(buf: i64, e: i64) -> i64 {
+    if nbl_f(e, 4) == 1 {
+        return nbl_f(e, 3);
+    }
+    parse_int_span(buf, nbl_f(e, 1), nbl_f(e, 2), 0)
+}
+
+// What a callee does to memory: 1, 2, 4, 8 = a load of so many bytes, the same below 0 =
+// a store, 100 = an allocation, 101 = output of a block, 0 = any other name.
+pub fn nbsd_mem(buf: i64, leaf: i64) -> i64 {
+    let lo: i64 = nbl_f(leaf, 1);
+    let n: i64 = nbl_f(leaf, 2) - lo;
+    if n < 12 || n > 16 {
+        return 0;
+    }
+    let a: i64 = __mind_load_i64(buf + lo);
+    let w: i64 = __mind_load_i64(buf + lo + 8);
+    if a == 7809070704261685087 {
+        let b: i64 = w & 72057594037927935;
+        if n == 14 && (w & 281474976710655) == 62025223135599 {
+            return 1;
+        }
+        if n != 15 {
+            return 0;
+        }
+        return nbsd_width(b, 15253977384116591, 14130276500529519, 14696524988834159);
+    }
+    if a == 8313473862527180639 {
+        if n == 15 && (w & 72057594037927935) == 15878457140604788 {
+            return 0 - 1;
+        }
+        if n != 16 {
+            return 0;
+        }
+        return 0 - nbsd_width(w, 3905018210351738740, 3617350784153448308, 3762310397159436148);
+    }
+    if n != 12 {
+        return 0;
+    }
+    if a == 7016437169844477791 && (w & 4294967295) == 1668246636 {
+        return 100;
+    }
+    if a == 8601704238678892383 && (w & 4294967295) == 1702127986 {
+        return 101;
+    }
+    0
+}
+
+pub fn nbsd_width(w: i64, w16: i64, w32: i64, w64: i64) -> i64 {
+    if w == w16 {
+        return 2;
+    }
+    if w == w32 {
+        return 4;
+    }
+    if w == w64 {
+        return 8;
+    }
+    0
+}
+
+// ---- made nodes ----
+pub fn nbsd_bin(op: i64, a: i64, b: i64) -> i64 {
+    ast_new_binop(nbl_f(a, 1), nbl_f(a, 2), a, b, op)
+}
+
+pub fn nbsd_let(name: i64, init: i64) -> i64 {
+    let l: i64 = ast_new_let(nbl_f(name, 1), nbl_f(name, 1), nbl_ident(nbl_f(name, 1), nbl_f(name, 2)), 0, init);
+    __mind_store_i64(l + 56, 0);
+    l
+}
+
+pub fn nbsd_set(name: i64, value: i64) -> i64 {
+    let s: i64 = ast_new_assign(nbl_f(name, 1), nbl_f(name, 1), nbl_ident(nbl_f(name, 1), nbl_f(name, 2)), value);
+    __mind_store_i64(s + 56, 0);
+    s
+}
+
+pub fn nbsd_use(name: i64) -> i64 {
+    nbl_ident(nbl_f(name, 1), nbl_f(name, 2))
+}
+
+pub fn nbsd_block(at: i64, l: i64) -> i64 {
+    let b: i64 = ast_new_block(at, at, __mind_load_i64(l + 16), nbsd_len(l));
+    __mind_store_i64(b + 56, 0);
+    b
+}
+
+pub fn nbsd_while(at: i64, cond: i64, l: i64) -> i64 {
+    let w: i64 = ast_new_while(at, at, cond, nbsd_block(at, l));
+    __mind_store_i64(w + 56, 0);
+    w
+}
+
+pub fn nbsd_if(at: i64, cond: i64, yes: i64, no: i64) -> i64 {
+    if no == 0 {
+        return ast_new_if(at, at, cond, nbsd_block(at, yes), 0);
+    }
+    ast_new_if(at, at, cond, nbsd_block(at, yes), nbsd_block(at, no))
+}
+
+// ---- the copy of a tree; `map` = leaves in pairs (name, made name), 0 = no other names ----
+pub fn nbsd_new_name(buf: i64, map: i64, leaf: i64) -> i64 {
+    if map == 0 {
+        return nbl_with(leaf, 0, 2);
+    }
+    let mut i: i64 = 0;
+    let n: i64 = nbsd_len(map);
+    while i < n && nbsd_eq(buf, nbsd_at(map, i), leaf) == 0 {
+        i = i + 2;
+    }
+    if i >= n {
+        return nbl_with(leaf, 0, 2);
+    }
+    let to: i64 = nbsd_at(map, i + 1);
+    nbl_respan(leaf, nbl_f(to, 1), nbl_f(to, 2))
+}
+
+pub fn nbsd_copy_all(buf: i64, map: i64, a: i64, n: i64) -> i64 {
+    let to: i64 = __mind_alloc(n * 8 + 8);
+    let mut i: i64 = 0;
+    while i < n {
+        __mind_store_i64(to + i * 8, nbsd_copy(buf, map, __mind_load_i64(a + i * 8)));
+        i = i + 1;
+    }
+    to
+}
+
+pub fn nbsd_copy(buf: i64, map: i64, e: i64) -> i64 {
+    if e == 0 {
+        return 0;
+    }
+    let k: i64 = nbl_f(e, 0);
+    if k == ast_ident() {
+        return nbsd_new_name(buf, map, e);
+    }
+    let c: i64 = nbl_with(e, 0, k);
+    if k == ast_int_lit() || k == ast_float_lit() || k == ast_break() || k == ast_continue() {
+        return c;
+    }
+    if k == ast_block() {
+        __mind_store_i64(c + 24, nbsd_copy_all(buf, map, nbl_f(e, 3), nbl_f(e, 6)));
+        return c;
+    }
+    if k == ast_call() {
+        __mind_store_i64(c + 24, nbl_with(nbl_f(e, 3), 0, 2));
+        __mind_store_i64(c + 32, nbsd_copy_all(buf, map, nbl_f(e, 4), nbl_f(e, 6)));
+        return c;
+    }
+    __mind_store_i64(c + 24, nbsd_copy(buf, map, nbl_f(e, 3)));
+    if k == ast_cast() || k == ast_paren() || k == ast_neg() || k == ast_not() {
+        return c;
+    }
+    if k != ast_let() {
+        __mind_store_i64(c + 32, nbsd_copy(buf, map, nbl_f(e, 4)));
+    }
+    __mind_store_i64(c + 40, nbsd_copy(buf, map, nbl_f(e, 5)));
+    c
+}

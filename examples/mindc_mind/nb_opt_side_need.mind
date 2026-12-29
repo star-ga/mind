@@ -1,0 +1,337 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Columns side by side (rule A), part 5: what must hold before rows of several rounds
+// may go side by side, as tests on numbers.
+//   - each access of a row lies in its known block, from the first to the last row;
+//   - on a block that the rows store to, all accesses have one form `c0 + cx * x +
+//     cy * y` (up to a small number), cx is at least the bytes of one round, and cy at
+//     least the bytes of all lanes: then no two lanes touch one byte;
+//   - each name in a test lies within 2^28, and the numbers that can come out of it stay
+//     below 2^61, so no test can wrap.
+// A test reads no memory and cannot stop. A test of names that the pair does not change
+// is made one time before the loops, each other one in each lane.
+// PART RULE: intrinsics, std and other parts only.
+
+import nb_ast;
+import nb_opt_licm_facts;
+import nb_opt_side_base;
+import nb_opt_side_form;
+import nb_opt_side_node;
+import nb_opt_side_read;
+import nb_parse_node;
+import nb_parse_words;
+
+pub fn nbsd_all_fixed(cx: i64, e: i64) -> i64 {
+    let l: i64 = nbsd_list();
+    let mut ok: i64 = nbsd_all(e, ast_ident(), l);
+    let mut i: i64 = 0;
+    while i < nbsd_len(l) && ok == 1 {
+        ok = nbsd_fixed(cx, nbsd_at(l, i));
+        i = i + 1;
+    }
+    ok
+}
+
+// The same tree: kind, operator, names by text, numbers by value.
+pub fn nbsd_same(buf: i64, a: i64, b: i64) -> i64 {
+    if a == 0 || b == 0 {
+        return if a == b { 1 } else { 0 };
+    }
+    let k: i64 = nbl_f(a, 0);
+    if k != nbl_f(b, 0) || nbl_f(a, 6) != nbl_f(b, 6) {
+        return 0;
+    }
+    if k == ast_ident() {
+        return nbsd_eq(buf, a, b);
+    }
+    if k == ast_int_lit() {
+        return if nbsd_val(buf, a) == nbsd_val(buf, b) { 1 } else { 0 };
+    }
+    if k == ast_paren() || k == ast_cast() {
+        return nbsd_same(buf, nbl_f(a, 3), nbl_f(b, 3));
+    }
+    if k != ast_binop() {
+        return 0;
+    }
+    nbsd_same(buf, nbl_f(a, 3), nbl_f(b, 3)) * nbsd_same(buf, nbl_f(a, 4), nbl_f(b, 4))
+}
+
+// Put the test into the list of the pair or of the lane, one time.
+pub fn nbsd_need(cx: i64, t: i64) -> i64 {
+    let l: i64 = if nbsd_all_fixed(cx, t) == 1 { nbsd_g(cx, 21) } else { nbsd_g(cx, 22) };
+    let mut i: i64 = 0;
+    while i < nbsd_len(l) {
+        if nbsd_same(nbsd_g(cx, 0), nbsd_at(l, i), t) == 1 {
+            return 0;
+        }
+        i = i + 1;
+    }
+    let _a: i64 = nbsd_add(l, nbsd_copy(nbsd_g(cx, 0), 0, t));
+    0
+}
+
+// `a >= b` for numbers that were made here, with the size of each name in them.
+pub fn nbsd_need_ge(cx: i64, a: i64, b: i64) -> i64 {
+    let buf: i64 = nbsd_g(cx, 0);
+    let top: i64 = 2305843009213693952;
+    if nbsd_is(a, ast_int_lit()) * nbsd_is(b, ast_int_lit()) == 1 {
+        return if nbsd_val(buf, a) >= nbsd_val(buf, b) { 0 } else { nbsd_no(cx, nbsd_why_range()) };
+    }
+    if nbsd_mag(buf, a) >= top || nbsd_mag(buf, b) >= top {
+        return nbsd_no(cx, nbsd_why_range());
+    }
+    let l: i64 = nbsd_list();
+    let _x: i64 = nbsd_all(a, ast_ident(), l) + nbsd_all(b, ast_ident(), l);
+    let mut i: i64 = 0;
+    while i < nbsd_len(l) {
+        let _u: i64 = nbsd_need(cx, nbsd_bin(op_le(), nbsd_at(l, i), nbsd_lit(268435456)));
+        let _o: i64 = nbsd_need(cx, nbsd_bin(op_ge(), nbsd_at(l, i), nbsd_lit(0 - 268435456)));
+        i = i + 1;
+    }
+    nbsd_need(cx, nbsd_bin(op_ge(), a, b))
+}
+
+// The f64 0.0. Made with a cast: a literal needs its text in the source.
+pub fn nbsd_zero() -> i64 {
+    ast_new_cast(0, 0, nbsd_lit(0), 0, 0, nb_castw_f64())
+}
+
+// 1 when an f64 of a row is at least 0 (and no NaN) whenever the tests made here hold.
+pub fn nbsd_up_f64(cx: i64, e0: i64) -> i64 {
+    let e: i64 = nbsd_inner(e0);
+    if nbsd_is(e, ast_float_lit()) == 1 {
+        return 1;
+    }
+    if nbsd_is(e, ast_ident()) == 0 || nbsd_ty(cx, e, 0) != 2 || nbsd_find_let(nbsd_g(cx, 0), nbsd_g(cx, 18), e) >= 0 {
+        return 0;
+    }
+    let sets: i64 = nbsd_g(cx, 19);
+    let mut i: i64 = 0;
+    while i < nbsd_len(sets) {
+        let s: i64 = nbsd_at(sets, i);
+        if nbsd_eq(nbsd_g(cx, 0), nbl_f(s, 3), e) == 1 && nbsd_up_step(cx, nbsd_inner(nbl_f(s, 5)), e) == 0 {
+            return 0;
+        }
+        i = i + 1;
+    }
+    let _n: i64 = nbsd_need(cx, nbsd_bin(op_ge(), e, nbsd_zero()));
+    1
+}
+
+// `p + s` or `s + p` with an s that no row changes: a sum of numbers >= 0 stays one.
+pub fn nbsd_up_step(cx: i64, v: i64, p: i64) -> i64 {
+    if nbsd_is(v, ast_binop()) == 0 || nbl_f(v, 6) != op_add() {
+        return 0;
+    }
+    let a: i64 = nbl_f(v, 3);
+    let b: i64 = nbl_f(v, 4);
+    let s: i64 = if nbsd_is_name(nbsd_g(cx, 0), a, p) == 1 { b } else { a };
+    if nbsd_is_name(nbsd_g(cx, 0), if s == b { a } else { b }, p) == 0 {
+        return 0;
+    }
+    if nbsd_is(nbsd_inner(s), ast_ident()) == 1 && nbsd_moves(cx, nbsd_inner(s)) == 1 {
+        return 0;
+    }
+    nbsd_up_f64(cx, s)
+}
+
+// 1 when a whole number of a row is at least 0 whenever the tests made here hold.
+pub fn nbsd_up(cx: i64, e0: i64, d: i64) -> i64 {
+    let e: i64 = nbsd_inner(e0);
+    if nbsd_is(e, ast_cast()) == 1 && nbl_f(e, 6) == 64 && nbsd_ty(cx, nbl_f(e, 3), 0) == 2 {
+        return nbsd_up_f64(cx, nbl_f(e, 3));
+    }
+    let r: i64 = nbsd_rng(cx, e, 0, d + 1);
+    if r == 0 {
+        return 0;
+    }
+    let _n: i64 = nbsd_need_ge(cx, r, nbsd_lit(0));
+    1
+}
+
+// 1 iff e is made of numbers and of names that no row changes, by + - * only.
+pub fn nbsd_plain(cx: i64, e0: i64) -> i64 {
+    let e: i64 = nbsd_inner(e0);
+    if nbsd_is(e, ast_int_lit()) == 1 {
+        return 1;
+    }
+    if nbsd_is(e, ast_ident()) == 1 {
+        if nbsd_eq(nbsd_g(cx, 0), e, nbsd_g(cx, 12)) == 1 || nbsd_moves(cx, e) == 1 {
+            return 0;
+        }
+        if nbsd_find_let(nbsd_g(cx, 0), nbsd_g(cx, 18), e) < 0 {
+            return 1;
+        }
+        let m: i64 = nbsd_meaning(cx, e, 0);
+        return if m == 0 { 0 } else { nbsd_plain(cx, m) };
+    }
+    if nbsd_is(e, ast_binop()) == 0 || nbl_f(e, 6) > op_mul() {
+        return 0;
+    }
+    nbsd_plain(cx, nbl_f(e, 3)) * nbsd_plain(cx, nbl_f(e, 4))
+}
+
+// The smallest (up = 0) or largest (up = 1) value of e over the rows of a lane that has
+// a row, as a tree in the names that hold before the rows; 0 = not known.
+pub fn nbsd_rng(cx: i64, e0: i64, up: i64, d: i64) -> i64 {
+    let e: i64 = nbsd_inner(e0);
+    let buf: i64 = nbsd_g(cx, 0);
+    if e == 0 || d > 40 {
+        return 0;
+    }
+    let k: i64 = nbl_f(e, 0);
+    if k == ast_int_lit() {
+        return nbsd_lit(nbsd_val(buf, e));
+    }
+    if k == ast_ident() {
+        if nbsd_eq(buf, e, nbsd_g(cx, 12)) == 1 {
+            return if up == 0 { nbsd_use(e) } else { nbsd_math(buf, op_sub(), nbsd_g(cx, 13), nbsd_lit(1)) };
+        }
+        if nbsd_moves(cx, e) == 1 || nbsd_ty(cx, e, 0) != 1 {
+            return 0;
+        }
+        if nbsd_find_let(buf, nbsd_g(cx, 18), e) >= 0 {
+            return nbsd_rng(cx, nbsd_meaning(cx, e, 0), up, d + 1);
+        }
+        return nbsd_use(e);
+    }
+    if k == ast_cast() && nbl_f(e, 6) == 64 && nbsd_ty(cx, nbl_f(e, 3), 0) == 1 {
+        return nbsd_rng(cx, nbl_f(e, 3), up, d + 1);
+    }
+    if k != ast_binop() {
+        return 0;
+    }
+    nbsd_rng_op(cx, nbl_f(e, 6), nbsd_inner(nbl_f(e, 3)), nbsd_inner(nbl_f(e, 4)), up, d + 1)
+}
+
+pub fn nbsd_rng_op(cx: i64, op: i64, a: i64, b: i64, up: i64, d: i64) -> i64 {
+    let buf: i64 = nbsd_g(cx, 0);
+    if op == op_add() {
+        return nbsd_math(buf, op, nbsd_rng(cx, a, up, d), nbsd_rng(cx, b, up, d));
+    }
+    if op == op_sub() {
+        return nbsd_math(buf, op, nbsd_rng(cx, a, up, d), nbsd_rng(cx, b, 1 - up, d));
+    }
+    if op == op_mul() {
+        let f: i64 = if nbsd_plain(cx, b) == 1 { b } else { a };
+        let o: i64 = if f == b { a } else { b };
+        if nbsd_plain(cx, f) == 0 {
+            return 0;
+        }
+        let by: i64 = nbsd_rng(cx, f, 0, d);
+        if by == 0 {
+            return 0;
+        }
+        if nbsd_is(by, ast_int_lit()) == 1 {
+            let side: i64 = if nbsd_val(buf, by) < 0 { 1 - up } else { up };
+            return nbsd_math(buf, op, nbsd_rng(cx, o, side, d), by);
+        }
+        let _n: i64 = nbsd_need_ge(cx, by, nbsd_lit(0));
+        return nbsd_math(buf, op, nbsd_rng(cx, o, up, d), by);
+    }
+    if op == op_bitand() {
+        let m: i64 = if nbsd_is(b, ast_int_lit()) == 1 { b } else { a };
+        if nbsd_is(m, ast_int_lit()) == 0 || nbsd_val(buf, m) < 0 {
+            return 0;
+        }
+        return if up == 1 { nbsd_lit(nbsd_val(buf, m)) } else { nbsd_lit(0) };
+    }
+    if nbsd_is(b, ast_int_lit()) == 0 {
+        return 0;
+    }
+    let v: i64 = nbsd_val(buf, b);
+    if op == op_mod() && v > 0 {
+        if nbsd_up(cx, a, d) == 1 {
+            return if up == 1 { nbsd_lit(v - 1) } else { nbsd_lit(0) };
+        }
+        return if up == 1 { nbsd_lit(v - 1) } else { nbsd_lit(1 - v) };
+    }
+    if op == op_div() && v > 0 || op == op_shr() && v >= 0 && v < 64 {
+        let r: i64 = nbsd_rng(cx, a, up, d);
+        return if r == 0 { 0 } else { nbsd_bin(op, r, nbsd_lit(v)) };
+    }
+    0
+}
+
+// ---- the accesses ----
+// The block (a row of list 32: leaf, sites, size, stored) of a base name, or 0.
+pub fn nbsd_block_of(cx: i64, leaf: i64) -> i64 {
+    let l: i64 = nbsd_g(cx, 32);
+    let mut i: i64 = 0;
+    while i < nbsd_len(l) {
+        if nbsd_eq(nbsd_g(cx, 0), __mind_load_i64(nbsd_at(l, i)), leaf) == 1 {
+            return nbsd_at(l, i);
+        }
+        i = i + 1;
+    }
+    if nbsd_fixed(cx, leaf) == 0 {
+        return 0;
+    }
+    let r: i64 = nbsd_known(cx, nbsd_g(cx, 1), leaf, 0);
+    if r == 0 || nbsd_all_fixed(cx, __mind_load_i64(r + 8)) == 0 {
+        return 0;
+    }
+    let b: i64 = __mind_alloc(32);
+    __mind_store_i64(b, leaf);
+    __mind_store_i64(b + 8, __mind_load_i64(r));
+    __mind_store_i64(b + 16, __mind_load_i64(r + 8));
+    __mind_store_i64(b + 24, 0);
+    let _a: i64 = nbsd_add(l, b);
+    b
+}
+
+// An address as [block, distance from its start (a tree)], or 0. `head` = 1: an address
+// of the head, where a name stands for itself.
+pub fn nbsd_split(cx: i64, e0: i64, head: i64, d: i64) -> i64 {
+    let e: i64 = nbsd_inner(e0);
+    if e == 0 || d > 40 {
+        return 0;
+    }
+    if nbsd_is(e, ast_ident()) == 1 {
+        let b: i64 = nbsd_block_of(cx, e);
+        if b != 0 {
+            let r: i64 = __mind_alloc(16);
+            __mind_store_i64(r, b);
+            __mind_store_i64(r + 8, nbsd_lit(0));
+            return r;
+        }
+        return if head == 1 { 0 } else { nbsd_split(cx, nbsd_meaning(cx, e, 0), 0, d + 1) };
+    }
+    let op: i64 = nbl_f(e, 6);
+    if nbsd_is(e, ast_binop()) == 0 || op > op_sub() {
+        return 0;
+    }
+    let l: i64 = nbsd_split(cx, nbl_f(e, 3), head, d + 1);
+    if l != 0 {
+        __mind_store_i64(l + 8, nbsd_math(nbsd_g(cx, 0), op, __mind_load_i64(l + 8), nbl_f(e, 4)));
+        return l;
+    }
+    if op == op_sub() {
+        return 0;
+    }
+    let r: i64 = nbsd_split(cx, nbl_f(e, 4), head, d + 1);
+    if r != 0 {
+        __mind_store_i64(r + 8, nbsd_math(nbsd_g(cx, 0), op, nbl_f(e, 3), __mind_load_i64(r + 8)));
+    }
+    r
+}
+
+// The access lies in its block in each row of the lane.
+pub fn nbsd_inside(cx: i64, block: i64, off: i64, width: i64) -> i64 {
+    let buf: i64 = nbsd_g(cx, 0);
+    let lo: i64 = nbsd_rng(cx, off, 0, 0);
+    let hi: i64 = nbsd_rng(cx, off, 1, 0);
+    if lo == 0 || hi == 0 {
+        return nbsd_no(cx, nbsd_why_range());
+    }
+    let _l: i64 = nbsd_need_ge(cx, lo, nbsd_lit(0));
+    let end: i64 = nbsd_math(buf, op_add(), hi, nbsd_lit(width));
+    if nbsd_mag(buf, end) >= 2305843009213693952 {
+        return nbsd_no(cx, nbsd_why_range());
+    }
+    let _z: i64 = nbsd_need_ge(cx, end, nbsd_lit(0));
+    let _h: i64 = nbsd_need(cx, nbsd_bin(op_ge(), __mind_load_i64(block + 16), end));
+    nbsd_need(cx, nbsd_bin(op_ne(), __mind_load_i64(block), nbsd_lit(0)))
+}

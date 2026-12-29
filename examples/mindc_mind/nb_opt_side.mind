@@ -1,0 +1,298 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Columns side by side (rule A), part 6: the decision for one pair of loops.
+//
+//     for x in 0..w { HEAD; for y in y0..y1 { rows } }
+//
+// writes a grid column after column: each store goes to another line of the grid.
+// When no two of nbsd_lanes() neighbour rounds of the outer loop can touch one byte, and
+// no row can stop, their rows may go side by side: row y of all of them, then row y + 1.
+// The heads keep their order. The new loops are made in nb_opt_side_make.mind, and
+// nb_opt_side_check.mind reads them again. The rule does not fire on:
+//   - a head or a row with a call other than a load or a store, or with a kind of node
+//     that is not known; a store in a head or under an `if`; an exit of the pair;
+//   - an access whose base is no known block (nb_opt_side_base.mind);
+//   - a name from outside that the pair changes; work behind the rows.
+// All else is a test at run time, and a test that fails takes the loops as written.
+// PART RULE: intrinsics, std and other parts only.
+
+import nb_ast;
+import nb_opt_licm_facts;
+import nb_opt_side_base;
+import nb_opt_side_form;
+import nb_opt_side_need;
+import nb_opt_side_node;
+import nb_opt_side_read;
+
+// ---- blocks that do not meet ----
+pub fn nbsd_share(a: i64, b: i64) -> i64 {
+    let mut hit: i64 = 0;
+    let mut i: i64 = 0;
+    while i < nbsd_len(a) {
+        let mut j: i64 = 0;
+        while j < nbsd_len(b) {
+            if nbsd_at(a, i) == nbsd_at(b, j) {
+                hit = 1;
+            }
+            j = j + 1;
+        }
+        i = i + 1;
+    }
+    hit
+}
+
+// Two names of one block: no, when the rows store to it.
+pub fn nbsd_blocks_apart(cx: i64) -> i64 {
+    let l: i64 = nbsd_g(cx, 32);
+    let mut i: i64 = 0;
+    while i < nbsd_len(l) {
+        let a: i64 = nbsd_at(l, i);
+        let mut j: i64 = 0;
+        while j < nbsd_len(l) {
+            let b: i64 = nbsd_at(l, j);
+            if i != j && nbl_f(a, 3) == 1 && nbsd_share(nbl_f(a, 1), nbl_f(b, 1)) == 1 {
+                let _n: i64 = nbsd_no(cx, nbsd_why_block());
+            }
+            j = j + 1;
+        }
+        i = i + 1;
+    }
+    0
+}
+
+// ---- the accesses of the rows ----
+pub fn nbsd_rows_blocks(cx: i64) -> i64 {
+    let l: i64 = nbsd_g(cx, 20);
+    let mut i: i64 = 0;
+    while i < nbsd_len(l) && nbsd_g(cx, 4) == 0 {
+        let c: i64 = nbsd_at(l, i);
+        let m: i64 = nbsd_mem(nbsd_g(cx, 0), nbl_f(c, 3));
+        let s: i64 = nbsd_split(cx, __mind_load_i64(nbl_f(c, 4)), 0, 0);
+        if s == 0 {
+            let _n: i64 = nbsd_no(cx, nbsd_why_base());
+        } else {
+            let _a: i64 = nbsd_add(nbsd_g(cx, 42), s);
+            let _i: i64 = nbsd_inside(cx, nbl_f(s, 0), nbl_f(s, 1), if m < 0 { 0 - m } else { m });
+            if m < 0 {
+                __mind_store_i64(nbl_f(s, 0) + 24, 1);
+            }
+        }
+        i = i + 1;
+    }
+    0
+}
+
+pub fn nbsd_low(a: i64, b: i64) -> i64 {
+    if a < b { a } else { b }
+}
+
+// All accesses of one stored block have one form; the lanes of a group do not meet in it.
+pub fn nbsd_lanes_apart(cx: i64, block: i64) -> i64 {
+    let buf: i64 = nbsd_g(cx, 0);
+    let l: i64 = nbsd_g(cx, 42);
+    let mut one: i64 = 0;
+    let mut lo: i64 = 0;
+    let mut hi: i64 = 0;
+    let mut i: i64 = 0;
+    while i < nbsd_len(l) && nbsd_g(cx, 4) == 0 {
+        if nbl_f(nbsd_at(l, i), 0) == block {
+            let f: i64 = nbsd_lin(cx, nbl_f(nbsd_at(l, i), 1), 0);
+            let m: i64 = nbsd_mem(buf, nbl_f(nbsd_at(nbsd_g(cx, 20), i), 3));
+            if f == 0 || one != 0 && nbsd_one_form(buf, one, f) == 0 {
+                return nbsd_no(cx, nbsd_why_form());
+            }
+            let end: i64 = nbl_f(f, 5) + if m < 0 { 0 - m } else { m };
+            lo = if one == 0 { nbl_f(f, 5) } else { nbsd_low(lo, nbl_f(f, 5)) };
+            hi = if one == 0 { end } else { 0 - nbsd_low(0 - hi, 0 - end) };
+            one = f;
+        }
+        i = i + 1;
+    }
+    if one == 0 {
+        return 0;
+    }
+    nbsd_lanes_far(cx, one, hi - lo)
+}
+
+pub fn nbsd_one_form(buf: i64, a: i64, b: i64) -> i64 {
+    if nbl_f(a, 1) != nbl_f(b, 1) || nbl_f(a, 3) != nbl_f(b, 3) {
+        return 0;
+    }
+    nbsd_same(buf, nbl_f(a, 0), nbl_f(b, 0)) * nbsd_same(buf, nbl_f(a, 2), nbl_f(b, 2)) * nbsd_same(buf, nbl_f(a, 4), nbl_f(b, 4))
+}
+
+// cx >= cell and cy >= (lanes - 1) * cx + cell. Loops that go along the rows already
+// (cy is a small number, cx is none) never pass this test: nothing is made for them.
+pub fn nbsd_lanes_far(cx: i64, f: i64, cell: i64) -> i64 {
+    let buf: i64 = nbsd_g(cx, 0);
+    let x: i64 = nbsd_whole(buf, nbl_f(f, 0), nbl_f(f, 1));
+    let y: i64 = nbsd_whole(buf, nbl_f(f, 2), nbl_f(f, 3));
+    let room: i64 = nbsd_math(buf, op_add(), nbsd_math(buf, op_mul(), x, nbsd_lit(nbsd_lanes() - 1)), nbsd_lit(cell));
+    if nbsd_is(y, ast_int_lit()) == 1 {
+        if nbsd_is(x, ast_int_lit()) == 0 || nbsd_val(buf, x) < cell || nbsd_val(buf, y) < nbsd_val(buf, room) {
+            return nbsd_no(cx, nbsd_why_order());
+        }
+    }
+    if nbsd_is(x, ast_int_lit()) == 1 && nbsd_val(buf, x) < cell {
+        return nbsd_no(cx, nbsd_why_form());
+    }
+    nbsd_need_ge(cx, x, nbsd_lit(cell)) + nbsd_need_ge(cx, y, room)
+}
+
+// ---- the loads of the head ----
+pub fn nbsd_head_blocks(cx: i64) -> i64 {
+    let l: i64 = nbsd_g(cx, 38);
+    let mut i: i64 = 0;
+    while i < nbsd_len(l) && nbsd_g(cx, 4) == 0 {
+        let c: i64 = nbsd_at(l, i);
+        let s: i64 = nbsd_split(cx, __mind_load_i64(nbl_f(c, 4)), 1, 0);
+        if s == 0 {
+            return nbsd_no(cx, nbsd_why_base());
+        }
+        let b: i64 = nbl_f(s, 0);
+        if nbl_f(b, 3) == 1 {
+            return nbsd_no(cx, nbsd_why_block());
+        }
+        let _s: i64 = nbsd_need(cx, nbsd_bin(op_ge(), nbl_f(b, 2), nbsd_lit(nbsd_mem(nbsd_g(cx, 0), nbl_f(c, 3)))));
+        let _z: i64 = nbsd_need(cx, nbsd_bin(op_ne(), nbl_f(b, 0), nbsd_lit(0)));
+        i = i + 1;
+    }
+    0
+}
+
+// ---- the pair ----
+// The place of the last while of the body, when only reads of a bare name (the end of a
+// range) stand between it and the step; -1 = work behind the rows, -2 = no while.
+pub fn nbsd_inner_at(sa: i64, n: i64) -> i64 {
+    let mut i: i64 = n - 2;
+    while i >= 0 && nbsd_is(__mind_load_i64(sa + i * 8), ast_ident()) == 1 {
+        i = i - 1;
+    }
+    if i >= 0 && nbsd_is(__mind_load_i64(sa + i * 8), ast_while()) == 1 {
+        return i;
+    }
+    while i >= 0 {
+        if nbsd_is(__mind_load_i64(sa + i * 8), ast_while()) == 1 {
+            return 0 - 1;
+        }
+        i = i - 1;
+    }
+    0 - 2
+}
+
+// The lets at the top of the head; a second `let` of one name: not read.
+pub fn nbsd_head_lets(cx: i64) -> i64 {
+    let buf: i64 = nbsd_g(cx, 0);
+    let mut i: i64 = 0;
+    while i < nbsd_g(cx, 10) {
+        let s: i64 = __mind_load_i64(nbsd_g(cx, 8) + i * 8);
+        if nbsd_is(s, ast_let()) == 1 {
+            if nbsd_find_let(buf, nbsd_g(cx, 17), nbl_f(s, 3)) >= 0 || nbsd_eq(buf, nbl_f(s, 3), nbsd_g(cx, 6)) == 1 {
+                return nbsd_no(cx, nbsd_why_names());
+            }
+            let _a: i64 = nbsd_add(nbsd_g(cx, 17), s);
+        }
+        i = i + 1;
+    }
+    0
+}
+
+// No name of the rows is a name of the head, too.
+pub fn nbsd_rows_lets(cx: i64) -> i64 {
+    let buf: i64 = nbsd_g(cx, 0);
+    let l: i64 = nbsd_g(cx, 17);
+    let mut i: i64 = 0;
+    while i < nbsd_len(l) {
+        let leaf: i64 = nbl_f(nbsd_at(l, i), 3);
+        if nbl_acc_has(buf, nbsd_g(cx, 33), 2, nbl_f(leaf, 1), nbl_f(leaf, 2)) == 1 {
+            return nbsd_no(cx, nbsd_why_names());
+        }
+        i = i + 1;
+    }
+    if nbl_acc_has(buf, nbsd_g(cx, 33), 2, nbl_f(nbsd_g(cx, 6), 1), nbl_f(nbsd_g(cx, 6), 2)) == 1 {
+        return nbsd_no(cx, nbsd_why_names());
+    }
+    0
+}
+
+// The end of a range: numbers and names that its loop does not change.
+pub fn nbsd_ends_ok(cx: i64) -> i64 {
+    let e: i64 = nbsd_g(cx, 13);
+    if nbl_pure(nbsd_g(cx, 7)) == 0 || nbsd_all_fixed(cx, nbsd_g(cx, 7)) == 0 || nbl_pure(e) == 0 || nbsd_plain(cx, e) == 0 {
+        return nbsd_no(cx, nbsd_why_end());
+    }
+    0
+}
+
+pub fn nbsd_states(cx: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < nbsd_len(nbsd_g(cx, 23)) {
+        let t: i64 = nbsd_ty(cx, nbsd_at(nbsd_g(cx, 23), i), 0);
+        let _a: i64 = nbsd_add(nbsd_g(cx, 24), t);
+        if t == 0 {
+            return nbsd_no(cx, nbsd_why_type());
+        }
+        i = i + 1;
+    }
+    0
+}
+
+// Read the pair whose outer while stands at sa[i]. The answer is the reason (0 = fires).
+pub fn nbsd_pair(cx: i64, sa: i64, i: i64) -> i64 {
+    let buf: i64 = nbsd_g(cx, 0);
+    let x: i64 = nbsd_range(buf, sa, i);
+    if x == 0 {
+        return nbsd_no(cx, nbsd_why_pair());
+    }
+    let w: i64 = __mind_load_i64(sa + i * 8);
+    let body: i64 = nbl_f(w, 4);
+    let at: i64 = nbsd_inner_at(nbl_f(body, 3), nbl_f(body, 6));
+    if at < 0 {
+        return nbsd_no(cx, if at == 0 - 1 { nbsd_why_tail() } else { nbsd_why_pair() });
+    }
+    let y: i64 = nbsd_range(buf, nbl_f(body, 3), at);
+    if y == 0 {
+        return nbsd_no(cx, nbsd_why_pair());
+    }
+    let v: i64 = __mind_load_i64(nbl_f(body, 3) + at * 8);
+    let _a: i64 = nbsd_s(cx, 5, w) + nbsd_s(cx, 6, x) + nbsd_s(cx, 7, nbl_f(nbl_f(w, 3), 4)) + nbsd_s(cx, 8, nbl_f(body, 3));
+    let _b: i64 = nbsd_s(cx, 9, nbl_f(body, 6)) + nbsd_s(cx, 10, at) + nbsd_s(cx, 11, v) + nbsd_s(cx, 12, y);
+    let _c: i64 = nbsd_s(cx, 13, nbl_f(nbl_f(v, 3), 4)) + nbsd_s(cx, 14, nbl_f(nbl_f(v, 4), 3)) + nbsd_s(cx, 15, nbl_f(nbl_f(v, 4), 6) - 1);
+    let _d: i64 = nbsd_s(cx, 33, nbl_facts(nbl_f(v, 4))) + nbsd_s(cx, 40, nbl_facts(body));
+    let _l: i64 = nbsd_lists(cx);
+    if nbsd_all(nbl_f(nbsd_g(cx, 1), 5), ast_let(), nbsd_g(cx, 27)) == 0 || nbl_facts_unknown(nbsd_g(cx, 40)) == 1 {
+        return nbsd_no(cx, nbsd_why_kind());
+    }
+    let _h: i64 = nbsd_head_lets(cx) + nbsd_rows_lets(cx);
+    let _w: i64 = nbsd_walk_list(cx, nbl_f(body, 3), at) + nbsd_walk_value(cx, nbsd_g(cx, 13));
+    let _m: i64 = nbsd_s(cx, 25, 1) + nbsd_s(cx, 16, nbsd_list()) + nbsd_s(cx, 26, 0);
+    let _r: i64 = nbsd_walk_list(cx, nbsd_g(cx, 14), nbsd_g(cx, 15));
+    if nbsd_g(cx, 4) != 0 {
+        return nbsd_g(cx, 4);
+    }
+    let _e: i64 = nbsd_ends_ok(cx) + nbsd_states(cx) + nbsd_rows_blocks(cx) + nbsd_head_blocks(cx) + nbsd_blocks_apart(cx);
+    let mut stored: i64 = 0;
+    let mut j: i64 = 0;
+    while j < nbsd_len(nbsd_g(cx, 32)) && nbsd_g(cx, 4) == 0 {
+        if nbl_f(nbsd_at(nbsd_g(cx, 32), j), 3) == 1 {
+            stored = 1;
+            let _f: i64 = nbsd_lanes_apart(cx, nbsd_at(nbsd_g(cx, 32), j));
+        }
+        j = j + 1;
+    }
+    if stored == 0 {
+        return nbsd_no(cx, nbsd_why_no_store());
+    }
+    nbsd_g(cx, 4)
+}
+
+pub fn nbsd_lists(cx: i64) -> i64 {
+    let mut i: i64 = 16;
+    while i < 25 {
+        let _l: i64 = nbsd_s(cx, i, nbsd_list());
+        i = i + 1;
+    }
+    nbsd_s(cx, 27, nbsd_list()) + nbsd_s(cx, 32, nbsd_list()) + nbsd_s(cx, 38, nbsd_list()) + nbsd_s(cx, 42, nbsd_list())
+}

@@ -1,0 +1,76 @@
+// Test program for the parts nb_opt_side*.mind: reads a program from fd 0 and writes one
+// line for each range `for` that holds another loop: the function, the place of the pair
+// in it, and `fires` or the number of the reason (nbsd_why_* in nb_opt_side_read.mind).
+
+pub fn sayd_read(buf: i64, cap: i64, got: i64) -> i64 {
+    let n: i64 = __mind_read(0, buf + got, cap - got, 0 - 1);
+    if n <= 0 {
+        return got;
+    }
+    sayd_read(buf, cap, got + n)
+}
+
+pub fn sayd_num(p: i64, v: i64) -> i64 {
+    let q: i64 = if v >= 10 { sayd_num(p, v / 10) } else { p };
+    __mind_store_i8(q, 48 + v % 10);
+    q + 1
+}
+
+pub fn sayd_line(buf: i64, f: i64, k: i64, why: i64) -> i64 {
+    let name: i64 = nbl_f(f, 3);
+    let n: i64 = nbl_f(name, 2) - nbl_f(name, 1);
+    let o: i64 = __mind_alloc(n + 80);
+    let mut i: i64 = 0;
+    while i < n {
+        __mind_store_i8(o + i, __mind_load_i8(buf + nbl_f(name, 1) + i));
+        i = i + 1;
+    }
+    __mind_store_i8(o + n, 32);
+    let p: i64 = sayd_num(o + n + 1, k);
+    __mind_store_i8(p, 32);
+    // f i r e s
+    __mind_store_i64(p + 1, 495623235942);
+    let q: i64 = if why == 0 { p + 6 } else { sayd_num(p + 1, why) };
+    __mind_store_i8(q, 10);
+    let _w: i64 = __mind_write(1, o, q + 1 - o, 0 - 1);
+    k + 1
+}
+
+pub fn sayd_list(buf: i64, f: i64, items: i64, n_items: i64, sa: i64, n: i64, k0: i64) -> i64 {
+    let mut k: i64 = k0;
+    let mut i: i64 = 0;
+    while i < n {
+        let s: i64 = __mind_load_i64(sa + i * 8);
+        let inner: i64 = nbsd_list();
+        let _a: i64 = nbsd_all(s, ast_while(), inner);
+        if nbsd_range(buf, sa, i) != 0 && nbsd_len(inner) > 1 {
+            k = sayd_line(buf, f, k, nbsd_pair(nbsd_new(buf, f, items, n_items), sa, i));
+        }
+        let b: i64 = if nbl_f(s, 0) == ast_while() || nbl_f(s, 0) == ast_if() { nbl_f(s, 4) } else { s };
+        if nbsd_is(b, ast_block()) == 1 {
+            k = sayd_list(buf, f, items, n_items, nbl_f(b, 3), nbl_f(b, 6), k);
+        }
+        let e: i64 = if nbl_f(s, 0) == ast_if() { nbl_f(s, 5) } else { 0 };
+        if nbsd_is(e, ast_block()) == 1 {
+            k = sayd_list(buf, f, items, n_items, nbl_f(e, 3), nbl_f(e, 6), k);
+        }
+        i = i + 1;
+    }
+    k
+}
+
+pub fn main() -> i64 {
+    let buf: i64 = __mind_alloc(1048640);
+    let n: i64 = sayd_read(buf, 1048576, 0);
+    let root: i64 = parse_native(lex(buf, n), buf);
+    let items: i64 = nbl_f(root, 3);
+    let mut i: i64 = 0;
+    while i < nbl_f(root, 6) {
+        let f: i64 = __mind_load_i64(items + i * 8);
+        if nbsd_is(f, ast_fn_def()) == 1 && nbl_f(f, 5) != 0 {
+            let _k: i64 = sayd_list(buf, f, items, nbl_f(root, 6), nbl_f(nbl_f(f, 5), 3), nbl_f(nbl_f(f, 5), 6), 0);
+        }
+        i = i + 1;
+    }
+    0
+}

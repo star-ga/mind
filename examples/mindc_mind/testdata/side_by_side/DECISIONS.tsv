@@ -1,0 +1,39 @@
+# function	place of the pair	answer	why
+plain	0	fires	
+size_goes_along	0	fires	
+hidden_counters	0	fires	
+head_with_loop	0	fires	
+chain	0	fires	
+mask	0	fires	
+own_block	0	fires	
+reads_its_cell	0	fires	
+inner_step	0	fires	
+tail	0	2	work behind the rows
+call_in_row	0	3	a call
+call_in_head	0	3	a call
+prints	0	3	a call
+array_read	0	4	a node of an unknown kind
+leaves_head	0	5	an exit of the pair
+leaves_row	0	5	an exit of the pair
+sum_outside	0	6	a name from outside changes
+moves_outside	0	6	a name from outside changes
+store_in_head	0	7	a store in the head
+store_under_if	0	8	a store under an if
+divides	0	9	a row can stop
+load_makes_divisor	0	9	a divisor that a tested load makes
+shifted_base	0	10	no known block
+freed	0	10	no known block
+kept	0	10	no known block
+from_a_word	0	10	no known block
+square	0	11	no form of the address
+two_forms	0	11	two forms of one block
+wide_store	0	11	a store wider than its column
+no_range	0	12	no range of an address
+one_block_two_names	0	13	two names of one block
+head_reads_storage	0	13	the head reads what the rows store
+two_meanings	0	15	one name for two things
+end_read_once	0	fires	a range reads its end one time
+only_reads	0	19	nothing is stored
+along_the_row	0	20	the rows go along the memory already
+loop_in_row	0	21	a loop in a row
+loop_in_row	1	2	work behind the rows
