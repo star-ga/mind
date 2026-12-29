@@ -9,22 +9,18 @@
 use super::{child, refuse_native, seed};
 use std::env::consts::{ARCH, OS};
 use std::io;
-use std::process::{Command, Stdio};
+use std::process::Command;
 use std::time::Duration;
 
 /// Start `cmd`, write `input` to it and keep at most `max` bytes of its stdout. With a `limit`
 /// the run ends then, whatever state the process is in.
 pub(super) fn run_piped(
-    mut cmd: Command,
+    cmd: Command,
     input: &[u8],
     max: u64,
     limit: Option<Duration>,
 ) -> io::Result<child::ChildRun> {
-    let child = cmd
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()?;
+    let child = child::spawn_piped(cmd)?;
     // Stream, drain and ALWAYS reap. A broken pipe is only a symptom of the
     // child's fate (a loader ENOMEM under an address-space cap ends in SIGSEGV
     // before stdin is read), so the report carries the reaped outcome.

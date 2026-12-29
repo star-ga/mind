@@ -82,6 +82,10 @@ segments match the requested layout before it writes the file.
 `warning[backend-native]` line with the path and the SHA-256 of that compiler,
 and the x86-64 Linux host check still applies.
 
+On Linux with two processors or more, the native compiler starts as soon as its text stands and works beside
+the checks of the host. The program is written only after both agree. Messages, status and bytes are those of
+the order of one processor. `MINDC_NATIVE_BESIDE=off` gives that order.
+
 How a bounded image fails:
 
 | Condition | Outcome |

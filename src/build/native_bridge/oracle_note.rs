@@ -26,8 +26,13 @@ fn may_have_trace_hash(region: &[u8], user: &Module) -> bool {
         }
         _ => false,
     });
+    numbers && !never_has_trace_hash(region)
+}
+
+/// The text alone keeps the program out of that class: its compiler gets the whole std.
+pub(super) fn never_has_trace_hash(region: &[u8]) -> bool {
     let outside = ["\"", "[", "&&", "||", "__mind_", "true", "false", " as "];
-    numbers && std::str::from_utf8(region).is_ok_and(|t| !outside.iter().any(|o| t.contains(o)))
+    !std::str::from_utf8(region).is_ok_and(|t| !outside.iter().any(|o| t.contains(o)))
 }
 
 /// Run `compile` on the std texts that it needs and compute the hash of the note beside it, for a

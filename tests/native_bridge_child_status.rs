@@ -31,6 +31,10 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
+#[cfg(target_os = "linux")]
+#[path = "native_bridge_child_status/beside.rs"]
+mod beside;
+
 /// Generous ceiling on one mindc invocation. A bridge that deadlocks or never
 /// reaps its child must turn this test RED, not hang the suite.
 const MINDC_DEADLINE: Duration = Duration::from_secs(120);
