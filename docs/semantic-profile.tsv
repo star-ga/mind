@@ -4,7 +4,7 @@
 # source tests/lang_conformance/KNOWN_GAPS.tsv files=1 sha256=78af4848be588c329827630844eebfe3457f106ce4ae9dc203ce78d8fb85d443
 # source tests/lang_conformance/CD_KNOWN_GAPS.tsv files=1 sha256=a661f2e61b1cb4090a06f8ed572441b0eb1486852b37310083287fbde01b2d01
 # source tests/lang_conformance/*/*.mind files=297 sha256=505de49fdf1d1c04f506357af0e6f46541d00ec310b3a8f8b58015fbe61a83f9
-# source examples/mindc_mind/testdata/native_canaries/NATIVE_CANARIES.tsv files=1 sha256=90ebb1d495c38f1f0fbe317b595161187a7ae976540a5046d23799cda3dd1034
+# source examples/mindc_mind/testdata/native_canaries/NATIVE_CANARIES.tsv files=1 sha256=4b9dd39c1a3f09ce855fa045d22f9c46b4e09e2e60918da961ab262d02b64b04
 # source tests/cross_substrate_identity/*/reference_hashes.toml files=41 sha256=4e85269cd02e668c06199e8924d425211c161993350636ff6130cce4c26b84b2
 # source tests/native_canaries/fixtures/*/reference_hashes.toml files=21 sha256=41abab01577e72c8d794690e55c3ed511c5a9836bc80e12e801d7fe8414276dc
 # source docs/identity_coverage.toml files=1 sha256=2046a1f80119921829eeca6deb9ce84f2d8bcdc76ccbb09efd2691ca97aeb534
@@ -18,7 +18,7 @@
 # source examples/mindc_mind/lang_conformance_cd_gate.py files=1 sha256=057ad029704bf7da759eb12a56946b24a1c7d40a5dd95eec571641d070ea1d94
 # source examples/mindc_mind/native_lane_op_differential_smoke.py files=1 sha256=92f79dec0b97c3656b3b4aa25361690dd289692c13e523f62cce68f64d1574eb
 # source examples/mindc_mind/native_lane_value_shapes_smoke.py files=1 sha256=05ff10f3c848c7acee924fe89a647b764c973f2c2df42b83d300ec84c26637ae
-# source examples/mindc_mind/native_canary_gate.py files=1 sha256=d42659452a4cf71ebb5733fe2279723659647bc84f5ea78e40f67d55a224cdf4
+# source examples/mindc_mind/native_canary_gate.py files=1 sha256=b27f71f7cf3c5a11583ec3d1ecbeb4c8182c6be3dc80ddbe9e88ca81a98dc8f7
 # source tests/cross_substrate_identity.rs files=1 sha256=1e4ebb310577f4a30116f715ad845082b2c36f1d9fbbe90364fd8de0445ac536
 # source .github/actions/std-example-programs/action.yml files=1 sha256=66e63ba83ac3235ff611fb292f51c4198dc1c26316b212f0afdde8816cde4fa9
 # source examples/mindc_mind/_value_shape_data.py files=1 sha256=c1349cd2399dd167f36ea6b859f99ce3389cab51eee024931bf31d452317a787
