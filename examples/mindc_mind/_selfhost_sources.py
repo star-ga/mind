@@ -63,8 +63,8 @@ COMPILER_COMPONENTS: tuple[str, ...] = tuple("examples/mindc_mind/" + name for n
     "nb_loop_fill_find.mind", "nb_loop_apart.mind", "nb_loop_fill_ranges.mind", "nb_loop_fill_proof.mind", "nb_loop_fill_pure.mind", "nb_loop_fill_check.mind", "nb_loop_fill_weight.mind", "nb_loop_fill_tree.mind",
     "nb_loop_fill_twin.mind", "nb_loop_fill_reread.mind", "nb_loop_fill.mind", "nb_loop_keep_find.mind", "nb_loop_keep_value.mind", "nb_loop_keep_tree.mind", "nb_loop_keep_scope.mind", "nb_loop_keep_types.mind",
     "nb_loop_keep_proof.mind", "nb_loop_keep_check.mind", "nb_loop_keep_verdict.mind", "nb_loop_keep.mind",
-    "nb_opt_side_node.mind", "nb_opt_side_tree.mind", "nb_opt_side_form.mind", "nb_opt_side_read.mind", "nb_opt_side_base.mind", "nb_opt_side_need.mind", "nb_opt_side.mind", "nb_opt_side_make.mind",
-    "nb_opt_cols_node.mind", "nb_opt_cols_names.mind", "nb_opt_cols_kernel.mind", "nb_opt_cols_head.mind", "nb_opt_cols_rows.mind", "nb_opt_cols_make.mind", "nb_opt_cols.mind"))
+    "nb_opt_side_node.mind", "nb_opt_side_node2.mind", "nb_opt_side_tree.mind", "nb_opt_side_form.mind", "nb_opt_side_form2.mind", "nb_opt_side_read.mind", "nb_opt_side_read2.mind", "nb_opt_side_read3.mind", "nb_opt_side_base.mind", "nb_opt_side_base2.mind", "nb_opt_side_base3.mind", "nb_opt_side_need.mind", "nb_opt_side_need2.mind", "nb_opt_side_need3.mind",
+    "nb_opt_cols_node.mind", "nb_opt_cols_names.mind", "nb_opt_cols_kernel.mind", "nb_opt_cols_head.mind", "nb_opt_cols_head2.mind", "nb_opt_cols_head3.mind", "nb_opt_cols_rows.mind", "nb_opt_cols_rows2.mind", "nb_opt_cols_rows3.mind", "nb_opt_cols_rows4.mind", "nb_opt_cols_make.mind", "nb_opt_cols_make2.mind", "nb_opt_cols.mind"))
 # The row rule (nb_opt_rows.mind): its parts, for a driver row that names them in `parts`.
 ROW_RULE_PARTS: tuple[str, ...] = tuple("examples/mindc_mind/nb_opt_rows%s.mind" % name for name in (
     "_env", "_form", "_walk", "_seek", "_test", "_cond", "", "_run", "_trial", "_check", "_verdict", "_make", "_emit"))

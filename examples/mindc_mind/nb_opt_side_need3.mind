@@ -1,0 +1,66 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Goes on from nb_opt_side_need.mind, which says what these functions are for.
+// PART RULE: intrinsics, std and other parts only.
+
+import nb_ast;
+import nb_opt_licm_facts;
+import nb_opt_side_base2;
+import nb_opt_side_base3;
+import nb_opt_side_base;
+import nb_opt_side_form2;
+import nb_opt_side_form;
+import nb_opt_side_need2;
+import nb_opt_side_need;
+import nb_opt_side_node2;
+import nb_opt_side_node;
+import nb_opt_side_read2;
+import nb_opt_side_read3;
+import nb_opt_side_read;
+import nb_opt_side_tree;
+import nb_parse_node;
+import nb_parse_words;
+
+// The end of a range: numbers and names that its loop does not change.
+pub fn nbsd_ends_ok(cx: i64) -> i64 {
+    let e: i64 = nbsd_g(cx, 13);
+    if nbl_pure(nbsd_g(cx, 7)) == 0 {
+        return nbsd_no(cx, nbsd_why_end());
+    }
+    if nbsd_all_fixed(cx, nbsd_g(cx, 7)) == 0 {
+        return nbsd_no(cx, nbsd_why_end());
+    }
+    if nbl_pure(e) == 0 {
+        return nbsd_no(cx, nbsd_why_end());
+    }
+    if nbsd_plain(cx, e) == 0 {
+        return nbsd_no(cx, nbsd_why_end());
+    }
+    0
+}
+
+// ---- small trees ----
+pub fn nbsd_all_of(l: i64) -> i64 {
+    if nbsd_len(l) == 0 {
+        return nbsd_lit(1);
+    }
+    let mut t: i64 = nbsd_at(l, 0);
+    let mut i: i64 = 1;
+    while i < nbsd_len(l) {
+        t = nbsd_bin(op_bitand(), t, nbsd_at(l, i));
+        i = i + 1;
+    }
+    t
+}
+
+pub fn nbsd_one_form(buf: i64, a: i64, b: i64) -> i64 {
+    if nbl_f(a, 1) != nbl_f(b, 1) {
+        return 0;
+    }
+    if nbl_f(a, 3) != nbl_f(b, 3) {
+        return 0;
+    }
+    nbsd_same(buf, nbl_f(a, 0), nbl_f(b, 0)) * nbsd_same(buf, nbl_f(a, 2), nbl_f(b, 2)) * nbsd_same(buf, nbl_f(a, 4), nbl_f(b, 4))
+}
