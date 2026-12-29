@@ -30,24 +30,26 @@ import nb_emit_core;
 import nb_ast;
 import nb_table;
 
-// 1 if buf[alo..ahi] equals buf[blo..bhi] byte-for-byte, else 0.
+// 1 if buf[alo..ahi] equals buf[blo..bhi] byte-for-byte, else 0: 8 bytes in one step, then the rest.
 pub fn span_bytes_equal(buf: i64, alo: i64, ahi: i64, blo: i64, bhi: i64) -> i64 {
-    if (ahi - alo) == (bhi - blo) {
-        span_bytes_equal_loop(buf, alo, ahi, blo, 0)
-    } else {
-        0
+    let n: i64 = ahi - alo;
+    if n != bhi - blo {
+        return 0;
     }
-}
-pub fn span_bytes_equal_loop(buf: i64, alo: i64, ahi: i64, blo: i64, k: i64) -> i64 {
-    if alo + k >= ahi {
-        1
-    } else {
-        if load_byte(buf, alo + k) == load_byte(buf, blo + k) {
-            span_bytes_equal_loop(buf, alo, ahi, blo, k + 1)
-        } else {
-            0
+    let mut a: i64 = buf + alo;
+    let by: i64 = blo - alo;
+    let mut left: i64 = n;
+    while left >= 8 {
+        if __mind_load_i64(a) != __mind_load_i64(a + by) {
+            return 0;
         }
+        a = a + 8;
+        left = left - 8;
     }
+    if left <= 0 {
+        return 1;
+    }
+    ((__mind_load_i64(a) ^ __mind_load_i64(a + by)) & ((1 << (left * 8)) - 1)) == 0
 }
 
 // The hash of the name buf[lo..hi): h = (31 h + byte) mod 1000003.

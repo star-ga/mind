@@ -1,0 +1,24 @@
+// args: 0 1 2 3 4
+// A check between the accesses of a group stops at its own place: the output in front of it is the same.
+fn arg() -> i64 {
+    return (__mind_load_i8(__mind_argv(1)) & 255) - 48;
+}
+fn put(at: i64, i: i64, n: i64, v: i64) {
+    __mind_store_i8(at + i, v);
+    print("one ", __mind_load_i8(at + i), "\n");
+    assert (i + 1 < n);
+    __mind_store_i8(at + i + 1, v + 1);
+    print("two ", __mind_load_i8(at + i + 1), "\n");
+    if i + 2 >= n {
+        __mind_sys_exit_group(41)
+    }
+    __mind_store_i8(at + i + 2, v + 2);
+    print("three ", __mind_load_i8(at + i + 2), "\n");
+}
+fn main() -> i64 {
+    let v = arg();
+    let at = __mind_alloc(64);
+    put(at, v, 5, 60);
+    print("end\n");
+    return 0;
+}

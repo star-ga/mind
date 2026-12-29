@@ -1,0 +1,17 @@
+// One block that grows in one loop to 256 MiB, and a second loop behind it: the old blocks are smaller than the last one, so the
+// image keeps the bump core. Exit status 33.
+fn main() -> i64 {
+    let mut cap: i64 = 16;
+    let mut p: i64 = __mind_alloc(cap);
+    __mind_store_i64(p, 33);
+    while cap < 268435456 {
+        cap = cap * 2;
+        p = __mind_realloc(p, cap);
+    }
+    let mut i: i64 = 0;
+    while i < 3 {
+        i = i + 1;
+    }
+    p = __mind_realloc(p, cap + 8);
+    return __mind_load_i64(p) + i - 3;
+}

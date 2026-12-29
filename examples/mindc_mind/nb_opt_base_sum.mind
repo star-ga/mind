@@ -1,0 +1,102 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The sum under the address of a load or a store, for nb_opt_base.mind: which call is an access, what its
+// address is without the last number, and which sum can stand in front of its statement.
+// PART RULE: intrinsics and other parts only.
+
+import nb_ast;
+import nb_div;
+import nb_opt_disp;
+import nb_opt_licm_facts;
+import nb_paren;
+
+// 1 iff the call `e` is a load or a store of memory: the bytes `__mind_load_` or `__mind_store_`.
+pub fn nbob_access(buf: i64, e: i64) -> i64 {
+    if ast_aux(e) < 1 {
+        return 0;
+    }
+    let p: i64 = buf + ast_span_lo(ast_child0(e));
+    if (__mind_load_i64(p) & 72057594037927935) != 26850548165467999 {
+        return 0;
+    }
+    let w: i64 = __mind_load_i64(p + 7);
+    if (w & 1099511627775) == 409706000236 {
+        return 1;
+    }
+    if (w & 281474976710655) == 104889316242547 {
+        return 1;
+    }
+    0
+}
+// The address without the number that the instruction can hold.
+pub fn nbob_base(buf: i64, a: i64) -> i64 {
+    let sum: i64 = paren_inner(a);
+    let side: i64 = nbad_sum(buf, sum);
+    if side == 0 {
+        return sum;
+    }
+    paren_inner(nbad_base(sum, side))
+}
+// 1 iff e has work and is a sum that may stand in front of its statement.
+pub fn nbob_ok(e: i64) -> i64 {
+    if ast_kind(e) != ast_binop() {
+        return 0;
+    }
+    if __mind_load_i64(e + 56) != 64 {
+        return 0;
+    }
+    nbob_plain(e)
+}
+pub fn nbob_plain(e: i64) -> i64 {
+    let k: i64 = ast_kind(e);
+    if k == ast_int_lit() {
+        return 1;
+    }
+    if k == ast_ident() {
+        return 1;
+    }
+    if k == ast_paren() {
+        return nbob_plain(ast_child0(e));
+    }
+    if k != ast_binop() {
+        return 0;
+    }
+    if ast_aux(e) > 3 {
+        return 0;
+    }
+    nbob_plain(ast_child0(e)) * nbob_plain(ast_child1(e))
+}
+// 1 iff two sums are written the same way.
+pub fn nbob_same(buf: i64, a: i64, b: i64) -> i64 {
+    if a == b {
+        return 1;
+    }
+    let k: i64 = ast_kind(a);
+    if (k - ast_kind(b)) != 0 {
+        return 0;
+    }
+    if __mind_load_i64(a + 56) != __mind_load_i64(b + 56) {
+        return 0;
+    }
+    if k == ast_int_lit() {
+        if nb_div_lit(a, buf) == nb_div_lit(b, buf) {
+            return 1;
+        }
+        return 0;
+    }
+    if k == ast_ident() {
+        return nbl_named(buf, a, ast_span_lo(b), ast_span_hi(b));
+    }
+    if k == ast_paren() {
+        return nbob_same(buf, ast_child0(a), ast_child0(b));
+    }
+    if k != ast_binop() {
+        return 0;
+    }
+    if ast_aux(a) != ast_aux(b) {
+        return 0;
+    }
+    nbob_same(buf, ast_child0(a), ast_child0(b)) * nbob_same(buf, ast_child1(a), ast_child1(b))
+}

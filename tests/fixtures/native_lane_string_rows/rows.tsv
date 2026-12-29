@@ -1,7 +1,7 @@
 id	verdict	key	line	col	exit	profile	status	clause	note
 addr_use	admit					both	run	S3	.addr bound to a let and returned is a plain i64
 argument	admit				0	both	run	S2	parentheses are transparent: take((s)) / take(("hi")) are judged as take(s) / take("hi"), S2(b)/S2(a)
-assign	refuse	lane.string.assign	3			both	run	S5	assignment to a String name
+assign	admit				2	both	run	S5	a String name takes another text (nb_lane_text.mind); exit = MLIR
 binding	admit				0	both	run	S5	a let annotated String from a String param binds a String local (string rung 1)
 cap	refuse	lane.string.cap	3			both	run	S5	.cap refused by name
 equality	refuse	lane.string.equality	3			both	run	S5	== with String operand
@@ -31,8 +31,8 @@ str_refused_equality	refuse	lane.string.equality	2			both	run	S5	== with String 
 str_refused_equality_host	refuse	lane.call.unknown				both	host	S5	== with String operands Host check names lane.call.unknown.
 str_refused_result	admit				0	both	run	S5	String result that returns a param (string rung 1)
 str_refused_annotated_let	admit				2	both	run	S5	annotated String local from a literal (string rung 1)
-str_refused_assign	refuse	lane.string.assign	2			both	run	S5	assignment to a String name
-str_refused_computed_argument	refuse	lane.string.argument	6			both	run	S2	argument is an if-expression, neither literal nor name
+str_refused_assign	admit				2	both	run	S5	a String name takes another text (nb_lane_text.mind); exit = MLIR
+str_refused_computed_argument	admit				1	both	run	S2	an `if` whose branches both end with a String value is one; exit = MLIR
 str_refused_let_literal	admit				0	both	run	S5	a literal in a String let init (string rung 1)
 str_refused_literal_to_i64_parameter	refuse	lane.source.string	6			both	run	S5	literal in an i64 slot is not S2(a)
 str_refused_lowercase_type	refuse	lane.type.named	1			both	host	exact_name	string stays Named
@@ -53,8 +53,8 @@ proven_4	admit				0	both	run	S3	read loop; admitted both ways; main returns 0 wi
 proven_5	admit				0	both	run	S3	read loop; admitted both ways; main returns 0 without calling f
 proven_6	admit				0	both	run	S3	read loop; admitted both ways; main returns 0 without calling f
 edge_01	refuse	lane.string.cap	1			both	run	S5	.cap; no main
-edge_02	refuse	lane.string.assign	1			both	run	S5	assign to a String name; no main
-edge_03	refuse	lane.string.argument	1			both	run	S2	if-expression in the slot; no main
+edge_02	admit					both	run	S5	assign to a String name; no main
+edge_03	admit					both	run	S2	if-expression in the slot; no main
 edge_04	admit					both	run	S2	parentheses are transparent: take((s)) / take(("hi")) are judged as take(s) / take("hi"), S2(b)/S2(a)
 edge_05	admit					both	run	S5	String result; no main (string rung 1)
 edge_06	admit					both	run	S5	annotated String local; no main (string rung 1)
@@ -430,9 +430,13 @@ s4_store_literal	admit					both	run	S4	read-only bytes: compiled, faults at run
 s4_past_end	admit					both	run	S4	no hidden terminator: byte len is not defined (program error), compiler admits
 s5_result	admit				0	both	run	S5	String as result type (string rung 1)
 s5_binding	admit				0	both	run	S5	let typed String from a literal (string rung 1)
-s5_const	refuse	lane.string.const	3			both	run	S5	const of type String
-s5_const_used	refuse	lane.string.const	3			both	run	S5	const of type String, also used as an argument: the declaration is first in source order
-s5_assign_name	refuse	lane.string.assign	4			both	run	S5	assignment to the name (target precedes the literal)
+s5_const	refuse	lane.string.const	3			both	run	S5	const of type String whose value is no literal alone
+s5_const_used	admit				2	both	run	S5	const of type String with a literal: a use is the literal
+s5_assign_name	admit				0	both	run	S5	a String name takes another text (nb_lane_text.mind); exit = MLIR
+s5_assign_number	refuse	lane.string.assign	2			both	run	S5	a number in the place of a text
+s5_assign_if_mixed	refuse	lane.string.assign	2			both	run	S5	an `if` with a branch that is no String value
+s2_if_value_mixed	refuse	lane.string.result	1			both	run	S5	an `if` with a branch that is no String value as the tail of a String result
+s2_if_no_else	refuse	lane.string.argument	3			both	run	S5	an `if` without an else is no value
 s5_assign_len	refuse	lane.string.assign	4			both	run	S5	assignment to a field (len)
 s5_assign_len_host	refuse	lane.source.struct	4	5		both	host	S5	assignment to a field (len) Host check names lane.source.struct.
 s5_assign_addr	refuse	lane.string.assign	4			both	run	S5	assignment to a field (addr)
@@ -460,7 +464,7 @@ s5_literal_return	refuse	lane.source.string	4			both	run	S5	literal outside S2(a
 s5_print_literal	admit					both	run	S5	a literal as a print argument is the S5 exception
 s6_result	admit				1	both	run	S6	same rule inside a helper-only function: String result (string rung 1)
 s6_binding	admit				1	both	run	S6	same rule inside a helper-only function: String local (string rung 1)
-s6_assign	refuse	lane.string.assign	4			both	run	S6	same rule inside a helper-only function: assign
+s6_assign	admit				1	both	run	S6	a String name takes another text (nb_lane_text.mind); exit = MLIR
 s6_equality	refuse	lane.string.equality	4			both	run	S6	same rule inside a helper-only function: equality
 s6_equality_host	refuse	lane.call.unknown				both	host	S6	same rule inside a helper-only function: equality Host check names lane.call.unknown.
 s6_arith	refuse	lane.binop.non_scalar	4			both	run	S6	binary operator on String operands keeps today's key lane.binop.non_scalar
@@ -518,9 +522,9 @@ shadow_loop_read	refuse	lane.source.struct	6			both	run	S2/S3	a loop binder shad
 shadow_loop_read_host	refuse	lower.materialization_refused				both	host	S2/S3	a loop binder shadows the String parameter: a field read of the binder is lane.source.struct Host check names lower.materialization_refused.
 dead_user_eq	refuse	lane.string.equality	4			both	run	dead_fn	an uncalled USER function with == on Strings is refused
 dead_user_eq_host	refuse	lane.call.unknown				both	host	dead_fn	an uncalled USER function with == on Strings is refused Host check names lane.call.unknown.
-s6_std_unreached_module	admit				0	both	carrier	dead_fn/S6	refused shape (.cap) inside a std function of a module the program does not reach: NOT judged; needs a std carrier module (see the @carrier record)
+s6_std_unreached_module	admit				0	both	carrier	dead_fn/S6	refused shape (String + String) inside a std function of a module the program does not reach: NOT judged; needs a std carrier module (see the @carrier record)
 s6_std_unreached_fn	admit				2	both	carrier	dead_fn/S6	refused shape (==) in a std function the program does not reach inside a module it does reach: NOT judged (if the seed emits whole modules this row must be re-decided: flagged unsure); needs a std carrier module (see the @carrier record)
-s6_std_reached_cap	refuse	lane.string.cap				both	run	dead_fn/S6	refused shape (.cap) inside a std function the image emits: refused, site in the std region; the @carrier record is appended to the std blob
+s6_std_reached_sum	refuse	lane.binop.non_scalar				both	run	dead_fn/S6	refused shape (String + String) inside a std function the image emits: refused, site in the std region; the @carrier record is appended to the std blob
 s6_std_reached_eq	refuse	lane.string.equality				both	run	dead_fn/S6	refused shape (==) inside a std function the image emits: refused, site in the std region; the @carrier record is appended to the std blob
 tie_str_then_bad_literal	refuse	lane.string.cap	4	12		both	run	tie	the earlier construct is .cap (lane.string.cap). The later unknown escape is not reached. A mindc build stops in the host lexer (error[parse][E1001]) before the compiler.
 tie_bad_literal_then_str	refuse	lane.string.escape	4	14		both	run	tie	the earlier construct is the unknown escape (lane.string.escape) at the opening quote. A mindc build stops in the host lexer (error[parse][E1001]) before the compiler.
@@ -582,7 +586,7 @@ s1_mismatch_local	refuse	lane.type.mismatch	3			both	run	S1	a String local as th
 s1_index_local	refuse	lane.source.index	3			both	run	S1	a String local as an index base
 s1_return_local_i64	refuse	lane.string.use	3			both	run	S1	a String local returned from an i64 fn
 s1_shadow_by_i64	refuse	lane.source.struct	4			both	run	S1	an i64 let shadows a String local: .len on a scalar
-s1_assign_local	refuse	lane.string.assign	3			both	run	S1	assignment to a mut String local stays refused in S1/S2
+s1_assign_local	admit				3	both	run	S1	a String name takes another text (nb_lane_text.mind); exit = MLIR
 s1_annot_from_i64_call	refuse	lane.string.binding	5			both	run	S1	a let annotated String with an i64 call init
 s2_result_param	admit				4	both	run	S2	String result returning a param, used as an argument
 s2_result_literal	admit				0	both	run	S2	String result returning a literal
@@ -601,7 +605,7 @@ s2_mismatch_call	refuse	lane.type.mismatch	5			both	run	S2	a String-result call 
 s2_return_call_i64	refuse	lane.string.use	5			both	run	S2	a String-result call returned from an i64 fn
 s2_i64_arg_call	refuse	lane.type.mismatch	8			both	run	S2	a String-result call in an i64 slot
 s2_stmt_call	refuse	lane.string.use	5			both	run	S2	a String-result call as a statement
-s2_if_value_tail	refuse	lane.string.result	1			both	run	S2	a String-valued if-expression as the tail of a String result
+s2_if_value_tail	refuse	lane.string.use	9			both	run	S2	the `if` is a String result now; the field read on the call result keeps its key
 s2_return_i64_call	refuse	lane.string.result	4			both	run	S2	an i64 call returned from a String fn
 s2_concat_tail	refuse	lane.string.result	1			both	run	S2	a + b as the tail of a String result
 s2_tail_i64	refuse	lane.string.result	1			both	run	S2	an i64 literal as the tail of a String result

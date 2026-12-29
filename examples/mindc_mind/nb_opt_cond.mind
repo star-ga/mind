@@ -1,0 +1,330 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The condition of an `if` or a `while` of the HOME lowering as jumps (native_opt = full).
+// The parser writes `a && b` and `a || b` as `if a { b } else { 0 }` and `if a { 1 } else { b }`
+// with answers of 0 and 1. As a value such a tree writes its answer into a slot, and the next
+// instruction compares the slot with 0. As a condition it needs no answer: each test jumps
+// to the place where its outcome leads.
+//
+// THE PLAN of a condition is the list of its tests in the order of the source. A test with the
+// one outcome goes on to the next test, with the other one it jumps to a later test, to the
+// end of the condition (it holds) or away (it does not). So no test runs that the tree would
+// not run, and none changes its place. `!`, `== 0`, `!= 0`, `== 1` and `!= 1` of a value that
+// can only be 0 or 1 exchange or keep the two places and are no tests.
+//
+// The table: +0 tests, +8 the tests (4 words: node, place when it holds, place when not, the
+// record of its jump), +16 places, +24 their count. A place is the number of a test, or one of
+// nbco_end and nbco_away. Without homes the plan is one test, the condition as it stands.
+// PART RULE: intrinsics and other parts only.
+
+import std.string;
+import nb_ast;
+import nb_cond_jump;
+import nb_imm;
+import nb_paren;
+import nb_parse_node;
+import nbt_jump_table;
+
+// The two places that are no test: the end of the condition, and where a false one leaves to.
+pub fn nbco_end() -> i64 {
+    0
+}
+pub fn nbco_away() -> i64 {
+    1
+}
+
+// ===== What a node is =====
+
+// The value of a literal 0 or 1, else -1.
+pub fn nbco_literal(node: i64, buf: i64) -> i64 {
+    if nbim_ids(node) != 1 {
+        return 0 - 1;
+    }
+    let v: i64 = nbim_value(node, buf);
+    if (v & 1) == v {
+        return v;
+    }
+    0 - 1
+}
+
+// The one expression of a block, or 0.
+pub fn nbco_only(blk: i64) -> i64 {
+    if blk == 0 {
+        return 0;
+    }
+    if ast_kind(blk) != ast_block() {
+        return 0;
+    }
+    if ast_aux(blk) != 1 {
+        return 0;
+    }
+    __mind_load_i64(ast_child0(blk))
+}
+
+// 1 when the value of `node` is 0 or 1 whatever its parts are.
+pub fn nbco_bool(node: i64, buf: i64) -> i64 {
+    if node == 0 {
+        return 0;
+    }
+    let v: i64 = paren_inner(node);
+    if ast_kind(v) == ast_not() {
+        return 1;
+    }
+    if ast_kind(v) == ast_binop() {
+        if nbim_mirror(ast_aux(v)) >= 0 {
+            return 1;
+        }
+        return 0;
+    }
+    nbco_tree(v, buf)
+}
+
+// 1 when `node` is an `if` whose branches are a literal 0 or 1 and one more value of 0 or 1.
+pub fn nbco_tree(node: i64, buf: i64) -> i64 {
+    if ast_kind(node) != ast_if() {
+        return 0;
+    }
+    let x: i64 = nbco_only(ast_child1(node));
+    let y: i64 = nbco_only(ast_child2(node));
+    if x * y == 0 {
+        return 0;
+    }
+    let cx: i64 = nbco_literal(x, buf);
+    let cy: i64 = nbco_literal(y, buf);
+    if cx >= 0 {
+        if cy >= 0 {
+            return cx != cy;
+        }
+        return nbco_bool(y, buf);
+    }
+    if cy >= 0 {
+        return nbco_bool(x, buf);
+    }
+    0
+}
+
+// `X == 0`, `X != 1` (2) and `X != 0`, `X == 1` (1) with an X of 0 or 1 on the left side: 2 =
+// the opposite of X, 1 = X itself. Every other node: 0.
+pub fn nbco_same(node: i64, buf: i64) -> i64 {
+    if ast_kind(node) != ast_binop() {
+        return 0;
+    }
+    let op: i64 = ast_aux(node);
+    if (op - op_eq()) * (op - op_ne()) != 0 {
+        return 0;
+    }
+    let v: i64 = nbco_literal(ast_child1(node), buf);
+    if v < 0 {
+        return 0;
+    }
+    if nbco_bool(ast_child0(node), buf) == 0 {
+        return 0;
+    }
+    if op == op_eq() {
+        return 2 - v;
+    }
+    1 + v
+}
+
+// ===== The plan =====
+
+// The most tests that the condition can have.
+pub fn nbco_size(node: i64, buf: i64) -> i64 {
+    let v: i64 = paren_inner(node);
+    if ast_kind(v) == ast_not() {
+        return nbco_size(ast_child0(v), buf);
+    }
+    if nbco_same(v, buf) != 0 {
+        return nbco_size(ast_child0(v), buf);
+    }
+    if nbco_tree(v, buf) == 0 {
+        return 1;
+    }
+    nbco_size(ast_child0(v), buf) + nbco_size(nbco_only(ast_child1(v)), buf) + nbco_size(nbco_only(ast_child2(v)), buf)
+}
+
+// The plan of condition `cond`; `on` = 0: one test. The words of a place hold the number of its test.
+pub fn nbco_plan(buf: i64, cond: i64, on: i64) -> i64 {
+    let n: i64 = if on == 0 {
+        1
+    } else {
+        nbco_size(cond, buf)
+    };
+    let t: i64 = __mind_alloc(32);
+    __mind_store_i64(t, 0);
+    __mind_store_i64(t + 8, __mind_alloc(n * 32));
+    __mind_store_i64(t + 16, __mind_alloc(n * 8 + 16));
+    __mind_store_i64(t + 24, 2);
+    if on == 0 {
+        let _o: i64 = nbco_test(t, cond, nbco_end(), nbco_away());
+    } else {
+        let _g: i64 = nbco_walk(t, buf, cond, nbco_end(), nbco_away());
+    }
+    __mind_store_i64(__mind_load_i64(t + 16), __mind_load_i64(t));
+    __mind_store_i64(__mind_load_i64(t + 16) + 8, 0 - 1);
+    t
+}
+
+pub fn nbco_test(t: i64, node: i64, yes: i64, no: i64) -> i64 {
+    let n: i64 = __mind_load_i64(t);
+    let e: i64 = __mind_load_i64(t + 8) + n * 32;
+    __mind_store_i64(e, node);
+    __mind_store_i64(e + 8, yes);
+    __mind_store_i64(e + 16, no);
+    __mind_store_i64(e + 24, 0 - 1);
+    __mind_store_i64(t, n + 1);
+    0
+}
+
+// The tests of `node`, which leads to place `yes` when it holds and to `no` when not. One of the
+// two is always the place behind these tests, so each test has one jump.
+pub fn nbco_walk(t: i64, buf: i64, node: i64, yes: i64, no: i64) -> i64 {
+    let v: i64 = paren_inner(node);
+    let same: i64 = nbco_same(v, buf);
+    if ast_kind(v) == ast_not() {
+        return nbco_walk(t, buf, ast_child0(v), no, yes);
+    }
+    if same == 2 {
+        return nbco_walk(t, buf, ast_child0(v), no, yes);
+    }
+    if same == 1 {
+        return nbco_walk(t, buf, ast_child0(v), yes, no);
+    }
+    if nbco_tree(v, buf) == 0 {
+        return nbco_test(t, node, yes, no);
+    }
+    let x: i64 = nbco_only(ast_child1(v));
+    let y: i64 = nbco_only(ast_child2(v));
+    let cx: i64 = nbco_literal(x, buf);
+    let cy: i64 = nbco_literal(y, buf);
+    if cx + cy == 1 {
+        if cx == 1 {
+            return nbco_walk(t, buf, ast_child0(v), yes, no);
+        }
+        if cx == 0 {
+            return nbco_walk(t, buf, ast_child0(v), no, yes);
+        }
+    }
+    let next: i64 = __mind_load_i64(t + 24);
+    __mind_store_i64(t + 24, next + 1);
+    if cy >= 0 {
+        let _a: i64 = nbco_walk(t, buf, ast_child0(v), next, nbco_pick(cy, yes, no));
+        __mind_store_i64(__mind_load_i64(t + 16) + next * 8, __mind_load_i64(t));
+        return nbco_walk(t, buf, x, yes, no);
+    }
+    let _b: i64 = nbco_walk(t, buf, ast_child0(v), nbco_pick(cx, yes, no), next);
+    __mind_store_i64(__mind_load_i64(t + 16) + next * 8, __mind_load_i64(t));
+    nbco_walk(t, buf, y, yes, no)
+}
+pub fn nbco_pick(c: i64, yes: i64, no: i64) -> i64 {
+    if c == 1 {
+        return yes;
+    }
+    no
+}
+
+// ===== The code =====
+
+pub fn nbco_word(t: i64, i: i64, w: i64) -> i64 {
+    __mind_load_i64(__mind_load_i64(t + 8) + i * 32 + w * 8)
+}
+// The test that place p names, the count of the tests for the end, -1 for away.
+pub fn nbco_at(t: i64, p: i64) -> i64 {
+    __mind_load_i64(__mind_load_i64(t + 16) + p * 8)
+}
+// 1 when test i jumps with the outcome that holds: its other outcome goes on behind it.
+pub fn nbco_turns(t: i64, i: i64) -> i64 {
+    nbco_at(t, nbco_word(t, i, 2)) == i + 1
+}
+// Where the jump of test i goes.
+pub fn nbco_goes(t: i64, i: i64) -> i64 {
+    if nbco_turns(t, i) == 1 {
+        return nbco_at(t, nbco_word(t, i, 1));
+    }
+    nbco_at(t, nbco_word(t, i, 2))
+}
+
+// Test i begins at the end of `code`: the jumps to it come here, and its comparison is asked for.
+pub fn nbco_begin(t: i64, i: i64, code: String, jmps: i64, lcell: i64) -> i64 {
+    let _a: i64 = nbco_arrive(t, i, string_len(code), jmps);
+    let node: i64 = nbco_word(t, i, 0);
+    let _q: i64 = nbcj_ask(lcell, node);
+    node
+}
+pub fn nbco_arrive(t: i64, i: i64, pos: i64, jmps: i64) -> i64 {
+    let mut k: i64 = 0;
+    while k < i {
+        if nbco_goes(t, k) == i {
+            let r: i64 = nbco_word(t, k, 3);
+            if r >= 0 {
+                let _s: i64 = nbjt_set(jmps, r, pos);
+            }
+        }
+        k = k + 1;
+    }
+    0
+}
+
+// Before the jump of test i is written: turn the answer of its comparison when it jumps with
+// the outcome that holds. 1 = no comparison answered, and the jump itself has to be turned.
+pub fn nbco_turn(t: i64, i: i64, lcell: i64) -> i64 {
+    if nbco_turns(t, i) == 0 {
+        return 0;
+    }
+    let a: i64 = __mind_load_i64(lcell + 160);
+    if a == 0 {
+        return 1;
+    }
+    __mind_store_i64(lcell + 160, nbcj_turned(a));
+    0
+}
+// The last instruction, `je rel32`, becomes `jne rel32`.
+pub fn nbco_turned(turn: i64, code: String) -> String {
+    if turn == 1 {
+        __mind_store_i8(string_addr(code) + string_len(code) - 5, 133)
+    }
+    code
+}
+
+// Test i is written, with its jump in the last record: 1 when another test follows. Behind the last
+// one each jump away takes the target of the last record, which the statement sets.
+pub fn nbco_written(t: i64, i: i64, code: String, jmps: i64, jcell: i64) -> i64 {
+    let last: i64 = __mind_load_i64(jcell) - 1;
+    __mind_store_i64(__mind_load_i64(t + 8) + i * 32 + 24, last);
+    let n: i64 = __mind_load_i64(t);
+    if i + 1 < n {
+        return 1;
+    }
+    let _e: i64 = nbco_arrive(t, n, string_len(code), jmps);
+    let mut k: i64 = 0;
+    while k < i {
+        if nbco_goes(t, k) < 0 {
+            let r: i64 = nbco_word(t, k, 3);
+            if r >= 0 {
+                let _s: i64 = nbjt_set(jmps, r, nbcj_as(last));
+            }
+        }
+        k = k + 1;
+    }
+    0
+}
+
+// ===== The statement =====
+
+// `if C { } else { E }` is `if !C { E }`: no jump over E when C holds, as in each `assert`.
+pub fn nbco_if(node: i64, on: i64) -> i64 {
+    if on == 0 {
+        return node;
+    }
+    if ast_child2(node) == 0 {
+        return node;
+    }
+    if ast_aux(ast_child1(node)) != 0 {
+        return node;
+    }
+    let lo: i64 = ast_span_lo(node);
+    let hi: i64 = ast_span_hi(node);
+    ast_new_if(lo, hi, ast_new_not(lo, hi, ast_child0(node)), ast_child2(node), 0)
+}

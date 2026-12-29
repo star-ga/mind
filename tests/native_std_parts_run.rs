@@ -215,7 +215,7 @@ fn a_function_that_nothing_calls_costs_no_byte() {
     assert_eq!((without.run().0, with.run().0), (Some(42), Some(42)));
     assert_eq!(code(&without.image()), code(&with.image()));
     assert!(sources(&without).is_empty());
-    assert!(!without.stderr().contains("behind the seed"));
+    assert!(!without.stderr().contains("std modules of this build"));
 }
 
 #[test]
@@ -365,4 +365,113 @@ fn a_module_of_the_build_keeps_its_class() {
     let own = "fn dns_clock_gettime(a: i64, b: i64) -> i64 { return a - 1; }\n";
     let (taken, text) = evidence(&format!("{own}{main}"));
     assert!(taken, "{text}");
+}
+
+/// A folder with one std text that is not the shipped one: `more` stands behind std.detmath.
+fn longer_std(more: &str) -> tempfile::TempDir {
+    let shipped = std::fs::read_to_string(std_dir().join("detmath.mind")).unwrap();
+    other_std(&format!("{shipped}\n{more}"))
+}
+
+/// `body` as `main` beside `import std.detmath`, with both routes reading std from `std`.
+fn from_folder(std: &Path, body: &str, backend: &str) -> Built {
+    let dir = tempfile::tempdir().unwrap();
+    let text = format!("import std.detmath;\nfn main() -> i64 {{\n{body}\n    return 0;\n}}\n");
+    std::fs::write(dir.path().join("main.mind"), text).unwrap();
+    let out = Command::new(MINDC)
+        .current_dir(dir.path())
+        .args([
+            "build",
+            "main.mind",
+            "--backend",
+            backend,
+            "--out",
+            "program",
+        ])
+        .env("MINDC_STD_DIR", std)
+        .env("MIND_STDLIB_PATH", std)
+        .env_remove("MINDC_NATIVE_ELF")
+        .output()
+        .expect("spawn mindc");
+    Built { dir, out }
+}
+
+#[test]
+fn a_text_that_is_not_the_shipped_one_has_the_values_of_a_program() {
+    let std = longer_std(
+        "pub fn taken(n: i64) -> i64 {\n    if __mind_alloc(n) == 0 {\n        return 0;\n    }\n    \
+         return 1;\n}\n\npub fn again(p: i64, n: i64) -> i64 {\n    \
+         if __mind_realloc(p, n) == 0 {\n        return 0;\n    }\n    return 1;\n}\n\n\
+         pub fn opened(p: i64) -> i64 {\n    return __mind_open(p);\n}\n",
+    );
+    // The program has a dynamic size and an open of its own: two helpers of one name stay apart.
+    let body = "    let p: i64 = __mind_alloc(8);\n    __mind_store_i64(p, 113);\n    \
+                print(taken(0));\n    print(taken(0 - 5));\n    print(taken(9));\n    \
+                print(again(p, 0 - 1));\n    print(opened(p));\n    let n: i64 = taken(0);\n    \
+                let m: i64 = __mind_alloc(n);\n    print(m);\n    print(__mind_open(p));";
+    let ran = from_folder(std.path(), body, "native").run();
+    assert_eq!(ran, (Some(0), "0\n0\n1\n0\n-1\n0\n-1\n".to_string()));
+    assert_eq!(ran, from_folder(std.path(), body, "mlir").run());
+}
+
+#[test]
+fn a_text_that_is_not_the_shipped_one_obeys_the_rules_of_a_program() {
+    // A `let` that declares an outer name again, without a type: refused in a program too.
+    let std = longer_std(
+        "pub fn again(n: i64) -> i64 {\n    let a = 1;\n    if n > 0 {\n        let a = 2;\n        \
+         return a + n;\n    }\n    return a;\n}\n",
+    );
+    let lines = std::fs::read_to_string(std.path().join("detmath.mind")).unwrap();
+    let line = lines
+        .lines()
+        .position(|l| l == "        let a = 2;")
+        .unwrap()
+        + 1;
+    let place = format!("std/detmath.mind:{line}");
+    let built = from_folder(std.path(), "    print(again(1));", "native");
+    built.refused(&["(native.block_shadow)", &place]);
+    // The twin with both types builds.
+    let typed = lines.replace("let a = ", "let a: i64 = ");
+    let std = other_std(&typed);
+    assert_eq!(
+        from_folder(std.path(), "    print(again(1));", "native")
+            .run()
+            .1,
+        "3\n"
+    );
+}
+
+#[test]
+fn a_module_of_the_project_wins_over_the_shipped_one() {
+    let manifest =
+        "[package]\nname = \"own\"\nversion = \"0.1.0\"\n\n[build]\nentry = \"src/main.mind\"\n";
+    let own = "pub fn sin(x: f64) -> f64 {\n    return 7.0;\n}\n";
+    let main =
+        "import std.detmath;\nfn main() -> i64 { let x: f64 = 0.5; return sin(x) as i64; }\n";
+    let files = [
+        ("src/main.mind", main),
+        ("src/std/detmath.mind", own),
+        ("Mind.toml", manifest),
+    ];
+    let built = build(&files, "native", &std_dir());
+    assert_eq!(built.run().0, Some(7), "{}", built.stderr());
+    assert_eq!(build(&files, "mlir", &std_dir()).run().0, Some(7));
+    let shipped = std::fs::read(std_dir().join("detmath.mind")).unwrap();
+    let line = format!(
+        "std.detmath {} bundled {}",
+        sha256(own.as_bytes()),
+        sha256(&shipped)
+    );
+    assert_eq!(sources(&built)[1..], [line]);
+    // A module of the seed is no other case.
+    let own = "pub fn sha256(a: i64, n: i64, out: i64) -> i64 {\n    return a + n + out;\n}\n";
+    let main = "import std.sha256;\nfn main() -> i64 { return sha256(1, 2, 3); }\n";
+    let files = [
+        ("src/main.mind", main),
+        ("src/std/sha256.mind", own),
+        ("Mind.toml", manifest),
+    ];
+    let built = build(&files, "native", &std_dir());
+    assert_eq!(built.run().0, Some(6), "{}", built.stderr());
+    assert_eq!(build(&files, "mlir", &std_dir()).run().0, Some(6));
 }

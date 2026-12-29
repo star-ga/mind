@@ -1,0 +1,67 @@
+// args: 0 1 5
+// The number of an address goes into the instruction: each size, both sides, both ends of a byte.
+fn sum(at: i64, n: i64) -> i64 {
+    let mut s = 7;
+    for i in 0..n {
+        s = (s ^ (__mind_load_i8(at + i) & 255)) * 1099511628211;
+    }
+    return s;
+}
+fn arg() -> i64 {
+    return (__mind_load_i8(__mind_argv(1)) & 255) - 48;
+}
+fn small(p: i64, v: i64) -> i64 {
+    __mind_store_i8(p, v);
+    __mind_store_i8(p + 1, v + 1);
+    __mind_store_i8(p + 127, v + 2);
+    __mind_store_i8(p + 128, v + 3);
+    __mind_store_i8(p - 1, v + 4);
+    __mind_store_i8(p - 128, v + 5);
+    __mind_store_i8(p - 129, v + 6);
+    __mind_store_i8(3 + p, v + 7);
+    return __mind_load_i8(p - 129) + __mind_load_i8(p + 128) * 3 + __mind_load_i8(127 + p) * 5 + __mind_load_i8(p - 1) * 7;
+}
+fn wide(p: i64, v: i64) -> i64 {
+    __mind_store_i16(p + 2, v + 70000);
+    __mind_store_i32(p + 4, v + 5000000000);
+    __mind_store_i64(p + 8, v - 9);
+    __mind_store_i64(p - 8, v * 123456789);
+    __mind_store_i32(p - 12, v);
+    return __mind_load_i16(p + 2) + __mind_load_i32(p + 4) * 3 + __mind_load_i64(p + 8) * 5 + __mind_load_i64(p - 8) + __mind_load_i32(p - 12);
+}
+fn real(p: i64, x: f64) -> f64 {
+    __mind_store_i64(p + 16, __mind_f64_to_bits(x * 1.5));
+    __mind_store_i64(p + 24, __mind_f64_to_bits(x + 0.25));
+    return __mind_bits_to_f64(__mind_load_i64(p + 16)) + __mind_bits_to_f64(__mind_load_i64(p + 24));
+}
+fn many(p: i64, n: i64) -> i64 {
+    let mut a = 1;
+    let mut b = 2;
+    let mut c = 3;
+    let mut d = 4;
+    let mut e = 5;
+    let mut f = 6;
+    for i in 0..n {
+        a = a + __mind_load_i8(p + i + 1);
+        b = b ^ __mind_load_i8(p + i + 2) * a;
+        c = c + __mind_load_i8(p + i - 1) * b;
+        d = d ^ (c + __mind_load_i8(p + i + 130));
+        e = e + d * __mind_load_i8(p + i - 130);
+        f = f ^ (e + __mind_load_i64(p + i * 8 + 8));
+        __mind_store_i8(p + i + 3, a + b + c + d + e + f)
+    }
+    return a + b * 3 + c * 5 + d * 7 + e * 11 + f * 13;
+}
+fn main() -> i64 {
+    let v = arg();
+    let at = __mind_alloc(4096);
+    for i in 0..512 {
+        __mind_store_i64(at + i * 8, 0)
+    }
+    print(small(at + 1000, v), "\n");
+    print(wide(at + 2000, v), "\n");
+    print(__mind_f64_to_bits(real(at + 2400, (v as f64) + 0.5)), "\n");
+    print(many(at + 256, 40 + v), "\n");
+    print(sum(at, 4096), "\n");
+    return 0;
+}

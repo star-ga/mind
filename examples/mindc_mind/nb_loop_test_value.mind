@@ -15,7 +15,8 @@
 // statements of that loop, 5 the counter, 6 1 when it goes up at the head of the round, 7 the
 // end, 8 the parts of the test (rows: node, its values or 0), 9 the least values (rows: hidden
 // name, pos, n - 1), 10 the indexes of the check in work, 11 the corner in work, 12 its number, 13
-// names that were asked already, 14 the functions of the program, 15 their count.
+// names that were asked already, 14 the functions of the program, 15 their count, 16 1 when a
+// name was refused (point 6).
 //
 // A SCOPE of the loop is the chain of the `let`s that a statement sees: [the `let`, the scope in
 // front of it, its value, the number of the corner of that value]. 0 is the scope outside.
@@ -251,129 +252,4 @@ pub fn nbrv_limit(ex: i64, leaf: i64, op: i64, i: i64) -> i64 {
         }
     }
     nbrv_limit(ex, leaf, op, i + 1)
-}
-
-// 1 iff the loop neither writes nor binds the name and nobody takes its address.
-pub fn nbrv_free(ex: i64, leaf: i64) -> i64 {
-    let buf: i64 = nbrv_x(ex, 0);
-    let lo: i64 = nblc_f(leaf, 1);
-    let hi: i64 = nblc_f(leaf, 2);
-    if nblc_scan(buf, nbrv_x(ex, 3), 1, lo, hi) != 0 {
-        return 0;
-    }
-    if nblc_scan(buf, nbrv_x(ex, 3), 2, lo, hi) != 0 {
-        return 0;
-    }
-    if nblc_scan(buf, nbrv_x(ex, 2), 3, lo, hi) != 0 {
-        return 0;
-    }
-    1
-}
-
-// 1 iff a place of the function binds the name with a type that is not i64, as far as its text
-// shows it.
-pub fn nbrv_other_type(ex: i64, leaf: i64) -> i64 {
-    let f: i64 = nbrv_x(ex, 1);
-    let mut hit: i64 = 0;
-    let mut i: i64 = 0;
-    while i < nblc_f(f, 6) / 2 {
-        hit = hit | nbrv_binds_other(ex, __mind_load_i64(nblc_f(f, 4) + i * 8), leaf);
-        i = i + 1;
-    }
-    hit | nbrv_lets_other(ex, nbrv_x(ex, 2), leaf)
-}
-// The same for one parameter or `let`.
-pub fn nbrv_binds_other(ex: i64, s: i64, leaf: i64) -> i64 {
-    let buf: i64 = nbrv_x(ex, 0);
-    if nbrv_named(buf, nblc_f(s, 3), leaf) == 0 {
-        return 0;
-    }
-    let t: i64 = nblc_f(s, 4);
-    if t != 0 {
-        if nblc_f(t, 2) > nblc_f(t, 1) {
-            return 1 - nbrv_word(buf, nblc_f(t, 1), nblc_f(t, 2), 3421801, 3);
-        }
-    }
-    if nblc_f(s, 0) != 6 {
-        return 1;
-    }
-    nbrv_shows_other(buf, nblc_f(s, 5))
-}
-pub fn nbrv_lets_other(ex: i64, node: i64, leaf: i64) -> i64 {
-    if node == 0 {
-        return 0;
-    }
-    let k: i64 = nblc_f(node, 0);
-    if k == 6 {
-        return nbrv_binds_other(ex, node, leaf);
-    }
-    if k == 20 {
-        return nbrv_lets_other(ex, nblc_f(node, 4), leaf);
-    }
-    if k == 16 {
-        return nbrv_lets_other(ex, nblc_f(node, 4), leaf) | nbrv_lets_other(ex, nblc_f(node, 5), leaf);
-    }
-    if k != 10 {
-        return 0;
-    }
-    let mut hit: i64 = 0;
-    let mut i: i64 = 0;
-    while i < nblc_f(node, 6) {
-        hit = hit | nbrv_lets_other(ex, nbrv_stmt(node, i), leaf);
-        i = i + 1;
-    }
-    hit
-}
-// 1 iff the text of e shows that it is no i64: a float, a cast to another type, a sum of such.
-pub fn nbrv_shows_other(buf: i64, e: i64) -> i64 {
-    if e == 0 {
-        return 1;
-    }
-    let k: i64 = nblc_f(e, 0);
-    if k == 24 {
-        return 1;
-    }
-    if k == 25 {
-        return 1 - nbrv_word(buf, nblc_f(e, 4), nblc_f(e, 5), 3421801, 3);
-    }
-    if (k - 12) * (k - 14) == 0 {
-        return nbrv_shows_other(buf, nblc_f(e, 3));
-    }
-    if k != 3 {
-        return 0;
-    }
-    if nblc_f(e, 6) > 4 {
-        return 0;
-    }
-    nbrv_shows_other(buf, nblc_f(e, 3)) | nbrv_shows_other(buf, nblc_f(e, 4))
-}
-
-// The value of a name that the loop leaves alone, 0 when it is none.
-pub fn nbrv_outside(ex: i64, leaf: i64) -> i64 {
-    if nbrv_asked(ex, leaf, 0) == 0 {
-        if nbrv_free(ex, leaf) == 0 {
-            return 0;
-        }
-        if nbrv_other_type(ex, leaf) == 1 {
-            return 0;
-        }
-        __mind_store_i64(nbtb_add(nbrv_x(ex, 13)), leaf)
-    }
-    nbrv_bounded(ex, leaf)
-}
-pub fn nbrv_asked(ex: i64, leaf: i64, i: i64) -> i64 {
-    if i >= nbtb_count(nbrv_x(ex, 13)) {
-        return 0;
-    }
-    if nbrv_named(nbrv_x(ex, 0), __mind_load_i64(nbtb_row(nbrv_x(ex, 13), i)), leaf) == 1 {
-        return 1;
-    }
-    nbrv_asked(ex, leaf, i + 1)
-}
-pub fn nbrv_bounded(ex: i64, leaf: i64) -> i64 {
-    let b: i64 = nbrv_bound(ex, leaf);
-    if b < 0 {
-        return 0;
-    }
-    nbrv_points(nbrv_x(ex, 0), leaf, b)
 }

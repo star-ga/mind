@@ -1,0 +1,49 @@
+// `?` gives the payload or leaves the function with the `None` or the `Err`.
+fn cut(n: i64) -> Result<i64, i64> {
+    print(n);
+    if n > 10 {
+        return Err(n - 10);
+    }
+    return Ok(n);
+}
+fn half(n: i64) -> Option<i64> {
+    if n % 2 == 0 {
+        return Some(n / 2);
+    }
+    return None;
+}
+fn two(a: i64, b: i64) -> Result<i64, i64> {
+    let x: i64 = cut(a)?;
+    let y: i64 = cut(b)?;
+    return Ok(x * 100 + y);
+}
+fn quarter(n: i64) -> Option<i64> {
+    return Some(half(half(n)?)? + 1);
+}
+fn flag(n: i64) -> Result<bool, i64> {
+    let r = cut(n);
+    let x = r?;
+    return Ok(x > 5);
+}
+fn main() -> i64 {
+    print(two(3, 4).unwrap_or(0 - 1));
+    print(two(13, 4).unwrap_or(0 - 1));
+    print(two(3, 14).unwrap_or(0 - 1));
+    match two(3, 15) {
+        Ok(x) => print(x),
+        Err(e) => print(e),
+    }
+    print(quarter(12).unwrap_or(0));
+    print(quarter(6).unwrap_or(0));
+    print(quarter(3).unwrap_or(0));
+    if flag(6).unwrap_or(false) {
+        print(1);
+    }
+    if flag(4).unwrap_or(true) {
+        print(2);
+    }
+    if flag(12).is_err() {
+        print(3);
+    }
+    return 0;
+}

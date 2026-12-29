@@ -49,15 +49,15 @@ fn main() -> i64 {
         i += 1;
     }
     print(shown(p.y));
-    // The word in memory: a NaN has one form there, and 0.5 its bits, behind the two fields in front.
+    // The word that the field holds: a NaN has one form there, and 0.5 its bits.
     p.x = 0.0 / (p.x - p.x);
-    print(__mind_load_i64(p as i64));
+    print(__mind_f64_to_bits(p.x));
     p.y = 0.5;
-    print(__mind_load_i64(p as i64 + 16));
-    // A NaN that the program wrote as a word gets the one form when it goes to another field.
-    __mind_store_i64(p as i64, 9221120237041090567);
-    l.w = p.x;
-    print(__mind_load_i64(l as i64 + 16));
+    print(__mind_f64_to_bits(p.y));
+    // A NaN with other bits gets the one form when a field takes it.
+    let odd: f64 = __mind_bits_to_f64(9221120237041090567);
+    l.w = odd;
+    print(__mind_f64_to_bits(l.w));
     if p.x == p.x {
         print(1);
     } else {

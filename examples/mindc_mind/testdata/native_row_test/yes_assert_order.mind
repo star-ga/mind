@@ -1,0 +1,52 @@
+// args: 0 1 2 3 4 5 6 7
+// `assert` with each comparison: it holds, stops in the first, a middle and the last row, with and without a text.
+fn arg() -> i64 {
+    return (__mind_load_i8(__mind_argv(1)) & 255) - 48;
+}
+fn less(at: i64, n: i64, w: i64, size: i64) -> i64 {
+    let mut s = 1;
+    for i in 0..n {
+        __mind_store_i64(at, i);
+        assert i * w + 2 < size, "the row leaves the output";
+        s = s * 7 + i;
+    }
+    return s;
+}
+fn down(at: i64, n: i64, w: i64, least: i64) -> i64 {
+    let mut s = 1;
+    for i in 0..n {
+        __mind_store_i64(at + 8, i);
+        assert w - i * 3 >= least;
+        assert(i <= w + 40);
+        s = s * 7 + i;
+    }
+    return s;
+}
+fn both(at: i64, n: i64, a: i64, b: i64) -> i64 {
+    let mut s = 1;
+    for i in 0..n {
+        if i % 9 == 4 {
+            s = s + 1;
+            continue;
+        }
+        let k = (i * 5) & 15;
+        assert k + a > 0 && k * 2 <= b, "the index is not in the table";
+        s = s * 7 + k;
+        __mind_store_i64(at + 16, i);
+    }
+    return s;
+}
+fn main() -> i64 {
+    let at = __mind_alloc(24);
+    let k = arg();
+    print(less(at, 40, 5, 198), " ", down(at, 40, 9, 0 - 108), " ", both(at, 40, 1, 30), "\n");
+    print(__mind_load_i64(at), " ", __mind_load_i64(at + 8), " ", __mind_load_i64(at + 16), "\n");
+    if k == 1 { print(less(at, 40, 5, 197), "\n"); }
+    if k == 2 { print(less(at, 40, 5, 2), "\n"); }
+    if k == 3 { print(less(at, 40, 5, 100), "\n"); }
+    if k == 4 { print(down(at, 40, 9, 0 - 107), "\n"); }
+    if k == 5 { print(down(at, 40, 9, 10), "\n"); }
+    if k == 6 { print(both(at, 40, 0, 30), "\n"); }
+    if k == 7 { print(both(at, 40, 1, 29), "\n"); }
+    return 0;
+}

@@ -28,8 +28,9 @@ pub(super) fn signature(fd: &ast::FnDefData, records: &Records) -> Check<Signatu
     }
     // The compiler exits an entry of type `unit` with the last value it computed, and one with a
     // record gives an address to the process.
+    let is_record = |name: &str| records.named(name).is_some();
     if fd.name == "main"
-        && matches!(&fd.ret_type, Some(TypeAnn::Named(n)) if n == "unit" || records.has(n))
+        && matches!(&fd.ret_type, Some(TypeAnn::Named(n)) if n == "unit" || is_record(n))
     {
         return reject("lane.type.named");
     }

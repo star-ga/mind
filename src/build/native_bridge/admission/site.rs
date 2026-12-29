@@ -4,7 +4,7 @@
 
 //! The place of a refusal of the native lane, and what to write instead.
 
-use crate::ir::native_lane_profile::LaneProfileRejection;
+use crate::ir::native_lane_profile::{CHANGED_ARGUMENT, LaneProfileRejection};
 
 /// Where a candidate-lane refusal happened, as text for its diagnostic: the
 /// function and the 1-based line/column of the refused node in `text`, the
@@ -46,10 +46,21 @@ pub(in super::super) fn lane_rejection_site(
     site
 }
 
+/// What to write for a change of std that has no root of its own.
+const WAY_BACK: &str = ": this function of std changes the record of its first argument in place. The \
+    native back end takes the call when the result goes back to the same name \
+    (`s = string_push_byte(s, x)`), when that name is a local of this function with a value of its \
+    own (for a parameter or a field begin with `let mut s = string_slice_from(t, 0)`), and when each \
+    other name, field, list or `return` of it stands behind the last such call and in no loop with \
+    one. Or build with `--backend mlir`";
+
 /// What to write for a call that can mean two functions. The refusal stands at the call, or at the
 /// own function where the back end has the name for itself (`fn vec_push` beside an `array`). In a
 /// text of std there is nothing to write.
 fn way_out(r: &LaneProfileRejection, text: Option<&str>) -> Option<String> {
+    if r.construct == CHANGED_ARGUMENT {
+        return Some(WAY_BACK.to_string());
+    }
     if r.construct != "lane.call.ambiguous" || r.seed_module.is_some() {
         return None;
     }

@@ -18,7 +18,7 @@ folder_root	6	import std.fs; fn main() -> i64 { let p: i64 = __mind_alloc(8); __
 folder_below_file	5	import std.fs; fn main() -> i64 { let p: i64 = __mind_alloc(16); __mind_store_i64(p + 0, 7815273878500238383); __mind_store_i64(p + 8, 421701693292); return 5 + mkdir_p(p, 493); }
 folder_empty_path	5	import std.fs; fn main() -> i64 { let p: i64 = __mind_alloc(8); __mind_store_i64(p + 0, 0); return 5 + mkdir_p(p, 493); }
 folder_one_exists	5	import std.fs; fn main() -> i64 { let p: i64 = __mind_alloc(8); __mind_store_i64(p + 0, 1986356271); return 5 + fs_mkdir(p, 493); }
-stat_folder	64	import std.fs; fn main() -> i64 { let p: i64 = __mind_alloc(8); __mind_store_i64(p + 0, 1986356271); return filestat_mode(fs_stat(p)) / 256; }
+stat_folder	64	import std.fs; fn main() -> i64 { let p: i64 = __mind_alloc(8); __mind_store_i64(p + 0, 1986356271); return (filestat_mode(fs_stat(p)) & s_ifmt()) / 256; }
 stat_none	7	import std.fs; fn main() -> i64 { let p: i64 = __mind_alloc(16); __mind_store_i64(p + 0, 7815273878500238383); __mind_store_i64(p + 8, 7876460); let s: i64 = fs_stat(p); return 7 + filestat_size(s) + filestat_mode(s) + filestat_mtime(s); }
 stat_kinds	42	import std.fs; fn main() -> i64 { let p: i64 = __mind_alloc(8); __mind_store_i64(p + 0, 1986356271); return exists(p) * 32 + is_dir(p) * 8 + is_file(p) * 4 + 2; }
 stat_device	34	import std.fs; fn main() -> i64 { let p: i64 = __mind_alloc(16); __mind_store_i64(p + 0, 7815273878500238383); __mind_store_i64(p + 8, 108); return exists(p) * 32 + is_dir(p) * 8 + is_file(p) * 4 + 2; }

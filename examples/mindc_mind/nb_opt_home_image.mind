@@ -15,11 +15,13 @@ import nb_opt_home;
 import nb_opt_home_code;
 import nb_opt_home_code2;
 import nb_opt_home_walk;
+import nb_opt_turn;
 
 // The cell: +0 final code, +8 its length, +16 final position of each record position,
 // +24 final position behind the start of each loop, +32 register of each root now,
 // +40 mask allowed, +48 next final operation, +56 instruction cell, +64 a second one,
-// +72 jumps (record target, final target, record position), +80 their count, +88 bad.
+// +72 jumps (record target, final target, record position), +80 their count, +88 bad,
+// +96 the numbers of the addresses in the record code of the operation, added up.
 pub fn nbhm_bad(c: i64) -> i64 {
     __mind_store_i64(c + 88, 1);
     0
@@ -83,6 +85,10 @@ pub fn nbhm_next(hp: i64, c: i64, q: i64, i: i64) -> i64 {
         return q;
     }
     let v: i64 = nbhc_word(hp, i, 1);
+    if k == nbh_k_again() {
+        __mind_store_i64(__mind_load_i64(c + 24) + v * 8, q);
+        return q;
+    }
     let e: i64 = nbhm_take(hp, c, q);
     if k == nbh_k_open() {
         let _u: i64 = nbhm_units(hp, c, v);

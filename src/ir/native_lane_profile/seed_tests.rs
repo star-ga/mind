@@ -371,3 +371,127 @@ fn a_pointer_result_is_a_cast_source_for_every_integer_and_pointer_target() {
         );
     }
 }
+
+/// The refusal of `source` over the std modules with records: its key, its std module and function.
+fn over_records(source: &str) -> Option<(&'static str, Option<String>, Option<String>)> {
+    let modules = ["cli", "map", "string", "vec"];
+    let text = |m: &str| std::fs::read(format!("{}/std/{m}.mind", env!("CARGO_MANIFEST_DIR")));
+    let sources: Vec<Vec<u8>> = modules.iter().map(|m| text(m).unwrap()).collect();
+    let ast = crate::parser::parse(source).expect(source);
+    let seed = LaneSeed::new(&modules, &sources).with_records(true);
+    let ir = crate::eval::lower_to_ir(&ast).expect(source);
+    let verdict = profile_lane_admits_source_seeded(&ast, &seed, false)
+        .and_then(|()| profile_lane_admits_seeded(&ast, &ir, &seed, false).map(drop));
+    verdict
+        .err()
+        .map(|r| (r.construct, r.seed_module, r.function))
+}
+
+const STD: &str = "import std.cli; import std.map; import std.string; import std.vec;\n";
+
+#[test]
+fn a_program_calls_the_open_functions_of_std_records() {
+    for body in [
+        "let a: Args = args_from_os(); return args_len(a) + string_len(args_get(a, 0));",
+        "let a = args_from_os(); let b = a; return args_len(b);",
+        "return string_len(string_slice_from(\"abc\", 1));",
+    ] {
+        let source = format!("{STD}fn main() -> i64 {{ {body} }}");
+        assert_eq!(over_records(&source), None, "{body}");
+    }
+    let given = "fn n(a: Args) -> i64 { return args_len(a); }\n\
+        fn keep(a: Args) -> Args { return a; }\n\
+        fn main() -> i64 { return n(keep(args_from_os())); }";
+    assert_eq!(over_records(&format!("{STD}{given}")), None);
+}
+
+/// Each other function that makes or takes a record of std is refused in its own text, also beside
+/// a call of an open one that reaches the same bodies.
+#[test]
+fn each_other_function_with_a_record_of_std_is_closed() {
+    let open = "let a: Args = args_from_os(); let c = string_slice_from(\"ab\", 1);";
+    for (call, key, module, function) in [
+        ("vec_new()", "lane.type.named", "vec", "vec_new"),
+        ("vec_push(vec_new(), 5)", "lane.type.named", "vec", "vec_"),
+        (
+            "vec_zeroed(vec_len(5))",
+            "lane.type.named",
+            "vec",
+            "vec_len",
+        ),
+        ("map_new()", "lane.type.named", "map", "map_new"),
+        ("args_new()", "lane.type.named", "cli", "args_new"),
+        (
+            "args_push(args_new(), \"a\")",
+            "lane.type.named",
+            "cli",
+            "args_",
+        ),
+        ("string_new()", "lane.source.struct", "string", "string_new"),
+        (
+            "string_slice(\"abc\", 0, 1)",
+            "lane.source.struct",
+            "string",
+            "string_",
+        ),
+    ] {
+        for before in ["", open] {
+            let source = format!("{STD}fn main() -> i64 {{ {before} let x = {call}; return 0; }}");
+            let (got, at, name) = over_records(&source).expect(&source);
+            assert_eq!(got, key, "{source}");
+            assert_eq!(at.as_deref(), Some(format!("std/{module}.mind").as_str()));
+            assert!(
+                name.is_some_and(|name| name.starts_with(function)),
+                "{source}"
+            );
+        }
+    }
+}
+
+/// A program hands a record of std on and does nothing else with it.
+#[test]
+fn a_record_of_std_is_closed_to_a_program() {
+    let open = "let a: Args = args_from_os();";
+    for (body, key) in [
+        ("let v = a.addrs;", "lane.source.struct"),
+        ("a.addrs = 5;", "lane.source.struct"),
+        ("let n: i64 = a;", "lane.type.mismatch"),
+        ("let n = a as i64;", "lane.source.cast"),
+        ("args_len(5);", "lane.type.mismatch"),
+        ("args_len(\"a\");", "lane.type.mismatch"),
+        ("string_len(a);", "lane.type.mismatch"),
+        ("let l: array<Args> = [a];", "lane.source.array_element"),
+        ("let v: Vec = a;", "lane.type.named"),
+    ] {
+        let source = format!("{STD}fn main() -> i64 {{ {open} {body} return 0; }}");
+        let ast = crate::parser::parse(&source).expect(body);
+        let text = |m| std::fs::read(format!("{}/std/{m}.mind", env!("CARGO_MANIFEST_DIR")));
+        let modules = ["cli", "map", "string", "vec"];
+        let sources: Vec<Vec<u8>> = modules.iter().map(|m| text(m).unwrap()).collect();
+        let seed = LaneSeed::new(&modules, &sources).with_records(true);
+        let refusal = profile_lane_admits_source_seeded(&ast, &seed, false).expect_err(body);
+        assert_eq!(refusal.construct, key, "{body}");
+        assert_eq!(refusal.seed_module, None, "{body}");
+    }
+    // A record of the program with a name that the program sees from std has two meanings.
+    let two = format!("{STD}struct Args {{ n: i64 }}\nfn main() -> i64 {{ {open} return 0; }}");
+    assert_eq!(over_records(&two).unwrap().0, "lane.source.top_level");
+    let own = format!(
+        "{STD}struct Args {{ n: i64 }}\nfn main() -> i64 {{ let a = Args {{ n: 4 }}; return a.n; }}"
+    );
+    assert_eq!(over_records(&own), None);
+}
+
+/// Each row of the closed list names a public function of its std module, and no other module of
+/// std has a function with that name.
+#[test]
+fn each_open_function_is_one_of_std() {
+    for (module, name) in crate::ir::native_lane_profile::std_open::OPEN {
+        let path = format!("{}/std/{module}.mind", env!("CARGO_MANIFEST_DIR"));
+        let text = std::fs::read_to_string(path).unwrap();
+        assert!(
+            text.contains(&format!("\npub fn {name}(")),
+            "{module}.{name}"
+        );
+    }
+}

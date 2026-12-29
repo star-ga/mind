@@ -54,6 +54,8 @@ pub(crate) mod operand_refusals;
 #[cfg(all(feature = "std-surface", feature = "cross-module-imports"))]
 mod private_items;
 mod push_alias;
+#[cfg(feature = "std-surface")]
+pub(crate) use push_alias::second_name_of_a_change;
 mod qualified_enums;
 pub(crate) mod qualified_imports;
 #[cfg(feature = "std-surface")]
