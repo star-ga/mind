@@ -103,7 +103,7 @@ pub fn nbcv_with(cv: i64, f: i64, args: i64, e: i64) -> i64 {
         }
         return hit;
     }
-    if (k - 12) * (k - 14) * (k - 15) * (k - 25) * (k - 3) * (k - 4) != 0 {
+    if (k - 12) * (k - 14) * (k - 15) * (k - 25) * (k - 3) * (k - 4) * (k - 17) != 0 {
         return 0;
     }
     let n: i64 = nblc_zeroed();
@@ -191,7 +191,8 @@ pub fn nbcv_head_fn(cv: i64, e: i64, d: i64) -> i64 {
     let mut i: i64 = 0;
     while i < n {
         let t: i64 = nbfn_type(nbcv_g(cv, 1), nblc_f(__mind_load_i64(nblc_f(f, 4) + i * 8), 4));
-        ok = ok * (nbfp_same_word(t, 1) | nbfp_same_word(t, 2)) * nbcv_head_walk(cv, __mind_load_i64(args + i * 8), d + 1);
+        let whole: i64 = if nbcv_record(cv, nbfp_skip(__mind_load_i64(args + i * 8))) > 0 { 1 } else { 0 };
+        ok = ok * (nbfp_same_word(t, 1) | nbfp_same_word(t, 2) | nbfp_same_word(t, 4) * whole) * nbcv_head_walk(cv, __mind_load_i64(args + i * 8), d + 1);
         i = i + 1;
     }
     let b: i64 = if ok == 1 { nbcv_with(cv, f, args, nbcv_body_of(f)) } else { 0 };
@@ -235,6 +236,9 @@ pub fn nbcv_head_walk(cv: i64, e: i64, d: i64) -> i64 {
     let k: i64 = nblc_f(e, 0);
     if k == 4 {
         return nbcv_head_call(cv, e, d);
+    }
+    if k == 17 {
+        return nbcv_head_field(cv, e);
     }
     let q1: i64 = k == 1 || k == 2;
     let q2: i64 = q1 == 1 || k == 24;

@@ -185,12 +185,15 @@ pub fn nbcv_check(cv: i64, s: i64) -> i64 {
     }
     let a: i64 = nbfp_skip(nblc_f(c, 3));
     let b: i64 = nbfp_skip(nblc_f(c, 4));
-    if nbcv_u64(cv, a) * nbcv_u64(cv, b) == 0 {
+    // The limit is `L as u64`, or a number.
+    let bare: i64 = nbfc_is(b, 1);
+    let limit: i64 = if bare == 1 { b } else { nblc_f(b, 3) };
+    if nbcv_u64(cv, a) * (nbcv_u64(cv, b) | bare) == 0 {
         return nbcv_no(cv, 502);
     }
     let e: i64 = nblc_f(a, 3);
-    let most: i64 = nbcv_sum_of(cv, nblc_f(b, 3), 0);
-    let q5: i64 = nbcv_all_fixed(cv, nblc_f(b, 3)) == 0 || nbcv_true(cv, most, 1) == 0;
+    let most: i64 = nbcv_sum_of(cv, limit, 0);
+    let q5: i64 = nbcv_all_fixed(cv, limit) == 0 || nbcv_true(cv, most, 1) == 0;
     if q5 == 1 {
         return nbcv_no(cv, 503);
     }

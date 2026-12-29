@@ -22,10 +22,11 @@ import nb_walk;
 //   28 steps that a search may still make   29 functions   30 their count   31 first byte of the
 //   program   32 to 34 the values of the bytes 0, 1, 2 of a cell   35 the checks of the rows
 //   36 facts   37 pairs that were read   38 atoms   39 the statement behind the `if` of a column
+//   40 the records of the module
 pub fn nbcv_new(buf: i64, node: i64, fns: i64, n_fns: i64, user_lo: i64, first: i64, end: i64) -> i64 {
-    let cv: i64 = __mind_alloc(40 * 8);
+    let cv: i64 = __mind_alloc(48 * 8);
     let mut i: i64 = 0;
-    while i < 40 {
+    while i < 48 {
         __mind_store_i64(cv + i * 8, 0);
         i = i + 1;
     }
@@ -199,10 +200,15 @@ pub fn nbcv_each(node: i64, kind: i64, l: i64) -> i64 {
         return 1;
     }
     let row: i64 = nw_row(nblc_f(node, 0));
-    // The arguments of a method call do not stand in its node.
+    // The arguments of a method call stand in its word 7.
     if nblc_f(node, 0) == 18 {
         if nblc_f(node, 6) != 0 {
-            return 0;
+            if nblc_f(node, 7) == 0 {
+                return 0;
+            }
+            if nbcv_each_of(nblc_f(node, 7), nblc_f(node, 6), 8, 0, kind, l) == 0 {
+                return 0;
+            }
         }
     }
     let q1: i64 = row < 0 || row >= 64;

@@ -115,7 +115,7 @@ pub fn nbcv_sum(cv: i64, e0: i64, open: i64) -> i64 {
         if q >= 0 {
             return nbcv_sum(cv, nblc_f(nbfn_at(l, q), 5), open);
         }
-        let q2: i64 = nbcv_code(e) != 0 || nbcv_whole(cv, e) == 0;
+        let q2: i64 = nbcv_code(e) != 0 || nbcv_whole(cv, e) + nbcv_record(cv, e) == 0;
         if q2 == 1 {
             return bad;
         }

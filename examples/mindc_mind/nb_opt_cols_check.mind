@@ -154,12 +154,13 @@ pub fn nbcv_fn_node(buf: i64, node: i64, flags: i64, ordered: i64, n_fns: i64, s
     if made == node {
         return node;
     }
-    nbcv_verdict(buf, node, made, ordered, n_fns, nbo_user_lo(flags), first, end)
+    nbcv_verdict(buf, node, made, ordered, n_fns, nbo_user_lo(flags), first, end, srt)
 }
 
 // new when the reading holds, else old. In test mode a no gives a body that no way of lowering takes.
-pub fn nbcv_verdict(buf: i64, old: i64, new: i64, fns: i64, n_fns: i64, user_lo: i64, first: i64, end: i64) -> i64 {
+pub fn nbcv_verdict(buf: i64, old: i64, new: i64, fns: i64, n_fns: i64, user_lo: i64, first: i64, end: i64, srt: i64) -> i64 {
     let cv: i64 = nbcv_new(buf, old, fns, n_fns, user_lo, first, end);
+    let _r: i64 = nbcv_s(cv, 40, srt);
     if nbcv_read(cv, old, new) == 1 {
         return new;
     }

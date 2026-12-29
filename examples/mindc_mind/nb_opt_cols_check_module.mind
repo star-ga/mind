@@ -150,6 +150,82 @@ pub fn nbcv_harmless(cv: i64, leaf: i64) -> i64 {
     nbcv_word_own(next)
 }
 
+// The names of the C library that std itself calls: each call is over when it returns and keeps no pointer. In
+// the program the same name can be any function. `mind_fs_`.., open, crea, clos, read, writ, lsee, unli, rmdi, rena, mkdi, stat, real, mems, memc, is_d, sqrt.
+pub fn nbcv_of_std(cv: i64, leaf: i64) -> i64 {
+    let w: i64 = __mind_load_i64(nbcv_g(cv, 1) + nblc_f(leaf, 1));
+    let n: i64 = nblc_f(leaf, 2) - nblc_f(leaf, 1);
+    if n > 9 {
+        return nbfp_same_word(w, 6877953615817763181);
+    }
+    if n < 4 {
+        return 0;
+    }
+    nbcv_word_std(w & 4294967295)
+}
+
+pub fn nbcv_word_std(w: i64) -> i64 {
+    if w == 1852141679 {
+        return 1;
+    }
+    if w == 1634038371 {
+        return 1;
+    }
+    if w == 1936682083 {
+        return 1;
+    }
+    if w == 1684104562 {
+        return 1;
+    }
+    if w == 1953067639 {
+        return 1;
+    }
+    if w == 1701147500 {
+        return 1;
+    }
+    if w == 1768713845 {
+        return 1;
+    }
+    if w == 1768189298 {
+        return 1;
+    }
+    if w == 1634624882 {
+        return 1;
+    }
+    if w == 1768188781 {
+        return 1;
+    }
+    if w == 1952543859 {
+        return 1;
+    }
+    if w == 1818322290 {
+        return 1;
+    }
+    if w == 1936549229 {
+        return 1;
+    }
+    if w == 1668113773 {
+        return 1;
+    }
+    if w == 1683977065 {
+        return 1;
+    }
+    if w == 1953657203 {
+        return 1;
+    }
+    0
+}
+
+// `push` and `unwrap_or` of a list: its memory comes from the allocator.
+pub fn nbcv_list_method(cv: i64, e: i64) -> i64 {
+    let a: i64 = nbcv_g(cv, 1) + nblc_f(e, 4);
+    let n: i64 = nblc_f(e, 5) - nblc_f(e, 4);
+    if n == 4 {
+        return nbfp_same_word(__mind_load_i64(a) & 4294967295, 1752397168);
+    }
+    nbfp_same_word(n, 9) * nbfp_same_word(__mind_load_i64(a), 8025256624832081525) * nbfp_same_word(__mind_load_i64(a + 8) & 255, 114)
+}
+
 // The number of the function that the leaf names, or -1.
 pub fn nbcv_fn_number(cv: i64, leaf: i64) -> i64 {
     let mut hit: i64 = 0 - 1;
@@ -179,18 +255,32 @@ pub fn nbcv_nobody_looks(cv: i64) -> i64 {
         i = i + 1;
     }
     let calls: i64 = nbfn_list(20000);
+    let methods: i64 = nbfn_list(20000);
     i = 0;
     while i < nbfn_len(todo) {
         __mind_store_i64(calls + 8, 0);
         if nbcv_each(nblc_f(nbfn_at(todo, i), 5), 4, calls) == 0 {
             return nbcv_no(cv, 601);
         }
+        __mind_store_i64(methods + 8, 0);
+        let _m: i64 = nbcv_each(nblc_f(nbfn_at(todo, i), 5), 18, methods);
+        let shipped: i64 = if nblc_f(nbfn_at(todo, i), 1) < nbcv_g(cv, 31) { 1 } else { 0 };
         let mut j: i64 = 0;
+        while j < nbfn_len(methods) {
+            let e: i64 = nbfn_at(methods, j);
+            if nblc_f(e, 6) != 0 {
+                if nbcv_list_method(cv, e) == 0 {
+                    return nbcv_no(cv, 603);
+                }
+            }
+            j = j + 1;
+        }
+        j = 0;
         while j < nbfn_len(calls) {
             let leaf: i64 = nblc_f(nbfn_at(calls, j), 3);
             let q: i64 = nbcv_fn_number(cv, leaf);
             if q < 0 {
-                if nbcv_harmless(cv, leaf) == 0 {
+                if nbcv_harmless(cv, leaf) + shipped * nbcv_of_std(cv, leaf) == 0 {
                     return nbcv_no(cv, 600);
                 }
             }

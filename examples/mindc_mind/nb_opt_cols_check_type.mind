@@ -66,6 +66,9 @@ pub fn nbcv_ty(cv: i64, e0: i64) -> i64 {
         }
         return nbcv_ty_name(cv, e);
     }
+    if k == 17 {
+        return nbcv_field(cv, e);
+    }
     if k == 14 {
         return nbcv_ty(cv, nblc_f(e, 3));
     }
@@ -208,6 +211,10 @@ pub fn nbcv_plain_names(cv: i64, e: i64) -> i64 {
     let k: i64 = nblc_f(e, 0);
     if k == 2 {
         let t: i64 = nbcv_type(cv, e);
+        return nbfp_same_word((t - 1) * (t - 2), 0);
+    }
+    if k == 17 {
+        let t: i64 = nbcv_field(cv, e);
         return nbfp_same_word((t - 1) * (t - 2), 0);
     }
     let row: i64 = nw_row(k);
