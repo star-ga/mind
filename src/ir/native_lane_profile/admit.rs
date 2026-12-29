@@ -5,10 +5,11 @@
 //! `admit_ir`).
 
 use super::admit_extern;
+use super::operators::{ast_bin, binary};
 use super::signature::{drops_last, signature};
 use super::types::{
-    Callees, Check, Functions, LaneProfileRejection, Signature, Ty, ast_bin, binary, call_type,
-    equal, reject, unify, value,
+    Callees, Check, Functions, LaneProfileRejection, Signature, Ty, call_type, equal, reject,
+    unify, value,
 };
 use super::{alloc_size, arrays, lists, names};
 use crate::ast::{self, Literal, Node, TypeAnn};
@@ -111,6 +112,7 @@ impl Source<'_> {
                 .copied()
                 .ok_or_else(|| arrays::not_scalar(name, env)),
             Node::Paren(inner, _) => self.node(inner, env),
+            Node::Assert { cond, .. } => equal(self.node(cond, env)?, Ty::I64).map(|()| Ty::Unit),
             Node::Binary {
                 op, left, right, ..
             } => binary(&ast_bin(*op), self.node(left, env)?, self.node(right, env)?),
@@ -332,19 +334,19 @@ impl Source<'_> {
             }
             Node::As { expr, ty, .. } => {
                 let from = value(self.node(expr, env)?);
-                // Narrow source casts retain width semantics in subsequent expressions, but legacy
-                // scalar IR erases that information. The only float conversions are full-width
-                // i64 <-> f64: the marked compiler and MLIR both convert i64 -> f64 with IEEE
+                // Legacy scalar IR erases the width of a narrow cast. The only float conversions
+                // are i64 <-> f64: the marked compiler and MLIR both convert i64 -> f64 with IEEE
                 // round-to-nearest-even and f64 -> i64 by SATURATING truncation (NaN -> 0, out of
-                // range -> i64::MIN / i64::MAX). An integer cast to i32 / u32 / a pointer yields a
-                // value that no binding, operator or return accepts, so it reaches only an extern
-                // argument of that exact width or a further cast. See `conversion_type` for the IR.
-                let int_like = matches!(from, Ty::I64 | Ty::I32 | Ty::U32 | Ty::Ptr | Ty::Never);
+                // range -> i64::MIN / i64::MAX). An integer cast to i32 / u32 / a pointer reaches
+                // only an extern argument of that width or a further cast; two u64 are compared.
+                let word = matches!(from, Ty::I32 | Ty::U32 | Ty::U64 | Ty::Ptr);
+                let int_like = word || matches!(from, Ty::I64 | Ty::Never);
                 match ty {
                     TypeAnn::ScalarI64 if int_like || from == Ty::F64 => Ok(Ty::I64),
                     TypeAnn::ScalarF64 if matches!(from, Ty::I64 | Ty::Never) => Ok(Ty::F64),
                     TypeAnn::ScalarI32 if int_like => Ok(Ty::I32),
                     TypeAnn::ScalarU32 if int_like => Ok(Ty::U32),
+                    TypeAnn::Named(name) if name == "u64" && int_like => Ok(Ty::U64),
                     TypeAnn::RawPtr { .. } if int_like => Ok(Ty::Ptr),
                     _ => reject("lane.source.cast"),
                 }
@@ -388,7 +390,6 @@ impl Source<'_> {
             | Node::TypeAlias { .. }
             | Node::StructDef { .. }
             | Node::EnumDef { .. }
-            | Node::Assert { .. }
             | Node::StructLit { .. }
             | Node::SliceRange { .. }
             | Node::IndexAssign { .. }

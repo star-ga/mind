@@ -20,6 +20,7 @@ mod alloc_size;
 mod arrays;
 mod lists;
 mod names;
+mod operators;
 mod seed;
 mod signature;
 mod types;
@@ -52,6 +53,8 @@ use types::Check;
 mod alloc_size_tests;
 #[cfg(test)]
 mod arrays_tests;
+#[cfg(test)]
+mod forms_tests;
 #[cfg(test)]
 mod lists_tests;
 #[cfg(test)]

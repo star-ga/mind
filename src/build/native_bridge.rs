@@ -55,6 +55,8 @@ mod seed;
 #[cfg(feature = "std-surface")]
 mod shadow;
 #[cfg(feature = "std-surface")]
+mod texts;
+#[cfg(feature = "std-surface")]
 pub mod tool;
 #[cfg(feature = "std-surface")]
 mod truth_places;
@@ -359,15 +361,12 @@ fn run_native_backend_bridge_profile(paths: &[String], out_path: &str, profile: 
     // Admission and the image see a number at the place of a `bool`, number calls and dynamic
     // alloc sizes as the MLIR build does.
     let written = shadow::origins(&source_set, &paths[0], &user_sources);
-    let (user_sources, number_in_bool) = truth_places::route(user_sources, &written);
-    let mut user_sources =
-        alloc_guard::route_dynamic_sizes(alloc_guard::number_fns::route(user_sources), lane_v1);
+    let (user_sources, number_in_bool) = texts::of(user_sources, &written, lane_v1);
 
     // Admission and emission use the same captured, composed user region. The lane check walks
     // every retained user body, including uncalled functions, and each reached seed body
     // (`LaneSeed`). A function with a name of the seed is refused only where `own_names::refused`
     // says so. The compiler's own refusal is a second fence, with no backend fallback.
-    open_host::host_open_errors(&mut user_sources);
     let fence_source = crate::build::native_image::compose_user_region(&user_sources);
     // MARK FIRST: the compiler judges a source with the word `raw_memory` before each check below.
     if fence_source.windows(10).any(|w| w == b"raw_memory") {

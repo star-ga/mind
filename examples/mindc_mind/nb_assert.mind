@@ -1,0 +1,339 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// `assert COND`, `assert COND, "message"` and the same in parentheses. The statement is
+// `if COND { } else { TRAP }`, as in the Rust front end (src/eval/assert_trap.rs). The trap writes one
+// line to stderr and ends the process with status 77, the bytes of the C runtime:
+//   mind: assertion failed at source span 41..58: x must be 2
+// The span is the statement in its own file, with its `;`. The message is the text between the quotes as
+// it is written, no escape decoded. All of it is known here, so the line stands behind the code of the trap.
+//
+// TRAP is a call node of its own kind (94): its callee is the word `assert` and the byte behind it, a
+// span that no name of a program has, so a function `assert` of a program is never taken for it.
+// Its argument word (child1, count 0) is the record [first byte, end, message start, message end];
+// a message start of -1 is no message.
+// PART RULE: intrinsics and other parts only.
+
+import std.string;
+import std.vec;
+import nb_ast;
+import nb_attr_mark;
+import nb_emit_core;
+import nb_exit;
+import nb_extern_abi;
+import nb_lex_kinds;
+import nb_parse_expr;
+import nb_parse_node;
+import nb_parse_result;
+
+// ===== The statement =====
+
+// 1 iff buf[lo..hi) is the word `assert`.
+pub fn is_ident_assert(buf: i64, lo: i64, hi: i64) -> i64 {
+    if hi - lo != 6 {
+        return 0;
+    }
+    if tc_fvc_word(buf, lo, hi, 0) == 128034677158753 {
+        return 1;
+    }
+    0
+}
+
+pub fn parse_assert(toks: Vec, pos: i64, buf: i64) -> ParseResult {
+    let lo: i64 = tok_lo(toks, pos);
+    let rec: i64 = __mind_alloc(32);
+    __mind_store_i64(rec, lo);
+    __mind_store_i64(rec + 16, 0 - 1);
+    __mind_store_i64(rec + 24, 0 - 1);
+    let c: ParseResult = nbat_cond(toks, pos + 1, buf, rec);
+    let after: i64 = nbat_tail(toks, pr_pos(c), buf, rec);
+    if after < 0 {
+        return pr_new(pr_pos(c), ast_new_leaf(ast_unsupported(), lo, tok_hi(toks, pos)));
+    }
+    // A last comma may have line ends behind it, an operand not.
+    let stop: i64 = nbat_stop(buf, tok_hi(toks, after - 1), tok_kind(toks, after - 1) - tk_comma());
+    __mind_store_i64(rec + 8, stop);
+    let trap: i64 = ast_new_call(lo, stop, ast_new_leaf(ast_ident(), lo, lo + 7), rec, 0);
+    let one: Vec = vec_push(vec_new(), trap);
+    let none: i64 = ast_new_block(lo, lo, vec_addr(vec_new()), 0);
+    let fails: i64 = ast_new_block(lo, stop, vec_addr(one), vec_len(one));
+    let node: i64 = ast_new_if(lo, stop, pr_node(c), none, fails);
+    if tok_kind(toks, after) == tk_semi() {
+        return pr_new(after + 1, node);
+    }
+    pr_new(after, node)
+}
+
+// The condition, and the message of `(COND, "message")`. `(COND,)` is COND.
+pub fn nbat_cond(toks: Vec, pos: i64, buf: i64, rec: i64) -> ParseResult {
+    if tok_kind(toks, pos) != tk_lparen() {
+        return parse_expr(toks, pos, buf);
+    }
+    let c: ParseResult = parse_expr(toks, pos + 1, buf);
+    let at: i64 = pr_pos(c);
+    if tok_kind(toks, at) != tk_comma() {
+        return parse_expr(toks, pos, buf);
+    }
+    let m: i64 = nbat_message(toks, at + 1, buf, rec);
+    let close: i64 = nbat_close(toks, at + 1, m);
+    if tok_kind(toks, close) != tk_rparen() {
+        return pr_new(close, ast_new_leaf(ast_unsupported(), tok_lo(toks, pos), tok_hi(toks, close)));
+    }
+    pr_new(close + 1, pr_node(c))
+}
+
+// The `)` of the group whose second operand starts at token `at`: behind the message, which ends at `m`,
+// and behind a last comma. m = -1: there is no message, so the `)` stands at `at`.
+pub fn nbat_close(toks: Vec, at: i64, m: i64) -> i64 {
+    if m < 0 {
+        return at;
+    }
+    if tok_kind(toks, m) == tk_comma() {
+        return m + 1;
+    }
+    m
+}
+
+// 1 iff token `at` is the `b` of a byte string.
+pub fn nbat_is_b(toks: Vec, at: i64, buf: i64) -> i64 {
+    if tok_kind(toks, at) != tk_ident() {
+        return 0;
+    }
+    if tok_hi(toks, at) != tok_lo(toks, at) + 1 {
+        return 0;
+    }
+    if tok_lo(toks, at + 1) != tok_hi(toks, at) {
+        return 0;
+    }
+    if load_byte(buf, tok_lo(toks, at)) == 98 {
+        return 1;
+    }
+    0
+}
+
+// `"text"` or `b"text"` at token `at`: its text goes into the record. The token behind it, or -1.
+pub fn nbat_message(toks: Vec, at: i64, buf: i64, rec: i64) -> i64 {
+    let s: i64 = at + nbat_is_b(toks, at, buf);
+    if tok_kind(toks, s) != tk_str() {
+        return 0 - 1;
+    }
+    __mind_store_i64(rec + 16, tok_lo(toks, s) + 1);
+    __mind_store_i64(rec + 24, tok_hi(toks, s) - 1);
+    s + 1
+}
+
+// `, "message"` or a last comma behind the condition: the token behind the operands. -1: a second
+// operand that is no message, which the Rust front end refuses.
+pub fn nbat_tail(toks: Vec, at: i64, buf: i64, rec: i64) -> i64 {
+    if tok_kind(toks, at) != tk_comma() {
+        return at;
+    }
+    if __mind_load_i64(rec + 16) >= 0 {
+        return 0 - 1;
+    }
+    let m: i64 = nbat_message(toks, at + 1, buf, rec);
+    if m >= 0 {
+        return m;
+    }
+    let k: i64 = tok_kind(toks, at + 1);
+    if (k - tk_semi()) * (k - tk_rbrace()) == 0 {
+        return at + 1;
+    }
+    0 - 1
+}
+
+// The end of the statement whose last operand ends at `i`: behind the blanks of its line, a comment is
+// blank too, and behind a `;` there. `last` = 0: the operand is a last comma, a line end is blank too.
+pub fn nbat_stop(buf: i64, i: i64, last: i64) -> i64 {
+    let mut at: i64 = i;
+    let mut n: i64 = nbat_blank(buf, at, last);
+    while n > at {
+        at = n;
+        n = nbat_blank(buf, at, last);
+    }
+    if load_byte(buf, at) == 59 {
+        return at + 1;
+    }
+    at
+}
+
+// The place behind one blank, or behind the comment that starts at `at`; `at` for each other byte.
+pub fn nbat_blank(buf: i64, at: i64, last: i64) -> i64 {
+    let b: i64 = load_byte(buf, at);
+    if (b - 32) * (b - 9) * (b - 13) == 0 {
+        return at + 1;
+    }
+    if b == 10 {
+        if last == 0 {
+            return at + 1;
+        }
+    }
+    if b == 47 {
+        if load_byte(buf, at + 1) == 47 {
+            return nbat_line_end(buf, at + 2);
+        }
+    }
+    at
+}
+
+// The line end at or behind `i`, or the 0 behind the text.
+pub fn nbat_line_end(buf: i64, i: i64) -> i64 {
+    let mut at: i64 = i;
+    while load_byte(buf, at) * (load_byte(buf, at) - 10) != 0 {
+        at = at + 1;
+    }
+    at
+}
+
+// ===== The trap =====
+
+// 94 when the callee [lo, hi) is the one of the trap, else -1.
+pub fn nbat_kind(buf: i64, lo: i64, hi: i64) -> i64 {
+    if hi - lo != 7 {
+        return 0 - 1;
+    }
+    if is_ident_assert(buf, lo, lo + 6) == 0 {
+        return 0 - 1;
+    }
+    if nxa_ident_byte(load_byte(buf, lo + 6)) == 1 {
+        return 0 - 1;
+    }
+    94
+}
+
+// ===== The places =====
+//
+// The compiler reads one text: std, then each file of the program, and the bridge may have made some
+// of it longer. When the place of an assert in its own file is another one than in this text, the
+// bridge writes the places as the last line (assert_places.rs): `//@assert ` and three numbers for each
+// assert, its start in the program text, then its start and its end in its own file.
+
+// The record of the places: [first user byte, first byte of the numbers, end]. Bits 6 and up of the
+// flags word are its address (nb_alloc_ret0_flag in main.mind).
+pub fn nbat_places(buf: i64, user_lo: i64, src_len: i64) -> i64 {
+    let r: i64 = __mind_alloc(24);
+    __mind_store_i64(r, user_lo);
+    __mind_store_i64(r + 8, nbat_last_line(buf, user_lo, src_len));
+    __mind_store_i64(r + 16, src_len);
+    r
+}
+
+// The first byte behind `//@assert ` at the start of the last line, or src_len.
+pub fn nbat_last_line(buf: i64, user_lo: i64, src_len: i64) -> i64 {
+    let mut at: i64 = src_len - 1;
+    while (at - user_lo + 1) * (load_byte(buf, at) - 10) > 0 {
+        at = at - 1;
+    }
+    if src_len - at < 11 {
+        return src_len;
+    }
+    if tc_fvc_word(buf, at + 1, at + 11, 0) != 8243121632361590575 {
+        return src_len;
+    }
+    if tc_fvc_word(buf, at + 1, at + 11, 1) != 8308 {
+        return src_len;
+    }
+    at + 11
+}
+
+// The record of the places goes into word 152 of the cell of a function.
+pub fn nbat_cell_put(lcell: i64, flags: i64) -> i64 {
+    __mind_store_i64(lcell + 152, flags / 64);
+    0
+}
+
+// The number at `at` into the cell `to`, and the place behind it and its blank.
+pub fn nbat_number(buf: i64, at: i64, to: i64) -> i64 {
+    let mut v: i64 = 0;
+    let mut i: i64 = at;
+    while load_byte(buf, i) >= 48 {
+        v = v * 10 + load_byte(buf, i) - 48;
+        i = i + 1;
+    }
+    __mind_store_i64(to, v);
+    i + 1
+}
+
+// One row of the numbers at `at`: when it is the one of `start`, its two places go into span[0..2].
+pub fn nbat_row(buf: i64, at: i64, start: i64, span: i64) -> i64 {
+    let a: i64 = nbat_number(buf, at, span + 16);
+    let b: i64 = nbat_number(buf, a, span + 24);
+    let c: i64 = nbat_number(buf, b, span + 32);
+    if __mind_load_i64(span + 16) == start + 1 {
+        __mind_store_i64(span, __mind_load_i64(span + 24));
+        __mind_store_i64(span + 8, __mind_load_i64(span + 32));
+    }
+    c
+}
+
+// The span of the trap record `rec` in its own file. `places` = 0: the whole text is one file.
+pub fn nbat_span(buf: i64, rec: i64, places: i64) -> i64 {
+    let span: i64 = __mind_alloc(40);
+    __mind_store_i64(span, __mind_load_i64(rec));
+    __mind_store_i64(span + 8, __mind_load_i64(rec + 8));
+    if places == 0 {
+        return span;
+    }
+    let first: i64 = __mind_load_i64(places);
+    let start: i64 = __mind_load_i64(rec) - first;
+    __mind_store_i64(span, start);
+    __mind_store_i64(span + 8, __mind_load_i64(rec + 8) - first);
+    let mut at: i64 = __mind_load_i64(places + 8);
+    while at < __mind_load_i64(places + 16) {
+        at = nbat_row(buf, at, start, span);
+    }
+    span
+}
+
+// ===== The line =====
+
+pub fn nbat_dec(s: String, n: i64) -> String {
+    if n >= 10 {
+        return nb_push(nbat_dec(s, n / 10), 48 + n % 10);
+    }
+    nb_push(s, 48 + n)
+}
+
+// The bytes [lo, hi) of buf behind s.
+pub fn nbat_bytes(s: String, buf: i64, lo: i64, hi: i64) -> String {
+    let mut r: String = s;
+    let mut i: i64 = lo;
+    while i < hi {
+        r = nb_push(r, load_byte(buf, i));
+        i = i + 1;
+    }
+    r
+}
+
+pub fn nbat_line(buf: i64, rec: i64, places: i64) -> String {
+    let span: i64 = nbat_span(buf, rec, places);
+    // "mind: assertion failed at source span "
+    let a1: String = nb_le(string_new(), 8313961822267795821, 8);
+    let a2: String = nb_le(a1, 2336927755367769459, 8);
+    let a3: String = nb_le(a2, 6998704207707070822, 8);
+    let a4: String = nb_le(a3, 7305808869231632500, 8);
+    let a5: String = nb_le(a4, 35658453250848, 6);
+    let a6: String = nbat_dec(a5, __mind_load_i64(span));
+    let a7: String = nbat_dec(nb_le(a6, 11822, 2), __mind_load_i64(span + 8));
+    let lo: i64 = __mind_load_i64(rec + 16);
+    if lo < 0 {
+        return nb_push(a7, 10);
+    }
+    nb_push(nbat_bytes(nb_le(a7, 8250, 2), buf, lo, __mind_load_i64(rec + 24)), 10)
+}
+
+// write(2, the line, its length), then exit_group(77). The line stands behind the code:
+//   48 8D 35 1F 00 00 00  lea rsi,[rip+31]     BA <len>  mov edx    BF 02  mov edi
+//   B8 01  mov eax   0F 05  syscall   BF 4D  mov edi    B8 E7  mov eax   0F 05  syscall   0F 0B  ud2
+pub fn nbat_trap(code: String, buf: i64, rec: i64, places: i64) -> String {
+    let line: String = nbat_line(buf, rec, places);
+    let c1: String = nb_le(nb_le(code, 3509576, 3), 31, 4);
+    let c2: String = nb_le(nb_push(c1, 186), string_len(line), 4);
+    let c3: String = nb_le(nb_push(c2, 191), 2, 4);
+    let c4: String = nb_le(nb_push(c3, 184), 1, 4);
+    let c5: String = nb_le(nb_push(nb_le(c4, 1295, 2), 191), nb_oob_trap_code(), 4);
+    let c6: String = nb_le(nb_push(c5, 184), 231, 4);
+    let c7: String = nb_le(nb_le(c6, 1295, 2), 2831, 2);
+    nbat_bytes(c7, string_addr(line), 0, string_len(line))
+}

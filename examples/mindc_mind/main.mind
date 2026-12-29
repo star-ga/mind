@@ -36,6 +36,7 @@ import std.io;
 import nb_emit_core;
 import nb_part_dispatch;
 import tc_std_surface_table;
+import nb_assert;
 import nb_ast;
 import nb_names;
 import nb_value_type;
@@ -27160,9 +27161,9 @@ pub fn nb_sys_intrinsic_id(buf: i64, lo: i64, n: i64) -> i64 {
 
 pub fn nb_intrinsic_id(buf: i64, lo: i64, hi: i64) -> i64 {
     let n: i64 = hi - lo;
-    // Common prefix "__mind_" guard (7 bytes). If absent, not an intrinsic.
+    // Common prefix "__mind_" guard (7 bytes). If absent, not an intrinsic, but the trap of an `assert`.
     if n < 11 {
-        return 0 - 1;
+        return nbat_kind(buf, lo, hi);
     }
     if load_byte(buf, lo + 0) != 95 {
         return 0 - 1;
@@ -29760,16 +29761,11 @@ pub fn nb_expr(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
         return NbState { code: c_res, next_id: id + 1, last_id: id, ncalls: nc };
     }
     if k == ast_neg() {
-        // FIX #170: unary minus. Pre-fix nb_expr had NO ast_neg arm, so a `-EXPR`
-        // node (e.g. a negative float literal `-1.0`) fell through to the binop tail
-        // below, which read ast_child1(node) == 0 and recursed into a NULL node ->
-        // ast_kind(0) null-deref SIGSEGV in the emitter. Lower the operand, then negate
-        // it: a FLOAT operand by its sign bit (nbn_neg), a FLOAT-tagged result; an INT
-        // operand via `neg rax`. One SSA id for the negated
-        // result (matching nb_count_expr's ast_neg arm: count(operand)+1). main.mind's
-        // native-emitted source has no unary-minus node (it would already have crashed
-        // here), so this arm never fires during self-compile and the integer native-ELF
-        // oracle stays byte-identical.
+        // Unary minus. Lower the operand, then negate it: a FLOAT operand by its sign bit
+        // (nbn_neg), a FLOAT-tagged result; an INT operand via `neg rax`. One SSA id for the
+        // negated result (matching nb_count_expr's ast_neg arm: count(operand)+1). main.mind's
+        // native-emitted source has no unary-minus node, so this arm never fires during
+        // self-compile and the integer native-ELF oracle stays byte-identical.
         let ns1: NbState = nb_expr(st, buf, ast_child0(node), params_addr, n_params, calls, lets, lcell);
         let op_id: i64 = ns1.last_id;
         let _op: i64 = nb_origin_require_scalar(lcell, op_id);
@@ -29931,13 +29927,12 @@ pub fn nb_expr(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
         // SATURATING f64->i64 sequence (nb_sat_cast_i64 — the dynamic-slot twin of
         // nb_sat_f64_to_i64, same Rust-`as`/trunc_sat semantics the MLIR path pins
         // via emit_saturating_fp_to_i64: in-range->trunc, +ovf->INT64_MAX,
-        // -ovf->INT64_MIN, NaN->0). An INT source keeps the historical no-op
-        // semantics as an identity copy into dst (the 4 scratch ids stay unused so
-        // count and emit agree dtype-blind). The cast RESULT is INT (table default
-        // — no tag). main.mind has no `as i64` outside stripped comments, so this
-        // arm never fires during self-compile — byte-identical.
+        // -ovf->INT64_MIN, NaN->0). An INT source is an identity copy into dst (the 4
+        // scratch ids stay unused so count and emit agree dtype-blind). The cast RESULT
+        // is INT (table default). `as u64` of a FLOAT has other limits: refused.
         if cw == 64 {
             if cop_dt == nb_dtype_float() {
+
                 let cf: String = nb_sat_cast_i64(cs1.code, nb_slot_disp(cop), nb_slot_disp(cid), nb_slot_disp(cid + 1), nb_slot_disp(cid + 2), nb_slot_disp(cid + 3), nb_slot_disp(cid + 4));
                 return NbState { code: cf, next_id: cid + 5, last_id: cid + 4, ncalls: cs1.ncalls };
             }
@@ -30251,6 +30246,9 @@ pub fn nb_nan_value(code: String, buf: i64, node: i64, slot: i64, lcell: i64) ->
 // __mind_f64_to_bits (53) step on the way to their result, the others in the slot.
 pub fn nb_nan_intrinsic(code: String, kind: i64, buf: i64, args_addr: i64, n: i64, ids: i64, dst_id: i64, lcell: i64) -> String {
     let ctx: i64 = __mind_load_i64(lcell + 120);
+    if kind == 94 {
+        return nbat_trap(code, buf, args_addr, __mind_load_i64(lcell + 152));
+    }
     if kind == 2 {
         if n == 2 {
             if nb_nan_needs(buf, __mind_load_i64(args_addr + 8), __mind_load_i64(ids + 8), lcell) == 1 {
@@ -37775,7 +37773,7 @@ pub fn nb_lower_fn_home_ctx(buf: i64, node: i64, is_entry: i64, calls: i64, ncal
     let lcell: i64 = nbwm_cell();
     __mind_store_i64(lcell + 120, ctx);
     __mind_store_i64(lcell + 136, (uses_argv / 16) % 2);
-    __mind_store_i64(lcell + 144, nbas_user_site(uses_argv, node));
+    __mind_store_i64(lcell + 144, nbas_user_site(uses_argv, node) + nbat_cell_put(lcell, uses_argv));
     __mind_store_i64(lcell, 0);
     __mind_store_i64(lcell + 112, lcap + 1);
     __mind_store_i64(lcell + 104, rod);
@@ -38287,7 +38285,7 @@ pub fn nb_lower_fn_ctx(buf: i64, node: i64, is_entry: i64, calls: i64, ncalls0: 
     let clcell0: i64 = nbwm_cell();
     __mind_store_i64(clcell0 + 120, ctx);
     __mind_store_i64(clcell0 + 136, (uses_argv / 16) % 2);
-    __mind_store_i64(clcell0 + 144, nbas_user_site(uses_argv, node));
+    __mind_store_i64(clcell0 + 144, nbas_user_site(uses_argv, node) + nbat_cell_put(clcell0, uses_argv));
     __mind_store_i64(clcell0, 0);
     __mind_store_i64(clcell0 + 112, 512);
     __mind_store_i64(clcell0 + 104, 0);
@@ -38399,7 +38397,7 @@ pub fn nb_lower_fn_ctx(buf: i64, node: i64, is_entry: i64, calls: i64, ncalls0: 
     let lcell: i64 = nbwm_cell();
     __mind_store_i64(lcell + 120, ctx);
     __mind_store_i64(lcell + 136, (uses_argv / 16) % 2);
-    __mind_store_i64(lcell + 144, nbas_user_site(uses_argv, node));
+    __mind_store_i64(lcell + 144, nbas_user_site(uses_argv, node) + nbat_cell_put(lcell, uses_argv));
     __mind_store_i64(lcell + 112, 512);
     __mind_store_i64(lcell + 128, __mind_load_i64(clcell0 + 128));
     __mind_store_i64(lcell, 0);
@@ -40745,7 +40743,7 @@ pub fn nb_user_float_tok(tokens: Vec, buf: i64, i: i64, user_lo: i64) -> i64 {
 // scan runs back from the last token and stops at the first one below user_lo.
 pub fn nb_alloc_ret0_flag(tokens: Vec, buf: i64, user_lo: i64, src_len: i64, ctx: i64) -> i64 {
     if nbas_ret0_ok(buf, user_lo, src_len, ctx) == 0 {
-        return 0;
+        return nbas_ret0_word(0, nbat_places(buf, user_lo, src_len));
     }
     let mut k: i64 = tok_count(tokens) - 1;
     let mut hit: i64 = 0;
@@ -40754,7 +40752,7 @@ pub fn nb_alloc_ret0_flag(tokens: Vec, buf: i64, user_lo: i64, src_len: i64, ctx
         hit = t % 2;
         k = nbar_next_tok(k, t);
     }
-    hit * nbas_ret0_word(user_lo)
+    nbas_ret0_word(hit, nbat_places(buf, user_lo, src_len))
 }
 
 // 1 iff ANY token at/after user_lo is a float-bearing candidate. One frame per
@@ -41394,7 +41392,7 @@ pub fn nb_lower_parts_hb_route(tokens: Vec, src_addr: i64, hash_addr: i64, user_
     // emitted `ordered` set references argv (a seeded-but-pruned std.cli mention does not count, so
     // argv-free programs stay byte-identical); bits 1-2 = part entry guards; bit 3 = native_opt full;
     // bit 4 = allocator class RECLAIM (nb_alloc_select.mind), stored in parts + 200; bit 5 = USER
-    // allocation calls return 0 (bits 6 and up = user_lo), stored in parts + 200 as bit 1.
+    // allocation calls return 0, stored in parts + 200 as bit 1; bits 6 and up = the record of nbat_places.
     let uses_argv: i64 = nb_fns_use_argv(src_addr, ordered, n_fns, 0) + nbp_fns_use_guard(src_addr, ordered, n_fns) + nbo_opt_flags(src_addr, user_lo, src_len) + nbas_alloc_flag(src_addr, ordered, n_fns, user_lo, src_len, ctx) + nb_alloc_ret0_flag(tokens, src_addr, user_lo, src_len, ctx);
     if ctx == 0 {
         __mind_store_i64(parts + 200, (uses_argv / 16) % 2 + ((uses_argv / 32) % 2) * 2)

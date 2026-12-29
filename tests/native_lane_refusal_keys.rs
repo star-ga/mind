@@ -104,7 +104,6 @@ const ROWS: &[Row] = &[
     row("lane.source.array_element", "[x, 2]", "[1, 2]"),
     row("lane.source.array_literal", "f([1, 2])", "f(1)"),
     row("lane.source.array_value", "return a;", "return a[0];"),
-    row("lane.source.assert", "assert(x == 1); ", ""),
     row("lane.source.binding_type", "let y = h();", "h();"),
     row("lane.source.block", "let b = { let q = 0; 1 + 1 }; ", ""),
     row("lane.source.cast", "1.5 as i32", "1"),
