@@ -229,22 +229,34 @@ pub fn nbcv_counts(cv: i64, f: i64, kind: i64) -> i64 {
     nbcv_has_not(cv, nblc_f(f, 1), nbcv_g(cv, 4))
 }
 
-// 1 iff the name is not in p. An atom can hold it, so p with an atom is a no.
+// 1 iff the name is not in p, nor in the operand of an atom in p. An atom that is a tree can hold it: no.
 pub fn nbcv_has_not(cv: i64, p: i64, leaf: i64) -> i64 {
-    let buf: i64 = nbcv_g(cv, 1);
-    let mut n: i64 = 0;
+    let mut ok: i64 = 1;
     let mut i: i64 = 0;
     while i < nbfp_len(p) {
         let t: i64 = nbfp_at(p, i);
+        let n: i64 = if __mind_load_i64(t) == 0 { 0 } else { __mind_load_i64(t + 8) };
         let mut j: i64 = 0;
-        while __mind_load_i64(t) != 0 && j < __mind_load_i64(t + 8) {
-            n = n + nbfp_same_word(nblc_byte(buf, nblc_f(__mind_load_i64(t + 16 + j * 8), 1)), 3);
+        while j < n && ok == 1 {
+            ok = nbcv_not_in(cv, __mind_load_i64(t + 16 + j * 8), leaf);
             j = j + 1;
         }
-        n = n + if __mind_load_i64(t) == 0 { 0 } else { nbfp_times(buf, t, leaf, 0) };
         i = i + 1;
     }
-    nbfp_same_word(n, 0)
+    ok
+}
+
+pub fn nbcv_not_in(cv: i64, x: i64, leaf: i64) -> i64 {
+    let l: i64 = nbcv_g(cv, 38);
+    let mut i: i64 = 0;
+    while i < nbfn_len(l) {
+        let a: i64 = nbfn_at(l, i);
+        if nbcv_name_is(cv, x, nblc_f(a, 4)) == 1 {
+            return if nblc_f(a, 0) == 0 { 0 } else { nbcv_has_not(cv, nblc_f(a, 2), leaf) };
+        }
+        i = i + 1;
+    }
+    1 - nbcv_name_is(cv, x, leaf)
 }
 
 // The number c when p is c + sign * leaf, else a number below all limits.
