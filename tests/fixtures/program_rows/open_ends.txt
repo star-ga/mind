@@ -483,3 +483,16 @@ fn v(n: i64) -> unit // opens {
 { let b: i64 = n + 1; }
 fn f(n: i64) -> i64 { v(n); return n; }
 fn main() -> i64 { print(f(9) * 10 + f(3)); return 0; }
+
+=== name_with_a_line_and_an_e | both 5050
+fn f(n: i64) -> f64 { if n > 5 { return 2.5; } let my_x: i64 = n + 3; }
+fn g_e(n: i64) -> f64 { if n > 5 { return 2.5; } g_x(n); }
+fn g_x(n: i64) { let my_e: i64 = n; }
+fn main() -> i64 { print((f(7) * 2.0) as i64 * 1000 + (f(1) * 2.0) as i64 * 100 + (g_e(7) * 2.0) as i64 * 10 + (g_e(1) * 2.0) as i64); return 0; }
+
+=== name_with_a_line_and_an_e_full | both 5050
+// mind: native_opt = full
+fn f(n: i64) -> f64 { if n > 5 { return 2.5; } let my_x: i64 = n + 3; }
+fn g_e(n: i64) -> f64 { if n > 5 { return 2.5; } g_x(n); }
+fn g_x(n: i64) { let my_e: i64 = n; }
+fn main() -> i64 { print((f(7) * 2.0) as i64 * 1000 + (f(1) * 2.0) as i64 * 100 + (g_e(7) * 2.0) as i64 * 10 + (g_e(1) * 2.0) as i64); return 0; }

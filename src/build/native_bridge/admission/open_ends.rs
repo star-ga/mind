@@ -28,7 +28,7 @@ pub(in crate::build::native_bridge) fn write_out(module: &mut Module) {
         let Some(zero) = zero(def.ret_type.as_ref()) else {
             continue;
         };
-        close(&mut def.body, &zero, *at);
+        close(&mut def.body, &zero, Span::new(at.end(), at.end()));
         def.body.iter_mut().for_each(|node| returns(node, &zero));
     }
 }
@@ -147,7 +147,7 @@ fn close(stmts: &mut Vec<Node>, zero: &Literal, at: Span) {
 fn close_form(node: &mut Node, zero: &Literal) {
     match node {
         Node::Paren(inner, _) => close_form(inner, zero),
-        Node::Block { stmts, span } => close(stmts, zero, *span),
+        Node::Block { stmts, span } => close(stmts, zero, Span::new(span.end(), span.end())),
         Node::Match { arms, .. } => {
             (arms.iter_mut()).for_each(|arm| close_form(&mut arm.body, zero));
         }
@@ -170,7 +170,8 @@ fn returns(node: &mut Node, zero: &Literal) {
     match node {
         Node::Closure(..) | Node::FnDef(..) => return,
         Node::Return { value, span } if value.is_none() => {
-            *value = Some(Box::new(Node::Lit(zero.clone(), *span)));
+            let end = Span::new(span.end(), span.end());
+            *value = Some(Box::new(Node::Lit(zero.clone(), end)));
         }
         _ => {}
     }
@@ -228,6 +229,28 @@ mod tests {
             let text = function(result, body);
             assert_eq!(admits(&text, false), Err("lane.type.mismatch"), "{body}");
             assert_eq!(admits(&text, true), Ok(()), "{result}: {body}");
+        }
+    }
+
+    /// A made zero stands at no text: the check of float literals reads the text at each one.
+    #[test]
+    fn a_name_with_a_line_and_an_e_is_no_number() {
+        for body in [
+            "if n > 5 { return 9.5; } let my_e: i64 = n;",
+            "if n > 5 { return 9.5; } my_e(n);",
+            "if n > 5 { return 9.5; } else { // my_e\n }",
+            "if n > 5 { return 9.5; } while n < 9 { let my_e = n; }",
+            "if n > 5 { return; } // my_e\n return 9.5;",
+            "",
+        ] {
+            let text =
+                format!("fn my_e(k: i64) {{ let b = k; }}\nfn f_e(n: i64) -> f64 {{ {body} }}");
+            let mut ast = crate::parser::parse(&text).expect("a program");
+            write_out(&mut ast);
+            let origins = [("t.mind".to_string(), 0)];
+            let judged =
+                crate::build::native_bridge::float_separator::refuse(&ast, &text, &origins);
+            assert_eq!(judged, Ok(()), "{body}");
         }
     }
 

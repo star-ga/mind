@@ -50,6 +50,19 @@ roots. Duplicate definitions and missing roots refuse. Closure validation
 establishes binding, not arithmetic correctness or feature support; it cannot
 replace the source/IR profile checks.
 
+## Ends of a function without a value
+
+A function with a result type that can come to its end without a value is built, and that end gives 0,
+where the result is `i64`, `bool` or `f64`. The other forms are refused by name, and the MLIR build
+takes each of them:
+
+- a result of another integer width, as `i32` or `u8`, with such an end or without one
+  (`lane.type.int_width`);
+- a block `{ ... }` that stands as the last statement (`lane.source.block`);
+- a result that is an `Option`, a record or a `String`, with such an end (`lane.type.mismatch`);
+- a `return` with a value in a function without a result type, as `fn w(k: i64) { return 7; }`
+  (`lane.type.mismatch`): write `return;`, or give the function a result type.
+
 ## Calls into the standard-library seed
 
 A call resolves through one chain: user function, admitted `extern "C"`
