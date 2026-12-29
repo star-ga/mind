@@ -276,9 +276,9 @@ pub fn nbfl_body_say(buf: i64, fnn: i64, body: i64, user_lo: i64, say: i64) -> i
     if __mind_load_i64(fx + 40) == 0 {
         return body;
     }
-    // `let T = 0` in front of all: the table is taken by the first loop that needs it.
+    // `let T = the block` in front of all.
     let l: i64 = nbfn_list(ast_aux(nb) + 1);
-    let _t: i64 = nbfn_add(l, nbfn_let(fx, 0, nbfn_int(0)));
+    let _t: i64 = nbfn_add(l, nbfn_let(fx, 0, nbfl_table(fx)));
     let _c: i64 = nbfl_copy(l, ast_child0(nb), ast_aux(nb), 0);
     nbl_with(nbl_with(nb, 3, l + 16), 6, nbfn_len(l))
 }

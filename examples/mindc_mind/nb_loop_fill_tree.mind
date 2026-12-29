@@ -11,6 +11,7 @@
 // PART RULE: intrinsics and other parts only.
 
 import nb_ast;
+import nb_frame_array_block;
 import nb_loop_apart;
 import nb_loop_fill_find;
 import nb_loop_fill_forms;
@@ -22,12 +23,11 @@ pub fn nbfl_rows() -> i64 {
     16
 }
 
-// The table, one block for the function, taken when the first loop that needs it runs.
-// shortcut: __mind_alloc, so each call of the function that fills a table takes new memory;
-// a block of the frame takes its place when the back end has one. The number of bytes is one
-// literal node for the function (word 4 of tx): it grows to the largest table.
+// The table: one block in the frame of the function, for all of its loops. The number of bytes
+// is one literal node (word 4 of tx) that grows to the largest table, at most nbfb_max().
+// Nothing clears the block; an entry is read only after its bit says that it was written.
 pub fn nbfl_table(tx: i64) -> i64 {
-    nbfn_alloc(tx, __mind_load_i64(tx + 32))
+    nbfb_node(__mind_load_i64(tx + 8), ast_span_lo(__mind_load_i64(tx + 16)), ast_child0(__mind_load_i64(tx + 32)))
 }
 
 // ---- the new body ----
@@ -217,21 +217,21 @@ pub fn nbfl_enough(r: i64) -> i64 {
     nbfa_and(nbfa_and(some, least), most)
 }
 
-// `if T == 0 { T = the block }; if T != 0 { let F = 0; the new loop }`
+// `let F = 0; the new loop`
 pub fn nbfl_run(tx: i64, r: i64) -> i64 {
-    let l: i64 = nbfn_list(2);
-    let none: i64 = nbfn_bin(op_eq(), nbfn_name(tx, 0), nbfn_int(0));
-    let _t: i64 = nbfn_add(l, nbfn_if(none, nbfn_one(nbfn_set(tx, 0, nbfl_table(tx))), 0));
     let go: i64 = nbfn_list(2);
     let _f: i64 = nbfn_add(go, nbfn_let(tx, 1, nbfn_int(0)));
     let _w: i64 = nbfn_add(go, nbfl_loop(tx, r));
-    let have: i64 = nbfn_bin(op_ne(), nbfn_name(tx, 0), nbfn_int(0));
-    let _g: i64 = nbfn_add(l, nbfn_if(have, nbfn_block(go), 0));
-    nbfn_block(l)
+    nbfn_block(go)
 }
 
-// The statement in front of the loop of r, or 0 when the ranges are too large to write out.
+// The statement in front of the loop of r, or 0 when no block of the frame has the size of the
+// table, or when the ranges are too large to write out.
 pub fn nbfl_front(tx: i64, r: i64) -> i64 {
+    let bytes: i64 = (nbff_w(r, 2) + 1) * nbfl_outs(r) * 8;
+    if bytes > nbfb_max() {
+        return 0;
+    }
     let l: i64 = nbfn_list(56);
     let rows: i64 = nbfn_bin(op_sub(), nbff_w(r, 8), nbff_w(r, 7));
     let _n: i64 = nbfn_add(l, nbfn_let(tx, 3, rows));
@@ -240,7 +240,6 @@ pub fn nbfl_front(tx: i64, r: i64) -> i64 {
         return 0;
     }
     let size: i64 = __mind_load_i64(tx + 32);
-    let bytes: i64 = (nbff_w(r, 2) + 1) * nbfl_outs(r) * 8;
     __mind_store_i64(size + 24, nbfa_max(ast_child0(size), bytes));
     let _r: i64 = nbfn_add(l, nbfn_if(c, nbfl_run(tx, r), 0));
     nbfn_if(nbfl_enough(r), nbfn_block(l), 0)

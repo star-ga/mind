@@ -21,19 +21,18 @@ pub fn nbfn_names() -> i64 {
 }
 
 pub fn nbfn_text() -> i64 {
-    let t: i64 = __mind_alloc(nbfn_names() * 8 + 6 * 24);
+    let t: i64 = __mind_alloc(nbfn_names() * 8 + 5 * 24);
     let mut i: i64 = 0;
     while i < nbfn_names() {
         __mind_store_i64(t + i * 8, 1 + (33 + i) * 256);
         i = i + 1;
     }
     let c: i64 = t + nbfn_names() * 8;
-    // __mind_alloc, __mind_load_i64, __mind_store_i64, __mind_bits_to_f64, __mind_f64_to_bits
-    let _a: i64 = nbfn_word3(c, 7016437169844477791, 1668246636, 0);
-    let _l: i64 = nbfn_word3(c + 24, 7809070704261685087, 14696524988834159, 0);
-    let _s: i64 = nbfn_word3(c + 48, 8313473862527180639, 3762310397159436148, 0);
-    let _b: i64 = nbfn_word3(c + 72, 7088494763882405727, 7376737260264453225, 13366);
-    let _f: i64 = nbfn_word3(c + 96, 7376725140034117471, 7593736853998482486, 29556);
+    // __mind_load_i64, __mind_store_i64, __mind_bits_to_f64, __mind_f64_to_bits
+    let _l: i64 = nbfn_word3(c, 7809070704261685087, 14696524988834159, 0);
+    let _s: i64 = nbfn_word3(c + 24, 8313473862527180639, 3762310397159436148, 0);
+    let _b: i64 = nbfn_word3(c + 48, 7088494763882405727, 7376737260264453225, 13366);
+    let _f: i64 = nbfn_word3(c + 72, 7376725140034117471, 7593736853998482486, 29556);
     t
 }
 
@@ -140,15 +139,11 @@ pub fn nbfn_call(tx: i64, which: i64, len: i64, a: i64, b: i64) -> i64 {
     nbfn_new(4, nbfn_leaf(tx, nbfn_names() * 8 + which * 24, len), args + 16, 0, nbfn_len(args))
 }
 
-pub fn nbfn_alloc(tx: i64, bytes: i64) -> i64 {
-    nbfn_call(tx, 0, 12, bytes, 0)
-}
-
 // The value of type dt (1 whole number, 2 f64) in the 8 bytes at address a, and its store.
 pub fn nbfn_load(tx: i64, a: i64, dt: i64) -> i64 {
-    let v: i64 = nbfn_call(tx, 1, 15, a, 0);
+    let v: i64 = nbfn_call(tx, 0, 15, a, 0);
     if dt == 2 {
-        return nbfn_call(tx, 3, 18, v, 0);
+        return nbfn_call(tx, 2, 18, v, 0);
     }
     v
 }
@@ -156,16 +151,16 @@ pub fn nbfn_load(tx: i64, a: i64, dt: i64) -> i64 {
 // The value 0 of type dt.
 pub fn nbfn_zero(tx: i64, dt: i64) -> i64 {
     if dt == 2 {
-        return nbfn_call(tx, 3, 18, nbfn_int(0), 0);
+        return nbfn_call(tx, 2, 18, nbfn_int(0), 0);
     }
     nbfn_int(0)
 }
 
 pub fn nbfn_store(tx: i64, a: i64, v: i64, dt: i64) -> i64 {
     if dt == 2 {
-        return nbfn_call(tx, 2, 16, a, nbfn_call(tx, 4, 18, v, 0));
+        return nbfn_call(tx, 1, 16, a, nbfn_call(tx, 3, 18, v, 0));
     }
-    nbfn_call(tx, 2, 16, a, v)
+    nbfn_call(tx, 1, 16, a, v)
 }
 
 // ---- what a callee does ----
