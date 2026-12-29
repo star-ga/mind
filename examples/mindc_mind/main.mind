@@ -29385,7 +29385,7 @@ pub fn nb_expr(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
             __mind_store_i64(lcell + 80, 1);
             return NbState { code: st.code, next_id: st.next_id, last_id: 0 - 1, ncalls: st.ncalls };
         }
-        let bits: i64 = nb_float_lit_bits(buf, ast_span_lo(node), ast_span_hi(node));
+        let bits: i64 = nb_float_lit_held(__mind_load_i64(lcell + 88), buf, ast_span_lo(node), ast_span_hi(node));
         let id: i64 = st.next_id;
         let cs: String = nbh_fconst(__mind_load_i64(lcell + 96), st.code, bits, id);
         let _tl: i64 = nb_dtype_tag_slot(__mind_load_i64(lcell + 8), id, nb_dtype_float());
