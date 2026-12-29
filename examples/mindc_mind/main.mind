@@ -37830,7 +37830,7 @@ pub fn nb_lower_fn_home_run(buf: i64, node: i64, is_entry: i64, calls: i64, ncal
     // a deep nest is most of a giant function). Census X1 capacity: a function
     // whose tables could not fit the native arena budget is refused here, before
     // anything is allocated (a clean rc 3, never an arena trap or a crash).
-    let dense: i64 = __mind_load_i64(hm_fn_counts(buf, node) + 16) + nbj_room(body, uses_argv);
+    let dense: i64 = hm_dense(buf, node, body, uses_argv, hp);
     if nb_arena_short(dense * 256 + 4194304) == 1 {
         let _r: EmitState = nb_refuse_arena();
         return nb_poison_state(ncalls0);
@@ -38171,6 +38171,15 @@ pub fn hm_ld_close(st: i64) -> i64 {
     }
     __mind_store_i64(st, bd - 1);
     1
+}
+
+// The bytes that size the tables of a HOME run: the text of the fn and the room of the calls
+// put in place. The cell hp of the register homes has them.
+pub fn hm_dense(buf: i64, node: i64, body: i64, flags: i64, hp: i64) -> i64 {
+    if hp != 0 {
+        return nbh_dense(hp);
+    }
+    __mind_load_i64(hm_fn_counts(buf, node) + 16) + nbj_room(body, flags)
 }
 
 // Word counts over a fn's source span (see hm_count_words), in a fresh 32-byte

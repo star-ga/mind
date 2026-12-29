@@ -253,6 +253,10 @@ pub fn nbh_start(on: i64, n_params: i64, dense: i64) -> i64 {
     }
     nbh_new(n_params, dense * 8 + 512)
 }
+// The bytes of text that nbh_start took.
+pub fn nbh_dense(hp: i64) -> i64 {
+    (__mind_load_i64(hp + 40) - 512) / 8
+}
 // Hang the cell on the HOME context hc; tbl = the type tags of this run.
 pub fn nbh_attach(hc: i64, hp: i64, tbl: i64) -> i64 {
     __mind_store_i64(hc + 88, hp);
