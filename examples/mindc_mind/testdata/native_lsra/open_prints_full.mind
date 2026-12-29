@@ -1,0 +1,43 @@
+// mind: native_opt = full
+// Functions whose last statement is a `print`, or a call that ends in one: such an end gives 0.
+fn tell(k: i64) {
+    print(k, 7);
+}
+fn tell_twice(k: i64) {
+    tell(k)
+}
+fn print_end(n: i64) -> f64 {
+    if n > 5 {
+        return 2.5;
+    }
+    print(n);
+}
+fn call_end(n: i64) -> f64 {
+    if n > 5 {
+        return 2.5;
+    }
+    tell_twice(n)
+}
+fn two_ways(n: i64) -> f64 {
+    if n > 5 {
+        print(n);
+    } else {
+        2.5
+    }
+}
+fn whole_end(n: i64) -> i64 {
+    if n > 5 {
+        return 9;
+    }
+    tell(n)
+}
+fn main() -> i64 {
+    let mut s: f64 = 0.0;
+    let mut n: i64 = 4;
+    while n < 8 {
+        s = s * 3.0 + print_end(n) + call_end(n) * 2.0 + two_ways(n) * 4.0;
+        s = s + whole_end(n) as f64;
+        n = n + 1;
+    }
+    return s as i64 % 251;
+}

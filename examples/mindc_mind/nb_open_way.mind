@@ -13,6 +13,7 @@
 // PART RULE: intrinsics and other parts only.
 
 import nb_ast;
+import nb_attr_mark;
 import nb_lastdef;
 import nb_paren;
 import nb_parse_words;
@@ -35,12 +36,25 @@ pub fn nboe_new(buf: i64, fns: i64, n_fns: i64) -> i64 {
         i = i + 1;
     }
     if bare > 0 {
-        while nboe_give_step(cx) == 1 {
+        let mut way: i64 = 0;
+        while nboe_give_step(cx, way) == 1 {
+            way = 1 - way;
         }
-        while nboe_read_step(cx) == 1 {
+        while nboe_read_step(cx, way) == 1 {
+            way = 1 - way;
         }
     }
     cx
+}
+
+// The function to look at in step i: from the first one on, or with `way` 1 from the last one back.
+// A chain of calls in the order of the file, or against it, is then learned in one look or two.
+// shortcut: a chain of mixed order takes one look for each turn; upgrade to a list of callers.
+pub fn nboe_turn(cx: i64, way: i64, i: i64) -> i64 {
+    if way == 0 {
+        return i;
+    }
+    __mind_load_i64(cx + 16) - 1 - i
 }
 
 pub fn nboe_fn_at(cx: i64, i: i64) -> i64 {
@@ -89,17 +103,18 @@ pub fn nboe_has_result(f: i64) -> i64 {
 // ===== Which end gives a value =====
 
 // One look at each function without a result type. 1 when one more gives a value.
-pub fn nboe_give_step(cx: i64) -> i64 {
+pub fn nboe_give_step(cx: i64, way: i64) -> i64 {
     let mut more: i64 = 0;
-    let mut i: i64 = 0;
-    while i < __mind_load_i64(cx + 16) {
+    let mut n: i64 = 0;
+    while n < __mind_load_i64(cx + 16) {
+        let i: i64 = nboe_turn(cx, way, n);
         let f: i64 = nboe_fn_at(cx, i);
         if nboe_bare(f) > nboe_fact(cx, i, 0) {
             if nboe_returns_value(__mind_load_i64(cx), ast_child2(f)) + nboe_gives(cx, ast_child2(f)) > 0 {
                 more = more | nboe_learn(cx, i, 0);
             }
         }
-        i = i + 1;
+        n = n + 1;
     }
     more
 }
@@ -139,10 +154,11 @@ pub fn nboe_gives(cx: i64, node: i64) -> i64 {
     1 - nbvg_no_value(k)
 }
 
+// `print` ("print" as one word) gives none: a function that ends in it has an open end.
 pub fn nboe_callee_gives(cx: i64, name: i64) -> i64 {
     let i: i64 = nboe_callee(cx, name);
     if i < 0 {
-        return 1;
+        return 1 - policy_span_eq(__mind_load_i64(cx), ast_span_lo(name), ast_span_hi(name), 500068610672, 0, 5);
     }
     nboe_has_result(nboe_fn_at(cx, i)) | nboe_fact(cx, i, 0)
 }
@@ -180,14 +196,15 @@ pub fn nboe_is_bare_return(buf: i64, node: i64) -> i64 {
 
 // One look at each function. The last statement of one without a result type is read when its own
 // value is. 1 when one more function is read.
-pub fn nboe_read_step(cx: i64) -> i64 {
+pub fn nboe_read_step(cx: i64, way: i64) -> i64 {
     let mut more: i64 = 0;
-    let mut i: i64 = 0;
-    while i < __mind_load_i64(cx + 16) {
+    let mut n: i64 = 0;
+    while n < __mind_load_i64(cx + 16) {
+        let i: i64 = nboe_turn(cx, way, n);
         let f: i64 = nboe_fn_at(cx, i);
         let read: i64 = nboe_has_result(f) | nboe_fact(cx, i, 1);
         more = more | nboe_read(cx, ast_child2(f), read);
-        i = i + 1;
+        n = n + 1;
     }
     more
 }
