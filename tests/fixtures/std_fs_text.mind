@@ -33,7 +33,27 @@ fn files() -> i64 {
     return 0;
 }
 
+fn folders() -> i64 {
+    print(b(make_dirs("a/b/c")));
+    print(b(make_dirs("a/b/c")));
+    print(b(make_dirs("d//e/")));
+    print(b(make_dirs("folder")));
+    print(b(make_dirs("to_folder")));
+    print(b(make_dirs(".")));
+    print(b(make_dirs("/")));
+    // The old name makes the same folder.
+    print(mkdir_p(string_addr("f/g\0"), 493));
+    print(b(make_dirs("old.txt")));
+    print(b(make_dirs("old.txt/x")));
+    print(b(make_dirs("to_nothing")));
+    print(b(make_dirs("/proc/none/x")));
+    print(b(make_dirs("")));
+    print(b(make_dirs("zero\0")));
+    return 0;
+}
+
 fn main() -> i64 {
     files();
+    folders();
     return 0;
 }

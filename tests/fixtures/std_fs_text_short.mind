@@ -16,5 +16,6 @@ fn main() -> i64 {
     print(write_string(string_addr("by_old\0"), string_addr(s), string_len(s)));
     // A file has room for 2,048 bytes: the part stands there, and the answer is false.
     print(b(write_text("cut", s)));
+    print(b(make_dirs("own/mode")));
     return 0;
 }

@@ -299,27 +299,33 @@ fn long() -> String {
 }
 
 #[test]
-fn a_string_names_a_file() {
+fn a_string_names_a_file_and_a_folder() {
     let prepare = |place: &Path| {
         std::fs::write(place.join("old.txt"), "a longer text").unwrap();
         std::fs::create_dir(place.join("folder")).unwrap();
+        std::os::unix::fs::symlink("folder", place.join("to_folder")).unwrap();
+        std::os::unix::fs::symlink("absent", place.join("to_nothing")).unwrap();
     };
     let source = include_str!("fixtures/std_fs_text.mind");
     let (status, printed, tree) = both(source, &prepare, None);
     assert_eq!(status, Some(0));
-    assert_eq!(printed.replace('\n', " "), "1 1 1 1 99 0 0 0 0 0 ");
+    assert_eq!(
+        printed.replace('\n', " "),
+        "1 1 1 1 99 0 0 0 0 0 1 1 1 1 1 1 1 1 0 0 0 0 0 0 "
+    );
     let tree: Vec<String> = tree
         .iter()
         .map(|(name, mode, bytes)| {
-            let kind = [("", 0o040755), ("text", 0o100644)];
+            let kind = [("", 0o040755), ("text", 0o100644), ("link", 0o120777)];
             let kind = kind.iter().find(|(_, m)| m == mode).expect(name).0;
             let whole = bytes == long().as_bytes();
             let bytes = String::from_utf8_lossy(&bytes[..bytes.len().min(20)]);
             format!("{name} {kind} {}", if whole { "LONG" } else { &bytes })
         })
         .collect();
-    let first = "by_old.txt text LONG|empty.txt text |folder  |last.txt text x";
-    let expected = format!("{first}|new.txt text LONG|old.txt text short");
+    let first = "a  |a/b  |a/b/c  |by_old.txt text LONG|d  |d/e  |empty.txt text |f  |f/g  ";
+    let last = "last.txt text x|new.txt text LONG|old.txt text short|to_folder link ";
+    let expected = format!("{first}|folder  |{last}|to_nothing link ");
     assert_eq!(tree.join("|"), expected);
 }
 
@@ -381,9 +387,9 @@ fn a_short_write_goes_on_behind_its_part() {
         });
         assert_eq!(program.wait().unwrap().code(), Some(0));
         let file = |name: &str| std::fs::read(place(name)).unwrap();
-        assert_eq!(file("answers"), b"1\n0\n0\n", "{backend}");
+        assert_eq!(file("answers"), b"1\n0\n0\n1\n", "{backend}");
         let mode = |name: &str| std::fs::metadata(place(name)).unwrap().permissions().mode();
-        assert_eq!(mode("cut"), 0o100644);
+        assert_eq!((mode("own/mode"), mode("cut")), (0o040755, 0o100644));
         assert!(read[0] == long().as_bytes(), "{backend}: other bytes");
         assert!(read[1].len() < 300_000, "{backend}: no short write came");
         assert_eq!(file("cut"), &long().as_bytes()[..2048]);

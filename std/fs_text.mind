@@ -1,6 +1,6 @@
-// std/fs_text.mind — a file by a String, for programs without raw addresses.
+// std/fs_text.mind — a file and a folder by a String, for programs without raw addresses.
 //
-// std.fs takes the address of a path that ends with a zero byte. The function here takes the
+// std.fs takes the address of a path that ends with a zero byte. The functions here take the
 // text itself. A path with a zero byte in it, or of more than 4,095 bytes, names nothing for the
 // system: the answer is false and nothing is touched.
 
@@ -57,4 +57,19 @@ pub fn write_text(path: String, text: String) -> bool {
     }
     let closed: i64 = close(fd as i32) as i64;
     return done == text.len && closed == 0;
+}
+
+// make_dirs — make the folder and each parent that is missing. true when a folder stands at the
+// path afterwards, also when it stood there before or a link leads to it; false for a file. A new
+// folder has the mode 0755 (without the bits of the umask). After false some parents can stand.
+pub fn make_dirs(path: String) -> bool {
+    let at: i64 = fst_path(path);
+    if at == 0 {
+        return false;
+    }
+    // Not the answer of mkdir_p: that one is 1 for a file too.
+    mkdir_p(at, 493);
+    let stands: i64 = is_dir(at);
+    __mind_free(at);
+    return stands == 1;
 }
