@@ -81,6 +81,35 @@ pub(super) fn note((run, _): &(child::ChildRun, String)) -> Option<(u32, [u8; 32
     super::elf_note::provenance_note_of_elf(image).filter(|_| ended && run.failure.is_none())
 }
 
+/// The functions that a check of the optimiser sent back to the level Off: the compiler writes
+/// `opt.level.off NAME` on stderr for each one. Without such a function there is a report only for
+/// `verbose`. The names stand in the order of the image, so the report is the same on each host.
+pub(super) fn level_report(
+    stderr: Option<&child::BoundedCapture>,
+    verbose: bool,
+) -> Option<String> {
+    let text = stderr.map(|c| [c.head.as_slice(), c.tail.as_slice()].concat());
+    let text = String::from_utf8_lossy(text.as_deref().unwrap_or_default()).into_owned();
+    let names: Vec<&str> = text
+        .lines()
+        .filter_map(|line| line.strip_prefix("opt.level.off "))
+        .collect();
+    // A part of the text can be missing: the number is then the least one.
+    let least = if stderr.is_none_or(|c| c.dropped > 0) {
+        "at least "
+    } else {
+        ""
+    };
+    match names.len() {
+        0 if !verbose => None,
+        0 => Some(format!("native: functions back at level off: {least}0")),
+        n => Some(format!(
+            "native: functions back at level off: {least}{n} ({})",
+            names.join(", ")
+        )),
+    }
+}
+
 /// The mark step: the judge's `E2502` line ends the build, whatever its status. No line, no verdict.
 pub(super) fn mark_verdict(run: child::ChildRun) {
     let held = |b: &[u8]| b.windows(28).any(|w| w == b"error[backend-native]: E2502");
@@ -186,5 +215,52 @@ fn print_compiler_stderr(capture: Option<&child::BoundedCapture>, after_failure:
     let _ = err.write_all(&cap.tail);
     if cap.last_byte() != Some(b'\n') {
         let _ = writeln!(err);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{child::BoundedCapture, level_report};
+
+    fn capture(text: &str, dropped: u64) -> BoundedCapture {
+        BoundedCapture {
+            head: text.as_bytes().to_vec(),
+            tail: Vec::new(),
+            dropped,
+        }
+    }
+
+    #[test]
+    fn a_function_that_lost_its_level_is_named_without_verbose() {
+        let two = capture(
+            "opt.home.plan\nopt.level.off shift\nopt.inline.order\nopt.level.off mix\n",
+            0,
+        );
+        let line = "native: functions back at level off: 2 (shift, mix)";
+        assert_eq!(level_report(Some(&two), false).as_deref(), Some(line));
+        assert_eq!(level_report(Some(&two), true).as_deref(), Some(line));
+    }
+
+    #[test]
+    fn no_such_function_is_told_only_with_verbose() {
+        let none = capture("", 0);
+        assert_eq!(level_report(Some(&none), false), None);
+        assert_eq!(
+            level_report(Some(&none), true).as_deref(),
+            Some("native: functions back at level off: 0")
+        );
+    }
+
+    #[test]
+    fn a_text_with_a_missing_part_gives_the_least_number() {
+        let cut = capture("opt.level.off shift\n", 7);
+        assert_eq!(
+            level_report(Some(&cut), false).as_deref(),
+            Some("native: functions back at level off: at least 1 (shift)")
+        );
+        assert_eq!(
+            level_report(None, true).as_deref(),
+            Some("native: functions back at level off: at least 0")
+        );
     }
 }

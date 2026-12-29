@@ -16,6 +16,7 @@ import nb_opt_home_share;
 import nb_opt_home_plan;
 import nb_opt_home_walk;
 import nb_opt_home_image;
+import nb_opt_home_check;
 
 // 1 = the final code of m bytes at `fin` is the record code with the plan and nothing else.
 pub fn nbhm_verify(hp: i64, fin: i64, m: i64) -> i64 {
@@ -337,8 +338,8 @@ pub fn nbh_back_rod(rod: i64, len: i64) -> i64 {
     }
     0
 }
-// The compile is refused by name: `opt.home.plan` when the check of the plan says no,
-// `opt.home.image` when the final code is not the record code with the plan.
+// The key of the refusal: `opt.home.plan` when the check of the plan says no (the function goes
+// back, nb_opt_back.mind), `opt.home.image` when the final code is not the record code with the plan.
 pub fn nbh_report(plan: i64) -> i64 {
     let m: i64 = __mind_alloc(16);
     __mind_store_i64(m, 7308620263538847855);

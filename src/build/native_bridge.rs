@@ -126,7 +126,8 @@ pub fn select_route(paths: &[String], flag: Option<&str>) -> Backend {
 /// (none: a governed build takes the MLIR path function), the `emit`, `target`,
 /// `package` and `workspace_root` requests (refused by name unless binary, cpu,
 /// absent, false), `optimize` (output directory; `release` selects the full optimiser of the native
-/// back end), `native_opt` (`off` or `full`, before that choice) and `profile`.
+/// back end), `native_opt` (`off` or `full`, before that choice), `profile` and `verbose` (the
+/// report of the level also when each function kept it).
 pub struct NativeRequest<'a> {
     pub paths: &'a [String],
     pub out: Option<&'a str>,
@@ -137,6 +138,7 @@ pub struct NativeRequest<'a> {
     pub optimize: Option<crate::project::OptimizeLevel>,
     pub native_opt: Option<&'a str>,
     pub profile: &'a str,
+    pub verbose: bool,
 }
 
 /// Refuse by name what the native backend cannot honor (exit 3; the host is
@@ -190,7 +192,7 @@ pub fn run_native_build(req: &NativeRequest<'_>) {
     refuse_unparsed(paths);
     let release = req.optimize == Some(crate::project::OptimizeLevel::Release);
     let full = req.native_opt.map_or(release, |level| level == "full");
-    run_native_backend_bridge_profile(paths, &out, req.profile, full);
+    run_native_backend_bridge_profile(paths, &out, req.profile, full, req.verbose);
 }
 
 /// The user region at the full level: the line that the compiler reads stands before the first file.
@@ -222,7 +224,13 @@ fn refuse_unparsed(paths: &[String]) {
 
 /// Refuse native requests when the build lacks the closure-admission surface.
 #[cfg(not(feature = "std-surface"))]
-fn run_native_backend_bridge_profile(_paths: &[String], _out: &str, _profile: &str, _full: bool) {
+fn run_native_backend_bridge_profile(
+    _paths: &[String],
+    _out: &str,
+    _profile: &str,
+    _full: bool,
+    _verbose: bool,
+) {
     refuse_native(
         "the native backend is not available in this build (feature `std-surface` is \
          disabled), so closure admission cannot run. Refusing rather than emitting an \
@@ -248,6 +256,7 @@ fn run_native_backend_bridge_profile(
     out_path: &str,
     profile: &str,
     full: bool,
+    verbose: bool,
 ) {
     let layout = match crate::build::native_image::NativeLayout::from_profile(profile) {
         Ok(l) => l,
@@ -525,6 +534,7 @@ fn run_native_backend_bridge_profile(
     let program = (&leveled[..], &merged_ast);
     let own = std::env::var_os("MINDC_NATIVE_ELF").is_none();
     let ((run, elf), early) = oracle_note::beside(std_texts, program, own, compile, outcome::note);
+    let level = outcome::level_report(run.stderr.as_ref(), verbose);
     let elf_bytes = match outcome::finish_compiler_run(run) {
         Ok(bytes) => bytes,
         Err(code) => process::exit(code),
@@ -612,6 +622,9 @@ fn run_native_backend_bridge_profile(
         out_path,
         elf_bytes.len()
     );
+    if let Some(level) = level {
+        eprintln!("{level}");
+    }
 }
 
 #[cfg(feature = "std-surface")]

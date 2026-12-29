@@ -11,12 +11,14 @@
 //   word 4  the body with its calls put in place (nbi_inlined), and word 6 the same
 //           body behind the hoist (nbi_fn_body); only the function that is lowered
 //           now reads them, and nbi_opens writes them anew
-//   word 5  of the FIRST function of the module: the index, 0 when there is none
+//   word 5  of the FIRST function of the module: the index, 0 when there is none; of the
+//           last one: the list of the checks (nb_opt_call_own.mind)
 // The index is built before the first function is lowered, so the arena keeps it.
 // Each answer is the one of the plain search in the order of the module: the table
 // is a way to find it, never an order. PART RULE: intrinsics and parts only.
 
 import nb_opt_level;
+import nb_opt_call_own;
 import nb_opt_licm_facts;
 
 pub fn nbix_hash(buf: i64, lo: i64, hi: i64) -> i64 {
@@ -151,6 +153,7 @@ pub fn nbi_level(buf: i64, ordered: i64, n_fns: i64, user_lo: i64, src_len: i64)
     let flags: i64 = nbo_opt_flags(buf, user_lo, src_len);
     if flags != 0 {
         let _b: i64 = nbix_build(buf, ordered, n_fns);
+        let _o: i64 = nbio_build(buf, ordered, n_fns);
     }
     flags
 }

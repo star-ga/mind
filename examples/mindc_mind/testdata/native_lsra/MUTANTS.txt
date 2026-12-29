@@ -35,8 +35,16 @@
 # argument and a calculated argument stay behind a block that assigns their name.
 # call_closed: call_moved_operand with a check that does not go into the children of a form that it does not know (an index,
 # a call of a builtin ..); the check is silent, and the value row must catch it.
+# call_find, call_total, call_none: a fault in a question that the rewrite and the check both ask (which function a name
+# means, which operation cannot stop, which function has no result); the check asks its own (nb_opt_call_own.mind).
+# call_room: the tables of the check hold 8 rows; the check says no, and the function goes back.
 # quiet_drop, quiet_arm, quiet_return: a callee without a result loses a statement, its `if` has the arms changed, and
 # the statements behind its `return` in the middle are lost; the check must refuse each.
+# A check that says no sends its function back to the level Off, and the build goes on (nb_opt_back.mind): the row is
+# then red because of the line `opt.level.off NAME` on stderr, and its FAIL line holds the key of the check too.
+# home_two_in_one, home_over_call: the plan of the HOME lowering gives one register to two values, or leaves a value in
+# a register that a call destroys (opt.home.plan). home_other_register: the final code writes a register that the plan
+# does not name. That one has no way back: it stops the compile (opt.home.image).
 [
     {"id": "k87_admit", "file": "nb_opt_lsra.mind", "family": "nopt_full",
      "old": "pub fn nbr_call_class(kind: i64, hit: i64, retf: i64) -> i64 {\n    if kind >= 60 {\n",
@@ -146,8 +154,38 @@
      "old": "        if i < n {\n            b = nbj_quiet_blk(",
      "new": "        if i < 0 {\n            b = nbj_quiet_blk(",
      "red": ["calls_quiet_return_full"], "stderr": "opt.inline.order", "green": ["calls_quiet_return_off", "calls_quiet_full", "calls_quiet_deep_full"]},
+    {"id": "call_find", "file": "nb_opt_call_index.mind", "family": "calls",
+     "old": "    __mind_load_i64(nbix_slot(buf, t, leaf, nbix_hash(buf, nbl_f(leaf, 1), nbl_f(leaf, 2))))\n",
+     "new": "    let f: i64 = __mind_load_i64(nbix_slot(buf, t, leaf, nbix_hash(buf, nbl_f(leaf, 1), nbl_f(leaf, 2))));\n    let mut i: i64 = n_fns - 1;\n    while i > 0 {\n        if __mind_load_i64(ordered + i * 8) == f {\n            return __mind_load_i64(ordered + i * 8 - 8);\n        }\n        i = i - 1;\n    }\n    f\n",
+     "red": ["calls_own_full"], "stderr": "opt.inline.order", "green": ["calls_own_off"]},
+    {"id": "call_total", "file": "nb_opt_licm_facts.mind", "family": "calls",
+     "old": "pub fn nbl_op_ok(op: i64) -> i64 {\n    if op < 1 {\n        return 0;\n    }\n",
+     "new": "pub fn nbl_op_ok(op: i64) -> i64 {\n    if op < 1 {\n        return 0;\n    }\n    if op == 4 {\n        return 1;\n    }\n",
+     "red": ["calls_own_full"], "stderr": "opt.inline.order", "green": ["calls_own_off"]},
+    {"id": "call_none", "file": "nb_opt_inline.mind", "family": "calls",
+     "old": "    if nbl_f(f, 7) != 1 {\n        return 0;\n    }\n    nbi_ret_none(buf, f)\n",
+     "new": "    nbl_f(f, 6) == 2\n",
+     "red": ["calls_own_full"], "stderr": "opt.inline.order", "green": ["calls_own_off"]},
+    {"id": "call_room", "file": "nb_opt_call_list.mind", "family": "calls",
+     "old": "    524288\n",
+     "new": "    8\n",
+     "red": ["calls_order_full"], "stderr": "opt.inline.order", "green": ["calls_order_off"]},
     {"id": "call_types", "file": "nb_opt_inline_rw.mind", "family": "calls",
      "old": "    nbi_fn_body(buf, node, flags, ordered, n_fns) != nbl_f(node, 5)\n",
      "new": "    0\n",
      "red": ["calls_refused_arg_full", "calls_refused_leaf_full"], "green": ["calls_refused_arg_off", "calls_order_full"]},
+    {"id": "home_two_in_one", "file": "nb_opt_home_plan.mind", "family": "nopt_full",
+     "old": "    let lost: i64 = nbh_events_in(hp, s, e) | nbh_taken(hp, s, e);\n",
+     "new": "    let lost: i64 = nbh_events_in(hp, s, e);\n",
+     "red": ["group_k87_full", "group_k88_direct_full", "f64_carry_full", "narrow_let_full", "licm_neg_full"],
+     "stderr": "opt.home.plan", "green": ["extern_direct_full", "group_k87_off", "narrow_let_off"]},
+    {"id": "home_over_call", "file": "nb_opt_home_plan.mind", "family": "nopt_full",
+     "old": "    let lost: i64 = nbh_events_in(hp, s, e) | nbh_taken(hp, s, e);\n",
+     "new": "    let lost: i64 = nbh_taken(hp, s, e);\n",
+     "red": ["group_k87_full", "group_k88_direct_full", "narrow_let_full", "licm_neg_full"],
+     "stderr": "opt.home.plan", "green": ["extern_direct_full", "f64_carry_full", "group_k87_off"]},
+    {"id": "home_other_register", "file": "nb_emit_core.mind", "family": "nopt_full",
+     "old": "            return nbh_end(plan, nbr_rax_reg(code, rc, 137));\n",
+     "new": "            return nbh_end(plan, nbr_rax_reg(code, rc ^ 1, 137));\n",
+     "red": ["group_k87_full"], "stderr": "opt.home.image", "green": ["group_k87_off"]},
 ]
