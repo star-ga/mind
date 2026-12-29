@@ -15,6 +15,10 @@
 // calculates with the address or gives it to an intrinsic (2), which is how a body of std stores
 // in a record. A parameter only reads when each use of it stands in a place that reads, and an
 // argument has the place of its parameter: the answer for all functions is one fixed point.
+//
+// The elements of a constant list are never marked. They stand one time in the image, and a read of
+// the list evaluates none of them. No change reaches one: the host takes a change only of a text that
+// was new (src/type_checker/push_alias/strict/roots.rs), and an element is not.
 // PART RULE: intrinsics and other parts only.
 //
 // The record d of the walk: +0 src, +8 the functions of the image, +16 their count, +24 the first
@@ -23,6 +27,7 @@
 // +64 the body of the function.
 
 import nb_ast;
+import nb_const_list;
 import nb_lane_scan;
 import nb_lastdef;
 import nb_walk;
@@ -188,6 +193,9 @@ pub fn nbto_walk(d: i64, node: i64, c: i64) -> i64 {
     }
     if k == ast_assign() {
         return nbto_walk(d, ast_child2(node), 0);
+    }
+    if ncl_is(node) == 1 {
+        return 0;
     }
     let row: i64 = nw_row(k);
     if row < 0 {

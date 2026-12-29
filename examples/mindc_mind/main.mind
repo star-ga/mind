@@ -31702,7 +31702,8 @@ pub fn nb_array_elems(st: NbState, buf: i64, elems_addr: i64, nelems: i64, i: i6
 }
 
 // The value of a constant list: the address of its elements in the literal buffer, where its first
-// use puts them (nb_const_list.mind). nb_expr writes the handle of each text; its code is dropped.
+// use puts them (nb_const_list.mind). nb_expr writes the handle of each text; its code goes into a
+// text of its own and is dropped.
 pub fn nb_const_list(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64, calls: i64, lets: i64, lcell: i64) -> NbState {
     let rod: i64 = __mind_load_i64(lcell + 104);
     let ctx: i64 = __mind_load_i64(lcell + 120);
@@ -31712,7 +31713,8 @@ pub fn nb_const_list(st: NbState, buf: i64, node: i64, params_addr: i64, n_param
         if ncl_is_new(node, rod) == 1 {
             let mut i: i64 = 0;
             while i < ast_aux(node) * ncl_has_texts(node) {
-                let _s: NbState = nb_expr(st, buf, paren_inner(__mind_load_i64(ast_child1(node) + i * 8)), params_addr, n_params, calls, lets, lcell);
+                let own: NbState = NbState { code: string_new(), next_id: st.next_id, last_id: st.last_id, ncalls: st.ncalls };
+                let _s: NbState = nb_expr(own, buf, paren_inner(__mind_load_i64(ast_child1(node) + i * 8)), params_addr, n_params, calls, lets, lcell);
                 let _t: i64 = ncl_text_put(node, i, rod, nb_ctx_literal_base(ctx));
                 i = i + 1;
             }

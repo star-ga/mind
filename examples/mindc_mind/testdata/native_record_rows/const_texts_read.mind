@@ -1,0 +1,25 @@
+import std.string;
+
+// An element of a constant list of texts stands one time in the image, and a read of it takes no
+// memory, also in a program that changes another text. With 20 new records for each read this
+// program fills its memory and is stopped. One place reads the list: the records were made at the
+// first one that the compiler meets.
+const WORDS: [String; 20] = [
+    "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine",
+    "ten", "eleven", "twelve", "a", "b", "c", "d", "e", "", "last",
+];
+
+fn main() -> i64 {
+    let mut line: String = "";
+    let mut sum = 0;
+    for i in 0..2000000 {
+        let word: String = WORDS[i % 20];
+        sum += string_len(word);
+        if i < 20 {
+            line = string_push_str(line, word);
+            line = string_push_byte(line, 46);
+        }
+    }
+    print(line, sum);
+    return string_len(line);
+}
