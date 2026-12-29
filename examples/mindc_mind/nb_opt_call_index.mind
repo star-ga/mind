@@ -122,6 +122,14 @@ pub fn nbi_closed(body: i64) -> i64 {
     nbl_f(body, 5) < nbi_done()
 }
 
+// Two words behind the name table of the emission set (nb_lastdef.mind): a fn node that a rule
+// for loops made, and its hoisted body (nbi_hoisted). The table outlives the function and the
+// body does not, so nbi_opens clears the first word at the start of each function.
+pub fn nbi_held(ordered: i64, n_fns: i64) -> i64 {
+    let tab: i64 = __mind_load_i64(ordered + n_fns * 8);
+    tab + 32 + __mind_load_i64(tab + 24) * 8
+}
+
 // Word 5 of a body, its count of nodes from callees, is at least this when no call in it may be
 // put in place any more: the rules for loops (nb_lower_fn_loops) read and rewrite such a body.
 pub fn nbi_done() -> i64 {
