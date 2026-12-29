@@ -19,6 +19,7 @@ import nb_ast;
 import nb_emit_core;
 import nb_imm;
 import nb_imm_div;
+import nb_opt_cast;
 import nb_opt_home;
 import nb_opt_home_ops;
 import nb_opt_home_ops2;
@@ -277,6 +278,10 @@ pub fn nbh3_lit(plan: i64, code: String, op: i64, setcc: i64, v: i64, cw: i64, a
     }
     if setcc >= 0 {
         return nbh_end(plan, nbh3_answer(hp, nbh3_compare_lit(hp, code, a, v), setcc, d));
+    }
+    let made: i64 = nbcm_record(hp, op, a);
+    if made != 0 {
+        return nbh_end(plan, nbcm_code(hp, code, made, v, d));
     }
     let rd: i64 = nbh_reg(hp, d);
     if rd >= 0 {

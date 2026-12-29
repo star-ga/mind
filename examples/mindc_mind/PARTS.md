@@ -489,6 +489,9 @@ register homes read it from word +256 of the cell.
 4 or 8 + a number. It works on the log and the bytes of the record run. `nb_opt_addr_mem.mind`
 writes the instruction, `nb_opt_addr_check.mind` calculates each address again from the bytes.
 
+`nb_opt_cast.mind` makes `(x as i64) % 2^k` of an f64 one operation: one test finds a number below
+0, a NaN and a number past the range. `nb_opt_cast_check.mind` reads it again.
+
 ## The conversion of an f64 to an i64
 
 `nb_fp_to_int.mind` holds `x as i64`: one `cvttsd2si`, and a repair that runs only for the

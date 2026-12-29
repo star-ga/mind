@@ -1,0 +1,187 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// `(x as i64) % 2^k` of an f64 as one operation (native_opt = full). The two operations test the
+// same number two times: the conversion asks for its one bad answer, which is the lowest i64, and
+// the remainder corrects a number below 0. One test finds both, for the lowest i64 is below 0:
+//
+//        cvttsd2si r,x ; test r,r ; jns plus
+//        cmp r,1 ; jno minus                     every number below 0 but the lowest one
+//        movsd xmm0,x ; xorps xmm1,xmm1 ; ucomisd xmm0,xmm1
+//        jp nan ; jb minus ; dec r ; jmp plus    past the upper end: the highest i64
+//   nan: xor r,r ; jmp plus
+//   minus: neg r ; and r,2^k-1 ; neg r ; jmp end
+//   plus:  and r,2^k-1
+//   end:
+//
+// So x from 0 up to 2^63 takes four instructions. The result is that of the two operations for each
+// f64: the remainder has the sign of the number, and the lowest i64 gives 0 on the way of `minus`.
+//
+// The step stands behind the one of the addresses and works in its way (nb_opt_addr.mind): the
+// conversion goes out of the log, and the remainder reads x. Its number is read by the remainder
+// alone, and nothing writes x between the two. The table at word +272 of the cell: for the number
+// of the conversion the record [x, entry of the remainder], else 0. nb_opt_cast_check.mind reads it
+// again. PART RULE: std, intrinsics and other parts only.
+
+import std.string;
+import nb_ast;
+import nb_emit_core;
+import nb_imm;
+import nb_opt_addr;
+import nb_opt_home;
+import nb_opt_home_facts;
+import nb_opt_home_ops;
+import nb_opt_home_ops2;
+import nb_opt_home_ops3;
+import nb_opt_regs;
+
+// The value x of the conversion [b, e) of the record run, which gives v, or -1: cvttsd2si rax,[x]
+// first, mov [v],rax last.
+pub fn nbcm_from(code: i64, b: i64, e: i64, v: i64) -> i64 {
+    if e - b < 23 {
+        return 0 - 1;
+    }
+    if (__mind_load_i64(code + b) & 1099511627775) != 571969849586 {
+        return 0 - 1;
+    }
+    if nbha_slot(code, e - 7, 8751432) != v {
+        return 0 - 1;
+    }
+    let d: i64 = __mind_load_i32(code + b + 5) & 4294967295;
+    if d < 2147483648 {
+        return 0 - 1;
+    }
+    nbh_id_of(d - 4294967296)
+}
+// k when [b, e) of the record run is `d = v % 2^k` with k from 1 to 31 (nbid_power), else 0:
+//   mov rax,[v] ; cqo ; shr rdx,64-k ; add rax,rdx ; and rax,2^k-1 ; sub rax,rdx ; mov [d],rax
+pub fn nbcm_power(code: i64, b: i64, e: i64, v: i64) -> i64 {
+    if (e - b - 30) * (e - b - 32) != 0 {
+        return 0;
+    }
+    if nbha_slot(code, b, nbha_load_rax()) != v {
+        return 0;
+    }
+    if (__mind_load_i64(code + b + 7) & 1099511627775) != 1008265107784 {
+        return 0;
+    }
+    if (__mind_load_i64(code + b + 13) & 16777215) != 13631816 {
+        return 0;
+    }
+    if (__mind_load_i64(code + e - 10) & 16777215) != 13642056 {
+        return 0;
+    }
+    let k: i64 = 64 - (__mind_load_i8(code + b + 12) & 255);
+    if k < 1 {
+        return 0;
+    }
+    if k > 31 {
+        return 0;
+    }
+    k
+}
+
+// After nbha_step: every remainder of a conversion.
+pub fn nbcm_step(hp: i64) -> i64 {
+    let ns: i64 = __mind_load_i64(hp + 16);
+    let nl: i64 = __mind_load_i64(hp + 32);
+    __mind_store_i64(hp + 272, nbh_fill(__mind_alloc(ns * 8 + 8), ns, 0));
+    let tb: i64 = nbha_tables(hp);
+    let mut i: i64 = 0;
+    while i < nl {
+        if nbh_kind(hp, i) == nbh_k_begin() {
+            let j: i64 = nbh_op_end(hp, i + 1, nl);
+            if j - i == 5 {
+                let _o: i64 = nbcm_one(hp, tb, i, j);
+            }
+            i = j;
+        }
+        i = i + 1;
+    }
+    0
+}
+// The operation [i, j] of the log: a remainder of value v that a conversion made.
+pub fn nbcm_one(hp: i64, tb: i64, i: i64, j: i64) -> i64 {
+    let v: i64 = nbh_val(hp, i + 1);
+    if nbh_kind(hp, i + 1) != nbh_k_use() {
+        return 0;
+    }
+    let code: i64 = __mind_load_i64(hp + 144);
+    if nbcm_power(code, nbh_pos(hp, i), nbh_pos(hp, j), v) == 0 {
+        return 0;
+    }
+    if nbha_word(tb, 0, v) * nbha_word(tb, 1, v) != 1 {
+        return 0;
+    }
+    if __mind_load_i64(__mind_load_i64(hp + 160) + v * 8) != 0 {
+        return 0;
+    }
+    let b: i64 = nbha_begin(hp, nbha_word(tb, 2, v));
+    if b < 0 {
+        return 0;
+    }
+    let e: i64 = nbh_op_end(hp, b + 1, __mind_load_i64(hp + 32));
+    let x: i64 = nbcm_from(code, nbh_pos(hp, b), nbh_pos(hp, e), v);
+    if x < 0 {
+        return 0;
+    }
+    if nbha_quiet(hp, e + 1, i, x, 0 - 1) == 0 {
+        return 0;
+    }
+    let mut k: i64 = b + 1;
+    while k < e {
+        __mind_store_i64(nbh_at(hp, k) + 16, nbh_kind(hp, k) + nbha_out());
+        k = k + 1;
+    }
+    let r: i64 = __mind_alloc(16);
+    __mind_store_i64(r, x);
+    __mind_store_i64(r + 8, i);
+    __mind_store_i64(__mind_load_i64(hp + 272) + v * 8, r);
+    nbha_set(hp, i + 1, x, nbh_k_use()) + nbha_set(hp, i + 2, x, nbh_k_f64())
+}
+
+// ---- the final run ----
+// The record of value v when it is the number of such a conversion, else 0.
+pub fn nbcm_record(hp: i64, op: i64, v: i64) -> i64 {
+    if op != op_mod() {
+        return 0;
+    }
+    __mind_load_i64(__mind_load_i64(hp + 272) + v * 8)
+}
+// Value d = the f64 of record r as an i64, % 2^k.
+pub fn nbcm_code(hp: i64, code: String, r: i64, v: i64, d: i64) -> String {
+    let x: i64 = __mind_load_i64(r);
+    let rd: i64 = nbh_reg(hp, d);
+    let to: i64 = if rd >= 0 {
+        nbr_hw(rd)
+    } else {
+        0
+    };
+    let rx: i64 = nbh_reg(hp, x);
+    let c1: String = if rx >= 9 {
+        nbh_rr(code, 242, 1, 3884, to, nbr_hw(rx))
+    } else {
+        nbh_rs(code, 242, 1, 3884, to, nbh_root(hp, x))
+    };
+    let mask: i64 = v - 1;
+    let far: i64 = nbh_x0_len(rx);
+    let many: i64 = 4 + 3 * (1 - nbim_byte(mask));
+    // test r,r ; jns plus ; cmp r,1 ; jno minus
+    let c2: String = nb_push(nb_push(nbh_rr(c1, 0, 1, 133, to, to), 121), 35 + far + many);
+    let c3: String = nb_push(nb_push(nb_push(nbh_rr(c2, 0, 1, 131, 7, to), 1), 113), 21 + far);
+    // movsd xmm0,x ; xorps xmm1,xmm1 ; ucomisd xmm0,xmm1 ; jp nan ; jb minus
+    let c4: String = nbh_rr(nbh_get_x0(hp, c3, x), 0, 0, 3927, 1, 1);
+    let c5: String = nb_push(nb_push(nb_push(nb_push(nbh_rr(c4, 102, 0, 3886, 0, 1), 122), 7), 114), 10);
+    // dec r ; jmp plus ; nan: xor r,r ; jmp plus
+    let c6: String = nb_push(nb_push(nbh_rr(c5, 0, 1, 255, 1, to), 235), 13 + many);
+    let c7: String = nb_push(nb_push(nbh_rr(c6, 0, 1, 51, to, to), 235), 8 + many);
+    // minus: neg r ; and r,mask ; neg r ; jmp end ; plus: and r,mask ; end:
+    let c8: String = nbh3_group(nbh_rr(c7, 0, 1, 247, 3, to), 4, to, mask);
+    let c9: String = nb_push(nb_push(nbh_rr(c8, 0, 1, 247, 3, to), 235), many);
+    let c10: String = nbh3_group(c9, 4, to, mask);
+    if rd >= 0 {
+        return c10;
+    }
+    nbh_put_rax(hp, c10, d)
+}

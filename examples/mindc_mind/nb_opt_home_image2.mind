@@ -11,6 +11,8 @@ import std.string;
 import nb_const_list;
 import nb_opt_addr;
 import nb_opt_addr_check;
+import nb_opt_cast;
+import nb_opt_cast_check;
 import nb_opt_home;
 import nb_opt_home_code;
 import nb_opt_home_code2;
@@ -297,8 +299,8 @@ pub fn nbh_plan(hp: i64, code: String, values: i64) -> i64 {
     if __mind_load_i64(hp + 64) != 0 {
         return 0;
     }
-    let _a: i64 = nbha_step(hp);
-    if nbhv_ok(hp) == 0 {
+    let _a: i64 = nbha_step(hp) + nbcm_step(hp);
+    if nbhv_ok(hp) * nbcv_ok(hp) == 0 {
         return 0 - 1;
     }
     let _g: i64 = nbh3_reads(hp) + nbh_give(hp, nbh_share(hp));

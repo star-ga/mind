@@ -39,6 +39,9 @@ pub fn nbh_to_int(plan: i64, code0: String, x: i64, own: i64) -> String {
     let hp: i64 = nbh_of(plan);
     let code: String = nbh_to_int_open(plan, code0, x, own);
     let r: i64 = nbh_reg(hp, x);
+    if nbh3_dead(hp, own + 4) == 1 {
+        return nbh_end(plan, code);
+    }
     let rd: i64 = nbh_reg(hp, own + 4);
     let to: i64 = if rd >= 0 {
         nbr_hw(rd)
