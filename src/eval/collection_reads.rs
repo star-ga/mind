@@ -20,7 +20,7 @@ use crate::type_checker::nerve_walk;
 #[cfg(feature = "cross-module-imports")]
 use super::mutator;
 use super::{
-    beside_a_value, ends_with, is_number, left_over, own_mutators, stores_at_end, written_back,
+    ends_with, is_number, left_over, open_mutator, own_mutators, stores_at_end, written_back,
 };
 
 #[path = "rebound_lets.rs"]
@@ -66,7 +66,7 @@ pub(crate) fn unread_ends(ast: &ast::Module) -> Vec<(String, String)> {
     let mut parts = BTreeSet::new();
     for (name, def) in defs {
         let result = def.ret_type.as_ref().map(|ty| aliases.resolve(ty));
-        if result.is_none() && beside_a_value(&def.body, own.get_or_init(|| own_mutators(ast, false)))
+        if result.is_none() && open_mutator(def, own.get_or_init(|| own_mutators(ast, false)), ast)
         {
             // It gives a value on some way only (`UNREAD_SOME`).
             parts.insert((name.clone(), "?".to_string()));
@@ -214,7 +214,7 @@ fn some_way_stores(module: &ast::Module, names: &BTreeSet<String>) -> BTreeSet<S
             .as_ref()
             .map(|ty| aliases.resolve_with_imports(ty));
         result.map_or_else(
-            || beside_a_value(&def.body, &own),
+            || open_mutator(def, &own, module),
             |ty| is_number(&ty) && left_over(&def.body, Some(&own), false),
         )
     };

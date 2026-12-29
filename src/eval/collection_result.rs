@@ -87,11 +87,18 @@ pub(super) fn updates_field(owner: &ast::Node, field: &str, value: &ast::Node) -
 
 /// Give `body` the value of its last statement when that is a mutator and `result`, with its
 /// aliases resolved, is a collection. True: `result` is another value, and no line gives one.
+/// Without a written result a mutator gives its collection only beside a way that gives one too.
 pub(super) fn give(
     body: &mut Vec<ast::Node>,
     result: Option<&TypeAnn>,
     own: &BTreeSet<&str>,
+    params: &[ast::Param],
+    module: &ast::Module,
 ) -> bool {
+    if result.is_none() && beside_a_value(body, own) && beside_lists(body, own, params, module) {
+        end_with_place(body);
+        return false;
+    }
     match result {
         ty if ty.is_none_or(is_unit) => return false,
         Some(ty)
@@ -205,6 +212,11 @@ fn stores_at_end(body: &[ast::Node], own: Option<&BTreeSet<&str>>, every: bool) 
     ends_with(body.last(), &is_store, every)
 }
 
+/// Does a read of `def`, which has no written result, get no value on a way that ends with a mutator?
+fn open_mutator(def: &ast::FnDefData, own: &BTreeSet<&str>, module: &ast::Module) -> bool {
+    beside_a_value(&def.body, own) && !beside_lists(&def.body, own, &def.params, module)
+}
+
 /// Does `body`, of a function without a written result, end with a mutator on one way and with a
 /// value on another one? A way that ends in a statement without a value is told where the ways are
 /// judged (`unit_values::open_ends`).
@@ -222,6 +234,46 @@ fn beside_a_value(body: &[ast::Node], own: &BTreeSet<&str>) -> bool {
     ends_with(body.last(), &ends, true)
         && left_over(body, Some(own), false)
         && !left_over(body, Some(own), true)
+}
+
+/// Is each other way of `body` the name of a collection, or a call of a function of the file that
+/// gives one? No line returns a value then.
+fn beside_lists(
+    body: &[ast::Node],
+    own: &BTreeSet<&str>,
+    params: &[ast::Param],
+    module: &ast::Module,
+) -> bool {
+    let surface = |ty: &TypeAnn| {
+        super::is_array_surface_ty(ty)
+            || super::is_map_surface_ty(ty)
+            || super::is_set_surface_ty(ty)
+    };
+    let bound = |name: &str| {
+        let is = |node: &ast::Node| match node {
+            ast::Node::Let {
+                name: of,
+                ann: Some(ty),
+                ..
+            } => of == name && surface(ty),
+            _ => false,
+        };
+        params.iter().any(|p| p.name == name && surface(&p.ty))
+            || body.iter().any(|stmt| nerve_walk::any(stmt, &is))
+    };
+    let given = |callee: &str| {
+        module.items.iter().any(|item| {
+            matches!(item, ast::Node::FnDef(def, _)
+                if def.name == callee && def.ret_type.as_ref().is_some_and(surface))
+        })
+    };
+    let ends = |node: &ast::Node| match node {
+        ast::Node::Lit(Literal::Ident(name), _) => bound(name),
+        ast::Node::Call { callee, .. } => given(callee),
+        node => stores_at_end(std::slice::from_ref(node), Some(own), true),
+    };
+    let returns = |n: &ast::Node| matches!(n, ast::Node::Return { value: Some(_), .. });
+    ends_with(body.last(), &ends, true) && !body.iter().any(|stmt| nerve_walk::any(stmt, &returns))
 }
 
 /// Is `receiver` a variable that `body` binds to a new map or set of the language? It is no

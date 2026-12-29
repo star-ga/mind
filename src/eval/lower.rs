@@ -4142,7 +4142,7 @@ fn preprocess_collection_mutations_only(module: &ast::Module) -> Option<ast::Mod
                 .ret_type
                 .as_ref()
                 .map(|ty| aliases.resolve_with_imports(ty));
-            if collection_result::give(&mut fd.body, result.as_ref(), &own) {
+            if collection_result::give(&mut fd.body, result.as_ref(), &own, &fd.params, module) {
                 no_value.insert(fd.name.clone());
             }
         }

@@ -120,6 +120,36 @@ fn a_store_at_the_end_of_one_way_is_no_value_of_another_type() {
     assert_eq!(exe, Some(5), "MLIR value");
 }
 
+/// Without a written result a store beside a list gives its list, as the other way does, in this file
+/// and in another one, and no read is warned; beside a number it gives 0 with the warning.
+/// Red when `beside_lists` always says no, and when `beside_a_value` does.
+#[test]
+fn a_store_beside_a_list_gives_its_list() {
+    let total = "fn total(a: array<i64>) -> i64 { let mut t = 0; for x in a { t = t + x; } t }\n\
+                 fn make() -> array<i64> { return [4]; }\n";
+    let forms = [
+        "if k > 0 { d } else { v.push(7); }",
+        "match k { 0 => { v.push(7); }, _ => { d } }",
+        "if k > 0 { let z: array<i64> = [4]; z } else { v.push(7); }",
+        "if k > 0 { make() } else { v.push(7); }",
+        "if k > 1 { v } else if k > 0 { d } else { v.push(7); }",
+    ];
+    for (at, form) in forms.into_iter().enumerate() {
+        let f = format!("{total}fn f(k: i64, v: array<i64>, d: array<i64>) {{ {form} }}\n");
+        let read = "v.push(1); v.push(2); let d: array<i64> = [4]; \
+                    return total(f(1, v, d)) * 10 + total(f(0, v, d));";
+        let stem = format!("beside_a_list_{at}");
+        super::right(&stem, &on_list(&f, read), 50);
+        let (_, said) = check(T, &format!("{stem}-q"), &on_list(&f, read));
+        assert!(!said.contains(DOUBT), "{stem}: a warning\n{said}");
+    }
+    let number = "fn f(k: i64, v: array<i64>) { if k > 0 { k } else { v.push(7); } }\n";
+    let src = on_list(number, "return f(0, v);");
+    let (built, said, exe) = mlir("beside_a_number", &src);
+    assert!(built && said.contains(DOUBT), "MLIR build\n{said}");
+    assert_eq!(exe, Some(0), "MLIR value");
+}
+
 /// Catches: every value beside a store let through. The twin of the test above.
 #[test]
 fn a_collection_beside_a_number_stays_refused() {
