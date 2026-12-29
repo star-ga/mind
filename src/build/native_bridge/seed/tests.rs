@@ -131,6 +131,9 @@ fn the_pin_hash_agrees_with_the_seam_and_the_fips_vectors() {
         let seam = crate::deps::mini_sha256(input);
         let seam: String = seam.iter().map(|b| format!("{b:02x}")).collect();
         assert_eq!((sha256_hex(input).as_str(), seam.as_str()), (want, want));
+        let (front, back) = input.split_at(input.len() / 3);
+        let parts = super::sha256(&[front, b"", back]);
+        assert_eq!(parts, crate::deps::mini_sha256(input), "in parts");
     };
     // Empty, one block, a tail that pads into a second block, many blocks.
     check(

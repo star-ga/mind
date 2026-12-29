@@ -48,10 +48,18 @@ const EMBEDDED_STD_SEED: &[(&str, &[u8])] =
 #[path = "override_notice.rs"]
 mod override_notice;
 
+/// The SHA-256 of `parts` one behind the other, with the SHA instructions of a processor that has
+/// them.
+pub(super) fn sha256(parts: &[&[u8]]) -> [u8; 32] {
+    use sha2::Digest as _;
+    let mut state = sha2::Sha256::new();
+    parts.iter().for_each(|part| state.update(part));
+    state.finalize().into()
+}
+
 /// The hash of the std blob pin and of a tool image: `sha2` takes the SHA extensions of the host.
 pub(super) fn sha256_hex(bytes: &[u8]) -> String {
-    use sha2::Digest as _;
-    sha2::Sha256::digest(bytes)
+    sha256(&[bytes])
         .iter()
         .map(|b| format!("{b:02x}"))
         .collect()

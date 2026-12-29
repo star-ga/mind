@@ -135,8 +135,8 @@ pub(super) fn check_trace_note(
             }
         }
     } else {
-        let source = [std_blob, user_region].concat();
-        (level(crate::deps::mini_sha256(&source)), "source note")
+        let hash = super::seed::sha256(&[std_blob, user_region]);
+        (level(hash), "source note")
     };
     if note != oracle {
         let hex = |d: &[u8; 32]| d.iter().map(|b| format!("{b:02x}")).collect::<String>();
