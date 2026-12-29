@@ -1135,3 +1135,29 @@ run	3	C	never	no_value	-
 run	4	R	fires	-	range
 run	4	B	never	no_outer_loop	-
 run	4	C	never	no_value	-
+=== the end of the program with a status is a stop, but not with a status that is a name
+fn run(at: i64, n: i64, m: i64) {
+    for i in 0..n { if i >= m || i + 2 < 0 { __mind_sys_exit_group(41); } }
+    for i in 0..n { if i >= m { __mind_sys_exit_group(m); } }
+    for i in 0..n { if i >= m { assert(true); } }
+}
+---
+loop run 1 in 0 range i from 0 to n
+  moves i
+  check `i >= m || i + 2 < 0` form
+  value of the counter, weight 5 each too_cheap `i >= m || i + 2 < 0`
+loop run 2 in 0 range i from 0 to n
+  moves i
+  value of the counter, weight 1 each too_cheap `i >= m`
+loop run 3 in 0 range i from 0 to n
+  moves i
+  value of the counter, weight 1 each too_cheap `i >= m`
+run	1	R	fires	-	range
+run	1	B	never	no_outer_loop	-
+run	1	C	never	no_value	-
+run	2	R	never	no_check	-
+run	2	B	never	no_outer_loop	-
+run	2	C	never	no_value	-
+run	3	R	never	no_check	-
+run	3	B	never	no_outer_loop	-
+run	3	C	never	no_value	-

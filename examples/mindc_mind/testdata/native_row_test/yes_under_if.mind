@@ -1,0 +1,40 @@
+// args: 0 1 2 3
+// Checks under an `if`, behind a `continue` and in two arms, with names bound there.
+fn arg() -> i64 {
+    return (__mind_load_i8(__mind_argv(1)) & 255) - 48;
+}
+fn run(at: i64, n: i64, size: i64, w: i64, x: i64) -> i64 {
+    let mut s = 0;
+    for y in 0..n {
+        if y % 5 == 3 {
+            continue;
+        }
+        let d = (y * w + x) * 3;
+        if y % 2 == 0 {
+            let e = d + 1;
+            if e < 0 || e + 2 > size {
+                __mind_sys_exit_group(31);
+            }
+            __mind_store_i8(at + e, y);
+            s = s + e;
+        } else {
+            let f = d + 2;
+            if f > size - 3 {
+                __mind_sys_exit_group(32);
+            }
+            s = s * 3 + f;
+        }
+        print(s, "\n");
+    }
+    return s;
+}
+fn main() -> i64 {
+    let at = __mind_alloc(4000);
+    let k = arg();
+    let size = 3 * (39 * 7 + 2) + 5;
+    print(run(at, 40, size, 7, 2), "\n");
+    if k == 1 { print(run(at, 40, size - 1, 7, 2), "\n"); }
+    if k == 2 { print(run(at, 39, size - 21 - 3, 7, 2), "\n"); }
+    if k == 3 { print(run(at, 39, size, 7, 0 - 1), "\n"); }
+    return 0;
+}

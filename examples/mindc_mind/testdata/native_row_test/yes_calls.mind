@@ -1,14 +1,24 @@
 // args: 0 1
 // The loop calls functions of the program, returns from its middle and reads names that change in the loop around it.
-fn arg() -> i64 { return (__mind_load_i8(__mind_argv(1)) & 255) - 48; }
-fn note(at: i64, v: i64) -> i64 { __mind_store_i64(at, __mind_load_i64(at) * 31 + v); return __mind_load_i64(at) % 7; }
+fn arg() -> i64 {
+    return (__mind_load_i8(__mind_argv(1)) & 255) - 48;
+}
+fn note(at: i64, v: i64) -> i64 {
+    __mind_store_i64(at, __mind_load_i64(at) * 31 + v);
+    return __mind_load_i64(at) % 7;
+}
 fn run(at: i64, n: i64, size: i64, leave: i64) -> i64 {
-    let mut s = 0; let mut w = 1;
+    let mut s = 0;
+    let mut w = 1;
     for x in 0..12 {
         for y in 0..n {
             let r = note(at, y);
-            if y * w + x >= size { __mind_sys_exit_group(57); }
-            if s == leave { return note(at, 5) + y; }
+            if y * w + x >= size {
+                __mind_sys_exit_group(57)
+            }
+            if s == leave {
+                return note(at, 5) + y;
+            }
             s = s + r;
         }
         w = w + 1;
@@ -16,9 +26,14 @@ fn run(at: i64, n: i64, size: i64, leave: i64) -> i64 {
     return s;
 }
 fn main() -> i64 {
-    let at = __mind_alloc(8); __mind_store_i64(at, 1);
-    print(run(at, 20, 19 * 12 + 12, 0 - 99999), " ", __mind_load_i64(at), "\n");
-    print(run(at, 20, 19 * 12 + 12, 50), " ", __mind_load_i64(at), "\n");
-    if arg() == 1 { print(run(at, 20, 19 * 12 + 11, 0 - 99999), "\n"); }
+    let at = __mind_alloc(8);
+    __mind_store_i64(at, 1);
+    print(run(at, 20, 19 * 12 + 12, 0 - 99999), "\n");
+    print(__mind_load_i64(at), "\n");
+    print(run(at, 20, 19 * 12 + 12, 50), "\n");
+    print(__mind_load_i64(at), "\n");
+    if arg() == 1 {
+        print(run(at, 20, 19 * 12 + 11, 0 - 99999), "\n");
+    }
     return 0;
 }

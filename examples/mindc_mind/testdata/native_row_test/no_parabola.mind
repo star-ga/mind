@@ -1,0 +1,27 @@
+// args: 0 1 2
+// A side with the counter two times in a product is 0 at both ends and below 0 between them.
+fn arg() -> i64 {
+    return (__mind_load_i8(__mind_argv(1)) & 255) - 48;
+}
+fn plain(n: i64) -> i64 {
+    let mut s = 0;
+    for i in 0..n { if i * i - i * 16 < 0 { __mind_sys_exit_group(11); } s = s + i; }
+    return s;
+}
+fn bound(n: i64) -> i64 {
+    let mut s = 0;
+    for i in 0..n { let a = i - 16; let b = i * 2; if a * b < 0 { __mind_sys_exit_group(12); } s = s + i; }
+    return s;
+}
+fn index(n: i64) -> i64 {
+    let mut s = 0;
+    for i in 0..n { let k = (i * 5) & 15; if k * (k - 15) < 0 { __mind_sys_exit_group(13); } s = s + i; }
+    return s;
+}
+fn main() -> i64 {
+    let k = arg();
+    if k == 0 { print(plain(17), "\n"); }
+    if k == 1 { print(bound(17), "\n"); }
+    if k == 2 { print(index(17), "\n"); }
+    return 0;
+}

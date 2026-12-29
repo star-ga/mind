@@ -1,23 +1,42 @@
 // args: 0 1 2 3
 // `%` of a whole number can be negative: the test must hold for both ends of -(n-1) to n-1.
-fn arg() -> i64 { return (__mind_load_i8(__mind_argv(1)) & 255) - 48; }
+fn arg() -> i64 {
+    return (__mind_load_i8(__mind_argv(1)) & 255) - 48;
+}
 fn run(at: i64, n: i64, t: i64, size: i64, from: i64, step: i64) -> i64 {
-    let mut s = 0; let mut p = from;
+    let mut s = 0;
+    let mut p = from;
     for y in 0..n {
         let i = t + p % 16;
         p = p + step;
-        if i < 0 { __mind_sys_exit_group(43); }
-        if i + 1 > size { __mind_sys_exit_group(44); }
+        if i < 0 {
+            __mind_sys_exit_group(43)
+        }
+        if i + 1 > size {
+            __mind_sys_exit_group(44)
+        }
         s = (s * 31 + __mind_load_i8(at + i)) % 1000003;
     }
     return s;
 }
 fn main() -> i64 {
-    let k = arg(); let at = __mind_alloc(100);
-    for i in 0..100 { __mind_store_i8(at + i, i % 101); }
+    let k = arg();
+    let at = __mind_alloc(100);
+    for i in 0..100 {
+        __mind_store_i8(at + i, i % 101)
+    }
     print(run(at, 50, 15, 31, 0 - 90, 3), "\n");
-    if k == 0 { print(run(at, 50, 0, 16, 0, 3), "\n"); print(run(at, 50, 0, 16, 0 - 32, 3), "\n"); }
-    if k == 1 { print(run(at, 50, 14, 31, 0 - 90, 3), "\n"); print(run(at, 50, 14, 31, 0 - 89, 2), "\n"); print(run(at, 50, 14, 31, 0 - 95, 2), "\n"); }
-    if k == 2 { print(run(at, 50, 15, 30, 0, 3), "\n"); }
+    if k == 0 {
+        print(run(at, 50, 0, 16, 0, 3), "\n");
+        print(run(at, 50, 0, 16, 0 - 32, 3), "\n");
+    }
+    if k == 1 {
+        print(run(at, 50, 14, 31, 0 - 90, 3), "\n");
+        print(run(at, 50, 14, 31, 0 - 89, 2), "\n");
+        print(run(at, 50, 14, 31, 0 - 95, 2), "\n");
+    }
+    if k == 2 {
+        print(run(at, 50, 15, 30, 0, 3), "\n");
+    }
     return 0;
 }

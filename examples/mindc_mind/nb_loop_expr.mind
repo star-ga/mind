@@ -7,6 +7,7 @@
 // A kind that this part does not know has an effect that is not known, and moves.
 // PART RULE: intrinsics and other parts only.
 
+import nb_loop_field;
 import nb_loop_form;
 import nb_loop_name;
 import nb_loop_near;
@@ -76,7 +77,9 @@ pub fn nlx_kind(t: i64, node: i64, k: i64, d: i64) -> i64 {
 pub fn nlx_memory(t: i64, node: i64, k: i64, d: i64) -> i64 {
     let bits: i64 = nlt_b_load() | nlt_b_wild();
     if k == 17 {
-        return nlx_read(t, node, nlx_of(t, nbl_f(node, 3), d + 1), 0, bits);
+        let r: i64 = nlx_read(t, node, nlx_of(t, nbl_f(node, 3), d + 1), 0, bits);
+        let _t: i64 = nlt_set(r, 6, nlt_field_type(t, node));
+        return r;
     }
     if k == 31 {
         return nlx_read(t, node, nlx_of(t, nbl_f(node, 3), d + 1), 0, bits);

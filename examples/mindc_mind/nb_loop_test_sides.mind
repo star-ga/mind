@@ -58,10 +58,10 @@ pub fn nbrv_still(buf: i64, e: i64) -> i64 {
         return 0;
     }
     let k: i64 = nblc_f(e, 0);
-    if k == 1 || k == 2 || k == 24 {
+    if (k - 1) * (k - 2) * (k - 24) == 0 {
         return 1;
     }
-    if k == 12 || k == 14 || k == 15 || k == 25 {
+    if (k - 12) * (k - 14) * (k - 15) * (k - 25) == 0 {
         return nbrv_still(buf, nblc_f(e, 3));
     }
     if k == 16 {
@@ -76,7 +76,7 @@ pub fn nbrv_still(buf: i64, e: i64) -> i64 {
     if k != 3 {
         return 0;
     }
-    if nblc_f(e, 6) == 4 || nblc_f(e, 6) == 16 {
+    if (nblc_f(e, 6) - 4) * (nblc_f(e, 6) - 16) == 0 {
         if nbrv_divisor(buf, nbrv_strip(nblc_f(e, 4))) == 0 {
             return 0;
         }
@@ -93,20 +93,27 @@ pub fn nbrv_divisor(buf: i64, e: i64) -> i64 {
     0
 }
 
-pub fn nbrv_index(ex: i64, e: i64, at: i64, most: i64) -> i64 {
+pub fn nbrv_index(ex: i64, e: i64, scope: i64, most: i64) -> i64 {
     let tab: i64 = nbrv_x(ex, 10);
     let mut j: i64 = nbrv_place(tab, e, 0);
     if j < 0 {
         j = nbtb_count(tab);
         __mind_store_i64(nbtb_add(tab), e);
     }
+    // The corners of so many indexes are not asked (nbrv_always).
+    if j > 6 {
+        return 0;
+    }
+    nbrv_moved(nbrv_index_at(ex, e, scope, most, j), 2 << j)
+}
+pub fn nbrv_index_at(ex: i64, e: i64, scope: i64, most: i64, j: i64) -> i64 {
     if ((nbrv_x(ex, 11) >> (j + 1)) & 1) == 1 {
         return nbrv_const(most);
     }
     if nblc_f(e, 6) == 11 {
         return nbrv_const(0);
     }
-    let pos: i64 = nbrv_source(ex, nblc_f(e, 3), at);
+    let pos: i64 = nbrv_source(ex, nblc_f(e, 3), scope);
     if pos != 0 {
         let k: i64 = nbrv_least(ex, pos, most, 0);
         if k != 0 {
@@ -138,7 +145,7 @@ pub fn nbrv_least(ex: i64, pos: i64, most: i64, i: i64) -> i64 {
     nbrv_least(ex, pos, most, i + 1)
 }
 // The name pos when e is `pos as i64`, through the `let`s of the round, else 0.
-pub fn nbrv_source(ex: i64, e0: i64, at: i64) -> i64 {
+pub fn nbrv_source(ex: i64, e0: i64, scope: i64) -> i64 {
     let e: i64 = nbrv_strip(e0);
     if nblc_f(e, 0) == 25 {
         let p: i64 = nbrv_strip(nblc_f(e, 3));
@@ -150,83 +157,68 @@ pub fn nbrv_source(ex: i64, e0: i64, at: i64) -> i64 {
     if nblc_f(e, 0) != 2 {
         return 0;
     }
-    let j: i64 = nbrv_let_of(ex, e, at);
-    if j < 0 {
+    let l: i64 = nbrv_seen(nbrv_x(ex, 0), e, scope);
+    if l == 0 {
         return 0;
     }
-    nbrv_source(ex, nblc_f(nbrv_stmt(nbrv_x(ex, 4), j), 5), j)
+    nbrv_source(ex, nblc_f(__mind_load_i64(l), 5), __mind_load_i64(l + 8))
 }
 
 // ---- the sides of a check ----
-// The number of the last `let` of the name in front of statement `at`, or -1.
-pub fn nbrv_let_of(ex: i64, leaf: i64, at: i64) -> i64 {
-    if at <= 0 {
-        return 0 - 1;
-    }
-    let s: i64 = nbrv_stmt(nbrv_x(ex, 4), at - 1);
-    if nblc_f(s, 0) == 6 {
-        if nbrv_named(nbrv_x(ex, 0), nblc_f(s, 3), leaf) == 1 {
-            return at - 1;
-        }
-    }
-    nbrv_let_of(ex, leaf, at - 1)
-}
-
-// The value of e in statement `at` at the corner in work: bit 0 is the counter, bit j + 1 the
+// The value of e in a scope at the corner in work: bit 0 is the counter, bit j + 1 the
 // index j. 0 when e has something that this part does not read.
-pub fn nbrv_value(ex: i64, e: i64, at: i64) -> i64 {
+pub fn nbrv_value(ex: i64, e: i64, scope: i64) -> i64 {
     let k: i64 = nblc_f(e, 0);
     let buf: i64 = nbrv_x(ex, 0);
     if k == 1 {
         return nbrv_const(nbrv_number(buf, e));
     }
     if k == 2 {
-        return nbrv_name(ex, e, at);
+        return nbrv_name(ex, e, scope);
     }
     if k == 12 {
-        return nbrv_value(ex, nblc_f(e, 3), at);
+        return nbrv_value(ex, nblc_f(e, 3), scope);
     }
     if k == 14 {
-        return nbrv_op(2, nbrv_const(0), nbrv_value(ex, nblc_f(e, 3), at));
+        return nbrv_op(2, nbrv_const(0), nbrv_value(ex, nblc_f(e, 3), scope));
     }
     if k == 25 {
         if nbrv_word(buf, nblc_f(e, 4), nblc_f(e, 5), 3421801, 3) == 0 {
             return 0;
         }
-        return nbrv_value(ex, nblc_f(e, 3), at);
+        return nbrv_value(ex, nblc_f(e, 3), scope);
     }
     if k != 3 {
         return 0;
     }
     let op: i64 = nblc_f(e, 6);
-    if op == 11 || op == 16 {
+    if (op - 11) * (op - 16) == 0 {
         let most: i64 = nbrv_most(buf, e);
         if most < 1 {
             return 0;
         }
-        return nbrv_index(ex, e, at, most);
+        return nbrv_index(ex, e, scope, most);
     }
     if op > 3 {
         return 0;
     }
-    nbrv_op(op, nbrv_value(ex, nblc_f(e, 3), at), nbrv_value(ex, nblc_f(e, 4), at))
+    nbrv_op(op, nbrv_value(ex, nblc_f(e, 3), scope), nbrv_value(ex, nblc_f(e, 4), scope))
 }
-pub fn nbrv_name(ex: i64, e: i64, at: i64) -> i64 {
+pub fn nbrv_name(ex: i64, e: i64, scope: i64) -> i64 {
     if nbrv_named(nbrv_x(ex, 0), e, nbrv_x(ex, 5)) == 1 {
         if (nbrv_x(ex, 11) & 1) == 0 {
-            return nbrv_first(ex);
+            return nbrv_moved(nbrv_first(ex), 1);
         }
-        return nbrv_op(2, nbrv_end(ex), nbrv_const(1));
+        return nbrv_moved(nbrv_op(2, nbrv_end(ex), nbrv_const(1)), 1);
     }
-    let j: i64 = nbrv_let_of(ex, e, at);
-    if j < 0 {
+    let l: i64 = nbrv_seen(nbrv_x(ex, 0), e, scope);
+    if l == 0 {
         return nbrv_outside(ex, e);
     }
-    let memo: i64 = nbrv_x(ex, 12) + j * 8;
-    if __mind_load_i64(memo) != 0 {
-        return __mind_load_i64(memo);
+    if __mind_load_i64(l + 24) == nbrv_x(ex, 12) {
+        return __mind_load_i64(l + 16);
     }
-    let s: i64 = nbrv_stmt(nbrv_x(ex, 4), j);
+    let s: i64 = __mind_load_i64(l);
     if nbrv_binds_other(ex, s, e) == 1 {
         return 0;
     }
@@ -236,18 +228,16 @@ pub fn nbrv_name(ex: i64, e: i64, at: i64) -> i64 {
     if nblc_scan(nbrv_x(ex, 0), nbrv_x(ex, 2), 3, nblc_f(e, 1), nblc_f(e, 2)) != 0 {
         return 0;
     }
-    let v: i64 = nbrv_value(ex, nblc_f(s, 5), j);
-    __mind_store_i64(memo, v);
+    let v: i64 = nbrv_value(ex, nblc_f(s, 5), __mind_load_i64(l + 8));
+    __mind_store_i64(l + 16, v);
+    __mind_store_i64(l + 24, nbrv_x(ex, 12));
     v
 }
+// A new corner: the values of the last one do not count any more.
 pub fn nbrv_corner(ex: i64, c: i64) -> i64 {
     __mind_store_i64(ex + 88, c);
-    let mut i: i64 = 0;
-    while i < nblc_f(nbrv_x(ex, 4), 6) {
-        __mind_store_i64(nbrv_x(ex, 12) + i * 8, 0);
-        i = i + 1;
-    }
-    0
+    __mind_store_i64(ex + 96, nbrv_x(ex, 12) + 1);
+    c
 }
 
 // ---- the parts of the test ----
@@ -320,7 +310,7 @@ pub fn nbrv_parts(ex: i64, i: i64) -> i64 {
     }
     if nblc_f(p, 6) == 9 {
         if nbrv_is(nbrv_x(ex, 0), nblc_f(p, 4), 0) == 1 {
-            __mind_store_i64(r + 8, x);
+            __mind_store_i64(r + 8, x)
         }
     }
     nbrv_parts(ex, i + 1)
@@ -341,15 +331,19 @@ pub fn nbrv_held(ex: i64, d: i64, i: i64) -> i64 {
     nbrv_held(ex, d, i + 1)
 }
 
-// 1 iff the test shows that `l op r` in statement `at` is false in each round.
-pub fn nbrv_never(ex: i64, op: i64, l: i64, r: i64, at: i64, c: i64) -> i64 {
+// 1 iff the test shows that `l op r` (op is `<` or `<=`) holds in each round; whole = 1: also that
+// l is 0 or more, as `(l as u64) op (r as u64)` needs it.
+pub fn nbrv_always(ex: i64, op: i64, l: i64, r: i64, scope: i64, whole: i64, c: i64) -> i64 {
     if c == 0 {
         __mind_store_i64(nbrv_x(ex, 10), 0);
     }
     let _c: i64 = nbrv_corner(ex, c);
-    let a: i64 = nbrv_value(ex, l, at);
-    let b: i64 = nbrv_value(ex, r, at);
-    if a == 0 || b == 0 {
+    let a: i64 = nbrv_value(ex, l, scope);
+    let b: i64 = nbrv_value(ex, r, scope);
+    if a == 0 {
+        return 0;
+    }
+    if b == 0 {
         return 0;
     }
     if nbrv_sum(nbrv_size(a), nbrv_size(b)) >= nbrv_top() {
@@ -358,24 +352,23 @@ pub fn nbrv_never(ex: i64, op: i64, l: i64, r: i64, at: i64, c: i64) -> i64 {
     if nbrv_held(ex, nbrv_gap(op, a, b), 0) == 0 {
         return 0;
     }
+    if whole == 1 {
+        if nbrv_held(ex, a, 0) == 0 {
+            return 0;
+        }
+    }
     if nbtb_count(nbrv_x(ex, 10)) > 6 {
         return 0;
     }
     if c + 1 >= (2 << nbtb_count(nbrv_x(ex, 10))) {
         return 1;
     }
-    nbrv_never(ex, op, l, r, at, c + 1)
+    nbrv_always(ex, op, l, r, scope, whole, c + 1)
 }
-// `a op b` is false when this number is 0 or more.
+// `a op b` holds when this number is 0 or more.
 pub fn nbrv_gap(op: i64, a: i64, b: i64) -> i64 {
     if op == 5 {
-        return nbrv_op(2, a, b);
+        return nbrv_op(2, nbrv_op(2, b, a), nbrv_const(1));
     }
-    if op == 6 {
-        return nbrv_op(2, b, a);
-    }
-    if op == 8 {
-        return nbrv_op(2, nbrv_op(2, a, b), nbrv_const(1));
-    }
-    nbrv_op(2, nbrv_op(2, b, a), nbrv_const(1))
+    nbrv_op(2, b, a)
 }

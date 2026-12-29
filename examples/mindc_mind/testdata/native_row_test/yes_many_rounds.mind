@@ -1,0 +1,24 @@
+// args: 0 1
+// An index with a start beside 2^52, a step of 2^21 and 2^31 + 1 rounds: its start at 0 is not taken. A check without a
+// form ends the loop early.
+fn arg() -> i64 {
+    return (__mind_load_i8(__mind_argv(1)) & 255) - 48;
+}
+fn run(n: i64, t: i64, size: i64, from: f64, step: f64) -> i64 {
+    let mut s = 0;
+    let mut pos = from;
+    for y in 0..n {
+        let i = t + (pos as i64) % 64 * 3;
+        pos = pos + step;
+        if i < 0 { __mind_sys_exit_group(41); }
+        if i + 3 > size { __mind_sys_exit_group(42); }
+        s = (s * 31 + i) % 1000003;
+        if y == 50 { print(s, "\n"); __mind_sys_exit_group(43); }
+    }
+    return s;
+}
+fn main() -> i64 {
+    if arg() == 0 { print(run(2147483649, 0, 192, 4503599627370495.0, 2097152.0), "\n"); }
+    print(run(2147483648, 0, 192, 4503599627370496.0, 2097152.0), "\n");
+    return 0;
+}
