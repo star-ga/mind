@@ -1,24 +1,48 @@
 // args: 0 1 2 3
 // Two checks in one round: the first has no form and stays. The one that fails first gives the status.
-fn arg() -> i64 { return (__mind_load_i8(__mind_argv(1)) & 255) - 48; }
+fn arg() -> i64 {
+    return (__mind_load_i8(__mind_argv(1)) & 255) - 48;
+}
 fn run(n: i64, size: i64, most: i64, w: i64) -> i64 {
     let mut s = 0;
     for i in 0..n {
-        if i * i > most { __mind_sys_exit_group(70); }
+        if i * i > most {
+            __mind_sys_exit_group(70)
+        }
         s = s + i;
         print(s, "\n");
-        if i * w + 3 > size { __mind_sys_exit_group(71); }
+        if i * w + 3 > size {
+            __mind_sys_exit_group(71)
+        }
         s = s * 2;
         print(s, "\n");
-        if i / 7 >= 3 { __mind_sys_exit_group(72); }
+        if i / 7 >= 3 {
+            __mind_sys_exit_group(72)
+        }
     }
     return s;
 }
 fn main() -> i64 {
     let k = arg();
-    let size = if k == 0 { 103 } else { 400 };
-    let most = if k == 1 { 99 } else { if k == 0 { 100 } else { 5000 } };
-    let n = if k == 3 { 21 } else { 30 };
+    let size = if k == 0 {
+        103
+    } else {
+        400
+    };
+    let most = if k == 1 {
+        99
+    } else {
+        if k == 0 {
+            100
+        } else {
+            5000
+        }
+    };
+    let n = if k == 3 {
+        21
+    } else {
+        30
+    };
     print(run(n, size, most, 10), "\n");
     return 0;
 }

@@ -1,19 +1,74 @@
 // args: 0 1 2 3 4 5 6 7
 // One comparison in each loop, with its limit at the first or the last round, and one beside it.
-fn arg() -> i64 { return (__mind_load_i8(__mind_argv(1)) & 255) - 48; }
-fn below(n: i64, c: i64) -> i64 { let mut s = 0; for i in 4..n { if i < c { __mind_sys_exit_group(21); } s = s * 3 + i; } return s; }
-fn upto(n: i64, c: i64) -> i64 { let mut s = 0; for i in 4..n { if i <= c { __mind_sys_exit_group(22); } s = s * 3 + i; } return s; }
-fn above(n: i64, c: i64) -> i64 { let mut s = 0; for i in 4..n { if i > c { __mind_sys_exit_group(23); } s = s * 3 + i; } return s; }
-fn from(n: i64, c: i64) -> i64 { let mut s = 0; for i in 4..n { if i >= c { __mind_sys_exit_group(24); } s = s * 3 + i; } return s; }
+fn arg() -> i64 {
+    return (__mind_load_i8(__mind_argv(1)) & 255) - 48;
+}
+fn below(n: i64, c: i64) -> i64 {
+    let mut s = 0;
+    for i in 4..n {
+        if i < c {
+            __mind_sys_exit_group(21)
+        }
+        s = s * 3 + i;
+    }
+    return s;
+}
+fn upto(n: i64, c: i64) -> i64 {
+    let mut s = 0;
+    for i in 4..n {
+        if i <= c {
+            __mind_sys_exit_group(22)
+        }
+        s = s * 3 + i;
+    }
+    return s;
+}
+fn above(n: i64, c: i64) -> i64 {
+    let mut s = 0;
+    for i in 4..n {
+        if i > c {
+            __mind_sys_exit_group(23)
+        }
+        s = s * 3 + i;
+    }
+    return s;
+}
+fn from(n: i64, c: i64) -> i64 {
+    let mut s = 0;
+    for i in 4..n {
+        if i >= c {
+            __mind_sys_exit_group(24)
+        }
+        s = s * 3 + i;
+    }
+    return s;
+}
 fn main() -> i64 {
     let k = arg();
-    print(below(30, 4), " ", upto(30, 3), " ", above(30, 29), " ", from(30, 30), "\n");
-    if k == 0 { print(below(30, 5), "\n"); }
-    if k == 1 { print(upto(30, 4), "\n"); }
-    if k == 2 { print(above(30, 28), "\n"); }
-    if k == 3 { print(from(30, 29), "\n"); }
-    if k == 4 { print(below(30, 30), "\n"); }
-    if k == 5 { print(above(30, 4), "\n"); }
-    if k == 6 { print(from(30, 5), "\n"); }
+    print(below(30, 4), "\n");
+    print(upto(30, 3), "\n");
+    print(above(30, 29), "\n");
+    print(from(30, 30), "\n");
+    if k == 0 {
+        print(below(30, 5), "\n");
+    }
+    if k == 1 {
+        print(upto(30, 4), "\n");
+    }
+    if k == 2 {
+        print(above(30, 28), "\n");
+    }
+    if k == 3 {
+        print(from(30, 29), "\n");
+    }
+    if k == 4 {
+        print(below(30, 30), "\n");
+    }
+    if k == 5 {
+        print(above(30, 4), "\n");
+    }
+    if k == 6 {
+        print(from(30, 5), "\n");
+    }
     return 0;
 }

@@ -1,11 +1,15 @@
 // args: 0 1 2 3 4
 // The check fails in the first, a middle or the last round, or never. Each round prints in front of it.
-fn arg() -> i64 { return (__mind_load_i8(__mind_argv(1)) & 255) - 48; }
+fn arg() -> i64 {
+    return (__mind_load_i8(__mind_argv(1)) & 255) - 48;
+}
 fn run(at: i64, lo: i64, n: i64, size: i64) -> i64 {
     let mut s = 0;
     for i in lo..n {
         print("round ", i, "\n");
-        if i < 0 || i + 4 > size { __mind_sys_exit_group(42); }
+        if i < 0 || i + 4 > size {
+            __mind_sys_exit_group(42)
+        }
         s = s * 3 + __mind_load_i32(at + i);
         __mind_store_i32(at + i, s);
         print("sum ", s, "\n");
@@ -13,10 +17,29 @@ fn run(at: i64, lo: i64, n: i64, size: i64) -> i64 {
     return s;
 }
 fn main() -> i64 {
-    let at = __mind_alloc(200); let k = arg();
-    for i in 0..25 { __mind_store_i64(at + i * 8, i * i * 977); }
-    let lo = if k == 0 { 0 - 3 } else { 5 };
-    let size = if k == 1 { 20 } else { if k == 2 { 32 } else { if k == 3 { 33 } else { 200 } } };
+    let at = __mind_alloc(200);
+    let k = arg();
+    for i in 0..25 {
+        __mind_store_i64(at + i * 8, i * i * 977)
+    }
+    let lo = if k == 0 {
+        0 - 3
+    } else {
+        5
+    };
+    let size = if k == 1 {
+        20
+    } else {
+        if k == 2 {
+            32
+        } else {
+            if k == 3 {
+                33
+            } else {
+                200
+            }
+        }
+    };
     let r = run(at, lo, 30, size);
     print("end ", r, "\n");
     return 7;
