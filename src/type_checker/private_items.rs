@@ -19,10 +19,11 @@ use crate::project::active_module_table::{self as table, QualifiedFn, owned_cons
 use crate::project::module_table::ModuleTable;
 use crate::qualified_enums::canonical_module;
 
-/// Is `name` an item without `pub` of `of`, a module of the program?
-fn kept(of: &str, name: &str) -> bool {
+/// Is `name` an item without `pub` of `of`, a module of the program? A name that stands `as_type` is
+/// no function and no constant.
+fn kept(of: &str, name: &str, as_type: bool) -> bool {
     !of.starts_with("std.")
-        && (table::with(|t| t.is_some_and(|t| t.is_unshown(of, name)))
+        && (!as_type && table::with(|t| t.is_some_and(|t| t.is_unshown(of, name)))
             || crate::ir::with_global_enums(|g| g.qualified.is_private(&format!("{of}.{name}"))))
 }
 
@@ -67,21 +68,38 @@ fn own_names(items: &[Node]) -> BTreeSet<&str> {
     out
 }
 
-/// A name that a program writes: the word before it, the name, and the place.
-type Written<'a> = (Option<&'a str>, &'a str, Span);
+/// A name that a program writes.
+struct Written<'a> {
+    /// The word before the name.
+    word: Option<&'a str>,
+    name: &'a str,
+    span: Span,
+    /// Does it stand where only a type can? A value can be a type too, as in `S.new()`.
+    as_type: bool,
+}
 
-fn written(path: &str, span: Span) -> Written<'_> {
-    let head = path.split("::").next().unwrap_or(path);
-    match head.rsplit_once('.') {
-        Some((word, name)) => (Some(word), name, span),
-        None => (None, head, span),
+/// The name of `path`: with a variant behind it, it is the enum.
+fn written(path: &str, span: Span, as_type: bool) -> Written<'_> {
+    let (head, as_type) = match path.split_once("::") {
+        Some((head, _)) => (head, true),
+        None => (path, as_type),
+    };
+    let (word, name) = match head.rsplit_once('.') {
+        Some((word, name)) => (Some(word), name),
+        None => (None, head),
+    };
+    Written {
+        word,
+        name,
+        span,
+        as_type,
     }
 }
 
 /// Give `f` each name that the type `ty` writes.
 fn of_type<'a>(ty: &'a TypeAnn, span: Span, f: &mut dyn FnMut(Written<'a>)) {
     match ty {
-        TypeAnn::Named(name) => f(written(name, span)),
+        TypeAnn::Named(name) => f(written(name, span, true)),
         TypeAnn::Slice { element: part, .. }
         | TypeAnn::Array { element: part, .. }
         | TypeAnn::Ref { target: part, .. } => of_type(part, span, f),
@@ -96,11 +114,11 @@ fn of_type<'a>(ty: &'a TypeAnn, span: Span, f: &mut dyn FnMut(Written<'a>)) {
 fn of_pattern<'a>(pattern: &'a Pattern, span: Span, f: &mut dyn FnMut(Written<'a>)) {
     match pattern {
         Pattern::EnumVariant { path, args } => {
-            path.contains("::").then(|| f(written(path, span)));
+            path.contains("::").then(|| f(written(path, span, true)));
             args.iter().for_each(|part| of_pattern(part, span, f));
         }
         Pattern::EnumStruct { path, fields } => {
-            path.contains("::").then(|| f(written(path, span)));
+            path.contains("::").then(|| f(written(path, span, true)));
             fields
                 .iter()
                 .for_each(|(_, part)| of_pattern(part, span, f));
@@ -114,13 +132,11 @@ fn of_pattern<'a>(pattern: &'a Pattern, span: Span, f: &mut dyn FnMut(Written<'a
 /// that it writes and the variants of its patterns.
 fn used<'a>(node: &'a Node, f: &mut dyn FnMut(Written<'a>)) {
     match node {
+        Node::StructLit { name, span, .. } => f(written(name, *span, true)),
         Node::Call {
             callee: path, span, ..
         }
-        | Node::StructLit {
-            name: path, span, ..
-        }
-        | Node::Lit(Literal::Ident(path), span) => f(written(path, *span)),
+        | Node::Lit(Literal::Ident(path), span) => f(written(path, *span, false)),
         Node::Let {
             ann: Some(ty),
             span,
@@ -163,60 +179,63 @@ fn named_owner(span: Span, name: &str) -> Option<String> {
     }
 }
 
-/// Has `module` the item `name`, and is it a function?
-fn has(module: &str, name: &str) -> Option<bool> {
+/// Has `module` the item `name`, and is it a function? With `as_type` only a type is asked for.
+fn has(module: &str, name: &str, as_type: bool) -> Option<bool> {
     let function = |t: &ModuleTable| {
         let found = t.get(module)?;
         Some(found.exported_fns.iter().any(|f| f.name == name))
     };
-    let function = table::with(|t| t.and_then(function)) == Some(true);
+    let function = !as_type && table::with(|t| t.and_then(function)) == Some(true);
     let of_type = || {
         let source = format!("{module}.{name}");
         crate::ir::with_global_enums(|g| g.qualified.is_declared(&source))
     };
-    let known = function || table::exports(module, name) == Some(true) || of_type();
+    let value = || !as_type && table::exports(module, name) == Some(true);
+    let known = function || value() || of_type();
     known.then_some(function)
 }
 
 /// The module of the program that declares what `name` means behind `word`: that of the item
 /// `use a.name`, the one of the function that a call takes, the one import that has the name, else,
 /// for a bare name, the one file of the program that has it.
-fn owner_of(word: Option<&str>, name: &str, imports: &[String]) -> Option<String> {
+fn owner_of(of: &Written<'_>, imports: &[String]) -> Option<String> {
+    let name = of.name;
+    let has = |module: &str| has(module, name, of.as_type);
     let one = |mut found: Vec<&String>| found.pop().filter(|_| found.is_empty()).cloned();
-    if let Some(word) = word {
+    if let Some(word) = of.word {
         let of = |m: &&String| *m == word || m.rsplit('.').next() == Some(word);
         let named = imports.iter().filter(of);
-        return one(named.filter(|m| has(m, name).is_some()).collect());
+        return one(named.filter(|m| has(m).is_some()).collect());
     }
     let items = imports.iter().filter_map(|path| path.rsplit_once('.'));
-    let mut items = items.filter(|(module, item)| *item == name && has(module, name).is_some());
+    let mut items = items.filter(|(module, item)| *item == name && has(module).is_some());
     if let Some((module, _)) = items.next() {
         return Some(module.to_string());
     }
     let here = crate::qualified_enums::current_module_path();
-    let function = table::lookup_visible_fn_owned(here.as_deref(), name);
-    if let Some((owner, _)) = function {
+    let function = || table::lookup_visible_fn_owned(here.as_deref(), name);
+    if let Some((owner, _)) = (!of.as_type).then(function).flatten() {
         return owner;
     }
     // A function that no call takes here hides behind a name of the language.
-    let found: Vec<&String> = imports.iter().filter(|m| has(m, name).is_some()).collect();
+    let found: Vec<&String> = imports.iter().filter(|m| has(m).is_some()).collect();
     if !found.is_empty() {
-        return one(found).filter(|module| has(module, name) == Some(false));
+        return one(found).filter(|module| has(module) == Some(false));
     }
+    let constant = || owned_consts::lone_owner(name);
     crate::ir::with_global_enums(|g| g.qualified.lone_owner(name))
-        .or_else(|| owned_consts::lone_owner(name))
+        .or_else(|| (!of.as_type).then(constant).flatten())
 }
 
-/// The name of `item`, a declaration without `pub`.
-fn private<'a>(item: &'a Node, spelling: &SourceSpelling) -> Option<&'a str> {
+/// The name of `item`, a declaration without `pub`, and whether it is a type.
+fn private<'a>(item: &'a Node, spelling: &SourceSpelling) -> Option<(&'a str, bool)> {
     match item {
-        Node::FnDef(f, _) if !f.is_pub => Some(&f.name),
+        Node::FnDef(f, _) if !f.is_pub => Some((&f.name, false)),
         Node::StructDef { name, is_pub, .. } | Node::EnumDef { name, is_pub, .. } if !is_pub => {
-            Some(name)
+            Some((name, true))
         }
-        Node::Const { name, .. } | Node::TypeAlias { name, .. } if !spelling.is_pub(item) => {
-            Some(name)
-        }
+        Node::Const { name, .. } if !spelling.is_pub(item) => Some((name, false)),
+        Node::TypeAlias { name, .. } if !spelling.is_pub(item) => Some((name, true)),
         _ => None,
     }
 }
@@ -232,7 +251,7 @@ fn of_blocks(module: &Module) -> Vec<(&str, Span)> {
         let kept = stmts
             .iter()
             .filter_map(|item| private(item, &module.spelling));
-        let mut kept: BTreeSet<&str> = kept.collect();
+        let mut kept: BTreeSet<(&str, bool)> = kept.collect();
         let others = items.iter().enumerate().filter(|(other, _)| *other != at);
         for (_, item) in others {
             if kept.is_empty() {
@@ -240,9 +259,10 @@ fn of_blocks(module: &Module) -> Vec<(&str, Span)> {
             }
             let own = own_names(std::slice::from_ref(item));
             walk(item, &mut |node| {
-                used(node, &mut |(_, name, span)| {
-                    if !own.contains(name) && kept.remove(name) {
-                        found.push((name, span));
+                used(node, &mut |of| {
+                    let mut take = |is_type| kept.remove(&(of.name, is_type));
+                    if !own.contains(of.name) && (take(true) || !of.as_type && take(false)) {
+                        found.push((of.name, of.span));
                     }
                 });
             });
@@ -287,13 +307,14 @@ pub(super) fn check(
     let (mut asked, mut seen) = (BTreeSet::new(), BTreeSet::new());
     for item in &module.items {
         walk(item, &mut |node| {
-            used(node, &mut |(word, name, span)| {
+            used(node, &mut |of| {
+                let (name, span) = (of.name, of.span);
                 let owner = named_owner(span, name).or_else(|| {
-                    let own = word.is_none() && own.contains(name);
-                    let first = !own && asked.insert((word, name));
-                    first.then(|| owner_of(word, name, &imports))?
+                    let own = of.word.is_none() && own.contains(name);
+                    let first = !own && asked.insert((of.word, name, of.as_type));
+                    first.then(|| owner_of(&of, &imports))?
                 });
-                let Some(of) = owner.filter(|of| kept(of, name)) else {
+                let Some(of) = owner.filter(|owner| kept(owner, name, of.as_type)) else {
                     return;
                 };
                 if !seen.insert((of.clone(), name)) {
