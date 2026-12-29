@@ -1,0 +1,241 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The second reading of the loop fill rule (nb_loop_fill.mind). It reads the finished tree
+// only and derives each fact again, with no function of the finder, of the range test or of
+// the tree builder. Two loops stand in the tree, the new one and behind it the one as
+// written, so the new one can be held against its original:
+//   1. the test in front has the one known form, and the bits F are 0 in front of the loop;
+//   2. the new body is the old body, statement by statement, but for one place: there stand
+//      the key k, the values OUT and one `if`. A statement of the old body that is not in
+//      the new one stands in the `else` part with the key in place of k, in the same order;
+//   3. that part (S) needs k, its own names and names that the old loop leaves alone, and
+//      has no effect; what the new body skips over is harmless;
+//   4. the entry is read only when k is in 0..m and its bit is set, each value has its own
+//      8 bytes in the block, and the bit is set only where all values were stored;
+//   5. no name of S that got no value is read behind it;
+//   6. each store of the body and each load of S has its row in the test, and the test keeps
+//      them apart (nb_loop_fill_proof.mind);
+//   7. a load of S that runs in each round shows the key by a step of 64 bytes or more.
+// A violation writes `opt.fill.illegal` to fd 2 and gives a body of one unsupported
+// statement, which both lowering ways refuse. PART RULE: intrinsics and other parts only.
+
+import nb_frame_array_block;
+import nb_loop_fill_node;
+import nb_loop_fill_proof;
+import nb_loop_fill_pure;
+import nb_loop_fill_ranges;
+import nb_opt_licm_check;
+import nb_opt_licm_scan;
+import nb_walk;
+
+// 1 iff a hidden name of the rule stands below node (a kind with no row counts as one).
+pub fn nbfw_hidden(buf: i64, node: i64) -> i64 {
+    if node == 0 {
+        return 0;
+    }
+    let k: i64 = nblc_f(node, 0);
+    if k == 2 {
+        if nbfv_hidden(buf, node) >= 0 {
+            return 1;
+        }
+        return 0;
+    }
+    let row: i64 = nw_row(k);
+    if row < 0 {
+        return 1;
+    }
+    let mut r: i64 = nbfw_hidden(buf, nblc_f(node, 3) * (row & 1));
+    r = r | nbfw_hidden(buf, nblc_f(node, 4) * ((row >> 1) & 1));
+    r = r | nbfw_hidden(buf, nblc_f(node, 5) * ((row >> 2) & 1));
+    if (row & 8) != 0 {
+        r = r | nbfw_hidden_list(buf, nblc_f(node, 3), nblc_f(node, 6), 8, 0);
+    }
+    if (row & 16) != 0 {
+        r = r | nbfw_hidden_list(buf, nblc_f(node, 4), nblc_f(node, 6), 8, 0);
+    }
+    if (row & 32) != 0 {
+        r = r | nbfw_hidden_list(buf, nblc_f(node, 4), nblc_f(node, 6), 24, 16);
+    }
+    r
+}
+
+pub fn nbfw_hidden_list(buf: i64, a: i64, n: i64, step: i64, off: i64) -> i64 {
+    let mut r: i64 = 0;
+    let mut i: i64 = 0;
+    while i < n {
+        r = r | nbfw_hidden(buf, __mind_load_i64(a + i * step + off));
+        i = i + 1;
+    }
+    r
+}
+
+// ---- 2. the old body against the new one ----
+// y with the name k written out as the key expression.
+pub fn nbfw_unkey(buf: i64, key: i64, y: i64) -> i64 {
+    if y == 0 {
+        return 0;
+    }
+    let k: i64 = nblc_f(y, 0);
+    if k == 2 {
+        if nbfv_hidden(buf, y) == 2 {
+            return key;
+        }
+        return y;
+    }
+    if (k - 3) * (k - 16) * (k - 6) * (k - 12) * (k - 14) * (k - 15) * (k - 25) * (k - 10) * (k - 4) != 0 {
+        return y;
+    }
+    let n: i64 = nblc_zeroed();
+    let mut i: i64 = 0;
+    while i < 8 {
+        __mind_store_i64(n + i * 8, nblc_f(y, i));
+        i = i + 1;
+    }
+    if k == 10 {
+        __mind_store_i64(n + 24, nbfw_unkey_list(buf, key, nblc_f(y, 3), nblc_f(y, 6)));
+        return n;
+    }
+    if k == 4 {
+        __mind_store_i64(n + 32, nbfw_unkey_list(buf, key, nblc_f(y, 4), nblc_f(y, 6)));
+        return n;
+    }
+    if k != 6 {
+        __mind_store_i64(n + 24, nbfw_unkey(buf, key, nblc_f(y, 3)));
+    }
+    if (k - 3) * (k - 16) == 0 {
+        __mind_store_i64(n + 32, nbfw_unkey(buf, key, nblc_f(y, 4)));
+    }
+    if (k - 6) * (k - 16) == 0 {
+        __mind_store_i64(n + 40, nbfw_unkey(buf, key, nblc_f(y, 5)));
+    }
+    n
+}
+
+pub fn nbfw_unkey_list(buf: i64, key: i64, a: i64, n: i64) -> i64 {
+    let b: i64 = __mind_alloc(n * 8 + 8);
+    let mut i: i64 = 0;
+    while i < n {
+        __mind_store_i64(b + i * 8, nbfw_unkey(buf, key, __mind_load_i64(a + i * 8)));
+        i = i + 1;
+    }
+    b
+}
+
+// The pair record st: 0 vx, 1 old body, 2 new body, 3 S (list), 4 the names of OUT (list),
+// 5 the key expression.
+// 1 iff the old statement s may stand behind the members of S from number b on, which come
+// after it in the old body: it has no effect, and what it binds is read by none of them.
+pub fn nbfw_skips(st: i64, s: i64, b: i64) -> i64 {
+    let vx: i64 = nblc_f(st, 0);
+    let sl: i64 = nblc_f(st, 3);
+    let rest: i64 = nbfn_len(sl) - b;
+    if rest == 0 {
+        return 1;
+    }
+    if (nblc_f(s, 0) - 6) * (nblc_f(s, 0) - 21) != 0 {
+        return 0;
+    }
+    if nbfc_pure(vx, sl, 0, nblc_f(s, 5), 0, 0) == 0 {
+        return 0;
+    }
+    let buf: i64 = nbfv_at(vx, 1);
+    let lo: i64 = nblc_f(nblc_f(s, 3), 1);
+    let hi: i64 = nblc_f(nblc_f(s, 3), 2);
+    if nblc_list(buf, sl + 16 + b * 8, rest, 8, 0, 4, lo, hi) != 0 {
+        return 0;
+    }
+    let k: i64 = nbfv_h(vx, 2);
+    if nblc_list(buf, sl + 16 + b * 8, rest, 8, 0, 4, nblc_f(k, 1), nblc_f(k, 2)) == 0 {
+        return 1;
+    }
+    if nblc_scan(buf, nblc_f(st, 5), 4, lo, hi) != 0 {
+        return 0;
+    }
+    1
+}
+
+// The number of the name leaf in OUT, or -1.
+pub fn nbfw_out(buf: i64, xs: i64, leaf: i64, j: i64) -> i64 {
+    if j >= nbfn_len(xs) {
+        return 0 - 1;
+    }
+    if nbfp_eq(buf, nbfn_at(xs, j), leaf) == 1 {
+        return j;
+    }
+    nbfw_out(buf, xs, leaf, j + 1)
+}
+
+// 1 iff the old body from i on is the new body from a on and S from b on.
+pub fn nbfw_rest(st: i64, i: i64, a: i64, b: i64) -> i64 {
+    let vx: i64 = nblc_f(st, 0);
+    let buf: i64 = nbfv_at(vx, 1);
+    let old: i64 = nblc_f(st, 1);
+    let new: i64 = nblc_f(st, 2);
+    let sl: i64 = nblc_f(st, 3);
+    if i >= nblc_f(old, 6) {
+        return nbfp_same_word(a, nblc_f(new, 6)) * nbfp_same_word(b, nbfn_len(sl));
+    }
+    let s: i64 = nbfc_stmt(old, i);
+    let t: i64 = nbfc_stmt(new, a);
+    if nbfp_eq(buf, s, t) == 1 {
+        return nbfw_skips(st, s, b) * nbfw_rest(st, i + 1, a + 1, b);
+    }
+    if b >= nbfn_len(sl) {
+        return 0;
+    }
+    if nbfp_eq(buf, s, nbfw_unkey(buf, nblc_f(st, 5), nbfn_at(sl, b))) == 0 {
+        return 0;
+    }
+    if nbfc_is(s, 6) == 0 {
+        return nbfw_rest(st, i + 1, a, b + 1);
+    }
+    let x: i64 = nblc_f(s, 3);
+    let j: i64 = nbfw_out(buf, nblc_f(st, 4), x, 0);
+    if j < 0 {
+        if nblc_list(buf, nblc_f(new, 3) + a * 8, nblc_f(new, 6) - a, 8, 0, 4, nblc_f(x, 1), nblc_f(x, 2)) != 0 {
+            return 0;
+        }
+        return nbfw_rest(st, i + 1, a, b + 1);
+    }
+    if nbfc_is(t, 6) == 0 {
+        return 0;
+    }
+    if nbfp_eq(buf, nblc_f(t, 3), x) * nbfp_eq(buf, nblc_f(t, 4), nblc_f(s, 4)) == 0 {
+        return 0;
+    }
+    if nbfv_hidden(buf, nblc_f(t, 5)) != 8 + j {
+        return 0;
+    }
+    nbfw_rest(st, i + 1, a + 1, b + 1)
+}
+
+// ---- the answer ----
+// rw when the reading `ok` is 1, else the refusal (see the head).
+pub fn nbfc_answer(body: i64, rw: i64, ok: i64) -> i64 {
+    if ok == 1 {
+        return rw;
+    }
+    // "opt.fill.illegal\n"
+    let m: i64 = __mind_alloc(24);
+    __mind_store_i64(m, 7812735341167931503);
+    __mind_store_i64(m + 8, 7809636914145552686);
+    __mind_store_i64(m + 16, 10);
+    let _w: i64 = __mind_write(2, m, 17, 0 - 1);
+    let bad: i64 = nblc_zeroed();
+    __mind_store_i64(bad, 26);
+    __mind_store_i64(bad + 8, nblc_f(body, 1));
+    __mind_store_i64(bad + 16, nblc_f(body, 1));
+    let sa: i64 = __mind_alloc(8);
+    __mind_store_i64(sa, bad);
+    let out: i64 = nblc_zeroed();
+    let mut i: i64 = 0;
+    while i < 8 {
+        __mind_store_i64(out + i * 8, nblc_f(body, i));
+        i = i + 1;
+    }
+    __mind_store_i64(out + 24, sa);
+    __mind_store_i64(out + 48, 1);
+    out
+}
