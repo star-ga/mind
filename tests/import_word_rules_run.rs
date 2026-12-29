@@ -304,16 +304,11 @@ fn a_function_that_the_export_list_leaves_out_does_not_answer() {
 #[test]
 fn a_constant_of_another_module_calls_the_function_of_its_file() {
     let main = "import rates;\nfn score() -> i64 { return rates.BASE; }";
-    let constant = "export { BASE }\nconst BASE: i64 = string_len(20);\n";
-    let own = format!("{constant}fn string_len(x: i64) -> i64 {{ let y = x * 2; return y; }}\n");
+    let rates = "export { BASE }\nconst BASE: i64 = string_len(20);\n";
+    let own = format!("{rates}fn string_len(x: i64) -> i64 {{ let y = x * 2; return y; }}\n");
     assert_both("constant_own_call", main, &[("rates", &own)], 40);
     // The function of std reads the number as an address.
-    assert_refused(
-        "constant_std_call",
-        main,
-        &[("rates", constant)],
-        &["E2001"],
-    );
+    assert_refused("constant_std", main, &[("rates", rates)], &["E2001"]);
 }
 
 /// Two sources end in the word, so one of them is the import in full and the other is not.
