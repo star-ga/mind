@@ -37103,12 +37103,7 @@ pub fn nb_val_cmp_rax(plan: i64, id: i64, code: String, setcc: i64) -> String {
 }
 // The branch test of a value: `cmp [slot],0 ; je`, or `cmp reg,0 ; je` when homed.
 pub fn nb_val_cmp_je_zero(plan: i64, id: i64, code: String, jmps: i64, jcell: i64) -> String {
-    let rc: i64 = nbr_use(plan, id, code);
-    let _i: i64 = nbh_int(plan, id);
-    if rc < 0 {
-        return nb_emit_je_zero(nbh_end(plan, nb_cmp_slot_zero(code, nb_slot_disp(nbh_slot(plan, id)))), jmps, jcell);
-    }
-    nb_emit_je_zero(nbh_end(plan, nbr_cmp0_reg(code, rc)), jmps, jcell)
+    nb_emit_je_zero(nbh3_zero_test(plan, code, id), jmps, jcell)
 }
 // The push / pop of a loop-exit carry flush (nb_exit_flush_rest).
 pub fn nb_val_push(plan: i64, id: i64, code: String) -> String {
@@ -37704,14 +37699,14 @@ pub fn hm_while(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i6
     let s_k: NbState = hm_back(s_b, turns, buf, node, params_addr, n_params, calls, jmps, jcell, lets, lcell, hc);
     let back_which: i64 = hm_last_jmp(jcell, nj1);
     let _pb: i64 = hm_set(jmps, back_which, top);
-    let c_back: String = s_k.code;
-    let exit_at: i64 = string_len(c_back);
+    let exit_at: i64 = string_len(s_k.code);
     let _px: i64 = hm_set(jmps, je_which, exit_at);
     let _pk: i64 = hm_patch_breaks(hc, jmps, brk_mark, __mind_load_i64(hc + 32), exit_at);
     __mind_store_i64(hc + 32, brk_mark);
     __mind_store_i64(hc + 48, save_depth);
     // The value of a loop is 0, as on the numbered path: the slot of the condition can be empty.
-    nb_emit_const0(NbState { code: nbh_loop_close(hc, c_back), next_id: s_k.next_id, last_id: sc.last_id, ncalls: s_k.ncalls })
+    let c_end: String = nbct_zero(hc, nbh_loop_close(hc, s_k.code), s_k.next_id);
+    NbState { code: c_end, next_id: s_k.next_id + 1, last_id: s_k.next_id, ncalls: s_k.ncalls }
 }
 // The jump back of loop `node`: behind its condition when it is turned (nb_opt_turn.mind).
 pub fn hm_back(st: NbState, turns: i64, buf: i64, node: i64, params_addr: i64, n_params: i64, calls: i64, jmps: i64, jcell: i64, lets: i64, lcell: i64, hc: i64) -> NbState {
