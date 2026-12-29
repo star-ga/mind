@@ -16,6 +16,9 @@
 // rows go side by side (16 cells, 48 bytes, no gap), and each column runs alone to its end.
 // Else column after column. Nothing but the cells of the n columns is written.
 //
+// `%cola(B, D, W, n)` draws the same columns one after the other, in 124 bytes. It stands where a
+// head has run too long, and leaves B + 0 .. B + 511 as they are.
+//
 // The words below are the assembled text of testdata/native_cols/kernel.s, filled up with nop;
 // the test beside it assembles that text again and compares. Registers written: rax, rcx, rdx,
 // rsi, rdi, r8 to r11, xmm0 to xmm8 and the flags. No call, no push.
@@ -28,17 +31,36 @@ pub fn nbck_kind() -> i64 {
     231
 }
 
+pub fn nbck_kind_alone() -> i64 {
+    232
+}
+
 // The bytes of the block of a group, with room to start at a multiple of 16.
 pub fn nbck_bytes() -> i64 {
     5192
 }
 
-// 1 iff the callee name [lo, hi) is `%cols`: no name of a source begins with `%`.
+// The kind of the callee name [lo, hi) when it is `%cols` or `%cola`, else 0: no name of a source
+// begins with `%`.
 pub fn nbck_named(buf: i64, lo: i64, hi: i64) -> i64 {
     if hi - lo != 5 {
         return 0;
     }
-    if (__mind_load_i64(buf + lo) & 1099511627775) != 495740478245 {
+    let w: i64 = __mind_load_i64(buf + lo) & 1099511627775;
+    if w == 495740478245 {
+        return nbck_kind();
+    }
+    if w == 418431066917 {
+        return nbck_kind_alone();
+    }
+    0
+}
+
+pub fn nbck_is_kind(kind: i64) -> i64 {
+    if kind < nbck_kind() {
+        return 0;
+    }
+    if kind > nbck_kind_alone() {
         return 0;
     }
     1
@@ -50,9 +72,12 @@ fn nbck_arg(code: String, op: i64, ids: i64, i: i64) -> String {
 }
 
 // rdi = B, rdx = D, rcx = W, r11 = n, then the kernel.
-pub fn nbck_emit(code: String, ids: i64) -> String {
+pub fn nbck_emit(code: String, kind: i64, ids: i64) -> String {
     let a: String = nbck_arg(nbck_arg(code, 12421960, ids, 0), 9800520, ids, 1);
     let b: String = nbck_arg(nbck_arg(a, 9276232, ids, 2), 10324812, ids, 3);
+    if kind == nbck_kind_alone() {
+        return nbck_a1(b);
+    }
     nbck_w4(nbck_w3(nbck_w2(nbck_w1(b))))
 }
 
@@ -178,6 +203,25 @@ fn nbck_w4(code: String) -> String {
     let c26: String = nb_le(c25, 8003194944655659279, 8);
     let c27: String = nb_le(c26, 1109680422697002576, 8);
     nb_le(c27, 0 - 3307503321327, 8)
+}
+
+fn nbck_a1(code: String) -> String {
+    let c1: String = nb_le(code, 5476377155482388808, 8);
+    let c2: String = nb_le(c1, 0 - 706783666485813367, 8);
+    let c3: String = nb_le(c2, 1103664286540, 8);
+    let c4: String = nb_le(c3, 1653421673292, 8);
+    let c5: String = nb_le(c4, 0 - 5832359105288525491, 8);
+    let c6: String = nb_le(c5, 2201288395969, 8);
+    let c7: String = nb_le(c6, 5530984720274591048, 8);
+    let c8: String = nb_le(c7, 0 - 8264668266159352215, 8);
+    let c9: String = nb_le(c8, 1148980854970652564, 8);
+    let c10: String = nb_le(c9, 0 - 954714673990138864, 8);
+    let c11: String = nb_le(c10, 553908459535, 8);
+    let c12: String = nb_le(c11, 7386471334982705283, 8);
+    let c13: String = nb_le(c12, 162842142744576649, 8);
+    let c14: String = nb_le(c13, 0 - 2632974109813112504, 8);
+    let c15: String = nb_le(c14, 148820252955180872, 8);
+    nb_le(c15, 0 - 8029759184960749568, 8)
 }
 
 // ---- the mark of a body with waiting columns: a second bit above nbi_done() in its word 5 ----

@@ -165,8 +165,13 @@ pub fn nbcv_like(cv: i64, o: i64, l: i64, n: i64, lim: i64) -> i64 {
         return nbcv_like(cv, nblc_f(a, 3), l, nblc_f(b, 3), lim);
     }
     if k == 25 {
+        // The same type by its text (`i64`, `u64`, `f64`), and 64 bits wide.
         let w: i64 = nblc_f(a, 6);
-        if w != nblc_f(b, 6) || nbcv_is_cast(cv, a, w) * nbcv_is_cast(cv, b, w) == 0 || (w - 64) * (w - 1064) != 0 {
+        let n: i64 = nblc_f(a, 5) - nblc_f(a, 4);
+        if w != nblc_f(b, 6) || n != nblc_f(b, 5) - nblc_f(b, 4) || (w - 64) * (w - 1064) != 0 {
+            return 0;
+        }
+        if nblc_same(buf, nblc_f(a, 4), nblc_f(b, 4), n) == 0 {
             return 0;
         }
         return nbcv_like(cv, nblc_f(a, 3), l, nblc_f(b, 3), lim);

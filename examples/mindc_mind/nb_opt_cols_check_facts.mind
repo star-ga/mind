@@ -112,7 +112,7 @@ pub fn nbcv_sum(cv: i64, e0: i64, open: i64) -> i64 {
         if q >= 0 {
             return nbcv_sum(cv, nblc_f(nbfn_at(l, q), 5), open);
         }
-        if nbcv_code(e) != 0 || nbcv_whole_name(cv, e) == 0 {
+        if nbcv_code(e) != 0 || nbcv_whole(cv, e) == 0 {
             return bad;
         }
         return nbcv_of_name(cv, e);
@@ -170,15 +170,6 @@ pub fn nbcv_whole(cv: i64, e: i64) -> i64 {
     let t: i64 = nbcv_type(cv, e);
     let _w: i64 = nbcv_s(cv, 28, left - 1);
     nbfp_same_word(t, 1)
-}
-
-// An i64 name of the program, or one that the new tree binds to whole numbers (8 to 14).
-pub fn nbcv_whole_name(cv: i64, e: i64) -> i64 {
-    let h: i64 = nbcv_hidden(nbcv_g(cv, 1), e);
-    if h >= 0 {
-        return if h >= 2 && h <= 14 { 1 } else { 0 };
-    }
-    nbcv_whole(cv, e)
 }
 
 pub fn nbcv_sum_of(cv: i64, e: i64, open: i64) -> i64 {

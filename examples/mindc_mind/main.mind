@@ -27204,8 +27204,8 @@ pub fn nb_intrinsic_id(buf: i64, lo: i64, hi: i64) -> i64 {
     // A kernel of the columns (nb_opt_cols.mind) or of the row rule (nb_opt_rows.mind): `%` begins
     // no name of a source.
     if load_byte(buf, lo) == 37 {
-        if nbck_named(buf, lo, hi) == 1 {
-            return nbck_kind();
+        if nbck_named(buf, lo, hi) != 0 {
+            return nbck_named(buf, lo, hi);
         }
         return nbrw_kind(buf, lo, hi);
     }
@@ -27612,8 +27612,8 @@ pub fn nb_emit_intrinsic_ctx(code: String, kind: i64, ids: i64, dst_id: i64, ctx
     if kind == 54 {
         return nbe_assert_trap(code);
     }
-    if kind == nbck_kind() {
-        return nbck_emit(code, ids);
+    if nbck_is_kind(kind) == 1 {
+        return nbck_emit(code, kind, ids);
     }
     if kind >= 60 {
         if kind <= nbp_kind_top() {

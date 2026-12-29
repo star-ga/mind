@@ -47,6 +47,11 @@ pub fn nbcv_ty(cv: i64, e0: i64) -> i64 {
         return if k == 1 { 4 } else { 5 };
     }
     if k == 2 {
+        // The names 2 to 14 of the new tree are whole numbers.
+        let h: i64 = nbcv_hidden(nbcv_g(cv, 1), e);
+        if h >= 0 {
+            return if h >= 2 && h <= 14 { 1 } else { 0 };
+        }
         return nbcv_ty_name(cv, e);
     }
     if k == 14 {

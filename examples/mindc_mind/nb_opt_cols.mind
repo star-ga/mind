@@ -13,12 +13,12 @@
 // colours. So the new loop keeps a column as its position, its step, its rows and a table with
 // the colours that it uses; up to 16 neighbour columns wait, and one kernel draws them:
 //
-//     let T = a block of the frame; let N = 0; let U = 0; if TESTS OF THE PAIR { U = 1 }
+//     let T = a block of the frame; let N = 0; let U = TESTS OF THE PAIR (below 0 = no)
 //     while x < w {
 //         HEAD
-//         let G = 0; if U == 1 { if TESTS OF THE COLUMN { its table; its state; G = 1; N = N + 1 } }
-//         if G == 0 { if N > 0 { draw N columns; N = 0 }; the rows as written }
-//         else { if N == 16 or this is the last column { draw N columns; N = 0 } }
+//         let G = 0; if U | TESTS OF THE COLUMN >= 0 { its table; its state; G = 1; N = N + 1 }
+//         if G == 0 or N == 16 or this is the last column { draw N columns; N = 0 }
+//         if G == 0 { the rows as written }
 //         x = x + 1
 //     }
 //
@@ -31,9 +31,13 @@
 //
 // THE KEYS of n rows are p, p + s, .. as whole numbers. With p >= 0 and 0 <= s <= 1 - 2^-20 each
 // key between the first and the last one comes: from a p below k + 1 the sum is at most
-// k + 2 - 2^-20, an f64, so no rounding reaches k + 2. For at most 4,096 rows the last p lies
-// within a factor 1 +- 2^-40 of p + (n - 1) * s. When both ends give the same last key, below
-// the entries of the table, the table is made for exactly the keys of the program.
+// k + 2 - 2^-20, an f64, so no rounding reaches k + 2. The last key is found in units of 2^-40:
+// P = (p * 2^40) as i64 and S = (s * 2^40) as i64 are p and s without their part below one unit,
+// and E = P + (n - 1) * S. For n <= 4,096 the exact p + (n - 1) * s is E to E + 4,096 units. Below 64
+// an addition rounds by at most 2^-48, so the last p lies less than 16 units beside it. When
+// E - 64 and E + 4,160 have the same key, below the entries of the table, that key is the last one,
+// and the table is made for exactly the keys of the program. A p or s that is no number fails
+// `p >= 0.0`, `s >= 0.0`; one that is too large gives a P or S above its limit.
 //
 // All else leaves the loops as written: nothing is said about it.
 // PART RULE: intrinsics, std and other parts only.
@@ -46,61 +50,19 @@ import nb_loop_test_gate;
 import nb_opt_cols_head;
 import nb_opt_cols_kernel;
 import nb_opt_cols_make;
+import nb_opt_cols_names;
 import nb_opt_cols_node;
 import nb_opt_cols_rows;
+import nb_opt_call_index;
 import nb_opt_inline_check;
 import nb_opt_level;
 import nb_opt_licm;
 import nb_opt_licm_facts;
 import nb_opt_side;
+import nb_opt_side_form;
 import nb_opt_side_node;
 import nb_opt_side_read;
 import nb_opt_side_tree;
-
-// Each name that the pair assigns is bound in the outer body, and nowhere else.
-pub fn nbcg_names_ok(cx: i64, body: i64) -> i64 {
-    let buf: i64 = nbsd_g(cx, 0);
-    let sets: i64 = nbsd_list();
-    let own: i64 = nbsd_list();
-    if nbsd_all(body, ast_assign(), sets) * nbsd_all(body, ast_let(), own) == 0 {
-        return 0;
-    }
-    let f: i64 = nbsd_g(cx, 1);
-    let mut i: i64 = 0;
-    // The last assignment is the step of the counter.
-    while i < nbsd_len(sets) - 1 {
-        let t: i64 = nbl_f(nbsd_at(sets, i), 3);
-        if nbsd_is(t, ast_ident()) == 0 || nbsd_eq(buf, t, nbsd_g(cx, 6)) == 1 || nbcg_times(buf, own, t) == 0 {
-            return 0;
-        }
-        if nbcg_times(buf, own, t) != nbcg_times(buf, nbsd_g(cx, 27), t) || nbcg_is_param(buf, f, t) == 1 {
-            return 0;
-        }
-        i = i + 1;
-    }
-    1
-}
-
-pub fn nbcg_times(buf: i64, lets: i64, leaf: i64) -> i64 {
-    let mut n: i64 = 0;
-    let mut i: i64 = 0;
-    while i < nbsd_len(lets) {
-        n = n + nbsd_eq(buf, nbl_f(nbsd_at(lets, i), 3), leaf);
-        i = i + 1;
-    }
-    n
-}
-
-pub fn nbcg_is_param(buf: i64, f: i64, leaf: i64) -> i64 {
-    let mut i: i64 = 0;
-    while i < nbl_f(f, 6) / 2 {
-        if nbsd_eq(buf, nbl_f(__mind_load_i64(nbl_f(f, 4) + i * 8), 3), leaf) == 1 {
-            return 1;
-        }
-        i = i + 1;
-    }
-    0
-}
 
 // Read the pair whose outer while stands at sa[i]. The answer is the reason (0 = fires).
 pub fn nbcg_pair(g: i64, sa: i64, i: i64) -> i64 {
@@ -129,8 +91,12 @@ pub fn nbcg_pair(g: i64, sa: i64, i: i64) -> i64 {
     if nbsd_all(nbl_f(nbsd_g(cx, 1), 5), ast_let(), nbsd_g(cx, 27)) == 0 || nbl_facts_unknown(nbsd_g(cx, 40)) == 1 {
         return nbsd_no(cx, nbsd_why_kind());
     }
-    if nbcg_names_ok(cx, body) == 0 {
-        return nbsd_no(cx, nbsd_why_outer());
+    // First of all: what each name means (nb_opt_cols_names.mind).
+    if nbcw_pair(cx) != 0 {
+        return nbsd_g(cx, 4);
+    }
+    if nbsd_ty(cx, x, 0) != 1 || nbsd_ty(cx, y, 0) != 1 || nbsd_ty(cx, nbsd_g(cx, 7), 0) != 1 || nbsd_ty(cx, nbsd_g(cx, 13), 0) != 1 {
+        return nbsd_no(cx, nbsd_why_type());
     }
     let _h: i64 = nbsd_head_lets(cx) + nbsd_rows_lets(cx);
     let _w: i64 = nbch_walk_all(g, nbl_f(body, 3), at, 0, 0) + nbsd_s(cx, 25, 1);
@@ -271,6 +237,7 @@ pub fn nbcg_fn_node(buf: i64, node: i64, flags: i64, ordered: i64, n_fns: i64, s
     if nlt_t(t, 12) != 0 || nlt_t_put(t, 1, nlt_own_fn(t, ast_child0(node))) == 0 || nls_reaches_itself(t) == 1 {
         return node;
     }
-    // Word 5 is the room for the tables of the lowering, in nodes: the nodes that are new here.
-    nbl_with(node, 5, nbl_with(b, 5, nbl_f(body, 5) + nbsd_count(b) - nbsd_count(body) + nbck_mark()))
+    // Word 5 is the room for the tables of the lowering (nbj_room gives 4 bytes for each): 8 bytes for
+    // each node. A function with more than 32,768 bytes in all has no registers (nbh_start).
+    nbl_with(node, 5, nbl_with(b, 5, nbi_done() + nbck_mark() + nbsd_count(b) * 2))
 }
