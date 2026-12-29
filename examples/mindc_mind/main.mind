@@ -152,6 +152,7 @@ import nb_name_reach;
 import nb_fn_order;
 import nb_list_tok;
 import nb_list_rec;
+import nb_sum_type;
 
 // ===========================================================================
 // SECTIONS 1 AND 2 — LEXER AND PARSER: the part files nb_lex_*.mind and
@@ -40463,14 +40464,15 @@ pub fn selftest_native_elf_stage(src_addr: i64, src_len: i64, user_lo: i64) -> E
     let words: i64 = nbst_trim(src, user_lo, lexed);
     let _tr: i64 = nb_arena_reclaim(tmark);
     let tokens: Vec = Vec { addr: vec_addr(lexed), len: words, cap: vec_cap(lexed) };
-    if nbgl_used(tokens, src, user_lo) == 0 {
+    let sums: i64 = nbsm_used(tokens, src);
+    if nbgl_used(tokens, src, user_lo) + sums == 0 {
         return nb_stage_image(tokens, src, src_len, user_lo, src_addr, src_len);
     }
-    // A type `array<T>` (nb_list_tok.mind): a new source with the list text, noted as the one that came in.
-    let own: i64 = nbgl_splice(tokens, src, src_len, user_lo);
+    // A type `array<T>` (nb_list_tok.mind) or `Option<T>`: a new source with the texts, noted as the one that came in.
+    let own: i64 = nbgl_splice(tokens, src, src_len, user_lo, sums);
     let wide: Vec = Vec { addr: __mind_load_i64(own + 24), len: __mind_load_i64(own + 32), cap: __mind_load_i64(own + 40) };
     let es: EmitState = nb_stage_image(wide, __mind_load_i64(own), __mind_load_i64(own + 8), __mind_load_i64(own + 16), src_addr, src_len);
-    let _pl: i64 = nbgl_place(nb_xcell(5), user_lo);
+    let _pl: i64 = nbgl_place(nb_xcell(5), user_lo, nbsm_by(sums));
     es
 }
 

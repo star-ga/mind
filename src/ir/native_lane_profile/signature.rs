@@ -33,6 +33,10 @@ pub(super) fn signature(fd: &ast::FnDefData, records: &Records) -> Check<Signatu
     {
         return reject("lane.type.named");
     }
+    let sum = |ty: &TypeAnn| super::sums::named(ty, records).is_some();
+    if fd.name == "main" && fd.ret_type.as_ref().is_some_and(sum) {
+        return reject("lane.type.generic");
+    }
     Ok(Signature {
         params: fd
             .params

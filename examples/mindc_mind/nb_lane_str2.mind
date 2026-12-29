@@ -14,6 +14,7 @@ import nb_lane_keys;
 import nb_lane_scan;
 import nb_lane_str;
 import nb_const_list;
+import nb_sum_type;
 // ---- calls ----
 
 // 1 iff some argument of the call is a String name.
@@ -479,6 +480,9 @@ pub fn nbls_entry(w: i64, it: i64, zone: i64) -> i64 {
         if k == ast_fn_def() {
             return nbls_fn(w, it);
         }
+        return 0;
+    }
+    if nbsm_is_text_fn(__mind_load_i64(w), it) == 1 {
         return 0;
     }
     if ast_span_lo(it) < __mind_load_i64(w + 96) {

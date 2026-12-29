@@ -66,6 +66,8 @@ pub(super) enum Ty {
     F64,
     /// A growing list `array<i64>` (`lists.rs`): the lowered module has its handle as a word.
     List,
+    /// `Option<T>` or `Result<T, E>` with its payloads (`sums.rs`): the address of its block.
+    Sum([super::sums::Payload; 2]),
     Unit,
     /// The result of a store intrinsic. It is a statement where a statement
     /// fits and the defined i64 value 0 where a value is read: the MLIR
@@ -90,7 +92,7 @@ pub(super) fn value(ty: Ty) -> Ty {
 /// cannot tell them apart. Source facts remain mandatory for real widths.
 pub(super) fn word(ty: Ty) -> Ty {
     match ty {
-        Ty::I32 | Ty::U32 | Ty::U64 | Ty::Small(_) | Ty::Ptr | Ty::List => Ty::I64,
+        Ty::I32 | Ty::U32 | Ty::U64 | Ty::Small(_) | Ty::Ptr | Ty::List | Ty::Sum(_) => Ty::I64,
         other => other,
     }
 }
@@ -357,6 +359,7 @@ pub(super) fn equal(actual: Ty, wanted: Ty) -> Check<()> {
         || actual == Ty::Never
         || wanted == Ty::Never
         || store_fits
+        || matches!((actual, wanted), (Ty::Sum(a), Ty::Sum(b)) if super::sums::fit(a, b))
     {
         Ok(())
     } else {
