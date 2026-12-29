@@ -183,7 +183,9 @@ pub fn nbrv_eval(m: i64, e: i64, env: i64) -> i64 {
     }
     if k == ast_binop() {
         let a: i64 = nbrv_eval(m, nblc_f(e, 3), env);
-        return nbrv_binop(nblc_f(e, 6), a, nbrv_eval(m, nblc_f(e, 4), env));
+        let b: i64 = nbrv_eval(m, nblc_f(e, 4), env);
+        let half: i64 = nbrv_sign(m, e);
+        return nbrv_binop(nblc_f(e, 6), a ^ half, b ^ half);
     }
     if k == ast_neg() {
         return 0 - nbrv_eval(m, nblc_f(e, 3), env);
@@ -196,6 +198,9 @@ pub fn nbrv_eval(m: i64, e: i64, env: i64) -> i64 {
     }
     if k == ast_cast() {
         let v: i64 = nbrv_eval(m, nblc_f(e, 3), env);
+        if nbrv_cast_to(nblc_f(m, 0), e, 3421801) + nbrv_cast_to(nblc_f(m, 0), e, 3421813) == 1 {
+            return v;
+        }
         return nbrv_mix(v, nbrv_text(nblc_f(m, 0), nblc_f(e, 4), nblc_f(e, 5), 11));
     }
     if k == ast_if() {
@@ -213,11 +218,38 @@ pub fn nbrv_eval(m: i64, e: i64, env: i64) -> i64 {
     nbrv_fault(m)
 }
 
+// 1 iff e is a cast to the type with the three letters w ("i64" 3421801, "u64" 3421813).
+pub fn nbrv_cast_to(buf: i64, e: i64, w: i64) -> i64 {
+    if nblc_f(e, 0) != ast_cast() {
+        return 0;
+    }
+    if nblc_f(e, 5) - nblc_f(e, 4) != 3 {
+        return 0;
+    }
+    nbrv_same(__mind_load_i64(buf + nblc_f(e, 4)) & 16777215, w)
+}
+
 pub fn nbrv_open(e: i64) -> i64 {
     if nblc_f(e, 0) == ast_paren() {
         return nbrv_open(nblc_f(e, 3));
     }
     e
+}
+
+// The top bit for an order of two u64: with it turned in both, the order with a sign is the
+// order without one. 0 for each other operation.
+pub fn nbrv_sign(m: i64, e: i64) -> i64 {
+    let op: i64 = nblc_f(e, 6);
+    if op < op_lt() {
+        return 0;
+    }
+    if op > op_ne() {
+        return 0;
+    }
+    if nbrv_cast_to(nblc_f(m, 0), nbrv_open(nblc_f(e, 3)), 3421813) == 0 {
+        return 0;
+    }
+    1 << 63
 }
 
 pub fn nbrv_arm(m: i64, b: i64, env: i64) -> i64 {

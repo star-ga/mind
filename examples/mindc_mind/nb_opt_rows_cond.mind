@@ -10,6 +10,7 @@
 // grow by a fixed step with the counter, so one that holds in the first and in the last
 // round holds in all rounds between them, when no number wraps (nb_opt_rows_test.mind).
 // `==` and `!=` are taken only with sides that stay the same.
+// `(A as u64) <= (B as u64)` holds in the row when 0 <= A and A <= B do.
 // The test never stops and reads no memory.
 // PART RULE: intrinsics and other parts only.
 
@@ -45,6 +46,17 @@ pub fn nbrw_not_op(op: i64) -> i64 {
         return op_ne();
     }
     op_eq()
+}
+
+// The comparison b OP a that says the same as a OP b.
+pub fn nbrw_turn_op(op: i64) -> i64 {
+    if op == op_gt() {
+        return op_lt();
+    }
+    if op == op_ge() {
+        return op_le();
+    }
+    op
 }
 
 // e with the bound - 1 in the place of the counter.
@@ -98,6 +110,18 @@ pub fn nbrw_ends(rx: i64, op: i64, l: i64, r: i64, acc: i64) -> i64 {
     nbrw_or(first, nbrw_op(op, nbrw_at_last(rx, l), nbrw_at_last(rx, r)))
 }
 
+// 1 iff e is `X as u64`.
+pub fn nbrw_is_u64(rx: i64, e: i64) -> i64 {
+    if nbl_f(e, 0) != ast_cast() {
+        return 0;
+    }
+    if nbl_f(e, 5) - nbl_f(e, 4) != 3 {
+        return 0;
+    }
+    // "u64"
+    nbrw_equal(__mind_load_i64(nbrw_w(rx, 0) + nbl_f(e, 4)) & 16777215, 3421813)
+}
+
 // acc | (a round where the comparison `e` is not `want`).
 pub fn nbrw_compare(rx: i64, e: i64, env: i64, acc: i64, want: i64) -> i64 {
     let op: i64 = if want == 1 {
@@ -105,15 +129,45 @@ pub fn nbrw_compare(rx: i64, e: i64, env: i64, acc: i64, want: i64) -> i64 {
     } else {
         nbrw_not_op(nbl_f(e, 6))
     };
-    let l: i64 = nbrw_side(rx, nbl_f(e, 3), env, op);
+    let a: i64 = nbrw_inner(nbl_f(e, 3));
+    let b: i64 = nbrw_inner(nbl_f(e, 4));
+    if nbrw_is_u64(rx, a) + nbrw_is_u64(rx, b) != 0 {
+        if nbrw_is_u64(rx, a) * nbrw_is_u64(rx, b) == 0 {
+            return 0;
+        }
+        return nbrw_compare_u64(rx, nbl_f(a, 3), nbl_f(b, 3), op, env, acc);
+    }
+    let l: i64 = nbrw_side(rx, a, env, op);
     if l == 0 {
         return 0;
     }
-    let r: i64 = nbrw_side(rx, nbl_f(e, 4), env, op);
+    let r: i64 = nbrw_side(rx, b, env, op);
     if r == 0 {
         return 0;
     }
     nbrw_ends(rx, nbrw_not_op(op), l, r, acc)
+}
+
+// The same for `(a as u64) OP (b as u64)`: the smaller side is not negative.
+pub fn nbrw_compare_u64(rx: i64, a: i64, b: i64, op: i64, env: i64, acc: i64) -> i64 {
+    if op == op_eq() {
+        return 0;
+    }
+    if op == op_ne() {
+        return 0;
+    }
+    if nbrw_turn_op(op) != op {
+        return nbrw_compare_u64(rx, b, a, nbrw_turn_op(op), env, acc);
+    }
+    let l: i64 = nbrw_side(rx, a, env, op);
+    if l == 0 {
+        return 0;
+    }
+    let r: i64 = nbrw_side(rx, b, env, op);
+    if r == 0 {
+        return 0;
+    }
+    nbrw_ends(rx, nbrw_not_op(op), l, r, nbrw_ends(rx, op_lt(), l, mk_syn_intlit(0), acc))
 }
 
 // acc | (a round where the condition e is not `want`), 0 = the rule cannot ask that.
