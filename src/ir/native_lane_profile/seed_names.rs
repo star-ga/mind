@@ -5,6 +5,7 @@
 //! part of the image that a call in a reached seed body meets.
 
 use super::super::admit::Admitted;
+use super::super::records::Records;
 use super::super::types::{Callees, Functions};
 use super::Reached;
 use crate::ast::{self, Node};
@@ -29,6 +30,7 @@ pub(crate) fn imported_std_modules(source: &ast::Module) -> BTreeSet<&str> {
 pub(super) struct Shadow {
     user: Functions,
     externs: Functions,
+    records: Records,
 }
 
 impl Shadow {
@@ -39,6 +41,7 @@ impl Shadow {
             externs: &self.externs,
             seed: tier,
             print: false,
+            records: &self.records,
         }
     }
 }
@@ -68,6 +71,7 @@ impl Reached<'_> {
         Shadow {
             user: named(&facts.user, !own_names),
             externs,
+            records: self.records.clone(),
         }
     }
 }

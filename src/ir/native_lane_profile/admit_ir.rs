@@ -5,6 +5,7 @@
 //! an admitted source, typed under the same call-resolution chain.
 
 use super::admit::source_facts;
+use super::records::NO_RECORDS;
 use super::signature::extern_gate;
 use super::types::{
     Callees, Check, Functions, LaneProfileRejection, Ty, Values, binary, call_type_ir,
@@ -79,6 +80,7 @@ impl Ir<'_> {
                     let ty = match conversion_type(name, &args)
                         .or_else(|| print_helper_type(name, &args, &self.callees))
                         .or_else(|| lists::ir_type(name, &args, &self.callees))
+                        .or_else(|| self.callees.records.ir_type(name, &args))
                     {
                         Some(ty) => ty,
                         None => call_type_ir(name, &args, self.callees)?,
@@ -263,7 +265,7 @@ pub(super) fn diverges(instrs: &[Instr]) -> bool {
 pub fn profile_lane_admits(source: &ast::Module, ir: &IRModule, extern_fixed: bool) -> Check<()> {
     extern_gate(source, extern_fixed)?;
     let no_seed = Functions::new();
-    let facts = source_facts(source, &no_seed, false)?;
+    let facts = source_facts(source, &no_seed, false, &NO_RECORDS)?;
     check_ir(ir, &facts.user, facts.callees(&no_seed))
 }
 

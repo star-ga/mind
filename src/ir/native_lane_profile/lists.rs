@@ -11,10 +11,11 @@ use crate::ast::{Node, TypeAnn};
 use crate::ir::{IRModule, Instr};
 use std::collections::BTreeMap;
 
-/// `array<i64>`. A list of other elements keeps `lane.type.generic`.
+/// `array<i64>`, or `array<R>` for a record `R` (`Records::is_list` asks if it is one). A list of
+/// other elements keeps `lane.type.generic`.
 pub(crate) fn is_list(ann: &TypeAnn) -> bool {
     matches!(ann, TypeAnn::Generic { name, args }
-        if name == "array" && matches!(args.as_slice(), [TypeAnn::ScalarI64]))
+        if name == "array" && matches!(args.as_slice(), [TypeAnn::ScalarI64 | TypeAnn::Named(_)]))
 }
 
 /// The runtime functions that the lowering calls for a list, with their count of arguments.

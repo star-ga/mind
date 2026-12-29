@@ -3,6 +3,7 @@
 
 //! Scalar types, signatures and intrinsic rows for the candidate lane profile.
 
+use super::records::{NO_RECORDS, Records};
 use crate::ast::{self, TypeAnn};
 use crate::ir::{BinOp, ValueId};
 use std::collections::BTreeMap;
@@ -110,7 +111,6 @@ pub(super) fn scalar(ann: &TypeAnn) -> Check<Ty> {
         TypeAnn::ScalarF32 => reject("lane.type.non_f64_float"),
         TypeAnn::Named(name) if name == "String" => Ok(Ty::I64),
         TypeAnn::Named(name) if name == "unit" => Ok(Ty::Unit),
-        ann if super::lists::is_list(ann) => Ok(Ty::List),
         TypeAnn::ScalarI32
         | TypeAnn::ScalarU32
         | TypeAnn::Named(_)
@@ -174,7 +174,8 @@ pub(super) fn print_helper_type(name: &str, args: &[Ty], callees: &Callees) -> O
     }
 }
 fn conversion_arity(name: &str) -> Option<usize> {
-    matches!(name, "__mind_conv_f64" | "__mind_conv_u32").then_some(1)
+    let one = ["__mind_conv_f64", "__mind_conv_u32", "__mind_alloc_checked"];
+    one.contains(&name).then_some(1)
 }
 
 fn intrinsic_signature(name: &str) -> Option<Signature> {
@@ -373,6 +374,8 @@ pub(super) struct Callees<'a> {
     /// The selected compiler carries the `nbprint1` mark: the builtin `print`
     /// statement lowers natively (examples/mindc_mind/nb_print.mind).
     pub(super) print: bool,
+    /// The records that the walked text declares or sees (`records.rs`).
+    pub(super) records: &'a Records,
 }
 static NO_FUNCTIONS: Functions = BTreeMap::new();
 impl<'a> From<&'a Functions> for Callees<'a> {
@@ -383,6 +386,7 @@ impl<'a> From<&'a Functions> for Callees<'a> {
             externs: &NO_FUNCTIONS,
             seed: &NO_FUNCTIONS,
             print: false,
+            records: &NO_RECORDS,
         }
     }
 }

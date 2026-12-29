@@ -5,6 +5,7 @@
 //! `admit_ir`).
 
 use super::admit_extern;
+use super::records::Records;
 use super::signature::{drops_last, signature};
 use super::types::{
     Callees, Check, Functions, LaneProfileRejection, Signature, Ty, ast_bin, binary, call_type,
@@ -95,8 +96,11 @@ impl Source<'_> {
             _ => self.node(node, env),
         }
     }
+    /// A list, or a field whose name two records have: the compiler tells which one it is.
     fn is_list(&mut self, node: &Node, env: &mut BTreeMap<String, Ty>) -> bool {
-        self.node(node, env) == Ok(Ty::List)
+        let field = matches!(node, Node::FieldAccess { .. });
+        let ty = self.node(node, env);
+        ty == Ok(Ty::List) || field && ty == Ok(Ty::Never)
     }
     fn node(&mut self, node: &Node, env: &mut BTreeMap<String, Ty>) -> Check<Ty> {
         self.node_kind(node, env)
@@ -151,7 +155,8 @@ impl Source<'_> {
                 value: init,
                 ..
             } => {
-                let list = ann.as_ref().is_some_and(lists::is_list);
+                let records = self.callees.records;
+                let list = ann.as_ref().is_some_and(|ann| records.is_list(ann));
                 if let (Node::ArrayLit { elements, .. }, false) = (init.as_ref(), list) {
                     alloc_size::forget(name, env);
                     arrays::bind(name, ann.as_ref(), elements, env)?;
@@ -164,10 +169,10 @@ impl Source<'_> {
                     value(init_ty)
                 };
                 if let Some(ann) = ann {
-                    let annotated = names::scalar_named(ann)?;
+                    let annotated = names::scalar_named(ann, records)?;
                     equal(ty, annotated)?;
-                    if annotated == Ty::Bool {
-                        ty = Ty::Bool;
+                    if matches!(annotated, Ty::Bool | Ty::List) {
+                        ty = annotated;
                     }
                 }
                 // A `let _` discard of an i32 result binds no name: no later
@@ -313,7 +318,9 @@ impl Source<'_> {
                 collection,
                 body,
                 ..
-            } if self.taken(collection, true, env) == Ok(Ty::List) => {
+            } if self.is_list(collection, env)
+                || self.taken(collection, true, env) == Ok(Ty::List) =>
+            {
                 let mut local = env.clone();
                 local.insert(var.clone(), Ty::I64);
                 arrays::shadow(var, &mut local);
@@ -352,7 +359,31 @@ impl Source<'_> {
             // `print` lowers to runtime calls (src/eval/lower.rs, `Node::Print`). Only a compiler
             // with the `nbprint1` mark lowers it; others keep the refusal at the source site.
             Node::Print { args, .. } => self.print_statement(args, env),
-            Node::FieldAccess { receiver, .. } => self.node(receiver, env).map(|_| Ty::I64),
+            Node::FieldAccess {
+                receiver, field, ..
+            } => {
+                self.node(receiver, env)?;
+                Ok(self.callees.records.field(field))
+            }
+            // The values run as written, and the record is its address.
+            Node::StructLit { name, fields, .. } if self.callees.records.has(name) => {
+                for field in fields {
+                    let ty = self.taken(&field.value, true, env)?;
+                    equal(ty, self.callees.records.field(&field.name))?;
+                }
+                Ok(Ty::I64)
+            }
+            Node::FieldAssign {
+                receiver,
+                field,
+                value,
+                ..
+            } if self.callees.records.any() => {
+                self.node(receiver, env)?;
+                let ty = self.taken(value, true, env)?;
+                equal(ty, self.callees.records.field(field))?;
+                Ok(Ty::Unit)
+            }
             Node::ExternBlock { .. } => reject("lane.extern.nested"),
             Node::FnDef(..) => reject("lane.source.nested_function"),
             Node::Const { .. }
@@ -410,6 +441,7 @@ pub(super) struct Admitted {
     pub(super) externs: Functions,
     /// See `Callees::print`.
     pub(super) print: bool,
+    pub(super) records: Records,
 }
 
 impl Admitted {
@@ -420,6 +452,7 @@ impl Admitted {
             externs: &self.externs,
             seed,
             print: self.print,
+            records: &self.records,
         }
     }
 }
@@ -457,8 +490,14 @@ pub(super) fn walk_function(
 }
 
 /// User signatures and bodies: the user image rechecks its own functions here. `seed` is the
-/// reached std seed tier, `print` the selected compiler's `nbprint1` mark (`Callees::print`).
-pub(super) fn source_facts(source: &ast::Module, seed: &Functions, print: bool) -> Check<Admitted> {
+/// reached std seed tier, `print` the selected compiler's `nbprint1` mark (`Callees::print`),
+/// `records` the records that the image sees.
+pub(super) fn source_facts(
+    source: &ast::Module,
+    seed: &Functions,
+    print: bool,
+    records: &Records,
+) -> Check<Admitted> {
     let mut functions = Functions::new();
     for node in &source.items {
         if let Node::FnDef(fd, _) = node {
@@ -467,7 +506,7 @@ pub(super) fn source_facts(source: &ast::Module, seed: &Functions, print: bool) 
             if crate::parser::unit_variants::is_inner(&fd.name) {
                 return Err(fault("lane.source.nested_function"));
             }
-            let sig = signature(fd).map_err(|r| r.in_function(&fd.name).located(at))?;
+            let sig = signature(fd, records).map_err(|r| r.in_function(&fd.name).located(at))?;
             if functions.insert(fd.name.clone(), sig).is_some() {
                 return Err(fault("lane.source.duplicate_function").in_function(&fd.name));
             }
@@ -479,6 +518,7 @@ pub(super) fn source_facts(source: &ast::Module, seed: &Functions, print: bool) 
         externs: &externs,
         seed,
         print,
+        records,
     };
     let mut globals = BTreeMap::new();
     for node in &source.items {
@@ -503,7 +543,7 @@ pub(super) fn source_facts(source: &ast::Module, seed: &Functions, print: bool) 
                 }
                 .node(value, &mut globals.clone())?;
                 if let Some(ty) = ty {
-                    equal(actual, names::scalar_named(ty)?)?;
+                    equal(actual, names::scalar_named(ty, records)?)?;
                 }
                 if !matches!(actual, Ty::I64 | Ty::F64)
                     || globals.insert(name.clone(), actual).is_some()
@@ -533,7 +573,7 @@ pub(super) fn source_facts(source: &ast::Module, seed: &Functions, print: bool) 
             } if category.is_none() && names.iter().all(|n| callees.user.contains_key(n)) => Ok(()),
             Node::StructDef { name, fields, .. } if taken.insert(name) => fields
                 .iter()
-                .try_for_each(|f| names::scalar_named(&f.ty).map(drop)),
+                .try_for_each(|f| names::scalar_named(&f.ty, records).map(drop)),
             Node::EnumDef {
                 is_pub: false,
                 name,
@@ -542,7 +582,7 @@ pub(super) fn source_facts(source: &ast::Module, seed: &Functions, print: bool) 
             } if taken.insert(name) => variants
                 .iter()
                 .flat_map(|v| &v.payload)
-                .try_for_each(|ty| names::scalar_named(ty).map(drop)),
+                .try_for_each(|ty| names::scalar_named(ty, records).map(drop)),
             Node::TraitDef { name, methods, .. } if methods.is_empty() && taken.insert(name) => {
                 Ok(())
             }
@@ -567,5 +607,6 @@ pub(super) fn source_facts(source: &ast::Module, seed: &Functions, print: bool) 
         user: functions,
         externs,
         print,
+        records: records.clone(),
     })
 }
