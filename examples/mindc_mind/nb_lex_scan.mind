@@ -13,6 +13,9 @@ import nb_float_lit;
 // ===== Classification primitives =====
 
 pub fn is_space(b: i64) -> i64 {
+    if b > 32 {
+        return 0;
+    }
     if b == 32 {
         return 1;
     }
@@ -22,19 +25,23 @@ pub fn is_space(b: i64) -> i64 {
     if b == 10 {
         return 1;
     }
-    if b == 13 {
-        return 1;
-    }
-    0
+    b == 13
 }
 
 // The end of the run of spaces that starts at i (i when there is none).
 pub fn scan_space_end(buf: i64, i: i64, buf_len: i64) -> i64 {
+    // One bit for each of the four bytes: 9, 10, 13, 32.
+    let blank: i64 = 4294977024;
     let mut lim: i64 = buf_len;
     let mut p: i64 = i;
     while p < lim {
-        if is_space(load_byte(buf, p)) == 0 {
+        let c: i64 = __mind_load_i8(buf + p);
+        if c > 32 {
             lim = p;
+        } else {
+            if ((blank >> c) & 1) == 0 {
+                lim = p;
+            }
         }
         p = p + 1;
     }
@@ -90,35 +97,28 @@ pub fn scan_ident_end(buf: i64, i: i64, buf_len: i64) -> i64 {
     if i >= buf_len {
         return i;
     }
-    let lim: i64 = lx_lim(i, buf_len);
-    let r: i64 = scan_ident_leaf(buf, i, lim);
-    if r < lim {
-        return r;
-    }
-    scan_ident_span(buf, lim, buf_len)
+    scan_ident_leaf(buf, i, buf_len)
 }
 // First non-alnum position in [i, hi), or hi.
+// The two masks have one bit for each byte of is_alnum, below 64 and from 64 to 127.
 pub fn scan_ident_leaf(buf: i64, i: i64, hi: i64) -> i64 {
+    let low: i64 = 287948901175001088;
+    let high: i64 = 576460745995190270;
     let mut lim: i64 = hi;
     let mut p: i64 = i;
     while p < lim {
-        if is_alnum(load_byte(buf, p)) == 0 {
+        let c: i64 = __mind_load_i8(buf + p);
+        let mask: i64 = if c < 64 {
+            low
+        } else {
+            high * (c < 128)
+        };
+        if ((mask >> (c & 63)) & 1) == 0 {
             lim = p;
         }
         p = p + 1;
     }
     lim
-}
-pub fn scan_ident_span(buf: i64, lo: i64, hi: i64) -> i64 {
-    if hi - lo > lx_leaf() {
-        let mid: i64 = lo + (hi - lo) / 2;
-        let r: i64 = scan_ident_span(buf, lo, mid);
-        if r < mid {
-            return r;
-        }
-        return scan_ident_span(buf, mid, hi);
-    }
-    scan_ident_leaf(buf, lo, hi)
 }
 
 pub fn scan_int_end(buf: i64, i: i64, buf_len: i64) -> i64 {
@@ -270,10 +270,23 @@ pub fn scan_comment_end(buf: i64, i: i64, buf_len: i64) -> i64 {
 }
 // Position of the first newline in [i, hi), or hi.
 pub fn scan_nl_leaf(buf: i64, i: i64, hi: i64) -> i64 {
-    let mut lim: i64 = hi;
+    // 8 bytes in one step while none of them is a newline: `x` has a byte 0 for each one.
+    let nl: i64 = 723401728380766730;
+    let ones: i64 = 72340172838076673;
+    let tops: i64 = 0 - 9187201950435737472;
     let mut p: i64 = i;
+    let mut last: i64 = hi - 8;
+    while p <= last {
+        let x: i64 = __mind_load_i64(buf + p) ^ nl;
+        if ((x - ones) & (x ^ (0 - 1)) & tops) == 0 {
+            p = p + 8;
+        } else {
+            last = 0 - 1;
+        }
+    }
+    let mut lim: i64 = hi;
     while p < lim {
-        if (__mind_load_i64(buf + p) & 255) == 10 {
+        if __mind_load_i8(buf + p) == 10 {
             lim = p;
         }
         p = p + 1;

@@ -19,12 +19,11 @@
 // (every fn array is allocated with one spare word). Header: tab[0] =
 // "MINDLDT\x01" little-endian, tab[1] = the array it indexes, tab[2] = its length, tab[3] =
 // cap = 2n + 1 slots; tab[4 + s] = k + 1 for the fn that owns slot s, 0 =
-// empty; behind the slots: 2 words for the body held for one fn (nbi_held) and 512 for the f64
-// literals (nb_float_lit_held), and 1 for the list of the checks (nbio_at), 0 at first. Fail closed: every producer of a fn array (nb_collect_fns,
-// nb_order_rest, nb_build_kept, nb_build_kept_all) ends it with nbld_end, so
-// the spare word is 0 until attach writes it, and a lookup on an array
-// without a matching header writes a named diagnostic and traps
-// (nbld_trap), never an index read from garbage.
+// empty; behind the slots: 2 words for the body held for one fn (nbi_held) and 512 for the f64 literals
+// (nb_float_lit_held), 0 at first. Fail closed: every producer of a fn array (nb_collect_fns, nb_order_rest,
+// nb_build_kept, nb_build_kept_all) ends it with nbld_end, so the spare word is 0 until attach writes it, and
+// a lookup on an array without a matching header writes a named diagnostic and traps (nbld_trap), never an
+// index read from garbage.
 
 import nb_emit_core;
 import nb_ast;
@@ -32,13 +31,12 @@ import nb_table;
 
 // 1 if buf[alo..ahi] equals buf[blo..bhi] byte-for-byte, else 0: 8 bytes in one step, then the rest.
 pub fn span_bytes_equal(buf: i64, alo: i64, ahi: i64, blo: i64, bhi: i64) -> i64 {
-    let n: i64 = ahi - alo;
-    if n != bhi - blo {
+    if ahi - alo != bhi - blo {
         return 0;
     }
     let mut a: i64 = buf + alo;
     let by: i64 = blo - alo;
-    let mut left: i64 = n;
+    let mut left: i64 = ahi - alo;
     while left >= 8 {
         if __mind_load_i64(a) != __mind_load_i64(a + by) {
             return 0;
@@ -49,7 +47,7 @@ pub fn span_bytes_equal(buf: i64, alo: i64, ahi: i64, blo: i64, bhi: i64) -> i64
     if left <= 0 {
         return 1;
     }
-    ((__mind_load_i64(a) ^ __mind_load_i64(a + by)) & ((1 << (left * 8)) - 1)) == 0
+    ((__mind_load_i64(a) ^ __mind_load_i64(a + by)) << (64 - left * 8)) == 0
 }
 
 // The hash of the name buf[lo..hi): h = (31 h + byte) mod 1000003.
@@ -57,7 +55,7 @@ pub fn nbld_hash(buf: i64, lo: i64, hi: i64) -> i64 {
     let mut h: i64 = 7;
     let mut i: i64 = lo;
     while i < hi {
-        h = (h * 31 + load_byte(buf, i)) % 1000003;
+        h = (h * 31 + __mind_load_i8(buf + i)) % 1000003;
         i = i + 1;
     }
     h
