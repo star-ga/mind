@@ -145,7 +145,7 @@ fn linked_modules<'a>(
     project_std: impl IntoIterator<Item = &'a str>,
 ) -> BTreeSet<&'static str> {
     use crate::project::substrate_link;
-    let mut closure = substrate_link::substrate_closure(std::iter::once(program));
+    let mut closure = substrate_link::substrate_closure(program);
     substrate_link::drop_project_supplied(&mut closure, project_std);
     closure
 }
@@ -179,7 +179,10 @@ fn import_closure<'a>(
         return linked;
     };
     let mut pending = std_import_roots(&ast);
-    pending.extend(given_on::joined(&[&ast], bundled_module_ast));
+    pending.extend(given_on::joined(
+        &[(String::new(), &ast)],
+        bundled_module_ast,
+    ));
     while let Some(key) = pending.pop() {
         let Some(&(name, _)) = std_sources().iter().find(|(name, _)| *name == key) else {
             continue;
@@ -297,7 +300,7 @@ mod tests {
         use crate::project::substrate_link::{SUBSTRATE_MODULES, substrate_closure};
         for (name, _) in crate::project::stdlib::STDLIB_MIND_SOURCES {
             let program = format!("import {name};\n");
-            let native = substrate_closure(std::iter::once(program.as_str()));
+            let native = substrate_closure(&program);
             let set: BTreeSet<&str> = StdLinkSet::of_program(&program, None).modules().collect();
             assert_eq!(
                 set, native,

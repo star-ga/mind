@@ -323,16 +323,6 @@ impl ModuleTable {
             .collect()
     }
 
-    /// Whether a module of the project defines the function `name`, exported
-    /// or not.
-    pub(crate) fn project_defines_fn(&self, name: &str) -> bool {
-        let project = |module: &&ModuleExports| !module.module_path.starts_with("std.");
-        self.modules.values().filter(project).any(|module| {
-            module.exported_fns.iter().any(|f| f.name == name)
-                || module.unexported_fns.iter().any(|f| f == name)
-        })
-    }
-
     /// Borrow all typed functions in deterministic owner/declaration order.
     pub(crate) fn all_exported_fn_refs(&self) -> Vec<(&str, &ExportedFn)> {
         let mut keys: Vec<&String> = self.modules.keys().collect();

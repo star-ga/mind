@@ -254,13 +254,13 @@ mod bundle {
                 "{module} must be linked into executables that import it"
             );
         }
-        let closure = substrate_closure(["import std.procgroup;\n"]);
+        let closure = substrate_closure("import std.procgroup;\n");
         assert_eq!(
             closure.iter().copied().collect::<Vec<_>>(),
             vec!["std.procgroup", "std.procgroup_sys", "std.procgroup_text"],
             "importing std.procgroup links it, its effect module and its text helpers, nothing else"
         );
-        let closure = substrate_closure(["import std.procgroup_sys;\n"]);
+        let closure = substrate_closure("import std.procgroup_sys;\n");
         assert_eq!(
             closure.iter().copied().collect::<Vec<_>>(),
             vec!["std.procgroup_sys"],

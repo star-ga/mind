@@ -2653,18 +2653,9 @@ fn emit_shared_if_requested(
     // dropped before any failing exit, which would leave its directory behind.
     #[cfg(feature = "cross-module-imports")]
     let substrate = {
-        let linked_siblings: Vec<(&Path, &str)> = project_scope
-            .map(|scope| {
-                scope
-                    .linked_sources()
-                    .skip(1)
-                    .map(|s| (s.path(), s.source()))
-                    .collect()
-            })
-            .unwrap_or_default();
         match libmind::project::substrate_link::substrate_objects_for_entry(
             source,
-            &linked_siblings,
+            project_scope,
             libmind::runtime::types::BackendTarget::Cpu,
             &tools,
         ) {

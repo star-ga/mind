@@ -94,6 +94,8 @@ mod side_programs;
 /// translation units of a build and in what ORDER (the walked set is sorted on
 /// path bytes so the emitted artifact never depends on filesystem layout).
 mod sources;
+#[cfg(feature = "cross-module-imports")]
+pub(crate) use sources::free_names::free_names;
 
 pub use artifact::{
     DEFAULT_TARGET_BLOCK, artifact_dir, artifact_stem, checked_artifact_stem, profile_name,
@@ -1561,7 +1563,11 @@ fn compile_sources(
                 own.push((key, m));
             }
         }
-        let mut parsed = stdlib::parsed_stdlib_modules_for(own.iter().map(|o| &o.1));
+        let files: Vec<(String, &crate::ast::Module)> = own
+            .iter()
+            .map(|(path, module)| (path.clone(), module))
+            .collect();
+        let mut parsed = stdlib::parsed_stdlib_modules_of(&files);
         let std_count = parsed.len();
         parsed.extend(own);
         let refs: Vec<(String, &crate::ast::Module)> =
@@ -1606,11 +1612,12 @@ fn compile_sources(
     // `std.<m>` source shadows the bundled one, as it does in the module table.
     #[cfg(all(feature = "cross-module-imports", feature = "mlir-build"))]
     let substrate_closure = {
-        let mut closure = substrate_link::substrate_closure(snapshot.iter().map(|(_, t)| t));
         let own: Vec<String> = snapshot
             .iter()
             .map(|(p, _)| path_deps::module_key(p, entry_path, module_root, &dep_roots))
             .collect();
+        let texts = snapshot.iter().map(|(_, text)| text);
+        let mut closure = substrate_link::closure_of(own.iter().cloned().zip(texts));
         substrate_link::drop_project_supplied(&mut closure, own.iter().map(String::as_str));
         let texts = snapshot.iter().map(|(_, text)| text);
         link_names::open(own.iter().cloned().zip(texts), &closure);

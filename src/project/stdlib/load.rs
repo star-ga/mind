@@ -280,14 +280,16 @@ pub fn parsed_std_modules(roots: impl IntoIterator<Item = String>) -> Vec<(Strin
     loaded.into_values().collect()
 }
 
-/// [`parsed_std_modules`] for the imports of `programs`: the std modules a
-/// compile of those sources loads.
-pub fn parsed_stdlib_modules_for<'a>(
-    programs: impl IntoIterator<Item = &'a Module>,
-) -> Vec<(String, Module)> {
-    let programs: Vec<&Module> = programs.into_iter().collect();
-    let given = given_on::joined(&programs, declared_std_module);
-    let roots = programs.into_iter().flat_map(std_import_roots);
+/// [`parsed_std_modules`] for the imports of `program`, a file that stands alone.
+pub fn parsed_stdlib_modules_for(program: &Module) -> Vec<(String, Module)> {
+    parsed_stdlib_modules_of(&[(String::new(), program)])
+}
+
+/// [`parsed_std_modules`] for the imports of `files`, each with its module path: the std modules a
+/// compile of that program loads.
+pub(crate) fn parsed_stdlib_modules_of(files: &[(String, &Module)]) -> Vec<(String, Module)> {
+    let given = given_on::joined(files, declared_std_module);
+    let roots = files.iter().flat_map(|(_, file)| std_import_roots(file));
     parsed_std_modules(roots.chain(given))
 }
 
@@ -311,7 +313,10 @@ pub fn bundled_module_ast(module: &str) -> Option<&'static Module> {
 pub fn imported_std_extras(module: &Module) -> BTreeSet<&'static str> {
     let mut queue: VecDeque<String> = std_import_roots(module)
         .into_iter()
-        .chain(given_on::joined(&[module], bundled_module_ast))
+        .chain(given_on::joined(
+            &[(String::new(), module)],
+            bundled_module_ast,
+        ))
         .filter(|path| !IMPLICIT_STD_MODULES.contains(&path.as_str()))
         .collect();
     let mut out = BTreeSet::new();
@@ -344,7 +349,7 @@ mod tests {
     }
 
     fn loaded_names(src: &str) -> Vec<String> {
-        parsed_stdlib_modules_for([&program(src)])
+        parsed_stdlib_modules_for(&program(src))
             .into_iter()
             .map(|(path, _)| path)
             .collect()

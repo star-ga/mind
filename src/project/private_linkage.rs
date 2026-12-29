@@ -201,6 +201,8 @@ fn module_names(module: &Module) -> ModuleNames {
             _ => {}
         });
     }
+    #[cfg(feature = "cross-module-imports")]
+    let imports = crate::project::stdlib::given_on::with_given(imports);
     let imported = |std: &str| imports.contains(std);
     let of_std = names.referenced.difference(&named);
     let of_std = of_std.filter(|name| super::link_names::hides_private(name, imported));

@@ -346,7 +346,7 @@ mod tests {
         use crate::project::active_module_table::{Guard, ResolvedImportsGuard};
         let own = "pub fn map_insert(a: i64, b: i64, c: i64) -> i64 { return b }";
         let own = crate::parser::parse(own).expect("a program that parses");
-        let std = crate::project::stdlib::parsed_stdlib_modules_for(std::iter::once(&own));
+        let std = crate::project::stdlib::parsed_stdlib_modules_for(&own);
         let _module = crate::qualified_enums::ModuleGuard::install("crate.main");
         for (exported, imported) in [(false, false), (true, false), (true, true)] {
             let import = ("crate.main".to_string(), vec!["lib_a".to_string()]);

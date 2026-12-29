@@ -16,7 +16,7 @@ fn a_program_loads_no_body_of_std_that_has_a_result() {
     for (imports, least) in [("", 700), ("import std.tls13_handshake;\n", 800)] {
         let program = libmind::parser::parse(&format!("{imports}{main}")).expect("it parses");
         let (mut functions, mut kept) = (0, Vec::new());
-        for (path, module) in parsed_stdlib_modules_for([&program]) {
+        for (path, module) in parsed_stdlib_modules_for(&program) {
             for item in module.items {
                 if let Node::FnDef(def, _) = item {
                     functions += 1;

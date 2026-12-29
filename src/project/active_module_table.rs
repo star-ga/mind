@@ -109,11 +109,15 @@ fn captured_import_targets_from_map(
 /// its own `extern "C"` declaration is the callee.
 const IMPORT_SCOPED_MODULE: &str = "std.posix";
 
+type AdmittedStd = (BTreeSet<String>, BTreeSet<String>);
+
 thread_local! {
     /// `std` modules that the file currently being checked imports by
     /// path. Independent of the captured import map: std imports are dropped
-    /// from that map because the seed blob satisfies them.
-    static ADMITTED_IMPORTS: RefCell<BTreeSet<String>> = const { RefCell::new(BTreeSet::new()) };
+    /// from that map because the seed blob satisfies them. The second set has
+    /// also those that they give on.
+    static ADMITTED_IMPORTS: RefCell<AdmittedStd> =
+        const { RefCell::new((BTreeSet::new(), BTreeSet::new())) };
     /// `extern "C"` names declared in the file currently being checked.
     /// They hide a same-named import-scoped export for the whole check, so
     /// the call stays on the extern lowering path.
@@ -130,7 +134,12 @@ pub(crate) fn is_import_scoped_module(module: &str) -> bool {
 }
 
 fn admitted_import(module: &str) -> bool {
-    ADMITTED_IMPORTS.with(|cell| cell.borrow().contains(module))
+    ADMITTED_IMPORTS.with(|cell| cell.borrow().0.contains(module))
+}
+
+/// Does the file under check import the std module `module`, or one that gives it on?
+fn std_in_sight(module: &str) -> bool {
+    ADMITTED_IMPORTS.with(|cell| cell.borrow().1.contains(module))
 }
 
 fn local_extern_hides(name: &str) -> bool {
@@ -198,7 +207,7 @@ fn collect_file_scope(
 /// Installs the file-local import admission and extern-name set for one
 /// check or lower, and restores the previous sets on drop.
 pub(crate) struct FileScopeGuard {
-    previous_admitted: BTreeSet<String>,
+    previous_admitted: AdmittedStd,
     previous_externs: BTreeSet<String>,
     previous_qualified: BTreeSet<(usize, usize)>,
     previous_calls: BTreeMap<(usize, usize), qualified::Written>,
@@ -235,7 +244,8 @@ impl FileScopeGuard {
             .collect();
         let qualified_calls = qualified::with_members(qualified_calls, module);
         let previous_calls = QUALIFIED_CALL_IMPORTS.with(|cell| cell.replace(qualified_calls));
-        let previous_admitted = ADMITTED_IMPORTS.with(|cell| cell.replace(admitted));
+        let given = crate::project::stdlib::given_on::with_given(admitted.iter().cloned());
+        let previous_admitted = ADMITTED_IMPORTS.with(|cell| cell.replace((admitted, given)));
         let previous_externs = LOCAL_EXTERN_NAMES.with(|cell| cell.replace(externs));
         Self {
             previous_admitted,

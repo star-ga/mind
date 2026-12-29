@@ -13,7 +13,7 @@ use crate::ast::{Literal, Module, Node, Pattern, Span, TypeAnn};
 use crate::type_checker::nerve_walk;
 
 /// `(the module written before the name, the name)`.
-pub(in crate::project) type FreeName<'a> = (Option<&'a str>, &'a str);
+pub(crate) type FreeName<'a> = (Option<&'a str>, &'a str);
 
 struct Walker<'a> {
     qualifiers: &'a [(Span, String)],
@@ -243,7 +243,7 @@ impl<'a> Walker<'a> {
 }
 
 /// Each name that `module` reads and does not bind there.
-pub(in crate::project) fn free_names(module: &Module) -> BTreeSet<FreeName<'_>> {
+pub(crate) fn free_names(module: &Module) -> BTreeSet<FreeName<'_>> {
     let mut walker = Walker {
         qualifiers: &module.spelling.call_qualifiers,
         locals: Vec::new(),

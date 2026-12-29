@@ -338,7 +338,7 @@ fn admission_is_the_build_link_set_for_every_shipped_module() {
     };
     for (name, _) in crate::project::stdlib::STDLIB_MIND_SOURCES {
         let src = format!("import {name};\n");
-        let mut whole = substrate_closure(std::iter::once(src.as_str()));
+        let mut whole = substrate_closure(&src);
         whole.insert(*name);
         let mut count: BTreeMap<String, usize> = BTreeMap::new();
         for module in &whole {

@@ -6,11 +6,11 @@
 
 use std::collections::BTreeSet;
 
-use super::{ResolvedImportMap, admitted_import, bare_module_visible, collision_targets};
+use super::{ResolvedImportMap, bare_module_visible, collision_targets, std_in_sight};
 use crate::project::link_names::{hides_private, meant};
 use crate::project::module_table::{ExportedFn, ModuleTable, members::functions_imported};
 use crate::project::program_names::is_variant;
-use crate::test::std_import_fns::std_link_set::AMBIENT_STD;
+use crate::test::std_import_fns::std_link_set::{AMBIENT_STD, LATE_RUNTIME_FNS};
 
 /// `Ok(x)` and the other variants of the language stay what they are beside a function of that name
 /// in a file that `owner` does not import: take each candidate out that is no declaration of
@@ -56,6 +56,12 @@ pub(super) fn drop_private(
         return;
     }
     program_first(owner, candidates);
+    if candidates
+        .iter()
+        .all(|(module, _)| shown(module) || owner == Some(*module))
+    {
+        return;
+    }
     let item = |module: &str| {
         let mut all = imports.into_iter().flatten();
         module.rsplit('.').next() != Some(name)
@@ -70,7 +76,15 @@ pub(super) fn drop_private(
         let imported = |module: &str| targets.as_ref().is_some_and(|all| all.contains(module));
         (candidates.iter()).any(|(module, _)| shown(module) && imported(module))
     };
-    if hides_private(name, admitted_import) || given() {
+    // `mindc check` has no objects that answer it (`hides_private`).
+    let of_std = |module: &str| {
+        module.starts_with("std.")
+            && !table.is_unshown(module, name)
+            && !LATE_RUNTIME_FNS.contains(&name)
+            && (AMBIENT_STD.contains(&module) || std_in_sight(module))
+    };
+    let of_std = || candidates.iter().any(|(module, _)| of_std(module));
+    if hides_private(name, std_in_sight) || given() || of_std() {
         candidates.retain(|(module, _)| shown(module) || owner == Some(*module) || item(module));
     }
 }
@@ -83,9 +97,8 @@ fn program_first(owner: Option<&str>, candidates: &mut Vec<(&str, &ExportedFn)>)
     if owner.is_some_and(std) || candidates.iter().all(|(module, _)| std(module)) {
         return;
     }
-    candidates.retain(|(module, _)| {
-        !std(module) || admitted_import(module) || AMBIENT_STD.contains(module)
-    });
+    candidates
+        .retain(|(module, _)| !std(module) || std_in_sight(module) || AMBIENT_STD.contains(module));
 }
 
 /// The declaring module and signature that lowering takes for a name in `owner`: its own

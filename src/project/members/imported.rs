@@ -18,9 +18,42 @@ pub(crate) fn functions_imported(
     owner: &str,
     name: &str,
 ) -> Option<BTreeMap<String, bool>> {
+    imported(table, owner, |_| true, name)
+}
+
+/// Does an import give the file `owner` a function `name` of a module of the program: one with `pub`
+/// or one that the import names? A `word` before the name is the last part of the path; where it is
+/// none, as in `use side as s`, each import counts.
+pub(crate) fn imports_function(
+    table: &ModuleTable,
+    owner: &str,
+    word: Option<&str>,
+    name: &str,
+) -> bool {
+    let asked = (name.to_string(), Member::Function);
+    let of_word = |import: &str| import.rsplit('.').next() == word;
+    let mut paths = table.get(owner).into_iter().flat_map(|m| &m.names.imports);
+    let any = word.is_none() || !paths.any(|import| of_word(import));
+    let given = imported(table, owner, |import| any || of_word(import), name);
+    given.into_iter().flatten().any(|(module, item)| {
+        let has = table
+            .get(&module)
+            .is_some_and(|m| m.names.members.contains(&asked));
+        has && !module.starts_with("std.") && (item || !table.is_unshown(&module, name))
+    })
+}
+
+/// [`functions_imported`] of the imports that `counts` takes.
+fn imported(
+    table: &ModuleTable,
+    owner: &str,
+    counts: impl Fn(&str) -> bool,
+    name: &str,
+) -> Option<BTreeMap<String, bool>> {
     let asked = (name.to_string(), Member::Function);
     let mut out = BTreeMap::new();
-    for import in &table.get(owner)?.names.imports {
+    let imports = table.get(owner)?.names.imports.iter();
+    for import in imports.filter(|import| counts(import)) {
         let mut targets = modules(Some(table), Some(owner), import);
         let item = import.rsplit_once('.').filter(|_| targets.is_empty());
         if let Some((module, _)) = item.filter(|(_, last)| *last == name) {
