@@ -129,6 +129,60 @@ fn score() -> i64 {
 }
 "#;
 
+/// std.bignum frees a record by its handle, `v as i64`: no work in a test, which holds no block.
+const RECORDS_GIVEN_BACK: &str = r#"
+import std.string;
+import std.bignum;
+import std.bignum_text;
+
+fn score() -> i64 {
+    let a: BigInt = big_from_i64(1000000007);
+    let b: BigInt = big_mul(a, a);
+    let t: String = big_to_string(b);
+    let digits: i64 = string_len(t);
+    big_text_free(t);
+    big_free(a);
+    big_free(b);
+    let f: String = string_from_f64(12.5);
+    let g: String = string_from_f64_bits(4623226492472524800);
+    return digits * 10 + string_len(f) + string_len(g);
+}
+"#;
+
+/// std.rational and the parsers of std.bignum_text give their records back in the same way.
+const RATIONALS_GIVEN_BACK: &str = r#"
+import std.string;
+import std.bignum;
+import std.bignum_text;
+import std.rational;
+
+fn score() -> i64 {
+    let a: Rat = rat_make(big_from_i64(6), big_from_i64(4));
+    let b: Rat = rat_from_i64(2);
+    let c: Rat = rat_add(a, b);
+    let t: String = rat_to_string(c);
+    let n: i64 = string_len(t) * 10 + rat_cmp(a, b);
+    rat_free(a);
+    rat_free(b);
+    rat_free(c);
+    let p: BigParse = big_parse("123456789012345678901234567890");
+    let bits: i64 = big_bits(p.value);
+    big_parse_free(p);
+    return n + bits;
+}
+"#;
+
+/// A place inside of a record is no block of its own: to give it back stays an error.
+const PART_OF_A_RECORD_GIVEN_BACK: &str = r#"
+struct P { a: i64, b: i64 }
+
+fn score() -> i64 {
+    let p: P = P { a: 1, b: 2 };
+    __mind_free((p as i64) + 8);
+    return p.a + p.b;
+}
+"#;
+
 fn scratch(label: &str) -> PathBuf {
     let dir = common::scratch_dir("mindc_test_eval_blockers_parity").join(label);
     fs::create_dir_all(&dir).expect("create case dir");
@@ -331,4 +385,16 @@ fn ambient_std_admits_only_what_runtime_support_links() {
         log.contains("`vec_bounds_stop` names nothing here") && log.contains("E2003"),
         "expected the refusal by name:\n{log}"
     );
+}
+
+#[test]
+fn a_record_is_given_back_by_its_handle() {
+    assert_parity("records_given_back", RECORDS_GIVEN_BACK, 198);
+    assert_parity("rationals_given_back", RATIONALS_GIVEN_BACK, 126);
+}
+
+#[test]
+fn a_part_of_a_record_is_never_given_back() {
+    let (code, out) = mindc_test("part_given_back", PART_OF_A_RECORD_GIVEN_BACK, 3);
+    assert_ne!(code, 0, "a place inside of a record is no block:\n{out}");
 }

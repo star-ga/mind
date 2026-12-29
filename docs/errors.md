@@ -1077,6 +1077,11 @@ prints the message on stderr, prints nothing on stdout, and exits with status
 **79**. `tests/div_trap_engine_parity.rs` runs one table of cases through all of
 these engines and both compiled builds.
 
+A test run frees nothing. `__mind_free` checks there that an address is one of the
+run, and for a record (`v as i64`) it does no work. So `mindc test` does not show a
+block that is freed two times or is used after it was freed; the built program can
+end on it.
+
 Unsigned operands divide as unsigned values and trap only on a zero divisor:
 
 - MLIR backend: `u8`/`u16`/`u32`/`u64`/`usize` locals, parameters, return values,

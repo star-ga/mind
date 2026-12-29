@@ -123,6 +123,22 @@ fn offset_of(
     }
 }
 
+/// Is `handle` a record itself, `r` or `r as i64`? The build frees its block; the evaluator holds
+/// none, so to give it back is no work.
+fn is_whole_record(
+    handle: &Node,
+    env: &Env,
+    tensor_env: &TensorEnv,
+    mode: ExecMode,
+) -> Result<bool, EvalError> {
+    match handle {
+        Node::Paren(inner, _) | Node::As { expr: inner, .. } => {
+            is_whole_record(inner, env, tensor_env, mode)
+        }
+        base => Ok(is_read(base) && record_at(base, env, tensor_env, mode)?.is_some()),
+    }
+}
+
 /// The access of `callee` when its place is in a record; `None` for every other call, which
 /// keeps its meaning.
 pub(crate) fn raw_field_access(
@@ -132,6 +148,9 @@ pub(crate) fn raw_field_access(
     tensor_env: &TensorEnv,
     mode: ExecMode,
 ) -> Result<Option<Value>, EvalError> {
+    if let ("__mind_free", [handle]) = (callee, args) {
+        return Ok(is_whole_record(handle, env, tensor_env, mode)?.then_some(Value::Int(0)));
+    }
     let (place, value) = match (callee, args) {
         ("__mind_load_i64", [place]) => (place, None),
         ("__mind_store_i64", [place, value]) => (place, Some(value)),
