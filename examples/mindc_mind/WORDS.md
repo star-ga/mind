@@ -27,6 +27,8 @@ number with two rows, a use without a row and a row without a use are red. A new
 | kind | 94-99 | nb_x86_ymm_epi.mind | the epilogue rows of the bank |
 | kind | 120 | nb_measure.mind | `__mind_time_now_ns`, the clock of std.time |
 | kind | 121 | nb_assert.mind | the trap of an `assert` |
+| kind | 201-208 | nb_opt_rows_emit.mind | `%fit1` to `%fit8`: does a row lie in the arena |
+| kind | 211-218 | nb_opt_rows_emit.mind | `%fil1` to `%fil8`: the row in words of 8 bytes |
 | cell | 0 | main.mind | names bound so far |
 | cell | 8 | main.mind | type tag of each slot |
 | cell | 16 | main.mind | return types |

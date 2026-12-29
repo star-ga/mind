@@ -13,12 +13,12 @@
 // colours. So the new loop keeps a column as its position, its step, its rows and a table with
 // the colours that it uses; up to 16 neighbour columns wait, and one kernel draws them:
 //
-//     let T = a block of the frame; let N = 0; let U = 0; if TESTS OF THE PAIR { U = 1 }
+//     let T = a block of the frame; let N = 0; let U = TESTS OF THE PAIR (below 0 = no)
 //     while x < w {
 //         HEAD
-//         let G = 0; if U == 1 { if TESTS OF THE COLUMN { its table; its state; G = 1; N = N + 1 } }
-//         if G == 0 { if N > 0 { draw N columns; N = 0 }; the rows as written }
-//         else { if N == 16 or this is the last column { draw N columns; N = 0 } }
+//         let G = 0; if U | TESTS OF THE COLUMN >= 0 { its table; its state; G = 1; N = N + 1 }
+//         if G == 0 or N == 16 or this is the last column { draw N columns; N = 0 }
+//         if G == 0 { the rows as written }
 //         x = x + 1
 //     }
 //
@@ -48,6 +48,7 @@ import nb_opt_cols_kernel;
 import nb_opt_cols_make;
 import nb_opt_cols_node;
 import nb_opt_cols_rows;
+import nb_opt_call_index;
 import nb_opt_inline_check;
 import nb_opt_level;
 import nb_opt_licm;
@@ -271,5 +272,7 @@ pub fn nbcg_fn_node(buf: i64, node: i64, flags: i64, ordered: i64, n_fns: i64, s
     if nlt_t(t, 12) != 0 || nlt_t_put(t, 1, nlt_own_fn(t, ast_child0(node))) == 0 || nls_reaches_itself(t) == 1 {
         return node;
     }
-    nbl_with(node, 5, nbl_with(b, 5, nbl_f(body, 5) + nbsd_count(b) * 2 + nbck_mark()))
+    // Word 5 is the room for the tables of the lowering (nbj_room gives 4 bytes for each): 8 bytes for
+    // each node. A function with more than 32,768 bytes in all has no registers (nbh_start).
+    nbl_with(node, 5, nbl_with(b, 5, nbi_done() + nbck_mark() + nbsd_count(b) * 2))
 }

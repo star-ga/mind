@@ -50,11 +50,11 @@ import nb_x86_ymm_bank;
 import nb_exit;
 import nb_opt_level;
 import nb_opt_licm;
+import nb_opt_cols;
+import nb_opt_cols_kernel;
 import nb_opt_rows_emit;
 import nb_opt_rows_env;
 import nb_opt_rows_make;
-import nb_opt_cols;
-import nb_opt_cols_kernel;
 import nb_loop_fill;
 import nb_loop_test_gate;
 import nb_loop_keep;
@@ -27201,11 +27201,12 @@ pub fn nb_sys_intrinsic_id(buf: i64, lo: i64, n: i64) -> i64 {
 
 pub fn nb_intrinsic_id(buf: i64, lo: i64, hi: i64) -> i64 {
     let n: i64 = hi - lo;
-    if nbck_named(buf, lo, hi) == 1 {
-        return nbck_kind();
-    }
-    // A kernel of the row rule (nb_opt_rows.mind): `%` begins no name of a source.
+    // A kernel of the columns (nb_opt_cols.mind) or of the row rule (nb_opt_rows.mind): `%` begins
+    // no name of a source.
     if load_byte(buf, lo) == 37 {
+        if nbck_named(buf, lo, hi) != 0 {
+            return nbck_named(buf, lo, hi);
+        }
         return nbrw_kind(buf, lo, hi);
     }
     // Common prefix "__mind_" guard (7 bytes). If absent, not an intrinsic, but the trap of an `assert`.
@@ -27611,8 +27612,8 @@ pub fn nb_emit_intrinsic_ctx(code: String, kind: i64, ids: i64, dst_id: i64, ctx
     if kind == 54 {
         return nbe_assert_trap(code);
     }
-    if kind == nbck_kind() {
-        return nbck_emit(code, ids);
+    if nbck_is_kind(kind) == 1 {
+        return nbck_emit(code, kind, ids);
     }
     if kind >= 60 {
         if kind <= nbp_kind_top() {
