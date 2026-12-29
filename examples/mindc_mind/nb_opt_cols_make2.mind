@@ -129,7 +129,11 @@ pub fn nbcm_wait(g: i64, l: i64, at: i64) -> i64 {
     let cx: i64 = nbl_f(g, 0);
     let y: i64 = nbsd_g(cx, 12);
     let p: i64 = nbl_f(g, 3);
-    let _z: i64 = nbcm_not_neg(cx, p) + nbcm_not_neg(cx, nbl_f(g, 4));
+    let _z: i64 = nbcm_not_neg(cx, p);
+    // A number of the source has no sign.
+    if nbsd_is(nbl_f(g, 4), ast_ident()) == 1 {
+        let _s: i64 = nbcm_not_neg(cx, nbl_f(g, 4));
+    }
     // 8 to 4,096 rows
     let least: i64 = nbsd_need_ge(cx, nbcn_copy(g, nbsd_g(cx, 13)), nbsd_bin(op_add(), nbsd_use(y), nbsd_lit(nbcm_rows_min())));
     let _m: i64 = nbsd_need_ge(cx, nbsd_bin(op_add(), nbsd_use(y), nbsd_lit(4096)), nbcn_copy(g, nbsd_g(cx, 13))) + least;
@@ -151,6 +155,8 @@ pub fn nbcm_wait(g: i64, l: i64, at: i64) -> i64 {
     let _h: i64 = nbcm_add(l, nbcn_let(g, 12, nbfn_bin(op_shr(), nbcn_sum(nbcn_name(g, 14), nbfn_int(4160)), nbfn_int(40))));
     let real: i64 = nbsd_list();
     let mut t: i64 = nbcm_sign(cx, nbsd_g(cx, 22), nbcn_name(g, 3), real);
+    // The tests of f64 on names from around the pair (a step that is a parameter) stand here, too.
+    let _o: i64 = nbcm_sign(cx, nbsd_g(cx, 21), 0, real);
     t = nbfn_bin(op_bitor(), t, nbfn_bin(op_sub(), nbfn_int(nbl_f(g, 5) * one), nbcn_name(g, 9)));
     t = nbfn_bin(op_bitor(), t, nbfn_bin(op_sub(), nbfn_int(one - 1048577), nbcn_name(g, 10)));
     t = nbfn_bin(op_bitor(), t, nbfn_bin(op_sub(), nbfn_bin(op_shr(), nbfn_bin(op_sub(), nbcn_name(g, 14), nbfn_int(64)), nbfn_int(40)), nbcn_name(g, 12)));
@@ -217,9 +223,6 @@ pub fn nbcm_make(g: i64) -> i64 {
     let _w: i64 = nbcm_add(out, nbcn_let(g, 5, nbcn_copy(g, nbsd_whole(buf, nbl_f(f, 2), nbl_f(f, 3)))));
     let none: i64 = nbsd_list();
     let _u: i64 = nbcm_add(out, nbcn_let(g, 3, nbcm_sign(cx, nbsd_g(cx, 21), 0, none))) + nbcm_add(out, nbl_with(w, 4, body));
-    if nbsd_len(none) > 0 {
-        return nbcn_no(g, nbsd_why_type());
-    }
     let r: i64 = nbl_with(w, 0, 0 - 20);
     __mind_store_i64(r + 24, __mind_load_i64(out + 16));
     __mind_store_i64(r + 48, nbsd_len(out));

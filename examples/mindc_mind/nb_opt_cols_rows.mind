@@ -246,6 +246,9 @@ pub fn nbcr_step(g: i64, s: i64) -> i64 {
         return 0;
     }
     let by: i64 = nbsd_inner(nbl_f(v, 4));
+    if nbsd_is(by, ast_float_lit()) == 1 {
+        return by;
+    }
     if nbsd_is(by, ast_ident()) == 0 {
         return 0;
     }
