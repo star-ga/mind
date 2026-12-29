@@ -1,0 +1,275 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Neighbour columns on their colour tables, part 6: the rule. It runs under
+// `// mind: native_opt = full` only, in functions of the program and not of the standard
+// library, and never in a function with an attribute.
+//
+//     for x in 0..w { HEAD; for y in y0..y1 { rows } }
+//
+// writes a grid of cells column after column: each store goes to another line of the
+// grid, and each colour is calculated for each cell. The rows of a column show at most 64
+// colours. So the new loop keeps a column as its position, its step, its rows and a table with
+// the colours that it uses; up to 16 neighbour columns wait, and one kernel draws them:
+//
+//     let T = a block of the frame; let N = 0; let U = 0; if TESTS OF THE PAIR { U = 1 }
+//     while x < w {
+//         HEAD
+//         let G = 0; if U == 1 { if TESTS OF THE COLUMN { its table; its state; G = 1; N = N + 1 } }
+//         if G == 0 { if N > 0 { draw N columns; N = 0 }; the rows as written }
+//         else { if N == 16 or this is the last column { draw N columns; N = 0 } }
+//         x = x + 1
+//     }
+//
+// WHY THE RESULT IS THE SAME. The heads keep their order and so do their stores. A column waits
+// only when its rows cannot stop: each check holds in each row, and each byte lies in the arena.
+// So a stop comes from a head, or from rows as written with no column in front of them left.
+// The rows of a waiting column run behind later heads: no byte that they store is a byte that
+// a head or a table reads or writes (nbcn_apart). Two columns never store to one byte, so the
+// order between them is free. The position goes through the same additions in the same order.
+//
+// THE KEYS of n rows are p, p + s, .. as whole numbers. With p >= 0 and 0 <= s <= 1 - 2^-20 each
+// key between the first and the last one comes: from a p below k + 1 the sum is at most
+// k + 2 - 2^-20, an f64, so no rounding reaches k + 2. For at most 4,096 rows the last p lies
+// within a factor 1 +- 2^-40 of p + (n - 1) * s. When both ends give the same last key, below
+// the entries of the table, the table is made for exactly the keys of the program.
+//
+// All else leaves the loops as written: nothing is said about it.
+// PART RULE: intrinsics, std and other parts only.
+
+import nb_ast;
+import nb_loop_scan;
+import nb_loop_name;
+import nb_loop_stop;
+import nb_loop_test_gate;
+import nb_opt_cols_head;
+import nb_opt_cols_kernel;
+import nb_opt_cols_make;
+import nb_opt_cols_node;
+import nb_opt_cols_rows;
+import nb_opt_inline_check;
+import nb_opt_level;
+import nb_opt_licm;
+import nb_opt_licm_facts;
+import nb_opt_side;
+import nb_opt_side_node;
+import nb_opt_side_read;
+import nb_opt_side_tree;
+
+// Each name that the pair assigns is bound in the outer body, and nowhere else.
+pub fn nbcg_names_ok(cx: i64, body: i64) -> i64 {
+    let buf: i64 = nbsd_g(cx, 0);
+    let sets: i64 = nbsd_list();
+    let own: i64 = nbsd_list();
+    if nbsd_all(body, ast_assign(), sets) * nbsd_all(body, ast_let(), own) == 0 {
+        return 0;
+    }
+    let f: i64 = nbsd_g(cx, 1);
+    let mut i: i64 = 0;
+    // The last assignment is the step of the counter.
+    while i < nbsd_len(sets) - 1 {
+        let t: i64 = nbl_f(nbsd_at(sets, i), 3);
+        if nbsd_is(t, ast_ident()) == 0 || nbsd_eq(buf, t, nbsd_g(cx, 6)) == 1 || nbcg_times(buf, own, t) == 0 {
+            return 0;
+        }
+        if nbcg_times(buf, own, t) != nbcg_times(buf, nbsd_g(cx, 27), t) || nbcg_is_param(buf, f, t) == 1 {
+            return 0;
+        }
+        i = i + 1;
+    }
+    1
+}
+
+pub fn nbcg_times(buf: i64, lets: i64, leaf: i64) -> i64 {
+    let mut n: i64 = 0;
+    let mut i: i64 = 0;
+    while i < nbsd_len(lets) {
+        n = n + nbsd_eq(buf, nbl_f(nbsd_at(lets, i), 3), leaf);
+        i = i + 1;
+    }
+    n
+}
+
+pub fn nbcg_is_param(buf: i64, f: i64, leaf: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < nbl_f(f, 6) / 2 {
+        if nbsd_eq(buf, nbl_f(__mind_load_i64(nbl_f(f, 4) + i * 8), 3), leaf) == 1 {
+            return 1;
+        }
+        i = i + 1;
+    }
+    0
+}
+
+// Read the pair whose outer while stands at sa[i]. The answer is the reason (0 = fires).
+pub fn nbcg_pair(g: i64, sa: i64, i: i64) -> i64 {
+    let cx: i64 = nbl_f(g, 0);
+    let buf: i64 = nbl_f(g, 2);
+    let x: i64 = nbsd_range(buf, sa, i);
+    if x == 0 {
+        return nbsd_no(cx, nbsd_why_pair());
+    }
+    let w: i64 = __mind_load_i64(sa + i * 8);
+    let body: i64 = nbl_f(w, 4);
+    let at: i64 = nbsd_inner_at(nbl_f(body, 3), nbl_f(body, 6));
+    if at < 0 {
+        return nbsd_no(cx, if at == 0 - 1 { nbsd_why_tail() } else { nbsd_why_pair() });
+    }
+    let y: i64 = nbsd_range(buf, nbl_f(body, 3), at);
+    if y == 0 {
+        return nbsd_no(cx, nbsd_why_pair());
+    }
+    let v: i64 = __mind_load_i64(nbl_f(body, 3) + at * 8);
+    let _a: i64 = nbsd_s(cx, 5, w) + nbsd_s(cx, 6, x) + nbsd_s(cx, 7, nbl_f(nbl_f(w, 3), 4)) + nbsd_s(cx, 8, nbl_f(body, 3));
+    let _b: i64 = nbsd_s(cx, 9, nbl_f(body, 6)) + nbsd_s(cx, 10, at) + nbsd_s(cx, 11, v) + nbsd_s(cx, 12, y);
+    let _c: i64 = nbsd_s(cx, 13, nbl_f(nbl_f(v, 3), 4)) + nbsd_s(cx, 14, nbl_f(nbl_f(v, 4), 3)) + nbsd_s(cx, 15, nbl_f(nbl_f(v, 4), 6) - 1);
+    let _d: i64 = nbsd_s(cx, 33, nbl_facts(nbl_f(v, 4))) + nbsd_s(cx, 40, nbl_facts(body));
+    let _l: i64 = nbsd_lists(cx);
+    if nbsd_all(nbl_f(nbsd_g(cx, 1), 5), ast_let(), nbsd_g(cx, 27)) == 0 || nbl_facts_unknown(nbsd_g(cx, 40)) == 1 {
+        return nbsd_no(cx, nbsd_why_kind());
+    }
+    if nbcg_names_ok(cx, body) == 0 {
+        return nbsd_no(cx, nbsd_why_outer());
+    }
+    let _h: i64 = nbsd_head_lets(cx) + nbsd_rows_lets(cx);
+    let _w: i64 = nbch_walk_all(g, nbl_f(body, 3), at, 0, 0) + nbsd_s(cx, 25, 1);
+    if nbsd_g(cx, 4) == 0 {
+        let _r: i64 = nbcr_rows(g) + nbsd_ends_ok(cx);
+    }
+    if nbsd_g(cx, 4) == 0 {
+        let _n: i64 = nbcn_apart(g);
+    }
+    nbsd_g(cx, 4)
+}
+
+// ---- the function: st = [source, fn, functions, their count, first byte of the arena, its
+// end, start of the program, pairs that fired] ----
+pub fn nbcg_try(st: i64, sa: i64, i: i64) -> i64 {
+    let s: i64 = __mind_load_i64(sa + i * 8);
+    if nbl_f(st, 7) != 0 || nbsd_range(nbl_f(st, 0), sa, i) == 0 {
+        return s;
+    }
+    let inner: i64 = nbsd_list();
+    let _l: i64 = nbsd_all(nbl_f(s, 4), ast_while(), inner);
+    if nbsd_len(inner) == 0 {
+        return s;
+    }
+    let cx: i64 = nbsd_new(nbl_f(st, 0), nbl_f(st, 1), nbl_f(st, 2), nbl_f(st, 3));
+    let g: i64 = nbcn_new(cx, nbl_f(st, 4), nbl_f(st, 5), nbl_f(st, 6));
+    if nbcg_pair(g, sa, i) != 0 {
+        return s;
+    }
+    let r: i64 = nbcm_make(g);
+    if r == 0 || nbsd_g(cx, 4) != 0 {
+        return s;
+    }
+    __mind_store_i64(st + 56, 1);
+    r
+}
+
+pub fn nbcg_stmt(st: i64, sa: i64, i: i64) -> i64 {
+    let s: i64 = nbcg_try(st, sa, i);
+    let k: i64 = nbl_f(s, 0);
+    if k == ast_while() {
+        return nbl_rebody(s, nbl_f(s, 4), nbcg_blk(st, nbl_f(s, 4)));
+    }
+    if k == ast_if() {
+        let t: i64 = nbcg_blk(st, nbl_f(s, 4));
+        let e: i64 = nbcg_blk(st, nbl_f(s, 5));
+        if t == nbl_f(s, 4) && e == nbl_f(s, 5) {
+            return s;
+        }
+        return nbl_with(nbl_with(s, 4, t), 5, e);
+    }
+    nbcg_blk(st, s)
+}
+
+// A block with its first pair rewritten; any other node, and a block with none, as it is.
+pub fn nbcg_blk(st: i64, b: i64) -> i64 {
+    if nbsd_is(b, ast_block()) == 0 {
+        return b;
+    }
+    let sa: i64 = nbl_f(b, 3);
+    let n: i64 = nbl_f(b, 6);
+    let out: i64 = nbsd_list();
+    let mut same: i64 = 1;
+    let mut i: i64 = 0;
+    while i < n {
+        let r: i64 = nbcg_stmt(st, sa, i);
+        if r != __mind_load_i64(sa + i * 8) {
+            same = 0;
+        }
+        let m: i64 = nbl_count(r);
+        let mut q: i64 = 0;
+        while q < m {
+            let _a: i64 = nbsd_add(out, nbl_item(r, q));
+            q = q + 1;
+        }
+        i = i + 1;
+    }
+    if same == 1 {
+        return b;
+    }
+    nbl_with(nbl_with(b, 3, __mind_load_i64(out + 16)), 6, nbsd_len(out))
+}
+
+// 1 iff a loop stands below a loop: a short look, before anything is allocated.
+pub fn nbcg_hopes(e: i64, deep: i64) -> i64 {
+    if e == 0 {
+        return 0;
+    }
+    let k: i64 = nbl_f(e, 0);
+    if k == ast_while() {
+        return if deep == 1 { 1 } else { nbcg_hopes(nbl_f(e, 4), 1) };
+    }
+    if k == ast_if() {
+        return nbcg_hopes(nbl_f(e, 4), deep) | nbcg_hopes(nbl_f(e, 5), deep);
+    }
+    if k != ast_block() {
+        return 0;
+    }
+    let mut hit: i64 = 0;
+    let mut i: i64 = 0;
+    while i < nbl_f(e, 6) && hit == 0 {
+        hit = nbcg_hopes(__mind_load_i64(nbl_f(e, 3) + i * 8), deep);
+        i = i + 1;
+    }
+    hit
+}
+
+// The function node to lower: node itself, or a copy whose body has the new loop. `node` is the
+// one of nbi_ready. A function that can reach itself keeps its loops: the block of the frame
+// would be there once for each call. first and end are the bytes of the arena, 0 = none.
+pub fn nbcg_fn_node(buf: i64, node: i64, flags: i64, ordered: i64, n_fns: i64, srt: i64, first: i64, end: i64) -> i64 {
+    let body: i64 = nbl_f(node, 5);
+    if (flags & nbo_flag_full()) * (nbo_pass_mask() & 64) == 0 || end <= first || nbsd_is(body, ast_block()) == 0 {
+        return node;
+    }
+    if nbl_f(node, 1) < nbo_user_lo(flags) || nbcg_hopes(body, 0) == 0 {
+        return node;
+    }
+    if nbrt_marked(buf, nbo_user_lo(flags), nbl_f(node, 1)) == 1 {
+        return node;
+    }
+    let st: i64 = __mind_alloc(64);
+    __mind_store_i64(st, buf);
+    __mind_store_i64(st + 8, node);
+    __mind_store_i64(st + 16, ordered);
+    __mind_store_i64(st + 24, n_fns);
+    __mind_store_i64(st + 32, first);
+    __mind_store_i64(st + 40, end);
+    __mind_store_i64(st + 48, nbo_user_lo(flags));
+    __mind_store_i64(st + 56, 0);
+    let b: i64 = nbcg_blk(st, body);
+    if b == body {
+        return node;
+    }
+    let fns: i64 = nlt_functions(buf, ordered, n_fns);
+    __mind_store_i64(fns + 24, srt);
+    let t: i64 = nlt_fill(buf, node, fns, 0);
+    if nlt_t(t, 12) != 0 || nlt_t_put(t, 1, nlt_own_fn(t, ast_child0(node))) == 0 || nls_reaches_itself(t) == 1 {
+        return node;
+    }
+    nbl_with(node, 5, nbl_with(b, 5, nbl_f(body, 5) + nbsd_count(b) * 2 + nbck_mark()))
+}

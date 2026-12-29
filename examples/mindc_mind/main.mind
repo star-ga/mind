@@ -50,6 +50,8 @@ import nb_x86_ymm_bank;
 import nb_exit;
 import nb_opt_level;
 import nb_opt_licm;
+import nb_opt_cols;
+import nb_opt_cols_kernel;
 import nb_loop_fill;
 import nb_loop_test_gate;
 import nb_loop_keep;
@@ -27190,6 +27192,9 @@ pub fn nb_sys_intrinsic_id(buf: i64, lo: i64, n: i64) -> i64 {
 
 pub fn nb_intrinsic_id(buf: i64, lo: i64, hi: i64) -> i64 {
     let n: i64 = hi - lo;
+    if nbck_named(buf, lo, hi) == 1 {
+        return nbck_kind();
+    }
     // Common prefix "__mind_" guard (7 bytes). If absent, not an intrinsic, but the trap of an `assert`.
     if n < 11 {
         return nbat_kind(buf, lo, hi);
@@ -27589,6 +27594,9 @@ pub fn nb_emit_intrinsic_ctx(code: String, kind: i64, ids: i64, dst_id: i64, ctx
     }
     if kind == 54 {
         return nbe_assert_trap(code);
+    }
+    if kind == nbck_kind() {
+        return nbck_emit(code, ids);
     }
     if kind >= 60 {
         if kind <= nbp_kind_top() {
@@ -38314,11 +38322,27 @@ pub fn nb_lower_fn_routed_ctx(buf: i64, node: i64, is_entry: i64, calls: i64, nc
     nb_lower_fn_loops(buf, node, is_entry, calls, ncalls0, srt, frt, uses_argv, ordered, n_fns, rod, route, fobs, ctx)
 }
 
+// Neighbour columns on their colour tables (nb_opt_cols.mind) come in front of all other rules for
+// loops. A body with them that cannot be lowered is lowered again without them.
+pub fn nb_lower_fn_loops(buf: i64, node: i64, is_entry: i64, calls: i64, ncalls0: i64, srt: i64, frt: i64, uses_argv: i64, ordered: i64, n_fns: i64, rod: i64, route: i64, fobs: i64, ctx: i64) -> NbState {
+    let ready: i64 = nbi_ready(buf, node, uses_argv, ordered, n_fns);
+    let arena_end: i64 = if ctx == 0 { nb_arena_addr() + nb_arena_bytes() } else { 0 };
+    let cols: i64 = nbcg_fn_node(buf, ready, uses_argv, ordered, n_fns, srt, nb_arena_addr(), arena_end);
+    if cols != ready {
+        let rod0: i64 = nbh_mark_rod(rod);
+        let cs: NbState = nb_lower_fn_rules(buf, node, cols, is_entry, calls, ncalls0, srt, frt, uses_argv, ordered, n_fns, rod, route, fobs, ctx);
+        if cs.next_id >= 0 {
+            return cs;
+        }
+        let _cl: i64 = nbh_back_rod(rod, rod0) + nb_fc_rollback(ctx);
+    }
+    nb_lower_fn_rules(buf, node, ready, is_entry, calls, ncalls0, srt, frt, uses_argv, ordered, n_fns, rod, route, fobs, ctx)
+}
+
 // A body with the row test (nb_loop_test.mind) and then a table of values (nb_loop_fill.mind,
 // nb_loop_keep.mind) in it has home slots. When it cannot be lowered there, the function is lowered
 // with the row test alone, and at last as written.
-pub fn nb_lower_fn_loops(buf: i64, node: i64, is_entry: i64, calls: i64, ncalls0: i64, srt: i64, frt: i64, uses_argv: i64, ordered: i64, n_fns: i64, rod: i64, route: i64, fobs: i64, ctx: i64) -> NbState {
-    let ready: i64 = nbi_ready(buf, node, uses_argv, ordered, n_fns);
+pub fn nb_lower_fn_rules(buf: i64, node: i64, ready: i64, is_entry: i64, calls: i64, ncalls0: i64, srt: i64, frt: i64, uses_argv: i64, ordered: i64, n_fns: i64, rod: i64, route: i64, fobs: i64, ctx: i64) -> NbState {
     let tested: i64 = nbrt_fn_node(buf, ready, uses_argv, ordered, n_fns, srt);
     let filled: i64 = nbkp_fn_node(buf, tested, uses_argv, ordered, n_fns);
     let rod0: i64 = nbh_mark_rod(rod);
@@ -38335,6 +38359,10 @@ pub fn nb_lower_fn_loops(buf: i64, node: i64, is_entry: i64, calls: i64, ncalls0
             return ts;
         }
         let _tl: i64 = nbh_back_rod(rod, rod0) + nb_fc_rollback(ctx);
+    }
+    // Only the rule for columns gives a body that ends its lowering here with a table of its own.
+    if nbck_drawn(ready) == 1 {
+        return nb_lower_fn_home_ctx(buf, ready, is_entry, calls, ncalls0, srt, frt, uses_argv, ordered, n_fns, rod, ctx, 0);
     }
     nb_lower_fn_way(buf, node, is_entry, calls, ncalls0, srt, frt, uses_argv, ordered, n_fns, rod, route, fobs, ctx)
 }
