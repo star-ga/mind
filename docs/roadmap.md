@@ -4815,3 +4815,12 @@ Acceptance:
 - Two builds give the same SHA-256, on x86-64 and on AArch64 hosts. The target of the build (CPU, GPU, TPU or NPU) does not change the records; a target with no run record is UNVERIFIED.
 - With the export off, the compiled artifact is equal byte for byte and no record is built.
 - Negative fixtures: a reference bound to the outer declaration under shadowing, and a stale source hash, turn the gate red.
+
+
+## Bounded replay of large immutable declaration graphs (2026-12-29)
+
+P1 · NOT_RUN. Roadmap review only. Existing priorities, holds and approval requirements remain in force.
+
+Defer compiler work until a consumer demonstrates a missing primitive. Profile existing Pure MIND support for streaming records, bounded allocation, checked indexing and deterministic parallel evaluation. Leave proof semantics with the consuming checker.
+
+Compare a full traversal with chunked traversal at several chunk boundaries and worker counts. Require identical canonical output for valid inputs and explicit refusal for truncated records, overflow and missing dependencies. Account for index and spill storage. No new language features or backend promises.
