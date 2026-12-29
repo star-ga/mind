@@ -34,7 +34,7 @@ number 5 and by a name 20, `/` of floats 13, a call 20.
 
 | rule | fires when |
 |---|---|
-| R, the row test | a check stands in the loop and its sides have forms, so the first and the last round tell the rest |
+| R, the row test | a check with `<`, `>`, `<=` or `>=` stands in the loop and its sides have forms, so the first and the last round tell the rest |
 | B, a value of the counter | the value reads no memory, only fixed names and the counter of a range inside a range, weight 12 or more |
 | C, a value of a masked index | the rest is fixed, no store of the loop meets a load of the value, weight 12 or more, and the loop shows the index already |
 
@@ -63,7 +63,7 @@ The words of `tests/loop_rules/decisions.tsv`: `marked_function`, `early_exit`, 
 | `no_outer_loop` | rule B needs a loop around the loop |
 | `end_moves` | the end of the range is not shown to be fixed |
 | `type_not_known` | an operand has a type that the table cannot tell |
-| `no_known_range` | an address, or a side of a check, has no form |
+| `no_known_range` | an address, or a side of a check, has no form, or a check compares with `==` or `!=`: the ends of a range say nothing about those |
 | `key_not_shown` | no load of the loop shows the index of the value |
 | `no_check`, `no_value` | the loop has none |
 
