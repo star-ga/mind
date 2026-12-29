@@ -16,7 +16,8 @@ use crate::diagnostics::{
     only_warns,
 };
 use crate::doc::render_type;
-use crate::type_checker::{TYPE_ERR_CODE, diag_from_span};
+use crate::type_checker::nerve_walk::any;
+use crate::type_checker::{IntraSigGuard, TYPE_ERR_CODE, diag_from_span, intra_fn_sig};
 
 /// Report each constant of `items` whose value does not fit its written type, and judge the
 /// reports that wait for all functions of the file.
@@ -31,6 +32,14 @@ pub(crate) fn check_stored_consts(
 }
 
 fn consts(items: &[Node], src: &str, file: Option<&str>, errs: &mut Vec<Diagnostic>) {
+    // A function of the file stands before one of std with its name, also without `pub`.
+    let of_file = items.iter().filter_map(|item| match item {
+        Node::FnDef(fd, _) => Some((fd.name.clone(), intra_fn_sig(fd))),
+        _ => None,
+    });
+    let calls = |node: &Node| matches!(node, Node::Call { .. });
+    let called = (items.iter()).any(|item| matches!(item, Node::Const { .. }) && any(item, &calls));
+    let _of_file = called.then(|| IntraSigGuard::install(of_file.collect()));
     let mut fields = None;
     for item in items {
         match item {
