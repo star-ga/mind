@@ -323,7 +323,7 @@ pub(super) fn check_ir(ir: &IRModule, functions: &Functions, callees: Callees) -
                 };
                 let mut env = Values::new();
                 for ((_, id), ty) in params.iter().zip(&sig.params) {
-                    put(&mut env, *id, *ty)?;
+                    put(&mut env, *id, word(*ty))?;
                 }
                 let mut walk = Ir {
                     callees,
