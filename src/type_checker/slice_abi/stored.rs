@@ -256,7 +256,8 @@ impl Stores<'_> {
             Node::Return { value, .. } => {
                 if let Some(value) = value {
                     let result = self.result.clone().map(Ty::Is);
-                    self.store(value, result, "the result");
+                    let found = self.store(value, result, "the result");
+                    self.given_status(value, &found);
                 }
                 return Ty::Never;
             }

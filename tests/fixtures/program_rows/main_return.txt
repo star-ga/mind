@@ -1,0 +1,47 @@
+# A `return` with a value in a `main` without a result type: the value is the status, as before, and a warning
+# names the result type to write. `return;` and `return 0;` have no message.
+# One section is one program, read by tests/program_rows_run.rs.
+
+=== five | once value_change | this value is the status of the program: write `fn main() -> i64`; release 0.11 refuses it
+fn main() { return 5; }
+
+=== the_status_stays | ends 5 | 1
+fn main() { print(1); return 5; }
+
+=== early | once value_change | write `fn main() -> i64`
+fn main() { let n = 3; if n > 2 { return n; } print(1); }
+
+=== two_ways | once value_change | write `fn main() -> i64`
+fn main() { let c = 1; return if c > 0 { 5 } else { 6 }; }
+
+=== call | once value_change | write `fn main() -> i64`
+fn g() -> i64 { return 4; }
+fn main() { return g(); }
+
+=== truth | once value_change | write `fn main() -> i64`
+fn main() { return true; }
+
+=== unit_type | once value_change | write `fn main() -> i64`
+fn main() -> () { return 5; }
+
+=== float | once value_change | write `fn main() -> i64` and `(..) as i64` here
+fn main() { return 2.5; }
+
+=== text | once value_change | write `fn main() -> i64` and a number here
+fn main() { return "ab"; }
+
+=== empty | silent value_change
+fn main() { print(1); return; }
+
+=== zero | silent value_change
+fn main() { print(1); if 1 > 2 { return (0); } return 0; }
+
+=== no_value | silent value_change
+fn g() { print(1); }
+fn main() { return g(); }
+
+=== the_result_type | silent value_change
+fn main() -> i64 { return 5; }
+
+=== another_function | silent value_change
+fn main() { fn h(x: i64) -> i64 { return x + 1; } print(h(3)); }

@@ -29,7 +29,9 @@ field	1	0	struct P { x: i64 }\nfn main() { let p = P { x: 6 }; p.x }\n
 push	0	0	fn main() { let mut v: array<i64> = [1]; v.push(4) }\n
 store	0	0	fn main() { let mut a = 4; a = 5 }\n
 loop	0	0	fn main() { let mut a = 4; while a > 0 { a = a - 1; } }\n
-return	0	5	fn main() { return 5; }\n
+return	1	5	fn main() { return 5; }\n
+return_zero	0	0	fn main() { return 0; }\n
+return_alone	0	0	fn main() { print(1); return; }\n
 written_unit	1	0	fn main() -> unit { 5 }\n
 alias_of_unit	1	0	type U = ();\nfn main() -> U { 5 }\n
 alias_of_a_number	0	5	type N = i64;\nfn main() -> N { 5 }\n

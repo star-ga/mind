@@ -3,17 +3,21 @@
 // Part of the MIND project (Machine Intelligence Native Design).
 
 //! A `main` without a result type ends with the status 0. Where a way through its body ends in a
-//! number or a `bool`, that value is lost, and the warning `value_change` stands at it.
+//! number or a `bool`, that value is lost, and the warning `value_change` stands at it. The value of a
+//! `return` is the status in 0.10, and release 0.11 refuses it: it has that warning too.
 //
 // Rust today; the MIND replacement is the type pass of the self-hosted checker.
 
 use std::collections::BTreeMap;
 
 use super::super::provenance::{TailYield, tail_yield};
+use super::addresses::known;
+use super::kinds::kind_of;
 use super::types::{Ty, is_float, is_handle};
 use super::{Stores, canonical, check_stored};
 use crate::ast::{FnDefData, Literal, Module, Node, Span, TypeAnn, ends_in_semicolon};
 use crate::diagnostics::{LOST_STATUS, VALUE_CHANGE_CODE};
+use crate::type_checker::nerve_walk;
 use crate::type_checker::{enum_variants_of, scalar_class_of_ann, split_enum_variant_path};
 
 /// Where the ways through a function end in an expression with no `;` behind it.
@@ -21,6 +25,8 @@ use crate::type_checker::{enum_variants_of, scalar_class_of_ann, split_enum_vari
 pub(super) struct Ends {
     /// Of the `main` without a result type.
     now: Vec<Span>,
+    /// The value of each `return` of that `main`.
+    returned: Vec<Span>,
     /// The functions without a written result that such an end calls, by their name.
     unwritten: BTreeMap<String, (FnDefData, Vec<Span>)>,
 }
@@ -37,6 +43,9 @@ pub(super) fn ends(module: &Module) -> Ends {
     let Some((main, at)) = function("main").filter(|(def, _)| gives_nothing(def)) else {
         return found;
     };
+    for stmt in &main.body {
+        returned(stmt, &mut found.returned);
+    }
     let mut braces = module.spelling.semicolon_braces.clone();
     braces.sort_unstable_by_key(|brace| brace.end());
     let spans = |last: &[&Node]| last.iter().map(|node| node.span()).collect();
@@ -63,6 +72,26 @@ fn last_of<'a>(def: &'a FnDefData, at: Span, braces: &[Span]) -> Vec<&'a Node> {
     let mut found = Vec::new();
     way(&def.body, at, braces, &mut found);
     found
+}
+
+/// Add the value of each `return` of the function around `node` to `found`. A written 0 is the
+/// status of a `main` without a result type, so it is none.
+fn returned(node: &Node, found: &mut Vec<Span>) {
+    match node {
+        Node::FnDef(..) | Node::Closure(..) => return,
+        Node::Return {
+            value: Some(value), ..
+        } if !is_zero(value) => found.push(value.span()),
+        _ => {}
+    }
+    nerve_walk::for_each_child(node, &mut |child| returned(child, found));
+}
+
+fn is_zero(node: &Node) -> bool {
+    match node {
+        Node::Paren(inner, _) => is_zero(inner),
+        node => matches!(node, Node::Lit(Literal::Int(0), _)),
+    }
 }
 
 /// Has `def` no result type, or the one of no value?
@@ -93,7 +122,7 @@ fn way<'a>(stmts: &'a [Node], form: Span, braces: &[Span], found: &mut Vec<&'a N
             }
         }
         // A written 0 is the status itself, so nothing is lost.
-        TailYield::Itself if matches!(last, Node::Lit(Literal::Int(0), _)) => {}
+        TailYield::Itself if is_zero(last) => {}
         TailYield::Itself => found.push(last),
         TailYield::Nothing => {}
     }
@@ -106,6 +135,38 @@ impl Stores<'_> {
         if !self.captured.ends.now.contains(&at) {
             return;
         }
+        let Some(cast) = self.status_cast(node, found) else {
+            return;
+        };
+        let message = format!(
+            "{LOST_STATUS} and this value is lost: write `fn main() -> i64`{cast} for this status, or `;` \
+             behind the value"
+        );
+        self.report(message, at, VALUE_CHANGE_CODE);
+    }
+
+    /// Warn where `value`, of the type `found`, is the one of a `return` in such a `main`.
+    pub(super) fn given_status(&mut self, value: &Node, found: &Ty) {
+        let at = value.span();
+        if !self.captured.ends.returned.contains(&at) {
+            return;
+        }
+        let address = known(found).is_some_and(|ty| kind_of(ty, self.fields).is_some());
+        let form = match self.status_cast(value, found) {
+            Some(cast) => cast,
+            None if address => " and a number here",
+            None => return,
+        };
+        let message = format!(
+            "`fn main` has no result type, and this value is the status of the program: write \
+             `fn main() -> i64`{form}; release 0.11 refuses it"
+        );
+        self.report(message, at, VALUE_CHANGE_CODE);
+    }
+
+    /// What a program writes at `node`, a number of the type `found`, to give it as the status, which
+    /// is a whole number; `None` where it is no number.
+    fn status_cast(&mut self, node: &Node, found: &Ty) -> Option<&'static str> {
         let float = match found {
             Ty::Int | Ty::High => false,
             Ty::Float => true,
@@ -113,15 +174,9 @@ impl Stores<'_> {
             // A variant with a value is an address.
             found if self.is_plain_enum(node, found) => false,
             _ if self.calls_a_number(node) => false,
-            _ => return,
+            _ => return None,
         };
-        // The status is a whole number.
-        let cast = if float { " and `(..) as i64` here" } else { "" };
-        let message = format!(
-            "{LOST_STATUS} and this value is lost: write `fn main() -> i64`{cast} for this status, or `;` \
-             behind the value"
-        );
-        self.report(message, at, VALUE_CHANGE_CODE);
+        Some(if float { " and `(..) as i64` here" } else { "" })
     }
 
     /// Is `node`, a value of the type `found`, one of an enum without values, of this file or of

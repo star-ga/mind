@@ -1184,6 +1184,9 @@ A number or a `bool` that ends the body of a `main` without a result type, or a 
 of an `if`, a `match` or a block at its end, is lost: it has the warning
 `value_change`. Write `fn main() -> i64` for this status, or `;` behind the value.
 A written `0` there is the status itself and has no warning.
+The value of a `return` in such a `main` is the status in this release, so `fn main() { return 5; }`
+ends with 5. It has the warning `value_change`, and release 0.11 refuses it: write
+`fn main() -> i64`. `return;` and `return 0;` have no warning.
 `main` has no parameter, or the two that the system fills (below). `E2001` refuses
 each other list of parameters where the body reads one of them. Where nobody reads
 them it is a warning, and release 0.11 refuses it.
