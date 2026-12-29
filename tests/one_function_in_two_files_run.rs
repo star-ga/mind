@@ -17,6 +17,16 @@ use module_rows::*;
 
 const MAIN: &str = "app/src/main.mind";
 const BUILD: &[&str] = &["build", "--backend", "mlir", "--no-cache", "--out", "t"];
+const OBJECT: &[&str] = &[
+    "build",
+    "--backend",
+    "mlir",
+    "--no-cache",
+    "--emit",
+    "object",
+    "--out",
+    "t",
+];
 
 fn list(files: &[&str]) -> String {
     let files: Vec<String> = files.iter().map(|file| format!("\"src/{file}\"")).collect();
@@ -28,7 +38,7 @@ fn list(files: &[&str]) -> String {
 }
 
 /// The build of `main` and `second`, a file with this name, both in the list.
-fn built(second: &str, main: &str, text: &str) -> (Option<i32>, String) {
+fn built(args: &[&str], second: &str, main: &str, text: &str) -> (Option<i32>, String) {
     let (path, list) = (format!("app/src/{second}"), list(&["main.mind", second]));
     let files = [
         (MAIN, main),
@@ -36,7 +46,7 @@ fn built(second: &str, main: &str, text: &str) -> (Option<i32>, String) {
         ("app/Mind.toml", &list),
     ];
     let td = made(&files, &[]);
-    let out = mindc(td.path(), "app", BUILD);
+    let out = mindc(td.path(), "app", args);
     if !out.status.success() {
         assert!(!td.path().join("app/t").exists(), "{}", log(&out));
         return (None, log(&out));
@@ -49,8 +59,12 @@ const OWN: &str = "pub fn h() -> i64 {\n    return 5;\n}\nfn main() -> i64 {\n  
 
 #[test]
 fn a_function_that_two_files_give_out_is_named_with_both() {
-    for second in ["lib.mind", "mod.mind", "other.mind"] {
-        let (status, said) = built(second, OWN, "pub fn h() -> i64 {\n    return 9;\n}\n");
+    let all = ["lib.mind", "mod.mind", "other.mind"].map(|second| (BUILD, second));
+    for (args, second) in all
+        .into_iter()
+        .chain([(OBJECT, "lib.mind"), (OBJECT, "other.mind")])
+    {
+        let (status, said) = built(args, second, OWN, "pub fn h() -> i64 {\n    return 9;\n}\n");
         assert_eq!(status, None, "{second}\n{said}");
         let file = format!("src/{second}`");
         for needle in ["the function `h`", "src/main.mind`", &file, "another name"] {
@@ -64,9 +78,19 @@ fn a_function_that_two_files_give_out_is_named_with_both() {
 fn two_files_with_other_functions_link() {
     for second in ["lib.mind", "other.mind"] {
         let own = OWN.replace("pub fn", "fn");
-        let (status, said) = built(second, &own, "pub fn h() -> i64 {\n    return 9;\n}\n");
+        let (status, said) = built(
+            BUILD,
+            second,
+            &own,
+            "pub fn h() -> i64 {\n    return 9;\n}\n",
+        );
         assert_eq!(status, Some(5), "{second}\n{said}");
-        let (status, said) = built(second, OWN, "pub fn k() -> i64 {\n    return 9;\n}\n");
+        let (status, said) = built(
+            BUILD,
+            second,
+            OWN,
+            "pub fn k() -> i64 {\n    return 9;\n}\n",
+        );
         assert_eq!(status, Some(5), "{second}\n{said}");
     }
 }

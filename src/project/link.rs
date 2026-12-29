@@ -444,11 +444,9 @@ fn link_relocatable(ctx: &LinkCtx) -> Result<()> {
         .output()
         .map_err(|e| anyhow!("spawn `{}` for the relocatable object link: {e}", ctx.cc))?;
     if !out.status.success() {
-        return Err(anyhow!(
-            "relocatable object link failed ({} -r): {}",
-            ctx.cc,
-            String::from_utf8_lossy(&out.stderr).trim()
-        ));
+        let (cc, said) = (ctx.cc, String::from_utf8_lossy(&out.stderr));
+        let plain = format!("relocatable object link failed ({cc} -r): {}", said.trim());
+        return Err(anyhow!(twice::text(&said).unwrap_or(plain)));
     }
     Ok(())
 }
