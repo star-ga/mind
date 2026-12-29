@@ -217,6 +217,10 @@ pub(super) const NATIVE_RECORDS_MARK: &[u8] = b"\x48\xb8nbrecs01";
 /// (`LaneSeed::with_sums`).
 pub(super) const NATIVE_SUMS_MARK: &[u8] = b"\x48\xb8nbsums01";
 
+/// Compatibility marker for a function that can end without a value (`nb_open_end.mind`), spelling
+/// `nbopen01`. Without it such a function keeps `lane.type.mismatch` (`admission::open_ends`).
+pub(super) const OPEN_ENDS_MARK: &[u8] = b"\x48\xb8nbopen01";
+
 /// Compatibility marker for the names of a program beside those of std: `nb_own_names.mind`'s
 /// `nb_cap_own_names_v1` compiles to `movabs rax, imm64` spelling `nbowns01`. Without it a program
 /// that defines a function of std keeps `closure.std_symbol_collision` (`own_names`).
@@ -253,6 +257,10 @@ pub(super) fn compiler_lowers_sums(bounded: bool) -> bool {
     compiler_has_mark(bounded, NATIVE_SUMS_MARK)
 }
 
+pub(super) fn compiler_closes_ends(bounded: bool) -> bool {
+    compiler_has_mark(bounded, OPEN_ENDS_MARK)
+}
+
 pub(super) fn compiler_keeps_own_names(bounded: bool) -> bool {
     compiler_has_mark(bounded, OWN_NAMES_MARK)
 }
@@ -277,7 +285,7 @@ fn has_mark(bytes: &[u8], mark: &[u8]) -> bool {
 }
 
 /// Every compatibility mark, in the bit order of [`marks_in`].
-const MARKS: [&[u8]; 10] = [
+const MARKS: [&[u8]; 11] = [
     SCOPED_BINDINGS_MARK,
     NATIVE_LANE_V1_MARK,
     EXTERN_FIXED_MARK,
@@ -288,13 +296,14 @@ const MARKS: [&[u8]; 10] = [
     NATIVE_RECORDS_MARK,
     OPT_NOTE_MARK,
     NATIVE_SUMS_MARK,
+    OPEN_ENDS_MARK,
 ];
 
 /// What every mark starts with: `movabs rax, imm64` and the `nb` of its name.
 const MARK_PREFIX: &[u8; 4] = b"\x48\xb8nb";
 
 /// Bit `i` is set when `bytes` carries `MARKS[i]`. One pass finds them all: a
-/// build asks for ten marks, and one scan of the 3.4 MB seed per mark cost
+/// build asks for eleven marks, and one scan of the 3.4 MB seed per mark cost
 /// 10 ms.
 fn marks_in(bytes: &[u8]) -> u16 {
     let (mut found, mut at) = (0, 0);
@@ -324,7 +333,7 @@ enum Seed {
 
 /// `(marks, [(size, marks) of the default seed, of the bounded seed])`, as
 /// `build.rs` scanned the seeds it verified.
-const BUILT_SEED_MARKS: ([&[u8]; 10], [(usize, u16); 2]) =
+const BUILT_SEED_MARKS: ([&[u8]; 11], [(usize, u16); 2]) =
     include!(concat!(env!("OUT_DIR"), "/native_seed_marks.rs"));
 
 /// The marks of an embedded seed: the ones `build.rs` found, while its mark list

@@ -695,6 +695,9 @@ fn admit_merged_program(
         let mut ast = ast;
         crate::eval::struct_patterns::desugar(&mut ast);
         admission::tuple_lets::write_out(&mut ast);
+        if seed::compiler_closes_ends(bounded) {
+            admission::open_ends::write_out(&mut ast);
+        }
         ast
     };
     let lane_error = |r: crate::ir::native_lane_profile::LaneProfileRejection| {

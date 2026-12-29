@@ -63,7 +63,7 @@ const TOOL_IMAGES: &str = "tools/mind";
 
 /// The compatibility marks `seed.rs` reads, in its `MARKS` bit order. `seed.rs`
 /// compares this list (written to OUT_DIR) with its own and rescans on a difference.
-const SEED_MARKS: [&[u8]; 10] = [
+const SEED_MARKS: [&[u8]; 11] = [
     b"\x48\xb8nbscope1",
     b"\x48\xb8nblane02",
     b"\x48\xb8nbextc01",
@@ -74,6 +74,7 @@ const SEED_MARKS: [&[u8]; 10] = [
     b"\x48\xb8nbrecs01",
     b"\x48\xb8nboptnt1",
     b"\x48\xb8nbsums01",
+    b"\x48\xb8nbopen01",
 ];
 
 /// Bit `i` is set when `bytes` carries `SEED_MARKS[i]` (`seed.rs`'s `marks_in`).
