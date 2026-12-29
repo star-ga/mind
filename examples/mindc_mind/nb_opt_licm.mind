@@ -37,6 +37,7 @@
 import nb_opt_level;
 import nb_opt_licm_facts;
 import nb_opt_licm_check;
+import nb_opt_hoist_loops;
 
 // The sweep record of one While:
 // [buf, fn facts, While facts, condition facts, stmts, marks, per-stmt facts, fn body lo]
@@ -363,13 +364,18 @@ pub fn nbl_block(buf: i64, fnf: i64, fblo: i64, blk: i64, d: i64) -> i64 {
 }
 
 // The body the native lowering compiles for fn node: the declared body, or
-// under OptLevel::Full the LICM-rewritten one once nblc_verdict accepts it.
+// under OptLevel::Full the one with the lets (here) and then the fixed parts of
+// expressions (nb_opt_hoist.mind) in front of the loops, each proven by its check.
 // Off: one flag test, nothing allocated, nothing written.
 pub fn nbl_fn_body(buf: i64, node: i64, flags: i64) -> i64 {
-    let body: i64 = nbl_f(node, 5);
     if (flags & nbo_flag_full()) * (nbo_pass_mask() & 1) == 0 {
-        return body;
+        return nbl_f(node, 5);
     }
+    nbh_fn_body(buf, node, nbl_let_body(buf, node))
+}
+
+pub fn nbl_let_body(buf: i64, node: i64) -> i64 {
+    let body: i64 = nbl_f(node, 5);
     if body == 0 {
         return body;
     }

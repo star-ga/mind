@@ -1,0 +1,227 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The programs of tests/loop_rules against its decisions.tsv, and every rule that fires in any
+// of them against the list of this folder.
+//
+// Sections: `=== right/NAME` and `=== in_place/NAME` hold a program, `=== decisions` the table,
+// `=== changed` its rows that a later ruling changed, `=== fires` the list. A program that calls its own small functions in the loop has a second
+// form with their bodies in place. That form answers for the table.
+
+import std.string;
+import nb_loop_say;
+import table_program;
+import table_text;
+
+// The section `=== PREFIX + [name, name + len)`, or n.
+fn section(a: i64, n: i64, prefix: String, name: i64, len: i64) -> i64 {
+    let mut at: i64 = next_line(a, 0, n, "=== ");
+    while at < n {
+        let end: i64 = line_end(a, at, n);
+        if end - at == 4 + prefix.len + len && starts(a, at + 4, n, prefix) == 1 {
+            if same_bytes(a + at + 4 + prefix.len, name, len) == 1 {
+                return at;
+            }
+        }
+        at = next_line(a, at + 1, n, "=== ");
+    }
+    n
+}
+fn section_end(a: i64, at: i64, n: i64) -> i64 {
+    next_line(a, at + 1, n, "=== ")
+}
+
+// The cell number k of the line [at, end): [first byte, end].
+fn cell(a: i64, at: i64, end: i64, k: i64) -> i64 {
+    let c: i64 = __mind_alloc(16);
+    let mut i: i64 = at;
+    let mut left: i64 = k;
+    while left > 0 && i < end {
+        if __mind_load_i8(a + i) == 9 {
+            left = left - 1;
+        }
+        i = i + 1;
+    }
+    let mut e: i64 = i;
+    while e < end && __mind_load_i8(a + e) != 9 {
+        e = e + 1;
+    }
+    __mind_store_i64(c, i);
+    __mind_store_i64(c + 8, e);
+    c
+}
+fn cell_is(a: i64, c: i64, s: String) -> i64 {
+    if __mind_load_i64(c + 8) - __mind_load_i64(c) != s.len {
+        return 0;
+    }
+    same_bytes(a + __mind_load_i64(c), s.addr, s.len)
+}
+fn cell_has(a: i64, c: i64, s: String) -> i64 {
+    let mut i: i64 = __mind_load_i64(c);
+    while i < __mind_load_i64(c + 8) {
+        if starts(a, i, __mind_load_i64(c + 8), s) == 1 {
+            return 1;
+        }
+        i = i + 1;
+    }
+    0
+}
+
+// Is there a line of the decisions o for the rule that fires, or that names the first word of
+// the cell `why`?
+fn fires(o: i64, rule: i64) -> i64 {
+    has_line(o, rule, 0, 0)
+}
+fn has_line(o: i64, rule: i64, why: i64, len: i64) -> i64 {
+    let a: i64 = __mind_load_i64(o);
+    let n: i64 = __mind_load_i64(o + 8);
+    let mut at: i64 = 0;
+    while at < n {
+        let end: i64 = line_end(a, at, n);
+        let r: i64 = cell(a, at, end, 2);
+        if __mind_load_i8(a + __mind_load_i64(r)) == rule {
+            let f: i64 = cell(a, at, end, 3);
+            let w: i64 = cell(a, at, end, 4);
+            if len == 0 && cell_is(a, f, "fires") == 1 {
+                return 1;
+            }
+            if len > 0 && __mind_load_i64(w + 8) - __mind_load_i64(w) == len && same_bytes(a + __mind_load_i64(w), why, len) == 1 {
+                return 1;
+            }
+        }
+        at = end + 1;
+    }
+    0
+}
+fn word_length(a: i64, c: i64) -> i64 {
+    let mut i: i64 = __mind_load_i64(c);
+    while i < __mind_load_i64(c + 8) && __mind_load_i8(a + i) != 32 && __mind_load_i8(a + i) != 59 {
+        i = i + 1;
+    }
+    i - __mind_load_i64(c)
+}
+
+// 1 when the decisions o of the program agree with the row [at, end) of the table.
+//   B1, B, C: the rule fires.   B2, B3: a later step, so it does not fire yet.
+//   never: it does not fire and says why. A reason that only the running program knows: it
+//   fires with a test in front of the loop, or it says why.
+fn agrees(a: i64, at: i64, end: i64, o: i64, rule: i64) -> i64 {
+    let step: i64 = cell(a, at, end, 2);
+    let why: i64 = cell(a, at, end, 3);
+    let hit: i64 = fires(o, rule);
+    if cell_is(a, step, "never") == 0 {
+        if cell_is(a, step, "B2") == 1 || cell_is(a, step, "B3") == 1 {
+            return 1 - hit;
+        }
+        return hit;
+    }
+    let says: i64 = has_line(o, rule, a + __mind_load_i64(why), word_length(a, why));
+    if cell_has(a, why, "(at run time)") == 1 {
+        return hit | says;
+    }
+    says * (1 - hit)
+}
+
+// Checks each row of rule B or C. Returns [rows, failed]. The names of the failed go to o.
+pub fn check_table(o: i64, a: i64, n: i64) -> i64 {
+    let out: i64 = __mind_alloc(16);
+    let table: i64 = section(a, n, "decisions", a, 0);
+    let last: i64 = section_end(a, table, n);
+    let mut rows: i64 = 0;
+    let mut failed: i64 = 0;
+    let mut at: i64 = line_end(a, line_end(a, table, last) + 1, last) + 1;
+    while at < last {
+        let end: i64 = line_end(a, at, last);
+        let name: i64 = cell(a, at, end, 0);
+        let rule: i64 = __mind_load_i8(a + __mind_load_i64(cell(a, at, end, 1)));
+        if end > at && (rule == 66 || rule == 67) {
+            let len: i64 = __mind_load_i64(name + 8) - __mind_load_i64(name);
+            let mut p: i64 = section(a, n, "in_place/", a + __mind_load_i64(name), len);
+            if p == n {
+                p = section(a, n, "right/", a + __mind_load_i64(name), len);
+            }
+            rows = rows + 1;
+            let row: i64 = changed_row(a, n, a + __mind_load_i64(name), len, at);
+            let mut good: i64 = 0;
+            if p < n {
+                good = agrees(a, row, line_end(a, row, n), decisions_of(a, p, n), rule);
+            }
+            if good == 0 {
+                failed = failed + 1;
+                nly_text(o, "table: ");
+                put_raw(o, a + at, end + 1 - at)
+            }
+        }
+        at = end + 1;
+    }
+    __mind_store_i64(out, rows);
+    __mind_store_i64(out + 8, failed);
+    out
+}
+// The row of the section `changed` for the program, or `at`: a later ruling changed that row.
+fn changed_row(a: i64, n: i64, name: i64, len: i64, at: i64) -> i64 {
+    let from: i64 = section(a, n, "changed", a, 0);
+    let last: i64 = section_end(a, from, n);
+    let mut i: i64 = line_end(a, from, last) + 1;
+    while i < last {
+        let end: i64 = line_end(a, i, last);
+        if cell_length(a, i, end) == len && same_bytes(a + i, name, len) == 1 {
+            return i;
+        }
+        i = end + 1;
+    }
+    at
+}
+fn cell_length(a: i64, at: i64, end: i64) -> i64 {
+    let c: i64 = cell(a, at, end, 0);
+    __mind_load_i64(c + 8) - __mind_load_i64(c)
+}
+fn decisions_of(a: i64, p: i64, n: i64) -> i64 {
+    let from: i64 = line_end(a, p, n) + 1;
+    let len: i64 = section_end(a, p, n) - from;
+    let o: i64 = nly_new();
+    say_program(o, padded(a + from, len), len, say_decisions());
+    o
+}
+
+// Every line that fires, in the order of the programs, with the name of the program in front.
+pub fn all_fires(a: i64, n: i64) -> i64 {
+    let o: i64 = nly_new();
+    let mut at: i64 = next_line(a, 0, n, "=== ");
+    while at < n {
+        let end: i64 = line_end(a, at, n);
+        if starts(a, at + 4, n, "right/") == 1 || starts(a, at + 4, n, "in_place/") == 1 {
+            put_fires(o, a + at + 4, end - at - 4, decisions_of(a, at, n))
+        }
+        at = section_end(a, at, n);
+    }
+    o
+}
+fn put_fires(o: i64, name: i64, len: i64, d: i64) -> i64 {
+    let a: i64 = __mind_load_i64(d);
+    let n: i64 = __mind_load_i64(d + 8);
+    let mut at: i64 = 0;
+    while at < n {
+        let end: i64 = line_end(a, at, n);
+        if cell_is(a, cell(a, at, end, 3), "fires") == 1 {
+            put_raw(o, name, len);
+            nly_byte(o, 9);
+            put_raw(o, a + at, end + 1 - at)
+        }
+        at = end + 1;
+    }
+    0
+}
+// 1 when the list of the folder is exactly that.
+pub fn check_fires(o: i64, a: i64, n: i64) -> i64 {
+    let at: i64 = section(a, n, "fires", a, 0);
+    let from: i64 = line_end(a, at, n) + 1;
+    let got: i64 = all_fires(a, n);
+    if text_is(got, a + from, section_end(a, at, n) - from) == 1 {
+        return 1;
+    }
+    nly_text(o, "fires: another list\n");
+    put_raw(o, __mind_load_i64(got), __mind_load_i64(got + 8));
+    0
+}

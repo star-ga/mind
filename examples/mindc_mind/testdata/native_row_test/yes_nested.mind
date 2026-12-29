@@ -1,0 +1,31 @@
+// args: 0
+// The loop stands in two loops and in an `if`, with values that the hoist takes out of both.
+fn run(at: i64, size: i64, w: i64, h: i64, d: i64) -> i64 {
+    let mut n = 0;
+    for z in 0..d {
+        for x in 0..w {
+            if (x + z) % 2 == 0 {
+                for y in 0..h {
+                    let row = w * 3 + d; let off = z * 7 + x * 3;
+                    let o = y * row + off;
+                    if o < 0 || o + 3 > size { __mind_sys_exit_group(41); }
+                    __mind_store_i8(at + o, y + z); n = n + o;
+                }
+            } else { n = n + 1; }
+        }
+    }
+    return n;
+}
+fn sum(at: i64, n: i64) -> i64 {
+    let mut s = 1469598103934665603;
+    for i in 0..n { s = (s ^ (__mind_load_i8(at + i) & 255)) * 1099511628211; }
+    return s;
+}
+fn main() -> i64 {
+    let size = 20 * (30 * 3 + 4) + 200; let at = __mind_alloc(size);
+    for i in 0..size { __mind_store_i8(at + i, 0); }
+    print(run(at, size, 30, 20, 4), " ", sum(at, size), "\n");
+    print(run(at, 19 * (30 * 3 + 4) + 3 * 7 + 29 * 3 + 3, 30, 20, 4), " ", sum(at, size), "\n");
+    print(run(at, 19 * (30 * 3 + 4) + 3 * 7 + 29 * 3 + 2, 30, 20, 4), " ", sum(at, size), "\n");
+    return 0;
+}

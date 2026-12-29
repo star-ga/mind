@@ -24,6 +24,14 @@
 # licm_load_hoist: the loop-invariant planner takes a call (kind 4) as Pure, so it moves the load of a
 # cell that a store in the loop changes; the verdict function must refuse that hoist with its key.
 # It also refuses the Full group and extern rows, whose loops call, with the same key: those rows are listed too.
+# hoist_written: the hoist takes a name that the loop writes for a fixed one. hoist_any_divisor: it moves a
+# remainder by a name, which can stop. The check of the hoist refuses both. hoist_blind_check: on top of
+# hoist_written that check does not look for writes; no checker refuses, and the row does not end.
+# call_order, call_argument, call_arms, call_drop: a call put in place with a load in front of it left where it stands,
+# with argument 0 for each parameter, with the arms of an early return changed, and with an unread value that can stop
+# dropped: the check runs both trees and must refuse (opt.inline.order). call_unchecked: the changed arms with a check
+# that never refuses; the value row must catch it. call_types: the declared body is not lowered first, so an argument
+# of a wrong type is admitted with its call.
 [
     {"id": "k87_admit", "file": "nb_opt_lsra.mind", "family": "nopt_full",
      "old": "pub fn nbr_call_class(kind: i64, hit: i64, retf: i64) -> i64 {\n    if kind >= 60 {\n",
@@ -74,4 +82,39 @@
      "new": "pub fn nbl_pure(e: i64) -> i64 {\n    if e == 0 {\n        return 0;\n    }\n    let k: i64 = nbl_f(e, 0);\n    if k == 4 {\n        return 1;\n    }\n",
      "red": ["licm_neg_full", "group_k87_full", "group_k88_full", "group_k89_full", "extern_call_full"],
      "stderr": "opt.licm.illegal_hoist", "green": ["licm_ctl_full", "licm_neg_off"]},
+    {"id": "hoist_written", "file": "nb_opt_hoist.mind", "family": "hoist",
+     "old": "    if nbl_acc_has(buf, nbh_g(cx, 7), 3, nbl_f(leaf, 1), nbl_f(leaf, 2)) == 1 {\n",
+     "new": "    if nbl_acc_has(buf, nbh_g(cx, 7), 2, nbl_f(leaf, 1), nbl_f(leaf, 2)) == 1 {\n",
+     "red": ["hoist_keeps_full", "hoist_edges_full"], "stderr": "opt.hoist.unproven", "green": ["hoist_keeps_off", "hoist_args_off"]},
+    {"id": "hoist_any_divisor", "file": "nb_opt_hoist_facts.mind", "family": "hoist",
+     "old": "    if op == 16 {\n        return nbh_above_0(buf, nbl_f(e, 4));\n    }\n", "new": "    if op == 16 {\n        return 1;\n    }\n",
+     "red": ["hoist_keeps_full"], "stderr": "opt.hoist.unproven", "green": ["hoist_args_full", "hoist_edges_full"]},
+    {"id": "hoist_blind_check", "with": "hoist_written", "file": "nb_opt_hoist_check.mind", "family": "hoist",
+     "old": "        let in_loop: i64 = nblc_scan(buf, w, 1, lo, hi) + nblc_scan(buf, w, 2, lo, hi);\n",
+     "new": "        let in_loop: i64 = nblc_scan(buf, w, 2, lo, hi);\n",
+     "red": ["hoist_keeps_full"], "value": "direct: timeout", "green": ["hoist_keeps_off", "hoist_args_off"]},
+    {"id": "call_order", "file": "nb_opt_call_rw.mind", "family": "calls",
+     "old": "    if i < last {\n",
+     "new": "    if i < 0 {\n",
+     "red": ["calls_order_full"], "stderr": "opt.inline.order", "green": ["calls_order_off", "calls_f64_full", "calls_early_full"]},
+    {"id": "call_argument", "file": "nb_opt_call_val.mind", "family": "calls",
+     "old": "    let a: i64 = __mind_load_i64(args + i * 8);\n",
+     "new": "    let a: i64 = __mind_load_i64(args);\n",
+     "red": ["calls_order_full", "calls_names_full", "calls_stop_full"], "stderr": "opt.inline.order", "green": ["calls_order_off", "calls_kept_full"]},
+    {"id": "call_arms", "file": "nb_opt_call_rw.mind", "family": "calls",
+     "old": "nbl_with(nbl_with(nbl_with(s, 3, c), 4, a), 5, b);\n",
+     "new": "nbl_with(nbl_with(nbl_with(s, 3, c), 4, b), 5, a);\n",
+     "red": ["calls_early_full"], "stderr": "opt.inline.order", "green": ["calls_early_off", "calls_stop_full"]},
+    {"id": "call_drop", "file": "nb_opt_call_rw.mind", "family": "calls",
+     "old": "    if nbj_still(r) == 1 {\n",
+     "new": "    if r != 0 {\n",
+     "red": ["calls_drop_full"], "stderr": "opt.inline.order", "green": ["calls_drop_off", "calls_f64_full"]},
+    {"id": "call_unchecked", "with": "call_arms", "file": "nb_opt_call_rw.mind", "family": "calls",
+     "old": "    if nbiv_same(buf, node, nb, ordered, n_fns) == 0 {\n",
+     "new": "    if nbiv_same(buf, node, nb, ordered, n_fns) == 2 {\n",
+     "red": ["calls_early_full"], "value": "direct: exit=", "green": ["calls_early_off", "calls_stop_full"]},
+    {"id": "call_types", "file": "nb_opt_inline_rw.mind", "family": "calls",
+     "old": "    nbi_fn_body(buf, node, flags, ordered, n_fns) != nbl_f(node, 5)\n",
+     "new": "    0\n",
+     "red": ["calls_refused_arg_full", "calls_refused_leaf_full"], "green": ["calls_refused_arg_off", "calls_order_full"]},
 ]

@@ -1,0 +1,293 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The loop table of one function, part 11: nlt_fill walks the body once, in its order, and writes
+// every row.
+//
+// PART RULE: intrinsics and other parts only.
+
+import nb_loop_chain;
+import nb_loop_expr;
+import nb_loop_name;
+import nb_loop_range;
+import nb_loop_rows;
+import nb_loop_scan;
+import nb_loop_value;
+import nb_opt_licm_facts;
+import nb_table;
+
+// The loop table of fn node `node`. fns = the functions of the program (nlt_functions, made once),
+// mark = 1 for a function whose time must not show its data. A function with no loop costs one
+// short walk.
+pub fn nlt_fill(buf: i64, node: i64, fns: i64, mark: i64) -> i64 {
+    let t: i64 = nlt_new(buf, node, fns, mark);
+    let body: i64 = nbl_f(node, 5);
+    if body == 0 {
+        return t;
+    }
+    if nls_has_loop(body) == 0 {
+        return t;
+    }
+    let facts: i64 = nbl_facts(body);
+    let n: i64 = nbl_f(node, 6) / 2;
+    let _s: i64 = nlt_t_put(t, 11, nlt_set_of(buf, facts, n));
+    let _p: i64 = nlw_params(t, nbl_f(node, 4), n);
+    let acc: i64 = nls_new();
+    let _a: i64 = nls_scan(t, body, 1, acc);
+    let strange: i64 = nlt_any(__mind_load_i64(acc), nlt_f_unknown()) | nbl_facts_unknown(facts);
+    let _u: i64 = nlt_t_put(t, 12, strange);
+    let _w: i64 = nlw_block(t, body);
+    t
+}
+
+pub fn nlw_params(t: i64, params: i64, n: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < n {
+        let _p: i64 = nlw_param(t, __mind_load_i64(params + i * 8));
+        i = i + 1;
+    }
+    0
+}
+pub fn nlw_param(t: i64, p: i64) -> i64 {
+    let nm: i64 = nbl_f(p, 3);
+    if nm == 0 {
+        return 0;
+    }
+    let buf: i64 = nlt_t(t, 0);
+    let _s: i64 = nlt_set_add(buf, nlt_t(t, 11), nlt_n_param(), nbl_f(nm, 1), nbl_f(nm, 2));
+    nlt_name_type_put(t, nm, nlw_leaf_type(buf, nbl_f(p, 4), 0))
+}
+// The type that leaf ty writes, `other` when nothing is written. The leaf of a `for` is empty.
+pub fn nlw_leaf_type(buf: i64, ty: i64, other: i64) -> i64 {
+    if ty == 0 {
+        return other;
+    }
+    if nbl_f(ty, 2) <= nbl_f(ty, 1) {
+        return other;
+    }
+    nlt_text_type(buf, nbl_f(ty, 1), nbl_f(ty, 2))
+}
+
+// ---- statements ----
+pub fn nlw_block(t: i64, blk: i64) -> i64 {
+    if blk == 0 {
+        return 0;
+    }
+    let names: i64 = nlt_count(t, 15);
+    let sa: i64 = nbl_f(blk, 3);
+    let mut i: i64 = 0;
+    while i < nbl_f(blk, 6) {
+        let _s: i64 = nlw_stmt(t, sa, i);
+        let _e: i64 = nlw_after(t, __mind_load_i64(sa + i * 8));
+        i = i + 1;
+    }
+    __mind_store_i64(nlt_t(t, 15), names);
+    0
+}
+// Behind a statement that can end the round, not each round comes.
+pub fn nlw_after(t: i64, s: i64) -> i64 {
+    if nlt_t(t, nlt_at_each()) == 0 {
+        return 0;
+    }
+    if nls_leaves(t, s) == 0 {
+        return 0;
+    }
+    nlt_t_put(t, nlt_at_each(), 0)
+}
+
+pub fn nlw_root(t: i64, node: i64) -> i64 {
+    if node == 0 {
+        return 0;
+    }
+    nlu_root(t, nlx_of(t, node, 0))
+}
+
+pub fn nlw_stmt(t: i64, sa: i64, i: i64) -> i64 {
+    let s: i64 = __mind_load_i64(sa + i * 8);
+    let k: i64 = nbl_f(s, 0);
+    if k == 6 {
+        return nlw_let(t, s);
+    }
+    if k == 21 {
+        return nlw_assign(t, s);
+    }
+    if k == 20 {
+        return nlw_while(t, sa, i, s);
+    }
+    if k == 16 {
+        return nlw_if(t, s);
+    }
+    if k == 10 {
+        return nlw_block(t, s);
+    }
+    if k == 8 {
+        return nlw_root(t, nbl_f(s, 3));
+    }
+    if k == 4 {
+        return nlw_call(t, s);
+    }
+    if k == 29 || k == 32 || k == 33 {
+        return nlw_store(t, s, k);
+    }
+    if nls_inside(k) <= 0 {
+        return 0;
+    }
+    nlw_root(t, s)
+}
+
+pub fn nlw_let(t: i64, s: i64) -> i64 {
+    let nm: i64 = nbl_f(s, 3);
+    if nm == 0 {
+        return 0;
+    }
+    let mut r: i64 = 0;
+    if nbl_f(s, 5) == 0 {
+        r = nlx_strange(t);
+    } else {
+        r = nlw_root(t, nbl_f(s, 5));
+    }
+    let ty: i64 = nlw_leaf_type(nlt_t(t, 0), nbl_f(s, 4), nlt_w(r, 6));
+    let _t: i64 = nlt_name_type_put(t, nm, ty);
+    if ty != nlt_w(r, 6) {
+        r = nlw_retyped(t, r, ty);
+    }
+    let e: i64 = nbtb_add(nlt_t(t, 15));
+    __mind_store_i64(e, nbl_f(nm, 1));
+    __mind_store_i64(e + 8, nbl_f(nm, 2));
+    __mind_store_i64(e + 16, r);
+    e
+}
+// The facts of a value that a `let` turns into another type: its form is lost.
+pub fn nlw_retyped(t: i64, r: i64, ty: i64) -> i64 {
+    let c: i64 = nlu_again(t, r);
+    let _y: i64 = nlt_set(c, 6, ty);
+    let _f: i64 = nlt_set(c, 5, 0);
+    let _n: i64 = nlt_set(c, 8, 0);
+    c
+}
+
+pub fn nlw_assign(t: i64, s: i64) -> i64 {
+    let nm: i64 = nbl_f(s, 3);
+    let lp: i64 = nlt_t(t, nlt_at_loop());
+    if nlu_is_counter(t, lp, nm) == 1 {
+        return 0;
+    }
+    let _r: i64 = nlw_root(t, nbl_f(s, 5));
+    if lp < 0 {
+        return 0;
+    }
+    nlc_chain(t, lp, nm, nbl_f(s, 5))
+}
+
+// ---- calls and stores as statements ----
+pub fn nlw_call(t: i64, s: i64) -> i64 {
+    let kind: i64 = nlt_call_kind(t, s);
+    let mut i: i64 = 0;
+    let mut r: i64 = 0;
+    let mut first: i64 = 0;
+    while i < nbl_f(s, 6) {
+        r = nlw_root(t, nlx_arg(s, i));
+        if i == 0 {
+            first = r;
+        }
+        i = i + 1;
+    }
+    if kind < 17 {
+        return 0;
+    }
+    if kind > 24 {
+        return 0;
+    }
+    if nbl_f(s, 6) != 2 {
+        return 0;
+    }
+    nlx_access(t, 1, kind - 16, nlx_arg(s, 0), nlt_w(first, 5), first)
+}
+pub fn nlw_store(t: i64, s: i64, k: i64) -> i64 {
+    let mut r: i64 = 0;
+    if k == 33 {
+        r = nlw_root(t, nbl_f(nbl_f(s, 3), 3));
+    } else {
+        r = nlw_root(t, nbl_f(s, 3));
+    }
+    if k == 29 {
+        let _i: i64 = nlw_root(t, nbl_f(s, 4));
+    }
+    let _v: i64 = nlw_root(t, nbl_f(s, 5));
+    nlx_access(t, 1, 8, s, 0, r)
+}
+
+// ---- `if` as a statement ----
+pub fn nlw_if(t: i64, s: i64) -> i64 {
+    let _c: i64 = nlw_root(t, nbl_f(s, 3));
+    let _k: i64 = nlc_check(t, s);
+    let each: i64 = nlt_t(t, nlt_at_each());
+    let _e0: i64 = nlt_t_put(t, nlt_at_each(), 0);
+    let _a: i64 = nlw_arm(t, nbl_f(s, 4));
+    let _b: i64 = nlw_arm(t, nbl_f(s, 5));
+    nlt_t_put(t, nlt_at_each(), each)
+}
+pub fn nlw_arm(t: i64, a: i64) -> i64 {
+    if a == 0 {
+        return 0;
+    }
+    if nbl_f(a, 0) == 16 {
+        return nlw_if(t, a);
+    }
+    if nbl_f(a, 0) != 10 {
+        return 0;
+    }
+    nlw_block(t, a)
+}
+
+// ---- loops ----
+pub fn nlw_while(t: i64, sa: i64, i: i64, s: i64) -> i64 {
+    let buf: i64 = nlt_t(t, 0);
+    let around: i64 = nlt_t(t, nlt_at_loop());
+    let base: i64 = nlt_t(t, nlt_at_base());
+    let each: i64 = nlt_t(t, nlt_at_each());
+    let names: i64 = nlt_count(t, 15);
+    let lp: i64 = nlt_count(t, nlt_loops());
+    let row: i64 = nlt_add4(t, nlt_loops(), s, around, 0, 0);
+    let facts: i64 = nbl_facts(s);
+    let _s: i64 = nlt_set(row, 6, nlt_set_of(buf, facts, 0));
+    let acc: i64 = nls_new();
+    let _a: i64 = nls_scan(t, nbl_f(s, 4), 1, acc);
+    let _f: i64 = nlt_set(row, 5, __mind_load_i64(acc));
+    let _n: i64 = nlt_set(row, 9, __mind_load_i64(acc + 8));
+    let _z: i64 = nlt_set(row, 4, 0) + nlt_set(row, 7, 0) + nlt_set(row, 8, 0) + nlt_set(row, 10, 0);
+    let _w: i64 = nlw_names(t, lp, nlt_w(row, 6));
+    let _p0: i64 = nlt_t_put(t, nlt_at_loop(), lp);
+    let _p1: i64 = nlt_t_put(t, nlt_at_base(), names);
+    let _r: i64 = nlr_range(t, lp, sa, i, s);
+    let _c: i64 = nlw_condition(t, lp, s);
+    let _p2: i64 = nlt_t_put(t, nlt_at_each(), 1);
+    let _b: i64 = nlw_block(t, nbl_f(s, 4));
+    let _q0: i64 = nlt_t_put(t, nlt_at_loop(), around);
+    let _q1: i64 = nlt_t_put(t, nlt_at_base(), base);
+    nlt_t_put(t, nlt_at_each(), each)
+}
+// The condition of a loop that is no range. The body does not come here each round.
+pub fn nlw_condition(t: i64, lp: i64, s: i64) -> i64 {
+    if nlt_w(nlt_loop(t, lp), 2) != 0 {
+        return 0;
+    }
+    let _e: i64 = nlt_t_put(t, nlt_at_each(), 0);
+    nlw_root(t, nbl_f(s, 3))
+}
+// One NAME row for each name in the set of the loop.
+pub fn nlw_names(t: i64, lp: i64, set: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i <= __mind_load_i64(set) {
+        let _n: i64 = nlw_name_row(t, lp, __mind_load_i64(set + 8) + i * 40);
+        i = i + 1;
+    }
+    0
+}
+pub fn nlw_name_row(t: i64, lp: i64, slot: i64) -> i64 {
+    if __mind_load_i64(slot + 16) == 0 {
+        return 0;
+    }
+    nlt_add4(t, nlt_names(), lp, __mind_load_i64(slot + 8), __mind_load_i64(slot + 16), __mind_load_i64(slot))
+}

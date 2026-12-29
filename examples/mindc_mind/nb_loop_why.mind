@@ -1,0 +1,89 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The loop table of one function, part 12: the reasons against a rule, as numbers, and the
+// numbers of the rules. nb_loop_say.mind has their words.
+
+pub fn nlg_fires() -> i64 {
+    0
+}
+pub fn nlg_unknown_kind() -> i64 {
+    1
+}
+pub fn nlg_marked() -> i64 {
+    2
+}
+pub fn nlg_calls_itself() -> i64 {
+    3
+}
+pub fn nlg_no_range() -> i64 {
+    4
+}
+pub fn nlg_no_outer_loop() -> i64 {
+    5
+}
+pub fn nlg_early_exit() -> i64 {
+    6
+}
+pub fn nlg_start_moves() -> i64 {
+    7
+}
+pub fn nlg_end_moves() -> i64 {
+    8
+}
+pub fn nlg_effect() -> i64 {
+    9
+}
+pub fn nlg_type() -> i64 {
+    10
+}
+pub fn nlg_reads() -> i64 {
+    11
+}
+pub fn nlg_outer_changes() -> i64 {
+    12
+}
+pub fn nlg_not_each() -> i64 {
+    13
+}
+pub fn nlg_cheap() -> i64 {
+    14
+}
+pub fn nlg_no_value() -> i64 {
+    15
+}
+pub fn nlg_changes() -> i64 {
+    16
+}
+pub fn nlg_no_mask() -> i64 {
+    17
+}
+pub fn nlg_not_shown() -> i64 {
+    18
+}
+pub fn nlg_no_known_range() -> i64 {
+    19
+}
+pub fn nlg_blocks_meet() -> i64 {
+    20
+}
+pub fn nlg_no_check() -> i64 {
+    21
+}
+
+// The least weight of a value that a table keeps.
+pub fn nlg_least() -> i64 {
+    12
+}
+
+// The bytes of a cache line.
+pub fn nlg_line() -> i64 {
+    64
+}
+pub fn nlg_wild(bits: i64) -> i64 {
+    if nlt_any(bits, nlt_b_wild()) == 1 {
+        return nlg_no_known_range();
+    }
+    nlg_type()
+}

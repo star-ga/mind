@@ -1,0 +1,19 @@
+// RULE A FIRES, STOP, memory of the program itself: round x = 1 has a wrong index in its last row (status 77), the head of round x = 2 divides by zero (79). The first one counts.
+fn check(i: i64, n: i64, size: i64) { if i < 0 || i + n > size { assert(false); } }
+fn put(at: i64, size: i64, i: i64, r: i64, g: i64, b: i64) {
+    check(i, 3, size);
+    __mind_store_i8(at + i, r); __mind_store_i8(at + i + 1, g); __mind_store_i8(at + i + 2, b);
+}
+fn run(at: i64, size: i64, w: i64, h: i64) {
+    for x in 0..w {
+        let v = 48 / (2 - x); let end = if x == 1 { 5000 } else { 0 };
+        for y in 0..h { put(at, size, (y * w + x) * 3 + y / 23 * end, v, y + 1, 7); }
+    }
+}
+fn main() -> i64 {
+    let w = 8; let h = 24; let size = w * h * 3; let at = __mind_alloc(size);
+    print("start\n");
+    run(at, size, w, h);
+    print("not reached\n");
+    return 0;
+}

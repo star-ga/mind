@@ -1,0 +1,14 @@
+// RULE A MUST NOT FIRE: each round reads what the round before wrote in the same row, and the load stands before the store.
+fn run(a: array<i64>, w: i64, h: i64) {
+    for x in 1..w {
+        for y in 0..h { a[y * w + x] = a[y * w + x - 1] * 3 + a[y * w + x]; }
+    }
+}
+fn main() -> i64 {
+    let w = 17; let h = 30; let mut a: array<i64> = [];
+    for i in 0..w * h { a.push(i * 7 % 23); }
+    run(a, w, h);
+    let mut s = 0; for i in 0..w * h { s = s * 31 + a[i]; }
+    print(a[w * h - 1], " ", s, "\n");
+    return 0;
+}

@@ -1,0 +1,292 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The second reading of the counter table rule, the facts of one pair of loops
+// (nb_loop_keep_check.mind has the points). It is written apart from the rewrite: it uses no
+// function of nb_loop_keep_find.mind, _value.mind or _tree.mind.
+//
+// The record vx: 0 text block, 1 buffer (the tx of nb_loop_fill_node.mind), 2 fn node, 3 the
+// body of the function as written, 4 the outer loop, 5 the inner loop, 6 the counter, 7 one
+// word for each statement of the inner body: 1 for a `let` that has one value for a row,
+// 8 the nodes that one question about a type may still read.
+// PART RULE: intrinsics and other parts only.
+
+import nb_loop_fill_node;
+import nb_loop_fill_proof;
+import nb_loop_fill_pure;
+import nb_loop_fill_ranges;
+import nb_loop_keep_types;
+import nb_opt_licm_scan;
+import nb_walk;
+
+// How many nodes of kind `kind` stand below node; a kind with no row counts as one.
+pub fn nbky_count(node: i64, kind: i64) -> i64 {
+    if node == 0 {
+        return 0;
+    }
+    let k: i64 = nblc_f(node, 0);
+    let row: i64 = nw_row(k);
+    if row < 0 {
+        return 1;
+    }
+    let mut t: i64 = nbfp_same_word(k, kind);
+    t = t + nbky_count(nblc_f(node, 3) * (row & 1), kind);
+    t = t + nbky_count(nblc_f(node, 4) * ((row >> 1) & 1), kind);
+    t = t + nbky_count(nblc_f(node, 5) * ((row >> 2) & 1), kind);
+    if (row & 8) != 0 {
+        return t + nbky_count_in(nblc_f(node, 3), nblc_f(node, 6), 8, 0, kind);
+    }
+    if (row & 16) != 0 {
+        return t + nbky_count_in(nblc_f(node, 4), nblc_f(node, 6), 8, 0, kind);
+    }
+    if (row & 32) != 0 {
+        return t + nbky_count_in(nblc_f(node, 4), nblc_f(node, 6), 24, 16, kind);
+    }
+    t
+}
+
+pub fn nbky_count_in(a: i64, n: i64, step: i64, off: i64, kind: i64) -> i64 {
+    let mut t: i64 = 0;
+    let mut i: i64 = 0;
+    while i < n {
+        t = t + nbky_count(__mind_load_i64(a + i * step + off), kind);
+        i = i + 1;
+    }
+    t
+}
+
+// How often the name of leaf has role `mode` (1 assigned, 2 bound, 4 any) below node.
+pub fn nbky_scan(vx: i64, node: i64, mode: i64, leaf: i64) -> i64 {
+    nblc_scan(nbfv_at(vx, 1), node, mode, nblc_f(leaf, 1), nblc_f(leaf, 2))
+}
+
+// ---- the inner range ----
+// The counter of the test `C < B` or `C + 1 < B`, or 0.
+pub fn nbky_counter(buf: i64, w: i64) -> i64 {
+    let c: i64 = nblc_f(w, 3);
+    if nbfc_is(c, 3) == 0 {
+        return 0;
+    }
+    if nblc_f(c, 6) != 5 {
+        return 0;
+    }
+    if nbky_wide(nblc_f(c, 3)) * nbky_wide(nblc_f(c, 4)) == 0 {
+        return 0;
+    }
+    let l: i64 = nblc_f(c, 3);
+    if nbfc_is(l, 2) == 1 {
+        return l;
+    }
+    if nbfc_is(l, 3) == 0 {
+        return 0;
+    }
+    let x: i64 = nblc_f(l, 3);
+    if nbfc_is(x, 2) * nbky_wide(x) == 0 {
+        return 0;
+    }
+    x * nbfp_eq(buf, l, nbfn_bin(1, x, nbfn_int(1)))
+}
+
+// The steps `C = C + 1` of block b that end a round: one directly in front of a `continue`,
+// and the last statement of the inner body (`last` = 1 there).
+pub fn nbky_ends(vx: i64, b: i64, step: i64, last: i64, i: i64) -> i64 {
+    if nbfc_is(b, 10) == 0 {
+        return 0;
+    }
+    if i >= nblc_f(b, 6) {
+        return 0;
+    }
+    let s: i64 = nbfc_stmt(b, i);
+    let rest: i64 = nbky_ends(vx, b, step, last, i + 1);
+    if nbfc_is(s, 10) == 1 {
+        return rest + nbky_ends(vx, s, step, 0, 0);
+    }
+    if nbfc_is(s, 16) == 1 {
+        return rest + nbky_ends(vx, nblc_f(s, 4), step, 0, 0) + nbky_ends(vx, nblc_f(s, 5), step, 0, 0);
+    }
+    let next: i64 = nbfc_stmt(b, i + 1);
+    if next == 0 {
+        return rest + last * nbfp_eq(nbfv_at(vx, 1), s, step);
+    }
+    rest + nbfc_is(next, 23) * nbfp_eq(nbfv_at(vx, 1), s, step)
+}
+
+// 1 iff each round of the inner loop has one step and no `break`, so the loop ends in the
+// normal way only when each row of its range had a round.
+pub fn nbky_rounds(vx: i64) -> i64 {
+    let w: i64 = nbfv_at(vx, 5);
+    let c: i64 = nbfv_at(vx, 6);
+    let body: i64 = nblc_f(w, 4);
+    if nbfc_is(body, 10) == 0 {
+        return 0;
+    }
+    if nbky_count(body, 22) + nbky_count(body, 20) + nbky_scan(vx, w, 2, c) != 0 {
+        return 0;
+    }
+    let sets: i64 = nbky_scan(vx, w, 1, c);
+    let step: i64 = nbfn_new(21, c, 0, nbfn_bin(1, c, nbfn_int(1)), 0);
+    if nbfc_is(nblc_f(nblc_f(w, 3), 3), 2) == 0 {
+        return nbfp_same_word(sets, 1) * nbfp_eq(nbfv_at(vx, 1), nbfc_stmt(body, 0), step);
+    }
+    if sets < 1 {
+        return 0;
+    }
+    if nbfp_eq(nbfv_at(vx, 1), nbfc_stmt(body, nblc_f(body, 6) - 1), step) == 0 {
+        return 0;
+    }
+    nbfp_same_word(sets, nbky_ends(vx, body, step, 1, 0))
+}
+
+// ---- the same in each outer round ----
+// 1 iff e is made of numbers and names that the outer loop leaves alone (`own`: one more name,
+// or 0), with no memory and no call.
+pub fn nbky_still(vx: i64, e: i64, own: i64) -> i64 {
+    if e == 0 {
+        return 0;
+    }
+    let k: i64 = nblc_f(e, 0);
+    if (k - 1) * (k - 24) == 0 {
+        return 1;
+    }
+    if k == 2 {
+        if own != 0 {
+            if nblc_hits(nbfv_at(vx, 1), e, nblc_f(own, 1), nblc_f(own, 2)) == 1 {
+                return 1;
+            }
+        }
+        return nbfc_untouched(nbfv_at(vx, 1), nbfv_at(vx, 4), e);
+    }
+    if (k - 12) * (k - 14) * (k - 15) * (k - 25) == 0 {
+        return nbky_still(vx, nblc_f(e, 3), own);
+    }
+    if k == 3 {
+        return nbky_still(vx, nblc_f(e, 3), own) * nbky_still(vx, nblc_f(e, 4), own);
+    }
+    if k == 16 {
+        return nbky_still(vx, nblc_f(e, 3), own) * nbky_still(vx, nbfc_only(nblc_f(e, 4)), own) * nbky_still(vx, nbfc_only(nblc_f(e, 5)), own);
+    }
+    0
+}
+
+// The value that the name of leaf has in front of statement i of block b, from a `let` of b
+// with nothing between that binds or assigns it, or 0.
+pub fn nbky_before(vx: i64, b: i64, i: i64, leaf: i64) -> i64 {
+    let s: i64 = nbfc_stmt(b, i - 1);
+    if s == 0 {
+        return 0;
+    }
+    if nbfc_is(s, 6) == 1 {
+        if nblc_hits(nbfv_at(vx, 1), nblc_f(s, 3), nblc_f(leaf, 1), nblc_f(leaf, 2)) == 1 {
+            return nblc_f(s, 5);
+        }
+    }
+    if nbky_scan(vx, s, 1, leaf) + nbky_scan(vx, s, 2, leaf) != 0 {
+        return 0;
+    }
+    nbky_before(vx, b, i - 1, leaf)
+}
+
+// 1 iff the inner loop, statement i of block b, starts and ends at the same rows in each
+// outer round.
+pub fn nbky_same_rows(vx: i64, b: i64, i: i64) -> i64 {
+    if nbky_still(vx, nbky_before(vx, b, i, nbfv_at(vx, 6)), 0) == 0 {
+        return 0;
+    }
+    let end: i64 = nblc_f(nblc_f(nbfv_at(vx, 5), 3), 4);
+    if nbfc_is(end, 1) == 1 {
+        return 1;
+    }
+    if nbfc_is(end, 2) == 0 {
+        return 0;
+    }
+    if nbfc_untouched(nbfv_at(vx, 1), nbfv_at(vx, 4), end) == 1 {
+        return 1;
+    }
+    let wo: i64 = nbfv_at(vx, 4);
+    if nbky_scan(vx, wo, 1, end) != 0 {
+        return 0;
+    }
+    if nbky_scan(vx, wo, 2, end) != 1 {
+        return 0;
+    }
+    nbky_still(vx, nbky_before(vx, b, i, end), end)
+}
+
+// ---- one value for a row ----
+// 1 iff e needs the counter, still names of a known type and earlier `let`s of that kind only.
+pub fn nbky_pure(vx: i64, e: i64, at: i64) -> i64 {
+    if e == 0 {
+        return 0;
+    }
+    let k: i64 = nblc_f(e, 0);
+    if (k - 1) * (k - 24) == 0 {
+        return 1;
+    }
+    if k == 2 {
+        return nbky_name(vx, e, at);
+    }
+    if (k - 12) * (k - 14) * (k - 15) * (k - 25) == 0 {
+        return nbky_pure(vx, nblc_f(e, 3), at);
+    }
+    if k == 3 {
+        return nbky_pure(vx, nblc_f(e, 3), at) * nbky_pure(vx, nblc_f(e, 4), at);
+    }
+    if k == 16 {
+        return nbky_pure(vx, nblc_f(e, 3), at) * nbky_pure(vx, nbfc_only(nblc_f(e, 4)), at) * nbky_pure(vx, nbfc_only(nblc_f(e, 5)), at);
+    }
+    0
+}
+
+pub fn nbky_name(vx: i64, leaf: i64, at: i64) -> i64 {
+    let c: i64 = nbfv_at(vx, 6);
+    if nblc_hits(nbfv_at(vx, 1), leaf, nblc_f(c, 1), nblc_f(c, 2)) == 1 {
+        return 1;
+    }
+    let i: i64 = nbky_let(vx, leaf, at);
+    if i >= 0 {
+        return __mind_load_i64(nbfv_at(vx, 7) + i * 8);
+    }
+    if nbfc_untouched(nbfv_at(vx, 1), nbfv_at(vx, 4), leaf) == 0 {
+        return 0;
+    }
+    __mind_store_i64(vx + 64, 400);
+    if nbky_outside(vx, leaf) == 0 {
+        return 0;
+    }
+    1
+}
+
+// Fill word 7 from statement i on. A statement behind the first one with a `continue` is not
+// reached in each round.
+pub fn nbky_values(vx: i64, i: i64, live: i64) -> i64 {
+    let body: i64 = nblc_f(nbfv_at(vx, 5), 4);
+    if i >= nblc_f(body, 6) {
+        return 0;
+    }
+    let s: i64 = nbfc_stmt(body, i);
+    let on: i64 = live * nbfp_same_word(nbky_count(s, 23), 0);
+    __mind_store_i64(nbfv_at(vx, 7) + i * 8, on * nbky_value(vx, s, i));
+    nbky_values(vx, i + 1, on)
+}
+
+pub fn nbky_value(vx: i64, s: i64, i: i64) -> i64 {
+    if nbfc_is(s, 6) == 0 {
+        return 0;
+    }
+    let x: i64 = nblc_f(s, 3);
+    let w: i64 = nbfv_at(vx, 5);
+    if nbfv_hidden(nbfv_at(vx, 1), x) >= 0 {
+        return 0;
+    }
+    if nbky_scan(vx, w, 1, x) != 0 {
+        return 0;
+    }
+    if nbky_scan(vx, w, 2, x) != 1 {
+        return 0;
+    }
+    if nbfn_type(nbfv_at(vx, 1), nblc_f(s, 4)) > 3 {
+        return 0;
+    }
+    nbky_pure(vx, nblc_f(s, 5), i)
+}

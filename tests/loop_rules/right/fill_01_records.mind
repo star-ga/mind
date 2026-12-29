@@ -1,0 +1,21 @@
+// RULE D, SECOND PROGRAM, OTHER DATA: rows of a table of records. Each record has the same 5 bytes, one row is one range without a gap.
+fn sum(at: i64, n: i64) -> i64 {
+    let mut s = 1469598103934665603;
+    for i in 0..n { s = (s ^ (__mind_load_i8(at + i) & 255)) * 1099511628211; }
+    return s;
+}
+fn check(i: i64, n: i64, size: i64) { if i < 0 || i + n > size { assert(false); } }
+fn clear(at: i64, size: i64, w: i64, r0: i64, r1: i64, a: i64, b: i64, tag: i64) {
+    for r in r0..r1 {
+        for c in 0..w {
+            let i = (r * w + c) * 5; check(i, 5, size);
+            __mind_store_i8(at + i, tag); __mind_store_i8(at + i + 1, a); __mind_store_i8(at + i + 2, a >> 8); __mind_store_i8(at + i + 3, b); __mind_store_i8(at + i + 4, b >> 8);
+        }
+    }
+}
+fn main() -> i64 {
+    let w = 77; let h = 40; let size = w * h * 5; let at = __mind_alloc(size);
+    clear(at, size, w, 0, h, 513, 40000, 9); clear(at, size, w, 7, 21, 65535, 258, 1); clear(at, size, w, 12, 12, 1, 1, 1);
+    print(sum(at, size), "\n");
+    return 0;
+}

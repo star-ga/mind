@@ -1,0 +1,165 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The row test, part 1: where the rule may look, and the call in the lowering
+// (nb_lower_fn_routed_ctx in main.mind). nb_loop_test.mind has the rule.
+// PART RULE: intrinsics and other parts only.
+
+import nb_ast;
+import nb_loop_find;
+import nb_loop_name;
+import nb_loop_rows;
+import nb_loop_scan;
+import nb_loop_test;
+import nb_loop_test_check;
+import nb_loop_test_tree;
+import nb_opt_inline_rw;
+import nb_opt_level;
+import nb_opt_licm_facts;
+
+// ---- the user part ----
+// The flags word of the compile with user_lo in bits 6 and up when the optimiser is on; the
+// word of the return-0 allocation (bit 5, nbas_ret0_word) holds it there already.
+pub fn nbrt_flags(flags: i64, user_lo: i64) -> i64 {
+    if (flags & nbo_flag_full()) == 0 {
+        return flags;
+    }
+    if flags >= 64 {
+        return flags;
+    }
+    flags + user_lo * 64
+}
+
+// 1 iff a `#` stands between the function at `lo` and the line in front of it that starts with
+// `}` (the end of the item before it), or the start of the user part. An attribute stands
+// there; a `#` of a comment counts too, and the rule stays out.
+pub fn nbrt_marked(buf: i64, user_lo: i64, lo: i64) -> i64 {
+    let mut p: i64 = lo - 1;
+    let mut hit: i64 = 0;
+    while p >= user_lo {
+        let c: i64 = __mind_load_i8(buf + p) & 255;
+        if c == 35 {
+            hit = 1;
+        }
+        p = p - 1 - nbrt_item_end(buf, user_lo, p, c) * p;
+    }
+    hit
+}
+pub fn nbrt_item_end(buf: i64, user_lo: i64, p: i64, c: i64) -> i64 {
+    if c != 125 {
+        return 0;
+    }
+    if p == user_lo {
+        return 1;
+    }
+    if (__mind_load_i8(buf + p - 1) & 255) == 10 {
+        return 1;
+    }
+    0
+}
+
+// ---- a short look, before anything is allocated ----
+// 1 iff a loop below node has a statement `if c { one call }` with no `else`.
+pub fn nbrt_hopes(node: i64, in_loop: i64) -> i64 {
+    if node == 0 {
+        return 0;
+    }
+    let k: i64 = ast_kind(node);
+    if k == ast_while() {
+        return nbrt_hopes(ast_child1(node), 1);
+    }
+    if k == ast_block() {
+        return nbrt_hopes_in(ast_child0(node), ast_aux(node), 0, in_loop);
+    }
+    if k != ast_if() {
+        return 0;
+    }
+    if in_loop == 1 {
+        if nbrt_ends(node) == 1 {
+            return 1;
+        }
+    }
+    if nbrt_hopes(ast_child1(node), 0) == 1 {
+        return 1;
+    }
+    nbrt_hopes(ast_child2(node), 0)
+}
+pub fn nbrt_hopes_in(sa: i64, n: i64, i: i64, in_loop: i64) -> i64 {
+    if i >= n {
+        return 0;
+    }
+    if nbrt_hopes(__mind_load_i64(sa + i * 8), in_loop) == 1 {
+        return 1;
+    }
+    nbrt_hopes_in(sa, n, i + 1, in_loop)
+}
+pub fn nbrt_ends(s: i64) -> i64 {
+    if ast_child2(s) != 0 {
+        return 0;
+    }
+    let b: i64 = ast_child1(s);
+    if ast_kind(b) != ast_block() {
+        return 0;
+    }
+    if ast_aux(b) != 1 {
+        return 0;
+    }
+    if ast_kind(__mind_load_i64(ast_child0(b))) != ast_call() {
+        return 0;
+    }
+    1
+}
+
+// ---- the call in the lowering ----
+// The fn node with the rule in its body, or the node itself. The rule comes behind the leaf
+// inliner and in front of all other rules for loops: the lowering runs the inliner again over
+// the new body and finds no leaf call there. A body that the inliner refused is refused there
+// too. `ordered` holds the functions of the program.
+pub fn nbrt_fn_node(buf: i64, node: i64, flags: i64, ordered: i64, n_fns: i64) -> i64 {
+    if (flags & nbo_flag_full()) * (nbo_pass_mask() & 16) == 0 {
+        return node;
+    }
+    if nbrt_hopes(ast_child2(node), 0) == 0 {
+        return node;
+    }
+    if ast_span_lo(node) < flags / 64 {
+        return node;
+    }
+    if nbrt_marked(buf, flags / 64, ast_span_lo(node)) == 1 {
+        return node;
+    }
+    nbrt_fn_new(buf, node, nbi_inlined(buf, node, ordered, n_fns), ordered, n_fns)
+}
+pub fn nbrt_fn_new(buf: i64, node: i64, body: i64, ordered: i64, n_fns: i64) -> i64 {
+    let t: i64 = nlt_fill(buf, nbl_with(node, 5, body), nlt_functions(buf, ordered, n_fns), 0);
+    if nlt_t(t, 12) != 0 {
+        return node;
+    }
+    // The table asks this by the node of the function.
+    let _n: i64 = nlt_t_put(t, 1, node);
+    if nls_reaches_itself(t) == 1 {
+        return node;
+    }
+    let fx: i64 = __mind_alloc(24);
+    __mind_store_i64(fx, t);
+    __mind_store_i64(fx + 8, nbrt_text());
+    __mind_store_i64(fx + 16, 0);
+    let nb: i64 = nbrt_block(fx, body, 0);
+    if nb == body {
+        return node;
+    }
+    nbl_with(node, 5, nbrv_verdict(buf, node, body, nb, ordered, n_fns))
+}
+
+// 1 iff the lowering of a function with the rule counts: it gave code (its next id is no
+// negative number), or the second reading refused the body, and that refusal must stand.
+pub fn nbrt_keeps(node: i64, next_id: i64) -> i64 {
+    if next_id >= 0 {
+        return 1;
+    }
+    if ast_kind(__mind_load_i64(ast_child0(ast_child2(node)))) == ast_unsupported() {
+        return 1;
+    }
+    0
+}

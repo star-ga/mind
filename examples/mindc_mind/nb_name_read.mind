@@ -1,0 +1,56 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The read of a name on the HOME path, where each name has a slot of its own. A read hands out
+// a copy of the slot, because a block that runs before the use can assign the name again:
+//   x + { x = 2; x }
+// Most reads have no such block between them and their use. They take the slot of the name
+// itself, and no byte is emitted for them (nb_use in main.mind).
+//
+// Nothing else changes the value in the slot of a name: a function that takes the address of a name
+// is not on this path. The NaN step (nbn_slot) writes into the slot of its operand, but only the one
+// NaN that each reader of the bits sees anyway. A new step that changes a value in place needs a copy.
+// PART RULE: intrinsics and other parts only.
+
+import nb_ast;
+import nb_paren;
+import nb_walk;
+import nb_walk_ask;
+
+// The name that the expression `node` is, or 0.
+pub fn nbrs_name(node: i64) -> i64 {
+    let name: i64 = paren_inner(node);
+    if ast_kind(name) == ast_ident() {
+        return name;
+    }
+    0
+}
+
+// 1 when no part of the expression `later` assigns a name with the text of `name`. 0 for the name 0.
+pub fn nbrs_keeps(buf: i64, name: i64, later: i64) -> i64 {
+    if name == 0 {
+        return 0;
+    }
+    if later == 0 {
+        return 1;
+    }
+    if nw_row(ast_kind(later)) == 0 {
+        return 1;
+    }
+    if nw_walk(buf, later, nw_ask(2, ast_span_lo(name), ast_span_hi(name), 0, 0), 2, 0) == 0 {
+        return 1;
+    }
+    0
+}
+
+// nbrs_keeps for each of the n expressions of the list at a.
+pub fn nbrs_list_keeps(buf: i64, name: i64, a: i64, n: i64) -> i64 {
+    if n <= 0 {
+        return nbrs_keeps(buf, name, 0);
+    }
+    if nbrs_keeps(buf, name, __mind_load_i64(a)) == 0 {
+        return 0;
+    }
+    nbrs_list_keeps(buf, name, a + 8, n - 1)
+}

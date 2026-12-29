@@ -1,0 +1,22 @@
+// WRONG TWIN: each entry keeps the volume of its first use. RULE C MUST NOT FIRE: the volume changes in the loop, so the value depends on more than the index.
+fn sum(at: i64, n: i64) -> i64 {
+    let mut s = 1469598103934665603;
+    for i in 0..n { s = (s ^ (__mind_load_i8(at + i) & 255)) * 1099511628211; }
+    return s;
+}
+fn run(t: i64, out: i64, n: i64) {
+    let mut volume = 1.0;
+    let tab = __mind_alloc(512); for j in 0..64 { __mind_store_i64(tab + j * 8, 0 - 1); }
+    for i in 0..n {
+        let k = (i * 7) & 63;
+        if __mind_load_i64(tab + k * 8) < 0 { __mind_store_i64(tab + k * 8, ((__mind_load_i8(t + k) & 255) as f64 * volume) as i64); }
+        __mind_store_i8(out + i, __mind_load_i64(tab + k * 8));
+        volume = volume * 0.99;
+    }
+}
+fn main() -> i64 {
+    let t = __mind_alloc(64); for i in 0..64 { __mind_store_i8(t + i, i * 4); }
+    let out = __mind_alloc(500); run(t, out, 500);
+    print(sum(out, 500), "\n");
+    return 0;
+}
