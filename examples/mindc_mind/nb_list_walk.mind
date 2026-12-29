@@ -261,6 +261,9 @@ pub fn nbgl_visit(w: i64, node: i64, want: i64) -> i64 {
         return nbgl_block(w, node, want);
     }
     if k == ast_unsupported() {
+        if ast_child0(node) != 0 {
+            return nbsm_read(w, node);
+        }
         return nbgl_empty(w, node, want);
     }
     if nbgl_one(k) == 1 {

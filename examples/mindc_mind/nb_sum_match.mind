@@ -28,21 +28,6 @@ import nb_parse_result;
 import nb_parse_words;
 import nb_sum_type;
 
-// What a read gives: the tag, the payload of Some and Ok, the one of Err, and the whole value for the
-// `return` of a `?`, in a fn that can give another type for Ok.
-pub fn nbsm_r_tag() -> i64 {
-    0
-}
-pub fn nbsm_r_first() -> i64 {
-    1
-}
-pub fn nbsm_r_second() -> i64 {
-    2
-}
-pub fn nbsm_r_whole() -> i64 {
-    3
-}
-
 // The read `what` of the value `base`. Its words: +24 base, +32 what, +40 the `let` that it is the value of.
 pub fn nbsm_part(base: i64, what: i64, lo: i64, hi: i64) -> i64 {
     let n: i64 = ast_new_leaf(ast_unsupported(), lo, hi);
