@@ -19,16 +19,18 @@
 // are: the lowering refuses them.
 // PART RULE: std.* and other parts only.
 
+import std.vec;
 import nb_ast;
 import nb_emit_core;
 import nb_lane_scan;
+import nb_lex_kinds;
 import nb_list_rec;
 import nb_list_type;
 import nb_list_walk;
 import nb_parse_node;
 import nb_parse_payload;
 import nb_parse_result;
-import nb_sum_match;
+import nb_std_trim_scan;
 import nb_sum_type;
 
 // The name of fn k of the sum text; its first item stands at walk record +72.
@@ -267,8 +269,22 @@ pub fn nbsm_collect(src: i64, items: i64, at: i64, tab: i64, m: i64) -> i64 {
 
 // ===== The payload types =====
 
-// Refuse each sum type of the user region with a payload that is no `i64`, `bool`, `f64` or `String`,
-// no list, no record and no such type.
+// Refuse each sum type of the user region, from the byte `from` on, with a payload that is no `i64`,
+// `bool`, `f64` or `String`, no list, no record and no such type.
+pub fn nbsm_check_types(w: i64, toks: Vec, from: i64) -> i64 {
+    let src: i64 = __mind_load_i64(w);
+    let ta: i64 = vec_addr(toks);
+    let n: i64 = tok_count(toks);
+    let mut i: i64 = nbst_split(ta, 0, n, from);
+    while i < n {
+        if nbsm_type_at(src, nbgr_lo(ta, i), nbgr_hi(ta, i)) > 0 {
+            let _s: i64 = nbsm_check(w, nbgr_lo(ta, i));
+        }
+        i = i + 1;
+    }
+    0
+}
+
 pub fn nbsm_check(w: i64, t: i64) -> i64 {
     let src: i64 = __mind_load_i64(w);
     let _a: i64 = nbsm_check_payload(w, nbsm_payload(src, t, 0));

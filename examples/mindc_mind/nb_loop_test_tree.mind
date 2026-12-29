@@ -1,0 +1,334 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The row test, part 4: the trees. The test in front of a loop, the new loop and the loop as
+// written behind it. nb_loop_test.mind has the rule, nb_loop_test_find.mind the record lx.
+//
+// The hidden names K0 to K7 stand in a text block outside of the source: the byte 2 and one
+// more byte, which no name of a program can spell.
+// PART RULE: intrinsics and other parts only.
+
+import nb_ast;
+import nb_loop_chain;
+import nb_loop_form;
+import nb_loop_name;
+import nb_loop_near;
+import nb_loop_rows;
+import nb_loop_test_find;
+import nb_loop_test_size;
+import nb_opt_licm_facts;
+import nb_table;
+
+// ---- nodes ----
+pub fn nbrt_node(kind: i64, c0: i64, c1: i64, c2: i64, aux: i64) -> i64 {
+    let n: i64 = nbl_ident(0, 0);
+    __mind_store_i64(n, kind);
+    __mind_store_i64(n + 24, c0);
+    __mind_store_i64(n + 32, c1);
+    __mind_store_i64(n + 40, c2);
+    __mind_store_i64(n + 48, aux);
+    n
+}
+pub fn nbrt_int(v: i64) -> i64 {
+    nbrt_node(ast_int_lit(), v, 1, 0, 0)
+}
+pub fn nbrt_bin(op: i64, l: i64, r: i64) -> i64 {
+    nbrt_node(ast_binop(), l, r, 0, op)
+}
+// a & b, where 0 is "nothing yet".
+pub fn nbrt_and(a: i64, b: i64) -> i64 {
+    if a == 0 {
+        return b;
+    }
+    nbrt_bin(op_bitand(), a, b)
+}
+// The statements of a table of one word, as a block.
+pub fn nbrt_block_of(tab: i64) -> i64 {
+    nbrt_node(ast_block(), __mind_load_i64(tab + 24), 0, 0, nbtb_count(tab))
+}
+
+// The text block: eight names of 2 bytes, 8 bytes apart, then `__mind_bits_to_f64`.
+pub fn nbrt_text() -> i64 {
+    let t: i64 = __mind_alloc(96);
+    let mut i: i64 = 0;
+    while i < 8 {
+        __mind_store_i64(t + i * 8, 2 + (48 + i) * 256);
+        i = i + 1;
+    }
+    __mind_store_i64(t + 64, 7088494763882405727);
+    __mind_store_i64(t + 72, 7376737260264453225);
+    __mind_store_i64(t + 80, 13366);
+    __mind_store_i64(t + 88, 0);
+    t
+}
+pub fn nbrt_hidden(lx: i64, i: i64) -> i64 {
+    let lo: i64 = nbrt_x(lx, 16) + i * 8 - nbrt_x(lx, 0);
+    nbl_ident(lo, lo + 2)
+}
+// The f64 with these bits.
+pub fn nbrt_float(lx: i64, bits: i64) -> i64 {
+    let lo: i64 = nbrt_x(lx, 16) + 64 - nbrt_x(lx, 0);
+    let args: i64 = nbtb_new(1, 1, 0);
+    let _a: i64 = nbrt_add(args, nbrt_int(bits));
+    nbrt_node(ast_call(), nbl_ident(lo, lo + 18), __mind_load_i64(args + 24), 0, 1)
+}
+
+// ---- the first and the last round ----
+pub fn nbrt_again(leaf: i64) -> i64 {
+    nbl_ident(ast_span_lo(leaf), ast_span_hi(leaf))
+}
+pub fn nbrt_first(lx: i64) -> i64 {
+    let c: i64 = nbrt_again(nbrt_x(lx, 4));
+    if nbrt_x(lx, 5) == 1 {
+        return nbrt_bin(op_add(), c, nbrt_int(1));
+    }
+    c
+}
+pub fn nbrt_last(lx: i64) -> i64 {
+    nbrt_bin(op_sub(), nbrt_x(lx, 6), nbrt_int(1))
+}
+pub fn nbrt_rounds(lx: i64) -> i64 {
+    nbrt_bin(op_sub(), nbrt_x(lx, 6), nbrt_first(lx))
+}
+// The fewest rounds for which the new loop runs.
+pub fn nbrt_fewest() -> i64 {
+    16
+}
+
+// ---- an index of `%` that starts at 0 ----
+// `(pos as i64) % n` is in 0..n-1 when pos starts at 0.0 or above and only `pos = pos + step`
+// writes it, with a step of 0.0 or more: a sum of f64 never goes below its left side then. The
+// limits keep pos below 2^54, so the cast is exact. The test of these numbers runs in front of
+// the loop, and the hidden name K = (test - 1) * (n - 1) is the least value of the index.
+
+// The name pos of index row r, or 0.
+pub fn nbrt_pos(lx: i64, r: i64) -> i64 {
+    let c: i64 = nbrt_cast_of(lx, ast_child0(nlt_w(r, 0)), nlt_w(r, 1));
+    if c == 0 {
+        return 0;
+    }
+    let p: i64 = nbrt_strip(ast_child0(c));
+    if ast_kind(p) != ast_ident() {
+        return 0;
+    }
+    if nbrt_chain(lx, p, 0) == 0 {
+        return 0;
+    }
+    p
+}
+// The cast that gives e, through the `let`s of the round, or 0.
+pub fn nbrt_cast_of(lx: i64, e: i64, scope: i64) -> i64 {
+    let s: i64 = nbrt_strip(e);
+    if ast_kind(s) == ast_cast() {
+        return s;
+    }
+    if ast_kind(s) != ast_ident() {
+        return 0;
+    }
+    let l: i64 = nbrt_bind(lx, s, scope);
+    if l == 0 {
+        return 0;
+    }
+    nbrt_cast_of(lx, nbrt_init(l), nbrt_up(l))
+}
+// The step of the chain of the loop for the f64 name p, when it can be read in front of the
+// loop: a number of the source or a name that the loop does not bind. Else 0.
+pub fn nbrt_chain(lx: i64, p: i64, i: i64) -> i64 {
+    let t: i64 = nbrt_x(lx, 7);
+    if i >= nlt_count(t, nlt_chains()) {
+        return 0;
+    }
+    let row: i64 = nlt_row(t, nlt_chains(), i);
+    if nlt_w(row, 0) == nbrt_x(lx, 8) {
+        if nbrt_same_name(nbrt_x(lx, 0), nlt_w(row, 1), p) == 1 {
+            return nbrt_step(lx, nlt_w(row, 3), nbrt_strip(nlt_w(row, 2)));
+        }
+    }
+    nbrt_chain(lx, p, i + 1)
+}
+pub fn nbrt_step(lx: i64, ty: i64, s: i64) -> i64 {
+    if ty != 2 {
+        return 0;
+    }
+    if ast_kind(s) == ast_float_lit() {
+        return s;
+    }
+    if ast_kind(s) != ast_ident() {
+        return 0;
+    }
+    let t: i64 = nbrt_x(lx, 7);
+    if nlt_name_type(t, s) != 2 {
+        return 0;
+    }
+    let set: i64 = nlt_w(nlt_loop(t, nbrt_x(lx, 8)), 6);
+    if nlt_set_bits(nbrt_x(lx, 0), set, ast_span_lo(s), ast_span_hi(s)) != 0 {
+        return 0;
+    }
+    s
+}
+
+// 2^52 and 2^21 as bits of an f64.
+pub fn nbrt_most_start() -> i64 {
+    4841369599423283200
+}
+pub fn nbrt_most_step() -> i64 {
+    4701758010974797824
+}
+pub fn nbrt_from_zero(lx: i64, v: i64, most: i64) -> i64 {
+    nbrt_and(nbrt_bin(op_ge(), v, nbrt_float(lx, 0)), nbrt_bin(op_le(), v, nbrt_float(lx, most)))
+}
+// `let K = (test - 1) * (n - 1)`
+pub fn nbrt_least(lx: i64, r: i64, p: i64) -> i64 {
+    let a: i64 = nbrt_from_zero(lx, p, nbrt_most_start());
+    let b: i64 = nbrt_from_zero(lx, nbrt_chain(lx, p, 0), nbrt_most_step());
+    let few: i64 = nbrt_bin(op_le(), nbrt_rounds(lx), nbrt_int(2147483648));
+    let k: i64 = nbrt_bin(op_sub(), nbrt_and(nbrt_and(a, b), few), nbrt_int(1));
+    nbrt_node(ast_let(), nbrt_hidden(lx, nlt_w(r, 4)), 0, nbrt_bin(op_mul(), k, nbrt_int(nlt_w(r, 2))), 0)
+}
+// A hidden name for each index with such a start, one for each pair of pos and n. `out` gets
+// the `let`s.
+pub fn nbrt_leasts(lx: i64, out: i64, i: i64) -> i64 {
+    let tab: i64 = nbrt_x(lx, 11);
+    if i >= nbtb_count(tab) {
+        return 0;
+    }
+    let r: i64 = nbtb_row(tab, i);
+    if nlt_w(r, 3) != 0 {
+        let p: i64 = nbrt_pos(lx, r);
+        if p != 0 {
+            let _k: i64 = nbrt_name_least(lx, out, r, p, i);
+        }
+    }
+    nbrt_leasts(lx, out, i + 1)
+}
+pub fn nbrt_name_least(lx: i64, out: i64, r: i64, p: i64, i: i64) -> i64 {
+    let twin: i64 = nbrt_twin(lx, r, p, i - 1);
+    if twin >= 0 {
+        return nlt_set(r, 4, twin);
+    }
+    let _n: i64 = nlt_set(r, 4, nbtb_count(out));
+    nbrt_add(out, nbrt_least(lx, r, p))
+}
+pub fn nbrt_twin(lx: i64, r: i64, p: i64, i: i64) -> i64 {
+    if i < 0 {
+        return 0 - 1;
+    }
+    let q: i64 = nbtb_row(nbrt_x(lx, 11), i);
+    if nlt_w(q, 4) >= 0 {
+        if nlt_w(q, 2) == nlt_w(r, 2) {
+            if nbrt_same_name(nbrt_x(lx, 0), nbrt_pos(lx, q), p) == 1 {
+                return nlt_w(q, 4);
+            }
+        }
+    }
+    nbrt_twin(lx, r, p, i - 1)
+}
+
+// ---- the parts of the test ----
+pub fn nbrt_end_of(lx: i64, up: i64) -> i64 {
+    if up == 1 {
+        return nbrt_last(lx);
+    }
+    nbrt_first(lx)
+}
+// Factor f of a form at corner `up` (0 the least value, 1 the largest): [a number, a node or 0].
+pub fn nbrt_factor(lx: i64, f: i64, up: i64) -> i64 {
+    let v: i64 = __mind_alloc(16);
+    __mind_store_i64(v, 1);
+    __mind_store_i64(v + 8, 0);
+    if f > 0 {
+        __mind_store_i64(v + 8, nbrt_again(f));
+        return v;
+    }
+    if f == nlf_counter() {
+        __mind_store_i64(v + 8, nbrt_end_of(lx, up));
+        return v;
+    }
+    let r: i64 = nbrt_index_row(nbrt_x(lx, 11), 0 - f, 0);
+    if up == 1 {
+        __mind_store_i64(v, nlt_w(r, 2));
+        return v;
+    }
+    if nlt_w(r, 4) >= 0 {
+        __mind_store_i64(v + 8, nbrt_hidden(lx, nlt_w(r, 4)));
+        return v;
+    }
+    __mind_store_i64(v, nlt_w(r, 3));
+    v
+}
+// acc = [number, node] times the factors of `term` from j on. Bit k of `corner` belongs to row
+// k of `movers`.
+pub fn nbrt_term(lx: i64, term: i64, movers: i64, corner: i64, acc: i64, j: i64) -> i64 {
+    if j >= __mind_load_i64(term + 8) {
+        return acc;
+    }
+    let f: i64 = nlf_factor(term, j);
+    let v: i64 = nbrt_factor(lx, f, (corner >> nbrt_place(movers, f)) & 1);
+    __mind_store_i64(acc, __mind_load_i64(acc) * __mind_load_i64(v));
+    let n: i64 = __mind_load_i64(v + 8);
+    if n != 0 {
+        __mind_store_i64(acc + 8, nbrt_product(__mind_load_i64(acc + 8), n))
+    }
+    nbrt_term(lx, term, movers, corner, acc, j + 1)
+}
+pub fn nbrt_place(movers: i64, f: i64) -> i64 {
+    if f > 0 {
+        return 0;
+    }
+    nbrt_number_of(movers, f, 0)
+}
+pub fn nbrt_product(a: i64, n: i64) -> i64 {
+    if a == 0 {
+        return n;
+    }
+    nbrt_bin(op_mul(), a, n)
+}
+// sum + number * node; 0 for a sum of nothing.
+pub fn nbrt_more(sum: i64, c: i64, n: i64) -> i64 {
+    if c == 0 {
+        return sum;
+    }
+    if c < 0 {
+        if sum == 0 {
+            return nbrt_bin(op_sub(), nbrt_int(0), nbrt_multiple(0 - c, n));
+        }
+        return nbrt_bin(op_sub(), sum, nbrt_multiple(0 - c, n));
+    }
+    if sum == 0 {
+        return nbrt_multiple(c, n);
+    }
+    nbrt_bin(op_add(), sum, nbrt_multiple(c, n))
+}
+pub fn nbrt_multiple(c: i64, n: i64) -> i64 {
+    if n == 0 {
+        return nbrt_int(c);
+    }
+    if c == 1 {
+        return n;
+    }
+    nbrt_bin(op_mul(), n, nbrt_int(c))
+}
+pub fn nbrt_value(lx: i64, d: i64, movers: i64, corner: i64) -> i64 {
+    let mut sum: i64 = 0;
+    let mut i: i64 = 0;
+    while i < nlf_count(d) {
+        let term: i64 = nlf_term(d, i);
+        let acc: i64 = __mind_alloc(16);
+        __mind_store_i64(acc, __mind_load_i64(term));
+        __mind_store_i64(acc + 8, 0);
+        let _t: i64 = nbrt_term(lx, term, movers, corner, acc, 0);
+        sum = nbrt_more(sum, __mind_load_i64(acc), __mind_load_i64(acc + 8));
+        i = i + 1;
+    }
+    if sum == 0 {
+        return nbrt_int(0);
+    }
+    sum
+}
+
+// `x <= 2^b & x >= 0 - 2^b`
+pub fn nbrt_inside(c: i64, x: i64, b: i64) -> i64 {
+    let up: i64 = nbrt_and(c, nbrt_bin(op_le(), nbrt_again(x), nbrt_int(1 << b)));
+    nbrt_and(up, nbrt_bin(op_ge(), nbrt_again(x), nbrt_int(0 - (1 << b))))
+}

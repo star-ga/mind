@@ -172,13 +172,14 @@ fn import_closure<'a>(
     program: &str,
     project_std: impl IntoIterator<Item = &'a str>,
 ) -> BTreeSet<&'static str> {
-    use crate::project::stdlib::{bundled_module_ast, std_import_roots, std_sources};
+    use crate::project::stdlib::{bundled_module_ast, given_on, std_import_roots, std_sources};
     let own: BTreeSet<&str> = project_std.into_iter().collect();
     let mut linked = BTreeSet::new();
     let Ok(ast) = crate::parser::parse(program) else {
         return linked;
     };
     let mut pending = std_import_roots(&ast);
+    pending.extend(given_on::joined(&[&ast], bundled_module_ast));
     while let Some(key) = pending.pop() {
         let Some(&(name, _)) = std_sources().iter().find(|(name, _)| *name == key) else {
             continue;
@@ -187,7 +188,7 @@ fn import_closure<'a>(
             continue;
         }
         if let Some(module) = bundled_module_ast(name) {
-            pending.extend(std_import_roots(module));
+            pending.extend(given_on::plain(module));
         }
     }
     linked

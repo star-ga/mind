@@ -1,0 +1,274 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The second reading of nb_opt_base.mind. It reads the finished tree and derives each group again, with
+// no function of the rewrite:
+//   1. each `let` of a hidden name (the byte 3 and two more) has no type and a pure sum of whole i64;
+//      no second `let` binds the name;
+//   2. each use of the name stands behind the `let` in the same block, or in an arm or a loop there;
+//   3. from the `let` to the last use no statement writes or binds a name of the sum, and the function
+//      takes the address of none. A kind that the search does not know fails (nb_opt_licm_scan.mind);
+//   4. the new tree with each hidden name read as its sum is the old tree, node by node, so the numbers
+//      behind the name and the places of all accesses and checks are the old ones.
+// After a violation the function is lowered as it was: a reading that is too strict costs time and no
+// program. A compiler that a test builds with nboc_test_mode() = 1 writes `opt.base.unproven` to fd 2
+// there and refuses the function. PART RULE: intrinsics and other parts only.
+
+import nb_opt_hoist_same;
+import nb_opt_licm_check;
+import nb_opt_licm_scan;
+
+// Test-only switch: the shipped source gives 0. No source line reaches it.
+pub fn nboc_test_mode() -> i64 {
+    0
+}
+
+// The record, in words: 0 source, 1 new body, 2 the `let`s of the hidden names, 3 how many were found,
+// 4 how many can be.
+pub fn nboc_g(cx: i64, k: i64) -> i64 {
+    __mind_load_i64(cx + k * 8)
+}
+pub fn nboc_let(cx: i64, i: i64) -> i64 {
+    __mind_load_i64(nboc_g(cx, 2) + i * 8)
+}
+pub fn nboc_hidden(buf: i64, leaf: i64) -> i64 {
+    if leaf == 0 {
+        return 0;
+    }
+    if nblc_f(leaf, 0) != 2 {
+        return 0;
+    }
+    if nblc_f(leaf, 2) - nblc_f(leaf, 1) != 3 {
+        return 0;
+    }
+    nblc_byte(buf, nblc_f(leaf, 1)) == 3
+}
+// The number of the found `let` of the name `leaf`, or -1.
+pub fn nboc_no(cx: i64, leaf: i64, i: i64) -> i64 {
+    if i >= nboc_g(cx, 3) {
+        return 0 - 1;
+    }
+    if nblc_hits(nboc_g(cx, 0), nblc_f(nboc_let(cx, i), 3), nblc_f(leaf, 1), nblc_f(leaf, 2)) == 1 {
+        return i;
+    }
+    nboc_no(cx, leaf, i + 1)
+}
+
+// ---- 1. to 3.: one `let` at place p of the n statements at a ----
+// The last statement from j on that names [lo, hi), or `at`.
+pub fn nboc_last(buf: i64, a: i64, n: i64, j: i64, lo: i64, hi: i64, at: i64) -> i64 {
+    if j >= n {
+        return at;
+    }
+    if nblc_scan(buf, __mind_load_i64(a + j * 8), 4, lo, hi) != 0 {
+        return nboc_last(buf, a, n, j + 1, lo, hi, j);
+    }
+    nboc_last(buf, a, n, j + 1, lo, hi, at)
+}
+// 1 iff the m statements at a leave each name of the sum e alone.
+pub fn nboc_still(cx: i64, e: i64, a: i64, m: i64) -> i64 {
+    let k: i64 = nblc_f(e, 0);
+    if k == 1 {
+        return 1;
+    }
+    if k == 12 {
+        return nboc_still(cx, nblc_f(e, 3), a, m);
+    }
+    if k == 3 {
+        if nblc_f(e, 6) > 3 {
+            return 0;
+        }
+        return nboc_still(cx, nblc_f(e, 3), a, m) * nboc_still(cx, nblc_f(e, 4), a, m);
+    }
+    if k != 2 {
+        return 0;
+    }
+    let buf: i64 = nboc_g(cx, 0);
+    let lo: i64 = nblc_f(e, 1);
+    let hi: i64 = nblc_f(e, 2);
+    if nblc_scan(buf, nboc_g(cx, 1), 3, lo, hi) != 0 {
+        return 0;
+    }
+    nblc_list(buf, a, m, 8, 0, 1, lo, hi) + nblc_list(buf, a, m, 8, 0, 2, lo, hi) == 0
+}
+pub fn nboc_let_ok(cx: i64, a: i64, n: i64, p: i64) -> i64 {
+    let buf: i64 = nboc_g(cx, 0);
+    let s: i64 = __mind_load_i64(a + p * 8);
+    let e: i64 = nblc_f(s, 5);
+    if (nblc_f(s, 4) == 0) * (nblc_f(s, 6) == 0) * (nblc_f(e, 0) == 3) * (nblc_f(e, 7) == 64) == 0 {
+        return 0;
+    }
+    let lo: i64 = nblc_f(nblc_f(s, 3), 1);
+    let hi: i64 = nblc_f(nblc_f(s, 3), 2);
+    if nblc_scan(buf, nboc_g(cx, 1), 2, lo, hi) != 1 {
+        return 0;
+    }
+    let last: i64 = nboc_last(buf, a, n, p + 1, lo, hi, p);
+    let inside: i64 = nblc_list(buf, a + p * 8, last - p + 1, 8, 0, 4, lo, hi);
+    if nblc_scan(buf, nboc_g(cx, 1), 4, lo, hi) != inside {
+        return 0;
+    }
+    nboc_still(cx, e, a + (p + 1) * 8, last - p)
+}
+// 1 iff each hidden `let` below node is right; they go to the table.
+pub fn nboc_lets(cx: i64, node: i64) -> i64 {
+    if node == 0 {
+        return 1;
+    }
+    let k: i64 = nblc_f(node, 0);
+    if k == 10 {
+        return nboc_lets_in(cx, nblc_f(node, 3), nblc_f(node, 6), 0);
+    }
+    if k == 16 {
+        return nboc_lets(cx, nblc_f(node, 4)) * nboc_lets(cx, nblc_f(node, 5));
+    }
+    if k == 20 {
+        return nboc_lets(cx, nblc_f(node, 4));
+    }
+    1
+}
+pub fn nboc_lets_in(cx: i64, a: i64, n: i64, i: i64) -> i64 {
+    if i >= n {
+        return 1;
+    }
+    let s: i64 = __mind_load_i64(a + i * 8);
+    if nboc_is_let(cx, s) == 1 {
+        let m: i64 = nboc_g(cx, 3);
+        if m >= nboc_g(cx, 4) {
+            return 0;
+        }
+        if nboc_let_ok(cx, a, n, i) == 0 {
+            return 0;
+        }
+        __mind_store_i64(nboc_g(cx, 2) + m * 8, s);
+        __mind_store_i64(cx + 24, m + 1);
+        return nboc_lets_in(cx, a, n, i + 1);
+    }
+    if nboc_lets(cx, s) == 0 {
+        return 0;
+    }
+    nboc_lets_in(cx, a, n, i + 1)
+}
+pub fn nboc_is_let(cx: i64, s: i64) -> i64 {
+    if nblc_f(s, 0) != 6 {
+        return 0;
+    }
+    nboc_hidden(nboc_g(cx, 0), nblc_f(s, 3))
+}
+
+// ---- 4. the old tree o and the new tree t ----
+pub fn nboc_same(cx: i64, o: i64, t: i64) -> i64 {
+    if o == t {
+        return 1;
+    }
+    if (o == 0) + (t == 0) > 0 {
+        return 0;
+    }
+    if nboc_hidden(nboc_g(cx, 0), t) == 1 {
+        let no: i64 = nboc_no(cx, t, 0);
+        if no < 0 {
+            return 0;
+        }
+        if nblc_f(t, 7) != nblc_f(o, 7) {
+            return 0;
+        }
+        return nboc_sum(nboc_g(cx, 0), o, nblc_f(nboc_let(cx, no), 5));
+    }
+    if nbhs_head(o, t) == 0 {
+        return 0;
+    }
+    let k: i64 = nblc_f(o, 0);
+    if k == 10 {
+        return nbhs_rest(o, t, 72, 3) * nboc_stmts(cx, nblc_f(o, 3), nblc_f(o, 6), 0, nblc_f(t, 3), nblc_f(t, 6), 0);
+    }
+    if k == 4 {
+        if nbhs_rest(o, t, 16, 3) == 0 {
+            return 0;
+        }
+        let mut ok: i64 = 1;
+        let mut i: i64 = 0;
+        while i < nblc_f(o, 6) {
+            ok = ok * nboc_same(cx, __mind_load_i64(nblc_f(o, 4) + i * 8), __mind_load_i64(nblc_f(t, 4) + i * 8));
+            i = i + 1;
+        }
+        return ok;
+    }
+    let kids: i64 = nbhs_kids(k);
+    if kids == 0 {
+        return 0;
+    }
+    if nbhs_rest(o, t, kids, 3) == 0 {
+        return 0;
+    }
+    nboc_kid(cx, o, t, kids, 3) * nboc_kid(cx, o, t, kids, 4) * nboc_kid(cx, o, t, kids, 5)
+}
+pub fn nboc_kid(cx: i64, o: i64, t: i64, kids: i64, k: i64) -> i64 {
+    if ((kids >> k) & 1) == 0 {
+        return 1;
+    }
+    nboc_same(cx, nblc_f(o, k), nblc_f(t, k))
+}
+pub fn nboc_stmts(cx: i64, a: i64, n: i64, i: i64, b: i64, m: i64, j: i64) -> i64 {
+    if j >= m {
+        return i >= n;
+    }
+    let s: i64 = __mind_load_i64(b + j * 8);
+    if nboc_is_let(cx, s) == 1 {
+        return nboc_stmts(cx, a, n, i, b, m, j + 1);
+    }
+    if i >= n {
+        return 0;
+    }
+    if nboc_same(cx, __mind_load_i64(a + i * 8), s) == 0 {
+        return 0;
+    }
+    nboc_stmts(cx, a, n, i + 1, b, m, j + 1)
+}
+// 1 iff the sums a and b calculate the same from the same names. Two literals are equal by their text.
+pub fn nboc_sum(buf: i64, a: i64, b: i64) -> i64 {
+    if a == b {
+        return 1;
+    }
+    let k: i64 = nblc_f(a, 0);
+    if (nblc_f(b, 0) != k) + (nblc_f(a, 7) != nblc_f(b, 7)) + (nblc_f(a, 6) != nblc_f(b, 6)) > 0 {
+        return 0;
+    }
+    if k == 1 {
+        if (nblc_f(a, 4) != nblc_f(b, 4)) + (nblc_f(a, 5) != nblc_f(b, 5)) > 0 {
+            return 0;
+        }
+        if nblc_f(a, 4) == 1 {
+            return nblc_f(a, 3) == nblc_f(b, 3);
+        }
+        return nblc_hits(buf, a, nblc_f(b, 1), nblc_f(b, 2));
+    }
+    if k == 2 {
+        return nblc_hits(buf, a, nblc_f(b, 1), nblc_f(b, 2));
+    }
+    if k == 12 {
+        return nboc_sum(buf, nblc_f(a, 3), nblc_f(b, 3));
+    }
+    if k != 3 {
+        return 0;
+    }
+    nboc_sum(buf, nblc_f(a, 3), nblc_f(b, 3)) * nboc_sum(buf, nblc_f(a, 4), nblc_f(b, 4))
+}
+
+// `new` when 1. to 4. hold for the n names of the rewrite, else the body as it was.
+pub fn nboc_verdict(buf: i64, old: i64, new: i64, n: i64) -> i64 {
+    let cx: i64 = nblc_zeroed();
+    __mind_store_i64(cx, buf);
+    __mind_store_i64(cx + 8, new);
+    __mind_store_i64(cx + 16, __mind_alloc(n * 8 + 8));
+    __mind_store_i64(cx + 32, n);
+    if nboc_lets(cx, new) == 1 {
+        if nboc_same(cx, old, new) == 1 {
+            return new;
+        }
+    }
+    if nboc_test_mode() == 0 {
+        return old;
+    }
+    nblc_refuse(old, 7310293694466519151, 7311153582385820974, 2670, 18)
+}

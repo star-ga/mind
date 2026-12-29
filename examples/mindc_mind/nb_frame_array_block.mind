@@ -64,6 +64,18 @@ pub fn nbfb_name() -> i64 {
     6727006088406856294
 }
 
+// The blocks that the lowering writes stand in a chain behind the let cell, +192: [first slot, slots, the one
+// before]. nb_opt_slots.mind moves a block as one piece and asks this chain which slots belong to it: the code
+// alone does not say it. Returns n.
+pub fn nbfb_note(cell: i64, first: i64, n: i64) -> i64 {
+    let r: i64 = __mind_alloc(24);
+    __mind_store_i64(r, first);
+    __mind_store_i64(r + 8, n);
+    __mind_store_i64(r + 16, __mind_load_i64(cell + 192));
+    __mind_store_i64(cell + 192, r);
+    n
+}
+
 // The node of a block of `bytes` bytes, for the source offset `at` (a message names it), or 0 when no block has
 // this size: the caller then keeps its other way.
 pub fn nbfb_node(buf: i64, at: i64, bytes: i64) -> i64 {
@@ -95,9 +107,11 @@ pub fn nbfb_slots(buf: i64, call: i64) -> i64 {
 }
 
 // The slots first..first + n - 1 are the row, the slot behind it takes the address of word 0:
-// lea rax,[rbp+disp32] = 48 8D 85 <disp32> ; mov [slot],rax.
+// mov rax,rbp = 48 89 E8 ; sub rax,imm32 = 48 2D <imm32> ; mov [slot],rax. It is no `lea` of a frame slot:
+// the reader of the register homes (nb_opt_home_code2.mind) refuses that one, because the slot can hold a
+// value. No value stands in the slots of the row: their ids belong to no expression and to no name.
 pub fn nbfb_open(code: String, first: i64, n: i64) -> String {
-    let c1: String = nb_i32le_signed(nb_le(code, 8752456, 3), nb_slot_disp(first + n - 1));
+    let c1: String = nb_i32le_signed(nb_le(nb_le(code, 15239496, 3), 11592, 2), 0 - nb_slot_disp(first + n - 1));
     nb_store_rax(c1, nb_slot_disp(first + n))
 }
 

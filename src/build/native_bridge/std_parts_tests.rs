@@ -19,7 +19,7 @@ fn names(programs: &[&str]) -> Vec<&'static str> {
     let set = NativeSourceSet::Project {
         sources: sources.collect(),
     };
-    let parts = of(&set, &SEED).expect("std texts");
+    let parts = of(&set, &SEED, &[]).expect("std texts");
     parts.iter().map(|part| part.module).collect()
 }
 

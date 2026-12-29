@@ -15,7 +15,7 @@
 //!   give one value on both back ends.
 
 /// Module and name: a function of the program with such a name is another one.
-pub(super) const OPEN: [(&str, &str); 7] = [
+pub(super) const OPEN: [(&str, &str); 8] = [
     ("cli", "args_from_os"),
     ("cli", "args_get"),
     ("cli", "args_len"),
@@ -23,6 +23,7 @@ pub(super) const OPEN: [(&str, &str); 7] = [
     ("string_edit", "string_from_i64"),
     ("string_edit", "string_pad_left"),
     ("string_edit", "string_parse_i64"),
+    ("string_f64", "string_from_f64_places"),
 ];
 
 /// The refusal of a call that changes its first argument at another place than the root of its own

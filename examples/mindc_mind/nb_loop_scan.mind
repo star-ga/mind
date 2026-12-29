@@ -1,0 +1,283 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The loop table of one function, part 7: what a tree does, at any depth. One search counts the
+// stores and collects the flags of a loop (nlt_f_*). A kind that is not in the list below sets
+// "unknown", and then no rule fires in the function.
+// PART RULE: intrinsics and other parts only.
+
+import nb_loop_name;
+import nb_loop_rows;
+import nb_opt_licm_facts;
+
+// Which words of a node of kind k hold what is inside: 1, 2, 4 = child 0, 1, 2; 8 a list in
+// child 0, 16 a list in child 1, 32 the fields of a record. -1: the kind is not known.
+pub fn nls_inside(k: i64) -> i64 {
+    if nls_leaf(k) == 1 {
+        return 0;
+    }
+    if (k - 3) * (k - 20) * (k - 28) * (k - 35) == 0 {
+        return 3;
+    }
+    if (k - 4) * (k - 27) == 0 {
+        return 16;
+    }
+    if (k - 6) * (k - 21) == 0 {
+        return 4;
+    }
+    if (k - 8) * (k - 12) * (k - 14) * (k - 15) * (k - 17) * (k - 25) * (k - 30) * (k - 31) == 0 {
+        return 1;
+    }
+    if k == 10 {
+        return 8;
+    }
+    if (k - 16) * (k - 29) == 0 {
+        return 7;
+    }
+    if k == 19 {
+        return 32;
+    }
+    if (k - 32) * (k - 33) == 0 {
+        return 5;
+    }
+    0 - 1
+}
+pub fn nls_leaf(k: i64) -> i64 {
+    if (k - 1) * (k - 2) * (k - 22) * (k - 23) * (k - 24) * (k - 34) == 0 {
+        return 1;
+    }
+    0
+}
+
+// The flags of the node itself. `own` = 1: a `break` here leaves the loop that is asked about.
+pub fn nls_flags(t: i64, node: i64, k: i64, own: i64) -> i64 {
+    if k == 22 {
+        return nlt_f_break() * own;
+    }
+    if k == 23 {
+        return nlt_f_continue() * own;
+    }
+    if k == 8 {
+        return nlt_f_return();
+    }
+    if k == 20 {
+        return nlt_f_inner();
+    }
+    if k == 4 {
+        return nls_call_flags(nlt_call_kind(t, node));
+    }
+    if (k - 19) * (k - 27) * (k - 35) == 0 {
+        return nlt_f_effect();
+    }
+    0
+}
+pub fn nls_call_flags(kind: i64) -> i64 {
+    if kind * (kind - 36) == 0 {
+        return nlt_f_effect();
+    }
+    if kind == 35 {
+        return nlt_f_effect() | nlt_f_print();
+    }
+    0
+}
+pub fn nls_is_store(t: i64, node: i64, k: i64) -> i64 {
+    if (k - 29) * (k - 32) * (k - 33) == 0 {
+        return 1;
+    }
+    if k != 4 {
+        return 0;
+    }
+    let kind: i64 = nlt_call_kind(t, node);
+    if kind < 17 {
+        return 0;
+    }
+    if kind > 24 {
+        return 0;
+    }
+    1
+}
+
+// Adds what `node` does to acc = [flags, stores].
+pub fn nls_scan(t: i64, node: i64, own: i64, acc: i64) -> i64 {
+    if node == 0 {
+        return 0;
+    }
+    let k: i64 = nbl_f(node, 0);
+    let inside: i64 = nls_inside(k);
+    if inside < 0 {
+        __mind_store_i64(acc, __mind_load_i64(acc) | nlt_f_unknown());
+        return 0;
+    }
+    __mind_store_i64(acc, __mind_load_i64(acc) | nls_flags(t, node, k, own));
+    __mind_store_i64(acc + 8, __mind_load_i64(acc + 8) + nls_is_store(t, node, k));
+    let mut below: i64 = own;
+    if k == 20 {
+        below = 0;
+    }
+    nls_children(t, node, inside, below, acc)
+}
+pub fn nls_children(t: i64, node: i64, inside: i64, own: i64, acc: i64) -> i64 {
+    if inside == 8 {
+        return nls_list(t, nbl_f(node, 3), nbl_f(node, 6), 8, 0, own, acc);
+    }
+    if inside == 16 {
+        return nls_list(t, nbl_f(node, 4), nbl_f(node, 6), 8, 0, own, acc);
+    }
+    if inside == 32 {
+        return nls_list(t, nbl_f(node, 4), nbl_f(node, 6), 24, 16, own, acc);
+    }
+    if (inside & 1) != 0 {
+        let _a: i64 = nls_scan(t, nbl_f(node, 3), own, acc);
+    }
+    if (inside & 2) != 0 {
+        let _b: i64 = nls_scan(t, nbl_f(node, 4), own, acc);
+    }
+    if (inside & 4) != 0 {
+        let _c: i64 = nls_scan(t, nbl_f(node, 5), own, acc);
+    }
+    0
+}
+pub fn nls_list(t: i64, a: i64, n: i64, stride: i64, off: i64, own: i64, acc: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < n {
+        let _s: i64 = nls_scan(t, __mind_load_i64(a + i * stride + off), own, acc);
+        i = i + 1;
+    }
+    0
+}
+pub fn nls_new() -> i64 {
+    let acc: i64 = __mind_alloc(16);
+    __mind_store_i64(acc, 0);
+    __mind_store_i64(acc + 8, 0);
+    acc
+}
+
+// 1 when statement s can end the round of the loop that it is in.
+pub fn nls_leaves(t: i64, s: i64) -> i64 {
+    let acc: i64 = nls_new();
+    let _s: i64 = nls_scan(t, s, 1, acc);
+    nlt_any(__mind_load_i64(acc), nlt_f_break() | nlt_f_continue() | nlt_f_return() | nlt_f_unknown())
+}
+
+// 1 when a loop stands under `node`. A kind that is not known holds none here: nothing fires in
+// a function that has no other loop.
+pub fn nls_has_loop(node: i64) -> i64 {
+    if node == 0 {
+        return 0;
+    }
+    let k: i64 = nbl_f(node, 0);
+    if k == 20 {
+        return 1;
+    }
+    if k == 10 {
+        return nls_has_loop_in(nbl_f(node, 3), nbl_f(node, 6));
+    }
+    if k == 16 {
+        return nls_has_loop(nbl_f(node, 4)) | nls_has_loop(nbl_f(node, 5));
+    }
+    0
+}
+pub fn nls_has_loop_in(a: i64, n: i64) -> i64 {
+    let mut j: i64 = 0;
+    let mut found: i64 = 0;
+    while j < n * (1 - found) {
+        found = nls_has_loop(__mind_load_i64(a + j * 8));
+        j = j + 1;
+    }
+    found
+}
+
+// ---- can the function reach itself? ----
+// Marks each function of the program that `node` calls, and those that they call. A call whose
+// name is that of the function itself, at any depth, answers 1. The answer is kept. A function of the program that
+// is given as a value cannot be seen, and the language has none.
+pub fn nls_reaches_itself(t: i64) -> i64 {
+    let known: i64 = nlt_t(t, 14);
+    if known != 0 {
+        return nlt_any(known, 1);
+    }
+    let n: i64 = nlt_t(t, 3);
+    let seen: i64 = __mind_alloc(n * 8 + 8);
+    let mut i: i64 = 0;
+    while i < n {
+        __mind_store_i64(seen + i * 8, 0);
+        i = i + 1;
+    }
+    let found: i64 = nls_calls(t, nbl_f(nlt_t(t, 1), 5), seen, 0);
+    let _k: i64 = nlt_t_put(t, 14, 2 - found);
+    found
+}
+pub fn nls_calls(t: i64, node: i64, seen: i64, d: i64) -> i64 {
+    if node == 0 {
+        return 0;
+    }
+    let k: i64 = nbl_f(node, 0);
+    let inside: i64 = nls_inside(k);
+    if inside <= 0 {
+        return 0;
+    }
+    let mut found: i64 = 0;
+    if k == 4 {
+        found = nls_call(t, nbl_f(node, 3), seen, d);
+    }
+    if found == 1 {
+        return 1;
+    }
+    if inside >= 8 {
+        return nls_calls_list(t, node, inside, seen, d);
+    }
+    if nls_calls_child(t, node, inside & 1, 3, seen, d) == 1 {
+        return 1;
+    }
+    if nls_calls_child(t, node, inside & 2, 4, seen, d) == 1 {
+        return 1;
+    }
+    nls_calls_child(t, node, inside & 4, 5, seen, d)
+}
+pub fn nls_calls_child(t: i64, node: i64, there: i64, word: i64, seen: i64, d: i64) -> i64 {
+    if there == 0 {
+        return 0;
+    }
+    nls_calls(t, nbl_f(node, word), seen, d)
+}
+pub fn nls_calls_list(t: i64, node: i64, inside: i64, seen: i64, d: i64) -> i64 {
+    let mut a: i64 = nbl_f(node, 4);
+    if inside == 8 {
+        a = nbl_f(node, 3);
+    }
+    let mut stride: i64 = 8;
+    let mut off: i64 = 0;
+    if inside == 32 {
+        stride = 24;
+        off = 16;
+    }
+    let mut found: i64 = 0;
+    let mut i: i64 = 0;
+    while i < nbl_f(node, 6) {
+        found = found | nls_calls(t, __mind_load_i64(a + i * stride + off), seen, d);
+        i = i + 1;
+    }
+    found
+}
+pub fn nls_call(t: i64, leaf: i64, seen: i64, d: i64) -> i64 {
+    if leaf == 0 {
+        return 0;
+    }
+    let f: i64 = nlt_own_fn(t, leaf);
+    if f == 0 {
+        return 0;
+    }
+    if f == nlt_t(t, 1) {
+        return 1;
+    }
+    if d > 200 {
+        return 1;
+    }
+    let at: i64 = nlt_own_number(t, leaf) - 1;
+    if __mind_load_i64(seen + at * 8) == 1 {
+        return 0;
+    }
+    __mind_store_i64(seen + at * 8, 1);
+    nls_calls(t, nbl_f(f, 5), seen, d + 1)
+}

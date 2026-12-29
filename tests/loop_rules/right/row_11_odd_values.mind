@@ -1,0 +1,19 @@
+// RULE B FIRES. The kept value is a float: NaN, both infinities, both zeros and small numbers must come back with the same bits.
+fn run(at: i64, w: i64, h: i64, size: f64, k: f64) {
+    for x in 0..w {
+        for y in 0..h {
+            let v = ((y - 4) as f64) * k / size;
+            __mind_store_i64(at + (y * w + x) * 8, __mind_f64_to_bits(v) + x);
+        }
+    }
+}
+fn main() -> i64 {
+    let zero = 0.0; let at = __mind_alloc(10 * 9 * 8);
+    for i in 0..4 {
+        run(at, 10, 9, if i == 0 { zero } else if i == 1 { -zero } else if i == 2 { 1.0e300 } else { 3.0 }, if i == 2 { 1.0e-10 } else { 64.0 });
+        let mut s = 0;
+        for k in 0..90 { s = s * 31 + __mind_load_i64(at + k * 8); }
+        print(__mind_load_i64(at), " ", __mind_load_i64(at + 40 * 8), " ", s, "\n");
+    }
+    return 0;
+}

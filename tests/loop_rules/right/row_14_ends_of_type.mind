@@ -1,0 +1,21 @@
+// RULE B FIRES. The rows start at the smallest i64 and, in a second call, end at the largest one; y - top wraps.
+fn check(i: i64, n: i64, size: i64) { if i < 0 || i + n > size { assert(false); } }
+fn sum(at: i64, n: i64) -> i64 {
+    let mut s = 1469598103934665603;
+    for i in 0..n { s = (s ^ __mind_load_i8(at + i)) * 1099511628211; }
+    return s;
+}
+fn run(at: i64, w: i64, first: i64, last: i64, top: i64) {
+    for x in 0..w {
+        for y in first..last {
+            let v = (((y - top) as f64) * 64.0 / 37.0) as i64; let row = y - first;
+            check(row * w + x, 1, w * 30); __mind_store_i8(at + row * w + x, (v % 100 + 120) % 256);
+        }
+    }
+}
+fn main() -> i64 {
+    let low = -9223372036854775807 - 1; let high = 9223372036854775807; let at = __mind_alloc(20 * 30);
+    run(at, 20, low, low + 30, 5); print(sum(at, 600), "\n");
+    run(at, 20, high - 30, high, -9); print(sum(at, 600), "\n");
+    return 0;
+}

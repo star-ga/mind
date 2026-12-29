@@ -1,0 +1,178 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The row rule, the second reading, part 2: the trials. On sets of numbers where all questions in
+// front of a row hold, the rounds of the loop store the same values, each round N bytes behind
+// the one before, from the address %p on, and no byte beside the record, and no round leaves
+// the row. The record of the row, r9: 0 the declared loop, 1 the name or the number that its
+// counter begins with (0 = not known), 2 the count of the questions, 3 N, 4 the address, 8.. the
+// questions.
+// PART RULE: intrinsics and other parts only.
+
+import nb_ast;
+import nb_opt_licm_scan;
+import nb_opt_rows_run;
+
+// bytes on, inside of the record at p. The bits of its bytes, or -1.
+pub fn nbrz_shifted(m: i64, first: i64, i: i64, off: i64, p: i64, size: i64) -> i64 {
+    let a: i64 = first + i * 24;
+    let b: i64 = nblc_f(m, 6) + i * 24;
+    if __mind_load_i64(b) - __mind_load_i64(a) != off {
+        return 0 - 1;
+    }
+    if __mind_load_i64(b + 8) != __mind_load_i64(a + 8) {
+        return 0 - 1;
+    }
+    if __mind_load_i64(b + 16) != __mind_load_i64(a + 16) {
+        return 0 - 1;
+    }
+    let d: i64 = __mind_load_i64(a) - p;
+    let w: i64 = __mind_load_i64(a + 8);
+    if d < 0 {
+        return 0 - 1;
+    }
+    if d > size - w {
+        return 0 - 1;
+    }
+    ((1 << w) - 1) << d
+}
+
+pub fn nbrz_round(m: i64, first: i64, i: i64, n: i64, off: i64, p: i64, size: i64, bits: i64) -> i64 {
+    if i >= n {
+        return nbrz_same(bits, (1 << size) - 1);
+    }
+    let b: i64 = nbrz_shifted(m, first, i, off, p, size);
+    if b < 0 {
+        return 0;
+    }
+    nbrz_round(m, first, i + 1, n, off, p, size, bits | b)
+}
+
+pub fn nbrz_copy(dst: i64, src: i64, i: i64) -> i64 {
+    if i >= 24 {
+        return dst;
+    }
+    __mind_store_i64(dst + i * 8, __mind_load_i64(src + i * 8));
+    nbrz_copy(dst, src, i + 1)
+}
+
+// The kind of a node, 0 = there is none.
+pub fn nbrz_kind(e: i64) -> i64 {
+    if e == 0 {
+        return 0;
+    }
+    nblc_f(e, 0)
+}
+
+// The numbers of one trial: the counter begins at `at`, the bound is `end`, and a name that the
+// counter was made from is `at` too.
+pub fn nbrz_scope(c: i64, hi: i64, lo: i64, at: i64, start: i64, end: i64) -> i64 {
+    let e0: i64 = if nbrz_kind(lo) == ast_ident() {
+        nbrz_bind(0, nblc_f(lo, 1), nblc_f(lo, 2), start)
+    } else {
+        0
+    };
+    let e1: i64 = if nblc_f(hi, 0) == ast_ident() {
+        nbrz_bind(e0, nblc_f(hi, 1), nblc_f(hi, 2), end)
+    } else {
+        e0
+    };
+    nbrz_bind(e1, nblc_f(c, 1), nblc_f(c, 2), at)
+}
+
+pub fn nbrz_row_scope(r9: i64, at: i64, start: i64, end: i64) -> i64 {
+    let cond: i64 = nblc_f(nblc_f(r9, 0), 3);
+    nbrz_scope(nblc_f(cond, 3), nbrz_open(nblc_f(cond, 4)), nblc_f(r9, 1), at, start, end)
+}
+
+// Round r of `rounds`: 1 when it does what the kernel writes. first = the stores of round 0.
+pub fn nbrz_rounds(m: i64, r9: i64, at: i64, r: i64, rounds: i64, first: i64, n0: i64, p: i64) -> i64 {
+    if r >= rounds {
+        return 1;
+    }
+    let body: i64 = nblc_f(nblc_f(r9, 0), 4);
+    let size: i64 = nblc_f(r9, 3);
+    __mind_store_i64(m + 40, 20000);
+    __mind_store_i64(m + 56, 0);
+    __mind_store_i64(m + 64, 0);
+    let _v: i64 = nbrz_list(m, nblc_f(body, 3), nblc_f(body, 6) - 1, 0, nbrz_row_scope(r9, at + r, at, at + rounds), 0);
+    if nblc_f(m, 4) + nblc_f(m, 8) != 0 {
+        return 0;
+    }
+    let n: i64 = nblc_f(m, 7);
+    if r == 0 {
+        let _c: i64 = nbrz_copy(first, nblc_f(m, 6), 0);
+        if nbrz_round(m, first, 0, n, 0, p, size, 0) == 0 {
+            return 0;
+        }
+        return nbrz_rounds(m, r9, at, 1, rounds, first, n, p);
+    }
+    if n != n0 {
+        return 0;
+    }
+    if nbrz_round(m, first, 0, n, r * size, p, size, 0) == 0 {
+        return 0;
+    }
+    nbrz_rounds(m, r9, at, r + 1, rounds, first, n0, p)
+}
+
+// The first value of the counter in a trial of `rounds` rounds.
+pub fn nbrz_begin(m: i64, r9: i64, rounds: i64) -> i64 {
+    let cond: i64 = nblc_f(nblc_f(r9, 0), 3);
+    let hi: i64 = nbrz_open(nblc_f(cond, 4));
+    let lo: i64 = nblc_f(r9, 1);
+    if nblc_f(hi, 0) != ast_ident() {
+        return nbrz_literal(nblc_f(m, 0), hi) - rounds;
+    }
+    if nbrz_kind(lo) == ast_int_lit() {
+        return nbrz_literal(nblc_f(m, 0), lo);
+    }
+    nbrz_number(m, nblc_f(nblc_f(cond, 3), 1), nblc_f(nblc_f(cond, 3), 2))
+}
+
+// 1 iff question i and all before it hold in the scope env.
+pub fn nbrz_all_hold(m: i64, r9: i64, env: i64, i: i64) -> i64 {
+    if i < 0 {
+        return 1;
+    }
+    if nbrz_eval(m, nblc_f(r9, 8 + i), env) == 0 {
+        return 0;
+    }
+    nbrz_all_hold(m, r9, env, i - 1)
+}
+
+// One set of numbers: 1 right, 0 wrong, 2 a question does not hold.
+pub fn nbrz_trial(m: i64, r9: i64, t: i64) -> i64 {
+    let rounds: i64 = 8 + t % 7;
+    __mind_store_i64(m + 8, t);
+    __mind_store_i64(m + 32, 0);
+    __mind_store_i64(m + 40, 20000);
+    let at: i64 = nbrz_begin(m, r9, rounds);
+    let env: i64 = nbrz_row_scope(r9, at, at, at + rounds);
+    let holds: i64 = nbrz_all_hold(m, r9, env, nblc_f(r9, 2) - 1);
+    let p: i64 = nbrz_eval(m, nblc_f(r9, 4), env);
+    if nblc_f(m, 4) != 0 {
+        return 0;
+    }
+    if holds == 0 {
+        return 2;
+    }
+    nbrz_rounds(m, r9, at, 0, rounds, __mind_alloc(192), 0, p)
+}
+
+// The trials t.., until six of them ran: 1 when each one was right. At most 96 sets of numbers;
+// a row for which none of them holds is not shown.
+pub fn nbrz_trials(m: i64, r9: i64, t: i64, ran: i64) -> i64 {
+    if ran >= 6 {
+        return 1;
+    }
+    if t >= 96 {
+        return nbrz_less(0, ran);
+    }
+    let r: i64 = nbrz_trial(m, r9, t);
+    if r == 0 {
+        return 0;
+    }
+    nbrz_trials(m, r9, t + 1, ran + nbrz_same(r, 1))
+}

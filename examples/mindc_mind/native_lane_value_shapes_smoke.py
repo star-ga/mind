@@ -31,7 +31,7 @@ NATIVE_ONLY_CASES are rows for native-only families (no MLIR twin): built
 through the stdin protocol (`direct_feed`) and/or the front door (`front_door`),
 then run and checked against the row (exit, stdout, objdump/readelf text, a named
 refusal: rc 3 and no ELF). Lanes add rows and `.mind` fixtures, never glue.
-Rehearsal modes (never a seed move): `--mint-stage1 OUT` copies the stage1 that the frozen seed builds from this tree; `--mint-stage2 OUT [--assert-fixed-point]`
+Rehearsal modes (never a seed move): `--mint-stage1 OUT [MUTANT]` copies the stage1 that the frozen seed builds from this tree; `--mint-stage2 OUT [--assert-fixed-point]`
 mints frozen seed -> stage1 -> stage2 over the bundle WITH the compiler parts and
 prints its sha256; `--direct-compile PROG --compiler ELF --out ELF` feeds one
 program to a compiler ELF; `--identity-vs REF_ELF --compiler CAND_ELF [--self-mode]` feeds every
@@ -61,8 +61,8 @@ import tempfile
 HERE = pathlib.Path(__file__).resolve().parent
 REPO = HERE.parents[1]
 sys.path.insert(0, str(HERE))
-from _selfhost_sources import capture_bundle, core_limit_argv, core_limit_check, direct_compile, driver_compile  # noqa: E402
-from _selfhost_identity import add_selfhost_args, run_image, selfhost_modes_main  # noqa: E402
+from _selfhost_sources import ROW_RULE_PARTS, capture_bundle, core_limit_argv, core_limit_check, direct_compile, driver_compile, mutant_selftest  # noqa: E402
+from _selfhost_identity import SEAM_PARTS, add_selfhost_args, order_problems, run_image, selfhost_modes_main, without_hash  # noqa: E402
 from _w8_native import cast_edges_oracle, cast_exprs_oracle, cast_words, extern_key_rows, group_accrows_rows, group_probe_skip_rows, mint_stage1  # noqa: E402
 FIXTURES = HERE / "testdata" / "native_lane_values"
 MARK = b"\x48\xb8nblane02"
@@ -107,7 +107,7 @@ LICM_DIRECTIVE = "// mind: native_opt = full\n"
 LICM_NARROW = [("licm_narrow", 44), ("licm_shl_u8", 74), ("licm_shr_i8", 208), ("licm_shl_u16", 220), ("licm_arith_mix", 181)]
 LICM_CASES = [("licm_basic", 131), ("licm_nested", 33), ("licm_chain", 242), ("licm_counter", 153),
               ("licm_store", 220), ("licm_if_assign", 165), ("licm_branch_loop", 56), ("licm_for", 126),
-              ("licm_float", 34), ("licm_div_zero", 80)]
+              ("licm_float", 34), ("licm_div_zero", 80), ("inline_expr", 74), ("inline_load", 176), ("inline_store", 39), ("inline_near_miss", 30)]
 EXIT_CASES += [(f"{name}_{tag}", pre + (FIXTURES / f"{name}.mind").read_text(), want)
                for name, want in LICM_CASES for tag, pre in (("off", ""), ("on", LICM_DIRECTIVE))]
 # Loop-carried copies (`b = a; a = n0;` in a while loop): the native images before 0.10.3 returned wrong values; each fixture exits 42 only on the exact value.
@@ -116,13 +116,13 @@ EXIT_CASES += [(n, (FIXTURES / f"{n}.mind").read_text(), 42) for n in ("loop_cop
 # expect_exit, expect_stdout (bytes), objdump_required / objdump_forbidden / readelf_required /
 # readelf_forbidden (substrings of `objdump -D -b binary -m i386:x86-64` / `readelf -W -l -d` text),
 # runner_prefix (e.g. qemu-x86_64 -cpu Westmere), env, fake_driver (build the fake libcuda and export
-# LD_LIBRARY_PATH), timeout_s, stderr_required, stderr_forbidden (a direct refusal must not print it), show_stderr (the log gets what the image wrote there), refusal (named construct the compiler prints: rc 3, no
+# LD_LIBRARY_PATH), timeout_s, stderr_required, stderr_forbidden (a direct refusal must not print it), show_stderr and show_stdout (the log gets what the image wrote there), refusal (named construct the compiler prints: rc 3, no
 # ELF), direct_feed, front_door (True: native front door; "mlir": `--backend mlir`), front_rc (the exit status a refused front door must give), compiler_driver
-# (fixture is a driver for the composed compiler unit), mlir_expect, mark (a capability mark: a compiler
+# (fixture is a driver for the composed compiler unit; parts = more part files for it), mlir_expect, mark (a capability mark: a compiler
 # without it must refuse the fixture), pending_seed (no seed carries the mark yet: left out of the default
 # run), encoder_table + parts (the emitter's byte table, checked through the compiled parts; see below).
 from _value_shape_data import BANK_ACC8, BANK_CANARY, BANK_FORMS, BANK_FORMS_ASM, EPI_FORMS, EPI_FORMS_ASM  # noqa: E402
-NATIVE_ONLY_CASES = ast.literal_eval((HERE / "testdata/native_libc_rows/ROWS.txt").read_text()) + ast.literal_eval((HERE / "testdata/guard_run_rows/ROWS.txt").read_text()) + ast.literal_eval((HERE / "testdata/native_list_rows/ROWS.txt").read_text()) + ast.literal_eval((HERE / "testdata/native_small_forms/ROWS.txt").read_text()) + ast.literal_eval((HERE / "testdata/native_record_rows/ROWS.txt").read_text()) + ast.literal_eval((HERE / "testdata/native_sum_rows/ROWS.txt").read_text()) + extern_key_rows(capture_bundle(REPO)) + [
+NATIVE_ONLY_CASES = ast.literal_eval((HERE / "testdata/native_libc_rows/ROWS.txt").read_text()) + ast.literal_eval((HERE / "testdata/guard_run_rows/ROWS.txt").read_text()) + ast.literal_eval((HERE / "testdata/native_cols/ROWS.txt").read_text()) + ast.literal_eval((HERE / "testdata/native_list_rows/ROWS.txt").read_text()) + ast.literal_eval((HERE / "testdata/native_small_forms/ROWS.txt").read_text()) + ast.literal_eval((HERE / "testdata/native_record_rows/ROWS.txt").read_text()) + ast.literal_eval((HERE / "testdata/native_lsra/ROWS.txt").read_text()) + ast.literal_eval((HERE / "testdata/native_sum_rows/ROWS.txt").read_text()) + extern_key_rows(capture_bundle(REPO)) + [
     {"id": "e1_direct_feed_control", "family": "control", "fixture": "fn main() -> i64 { 7 }",
      "direct_feed": True, "front_door": True, "expect_exit": 7,
      "objdump_required": ["syscall"], "readelf_required": ["LOAD"]},
@@ -186,7 +186,7 @@ NATIVE_ONLY_CASES = ast.literal_eval((HERE / "testdata/native_libc_rows/ROWS.txt
     {"id": "bank_twin_epi_reg15", "family": "ymm_bank", "mark": "nbbank01", "fixture": "testdata/native_avx2/bank_twin_epi_reg15.mind",
      "direct_feed": True, "expect_exit": 4},
     # native_opt: the line-1 directive sets bit 3 of the flags word (nb_opt_level.mind, a compiler part: its
-    # case row goes in self mode) and moves no byte yet; bit 0 still captures argv; the attribute form is refused.
+    # case row goes in self mode); bit 0 still captures argv; the attribute form is refused.
     {"id": "opt_level_recognizer", "family": "native_opt", "direct_feed": True, "expect_exit": 0,
      "fixture": (HERE / "nb_opt_level.mind").read_text() + (FIXTURES / "nb_opt_level_cases.mind").read_text()},
     {"id": "opt_full_argc", "family": "native_opt", "direct_feed": True, "expect_exit": 5,
@@ -207,6 +207,23 @@ NATIVE_ONLY_CASES = ast.literal_eval((HERE / "testdata/native_libc_rows/ROWS.txt
     *[{"id": f"{nm}_{tag}", "family": "licm", "direct_feed": True, "expect_exit": want,
        "fixture": pre + (FIXTURES / f"{nm}.mind").read_text()}
       for nm, want in LICM_NARROW for tag, pre in (("off", ""), ("on", LICM_DIRECTIVE))],
+    # The row rule (nb_opt_rows.mind): its decisions, taken by the parts themselves, and each program of the table with the
+    # declaration absent and present: a loop that is taken has the kernel of its record size in the image, and without the line no image asks about the arena. No seed holds the rule yet, so the default run leaves them out.
+    {"id": "row_rule_decisions", "family": "rows", "compiler_driver": True, "expect_exit": 0, "parts": ROW_RULE_PARTS, "show_stdout": True,
+     "fixture": "testdata/native_rows/decisions_driver.mind", "args": [str(HERE / "testdata/native_rows/ROWS.tsv")]},
+    {"id": "row_rule_kernels", "family": "rows", "fixture": "testdata/native_rows/kernels_driver.mind",
+     "encoder_table": "testdata/native_rows/KERNELS.tsv", "parts": ["nb_emit_core.mind", *SEAM_PARTS, "nb_opt_rows_emit.mind"]},
+    *[{"id": f"row_{t[0]}_{tag}", "family": "rows", "direct_feed": True, "pending_seed": True, "expect_exit": int(t[3]), "fixture": pre + t[4],
+       "objdump_required" if pre and t[1] == "0" else "objdump_forbidden" if not pre else "note": [f"imul   $0x{t[2]},%rcx,%rcx"] if pre else ["sub    $0x1000000,%rax"]}
+      for t in (ln.split("\t") for ln in (HERE / "testdata/native_rows/ROWS.tsv").read_text().splitlines() if ln[0] != "#")
+      for tag, pre in (("off", ""), ("on", LICM_DIRECTIVE))],
+    # The same for programs with `assert`, `as u64` and a record as a parameter: a family of its own, for a compiler that reads them.
+    {"id": "row_rule_decisions_checks", "family": "rows_checks", "compiler_driver": True, "expect_exit": 0, "parts": ROW_RULE_PARTS, "show_stdout": True,
+     "fixture": "testdata/native_rows/decisions_driver.mind", "args": [str(HERE / "testdata/native_rows/ROWS_CHECKS.tsv")]},
+    *[{"id": f"row_{t[0]}_{tag}", "family": "rows_checks", "direct_feed": True, "pending_seed": True, "expect_exit": int(t[3]), "fixture": pre + t[4],
+       "objdump_required" if pre and t[1] == "0" else "objdump_forbidden" if not pre else "note": [f"imul   $0x{t[2]},%rcx,%rcx"] if pre else ["sub    $0x1000000,%rax"]}
+      for t in (ln.split("\t") for ln in (HERE / "testdata/native_rows/ROWS_CHECKS.tsv").read_text().splitlines() if ln[0] != "#")
+      for tag, pre in (("off", ""), ("on", LICM_DIRECTIVE))],
     {"id": "narrow_wrap_edges", "family": "values", "direct_feed": True, "expect_exit": 63,
      "fixture": "testdata/native_lane_values/narrow_wrap_edges.mind"},  # one bit per W0 descriptor width
     {"id": "i32_param_range", "family": "values", "direct_feed": True, "expect_exit": 63,
@@ -216,6 +233,10 @@ NATIVE_ONLY_CASES = ast.literal_eval((HERE / "testdata/native_libc_rows/ROWS.txt
       for tag, pre in (("off", ""), ("on", LICM_DIRECTIVE))],
     {"id": "e1_part_dispatch_check", "family": "parts", "compiler_driver": True, "expect_exit": 0,
      "fixture": "testdata/compiler_parts/part_dispatch_check_driver.mind", "mlir_expect": "skip"},
+    {"id": "pack_check", "family": "parts", "compiler_driver": True, "expect_exit": 0,
+     "fixture": "testdata/compiler_parts/pack_check_driver.mind", "mlir_expect": "skip"},
+    {"id": "slots_check", "family": "parts", "compiler_driver": True, "expect_exit": 0,
+     "fixture": "testdata/compiler_parts/slots_check_driver.mind", "mlir_expect": "skip"},
     *[{"id": f"gs_{n}{'_westmere' if w else ''}", "family": "avx2_groupsum", "direct_feed": True,
        "fixture": f"{GROUP_SUM}{n}.mind", "expect_stdout": _gs_hex(n), "runner_prefix": GS_WESTMERE if w else [],
        "objdump_required": ["vpaddq", "vpsubq", "%ymm", "cpuid", "vzeroupper"]}
@@ -241,7 +262,7 @@ ISA_GUARD_HEAD = "5331c00fa2"
 NATIVE_ONLY_CASES += [
     {"id": "avx2_encoder_table", "family": "avx2", "fixture": AVX2 + "encoder_table_driver.mind",
      "encoder_table": AVX2 + "native_avx2_encoder_table.tsv",
-     "parts": ["nb_emit_core.mind", "nb_cpu_features.mind", "nb_x86_vex.mind", "nb_x86_ymm_epi.mind"]},
+     "parts": ["nb_emit_core.mind", "nb_cpu_features.mind", "nb_x86_vex.mind", "nb_x86_ymm_epi.mind", *SEAM_PARTS]},
 ] + [
     {"id": f"avx2_repro_{name.split('_')[0]}", "family": "avx2", "fixture": f"{AVX2}{name}.mind",
      "mark": "nbymm001", "direct_feed": True, "front_door": True, **ISA_FAIL,
@@ -462,14 +483,14 @@ def _fake_driver(tmp: pathlib.Path) -> dict:
 
 
 def _check_elf(row: dict, exe: pathlib.Path, tmp: pathlib.Path) -> list[str]:
-    bad = []
-    asm, asm_bad = _tool(["objdump", "-D", "-b", "binary", "-m", "i386:x86-64", str(exe)],
+    asm, asm_bad = _tool(["objdump", "-D", "-b", "binary", "-m", "i386:x86-64", str(without_hash(exe, tmp))],
                          ("file format", r"^\s+[0-9a-f]+:\t[0-9a-f]{2} "))
     elf, elf_bad = _tool(["readelf", "-W", "-l", "-d", str(exe)], ("Program Headers",))
-    bad += asm_bad if {"objdump_required", "objdump_forbidden"} & row.keys() else []
+    bad = list(asm_bad) if {"objdump_required", "objdump_forbidden", "objdump_order"} & row.keys() else []
     bad += elf_bad if {"readelf_required", "readelf_forbidden"} & row.keys() else []
     bad += [f"objdump lacks {t!r}" for t in row.get("objdump_required", []) if t not in asm]
     bad += [f"objdump has {t!r}" for t in row.get("objdump_forbidden", []) if t in asm]
+    bad += order_problems(row.get("objdump_order", []), asm)
     bad += [f"readelf lacks {t!r}" for t in row.get("readelf_required", []) if t not in elf]
     bad += [f"readelf has {t!r}" for t in row.get("readelf_forbidden", []) if t in elf]
     if "entry_prefix" in row:  # hex the code at e_entry must start with (the W4b bridge check reads it)
@@ -495,6 +516,8 @@ def _check_elf(row: dict, exe: pathlib.Path, tmp: pathlib.Path) -> list[str]:
         bad.append("stdout differs")
     if row.get("stderr_required", "").encode() not in r.stderr:
         bad.append(f"stderr lacks {row['stderr_required']!r}")
+    if row.get("show_stdout") and r.stdout:
+        print(f"  INFO  {row['id']}: {r.stdout.decode(errors='replace').strip()}")
     if row.get("show_stderr") and r.stderr:
         print(f"  INFO  {row['id']}: {r.stderr.decode(errors='replace').strip()}")
     return bad
@@ -578,7 +601,7 @@ def run_native_only(rows: list[dict], compiler: str, mindc: str, env: dict, tmp:
                 seen.append("refused" if ok else f"rc={r.returncode} elf={exe.exists()}")
             else:
                 seen += [f"direct: {b}" for b in (_check_elf(row, exe, tmp) if exe.exists()
-                                                   else [f"no ELF rc={r.returncode}"])]
+                                                   else [f"no ELF rc={r.returncode} {r.stderr[-200:]!r}"])]
         if row.get("front_door"):
             ran += 1
             exe = case_dir / "front"
@@ -591,7 +614,7 @@ def run_native_only(rows: list[dict], compiler: str, mindc: str, env: dict, tmp:
         if row.get("compiler_driver"):
             ran += 1
             exe = case_dir / "composed"
-            r = driver_compile("examples/mindc_mind/" + src, pathlib.Path(compiler), exe)
+            r = driver_compile("examples/mindc_mind/" + src, pathlib.Path(compiler), exe, parts=row.get("parts", ()))
             seen += [f"composed: {b}" for b in (_check_elf(row, exe, tmp) if exe.exists()
                                                  else [f"no ELF rc={r.returncode} {r.stderr[-200:]!r}"])]
         bad = [x for x in seen if x != "refused"] if ran else [row.get("row_error", "no leg ran")]
@@ -603,13 +626,13 @@ def run_native_only(rows: list[dict], compiler: str, mindc: str, env: dict, tmp:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--compiler", default=os.environ.get("MINDC_NATIVE_LANE_ELF"))
-    ap.add_argument("--mint-stage1", metavar="OUT")
+    ap.add_argument("--mint-stage1", nargs="+", metavar="OUT [MUTANT]")  # MUTANT: an id of testdata/native_lsra/MUTANTS.txt
     ap.add_argument("--only", metavar="FAMILY")
     ap.add_argument("--shard", metavar="K/N", help="the K-th of N disjoint parts of the rows and cases of this run")
     add_selfhost_args(ap)
     args = ap.parse_args()
-    if args.mint_stage1:
-        return mint_stage1(args.mint_stage1)
+    if args.mint_stage1 or args.self_test:
+        return mint_stage1(*args.mint_stage1) if args.mint_stage1 else mutant_selftest(__file__, args.compiler)
     selfhost = selfhost_modes_main(args, [(c, s) for c, s, _ in EXIT_CASES] + [ARGV_CASE[:2]])
     if selfhost is not None:
         return selfhost

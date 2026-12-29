@@ -67,6 +67,9 @@ fn stack_marked(elf: &[u8]) -> Result<(), String> {
 const PLAIN: &str = "fn main() -> i64 {\n    return 7;\n}\n";
 const WITH_LITERAL: &str = "import std.string;\n\nfn main() -> i64 {\n    let s: String = \"abc\";\n    return string_len(s) + 4;\n}\n";
 
+/// The same with the level full: its literals stand in front of the code.
+const FULL_LITERAL: &str = "// mind: native_opt = full\nimport std.string;\n\nfn main() -> i64 {\n    let s: String = \"abc\";\n    return string_len(s) + 4;\n}\n";
+
 /// `(name, program, profile, loads, exit)`. The loads are the code, the arena
 /// and the stack, one more for literals, and two more for imports.
 const IMAGES: &[(&str, &str, &str, usize, i32)] = &[
@@ -74,6 +77,8 @@ const IMAGES: &[(&str, &str, &str, usize, i32)] = &[
     ("literal", WITH_LITERAL, "default", 4, 7),
     ("plain, bounded", PLAIN, "bounded", 3, 7),
     ("literal, bounded", WITH_LITERAL, "bounded", 4, 7),
+    ("literal, full", FULL_LITERAL, "default", 4, 7),
+    ("literal, full, bounded", FULL_LITERAL, "bounded", 4, 7),
     ("imports", CLOSE_EXTERN, "default", 5, 9),
 ];
 
@@ -83,6 +88,13 @@ fn image(case: &Case, name: &str, source: &str, profile: &str) -> PathBuf {
     let text = String::from_utf8_lossy(&build.stderr).into_owned();
     assert_eq!(build.status.code(), Some(0), "{name}: {text}");
     binary
+}
+
+/// The bytes behind the note: the older image fills up to a page there and puts
+/// the literals behind it, the image of the level full ends with the note.
+fn behind_the_note(elf: &[u8]) -> usize {
+    let note = headers(elf).iter().find(|h| h.1 == 4).unwrap().0;
+    elf.len() - word(elf, note + 8, 8) - word(elf, note + 32, 8)
 }
 
 #[test]
@@ -97,6 +109,10 @@ fn every_image_marks_its_stack_and_runs() {
         let dynamic = headers(&elf).iter().any(|h| h.1 == PT_INTERP);
         assert_eq!(dynamic, name == "imports", "{name}: the loader");
         assert_eq!(stack_marked(&elf), Ok(()), "{name}");
+        if name.starts_with("literal") {
+            let packed = name.contains("full");
+            assert_eq!(behind_the_note(&elf) == 0, packed, "{name}: the filling");
+        }
         assert_eq!(run(&binary).0, exit, "{name}: the image runs");
     }
 }

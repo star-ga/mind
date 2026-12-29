@@ -1,0 +1,13 @@
+// WRONG TWIN: the value is read one time. RULE D MUST NOT FIRE: the value comes from the record before, which the loop has written.
+fn sum(at: i64, n: i64) -> i64 {
+    let mut s = 1469598103934665603;
+    for i in 0..n { s = (s ^ (__mind_load_i8(at + i) & 255)) * 1099511628211; }
+    return s;
+}
+fn run(at: i64, n: i64) { let v = __mind_load_i8(at) & 255; for i in 1..n { __mind_store_i8(at + i * 3, v + 1); __mind_store_i8(at + i * 3 + 1, v); __mind_store_i8(at + i * 3 + 2, 7); } }
+fn main() -> i64 {
+    let at = __mind_alloc(300); __mind_store_i8(at, 5);
+    run(at, 100);
+    print(sum(at, 300), "\n");
+    return 0;
+}

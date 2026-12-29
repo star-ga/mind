@@ -1,0 +1,24 @@
+// RULE D: the row fills one page to its last byte, the pages on both sides may not be written. No byte beside the range is stored, not even with its old value.
+extern "C" {
+    fn mmap(at: i64, len: i64, prot: i32, flags: i32, fd: i32, off: i64) -> i64;
+    fn mprotect(at: i64, len: i64, prot: i32) -> i32;
+}
+fn check(i: i64, n: i64, size: i64) { if i < 0 || i + n > size { assert(false); } }
+fn sum(at: i64, n: i64) -> i64 {
+    let mut s = 1469598103934665603;
+    for i in 0..n { s = (s ^ __mind_load_i8(at + i)) * 1099511628211; }
+    return s;
+}
+fn row(at: i64, size: i64, n: i64, a: i64, b: i64) {
+    for x in 0..n {
+        check(x * 5, 5, size);
+        __mind_store_i8(at + x * 5, a); __mind_store_i8(at + x * 5 + 1, b); __mind_store_i8(at + x * 5 + 2, a + b); __mind_store_i8(at + x * 5 + 3, 9); __mind_store_i8(at + x * 5 + 4, 8);
+    }
+}
+fn main() -> i64 {
+    let three = mmap(0, 12288, 3, 34, -1, 0);
+    if mprotect(three, 4096, 1) != 0 || mprotect(three + 8192, 4096, 1) != 0 { return 1; }
+    row(three + 4096, 4096, 819, 17, 30); row(three + 4097, 4095, 819, 40, 50); // 819 * 5 = 4,095: once from the first byte, once to the last one
+    print(sum(three, 12288), "\n");
+    return 0;
+}

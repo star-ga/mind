@@ -1,0 +1,18 @@
+// WRONG ON PURPOSE: the four loads of a row come before its four stores.
+fn run(a: array<i64>, w: i64, h: i64) {
+    for g in 0..(w - 1) / 4 {
+        for y in 0..h {
+            let i = y * w + g * 4 + 1;
+            let p = a[i - 1] * 3 + a[i]; let q = a[i] * 3 + a[i + 1]; let r = a[i + 1] * 3 + a[i + 2]; let s = a[i + 2] * 3 + a[i + 3];
+            a[i] = p; a[i + 1] = q; a[i + 2] = r; a[i + 3] = s;
+        }
+    }
+}
+fn main() -> i64 {
+    let w = 17; let h = 30; let mut a: array<i64> = [];
+    for i in 0..w * h { a.push(i * 7 % 23); }
+    run(a, w, h);
+    let mut s = 0; for i in 0..w * h { s = s * 31 + a[i]; }
+    print(a[w * h - 1], " ", s, "\n");
+    return 0;
+}

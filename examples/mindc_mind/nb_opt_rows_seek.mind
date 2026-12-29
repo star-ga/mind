@@ -1,0 +1,130 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The row rule, part 4: a search through the body of a loop for a `break` or a `continue`,
+// also in a check that never fires: the first round of a row stands outside of the loop, where
+// none may be. A node kind that the walk does not know counts as one.
+// PART RULE: intrinsics and other parts only.
+
+import nb_ast;
+import nb_opt_licm_facts;
+import nb_opt_rows_env;
+
+// 1 iff one of the n values from sa on, `stride` bytes apart, holds one.
+pub fn nbrw_jumps_list(sa: i64, n: i64, stride: i64, i: i64) -> i64 {
+    if i >= n {
+        return 0;
+    }
+    if nbrw_jumps(__mind_load_i64(sa + i * stride + stride - 8)) == 1 {
+        return 1;
+    }
+    nbrw_jumps_list(sa, n, stride, i + 1)
+}
+
+// 1 iff kind k holds no other node, and is no jump.
+pub fn nbrw_leaf_kind(k: i64) -> i64 {
+    if k == ast_int_lit() {
+        return 1;
+    }
+    if k == ast_ident() {
+        return 1;
+    }
+    if k == ast_float_lit() {
+        return 1;
+    }
+    if k == ast_str_lit() {
+        return 1;
+    }
+    0
+}
+
+// The children of kind k that are nodes, one bit for each of the words 3, 4 and 5; 0 = not known.
+pub fn nbrw_child_bits(k: i64) -> i64 {
+    if nbrw_wraps(k) == 1 {
+        return 1;
+    }
+    if k == ast_return() {
+        return 1;
+    }
+    if k == ast_field() {
+        return 1;
+    }
+    if k == ast_deref() {
+        return 1;
+    }
+    if k == ast_addr_of() {
+        return 1;
+    }
+    if k == ast_while() {
+        return 3;
+    }
+    if k == ast_index() {
+        return 3;
+    }
+    if k == ast_enum_ctor() {
+        return 3;
+    }
+    if k == ast_let() {
+        return 4;
+    }
+    if k == ast_assign() {
+        return 4;
+    }
+    if k == ast_deref_assign() {
+        return 5;
+    }
+    if k == ast_field_assign() {
+        return 5;
+    }
+    if k == ast_binop() {
+        return 7;
+    }
+    if k == ast_if() {
+        return 7;
+    }
+    if k == ast_index_assign() {
+        return 7;
+    }
+    0
+}
+
+// 1 iff a `break`, a `continue` or an unknown kind stands under the node.
+pub fn nbrw_jumps(node: i64) -> i64 {
+    if node == 0 {
+        return 0;
+    }
+    let k: i64 = nbl_f(node, 0);
+    if nbrw_leaf_kind(k) == 1 {
+        return 0;
+    }
+    if k == ast_block() {
+        return nbrw_jumps_list(nbl_f(node, 3), nbl_f(node, 6), 8, 0);
+    }
+    if k == ast_call() {
+        return nbrw_jumps_list(nbl_f(node, 4), nbl_f(node, 6), 8, 0);
+    }
+    if k == ast_array_lit() {
+        return nbrw_jumps_list(nbl_f(node, 4), nbl_f(node, 6), 8, 0);
+    }
+    if k == ast_struct_lit() {
+        return nbrw_jumps_list(nbl_f(node, 4), nbl_f(node, 6), 24, 0);
+    }
+    let bits: i64 = nbrw_child_bits(k);
+    if bits == 0 {
+        return 1;
+    }
+    nbrw_jumps_child(node, bits, 0)
+}
+
+pub fn nbrw_jumps_child(node: i64, bits: i64, i: i64) -> i64 {
+    if i >= 3 {
+        return 0;
+    }
+    if ((bits >> i) & 1) == 1 {
+        if nbrw_jumps(nbl_f(node, 3 + i)) == 1 {
+            return 1;
+        }
+    }
+    nbrw_jumps_child(node, bits, i + 1)
+}

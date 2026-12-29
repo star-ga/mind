@@ -174,7 +174,7 @@ pub fn ncl_mark(buf: i64, lit: i64, class: i64) -> i64 {
     if all == 0 {
         return 1;
     }
-    let rec: i64 = __mind_alloc(32);
+    let rec: i64 = __mind_alloc(48);
     __mind_store_i64(rec, class);
     __mind_store_i64(rec + 8, words);
     __mind_store_i64(rec + 16, 0);
@@ -230,7 +230,7 @@ pub fn ncl_is(node: i64) -> i64 {
     if ast_kind(node) != ast_array_lit() {
         return 0;
     }
-    if ast_child0(node) > 3 {
+    if ast_list_record(node) != 0 {
         return 1;
     }
     0
@@ -275,7 +275,37 @@ pub fn ncl_place(node: i64, rod: i64, base: i64, cap: i64) -> i64 {
     __mind_store_i64(rod, at + n * 8);
     __mind_store_i64(rec + 16, rod);
     __mind_store_i64(rec + 24, base + at);
+    __mind_store_i64(rec + 32, __mind_load_i64(rod - 8));
+    __mind_store_i64(rec + 40, at + n * 8);
+    __mind_store_i64(rod - 8, rec);
     1
+}
+
+// The literal buffer, `bytes` long and empty. The word in front of it is the record of the list that was
+// placed last, and word 4 of a record is the one before it.
+pub fn ncl_buffer(bytes: i64) -> i64 {
+    let b: i64 = __mind_alloc(bytes + 8);
+    __mind_store_i64(b, 0);
+    __mind_store_i64(b + 8, 0);
+    b + 8
+}
+
+// The buffer `rod` (0 = there is none) cut back to `len` bytes, for a function that is lowered again: a
+// list that ends behind them (word 5) has no place any more, and its next use puts it down again.
+pub fn ncl_cut(rod: i64, len: i64) -> i64 {
+    if rod == 0 {
+        return 0;
+    }
+    let rec: i64 = __mind_load_i64(rod - 8);
+    if rec != 0 {
+        if __mind_load_i64(rec + 40) > len {
+            __mind_store_i64(rec + 16, 0);
+            __mind_store_i64(rod - 8, __mind_load_i64(rec + 32));
+            return ncl_cut(rod, len);
+        }
+    }
+    __mind_store_i64(rod, len);
+    0
 }
 
 // 48 B8 imm64: rax = the address of the first element.
@@ -304,7 +334,7 @@ pub fn ncl_is_text(node: i64) -> i64 {
 // The number of elements that a walk over the program meets at the literal `node`. Those of a
 // constant list stand in its declaration.
 pub fn ncl_walked(node: i64) -> i64 {
-    if ncl_is(node) == 1 {
+    if ast_list_record(node) != 0 {
         return 0;
     }
     ast_aux(node)

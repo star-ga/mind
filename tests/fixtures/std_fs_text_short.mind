@@ -1,0 +1,21 @@
+import std.fs;
+import std.fs_text;
+import std.string;
+
+fn b(v: bool) -> i64 {
+    if v {
+        return 1;
+    }
+    return 0;
+}
+
+// Each name writes the bytes into a pipe whose reader makes the first system call short.
+fn main() -> i64 {
+    let s: String = "LONG";
+    print(b(write_text("by_new", s)));
+    print(write_string(string_addr("by_old\0"), string_addr(s), string_len(s)));
+    // A file has room for 2,048 bytes: the part stands there, and the answer is false.
+    print(b(write_text("cut", s)));
+    print(b(make_dirs("own/mode")));
+    return 0;
+}

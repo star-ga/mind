@@ -1,0 +1,78 @@
+// mind: native_opt = full
+// Each integer operation of the register plan, with its result in the register of the left
+// operand, in that of the right one, in one of its own and in a slot, and with literals at the
+// ends of their instruction forms. A value that nobody reads is not made.
+fn mix(h: i64, x: i64) -> i64 { return (h * 31 + x) % 1000003; }
+fn left(a: i64, b: i64, n: i64) -> i64 {
+    let mut x: i64 = a;
+    let mut h: i64 = 1;
+    for i in 0..n {
+        x = x + b; h = mix(h, x);
+        x = x - b * 3; h = mix(h, x);
+        x = x * (b | 1); h = mix(h, x);
+        x = x & 1099511627775; h = mix(h, x);
+        x = x | b; x = x ^ (i * 77); h = mix(h, x);
+    }
+    return h;
+}
+fn right(a: i64, b: i64, n: i64) -> i64 {
+    let mut x: i64 = a;
+    let mut h: i64 = 1;
+    for i in 0..n {
+        x = b - x; h = mix(h, x);
+        x = b + x; x = b * x; h = mix(h, x);
+        x = (b & x) + i; x = b | x; x = b ^ x; h = mix(h, x);
+        x = 5 - x; h = mix(h, x);
+    }
+    return h;
+}
+fn own(a: i64, b: i64, n: i64) -> i64 {
+    let mut h: i64 = 1;
+    for i in 0..n {
+        let s = a + i; let d = a - i; let p = b * i; let q = b & s; let o = b | d; let e = b ^ p;
+        let unread = s * 7 + d;
+        h = mix(h, s + d * 2 + p * 3 + q * 5 + o * 9 + e);
+    }
+    return h;
+}
+fn literals(a: i64, n: i64) -> i64 {
+    let mut h: i64 = 1;
+    for i in 0..n {
+        let x = a + i;
+        h = mix(h, (x + 127) ^ (x + 128) ^ (x - 128) ^ (x - 129) ^ (x + 2147483647) ^ (x - 2147483648));
+        h = mix(h, (x * 0) + (x * 1) + (x * 2) + (x * 3) + (x * 4) + (x * 5) + (x * 8) + (x * 9) + (x * 192));
+        h = mix(h, (x * 1000) ^ (x * 2147483647) ^ (x * (0 - 2147483648)) ^ (x * 1099511627776));
+        h = mix(h, (x & 63) + (x & 255) + (x | 4096) + (x ^ 65535) + (x << 3) + (x >> 2) + (x << 63) + (x >> 63));
+        h = mix(h, x / 8 + x % 8 + x / 7 + x % 7 + x / 1 + x % 1 + x / 4096 + x % 4096);
+    }
+    return h;
+}
+// More values than registers: operands and results in slots.
+fn slots(a: i64, b: i64, n: i64) -> i64 {
+    let mut c = a; let mut d = b; let mut e = a + 1; let mut f = b + 2; let mut g = a + 3; let mut j = b + 4;
+    let mut k = a + 5; let mut l = b + 6; let mut m = a + 7; let mut o = b + 8; let mut p = a + 9;
+    let mut h: i64 = 1;
+    for i in 0..n {
+        c = d - c; d = e + d; e = f * e; f = g - f * 3; g = (j & g) + 1; j = k | j; k = l ^ k;
+        l = m - 9 - l; m = o * 5; o = p - 128; p = c + 129 + i;
+        if c < d { h = h + 1; } if e <= f { h = h + 2; } if g > 100 { h = h + 4; } if 100 >= j { h = h + 8; }
+        if (k as u64) < (l as u64) { h = h + 16; } if m != o { h = h + 32; } if p == c { h = h + 64; }
+        let t = (c < d) as i64 + (e >= 7) as i64 * 2 + ((m as u64) >= (o as u64)) as i64 * 4;
+        h = mix(h, c + d + e + f + g + j + k + l + m + o + p + t);
+    }
+    return h;
+}
+// The conversion of an f64 into the register of its result: the ends of i64 and NaN.
+fn casts(x: f64, n: i64) -> i64 {
+    let mut h: i64 = 1; let mut v = x;
+    for i in 0..n { let a = v as i64; let b = (0.0 - v) as i64; h = mix(h, a ^ (b >> 1)); v = v * 4096.0; }
+    return h;
+}
+fn main() -> i64 {
+    let nan = __mind_bits_to_f64(9221120237041090560);
+    let low = 0 - 9223372036854775807 - 1;
+    let r = left(12345, 678, 9) + 3 * left(0 - 7, 9223372036854775807, 9) + 5 * right(99, 0 - 1000, 9) + 7 * right(low, 3, 9)
+        + 11 * own(1 << 40, 0 - 5, 9) + 13 * literals(0 - 4, 9) + 17 * literals(low, 9) + 19 * slots(3, 0 - 2, 40)
+        + 23 * casts(1.5, 9) + 29 * casts(0.0 - 1000000.0, 9) + 31 * casts(nan, 2);
+    return ((r % 251) + 251) % 251;
+}

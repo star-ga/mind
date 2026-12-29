@@ -1,0 +1,16 @@
+// The two kernels of the waiting columns as bytes, from the emitter itself (nb_opt_cols_kernel.mind), with
+// their arguments in the slots 20 to 23. ROWS.txt holds the bytes that an assembler makes of kernel.s.
+fn show(code: String) -> i64 {
+    __mind_write(1, string_addr(code), string_len(code), 0 - 1)
+}
+
+fn main() -> i64 {
+    let ids: i64 = __mind_alloc(32);
+    __mind_store_i64(ids, 20);
+    __mind_store_i64(ids + 8, 21);
+    __mind_store_i64(ids + 16, 22);
+    __mind_store_i64(ids + 24, 23);
+    let a: i64 = show(nbck_emit(string_new(), nbck_kind(), ids));
+    let b: i64 = show(nbck_emit(string_new(), nbck_kind_alone(), ids));
+    0
+}

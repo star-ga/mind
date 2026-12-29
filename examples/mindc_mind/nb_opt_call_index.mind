@@ -1,0 +1,173 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// What the inliners keep for one module, so that a compile under
+// `// mind: native_opt = full` asks each question one time: the index of the
+// functions by name, the size of a function as a callee, and the rewritten body of
+// the function that is lowered. The name leaf of a function has four words that the
+// parser leaves 0; they hold
+//   word 3  the size answer (nb_opt_call.mind): 0 not asked, else its own code
+//   word 4  the body with its calls put in place (nbi_inlined), and word 6 the same
+//           body behind the hoist (nbi_fn_body); only the function that is lowered
+//           now reads them, and nbi_opens writes them anew
+//   word 5  of the FIRST function of the module: the index, 0 when there is none. The mark of a
+//           twin that refuses (nrb_refuse_tag, a small number) has this word first: then no index
+// The index is built before the first function is lowered, so the arena keeps it.
+// Each answer is the one of the plain search in the order of the module: the table
+// is a way to find it, never an order. PART RULE: intrinsics and parts only.
+
+import nb_const_list;
+import nb_opt_level;
+import nb_opt_licm_facts;
+
+pub fn nbix_hash(buf: i64, lo: i64, hi: i64) -> i64 {
+    let mut h: i64 = 7;
+    let mut i: i64 = lo;
+    while i < hi {
+        h = (h * 31 + (__mind_load_i64(buf + i) & 255)) & 1152921504606846975;
+        i = i + 1;
+    }
+    h ^ (h >> 15)
+}
+
+// The index: +0 slots - 1 (the slots are a power of two, at least twice the
+// functions), then the slots, each a function or 0.
+pub fn nbix_slots(n: i64, k: i64) -> i64 {
+    if k >= n * 2 {
+        return k;
+    }
+    nbix_slots(n, k * 2)
+}
+pub fn nbix_build(buf: i64, ordered: i64, n_fns: i64) -> i64 {
+    if n_fns < 1 {
+        return 0;
+    }
+    if nbl_f(nbl_f(__mind_load_i64(ordered), 3), 5) != 0 {
+        return 0;
+    }
+    __mind_store_i64(nbl_f(__mind_load_i64(ordered), 3) + 40, nbix_items(buf, ordered, n_fns));
+    0
+}
+// The index of the functions among the n items.
+pub fn nbix_items(buf: i64, items: i64, n: i64) -> i64 {
+    let k: i64 = nbix_slots(n, 16);
+    let t: i64 = __mind_alloc(k * 8 + 8);
+    let mut i: i64 = 0;
+    while i < k {
+        __mind_store_i64(t + 8 + i * 8, 0);
+        i = i + 1;
+    }
+    __mind_store_i64(t, k - 1);
+    let mut j: i64 = 0;
+    while j < n {
+        let f: i64 = __mind_load_i64(items + j * 8);
+        if nbl_f(f, 0) == 5 {
+            let _p: i64 = nbix_put(buf, t, f);
+        }
+        j = j + 1;
+    }
+    t
+}
+// The slot of the name of leaf: the one that holds its function, or an empty one.
+pub fn nbix_slot(buf: i64, t: i64, leaf: i64, at: i64) -> i64 {
+    let s: i64 = t + 8 + (at & __mind_load_i64(t)) * 8;
+    let f: i64 = __mind_load_i64(s);
+    if f == 0 {
+        return s;
+    }
+    if nbl_named(buf, leaf, nbl_f(nbl_f(f, 3), 1), nbl_f(nbl_f(f, 3), 2)) == 1 {
+        return s;
+    }
+    nbix_slot(buf, t, leaf, at + 1)
+}
+// The first function of a name keeps it.
+pub fn nbix_put(buf: i64, t: i64, f: i64) -> i64 {
+    let nm: i64 = nbl_f(f, 3);
+    let s: i64 = nbix_slot(buf, t, nm, nbix_hash(buf, nbl_f(nm, 1), nbl_f(nm, 2)));
+    if __mind_load_i64(s) == 0 {
+        __mind_store_i64(s, f)
+    }
+    0
+}
+
+// The function of the module that leaf names, or 0.
+pub fn nbix_find(buf: i64, ordered: i64, n_fns: i64, leaf: i64) -> i64 {
+    if n_fns < 1 {
+        return 0;
+    }
+    let t: i64 = nbl_f(nbl_f(__mind_load_i64(ordered), 3), 5);
+    if t < 65536 {
+        return nbix_search(buf, ordered, n_fns, leaf, 0);
+    }
+    __mind_load_i64(nbix_slot(buf, t, leaf, nbix_hash(buf, nbl_f(leaf, 1), nbl_f(leaf, 2))))
+}
+pub fn nbix_search(buf: i64, ordered: i64, n_fns: i64, leaf: i64, i: i64) -> i64 {
+    if i >= n_fns {
+        return 0;
+    }
+    let f: i64 = __mind_load_i64(ordered + i * 8);
+    if nbl_named(buf, leaf, nbl_f(nbl_f(f, 3), 1), nbl_f(nbl_f(f, 3), 2)) == 1 {
+        return f;
+    }
+    nbix_search(buf, ordered, n_fns, leaf, i + 1)
+}
+
+// ---- the body that is lowered ----
+
+// 1 iff the calls of this body may be put in place: the pass is on, and it did not run yet.
+pub fn nbi_closed(body: i64) -> i64 {
+    if body == 0 {
+        return 0;
+    }
+    if (nbo_pass_mask() & 4) == 0 {
+        return 0;
+    }
+    if nbl_f(body, 0) != 10 {
+        return 0;
+    }
+    nbl_f(body, 5) < nbi_done()
+}
+
+// Two words behind the name table of the emission set (nb_lastdef.mind): a fn node that a rule
+// for loops made, and its hoisted body (nbi_hoisted). The table outlives the function and the
+// body does not, so nbi_opens clears the first word at the start of each function.
+pub fn nbi_held(ordered: i64, n_fns: i64) -> i64 {
+    let tab: i64 = __mind_load_i64(ordered + n_fns * 8);
+    tab + 32 + __mind_load_i64(tab + 24) * 8
+}
+
+// Word 5 of a body, its count of nodes from callees, is at least this when no call in it may be
+// put in place any more: the rules for loops (nb_lower_fn_loops) read and rewrite such a body.
+pub fn nbi_done() -> i64 {
+    1099511627776
+}
+
+// Source bytes that the lowering adds to the size of its tables for the statements
+// that came from callees: four for each node. 0 when the level is Off.
+pub fn nbj_room(body: i64, flags: i64) -> i64 {
+    if (flags & nbo_flag_full()) == 0 {
+        return 0;
+    }
+    (nbl_f(body, 5) % nbi_done()) * 4
+}
+
+// The bytes in the literal table `rod` (0 = there is none), and the table cut back to them.
+pub fn nbi_literals(rod: i64) -> i64 {
+    if rod == 0 {
+        return 0;
+    }
+    __mind_load_i64(rod)
+}
+pub fn nbi_literals_back(rod: i64, held: i64) -> i64 {
+    ncl_cut(rod, held)
+}
+
+// The flags word of the level (nbo_opt_flags) for the module; Full builds the index.
+pub fn nbi_level(buf: i64, ordered: i64, n_fns: i64, user_lo: i64, src_len: i64) -> i64 {
+    let flags: i64 = nbo_opt_flags(buf, user_lo, src_len);
+    if flags != 0 {
+        let _b: i64 = nbix_build(buf, ordered, n_fns);
+    }
+    flags
+}

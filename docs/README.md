@@ -13,7 +13,7 @@ This directory collects deep technical documentation for the MIND language, comp
 - [IR & MLIR Integration](ir-mlir.md)
 - [FFI & Runtime Embedding](ffi-runtime.md)
 - [std.procgroup: run many child processes](std-procgroup.md)
-- [UTF-8, the regex subset, and the byte ring](std-text.md)
+- [UTF-8, the text of an f64, files by a String, the regex subset, and the byte ring](std-text.md)
 - [Benchmarks](benchmarks.md)
 - [Roadmap](roadmap.md)
 - [Bounded formal-mathematics examples](../examples/formal_verification/README.md)

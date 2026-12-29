@@ -1,0 +1,44 @@
+// Test program for the second reading (nb_opt_side_check*.mind): reads a program from fd 0,
+// makes the new loops of each function and reads them again. One line for each function
+// that has new loops: its name and `right` or `wrong`.
+
+pub fn chkd_read(buf: i64, cap: i64, got: i64) -> i64 {
+    let n: i64 = __mind_read(0, buf + got, cap - got, 0 - 1);
+    if n <= 0 {
+        return got;
+    }
+    chkd_read(buf, cap, got + n)
+}
+
+pub fn chkd_line(buf: i64, f: i64, right: i64) -> i64 {
+    let name: i64 = nbl_f(f, 3);
+    let n: i64 = nbl_f(name, 2) - nbl_f(name, 1);
+    let o: i64 = __mind_alloc(n + 16);
+    let mut i: i64 = 0;
+    while i < n {
+        __mind_store_i8(o + i, __mind_load_i8(buf + nbl_f(name, 1) + i));
+        i = i + 1;
+    }
+    // " right" or " wrong", and the line end
+    __mind_store_i64(o + n, if right == 1 { 2942741527491104 } else { 2928473780942624 });
+    __mind_write(1, o, n + 7, 0 - 1)
+}
+
+pub fn main() -> i64 {
+    let buf: i64 = __mind_alloc(1048640);
+    let n: i64 = chkd_read(buf, 1048576, 0);
+    let root: i64 = parse_native(lex(buf, n), buf);
+    let fns: i64 = nbl_f(root, 3);
+    let mut i: i64 = 0;
+    while i < nbl_f(root, 6) {
+        let f: i64 = __mind_load_i64(fns + i * 8);
+        if nbsd_is(f, ast_fn_def()) == 1 && nbl_f(f, 5) != 0 {
+            let now: i64 = nbsd_fn(buf, f, fns, nbl_f(root, 6), 0);
+            if now != f {
+                let _l: i64 = chkd_line(buf, f, nbsv_tree(buf, nbl_f(f, 5), nbl_f(now, 5)));
+            }
+        }
+        i = i + 1;
+    }
+    0
+}

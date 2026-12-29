@@ -9,7 +9,7 @@
 // How the two sides meet: the statement asks for the comparison node (nbcj_ask). The binop
 // arm of nb_expr takes the question for its own node only (nbcj_take), before it lowers its
 // operands, so an `if` inside an operand has a question of its own. It then emits the compare
-// alone and answers with the jump (nbcj_answer_int, nbcj_answer_float). The statement emits
+// alone and answers with the jump (nbcj_answer_int, nbcj_answer_flags). The statement emits
 // that jump (nbcj_jump), or, with no answer, compares the slot with 0 as before.
 //
 // The words of the let cell: +152 the node, +160 the answer: 0 = none, else the second byte
@@ -23,6 +23,10 @@ import std.string;
 import nb_ast;
 import nb_emit_core;
 import nb_imm;
+import nb_opt_home;
+import nb_opt_home_ops3;
+import nb_opt_lsra;
+import nb_opt_regs;
 import nb_paren;
 import nbt_jump_table;
 
@@ -79,11 +83,30 @@ pub fn nbcj_answer_int(code: String, lcell: i64, setcc: i64, side: i64, v: i64, 
     nb_i32le_signed(nb_le(code, 8731464, 3), disp)
 }
 
-// ucomisd xmm0,[rbp+disp] = 66 0F 2E 85 <disp32>. With a NaN it sets ZF, PF and CF, so the
-// opposite of seta and of setae (jbe, jb) leaves, and `==` and `!=` need PF (`pfix`).
-pub fn nbcj_answer_float(code: String, lcell: i64, setcc: i64, pfix: i64, disp: i64) -> String {
+// The same for the operands `left` and `id`: cmp rax,reg when the plan gives it a register.
+pub fn nbcj_answer_val(plan: i64, left: i64, id: i64, code0: String, lcell: i64, setcc: i64, side: i64, v: i64) -> String {
+    if nbh_of(plan) != 0 {
+        __mind_store_i64(lcell + 160, nbcj_opposite(setcc));
+        return nbh3_jump(plan, code0, side, v, left, id);
+    }
+    let code: String = nb_val_load_rax(plan, left, code0);
+    if side == 0 {
+        let rc: i64 = nbr_use(plan, id, code);
+        let _i: i64 = nbh_int(plan, id);
+        if rc >= 0 {
+            __mind_store_i64(lcell + 160, nbcj_opposite(setcc));
+            return nbh_end(plan, nbr_rax_reg(code, rc, 59));
+        }
+        return nbh_end(plan, nbcj_answer_int(code, lcell, setcc, side, v, nb_slot_disp(nbh_slot(plan, id))));
+    }
+    nbcj_answer_int(code, lcell, setcc, side, v, 0)
+}
+
+// The flags of `ucomisd` stand (nbh_fcmp). With a NaN it sets ZF, PF and CF, so the opposite
+// of seta and of setae (jbe, jb) leaves, and `==` and `!=` need PF (`pfix`).
+pub fn nbcj_answer_flags(lcell: i64, setcc: i64, pfix: i64) -> i64 {
     __mind_store_i64(lcell + 160, nbcj_opposite(setcc) + 256 * pfix);
-    nb_i32le_signed(nb_le(code, 2234388326, 4), disp)
+    0
 }
 
 // The answer, once: 0 when the comparison wrote its 0 or 1 into the slot.
@@ -109,18 +132,39 @@ pub fn nbcj_jump(code: String, answer: i64, jmps: i64, jcell: i64) -> String {
     nbcj_far(code, jcc, jmps, jcell, 0 - 1)
 }
 
+// The answer for the opposite condition: the other jump, and with it the other way of a NaN.
+pub fn nbcj_turned(answer: i64) -> i64 {
+    let pfix: i64 = answer / 256;
+    if pfix == 0 {
+        return answer ^ 1;
+    }
+    ((answer % 256) ^ 1) + 256 * (3 - pfix)
+}
+
 // The target of a record that goes where the next record goes (nb_patch_jmps).
 pub fn nbcj_same() -> i64 {
     0 - 2
 }
+// The target of a record that goes where record r goes, which stands behind it.
+pub fn nbcj_as(r: i64) -> i64 {
+    0 - 3 - r
+}
 
-// The target of record c: its own, or that of the next one.
+// The target of record c: its own, or that of the record it names.
 pub fn nbcj_target(jmps: i64, c: i64) -> i64 {
     let t: i64 = __mind_load_i64(jmps + (c * 2 + 1) * 8);
     if t == nbcj_same() {
-        return __mind_load_i64(jmps + (c * 2 + 3) * 8);
+        return nbcj_target(jmps, c + 1);
+    }
+    if t < nbcj_same() {
+        return nbcj_target(jmps, 0 - 3 - t);
     }
     t
+}
+
+// 0F 84 rel32 = je, behind a compare with 0, with a record for the 4 bytes.
+pub fn nb_emit_je_zero(code: String, jmps: i64, jcell: i64) -> String {
+    nbcj_far(code, 132, jmps, jcell, 0 - 1)
 }
 
 // 0F <jcc> rel32, with a record for the 4 bytes.

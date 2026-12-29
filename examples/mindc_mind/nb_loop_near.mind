@@ -1,0 +1,190 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The loop table of one function, part 4: do two ranges of memory meet?
+//
+// The range of an access is its form with the first and the last value of the factor that moves.
+// The answers are: apart, or not known before the program runs (a test in front of the loop
+// compares two numbers), or they meet, or an access has no range at all.
+// PART RULE: intrinsics and other parts only.
+
+import nb_float_lit;
+import nb_loop_form;
+import nb_loop_rows;
+import nb_opt_licm_facts;
+
+pub fn nlt_apart() -> i64 {
+    0
+}
+pub fn nlt_ask() -> i64 {
+    1
+}
+pub fn nlt_meet() -> i64 {
+    2
+}
+pub fn nlt_no_range() -> i64 {
+    3
+}
+
+// The value of a number of the source or of the parser.
+pub fn nlt_lit(buf: i64, node: i64) -> i64 {
+    if nbl_f(node, 4) == 1 {
+        return nbl_f(node, 3);
+    }
+    parse_int_span(buf, nbl_f(node, 1), nbl_f(node, 2), 0)
+}
+
+// The largest value of a masked index `e & m` or `e % n`, with m = 1 to 255 and n = 2 to 256 as
+// numbers of the source, or 0 when the node is none.
+pub fn nlt_key_most(buf: i64, node: i64) -> i64 {
+    if nbl_f(node, 0) != 3 {
+        return 0;
+    }
+    let op: i64 = nbl_f(node, 6);
+    if op == 11 {
+        let r: i64 = nlt_key_number(buf, nbl_f(node, 4), 0);
+        if r != 0 {
+            return r;
+        }
+        return nlt_key_number(buf, nbl_f(node, 3), 0);
+    }
+    if op == 16 {
+        return nlt_key_number(buf, nbl_f(node, 4), 1);
+    }
+    0
+}
+pub fn nlt_key_number(buf: i64, node: i64, less: i64) -> i64 {
+    if nbl_f(node, 0) == 12 {
+        return nlt_key_number(buf, nbl_f(node, 3), less);
+    }
+    if nbl_f(node, 0) != 1 {
+        return 0;
+    }
+    let v: i64 = nlt_lit(buf, node) - less;
+    if v < 1 {
+        return 0;
+    }
+    if v > 255 {
+        return 0;
+    }
+    v
+}
+
+// A number that can be multiplied and added here without an overflow.
+pub fn nlt_small(v: i64) -> i64 {
+    if v > 1099511627776 {
+        return 0;
+    }
+    if v < 0 - 1099511627776 {
+        return 0;
+    }
+    1
+}
+// The same for a form: 1 when it is such a number.
+pub fn nlt_small_form(p: i64) -> i64 {
+    if nlf_is_number(p) == 0 {
+        return 0;
+    }
+    nlt_small(nlf_value(p))
+}
+
+// [1 when both ends are numbers, first byte, byte behind the last one], measured from the part
+// of the form that does not move. The first word is 0 when only the running program knows them.
+pub fn nlt_ends(t: i64, lp: i64, form: i64, bytes: i64) -> i64 {
+    let e: i64 = __mind_alloc(24);
+    __mind_store_i64(e, 0);
+    __mind_store_i64(e + 8, 0);
+    __mind_store_i64(e + 16, bytes);
+    let mover: i64 = nlf_mover(form);
+    if mover == 0 {
+        __mind_store_i64(e, 1);
+        return e;
+    }
+    let step: i64 = nlf_part(nlt_t(t, 0), form, 1);
+    if nlt_small_form(step) == 0 {
+        return e;
+    }
+    if mover == nlf_counter() {
+        return nlt_ends_counter(t, lp, e, nlf_value(step), bytes);
+    }
+    // A key of `%` can be negative, so its range goes to both sides.
+    let most: i64 = nlt_key_most(nlt_t(t, 0), 0 - mover);
+    let low: i64 = if nbl_f(0 - mover, 6) == 16 {
+        0 - most
+    } else {
+        0
+    };
+    nlt_ends_put(e, nlf_value(step) * low, nlf_value(step) * most, bytes)
+}
+pub fn nlt_ends_counter(t: i64, lp: i64, e: i64, step: i64, bytes: i64) -> i64 {
+    let row: i64 = nlt_loop(t, lp);
+    let first: i64 = nlt_w(nlt_w(row, 7), 5);
+    let end: i64 = nlt_w(nlt_w(row, 8), 5);
+    if nlt_small_form(first) == 0 {
+        return e;
+    }
+    if nlt_small_form(end) == 0 {
+        return e;
+    }
+    if nlt_small(step * 1048576) == 0 {
+        return e;
+    }
+    if nlf_value(end) <= nlf_value(first) {
+        return e;
+    }
+    if nlt_small((nlf_value(end) - nlf_value(first)) * 1024) == 0 {
+        return e;
+    }
+    if nlt_small(nlf_value(first) * 1024) == 0 {
+        return e;
+    }
+    nlt_ends_put(e, step * nlf_value(first), step * (nlf_value(end) - 1), bytes)
+}
+pub fn nlt_ends_put(e: i64, a: i64, b: i64, bytes: i64) -> i64 {
+    __mind_store_i64(e, 1);
+    if a <= b {
+        __mind_store_i64(e + 8, a);
+        __mind_store_i64(e + 16, b + bytes);
+        return e;
+    }
+    __mind_store_i64(e + 8, b);
+    __mind_store_i64(e + 16, a + bytes);
+    e
+}
+
+// Do the bytes of access row a meet those of row b, in any two rounds of the loop?
+pub fn nlt_near(t: i64, lp: i64, a: i64, b: i64) -> i64 {
+    let fa: i64 = nlt_w(a, 4);
+    let fb: i64 = nlt_w(b, 4);
+    if fa == 0 {
+        return nlt_no_range();
+    }
+    if fb == 0 {
+        return nlt_no_range();
+    }
+    if nlf_mover(fa) == 1 {
+        return nlt_no_range();
+    }
+    if nlf_mover(fb) == 1 {
+        return nlt_no_range();
+    }
+    let buf: i64 = nlt_t(t, 0);
+    let gap: i64 = nlf_sum(buf, nlf_part(buf, fb, 0), nlf_part(buf, fa, 0), 0 - 1);
+    if nlt_small_form(gap) == 0 {
+        return nlt_ask();
+    }
+    let ea: i64 = nlt_ends(t, lp, fa, nlt_w(a, 2));
+    let eb: i64 = nlt_ends(t, lp, fb, nlt_w(b, 2));
+    if __mind_load_i64(ea) * __mind_load_i64(eb) == 0 {
+        return nlt_ask();
+    }
+    let d: i64 = nlf_value(gap);
+    if __mind_load_i64(eb + 8) + d >= __mind_load_i64(ea + 16) {
+        return nlt_apart();
+    }
+    if __mind_load_i64(ea + 8) >= __mind_load_i64(eb + 16) + d {
+        return nlt_apart();
+    }
+    nlt_meet()
+}

@@ -1,0 +1,33 @@
+fn ld(base: i64, i: i64) -> i64 {
+    __mind_load_i64(base + i * 8)
+}
+fn st(base: i64, i: i64, v: i64) -> i64 {
+    __mind_store_i64(base + i * 8, v)
+}
+fn g_ld(p: i64, n: i64) -> i64 {
+    let mut a: i64 = 0;
+    let mut j: i64 = 0;
+    while j < n {
+        a = a + ld(p, j) * 3;
+        j = j + 1;
+    }
+    a
+}
+fn g_direct_and_ld(p: i64, n: i64) -> i64 {
+    let q: i64 = __mind_load_i64(p + 8);
+    let mut a: i64 = 0;
+    let mut j: i64 = 0;
+    while j < n {
+        a = a + ld(q, j) * 3;
+        let _s: i64 = st(p, j, a);
+        j = j + 1;
+    }
+    a
+}
+fn main() -> i64 {
+    let buf: i64 = __mind_alloc(4096);
+    let _a: i64 = st(buf, 1, buf + 64);
+    let _b: i64 = st(buf, 8, 5);
+    let _c: i64 = st(buf, 9, 6);
+    g_ld(buf, 10)
+}

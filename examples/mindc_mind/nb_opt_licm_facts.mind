@@ -137,7 +137,8 @@ pub fn nbl_walk_list(acc: i64, sa: i64, n: i64, stride: i64, off: i64) -> i64 {
 // Every node kind a function body holds (main.mind's ast_* tags); a call's
 // args, a block's statements and array elements are 8-byte node arrays, a
 // struct literal's fields are (name lo, name hi, value) triples. A field,
-// method or cast keeps spans, not nodes, in its other words.
+// method or cast keeps spans, not nodes, in its other words. A method call
+// with arguments holds only their count: what they assign is unknown.
 pub fn nbl_walk(acc: i64, node: i64) -> i64 {
     if node == 0 {
         return 0;
@@ -206,6 +207,10 @@ pub fn nbl_walk(acc: i64, node: i64) -> i64 {
         return nbl_walk(acc, c0);
     }
     if k == 18 {
+        // The arguments of a method call hang at a word that only the list pass reads.
+        if nbl_f(node, 6) != 0 {
+            __mind_store_i64(acc + 16, 1)
+        }
         return nbl_walk(acc, c0);
     }
     if k == 25 {
@@ -242,11 +247,16 @@ pub fn nbl_walk(acc: i64, node: i64) -> i64 {
     0
 }
 
-// The name facts of subtree node (counted once, then filled exactly).
+// The name facts of subtree node. Most subtrees have few: a second walk only for one whose
+// facts did not fit, with the room that the first one counted.
 pub fn nbl_facts(node: i64) -> i64 {
-    let probe: i64 = nbl_acc_new(0);
-    let _c: i64 = nbl_walk(probe, node);
-    let acc: i64 = nbl_acc_new(__mind_load_i64(probe + 8));
+    let small: i64 = nbl_acc_new(32);
+    let _c: i64 = nbl_walk(small, node);
+    let n: i64 = __mind_load_i64(small + 8);
+    if n <= 32 {
+        return small;
+    }
+    let acc: i64 = nbl_acc_new(n);
     let _f: i64 = nbl_walk(acc, node);
     acc
 }

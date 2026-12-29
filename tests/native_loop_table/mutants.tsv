@@ -1,0 +1,17 @@
+mutant	file	from	to
+an assigned name counted as fixed	nb_loop_value.mind	    if nlt_any(here, 1) == 1 {	    if nlt_any(here, 1) == 2 {
+a name of the outer loop counted as fixed	nb_loop_value.mind	    let bits: i64 = nlt_any(around, 3) * nlt_b_outer();	    let bits: i64 = nlt_any(around, 0) * nlt_b_outer();
+a store that meets the source not seen	nb_loop_near.mind	    nlt_meet()\n}	    nlt_apart()\n}
+an unknown kind taken as harmless	nb_loop_scan.mind	    0 - 1\n}	    0\n}
+a chain whose step changes	nb_loop_chain.mind	nlt_b_counter() | nlt_b_moves() | nlt_b_load()	nlt_b_counter() | nlt_b_load()
+the counter of a program while taken as a range	nb_loop_range.mind	    if nbl_f(s, 5) != 0 {\n        return nlr_plain(t, lp, sa, i, s, c);\n    }\n    nlr_hidden(t, lp, sa, i, s, c)	    if nbl_f(nbl_f(c, 3), 0) == 2 {\n        let first: i64 = nlr_let(t, sa, i - 1, nbl_f(c, 3));\n        if first != 0 {\n            return nlr_put(t, lp, nbl_f(c, 3), first, nbl_f(c, 4));\n        }\n    }\n    nlr_hidden(t, lp, sa, i, s, c)
+a value with a stop marked as pure	nb_loop_expr.mind	    let stop: i64 = if divides == 1 {	    let stop: i64 = if divides == 9 {
+an index with a sign taken as one without	nb_loop_value.mind	        return nlt_w(g, 2);	        return 0;
+a store in an inner loop not counted	nb_loop_rule.mind	    if nlt_w(row, 9) != nlt_w(row, 10) {	    if nlt_w(row, 9) < nlt_w(row, 10) {
+the mark not read	nb_loop_rule.mind	    if nlt_t(t, 13) != 0 {	    if nlt_t(t, 13) > 1 {
+a table in a function that reaches itself	nb_loop_scan.mind	    if f == nlt_t(t, 1) {\n        return 1;	    if f == nlt_t(t, 1) {\n        return 0;
+a name whose address is taken counted as fixed	nb_loop_value.mind	    if nlt_any(all, 8) == 1 {	    if nlt_any(all, 8) == 2 {
+a value behind a test counted as one of each round	nb_loop_rule.mind	    if nlt_w(row, 6) == 0 {	    if nlt_w(row, 6) == 9 {
+an index that a step of 32 bytes shows	nb_loop_why.mind	    64\n}	    32\n}
+an index that a load behind a test shows	nb_loop_rule.mind	if nlt_w(nlt_w(a, 5), 7) == 0 || nlf	if nlt_w(nlt_w(a, 5), 7) == 9 || nlf
+a check for == counted as one that the ends decide	nb_loop_stop.mind	    if (op - 5) * (op - 6)	    if (op - 7) * (op - 5) * (op - 6)

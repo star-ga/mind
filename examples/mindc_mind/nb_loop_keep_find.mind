@@ -1,0 +1,327 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The finder of the counter table rule (nb_loop_keep.mind): it reads one pair of range loops
+// and fills the record that the rewrite takes. It decides from the form alone. No name, no
+// size and no number of a program stands here.
+//
+// The record (nbff_w reads word k):
+//   0 the outer loop   1 the inner loop   2 the context of nb_loop_fill_forms.mind for the
+//   inner loop   3 the left side of its test (the counter, or the counter + 1 when the step
+//   stands at the head of the round)   4 its end   5 the counter leaf   6 1 for a step at the
+//   head   7 the name facts of the outer loop   8 the cost of each statement: 0 no member,
+//   else 1 + the cost of its own operations   9 the kept values: pairs (statement, 1 whole
+//   number or 2 f64)   10 one word for each statement: 1 when the later rounds leave it out
+// The answer is 0 with a full record, else the number of the reason:
+//   1 the inner loop is no range   2 a `break`, a loop or an unknown kind in it   3 the range
+//   is not the same in each outer round   4 no value of the counter with the weight
+// PART RULE: intrinsics and other parts only.
+
+import nb_ast;
+import nb_loop_fill_body;
+import nb_loop_fill_find;
+import nb_loop_fill_forms;
+import nb_loop_fill_node;
+import nb_loop_fill_value;
+import nb_opt_licm_facts;
+import nb_walk;
+
+// ---- what stands below a node ----
+// 1 iff a node of kind `want`, or of a kind with no row in nb_walk.mind, is node or below it.
+pub fn nbkf_has(node: i64, want: i64) -> i64 {
+    if node == 0 {
+        return 0;
+    }
+    let k: i64 = ast_kind(node);
+    if k == want {
+        return 1;
+    }
+    let row: i64 = nw_row(k);
+    if row < 0 {
+        return 1;
+    }
+    if (row & 1) != 0 {
+        if nbkf_has(ast_child0(node), want) == 1 {
+            return 1;
+        }
+    }
+    if (row & 2) != 0 {
+        if nbkf_has(ast_child1(node), want) == 1 {
+            return 1;
+        }
+    }
+    if (row & 4) != 0 {
+        if nbkf_has(ast_child2(node), want) == 1 {
+            return 1;
+        }
+    }
+    if (row & 8) != 0 {
+        return nbkf_has_in(ast_child0(node), ast_aux(node), 8, 0, want);
+    }
+    if (row & 16) != 0 {
+        return nbkf_has_in(ast_child1(node), ast_aux(node), 8, 0, want);
+    }
+    if (row & 32) != 0 {
+        return nbkf_has_in(ast_child1(node), ast_aux(node), 24, 16, want);
+    }
+    if row > 63 {
+        return 1;
+    }
+    0
+}
+
+pub fn nbkf_has_in(a: i64, n: i64, step: i64, off: i64, want: i64) -> i64 {
+    let mut r: i64 = 0;
+    let mut i: i64 = 0;
+    while i < n {
+        r = r | nbkf_has(__mind_load_i64(a + i * step + off), want);
+        i = i + 1;
+    }
+    r
+}
+
+// ---- the range ----
+// The counter leaf of the left side of a test: `C`, or `C + 1`; else 0.
+pub fn nbkf_counter(buf: i64, l: i64) -> i64 {
+    if ast_kind(l) == ast_ident() {
+        return l;
+    }
+    if ast_kind(l) != ast_binop() {
+        return 0;
+    }
+    if ast_aux(l) != op_add() {
+        return 0;
+    }
+    if ast_kind(ast_child0(l)) != ast_ident() {
+        return 0;
+    }
+    if ast_kind(ast_child1(l)) != ast_int_lit() {
+        return 0;
+    }
+    if nbfn_lit(buf, ast_child1(l)) != 1 {
+        return 0;
+    }
+    ast_child0(l)
+}
+
+// 1 iff loop w is `while C < B` or `while C + 1 < B`, C a counter that the parser made, B a
+// name or a number, all i64. Word 6 of a loop is 0 from the parser. The row test
+// (nb_loop_test.mind) gives 1 to a loop that it made from a range and 2 to the loop as written
+// behind it, which has no round left in the usual case and gets no table.
+pub fn nbkf_test(buf: i64, w: i64) -> i64 {
+    let cond: i64 = ast_child0(w);
+    if ast_kind(cond) != ast_binop() {
+        return 0;
+    }
+    if ast_aux(cond) != op_lt() {
+        return 0;
+    }
+    let l: i64 = ast_child0(cond);
+    let b: i64 = ast_child1(cond);
+    let c: i64 = nbkf_counter(buf, l);
+    if c == 0 {
+        return 0;
+    }
+    if (ast_kind(b) - ast_ident()) * (ast_kind(b) - ast_int_lit()) != 0 {
+        return 0;
+    }
+    if nbfm_wide(l) * nbfm_wide(c) * nbfm_wide(b) == 0 {
+        return 0;
+    }
+    if ast_aux(w) == 1 {
+        return 1;
+    }
+    nbff_made(buf, w, c)
+}
+
+// How many statements `C = C + 1` of the list stand directly in front of a `continue`.
+pub fn nbkf_steps(buf: i64, sa: i64, n: i64, i: i64, c: i64) -> i64 {
+    if i >= n {
+        return 0;
+    }
+    let s: i64 = __mind_load_i64(sa + i * 8);
+    let rest: i64 = nbkf_steps(buf, sa, n, i + 1, c);
+    let k: i64 = ast_kind(s);
+    if k == ast_block() {
+        return rest + nbkf_steps(buf, ast_child0(s), ast_aux(s), 0, c);
+    }
+    if k == ast_if() {
+        return rest + nbkf_steps_arm(buf, ast_child1(s), c) + nbkf_steps_arm(buf, ast_child2(s), c);
+    }
+    if i + 1 >= n {
+        return rest;
+    }
+    if ast_kind(__mind_load_i64(sa + i * 8 + 8)) != ast_continue() {
+        return rest;
+    }
+    rest + nbff_steps(buf, s, c)
+}
+
+pub fn nbkf_steps_arm(buf: i64, b: i64, c: i64) -> i64 {
+    if b == 0 {
+        return 0;
+    }
+    if ast_kind(b) == ast_block() {
+        return nbkf_steps(buf, ast_child0(b), ast_aux(b), 0, c);
+    }
+    let one: i64 = __mind_alloc(8);
+    __mind_store_i64(one, b);
+    nbkf_steps(buf, one, 1, 0, c)
+}
+
+// Fill the words 1 to 6. 1 iff the counter of w gains 1 one time in each round, as the first
+// statement or at each end of the round, and has no other assignment and no `let` in it.
+pub fn nbkf_range(r: i64, buf: i64, fnn: i64, fnf: i64, w: i64) -> i64 {
+    if nbkf_test(buf, w) == 0 {
+        return 0;
+    }
+    let body: i64 = ast_child1(w);
+    if ast_kind(body) != ast_block() {
+        return 0;
+    }
+    let n: i64 = ast_aux(body);
+    if (n - 2) * (128 - n) < 0 {
+        return 0;
+    }
+    let l: i64 = ast_child0(ast_child0(w));
+    let c: i64 = nbkf_counter(buf, l);
+    let lx: i64 = nbfm_new(buf, w, fnn, fnf, c);
+    let _w: i64 = nbff_put(r, 1, w);
+    let _x: i64 = nbff_put(r, 2, lx);
+    let _l: i64 = nbff_put(r, 3, l);
+    let _b: i64 = nbff_put(r, 4, ast_child1(ast_child0(w)));
+    let _c: i64 = nbff_put(r, 5, c);
+    if nbfm_unknown(lx) == 1 {
+        return 0;
+    }
+    if nbfm_count(lx, 2, ast_span_lo(c), ast_span_hi(c)) != 0 {
+        return 0;
+    }
+    let sets: i64 = nbfm_count(lx, 1, ast_span_lo(c), ast_span_hi(c));
+    if ast_kind(l) != ast_ident() {
+        let _h: i64 = nbff_put(r, 6, 1);
+        if sets != 1 {
+            return 0;
+        }
+        return nbff_steps(buf, nbfm_stmt(lx, 0), c);
+    }
+    let _t: i64 = nbff_put(r, 6, 0);
+    if nbff_steps(buf, nbfm_stmt(lx, n - 1), c) == 0 {
+        return 0;
+    }
+    if nbkf_steps(buf, ast_child0(body), n, 0, c) + 1 != sets {
+        return 0;
+    }
+    1
+}
+
+// ---- fixed in both loops ----
+// 1 iff the outer loop neither binds nor assigns the name of leaf.
+pub fn nbkf_untouched(r: i64, leaf: i64) -> i64 {
+    1 - nbl_acc_has(nbfm_buf(nbff_w(r, 2)), nbff_w(r, 7), 3, ast_span_lo(leaf), ast_span_hi(leaf))
+}
+
+// 1 iff e has one value in all outer rounds: numbers and untouched names, no load and no call.
+// `own` = a name leaf that counts as fixed too, or 0.
+pub fn nbkf_fixed(r: i64, e: i64, own: i64) -> i64 {
+    if e == 0 {
+        return 0;
+    }
+    let k: i64 = ast_kind(e);
+    if nbfq_leaf(k) == 1 {
+        return 1;
+    }
+    if k == ast_ident() {
+        if own != 0 {
+            if nbl_named(nbfm_buf(nbff_w(r, 2)), e, ast_span_lo(own), ast_span_hi(own)) == 1 {
+                return 1;
+            }
+        }
+        return nbkf_untouched(r, e);
+    }
+    if nbfq_unary(k) == 1 {
+        return nbkf_fixed(r, ast_child0(e), own);
+    }
+    if k == ast_binop() {
+        return nbkf_fixed(r, ast_child0(e), own) * nbkf_fixed(r, ast_child1(e), own);
+    }
+    if k == ast_if() {
+        return nbkf_fixed(r, ast_child0(e), own) * nbkf_fixed(r, nbfq_only(ast_child1(e)), own) * nbkf_fixed(r, nbfq_only(ast_child2(e)), own);
+    }
+    0
+}
+
+// The init of the last `let` of the name of leaf among the first p nodes of the list sa, or 0
+// when an assignment, or a `let` at a deeper place, stands behind it.
+pub fn nbkf_init(buf: i64, sa: i64, p: i64, leaf: i64) -> i64 {
+    if p <= 0 {
+        return 0;
+    }
+    let s: i64 = __mind_load_i64(sa + p * 8 - 8);
+    if ast_kind(s) == ast_let() {
+        if nbl_named(buf, ast_child0(s), ast_span_lo(leaf), ast_span_hi(leaf)) == 1 {
+            return ast_child2(s);
+        }
+    }
+    if nbl_acc_has(buf, nbl_facts(s), 3, ast_span_lo(leaf), ast_span_hi(leaf)) == 1 {
+        return 0;
+    }
+    nbkf_init(buf, sa, p - 1, leaf)
+}
+
+// 1 iff the inner loop runs over the same range in each round. The first p nodes of the list sa
+// stand in front of it in the outer round.
+pub fn nbkf_same_range(r: i64, sa: i64, p: i64) -> i64 {
+    let buf: i64 = nbfm_buf(nbff_w(r, 2));
+    let from: i64 = nbkf_init(buf, sa, p, nbff_w(r, 5));
+    if nbkf_fixed(r, from, 0) == 0 {
+        return 0;
+    }
+    let b: i64 = nbff_w(r, 4);
+    if ast_kind(b) == ast_int_lit() {
+        return 1;
+    }
+    let lo: i64 = ast_span_lo(b);
+    let hi: i64 = ast_span_hi(b);
+    if nbkf_untouched(r, b) == 1 {
+        return 1;
+    }
+    // The parser binds an end that is an expression one time in front of the loop; the name
+    // has the text of the end.
+    if nbfm_count_from(buf, nbff_w(r, 7), 1, lo, hi, 0) != 0 {
+        return 0;
+    }
+    if nbfm_count_from(buf, nbff_w(r, 7), 2, lo, hi, 0) != 1 {
+        return 0;
+    }
+    nbkf_fixed(r, nbkf_init(buf, sa, p, b), b)
+}
+
+// Fill the record for the loops wo and w. The first p nodes of the list sa stand in front of w
+// in a round of wo: statements of its body, and of the branches around w with their conditions.
+pub fn nbkf_find(r: i64, buf: i64, fnn: i64, fnf: i64, wo: i64, w: i64, sa: i64, p: i64) -> i64 {
+    let _o: i64 = nbff_put(r, 0, wo);
+    if ast_aux(w) == 2 {
+        return 1;
+    }
+    if nbkf_test(buf, wo) == 0 {
+        return 1;
+    }
+    if nbkf_range(r, buf, fnn, fnf, w) == 0 {
+        return 1;
+    }
+    let body: i64 = ast_child1(w);
+    if nbkf_has(body, ast_break()) + nbkf_has(body, ast_while()) != 0 {
+        return 2;
+    }
+    let acc: i64 = nbl_facts(wo);
+    let _a: i64 = nbff_put(r, 7, acc);
+    if nbl_facts_unknown(acc) == 1 {
+        return 2;
+    }
+    if nbkf_same_range(r, sa, p) == 0 {
+        return 3;
+    }
+    0
+}

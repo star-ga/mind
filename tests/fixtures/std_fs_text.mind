@@ -1,0 +1,59 @@
+import std.fs;
+import std.fs_text;
+import std.string;
+
+fn b(v: bool) -> i64 {
+    if v {
+        return 1;
+    }
+    return 0;
+}
+
+fn files() -> i64 {
+    let s: String = "LONG";
+    print(b(write_text("new.txt", s)));
+    print(b(write_text("old.txt", "short")));
+    print(b(write_text("empty.txt", "")));
+    // The old name writes the same bytes.
+    print(write_string(string_addr("by_old.txt\0"), string_addr(s), string_len(s)));
+    // More calls than the process can have open files, right ones and wrong ones.
+    let mut n: i64 = 0;
+    let mut i: i64 = 0;
+    while i < 99 {
+        n = n + b(write_text("/dev/full", "x"));
+        n = n + b(write_text("last.txt", "x"));
+        i = i + 1;
+    }
+    print(n);
+    print(b(write_text("/dev/full", s)));
+    print(b(write_text("folder", s)));
+    print(b(write_text("none/x", s)));
+    print(b(write_text("", s)));
+    print(b(write_text("zero\0", s)));
+    return 0;
+}
+
+fn folders() -> i64 {
+    print(b(make_dirs("a/b/c")));
+    print(b(make_dirs("a/b/c")));
+    print(b(make_dirs("d//e/")));
+    print(b(make_dirs("folder")));
+    print(b(make_dirs("to_folder")));
+    print(b(make_dirs(".")));
+    print(b(make_dirs("/")));
+    // The old name makes the same folder.
+    print(mkdir_p(string_addr("f/g\0"), 493));
+    print(b(make_dirs("old.txt")));
+    print(b(make_dirs("old.txt/x")));
+    print(b(make_dirs("to_nothing")));
+    print(b(make_dirs("/proc/none/x")));
+    print(b(make_dirs("")));
+    print(b(make_dirs("zero\0")));
+    return 0;
+}
+
+fn main() -> i64 {
+    files();
+    folders();
+    return 0;
+}

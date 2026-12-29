@@ -15,7 +15,7 @@ import nb_lane_scan;
 import nb_lane_str;
 import nb_const_list;
 import nb_const_use;
-import nb_sum_type;
+import nb_sum_text;
 import nb_lane_text;
 // ---- calls ----
 
@@ -75,7 +75,7 @@ pub fn nbls_push_strval(w: i64, e: i64, env: i64, depth: i64) -> i64 {
 
 // One argument: a String slot takes a String value (nbls_push_strval) and notes
 // lane.string.argument for anything else; another slot pushes the argument with
-// the call's context (a print literal needs no push).
+// the call's context. The arguments of a `print` are read by nblv_print.
 pub fn nbls_one_arg(w: i64, a: i64, i: i64, env: i64, depth: i64) -> i64 {
     let tab: i64 = __mind_load_i64(w + 104);
     let u: i64 = paren_inner(a);
@@ -92,11 +92,6 @@ pub fn nbls_one_arg(w: i64, a: i64, i: i64, env: i64, depth: i64) -> i64 {
             return nbls_push(w, a, 0, env, depth);
         }
     }
-    if __mind_load_i64(w + 112) == 4 {
-        if ast_kind(u) == ast_str_lit() {
-            return 0;
-        }
-    }
     nbls_push(w, a, __mind_load_i64(w + 112), env, depth)
 }
 
@@ -106,6 +101,9 @@ pub fn nbls_v_call(w: i64, call: i64, env: i64, depth: i64) -> i64 {
     __mind_store_i64(w + 104, tab);
     __mind_store_i64(w + 112, nbls_arg_ctx(w, call, tab, env));
     __mind_store_i64(w + 120, lo);
+    if __mind_load_i64(w + 112) == 4 {
+        return nblv_print(w, call, env, depth + 1);
+    }
     let args: i64 = ast_child1(call);
     let mut i: i64 = 0;
     while i < ast_aux(call) {

@@ -1,9 +1,18 @@
 .intel_syntax noprefix
 .text
+# Assembled with --defsym STEPS=1 the code counts for the harness: [ST+600/608]
+# requests below / from 1024 bytes on, [ST+616/624] blocks that their scans looked at.
+.macro tick at
+.ifdef STEPS
+    cmp rsi, 1024
+    sbb r10, r10
+    inc qword ptr [r9 + r10*8 + \at + 8]
+.endif
+.endm
 # Bounded-profile (explicit layout) allocator runtime, emitted ONCE at code
 # offset 0 of every explicit-layout image. Placeholders (patched per image):
 #   0x1111111111111101 A    arena base
-#   0x1111111111111102 A8   A + 8 (header address of cursor offset 0)
+#   0x1111111111111102 A8   A + 8 (header address of cursor offset 0; the code takes it from A)
 #   0x1111111111111103 ST   state page (last 4096 bytes of the arena)
 #   0x1111111111111104 OB   overflow base (stack top + guard); a default-layout image patches OB = A,
 #                            so the overflow mapping is refused and a full arena exits 70
@@ -17,11 +26,14 @@
 # and literal sites) clear [ST+592] at entry and keep the stop; u_alloc /
 # u_realloc set it and jump into their bodies, so a user call costs two
 # instructions more than a library call. Without RET0 the bytes are today's.
-# State page words: [ST+8k] bin k head (k<64); [ST+512] overflow mapped end;
-# [ST+520] non-empty-bin bitmap; [ST+536/544/552] alloc/free/realloc entry;
-# [ST+560] P-region high water; [ST+568] O-region high water;
-# [ST+1024+8k] bin k size bound: no block in bin k is larger (insert raises
-# it, a fruitless scan of the bin lowers it to the largest size it saw).
+# Free lists: index i = 320 + size/8 for a size below 1024 (exact: one size in
+# each list), i = 438 + k for a size of 1024 or more with highest set bit k.
+# State page words: [ST+8i] head of list i (320 <= i < 512); [ST+40/48/56] map
+# of the non-empty lists, bit i of the bit string at ST; [ST+512] overflow
+# mapped end; [ST+536/544/552] alloc/free/realloc entry; [ST+560] P-region high
+# water; [ST+568] O-region high water; [ST+1024+8k] = [ST+8i-2480] size bound of
+# the list of highest bit k: no block in it is larger (insert raises it, a
+# fruitless scan of the list lowers it to the largest size it saw).
 # Block: header word h = size | 1 (free) | 2 (previous block free); data at h+8.
 # Free block (size >= 24): [d] next, [d+8] prev, [d+size-8] size (footer).
 prefix:
@@ -57,9 +69,9 @@ rt_alloc:                       # rsi = n
     mov qword ptr [r9 + 592], 0 # a library call stops on out of memory
 ab_body:
 .endif
-    xor eax, eax
     test rsi, rsi
-    jle pub_out
+    jle free_out                # n <= 0: 0
+ab_go:
     call round_n
     call do_alloc
     jmp pub_out
@@ -74,6 +86,7 @@ rt_free:                        # rdi = p
     push r10
     push r11
     movabs r9, 0x1111111111111103
+fr_body:
     call valid
     test rax, rax
     jz free_out
@@ -96,31 +109,12 @@ rt_realloc:                     # rdi = p, rsi = n
     mov qword ptr [r9 + 592], 0
 rb_body:
 .endif
+    test rsi, rsi
+    js free_out                 # n < 0: 0, p stays live
     test rdi, rdi
-    jnz ra_have_p
-    xor eax, eax
+    jz ab_go                    # realloc(NULL, n) = alloc(n); n == 0: a minimum block
     test rsi, rsi
-    js pub_out                  # realloc(NULL, n<0) = NULL
-    jz ra_min                   # realloc(NULL, 0) = malloc(0): a minimum block
-    call round_n
-    call do_alloc
-    jmp pub_out
-ra_min:
-    mov esi, 24
-    call do_alloc
-    jmp pub_out
-ra_have_p:
-    test rsi, rsi
-    jg ra_resize
-    jl ra_ret0                  # n<0: fails, p stays live
-    call valid                  # n==0: free(p), NULL
-    test rax, rax
-    jz ra_ret0
-    call do_free
-ra_ret0:
-    xor eax, eax
-    jmp pub_out
-ra_resize:
+    jz fr_body                  # n == 0: free(p), 0
     call round_n                # rsi = r
     call valid                  # rax = p (rdx = s, r8 = lim) or 0
     test rax, rax
@@ -132,10 +126,8 @@ ra_resize:
     cmp rcx, 32
     jb pub_out
     push rax
-    mov r10, [rax - 8]
-    and r10, 2
-    or r10, rsi
-    mov [rax - 8], r10          # header = r | P
+    and qword ptr [rax - 8], 2
+    or [rax - 8], rsi           # header = r | P
     lea rdi, [rax + rsi]        # remainder header
     lea rdx, [rcx - 8]
     mov [rdi], rdx              # in-use remainder of size leftover-8
@@ -147,8 +139,7 @@ ra_grow:
     lea rcx, [rax + rdx]        # next header
     movabs r10, 0x1111111111111101
     mov r11, [r10]
-    movabs r10, 0x1111111111111102
-    add r11, r10                # TOP
+    lea r11, [r11 + r10 + 8]    # TOP
     cmp rcx, r11
     jne ra_nbr
     lea rcx, [rax + rsi]        # new TOP = d + r
@@ -168,18 +159,13 @@ ra_top_o:
     mov rcx, rdx
     pop rdx
 ra_top_commit:
-    movabs r10, 0x1111111111111102
-    mov r11, rcx
-    sub r11, r10
     movabs r10, 0x1111111111111101
+    lea r11, [rcx - 8]
+    sub r11, r10
     mov [r10], r11              # cursor
-    mov r10, [rax - 8]
-    and r10, 2
-    or r10, rsi
-    mov [rax - 8], r10          # header = r | P
-    lea rdi, [rax + rdx]        # zero [d+s, d+r)
-    call zero_mark
-    jmp pub_out
+    and qword ptr [rax - 8], 2
+    or [rax - 8], rsi           # header = r | P
+    jmp ra_nzero                # zero [d+s, d+r)
 ra_nbr:
     cmp rcx, r8
     jae ra_move
@@ -202,10 +188,8 @@ ra_nbr:
     sub rcx, rsi
     cmp rcx, 32
     jb ra_absorb_all
-    mov r10, [rax - 8]
-    and r10, 2
-    or r10, rsi
-    mov [rax - 8], r10          # header = r | P
+    and qword ptr [rax - 8], 2
+    or [rax - 8], rsi           # header = r | P
     lea rdi, [rax + rsi]        # remainder header (free; its successor keeps P)
     sub rcx, 8
     lea r10, [rcx + 1]
@@ -221,17 +205,13 @@ ra_nbr:
     lea rcx, [rax + rsi]
     jmp ra_nzero
 ra_absorb_all:
-    mov r10, [rax - 8]
-    and r10, 2
-    or r10, r11
-    mov [rax - 8], r10          # header = combined | P
+    and qword ptr [rax - 8], 2
+    or [rax - 8], r11           # header = combined | P
     lea rcx, [rax + r11]
     cmp rcx, r8
-    jae ra_az
+    jae ra_nzero
     and qword ptr [rcx], -3     # successor: previous block now in use
-ra_az:
-    lea rcx, [rax + r11]
-ra_nzero:
+ra_nzero:                       # rcx = end of the block
     lea rdi, [rax + rdx]
     call zero_mark
     jmp pub_out
@@ -293,9 +273,7 @@ rn_ok:
     ret
 
 valid:                          # rdi = p -> rax = p, rdx = size, r8 = lim | rax = 0
-    xor eax, eax
-    test rdi, rdi
-    jz v_no
+    xor eax, eax                # a null pointer is below the arena
     test dil, 7
     jnz v_no
     movabs rcx, 0x1111111111111105
@@ -326,8 +304,7 @@ v_no:
 lim:                            # rax = d -> r8 = end of the block's live region; clobbers r10
     movabs r10, 0x1111111111111101
     mov r8, [r10]
-    movabs r10, 0x1111111111111102
-    add r8, r10                 # TOP
+    lea r8, [r8 + r10 + 8]      # TOP
     lea r10, [rax - 8]
     cmp r10, r9
     jae lim_o
@@ -351,13 +328,11 @@ unlink:                         # rax = d; clobbers rcx r10 r11
     mov [r11], r10
     jmp ul_nx
 ul_head:
-    mov rcx, [rax - 8]
-    and rcx, -8
-    bsr rcx, rcx
+    call index_d
     mov [r9 + rcx*8], r10
     test r10, r10
     jnz ul_nx
-    btr qword ptr [r9 + 520], rcx
+    btr qword ptr [r9], rcx
 ul_nx:
     test r10, r10
     jz ul_out
@@ -365,21 +340,34 @@ ul_nx:
 ul_out:
     ret
 
-insert:                         # rax = d, rdx = size; clobbers rcx r10
-    bsr rcx, rdx
+insert:                         # rax = d (header written), rdx = size; clobbers rcx r10
+    call index_d
+    jbe in_exact                # one size in the list: no bound
+    cmp rdx, [r9 + rcx*8 - 2480]
+    jbe in_exact
+    mov [r9 + rcx*8 - 2480], rdx
+in_exact:
     mov r10, [r9 + rcx*8]
     mov [rax], r10
-    mov qword ptr [rax + 8], 0
+    and qword ptr [rax + 8], 0
     test r10, r10
     jz in_h
     mov [r10 + 8], rax
 in_h:
     mov [r9 + rcx*8], rax
-    bts qword ptr [r9 + 520], rcx
-    cmp rdx, [r9 + rcx*8 + 1024]
-    jbe in_out
-    mov [r9 + rcx*8 + 1024], rdx
-in_out:
+    bts qword ptr [r9], rcx
+    ret
+
+index_d:                        # rax = d -> rcx = list index of the block
+    mov rcx, [rax - 8]
+index:                          # rcx = size (its low 3 bits do not count) -> rcx = list
+    shr rcx, 3                  # index; "be" holds after it for an exact list only
+    cmp rcx, 127
+    jbe ix_exact
+    bsr rcx, rcx                # highest bit of the size, less 3
+    add ecx, 121
+ix_exact:
+    lea ecx, [rcx + 320]
     ret
 
 zero_mark:                      # zero [rdi, rcx) below the region high water,
@@ -433,14 +421,18 @@ map_to:                         # extend the overflow mapping from rdi (= mapped
     ret
 
 do_alloc:                       # rsi = r (rounded) -> rax = zeroed block; keeps rsi
-    bsr rcx, rsi
-    cmp rsi, [r9 + rcx*8 + 1024]
-    ja da_higher                # nothing in bin rcx is that large: skip the scan
+    tick 600
+    mov rcx, rsi
+    call index
+    jbe da_find                 # below 1024: the first non-empty list fits, no scan
+    cmp rsi, [r9 + rcx*8 - 2480]
+    ja da_higher                # nothing in list rcx is that large: skip the scan
     mov rax, [r9 + rcx*8]
     xor r8d, r8d                # largest size the scan saw
 da_scan:
     test rax, rax
     jz da_miss
+    tick 616
     mov rdx, [rax - 8]
     and rdx, -8
     cmp rdx, rsi
@@ -452,15 +444,22 @@ da_next:
     mov rax, [rax]
     jmp da_scan
 da_miss:
-    mov [r9 + rcx*8 + 1024], r8 # whole bin scanned: its exact largest size
+    mov [r9 + rcx*8 - 2480], r8 # whole list scanned: its exact largest size
 da_higher:
-    mov rdx, [r9 + 520]
     inc ecx
+da_find:                        # the first non-empty list from index rcx on: every
+    mov edx, ecx                # block in it fits
+    shr edx, 6
+    mov rdx, [r9 + rdx*8]
     shr rdx, cl
-    test rdx, rdx
-    jz da_bump
     bsf rdx, rdx
-    add rcx, rdx
+    jnz da_found
+    or cl, 63
+    inc cl                      # the next word of the map; 0 behind index 511
+    jnz da_find
+    jmp da_bump
+da_found:
+    add ecx, edx
     mov rax, [r9 + rcx*8]
     mov rdx, [rax - 8]
     and rdx, -8
@@ -470,10 +469,8 @@ da_take:
     sub r8, rsi
     cmp r8, 32
     jb da_all
-    mov r10, [rax - 8]
-    and r10, 2
-    or r10, rsi
-    mov [rax - 8], r10
+    and qword ptr [rax - 8], 2
+    or [rax - 8], rsi
     lea rdi, [rax + rsi]
     sub r8, 8
     lea r10, [r8 + 1]
@@ -500,8 +497,7 @@ da_zero:
 da_bump:
     movabs r10, 0x1111111111111101
     mov rcx, [r10]
-    movabs r10, 0x1111111111111102
-    lea rax, [r10 + rcx]        # TOP
+    lea rax, [r10 + rcx + 8]    # TOP
     lea rdx, [rax + rsi + 8]
     cmp rax, r9
     ja da_in_o
@@ -539,10 +535,9 @@ da_in_o:
     jbe da_commit
     call map_to
 da_commit:
-    movabs r10, 0x1111111111111102
-    mov rcx, rdx
-    sub rcx, r10
     movabs r10, 0x1111111111111101
+    lea rcx, [rdx - 8]
+    sub rcx, r10
     mov [r10], rcx
     mov [rax], rsi
     add rax, 8
@@ -581,8 +576,7 @@ df_place:
     lea rax, [rdi + rdx + 8]    # next header
     movabs r10, 0x1111111111111101
     mov rcx, [r10]
-    movabs r11, 0x1111111111111102
-    add rcx, r11
+    lea rcx, [rcx + r10 + 8]    # TOP
     cmp rax, rcx
     je df_retreat
     lea rcx, [rdx + 1]
@@ -595,8 +589,8 @@ df_ins:
     lea rax, [rdi + 8]
     jmp insert
 df_retreat:
-    mov rcx, rdi
-    sub rcx, r11
+    lea rcx, [rdi - 8]
+    sub rcx, r10
     mov [r10], rcx              # cursor = h
     lea r10, [r9 + 560]
     cmp rdi, r9
@@ -610,25 +604,14 @@ df_r1:
     sub rcx, rax
     cmp rcx, 0x100000
     jl df_out
-    push rdi
-    push rsi
-    push rdx
-    push r10
-    push rax
     mov rdi, rax
     mov rsi, rcx
     mov edx, 4
     mov eax, 28
-    syscall
-    mov rcx, rax
-    pop rax
-    pop r10
-    pop rdx
-    pop rsi
-    pop rdi
-    test rcx, rcx
+    syscall                     # keeps every register but rax, rcx and r11
+    test rax, rax
     jnz df_out
-    mov [r10], rax              # pages above the new top read zero again
+    mov [r10], rdi              # pages above the new top read zero again
 df_out:
     ret
 

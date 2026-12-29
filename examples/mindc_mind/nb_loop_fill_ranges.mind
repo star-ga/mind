@@ -1,0 +1,378 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The range half of the second reading of the loop fill rule (nb_loop_fill_check.mind). It
+// is written apart from the rewrite: it uses no function of the finder and none of
+// nb_loop_apart.mind. Where these count steps, this file multiplies the addresses out.
+//
+// An address becomes a sum of products of names with whole numbers, modulo 2^64 (nbfp_of).
+// Two addresses that differ by a number have equal sums but for the number. So for each
+// store P of the new loop there must be a range row (a, s, e, l, h) in the test in front with
+//     P = a + d,   s = what P gains when the counter gains 1,   e = a + s * (rows - 1),
+//     l = the smaller and h = the larger of a and e,
+// and for each load R of S a row b with R = b + d + c * key. The condition of the test must
+// hold `0 <= a < 2^62`, `-2^31 < s < 2^31`, `0 <= b < 2^62`, and one part for the pair:
+//     h <= b + g  |  b <= l + g'   with g and g' small enough for all keys and all bytes.
+// PART RULE: intrinsics and other parts only.
+
+import nb_ast;
+import nb_loop_fill_node;
+import nb_opt_licm_scan;
+
+// ---- sums: [ok, count, products]; a product is [factor, n, name leaves] with n <= 4 ----
+pub fn nbfp_cap() -> i64 {
+    40
+}
+
+pub fn nbfp_new() -> i64 {
+    let p: i64 = __mind_alloc(16 + nbfp_cap() * 8);
+    __mind_store_i64(p, 1);
+    __mind_store_i64(p + 8, 0);
+    p
+}
+
+pub fn nbfp_bad(p: i64) -> i64 {
+    __mind_store_i64(p, 0);
+    p
+}
+
+pub fn nbfp_len(p: i64) -> i64 {
+    __mind_load_i64(p + 8)
+}
+
+pub fn nbfp_at(p: i64, i: i64) -> i64 {
+    __mind_load_i64(p + 16 + i * 8)
+}
+
+pub fn nbfp_product(c: i64) -> i64 {
+    let t: i64 = __mind_alloc(48);
+    __mind_store_i64(t, c);
+    __mind_store_i64(t + 8, 0);
+    t
+}
+
+// How often the name x stands in product t.
+pub fn nbfp_times(buf: i64, t: i64, x: i64, i: i64) -> i64 {
+    if i >= __mind_load_i64(t + 8) {
+        return 0;
+    }
+    nblc_hits(buf, __mind_load_i64(t + 16 + i * 8), nblc_f(x, 1), nblc_f(x, 2)) + nbfp_times(buf, t, x, i + 1)
+}
+
+pub fn nbfp_covers(buf: i64, a: i64, b: i64, i: i64) -> i64 {
+    if i >= __mind_load_i64(a + 8) {
+        return 1;
+    }
+    let x: i64 = __mind_load_i64(a + 16 + i * 8);
+    if nbfp_times(buf, a, x, 0) != nbfp_times(buf, b, x, 0) {
+        return 0;
+    }
+    nbfp_covers(buf, a, b, i + 1)
+}
+
+pub fn nbfp_like(buf: i64, a: i64, b: i64) -> i64 {
+    if __mind_load_i64(a + 8) != __mind_load_i64(b + 8) {
+        return 0;
+    }
+    nbfp_covers(buf, a, b, 0)
+}
+
+// Add product t to p, from product i on.
+pub fn nbfp_put(buf: i64, p: i64, t: i64, i: i64) -> i64 {
+    if i < nbfp_len(p) {
+        let u: i64 = nbfp_at(p, i);
+        if nbfp_like(buf, u, t) == 0 {
+            return nbfp_put(buf, p, t, i + 1);
+        }
+        let m: i64 = nbfp_product(__mind_load_i64(u) + __mind_load_i64(t));
+        let _c: i64 = nbfp_names(m, u);
+        __mind_store_i64(p + 16 + i * 8, m);
+        return p;
+    }
+    if i >= nbfp_cap() {
+        return nbfp_bad(p);
+    }
+    __mind_store_i64(p + 16 + i * 8, t);
+    __mind_store_i64(p + 8, i + 1);
+    p
+}
+
+// Append the names of u to t; 0 when they are more than four.
+pub fn nbfp_names(t: i64, u: i64) -> i64 {
+    let n: i64 = __mind_load_i64(t + 8);
+    let m: i64 = __mind_load_i64(u + 8);
+    if n + m > 4 {
+        return 0;
+    }
+    let mut i: i64 = 0;
+    while i < m {
+        __mind_store_i64(t + 16 + (n + i) * 8, __mind_load_i64(u + 16 + i * 8));
+        i = i + 1;
+    }
+    __mind_store_i64(t + 8, n + m);
+    1
+}
+
+// a + b * f
+pub fn nbfp_sum(buf: i64, a: i64, b: i64, f: i64) -> i64 {
+    let mut p: i64 = nbfp_new();
+    __mind_store_i64(p, __mind_load_i64(a) * __mind_load_i64(b));
+    let mut i: i64 = 0;
+    while i < nbfp_len(a) {
+        p = nbfp_put(buf, p, nbfp_at(a, i), 0);
+        i = i + 1;
+    }
+    let mut j: i64 = 0;
+    while j < nbfp_len(b) {
+        let t: i64 = nbfp_product(__mind_load_i64(nbfp_at(b, j)) * f);
+        let _n: i64 = nbfp_names(t, nbfp_at(b, j));
+        p = nbfp_put(buf, p, t, 0);
+        j = j + 1;
+    }
+    p
+}
+
+pub fn nbfp_mul(buf: i64, a: i64, b: i64) -> i64 {
+    let mut p: i64 = nbfp_new();
+    __mind_store_i64(p, __mind_load_i64(a) * __mind_load_i64(b));
+    let mut i: i64 = 0;
+    while i < nbfp_len(a) * nbfp_len(b) {
+        p = nbfp_mul_one(buf, p, nbfp_at(a, i / nbfp_len(b)), nbfp_at(b, i % nbfp_len(b)));
+        i = i + 1;
+    }
+    p
+}
+
+pub fn nbfp_mul_one(buf: i64, p: i64, x: i64, y: i64) -> i64 {
+    let t: i64 = nbfp_product(__mind_load_i64(x) * __mind_load_i64(y));
+    if nbfp_names(t, x) * nbfp_names(t, y) == 0 {
+        return nbfp_bad(p);
+    }
+    nbfp_put(buf, p, t, 0)
+}
+
+// 1 iff p is a number only; the number is nbfp_number(p).
+pub fn nbfp_is_number(p: i64, i: i64) -> i64 {
+    if i >= nbfp_len(p) {
+        return __mind_load_i64(p);
+    }
+    let t: i64 = nbfp_at(p, i);
+    if __mind_load_i64(t) != 0 {
+        if __mind_load_i64(t + 8) != 0 {
+            return 0;
+        }
+    }
+    nbfp_is_number(p, i + 1)
+}
+
+pub fn nbfp_number(p: i64) -> i64 {
+    let mut c: i64 = 0;
+    let mut i: i64 = 0;
+    while i < nbfp_len(p) {
+        let t: i64 = nbfp_at(p, i);
+        if __mind_load_i64(t + 8) == 0 {
+            c = c + __mind_load_i64(t);
+        }
+        i = i + 1;
+    }
+    c
+}
+
+// What p gains when the name x gains 1; not ok when x stands twice in a product.
+pub fn nbfp_gain(buf: i64, p: i64, x: i64) -> i64 {
+    let mut g: i64 = nbfp_new();
+    __mind_store_i64(g, __mind_load_i64(p));
+    let mut i: i64 = 0;
+    while i < nbfp_len(p) {
+        g = nbfp_gain_one(buf, g, nbfp_at(p, i), x);
+        i = i + 1;
+    }
+    g
+}
+
+pub fn nbfp_gain_one(buf: i64, g: i64, t: i64, x: i64) -> i64 {
+    let n: i64 = nbfp_times(buf, t, x, 0);
+    if n == 0 {
+        return g;
+    }
+    if n > 1 {
+        return nbfp_bad(g);
+    }
+    let u: i64 = nbfp_product(__mind_load_i64(t));
+    let mut i: i64 = 0;
+    while i < __mind_load_i64(t + 8) {
+        let leaf: i64 = __mind_load_i64(t + 16 + i * 8);
+        let at: i64 = __mind_load_i64(u + 8);
+        __mind_store_i64(u + 16 + at * 8, leaf);
+        __mind_store_i64(u + 8, at + 1 - nblc_hits(buf, leaf, nblc_f(x, 1), nblc_f(x, 2)));
+        i = i + 1;
+    }
+    nbfp_put(buf, g, u, 0)
+}
+
+// ---- an expression as a sum ----
+// The value that the one `let` of [lo, hi) in the list l (nbfn_list) gives, or 0.
+pub fn nbfp_value(buf: i64, l: i64, i: i64, lo: i64, hi: i64) -> i64 {
+    if i >= nbfn_len(l) {
+        return 0;
+    }
+    let s: i64 = nbfn_at(l, i);
+    if nblc_f(s, 0) == 6 {
+        if nblc_hits(buf, nblc_f(s, 3), lo, hi) == 1 {
+            return nblc_f(s, 5);
+        }
+    }
+    nbfp_value(buf, l, i + 1, lo, hi)
+}
+
+// e with the `let`s of list l written out. d bounds the depth; work is a cell with the
+// nodes that may still be read.
+pub fn nbfp_of(buf: i64, l: i64, e: i64, d: i64, work: i64) -> i64 {
+    let left: i64 = __mind_load_i64(work);
+    __mind_store_i64(work, left - 1);
+    let p: i64 = nbfp_new();
+    if left <= 0 {
+        return nbfp_bad(p);
+    }
+    if d > 48 {
+        return nbfp_bad(p);
+    }
+    let k: i64 = nblc_f(e, 0);
+    if k == 1 {
+        return nbfp_put(buf, p, nbfp_product(nbfn_lit(buf, e)), 0);
+    }
+    if nblc_f(e, 7) * (nblc_f(e, 7) - 64) != 0 {
+        return nbfp_bad(p);
+    }
+    if k == 12 {
+        return nbfp_of(buf, l, nblc_f(e, 3), d + 1, work);
+    }
+    if k == 2 {
+        let v: i64 = nbfp_value(buf, l, 0, nblc_f(e, 1), nblc_f(e, 2));
+        if v != 0 {
+            return nbfp_of(buf, l, v, d + 1, work);
+        }
+        let t: i64 = nbfp_product(1);
+        __mind_store_i64(t + 8, 1);
+        __mind_store_i64(t + 16, e);
+        return nbfp_put(buf, p, t, 0);
+    }
+    if k != 3 {
+        return nbfp_bad(p);
+    }
+    let a: i64 = nbfp_of(buf, l, nblc_f(e, 3), d + 1, work);
+    let b: i64 = nbfp_of(buf, l, nblc_f(e, 4), d + 1, work);
+    nbfp_op(buf, nblc_f(e, 6), a, b)
+}
+
+pub fn nbfp_op(buf: i64, op: i64, a: i64, b: i64) -> i64 {
+    if op == 1 {
+        return nbfp_sum(buf, a, b, 1);
+    }
+    if op == 2 {
+        return nbfp_sum(buf, a, b, 0 - 1);
+    }
+    if op == 3 {
+        return nbfp_mul(buf, a, b);
+    }
+    if op == 14 {
+        let by: i64 = nbfp_number(b);
+        if nbfp_is_number(b, 0) == 1 {
+            if by >= 0 {
+                if by < 63 {
+                    return nbfp_sum(buf, nbfp_new(), a, 1 << by);
+                }
+            }
+        }
+    }
+    nbfp_bad(nbfp_new())
+}
+
+pub fn nbfp_read(buf: i64, l: i64, e: i64) -> i64 {
+    let work: i64 = __mind_alloc(8);
+    __mind_store_i64(work, 600);
+    nbfp_of(buf, l, e, 0, work)
+}
+
+// ---- equal trees ----
+pub fn nbfp_skip(e: i64) -> i64 {
+    if e == 0 {
+        return 0;
+    }
+    if nblc_f(e, 0) == 12 {
+        return nbfp_skip(nblc_f(e, 3));
+    }
+    e
+}
+
+pub fn nbfp_eq_list(buf: i64, a: i64, b: i64, n: i64, i: i64) -> i64 {
+    if i >= n {
+        return 1;
+    }
+    if nbfp_eq(buf, __mind_load_i64(a + i * 8), __mind_load_i64(b + i * 8)) == 0 {
+        return 0;
+    }
+    nbfp_eq_list(buf, a, b, n, i + 1)
+}
+
+// 1 iff the trees x and y are the same program text: kinds, operations, names, numbers and
+// types. The place of a `let` in the source is no part of that.
+pub fn nbfp_eq(buf: i64, x: i64, y: i64) -> i64 {
+    let a: i64 = nbfp_skip(x);
+    let b: i64 = nbfp_skip(y);
+    if a == b {
+        return 1;
+    }
+    if a * b == 0 {
+        return 0;
+    }
+    let k: i64 = nblc_f(a, 0);
+    if k != nblc_f(b, 0) {
+        return 0;
+    }
+    if k == 1 {
+        if nbfn_lit(buf, a) == nbfn_lit(buf, b) {
+            return 1;
+        }
+        return 0;
+    }
+    if (k - 2) * (k - 24) == 0 {
+        return nblc_hits(buf, a, nblc_f(b, 1), nblc_f(b, 2));
+    }
+    if nblc_f(a, 6) != nblc_f(b, 6) {
+        return 0;
+    }
+    if k == 10 {
+        return nbfp_eq_list(buf, nblc_f(a, 3), nblc_f(b, 3), nblc_f(a, 6), 0);
+    }
+    if k == 4 {
+        return nbfp_eq(buf, nblc_f(a, 3), nblc_f(b, 3)) * nbfp_eq_list(buf, nblc_f(a, 4), nblc_f(b, 4), nblc_f(a, 6), 0);
+    }
+    let first: i64 = nbfp_eq(buf, nblc_f(a, 3), nblc_f(b, 3));
+    if (k - 14) * (k - 15) == 0 {
+        return first;
+    }
+    if k == 25 {
+        // The words 4 and 5 are the place of the type in the source: its text counts.
+        let n: i64 = nblc_f(a, 5) - nblc_f(a, 4);
+        if n != nblc_f(b, 5) - nblc_f(b, 4) {
+            return 0;
+        }
+        return first * nblc_same(buf, nblc_f(a, 4), nblc_f(b, 4), n);
+    }
+    if k == 3 {
+        return first * nbfp_eq(buf, nblc_f(a, 4), nblc_f(b, 4));
+    }
+    if (k - 6) * (k - 16) * (k - 21) == 0 {
+        return first * nbfp_eq(buf, nblc_f(a, 4), nblc_f(b, 4)) * nbfp_eq(buf, nblc_f(a, 5), nblc_f(b, 5));
+    }
+    0
+}
+
+pub fn nbfp_same_word(a: i64, b: i64) -> i64 {
+    if a == b {
+        return 1;
+    }
+    0
+}

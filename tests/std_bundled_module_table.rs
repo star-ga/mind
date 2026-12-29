@@ -288,14 +288,15 @@ fn scalar_call(name: &str, params: &[libmind::ast::Param]) -> Option<String> {
     args.map(|a| format!("{name}({})", a.join(", ")))
 }
 
-/// The first public function of `items` callable with scalar literals, as a
-/// call expression; `externs` also admits `extern "C"` declarations.
+/// The first public function of `items` callable with scalar literals (`write_text` with texts),
+/// as a call expression; `externs` also admits `extern "C"` declarations.
 fn first_call(items: &[libmind::ast::Node], externs: bool) -> Option<String> {
     use libmind::ast::Node;
     for item in items {
         let found = match item {
             // A program reaches `std.num` through `abs`: its own names are the compiler's.
             Node::FnDef(fd, _) if fd.name == "__mind_num_abs_i64" => scalar_call("abs", &fd.params),
+            Node::FnDef(fd, _) if fd.name == "write_text" => Some(r#"write_text("", "")"#.into()),
             Node::FnDef(fd, _) if fd.is_pub => scalar_call(&fd.name, &fd.params),
             Node::ExternBlock { fns, .. } if externs => {
                 fns.iter().find_map(|f| scalar_call(&f.name, &f.params))
@@ -313,9 +314,8 @@ fn first_call(items: &[libmind::ast::Node], externs: bool) -> Option<String> {
 /// The one module whose function no back end has, and the text that refuses its call.
 const REFUSED_CALL: (&str, &str) = ("std.time", "`now_ns` of `std.time` is in no build");
 
-/// Every shipped module imports, and one of its public functions is callable
-/// at `mindc check`. Before the fix the 19 modules without a table row were
-/// accepted at the import and refused at the call (E2003).
+/// Every shipped module imports, and one of its public functions is callable at `mindc check`. A
+/// module without a table row was accepted at the import and refused at the call (E2003).
 #[test]
 fn every_shipped_std_module_imports_and_a_public_function_checks() {
     let mut failures = Vec::new();

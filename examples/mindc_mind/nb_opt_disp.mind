@@ -1,0 +1,73 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The address `base + number` of a load or a store goes into the instruction: [reg + number]. The
+// program has the sum as an operation of its own, and three accesses at p, p + 1 and p + 2 then take
+// two more sums and two more registers. Only the HOME lowering with register homes does this
+// (nb_opt_home.mind), so the level Off keeps its bytes.
+//
+// THE SAME ADDRESS FOR EVERY BASE. An i64 sum keeps the low 64 bits, and the processor adds the base and
+// the number of the instruction in 64 bits too. So no test of the base is needed. The number has to fit
+// into the 32 signed bits of the instruction (nbim_fits); another one stays a sum of the program.
+// A narrow sum wraps at its own width, so it stays too. The checks of a program are not touched.
+//
+// The sum keeps its numbers (the literal, then the result), so the count of the slots does not change.
+// The image check compares the distances of the record code and of the final code (nbhm_op).
+// PART RULE: intrinsics and other parts only.
+
+import nb_ast;
+import nb_imm;
+import nb_opt_home_ops2;
+import nb_paren;
+import nb_value_sign;
+
+// Which operand of the address of the intrinsic `kind` is the number: 1 the right one, 2 the left one,
+// 0 = the address stays as it is written. a = the n arguments.
+pub fn nbad_side(buf: i64, kind: i64, a: i64, n: i64) -> i64 {
+    if nbh_is_load(kind) + nbh_is_store(kind) == 0 {
+        return 0;
+    }
+    if n != 1 + nbh_is_store(kind) {
+        return 0;
+    }
+    nbad_sum(buf, paren_inner(__mind_load_i64(a)))
+}
+pub fn nbad_sum(buf: i64, sum: i64) -> i64 {
+    if ast_kind(sum) != ast_binop() {
+        return 0;
+    }
+    if vw_narrow_or_0(__mind_load_i64(sum + 56)) != 0 {
+        return 0;
+    }
+    if ast_aux(sum) == op_sub() {
+        if nbim_ready(ast_child1(sum), buf) == 0 {
+            return 0;
+        }
+        return nbim_fits(0 - nbim_value(ast_child1(sum), buf));
+    }
+    if ast_aux(sum) != op_add() {
+        return 0;
+    }
+    if nbim_ready(ast_child1(sum), buf) == 1 {
+        return 1;
+    }
+    nbim_ready(ast_child0(sum), buf) * 2
+}
+// The operand of the sum that is no number, and the other one.
+pub fn nbad_base(sum: i64, side: i64) -> i64 {
+    if side == 2 {
+        return ast_child1(sum);
+    }
+    ast_child0(sum)
+}
+pub fn nbad_number(sum: i64, side: i64) -> i64 {
+    nbad_base(sum, 3 - side)
+}
+pub fn nbad_value(buf: i64, sum: i64, side: i64) -> i64 {
+    let v: i64 = nbim_value(nbad_number(sum, side), buf);
+    if ast_aux(sum) == op_sub() {
+        return 0 - v;
+    }
+    v
+}

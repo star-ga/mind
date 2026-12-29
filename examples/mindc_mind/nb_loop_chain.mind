@@ -1,0 +1,64 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The loop table of one function, part 9: chains.
+// PART RULE: intrinsics and other parts only.
+
+import nb_loop_expr;
+import nb_loop_name;
+import nb_loop_rows;
+import nb_opt_licm_facts;
+
+// ---- chains: `x = x + s` with s that no statement of the loop changes ----
+pub fn nlc_chain(t: i64, lp: i64, nm: i64, v: i64) -> i64 {
+    if nbl_f(v, 0) != 3 {
+        return 0;
+    }
+    if nbl_f(v, 6) != 1 {
+        return 0;
+    }
+    let buf: i64 = nlt_t(t, 0);
+    let set: i64 = nlt_w(nlt_loop(t, lp), 6);
+    let lo: i64 = nbl_f(nm, 1);
+    let hi: i64 = nbl_f(nm, 2);
+    if nlt_set_times(buf, set, lo, hi) != 1 {
+        return 0;
+    }
+    if nlt_any(nlt_set_bits(buf, set, lo, hi), 2) == 1 {
+        return 0;
+    }
+    if nlt_any(nlt_set_bits(buf, nlt_t(t, 11), lo, hi), 8) == 1 {
+        return 0;
+    }
+    if nlc_is_name(buf, nbl_f(v, 3), lo, hi) == 1 {
+        return nlc_chain_row(t, lp, nm, nbl_f(v, 4));
+    }
+    if nlc_is_name(buf, nbl_f(v, 4), lo, hi) == 1 {
+        return nlc_chain_row(t, lp, nm, nbl_f(v, 3));
+    }
+    0
+}
+pub fn nlc_is_name(buf: i64, leaf: i64, lo: i64, hi: i64) -> i64 {
+    if nbl_f(leaf, 0) != 2 {
+        return 0;
+    }
+    nbl_named(buf, leaf, lo, hi)
+}
+pub fn nlc_chain_row(t: i64, lp: i64, nm: i64, step: i64) -> i64 {
+    let r: i64 = nlc_quiet(t, step);
+    let moving: i64 = nlt_b_counter() | nlt_b_moves() | nlt_b_load() | nlt_b_effect() | nlt_b_bad();
+    if nlt_any(nlt_w(r, 0), moving) == 1 {
+        return 0;
+    }
+    let row: i64 = nlt_add4(t, nlt_chains(), lp, nm, step, nlt_name_type(t, nm));
+    nlt_set(row, 4, nlt_t(t, nlt_at_each()))
+}
+// The facts of an expression that is looked at once more: no row is written.
+pub fn nlc_quiet(t: i64, node: i64) -> i64 {
+    let mute: i64 = nlt_t(t, nlt_at_mute());
+    let _m: i64 = nlt_t_put(t, nlt_at_mute(), 1);
+    let r: i64 = nlx_of(t, node, 0);
+    let _b: i64 = nlt_t_put(t, nlt_at_mute(), mute);
+    r
+}

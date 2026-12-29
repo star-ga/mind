@@ -1,0 +1,56 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The loop table of one function, part 13: the type of `p.x`, when p is a parameter with a
+// struct as its written type and no `let` has its name.
+// PART RULE: intrinsics and other parts only.
+
+import nb_loop_name;
+import nb_loop_rows;
+import nb_opt_licm_facts;
+import nb_struct_reg;
+
+// 0 not known, else as nlt_text_type.
+pub fn nlt_field_type(t: i64, node: i64) -> i64 {
+    let srt: i64 = __mind_load_i64(nlt_t(t, 2) + 24);
+    let p: i64 = nbl_f(node, 3);
+    if srt == 0 {
+        return 0;
+    }
+    if nbl_f(p, 0) != 2 {
+        return 0;
+    }
+    let buf: i64 = nlt_t(t, 0);
+    if (nlt_set_bits(buf, nlt_t(t, 11), nbl_f(p, 1), nbl_f(p, 2)) & 26) != nlt_n_param() {
+        return 0;
+    }
+    let f: i64 = nlt_t(t, 1);
+    let ty: i64 = nlt_param_type(buf, nbl_f(f, 4), nbl_f(f, 6) / 2, p, 0);
+    if ty == 0 {
+        return 0;
+    }
+    let k: i64 = srt_find_by_name(srt, buf, nbl_f(ty, 1), nbl_f(ty, 2), 0);
+    if k < 0 {
+        return 0;
+    }
+    let j: i64 = srt_field_index(srt, k, buf, nbl_f(node, 4), nbl_f(node, 5), 0);
+    if j < 0 {
+        return 0;
+    }
+    if srt_field_array_kind(srt, k, j) != 0 {
+        return 0;
+    }
+    nlt_text_type(buf, srt_field_type_lo(srt, k, j), srt_field_type_hi(srt, k, j))
+}
+// The type leaf of the parameter with the name of p, or 0.
+pub fn nlt_param_type(buf: i64, params: i64, n: i64, p: i64, i: i64) -> i64 {
+    if i >= n {
+        return 0;
+    }
+    let a: i64 = __mind_load_i64(params + i * 8);
+    if nbl_named(buf, nbl_f(a, 3), nbl_f(p, 1), nbl_f(p, 2)) == 1 {
+        return nbl_f(a, 4);
+    }
+    nlt_param_type(buf, params, n, p, i + 1)
+}
