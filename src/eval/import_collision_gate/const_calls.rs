@@ -345,8 +345,10 @@ pub(super) fn check(module: &Module, src: &str, file: Option<&str>) -> Vec<Diagn
     let (Some(project), Some(here)) = (project, here) else {
         return Vec::new();
     };
-    let world = World::new(&project.modules, here, module);
-    let imports = Imports::new(&project.modules);
+    // As the build writes the values: `math.abs(x)` has its whole name there.
+    let modules = crate::number_fns::of_std::all_named_here(&project.modules);
+    let world = World::new(&modules, here, module);
+    let imports = Imports::new(&modules);
     let constants: BTreeSet<&str> = (world.units.values())
         .flat_map(|unit| unit.consts.keys().copied())
         .collect();

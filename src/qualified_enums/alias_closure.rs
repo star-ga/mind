@@ -185,7 +185,8 @@ impl super::Registry {
 
     /// The target of an imported alias written by its bare name: `Byte` for `pub type
     /// Byte = u8` of an imported module. A declaration of the writing module wins, and a
-    /// name that two imports give stays as written.
+    /// name that two imports give stays as written. One that an import passes on (`pub import`)
+    /// stands behind what the imports declare themselves.
     pub(super) fn bare_alias_target(
         &self,
         name: &str,
@@ -199,10 +200,12 @@ impl super::Registry {
             return None;
         }
         let denoted = self.bare_denotations(name, imports);
-        match denoted.first() {
-            Some(source) if denoted.len() == 1 => self.alias_targets.get(source).cloned(),
-            _ => None,
-        }
+        let source = match denoted.first() {
+            None => self.denotation(&self.passed_alias(name, imports)?),
+            Some(source) if denoted.len() == 1 => source.clone(),
+            _ => return None,
+        };
+        self.alias_targets.get(&source).cloned()
     }
 
     /// Is `name` a type parameter of a function of the module `scope`, or of one that it

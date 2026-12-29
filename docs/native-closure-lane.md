@@ -160,9 +160,10 @@ with no parsed definition, still refuses. `naes_shape_public_name_closed` and
 ## Names that are declared again
 
 A `let` in an `if` or `else` block or in the body of a `while` or a range `for` may declare the name of an outer
-`let`, of a parameter or of the counter again: it has storage of its own, and the outer value is the same behind the
-block. The counter of a `for` with the name of a binding in scope is refused (`native.loop_body_shadow` in a loop,
-`native.block_shadow` outside of one): give it another name.
+`let`, of a parameter or of the counter again where both have a written type, `i64`, `i32` or `f64`, as in
+`let a: i64 = 9;`: it has storage of its own, and the outer value is the same behind the block. A `let` without a
+written type there is refused, and so is the counter of a `for` with the name of a binding in scope
+(`native.loop_body_shadow` in a loop, `native.block_shadow` outside of one): write both types, or give it another name.
 
 ## Allocation in loops
 

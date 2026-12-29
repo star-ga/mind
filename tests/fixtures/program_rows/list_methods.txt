@@ -1,0 +1,39 @@
+# `Vec<T>` is the list `array<T>`: a method that changes it, or gives another list, takes its own number of
+# arguments in both spellings.
+# One section is one program, read by tests/program_rows_run.rs.
+
+=== pop | refused E2005 | `pop` takes no argument, and this call gives 1
+import std.vec;
+fn main() -> i64 { let mut v: Vec<i64> = vec_new(); v.push(4); v.push(6); v.pop(0); print(v.len()); return 0; }
+
+=== pop_of_a_literal | refused E2005 | `pop` takes no argument, and this call gives 1
+fn main() -> i64 { let mut v: Vec<i64> = [1, 2, 3]; let a = v.pop(0); print(a); return 0; }
+
+=== pop_of_an_array | refused E2005 | `pop` takes no argument, and this call gives 1
+fn main() -> i64 { let mut v: array<i64> = [1, 2, 3]; let a = v.pop(0); print(a); return 0; }
+
+=== pop_of_a_parameter | refused E2005 | `pop` takes no argument, and this call gives 1
+fn f(v: Vec<i64>) -> i64 { return v.pop(0); }
+fn main() -> i64 { print(f([1, 2])); return 0; }
+
+=== clear | refused E2005 | `clear` takes no argument, and this call gives 1
+fn main() -> i64 { let mut v: Vec<i64> = [1, 2]; v.clear(1); print(v.len()); return 0; }
+
+=== last | refused E2005 | `last` takes no argument, and this call gives 1
+fn main() -> i64 { let v: Vec<i64> = [1, 2]; print(v.last(0)); return 0; }
+
+=== push | refused E2005 | `push` takes 1 argument, and this call gives 2
+fn main() -> i64 { let mut v: Vec<i64> = [1, 2]; v.push(3, 4); print(v.len()); return 0; }
+
+=== set | refused E2005 | `set` takes 2 arguments, and this call gives 1
+fn main() -> i64 { let mut v: Vec<i64> = [1, 2]; v.set(0); print(v.len()); return 0; }
+
+=== the_right_number | prints 3 9 5 2
+fn main() -> i64 { let mut v: Vec<i64> = [1, 2]; v.push(9); print(v.len()); print(v.pop()); v.set(0, 5); print(v[0]); print(v.len()); return 0; }
+
+=== an_own_function | prints 7
+fn vec_pop(v: Vec<i64>, n: i64) -> i64 { return n; }
+fn main() -> i64 { let v: Vec<i64> = [1, 2]; print(vec_pop(v, 7)); return 0; }
+
+=== a_read | warned unread_argument | argument of `len` is not read
+fn main() -> i64 { let v: Vec<i64> = [1, 2]; print(v.len(0)); return 0; }

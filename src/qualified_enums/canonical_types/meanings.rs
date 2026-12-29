@@ -99,24 +99,27 @@ impl Registry {
     /// functions that have a type parameter of that name. `use lib.Name` gives it too.
     pub(crate) fn meaning_of(&self, name: &str, scope: &str) -> Option<String> {
         let imports = self.imports_of(scope);
-        let item = |import: &String| {
-            let source = canonical_module(import);
-            (last_part(import) == name && self.declared_types.contains(&source)).then_some(source)
-        };
         let source = self.declared_source(name, Some(scope), imports);
         let source = source.or_else(|| self.imported_source(name, imports));
-        let source = source.or_else(|| imports.iter().find_map(item));
-        source.or_else(|| self.passed_source(name, imports, &item))
+        let source = source.or_else(|| imports.iter().find_map(|import| self.item(import, name)));
+        source.or_else(|| self.passed_source(name, imports))
+    }
+
+    /// The type `name` that `use lib.Name` names itself.
+    fn item(&self, import: &str, name: &str) -> Option<String> {
+        let source = canonical_module(import);
+        (last_part(import) == name && self.declared_types.contains(&source)).then_some(source)
+    }
+
+    /// [`Self::passed_source`] where it is an alias.
+    pub(in super::super) fn passed_alias(&self, name: &str, imports: &[String]) -> Option<String> {
+        let source = self.passed_source(name, imports)?;
+        self.alias_written.contains_key(&source).then_some(source)
     }
 
     /// The one type `name` that a module of `imports`, which declares none itself, passes on from
     /// the modules of its `pub import` lines, however far.
-    fn passed_source(
-        &self,
-        name: &str,
-        imports: &[String],
-        item: &dyn Fn(&String) -> Option<String>,
-    ) -> Option<String> {
+    fn passed_source(&self, name: &str, imports: &[String]) -> Option<String> {
         if self.passed_on.is_empty() {
             return None;
         }
@@ -127,7 +130,7 @@ impl Registry {
                 continue;
             }
             let given = self.exported_types.given_by(import, name).cloned();
-            match given.or_else(|| item(import)) {
+            match given.or_else(|| self.item(import, name)) {
                 Some(source) => drop(found.insert(source)),
                 None => pending.extend(
                     self.passed_on

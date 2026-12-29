@@ -1,0 +1,80 @@
+# `pub import` gives an alias on, as it gives a record on: the reader sees it through one file and through two.
+# One section is one program, read by tests/program_rows_run.rs.
+
+=== literal | prints 4
+import all;
+fn main() -> i64 { let q: Q = Q { x: 4 }; print(q.x); return 0; }
+--- all
+pub import geo;
+--- geo
+pub struct P { x: i64 }
+pub type Q = P;
+
+=== the_name_of_the_record | prints 4 5
+import all;
+fn main() -> i64 { let mut q: Q = P { x: 4 }; print(q.x); q = Q { x: 5 }; let p: P = q; print(p.x); return 0; }
+--- all
+pub import geo;
+--- geo
+pub struct P { x: i64 }
+pub type Q = P;
+
+=== number | prints 144
+import all;
+fn main() -> i64 { let n: N = 200; let m: N = n + n; print(m); return 0; }
+--- all
+pub import geo;
+--- geo
+pub type N = u8;
+
+=== two_files | prints 4
+import more;
+fn main() -> i64 { let q: Q = Q { x: 4 }; print(q.x); return 0; }
+--- more
+pub import all;
+--- all
+pub import geo;
+--- geo
+pub struct P { x: i64 }
+pub type Q = P;
+
+=== the_own_alias_first | prints 300
+import all;
+type N = i64;
+fn main() -> i64 { let n: N = 300; print(n); return 0; }
+--- all
+pub import geo;
+--- geo
+pub type N = u8;
+
+=== the_nearer_alias_first | prints 300
+import all;
+import near;
+fn main() -> i64 { let n: N = 300; print(n); return 0; }
+--- near
+pub type N = i64;
+--- all
+pub import geo;
+--- geo
+pub type N = u8;
+
+=== a_plain_import | stops E6009 | struct field read
+import all;
+fn main() -> i64 { let q: Q = Q { x: 4 }; print(q.x); return 0; }
+--- all
+import geo;
+pub fn k(p: P) -> i64 { return p.x; }
+--- geo
+pub struct P { x: i64 }
+pub type Q = P;
+
+=== two_of_one_name | stops lower.print_operand | whose type is not known
+import all;
+fn main() -> i64 { let n: N = 200; print(n); return 0; }
+--- all
+pub import a;
+pub import b;
+--- a
+pub type N = i64;
+--- b
+pub type N = u8;

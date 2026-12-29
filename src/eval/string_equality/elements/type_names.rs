@@ -203,6 +203,13 @@ impl Decls {
                 _ if is_whole_value(found) => Read::Wrong,
                 _ => Read::Warned,
             },
+            // A tuple has 8 bytes for each part, and a record keeps each field in its own width.
+            (Fact::Tuple(a, _), Fact::Record(b)) if a.len() > 1 => {
+                match is_unseen(b) || self.knows_struct(b) {
+                    true => Read::Wrong,
+                    false => Read::Right,
+                }
+            }
             // A new collection of std has no written element type.
             (Fact::Elems(..) | Fact::Vec(_) | Fact::Map(..), Fact::Record(name))
                 if is_collection(name) =>
@@ -260,6 +267,9 @@ impl Decls {
             }
             _ if list(want) && list(found) => self.other_type(want, found, Judge::Names),
             (Fact::Record(_), Fact::Record(_)) => self.other_type(want, found, Judge::Names),
+            (Fact::Tuple(..), Fact::Record(_)) => {
+                self.other_type(want, found, Judge::Names).max(Read::Warned)
+            }
             (Fact::Str(_), _) | (_, Fact::Str(_)) => Read::Wrong,
             // An `i64` may hold the address of a list or a record.
             _ if want.num().is_float() || found.num().is_float() => Read::Wrong,

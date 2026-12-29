@@ -1,0 +1,34 @@
+# A `break`, a `continue` or a `return` that surely runs in a guard or in the test of an `if`: it acts on its own
+# loop or function, and nothing behind it runs.
+# One section is one program, read by tests/program_rows_run.rs.
+
+=== break_of_a_literal | prints 1 2 99
+fn main() -> i64 { let mut i = 0; while i < 5 { i = i + 1; match i { 3 if { break; true } => { print(0); }, _ => { print(i); } } } print(99); return 0; }
+
+=== break_of_a_name | prints 99
+fn main() -> i64 { let mut i = 0; while i < 5 { i = i + 1; match i { x if { break; true } => { print(0); }, _ => { print(i); } } } print(99); return 0; }
+
+=== break_alone | prints 1 2 99
+fn main() -> i64 { let mut i = 0; while i < 5 { i = i + 1; match i { 3 if { break; } => { print(0); }, _ => { print(i); } } } print(99); return 0; }
+
+=== continue | prints 1 2 4 5 99
+fn main() -> i64 { let mut i = 0; while i < 5 { i = i + 1; match i { 3 if { continue; true } => { print(0); }, _ => { print(i); } } } print(99); return 0; }
+
+=== return | prints 1 2 7
+fn f() -> i64 { let mut i = 0; while i < 5 { i = i + 1; match i { 3 if { return 7; true } => { print(0); }, _ => { print(i); } } } return 9; }
+fn main() -> i64 { print(f()); return 0; }
+
+=== the_test_of_an_if | prints 1 2 99
+fn main() -> i64 { let mut i = 0; while i < 5 { i = i + 1; if i == 3 { if { break; true } { print(0); } } print(i); } print(99); return 0; }
+
+=== the_right_side_of_and | prints 1 2 99
+fn main() -> i64 { let mut i = 0; while i < 5 { i = i + 1; if i == 3 && { break; true } { print(0); } print(i); } print(99); return 0; }
+
+=== the_right_side_of_or | prints 1 99
+fn main() -> i64 { let mut i = 0; while i < 5 { i = i + 1; if i == 1 || { break; true } { print(i); } } print(99); return 0; }
+
+=== the_value_of_an_if | prints 1 2 99
+fn main() -> i64 { let mut i = 0; while i < 5 { i = i + 1; let n = if i == 3 && { break; true } { 0 } else { i }; print(n); } print(99); return 0; }
+
+=== on_one_way | prints 1 2 99
+fn main() -> i64 { let mut i = 0; while i < 5 { i = i + 1; match i { x if (if x == 3 { break; true } else { false }) => { print(0); }, _ => { print(i); } } } print(99); return 0; }

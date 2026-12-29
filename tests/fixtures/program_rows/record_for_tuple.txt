@@ -1,0 +1,80 @@
+# A place of a tuple type takes no record: a tuple has 8 bytes for each part, and a record keeps each field in
+# its own width. The text names the fields, and the twin with the fields written out is accepted.
+# One section is one program, read by tests/program_rows_run.rs.
+
+=== let | refused E2001 | write each part, `(p.x, p.y)`
+struct P { x: i64, y: i64 }
+fn main() -> i64 { let t: (i64, i64) = P { x: 1, y: 2 }; print(t.0); return 0; }
+
+=== argument | refused E2001 | write each part, `(p.x, p.y)`
+struct P { x: i64, y: i64 }
+fn f(t: (i64, i64)) -> i64 { return t.1; }
+fn main() -> i64 { print(f(P { x: 1, y: 2 })); return 0; }
+
+=== result | refused E2001 | write each part, `(p.x, p.y)`
+struct P { x: i64, y: i64 }
+fn f() -> (i64, i64) { return P { x: 1, y: 2 }; }
+fn main() -> i64 { print(f().1); return 0; }
+
+=== field | refused E2001 | write each part, `(p.x, p.y)`
+struct P { x: i64, y: i64 }
+struct H { t: (i64, i64) }
+fn main() -> i64 { let h = H { t: P { x: 1, y: 2 } }; print(h.t.1); return 0; }
+
+=== field_store | refused E2001 | write each part, `(p.x, p.y)`
+struct P { x: i64, y: i64 }
+struct H { t: (i64, i64) }
+fn main() -> i64 { let mut h = H { t: (3, 4) }; h.t = P { x: 1, y: 2 }; print(h.t.1); return 0; }
+
+=== element | refused E2001 | write each part, `(p.x, p.y)`
+struct P { x: i64, y: i64 }
+fn main() -> i64 { let v: array<(i64, i64)> = [P { x: 1, y: 2 }]; print(v[0].1); return 0; }
+
+=== push | refused E2001 | write each part, `(p.x, p.y)`
+struct P { x: i64, y: i64 }
+fn main() -> i64 { let mut v: array<(i64, i64)> = []; v.push(P { x: 1, y: 2 }); print(v[0].1); return 0; }
+
+=== list | refused E2001 | the type `array<(i64, i64)>` here, and this is the type `array<P>`
+struct P { x: i64, y: i64 }
+fn main() -> i64 { let ps: array<P> = [P { x: 1, y: 2 }]; let v: array<(i64, i64)> = ps; print(v[0].1); return 0; }
+
+=== payload | refused E2001 | write each part, `(p.x, p.y)`
+struct P { x: i64, y: i64 }
+fn main() -> i64 { let o: Option<(i64, i64)> = Some(P { x: 1, y: 2 }); print(match o { Some(t) => t.1, None => 0, }); return 0; }
+
+=== variant | refused E2001 | write each part, `(p.x, p.y)`
+struct P { x: i64, y: i64 }
+enum W { A((i64, i64)), B }
+fn main() -> i64 { let w = W::A(P { x: 1, y: 2 }); print(match w { W::A(t) => t.1, W::B => 0, }); return 0; }
+
+=== assignment | refused E2001 | write each part, `(p.x, p.y)`
+struct P { x: i64, y: i64 }
+fn main() -> i64 { let mut t: (i64, i64) = (3, 4); t = P { x: 1, y: 2 }; print(t.1); return 0; }
+
+=== arm | refused E2001 | write each part, `(p.x, p.y)`
+struct P { x: i64, y: i64 }
+fn f(c: i64) -> i64 { let t: (i64, i64) = if c > 0 { P { x: 1, y: 2 } } else { (3, 4) }; return t.1; }
+fn main() -> i64 { print(f(1)); return 0; }
+
+=== too_short | refused E2001 | write each part, `(p.x, ..)`
+struct P { x: i64 }
+fn main() -> i64 { let p = P { x: 1 }; let t: (i64, i64) = p; print(t.1); return 0; }
+
+=== widths | refused E2001 | write each part, `(p.a, p.b, p.c)`
+struct P { a: u8, b: f64, c: i64 }
+fn main() -> i64 { let p = P { a: 1, b: 2.5, c: 3 }; let t: (i64, i64, i64) = p; print(t.1); return 0; }
+
+=== the_fields | prints 2 2 4 2 2
+struct P { x: i64, y: i64 }
+struct H { t: (i64, i64) }
+fn f(t: (i64, i64)) -> i64 { return t.1; }
+fn g(p: P) -> (i64, i64) { return (p.x, p.y); }
+fn main() -> i64 { let p = P { x: 1, y: 2 }; let mut t: (i64, i64) = (p.x, p.y); print(t.1); print(f((p.x, p.y))); t = (3, 4); print(t.1); let h = H { t: g(p) }; print(h.t.1); let v: array<(i64, i64)> = [(p.x, p.y)]; print(v[0].1); return 0; }
+
+=== a_record_in_a_tuple | prints 2 5
+struct P { x: i64, y: i64 }
+fn main() -> i64 { let t: (P, i64) = (P { x: 1, y: 2 }, 5); let (p, n) = t; print(p.y); print(n); return 0; }
+
+=== a_tuple_for_a_record | warned narrowing | write `P { x: .., y: .. }`
+struct P { x: i64, y: i64 }
+fn main() -> i64 { let p: P = (1, 2); print(p.y); return 0; }

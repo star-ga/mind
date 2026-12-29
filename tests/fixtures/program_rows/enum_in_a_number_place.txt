@@ -1,0 +1,71 @@
+# A plain enum in a place of a number type is its number, with a warning that names the cast to that type. One
+# place has one message. The twin with the cast has none.
+# One section is one program, read by tests/program_rows_run.rs.
+
+=== let | once value_change | expected `i64`, and this is a value of the type `E`, which counts as its number here; write the cast, `e as i64`
+enum E { A, B }
+fn main() -> i64 { let n: i64 = E::B; print(n); return 0; }
+
+=== argument | once value_change | write the cast, `e as i64`
+enum E { A, B }
+fn f(n: i64) -> i64 { return n; }
+fn main() -> i64 { print(f(E::B)); return 0; }
+
+=== result | once value_change | write the cast, `e as i64`
+enum E { A, B }
+fn f(e: E) -> i64 { return e; }
+fn main() -> i64 { print(f(E::B)); return 0; }
+
+=== field | once value_change | write the cast, `e as i64`
+enum E { A, B }
+struct S { n: i64 }
+fn main() -> i64 { let s = S { n: E::B }; print(s.n); return 0; }
+
+=== field_store | once value_change | write the cast, `e as i64`
+enum E { A, B }
+struct S { n: i64 }
+fn main() -> i64 { let mut s = S { n: 0 }; s.n = E::B; print(s.n); return 0; }
+
+=== assignment | once value_change | write the cast, `e as i64`
+enum E { A, B }
+fn main() -> i64 { let mut n: i64 = 0; n = E::B; print(n); return 0; }
+
+=== element_store | once value_change | write the cast, `e as i64`
+enum E { A, B }
+fn main() -> i64 { let mut v: array<i64> = [0]; v[0] = E::B; print(v[0]); return 0; }
+
+=== status | once value_change | write the cast, `e as i64`
+enum E { A, B }
+fn main() -> i64 { return E::B; }
+
+=== narrow | once value_change | write the cast, `e as u8`
+enum E { A, B }
+fn main() -> i64 { let n: u8 = E::B; print(n); return 0; }
+
+=== the_values_stay | prints 1 1 1 1 1 1
+enum E { A, B }
+struct S { n: i64 }
+fn f(n: i64) -> i64 { return n; }
+fn g(e: E) -> i64 { return e; }
+fn main() -> i64 { let n: i64 = E::B; print(n); print(f(E::B)); print(g(E::B)); let mut s = S { n: E::B }; print(s.n); s.n = E::A; s.n = E::B; print(s.n); let k: u8 = E::B; print(k); return 0; }
+
+=== the_cast | silent value_change
+enum E { A, B }
+struct S { n: i64 }
+fn f(n: i64) -> i64 { return n; }
+fn g(e: E) -> i64 { return e as i64; }
+fn main() -> i64 { let mut n: i64 = E::B as i64; n = E::A as i64; let k: u8 = E::B as u8; let s = S { n: E::B as i64 }; print(n + f(E::B as i64) + g(E::B) + s.n + (k as i64)); return 0; }
+
+=== the_enum | silent value_change
+enum E { A, B }
+struct S { e: E }
+fn f(e: E) -> E { return e; }
+fn main() -> i64 { let mut e: E = E::B; e = f(E::A); let s = S { e: e }; let v: array<E> = [E::A, s.e]; print(match v[1] { E::A => 1, E::B => 2, }); return 0; }
+
+=== an_operator | once value_change | the operator `+` takes a value of the type `E` as its number here
+enum E { A, B }
+fn main() -> i64 { let e = E::B; let n: i64 = e + 1; print(n); return 0; }
+
+=== a_float | refused E2001 | write `(..) as f64` for its number
+enum E { A, B }
+fn main() -> i64 { let x: f64 = E::B; print(x); return 0; }

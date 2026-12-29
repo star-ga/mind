@@ -368,6 +368,10 @@ another one, a tuple or a record for an `Option`, a `Result` or such an enum, an
 an `Option` or such an enum for a tuple. `E2001` refuses a value of another kind,
 such as a number for a tuple or a list for a text.
 
+A record in the place of a tuple is `E2001` in each place, also as an element, a
+payload and in a list of tuples: a tuple has 8 bytes for each part, and a record keeps
+each field in its own width. Write the fields as the parts, `(p.x, p.y)`.
+
 A place of a record type takes only a value of that record: an argument, a field, a
 result, an element, a payload, a `let` with a written type and an assignment. The
 name of the type decides, also in a list, a map, an `Option` and a list of lists.
@@ -604,10 +608,12 @@ These forms get the warning `value_change`, and release 0.11 refuses them:
   number counts. Write a `match` that gives the variant, or compare the numbers, `a as i64 == b as
   i64`;
 - a plain enum under an operator that calculates or orders: it is its number. Write `e as i64`;
+- a plain enum in a place of a number type, as a part of a tuple too: it is its number. Write the cast
+  to the type of the place, `e as i64`;
 - a prefix `-` on a value of an unsigned type: it wraps. Write `0 - x`.
 
-An index that is a float is `E2005`, and so is a method of a list or a map with another number of
-arguments, as `v.pop(0)`. A method that only reads (`len`, `get`, `contains_key`) leaves a surplus
+An index that is a float is `E2005`, and so is a method of a list (`array<T>` or `Vec<T>`) or a map
+with another number of arguments, as `v.pop(0)`. A method that only reads (`len`, `get`, `contains_key`) leaves a surplus
 argument, as in `m.get(k, 0)`, and the warning `unread_argument` names it. The arguments of `S.k(x)`, a
 call on the name of a type, are judged as those of `s_k(x)`.
 
@@ -1181,6 +1187,9 @@ A number or a `bool` that ends the body of a `main` without a result type, or a 
 of an `if`, a `match` or a block at its end, is lost: it has the warning
 `value_change`. Write `fn main() -> i64` for this status, or `;` behind the value.
 A written `0` there is the status itself and has no warning.
+The value of a `return` in such a `main` is the status in this release, so `fn main() { return 5; }`
+ends with 5. It has the warning `value_change`, and release 0.11 refuses it: write
+`fn main() -> i64`. `return;` and `return 0;` have no warning.
 `main` has no parameter, or the two that the system fills (below). `E2001` refuses
 each other list of parameters where the body reads one of them. Where nobody reads
 them it is a warning, and release 0.11 refuses it.
