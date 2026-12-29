@@ -7,7 +7,7 @@
 //!
 //! Each row has two ways: `t(3)` reaches the open end and `t(9)` takes the `return`. The score of
 //! the open way is 40, which no 0, no wrong text and no wrong record gives. A type without an empty
-//! value is refused by its name.
+//! value is refused by its name. A `return;` gives the same value, whatever stands before it.
 //!
 //! Gate: `cargo test --no-default-features --features
 //!        "mlir-build std-surface cross-module-imports" --test empty_end_run`
@@ -136,6 +136,36 @@ const NONE: &[Row] = &[
     ),
 ];
 
+/// Numbers: their empty value is 0, and the lowering writes it.
+const NUMBERS: &[Row] = &[
+    row("whole", "", "i64", "7", "r", 47),
+    row("narrow", "", "u8", "7", "r as i64", 47),
+    row("truth", "", "bool", "true", "if r { 7 } else { 0 }", 47),
+];
+
+/// Before the `return;` stands a number, a value of the type itself, or it is not the last line.
+const RETURNS: [&str; 3] = [
+    "if n > 5 { return VALUE; } n + 3; return;",
+    "if n > 5 { return VALUE; } let v: TYPE = VALUE; v; return;",
+    "if n < 5 { n + 3; return; } return VALUE;",
+];
+
+/// One function for each of [`RETURNS`], and the sum of their scores.
+fn returning(row: &Row, n: i64) -> String {
+    let Row {
+        ty, value, score, ..
+    } = row;
+    let mut text = format!("{}\n", row.decls);
+    for (i, body) in RETURNS.iter().enumerate() {
+        let body = body.replace("VALUE", value).replace("TYPE", ty);
+        text += &format!(
+            "fn t{i}(n: i64) -> {ty} {{ {body} }}\n\
+             fn s{i}() -> i64 {{ let r: {ty} = t{i}({n}); return {score}; }}\n"
+        );
+    }
+    text + "fn score() -> i64 { return s0() + s1() + s2() + 40; }\n"
+}
+
 fn program(row: &Row, head: &str, n: i64) -> String {
     let Row {
         ty, value, score, ..
@@ -157,6 +187,17 @@ fn both_ways(row: &Row, head: &str, modules: Modules) {
 fn an_open_end_gives_the_empty_value_of_its_type() {
     for row in ROWS {
         both_ways(row, row.decls, &[]);
+    }
+}
+
+#[test]
+fn a_return_without_a_value_gives_the_empty_value_of_its_type() {
+    for row in NUMBERS.iter().chain(ROWS) {
+        let taken = (row.taken - 40) * 3 + 40;
+        for (way, n, expected) in [("open", 3, 40), ("taken", 9, taken)] {
+            let stem = format!("empty_return_{}_{way}", row.name);
+            assert_both(&stem, &returning(row, n), &[], expected);
+        }
     }
 }
 

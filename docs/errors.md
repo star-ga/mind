@@ -85,6 +85,7 @@ gives the value of that expression. `return;` in such a function has the same wa
 that reads it has the warning `no_value`. Write `return <value>;` at the end. A function without a
 result type may give a value on one way only: a read of it has the warning `no_value`.
 
+A `return;` in a function with a result type gives that value too, whatever stands before it.
 The empty value of a `String` is `""`, of a list or a map one without elements, of an `Option` `None`,
 and of an `enum` its first variant. A record, a tuple and a fixed array have empty parts. A `Result`, a
 reference, an `enum` whose first variant has a payload and a type with such a part have no empty value:

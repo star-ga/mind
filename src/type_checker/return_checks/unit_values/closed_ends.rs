@@ -6,11 +6,13 @@
 //!
 //! The lowering gives a function the value of its last statement. A binding, an assignment and a
 //! call of a function with no result leave a value there that no line gives. [`close`] writes a 0
-//! behind such a statement, on each way that ends in one: one place, before the lowering. A
-//! function that is not warned, and one that gives 0 already, keep their bytes.
+//! behind such a statement, on each way that ends in one, and in each `return;` of a function with
+//! a result type: one place, before the lowering. A function that is not warned, and one that gives
+//! 0 already, keep their bytes.
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use super::bare_returns::{give, stands_in};
 use super::walk::Walk;
 use super::{Facts, at};
 use crate::ast::{FnDefData, Literal, Module, Node, Span, TypeAnn};
@@ -34,7 +36,7 @@ pub(crate) fn close(module: &Module, lowered: bool) -> Option<Module> {
             untyped: &untyped,
             lowered: lowered && !is_float(def),
         };
-        look.may_leave(&def.body, None)
+        look.may_leave(&def.body, None) || (lowered && gives_nothing(def))
     };
     let (typed, mut some): (Vec<_>, Vec<_>) = (defs.into_iter().enumerate())
         .filter(|(_, (name, def))| own(name, def) && may_leave(def))
@@ -164,6 +166,7 @@ pub(super) fn bare(mut node: &mut Node) -> &mut Node {
 
 /// What gives the 0. `mindc test` reads the types of a module behind this pass, and a number there
 /// would be a second type beside the value of another way: a `return` without a value gives 0 too.
+/// It stands behind the statement: a check that reads a literal in the text finds none there.
 fn given(zero: Option<&Literal>, span: Span) -> Node {
     match zero {
         Some(zero) => Node::Lit(zero.clone(), span),
@@ -175,6 +178,11 @@ fn given(zero: Option<&Literal>, span: Span) -> Node {
 fn is_float(def: &FnDefData) -> bool {
     let ty = def.ret_type.as_ref();
     matches!(ty, Some(TypeAnn::ScalarF64 | TypeAnn::ScalarF32))
+}
+
+/// Does `def` have a result type and a `return;`? `mindc test` gives 0 there by itself.
+fn gives_nothing(def: &FnDefData) -> bool {
+    def.ret_type.is_some() && def.body.iter().any(stands_in)
 }
 
 struct Close {
@@ -202,6 +210,11 @@ impl Close {
                     };
                     if let Some(open) = ways {
                         self.way(&mut def.body, open, zero.as_ref(), true);
+                        if let Some(zero) = zero.filter(|_| self.lowered && gives_nothing(def)) {
+                            let zero = Node::Lit(zero, Span::new(0, 0));
+                            def.body.iter_mut().for_each(|node| give(node, &zero));
+                            self.changed = true;
+                        }
                     }
                 }
                 Node::Block { stmts, .. } => self.items(stmts, open),
@@ -220,7 +233,7 @@ impl Close {
         if !open.contains(&at(span)) {
             self.within(last, open, zero);
         } else if !self.given || leaves(stmts, body) {
-            stmts.push(given(zero, span));
+            stmts.push(given(zero, Span::new(span.end(), span.end())));
             self.changed = true;
         }
     }

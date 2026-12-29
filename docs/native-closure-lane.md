@@ -59,7 +59,9 @@ takes each of them:
 - a result of another integer width, as `i32` or `u8`, with such an end or without one
   (`lane.type.int_width`);
 - a block `{ ... }` that stands as the last statement (`lane.source.block`);
-- a result that is an `Option`, a record or a `String`, with such an end (`lane.type.mismatch`).
+- a result that is an `Option`, a record or a `String`, with such an end (`lane.type.mismatch`);
+- a `return` with a value in a function without a result type, as `fn w(k: i64) { return 7; }`
+  (`lane.type.mismatch`): write `return;`, or give the function a result type.
 
 ## Calls into the standard-library seed
 

@@ -14,11 +14,11 @@ mod value;
 
 use std::collections::BTreeSet;
 
+use super::bare_returns::{give, placed, stands_in};
 use super::closed_ends::{Look, bare};
 use super::walk::Walk;
 use super::{End, Facts, at};
-use crate::ast::{FnDefData, Module, Node, Span, StructLitField};
-use crate::eval::closures::{node_children_mut, node_children_ref};
+use crate::ast::{FnDefData, Module, Node, Span};
 use crate::eval::lower::collection_result::functions;
 use value::{Empty, Types, is_zero};
 
@@ -62,7 +62,7 @@ pub(crate) fn close(module: &Module) -> Closed {
         let ty = def.ret_type.as_ref().filter(|ty| facts.has_value(ty));
         let open = ty.filter(|_| may(def)).and_then(|ty| {
             let (end, open) = Walk::ways(&facts, def);
-            let gives_all = end != End::Unit && !def.body.iter().any(returns_nothing);
+            let gives_all = end != End::Unit && !def.body.iter().any(stands_in);
             (!gives_all).then(|| (ty, open.into_iter().map(at).collect::<Open>()))
         });
         let given = open.map(|(ty, open)| (types.empty(ty, &def.type_params), open));
@@ -87,7 +87,7 @@ pub(crate) fn close(module: &Module) -> Closed {
 /// Does the text of `stmts` show an end that `Look` does not ask for: an `if` without `else`, a
 /// `return;`, a list with no statement?
 fn shows_open(stmts: &[Node]) -> bool {
-    stmts.is_empty() || stmts.iter().any(returns_nothing) || stmts.last().is_some_and(open_form)
+    stmts.is_empty() || stmts.iter().any(stands_in) || stmts.last().is_some_and(open_form)
 }
 
 fn open_form(last: &Node) -> bool {
@@ -106,15 +106,6 @@ fn open_form(last: &Node) -> bool {
     }
 }
 
-/// Does a `return;` stand in `node`? A closure has its own result.
-fn returns_nothing(node: &Node) -> bool {
-    match node {
-        Node::Closure(..) | Node::FnDef(..) => false,
-        Node::Return { value: None, .. } => true,
-        _ => node_children_ref(node).into_iter().any(returns_nothing),
-    }
-}
-
 /// The functions stand in `items` as `functions` lists them, and `ends` has one entry for each.
 fn items(items_: &mut [Node], ends: &mut impl Iterator<Item = Option<(Node, Open)>>) {
     for item in items_ {
@@ -123,7 +114,7 @@ fn items(items_: &mut [Node], ends: &mut impl Iterator<Item = Option<(Node, Open
                 if let Some(Some((value, open))) = ends.next() {
                     let end = Span::new(span.end(), span.end());
                     write(&mut def.body, &open, &value, end);
-                    def.body.iter_mut().for_each(|node| returns(node, &value));
+                    def.body.iter_mut().for_each(|node| give(node, &value));
                 }
             }
             Node::Block { stmts, .. } => items(stmts, ends),
@@ -172,52 +163,5 @@ fn within(last: &mut Node, open: &Open, value: &Node) {
             }
         }
         _ => {}
-    }
-}
-
-/// `return;` gives `value`.
-fn returns(node: &mut Node, value: &Node) {
-    match node {
-        Node::Closure(..) | Node::FnDef(..) => return,
-        Node::Return { value: none, span } if none.is_none() => {
-            *none = Some(Box::new(placed(value, *span)));
-        }
-        _ => {}
-    }
-    let parts = node_children_mut(node).into_iter();
-    parts.for_each(|part| returns(part, value));
-}
-
-/// `value` with each of its parts at `span`: the lowering names no place that is not in the text.
-fn placed(value: &Node, span: Span) -> Node {
-    let list = |parts: &[Node]| parts.iter().map(|part| placed(part, span)).collect();
-    match value {
-        Node::Lit(literal, _) => Node::Lit(literal.clone(), span),
-        Node::Tuple { elements, .. } => Node::Tuple {
-            elements: list(elements),
-            span,
-        },
-        Node::ArrayLit { elements, .. } => Node::ArrayLit {
-            elements: list(elements),
-            span,
-        },
-        Node::StructLit { name, fields, .. } => {
-            let fields = fields.iter().map(|field| StructLitField {
-                name: field.name.clone(),
-                value: placed(&field.value, span),
-                span,
-            });
-            Node::StructLit {
-                name: name.clone(),
-                fields: fields.collect(),
-                span,
-            }
-        }
-        Node::Call { callee, args, .. } => Node::Call {
-            callee: callee.clone(),
-            args: list(args),
-            span,
-        },
-        other => other.clone(),
     }
 }
