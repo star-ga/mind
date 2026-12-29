@@ -116,16 +116,17 @@ pub fn parse_block_one(toks: Vec, pos: i64, buf: i64, acc: Vec, is_fn_body: i64,
             return fa3;
         }
     }
-    // `let (n0, n1, ...) = TUPLE;` destructuring desugars to a VARIABLE number
-    // of sibling let-statements (a temp binding + one per name), so like `for`
+    // `let [mut] (n0, n1, ...) = TUPLE;` destructuring desugars to a VARIABLE number
+    // of sibling let-statements (two for each name), so like `for`
     // it is intercepted here and the desugared nodes are pushed individually.
     // main.mind's own lets always bind a plain ident (`let x` / `let mut x`),
     // never `let (`, so its self-compile parse is byte-identical. See
     // parse_let_tuple for the desugar + its fail-closed boundary.
     if tok_kind(toks, pos) == tk_kw_let() {
-        if tok_kind(toks, pos + 1) == tk_lparen() {
+        let tpos: i64 = pos + is_ident_mut(buf, tok_lo(toks, pos + 1), tok_hi(toks, pos + 1));
+        if tok_kind(toks, tpos + 1) == tk_lparen() {
             let tout: i64 = __mind_alloc(16);
-            let tnp: i64 = parse_let_tuple(toks, pos, buf, tout);
+            let tnp: i64 = parse_let_tuple(toks, tpos, buf, tout);
             let tacc: Vec = plt_push_stmts(acc, __mind_load_i64(tout + 0), __mind_load_i64(tout + 8), 0);
             __mind_store_i64(next, tnp);
             return tacc;
