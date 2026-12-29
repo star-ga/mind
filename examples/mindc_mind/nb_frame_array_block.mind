@@ -11,10 +11,13 @@
 // - One node is one block: the frame holds it from the prologue to the epilogue. The node in a loop gives the same
 //   address in each round, and nothing clears the block between two rounds.
 // - The block is not cleared: write a word before you read it.
-// - The address is dead at the return. The one who writes the node proves that no name, field, list, closure,
-//   return or call keeps it longer.
+// - The address must not outlive the block of its own `let`: `let T = NODE;` is right only when no name, field,
+//   list, closure, return or call that lives beyond that block can still reach it. The end of the function is not
+//   enough. With `prev = T;` in a loop, `prev` reads in the next round what that round wrote, with no message.
+//   The one who writes the node proves this.
 // - Two calls of the function that are open at the same time (a recursion) have two blocks.
-// - `bytes` is 1 to nbfb_max(). It is rounded up to 8. The address is a multiple of 8.
+// - `bytes` is 1 to nbfb_max(). It is rounded up to 8. The address is a multiple of 8. The nodes of one function
+//   have nbfb_fn_max() bytes together; the lowering refuses a function with more (nbfb_sum).
 // - A frame of a page or more touches each page in order at the entry (nb_frame.mind).
 //
 // The block is a row of value slots, so the count of the slots of a function (nb_count_expr) and its frame hold it
@@ -28,9 +31,32 @@ import nb_emit_core;
 import nb_parse_node;
 import nb_parse_result;
 
-// The most bytes of one block.
+// The most bytes of one block, and of the blocks of one function together.
 pub fn nbfb_max() -> i64 {
-    1536
+    8192
+}
+pub fn nbfb_fn_max() -> i64 {
+    16384
+}
+
+// The value slots that a function with the most blocks has more than its text says: its table of types
+// (nb_dtype_table_new) holds them.
+pub fn nbfb_fn_slots() -> i64 {
+    nbfb_fn_max() / 8 + 2
+}
+
+// Add a block of `n` words to the sum in the let cell `cell`, +160. Past nbfb_fn_max(), or with a block past
+// nbfb_max(), the function is refused (+80).
+pub fn nbfb_sum(cell: i64, n: i64) -> i64 {
+    let words: i64 = __mind_load_i64(cell + 160) + n;
+    __mind_store_i64(cell + 160, words);
+    if words * 8 > nbfb_fn_max() {
+        __mind_store_i64(cell + 80, 1)
+    }
+    if n * 8 > nbfb_max() {
+        __mind_store_i64(cell + 80, 1)
+    }
+    n
 }
 
 // The 8 bytes `frame []`.

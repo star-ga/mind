@@ -15,7 +15,7 @@
 // element of another literal, an operand, a cast `a as i64`, `&a`) may keep the address, so the array keeps its
 // memory from the allocator, as before. The same holds for a node kind with no row in nb_walk.mind, for a
 // literal that is not the direct value of a `let`, for a tuple, for the last statement of a block, and for a
-// literal of more than nbfb_max() bytes. A name of an inner `let` that hides the array counts as the array.
+// literal of more than nbfa_most() elements. A name of an inner `let` that hides the array counts as the array.
 //
 // The answer is a mark in child word 0 of the literal: 1 is a tuple (ast_new_tuple_lit), 0 an array. All literals
 // of a function get their mark at the first literal that the lowering meets (nbfa_framed), so a function with no
@@ -23,7 +23,6 @@
 // PART RULE: intrinsics and other parts only.
 
 import nb_ast;
-import nb_frame_array_block;
 import nb_lastdef;
 import nb_paren;
 import nb_walk;
@@ -34,6 +33,11 @@ pub fn nbfa_in() -> i64 {
 }
 pub fn nbfa_out() -> i64 {
     3
+}
+
+// The most elements of an array in the frame.
+pub fn nbfa_most() -> i64 {
+    192
 }
 
 // The nodes that the search for uses may visit in one function. Behind it each array keeps the allocator.
@@ -240,7 +244,7 @@ pub fn nbfa_literal(s: i64) -> i64 {
     if (ast_child0(lit) - 1) * (ast_child0(lit) - nbfa_out()) == 0 {
         return 0;
     }
-    if ast_aux(lit) * 8 > nbfb_max() {
+    if ast_aux(lit) > nbfa_most() {
         return 0;
     }
     lit

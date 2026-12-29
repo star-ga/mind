@@ -29598,7 +29598,7 @@ pub fn nb_expr(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
         // The node of a block of the frame (nbfb_node): no source has it.
         let row: i64 = nbfb_slots(buf, node);
         if row > 0 {
-            return nb_frame_block(st, row);
+            return nb_frame_block(st, nbfb_sum(lcell, row));
         }
         // The slot and the type of each argument: nb_emit_argregs gives an f64 an xmm register.
         let ids: i64 = __mind_alloc((args_len + 1) * 8);
@@ -37740,7 +37740,7 @@ pub fn nb_lower_fn_home_ctx(buf: i64, node: i64, is_entry: i64, calls: i64, ncal
         let _r: EmitState = nb_refuse_arena();
         return nb_poison_state(ncalls0);
     }
-    let idcap: i64 = dense * 8 + n_params + 1024;
+    let idcap: i64 = dense * 8 + n_params + 1024 + nbfb_fn_slots();
     let jcap: i64 = dense * 4 + 256;
     let lcap: i64 = dense + n_params + 256;
     let hc: i64 = hm_new_ctx(dense + 64, jcap, lcap);
