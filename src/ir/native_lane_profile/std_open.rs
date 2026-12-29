@@ -11,15 +11,18 @@
 //! A function stands here when
 //! - it changes none of its arguments and keeps none of them,
 //! - a text that it gives back is a new one, and
-//! - rows of `examples/mindc_mind/testdata/native_record_rows/ROWS.txt` (`std_open`) give one
-//!   value on both back ends.
+//! - rows of `examples/mindc_mind/testdata/native_record_rows/ROWS.txt` (`std_open`, `std_open_text`)
+//!   give one value on both back ends.
 
 /// Module and name: a function of the program with such a name is another one.
-pub(super) const OPEN: [(&str, &str); 4] = [
+pub(super) const OPEN: [(&str, &str); 7] = [
     ("cli", "args_from_os"),
     ("cli", "args_get"),
     ("cli", "args_len"),
     ("string", "string_slice_from"),
+    ("string_edit", "string_from_i64"),
+    ("string_edit", "string_pad_left"),
+    ("string_edit", "string_parse_i64"),
 ];
 
 pub(super) fn is_open(module: &str, name: &str) -> bool {
