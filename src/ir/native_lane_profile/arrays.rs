@@ -11,7 +11,7 @@
 //! (`const A: [T; N] = [..]`) is read in the same way, with i64, f64 or String elements.
 
 use super::names::scalar_named;
-use super::records::NO_RECORDS;
+use super::records::{NO_RECORDS, TEXT};
 use super::types::{Check, LaneProfileRejection, Ty, equal, reject};
 use crate::ast::{Literal, Node, TypeAnn};
 use crate::ir::{ArrayType, ValueId};
@@ -81,7 +81,7 @@ pub(super) fn bind_const(
         _ => int_literal(node),
     };
     let ty = scalar_named(element, &NO_RECORDS)?;
-    if !matches!(ty, Ty::I64 | Ty::F64) {
+    if !matches!(ty, Ty::I64 | Ty::F64 | Ty::Record(TEXT)) {
         return reject("lane.type.array");
     }
     if !elements.iter().all(known) {

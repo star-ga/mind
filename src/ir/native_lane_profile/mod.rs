@@ -16,14 +16,17 @@
 mod admit;
 mod admit_extern;
 mod admit_ir;
+mod admit_records;
 mod alloc_size;
 mod arrays;
+mod fits;
 mod lists;
 mod names;
 mod operators;
 mod records;
 mod seed;
 mod signature;
+mod std_open;
 mod sums;
 mod types;
 
@@ -42,6 +45,8 @@ pub(crate) use alloc_size::positive_literal as alloc_size_is_positive_literal;
 pub(crate) use arrays::is_text;
 #[cfg_attr(not(feature = "std-surface"), allow(unused_imports))]
 pub(crate) use lists::{HELPERS as LIST_HELPERS, is_list};
+#[cfg_attr(not(feature = "std-surface"), allow(unused_imports))]
+pub(crate) use std_open::is_open_std;
 pub(crate) use types::intrinsic_arity;
 
 #[cfg(test)]

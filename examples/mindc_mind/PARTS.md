@@ -343,7 +343,7 @@ source.neg_type, 20 source.cast, 21 source.print_argument, 22 source.struct,
   record type is not judged by the walk (the seed reads its fields). A method
   call on a String is `lane.source.method_call`.
 - Refused by name: a `let` annotated String whose init is not a String value
-  (at the let), a String `const`, an assignment to a String name
+  (at the let), a String `const` with another value than one literal, an assignment to a String name
   or to its field, `==` and `!=`, any other operator (two Strings:
   `lane.binop.non_scalar`; one String and an i64: `lane.type.mismatch`),
   unary minus, `!`, a condition (also the operand of `&&` and `||`), a cast, an
@@ -407,10 +407,10 @@ class RECLAIM, at the alloc, realloc and free decisions and in `nb_rt_prefix`.
 `nb_emit_alloc_ctx` stays as a 3-argument wrapper of `nb_emit_alloc_am`;
 `nb_emit_intrinsic_ctx` and `nb_materialize_field_array_ctx` take `am` as their last
 argument. The walk is one flat worklist: each emitted fn is walked once at depth 0
-and, when a call at a loop position names it, once more with its whole body at a
-loop position; every loop has a helper fn per position (twin-shaped loops above).
+and, when a call at a loop position names it, once more with its whole body at that
+depth, 1 or 2 (`nb_alloc_depth.mind`); every loop has a helper fn per position (twin-shaped loops above).
 The directive scan reads the leading `//` block of the user region. The part calls
-`nb_ast.mind` and `nb_lastdef.mind` only. `MAIN_MIND_LINE_PIN` went up to 67668. The dev
+`nb_alloc_depth.mind`, `nb_ast.mind` and `nb_lastdef.mind` only. `MAIN_MIND_LINE_PIN` went up to 67668. The dev
 drivers (`native_emission_context.mind`,
 `native_scoped_source_image.mind`) allocate a 208-byte `parts` record, the size the
 route writes: an i64 at `finished + 192` on every successful return, and the class

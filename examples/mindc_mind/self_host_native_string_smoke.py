@@ -31,8 +31,7 @@ reference. Two sections:
      and a store through the handle, which did not fault before) and two control rows whose run it does
      not alter (a loop of 2^25 - 1 evaluations, a store through the literal's bytes). They sit
      outside testdata/native_*/, which the two-compiler identity run compares run for run.
-     A program whose only literal is a `const` String that no code reads gets no image: the string
-     rows of the compiler refuse every `const` String (lane.string.const, the unused_const row).
+     A `const` String that no code reads has no literal in the image (the unused_const row).
      handle_driver.mind (the minted unit with a driver in place of the compiler's main)
      feeds literals to nb_expr with the rodata header preset: every offset next to the
      8 MiB window edge x every length 0..17 must be accepted or refused exactly when
@@ -338,11 +337,10 @@ def rows() -> list[dict]:
         {"id": "addr_write", "src": text("addr_write"), "exit": (9 + 0 + 17 + sum(b"ABCD")) % 256, "stdout": b"".join(show), "layout": True},
         {"id": "print_arg", "src": text("print_arg"), "exit": 0, "stdout": b"hi", "layout": True},
         {"id": "loop_print_text", "src": text("loop_print_text"), "exit": 3, "stdout": b"ab" * 1000, "layout": True},
-        # A `const` String that no code reads lowers no literal. The string rows refuse it all the same,
-        # so no image exists. The text is inline, not in DATA: the identity run takes a literal in the
-        # text of a native_*/ program for a changed image.
+        # A `const` String that no code reads lowers no literal. The text is inline, not in DATA: the
+        # identity run takes a literal in the text of a native_*/ program for a changed image.
         {"id": "unused_const", "src": 'const GREETING: String = "hey";\nfn main() -> i64 {\n    return 7;\n}\n',
-         "refused": "lane.string.const"},
+         "exit": 7},
         loop("loop_take_50m", exit=50_000_000 * 9 % 251),
         loop("loop_k_45m", exit=45_000_000 % 256),
         loop("loop_k_50m", exit=50_000_000 % 256),

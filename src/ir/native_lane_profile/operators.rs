@@ -25,7 +25,7 @@ pub(super) fn binary(op: &BinOp, left: Ty, right: Ty) -> Check<Ty> {
         };
     }
     let (left, right) = match (value(left), value(right)) {
-        (Ty::Never, other) | (other, Ty::Never) => (other, other),
+        (Ty::Never | Ty::Foreign, other) | (other, Ty::Never | Ty::Foreign) => (other, other),
         pair => pair,
     };
     equal(left, right)?;
@@ -36,7 +36,7 @@ pub(super) fn binary(op: &BinOp, left: Ty, right: Ty) -> Check<Ty> {
     if left == Ty::U64 && compares {
         return Ok(Ty::I64);
     }
-    if !matches!(left, Ty::I64 | Ty::F64 | Ty::Never) {
+    if !matches!(left, Ty::I64 | Ty::F64 | Ty::Never | Ty::Foreign) {
         return reject("lane.binop.non_scalar");
     }
     match op {

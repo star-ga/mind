@@ -66,7 +66,7 @@ MAP_FNS = ("nb_intrinsic_id", "nb_sys_intrinsic_id")
 EMIT_FN = "nb_emit_intrinsic"
 FALLTHROUGH_ID = 9
 PART_KINDS = range(60, 122)
-PART_MAP = re.compile(r"^pub fn (nb[a-z]_(?:(?:sys_)?intrinsic|now)_id)\(", re.M)
+PART_MAP = re.compile(r"^pub fn (nb[a-z]_(?:sys_)?intrinsic_id)\(", re.M)
 PART_EMIT = re.compile(r"^pub fn (nb[a-z]_(?:sys_)?emit)\(", re.M)
 
 

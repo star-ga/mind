@@ -1,0 +1,69 @@
+// A sum made from another one, and 100,000 of them.
+struct P {
+    x: i64,
+    y: f64,
+}
+fn point(n: i64) -> Option<P> {
+    if n > 0 {
+        return Some(P { x: n, y: 1.5 });
+    }
+    return None;
+}
+fn pick(n: i64) -> P {
+    let d: P = P { x: 1, y: 0.5 };
+    match point(n) {
+        Some(p) => {
+            return p;
+        },
+        None => {
+            return d;
+        },
+    }
+}
+fn moved(o: Option<P>) -> Option<P> {
+    if o.is_none() {
+        return None;
+    }
+    let d: P = P { x: 0, y: 0.0 };
+    let p: P = o.unwrap_or(d);
+    return Some(P { x: p.x + 1, y: p.y });
+}
+fn chain(n: i64) -> Option<i64> {
+    let p: P = point(n)?;
+    return Some(p.x * 3);
+}
+fn turn(o: Option<i64>) -> Result<i64, i64> {
+    match o {
+        Some(x) => {
+            return Ok(x);
+        },
+        None => {
+            return Err(0 - 5);
+        },
+    }
+}
+fn main() -> i64 {
+    let a: P = pick(4);
+    print(a.x);
+    let b: P = pick(0);
+    print(b.x);
+    let c: Option<P> = moved(point(6));
+    let d: P = c.unwrap_or(a);
+    print(d.x);
+    print((d.y * 2.0) as i64);
+    print(chain(5).unwrap_or(2));
+    print(chain(0).unwrap_or(2));
+    print(turn(chain(2)).unwrap_or(1));
+    match turn(None) {
+        Ok(q) => print(q),
+        Err(q) => print(q),
+    }
+    let mut i: i64 = 0;
+    let mut s: i64 = 0;
+    while i < 100000 {
+        s = s + turn(Some(i)).unwrap_or(0) % 7;
+        i = i + 1;
+    }
+    print(s);
+    return 0;
+}

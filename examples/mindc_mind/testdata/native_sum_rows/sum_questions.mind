@@ -1,0 +1,68 @@
+// `is_ok`, `is_err`, `is_some` and `is_none` give a bool.
+fn half(n: i64) -> Option<i64> {
+    if n % 2 == 0 {
+        return Some(n / 2);
+    }
+    return None;
+}
+fn cut(n: i64) -> Result<i64, String> {
+    if n > 10 {
+        return Err("big");
+    }
+    return Ok(n);
+}
+fn main() -> i64 {
+    if half(8).is_some() {
+        print(1);
+    }
+    if half(7).is_some() {
+        print(2);
+    }
+    if half(7).is_none() {
+        print(3);
+    }
+    if half(8).is_none() {
+        print(4);
+    }
+    if cut(1).is_ok() {
+        print(5);
+    }
+    if cut(11).is_ok() {
+        print(6);
+    }
+    if cut(11).is_err() {
+        print(7);
+    }
+    if cut(1).is_err() {
+        print(8);
+    }
+    if !cut(11).is_ok() {
+        print(9);
+    }
+    if !half(4).is_none() && half(2).is_some() {
+        print(10);
+    }
+    let b: bool = cut(3).is_ok();
+    if b {
+        print(11);
+    }
+    let c = half(3).is_none();
+    if !c {
+        print(12);
+    } else {
+        print(13);
+    }
+    print(half(8).is_some());
+    print(cut(11).is_ok());
+    let mut n: i64 = 0;
+    let mut k: i64 = 0;
+    while half(k).is_some() {
+        k = k + 2;
+        n = n + 1;
+        if n > 4 {
+            break
+        }
+    }
+    print(n);
+    return 0;
+}

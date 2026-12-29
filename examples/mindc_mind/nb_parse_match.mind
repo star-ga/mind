@@ -18,6 +18,7 @@ import nb_seen_tags;
 import nb_parse_arm;
 import nb_parse_expr;
 import nb_parse_block;
+import nb_sum_match;
 
 // Expression-position `Name::Variant( ... )`: a payload variant constructs a
 // tagged record (has_payload=1; the payload is ONE full expression, `)`
@@ -124,7 +125,7 @@ pub fn parse_match(toks: Vec, pos: i64, buf: i64) -> ParseResult {
         pos + 1
     };
 
-    let chain: ParseResult = parse_match_chain(toks, lbrace_pos + 1, buf, start, kw_lo, 0, 0, 0, 0);
+    let chain: ParseResult = nbsm_arms(toks, lbrace_pos + 1, buf, start, kw_lo);
     let after_arms: i64 = pr_pos(chain);
     let after_close: i64 = if tok_kind(toks, after_arms) == tk_rbrace() {
         after_arms + 1
@@ -165,7 +166,7 @@ pub fn parse_match_stmt(toks: Vec, pos: i64, buf: i64, out: i64) -> ParseResult 
     let scrut: ParseResult = parse_expr_ns(toks, pos + 1, buf, 1);
     let lbrace_pos: i64 = pr_pos(scrut);
     let call: i64 = pr_node(scrut);
-    let chain: ParseResult = parse_match_chain(toks, lbrace_pos + 1, buf, 0 - pos - 1, kw_lo, 0, 0, 0, 0);
+    let chain: ParseResult = nbsm_arms(toks, lbrace_pos + 1, buf, 0 - pos - 1, kw_lo);
     let after_arms: i64 = pr_pos(chain);
     let after_close: i64 = if tok_kind(toks, after_arms) == tk_rbrace() {
         after_arms + 1
