@@ -1,0 +1,22 @@
+// RULE D, STOP: the row runs over the end. Today 10 records are written and then the program stops. The file keeps them.
+extern "C" {
+    fn open(path: i64, flags: i32, mode: i32) -> i32;
+    fn ftruncate(fd: i32, size: i64) -> i32;
+    fn mmap(at: i64, len: i64, prot: i32, flags: i32, fd: i32, off: i64) -> i64;
+}
+import std.string;
+fn shared(len: i64) -> i64 {
+    let name: String = string_push_byte(string_slice_from("storage.bin", 0), 0);
+    let fd = open(string_addr(name), 578, 420);
+    if ftruncate(fd, len) != 0 { return 0; }
+    return mmap(0, len, 3, 1, fd, 0);
+}
+fn check(i: i64, n: i64, size: i64) { if i < 0 || i + n > size { assert(false); } }
+fn clear(at: i64, size: i64, n: i64) { for i in 0..n { check(i * 3, 3, size); __mind_store_i8(at + i * 3, 65); __mind_store_i8(at + i * 3 + 1, 66); __mind_store_i8(at + i * 3 + 2, 67); } }
+fn main() -> i64 {
+    let at = shared(32);
+    print("start\n");
+    clear(at, 32, 12);
+    print("not reached\n");
+    return 0;
+}

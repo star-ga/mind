@@ -1,0 +1,24 @@
+// WRONG ON PURPOSE: the table is filled for all rows before the loops, so it loads behind the block.
+fn check(i: i64, n: i64, size: i64) { if i < 0 || i + n > size { assert(false); } }
+fn sum(at: i64, n: i64) -> i64 {
+    let mut s = 1469598103934665603;
+    for i in 0..n { s = (s ^ __mind_load_i8(at + i)) * 1099511628211; }
+    return s;
+}
+fn run(at: i64, src: i64, w: i64, h: i64, gain: f64) {
+    let t = __mind_alloc(h * 8);
+    for y in 0..h { __mind_store_i64(t + y * 8, ((__mind_load_i8(src + y * 40000) as f64) * gain / 1.7) as i64); }
+    for x in 0..w {
+        for y in 0..h {
+            check(y * w + x, 1, w * h); __mind_store_i8(at + y * w + x, __mind_load_i64(t + y * 8) + x);
+            if y >= 4 { break; }
+        }
+    }
+}
+fn main() -> i64 {
+    let at = __mind_alloc(16 * 256); let src = __mind_alloc(200000);
+    for i in 0..200000 { __mind_store_i8(src + i, i % 251); }
+    run(at, src, 16, 256, 0.7);
+    print(sum(at, 16 * 256), "\n");
+    return 0;
+}

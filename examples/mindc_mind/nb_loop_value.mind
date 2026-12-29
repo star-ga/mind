@@ -1,0 +1,275 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The loop table of one function, part 5: what an expression depends on, and the values that a
+// table could keep.
+//
+// Each expression gets its facts once, from the inside to the outside:
+//   0 bits (nlt_b_*), 1 weight, 2 the masked index in it (0: none), 3 the bits without what
+//   that index is made of, 4 the weight without it, 5 form (0: none), 6 type, 7 each round
+//   comes here, 8 never negative, 9 the node.
+// A value of the counter has the counter and nothing else that moves. A value of a masked index
+// has that index and nothing else that moves. The largest such expressions become VALUE rows.
+// Weights: add, bits, compare, select 1, `*` 3, cast from or to a float 4, load 4, `/` or `%` by
+// a number 5 and by a name 20, `/` of floats 13, a call 20.
+// PART RULE: intrinsics and other parts only.
+
+import nb_loop_form;
+import nb_loop_name;
+import nb_loop_near;
+import nb_loop_rows;
+import nb_opt_licm_facts;
+
+pub fn nlu_new(t: i64, bits: i64, weight: i64, ty: i64) -> i64 {
+    let r: i64 = __mind_alloc(80);
+    __mind_store_i64(r, bits);
+    __mind_store_i64(r + 8, weight);
+    __mind_store_i64(r + 16, 0);
+    __mind_store_i64(r + 24, nlu_moving(bits));
+    __mind_store_i64(r + 32, weight);
+    __mind_store_i64(r + 40, 0);
+    __mind_store_i64(r + 48, ty);
+    __mind_store_i64(r + 56, nlt_t(t, nlt_at_each()));
+    __mind_store_i64(r + 64, 0);
+    __mind_store_i64(r + 72, 0);
+    r
+}
+// For a value of a masked index the counter moves as any other name, and the outer loop does
+// not count.
+pub fn nlu_moving(bits: i64) -> i64 {
+    if (bits & 1) == 0 {
+        return bits & 250;
+    }
+    (bits & 250) | 2
+}
+
+// The facts of an operation on a and b (b = 0: one operand).
+pub fn nlu_join(t: i64, node: i64, a: i64, b: i64, bits: i64, weight: i64, ty: i64) -> i64 {
+    let r: i64 = nlu_new(t, bits, weight, ty);
+    let _a: i64 = nlu_take(r, a);
+    if b != 0 {
+        let _b: i64 = nlu_take(r, b);
+    }
+    let _ea: i64 = nlu_left(t, r, a);
+    if b != 0 {
+        let _eb: i64 = nlu_left(t, r, b);
+    }
+    r
+}
+pub fn nlu_take(r: i64, a: i64) -> i64 {
+    let _b: i64 = nlt_set(r, 0, nlt_w(r, 0) | nlt_w(a, 0));
+    let _w: i64 = nlt_set(r, 1, nlt_w(r, 1) + nlt_w(a, 1));
+    let _c: i64 = nlt_set(r, 3, nlt_w(r, 3) | nlt_w(a, 3));
+    let _v: i64 = nlt_set(r, 4, nlt_w(r, 4) + nlt_w(a, 4));
+    if nlt_w(a, 2) == 0 {
+        return r;
+    }
+    if nlt_w(r, 2) == 0 {
+        return nlt_set(r, 2, nlt_w(a, 2));
+    }
+    if nlt_w(r, 2) == nlt_w(a, 2) {
+        return r;
+    }
+    nlt_set(r, 3, nlt_w(r, 3) | nlt_b_moves())
+}
+
+// ---- values ----
+pub fn nlu_of_counter(r: i64) -> i64 {
+    if nlt_any(nlt_w(r, 0), nlt_b_counter()) == 0 {
+        return 0;
+    }
+    if nlt_any(nlt_w(r, 0), nlt_b_moves()) == 1 {
+        return 0;
+    }
+    nlt_any(nlt_w(r, 1), 0 - 1)
+}
+pub fn nlu_of_counter_only(r: i64) -> i64 {
+    nlu_of_counter(r) * (1 - nlt_any(nlt_w(r, 0), nlt_b_outer()))
+}
+pub fn nlu_of_key(r: i64) -> i64 {
+    if nlt_w(r, 2) == 0 {
+        return 0;
+    }
+    if nlt_any(nlt_w(r, 3), nlt_b_moves()) == 1 {
+        return 0;
+    }
+    nlt_any(nlt_w(r, 4), 0 - 1)
+}
+
+// The operand a of the operation r is a value and r is none: a is one of the largest.
+pub fn nlu_left(t: i64, r: i64, a: i64) -> i64 {
+    if nlu_of_counter_only(a) > nlu_of_counter_only(r) {
+        let _s: i64 = nlu_row(t, a, 1);
+    }
+    if nlu_of_counter(a) * (1 - nlu_of_counter_only(a)) > nlu_of_counter(r) {
+        let _n: i64 = nlu_row(t, a, 1);
+    }
+    if nlu_of_key(a) > nlu_of_key(r) {
+        let _k: i64 = nlu_row(t, a, 2);
+    }
+    0
+}
+
+// The facts r of a whole expression: its rows. One that has an index and moves all the same is
+// written too, for its reason.
+pub fn nlu_root(t: i64, r: i64) -> i64 {
+    if nlu_of_counter(r) == 1 {
+        let _c: i64 = nlu_row(t, r, 1);
+    }
+    if nlt_w(r, 2) != 0 {
+        if nlt_w(r, 4) > 0 {
+            let _k: i64 = nlu_row(t, r, 2);
+        }
+    }
+    r
+}
+
+pub fn nlu_row(t: i64, r: i64, kind: i64) -> i64 {
+    let lp: i64 = nlt_t(t, nlt_at_loop());
+    if lp < 0 {
+        return 0;
+    }
+    if nlt_t(t, nlt_at_mute()) == 1 {
+        return 0;
+    }
+    let row: i64 = nlt_add4(t, nlt_values(), lp, r, kind, 0);
+    let _k: i64 = nlt_set(row, 4, 0);
+    let _n: i64 = nlt_set(row, 6, nlt_w(r, 7));
+    let _w: i64 = nlt_set(row, 5, nlt_w(r, 1));
+    let _g: i64 = nlt_set(row, 7, 0);
+    let _o: i64 = nlt_set(row, 8, nlt_w(r, 9));
+    if kind == 1 {
+        return row;
+    }
+    let key: i64 = nlt_w(r, 2);
+    let _m: i64 = nlt_set(row, 3, nlt_key_most(nlt_t(t, 0), key));
+    let _y: i64 = nlt_set(row, 4, key);
+    let _v: i64 = nlt_set(row, 5, nlt_w(r, 4));
+    nlt_set(row, 7, nlu_negative(t, key))
+}
+
+// 1 when the masked index `key` can be negative: `%` keeps the sign of its left side. That
+// stands in the GROUP row of the index, which counts its values here.
+pub fn nlu_negative(t: i64, key: i64) -> i64 {
+    nlu_negative_from(t, key, nlt_count(t, nlt_groups()) - 1)
+}
+pub fn nlu_negative_from(t: i64, key: i64, i: i64) -> i64 {
+    if i < 0 {
+        return 1;
+    }
+    let g: i64 = nlt_row(t, nlt_groups(), i);
+    if nlt_w(g, 1) == key {
+        let _v: i64 = nlt_set(g, 3, nlt_w(g, 3) + 1);
+        return nlt_w(g, 2);
+    }
+    nlu_negative_from(t, key, i - 1)
+}
+
+// `load(t + k) & 255` is a value of the index k, and no index of its own: the load is what a
+// table saves.
+pub fn nlu_keeps_key(r: i64) -> i64 {
+    if nlt_w(r, 2) == 0 {
+        return 0;
+    }
+    if nlt_any(nlt_w(r, 3), nlt_b_moves()) == 1 {
+        return 0;
+    }
+    nlt_any(nlt_w(r, 3), nlt_b_load())
+}
+
+// ---- a name ----
+// The row of the name bound in this loop, from the last one on, or 0.
+pub fn nlu_bound(t: i64, leaf: i64, i: i64) -> i64 {
+    if i < nlt_t(t, nlt_at_base()) {
+        return 0;
+    }
+    let e: i64 = nlt_row(t, 15, i);
+    if nbl_named(nlt_t(t, 0), leaf, nlt_w(e, 0), nlt_w(e, 1)) == 1 {
+        return nlt_w(e, 2);
+    }
+    nlu_bound(t, leaf, i - 1)
+}
+
+// The bits of a name in the set of loop `loop` (0 without a loop).
+pub fn nlu_in_loop(t: i64, lp: i64, leaf: i64) -> i64 {
+    if lp < 0 {
+        return 0;
+    }
+    nlt_set_bits(nlt_t(t, 0), nlt_w(nlt_loop(t, lp), 6), nbl_f(leaf, 1), nbl_f(leaf, 2))
+}
+pub fn nlu_loop_around(t: i64, lp: i64) -> i64 {
+    if lp < 0 {
+        return 0 - 1;
+    }
+    nlt_w(nlt_loop(t, lp), 1)
+}
+pub fn nlu_is_counter(t: i64, lp: i64, leaf: i64) -> i64 {
+    if lp < 0 {
+        return 0;
+    }
+    let c: i64 = nlt_w(nlt_loop(t, lp), 2);
+    if c == 0 {
+        return 0;
+    }
+    nbl_named(nlt_t(t, 0), leaf, nbl_f(c, 1), nbl_f(c, 2))
+}
+
+pub fn nlu_name(t: i64, leaf: i64) -> i64 {
+    let lp: i64 = nlt_t(t, nlt_at_loop());
+    let ty: i64 = nlt_name_type(t, leaf);
+    let all: i64 = nlt_set_bits(nlt_t(t, 0), nlt_t(t, 11), nbl_f(leaf, 1), nbl_f(leaf, 2));
+    // A name of the module, or one whose address is taken: a call can change it.
+    if nlt_any(all, 2 | nlt_n_param()) == 0 {
+        return nlu_new(t, nlt_b_moves(), 0, 0);
+    }
+    if nlt_any(all, 8) == 1 {
+        return nlu_new(t, nlt_b_moves(), 0, ty);
+    }
+    if nlu_is_counter(t, lp, leaf) == 1 {
+        return nlu_counter(t, lp, ty);
+    }
+    let here: i64 = nlu_in_loop(t, lp, leaf);
+    let bound: i64 = nlu_bound(t, leaf, nlt_count(t, 15) - 1);
+    if nlt_any(here, 1) == 1 {
+        return nlu_new(t, nlt_b_moves(), 0, ty);
+    }
+    if bound != 0 {
+        return nlu_again(t, bound);
+    }
+    if nlt_any(here, 2) == 1 {
+        return nlu_new(t, nlt_b_moves(), 0, ty);
+    }
+    nlu_fixed(t, leaf, ty, nlu_in_loop(t, nlu_loop_around(t, lp), leaf))
+}
+// A name that no statement of the loop changes. `around` = its bits in the loop around it.
+pub fn nlu_fixed(t: i64, leaf: i64, ty: i64, around: i64) -> i64 {
+    let bits: i64 = nlt_any(around, 3) * nlt_b_outer();
+    let r: i64 = nlu_new(t, bits, 0, ty);
+    if ty == 1 {
+        let _f: i64 = nlt_set(r, 5, nlf_of(leaf));
+    }
+    r
+}
+pub fn nlu_counter(t: i64, lp: i64, ty: i64) -> i64 {
+    let r: i64 = nlu_new(t, nlt_b_counter(), 0, ty);
+    if ty != 1 {
+        return r;
+    }
+    let _f: i64 = nlt_set(r, 5, nlf_of(nlf_counter()));
+    let first: i64 = nlt_w(nlt_loop(t, lp), 7);
+    if first == 0 {
+        return r;
+    }
+    let _n: i64 = nlt_set(r, 8, nlt_w(first, 8));
+    r
+}
+// The facts of a name that a `let` of this round made. The name itself costs nothing.
+pub fn nlu_again(t: i64, bound: i64) -> i64 {
+    let r: i64 = nlu_new(t, nlt_w(bound, 0), 0, nlt_w(bound, 6));
+    let _k: i64 = nlt_set(r, 2, nlt_w(bound, 2));
+    let _c: i64 = nlt_set(r, 3, nlt_w(bound, 3));
+    let _f: i64 = nlt_set(r, 5, nlt_w(bound, 5));
+    let _n: i64 = nlt_set(r, 8, nlt_w(bound, 8));
+    r
+}

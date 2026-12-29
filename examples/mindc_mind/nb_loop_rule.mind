@@ -1,0 +1,329 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The loop table of one function, part 12: the decisions. A rule fires, or a number names what
+// stands against it. The words are those of tests/loop_rules/decisions.tsv where it has one.
+//
+// R, the row test: a check that stops the program is made once, in front of the loop, for the
+//   first and the last round. When it could fail there, the loop of today runs.
+// B: a value of the counter of the inner loop is kept for the later rounds of the outer loop.
+//   First step: no load, no `break`, both ends fixed.
+// C: a value of a masked index is kept from the first round that needs it. Nothing is calculated
+//   or loaded ahead, so a stop inside of it comes in its own round. Each round tests that the
+//   index is in the table, so its sign needs no proof. The loop must show its index already
+//   (nlg_shown).
+// "Fires" can hold tests that the program makes in front of the loop (nlg_tests): when one of
+// them fails, the loop of today runs.
+// PART RULE: intrinsics and other parts only.
+
+import nb_loop_form;
+import nb_loop_near;
+import nb_loop_rows;
+import nb_loop_scan;
+import nb_loop_why;
+
+// What stands against each rule in this loop.
+pub fn nlg_loop(t: i64, lp: i64) -> i64 {
+    if nlt_t(t, 12) != 0 {
+        return nlg_unknown_kind();
+    }
+    if nlt_t(t, 13) != 0 {
+        return nlg_marked();
+    }
+    if nlt_w(nlt_loop(t, lp), 2) == 0 {
+        return nlg_no_range();
+    }
+    0
+}
+// 1 when the facts r of an end of the range have one of the bits `more`, or are not those of a
+// plain number that the loop leaves alone.
+pub fn nlg_end_open(r: i64, more: i64) -> i64 {
+    nlt_any(nlt_w(r, 0), more | nlt_b_counter() | nlt_b_moves() | nlt_b_load() | nlt_b_effect() | nlt_b_bad())
+}
+
+// ---- rule R ----
+pub fn nlg_row_test(t: i64, lp: i64) -> i64 {
+    let against: i64 = nlg_loop(t, lp);
+    if against != 0 {
+        return against;
+    }
+    if nlg_end_open(nlt_w(nlt_loop(t, lp), 8), 0) == 1 {
+        return nlg_end_moves();
+    }
+    nlg_checks(t, lp, 0, nlg_no_check())
+}
+pub fn nlg_checks(t: i64, lp: i64, i: i64, best: i64) -> i64 {
+    if i >= nlt_count(t, nlt_checks()) {
+        return best;
+    }
+    let row: i64 = nlt_row(t, nlt_checks(), i);
+    if nlt_w(row, 0) != lp {
+        return nlg_checks(t, lp, i + 1, best);
+    }
+    if nlt_w(row, 2) == 1 {
+        return nlg_fires();
+    }
+    nlg_checks(t, lp, i + 1, nlg_no_known_range())
+}
+
+// ---- rule B ----
+pub fn nlg_counter_loop(t: i64, lp: i64) -> i64 {
+    let against: i64 = nlg_loop(t, lp);
+    if against != 0 {
+        return against;
+    }
+    let row: i64 = nlt_loop(t, lp);
+    if nlt_w(row, 1) < 0 {
+        return nlg_no_outer_loop();
+    }
+    if nlt_w(nlt_loop(t, nlt_w(row, 1)), 2) == 0 {
+        return nlg_no_range();
+    }
+    if nlt_any(nlt_w(row, 5), nlt_f_break() | nlt_f_return()) == 1 {
+        return nlg_early_exit();
+    }
+    if nlg_end_open(nlt_w(row, 7), nlt_b_outer()) == 1 {
+        return nlg_start_moves();
+    }
+    if nlg_end_open(nlt_w(row, 8), nlt_b_outer()) == 1 {
+        return nlg_end_moves();
+    }
+    0
+}
+pub fn nlg_counter_value(row: i64) -> i64 {
+    let bits: i64 = nlt_w(nlt_w(row, 1), 0);
+    if nlt_any(bits, nlt_b_moves()) == 1 {
+        return nlg_changes();
+    }
+    if nlt_any(bits, nlt_b_effect()) == 1 {
+        return nlg_effect();
+    }
+    if nlt_any(bits, nlt_b_load()) == 1 {
+        return nlg_reads();
+    }
+    if nlt_any(bits, nlt_b_bad()) == 1 {
+        return nlg_type();
+    }
+    if nlt_any(bits, nlt_b_outer()) == 1 {
+        return nlg_outer_changes();
+    }
+    if nlt_w(row, 6) == 0 {
+        return nlg_not_each();
+    }
+    if nlt_w(row, 5) < nlg_least() {
+        return nlg_cheap();
+    }
+    nlg_fires()
+}
+
+// ---- rule C ----
+pub fn nlg_key_loop(t: i64, lp: i64) -> i64 {
+    let against: i64 = nlg_loop(t, lp);
+    if against != 0 {
+        return against;
+    }
+    if nlg_end_open(nlt_w(nlt_loop(t, lp), 8), 0) == 1 {
+        return nlg_end_moves();
+    }
+    0
+}
+pub fn nlg_key_value(t: i64, row: i64) -> i64 {
+    let bits: i64 = nlt_w(nlt_w(row, 1), 3);
+    if nlt_any(bits, nlt_b_moves()) == 1 {
+        return nlg_changes();
+    }
+    if nlt_any(bits, nlt_b_effect()) == 1 {
+        return nlg_effect();
+    }
+    if nlt_any(bits, nlt_b_bad() | nlt_b_wild()) == 1 {
+        return nlg_wild(bits);
+    }
+    if nlt_w(row, 5) < nlg_least() {
+        return nlg_cheap();
+    }
+    if nlt_any(bits, nlt_b_load()) == 1 {
+        let against: i64 = nlg_loads(t, nlt_w(row, 0));
+        if against != nlg_fires() {
+            return against;
+        }
+    }
+    if nlg_shown(t, nlt_w(row, 0), nlt_w(row, 4), nlt_count(t, nlt_accesses()) - 1) == 0 {
+        return nlg_not_shown();
+    }
+    nlg_fires()
+}
+// The time of a loop with a table shows which of its indexes are equal. So the rule wants a loop
+// that shows its index already: a load in each round, with no condition around it, at
+// c0 + c * index with the same index node and a number c of 64 bytes or more. Each index has a
+// cache line of its own there.
+pub fn nlg_shown(t: i64, lp: i64, key: i64, i: i64) -> i64 {
+    if i < 0 {
+        return 0;
+    }
+    if nlg_shows(t, nlt_row(t, nlt_accesses(), i), lp, key) == 1 {
+        return 1;
+    }
+    nlg_shown(t, lp, key, i - 1)
+}
+pub fn nlg_shows(t: i64, a: i64, lp: i64, key: i64) -> i64 {
+    if nlt_w(a, 0) != lp || nlt_w(a, 1) != 0 || nlt_w(a, 4) == 0 {
+        return 0;
+    }
+    if nlt_w(nlt_w(a, 5), 7) == 0 || nlf_mover(nlt_w(a, 4)) != 0 - key {
+        return 0;
+    }
+    let step: i64 = nlf_part(nlt_t(t, 0), nlt_w(a, 4), 1);
+    if nlf_is_number(step) == 0 {
+        return 0;
+    }
+    let c: i64 = nlf_value(step);
+    if c >= nlg_line() || c <= 0 - nlg_line() {
+        return 1;
+    }
+    0
+}
+// The loads that a kept value can hold against each store of the loop.
+pub fn nlg_loads(t: i64, lp: i64) -> i64 {
+    let row: i64 = nlt_loop(t, lp);
+    if nlt_any(nlt_w(row, 5), nlt_f_effect()) == 1 {
+        return nlg_effect();
+    }
+    if nlt_w(row, 9) != nlt_w(row, 10) {
+        return nlg_no_known_range();
+    }
+    let worst: i64 = nlg_meet(t, lp);
+    if worst == nlt_no_range() {
+        return nlg_no_known_range();
+    }
+    if worst == nlt_meet() {
+        return nlg_blocks_meet();
+    }
+    nlg_fires()
+}
+// The worst answer of nlt_near for a load that the index moves, or nothing, and a store.
+pub fn nlg_meet(t: i64, lp: i64) -> i64 {
+    let mut worst: i64 = nlt_apart();
+    let mut i: i64 = 0;
+    while i < nlt_count(t, nlt_accesses()) {
+        let a: i64 = nlg_meet_load(t, lp, nlt_row(t, nlt_accesses(), i));
+        if a > worst {
+            worst = a;
+        }
+        i = i + 1;
+    }
+    worst
+}
+pub fn nlg_meet_load(t: i64, lp: i64, load: i64) -> i64 {
+    if nlt_w(load, 0) != lp || nlt_w(load, 1) != 0 {
+        return nlt_apart();
+    }
+    if nlt_any(nlt_w(nlt_w(load, 5), 3), nlt_b_moves()) == 1 {
+        return nlt_apart();
+    }
+    let mut worst: i64 = nlt_apart();
+    let mut i: i64 = 0;
+    while i < nlt_count(t, nlt_accesses()) {
+        let a: i64 = nlg_pair(t, lp, load, nlt_row(t, nlt_accesses(), i));
+        if a > worst {
+            worst = a;
+        }
+        i = i + 1;
+    }
+    worst
+}
+pub fn nlg_pair(t: i64, lp: i64, load: i64, store: i64) -> i64 {
+    if nlt_w(store, 0) != lp || nlt_w(store, 1) != 1 {
+        return nlt_apart();
+    }
+    nlt_near(t, lp, load, store)
+}
+
+// ---- one answer for a loop ----
+pub fn nlg_value(t: i64, row: i64) -> i64 {
+    if nlt_w(row, 2) == 1 {
+        return nlg_counter_value(row);
+    }
+    nlg_key_value(t, row)
+}
+// Rule B (kind 1) or C (kind 2) over the values of the loop: fires, or the reason of the
+// heaviest value that is worth a table, one that moves last.
+pub fn nlg_values(t: i64, lp: i64, kind: i64) -> i64 {
+    let mut best: i64 = nlg_no_value();
+    let mut mass: i64 = 0;
+    let mut i: i64 = 0;
+    while i < nlt_count(t, nlt_values()) {
+        let row: i64 = nlt_row(t, nlt_values(), i);
+        if nlt_w(row, 0) == lp && nlt_w(row, 2) == kind {
+            let why: i64 = nlg_light(row, nlg_value(t, row));
+            let m: i64 = nlg_mass(row, why);
+            if m > mass {
+                mass = m;
+                best = why;
+            }
+        }
+        i = i + 1;
+    }
+    best
+}
+// A value that is not worth a table says so, whatever else stands against it.
+pub fn nlg_light(row: i64, why: i64) -> i64 {
+    if nlt_w(row, 5) < nlg_least() {
+        return nlg_cheap();
+    }
+    why
+}
+pub fn nlg_mass(row: i64, why: i64) -> i64 {
+    let w: i64 = nlt_w(row, 5);
+    if why == nlg_fires() {
+        return w + 2000000000;
+    }
+    if w < nlg_least() {
+        return 1;
+    }
+    if why == nlg_changes() {
+        return 2 + (w & 1048575);
+    }
+    1048576 + (w & 1048575)
+}
+
+pub fn nlg_decide_b(t: i64, lp: i64) -> i64 {
+    let against: i64 = nlg_counter_loop(t, lp);
+    if against != 0 {
+        return against;
+    }
+    nlg_in_frame(t, nlg_values(t, lp, 1))
+}
+// A table lies in the frame, so a function that can reach itself gets none. That walks the
+// functions of the program, so it is asked last.
+pub fn nlg_in_frame(t: i64, why: i64) -> i64 {
+    if why != nlg_fires() {
+        return why;
+    }
+    if nls_reaches_itself(t) != 0 {
+        return nlg_calls_itself();
+    }
+    why
+}
+pub fn nlg_decide_c(t: i64, lp: i64) -> i64 {
+    let against: i64 = nlg_key_loop(t, lp);
+    if against != 0 {
+        return against;
+    }
+    let why: i64 = nlg_values(t, lp, 2);
+    if why != nlg_no_value() && why != nlg_cheap() {
+        return nlg_in_frame(t, why);
+    }
+    nlg_index(t, lp, nlt_count(t, nlt_accesses()) - 1, why)
+}
+// No value of a masked index is worth a table: is there a load whose address moves without one?
+pub fn nlg_index(t: i64, lp: i64, i: i64, why: i64) -> i64 {
+    if i < 0 {
+        return why;
+    }
+    let a: i64 = nlt_row(t, nlt_accesses(), i);
+    if nlt_w(a, 0) == lp && nlt_w(a, 1) == 0 && nlt_any(nlt_w(nlt_w(a, 5), 3), nlt_b_moves()) == 1 {
+        return nlg_no_mask();
+    }
+    nlg_index(t, lp, i - 1, why)
+}

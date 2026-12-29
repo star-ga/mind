@@ -1,0 +1,27 @@
+// RULE A FIRES. Each lane has its own order of additions: big beside small, both zeros, an infinity, a NaN. The bits of each value are printed.
+fn get(a: i64, i: i64) -> f64 { __mind_bits_to_f64(__mind_load_i64(a + i * 8)) }
+fn set(a: i64, i: i64, v: f64) { __mind_store_i64(a + i * 8, __mind_f64_to_bits(v)); }
+fn run(at: i64, first: i64, step: i64, w: i64, h: i64) {
+    for x in 0..w {
+        let mut pos = get(first, x); let add = get(step, x);
+        for y in 0..h {
+            __mind_store_i64(at + (y * w + x) * 8, __mind_f64_to_bits(pos));
+            pos = pos + add;
+        }
+    }
+}
+fn main() -> i64 {
+    let zero = 0.0; let inf = 1.0 / zero; let nan = zero / zero; let h = 40;
+    let first = __mind_alloc(64);
+    set(first, 0, 1.0e16); set(first, 1, 0.1); set(first, 2, -zero); set(first, 3, zero);
+    set(first, 4, inf); set(first, 5, nan); set(first, 6, 1.0e-310); set(first, 7, 1.0);
+    let step = __mind_alloc(64);
+    set(step, 0, 1.0); set(step, 1, 0.1); set(step, 2, -zero); set(step, 3, -zero);
+    set(step, 4, -1.0); set(step, 5, 1.0); set(step, 6, 5.0e-324); set(step, 7, -0.1);
+    let at = __mind_alloc(8 * h * 8); run(at, first, step, 8, h);
+    for x in 0..8 {
+        let mut s = 0; for y in 0..h { s = s * 31 + __mind_load_i64(at + (y * 8 + x) * 8); }
+        print(x, " ", __mind_load_i64(at + ((h - 1) * 8 + x) * 8), " ", s, "\n");
+    }
+    return 0;
+}

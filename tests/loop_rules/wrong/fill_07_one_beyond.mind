@@ -1,0 +1,29 @@
+// WRONG ON PURPOSE: one check and wide stores: the store that crosses the end writes none of its bytes, so whole records before the end are missing in the file.
+// The storage is a file that stays after the stop, so the stores before the stop can be read.
+extern "C" {
+    fn open(path: i64, flags: i32, mode: i32) -> i32;
+    fn ftruncate(fd: i32, size: i64) -> i32;
+    fn mprotect(at: i64, len: i64, prot: i32) -> i32;
+    fn sleep(seconds: i32) -> i32;
+    fn mmap(at: i64, len: i64, prot: i32, flags: i32, fd: i32, off: i64) -> i64;
+}
+import std.string;
+fn shared(len: i64) -> i64 {
+    let name: String = string_push_byte(string_slice_from("storage.bin", 0), 0);
+    let fd = open(string_addr(name), 578, 420);
+    if ftruncate(fd, len) != 0 { return 0; }
+    return mmap(0, len, 3, 1, fd, 0);
+}
+fn check(i: i64, n: i64, size: i64) { if i < 0 || i + n > size { assert(false); } }
+fn row(at: i64, size: i64, n: i64, a: i64, b: i64) {
+    check(0, n * 4, size); let four = a | (b << 8) | ((a + b) << 16) | (9 << 24); let eight = four | (four << 32);
+    for i in 0..n / 2 { __mind_store_i64(at + i * 8, eight); }
+}
+fn main() -> i64 {
+    let at = shared(8192); if mprotect(at + 4096, 4096, 0) != 0 { return 1; }
+    print("start\n");
+    let zero = sleep(0); // a number that the compiler does not know, so the check stays in the loop
+    row(at + 2, 8190 + zero, 1024 + zero, 17, 30); // the last record needs 2 bytes of the closed page
+    print("not reached\n");
+    return 0;
+}

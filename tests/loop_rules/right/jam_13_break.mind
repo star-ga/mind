@@ -1,0 +1,26 @@
+// RULE A MUST NOT FIRE: the outer loop ends when a column meets the value 200, so later columns stay empty.
+fn check(i: i64, n: i64, size: i64) { if i < 0 || i + n > size { assert(false); } }
+fn sum(at: i64, n: i64) -> i64 {
+    let mut s = 1469598103934665603;
+    for i in 0..n { s = (s ^ __mind_load_i8(at + i)) * 1099511628211; }
+    return s;
+}
+fn run(at: i64, w: i64, h: i64) -> i64 {
+    let mut done = 0;
+    for x in 0..w {
+        let mut v = x * 11; let mut full = false;
+        for y in 0..h {
+            v = (v * 7 + 3) % 251;
+            if v == 200 { full = true; break; }
+            check(y * w + x, 1, w * h); __mind_store_i8(at + y * w + x, v);
+        }
+        if full { break; }
+        done = done + 1;
+    }
+    return done;
+}
+fn main() -> i64 {
+    let at = __mind_alloc(16 * 30);
+    print(run(at, 16, 30), " "); print(sum(at, 16 * 30), "\n");
+    return 0;
+}

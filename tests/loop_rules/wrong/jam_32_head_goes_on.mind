@@ -1,0 +1,28 @@
+// WRONG ON PURPOSE: after the limit the head starts again, so its stores run 1,024 times more.
+fn check(i: i64, n: i64, size: i64) { if i < 0 || i + n > size { assert(false); } }
+fn put(at: i64, size: i64, i: i64, r: i64, g: i64, b: i64) {
+    check(i, 3, size);
+    __mind_store_i8(at + i, r); __mind_store_i8(at + i + 1, g); __mind_store_i8(at + i + 2, b);
+}
+fn sum(at: i64, n: i64) -> i64 {
+    let mut s = 1469598103934665603;
+    for i in 0..n { s = (s ^ __mind_load_i8(at + i)) * 1099511628211; }
+    return s;
+}
+fn run(at: i64, size: i64, seen: i64, w: i64, h: i64) {
+    for x in 0..w {
+        let mut left = if x == 5 { 100000 } else { 3 + x }; let mut v = x + 1; let mut passes = 0; let mut again = true;
+        while left > 0 {
+            v = (v * 75 + 74) % 65537; left = left - 1; passes = passes + 1;
+            __mind_store_i64(seen, __mind_load_i64(seen) + 1);
+            if passes == 1024 && again { again = false; left = if x == 5 { 100000 } else { 3 + x }; v = x + 1; }
+        }
+        for y in 0..h { put(at, size, (y * w + x) * 3, v % 256, v / 256, y); }
+    }
+}
+fn main() -> i64 {
+    let w = 12; let h = 20; let size = w * h * 3; let at = __mind_alloc(size); let seen = __mind_alloc(8);
+    run(at, size, seen, w, h);
+    print(__mind_load_i64(seen), " ", sum(at, size), "\n");
+    return 0;
+}

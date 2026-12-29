@@ -1,0 +1,126 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The input, the output and the sections of the test files of the loop table.
+//
+// A test file is a list of sections: a line `=== NAME`, then the text of the section.
+
+import std.string;
+import nb_loop_say;
+
+// [address, length] of the standard input, with 64 bytes of 0 behind it.
+pub fn read_all() -> i64 {
+    let out: i64 = __mind_alloc(16);
+    let mut room: i64 = 1048576;
+    let mut a: i64 = __mind_alloc(room + 64);
+    let mut n: i64 = 0;
+    let mut got: i64 = 1;
+    while got > 0 {
+        if room - n < 65536 {
+            let wide: i64 = __mind_alloc(room * 4 + 64);
+            let mut i: i64 = 0;
+            while i < n {
+                __mind_store_i64(wide + i, __mind_load_i64(a + i));
+                i = i + 8;
+            }
+            a = wide;
+            room = room * 4;
+        }
+        got = __mind_read(0, a + n, 65536, 0 - 1);
+        if got > 0 {
+            n = n + got;
+        }
+    }
+    let mut k: i64 = 0;
+    while k < 64 {
+        __mind_store_i8(a + n + k, 0);
+        k = k + 1;
+    }
+    __mind_store_i64(out, a);
+    __mind_store_i64(out + 8, n);
+    out
+}
+
+pub fn write_all(o: i64) -> i64 {
+    let mut at: i64 = 0;
+    let n: i64 = __mind_load_i64(o + 8);
+    while at < n {
+        let k: i64 = __mind_write(1, __mind_load_i64(o) + at, n - at, 0 - 1);
+        if k <= 0 {
+            return 1;
+        }
+        at = at + k;
+    }
+    0
+}
+
+// The end of the line that starts at `at`, or n.
+pub fn line_end(a: i64, at: i64, n: i64) -> i64 {
+    let mut i: i64 = at;
+    while i < n && __mind_load_i8(a + i) != 10 {
+        i = i + 1;
+    }
+    i
+}
+
+// 1 when the text at `at` starts with s.
+pub fn starts(a: i64, at: i64, n: i64, s: String) -> i64 {
+    if at + s.len > n {
+        return 0;
+    }
+    same_bytes(a + at, s.addr, s.len)
+}
+pub fn same_bytes(a: i64, b: i64, n: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < n {
+        if __mind_load_i8(a + i) != __mind_load_i8(b + i) {
+            return 0;
+        }
+        i = i + 1;
+    }
+    1
+}
+
+// The place of the next line from `at` on that starts with s, or n.
+pub fn next_line(a: i64, at: i64, n: i64, s: String) -> i64 {
+    let mut i: i64 = at;
+    while i < n {
+        if starts(a, i, n, s) == 1 {
+            return i;
+        }
+        i = line_end(a, i, n) + 1;
+    }
+    n
+}
+
+// A copy of n bytes with 64 bytes of 0 behind it: the lexer reads whole words.
+pub fn padded(a: i64, n: i64) -> i64 {
+    let to: i64 = __mind_alloc(n + 72);
+    let mut i: i64 = 0;
+    while i < n + 64 {
+        let c: i64 = if i < n {
+            __mind_load_i8(a + i)
+        } else {
+            0
+        };
+        __mind_store_i8(to + i, c);
+        i = i + 1;
+    }
+    to
+}
+
+pub fn text_is(o: i64, a: i64, n: i64) -> i64 {
+    if __mind_load_i64(o + 8) != n {
+        return 0;
+    }
+    same_bytes(__mind_load_i64(o), a, n)
+}
+pub fn put_raw(o: i64, a: i64, n: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < n {
+        nly_byte(o, __mind_load_i8(a + i));
+        i = i + 1;
+    }
+    0
+}

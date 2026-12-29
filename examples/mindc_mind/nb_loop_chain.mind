@@ -1,0 +1,176 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The loop table of one function, part 9: chains and checks.
+// PART RULE: intrinsics and other parts only.
+
+import nb_loop_expr;
+import nb_loop_form;
+import nb_loop_name;
+import nb_loop_near;
+import nb_loop_rows;
+import nb_opt_licm_facts;
+
+// ---- chains: `x = x + s` with s that no statement of the loop changes ----
+pub fn nlc_chain(t: i64, lp: i64, nm: i64, v: i64) -> i64 {
+    if nbl_f(v, 0) != 3 {
+        return 0;
+    }
+    if nbl_f(v, 6) != 1 {
+        return 0;
+    }
+    let buf: i64 = nlt_t(t, 0);
+    let set: i64 = nlt_w(nlt_loop(t, lp), 6);
+    let lo: i64 = nbl_f(nm, 1);
+    let hi: i64 = nbl_f(nm, 2);
+    if nlt_set_times(buf, set, lo, hi) != 1 {
+        return 0;
+    }
+    if nlt_any(nlt_set_bits(buf, set, lo, hi), 2) == 1 {
+        return 0;
+    }
+    if nlt_any(nlt_set_bits(buf, nlt_t(t, 11), lo, hi), 8) == 1 {
+        return 0;
+    }
+    if nlc_is_name(buf, nbl_f(v, 3), lo, hi) == 1 {
+        return nlc_chain_row(t, lp, nm, nbl_f(v, 4));
+    }
+    if nlc_is_name(buf, nbl_f(v, 4), lo, hi) == 1 {
+        return nlc_chain_row(t, lp, nm, nbl_f(v, 3));
+    }
+    0
+}
+pub fn nlc_is_name(buf: i64, leaf: i64, lo: i64, hi: i64) -> i64 {
+    if nbl_f(leaf, 0) != 2 {
+        return 0;
+    }
+    nbl_named(buf, leaf, lo, hi)
+}
+pub fn nlc_chain_row(t: i64, lp: i64, nm: i64, step: i64) -> i64 {
+    let r: i64 = nlc_quiet(t, step);
+    let moving: i64 = nlt_b_counter() | nlt_b_moves() | nlt_b_load() | nlt_b_effect() | nlt_b_bad();
+    if nlt_any(nlt_w(r, 0), moving) == 1 {
+        return 0;
+    }
+    let row: i64 = nlt_add4(t, nlt_chains(), lp, nm, step, nlt_name_type(t, nm));
+    nlt_set(row, 4, nlt_t(t, nlt_at_each()))
+}
+// The facts of an expression that is looked at once more: no row is written.
+pub fn nlc_quiet(t: i64, node: i64) -> i64 {
+    let mute: i64 = nlt_t(t, nlt_at_mute());
+    let _m: i64 = nlt_t_put(t, nlt_at_mute(), 1);
+    let r: i64 = nlx_of(t, node, 0);
+    let _b: i64 = nlt_t_put(t, nlt_at_mute(), mute);
+    r
+}
+
+// ---- checks: `if a < b || .. { assert(false); }` ----
+pub fn nlc_check(t: i64, s: i64) -> i64 {
+    let lp: i64 = nlt_t(t, nlt_at_loop());
+    if lp < 0 {
+        return 0;
+    }
+    if nbl_f(s, 5) != 0 {
+        return 0;
+    }
+    if nlc_is_stop(t, nbl_f(s, 4)) == 0 {
+        return 0;
+    }
+    let row: i64 = nlt_add4(t, nlt_checks(), lp, nbl_f(s, 3), 0, 0);
+    nlt_set(row, 2, nlc_sides(t, nbl_f(s, 3)))
+}
+// 1 when the block holds a stop and nothing else.
+pub fn nlc_is_stop(t: i64, blk: i64) -> i64 {
+    let c: i64 = nlc_only(blk);
+    if c == 0 {
+        return 0;
+    }
+    if nbl_f(c, 0) != 4 {
+        return 0;
+    }
+    if nlt_call_kind(t, c) != 34 {
+        return 0;
+    }
+    nlc_is(t, nlx_arg(c, 0), 0)
+}
+// 1 when the condition is comparisons joined by `||`, each side with a form that one factor
+// moves: then the ends of the range say whether it can be true. The parser writes `a || b` as
+// `if a { 1 } else { if b { 1 } else { 0 } }`, and `x != 0` around an `a` that is no comparison.
+pub fn nlc_sides(t: i64, c: i64) -> i64 {
+    let k: i64 = nbl_f(c, 0);
+    if k == 12 {
+        return nlc_sides(t, nbl_f(c, 3));
+    }
+    if k == 16 {
+        return nlc_either(t, c);
+    }
+    if k != 3 {
+        return 0;
+    }
+    let l: i64 = nbl_f(c, 3);
+    let r: i64 = nbl_f(c, 4);
+    if nbl_f(l, 0) == 16 {
+        if nbl_f(c, 6) == 10 {
+            return nlc_sides(t, l) * nlc_is(t, r, 0);
+        }
+        return 0;
+    }
+    if nlx_is_compare(nbl_f(c, 6)) == 0 {
+        return 0;
+    }
+    nlc_side(t, l) * nlc_side(t, r)
+}
+pub fn nlc_either(t: i64, c: i64) -> i64 {
+    if nlc_is(t, nlc_only(nbl_f(c, 4)), 1) == 0 {
+        return 0;
+    }
+    let e: i64 = nlc_only(nbl_f(c, 5));
+    if e == 0 {
+        return 0;
+    }
+    if nlc_is(t, e, 0) == 1 {
+        return nlc_sides(t, nbl_f(c, 3));
+    }
+    nlc_sides(t, nbl_f(c, 3)) * nlc_sides(t, e)
+}
+// The only statement of a block, else 0.
+pub fn nlc_only(blk: i64) -> i64 {
+    if blk == 0 {
+        return 0;
+    }
+    if nbl_f(blk, 0) != 10 {
+        return 0;
+    }
+    if nbl_f(blk, 6) != 1 {
+        return 0;
+    }
+    __mind_load_i64(nbl_f(blk, 3))
+}
+// 1 when v is the number `want`.
+pub fn nlc_is(t: i64, v: i64, want: i64) -> i64 {
+    if v == 0 {
+        return 0;
+    }
+    if nbl_f(v, 0) != 1 {
+        return 0;
+    }
+    if nlt_lit(nlt_t(t, 0), v) != want {
+        return 0;
+    }
+    1
+}
+pub fn nlc_side(t: i64, node: i64) -> i64 {
+    let r: i64 = nlc_quiet(t, node);
+    let form: i64 = nlt_w(r, 5);
+    if nlt_w(r, 6) != 1 {
+        return 0;
+    }
+    if form == 0 {
+        return 0;
+    }
+    if nlf_mover(form) == 1 {
+        return 0;
+    }
+    1
+}

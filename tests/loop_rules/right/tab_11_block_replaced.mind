@@ -1,0 +1,21 @@
+// RULE C MUST NOT FIRE: the block is freed and replaced in row 150, between the test before the loop and the later loads.
+fn check(i: i64, n: i64, size: i64) { if i < 0 || i + n > size { assert(false); } }
+fn block(k: i64) -> i64 {
+    let at = __mind_alloc(4096);
+    for i in 0..4096 { __mind_store_i8(at + i, i * k % 251); }
+    return at;
+}
+fn volume(rows: i64, gain: f64) -> i64 {
+    let mut at = block(3); let mut sum = 0;
+    for y in 0..rows {
+        if y == 150 { __mind_free(at); at = block(7); }
+        let key = (y * 5) & 63; check(key, 1, 4096);
+        let v = ((__mind_load_i8(at + key) as f64) * gain) as i64;
+        sum = (sum * 31 + v) % 1000003;
+    }
+    return sum;
+}
+fn main() -> i64 {
+    print(volume(300, 0.7), "\n");
+    return 0;
+}
