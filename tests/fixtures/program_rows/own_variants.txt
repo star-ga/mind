@@ -1,0 +1,42 @@
+# `V::A(1)` is written as a call, and `V` in it is a type: the enum of the file itself is no item of another
+# file, whether it has a `pub` or not. The enum of another file without `pub` keeps its warning.
+# One section is one program, read by tests/program_rows_run.rs.
+
+=== let | silent private_item
+enum V { A(i64), B }
+fn main() -> i64 { let a = V::A(1); print(match a { V::A(x) => x, V::B => 0 }); return 0; }
+
+=== in_some | silent private_item
+enum V { A(i64), B }
+fn main() -> i64 { let a = Some(V::A(1)); print(2); return 0; }
+
+=== argument | silent private_item
+enum V { A(i64), B }
+fn f(v: V) -> i64 { return match v { V::A(x) => x, V::B => 0 }; }
+fn main() -> i64 { print(f(V::A(1))); return 0; }
+
+=== behind_the_use | silent private_item
+fn main() -> i64 { let a = V::A(1); print(match a { V::A(x) => x, V::B => 0 }); return 0; }
+enum V { A(i64), B }
+
+=== beside_an_import | silent private_item
+import a;
+enum V { A(i64), B }
+fn main() -> i64 { let v = V::A(1); print(match v { V::A(x) => x, V::B => 0 }); print(g()); return 0; }
+--- a
+pub fn g() -> i64 { return 5; }
+
+=== beside_a_private_one | silent private_item
+import a;
+enum V { A(i64), B }
+fn main() -> i64 { let v = V::A(1); print(match v { V::A(x) => x, V::B => 0 }); print(g()); return 0; }
+--- a
+enum V { C(i64), A(i64) }
+pub fn g() -> i64 { let v = V::A(5); return match v { V::A(x) => x, V::C(y) => 0 }; }
+
+=== of_another_file | warned private_item | `V` of `a` has no `pub`
+import a;
+fn main() -> i64 { let v = V::A(1); print(match v { V::A(x) => x, V::B => 0 }); return 0; }
+--- a
+enum V { A(i64), B }
+pub fn g() -> i64 { return 5; }

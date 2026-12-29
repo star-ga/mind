@@ -386,7 +386,8 @@ pub(super) fn check(
             used(node, &mut |of| {
                 let (name, span) = (of.name, of.span);
                 let is_call = matches!(node, Node::Call { .. });
-                let own = match is_call {
+                // `V::A(1)` is written as a call, and `V` in it is a type.
+                let own = match is_call && !of.as_type {
                     true => functions.contains(name) || !free.contains(&(None, name)),
                     false => own.contains(name),
                 };
