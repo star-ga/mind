@@ -15,14 +15,14 @@ import nb_opt_call_own;
 // word), +56 count or place, +64 1 = compare, +72 1 = different, +80 open callees,
 // +88 count of the list, +96 room of the list, +104 room of the names, +112 1 = the
 // open callee gives no value, +120 log of the words (name, word), +128 its count, +136
-// its room ----
+// its room, +144 sum of the reads behind the last event, +152 their count ----
 pub fn nbiv_g(ck: i64, k: i64) -> i64 {
     __mind_load_i64(ck + k * 8)
 }
 pub fn nbiv_new(buf: i64, ordered: i64, n_fns: i64) -> i64 {
-    let ck: i64 = __mind_alloc(144);
+    let ck: i64 = __mind_alloc(160);
     let mut i: i64 = 0;
-    while i < 18 {
+    while i < 20 {
         __mind_store_i64(ck + i * 8, 0);
         i = i + 1;
     }
@@ -58,6 +58,20 @@ pub fn nbiv_full(ck: i64, n: i64) -> i64 {
     1 + nbiv_bad(ck)
 }
 
+// A raw load is no event of its own. The leaf rewrite puts the text of an argument at the place
+// of its parameter, so the loads of one call may change places with each other. Nothing can
+// see that. The word of a load holds its address and how many events ran before it. The next
+// event holds the count and the sum of the loads in front of it, in any order.
+pub fn nbiv_load(ck: i64, word: i64) -> i64 {
+    let w: i64 = nbiv_mix(nbiv_mix(17, word), nbiv_g(ck, 7));
+    __mind_store_i64(ck + 144, nbiv_g(ck, 18) + w);
+    __mind_store_i64(ck + 152, nbiv_g(ck, 19) + 1);
+    w
+}
+pub fn nbiv_with_loads(ck: i64, word: i64) -> i64 {
+    nbiv_mix(nbiv_mix(word, nbiv_g(ck, 18)), nbiv_g(ck, 19))
+}
+
 // The next event: written, or compared with the list. Its place is the answer.
 pub fn nbiv_event(ck: i64, kind: i64, word: i64) -> i64 {
     let n: i64 = nbiv_g(ck, 7);
@@ -73,9 +87,11 @@ pub fn nbiv_event(ck: i64, kind: i64, word: i64) -> i64 {
             let _g: i64 = nbiv_grow(ck, n);
         }
         __mind_store_i64(nbiv_g(ck, 6) + n * 16, kind);
-        __mind_store_i64(nbiv_g(ck, 6) + n * 16 + 8, word)
+        __mind_store_i64(nbiv_g(ck, 6) + n * 16 + 8, nbiv_with_loads(ck, word))
     }
     __mind_store_i64(ck + 56, n + 1);
+    __mind_store_i64(ck + 144, 0);
+    __mind_store_i64(ck + 152, 0);
     nbiv_mix(kind, n)
 }
 pub fn nbiv_next_is(ck: i64, kind: i64, word: i64) -> i64 {
@@ -84,7 +100,7 @@ pub fn nbiv_next_is(ck: i64, kind: i64, word: i64) -> i64 {
         return 0;
     }
     let e: i64 = nbiv_g(ck, 6) + n * 16;
-    __mind_load_i64(e) == kind && __mind_load_i64(e + 8) == word
+    __mind_load_i64(e) == kind && __mind_load_i64(e + 8) == nbiv_with_loads(ck, word)
 }
 pub fn nbiv_grow(ck: i64, n: i64) -> i64 {
     let d: i64 = __mind_alloc(n * 32);
@@ -296,7 +312,7 @@ pub fn nbiv_text_from(at: i64, n: i64, i: i64, h: i64) -> i64 {
     }
     nbiv_text_from(at, n, i + 1, nbiv_mix(h, __mind_load_i8(at + i)))
 }
-// 1 for a raw load or store: a name that starts with __mind_load_i or __mind_store_i.
+// 1 for a raw load, 2 for a raw store: a name that starts with __mind_load_i or __mind_store_i.
 pub fn nbiv_memory(ck: i64, leaf: i64) -> i64 {
     let at: i64 = nbiv_g(ck, 0) + nbl_f(leaf, 1);
     let len: i64 = nbl_f(leaf, 2) - nbl_f(leaf, 1);
@@ -306,7 +322,7 @@ pub fn nbiv_memory(ck: i64, leaf: i64) -> i64 {
     if __mind_load_i64(at + 5) == 7592897866413924196 {
         return 1;
     }
-    __mind_load_i64(at + 6) == 7592899038940525407 && len < 17
+    (__mind_load_i64(at + 6) == 7592899038940525407 && len < 17) * 2
 }
 // 1 for a hidden name: its text starts with `}`.
 pub fn nbiv_hidden(ck: i64, leaf: i64) -> i64 {

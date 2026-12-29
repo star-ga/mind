@@ -11,8 +11,9 @@
 // is told on fd 2: the key of the check, and then `opt.level.off NAME`. The front end counts
 // these lines, and a row of the tests with such a line is red.
 //
-// One refusal has no way back: `opt.home.image`, when the final code is not the code of the
-// proven plan (nbr_tag_stop()). It stops the compile.
+// Two refusals have no way back and stop the compile: `opt.home.image`, when the final code is
+// not the code of the proven plan (nbr_tag_stop()), and `opt.inline.source`, when a rewrite
+// changed the declared body (nb_opt_call_sum.mind).
 
 import nb_ast;
 import nb_opt_regs;

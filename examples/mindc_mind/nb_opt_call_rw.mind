@@ -43,6 +43,7 @@ import nb_opt_inline;
 import nb_opt_inline_sub;
 import nb_opt_call;
 import nb_opt_call_body;
+import nb_opt_call_sum;
 import nb_opt_call_val;
 
 // ---- operands ----
@@ -84,15 +85,6 @@ pub fn nbj_kids_join(cx: i64, ka: i64, kb: i64, vs: i64, n: i64, i: i64, last: i
         return 1;
     }
     rest
-}
-
-// 1 iff e may stay behind the n operands at a, whose statements move to the front: its
-// value is still, and none of them assigns a name that it reads: `x + f({ x = 2; x })`.
-pub fn nbj_stays(cx: i64, e: i64, a: i64, n: i64) -> i64 {
-    if nbj_still(e) == 0 {
-        return 0;
-    }
-    nbrs_names_keep(nbi_cx(cx, 0), e, a, n)
 }
 
 // Expression e with its calls put in place: the statements go to out, the value is
@@ -184,6 +176,10 @@ pub fn nbj_place(cx: i64, f: i64, c: i64, out: i64) -> i64 {
     if size < 0 {
         return c;
     }
+    // An earlier copy that wrote into f can have made a ring there, and a copy of that has no end.
+    if nbis_kept(nbi_cx(cx, 0), nbi_cx(cx, 1), nbi_cx(cx, 2), f) == 0 {
+        return c;
+    }
     let open: i64 = nbi_cx(cx, 8);
     if open == 0 {
         if nbj_worth(cx, size) == 0 {
@@ -191,16 +187,19 @@ pub fn nbj_place(cx: i64, f: i64, c: i64, out: i64) -> i64 {
         }
         __mind_store_i64(cx + 48, nbi_cx(cx, 6) + size)
     }
+    let of: i64 = nbi_cx(cx, 10);
     __mind_store_i64(cx + 64, open + 1);
     let mp: i64 = nbj_vec();
     let body: i64 = nbl_f(f, 5);
     let _a: i64 = nbj_args_bind(cx, mp, nbl_facts(body), body, nbl_f(f, 4), nbl_f(c, 4), n, 0, out);
+    __mind_store_i64(cx + 80, nbl_f(c, 7));
     let v: i64 = if nbi_no_result(nbi_cx(cx, 0), f) == 1 {
         nbj_quiet_way(cx, mp, nbl_f(body, 3), nbl_f(body, 6), 0, out)
     } else {
         nbj_exit(cx, mp, nbl_f(body, 3), nbl_f(body, 6), 0, out)
     };
     __mind_store_i64(cx + 64, open);
+    __mind_store_i64(cx + 80, of);
     v
 }
 
@@ -211,13 +210,13 @@ pub fn nbj_exit(cx: i64, mp: i64, sa: i64, n: i64, i: i64, out: i64) -> i64 {
     let k: i64 = nbl_f(s, 0);
     if i + 1 == n {
         if k == 8 {
-            return nbj_lift(cx, nbj_copy(cx, mp, nbl_f(s, 3)), out);
+            return nbj_typed(nbj_lift(cx, nbj_copy(cx, mp, nbl_f(s, 3)), out), nbi_cx(cx, 10));
         }
         if k == 16 {
             let e: i64 = nbl_f(s, 5);
             return nbj_exit_if(cx, mp, s, e, nbl_f(e, 3), nbl_f(e, 6), 0, out);
         }
-        return nbj_lift(cx, nbj_copy(cx, mp, s), out);
+        return nbj_typed(nbj_lift(cx, nbj_copy(cx, mp, s), out), nbi_cx(cx, 10));
     }
     if nbj_guard(s) == 1 {
         return nbj_exit_if(cx, mp, s, nbl_f(s, 4), sa, n, i + 1, out);

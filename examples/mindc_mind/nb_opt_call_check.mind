@@ -2,21 +2,23 @@
 // Licensed under the Apache License, Version 2.0.
 // Part of the MIND project (Machine Intelligence Native Design).
 //
-// The check of the calls put in place (nb_opt_call_rw.mind), a second formulation:
-// it runs both trees and compares what they do. It reads the declared body, the
+// The check of the calls put in place (nb_opt_call_rw.mind) and of the leaves put in place
+// after them (nb_opt_inline_rw.mind), a second formulation: it stands behind the last of these
+// rewrites, runs both trees and compares what they do. It reads the declared body, the
 // rewritten body and the table of the functions, and no record of the rewrite.
 //
 // A run gives each value a word that is a function of how it is computed, and each
 // thing that can be seen from outside, or that can stop, is an EVENT in a list: a raw
-// load or store, a `/` or `%`, a call, a condition, the start, middle and end of an
-// `if` and of a loop, break, continue, a return, an assignment of a name of the
-// caller, and each other form (the node itself with the words of its children). The
-// rewritten body runs first and writes the list. The declared body runs against the
-// list: at a call it asks for a call event of this very call, and where the list has
-// none it runs the body of the callee with the words of the arguments, computed from
-// left to right before the body. Each event must be the next one of the list, with
-// the same words. So a dropped or doubled argument, another order, a wrong name, a
-// wrong arm or a lost stop gives another word or another list.
+// store, a `/` or `%`, a call, a condition, the start, middle and end of an `if` and of
+// a loop, break, continue, a return, an assignment of a name of the caller, and each
+// other form (its own words, nbis_mark, with those of its children). An event holds the
+// loads in front of it too (nbiv_load). The rewritten body runs first and writes the list.
+// The declared body runs against the list: at a call it asks for a call event of this very
+// call, and where the list has none it runs the declared body of the callee, when that is
+// as it was (nbis_kept), with the words of the arguments, computed from left to right before
+// the body. Each event must be the next one of the list, with the same words. So a dropped
+// or doubled argument, another order, a wrong name, a wrong arm or a lost stop gives another
+// word or another list. The word of an operation holds the types of its operands too.
 //
 // A name holds the word of its last value. After an `if` a name with two different
 // words gets a word of the join; in a loop, each name that the loop assigns gets a
@@ -34,10 +36,11 @@ import nb_opt_call_index;
 import nb_opt_call_kids;
 import nb_opt_call_list;
 import nb_opt_call_own;
+import nb_opt_call_sum;
 
 // ---- values ----
 // A form that nbiv_val does not know: its children run in their order, so an assignment in
-// one of them gives its name a new word; then the form is one event of this very node with
+// one of them gives its name a new word; then the form is one event with its own words and
 // the words of its children. A kind with no row in the table of the children is refused.
 pub fn nbiv_opaque(ck: i64, e: i64) -> i64 {
     if nbik_is_step(nbl_f(e, 0)) == 1 {
@@ -47,10 +50,10 @@ pub fn nbiv_opaque(ck: i64, e: i64) -> i64 {
     if n < 0 {
         return nbiv_bad(ck);
     }
-    let mut w: i64 = e;
+    let mut w: i64 = nbis_mark(e, n);
     let mut i: i64 = 0;
     while i < n {
-        w = nbiv_mix(w, nbiv_val(ck, nbik_kid(e, i)));
+        w = nbiv_mix(nbiv_mix(w, nbiv_val(ck, nbik_kid(e, i))), nbik_types(nbik_kid(e, i), 0));
         i = i + 1;
     }
     nbiv_event(ck, 1, w)
@@ -73,13 +76,13 @@ pub fn nbiv_val(ck: i64, e: i64) -> i64 {
         return nbiv_mix(nbiv_mix(24, nbl_f(e, 1)), nbl_f(e, 2));
     }
     if k == 14 {
-        return nbiv_mix(nbiv_mix(14, nbl_f(e, 7)), nbiv_val(ck, nbl_f(e, 3)));
+        return nbiv_mix(nbiv_mix(nbiv_mix(14, nbik_width(e)), nbik_types(nbl_f(e, 3), 0)), nbiv_val(ck, nbl_f(e, 3)));
     }
     if k == 15 {
-        return nbiv_mix(15, nbiv_val(ck, nbl_f(e, 3)));
+        return nbiv_mix(nbiv_mix(15, nbik_types(nbl_f(e, 3), 0)), nbiv_val(ck, nbl_f(e, 3)));
     }
     if k == 25 {
-        let v: i64 = nbiv_val(ck, nbl_f(e, 3));
+        let v: i64 = nbiv_mix(nbiv_val(ck, nbl_f(e, 3)), nbik_types(nbl_f(e, 3), 0));
         return nbiv_mix(nbiv_mix(nbiv_mix(nbiv_mix(25, nbl_f(e, 4)), nbl_f(e, 5)), nbl_f(e, 6)), v);
     }
     if k == 3 {
@@ -97,7 +100,8 @@ pub fn nbiv_two(ck: i64, e: i64) -> i64 {
     let l: i64 = nbiv_val(ck, nbl_f(e, 3));
     let r: i64 = nbiv_val(ck, nbl_f(e, 4));
     let op: i64 = nbl_f(e, 6);
-    let w: i64 = nbiv_mix(nbiv_mix(nbiv_mix(nbiv_mix(3, op), nbl_f(e, 7)), l), r);
+    let ty: i64 = nbiv_mix(nbik_width(e), nbik_types(nbl_f(e, 3), nbl_f(e, 4)));
+    let w: i64 = nbiv_mix(nbiv_mix(nbiv_mix(nbiv_mix(3, op), ty), l), r);
     if nbio_total(op) == 1 {
         return w;
     }
@@ -109,9 +113,10 @@ pub fn nbiv_args(ck: i64, args: i64, ws: i64, n: i64, i: i64, h: i64) -> i64 {
     if i >= n {
         return h;
     }
-    let w: i64 = nbiv_val(ck, __mind_load_i64(args + i * 8));
+    let a: i64 = __mind_load_i64(args + i * 8);
+    let w: i64 = nbiv_val(ck, a);
     __mind_store_i64(ws + i * 8, w);
-    nbiv_args(ck, args, ws, n, i + 1, nbiv_mix(h, w))
+    nbiv_args(ck, args, ws, n, i + 1, nbiv_mix(nbiv_mix(h, w), nbik_types(a, 0)))
 }
 pub fn nbiv_call(ck: i64, e: i64) -> i64 {
     let callee: i64 = nbl_f(e, 3);
@@ -123,8 +128,9 @@ pub fn nbiv_call(ck: i64, e: i64) -> i64 {
     }
     let f: i64 = nbio_callee(nbiv_g(ck, 0), nbiv_g(ck, 1), nbiv_g(ck, 2), callee);
     let n: i64 = nbl_f(e, 6);
+    let raw: i64 = nbiv_memory(ck, callee);
     if f == 0 {
-        if nbiv_memory(ck, callee) == 0 {
+        if raw == 0 {
             if n != 0 {
                 return nbiv_opaque(ck, e);
             }
@@ -135,6 +141,9 @@ pub fn nbiv_call(ck: i64, e: i64) -> i64 {
     let ws: i64 = __mind_alloc(n * 8 + 8);
     let w: i64 = nbiv_args(ck, nbl_f(e, 4), ws, n, 0, nbiv_mix(nbiv_text(ck, callee), n));
     if f == 0 {
+        if raw == 1 {
+            return nbiv_load(ck, w);
+        }
         return nbiv_event(ck, 3, w);
     }
     let site: i64 = nbiv_mix(nbiv_mix(w, nbl_f(e, 1)), nbl_f(e, 2));
@@ -151,10 +160,10 @@ pub fn nbiv_enter(ck: i64, f: i64, ws: i64, n: i64) -> i64 {
     if deep > 16 {
         return nbiv_bad(ck);
     }
-    if nbl_f(f, 6) / 2 != n {
+    if nbio_enters(nbiv_g(ck, 0), f, n) == 0 {
         return nbiv_bad(ck);
     }
-    if nbl_f(f, 5) == 0 {
+    if nbis_kept(nbiv_g(ck, 0), nbiv_g(ck, 1), nbiv_g(ck, 2), f) == 0 {
         return nbiv_bad(ck);
     }
     let base: i64 = nbiv_g(ck, 5);

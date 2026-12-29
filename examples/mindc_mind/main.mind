@@ -38216,7 +38216,11 @@ pub fn nb_lower_fn_routed_ctx(buf: i64, node: i64, is_entry: i64, calls: i64, nc
     }
     let held: i64 = nbi_literals(rod);
     let word: i64 = __mind_load_i64(node + 56);
-    if nbi_opens(buf, node, uses_argv, ordered, n_fns) == 1 {
+    let opens: i64 = nbi_opens(buf, node, uses_argv, ordered, n_fns);
+    if opens < 0 {
+        return nb_poison_state(ncalls0);
+    }
+    if opens == 1 {
         // The declared body first: what the level Off refuses is refused with the same text. Its code goes.
         let off: NbState = nb_lower_fn_way(buf, node, is_entry, calls, ncalls0, srt, frt, uses_argv - nbo_flag_full(), ordered, n_fns, rod, route, fobs, ctx);
         if off.next_id < 0 {
@@ -41784,7 +41788,7 @@ pub fn nb_lower_all(acc: NbState, buf: i64, ordered: i64, n_fns: i64, k: i64, ca
 
 pub fn nb_lower_all_ctx(acc: NbState, buf: i64, ordered: i64, n_fns: i64, k: i64, calls: i64, starts: i64, call_owner: i64, entry_idx: i64, srt: i64, frt: i64, uses_argv: i64, rod: i64, route: i64, obs: i64, ctx: i64) -> NbState {
     if k >= n_fns {
-        return acc;
+        return NbState { code: acc.code, next_id: nbis_end(buf, ordered, n_fns, uses_argv, acc.next_id), last_id: 0, ncalls: acc.ncalls };
     }
     // Census X1 capacity: out of arena (nb_arena_low) -> the refused-module
     // sentinel, and no further function is lowered.
