@@ -43,7 +43,7 @@ pub fn nbm_now_id(buf: i64, lo: i64) -> i64 {
     if nbm_bytes_eq(buf, lo + 8, 495772989295, 5) == 0 {
         return 0 - 1;
     }
-    return 100;
+    return 120;
 }
 
 // sys 93 sys_perf_event_open: exact 26-byte callee span at buf+lo.
@@ -64,7 +64,7 @@ pub fn nbm_sys_intrinsic_id(buf: i64, lo: i64, n: i64) -> i64 {
 }
 
 // 1 iff this part emits `kind` at `args_len` arguments (nbp_kind_ok): 68 and 69
-// take none, sys 93 takes five, 100 takes one. Anything else is not emitted here.
+// take none, sys 93 takes five, 120 takes one. Anything else is not emitted here.
 pub fn nbm_kind_ok(kind: i64, args_len: i64) -> i64 {
     if kind == 68 {
         if args_len == 0 {
@@ -81,7 +81,7 @@ pub fn nbm_kind_ok(kind: i64, args_len: i64) -> i64 {
             return 1;
         }
     }
-    if kind == 100 {
+    if kind == 120 {
         if args_len == 1 {
             return 1;
         }
@@ -103,7 +103,7 @@ pub fn nbm_emit(code: String, kind: i64, ids: i64, dst_id: i64, ctx: i64) -> Str
     if kind == 69 {
         return nb_store_rax(nb_le(code, 211317909138959, 6), nb_slot_disp(dst_id));
     }
-    if kind == 100 {
+    if kind == 120 {
         return nb_store_rax(nbm_now(code), nb_slot_disp(dst_id));
     }
     string_new()

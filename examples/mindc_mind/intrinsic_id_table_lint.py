@@ -18,9 +18,9 @@ reported no conflict. This lint makes that shape fail before anything is built:
   3. every `if kind == ID` arm at any depth (below the stream-sentinel range
      >= 1008) names a mapped id.
 
-Kinds 60..101 live in the compiler parts (COMPILER_COMPONENTS), so the lint reads the
+Kinds 60..121 live in the compiler parts (COMPILER_COMPONENTS), so the lint reads the
 composed unit (main.mind + parts): every part map `nb*_intrinsic_id` /
-`nb*_sys_intrinsic_id` joins rule 1, its ids must lie in 60..101 (and main.mind's
+`nb*_sys_intrinsic_id` joins rule 1, its ids must lie in 60..121 (and main.mind's
 outside it), and the top-level `if kind == ID` arms of the part `nb*_emit` /
 `nb*_sys_emit` fns are the dispatch arms of those ids (rules 2 and 3).
 
@@ -65,7 +65,7 @@ from _selfhost_sources import _REPO, COMPILER_COMPONENTS, MAIN, compiler_library
 MAP_FNS = ("nb_intrinsic_id", "nb_sys_intrinsic_id")
 EMIT_FN = "nb_emit_intrinsic"
 FALLTHROUGH_ID = 9
-PART_KINDS = range(60, 102)
+PART_KINDS = range(60, 122)
 PART_MAP = re.compile(r"^pub fn (nb[a-z]_(?:(?:sys_)?intrinsic|now)_id)\(", re.M)
 PART_EMIT = re.compile(r"^pub fn (nb[a-z]_(?:sys_)?emit)\(", re.M)
 
@@ -99,8 +99,8 @@ def problems(src: str) -> list[str]:
     main_ids = returned_ids(src, MAP_FNS)
     part_ids = returned_ids(src, PART_MAP.findall(src))
     ids = collections.Counter(main_ids + part_ids)
-    out += [f"main.mind map returns part kind {i} (60..101 belong to the parts)" for i in main_ids if i in PART_KINDS]
-    out += [f"a part map returns {i}, outside the part kinds 60..101" for i in part_ids if i not in PART_KINDS]
+    out += [f"main.mind map returns part kind {i} (60..121 belong to the parts)" for i in main_ids if i in PART_KINDS]
+    out += [f"a part map returns {i}, outside the part kinds 60..121" for i in part_ids if i not in PART_KINDS]
     emit_fn, body = dispatch_fn(src)
     part_bodies = [fn_body(src, fn) for fn in PART_EMIT.findall(src)]
     if not part_bodies:
@@ -499,10 +499,10 @@ def words_rc() -> int:
             raise SystemExit(f"FAIL  {name} has the text of a planted fault {texts[name].count(old)} times: {old}")
         return {**texts, name: texts[name].replace(old, new)}
 
-    trap = "        return 0 - 1;\n    }\n    101\n}"
+    trap = "        return 0 - 1;\n    }\n    121\n}"
     plants = [
-        ("a kind of another part", with_("nb_assert.mind", trap, trap.replace("101", "94")), table, "kind 94 belongs to nb_x86_ymm_epi.mind"),
-        ("a kind with no row", with_("nb_assert.mind", trap, trap.replace("101", "102")), table, "kind 102 has no row"),
+        ("a kind of another part", with_("nb_assert.mind", trap, trap.replace("121", "94")), table, "kind 94 belongs to nb_x86_ymm_epi.mind"),
+        ("a kind with no row", with_("nb_assert.mind", trap, trap.replace("121", "122")), table, "kind 122 has no row"),
         ("a word of another part", with_("nb_assert.mind", "(lcell + 184,", "(lcell + 168,"), table, "cell 168 belongs to nb_frame_array.mind"),
         ("a word past the cell", with_("nb_assert.mind", "(lcell + 184,", "(lcell + 192,"), table, "cell 192 has no row"),
         ("two rows for one word", texts, table + "| cell | 168 | nb_new.mind | x |\n", "cell 168 has two rows"),

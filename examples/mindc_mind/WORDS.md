@@ -4,7 +4,7 @@ Two changes that take the same number merge as clean text and give wrong code. S
 one row here, with the part that owns it, and `intrinsic_id_table_lint.py` compares the rows with the sources: a
 number with two rows, a use without a row and a row without a use are red. A new number gets its row first.
 
-- `kind`: the kind of a call that a part gives (`nb*_id`, `nb*_kind`). 60 to 101 are all taken; the next free one is 102.
+- `kind`: the kind of a call that a part gives (`nb*_id`, `nb*_kind`). The next free one is 122.
 - `cell`: a word of the cell of a function (`nbwm_cell`), by its offset. The owner writes it. The next free one is +192.
 - `home`: a word of the context of the HOME lowering (`hm_new_ctx`), which stands in word +96 of the cell.
 - `flag`: a bit of the flags word of a compile (`uses_argv`). None is free.
@@ -24,8 +24,8 @@ number with two rows, a use without a row and a row without a use are red. A new
 | kind | 90-92 | nb_shm.mind | mmap, munmap, ftruncate |
 | kind | 93 | nb_measure.mind | perf_event_open |
 | kind | 94-99 | nb_x86_ymm_epi.mind | the epilogue rows of the bank |
-| kind | 100 | nb_measure.mind | `__mind_time_now_ns`, the clock of std.time |
-| kind | 101 | nb_assert.mind | the trap of an `assert` |
+| kind | 120 | nb_measure.mind | `__mind_time_now_ns`, the clock of std.time |
+| kind | 121 | nb_assert.mind | the trap of an `assert` |
 | cell | 0 | main.mind | names bound so far |
 | cell | 8 | main.mind | type tag of each slot |
 | cell | 16 | main.mind | return types |
