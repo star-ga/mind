@@ -1,0 +1,66 @@
+// The ends of each type, as fixed values of a loop: a NaN, both infinities, both zeros,
+// numbers outside of the range, the smallest number, a wrap, small types and shifts.
+fn ends(v: f64, n: i64) -> i64 {
+    let mut s = 0;
+    for i in 0..n {
+        s = s + ((v as i64) ^ i) + ((v * 0.5) as i64 >> 3) + ((0.0 - v) as i64 & 1023);
+    }
+    return s;
+}
+
+fn small(a: u8, b: i32, n: i64) -> i64 {
+    let mut s = 0;
+    for i in 0..n {
+        let c: u8 = a + 100;
+        let d: i32 = b * 65536;
+        s = s + (c as i64) * 3 + (d as i64) + (a as i64) * i;
+    }
+    return s;
+}
+
+fn least(a: i64, n: i64) -> i64 {
+    let mut s = 0;
+    for i in 0..n {
+        s = s ^ (a - 1) ^ (a / 1) ^ (a % 7) ^ (a * 3) ^ (a << 5) ^ (a >> 63) ^ (0 - a) ^ i;
+    }
+    return s;
+}
+
+fn deep(a: f64, h: i64, n: i64) -> i64 {
+    let mut s = 0.0;
+    for y in 0..n {
+        let up = (y as f64) / (h as f64);
+        for x in 0..n {
+            let m = a * 0.25 + 1.0;
+            let t = m * m - (h as f64);
+            s = s + t * up + (x as f64) * (y as f64) * 2.0;
+        }
+    }
+    return (s * 16.0) as i64;
+}
+
+fn mix(h: i64, v: i64) -> i64 {
+    return ((h ^ v) * 1099511628211) ^ (v >> 29);
+}
+
+fn main() -> i64 {
+    let zero = 0.0;
+    let mut inf = 1.0;
+    for i in 0..400 {
+        inf = inf * 10.0;
+    }
+    let nan = inf - inf;
+    let mut h: i64 = 1469598103934665603;
+    h = mix(h, ends(nan, 3));
+    h = mix(h, ends(inf, 3));
+    h = mix(h, ends(0.0 - inf, 3));
+    h = mix(h, ends(zero, 3));
+    h = mix(h, ends(zero * (0.0 - 1.0), 3));
+    h = mix(h, ends(9223372036854775808.0, 3));
+    h = mix(h, ends(1234.75, 0));
+    h = mix(h, ends(0.0 - 1234.75, 5));
+    h = mix(h, small(200, 40000, 4));
+    h = mix(h, least(0 - 9223372036854775807 - 1, 4));
+    h = mix(h, deep(3.5, 7, 6));
+    return ((h % 251) + 251) % 251;
+}

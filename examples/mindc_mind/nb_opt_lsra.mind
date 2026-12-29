@@ -1,0 +1,495 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Linear-scan register allocation for the native emitter (M-A4 slice 1):
+// the record pass, the plan
+// verdict and the seam the nb_val_* wrappers consult. It runs only when the
+// source declares `// mind: native_opt = full` (nb_opt_level.mind); without
+// it the seam never sees a record cell or a linear-scan plan, so no byte moves.
+// Register forms and saves: nb_opt_regs.mind; intervals and the scan:
+// nb_opt_lsra_scan.mind; the independent re-check: nb_opt_lsra_check.mind.
+//
+// One function, two lowerings (main.mind nb_opt_plan). The RECORD pass lowers
+// the function exactly as without the declaration (every value in its frame
+// slot) while the register seam (main.mind's nb_val_* wrappers) logs each def,
+// use and pin of a value at its code offset, and the while / if lowerings log
+// their regions. nbr_verdict builds live intervals over the log, allocates
+// rbx, r12, r13, r14, r15 (the callee-saved set, that fixed order) by linear
+// scan and re-verifies the plan with nb_opt_lsra_check.mind; the FINAL pass
+// lowers the function again with the plan. A position is a record-pass code
+// offset: values are written in ValueId order, so offsets order events as
+// ValueIds do and also place the consumers that define no value (stores,
+// branch tests, returns, carries).
+//
+// Interval of a value: [first event, last event], widened to the whole region
+// of every while or if it crosses, regions taken inner first (a value live
+// into or out of a loop is live on its back edge; one live across an if is
+// live in both arms). Candidates: a non-param value whose first event is a def
+// and that is never pinned (pins: the count of a shift, the divisor of / and %
+// -- memory operands of the fixed-register forms). Allocation: sort by (start
+// ASC, ValueId ASC); free the actives with end < start; actives by (end ASC,
+// ValueId ASC); the first free register in the fixed order, else the interval
+// ending last spills (Poletto-Sarkar). A spilled value keeps its rbp slot: the
+// frame layout never changes. The registers a plan uses are pushed after
+// `sub rsp, frame` in the fixed order and popped before every return. Slice 1
+// homes a leaf. Slice 2 also homes a call of a known user fn: the homes are
+// callee-saved, so the call saves nothing, and an odd push count gets one
+// `sub rsp, 8` so the call stays 16-byte aligned. A ymm row, a user extern
+// and every other call stay refused.
+
+import std.string;
+import nb_opt_regs;
+import nb_opt_lsra_scan;
+import nb_opt_lsra_check;
+import nb_opt_level;
+
+pub fn nbr_slot_cap() -> i64 {
+    2048
+}
+pub fn nbr_region_cap() -> i64 {
+    256
+}
+pub fn nbr_rg_loop() -> i64 {
+    1
+}
+pub fn nbr_rg_if() -> i64 {
+    2
+}
+// Flags word (nb_opt_level.mind): bit 3 = native_opt full; bit 4 = this
+// lowering is the linear-scan record pass of the function.
+// Bit 32 of the flags word: 16 is the reclaim flag of nb_alloc_select.mind.
+pub fn nbr_full(flags: i64) -> i64 {
+    (flags / nbo_flag_full()) % 2
+}
+// The record pass is named by the fn node, never by a bit of the flags word: bit 5
+// of that word is the return-0 opt-in and the bits above it carry user_lo. Word 7
+// of a fn node is its return width code (small numbers) outside the record pass,
+// and the address of the record cell during it.
+pub fn nbr_record_node(node: i64) -> i64 {
+    let word: i64 = __mind_load_i64(node + 56);
+    if word < 65536 {
+        return 0;
+    }
+    if __mind_load_i64(word) == nbr_tag_record() {
+        return 1;
+    }
+    0
+}
+
+// Why linear scan leaves a function to Basic (DTK / frame slots); the most
+// specific reason wins (nbr_why_join keeps the smallest code):
+//   1 lsra.scope.f64     an f64 param, annotation, literal or return
+//   2 lsra.scope.extern  a call to a user extern fn
+//   3 lsra.scope.ymm     a ymm row (kinds 60..83)
+//   4 lsra.scope.call    an intrinsic, or a callee that is not a known user fn
+//   5 lsra.scope.shape   a DTK gate (entry, emission context, address-taken
+//                        name, narrow param or annotation) or a construct whose
+//                        lowering does not reach its slots through the seam
+//   6 lsra.capacity      past nbr_slot_cap, the log or the region table
+//   7 lsra.record        the record pass refused the function
+pub fn nbr_why_f64() -> i64 {
+    1
+}
+pub fn nbr_why_extern() -> i64 {
+    2
+}
+pub fn nbr_why_ymm() -> i64 {
+    3
+}
+pub fn nbr_why_call() -> i64 {
+    4
+}
+pub fn nbr_why_shape() -> i64 {
+    5
+}
+pub fn nbr_why_capacity() -> i64 {
+    6
+}
+pub fn nbr_why_record() -> i64 {
+    7
+}
+// 8 lsra.order: a logged code position went down (the assert of nbr_log:
+// the scan reads the log in code order).
+pub fn nbr_why_order() -> i64 {
+    8
+}
+
+pub fn nbr_why_join(a: i64, b: i64) -> i64 {
+    if a == 0 {
+        return b;
+    }
+    if b == 0 {
+        return a;
+    }
+    if b < a {
+        return b;
+    }
+    a
+}
+
+// ---- the register seam: plan 0 = none, a DTK plan [count | (id, code)*],
+// a record cell (log, answers -1) or a linear-scan plan (table lookup) ----
+pub fn nbr_def(plan: i64, id: i64, code: String) -> i64 {
+    nbr_seam(plan, id, code, nbr_ev_def())
+}
+pub fn nbr_use(plan: i64, id: i64, code: String) -> i64 {
+    nbr_seam(plan, id, code, nbr_ev_use())
+}
+pub fn nbr_pin(plan: i64, id: i64, code: String) -> i64 {
+    nbr_seam(plan, id, code, nbr_ev_pin())
+}
+pub fn nbr_seam(plan: i64, id: i64, code: String, kind: i64) -> i64 {
+    if plan == 0 {
+        return 0 - 1;
+    }
+    let tag: i64 = __mind_load_i64(plan);
+    if tag == nbr_tag_record() {
+        return nbr_log(plan, string_len(code), id, kind);
+    }
+    if tag == nbr_tag_plan() {
+        return nbr_reg_of(plan, id);
+    }
+    if tag < 0 {
+        return 0 - 1;
+    }
+    nbr_dtk_find(plan, tag, id, 0)
+}
+pub fn nbr_reg_of(lc: i64, id: i64) -> i64 {
+    if id < 0 {
+        return 0 - 1;
+    }
+    if id >= __mind_load_i64(lc + 16) {
+        return 0 - 1;
+    }
+    __mind_load_i64(__mind_load_i64(lc + 88) + id * 8)
+}
+// ---- record cell: +0 tag, +8 n_params, +16 value bound, +24 log (position,
+// value, kind), +32 log length, +40 log cap, +48 regions (kind, start, end; end
+// -1 while open), +56 count, +64 close order, +72 count, +80 decline reason,
+// +88 per-value register code (-1 = frame slot), +96 used-register mask,
+// +104 1 when the record pass saw a user call (slice 2 alignment), +112 the
+// dtype table of the record pass (nbr_admit; 0 before), for the re-check ----
+pub fn nbr_new(n_params: i64, nslots: i64) -> i64 {
+    let cap: i64 = 256 + nslots * 16;
+    let lc: i64 = __mind_alloc(120);
+    __mind_store_i64(lc, nbr_tag_record());
+    __mind_store_i64(lc + 8, n_params);
+    __mind_store_i64(lc + 16, nslots);
+    __mind_store_i64(lc + 24, __mind_alloc(cap * 24));
+    __mind_store_i64(lc + 32, 0);
+    __mind_store_i64(lc + 40, cap);
+    __mind_store_i64(lc + 48, __mind_alloc(nbr_region_cap() * 24));
+    __mind_store_i64(lc + 56, 0);
+    __mind_store_i64(lc + 64, __mind_alloc(nbr_region_cap() * 8));
+    __mind_store_i64(lc + 72, 0);
+    __mind_store_i64(lc + 80, 0);
+    __mind_store_i64(lc + 88, 0);
+    __mind_store_i64(lc + 96, 0);
+    __mind_store_i64(lc + 104, 0);
+    __mind_store_i64(lc + 112, 0);
+    lc
+}
+// Slice 2 admission of one call. `hit` 1 = the callee is a known user fn,
+// -1 = the return registry has no such fn, 0 = there is no registry.
+// `retf` 1 = that fn returns f64. 0 admits the call. Ymm stays reason 3.
+pub fn nbr_call_class(kind: i64, hit: i64, retf: i64) -> i64 {
+    if kind >= 60 {
+        if kind <= 83 {
+            return nbr_why_ymm();
+        }
+    }
+    if kind < 0 {
+        if hit == 1 {
+            if retf == 1 {
+                return nbr_why_f64();
+            }
+            return 0;
+        }
+        if hit < 0 {
+            return nbr_why_extern();
+        }
+    }
+    nbr_why_call()
+}
+// The record pass logs each call it lowers: kind 4 at the call position with
+// the value word -1000 - k (k: the intrinsic site kind 0..99, -1 a user fn,
+// -2 a user extern or a foreign site, -3 an inline builtin or BLAS loop, -4
+// the result write of a user fn with a non-integer result, no operands; -5 the
+// slot copy of a narrow let, nbr_slot_copy_at),
+// then kind 5 for each operand and for the result. Only the re-check reads
+// them (with its own table); the scan skips them. No log on any other plan.
+pub fn nbr_note_site(plan: i64, pos: i64, k: i64, ids: i64, n: i64, dst: i64) -> i64 {
+    if nbr_recording(plan) == 0 {
+        return 0;
+    }
+    let _c: i64 = nbr_log(plan, pos, 0 - 1000 - k, nbr_ev_call());
+    let _a: i64 = nbr_note_ops(plan, pos, ids, n, 0);
+    nbr_log(plan, pos, dst, nbr_ev_operand())
+}
+pub fn nbr_note_ops(plan: i64, pos: i64, ids: i64, n: i64, i: i64) -> i64 {
+    if i >= n {
+        return 0;
+    }
+    let _o: i64 = nbr_log(plan, pos, __mind_load_i64(ids + i * 8), nbr_ev_operand());
+    nbr_note_ops(plan, pos, ids, n, i + 1)
+}
+// The narrow let of the lowering copies the slot of its init value to its own
+// slot (load, wrap, store) outside the seam: the record pass logs that copy as
+// a kind -5 site with the two values. Returns `code`.
+pub fn nbr_slot_copy_at(plan: i64, code: String, src: i64, dst: i64) -> String {
+    if nbr_recording(plan) == 0 {
+        return code;
+    }
+    let _c: i64 = nbr_log(plan, string_len(code), 0 - 995, nbr_ev_call());
+    let _s: i64 = nbr_log(plan, string_len(code), src, nbr_ev_operand());
+    let _d: i64 = nbr_log(plan, string_len(code), dst, nbr_ev_operand());
+    code
+}
+// The code form of nbr_note_site for a lowering that emits from `code`.
+pub fn nbr_site_at(plan: i64, code: String, k: i64, ids: i64, n: i64, dst: i64) -> String {
+    let _s: i64 = nbr_note_site(plan, string_len(code), k, ids, n, dst);
+    code
+}
+// 1 iff the first `{` after `at` comes before the first `;`: the fn whose name
+// ends at `at` has a body. A declared extern (`fn NAME(..) -> T;`) has none,
+// so main.mind nb_lsra_hit takes it for no known user fn and the call class
+// leaves its caller to Basic. 0 past 4096 bytes (no known user fn).
+pub fn nbr_has_body(buf: i64, at: i64, i: i64) -> i64 {
+    if i >= 4096 {
+        return 0;
+    }
+    let c: i64 = (__mind_load_i64(buf + at + i) % 256 + 256) % 256;
+    if c == 123 {
+        return 1;
+    }
+    if c == 59 {
+        return 0;
+    }
+    nbr_has_body(buf, at, i + 1)
+}
+// The record pass sets +104. A later pass does not clear it.
+pub fn nbr_note_call(plan: i64) -> i64 {
+    if plan == 0 {
+        return 0;
+    }
+    if __mind_load_i64(plan) != nbr_tag_record() {
+        return 0;
+    }
+    __mind_store_i64(plan + 104, 1);
+    0
+}
+// Call emission uses a record cell or a linear-scan plan. A Basic plan (and
+// plan 0) stays on the slot bytes, so a compile without the directive does
+// not move.
+pub fn nbr_call_plan(plan: i64) -> i64 {
+    if plan == 0 {
+        return 0;
+    }
+    let tag: i64 = __mind_load_i64(plan);
+    if tag == nbr_tag_record() {
+        return plan;
+    }
+    if tag == nbr_tag_plan() {
+        return plan;
+    }
+    0
+}
+pub fn nbr_log(lc: i64, pos: i64, id: i64, kind: i64) -> i64 {
+    if __mind_load_i64(lc + 80) == nbr_why_order() {
+        return 0 - 1;
+    }
+    let n: i64 = __mind_load_i64(lc + 32);
+    if n >= __mind_load_i64(lc + 40) {
+        __mind_store_i64(lc + 80, nbr_why_capacity());
+        return 0 - 1;
+    }
+    let e: i64 = __mind_load_i64(lc + 24) + n * 24;
+    if n > 0 {
+        if pos < __mind_load_i64(e - 24) {
+            __mind_store_i64(lc + 80, nbr_why_order());
+            return 0 - 1;
+        }
+    }
+    __mind_store_i64(e, pos);
+    __mind_store_i64(e + 8, id);
+    __mind_store_i64(e + 16, kind);
+    __mind_store_i64(lc + 32, n + 1);
+    0 - 1
+}
+pub fn nbr_recording(plan: i64) -> i64 {
+    if plan == 0 {
+        return 0;
+    }
+    if __mind_load_i64(plan) == nbr_tag_record() {
+        return 1;
+    }
+    0
+}
+// A while (header .. after the back edge) or an if (after the branch test ..
+// the join) opens at `pos`; regions nest, so a close ends the innermost open one.
+pub fn nbr_region_open(plan: i64, kind: i64, pos: i64) -> i64 {
+    if nbr_recording(plan) == 0 {
+        return 0;
+    }
+    let n: i64 = __mind_load_i64(plan + 56);
+    if n >= nbr_region_cap() {
+        __mind_store_i64(plan + 80, nbr_why_capacity());
+        return 0;
+    }
+    let r: i64 = __mind_load_i64(plan + 48) + n * 24;
+    __mind_store_i64(r, kind);
+    __mind_store_i64(r + 8, pos);
+    __mind_store_i64(r + 16, 0 - 1);
+    __mind_store_i64(plan + 56, n + 1);
+    0
+}
+pub fn nbr_region_close(plan: i64, kind: i64, pos: i64) -> i64 {
+    if nbr_recording(plan) == 0 {
+        return 0;
+    }
+    let k: i64 = nbr_open_region(plan, __mind_load_i64(plan + 56) - 1);
+    if k < 0 {
+        __mind_store_i64(plan + 80, nbr_why_shape());
+        return 0;
+    }
+    let r: i64 = __mind_load_i64(plan + 48) + k * 24;
+    if __mind_load_i64(r) != kind {
+        __mind_store_i64(plan + 80, nbr_why_shape())
+    }
+    __mind_store_i64(r + 16, pos);
+    let m: i64 = __mind_load_i64(plan + 72);
+    __mind_store_i64(__mind_load_i64(plan + 64) + m * 8, k);
+    __mind_store_i64(plan + 72, m + 1);
+    0
+}
+// Value forms of the region marks for the lowerings: the position, or the code.
+pub fn nbr_opened(plan: i64, kind: i64, pos: i64) -> i64 {
+    let _o: i64 = nbr_region_open(plan, kind, pos);
+    pos
+}
+pub fn nbr_closed(plan: i64, kind: i64, pos: i64) -> i64 {
+    let _c: i64 = nbr_region_close(plan, kind, pos);
+    pos
+}
+pub fn nbr_open_at(plan: i64, kind: i64, code: String) -> String {
+    let _o: i64 = nbr_region_open(plan, kind, string_len(code));
+    code
+}
+// The innermost region still open at or below index i, or -1.
+pub fn nbr_open_region(lc: i64, i: i64) -> i64 {
+    if i < 0 {
+        return 0 - 1;
+    }
+    if __mind_load_i64(__mind_load_i64(lc + 48) + i * 24 + 16) < 0 {
+        return i;
+    }
+    nbr_open_region(lc, i - 1)
+}
+
+// ---- verdict: after the record pass (rec_next < 0 = it refused) ----
+// Builds the plan in place and returns the FnDef +56 word the final pass runs
+// under: 0, or nbr_tag_refused() when a seam position went down (the log-order
+// assert) or the independent re-check rejects the plan (the compile is then
+// refused by name, never lowered with it).
+pub fn nbr_verdict(lc: i64, rec_next: i64) -> i64 {
+    if __mind_load_i64(lc + 80) == nbr_why_order() {
+        __mind_store_i64(lc, nbr_tag_refused());
+        let _o: i64 = nbr_report_order();
+        return nbr_tag_refused();
+    }
+    if rec_next < 0 {
+        __mind_store_i64(lc + 80, nbr_why_record())
+    }
+    if nbr_open_region(lc, __mind_load_i64(lc + 56) - 1) >= 0 {
+        __mind_store_i64(lc + 80, nbr_why_shape())
+    }
+    if __mind_load_i64(lc + 80) != 0 {
+        return 0;
+    }
+    let ns: i64 = __mind_load_i64(lc + 16);
+    let iv: i64 = nbr_intervals(lc, ns);
+    let order: i64 = __mind_alloc(ns * 8 + 8);
+    let nc: i64 = nbr_collect(iv, ns, order, 0, 0);
+    let _s: i64 = nbr_sort(iv, order, nc, 1);
+    let regs: i64 = nbr_fill(__mind_alloc(ns * 8 + 8), ns, 0 - 1);
+    __mind_store_i64(lc + 88, regs);
+    __mind_store_i64(lc + 96, nbr_scan(iv, order, nc, regs));
+    let ok: i64 = nbrc_verify(lc, regs);
+    if ok != 1 {
+        __mind_store_i64(lc, nbr_tag_refused());
+        let _d: i64 = nbr_report_check(ok);
+        return nbr_tag_refused();
+    }
+    if __mind_load_i64(lc + 96) != 0 {
+        __mind_store_i64(lc, nbr_tag_plan())
+    }
+    0
+}
+// The plan the final pass lowers with: the cell once it holds a plan (or the
+// refusal), else the Basic plan.
+pub fn nbr_finish(lc: i64, basic: i64) -> i64 {
+    if __mind_load_i64(lc) == nbr_tag_record() {
+        return basic;
+    }
+    lc
+}
+// The lcell +96 word: a refused plan poisons the function (lcell +80).
+pub fn nbr_admit(plan: i64, lcell: i64) -> i64 {
+    if plan == 0 {
+        return 0;
+    }
+    if __mind_load_i64(plan) == nbr_tag_refused() {
+        __mind_store_i64(lcell + 80, 1);
+        return 0;
+    }
+    if __mind_load_i64(plan) == nbr_tag_record() {
+        __mind_store_i64(plan + 112, __mind_load_i64(lcell + 8))
+    }
+    plan
+}
+// 1 iff the function's verdict refused the compile (FnDef +56).
+pub fn nbr_refused(node: i64) -> i64 {
+    if __mind_load_i64(node + 56) == nbr_tag_refused() {
+        return 1;
+    }
+    0
+}
+// The key of a re-check refusal: -2 the type leg, -1 the call leg, else the
+// interference leg.
+pub fn nbr_report_check(ok: i64) -> i64 {
+    if ok == 0 - 2 {
+        return nbr_report_value_type();
+    }
+    if ok < 0 {
+        return nbr_report_call_clobber();
+    }
+    nbr_report_interference()
+}
+pub fn nbr_report_call_clobber() -> i64 {
+    let m: i64 = __mind_alloc(24);
+    __mind_store_i64(m, 7021801677497069679);
+    __mind_store_i64(m + 8, 7810191098070000430);
+    __mind_store_i64(m + 16, 11486443496047);
+    __mind_write(2, m, 22, 0 - 1)
+}
+pub fn nbr_report_interference() -> i64 {
+    let m: i64 = __mind_alloc(24);
+    __mind_store_i64(m, 7021801677497069679);
+    __mind_store_i64(m + 8, 7306653225525864750);
+    __mind_store_i64(m + 16, 11430576153970);
+    __mind_write(2, m, 22, 0 - 1)
+}
+pub fn nbr_report_value_type() -> i64 {
+    let m: i64 = __mind_alloc(24);
+    __mind_store_i64(m, 7021801677497069679);
+    __mind_store_i64(m + 8, 8385532586191058478);
+    __mind_store_i64(m + 16, 174420089);
+    __mind_write(2, m, 20, 0 - 1)
+}
+pub fn nbr_report_order() -> i64 {
+    let m: i64 = __mind_alloc(16);
+    __mind_store_i64(m, 7021801677497069679);
+    __mind_store_i64(m + 8, 2940529569591086);
+    __mind_write(2, m, 15, 0 - 1)
+}

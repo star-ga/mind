@@ -1,0 +1,23 @@
+// Negative control of the loop-invariant pass: `v` loads the cell that the loop has just stored,
+// `t` reads the counter that the body assigns, and `q` reads both. None of them may move before
+// the loop. `c` is invariant: the pass may move it. The Full twin carries the native_opt line.
+fn g(n: i64, a: i64) -> i64 {
+    let p: i64 = __mind_alloc(16);
+    __mind_store_i64(p, 5);
+    let mut s: i64 = 0;
+    let mut i: i64 = 0;
+    while i < n {
+        __mind_store_i64(p, i * 7 + a);
+        let v: i64 = __mind_load_i64(p);
+        let t: i64 = i * 3 + a;
+        let q: i64 = v + t;
+        let c: i64 = a * 5 + 1;
+        s = s + q + c;
+        i = i + 1;
+    }
+    s
+}
+
+fn main() -> i64 {
+    g(9, 4) % 233
+}

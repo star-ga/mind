@@ -1,0 +1,24 @@
+// A narrow let in a loop function: the lowering wraps the init value to 32
+// bits by a copy from its slot to the slot of b (load, wrap, store), outside
+// the register seam. The statement rule leaves g to Basic. A plan that homes
+// the init value leaves that slot stale, so the homes checker must refuse it
+// (the narrow_admit mutant of MUTANTS.txt). The exit is the same with and
+// without native_opt.
+fn wide(x: i32) -> i64 {
+    x as i64
+}
+
+fn g(n: i64) -> i64 {
+    let mut i: i64 = 0;
+    let mut acc: i64 = 1;
+    let b: i32 = 2147483000;
+    while i < n {
+        acc = acc + wide(b + 1000) + i;
+        i = i + 1;
+    }
+    acc
+}
+
+fn main() -> i64 {
+    (g(5) % 251 + 251) % 251
+}

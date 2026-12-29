@@ -1,0 +1,339 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Register homes of the native emitter: the plan kinds, the x86-64 forms of a
+// value homed in a callee-saved register, the saves and restores around a
+// planned function, and the DTK top-2 selection (Basic; its scan and gates
+// stay in main.mind's nb_dtk_plan). main.mind's nb_val_* seam emits these
+// forms for whatever plan the function lowers with; nb_opt_lsra.mind builds
+// the linear-scan plans.
+//
+// A plan is 0 (none: every value in its frame slot), a DTK plan
+// [count | (id, code)*count] (count 1 or 2), or a cell tagged at +0 with
+// nbr_tag_record() (the linear-scan record pass), nbr_tag_plan() (a
+// linear-scan plan: +88 per-value code table, +96 used-register mask) or
+// nbr_tag_refused() (its self-check failed).
+// Register code c: 0 rbx, 1 r12, 2 r13, 3 r14, 4 r15 -- the fixed order.
+
+import std.string;
+
+pub fn nbr_tag_record() -> i64 {
+    0 - 7
+}
+pub fn nbr_tag_plan() -> i64 {
+    0 - 8
+}
+pub fn nbr_tag_refused() -> i64 {
+    0 - 9
+}
+pub fn nbr_nregs() -> i64 {
+    5
+}
+
+// ModRM rm bits of code c, and its REX (48 = W for rbx, 49 = W+B for r12..r15).
+pub fn nbr_rm(c: i64) -> i64 {
+    if c == 0 {
+        return 3;
+    }
+    3 + c
+}
+pub fn nbr_rex(c: i64) -> i64 {
+    if c == 0 {
+        return 72;
+    }
+    73
+}
+// REX op ModRM(11, rax, c): 89 = mov c,rax ; 8B = mov rax,c ; 03 add, 2B sub,
+// 23 and, 0B or, 33 xor, 3B cmp ; a two-byte 0F xx op is passed as 3840 + xx.
+pub fn nbr_rax_reg(code: String, c: i64, op: i64) -> String {
+    let c1: String = string_push_byte(code, nbr_rex(c));
+    let c2: String = if op >= 3840 {
+        string_push_byte(string_push_byte(c1, 15), op - 3840)
+    } else {
+        string_push_byte(c1, op)
+    };
+    string_push_byte(c2, 192 + nbr_rm(c))
+}
+// cmp rax, c ; setcc al ; movzx eax, al (the 0/1 of a comparison).
+pub fn nbr_cmp_reg(code: String, c: i64, setcc: i64) -> String {
+    let c1: String = nbr_rax_reg(code, c, 59);
+    let c2: String = string_push_byte(string_push_byte(c1, 15), setcc);
+    let c3: String = string_push_byte(string_push_byte(c2, 192), 15);
+    string_push_byte(string_push_byte(c3, 182), 192)
+}
+// cmp c, 0 (REX 83 /7 ib): the branch test of a homed condition.
+pub fn nbr_cmp0_reg(code: String, c: i64) -> String {
+    let c1: String = string_push_byte(string_push_byte(code, nbr_rex(c)), 131);
+    string_push_byte(string_push_byte(c1, 248 + nbr_rm(c)), 0)
+}
+// push c / pop c (50+rm / 58+rm, REX.B 41 before r12..r15).
+pub fn nbr_push_reg(code: String, c: i64) -> String {
+    nbr_short(code, c, 80)
+}
+pub fn nbr_pop_reg(code: String, c: i64) -> String {
+    nbr_short(code, c, 88)
+}
+pub fn nbr_short(code: String, c: i64, base: i64) -> String {
+    let c1: String = if c == 0 {
+        code
+    } else {
+        string_push_byte(code, 65)
+    };
+    string_push_byte(c1, base + nbr_rm(c))
+}
+
+// Code of `id` in a DTK plan, or -1.
+pub fn nbr_dtk_find(plan: i64, n: i64, id: i64, i: i64) -> i64 {
+    if i >= n {
+        return 0 - 1;
+    }
+    if __mind_load_i64(plan + 8 + i * 16) == id {
+        return __mind_load_i64(plan + 8 + i * 16 + 8);
+    }
+    nbr_dtk_find(plan, n, id, i + 1)
+}
+// Used-register mask (bit c = code c): a DTK plan homes its count of rbx, r12.
+pub fn nbr_used(plan: i64) -> i64 {
+    if plan == 0 {
+        return 0;
+    }
+    let tag: i64 = __mind_load_i64(plan);
+    if tag == nbr_tag_plan() {
+        return __mind_load_i64(plan + 96);
+    }
+    if tag == 1 {
+        return 1;
+    }
+    if tag == 2 {
+        return 3;
+    }
+    0
+}
+pub fn nbr_bit(mask: i64, c: i64) -> i64 {
+    (mask / nbr_pow2(c)) % 2
+}
+pub fn nbr_pow2(c: i64) -> i64 {
+    if c <= 0 {
+        return 1;
+    }
+    2 * nbr_pow2(c - 1)
+}
+// Saves after `sub rsp, frame` in the fixed order; restores in reverse before
+// `mov rsp, rbp ; pop rbp ; ret`, so every rbp slot keeps its displacement.
+// Slice 2: a plan that crossed a user call and pushed an odd count gets one
+// `sub rsp, 8` under the pushes, undone before the pops, so a call sees rsp
+// 16-byte aligned. A leaf plan and a DTK plan emit the same bytes as before.
+pub fn nbr_prologue(plan: i64, code: String) -> String {
+    nbr_align_pad(nbr_saves(code, nbr_used(plan), 0), plan)
+}
+pub fn nbr_saves(code: String, used: i64, c: i64) -> String {
+    if c >= nbr_nregs() {
+        return code;
+    }
+    let c1: String = if nbr_bit(used, c) == 1 {
+        nbr_push_reg(code, c)
+    } else {
+        code
+    };
+    nbr_saves(c1, used, c + 1)
+}
+pub fn nbr_epilogue(plan: i64, code: String) -> String {
+    nbr_restores(nbr_align_undo(code, plan), nbr_used(plan), nbr_nregs() - 1)
+}
+// 1 when this linear-scan plan crossed a call and the push count is odd.
+pub fn nbr_call_align(plan: i64) -> i64 {
+    if plan == 0 {
+        return 0;
+    }
+    if __mind_load_i64(plan) != nbr_tag_plan() {
+        return 0;
+    }
+    if __mind_load_i64(plan + 104) != 1 {
+        return 0;
+    }
+    nbr_used_odd(nbr_used(plan), 0, 0)
+}
+pub fn nbr_used_odd(mask: i64, c: i64, n: i64) -> i64 {
+    if c >= nbr_nregs() {
+        return n - (n / 2) * 2;
+    }
+    nbr_used_odd(mask, c + 1, n + nbr_bit(mask, c))
+}
+// sub rsp, 8 (48 83 EC 08) after the pushes; add rsp, 8 (48 83 C4 08) before the pops.
+pub fn nbr_align_pad(code: String, plan: i64) -> String {
+    if nbr_call_align(plan) == 0 {
+        return code;
+    }
+    let c1: String = string_push_byte(code, 72);
+    let c2: String = string_push_byte(c1, 131);
+    let c3: String = string_push_byte(c2, 236);
+    string_push_byte(c3, 8)
+}
+pub fn nbr_align_undo(code: String, plan: i64) -> String {
+    if nbr_call_align(plan) == 0 {
+        return code;
+    }
+    let c1: String = string_push_byte(code, 72);
+    let c2: String = string_push_byte(c1, 131);
+    let c3: String = string_push_byte(c2, 196);
+    string_push_byte(c3, 8)
+}
+// mov argreg(gp), home(c). GP fields match the emitter: rdi rsi rdx rcx r8 r9.
+// REX.B is set for r12..r15 (c != 0). Bytes are the Intel SDM reg-reg mov.
+pub fn nbr_mov_arg(code: String, gp: i64, c: i64) -> String {
+    let rex: i64 = 72 + nbr_arg_ext(gp) * 4;
+    let rex2: i64 = if c == 0 {
+        rex
+    } else {
+        rex + 1
+    };
+    let c1: String = string_push_byte(code, rex2);
+    let c2: String = string_push_byte(c1, 139);
+    string_push_byte(c2, 192 + nbr_arg_field(gp) * 8 + nbr_rm(c))
+}
+pub fn nbr_arg_field(i: i64) -> i64 {
+    if i == 0 {
+        return 7;
+    }
+    if i == 1 {
+        return 6;
+    }
+    if i == 2 {
+        return 2;
+    }
+    if i == 3 {
+        return 1;
+    }
+    if i == 4 {
+        return 0;
+    }
+    1
+}
+pub fn nbr_arg_ext(i: i64) -> i64 {
+    if i >= 4 {
+        return 1;
+    }
+    0
+}
+pub fn nbr_restores(code: String, used: i64, c: i64) -> String {
+    if c < 0 {
+        return code;
+    }
+    let c1: String = if nbr_bit(used, c) == 1 {
+        nbr_pop_reg(code, c)
+    } else {
+        code
+    };
+    nbr_restores(c1, used, c - 1)
+}
+
+pub fn nbr_fill(t: i64, n: i64, v: i64) -> i64 {
+    if n <= 0 {
+        return t;
+    }
+    __mind_store_i64(t + (n - 1) * 8, v);
+    nbr_fill(t, n - 1, v)
+}
+
+// ---- DTK top-2 selection (moved unchanged from main.mind) ----
+// Zero an i64 table [0,n).
+pub fn nb_dtk_zero(t: i64, n: i64, i: i64) -> i64 {
+    if i >= n {
+        return 0;
+    }
+    __mind_store_i64(t + i * 8, 0);
+    nb_dtk_zero(t, n, i + 1)
+}
+
+// Find the best candidate by (use-count DESC, id ASC), excluding `exclude`.
+// Iterating id ASCENDING and replacing ONLY on a STRICTLY-greater use-count keeps
+// the lowest id among an equal-max group — exactly the regalloc_dtk tie-break.
+pub fn nb_dtk_best(uses: i64, defs: i64, nb: i64, exclude: i64, i: i64, best_id: i64, best_u: i64) -> i64 {
+    if i >= nb {
+        return best_id;
+    }
+    if __mind_load_i64(defs + i * 8) == 1 {
+        if i != exclude {
+            let u: i64 = __mind_load_i64(uses + i * 8);
+            if best_id < 0 {
+                return nb_dtk_best(uses, defs, nb, exclude, i + 1, i, u);
+            }
+            if u > best_u {
+                return nb_dtk_best(uses, defs, nb, exclude, i + 1, i, u);
+            }
+        }
+    }
+    nb_dtk_best(uses, defs, nb, exclude, i + 1, best_id, best_u)
+}
+
+// Cut the top-K=2 of the ranking into a plan table [count | (id, reg_code)*count],
+// reg_code 0=rbx (rank 0), 1=r12 (rank 1). Returns 0 when no candidate exists.
+pub fn nb_dtk_select(uses: i64, defs: i64, nb: i64) -> i64 {
+    let b0: i64 = nb_dtk_best(uses, defs, nb, 0 - 1, 0, 0 - 1, 0);
+    if b0 < 0 {
+        return 0;
+    }
+    let b1: i64 = nb_dtk_best(uses, defs, nb, b0, 0, 0 - 1, 0);
+    let plan: i64 = __mind_alloc(8 + 2 * 16);
+    if b1 < 0 {
+        __mind_store_i64(plan, 1);
+        __mind_store_i64(plan + 8, b0);
+        __mind_store_i64(plan + 16, 0);
+        return plan;
+    }
+    __mind_store_i64(plan, 2);
+    __mind_store_i64(plan + 8, b0);
+    __mind_store_i64(plan + 16, 0);
+    __mind_store_i64(plan + 24, b1);
+    __mind_store_i64(plan + 32, 1);
+    plan
+}
+
+// ---- DTK scan bookkeeping (moved unchanged from main.mind; the scan walkers,
+// which read the AST, stay there) ----
+// ---- scan control block (dsc) layout ----
+//  +0 next_id (running SSA counter, seeded n_params) ; +8 eligible (1/0) ;
+//  +16 uses table ; +24 defs table (1 = candidate def) ; +32 scan let-env
+//  (triples lo,hi,id) ; +40 env count ; +48 buf ; +56 params_addr ;
+//  +64 n_params ; +72 table bound (nb) ; +80 atab (address-taken registry,
+//  assigned-names table at ctx_off + 24 — read by the let arm's copy-slot check).
+pub fn nb_dtk_fail(dsc: i64) -> i64 {
+    __mind_store_i64(dsc + 8, 0);
+    0
+}
+pub fn nb_dtk_mark_def(dsc: i64, id: i64) -> i64 {
+    if id >= 0 {
+        if id < __mind_load_i64(dsc + 72) {
+            __mind_store_i64(__mind_load_i64(dsc + 24) + id * 8, 1)
+        }
+    }
+    0
+}
+pub fn nb_dtk_bump_use(dsc: i64, id: i64) -> i64 {
+    if id >= 0 {
+        if id < __mind_load_i64(dsc + 72) {
+            let u: i64 = __mind_load_i64(dsc + 16);
+            __mind_store_i64(u + id * 8, __mind_load_i64(u + id * 8) + 1)
+        }
+    }
+    0
+}
+pub fn nb_dtk_env_bind(dsc: i64, lo: i64, hi: i64, id: i64) -> i64 {
+    let env: i64 = __mind_load_i64(dsc + 32);
+    let n: i64 = __mind_load_i64(dsc + 40);
+    __mind_store_i64(env + n * 24 + 0, lo);
+    __mind_store_i64(env + n * 24 + 8, hi);
+    __mind_store_i64(env + n * 24 + 16, id);
+    __mind_store_i64(dsc + 40, n + 1);
+    0
+}
+// The DTK parity export's plan copy (selftest_dtk_plan).
+pub fn nb_dtk_serialize(plan: i64, count: i64, out_addr: i64, i: i64) -> i64 {
+    if i >= count {
+        return 0;
+    }
+    __mind_store_i64(out_addr + 8 + i * 16, __mind_load_i64(plan + 8 + i * 16));
+    __mind_store_i64(out_addr + 8 + i * 16 + 8, __mind_load_i64(plan + 8 + i * 16 + 8));
+    nb_dtk_serialize(plan, count, out_addr, i + 1)
+}

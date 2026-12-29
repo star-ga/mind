@@ -1,0 +1,322 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The hoist of the native lowering: a value that no round of a loop changes is
+// calculated one time, before the loop. nb_opt_licm.mind moves a whole `let`;
+// this pass moves the largest fixed PART of any expression in the loop: an
+// argument, an operand, a condition, the value of an assignment. Under
+// OptLevel::Full nbl_fn_body gives it the tree that nb_opt_licm.mind made.
+//     while C { .. put(a, y * w + x, r as i64) .. }          becomes
+//     let H1 = y * w; let H2 = r as i64;
+//     while C { .. put(a, H1 + x, H2) .. }
+//
+// A part moves when it is TOTAL and FIXED.
+//   Total: literals, names, parentheses, `-a`, + - * & | ^ << >>, `as i64`,
+//   `as f64`; `/` and `%` only by a whole literal above 0, or `/` of two f64.
+//   Such a value never stops, so it may be calculated in a loop of zero rounds
+//   and before a stop of the loop. A call, a load and an element never move.
+//   Fixed: no name of it is assigned or bound in the loop, and the function
+//   takes the address of none. A name that the loop binds to a moved value
+//   (`let X = H;`, X bound one time in the function) counts as that H.
+// Only a value of the type i64 or f64 moves (word 7 of its node is 64), so H
+// needs no type: its slot has the class of the value, and no width is lost.
+//
+// H is a hidden name: the text from the `(` of the parameter list on, one byte
+// longer for each H of the function. No identifier starts with `(`, and a hidden
+// name of nb_opt_licm.mind starts with `{`. nb_opt_hoist_check.mind proves each
+// result against the tree before the pass. PART RULE: intrinsics and parts only.
+
+import nb_opt_licm_facts;
+import nb_opt_hoist_facts;
+
+// The record of one function:
+// 0 buf, 1 the `(` of the parameters, 2 end of the function, 3 H names made,
+// 4 facts of the function, 5 parameter array, 6 its length, 7 facts of the loop,
+// 8 lets for the loop, 9 their count, 10 (X, H) pairs, 11 their count,
+// 12 = 1 when the expression just walked is total and fixed.
+pub fn nbh_g(cx: i64, k: i64) -> i64 {
+    __mind_load_i64(cx + k * 8)
+}
+
+pub fn nbh_s(cx: i64, k: i64, v: i64) -> i64 {
+    __mind_store_i64(cx + k * 8, v);
+    v
+}
+
+// shortcut: at most this many values and bound names move out of one loop, the
+// rest stays in place; raise it when a real loop has more.
+pub fn nbh_cap() -> i64 {
+    96
+}
+
+// The node H that stands for the name leaf, or 0: the last `let X = H;` in reach.
+pub fn nbh_alias(cx: i64, leaf: i64, i: i64) -> i64 {
+    if i < 0 {
+        return 0;
+    }
+    let p: i64 = nbh_g(cx, 10) + i * 16;
+    if nbl_named(nbh_g(cx, 0), __mind_load_i64(p), nbl_f(leaf, 1), nbl_f(leaf, 2)) == 1 {
+        return __mind_load_i64(p + 8);
+    }
+    nbh_alias(cx, leaf, i - 1)
+}
+
+pub fn nbh_fixed(cx: i64, leaf: i64) -> i64 {
+    if nbh_alias(cx, leaf, nbh_g(cx, 11) - 1) != 0 {
+        return 1;
+    }
+    let buf: i64 = nbh_g(cx, 0);
+    if nbl_acc_has(buf, nbh_g(cx, 7), 3, nbl_f(leaf, 1), nbl_f(leaf, 2)) == 1 {
+        return 0;
+    }
+    1 - nbl_acc_has(buf, nbh_g(cx, 4), 8, nbl_f(leaf, 1), nbl_f(leaf, 2))
+}
+
+// e with every name that the loop bound to a moved value written as that H.
+pub fn nbh_rename(cx: i64, e: i64) -> i64 {
+    let k: i64 = nbl_f(e, 0);
+    if k == 2 {
+        let h: i64 = nbh_alias(cx, e, nbh_g(cx, 11) - 1);
+        if h == 0 {
+            return e;
+        }
+        return nbl_respan(e, nbl_f(h, 1), nbl_f(h, 2));
+    }
+    if nbh_works(e) + (k == 12) == 0 {
+        return e;
+    }
+    let a: i64 = nbh_put(e, 3, nbh_rename(cx, nbl_f(e, 3)));
+    if k != 3 {
+        return a;
+    }
+    nbh_put(a, 4, nbh_rename(cx, nbl_f(e, 4)))
+}
+
+// node with child k = v; node itself when it is that already.
+pub fn nbh_put(node: i64, k: i64, v: i64) -> i64 {
+    if nbl_f(node, k) == v {
+        return node;
+    }
+    nbl_with(node, k, v)
+}
+
+// H in the place of e, with `let H = e;` in front of the loop; e itself when it
+// does no work, when the loop has its limit or when no name is left.
+pub fn nbh_move(cx: i64, e: i64) -> i64 {
+    if nbh_works(e) * (nbl_f(e, 7) == 64) == 0 {
+        return e;
+    }
+    let n: i64 = nbh_g(cx, 9);
+    if n >= nbh_cap() {
+        return e;
+    }
+    let lo: i64 = nbh_g(cx, 1);
+    let hi: i64 = lo + 2 + nbh_g(cx, 3);
+    if hi > nbh_g(cx, 2) {
+        return e;
+    }
+    let s: i64 = nbl_with(nbl_ident(nbl_f(e, 1), nbl_f(e, 2)), 0, 6);
+    __mind_store_i64(s + 24, nbl_ident(lo, hi));
+    __mind_store_i64(s + 40, nbh_rename(cx, e));
+    __mind_store_i64(nbh_g(cx, 8) + n * 8, s);
+    let _c: i64 = nbh_s(cx, 9, n + 1) + nbh_s(cx, 3, nbh_g(cx, 3) + 1);
+    nbl_with(nbl_ident(lo, hi), 7, nbl_f(e, 7))
+}
+
+// The rewritten expression e in a place of its own: a total, fixed e moves whole.
+pub fn nbh_value(cx: i64, e: i64) -> i64 {
+    let r: i64 = nbh_x(cx, e);
+    if nbh_g(cx, 12) == 0 {
+        return r;
+    }
+    let _o: i64 = nbh_s(cx, 12, 0);
+    nbh_move(cx, r)
+}
+
+// Walk e. Word 12 says that all of e can move, and then e came back unchanged;
+// else each part of it that can move did.
+pub fn nbh_x(cx: i64, e: i64) -> i64 {
+    let _o: i64 = nbh_s(cx, 12, 0);
+    if e == 0 {
+        return 0;
+    }
+    let k: i64 = nbl_f(e, 0);
+    if k == 1 {
+        let _l: i64 = nbh_s(cx, 12, 1);
+        return e;
+    }
+    if k == 24 {
+        let _f: i64 = nbh_s(cx, 12, 1);
+        return e;
+    }
+    if k == 2 {
+        let _n: i64 = nbh_s(cx, 12, nbh_fixed(cx, e));
+        return e;
+    }
+    if k == 3 {
+        return nbh_binop(cx, e);
+    }
+    if k == 12 {
+        return nbh_put(e, 3, nbh_x(cx, nbl_f(e, 3)));
+    }
+    if k == 14 {
+        return nbh_unary(cx, e, 1);
+    }
+    if k == 25 {
+        return nbh_unary(cx, e, nbh_cast_ok(nbh_g(cx, 0), e));
+    }
+    nbh_other(cx, e, k)
+}
+
+pub fn nbh_unary(cx: i64, e: i64, total: i64) -> i64 {
+    let c: i64 = nbh_x(cx, nbl_f(e, 3));
+    if nbh_g(cx, 12) == 0 {
+        return nbh_put(e, 3, c);
+    }
+    if total * (nbl_f(e, 7) == 64) == 1 {
+        return e;
+    }
+    let _o: i64 = nbh_s(cx, 12, 0);
+    nbh_put(e, 3, nbh_move(cx, c))
+}
+
+pub fn nbh_binop(cx: i64, e: i64) -> i64 {
+    let l: i64 = nbh_x(cx, nbl_f(e, 3));
+    let lm: i64 = nbh_g(cx, 12);
+    let r: i64 = nbh_x(cx, nbl_f(e, 4));
+    let rm: i64 = nbh_g(cx, 12);
+    if lm * rm * (nbl_f(e, 7) == 64) * nbh_op_total(nbh_g(cx, 0), e) == 1 {
+        return e;
+    }
+    let _o: i64 = nbh_s(cx, 12, 0);
+    let l2: i64 = if lm == 1 {
+        nbh_move(cx, l)
+    } else {
+        l
+    };
+    let r2: i64 = if rm == 1 {
+        nbh_move(cx, r)
+    } else {
+        r
+    };
+    nbh_put(nbh_put(e, 3, l2), 4, r2)
+}
+
+// A form that never moves whole; the parts of a call, `!`, `if` and a block may.
+pub fn nbh_other(cx: i64, e: i64, k: i64) -> i64 {
+    let r: i64 = if k == 4 {
+        nbh_call(cx, e)
+    } else {
+        nbh_stmt(cx, e, k)
+    };
+    let _o: i64 = nbh_s(cx, 12, 0);
+    r
+}
+
+// The arguments of a call. An intrinsic other than a load or a store may read the
+// form of an argument, so its arguments stay as they are written.
+pub fn nbh_call(cx: i64, e: i64) -> i64 {
+    let p: i64 = nbh_g(cx, 0) + nbl_f(nbl_f(e, 3), 1);
+    if (__mind_load_i64(p) & 72057594037927935) == 26850548165467999 {
+        let w: i64 = __mind_load_i64(p + 7);
+        if (w & 1099511627775) != 409706000236 {
+            if (w & 281474976710655) != 104889316242547 {
+                return e;
+            }
+        }
+    }
+    nbh_list(cx, e, 4)
+}
+
+// Each value of the array of e (word ak, count word 6) rewritten in order.
+pub fn nbh_list(cx: i64, e: i64, ak: i64) -> i64 {
+    let n: i64 = nbl_f(e, 6);
+    let a: i64 = nbl_f(e, ak);
+    let out: i64 = __mind_alloc(n * 8 + 8);
+    let mut same: i64 = 1;
+    let mut i: i64 = 0;
+    while i < n {
+        let c: i64 = __mind_load_i64(a + i * 8);
+        let r: i64 = nbh_value(cx, c);
+        __mind_store_i64(out + i * 8, r);
+        if r != c {
+            same = 0;
+        }
+        i = i + 1;
+    }
+    if same == 1 {
+        return e;
+    }
+    nbl_with(e, ak, out)
+}
+
+// A statement, or a form of an expression with statements or one value inside. A
+// loop inside this one was done before; an element, a field, a literal of a record
+// or an array and an address stay as they are written.
+pub fn nbh_stmt(cx: i64, s: i64, k: i64) -> i64 {
+    if k == 6 {
+        return nbh_let(cx, nbh_put(s, 5, nbh_value(cx, nbl_f(s, 5))));
+    }
+    if k == 21 {
+        return nbh_put(s, 5, nbh_value(cx, nbl_f(s, 5)));
+    }
+    if k == 8 {
+        return nbh_put(s, 3, nbh_value(cx, nbl_f(s, 3)));
+    }
+    if k == 15 {
+        return nbh_put(s, 3, nbh_value(cx, nbl_f(s, 3)));
+    }
+    if k == 10 {
+        let mark: i64 = nbh_g(cx, 11);
+        let b: i64 = nbh_list(cx, s, 3);
+        let _m: i64 = nbh_s(cx, 11, mark);
+        return b;
+    }
+    if k == 16 {
+        let c: i64 = nbh_put(s, 3, nbh_value(cx, nbl_f(s, 3)));
+        let t: i64 = nbh_put(c, 4, nbh_x(cx, nbl_f(s, 4)));
+        return nbh_put(t, 5, nbh_x(cx, nbl_f(s, 5)));
+    }
+    s
+}
+
+// `let X = V;` in the loop, V a fixed name: from here to the end of the block X is
+// a second name of V, when X has this one binding and is never written.
+pub fn nbh_let(cx: i64, s: i64) -> i64 {
+    let v: i64 = nbl_f(s, 5);
+    let n: i64 = nbh_g(cx, 11);
+    if n >= nbh_cap() {
+        return s;
+    }
+    if v == 0 {
+        return s;
+    }
+    // A name that nb_opt_licm.mind made has no type word; it has the type of its X.
+    let known: i64 = (nbl_f(v, 7) == 64) + nbl_hidden(nbh_g(cx, 0), v) > 0;
+    if (nbl_f(v, 0) == 2) * known * nbh_type_wide(nbh_g(cx, 0), nbl_f(s, 4)) == 0 {
+        return s;
+    }
+    if nbh_fixed(cx, v) * nbh_once(cx, nbl_f(nbl_f(s, 3), 1), nbl_f(nbl_f(s, 3), 2)) == 0 {
+        return s;
+    }
+    let a: i64 = nbh_alias(cx, v, n - 1);
+    __mind_store_i64(nbh_g(cx, 10) + n * 16, nbl_f(s, 3));
+    __mind_store_i64(nbh_g(cx, 10) + n * 16 + 8, if a == 0 { v } else { a });
+    let _n: i64 = nbh_s(cx, 11, n + 1);
+    s
+}
+
+pub fn nbh_once(cx: i64, lo: i64, hi: i64) -> i64 {
+    let buf: i64 = nbh_g(cx, 0);
+    if lo == nbh_g(cx, 1) {
+        return 1;
+    }
+    if nbh_is_param(buf, nbh_g(cx, 5), nbh_g(cx, 6), 0, lo, hi) == 1 {
+        return 0;
+    }
+    if nbh_times(buf, nbh_g(cx, 4), 9, lo, hi) != 0 {
+        return 0;
+    }
+    nbh_times(buf, nbh_g(cx, 4), 2, lo, hi) == 1
+}

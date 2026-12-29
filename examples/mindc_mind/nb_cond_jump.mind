@@ -23,6 +23,8 @@ import std.string;
 import nb_ast;
 import nb_emit_core;
 import nb_imm;
+import nb_opt_lsra;
+import nb_opt_regs;
 import nb_paren;
 import nbt_jump_table;
 
@@ -77,6 +79,18 @@ pub fn nbcj_answer_int(code: String, lcell: i64, setcc: i64, side: i64, v: i64, 
         return nbim_group_rax(code, 7, v);
     }
     nb_i32le_signed(nb_le(code, 8731464, 3), disp)
+}
+
+// The same for the right operand `id`: cmp rax,reg when the plan gives it a register.
+pub fn nbcj_answer_val(plan: i64, id: i64, code: String, lcell: i64, setcc: i64, side: i64, v: i64) -> String {
+    if side == 0 {
+        let rc: i64 = nbr_use(plan, id, code);
+        if rc >= 0 {
+            __mind_store_i64(lcell + 160, nbcj_opposite(setcc));
+            return nbr_rax_reg(code, rc, 59);
+        }
+    }
+    nbcj_answer_int(code, lcell, setcc, side, v, nb_slot_disp(id))
 }
 
 // ucomisd xmm0,[rbp+disp] = 66 0F 2E 85 <disp32>. With a NaN it sets ZF, PF and CF, so the

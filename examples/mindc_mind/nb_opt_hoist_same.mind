@@ -1,0 +1,247 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Rule 4 of the check of the hoist (nb_opt_hoist_check.mind): the tree before the
+// pass and the tree after it are the same program when each hidden name is read as
+// the value of its `let`. Also the verdict. PART RULE: intrinsics and parts only.
+
+import nb_opt_licm_scan;
+import nb_opt_licm_check;
+import nb_opt_hoist_check;
+
+// Two nodes of one kind: the same place, operator and type.
+pub fn nbhs_head(o: i64, n: i64) -> i64 {
+    let a: i64 = (nblc_f(o, 0) == nblc_f(n, 0)) * (nblc_f(o, 1) == nblc_f(n, 1));
+    a * (nblc_f(o, 2) == nblc_f(n, 2)) * (nblc_f(o, 7) == nblc_f(n, 7))
+}
+
+// 1 iff the words of o and n outside of `kids` (bit k for word k, 3 to 6) are equal.
+pub fn nbhs_rest(o: i64, n: i64, kids: i64, k: i64) -> i64 {
+    if k > 6 {
+        return 1;
+    }
+    if ((kids >> k) & 1) == 0 {
+        if nblc_f(o, k) != nblc_f(n, k) {
+            return 0;
+        }
+    }
+    nbhs_rest(o, n, kids, k + 1)
+}
+
+// 1 iff the old tree o and the new tree n are the same program. w is the loop of the
+// moved value that n is a part of, 0 outside of one.
+pub fn nbhs_same(cx: i64, o: i64, n: i64, w: i64) -> i64 {
+    if o == n {
+        return 1;
+    }
+    if (o == 0) + (n == 0) > 0 {
+        return 0;
+    }
+    let k: i64 = nblc_f(o, 0);
+    if k == 2 {
+        return (nblc_f(o, 7) == nblc_f(n, 7)) * nbhs_name(cx, o, n, w, 64);
+    }
+    let no: i64 = nbhc_no(cx, n);
+    if no >= 0 {
+        if no >= nbhc_g(cx, 5) {
+            return 0;
+        }
+        if nblc_f(o, 7) != nblc_f(n, 7) {
+            return 0;
+        }
+        let s: i64 = __mind_load_i64(nbhc_g(cx, 3) + no * 8);
+        return nbhs_same(cx, o, nblc_f(s, 5), __mind_load_i64(nbhc_g(cx, 4) + no * 8));
+    }
+    if nbhs_head(o, n) == 0 {
+        return 0;
+    }
+    if k == 10 {
+        return nbhs_rest(o, n, 72, 3) * nbhs_stmts(cx, nblc_f(o, 3), nblc_f(o, 6), 0, nblc_f(n, 3), nblc_f(n, 6), 0, w);
+    }
+    if k == 4 {
+        return nbhs_rest(o, n, 16, 3) * nbhs_args(cx, nblc_f(o, 4), nblc_f(n, 4), nblc_f(o, 6), w);
+    }
+    let kids: i64 = nbhs_kids(k);
+    if kids == 0 {
+        return 0;
+    }
+    if nbhs_rest(o, n, kids, 3) == 0 {
+        return 0;
+    }
+    nbhs_kid(cx, o, n, w, kids, 3) * nbhs_kid(cx, o, n, w, kids, 4) * nbhs_kid(cx, o, n, w, kids, 5)
+}
+
+// The words of a kind that hold a value or statements the pass may rewrite.
+pub fn nbhs_kids(k: i64) -> i64 {
+    if (k == 3) + (k == 20) == 1 {
+        return 24;
+    }
+    if (k == 6) + (k == 21) == 1 {
+        return 32;
+    }
+    if (k == 8) + (k == 12) + (k == 14) + (k == 15) + (k == 25) == 1 {
+        return 8;
+    }
+    if k == 16 {
+        return 56;
+    }
+    0
+}
+
+pub fn nbhs_kid(cx: i64, o: i64, n: i64, w: i64, kids: i64, k: i64) -> i64 {
+    if ((kids >> k) & 1) == 0 {
+        return 1;
+    }
+    nbhs_same(cx, nblc_f(o, k), nblc_f(n, k), w)
+}
+
+pub fn nbhs_args(cx: i64, a: i64, b: i64, n: i64, w: i64) -> i64 {
+    let mut ok: i64 = 1;
+    let mut i: i64 = 0;
+    while i < n {
+        ok = ok * nbhs_same(cx, __mind_load_i64(a + i * 8), __mind_load_i64(b + i * 8), w);
+        i = i + 1;
+    }
+    ok
+}
+
+// The statements a[i..n) and b[j..m), without the hidden lets of the table in b.
+pub fn nbhs_stmts(cx: i64, a: i64, n: i64, i: i64, b: i64, m: i64, j: i64, w: i64) -> i64 {
+    if j >= m {
+        return i >= n;
+    }
+    let s: i64 = __mind_load_i64(b + j * 8);
+    let no: i64 = nbhc_let_no(cx, s);
+    if no >= 0 {
+        if no >= nbhc_g(cx, 5) {
+            return 0;
+        }
+        if __mind_load_i64(nbhc_g(cx, 3) + no * 8) != s {
+            return 0;
+        }
+        return nbhs_stmts(cx, a, n, i, b, m, j + 1, w);
+    }
+    if i >= n {
+        return 0;
+    }
+    if nbhs_same(cx, __mind_load_i64(a + i * 8), s, w) == 0 {
+        return 0;
+    }
+    nbhs_stmts(cx, a, n, i + 1, b, m, j + 1, w)
+}
+
+// 1 iff the name o stands for the name n in the loop w: the same text, or `let o = V;`
+// is the one binding of o, it is in w, nothing writes o, and V stands for n.
+pub fn nbhs_name(cx: i64, o: i64, n: i64, w: i64, left: i64) -> i64 {
+    if nblc_f(n, 0) != 2 {
+        return 0;
+    }
+    let buf: i64 = nbhc_g(cx, 0);
+    let lo: i64 = nblc_f(o, 1);
+    let hi: i64 = nblc_f(o, 2);
+    if nblc_hits(buf, n, lo, hi) == 1 {
+        return 1;
+    }
+    if (w == 0) + (left == 0) > 0 {
+        return 0;
+    }
+    let root: i64 = nbhc_g(cx, 2);
+    if nblc_scan(buf, root, 1, lo, hi) + nblc_scan(buf, root, 3, lo, hi) != 0 {
+        return 0;
+    }
+    if (nblc_scan(buf, root, 2, lo, hi) == 1) * (nblc_scan(buf, w, 2, lo, hi) == 1) == 0 {
+        return 0;
+    }
+    let s: i64 = nbhs_binder(buf, w, lo, hi);
+    if s == 0 {
+        return 0;
+    }
+    let v: i64 = nblc_f(s, 5);
+    if (nblc_f(v, 0) == 2) * nbhs_wide(buf, nblc_f(s, 4)) == 0 {
+        return 0;
+    }
+    nbhs_name(cx, v, n, w, left - 1)
+}
+
+// The `let` of the name [lo, hi) below node, or 0. The caller counted one.
+pub fn nbhs_binder(buf: i64, node: i64, lo: i64, hi: i64) -> i64 {
+    if node == 0 {
+        return 0;
+    }
+    let k: i64 = nblc_f(node, 0);
+    if k == 6 {
+        if nblc_hits(buf, nblc_f(node, 3), lo, hi) == 1 {
+            return node;
+        }
+    }
+    if k == 10 {
+        return nbhs_binder_in(buf, nblc_f(node, 3), nblc_f(node, 6), lo, hi);
+    }
+    if k == 4 {
+        return nbhs_binder_in(buf, nblc_f(node, 4), nblc_f(node, 6), lo, hi);
+    }
+    let kids: i64 = nbhs_kids(k);
+    let mut r: i64 = 0;
+    let mut i: i64 = 3;
+    while i < 6 {
+        let c: i64 = if ((kids >> i) & 1) == 1 {
+            nblc_f(node, i)
+        } else {
+            0
+        };
+        r = r | nbhs_binder(buf, c, lo, hi);
+        i = i + 1;
+    }
+    r
+}
+
+pub fn nbhs_binder_in(buf: i64, a: i64, n: i64, lo: i64, hi: i64) -> i64 {
+    let mut r: i64 = 0;
+    let mut i: i64 = 0;
+    while i < n {
+        r = r | nbhs_binder(buf, __mind_load_i64(a + i * 8), lo, hi);
+        i = i + 1;
+    }
+    r
+}
+
+// 1 iff the type t cuts no bit of an i64 or f64: absent, or one of the two words.
+pub fn nbhs_wide(buf: i64, t: i64) -> i64 {
+    if t == 0 {
+        return 1;
+    }
+    let lo: i64 = nblc_f(t, 1);
+    if nblc_f(t, 2) - lo != 3 {
+        return 0;
+    }
+    let first: i64 = nblc_byte(buf, lo);
+    let rest: i64 = (nblc_byte(buf, lo + 1) == 54) * (nblc_byte(buf, lo + 2) == 52);
+    ((first == 105) + (first == 102)) * rest
+}
+
+// `new` when rules 1 to 4 hold, else the refusal.
+pub fn nbhc_verdict(buf: i64, base: i64, old: i64, new: i64) -> i64 {
+    let cx: i64 = nblc_zeroed();
+    __mind_store_i64(cx, buf);
+    __mind_store_i64(cx + 8, base);
+    __mind_store_i64(cx + 16, new);
+    let n: i64 = nbhc_count(cx, new);
+    let tab: i64 = __mind_alloc(n * 16 + 16);
+    let mut i: i64 = 0;
+    while i < n * 2 {
+        __mind_store_i64(tab + i * 8, 0);
+        i = i + 1;
+    }
+    __mind_store_i64(cx + 24, tab);
+    __mind_store_i64(cx + 32, tab + n * 8);
+    __mind_store_i64(cx + 40, n);
+    if nbhc_fill(cx, new) == 1 {
+        if nbhc_lets_ok(cx, 0) == 1 {
+            if nbhs_same(cx, old, new, 0) == 1 {
+                return new;
+            }
+        }
+    }
+    nblc_refuse(old, 8316300680162996335, 8534165646105456244, 683621, 19)
+}
