@@ -158,8 +158,8 @@ mod tests {
         let parts = super::super::std_parts::of(&set, &[], &[]).expect("std");
         assert!(parts.is_empty(), "the program imports nothing");
         let source = vec![text.as_bytes().to_vec()];
-        let _ = places(&source);
-        let (sources, refusal) = of(source, &[("a.mind".to_string(), 0)], true);
+        let places = Places::of(&source, &StdAsserts::of(&[], 0), &[]);
+        let (sources, refusal) = of(source, &[("a.mind".to_string(), 0)], true, &places);
         assert_eq!(refusal, None);
         let region = String::from_utf8(compose_user_region(&sources)).unwrap();
         let module = one_parse::take(&region).expect("the text parses");
@@ -174,7 +174,7 @@ mod tests {
         let same = "fn f(n: i64) -> bool { assert(n > 1); return n > 2; }\n\
                     fn main() -> i64 { return 0; }";
         let routed = "fn f(n: i64) -> i64 { let b: bool = n; assert(b); return __mind_alloc(n); }";
-        for (text, kept, alone) in [(same, 1, 9), (routed, 4, 11)] {
+        for (text, kept, alone) in [(same, 1, 8), (routed, 4, 10)] {
             let (many, sources, module) = steps(text);
             assert_eq!(many, alone, "the control, without a kept tree: {text}");
             let open = one_parse::Kept::open();
