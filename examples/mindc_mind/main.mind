@@ -112,6 +112,7 @@ import nb_parse_block;
 import nb_parse_for_step;
 import nb_enum_ctor;
 import nb_f64_bits;
+import nb_f64_narrow;
 import nb_type_tag;
 import nb_parse_attr;
 import nb_parse_top;
@@ -29953,12 +29954,10 @@ pub fn nb_expr(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
             let _o: i64 = nb_origin_set(__mind_load_i64(lcell + 8), cid + 4, ast_cast_is_ptr(buf, node));
             return NbState { code: ci2, next_id: cid + 5, last_id: cid + 4, ncalls: cs1.ncalls };
         }
-        // NARROWING cast of a FLOAT source (`f as i8/i16/i32`): the movsx path below
-        // would sign-extend raw IEEE-754 bits — a silent miscompile. POISON (0-byte
-        // refusal, systemic fail-closed gate) until a convert+wrap tier exists.
+        // A FLOAT source goes to the nearest number of the type, NaN to 0 (nb_f64_narrow.mind).
         if cop_dt == nb_dtype_float() {
-            __mind_store_i64(lcell + 80, 1);
-            return NbState { code: cs1.code, next_id: cid + 1, last_id: cid, ncalls: cs1.ncalls };
+            let cfn: String = nbfn_rax(nb_fp_movsd_load_xmm0(cs1.code, nb_slot_disp(cop)), cw, ast_cast_is_unsigned(buf, node));
+            return NbState { code: nb_store_rax(cfn, nb_slot_disp(cid)), next_id: cid + 1, last_id: cid, ncalls: cs1.ncalls };
         }
         let cl: String = nb_load_rax(cs1.code, nb_slot_disp(cop));
         if ast_cast_is_unsigned(buf, node) == 1 {

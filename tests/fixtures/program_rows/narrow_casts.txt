@@ -1,0 +1,29 @@
+# A cast of an f64 to an integer of 8, 16 or 32 bits takes the fraction away. A value outside of the
+# type gives the nearest number of the type, and NaN gives 0. The verbs are those of
+# tests/common/name_rows.rs: `both` means that our own back end has to build the program.
+
+=== u8_edges | both 0 0 3 255 255 255 0 0 255 0
+fn b(x: f64) -> i64 { let k = (x as u8) as i64; print(k); return k; }
+fn main() -> i64 { let z: f64 = 0.0; b(-0.9); b(-3.0); b(3.99); b(255.0); b(255.5); b(1.0e30); b(-1.0e30); b(z / z); b(1.0 / z); b(z - 1.0 / z); return 0; }
+
+=== i8_edges | both 0 -3 3 127 127 127 -128 -128 0 127 -128
+fn b(x: f64) -> i64 { let k = (x as i8) as i64; print(k); return k; }
+fn main() -> i64 { let z: f64 = 0.0; b(-0.9); b(-3.9); b(3.99); b(127.0); b(127.5); b(1.0e30); b(-128.5); b(-1.0e30); b(z / z); b(1.0 / z); b(z - 1.0 / z); return 0; }
+
+=== i16_and_u16 | both 32767 -32768 0 65535 0 0
+fn main() -> i64 { let x: f64 = 70000.25; let z: f64 = 0.0; print((x as i16) as i64, ((z - x) as i16) as i64, ((z / z) as i16) as i64, (x as u16) as i64, ((z - x) as u16) as i64, ((z / z) as u16) as i64); return 0; }
+
+=== i32_and_u32 | both 2147483647 -2147483648 4294967295 0 70000 70000
+fn main() -> i64 { let x: f64 = 1.0e10; let y: f64 = 70000.25; let z: f64 = 0.0; print((x as i32) as i64, ((z - x) as i32) as i64, (x as u32) as i64, ((z - x) as u32) as i64, (y as i32) as i64, (y as u32) as i64); return 0; }
+
+=== bound_to_a_name | both 84 255 7
+fn main() -> i64 { let g: f64 = 0.33; let k: u8 = (g * 255.0) as u8; let mut m = (g * 1000.0) as u8; print(k as i64, m as i64); if g < 1.0 { m = 7.5 as u8; } print(m as i64); return 0; }
+
+=== bytes_of_a_colour | both 25 127 255
+fn main() -> i64 { let p: i64 = __mind_alloc(8); let c: f64 = 0.1; let mut i: i64 = 0; while i < 3 { let v: f64 = c * ((i * 4 + 1) as f64); __mind_store_i8(p + i, ((if i == 2 { v * 2.0 } else { v }) * 255.0) as u8 as i64); i = i + 1; } print(__mind_load_i8(p), __mind_load_i8(p + 1), __mind_load_i8(p + 2)); return 0; }
+
+=== u64_stays_on_one_side | prints 3
+fn main() -> i64 { let x: f64 = 3.9; print((x as u64) as i64); return 0; }
+
+=== no_sum_with_an_i64 | prints 13
+fn main() -> i64 { let x: f64 = 3.9; let n: i64 = 10; let k: i64 = (x as u8) + n; print(k); return 0; }
