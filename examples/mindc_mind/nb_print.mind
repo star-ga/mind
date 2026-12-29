@@ -6,10 +6,11 @@
 // (runtime-support/mind_intrinsics.c, lowered by src/eval/lower.rs Node::Print):
 // - a text writes its bytes, no newline (print_bytes ->
 //   __mind_write: no write when the length is 0);
-// - an integer or bool argument writes its signed decimal in one write(2)
-//   (printI64), then "\n" in a second write(2) (printNewline).
-// Every write is a raw unbuffered write(1, ..). The result is ignored, as in
-// the runtime: a closed stdout drops the bytes and the program goes on.
+// - an integer or bool argument writes its signed decimal and "\n", here in one write(2).
+// Every write is a raw unbuffered write(1, ..). Where it takes a part of the bytes (a pipe whose
+// reader is slow, a stop of the process), or a signal cuts it, the rest is written again, as in
+// the runtime (mind_write_all). Any other error ends the text: a closed stdout drops the bytes
+// and the program goes on.
 // The arguments are evaluated, from left to right, before the first write (nb_call_args),
 // as on the MLIR route (src/eval/print_call.rs).
 
@@ -33,19 +34,54 @@ pub fn nbp_b4(code: String, a: i64, b: i64, c: i64, d: i64) -> String {
     nb_push(c3, d)
 }
 
-// write(1, rsi, rdx): mov edi,1 = BF 01 00 00 00 ; mov eax,1 = B8 01 00 00 00 ;
-// syscall = 0F 05. The kernel result in rax is not read.
+// All of the rdx > 0 bytes at rsi to stdout. The kernel keeps rsi, rdx and rdi.
+//    mov edi,1            BF 01 00 00 00
+// W: mov eax,edi          89 F8            syscall          0F 05
+//    test rax,rax         48 85 C0         jg A             7F 29
+//    cmp eax,-4 (EINTR)   83 F8 FC         je W             74 F2
+//    cmp eax,-11 (EAGAIN) 83 F8 F5         jne E            75 27
+//    A pipe that does not block and is full: wait with poll({1, POLLOUT}, 1, -1).
+//    push rsi             56               push rdx         52
+//    push rdi             57               mov byte [rsp+4],4  C6 44 24 04 04
+//    mov rdi,rsp          48 89 E7         mov esi,1        BE 01 00 00 00
+//    or edx,-1            83 CA FF         mov eax,7        B8 07 00 00 00
+//    syscall              0F 05            pop rdi          5F
+//    pop rdx              5A               pop rsi          5E
+//    jmp W                EB CE
+// A: add rsi,rax          48 01 C6         sub rdx,rax      48 29 C2
+//    jg W                 7F C6
+// E:
 pub fn nbp_write1(code: String) -> String {
     let c1: String = nbp_b4(code, 191, 1, 0, 0);
-    let c2: String = nbp_b4(c1, 0, 184, 1, 0);
-    nbp_b4(c2, 0, 0, 15, 5)
+    let c2: String = nbp_b4(c1, 0, 137, 248, 15);
+    let c3: String = nbp_b4(c2, 5, 72, 133, 192);
+    let c4: String = nbp_b4(c3, 127, 41, 131, 248);
+    let c5: String = nbp_b4(c4, 252, 116, 242, 131);
+    let c6: String = nbp_b4(c5, 248, 245, 117, 39);
+    let c7: String = nbp_wait(c6);
+    let c8: String = nbp_b4(c7, 72, 1, 198, 72);
+    nbp_b4(c8, 41, 194, 127, 198)
 }
 
-// rax = i64 value -> its signed decimal (printI64). A 32-byte stack buffer is
-// filled from its end. The magnitude divides UNSIGNED, so the negation of
+// The wait of nbp_write1: 31 bytes.
+pub fn nbp_wait(code: String) -> String {
+    let c1: String = nbp_b4(code, 86, 82, 87, 198);
+    let c2: String = nbp_b4(c1, 68, 36, 4, 4);
+    let c3: String = nbp_b4(c2, 72, 137, 231, 190);
+    let c4: String = nbp_b4(c3, 1, 0, 0, 0);
+    let c5: String = nbp_b4(c4, 131, 202, 255, 184);
+    let c6: String = nbp_b4(c5, 7, 0, 0, 0);
+    let c7: String = nbp_b4(c6, 15, 5, 95, 90);
+    let c8: String = nb_push(c7, 94);
+    nb_push(nb_push(c8, 235), 206)
+}
+
+// rax = i64 value -> its signed decimal and "\n" (printI64, printNewline). A 32-byte stack
+// buffer is filled from its end. The magnitude divides UNSIGNED, so the negation of
 // i64::MIN (itself) reads as 2^63. Uses rdi rsi rdx r8 r9 (caller-saved; the
 // call node already ends their live ranges) and keeps rbx r12 rbp.
-//   sub rsp,32           48 83 EC 20      lea rsi,[rsp+32]  48 8D 74 24 20
+//   sub rsp,32           48 83 EC 20      lea rsi,[rsp+31]  48 8D 74 24 1F
+//   mov byte [rsi],10    C6 06 0A
 //   mov r8,rax           49 89 C0         test rax,rax      48 85 C0
 //   jns +3               79 03            neg rax           48 F7 D8
 //   mov r9d,10           41 B9 0A 00 00 00
@@ -55,48 +91,37 @@ pub fn nbp_write1(code: String) -> String {
 //   jnz L                75 EE
 //   test r8,r8           4D 85 C0         jns +6            79 06
 //   dec rsi              48 FF CE         mov byte [rsi],'-' C6 06 2D
-//   lea rdx,[rsp+32]     48 8D 54 24 20   sub rdx,rsi       48 29 F2   nop 90
+//   lea rdx,[rsp+32]     48 8D 54 24 20   sub rdx,rsi       48 29 F2
 //   write(1, rsi, rdx)                    add rsp,32        48 83 C4 20
 pub fn nbp_dec(code: String) -> String {
     let c1: String = nbp_b4(code, 72, 131, 236, 32);
     let c2: String = nbp_b4(c1, 72, 141, 116, 36);
-    let c3: String = nbp_b4(c2, 32, 73, 137, 192);
-    let c4: String = nbp_b4(c3, 72, 133, 192, 121);
-    let c5: String = nbp_b4(c4, 3, 72, 247, 216);
-    let c6: String = nbp_b4(c5, 65, 185, 10, 0);
-    let c7: String = nbp_b4(c6, 0, 0, 49, 210);
-    let c8: String = nbp_b4(c7, 73, 247, 241, 128);
-    let c9: String = nbp_b4(c8, 194, 48, 72, 255);
-    let c10: String = nbp_b4(c9, 206, 136, 22, 72);
-    let c11: String = nbp_b4(c10, 133, 192, 117, 238);
-    let c12: String = nbp_b4(c11, 77, 133, 192, 121);
-    let c13: String = nbp_b4(c12, 6, 72, 255, 206);
-    let c14: String = nbp_b4(c13, 198, 6, 45, 72);
-    let c15: String = nbp_b4(c14, 141, 84, 36, 32);
-    let c16: String = nbp_b4(c15, 72, 41, 242, 144);
-    let c17: String = nbp_write1(c16);
-    nbp_b4(c17, 72, 131, 196, 32)
-}
-
-// "\n" in its own write (printNewline):
-//   sub rsp,8 48 83 EC 08 ; mov byte [rsp],10 C6 04 24 0A ; mov rsi,rsp 48 89 E6 ;
-//   mov edx,1 BA 01 00 00 00 ; write(1, rsi, rdx) ; add rsp,8 48 83 C4 08.
-pub fn nbp_newline(code: String) -> String {
-    let c1: String = nbp_b4(code, 72, 131, 236, 8);
-    let c2: String = nbp_b4(c1, 198, 4, 36, 10);
-    let c3: String = nbp_b4(c2, 72, 137, 230, 186);
-    let c4: String = nbp_b4(c3, 1, 0, 0, 0);
-    let c5: String = nbp_write1(c4);
-    nbp_b4(c5, 72, 131, 196, 8)
+    let c3: String = nbp_b4(c2, 31, 198, 6, 10);
+    let c4: String = nbp_b4(c3, 73, 137, 192, 72);
+    let c5: String = nbp_b4(c4, 133, 192, 121, 3);
+    let c6: String = nbp_b4(c5, 72, 247, 216, 65);
+    let c7: String = nbp_b4(c6, 185, 10, 0, 0);
+    let c8: String = nbp_b4(c7, 0, 49, 210, 73);
+    let c9: String = nbp_b4(c8, 247, 241, 128, 194);
+    let c10: String = nbp_b4(c9, 48, 72, 255, 206);
+    let c11: String = nbp_b4(c10, 136, 22, 72, 133);
+    let c12: String = nbp_b4(c11, 192, 117, 238, 77);
+    let c13: String = nbp_b4(c12, 133, 192, 121, 6);
+    let c14: String = nbp_b4(c13, 72, 255, 206, 198);
+    let c15: String = nbp_b4(c14, 6, 45, 72, 141);
+    let c16: String = nbp_b4(c15, 84, 36, 32, 72);
+    let c17: String = nb_push(nb_push(c16, 41), 242);
+    let c18: String = nbp_write1(c17);
+    nbp_b4(c18, 72, 131, 196, 32)
 }
 
 // rax = String handle {addr, len, cap} -> its bytes (print_bytes):
 //   mov rsi,[rax] 48 8B 30 ; mov rdx,[rax+8] 48 8B 50 08 ; test rdx,rdx 48 85 D2 ;
-//   jle +12 7E 0C (no write for an empty string, as __mind_write) ; write(1, rsi, rdx).
+//   jle +63 7E 3F (no write for an empty string, as __mind_write) ; write(1, rsi, rdx).
 pub fn nbp_str(code: String) -> String {
     let c1: String = nbp_b4(code, 72, 139, 48, 72);
     let c2: String = nbp_b4(c1, 139, 80, 8, 72);
-    let c3: String = nbp_b4(c2, 133, 210, 126, 12);
+    let c3: String = nbp_b4(c2, 133, 210, 126, 63);
     nbp_write1(c3)
 }
 
@@ -134,8 +159,7 @@ pub fn nbp_args(code: String, args_addr: i64, args_len: i64, texts: i64, ids: i6
     if nbp_is_text(args_addr, texts, i) == 1 {
         return nbp_args(nbp_str(c1), args_addr, args_len, texts, ids, plan, i + 1);
     }
-    let c2: String = nbp_dec(c1);
-    nbp_args(nbp_newline(c2), args_addr, args_len, texts, ids, plan, i + 1)
+    nbp_args(nbp_dec(c1), args_addr, args_len, texts, ids, plan, i + 1)
 }
 
 // The print call node (main.mind nb_expr, call arm), with its row of texts. The arguments are already
