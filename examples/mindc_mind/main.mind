@@ -45,6 +45,7 @@ import nb_exit;
 import nb_opt_level;
 import nb_opt_licm;
 import nb_loop_fill;
+import nb_loop_keep;
 import nb_opt_licm_facts;
 import nb_prim_desc;
 import nb_narrow_rebind;
@@ -38179,9 +38180,9 @@ pub fn nb_lower_fn_routed_ctx(buf: i64, node: i64, is_entry: i64, calls: i64, nc
     if nb_fc_begin(ctx, node) == 0 {
         return nb_poison_state(ncalls0);
     }
-    // A body with the loop fill rule in it (nb_loop_fill.mind) has home slots. When it cannot be
-    // lowered there, the function is lowered as written.
-    let filled: i64 = nbfl_fn_node(buf, node, uses_argv, ordered, n_fns);
+    // A body with a table of values in it (nb_loop_fill.mind, nb_loop_keep.mind) has home slots.
+    // When it cannot be lowered there, the function is lowered as written.
+    let filled: i64 = nbkp_fn_node(buf, node, uses_argv, ordered, n_fns);
     if filled != node {
         let fs: NbState = nb_lower_fn_home_ctx(buf, filled, is_entry, calls, ncalls0, srt, frt, uses_argv, ordered, n_fns, rod, ctx);
         if nbfl_keeps(filled, fs.next_id) == 1 {
