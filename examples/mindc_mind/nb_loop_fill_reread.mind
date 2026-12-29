@@ -77,7 +77,7 @@ pub fn nbfz_loop(tx: i64, front: i64, w: i64, bytes: i64) -> i64 {
     if nblc_f(run, 6) != 2 {
         return 0;
     }
-    let vx: i64 = __mind_alloc(80);
+    let vx: i64 = __mind_alloc(88);
     let ctr: i64 = nblc_f(nblc_f(w, 3), 3);
     __mind_store_i64(vx, nbfv_at(tx, 0));
     __mind_store_i64(vx + 8, buf);
@@ -89,6 +89,7 @@ pub fn nbfz_loop(tx: i64, front: i64, w: i64, bytes: i64) -> i64 {
     __mind_store_i64(vx + 56, 0);
     __mind_store_i64(vx + 64, 0);
     __mind_store_i64(vx + 72, 0);
+    __mind_store_i64(vx + 80, nbfv_at(tx, 2));
     if nbfc_fixed(buf, w, ctr, nblc_f(front, 3)) * nbfc_fixed(buf, w, ctr, nblc_f(go, 3)) == 0 {
         return 0;
     }
@@ -162,11 +163,13 @@ pub fn nbfz_stmt(tx: i64, s: i64, bytes: i64) -> i64 {
     1 - nbfw_hidden(buf, s)
 }
 
-// rw when it keeps the meaning of the function, else what nbfc_answer gives for a violation.
-pub fn nbfz_verdict(buf: i64, body: i64, rw: i64, loops: i64) -> i64 {
-    let tx: i64 = __mind_alloc(16);
+// rw when it keeps the meaning of the function, else what nbfc_answer gives for a violation. who = the record of
+// nb_loop_ahead_types_check.mind.
+pub fn nbfz_verdict(buf: i64, body: i64, rw: i64, loops: i64, who: i64) -> i64 {
+    let tx: i64 = __mind_alloc(24);
     __mind_store_i64(tx, nbfn_text());
     __mind_store_i64(tx + 8, buf);
+    __mind_store_i64(tx + 16, who);
     let t: i64 = nbfc_stmt(rw, 0);
     if nbfc_sets(buf, t, 6) != 0 {
         return nbfc_answer(body, rw, 0, loops);

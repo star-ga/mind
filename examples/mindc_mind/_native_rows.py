@@ -308,7 +308,8 @@ def check_frame_block(wd) -> int:
 # The rules for loops: testdata/<folder>/*.mind -> the least count of programs. A program yes_* has another image without the
 # rule of its folder, each other one the same, and refused_* has none. A first line `// args: ..` names the runs. The programs of
 # LOOP_OTHER only have to give equal output: numbers in an address, an assert in a callee, and a table that pays in a test build only.
-LOOP_FOLDERS = {"native_row_test": 53, "native_loop_fill": 42, "native_loop_keep": 48}
+LOOP_FOLDERS = {"native_row_test": 53, "native_loop_fill": 42, "native_loop_keep": 48, "native_loop_ahead": 63}
+_TABLE_ROWS = bytes.fromhex("f20f2cc0f20f58c1418b0483")  # the block of nb_table_bytes.mind that reads the table: in yes_blocks_* and nowhere else
 LOOP_OTHER = ("yes_offset_", "yes_one_base", "call_assert", "no_light")
 
 
@@ -331,7 +332,7 @@ def loop_right(st, off, wd: pathlib.Path, f: pathlib.Path) -> bool:
             return False
         seen.append([(e.returncode, e.stdout) for e in runs])
         p.unlink()
-    return seen[0] == seen[1] and (f.name.startswith(LOOP_OTHER) or (images[1] != images[2]) == f.name.startswith("yes_"))
+    return seen[0] == seen[1] and (_TABLE_ROWS in images[1]) == f.name.startswith("yes_blocks_") and (f.name.startswith(LOOP_OTHER) or (images[1] != images[2]) == f.name.startswith("yes_"))
 
 
 def check_loops(wd) -> int:
