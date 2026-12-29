@@ -137,7 +137,8 @@ pub fn nbl_walk_list(acc: i64, sa: i64, n: i64, stride: i64, off: i64) -> i64 {
 // Every node kind a function body holds (main.mind's ast_* tags); a call's
 // args, a block's statements and array elements are 8-byte node arrays, a
 // struct literal's fields are (name lo, name hi, value) triples. A field,
-// method or cast keeps spans, not nodes, in its other words.
+// method or cast keeps spans, not nodes, in its other words. A method call
+// with arguments holds only their count: what they assign is unknown.
 pub fn nbl_walk(acc: i64, node: i64) -> i64 {
     if node == 0 {
         return 0;

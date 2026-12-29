@@ -161,6 +161,7 @@ import nb_list_tok;
 import nb_list_rec;
 import nb_opt_regs;
 import nb_opt_lsra;
+import nb_opt_call_index;
 import nb_opt_inline_rw;
 import nb_opt_note;
 import nb_opt_home;

@@ -10,7 +10,7 @@
 // thing that can be seen from outside, or that can stop, is an EVENT in a list: a raw
 // load or store, a `/` or `%`, a call, a condition, the start, middle and end of an
 // `if` and of a loop, break, continue, a return, an assignment of a name of the
-// caller, and each form that the check does not open (then the node itself). The
+// caller, and each other form (the node itself with the words of its children). The
 // rewritten body runs first and writes the list. The declared body runs against the
 // list: at a call it asks for a call event of this very call, and where the list has
 // none it runs the body of the callee with the words of the arguments, computed from
@@ -31,11 +31,28 @@ import nb_opt_licm_check;
 import nb_opt_inline;
 import nb_opt_inline_check;
 import nb_opt_call_index;
+import nb_opt_call_kids;
 import nb_opt_call_list;
 
 // ---- values ----
+// A form that nbiv_val does not know: its children run in their order, so an assignment in
+// one of them gives its name a new word; then the form is one event of this very node with
+// the words of its children. A kind with no row in the table of the children is refused.
 pub fn nbiv_opaque(ck: i64, e: i64) -> i64 {
-    nbiv_event(ck, 1, e)
+    if nbik_is_step(nbl_f(e, 0)) == 1 {
+        return nbiv_stmt(ck, e);
+    }
+    let n: i64 = nbik_count(e);
+    if n < 0 {
+        return nbiv_bad(ck);
+    }
+    let mut w: i64 = e;
+    let mut i: i64 = 0;
+    while i < n {
+        w = nbiv_mix(w, nbiv_val(ck, nbik_kid(e, i)));
+        i = i + 1;
+    }
+    nbiv_event(ck, 1, w)
 }
 pub fn nbiv_val(ck: i64, e: i64) -> i64 {
     if e == 0 {
@@ -204,7 +221,7 @@ pub fn nbiv_arm(ck: i64, b: i64) -> i64 {
         return 0;
     }
     if nbl_f(b, 0) != 10 {
-        return nbiv_opaque(ck, b);
+        return nbiv_val(ck, b);
     }
     let held: i64 = nbiv_g(ck, 4);
     let v: i64 = nbiv_list(ck, nbl_f(b, 3), nbl_f(b, 6), 0, 0);
@@ -271,14 +288,13 @@ pub fn nbiv_assign(ck: i64, s: i64) -> i64 {
     nbiv_event(ck, 8, nbiv_mix(nbiv_text(ck, leaf), v)) * 0
 }
 pub fn nbiv_loop(ck: i64, s: i64) -> i64 {
-    let facts: i64 = nbl_facts(s);
     let at: i64 = nbiv_event(ck, 12, 0);
-    let _n: i64 = nbiv_loop_names(ck, facts, at, nbiv_g(ck, 5));
+    let _n: i64 = nbiv_loop_names(ck, s, at);
     let c: i64 = nbiv_val(ck, nbl_f(s, 3));
     let _c: i64 = nbiv_event(ck, 13, c);
     let _b: i64 = nbiv_arm(ck, nbl_f(s, 4));
     let end: i64 = nbiv_event(ck, 14, 0);
-    nbiv_loop_names(ck, facts, end, nbiv_g(ck, 5))
+    nbiv_loop_names(ck, s, end)
 }
 
 // ---- the way of a callee ----
