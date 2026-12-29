@@ -117,6 +117,9 @@ pub fn nbcv_as_written(cv: i64, w: i64) -> i64 {
     if nbcv_range(cv, w) == 0 {
         return nbcv_no(cv, 301);
     }
+    if nbcv_plain_names(cv, w) == 0 {
+        return nbcv_no(cv, 307);
+    }
     let body: i64 = nbcv_s(cv, 6, nblc_f(w, 4));
     let _x: i64 = nbcv_s(cv, 4, nblc_f(nblc_f(w, 3), 3)) + nbcv_s(cv, 5, nblc_f(nblc_f(w, 3), 4));
     if nbcv_all_fixed(cv, nbcv_g(cv, 5)) == 0 {

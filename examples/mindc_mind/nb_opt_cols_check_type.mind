@@ -12,10 +12,11 @@ import nb_loop_fill_ranges;
 import nb_opt_call_val;
 import nb_opt_cols_check_tree;
 import nb_opt_licm_scan;
+import nb_walk;
 
 // ---- types: 1 i64, 2 f64, 0 not known, 3 another one; a bare number is 4 (whole) or 5 (f64) ----
 pub fn nbcv_type(cv: i64, e: i64) -> i64 {
-    let _w: i64 = nbcv_s(cv, 28, 3000);
+    let _w: i64 = nbcv_s(cv, 28, 20000);
     let t: i64 = nbcv_ty(cv, e);
     if t > 3 {
         return t - 3;
@@ -160,6 +161,16 @@ pub fn nbcv_ty_name(cv: i64, leaf: i64) -> i64 {
         }
         i = i + 1;
     }
+    // The counter of a range `for` has the type of the end of its loop.
+    let loops: i64 = nbcv_g(cv, 18);
+    i = 0;
+    while i < nbfn_len(loops) {
+        let w: i64 = nbfn_at(loops, i);
+        if nbcv_name_is(cv, nblc_f(w, 5), leaf) == 1 {
+            t = nbcv_ty_bind(t, nbcv_ty(cv, nblc_f(nblc_f(w, 3), 4)));
+        }
+        i = i + 1;
+    }
     let f: i64 = nbcv_g(cv, 20);
     i = 0;
     while i < nblc_f(f, 6) / 2 {
@@ -183,4 +194,39 @@ pub fn nbcv_ty_bind(t: i64, one0: i64) -> i64 {
     }
     let q2: i64 = t == 0 || t == one;
     if q2 == 1 { one } else { 3 }
+}
+
+// ---- all names of the pair ----
+// 1 iff each name that stands below e, bound or read, is an i64 or an f64. A callee is no such name.
+pub fn nbcv_plain_names(cv: i64, e: i64) -> i64 {
+    if e == 0 {
+        return 1;
+    }
+    let k: i64 = nblc_f(e, 0);
+    if k == 2 {
+        let t: i64 = nbcv_type(cv, e);
+        return nbfp_same_word((t - 1) * (t - 2), 0);
+    }
+    let row: i64 = nw_row(k);
+    let q1: i64 = row < 0 || row >= 32;
+    if q1 == 1 {
+        return 0;
+    }
+    if k == 6 {
+        // Its word 4 is the written type.
+        return nbcv_plain_names(cv, nblc_f(e, 3)) * nbcv_plain_names(cv, nblc_f(e, 5));
+    }
+    let mut ok: i64 = 1;
+    if k != 4 {
+        ok = nbcv_plain_names(cv, nblc_f(e, 3) * (row & 1));
+        ok = ok * nbcv_plain_names(cv, nblc_f(e, 4) * ((row >> 1) & 1)) * nbcv_plain_names(cv, nblc_f(e, 5) * ((row >> 2) & 1));
+    }
+    let a: i64 = nblc_f(e, 3 + (row >> 4));
+    let n: i64 = if (row & 24) != 0 { nblc_f(e, 6) } else { 0 };
+    let mut i: i64 = 0;
+    while i < n {
+        ok = ok * nbcv_plain_names(cv, __mind_load_i64(a + i * 8));
+        i = i + 1;
+    }
+    ok
 }

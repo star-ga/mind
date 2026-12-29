@@ -16,7 +16,7 @@ import nb_walk;
 //   2 outer while as written   3 the new one   4 its counter x   5 its end   6 its body as written
 //   7 the number of the inner while in 6   8 that while   9 its counter y   10 its end   11 its body
 //   12 the position p   13 the step s   14 the number of `p = p + s` in 11   15 entries of a table
-//   16 regions   17 parts of the test of a column   19 the `let`s of the function   20 the function
+//   16 regions   17 parts of the test of a column   18 its loops   19 the `let`s of the function   20 the function
 //   21 the first no   22 the `let`s of the rows   23 whole `let`s of the head and the rows, for sums
 //   24 address of the first cell   25 bytes of a row   26 first byte of the arena   27 its end
 //   28 steps that a search may still make   29 functions   30 their count   31 first byte of the
@@ -33,6 +33,7 @@ pub fn nbcv_new(buf: i64, node: i64, fns: i64, n_fns: i64, user_lo: i64, first: 
     __mind_store_i64(cv + 8, buf);
     __mind_store_i64(cv + 19 * 8, nbfn_list(2000));
     __mind_store_i64(cv + 16 * 8, nbfn_list(200));
+    __mind_store_i64(cv + 18 * 8, nbfn_list(500));
     __mind_store_i64(cv + 36 * 8, nbfn_list(400));
     __mind_store_i64(cv + 38 * 8, nbfn_list(60));
     __mind_store_i64(cv + 20 * 8, node);

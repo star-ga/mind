@@ -129,7 +129,7 @@ pub fn nbcv_read(cv: i64, old: i64, new: i64) -> i64 {
         }
         i = i + 1;
     }
-    if nbfc_is(a, 10) * nbfc_is(b, 10) * nbcv_each(a, 6, nbcv_g(cv, 19)) == 0 {
+    if nbfc_is(a, 10) * nbfc_is(b, 10) * nbcv_each(a, 6, nbcv_g(cv, 19)) * nbcv_each(a, 20, nbcv_g(cv, 18)) == 0 {
         return nbcv_no(cv, 404);
     }
     if nbcv_free(cv, a) == 0 {
