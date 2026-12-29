@@ -75,7 +75,8 @@ pub fn nblc_list(buf: i64, sa: i64, n: i64, stride: i64, off: i64, mode: i64, lo
 }
 
 // How often name [lo, hi) occurs under node in role `mode`: 1 assignment
-// target, 2 let binder, 3 address-of operand, 4 any name position.
+// target, 2 let binder, 3 address-of operand, 4 any name position; 5 counts the address-of
+// nodes of all names, and 0 there says 0 in role 3 for each name.
 pub fn nblc_scan(buf: i64, node: i64, mode: i64, lo: i64, hi: i64) -> i64 {
     if node == 0 {
         return 0;
@@ -93,6 +94,12 @@ pub fn nblc_scan(buf: i64, node: i64, mode: i64, lo: i64, hi: i64) -> i64 {
     let c0: i64 = nblc_f(node, 3);
     let c1: i64 = nblc_f(node, 4);
     let c2: i64 = nblc_f(node, 5);
+    if k == 3 {
+        return nblc_scan(buf, c0, mode, lo, hi) + nblc_scan(buf, c1, mode, lo, hi);
+    }
+    if k == 4 {
+        return nblc_scan(buf, c0, mode, lo, hi) + nblc_list(buf, c1, nblc_f(node, 6), 8, 0, mode, lo, hi);
+    }
     if k == 6 {
         let own: i64 = if mode == 2 {
             nblc_hits(buf, c0, lo, hi)
@@ -113,15 +120,12 @@ pub fn nblc_scan(buf: i64, node: i64, mode: i64, lo: i64, hi: i64) -> i64 {
         let own: i64 = if mode == 3 {
             nblc_hits(buf, c0, lo, hi)
         } else {
-            0
+            mode == 5
         };
         return own + nblc_scan(buf, c0, mode, lo, hi);
     }
     if k == 10 {
         return nblc_list(buf, c0, nblc_f(node, 6), 8, 0, mode, lo, hi);
-    }
-    if k == 4 {
-        return nblc_scan(buf, c0, mode, lo, hi) + nblc_list(buf, c1, nblc_f(node, 6), 8, 0, mode, lo, hi);
     }
     if k == 27 {
         return nblc_list(buf, c1, nblc_f(node, 6), 8, 0, mode, lo, hi);
@@ -152,9 +156,6 @@ pub fn nblc_scan(buf: i64, node: i64, mode: i64, lo: i64, hi: i64) -> i64 {
     }
     if k == 31 {
         return nblc_scan(buf, c0, mode, lo, hi);
-    }
-    if k == 3 {
-        return nblc_scan(buf, c0, mode, lo, hi) + nblc_scan(buf, c1, mode, lo, hi);
     }
     if k == 28 {
         return nblc_scan(buf, c0, mode, lo, hi) + nblc_scan(buf, c1, mode, lo, hi);
