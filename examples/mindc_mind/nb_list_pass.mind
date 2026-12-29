@@ -134,6 +134,7 @@ pub fn nbgl_pass(toks: Vec, src: i64, items: i64, n: i64) -> i64 {
     __mind_store_i64(w + 80, ast_span_hi(__mind_load_i64(tab + (own - 1) * 8)));
     __mind_store_i64(w + 64, nbgr_table(toks, src, __mind_load_i64(w + 80)));
     let _t: i64 = nbgr_check_types(w, toks, __mind_load_i64(w + 80));
+    let _s: i64 = nbsm_check_types(w, toks, __mind_load_i64(w + 80));
     let mut i: i64 = own;
     while i < m {
         let _f: i64 = nbgl_walk_fn(w, __mind_load_i64(tab + i * 8));
