@@ -48,7 +48,7 @@ and `||` as repeated early exits. Planted lines (each refused form red, each
 accepted form green) are checked on every run.
 
 WORDS.md lists each kind, cell word and flag that parts share, with its owner; the same run compares it with the
-sources and plants six faults (word_problems).
+sources and plants seven faults (word_problems).
 """
 from __future__ import annotations
 
@@ -465,6 +465,8 @@ def word_problems(texts: dict, table: str) -> list[str]:
             if f in CELL_PARTS or re.search(rf"\((?:lcell|clcell0?) \+ {n}\b", code):
                 seen["cell", int(n)] |= {f} if how == "store" else set()
         for how, n in HOME_USE.findall(code):
+            seen["home", int(n)] |= set()
+        for how, n in HOME_USE.findall(re.sub(r"^pub fn hm_new_ctx\(.*?^\}", "", code, flags=re.M | re.S)):  # it clears each word
             seen["home", int(n)] |= {f} if how == "store" else set()
         high = len(re.findall(r"\b(?:flags|uses_argv) (?:/ 64|>> 6)\b", code))
         if high != HIGH_FLAGS.get(f, 0):
@@ -473,7 +475,7 @@ def word_problems(texts: dict, table: str) -> list[str]:
         owner = own.get((space, n))
         if owner is None:
             out.append(f"{space} {n} has no row, used by {', '.join(sorted(parts)) or 'a reader'}")
-        elif owner != "any part" and not parts <= set(owner.split(", ")) | {"main.mind"}:
+        elif owner != "any part" and not parts <= set(owner.split(", ")):
             out.append(f"{space} {n} belongs to {owner}, but {', '.join(sorted(parts))} gives it")
     # A bank kind is made from the name (70 to 83, 94 to 99), so no `return` shows it.
     made = {"nb_x86_ymm_bank.mind", "nb_x86_ymm_epi.mind", "nb_group_sum_acc.mind, nb_group_sum_bank.mind"}
@@ -504,6 +506,7 @@ def words_rc() -> int:
         ("a word of another part", with_("nb_assert.mind", "(lcell + 184,", "(lcell + 168,"), table, "cell 168 belongs to nb_frame_array.mind"),
         ("a word past the cell", with_("nb_assert.mind", "(lcell + 184,", "(lcell + 192,"), table, "cell 192 has no row"),
         ("two rows for one word", texts, table + "| cell | 168 | nb_new.mind | x |\n", "cell 168 has two rows"),
+        ("a HOME word of another part", with_("main.mind", "(hc + 96, held)", "(hc + 88, held)"), table, "home 88 belongs to nb_opt_home_image2.mind"),
         ("a second reader of the high bits", with_("nb_loop_keep.mind", "nbo_user_lo(flags)", "flags / 64"), table, "nb_loop_keep.mind reads the bits 6 and up"),
     ]
     bad = 0

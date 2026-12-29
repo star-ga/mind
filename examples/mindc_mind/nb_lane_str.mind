@@ -36,6 +36,7 @@ import nb_paren;
 import nb_lane_scan;
 import nb_lastdef;
 import nb_const_list;
+import nb_sum_type;
 
 // The key of a String NAME in context c: byte c of the two packed words
 // (contexts 0 to 7, then 8 to 15): 39 17 39 17 21 37 18 17 | 19 17 20 17 23 24 34 17.
@@ -350,10 +351,10 @@ pub fn nbls_is_strval(w: i64, node: i64, env: i64) -> i64 {
     nbls_ident_is_str(w, u, env)
 }
 
-// 1 iff node is a call of a kept fn with a String result.
+// 1 iff node is a call of a kept fn with a String result, or the record of a text in a std body.
 pub fn nbls_call_is_str(w: i64, node: i64) -> i64 {
     if ast_kind(node) != ast_call() {
-        return 0;
+        return nbsm_std_text(__mind_load_i64(w), node, __mind_load_i64(w + 96));
     }
     let f: i64 = nbls_find(w, 56, ast_span_lo(ast_child0(node)), ast_span_hi(ast_child0(node)));
     if f == 0 {

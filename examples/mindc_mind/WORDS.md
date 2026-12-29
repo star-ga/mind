@@ -42,7 +42,7 @@ number with two rows, a use without a row and a row without a use are red. A new
 | cell | 104 | main.mind | literal bytes |
 | cell | 112 | main.mind | room for names |
 | cell | 120 | main.mind | emission context |
-| cell | 128 | nb_branch_memo.mind | memo of the branches |
+| cell | 128 | nb_branch_memo.mind, main.mind | memo of the branches; the count gives its own to the emitter |
 | cell | 136 | main.mind | allocator class (nb_alloc_select.mind) |
 | cell | 144 | main.mind | 1 at a user site of an allocation |
 | cell | 152 | nb_cond_jump.mind | the condition that a jump asks for |

@@ -12,7 +12,7 @@ use super::types::{
     Callees, Check, Functions, LaneProfileRejection, Signature, Ty, call_type, equal, narrow,
     reject, unify, value,
 };
-use super::{alloc_size, arrays, lists, names};
+use super::{alloc_size, arrays, lists, names, sums};
 use crate::ast::{self, Literal, Node, TypeAnn};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -97,10 +97,11 @@ impl Source<'_> {
         match node {
             Node::Lit(Literal::Int(_) | Literal::Str(_), _) => Ok(Ty::I64),
             Node::Lit(Literal::Float(_), _) => Ok(Ty::F64),
-            Node::Lit(Literal::Ident(name), _) => env
-                .get(name)
-                .copied()
-                .ok_or_else(|| arrays::not_scalar(name, env)),
+            Node::Lit(Literal::Ident(name), _) => match env.get(name) {
+                Some(&ty) => Ok(ty),
+                None => sums::built(name, &[], self.callees.records)
+                    .unwrap_or_else(|| Err(arrays::not_scalar(name, env))),
+            },
             Node::Paren(inner, _) => self.node(inner, env),
             Node::Assert { cond, .. } => equal(self.node(cond, env)?, Ty::I64).map(|()| Ty::Unit),
             Node::Binary {
@@ -152,7 +153,7 @@ impl Source<'_> {
                     let same = narrow(ann).filter(|small| *small == ty);
                     let annotated = same.map_or_else(|| names::scalar_named(ann, records), Ok)?;
                     equal(ty, annotated)?;
-                    if matches!(annotated, Ty::Bool | Ty::List) {
+                    if matches!(annotated, Ty::Bool | Ty::List | Ty::Sum(_)) {
                         ty = annotated;
                     }
                 }
@@ -194,6 +195,18 @@ impl Source<'_> {
                 let types: Check<Vec<_>> = args.iter().map(|a| self.node(a, env)).collect();
                 lists::method(method, &types?)
             }
+            Node::MethodCall {
+                receiver,
+                method,
+                args,
+                ..
+            } if self.callees.records.sums && crate::eval::sum_methods::is_sum_method(method) => {
+                let Ty::Sum(of) = self.node(receiver, env)? else {
+                    return reject(names::source(node));
+                };
+                let types: Check<Vec<_>> = args.iter().map(|a| self.node(a, env)).collect();
+                sums::method(of, method, &types?)
+            }
             Node::Assign { name, value, .. } => {
                 let old = *env.get(name).ok_or_else(|| arrays::not_scalar(name, env))?;
                 let ty = self.taken(value, old == Ty::List, env)?;
@@ -217,6 +230,9 @@ impl Source<'_> {
                     .enumerate()
                     .map(|(i, a)| self.taken(a, is_list(i), env))
                     .collect::<Check<Vec<_>>>()?;
+                if let Some(sum) = sums::built(callee, &types, self.callees.records) {
+                    return sum;
+                }
                 let result = call_type(callee, &types, self.callees)?;
                 // The ordinary signature first, so wrong types/arity keep their diagnostics. A size
                 // not proven positive refuses in the user image; the seed blob is not re-proved.
@@ -345,8 +361,11 @@ impl Source<'_> {
                 self.node(receiver, env)?;
                 Ok(self.callees.records.field(field))
             }
-            // The values run as written, and the record is its address.
-            Node::StructLit { name, fields, .. } if self.callees.records.has(name) => {
+            // The values run as written, and the record is its address. Only a std body builds a text
+            // from its three words.
+            Node::StructLit { name, fields, .. }
+                if self.callees.records.has(name) || !self.prove_alloc_size && name == "String" =>
+            {
                 for field in fields {
                     let ty = self.taken(&field.value, true, env)?;
                     equal(ty, self.callees.records.field(&field.name))?;

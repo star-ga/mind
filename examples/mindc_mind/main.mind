@@ -167,6 +167,7 @@ import nb_opt_home;
 import nb_opt_home_ops;
 import nb_opt_home_ops2;
 import nb_opt_home_image2;
+import nb_sum_type;
 
 // ===========================================================================
 // SECTIONS 1 AND 2 — LEXER AND PARSER: the part files nb_lex_*.mind and
@@ -30084,10 +30085,10 @@ pub fn nb_expr(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
         }
         // mov rax,[lhs] ; OP rax,[rhs] ; mov [dst],rax. A comparison op routes through
         // cmp+setcc+movzx (-> 0/1); Add/Sub/Mul through the in-place arith form.
-        // W2-trap unsigned fence: a `/` or `%` inside a fn that can hold a u64
-        // value poisons the module (fail-closed) instead of emitting signed idiv.
+        // W2-trap unsigned fence: a `/` or `%` that is not known to be signed, in a fn that can
+        // hold a u64 value, is refused (lane.binop.non_scalar), never a signed idiv.
         if nb_div_unsigned_fenced(vw_sign_open(node, op), lcell, nb_div_site_pos(node)) == 1 {
-            __mind_store_i64(lcell + 80, 1)
+            __mind_store_i64(lcell + 80, 1 + nb_lane_reason_put(nb_lane_pack(18, nb_div_site_pos(node))))
         }
         if nb_div_unsafe(op, node, buf, lets, lcell) == 1 {
             __mind_store_i64(lcell + 80, 1)
@@ -40593,14 +40594,15 @@ pub fn selftest_native_elf_stage(src_addr: i64, src_len: i64, user_lo: i64) -> E
     let words: i64 = nbst_trim(src, user_lo, lexed);
     let _tr: i64 = nb_arena_reclaim(tmark);
     let tokens: Vec = Vec { addr: vec_addr(lexed), len: words, cap: vec_cap(lexed) };
-    if nbgl_used(tokens, src, user_lo) == 0 {
+    let sums: i64 = nbsm_used(tokens, src);
+    if nbgl_used(tokens, src, user_lo) + sums == 0 {
         return nb_stage_image(tokens, src, src_len, user_lo, src_addr, src_len);
     }
-    // A type `array<T>` (nb_list_tok.mind): a new source with the list text, noted as the one that came in.
-    let own: i64 = nbgl_splice(tokens, src, src_len, user_lo);
+    // A type `array<T>` (nb_list_tok.mind) or `Option<T>`: a new source with the texts, noted as the one that came in.
+    let own: i64 = nbgl_splice(tokens, src, src_len, user_lo, sums);
     let wide: Vec = Vec { addr: __mind_load_i64(own + 24), len: __mind_load_i64(own + 32), cap: __mind_load_i64(own + 40) };
     let es: EmitState = nb_stage_image(wide, __mind_load_i64(own), __mind_load_i64(own + 8), __mind_load_i64(own + 16), src_addr, src_len);
-    let _pl: i64 = nbgl_place(nb_xcell(5), user_lo);
+    let _pl: i64 = nbgl_place(nb_xcell(5), user_lo, nbsm_by(sums));
     es
 }
 

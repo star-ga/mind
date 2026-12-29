@@ -29,6 +29,8 @@ import nb_list_rec;
 import nb_list_type;
 import nb_parse_node;
 import nb_parse_result;
+import nb_sum_type;
+import nb_sum_walk;
 
 // ===== Expressions =====
 
@@ -114,6 +116,9 @@ pub fn nbgl_method_call(w: i64, node: i64) -> i64 {
         return ast_span_lo(recv);
     }
     let t: i64 = nbgl_value(w, recv, 0 - 1);
+    if nbsm_is(src, t) == 1 {
+        return nbsm_method(w, node, t);
+    }
     if nbgr_is_list(src, t) == 0 {
         return 0;
     }
@@ -151,6 +156,9 @@ pub fn nbgl_plain_call(w: i64, node: i64, want: i64) -> i64 {
     }
     if nbgl_is_own(w, f) == 1 {
         return nbgl_own_call(w, node, args, n, want);
+    }
+    if nbgl_is_sum(w, f) == 1 {
+        return nbsm_again(w, node, want);
     }
     let mut i: i64 = 0;
     while i < n {
@@ -266,7 +274,7 @@ pub fn nbgl_visit(w: i64, node: i64, want: i64) -> i64 {
         return nbgl_record(w, node);
     }
     if k == ast_enum_ctor() {
-        return nbgl_value(w, ast_child1(node), 0) * 0;
+        return nbsm_ctor(w, node, want);
     }
     nbgl_statement(w, node, k)
 }
