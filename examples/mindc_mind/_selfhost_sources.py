@@ -81,7 +81,8 @@ COMPILER_COMPONENTS: tuple[str, ...] = tuple("examples/mindc_mind/" + name for n
     "nb_opt_pack_same.mind",
     "nb_opt_moves_regs.mind",
     "nb_opt_moves.mind",
-    "nb_opt_slots_live.mind"))
+    "nb_opt_slots_live.mind",
+    "nb_value_gap.mind"))
 # The row rule (nb_opt_rows.mind): its parts, for a driver row that names them in `parts`.
 ROW_RULE_PARTS: tuple[str, ...] = tuple("examples/mindc_mind/nb_opt_rows%s.mind" % name for name in (
     "_env", "_form", "_walk", "_seek", "_test", "_cond", "", "_run", "_trial", "_check", "_verdict", "_make", "_emit"))

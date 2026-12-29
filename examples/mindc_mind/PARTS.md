@@ -557,6 +557,12 @@ frame goes below the single slots as one piece (`nb_opt_frame_blocks.mind`); the
 it has (`nbfb_note`), and a block that it does not name keeps all slots. The check is
 `testdata/compiler_parts/slots_check_driver.mind` (family `parts`).
 
+## The value of an `if` that something reads
+
+`nb_value_gap.mind` finds the place where an `if` gives no value: no `else`, or a branch that ends
+in a statement without a value. `nb_if_read` in `main.mind` asks it at each read (a `let`, an
+assignment, a `return`, an expression) and refuses with `lane.type.mismatch` at that place.
+
 ## The lexer and the parser
 
 Their parts, with `nb_lex_scan.mind`, and the trim of the std text are in
