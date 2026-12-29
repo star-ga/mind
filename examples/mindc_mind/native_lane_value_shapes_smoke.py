@@ -212,7 +212,7 @@ NATIVE_ONLY_CASES = ast.literal_eval((HERE / "testdata/native_libc_rows/ROWS.txt
     {"id": "row_rule_decisions", "family": "rows", "compiler_driver": True, "expect_exit": 0, "parts": ROW_RULE_PARTS, "show_stdout": True,
      "fixture": "testdata/native_rows/decisions_driver.mind", "args": [str(HERE / "testdata/native_rows/ROWS.tsv")]},
     {"id": "row_rule_kernels", "family": "rows", "fixture": "testdata/native_rows/kernels_driver.mind",
-     "encoder_table": "testdata/native_rows/KERNELS.tsv", "parts": ["nb_emit_core.mind", "nb_opt_rows_emit.mind"]},
+     "encoder_table": "testdata/native_rows/KERNELS.tsv", "parts": ["nb_emit_core.mind", *SEAM_PARTS, "nb_opt_rows_emit.mind"]},
     *[{"id": f"row_{t[0]}_{tag}", "family": "rows", "direct_feed": True, "pending_seed": True, "expect_exit": int(t[3]), "fixture": pre + t[4],
        "objdump_required" if pre and t[1] == "0" else "objdump_forbidden" if not pre else "note": [f"movzbl -0x{t[2]}(%rdx),%eax"]}
       for t in (ln.split("\t") for ln in (HERE / "testdata/native_rows/ROWS.tsv").read_text().splitlines() if ln[0] != "#")
