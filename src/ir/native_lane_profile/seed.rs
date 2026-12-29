@@ -46,6 +46,8 @@ pub struct LaneSeed<'a> {
     print: bool,
     /// The selected compiler carries the `nbowns01` mark (`with_own_names`).
     own_names: bool,
+    /// The std modules that the project supplies itself: an import of one names no module here.
+    supplied: &'a [&'a str],
 }
 
 impl<'a> LaneSeed<'a> {
@@ -57,7 +59,25 @@ impl<'a> LaneSeed<'a> {
             binds_externs: false,
             print: false,
             own_names: false,
+            supplied: &[],
         }
+    }
+
+    /// `supplied`: the std modules that the project has a file for.
+    pub fn with_supplied(mut self, supplied: &'a [&'a str]) -> Self {
+        self.supplied = supplied;
+        self
+    }
+
+    /// The std modules that `source` imports from here.
+    pub(crate) fn imported<'s>(&self, source: &'s ast::Module) -> BTreeSet<&'s str> {
+        let mut imported = imported_std_modules(source);
+        imported.retain(|m| !self.supplied.contains(m));
+        imported
+    }
+
+    pub fn supplied(&self) -> &'a [&'a str] {
+        self.supplied
     }
 
     /// `marked` is the selected compiler's `nbsext01` mark: it binds the seed
@@ -221,7 +241,7 @@ fn reach<'s>(source: &ast::Module, seed: &'s LaneSeed) -> Check<Reached<'s>> {
             user.insert(def.name.as_str(), &**def);
         }
     }
-    let imported = imported_std_modules(source);
+    let imported = seed.imported(source);
     let mut wanted = BTreeSet::new();
     calls(&source.items, &mut wanted);
     wanted.retain(|n| intrinsic_arity(n).is_none());

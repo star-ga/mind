@@ -325,10 +325,15 @@ fn run_native_backend_bridge_profile(paths: &[String], out_path: &str, profile: 
     });
     // A module outside of the seed joins only the build that imports it (`std_parts`).
     let in_seed = std_modules.len();
-    let parts = std_parts::of(&source_set.ordered(), &std_modules);
+    let parts = std_parts::of(&source_set, &std_modules);
     let parts = parts.unwrap_or_else(|e| refuse_native(&e));
-    std_modules.extend(parts.iter().map(|part| part.module));
-    std_sources.extend(parts.iter().map(|part| part.source.clone()));
+    for part in parts.iter().filter(|part| !part.own) {
+        std_modules.push(part.module);
+        std_sources.push(part.source.clone());
+    }
+    let own = parts.iter().filter(|part| part.own);
+    let supplied: Vec<&str> = own.map(|part| part.module).collect();
+    let compiler_scopes = || seed::compiler_scopes_nested_bindings(layout.is_some());
     std_parts::shared_name(&std_modules, &std_sources, in_seed)
         .unwrap_or_else(|e| refuse_native(&e));
     let std_blob = crate::build::native_image::compose_std_blob(&std_sources);
@@ -425,7 +430,8 @@ fn run_native_backend_bridge_profile(paths: &[String], out_path: &str, profile: 
     let seed = crate::ir::native_lane_profile::LaneSeed::new(&std_modules, &std_sources)
         .binding_seed_externs(seed::compiler_binds_seed_externs(layout.is_some()))
         .with_print(print)
-        .with_own_names(seed::compiler_keeps_own_names(layout.is_some()));
+        .with_own_names(seed::compiler_keeps_own_names(layout.is_some()))
+        .with_supplied(&supplied);
     let (merged_ast, omit_seed) = match admit_merged_program(
         &paths[0],
         &fence_source,
@@ -465,8 +471,6 @@ fn run_native_backend_bridge_profile(paths: &[String], out_path: &str, profile: 
     let origins = shadow::origins(&source_set, &paths[0], &user_sources);
     // A compiler carrying the scoped-nested-bindings mark gives each nested
     // `let` its own storage; the proven shadow shapes are then admitted.
-    let bounded = layout.is_some();
-    let compiler_scopes = || seed::compiler_scopes_nested_bindings(bounded);
     if let Err(msg) =
         admission::refuse_shadowing(&merged_ast, &fence_text, &origins, &compiler_scopes)
     {
@@ -566,7 +570,7 @@ fn run_native_backend_bridge_profile(paths: &[String], out_path: &str, profile: 
     }
     if !parts.is_empty() && !omit_seed {
         let text = std_parts::evidence(&parts, &source_set.ordered().join(&b'\n'));
-        eprint!("native: std modules behind the seed, by the hash of their source:\n{text}");
+        eprint!("native: std modules of this build, by the hash of their source:\n{text}");
         elf_bytes = std_parts::with_note(elf_bytes, &text)
             .unwrap_or_else(|| refuse_native("the image has no note (native.trace_note_absent)"));
     }
@@ -657,7 +661,8 @@ fn admit_merged_program(
     // Specific guards own their pinned kinds: a whole-array binop, for one. The lane fence follows.
     let lowering =
         admission::lane_guards_before_fence(path, &ast, text, merged, std_sources, &refused)?;
-    crate::build::native_scope::refuse_non_seed_std_imports(&ast, text, path, std_modules)?;
+    let known = [std_modules, seed.supplied()].concat();
+    crate::build::native_scope::refuse_non_seed_std_imports(&ast, text, path, &known)?;
     admission::refuse_lists(&ast, seed::compiler_lowers_lists(bounded)).map_err(lane_error)?;
     // enforced-by: RI-D1-PROFILE
     crate::ir::native_lane_profile::profile_lane_admits_source_seeded(&ast, seed, extern_fixed)

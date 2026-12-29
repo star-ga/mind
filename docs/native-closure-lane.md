@@ -117,13 +117,16 @@ without such an import keeps its image.
 
 - The text is the bundled one, as in the MLIR build, or the file in `MINDC_STD_DIR`. The pin
   `SEED_BLOB_SHA256` covers the seed alone.
+- A project that has a file `src/std/<m>.mind` supplies `std.<m>` itself, as in the MLIR build: an
+  import of it means that file, and no shipped text of that name is taken.
 - The compiler has one table of names for std. A module that declares a name of the seed, of
   another such module or of the compiler is refused with both
   (`scope.std_name_declared_twice`). `std.posix` is the one shipped module with such names: its
   `open`, `close` and others are C functions in the seed.
 - The artifact has one more note, `MIND.std` of type 1, in its `PT_NOTE` segment. Its text has a
   line `program <sha256>` for the program's own source, and a line `std.<m> <sha256>` for each
-  module, with ` bundled <sha256>` behind it when the build took another text than the bundled one.
+  module, with ` bundled <sha256>` behind it when the build took another text than the bundled one,
+  a file of the project too.
   `mindc inspect` prints these lines.
 - A refusal inside of a module names the file, the function and the line of that module.
 

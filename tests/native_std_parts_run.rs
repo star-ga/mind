@@ -215,7 +215,7 @@ fn a_function_that_nothing_calls_costs_no_byte() {
     assert_eq!((without.run().0, with.run().0), (Some(42), Some(42)));
     assert_eq!(code(&without.image()), code(&with.image()));
     assert!(sources(&without).is_empty());
-    assert!(!without.stderr().contains("behind the seed"));
+    assert!(!without.stderr().contains("std modules of this build"));
 }
 
 #[test]
@@ -365,4 +365,39 @@ fn a_module_of_the_build_keeps_its_class() {
     let own = "fn dns_clock_gettime(a: i64, b: i64) -> i64 { return a - 1; }\n";
     let (taken, text) = evidence(&format!("{own}{main}"));
     assert!(taken, "{text}");
+}
+
+#[test]
+fn a_module_of_the_project_wins_over_the_shipped_one() {
+    let manifest =
+        "[package]\nname = \"own\"\nversion = \"0.1.0\"\n\n[build]\nentry = \"src/main.mind\"\n";
+    let own = "pub fn sin(x: f64) -> f64 {\n    return 7.0;\n}\n";
+    let main =
+        "import std.detmath;\nfn main() -> i64 { let x: f64 = 0.5; return sin(x) as i64; }\n";
+    let files = [
+        ("src/main.mind", main),
+        ("src/std/detmath.mind", own),
+        ("Mind.toml", manifest),
+    ];
+    let built = build(&files, "native", &std_dir());
+    assert_eq!(built.run().0, Some(7), "{}", built.stderr());
+    assert_eq!(build(&files, "mlir", &std_dir()).run().0, Some(7));
+    let shipped = std::fs::read(std_dir().join("detmath.mind")).unwrap();
+    let line = format!(
+        "std.detmath {} bundled {}",
+        sha256(own.as_bytes()),
+        sha256(&shipped)
+    );
+    assert_eq!(sources(&built)[1..], [line]);
+    // A module of the seed is no other case.
+    let own = "pub fn sha256(a: i64, n: i64, out: i64) -> i64 {\n    return a + n + out;\n}\n";
+    let main = "import std.sha256;\nfn main() -> i64 { return sha256(1, 2, 3); }\n";
+    let files = [
+        ("src/main.mind", main),
+        ("src/std/sha256.mind", own),
+        ("Mind.toml", manifest),
+    ];
+    let built = build(&files, "native", &std_dir());
+    assert_eq!(built.run().0, Some(6), "{}", built.stderr());
+    assert_eq!(build(&files, "mlir", &std_dir()).run().0, Some(6));
 }

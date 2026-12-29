@@ -5,12 +5,21 @@
 use super::super::elf_note::tests::elf_with_notes;
 use super::super::elf_note::{mind_notes_of_elf, std_note_of_elf};
 use super::*;
+use crate::build::native_scope::NativeSource;
 
 const SEED: [&str; 2] = ["string", "vec"];
 
 fn names(programs: &[&str]) -> Vec<&'static str> {
-    let programs: Vec<&[u8]> = programs.iter().map(|p| p.as_bytes()).collect();
-    let parts = of(&programs, &SEED).expect("std texts");
+    let sources = programs.iter().enumerate().map(|(i, text)| NativeSource {
+        module_path: format!("crate.m{i}"),
+        path: PathBuf::new(),
+        source: text.as_bytes().to_vec(),
+        is_entry: i == 0,
+    });
+    let set = NativeSourceSet::Project {
+        sources: sources.collect(),
+    };
+    let parts = of(&set, &SEED).expect("std texts");
     parts.iter().map(|part| part.module).collect()
 }
 
@@ -107,6 +116,7 @@ fn the_note_has_the_program_alone_and_two_hashes_for_another_text() {
     let part = |source| StdPart {
         module: "detmath",
         source,
+        own: false,
     };
     let text = evidence(&[part(shipped.clone())], b"abc");
     // sha256 of "abc", FIPS 180-4.
