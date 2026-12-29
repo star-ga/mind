@@ -1,0 +1,60 @@
+# The name of a literal of constants is a value of its length, and an assignment copies one into it: also
+# the value of an `if` or of a block that ends in such a name. One section is one program, read by
+# tests/program_rows_run.rs.
+
+=== a_name_and_a_literal | prints 5 6 3 4
+fn show(c: bool) { let a0 = [5, 6]; let mut a = [80, 81]; a = if c { a0 } else { [3, 4] }; print(a[0], a[1]); }
+fn main() -> i64 { show(true); show(false); return 0; }
+
+=== two_names_by_a_dynamic_index | prints 5 6 7 8
+fn show(c: bool) { let a0 = [5, 6]; let b0 = [7, 8]; let mut a = [80, 81]; a = if c { a0 } else { b0 }; for i in 0..2 { print(a[i]); } }
+fn main() -> i64 { show(true); show(false); return 0; }
+
+=== a_block | prints 5 6
+fn main() -> i64 { let a0 = [5, 6]; let mut a = [80, 81]; a = { a0 }; print(a[0], a[1]); return 0; }
+
+=== a_name_of_the_block | prints 1 2
+fn main() -> i64 { let mut a = [80, 81]; a = { let y = [1, 2]; y }; print(a[0], a[1]); return 0; }
+
+=== a_constant | prints 21 22 3 4
+const K = [21, 22];
+fn show(c: bool) { let mut a = [80, 81]; a = if c { K } else { [3, 4] }; print(a[0], a[1]); }
+fn main() -> i64 { show(true); show(false); return 0; }
+
+=== the_name_itself | prints 80 81 7 8
+fn show(c: bool) { let b0 = [7, 8]; let mut a = [80, 81]; a = if c { a } else { b0 }; print(a[0], a[1]); }
+fn main() -> i64 { show(true); show(false); return 0; }
+
+=== in_a_loop | prints 7 8
+fn main() -> i64 { let a0 = [5, 6]; let b0 = [7, 8]; let mut a = [80, 81]; for i in 0..2 { a = if i == 0 { a0 } else { b0 }; } print(a[0], a[1]); return 0; }
+
+=== a_store_changes_no_other_name | prints 9 6 5 7
+fn main() -> i64 { let a0 = [5, 6]; let b0 = [7, 8]; let k = a0[1]; let mut a = [80, 81]; a = if k == 6 { a0 } else { b0 }; a[0] = 9; print(a[0], a[1], a0[0], b0[0]); return 0; }
+
+=== as_an_argument | prints 506 304
+fn whole(a: [i64; 2]) -> i64 { return a[0] * 100 + a[1]; }
+fn show(c: bool) { let a0 = [5, 6]; let mut a = [80, 81]; a = if c { a0 } else { [3, 4] }; print(whole(a)); }
+fn main() -> i64 { show(true); show(false); return 0; }
+
+=== a_loop_over_it | stops E6009 | write its type where it is made, `let mut a: array<i64> = [1, 2];`
+fn show(c: bool) { let a0 = [5, 6]; let mut a = [80, 81]; a = if c { a0 } else { [3, 4] }; let mut n = 0; for v in a { n = n * 100 + v; } print(n); }
+fn main() -> i64 { show(true); show(false); return 0; }
+
+=== a_loop_over_a_list | prints 506 304
+fn show(c: bool) { let a0 = [5, 6]; let mut a: array<i64> = [80, 81]; a = if c { a0 } else { [3, 4] }; let mut n = 0; for v in a { n = n * 100 + v; } print(n); }
+fn main() -> i64 { show(true); show(false); return 0; }
+
+=== a_loop_over_a_name | prints 506
+fn main() -> i64 { let a0 = [5, 6]; let mut a = [80, 81]; a = a0; let mut n = 0; for v in a { n = n * 100 + v; } print(n); return 0; }
+
+=== a_loop_over_two_literals | prints 102 304
+fn show(c: bool) { let mut a = [80, 81]; a = if c { [1, 2] } else { [3, 4] }; let mut n = 0; for v in a { n = n * 100 + v; } print(n); }
+fn main() -> i64 { show(true); show(false); return 0; }
+
+=== a_loop_over_a_match | stops E6009 | write its type where it is made, `let mut a: array<i64> = [1, 2];`
+fn show(k: i64) { let a0 = [5, 6]; let mut a = [80, 81]; a = match k { 1 => a0, _ => [3, 4] }; let mut n = 0; for v in a { n = n * 100 + v; } print(n); }
+fn main() -> i64 { show(1); show(2); return 0; }
+
+=== a_match | prints 5 6 7 8
+fn show(k: i64) { let a0 = [5, 6]; let b0 = [7, 8]; let mut a = [80, 81]; a = match k { 1 => a0, _ => b0 }; print(a[0], a[1]); }
+fn main() -> i64 { show(1); show(2); return 0; }

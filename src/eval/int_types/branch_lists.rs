@@ -5,10 +5,15 @@
 //! The list literals that give the value of an `if` or a `match`: a list that grows, or an array
 //! of the length that is written.
 
+use super::bound::Bound;
 use super::ty::{HOLE, Ty};
 use super::vec_element::grown;
 use super::{Engine, Typer};
 use crate::ast::{Literal, Node, TypeAnn};
+
+/// What a loop over a name stops at whose array a branch or a block gave, and the form that builds.
+const GIVEN: &str = "loop over an array that an `if`, a `match` or a block gave to a name without a \
+                     type (write its type where it is made, `let mut a: array<i64> = [1, 2];`)";
 
 impl Typer<'_> {
     /// The build of a list literal that gives the value of an `if` or a `match` beside a list:
@@ -47,6 +52,32 @@ impl Typer<'_> {
         }
         if let Some(of) = grown(place) {
             self.heap_list(value, &of);
+        }
+    }
+
+    /// Is one of the ends of the branch or the block `value` a name?
+    fn ends_in_a_name(value: &mut Node) -> bool {
+        let name = |end: &mut Node| {
+            matches!(end, Node::Lit(Literal::Ident(_), _)) || Self::ends_in_a_name(end)
+        };
+        Self::ends(value).into_iter().any(name)
+    }
+
+    /// Can `value` stay on the stack in the name `place` of a literal of numbers? No type is written
+    /// for it, and an assignment copies the literal that another name stands for.
+    pub(super) fn may_keep_array(place: Option<&Bound>, value: &mut Node) -> bool {
+        place.is_some_and(|bound| bound.literal.is_some()) && Self::ends_in_a_name(value)
+    }
+
+    /// Refuse a loop over the name of a literal that got its value from a branch or a block: the build
+    /// counts no rounds for it.
+    pub(super) fn loop_over_given(&self, collection: &Node) {
+        let Node::Lit(Literal::Ident(name), span) = collection else {
+            return;
+        };
+        let given = self.bound(name).is_some_and(|bound| bound.given);
+        if given && self.engine == Engine::Lowering {
+            self.decls.refuse(*span, GIVEN);
         }
     }
 

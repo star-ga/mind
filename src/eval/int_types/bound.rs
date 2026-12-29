@@ -43,6 +43,8 @@ pub(super) struct Bound {
     pub(super) table: Option<usize>,
     /// The length of the literal of numbers that the name stands for: no list (`fixed_copy`).
     pub(super) literal: Option<usize>,
+    /// A branch or a block gave such a name its value: the build knows no length of it (`kept_array`).
+    pub(super) given: bool,
     /// The written type of a name that holds its own list for a fixed array (`places::fixed_copy`).
     pub(super) fixed: Option<TypeAnn>,
     /// The `let` of a new or unsigned `Vec` without a written element (`vec_element`).
@@ -72,6 +74,7 @@ impl Bound {
             changes: false,
             vec: None,
             literal: None,
+            given: false,
             fixed: None,
             table: None,
             payload: false,

@@ -206,6 +206,7 @@ impl Typer<'_> {
         let from: Binding = (*span, 0);
         let want = self.variants.of(from).map(variants::list_of);
         let counted = self.counted(collection);
+        self.loop_over_given(collection);
         self.lend(collection);
         let of = self.at(collection, want.as_ref());
         self.name_collection(collection, &of);

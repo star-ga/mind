@@ -138,16 +138,22 @@ impl Typer<'_> {
         if place.as_ref().is_some_and(|bound| bound.is_fixed()) {
             self.lend(value);
         }
-        let mut ty = self.at(value, want.and_then(|bound| variants::written(&bound.ty)));
+        let keeps = Self::may_keep_array(want, value);
+        let written = want.filter(|_| !keeps);
+        let written = written.and_then(|bound| variants::written(&bound.ty));
+        let mut ty = self.at(value, written);
         let Some(target) = place else {
             return Ty::No;
         };
+        let given = keeps && self.literal_length(value) == target.literal;
+        self.mark(name, |bound| bound.given = given);
         self.give_later(&target, value, &ty, made);
         self.keep_marks(name, &target, value);
         self.payload_written(name, &target.ty, &mut ty, value);
         if let Ty::Is(place) = &target.ty {
             match &target.fixed {
                 Some(written) => self.fill_again(value, &ty, (written, place)),
+                None if given => {}
                 None => self.fill_place(value, &ty, place),
             }
             if let Some(at) = target.vec {
