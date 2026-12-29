@@ -1,0 +1,150 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The second reading of the neighbour columns, part 5: one round of the new outer loop, and the
+// state of a column that waits. The count N and its rules: nb_opt_cols_check_state.mind.
+// PART RULE: intrinsics and other parts only.
+
+import nb_loop_fill_node;
+import nb_loop_fill_pure;
+import nb_loop_fill_ranges;
+import nb_opt_cols_check_key;
+import nb_opt_cols_check_state;
+import nb_opt_cols_check_table;
+import nb_opt_cols_check_tree;
+import nb_opt_licm_scan;
+
+// Statement s stores v (dt 1 i64, 2 f64) to word N of the 16 words at START + off.
+pub fn nbcv_put(cv: i64, s: i64, off: i64, v: i64, dt: i64) -> i64 {
+    if nbfc_is(s, 4) == 0 {
+        return 0;
+    }
+    if nbfn_call_class(nbcv_g(cv, 1), s) != 24 {
+        return 0;
+    }
+    let to: i64 = nbfn_bin(1, nbcv_h(cv, 1), nbfn_bin(1, nbfn_bin(3, nbcv_h(cv, 2), nbfn_int(8)), nbfn_int(off)));
+    let e: i64 = nbfn_store(cv, 0, v, dt);
+    nbcv_one_sum(cv, nbfn_arg(s, 0), to) * nbcv_eq(cv, nbfn_arg(s, 1), nbfn_arg(e, 1))
+}
+
+// The block of a column that waits: its table, its state in place N, `waits = 1`, `N = N + 1`.
+pub fn nbcv_state(cv: i64, go: i64) -> i64 {
+    let table: i64 = nbfc_stmt(go, 0);
+    let n: i64 = nbcv_h(cv, 2);
+    let at: i64 = nbfn_bin(1, nbcv_h(cv, 1), nbfn_bin(1, nbfn_bin(3, n, nbfn_int(288)), nbfn_int(576)));
+    if nbfc_is(table, 6) == 0 {
+        return nbcv_no(cv, 330);
+    }
+    if nbcv_is_h(cv, nblc_f(table, 3), 13) * nbcv_one_sum(cv, nblc_f(table, 5), at) == 0 {
+        return nbcv_no(cv, 330);
+    }
+    if nbcv_table(cv, nbfc_stmt(go, 1)) == 0 {
+        return 0;
+    }
+    if nbcv_put(cv, nbfc_stmt(go, 2), 0, nbcv_g(cv, 12), 2) == 0 {
+        return nbcv_no(cv, 331);
+    }
+    if nbcv_put(cv, nbfc_stmt(go, 3), 128, nbcv_g(cv, 13), 2) == 0 {
+        return nbcv_no(cv, 332);
+    }
+    if nbcv_put(cv, nbfc_stmt(go, 4), 256, nbcv_g(cv, 9), 1) == 0 {
+        return nbcv_no(cv, 333);
+    }
+    if nbcv_put(cv, nbfc_stmt(go, 5), 384, nbcv_g(cv, 10), 1) == 0 {
+        return nbcv_no(cv, 334);
+    }
+    let yes: i64 = nbcv_eq(cv, nbfc_stmt(go, 6), nbfn_set(cv, 7, nbfn_int(1)));
+    if yes * nbcv_eq(cv, nbfc_stmt(go, 7), nbfn_set(cv, 2, nbfn_bin(1, n, nbfn_int(1)))) == 0 {
+        return nbcv_no(cv, 335);
+    }
+    1
+}
+
+// `if waits == 0 { if N > 0 { draw to x }; the rows as written }
+//  else { if N == 16 | x + 1 >= END { draw to x + 1 } }`
+pub fn nbcv_choice(cv: i64, s: i64) -> i64 {
+    if nbfc_is(s, 16) == 0 {
+        return nbcv_no(cv, 340);
+    }
+    let old: i64 = nblc_f(s, 4);
+    let new: i64 = nblc_f(s, 5);
+    if nbfc_is(old, 10) * nbfc_is(new, 10) * nbcv_eq(cv, nblc_f(s, 3), nbfn_bin(7, nbcv_h(cv, 7), nbfn_int(0))) == 0 {
+        return nbcv_no(cv, 340);
+    }
+    let first: i64 = nbcv_then(nbfc_stmt(old, 0), 2);
+    if nblc_f(old, 6) != 2 || first == 0 || nbfc_stmt(old, 1) != nbcv_g(cv, 8) {
+        return nbcv_no(cv, 341);
+    }
+    if nbcv_eq(cv, nblc_f(nbfc_stmt(old, 0), 3), nbcv_waits(cv)) * nbcv_draw(cv, first, 0, nbcv_g(cv, 4)) == 0 {
+        return nbcv_no(cv, 342);
+    }
+    let all: i64 = nbcv_then(nbfc_stmt(new, 0), 2);
+    if nblc_f(new, 6) != 1 || all == 0 {
+        return nbcv_no(cv, 343);
+    }
+    let when: i64 = nbfp_skip(nblc_f(nbfc_stmt(new, 0), 3));
+    if nbcv_or(when) == 0 {
+        return nbcv_no(cv, 343);
+    }
+    let next: i64 = nbfn_bin(1, nbcv_g(cv, 4), nbfn_int(1));
+    let full: i64 = nbfp_skip(nblc_f(when, 3));
+    let most: i64 = nbcv_lit(cv, nblc_f(full, 4));
+    if nbcv_eq(cv, full, nbfn_bin(7, nbcv_h(cv, 2), nbfn_int(most))) == 0 || most < 1 || most > nbcv_lanes() {
+        return nbcv_no(cv, 344);
+    }
+    if nbcv_eq(cv, nblc_f(when, 4), nbfn_bin(9, next, nbcv_g(cv, 5))) == 0 {
+        return nbcv_no(cv, 345);
+    }
+    if nbcv_draw(cv, all, 0, next) == 0 {
+        return nbcv_no(cv, 346);
+    }
+    1
+}
+
+// The body of the new outer loop n against the pair as written.
+pub fn nbcv_round(cv: i64, n: i64) -> i64 {
+    let _n: i64 = nbcv_s(cv, 3, n);
+    let w: i64 = nbcv_g(cv, 2);
+    if nbfc_is(n, 20) == 0 {
+        return nbcv_no(cv, 320);
+    }
+    let b: i64 = nblc_f(n, 4);
+    if nblc_f(n, 3) != nblc_f(w, 3) || nblc_f(n, 5) != nblc_f(w, 5) || nbfc_is(b, 10) == 0 {
+        return nbcv_no(cv, 320);
+    }
+    let body: i64 = nbcv_g(cv, 6);
+    let heads: i64 = nbcv_g(cv, 7);
+    let passes: i64 = nbcv_eq(cv, nbfc_stmt(b, 0), nbfn_let(cv, 6, nbfn_int(0)));
+    if nblc_f(b, 6) != passes + heads + 4 {
+        return nbcv_no(cv, 321);
+    }
+    let mut i: i64 = 0;
+    while i < heads {
+        if nbcv_head_same(cv, nbfc_stmt(body, i), nbfc_stmt(b, i + passes), passes) == 0 {
+            return nbcv_no(cv, 322);
+        }
+        if nbcv_stays(nbfc_stmt(body, i), 0) == 0 {
+            return nbcv_no(cv, 325);
+        }
+        i = i + 1;
+    }
+    i = heads + passes;
+    if nbcv_eq(cv, nbfc_stmt(b, i), nbfn_let(cv, 7, nbfn_int(0))) == 0 {
+        return nbcv_no(cv, 323);
+    }
+    if nbfc_stmt(b, i + 3) != nbfc_stmt(body, nblc_f(body, 6) - 1) {
+        return nbcv_no(cv, 324);
+    }
+    let go: i64 = nbcv_guard(cv, nbfc_stmt(b, i + 1));
+    if go == 0 {
+        return 0;
+    }
+    if nbcv_cell(cv) == 0 {
+        return 0;
+    }
+    if nbcv_state(cv, go) == 0 {
+        return 0;
+    }
+    nbcv_choice(cv, nbfc_stmt(b, i + 2))
+}

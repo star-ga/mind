@@ -1,0 +1,319 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The second reading of the neighbour columns, part 3: the table of a column (point 2), and where
+// the cells of the rows as written lie. The value that a row stores and the value that the table
+// loop calculates are opened step by step, each name to its `let`, and must be one tree: the same
+// loads, the same operations on the same types in the same order. The one difference is the key:
+// `(p as i64) % n` or `(p as i64) & (n - 1)` in the row, the counter of the loop in the table.
+// PART RULE: intrinsics and other parts only.
+
+import nb_loop_fill_node;
+import nb_loop_fill_pure;
+import nb_loop_fill_ranges;
+import nb_opt_cols_check_key;
+import nb_opt_cols_check_tree;
+import nb_opt_cols_check_type;
+import nb_opt_licm_scan;
+
+// ---- the `let`s of the pair as written ----
+// 1 iff statement i of the block b is the only place in the pair that gives the name its value, and
+// nothing in front of it reads the name.
+pub fn nbcv_one_let(cv: i64, b: i64, i: i64) -> i64 {
+    let x: i64 = nblc_f(nbfc_stmt(b, i), 3);
+    let body: i64 = nbcv_g(cv, 6);
+    if nbfc_is(x, 2) == 0 || nbcv_plain_let(cv, nbfc_stmt(b, i)) == 0 {
+        return 0;
+    }
+    if nbcv_seen(cv, body, 2, x) != 1 || nbcv_seen(cv, body, 1, x) != 0 {
+        return 0;
+    }
+    let in_rows: i64 = nbfp_same_word(b, nbcv_g(cv, 11));
+    nbcv_none_before(cv, body, if in_rows == 1 { nbcv_g(cv, 7) } else { i }, x) * nbcv_none_before(cv, b, i, x)
+}
+
+pub fn nbcv_none_before(cv: i64, b: i64, i: i64, x: i64) -> i64 {
+    let mut n: i64 = 0;
+    let mut j: i64 = 0;
+    while j < i {
+        n = n + nbcv_seen(cv, nbfc_stmt(b, j), 4, x);
+        j = j + 1;
+    }
+    nbfp_same_word(n, 0)
+}
+
+// The `let`s of the rows go to list 22, and with those of the head to list 23. A `let` of the head
+// that reads y has its first value, so it is no part of a sum in the rows.
+pub fn nbcv_lets(cv: i64) -> i64 {
+    let rows: i64 = nbcv_g(cv, 11);
+    let body: i64 = nbcv_g(cv, 6);
+    let l: i64 = nbcv_s(cv, 22, nbfn_list(nblc_f(rows, 6) + 1));
+    let whole: i64 = nbcv_s(cv, 23, nbfn_list(nblc_f(rows, 6) + nblc_f(body, 6) + 1));
+    let mut i: i64 = 0;
+    while i < nblc_f(rows, 6) {
+        let s: i64 = nbfc_stmt(rows, i);
+        if nbfc_is(s, 6) == 1 {
+            if nbcv_one_let(cv, rows, i) == 0 {
+                return nbcv_no(cv, 201);
+            }
+            let _a: i64 = nbfn_add(l, s) + if nbcv_type(cv, nblc_f(s, 3)) == 1 { nbfn_add(whole, s) } else { 0 };
+        }
+        i = i + 1;
+    }
+    i = 0;
+    while i < nbcv_g(cv, 7) {
+        let s: i64 = nbfc_stmt(body, i);
+        if nbfc_is(s, 6) == 1 {
+            if nbcv_one_let(cv, body, i) == 1 && nbcv_type(cv, nblc_f(s, 3)) == 1 && nbcv_seen(cv, nblc_f(s, 5), 4, nbcv_g(cv, 9)) == 0 {
+                let _a: i64 = nbfn_add(whole, s);
+            }
+        }
+        i = i + 1;
+    }
+    1
+}
+
+// ---- the key ----
+// The entries n when e is the key of the rows, else 0.
+pub fn nbcv_key(cv: i64, e: i64) -> i64 {
+    if nbfc_is(e, 3) == 0 {
+        return 0;
+    }
+    let c: i64 = nbfp_skip(nblc_f(e, 3));
+    if nbcv_is_cast(cv, c, 64) == 0 {
+        return 0;
+    }
+    if nbcv_name_is(cv, nblc_f(c, 3), nbcv_g(cv, 12)) == 0 {
+        return 0;
+    }
+    let v: i64 = nbcv_lit(cv, nblc_f(e, 4));
+    if v < 1 || v > 64 {
+        return 0;
+    }
+    if nblc_f(e, 6) == 16 {
+        return v;
+    }
+    if nblc_f(e, 6) == 11 && ((v + 1) & v) == 0 {
+        return v + 1;
+    }
+    0
+}
+
+// ---- one value, two trees ----
+// The number of the `let` of name x among the first n entries of list l, or -1.
+pub fn nbcv_find(cv: i64, l: i64, x: i64, n: i64) -> i64 {
+    if n <= 0 {
+        return 0 - 1;
+    }
+    if nbcv_name_is(cv, x, nblc_f(nbfn_at(l, n - 1), 3)) == 1 {
+        return n - 1;
+    }
+    nbcv_find(cv, l, x, n - 1)
+}
+
+// The code of a narrow type that another pass wrote on the node; 0 and 64 say i64.
+pub fn nbcv_code(e: i64) -> i64 {
+    if nblc_f(e, 7) == 64 {
+        return 0;
+    }
+    nblc_f(e, 7)
+}
+
+// 1 iff the value o of the rows is the value n of the table loop, where the first `lim` `let`s of
+// that loop (list l) stand in front of n.
+pub fn nbcv_like(cv: i64, o: i64, l: i64, n: i64, lim: i64) -> i64 {
+    let a: i64 = nbfp_skip(o);
+    let b: i64 = nbfp_skip(n);
+    if a == 0 || b == 0 || nbcv_s(cv, 28, nbcv_g(cv, 28) - 1) <= 0 {
+        return 0;
+    }
+    let buf: i64 = nbcv_g(cv, 1);
+    if nbcv_hidden(buf, b) >= 20 {
+        let q: i64 = nbcv_find(cv, l, b, lim);
+        if q < 0 {
+            return 0;
+        }
+        return nbcv_plain_let(cv, nbfn_at(l, q)) * nbcv_like(cv, o, l, nblc_f(nbfn_at(l, q), 5), q);
+    }
+    let m: i64 = nbcv_key(cv, a);
+    if m != 0 {
+        return nbcv_is_h(cv, b, 11) * if m >= nbcv_g(cv, 15) { 1 } else { 0 };
+    }
+    let rows: i64 = nbcv_g(cv, 22);
+    if nbfc_is(a, 2) == 1 {
+        let q: i64 = nbcv_find(cv, rows, a, nbfn_len(rows));
+        if q >= 0 {
+            return nbcv_like(cv, nblc_f(nbfn_at(rows, q), 5), l, n, lim);
+        }
+    }
+    let k: i64 = nblc_f(a, 0);
+    if k != nblc_f(b, 0) || nbcv_code(a) != nbcv_code(b) {
+        return 0;
+    }
+    if k == 2 {
+        // A name of the head or from in front of it: the rows change y and p only.
+        if nbcv_name_is(cv, a, nbcv_g(cv, 9)) == 1 || nbcv_name_is(cv, a, nbcv_g(cv, 12)) == 1 {
+            return 0;
+        }
+        return nbcv_name_is(cv, a, b);
+    }
+    if k == 1 || k == 24 {
+        return nbcv_eq(cv, a, b);
+    }
+    if k == 14 {
+        return nbcv_like(cv, nblc_f(a, 3), l, nblc_f(b, 3), lim);
+    }
+    if k == 25 {
+        let w: i64 = nblc_f(a, 6);
+        if w != nblc_f(b, 6) || nbcv_is_cast(cv, a, w) * nbcv_is_cast(cv, b, w) == 0 || (w - 64) * (w - 1064) != 0 {
+            return 0;
+        }
+        return nbcv_like(cv, nblc_f(a, 3), l, nblc_f(b, 3), lim);
+    }
+    if k == 4 {
+        let c: i64 = nbfn_call_class(buf, a);
+        if c != nbfn_call_class(buf, b) || (c - 1) * (c - 33) * (c - 34) != 0 {
+            return 0;
+        }
+        return nbcv_like(cv, nbfn_arg(a, 0), l, nbfn_arg(b, 0), lim);
+    }
+    if k != 3 {
+        return 0;
+    }
+    if nblc_f(a, 6) != nblc_f(b, 6) {
+        return 0;
+    }
+    nbcv_like(cv, nblc_f(a, 3), l, nblc_f(b, 3), lim) * nbcv_like(cv, nblc_f(a, 4), l, nblc_f(b, 4), lim)
+}
+
+// ---- the cells ----
+// The three stores of the rows are the bytes 0, 1 and 2 of the cell at FIRST + 3 * x + BYTES * y;
+// their values go to the words 32 to 34.
+pub fn nbcv_cell(cv: i64) -> i64 {
+    let buf: i64 = nbcv_g(cv, 1);
+    let rows: i64 = nbcv_g(cv, 11);
+    let none: i64 = nbfn_list(1);
+    let at: i64 = nbfn_bin(1, nbfn_bin(1, nbcv_g(cv, 24), nbfn_bin(3, nbcv_g(cv, 4), nbfn_int(3))), nbfn_bin(3, nbcv_g(cv, 25), nbcv_g(cv, 9)));
+    let first: i64 = nbfp_read(buf, none, at);
+    let mut n: i64 = 0;
+    let mut i: i64 = 0;
+    while i < nblc_f(rows, 6) {
+        let s: i64 = nbfc_stmt(rows, i);
+        if nbfc_is(s, 4) == 1 {
+            if nbfn_call_class(buf, s) != 17 {
+                return nbcv_no(cv, 211);
+            }
+            let d: i64 = nbfp_sum(buf, nbfp_read(buf, nbcv_g(cv, 23), nbfn_arg(s, 0)), first, 0 - 1);
+            let j: i64 = nbfp_number(d);
+            if nbfp_is_number(d, 0) == 0 || j < 0 || j > 2 {
+                return nbcv_no(cv, 212);
+            }
+            if nbcv_g(cv, 32 + j) != 0 {
+                return nbcv_no(cv, 212);
+            }
+            n = n + 1;
+            let _v: i64 = nbcv_s(cv, 32 + j, nbfn_arg(s, 1));
+        }
+        i = i + 1;
+    }
+    if n != 3 {
+        return nbcv_no(cv, 211);
+    }
+    1
+}
+
+// ---- the table loop ----
+// `while k <= LAST { let ..; entry k = the three bytes; k = k + 1 }`
+pub fn nbcv_table(cv: i64, w: i64) -> i64 {
+    let k: i64 = nbcv_h(cv, 11);
+    if nbfc_is(w, 20) == 0 {
+        return nbcv_no(cv, 220);
+    }
+    if nbcv_eq(cv, nblc_f(w, 3), nbfn_bin(8, k, nbcv_h(cv, 12))) * nbfc_is(nblc_f(w, 4), 10) == 0 || nblc_f(w, 5) != 0 {
+        return nbcv_no(cv, 220);
+    }
+    let b: i64 = nblc_f(w, 4);
+    let n: i64 = nblc_f(b, 6) - 2;
+    if n < 0 || nbcv_eq(cv, nbfc_stmt(b, n + 1), nbfn_set(cv, 11, nbfn_bin(1, k, nbfn_int(1)))) == 0 {
+        return nbcv_no(cv, 221);
+    }
+    // Each `let` in it is one of the rows: so nothing is loaded that a row does not load. Each has a
+    // name of its own.
+    let l: i64 = nbfn_list(n + 1);
+    let mut i: i64 = 0;
+    while i < n {
+        let s: i64 = nbfc_stmt(b, i);
+        if nbfc_is(s, 6) == 0 || nbcv_hidden(nbcv_g(cv, 1), nblc_f(s, 3)) < 20 || nbcv_find(cv, l, nblc_f(s, 3), i) >= 0 || nbcv_of_rows(cv, l, s) == 0 {
+            return nbcv_no(cv, 222);
+        }
+        let _a: i64 = nbfn_add(l, s);
+        i = i + 1;
+    }
+    nbcv_entry(cv, l, nbfc_stmt(b, n))
+}
+
+pub fn nbcv_of_rows(cv: i64, l: i64, s: i64) -> i64 {
+    let rows: i64 = nbcv_g(cv, 22);
+    let mut hit: i64 = 0;
+    let mut i: i64 = 0;
+    while i < nbfn_len(rows) && hit == 0 {
+        let _w: i64 = nbcv_s(cv, 28, 4000);
+        hit = nbcv_like(cv, nblc_f(nbfn_at(rows, i), 5), l, nblc_f(s, 5), nbfn_len(l));
+        i = i + 1;
+    }
+    hit * nbcv_plain_let(cv, s)
+}
+
+// The store of an entry: 4 bytes at table + 4 * k, byte 0 of the cell in the lowest 8 bits.
+pub fn nbcv_entry(cv: i64, l: i64, s: i64) -> i64 {
+    let to: i64 = nbfn_bin(1, nbcv_h(cv, 13), nbfn_bin(3, nbcv_h(cv, 11), nbfn_int(4)));
+    if nbfc_is(s, 4) == 0 {
+        return nbcv_no(cv, 223);
+    }
+    if nbfn_call_class(nbcv_g(cv, 1), s) != 20 || nbcv_one_sum(cv, nbfn_arg(s, 0), to) == 0 {
+        return nbcv_no(cv, 223);
+    }
+    let v: i64 = nbfp_skip(nbfn_arg(s, 1));
+    if nbcv_or(v) == 0 {
+        return nbcv_no(cv, 224);
+    }
+    let low: i64 = nbfp_skip(nblc_f(v, 3));
+    if nbcv_or(low) == 0 {
+        return nbcv_no(cv, 224);
+    }
+    nbcv_byte(cv, l, nblc_f(low, 3), 0) * nbcv_byte(cv, l, nblc_f(low, 4), 1) * nbcv_byte(cv, l, nblc_f(v, 4), 2)
+}
+
+pub fn nbcv_or(e: i64) -> i64 {
+    if nbfc_is(e, 3) == 0 {
+        return 0;
+    }
+    nbfp_same_word(nblc_f(e, 6), 12)
+}
+
+// `(value & 255) << 8 * j` with the value that the rows store into byte j: a store of one byte keeps
+// the lowest 8 bits.
+pub fn nbcv_byte(cv: i64, l: i64, e0: i64, j: i64) -> i64 {
+    let mut e: i64 = nbfp_skip(e0);
+    if j > 0 {
+        if nbfc_is(e, 3) == 0 {
+            return nbcv_no(cv, 225);
+        }
+        if nblc_f(e, 6) != 14 || nbcv_lit(cv, nblc_f(e, 4)) != j * 8 {
+            return nbcv_no(cv, 225);
+        }
+        e = nbfp_skip(nblc_f(e, 3));
+    }
+    if nbfc_is(e, 3) == 0 {
+        return nbcv_no(cv, 225);
+    }
+    if nblc_f(e, 6) != 11 || nbcv_lit(cv, nblc_f(e, 4)) != 255 {
+        return nbcv_no(cv, 225);
+    }
+    let _w: i64 = nbcv_s(cv, 28, 4000);
+    if nbcv_like(cv, nbcv_g(cv, 32 + j), l, nblc_f(e, 3), nbfn_len(l)) == 0 {
+        return nbcv_no(cv, 226);
+    }
+    1
+}

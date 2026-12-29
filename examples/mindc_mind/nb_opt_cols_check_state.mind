@@ -1,0 +1,288 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The second reading of the neighbour columns, part 4: the new loops as one tree, held against the
+// pair as written (points 3 and 7). N is the count of the columns that wait.
+//   - N is 0 in front of the loops. It goes up by 1 only where the state of the column was put into
+//     place N, and the statement behind that draws all when N is 16 or this is the last column. So N
+//     is at most 16, no column waits when the loops end, and place N is free.
+//   - Each other way of a column draws the N columns in front of it first, and then runs its rows as
+//     written. So the columns that wait are always the N last ones, x - N .. x - 1.
+//   - A draw is the call of the kernel with the block, the cell of the first waiting column in row
+//     0, the bytes of a row, and N; N = 0 follows at once. So no column is drawn two times.
+// The places of the state are those that nb_opt_cols_kernel.mind reads: 16 words each for position,
+// step, first row and end at 0, 128, 256 and 384, and tables of 288 bytes from 576 on.
+// PART RULE: intrinsics and other parts only.
+
+import nb_frame_array_block;
+import nb_loop_fill_node;
+import nb_loop_fill_pure;
+import nb_loop_fill_ranges;
+import nb_opt_cols_check_key;
+import nb_opt_cols_check_table;
+import nb_opt_cols_check_tree;
+import nb_opt_cols_check_type;
+import nb_opt_licm_scan;
+import nb_walk;
+
+pub fn nbcv_lanes() -> i64 {
+    16
+}
+
+// ---- the pair as written ----
+// 1 iff the name is bound once, at the top of the head, and nowhere else in the function: so each
+// column begins with its own value and nothing behind the pair reads it.
+pub fn nbcv_of_head(cv: i64, leaf: i64) -> i64 {
+    let body: i64 = nbcv_g(cv, 6);
+    let l: i64 = nbcv_g(cv, 19);
+    let mut n: i64 = 0;
+    let mut i: i64 = 0;
+    while i < nbfn_len(l) {
+        n = n + nbcv_name_is(cv, leaf, nblc_f(nbfn_at(l, i), 3));
+        i = i + 1;
+    }
+    let f: i64 = nbcv_g(cv, 20);
+    i = 0;
+    while i < nblc_f(f, 6) / 2 {
+        n = n + nbcv_name_is(cv, leaf, nblc_f(__mind_load_i64(nblc_f(f, 4) + i * 8), 3));
+        i = i + 1;
+    }
+    i = 0;
+    while i < nbcv_g(cv, 7) && nbfc_is(nbfc_stmt(body, i), 6) * nbcv_name_is(cv, leaf, nblc_f(nbfc_stmt(body, i), 3)) == 0 {
+        i = i + 1;
+    }
+    if n != 1 || i >= nbcv_g(cv, 7) {
+        return 0;
+    }
+    nbcv_none_before(cv, body, i, leaf)
+}
+
+// `while C < END { ..; C = C + 1 }` with an i64 name C that nothing else in it changes.
+pub fn nbcv_range(cv: i64, w: i64) -> i64 {
+    if nbfc_is(w, 20) == 0 {
+        return 0;
+    }
+    let c: i64 = nblc_f(w, 3);
+    let b: i64 = nblc_f(w, 4);
+    if nbfc_is(c, 3) * nbfc_is(b, 10) == 0 {
+        return 0;
+    }
+    let x: i64 = nblc_f(c, 3);
+    // Word 5 is the counter of a range `for`: its `continue` goes to the step.
+    if nblc_f(w, 5) != 0 && nbcv_name_is(cv, nblc_f(w, 5), x) == 0 {
+        return 0;
+    }
+    if nblc_f(c, 6) != 5 || nbfc_is(x, 2) == 0 || nblc_pure(nblc_f(c, 4)) == 0 {
+        return 0;
+    }
+    if nbcv_type(cv, x) != 1 || nbcv_type(cv, nblc_f(c, 4)) != 1 {
+        return 0;
+    }
+    let step: i64 = nbfn_new(21, x, 0, nbfn_bin(1, x, nbfn_int(1)), 0);
+    if nbcv_eq(cv, nbfc_stmt(b, nblc_f(b, 6) - 1), step) == 0 {
+        return 0;
+    }
+    nbfp_same_word(nbcv_seen(cv, b, 1, x), 1) * nbfp_same_word(nbcv_seen(cv, b, 2, x), 0)
+}
+
+// Each name of e stays as it is while the rows run.
+pub fn nbcv_still(cv: i64, e: i64) -> i64 {
+    let rows: i64 = nbcv_g(cv, 11);
+    let l: i64 = nbfn_list(200);
+    let mut ok: i64 = nbcv_each(e, 2, l);
+    let mut i: i64 = 0;
+    while i < nbfn_len(l) {
+        ok = ok * nbfp_same_word(nbcv_seen(cv, rows, 1, nbfn_at(l, i)) + nbcv_seen(cv, rows, 2, nbfn_at(l, i)), 0);
+        i = i + 1;
+    }
+    ok
+}
+
+pub fn nbcv_as_written(cv: i64, w: i64) -> i64 {
+    let _w: i64 = nbcv_s(cv, 2, w);
+    if nbcv_range(cv, w) == 0 {
+        return nbcv_no(cv, 301);
+    }
+    let body: i64 = nbcv_s(cv, 6, nblc_f(w, 4));
+    let _x: i64 = nbcv_s(cv, 4, nblc_f(nblc_f(w, 3), 3)) + nbcv_s(cv, 5, nblc_f(nblc_f(w, 3), 4));
+    if nbcv_all_fixed(cv, nbcv_g(cv, 5)) == 0 {
+        return nbcv_no(cv, 302);
+    }
+    // Behind the rows only the bare read of a name may stand.
+    let mut v: i64 = nblc_f(body, 6) - 2;
+    while v >= 0 && nbfc_is(nbfc_stmt(body, v), 2) == 1 {
+        v = v - 1;
+    }
+    let r: i64 = nbfc_stmt(body, v);
+    if nbcv_range(cv, r) == 0 {
+        return nbcv_no(cv, 303);
+    }
+    let _v: i64 = nbcv_s(cv, 7, v) + nbcv_s(cv, 8, r) + nbcv_s(cv, 11, nblc_f(r, 4));
+    let _y: i64 = nbcv_s(cv, 9, nblc_f(nblc_f(r, 3), 3)) + nbcv_s(cv, 10, nblc_f(nblc_f(r, 3), 4));
+    if nbcv_of_head(cv, nbcv_g(cv, 9)) * nbcv_still(cv, nbcv_g(cv, 10)) == 0 {
+        return nbcv_no(cv, 304);
+    }
+    if nbcv_moves(cv) == 0 {
+        return 0;
+    }
+    if nbcv_of_head(cv, nbcv_g(cv, 12)) == 0 {
+        return nbcv_no(cv, 305);
+    }
+    nbcv_lets(cv)
+}
+
+// ---- in front of the loops: seven statements from number j of the block b on ----
+pub fn nbcv_front(cv: i64, b: i64, j: i64) -> i64 {
+    let buf: i64 = nbcv_g(cv, 1);
+    let block: i64 = nblc_f(nbfc_stmt(b, j), 5);
+    if nbfc_is(nbfc_stmt(b, j), 6) * nbfc_is(block, 4) == 0 || nbcv_is_h(cv, nblc_f(nbfc_stmt(b, j), 3), 0) == 0 {
+        return nbcv_no(cv, 310);
+    }
+    // The block stands at a multiple of 8, so its start at a multiple of 16 costs 8 bytes.
+    if nblc_f(block, 6) != 1 || nbfb_slots(buf, block) * 8 < 576 + nbcv_lanes() * 288 + 8 {
+        return nbcv_no(cv, 310);
+    }
+    let start: i64 = nbfn_bin(11, nbfn_bin(1, nbcv_h(cv, 0), nbfn_int(15)), nbfn_int(0 - 16));
+    if nbcv_eq(cv, nbfc_stmt(b, j + 1), nbfn_let(cv, 1, start)) == 0 {
+        return nbcv_no(cv, 311);
+    }
+    if nbcv_eq(cv, nbfc_stmt(b, j + 2), nbfn_let(cv, 2, nbfn_int(0))) * nbcv_eq(cv, nbfc_stmt(b, j + 3), nbfn_let(cv, 3, nbfn_int(0))) == 0 {
+        return nbcv_no(cv, 312);
+    }
+    let at: i64 = nbcv_s(cv, 24, nblc_f(nbfc_stmt(b, j + 4), 5));
+    let line: i64 = nbcv_s(cv, 25, nblc_f(nbfc_stmt(b, j + 5), 5));
+    if nbcv_eq(cv, nbfc_stmt(b, j + 4), nbfn_let(cv, 4, at)) * nbcv_eq(cv, nbfc_stmt(b, j + 5), nbfn_let(cv, 5, line)) == 0 {
+        return nbcv_no(cv, 313);
+    }
+    if nbcv_all_fixed(cv, at) * nbcv_all_fixed(cv, line) == 0 {
+        return nbcv_no(cv, 313);
+    }
+    let yes: i64 = nbcv_then(nbfc_stmt(b, j + 6), 1);
+    if yes == 0 || nbcv_eq(cv, nbfc_stmt(yes, 0), nbfn_set(cv, 3, nbfn_int(1))) == 0 {
+        return nbcv_no(cv, 314);
+    }
+    let l: i64 = nbcv_s(cv, 16, nbfn_list(400));
+    if nbcv_parts(cv, nblc_f(nbfc_stmt(b, j + 6), 3), l) == 0 {
+        return nbcv_no(cv, 315);
+    }
+    let names: i64 = nbfn_list(2000);
+    let mut ok: i64 = nbcv_each(nblc_f(nbfc_stmt(b, j + 6), 3), 2, names);
+    let mut i: i64 = 0;
+    while i < nbfn_len(names) && ok == 1 {
+        let e: i64 = nbfn_at(names, i);
+        ok = nbcv_name_is(cv, e, nbcv_g(cv, 4)) | nbcv_fixed(cv, e);
+        i = i + 1;
+    }
+    if ok == 0 {
+        return nbcv_no(cv, 315);
+    }
+    1
+}
+
+// ---- a draw ----
+// Statements i and i + 1 of b: `%cols(START, CELL + (next - N) * 3, BYTES, N); N = 0`.
+pub fn nbcv_draw(cv: i64, b: i64, i: i64, next: i64) -> i64 {
+    let c: i64 = nbfc_stmt(b, i);
+    if nbfc_is(c, 4) == 0 {
+        return 0;
+    }
+    if nblc_f(c, 6) != 4 || nbcv_name_is(cv, nblc_f(c, 3), nbfn_leaf(cv, 888, 5)) == 0 {
+        return 0;
+    }
+    let n: i64 = nbcv_h(cv, 2);
+    let to: i64 = nbfn_bin(1, nbcv_h(cv, 4), nbfn_bin(3, nbfn_bin(2, next, n), nbfn_int(3)));
+    let args: i64 = nbcv_is_h(cv, nbfn_arg(c, 0), 1) * nbcv_one_sum(cv, nbfn_arg(c, 1), to) * nbcv_is_h(cv, nbfn_arg(c, 2), 5) * nbcv_is_h(cv, nbfn_arg(c, 3), 2);
+    args * nbcv_eq(cv, nbfc_stmt(b, i + 1), nbfn_set(cv, 2, nbfn_int(0)))
+}
+
+pub fn nbcv_waits(cv: i64) -> i64 {
+    nbfn_bin(6, nbcv_h(cv, 2), nbfn_int(0))
+}
+
+// ---- the head ----
+// 1 iff n is the statement o of the head, but for the count of the passes in front of the body of
+// each loop. `passes` = 1: the count begins at 0 in front of the head.
+pub fn nbcv_head_same(cv: i64, o: i64, n: i64, passes: i64) -> i64 {
+    if o == n {
+        return 1;
+    }
+    if o == 0 || n == 0 {
+        return 0;
+    }
+    let k: i64 = nblc_f(o, 0);
+    if k != nblc_f(n, 0) || nblc_f(o, 7) != nblc_f(n, 7) {
+        return 0;
+    }
+    if k == 10 {
+        return nbfp_same_word(nblc_f(o, 6), nblc_f(n, 6)) * nbcv_head_list(cv, o, n, 0, passes);
+    }
+    if nblc_f(o, 3) != nblc_f(n, 3) {
+        return 0;
+    }
+    if k == 16 {
+        return nbcv_head_same(cv, nblc_f(o, 4), nblc_f(n, 4), passes) * nbcv_head_same(cv, nblc_f(o, 5), nblc_f(n, 5), passes);
+    }
+    if k != 20 || passes == 0 || nblc_f(o, 5) != nblc_f(n, 5) {
+        return 0;
+    }
+    let b: i64 = nblc_f(n, 4);
+    if nbfc_is(b, 10) * nbfc_is(nblc_f(o, 4), 10) == 0 {
+        return 0;
+    }
+    let c: i64 = nbcv_h(cv, 6);
+    let now: i64 = nbcv_then(nbfc_stmt(b, 1), 2);
+    if now == 0 || nblc_f(b, 6) != nblc_f(nblc_f(o, 4), 6) + 2 {
+        return 0;
+    }
+    if nbcv_eq(cv, nbfc_stmt(b, 0), nbfn_set(cv, 6, nbfn_bin(1, c, nbfn_int(1)))) * nbcv_draw(cv, now, 0, nbcv_g(cv, 4)) == 0 {
+        return 0;
+    }
+    let when: i64 = nblc_f(nbfc_stmt(b, 1), 3);
+    let l: i64 = nbfn_list(4);
+    if nbcv_parts(cv, when, l) == 0 || nbfn_len(l) != 2 {
+        return 0;
+    }
+    if nbcv_lit(cv, nbcv_right(cv, l, 7, c)) < 1 || nbcv_holds(cv, l, nbcv_waits(cv)) == 0 {
+        return 0;
+    }
+    nbcv_head_list(cv, nblc_f(o, 4), b, 2, passes)
+}
+
+// 1 iff no way leaves e for a place outside of it: each `break` and `continue` has its loop in e, and
+// there is no `return`. A kind that is not known is a way out.
+pub fn nbcv_stays(e: i64, deep: i64) -> i64 {
+    if e == 0 {
+        return 1;
+    }
+    let k: i64 = nblc_f(e, 0);
+    if k == 22 || k == 23 {
+        return deep;
+    }
+    let row: i64 = nw_row(k);
+    if k == 8 || row < 0 || row >= 32 {
+        return 0;
+    }
+    let mut ok: i64 = nbcv_stays(nblc_f(e, 3) * (row & 1), deep);
+    ok = ok * nbcv_stays(nblc_f(e, 4) * ((row >> 1) & 1), deep | nbfp_same_word(k, 20));
+    ok = ok * nbcv_stays(nblc_f(e, 5) * ((row >> 2) & 1), deep);
+    let a: i64 = nblc_f(e, 3 + (row >> 4));
+    let n: i64 = if (row & 24) != 0 { nblc_f(e, 6) } else { 0 };
+    let mut i: i64 = 0;
+    while i < n && ok == 1 {
+        ok = nbcv_stays(__mind_load_i64(a + i * 8), deep);
+        i = i + 1;
+    }
+    ok
+}
+
+// The statements of o are those of n from number `more` on.
+pub fn nbcv_head_list(cv: i64, o: i64, n: i64, more: i64, passes: i64) -> i64 {
+    let mut ok: i64 = 1;
+    let mut i: i64 = 0;
+    while i < nblc_f(o, 6) && ok == 1 {
+        ok = nbcv_head_same(cv, nbfc_stmt(o, i), nbfc_stmt(n, i + more), passes);
+        i = i + 1;
+    }
+    ok
+}
