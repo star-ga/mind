@@ -153,6 +153,7 @@ import nb_note_words;
 import nb_note_class;
 import nb_region_tables;
 import nb_code_window;
+import nb_image_front;
 import nb_image_head;
 import nb_frame;
 import nb_frame_array_block;
@@ -38898,6 +38899,22 @@ pub fn nb_write_elf_rod(code: String, entry_off: i64, note: String, rodata: Stri
     string_push_str(j3, rodata)
 }
 
+// The image without filling (nb_image_front.mind); `front` = the literals behind room for the headers. The ceiling of
+// the code is the one of nb_write_elf_rod, which also writes the image when `room` is 0 or no literal is there.
+pub fn nb_write_elf_front(code: String, note: String, front: String, room: i64) -> String {
+    if room * string_len(front) == 0 {
+        return nb_write_elf_rod(code, 0, note, front);
+    }
+    let need: i64 = nb_hdrs(1) + string_len(code);
+    let window: i64 = nb_rodata_addr() - nb_load_addr();
+    if need > window {
+        let _w: i64 = nbcw_refuse(nb_xcell(5), nb_xcell(6), need, window);
+        return string_new();
+    }
+    let at: i64 = nbif_code_at(string_len(front), string_len(code), nb_load_addr(), nb_rodata_addr());
+    nbif_image(nbx_ehdr(at, (nb_hdrs(1) - 64) / 56), front, code, note, at, nb_rodata_addr(), nb_arena_addr(), nb_arena_bytes(), nb_stack_addr(), nb_stack_bytes())
+}
+
 // Round `off` up to the next 4096 multiple (page size). off >= 0.
 pub fn nb_round_up_page(off: i64) -> i64 {
     let rem: i64 = off - (off / 4096) * 4096;
@@ -41311,7 +41328,7 @@ pub fn nb_lower_parts_finish(lr: NbState, calls: i64, starts: i64, call_owner: i
     }
 
     let note: String = nb_build_note(string_new(), hash_addr);
-    let rod_len: i64 = __mind_load_i64(rod);
+    let rod_len: i64 = nbif_length(rod, __mind_load_i64(parts + 200) / 4);
     let rodata: String = nb_rod_to_string(string_new(), rod + 8, 0, rod_len);
     if parts == 0 {
         return 0;
@@ -41522,9 +41539,11 @@ pub fn nb_lower_parts_hb_route(tokens: Vec, src_addr: i64, hash_addr: i64, user_
     // argv-free programs stay byte-identical); bits 1-2 = part entry guards; bit 3 = native_opt full;
     // bit 4 = allocator class RECLAIM (nb_alloc_select.mind), stored in parts + 200; bit 5 = USER
     // allocation calls return 0, stored in parts + 200 as bit 1; bits 6 and up = the record of nbat_places.
+    // Bits 2 and up of parts + 200 = the bytes in front of the first literal (nbif_front).
     let uses_argv: i64 = nb_fns_use_argv(src_addr, ordered, n_fns, 0) + nbp_fns_use_guard(src_addr, ordered, n_fns) + nbi_level(src_addr, ordered, n_fns, user_lo, src_len) + nbas_alloc_flag(src_addr, ordered, n_fns, user_lo, src_len, ctx) + nb_alloc_ret0_flag(tokens, src_addr, user_lo, src_len, ctx);
+    __mind_store_i64(parts + 200, 0);
     if ctx == 0 {
-        __mind_store_i64(parts + 200, (uses_argv / 16) % 2 + ((uses_argv / 32) % 2) * 2)
+        __mind_store_i64(parts + 200, (uses_argv / 16) % 2 + ((uses_argv / 32) % 2) * 2 + nbif_front(nbr_full(uses_argv), xt) * 4)
     }
     let mut uses_stream: i64 = 0;
     if ctx != 0 {
@@ -41574,6 +41593,7 @@ pub fn nb_lower_parts_hb_route(tokens: Vec, src_addr: i64, hash_addr: i64, user_
     // so the buffer cannot be scribbled past even if a caller skips the arm's
     // fail-closed window bound.
     let rod: i64 = ncl_buffer(16 + nb_ctx_literal_capacity(ctx));
+    let _front: i64 = nbif_open(rod, __mind_load_i64(parts + 200) / 4);
     // The word after the literal window carries the foreign table (nbx_table_of).
     __mind_store_i64(rod + 8 + nb_ctx_literal_capacity(ctx), xt);
     // A program that calls `main` starts with a stub; `main` is then lowered as a function.
@@ -41658,7 +41678,7 @@ pub fn selftest_native_elf_hb_route(tokens: Vec, src_addr: i64, hash_addr: i64, 
     // Explicit-layout and RECLAIM images start with the allocator runtime blob (it
     // is the ELF entry and jumps to the stub / `main` that follows), so every fn
     // start also shifts by its length. BUMP images get no prefix.
-    let rt: String = nb_rt_prefix(__mind_load_i64(parts + 200));
+    let rt: String = nb_rt_prefix(__mind_load_i64(parts + 200) % 4);
     let _ss: i64 = nb_shift_starts(starts, n_fns, stub_len + string_len(rt), 0);
     let image1: String = if entry_idx < 0 {
         string_push_str(nb_synth_entry(), image0)
@@ -41678,7 +41698,7 @@ pub fn selftest_native_elf_hb_route(tokens: Vec, src_addr: i64, hash_addr: i64, 
     let elf: String = if xt != 0 {
         nbx_write_elf(image, note, rodata, calls, total_calls, call_owner, starts, xt)
     } else {
-        nb_write_elf_rod(image, 0, note, rodata)
+        nb_write_elf_front(image, note, rodata, __mind_load_i64(parts + 200) / 4)
     };
     let _f: i64 = nb_parts_free(parts);
     __mind_free(parts);
