@@ -33,6 +33,10 @@ main() {
     ok()    { printf '\033[0;32m[OK]\033[0m %s\n' "$1"; }
     warn()  { printf '\033[0;33m[WARN]\033[0m %s\n' "$1" >&2; }
     err()   { printf '\033[0;31m[ERROR]\033[0m %s\n' "$1" >&2; exit 1; }
+    is_sha256() {
+        case "$1" in ""|*[!0-9a-f]*) return 1 ;; esac
+        [ "${#1}" -eq 64 ]
+    }
 
     # -- Detect OS + arch -> release.yml asset name ---------------------------
     os_raw="$(uname -s)"
@@ -112,16 +116,17 @@ main() {
     # file); a network error or any other status stops the install, so a blocked request never skips the check.
     sha_status="$(curl -sSL -o "${tmp}/${asset}.sha256" -w '%{http_code}' "$sha_url" 2>/dev/null)" || sha_status="000"
     if [ "$sha_status" = "200" ]; then
+        # Both values must be 64 hex digits before they are compared.
         expected="$(awk 'NR == 1 {print $1}' "${tmp}/${asset}.sha256")"
-        case "$expected" in
-            ""|*[!0-9a-f]*) err "the checksum file for $asset does not start with a SHA-256 hash" ;;
-        esac
-        [ "${#expected}" -eq 64 ] || err "the checksum file for $asset does not start with a SHA-256 hash"
+        is_sha256 "$expected" || err "the checksum file for $asset does not start with a SHA-256 hash"
         if command -v sha256sum >/dev/null 2>&1; then
             actual="$(sha256sum "${tmp}/${asset}" | awk '{print $1}')"
-        else
+        elif command -v shasum >/dev/null 2>&1; then
             actual="$(shasum -a 256 "${tmp}/${asset}" | awk '{print $1}')"
+        else
+            err "no sha256sum or shasum on PATH, so the download cannot be checked; nothing was installed."
         fi
+        is_sha256 "$actual" || err "could not compute the SHA-256 of ${asset}; nothing was installed."
         [ "$expected" = "$actual" ] || err "SHA-256 mismatch (expected $expected, got $actual)"
         ok "SHA-256 verified"
     elif [ "$sha_status" = "404" ] && [ "${MIND_ALLOW_UNVERIFIED:-0}" = "1" ]; then

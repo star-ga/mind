@@ -4,8 +4,9 @@ name: Installers (offline)
 # first on PATH serves the archive and a checksum file that each case chooses, or
 # fails the checksum request with a curl exit code. It checks that the installer
 # installs only on a matching SHA-256, stops on a checksum file it cannot fetch
-# (MIND_ALLOW_UNVERIFIED=1 passes only a 404), on a bad tag and on a folder where it cannot write, and runs no
-# command when the script it reads on standard input is cut off at any line (the `curl ... | sh` form).
+# (MIND_ALLOW_UNVERIFIED=1 passes only a 404), without a hash tool or a hash from it, on a bad tag and on a folder
+# where it cannot write, and runs no command when the script it reads on standard input is cut off at any line (the
+# `curl ... | sh` form).
 #
 # installers.yml tests the published release; this workflow needs no release.
 # It is not in .github/required-ci-jobs.tsv, like installers.yml.
@@ -109,6 +110,17 @@ jobs:
           check refuse "$good" MIND_INSTALL_DIR="$closed/new"
           says "could not write $closed/new/mindc"
           [ "$(cat "$closed/mindc")" = old ] || { echo "FAIL: the old file changed"; fails=$((fails + 1)); }
+          # Only these tools on PATH, so each case names the hash tool. The control has the one of this runner.
+          only="$t/only"; mkdir "$only"
+          for tool in sh uname mktemp awk tar gzip grep sed head cat cp chmod install mkdir rm; do ln -s "$(command -v "$tool")" "$only/$tool"; done
+          check refuse "$good" PATH="$t/stub:$only"
+          says "no sha256sum or shasum on PATH"
+          real=$(command -v sha256sum || command -v shasum)
+          printf '#!/bin/sh\nexec "%s" "$@"\n' "$real" > "$only/${real##*/}"; chmod +x "$only/${real##*/}"
+          check ok "$good" PATH="$t/stub:$only"
+          printf '#!/bin/sh\nexit 0\n' > "$only/${real##*/}"
+          check refuse "$good" PATH="$t/stub:$only"
+          says "could not compute the SHA-256 of"
           # Cut-off script on standard input: no prefix of whole lines may call curl.
           total=$(($(wc -l < scripts/install.sh)))
           k=1
