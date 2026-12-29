@@ -216,13 +216,6 @@ pub fn string_from_f64(x: f64) -> String {
     return string_from_f64_bits(__mind_f64_to_bits(x));
 }
 
-fn f64_larger(a: i64, b: i64) -> i64 {
-    if a > b {
-        return a;
-    }
-    return b;
-}
-
 // string_from_f64_places — x with exactly `places` digits behind the point, for a count of places
 // from 0 to 17; the program stops with a text at every other count.
 //
@@ -244,42 +237,73 @@ pub fn string_from_f64_places(x: f64, places: i64) -> String {
         }
         return "inf";
     }
-    // |x| is mant * 2^e2.
-    let mut mant: i64 = frac;
-    let mut e2: i64 = 0 - 1074;
-    if exp != 0 {
-        mant = frac + 4503599627370496;
-        e2 = exp - 1075;
+    // |x| in words of 56 bits from w to top, the lowest first. The first two hold the part behind the point: from
+    // 2^-58 on it has at most 110 bits, and each smaller number is 0 at 17 places. The top word has room for the
+    // 57 bits of 10^17. The text stands in front of w: at most 309 digits, the point and 17 digits.
+    let a: i64 = __mind_alloc(504);
+    let mut end: i64 = a + 328;
+    let w: i64 = end;
+    let mut z: i64 = 0;
+    while z < 176 {
+        __mind_store_i64(w + z, 0);
+        z = z + 8;
     }
-    let one: BigInt = big_one();
-    let base: BigInt = big_from_i64(mant);
-    let num: BigInt = big_shl(base, f64_larger(e2, 0));
-    let den: BigInt = big_shl(one, f64_larger(0 - e2, 0));
-    let whole: BigInt = f64_scaled(num, den, places);
-    let digits: String = big_to_string(whole);
-    big_free(one);
-    big_free(base);
-    big_free(num);
-    big_free(den);
-    big_free(whole);
-    let n: i64 = string_len(digits);
+    let mut top: i64 = w + 24;
+    if exp >= 965 {
+        let shift: i64 = (exp - 963) % 56;
+        let whole: i64 = frac + 4503599627370496;
+        top = w + (exp - 963) / 56 * 8 + 24;
+        __mind_store_i64(top - 24, (whole << shift) & 72057594037927935);
+        __mind_store_i64(top - 16, whole >> (56 - shift))
+    }
+    // Times 10 for each place.
+    let mut i: i64 = 0;
+    while i < places {
+        let mut at: i64 = w;
+        let mut carry: i64 = 0;
+        while at < top {
+            let v: i64 = __mind_load_i64(at) * 10 + carry;
+            __mind_store_i64(at, v & 72057594037927935);
+            carry = v >> 56;
+            at = at + 8;
+        }
+        i = i + 1;
+    }
+    // The nearest whole number; a half goes to the even one. The lowest word can become 2^56: the division takes it.
+    let low: i64 = __mind_load_i64(w + 16);
+    let rest: i64 = ((__mind_load_i64(w) | (low & 1)) != 0) as i64;
+    __mind_store_i64(w + 16, low + ((__mind_load_i64(w + 8) + 36028797018963967 + rest) >> 56));
+    // Its digits, the last one first: all words by 10, until they are 0 and a digit stands in front of the point.
+    let mut n: i64 = 0;
+    while n <= places || top > w + 16 {
+        let mut at: i64 = top;
+        let mut rem: i64 = 0;
+        while at > w + 16 {
+            at = at - 8;
+            let v: i64 = (rem << 56) + __mind_load_i64(at);
+            let q: i64 = v / 10;
+            __mind_store_i64(at, q);
+            rem = v - q * 10;
+        }
+        end = end - 1;
+        __mind_store_i8(end, 48 + rem);
+        n = n + 1;
+        if n == places {
+            end = end - 1;
+            __mind_store_i8(end, 46)
+        }
+        while top > w + 16 && __mind_load_i64(top - 8) == 0 {
+            top = top - 8;
+        }
+    }
     let mut out: String = string_new();
     if bits < 0 {
         out = string_push_byte(out, 45);
     }
-    // `left` digits are open. A 0 stands in the place of a digit that the whole number does not have.
-    let mut left: i64 = f64_larger(n, places + 1);
-    while left > 0 {
-        if left == places {
-            out = string_push_byte(out, 46);
-        }
-        if left > n {
-            out = string_push_byte(out, 48);
-        } else {
-            out = string_push_byte(out, string_get_byte(digits, n - left));
-        }
-        left = left - 1;
+    while end < w {
+        out = string_push_byte(out, __mind_load_i8(end));
+        end = end + 1;
     }
-    big_text_free(digits);
+    __mind_free(a);
     return out;
 }

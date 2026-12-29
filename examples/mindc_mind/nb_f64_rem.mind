@@ -31,15 +31,24 @@ import nb_emit_core;
 
 // The remainder of the f64 slots `x` and `y` into the slot `to`.
 pub fn nbfr_rem(code: String, x: i64, y: i64, to: i64) -> String {
-    // mov rax,[y] ; 49 89 C2 mov r10,rax ; mov rax,[x] ; the 224 bytes ; 4C 89 D8 mov rax,r11
+    // mov rax,[y] ; 49 89 C2 mov r10,rax ; mov rax,[x] ; the block ; 4C 89 D8 mov rax,r11
     let c1: String = nb_le(nb_load_rax(code, y), 12749129, 3);
-    let c2: String = nbfr_tail(nbfr_head(nb_load_rax(c1, x)));
+    let c2: String = nbfr_block(nb_load_rax(c1, x));
     nb_store_rax(nb_le(c2, 14190924, 3), to)
+}
+
+// The 224 bytes between: they use no slot, and rax, rcx, rdx and r8 to r11 hold other values behind them. The
+// register homes take them for one instruction (nbtc_known in nb_table_bytes.mind).
+pub fn nbfr_block(code: String) -> String {
+    nbfr_tail(nbfr_head(code))
+}
+pub fn nbfr_first() -> i64 {
+    5193227121312631113
 }
 
 // The first 112 bytes: the cases without a division and the two pairs of numbers.
 pub fn nbfr_head(code: String) -> String {
-    let c1: String = nb_le(code, 5193227121312631113, 8);
+    let c1: String = nb_le(code, nbfr_first(), 8);
     let c2: String = nb_le(c1, 3091841025, 8);
     let c3: String = nb_le(c2, 1137586929464770560, 8);
     let c4: String = nb_le(c3, 0 - 4523500787833194108, 8);

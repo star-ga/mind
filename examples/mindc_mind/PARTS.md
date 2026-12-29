@@ -658,7 +658,9 @@ line every program builds to the same bytes as before the parts existed.
   assignment in an index or in an argument of a builtin is seen; a kind with no row,
   and a method call with arguments (its node holds only their count), is refused.
   `nb_opt_call_index.mind`: the index of the functions by name and the answers that
-  one module keeps. A function with a changed body is lowered from its declared body
+  one module keeps. `nb_opt_unused.mind`: a function that calls reached and that no call
+  reaches any more is checked and not written; the entry, exported functions and those
+  that never had a call stay. A function with a changed body is lowered from its declared body
   first (`nb_lower_fn_routed_ctx`), so a program that is refused without the
   directive is refused with it, with the same text.
 
@@ -726,7 +728,8 @@ sized by the source text.
 
 ## The address of a load or a store
 
-`nb_opt_disp.mind`: with register homes the number of an address `base + number` goes into the instruction
+`nb_opt_field.mind`: with register homes a read, a store and a literal of a record are the loads and stores of the
+plan, and the place of the field stands in the instruction. `nb_opt_disp.mind`: with register homes the number of an address `base + number` goes into the instruction
 (`[reg + number]`), so neighbours need no sum of their own (`nb_mem_args` in `main.mind`, `nbh_mem` in
 `nb_opt_home_ops2.mind`). The number has to fit into the instruction; the processor adds in 64 bits, as the
 sum does, so the base needs no test. The image check adds up the numbers of both forms of an operation.

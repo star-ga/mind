@@ -7,6 +7,7 @@
 // for a form that has no arm here: the check then does not know the operation.
 // PART RULE: intrinsics and other parts only.
 
+import nb_f64_rem;
 import nb_opt_home_cvt;
 import nb_opt_home_read;
 import nb_opt_home_step;
@@ -17,11 +18,14 @@ import nb_table_bytes;
 // of a condition, 20..22 the one NaN, 23 f64 to i64, 25 a comparison of 64 bits, 26 of 32, 27 of
 // two f64, 28 and 29 a shift to the right by a number, 34 the sign for a division, 35 and 36 its
 // two answers, 40..43 a shift by cl, 50..57 the arithmetic of f64, 58 i64 to f64, 90 to 97 a block of
-// nb_table_bytes.mind.
+// nb_table_bytes.mind, 98 the remainder of two f64.
 pub fn nbhx_step(m: i64, code: i64, p: i64) -> i64 {
     // A block compares all of its bytes, so the length of the code is no question.
     let block: i64 = nbtc_known(code, p + 4096, p);
     if block > 0 {
+        if __mind_load_i64(code + p) == nbfr_first() {
+            return p + block + nbhx_rem(m);
+        }
         return p + block + nbhx_block(m, (nbtc_rows_first() == __mind_load_i64(code + p)) as i64);
     }
     let nan: i64 = nbhx_one_nan(m, code, p);
@@ -106,6 +110,21 @@ pub fn nbhx_put(m: i64, x: i64, width: i64, v: i64) -> i64 {
     }
     let _w: i64 = nbhx_write(m, x, width, 0, v);
     1
+}
+// The remainder of two f64 (nb_f64_rem.mind): r11 is a new term of rax and r10, and the other registers that it
+// writes hold nothing that is known. The answer is 0.
+pub fn nbhx_rem(m: i64) -> i64 {
+    let t: i64 = __mind_load_i64(m + 1000);
+    let v: i64 = nbhq_pair(t, 98, 0, nbhx_reg(m, 0), nbhx_reg(m, 10));
+    let mut r: i64 = 0;
+    while r < 11 {
+        if (1799 >> r) % 2 == 1 {
+            let _o: i64 = nbhx_to_reg(m, r, nbhq_other(t, __mind_load_i64(m + 784)));
+        }
+        r = r + 1;
+    }
+    let _v: i64 = nbhx_to_reg(m, 11, v) + nbhx_no_flags(m);
+    0
 }
 // A block of a table in front of a loop, `rows` 1 for the one that reads the table: one access to memory whose term
 // holds each input (r10, r11, rdx, rcx, xmm0, and xmm1 for the rows), and a new term in each register that it

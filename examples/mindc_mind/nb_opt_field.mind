@@ -1,0 +1,56 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The fields of a record under the register homes (nb_opt_home.mind). A field is 8 bytes at a number behind the
+// address of its record. In the slot form the number, the sum and the value have a slot each. Here a read and a
+// store are the operations of nb_opt_home_ops2.mind that a program gets for `__mind_load_i64(p + 8)`: the number
+// stands in the instruction, and the record, the value and the result can have registers.
+//
+// The numbers of the values are those of the slot form: a sum that is not made leaves its two numbers unused, so
+// the count of the slots does not change. The caller asks nbh_of first: without homes it writes the slot form.
+// PART RULE: std, intrinsics and other parts only.
+
+import std.string;
+import nb_ast;
+import nb_opt_home;
+import nb_opt_home_ops;
+import nb_opt_home_ops2;
+import nb_opt_home_ops3;
+
+pub fn nbrf_pair(a: i64, b: i64) -> i64 {
+    let ids: i64 = __mind_alloc(16);
+    __mind_store_i64(ids, a);
+    __mind_store_i64(ids + 8, b);
+    ids
+}
+
+// The number of the value behind an access at `far`: the sum has two numbers in front of it.
+pub fn nbrf_id(next_id: i64, far: i64) -> i64 {
+    next_id + 2 * nbh_far(far)
+}
+
+// Value d = the field at `far` of the record p.
+pub fn nbrf_load(plan: i64, code: String, p: i64, far: i64, d: i64) -> String {
+    let ids: i64 = nbrf_pair(p, 0);
+    let _o: i64 = nbh_mem_open(plan, code, 3, ids, d);
+    nbh_mem(plan, code, 3, ids, d, far)
+}
+
+// The field at `far` of the record p = value v; `nan` 1 = an f64 that can be a NaN with other bits.
+pub fn nbrf_store(plan: i64, code: String, p: i64, far: i64, v: i64, nan: i64) -> String {
+    let ids: i64 = nbrf_pair(p, v);
+    if nan == 1 {
+        return nbh_mem_nan(plan, code, ids, far);
+    }
+    let _o: i64 = nbh_mem_open(plan, code, 2, ids, 0);
+    nbh_mem(plan, code, 2, ids, 0, far)
+}
+
+// Value d = the address of that field, for a store whose value is not made yet: that value can write the name of p.
+pub fn nbrf_addr(plan: i64, code: String, p: i64, far: i64, d: i64) -> String {
+    if far == 0 {
+        return nbh_copy(plan, code, p, d);
+    }
+    nbh3_bin(plan, code, 1, op_add(), 0 - 1, far, 64, p, p, d)
+}
