@@ -457,6 +457,15 @@ word copy of a source (`nfn_copy_src_walk`), moved out of `main.mind`
 unchanged. `find_alloc_name_span` and `nfn_copy_src_bytes`, which halve a long
 range before they call the walks, stay in `main.mind`.
 
+## The literal operand
+
+`nb_imm.mind` puts a literal operand of an integer operator into the instruction (`add rax,8`,
+`shl rax,3`, `cmp rax,10`). `nbim_side` says which operand of a binop it is; `nb_operand` in
+`main.mind` then takes the numbers of the literal and emits nothing, so the count of the slots
+stays that of `nb_count_expr`. A literal that needs more than 32 bits, a divisor and the left
+side of a minus keep their slot. The planner of the register homes still counts the literal as
+a value, as its Rust twin does.
+
 ## The lexer and the parser
 
 Their parts, with `nb_lex_scan.mind`, and the trim of the std text are in

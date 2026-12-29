@@ -34,6 +34,7 @@ import std.map;
 import std.string;
 import std.io;
 import nb_emit_core;
+import nb_imm;
 import nb_part_dispatch;
 import tc_std_surface_table;
 import nb_ast;
@@ -28814,15 +28815,11 @@ pub fn nb_index_refuse(lcell: i64, node: i64) -> i64 {
     0
 }
 
-// The address of the element whose index is in slot `idx_id`, in the array of slot `ptr_id`: CONST 8 ;
-// MUL(idx, 8) ; ADD(ptr, offset), three ids. The byte offset is in the slot in front of the address.
+// The address of the element whose index is in slot `idx_id`, in the array of slot `ptr_id`: CONST 8 (in the
+// instruction) ; MUL(idx, 8) ; ADD(ptr, offset), three ids. The byte offset is in the slot in front of the address.
 pub fn nb_elem_addr(code: String, next_id: i64, ptr_id: i64, idx_id: i64, ncalls: i64) -> NbState {
-    let c1: String = nb_push(code, 72);
-    let c2: String = nb_push(c1, 184);
-    let c3: String = nb_i64le(c2, 8);
-    let c4: String = nb_store_rax(c3, nb_slot_disp(next_id));
-    let m1: String = nb_load_rax(c4, nb_slot_disp(idx_id));
-    let m2: String = nb_arith_rax_mem(m1, op_mul(), nb_slot_disp(next_id));
+    let m1: String = nb_load_rax(code, nb_slot_disp(idx_id));
+    let m2: String = nbim_mul_rax(m1, 8);
     let m3: String = nb_store_rax(m2, nb_slot_disp(next_id + 1));
     let a1: String = nb_load_rax(m3, nb_slot_disp(ptr_id));
     let a2: String = nb_arith_rax_mem(a1, op_add(), nb_slot_disp(next_id + 1));
@@ -29294,10 +29291,7 @@ pub fn nb_expr(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
             parse_int_span(buf, ast_span_lo(node), ast_span_hi(node), 0)
         };
         let id: i64 = st.next_id;
-        // movabs rax, imm64 = 48 B8 <imm64>
-        let c1: String = nb_push(st.code, 72);
-        let c2: String = nb_push(c1, 184);
-        let c3: String = nb_i64le(c2, val);
+        let c3: String = nbim_load_rax(st.code, val);
         let c4: String = nb_val_store_rax(__mind_load_i64(lcell + 96), id, c3);
         return NbState { code: c4, next_id: id + 1, last_id: id, ncalls: st.ncalls };
     }
@@ -29988,9 +29982,11 @@ pub fn nb_expr(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
         if nb_index_len(paren_inner(ast_child1(node)), buf, lets, lcell) >= 0 {
             __mind_store_i64(lcell + 80, 1)
         }
-        let s1: NbState = nb_expr(st, buf, ast_child0(node), params_addr, n_params, calls, lets, lcell);
+        // A literal operand that goes into the instruction (nb_imm.mind) takes its numbers and emits nothing.
+        let side: i64 = nbim_side(node, buf);
+        let s1: NbState = nb_operand(st, buf, ast_child0(node), params_addr, n_params, calls, lets, lcell, side - 2);
         let lhs_id: i64 = s1.last_id;
-        let s2: NbState = nb_expr(s1, buf, ast_child1(node), params_addr, n_params, calls, lets, lcell);
+        let s2: NbState = nb_operand(s1, buf, ast_child1(node), params_addr, n_params, calls, lets, lcell, side - 1);
         let rhs_id: i64 = s2.last_id;
         let _ol: i64 = nb_origin_require_scalar(lcell, lhs_id);
         let _or: i64 = nb_origin_require_scalar(lcell, rhs_id);
@@ -30087,12 +30083,13 @@ pub fn nb_expr(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
             __mind_store_i64(lcell + 80, 1)
         }
         let dplan: i64 = __mind_load_i64(lcell + 96);
-        let c1: String = nb_val_load_rax(dplan, lhs_id, s2.code);
-        let setcc: i64 = vw_setcc(nb_setcc_opcode(op), node, op);
-        let c2: String = if setcc >= 0 {
-            nb_val_cmp_rax(dplan, rhs_id, c1, setcc)
+        let c1: String = nb_val_load_rax(dplan, nbim_pick(side, lhs_id, rhs_id), s2.code);
+        let op_e: i64 = nbim_op(node, side);
+        let setcc: i64 = vw_setcc(nb_setcc_opcode(op_e), node, op_e);
+        let c2: String = if side > 0 {
+            nbim_op_rax(c1, op_e, setcc, nbim_side_value(node, buf, side), vw_count_width(node, op))
         } else {
-            nb_val_arith_node_rax(dplan, rhs_id, c1, node, op, lcell, buf)
+            nb_val_op_rax(dplan, rhs_id, c1, node, op, setcc, lcell, buf)
         };
         // W2-trap narrow lattice: an arithmetic result of narrow type is wrapped
         // to its width before it is stored (the native twin of the mic@3
@@ -30272,6 +30269,23 @@ pub fn nb_nan_args(code: String, buf: i64, args_addr: i64, n: i64, i: i64, ids: 
     }
     let c1: String = nb_nan_value(code, buf, __mind_load_i64(args_addr + i * 8), __mind_load_i64(ids + i * 8), lcell);
     nb_nan_args(c1, buf, args_addr, n, i + 1, ids, lcell)
+}
+
+// The operand `node` of a binop. `skip` 0: it is the literal that goes into the instruction.
+pub fn nb_operand(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64, calls: i64, lets: i64, lcell: i64, skip: i64) -> NbState {
+    if skip != 0 {
+        return nb_expr(st, buf, node, params_addr, n_params, calls, lets, lcell);
+    }
+    let next: i64 = st.next_id + nbim_ids(node);
+    NbState { code: st.code, next_id: next, last_id: next - 1, ncalls: st.ncalls }
+}
+
+// The operator of binop `node` on rax and value `id`: a comparison (setcc >= 0) or arithmetic.
+pub fn nb_val_op_rax(plan: i64, id: i64, code: String, node: i64, op: i64, setcc: i64, lcell: i64, buf: i64) -> String {
+    if setcc >= 0 {
+        return nb_val_cmp_rax(plan, id, code, setcc);
+    }
+    nb_val_arith_node_rax(plan, id, code, node, op, lcell, buf)
 }
 
 // Lower each call arg in order, storing each arg's resulting slot id into ids[i] and
