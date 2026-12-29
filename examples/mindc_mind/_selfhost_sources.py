@@ -52,8 +52,8 @@ COMPILER_COMPONENTS: tuple[str, ...] = tuple("examples/mindc_mind/" + name for n
     "nb_opt_regs.mind", "nb_opt_lsra_scan.mind", "nb_opt_lsra_check.mind", "nb_opt_lsra.mind", "nb_opt_inline.mind", "nb_opt_inline_check.mind", "nb_opt_inline_sub.mind", "nb_opt_inline_rw.mind", "nb_opt_note.mind",
     "nb_loop_rows.mind", "nb_loop_name.mind", "nb_loop_form.mind", "nb_loop_near.mind", "nb_loop_value.mind", "nb_loop_expr.mind", "nb_loop_scan.mind", "nb_loop_chain.mind", "nb_loop_range.mind", "nb_loop_find.mind",
     "nb_loop_test_find.mind", "nb_loop_test_size.mind", "nb_loop_test_tree.mind", "nb_loop_test.mind", "nb_loop_test_gate.mind",
-    "nb_loop_fill_node.mind", "nb_loop_fill_forms.mind", "nb_loop_fill_value.mind", "nb_loop_fill_body.mind", "nb_loop_fill_find.mind", "nb_loop_apart.mind", "nb_loop_fill_tree.mind",
-    "nb_loop_fill_ranges.mind", "nb_loop_fill_proof.mind", "nb_loop_fill_pure.mind", "nb_loop_fill_check.mind", "nb_loop_fill_twin.mind", "nb_loop_fill_reread.mind", "nb_loop_fill.mind"))
+    "nb_loop_fill_node.mind", "nb_loop_fill_forms.mind", "nb_loop_fill_value.mind", "nb_loop_fill_body.mind", "nb_loop_fill_find.mind", "nb_loop_apart.mind",
+    "nb_loop_fill_ranges.mind", "nb_loop_fill_proof.mind", "nb_loop_fill_pure.mind", "nb_loop_fill_check.mind", "nb_loop_fill_weight.mind", "nb_loop_fill_tree.mind", "nb_loop_fill_twin.mind", "nb_loop_fill_reread.mind", "nb_loop_fill.mind"))
 FROZEN_SEED = "examples/mindc_mind/testdata/selfhost_loop/stage1.elf"
 LAYOUT_MAGIC = int.from_bytes(b"MINDLAY\x01", "little")
 # Input magics of the stage driver (nb_lane_keys.mind): the 8 bytes before the v1 or v2 header. The host
