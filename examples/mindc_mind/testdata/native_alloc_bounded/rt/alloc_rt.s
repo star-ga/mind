@@ -26,14 +26,16 @@
 # and literal sites) clear [ST+592] at entry and keep the stop; u_alloc /
 # u_realloc set it and jump into their bodies, so a user call costs two
 # instructions more than a library call. Without RET0 the bytes are today's.
-# Free lists: index i = 320 + size/8 for a size below 1024 (exact: one size in
-# each list), i = 438 + k for a size of 1024 or more with highest set bit k.
-# State page words: [ST+8i] head of list i (320 <= i < 512); [ST+40/48/56] map
-# of the non-empty lists, bit i of the bit string at ST; [ST+512] overflow
-# mapped end; [ST+536/544/552] alloc/free/realloc entry; [ST+560] P-region high
-# water; [ST+568] O-region high water; [ST+1024+8k] = [ST+8i-2480] size bound of
-# the list of highest bit k: no block in it is larger (insert raises it, a
-# fruitless scan of the list lowers it to the largest size it saw).
+# Free lists: index i = 80 + size/8 for a size below 1024 (one size in each
+# list), from 1024 on eight lists for each highest bit k: i = 8k + 120 + the
+# three bits below the highest one. A request of 1024 bytes or more is rounded up
+# to the lower bound of its list (at most 1/8 more), so each block of a list and
+# of every higher one fits it: a request walks over nothing.
+# State page words: [ST] the request being served, rounded to 8 only;
+# [ST+8i] head of list i (83 <= i < 512); [ST+8..ST+63] map of the non-empty
+# lists, bit i of the bit string at ST; [ST+512] overflow mapped end;
+# [ST+536/544/552] alloc/free/realloc entry; [ST+560] P-region high water;
+# [ST+568] O-region high water.
 # Block: header word h = size | 1 (free) | 2 (previous block free); data at h+8.
 # Free block (size >= 24): [d] next, [d+8] prev, [d+size-8] size (footer).
 prefix:
@@ -115,16 +117,17 @@ rb_body:
     jz ab_go                    # realloc(NULL, n) = alloc(n); n == 0: a minimum block
     test rsi, rsi
     jz fr_body                  # n == 0: free(p), 0
-    call round_n                # rsi = r
+    call round_n                # [ST] = r
+    call ceil                   # rsi = r', the bound of its list
     call valid                  # rax = p (rdx = s, r8 = lim) or 0
     test rax, rax
     jz ra_foreign
-    cmp rsi, rdx
-    ja ra_grow
+    cmp rdx, [r9]
+    jb ra_grow
     mov rcx, rdx                # shrink / same size
-    sub rcx, rsi
+    sub rcx, rsi                # below 0: r fits, r' does not
     cmp rcx, 32
-    jb pub_out
+    jl pub_out
     push rax
     and qword ptr [rax - 8], 2
     or [rax - 8], rsi           # header = r | P
@@ -147,7 +150,11 @@ ra_grow:
     cmp rdi, r9
     jae ra_top_o
     cmp rcx, r9
-    ja ra_move                  # does not fit the primary region
+    jbe ra_top_commit
+    mov rsi, [r9]               # r' does not fit the primary region: r
+    lea rcx, [rax + rsi]
+    cmp rcx, r9
+    ja ra_move
     jmp ra_top_commit
 ra_top_o:
     mov rdi, [r9 + 512]
@@ -174,7 +181,7 @@ ra_nbr:
     jz ra_move
     and r10, -8
     lea r11, [rdx + r10 + 8]    # combined size
-    cmp r11, rsi
+    cmp r11, [r9]
     jb ra_move
     push rax
     push rdx
@@ -187,7 +194,7 @@ ra_nbr:
     mov rcx, r11
     sub rcx, rsi
     cmp rcx, 32
-    jb ra_absorb_all
+    jl ra_absorb_all
     and qword ptr [rax - 8], 2
     or [rax - 8], rsi           # header = r | P
     lea rdi, [rax + rsi]        # remainder header (free; its successor keeps P)
@@ -198,7 +205,6 @@ ra_nbr:
     push rax
     push rdx
     lea rax, [rdi + 8]
-    mov rdx, rcx
     call insert
     pop rdx
     pop rax
@@ -235,7 +241,7 @@ ra_move:
 ra_foreign:                     # p is not a live block of this heap
     push rdi
     call do_alloc
-    mov r8, rsi
+    mov r8, [r9]
     pop rsi
     mov rcx, [rsi - 8]
     cmp rcx, r8
@@ -260,7 +266,7 @@ pub_out:
     ret
 
 # ---- internal routines (r9 = ST) ----
-round_n:                        # rsi = max(round8(n), 24); n > 2^46 -> oom
+round_n:                        # rsi = n -> [ST] = max(round8(n), 24); n > 2^46 -> oom
     movabs rax, 0x400000000000
     cmp rsi, rax
     ja oom
@@ -270,6 +276,20 @@ round_n:                        # rsi = max(round8(n), 24); n > 2^46 -> oom
     jae rn_ok
     mov esi, 24
 rn_ok:
+    mov [r9], rsi
+    ret
+
+ceil:                           # rsi = [ST], from 1024 on rounded up to the bound of a
+    mov rsi, [r9]               # list; clobbers rcx
+    cmp rsi, 1024
+    jbe ce_out
+    dec rsi
+    bsr rcx, rsi
+    sub ecx, 3
+    shr rsi, cl
+    inc rsi
+    shl rsi, cl
+ce_out:
     ret
 
 valid:                          # rdi = p -> rax = p, rdx = size, r8 = lim | rax = 0
@@ -329,6 +349,7 @@ unlink:                         # rax = d; clobbers rcx r10 r11
     jmp ul_nx
 ul_head:
     call index_d
+    xor r11d, r11d
     mov [r9 + rcx*8], r10
     test r10, r10
     jnz ul_nx
@@ -340,13 +361,8 @@ ul_nx:
 ul_out:
     ret
 
-insert:                         # rax = d (header written), rdx = size; clobbers rcx r10
+insert:                         # rax = d (header written); clobbers rcx r10 r11
     call index_d
-    jbe in_exact                # one size in the list: no bound
-    cmp rdx, [r9 + rcx*8 - 2480]
-    jbe in_exact
-    mov [r9 + rcx*8 - 2480], rdx
-in_exact:
     mov r10, [r9 + rcx*8]
     mov [rax], r10
     and qword ptr [rax + 8], 0
@@ -361,13 +377,16 @@ in_h:
 index_d:                        # rax = d -> rcx = list index of the block
     mov rcx, [rax - 8]
 index:                          # rcx = size (its low 3 bits do not count) -> rcx = list
-    shr rcx, 3                  # index; "be" holds after it for an exact list only
+    shr rcx, 3                  # index; clobbers r11
     cmp rcx, 127
     jbe ix_exact
+    mov r11, rcx
     bsr rcx, rcx                # highest bit of the size, less 3
-    add ecx, 121
+    sub ecx, 3
+    shr r11, cl                 # 8..15: the highest bit and the three below it
+    lea ecx, [r11 + rcx*8 + 88]
 ix_exact:
-    lea ecx, [rcx + 320]
+    add ecx, 80
     ret
 
 zero_mark:                      # zero [rdi, rcx) below the region high water,
@@ -420,33 +439,11 @@ map_to:                         # extend the overflow mapping from rdi (= mapped
     mov [r9 + 512], r8
     ret
 
-do_alloc:                       # rsi = r (rounded) -> rax = zeroed block; keeps rsi
+do_alloc:                       # [ST] = r -> rax = zeroed block, rsi = its request
+    call ceil
     tick 600
     mov rcx, rsi
     call index
-    jbe da_find                 # below 1024: the first non-empty list fits, no scan
-    cmp rsi, [r9 + rcx*8 - 2480]
-    ja da_higher                # nothing in list rcx is that large: skip the scan
-    mov rax, [r9 + rcx*8]
-    xor r8d, r8d                # largest size the scan saw
-da_scan:
-    test rax, rax
-    jz da_miss
-    tick 616
-    mov rdx, [rax - 8]
-    and rdx, -8
-    cmp rdx, rsi
-    jae da_take
-    cmp rdx, r8
-    jbe da_next
-    mov r8, rdx
-da_next:
-    mov rax, [rax]
-    jmp da_scan
-da_miss:
-    mov [r9 + rcx*8 - 2480], r8 # whole list scanned: its exact largest size
-da_higher:
-    inc ecx
 da_find:                        # the first non-empty list from index rcx on: every
     mov edx, ecx                # block in it fits
     shr edx, 6
@@ -454,9 +451,10 @@ da_find:                        # the first non-empty list from index rcx on: ev
     shr rdx, cl
     bsf rdx, rdx
     jnz da_found
-    or cl, 63
-    inc cl                      # the next word of the map; 0 behind index 511
-    jnz da_find
+    or ecx, 63
+    inc ecx                     # the next word of the map
+    test ch, 2
+    jz da_find                  # up to index 511
     jmp da_bump
 da_found:
     add ecx, edx
@@ -478,7 +476,6 @@ da_take:
     mov [rdi + r8], r8
     push rax
     lea rax, [rdi + 8]
-    mov rdx, r8
     call insert
     pop rax
     mov rdx, rsi
@@ -503,6 +500,26 @@ da_bump:
     ja da_in_o
     cmp rdx, r9
     jbe da_commit
+    mov rsi, [r9]               # no room for r': r itself at the cursor, or a block of
+    lea rdx, [rax + rsi + 8]    # the list below, the only one that can still hold r
+    cmp rdx, r9
+    jbe da_commit
+    mov r8, rax
+    mov rcx, rsi
+    call index
+    mov rax, [r9 + rcx*8]
+da_last:
+    test rax, rax
+    jz da_leave
+    tick 616
+    mov rdx, [rax - 8]
+    and rdx, -8
+    cmp rdx, rsi
+    jae da_take
+    mov rax, [rax]
+    jmp da_last
+da_leave:
+    mov rax, r8
 .ifdef RET0
     call da_premap              # a refused map returns before the tail changes
 .endif
@@ -517,7 +534,6 @@ da_bump:
     mov [rax], r10
     mov [rax + rdi], rdi
     add rax, 8
-    mov rdx, rdi
     call insert
     jmp da_to_o
 da_dummy:

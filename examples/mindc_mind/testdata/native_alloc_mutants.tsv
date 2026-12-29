@@ -13,7 +13,6 @@ select_always	nb_alloc_select.mind	    if ctx != 0 {\n        return 0;\n    }\n
 alloc_dec	main.mind	    if nb_alloc_freelist(am % 2) == 1 {\n        return nb_emit_alloc_explicit(	    if nb_layout_explicit() == 1 {\n        return nb_emit_alloc_explicit(	arm_array_lit,arm_enum_ctor,arm_index,arm_struct_lit	the alloc, realloc and free decisions and the runtime prefix ask for an explicit layout only
 realloc_dec	main.mind	        if nb_alloc_freelist(am % 2) == 1 {\n            let e1: String = nb_emit_realloc_explicit	        if nb_layout_explicit() == 1 {\n            let e1: String = nb_emit_realloc_explicit	realloc_blocked	the alloc, realloc and free decisions and the runtime prefix ask for an explicit layout only
 free_dec	main.mind	        if nb_alloc_freelist(am % 2) == 1 {\n            let a0: i64 = __mind_load_i64(ids + 0 * 8);\n            let e1: String = nb_emit_free_explicit	        if nb_layout_explicit() == 1 {\n            let a0: i64 = __mind_load_i64(ids + 0 * 8);\n            let e1: String = nb_emit_free_explicit	arm_let,arm_while_body	the alloc, realloc and free decisions and the runtime prefix ask for an explicit layout only
-rt_prefix	main.mind	pub fn nb_rt_prefix(am: i64) -> String {\n    if nb_alloc_freelist(am % 2) == 1 {	pub fn nb_rt_prefix(am: i64) -> String {\n    if nb_layout_explicit() == 1 {	arm_let,arm_while_body	the alloc, realloc and free decisions and the runtime prefix ask for an explicit layout only
 body_depth0	nb_alloc_select.mind	        return nbas_block(cell, ast_child1(node), 1);	        return nbas_block(cell, ast_child1(node), 0);	arm_let,arm_while_body	the while body is walked at depth 0
 enum_ctor_off	nb_alloc_select.mind	        if ast_aux(node) == 1 {\n            return nbas_expr(cell, ast_child1(node), lp);	        if ast_aux(node) == 7 {\n            return nbas_expr(cell, ast_child1(node), lp);	arm_enum_ctor	the enum constructor payload is not walked
 deref_off	nb_alloc_select.mind	    if k == ast_deref_assign() {\n        return nbas_expr(cell, ast_child2(node), lp);\n    }	    if k == ast_deref_assign() {\n        return 0;\n    }	arm_deref_assign,arm_deref_assign_callee	the store through a pointer is not walked, so a free that is the stored value is missed
@@ -40,7 +39,59 @@ optin_dead	nb_alloc_select.mind	    nbas_directive(buf, user_lo, src_len, 812934
 bump_not_wins	nb_alloc_select.mind	    if ctx + nbas_directive(buf, user_lo, src_len, 1886221666) != 0 {	    if ctx != 0 {	ctl_bump_ret0,ctl_ret0_bump	the bump line no longer wins over the ret0 line
 ctx_ignored	nb_alloc_select.mind	    if ctx + nbas_directive(buf, user_lo, src_len, 1886221666) != 0 {	    if nbas_directive(buf, user_lo, src_len, 1886221666) != 0 {	ctx_guard	the emission-context test is gone from nbas_ret0_ok: a source with the line asks for the return-0 form in an image of an emission context (ctx != 0)
 ctx_alloc_site	main.mind	    if ctx != 0 {\n        return nb_emit_alloc_at(code, bytes_disp, __mind_load_i64(ctx + 16));\n    }\n	    if ctx == 7 {\n        return nb_emit_alloc_at(code, bytes_disp, __mind_load_i64(ctx + 16));\n    }\n	ctx_image	an allocation site of an emission-context image takes the path of the plain image (nb_emit_alloc_am skips its ctx test)
-rt_bit_kept	testdata/native_alloc_bounded/rt/alloc_rt.s	    btr qword ptr [r9], rcx\n		rt/harness/arena	the runtime: the map bit of a list that empties stays set
-rt_class_small	testdata/native_alloc_bounded/rt/alloc_rt.s	    lea ecx, [rcx + 320]\n	    lea ecx, [rcx + 319]\n	rt/harness/arena	the runtime: each size has the list one below its own
-rt_no_zero	testdata/native_alloc_bounded/rt/alloc_rt.s	    rep stosq\n		rt/harness/arena	the runtime: a reused block is handed out with its old bytes
-rt_border_scan	testdata/native_alloc_bounded/rt/alloc_rt.s	    cmp rcx, 127\n	    cmp rcx, 126\n	rt/harness/steps	the runtime: the largest exact list is walked as a bin (same block, one step more)
+rfl_mark_kept	main.mind	    if d - 8 >= t {\n	    if d - 8 > t {\n	reclaim/	the reclaim: a dead block at the mark stays in its list
+rfl_purge_short	main.mind	        return 64;\n    }\n    512\n	        return 64;\n    }\n    208\n	reclaim/	the reclaim: the purge stops before the lists from 1024 on
+rfl_map_word	main.mind	st + (k / 64) * 8	st + 8	reclaim/	the reclaim: the map bit is taken from the first word always
+rfl_map_bit	main.mind	(1 << (k & 63))	0 * (1 << (k & 63))	reclaim/	the reclaim: the map bit of an emptied list stays
+rfl_prev	main.mind	nb_rfl_set_prev(nx, pv);	nb_rfl_set_prev(0, pv);	reclaim/	the reclaim: the next block keeps its old link back
+rfl_end_kept	main.mind	if h + 8 + s >= top {	if h + 8 + s > top {	reclaim/	the reclaim: a free block that ends at the mark stays
+rfl_always_new	main.mind	if __mind_load_i64(st + 520) != 0 {	if __mind_load_i64(st + 520) != __mind_load_i64(st + 520) {	reclaim/	the reclaim: the bins of an older image are read as lists
+rfl_always_old	main.mind	if __mind_load_i64(st + 520) != 0 {	if __mind_load_i64(st + 520) == __mind_load_i64(st + 520) {	reclaim/	the reclaim: the lists are read as the bins of an older image
+rfl_always_320	main.mind	if __mind_load_i64(st) == 0 {	if __mind_load_i64(st) == __mind_load_i64(st) {	reclaim/	the reclaim: the lists are read as those of the first form
+rfl_purge_late	main.mind	nb_rfl_purge(st, lo, t, lo);	nb_rfl_purge(st, lo, t, lo + 4);	reclaim/	the reclaim: the purge starts one list too late
+rt_bit_kept	testdata/native_alloc_bounded/rt/alloc_rt.s	    btr qword ptr [r9], rcx\n		rt/	the runtime: the map bit of a list that empties stays set
+rt_no_zero	testdata/native_alloc_bounded/rt/alloc_rt.s	    rep stosq\n		rt/	the runtime: a reused block is handed out with its old bytes
+rt_bit_wrong_word_off	testdata/native_alloc_bounded/rt/alloc_rt.s	btr qword ptr [r9], rcx	btr qword ptr [r9 + 8], rcx	rt/	the runtime: a map bit is cleared in the wrong word
+rt_bit_wrong_word_on	testdata/native_alloc_bounded/rt/alloc_rt.s	bts qword ptr [r9], rcx	bts qword ptr [r9 - 8], rcx	rt/	the runtime: a map bit is set in the wrong word
+rt_search_late	testdata/native_alloc_bounded/rt/alloc_rt.s	    tick 600\n    mov rcx, rsi\n    call index\n	    tick 600\n    mov rcx, rsi\n    call index\n    inc ecx\n	rt/	the runtime: the search starts one list above the request
+rt_search_one_word	testdata/native_alloc_bounded/rt/alloc_rt.s	    jz da_find 	    nop #	rt/	the runtime: the search never enters the next word of the map
+rt_rest_lost	testdata/native_alloc_bounded/rt/alloc_rt.s	    push rax\n    lea rax, [rdi + 8]\n    call insert\n	    push rax\n    lea rax, [rdi + 8]\n	rt/	the runtime: the rest of a split is marked free and stands in no list
+rt_rest_no_footer	testdata/native_alloc_bounded/rt/alloc_rt.s	    mov [rdi + r8], r8\n		rt/	the runtime: the rest of a split has no size at its end
+rt_join_no_footer	testdata/native_alloc_bounded/rt/alloc_rt.s	    mov [rdi + rdx], rdx\n		rt/	the runtime: a joined block has no size at its end
+rt_join_listed	testdata/native_alloc_bounded/rt/alloc_rt.s	    lea rdx, [rdx + rcx + 8]\n    add rax, 8\n    call unlink\n	    lea rdx, [rdx + rcx + 8]\n    add rax, 8\n	rt/	the runtime: a block that joins the one in front of it stays in its list
+rt_border_1080	testdata/native_alloc_bounded/rt/alloc_rt.s	cmp rcx, 127	cmp rcx, 135	rt/	the runtime: 1080 has an exact list
+rt_eighths_high	testdata/native_alloc_bounded/rt/alloc_rt.s	+ 88]	+ 89]	rt/	the runtime: the lists from 1024 on stand one too high
+rt_eighths_low	testdata/native_alloc_bounded/rt/alloc_rt.s	+ 88]	+ 87]	rt/	the runtime: 1024 stands in the list of 1016
+rt_lists_504_512	testdata/native_alloc_bounded/rt/alloc_rt.s	    add ecx, 80\n	    add ecx, 80\n    cmp ecx, 143\n    je sw1\n    cmp ecx, 144\n    jne sw3\n    mov ecx, 143\n    jmp sw3\nsw1:\n    mov ecx, 144\nsw3:\n	rt/	the runtime: the lists of 504 and 512 are exchanged
+rt_whole_p_bit	testdata/native_alloc_bounded/rt/alloc_rt.s	    and qword ptr [rdi], -3\n		rt/	the runtime: the block behind a block taken whole still calls it free
+rt_prev_kept	testdata/native_alloc_bounded/rt/alloc_rt.s	    and qword ptr [rax + 8], 0\n		rt/	the runtime: the new head of a list keeps an old link back
+rt_unlink_prev	testdata/native_alloc_bounded/rt/alloc_rt.s	    mov [r10 + 8], r11\n		rt/	the runtime: the next block keeps its link to an unlinked one
+rt_unlink_head_prev	testdata/native_alloc_bounded/rt/alloc_rt.s	    xor r11d, r11d\n		rt/	the runtime: the new head of a list gets a stray link back
+rt_round_none	testdata/native_alloc_bounded/rt/alloc_rt.s	    jbe ce_out\n	    jmp ce_out\n	rt/	the runtime: a request is not rounded to the bound of its list
+rt_round_low	testdata/native_alloc_bounded/rt/alloc_rt.s	    inc rsi\n		rt/	the runtime: a request is rounded down
+rt_round_far	testdata/native_alloc_bounded/rt/alloc_rt.s	    bsr rcx, rsi\n    sub ecx, 3\n	    bsr rcx, rsi\n    sub ecx, 2\n	rt/	the runtime: a request is rounded to a quarter of its power of two
+rt_split_small	testdata/native_alloc_bounded/rt/alloc_rt.s	cmp r8, 32	cmp r8, 16	rt/	the runtime: a split leaves a rest of 8 bytes
+rt_grow_rest_lost	testdata/native_alloc_bounded/rt/alloc_rt.s	    push rdx\n    lea rax, [rdi + 8]\n    call insert\n	    push rdx\n    lea rax, [rdi + 8]\n	rt/	the runtime: the rest behind a block that grows is in no list
+rt_grow_short	testdata/native_alloc_bounded/rt/alloc_rt.s	lea r11, [rdx + r10 + 8]	lea r11, [rdx + r10 + 16]	rt/	the runtime: a block grows into a neighbour that is 8 bytes too small
+rt_shrink_leak	testdata/native_alloc_bounded/rt/alloc_rt.s	    call do_free 	    nop #	rt/	the runtime: the rest of a shrink is not freed
+rt_valid_free	testdata/native_alloc_bounded/rt/alloc_rt.s	    test dl, 1\n    jnz v_no\n	    test dl, 1\n	rt/	the runtime: a free block passes as a live one
+rt_last_byte	testdata/native_alloc_bounded/rt/alloc_rt.s	    jbe da_commit\n    mov r8, rax\n	    jb da_commit\n    mov r8, rax\n	rt/	the runtime: a request that ends at the last byte is refused
+rt_last_list	testdata/native_alloc_bounded/rt/alloc_rt.s	    call index\n    mov rax, [r9 + rcx*8]\n	    xor eax, eax\n	rt/	the runtime: a full arena does not look at the list below
+rt_page_by_8	testdata/native_alloc_bounded/rt/alloc_rt.s	    ja da_in_o\n    cmp rdx, r9\n	    ja da_in_o\n    lea r10, [r9 + 8]\n    cmp rdx, r10\n	rt/	the runtime: the cursor passes the state page by 8
+rt0_no_premap	testdata/native_alloc_bounded/rt/alloc_rt.s	    call da_premap 	    nop #	rt/	the runtime: return 0: the overflow region is not mapped before the tail is cut
+rt0_no_unwind	testdata/native_alloc_bounded/rt/alloc_rt.s	    mov [r9 + 592], rsp\n		rt/	the runtime: return 0: realloc of the user has no unwind point
+rt_null_negative	testdata/native_alloc_bounded/rt/alloc_rt.s	    js free_out                 # n < 0: 0, p stays live\n    test rdi, rdi\n    jz ab_go 	    test rdi, rdi\n    jz ab_go\n    test rsi, rsi\n    js free_out #	rt/	the runtime: realloc(0, n < 0) goes to alloc
+rt_free_by_zero	testdata/native_alloc_bounded/rt/alloc_rt.s	    jz fr_body 	    jz free_out #	rt/	the runtime: realloc(p, 0) does not free
+rt_top_low_grow	testdata/native_alloc_bounded/rt/alloc_rt.s	lea r11, [r11 + r10 + 8]	lea r11, [r11 + r10]	rt/	the runtime: the end of the heap is 8 too low in a grow
+rt_top_low_lim	testdata/native_alloc_bounded/rt/alloc_rt.s	lea r8, [r8 + r10 + 8]	lea r8, [r8 + r10]	rt/	the runtime: the end of the heap is 8 too low in the limit
+rt_top_low_join	testdata/native_alloc_bounded/rt/alloc_rt.s	lea rcx, [rcx + r10 + 8]	lea rcx, [rcx + r10]	rt/	the runtime: the end of the heap is 8 too low in a free
+rt_split_free_bit	testdata/native_alloc_bounded/rt/alloc_rt.s	    jb da_all\n    and qword ptr [rax - 8], 2	    jb da_all\n    and qword ptr [rax - 8], 3	rt/	the runtime: a block handed out keeps its free bit
+rt_shrink_p	testdata/native_alloc_bounded/rt/alloc_rt.s	    push rax\n    and qword ptr [rax - 8], 2	    push rax\n    and qword ptr [rax - 8], 0	rt/	the runtime: a shrink loses the mark of the free block in front
+rt_top_p	testdata/native_alloc_bounded/rt/alloc_rt.s	    mov [r10], r11              # cursor\n    and qword ptr [rax - 8], 2	    mov [r10], r11              # cursor\n    and qword ptr [rax - 8], 0	rt/	the runtime: a grow at the end loses that mark
+rt_next_p	testdata/native_alloc_bounded/rt/alloc_rt.s	    jl ra_absorb_all\n    and qword ptr [rax - 8], 2	    jl ra_absorb_all\n    and qword ptr [rax - 8], 0	rt/	the runtime: a grow into the next block loses that mark
+rt_all_p	testdata/native_alloc_bounded/rt/alloc_rt.s	ra_absorb_all:\n    and qword ptr [rax - 8], 2	ra_absorb_all:\n    and qword ptr [rax - 8], 0	rt/	the runtime: a grow over the whole next block loses that mark
+rt_cursor_bump	testdata/native_alloc_bounded/rt/alloc_rt.s	lea rcx, [rdx - 8]	lea rcx, [rdx]	rt/	the runtime: the cursor is 8 too high after a new block
+rt_cursor_grow	testdata/native_alloc_bounded/rt/alloc_rt.s	lea r11, [rcx - 8]	lea r11, [rcx]	rt/	the runtime: the cursor is 8 too high after a grow
+rt_cursor_free	testdata/native_alloc_bounded/rt/alloc_rt.s	lea rcx, [rdi - 8]	lea rcx, [rdi]	rt/	the runtime: the cursor is 8 too high after a free
+rt_high_water	testdata/native_alloc_bounded/rt/alloc_rt.s	mov [r10], rdi	mov [r10], rsi	rt/	the runtime: the high water after madvise is the length
+rt_grow_no_zero	testdata/native_alloc_bounded/rt/alloc_rt.s	    jmp ra_nzero 	    jmp pub_out #	rt/	the runtime: a grow at the end does not clear

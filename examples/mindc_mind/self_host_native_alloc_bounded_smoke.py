@@ -299,28 +299,22 @@ def check_blob(tag: str, elf: bytes, raw: bytes | None, vals: dict[int, int] | N
            f" first difference at blob offset {first}"))
 
 
-def run_rt_capped(exe: pathlib.Path, binf: pathlib.Path) -> None:
-    """Default layout: the blob patched with OB = A. 40 allocations of a quarter arena
-    (10 arena sizes) must fit by reclaiming; the next loop exhausts the arena and the
-    blob must end the process with exit status 70 and its diagnostic."""
-    r = run([str(exe), str(binf), hex(0x1000_0000), "0", "0", "1", "cap"], b"", cap=False, timeout=600)
-    report(r[0] == 70 and r[2] == OOM_DIAG and b"CAP reclaim OK" in r[1], "rt/harness/capped",
-           f"rc={r[0]} stdout={r[1][-60:]!r} stderr={r[2][-80:]!r} (want rc=70 and the exhaustion line)")
+# (blob, arena bytes, mode, seed, steps, flags) of alloc_rt_harness.c. RET0 = the return-0 blob, its user entries called too.
+RT_RUNS = (("", 0x100_0000, 9, 1, 0, ""), ("RET0", 0x20_0000, 9, 1, 0, "cr"), ("", 0x20_0000, 9, 2, 0, "c"), ("STEPS", 0x4000_0000, 5, 1, 50000, ""),
+           ("", 0x100_0000, 1, 5, 20000, ""), ("", 0x100_0000, 0, 6, 20000, ""), ("", 0x100_0000, 2, 7, 20000, ""), ("RET0", 0x2_0000, 1, 8, 20000, "cr"),
+           ("RET0", 0x4_0000, 0, 9, 20000, "r"), ("", 0x100_0000, 6, 2, 20000, ""), ("", 0x100_0000, 3, 2, 10000, ""), ("", 0x100_0000, 4, 2, 10000, ""))
 
 
-def run_rt_harness(td: pathlib.Path, raw: bytes | None, counting: bytes | None) -> None:
-    """Compile and run the C stress harness over the assembled blob: random
-    alloc/free/realloc traces against a model, with a full heap walk (tiling,
-    boundary tags, lists, map, no free block below the cursor) after every
-    operation, plus the C-runtime edge cases and the grow/free/interleaved loops.
-    The copy that counts (STEPS=1): a request below 1024 bytes looks at no block."""
-    if raw is None or counting is None:
+def run_rt_harness(td: pathlib.Path, stop: bool = False) -> None:
+    """Compile and run the model test over the assembled blobs: each size and its edges, random alloc/free/realloc against a model
+    that owns each word, with a walk over the whole heap after every operation, full arenas, and the growth gate: no request looks
+    at a free block, however long the program ran. stop: end at the first red run (a planted fault)."""
+    exe, cc = td / "alloc_rt_harness", os.environ.get("CC", "cc")
+    blobs = {d: rt_assemble(td, *([d] if d else [])) for d in ("", "RET0", "STEPS")}
+    if None in blobs.values():
         return
-    binf, exe, cntf = td / "alloc_rt_raw.bin", td / "alloc_rt_harness", td / "alloc_rtSTEPS.bin"  # the last: rt_assemble
-    binf.write_bytes(raw)
-    cc = os.environ.get("CC", "cc")
     try:
-        c = subprocess.run([cc, "-O1", "-o", str(exe), str(RT / "alloc_rt_harness.c")],
+        c = subprocess.run([cc, "-O2", "-w", "-o", str(exe), str(RT / "alloc_rt_harness.c")],
                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=300)
     except FileNotFoundError:
         print(f"  SKIP  rt/harness: no C compiler ({cc})")
@@ -328,18 +322,15 @@ def run_rt_harness(td: pathlib.Path, raw: bytes | None, counting: bytes | None) 
     if c.returncode != 0:
         report(False, "rt/harness-build", c.stderr.decode(errors="replace")[-300:])
         return
-    run_rt_capped(exe, binf)
-    r = run([str(exe), str(cntf), hex(0x1000_0000), "600", "0", "0", "steps"], b"", cap=False, timeout=600)
-    report(r[0] == 0 and r[1].endswith(b"OK steps\n"), "rt/harness/steps", f"rc={r[0]} {r[1].decode(errors='replace').strip()} {r[2][-200:]!r}")
-    # (arena bytes, steps, size mode, seed): small arenas force the overflow region; mode 2 = the borders of the lists.
-    for arena, steps, mode, seed in ((0x100_0000, 20000, 0, 1), (0x100_0000, 20000, 0, 2), (0x100_0000, 20000, 2, 5),
-                                     (0x1000_0000, 20000, 0, 3), (0x400_0000, 3000, 1, 4)):
-        r = run([str(exe), str(binf), hex(arena), str(steps), str(mode), str(seed)], b"",
-                cap=False, timeout=600)
+    for blob, arena, mode, seed, steps, flags in RT_RUNS:
+        try:
+            r = run([str(exe), str(td / f"alloc_rt{blob}.bin"), hex(arena), str(mode), str(seed), str(steps), flags], b"", cap=False, timeout=60 if stop else 600)
+        except subprocess.TimeoutExpired:
+            r = (None, b"time-out", b"", 0.0)
         tail = r[1].decode(errors="replace").strip().splitlines()[-1:] or [""]
-        report(r[0] == 0 and tail[0].startswith("OK"),
-               f"rt/harness/arena={arena:#x},seed={seed}",
-               f"rc={r[0]} wall={r[3]:.1f}s {tail[0]} {r[2].decode(errors='replace')[-200:]}")
+        report(r[0] == 0 and tail[0].startswith("GREEN"), f"rt/harness/mode={mode},{blob or 'plain'},{flags or 'open'}", f"rc={r[0]} wall={r[3]:.1f}s {tail[0]}")
+        if stop and FAILS:
+            return
 
 
 # ---- arena mark/reclaim (the compiler's own nb_arena_reclaim_free_list) ----
@@ -396,7 +387,7 @@ fn main() -> i64 {
     let a: i64 = __mind_alloc(1000);
     let b: i64 = __mind_alloc(64);
     let fa: i64 = __mind_free(a);
-    if bit(320 + 125) != 1 {
+    if bit(80 + 125) != 1 {
         return 13;
     }
     let r1: i64 = nb_arena_reclaim_free_list(m1);
@@ -406,7 +397,7 @@ fn main() -> i64 {
     if heap_ok() != 1 {
         return 2;
     }
-    if bit(320 + 125) != 0 {
+    if bit(80 + 125) != 0 {
         return 3;
     }
     let c: i64 = __mind_alloc(5000);
@@ -452,11 +443,11 @@ fn main() -> i64 {
     let e4: i64 = __mind_alloc(64);
     let f1: i64 = __mind_free(e1);
     let f3: i64 = __mind_free(e3);
-    if bit(438 + 10) + bit(438 + 11) != 2 {
+    if bit(216) + bit(220) != 2 {
         return 14;
     }
     let r5: i64 = nb_arena_reclaim_free_list(m5);
-    if bit(438 + 10) + bit(438 + 11) != 0 {
+    if bit(216) + bit(220) != 0 {
         return 10;
     }
     if cur() != want(m5) {
@@ -471,9 +462,18 @@ fn main() -> i64 {
 """
 
 
-def reclaim_fixture() -> bytes:
-    src = (_HERE / "main.mind").read_text()
-    return (extract_fns(src, RECLAIM_FNS) + RECLAIM_DRIVER).encode()
+def reclaim_rows(comp: pathlib.Path, td: pathlib.Path, old: str = "", new: str = "") -> None:
+    """The reclaim code of main.mind (old -> new: a planted change) under both drivers; the random rounds also over the bins of the frozen seed."""
+    fns = extract_fns((_HERE / "main.mind").read_text(), RECLAIM_FNS)
+    assert not old or fns.count(old) == 1, f"the planted text matches {fns.count(old)} times"
+    fns = fns.replace(old, new) if old else fns
+    rounds = (fns + (RT / "reclaim_rounds.mind").read_text()).encode()
+    for tag, who, img, want in (("marks", comp, v2_image((fns + RECLAIM_DRIVER).encode()), 42), ("rounds", comp, program_image(rounds), 44),
+                                ("rounds_bounded", comp, v2_image(rounds), 44), ("rounds_seed", DEFAULT_SEED, program_image(rounds), 44)):
+        c = run([str(who)], self_mode_image(img, who) if tag == "marks" else img, cap=False)
+        ok = c[0] == 0 and c[1].startswith(b"\x7fELF")
+        r = run([str(write_exec(td, f"reclaim_{tag}.elf", c[1]))], b"", cap=False, timeout=300) if ok else c
+        report(ok and (r[0], r[2]) == (want, b""), f"reclaim/{tag}", describe("run" if ok else "compile", r) + f" (want rc={want}) {r[1][-90:] if ok else r[2][-160:]!r}")
 
 
 DEFAULT_FIX = FIX.parent / "native_alloc_default"
@@ -653,7 +653,7 @@ def rt_mutant_run(name: str, path: str, old: str, new: str) -> int:
         td = RT = pathlib.Path(tdn)  # rt_assemble and the harness read their sources here
         (td / "alloc_rt_harness.c").write_bytes(harness)
         (td / "alloc_rt.s").write_text(text.replace(old, new))
-        run_rt_harness(td, rt_assemble(td), rt_assemble(td, "STEPS"))
+        run_rt_harness(td, True)
     hit = any(f.startswith(tuple(MUTANT_ROWS[name])) for f in FAILS)
     print(f"MUTANT {name}: {'KILLED' if hit else 'SURVIVED'} (red: {', '.join(FAILS)})")
     return 1 - hit
@@ -664,6 +664,11 @@ def mutant_run(name: str) -> int:
     (and the self-compile class check) with it. 0 = a row went red (killed), 1 = every row passed (survived)."""
     if MUTANTS[name][0].endswith(".s"):
         return rt_mutant_run(name, *MUTANTS[name])
+    if name.startswith("rfl_"):  # the reclaim: its functions stand in a program of their own, --compiler builds it
+        with tempfile.TemporaryDirectory() as tdn:
+            reclaim_rows(pathlib.Path(sys.argv[sys.argv.index("--compiler") + 1]).resolve(), pathlib.Path(tdn), *MUTANTS[name][1:])
+        print(f"MUTANT {name}: {'KILLED' if FAILS else 'SURVIVED'} (red: {', '.join(FAILS)})")
+        return 0 if FAILS else 1
     with tempfile.TemporaryDirectory() as tdn:
         td = pathlib.Path(tdn)
         comp, scratch = mint_planted(name, td)
@@ -728,7 +733,7 @@ def main(argv: list[str]) -> int:
         td = pathlib.Path(tdn)
         raw = rt_assemble(td)
         raw1 = rt_assemble(td, "RET0")
-        run_rt_harness(td, raw, rt_assemble(td, "STEPS"))
+        run_rt_harness(td)
         base = argv[argv.index("--base-compiler") + 1] if "--base-compiler" in argv else None
         base = mint_planted(base, td)[0] if base in MUTANTS else base and pathlib.Path(base).resolve()
         if "--compiler" in argv:
@@ -779,13 +784,7 @@ def main(argv: list[str]) -> int:
                 else:
                     report((m[0], m[1]) == (want_rc, want_out), f"mlir/{name}",
                            describe("MLIR run", m) + f" stdout={m[1]!r}")
-        c = run([str(comp)], self_mode_image(v2_image(reclaim_fixture()), comp))
-        if c[0] != 0 or not c[1].startswith(b"\x7fELF"):
-            report(False, "reclaim", describe("compile", c) + f" err={c[2][-160:]!r}")
-        else:
-            r = run([str(write_exec(td, "reclaim.elf", c[1]))], b"")
-            report((r[0], r[1], r[2]) == (42, b"", b""), "reclaim",
-                   describe("run", r) + " (want rc=42; 1..14 name the failed check)")
+        reclaim_rows(comp, td)
         default_rows(comp, base, td, (raw, raw1))
         selfcompile_default(comp)
         ctx_rows(comp, td)
