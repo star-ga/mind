@@ -13,14 +13,16 @@
 //
 // nbj_size answers the node count of a callee with all that it calls, or -1. A
 // function qualifies when ALL hold:
-//   * a block body with a `{` brace, a declared result `i64` or `f64`, every
-//     parameter `i64` or `f64`; its name is not `main`;
+//   * a block body with a `{` brace, a declared result `i64` or `f64` or none
+//     (then it is QUIET), every parameter `i64` or `f64`; its name is not `main`;
 //   * its statements are `let` (no type, `i64` or `f64`), assignments of its own
 //     names, `if`, calls and one exit on each way: a tail value, a `return` at the
-//     end, or `if C { .. return A; }` in front of the rest. A loop, a `return` in
-//     another place, or any other statement keeps the call;
+//     end, or `if C { .. return A; }` in front of the rest. A quiet callee has no
+//     tail value, and its ways may end anywhere. A loop, a `return` in another
+//     place, or any other statement keeps the call;
 //   * its expressions are literals, its own names, parentheses, binops, `-x`,
-//     `!x`, casts, `if` values, raw loads and stores, and calls that qualify;
+//     `!x`, casts, `if` values, raw loads and stores, and calls that qualify, a
+//     quiet one and the trap of an `assert` only as a statement;
 //   * no name of a parameter or `let` occurs twice, so a renamed body cannot
 //     change which declaration a name means;
 //   * the calls nest at most nbj_depth_cap() deep, and it is in no call cycle;
@@ -35,7 +37,7 @@ import nb_opt_call_val;
 
 // The count cell of one callee: +0 buf, +8 nodes (-1 = does not qualify), +16 the
 // names of the callee (name leaves), +24 their count, +32 the ctx, +40 how deep its
-// calls nest.
+// calls nest, +48 1 = the callee is quiet.
 pub fn nbj_names_cap() -> i64 {
     48
 }
@@ -102,6 +104,9 @@ pub fn nbj_way(st: i64, sa: i64, n: i64, i: i64) -> i64 {
         return 0;
     }
     if i >= n {
+        if __mind_load_i64(st + 48) == 1 {
+            return 0;
+        }
         return nbj_bad(st);
     }
     let s: i64 = __mind_load_i64(sa + i * 8);
@@ -127,17 +132,30 @@ pub fn nbj_way_blk(st: i64, b: i64) -> i64 {
     nbj_way(st, nbl_f(b, 3), nbl_f(b, 6), 0)
 }
 
-// The last statement of a way: `return E;`, a value, or an `if` with two ways.
+// The last statement of a way: `return E;`, a value, or an `if` with two ways. In a quiet
+// callee: `return;`, whose value is the literal 0, an `if` with one way or two, or any step.
 pub fn nbj_last(st: i64, s: i64) -> i64 {
     let k: i64 = nbl_f(s, 0);
+    let quiet: i64 = __mind_load_i64(st + 48);
     if k == 8 {
+        if quiet * (nbl_f(nbl_f(s, 3), 0) - 1) != 0 {
+            return nbj_bad(st);
+        }
         return nbj_expr(st, nbl_f(s, 3));
     }
     if k == 16 {
         let _a: i64 = nbj_add(st, 3);
         let _c: i64 = nbj_expr(st, nbl_f(s, 3));
         let _t: i64 = nbj_way_blk(st, nbl_f(s, 4));
+        if quiet == 1 {
+            if nbl_f(s, 5) == 0 {
+                return 0;
+            }
+        }
         return nbj_way_blk(st, nbl_f(s, 5));
+    }
+    if quiet == 1 {
+        return nbj_step(st, s);
     }
     nbj_expr(st, s)
 }
@@ -171,9 +189,21 @@ pub fn nbj_step(st: i64, s: i64) -> i64 {
         return nbj_plain_blk(st, nbl_f(s, 5));
     }
     if k == 4 {
-        return nbj_expr(st, s);
+        return nbj_call_step(st, s, nbl_f(s, 3));
     }
     nbj_bad(st)
+}
+// A call as a statement: the one place of a quiet callee and of the trap of an `assert`,
+// which writes its line in place and counts as 8 nodes.
+pub fn nbj_call_step(st: i64, s: i64, callee: i64) -> i64 {
+    if nbj_quiet(__mind_load_i64(st + 32), callee) == 1 {
+        let _a: i64 = nbj_add(st, 1);
+        return nbj_call(st, s);
+    }
+    if nbj_trap(__mind_load_i64(st), callee) == 1 {
+        return nbj_add(st, 8);
+    }
+    nbj_expr(st, s)
 }
 pub fn nbj_plain_blk(st: i64, b: i64) -> i64 {
     if nbl_f(b, 0) != 10 {
@@ -233,6 +263,9 @@ pub fn nbj_expr(st: i64, e: i64) -> i64 {
         return nbj_expr(st, nbl_f(e, 3));
     }
     if k == 4 {
+        if nbj_quiet(__mind_load_i64(st + 32), nbl_f(e, 3)) == 1 {
+            return nbj_bad(st);
+        }
         return nbj_call(st, e);
     }
     nbj_bad(st)
@@ -305,7 +338,7 @@ pub fn nbj_size(cx: i64, f: i64) -> i64 {
     let cell: i64 = nbl_f(f, 3) + 24;
     if __mind_load_i64(cell) == 0 {
         __mind_store_i64(cell, 2);
-        __mind_store_i64(cell, nbj_size_code(cx, f));
+        __mind_store_i64(cell, nbj_size_code(cx, f))
     }
     if __mind_load_i64(cell) < 16 {
         return 0 - 1;
@@ -334,16 +367,18 @@ pub fn nbj_size_code(cx: i64, f: i64) -> i64 {
     if nbi_b(buf, nbl_f(body, 1)) != 123 {
         return 1;
     }
-    if nbj_ret(buf, nbl_f(body, 1)) == 0 {
+    let quiet: i64 = nbi_no_result(buf, f);
+    if nbj_ret(buf, nbl_f(body, 1)) + quiet == 0 {
         return 1;
     }
-    let st: i64 = __mind_alloc(48);
+    let st: i64 = __mind_alloc(56);
     __mind_store_i64(st, buf);
     __mind_store_i64(st + 8, 0);
     __mind_store_i64(st + 16, __mind_alloc(nbj_names_cap() * 8));
     __mind_store_i64(st + 24, 0);
     __mind_store_i64(st + 32, cx);
     __mind_store_i64(st + 40, 0);
+    __mind_store_i64(st + 48, quiet);
     let _p: i64 = nbj_params(st, nbl_f(f, 4), nbl_f(f, 6) / 2, 0);
     let _b: i64 = nbj_way(st, nbl_f(body, 3), nbl_f(body, 6), 0);
     let deep: i64 = __mind_load_i64(st + 40) + 1;

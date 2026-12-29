@@ -521,11 +521,13 @@ line every program builds to the same bytes as before the parts existed.
   and the callee and refuses the compile (`opt.inline.binding`) when the substituted
   tree does not match it.
 - `nb_opt_call.mind`, `nb_opt_call_val.mind`, `nb_opt_call_body.mind`,
-  `nb_opt_call_rw.mind`: calls put in place beyond the leaves. A callee with locals,
+  `nb_opt_call_rw.mind`, `nb_opt_call_fn.mind`: calls put in place beyond the leaves. A callee with locals,
   stores, `if`, early returns and calls of other small functions comes in front of
   the statement that holds the call, with its arguments bound one time and in order
   (which callee qualifies and its size, the questions about one node and the caps,
-  the hidden names and the renamed copy, the rewrite). A loop, a call cycle, a narrow
+  the hidden names and the renamed copy, the rewrite, one function of the program). A
+  callee without a result comes in place where its call is a statement; its `return`s
+  become arms, and an `assert` in it keeps its record. A loop, a call cycle, a narrow
   or a record parameter keep the call. `nb_opt_call_check.mind` with
   `nb_opt_call_list.mind`: the independent check, which runs the rewritten and the
   declared body, compares each load, store, division, call, branch and return in

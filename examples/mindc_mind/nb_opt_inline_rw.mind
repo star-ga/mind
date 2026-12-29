@@ -29,8 +29,7 @@ import nb_opt_inline;
 import nb_opt_inline_sub;
 import nb_opt_inline_check;
 import nb_opt_call_index;
-import nb_opt_call_val;
-import nb_opt_call_rw;
+import nb_opt_call_fn;
 
 // ---- generic rewrite ----
 

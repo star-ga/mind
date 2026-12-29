@@ -11,14 +11,15 @@ import nb_opt_licm_facts;
 // ---- the run cell: +0 buf, +8 functions, +16 their count, +24 names (rows of lo, hi,
 // word), +32 count of names, +40 first name of the open function, +48 events (kind,
 // word), +56 count or place, +64 1 = compare, +72 1 = different, +80 open callees,
-// +88 count of the list, +96 room of the list, +104 room of the names ----
+// +88 count of the list, +96 room of the list, +104 room of the names, +112 1 = the
+// open callee gives no value ----
 pub fn nbiv_g(ck: i64, k: i64) -> i64 {
     __mind_load_i64(ck + k * 8)
 }
 pub fn nbiv_new(buf: i64, ordered: i64, n_fns: i64) -> i64 {
-    let ck: i64 = __mind_alloc(112);
+    let ck: i64 = __mind_alloc(120);
     let mut i: i64 = 0;
-    while i < 14 {
+    while i < 15 {
         __mind_store_i64(ck + i * 8, 0);
         i = i + 1;
     }
@@ -52,7 +53,7 @@ pub fn nbiv_event(ck: i64, kind: i64, word: i64) -> i64 {
             let _g: i64 = nbiv_grow(ck, n);
         }
         __mind_store_i64(nbiv_g(ck, 6) + n * 16, kind);
-        __mind_store_i64(nbiv_g(ck, 6) + n * 16 + 8, word);
+        __mind_store_i64(nbiv_g(ck, 6) + n * 16 + 8, word)
     }
     __mind_store_i64(ck + 56, n + 1);
     nbiv_mix(kind, n)

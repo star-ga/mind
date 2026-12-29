@@ -32,6 +32,8 @@
 # dropped: the check runs both trees and must refuse (opt.inline.order). call_unchecked: the changed arms with a check
 # that never refuses; the value row must catch it. call_types: the declared body is not lowered first, so an argument
 # of a wrong type is admitted with its call.
+# quiet_drop, quiet_arm, quiet_return: a callee without a result loses a statement, its `if` has the arms changed, and
+# the statements behind its `return` in the middle are lost; the check must refuse each.
 [
     {"id": "k87_admit", "file": "nb_opt_lsra.mind", "family": "nopt_full",
      "old": "pub fn nbr_call_class(kind: i64, hit: i64, retf: i64) -> i64 {\n    if kind >= 60 {\n",
@@ -109,10 +111,22 @@
      "old": "    if nbj_still(r) == 1 {\n",
      "new": "    if r != 0 {\n",
      "red": ["calls_drop_full"], "stderr": "opt.inline.order", "green": ["calls_drop_off", "calls_f64_full"]},
-    {"id": "call_unchecked", "with": "call_arms", "file": "nb_opt_call_rw.mind", "family": "calls",
+    {"id": "call_unchecked", "with": "call_arms", "file": "nb_opt_call_fn.mind", "family": "calls",
      "old": "    if nbiv_same(buf, node, nb, ordered, n_fns) == 0 {\n",
      "new": "    if nbiv_same(buf, node, nb, ordered, n_fns) == 2 {\n",
      "red": ["calls_early_full"], "value": "direct: exit=", "green": ["calls_early_off", "calls_stop_full"]},
+    {"id": "quiet_drop", "file": "nb_opt_call_rw.mind", "family": "calls",
+     "old": "    let _s: i64 = nbj_stmt(cx, nbj_copy(cx, mp, s), 0, out);\n    nbj_quiet_way(",
+     "new": "    nbj_quiet_way(",
+     "red": ["calls_quiet_full", "calls_quiet_deep_full", "calls_quiet_last_full"], "stderr": "opt.inline.order", "green": ["calls_quiet_off", "calls_quiet_kept_full", "calls_order_full"]},
+    {"id": "quiet_arm", "file": "nb_opt_call_rw.mind", "family": "calls",
+     "old": "    nbj_push(out, nbl_with(nbl_with(nbl_with(s, 3, c), 4, a), 5, b))\n",
+     "new": "    nbj_push(out, nbl_with(nbl_with(nbl_with(s, 3, c), 4, b), 5, a))\n",
+     "red": ["calls_quiet_full", "calls_quiet_deep_full", "calls_quiet_return_full"], "stderr": "opt.inline.order", "green": ["calls_quiet_off", "calls_quiet_kept_full", "calls_order_full"]},
+    {"id": "quiet_return", "file": "nb_opt_call_rw.mind", "family": "calls",
+     "old": "        if i < n {\n            b = nbj_quiet_blk(",
+     "new": "        if i < 0 {\n            b = nbj_quiet_blk(",
+     "red": ["calls_quiet_return_full"], "stderr": "opt.inline.order", "green": ["calls_quiet_return_off", "calls_quiet_full", "calls_quiet_deep_full"]},
     {"id": "call_types", "file": "nb_opt_inline_rw.mind", "family": "calls",
      "old": "    nbi_fn_body(buf, node, flags, ordered, n_fns) != nbl_f(node, 5)\n",
      "new": "    0\n",

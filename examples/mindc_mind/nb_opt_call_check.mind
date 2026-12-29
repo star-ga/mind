@@ -20,12 +20,15 @@
 //
 // A name holds the word of its last value. After an `if` a name with two different
 // words gets a word of the join; in a loop, each name that the loop assigns gets a
-// word of the loop. A return of the callee ends the way of the callee only.
+// word of the loop. A return of the callee ends the way of the callee only. A callee
+// whose text gives no result may end anywhere, and its value is 0; the value of the last
+// statement of such a function itself does not count.
 // A difference writes `opt.inline.order` to fd 2, and the function gets a body that
 // both lowerings refuse. PART RULE: intrinsics and other parts only.
 
 import nb_opt_licm_facts;
 import nb_opt_licm_check;
+import nb_opt_inline;
 import nb_opt_inline_check;
 import nb_opt_call_index;
 import nb_opt_call_list;
@@ -101,12 +104,16 @@ pub fn nbiv_call(ck: i64, e: i64) -> i64 {
         return nbiv_opaque(ck, e);
     }
     let f: i64 = nbix_find(nbiv_g(ck, 0), nbiv_g(ck, 1), nbiv_g(ck, 2), callee);
+    let n: i64 = nbl_f(e, 6);
     if f == 0 {
         if nbiv_memory(ck, callee) == 0 {
-            return nbiv_opaque(ck, e);
+            if n != 0 {
+                return nbiv_opaque(ck, e);
+            }
+            // No argument: the place of the callee and the word of the arguments are all of it.
+            return nbiv_event(ck, 16, nbiv_mix(nbiv_mix(nbl_f(callee, 1), nbl_f(callee, 2)), nbl_f(e, 4)));
         }
     }
-    let n: i64 = nbl_f(e, 6);
     let ws: i64 = __mind_alloc(n * 8 + 8);
     let w: i64 = nbiv_args(ck, nbl_f(e, 4), ws, n, 0, nbiv_mix(nbiv_text(ck, callee), n));
     if f == 0 {
@@ -134,10 +141,13 @@ pub fn nbiv_enter(ck: i64, f: i64, ws: i64, n: i64) -> i64 {
     }
     let base: i64 = nbiv_g(ck, 5);
     let held: i64 = nbiv_g(ck, 4);
+    let none: i64 = nbiv_g(ck, 14);
+    __mind_store_i64(ck + 112, nbi_ret_none(nbiv_g(ck, 0), f));
     let _p: i64 = nbiv_params(ck, nbl_f(f, 4), ws, n, 0);
     __mind_store_i64(ck + 40, held);
     __mind_store_i64(ck + 80, deep + 1);
     let v: i64 = nbiv_way_blk(ck, nbl_f(f, 5));
+    __mind_store_i64(ck + 112, none);
     __mind_store_i64(ck + 80, deep);
     __mind_store_i64(ck + 40, base);
     __mind_store_i64(ck + 32, held);
@@ -284,17 +294,24 @@ pub fn nbiv_way_blk(ck: i64, b: i64) -> i64 {
 }
 // The word of the value that the statements [i, n) of a callee return.
 pub fn nbiv_way(ck: i64, sa: i64, n: i64, i: i64) -> i64 {
+    let none: i64 = nbiv_g(ck, 14);
     if i >= n {
+        if none == 1 {
+            return 0;
+        }
         return nbiv_bad(ck);
     }
     let s: i64 = __mind_load_i64(sa + i * 8);
     let k: i64 = nbl_f(s, 0);
     if k == 8 {
-        return nbiv_val(ck, nbl_f(s, 3));
+        return nbiv_val(ck, nbl_f(s, 3)) * (1 - none);
     }
     if i + 1 == n {
         if k == 16 {
             return nbiv_if(ck, s, 1, sa, n, i);
+        }
+        if none == 1 {
+            return nbiv_stmt(ck, s) * 0;
         }
         if nbiv_no_value(k) == 1 {
             return nbiv_bad(ck);
@@ -328,7 +345,7 @@ pub fn nbiv_same(buf: i64, node: i64, rw: i64, ordered: i64, n_fns: i64) -> i64 
 }
 pub fn nbiv_run(ck: i64, node: i64, body: i64) -> i64 {
     let _p: i64 = nbiv_own(ck, nbl_f(node, 4), nbl_f(node, 6) / 2, 0);
-    nbiv_event(ck, 15, nbiv_arm(ck, body))
+    nbiv_event(ck, 15, nbiv_arm(ck, body) * (1 - nbi_ret_none(nbiv_g(ck, 0), node)))
 }
 // The parameters of the function itself.
 pub fn nbiv_own(ck: i64, params: i64, n: i64, i: i64) -> i64 {
