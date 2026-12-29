@@ -11,12 +11,21 @@ import nb_opt_home;
 import nb_opt_home_code;
 import nb_opt_home_code2;
 import nb_opt_home_check;
+import nb_opt_home_ways;
 
 // 1 = legal. The rounds end: a set only gets smaller.
 pub fn nbhc_verify(hp: i64) -> i64 {
     let ns: i64 = __mind_load_i64(hp + 16);
     let n: i64 = __mind_load_i64(hp + 152);
-    let w: i64 = __mind_alloc(72);
+    let w: i64 = __mind_alloc(160);
+    __mind_store_i64(w + 80, __mind_alloc(23 * 8));
+    __mind_store_i64(w + 88, __mind_alloc(256 * 16));
+    __mind_store_i64(w + 96, 256);
+    __mind_store_i64(w + 104, 0);
+    __mind_store_i64(w + 136, nbh_fill(__mind_alloc(ns * 24 + 8), ns * 3, 0));
+    __mind_store_i64(w + 144, __mind_alloc(ns * 8 + 8));
+    __mind_store_i64(w + 152, 0);
+    let _s: i64 = nbhc_families(hp, w, ns);
     __mind_store_i64(w, __mind_alloc(ns * 8 + 8));
     __mind_store_i64(w + 16, nbh_fill(__mind_alloc(n * 8 + 8), n + 1, 0));
     __mind_store_i64(w + 24, nbh_fill(__mind_alloc(nbh_max_loops() * 8), nbh_max_loops(), 0));
@@ -36,12 +45,17 @@ pub fn nbhc_round(hp: i64, w: i64, n: i64, ns: i64) -> i64 {
     let _f: i64 = nbh_fill(__mind_load_i64(w), ns, nbhc_own());
     let _g: i64 = nbh_fill(__mind_load_i64(w + 48), ns, 0 - 1);
     let _u: i64 = nbhc_units(hp, w, 0 - 1);
+    let _l: i64 = nbh_fill(__mind_load_i64(w + 80), 23, 0);
+    let start: i64 = __mind_load_i64(w + 104) + 1;
+    __mind_store_i64(w + 104, start);
+    __mind_store_i64(w + 112, start);
     __mind_store_i64(w + 8, 1);
+    __mind_store_i64(w + 72, 0);
     let nl: i64 = __mind_load_i64(hp + 32);
     let mut p: i64 = 0;
     let mut i: i64 = 0;
     while p < n {
-        let _m: i64 = nbhc_arrive(w, __mind_load_i64(w + 16) + p * 8);
+        let _m: i64 = nbhc_join(w, __mind_load_i64(__mind_load_i64(w + 16) + p * 8));
         let j: i64 = nbhc_entries(hp, w, p, i, nl);
         if j < 0 {
             i = 0 - j;
@@ -85,6 +99,31 @@ pub fn nbhc_entries(hp: i64, w: i64, p: i64, i: i64, nl: i64) -> i64 {
     }
     nbhc_entries(hp, w, p, i + 1, nl)
 }
+// The registers that the record code of operation [b, e] of the log touches, or -1 when it
+// holds an instruction that the reader refuses. The code of the record run stands: one
+// reading serves each round and the check of the finished code.
+pub fn nbhc_op_mask(hp: i64, b: i64, e: i64, ic: i64) -> i64 {
+    let at: i64 = __mind_load_i64(hp + 256) + b * 8;
+    let held: i64 = __mind_load_i64(at);
+    if held >= 0 {
+        return held;
+    }
+    let code: i64 = __mind_load_i64(hp + 144);
+    let n: i64 = __mind_load_i64(hp + 152);
+    let end: i64 = nbhc_word(hp, e, 0);
+    let mut m: i64 = 0;
+    let mut p: i64 = nbhc_word(hp, b, 0);
+    while p < end {
+        let len: i64 = nbhd_at(code, n, p, ic);
+        if len == 0 {
+            return 0 - 1;
+        }
+        m = m | __mind_load_i64(ic + 8);
+        p = p + len;
+    }
+    __mind_store_i64(at, m);
+    m
+}
 // One operation from entry i on: reads, then the registers that its code takes, then
 // writes. Returns the index behind its end.
 pub fn nbhc_op(hp: i64, w: i64, i: i64, nl: i64) -> i64 {
@@ -95,17 +134,12 @@ pub fn nbhc_op(hp: i64, w: i64, i: i64, nl: i64) -> i64 {
         }
         e = e + 1;
     }
-    let mut p: i64 = nbhc_word(hp, i - 1, 0);
-    let ic: i64 = __mind_load_i64(w + 64);
-    while p < nbhc_word(hp, e, 0) {
-        let len: i64 = nbhd_at(__mind_load_i64(hp + 144), __mind_load_i64(hp + 152), p, ic);
-        if len == 0 {
-            let _b: i64 = nbhc_bad(w);
-            return e + 1;
-        }
-        let _l: i64 = nbhc_lose(w, __mind_load_i64(ic + 8));
-        p = p + len;
+    let m: i64 = nbhc_op_mask(hp, i - 1, e, __mind_load_i64(w + 64));
+    if m < 0 {
+        let _b: i64 = nbhc_bad(w);
+        return e + 1;
     }
+    let _l: i64 = nbhc_lose(w, m);
     let mut x: i64 = i;
     while x < e {
         if nbhc_word(hp, x, 2) == nbh_k_def() {
@@ -213,7 +247,8 @@ pub fn nbhc_way(hp: i64, w: i64, p: i64, t: i64, i: i64) -> i64 {
         return nbhc_bad(w);
     }
     if t > p {
-        return nbhc_meet(w, __mind_load_i64(w + 16) + t * 8);
+        // This round comes to t later: only a way back asks for another round.
+        return nbhc_leap(w, __mind_load_i64(w + 16) + t * 8);
     }
     let k: i64 = nbhc_loop_at(hp, t, p);
     if k >= 0 {

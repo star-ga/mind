@@ -31,6 +31,8 @@
 //   +216 jumps outside of the operations, +224 count: (position, target)
 //   +232 where `sub rsp,frame` stands, +240 the frame of the last run
 //   +248 how often each value is read (nb_opt_home_ops3.mind)
+//   +256 for each entry that begins an operation: the registers that its record code
+//        touches, -1 not read yet (nbhc_op_mask)
 // PART RULE: intrinsics and other parts only.
 
 import std.string;
@@ -127,7 +129,7 @@ pub fn nbh_final(plan: i64) -> i64 {
     0
 }
 pub fn nbh_new(n_params: i64, cap: i64) -> i64 {
-    let hp: i64 = nbh_fill(__mind_alloc(256), 32, 0);
+    let hp: i64 = nbh_fill(__mind_alloc(264), 33, 0);
     __mind_store_i64(hp, 1);
     __mind_store_i64(hp + 8, n_params);
     __mind_store_i64(hp + 24, __mind_alloc(cap * 24));
