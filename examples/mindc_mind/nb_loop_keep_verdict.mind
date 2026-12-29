@@ -74,13 +74,14 @@ pub fn nbkc_names(cx: i64, id: i64) -> i64 {
 
 // rw when it keeps the meaning of the function, else what nbkc_answer gives for a violation.
 pub fn nbkc_verdict(buf: i64, fnn: i64, body: i64, rw: i64) -> i64 {
-    let cx: i64 = __mind_alloc(64);
+    let cx: i64 = __mind_alloc(72);
     __mind_store_i64(cx, nbfn_text());
     __mind_store_i64(cx + 8, buf);
     __mind_store_i64(cx + 16, fnn);
     __mind_store_i64(cx + 24, body);
     __mind_store_i64(cx + 48, 0);
     __mind_store_i64(cx + 56, 0);
+    __mind_store_i64(cx + 64, 0);
     if nbfc_is(body, 10) * nbfc_is(rw, 10) == 0 {
         return nbkc_answer(body, rw, 0);
     }

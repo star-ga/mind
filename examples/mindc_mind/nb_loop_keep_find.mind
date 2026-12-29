@@ -105,8 +105,10 @@ pub fn nbkf_counter(buf: i64, l: i64) -> i64 {
     ast_child0(l)
 }
 
-// 1 iff loop w is `while C < B` or `while C + 1 < B`, C a counter that the parser made (or a
-// loop that an earlier rule made from a range, word 6 = 1), B a name or a number, all i64.
+// 1 iff loop w is `while C < B` or `while C + 1 < B`, C a counter that the parser made, B a
+// name or a number, all i64. Word 6 of a loop is 0 from the parser. The row test
+// (nb_loop_test.mind) gives 1 to a loop that it made from a range and 2 to the loop as written
+// behind it, which has no round left in the usual case and gets no table.
 pub fn nbkf_test(buf: i64, w: i64) -> i64 {
     let cond: i64 = ast_child0(w);
     if ast_kind(cond) != ast_binop() {
@@ -250,7 +252,7 @@ pub fn nbkf_fixed(r: i64, e: i64, own: i64) -> i64 {
     0
 }
 
-// The init of the last `let` of the name of leaf in front of statement p of the list, or 0
+// The init of the last `let` of the name of leaf among the first p nodes of the list sa, or 0
 // when an assignment, or a `let` at a deeper place, stands behind it.
 pub fn nbkf_init(buf: i64, sa: i64, p: i64, leaf: i64) -> i64 {
     if p <= 0 {
@@ -268,7 +270,8 @@ pub fn nbkf_init(buf: i64, sa: i64, p: i64, leaf: i64) -> i64 {
     nbkf_init(buf, sa, p - 1, leaf)
 }
 
-// 1 iff the inner loop, statement p of the list sa, runs over the same range in each round.
+// 1 iff the inner loop runs over the same range in each round. The first p nodes of the list sa
+// stand in front of it in the outer round.
 pub fn nbkf_same_range(r: i64, sa: i64, p: i64) -> i64 {
     let buf: i64 = nbfm_buf(nbff_w(r, 2));
     let from: i64 = nbkf_init(buf, sa, p, nbff_w(r, 5));
@@ -295,11 +298,13 @@ pub fn nbkf_same_range(r: i64, sa: i64, p: i64) -> i64 {
     nbkf_fixed(r, nbkf_init(buf, sa, p, b), b)
 }
 
-// Fill the record for the loops wo and w, where w is statement p of the body of wo.
-pub fn nbkf_find(r: i64, buf: i64, fnn: i64, fnf: i64, wo: i64, p: i64) -> i64 {
-    let sa: i64 = ast_child0(ast_child1(wo));
-    let w: i64 = __mind_load_i64(sa + p * 8);
+// Fill the record for the loops wo and w. The first p nodes of the list sa stand in front of w
+// in a round of wo: statements of its body, and of the branches around w with their conditions.
+pub fn nbkf_find(r: i64, buf: i64, fnn: i64, fnf: i64, wo: i64, w: i64, sa: i64, p: i64) -> i64 {
     let _o: i64 = nbff_put(r, 0, wo);
+    if ast_aux(w) == 2 {
+        return 1;
+    }
     if nbkf_test(buf, wo) == 0 {
         return 1;
     }
