@@ -55,4 +55,6 @@ mod arrays_tests;
 #[cfg(test)]
 mod lists_tests;
 #[cfg(test)]
+mod statement_tests;
+#[cfg(test)]
 mod tests;
