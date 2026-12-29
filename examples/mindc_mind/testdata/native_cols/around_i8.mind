@@ -1,0 +1,24 @@
+// mind: native_opt = full
+// mind: native_opt = full
+fn f(at: i64, tex: i64, w: i64, h: i64, vv: i64) -> i64 {
+    for u in 0..(vv as i8) {
+        if u == 126 {
+    for x in 0..w {
+         let s = 0.31; let mut p = 0.0;
+        for y in 0..h {
+            let c = (p as i64) % 4 + ((u + 1 + 1) as i64) + (0 - 118); p = p + s; assert((c as u64) <= (40 as u64));
+            let k = __mind_load_i8(tex + c); let i = (y * w + x) * 3; assert((i as u64) <= (3000 as u64));
+            __mind_store_i8(at + i, 1 + k); __mind_store_i8(at + i + 1, 2 + k); __mind_store_i8(at + i + 2, 3 + k);
+        }
+    }
+        }
+    }
+    return 0;
+}
+fn main() -> i64 {
+    let at = __mind_alloc(4096); for i in 0..4096 { __mind_store_i8(at + i, 0); }
+    let tex = __mind_alloc(4096); for i in 0..4096 { __mind_store_i8(tex + i, i * 7 + 1); }
+    let z = f(at, tex, 40, 10, 127);
+    let mut s = 0; for i in 0..4096 { s = (s * 31 + __mind_load_i8(at + i)) % 1000003; } print(s);
+    return 0;
+}
