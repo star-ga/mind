@@ -161,6 +161,16 @@ pub fn nbcw_walk(cx: i64, env: i64, own: i64, e: i64) -> i64 {
     if k == ast_ident() {
         return nbcw_read(cx, env, own, e) * 0;
     }
+    if k == ast_field() {
+        // A field of a record that comes as a parameter: the parameter has no class of its own.
+        if nbsd_ty(cx, e, 0) == 0 {
+            return nbsd_no(cx, nbsd_why_type()) * 0;
+        }
+        if nbcw_times(nbsd_g(cx, 0), nbsd_g(cx, 27), nbsd_inner(nbl_f(e, 3))) != 0 {
+            return nbsd_no(cx, nbsd_why_names()) * 0;
+        }
+        return 0;
+    }
     if k == ast_binop() {
         if nbl_f(e, 6) >= op_lt() {
             if nbl_f(e, 6) <= op_ne() {

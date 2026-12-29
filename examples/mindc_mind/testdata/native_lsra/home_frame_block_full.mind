@@ -1,0 +1,74 @@
+// mind: native_opt = full
+// A pair of loops with a table of 8 KB in the frame, in a function with more than 1,023 values of its own. The slots of the table
+// hold no value of an expression, so the function keeps its registers.
+fn run(at: i64, w: i64, h: i64, top: i64, size: i64) -> i64 {
+    let mut s: i64 = 0;
+    for x in 0..w {
+        for y in 0..h {
+            let v = (((y - top) as f64) * 640.0 / (size as f64)) as i64;
+            let mut t: i64 = v + x;
+            t = (t * 3 + v) ^ (t >> 1);
+            t = (t * 5 + v) ^ (t >> 2);
+            t = (t * 7 + v) ^ (t >> 3);
+            t = (t * 9 + v) ^ (t >> 4);
+            t = (t * 11 + v) ^ (t >> 5);
+            t = (t * 13 + v) ^ (t >> 6);
+            t = (t * 15 + v) ^ (t >> 7);
+            t = (t * 17 + v) ^ (t >> 1);
+            t = (t * 19 + v) ^ (t >> 2);
+            t = (t * 21 + v) ^ (t >> 3);
+            t = (t * 23 + v) ^ (t >> 4);
+            t = (t * 25 + v) ^ (t >> 5);
+            t = (t * 27 + v) ^ (t >> 6);
+            t = (t * 29 + v) ^ (t >> 7);
+            t = (t * 31 + v) ^ (t >> 1);
+            t = (t * 33 + v) ^ (t >> 2);
+            t = (t * 35 + v) ^ (t >> 3);
+            t = (t * 37 + v) ^ (t >> 4);
+            t = (t * 39 + v) ^ (t >> 5);
+            t = (t * 41 + v) ^ (t >> 6);
+            t = (t * 43 + v) ^ (t >> 7);
+            t = (t * 45 + v) ^ (t >> 1);
+            t = (t * 47 + v) ^ (t >> 2);
+            t = (t * 49 + v) ^ (t >> 3);
+            t = (t * 51 + v) ^ (t >> 4);
+            t = (t * 53 + v) ^ (t >> 5);
+            t = (t * 55 + v) ^ (t >> 6);
+            t = (t * 57 + v) ^ (t >> 7);
+            t = (t * 59 + v) ^ (t >> 1);
+            t = (t * 61 + v) ^ (t >> 2);
+            t = (t * 63 + v) ^ (t >> 3);
+            t = (t * 65 + v) ^ (t >> 4);
+            t = (t * 67 + v) ^ (t >> 5);
+            t = (t * 69 + v) ^ (t >> 6);
+            t = (t * 71 + v) ^ (t >> 7);
+            t = (t * 73 + v) ^ (t >> 1);
+            t = (t * 75 + v) ^ (t >> 2);
+            t = (t * 77 + v) ^ (t >> 3);
+            t = (t * 79 + v) ^ (t >> 4);
+            t = (t * 81 + v) ^ (t >> 5);
+            t = (t * 83 + v) ^ (t >> 6);
+            t = (t * 85 + v) ^ (t >> 7);
+            t = (t * 87 + v) ^ (t >> 1);
+            t = (t * 89 + v) ^ (t >> 2);
+            t = (t * 91 + v) ^ (t >> 3);
+            t = (t * 93 + v) ^ (t >> 4);
+            t = (t * 95 + v) ^ (t >> 5);
+            t = (t * 97 + v) ^ (t >> 6);
+            t = (t * 99 + v) ^ (t >> 7);
+            t = (t * 101 + v) ^ (t >> 1);
+            t = (t * 103 + v) ^ (t >> 2);
+            t = (t * 105 + v) ^ (t >> 3);
+            t = (t * 107 + v) ^ (t >> 4);
+            t = (t * 109 + v) ^ (t >> 5);
+            __mind_store_i8(at + y * w + x, t);
+            s = s + (t & 255);
+        }
+    }
+    s
+}
+fn main() -> i64 {
+    let at: i64 = __mind_alloc(20 * 30);
+    let s: i64 = run(at, 20, 30, 3, 37);
+    (s + __mind_load_i8(at + 599)) % 251
+}

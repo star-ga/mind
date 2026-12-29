@@ -1,0 +1,68 @@
+import std.string;
+import std.string_edit;
+
+// `print` of a text that is no literal: its bytes, with no line end, as a literal has them. Each
+// form that gives a text stands here beside numbers, which have a line end. Every argument is
+// evaluated before the first byte is written.
+
+const TITLE: String = "title";
+const WORDS: [String; 3] = ["zero", "one", ""];
+
+fn say(n: i64) -> String {
+    print("<", n);
+    return string_from_i64(n * 10);
+}
+
+fn empty() -> String {
+    return "";
+}
+
+// A parameter, an `if` of a name and a call, an `if` with an `else if`.
+fn pick(n: i64, s: String) -> i64 {
+    print(if n > 1 { s } else { string_from_i64(n) }, "|");
+    print(if n == 0 { "none" } else if n == 1 { s } else { WORDS[n - 1] }, s, n);
+    return string_len(s);
+}
+
+// The text of a payload, and a name that takes one of two texts.
+fn why(s: String) -> i64 {
+    let answer: String = match string_parse_i64(s) {
+        Ok(n) => string_from_i64(n + 1),
+        Err(text) => string_slice_from(text, string_len(text) - 2),
+    };
+    print(answer, ".");
+    return string_len(answer);
+}
+
+fn tail(s: String) {
+    print(s)
+}
+
+fn main() -> i64 {
+    print(TITLE, WORDS[0], WORDS[2], WORDS[1], TITLE);
+    print("[", empty(), "]", empty(), 3, empty());
+    print(say(1), 5, say(2), "\n");
+    let mut sum = pick(0, "a") + pick(1, "bc") + pick(2, string_from_i64(-8));
+    sum += why("41") + why("4x");
+    let mut grown: String = "";
+    for i in 0..4 {
+        grown = string_push_byte(grown, 65 + i);
+        print(grown, i);
+    }
+    let same = grown;
+    print(same, string_len(same), string_get_byte(same, 0), 2 > 1);
+    let (left, right) = (string_pad_left("7", 3, "-"), 9);
+    print(left, right, (left));
+    // A zero byte and a byte that is no letter.
+    let mut raw: String = "x";
+    raw = string_push_byte(raw, 0);
+    raw = string_push_byte(raw, 255);
+    print(raw, string_len(raw));
+    let mut long: String = "";
+    for i in 0..300 {
+        long = string_push_byte(long, 97 + i % 26);
+    }
+    print(long, "\n");
+    tail("end");
+    return sum;
+}

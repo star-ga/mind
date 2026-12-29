@@ -6,14 +6,12 @@
 //! The native image is `[std seed blob][user region]` and the native compiler
 //! compiles the whole blob, so a seed function needs admission, not a new
 //! lowering. A user call binds to a PUBLIC function of a seed module the image
-//! imports (`import std.<m>`: the MLIR build links only imported modules); a
-//! user function of the same name makes it `lane.call.ambiguous`. Every seed
-//! function that body calls is then reached too, whatever its visibility (the
-//! image is one flat namespace). Only reached functions are typed and walked, under the
-//! rules for user functions: source first, then their own lowering. Unreached
-//! seed bodies are neither admitted nor walked, and an image that calls no
-//! seed function never parses the seed. A refusal inside a reached function
-//! names `std/<m>.mind` and the function.
+//! imports (`import std.<m>`: the MLIR build links only imported modules), or of one that such a
+//! module gives on; a user function with the name of a directly imported one makes it
+//! `lane.call.ambiguous`. Every seed function that body calls is then reached too, whatever its
+//! visibility (the image is one flat namespace). Only reached functions are typed and walked, under
+//! the rules for user functions: source first, then their own lowering. An image that calls no
+//! seed function never parses the seed. A refusal in a reached function names its module.
 //!
 //! Seed `extern "C"` declarations (one rule; `examples/mindc_mind/nbx_bind.mind`
 //! is its compiler twin). A reached seed body binds a seed declaration when it
@@ -34,6 +32,7 @@ use super::types::{
 use crate::ast::{self, Node};
 use crate::ir::IRModule;
 use std::cell::OnceCell;
+use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// The std seed modules (manifest `seed` rows, in blob order) and their bytes,
@@ -206,14 +205,16 @@ fn reach<'s>(source: &ast::Module, seed: &'s LaneSeed) -> Check<Reached<'s>> {
     let index = index(seed.parsed()?);
     let std_records = names::std_records(seed)?;
     reached.words = Records::words(std_records.clone(), seed.sums);
-    // A user call binds only to a public function of an imported seed module;
-    // any other call stays unresolved and refuses `lane.call.unknown` at its
-    // own call site.
-    let bindable = |f: &SeedFn| f.public && imported.contains(seed.modules[f.module]);
+    // A user call binds only to a public function of an imported seed module, or of one that such a
+    // module gives on; any other call stays unresolved and refuses `lane.call.unknown` at its own
+    // call site. A name that is only given on stays the one of the program that defines it.
+    let given = names::given_on(&imported, seed.modules, seed.parsed()?);
+    let direct = |f: &SeedFn| f.public && imported.contains(seed.modules[f.module]);
+    let bindable = |f: &SeedFn| direct(f) || f.public && given.contains(seed.modules[f.module]);
     let bound = |n: &String| {
-        index
-            .get(n.as_str())
-            .is_some_and(|d| d.iter().any(bindable))
+        let own = user.contains_key(n.as_str());
+        let binds = |f: &SeedFn| direct(f) || !own && bindable(f);
+        index.get(n.as_str()).is_some_and(|d| d.iter().any(binds))
     };
     let mut queue = Vec::new();
     let mut called = BTreeSet::new();
@@ -301,10 +302,7 @@ impl Reached<'_> {
         }
     }
 
-    /// The source leg for every reached seed body: its parameters only.
-    // shortcut: seed module constants (json/toml `MAX_DEPTH`) are not bound, so
-    // a reached body reading one refuses `lane.source.unbound`; bind them when
-    // a seed helper the lane must admit needs one.
+    /// The source leg for every reached seed body: its parameters over the constants of its module.
     ///
     /// Every reached seed body is walked at loop depth 0. The size proof is off for a shipped
     /// text, which was written with those dynamic sizes, and on for each other one.
@@ -313,13 +311,18 @@ impl Reached<'_> {
             r.located(f.span.start())
                 .in_seed(seed.modules[f.module], name)
         };
+        let mut globals = BTreeMap::new();
         for (name, f) in &self.functions {
             let callees = Callees {
                 records: self.seen_by(name),
                 ..callees
             };
+            let own = match globals.entry(f.module) {
+                Entry::Occupied(own) => own.into_mut(),
+                Entry::Vacant(own) => own.insert(seed.constants(f.module, callees)?.0),
+            };
             let prove = seed.others.contains(&f.module);
-            walk_function(f.def, &self.tier[name], &BTreeMap::new(), callees, prove)
+            walk_function(f.def, &self.tier[name], own, callees, prove)
                 .map_err(|r| refuse(r, f, name))?;
         }
         Ok(())
@@ -346,13 +349,14 @@ impl Reached<'_> {
                 let name = r.function.clone().unwrap_or_else(|| first.clone());
                 r.in_seed(module, &name)
             };
-            let record = |item: &&Node| seed.records && matches!(item, Node::StructDef { .. });
-            let records = parsed[index].items.iter().filter(record).cloned();
+            let records = names::seen_records(&parsed[index], seed.modules, parsed);
+            let records = records.filter(|_| seed.records).cloned();
             let functions = own.keys().map(|name| {
                 let f = self.functions[name];
                 Node::FnDef(Box::new(f.def.clone()), f.span)
             });
-            let items = records.chain(functions).collect();
+            let constants = seed.constants(index, callees)?.1.into_iter().cloned();
+            let items = records.chain(constants).chain(functions).collect();
             let lowering = ast::Module {
                 items,
                 spelling: parsed[index].spelling.clone(),

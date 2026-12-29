@@ -321,10 +321,14 @@ pub fn nbgl_copy(st: i64, ta: i64, a: i64, b: i64, by: i64) -> i64 {
 }
 
 pub fn nbgl_bytes(from: i64, to: i64, n: i64) -> i64 {
-    let mut i: i64 = 0;
-    while i < n {
-        __mind_store_i8(to + i, __mind_load_i8(from + i));
-        i = i + 1;
+    let mut p: i64 = 0;
+    while p + 8 <= n {
+        __mind_store_i64(to + p, __mind_load_i64(from + p));
+        p = p + 8;
+    }
+    while p < n {
+        __mind_store_i8(to + p, __mind_load_i8(from + p));
+        p = p + 1;
     }
     0
 }

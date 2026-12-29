@@ -308,6 +308,11 @@ pub fn nblc_tree_ok(buf: i64, rw: i64, node: i64) -> i64 {
         if nblc_is_hidden(buf, node) == 1 {
             return 1;
         }
+        // A copy of a let from a function in front of this one can get a name that ends before
+        // it starts: two such lets would have one name.
+        if nblc_f(nblc_f(node, 3), 2) <= nblc_f(nblc_f(node, 3), 1) {
+            return 0;
+        }
         return nblc_tree_ok(buf, rw, nblc_f(node, 5));
     }
     1

@@ -1,0 +1,267 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Register homes of the HOME lowering, part 13: the terms of the check of an operation
+// (nb_opt_home_same.mind). A term says what a register or a slot holds, as a formula of what
+// stood there when the operation began. Equal terms have one number, so two forms of one
+// operation do the same when their results have the same numbers. A sum has one form:
+// k1 * a1 + k2 * a2 + c modulo 2^64, a1 before a2. So `lea`, `add`, `sub`, `neg`, a shift to
+// the left and a product with a number come out alike when they are alike, and an `add` for a
+// `sub` does not. A narrow value is a term of its own with its width in it, so 32 bits for 64
+// never have the same number.
+// PART RULE: intrinsics and other parts only.
+
+// Kinds of a term. SUM: (k1, a1, k2, a2, c). The others name terms in their words.
+pub fn nbhq_sum() -> i64 {
+    1
+}
+// What a value of the operation holds: (place). A place is a register, or 64 + a slot.
+pub fn nbhq_value() -> i64 {
+    2
+}
+// What a register holds at the begin, the same in both forms: (register).
+pub fn nbhq_first() -> i64 {
+    3
+}
+// Nothing that can be compared: (form, number). Never equal to a term of the other form.
+pub fn nbhq_junk() -> i64 {
+    4
+}
+// The low bits of a term: (width, term). Zero above them.
+pub fn nbhq_low() -> i64 {
+    5
+}
+// The sign of the low bits goes up: (width, term).
+pub fn nbhq_sign() -> i64 {
+    6
+}
+// A read of memory: (width, address, writes before it).
+pub fn nbhq_load() -> i64 {
+    7
+}
+// A write to memory: (width, address, value).
+pub fn nbhq_store() -> i64 {
+    8
+}
+// An operation of the processor on two terms: 16 + its code. For one that may turn its
+// operands around the lower number stands first.
+pub fn nbhq_op() -> i64 {
+    16
+}
+pub fn nbhq_max() -> i64 {
+    512
+}
+
+// The table: +0 count, +8 rows of six words (the first is no term), +16 1 = the operation has
+// a form that the terms do not know, +24 junk so far.
+pub fn nbhq_new() -> i64 {
+    let t: i64 = __mind_alloc(32);
+    __mind_store_i64(t + 8, __mind_alloc(nbhq_max() * 48));
+    nbhq_clear(t)
+}
+pub fn nbhq_clear(t: i64) -> i64 {
+    __mind_store_i64(t, 1);
+    __mind_store_i64(t + 16, 0);
+    __mind_store_i64(t + 24, 0);
+    t
+}
+pub fn nbhq_stop(t: i64) -> i64 {
+    __mind_store_i64(t + 16, 1);
+    0
+}
+pub fn nbhq_row(t: i64, i: i64) -> i64 {
+    __mind_load_i64(t + 8) + i * 48
+}
+pub fn nbhq_word(t: i64, i: i64, w: i64) -> i64 {
+    __mind_load_i64(nbhq_row(t, i) + w * 8)
+}
+// The number of the term (k, a, b, c, d, e).
+pub fn nbhq_term(t: i64, k: i64, a: i64, b: i64, c: i64, d: i64, e: i64) -> i64 {
+    let n: i64 = __mind_load_i64(t);
+    let mut i: i64 = n - 1;
+    while i > 0 {
+        let r: i64 = nbhq_row(t, i);
+        if __mind_load_i64(r) == k {
+            if ((__mind_load_i64(r + 8) ^ a) | (__mind_load_i64(r + 16) ^ b) | (__mind_load_i64(r + 24) ^ c) | (__mind_load_i64(r + 32) ^ d) | (__mind_load_i64(r + 40) ^ e)) == 0 {
+                return i;
+            }
+        }
+        i = i - 1;
+    }
+    if n >= nbhq_max() {
+        return nbhq_stop(t);
+    }
+    let q: i64 = nbhq_row(t, n);
+    __mind_store_i64(q, k);
+    __mind_store_i64(q + 8, a);
+    __mind_store_i64(q + 16, b);
+    __mind_store_i64(q + 24, c);
+    __mind_store_i64(q + 32, d);
+    __mind_store_i64(q + 40, e);
+    __mind_store_i64(t, n + 1);
+    n
+}
+pub fn nbhq_two(t: i64, k: i64, a: i64, b: i64) -> i64 {
+    nbhq_term(t, k, a, b, 0, 0, 0)
+}
+// Junk of form f (0 record, 1 final): a new one at each call.
+pub fn nbhq_other(t: i64, f: i64) -> i64 {
+    let n: i64 = __mind_load_i64(t + 24) + 1;
+    __mind_store_i64(t + 24, n);
+    nbhq_two(t, nbhq_junk(), f, n)
+}
+
+// ---- numbers and sums ----
+pub fn nbhq_num(t: i64, v: i64) -> i64 {
+    nbhq_term(t, nbhq_sum(), 0, 0, 0, 0, v)
+}
+// 1 when term x is a number (nbhq_val).
+pub fn nbhq_is_num(t: i64, x: i64) -> i64 {
+    let r: i64 = nbhq_row(t, x);
+    if __mind_load_i64(r) != nbhq_sum() {
+        return 0;
+    }
+    ((__mind_load_i64(r + 8) | __mind_load_i64(r + 24)) == 0) as i64
+}
+pub fn nbhq_val(t: i64, x: i64) -> i64 {
+    nbhq_word(t, x, 5)
+}
+// Word w (1 to 5) of term x read as a sum: a term that is no sum is 1 * itself.
+pub fn nbhq_part(t: i64, x: i64, w: i64) -> i64 {
+    if nbhq_word(t, x, 0) == nbhq_sum() {
+        return nbhq_word(t, x, w);
+    }
+    if w == 1 {
+        return 1;
+    }
+    if w == 2 {
+        return x;
+    }
+    0
+}
+// The sum k1 * a1 + k2 * a2 + c in its one form.
+pub fn nbhq_make(t: i64, k1: i64, a1: i64, k2: i64, a2: i64, c: i64) -> i64 {
+    if a1 == a2 {
+        if a1 != 0 {
+            return nbhq_make(t, k1 + k2, a1, 0, 0, c);
+        }
+    }
+    if k1 == 0 {
+        if k2 != 0 {
+            return nbhq_make(t, k2, a2, 0, 0, c);
+        }
+        return nbhq_num(t, c);
+    }
+    if k2 == 0 {
+        if k1 == 1 {
+            if c == 0 {
+                return a1;
+            }
+        }
+        return nbhq_term(t, nbhq_sum(), k1, a1, 0, 0, c);
+    }
+    if a1 > a2 {
+        return nbhq_term(t, nbhq_sum(), k2, a2, k1, a1, c);
+    }
+    nbhq_term(t, nbhq_sum(), k1, a1, k2, a2, c)
+}
+// k * x + c
+pub fn nbhq_scale(t: i64, x: i64, k: i64, c: i64) -> i64 {
+    nbhq_make(t, nbhq_part(t, x, 1) * k, nbhq_part(t, x, 2), nbhq_part(t, x, 3) * k, nbhq_part(t, x, 4), nbhq_part(t, x, 5) * k + c)
+}
+// x + k * y. A sum of three different things is a form that no operation has.
+pub fn nbhq_add(t: i64, x: i64, y: i64, k: i64) -> i64 {
+    let c: i64 = nbhq_part(t, x, 5) + nbhq_part(t, y, 5) * k;
+    let mut k1: i64 = nbhq_part(t, x, 1);
+    let mut a1: i64 = nbhq_part(t, x, 2);
+    let mut k2: i64 = nbhq_part(t, x, 3);
+    let mut a2: i64 = nbhq_part(t, x, 4);
+    let mut w: i64 = 1;
+    while w < 4 {
+        let q: i64 = nbhq_part(t, y, w) * k;
+        let a: i64 = nbhq_part(t, y, w + 1);
+        if q != 0 {
+            if a == a1 {
+                k1 = k1 + q;
+            } else {
+                if a == a2 {
+                    k2 = k2 + q;
+                } else {
+                    if k1 == 0 {
+                        k1 = q;
+                        a1 = a;
+                    } else {
+                        if k2 != 0 {
+                            return nbhq_stop(t);
+                        }
+                        k2 = q;
+                        a2 = a;
+                    }
+                }
+            }
+        }
+        w = w + 2;
+    }
+    nbhq_make(t, k1, a1, k2, a2, c)
+}
+
+// ---- other operations ----
+pub fn nbhq_mask(width: i64) -> i64 {
+    (1 << width) - 1
+}
+// The low `width` bits of x, zero above. 64 is x itself.
+pub fn nbhq_cut(t: i64, width: i64, x: i64) -> i64 {
+    if width == 64 {
+        return x;
+    }
+    let k: i64 = nbhq_word(t, x, 0);
+    if k == nbhq_low() {
+        if nbhq_word(t, x, 1) <= width {
+            return x;
+        }
+        return nbhq_cut(t, width, nbhq_word(t, x, 2));
+    }
+    if k == nbhq_load() {
+        if nbhq_word(t, x, 1) <= width {
+            return x;
+        }
+    }
+    if k == nbhq_op() + 15 {
+        // The 0 or 1 of a condition.
+        return x;
+    }
+    if k == nbhq_op() + 14 {
+        // setcc wrote the low byte.
+        if width == 8 {
+            return nbhq_word(t, x, 1);
+        }
+    }
+    let m: i64 = nbhq_mask(width);
+    if k != nbhq_sum() {
+        return nbhq_two(t, nbhq_low(), width, x);
+    }
+    let low: i64 = nbhq_make(t, nbhq_word(t, x, 1) & m, nbhq_word(t, x, 2), nbhq_word(t, x, 3) & m, nbhq_word(t, x, 4), nbhq_word(t, x, 5) & m);
+    if nbhq_is_num(t, low) == 1 {
+        return low;
+    }
+    nbhq_two(t, nbhq_low(), width, low)
+}
+// Operation `code` on x and y; `turns` 1 when they may change places.
+pub fn nbhq_pair(t: i64, code: i64, turns: i64, x: i64, y: i64) -> i64 {
+    if turns == 1 {
+        if x > y {
+            return nbhq_two(t, nbhq_op() + code, y, x);
+        }
+    }
+    nbhq_two(t, nbhq_op() + code, x, y)
+}
+pub fn nbhq_mul(t: i64, x: i64, y: i64) -> i64 {
+    if nbhq_is_num(t, y) == 1 {
+        return nbhq_scale(t, x, nbhq_val(t, y), 0);
+    }
+    if nbhq_is_num(t, x) == 1 {
+        return nbhq_scale(t, y, nbhq_val(t, x), 0);
+    }
+    nbhq_pair(t, 0, 1, x, y)
+}

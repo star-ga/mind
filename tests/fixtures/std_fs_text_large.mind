@@ -1,0 +1,43 @@
+import std.fs;
+import std.fs_text;
+import std.string;
+
+fn b(v: bool) -> i64 {
+    if v {
+        return 1;
+    }
+    return 0;
+}
+
+fn main() -> i64 {
+    // Each value of a byte, zero too.
+    let mut s: String = string_new();
+    let mut i: i64 = 0;
+    while i < 2764816 {
+        s = string_push_byte(s, i + (i >> 8) + (i >> 16));
+        i = i + 1;
+    }
+    print(b(write_text("content", s)));
+    // The system takes at most 2,147,479,552 bytes with one call.
+    let n: i64 = 2147483648;
+    let large: String = String { addr: __mind_alloc(n), len: n, cap: n };
+    print(b(write_text("/dev/null", large)));
+    print(write_string(string_addr("/dev/null\0"), string_addr(large), n));
+    let wrong: String = String { addr: string_addr(s), len: 0 - 1, cap: 0 };
+    print(b(write_text("wrong", wrong)));
+    print(b(write_text(wrong, s)));
+    // A path has at most 4,095 bytes.
+    let mut p: String = string_new();
+    i = 0;
+    while i < 2047 {
+        p = string_push_str(p, "./");
+        i = i + 1;
+    }
+    p = string_push_str(p, "p");
+    print(b(write_text(p, "x")));
+    p = string_push_str(p, "p");
+    print(b(write_text(p, "x")));
+    let longest: String = String { addr: string_addr(p), len: 9223372036854775807, cap: 0 };
+    print(b(write_text(longest, "x")));
+    return 0;
+}

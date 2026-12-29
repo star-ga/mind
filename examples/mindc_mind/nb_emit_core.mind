@@ -322,14 +322,22 @@ pub fn nb_val_store_rax(plan: i64, id: i64, code: String) -> String {
         }
         return nb_poison_def(nbr_rax_reg(code, rc, 137), id);
     }
-    nbh_end(plan, nb_store_rax(code, nb_slot_disp(nbh_slot(plan, id))))
+    let hp: i64 = nbh_of(plan);
+    if hp != 0 {
+        return nbh_end(plan, nbh_rv(hp, code, 0, 1, 137, 0, id));
+    }
+    nb_store_rax(code, nb_slot_disp(id))
 }
 pub fn nb_val_load_rax(plan: i64, id: i64, code: String) -> String {
     let rc: i64 = nbr_use(plan, id, code);
     if rc >= 0 {
         return nbh_end(plan, nbr_rax_reg(code, rc, 139));
     }
-    nbh_end(plan, nb_load_rax(code, nb_slot_disp(nbh_slot(plan, id))))
+    let hp: i64 = nbh_of(plan);
+    if hp != 0 {
+        return nbh_end(plan, nbh_rv(hp, code, 0, 1, 139, 0, id));
+    }
+    nb_load_rax(code, nb_slot_disp(id))
 }
 
 // A register def of value id: in test mode (nbo_test_mode) also
@@ -348,7 +356,11 @@ pub fn nb_lsra_arg(plan: i64, id: i64, code: String, gp: i64) -> String {
     let rc: i64 = nbr_use(plan, id, code);
     let _i: i64 = nbh_int(plan, id);
     if rc < 0 {
-        return nbh_end(plan, nb_load_argreg(code, gp, nb_slot_disp(nbh_slot(plan, id))));
+        let hp: i64 = nbh_of(plan);
+        if hp != 0 {
+            return nbh_end(plan, nbh_rv(hp, code, 0, 1, 139, nbr_arg_field(gp) + nbr_arg_ext(gp) * 8, id));
+        }
+        return nb_load_argreg(code, gp, nb_slot_disp(id));
     }
     nbh_end(plan, nbr_mov_arg(code, gp, rc))
 }

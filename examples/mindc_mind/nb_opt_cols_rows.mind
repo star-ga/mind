@@ -197,15 +197,29 @@ pub fn nbcr_check(g: i64, s: i64) -> i64 {
     }
     let a: i64 = nbsd_inner(nbl_f(c, 3));
     let b: i64 = nbsd_inner(nbl_f(c, 4));
-    if nbsd_is(a, ast_cast()) * nbsd_is(b, ast_cast()) == 0 {
+    // The limit is `L as u64`, or a number of the source.
+    let plain: i64 = nbsd_is(b, ast_int_lit());
+    if nbsd_is(a, ast_cast()) == 0 {
         return 0;
     }
-    if nbcr_word(buf, a, 3421813) * nbcr_word(buf, b, 3421813) == 0 {
+    if nbcr_word(buf, a, 3421813) == 0 {
         return 0;
+    }
+    if plain == 0 {
+        if nbsd_is(b, ast_cast()) == 0 {
+            return 0;
+        }
+        if nbcr_word(buf, b, 3421813) == 0 {
+            return 0;
+        }
     }
     let cx: i64 = nbl_f(g, 0);
     let e: i64 = nbsd_inner(nbl_f(a, 3));
-    let l: i64 = nbsd_inner(nbl_f(b, 3));
+    let l: i64 = if plain == 1 {
+        b
+    } else {
+        nbsd_inner(nbl_f(b, 3))
+    };
     if nbsd_ty(cx, e, 0) != 1 {
         return 0;
     }

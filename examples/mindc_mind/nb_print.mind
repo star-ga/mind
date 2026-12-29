@@ -4,7 +4,7 @@
 //
 // The bytes and the write calls are those of the MLIR route's runtime
 // (runtime-support/mind_intrinsics.c, lowered by src/eval/lower.rs Node::Print):
-// - a string-literal argument writes its bytes, no newline (print_bytes ->
+// - a text writes its bytes, no newline (print_bytes ->
 //   __mind_write: no write when the length is 0);
 // - an integer or bool argument writes its signed decimal in one write(2)
 //   (printI64), then "\n" in a second write(2) (printNewline).
@@ -100,8 +100,20 @@ pub fn nbp_str(code: String) -> String {
     nbp_write1(c3)
 }
 
+// 1 when argument i of a `print` is a text: a literal, or an argument that the text walk of the lane
+// marked in the row `texts` of the call (nblv_print, nb_lane_text.mind); 0 is no row.
+pub fn nbp_is_text(args_addr: i64, texts: i64, i: i64) -> i64 {
+    if ast_kind(__mind_load_i64(args_addr + i * 8)) == ast_str_lit() {
+        return 1;
+    }
+    if texts == 0 {
+        return 0;
+    }
+    __mind_load_i64(texts + i * 8)
+}
+
 // 1 when every argument is a string literal or an integer-class value
-// (nb_dtype_int == 0: i64 and bool). A float or other class refuses.
+// (nb_dtype_int == 0: i64, bool and the address of a text). A float or other class refuses.
 pub fn nbp_args_ok(args_addr: i64, args_len: i64, arg_dts: i64, i: i64) -> i64 {
     if i >= args_len {
         return 1;
@@ -114,28 +126,28 @@ pub fn nbp_args_ok(args_addr: i64, args_len: i64, arg_dts: i64, i: i64) -> i64 {
     nbp_args_ok(args_addr, args_len, arg_dts, i + 1)
 }
 
-pub fn nbp_args(code: String, args_addr: i64, args_len: i64, ids: i64, plan: i64, i: i64) -> String {
+pub fn nbp_args(code: String, args_addr: i64, args_len: i64, texts: i64, ids: i64, plan: i64, i: i64) -> String {
     if i >= args_len {
         return code;
     }
     let c1: String = nb_val_load_rax(plan, __mind_load_i64(ids + i * 8), code);
-    if ast_kind(__mind_load_i64(args_addr + i * 8)) == ast_str_lit() {
-        return nbp_args(nbp_str(c1), args_addr, args_len, ids, plan, i + 1);
+    if nbp_is_text(args_addr, texts, i) == 1 {
+        return nbp_args(nbp_str(c1), args_addr, args_len, texts, ids, plan, i + 1);
     }
     let c2: String = nbp_dec(c1);
-    nbp_args(nbp_newline(c2), args_addr, args_len, ids, plan, i + 1)
+    nbp_args(nbp_newline(c2), args_addr, args_len, texts, ids, plan, i + 1)
 }
 
-// The print call node (main.mind nb_expr, call arm). The arguments are already
+// The print call node (main.mind nb_expr, call arm), with its row of texts. The arguments are already
 // in their homes `ids`; the statement's own result `id` holds 0, as the MLIR
 // route's unit placeholder. An argument class it cannot print poisons the
 // function (lcell+80): the module is refused, never written wrong.
-pub fn nbp_print(code: String, args_addr: i64, args_len: i64, ids: i64, arg_dts: i64, id: i64, lcell: i64) -> String {
+pub fn nbp_print(code: String, args_addr: i64, args_len: i64, texts: i64, ids: i64, arg_dts: i64, id: i64, lcell: i64) -> String {
     if nbp_args_ok(args_addr, args_len, arg_dts, 0) == 0 {
         __mind_store_i64(lcell + 80, 1);
         return code;
     }
     let plan: i64 = __mind_load_i64(lcell + 96);
-    let c1: String = nbp_args(code, args_addr, args_len, ids, plan, 0);
+    let c1: String = nbp_args(code, args_addr, args_len, texts, ids, plan, 0);
     nb_val_store_rax(plan, id, nb_emit_free_xor(c1))
 }

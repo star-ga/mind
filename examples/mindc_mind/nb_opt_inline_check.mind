@@ -17,13 +17,14 @@
 // refuse (0 bytes, the driver exits 3). A second leg judges each argument of
 // the call again with its own table: a substituted argument moves to where
 // its parameter is used, so it must have no effect. Only integer literals,
-// names, parentheses, binops and a one-argument load whose callee spells
+// names, parentheses, binops that cannot stop and a one-argument load whose callee spells
 // __mind_load_i64 pass; any other node writes `opt.inline.arg_effect`.
 // Off never reaches this part.
 // PART RULE: intrinsics and other parts only.
 
 import nb_opt_licm_facts;
 import nb_opt_licm_check;
+import nb_opt_call_own;
 
 // Position of the parameter named like `leaf`, searched from i down to 0; -1 if none.
 pub fn nbic_slot(buf: i64, params: i64, leaf: i64, i: i64) -> i64 {
@@ -31,7 +32,7 @@ pub fn nbic_slot(buf: i64, params: i64, leaf: i64, i: i64) -> i64 {
         return 0 - 1;
     }
     let nm: i64 = nbl_f(__mind_load_i64(params + i * 8), 3);
-    if nbl_span_eq(buf, nbl_f(leaf, 1), nbl_f(leaf, 2), nbl_f(nm, 1), nbl_f(nm, 2)) == 1 {
+    if nbio_named(buf, leaf, nm) == 1 {
         return i;
     }
     nbic_slot(buf, params, leaf, i - 1)
@@ -111,8 +112,10 @@ pub fn nbic_check(cx: i64, f: i64, c: i64, e: i64, r: i64) -> i64 {
         __mind_store_i64(cx + 32, 2);
         return r;
     }
-    if nbic_same(buf, e, r, nbl_f(f, 4), nbl_f(f, 6) / 2, nbl_f(c, 4), nbl_f(c, 6)) == 1 {
-        return r;
+    if nbio_callee(buf, __mind_load_i64(cx + 8), __mind_load_i64(cx + 16), nbl_f(c, 3)) == f {
+        if nbic_same(buf, e, r, nbl_f(f, 4), nbl_f(f, 6) / 2, nbl_f(c, 4), nbl_f(c, 6)) == 1 {
+            return r;
+        }
     }
     __mind_store_i64(cx + 32, 1);
     r
@@ -144,6 +147,9 @@ pub fn nbic_pure(buf: i64, e: i64) -> i64 {
         return nbic_pure(buf, nbl_f(e, 3));
     }
     if k == 3 {
+        if nbio_total(nbl_f(e, 6)) == 0 {
+            return 0;
+        }
         if nbic_pure(buf, nbl_f(e, 3)) == 0 {
             return 0;
         }

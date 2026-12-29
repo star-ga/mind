@@ -20,9 +20,10 @@ import nb_opt_inline_sub;
 
 // ---- the ctx cell: words 0 to 4 as in nb_opt_inline_sub.mind (buf, the emission
 // set, its size, unknown, wrong), 5 hidden names, 6 nodes taken from callees, 7 one
-// statement cannot be split, 8 how many callees are open, 9 how many loops are open ----
+// statement cannot be split, 8 how many callees are open, 9 how many loops are open, 10 the type
+// of the call that is open ----
 pub fn nbj_cx_new(buf: i64, ordered: i64, n_fns: i64) -> i64 {
-    let cx: i64 = __mind_alloc(80);
+    let cx: i64 = __mind_alloc(88);
     __mind_store_i64(cx, buf);
     __mind_store_i64(cx + 8, ordered);
     __mind_store_i64(cx + 16, n_fns);
@@ -33,6 +34,7 @@ pub fn nbj_cx_new(buf: i64, ordered: i64, n_fns: i64) -> i64 {
     __mind_store_i64(cx + 56, 0);
     __mind_store_i64(cx + 64, 0);
     __mind_store_i64(cx + 72, 0);
+    __mind_store_i64(cx + 80, 0);
     cx
 }
 
@@ -149,9 +151,83 @@ pub fn nbj_use(cx: i64, mp: i64, leaf: i64) -> i64 {
         return leaf;
     }
     if nbl_f(to, 0) != 2 {
-        return nbl_with(to, 7, nbl_f(to, 7));
+        return nbj_typed(nbl_with(to, 7, nbl_f(to, 7)), nbl_f(leaf, 7));
     }
     nbl_respan(leaf, nbl_f(to, 1), nbl_f(to, 2))
+}
+
+// ---- the type of a value put in place ----
+
+// Value v, a copy of its own, with the type w of the call or of the name that it stands for. A
+// literal and a truth value have none and take the type of the other side: beside a u64 they
+// would lose the sign that the i64 of the call or of the name has.
+pub fn nbj_typed(v: i64, w: i64) -> i64 {
+    if (v == 0 || w != 64) == 1 {
+        return v;
+    }
+    if nbl_f(v, 0) == 16 {
+        let _a: i64 = nbj_typed_end(nbl_f(v, 4), w);
+        let _b: i64 = nbj_typed_end(nbl_f(v, 5), w);
+        return v;
+    }
+    if nbl_f(v, 7) != 0 {
+        return v;
+    }
+    let r: i64 = if nbl_f(v, 0) == 15 {
+        nbj_paren(v)
+    } else {
+        v
+    };
+    __mind_store_i64(r + 56, w);
+    r
+}
+// Parentheses around v: a `!` has no word for a type of its own.
+pub fn nbj_paren(v: i64) -> i64 {
+    let p: i64 = nbl_with(nbl_with(v, 0, 12), 3, v);
+    __mind_store_i64(p + 32, 0);
+    __mind_store_i64(p + 40, 0);
+    __mind_store_i64(p + 48, 0);
+    p
+}
+// The value at the end of block b.
+pub fn nbj_typed_end(b: i64, w: i64) -> i64 {
+    if b == 0 {
+        return 0;
+    }
+    let n: i64 = nbl_f(b, 6);
+    if nbl_f(b, 0) != 10 {
+        return nbj_typed(b, w);
+    }
+    if n < 1 {
+        return 0;
+    }
+    let at: i64 = nbl_f(b, 3) + n * 8 - 8;
+    __mind_store_i64(at, nbj_typed(__mind_load_i64(at), w));
+    0
+}
+// The type code of value e that a hidden name holds: 0, 1 or 64 (nbj_holds), and of the two
+// values of an `if` the one that says more.
+pub fn nbj_type_of(e: i64) -> i64 {
+    if e == 0 {
+        return 0;
+    }
+    let k: i64 = nbl_f(e, 0);
+    if k == 10 {
+        let n: i64 = nbl_f(e, 6);
+        if n < 1 {
+            return 0;
+        }
+        return nbj_type_of(__mind_load_i64(nbl_f(e, 3) + n * 8 - 8));
+    }
+    if k != 16 {
+        return nbl_f(e, 7);
+    }
+    let a: i64 = nbj_type_of(nbl_f(e, 4));
+    let b: i64 = nbj_type_of(nbl_f(e, 5));
+    if a > b {
+        return a;
+    }
+    b
 }
 
 // ---- the copy ----

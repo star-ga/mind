@@ -1,0 +1,398 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Register homes of the HOME lowering, part 14: a second reader of the machine code, for the
+// check of the finished code alone. It shares nothing with the emitters, with the plan or with
+// the reader of the plan (nb_opt_home_code.mind). For each instruction it gives the operands
+// and their DIRECTION: what the instruction reads and what it writes, for every register of the
+// processor and for the flags. An instruction that no arm names has length 0, and the function
+// keeps its slots (nbhp_verify).
+// PART RULE: intrinsics only.
+
+// Registers in the masks of this check: bits 0..15 rax, rcx, rdx, rbx, rsp, rbp, rsi, rdi,
+// r8..r15; 16..31 xmm0..xmm15; 32 the flags.
+pub fn nbhr_flags() -> i64 {
+    4294967296
+}
+pub fn nbhr_all() -> i64 {
+    8589934591
+}
+// The bit number of home code c (0..22).
+pub fn nbhr_home(c: i64) -> i64 {
+    if c >= 9 {
+        return c + 9;
+    }
+    if c >= 5 {
+        return c + 1;
+    }
+    if c == 0 {
+        return 3;
+    }
+    11 + c
+}
+
+// The operand cell: +0 opcode (0F xx is 3840 + xx), +8 prefix 66/F2/F3 or 0, +16 REX byte or 0,
+// +24 `reg` field, +32 register of the other operand or -1, +40 base register or -1, +48 index
+// register or -1, +56 its shift, +64 displacement, +72 position behind the operand, +80 position
+// behind the opcode.
+pub fn nbhr_cell() -> i64 {
+    __mind_alloc(88)
+}
+pub fn nbhr_byte(code: i64, p: i64) -> i64 {
+    __mind_load_i8(code + p) & 255
+}
+// A signed number of k bytes (1 or 4) at p; 0 for k = 0.
+pub fn nbhr_int(code: i64, p: i64, k: i64) -> i64 {
+    if k == 0 {
+        return 0;
+    }
+    if k == 1 {
+        return ((nbhr_byte(code, p)) ^ 128) - 128;
+    }
+    ((__mind_load_i32(code + p) & 4294967295) ^ 2147483648) - 2147483648
+}
+// Prefix, REX and opcode of the instruction at p.
+pub fn nbhr_open(x: i64, code: i64, p: i64) -> i64 {
+    let b: i64 = nbhr_byte(code, p);
+    let has: i64 = (b == 102) as i64 + (b == 242) as i64 + (b == 243) as i64;
+    let r: i64 = nbhr_byte(code, p + has);
+    let rex: i64 = ((r >> 4) == 4) as i64;
+    let q: i64 = p + has + rex;
+    let op: i64 = nbhr_byte(code, q);
+    let two: i64 = (op == 15) as i64;
+    __mind_store_i64(x, op + two * (3825 + nbhr_byte(code, q + two)));
+    __mind_store_i64(x + 8, b * has);
+    __mind_store_i64(x + 16, r * rex);
+    __mind_store_i64(x + 80, q + 1 + two);
+    0
+}
+// The operands behind the opcode (ModRM, SIB, displacement).
+pub fn nbhr_operand(x: i64, code: i64) -> i64 {
+    let q: i64 = __mind_load_i64(x + 80);
+    let rex: i64 = __mind_load_i64(x + 16);
+    let m: i64 = nbhr_byte(code, q);
+    let mode: i64 = m >> 6;
+    __mind_store_i64(x + 24, ((m >> 3) & 7) + ((rex >> 2) & 1) * 8);
+    __mind_store_i64(x + 32, 0 - 1);
+    __mind_store_i64(x + 40, (m & 7) + (rex & 1) * 8);
+    __mind_store_i64(x + 48, 0 - 1);
+    __mind_store_i64(x + 56, 0);
+    if mode == 3 {
+        __mind_store_i64(x + 32, (m & 7) + (rex & 1) * 8);
+        __mind_store_i64(x + 40, 0 - 1);
+        __mind_store_i64(x + 64, 0);
+        __mind_store_i64(x + 72, q + 1);
+        return 0;
+    }
+    let mut at: i64 = q + 1;
+    if (m & 7) == 4 {
+        let s: i64 = nbhr_byte(code, q + 1);
+        at = q + 2;
+        __mind_store_i64(x + 40, (s & 7) + (rex & 1) * 8);
+        let i: i64 = ((s >> 3) & 7) + ((rex >> 1) & 1) * 8;
+        if i != 4 {
+            __mind_store_i64(x + 48, i);
+            __mind_store_i64(x + 56, s >> 6);
+        }
+    }
+    let far: i64 = mode * mode;
+    __mind_store_i64(x + 64, nbhr_int(code, at, far));
+    __mind_store_i64(x + 72, at + far);
+    0
+}
+
+// ---- the direction of the operands ----
+// One digit for each: 1 read, 2 written, 3 both. +10 * for `reg`, +1 * for the other operand,
+// + 100 * the class of `reg` (0 general, 1 xmm), + 1000 * the class of the other one, + 10000
+// the flags are read, + 20000 they are written. 0 = not known.
+pub fn nbhr_roles(x: i64, code: i64) -> i64 {
+    let op: i64 = __mind_load_i64(x);
+    let ext: i64 = (nbhr_byte(code, __mind_load_i64(x + 80)) >> 3) & 7;
+    if op < 64 {
+        let form: i64 = op & 7;
+        if form > 3 {
+            return 0;
+        }
+        // adc and sbb read the flags too: not used, not known.
+        if (op >> 4) == 1 {
+            return 0;
+        }
+        if (op >> 3) == 7 {
+            return 20011;
+        }
+        if form < 2 {
+            return 20013;
+        }
+        return 20031;
+    }
+    if op >= 3840 {
+        return nbhr_roles_two(op - 3840, __mind_load_i64(x + 8), __mind_load_i64(x + 32), __mind_load_i64(x + 24));
+    }
+    if op == 99 {
+        return 21;
+    }
+    if (op == 105) as i64 + (op == 107) as i64 == 1 {
+        return 20021;
+    }
+    if (op == 128) as i64 + (op == 129) as i64 + (op == 131) as i64 == 1 {
+        if ext == 7 {
+            return 20001;
+        }
+        if (ext == 2) as i64 + (ext == 3) as i64 == 1 {
+            return 0;
+        }
+        return 20003;
+    }
+    if (op == 132) as i64 + (op == 133) as i64 == 1 {
+        return 20011;
+    }
+    if op == 136 {
+        return 13;
+    }
+    if op == 137 {
+        return 12 + (__mind_load_i64(x + 8) == 102) as i64;
+    }
+    if op == 138 {
+        return 31;
+    }
+    if op == 139 {
+        return 21 + 10 * (__mind_load_i64(x + 8) == 102) as i64;
+    }
+    if op == 141 {
+        return 21;
+    }
+    if op == 198 {
+        return 3;
+    }
+    if op == 199 {
+        return 2;
+    }
+    if (op == 193) as i64 + (op == 209) as i64 + (op == 211) as i64 == 1 {
+        return 20003;
+    }
+    if op == 247 {
+        if (ext == 2) as i64 + (ext == 3) as i64 == 1 {
+            return 20003;
+        }
+        return 20001;
+    }
+    if op == 255 {
+        return 20003 * (ext < 2) as i64;
+    }
+    0
+}
+// The upper half of an xmm register does not count: no home holds more than one f64.
+pub fn nbhr_roles_two(op: i64, pfx: i64, other: i64, reg: i64) -> i64 {
+    if (op & 240) == 64 {
+        return 10031;
+    }
+    if (op & 240) == 144 {
+        return 10003;
+    }
+    if op == 175 {
+        return 20031;
+    }
+    if (op == 182) as i64 + (op == 183) as i64 + (op == 190) as i64 + (op == 191) as i64 == 1 {
+        return 21;
+    }
+    if op == 186 {
+        return 20003;
+    }
+    if (op == 16) as i64 + (op == 40) as i64 + (op == 81) as i64 + (op == 230) as i64 == 1 {
+        return 1121;
+    }
+    if op == 17 {
+        return 1112;
+    }
+    if (op == 42) as i64 + (op == 110) as i64 == 1 {
+        return 121;
+    }
+    if (op == 44) as i64 + (op == 80) as i64 == 1 {
+        return 1021;
+    }
+    if op == 46 {
+        return 21111;
+    }
+    if (op == 87) as i64 + (op == 239) as i64 == 1 {
+        if other == reg {
+            return 1120;
+        }
+        return 1131;
+    }
+    if op == 194 {
+        return 1131;
+    }
+    if (op >= 88) as i64 * (op <= 94) as i64 == 1 {
+        return 1131;
+    }
+    if op == 126 {
+        return 112;
+    }
+    0
+}
+
+// What the instruction at p reads (+0 of `out`) and writes (+8): masks. The caller handles a
+// call, a system call, a jump and a stop.
+pub fn nbhr_way(x: i64, code: i64, p: i64, out: i64) -> i64 {
+    let _o: i64 = nbhr_open(x, code, p);
+    let op: i64 = __mind_load_i64(x);
+    let low: i64 = (op & 7) + (__mind_load_i64(x + 16) & 1) * 8;
+    if (op & 4088) == 80 {
+        return nbhr_say(out, 1 << low, 0);
+    }
+    // A jump on a condition reads the flags.
+    if (op & 4080) == 112 {
+        return nbhr_say(out, nbhr_flags(), 0);
+    }
+    if (op & 4080) == 3968 {
+        return nbhr_say(out, nbhr_flags(), 0);
+    }
+    if op < 256 {
+        if (op & 248) == 88 {
+            return nbhr_say(out, 0, 1 << low);
+        }
+        if (op & 248) == 184 {
+            return nbhr_say(out, 0, 1 << low);
+        }
+        if op == 144 {
+            return nbhr_say(out, 0, 0);
+        }
+        if op == 153 {
+            return nbhr_say(out, 1, 4);
+        }
+        if op < 64 {
+            if (op & 7) == 5 {
+                return nbhr_say(out, 1, (((op >> 3) != 7) as i64) + nbhr_flags());
+            }
+        }
+    }
+    let _m: i64 = nbhr_operand(x, code);
+    let roles: i64 = nbhr_roles(x, code);
+    if roles == 0 {
+        return nbhr_say(out, nbhr_all(), 0);
+    }
+    nbhr_masks(x, code, op, roles, out)
+}
+pub fn nbhr_say(out: i64, r: i64, w: i64) -> i64 {
+    __mind_store_i64(out, r);
+    __mind_store_i64(out + 8, w);
+    0
+}
+pub fn nbhr_masks(x: i64, code: i64, op: i64, roles: i64, out: i64) -> i64 {
+    let reg: i64 = __mind_load_i64(x + 24);
+    let other: i64 = __mind_load_i64(x + 32);
+    let mut r: i64 = 0;
+    let mut w: i64 = 0;
+    let da: i64 = (roles / 10) % 10;
+    let db: i64 = roles % 10;
+    let a: i64 = 1 << (reg + ((roles / 100) % 10) * 16);
+    r = r | a * (da & 1);
+    w = w | a * (da >> 1);
+    if other >= 0 {
+        let b: i64 = 1 << (other + ((roles / 1000) % 10) * 16);
+        r = r | b * (db & 1);
+        w = w | b * (db >> 1);
+        // xor r,r gives 0, whatever stood there.
+        if (op & 253) == 49 {
+            if other == reg {
+                r = 0;
+            }
+        }
+    } else {
+        r = r | (1 << __mind_load_i64(x + 40));
+        if __mind_load_i64(x + 48) >= 0 {
+            r = r | (1 << __mind_load_i64(x + 48));
+        }
+    }
+    if op == 211 {
+        r = r | 2;
+    }
+    if op == 247 {
+        if ((nbhr_byte(code, __mind_load_i64(x + 80)) >> 3) & 7) >= 4 {
+            // mul and imul read rax, div and idiv rdx too; all write both.
+            r = r | 5;
+            w = w | 5;
+        }
+    }
+    r = r | nbhr_flags() * ((roles / 10000) & 1);
+    w = w | nbhr_flags() * (roles / 20000);
+    nbhr_say(out, r, w)
+}
+
+// ---- the length ----
+// The bytes behind the operand cell: the immediate of opcode `op`.
+pub fn nbhr_tail(x: i64, code: i64, op: i64) -> i64 {
+    if (op == 105) as i64 + (op == 129) as i64 + (op == 199) as i64 == 1 {
+        return 4;
+    }
+    if (op == 107) as i64 + (op == 128) as i64 + (op == 131) as i64 + (op == 198) as i64 + (op == 193) as i64 == 1 {
+        return 1;
+    }
+    if (op == 4026) as i64 + (op == 4034) as i64 == 1 {
+        return 1;
+    }
+    if op == 247 {
+        return 4 * ((((nbhr_byte(code, __mind_load_i64(x + 80)) >> 3) & 7) < 2) as i64);
+    }
+    0
+}
+// The bytes behind an opcode without an operand cell, or -1 for an opcode that has one.
+pub fn nbhr_plain(op: i64, rex: i64) -> i64 {
+    if (op & 4080) == 80 {
+        return 0;
+    }
+    if (op & 4080) == 112 {
+        return 1;
+    }
+    if (op & 4080) == 3968 {
+        return 4;
+    }
+    if (op & 4088) == 184 {
+        return 4 + ((rex >> 3) & 1) * 4;
+    }
+    if op < 64 {
+        if (op & 7) == 5 {
+            return 4;
+        }
+    }
+    if (op == 144) as i64 + (op == 153) as i64 + (op == 195) as i64 + (op == 3845) as i64 + (op == 3851) as i64 == 1 {
+        return 0;
+    }
+    if (op == 232) as i64 + (op == 233) as i64 == 1 {
+        return 4;
+    }
+    if op == 235 {
+        return 1;
+    }
+    0 - 1
+}
+// 1 for call [r11] = 41 FF 13: an entry of the allocator.
+pub fn nbhr_by_r11(x: i64, code: i64) -> i64 {
+    if __mind_load_i64(x) != 255 {
+        return 0;
+    }
+    (__mind_load_i64(x + 16) + 256 * nbhr_byte(code, __mind_load_i64(x + 80)) == 4929) as i64
+}
+// 1 for an address without a base register: [rip + number], [number], [index * 2^k + number].
+pub fn nbhr_no_base(x: i64, code: i64) -> i64 {
+    let m: i64 = nbhr_byte(code, __mind_load_i64(x + 80));
+    ((m >> 6) == 0) as i64 * ((__mind_load_i64(x + 40) & 7) == 5) as i64 * (__mind_load_i64(x + 32) < 0) as i64
+}
+// The position behind the instruction at p, with its operands in x; 0 = not known.
+pub fn nbhr_next(x: i64, code: i64, p: i64) -> i64 {
+    let _o: i64 = nbhr_open(x, code, p);
+    let op: i64 = __mind_load_i64(x);
+    if nbhr_by_r11(x, code) == 1 {
+        return __mind_load_i64(x + 80) + 1;
+    }
+    let k: i64 = nbhr_plain(op, __mind_load_i64(x + 16));
+    if k >= 0 {
+        return __mind_load_i64(x + 80) + k;
+    }
+    let _m: i64 = nbhr_operand(x, code);
+    if (nbhr_roles(x, code) == 0) as i64 + nbhr_no_base(x, code) != 0 {
+        return 0;
+    }
+    __mind_load_i64(x + 72) + nbhr_tail(x, code, op)
+}

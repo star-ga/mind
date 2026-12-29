@@ -8,6 +8,7 @@
 // is each form that gives such an address: a string literal, a String name, a call with a String
 // result, the record `String { addr: a, len: n, cap: c }`, an element of a constant list of texts,
 // and an `if` whose two branches end with one. `s = x` gives the name s another text; the old one stays what it is.
+// `print` takes each of them (nblv_print).
 //
 // A body of std is the text that this compiler is built with. It reads `.cap` and takes the
 // address of a text as a number (`s + 16`), and both routes give the same word for that. What
@@ -105,4 +106,29 @@ pub fn nbls_v_assign(w: i64, node: i64, env: i64, depth: i64) -> i64 {
         let _n: i64 = nbls_note(w, 36, ast_span_lo(node), depth);
     }
     nbls_push(w, v, 0, env, depth + 1)
+}
+
+// The arguments of the call `call` of `print`: each word of the row at +40 of the node says whether
+// that argument is a text, which nbp_args (nb_print.mind) writes as its bytes and not as a number.
+pub fn nblv_print(w: i64, call: i64, env: i64, depth: i64) -> i64 {
+    let args: i64 = ast_child1(call);
+    let row: i64 = __mind_alloc((ast_aux(call) + 1) * 8);
+    let mut i: i64 = 0;
+    while i < ast_aux(call) {
+        let a: i64 = __mind_load_i64(args + i * 8);
+        __mind_store_i64(row + i * 8, nbls_is_strval(w, a, env));
+        let _p: i64 = nblv_print_arg(w, a, __mind_load_i64(row + i * 8), env, depth);
+        i = i + 1;
+    }
+    __mind_store_i64(call + 40, row);
+    0
+}
+
+// One argument of a `print`: the parts of a text are judged as those of an admitted one, any other
+// value has the context 4.
+pub fn nblv_print_arg(w: i64, a: i64, text: i64, env: i64, depth: i64) -> i64 {
+    if text == 1 {
+        return nbls_push_strval(w, a, env, depth);
+    }
+    nbls_push(w, a, 4, env, depth)
 }

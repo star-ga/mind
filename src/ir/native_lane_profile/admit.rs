@@ -12,7 +12,7 @@ use super::types::{
     Callees, Cell, Check, Functions, LaneProfileRejection, Signature, Ty, call_type, equal, narrow,
     reject, unify, value,
 };
-use super::{alloc_size, arrays, lists, names, sums};
+use super::{alloc_size, arrays, consts, lists, names, sums};
 use crate::ast::{self, Literal, Node, TypeAnn};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -31,7 +31,7 @@ pub(super) struct Source<'a> {
     pub(super) assigned: BTreeSet<String>,
 }
 impl Source<'_> {
-    /// `print(a, b, ..)`: each argument is a string literal, an i64 or a bool. Both back ends evaluate
+    /// `print(a, b, ..)`: each argument is a text, an i64 or a bool. Both back ends evaluate
     /// every argument, from left to right, before the first byte is written.
     /// `print` and its runtime helper names must not have a user or extern definition.
     fn print_statement(&mut self, args: &[Node], env: &mut BTreeMap<String, Ty>) -> Check<Ty> {
@@ -99,6 +99,8 @@ impl Source<'_> {
                 if Self::is_text_equality(*op, l, r) {
                     return Ok(Ty::I64);
                 }
+                let l = self.beside_truth(left, l, r, env);
+                let r = self.beside_truth(right, r, l, env);
                 binary(&ast_bin(*op), beside(left, l, r), beside(right, r, l))
             }
             Node::Bitwise { left, right, .. } | Node::Logical { left, right, .. } => {
@@ -207,7 +209,7 @@ impl Source<'_> {
                 let types: Check<Vec<_>> = args.iter().map(|a| self.node(a, env)).collect();
                 lists::method(method, &types?, cell)
             }
-            Node::Match { .. } | Node::Try { .. } if self.callees.records.sums => {
+            Node::Match { .. } | Node::Try { .. } if self.callees.records.numbers => {
                 self.sum_form(node, env)
             }
             Node::Assign { name, value, .. } => {
@@ -481,6 +483,18 @@ pub(super) fn walk_function(
     equal(last, sig.result)
 }
 
+/// The type of the value of a constant: `known` holds the constants in front of it.
+pub(super) fn constant(value: &Node, callees: Callees, known: &consts::Globals) -> Check<Ty> {
+    let mut walker = Source {
+        callees,
+        result: Ty::Unit,
+        loops: 0,
+        prove_alloc_size: true,
+        assigned: BTreeSet::new(),
+    };
+    walker.node(value, &mut known.clone())
+}
+
 /// User signatures and bodies: the user image rechecks its own functions here. `seed` is the
 /// reached std seed tier, `print` the selected compiler's `nbprint1` mark (`Callees::print`),
 /// `records` the records that the image sees.
@@ -512,44 +526,7 @@ pub(super) fn source_facts(
         print,
         records,
     };
-    let mut globals = BTreeMap::new();
-    for node in &source.items {
-        if let Node::Const {
-            name,
-            ty,
-            value,
-            attrs,
-            ..
-        } = node
-        {
-            (|| -> Check<()> {
-                if !attrs.is_empty() {
-                    return reject("lane.source.const_attributes");
-                }
-                if let Node::ArrayLit { elements, .. } = value.as_ref() {
-                    return arrays::bind_const(name, ty.as_ref(), elements, &mut globals);
-                }
-                let actual = Source {
-                    callees,
-                    result: Ty::Unit,
-                    loops: 0,
-                    prove_alloc_size: true,
-                    assigned: BTreeSet::new(),
-                }
-                .node(value, &mut globals.clone())?;
-                if let Some(ty) = ty {
-                    equal(actual, names::scalar_named(ty, records)?)?;
-                }
-                if !matches!(actual, Ty::I64 | Ty::F64 | Ty::Record(TEXT))
-                    || globals.insert(name.clone(), actual).is_some()
-                {
-                    return reject("lane.source.const_type");
-                }
-                Ok(())
-            })()
-            .map_err(|r| r.located(node.span().start()))?;
-        }
-    }
+    let globals = consts::of_program(&source.items, callees)?;
     // A declared type must not take a name that is typed by its spelling, or a name twice.
     let mut taken = BTreeSet::from(["String", "unit", "i64", "f64", "bool"]);
     taken.extend(records.closed());

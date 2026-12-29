@@ -1,0 +1,18 @@
+# The rules for loops (_native_rows.py, check_loops). folder	compiler	text of the source	planted text	programs that turn red
+# all: stands in each of these compilers. off: a compiler without the rule of the folder. 1 and 2: one planted fault for each
+# folder, all faults 1 in one compiler.
+# Fault 1 stands with the second reading of its rule off, so a program ends with another output. Fault 2 stands with the reading
+# on, which takes the loop away from the rule: a program yes_* has no rule in its image, or is refused.
+native_row_test	off	(flags & nbo_flag_full()) * (nbo_pass_mask() & 16) == 0	(flags & nbo_flag_full()) * 0 == 0	
+native_row_test	1	nbrt_bin(op_sub(), nbrt_x(lx, 6), nbrt_int(1))	nbrt_bin(op_sub(), nbrt_x(lx, 6), nbrt_int(2))	yes_stop_row
+native_row_test	1	let read: i64 = nbrv_verdict(buf, node, body, nb, ordered, n_fns, __mind_load_i64(fx + 16));	let read: i64 = nb;	
+native_row_test	2	nbrt_corners(lx, nbrt_and(c, part), d, movers, corner + 1)	nbrt_corners(lx, nbrt_and(c, part), d, movers, corner + 2)	yes_first
+native_loop_fill	all	pub fn nbfc_test_mode() -> i64 {\n    0\n	pub fn nbfc_test_mode() -> i64 {\n    1\n	
+native_loop_fill	off	(flags & nbo_flag_full()) * (nbo_pass_mask() & 8) == 0	(flags & nbo_flag_full()) * 0 == 0	
+native_loop_fill	1	let at: i64 = nbfn_bin(op_bitand(), nbfn_name(tx, 2), nbfn_int(m));	let at: i64 = nbfn_bin(op_bitand(), nbfn_name(tx, 2), nbfn_int(m / 2));	yes_group
+native_loop_fill	1	nbfz_verdict(buf, body, nbl_with(nbl_with(nb, 3, l + 16), 6, nbfn_len(l)), __mind_load_i64(fx + 40))	nbl_with(nbl_with(nb, 3, l + 16), 6, nbfn_len(l))	
+native_loop_fill	2	nbfn_bin(op_sub(), nbfn_name(tx, 3), nbfn_int(1))	nbfn_bin(op_sub(), nbfn_name(tx, 3), nbfn_int(2))	yes_rows
+native_loop_keep	off	(flags & nbo_flag_full()) * (nbo_pass_mask() & 32) == 0	(flags & nbo_flag_full()) * 0 == 0	
+native_loop_keep	1	 3, ast_span_lo(leaf), ast_span_hi(leaf))\n}\n\n// 1 iff e has one value in all	 2, ast_span_lo(leaf), ast_span_hi(leaf))\n}\n\n// 1 iff e has one value in all	no_outer_name
+native_loop_keep	1	nbkc_answer(body, rw, nbkc_list(cx, body, 0, rw, tables), pairs)	nbkc_answer(body, rw, 1, pairs)	
+native_loop_keep	2	nbfn_bin(op_mul(), nbff_w(r, 3), nbfn_int(8));	nbfn_int(0);	yes_start

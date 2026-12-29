@@ -485,6 +485,13 @@ and again behind it, so a round has one jump. Only a small condition without a c
 The log has an entry for the place of the jump back (`nbh_k_again`), and the two checks of the
 register homes read it from word +256 of the cell.
 
+`nb_opt_addr.mind` puts the sums of an address into the load or the store: base + index * 1, 2,
+4 or 8 + a number. It works on the log and the bytes of the record run. `nb_opt_addr_mem.mind`
+writes the instruction, `nb_opt_addr_check.mind` calculates each address again from the bytes.
+
+`nb_opt_cast.mind` makes `(x as i64) % 2^k` of an f64 one operation: one test finds a number below
+0, a NaN and a number past the range. `nb_opt_cast_check.mind` reads it again.
+
 ## The conversion of an f64 to an i64
 
 `nb_fp_to_int.mind` holds `x as i64`: one `cvttsd2si`, and a repair that runs only for the
@@ -573,8 +580,16 @@ line every program builds to the same bytes as before the parts existed.
   inliner (which functions are leaves, which arguments may be substituted, the
   rewrite of the tree). `nb_opt_inline_check.mind`: an independent check of each
   inlined call, which derives the parameter-to-argument binding again from the call
-  and the callee and refuses the compile (`opt.inline.binding`) when the substituted
+  and the callee and refuses the body (`opt.inline.binding`) when the substituted
   tree does not match it.
+- `nb_opt_back.mind`: the way back of one function. When a check of the level refuses the
+  plan or the body of a function, the function is written in the form of the level Off,
+  through the checks of that level, and the build goes on. The compiler writes the key of the
+  check and `opt.level.off NAME` on stderr. `mindc build` prints the number and the names,
+  and with `--verbose` also the number 0. A row of the tests with such a line is red, so the
+  number is 0 for all programs that we hold. Two refusals have no way back:
+  `opt.home.image` (the final code is not the code of the proven plan) and `opt.inline.source`
+  (a rewrite changed the declared body, so the form of the level Off is lost too).
 - `nb_loop_rows.mind`, `_name`, `_form`, `_near`, `_value`, `_expr`, `_scan`, `_field`, `_chain`, `_stop`, `_range`, `_find`: the
   loop table (docs/native-loop-table.md), facts about the loops of one function.
 - `nb_loop_test_gate.mind` (where the rule may look, and the one call from `nb_lower_fn_routed_ctx`),
@@ -584,6 +599,13 @@ line every program builds to the same bytes as before the parts existed.
   `opt.rowtest.illegal N` (N = the point of its head comment) and refuses. It runs behind the leaf inliner and in front of
   each other rule for loops and of the hoist. Word 6 of a While is 0 from the parser, 1 for its new loop and 2 for the
   loop as written behind it.
+- `nb_opt_cols_fill.mind`: the block of `nb_table_code.mind` fills the colour table of a waiting column when its colours have
+  the form of `nb_table_find.mind` and the factor passes a test; else the loop fills it. `nb_opt_cols_check_fill.mind`: the
+  second reading of both ways.
+- The programs of the rules for loops stand in `testdata/native_row_test`, `native_loop_fill` and `native_loop_keep`.
+  `check_loops` of `_native_rows.py` runs them, called by `self_host_native_shadow_scope_smoke.py`: equal output with and
+  without the directive, and the image shows if the rule fired (`yes_*`, `no_*`). `testdata/LOOPS.tsv` has two planted
+  faults for each folder. A new folder needs its least count in `LOOP_FOLDERS` and its rows in that file.
 - `nb_opt_call.mind`, `nb_opt_call_val.mind`, `nb_opt_call_body.mind`,
   `nb_opt_call_rw.mind`, `nb_opt_call_fn.mind`: calls put in place beyond the leaves. A callee with locals,
   stores, `if`, early returns and calls of other small functions comes in front of
@@ -594,8 +616,20 @@ line every program builds to the same bytes as before the parts existed.
   become arms, and an `assert` in it keeps its record. A loop, a call cycle, a narrow
   or a record parameter keep the call. `nb_opt_call_check.mind` with
   `nb_opt_call_list.mind`: the independent check, which runs the rewritten and the
-  declared body, compares each load, store, division, call, branch and return in
-  order, and refuses the compile (`opt.inline.order`) at a difference.
+  declared body, compares each store, division, call, branch and return in order, with the
+  loads between two of them, and refuses the body (`opt.inline.order`) at a difference. It
+  stands behind the last rewrite, that of the leaves, so it reads the body that is lowered.
+  After an `if` it joins only the names that an arm changed, so its work grows with the
+  text and not with its square. Its tables hold at most 524,288 rows; beyond them the
+  answer is no, for that function. `nb_opt_call_own.mind`: which function a name means, which
+  function has no result and which operation cannot stop, written apart from the
+  answers that the rewrites use, for the checks of both inliners alone.
+  `nb_opt_call_sum.mind`: a sum over the declared parameters and body of each function,
+  taken before the first rewrite. The inliner asks for the sum of a callee before it copies
+  the body, the check asks for it when it runs the body, a function asks for its own before
+  it is lowered, and the module asks for all sums behind the last function. So a rewrite that
+  writes into a declared body is never compared with its own damage. A wrong sum stops the
+  compile (`opt.inline.source`), since the level Off would read the same damaged body.
   `nb_opt_call_kids.mind`: the table of the children of each kind of node, for that
   check alone. The check goes into every child of a form that it does not know, so an
   assignment in an index or in an argument of a builtin is seen; a kind with no row,
@@ -623,7 +657,7 @@ largest total and fixed part of every expression in front of the loop
 (`nb_opt_hoist_facts.mind` holds what total means). `nb_opt_hoist_check.mind` and
 `nb_opt_hoist_same.mind` share no rule with them: they prove that the names in front of
 a loop are fixed in it, and that the new tree, with each hidden name read as its value,
-is the tree before the pass. A tree that fails is refused (`opt.hoist.unproven`).
+is the tree before the pass. A tree that fails is refused (`opt.hoist.unproven`): the function goes back.
 
 ## The row rule parts
 
@@ -679,3 +713,26 @@ begin with, `p + i`, `p + i + 1`, `p + i + 2`. It runs behind the hoist, in a fu
 ends in front of the first statement that writes or binds a name of the sum. `nb_opt_base_check.mind` derives each
 group again from the new tree. After a violation the function keeps its tree; a compiler with
 `nboc_test_mode` = 1 refuses it (`opt.base.unproven`). Programs: `testdata/native_row_test`.
+
+## The proof of the register homes
+
+A function with register homes is written two times (`nb_opt_home.mind`): the record form keeps every value in
+its slot, the final form follows the plan. `nb_opt_home_check.mind` proves the plan on the record form.
+`nb_opt_home_image.mind` walks both forms side by side, and these parts prove the final form:
+
+- `nb_opt_home_read.mind`: a second reader of the machine code. It shares nothing with the emitters, the plan
+  or the reader of the plan. For each instruction it says which registers and flags are read and which are written.
+- `nb_opt_home_term.mind`, `nb_opt_home_step.mind`, `nb_opt_home_exec.mind`: a machine that runs instructions on
+  terms. Equal terms have equal numbers; the width and the order of the operands stand in the term.
+- `nb_opt_home_held.mind`: a value that stands in the instruction of its one reader (an address in parts, a
+  conversion with its remainder) is held as a formula, made from the record code. `nb_opt_home_cvt.mind`: f64 to i64.
+- `nb_opt_home_same.mind`: one operation. Each value that it makes is in its place, or nobody reads it. The
+  accesses to memory and the divisions are the same, in the same order. It writes nothing else.
+- `nb_opt_home_flow.mind`: every move of a loop, of the entry and of a return is there. The code between the
+  operations reads no register that differs in the two forms.
+
+A form that is not the same is refused (`opt.home.image`). An instruction that the proof does not know is no
+pass: the function keeps its slots, and with `nbhp_test_mode` = 1 it is refused (`opt.home.unknown`). A new form in a
+writer needs an arm in `nb_opt_home_read.mind` and in `nb_opt_home_exec.mind`. `native_home_forms_driver.mind`
+(in place of `selfhost_driver.mind`) runs every writer over the places of its values, and each form has to be proven.
+Programs: `home_*.mind` in `testdata/native_row_test`.

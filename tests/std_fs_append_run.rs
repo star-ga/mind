@@ -216,11 +216,11 @@ fn remove_recursive_needs_no_read_right_for_an_empty_folder_and_few_descriptors(
 /// Each step of the removal names an entry of an open folder, and a link is never opened.
 #[test]
 fn remove_recursive_walks_by_open_folders() {
-    let source = include_str!("../std/fs.mind");
+    let source = include_str!("../std/fs_dir.mind");
     let from = source
         .find("fn fs_walk_open_levels(")
         .expect("the first helper");
-    let to = source.find("// fs_rename").expect("the next function");
+    let to = source.len();
     let walk = &source[from..to];
     for call in [
         " opendir(",
