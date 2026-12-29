@@ -533,7 +533,9 @@ the short forms. Only the offsets and the size of the frame change. The rule of 
 trace, first use a write of the whole slot) needs no flow of values over jumps; every other slot
 keeps a place for itself. `nb_opt_frame_use.mind` names each use of `rbp` and `rsp` that is known.
 With another one, such as the address of a slot, the function keeps its slots: **an emitter that
-uses the frame in a new way needs no change here, only a line when the function shall share**. The
+uses the frame in a new way needs no change here, only a line when the function shall share**. A block
+of the frame goes below the single slots as one piece (`nb_opt_frame_blocks.mind`); the lowering says
+which slots it has (`nbfb_note`), and a block that it does not name keeps all slots. The
 check is `testdata/compiler_parts/slots_check_driver.mind` (family `parts`).
 
 ## The lexer and the parser
