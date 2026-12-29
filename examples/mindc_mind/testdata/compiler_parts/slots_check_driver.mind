@@ -190,6 +190,21 @@ pub fn slc_stops(bad: i64) -> i64 {
     slc_row(bad, 40, slc_over(64, 3, 5), 64, slc_over(16, 1, 1), 16)
 }
 
+// A slot times a constant is a read: imul rax,[slot],24 = 48 6B 85 id ib ; imul rax,[slot],300 = 48 69 85 id id
+pub fn slc_times(c: String, k: i64) -> String {
+    let c1: String = nb_push(nb_i32le_signed(nb_le(c, 8743752, 3), 0 - 8 * k), 24);
+    nb_le(nb_i32le_signed(nb_le(c1, 8743240, 3), 0 - 8 * k), 300, 4)
+}
+pub fn slc_timed(frame: i64, a: i64, b: i64) -> String {
+    let c1: String = slc_times(slc_put(slc_open(frame), a), a);
+    slc_exit(slc_times(slc_put(c1, b), b))
+}
+pub fn slc_products(bad: i64) -> i64 {
+    let b1: i64 = slc_row(bad, 41, slc_timed(64, 3, 5), 64, slc_timed(16, 1, 1), 16);
+    // 32 bits of a slot are a part of it: imul eax,[rbp-24],24 = 6B 85 id ib
+    slc_kept(b1, 42, 7036874416227691, 7)
+}
+
 pub fn main() -> i64 {
-    slc_stops(slc_refused(slc_many(slc_shared())))
+    slc_products(slc_stops(slc_refused(slc_many(slc_shared()))))
 }
