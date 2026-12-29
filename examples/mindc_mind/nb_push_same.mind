@@ -1,0 +1,94 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// `vec_push` gives back the record that it got.
+//
+// The runtime of the MLIR route grows a list in place: `vec_push(v, x)` changes the record v and
+// returns it, so each name of the list sees the element. The body in std/vec.mind ends with a new
+// record over the same buffer, so a second name would keep the old length there. In the image of a
+// program the end of that body, `Vec { addr: a, len: n, cap: c }`, becomes
+//
+//     v.addr = a; v.len = n; v.cap = c; v
+//
+// The compiler itself keeps the body as it is written (it is no lane program). A body with another
+// end is refused, never taken as it stands.
+// PART RULE: intrinsics and other parts only.
+
+import nb_ast;
+import nb_lane_keys;
+import nb_lane_scan;
+import nb_parse_node;
+import nb_parse_result;
+
+// 1 iff f is the function `vec_push` of the std text.
+pub fn nbps_is_push(src: i64, f: i64, user_lo: i64) -> i64 {
+    let name: i64 = ast_child0(f);
+    if ast_span_lo(name) >= user_lo {
+        return 0;
+    }
+    if ast_span_hi(name) - ast_span_lo(name) != 8 {
+        return 0;
+    }
+    // "vec_push" as a little-endian word
+    if __mind_load_i64(src + ast_span_lo(name)) != 7526488527763367286 {
+        return 0;
+    }
+    1
+}
+
+// The store of field i of the literal `made` in the record that the parameter `name` holds.
+pub fn nbps_store(name: i64, made: i64, i: i64) -> i64 {
+    let at: i64 = ast_child1(made) + i * 24;
+    let lo: i64 = ast_span_lo(made);
+    let hi: i64 = ast_span_hi(made);
+    let recv: i64 = ast_new_leaf(ast_ident(), ast_span_lo(name), ast_span_hi(name));
+    let place: i64 = ast_new_field(lo, hi, recv, __mind_load_i64(at), __mind_load_i64(at + 8));
+    ast_new_field_assign(lo, hi, place, __mind_load_i64(at + 16))
+}
+
+// Give the body of f its new end. Returns 0, or the reason word of a body with another one.
+pub fn nbps_in_place(f: i64) -> i64 {
+    let body: i64 = ast_child2(f);
+    let n: i64 = ast_aux(body);
+    let refused: i64 = nb_lane_pack(22, ast_span_lo(ast_child0(f)));
+    if n * ast_aux(f) == 0 {
+        return refused;
+    }
+    let old: i64 = ast_child0(body);
+    let made: i64 = __mind_load_i64(old + (n - 1) * 8);
+    if ast_kind(made) != ast_struct_lit() {
+        return refused;
+    }
+    let m: i64 = ast_aux(made);
+    let name: i64 = ast_child0(__mind_load_i64(ast_child1(f)));
+    let stmts: i64 = __mind_alloc((n + m) * 8);
+    let mut i: i64 = 0;
+    while i < n - 1 {
+        __mind_store_i64(stmts + i * 8, __mind_load_i64(old + i * 8));
+        i = i + 1;
+    }
+    i = 0;
+    while i < m {
+        __mind_store_i64(stmts + (n - 1 + i) * 8, nbps_store(name, made, i));
+        i = i + 1;
+    }
+    __mind_store_i64(stmts + (n - 1 + m) * 8, ast_new_leaf(ast_ident(), ast_span_lo(name), ast_span_hi(name)));
+    __mind_store_i64(body + 24, stmts);
+    __mind_store_i64(body + 48, n + m);
+    0
+}
+
+// The functions `fns` of the image. Returns 0, or the reason word of a refusal.
+pub fn nbps_run(src: i64, fns: i64, n_fns: i64, user_lo: i64) -> i64 {
+    let mut word: i64 = 0;
+    let mut k: i64 = 0;
+    while k < n_fns {
+        let f: i64 = __mind_load_i64(fns + k * 8);
+        if nbps_is_push(src, f, user_lo) == 1 {
+            word = nbps_in_place(f);
+        }
+        k = k + 1;
+    }
+    word
+}

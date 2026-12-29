@@ -1,0 +1,107 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The String values that the string rule of the native lane takes (the rule: nb_lane_str.mind).
+//
+// A text is held as the address of its record, one word, as in the MLIR route. So a String value
+// is each form that gives such an address: a string literal, a String name, a call with a String
+// result, the record `String { addr: a, len: n, cap: c }`, and an `if` whose two branches end
+// with one. `s = x` gives the name s another text; the old one stays what it is.
+//
+// A body of std is the text that this compiler is built with. It reads `.cap` and takes the
+// address of a text as a number (`s + 16`), and both routes give the same word for that. What
+// they would not do in one way, `==` of two texts above all, is refused there too.
+// PART RULE: intrinsics and other parts only.
+
+import nb_ast;
+import nb_paren;
+import nb_lane_scan;
+import nb_lane_str;
+import nb_lane_str2;
+
+// 1 iff the refusal `key` at `site` is that of a use which a body of std has: the address of a
+// text as a number (17, 20, 39) or its capacity (38).
+pub fn nblv_std(w: i64, key: i64, site: i64) -> i64 {
+    if site >= __mind_load_i64(w + 96) {
+        return 0;
+    }
+    if (key - 17) * (key - 20) * (key - 38) * (key - 39) != 0 {
+        return 0;
+    }
+    1
+}
+
+// 1 iff node is a record literal of String.
+pub fn nblv_record(src: i64, node: i64) -> i64 {
+    if ast_kind(node) != ast_struct_lit() {
+        return 0;
+    }
+    if ast_child2(node) - ast_child0(node) != 6 {
+        return 0;
+    }
+    nbls_word(src, ast_child0(node), 281474976710655, 113723913172051)
+}
+
+// 1 iff the block ends with a String value, in the scope of its own names.
+pub fn nblv_block(w: i64, node: i64, env: i64) -> i64 {
+    if node == 0 {
+        return 0;
+    }
+    let sa: i64 = ast_child0(node);
+    let n: i64 = ast_aux(node);
+    if n == 0 {
+        return 0;
+    }
+    let mut e: i64 = env;
+    let mut i: i64 = 0;
+    while i < n - 1 {
+        e = nbls_env_after(w, __mind_load_i64(sa + i * 8), e);
+        i = i + 1;
+    }
+    nbls_is_strval(w, __mind_load_i64(sa + (n - 1) * 8), e)
+}
+
+// 1 iff node (under parentheses) is a String value.
+pub fn nbls_is_strval(w: i64, node: i64, env: i64) -> i64 {
+    let u: i64 = paren_inner(node);
+    if ast_kind(u) == ast_str_lit() {
+        return 1;
+    }
+    if ast_kind(u) == ast_if() {
+        return nblv_block(w, ast_child1(u), env) * nblv_block(w, ast_child2(u), env);
+    }
+    if nbls_call_is_str(w, u) + nblv_record(__mind_load_i64(w), u) > 0 {
+        return 1;
+    }
+    nbls_ident_is_str(w, u, env)
+}
+
+// 1 iff a String value of the kind k has parts to judge.
+pub fn nblv_has_parts(k: i64) -> i64 {
+    if (k - ast_call()) * (k - ast_if()) * (k - ast_struct_lit()) == 0 {
+        return 1;
+    }
+    0
+}
+
+// The context of the last statement of a block in context `ctx`, as an admitted String value (16)
+// or a plain one. Only the branches of an `if` that is a String value have it.
+pub fn nblv_branch(ctx: i64) -> i64 {
+    if ctx == 16 {
+        return 16;
+    }
+    0
+}
+
+// `name = value`: a String name takes a String value, else lane.string.assign.
+pub fn nbls_v_assign(w: i64, node: i64, env: i64, depth: i64) -> i64 {
+    let v: i64 = ast_child2(node);
+    if nbls_ident_is_str(w, ast_child0(node), env) == 1 {
+        if nbls_is_strval(w, v, env) == 1 {
+            return nbls_push_strval(w, v, env, depth + 1);
+        }
+        let _n: i64 = nbls_note(w, 36, ast_span_lo(node), depth);
+    }
+    nbls_push(w, v, 0, env, depth + 1)
+}

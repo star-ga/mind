@@ -25,15 +25,13 @@ pub(super) static NO_RECORDS: Records = Records {
 };
 
 impl Records {
-    /// Add the records of `items`. A text keeps its own rule and is none.
+    /// Add the records of `items`. The text of std is one: `String { .. }` gives a text.
     pub(super) fn declare(&mut self, items: &[Node]) {
         let mut declared = Vec::new();
         for item in items {
             if let Node::StructDef { name, fields, .. } = item {
                 declared.extend(fields);
-                if name != "String" {
-                    self.names.insert(name.clone());
-                }
+                self.names.insert(name.clone());
             }
         }
         for field in declared {

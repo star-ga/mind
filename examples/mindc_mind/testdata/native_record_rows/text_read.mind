@@ -1,0 +1,25 @@
+import std.string;
+
+// A literal that is only read needs no memory of its own, also where the program changes other
+// texts: 60,000,000 records of 24 bytes would not fit.
+fn known(s: String) -> i64 {
+    if string_len(s) == string_len("abc") {
+        return string_get_byte(s, 1) - 97;
+    }
+    return 0;
+}
+
+fn main() -> i64 {
+    let mut out: String = "";
+    let mut sum: i64 = 0;
+    let mut i: i64 = 0;
+    while i < 60000000 {
+        let s: String = "abc";
+        sum = sum + known(s);
+        i = i + 1;
+    }
+    out = string_push_i64(out, sum);
+    print(string_len(out));
+    print(sum);
+    return 0;
+}

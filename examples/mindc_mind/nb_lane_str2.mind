@@ -14,6 +14,7 @@ import nb_lastdef;
 import nb_lane_keys;
 import nb_lane_scan;
 import nb_lane_str;
+import nb_lane_text;
 // ---- calls ----
 
 // 1 iff some argument of the call is a String name.
@@ -57,11 +58,11 @@ pub fn nbls_arg_ctx(w: i64, call: i64, tab: i64, env: i64) -> i64 {
     2
 }
 
-// An admitted String value: a call is pushed with context 16 (its arguments are
-// judged), a literal or a String name needs nothing.
+// An admitted String value: one with parts is pushed with context 16 (they are judged),
+// a literal or a String name needs nothing.
 pub fn nbls_push_strval(w: i64, e: i64, env: i64, depth: i64) -> i64 {
     let u: i64 = paren_inner(e);
-    if ast_kind(u) == ast_call() {
+    if nblv_has_parts(ast_kind(u)) == 1 {
         return nbls_push(w, u, 16, env, depth);
     }
     0
@@ -159,14 +160,15 @@ pub fn nbls_if_logic(node: i64, c: i64) -> i64 {
     0
 }
 
-pub fn nbls_v_if(w: i64, node: i64, env: i64, depth: i64) -> i64 {
+pub fn nbls_v_if(w: i64, node: i64, ctx: i64, env: i64, depth: i64) -> i64 {
     let c: i64 = ast_child0(node);
     let mut cond: i64 = c;
     if nbls_if_logic(node, c) == 1 {
         cond = ast_child0(c);
     }
     let _c: i64 = nbls_push(w, cond, 11, env, depth + 1);
-    nbls_push2(w, ast_child1(node), 0, ast_child2(node), 0, env, depth + 1)
+    let c16: i64 = nblv_branch(ctx);
+    nbls_push2(w, ast_child1(node), c16, ast_child2(node), c16, env, depth + 1)
 }
 
 // A value that the current fn returns. With a String result it must be a String
@@ -202,18 +204,18 @@ pub fn nbls_v_block(w: i64, node: i64, ctx: i64, env: i64, depth: i64) -> i64 {
     while i < n {
         let st: i64 = __mind_load_i64(sa + i * 8);
         let tail: i64 = nbls_is_tail_stmt(ctx, i, n, st);
-        let _p: i64 = nbls_block_stmt(w, st, tail, e, depth);
+        let _p: i64 = nbls_block_stmt(w, st, tail, ctx, e, depth);
         e = nbls_env_after(w, st, e);
         i = i + 1;
     }
     0
 }
 
-// 1 iff statement st (index i of n) is the tail of a block in context 17 and
+// 1 iff statement st (index i of n) is the tail of a block in context 16 or 17 and
 // is not a return. Early returns keep the block loop in a form that the mic@3
 // emitter lowers (no nested if with an assignment inside the while body).
 pub fn nbls_is_tail_stmt(ctx: i64, i: i64, n: i64, st: i64) -> i64 {
-    if ctx != 17 {
+    if ctx < 16 {
         return 0;
     }
     if i != n - 1 {
@@ -225,9 +227,12 @@ pub fn nbls_is_tail_stmt(ctx: i64, i: i64, n: i64, st: i64) -> i64 {
     1
 }
 
-// One statement of a block: the tail is a returned value, any other statement
-// is a plain push (context 0).
-pub fn nbls_block_stmt(w: i64, st: i64, tail: i64, e: i64, depth: i64) -> i64 {
+// One statement of a block: the tail is a returned value (17) or the value of a branch
+// (16), any other statement is a plain push (context 0).
+pub fn nbls_block_stmt(w: i64, st: i64, tail: i64, ctx: i64, e: i64, depth: i64) -> i64 {
+    if tail * ctx == 16 {
+        return nbls_push_strval(w, st, e, depth + 1);
+    }
     if tail == 1 {
         return nbls_ret_value(w, st, e, depth + 1);
     }
@@ -287,14 +292,6 @@ pub fn nbls_v_field(w: i64, node: i64, env: i64, depth: i64) -> i64 {
         }
     }
     nbls_push(w, recv, 0, env, depth + 1)
-}
-
-// `name = value`: an assignment to a String name is lane.string.assign.
-pub fn nbls_v_assign(w: i64, node: i64, env: i64, depth: i64) -> i64 {
-    if nbls_ident_is_str(w, ast_child0(node), env) == 1 {
-        let _n: i64 = nbls_note(w, 36, ast_span_lo(node), depth);
-    }
-    nbls_push(w, ast_child2(node), 0, env, depth + 1)
 }
 
 // `recv.field = value`: a field of a String name is lane.string.assign, any
@@ -359,7 +356,7 @@ pub fn nbls_visit(w: i64, node: i64, ctx: i64, env: i64, depth: i64) -> i64 {
         return nbls_push(w, ast_child0(node), 10, env, d);
     }
     if k == ast_if() {
-        return nbls_v_if(w, node, env, depth);
+        return nbls_v_if(w, node, ctx, env, depth);
     }
     if k == ast_while() {
         return nbls_push2(w, ast_child0(node), 11, ast_child1(node), 0, env, d);

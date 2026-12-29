@@ -29413,7 +29413,11 @@ pub fn nb_expr(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
         let c2: String = nb_push(c1, 184);
         let c3: String = nb_i64le(c2, rbase + hoff);
         let c4: String = nb_val_store_rax(__mind_load_i64(lcell + 96), id, c3);
-        return NbState { code: c4, next_id: id + 1, last_id: id, ncalls: st.ncalls };
+        let shared: NbState = NbState { code: c4, next_id: id + 1, last_id: id, ncalls: st.ncalls };
+        if ast_aux(node) == 1 {
+            return nb_own_text(shared, rbase + off, slen, lcell);
+        }
+        return shared;
     }
     if k == ast_struct_lit() {
         // `Name { f0: e0, .. }` for an all-i64 struct (legacy 8-byte-stride path,
@@ -32060,12 +32064,29 @@ pub fn nb_emit_stack_cleanup(code: String, arg_dts: i64, n: i64) -> String {
 // even a diverging one; see eval/lower.rs Node::If). movabs rax,0 ; mov [slot],rax.
 // Advances next_id, sets last_id to the consumed id.
 pub fn nb_emit_const0(st: NbState) -> NbState {
+    nb_emit_word(st, 0)
+}
+pub fn nb_emit_word(st: NbState, v: i64) -> NbState {
     let id: i64 = st.next_id;
     let c1: String = nb_push(st.code, 72);
     let c2: String = nb_push(c1, 184);
-    let c3: String = nb_i64le(c2, 0);
+    let c3: String = nb_i64le(c2, v);
     let c4: String = nb_store_rax(c3, nb_slot_disp(id));
     NbState { code: c4, next_id: id + 1, last_id: id, ncalls: st.ncalls }
+}
+// A new record { addr, len, cap 0 } for a literal that a change can reach (nb_text_own.mind).
+pub fn nb_own_text(st: NbState, addr: i64, len: i64, lcell: i64) -> NbState {
+    let sz: NbState = nb_emit_word(st, 24);
+    let ptr: i64 = sz.next_id;
+    let a1: String = nb_emit_alloc_am(sz.code, nb_slot_disp(sz.last_id), __mind_load_i64(lcell + 120), __mind_load_i64(lcell + 136));
+    let a2: String = nb_store_rax(a1, nb_slot_disp(ptr));
+    let v0: NbState = nb_emit_word(NbState { code: a2, next_id: ptr + 1, last_id: ptr, ncalls: st.ncalls }, addr);
+    let s0: NbState = nb_struct_field_store0(v0.code, v0.next_id, ptr, v0.last_id, v0.ncalls);
+    let v1: NbState = nb_emit_word(s0, len);
+    let s1: NbState = nb_struct_field_store_off(v1.code, v1.next_id, ptr, v1.last_id, v1.ncalls, 8);
+    let v2: NbState = nb_emit_word(s1, 0);
+    let s2: NbState = nb_struct_field_store_off(v2.code, v2.next_id, ptr, v2.last_id, v2.ncalls, 16);
+    NbState { code: s2.code, next_id: s2.next_id, last_id: ptr, ncalls: s2.ncalls }
 }
 
 // True if a statement is a terminator (diverges — control never falls through).
@@ -34640,10 +34661,8 @@ pub fn nb_count_expr(next_id: i64, buf: i64, node: i64, params_addr: i64, n_para
         return nb_count_expr(next_id, buf, ast_child0(node), params_addr, n_params, clets, clcell);
     }
     if k == ast_str_lit() {
-        // Mirror nb_expr's ast_str_lit arm: one movabs of the handle address = 1 id.
-        // main.mind's own native-emitted source has no string literals, so this never
-        // fires during self-compile and every frame size stays byte-identical.
-        return next_id + 1;
+        // The address of the shared record, and 12 ids for one of its own (nb_own_text).
+        return next_id + 1 + 12 * ast_aux(node);
     }
     if k == ast_struct_lit() {
         // sz + nf + mul + alloc-ptr = 4 ids, then per DECLARED-order field i:

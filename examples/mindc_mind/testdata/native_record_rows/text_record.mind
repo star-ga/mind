@@ -1,0 +1,4 @@
+import std.string;
+
+// The record of a text: its capacity in std, and `String { .. }` as a value.
+fn main() -> i64 { let e: String = string_new(); print(string_len(e)); print(string_cap(e)); let t: String = string_push_byte(e, 65); print(string_len(e)); print(string_cap(t)); let u: String = String { addr: string_addr(t), len: 1, cap: 0 }; print(string_len(string_push_byte(u, 66))); print(string_len(t)); return string_get_byte(u, 1); }

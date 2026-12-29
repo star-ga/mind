@@ -91,16 +91,16 @@ lines, the program is the concatenation of each string repeated `count` times.
 
 | | rows |
 |---|---|
-| all | 628 |
-| `admit` | 398 (387 `run`, 9 `outside`, 2 `carrier`) |
-| `refuse` | 211 (173 `run`, 38 `host`) |
+| all | 632 |
+| `admit` | 406 (395 `run`, 9 `outside`, 2 `carrier`) |
+| `refuse` | 207 (169 `run`, 38 `host`) |
 | `by_run` | 14 |
 | `pending` (`capacity`) | 5 |
-| asserted directly (`run`) | 560 |
+| asserted directly (`run`) | 564 |
 | host path, not run without a mindc binary (`host`) | 38 |
 | skipped | 30: `by_run` 14, `outside` 9, `capacity` 5, `carrier` 2 |
 
-`refuse` rows by key: lane.source.struct 21, lane.type.mismatch 20, lane.string.cap 19, lane.string.use 18, lane.string.equality 17, lower.materialization_refused 13, lane.call.unknown 12, lane.source.string 12, lane.string.argument 12, lane.string.result 10, lane.string.assign 9, lane.binop.non_scalar 8, lane.source.cast 7, lane.source.print_argument 4, lane.string.escape 4, lane.string.raw_newline 4, lane.source.index 3, lane.source.module_call 3, lane.type.named 3, lane.source.method_call 2, lane.source.neg_type 2, lane.string.binding 2, lane.string.const 2, scope.bounded_extern 2, lane.extern.unknown_symbol 1, lane.source.binding_type 1.
+`refuse` rows by key: lane.source.struct 21, lane.type.mismatch 20, lane.string.use 19, lane.string.cap 18, lane.string.equality 17, lower.materialization_refused 13, lane.call.unknown 12, lane.source.string 12, lane.string.argument 11, lane.string.result 10, lane.binop.non_scalar 9, lane.source.cast 7, lane.string.assign 5, lane.source.print_argument 4, lane.string.escape 4, lane.string.raw_newline 4, lane.source.index 3, lane.source.module_call 3, lane.type.named 3, lane.source.method_call 2, lane.source.neg_type 2, lane.string.binding 2, lane.string.const 2, scope.bounded_extern 2, lane.extern.unknown_symbol 1, lane.source.binding_type 1.
 
 The nine `outside` rows hold a construct that is not a string construct, and the frozen seed refuses
 each program (the baseline table shows exit status 3 and no key): four hold a unary `~`
@@ -108,7 +108,7 @@ each program (the baseline table shows exit status 3 and no key): four hold a un
 `const` item (`c2_shadow_no_let`, `c4_const_read`, `c5_sibling_scope`) and two hold an `extern`
 function declaration (`s3_extern_cast`, `addr_cast_admit`). Set the status to `run` when a compiler
 compiles that construct. Until then the arm `m_s3_addr_cast_extern` has no asserted row.
-`m_s6_std_walk` asserts `s6_std_reached_cap` and `s6_std_reached_eq`: the runner appends each row's
+`m_s6_std_walk` asserts `s6_std_reached_sum` and `s6_std_reached_eq`: the runner appends each row's
 `@carrier` record (lines whose first non-space character is `#` omitted) to the std blob and counts
 those bytes in `user_lo`, so the refusal is in the std region. `m_std_unreached_judged` still has only
 `carrier` rows, and `m_r2_exact_name` has only `host` rows: `--string-rows-mutant` exits with status 2

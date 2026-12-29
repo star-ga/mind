@@ -1,0 +1,46 @@
+import std.cli;
+import std.map;
+import std.string;
+import std.vec;
+
+// The records of std in a program. A list, a map and the arguments change in place, so the old name
+// sees the new element. Each line is what the MLIR route prints.
+struct Bag { v: Vec, name: String }
+
+fn add(b: Bag, x: i64) -> i64 {
+    b.v = vec_push(b.v, x);
+    return vec_len(b.v);
+}
+
+fn main() -> i64 {
+    let v: Vec = vec_new();
+    let w: Vec = vec_push(v, 5);
+    print(vec_len(v));
+    let mut x: Vec = w;
+    for i in 0..9 {
+        x = vec_push(x, i * i);
+    }
+    print(vec_len(v));
+    print(vec_get(v, 9));
+    print(vec_cap(v));
+    let _s: i64 = vec_set(x, 0, 77);
+    print(vec_get(w, 0));
+    let m: Map = map_new();
+    let n: Map = map_insert(map_insert(m, 5, 50), 6, 60);
+    let p: Map = map_insert(n, 5, 55);
+    print(map_len(m));
+    print(map_get(m, 5));
+    print(map_get(p, 6));
+    let a: Args = args_from_os();
+    let old: i64 = args_len(a);
+    let b: Args = args_push(a, "xyz");
+    print(args_len(a) - old);
+    print(string_len(args_get(b, old)));
+    let q: String = "text";
+    let same: i64 = string_eq(string_slice(q, 1, 3), "ex") * 100 + string_starts_with(q, "te") * 10 + string_contains(q, "xt");
+    print(same);
+    print(string_len(string_push_str(q, "abc")));
+    print(string_len(string_slice_from(q, 5)));
+    print(vec_len(x));
+    return 0;
+}

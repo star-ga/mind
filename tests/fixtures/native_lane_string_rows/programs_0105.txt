@@ -618,3 +618,38 @@ fn main() -> i64 {
     let a = [1, 2, 3];
     return a.len();
 }
+=== s5_assign_number | text
+fn f(s: String, n: i64) -> i64 {
+    s = n;
+    return 0;
+}
+fn main() -> i64 {
+    return f("ab", 1);
+}
+
+=== s5_assign_if_mixed | text
+fn f(s: String, n: i64) -> i64 {
+    s = if n > 0 { "x" } else { n };
+    return s.len;
+}
+fn main() -> i64 {
+    return f("ab", 1);
+}
+
+=== s2_if_value_mixed | text
+fn pick(c: i64, s: String) -> String {
+    if c > 0 {
+        s
+    } else {
+        c
+    }
+}
+fn main() -> i64 {
+    return 0;
+}
+
+=== s2_if_no_else | text
+fn g(s: String) -> i64 { return s.len; }
+fn main() -> i64 {
+    return g(if 1 > 0 { "ab" });
+}
