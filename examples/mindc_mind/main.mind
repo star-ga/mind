@@ -41561,7 +41561,7 @@ pub fn nb_lower_parts_hb_route(tokens: Vec, src_addr: i64, hash_addr: i64, user_
     // argv-free programs stay byte-identical); bits 1-2 = part entry guards; bit 3 = native_opt full;
     // bit 4 = allocator class RECLAIM (nb_alloc_select.mind), stored in parts + 200; bit 5 = USER
     // allocation calls return 0, stored in parts + 200 as bit 1; bits 6 and up = the record of nbat_places.
-    let uses_argv: i64 = nb_fns_use_argv(src_addr, ordered, n_fns, 0) + nbp_fns_use_guard(src_addr, ordered, n_fns) + nbo_opt_flags(src_addr, user_lo, src_len) + nbas_alloc_flag(src_addr, ordered, n_fns, user_lo, src_len, ctx) + nb_alloc_ret0_flag(tokens, src_addr, user_lo, src_len, ctx);
+    let uses_argv: i64 = nb_fns_use_argv(src_addr, ordered, n_fns, 0) + nbp_fns_use_guard(src_addr, ordered, n_fns) + nbi_level(src_addr, ordered, n_fns, user_lo, src_len) + nbas_alloc_flag(src_addr, ordered, n_fns, user_lo, src_len, ctx) + nb_alloc_ret0_flag(tokens, src_addr, user_lo, src_len, ctx);
     if ctx == 0 {
         __mind_store_i64(parts + 200, (uses_argv / 16) % 2 + ((uses_argv / 32) % 2) * 2)
     }

@@ -87,47 +87,6 @@ pub fn nbj_raw(buf: i64, leaf: i64) -> i64 {
     0 - 1
 }
 
-// ---- statements ----
-
-// 1 iff the statements [i, n) end with an exit: a return, or an `if` whose two arms do.
-pub fn nbj_exits(sa: i64, n: i64) -> i64 {
-    if n <= 0 {
-        return 0;
-    }
-    let s: i64 = __mind_load_i64(sa + n * 8 - 8);
-    let k: i64 = nbl_f(s, 0);
-    if k == 8 {
-        return 1;
-    }
-    if k != 16 {
-        return 0;
-    }
-    if nbl_f(s, 5) == 0 {
-        return 0;
-    }
-    if nbj_exits_blk(nbl_f(s, 4)) == 0 {
-        return 0;
-    }
-    nbj_exits_blk(nbl_f(s, 5))
-}
-pub fn nbj_exits_blk(b: i64) -> i64 {
-    if nbl_f(b, 0) != 10 {
-        return 0;
-    }
-    nbj_exits(nbl_f(b, 3), nbl_f(b, 6))
-}
-
-// 1 iff statement s is `if C { .. return A; }` with no else: the rest is its else.
-pub fn nbj_guard(s: i64) -> i64 {
-    if nbl_f(s, 0) != 16 {
-        return 0;
-    }
-    if nbl_f(s, 5) != 0 {
-        return 0;
-    }
-    nbj_exits_blk(nbl_f(s, 4))
-}
-
 // ---- expressions ----
 
 // 1 iff word 7 of an expression says no narrow integer: 0 a literal or a truth
@@ -138,6 +97,27 @@ pub fn nbj_wide(e: i64) -> i64 {
         return 1;
     }
     w == 0 || w == 1
+}
+
+// The side e of the operation op, and for a comparison the value below a cast to u64: both nodes
+// are copied with their types, and no hidden name ever holds the u64 (nbj_holds refuses it).
+pub fn nbj_side(op: i64, e: i64) -> i64 {
+    if e == 0 {
+        return 0;
+    }
+    if (op - 5) * (op - 10) > 0 {
+        return e;
+    }
+    if nbl_f(e, 0) == 12 {
+        return nbj_side(op, nbl_f(e, 3));
+    }
+    if nbl_f(e, 0) != 25 {
+        return e;
+    }
+    if nbl_f(e, 7) != 164 {
+        return e;
+    }
+    nbl_f(e, 3)
 }
 
 pub fn nbj_size_cap() -> i64 {
@@ -240,7 +220,7 @@ pub fn nbj_target(cx: i64, callee: i64) -> i64 {
     if nbl_f(callee, 0) != 2 {
         return 0;
     }
-    let f: i64 = nbi_find(cx, callee, 0);
+    let f: i64 = nbi_find(cx, callee);
     if f == 0 {
         return 0;
     }
@@ -367,25 +347,33 @@ pub fn nbj_blk_eq(a: i64, b: i64, n: i64, i: i64) -> i64 {
     nbj_blk_eq(a, b, n, i + 1)
 }
 
-// ---- the function ----
+// ---- one call ----
 
-// 1 iff the walk of the facts knew each node, and no name has its address taken.
-pub fn nbj_plain_names(facts: i64, i: i64) -> i64 {
-    if nbl_facts_unknown(facts) != 0 {
+// 1 iff a body of `size` nodes may come into the function at this place.
+pub fn nbj_worth(cx: i64, size: i64) -> i64 {
+    if nbi_cx(cx, 6) + size > nbj_growth_cap() {
         return 0;
     }
-    if i < 0 {
-        return 1;
+    if nbi_cx(cx, 9) == 0 {
+        return size <= nbj_once_cap();
     }
-    if (__mind_load_i64(facts + 24 + i * 24) & 8) != 0 {
-        return 0;
-    }
-    nbj_plain_names(facts, i - 1)
+    1
 }
-// 1 iff body is the refused body of the check: one statement of kind 26.
-pub fn nbj_refused(body: i64) -> i64 {
-    if nbl_f(body, 6) != 1 {
+
+// 1 iff `callee` names a function that gives no result.
+pub fn nbj_quiet(cx: i64, callee: i64) -> i64 {
+    let f: i64 = nbj_target(cx, callee);
+    if f == 0 {
         return 0;
     }
-    nbl_f(__mind_load_i64(nbl_f(body, 3)), 0) == 26
+    nbi_no_result(nbi_cx(cx, 0), f)
+}
+// 1 iff the callee is the trap of an `assert`: the word `assert` and the byte behind it, a name
+// that no program has. Its call has no argument, and a record in their place.
+pub fn nbj_trap(buf: i64, callee: i64) -> i64 {
+    let lo: i64 = nbl_f(callee, 1);
+    if nbl_f(callee, 2) - lo != 7 {
+        return 0;
+    }
+    (__mind_load_i64(buf + lo) & 281474976710655) == 128034677158753
 }
