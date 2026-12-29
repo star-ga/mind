@@ -20,40 +20,42 @@ import nb_loop_fill_forms;
 import nb_loop_fill_node;
 import nb_loop_fill_value;
 
-// The counted instructions. MEASURED ON: the tree of the merge of the leaf inliner and the
-// register homes (native_opt = full), home-slot lowering, where each name goes through
-// memory, 38 loops with 1 to 3 values, 16 to 240 rows, 0 to 12 operations more. They change
-// when that lowering changes: count again and write them here.
+// The counted instructions. MEASURED ON: the tree that joins the row test, the counter table
+// rule and the register homes of the home-slot lowering (native_opt = full); 38 loops with 1
+// to 3 values, 16 to 240 rows, 0 to 12 operations more. They change when that lowering
+// changes: count again and write them here.
 //   0 a hit                  1 a hit, for each value       2 what a miss adds
 //   3 the same, each value   4 a name or a literal         5 an operation or a load
 //   6 a comparison           7 `/` or `%`                  9 an `if` that is a value
-//   8 f64 to a whole number (it tests for a NaN and for both ends)
+//   8 f64 to a whole number
+// 7 and 8 have no count of their own: they stand as an operation, which is too low, so the
+// rule asks for more rows than it must.
 pub fn nbfg_number(i: i64) -> i64 {
     if i == 0 {
-        return 50;
+        return 28;
     }
     if i == 1 {
-        return 22;
+        return 10;
     }
     if i == 2 {
-        return 87;
+        return 44;
     }
     if i == 3 {
-        return 26;
+        return 11;
     }
     if i == 4 {
-        return 2;
+        return 1;
     }
     if i == 5 {
-        return 3;
+        return 2;
     }
-    if i == 7 {
-        return 12;
+    if i == 6 {
+        return 1;
     }
-    if i == 8 {
-        return 14;
+    if i == 9 {
+        return 0;
     }
-    6
+    2
 }
 
 pub fn nbfg_hit(values: i64) -> i64 {
