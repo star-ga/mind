@@ -4,8 +4,8 @@ name: Installers (offline)
 # first on PATH serves the archive and a checksum file that each case chooses, or
 # fails the checksum request with a curl exit code. It checks that the installer
 # installs only on a matching SHA-256, stops on a checksum file it cannot fetch
-# (MIND_ALLOW_UNVERIFIED=1 passes only a 404) and on a bad tag, and runs no command when the script it reads on
-# standard input is cut off at any line (the `curl ... | sh` form).
+# (MIND_ALLOW_UNVERIFIED=1 passes only a 404), on a bad tag and on a folder where it cannot write, and runs no
+# command when the script it reads on standard input is cut off at any line (the `curl ... | sh` form).
 #
 # installers.yml tests the published release; this workflow needs no release.
 # It is not in .github/required-ci-jobs.tsv, like installers.yml.
@@ -80,10 +80,13 @@ jobs:
             want=$1; sum=$2; shift 2; n=$((n + 1)); dir="$t/inst-$n"
             if env PATH="$t/stub:$PATH" T="$t" SUM="$sum" MIND_VERSION=v0.0.0 MIND_INSTALL_DIR="$dir" "$@" \
                 sh scripts/install.sh > "$t/out-$n" 2>&1; then rc=0; else rc=$?; fi
-            got=refuse; [ "$rc" -eq 0 ] && [ -x "$dir/mindc" ] && got=ok
+            got="rc=$rc"
+            if [ "$rc" -eq 0 ] && [ -x "$dir/mindc" ]; then got=ok; elif [ "$rc" -eq 1 ] && [ ! -e "$dir/mindc" ]; then got=refuse; fi
             if [ "$got" = "$want" ]; then echo "PASS case $n: $want (SUM=$sum $*)"; else
               cat "$t/out-$n"; echo "FAIL case $n: wanted $want, got rc=$rc (SUM=$sum $*)"; fails=$((fails + 1)); fi
           }
+          # says <text>: the last case printed it
+          says() { grep -qF -- "$1" "$t/out-$n" || { cat "$t/out-$n"; echo "FAIL case $n: no text '$1'"; fails=$((fails + 1)); }; }
           zeros=0000000000000000000000000000000000000000000000000000000000000000
           check ok "$good"
           check refuse "$zeros  asset.tar.gz"
@@ -98,6 +101,14 @@ jobs:
           check refuse "$good" MIND_VERSION=../../other/releases/download/v1
           check refuse "$good" "MIND_VERSION=v1 x"
           check refuse "$zeros  asset.tar.gz" MIND_ALLOW_UNVERIFIED=1
+          # A folder where the user may not write: status 1, the reason, and the old file stays.
+          closed="$t/closed"; mkdir "$closed"; echo old > "$closed/mindc"; chmod 555 "$closed" "$closed/mindc"
+          [ ! -w "$closed" ] || { echo "FAIL: this user may write in every folder, so the next cases show nothing"; fails=$((fails + 1)); }
+          check refuse "$good" MIND_INSTALL_DIR="$closed"
+          says "could not write $closed/mindc"
+          check refuse "$good" MIND_INSTALL_DIR="$closed/new"
+          says "could not write $closed/new/mindc"
+          [ "$(cat "$closed/mindc")" = old ] || { echo "FAIL: the old file changed"; fails=$((fails + 1)); }
           # Cut-off script on standard input: no prefix of whole lines may call curl.
           total=$(($(wc -l < scripts/install.sh)))
           k=1

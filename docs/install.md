@@ -266,8 +266,8 @@ the tag's tree and run there only at the tag.
 archive. It requires an install on a matching checksum, a refusal on a
 mismatch, on a checksum file that is not a SHA-256 hash and on a failed
 checksum download, an install with no checksum file only on HTTP 404 with
-`MIND_ALLOW_UNVERIFIED=1`, a refusal of a tag that is no plain tag name, and no command run by any cut-off copy of the
-script read on standard input.
+`MIND_ALLOW_UNVERIFIED=1`, a refusal of a tag that is no plain tag name, the error `could not write` with status 1
+for a directory where the user may not write, and no command run by any cut-off copy of the script read on standard input.
 
 A last job of `installers.yml` builds the static musl binary from the tree and
 serves it to `install.sh` in an Alpine Linux container. There the script must take
