@@ -1,0 +1,187 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The second reading of nb_masked_copy_field.mind: the tree with loads in the place of fields beside the tree as written. It counts the place of
+// a field itself. Where the trees differ, a field `p.f` stands on the one side and on the other side
+//     load(p + 8 * j)                  for an i64 field, or
+//     bits_to_f64(load(p + 8 * j))     for an f64 field that is a side of a comparison,
+// with p a parameter that the function neither binds nor assigns nor takes the address of, of a record type, and j the fields in front of f.
+//   tx: 0 text block, 1 buffer, 2 the fn node as written
+// PART RULE: intrinsics and other parts only.
+
+import nb_loop_fill_node;
+import nb_loop_fill_pure;
+import nb_loop_fill_ranges;
+import nb_opt_licm_scan;
+import nb_struct_reg;
+
+// 1 iff the bytes [a, b) and [c, e) of the source are one text.
+pub fn nbso_text(buf: i64, a: i64, b: i64, c: i64, e: i64) -> i64 {
+    if b - a != e - c {
+        return 0;
+    }
+    nblc_same(buf, a, c, b - a)
+}
+// The record with the name of leaf ty, or -1.
+pub fn nbso_record(buf: i64, srt: i64, ty: i64) -> i64 {
+    let mut k: i64 = 0;
+    let mut hit: i64 = 0 - 1;
+    while k < srt_count(srt) {
+        if nbso_text(buf, nblc_f(ty, 1), nblc_f(ty, 2), srt_name_lo(srt, k), srt_name_hi(srt, k)) == 1 {
+            if hit < 0 {
+                hit = k;
+            }
+        }
+        k = k + 1;
+    }
+    hit
+}
+// The written type of parameter p, or 0: none, or two with this name.
+pub fn nbso_param(buf: i64, f: i64, p: i64) -> i64 {
+    let mut ty: i64 = 0;
+    let mut n: i64 = 0;
+    let mut i: i64 = 0;
+    while i < nblc_f(f, 6) / 2 {
+        let a: i64 = __mind_load_i64(nblc_f(f, 4) + i * 8);
+        if nblc_hits(buf, nblc_f(a, 3), nblc_f(p, 1), nblc_f(p, 2)) == 1 {
+            ty = nblc_f(a, 4);
+            n = n + 1;
+        }
+        i = i + 1;
+    }
+    if n != 1 {
+        return 0;
+    }
+    ty
+}
+// The place of the field x of a parameter in its record: [record, field], or 0. No array stands at it or in front of it.
+pub fn nbso_place(buf: i64, f: i64, srt: i64, x: i64) -> i64 {
+    let p: i64 = nblc_f(x, 3);
+    if nbfc_is(p, 2) == 0 {
+        return 0;
+    }
+    let body: i64 = nblc_f(f, 5);
+    let lo: i64 = nblc_f(p, 1);
+    let hi: i64 = nblc_f(p, 2);
+    if nblc_scan(buf, body, 1, lo, hi) + nblc_scan(buf, body, 2, lo, hi) + nblc_scan(buf, body, 3, lo, hi) != 0 {
+        return 0;
+    }
+    let ty: i64 = nbso_param(buf, f, p);
+    if ty == 0 {
+        return 0;
+    }
+    let k: i64 = nbso_record(buf, srt, ty);
+    if k < 0 {
+        return 0;
+    }
+    let mut j: i64 = 0;
+    let mut arrays: i64 = 0;
+    while nbso_other(buf, srt, k, j, x) == 1 {
+        arrays = arrays | srt_field_array_kind(srt, k, j);
+        j = j + 1;
+    }
+    if j >= srt_field_count(srt, k) {
+        return 0;
+    }
+    arrays = arrays | srt_field_array_kind(srt, k, j);
+    if arrays != 0 {
+        return 0;
+    }
+    let at: i64 = __mind_alloc(16);
+    __mind_store_i64(at, k);
+    __mind_store_i64(at + 8, j);
+    at
+}
+// The written type of the field x: 1 i64, 2 f64, else 3; 0 when its record is not known.
+pub fn nbso_type(buf: i64, f: i64, srt: i64, x: i64) -> i64 {
+    let at: i64 = nbso_place(buf, f, srt, x);
+    if at == 0 {
+        return 0;
+    }
+    let leaf: i64 = nbfn_new(2, 0, 0, 0, 0);
+    __mind_store_i64(leaf + 8, srt_field_type_lo(srt, __mind_load_i64(at), __mind_load_i64(at + 8)));
+    __mind_store_i64(leaf + 16, srt_field_type_hi(srt, __mind_load_i64(at), __mind_load_i64(at + 8)));
+    let t: i64 = nbfn_type(buf, leaf);
+    if (t - 1) * (t - 2) == 0 {
+        return t;
+    }
+    3
+}
+// 1 iff y is the load of the field x.
+pub fn nbso_field(tx: i64, srt: i64, x: i64, y: i64, side: i64) -> i64 {
+    let buf: i64 = __mind_load_i64(tx + 8);
+    let t: i64 = nbso_type(buf, __mind_load_i64(tx + 16), srt, x);
+    if (t - 1) * (t - 2 * side) != 0 {
+        return 0;
+    }
+    if t == 0 {
+        return 0;
+    }
+    let j: i64 = __mind_load_i64(nbso_place(buf, __mind_load_i64(tx + 16), srt, x) + 8);
+    nbfp_eq(buf, y, nbfn_load(tx, nbfn_bin(1, nblc_f(x, 3), nbfn_int(8 * j)), t))
+}
+// 1 iff record k has a field j with another name than the field x.
+pub fn nbso_other(buf: i64, srt: i64, k: i64, j: i64, x: i64) -> i64 {
+    if j >= srt_field_count(srt, k) {
+        return 0;
+    }
+    1 - nbso_text(buf, nblc_f(x, 4), nblc_f(x, 5), srt_field_lo(srt, k, j), srt_field_hi(srt, k, j))
+}
+
+// 1 iff y is the tree x but for such loads.
+pub fn nbso_same(tx: i64, srt: i64, x: i64, y: i64, side: i64) -> i64 {
+    if x == y {
+        return 1;
+    }
+    if x == 0 {
+        return 0;
+    }
+    if y == 0 {
+        return 0;
+    }
+    let k: i64 = nblc_f(x, 0);
+    if k == 17 {
+        return nbso_field(tx, srt, x, y, side);
+    }
+    if k != nblc_f(y, 0) {
+        return 0;
+    }
+    let head: i64 = (nblc_f(x, 1) ^ nblc_f(y, 1)) | (nblc_f(x, 2) ^ nblc_f(y, 2)) | (nblc_f(x, 6) ^ nblc_f(y, 6)) | (nblc_f(x, 7) ^ nblc_f(y, 7));
+    if head != 0 {
+        return 0;
+    }
+    if k == 10 {
+        return nbso_list(tx, srt, nblc_f(x, 3), nblc_f(y, 3), nblc_f(x, 6));
+    }
+    if k == 4 {
+        return nbfp_same_word(nblc_f(x, 3), nblc_f(y, 3)) * nbso_list(tx, srt, nblc_f(x, 4), nblc_f(y, 4), nblc_f(x, 6));
+    }
+    if (k - 12) * (k - 14) * (k - 15) * (k - 25) == 0 {
+        let rest: i64 = nbfp_same_word(nblc_f(x, 4), nblc_f(y, 4)) * nbfp_same_word(nblc_f(x, 5), nblc_f(y, 5));
+        return rest * nbso_same(tx, srt, nblc_f(x, 3), nblc_f(y, 3), side * nbfp_same_word(k, 12));
+    }
+    if (k - 3) * (k - 6) * (k - 16) * (k - 20) * (k - 21) != 0 {
+        return 0;
+    }
+    let mut cmp: i64 = 0;
+    if k == 3 {
+        if (nblc_f(x, 6) - 5) * (10 - nblc_f(x, 6)) >= 0 {
+            cmp = 1;
+        }
+    }
+    let first: i64 = nbso_same(tx, srt, nblc_f(x, 3), nblc_f(y, 3), cmp) * nbso_same(tx, srt, nblc_f(x, 4), nblc_f(y, 4), cmp);
+    if k == 3 {
+        return first;
+    }
+    first * nbso_same(tx, srt, nblc_f(x, 5), nblc_f(y, 5), 0)
+}
+pub fn nbso_list(tx: i64, srt: i64, a: i64, b: i64, n: i64) -> i64 {
+    let mut ok: i64 = 1;
+    let mut i: i64 = 0;
+    while i < n {
+        ok = ok * nbso_same(tx, srt, __mind_load_i64(a + i * 8), __mind_load_i64(b + i * 8), 0);
+        i = i + 1;
+    }
+    ok
+}

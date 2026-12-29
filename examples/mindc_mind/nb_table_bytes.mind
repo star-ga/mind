@@ -25,6 +25,7 @@
 
 import std.string;
 import nb_emit_core;
+import nb_masked_copy_bytes;
 
 pub fn nbtc_rows(code: String) -> String {
     nbtc_rows_0(code)
@@ -136,6 +137,9 @@ pub fn nbtc_known(code: i64, n: i64, p: i64) -> i64 {
     }
     if w == 1229307792226539350 {
         return nbtc_is(code, n, p, nbtc_fill(string_new()));
+    }
+    if w == nbcb_first() {
+        return nbtc_is(code, n, p, nbcb_column(string_new()));
     }
     0
 }

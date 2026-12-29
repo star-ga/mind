@@ -1,0 +1,155 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The types of the names for the second reading of the column rule (nb_masked_copy_check.mind), found from the text of the function and not
+// from the table that the rule asks. A name is a whole number (1) or an f64 (2) only when each binding of it says so: the written type of
+// the parameter, the written type of a `let`, or its value. All else is 0, and a 0 refuses the loop.
+// In an operation one side can be unknown: both sides have one type (the level Off has checked the function before), and the width of
+// the operation stands in its word 7.
+//   kx: the record of nb_loop_keep_proof.mind; word 9 is the table of the records
+// PART RULE: intrinsics and other parts only.
+
+import nb_loop_fill_node;
+import nb_loop_fill_pure;
+import nb_loop_fill_ranges;
+import nb_opt_licm_scan;
+import nb_masked_copy_field_check;
+
+pub fn nbtv_wide(e: i64) -> i64 {
+    let w: i64 = nblc_f(e, 7);
+    if w * (w - 64) == 0 {
+        return 1;
+    }
+    0
+}
+// Two types that must be one: 0 with a number is that number, two numbers that differ are 3.
+pub fn nbtv_join(a: i64, b: i64) -> i64 {
+    if a == 0 {
+        return b;
+    }
+    if b == 0 {
+        return a;
+    }
+    if a != b {
+        return 3;
+    }
+    a
+}
+// 1 or 2, or 0 for not known, or 3 for any other type.
+pub fn nbtv_of(kx: i64, e: i64, left: i64) -> i64 {
+    if e == 0 {
+        return 0;
+    }
+    if left <= 0 {
+        return 0;
+    }
+    let k: i64 = nblc_f(e, 0);
+    if k == 1 {
+        return 1;
+    }
+    if k == 24 {
+        return 2;
+    }
+    if nbtv_wide(e) == 0 {
+        return 3;
+    }
+    if k == 2 {
+        return nbtv_name(kx, e, left - 1);
+    }
+    if (k - 12) * (k - 14) == 0 {
+        return nbtv_of(kx, nblc_f(e, 3), left - 1);
+    }
+    if k == 25 {
+        if nblc_f(e, 6) == 64 {
+            return 1;
+        }
+        if nblc_f(e, 6) == 1064 {
+            return 2;
+        }
+        return 3;
+    }
+    if k == 17 {
+        return nbso_type(__mind_load_i64(kx + 8), __mind_load_i64(kx + 16), __mind_load_i64(kx + 72), e);
+    }
+    if k == 4 {
+        let c: i64 = nbfn_call_class(__mind_load_i64(kx + 8), e);
+        if c == 33 {
+            return 2;
+        }
+        if (c - 1) * (c - 2) * (c - 4) * (c - 8) * (c - 34) == 0 {
+            return 1;
+        }
+        return 0;
+    }
+    if k == 16 {
+        return nbtv_join(nbtv_of(kx, nbfc_only(nblc_f(e, 4)), left - 1), nbtv_of(kx, nbfc_only(nblc_f(e, 5)), left - 1));
+    }
+    if k != 3 {
+        return 3;
+    }
+    if (nblc_f(e, 6) - 5) * (10 - nblc_f(e, 6)) >= 0 {
+        return 3;
+    }
+    nbtv_join(nbtv_of(kx, nblc_f(e, 3), left - 1), nbtv_of(kx, nblc_f(e, 4), left - 1))
+}
+pub fn nbtv_name(kx: i64, leaf: i64, left: i64) -> i64 {
+    let buf: i64 = __mind_load_i64(kx + 8);
+    let f: i64 = __mind_load_i64(kx + 16);
+    let lets: i64 = nbtv_lets(kx, __mind_load_i64(kx + 24), leaf, left);
+    let ty: i64 = nbso_param(buf, f, leaf);
+    if ty == 0 {
+        return lets;
+    }
+    let t: i64 = nbfn_type(buf, ty);
+    if (t - 1) * (t - 2) != 0 {
+        return 3;
+    }
+    if lets == 0 {
+        return t;
+    }
+    3
+}
+// The type of all `let`s of the name below node: 0 none, or one that is not known; 3 when they differ.
+pub fn nbtv_lets(kx: i64, node: i64, leaf: i64, left: i64) -> i64 {
+    if node == 0 {
+        return 0;
+    }
+    let k: i64 = nblc_f(node, 0);
+    if k == 6 {
+        if nblc_hits(__mind_load_i64(kx + 8), nblc_f(node, 3), nblc_f(leaf, 1), nblc_f(leaf, 2)) == 0 {
+            return 0;
+        }
+        let t: i64 = nbfn_type(__mind_load_i64(kx + 8), nblc_f(node, 4));
+        if t == 0 {
+            return nbtv_known(nbtv_of(kx, nblc_f(node, 5), left));
+        }
+        if t > 2 {
+            return 3;
+        }
+        return t;
+    }
+    if k == 20 {
+        return nbtv_lets(kx, nblc_f(node, 4), leaf, left);
+    }
+    if k == 16 {
+        return nbtv_join(nbtv_lets(kx, nblc_f(node, 4), leaf, left), nbtv_lets(kx, nblc_f(node, 5), leaf, left));
+    }
+    if k != 10 {
+        return 0;
+    }
+    let mut t: i64 = 0;
+    let mut i: i64 = 0;
+    while i < nblc_f(node, 6) {
+        t = nbtv_join(t, nbtv_lets(kx, nbfc_stmt(node, i), leaf, left));
+        i = i + 1;
+    }
+    t
+}
+// A binding whose type is not known is as bad as one of another type.
+pub fn nbtv_known(t: i64) -> i64 {
+    if t == 0 {
+        return 3;
+    }
+    t
+}

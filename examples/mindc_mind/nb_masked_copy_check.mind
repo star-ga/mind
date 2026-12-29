@@ -1,0 +1,317 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The second reading of the column rule (nb_masked_copy.mind), the new way in front of one inner loop. It reads the finished tree and the loop
+// as written, with no function of the finder. Its points:
+//   1. the loop as written runs over C, C + 1, .. B - 1 with one step a round; the way runs only for 1 to 2^31 - 1 rows, and at its
+//      end C is B, so the loop behind it has no round left;
+//   2. the inputs of the block: D and W are the address and the step of the stores, the keys are read where the loop reads them, n = B - C;
+//   3. for a key outside of 0 to 63 a round does nothing;
+//   4. the fill says for each key what a round draws (nb_masked_copy_read.mind), reads no name that changes in the loop, and has no
+//      effect but the entry of its key;
+//   5. no store of the loop meets a byte that the fill loads, for all rows and all 64 keys;
+//   6. a load that each round with a key of 0 to 63 makes shows the key by a step of 64 bytes or more;
+//   7. the table is emptied unless `was` is 1 and each name of the fill that the outer loop changes has the value of `had`.
+// PART RULE: intrinsics and other parts only.
+
+import nb_loop_fill_check;
+import nb_loop_fill_node;
+import nb_loop_fill_proof;
+import nb_loop_fill_pure;
+import nb_loop_fill_ranges;
+import nb_loop_keep_proof;
+import nb_opt_licm_scan;
+import nb_masked_copy_field_check;
+import nb_masked_copy_read;
+import nb_masked_copy_types;
+import nb_table_code;
+
+// ---- trees that must stand there ----
+pub fn nbsk_q(tx: i64, off: i64) -> i64 {
+    nbfn_bin(1, nbfn_name(tx, 80), nbfn_int(off))
+}
+// 1 iff s is `store(Q + off, v)`.
+pub fn nbsk_input(tx: i64, s: i64, off: i64, v: i64) -> i64 {
+    nbfp_eq(__mind_load_i64(tx + 8), s, nbfn_store(tx, nbsk_q(tx, off), v, 1))
+}
+// The value that s stores at Q + off, or 0.
+pub fn nbsk_stored(tx: i64, s: i64, off: i64) -> i64 {
+    let buf: i64 = __mind_load_i64(tx + 8);
+    if nbfc_is(s, 4) == 0 {
+        return 0;
+    }
+    if nbfn_call_class(buf, s) != 24 {
+        return 0;
+    }
+    if nbfp_eq(buf, nbfn_arg(s, 0), nbsk_q(tx, off)) == 0 {
+        return 0;
+    }
+    nbfn_arg(s, 1)
+}
+// 1 iff e is the block on Q.
+pub fn nbsk_column(tx: i64, e: i64) -> i64 {
+    if nbfc_is(e, 4) == 0 {
+        return 0;
+    }
+    if nblc_f(e, 6) != 1 {
+        return 0;
+    }
+    if nbtc_kind(__mind_load_i64(tx + 8), e) != 3 {
+        return 0;
+    }
+    nbfp_eq(__mind_load_i64(tx + 8), nbfn_arg(e, 0), nbfn_name(tx, 80))
+}
+// 1 iff s gives hidden name x, by a node of kind `kind`, the block on Q.
+pub fn nbsk_draws(tx: i64, s: i64, kind: i64) -> i64 {
+    if nbfc_sets(__mind_load_i64(tx + 8), s, kind) != 2 {
+        return 0;
+    }
+    nbsk_column(tx, nblc_f(s, 5))
+}
+// 1 iff s is `store_i32(Q + r * 4, V)`.
+pub fn nbsk_entry(tx: i64, s: i64) -> i64 {
+    let buf: i64 = __mind_load_i64(tx + 8);
+    if nbfc_is(s, 4) == 0 {
+        return 0;
+    }
+    if nbfn_call_class(buf, s) != 20 {
+        return 0;
+    }
+    let at: i64 = nbfn_bin(1, nbfn_name(tx, 80), nbfn_bin(3, nbfn_name(tx, 2), nbfn_int(4)));
+    nbsq_and(nbfp_eq(buf, nbfn_arg(s, 0), at), nbfp_eq(buf, nbfn_arg(s, 1), nbfn_name(tx, 85)))
+}
+
+// ---- the names of the fill ----
+// 1 iff each name below node is good: k2 and V, a name that the fill binds, or one that the loop w leaves alone. A name that the outer
+// loop wo changes must be compared in c and kept in `go`.
+pub fn nbsk_names(cx: i64, kx: i64, node: i64, fill: i64, c: i64, go: i64) -> i64 {
+    if node == 0 {
+        return 1;
+    }
+    let k: i64 = nblc_f(node, 0);
+    if (k - 1) * (k - 24) == 0 {
+        return 1;
+    }
+    if k == 2 {
+        return nbsk_name(cx, kx, node, fill, c, go, 0);
+    }
+    if k == 25 {
+        if (nblc_f(node, 6) - 64) * (nblc_f(node, 6) - 1064) != 0 {
+            return 0;
+        }
+    }
+    if (k - 12) * (k - 14) * (k - 15) * (k - 25) == 0 {
+        return nbsk_names(cx, kx, nblc_f(node, 3), fill, c, go);
+    }
+    if k == 6 {
+        if nbfn_type(nbsq_buf(cx), nblc_f(node, 4)) > 2 {
+            return 0;
+        }
+    }
+    if (k - 6) * (k - 21) == 0 {
+        return nbsk_names(cx, kx, nblc_f(node, 5), fill, c, go);
+    }
+    if k == 3 {
+        return nbsq_and(nbsk_side(cx, kx, nblc_f(node, 3), nblc_f(node, 4), fill, c, go), nbsk_side(cx, kx, nblc_f(node, 4), nblc_f(node, 3), fill, c, go));
+    }
+    if k == 16 {
+        let arms: i64 = nbsq_and(nbsk_names(cx, kx, nblc_f(node, 4), fill, c, go), nbsk_names(cx, kx, nblc_f(node, 5), fill, c, go));
+        return nbsq_and(arms, nbsk_names(cx, kx, nblc_f(node, 3), fill, c, go));
+    }
+    if k == 10 {
+        return nbsk_names_in(cx, kx, nblc_f(node, 3), nblc_f(node, 6), fill, c, go);
+    }
+    if k != 4 {
+        return 0;
+    }
+    nbsk_names_in(cx, kx, nblc_f(node, 4), nblc_f(node, 6), fill, c, go)
+}
+// One side of an operation: a name beside a value that is an f64 by its text is one too.
+pub fn nbsk_side(cx: i64, kx: i64, e: i64, other: i64, fill: i64, c: i64, go: i64) -> i64 {
+    if nbfc_is(e, 2) * nbfc_float(other) == 1 {
+        return nbsk_name(cx, kx, e, fill, c, go, 1);
+    }
+    nbsk_names(cx, kx, e, fill, c, go)
+}
+pub fn nbsk_names_in(cx: i64, kx: i64, a: i64, n: i64, fill: i64, c: i64, go: i64) -> i64 {
+    let mut ok: i64 = 1;
+    let mut i: i64 = 0;
+    while i < n {
+        ok = nbsq_and(ok, nbsk_names(cx, kx, __mind_load_i64(a + i * 8), fill, c, go));
+        i = i + 1;
+    }
+    ok
+}
+pub fn nbsk_name(cx: i64, kx: i64, leaf: i64, fill: i64, c: i64, go: i64, real: i64) -> i64 {
+    let buf: i64 = nbsq_buf(cx);
+    let h: i64 = nbfv_hidden(buf, leaf);
+    if h >= 0 {
+        return nbfp_same_word((h - 2) * (h - 85), 0);
+    }
+    let w: i64 = nbsq_at(cx, 2);
+    if nbsq_scan(cx, fill, 2, leaf) != 0 {
+        return nbsq_and(nbfp_same_word(nbsq_scan(cx, w, 2, leaf), 1), nbfp_same_word(nbsq_scan(cx, w, 1, leaf), 0));
+    }
+    if nbfc_untouched(buf, w, leaf) * nbtv_wide(leaf) == 0 {
+        return 0;
+    }
+    let t: i64 = nbtv_name(kx, leaf, 24);
+    if real == 0 {
+        if (t - 1) * (t - 2) != 0 {
+            // the address of a record: a parameter of such a type, which both loops leave alone
+            return nbsk_record(kx, leaf) * nbfc_untouched(buf, nbfv_at(kx, 4), leaf);
+        }
+    }
+    if nbfc_untouched(buf, nbfv_at(kx, 4), leaf) == 1 {
+        return 1;
+    }
+    // a table that is empty for each column asks for no value of the last one
+    if nbfv_at(kx, 7) == 0 {
+        return 1;
+    }
+    nbsk_had(cx, kx, leaf, c, go, 0)
+}
+pub fn nbsk_record(kx: i64, leaf: i64) -> i64 {
+    let ty: i64 = nbso_param(nbfv_at(kx, 1), nbfv_at(kx, 2), leaf);
+    if ty == 0 {
+        return 0;
+    }
+    if nbso_record(nbfv_at(kx, 1), nbfv_at(kx, 9), ty) < 0 {
+        return 0;
+    }
+    1
+}
+// 1 iff the outer name of leaf is a whole number that the test c compares with had number i, and `go` keeps it there.
+pub fn nbsk_had(cx: i64, kx: i64, leaf: i64, c: i64, go: i64, i: i64) -> i64 {
+    if i > 1 {
+        return 0;
+    }
+    let buf: i64 = nbsq_buf(cx);
+    let h: i64 = nbfn_name(cx, 82 + i);
+    let same: i64 = nbfv_holds(buf, c, nbfn_bin(7, h, leaf));
+    let set: i64 = nbsk_has(buf, go, nbfn_set(cx, 82 + i, leaf), 0);
+    if nbsq_and(same, set) == 0 {
+        return nbsk_had(cx, kx, leaf, c, go, i + 1);
+    }
+    nbfp_same_word(nbtv_name(kx, leaf, 24), 1)
+}
+pub fn nbsk_has(buf: i64, b: i64, want: i64, i: i64) -> i64 {
+    if i >= nblc_f(b, 6) {
+        return 0;
+    }
+    if nbfp_eq(buf, nbfc_stmt(b, i), want) == 1 {
+        return 1;
+    }
+    nbsk_has(buf, b, want, i + 1)
+}
+
+// ---- the fill ----
+// `let V = 1; S; store_i32(Q + r * 4, V); r = COLUMN(Q)`: 1 iff S says what a round of the loop as written draws.
+pub fn nbsk_fill(cx: i64, kx: i64, fill: i64, c: i64, go: i64) -> i64 {
+    let buf: i64 = nbsq_buf(cx);
+    let vx: i64 = nbsq_at(cx, 9);
+    let old: i64 = nblc_f(nbsq_at(cx, 2), 4);
+    let n: i64 = nblc_f(fill, 6);
+    if n < 4 {
+        return 0;
+    }
+    if nbfp_eq(buf, nbfc_stmt(fill, 0), nbfn_let(cx, 85, nbfn_int(1))) == 0 {
+        return 0;
+    }
+    if nbsq_and(nbsk_entry(cx, nbfc_stmt(fill, n - 2)), nbsk_draws(cx, nbfc_stmt(fill, n - 1), 21)) == 0 {
+        return 0;
+    }
+    let l: i64 = nbfn_list(n);
+    let mut i: i64 = 1;
+    while i < n - 2 {
+        let _s: i64 = nbfn_add(l, nbfc_stmt(fill, i));
+        i = i + 1;
+    }
+    let say: i64 = nbfn_block(l);
+    // each name is bound one time in the loop as written (nbsq_way), so the `let`s of all branches are one list
+    let lets: i64 = nbfn_list(nbky_count(say, 6) + 1);
+    let _g: i64 = nbsk_gather(say, lets);
+    // 5. each load has its row; nothing else but the word of V is stored
+    let loads: i64 = nbfn_list(64);
+    __mind_store_i64(vx + 64, lets);
+    __mind_store_i64(vx + 72, 1);
+    if nbfv_walk(vx, say, 0, loads) == 0 {
+        return 0;
+    }
+    __mind_store_i64(vx + 64, nbsq_at(cx, 8));
+    __mind_store_i64(vx + 72, 0);
+    // 4. side by side with the loop as written
+    if nbsq_way(cx, old, 1, nbsk_plain(cx, say), 0) == 0 {
+        return 0;
+    }
+    if nbsq_scan(cx, say, 4, nbsq_at(cx, 3)) + nbsk_reads(cx, say, 0) != 0 {
+        return 0;
+    }
+    if nbsk_names(cx, kx, say, say, c, go) == 0 {
+        return 0;
+    }
+    nbsq_and(nbfn_len(nbsq_at(cx, 10)), nbfv_all_apart(vx, nbsq_at(cx, 10), loads, 0))
+}
+// The `let`s of block b and of the branches in it go to l.
+pub fn nbsk_gather(b: i64, l: i64) -> i64 {
+    if nbfc_is(b, 10) == 0 {
+        return 0;
+    }
+    let mut i: i64 = 0;
+    while i < nblc_f(b, 6) {
+        let s: i64 = nbfc_stmt(b, i);
+        if nbfc_is(s, 6) == 1 {
+            let _s: i64 = nbfn_add(l, s);
+        }
+        if nbfc_is(s, 16) == 1 {
+            let _t: i64 = nbsk_gather(nblc_f(s, 4), l) + nbsk_gather(nblc_f(s, 5), l);
+        }
+        i = i + 1;
+    }
+    0
+}
+// The fill with the key written out for k2; an assignment of V keeps its name.
+pub fn nbsk_plain(cx: i64, node: i64) -> i64 {
+    let buf: i64 = nbsq_buf(cx);
+    if node == 0 {
+        return 0;
+    }
+    let k: i64 = nblc_f(node, 0);
+    if (k - 10) * (k - 16) * (k - 21) != 0 {
+        return nbfw_unkey(buf, nbsq_at(cx, 4), node);
+    }
+    let n: i64 = nblc_zeroed();
+    let mut i: i64 = 0;
+    while i < 8 {
+        __mind_store_i64(n + i * 8, nblc_f(node, i));
+        i = i + 1;
+    }
+    if k == 21 {
+        __mind_store_i64(n + 40, nbfw_unkey(buf, nbsq_at(cx, 4), nblc_f(node, 5)));
+        return n;
+    }
+    if k == 16 {
+        __mind_store_i64(n + 24, nbfw_unkey(buf, nbsq_at(cx, 4), nblc_f(node, 3)));
+        __mind_store_i64(n + 32, nbsk_plain(cx, nblc_f(node, 4)));
+        __mind_store_i64(n + 40, nbsk_plain(cx, nblc_f(node, 5)));
+        return n;
+    }
+    let m: i64 = nblc_f(node, 6);
+    let a: i64 = __mind_alloc(m * 8 + 8);
+    let mut j: i64 = 0;
+    while j < m {
+        __mind_store_i64(a + j * 8, nbsk_plain(cx, nbfc_stmt(node, j)));
+        j = j + 1;
+    }
+    __mind_store_i64(n + 24, a);
+    n
+}
+// How often a name that was left out stands in the fill.
+pub fn nbsk_reads(cx: i64, say: i64, i: i64) -> i64 {
+    let l: i64 = nbsq_at(cx, 5);
+    if i >= nbfn_len(l) {
+        return 0;
+    }
+    nbsq_scan(cx, say, 4, nbfn_at(l, i)) + nbsk_reads(cx, say, i + 1)
+}
