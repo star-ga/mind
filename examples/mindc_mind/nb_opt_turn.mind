@@ -1,0 +1,155 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The turned loop of the HOME lowering (native_opt = full). A round of `while C { B }` as written
+// has two jumps, the one of C and the one back to C. Turned it has one:
+//
+//     C ; leave when it does not hold
+//     top: B
+//     next: C again ; to top when it holds
+//     end:
+//
+// C runs as often as before and at the same places in the order. It stands twice in the code, so
+// only a small condition is turned: names, literals, operators and reads of memory, no call of a
+// function and no block. A `continue` goes to `next`, in a loop as written to its begin: its jump
+// waits in the table of the breaks as -2 - record, until the body is written.
+//
+// The loop of the plan begins where it did, in front of the first C: a register is filled there
+// once. The jump back comes to `top`, so the log has an entry of its own for that place
+// (nbh_k_again), and word +256 of the cell holds the place for each loop. A loop as written has its
+// begin there.
+// PART RULE: intrinsics and other parts only.
+
+import std.string;
+import nb_ast;
+import nb_opt_cond;
+import nb_opt_home;
+import nb_parse_node;
+import nbt_jump_table;
+
+pub fn nbh_k_again() -> i64 {
+    14
+}
+// The most nodes of a condition that stands twice.
+pub fn nbct_most() -> i64 {
+    12
+}
+
+// The nodes of the condition `node`, or more than nbct_most when a part of it cannot stand twice.
+pub fn nbct_size(buf: i64, node: i64) -> i64 {
+    let k: i64 = ast_kind(node);
+    if (k - ast_int_lit()) * (k - ast_ident()) * (k - ast_float_lit()) == 0 {
+        return 1;
+    }
+    if (k - ast_paren()) * (k - ast_neg()) * (k - ast_not()) * (k - ast_cast()) == 0 {
+        return nbct_size(buf, ast_child0(node));
+    }
+    if k == ast_binop() {
+        return 1 + nbct_size(buf, ast_child0(node)) + nbct_size(buf, ast_child1(node));
+    }
+    if k == ast_call() {
+        if nbct_is_read(buf, node) == 1 {
+            return 1 + nbct_size(buf, __mind_load_i64(ast_child1(node)));
+        }
+        return nbct_most() + 1;
+    }
+    if nbco_tree(node, buf) == 0 {
+        return nbct_most() + 1;
+    }
+    nbct_size(buf, ast_child0(node)) + nbct_size(buf, nbco_only(ast_child1(node))) + nbct_size(buf, nbco_only(ast_child2(node)))
+}
+// 1 for a call of one argument whose name begins with `__mind_load_`.
+pub fn nbct_is_read(buf: i64, node: i64) -> i64 {
+    if ast_aux(node) != 1 {
+        return 0;
+    }
+    let at: i64 = ast_span_lo(ast_child0(node));
+    if ast_span_hi(ast_child0(node)) - at < 14 {
+        return 0;
+    }
+    if __mind_load_i64(buf + at) != 7809070704261685087 {
+        return 0;
+    }
+    if (__mind_load_i64(buf + at + 8) & 4294967295) != 1600414063 {
+        return 0;
+    }
+    1
+}
+
+// 1 when loop `node` is turned: homes, a condition that can stand twice and is no literal.
+pub fn nbct_turns(plan: i64, buf: i64, node: i64) -> i64 {
+    if nbh_of(plan) == 0 {
+        return 0;
+    }
+    if ast_kind(ast_child0(node)) == ast_int_lit() {
+        return 0;
+    }
+    (nbct_size(buf, ast_child0(node)) <= nbct_most()) as i64
+}
+// Where the jump back comes to: a turned loop has its body at the end of `code`.
+pub fn nbct_top(plan: i64, turns: i64, header: i64, code: String) -> i64 {
+    if turns == 0 {
+        return header;
+    }
+    let hp: i64 = nbh_of(plan);
+    if __mind_load_i64(hp) == 1 {
+        let k: i64 = __mind_load_i64(hp + 88);
+        __mind_store_i64(__mind_load_i64(hp + 256) + k * 8, string_len(code));
+        let _l: i64 = nbh_log(hp, string_len(code), k, nbh_k_again());
+    }
+    string_len(code)
+}
+pub fn nbct_pick(turns: i64, a: i64, b: i64) -> i64 {
+    if turns == 1 {
+        return a;
+    }
+    b
+}
+// The last of the n entries of the table of the breaks is the one of a `continue`.
+pub fn nbct_wait(tab: i64, n: i64) -> i64 {
+    if n > 0 {
+        let at: i64 = tab + (n - 1) * 8;
+        __mind_store_i64(at, 0 - 2 - __mind_load_i64(at))
+    }
+    0
+}
+// The jumps of the `continue`s in entries [i, n) of the table of the breaks go to `next`.
+pub fn nbct_next(tab: i64, i: i64, n: i64, jmps: i64, next: i64) -> i64 {
+    let mut k: i64 = i;
+    while k < n {
+        let w: i64 = __mind_load_i64(tab + k * 8);
+        if w < 0 - 1 {
+            let _s: i64 = nbjt_set(jmps, 0 - 2 - w, next);
+        }
+        k = k + 1;
+    }
+    0
+}
+// The opposite of the condition: its jumps leave when the loop goes on.
+pub fn nbct_opposite(node: i64) -> i64 {
+    let c: i64 = ast_child0(node);
+    ast_new_not(ast_span_lo(c), ast_span_hi(c), c)
+}
+
+// ---- the place of the jump back, for the checks ----
+// The loop with the jump back to t that holds p, or -1. Two loops can have one such place, when the
+// body of the outer one begins with the inner one: the jump from inside of both is of the inner one.
+pub fn nbhc_loop_at(hp: i64, t: i64, p: i64) -> i64 {
+    let a: i64 = __mind_load_i64(hp + 256);
+    let l: i64 = __mind_load_i64(hp + 72);
+    let mut k: i64 = __mind_load_i64(hp + 80) - 1;
+    while k >= 0 {
+        if __mind_load_i64(a + k * 8) == t {
+            if __mind_load_i64(l + k * 24 + 8) > p {
+                return k;
+            }
+        }
+        k = k - 1;
+    }
+    0 - 1
+}
+// 1 when the jump back of loop k comes to its begin.
+pub fn nbct_plain(hp: i64, k: i64) -> i64 {
+    (__mind_load_i64(__mind_load_i64(hp + 256) + k * 8) == __mind_load_i64(__mind_load_i64(hp + 72) + k * 24)) as i64
+}

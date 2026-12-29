@@ -39,6 +39,7 @@ import nb_imm_div;
 import nb_name_read;
 import nb_cond_jump;
 import nb_opt_cond;
+import nb_opt_turn;
 import nb_fp_to_int;
 import nb_part_dispatch;
 import tc_std_surface_table;
@@ -37297,7 +37298,6 @@ pub fn hm_new_ctx(bcap: i64, jcap: i64, lcap: i64) -> i64 {
     __mind_store_i64(hc + 32, 0);
     __mind_store_i64(hc + 40, bcap);
     __mind_store_i64(hc + 48, 0);
-    __mind_store_i64(hc + 56, 0);
     __mind_store_i64(hc + 64, 0);
     __mind_store_i64(hc + 72, jcap);
     __mind_store_i64(hc + 80, lcap);
@@ -37644,23 +37644,31 @@ pub fn hm_while(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i6
     let sc: NbState = hm_cond(s_in, buf, nbco_plan(buf, ast_child0(node), nbh_of(hc)), 0, params_addr, n_params, calls, jmps, jcell, lets, lcell, hc);
     let je_which: i64 = hm_last_jmp(jcell, nj0);
     let save_depth: i64 = __mind_load_i64(hc + 48);
-    let save_header: i64 = __mind_load_i64(hc + 56);
     let brk_mark: i64 = __mind_load_i64(hc + 32);
     __mind_store_i64(hc + 48, save_depth + 1);
-    __mind_store_i64(hc + 56, header);
+    let turns: i64 = nbct_turns(hc, buf, node);
+    let top: i64 = nbct_top(hc, turns, header, sc.code);
     let s_b: NbState = hm_block(sc, buf, ast_child0(body), ast_aux(body), params_addr, n_params, calls, is_entry, jmps, jcell, lets, lcell, srt, hc);
+    let _nx: i64 = nbct_next(__mind_load_i64(hc + 24), brk_mark, __mind_load_i64(hc + 32), jmps, nbct_pick(turns, string_len(s_b.code), header));
     let nj1: i64 = __mind_load_i64(jcell);
-    let c_back: String = hm_jmp(s_b.code, jmps, jcell, hc, lcell);
+    let s_k: NbState = hm_back(s_b, turns, buf, node, params_addr, n_params, calls, jmps, jcell, lets, lcell, hc);
     let back_which: i64 = hm_last_jmp(jcell, nj1);
-    let _pb: i64 = hm_set(jmps, back_which, header);
+    let _pb: i64 = hm_set(jmps, back_which, top);
+    let c_back: String = s_k.code;
     let exit_at: i64 = string_len(c_back);
     let _px: i64 = hm_set(jmps, je_which, exit_at);
     let _pk: i64 = hm_patch_breaks(hc, jmps, brk_mark, __mind_load_i64(hc + 32), exit_at);
     __mind_store_i64(hc + 32, brk_mark);
     __mind_store_i64(hc + 48, save_depth);
-    __mind_store_i64(hc + 56, save_header);
     // The value of a loop is 0, as on the numbered path: the slot of the condition can be empty.
-    nb_emit_const0(NbState { code: nbh_loop_close(hc, c_back), next_id: s_b.next_id, last_id: sc.last_id, ncalls: s_b.ncalls })
+    nb_emit_const0(NbState { code: nbh_loop_close(hc, c_back), next_id: s_k.next_id, last_id: sc.last_id, ncalls: s_k.ncalls })
+}
+// The jump back of loop `node`: behind its condition when it is turned (nb_opt_turn.mind).
+pub fn hm_back(st: NbState, turns: i64, buf: i64, node: i64, params_addr: i64, n_params: i64, calls: i64, jmps: i64, jcell: i64, lets: i64, lcell: i64, hc: i64) -> NbState {
+    if turns == 1 {
+        return hm_cond(st, buf, nbco_plan(buf, nbct_opposite(node), 1), 0, params_addr, n_params, calls, jmps, jcell, lets, lcell, hc);
+    }
+    NbState { code: hm_jmp(st.code, jmps, jcell, hc, lcell), next_id: st.next_id, last_id: st.last_id, ncalls: st.ncalls }
 }
 
 pub fn hm_patch_breaks(hc: i64, jmps: i64, i: i64, n: i64, target: i64) -> i64 {
@@ -37701,14 +37709,9 @@ pub fn hm_break(st: NbState, jmps: i64, jcell: i64, lcell: i64, hc: i64) -> NbSt
 
 // continue: jmp back to the innermost loop's header.
 pub fn hm_continue(st: NbState, jmps: i64, jcell: i64, lcell: i64, hc: i64) -> NbState {
-    if __mind_load_i64(hc + 48) <= 0 {
-        return st;
-    }
-    let nj0: i64 = __mind_load_i64(jcell);
-    let c1: String = hm_jmp(st.code, jmps, jcell, hc, lcell);
-    let which: i64 = hm_last_jmp(jcell, nj0);
-    let _s: i64 = hm_set(jmps, which, __mind_load_i64(hc + 56));
-    NbState { code: c1, next_id: st.next_id, last_id: st.last_id, ncalls: st.ncalls }
+    let s: NbState = hm_break(st, jmps, jcell, lcell, hc);
+    let _w: i64 = nbct_wait(__mind_load_i64(hc + 24), __mind_load_i64(hc + 32));
+    s
 }
 
 // return VALUE at any depth: load it into rax (xmm0 for a float), wrap it to the

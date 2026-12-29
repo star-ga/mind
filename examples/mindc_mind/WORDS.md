@@ -58,7 +58,6 @@ number with two rows, a use without a row and a row without a use are red. A new
 | home | 32 | main.mind | their count |
 | home | 40 | main.mind | their room |
 | home | 48 | main.mind | loop depth |
-| home | 56 | main.mind | scope depth |
 | home | 64 | main.mind, nb_walk_writes.mind | values |
 | home | 72 | main.mind | room for jumps |
 | home | 80 | main.mind | room for lets |
