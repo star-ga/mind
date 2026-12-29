@@ -20,7 +20,7 @@ name: Release
 #      That one run is the tested run of the commit. Its files are kept for 90 days; when they are gone, start
 #      a new full run by hand (`gh workflow run ci.yml --ref <branch at that commit>`).
 #   2. `git tag -a vX.Y.Z <that commit> && git push origin vX.Y.Z` (a human pushes the tag; this workflow never will).
-#      X.Y.Z is the version of Cargo.toml at that commit, or the gate refuses the tag.
+#      X.Y.Z is the version of Cargo.toml at that commit and the commit is on main, or the gate refuses the tag.
 #   3. The tag push runs this workflow. To repeat it, re-run that run
 #      (`gh run rerun <run-id>`): a re-run keeps the tag as its ref.
 #
@@ -80,7 +80,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 0  # the approval guard reads the history of its baseline
+          fetch-depth: 0  # the approval guard reads the history of its baseline, and one step reads origin/main
 
       - name: Release gating contract (static)
         # Asserts the properties this file is supposed to have — no self-minted
@@ -100,6 +100,11 @@ jobs:
           set -euo pipefail
           version=$(awk -F'"' '/^version = "/{print $2; exit}' Cargo.toml)
           test "v$version" = "${GITHUB_REF#refs/tags/}" || { echo "RELEASE BLOCKED: the tag is ${GITHUB_REF#refs/tags/}, Cargo.toml says $version." >&2; exit 1; }
+
+      - name: The commit of the tag is on main
+        # The checkout above takes every branch (fetch-depth: 0). A ref that can not be read stops the release too.
+        run: |
+          git merge-base --is-ancestor HEAD refs/remotes/origin/main || { echo "RELEASE BLOCKED: the commit of the tag is not on main." >&2; exit 1; }
 
       - name: Versions agree across the pinned repositories
         # Full mode: an open pin, or a repository that can not be read, is

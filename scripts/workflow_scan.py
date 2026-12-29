@@ -29,8 +29,7 @@ _KEY_RE = re.compile(r"^(?P<indent> *)(?P<key>[A-Za-z0-9_.\-]+):(?P<rest>.*)$")
 
 
 def _significant(line: str) -> bool:
-    stripped = line.strip()
-    return bool(stripped) and not stripped.startswith("#")
+    return bool(line.strip()) and not line.lstrip().startswith("#")
 
 
 def blocks(text: str, indent: int) -> dict[str, str]:
@@ -646,6 +645,7 @@ FILES_GATE = "run: python3 scripts/run_gate.py scripts/check_release_gating.py -
 # The lines that a job of release.yml must hold, and the whole `permissions:` block of the job that attests.
 RELEASE_JOB_LINES = {
     "macos_universal": ("lipo -create thin/x64/mindc thin/arm64/mindc -output universal/mindc", "archs=$(lipo -archs universal/mindc)"),
+    "gate": ('git merge-base --is-ancestor HEAD refs/remotes/origin/main || { echo "RELEASE BLOCKED: the commit of the tag is not on main." >&2; exit 1; }',),
     "attest": ("needs: gate", FILES_GATE, "subject-path: ${{ steps.files.outputs.files }}"),
     "release": ("needs: [gate, attest]", FILES_GATE,
                 "fail_on_unmatched_files: true", 'gh attestation verify "$f" --repo "$GITHUB_REPOSITORY" --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml" --source-ref "$GITHUB_REF" --source-digest "$(git rev-parse HEAD)" </dev/null'),

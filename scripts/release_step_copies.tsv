@@ -7,6 +7,7 @@ step	gate / Checkout	-	fetches the tree; it judges nothing
 step	gate / Release gating contract (static)	docs-claims.yml:docs-claims:scripts/check_release_gating.py	the same checker; a version with no tag runs it in the release form (R10)
 step	gate / Native canary references are approved	docs-claims.yml:docs-claims:native_canary_gate.py --release	the same command, when the version has no tag
 step	gate / The tag is the version of Cargo.toml	-	no tag exists before the landing; the build of the tested run holds `--version` == Cargo.toml
+step	gate / The commit of the tag is on main	-	no tag exists before the landing, and the landing is what puts the commit on main
 step	gate / Versions agree across the pinned repositories	docs-claims.yml:docs-claims:run: python3 scripts/run_gate.py scripts/check_version_alignment.py	the same command in full mode, when the version has no tag
 step	gate / Resolve tag and require a green CI run for that exact commit	ci.yml:ready:scripts/landing_rules.py ready	the same manifest of jobs, on the commit that will carry the tag
 step	attest / Checkout	-	fetches the tree; it judges nothing
