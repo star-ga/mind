@@ -1,18 +1,23 @@
 // Copyright 2026 STARGA Inc.
 // Licensed under the Apache License, Version 2.0.
 
-//! The forms that read an `Option` or a `Result` (`sums.rs`): a method, a `match` and a `?`. Any
-//! other value in front of one keeps the refusal of the form.
+//! The forms that read an `Option` or a `Result` (`sums.rs`): a method, a `match` and a `?`, and
+//! the `match` on a number. Any other value in front of one keeps the refusal of the form.
 
 use super::super::sums::{self, Payload};
 use super::super::types::{Check, Ty, reject, unify};
 use super::super::{alloc_size, arrays, names};
 use super::Source;
-use crate::ast::{MatchArm, Node, Pattern};
+use crate::ast::{Literal, MatchArm, Node, Pattern};
 use crate::eval::sum_methods::is_sum_method;
 use std::collections::BTreeMap;
 
 type Env = BTreeMap<String, Ty>;
+
+/// A number that stands as it is in the text: the compiler reads no minus in a pattern.
+fn number(pattern: &Pattern) -> bool {
+    matches!(pattern, Pattern::Literal(Literal::Int(0..)))
+}
 
 impl Source<'_> {
     pub(super) fn sum_form(&mut self, node: &Node, env: &mut Env) -> Check<Ty> {
@@ -34,7 +39,20 @@ impl Source<'_> {
                 scrutinee, arms, ..
             } if arms.iter().any(|arm| sums::variant(&arm.pattern).is_some()) => {
                 match self.node(scrutinee, env)? {
-                    Ty::Sum(of) => self.arms(of, arms, env),
+                    Ty::Sum(of) => self.arms(Some(of), arms, env),
+                    _ => refused(),
+                }
+            }
+            // `_` gives the value for each other number, so it stands at the end.
+            Node::Match {
+                scrutinee, arms, ..
+            } if arms.iter().any(|arm| number(&arm.pattern))
+                && arms
+                    .last()
+                    .is_some_and(|arm| arm.pattern == Pattern::Wildcard) =>
+            {
+                match self.node(scrutinee, env)? {
+                    Ty::I64 => self.arms(None, arms, env),
                     _ => refused(),
                 }
             }
@@ -51,11 +69,12 @@ impl Source<'_> {
         }
     }
 
-    /// The arms of a `match` on a sum. Each one is a block of its own, as the branch of an `if`.
-    fn arms(&mut self, of: [Payload; 2], arms: &[MatchArm], env: &Env) -> Check<Ty> {
+    /// The arms of a `match` on a sum, or on a number. Each one is a block of its own, as the branch
+    /// of an `if`.
+    fn arms(&mut self, of: Option<[Payload; 2]>, arms: &[MatchArm], env: &Env) -> Check<Ty> {
         let mut joined = Ty::Never;
         let mut value = true;
-        for arm in arms {
+        for (i, arm) in arms.iter().enumerate() {
             let at = arm.span.start();
             let refused = || reject("lane.source.match").map_err(|r| r.located(at));
             let mut local = env.clone();
@@ -64,7 +83,8 @@ impl Source<'_> {
             }
             match sums::variant(&arm.pattern) {
                 Some((variant, name)) => {
-                    let Some(payload) = sums::payload(of, variant, name.is_some()) else {
+                    let payload = of.and_then(|of| sums::payload(of, variant, name.is_some()));
+                    let Some(payload) = payload else {
                         return refused();
                     };
                     if let Some(Pattern::Ident(name)) = name {
@@ -73,7 +93,8 @@ impl Source<'_> {
                         alloc_size::forget(name, &mut local);
                     }
                 }
-                None if arm.pattern == Pattern::Wildcard => {}
+                None if arm.pattern == Pattern::Wildcard && i + 1 == arms.len() => {}
+                None if of.is_none() && number(&arm.pattern) => {}
                 None => return refused(),
             }
             let ty = match &arm.body {

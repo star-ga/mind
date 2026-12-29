@@ -19,7 +19,7 @@ use std::collections::{BTreeMap, BTreeSet};
 #[path = "admit_sums.rs"]
 mod sum_forms;
 
-struct Source<'a> {
+pub(super) struct Source<'a> {
     callees: Callees<'a>,
     result: Ty,
     loops: usize,
@@ -92,7 +92,7 @@ impl Source<'_> {
         let ty = self.node(node, env);
         ty == Ok(Ty::List) || field && ty == Ok(Ty::Never)
     }
-    fn node(&mut self, node: &Node, env: &mut BTreeMap<String, Ty>) -> Check<Ty> {
+    pub(super) fn node(&mut self, node: &Node, env: &mut BTreeMap<String, Ty>) -> Check<Ty> {
         self.node_kind(node, env)
             .map_err(|r| r.located(node.span().start()))
     }
@@ -111,6 +111,8 @@ impl Source<'_> {
                 op, left, right, ..
             } => {
                 let (l, r) = (self.node(left, env)?, self.node(right, env)?);
+                let l = self.beside_truth(left, l, r, env);
+                let r = self.beside_truth(right, r, l, env);
                 binary(&ast_bin(*op), beside(left, l, r), beside(right, r, l))
             }
             Node::Bitwise { left, right, .. } | Node::Logical { left, right, .. } => {
@@ -202,7 +204,7 @@ impl Source<'_> {
                 lists::method(method, &types?)
             }
             Node::MethodCall { .. } | Node::Match { .. } | Node::Try { .. }
-                if self.callees.records.sums =>
+                if self.callees.records.numbers =>
             {
                 self.sum_form(node, env)
             }
