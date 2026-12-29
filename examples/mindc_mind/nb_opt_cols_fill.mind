@@ -1,0 +1,139 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The colour table of a column (nbcm_fill of nb_opt_cols_make.mind) by the block of nb_table_code.mind. The block fits
+// when the three colours of a row are `(b as f64 * f) as i64` or `(f * b as f64) as i64` with one f that the rows leave
+// alone, and b the byte at A, A + 1 and A + 2, where A goes up by a literal C with the key. The questions are those of
+// nb_table_find.mind. The table then has two ways:
+//
+//     if f >= 0.0 & f <= 1 - 2^-20 & k <= H { the block (A with k, C, the entry k, H - k + 1, f) }
+//     else { the loop as before }
+//
+// A NaN, a factor of 1 and one below 0 take the loop. Both ways write the same four bytes for each key from k to H, the
+// highest one 0, and load the same bytes. The second reading is nb_opt_cols_check_fill.mind.
+// PART RULE: intrinsics and other parts only.
+
+import nb_ast;
+import nb_loop_ahead_tree;
+import nb_loop_apart;
+import nb_loop_fill_forms;
+import nb_loop_fill_node;
+import nb_loop_fill_value;
+import nb_opt_cols_node;
+import nb_opt_cols_rows;
+import nb_opt_licm_facts;
+import nb_opt_side_node;
+import nb_opt_side_node2;
+import nb_table_find;
+
+// The number of the statement s of the rows, or -1.
+pub fn nbcx_at(lx: i64, s: i64, i: i64) -> i64 {
+    if i >= nbfm_n(lx) {
+        return 0 - 1;
+    }
+    if nbfm_stmt(lx, i) == s {
+        return i;
+    }
+    nbcx_at(lx, s, i + 1)
+}
+
+// The context of nb_loop_fill_forms.mind over the rows of g with the key of the pair, or 0.
+pub fn nbcx_rows(g: i64) -> i64 {
+    let cx: i64 = nbl_f(g, 0);
+    let f: i64 = nbsd_g(cx, 1);
+    let lx: i64 = nbfm_new(nbl_f(g, 2), nbsd_g(cx, 11), f, nbl_facts(nbl_f(f, 5)), nbsd_g(cx, 12));
+    if nbfm_unknown(lx) == 1 {
+        return 0;
+    }
+    let mut c: i64 = 0;
+    while c < 8 {
+        if nbfq_nth_key(lx, c) == 0 {
+            return 0;
+        }
+        if nbcr_key(g, nbfm_key(lx)) != 0 {
+            return lx;
+        }
+        c = c + 1;
+    }
+    0
+}
+
+// The record of nbtf_value for byte j, or 0; first = that of byte 0, or 0 for byte 0 itself.
+pub fn nbcx_value(g: i64, lx: i64, j: i64, first: i64) -> i64 {
+    let call: i64 = nbl_f(nbsd_at(nbl_f(g, 8), j), 0);
+    let at: i64 = nbcx_at(lx, call, 0);
+    if at < 0 {
+        return 0;
+    }
+    let v: i64 = nbtf_value(lx, nbfn_arg(call, 1), at);
+    if v == 0 {
+        return 0;
+    }
+    if nbtf_beside(lx, v, if first == 0 { v } else { first }, j) == 0 {
+        return 0;
+    }
+    v
+}
+
+// The address of the record v with the name k for the key.
+pub fn nbcx_address(g: i64, lx: i64, v: i64, k: i64) -> i64 {
+    nbfa_put(lx, __mind_load_i64(v), __mind_load_i64(v + 8), 1, k)
+}
+
+// The block for the table, or 0 when the colours have another form. Names: 11 k, 12 H, 13 the table.
+pub fn nbcx_block(g: i64, test: i64) -> i64 {
+    let lx: i64 = nbcx_rows(g);
+    if lx == 0 {
+        return 0;
+    }
+    let first: i64 = nbcx_value(g, lx, 0, 0);
+    if first == 0 {
+        return 0;
+    }
+    let step: i64 = nbtf_step(lx, first);
+    if nbfm_number(step) == 0 {
+        return 0;
+    }
+    let k: i64 = nbcn_name(g, 11);
+    let from: i64 = nbcx_address(g, lx, first, k);
+    let mut j: i64 = 1;
+    while j < 3 {
+        let v: i64 = nbcx_value(g, lx, j, first);
+        if v == 0 {
+            return 0;
+        }
+        // The second reading compares the text of the addresses.
+        if nbfm_same(nbl_f(g, 2), nbcx_address(g, lx, v, k), nbfn_bin(op_add(), from, nbfn_int(j))) == 0 {
+            return 0;
+        }
+        j = j + 1;
+    }
+    let f: i64 = nbcn_copy(g, __mind_load_i64(first + 16));
+    let low: i64 = nbfn_bin(op_ge(), f, nbfn_call(nbcn_tx(g), 2, 18, nbfn_int(0), 0));
+    let high: i64 = nbfn_bin(op_le(), f, nbfn_call(nbcn_tx(g), 2, 18, nbfn_int(4607182410210082816), 0));
+    let some: i64 = nbfn_bin(op_le(), k, nbcn_name(g, 12));
+    __mind_store_i64(test, nbfn_bin(op_bitand(), nbfn_bin(op_bitand(), low, high), some));
+    let l: i64 = nbfn_list(5);
+    let _a: i64 = nbfn_add(l, nbcn_copy(g, from)) + nbfn_add(l, nbfn_int(step));
+    let _e: i64 = nbfn_add(l, nbcn_sum(nbcn_name(g, 13), nbfn_bin(op_mul(), k, nbfn_int(4))));
+    let _n: i64 = nbfn_add(l, nbfn_bin(op_add(), nbfn_bin(op_sub(), nbcn_name(g, 12), k), nbfn_int(1)));
+    let _f: i64 = nbfn_add(l, f);
+    let tx: i64 = __mind_alloc(16);
+    __mind_store_i64(tx, nbfn_text());
+    __mind_store_i64(tx + 8, nbl_f(g, 2));
+    nbau_call(tx, 0, l)
+}
+
+// The statement that fills the table: the loop w, or both ways.
+pub fn nbcx_ways(g: i64, w: i64, at: i64) -> i64 {
+    let test: i64 = __mind_alloc(8);
+    let block: i64 = nbcx_block(g, test);
+    if block == 0 {
+        return w;
+    }
+    let yes: i64 = nbsd_list();
+    let no: i64 = nbsd_list();
+    let _a: i64 = nbsd_add(yes, block) + nbsd_add(no, w);
+    nbsd_if(at, __mind_load_i64(test), yes, no)
+}

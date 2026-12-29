@@ -1,0 +1,203 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The second reading of the neighbour columns, part 5: one round of the new outer loop, and the
+// state of a column that waits. The count N and its rules: nb_opt_cols_check_state.mind.
+// PART RULE: intrinsics and other parts only.
+
+import nb_loop_fill_node;
+import nb_loop_fill_pure;
+import nb_loop_fill_ranges;
+import nb_opt_cols_check_fill;
+import nb_opt_cols_check_facts;
+import nb_opt_cols_check_guard;
+import nb_opt_cols_check_head;
+import nb_opt_cols_check_key;
+import nb_opt_cols_check_module;
+import nb_opt_cols_check_prove;
+import nb_opt_cols_check_rows;
+import nb_opt_cols_check_state;
+import nb_opt_cols_check_table;
+import nb_opt_cols_check_tree;
+import nb_opt_licm_scan;
+
+// Statement s stores v (dt 1 i64, 2 f64) to word N of the 16 words at START + off: name 8 is START + 8 * N.
+pub fn nbcv_put(cv: i64, s: i64, off: i64, v: i64, dt: i64) -> i64 {
+    if nbfc_is(s, 4) == 0 {
+        return 0;
+    }
+    if nbfn_call_class(nbcv_g(cv, 1), s) != 24 {
+        return 0;
+    }
+    let e: i64 = nbfn_store(cv, 0, v, dt);
+    nbcv_one_sum(cv, nbfn_arg(s, 0), nbfn_bin(1, nbcv_h(cv, 8), nbfn_int(off))) * nbcv_eq(cv, nbfn_arg(s, 1), nbfn_arg(e, 1))
+}
+
+// `let NAME = START + N * each + off`
+pub fn nbcv_place(cv: i64, s: i64, name: i64, each: i64, off: i64) -> i64 {
+    if nbfc_is(s, 6) == 0 {
+        return 0;
+    }
+    let at: i64 = nbfn_bin(1, nbcv_h(cv, 1), nbfn_bin(1, nbfn_bin(3, nbcv_h(cv, 2), nbfn_int(each)), nbfn_int(off)));
+    nbcv_is_h(cv, nblc_f(s, 3), name) * nbcv_one_sum(cv, nblc_f(s, 5), at)
+}
+
+// 1 iff loop a is the loop b of the rows as written: the same words, and 5 in word 6, the mark of rows that get no
+// table of their own (WORDS.md).
+pub fn nbcv_kept(a: i64, b: i64) -> i64 {
+    let mut odd: i64 = nblc_f(a, 6) - 5;
+    let mut i: i64 = 0;
+    while i < 8 {
+        if i != 6 {
+            odd = odd | (nblc_f(a, i) ^ nblc_f(b, i));
+        }
+        i = i + 1;
+    }
+    nbfp_same_word(odd, 0)
+}
+
+// The block of a column that waits, behind its first key: its table, its state in place N, `waits = 1`,
+// `N = N + 1`.
+pub fn nbcv_state(cv: i64, go: i64) -> i64 {
+    if nbcv_place(cv, nbfc_stmt(go, 1), 13, 288, 576) == 0 {
+        return nbcv_no(cv, 330);
+    }
+    let fill: i64 = nbfc_stmt(go, 2);
+    let right: i64 = if nbfc_is(fill, 16) == 1 { nbcy_fill(cv, fill) } else { nbcv_table(cv, fill) };
+    if right == 0 {
+        return 0;
+    }
+    if nbcv_place(cv, nbfc_stmt(go, 3), 8, 8, 0) == 0 {
+        return nbcv_no(cv, 336);
+    }
+    if nbcv_put(cv, nbfc_stmt(go, 4), 0, nbcv_g(cv, 12), 2) == 0 {
+        return nbcv_no(cv, 331);
+    }
+    if nbcv_put(cv, nbfc_stmt(go, 5), 128, nbcv_g(cv, 13), 2) == 0 {
+        return nbcv_no(cv, 332);
+    }
+    if nbcv_put(cv, nbfc_stmt(go, 6), 256, nbcv_g(cv, 9), 1) == 0 {
+        return nbcv_no(cv, 333);
+    }
+    if nbcv_put(cv, nbfc_stmt(go, 7), 384, nbcv_g(cv, 10), 1) == 0 {
+        return nbcv_no(cv, 334);
+    }
+    let yes: i64 = nbcv_eq(cv, nbfc_stmt(go, 8), nbfn_set(cv, 7, nbfn_int(1)));
+    if yes * nbcv_eq(cv, nbfc_stmt(go, 9), nbfn_set(cv, 2, nbfn_bin(1, nbcv_h(cv, 2), nbfn_int(1)))) == 0 {
+        return nbcv_no(cv, 335);
+    }
+    1
+}
+
+// ---- the one place that draws ----
+// 1 iff a term of the `|` tree e is c + sign * (the sum `name`) with low <= c <= high. Each term is calm.
+pub fn nbcv_draws_when(cv: i64, e0: i64, sum: i64, low: i64, high: i64) -> i64 {
+    let e: i64 = nbfp_skip(e0);
+    if nbfc_is(e, 3) == 1 {
+        if nblc_f(e, 6) == 12 {
+            return nbcv_draws_when(cv, nblc_f(e, 3), sum, low, high) | nbcv_draws_when(cv, nblc_f(e, 4), sum, low, high);
+        }
+    }
+    let d: i64 = nbcv_less(cv, nbcv_sum_of(cv, e, 0), sum);
+    if nbfp_is_number(d, 0) == 0 {
+        return 0;
+    }
+    let q1: i64 = nbfp_number(d) < low || nbfp_number(d) > high;
+    if q1 == 1 {
+        return 0;
+    }
+    1
+}
+
+// `if T1 | T2 | .. < 0 { draw to x + waits; N = 0 }`. A term is below 0 when this is the last column
+// (END - x - 2, x is below END), when 16 wait (15 - N), and when this column does not wait
+// (waits - 1). Any more of them only draw sooner.
+pub fn nbcv_one_draw(cv: i64, s: i64) -> i64 {
+    let b: i64 = nbcv_then(s, 2);
+    let c: i64 = if b == 0 { 0 } else { nbfp_skip(nblc_f(s, 3)) };
+    if nbfc_is(c, 3) == 0 {
+        return nbcv_no(cv, 340);
+    }
+    let q1: i64 = nblc_f(c, 6) != 5 || nbcv_lit(cv, nblc_f(c, 4)) != 0;
+    let q2: i64 = q1 == 1 || nbcv_calm(cv, c) == 0;
+    if q2 == 1 {
+        return nbcv_no(cv, 340);
+    }
+    let when: i64 = nblc_f(c, 3);
+    let x: i64 = nbcv_of_name(cv, nbcv_g(cv, 4));
+    let none: i64 = nbcv_number(cv, 0);
+    if nbcv_draws_when(cv, when, nbcv_less(cv, nbcv_sum_of(cv, nbcv_g(cv, 5), 0), x), 0 - 2, 0 - 2) == 0 {
+        return nbcv_no(cv, 345);
+    }
+    if nbcv_draws_when(cv, when, nbcv_less(cv, none, nbcv_of_name(cv, nbcv_h(cv, 2))), 0, nbcv_lanes() - 1) == 0 {
+        return nbcv_no(cv, 344);
+    }
+    if nbcv_draws_when(cv, when, nbcv_of_name(cv, nbcv_h(cv, 7)), 0 - 1, 0 - 1) == 0 {
+        return nbcv_no(cv, 342);
+    }
+    if nbcv_draw(cv, b, 0, nbfn_bin(1, nbcv_g(cv, 4), nbcv_h(cv, 7))) == 0 {
+        return nbcv_no(cv, 346);
+    }
+    1
+}
+
+// The body of the new outer loop n against the pair as written.
+pub fn nbcv_round(cv: i64, n: i64) -> i64 {
+    let _n: i64 = nbcv_s(cv, 3, n);
+    let w: i64 = nbcv_g(cv, 2);
+    if nbfc_is(n, 20) == 0 {
+        return nbcv_no(cv, 320);
+    }
+    let b: i64 = nblc_f(n, 4);
+    let q1: i64 = nblc_f(n, 3) != nblc_f(w, 3) || nblc_f(n, 5) != nblc_f(w, 5);
+    let q2: i64 = q1 == 1 || nbfc_is(b, 10) == 0;
+    if q2 == 1 {
+        return nbcv_no(cv, 320);
+    }
+    let body: i64 = nbcv_g(cv, 6);
+    let heads: i64 = nbcv_g(cv, 7);
+    let passes: i64 = nbcv_eq(cv, nbfc_stmt(b, 0), nbfn_let(cv, 6, nbfn_int(0)));
+    let mut i: i64 = 0;
+    while i < heads {
+        if nbcv_head_same(cv, nbfc_stmt(body, i), nbfc_stmt(b, i + passes), passes) == 0 {
+            return nbcv_no(cv, 322);
+        }
+        if nbcv_stays(nbfc_stmt(body, i), 0) == 0 {
+            return nbcv_no(cv, 325);
+        }
+        i = i + 1;
+    }
+    let go: i64 = nbcv_guard(cv, b, heads + passes);
+    if go == 0 {
+        return 0;
+    }
+    // Behind the test: the draw, the rows as written when the column does not wait, the step of x.
+    let at: i64 = nbcv_g(cv, 39);
+    let q3: i64 = nblc_f(b, 6) != at + 3 || nbfc_stmt(b, at + 2) != nbfc_stmt(body, nblc_f(body, 6) - 1);
+    if q3 == 1 {
+        return nbcv_no(cv, 321);
+    }
+    let old: i64 = nbcv_then(nbfc_stmt(b, at + 1), 1);
+    let q4: i64 = old == 0 || nbcv_kept(nbfc_stmt(old, 0), nbcv_g(cv, 8)) == 0;
+    let q5: i64 = q4 == 1 || nbcv_eq(cv, nblc_f(nbfc_stmt(b, at + 1), 3), nbfn_bin(7, nbcv_h(cv, 7), nbfn_int(0))) == 0;
+    if q5 == 1 {
+        return nbcv_no(cv, 341);
+    }
+    if nbcv_one_draw(cv, nbfc_stmt(b, at)) == 0 {
+        return 0;
+    }
+    if nbcv_cell(cv) == 0 {
+        return 0;
+    }
+    if nbcv_state(cv, go) == 0 {
+        return 0;
+    }
+    if nbcv_rows(cv) == 0 {
+        return 0;
+    }
+    if nbcv_heads(cv) == 0 {
+        return 0;
+    }
+    nbcv_apart(cv) * nbcv_nobody_looks(cv)
+}

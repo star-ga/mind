@@ -1,0 +1,268 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The loops whose table is filled and read by the two blocks of nb_table_code.mind. nb_loop_ahead.mind has the
+// rule; this part asks for one form more:
+//   - OUT is three values, each `(b as f64 * f) as i64` or `(f * b as f64) as i64` with the same f, an f64 that
+//     the loop leaves alone, and b the byte at base + C * key + 0, 1 and 2 with a literal C;
+//   - the loop stores these three as bytes at three addresses side by side, in the same order, and stores
+//     nothing else;
+//   - it assigns nothing but P and its counter, and each other `let` has no effect;
+//   - it holds no load but those three: the blocks run no other one, and a load can stop the program.
+// Then the whole loop is: the fill, the rows, `P = ..` and `counter = bound`.
+// The second reading is nb_table_check.mind.
+// PART RULE: intrinsics and other parts only.
+
+import nb_ast;
+import nb_loop_ahead;
+import nb_loop_apart;
+import nb_loop_fill_find;
+import nb_loop_fill_forms;
+import nb_loop_fill_node;
+import nb_loop_fill_value;
+import nb_opt_licm_facts;
+
+// e, or the value of the `let` of the loop that binds the name e, again and again. cell holds the statement
+// that reads it.
+pub fn nbtf_peel(lx: i64, x: i64, cell: i64) -> i64 {
+    let e: i64 = nbfn_strip(x);
+    if ast_kind(e) != ast_ident() {
+        return e;
+    }
+    let b: i64 = nbfm_bind(lx, e, __mind_load_i64(cell));
+    if b < 0 {
+        return e;
+    }
+    if nbfn_type(nbfm_buf(lx), ast_child1(nbfm_stmt(lx, b))) > 2 {
+        return e;
+    }
+    __mind_store_i64(cell, b);
+    nbtf_peel(lx, ast_child2(nbfm_stmt(lx, b)), cell)
+}
+// 1 iff the cast e is `x as f64` by its text.
+pub fn nbtf_to_f64(buf: i64, e: i64) -> i64 {
+    if ast_kind(e) != ast_cast() {
+        return 0;
+    }
+    if ast_child2(e) - ast_child1(e) != 3 {
+        return 0;
+    }
+    if (__mind_load_i64(buf + ast_child1(e)) & 16777215) != 3421798 {
+        return 0;
+    }
+    1
+}
+// The address of the byte b when e, read in the statement of cell, is `b as f64`, else 0.
+pub fn nbtf_byte(lx: i64, x: i64, cell: i64) -> i64 {
+    let e: i64 = nbtf_peel(lx, x, cell);
+    if nbtf_to_f64(nbfm_buf(lx), e) == 0 {
+        return 0;
+    }
+    let l: i64 = nbtf_peel(lx, ast_child0(e), cell);
+    if ast_kind(l) != ast_call() {
+        return 0;
+    }
+    if nbfn_call_class(nbfm_buf(lx), l) != 1 {
+        return 0;
+    }
+    nbfn_arg(l, 0)
+}
+// The factor e: an f64 number or a name that the loop leaves alone, else 0. It stands beside `b as f64` in a
+// product, and a product of an f64 with another type is refused in front of the lowering: so it is an f64.
+pub fn nbtf_factor(lx: i64, x: i64, at: i64) -> i64 {
+    let e: i64 = nbfn_strip(x);
+    if ast_kind(e) == ast_float_lit() {
+        return e;
+    }
+    if ast_kind(e) != ast_ident() {
+        return 0;
+    }
+    if nbfm_bind(lx, e, at) != 0 - 1 {
+        return 0;
+    }
+    e
+}
+// The record [address, its statement, factor] of the value x read in statement `at`, or 0.
+pub fn nbtf_value(lx: i64, x: i64, at: i64) -> i64 {
+    let cell: i64 = __mind_alloc(8);
+    __mind_store_i64(cell, at);
+    let c: i64 = nbtf_peel(lx, x, cell);
+    if nbah_to_i64(nbfm_buf(lx), c) == 0 {
+        return 0;
+    }
+    let m: i64 = nbtf_peel(lx, ast_child0(c), cell);
+    if ast_kind(m) != ast_binop() {
+        return 0;
+    }
+    if ast_aux(m) != op_mul() {
+        return 0;
+    }
+    let own: i64 = __mind_load_i64(cell);
+    let mut b: i64 = nbtf_byte(lx, ast_child0(m), cell);
+    let mut f: i64 = nbtf_factor(lx, ast_child1(m), own);
+    if b * f == 0 {
+        __mind_store_i64(cell, own);
+        b = nbtf_byte(lx, ast_child1(m), cell);
+        f = nbtf_factor(lx, ast_child0(m), own);
+    }
+    if b * f == 0 {
+        return 0;
+    }
+    let v: i64 = __mind_alloc(24);
+    __mind_store_i64(v, b);
+    __mind_store_i64(v + 8, __mind_load_i64(cell));
+    __mind_store_i64(v + 16, f);
+    v
+}
+
+// 1 iff the loop holds nothing but three stores, the steps of P and of the counter, and `let`s with no effect.
+pub fn nbtf_bare(lx: i64, r: i64, p: i64, i: i64) -> i64 {
+    if i >= nbfm_n(lx) {
+        return 1;
+    }
+    let s: i64 = nbfm_stmt(lx, i);
+    let buf: i64 = nbfm_buf(lx);
+    if ast_kind(s) == ast_assign() {
+        let c: i64 = nbff_w(r, 7);
+        let n: i64 = ast_child0(s);
+        if nbl_named(buf, n, ast_span_lo(c), ast_span_hi(c)) + nbl_named(buf, n, ast_span_lo(p), ast_span_hi(p)) != 1 {
+            return 0;
+        }
+    }
+    if ast_kind(s) == ast_let() {
+        if nbfq_total(lx, ast_child2(s), 1) == 0 {
+            return 0;
+        }
+    }
+    nbtf_bare(lx, r, p, i + 1)
+}
+
+// How many loads stand below e, a value that nbah_plain has read.
+pub fn nbtf_loads(buf: i64, e: i64) -> i64 {
+    if e == 0 {
+        return 0;
+    }
+    let k: i64 = ast_kind(e);
+    if nbfq_unary(k) == 1 {
+        return nbtf_loads(buf, ast_child0(e));
+    }
+    if k == ast_binop() {
+        return nbtf_loads(buf, ast_child0(e)) + nbtf_loads(buf, ast_child1(e));
+    }
+    if k == ast_if() {
+        return nbtf_loads(buf, ast_child0(e)) + nbtf_loads(buf, nbfq_only(ast_child1(e))) + nbtf_loads(buf, nbfq_only(ast_child2(e)));
+    }
+    if k != ast_call() {
+        return 0;
+    }
+    nbfq_is_load(nbfn_call_class(buf, e)) + nbtf_loads(buf, nbfn_arg(e, 0))
+}
+pub fn nbtf_loads_from(lx: i64, i: i64) -> i64 {
+    if i >= nbfm_n(lx) {
+        return 0;
+    }
+    let s: i64 = nbfm_stmt(lx, i);
+    let buf: i64 = nbfm_buf(lx);
+    let more: i64 = nbtf_loads_from(lx, i + 1);
+    if ast_kind(s) == ast_call() {
+        return more + nbtf_loads(buf, nbfn_arg(s, 0)) + nbtf_loads(buf, nbfn_arg(s, 1));
+    }
+    more + nbtf_loads(buf, ast_child2(s))
+}
+
+// 1 iff the value v takes the byte j behind that of the value `first`, with its factor and its step.
+pub fn nbtf_beside(lx: i64, v: i64, first: i64, j: i64) -> i64 {
+    let buf: i64 = nbfm_buf(lx);
+    let a: i64 = __mind_load_i64(v);
+    let from: i64 = __mind_load_i64(v + 8);
+    if nbfa_size(lx, a, from, 1, 64) > 64 {
+        return 0;
+    }
+    let e: i64 = nbfa_put(lx, a, from, 1, nbfn_int(0));
+    let e0: i64 = nbfa_put(lx, __mind_load_i64(first), __mind_load_i64(first + 8), 1, nbfn_int(0));
+    if nbfa_offset(buf, e) != nbfa_offset(buf, e0) + j {
+        return 0;
+    }
+    if nbfm_same(buf, nbfa_part_base(buf, e), nbfa_part_base(buf, e0)) == 0 {
+        return 0;
+    }
+    if nbfm_same(buf, __mind_load_i64(v + 16), __mind_load_i64(first + 16)) == 0 {
+        return 0;
+    }
+    if nbtf_step(lx, v) != nbtf_step(lx, first) {
+        return 0;
+    }
+    1
+}
+
+// 1 iff number j of the three stores takes value j of three bytes in a row, for each j from j on. t = the table
+// of the stores (nb_loop_apart.mind), vs = the list of the values so far.
+pub fn nbtf_three(lx: i64, r: i64, t: i64, vs: i64) -> i64 {
+    let j: i64 = nbfn_len(vs);
+    if j >= 3 {
+        return 1;
+    }
+    let buf: i64 = nbfm_buf(lx);
+    let st: i64 = nbff_w(r, 5);
+    let at: i64 = nbfn_at(st, j * 3 + 2);
+    let to: i64 = nbfa_put(lx, nbfn_at(st, j * 3), at, 0, nbfm_at(lx, 5));
+    if nbfa_offset(buf, to) != __mind_load_i64(nbfa_word(t, 0) + 8) + j {
+        return 0;
+    }
+    let v: i64 = nbtf_value(lx, nbfn_arg(nbfm_stmt(lx, at), 1), at);
+    if v == 0 {
+        return 0;
+    }
+    let _v: i64 = nbfn_add(vs, v);
+    if nbtf_beside(lx, v, nbfn_at(vs, 0), j) == 0 {
+        return 0;
+    }
+    nbtf_three(lx, r, t, vs)
+}
+pub fn nbtf_step(lx: i64, v: i64) -> i64 {
+    let _q: i64 = nbfm_ask(lx);
+    nbfm_step(lx, __mind_load_i64(v), __mind_load_i64(v + 8), 1)
+}
+
+// The record [address of the first byte, its statement, factor, C, offset of the first store] or 0. ah is that
+// of nb_loop_ahead.mind.
+pub fn nbtf_find(r: i64, ah: i64) -> i64 {
+    let lx: i64 = nbff_w(r, 11);
+    if __mind_load_i64(ah + 24) == 0 {
+        return 0;
+    }
+    // Three pairs of OUT, three triples of the stores.
+    if nbfn_len(nbff_w(r, 4)) != 6 {
+        return 0;
+    }
+    if nbfn_len(nbff_w(r, 5)) != 9 {
+        return 0;
+    }
+    let t: i64 = nbfa_table(lx, nbff_w(r, 5), 0);
+    if t == 0 {
+        return 0;
+    }
+    let row: i64 = nbfa_word(t, 0);
+    if __mind_load_i64(t) != 1 {
+        return 0;
+    }
+    if __mind_load_i64(row + 16) - __mind_load_i64(row + 8) != 3 {
+        return 0;
+    }
+    if nbtf_loads_from(lx, 0) != 3 {
+        return 0;
+    }
+    let vs: i64 = nbfn_list(3);
+    if nbtf_bare(lx, r, __mind_load_i64(ah), 0) * nbtf_three(lx, r, t, vs) == 0 {
+        return 0;
+    }
+    let first: i64 = nbfn_at(vs, 0);
+    let tf: i64 = __mind_alloc(40);
+    __mind_store_i64(tf, __mind_load_i64(first));
+    __mind_store_i64(tf + 8, __mind_load_i64(first + 8));
+    __mind_store_i64(tf + 16, __mind_load_i64(first + 16));
+    __mind_store_i64(tf + 24, nbtf_step(lx, first));
+    __mind_store_i64(tf + 32, __mind_load_i64(row + 8));
+    tf
+}

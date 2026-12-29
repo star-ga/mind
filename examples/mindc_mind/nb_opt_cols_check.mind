@@ -1,0 +1,198 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Neighbour columns on their colour tables, the second reading of nb_opt_cols.mind. It reads the function
+// as written and the finished one, and derives each fact again, with no function of the finder, of
+// the maker or of the head part, and nothing of their record:
+//   1. the guard of the keys (nb_opt_cols_check_guard.mind);
+//   2. the table has the colours that the rows calculate, and each name means one thing (_table);
+//   3. the state of a column that waits, and that each one is drawn one time (_state, _round);
+//   4. the bytes that the rows store are apart from all others, in the arena (_prove, _head);
+//   5. no row of a column that waits can stop (_rows); the numbers behind 1, 4 and 5 (_facts);
+//   6. what the pair binds is bound in it and read nowhere else (_state);
+//   7. the call of the kernel. Its inside is constant bytes;
+//   8. nobody else looks at the output in between (_module).
+// Shared with other rules: the sums of products and the comparison of two trees
+// (nb_loop_fill_ranges.mind), the node builders and the classes of callees (nb_loop_fill_node.mind),
+// and the search for a name (nb_opt_licm_scan.mind).
+// After a no the function is lowered as written: a reading that is too strict costs time and no program.
+// A compiler that a test builds with nbcv_test_mode() = 1 writes `opt.cols.illegal` and the number of
+// the reason to fd 2, and the function is refused, so that a test sees each no.
+// PART RULE: intrinsics and other parts only.
+
+import nb_loop_fill_node;
+import nb_loop_fill_pure;
+import nb_loop_fill_ranges;
+import nb_opt_cols;
+import nb_opt_cols_check_round;
+import nb_opt_cols_check_state;
+import nb_opt_cols_check_tree;
+import nb_opt_level;
+import nb_opt_licm_check;
+import nb_opt_licm_scan;
+
+// Test-only switch: the shipped source gives 0. No source line reaches it.
+pub fn nbcv_test_mode() -> i64 {
+    0
+}
+
+// ---- both functions side by side ----
+// 1 iff b is the block a with one pair of loops in it as the new loops; the count is word 37.
+pub fn nbcv_same_but(cv: i64, a: i64, b: i64) -> i64 {
+    if a == b {
+        return 1;
+    }
+    let q1: i64 = a == 0 || b == 0;
+    if q1 == 1 {
+        return 0;
+    }
+    let k: i64 = nblc_f(a, 0);
+    let q2: i64 = k != nblc_f(b, 0) || nblc_f(a, 7) != nblc_f(b, 7);
+    if q2 == 1 {
+        return 0;
+    }
+    if k == 10 {
+        return nbfp_same_word(nblc_f(a, 4), nblc_f(b, 4)) * nbfp_same_word(nblc_f(a, 5), nblc_f(b, 5)) * nbcv_same_list(cv, a, b);
+    }
+    let q3: i64 = nblc_f(a, 3) != nblc_f(b, 3) || nblc_f(a, 6) != nblc_f(b, 6);
+    if q3 == 1 {
+        return 0;
+    }
+    if k == 20 {
+        return nbfp_same_word(nblc_f(a, 5), nblc_f(b, 5)) * nbcv_same_but(cv, nblc_f(a, 4), nblc_f(b, 4));
+    }
+    if k == 16 {
+        return nbcv_same_but(cv, nblc_f(a, 4), nblc_f(b, 4)) * nbcv_same_but(cv, nblc_f(a, 5), nblc_f(b, 5));
+    }
+    0
+}
+
+pub fn nbcv_same_list(cv: i64, a: i64, b: i64) -> i64 {
+    let mut j: i64 = 0;
+    let mut i: i64 = 0;
+    while i < nblc_f(a, 6) {
+        let s: i64 = nbfc_stmt(a, i);
+        let t: i64 = nbfc_stmt(b, j);
+        let q1: i64 = nbfc_is(s, 20) == 1 && nbfc_is(t, 6) == 1;
+        if q1 == 1 {
+            // The seven statements in front of the new loops, and the loops.
+            if nbcv_s(cv, 37, nbcv_g(cv, 37) + 1) > 1 {
+                return nbcv_no(cv, 401);
+            }
+            if nbcv_as_written(cv, s) == 0 {
+                return 0;
+            }
+            if nbcv_front(cv, b, j) == 0 {
+                return 0;
+            }
+            if nbcv_round(cv, nbfc_stmt(b, j + 7)) == 0 {
+                return 0;
+            }
+            j = j + 7;
+        } else if nbcv_same_but(cv, s, t) == 0 {
+            return nbcv_no(cv, 402);
+        }
+        i = i + 1;
+        j = j + 1;
+    }
+    nbfp_same_word(j, nblc_f(b, 6))
+}
+
+// No name of the function as written begins with the byte of the hidden names.
+pub fn nbcv_free(cv: i64, body: i64) -> i64 {
+    let l: i64 = nbfn_list(60000);
+    if nbcv_each(body, 2, l) == 0 {
+        return 0;
+    }
+    let mut ok: i64 = 1;
+    let mut i: i64 = 0;
+    let mut q1: i64 = i < nbfn_len(l) && ok == 1;
+    while q1 == 1 {
+        if nblc_byte(nbcv_g(cv, 1), nblc_f(nbfn_at(l, i), 1)) == 2 {
+            ok = 0;
+        }
+        i = i + 1;
+        q1 = i < nbfn_len(l) && ok == 1;
+    }
+    ok
+}
+
+pub fn nbcv_read(cv: i64, old: i64, new: i64) -> i64 {
+    let a: i64 = nblc_f(old, 5);
+    let b: i64 = nblc_f(new, 5);
+    let mut i: i64 = 0;
+    while i < 8 {
+        let q1: i64 = i != 5 && nblc_f(old, i) != nblc_f(new, i);
+        if q1 == 1 {
+            return nbcv_no(cv, 403);
+        }
+        i = i + 1;
+    }
+    if nbfc_is(a, 10) * nbfc_is(b, 10) * nbcv_each(a, 6, nbcv_g(cv, 19)) * nbcv_each(a, 20, nbcv_g(cv, 18)) == 0 {
+        return nbcv_no(cv, 404);
+    }
+    if nbcv_free(cv, a) == 0 {
+        return nbcv_no(cv, 405);
+    }
+    // Word 5 of the outer block is the room of the lowering and its marks.
+    let q2: i64 = nblc_f(a, 7) != nblc_f(b, 7) || nblc_f(a, 4) != nblc_f(b, 4);
+    let q3: i64 = q2 == 1 || nbcv_same_list(cv, a, b) == 0;
+    if q3 == 1 {
+        return nbcv_no(cv, 406);
+    }
+    if nbcv_g(cv, 37) != 1 {
+        return nbcv_no(cv, 407);
+    }
+    1
+}
+
+// ---- the answer ----
+// The function node to lower: node itself, or its copy with the new loops, which was read again here.
+pub fn nbcv_fn_node(buf: i64, node: i64, flags: i64, ordered: i64, n_fns: i64, srt: i64, first: i64, end: i64) -> i64 {
+    let made: i64 = nbcg_fn_node(buf, node, flags, ordered, n_fns, srt, first, end);
+    if made == node {
+        return node;
+    }
+    nbcv_verdict(buf, node, made, ordered, n_fns, nbo_user_lo(flags), first, end)
+}
+
+// new when the reading holds, else old. In test mode a no gives a body that no way of lowering takes.
+pub fn nbcv_verdict(buf: i64, old: i64, new: i64, fns: i64, n_fns: i64, user_lo: i64, first: i64, end: i64) -> i64 {
+    let cv: i64 = nbcv_new(buf, old, fns, n_fns, user_lo, first, end);
+    if nbcv_read(cv, old, new) == 1 {
+        return new;
+    }
+    if nbcv_test_mode() == 0 {
+        return old;
+    }
+    // `opt.cols.illegal NNN`
+    let m: i64 = __mind_alloc(24);
+    let why: i64 = nbcv_g(cv, 21);
+    __mind_store_i64(m, 8317145083618291823);
+    __mind_store_i64(m + 8, 7809636914145552686);
+    __mind_store_i64(m + 16, 32 + (48 + why / 100) * 256 + (48 + why / 10 % 10) * 65536 + (48 + why % 10) * 16777216 + 42949672960);
+    let _w: i64 = __mind_write(2, m, 21, 0 - 1);
+    let bad: i64 = nblc_zeroed();
+    __mind_store_i64(bad, 26);
+    let body: i64 = nbfn_one(bad);
+    let out: i64 = nblc_zeroed();
+    let mut i: i64 = 0;
+    while i < 8 {
+        __mind_store_i64(out + i * 8, nblc_f(old, i));
+        i = i + 1;
+    }
+    __mind_store_i64(out + 40, body);
+    out
+}
+
+// The function node x for the lowering behind `made` that failed: x, but in test mode the refused one.
+pub fn nbcv_back(x: i64, made: i64) -> i64 {
+    if nbcv_test_mode() == 0 {
+        return x;
+    }
+    if nbfc_is(nbfc_stmt(nblc_f(made, 5), 0), 26) == 1 {
+        return made;
+    }
+    x
+}

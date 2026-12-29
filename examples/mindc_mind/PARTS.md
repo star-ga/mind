@@ -599,6 +599,13 @@ line every program builds to the same bytes as before the parts existed.
   `opt.rowtest.illegal N` (N = the point of its head comment) and refuses. It runs behind the leaf inliner and in front of
   each other rule for loops and of the hoist. Word 6 of a While is 0 from the parser, 1 for its new loop and 2 for the
   loop as written behind it.
+- `nb_opt_cols_fill.mind`: the block of `nb_table_code.mind` fills the colour table of a waiting column when its colours have
+  the form of `nb_table_find.mind` and the factor passes a test; else the loop fills it. `nb_opt_cols_check_fill.mind`: the
+  second reading of both ways.
+- The programs of the rules for loops stand in `testdata/native_row_test`, `native_loop_fill` and `native_loop_keep`.
+  `check_loops` of `_native_rows.py` runs them, called by `self_host_native_shadow_scope_smoke.py`: equal output with and
+  without the directive, and the image shows if the rule fired (`yes_*`, `no_*`). `testdata/LOOPS.tsv` has two planted
+  faults for each folder. A new folder needs its least count in `LOOP_FOLDERS` and its rows in that file.
 - `nb_opt_call.mind`, `nb_opt_call_val.mind`, `nb_opt_call_body.mind`,
   `nb_opt_call_rw.mind`, `nb_opt_call_fn.mind`: calls put in place beyond the leaves. A callee with locals,
   stores, `if`, early returns and calls of other small functions comes in front of
