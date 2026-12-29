@@ -30087,10 +30087,10 @@ pub fn nb_expr(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
         }
         // mov rax,[lhs] ; OP rax,[rhs] ; mov [dst],rax. A comparison op routes through
         // cmp+setcc+movzx (-> 0/1); Add/Sub/Mul through the in-place arith form.
-        // W2-trap unsigned fence: a `/` or `%` inside a fn that can hold a u64
-        // value poisons the module (fail-closed) instead of emitting signed idiv.
+        // W2-trap unsigned fence: a `/` or `%` that is not known to be signed, in a fn that can
+        // hold a u64 value, is refused (lane.binop.non_scalar), never a signed idiv.
         if nb_div_unsigned_fenced(vw_sign_open(node, op), lcell, nb_div_site_pos(node)) == 1 {
-            __mind_store_i64(lcell + 80, 1)
+            __mind_store_i64(lcell + 80, 1 + nb_lane_reason_put(nb_lane_pack(18, nb_div_site_pos(node))))
         }
         if nb_div_unsafe(op, node, buf, lets, lcell) == 1 {
             __mind_store_i64(lcell + 80, 1)
