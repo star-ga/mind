@@ -123,15 +123,25 @@ pub(crate) fn all_named<'a>(
     imports: Option<&ResolvedImportMap>,
     parsed: &'a [(String, Module)],
 ) -> Cow<'a, [(String, Module)]> {
-    let constant = |node: &Node| matches!(node, Node::Const { .. });
-    let asks = |module: &Module| {
-        !written(module).is_empty() && module.items.iter().any(|item| any(item, &constant))
-    };
     if !parsed.iter().any(|(_, module)| asks(module)) {
         return Cow::Borrowed(parsed);
     }
     let _table = Guard::install_legacy(table.clone());
     let _imports = imports.map(|imports| ResolvedImportsGuard::install(imports.clone()));
+    all_named_here(parsed)
+}
+
+/// Has `module` a constant, and such a call?
+fn asks(module: &Module) -> bool {
+    let constant = |node: &Node| matches!(node, Node::Const { .. });
+    !written(module).is_empty() && module.items.iter().any(|item| any(item, &constant))
+}
+
+/// [`all_named`] with the table of the program that is compiled now.
+pub(crate) fn all_named_here(parsed: &[(String, Module)]) -> Cow<'_, [(String, Module)]> {
+    if !parsed.iter().any(|(_, module)| asks(module)) {
+        return Cow::Borrowed(parsed);
+    }
     let named = parsed.iter().map(|(path, module)| {
         let _reader = ModuleGuard::install(path.clone());
         let whole = asks(module).then(|| named(module)).flatten();

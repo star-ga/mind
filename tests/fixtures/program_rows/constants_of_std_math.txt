@@ -1,0 +1,82 @@
+# The value of a constant that calls `math.abs` is the one of std in each file, also in one with an own `abs`. A
+# bare `abs` in the constant, or one of another file, stays refused where the reader has its own.
+# One section is one program, read by tests/program_rows_run.rs.
+
+=== the_word | prints 5 42
+import k;
+fn abs(x: i64) -> i64 { return 42; }
+fn main() -> i64 { print(k.K); print(abs(1)); return 0; }
+--- k
+import std.math;
+pub const K: i64 = math.abs(0 - 5);
+
+=== the_whole_path | prints 5 42
+import k;
+fn abs(x: i64) -> i64 { return 42; }
+fn main() -> i64 { print(k.K); print(abs(1)); return 0; }
+--- k
+import std.math;
+pub const K: i64 = std.math.abs(0 - 5);
+
+=== another_word | prints 5 42
+import k;
+fn abs(x: i64) -> i64 { return 42; }
+fn main() -> i64 { print(k.K); print(abs(1)); return 0; }
+--- k
+import std.math as m;
+pub const K: i64 = m.abs(0 - 5);
+
+=== a_constant_of_constants | prints 8
+import k;
+fn abs(x: i64) -> i64 { return 42; }
+fn min(a: i64, b: i64) -> i64 { return 77; }
+fn main() -> i64 { print(k.K); return 0; }
+--- k
+import std.math;
+const A: i64 = math.abs(0 - 5);
+pub const K: i64 = A + math.min(3, 4);
+
+=== a_reader_with_std_math | prints 5 9 42
+import k;
+import std.math;
+fn abs(x: i64) -> i64 { return 42; }
+fn main() -> i64 { print(k.K); print(math.abs(0 - 9)); print(abs(1)); return 0; }
+--- k
+import std.math;
+pub const K: i64 = math.abs(0 - 5);
+
+=== a_third_file | prints 5 42
+import k;
+import o;
+fn main() -> i64 { print(k.K); print(o.abs(1)); return 0; }
+--- k
+import std.math;
+pub const K: i64 = math.abs(0 - 5);
+--- o
+pub fn abs(x: i64) -> i64 { return 42; }
+
+=== a_bare_call | stops lower::imported_constant_call | `abs` is another function in this module
+import k;
+fn abs(x: i64) -> i64 { return 42; }
+fn main() -> i64 { print(k.K); return 0; }
+--- k
+import std.math;
+pub const K: i64 = abs(0 - 5);
+
+=== both_calls | stops lower::imported_constant_call | `abs` is another function in this module
+import k;
+fn abs(x: i64) -> i64 { return 42; }
+fn main() -> i64 { print(k.K); return 0; }
+--- k
+import std.math;
+pub const K: i64 = math.abs(0 - 5) + abs(0 - 1);
+
+=== an_own_math | stops lower::imported_constant_call | `abs` is another function in this module
+import k;
+fn abs(x: i64) -> i64 { return 42; }
+fn main() -> i64 { print(k.K); return 0; }
+--- k
+import math;
+pub const K: i64 = math.abs(0 - 5);
+--- math
+pub fn abs(x: i64) -> i64 { return 6; }
