@@ -52,6 +52,29 @@ pub fn nbh_event(hp: i64, pos: i64, mask: i64) -> i64 {
     __mind_store_i64(hp + 192, n + 1);
     0
 }
+// One event more, at its place in the order of the code. The table has room: one for each
+// instruction, and an operation has more instructions than events of its own.
+pub fn nbh_event_at(hp: i64, pos: i64, mask: i64) -> i64 {
+    let t: i64 = __mind_load_i64(hp + 184);
+    let n: i64 = __mind_load_i64(hp + 192);
+    let i: i64 = nbh_event_from(t, n, pos);
+    if i < n {
+        if __mind_load_i64(t + i * 16) == pos {
+            __mind_store_i64(t + i * 16 + 8, __mind_load_i64(t + i * 16 + 8) | mask);
+            return 0;
+        }
+    }
+    let mut j: i64 = n;
+    while j > i {
+        __mind_store_i64(t + j * 16, __mind_load_i64(t + j * 16 - 16));
+        __mind_store_i64(t + j * 16 + 8, __mind_load_i64(t + j * 16 - 8));
+        j = j - 1;
+    }
+    __mind_store_i64(t + i * 16, pos);
+    __mind_store_i64(t + i * 16 + 8, mask);
+    __mind_store_i64(hp + 192, n + 1);
+    0
+}
 pub fn nbh_bind(hp: i64, id: i64) -> i64 {
     if id < 0 {
         return nbh_why(hp, 3);

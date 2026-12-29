@@ -729,3 +729,10 @@ pass: the function keeps its slots, and with `nbhp_test_mode` = 1 it is refused 
 writer needs an arm in `nb_opt_home_read.mind` and in `nb_opt_home_exec.mind`. `native_home_forms_driver.mind`
 (in place of `selfhost_driver.mind`) runs every writer over the places of its values, and each form has to be proven.
 Programs: `home_*.mind` in `testdata/native_row_test`.
+
+## The registers of a home
+
+`nbh_pick` (`nb_opt_home_plan.mind`) gives an integer one of rsi, rdi, r8 and r9 first, then one that a call keeps
+and that is saved already, then one of rcx, rdx, r10 and r11. Some operations use the last four for themselves. The reader of the record code
+(`nb_opt_home_code.mind`) sees that in the bytes, and no value lives there over such an operation or is read by it
+(`nbh_scratch`). The order is fixed, so one source gives one plan.

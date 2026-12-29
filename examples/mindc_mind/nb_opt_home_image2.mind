@@ -122,6 +122,10 @@ pub fn nbhm_op(hp: i64, c: i64, q: i64, i: i64, e: i64) -> i64 {
     if nbhp_op(hp, __mind_load_i64(c + 104), __mind_load_i64(c + 32), __mind_load_i64(c), q, end, i, e) == 0 {
         return nbhm_bad(c);
     }
+    // The record machine of the proof: what the record code of the operation writes.
+    if nbhp_told(__mind_load_i64(__mind_load_i64(hp + 256) + i * 16), __mind_load_i64(__mind_load_i64(__mind_load_i64(c + 104) + 16) + 992)) == 0 {
+        return nbhm_bad(c);
+    }
     end
 }
 // Control stays inside of the operation.
@@ -197,7 +201,7 @@ pub fn nbhm_same(hp: i64, c: i64, n: i64, p: i64, q: i64) -> i64 {
         return len;
     }
     let f: i64 = __mind_load_i64(ic + 32);
-    if nbhp_raw(hp, __mind_load_i64(c + 104), p, len, (f == nbhd_stop()) as i64, fin + q) == 0 {
+    if nbhp_raw(hp, __mind_load_i64(c + 104), p, len, (f == nbhd_stop()) as i64, fin + q, __mind_load_i64(ic + 8)) == 0 {
         return len + nbhm_bad(c);
     }
     let mut k: i64 = len;
@@ -334,7 +338,7 @@ pub fn nbh_plan(hp: i64, code: String, values: i64) -> i64 {
     if nbhv_ok(hp) * nbcv_ok(hp) == 0 {
         return 0 - 1;
     }
-    let _g: i64 = nbh3_reads(hp) + nbh_give(hp, nbh_share(hp));
+    let _g: i64 = nbh3_reads(hp) + nbh_index_takes(hp) + nbh_give(hp, nbh_share(hp));
     if __mind_load_i64(hp + 128) == 0 {
         return 0;
     }

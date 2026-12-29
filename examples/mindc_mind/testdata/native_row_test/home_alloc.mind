@@ -1,0 +1,41 @@
+// args: 0 1 6
+// Names that live over calls of the allocator (it is called through a register when a program frees
+// in a loop), and names in the work registers beside a division, a shift by a name and a store.
+fn arg() -> i64 {
+    return (__mind_load_i8(__mind_argv(1)) & 255) - 48;
+}
+fn blocks(n: i64, a: i64) -> i64 {
+    let mut p = a;
+    let mut q = a * 3 + 1;
+    let mut r = a ^ 5;
+    let mut s = 0;
+    let mut t = 11;
+    let mut u = 13;
+    let mut v = 17;
+    for i in 0..n {
+        let at = __mind_alloc(64 + (i & 3) * 8);
+        p = p + q;
+        q = q ^ (r + i);
+        r = r + t;
+        t = t + u * 3;
+        u = u ^ v;
+        v = v + p;
+        for k in 0..8 {
+            __mind_store_i64(at + k * 8, p + k * q - (r >> (k & 7)));
+        }
+        let to = __mind_realloc(at, 128);
+        for k in 0..8 {
+            let w = __mind_load_i64(to + k * 8);
+            s = s + w / (k + 3) + w % (i + 2) + ((w << (k & 5)) & 1023);
+        }
+        __mind_free(to);
+        s = s ^ (t + u + v);
+    }
+    return s + p * 3 + q * 5 + r * 7 + t * 11 + u * 13 + v * 17;
+}
+fn main() -> i64 {
+    let a = arg();
+    print(blocks(9 + a, a));
+    print(blocks(a, 0 - 40));
+    return 0;
+}

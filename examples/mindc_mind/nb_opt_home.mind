@@ -5,7 +5,7 @@
 // Register homes of the HOME lowering (native_opt = full), part 3: the plan cell, the log
 // and the place of a value. The HOME lowering (main.mind) gives each name one frame slot
 // and each value of an expression a temporary; this pass gives the busy ones a register:
-// an f64 one of xmm2..xmm15, an integer one of rsi, rdi, r8, r9, rbx, r12..r15.
+// an f64 one of xmm2..xmm15, an integer one of rcx, rdx, r10, r11, rsi, rdi, r8, r9, rbx, r12..r15.
 //
 // TWO LOWERINGS, as for the homes of the other lowering (nb_opt_lsra.mind). The RECORD run
 // writes the bytes of today, every value in its slot, and logs each OPERATION that knows
@@ -37,6 +37,7 @@
 //   +272 the blocks of the frame of the last run (nbh_frame_is)
 //   +280 the address of each value that is one, in parts (nb_opt_addr.mind)
 //   +288 the conversion whose remainder is one operation with it (nb_opt_cast.mind)
+//   +296 for each entry 1 = an operation that can take rdx for an index (nbh_index_takes)
 // PART RULE: intrinsics and other parts only.
 
 import std.string;
@@ -135,7 +136,7 @@ pub fn nbh_final(plan: i64) -> i64 {
     0
 }
 pub fn nbh_new(n_params: i64, cap: i64) -> i64 {
-    let hp: i64 = nbh_fill(__mind_alloc(296), 37, 0);
+    let hp: i64 = nbh_fill(__mind_alloc(304), 38, 0);
     __mind_store_i64(hp, 1);
     __mind_store_i64(hp + 8, n_params);
     __mind_store_i64(hp + 24, __mind_alloc(cap * 24));

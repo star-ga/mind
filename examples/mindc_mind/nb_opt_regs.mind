@@ -15,7 +15,8 @@
 // linear-scan plan: +88 per-value code table, +96 used-register mask) or
 // nbr_tag_refused() (its self-check failed: nb_opt_back.mind).
 // Register code c: 0 rbx, 1 r12, 2 r13, 3 r14, 4 r15 -- the fixed order. The homes of the
-// HOME lowering (nb_opt_home.mind) go on: 5 rsi, 6 rdi, 7 r8, 8 r9, 9..22 xmm2..xmm15.
+// HOME lowering (nb_opt_home.mind) go on: 5 rsi, 6 rdi, 7 r8, 8 r9, 9 rcx, 10 rdx,
+// 11 r10, 12 r11, 13..26 xmm2..xmm15.
 
 import std.string;
 
@@ -45,8 +46,14 @@ pub fn nbr_rex(c: i64) -> i64 {
 }
 // The machine number of code c in its register file.
 pub fn nbr_hw(c: i64) -> i64 {
+    if c >= 13 {
+        return c - 11;
+    }
+    if c >= 11 {
+        return c - 1;
+    }
     if c >= 9 {
-        return c - 7;
+        return c - 8;
     }
     if c >= 5 {
         return c + 1;
@@ -59,7 +66,7 @@ pub fn nbr_hw(c: i64) -> i64 {
 // REX op ModRM(11, rax, c): 89 = mov c,rax ; 8B = mov rax,c ; 03 add, 2B sub,
 // 23 and, 0B or, 33 xor, 3B cmp ; a two-byte 0F xx op is passed as 3840 + xx.
 pub fn nbr_rax_reg(code: String, c: i64, op: i64) -> String {
-    if c >= 9 {
+    if c >= 13 {
         return nbr_rax_xmm(code, c, op);
     }
     let c1: String = string_push_byte(code, nbr_rex(c));

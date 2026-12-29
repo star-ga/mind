@@ -48,7 +48,7 @@ pub fn nbh_to_int(plan: i64, code0: String, x: i64, own: i64) -> String {
     } else {
         0
     };
-    let c1: String = if r >= 9 {
+    let c1: String = if r >= 13 {
         nbh_rr(code, 242, 1, 3884, to, nbr_hw(r))
     } else {
         nbh_rs(code, 242, 1, 3884, to, nbh_root(hp, x))
@@ -70,7 +70,7 @@ pub fn nbh_x0_len(hp: i64, x: i64) -> i64 {
     if r < 0 {
         return 8;
     }
-    if r < 9 {
+    if r < 13 {
         return 5;
     }
     3 + nbr_hw(r) / 8
@@ -191,7 +191,7 @@ pub fn nbh_mem(plan: i64, code: String, kind: i64, ids: i64, dst: i64, far: i64)
     if nbh_is_load(kind) == 1 {
         let rd: i64 = nbh_reg(hp, dst);
         if rd >= 0 {
-            if rd < 9 {
+            if rd < 13 {
                 return nbh_end(plan, nbh_load(c1, kind, nbr_hw(rd), base, far));
             }
         }
@@ -199,13 +199,13 @@ pub fn nbh_mem(plan: i64, code: String, kind: i64, ids: i64, dst: i64, far: i64)
     }
     let v: i64 = __mind_load_i64(ids + 8);
     let rv: i64 = nbh_reg(hp, v);
-    if rv >= 9 {
+    if rv >= 13 {
         if kind == 2 {
             return nbh_end(plan, nbh_rd(c1, 242, 0, 3857, nbr_hw(rv), base, far));
         }
     }
     if rv >= 0 {
-        if rv < 9 {
+        if rv < 13 {
             return nbh_end(plan, nbh_store(c1, kind, nbr_hw(rv), base, far));
         }
     }

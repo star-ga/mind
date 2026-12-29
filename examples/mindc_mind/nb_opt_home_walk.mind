@@ -19,7 +19,7 @@ pub fn nbhc_verify(hp: i64) -> i64 {
     let ns: i64 = __mind_load_i64(hp + 16);
     let n: i64 = __mind_load_i64(hp + 152);
     let w: i64 = __mind_alloc(160);
-    __mind_store_i64(w + 80, __mind_alloc(23 * 8));
+    __mind_store_i64(w + 80, __mind_alloc(27 * 8));
     __mind_store_i64(w + 88, __mind_alloc(256 * 16));
     __mind_store_i64(w + 96, 256);
     __mind_store_i64(w + 104, 0);
@@ -46,7 +46,7 @@ pub fn nbhc_round(hp: i64, w: i64, n: i64, ns: i64) -> i64 {
     let _f: i64 = nbh_fill(__mind_load_i64(w), ns, nbhc_own());
     let _g: i64 = nbh_fill(__mind_load_i64(w + 48), ns, 0 - 1);
     let _u: i64 = nbhc_units(hp, w, 0 - 1);
-    let _l: i64 = nbh_fill(__mind_load_i64(w + 80), 23, 0);
+    let _l: i64 = nbh_fill(__mind_load_i64(w + 80), 27, 0);
     let start: i64 = __mind_load_i64(w + 104) + 1;
     __mind_store_i64(w + 104, start);
     __mind_store_i64(w + 112, start);
@@ -117,7 +117,8 @@ pub fn nbhc_op_mask(hp: i64, b: i64, e: i64, ic: i64) -> i64 {
     let code: i64 = __mind_load_i64(hp + 144);
     let n: i64 = __mind_load_i64(hp + 152);
     let end: i64 = nbhc_word(hp, e, 0);
-    let mut m: i64 = 0;
+    // rdx for an index that lives in a slot (nbh_index_takes).
+    let mut m: i64 = __mind_load_i64(__mind_load_i64(hp + 296) + b * 8) * 1024;
     let mut far: i64 = 0;
     let mut p: i64 = nbhc_word(hp, b, 0);
     while p < end {

@@ -253,7 +253,7 @@ pub fn nbh_try(hp: i64, sc: i64, c: i64) -> i64 {
     let w: i64 = __mind_load_i64(c + 32);
     // A write stands one byte behind the begin of its operation, so an event of that
     // operation itself (an argument register) is outside; so is one at the last read.
-    let lost: i64 = nbh_events_in(hp, s, e) | nbh_taken(hp, s, e);
+    let lost: i64 = nbh_events_in(hp, s, e) | nbh_taken(hp, s, e) | (nbh_events_in(hp, e, e + 1) & nbh_scratch());
     let f64s: i64 = nbh_is_f64(hp, root);
     let back: i64 = nbh_changed(hp, sc, root, k);
     let cost: i64 = nbh_cost(hp, k, back);
@@ -319,11 +319,36 @@ pub fn nbh_taken(hp: i64, s: i64, e: i64) -> i64 {
     }
     m
 }
-// The first free register of the class, or -1. An integer takes one that a call destroys
-// first; a kept one costs a save and a restore, so a new one asks for more accesses.
+// An address in parts takes its index from a slot into rdx (nb_opt_addr_mem.mind), and the record
+// code does not show that: an event of rdx at each such operation, and its mark at word +296.
+pub fn nbh_index_takes(hp: i64) -> i64 {
+    let ns: i64 = __mind_load_i64(hp + 16);
+    let nl: i64 = __mind_load_i64(hp + 32);
+    let marks: i64 = nbh_fill(__mind_alloc(nl * 8 + 8), nl, 0);
+    __mind_store_i64(hp + 296, marks);
+    let mut v: i64 = 0;
+    while v < ns {
+        let r: i64 = __mind_load_i64(__mind_load_i64(hp + 280) + v * 8);
+        if r != 0 {
+            if __mind_load_i64(r + 8) >= 0 {
+                __mind_store_i64(marks + __mind_load_i64(r + 32) * 8, 1);
+                let _e: i64 = nbh_event_at(hp, nbh_pos(hp, __mind_load_i64(r + 32)), 1024);
+            }
+        }
+        v = v + 1;
+    }
+    0
+}
+// The registers that operations use for themselves (rcx, rdx, r10, r11): one of them can be written
+// before the operation reads its last operand, so an event at the last read counts too.
+pub fn nbh_scratch() -> i64 {
+    7680
+}
+// The first free register of the class, or -1. An integer takes one that a call destroys first,
+// then a kept one that is saved already, then one of nbh_scratch; a new kept one costs a save and a restore, so a new one asks for more accesses.
 pub fn nbh_pick(lost: i64, f64s: i64, gain: i64, used: i64) -> i64 {
     if f64s == 1 {
-        return nbh_first(lost, 9, 22);
+        return nbh_first(lost, 13, 26);
     }
     let a: i64 = nbh_first(lost, 5, 8);
     if a >= 0 {
@@ -332,6 +357,10 @@ pub fn nbh_pick(lost: i64, f64s: i64, gain: i64, used: i64) -> i64 {
     let b: i64 = nbh_first(lost | (31 ^ used), 0, 4);
     if b >= 0 {
         return b;
+    }
+    let t: i64 = nbh_first(lost, 9, 12);
+    if t >= 0 {
+        return t;
     }
     if gain <= 2 {
         return 0 - 1;

@@ -149,6 +149,8 @@ pub fn nbhd_one_rest(code: i64, q: i64, op: i64, ic: i64) -> i64 {
         return q;
     }
     if op == 153 {
+        // cdq, cqo: the sign goes to rdx.
+        let _d: i64 = nbhd_touch(ic, nbhd_gp(2));
         return q;
     }
     if op == 195 {
@@ -171,6 +173,8 @@ pub fn nbhd_one_last(code: i64, q: i64, op: i64, ic: i64) -> i64 {
         return nbhd_modrm(code, q, 0, 1, 0, ic);
     }
     if op == 211 {
+        // The count is in cl.
+        let _n: i64 = nbhd_touch(ic, nbhd_gp(1));
         return nbhd_modrm(code, q, 0, 1, 0, ic);
     }
     if op == 232 {
@@ -191,6 +195,9 @@ pub fn nbhd_one_last(code: i64, q: i64, op: i64, ic: i64) -> i64 {
         let e: i64 = nbhd_modrm(code, q, 0, 1, 0, ic);
         if ((__mind_load_i8(code + q) >> 3) & 7) < 2 {
             return nbhd_imm(e, 4);
+        }
+        if ((__mind_load_i8(code + q) >> 3) & 7) > 3 {
+            let _d: i64 = nbhd_touch(ic, nbhd_gp(2));
         }
         return e;
     }

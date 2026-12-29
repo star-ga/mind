@@ -1,0 +1,69 @@
+// args: 0 1 2 3
+// A value that is read later, a name that is written and a call, each inside of an arm of an `if`, of
+// a loop in a loop, of a `match`, of an argument, of a field and of the head of a loop.
+struct Pair {
+    a: i64,
+    b: i64,
+}
+fn arg() -> i64 {
+    return (__mind_load_i8(__mind_argv(1)) & 255) - 48;
+}
+fn part(x: i64, y: i64) -> i64 {
+    return (x * 7) ^ (y + 3);
+}
+fn deep(n: i64) -> i64 {
+    if n < 2 {
+        return n + 1;
+    }
+    return deep(n - 1) + deep(n - 2);
+}
+fn places(n: i64, a: i64) -> i64 {
+    let mut p = a + 1;
+    let mut q = a * 5;
+    let mut s = 3;
+    let k1 = a + 100;
+    let k2 = a ^ 77;
+    let k3 = a * 9;
+    let k4 = a - 1000;
+    for i in 0..n {
+        let late = p + q;
+        let once = p * 3;
+        if (i & 3) == 1 {
+            p = p + late;
+            s = s + deep(i & 7);
+        } else {
+            for j in 0..3 {
+                for k in 0..2 {
+                    q = q + late * k - j;
+                    if (q & 15) == 7 {
+                        s = s ^ deep(k + 2);
+                    }
+                }
+                s = s + q;
+            }
+        }
+        let m = match i & 3 {
+            0 => late + k1,
+            1 => deep(i & 3) + once,
+            2 => p - k2,
+            _ => q,
+        };
+        let pair = Pair { a: late + m, b: deep(i & 1) + k3 };
+        s = s + part(late + pair.b, once + deep(i & 3)) + pair.a;
+        let mut h = late & 7;
+        while h + (p & 1) < 9 + (i & 1) {
+            h = h + 1;
+            p = p + (k4 & h);
+        }
+        s = (s & 1048575) + late;
+        p = p & 65535;
+        q = q & 65535;
+    }
+    return s + p * 3 + q * 5 + k1 + k2 + k3 + k4;
+}
+fn main() -> i64 {
+    let a = arg();
+    print(places(9 + a, a));
+    print(places(a, 0 - 5));
+    return 0;
+}
