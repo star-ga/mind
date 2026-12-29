@@ -57,7 +57,6 @@ import nb_loop_name;
 import nb_loop_rows;
 import nb_loop_scan;
 import nb_opt_cols_check_module;
-import nb_opt_cols_check_tree;
 import nb_opt_inline_rw;
 import nb_opt_level;
 import nb_opt_licm_facts;
@@ -365,7 +364,7 @@ pub fn nbfl_fn_node(buf: i64, node: i64, flags: i64, ordered: i64, n_fns: i64) -
     if nbop_alone(buf, ordered, n_fns, nbo_user_lo(flags)) == 0 {
         return node;
     }
-    if nbcv_nobody_looks(nbcv_new(buf, node, ordered, n_fns, nbo_user_lo(flags), 0, 0)) == 0 {
+    if nbcv_module_alone(buf, node, ordered, n_fns, nbo_user_lo(flags)) == 0 {
         return node;
     }
     nbl_with(node, 5, nb)
