@@ -22,7 +22,7 @@ pub fn nbfn_names() -> i64 {
 }
 
 pub fn nbfn_text() -> i64 {
-    let t: i64 = __mind_alloc(nbfn_names() * 8 + 5 * 24);
+    let t: i64 = __mind_alloc(nbfn_names() * 8 + 8 * 24 + 16);
     let mut i: i64 = 0;
     while i < nbfn_names() {
         __mind_store_i64(t + i * 8, 1 + (33 + i) * 256);
@@ -34,6 +34,14 @@ pub fn nbfn_text() -> i64 {
     let _s: i64 = nbfn_word3(c + 24, 8313473862527180639, 3762310397159436148, 0);
     let _b: i64 = nbfn_word3(c + 48, 7088494763882405727, 7376737260264453225, 13366);
     let _f: i64 = nbfn_word3(c + 72, 7376725140034117471, 7593736853998482486, 29556);
+    // __mind_load_i8, __mind_store_i8, __mind_load_i32, __mind_store_i16
+    let _lb: i64 = nbfn_word3(c + 96, 7809070704261685087, 62025223135599, 0);
+    let _sb: i64 = nbfn_word3(c + 120, 8313473862527180639, 15878457140604788, 0);
+    let _lw: i64 = nbfn_word3(c + 144, 7809070704261685087, 14130276500529519, 0);
+    let _sh: i64 = nbfn_word3(c + 168, 8313473862527180639, 3905018210351738740, 0);
+    // The callees of nb_table_code.mind: 5 'F' '3' '0' and 5 'R' '3' '0'.
+    __mind_store_i64(c + 192, 808666629);
+    __mind_store_i64(c + 200, 808669701);
     t
 }
 
@@ -293,6 +301,13 @@ pub fn nbfn_lit(buf: i64, e: i64) -> i64 {
         return ast_child0(e);
     }
     parse_int_span(buf, ast_span_lo(e), ast_span_hi(e), 0)
+}
+
+// Word 6 of a loop of the program that the rule for neighbour columns keeps as written: it runs only for the
+// columns that this rule leaves out, so a table in front of it costs bytes and brings nothing. Each rule
+// that makes a new loop of this one keeps the mark (WORDS.md has the words 6).
+pub fn nbfn_rows_kept() -> i64 {
+    5
 }
 
 pub fn nbfn_strip(e: i64) -> i64 {
