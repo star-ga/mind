@@ -4,20 +4,34 @@
 //
 // The static image without filling, under `native_opt = full`: headers, literals, code, note.
 //
-// The older image (nb_write_elf_rod of main.mind) has the literals behind the code. Their address is written into
-// the code before the length of the code is known, so it is a multiple of the page, and the file is filled up to a
-// page in front of them. Here they stand behind the headers, whose length is known: the first literal has the address
-// `rodata` + 400. The address of the code is written nowhere in the code, so it follows the place in the file.
+// The older image (nb_write_elf_rod of main.mind) has the literals behind the code and the note. Their address is
+// written into the code before the length of the code is known, so it is the start of a page, and the file is filled
+// up to a page in front of them: 0 to 4095 bytes that say nothing. Here the literals stand behind the headers, whose
+// length is known (nb_hdrs(1) = 400), and nothing is filled.
 //
-// The literal buffer starts with these 400 bytes (nbif_open), so each address, each cut of the buffer and the check of
-// its window are those of the older image. A program without a literal has the older image.
+// WHICH PROGRAM HAS IT: one with the level full, with a literal, and with no table of foreign calls (an image with
+// imports has a writer of its own, nbx_write_elf). Each other program has the older image, byte for byte.
 //
-// What the kernel maps: the headers and the literals at `rodata`, read only; the code at `load` + its place in the
-// file, read and execute. A mapping is whole pages, so the page of the file where the literals end and the code
-// begins is mapped two times, once for each right, and no page can be written and executed. In front of the first
-// literal stand the headers of the file. Behind the last one stands the code, up to the end of the page, where the
-// older image had zeros. The last 8 bytes of the literals are 0 when a text is the last one (the capacity in its
-// handle), as before.
+// THE FILE, L = 400 + the bytes of the literals (8 divides L), N = the bytes of the code:
+//   0 .. 64      the ELF header            64 .. 400   6 program headers, in the order of the older image
+//   400 .. L     the literals              L .. L + N  the code             L + N ..  the note, the last thing
+// THE MEMORY:
+//   R    file 0 .. L       at `rodata` (0x800000), so literal byte k has the address 0x800000 + 400 + k
+//   R+X  file L .. L + N   at `load` (0x400000) + L, less whole pages when the code would pass 0x800000 (nbif_code_at)
+//   RW   the arena and the stack, no byte of the file, as before
+// The address and the place in the file are equal modulo 4096 in both, which the loader asks for.
+// WHY EACH ADDRESS IS RIGHT: the literal buffer starts with 400 bytes of room (nbif_open), so a place in the buffer is
+// the place in the file, and each use of a place (the text, its handle, a constant list, a cut back of the buffer, the
+// check of the window) is the one of the older image. The code holds no address of itself: its jumps and calls are
+// distances, and the entry is the first byte of the code.
+//
+// WHAT STANDS AROUND: a mapping is whole pages. In front of the first literal stand the headers of this file (the
+// older image had no memory there). Behind the last literal stands the code up to the end of its page (the older image
+// had zeros there); both can be read and not written. The last word of the literals is the 0 of a handle, when the last
+// one is a text. The page of the file where the literals end is mapped a second time, with the code: there the same
+// bytes can be reached at 0x400000 + their place, read and execute. No page can be written and executed, and at its
+// own address no literal can be written or executed.
+// WHAT IT COSTS: 400 bytes of the 8 MiB window of the literals. The ceiling of the code is the same.
 // PART RULE: std, intrinsics and other parts only.
 
 import std.string;
