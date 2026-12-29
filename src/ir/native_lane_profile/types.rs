@@ -23,7 +23,7 @@ pub struct LaneProfileRejection {
     pub seed_module: Option<String>,
 }
 impl LaneProfileRejection {
-    pub(super) fn new(construct: &'static str) -> Self {
+    pub(super) const fn new(construct: &'static str) -> Self {
         LaneProfileRejection {
             construct,
             at: None,

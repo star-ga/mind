@@ -60,13 +60,14 @@ fn declares(module: &Module, wanted: &str) -> usize {
 
 /// The constants of the std text `at` of `modules`, and their declarations in its order.
 pub(super) fn of_std<'s>(
-    modules: &'s [Module],
+    modules: &[&'s Module],
     at: usize,
     callees: Callees,
 ) -> (Globals, Vec<&'s Node>) {
     let mut globals = Globals::new();
     let mut nodes = Vec::new();
-    for node in &modules[at].items {
+    let own: &'s Module = modules[at];
+    for node in &own.items {
         let Node::Const { name, .. } = node else {
             continue;
         };

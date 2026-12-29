@@ -17,9 +17,11 @@ pub(super) struct SeedFn<'s> {
 }
 
 /// Every seed definition by name.
-pub(super) fn index(modules: &[ast::Module]) -> BTreeMap<&str, Vec<SeedFn<'_>>> {
-    let mut out: BTreeMap<&str, Vec<SeedFn<'_>>> = BTreeMap::new();
-    for (module, parsed) in modules.iter().enumerate() {
+pub(super) fn index<'s>(
+    modules: impl Iterator<Item = &'s ast::Module>,
+) -> BTreeMap<&'s str, Vec<SeedFn<'s>>> {
+    let mut out: BTreeMap<&str, Vec<SeedFn>> = BTreeMap::new();
+    for (module, parsed) in modules.enumerate() {
         let mut exported = BTreeSet::new();
         for item in &parsed.items {
             if let Node::Export { names, .. } = item {
@@ -52,9 +54,11 @@ pub(super) struct SeedExtern<'s> {
 }
 
 /// Every seed `extern "C"` declaration by name, in blob order.
-pub(super) fn extern_index(modules: &[ast::Module]) -> BTreeMap<&str, Vec<SeedExtern<'_>>> {
-    let mut out: BTreeMap<&str, Vec<SeedExtern<'_>>> = BTreeMap::new();
-    for (module, parsed) in modules.iter().enumerate() {
+pub(super) fn extern_index<'s>(
+    modules: impl Iterator<Item = &'s ast::Module>,
+) -> BTreeMap<&'s str, Vec<SeedExtern<'s>>> {
+    let mut out: BTreeMap<&str, Vec<SeedExtern>> = BTreeMap::new();
+    for (module, parsed) in modules.enumerate() {
         for item in &parsed.items {
             // Route A binds base declarations only: a `bind` block is no seed declaration.
             if let Node::ExternBlock {

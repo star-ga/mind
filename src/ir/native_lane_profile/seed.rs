@@ -40,7 +40,7 @@ use std::collections::{BTreeMap, BTreeSet};
 pub struct LaneSeed<'a> {
     modules: &'a [&'a str],
     sources: &'a [Vec<u8>],
-    parsed: OnceCell<Option<Vec<ast::Module>>>,
+    parsed: OnceCell<Option<SeedTexts<'a>>>,
     /// The selected compiler carries the `nbsext01` mark.
     binds_externs: bool,
     /// The selected compiler carries the `nbprint1` mark (`with_print`).
@@ -145,18 +145,9 @@ impl<'a> LaneSeed<'a> {
         std::str::from_utf8(self.sources.get(i)?).ok()
     }
 
-    fn parsed(&self) -> Check<&[ast::Module]> {
-        let parse = || {
-            (self.modules.len() == self.sources.len()).then_some(())?;
-            self.sources
-                .iter()
-                .map(|bytes| crate::parser::parse(std::str::from_utf8(bytes).ok()?).ok())
-                .collect()
-        };
-        self.parsed
-            .get_or_init(parse)
-            .as_deref()
-            .ok_or(LaneProfileRejection::new("lane.seed.unparsed"))
+    fn parsed(&self) -> Check<&SeedTexts<'a>> {
+        let parse = || SeedTexts::of(self.modules, self.sources);
+        self.parsed.get_or_init(parse).as_ref().ok_or(UNPARSED)
     }
 }
 
@@ -202,13 +193,15 @@ fn reach<'s>(source: &ast::Module, seed: &'s LaneSeed) -> Check<Reached<'s>> {
     if wanted.is_empty() || imported.is_empty() {
         return Ok(reached);
     }
-    let index = index(seed.parsed()?);
+    let texts = seed.parsed()?;
+    let known = texts.declarations();
+    let index = index(known.iter().copied());
     let std_records = names::std_records(seed)?;
     reached.words = Records::words(std_records.clone(), seed.sums);
     // A user call binds only to a public function of an imported seed module, or of one that such a
     // module gives on; any other call stays unresolved and refuses `lane.call.unknown` at its own
     // call site. A name that is only given on stays the one of the program that defines it.
-    let given = names::given_on(&imported, seed.modules, seed.parsed()?);
+    let given = names::given_on(&imported, seed.modules, &known);
     let direct = |f: &SeedFn| f.public && imported.contains(seed.modules[f.module]);
     let bindable = |f: &SeedFn| direct(f) || f.public && given.contains(seed.modules[f.module]);
     let bound = |n: &String| {
@@ -249,7 +242,7 @@ fn reach<'s>(source: &ast::Module, seed: &'s LaneSeed) -> Check<Reached<'s>> {
             reached.closed.insert(name.clone());
         }
         let defs = &index[name.as_str()];
-        let found = defs[0];
+        let mut found = defs[0];
         let refuse = |r: LaneProfileRejection, f: SeedFn| {
             r.located(f.span.start())
                 .in_seed(seed.modules[f.module], &name)
@@ -259,6 +252,7 @@ fn reach<'s>(source: &ast::Module, seed: &'s LaneSeed) -> Check<Reached<'s>> {
             return Err(refuse(duplicate, second));
         }
         let sig = signature(found.def, reached.seen_by(&name)).map_err(|r| refuse(r, found))?;
+        found.def = texts.body(found.module, found.span)?;
         // A seed body's call reaches the seed definition even when the user
         // image defines the same name; for a compiler without `nbowns01` the
         // body walk then refuses it as `lane.call.ambiguous`.
@@ -281,7 +275,7 @@ fn reach<'s>(source: &ast::Module, seed: &'s LaneSeed) -> Check<Reached<'s>> {
     // Every seed declaration of a called name is typed by its ABI classes; the
     // last one read sets the signature. The compiler refuses a declaration
     // that does not match its row (`nbx_bind.mind`).
-    let externs = extern_index(seed.parsed()?);
+    let externs = extern_index(known.iter().copied());
     for name in called {
         for d in externs.get(name.as_str()).into_iter().flatten() {
             let (_, sig) = admit_extern_fn(d.decl, d.callconv)
@@ -334,7 +328,8 @@ impl Reached<'_> {
         if self.tier.is_empty() {
             return Ok(());
         }
-        let parsed = seed.parsed()?;
+        let texts = seed.parsed()?;
+        let known = texts.declarations();
         for (index, module) in seed.modules.iter().enumerate() {
             let own: Functions = self
                 .tier
@@ -349,7 +344,8 @@ impl Reached<'_> {
                 let name = r.function.clone().unwrap_or_else(|| first.clone());
                 r.in_seed(module, &name)
             };
-            let records = names::seen_records(&parsed[index], seed.modules, parsed);
+            let parsed = texts.whole(index)?;
+            let records = names::seen_records(parsed, seed.modules, &known);
             let records = records.filter(|_| seed.records).cloned();
             let functions = own.keys().map(|name| {
                 let f = self.functions[name];
@@ -359,7 +355,7 @@ impl Reached<'_> {
             let items = records.chain(constants).chain(functions).collect();
             let lowering = ast::Module {
                 items,
-                spelling: parsed[index].spelling.clone(),
+                spelling: parsed.spelling.clone(),
             };
             // The source walk judged each body: a call that a literal of a record writes is one of
             // an open function.
@@ -457,6 +453,10 @@ pub fn profile_lane_admits_seeded(
 #[path = "seed_index.rs"]
 mod index;
 use index::{SeedFn, calls, extern_index, index};
+#[path = "seed_texts.rs"]
+mod texts;
+use texts::{SeedTexts, UNPARSED};
+
 #[path = "seed_names.rs"]
 mod names;
 pub(crate) use names::imported_std_modules;
