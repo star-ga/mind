@@ -21,8 +21,14 @@ pub(crate) fn warn(area: &str, code: &str, what: &str) {
     }
 }
 
-/// The text of [`warn`]. A control character of `what` is written as its escape, so it is one line.
+/// The text of [`warn`].
 fn line(area: &str, code: &str, what: &str) -> String {
+    let shown = one_line(what);
+    format!("warning[{area}]: {shown}; release {REFUSED_IN} refuses it ({code})")
+}
+
+/// `what` with each control character written as its escape, so it is one line.
+pub(crate) fn one_line(what: &str) -> String {
     let mut shown = String::with_capacity(what.len());
     for c in what.chars() {
         match c {
@@ -31,7 +37,7 @@ fn line(area: &str, code: &str, what: &str) -> String {
             _ => shown.push(c),
         }
     }
-    format!("warning[{area}]: {shown}; release {REFUSED_IN} refuses it ({code})")
+    shown
 }
 
 #[cfg(test)]
