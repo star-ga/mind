@@ -41,7 +41,11 @@ pub(super) fn signature(fd: &ast::FnDefData, records: &Records) -> Check<Signatu
         params: fd
             .params
             .iter()
-            .map(|p| names::scalar_named(&p.ty, records))
+            .map(|p| match &p.ty {
+                // It keeps its type, as a binding of a narrow number does.
+                TypeAnn::ScalarI32 => Ok(Ty::I32),
+                ty => names::scalar_named(ty, records),
+            })
             .collect::<Check<_>>()?,
         result: fd
             .ret_type

@@ -10,6 +10,7 @@ number with two rows, a use without a row and a row without a use are red. A new
 - `flag`: a bit of the flags word of a compile (`uses_argv`). None is free.
 - `pass`: a bit of `nbo_pass_mask`. This mask is no flags word: bit 3 there is the level, 8 here is the loop fill rule.
 - `literal`: child word 0 of an array literal.
+- `name`: a word of the name leaf of a function. The parser leaves words 3 to 6 empty.
 
 | space | number | owner | meaning |
 |---|---|---|---|
@@ -79,3 +80,7 @@ number with two rows, a use without a row and a row without a use are red. A new
 | literal | 1 | nb_parse_node.mind | a tuple |
 | literal | 2-3 | nb_frame_array.mind | the answer about the frame |
 | literal | 4- | nb_const_list.mind | address of the record of a constant list (`ast_list_record`) |
+| name | 3 | nb_opt_call.mind | the size of the function as a callee |
+| name | 4 | nb_opt_inline_rw.mind | its body with the calls put in place |
+| name | 5 | nb_narrow_rebind.mind, nb_opt_call_index.mind | the mark 7178 of a refused twin; else, for the first function, the index of all functions |
+| name | 6 | nb_opt_inline_rw.mind | its body behind the hoist |

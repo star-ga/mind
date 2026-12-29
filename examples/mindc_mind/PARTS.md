@@ -514,6 +514,8 @@ the name itself: when no expression between the read and the use assigns the nam
 and `nb_use_arg` in `main.mind` ask it). Every other read makes a copy, as in
 `x + { x = 2; x }`. A `let` takes the slot of its value as the home of the name when the value
 made that slot itself. `nb_use_base` keeps the copies of the indexes of a row that is read again.
+`nbrs_names_keep` asks the same for each name of a value: `nb_opt_call_rw.mind` and
+`nb_opt_call_val.mind` bind such a value to a hidden name before statements move in front of it.
 
 ## The lexer and the parser
 
@@ -562,6 +564,10 @@ line every program builds to the same bytes as before the parts existed.
   `nb_opt_call_list.mind`: the independent check, which runs the rewritten and the
   declared body, compares each load, store, division, call, branch and return in
   order, and refuses the compile (`opt.inline.order`) at a difference.
+  `nb_opt_call_kids.mind`: the table of the children of each kind of node, for that
+  check alone. The check goes into every child of a form that it does not know, so an
+  assignment in an index or in an argument of a builtin is seen; a kind with no row,
+  and a method call with arguments (its node holds only their count), is refused.
   `nb_opt_call_index.mind`: the index of the functions by name and the answers that
   one module keeps. A function with a changed body is lowered from its declared body
   first (`nb_lower_fn_routed_ctx`), so a program that is refused without the

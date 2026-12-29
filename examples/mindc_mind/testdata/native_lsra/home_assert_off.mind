@@ -1,0 +1,14 @@
+// The stop of an assert is code and the bytes of its line: the names of the loop keep their registers.
+fn work(n: i64, most: i64) -> i64 {
+    let mut s: i64 = 1;
+    let mut a: i64 = 7;
+    let mut b: i64 = 3;
+    for i in 0..n {
+        assert(a < most);
+        a = (a * 5 + i) % 1009;
+        b = (b + a) % 733;
+        s = (s + a * b) % 251;
+    }
+    s
+}
+fn main() -> i64 { work(900, 1009) }

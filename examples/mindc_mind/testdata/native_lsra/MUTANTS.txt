@@ -31,7 +31,10 @@
 # with argument 0 for each parameter, with the arms of an early return changed, and with an unread value that can stop
 # dropped: the check runs both trees and must refuse (opt.inline.order). call_unchecked: the changed arms with a check
 # that never refuses; the value row must catch it. call_types: the declared body is not lowered first, so an argument
-# of a wrong type is admitted with its call.
+# of a wrong type is admitted with its call. call_moved_operand, call_moved_name, call_moved_value: a value, a name
+# argument and a calculated argument stay behind a block that assigns their name.
+# call_closed: call_moved_operand with a check that does not go into the children of a form that it does not know (an index,
+# a call of a builtin ..); the check is silent, and the value row must catch it.
 # quiet_drop, quiet_arm, quiet_return: a callee without a result loses a statement, its `if` has the arms changed, and
 # the statements behind its `return` in the middle are lost; the check must refuse each.
 [
@@ -103,6 +106,22 @@
      "old": "    let a: i64 = __mind_load_i64(args + i * 8);\n",
      "new": "    let a: i64 = __mind_load_i64(args);\n",
      "red": ["calls_order_full", "calls_names_full", "calls_stop_full"], "stderr": "opt.inline.order", "green": ["calls_order_off", "calls_kept_full"]},
+    {"id": "call_moved_operand", "file": "nb_opt_call_rw.mind", "family": "calls",
+     "old": "    nbrs_names_keep(nbi_cx(cx, 0), e, a, n)\n",
+     "new": "    1\n",
+     "red": ["calls_moved_full", "calls_closed_full"], "stderr": "opt.inline.order", "green": ["calls_moved_off", "calls_order_full"]},
+    {"id": "call_moved_name", "file": "nb_opt_call_val.mind", "family": "calls",
+     "old": "        return nbrs_names_keep(buf, a, later, n);\n",
+     "new": "        return 1;\n",
+     "red": ["calls_moved_full"], "stderr": "opt.inline.order", "green": ["calls_moved_off", "calls_order_full"]},
+    {"id": "call_moved_value", "file": "nb_opt_call_val.mind", "family": "calls",
+     "old": "    if nbrs_names_keep(buf, a, later, n) == 0 {\n",
+     "new": "    if n < 0 {\n",
+     "red": ["calls_moved_full"], "stderr": "opt.inline.order", "green": ["calls_moved_off", "calls_order_full"]},
+    {"id": "call_closed", "with": "call_moved_operand", "file": "nb_opt_call_check.mind", "family": "calls",
+     "old": "        w = nbiv_mix(w, nbiv_val(ck, nbik_kid(e, i)));\n",
+     "new": "",
+     "red": ["calls_closed_full"], "value": "direct: exit=", "green": ["calls_closed_off", "calls_order_full"]},
     {"id": "call_arms", "file": "nb_opt_call_rw.mind", "family": "calls",
      "old": "nbl_with(nbl_with(nbl_with(s, 3, c), 4, a), 5, b);\n",
      "new": "nbl_with(nbl_with(nbl_with(s, 3, c), 4, b), 5, a);\n",

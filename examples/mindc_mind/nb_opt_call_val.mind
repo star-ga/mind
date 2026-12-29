@@ -7,6 +7,7 @@
 // binding of a value to a hidden name (nb_opt_call_body.mind).
 // PART RULE: intrinsics and other parts only.
 
+import nb_name_read;
 import nb_opt_licm_facts;
 import nb_opt_inline;
 import nb_opt_inline_sub;
@@ -257,7 +258,8 @@ pub fn nbj_args_bind(cx: i64, mp: i64, facts: i64, body: i64, params: i64, args:
     }
     let p: i64 = __mind_load_i64(params + i * 8);
     let a: i64 = __mind_load_i64(args + i * 8);
-    let to: i64 = if nbj_direct(cx, facts, p, a, body) == 1 {
+    let later: i64 = args + i * 8 + 8;
+    let to: i64 = if nbj_direct(cx, facts, p, a, body, later, n - i - 1) == 1 {
         a
     } else {
         nbj_named(cx, p, a, out)
@@ -272,8 +274,8 @@ pub fn nbj_named(cx: i64, p: i64, a: i64, out: i64) -> i64 {
 }
 // 1 iff argument a may stand for parameter p: f never assigns p, and a is a name, a
 // literal of the type of p, or a value that cannot stop or change (nbj_still) and that
-// the body reads at most one time.
-pub fn nbj_direct(cx: i64, facts: i64, p: i64, a: i64, body: i64) -> i64 {
+// the body reads at most one time. None of the n arguments at later assigns a name of a.
+pub fn nbj_direct(cx: i64, facts: i64, p: i64, a: i64, body: i64, later: i64, n: i64) -> i64 {
     let buf: i64 = nbi_cx(cx, 0);
     let nm: i64 = nbl_f(p, 3);
     if nbl_acc_has(buf, facts, 1, nbl_f(nm, 1), nbl_f(nm, 2)) == 1 {
@@ -282,7 +284,7 @@ pub fn nbj_direct(cx: i64, facts: i64, p: i64, a: i64, body: i64) -> i64 {
     let k: i64 = nbl_f(a, 0);
     let t: i64 = nbj_ty(buf, nbl_f(p, 4));
     if k == 2 {
-        return 1;
+        return nbrs_names_keep(buf, a, later, n);
     }
     if k == 1 {
         return t == 1;
@@ -293,9 +295,12 @@ pub fn nbj_direct(cx: i64, facts: i64, p: i64, a: i64, body: i64) -> i64 {
     if nbj_wide(a) * nbj_still(a) == 0 {
         return 0;
     }
+    if nbrs_names_keep(buf, a, later, n) == 0 {
+        return 0;
+    }
     nbj_reads(buf, nm, body) < 2
 }
-// How often the callee body e reads the name of leaf nm.
+// How often the callee body e reads the name of leaf nm: 2 for a kind that no arm knows.
 pub fn nbj_reads(buf: i64, nm: i64, e: i64) -> i64 {
     if e == 0 {
         return 0;
@@ -329,7 +334,13 @@ pub fn nbj_reads(buf: i64, nm: i64, e: i64) -> i64 {
     if k == 16 {
         return one + nbj_reads(buf, nm, nbl_f(e, 4)) + nbj_reads(buf, nm, nbl_f(e, 5));
     }
-    one
+    if nbj_one_kid(k) == 1 {
+        return one;
+    }
+    if k == 8 {
+        return one;
+    }
+    2
 }
 pub fn nbj_reads_in(buf: i64, nm: i64, sa: i64, n: i64, i: i64) -> i64 {
     if i >= n {
