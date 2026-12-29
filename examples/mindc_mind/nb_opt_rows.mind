@@ -248,12 +248,16 @@ pub fn nbrw_record(rx: i64) -> i64 {
     nbrw_set(rx, 12, low)
 }
 
-// The fewest rounds that are worth the test, 8 bytes or more.
+// The fewest rounds that are worth the test: from here on the row with its test takes fewer
+// instructions than the loop, also when a round is only its stores. Counted for each size.
 pub fn nbrw_least(size: i64) -> i64 {
-    if size == 1 {
+    if size == 3 {
+        return 6;
+    }
+    if size % 7 == 1 {
         return 8;
     }
-    4
+    7
 }
 
 // The leaf with the value of the counter c in front of the loop: LO, when the statement `prev`

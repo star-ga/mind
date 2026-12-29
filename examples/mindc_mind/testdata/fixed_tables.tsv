@@ -136,6 +136,14 @@ nb_opt_licm.mind	nbl_depth_cap	cap	nbl_depth_cap	1	sound	nested loops: deeper on
 nb_opt_lsra.mind	nbr_has_body	bound	4096	1	sound	bytes from a name to its body: past it the callee is not known, and the caller gets no register homes
 nb_opt_lsra.mind	nbr_region_cap	cap	nbr_region_cap	1	sound	loops and `if`s of one function: with more it gets no register homes
 nb_opt_lsra.mind	nbr_slot_cap	cap	nbr_slot_cap	1	sound	values of one function: with more it gets no register homes
+nb_opt_rows.mind	nbrw_new	block	320	1	sound	the stores of one round, 8 of 5 words: nbrw_walk gives up on a loop with more, and it stays as it is
+nb_opt_rows_check.mind	nbrz_group	block	256	1	sound	the questions in front of one row, 24: nbrz_asked says no to more, and the declared loop stays
+nb_opt_rows_emit.mind	nbrw_times_word	bound	64	1	fits	the bits of one word of 8 bytes
+nb_opt_rows_form.mind	nbrw_small	bound	65536	1	sound	the largest factor of the counter: with a larger one the loop stays as it is
+nb_opt_rows_form.mind	nbrw_sum_new	block	272	1	sound	the terms of one sum: with more the difference of two addresses is not known, and the loop stays as it is
+nb_opt_rows_make.mind	nbrw_fn_cap	cap	nbrw_fn_cap	1	sound	rows of one function: the loops behind the eighth stay as they are
+nb_opt_rows_make.mind	nbrw_go	bound	64	1	sound	nested statements: a loop that stands deeper stays as it is
+nb_opt_rows_test.mind	nbrw_ask_cap	cap	nbrw_ask_cap	1	sound	the questions of one row: with more the loop stays as it is
 nb_parse_const.mind	const_fits	bound	63	1	fits	the bits of an integer type: one of 64 bits holds every value of the compiler
 nb_stack_budget.mind	nb_arena_tok_cap	cap	nb_arena_tok_cap	1	named	tokens that the stack or the arena of the running compiler can hold: refused as a capacity limit
 nb_stack_budget.mind	nb_stack_tok_cap	cap	nb_stack_tok_cap	1	named	tokens that the stack or the arena of the running compiler can hold: refused as a capacity limit
@@ -169,11 +177,3 @@ nb_opt_hoist_loops.mind	nbh_tree	bound	64	1	sound	nested loops: deeper ones are 
 nb_opt_home.mind	nbh_new	block	264	1	fits	the 33 words of the cell of the register homes
 nb_opt_home_code.mind	nbhd_i8	bound	128	1	code	the sign of a byte
 nb_opt_home_image2.mind	nbh_start	bound	32768	1	sound	bytes of the text of one function: with more it gets no register homes
-nb_opt_rows.mind	nbrw_new	block	320	1	sound	the stores of one round, 8 of 5 words: nbrw_walk gives up on a loop with more, and it stays as it is
-nb_opt_rows_check.mind	nbrz_group	block	256	1	sound	the questions in front of one row, 24: nbrz_asked says no to more, and the declared loop stays
-nb_opt_rows_emit.mind	nbrw_times_word	bound	64	1	fits	the bits of one word of 8 bytes
-nb_opt_rows_form.mind	nbrw_small	bound	65536	1	sound	the largest factor of the counter: with a larger one the loop stays as it is
-nb_opt_rows_form.mind	nbrw_sum_new	block	272	1	sound	the terms of one sum: with more the difference of two addresses is not known, and the loop stays as it is
-nb_opt_rows_make.mind	nbrw_fn_cap	cap	nbrw_fn_cap	1	sound	rows of one function: the loops behind the eighth stay as they are
-nb_opt_rows_make.mind	nbrw_go	bound	64	1	sound	nested statements: a loop that stands deeper stays as it is
-nb_opt_rows_test.mind	nbrw_ask_cap	cap	nbrw_ask_cap	1	sound	the questions of one row: with more the loop stays as it is

@@ -63,6 +63,9 @@ COMPILER_COMPONENTS: tuple[str, ...] = tuple("examples/mindc_mind/" + name for n
     "nb_loop_fill_find.mind", "nb_loop_apart.mind", "nb_loop_fill_ranges.mind", "nb_loop_fill_proof.mind", "nb_loop_fill_pure.mind", "nb_loop_fill_check.mind", "nb_loop_fill_weight.mind", "nb_loop_fill_tree.mind",
     "nb_loop_fill_twin.mind", "nb_loop_fill_reread.mind", "nb_loop_fill.mind", "nb_loop_keep_find.mind", "nb_loop_keep_value.mind", "nb_loop_keep_tree.mind", "nb_loop_keep_scope.mind", "nb_loop_keep_types.mind",
     "nb_loop_keep_proof.mind", "nb_loop_keep_check.mind", "nb_loop_keep_verdict.mind", "nb_loop_keep.mind"))
+# The row rule (nb_opt_rows.mind): its parts, for a driver row that names them in `parts`.
+ROW_RULE_PARTS: tuple[str, ...] = tuple("examples/mindc_mind/nb_opt_rows%s.mind" % name for name in (
+    "_env", "_form", "_walk", "_seek", "_test", "_cond", "", "_run", "_trial", "_check", "_verdict", "_make", "_emit"))
 FROZEN_SEED = "examples/mindc_mind/testdata/selfhost_loop/stage1.elf"
 LAYOUT_MAGIC = int.from_bytes(b"MINDLAY\x01", "little")
 # Input magics of the stage driver (nb_lane_keys.mind): the 8 bytes before the v1 or v2 header. The host
@@ -745,11 +748,13 @@ def direct_compile_cli(program: str, compiler: str | None, out: str | None) -> i
 
 
 def driver_compile(driver: str, compiler: pathlib.Path, out: pathlib.Path,
-                   repo: pathlib.Path = _REPO) -> subprocess.CompletedProcess:
+                   repo: pathlib.Path = _REPO, parts: tuple[str, ...] = ()) -> subprocess.CompletedProcess:
     """The minted unit (std + main.mind + COMPILER_COMPONENTS) with the repo-relative `driver`
-    in place of selfhost_driver.mind, on `compiler`: a check driver calls compiler fns directly."""
+    in place of selfhost_driver.mind, on `compiler`: a check driver calls compiler fns directly.
+    `parts` = part files that COMPILER_COMPONENTS does not hold yet."""
+    more = tuple(p for p in parts if p not in COMPILER_COMPONENTS)
     image = struct.pack("<qqqq", LAYOUT_MAGIC, *BOUNDED_LAYOUT) + capture_bundle(
-        repo, COMPILER_COMPONENTS, driver=driver).stdin_image
+        repo, COMPILER_COMPONENTS + more, driver=driver).stdin_image
     return _keep_elf(start_child([str(compiler)], self_mode_image(image, compiler),
                                  capture_output=True, timeout=1800), out)
 
