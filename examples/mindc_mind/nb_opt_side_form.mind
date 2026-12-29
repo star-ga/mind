@@ -10,7 +10,9 @@
 
 import nb_ast;
 import nb_lastdef;
+import nb_loop_field;
 import nb_loop_fill_node;
+import nb_struct_reg;
 import nb_opt_licm_facts;
 import nb_opt_side_node;
 import nb_opt_side_node2;
@@ -157,6 +159,45 @@ pub fn nbsd_both(a: i64, b: i64) -> i64 {
     0
 }
 
+// A field `p.f` of a parameter p that holds a record: [class of the field, bytes of the record], or 0. Word 28 of cx
+// is the table of the records, 0 = none. A record with a field that is a fixed array has no known size here.
+pub fn nbsd_field(cx: i64, e: i64) -> i64 {
+    let buf: i64 = nbsd_g(cx, 0);
+    let srt: i64 = nbsd_g(cx, 28);
+    let p: i64 = nbsd_inner(nbl_f(e, 3));
+    if srt == 0 {
+        return 0;
+    }
+    if nbsd_is(p, ast_ident()) == 0 {
+        return 0;
+    }
+    let fnode: i64 = nbsd_g(cx, 1);
+    let ty: i64 = nlt_param_type(buf, nbl_f(fnode, 4), nbl_f(fnode, 6) / 2, p, 0);
+    if ty == 0 {
+        return 0;
+    }
+    let k: i64 = srt_find_by_name(srt, buf, nbl_f(ty, 1), nbl_f(ty, 2), 0);
+    if k < 0 {
+        return 0;
+    }
+    let j: i64 = srt_field_index(srt, k, buf, nbl_f(e, 4), nbl_f(e, 5), 0);
+    if j < 0 {
+        return 0;
+    }
+    let n: i64 = srt_field_count(srt, k);
+    let mut i: i64 = 0;
+    while i < n {
+        if srt_field_array_kind(srt, k, i) != 0 {
+            return 0;
+        }
+        i = i + 1;
+    }
+    let r: i64 = __mind_alloc(16);
+    __mind_store_i64(r, nbsd_type_text(buf, nbl_ident(srt_field_type_lo(srt, k, j), srt_field_type_hi(srt, k, j))));
+    __mind_store_i64(r + 8, n * 8);
+    r
+}
+
 pub fn nbsd_ty_of(cx: i64, e: i64, d: i64) -> i64 {
     if e == 0 {
         return 0;
@@ -176,6 +217,14 @@ pub fn nbsd_ty_of(cx: i64, e: i64, d: i64) -> i64 {
     }
     if k == ast_ident() {
         return nbsd_ty_name(cx, e, d);
+    }
+    if k == ast_field() {
+        let r: i64 = nbsd_field(cx, e);
+        return if r == 0 {
+            0
+        } else {
+            __mind_load_i64(r)
+        };
     }
     if k == ast_paren() {
         return nbsd_ty_of(cx, nbl_f(e, 3), d);

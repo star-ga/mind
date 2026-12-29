@@ -58,6 +58,14 @@ pub fn nbch_walk(g: i64, e: i64, deep: i64, d: i64) -> i64 {
             };
         }
     }
+    if k == ast_field() {
+        // The load of a field: the region is the whole record.
+        let r: i64 = nbsd_field(nbl_f(g, 0), e);
+        if r == 0 {
+            return nbcn_no(g, nbsd_why_base());
+        }
+        return nbcn_region(g, nbsd_inner(nbl_f(e, 3)), nbsd_lit(0), nbsd_lit(nbl_f(r, 1)), 0);
+    }
     if k == ast_call() {
         return nbch_call(g, e, deep, d);
     }

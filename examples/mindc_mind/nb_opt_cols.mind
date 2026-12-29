@@ -154,6 +154,7 @@ pub fn nbcg_try(st: i64, sa: i64, i: i64) -> i64 {
         return s;
     }
     let cx: i64 = nbsd_new(nbl_f(st, 0), nbl_f(st, 1), nbl_f(st, 2), nbl_f(st, 3));
+    let _r: i64 = nbsd_s(cx, 28, nbl_f(st, 8));
     let g: i64 = nbcn_new(cx, nbl_f(st, 4), nbl_f(st, 5), nbl_f(st, 6));
     if nbcg_pair(g, sa, i) != 0 {
         return s;
@@ -277,7 +278,8 @@ pub fn nbcg_fn_node(buf: i64, node: i64, flags: i64, ordered: i64, n_fns: i64, s
     if nbrt_marked(buf, nbo_user_lo(flags), nbl_f(node, 1)) == 1 {
         return node;
     }
-    let st: i64 = __mind_alloc(64);
+    let st: i64 = __mind_alloc(72);
+    __mind_store_i64(st + 64, srt);
     __mind_store_i64(st, buf);
     __mind_store_i64(st + 8, node);
     __mind_store_i64(st + 16, ordered);
