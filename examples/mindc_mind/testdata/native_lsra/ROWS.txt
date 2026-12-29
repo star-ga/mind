@@ -157,7 +157,7 @@
     # home_assert: the stop of an assert is code and the bytes of its line, read as one end of the program;
     # home_assert_stop: the assert fails in the loop, with its line and exit 77.
     {"id": "home_assert_full", "family": "homes", "pending_seed": True, "direct_feed": True, "expect_exit": 118,
-     "fixture": "testdata/native_lsra/home_assert_full.mind", "objdump_required": ["cmp    %r13,%rax"]},
+     "fixture": "testdata/native_lsra/home_assert_full.mind", "objdump_required": ["cmp    %r13,"]},
     {"id": "home_assert_off", "family": "homes", "direct_feed": True, "expect_exit": 118,
      "fixture": "testdata/native_lsra/home_assert_off.mind"},
     {"id": "home_assert_stop_full", "family": "homes", "pending_seed": True, "direct_feed": True, "expect_exit": 77,

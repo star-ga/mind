@@ -15,7 +15,7 @@
 // Each use has the same node: an array literal whose word 3 is the address of its record
 //   [0] 1 = i64, 2 = f64, 3 = String   [8] the address of the N words of the elements
 //   [16] the literal buffer of the image that holds them, or 0   [24] their address in it
-// (word 3 of a written literal is 0, of a tuple 1).
+// (word 3 of a written literal is 0, of a tuple 1, and 2 or 3 when nb_frame_array.mind marked it).
 
 import std.vec;
 import nb_ast;

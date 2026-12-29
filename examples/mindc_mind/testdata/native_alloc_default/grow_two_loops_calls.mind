@@ -1,0 +1,25 @@
+// The two loops of grow_two_loops in two functions, and the growth in a third one: the depth counts through calls. Exit status 33.
+fn wider(p: i64, cap: i64) -> i64 {
+    return __mind_realloc(p, cap);
+}
+
+fn build(i: i64) -> i64 {
+    let mut cap: i64 = 16;
+    let mut p: i64 = __mind_alloc(cap);
+    __mind_store_i64(p, i);
+    while cap < 691200 {
+        cap = cap * 2;
+        p = wider(p, cap);
+    }
+    return __mind_load_i64(p);
+}
+
+fn main() -> i64 {
+    let mut i: i64 = 0;
+    let mut acc: i64 = 0;
+    while i < 600 {
+        acc = acc + build(i) - i;
+        i = i + 1;
+    }
+    return acc + 33;
+}

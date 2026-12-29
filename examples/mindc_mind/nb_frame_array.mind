@@ -23,6 +23,7 @@
 // PART RULE: intrinsics and other parts only.
 
 import nb_ast;
+import nb_const_list;
 import nb_lastdef;
 import nb_paren;
 import nb_walk;
@@ -99,6 +100,7 @@ pub fn nbfa_node(w: i64, node: i64) -> i64 {
     nbfa_below(w, node, nw_row(k))
 }
 
+// A constant list has the address of its record in this word (ncl_is): it is no mark.
 pub fn nbfa_unmark(lit: i64) -> i64 {
     if (ast_child0(lit) - nbfa_in()) * (ast_child0(lit) - nbfa_out()) == 0 {
         __mind_store_i64(lit + 24, 0)
@@ -168,6 +170,8 @@ pub fn nbfa_use(w: i64, node: i64, k: i64) -> i64 {
 }
 
 // The array of a read, a store or a method call, else 0.
+// deferred: `&a[0]` is refused today. When the language takes the address of an element, this line would let the
+// array stay in the frame: ask then for the node above the read too.
 pub fn nbfa_base(node: i64, k: i64) -> i64 {
     if (k - ast_index()) * (k - ast_index_assign()) * (k - ast_method()) == 0 {
         return ast_child0(node);
@@ -245,6 +249,9 @@ pub fn nbfa_literal(s: i64) -> i64 {
         return 0;
     }
     if (ast_child0(lit) - 1) * (ast_child0(lit) - nbfa_out()) == 0 {
+        return 0;
+    }
+    if ncl_is(lit) == 1 {
         return 0;
     }
     if ast_aux(lit) > nbfa_most() {

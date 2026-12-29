@@ -1,0 +1,59 @@
+// The payloads of an `Option` and a `Result`: an i64, a bool, a text and a record; as a parameter, a result, a `let`,
+// a field and an assignment, with `unwrap_or`.
+struct P {
+    x: i64,
+    y: f64,
+}
+fn root(n: i64) -> Option<f64> {
+    return None;
+}
+fn yes(n: i64) -> Option<bool> {
+    if n > 3 {
+        return Some(true);
+    }
+    if n > 1 {
+        return Some(false);
+    }
+    return None;
+}
+fn name(n: i64) -> Result<String, i64> {
+    if n == 1 {
+        return Ok("one");
+    }
+    return Err(n);
+}
+fn point(n: i64) -> Result<P, String> {
+    if n > 0 {
+        return Ok(P { x: n, y: 1.5 });
+    }
+    return Err("no");
+}
+fn main() -> i64 {
+    let z: f64 = root(9).unwrap_or(1.0) + root(1).unwrap_or(0.25);
+    print((z * 100.0) as i64);
+    if yes(5).unwrap_or(false) {
+        print(1);
+    }
+    if yes(2).unwrap_or(true) {
+        print(2);
+    }
+    if yes(0).unwrap_or(true) {
+        print(3);
+    }
+    if !yes(2).unwrap_or(true) {
+        print(4);
+    }
+    if !yes(0).unwrap_or(false) {
+        print(5);
+    }
+    let s: String = name(1).unwrap_or("other");
+    print(s.len);
+    let t: String = name(2).unwrap_or("other");
+    print(t.len);
+    let d: P = P { x: 100, y: 0.5 };
+    let p: P = point(7).unwrap_or(d);
+    print(p.x);
+    let q: P = point(0).unwrap_or(d);
+    print(q.x + (q.y * 10.0) as i64);
+    return 0;
+}

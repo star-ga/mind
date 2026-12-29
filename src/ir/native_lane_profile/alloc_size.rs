@@ -66,6 +66,7 @@ pub(super) fn proven(size: &Node, env: &BTreeMap<String, Ty>) -> bool {
 /// A binding of `name` hides any fact about an outer binding of that name.
 pub(super) fn forget(name: &str, env: &mut BTreeMap<String, Ty>) {
     env.remove(&key(name));
+    env.remove(&super::admit_records::truth_key(name));
 }
 
 /// The name a test `cond` proves non-positive when true.

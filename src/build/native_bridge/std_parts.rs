@@ -14,35 +14,51 @@ use std::path::PathBuf;
 
 use super::seed::sha256_hex;
 use crate::ast::Node;
+use crate::build::native_scope::NativeSourceSet;
 use crate::ir::native_lane_profile::imported_std_modules;
-use crate::project::stdlib::{STDLIB_MIND_SOURCES, std_source};
+use crate::project::stdlib::{STDLIB_MIND_SOURCES, own_std_name, std_source};
 use crate::project::toolchain_pin::MLIR_OR;
 
-/// One module of this build: its name behind `std.`, and the text that the compiler gets.
+/// One module of this build: its name behind `std.`, its text, and whether the text is a file of the
+/// project, which stands in the program already.
 pub(super) struct StdPart {
     pub(super) module: &'static str,
     pub(super) source: Vec<u8>,
+    pub(super) own: bool,
 }
 
-/// The modules that `programs` import, and those that these import, without the ones of `seed`.
-/// The text is the file in `MINDC_STD_DIR` when that is set, as for the seed, else the one that the
+/// The modules that the sources of `set` import, and those that these import. One that the project
+/// supplies itself (`src/std/<m>.mind`) is that file, as in the MLIR build, and no shipped text stands
+/// beside it. Each other one of `seed` is left out. The text is the file in `MINDC_STD_DIR` when that is set, as for the seed, else the one that the
 /// MLIR build takes. A program that does not parse gives nothing here: admission refuses it.
-pub(super) fn of(programs: &[&[u8]], seed: &[&str]) -> Result<Vec<StdPart>, String> {
+pub(super) fn of(set: &NativeSourceSet, seed: &[&str]) -> Result<Vec<StdPart>, String> {
+    let project = match set {
+        NativeSourceSet::Project { sources } => &sources[..],
+        NativeSourceSet::SingleFile { .. } => &[],
+    };
     let dir = std::env::var_os("MINDC_STD_DIR").map(PathBuf::from);
     let mut wanted = Vec::new();
-    for text in programs {
+    for text in set.ordered() {
         let parsed = std::str::from_utf8(text).map(crate::parser::parse);
         if let Ok(Ok(ast)) = &parsed {
             wanted.extend(imported_std_modules(ast).into_iter().map(str::to_string));
         }
     }
-    let mut found: BTreeMap<&'static str, Vec<u8>> = BTreeMap::new();
+    let mut found: BTreeMap<&'static str, (Vec<u8>, bool)> = BTreeMap::new();
     while let Some(name) = wanted.pop() {
         let shipped = STDLIB_MIND_SOURCES.iter();
         let mut shipped = shipped.filter_map(|(path, _)| path.strip_prefix("std."));
         let Some(module) = shipped.find(|m| *m == name) else {
             continue;
         };
+        let path = format!("std.{module}");
+        let own = project
+            .iter()
+            .find(|s| own_std_name(&s.module_path) == path);
+        if let Some(own) = own {
+            found.insert(module, (own.source.clone(), true));
+            continue;
+        }
         if seed.contains(&module) || found.contains_key(module) {
             continue;
         }
@@ -54,33 +70,37 @@ pub(super) fn of(programs: &[&[u8]], seed: &[&str]) -> Result<Vec<StdPart>, Stri
                     format!("cannot read std module '{file}': {e} (MINDC_STD_DIR is set)")
                 })?
             }
-            None => std_source(&format!("std.{module}"))
-                .unwrap_or_default()
-                .to_string(),
+            None => std_source(&path).unwrap_or_default().to_string(),
         };
         let file = format!("std/{module}.mind");
         match crate::parser::parse_with_diagnostics_in_file(&text, Some(&file)) {
             Ok(ast) => wanted.extend(imported_std_modules(&ast).into_iter().map(str::to_string)),
             Err(errors) => super::refuse_parse(&errors, &text),
         }
-        found.insert(module, text.into_bytes());
+        found.insert(module, (text.into_bytes(), false));
     }
     let parts = found.into_iter();
     Ok(parts
-        .map(|(module, source)| StdPart { module, source })
+        .map(|(module, (source, own))| StdPart {
+            module,
+            source,
+            own,
+        })
         .collect())
 }
 
 /// The refusal of a name that two std texts of this build declare, or a text and the compiler: the
 /// compiler has one table of names for std, and the last definition would win without a word. Two
-/// `extern "C"` declarations of a name are one C function. `seed` texts are pinned, so only a name
-/// of a text behind them counts.
+/// `extern "C"` declarations of a name are one C function. The first `seed` texts are pinned, so only
+/// a name of a text behind them counts, or of one of `others`, which is not the shipped text.
 pub(super) fn shared_name(
     modules: &[&str],
     sources: &[Vec<u8>],
     seed: usize,
+    others: &[usize],
 ) -> Result<(), String> {
-    if modules.len() == seed {
+    let free = |at: usize| at >= seed || others.contains(&at);
+    if modules.len() == seed && others.is_empty() {
         return Ok(());
     }
     let mut names: BTreeMap<String, (usize, bool)> = BTreeMap::new();
@@ -99,11 +119,13 @@ pub(super) fn shared_name(
                     modules[at], modules[at]
                 ))
             };
-            if at >= seed && !foreign && crate::number_fns::reserved(&name) {
+            if free(at) && !foreign && crate::number_fns::reserved(&name) {
                 return refuse("the compiler");
             }
             match names.get(&name) {
-                Some(&(other, c)) if at >= seed && other != at && !(c && foreign) => {
+                Some(&(other, c))
+                    if (free(at) || free(other)) && other != at && !(c && foreign) =>
+                {
                     return refuse(&format!("`std.{}`", modules[other]));
                 }
                 Some(_) => {}

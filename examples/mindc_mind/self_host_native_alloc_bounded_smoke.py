@@ -490,6 +490,8 @@ GENERATED_ROWS = (
     "bump_overshoot", "bump_exact_fill", "ref_store_free",
 ) + tuple(RET0_ROWS) + tuple(OPTIN_ROWS) + LITERAL_USER_ROWS
 RECLAIM_MAXRSS_KIB = 65536
+# KiB that the program itself keeps: the grow rows drop the last block of 1 MiB of each of 600 rounds without a free
+LIVE_KIB = {"dyn_free_loop": 3 * 65536, "grow_two_loops": 600 * 1024, "grow_two_loops_calls": 600 * 1024}
 # row -> (std module, driver composed after it, bound of the image's VmHWM in KiB; x25519_chain measured 2080 to 2088)
 STD_UNIT_ROWS = {"x25519_chain": ("std/x25519.mind", "tests/native_alloc_std_drivers/x25519_chain_driver.mind", 4096)}
 
@@ -555,7 +557,7 @@ def default_rows(comp: pathlib.Path, base: pathlib.Path | None, td: pathlib.Path
         if cls == "RECLAIM":
             # a child starts with the harness's own resident size; 1 MB blocks that stay live touch whole huge pages
             if want_rc not in (70, 44):
-                ok = ok and r[5] < resource.getrusage(resource.RUSAGE_SELF).ru_maxrss + RECLAIM_MAXRSS_KIB * (4 if name == "dyn_free_loop" else 1)
+                ok = ok and r[5] < resource.getrusage(resource.RUSAGE_SELF).ru_maxrss + RECLAIM_MAXRSS_KIB + LIVE_KIB.get(name, 0)
             if name in STD_UNIT_ROWS:  # the image's own peak, sampled; 0 = the sampler never read it
                 ok = ok and 0 < r[6] < STD_UNIT_ROWS[name][2]
             for _ in range(2 if want_rc in (70, 44) else 1):  # a row that ends at the cap repeats its result in 3 of 3 runs

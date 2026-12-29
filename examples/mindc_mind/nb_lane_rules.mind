@@ -26,7 +26,8 @@
 // A rule family is one function in its own part that takes what it needs from these
 // and returns 0 or a reason word built with nb_lane_pack; this function calls the
 // families in a fixed order and returns the first non-zero word. Wired: the string
-// walk (nb_lane_str2.mind). The extern keys are not a walk: nb_lane_extern_check takes
+// walk (nb_lane_str2.mind). Behind it the literals that need a record of their own are marked
+// (nb_text_own.mind), and `vec_push` gives back its record (nb_push_same.mind). The extern keys are not a walk: nb_lane_extern_check takes
 // the facts of one declaration and is called from nbx_check_row in main.mind. The
 // MINDHOOK test input (the test word) is returned first. Two rules read the tokens
 // (nblt_token_word below): the route asks them before it parses, in every mode.
@@ -44,6 +45,8 @@ import nb_parse_words;
 import nb_parse_payload;
 import nb_parse_type_end;
 import nb_lane_str2;
+import nb_text_own;
+import nb_push_same;
 
 pub fn nb_lane_rules_run(cell: i64, src_addr: i64, user_lo: i64, src_len: i64, items_addr: i64, items_len: i64, all_fns: i64, nb_all: i64, fns: i64, n_fns: i64, ctx: i64) -> i64 {
     if cell == 0 {
@@ -56,7 +59,12 @@ pub fn nb_lane_rules_run(cell: i64, src_addr: i64, user_lo: i64, src_len: i64, i
     if test_word != 0 {
         return test_word;
     }
-    nb_lane_str_walk(src_addr, src_len, items_addr, items_len, user_lo, fns, n_fns)
+    let word: i64 = nb_lane_str_walk(src_addr, src_len, items_addr, items_len, user_lo, fns, n_fns);
+    if word != 0 {
+        return word;
+    }
+    let _own: i64 = nbto_run(src_addr, fns, n_fns);
+    nbps_run(src_addr, fns, n_fns, user_lo)
 }
 
 // The reason word of the first token that is refused in every place, or 0.

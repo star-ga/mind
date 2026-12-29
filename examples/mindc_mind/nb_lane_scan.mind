@@ -7,10 +7,10 @@
 // and the key of a field name. The AST has no node for these texts (the result
 // type of a fn and the const items are not kept), so they are read from the
 // source bytes. Parts 1 and 2 of the rule are nb_lane_str.mind and
-// nb_lane_str2.mind. main.mind fns read: none. Calls nb_ast and nb_emit_core
-// (load_byte).
+// nb_lane_str2.mind. main.mind fns read: none. Calls nb_ast and nb_emit_core.
 
 import nb_ast;
+import nb_const_use;
 import nb_emit_core;
 import nb_lane_keys;
 
@@ -190,7 +190,7 @@ pub fn nbls_ret_scalar(src: i64, f: i64) -> i64 {
     nbls_scalar_name(src, p, e)
 }
 
-// The site of an item leaf that is `const NAME: String ...`, else -1.
+// The site of an item leaf that is `const NAME: String ...` with no literal alone for its value, else -1.
 pub fn nbls_const_pos(src: i64, it: i64) -> i64 {
     let lo: i64 = ast_span_lo(it);
     let limit: i64 = ast_span_hi(it);
@@ -212,7 +212,7 @@ pub fn nbls_const_pos(src: i64, it: i64) -> i64 {
     if nbls_word(src, p, 281474976710655, 113723913172051) == 0 {
         return 0 - 1;
     }
-    if nbls_idchar_at(src, p + 6, limit) == 1 {
+    if nbls_idchar_at(src, p + 6, limit) + ncu_text_alone(src, p + 6, limit) > 0 {
         return 0 - 1;
     }
     lo

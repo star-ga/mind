@@ -1,0 +1,161 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The blocks of a frame (nb_frame_array_block.mind) when its slots are shared (nb_opt_slots.mind). The code makes
+// the address of a block in two instructions (nbfb_open), and reaches its words by that address, or as slots:
+//   mov rax,rbp = 48 89 E8 ; sub rax,8k = 48 2D <imm32>      slot k is the last one of the block, and word 0
+// How many slots a block has does not stand in the code. The chain of the lowering says it (nbfb_note):
+// [first slot, slots, the one before]. A lowering that was given up can leave a block in the chain that is not in
+// the code, so only a block whose address the code makes counts. When an address has no block, or when two blocks
+// of the code would share a slot, the function keeps its slots.
+// PART RULE: intrinsics and other parts only.
+
+import nb_opt_pack_read;
+import nb_opt_slots;
+
+// The use of such an address in the table of nb_opt_slots.mind.
+pub fn nbsb_act() -> i64 {
+    5
+}
+
+// 1 when the two instructions stand at p: 48 89 E8 48 2D.
+pub fn nbsb_opens(p: i64) -> i64 {
+    nbpr_is(__mind_load_i64(p) & 1099511627775, 194496727368)
+}
+
+// The word of the two instructions, 9 bytes, with their constant at 5. 0 for an address that is no slot.
+pub fn nbsb_entry(p: i64, slots: i64) -> i64 {
+    let v: i64 = nbpr_i32(p + 5);
+    if v < 8 {
+        return 0;
+    }
+    if v % 8 != 0 {
+        return 0;
+    }
+    if v / 8 > slots {
+        return 0;
+    }
+    nbsl_far() * 9 + nbsb_act() + 8 * 5 + 512 * (v / 8)
+}
+
+// What an offset of the instruction e is multiplied with: an address is rbp minus a positive number.
+pub fn nbsb_sign(e: i64) -> i64 {
+    if nbsl_use(e) == nbsb_act() {
+        return 1;
+    }
+    0 - 1
+}
+
+// The block of the chain whose last slot is `last`, or 0. Two of them with other sizes: 0.
+pub fn nbsb_of(blocks: i64, last: i64) -> i64 {
+    let mut b: i64 = blocks;
+    let mut found: i64 = 0;
+    while b != 0 {
+        if __mind_load_i64(b) + __mind_load_i64(b + 8) - 1 == last {
+            if found != 0 {
+                if __mind_load_i64(b + 8) != __mind_load_i64(found + 8) {
+                    return 0;
+                }
+            }
+            found = b;
+        }
+        b = __mind_load_i64(b + 16);
+    }
+    found
+}
+
+// 1 when each address in the code is the one of a block of the chain, and no two blocks share a slot.
+pub fn nbsb_known(from: i64, n: i64, map: i64, blocks: i64, slots: i64) -> i64 {
+    let mut at: i64 = from;
+    let mut ok: i64 = 1;
+    let seen: i64 = __mind_alloc(slots * 8);
+    let _z: i64 = nbsl_zero(seen, slots);
+    while at < n {
+        let e: i64 = __mind_load_i64(map + at * 8);
+        if nbsl_use(e) == nbsb_act() {
+            ok = ok * nbsb_claim(seen, nbsb_of(blocks, nbsl_slot(e)), slots);
+        }
+        at = at + nbsl_len(e);
+    }
+    ok
+}
+
+// Put the number of the block b on each of its slots. 0 when b is no block, or a slot has another number.
+pub fn nbsb_claim(seen: i64, b: i64, slots: i64) -> i64 {
+    if b == 0 {
+        return 0;
+    }
+    let first: i64 = __mind_load_i64(b);
+    let end: i64 = first + __mind_load_i64(b + 8);
+    if first < 0 {
+        return 0;
+    }
+    if end > slots {
+        return 0;
+    }
+    let mut s: i64 = first;
+    while s < end {
+        let old: i64 = __mind_load_i64(seen + s * 8);
+        if old * (old - end) != 0 {
+            return 0;
+        }
+        __mind_store_i64(seen + s * 8, end);
+        s = s + 1;
+    }
+    1
+}
+
+// The slots of the blocks in the code get the trace -2, so no pass over the single slots takes them.
+pub fn nbsb_mark(from: i64, n: i64, map: i64, t: i64, slots: i64, blocks: i64) -> i64 {
+    let mut at: i64 = from;
+    while at < n {
+        let e: i64 = __mind_load_i64(map + at * 8);
+        if nbsl_use(e) == nbsb_act() {
+            let _m: i64 = nbsb_mark_one(t, slots, nbsb_of(blocks, nbsl_slot(e)));
+        }
+        at = at + nbsl_len(e);
+    }
+    0
+}
+
+pub fn nbsb_mark_one(t: i64, slots: i64, b: i64) -> i64 {
+    let end: i64 = __mind_load_i64(b) + __mind_load_i64(b + 8);
+    let mut s: i64 = __mind_load_i64(b);
+    while s < end {
+        __mind_store_i64(nbsl_at(t, slots, nbsl_trace(), s), 0 - 2);
+        s = s + 1;
+    }
+    0
+}
+
+// The new places of the blocks, behind the `units` single slots: each block in its old order. Returns the count
+// of all slots.
+pub fn nbsb_lay(from: i64, n: i64, map: i64, t: i64, slots: i64, blocks: i64, units: i64) -> i64 {
+    let mut at: i64 = from;
+    let mut all: i64 = units;
+    while at < n {
+        let e: i64 = __mind_load_i64(map + at * 8);
+        if nbsl_use(e) == nbsb_act() {
+            all = nbsb_lay_one(t, slots, nbsb_of(blocks, nbsl_slot(e)), all);
+        }
+        at = at + nbsl_len(e);
+    }
+    all
+}
+
+// The block b behind `all` slots. The address of one block can stand in the code two times.
+pub fn nbsb_lay_one(t: i64, slots: i64, b: i64, all: i64) -> i64 {
+    let first: i64 = __mind_load_i64(b);
+    if __mind_load_i64(nbsl_at(t, slots, nbsl_unit(), first)) != 0 {
+        return all;
+    }
+    let size: i64 = __mind_load_i64(b + 8);
+    let mut j: i64 = 0;
+    while j < size {
+        __mind_store_i64(nbsl_at(t, slots, nbsl_unit(), first + j), all + j + 1);
+        __mind_store_i64(nbsl_at(t, slots, nbsl_place(), all + j), all + j + 1);
+        j = j + 1;
+    }
+    all + size
+}

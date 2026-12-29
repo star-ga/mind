@@ -39,7 +39,14 @@ pub fn slc_row(bad: i64, k: i64, code: String, frame: i64, want: String, small: 
     if bad != 0 {
         return bad;
     }
-    if nbsl_share(code, 0, frame) != small {
+    slc_blocks_row(bad, k, code, frame, want, small, 0)
+}
+// The same with the chain `blocks` of the frame blocks (nbfb_note).
+pub fn slc_blocks_row(bad: i64, k: i64, code: String, frame: i64, want: String, small: i64, blocks: i64) -> i64 {
+    if bad != 0 {
+        return bad;
+    }
+    if nbsl_share(code, 0, frame, blocks) != small {
         return k;
     }
     if string_len(code) != string_len(want) {
@@ -117,7 +124,7 @@ pub fn slc_many(bad: i64) -> i64 {
     }
     let c1: String = slc_gets(slc_puts(slc_open(144), 1), 1);
     let code: String = slc_exit(slc_get(slc_get(slc_get(c1, 18), 18), 18));
-    if nbsl_share(code, 0, 144) != 144 {
+    if nbsl_share(code, 0, 144, 0) != 144 {
         return 10;
     }
     // the last `put` stands at 7 + 17 * 7, its offset 3 bytes behind
@@ -175,6 +182,75 @@ pub fn slc_plain(a: i64, b: i64, w: i64, n: i64) -> String {
     slc_exit(slc_get(slc_put(nb_le(c1, w, n), b), b))
 }
 
+// The stop of an `assert` between two values stops nothing. Its line, 7 bytes, looks like a use of slot 9, which
+// the function does not have.
+pub fn slc_stop(c: String) -> String {
+    let c1: String = nb_le(nb_le(nb_le(nb_le(nb_push(nb_le(nb_le(c, 3509576, 3), 31, 4), 186), 7, 4), 191, 1), 2, 4), 184, 1);
+    let c2: String = nb_le(nb_push(nb_le(nb_push(nb_le(nb_le(c1, 1, 4), 1295, 2), 191), 77, 4), 184), 231, 4);
+    slc_get(nb_le(nb_le(c2, 1295, 2), 2831, 2), 9)
+}
+pub fn slc_over(frame: i64, a: i64, b: i64) -> String {
+    let c1: String = slc_je(slc_get(slc_put(slc_open(frame), a), a), 45);
+    slc_exit(slc_get(slc_put(slc_stop(c1), b), b))
+}
+pub fn slc_stops(bad: i64) -> i64 {
+    slc_row(bad, 40, slc_over(64, 3, 5), 64, slc_over(16, 1, 1), 16)
+}
+
+// A slot times a constant is a read: imul rax,[slot],24 = 48 6B 85 id ib ; imul rax,[slot],300 = 48 69 85 id id
+pub fn slc_times(c: String, k: i64) -> String {
+    let c1: String = nb_push(nb_i32le_signed(nb_le(c, 8743752, 3), 0 - 8 * k), 24);
+    nb_le(nb_i32le_signed(nb_le(c1, 8743240, 3), 0 - 8 * k), 300, 4)
+}
+pub fn slc_timed(frame: i64, a: i64, b: i64) -> String {
+    let c1: String = slc_times(slc_put(slc_open(frame), a), a);
+    slc_exit(slc_times(slc_put(c1, b), b))
+}
+pub fn slc_products(bad: i64) -> i64 {
+    let b1: i64 = slc_row(bad, 41, slc_timed(64, 3, 5), 64, slc_timed(16, 1, 1), 16);
+    // 32 bits of a slot are a part of it: imul eax,[rbp-24],24 = 6B 85 id ib
+    slc_kept(b1, 42, 7036874416227691, 7)
+}
+
+// A block of `size` slots whose first one is number `first`, in front of `before`.
+pub fn slc_block(first: i64, size: i64, before: i64) -> i64 {
+    let cell: i64 = nbwm_cell();
+    __mind_store_i64(cell + 192, before);
+    let _n: i64 = nbfb_note(cell, first, size);
+    __mind_load_i64(cell + 192)
+}
+// The address of the block whose last slot is k, in slot p: mov rax,rbp ; sub rax,8k = 48 89 E8 48 2D id.
+pub fn slc_address(c: String, k: i64, p: i64) -> String {
+    slc_put(nb_le(nb_le(c, 194496727368, 5), 8 * k, 4), p)
+}
+// Two values one behind the other; the slots w1 and w2 of a block get a value, and its address goes into p.
+pub fn slc_filled(frame: i64, a: i64, b: i64, w1: i64, w2: i64, p: i64) -> String {
+    let c1: String = slc_address(slc_get(slc_put(slc_open(frame), a), a), w2, p);
+    slc_exit(slc_get(slc_get(slc_put(slc_put(slc_put(c1, w1), w2), b), b), p))
+}
+pub fn slc_framed(bad: i64) -> i64 {
+    // Slots 4 and 5 (numbers 3 and 4) are the block: it goes below the two units, in its old order.
+    let two: i64 = slc_block(3, 2, 0);
+    let b1: i64 = slc_blocks_row(bad, 50, slc_filled(64, 3, 7, 4, 5, 6), 64, slc_filled(32, 1, 2, 3, 4, 1), 32, two);
+    // No chain, a chain with another block, two sizes for one address, a block that is larger than the frame.
+    let b2: i64 = slc_row(b1, 51, slc_filled(64, 3, 7, 4, 5, 6), 64, slc_filled(64, 3, 7, 4, 5, 6), 64);
+    let b3: i64 = slc_blocks_row(b2, 52, slc_filled(64, 3, 7, 4, 5, 6), 64, slc_filled(64, 3, 7, 4, 5, 6), 64, slc_block(2, 2, 0));
+    let b4: i64 = slc_blocks_row(b3, 53, slc_filled(64, 3, 7, 4, 5, 6), 64, slc_filled(64, 3, 7, 4, 5, 6), 64, slc_block(2, 3, two));
+    let b5: i64 = slc_blocks_row(b4, 54, slc_filled(64, 3, 7, 4, 5, 6), 64, slc_filled(64, 3, 7, 4, 5, 6), 64, slc_block(0 - 1, 6, 0));
+    // A block that is in the chain and not in the code says nothing: its slots are the ones of other values.
+    slc_blocks_row(b5, 55, slc_two(64, 3, 5), 64, slc_two(16, 1, 2), 16, two)
+}
+// Two blocks in the code: with their own slots, and with one slot in common.
+pub fn slc_pair(frame: i64, k1: i64, p1: i64, k2: i64, p2: i64) -> String {
+    slc_exit(slc_get(slc_get(slc_address(slc_address(slc_open(frame), k1, p1), k2, p2), p1), p2))
+}
+pub fn slc_pairs(bad: i64) -> i64 {
+    let apart: i64 = slc_block(4, 2, slc_block(1, 2, 0));
+    let b1: i64 = slc_blocks_row(bad, 56, slc_pair(80, 3, 4, 6, 7), 80, slc_pair(48, 4, 1, 6, 2), 48, apart);
+    let common: i64 = slc_block(2, 4, slc_block(1, 2, 0));
+    slc_blocks_row(b1, 57, slc_pair(80, 3, 4, 6, 7), 80, slc_pair(80, 3, 4, 6, 7), 80, common)
+}
+
 pub fn main() -> i64 {
-    slc_refused(slc_many(slc_shared()))
+    slc_pairs(slc_framed(slc_products(slc_stops(slc_refused(slc_many(slc_shared()))))))
 }

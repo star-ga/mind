@@ -29509,7 +29509,11 @@ pub fn nb_expr(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
         let c2: String = nb_push(c1, 184);
         let c3: String = nb_i64le(c2, rbase + hoff);
         let c4: String = nb_val_store_rax(__mind_load_i64(lcell + 96), id, c3);
-        return NbState { code: c4, next_id: id + 1, last_id: id, ncalls: st.ncalls };
+        let shared: NbState = NbState { code: c4, next_id: id + 1, last_id: id, ncalls: st.ncalls };
+        if ast_aux(node) == 1 {
+            return nb_own_text(shared, rbase + off, slen, lcell);
+        }
+        return shared;
     }
     if k == ast_struct_lit() {
         // `Name { f0: e0, .. }` for an all-i64 struct (legacy 8-byte-stride path,
@@ -29582,7 +29586,7 @@ pub fn nb_expr(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
         let aelems_addr: i64 = ast_child1(node);
         let anelems: i64 = ast_aux(node);
         if nbfa_framed(buf, node, lcell) == 1 {
-            let fb: NbState = nb_frame_block(st, anelems);
+            let fb: NbState = nb_frame_block(st, nbfb_note(lcell, st.next_id, anelems));
             let fe: NbState = nb_array_elems(fb, buf, aelems_addr, anelems, 0, fb.last_id, params_addr, n_params, calls, lets, lcell, node);
             return NbState { code: fe.code, next_id: fe.next_id, last_id: fb.last_id, ncalls: fe.ncalls };
         }
@@ -29696,7 +29700,7 @@ pub fn nb_expr(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
         // The node of a block of the frame (nbfb_node): no source has it.
         let row: i64 = nbfb_slots(buf, node);
         if row > 0 {
-            return nb_frame_block(st, nbfb_sum(lcell, row));
+            return nb_frame_block(st, nbfb_note(lcell, st.next_id, nbfb_sum(lcell, row)));
         }
         // The slot and the type of each argument: nb_emit_argregs gives an f64 an xmm register.
         let ids: i64 = __mind_alloc((args_len + 1) * 8);
@@ -31695,10 +31699,10 @@ pub fn nb_array_elems(st: NbState, buf: i64, elems_addr: i64, nelems: i64, i: i6
     let value_node: i64 = __mind_load_i64(elems_addr + i * 8);
     let sv: NbState = nb_use(st, buf, value_node, params_addr, n_params, calls, lets, lcell, 0);
     let _oa: i64 = nb_origin_require_scalar(lcell, sv.last_id);
-    // An element whose dtype differs from element 0's poisons the whole compile (0B): a
-    // MIXED array (`[1.0, 2]`) is a type error the reference refuses. The value store is a
-    // plain 8-byte GP copy for i64 and f64, after the NaN step; the poison allocates no slot,
-    // so nb_count_array_elems stays in lockstep.
+    // Each element has the type of element 0: a mixed array (`[1.0, 2]`) poisons the compile.
+    // An f32 is refused in front of this (nb_user_float_tok). The store is a copy of 8 bytes for
+    // an i64 and for an f64, after the NaN step: the slot of the element has its bits. A poison
+    // takes no slot, so nb_count_array_elems counts the same ids.
     let dt_i: i64 = nb_value_dtype(value_node, sv.last_id, lcell);
     if i == 0 {
         // The literal keeps its element type (nb_arr_leaf_dtype reads it), its slot the array's.
@@ -32170,12 +32174,29 @@ pub fn nb_emit_stack_cleanup(code: String, arg_dts: i64, n: i64) -> String {
 // even a diverging one; see eval/lower.rs Node::If). movabs rax,0 ; mov [slot],rax.
 // Advances next_id, sets last_id to the consumed id.
 pub fn nb_emit_const0(st: NbState) -> NbState {
+    nb_emit_word(st, 0)
+}
+pub fn nb_emit_word(st: NbState, v: i64) -> NbState {
     let id: i64 = st.next_id;
     let c1: String = nb_push(st.code, 72);
     let c2: String = nb_push(c1, 184);
-    let c3: String = nb_i64le(c2, 0);
+    let c3: String = nb_i64le(c2, v);
     let c4: String = nb_store_rax(c3, nb_slot_disp(id));
     NbState { code: c4, next_id: id + 1, last_id: id, ncalls: st.ncalls }
+}
+// A new record { addr, len, cap 0 } for a literal that a change can reach (nb_text_own.mind).
+pub fn nb_own_text(st: NbState, addr: i64, len: i64, lcell: i64) -> NbState {
+    let sz: NbState = nb_emit_word(st, 24);
+    let ptr: i64 = sz.next_id;
+    let a1: String = nb_emit_alloc_am(sz.code, nb_slot_disp(sz.last_id), __mind_load_i64(lcell + 120), __mind_load_i64(lcell + 136));
+    let a2: String = nb_store_rax(a1, nb_slot_disp(ptr));
+    let v0: NbState = nb_emit_word(NbState { code: a2, next_id: ptr + 1, last_id: ptr, ncalls: st.ncalls }, addr);
+    let s0: NbState = nb_struct_field_store0(v0.code, v0.next_id, ptr, v0.last_id, v0.ncalls);
+    let v1: NbState = nb_emit_word(s0, len);
+    let s1: NbState = nb_struct_field_store_off(v1.code, v1.next_id, ptr, v1.last_id, v1.ncalls, 8);
+    let v2: NbState = nb_emit_word(s1, 0);
+    let s2: NbState = nb_struct_field_store_off(v2.code, v2.next_id, ptr, v2.last_id, v2.ncalls, 16);
+    NbState { code: s2.code, next_id: s2.next_id, last_id: ptr, ncalls: s2.ncalls }
 }
 
 // True if a statement is a terminator (diverges — control never falls through).
@@ -34755,10 +34776,8 @@ pub fn nb_count_expr(next_id: i64, buf: i64, node: i64, params_addr: i64, n_para
         return nb_count_expr(next_id, buf, ast_child0(node), params_addr, n_params, clets, clcell);
     }
     if k == ast_str_lit() {
-        // Mirror nb_expr's ast_str_lit arm: one movabs of the handle address = 1 id.
-        // main.mind's own native-emitted source has no string literals, so this never
-        // fires during self-compile and every frame size stays byte-identical.
-        return next_id + 1;
+        // The address of the shared record, and 12 ids for one of its own (nb_own_text).
+        return next_id + 1 + 12 * ast_aux(node);
     }
     if k == ast_struct_lit() {
         // sz + nf + mul + alloc-ptr = 4 ids, then per DECLARED-order field i:
@@ -34770,11 +34789,12 @@ pub fn nb_count_expr(next_id: i64, buf: i64, node: i64, params_addr: i64, n_para
         return after_fields;
     }
     if k == ast_array_lit() {
+        // As in nb_expr: a constant list is one id, an array in the frame is the row, its address and the
+        // values (nb_frame_array.mind), else 4 ids and for each element its value, its address
+        // (nb_field_addr_ids) and its store.
         if ncl_is(node) == 1 {
             return next_id + 1;
         }
-        // As in nb_expr: the row, its address and the values in the frame (nb_frame_array.mind), else 4 ids and
-        // for each element its value, its address (nb_field_addr_ids) and its store. A constant list is one id.
         if nbfa_framed(buf, node, clcell) == 1 {
             return nb_count_args(next_id + ast_aux(node) + 1, buf, ast_child1(node), ast_aux(node), 0, params_addr, n_params, clets, clcell);
         }
@@ -37815,10 +37835,10 @@ pub fn hm_patch_frame(code: String, off: i64, frame: i64) -> i64 {
 }
 
 // The finished fn `st`, whose `sub rsp` stands at `off`: its slots shared (nb_opt_slots.mind; a component build
-// keeps the places of its records), then the stack check of a large frame (nb_frame.mind).
-pub fn nb_framed(st: NbState, off: i64, frame: i64, ctx: i64) -> NbState {
+// keeps the places of its records), then the stack check of a large frame (nb_frame.mind). `blocks`: nbfb_note.
+pub fn nb_framed(st: NbState, off: i64, frame: i64, ctx: i64, blocks: i64) -> NbState {
     let used: i64 = if ctx == 0 {
-        nbsl_share(st.code, off, frame)
+        nbsl_share(st.code, off, frame, blocks)
     } else {
         frame
     };
@@ -37992,16 +38012,16 @@ pub fn nb_lower_fn_home_run(buf: i64, node: i64, is_entry: i64, calls: i64, ncal
     let _pj: i64 = nb_patch_jmps(string_addr(st_body.code), jmps, njmps, 0);
     if hp != 0 {
         // The check of a large frame comes behind the proof (nbh_framed).
-        let _fr: i64 = nbh_frame_is(hp, sub_off, final_frame);
+        let _fr: i64 = nbh_frame_is(hp, sub_off, final_frame, __mind_load_i64(lcell + 192));
         return st_body;
     }
-    nb_framed(st_body, sub_off, final_frame, ctx)
+    nb_framed(st_body, sub_off, final_frame, ctx, __mind_load_i64(lcell + 192))
 }
 
 // The proven code with its slots shared and the check of a large frame, which the plan and its proofs never see:
 // the check takes the place of one instruction of the prologue and stands behind the function.
 pub fn nbh_framed(hp: i64, st: NbState, ctx: i64) -> NbState {
-    nb_framed(st, __mind_load_i64(hp + 232), __mind_load_i64(hp + 240), ctx)
+    nb_framed(st, __mind_load_i64(hp + 232), __mind_load_i64(hp + 240), ctx, __mind_load_i64(hp + 272))
 }
 
 // ---- routing: which functions take the HOME lowering ----
@@ -38720,7 +38740,7 @@ pub fn nb_lower_fn_ctx(buf: i64, node: i64, is_entry: i64, calls: i64, ncalls0: 
     let fn_code_addr: i64 = string_addr(st_body.code);
     let _ff: i64 = nb_fc_frame(ctx, frame);
     let _pj: i64 = nb_patch_jmps(fn_code_addr, jmps, njmps, 0);
-    nb_framed(st_body, sub_off, frame, ctx)
+    nb_framed(st_body, sub_off, frame, ctx, __mind_load_i64(lcell + 192))
 }
 
 // Count stack-passed params in [0,t) under the SysV two-pool rule (int gp>=6 or
