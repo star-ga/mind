@@ -1,0 +1,131 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// A comparison that is the condition of an `if` or a `while` goes straight into its jump:
+// `cmp ; jge ELSE` instead of a 0 or 1 in a stack slot that the next instruction compares
+// with 0. The jump goes to the same place for the same values.
+//
+// How the two sides meet: the statement asks for the comparison node (nbcj_ask). The binop
+// arm of nb_expr takes the question for its own node only (nbcj_take), before it lowers its
+// operands, so an `if` inside an operand has a question of its own. It then emits the compare
+// alone and answers with the jump (nbcj_answer_int, nbcj_answer_float). The statement emits
+// that jump (nbcj_jump), or, with no answer, compares the slot with 0 as before.
+//
+// The words of the let cell: +152 the node, +160 the answer: 0 = none, else the second byte
+// of the jump that leaves (0F xx) + 256 * the parity fix of nb_fp_parity_fix.
+//
+// The slot of the comparison keeps its number and holds nothing. Nobody else reads it: a
+// condition has no name, and the value of an `if` or a `while` is a slot of its own.
+// PART RULE: intrinsics and other parts only.
+
+import std.string;
+import nb_ast;
+import nb_emit_core;
+import nb_imm;
+import nb_paren;
+import nbt_jump_table;
+
+pub fn nbcj_ask(lcell: i64, cond: i64) -> i64 {
+    let v: i64 = nbcj_bare(cond);
+    __mind_store_i64(lcell + 152, v);
+    __mind_store_i64(lcell + 160, 0);
+    0
+}
+
+// The comparison that `cond` is, without its parentheses, or 0.
+pub fn nbcj_bare(cond: i64) -> i64 {
+    let v: i64 = paren_inner(cond);
+    if ast_kind(v) != ast_binop() {
+        return 0;
+    }
+    if nbim_mirror(ast_aux(v)) < 0 {
+        return 0;
+    }
+    v
+}
+
+// 1 when the statement asked for `node`. The question is gone after it.
+pub fn nbcj_take(lcell: i64, node: i64) -> i64 {
+    if __mind_load_i64(lcell + 152) != node {
+        return 0;
+    }
+    __mind_store_i64(lcell + 152, 0);
+    1
+}
+
+// The jump on the opposite of `setcc` (0F 9x sets, 0F 8x jumps, the lowest bit negates).
+pub fn nbcj_opposite(setcc: i64) -> i64 {
+    if (setcc & 1) == 1 {
+        return setcc - 17;
+    }
+    setcc - 15
+}
+
+// The literal of the comparison, or 0 when both operands have a slot.
+pub fn nbcj_literal(node: i64, buf: i64, side: i64) -> i64 {
+    if side == 0 {
+        return 0;
+    }
+    nbim_side_value(node, buf, side)
+}
+
+// cmp rax,[rbp+disp] = 48 3B 85 <disp32>, or cmp rax,v when `side` says that v is a literal.
+pub fn nbcj_answer_int(code: String, lcell: i64, setcc: i64, side: i64, v: i64, disp: i64) -> String {
+    __mind_store_i64(lcell + 160, nbcj_opposite(setcc));
+    if side > 0 {
+        return nbim_group_rax(code, 7, v);
+    }
+    nb_i32le_signed(nb_le(code, 8731464, 3), disp)
+}
+
+// ucomisd xmm0,[rbp+disp] = 66 0F 2E 85 <disp32>. With a NaN it sets ZF, PF and CF, so the
+// opposite of seta and of setae (jbe, jb) leaves, and `==` and `!=` need PF (`pfix`).
+pub fn nbcj_answer_float(code: String, lcell: i64, setcc: i64, pfix: i64, disp: i64) -> String {
+    __mind_store_i64(lcell + 160, nbcj_opposite(setcc) + 256 * pfix);
+    nb_i32le_signed(nb_le(code, 2234388326, 4), disp)
+}
+
+// The answer, once: 0 when the comparison wrote its 0 or 1 into the slot.
+pub fn nbcj_answer(lcell: i64) -> i64 {
+    let r: i64 = __mind_load_i64(lcell + 160);
+    __mind_store_i64(lcell + 152, 0);
+    __mind_store_i64(lcell + 160, 0);
+    r
+}
+
+// The jump that leaves when the condition is false. Its record is the last one of the table.
+//   `==`: jp OUT ; jne OUT. The first record has the target of the second (nbcj_same).
+//   `!=`: jp +6 ; je OUT. A NaN is unequal and stays.
+pub fn nbcj_jump(code: String, answer: i64, jmps: i64, jcell: i64) -> String {
+    let pfix: i64 = answer / 256;
+    let jcc: i64 = answer % 256;
+    if pfix == 1 {
+        return nbcj_far(nbcj_far(code, 138, jmps, jcell, nbcj_same()), jcc, jmps, jcell, 0 - 1);
+    }
+    if pfix == 2 {
+        return nbcj_far(nb_le(code, 1658, 2), jcc, jmps, jcell, 0 - 1);
+    }
+    nbcj_far(code, jcc, jmps, jcell, 0 - 1)
+}
+
+// The target of a record that goes where the next record goes (nb_patch_jmps).
+pub fn nbcj_same() -> i64 {
+    0 - 2
+}
+
+// The target of record c: its own, or that of the next one.
+pub fn nbcj_target(jmps: i64, c: i64) -> i64 {
+    let t: i64 = __mind_load_i64(jmps + (c * 2 + 1) * 8);
+    if t == nbcj_same() {
+        return __mind_load_i64(jmps + (c * 2 + 3) * 8);
+    }
+    t
+}
+
+// 0F <jcc> rel32, with a record for the 4 bytes.
+pub fn nbcj_far(code: String, jcc: i64, jmps: i64, jcell: i64, target: i64) -> String {
+    let c1: String = nb_push(nb_push(code, 15), jcc);
+    let _j: i64 = nb_jmps_push(jmps, jcell, string_len(c1), target);
+    nb_le(c1, 0, 4)
+}

@@ -40,15 +40,15 @@ import nb_lastdef;
 // Bit 5 of the per-compile flags word: an allocation call in USER code (a fn
 // whose name starts at/after user_lo, the prune-root test of nb_mark_roots)
 // returns 0 for a request that does not fit, in both layouts. Bits 6 and up
-// hold user_lo. OPT-IN: only a source line like the bump line below, with the last word
+// hold the record of nbat_places (its first word is user_lo). OPT-IN: only a source line like the bump line below, with the last word
 // ret0 (nbas_ret0_ok), sets it; every other image, library site and compiler-made site
 // (struct or array literal) keeps its stop with today's bytes. Set by nb_alloc_ret0_flag.
 pub fn nbas_flag_ret0() -> i64 {
     32
 }
 
-pub fn nbas_ret0_word(user_lo: i64) -> i64 {
-    nbas_flag_ret0() + user_lo * 64
+pub fn nbas_ret0_word(hit: i64, places: i64) -> i64 {
+    hit * nbas_flag_ret0() + places * 64
 }
 
 // 1 iff the return-0 form may be used: the ret0 line (812934514), no bump line (bump wins), no emission context.
@@ -64,7 +64,7 @@ pub fn nbas_user_site(flags: i64, node: i64) -> i64 {
     if (flags / 32) % 2 == 0 {
         return 0;
     }
-    if ast_span_lo(ast_child0(node)) >= flags / 64 {
+    if ast_span_lo(ast_child0(node)) >= __mind_load_i64(flags / 64) {
         return 1;
     }
     0

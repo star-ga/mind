@@ -1,0 +1,14 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The records of a program on the native back end. The value of a record is the address of its
+// fields, and nobody copies it: a call, a `let`, a result and an assignment give the address on,
+// so a write through one name is seen through each other name.
+// PART RULE: intrinsics and other parts only.
+
+// The mark of a compiler that takes the records of a program. The host bridge admits a record
+// only for a compiler that carries these bytes ("nbrecs01"). A compatibility mark, no signature.
+pub fn nb_cap_records_v1() -> i64 {
+    3544459777481532014
+}

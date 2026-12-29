@@ -5,10 +5,12 @@
 //! `admit_ir`).
 
 use super::admit_extern;
+use super::operators::{ast_bin, beside, binary};
+use super::records::Records;
 use super::signature::{drops_last, signature};
 use super::types::{
-    Callees, Check, Functions, LaneProfileRejection, Signature, Ty, ast_bin, binary, call_type,
-    equal, reject, unify, value,
+    Callees, Check, Functions, LaneProfileRejection, Signature, Ty, call_type, equal, narrow,
+    reject, unify, value,
 };
 use super::{alloc_size, arrays, lists, names};
 use crate::ast::{self, Literal, Node, TypeAnn};
@@ -26,11 +28,8 @@ struct Source<'a> {
     assigned: BTreeSet<String>,
 }
 impl Source<'_> {
-    /// `print(a, b, ..)`: each argument is a string literal, an i64 or a bool
-    /// (examples/mindc_mind/nb_print.mind writes the same bytes as the MLIR
-    /// runtime). The native code evaluates every argument before its first
-    /// write, MLIR prints each one after its own evaluation, so an argument
-    /// after the first must have no effect: a literal, a name, `-` of one.
+    /// `print(a, b, ..)`: each argument is a string literal, an i64 or a bool. Both back ends evaluate
+    /// every argument, from left to right, before the first byte is written.
     /// `print` and its runtime helper names must not have a user or extern definition.
     fn print_statement(&mut self, args: &[Node], env: &mut BTreeMap<String, Ty>) -> Check<Ty> {
         if !self.callees.print {
@@ -49,21 +48,10 @@ impl Source<'_> {
         {
             return reject("lane.source.print_collision");
         }
-        fn effect_free(node: &Node) -> bool {
-            match node {
-                Node::Lit(Literal::Int(_) | Literal::Str(_) | Literal::Ident(_), _) => true,
-                Node::Paren(inner, _) | Node::Neg { operand: inner, .. } => effect_free(inner),
-                _ => false,
-            }
-        }
-        for (i, arg) in args.iter().enumerate() {
-            let checked = if i > 0 && !effect_free(arg) {
-                reject("lane.source.print_order")
-            } else {
-                match self.node(arg, env)? {
-                    Ty::I64 | Ty::Bool => Ok(()),
-                    _ => reject("lane.source.print_argument"),
-                }
+        for arg in args {
+            let checked = match self.node(arg, env)? {
+                Ty::I64 | Ty::Bool => Ok(()),
+                _ => reject("lane.source.print_argument"),
             };
             checked.map_err(|r| r.located(arg.span().start()))?;
         }
@@ -95,8 +83,11 @@ impl Source<'_> {
             _ => self.node(node, env),
         }
     }
+    /// A list, or a field whose name two records have: the compiler tells which one it is.
     fn is_list(&mut self, node: &Node, env: &mut BTreeMap<String, Ty>) -> bool {
-        self.node(node, env) == Ok(Ty::List)
+        let field = matches!(node, Node::FieldAccess { .. });
+        let ty = self.node(node, env);
+        ty == Ok(Ty::List) || field && ty == Ok(Ty::Never)
     }
     fn node(&mut self, node: &Node, env: &mut BTreeMap<String, Ty>) -> Check<Ty> {
         self.node_kind(node, env)
@@ -111,47 +102,41 @@ impl Source<'_> {
                 .copied()
                 .ok_or_else(|| arrays::not_scalar(name, env)),
             Node::Paren(inner, _) => self.node(inner, env),
+            Node::Assert { cond, .. } => equal(self.node(cond, env)?, Ty::I64).map(|()| Ty::Unit),
             Node::Binary {
                 op, left, right, ..
-            } => binary(&ast_bin(*op), self.node(left, env)?, self.node(right, env)?),
+            } => {
+                let (l, r) = (self.node(left, env)?, self.node(right, env)?);
+                binary(&ast_bin(*op), beside(left, l, r), beside(right, r, l))
+            }
             Node::Bitwise { left, right, .. } | Node::Logical { left, right, .. } => {
                 equal(self.node(left, env)?, Ty::I64)?;
                 equal(self.node(right, env)?, Ty::I64)?;
                 Ok(Ty::I64)
             }
-            Node::Neg { operand, .. } => {
-                let source_ty = self.node(operand, env)?;
-                if source_ty == Ty::Bool {
-                    return reject("lane.bool.width");
-                }
-                let ty = value(source_ty);
-                // Runtime f64 negation currently lowers through an integer
-                // zero (eval/lower.rs), losing a uniformly typed subtraction.
-                // Literal negation folds directly to ConstF64 and is safe here.
-                if ty == Ty::F64 && !matches!(operand.as_ref(), Node::Lit(Literal::Float(_), _)) {
-                    return reject("lane.source.float_neg_lowering");
-                }
-                if matches!(ty, Ty::I64 | Ty::F64 | Ty::Never) {
-                    Ok(ty)
-                } else {
-                    reject("lane.source.neg_type")
-                }
-            }
-            Node::Not { operand, .. } | Node::BitNot { operand, .. } => {
-                let ty = self.node(operand, env)?;
-                if ty == Ty::Bool {
-                    return reject("lane.bool.width");
-                }
-                equal(ty, Ty::I64)?;
-                Ok(Ty::I64)
-            }
+            // `-x` of an f64 is `-0.0 - x` in the lowered module, the sign bit in the compiler.
+            Node::Neg { operand, .. } => match self.node(operand, env)? {
+                Ty::Bool => reject("lane.bool.width"),
+                Ty::Store => Ok(Ty::I64),
+                ty @ (Ty::I64 | Ty::F64 | Ty::Never) => Ok(ty),
+                _ => reject("lane.source.neg_type"),
+            },
+            Node::Not { operand, .. } => match self.node(operand, env)? {
+                Ty::Bool => Ok(Ty::Bool),
+                ty => equal(ty, Ty::I64).map(|()| Ty::I64),
+            },
+            Node::BitNot { operand, .. } => match self.node(operand, env)? {
+                Ty::Bool => reject("lane.bool.width"),
+                ty => equal(ty, Ty::I64).map(|()| Ty::I64),
+            },
             Node::Let {
                 name,
                 ann,
                 value: init,
                 ..
             } => {
-                let list = ann.as_ref().is_some_and(lists::is_list);
+                let records = self.callees.records;
+                let list = ann.as_ref().is_some_and(|ann| records.is_list(ann));
                 if let (Node::ArrayLit { elements, .. }, false) = (init.as_ref(), list) {
                     alloc_size::forget(name, env);
                     arrays::bind(name, ann.as_ref(), elements, env)?;
@@ -164,22 +149,16 @@ impl Source<'_> {
                     value(init_ty)
                 };
                 if let Some(ann) = ann {
-                    let annotated = names::scalar_named(ann)?;
+                    let same = narrow(ann).filter(|small| *small == ty);
+                    let annotated = same.map_or_else(|| names::scalar_named(ann, records), Ok)?;
                     equal(ty, annotated)?;
-                    if annotated == Ty::Bool {
-                        ty = Ty::Bool;
+                    if matches!(annotated, Ty::Bool | Ty::List) {
+                        ty = annotated;
                     }
                 }
-                // A `let _` discard of an i32 result binds no name: no later
-                // read finds it, so the narrow value never reaches i64 code.
-                if name == "_" && ann.is_none() && ty == Ty::I32 {
-                    env.remove(name);
-                    arrays::shadow(name, env);
-                    alloc_size::forget(name, env);
-                    return Ok(Ty::Unit);
-                }
-                // Never is an extern result: it matches the annotation already.
-                if !matches!(ty, Ty::I64 | Ty::Bool | Ty::F64 | Ty::List | Ty::Never) {
+                // Never is an extern result: it matches the annotation already. A narrow number
+                // keeps its type, so it reaches i64 code through a cast only.
+                if matches!(ty, Ty::Unit | Ty::Ptr | Ty::Store | Ty::U64) {
                     return reject("lane.source.binding_type");
                 }
                 env.insert(name.clone(), ty);
@@ -313,7 +292,9 @@ impl Source<'_> {
                 collection,
                 body,
                 ..
-            } if self.taken(collection, true, env) == Ok(Ty::List) => {
+            } if self.is_list(collection, env)
+                || self.taken(collection, true, env) == Ok(Ty::List) =>
+            {
                 let mut local = env.clone();
                 local.insert(var.clone(), Ty::I64);
                 arrays::shadow(var, &mut local);
@@ -333,26 +314,56 @@ impl Source<'_> {
             Node::As { expr, ty, .. } => {
                 let from = value(self.node(expr, env)?);
                 // Narrow source casts retain width semantics in subsequent expressions, but legacy
-                // scalar IR erases that information. The only float conversions are full-width
-                // i64 <-> f64: the marked compiler and MLIR both convert i64 -> f64 with IEEE
-                // round-to-nearest-even and f64 -> i64 by SATURATING truncation (NaN -> 0, out of
-                // range -> i64::MIN / i64::MAX). An integer cast to i32 / u32 / a pointer yields a
-                // value that no binding, operator or return accepts, so it reaches only an extern
-                // argument of that exact width or a further cast. See `conversion_type` for the IR.
-                let int_like = matches!(from, Ty::I64 | Ty::I32 | Ty::U32 | Ty::Ptr | Ty::Never);
+                // scalar IR erases that information. Both back ends convert i64 -> f64 with IEEE
+                // round-to-nearest-even and f64 -> an integer by SATURATING truncation (NaN -> 0,
+                // out of range -> the nearest number of the type). A value of i32 / u32 / 8 or 16
+                // bits / a pointer has no operator and no return, so it reaches only a binding of
+                // that type, an extern argument or a further cast; two u64 are compared.
+                let word = matches!(from, Ty::I32 | Ty::U32 | Ty::U64 | Ty::Ptr);
+                let int_like = word || matches!(from, Ty::I64 | Ty::Never);
                 match ty {
-                    TypeAnn::ScalarI64 if int_like || from == Ty::F64 => Ok(Ty::I64),
+                    TypeAnn::ScalarI64 if int_like || matches!(from, Ty::F64 | Ty::Small(_)) => {
+                        Ok(Ty::I64)
+                    }
                     TypeAnn::ScalarF64 if matches!(from, Ty::I64 | Ty::Never) => Ok(Ty::F64),
                     TypeAnn::ScalarI32 if int_like => Ok(Ty::I32),
                     TypeAnn::ScalarU32 if int_like => Ok(Ty::U32),
+                    TypeAnn::Named(name) if name == "u64" && int_like => Ok(Ty::U64),
                     TypeAnn::RawPtr { .. } if int_like => Ok(Ty::Ptr),
+                    ty if from == Ty::F64 => {
+                        narrow(ty).map_or_else(|| reject("lane.source.cast"), Ok)
+                    }
                     _ => reject("lane.source.cast"),
                 }
             }
             // `print` lowers to runtime calls (src/eval/lower.rs, `Node::Print`). Only a compiler
             // with the `nbprint1` mark lowers it; others keep the refusal at the source site.
             Node::Print { args, .. } => self.print_statement(args, env),
-            Node::FieldAccess { receiver, .. } => self.node(receiver, env).map(|_| Ty::I64),
+            Node::FieldAccess {
+                receiver, field, ..
+            } => {
+                self.node(receiver, env)?;
+                Ok(self.callees.records.field(field))
+            }
+            // The values run as written, and the record is its address.
+            Node::StructLit { name, fields, .. } if self.callees.records.has(name) => {
+                for field in fields {
+                    let ty = self.taken(&field.value, true, env)?;
+                    equal(ty, self.callees.records.field(&field.name))?;
+                }
+                Ok(Ty::I64)
+            }
+            Node::FieldAssign {
+                receiver,
+                field,
+                value,
+                ..
+            } if self.callees.records.any() => {
+                self.node(receiver, env)?;
+                let ty = self.taken(value, true, env)?;
+                equal(ty, self.callees.records.field(field))?;
+                Ok(Ty::Unit)
+            }
             Node::ExternBlock { .. } => reject("lane.extern.nested"),
             Node::FnDef(..) => reject("lane.source.nested_function"),
             Node::Const { .. }
@@ -388,7 +399,6 @@ impl Source<'_> {
             | Node::TypeAlias { .. }
             | Node::StructDef { .. }
             | Node::EnumDef { .. }
-            | Node::Assert { .. }
             | Node::StructLit { .. }
             | Node::SliceRange { .. }
             | Node::IndexAssign { .. }
@@ -410,6 +420,7 @@ pub(super) struct Admitted {
     pub(super) externs: Functions,
     /// See `Callees::print`.
     pub(super) print: bool,
+    pub(super) records: Records,
 }
 
 impl Admitted {
@@ -420,6 +431,7 @@ impl Admitted {
             externs: &self.externs,
             seed,
             print: self.print,
+            records: &self.records,
         }
     }
 }
@@ -457,8 +469,14 @@ pub(super) fn walk_function(
 }
 
 /// User signatures and bodies: the user image rechecks its own functions here. `seed` is the
-/// reached std seed tier, `print` the selected compiler's `nbprint1` mark (`Callees::print`).
-pub(super) fn source_facts(source: &ast::Module, seed: &Functions, print: bool) -> Check<Admitted> {
+/// reached std seed tier, `print` the selected compiler's `nbprint1` mark (`Callees::print`),
+/// `records` the records that the image sees.
+pub(super) fn source_facts(
+    source: &ast::Module,
+    seed: &Functions,
+    print: bool,
+    records: &Records,
+) -> Check<Admitted> {
     let mut functions = Functions::new();
     for node in &source.items {
         if let Node::FnDef(fd, _) = node {
@@ -467,7 +485,7 @@ pub(super) fn source_facts(source: &ast::Module, seed: &Functions, print: bool) 
             if crate::parser::unit_variants::is_inner(&fd.name) {
                 return Err(fault("lane.source.nested_function"));
             }
-            let sig = signature(fd).map_err(|r| r.in_function(&fd.name).located(at))?;
+            let sig = signature(fd, records).map_err(|r| r.in_function(&fd.name).located(at))?;
             if functions.insert(fd.name.clone(), sig).is_some() {
                 return Err(fault("lane.source.duplicate_function").in_function(&fd.name));
             }
@@ -479,6 +497,7 @@ pub(super) fn source_facts(source: &ast::Module, seed: &Functions, print: bool) 
         externs: &externs,
         seed,
         print,
+        records,
     };
     let mut globals = BTreeMap::new();
     for node in &source.items {
@@ -494,6 +513,9 @@ pub(super) fn source_facts(source: &ast::Module, seed: &Functions, print: bool) 
                 if !attrs.is_empty() {
                     return reject("lane.source.const_attributes");
                 }
+                if let Node::ArrayLit { elements, .. } = value.as_ref() {
+                    return arrays::bind_const(name, ty.as_ref(), elements, &mut globals);
+                }
                 let actual = Source {
                     callees,
                     result: Ty::Unit,
@@ -503,7 +525,7 @@ pub(super) fn source_facts(source: &ast::Module, seed: &Functions, print: bool) 
                 }
                 .node(value, &mut globals.clone())?;
                 if let Some(ty) = ty {
-                    equal(actual, names::scalar_named(ty)?)?;
+                    equal(actual, names::scalar_named(ty, records)?)?;
                 }
                 if !matches!(actual, Ty::I64 | Ty::F64)
                     || globals.insert(name.clone(), actual).is_some()
@@ -533,7 +555,7 @@ pub(super) fn source_facts(source: &ast::Module, seed: &Functions, print: bool) 
             } if category.is_none() && names.iter().all(|n| callees.user.contains_key(n)) => Ok(()),
             Node::StructDef { name, fields, .. } if taken.insert(name) => fields
                 .iter()
-                .try_for_each(|f| names::scalar_named(&f.ty).map(drop)),
+                .try_for_each(|f| names::scalar_named(&f.ty, records).map(drop)),
             Node::EnumDef {
                 is_pub: false,
                 name,
@@ -542,7 +564,7 @@ pub(super) fn source_facts(source: &ast::Module, seed: &Functions, print: bool) 
             } if taken.insert(name) => variants
                 .iter()
                 .flat_map(|v| &v.payload)
-                .try_for_each(|ty| names::scalar_named(ty).map(drop)),
+                .try_for_each(|ty| names::scalar_named(ty, records).map(drop)),
             Node::TraitDef { name, methods, .. } if methods.is_empty() && taken.insert(name) => {
                 Ok(())
             }
@@ -567,5 +589,6 @@ pub(super) fn source_facts(source: &ast::Module, seed: &Functions, print: bool) 
         user: functions,
         externs,
         print,
+        records: records.clone(),
     })
 }

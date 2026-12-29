@@ -52,7 +52,15 @@ element that does not fold, including a division by zero or an overflow
 mismatched annotation (`lane.type.array`). In IR only an `ArrayLoad` may read a
 `ConstArray` result; the array value never enters the scalar type env.
 
-Unsigned integers, narrow integer expressions and casts, f32 and
+An `assert` with a condition of this profile is admitted, with a message and without one. A false
+one writes the line of the C runtime to stderr and ends with the status 77 on both backends. Its
+place is the one in its own file: when the text of the program gets longer on the way to the
+compiler, or has more than one file, the bridge writes the places as the last line of the text
+(`src/build/native_bridge/texts.rs`, `examples/mindc_mind/nb_assert.mind`). `x as u64` of an integer
+is admitted as an operand of a comparison of two such values, which has no sign, and of a further
+cast. A name, an operator, an argument and a result do not take it.
+
+Other unsigned integers, narrow integer expressions and casts, f32 and
 float-to-float casts, pointers, other aggregates, tensors, methods,
 implicit standard-library objects, closures and unrecognized syntax refuse.
 A typable `extern "C"` block is admitted when the selected compiler carries
@@ -74,6 +82,13 @@ read walks its receiver first, a field write still refuses
 the compiler that carries the `nblane02` mark. A compiler that does not carry
 `nblane02` is refused by the host before this predicate runs. The host does
 not apply the historical frozen profile to that compiler.
+
+A record is admitted for a compiler that carries the mark `nbrecs01`: as a parameter, a result
+(not of `main`), a `let`, a field and a list element, with `R { .. }`, `r.f` and `r.f = v`. Its
+value is the address of its fields, so its type is the i64 word here, and a field has its declared
+type. A name that two records give to fields of two types fits each place, and the compiler
+judges it. A field of a narrow integer, of f32 or of a fixed array keeps its refusal. A compiler
+without the mark keeps `lane.type.named` and `lane.source.struct` for each use.
 
 A type declaration has no code. A `struct` and an `enum` that is not `pub` are
 admitted as declarations when each field or payload type is a type of this

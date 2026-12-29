@@ -71,7 +71,7 @@ u64_u64_lit_left	1	fn main() -> i64 { let a: u64 = 18446744073709551608; if 5 < 
 u64_u64_sum	1	fn main() -> i64 { let a: u64 = 9223372036854775807; if a + 1 > 5 { return 1; } return 2; }
 u64_u64_call	1	fn g() -> u64 { return 18446744073709551608; } fn main() -> i64 { if g() > 5 { return 1; } return 2; }
 u64_u64_param	1	fn g(a: u64, b: u64) -> i64 { if a > b { return 1; } return 2; } fn main() -> i64 { return g(18446744073709551608, 7); }
-u64_u64_cast	REFUSED	fn main() -> i64 { let k: i64 = -8; if (k as u64) > 5 { return 1; } return 2; }
+u64_u64_cast	1	fn main() -> i64 { let k: i64 = -8; if (k as u64) > 5 { return 1; } return 2; }
 u64_u64_field	1	struct S { x: u64, y: i64 } fn main() -> i64 { let s: S = S { x: 18446744073709551608, y: 1 }; if s.x > 5 { return 1; } return 2; }
 u64_u64_let	1	fn main() -> i64 { let a: u64 = 18446744073709551608; let b = a; if b > 5 { return 1; } return 2; }
 u64_u64_loop	3	fn main() -> i64 { let a: u64 = 3; let mut r: i64 = 0; for i in 0..a { r = r + 1; } return r; }

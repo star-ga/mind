@@ -1,0 +1,56 @@
+// `PLACE op= VALUE` for a field of an element, a field of a record and an element of a list in a
+// record. The record is found and the old value is read before VALUE runs.
+struct Spot {
+    x: i64,
+    y: i64,
+}
+struct Area {
+    spots: array<Spot>,
+    marks: array<i64>,
+    k: i64,
+}
+fn set(v: array<Spot>) -> i64 {
+    v[0].x = 1000;
+    return 1;
+}
+fn renew(v: array<Spot>) -> i64 {
+    v[0] = Spot { x: 50, y: 60 };
+    return 2;
+}
+fn step(a: Area, i: i64) {
+    a.spots[i].y -= 3;
+    a.k += 1;
+}
+fn main() -> i64 {
+    let mut v: array<Spot> = [Spot { x: 100, y: 7 }, Spot { x: 3, y: 0 }];
+    let mut a: Area = Area { spots: v, marks: [1, 0], k: 3 };
+    let i: i64 = 0;
+    v[i].x += 10;
+    v[i].x -= 1;
+    v[i + 1].x *= 5;
+    v[i].x /= 4;
+    v[i].x %= 10;
+    print(v[0].x);
+    print(v[1].x);
+    a.spots[i + 1].y += v[0].x * 2;
+    print(v[1].y);
+    a.k *= a.k - 1;
+    step(a, 1);
+    print(a.k);
+    print(v[1].y);
+    a.marks[i] += 6;
+    print(a.marks[0]);
+    a.marks[0] = 1;
+    v[a.marks[0]].x += 5;
+    v[v.len() - 1].x += 100;
+    print(v[1].x);
+    // The value writes to the same field: the old value was read before.
+    v[0].x += set(v);
+    print(v[0].x);
+    // The value puts a new record into the cell: the store reaches the old one.
+    let old: Spot = v[0];
+    v[0].x += renew(v);
+    print(v[0].x);
+    print(old.x);
+    return a.spots[1].y;
+}

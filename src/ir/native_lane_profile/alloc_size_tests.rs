@@ -48,6 +48,8 @@ fn adversarial_sizes_stay_refused() {
         "fn g(n: i64) -> i64 { if n <= 0 { return 0; } if 1 { n = 0; } return __mind_alloc(n); }",
         "fn g(n: i64) -> i64 { let x = if 1 { n = 0; 1 } else { 2 }; \
          if n <= 0 { return 0; } return __mind_alloc(n); }",
+        "fn g(n: i64) -> i64 { let a: array<i64> = [1, 2]; for x in a { n = 0 - x; } \
+         if n <= 0 { return 0; } return __mind_alloc(n); }",
         // A test that admits zero, a bound that is not recognised, no exit, an else.
         "fn g(n: i64) -> i64 { if n < 0 { return 0; } return __mind_alloc(n); }",
         "fn g(n: i64) -> i64 { if n <= 0 - 1 { return 0; } return __mind_alloc(n); }",

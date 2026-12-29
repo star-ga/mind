@@ -107,11 +107,9 @@ fn calls_have_exact_types_arity_and_closed_names() {
 #[test]
 fn float_bitwise_and_mixed_arithmetic_refuse() {
     for source in [
-        "fn main() -> f64 { return 1.0 % 2.0; }",
         "fn main() -> f64 { return 1.0 + 2; }",
         "fn main() -> i64 { return 1.0 & 2.0; }",
         "fn main() -> i64 { if 1.0 { return 1; } return 0; }",
-        "fn f(x: f64) -> f64 { return -x; }",
     ] {
         let ast = crate::parser::parse(source).expect(source);
         assert!(profile_lane_admits_source(&ast, true).is_err(), "{source}");
@@ -460,6 +458,7 @@ fn u32_casts_are_typed_in_both_legs() {
     for source in [
         "fn main() -> i64 { let x: i64 = (5 as u32) as i64; return x; }".to_string(),
         "fn main() -> i64 { let x: i64 = 0 - 1; return (x as u32) as i64; }".to_string(),
+        "fn f(x: f64) -> i64 { return (x as u32) as i64; }".to_string(),
         format!(
             "{close_range}fn main() -> i64 {{ return close_range(1000 as u32, 2000 as u32, 0 as i32) as i64; }}"
         ),
@@ -480,7 +479,7 @@ fn u32_casts_are_typed_in_both_legs() {
             "lane.binop.non_scalar",
         ),
         (
-            "fn f(x: f64) -> i64 { return (x as u32) as i64; }".to_string(),
+            "fn f(x: f64) -> i64 { return (x as u64) as i64; }".to_string(),
             "lane.source.cast",
         ),
         (
@@ -494,7 +493,7 @@ fn u32_casts_are_typed_in_both_legs() {
             "{source}"
         );
     }
-    // IR: a float fed to the u32 conversion is not a known call.
+    // IR: the kind of the value decides what the conversion does, so a float is known too.
     let (ast, mut ir) = lower("fn main() -> i64 { return (5 as u32) as i64; }");
     assert_eq!(profile_lane_admits(&ast, &ir, true), Ok(()));
     let b = body(&mut ir);
@@ -509,10 +508,43 @@ fn u32_casts_are_typed_in_both_legs() {
         }
     }
     assert_eq!(fed, 1, "the cast lowers to one __mind_conv_u32 call");
-    let err = profile_lane_admits(&ast, &ir, true).unwrap_err();
-    assert_eq!(err.construct, "lane.call.unknown");
+    assert_eq!(profile_lane_admits(&ast, &ir, true), Ok(()));
     assert_eq!(intrinsic_arity("__mind_conv_u32"), Some(1));
-    assert_eq!(intrinsic_arity("__mind_conv_u16"), None);
+    assert_eq!(intrinsic_arity("__mind_conv_u16"), Some(1));
+    assert_eq!(intrinsic_arity("__mind_conv_u64"), None);
+}
+
+/// A narrow number of an f64 has a type of its own: a binding of that type or of none and a cast
+/// take it, and nothing that calculates with i64.
+#[test]
+fn a_narrow_cast_of_an_f64_keeps_its_type() {
+    for ty in ["i8", "u8", "i16", "u16", "i32", "u32"] {
+        let program = |body: &str| {
+            let body = body.replace("NARROW", ty);
+            format!("fn f(x: f64) -> i64 {{ {body} }}\nfn main() -> i64 {{ return f(1.5); }}\n")
+        };
+        for body in [
+            "return (x as NARROW) as i64;",
+            "let k = x as NARROW; return k as i64 + 1;",
+            "let mut k: NARROW = x as NARROW; if x > 2.0 { k = (x + 1.0) as NARROW; } return k as i64;",
+        ] {
+            assert_eq!(admits(&program(body)), Ok(()), "{ty}: {body}");
+        }
+        for (body, kind) in [
+            ("return x as NARROW;", "lane.type.mismatch"),
+            ("let k: i64 = x as NARROW; return k;", "lane.type.mismatch"),
+            ("let k = x as NARROW; return k + 1;", "lane.type.mismatch"),
+            (
+                "let k = x as NARROW; return (k + k) as i64;",
+                "lane.binop.non_scalar",
+            ),
+            ("let k: NARROW = 5; return 0;", "lane.type.int_width"),
+            ("let k: NARROW = x as i64; return 0;", "lane.type.int_width"),
+        ] {
+            let refused = source_admits(&program(body)).expect_err(body);
+            assert_eq!(refused.construct, kind, "{ty}: {body}");
+        }
+    }
 }
 
 /// A plain project import is a declaration the bridge already resolved; an

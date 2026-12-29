@@ -10,8 +10,7 @@
 // THE RULE and the walk are described in examples/mindc_mind/PARTS.md (the
 // string rule of the native lane). The key table of the reason word is the
 // fixed interface of the native-lane rule families (nb_lane_keys.mind).
-// main.mind fns this walk reads: none. The caller passes the data (source
-// buffer, item array, user_lo, kept fn array). Part 1 calls nb_ast, nb_lastdef
+// The caller passes the data (source buffer, item array, user_lo, kept fn array). Part 1 calls nb_ast, nb_lastdef
 // (span_bytes_equal) and nb_lane_scan; nb_lane_str2 also calls nb_lane_keys
 // (nb_lane_pack).
 //
@@ -36,6 +35,7 @@ import nb_ast;
 import nb_paren;
 import nb_lane_scan;
 import nb_lastdef;
+import nb_const_list;
 
 // The key of a String NAME in context c: byte c of the two packed words
 // (contexts 0 to 7, then 8 to 15): 39 17 39 17 21 37 18 17 | 19 17 20 17 23 24 34 17.
@@ -257,21 +257,21 @@ pub fn nbls_ident_scalar(w: i64, node: i64, env: i64) -> i64 {
     0
 }
 
-// 1 iff a call has a scalar result: the callee is a kept fn with a scalar
-// result type, or no kept fn (an extern or an intrinsic).
+// 1 iff a call has a scalar result: the callee is a kept fn with a scalar result type, or no kept
+// fn (an extern or an intrinsic). An element with a word at +40 is a record (nb_list_rec.mind).
 pub fn nbls_call_scalar(w: i64, call: i64) -> i64 {
-    let lo: i64 = ast_span_lo(ast_child0(call));
-    let f: i64 = nbls_find(w, 56, lo, ast_span_hi(ast_child0(call)));
+    let f: i64 = nbls_find(w, 56, ast_span_lo(ast_child0(call)), ast_span_hi(ast_child0(call)));
+    if ast_child2(call) != 0 {
+        return 0;
+    }
     if f == 0 {
         return 1;
     }
     nbls_ret_scalar(__mind_load_i64(w), f)
 }
 
-// 1 iff expression e is known to be a scalar value: a number, a cast, an
-// operator result, an if-expression (the lane has no record-valued if), a
-// scalar name, a call with a scalar result. A field, an index or any other
-// expression is not known to be one.
+// 1 iff expression e is known to be a scalar value: a number, a cast, an operator result, an `if`
+// (the lane has no record-valued one), a scalar name, a call with a scalar result. No other one is.
 pub fn nbls_expr_scalar(w: i64, e0: i64, env: i64) -> i64 {
     let e: i64 = paren_inner(e0);
     let k: i64 = ast_kind(e);
@@ -338,13 +338,13 @@ pub fn nbls_env_after(w: i64, st: i64, env: i64) -> i64 {
 }
 
 // 1 iff node (under parentheses) is a String value: a string literal, a String
-// name or a call of a kept fn with a String result.
+// name, an element of a constant list of texts or a call of a kept fn with a String result.
 pub fn nbls_is_strval(w: i64, node: i64, env: i64) -> i64 {
     let u: i64 = paren_inner(node);
     if ast_kind(u) == ast_str_lit() {
         return 1;
     }
-    if nbls_call_is_str(w, u) == 1 {
+    if nbls_call_is_str(w, u) + ncl_is_text(u) > 0 {
         return 1;
     }
     nbls_ident_is_str(w, u, env)
