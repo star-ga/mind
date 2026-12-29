@@ -31,7 +31,6 @@ import nb_parse_words;
 import nb_std_trim_scan;
 import nb_struct_reg;
 import nb_sum_type;
-import nb_sum_walk;
 
 // What a cell of `array<i64>` takes: a number, no list and no record.
 pub fn nbgr_number() -> i64 {
@@ -300,14 +299,10 @@ pub fn nbgl_field_want(w: i64, t: i64, lo: i64, hi: i64) -> i64 {
     nbgr_field(w, t, lo, hi)
 }
 
-// A node with no form of its own: a read of a sum (nbsm_part), or `[]`.
 // `[]`: the parser refuses the two brackets as a value. Where a list is wanted they are a new one.
 pub fn nbgl_empty(w: i64, node: i64, want: i64) -> i64 {
     let src: i64 = __mind_load_i64(w);
     let lo: i64 = ast_span_lo(node);
-    if ast_child0(node) != 0 {
-        return nbsm_read(w, node);
-    }
     if nbgr_is_list(src, want) == 0 {
         return 0;
     }
@@ -330,9 +325,6 @@ pub fn nbgr_check_types(w: i64, toks: Vec, from: i64) -> i64 {
     let n: i64 = tok_count(toks);
     let mut i: i64 = nbst_split(ta, 0, n, from);
     while i < n {
-        if nbsm_type_at(src, nbgr_lo(ta, i), nbgr_hi(ta, i)) > 0 {
-            let _s: i64 = nbsm_check(w, nbgr_lo(ta, i));
-        }
         let mut e: i64 = nbgl_type_at(src, nbgr_lo(ta, i), nbgr_hi(ta, i));
         while nbgr_is_list(src, e) == 1 {
             e = nbgl_elem_lo(src, e);

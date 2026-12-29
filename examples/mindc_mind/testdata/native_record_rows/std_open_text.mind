@@ -1,0 +1,69 @@
+import std.string;
+import std.string_edit;
+
+// The functions of std that end in a new text (src/ir/native_lane_profile/std_open.rs): the numbers,
+// the padding and the parse. Each value is what the MLIR route prints. A push onto a result changes
+// no text that a later call gives, and no argument.
+
+// The length and each byte of a text in one number.
+fn seen(s: String) -> i64 {
+    let mut sum: i64 = string_len(s);
+    for i in 0..string_len(s) {
+        sum = sum * 31 + string_get_byte(s, i);
+    }
+    return sum;
+}
+
+fn number(n: i64) -> String {
+    return string_from_i64(n);
+}
+
+fn why(s: String) -> i64 {
+    return match string_parse_i64(s) {
+        Ok(n) => n,
+        Err(text) => seen(text),
+    };
+}
+
+fn numbers() -> i64 {
+    print(seen(number(0)));
+    print(seen(number(0 - 7)));
+    print(seen(number(9223372036854775807)));
+    print(seen(number(0 - 9223372036854775807 - 1)));
+    let mut zero: String = string_from_i64(0);
+    zero = string_push_str(zero, "A");
+    print(seen(zero));
+    print(seen(string_from_i64(0)));
+    return 0;
+}
+
+fn padding(name: String) -> i64 {
+    let mut wide: String = string_pad_left(name, 7, "xyz");
+    print(seen(wide));
+    wide = string_push_str(wide, "!");
+    print(seen(wide));
+    let mut same: String = string_pad_left(name, 2, "0");
+    same = string_push_str(same, "?");
+    print(seen(same));
+    let mut bare: String = string_pad_left(name, 9, "");
+    bare = string_push_str(bare, ".");
+    print(seen(bare));
+    print(seen(string_pad_left(string_from_i64(0 - 42), 6, "0")));
+    return seen(name);
+}
+
+fn main() -> i64 {
+    numbers();
+    print(padding("ab"));
+    print(string_parse_i64("-9223372036854775808").unwrap_or(1));
+    print(string_parse_i64("+42").unwrap_or(1));
+    print(string_parse_i64("9223372036854775808").unwrap_or(1));
+    print(why("17"));
+    print(why(""));
+    print(why("-"));
+    print(why("1_000"));
+    print(why("4x"));
+    print(why("99999999999999999999"));
+    print(why("-"));
+    return string_parse_i64(string_from_i64(83)).unwrap_or(1);
+}

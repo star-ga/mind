@@ -13,6 +13,7 @@ fn same(v: Vec) -> Vec { return v; }
 fn pack(v: Vec) -> Row { return Row { v: v, n: 1 }; }
 fn held(r: Row) -> Vec { return r.v; }
 fn into(v: Vec, r: Row) { r.v = v; }
+fn kept(l: array<Vec>) -> Vec { let mut o: Vec = vec_new(); o = vec_push(o, 1); l.push(o); return o; }
 fn through(v: Vec, r: Row) { into(v, r); }
 fn sum(v: Vec) -> i64 { let mut s: i64 = 0; for i in 0..vec_len(v) { s += vec_get(v, i); } return s; }
 fn fill(n: i64) -> Vec { let mut o: Vec = vec_new(); for i in 0..n { o = vec_push(o, i); } return o; }
@@ -25,7 +26,7 @@ const R: &str = "let mut r: Row = Row { v: vec_new(), n: 1 }; ";
 const L: &str = "let mut l: array<Vec> = [vec_new()]; ";
 
 /// Refused at its call, also where the two back ends would give one answer.
-const REFUSED: [(&str, &str, &str); 34] = [
+const REFUSED: [(&str, &str, &str); 35] = [
     (
         "another name",
         A,
@@ -137,6 +138,11 @@ const REFUSED: [(&str, &str, &str); 34] = [
         "a name of a field through a function",
         R,
         "let mut b: Vec = held(r); b = vec_push(b, 7); print(vec_len(r.v));",
+    ),
+    (
+        "the result of a function that keeps it",
+        L,
+        "let mut b: Vec = kept(l); b = vec_push(b, 7); print(vec_len(l[1]));",
     ),
     (
         "a name of an element",

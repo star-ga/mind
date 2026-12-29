@@ -6,9 +6,7 @@
 //! value too: the two back ends could give two answers (`type_checker::push_alias::strict`).
 
 use crate::ast::{Module, Node};
-use crate::ir::native_lane_profile::LaneProfileRejection;
-
-pub(in crate::build::native_bridge) const CHANGED_ARGUMENT: &str = "lane.call.changed_argument";
+use crate::ir::native_lane_profile::{CHANGED_ARGUMENT, LaneProfileRejection};
 
 /// Refuse the first such change, at its call. `records`: the compiler that will run takes the
 /// records of a program. Without it each value that std changes is refused by its type.

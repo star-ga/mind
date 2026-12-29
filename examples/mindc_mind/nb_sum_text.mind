@@ -69,6 +69,21 @@
 //| }
 //| //-
 
+import nb_ast;
+
+// 1 iff the fn has a name of the sum text, `__mind_sum_..`. Such a fn holds a text as the word that it
+// is, so the string rule, which asks each std fn that an image keeps, does not judge it.
+pub fn nbsm_is_text_fn(src: i64, f: i64) -> i64 {
+    let lo: i64 = ast_span_lo(ast_child0(f));
+    if __mind_load_i64(src + lo) != 8313473862527180639 {
+        return 0;
+    }
+    if (__mind_load_i64(src + lo + 8) & 16777215) != 6253941 {
+        return 0;
+    }
+    1
+}
+
 // The length of the text in bytes.
 pub fn nbsm_text_len() -> i64 {
     1320

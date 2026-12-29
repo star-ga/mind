@@ -46,7 +46,7 @@ pub(crate) use arrays::is_text;
 #[cfg_attr(not(feature = "std-surface"), allow(unused_imports))]
 pub(crate) use lists::{HELPERS as LIST_HELPERS, is_list};
 #[cfg_attr(not(feature = "std-surface"), allow(unused_imports))]
-pub(crate) use std_open::is_open_std;
+pub(crate) use std_open::{CHANGED_ARGUMENT, is_open_std};
 pub(crate) use types::intrinsic_arity;
 
 #[cfg(test)]
