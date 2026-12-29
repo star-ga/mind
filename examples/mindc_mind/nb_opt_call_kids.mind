@@ -15,7 +15,7 @@ import nb_opt_licm_facts;
 pub fn nbik_count(e: i64) -> i64 {
     let k: i64 = nbl_f(e, 0);
     let n: i64 = nbl_f(e, 6);
-    if k == 10 || k == 19 || k == 27 {
+    if (k - 10) * (k - 19) * (k - 27) == 0 {
         return n;
     }
     if k == 4 {
@@ -34,19 +34,19 @@ pub fn nbik_count(e: i64) -> i64 {
         }
         return 1;
     }
-    if k == 16 || k == 29 {
+    if (k - 16) * (k - 29) == 0 {
         return 3;
     }
-    if k == 3 || k == 20 || k == 28 || k == 32 || k == 33 || k == 35 {
+    if (k - 3) * (k - 20) * (k - 28) * (k - 32) * (k - 33) * (k - 35) == 0 {
         return 2;
     }
-    if k == 6 || k == 8 || k == 12 || k == 14 || k == 15 || k == 17 || k == 21 {
+    if (k - 6) * (k - 8) * (k - 12) * (k - 14) * (k - 15) * (k - 17) * (k - 21) == 0 {
         return 1;
     }
-    if k == 25 || k == 30 || k == 31 {
+    if (k - 25) * (k - 30) * (k - 31) == 0 {
         return 1;
     }
-    if k == 1 || k == 2 || k == 22 || k == 23 || k == 24 || k == 26 || k == 34 {
+    if (k - 1) * (k - 2) * (k - 22) * (k - 23) * (k - 24) * (k - 26) * (k - 34) == 0 {
         return 0;
     }
     0 - 1
@@ -58,16 +58,16 @@ pub fn nbik_kid(e: i64, i: i64) -> i64 {
     if k == 10 {
         return __mind_load_i64(nbl_f(e, 3) + i * 8);
     }
-    if k == 4 || k == 27 {
+    if (k - 4) * (k - 27) == 0 {
         return __mind_load_i64(nbl_f(e, 4) + i * 8);
     }
     if k == 19 {
         return __mind_load_i64(nbl_f(e, 4) + i * 24 + 16);
     }
-    if k == 6 || k == 21 {
+    if (k - 6) * (k - 21) == 0 {
         return nbl_f(e, 5);
     }
-    if k == 32 || k == 33 {
+    if (k - 32) * (k - 33) == 0 {
         return nbl_f(e, 3 + i * 2);
     }
     nbl_f(e, 3 + i)
@@ -75,7 +75,7 @@ pub fn nbik_kid(e: i64, i: i64) -> i64 {
 
 // 1 for a kind that nbiv_stmt runs: let, return, block, while, assignment, break, continue.
 pub fn nbik_is_step(k: i64) -> i64 {
-    if k == 6 || k == 8 || k == 10 {
+    if (k - 6) * (k - 8) * (k - 10) == 0 {
         return 1;
     }
     k > 19 && k < 24

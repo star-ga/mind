@@ -334,7 +334,10 @@ pub fn nbj_reads(buf: i64, nm: i64, e: i64) -> i64 {
     if k == 16 {
         return one + nbj_reads(buf, nm, nbl_f(e, 4)) + nbj_reads(buf, nm, nbl_f(e, 5));
     }
-    if nbj_one_kid(k) == 1 || k == 8 {
+    if nbj_one_kid(k) == 1 {
+        return one;
+    }
+    if k == 8 {
         return one;
     }
     2
