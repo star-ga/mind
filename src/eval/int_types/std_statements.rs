@@ -41,11 +41,6 @@ fn appends(name: &str) -> bool {
     name == "map_insert" || name.starts_with("string_push_") || name.starts_with("tui_")
 }
 
-/// Does std `name` change the record of its first argument and give that record back?
-pub(crate) fn changes_first(name: &str) -> bool {
-    appends(name) || is_vec(name) || name == "map_insert_str"
-}
-
 fn is_vec(name: &str) -> bool {
     matches!(name, "vec_push" | "args_push")
 }

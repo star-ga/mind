@@ -41,6 +41,8 @@ pub use types::LaneProfileRejection;
 pub(crate) use alloc_size::positive_literal as alloc_size_is_positive_literal;
 #[cfg_attr(not(feature = "std-surface"), allow(unused_imports))]
 pub(crate) use lists::{HELPERS as LIST_HELPERS, is_list};
+#[cfg_attr(not(feature = "std-surface"), allow(unused_imports))]
+pub(crate) use std_open::is_open_std;
 pub(crate) use types::intrinsic_arity;
 
 #[cfg(test)]

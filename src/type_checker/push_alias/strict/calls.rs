@@ -9,9 +9,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::super::nerve_walk;
 use super::super::parts::path;
-use super::{Changing, Lent, bare};
+use super::{Changing, Lent, bare, changes_first};
 use crate::ast::{Literal, Module, Node};
-use crate::eval::int_types::changes_first;
 
 /// The calls that change an argument, read without the order of the program.
 pub(super) struct Calls<'a> {

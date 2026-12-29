@@ -88,11 +88,13 @@ one is refused in its own text, but for the closed list in
 `src/ir/native_lane_profile/std_open.rs`. A program may hand on the record that such a function
 gives (`Args`); it reads no field of one and makes none.
 
-A push of std (`vec_push`, `args_push`, `map_insert`, `string_push_*`, `tui_*`) changes the record of its
-first argument on the MLIR route and gives a new record back in a native image. When the program can
-read the old value behind the push, the two would give two answers, so the call is refused with
-`lane.call.changed_argument`. The result goes back into the same place (`a = vec_push(a, x)`, also a
-field or an element), or nobody reads the old value any more: both are taken.
+A function of std that changes the record of its first argument (the closed table in
+`src/type_checker/push_alias/strict/table.rs`: `string_push_*`, `vec_push`, `map_insert` and so on)
+is taken when that argument is a new value, or when the result goes back to the name of that
+argument (`s = string_push_byte(s, x)`), the name is a local whose values were new, and each other
+holder of the value (a second name, a field, a cell, a result, a function that keeps it) stands in
+the text behind every such call, with no loop around both. Every other form is refused with
+`lane.call.changed_argument`: a change of a parameter, of a field or of an element too.
 
 A type declaration has no code. A `struct` and an `enum` that is not `pub` are
 admitted as declarations when each field or payload type is a type of this

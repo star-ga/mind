@@ -25,3 +25,10 @@ pub(super) const OPEN: [(&str, &str); 4] = [
 pub(super) fn is_open(module: &str, name: &str) -> bool {
     OPEN.contains(&(module, name))
 }
+
+/// Is `name` a function of the list? For a rule that asks only about functions of std: what the
+/// list says about each of them.
+#[cfg_attr(not(feature = "std-surface"), allow(dead_code))]
+pub(crate) fn is_open_std(name: &str) -> bool {
+    OPEN.iter().any(|(_, open)| *open == name)
+}

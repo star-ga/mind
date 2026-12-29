@@ -46,11 +46,13 @@ pub(in super::super) fn lane_rejection_site(
     site
 }
 
-/// What to write for a change whose old value the program can still read.
-const WAY_BACK: &str = ": a push of std changes the record of its first argument on the MLIR back end \
-    and gives a new one back here, and the program can still read the old one. Write the result back \
-    into the same place (`a = vec_push(a, x)`) and give the value no second name, or build with \
-    `--backend mlir`";
+/// What to write for a change of std that has no root of its own.
+const WAY_BACK: &str = ": this function of std changes the record of its first argument in place. The \
+    native back end takes the call when the result goes back to the same name \
+    (`s = string_push_byte(s, x)`), when that name is a local of this function with a value of its \
+    own (for a parameter or a field begin with `let mut s = string_slice_from(t, 0)`), and when each \
+    other name, field, list or `return` of it stands behind the last such call and in no loop with \
+    one. Or build with `--backend mlir`";
 
 /// What to write for a call that can mean two functions. The refusal stands at the call, or at the
 /// own function where the back end has the name for itself (`fn vec_push` beside an `array`). In a

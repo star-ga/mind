@@ -10,9 +10,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::parts::{Open, path};
-use super::strict::Changing;
+use super::strict::{Changing, changes_first};
 use crate::ast::{FnDefData, Module, Node, TypeAnn};
-use crate::eval::int_types::changes_first;
 use crate::type_checker::nerve_walk;
 use crate::type_checker::slice_abi::std_callee;
 
