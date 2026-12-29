@@ -447,7 +447,8 @@ fn run_native_backend_bridge_profile(paths: &[String], out_path: &str, profile: 
         .binding_seed_externs(seed::compiler_binds_seed_externs(layout.is_some()))
         .with_print(print)
         .with_own_names(seed::compiler_keeps_own_names(layout.is_some()))
-        .with_records(seed::compiler_lowers_records(layout.is_some()));
+        .with_records(seed::compiler_lowers_records(layout.is_some()))
+        .with_sums(seed::compiler_lowers_sums(layout.is_some()));
     let (merged_ast, omit_seed) = match admit_merged_program(
         &paths[0],
         &fence_source,

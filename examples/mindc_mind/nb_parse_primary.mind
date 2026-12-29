@@ -275,8 +275,7 @@ pub fn parse_primary_ns(toks: Vec, pos: i64, buf: i64, no_struct: i64) -> ParseR
         // lit ALLOWED inside — brackets reset the no_struct context, like
         // parens). An EMPTY `[]` and a missing `]` fail closed (poison node):
         // a zero-length array has no readable element and a truncated literal
-        // must never silently parse. A trailing comma also fail-closes (the
-        // recursive element parse hits `]` in expression position -> poison).
+        // must never silently parse.
         return parse_array_lit(toks, pos, buf);
     }
 
@@ -291,8 +290,7 @@ pub fn parse_primary_ns(toks: Vec, pos: i64, buf: i64, no_struct: i64) -> ParseR
 }
 
 // Parse `[e0, e1, ...]` into an ast_array_lit. `pos` is the `[`. Elements are
-// collected via parse_args_rest (the SAME comma-separated collector call args
-// use — its sentinel block carries the vec addr + len). Empty `[]` and a
+// collected via parse_elems (its block carries the vec addr + len). Empty `[]` and a
 // missing closing `]` produce the ast_unsupported POISON marker (fail-closed;
 // every emitter refuses it, whole unit emits 0 bytes).
 pub fn parse_array_lit(toks: Vec, pos: i64, buf: i64) -> ParseResult {
@@ -302,7 +300,7 @@ pub fn parse_array_lit(toks: Vec, pos: i64, buf: i64) -> ParseResult {
         let pnode: i64 = ast_new_leaf(ast_unsupported(), lo, tok_hi(toks, pos + 1));
         return pr_new(pos + 2, pnode);
     }
-    let elems_res: ParseResult = parse_args_rest(toks, pos + 1, buf, vec_new());
+    let elems_res: ParseResult = parse_elems(toks, pos + 1, buf, vec_new());
     let after_elems: i64 = pr_pos(elems_res);
     let elems_node: i64 = pr_node(elems_res);
     if tok_kind(toks, after_elems) != tk_rbracket() {

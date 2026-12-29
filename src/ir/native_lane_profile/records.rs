@@ -17,14 +17,25 @@ pub(super) struct Records {
     names: BTreeSet<String>,
     /// `Never` fits each place: two records give the name to fields of two types.
     fields: BTreeMap<String, Ty>,
+    /// The compiler lowers `Option<T>` and `Result<T, E>` (`sums.rs`).
+    pub(super) sums: bool,
 }
 
 pub(super) static NO_RECORDS: Records = Records {
     names: BTreeSet::new(),
     fields: BTreeMap::new(),
+    sums: false,
 };
 
 impl Records {
+    /// No record yet. `sums`: the compiler lowers `Option<T>` and `Result<T, E>`.
+    pub(super) fn with_sums(sums: bool) -> Self {
+        Records {
+            sums,
+            ..Records::default()
+        }
+    }
+
     /// Add the records of `items`. A text keeps its own rule and is none.
     pub(super) fn declare(&mut self, items: &[Node]) {
         let mut declared = Vec::new();
@@ -49,11 +60,11 @@ impl Records {
         !self.names.is_empty()
     }
 
-    /// The IR type of a call that only the lowering of a record writes: the block of a literal, and
+    /// The IR type of a call that only the lowering of a record or a sum writes: its block, and
     /// the store in an f64 field, which converts whatever it gets. A source call is unknown.
     pub(super) fn ir_type(&self, name: &str, args: &[Ty]) -> Option<Ty> {
         match (name, args) {
-            ("__mind_alloc_checked", [Ty::I64]) if self.any() => Some(Ty::I64),
+            ("__mind_alloc_checked", [Ty::I64]) if self.any() || self.sums => Some(Ty::I64),
             ("__mind_conv_f64", [Ty::F64]) if self.any() => Some(Ty::F64),
             _ => None,
         }

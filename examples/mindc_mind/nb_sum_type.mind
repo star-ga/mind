@@ -1,0 +1,307 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The types `Option<T>` and `Result<T, E>` of a native compile: in the token stream and in the
+// list pass (nb_list_type.mind).
+//
+// As a list type, the whole type is ONE token, in the std text too: `string_parse_i64` of std
+// gives a `Result<i64, String>`. In the pass the type is the place of that text. Its payloads
+// are the types between the `<` and the `>`, the first one for Some and Ok, the second one for Err.
+// PART RULE: std.* and other parts only.
+
+import std.vec;
+import nb_ast;
+import nb_emit_core;
+import nb_lane_scan;
+import nb_lex_kinds;
+import nb_list_text;
+import nb_list_tok;
+import nb_list_type;
+import nb_parse_words;
+import nb_std_trim_scan;
+import nb_sum_text;
+
+// The mark of a compiler that lowers the two types. The host bridge admits them only for a
+// compiler that carries these bytes ("nbsums01"). A compatibility mark, no signature.
+pub fn nb_cap_sums_v1() -> i64 {
+    3544459820699705966
+}
+
+// 1 iff the six bytes at lo are `Option` or `Result`. A name that goes on has no `<` behind them.
+pub fn nbsm_word(src: i64, lo: i64) -> i64 {
+    let w: i64 = __mind_load_i64(src + lo) & 281474976710655;
+    if (w - 121424789663823) * (w - 128009175786834) == 0 {
+        return 1;
+    }
+    0
+}
+
+// ===== The tokens =====
+
+// 1 iff token i is `Option` or `Result` with a `<` behind it.
+pub fn nbsm_opens(src: i64, ta: i64, i: i64) -> i64 {
+    if nbst_kind(ta, i) != tk_ident() {
+        return 0;
+    }
+    if nbst_kind(ta, i + 1) != tk_lt() {
+        return 0;
+    }
+    let lo: i64 = __mind_load_i64(ta + i * 24 + 8);
+    if __mind_load_i64(ta + i * 24 + 16) - lo != 6 {
+        return 0;
+    }
+    nbsm_word(src, lo)
+}
+
+// What token j does to the count of the open `<`; 9 for a token of no type.
+pub fn nbsm_angle(ta: i64, j: i64) -> i64 {
+    let k: i64 = nbst_kind(ta, j);
+    if (k - tk_ident()) * (k - tk_comma()) == 0 {
+        return 0;
+    }
+    if k == tk_lt() {
+        return 1;
+    }
+    if k == tk_gt() {
+        return 0 - 1;
+    }
+    if k == tk_shr() {
+        return 0 - 2;
+    }
+    9
+}
+
+// 1 iff src[lo..hi) has a line end or a comment: the walks over a type text skip blanks only.
+pub fn nbsm_torn(src: i64, lo: i64, hi: i64) -> i64 {
+    let mut p: i64 = lo;
+    let mut torn: i64 = 0;
+    while p < hi {
+        let c: i64 = load_byte(src, p);
+        if c < 32 {
+            torn = 1;
+        }
+        if c == 47 {
+            torn = 1;
+        }
+        p = p + 1;
+    }
+    torn
+}
+
+// The token behind the type that opens at token i, or -1 for another text: its tokens stay as they
+// are, and the parser refuses them. The stream ends with a token of kind 0, so the walk stops.
+pub fn nbsm_type_end(src: i64, ta: i64, i: i64) -> i64 {
+    let mut depth: i64 = 1;
+    let mut j: i64 = i + 2;
+    while depth > 0 {
+        let d: i64 = nbsm_angle(ta, j);
+        depth = depth + d;
+        if d == 9 {
+            depth = 0 - 9;
+        }
+        j = j + 1;
+    }
+    if depth != 0 {
+        return 0 - 1;
+    }
+    if nbsm_torn(src, __mind_load_i64(ta + i * 24 + 8), __mind_load_i64(ta + (j - 1) * 24 + 16)) == 1 {
+        return 0 - 1;
+    }
+    j
+}
+
+// 1 iff a token starts such a type. A std fn that the program does not reach has no tokens left.
+pub fn nbsm_used(toks: Vec, src: i64) -> i64 {
+    let ta: i64 = vec_addr(toks);
+    let n: i64 = tok_count(toks);
+    let mut used: i64 = 0;
+    let mut i: i64 = 0;
+    while i < n {
+        if nbsm_opens(src, ta, i) == 1 {
+            used = 1;
+            i = n;
+        }
+        i = i + 1;
+    }
+    used
+}
+
+// Write the type `Option<..>` or `Result<..>` at token i as one token. Returns the next token, or 0.
+pub fn nbsm_put(st: i64, i: i64) -> i64 {
+    let src: i64 = __mind_load_i64(st);
+    let ta: i64 = __mind_load_i64(st + 8);
+    if nbsm_opens(src, ta, i) == 0 {
+        return 0;
+    }
+    let e: i64 = nbsm_type_end(src, ta, i);
+    if e < 0 {
+        return 0;
+    }
+    let _t: i64 = nbgl_put(st, tk_ident(), nbgl_lo(st, i), nbgl_hi(st, e - 1));
+    e
+}
+
+// Append the std tokens [0, n), which do not move, each type of a sum as one token.
+pub fn nbsm_std(st: i64, n: i64) -> i64 {
+    let ta: i64 = __mind_load_i64(st + 8);
+    let mut i: i64 = 0;
+    while i < n {
+        let e: i64 = nbsm_put(st, i);
+        if e == 0 {
+            let _p: i64 = nbgl_copy(st, ta, i, i + 1, 0);
+            i = i + 1;
+        } else {
+            i = e;
+        }
+    }
+    0
+}
+
+// How far the texts move the user region.
+pub fn nbsm_by(sums: i64) -> i64 {
+    nbgl_text_len() + sums * nbsm_text_len()
+}
+
+// ===== The types of the pass =====
+
+// lo when such a type stands at src[lo..hi), else 0.
+pub fn nbsm_type_at(src: i64, lo: i64, hi: i64) -> i64 {
+    if hi - lo < 8 {
+        return 0;
+    }
+    if nbsm_word(src, lo) == 0 {
+        return 0;
+    }
+    if load_byte(src, nbgl_solid(src, lo + 6)) != 60 {
+        return 0;
+    }
+    lo
+}
+
+// 1 iff the type t of the pass is an `Option` or a `Result`.
+pub fn nbsm_is(src: i64, t: i64) -> i64 {
+    if t <= 0 {
+        return 0;
+    }
+    nbgl_positive(nbsm_type_at(src, t, t + 8))
+}
+
+// 1 iff the type at t is a `Result`.
+pub fn nbsm_is_result(src: i64, t: i64) -> i64 {
+    if load_byte(src, t) == 82 {
+        return 1;
+    }
+    0
+}
+
+// 1 iff the types at a and b are one type.
+pub fn nbsm_same(src: i64, a: i64, b: i64) -> i64 {
+    if load_byte(src, a) != load_byte(src, b) {
+        return 0;
+    }
+    nbgl_same(src, a + 1, b + 1)
+}
+
+// The place behind the first comma of the type at t that is in no inner `<`, or behind its last `>`.
+pub fn nbsm_comma(src: i64, t: i64) -> i64 {
+    let mut p: i64 = nbgl_solid(src, t + 6) + 1;
+    let mut depth: i64 = 1;
+    while depth > 0 {
+        let c: i64 = load_byte(src, p);
+        if c == 60 {
+            depth = depth + 1;
+        }
+        if c == 62 {
+            depth = depth - 1;
+        }
+        if c == 44 {
+            if depth == 1 {
+                depth = 0;
+            }
+        }
+        p = p + 1;
+    }
+    p
+}
+
+// The place of payload k of the type at t: 0 for Some and Ok, 1 for Err.
+pub fn nbsm_payload(src: i64, t: i64, k: i64) -> i64 {
+    if k == 0 {
+        return nbgl_solid(src, nbgl_solid(src, t + 6) + 1);
+    }
+    nbgl_solid(src, nbsm_comma(src, t))
+}
+
+// How a payload of the type text at p is held: 0 a word, 1 an f64, 2 a text.
+pub fn nbsm_class(src: i64, p: i64) -> i64 {
+    if (__mind_load_i64(src + p) & 16777215) == 3421798 {
+        if nbls_idchar(load_byte(src, p + 3)) == 0 {
+            return 1;
+        }
+    }
+    if (__mind_load_i64(src + p) & 281474976710655) == 113723913172051 {
+        if nbls_idchar(load_byte(src, p + 6)) == 0 {
+            return 2;
+        }
+    }
+    0
+}
+
+// 1 iff node is `String { .. }` in the std text, in front of user_lo: a text of std that a payload can
+// be. The std text is the one that this compiler is built with, and its parts are not judged.
+pub fn nbsm_std_text(src: i64, node: i64, user_lo: i64) -> i64 {
+    if ast_kind(node) != ast_struct_lit() {
+        return 0;
+    }
+    if ast_child0(node) >= user_lo {
+        return 0;
+    }
+    if ast_child2(node) - ast_child0(node) != 6 {
+        return 0;
+    }
+    nbls_word(src, ast_child0(node), 281474976710655, 113723913172051)
+}
+
+// ===== The fns of the sum text =====
+// By number in the order of nb_sum_text.mind. Each of the two has a twin for an f64 behind it and
+// one for a text behind that: number + nbsm_class.
+
+pub fn nbsm_text_fns() -> i64 {
+    6
+}
+pub fn nbsm_f_of() -> i64 {
+    0
+}
+pub fn nbsm_f_or() -> i64 {
+    3
+}
+
+// 1 iff the fn has a name of the sum text, `__mind_sum_..`. Such a fn holds a text as the word that it
+// is, so the string rule, which asks each std fn that an image keeps, does not judge it.
+pub fn nbsm_is_text_fn(src: i64, f: i64) -> i64 {
+    let lo: i64 = ast_span_lo(ast_child0(f));
+    if __mind_load_i64(src + lo) != 8313473862527180639 {
+        return 0;
+    }
+    if (__mind_load_i64(src + lo + 8) & 16777215) != 6253941 {
+        return 0;
+    }
+    1
+}
+
+// 1 iff the item is the first fn of the sum text, `__mind_sum_of`.
+pub fn nbsm_is_first(src: i64, item: i64) -> i64 {
+    if ast_kind(item) != ast_fn_def() {
+        return 0;
+    }
+    let lo: i64 = ast_span_lo(ast_child0(item));
+    if __mind_load_i64(src + lo) != 8313473862527180639 {
+        return 0;
+    }
+    // "um_of(" as a little-endian word of six bytes
+    if (__mind_load_i64(src + lo + 8) & 281474976710655) != 44420420300149 {
+        return 0;
+    }
+    1
+}

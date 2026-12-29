@@ -167,6 +167,7 @@ import nb_opt_home;
 import nb_opt_home_ops;
 import nb_opt_home_ops2;
 import nb_opt_home_image2;
+import nb_sum_type;
 
 // ===========================================================================
 // SECTIONS 1 AND 2 — LEXER AND PARSER: the part files nb_lex_*.mind and
@@ -30084,10 +30085,10 @@ pub fn nb_expr(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
         }
         // mov rax,[lhs] ; OP rax,[rhs] ; mov [dst],rax. A comparison op routes through
         // cmp+setcc+movzx (-> 0/1); Add/Sub/Mul through the in-place arith form.
-        // W2-trap unsigned fence: a `/` or `%` inside a fn that can hold a u64
-        // value poisons the module (fail-closed) instead of emitting signed idiv.
+        // W2-trap unsigned fence: a `/` or `%` that is not known to be signed, in a fn that can
+        // hold a u64 value, is refused (lane.binop.non_scalar), never a signed idiv.
         if nb_div_unsigned_fenced(vw_sign_open(node, op), lcell, nb_div_site_pos(node)) == 1 {
-            __mind_store_i64(lcell + 80, 1)
+            __mind_store_i64(lcell + 80, 1 + nb_lane_reason_put(nb_lane_pack(18, nb_div_site_pos(node))))
         }
         if nb_div_unsafe(op, node, buf, lets, lcell) == 1 {
             __mind_store_i64(lcell + 80, 1)
@@ -30262,7 +30263,7 @@ pub fn nb_nan_value(code: String, buf: i64, node: i64, slot: i64, lcell: i64) ->
 // __mind_f64_to_bits (53) step on the way to their result, the others in the slot.
 pub fn nb_nan_intrinsic(code: String, kind: i64, buf: i64, args_addr: i64, n: i64, ids: i64, dst_id: i64, lcell: i64) -> String {
     let ctx: i64 = __mind_load_i64(lcell + 120);
-    if kind == 101 {
+    if kind == 121 {
         return nbat_trap(code, buf, args_addr, __mind_load_i64(lcell + 184));
     }
     if kind == 2 {
@@ -40593,14 +40594,15 @@ pub fn selftest_native_elf_stage(src_addr: i64, src_len: i64, user_lo: i64) -> E
     let words: i64 = nbst_trim(src, user_lo, lexed);
     let _tr: i64 = nb_arena_reclaim(tmark);
     let tokens: Vec = Vec { addr: vec_addr(lexed), len: words, cap: vec_cap(lexed) };
-    if nbgl_used(tokens, src, user_lo) == 0 {
+    let sums: i64 = nbsm_used(tokens, src);
+    if nbgl_used(tokens, src, user_lo) + sums == 0 {
         return nb_stage_image(tokens, src, src_len, user_lo, src_addr, src_len);
     }
-    // A type `array<T>` (nb_list_tok.mind): a new source with the list text, noted as the one that came in.
-    let own: i64 = nbgl_splice(tokens, src, src_len, user_lo);
+    // A type `array<T>` (nb_list_tok.mind) or `Option<T>`: a new source with the texts, noted as the one that came in.
+    let own: i64 = nbgl_splice(tokens, src, src_len, user_lo, sums);
     let wide: Vec = Vec { addr: __mind_load_i64(own + 24), len: __mind_load_i64(own + 32), cap: __mind_load_i64(own + 40) };
     let es: EmitState = nb_stage_image(wide, __mind_load_i64(own), __mind_load_i64(own + 8), __mind_load_i64(own + 16), src_addr, src_len);
-    let _pl: i64 = nbgl_place(nb_xcell(5), user_lo);
+    let _pl: i64 = nbgl_place(nb_xcell(5), user_lo, nbsm_by(sums));
     es
 }
 
@@ -41559,7 +41561,7 @@ pub fn nb_lower_parts_hb_route(tokens: Vec, src_addr: i64, hash_addr: i64, user_
     // argv-free programs stay byte-identical); bits 1-2 = part entry guards; bit 3 = native_opt full;
     // bit 4 = allocator class RECLAIM (nb_alloc_select.mind), stored in parts + 200; bit 5 = USER
     // allocation calls return 0, stored in parts + 200 as bit 1; bits 6 and up = the record of nbat_places.
-    let uses_argv: i64 = nb_fns_use_argv(src_addr, ordered, n_fns, 0) + nbp_fns_use_guard(src_addr, ordered, n_fns) + nbo_opt_flags(src_addr, user_lo, src_len) + nbas_alloc_flag(src_addr, ordered, n_fns, user_lo, src_len, ctx) + nb_alloc_ret0_flag(tokens, src_addr, user_lo, src_len, ctx);
+    let uses_argv: i64 = nb_fns_use_argv(src_addr, ordered, n_fns, 0) + nbp_fns_use_guard(src_addr, ordered, n_fns) + nbi_level(src_addr, ordered, n_fns, user_lo, src_len) + nbas_alloc_flag(src_addr, ordered, n_fns, user_lo, src_len, ctx) + nb_alloc_ret0_flag(tokens, src_addr, user_lo, src_len, ctx);
     if ctx == 0 {
         __mind_store_i64(parts + 200, (uses_argv / 16) % 2 + ((uses_argv / 32) % 2) * 2)
     }

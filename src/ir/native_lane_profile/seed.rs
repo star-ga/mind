@@ -49,6 +49,8 @@ pub struct LaneSeed<'a> {
     own_names: bool,
     /// The selected compiler carries the `nbrecs01` mark (`with_records`).
     records: bool,
+    /// The selected compiler carries the `nbsums01` mark (`with_sums`).
+    sums: bool,
 }
 
 impl<'a> LaneSeed<'a> {
@@ -61,6 +63,7 @@ impl<'a> LaneSeed<'a> {
             print: false,
             own_names: false,
             records: false,
+            sums: false,
         }
     }
 
@@ -89,6 +92,12 @@ impl<'a> LaneSeed<'a> {
     /// Admit records: only for a selected compiler that carries the `nbrecs01` mark.
     pub fn with_records(mut self, records: bool) -> Self {
         self.records = records;
+        self
+    }
+
+    /// Admit `Option<T>` and `Result<T, E>`: only for a selected compiler that carries the `nbsums01` mark.
+    pub fn with_sums(mut self, sums: bool) -> Self {
+        self.sums = sums;
         self
     }
 
@@ -226,7 +235,7 @@ fn reach<'s>(source: &ast::Module, seed: &'s LaneSeed) -> Check<Reached<'s>> {
         tier: Functions::new(),
         visible: Functions::new(),
         externs: Functions::new(),
-        records: Records::default(),
+        records: Records::with_sums(seed.sums),
     };
     let mut user = BTreeMap::new();
     for item in &source.items {
@@ -403,6 +412,7 @@ fn admitted<'s>(
     if seed.records {
         records.declare(&source.items);
     }
+    records.sums &= !super::sums::own_names(&source.items);
     let facts = source_facts(source, &reached.visible, seed.print, &records)?;
     Ok((reached, facts))
 }

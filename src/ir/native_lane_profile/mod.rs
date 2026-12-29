@@ -24,6 +24,7 @@ mod operators;
 mod records;
 mod seed;
 mod signature;
+mod sums;
 mod types;
 
 pub use admit_ir::profile_lane_admits;
