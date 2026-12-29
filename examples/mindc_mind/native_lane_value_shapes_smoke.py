@@ -208,20 +208,20 @@ NATIVE_ONLY_CASES = ast.literal_eval((HERE / "testdata/native_libc_rows/ROWS.txt
        "fixture": pre + (FIXTURES / f"{nm}.mind").read_text()}
       for nm, want in LICM_NARROW for tag, pre in (("off", ""), ("on", LICM_DIRECTIVE))],
     # The row rule (nb_opt_rows.mind): its decisions, taken by the parts themselves, and each program of the table with the
-    # declaration absent and present: a loop that is taken has the question about the arena in the image, and without the line no image has it. No seed holds the rule yet, so the default run leaves them out.
+    # declaration absent and present: a loop that is taken has the kernel of its record size in the image, and without the line no image asks about the arena. No seed holds the rule yet, so the default run leaves them out.
     {"id": "row_rule_decisions", "family": "rows", "compiler_driver": True, "expect_exit": 0, "parts": ROW_RULE_PARTS, "show_stdout": True,
      "fixture": "testdata/native_rows/decisions_driver.mind", "args": [str(HERE / "testdata/native_rows/ROWS.tsv")]},
     {"id": "row_rule_kernels", "family": "rows", "fixture": "testdata/native_rows/kernels_driver.mind",
      "encoder_table": "testdata/native_rows/KERNELS.tsv", "parts": ["nb_emit_core.mind", *SEAM_PARTS, "nb_opt_rows_emit.mind"]},
     *[{"id": f"row_{t[0]}_{tag}", "family": "rows", "direct_feed": True, "pending_seed": True, "expect_exit": int(t[3]), "fixture": pre + t[4],
-       "objdump_required" if pre and t[1] == "0" else "objdump_forbidden" if not pre else "note": ["sub    $0x1000000,%rax"]}
+       "objdump_required" if pre and t[1] == "0" else "objdump_forbidden" if not pre else "note": [f"imul   $0x{t[2]},%rcx,%rcx"] if pre else ["sub    $0x1000000,%rax"]}
       for t in (ln.split("\t") for ln in (HERE / "testdata/native_rows/ROWS.tsv").read_text().splitlines() if ln[0] != "#")
       for tag, pre in (("off", ""), ("on", LICM_DIRECTIVE))],
     # The same for programs with `assert`, `as u64` and a record as a parameter: a family of its own, for a compiler that reads them.
     {"id": "row_rule_decisions_checks", "family": "rows_checks", "compiler_driver": True, "expect_exit": 0, "parts": ROW_RULE_PARTS, "show_stdout": True,
      "fixture": "testdata/native_rows/decisions_driver.mind", "args": [str(HERE / "testdata/native_rows/ROWS_CHECKS.tsv")]},
     *[{"id": f"row_{t[0]}_{tag}", "family": "rows_checks", "direct_feed": True, "pending_seed": True, "expect_exit": int(t[3]), "fixture": pre + t[4],
-       "objdump_required" if pre and t[1] == "0" else "objdump_forbidden" if not pre else "note": ["sub    $0x1000000,%rax"]}
+       "objdump_required" if pre and t[1] == "0" else "objdump_forbidden" if not pre else "note": [f"imul   $0x{t[2]},%rcx,%rcx"] if pre else ["sub    $0x1000000,%rax"]}
       for t in (ln.split("\t") for ln in (HERE / "testdata/native_rows/ROWS_CHECKS.tsv").read_text().splitlines() if ln[0] != "#")
       for tag, pre in (("off", ""), ("on", LICM_DIRECTIVE))],
     {"id": "narrow_wrap_edges", "family": "values", "direct_feed": True, "expect_exit": 63,
