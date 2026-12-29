@@ -578,19 +578,17 @@ struct LoweringContext {
 
 /// True if `i` terminates its MLIR block (no fall-through): `return`, or — under
 /// std-surface — `break`/`continue` (each lowers to a `cf.br`), or a region with
-/// one of them as a statement of its own. The If lowering
-/// uses this so it never appends a second terminator after a self-terminated
+/// one of them as a statement of its own, or an `if` whose condition is left by
+/// one. The If lowering uses this so it never appends a second terminator after a self-terminated
 /// branch (mlir-opt rejects an op with successors that is not block-final).
 /// Gated on `std-surface`: only the enhanced value-`if` lowering path (itself
 /// std-surface) consults it; the base if/else lowering does not.
 #[cfg(feature = "std-surface")]
 fn instr_is_block_terminator(i: &Instr) -> bool {
     match i {
-        Instr::Return { .. } => true,
-        #[cfg(feature = "std-surface")]
-        Instr::Break { .. } | Instr::Continue { .. } => true,
-        #[cfg(feature = "std-surface")]
+        Instr::Return { .. } | Instr::Break { .. } | Instr::Continue { .. } => true,
         Instr::Region { body, .. } => body.iter().any(instr_is_block_terminator),
+        Instr::If { cond_instrs, .. } => cond_instrs.iter().any(instr_is_block_terminator),
         _ => false,
     }
 }
@@ -4636,9 +4634,7 @@ impl LoweringContext {
                 for (vid, kind) in &self.values {
                     cond_sub.values.insert(*vid, kind.clone());
                 }
-                for (idx, ci) in cond_instrs.iter().enumerate() {
-                    cond_sub.emit_instr(idx, ci)?;
-                }
+                let left = cond_sub.emit_instr_list(cond_instrs)?;
                 self.while_label = cond_sub.while_label;
                 self.body.push_str(&cond_sub.body);
                 for (vid, kind) in cond_sub.values {
@@ -4653,6 +4649,10 @@ impl LoweringContext {
                 // already-i1 probe below sees it. Additive — only extends the set.
                 for v in cond_sub.i1_values {
                     self.i1_values.insert(v);
+                }
+                // `if { break; true } { .. }`: no way comes to the test.
+                if left {
+                    return Ok(());
                 }
 
                 let cond_already_i1 = loop_names::is_bit(self, *cond_id, cond_instrs);
