@@ -308,17 +308,18 @@ def check_frame_block(wd) -> int:
 # The rules for loops: testdata/<folder>/*.mind -> the least count of programs. A program yes_* has another image without the
 # rule of its folder, each other one the same, and refused_* has none. A first line `// args: ..` names the runs. The programs of
 # LOOP_OTHER only have to give equal output: numbers in an address, an assert in a callee, and a table that pays in a test build only.
-LOOP_FOLDERS = {"native_row_test": 53, "native_loop_fill": 42, "native_loop_keep": 48}
+LOOP_FOLDERS = {"native_row_test": 53, "native_loop_fill": 42, "native_loop_keep": 48, "native_masked_copy": 83}
+_COLUMN = bytes.fromhex("56574983bb20010000007421660fefc0")  # the start of the block of nb_masked_copy_bytes.mind: in yes_* of native_masked_copy and nowhere else
 LOOP_OTHER = ("yes_offset_", "yes_one_base", "call_assert", "no_light")
 
 
 def loop_right(st, off, wd: pathlib.Path, f: pathlib.Path) -> bool:
-    """Equal output and status with and without the rules, and the rule stands in the image when the name says so."""
+    """Equal output and status with and without the rules, and the rule stands in the image when the name says so. A pass that a check refused is red."""
     first, blob, images, seen = f.read_bytes().split(b"\n", 1)[0].decode(), seed_blob(), [], []
     for who, mark in ((st, b"//\n"), (st, _FULL), (off, _FULL)):
         text = blob + mark + f.read_bytes()
         r = exec_run([str(who)], struct.pack("<qq", len(blob), len(text)) + text, capture_output=True, timeout=600)
-        images.append(r.stdout if r.returncode == 0 and r.stdout[:4] == b"\x7fELF" else b"")
+        images.append(r.stdout if r.returncode == 0 and r.stdout[:4] == b"\x7fELF" and not re.search(rb"opt\.(home\.image|level\.off)", r.stderr) else b"")
     if f.name.startswith("refused_") or not all(images):
         return f.name.startswith("refused_") and not any(images)
     for n, image in enumerate(images[:2]):
@@ -331,7 +332,8 @@ def loop_right(st, off, wd: pathlib.Path, f: pathlib.Path) -> bool:
             return False
         seen.append([(e.returncode, e.stdout) for e in runs])
         p.unlink()
-    return seen[0] == seen[1] and (f.name.startswith(LOOP_OTHER) or (images[1] != images[2]) == f.name.startswith("yes_"))
+    fires = f.name.startswith("yes_") and f.parent.name == "native_masked_copy"
+    return seen[0] == seen[1] and (_COLUMN in images[1]) == fires and (f.name.startswith(LOOP_OTHER) or (images[1] != images[2]) == f.name.startswith("yes_"))
 
 
 def check_loops(wd) -> int:

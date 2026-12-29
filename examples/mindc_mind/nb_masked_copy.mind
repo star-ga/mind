@@ -26,6 +26,10 @@
 // nothing in the program as written, before any load, and the block skips it. The entries stay for the next column only when the
 // names that S reads have the same values and nothing but this block has stored since they were made.
 //
+// WHO ELSE LOOKS. An entry lives longer than the round that made it, and the test of the ranges knows addresses, not pages. A program that
+// shares memory, maps it two times, starts a process or a thread, or calls a function in another language can change what S loads
+// behind the back of both. So the rule asks the question of the neighbour columns (nb_opt_private.mind) about the whole module.
+//
 // TIME. The entry of a key is an address made from the key. So S must have a load that each round with a key of the table makes, with
 // a literal step of 64 bytes or more: the program as written shows the key by its cache lines already. The key itself comes from the
 // counter table, whose rule stays out of the standard library and of functions with an attribute; this rule stands behind it.
@@ -133,12 +137,36 @@ pub fn nbsr_key_at(buf: i64, s: i64, c: i64) -> i64 {
     a
 }
 
-pub fn nbsr_context(lx: i64, key: i64, c: i64, wof: i64, types: i64) -> i64 {
+// The `let`s below node s, at each depth of its blocks and `if`s: no more names than these come into the lists 3 and 4.
+pub fn nbsr_lets(s: i64) -> i64 {
+    if s == 0 {
+        return 0;
+    }
+    let k: i64 = ast_kind(s);
+    if k == ast_let() {
+        return 1;
+    }
+    if k == ast_if() {
+        return nbsr_lets(ast_child1(s)) + nbsr_lets(ast_child2(s));
+    }
+    if k != ast_block() {
+        return 0;
+    }
+    let mut n: i64 = 0;
+    let mut i: i64 = 0;
+    while i < ast_aux(s) {
+        n = n + nbsr_lets(__mind_load_i64(ast_child0(s) + i * 8));
+        i = i + 1;
+    }
+    n
+}
+
+pub fn nbsr_context(lx: i64, key: i64, c: i64, wof: i64, types: i64, body: i64) -> i64 {
     let sx: i64 = __mind_alloc(112);
     __mind_store_i64(sx + 104, types);
     __mind_store_i64(lx + 48, key);
     __mind_store_i64(lx + 64, nbsp_most());
-    let n: i64 = nbfm_n(lx) * 4 + 64;
+    let n: i64 = nbsr_lets(body);
     let _a: i64 = nbsp_put(sx, 0, lx) + nbsp_put(sx, 1, key) + nbsp_put(sx, 2, c);
     let _b: i64 = nbsp_put(sx, 3, nbfn_list(n)) + nbsp_put(sx, 4, nbfn_list(n));
     let _c: i64 = nbsp_put(sx, 5, nbfn_list(36)) + nbsp_put(sx, 6, nbfn_list(36));
@@ -185,7 +213,7 @@ pub fn nbsr_try(fx: i64, wo: i64, w: i64) -> i64 {
         return 0;
     }
     // the counter and the end of the range are whole numbers of 64 bits
-    let sx: i64 = nbsr_context(lx, key, c, wof, __mind_load_i64(fx + 40));
+    let sx: i64 = nbsr_context(lx, key, c, wof, __mind_load_i64(fx + 40), body);
     if nbsp_typed(sx, c) != 1 {
         return 0;
     }

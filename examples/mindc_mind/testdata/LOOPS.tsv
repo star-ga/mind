@@ -11,8 +11,13 @@ native_loop_fill	all	pub fn nbfc_test_mode() -> i64 {\n    0\n	pub fn nbfc_test_
 native_loop_fill	off	(flags & nbo_flag_full()) * (nbo_pass_mask() & 8) == 0	(flags & nbo_flag_full()) * 0 == 0	
 native_loop_fill	1	let at: i64 = nbfn_bin(op_bitand(), nbfn_name(tx, 2), nbfn_int(m));	let at: i64 = nbfn_bin(op_bitand(), nbfn_name(tx, 2), nbfn_int(m / 2));	yes_group
 native_loop_fill	1	nbfz_verdict(buf, body, nbl_with(nbl_with(nb, 3, l + 16), 6, nbfn_len(l)), __mind_load_i64(fx + 40))	nbl_with(nbl_with(nb, 3, l + 16), 6, nbfn_len(l))	
-native_loop_fill	2	nbfn_bin(op_sub(), nbfn_name(tx, 3), nbfn_int(1))	nbfn_bin(op_sub(), nbfn_name(tx, 3), nbfn_int(2))	yes_rows
+native_loop_fill	2	let far: i64 = nbfn_bin(op_mul(), nbfn_name(tx, id + 1), nbfn_bin(op_sub(), nbfn_name(tx, 3), nbfn_int(1)));	let far: i64 = nbfn_bin(op_mul(), nbfn_name(tx, id + 1), nbfn_bin(op_sub(), nbfn_name(tx, 3), nbfn_int(2)));	yes_rows
 native_loop_keep	off	(flags & nbo_flag_full()) * (nbo_pass_mask() & 32) == 0	(flags & nbo_flag_full()) * 0 == 0	
 native_loop_keep	1	 3, ast_span_lo(leaf), ast_span_hi(leaf))\n}\n\n// 1 iff e has one value in all	 2, ast_span_lo(leaf), ast_span_hi(leaf))\n}\n\n// 1 iff e has one value in all	no_outer_name
 native_loop_keep	1	nbkc_answer(body, rw, nbkc_list(cx, body, 0, rw, tables), pairs)	nbkc_answer(body, rw, 1, pairs)	
 native_loop_keep	2	nbfn_bin(op_mul(), nbff_w(r, 3), nbfn_int(8));	nbfn_int(0);	yes_start
+native_masked_copy	all	pub fn nbsz_test_mode() -> i64 {\n    0\n	pub fn nbsz_test_mode() -> i64 {\n    1\n	
+native_masked_copy	off	(flags & nbo_flag_full()) * (nbo_pass_mask() & 256) == 0	(flags & nbo_flag_full()) * 0 == 0	
+native_masked_copy	1	nbsr_put(fx, go, 272, at)	nbsr_put(fx, go, 272, nbfn_bin(op_add(), at, nbfn_int(8)))	yes_plain
+native_masked_copy	1	    if alone * nbsz_right(tx, nblc_f(new, 5)) * nbso_same(tx, srt, nblc_f(node, 5), nblc_f(plain, 5), 0) == 1 {	    if 1 == 1 {	
+native_masked_copy	2	nbhd_touch(ic, nbhd_gp(1) | nbhd_gp(2) | nbhd_gp(10))	nbhd_touch(ic, 0)	yes_plain
