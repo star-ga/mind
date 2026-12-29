@@ -3,7 +3,7 @@ m_slot_check	S2	slot check off: any argument is accepted in a String slot	str_re
 m_binding_resolution	S2/S3	binding resolution off (spelling only, or shadow ignored): a name is a String parameter by spelling	s2_shadow_let,s2_spelling_not_binding,s3_shadow_addr,edge_30
 m_receiver_check	S3/S5	receiver check off: .len/.addr accepted on any receiver	edge_31,s3_nonstring_addr,s3_shadow_addr,s3_call_receiver,s6_receiver,edge_30
 m_print_check	S5	print check off: print(String) accepted	s5_print,s6_print
-m_const_check	S5	const check off: const of type String accepted	s5_const,s5_const_used
+m_const_check	S5	const check off: const of type String with any value accepted	s5_const
 m_s5_result	S5	result value arm off: a returned value that is not a String value is accepted in a String result	seed_result,ret_trailing_comma,ret_head_comment,s2_return_i64_call,s2_if_value_tail,s2_concat_tail,s2_tail_i64,s2_dead_result_i64
 m_s5_binding	S5	let-String arm off	seed_binding_std,s1_annot_from_i64_call
 m_s5_assign_name	S5	assign-to-name arm off	assign,str_refused_assign,edge_02,s5_assign_name,s6_assign
