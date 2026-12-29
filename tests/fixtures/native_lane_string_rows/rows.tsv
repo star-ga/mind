@@ -563,7 +563,7 @@ ty_stringbuf_let	admit				5	both	run	exact_name	a let of a type named StringBuf
 ty_stringbuf_result	admit				5	both	run	exact_name	a result type named StringBuf
 ty_stringx_result	admit				0	both	run	exact_name	a result type named StringX
 ty_stringbuf_param	admit				5	both	run	exact_name	a parameter whose type is StringBuf
-a8_str_const	refuse	lane.source.string	30	18		both	run	S5	a const of type str holds a string literal, at the opening quote
+a8_str_const	refuse	lane.type.mismatch	18	34		both	run	S5	a const of type String in a sum, at the name, in front of the consts of type str
 a8_str_i64type	refuse	lane.source.string	8	18		both	run	S5	a const of type i64 holds a string literal the body reads, at the opening quote
 std_const_lit_unread	admit				5	both	run	S6	a std const of type i64 holds a string literal and nothing reads it: the std region is not judged; the @carrier record is appended to the std blob
 std_const_string_unread	admit				5	both	run	S6	a std const of type String that nothing reads: the std region is not judged; the @carrier record is appended to the std blob
