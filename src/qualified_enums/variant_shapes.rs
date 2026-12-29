@@ -2,13 +2,25 @@
 // Licensed under the Apache License, Version 2.0.
 // Part of the MIND project (Machine Intelligence Native Design).
 
-//! The variants that the project declares, for the parser's `unit_variants` pass.
+//! The variants and the aliases that the project declares, for the parser's `unit_variants` pass.
 
 use std::collections::BTreeMap;
 
 use super::ParseScope;
 
 impl ParseScope {
+    /// Has a module of the project an alias `name`?
+    #[cfg(feature = "std-surface")]
+    pub(crate) fn is_alias(&self, name: &str) -> bool {
+        #[cfg(feature = "cross-module-imports")]
+        return self.registry.alias_names.contains(name);
+        #[cfg(not(feature = "cross-module-imports"))]
+        {
+            let _ = name;
+            false
+        }
+    }
+
     /// Add the variants that the project declares, for the parser's `unit_variants` pass: the
     /// number of values and the field names. A variant of this file stays as it is.
     pub(crate) fn add_variants(&self, shapes: &mut BTreeMap<String, (usize, Vec<String>)>) {

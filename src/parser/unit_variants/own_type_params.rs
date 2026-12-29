@@ -2,7 +2,7 @@
 // Licensed under the Apache License, Version 2.0.
 // Part of the MIND project (Machine Intelligence Native Design).
 
-//! A type parameter with the name of a type alias of its file.
+//! A type parameter with the name of a type alias of its file, or of one that it imports.
 //!
 //! `type R = u8` beside `fn id<R>(x: R) -> R`: inside of the function `R` is its own parameter.
 //! The passes that read an alias by its name do not know the function, so the parameter gets a
@@ -10,19 +10,23 @@
 
 use std::collections::BTreeSet;
 
-use super::walk;
+use super::{alias_heads::imports_alias, walk};
 use crate::ast::{Node, TypeAnn};
 use crate::eval::lower::generic_instance::substitute;
 use crate::eval::type_names::each_type;
+use crate::parser::P;
 
-/// Give each type parameter that an alias of the file hides a name of its own.
-pub(super) fn apply(items: &mut [Node]) {
+/// Give each type parameter that an alias of the file or of an import hides a name of its own.
+pub(super) fn apply(items: &mut [Node], p: &P<'_>) {
     let mut aliases = BTreeSet::new();
     collect(items, &mut aliases);
-    if !aliases.is_empty() {
+    let imports = imports_alias(p);
+    if imports || !aliases.is_empty() {
+        let is_alias =
+            |name: &str| aliases.contains(name) || imports && p.enum_scope.is_alias(name);
         // The function inside of a function comes first: its own parameter is another one.
         for item in items {
-            walk(item, &mut |node| rename(node, &aliases));
+            walk(item, &mut |node| rename(node, &is_alias));
         }
     }
 }
@@ -39,14 +43,14 @@ fn collect(items: &[Node], aliases: &mut BTreeSet<String>) {
     }
 }
 
-fn rename(node: &mut Node, aliases: &BTreeSet<String>) {
+fn rename(node: &mut Node, is_alias: &dyn Fn(&str) -> bool) {
     let Node::FnDef(function, _) = &mut *node else {
         return;
     };
     let own = |name: &str| format!("{name}__type_parameter");
     let mut hidden = Vec::new();
     for param in &mut function.type_params {
-        if aliases.contains(param) {
+        if is_alias(param) {
             hidden.push(std::mem::replace(param, own(param)));
         }
     }

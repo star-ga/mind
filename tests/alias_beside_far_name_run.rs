@@ -188,6 +188,19 @@ fn a_type_parameter_of_another_file_is_no_type_of_this_one() {
     }
 }
 
+/// The twins in one file.
+// Mutants: the parser renames no parameter beside an alias of an import, or only in a file that has
+// an alias too.
+#[test]
+fn a_type_parameter_of_this_file_is_no_alias_that_it_imports() {
+    beside_a_third_file(|row, head, files| {
+        keeps_its_parameter(&format!("{row}_near"), &format!("{head}{ID}"), "id", files);
+    });
+    for (row, own) in TYPES {
+        keeps_its_parameter(&format!("{row}_near"), &format!("{own}{ID}"), "id", &[]);
+    }
+}
+
 /// The twin: in its own file the alias keeps its meaning beside such a name, in each place.
 #[test]
 fn the_alias_keeps_its_meaning_in_its_file() {

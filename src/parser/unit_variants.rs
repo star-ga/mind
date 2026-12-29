@@ -78,7 +78,7 @@ pub(super) fn desugar_by(
         decl_names::check(&module.items, &mut refused);
     }
     #[cfg(feature = "std-surface")]
-    own_type_params::apply(&mut module.items);
+    own_type_params::apply(&mut module.items, p);
     alias_heads::apply(forms, &mut module.items, p);
     #[cfg(feature = "cross-module-imports")]
     imported_sums::write_enum(module, p);

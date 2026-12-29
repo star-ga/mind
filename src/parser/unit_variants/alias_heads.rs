@@ -37,12 +37,12 @@ pub(super) fn apply(forms: Forms, items: &mut [Node], p: &P<'_>) {
 
 /// Can the file name an alias of a module that it imports?
 #[cfg(feature = "cross-module-imports")]
-fn imports_alias(p: &P<'_>) -> bool {
+pub(super) fn imports_alias(p: &P<'_>) -> bool {
     !p.import_paths.is_empty() && p.enum_scope.has_alias()
 }
 
 #[cfg(not(feature = "cross-module-imports"))]
-fn imports_alias(_: &P<'_>) -> bool {
+pub(super) fn imports_alias(_: &P<'_>) -> bool {
     false
 }
 
