@@ -4819,19 +4819,21 @@ Acceptance:
 
 ## Bounded replay of large immutable declaration graphs (2026-12-29)
 
-P1 · NOT_RUN. Roadmap review only. Existing priorities, holds and approval requirements remain in force.
+Status: Proposed; implementation and validation pending.
 
-Defer compiler work until a consumer demonstrates a missing primitive. Profile existing Pure MIND support for streaming records, bounded allocation, checked indexing and deterministic parallel evaluation. Leave proof semantics with the consuming checker.
+Priority P1. Existing priorities, holds and approval requirements remain in force.
 
-Compare a full traversal with chunked traversal at several chunk boundaries and worker counts. Require identical canonical output for valid inputs and explicit refusal for truncated records, overflow and missing dependencies. Account for index and spill storage. No new language features or backend promises.
+Owned work: Defer compiler work until a consumer demonstrates a missing primitive. Profile existing Pure MIND support for streaming records, bounded allocation, checked indexing and deterministic parallel evaluation. Leave proof semantics with the consuming checker.
+
+Acceptance: Compare a full traversal with chunked traversal at several chunk boundaries and worker counts. Require identical canonical output for valid inputs and explicit refusal for truncated records, overflow and missing dependencies. Account for index and spill storage. No new language features or backend promises.
 
 
 ## Check native support for bounded training updates (2026-12-29)
 
-P0 · NOT_RUN. Roadmap review only. Existing priorities, holds and approval requirements remain in force.
+Status: Proposed; implementation and validation pending. Based on recent research.
 
-Review existing loop differentiation, slices and deterministic reductions before requesting compiler work. Use a tiny fixed input with two sampled sequences, a padding mask, known rewards and a single bounded update. Compare gradients with an independent analytic reference. Check zero reward variance, truncation and padding invariance.
+Priority P0. Existing priorities, holds and approval requirements remain in force. This proposed extension requires independent evaluation.
 
-Keep training policy outside the compiler. Record the smallest failing Pure MIND example and affected backend for a demonstrated gap. Qualify only measured numerical profiles. Preserve compiler priorities and existing forward-only training scope.
+Owned work: Review existing loop differentiation, slices and deterministic reductions before requesting compiler work. Use a tiny fixed input with two sampled sequences, a padding mask, known rewards and a single bounded update. Compare gradients with an independent analytic reference. Check zero reward variance, truncation and padding invariance.
 
-Research reference: [Chen et al., AceReason-Nemotron, v3](https://arxiv.org/abs/2505.16400v3). This proposed extension requires independent evaluation.
+Acceptance: Keep training policy outside the compiler. Record the smallest failing Pure MIND example and affected backend for a demonstrated gap. Qualify only measured numerical profiles. Preserve compiler priorities and existing forward-only training scope.
