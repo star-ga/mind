@@ -16,8 +16,8 @@
 ))]
 
 mod common;
-use common::project_parity::{Modules, assert_both, assert_refused, check, eval_passes};
-use common::{gate, require_mindc, scratch_dir};
+use common::project_parity::{Modules, assert_both, assert_refused, check, eval_passes, folder};
+use common::{gate, require_mindc};
 use std::process::Command;
 
 /// The build refuses at `line` of the file, `check` accepts and `mindc test`, which keeps the
@@ -166,7 +166,7 @@ fn build_log(stem: &str, main: &str, modules: Modules) -> Option<String> {
     // `check` writes the project that the build then reads.
     let (status, log) = check(stem, main, modules);
     assert_eq!(status, 0, "{stem}: check\n{log}");
-    let dir = scratch_dir("project_parity").join(format!("{stem}-0"));
+    let dir = folder(stem, 0);
     let out = Command::new(require_mindc())
         .args(["build", "--backend", "mlir", "--emit=binary", "--no-cache"])
         .arg(format!("--out={}", dir.join("p.bin").display()))
