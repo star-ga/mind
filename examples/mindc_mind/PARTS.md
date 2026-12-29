@@ -461,3 +461,23 @@ range before they call the walks, stay in `main.mind`.
 
 Their parts, with `nb_lex_scan.mind`, and the trim of the std text are in
 [PARTS_FRONT.md](PARTS_FRONT.md).
+
+## The row rule parts
+
+A range `for` that stores the same record of 1 to 8 bytes in each round, one behind the
+other, writes its row in words of 8 bytes. The rule is a rewrite of the tree under
+`// mind: native_opt = full`; its head, `nb_opt_rows.mind`, has the form and the reasons.
+
+- `nb_opt_rows_env.mind`, `_form`, `_walk`: what one round does, through the functions that
+  it calls; the address as `fixed part + step * counter`.
+- `nb_opt_rows_base.mind`: the base is an allocation of this program, asked at each call.
+- `nb_opt_rows_test.mind`, `_cond`: the checks of the program as one test before the row.
+- `nb_opt_rows.mind`, `_make`: the decision and the new tree.
+- `nb_opt_rows_run.mind`, `_own`, `_check`, `_verdict`: the second reading. It shares no
+  form with the rule: it runs the rounds on numbers and compares the stores. It refuses a
+  wrong tree with the line `opt.rows.bad_rewrite`, and the declared loop is compiled.
+- `nb_opt_rows_emit.mind`: the two kernels, with the registers that they write.
+
+`main.mind` does not import these parts yet (`ROW_RULE_PARTS` in `_selfhost_sources.py`), so
+no seed holds them. Tests: `testdata/native_rows/` and family `rows` of
+`native_lane_value_shapes_smoke.py`.

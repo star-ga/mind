@@ -1,0 +1,334 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The row rule, part 4: is the base of an address a block that this program allocated?
+// Yes for a name with one binding in its function that nobody assigns and whose address
+// nobody takes, when the binding is
+//   - `let NAME = __mind_alloc(..)`, or a copy of such a name;
+//   - a parameter, when each call of the function in the whole program gives such a name.
+// The entry function has a caller that is not in the program: its parameters are no such
+// blocks. Each kind of node that the walk does not know makes the answer "no".
+//
+// The size is not proved here. In front of each block stands its size (nb_emit_alloc_core
+// and the free-list runtime write it), and the test at run time reads it there.
+// PART RULE: intrinsics and other parts only.
+
+import nb_alloc_select;
+import nb_ast;
+import nb_lastdef;
+import nb_opt_licm_facts;
+import nb_opt_rows_env;
+
+// A search through one function: 0 buf, 1 and 2 the name, 3 its `let`s, 4 the last of them,
+// 5 "no", 6 the parameter that is asked for (-1: the search is for bindings of the name, -2:
+// for a `break` or `continue`, else for calls of the name), 7 the emitted fns, 8 their count, 9 the fn, 10 the cell with the
+// questions that are left (nbr_is_block), 11 calls.
+pub fn nbr_seek_new(buf: i64, lo: i64, hi: i64, arg: i64, fns: i64, n_fns: i64, f: i64, left: i64) -> i64 {
+    let s: i64 = __mind_alloc(96);
+    __mind_store_i64(s, buf);
+    __mind_store_i64(s + 8, lo);
+    __mind_store_i64(s + 16, hi);
+    __mind_store_i64(s + 24, 0);
+    __mind_store_i64(s + 32, 0);
+    __mind_store_i64(s + 40, 0);
+    __mind_store_i64(s + 48, arg);
+    __mind_store_i64(s + 56, fns);
+    __mind_store_i64(s + 64, n_fns);
+    __mind_store_i64(s + 72, f);
+    __mind_store_i64(s + 80, left);
+    __mind_store_i64(s + 88, 0);
+    s
+}
+
+pub fn nbr_seek_bad(s: i64) -> i64 {
+    __mind_store_i64(s + 40, 1);
+    0
+}
+
+pub fn nbr_seek_hit(s: i64, leaf: i64) -> i64 {
+    nbl_named(nbl_f(s, 0), leaf, nbl_f(s, 1), nbl_f(s, 2))
+}
+
+pub fn nbr_seek_list(s: i64, sa: i64, n: i64, stride: i64, i: i64) -> i64 {
+    if i >= n {
+        return 0;
+    }
+    let _w: i64 = nbr_seek(s, __mind_load_i64(sa + i * stride + stride - 8));
+    nbr_seek_list(s, sa, n, stride, i + 1)
+}
+
+// 1 iff kind k holds no other node.
+pub fn nbr_seek_leaf(k: i64) -> i64 {
+    if k == ast_int_lit() {
+        return 1;
+    }
+    if k == ast_break() {
+        return 1;
+    }
+    if k == ast_continue() {
+        return 1;
+    }
+    if k == ast_float_lit() {
+        return 1;
+    }
+    if k == ast_str_lit() {
+        return 1;
+    }
+    0
+}
+
+pub fn nbr_seek_jump(s: i64, k: i64) -> i64 {
+    if nbl_f(s, 6) != 0 - 2 {
+        return 0;
+    }
+    if k == ast_break() {
+        return nbr_seek_bad(s);
+    }
+    if k == ast_continue() {
+        return nbr_seek_bad(s);
+    }
+    0
+}
+
+// 1 iff a `break`, a `continue` or an unknown kind stands under the node, also in a check
+// that never fires: the first round stands outside of the loop, where none may be.
+pub fn nbr_jumps(buf: i64, node: i64) -> i64 {
+    let s: i64 = nbr_seek_new(buf, 0, 0, 0 - 2, 0, 0, 0, 0);
+    let _w: i64 = nbr_seek(s, node);
+    nbl_f(s, 5)
+}
+
+// 1 iff the nodes under kind k are its children 0, 1 and 2, as far as they are there.
+pub fn nbr_seek_plain(k: i64) -> i64 {
+    if k == ast_binop() {
+        return 1;
+    }
+    if k == ast_index() {
+        return 1;
+    }
+    if k == ast_if() {
+        return 1;
+    }
+    if k == ast_index_assign() {
+        return 1;
+    }
+    0
+}
+
+pub fn nbr_seek(s: i64, node: i64) -> i64 {
+    if node == 0 {
+        return 0;
+    }
+    let k: i64 = nbl_f(node, 0);
+    let c0: i64 = nbl_f(node, 3);
+    let c1: i64 = nbl_f(node, 4);
+    let c2: i64 = nbl_f(node, 5);
+    if nbr_seek_leaf(k) == 1 {
+        return nbr_seek_jump(s, k);
+    }
+    if k == ast_ident() {
+        return nbr_seek_name(s, node);
+    }
+    if k == ast_let() {
+        return nbr_seek_let(s, node, c0) + nbr_seek(s, c2);
+    }
+    if k == ast_assign() {
+        return nbr_seek_write(s, c0) + nbr_seek(s, c2);
+    }
+    if k == ast_addr_of() {
+        return nbr_seek_write(s, c0) + nbr_seek(s, c0);
+    }
+    if k == ast_call() {
+        return nbr_seek_call(s, node, c0) + nbr_seek_list(s, c1, nbl_f(node, 6), 8, 0);
+    }
+    if k == ast_block() {
+        return nbr_seek_list(s, c0, nbl_f(node, 6), 8, 0);
+    }
+    if k == ast_array_lit() {
+        return nbr_seek_list(s, c1, nbl_f(node, 6), 8, 0);
+    }
+    if k == ast_struct_lit() {
+        return nbr_seek_list(s, c1, nbl_f(node, 6), 24, 0);
+    }
+    if nbr_wraps(k) == 1 {
+        return nbr_seek(s, c0);
+    }
+    if k == ast_return() {
+        return nbr_seek(s, c0);
+    }
+    if k == ast_field() {
+        return nbr_seek(s, c0);
+    }
+    if k == ast_while() {
+        return nbr_seek(s, c0) + nbr_seek(s, c1);
+    }
+    if nbr_seek_plain(k) == 1 {
+        return nbr_seek(s, c0) + nbr_seek(s, c1) + nbr_seek(s, c2);
+    }
+    nbr_seek_bad(s)
+}
+
+// A read of the name: a function that is used as a value has calls that nobody sees.
+pub fn nbr_seek_name(s: i64, leaf: i64) -> i64 {
+    if nbl_f(s, 6) < 0 {
+        return 0;
+    }
+    if nbr_seek_hit(s, leaf) == 0 {
+        return 0;
+    }
+    nbr_seek_bad(s)
+}
+
+pub fn nbr_seek_let(s: i64, node: i64, name: i64) -> i64 {
+    if nbl_f(s, 6) >= 0 {
+        return 0;
+    }
+    if nbr_seek_hit(s, name) == 0 {
+        return 0;
+    }
+    __mind_store_i64(s + 24, nbl_f(s, 3) + 1);
+    __mind_store_i64(s + 32, node);
+    0
+}
+
+pub fn nbr_seek_write(s: i64, target: i64) -> i64 {
+    if target == 0 {
+        return nbr_seek_bad(s);
+    }
+    if nbl_f(s, 6) >= 0 {
+        return 0;
+    }
+    if nbr_seek_hit(s, target) == 0 {
+        return 0;
+    }
+    nbr_seek_bad(s)
+}
+
+// A call of the function that is asked for: its argument is such a block, or the answer is no.
+pub fn nbr_seek_call(s: i64, node: i64, callee: i64) -> i64 {
+    if nbl_f(s, 6) < 0 {
+        return 0;
+    }
+    if nbr_seek_hit(s, callee) == 0 {
+        return 0;
+    }
+    __mind_store_i64(s + 88, nbl_f(s, 11) + 1);
+    if nbl_f(s, 6) >= nbl_f(node, 6) {
+        return nbr_seek_bad(s);
+    }
+    let a: i64 = nbr_bare(__mind_load_i64(nbl_f(node, 4) + nbl_f(s, 6) * 8));
+    if nbr_is_block(nbl_f(s, 0), nbl_f(s, 7), nbl_f(s, 8), nbl_f(s, 9), a, nbl_f(s, 10)) == 1 {
+        return 0;
+    }
+    nbr_seek_bad(s)
+}
+
+pub fn nbr_bare(e: i64) -> i64 {
+    if nbl_f(e, 0) == ast_paren() {
+        return nbr_bare(nbl_f(e, 3));
+    }
+    e
+}
+
+// The place of the parameter [lo, hi) of fn f, or -1.
+pub fn nbr_param_of(buf: i64, f: i64, lo: i64, hi: i64, i: i64) -> i64 {
+    if i >= nbl_f(f, 6) / 2 {
+        return 0 - 1;
+    }
+    let p: i64 = __mind_load_i64(nbl_f(f, 4) + i * 8);
+    if nbl_named(buf, nbl_f(p, 3), lo, hi) == 1 {
+        return i;
+    }
+    nbr_param_of(buf, f, lo, hi, i + 1)
+}
+
+// 1 iff expression e of fn f is always the address of a block that this program allocated.
+// Each name asks one question. After 64 of them for one loop the answer is no, so a program
+// with many calls, or a function that calls itself, ends the search.
+pub fn nbr_is_block(buf: i64, fns: i64, n_fns: i64, f: i64, e: i64, left: i64) -> i64 {
+    let more: i64 = __mind_load_i64(left);
+    if more <= 0 {
+        return 0;
+    }
+    __mind_store_i64(left, more - 1);
+    if nbl_f(e, 0) == ast_call() {
+        return nbr_is_alloc(buf, nbl_f(e, 3));
+    }
+    if nbl_f(e, 0) != ast_ident() {
+        return 0;
+    }
+    let lo: i64 = nbl_f(e, 1);
+    let hi: i64 = nbl_f(e, 2);
+    let s: i64 = nbr_seek_new(buf, lo, hi, 0 - 1, fns, n_fns, f, left);
+    let _w: i64 = nbr_seek(s, nbl_f(f, 5));
+    if nbl_f(s, 5) != 0 {
+        return 0;
+    }
+    let at: i64 = nbr_param_of(buf, f, lo, hi, 0);
+    if nbl_f(s, 3) == 1 {
+        if at >= 0 {
+            return 0;
+        }
+        let l: i64 = nbl_f(s, 4);
+        if nbr_wide_type(buf, nbl_f(l, 4)) == 0 {
+            return 0;
+        }
+        return nbr_is_block(buf, fns, n_fns, f, nbr_bare(nbl_f(l, 5)), left);
+    }
+    if nbl_f(s, 3) != 0 {
+        return 0;
+    }
+    if at < 0 {
+        return 0;
+    }
+    nbr_param_is_block(buf, fns, n_fns, f, at, left)
+}
+
+// 1 iff each call of fn f in the program gives a block for parameter `at`.
+pub fn nbr_param_is_block(buf: i64, fns: i64, n_fns: i64, f: i64, at: i64, left: i64) -> i64 {
+    if f == __mind_load_i64(fns) {
+        return 0;
+    }
+    if nbr_wide_type(buf, nbl_f(__mind_load_i64(nbl_f(f, 4) + at * 8), 4)) == 0 {
+        return 0;
+    }
+    let nm: i64 = nbl_f(f, 3);
+    let last: i64 = nb_last_def_idx(buf, fns, n_fns, nbl_f(nm, 1), nbl_f(nm, 2));
+    if last < 0 {
+        return 0;
+    }
+    if __mind_load_i64(fns + last * 8) != f {
+        return 0;
+    }
+    let calls: i64 = nbr_calls_give(buf, fns, n_fns, 0, nbl_f(nm, 1), nbl_f(nm, 2), at, left, 0);
+    if calls > 0 {
+        return 1;
+    }
+    0
+}
+
+// The count of calls in fns[k..], or -1 when one of them gives another value.
+pub fn nbr_calls_give(buf: i64, fns: i64, n_fns: i64, k: i64, lo: i64, hi: i64, at: i64, left: i64, seen: i64) -> i64 {
+    if k >= n_fns {
+        return seen;
+    }
+    let g: i64 = __mind_load_i64(fns + k * 8);
+    let s: i64 = nbr_seek_new(buf, lo, hi, at, fns, n_fns, g, left);
+    let _w: i64 = nbr_seek(s, nbl_f(g, 5));
+    if nbl_f(s, 5) != 0 {
+        return 0 - 1;
+    }
+    nbr_calls_give(buf, fns, n_fns, k + 1, lo, hi, at, left, seen + nbl_f(s, 11))
+}
+
+// 1 iff the callee is `__mind_alloc` (a `__mind_realloc` has 14 letters).
+pub fn nbr_is_alloc(buf: i64, callee: i64) -> i64 {
+    if nbl_f(callee, 0) != ast_ident() {
+        return 0;
+    }
+    if nbl_f(callee, 2) - nbl_f(callee, 1) != 12 {
+        return 0;
+    }
+    nbas_is_alloc(buf, nbl_f(callee, 1), nbl_f(callee, 2))
+}

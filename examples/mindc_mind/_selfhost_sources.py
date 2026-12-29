@@ -49,6 +49,10 @@ COMPILER_COMPONENTS: tuple[str, ...] = tuple("examples/mindc_mind/" + name for n
     "nb_names.mind", "nb_type_tag.mind", "nb_value_type.mind", "nb_div.mind", "nbt_extern_decl.mind", "nb_sig_alias.mind", "nb_sig_form.mind", "nb_sig_record.mind", "nb_entry_stub.mind", "nb_paren.mind", "nb_table.mind", "nb_struct_reg.mind", "nb_name_tables.mind", "nb_route.mind", "nb_struct_order.mind", "nbx_result_type.mind",
     "nb_twin_binds.mind", "nb_region_tables.mind", "nb_seen_tags.mind", "nb_code_window.mind", "nb_image_head.mind", "nb_frame.mind", "nb_width_env.mind", "nb_value_width.mind", "nb_value_sign.mind", "nb_value_elem.mind", "nb_twin_refuse.mind", "nb_twin_types.mind", "nb_twin_convert.mind", "nb_inner_fns.mind", "nb_const_names.mind", "nb_parse_form.mind",
     "nb_std_trim_scan.mind", "nb_std_trim.mind", "nb_own_names.mind", "nb_line_end.mind", "nb_number.mind", "nb_name_reach.mind", "nb_note_words.mind", "nb_note_class.mind", "nb_exit_scope.mind", "nb_branch_walk.mind", "tc_module_lets.mind", "tc_let_own.mind", "nb_own_lets.mind", "tc_match_arms.mind", "tc_tok_steps.mind", "tc_expr_end.mind", "nb_parse_arm.mind", "nb_cut_file.mind", "nb_text_fault.mind", "nb_fn_order.mind", "nb_list_text.mind", "nb_list_tok.mind", "nb_list_type.mind", "nb_list_walk.mind", "nb_list_pass.mind"))
+# The row rule (nb_opt_rows.mind): parts that main.mind does not import yet, so no seed holds them. A driver row that
+# names them in `parts` gets them behind the parts above.
+ROW_RULE_PARTS: tuple[str, ...] = tuple("examples/mindc_mind/nb_opt_rows%s.mind" % name for name in (
+    "_env", "_form", "_walk", "_base", "_test", "_cond", "", "_run", "_own", "_check", "_verdict", "_make", "_emit"))
 FROZEN_SEED = "examples/mindc_mind/testdata/selfhost_loop/stage1.elf"
 LAYOUT_MAGIC = int.from_bytes(b"MINDLAY\x01", "little")
 # Input magics of the stage driver (nb_lane_keys.mind): the 8 bytes before the v1 or v2 header. The host
@@ -678,11 +682,13 @@ def direct_compile_cli(program: str, compiler: str | None, out: str | None) -> i
 
 
 def driver_compile(driver: str, compiler: pathlib.Path, out: pathlib.Path,
-                   repo: pathlib.Path = _REPO) -> subprocess.CompletedProcess:
+                   repo: pathlib.Path = _REPO, parts: tuple[str, ...] = ()) -> subprocess.CompletedProcess:
     """The minted unit (std + main.mind + COMPILER_COMPONENTS) with the repo-relative `driver`
-    in place of selfhost_driver.mind, on `compiler`: a check driver calls compiler fns directly."""
+    in place of selfhost_driver.mind, on `compiler`: a check driver calls compiler fns directly.
+    `parts` = part files that COMPILER_COMPONENTS does not hold yet."""
+    more = tuple(p for p in parts if p not in COMPILER_COMPONENTS)
     image = struct.pack("<qqqq", LAYOUT_MAGIC, *BOUNDED_LAYOUT) + capture_bundle(
-        repo, COMPILER_COMPONENTS, driver=driver).stdin_image
+        repo, COMPILER_COMPONENTS + more, driver=driver).stdin_image
     return _keep_elf(start_child([str(compiler)], self_mode_image(image, compiler),
                                  capture_output=True, timeout=1800), out)
 

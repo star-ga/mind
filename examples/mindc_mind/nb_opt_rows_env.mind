@@ -1,0 +1,343 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The row rule, part 1: the record of one loop, the bindings that its body makes, and
+// what an expression of the body does from round to round (nb_opt_rows.mind has the rule).
+//
+// Bindings are frames, an immutable list: [parent, kind, name leaf, expression, env of the
+// expression, wide]. Kind 0 binds the name to an expression, kind 1 to a value that nobody
+// asks for, kind 2 is the border at the start of a called function: no name is found behind
+// it. Env 0 is the scope around the loop. wide = 1 when the declared type keeps 64 bits.
+// PART RULE: intrinsics and other parts only.
+
+import nb_ast;
+import nb_float_lit;
+import nb_lastdef;
+import nb_opt_licm_facts;
+
+// The record of one loop, 24 words: 0 buf, 1 fn node, 2 facts of the fn body, 3 facts of
+// the While, 4 counter leaf, 5 the emitted fns, 6 their count, 7 the stores (5 words each:
+// address, its env, value, its env, bytes), 8 their count, 9 the reason, 10 steps left,
+// 11 the bound leaf, 12 the first byte (tree), 13 the base leaf, 14 the record size,
+// 15 the checks (3 words each: condition, its env, its harmless value), 16 their count,
+// 17 the names of the test, 18 their count, 19 the test (tree), 20 questions left about
+// allocations.
+pub fn nbr_words() -> i64 {
+    24
+}
+
+pub fn nbr_w(rx: i64, k: i64) -> i64 {
+    __mind_load_i64(rx + k * 8)
+}
+
+pub fn nbr_set(rx: i64, k: i64, v: i64) -> i64 {
+    __mind_store_i64(rx + k * 8, v);
+    v
+}
+
+// The first reason stands. Always 0, so a caller can return it as "no".
+pub fn nbr_no(rx: i64, why: i64) -> i64 {
+    if nbr_w(rx, 9) == 0 {
+        let _s: i64 = nbr_set(rx, 9, why);
+    }
+    0
+}
+
+// One step of a walk: 0 when the budget of this loop is spent. It bounds each walk
+// through calls, so a function that calls itself ends it.
+pub fn nbr_step(rx: i64) -> i64 {
+    let left: i64 = nbr_w(rx, 10);
+    if left <= 0 {
+        return nbr_no(rx, 12);
+    }
+    let _s: i64 = nbr_set(rx, 10, left - 1);
+    1
+}
+
+pub fn nbr_frame(parent: i64, kind: i64, name: i64, e: i64, env: i64, wide: i64) -> i64 {
+    let f: i64 = __mind_alloc(48);
+    __mind_store_i64(f, parent);
+    __mind_store_i64(f + 8, kind);
+    __mind_store_i64(f + 16, name);
+    __mind_store_i64(f + 24, e);
+    __mind_store_i64(f + 32, env);
+    __mind_store_i64(f + 40, wide);
+    f
+}
+
+// The frame that binds [lo, hi), 0 when the name comes from around the loop, or the border.
+pub fn nbr_find(buf: i64, env: i64, lo: i64, hi: i64) -> i64 {
+    if env == 0 {
+        return 0;
+    }
+    if nbl_f(env, 1) == 2 {
+        return env;
+    }
+    if nbl_named(buf, nbl_f(env, 2), lo, hi) == 1 {
+        return env;
+    }
+    nbr_find(buf, nbl_f(env, 0), lo, hi)
+}
+
+// 1 iff the declared type of a binding keeps a 64-bit number as it is: no type, the empty
+// leaf of a range `for`, or i64.
+pub fn nbr_wide_type(buf: i64, t: i64) -> i64 {
+    if t == 0 {
+        return 1;
+    }
+    let lo: i64 = nbl_f(t, 1);
+    let n: i64 = nbl_f(t, 2) - lo;
+    if n == 0 {
+        return 1;
+    }
+    if n != 3 {
+        return 0;
+    }
+    // "i64"
+    if (__mind_load_i64(buf + lo) & 16777215) == 3421801 {
+        return 1;
+    }
+    0
+}
+
+// 1 iff the type word of a node says that its value is a 64-bit number, or a literal. The
+// pass over the values writes that word before the lowering; a narrower value would wrap.
+pub fn nbr_wide_node(e: i64) -> i64 {
+    let c: i64 = nbl_f(e, 7);
+    if c == 0 {
+        return 1;
+    }
+    if c == 64 {
+        return 1;
+    }
+    0
+}
+
+// 1 iff the name [lo, hi) from around the loop has one value in all rounds.
+pub fn nbr_outer_fixed(rx: i64, lo: i64, hi: i64) -> i64 {
+    let buf: i64 = nbr_w(rx, 0);
+    if nbl_acc_has(buf, nbr_w(rx, 3), 1, lo, hi) == 1 {
+        return 0;
+    }
+    if nbl_acc_has(buf, nbr_w(rx, 2), 8, lo, hi) == 1 {
+        return 0;
+    }
+    1
+}
+
+// The function that a call with this callee runs (the last definition of the name), or 0.
+pub fn nbr_callee(rx: i64, callee: i64) -> i64 {
+    if callee == 0 {
+        return 0;
+    }
+    if nbl_f(callee, 0) != ast_ident() {
+        return 0;
+    }
+    let fns: i64 = nbr_w(rx, 5);
+    let k: i64 = nb_last_def_idx(nbr_w(rx, 0), fns, nbr_w(rx, 6), nbl_f(callee, 1), nbl_f(callee, 2));
+    if k < 0 {
+        return 0;
+    }
+    __mind_load_i64(fns + k * 8)
+}
+
+// ---- 1 iff a tree has no effect and reads no memory ----
+// how = 0: an expression of the loop, how = 1: the body of a function that it calls, which
+// can hold a `return`. Both can stop (`/`, `%`): equal numbers give an equal run. how = 2
+// and 3: the same two, and the tree never stops. A loop and a store to a name: no.
+pub fn nbr_clean(rx: i64, node: i64, how: i64) -> i64 {
+    if node == 0 {
+        return 1;
+    }
+    if nbr_step(rx) == 0 {
+        return 0;
+    }
+    let k: i64 = nbl_f(node, 0);
+    if k == ast_int_lit() {
+        return 1;
+    }
+    if k == ast_ident() {
+        return 1;
+    }
+    if k == ast_float_lit() {
+        return 1;
+    }
+    let c0: i64 = nbl_f(node, 3);
+    let c1: i64 = nbl_f(node, 4);
+    let c2: i64 = nbl_f(node, 5);
+    if k == ast_binop() {
+        if how >= 2 {
+            if nbr_never_stops(rx, node) == 0 {
+                return 0;
+            }
+        }
+        return nbr_clean2(rx, c0, c1, how);
+    }
+    if nbr_wraps(k) == 1 {
+        return nbr_clean(rx, c0, how);
+    }
+    if k == ast_if() {
+        if nbr_clean(rx, c0, how) == 0 {
+            return 0;
+        }
+        return nbr_clean2(rx, c1, c2, how);
+    }
+    if k == ast_block() {
+        return nbr_clean_list(rx, c0, nbl_f(node, 6), 0, how);
+    }
+    if k == ast_let() {
+        return nbr_clean(rx, c2, how);
+    }
+    if k == ast_call() {
+        let g: i64 = nbr_callee(rx, c0);
+        if g == 0 {
+            return 0;
+        }
+        if nbr_clean_list(rx, c1, nbl_f(node, 6), 0, how) == 0 {
+            return 0;
+        }
+        return nbr_clean(rx, nbl_f(g, 5), nbr_in_call(how));
+    }
+    if how % 2 == 0 {
+        return 0;
+    }
+    if k == ast_return() {
+        return nbr_clean(rx, c0, how);
+    }
+    0
+}
+
+// 1 iff the operation never stops: each one but `/` and `%`, and these two by a number of
+// the source above 0.
+pub fn nbr_never_stops(rx: i64, node: i64) -> i64 {
+    let op: i64 = nbl_f(node, 6);
+    if nbl_op_ok(op) == 1 {
+        return 1;
+    }
+    let r: i64 = nbl_f(node, 4);
+    if nbl_f(r, 0) != ast_int_lit() {
+        return 0;
+    }
+    if nbr_lit(nbr_w(rx, 0), r) <= 0 {
+        return 0;
+    }
+    if op == op_div() {
+        return 1;
+    }
+    if op == op_mod() {
+        return 1;
+    }
+    0
+}
+
+pub fn nbr_lit(buf: i64, e: i64) -> i64 {
+    if nbl_f(e, 4) == 1 {
+        return nbl_f(e, 3);
+    }
+    parse_int_span(buf, nbl_f(e, 1), nbl_f(e, 2), 0)
+}
+
+pub fn nbr_in_call(how: i64) -> i64 {
+    if how >= 2 {
+        return 3;
+    }
+    1
+}
+
+// 1 iff kind k is a node around one expression (child 0): `( )`, `-`, `!`, `as`.
+pub fn nbr_wraps(k: i64) -> i64 {
+    if k == ast_paren() {
+        return 1;
+    }
+    if k == ast_neg() {
+        return 1;
+    }
+    if k == ast_not() {
+        return 1;
+    }
+    if k == ast_cast() {
+        return 1;
+    }
+    0
+}
+
+pub fn nbr_clean2(rx: i64, a: i64, b: i64, how: i64) -> i64 {
+    if nbr_clean(rx, a, how) == 0 {
+        return 0;
+    }
+    nbr_clean(rx, b, how)
+}
+
+pub fn nbr_clean_list(rx: i64, sa: i64, n: i64, i: i64, how: i64) -> i64 {
+    if i >= n {
+        return 1;
+    }
+    if nbr_clean(rx, __mind_load_i64(sa + i * 8), how) == 0 {
+        return 0;
+    }
+    nbr_clean_list(rx, sa, n, i + 1, how)
+}
+
+// ---- 1 iff a clean tree has one value in all rounds ----
+// Each name in it does, so the names that it binds itself do too.
+pub fn nbr_fixed(rx: i64, node: i64, env: i64) -> i64 {
+    if node == 0 {
+        return 1;
+    }
+    if nbr_step(rx) == 0 {
+        return 0;
+    }
+    let k: i64 = nbl_f(node, 0);
+    if k == ast_int_lit() {
+        return 1;
+    }
+    if k == ast_float_lit() {
+        return 1;
+    }
+    let c0: i64 = nbl_f(node, 3);
+    if k == ast_ident() {
+        return nbr_fixed_name(rx, nbl_f(node, 1), nbl_f(node, 2), env);
+    }
+    if nbr_wraps(k) == 1 {
+        return nbr_fixed(rx, c0, env);
+    }
+    if k == ast_binop() {
+        return nbr_fixed(rx, c0, env) * nbr_fixed(rx, nbl_f(node, 4), env);
+    }
+    if k == ast_if() {
+        return nbr_fixed(rx, c0, env) * nbr_fixed(rx, nbl_f(node, 4), env) * nbr_fixed(rx, nbl_f(node, 5), env);
+    }
+    if k == ast_block() {
+        return nbr_fixed_list(rx, c0, nbl_f(node, 6), 0, env);
+    }
+    if k == ast_let() {
+        return nbr_fixed(rx, nbl_f(node, 5), env);
+    }
+    if k == ast_call() {
+        return nbr_fixed_list(rx, nbl_f(node, 4), nbl_f(node, 6), 0, env);
+    }
+    0
+}
+
+pub fn nbr_fixed_list(rx: i64, sa: i64, n: i64, i: i64, env: i64) -> i64 {
+    if i >= n {
+        return 1;
+    }
+    if nbr_fixed(rx, __mind_load_i64(sa + i * 8), env) == 0 {
+        return 0;
+    }
+    nbr_fixed_list(rx, sa, n, i + 1, env)
+}
+
+pub fn nbr_fixed_name(rx: i64, lo: i64, hi: i64, env: i64) -> i64 {
+    let buf: i64 = nbr_w(rx, 0);
+    let f: i64 = nbr_find(buf, env, lo, hi);
+    if f == 0 {
+        return nbr_outer_fixed(rx, lo, hi);
+    }
+    if nbl_f(f, 1) != 0 {
+        return 0;
+    }
+    nbr_fixed(rx, nbl_f(f, 3), nbl_f(f, 4))
+}
