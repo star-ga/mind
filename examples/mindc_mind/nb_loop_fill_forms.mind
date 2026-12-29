@@ -1,0 +1,377 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Names and address forms for the finder of the loop fill rule (nb_loop_fill_find.mind).
+//
+// An address has a form when it is + - * and shifts by a literal over literals, names that
+// the loop leaves alone, one variable (the counter for a store, the key for a load), and
+// `let`s of the body made of the same. Such an address is P + Q * v modulo 2^64 for every
+// value v of the variable, because each of these operations wraps. nb_loop_apart.mind takes
+// the ranges from that.
+//
+// The context lx (nbfm_at reads word k):
+//   0 buffer  1 loop  2 statements  3 their count  4 name facts of the loop  5 counter
+//   6 key node  7 marks (list)  8 m  9 the key is seen by a load  10 fn node  11 fn facts
+// PART RULE: intrinsics and other parts only.
+
+import nb_ast;
+import nb_loop_fill_node;
+import nb_opt_licm_facts;
+import nb_walk;
+
+pub fn nbfm_at(lx: i64, k: i64) -> i64 {
+    __mind_load_i64(lx + k * 8)
+}
+pub fn nbfm_buf(lx: i64) -> i64 {
+    nbfm_at(lx, 0)
+}
+pub fn nbfm_n(lx: i64) -> i64 {
+    nbfm_at(lx, 3)
+}
+pub fn nbfm_key(lx: i64) -> i64 {
+    nbfm_at(lx, 6)
+}
+pub fn nbfm_marks(lx: i64) -> i64 {
+    nbfm_at(lx, 7)
+}
+pub fn nbfm_mask(lx: i64) -> i64 {
+    nbfm_at(lx, 8)
+}
+pub fn nbfm_seen(lx: i64) -> i64 {
+    nbfm_at(lx, 9)
+}
+pub fn nbfm_stmt(lx: i64, i: i64) -> i64 {
+    __mind_load_i64(nbfm_at(lx, 2) + i * 8)
+}
+pub fn nbfm_loads_cap() -> i64 {
+    8
+}
+pub fn nbfm_stores_cap() -> i64 {
+    8
+}
+
+pub fn nbfm_new(buf: i64, w: i64, fnn: i64, fnf: i64, ctr: i64) -> i64 {
+    let lx: i64 = __mind_alloc(96);
+    let body: i64 = ast_child1(w);
+    __mind_store_i64(lx, buf);
+    __mind_store_i64(lx + 8, w);
+    __mind_store_i64(lx + 16, ast_child0(body));
+    __mind_store_i64(lx + 24, ast_aux(body));
+    __mind_store_i64(lx + 32, nbl_facts(w));
+    __mind_store_i64(lx + 40, ctr);
+    __mind_store_i64(lx + 48, 0);
+    __mind_store_i64(lx + 56, nbfn_list(ast_aux(body)));
+    __mind_store_i64(lx + 64, 0);
+    __mind_store_i64(lx + 72, 0);
+    __mind_store_i64(lx + 80, fnn);
+    __mind_store_i64(lx + 88, fnf);
+    lx
+}
+
+pub fn nbfm_unknown(lx: i64) -> i64 {
+    nbl_facts_unknown(nbfm_at(lx, 4))
+}
+
+// ---- names ----
+// How many facts of kind `bit` (1 assigned, 2 let) the loop has for the name [lo, hi).
+pub fn nbfm_count(lx: i64, bit: i64, lo: i64, hi: i64) -> i64 {
+    nbfm_count_from(nbfm_buf(lx), nbfm_at(lx, 4), bit, lo, hi, 0)
+}
+
+pub fn nbfm_count_from(buf: i64, acc: i64, bit: i64, lo: i64, hi: i64, i: i64) -> i64 {
+    if i >= __mind_load_i64(acc + 8) {
+        return 0;
+    }
+    let e: i64 = acc + 24 + i * 24;
+    let rest: i64 = nbfm_count_from(buf, acc, bit, lo, hi, i + 1);
+    if __mind_load_i64(e) != bit {
+        return rest;
+    }
+    rest + nbl_span_eq(buf, __mind_load_i64(e + 8), __mind_load_i64(e + 16), lo, hi)
+}
+
+// What the name leaf means for a reader in statement `at` of the body: the number of the
+// one `let` of the loop that binds it, when that is a statement of the body in front of
+// `at` and nothing assigns the name; -1 when the loop neither binds nor assigns it; else -2.
+pub fn nbfm_bind(lx: i64, leaf: i64, at: i64) -> i64 {
+    let lo: i64 = ast_span_lo(leaf);
+    let hi: i64 = ast_span_hi(leaf);
+    if nbfm_count(lx, 1, lo, hi) != 0 {
+        return 0 - 2;
+    }
+    let c: i64 = nbfm_count(lx, 2, lo, hi);
+    if c == 0 {
+        return 0 - 1;
+    }
+    if c != 1 {
+        return 0 - 2;
+    }
+    nbfm_let_of(lx, lo, hi, 0, at)
+}
+
+pub fn nbfm_let_of(lx: i64, lo: i64, hi: i64, i: i64, at: i64) -> i64 {
+    if i >= at {
+        return 0 - 2;
+    }
+    let s: i64 = nbfm_stmt(lx, i);
+    if ast_kind(s) == ast_let() {
+        if nbl_named(nbfm_buf(lx), ast_child0(s), lo, hi) == 1 {
+            return i;
+        }
+    }
+    nbfm_let_of(lx, lo, hi, i + 1, at)
+}
+
+pub fn nbfm_is_counter(lx: i64, leaf: i64) -> i64 {
+    let c: i64 = nbfm_at(lx, 5);
+    nbl_named(nbfm_buf(lx), leaf, ast_span_lo(c), ast_span_hi(c))
+}
+
+// How often the name of `leaf` stands below node, in any place; a node kind with no row in
+// the table of nb_walk.mind counts as one.
+pub fn nbfm_reads(lx: i64, node: i64, leaf: i64) -> i64 {
+    if node == 0 {
+        return 0;
+    }
+    let k: i64 = ast_kind(node);
+    if k == ast_ident() {
+        return nbl_named(nbfm_buf(lx), node, ast_span_lo(leaf), ast_span_hi(leaf));
+    }
+    let row: i64 = nw_row(k);
+    if row < 0 {
+        return 1;
+    }
+    let a: i64 = (row & 1) * nbfm_reads(lx, ast_child0(node) * (row & 1), leaf);
+    let b: i64 = nbfm_reads(lx, ast_child1(node) * ((row >> 1) & 1), leaf);
+    let c: i64 = nbfm_reads(lx, ast_child2(node) * ((row >> 2) & 1), leaf);
+    a + b + c + nbfm_reads_lists(lx, node, row, leaf)
+}
+
+pub fn nbfm_reads_lists(lx: i64, node: i64, row: i64, leaf: i64) -> i64 {
+    if row < 8 {
+        return 0;
+    }
+    if (row & 8) != 0 {
+        return nbfm_reads_list(lx, ast_child0(node), ast_aux(node), 8, 0, leaf);
+    }
+    if (row & 16) != 0 {
+        return nbfm_reads_list(lx, ast_child1(node), ast_aux(node), 8, 0, leaf);
+    }
+    if (row & 32) != 0 {
+        return nbfm_reads_list(lx, ast_child1(node), ast_aux(node), 24, 16, leaf);
+    }
+    1
+}
+
+pub fn nbfm_reads_list(lx: i64, a: i64, n: i64, step: i64, off: i64, leaf: i64) -> i64 {
+    let mut t: i64 = 0;
+    let mut i: i64 = 0;
+    while i < n {
+        t = t + nbfm_reads(lx, __mind_load_i64(a + i * step + off), leaf);
+        i = i + 1;
+    }
+    t
+}
+
+// ---- equal text of two expressions ----
+pub fn nbfm_same(buf: i64, x: i64, y: i64) -> i64 {
+    let a: i64 = nbfn_strip(x);
+    let b: i64 = nbfn_strip(y);
+    if a == b {
+        return 1;
+    }
+    let k: i64 = ast_kind(a);
+    if k != ast_kind(b) {
+        return 0;
+    }
+    if k == ast_int_lit() {
+        if nbfn_lit(buf, a) == nbfn_lit(buf, b) {
+            return 1;
+        }
+        return 0;
+    }
+    if (k - ast_ident()) * (k - ast_float_lit()) == 0 {
+        return nbl_named(buf, a, ast_span_lo(b), ast_span_hi(b));
+    }
+    if ast_aux(a) != ast_aux(b) {
+        return 0;
+    }
+    if k == ast_binop() {
+        return nbfm_same(buf, ast_child0(a), ast_child0(b)) * nbfm_same(buf, ast_child1(a), ast_child1(b));
+    }
+    if k == ast_cast() {
+        return nbl_span_eq(buf, ast_child1(a), ast_child2(a), ast_child1(b), ast_child2(b)) * nbfm_same(buf, ast_child0(a), ast_child0(b));
+    }
+    if k == ast_call() {
+        if ast_aux(a) != 1 {
+            return 0;
+        }
+        return nbfm_same(buf, ast_child0(a), ast_child0(b)) * nbfm_same(buf, nbfn_arg(a, 0), nbfn_arg(b, 0));
+    }
+    if (k - ast_neg()) * (k - ast_not()) == 0 {
+        return nbfm_same(buf, ast_child0(a), ast_child0(b));
+    }
+    0
+}
+
+// 1 iff the value of e has the full 64 bits and a sign: the annotation pass wrote no other
+// width at the node (0 or 64). A name or an operation of a narrow type wraps somewhere else.
+pub fn nbfm_wide(e: i64) -> i64 {
+    let c: i64 = __mind_load_i64(e + 56);
+    if c * (c - 64) == 0 {
+        return 1;
+    }
+    0
+}
+
+pub fn nbfm_is_key(lx: i64, e: i64) -> i64 {
+    if nbfm_key(lx) == 0 {
+        return 0;
+    }
+    nbfm_same(nbfm_buf(lx), e, nbfm_key(lx))
+}
+
+// ---- the form ----
+// The step for one of the variable, as a number: v = 0 the counter, 1 the key. Only a
+// literal step has a number. nbfm_none() when e has no such form, nbfm_some() when the step
+// is linear but no literal (a store: `y * w * 3`).
+pub fn nbfm_none() -> i64 {
+    1099511627776
+}
+pub fn nbfm_some() -> i64 {
+    2199023255552
+}
+
+pub fn nbfm_number(c: i64) -> i64 {
+    if c > 1048576 {
+        return 0;
+    }
+    if c < 0 - 1048576 {
+        return 0;
+    }
+    1
+}
+
+pub fn nbfm_step(lx: i64, e: i64, at: i64, v: i64) -> i64 {
+    if v == 1 {
+        if nbfm_is_key(lx, e) == 1 {
+            return 1;
+        }
+    }
+    let k: i64 = ast_kind(e);
+    if k == ast_int_lit() {
+        return 0;
+    }
+    if nbfm_wide(e) == 0 {
+        return nbfm_none();
+    }
+    if k == ast_paren() {
+        return nbfm_step(lx, ast_child0(e), at, v);
+    }
+    if k == ast_ident() {
+        return nbfm_step_name(lx, e, at, v);
+    }
+    if k == ast_binop() {
+        let a: i64 = nbfm_step(lx, ast_child0(e), at, v);
+        let b: i64 = nbfm_step(lx, ast_child1(e), at, v);
+        return nbfm_step_op(lx, e, a, b);
+    }
+    nbfm_none()
+}
+
+pub fn nbfm_step_name(lx: i64, e: i64, at: i64, v: i64) -> i64 {
+    if v == 0 {
+        if nbfm_is_counter(lx, e) == 1 {
+            return 1;
+        }
+    }
+    let b: i64 = nbfm_bind(lx, e, at);
+    if b == 0 - 1 {
+        return 0;
+    }
+    if b < 0 {
+        return nbfm_none();
+    }
+    let s: i64 = nbfm_stmt(lx, b);
+    if nbfn_type(nbfm_buf(lx), ast_child1(s)) > 1 {
+        return nbfm_none();
+    }
+    nbfm_step(lx, ast_child2(s), b, v)
+}
+
+pub fn nbfm_step_op(lx: i64, e: i64, a: i64, b: i64) -> i64 {
+    let op: i64 = ast_aux(e);
+    if a == nbfm_none() {
+        return a;
+    }
+    if b == nbfm_none() {
+        return b;
+    }
+    if op == op_add() {
+        return nbfm_step_sum(a, b, 1);
+    }
+    if op == op_sub() {
+        return nbfm_step_sum(a, b, 0 - 1);
+    }
+    if op == op_mul() {
+        if a == 0 {
+            return nbfm_step_times(lx, b, ast_child0(e));
+        }
+        if b == 0 {
+            return nbfm_step_times(lx, a, ast_child1(e));
+        }
+        return nbfm_none();
+    }
+    if op == op_shl() {
+        let s: i64 = nbfn_strip(ast_child1(e));
+        if ast_kind(s) == ast_int_lit() {
+            let by: i64 = nbfn_lit(nbfm_buf(lx), s);
+            if by >= 0 {
+                if by <= 16 {
+                    if a == nbfm_some() {
+                        return a;
+                    }
+                    return nbfm_step_cap(a * (1 << by));
+                }
+            }
+        }
+    }
+    nbfm_none()
+}
+
+pub fn nbfm_step_sum(a: i64, b: i64, sign: i64) -> i64 {
+    if a == nbfm_some() {
+        return a;
+    }
+    if b == nbfm_some() {
+        return b;
+    }
+    nbfm_step_cap(a + b * sign)
+}
+
+pub fn nbfm_step_cap(c: i64) -> i64 {
+    if nbfm_number(c) == 1 {
+        return c;
+    }
+    nbfm_some()
+}
+
+// Step c times the factor f, which does not hold the variable.
+pub fn nbfm_step_times(lx: i64, c: i64, f: i64) -> i64 {
+    if c == 0 {
+        return 0;
+    }
+    if c == nbfm_some() {
+        return c;
+    }
+    let l: i64 = nbfn_strip(f);
+    if ast_kind(l) != ast_int_lit() {
+        return nbfm_some();
+    }
+    let v: i64 = nbfn_lit(nbfm_buf(lx), l);
+    if nbfm_number(v) == 0 {
+        return nbfm_some();
+    }
+    nbfm_step_cap(c * v)
+}

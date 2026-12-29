@@ -1,0 +1,247 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The trees that the loop fill rule builds from one record of nb_loop_fill_find.mind: the
+// new loop and the tests in front of it. nb_loop_fill.mind has the rule and its form.
+//
+// Hidden names (nb_loop_fill_node.mind), by number: 0 the table T, 1 the bits F, 2 the key k,
+// 3 the rows, 4 the entry of k, 8 to 15 the values of OUT, 16 and up the ranges.
+// tx = [text block, buffer, ..], the function record fx of nb_loop_fill.mind.
+// PART RULE: intrinsics and other parts only.
+
+import nb_ast;
+import nb_loop_apart;
+import nb_loop_fill_find;
+import nb_loop_fill_forms;
+import nb_loop_fill_node;
+import nb_opt_licm_facts;
+
+// The fewest rows for which the new loop runs.
+pub fn nbfl_rows() -> i64 {
+    16
+}
+
+// The table, one block for the function, taken when the first loop that needs it runs.
+// shortcut: __mind_alloc, so each call of the function that fills a table takes new memory;
+// a block of the frame takes its place when the back end has one. The number of bytes is one
+// literal node for the function (word 4 of tx): it grows to the largest table.
+pub fn nbfl_table(tx: i64) -> i64 {
+    nbfn_alloc(tx, __mind_load_i64(tx + 32))
+}
+
+// ---- the new body ----
+// node with each key replaced by the name k. Nodes without a key are shared.
+pub fn nbfl_rekey(tx: i64, lx: i64, node: i64) -> i64 {
+    if node == 0 {
+        return 0;
+    }
+    let k: i64 = ast_kind(node);
+    if nbfm_is_key(lx, node) == 1 {
+        return nbfn_name(tx, 2);
+    }
+    if k == ast_let() {
+        return nbl_with(node, 5, nbfl_rekey(tx, lx, ast_child2(node)));
+    }
+    if k == ast_binop() {
+        return nbl_with(nbl_with(node, 3, nbfl_rekey(tx, lx, ast_child0(node))), 4, nbfl_rekey(tx, lx, ast_child1(node)));
+    }
+    if (k - ast_paren()) * (k - ast_neg()) * (k - ast_not()) * (k - ast_cast()) == 0 {
+        return nbl_with(node, 3, nbfl_rekey(tx, lx, ast_child0(node)));
+    }
+    if k == ast_if() {
+        let c: i64 = nbl_with(node, 3, nbfl_rekey(tx, lx, ast_child0(node)));
+        return nbl_with(nbl_with(c, 4, nbfl_rekey(tx, lx, ast_child1(node))), 5, nbfl_rekey(tx, lx, ast_child2(node)));
+    }
+    if k == ast_block() {
+        return nbl_with(node, 3, nbfl_rekey_list(tx, lx, ast_child0(node), ast_aux(node)));
+    }
+    if k == ast_call() {
+        return nbl_with(node, 4, nbfl_rekey_list(tx, lx, ast_child1(node), ast_aux(node)));
+    }
+    node
+}
+
+pub fn nbfl_rekey_list(tx: i64, lx: i64, a: i64, n: i64) -> i64 {
+    let b: i64 = __mind_alloc(n * 8 + 8);
+    let mut i: i64 = 0;
+    while i < n {
+        __mind_store_i64(b + i * 8, nbfl_rekey(tx, lx, __mind_load_i64(a + i * 8)));
+        i = i + 1;
+    }
+    b
+}
+
+pub fn nbfl_outs(r: i64) -> i64 {
+    nbfn_len(nbff_w(r, 4)) / 2
+}
+
+pub fn nbfl_out_dt(r: i64, o: i64) -> i64 {
+    nbfn_at(nbff_w(r, 4), o * 2 + 1)
+}
+
+// `(k | m) == m`: the key is in 0..m.
+pub fn nbfl_in_range(tx: i64, m: i64) -> i64 {
+    nbfn_bin(op_eq(), nbfn_bin(op_bitor(), nbfn_name(tx, 2), nbfn_int(m)), nbfn_int(m))
+}
+
+// `((k | m) == m) & (F >> (k & m))`: 1 when entry k is filled. The left side is 0 or 1.
+pub fn nbfl_filled(tx: i64, m: i64) -> i64 {
+    let at: i64 = nbfn_bin(op_bitand(), nbfn_name(tx, 2), nbfn_int(m));
+    nbfn_bin(op_bitand(), nbfl_in_range(tx, m), nbfn_bin(op_shr(), nbfn_name(tx, 1), at))
+}
+
+// The address of value o in the entry at the name p.
+pub fn nbfl_cell(tx: i64, o: i64) -> i64 {
+    nbfn_bin(op_add(), nbfn_name(tx, 4), nbfn_int(o * 8))
+}
+
+pub fn nbfl_hit(tx: i64, r: i64) -> i64 {
+    let n: i64 = nbfl_outs(r);
+    let l: i64 = nbfn_list(n);
+    let mut o: i64 = 0;
+    while o < n {
+        let _a: i64 = nbfn_add(l, nbfn_set(tx, 8 + o, nbfn_load(tx, nbfl_cell(tx, o), nbfl_out_dt(r, o))));
+        o = o + 1;
+    }
+    nbfn_block(l)
+}
+
+pub fn nbfl_member(tx: i64, lx: i64, r: i64, l: i64, i: i64) -> i64 {
+    if nbfn_at(nbff_w(r, 3), i) == 0 {
+        return 0;
+    }
+    nbfn_add(l, nbfl_rekey(tx, lx, nbfm_stmt(lx, i)))
+}
+
+// The name that OUT number o binds in the program.
+pub fn nbfl_out_name(lx: i64, r: i64, o: i64) -> i64 {
+    let nm: i64 = ast_child0(nbfm_stmt(lx, nbfn_at(nbff_w(r, 4), o * 2)));
+    nbl_ident(ast_span_lo(nm), ast_span_hi(nm))
+}
+
+pub fn nbfl_miss(tx: i64, r: i64) -> i64 {
+    let lx: i64 = nbff_w(r, 11);
+    let n: i64 = nbfl_outs(r);
+    let l: i64 = nbfn_list(nbfm_n(lx) + n + 1);
+    let keep: i64 = nbfn_list(n + 1);
+    let mut i: i64 = 0;
+    while i < nbfm_n(lx) {
+        let _m: i64 = nbfl_member(tx, lx, r, l, i);
+        i = i + 1;
+    }
+    let mut o: i64 = 0;
+    while o < n {
+        let _a: i64 = nbfn_add(l, nbfn_set(tx, 8 + o, nbfl_out_name(lx, r, o)));
+        let _s: i64 = nbfn_add(keep, nbfn_store(tx, nbfl_cell(tx, o), nbfl_out_name(lx, r, o), nbfl_out_dt(r, o)));
+        o = o + 1;
+    }
+    let bit: i64 = nbfn_bin(op_shl(), nbfn_int(1), nbfn_name(tx, 2));
+    let _f: i64 = nbfn_add(keep, nbfn_set(tx, 1, nbfn_bin(op_bitor(), nbfn_name(tx, 1), bit)));
+    let _k: i64 = nbfn_add(l, nbfn_if(nbfl_in_range(tx, nbff_w(r, 2)), nbfn_block(keep), 0));
+    nbfn_block(l)
+}
+
+// The statements at the place of the first member.
+pub fn nbfl_group(tx: i64, r: i64, l: i64) -> i64 {
+    let n: i64 = nbfl_outs(r);
+    let m: i64 = nbff_w(r, 2);
+    let _k: i64 = nbfn_add(l, nbfn_let(tx, 2, nbff_w(r, 1)));
+    let entry: i64 = nbfn_bin(op_mul(), nbfn_name(tx, 2), nbfn_int(n * 8));
+    let _p: i64 = nbfn_add(l, nbfn_let(tx, 4, nbfn_bin(op_add(), nbfn_name(tx, 0), entry)));
+    let mut o: i64 = 0;
+    while o < n {
+        let _z: i64 = nbfn_add(l, nbfn_let(tx, 8 + o, nbfn_zero(tx, nbfl_out_dt(r, o))));
+        o = o + 1;
+    }
+    nbfn_add(l, nbfn_if(nbfl_filled(tx, m), nbfl_hit(tx, r), nbfl_miss(tx, r)))
+}
+
+// The number of statement i in OUT, or -1.
+pub fn nbfl_out_of(r: i64, i: i64, o: i64) -> i64 {
+    if o >= nbfl_outs(r) {
+        return 0 - 1;
+    }
+    if nbfn_at(nbff_w(r, 4), o * 2) == i {
+        return o;
+    }
+    nbfl_out_of(r, i, o + 1)
+}
+
+// A copy of statement s for the new loop. The hoist pass names a hoisted `let` by the end of
+// its span and takes none whose span is empty: the two loops must not share such a name.
+pub fn nbfl_own(s: i64) -> i64 {
+    if ast_kind(s) != ast_let() {
+        return s;
+    }
+    nbl_with(s, 1, ast_span_hi(s))
+}
+
+pub fn nbfl_place(tx: i64, r: i64, l: i64, i: i64) -> i64 {
+    let s: i64 = nbfm_stmt(nbff_w(r, 11), i);
+    if i == nbff_w(r, 9) {
+        let _g: i64 = nbfl_group(tx, r, l);
+    }
+    if nbfn_at(nbff_w(r, 3), i) == 0 {
+        return nbfn_add(l, nbfl_own(s));
+    }
+    let o: i64 = nbfl_out_of(r, i, 0);
+    if o < 0 {
+        return 0;
+    }
+    nbfn_add(l, nbl_with(nbfl_own(s), 5, nbfn_name(tx, 8 + o)))
+}
+
+// The new loop. Its counter stays bound behind it, for the loop as written (word 5 is 0).
+pub fn nbfl_loop(tx: i64, r: i64) -> i64 {
+    let w: i64 = nbff_w(r, 0);
+    let n: i64 = nbfm_n(nbff_w(r, 11));
+    let l: i64 = nbfn_list(n + nbfl_outs(r) + 4);
+    let mut i: i64 = 0;
+    while i < n {
+        let _p: i64 = nbfl_place(tx, r, l, i);
+        i = i + 1;
+    }
+    nbl_with(nbl_with(w, 4, nbfn_block(l)), 5, 0)
+}
+
+// ---- the tests in front ----
+// `(C < BND) & (BND - C >= rows) & (BND - C < 2^31)`: without the first part a difference
+// that wraps would count as rows.
+pub fn nbfl_enough(r: i64) -> i64 {
+    let c: i64 = nbff_w(r, 7);
+    let b: i64 = nbff_w(r, 8);
+    let some: i64 = nbfn_bin(op_lt(), c, b);
+    let least: i64 = nbfn_bin(op_ge(), nbfn_bin(op_sub(), b, c), nbfn_int(nbfl_rows()));
+    let most: i64 = nbfn_bin(op_lt(), nbfn_bin(op_sub(), b, c), nbfn_int(2147483648));
+    nbfa_and(nbfa_and(some, least), most)
+}
+
+// `if T == 0 { T = the block }; if T != 0 { let F = 0; the new loop }`
+pub fn nbfl_run(tx: i64, r: i64) -> i64 {
+    let l: i64 = nbfn_list(2);
+    let none: i64 = nbfn_bin(op_eq(), nbfn_name(tx, 0), nbfn_int(0));
+    let _t: i64 = nbfn_add(l, nbfn_if(none, nbfn_one(nbfn_set(tx, 0, nbfl_table(tx))), 0));
+    let go: i64 = nbfn_list(2);
+    let _f: i64 = nbfn_add(go, nbfn_let(tx, 1, nbfn_int(0)));
+    let _w: i64 = nbfn_add(go, nbfl_loop(tx, r));
+    let have: i64 = nbfn_bin(op_ne(), nbfn_name(tx, 0), nbfn_int(0));
+    let _g: i64 = nbfn_add(l, nbfn_if(have, nbfn_block(go), 0));
+    nbfn_block(l)
+}
+
+// The statement in front of the loop of r, or 0 when the ranges are too large to write out.
+pub fn nbfl_front(tx: i64, r: i64) -> i64 {
+    let l: i64 = nbfn_list(56);
+    let rows: i64 = nbfn_bin(op_sub(), nbff_w(r, 8), nbff_w(r, 7));
+    let _n: i64 = nbfn_add(l, nbfn_let(tx, 3, rows));
+    let c: i64 = nbfa_test(tx, nbff_w(r, 11), nbff_w(r, 5), nbff_w(r, 6), l);
+    if c == 0 {
+        return 0;
+    }
+    let size: i64 = __mind_load_i64(tx + 32);
+    let bytes: i64 = (nbff_w(r, 2) + 1) * nbfl_outs(r) * 8;
+    __mind_store_i64(size + 24, nbfa_max(ast_child0(size), bytes));
+    let _r: i64 = nbfn_add(l, nbfn_if(c, nbfl_run(tx, r), 0));
+    nbfn_if(nbfl_enough(r), nbfn_block(l), 0)
+}

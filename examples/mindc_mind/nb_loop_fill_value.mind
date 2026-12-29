@@ -1,0 +1,401 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Values, statements and types for the finder of the loop fill rule (nb_loop_fill_find.mind):
+// which value depends on the key and on fixed names only, which statements a loop may hold,
+// where its loads and stores stand, and what type a value has.
+// PART RULE: intrinsics and other parts only.
+
+import nb_ast;
+import nb_loop_fill_forms;
+import nb_loop_fill_node;
+import nb_opt_licm_facts;
+import nb_parse_words;
+
+// The one expression of a block, or 0.
+pub fn nbfq_only(b: i64) -> i64 {
+    if b == 0 {
+        return 0;
+    }
+    if ast_kind(b) != ast_block() {
+        return 0;
+    }
+    if ast_aux(b) != 1 {
+        return 0;
+    }
+    __mind_load_i64(ast_child0(b))
+}
+
+// 1 iff the binop e cannot end the program: `/` and `%` have a literal that is not 0 on the
+// right (a literal has no sign), or an f64.
+pub fn nbfq_op_safe(lx: i64, e: i64) -> i64 {
+    let op: i64 = ast_aux(e);
+    if (op - op_div()) * (op - op_mod()) != 0 {
+        return 1;
+    }
+    let r: i64 = nbfn_strip(ast_child1(e));
+    if ast_kind(r) == ast_int_lit() {
+        if nbfn_lit(nbfm_buf(lx), r) > 0 {
+            return 1;
+        }
+        return 0;
+    }
+    nbfq_is_f64(e)
+}
+
+// 1 iff the text of e says that it is an f64: a literal or a cast in it is one, and the two
+// sides of an operation have one type.
+pub fn nbfq_is_f64(e: i64) -> i64 {
+    let k: i64 = ast_kind(e);
+    if k == ast_float_lit() {
+        return 1;
+    }
+    if k == ast_cast() {
+        if ast_aux(e) == nb_castw_f64() {
+            return 1;
+        }
+        return 0;
+    }
+    if (k - ast_paren()) * (k - ast_neg()) == 0 {
+        return nbfq_is_f64(ast_child0(e));
+    }
+    if k != ast_binop() {
+        return 0;
+    }
+    if ast_aux(e) > op_div() {
+        return 0;
+    }
+    nbfq_is_f64(ast_child0(e)) | nbfq_is_f64(ast_child1(e))
+}
+
+pub fn nbfq_unary(k: i64) -> i64 {
+    if (k - ast_paren()) * (k - ast_neg()) * (k - ast_not()) * (k - ast_cast()) == 0 {
+        return 1;
+    }
+    0
+}
+
+pub fn nbfq_leaf(k: i64) -> i64 {
+    if (k - ast_int_lit()) * (k - ast_float_lit()) == 0 {
+        return 1;
+    }
+    0
+}
+
+pub fn nbfq_join(a: i64, b: i64) -> i64 {
+    if a * b == 0 {
+        return 0;
+    }
+    a | b
+}
+
+// 0 when the value of e needs something that changes in the loop or an operation with an
+// effect; 1 when it needs fixed names and members only; 3 when the key is in it too.
+pub fn nbfq_value(lx: i64, e: i64, at: i64) -> i64 {
+    if e == 0 {
+        return 0;
+    }
+    if nbfm_is_key(lx, e) == 1 {
+        return 3;
+    }
+    let k: i64 = ast_kind(e);
+    if nbfq_leaf(k) == 1 {
+        return 1;
+    }
+    if k == ast_ident() {
+        let b: i64 = nbfm_bind(lx, e, at);
+        if b == 0 - 1 {
+            return 1;
+        }
+        if b < 0 {
+            return 0;
+        }
+        return nbfn_at(nbfm_marks(lx), b);
+    }
+    if nbfq_unary(k) == 1 {
+        return nbfq_value(lx, ast_child0(e), at);
+    }
+    if k == ast_binop() {
+        if nbfq_op_safe(lx, e) == 0 {
+            return 0;
+        }
+        return nbfq_join(nbfq_value(lx, ast_child0(e), at), nbfq_value(lx, ast_child1(e), at));
+    }
+    if k == ast_if() {
+        let arms: i64 = nbfq_join(nbfq_value(lx, nbfq_only(ast_child1(e)), at), nbfq_value(lx, nbfq_only(ast_child2(e)), at));
+        return nbfq_join(nbfq_value(lx, ast_child0(e), at), arms);
+    }
+    if k == ast_call() {
+        if nbfq_no_effect(nbfn_call_class(nbfm_buf(lx), e)) == 1 {
+            return nbfq_value(lx, nbfn_arg(e, 0), at);
+        }
+    }
+    0
+}
+
+// 1 for a load or a change of the bits of a number.
+pub fn nbfq_no_effect(c: i64) -> i64 {
+    if (c - 33) * (c - 34) == 0 {
+        return 1;
+    }
+    nbfq_is_load(c)
+}
+
+pub fn nbfq_is_load(c: i64) -> i64 {
+    if c < 1 {
+        return 0;
+    }
+    if c > 8 {
+        return 0;
+    }
+    1
+}
+
+// 1 iff e has no effect and cannot end the program; a load counts as harmless iff loads = 1.
+pub fn nbfq_total(lx: i64, e: i64, loads: i64) -> i64 {
+    if e == 0 {
+        return 0;
+    }
+    let k: i64 = ast_kind(e);
+    if nbfq_leaf(k) == 1 {
+        return 1;
+    }
+    if k == ast_ident() {
+        return 1;
+    }
+    if nbfq_unary(k) == 1 {
+        return nbfq_total(lx, ast_child0(e), loads);
+    }
+    if k == ast_binop() {
+        return nbfq_op_safe(lx, e) * nbfq_total(lx, ast_child0(e), loads) * nbfq_total(lx, ast_child1(e), loads);
+    }
+    if k == ast_if() {
+        return nbfq_total(lx, ast_child0(e), loads) * nbfq_total(lx, nbfq_only(ast_child1(e)), loads) * nbfq_total(lx, nbfq_only(ast_child2(e)), loads);
+    }
+    if k == ast_call() {
+        let c: i64 = nbfn_call_class(nbfm_buf(lx), e);
+        if nbfq_no_effect(c) == 0 {
+            return 0;
+        }
+        if nbfq_is_load(c) > loads {
+            return 0;
+        }
+        return nbfq_total(lx, nbfn_arg(e, 0), loads);
+    }
+    0
+}
+
+pub fn nbfq_has_load(lx: i64, e: i64) -> i64 {
+    1 - nbfq_total(lx, e, 0)
+}
+
+// 1 iff s is `if c { END(literal) }` with nothing else in it.
+pub fn nbfq_is_stop(lx: i64, s: i64) -> i64 {
+    if ast_kind(s) != ast_if() {
+        return 0;
+    }
+    if ast_child2(s) != 0 {
+        return 0;
+    }
+    let c: i64 = nbfq_only(ast_child1(s));
+    if c == 0 {
+        return 0;
+    }
+    if ast_kind(c) != ast_call() {
+        return 0;
+    }
+    if nbfn_call_class(nbfm_buf(lx), c) != 32 {
+        return 0;
+    }
+    if ast_kind(nbfn_arg(c, 0)) == ast_int_lit() {
+        return 1;
+    }
+    0
+}
+
+pub fn nbfq_any_stop(marks: i64, i: i64) -> i64 {
+    if i >= nbfn_len(marks) {
+        return 0;
+    }
+    if nbfn_at(marks, i) > 8 {
+        return 1;
+    }
+    nbfq_any_stop(marks, i + 1)
+}
+
+// 1 iff the key stands in node (a `let`, an `if` or an expression that nbfq_value read).
+pub fn nbfq_holds_key(lx: i64, node: i64) -> i64 {
+    if node == 0 {
+        return 0;
+    }
+    if nbfm_is_key(lx, node) == 1 {
+        return 1;
+    }
+    let k: i64 = ast_kind(node);
+    if k == ast_let() {
+        return nbfq_holds_key(lx, ast_child2(node));
+    }
+    if nbfq_unary(k) == 1 {
+        return nbfq_holds_key(lx, ast_child0(node));
+    }
+    if k == ast_binop() {
+        return nbfq_holds_key(lx, ast_child0(node)) | nbfq_holds_key(lx, ast_child1(node));
+    }
+    if k == ast_if() {
+        return nbfq_holds_key(lx, ast_child0(node)) | nbfq_holds_key(lx, nbfq_only(ast_child1(node))) | nbfq_holds_key(lx, nbfq_only(ast_child2(node)));
+    }
+    if k == ast_call() {
+        return nbfq_holds_key(lx, nbfn_arg(node, 0));
+    }
+    0
+}
+
+// ---- masked keys ----
+// m when e is `x & m` or `x % (m + 1)` with m = 1, 3, 7, 15, 31 or 63, else 0.
+pub fn nbfq_mask_of(buf: i64, e: i64) -> i64 {
+    if ast_kind(e) != ast_binop() {
+        return 0;
+    }
+    let op: i64 = ast_aux(e);
+    if op == op_bitand() {
+        return nbfq_mask_lit(buf, ast_child0(e), 0) + nbfq_mask_lit(buf, ast_child1(e), 0);
+    }
+    if op == op_mod() {
+        return nbfq_mask_lit(buf, ast_child1(e), 1);
+    }
+    0
+}
+
+pub fn nbfq_mask_lit(buf: i64, x: i64, less: i64) -> i64 {
+    let l: i64 = nbfn_strip(x);
+    if ast_kind(l) != ast_int_lit() {
+        return 0;
+    }
+    let m: i64 = nbfn_lit(buf, l) - less;
+    if m < 1 {
+        return 0;
+    }
+    if m > 63 {
+        return 0;
+    }
+    if (m & (m + 1)) != 0 {
+        return 0;
+    }
+    m
+}
+
+// 1 iff each name and operation of e has 64 bits and a sign.
+pub fn nbfq_all_wide(e: i64) -> i64 {
+    let k: i64 = ast_kind(e);
+    if nbfq_leaf(k) == 1 {
+        return 1;
+    }
+    if nbfm_wide(e) == 0 {
+        return 0;
+    }
+    if k == ast_binop() {
+        return nbfq_all_wide(ast_child0(e)) * nbfq_all_wide(ast_child1(e));
+    }
+    if k == ast_call() {
+        return nbfq_all_wide(nbfn_arg(e, 0));
+    }
+    if nbfq_unary(k) == 1 {
+        return nbfq_all_wide(ast_child0(e));
+    }
+    if k == ast_ident() {
+        return 1;
+    }
+    0
+}
+
+// 1 iff something in e changes in the loop: a name, or memory.
+pub fn nbfq_varies(lx: i64, e: i64) -> i64 {
+    let k: i64 = ast_kind(e);
+    if k == ast_ident() {
+        if nbfm_bind(lx, e, nbfm_n(lx)) == 0 - 1 {
+            return 0;
+        }
+        return 1;
+    }
+    if k == ast_call() {
+        return 1;
+    }
+    if k == ast_binop() {
+        return nbfq_varies(lx, ast_child0(e)) | nbfq_varies(lx, ast_child1(e));
+    }
+    if nbfq_unary(k) == 1 {
+        return nbfq_varies(lx, ast_child0(e));
+    }
+    0
+}
+
+pub fn nbfq_is_candidate(lx: i64, e: i64) -> i64 {
+    if nbfq_mask_of(nbfm_buf(lx), e) == 0 {
+        return 0;
+    }
+    if nbfq_all_wide(e) == 0 {
+        return 0;
+    }
+    nbfq_total(lx, e, 1) * nbfq_varies(lx, e)
+}
+
+// The first candidate below e after cell[0] others (outer ones first), or 0.
+pub fn nbfq_key_in(lx: i64, e: i64, cell: i64) -> i64 {
+    if e == 0 {
+        return 0;
+    }
+    let k: i64 = ast_kind(e);
+    if nbfq_is_candidate(lx, e) == 1 {
+        let left: i64 = __mind_load_i64(cell);
+        if left == 0 {
+            return e;
+        }
+        __mind_store_i64(cell, left - 1);
+    }
+    if nbfq_unary(k) == 1 {
+        return nbfq_key_in(lx, ast_child0(e), cell);
+    }
+    if k == ast_binop() {
+        let l: i64 = nbfq_key_in(lx, ast_child0(e), cell);
+        if l != 0 {
+            return l;
+        }
+        return nbfq_key_in(lx, ast_child1(e), cell);
+    }
+    if k == ast_call() {
+        if nbfq_no_effect(nbfn_call_class(nbfm_buf(lx), e)) == 1 {
+            return nbfq_key_in(lx, nbfn_arg(e, 0), cell);
+        }
+    }
+    0
+}
+
+pub fn nbfq_key_from(lx: i64, i: i64, cell: i64) -> i64 {
+    if i >= nbfm_n(lx) {
+        return 0;
+    }
+    let s: i64 = nbfm_stmt(lx, i);
+    if ast_kind(s) == ast_let() {
+        let e: i64 = nbfq_key_in(lx, ast_child2(s), cell);
+        if e != 0 {
+            return e;
+        }
+    }
+    nbfq_key_from(lx, i + 1, cell)
+}
+
+// Make candidate number c the key of lx. 0 when there is none.
+pub fn nbfq_nth_key(lx: i64, c: i64) -> i64 {
+    let cell: i64 = __mind_alloc(8);
+    __mind_store_i64(cell, c);
+    __mind_store_i64(lx + 48, 0);
+    let e: i64 = nbfq_key_from(lx, 0, cell);
+    if e == 0 {
+        return 0;
+    }
+    __mind_store_i64(lx + 48, e);
+    __mind_store_i64(lx + 64, nbfq_mask_of(nbfm_buf(lx), e));
+    __mind_store_i64(lx + 72, 0);
+    1
+}
