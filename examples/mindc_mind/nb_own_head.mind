@@ -1,0 +1,24 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Where the running image has its own ELF header in memory. The older image maps it with its code, at `load`
+// (0x400000). An image without filling (nb_image_front.mind) maps it with its literals, at `rodata` (0x800000); at
+// `load` stands no memory when its literals pass the first page, and code when a large code was moved down.
+// open(2) answers without a load in user space, as in nb_native_arena_run of main.mind: -14 (EFAULT) = no memory
+// there, -1 = the C runtime, which has no such header; its caller reads `load` as before.
+// PART RULE: intrinsics only.
+
+pub fn nboh_at(load: i64, rodata: i64) -> i64 {
+    let r: i64 = __mind_open(load);
+    if r == 0 - 1 {
+        return load;
+    }
+    if r != 0 - 14 {
+        // 7F 45 4C 46
+        if (__mind_load_i64(load) & 4294967295) == 1179403647 {
+            return load;
+        }
+    }
+    rodata
+}

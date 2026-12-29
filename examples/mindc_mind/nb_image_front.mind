@@ -9,8 +9,9 @@
 // up to a page in front of them: 0 to 4095 bytes that say nothing. Here the literals stand behind the headers, whose
 // length is known (nb_hdrs(1) = 400), and nothing is filled.
 //
-// WHICH PROGRAM HAS IT: one with the level full, with a literal, and with no table of foreign calls (an image with
-// imports has a writer of its own, nbx_write_elf). Each other program has the older image, byte for byte.
+// WHICH PROGRAM HAS IT: one with the level full, with a literal, and with no import: each C function that it can call
+// is a system call of its own (nbsy_only). An image with imports has a writer of its own, nbx_write_elf, which refuses
+// room in front of the literals. Each other program has the older image, byte for byte.
 //
 // THE FILE, L = 400 + the bytes of the literals (8 divides L), N = the bytes of the code:
 //   0 .. 64      the ELF header            64 .. 400   6 program headers, in the order of the older image
@@ -28,9 +29,9 @@
 // WHAT STANDS AROUND: a mapping is whole pages. In front of the first literal stand the headers of this file (the
 // older image had no memory there). Behind the last literal stands the code up to the end of its page (the older image
 // had zeros there); both can be read and not written. The last word of the literals is the 0 of a handle, when the last
-// one is a text. The page of the file where the literals end is mapped a second time, with the code: there the same
-// bytes can be reached at 0x400000 + their place, read and execute. No page can be written and executed, and at its
-// own address no literal can be written or executed.
+// one is a text. No page can be written and executed, and at its own address no literal can be written or executed.
+// The last page of the literals is also mapped with the code, so the bytes of a literal in it can be read and executed at
+// the address of the code (0x400000 + their place), and only filling would prevent this.
 // WHAT IT COSTS: 400 bytes of the 8 MiB window of the literals. The ceiling of the code is the same.
 // PART RULE: std, intrinsics and other parts only.
 
@@ -38,13 +39,9 @@ import std.string;
 import nb_emit_core;
 import nb_image_head;
 
-// The bytes in front of the first literal: `full` 1 = the level, `foreign` not 0 = the program has a table of foreign
-// calls, whose image has a writer of its own. 0 = the older image.
-pub fn nbif_front(full: i64, foreign: i64) -> i64 {
-    if foreign != 0 {
-        return 0;
-    }
-    full * nb_hdrs(1)
+// The bytes in front of the first literal: `full` 1 = the level, `alone` 1 = the image imports nothing. 0 = the older image.
+pub fn nbif_front(full: i64, alone: i64) -> i64 {
+    full * alone * nb_hdrs(1)
 }
 
 // The literal buffer `rod` (a length, then the bytes) starts with `front` bytes 0.

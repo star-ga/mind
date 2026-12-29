@@ -1,0 +1,16 @@
+// A text, a file written by a system call of the program itself, and the four bytes at the address of the literals.
+import std.fs;
+
+fn other() -> i64 { 0 }
+
+fn main() -> i64 {
+    print("a line of text\n");
+    let p: i64 = __mind_alloc(16);
+    __mind_store_i64(p, 7815273878500238383);
+    __mind_store_i64(p + 8, 108);
+    let wrote: i64 = write_string(p, p, 4) * 40 + other();
+    if __mind_load_i32(8388608) == 1179403647 {
+        return wrote + 2;
+    }
+    return wrote + 7;
+}
