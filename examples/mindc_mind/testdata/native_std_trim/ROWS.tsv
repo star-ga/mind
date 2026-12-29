@@ -20,7 +20,7 @@ own_push_list	7	fn push(x: i64) -> i64 { return x + 1; } fn main() -> i64 { let 
 own_fn_string	4	fn String(x: i64) -> i64 { return x + 1; } fn main() -> i64 { let s: String = "abc"; return String(s.len); }
 own_const_string	12	const String: i64 = 9; fn main() -> i64 { let s: String = "abc"; return String + s.len; }
 kept_calls	15	import std.json; fn main() -> i64 { let v: Value = num_u64(15); return jv_n_int(v.h); }
-u64_div	REFUSED	fn main() -> i64 { let a: u64 = 18446744073709551608; let b: u64 = 4; if a / b > 4000000000000000000 { return 1; } return 2; }
-u64_rem	REFUSED	fn main() -> i64 { let a: u64 = 17; let b: u64 = 3; return (a % b) as i64; }
-usize_div	REFUSED	fn main() -> i64 { let a: usize = 15; let b: usize = 3; return (a / b) as i64; }
+u64_div	1	fn main() -> i64 { let a: u64 = 18446744073709551608; let b: u64 = 4; if a / b > 4000000000000000000 { return 1; } return 2; }
+u64_rem	2	fn main() -> i64 { let a: u64 = 17; let b: u64 = 3; return (a % b) as i64; }
+usize_div	5	fn main() -> i64 { let a: usize = 15; let b: usize = 3; return (a / b) as i64; }
 open_body	REFUSED	import std.vec; fn main() -> i64 { let v: Vec = vec_new(); let a: i64 = 15 + vec_len(v); return a / 3;

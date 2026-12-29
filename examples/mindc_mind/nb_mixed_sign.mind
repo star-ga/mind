@@ -1,0 +1,102 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The machine code of an operation whose type both operands give, when one of them is a u64.
+//
+// A comparison of a u64 and a signed integer answers for the two numbers, as on the MLIR back end:
+// a signed side below 0 is the smaller one and equals no u64, and any other one compares as
+// unsigned. A `/` and a `%` with a u64 on one side are unsigned. A shift has the type of the
+// shifted value, so it is not here.
+// PART RULE: intrinsics and other parts only.
+
+import std.string;
+import nb_ast;
+import nb_div;
+import nb_emit_core;
+import nb_paren;
+import nb_value_sign;
+import nb_value_width;
+
+// 0: the rules of one type hold. 1: an unsigned `/` or `%`. 2 and 3: a comparison of two numbers
+// whose left (2) or right (3) side is signed.
+pub fn nbms_kind(node: i64, op: i64) -> i64 {
+    let l: i64 = vw_code_of(ast_child0(node));
+    let r: i64 = vw_code_of(ast_child1(node));
+    if (l - vw_u64()) * (r - vw_u64()) != 0 {
+        return 0;
+    }
+    if (op - op_div()) * (op - op_mod()) == 0 {
+        return 1;
+    }
+    if vw_is_order(op) + (op == op_eq()) as i64 + (op == op_ne()) as i64 == 0 {
+        return 0;
+    }
+    if l == vw_u64() {
+        return nbms_signed(ast_child1(node), r) * 3;
+    }
+    nbms_signed(ast_child0(node), l) * 2
+}
+
+// 1 when the value of `node`, of the type `code`, can be below 0: a signed integer or a number
+// with a minus. A number without one takes the type of the other side.
+pub fn nbms_signed(node: i64, code: i64) -> i64 {
+    if code == 0 {
+        return (ast_kind(paren_inner(node)) == ast_neg()) as i64;
+    }
+    if code <= vw_unknown() {
+        return 0;
+    }
+    (code != vw_u64()) as i64
+}
+
+// `l OP r` for a kind of nbms_kind, stored as value `id`.
+pub fn nbms_op(plan: i64, code: String, kind: i64, node: i64, op: i64, setcc: i64, l: i64, r: i64, id: i64) -> String {
+    // mov rcx,rax = 48 89 C1 : the right side in rcx, the left one in rax
+    let c1: String = nb_le(nb_val_load_rax(plan, r, code), 12683592, 3);
+    let c2: String = nb_val_load_rax(plan, l, c1);
+    if kind == 1 {
+        return nb_val_store_rax(plan, id, nbms_div(c2, (op == op_mod()) as i64));
+    }
+    nb_val_store_rax(plan, id, nbms_compare(c2, kind, op, vw_setcc(setcc, node, op)))
+}
+
+// test rcx,rcx = 48 85 C9 ; jne +12 = 75 0C ; exit with status 79 : 12 bytes ;
+// xor edx,edx = 31 D2 ; div rcx = 48 F7 F1 ; for `%` mov rax,rdx = 48 89 D0
+pub fn nbms_div(code: String, is_mod: i64) -> String {
+    let c1: String = nb_le(nb_le(code, 13206856, 3), 3189, 2);
+    let c2: String = nb_le(nb_le(nb_div_trap_exit(c1), 53809, 2), 15857480, 3);
+    if is_mod == 1 {
+        return nb_le(c2, 13666632, 3);
+    }
+    c2
+}
+
+// cmp rax,rcx = 48 39 C8 ; set<cc> dl = 0F cc C2 ; then the sign of the signed side:
+// test rax,rax = 48 85 C0 | test rcx,rcx = 48 85 C9. Below 0 the answer is known: `yes` is
+// sets al = 0F 98 C0 ; or al,dl = 08 D0, and `no` is setns al = 0F 99 C0 ; and al,dl = 20 D0.
+// movzx eax,al = 0F B6 C0
+pub fn nbms_compare(code: String, kind: i64, op: i64, setcc: i64) -> String {
+    let c1: String = nb_push(nb_push(nb_push(nb_le(code, 13121864, 3), 15), setcc), 194);
+    let c2: String = nb_le(c1, 12617032 + (kind - 2) * 589824, 3);
+    let c3: String = if nbms_below(kind, op) == 1 {
+        nb_le(nb_le(c2, 12621839, 3), 53256, 2)
+    } else {
+        nb_le(nb_le(c2, 12622095, 3), 53280, 2)
+    };
+    nb_le(c3, 12629519, 3)
+}
+
+// The answer of `l OP r` when the signed side, l for kind 2 and r for kind 3, is below 0.
+pub fn nbms_below(kind: i64, op: i64) -> i64 {
+    if op == op_ne() {
+        return 1;
+    }
+    if (op - op_lt()) * (op - op_le()) == 0 {
+        return (kind == 2) as i64;
+    }
+    if (op - op_gt()) * (op - op_ge()) == 0 {
+        return (kind == 3) as i64;
+    }
+    0
+}

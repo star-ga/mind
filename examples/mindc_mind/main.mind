@@ -30022,7 +30022,8 @@ pub fn nb_expr(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
             __mind_store_i64(lcell + 80, 1)
         }
         // A literal operand that goes into the instruction (nb_imm.mind) takes its numbers and emits nothing.
-        let side: i64 = nbim_side(node, buf);
+        let mixed: i64 = nbms_kind(node, ast_aux(node));
+        let side: i64 = nbim_side(node, buf) * (mixed == 0) as i64;
         let s1: NbState = nb_operand(st, buf, ast_child0(node), params_addr, n_params, calls, lets, lcell, side - 2, ast_child1(node));
         let lhs_id: i64 = s1.last_id;
         let s2: NbState = nb_operand(s1, buf, ast_child1(node), params_addr, n_params, calls, lets, lcell, side - 1, 0);
@@ -30094,6 +30095,9 @@ pub fn nb_expr(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
             __mind_store_i64(lcell + 80, 1)
         }
         let dplan: i64 = __mind_load_i64(lcell + 96);
+        if mixed > 0 {
+            return NbState { code: nbms_op(dplan, s2.code, mixed, node, op, nb_setcc_opcode(op), lhs_id, rhs_id, id), next_id: id + 1, last_id: id, ncalls: s2.ncalls };
+        }
         let left: i64 = nbim_pick(side, lhs_id, rhs_id);
         let op_e: i64 = nbim_op(node, side);
         let setcc: i64 = vw_setcc(nb_setcc_opcode(op_e), node, op_e);
