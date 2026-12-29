@@ -48,10 +48,18 @@ const EMBEDDED_STD_SEED: &[(&str, &[u8])] =
 #[path = "override_notice.rs"]
 mod override_notice;
 
+/// The SHA-256 of `parts` one behind the other, with the SHA instructions of a processor that has
+/// them.
+pub(super) fn sha256(parts: &[&[u8]]) -> [u8; 32] {
+    use sha2::Digest as _;
+    let mut state = sha2::Sha256::new();
+    parts.iter().for_each(|part| state.update(part));
+    state.finalize().into()
+}
+
 /// The hash of the std blob pin and of a tool image: `sha2` takes the SHA extensions of the host.
 pub(super) fn sha256_hex(bytes: &[u8]) -> String {
-    use sha2::Digest as _;
-    sha2::Sha256::digest(bytes)
+    sha256(&[bytes])
         .iter()
         .map(|b| format!("{b:02x}"))
         .collect()
@@ -289,8 +297,15 @@ const MARK_PREFIX: &[u8; 4] = b"\x48\xb8nb";
 /// build asks for ten marks, and one scan of the 3.4 MB seed per mark cost
 /// 10 ms.
 fn marks_in(bytes: &[u8]) -> u16 {
-    let mut found = 0;
-    for w in bytes.windows(MARKS[0].len()) {
+    let (mut found, mut at) = (0, 0);
+    // The last byte of the prefix says where the prefix can begin next.
+    while let Some(w) = bytes.get(at..at + MARKS[0].len()) {
+        at += match w[3] {
+            b'n' => 1,
+            0xb8 => 2,
+            0x48 => 3,
+            _ => 4,
+        };
         if w[..4] == *MARK_PREFIX {
             for (bit, mark) in MARKS.iter().enumerate() {
                 found |= u16::from(w == *mark) << bit;

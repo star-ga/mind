@@ -30,7 +30,11 @@ pub(crate) fn imported_std_modules(source: &ast::Module) -> BTreeSet<&str> {
 
 /// The records that the seed declares, for a compiler that takes records.
 pub(super) fn std_records(seed: &LaneSeed) -> Check<BTreeSet<String>> {
-    let items = seed.parsed()?.iter().flat_map(|module| &module.items);
+    let items = seed
+        .parsed()?
+        .declarations()
+        .into_iter()
+        .flat_map(|module| &module.items);
     let records = items.filter_map(|item| match item {
         Node::StructDef { name, .. } if seed.records => Some(name.clone()),
         _ => None,
@@ -43,12 +47,12 @@ pub(super) fn std_records(seed: &LaneSeed) -> Check<BTreeSet<String>> {
 pub(super) fn seen_records<'s>(
     module: &'s ast::Module,
     modules: &[&str],
-    parsed: &'s [ast::Module],
+    parsed: &[&'s ast::Module],
 ) -> impl Iterator<Item = &'s Node> {
     let imported = imported_std_modules(module);
     let given = modules.iter().zip(parsed);
-    let given: Vec<_> = given.filter(|(name, _)| imported.contains(*name)).collect();
-    let others = given.into_iter().map(|(_, text)| text);
+    let given = given.filter(|(name, _)| imported.contains(*name));
+    let others: Vec<&'s ast::Module> = given.map(|(_, text)| *text).collect();
     let mut names = BTreeSet::new();
     let texts = std::iter::once(module).chain(others);
     texts.flat_map(|text| &text.items).filter(
@@ -79,14 +83,21 @@ pub(super) fn seen(
 pub(super) fn given_on<'s>(
     imported: &BTreeSet<&str>,
     modules: &[&str],
-    parsed: &'s [ast::Module],
+    parsed: &[&'s ast::Module],
 ) -> BTreeSet<&'s str> {
     let mut given = BTreeSet::new();
     let mut open: Vec<&str> = imported.iter().copied().collect();
     while let Some(module) = open.pop() {
         let place = modules.iter().position(|m| *m == module);
-        for item in place.and_then(|at| parsed.get(at)).iter().flat_map(|m| &m.items) {
-            if let Node::Import { path, public: true, .. } = item {
+        for item in place
+            .and_then(|at| parsed.get(at).copied())
+            .into_iter()
+            .flat_map(|m| &m.items)
+        {
+            if let Node::Import {
+                path, public: true, ..
+            } = item
+            {
                 if path.len() == 2 && path[0] == "std" && given.insert(path[1].as_str()) {
                     open.push(&path[1]);
                 }
@@ -156,6 +167,10 @@ impl LaneSeed<'_> {
         if !self.own_names {
             return Ok(Default::default());
         }
-        Ok(consts::of_std(self.parsed()?, module, callees))
+        Ok(consts::of_std(
+            &self.parsed()?.declarations(),
+            module,
+            callees,
+        ))
     }
 }

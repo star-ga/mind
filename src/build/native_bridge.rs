@@ -13,6 +13,7 @@
 use std::path::Path;
 use std::process;
 
+use crate::parser::one_parse::{self, Kept};
 use crate::project::Backend;
 #[cfg(feature = "std-surface")]
 use crate::project::toolchain_pin::MLIR_OR;
@@ -195,6 +196,7 @@ pub fn run_native_build(req: &NativeRequest<'_>) {
     } else {
         req.paths
     };
+    let _kept = Kept::open();
     refuse_unparsed(paths);
     let release = req.optimize == Some(crate::project::OptimizeLevel::Release);
     let full = req.native_opt.map_or(release, |level| level == "full");
@@ -205,11 +207,7 @@ pub fn run_native_build(req: &NativeRequest<'_>) {
 /// A source that has the line already stays as it is. Without `full` the source decides alone. The line moves
 /// each `assert`, so `places`, those in the files as written, go behind the text again.
 #[cfg(feature = "std-surface")]
-fn at_full_level(
-    mut sources: Vec<Vec<u8>>,
-    full: bool,
-    places: &texts::Places,
-) -> Vec<Vec<u8>> {
+fn at_full_level(mut sources: Vec<Vec<u8>>, full: bool, places: &texts::Places) -> Vec<Vec<u8>> {
     let line = crate::parser::directives::OPT_FULL.as_bytes();
     if let Some(first) = sources.first_mut().filter(|s| full && !s.starts_with(line)) {
         *first = [line, b"\n", first].concat();
@@ -227,6 +225,9 @@ fn refuse_unparsed(paths: &[String]) {
     };
     #[cfg(all(feature = "std-surface", feature = "cross-module-imports"))]
     if text.contains("raw_memory") {
+        return;
+    }
+    if one_parse::parse(&text).is_some() {
         return;
     }
     if let Err(d) = crate::parser::parse_with_diagnostics_in_file(&text, Some(path)) {
@@ -339,6 +340,7 @@ fn run_native_backend_bridge_profile(
             source_set.entry_module().unwrap_or("?")
         );
         crate::parser::lost::of_joined_files();
+        Kept::end(); // The names of a project can decide how a text is read.
     }
 
     // The seed std modules in the manifest's fixed order, '\n'-joined with a trailing '\n'.
@@ -430,20 +432,14 @@ fn run_native_backend_bridge_profile(
     let reserved = crate::ir::native_closure::reserved_names_from_text(&String::from_utf8_lossy(
         std_blob.as_bytes(),
     ));
-    // ONE parse, ONE lower. The admitted module is handed straight to the fence
-    // rather than re-derived: two lowerings of the same text are two chances to
-    // reason about different programs, and the whole point of this path is that
-    // the fence and the emitter see one artifact.
-    // The merged image is lowered under the CAPTURE'S OWN table, not a bare
-    // global one. Without it, lowering cannot resolve a receiver that a sibling
-    // module declares -- a cross-module enum variant reaches
-    // `lower.rs`'s "refusing to emit const 0" guard and aborts the process
-    // instead of producing a diagnostic. Measured: `Color.Red` declared in
-    // `src/a/helper.mind` and used from the entry panicked here, while the same
-    // construct in ONE file refused cleanly through the frozen compiler.
+    // ONE parse, ONE lower: the fence gets the admitted module and derives none of its own.
+    // The merged image is lowered under the CAPTURE'S OWN table. Without it, lowering cannot
+    // resolve a receiver that a sibling module declares -- a cross-module enum variant reaches
+    // `lower.rs`'s "refusing to emit const 0" guard and aborts the process instead of producing
+    // a diagnostic. Measured: `Color.Red` declared in `src/a/helper.mind` and used from the entry
+    // panicked here, while the same construct in ONE file refused cleanly.
     //
-    // `None` for a single translation unit, so nothing is installed on the path
-    // the pinned artifact corpus takes and those bytes cannot move.
+    // `None` for a single translation unit: nothing is installed for the pinned artifact corpus.
     #[cfg(feature = "cross-module-imports")]
     let _scope_guard = resolved_scope.as_ref().map(|s| s.install());
     #[cfg(not(feature = "cross-module-imports"))]
@@ -661,9 +657,9 @@ fn admit_merged_program(
     let (std_modules, std_sources) = (seed.modules(), seed.sources());
     let text = std::str::from_utf8(merged)
         .map_err(|e| format!("`{path}`: source is not valid UTF-8: {e}"))?;
-    let ast = match crate::parser::parse(text) {
-        Ok(ast) => ast,
-        Err(_) => {
+    let ast = match one_parse::take(text) {
+        Some(ast) => ast,
+        None => {
             // The diagnostic of the parser has the code, the line and the caret of the source.
             let diagnostics = crate::parser::parse_with_diagnostics_in_file(text, Some(path))
                 .err()

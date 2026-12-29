@@ -14,7 +14,10 @@ fn parse(text: &str) -> Module {
 /// The modules that join `files` in a std of three modules: `a` gives `b` on, and `b` gives `c` on.
 fn join(files: &[&str]) -> Vec<String> {
     let texts = [
-        ("std.a", "pub import std.b;\npub fn direct() -> i64 { return 1; }"),
+        (
+            "std.a",
+            "pub import std.b;\npub fn direct() -> i64 { return 1; }",
+        ),
         (
             "std.b",
             "pub import std.c;\npub fn far() -> i64 { return helper(); }\nfn helper() -> i64 { return 2; }",
@@ -38,7 +41,10 @@ fn a_module_joins_by_a_name_that_the_program_uses() {
     // Through two modules: the one between is part of the way.
     assert_eq!(join(&[&main("return last();")]), ["std.b", "std.c"]);
     // One file imports, another one uses.
-    let (import, call) = ("pub import std.a;", "import m;\nfn main() -> i64 { return far(); }");
+    let (import, call) = (
+        "pub import std.a;",
+        "import m;\nfn main() -> i64 { return far(); }",
+    );
     assert_eq!(join(&[import, call]), ["std.b"]);
     // The use of a constant is not looked for.
     let size = "import std.d;\nfn main() -> i64 { return 0; }";
@@ -82,7 +88,10 @@ fn no_std_module_leans_on_a_name_that_is_given_on() {
         let plain = plain(module);
         for (name, home) in &given {
             let asks = words.wants(name) && !plain.contains(home) && home != path;
-            assert!(!asks, "{path} calls `{name}` of {home} without an import of it");
+            assert!(
+                !asks,
+                "{path} calls `{name}` of {home} without an import of it"
+            );
         }
     }
     // Each module that a compile loads without an import stays in the implicit set.

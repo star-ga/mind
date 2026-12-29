@@ -122,7 +122,7 @@ pub(super) fn private_of(_name: &str) -> Option<&'static str> {
 fn private_fns(module: &str) -> Option<FxSet> {
     let ast = AMBIENT_STD
         .contains(&module)
-        .then(|| crate::project::stdlib::bundled_module_ast(module))??;
+        .then(|| crate::project::stdlib::declared_std_module(module))??;
     let private = ast.items.iter().filter_map(|item| match item {
         crate::ast::Node::FnDef(def, _) if !def.is_pub => Some(def.name.clone()),
         _ => None,
@@ -196,10 +196,10 @@ pub(super) fn visible(module: &Module) -> Rc<Option<StdNames>> {
     Rc::new(imported(module))
 }
 
-/// One bundled module's names, built once per process from its cached AST.
+/// One bundled module's names, built once per process from its declarations.
 #[cfg(any(feature = "cross-module-imports", feature = "std-surface"))]
 fn module_names(module: &str) -> Option<&'static StdNames> {
-    use crate::project::stdlib::{STDLIB_MIND_SOURCES, bundled_module_ast};
+    use crate::project::stdlib::{STDLIB_MIND_SOURCES, declared_std_module};
     const COUNT: usize = STDLIB_MIND_SOURCES.len();
     static CACHE: [OnceLock<Option<StdNames>>; COUNT] = [const { OnceLock::new() }; COUNT];
     let index = STDLIB_MIND_SOURCES
@@ -207,7 +207,7 @@ fn module_names(module: &str) -> Option<&'static StdNames> {
         .position(|(name, _)| *name == module)?;
     CACHE[index]
         .get_or_init(|| {
-            let mut names = bundled_module_ast(module).map(StdNames::of)?;
+            let mut names = declared_std_module(module).map(StdNames::of)?;
             // What check knows of these modules is what a build links of them.
             for name in private_fns(module).into_iter().flatten() {
                 names.names.remove(&name);
@@ -230,6 +230,21 @@ mod tests {
     /// A single-file check has no module table, so a non-implicit std
     /// module's functions resolve only through [`super::imported`]: with the
     /// import the call checks clean, without it the name stays unresolved.
+    /// The names of each bundled module are the same from its declarations and from its whole text.
+    // Mutant: `without_bodies` blanks a line outside of a body.
+    #[test]
+    fn the_names_of_std_need_no_body() {
+        use super::StdNames;
+        for (path, text) in crate::project::stdlib::STDLIB_MIND_SOURCES {
+            let whole = StdNames::of(&crate::parser::parse(text).expect("a module of std parses"));
+            let module = crate::project::stdlib::declared_std_module(path).expect("declarations");
+            let declared = StdNames::of(module);
+            assert!(whole.names == declared.names, "{path}");
+            assert!(whole.fns == declared.fns, "{path}");
+            assert!(whole.values == declared.values, "{path}");
+        }
+    }
+
     #[test]
     fn a_non_implicit_std_function_resolves_through_its_import() {
         let call = "fn f() -> i64 {\n    let out: i64 = __mind_alloc(64);\n    \

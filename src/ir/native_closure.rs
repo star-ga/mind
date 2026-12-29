@@ -146,21 +146,16 @@ fn direct_calls(instrs: &[Instr], out: &mut Vec<(String, usize)>) {
     }
 }
 
-/// The body of one named function, searched at any nesting depth.
-fn find_body<'a>(instrs: &'a [Instr], want: &str) -> Option<&'a [Instr]> {
+/// The body of each function by its name, at any nesting depth: the first one of a name.
+fn collect_bodies<'a>(instrs: &'a [Instr], out: &mut BTreeMap<&'a str, &'a [Instr]>) {
     for instr in instrs {
         if let Instr::FnDef { name, body, .. } = instr {
-            if name == want {
-                return Some(body.as_slice());
-            }
+            out.entry(name).or_insert(body);
         }
         for nested in instr_bodies(instr) {
-            if let Some(found) = find_body(nested, want) {
-                return Some(found);
-            }
+            collect_bodies(nested, out);
         }
     }
-    None
 }
 
 /// Roots for an executable build: the configured entry, plus every exported symbol.
@@ -203,11 +198,12 @@ fn reachable_with_bindings(
     roots: &[String],
     bindings: &BTreeMap<String, usize>,
 ) -> Result<BTreeSet<String>, ClosureRejection> {
-    let defined = defined_fn_names(module);
+    let mut defined = BTreeMap::new();
+    collect_bodies(&module.instrs, &mut defined);
     let mut seen: BTreeSet<String> = BTreeSet::new();
     let mut queue: VecDeque<String> = VecDeque::new();
     for root in roots {
-        if !defined.contains(root) {
+        if !defined.contains_key(root.as_str()) {
             return reject(
                 "closure.missing_entry_root",
                 format!("declared root `{root}` is not defined in the linked closure"),
@@ -218,8 +214,8 @@ fn reachable_with_bindings(
         }
     }
     while let Some(current) = queue.pop_front() {
-        let body = match find_body(&module.instrs, &current) {
-            Some(b) => b,
+        let body = match defined.get(current.as_str()) {
+            Some(b) => *b,
             None => {
                 return reject(
                     "closure.missing_body",
@@ -241,7 +237,7 @@ fn reachable_with_bindings(
                 }
                 continue;
             }
-            if !defined.contains(&callee) {
+            if !defined.contains_key(callee.as_str()) {
                 return reject(
                     "closure.unresolved_edge",
                     format!("`{current}` calls `{callee}`, which has no definition in the closure"),

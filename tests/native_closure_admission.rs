@@ -442,3 +442,22 @@ fn a_reachable_inner_function_does_not_need_the_one_around_it() {
         "a kept inner function must survive restriction, got {kept:?}"
     );
 }
+
+/// The walk reads the first body of a name, so a call that only the second one makes is no edge.
+// Mutant: the last body of a name is kept.
+#[test]
+fn the_walk_reads_the_first_body_of_a_name() {
+    let (one, two) = (
+        "fn a() -> i64 { return b(); }\nfn b() -> i64 { return 1; }\nfn c() -> i64 { return 2; }",
+        "fn a() -> i64 { return c(); }\nfn main() -> i64 { return a(); }",
+    );
+    let reached = |first: &str, second: &str| {
+        let mut ir = lower(first);
+        ir.instrs.extend(lower(second).instrs);
+        reachable_from(&ir, &roots(&["main"])).expect("closed")
+    };
+    let names = |names: &[&str]| names.iter().map(|n| n.to_string()).collect::<BTreeSet<_>>();
+    assert_eq!(reached(one, two), names(&["a", "b", "main"]));
+    let (moved, rest) = (two.replace("c()", "b()"), one.replace("b(); }", "c(); }"));
+    assert_eq!(reached(&rest, &moved), names(&["a", "c", "main"]));
+}

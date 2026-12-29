@@ -409,9 +409,12 @@ mod tests {
             let source = format!("import std.fs;\n{body}\n");
             imported_std_extras(&program(&source)).contains("std.fs_text")
         };
-        assert!(given("fn main() -> i64 { if make_dirs(\"a\") { return 1; } return 0; }"));
+        assert!(given(
+            "fn main() -> i64 { if make_dirs(\"a\") { return 1; } return 0; }"
+        ));
         assert!(!given("fn main() -> i64 { return 0; }"));
-        let own = "fn make_dirs(n: i64) -> i64 { return n; }\nfn main() -> i64 { return make_dirs(3); }";
+        let own =
+            "fn make_dirs(n: i64) -> i64 { return n; }\nfn main() -> i64 { return make_dirs(3); }";
         assert!(!given(own));
     }
 

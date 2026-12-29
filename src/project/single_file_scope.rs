@@ -428,25 +428,18 @@ pub fn discover_with_source(
     target_block: &str,
     entry_source: &str,
 ) -> Result<Discovery> {
-    let (entry_module, entry_imports) = match crate::parser::parse_with_imports(entry_source) {
-        Ok(pair) => pair,
-        Err(_) => return Ok(Discovery::SingleTranslationUnit),
+    let Some(tree) = crate::parser::one_parse::parse(entry_source) else {
+        return Ok(Discovery::SingleTranslationUnit);
     };
-    let direct = local_import_segments(&entry_imports);
+    let entry_imports = &tree.1;
+    let direct = local_import_segments(entry_imports);
     if direct.is_empty() {
-        let unknown = imports::all_segments(&entry_imports)
+        let unknown = imports::all_segments(entry_imports)
             .iter()
             .any(|path| crate::project::stdlib::unknown_std_import(path).is_some());
-        let beside = imports::std_beside(entry, &entry_imports);
-        let scope = (unknown || beside).then(|| {
-            discover_project(
-                entry,
-                target_block,
-                entry_source,
-                entry_module,
-                entry_imports,
-            )
-        });
+        let beside = imports::std_beside(entry, entry_imports);
+        let scope =
+            (unknown || beside).then(|| discover_project(entry, target_block, entry_source, tree));
         return Ok(match scope {
             Some(Ok(Some(scope))) if unknown || scope.has_linked_siblings() => {
                 Discovery::Project(scope)
@@ -455,13 +448,7 @@ pub fn discover_with_source(
         });
     }
     Ok(
-        match discover_project(
-            entry,
-            target_block,
-            entry_source,
-            entry_module,
-            entry_imports,
-        )? {
+        match discover_project(entry, target_block, entry_source, tree)? {
             Some(scope) => Discovery::Project(scope),
             None => Discovery::MissingProject(direct.iter().map(|path| path.join(".")).collect()),
         },
@@ -473,9 +460,9 @@ fn discover_project(
     entry: &Path,
     target_block: &str,
     entry_source: &str,
-    entry_module: Module,
-    entry_imports: Vec<String>,
+    tree: crate::parser::one_parse::Tree,
 ) -> Result<Option<ProjectScope>> {
+    let (entry_module, entry_imports) = std::rc::Rc::unwrap_or_clone(tree);
     let entry_dir = entry.parent().unwrap_or_else(|| Path::new("."));
     // A temporary manifest is never a project (`build_lock::lock_cwd_project`).
     let Some(project_root) =

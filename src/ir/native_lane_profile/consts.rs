@@ -37,7 +37,9 @@ fn bind(node: &Node, callees: Callees, globals: &mut Globals) -> Check<()> {
     if let Some(ty) = ty {
         equal(actual, names::scalar_named(ty, callees.records)?)?;
     }
-    if !matches!(actual, Ty::I64 | Ty::F64 | Ty::Record(TEXT)) || globals.insert(name.clone(), actual).is_some() {
+    if !matches!(actual, Ty::I64 | Ty::F64 | Ty::Record(TEXT))
+        || globals.insert(name.clone(), actual).is_some()
+    {
         return reject("lane.source.const_type");
     }
     Ok(())
@@ -58,13 +60,14 @@ fn declares(module: &Module, wanted: &str) -> usize {
 
 /// The constants of the std text `at` of `modules`, and their declarations in its order.
 pub(super) fn of_std<'s>(
-    modules: &'s [Module],
+    modules: &[&'s Module],
     at: usize,
     callees: Callees,
 ) -> (Globals, Vec<&'s Node>) {
     let mut globals = Globals::new();
     let mut nodes = Vec::new();
-    for node in &modules[at].items {
+    let own: &'s Module = modules[at];
+    for node in &own.items {
         let Node::Const { name, .. } = node else {
             continue;
         };
