@@ -42,6 +42,7 @@
 // PART RULE: intrinsics and other parts only.
 
 import nb_ast;
+import nb_loop_ahead_tree;
 import nb_loop_fill_find;
 import nb_loop_fill_node;
 import nb_loop_fill_reread;
@@ -81,6 +82,11 @@ pub fn nbfl_note(fx: i64, w: i64, why: i64) -> i64 {
 // What stands in front of the innermost loop w in the new body, or 0 when the rule does not
 // fire there.
 pub fn nbfl_try(fx: i64, w: i64) -> i64 {
+    // The columns draw the rows of this loop from their own tables.
+    if ast_aux(w) == nbfn_rows_kept() {
+        let _k: i64 = nbfl_note(fx, w, 12);
+        return 0;
+    }
     let r: i64 = __mind_alloc(96);
     let why: i64 = nbff_find(r, __mind_load_i64(fx + 8), __mind_load_i64(fx + 16), __mind_load_i64(fx + 24), w);
     if why != 0 {

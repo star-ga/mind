@@ -332,7 +332,7 @@ pub fn nbcm_body(g: i64) -> i64 {
     let _d: i64 = nbcm_draw(g, 5, nbcn_sum(nbsd_use(x), nbcn_name(g, 7)), draw);
     let _f: i64 = nbcm_add(l, nbsd_if(at, nbfn_bin(op_lt(), nbfn_bin(op_bitor(), nbfn_bin(op_bitor(), last, full), alone), nbfn_int(0)), draw, 0));
     let old: i64 = nbsd_list();
-    let _q: i64 = nbcm_add(old, nbsd_g(cx, 11));
+    let _q: i64 = nbcm_add(old, nbl_with(nbsd_g(cx, 11), 6, nbfn_rows_kept()));
     let _e: i64 = nbcm_add(l, nbsd_if(at, nbfn_bin(op_eq(), nbcn_name(g, 7), nbfn_int(0)), old, 0));
     let _s: i64 = nbcm_add(l, __mind_load_i64(nbsd_g(cx, 8) + (nbsd_g(cx, 9) - 1) * 8));
     nbl_with(nbl_with(body, 3, __mind_load_i64(l + 16)), 6, nbsd_len(l))

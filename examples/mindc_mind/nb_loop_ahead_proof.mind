@@ -1,0 +1,214 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The second reading of a table that is filled in front of the loop, points 1 to 3: the name P, its
+// step S and the guard. The points and their numbers are in the head of nb_loop_ahead_check.mind.
+// PART RULE: intrinsics and other parts only.
+
+import nb_loop_fill_check;
+import nb_loop_fill_node;
+import nb_loop_fill_proof;
+import nb_loop_fill_pure;
+import nb_loop_fill_ranges;
+import nb_loop_fill_twin;
+import nb_opt_licm_scan;
+
+pub fn nbaz_f64(vx: i64, bits: i64) -> i64 {
+    nbfn_call(vx, 2, 18, nbfn_int(bits), 0)
+}
+
+// ---- 1. P and S ----
+// The cast `P as i64` when v has that form, else 0.
+pub fn nbaz_cast(buf: i64, v: i64) -> i64 {
+    let x: i64 = nbfp_skip(v);
+    if nbfc_is(x, 25) == 0 {
+        return 0;
+    }
+    if nblc_f(x, 5) - nblc_f(x, 4) != 3 {
+        return 0;
+    }
+    if (__mind_load_i64(buf + nblc_f(x, 4)) & 16777215) != 3421801 {
+        return 0;
+    }
+    let p: i64 = nbfp_skip(nblc_f(x, 3));
+    if nbfc_is(p, 2) == 0 {
+        return 0;
+    }
+    if nbfv_hidden(buf, p) >= 0 {
+        return 0;
+    }
+    x
+}
+// The first `x % (m + 1)` or `x & m` below e, or 0.
+pub fn nbaz_key(buf: i64, x: i64, e: i64) -> i64 {
+    if e == 0 {
+        return 0;
+    }
+    if nbfz_mask(buf, e) != 0 {
+        if nbfp_eq(buf, nblc_f(e, 3), x) == 1 {
+            return e;
+        }
+    }
+    let k: i64 = nblc_f(e, 0);
+    if (k - 12) * (k - 14) * (k - 25) == 0 {
+        return nbaz_key(buf, x, nblc_f(e, 3));
+    }
+    if k == 6 {
+        return nbaz_key(buf, x, nblc_f(e, 5));
+    }
+    if k == 4 {
+        return nbaz_key(buf, x, nbfn_arg(e, 0));
+    }
+    if k != 3 {
+        return 0;
+    }
+    let l: i64 = nbaz_key(buf, x, nblc_f(e, 3));
+    if l != 0 {
+        return l;
+    }
+    nbaz_key(buf, x, nblc_f(e, 4))
+}
+// The number of the first statement of block b from i on that holds the key, or -1.
+pub fn nbaz_key_at(buf: i64, x: i64, b: i64, i: i64) -> i64 {
+    if i >= nblc_f(b, 6) {
+        return 0 - 1;
+    }
+    if nbaz_key(buf, x, nbfc_stmt(b, i)) != 0 {
+        return i;
+    }
+    nbaz_key_at(buf, x, b, i + 1)
+}
+// The S of the one assignment of p in the old loop, a statement behind number `at`, or 0.
+pub fn nbaz_step(vx: i64, old: i64, p: i64, at: i64) -> i64 {
+    let buf: i64 = nbfv_at(vx, 1);
+    let w: i64 = nbfv_at(vx, 2);
+    let lo: i64 = nblc_f(p, 1);
+    let hi: i64 = nblc_f(p, 2);
+    if nblc_scan(buf, w, 1, lo, hi) != 1 {
+        return 0;
+    }
+    if nblc_scan(buf, w, 2, lo, hi) != 0 {
+        return 0;
+    }
+    let to: i64 = nbaz_next(buf, old, p, at + 1);
+    if to == 0 {
+        return 0;
+    }
+    let v: i64 = nbfp_skip(nblc_f(to, 5));
+    if nbfc_is(v, 3) == 0 {
+        return 0;
+    }
+    if nblc_f(v, 6) != 1 {
+        return 0;
+    }
+    if nbfp_eq(buf, nblc_f(v, 3), p) == 1 {
+        return nbaz_fixed(vx, nbfp_skip(nblc_f(v, 4)));
+    }
+    if nbfp_eq(buf, nblc_f(v, 4), p) == 1 {
+        return nbaz_fixed(vx, nbfp_skip(nblc_f(v, 3)));
+    }
+    0
+}
+// The first assignment of p among the statements of block b from i on, or 0.
+pub fn nbaz_next(buf: i64, b: i64, p: i64, i: i64) -> i64 {
+    if i >= nblc_f(b, 6) {
+        return 0;
+    }
+    let s: i64 = nbfc_stmt(b, i);
+    if nbfc_is(s, 21) == 1 {
+        if nbfp_eq(buf, nblc_f(s, 3), p) == 1 {
+            return s;
+        }
+    }
+    nbaz_next(buf, b, p, i + 1)
+}
+pub fn nbaz_fixed(vx: i64, s: i64) -> i64 {
+    if nbfc_is(s, 24) == 1 {
+        return s;
+    }
+    if nbfc_is(s, 2) == 0 {
+        return 0;
+    }
+    s * nbfc_untouched(nbfv_at(vx, 1), nbfv_at(vx, 2), s)
+}
+
+// ---- 2. each round runs ----
+pub fn nbaz_plain(buf: i64, b: i64, i: i64) -> i64 {
+    if i >= nblc_f(b, 6) {
+        return 1;
+    }
+    let s: i64 = nbfc_stmt(b, i);
+    if nbfc_is(s, 6) + nbfc_is(s, 21) == 0 {
+        if nbfc_is(s, 4) == 0 {
+            return 0;
+        }
+        let c: i64 = nbfn_call_class(buf, s);
+        if (c - 17) * (c - 18) * (c - 20) * (c - 24) != 0 {
+            return 0;
+        }
+    }
+    nbaz_plain(buf, b, i + 1)
+}
+
+// ---- 3. the guard ----
+// `(E * number) as i64` with the cast x.
+pub fn nbaz_cut(vx: i64, x: i64, bits: i64) -> i64 {
+    let n: i64 = nblc_zeroed();
+    let mut i: i64 = 0;
+    while i < 8 {
+        __mind_store_i64(n + i * 8, nblc_f(x, i));
+        i = i + 1;
+    }
+    __mind_store_i64(n + 24, nbfn_bin(3, nbfv_h(vx, 5), nbaz_f64(vx, bits)));
+    n
+}
+// 1 iff a part of the `&` tree c is `s <= number` with a number from 0 to 1 - 2^-20.
+pub fn nbaz_slow(vx: i64, c: i64, s: i64) -> i64 {
+    if nbfc_is(c, 3) == 0 {
+        return 0;
+    }
+    if nblc_f(c, 6) == 11 {
+        return nbaz_slow(vx, nblc_f(c, 3), s) | nbaz_slow(vx, nblc_f(c, 4), s);
+    }
+    let r: i64 = nblc_f(c, 4);
+    if nbfc_is(r, 4) == 0 {
+        return 0;
+    }
+    let arg: i64 = nbfn_arg(r, 0);
+    if nbfc_is(arg, 1) == 0 {
+        return 0;
+    }
+    let bits: i64 = nbfn_lit(nbfv_at(vx, 1), arg);
+    if bits < 0 {
+        return 0;
+    }
+    if bits > 4607182410210082816 {
+        return 0;
+    }
+    nbfp_eq(nbfv_at(vx, 1), c, nbfn_bin(8, s, nbaz_f64(vx, bits)))
+}
+// The bits of the f64 m + 1, for m = 1, 3, 7, 15, 31 or 63.
+pub fn nbaz_size(m: i64) -> i64 {
+    if m == 1 {
+        return 1024 << 52;
+    }
+    nbaz_size(m >> 1) + (1 << 52)
+}
+pub fn nbaz_guard(vx: i64, c: i64, p: i64, s: i64, x: i64) -> i64 {
+    let buf: i64 = nbfv_at(vx, 1);
+    let zero: i64 = nbaz_f64(vx, 0);
+    let less: i64 = nbaz_cut(vx, x, 4607182418800009216);
+    let more: i64 = nbaz_cut(vx, x, 4607182418800021504);
+    let below: i64 = nbfn_bin(5, nblc_f(more, 3), nbaz_f64(vx, nbaz_size(nbfv_at(vx, 5))));
+    let rows: i64 = nbfv_holds(buf, c, nbfn_bin(8, nbfv_h(vx, 3), nbfn_int(4096)));
+    let up: i64 = nbfv_holds(buf, c, nbfn_bin(9, p, zero)) * nbfv_holds(buf, c, nbfn_bin(9, s, zero)) * nbaz_slow(vx, c, s);
+    let end: i64 = nbfv_holds(buf, c, below) * nbfv_holds(buf, c, nbfn_bin(7, less, more));
+    rows * up * end * nbfc_pure(vx, nbfn_list(1), 0, c, 0, 0)
+}
+// E = P + S * (rows - 1), rows - 1 as the difference of two f64 of the size 2^52.
+pub fn nbaz_end(vx: i64, p: i64, s: i64) -> i64 {
+    let less: i64 = nbfn_bin(2, nbfv_h(vx, 3), nbfn_int(1));
+    let up: i64 = nbfn_call(vx, 2, 18, nbfn_bin(1, nbfn_int(4841369599423283200), less), 0);
+    nbfn_bin(1, p, nbfn_bin(3, s, nbfn_bin(2, up, nbaz_f64(vx, 4841369599423283200))))
+}
