@@ -195,6 +195,9 @@ pub fn parse_fn_def(toks: Vec, pos: i64, buf: i64, is_pub: i64) -> ParseResult {
     if after_ret == after_rparen {
         __mind_store_i64(fn_node + 56, ast_no_result())
     }
+    if form_gives_unit(toks, buf, after_rparen) == 1 {
+        __mind_store_i64(fn_node + 56, ast_unit_result())
+    }
     // A number has a 0 for such an end (nb_open_end.mind), another type has none.
     if form_has_result(toks, buf, after_rparen) == 1 {
         if prim_code_of(buf, tok_lo(toks, after_rparen + 1), tok_hi(toks, after_rparen + 1)) < 0 {

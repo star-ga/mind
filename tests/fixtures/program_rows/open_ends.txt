@@ -1,0 +1,484 @@
+# A function that can come to its end without a value: that end gives 0, on both back ends and at both levels
+# of our own one, or our own one refuses the program by name. A comment beside the result type says nothing
+# of the type: each form stands here without one and with four that read like a part of a signature.
+# One section is one program, read by tests/program_rows_run.rs.
+
+=== last_let_none | prints 90
+fn f(n: i64) -> i64
+{ if n > 5 { return 9; } let b: i64 = n + 1; }
+fn main() -> i64 { print(f(9) * 10 + f(3)); return 0; }
+
+=== last_let_none_full | prints 90
+// mind: native_opt = full
+fn f(n: i64) -> i64
+{ if n > 5 { return 9; } let b: i64 = n + 1; }
+fn main() -> i64 { print(f(9) * 10 + f(3)); return 0; }
+
+=== last_let_paren | prints 90
+fn f(n: i64) -> i64 // the sum (a + b)
+{ if n > 5 { return 9; } let b: i64 = n + 1; }
+fn main() -> i64 { print(f(9) * 10 + f(3)); return 0; }
+
+=== last_let_paren_full | prints 90
+// mind: native_opt = full
+fn f(n: i64) -> i64 // the sum (a + b)
+{ if n > 5 { return 9; } let b: i64 = n + 1; }
+fn main() -> i64 { print(f(9) * 10 + f(3)); return 0; }
+
+=== last_let_unit | prints 90
+fn f(n: i64) -> i64 // n is a unit
+{ if n > 5 { return 9; } let b: i64 = n + 1; }
+fn main() -> i64 { print(f(9) * 10 + f(3)); return 0; }
+
+=== last_let_unit_full | prints 90
+// mind: native_opt = full
+fn f(n: i64) -> i64 // n is a unit
+{ if n > 5 { return 9; } let b: i64 = n + 1; }
+fn main() -> i64 { print(f(9) * 10 + f(3)); return 0; }
+
+=== last_let_arrow | prints 90
+fn f(n: i64) -> i64 // was -> i64
+{ if n > 5 { return 9; } let b: i64 = n + 1; }
+fn main() -> i64 { print(f(9) * 10 + f(3)); return 0; }
+
+=== last_let_arrow_full | prints 90
+// mind: native_opt = full
+fn f(n: i64) -> i64 // was -> i64
+{ if n > 5 { return 9; } let b: i64 = n + 1; }
+fn main() -> i64 { print(f(9) * 10 + f(3)); return 0; }
+
+=== last_let_brace | prints 90
+fn f(n: i64) -> i64 // opens {
+{ if n > 5 { return 9; } let b: i64 = n + 1; }
+fn main() -> i64 { print(f(9) * 10 + f(3)); return 0; }
+
+=== last_let_brace_full | prints 90
+// mind: native_opt = full
+fn f(n: i64) -> i64 // opens {
+{ if n > 5 { return 9; } let b: i64 = n + 1; }
+fn main() -> i64 { print(f(9) * 10 + f(3)); return 0; }
+
+=== last_call_none | prints 90
+fn u(k: i64) { let b: i64 = k + 12; }
+fn f(n: i64) -> i64
+{ if n > 5 { return 9; } u(n); }
+fn main() -> i64 { print(f(9) * 10 + f(3)); return 0; }
+
+=== last_call_none_full | prints 90
+// mind: native_opt = full
+fn u(k: i64) { let b: i64 = k + 12; }
+fn f(n: i64) -> i64
+{ if n > 5 { return 9; } u(n); }
+fn main() -> i64 { print(f(9) * 10 + f(3)); return 0; }
+
+=== last_call_paren | prints 90
+fn u(k: i64) { let b: i64 = k + 12; }
+fn f(n: i64) -> i64 // the sum (a + b)
+{ if n > 5 { return 9; } u(n); }
+fn main() -> i64 { print(f(9) * 10 + f(3)); return 0; }
+
+=== last_call_paren_full | prints 90
+// mind: native_opt = full
+fn u(k: i64) { let b: i64 = k + 12; }
+fn f(n: i64) -> i64 // the sum (a + b)
+{ if n > 5 { return 9; } u(n); }
+fn main() -> i64 { print(f(9) * 10 + f(3)); return 0; }
+
+=== last_call_unit | prints 90
+fn u(k: i64) { let b: i64 = k + 12; }
+fn f(n: i64) -> i64 // n is a unit
+{ if n > 5 { return 9; } u(n); }
+fn main() -> i64 { print(f(9) * 10 + f(3)); return 0; }
+
+=== last_call_unit_full | prints 90
+// mind: native_opt = full
+fn u(k: i64) { let b: i64 = k + 12; }
+fn f(n: i64) -> i64 // n is a unit
+{ if n > 5 { return 9; } u(n); }
+fn main() -> i64 { print(f(9) * 10 + f(3)); return 0; }
+
+=== last_call_arrow | prints 90
+fn u(k: i64) { let b: i64 = k + 12; }
+fn f(n: i64) -> i64 // was -> i64
+{ if n > 5 { return 9; } u(n); }
+fn main() -> i64 { print(f(9) * 10 + f(3)); return 0; }
+
+=== last_call_arrow_full | prints 90
+// mind: native_opt = full
+fn u(k: i64) { let b: i64 = k + 12; }
+fn f(n: i64) -> i64 // was -> i64
+{ if n > 5 { return 9; } u(n); }
+fn main() -> i64 { print(f(9) * 10 + f(3)); return 0; }
+
+=== last_call_brace | prints 90
+fn u(k: i64) { let b: i64 = k + 12; }
+fn f(n: i64) -> i64 // opens {
+{ if n > 5 { return 9; } u(n); }
+fn main() -> i64 { print(f(9) * 10 + f(3)); return 0; }
+
+=== last_call_brace_full | prints 90
+// mind: native_opt = full
+fn u(k: i64) { let b: i64 = k + 12; }
+fn f(n: i64) -> i64 // opens {
+{ if n > 5 { return 9; } u(n); }
+fn main() -> i64 { print(f(9) * 10 + f(3)); return 0; }
+
+=== float_call_none | prints 50
+fn u(k: i64) { let b: i64 = k + 12; }
+fn f(n: i64) -> f64
+{ if n > 5 { return 2.5; } u(n); }
+fn main() -> i64 { print((f(9) * 20.0 + f(3)) as i64); return 0; }
+
+=== float_call_none_full | prints 50
+// mind: native_opt = full
+fn u(k: i64) { let b: i64 = k + 12; }
+fn f(n: i64) -> f64
+{ if n > 5 { return 2.5; } u(n); }
+fn main() -> i64 { print((f(9) * 20.0 + f(3)) as i64); return 0; }
+
+=== float_call_paren | prints 50
+fn u(k: i64) { let b: i64 = k + 12; }
+fn f(n: i64) -> f64 // the sum (a + b)
+{ if n > 5 { return 2.5; } u(n); }
+fn main() -> i64 { print((f(9) * 20.0 + f(3)) as i64); return 0; }
+
+=== float_call_paren_full | prints 50
+// mind: native_opt = full
+fn u(k: i64) { let b: i64 = k + 12; }
+fn f(n: i64) -> f64 // the sum (a + b)
+{ if n > 5 { return 2.5; } u(n); }
+fn main() -> i64 { print((f(9) * 20.0 + f(3)) as i64); return 0; }
+
+=== float_call_unit | prints 50
+fn u(k: i64) { let b: i64 = k + 12; }
+fn f(n: i64) -> f64 // n is a unit
+{ if n > 5 { return 2.5; } u(n); }
+fn main() -> i64 { print((f(9) * 20.0 + f(3)) as i64); return 0; }
+
+=== float_call_unit_full | prints 50
+// mind: native_opt = full
+fn u(k: i64) { let b: i64 = k + 12; }
+fn f(n: i64) -> f64 // n is a unit
+{ if n > 5 { return 2.5; } u(n); }
+fn main() -> i64 { print((f(9) * 20.0 + f(3)) as i64); return 0; }
+
+=== float_call_arrow | prints 50
+fn u(k: i64) { let b: i64 = k + 12; }
+fn f(n: i64) -> f64 // was -> i64
+{ if n > 5 { return 2.5; } u(n); }
+fn main() -> i64 { print((f(9) * 20.0 + f(3)) as i64); return 0; }
+
+=== float_call_arrow_full | prints 50
+// mind: native_opt = full
+fn u(k: i64) { let b: i64 = k + 12; }
+fn f(n: i64) -> f64 // was -> i64
+{ if n > 5 { return 2.5; } u(n); }
+fn main() -> i64 { print((f(9) * 20.0 + f(3)) as i64); return 0; }
+
+=== float_call_brace | prints 50
+fn u(k: i64) { let b: i64 = k + 12; }
+fn f(n: i64) -> f64 // opens {
+{ if n > 5 { return 2.5; } u(n); }
+fn main() -> i64 { print((f(9) * 20.0 + f(3)) as i64); return 0; }
+
+=== float_call_brace_full | prints 50
+// mind: native_opt = full
+fn u(k: i64) { let b: i64 = k + 12; }
+fn f(n: i64) -> f64 // opens {
+{ if n > 5 { return 2.5; } u(n); }
+fn main() -> i64 { print((f(9) * 20.0 + f(3)) as i64); return 0; }
+
+=== truth_call_none | prints 10
+fn u(k: i64) { let b: i64 = k + 12; }
+fn f(n: i64) -> bool
+{ if n > 5 { return true; } u(n); }
+fn main() -> i64 { print((f(9) as i64) * 10 + (f(3) as i64)); return 0; }
+
+=== truth_call_none_full | prints 10
+// mind: native_opt = full
+fn u(k: i64) { let b: i64 = k + 12; }
+fn f(n: i64) -> bool
+{ if n > 5 { return true; } u(n); }
+fn main() -> i64 { print((f(9) as i64) * 10 + (f(3) as i64)); return 0; }
+
+=== truth_call_paren | prints 10
+fn u(k: i64) { let b: i64 = k + 12; }
+fn f(n: i64) -> bool // the sum (a + b)
+{ if n > 5 { return true; } u(n); }
+fn main() -> i64 { print((f(9) as i64) * 10 + (f(3) as i64)); return 0; }
+
+=== truth_call_paren_full | prints 10
+// mind: native_opt = full
+fn u(k: i64) { let b: i64 = k + 12; }
+fn f(n: i64) -> bool // the sum (a + b)
+{ if n > 5 { return true; } u(n); }
+fn main() -> i64 { print((f(9) as i64) * 10 + (f(3) as i64)); return 0; }
+
+=== truth_call_unit | prints 10
+fn u(k: i64) { let b: i64 = k + 12; }
+fn f(n: i64) -> bool // n is a unit
+{ if n > 5 { return true; } u(n); }
+fn main() -> i64 { print((f(9) as i64) * 10 + (f(3) as i64)); return 0; }
+
+=== truth_call_unit_full | prints 10
+// mind: native_opt = full
+fn u(k: i64) { let b: i64 = k + 12; }
+fn f(n: i64) -> bool // n is a unit
+{ if n > 5 { return true; } u(n); }
+fn main() -> i64 { print((f(9) as i64) * 10 + (f(3) as i64)); return 0; }
+
+=== truth_call_arrow | prints 10
+fn u(k: i64) { let b: i64 = k + 12; }
+fn f(n: i64) -> bool // was -> i64
+{ if n > 5 { return true; } u(n); }
+fn main() -> i64 { print((f(9) as i64) * 10 + (f(3) as i64)); return 0; }
+
+=== truth_call_arrow_full | prints 10
+// mind: native_opt = full
+fn u(k: i64) { let b: i64 = k + 12; }
+fn f(n: i64) -> bool // was -> i64
+{ if n > 5 { return true; } u(n); }
+fn main() -> i64 { print((f(9) as i64) * 10 + (f(3) as i64)); return 0; }
+
+=== truth_call_brace | prints 10
+fn u(k: i64) { let b: i64 = k + 12; }
+fn f(n: i64) -> bool // opens {
+{ if n > 5 { return true; } u(n); }
+fn main() -> i64 { print((f(9) as i64) * 10 + (f(3) as i64)); return 0; }
+
+=== truth_call_brace_full | prints 10
+// mind: native_opt = full
+fn u(k: i64) { let b: i64 = k + 12; }
+fn f(n: i64) -> bool // opens {
+{ if n > 5 { return true; } u(n); }
+fn main() -> i64 { print((f(9) as i64) * 10 + (f(3) as i64)); return 0; }
+
+=== no_else_none | prints 90
+fn f(n: i64) -> i64
+{ if n > 5 { n } }
+fn main() -> i64 { print(f(9) * 10 + f(3)); return 0; }
+
+=== no_else_none_full | prints 90
+// mind: native_opt = full
+fn f(n: i64) -> i64
+{ if n > 5 { n } }
+fn main() -> i64 { print(f(9) * 10 + f(3)); return 0; }
+
+=== no_else_paren | prints 90
+fn f(n: i64) -> i64 // the sum (a + b)
+{ if n > 5 { n } }
+fn main() -> i64 { print(f(9) * 10 + f(3)); return 0; }
+
+=== no_else_paren_full | prints 90
+// mind: native_opt = full
+fn f(n: i64) -> i64 // the sum (a + b)
+{ if n > 5 { n } }
+fn main() -> i64 { print(f(9) * 10 + f(3)); return 0; }
+
+=== no_else_unit | prints 90
+fn f(n: i64) -> i64 // n is a unit
+{ if n > 5 { n } }
+fn main() -> i64 { print(f(9) * 10 + f(3)); return 0; }
+
+=== no_else_unit_full | prints 90
+// mind: native_opt = full
+fn f(n: i64) -> i64 // n is a unit
+{ if n > 5 { n } }
+fn main() -> i64 { print(f(9) * 10 + f(3)); return 0; }
+
+=== no_else_arrow | prints 90
+fn f(n: i64) -> i64 // was -> i64
+{ if n > 5 { n } }
+fn main() -> i64 { print(f(9) * 10 + f(3)); return 0; }
+
+=== no_else_arrow_full | prints 90
+// mind: native_opt = full
+fn f(n: i64) -> i64 // was -> i64
+{ if n > 5 { n } }
+fn main() -> i64 { print(f(9) * 10 + f(3)); return 0; }
+
+=== no_else_brace | prints 90
+fn f(n: i64) -> i64 // opens {
+{ if n > 5 { n } }
+fn main() -> i64 { print(f(9) * 10 + f(3)); return 0; }
+
+=== no_else_brace_full | prints 90
+// mind: native_opt = full
+fn f(n: i64) -> i64 // opens {
+{ if n > 5 { n } }
+fn main() -> i64 { print(f(9) * 10 + f(3)); return 0; }
+
+=== each_way_none | prints 170
+fn f(n: i64) -> i64
+{ return n + 7; }
+fn main() -> i64 { print(f(9) * 10 + f(3)); return 0; }
+
+=== each_way_none_full | prints 170
+// mind: native_opt = full
+fn f(n: i64) -> i64
+{ return n + 7; }
+fn main() -> i64 { print(f(9) * 10 + f(3)); return 0; }
+
+=== each_way_paren | prints 170
+fn f(n: i64) -> i64 // the sum (a + b)
+{ return n + 7; }
+fn main() -> i64 { print(f(9) * 10 + f(3)); return 0; }
+
+=== each_way_paren_full | prints 170
+// mind: native_opt = full
+fn f(n: i64) -> i64 // the sum (a + b)
+{ return n + 7; }
+fn main() -> i64 { print(f(9) * 10 + f(3)); return 0; }
+
+=== each_way_unit | prints 170
+fn f(n: i64) -> i64 // n is a unit
+{ return n + 7; }
+fn main() -> i64 { print(f(9) * 10 + f(3)); return 0; }
+
+=== each_way_unit_full | prints 170
+// mind: native_opt = full
+fn f(n: i64) -> i64 // n is a unit
+{ return n + 7; }
+fn main() -> i64 { print(f(9) * 10 + f(3)); return 0; }
+
+=== each_way_arrow | prints 170
+fn f(n: i64) -> i64 // was -> i64
+{ return n + 7; }
+fn main() -> i64 { print(f(9) * 10 + f(3)); return 0; }
+
+=== each_way_arrow_full | prints 170
+// mind: native_opt = full
+fn f(n: i64) -> i64 // was -> i64
+{ return n + 7; }
+fn main() -> i64 { print(f(9) * 10 + f(3)); return 0; }
+
+=== each_way_brace | prints 170
+fn f(n: i64) -> i64 // opens {
+{ return n + 7; }
+fn main() -> i64 { print(f(9) * 10 + f(3)); return 0; }
+
+=== each_way_brace_full | prints 170
+// mind: native_opt = full
+fn f(n: i64) -> i64 // opens {
+{ return n + 7; }
+fn main() -> i64 { print(f(9) * 10 + f(3)); return 0; }
+
+=== each_way_float_none | prints 91
+fn f(n: i64) -> f64
+{ (n as f64) * 0.5 }
+fn main() -> i64 { print((f(9) * 20.0 + f(3)) as i64); return 0; }
+
+=== each_way_float_none_full | prints 91
+// mind: native_opt = full
+fn f(n: i64) -> f64
+{ (n as f64) * 0.5 }
+fn main() -> i64 { print((f(9) * 20.0 + f(3)) as i64); return 0; }
+
+=== each_way_float_paren | prints 91
+fn f(n: i64) -> f64 // the sum (a + b)
+{ (n as f64) * 0.5 }
+fn main() -> i64 { print((f(9) * 20.0 + f(3)) as i64); return 0; }
+
+=== each_way_float_paren_full | prints 91
+// mind: native_opt = full
+fn f(n: i64) -> f64 // the sum (a + b)
+{ (n as f64) * 0.5 }
+fn main() -> i64 { print((f(9) * 20.0 + f(3)) as i64); return 0; }
+
+=== each_way_float_unit | prints 91
+fn f(n: i64) -> f64 // n is a unit
+{ (n as f64) * 0.5 }
+fn main() -> i64 { print((f(9) * 20.0 + f(3)) as i64); return 0; }
+
+=== each_way_float_unit_full | prints 91
+// mind: native_opt = full
+fn f(n: i64) -> f64 // n is a unit
+{ (n as f64) * 0.5 }
+fn main() -> i64 { print((f(9) * 20.0 + f(3)) as i64); return 0; }
+
+=== each_way_float_arrow | prints 91
+fn f(n: i64) -> f64 // was -> i64
+{ (n as f64) * 0.5 }
+fn main() -> i64 { print((f(9) * 20.0 + f(3)) as i64); return 0; }
+
+=== each_way_float_arrow_full | prints 91
+// mind: native_opt = full
+fn f(n: i64) -> f64 // was -> i64
+{ (n as f64) * 0.5 }
+fn main() -> i64 { print((f(9) * 20.0 + f(3)) as i64); return 0; }
+
+=== each_way_float_brace | prints 91
+fn f(n: i64) -> f64 // opens {
+{ (n as f64) * 0.5 }
+fn main() -> i64 { print((f(9) * 20.0 + f(3)) as i64); return 0; }
+
+=== each_way_float_brace_full | prints 91
+// mind: native_opt = full
+fn f(n: i64) -> f64 // opens {
+{ (n as f64) * 0.5 }
+fn main() -> i64 { print((f(9) * 20.0 + f(3)) as i64); return 0; }
+
+=== unit_result_none | prints 93
+fn v(n: i64) -> unit
+{ let b: i64 = n + 1; }
+fn f(n: i64) -> i64 { v(n); return n; }
+fn main() -> i64 { print(f(9) * 10 + f(3)); return 0; }
+
+=== unit_result_none_full | prints 93
+// mind: native_opt = full
+fn v(n: i64) -> unit
+{ let b: i64 = n + 1; }
+fn f(n: i64) -> i64 { v(n); return n; }
+fn main() -> i64 { print(f(9) * 10 + f(3)); return 0; }
+
+=== unit_result_paren | prints 93
+fn v(n: i64) -> unit // the sum (a + b)
+{ let b: i64 = n + 1; }
+fn f(n: i64) -> i64 { v(n); return n; }
+fn main() -> i64 { print(f(9) * 10 + f(3)); return 0; }
+
+=== unit_result_paren_full | prints 93
+// mind: native_opt = full
+fn v(n: i64) -> unit // the sum (a + b)
+{ let b: i64 = n + 1; }
+fn f(n: i64) -> i64 { v(n); return n; }
+fn main() -> i64 { print(f(9) * 10 + f(3)); return 0; }
+
+=== unit_result_unit | prints 93
+fn v(n: i64) -> unit // n is a unit
+{ let b: i64 = n + 1; }
+fn f(n: i64) -> i64 { v(n); return n; }
+fn main() -> i64 { print(f(9) * 10 + f(3)); return 0; }
+
+=== unit_result_unit_full | prints 93
+// mind: native_opt = full
+fn v(n: i64) -> unit // n is a unit
+{ let b: i64 = n + 1; }
+fn f(n: i64) -> i64 { v(n); return n; }
+fn main() -> i64 { print(f(9) * 10 + f(3)); return 0; }
+
+=== unit_result_arrow | prints 93
+fn v(n: i64) -> unit // was -> i64
+{ let b: i64 = n + 1; }
+fn f(n: i64) -> i64 { v(n); return n; }
+fn main() -> i64 { print(f(9) * 10 + f(3)); return 0; }
+
+=== unit_result_arrow_full | prints 93
+// mind: native_opt = full
+fn v(n: i64) -> unit // was -> i64
+{ let b: i64 = n + 1; }
+fn f(n: i64) -> i64 { v(n); return n; }
+fn main() -> i64 { print(f(9) * 10 + f(3)); return 0; }
+
+=== unit_result_brace | prints 93
+fn v(n: i64) -> unit // opens {
+{ let b: i64 = n + 1; }
+fn f(n: i64) -> i64 { v(n); return n; }
+fn main() -> i64 { print(f(9) * 10 + f(3)); return 0; }
+
+=== unit_result_brace_full | prints 93
+// mind: native_opt = full
+fn v(n: i64) -> unit // opens {
+{ let b: i64 = n + 1; }
+fn f(n: i64) -> i64 { v(n); return n; }
+fn main() -> i64 { print(f(9) * 10 + f(3)); return 0; }

@@ -128,6 +128,29 @@ fn read_end(n: i64) -> i64 {
     }
     some(n)
 }
+// No open end: a comment in front of a body is no result type.
+fn noted(n: i64) -> i64
+// gives the next number (as i64)
+{
+    return n + 1;
+}
+fn note_end(n: i64) -> i64
+// ends in the word unit
+{
+    if n > 4 {
+        return 6;
+    }
+    let b: i64 = n + 11;
+}
+fn silent(n: i64) -> unit
+// was -> i64
+{
+    let b: i64 = n;
+}
+fn read_note(n: i64) -> i64 {
+    silent(n);
+    noted(n)
+}
 fn all(n: i64) -> i64 {
     let mut s: i64 = let_end(n);
     s = s * 7 + if_end(n);
@@ -143,6 +166,7 @@ fn all(n: i64) -> i64 {
     }
     s = s * 7 + ((f64_end(n) + f64_if(n) * 2.0 + f64_bare(n) * 4.0) * 2.0) as i64;
     s = s * 7 + reads(n);
+    s = s * 7 + read_note(n) + note_end(n) * 20;
     return s * 7 + read_end(n);
 }
 fn main() -> i64 {

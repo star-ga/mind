@@ -14,7 +14,6 @@
 
 import nb_ast;
 import nb_lastdef;
-import nb_opt_inline;
 import nb_paren;
 import nb_parse_words;
 import nb_value_gap;
@@ -70,8 +69,9 @@ pub fn nboe_bare(f: i64) -> i64 {
     (ast_child2(f) != 0) as i64
 }
 
-// 1 for a function with a body and a result. The text in front of the body tells `()` and `unit`.
-pub fn nboe_has_result(buf: i64, f: i64) -> i64 {
+// 1 for a function with a body and a result. The parser marks a function without one from the
+// tokens: a comment between the type and the body says nothing here.
+pub fn nboe_has_result(f: i64) -> i64 {
     let body: i64 = ast_child2(f);
     if body == 0 {
         return 0;
@@ -79,15 +79,11 @@ pub fn nboe_has_result(buf: i64, f: i64) -> i64 {
     if ast_kind(body) != ast_block() {
         return 0;
     }
-    if __mind_load_i64(f + 56) == ast_no_result() {
+    let mark: i64 = __mind_load_i64(f + 56);
+    if mark == ast_no_result() {
         return 0;
     }
-    let p: i64 = nbi_back_ws(buf, ast_span_lo(body) - 1);
-    if nbi_b(buf, p) == 41 {
-        return 0;
-    }
-    // "unit" as a little-endian word
-    ((__mind_load_i64(buf + p - 3) & 4294967295) != 1953066613) as i64
+    (mark != ast_unit_result()) as i64
 }
 
 // ===== Which end gives a value =====
@@ -148,7 +144,7 @@ pub fn nboe_callee_gives(cx: i64, name: i64) -> i64 {
     if i < 0 {
         return 1;
     }
-    nboe_has_result(__mind_load_i64(cx), nboe_fn_at(cx, i)) | nboe_fact(cx, i, 0)
+    nboe_has_result(nboe_fn_at(cx, i)) | nboe_fact(cx, i, 0)
 }
 
 // The function of the program with this name, or -1.
@@ -189,7 +185,7 @@ pub fn nboe_read_step(cx: i64) -> i64 {
     let mut i: i64 = 0;
     while i < __mind_load_i64(cx + 16) {
         let f: i64 = nboe_fn_at(cx, i);
-        let read: i64 = nboe_has_result(__mind_load_i64(cx), f) | nboe_fact(cx, i, 1);
+        let read: i64 = nboe_has_result(f) | nboe_fact(cx, i, 1);
         more = more | nboe_read(cx, ast_child2(f), read);
         i = i + 1;
     }

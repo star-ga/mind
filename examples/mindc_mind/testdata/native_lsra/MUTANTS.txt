@@ -307,9 +307,12 @@
      "old": "        while nboe_read_step(cx) == 1 {\n        }\n", "new": "",
      "red": ["open_ends_full", "open_ends_off"], "value": "direct: exit", "green": ["cast_call_full", "cast_call_off"]},
     {"id": "open_end_chain", "file": "nb_open_way.mind", "family": "lsra",
-     "old": "        let read: i64 = nboe_has_result(__mind_load_i64(cx), f) | nboe_fact(cx, i, 1);\n", "new": "        let read: i64 = nboe_has_result(__mind_load_i64(cx), f);\n",
+     "old": "        let read: i64 = nboe_has_result(f) | nboe_fact(cx, i, 1);\n", "new": "        let read: i64 = nboe_has_result(f);\n",
      "red": ["open_ends_full", "open_ends_off"], "value": "direct: exit", "green": ["cast_call_full", "cast_call_off"]},
     {"id": "open_end_way", "file": "nb_open_end.mind", "family": "lsra",
      "old": "        if nboe_gives(cx, s) == 1 {\n            return nboe_form(cx, s, lo, hi);\n        }\n", "new": "",
      "red": ["open_ends_full", "open_ends_off"], "value": "direct: exit", "green": ["cast_call_full", "cast_call_off"]},
+    {"id": "open_end_unit", "file": "nb_parse_item.mind", "family": "lsra",
+     "old": "    if form_gives_unit(toks, buf, after_rparen) == 1 {\n        __mind_store_i64(fn_node + 56, ast_unit_result())\n    }\n", "new": "",
+     "red": ["open_ends_full", "open_ends_off"], "stderr": "unsupported construct", "green": ["cast_call_full", "cast_call_off"]},
 ]

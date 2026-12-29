@@ -79,6 +79,7 @@ tables!(
     whole_sums,
     enum_in_a_number_place,
     main_return,
+    open_ends,
     list_methods,
     passed_on_aliases,
     exits_in_a_test,

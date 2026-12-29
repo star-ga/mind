@@ -19,7 +19,9 @@ use crate::eval::closures::parts_mut;
 use std::collections::{BTreeMap, BTreeSet};
 
 #[cfg(feature = "std-surface")]
-pub(crate) use super::return_checks::unit_values::closed_ends::close as close_open_ends;
+pub(crate) use super::return_checks::unit_values::closed_ends::{
+    close as close_open_ends, giving as functions_that_give,
+};
 
 const BINDING_HIDES_IMPORT: &str = "E2730";
 

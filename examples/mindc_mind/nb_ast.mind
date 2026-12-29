@@ -273,6 +273,11 @@ pub fn ast_no_result() -> i64 {
     1
 }
 
+// The same word where the source gives the result type `()` or `unit`.
+pub fn ast_unit_result() -> i64 {
+    2
+}
+
 // ===== Binop operator tags =====
 
 pub fn op_add() -> i64 {

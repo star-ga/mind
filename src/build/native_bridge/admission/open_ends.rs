@@ -15,7 +15,7 @@ use std::collections::BTreeSet;
 use crate::ast::{Literal, Module, Node, Span, TypeAnn};
 use crate::eval::closures::{node_children_mut, node_children_ref};
 use crate::eval::lower::collection_result::value_reads;
-use crate::type_checker::local_qualifier::close_open_ends;
+use crate::type_checker::local_qualifier::{close_open_ends, functions_that_give};
 
 pub(in crate::build::native_bridge) fn write_out(module: &mut Module) {
     type_the_read(module);
@@ -54,7 +54,9 @@ fn type_the_read(module: &mut Module) {
     let gives = |n: &Node| matches!(n, Node::Return { value: Some(_), .. });
     let giving = defs().filter(|def| def.body.iter().any(|node| any(node, &gives)));
     read.extend(giving.map(|def| def.name.clone()));
-    // The value of a function with a result, or of a read one, is that of the call it ends in.
+    // The value of a function with a result, or of a read one, is that of the call it ends in,
+    // where that one gives a value: behind another call the end is open.
+    let gives = functions_that_give(module);
     loop {
         let mut calls = BTreeSet::new();
         for def in defs().filter(|def| def.ret_type.is_some() || read.contains(&def.name)) {
@@ -62,7 +64,7 @@ fn type_the_read(module: &mut Module) {
             def.body.iter().for_each(|node| returned(node, &mut calls));
         }
         let known = read.len();
-        read.extend(calls.into_iter().filter(|name| bare.contains(name)));
+        read.extend(calls.into_iter().filter(|name| gives.contains(name)));
         if read.len() == known {
             break;
         }
@@ -219,6 +221,8 @@ mod tests {
             ("bool", "if n > 5 { return true; } let b = n;"),
             ("f64", "if n > 5 { return 9.5; } let b = n;"),
             ("f64", "if n > 5 { 9.5 }"),
+            ("f64", "if n > 5 { return 9.5; } u(n);"),
+            ("bool", "if n > 5 { return true; } u(n);"),
             ("f64", "if n > 5 { return; } return 2.5;"),
         ] {
             let text = function(result, body);

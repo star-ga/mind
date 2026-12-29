@@ -71,6 +71,16 @@ pub(crate) fn close(module: &Module, lowered: bool) -> Option<Module> {
     close.changed.then_some(closed)
 }
 
+/// The functions without a result type that give a value on one way or on each.
+pub(crate) fn giving(module: &Module) -> BTreeSet<String> {
+    let mut defs = Vec::new();
+    functions(&module.items, &mut defs);
+    let facts = Facts::of(module);
+    let gives = |def: &FnDefData| def.ret_type.is_none() && Walk::gives_value(&facts, def);
+    let giving = defs.into_iter().filter(|(_, def)| gives(def));
+    giving.map(|(name, _)| name).collect()
+}
+
 /// A look at the last statements of a function, without its facts: may one leave a value that no
 /// line gives? [`Walk::ways`] decides.
 struct Look<'l> {

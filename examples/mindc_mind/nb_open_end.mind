@@ -37,7 +37,7 @@ pub fn nboe_close(buf: i64, fns: i64, n_fns: i64, frt: i64, cell: i64) -> i64 {
     let mut i: i64 = 0;
     while i < n_fns {
         let f: i64 = nboe_fn_at(cx, i);
-        if nboe_has_result(buf, f) == 1 {
+        if nboe_has_result(f) == 1 {
             let name: i64 = ast_child0(f);
             let k: i64 = nbfx_find(frt, cell, buf, ast_span_lo(name), ast_span_hi(name));
             if k >= 0 {
@@ -57,6 +57,7 @@ pub fn nboe_close(buf: i64, fns: i64, n_fns: i64, frt: i64, cell: i64) -> i64 {
 
 // 1 for a body of the class of nb_note_class.mind with an open end. The trace hash is that of the
 // program with its 0, which the stream of the hash does not have: such an image names its source.
+// No planted fault shows it: the hash of such a program is refused earlier, and names its source too.
 pub fn nboe_open(body: i64) -> i64 {
     let n: i64 = ast_aux(body);
     if n == 0 {
