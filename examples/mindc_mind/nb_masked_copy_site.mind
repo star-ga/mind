@@ -246,7 +246,7 @@ pub fn nbss_fn_node(buf: i64, written: i64, before: i64, flags: i64, srt: i64) -
     if written == before {
         return written;
     }
-    let node: i64 = nbsd_node(buf, written, srt);
+    let node: i64 = nbsj_node(buf, written, srt);
     let body: i64 = ast_child2(node);
     if ast_kind(body) != ast_block() {
         return written;
