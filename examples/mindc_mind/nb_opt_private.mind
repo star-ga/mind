@@ -205,6 +205,10 @@ pub fn nbop_of_std(buf: i64, lo: i64, n: i64) -> i64 {
     if nbop_is(buf, lo, n, 9, 7376740511637271401, 100) == 1 {
         return 1;
     }
+    // The root of an f64 is one instruction; the name has no other binding in std.
+    if nbop_is(buf, lo, n, 4, 1953657203, 0) == 1 {
+        return 1;
+    }
     0
 }
 
