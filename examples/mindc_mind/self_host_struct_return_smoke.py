@@ -40,7 +40,7 @@ Direct field on a struct-returning call `mk().x` (LANDED)
 `mk().x` (a field read whose receiver is a struct-returning CALL, not an ident)
 now RUNS correctly: nb_field_recv_desc_r resolves the call's struct descriptor
 from the callee's `-> P` return type (the SAME nb_struct_desc_from_call path the
-unannotated `let p = mk(); p.x` case uses), and nb_field_offset_r loads
+unannotated `let p = mk(); p.x` case uses), and nb_field_offset loads
 base+offset*8 off the returned i64 struct handle. Read arms only — the field
 descriptor is inferred identically for the ident-receiver case, so main.mind's
 own `let r = parse_...(); r.field` reads emit byte-identically.
