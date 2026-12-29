@@ -514,7 +514,7 @@ def words_rc() -> int:
         ("a word past the cell", with_("nb_assert.mind", "(lcell + 184,", "(lcell + 192,"), table, "cell 192 has no row"),
         ("two rows for one word", texts, table + "| cell | 168 | nb_new.mind | x |\n", "cell 168 has two rows"),
         ("a HOME word of another part", with_("main.mind", "(hc + 96, held)", "(hc + 88, held)"), table, "home 88 belongs to nb_opt_home_image2.mind"),
-        ("a word of the register homes with two owners", with_("nb_opt_home.mind", "(hp + 256, t)", "(hp + 248, t)"), table, "plan 248 belongs to nb_opt_home_image2.mind"),
+        ("a word of the register homes with two owners", with_("nb_opt_home.mind", "(hp + 248, t)", "(hp + 256, t)"), table, "plan 256 belongs to nb_opt_home_image2.mind"),
         ("a record of the register homes that is too small", with_("nb_opt_home.mind", "__mind_alloc(264), 33, 0", "__mind_alloc(256), 32, 0"), table, "its last word is +256"),
         ("a second reader of the high bits", with_("nb_loop_keep.mind", "nbo_user_lo(flags)", "flags / 64"), table, "nb_loop_keep.mind reads the bits 6 and up"),
     ]
