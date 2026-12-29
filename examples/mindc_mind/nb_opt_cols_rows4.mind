@@ -1,0 +1,199 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Goes on from nb_opt_cols_rows.mind, which says what these functions are for.
+// PART RULE: intrinsics, std and other parts only.
+
+import nb_assert;
+import nb_ast;
+import nb_loop_fill_node;
+import nb_opt_cols_names;
+import nb_opt_cols_node;
+import nb_opt_cols_rows2;
+import nb_opt_cols_rows3;
+import nb_opt_cols_rows;
+import nb_opt_licm_facts;
+import nb_opt_side_form2;
+import nb_opt_side_form;
+import nb_opt_side_need2;
+import nb_opt_side_need3;
+import nb_opt_side_need;
+import nb_opt_side_node2;
+import nb_opt_side_node;
+import nb_opt_side_read2;
+import nb_opt_side_read3;
+import nb_opt_side_read;
+import nb_opt_side_tree;
+
+// The three stores are the bytes 0, 1 and 2 of the cell at c0 + 3 * x + cy * y; they are put
+// in this order. 16 cells fit into the way from one row to the next.
+pub fn nbcr_stores(g: i64) -> i64 {
+    let cx: i64 = nbl_f(g, 0);
+    let l: i64 = nbl_f(g, 8);
+    if nbsd_len(l) != 3 {
+        return nbcn_no(g, nbsd_why_no_store());
+    }
+    let a: i64 = nbl_f(nbsd_at(l, 0), 1);
+    let mut low: i64 = 0;
+    let mut i: i64 = 0;
+    while i < 3 {
+        let f: i64 = nbl_f(nbsd_at(l, i), 1);
+        if f == 0 {
+            return nbcn_no(g, nbsd_why_form());
+        }
+        if a == 0 {
+            return nbcn_no(g, nbsd_why_form());
+        }
+        if nbsd_one_form(nbl_f(g, 2), a, f) == 0 {
+            return nbcn_no(g, nbsd_why_form());
+        }
+        if nbl_f(f, 0) != 0 {
+            return nbcn_no(g, nbsd_why_form());
+        }
+        if nbl_f(f, 1) != 3 {
+            return nbcn_no(g, nbsd_why_form());
+        }
+        low = if i == 0 {
+            nbl_f(f, 5)
+        } else {
+            if nbl_f(f, 5) < low {
+                nbl_f(f, 5)
+            } else {
+                low
+            }
+        };
+        i = i + 1;
+    }
+    let by: i64 = nbsd_list();
+    let mut c: i64 = 0;
+    while c < 3 {
+        i = 0;
+        while i < 3 {
+            if nbl_f(nbl_f(nbsd_at(l, i), 1), 5) == low + c {
+                let _a: i64 = nbsd_add(by, nbsd_at(l, i));
+            }
+            i = i + 1;
+        }
+        c = c + 1;
+    }
+    if nbsd_len(by) != 3 {
+        return nbcn_no(g, nbsd_why_form());
+    }
+    __mind_store_i64(g + 64, by);
+    let w: i64 = nbsd_whole(nbl_f(g, 2), nbl_f(a, 2), nbl_f(a, 3));
+    if nbsd_all_fixed(cx, w) == 0 {
+        return nbcn_no(g, nbsd_why_form());
+    }
+    if nbl_f(a, 4) == 0 {
+        return nbcn_no(g, nbsd_why_form());
+    }
+    if nbsd_all_fixed(cx, nbl_f(a, 4)) == 0 {
+        return nbcn_no(g, nbsd_why_form());
+    }
+    nbsd_need_ge(cx, w, nbsd_lit(48))
+}
+
+// ---- all rows ----
+pub fn nbcr_rows(g: i64) -> i64 {
+    let cx: i64 = nbl_f(g, 0);
+    let mut i: i64 = 0;
+    while i < nbsd_g(cx, 15) {
+        let s: i64 = __mind_load_i64(nbsd_g(cx, 14) + i * 8);
+        if nbsd_is(s, ast_let()) == 1 {
+            if nbsd_find_let(nbl_f(g, 2), nbsd_g(cx, 18), nbl_f(s, 3)) >= 0 {
+                return nbcn_no(g, nbsd_why_names());
+            }
+            let _a: i64 = nbsd_add(nbsd_g(cx, 18), s);
+        }
+        i = i + 1;
+    }
+    if nbsd_len(nbsd_g(cx, 18)) > nbcw_most_rows() {
+        return nbcn_no(g, nbsd_why_size());
+    }
+    let _p: i64 = nbcr_position(g);
+    i = 0;
+    let mut go1: i64 = 1;
+    while go1 == 1 {
+        if i < nbsd_g(cx, 15) {
+            if nbsd_g(cx, 4) == 0 {
+                let _s: i64 = nbcr_stmt(g, __mind_load_i64(nbsd_g(cx, 14) + i * 8));
+                i = i + 1;
+            } else {
+                go1 = 0;
+            }
+        } else {
+            go1 = 0;
+        }
+    }
+    if nbsd_g(cx, 4) != 0 {
+        return 0;
+    }
+    if nbl_f(g, 5) == 0 {
+        return nbcn_no(g, nbsd_why_form());
+    }
+    let _t: i64 = nbcr_stores(g);
+    let l0: i64 = nbsd_list();
+    i = 0;
+    let mut go2: i64 = 1;
+    while go2 == 1 {
+        if i < 3 {
+            if nbsd_g(cx, 4) == 0 {
+                let _a: i64 = nbcr_access(g, __mind_load_i64(nbl_f(nbl_f(nbsd_at(nbl_f(g, 8), i), 0), 4)), 2, l0);
+                i = i + 1;
+            } else {
+                go2 = 0;
+            }
+        } else {
+            go2 = 0;
+        }
+    }
+    i = 0;
+    let mut go3: i64 = 1;
+    while go3 == 1 {
+        if i < nbsd_len(nbl_f(g, 10)) {
+            if nbsd_g(cx, 4) == 0 {
+                let _a: i64 = nbcr_access(g, __mind_load_i64(nbl_f(nbsd_at(nbl_f(g, 10), i), 4)), 3, l0);
+                i = i + 1;
+            } else {
+                go3 = 0;
+            }
+        } else {
+            go3 = 0;
+        }
+    }
+    if nbsd_g(cx, 4) != 0 {
+        return 0;
+    }
+    nbcr_regions(g, l0) + nbcr_hold(g)
+}
+
+// The tests of a column: each check holds in all of its rows.
+pub fn nbcr_hold(g: i64) -> i64 {
+    let cx: i64 = nbl_f(g, 0);
+    let l: i64 = nbl_f(g, 7);
+    let mut i: i64 = 0;
+    let mut go1: i64 = 1;
+    while go1 == 1 {
+        if i < nbsd_len(l) {
+            if nbsd_g(cx, 4) == 0 {
+                let c: i64 = nbsd_at(l, i);
+                let lo: i64 = nbsd_rng(cx, nbl_f(c, 0), 0, 0);
+                let hi: i64 = nbsd_rng(cx, nbl_f(c, 0), 1, 0);
+                if lo == 0 {
+                    return nbcn_no(g, nbsd_why_range());
+                }
+                if hi == 0 {
+                    return nbcn_no(g, nbsd_why_range());
+                }
+                let _a: i64 = nbsd_need_ge(cx, lo, nbsd_lit(0)) + nbsd_need_ge(cx, nbsd_copy(nbl_f(g, 2), 0, nbl_f(c, 1)), hi);
+                i = i + 1;
+            } else {
+                go1 = 0;
+            }
+        } else {
+            go1 = 0;
+        }
+    }
+    0
+}

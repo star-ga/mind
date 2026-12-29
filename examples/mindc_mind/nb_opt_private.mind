@@ -1,0 +1,262 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// One question about the whole module: does the arena belong to this process alone? The rule for
+// rows (nb_opt_rows_make.mind) and the rule for neighbour columns (nb_opt_cols.mind) write memory in
+// another order, or in larger pieces, than the loops do. Nobody can see that while the bytes lie in
+// the arena and no other process and no kernel mapping has a part of it. A program that maps
+// memory at an address of its own choice, shares memory, starts a process or gives a raw
+// number to the kernel can break that. So each call in each function of the module is looked at:
+//   - a function of the module with a body: yes, its own calls are looked at, too;
+//   - an intrinsic of the closed list below, a print, the trap of an assert: yes;
+//   - all else (mmap, shared memory, fork, a raw system call, threads, a C function, an intrinsic or a
+//     kind of node that is new): NO, and both rules stay out of the whole module, in silence.
+// PART RULE: intrinsics and other parts only.
+
+import nb_assert;
+import nb_lastdef;
+import nb_opt_licm_facts;
+import nb_walk;
+
+// 1 iff the n bytes behind `__mind_` are the name of `size` bytes in the words a and b (at most 17
+// bytes: the last one of 17 is the `e` of `sys_clock_gettime`).
+pub fn nbop_is(buf: i64, at: i64, n: i64, size: i64, a: i64, b: i64) -> i64 {
+    if n != size {
+        return 0;
+    }
+    if size < 8 {
+        return ((__mind_load_i64(buf + at) ^ a) & ((1 << (size * 8)) - 1)) == 0;
+    }
+    if __mind_load_i64(buf + at) != a {
+        return 0;
+    }
+    if size == 8 {
+        return 1;
+    }
+    if size < 16 {
+        return ((__mind_load_i64(buf + at + 8) ^ b) & ((1 << ((size - 8) * 8)) - 1)) == 0;
+    }
+    if __mind_load_i64(buf + at + 8) != b {
+        return 0;
+    }
+    if size == 16 {
+        return 1;
+    }
+    (__mind_load_i64(buf + at + 16) & 255) == 101
+}
+
+pub fn nbop_known(buf: i64, at: i64, n: i64) -> i64 {
+    if nbop_is(buf, at, n, 5, 427071138913, 0) == 1 {
+        return 1;
+    }
+    if nbop_is(buf, at, n, 4, 1701147238, 0) == 1 {
+        return 1;
+    }
+    if nbop_is(buf, at, n, 7, 27988534159828338, 0) == 1 {
+        return 1;
+    }
+    if nbop_is(buf, at, n, 4, 1684104562, 0) == 1 {
+        return 1;
+    }
+    if nbop_is(buf, at, n, 5, 435744764535, 0) == 1 {
+        return 1;
+    }
+    if nbop_is(buf, at, n, 4, 1852141679, 0) == 1 {
+        return 1;
+    }
+    if nbop_is(buf, at, n, 5, 435728378979, 0) == 1 {
+        return 1;
+    }
+    if nbop_is(buf, at, n, 4, 1986490977, 0) == 1 {
+        return 1;
+    }
+    if nbop_is(buf, at, n, 4, 1667723873, 0) == 1 {
+        return 1;
+    }
+    if nbop_is(buf, at, n, 10, 8030592661815780726, 25701) == 1 {
+        return 1;
+    }
+    if nbop_is(buf, at, n, 11, 7376742749333320545, 7104865) == 1 {
+        return 1;
+    }
+    if nbop_is(buf, at, n, 6, 126917885259630, 0) == 1 {
+        return 1;
+    }
+    if nbop_is(buf, at, n, 6, 133523611411821, 0) == 1 {
+        return 1;
+    }
+    if nbop_is(buf, at, n, 11, 6876843109325760866, 3421798) == 1 {
+        return 1;
+    }
+    nbop_known2(buf, at, n)
+}
+
+pub fn nbop_known2(buf: i64, at: i64, n: i64) -> i64 {
+    if nbop_is(buf, at, n, 11, 7088506884108596838, 7566441) == 1 {
+        return 1;
+    }
+    if nbop_is(buf, at, n, 14, 8388368157742692723, 123649683253087) == 1 {
+        return 1;
+    }
+    if nbop_is(buf, at, n, 17, 7165064706228713843, 7883960665955065707) == 1 {
+        return 1;
+    }
+    if nbop_is(buf, at, n, 13, 8029462312323873139, 482737482867) == 1 {
+        return 1;
+    }
+    if nbop_is(buf, at, n, 10, 7954887940464933235, 29793) == 1 {
+        return 1;
+    }
+    if nbop_is(buf, at, n, 9, 8317986210835560819, 101) == 1 {
+        return 1;
+    }
+    if nbop_is(buf, at, n, 14, 7383481638819428723, 127961913193587) == 1 {
+        return 1;
+    }
+    if nbop_is(buf, at, n, 9, 7022364602502707571, 116) == 1 {
+        return 1;
+    }
+    if nbop_is(buf, at, n, 9, 7306372879773563251, 107) == 1 {
+        return 1;
+    }
+    if nbop_is(buf, at, n, 9, 7960520699879324019, 99) == 1 {
+        return 1;
+    }
+    if nbop_is(buf, at, n, 11, 7594312989150509427, 7627122) == 1 {
+        return 1;
+    }
+    if nbop_is(buf, at, n, 12, 7596568121858816371, 1952541550) == 1 {
+        return 1;
+    }
+    if nbop_is(buf, at, n, 12, 7020660411019262323, 1952540013) == 1 {
+        return 1;
+    }
+    if nbop_is(buf, at, n, 14, 7238521995748669811, 57408469888613) == 1 {
+        return 1;
+    }
+    if nbop_is(buf, at, n, 10, 8463501094393444723, 25705) == 1 {
+        return 1;
+    }
+    let w: i64 = __mind_load_i64(buf + at);
+    // load_.., store_.., num_..
+    if (w & 1099511627775) == 409706000236 {
+        return 1;
+    }
+    if (w & 281474976710655) == 104889316242547 {
+        return 1;
+    }
+    (w & 4294967295) == 1601009006
+}
+
+pub fn nbop_callee(buf: i64, fns: i64, n_fns: i64, leaf: i64) -> i64 {
+    if leaf == 0 {
+        return 0;
+    }
+    if nbl_f(leaf, 0) != 2 {
+        return 0;
+    }
+    let lo: i64 = nbl_f(leaf, 1);
+    let hi: i64 = nbl_f(leaf, 2);
+    let k: i64 = nb_last_def_idx(buf, fns, n_fns, lo, hi);
+    if k >= 0 {
+        return nbl_f(__mind_load_i64(fns + k * 8), 5) != 0;
+    }
+    if hi - lo > 7 {
+        // __mind_
+        if (__mind_load_i64(buf + lo) & 72057594037927935) == 26850548165467999 {
+            return nbop_known(buf, lo + 7, hi - lo - 7);
+        }
+    }
+    if nbat_kind(buf, lo, hi) == 121 {
+        return 1;
+    }
+    let w: i64 = __mind_load_i64(buf + lo);
+    if hi - lo == 5 {
+        return (w & 1099511627775) == 500068610672;
+    }
+    if hi - lo == 7 {
+        return (w & 72057594037927935) == 31081494762582640;
+    }
+    0
+}
+
+// 1 iff every call below node is one of the list.
+pub fn nbop_node(buf: i64, fns: i64, n_fns: i64, node: i64) -> i64 {
+    if node == 0 {
+        return 1;
+    }
+    let k: i64 = nbl_f(node, 0);
+    let row: i64 = nw_row(k);
+    if row < 0 {
+        return 0;
+    }
+    if k == 4 {
+        if nbop_callee(buf, fns, n_fns, nbl_f(node, 3)) == 0 {
+            return 0;
+        }
+        return nbop_all(buf, fns, n_fns, nbl_f(node, 4), nbl_f(node, 6), 8, 0);
+    }
+    // The arguments of a method call do not stand in its node.
+    if k == 18 {
+        if nbl_f(node, 6) != 0 {
+            return 0;
+        }
+    }
+    if (row & 1) != 0 {
+        if nbop_node(buf, fns, n_fns, nbl_f(node, 3)) == 0 {
+            return 0;
+        }
+    }
+    if (row & 2) != 0 {
+        if nbop_node(buf, fns, n_fns, nbl_f(node, 4)) == 0 {
+            return 0;
+        }
+    }
+    if (row & 4) != 0 {
+        if nbop_node(buf, fns, n_fns, nbl_f(node, 5)) == 0 {
+            return 0;
+        }
+    }
+    if (row & 8) != 0 {
+        if nbop_all(buf, fns, n_fns, nbl_f(node, 3), nbl_f(node, 6), 8, 0) == 0 {
+            return 0;
+        }
+    }
+    if (row & 16) != 0 {
+        if nbop_all(buf, fns, n_fns, nbl_f(node, 4), nbl_f(node, 6), 8, 0) == 0 {
+            return 0;
+        }
+    }
+    if (row & 32) != 0 {
+        return nbop_all(buf, fns, n_fns, nbl_f(node, 4), nbl_f(node, 6), 24, 16);
+    }
+    1
+}
+
+pub fn nbop_all(buf: i64, fns: i64, n_fns: i64, a: i64, n: i64, step: i64, off: i64) -> i64 {
+    let mut i: i64 = 0;
+    let mut ok: i64 = 1;
+    while i < n {
+        if nbop_node(buf, fns, n_fns, __mind_load_i64(a + i * step + off)) == 0 {
+            ok = 0;
+            i = n;
+        }
+        i = i + 1;
+    }
+    ok
+}
+
+// THE question. fns are the n functions of the module that the image holds, as declared.
+pub fn nbop_alone(buf: i64, fns: i64, n: i64) -> i64 {
+    let mut i: i64 = 0;
+    let mut ok: i64 = 1;
+    while i < n {
+        if nbop_node(buf, fns, n, nbl_f(__mind_load_i64(fns + i * 8), 5)) == 0 {
+            ok = 0;
+            i = n;
+        }
+        i = i + 1;
+    }
+    ok
+}

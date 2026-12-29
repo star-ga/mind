@@ -312,6 +312,10 @@ pub fn nbrw_fn(buf: i64, f: i64, flags: i64, fns: i64, n_fns: i64, ctx: i64, use
     if body == nbl_f(f, 5) {
         return f;
     }
+    // The kernels write in another order than the loop: only in memory of this process (nb_opt_private.mind).
+    if nbop_alone(buf, fns, n_fns) == 0 {
+        return f;
+    }
     if nbrz_ok(buf, f, body, fns, n_fns) == 0 {
         return f;
     }
