@@ -67,9 +67,9 @@ fn std_import_map_resolves_standalone_and_runs() {
         );
         return;
     }
-    let dir = std::env::temp_dir();
-    let src = dir.join("mind_std_import_standalone.mind");
-    let so = dir.join("mind_std_import_standalone.so");
+    let dir = common::scratch_dir("std_import_standalone");
+    let src = dir.join("lookups.mind");
+    let so = dir.join("lookups.so");
     std::fs::write(&src, SRC).expect("write src");
 
     let out = Command::new(&mindc)
