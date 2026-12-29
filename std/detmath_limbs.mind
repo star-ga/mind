@@ -43,48 +43,12 @@ const LIMBS_SPLIT: f64 = 134217729.0
 const HALF_PI_LIMBS: i64 = 46
 const HALF_PI: [i64; 23] = [41130209923039233, 29706110235758980, 16222546828919224, 58433442456277268, 33257161275964748, 68429652420629520, 14469136977223466, 24229782661510752, 44968285388548206, 39346072637318020, 71369199278933180, 31484335484162892, 65316968613198189, 69441938484130007, 20304649542917438, 22743002183093394, 37155768415860347, 3150876344764286, 47064398202419371, 20722216685490682, 52151327509887559, 48485210089113062, 23097308249275818]
 
-// ---------------------------------------------------------------------------
-// sqrt / det_sqrt
-//
-// The bare `sqrt(x)` builtin is the IEEE correctly-rounded intrinsic (roadmap
-// 17.5, `llvm.intr.sqrt`): on x >= 0 it is bit-identical across substrates, so
-// the certified domain needs no wrapper — call `sqrt` directly.
-//
-// `det_sqrt` adds the deterministic PARTIAL-DOMAIN policy the wedge requires.
-// IEEE fixes THAT `sqrt(neg)` is a NaN but not WHICH bit pattern, and the
-// default qNaN differs across substrates (x86 sets the sign bit, ARM does not),
-// so a raw `sqrt(-1.0)` whose bits reached an evidence hash would break
-// byte-identity. det_sqrt pins ONE canonical qNaN (0x7FF8000000000000) for every
-// out-of-domain input, keeping the whole function cross-substrate identical.
-// Use `det_sqrt` when a negative/NaN input is possible AND the result may feed a
-// hash. (The same partial-domain policy applies to every future f64 builtin with
-// a restricted domain — see docs/roadmap.md Phase 17.)
-//
-// Accuracy: correctly rounded on x >= 0.  Domain: all f64.  det_sqrt(x<0) =
-// det_sqrt(NaN) = the canonical qNaN; det_sqrt(+inf) = +inf; the zero sign is
-// preserved by the intrinsic.
-// ---------------------------------------------------------------------------
 pub fn canonical_qnan() -> f64 {
     // 0x7FF8000000000000 — the MIND-canonical quiet NaN, pinned so a NaN result
     // is byte-identical on every substrate (the default qNaN sign/payload
     // differs: x86 sets the sign bit, ARM does not). Built from its exact bit
     // pattern via the same-width `__mind_bits_to_f64` reinterpret.
     return __mind_bits_to_f64(9221120237041090560);
-}
-
-pub fn det_sqrt(x: f64) -> f64 {
-    // Out-of-domain (a negative real, or a NaN input) collapses to the ONE
-    // canonical qNaN so the whole function is cross-substrate byte-identical.
-    if x != x {
-        return canonical_qnan();
-    }
-    if x < 0.0 {
-        return canonical_qnan();
-    }
-    // On the certified non-negative domain the IEEE `sqrt` intrinsic is both
-    // correctly rounded AND already bit-identical everywhere — no wrapper
-    // arithmetic, no accuracy loss.
-    return sqrt(x);
 }
 
 pub fn dm_signed(y: f64, minus: bool) -> f64 {

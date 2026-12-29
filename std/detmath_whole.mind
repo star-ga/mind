@@ -32,7 +32,7 @@ const WHOLE_SPLIT: f64 = 134217729.0
 //   hypot 0.5000 at (0x1.2cce66b37d3ccp+3, 0x1.221ddfb1b020cp+1), asin, acos and tan 0.5000; no result differed from
 //   the rounded reference. floor, ceil, trunc, round and fmod have no error.
 //
-// Only + - * /, det_sqrt, bit casts and whole-number work; no fused operation and no table made at run time. Each
+// Only + - * /, sqrt, bit casts and whole-number work; no fused operation and no table made at run time. Each
 // expression has one order, so the bits are the same on every machine that rounds as IEEE 754 says.
 //
 // Edges follow Annex F of the C standard. A NaN result has the one pattern of canonical_qnan().

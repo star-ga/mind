@@ -36,3 +36,39 @@ pub import std.detmath_limbs;
 pub import std.detmath_power;
 pub import std.detmath_sine;
 pub import std.detmath_whole;
+
+// ---------------------------------------------------------------------------
+// sqrt / det_sqrt
+//
+// The bare `sqrt(x)` builtin is the IEEE correctly-rounded intrinsic (roadmap
+// 17.5, `llvm.intr.sqrt`): on x >= 0 it is bit-identical across substrates, so
+// the certified domain needs no wrapper — call `sqrt` directly.
+//
+// `det_sqrt` adds the deterministic PARTIAL-DOMAIN policy the wedge requires.
+// IEEE fixes THAT `sqrt(neg)` is a NaN but not WHICH bit pattern, and the
+// default qNaN differs across substrates (x86 sets the sign bit, ARM does not),
+// so a raw `sqrt(-1.0)` whose bits reached an evidence hash would break
+// byte-identity. det_sqrt pins ONE canonical qNaN (0x7FF8000000000000) for every
+// out-of-domain input, keeping the whole function cross-substrate identical.
+// Use `det_sqrt` when a negative/NaN input is possible AND the result may feed a
+// hash. (The same partial-domain policy applies to every future f64 builtin with
+// a restricted domain — see docs/roadmap.md Phase 17.)
+//
+// Accuracy: correctly rounded on x >= 0.  Domain: all f64.  det_sqrt(x<0) =
+// det_sqrt(NaN) = the canonical qNaN; det_sqrt(+inf) = +inf; the zero sign is
+// preserved by the intrinsic.
+// ---------------------------------------------------------------------------
+pub fn det_sqrt(x: f64) -> f64 {
+    // Out-of-domain (a negative real, or a NaN input) collapses to the ONE
+    // canonical qNaN so the whole function is cross-substrate byte-identical.
+    if x != x {
+        return canonical_qnan();
+    }
+    if x < 0.0 {
+        return canonical_qnan();
+    }
+    // On the certified non-negative domain the IEEE `sqrt` intrinsic is both
+    // correctly rounded AND already bit-identical everywhere — no wrapper
+    // arithmetic, no accuracy loss.
+    return sqrt(x);
+}

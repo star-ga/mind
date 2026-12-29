@@ -589,7 +589,7 @@ fn dm_pow_dyadic(x: f64, y: f64) -> f64 {
         if (e & 1) != 0 {
             return EXP_OPEN;
         }
-        let s: i64 = det_sqrt(m as f64) as i64;
+        let s: i64 = sqrt(m as f64) as i64;
         if s * s != m {
             return EXP_OPEN;
         }
