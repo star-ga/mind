@@ -8,7 +8,8 @@
 //   1. P is an f64 name that the old loop assigns once, as a statement of its body behind the first
 //      member, with `P + S`; S is a number or a name that the loop leaves alone;
 //   2. each statement of the old body is a `let`, an assignment or a store, and none of its values
-//      can end the program, so each round runs;
+//      can end the program, so each round runs; each name of the loop is an i64 or an f64
+//      (nb_loop_ahead_types_check.mind);
 //   3. the guard holds each part of the proof, with a step of at most 1 - 2^-20;
 //   4. the fill runs k from `P as i64` to N, one up in each round; its body is the entry, S, one
 //      store for each value, and nothing else;
@@ -19,6 +20,7 @@
 // PART RULE: intrinsics and other parts only.
 
 import nb_loop_ahead_proof;
+import nb_loop_ahead_types_check;
 import nb_loop_fill_check;
 import nb_loop_fill_node;
 import nb_loop_fill_proof;
@@ -146,6 +148,9 @@ pub fn nbaz_run(vx: i64, run: i64, bytes: i64) -> i64 {
     let p: i64 = nbfp_skip(nblc_f(x, 3));
     let s: i64 = nbaz_step(vx, old, p, at);
     if s == 0 {
+        return 0;
+    }
+    if nbax_loop(nbfv_at(vx, 10), nbfv_at(vx, 2)) == 0 {
         return 0;
     }
     if nbaz_plain(vx, old, 0) * nbaz_guard(vx, nblc_f(g, 3), p, s, x) == 0 {

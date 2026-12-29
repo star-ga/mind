@@ -138,7 +138,7 @@ pub fn nbau_size(r: i64, ah: i64) -> i64 {
 // The statement in front of the loop of r, or 0 when no block of the frame has the size of the
 // table, when the table does not pay, or when the ranges are too large to write out.
 pub fn nbfl_front(tx: i64, r: i64) -> i64 {
-    let ah: i64 = nbah_find(r);
+    let ah: i64 = nbah_find(tx, r);
     let tf: i64 = if ah == 0 { 0 } else { nbtf_find(r, ah) };
     let bytes: i64 = (nbff_w(r, 2) + 1) * nbau_size(r, ah);
     if bytes > nbfb_max() {
