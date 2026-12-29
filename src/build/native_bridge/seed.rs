@@ -297,8 +297,15 @@ const MARK_PREFIX: &[u8; 4] = b"\x48\xb8nb";
 /// build asks for ten marks, and one scan of the 3.4 MB seed per mark cost
 /// 10 ms.
 fn marks_in(bytes: &[u8]) -> u16 {
-    let mut found = 0;
-    for w in bytes.windows(MARKS[0].len()) {
+    let (mut found, mut at) = (0, 0);
+    // The last byte of the prefix says where the prefix can begin next.
+    while let Some(w) = bytes.get(at..at + MARKS[0].len()) {
+        at += match w[3] {
+            b'n' => 1,
+            0xb8 => 2,
+            0x48 => 3,
+            _ => 4,
+        };
         if w[..4] == *MARK_PREFIX {
             for (bit, mark) in MARKS.iter().enumerate() {
                 found |= u16::from(w == *mark) << bit;

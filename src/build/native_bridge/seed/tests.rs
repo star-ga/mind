@@ -108,6 +108,18 @@ fn one_pass_finds_exactly_the_marks_each_scan_finds() {
         (1 << 4, 0),
         "the print mark alone"
     );
+    // Each lead of six bytes of the prefix, so that the mark stands behind each way to skip.
+    for lead in 0..4usize.pow(6) {
+        let lead = (0..6).map(|i| MARK_PREFIX[(lead >> (2 * i)) & 3]);
+        for cut in 0..6 {
+            let elf: Vec<u8> = lead
+                .clone()
+                .skip(cut)
+                .chain(OWN_NAMES_MARK.to_vec())
+                .collect();
+            assert_eq!(marks_in(&elf), 1 << 6, "{elf:?}");
+        }
+    }
 }
 
 #[test]
