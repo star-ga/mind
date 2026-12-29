@@ -493,6 +493,14 @@ node whose callee is the word `assert` and the byte behind it, which no name of 
 `nbat_places`: the first user byte and the line `//@assert ` that the bridge writes when a place moved.
 Word +168 of the cell of a function (`nbwm_cell`) holds it.
 
+## The read of a name
+
+`nb_name_read.mind` decides when a read of a name on the HOME path may hand out the slot of
+the name itself: when no expression between the read and the use assigns the name (`nb_use`
+and `nb_use_arg` in `main.mind` ask it). Every other read makes a copy, as in
+`x + { x = 2; x }`. A `let` takes the slot of its value as the home of the name when the value
+made that slot itself. `nb_use_base` keeps the copies of the indexes of a row that is read again.
+
 ## The lexer and the parser
 
 Their parts, with `nb_lex_scan.mind`, and the trim of the std text are in
