@@ -32,7 +32,7 @@
 //   +232 where `sub rsp,frame` stands, +240 the frame of the last run
 //   +248 how often each value is read (nb_opt_home_ops3.mind)
 //   +256 for each entry that begins an operation: the registers that its record code
-//        touches, -1 not read yet (nbhc_op_mask)
+//        touches, -1 not read yet (nbhc_op_mask), and the numbers of its addresses, added up
 // PART RULE: intrinsics and other parts only.
 
 import std.string;

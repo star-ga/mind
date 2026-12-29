@@ -173,6 +173,7 @@ import nb_opt_home;
 import nb_opt_home_ops;
 import nb_opt_home_ops2;
 import nb_opt_home_ops3;
+import nb_opt_disp;
 import nb_opt_home_image2;
 import nb_sum_type;
 
@@ -29693,7 +29694,7 @@ pub fn nb_expr(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
         // The slot and the type of each argument: nb_emit_argregs gives an f64 an xmm register.
         let ids: i64 = __mind_alloc((args_len + 1) * 8);
         let arg_dts: i64 = __mind_alloc((args_len + 1) * 8);
-        let sa: NbState = nb_call_args(st, buf, args_addr, args_len, 0, params_addr, n_params, calls, ids, arg_dts, lets, lcell);
+        let sa: NbState = nb_mem_args(st, buf, node, args_addr, args_len, params_addr, n_params, calls, ids, arg_dts, lets, lcell);
         let id: i64 = sa.next_id;
         if nb_is_builtin_print(__mind_load_i64(lcell + 16), buf, ast_span_lo(callee), ast_span_hi(callee)) == 1 {
             let c_pr: String = nbp_print(sa.code, args_addr, args_len, ids, arg_dts, id, lcell);
@@ -30293,7 +30294,7 @@ pub fn nb_nan_intrinsic(code: String, kind: i64, buf: i64, args_addr: i64, n: i6
     if kind == 2 {
         if n == 2 {
             if nb_nan_needs(buf, __mind_load_i64(args_addr + 8), __mind_load_i64(ids + 8), lcell) == 1 {
-                return nbh_mem_nan(__mind_load_i64(lcell + 96), code, ids);
+                return nbh_mem_nan(__mind_load_i64(lcell + 96), code, ids, __mind_load_i64(ids + 16));
             }
         }
     }
@@ -30302,8 +30303,9 @@ pub fn nb_nan_intrinsic(code: String, kind: i64, buf: i64, args_addr: i64, n: i6
     } else {
         nb_nan_args(code, buf, args_addr, n, 0, ids, lcell)
     };
-    if nbh_mem_open(__mind_load_i64(lcell + 96), c1, kind, ids, dst_id) == 1 {
-        return nbh_mem(__mind_load_i64(lcell + 96), c1, kind, ids, dst_id);
+    let far: i64 = __mind_load_i64(ids + n * 8);
+    if nbh_mem_open(__mind_load_i64(lcell + 96), c1, kind, ids, dst_id) + nbh_far(far) != 0 {
+        return nbh_mem(__mind_load_i64(lcell + 96), c1, kind, ids, dst_id, far);
     }
     nbh_mem_end(__mind_load_i64(lcell + 96), nb_emit_intrinsic_ctx(c1, kind, ids, dst_id, ctx, nbas_site_am(lcell)))
 }
@@ -30345,6 +30347,42 @@ pub fn nb_use_arg(st: NbState, buf: i64, args_addr: i64, args_len: i64, i: i64, 
         return nb_use_name(st, buf, name, params_addr, n_params, calls, lets, lcell);
     }
     nb_expr(st, buf, node, params_addr, n_params, calls, lets, lcell)
+}
+
+// The arguments of call `node`. With register homes the number of an address `base + number` goes into
+// the instruction (nb_opt_disp.mind): word n of ids holds it (0 = none), and the sum keeps its ids.
+pub fn nb_mem_args(st: NbState, buf: i64, node: i64, args_addr: i64, args_len: i64, params_addr: i64, n_params: i64, calls: i64, ids: i64, arg_dts: i64, lets: i64, lcell: i64) -> NbState {
+    __mind_store_i64(ids + args_len * 8, 0);
+    let callee: i64 = ast_child0(node);
+    let side: i64 = if nbh_of(__mind_load_i64(lcell + 96)) == 0 {
+        0
+    } else {
+        nbad_side(buf, nb_intrinsic_id(buf, ast_span_lo(callee), ast_span_hi(callee)), args_addr, args_len)
+    };
+    if side == 0 {
+        return nb_call_args(st, buf, args_addr, args_len, 0, params_addr, n_params, calls, ids, arg_dts, lets, lcell);
+    }
+    let sum: i64 = paren_inner(__mind_load_i64(args_addr));
+    let base: i64 = nbad_base(sum, side);
+    let later: i64 = if args_len == 2 {
+        __mind_load_i64(args_addr + 8)
+    } else {
+        0
+    };
+    let s1: NbState = nb_use(st, buf, base, params_addr, n_params, calls, lets, lcell, later);
+    // What the sum refuses is refused: an array or an f64 is no address.
+    if nb_index_len(paren_inner(base), buf, lets, lcell) >= 0 {
+        __mind_store_i64(lcell + 80, 1)
+    }
+    if nb_value_dtype(base, s1.last_id, lcell) == nb_dtype_float() {
+        __mind_store_i64(lcell + 80, 1)
+    }
+    let _op: i64 = nb_origin_require_scalar(lcell, s1.last_id);
+    __mind_store_i64(ids, s1.last_id);
+    __mind_store_i64(arg_dts, nbn_scalar_tag(nb_value_dtype(base, s1.last_id, lcell)));
+    __mind_store_i64(ids + args_len * 8, nbad_value(buf, sum, side));
+    let s2: NbState = NbState { code: s1.code, next_id: s1.next_id + nbim_ids(nbad_number(sum, side)) + 1, last_id: s1.last_id, ncalls: s1.ncalls };
+    nb_call_args(s2, buf, args_addr, args_len, 1, params_addr, n_params, calls, ids, arg_dts, lets, lcell)
 }
 
 // Lower each call arg in order, storing each arg's resulting slot id into ids[i] and
@@ -33303,7 +33341,7 @@ pub fn nb_store_stmt(st: NbState, buf: i64, node: i64, params_addr: i64, n_param
     let args_len: i64 = ast_aux(node);
     let ids: i64 = __mind_alloc((args_len + 1) * 8);
     let arg_dts: i64 = __mind_alloc((args_len + 1) * 8);
-    let sa: NbState = nb_call_args(st, buf, args_addr, args_len, 0, params_addr, n_params, calls, ids, arg_dts, lets, lcell);
+    let sa: NbState = nb_mem_args(st, buf, node, args_addr, args_len, params_addr, n_params, calls, ids, arg_dts, lets, lcell);
     let id: i64 = sa.next_id;
     let intr: i64 = nb_intrinsic_id(buf, ast_span_lo(callee), ast_span_hi(callee));
     if nbp_kind_ok(intr, args_len) == 0 {

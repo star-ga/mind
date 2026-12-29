@@ -1,0 +1,340 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// One base for several accesses. Neighbours in memory are read and written at a sum and the numbers
+// behind it:
+//     store(p + i, r); store(p + i + 1, g); store(p + i + 2, b);          becomes
+//     let H = p + i;
+//     store(H, r); store(H + 1, g); store(H + 2, b);
+// and the numbers then go into the instructions (nb_opt_disp.mind).
+//
+// A GROUP is a statement of a block and the ones behind it, up to the first that writes or binds a name
+// of the sum. H stands in front of the group, so it has the value that each access of the group calculates.
+//   - The sum has only names, literals and + - * on whole i64: it cannot stop, reads no memory and has no
+//     effect. So it can stand in front of a check, and no check of the program is moved or left out.
+//   - The function takes the address of none of its names, so a call or a store through a pointer leaves
+//     them alone. A store through H itself writes memory and not H.
+//   - A statement of a kind that the facts do not know changes every name (nb_opt_licm_facts.mind).
+//   - The first statement of the group reads the sum outside of an arm or a loop, and the group has two
+//     accesses or more, so nothing is calculated that was not calculated before.
+// The numbers can be of any size: a sum of i64 keeps its low 64 bits, for H + n as for (p + i) + n.
+//
+// H is a hidden name in a text block outside of the source: the byte 3 and two more, which no name of a
+// program can spell. nb_opt_base_check.mind reads the new tree again. PART RULE: intrinsics and other
+// parts only.
+
+import nb_ast;
+import nb_opt_base_check;
+import nb_opt_base_sum;
+import nb_opt_disp;
+import nb_opt_hoist_facts;
+import nb_opt_level;
+import nb_opt_licm_facts;
+import nb_paren;
+import nb_table;
+
+// The record, in words: 0 source, 1 facts of the function, 2 names made, 3 accesses met by the last
+// walk, 4 the sum, 5 its hidden name.
+pub fn nbob_g(cx: i64, k: i64) -> i64 {
+    __mind_load_i64(cx + k * 8)
+}
+pub fn nbob_s(cx: i64, k: i64, v: i64) -> i64 {
+    __mind_store_i64(cx + k * 8, v);
+    v
+}
+// Limits: groups of one function, statements of one group, sums of one statement.
+pub fn nbob_most() -> i64 {
+    256
+}
+pub fn nbob_reach() -> i64 {
+    24
+}
+pub fn nbob_sums() -> i64 {
+    8
+}
+
+// The sums of the accesses in the part of statement e that always runs, in order, one time each.
+pub fn nbob_find(cx: i64, e: i64, tab: i64) -> i64 {
+    if e == 0 {
+        return 0;
+    }
+    let k: i64 = ast_kind(e);
+    if k == ast_call() {
+        if nbob_access(nbob_g(cx, 0), e) == 1 {
+            let _t: i64 = nbob_take(cx, nbob_base(nbob_g(cx, 0), __mind_load_i64(ast_child1(e))), tab);
+        }
+        let mut i: i64 = 0;
+        while i < ast_aux(e) {
+            let _a: i64 = nbob_find(cx, __mind_load_i64(ast_child1(e) + i * 8), tab);
+            i = i + 1;
+        }
+        return 0;
+    }
+    if k == ast_binop() {
+        return nbob_find(cx, ast_child0(e), tab) + nbob_find(cx, ast_child1(e), tab);
+    }
+    if (k - ast_let()) * (k - ast_assign()) == 0 {
+        return nbob_find(cx, ast_child2(e), tab);
+    }
+    if (k - ast_return()) * (k - ast_paren()) * (k - ast_neg()) * (k - ast_not()) * (k - ast_cast()) * (k - ast_if()) == 0 {
+        return nbob_find(cx, ast_child0(e), tab);
+    }
+    0
+}
+pub fn nbob_take(cx: i64, sum: i64, tab: i64) -> i64 {
+    if nbob_ok(sum) == 0 {
+        return 0;
+    }
+    let mut i: i64 = 0;
+    while i < nbtb_count(tab) {
+        if nbob_same(nbob_g(cx, 0), __mind_load_i64(nbtb_row(tab, i)), sum) == 1 {
+            return 0;
+        }
+        i = i + 1;
+    }
+    if i < nbob_sums() {
+        __mind_store_i64(nbtb_add(tab), sum)
+    }
+    0
+}
+
+// ---- the group ----
+// 1 iff no name of the sum is written, bound or unknown in the facts.
+pub fn nbob_stays(buf: i64, sum: i64, facts: i64, bits: i64) -> i64 {
+    let k: i64 = ast_kind(sum);
+    if k == ast_ident() {
+        return 1 - nbl_acc_has(buf, facts, bits, ast_span_lo(sum), ast_span_hi(sum));
+    }
+    if k == ast_paren() {
+        return nbob_stays(buf, ast_child0(sum), facts, bits);
+    }
+    if k == ast_binop() {
+        return nbob_stays(buf, ast_child0(sum), facts, bits) * nbob_stays(buf, ast_child1(sum), facts, bits);
+    }
+    1
+}
+// The end of the group that starts at statement i of the n at a. facts = the facts of each, 0 = not asked.
+pub fn nbob_end(cx: i64, a: i64, facts: i64, n: i64, i: i64, j: i64) -> i64 {
+    if (j >= n) + (j >= i + nbob_reach()) > 0 {
+        return j;
+    }
+    if __mind_load_i64(facts + j * 8) == 0 {
+        __mind_store_i64(facts + j * 8, nbl_facts(__mind_load_i64(a + j * 8)))
+    }
+    if nbob_stays(nbob_g(cx, 0), nbob_g(cx, 4), __mind_load_i64(facts + j * 8), 3) == 0 {
+        return j;
+    }
+    nbob_end(cx, a, facts, n, i, j + 1)
+}
+// The hidden name of the next group.
+pub fn nbob_name(cx: i64) -> i64 {
+    let no: i64 = nbob_g(cx, 2);
+    let t: i64 = __mind_alloc(16);
+    __mind_store_i64(t, 3 + (48 + no % 64) * 256 + (48 + no / 64) * 65536);
+    __mind_store_i64(t + 8, 0);
+    let lo: i64 = t - nbob_g(cx, 0);
+    nbl_with(nbl_ident(lo, lo + 3), 7, 64)
+}
+
+// Node e with the hidden name in the place of the sum of each access.
+pub fn nbob_x(cx: i64, e: i64) -> i64 {
+    if e == 0 {
+        return 0;
+    }
+    let k: i64 = ast_kind(e);
+    if k == ast_call() {
+        return nbob_call(cx, e);
+    }
+    if k == ast_block() {
+        return nbob_list(cx, e, 3, 0);
+    }
+    if (k - ast_binop()) * (k - ast_while()) == 0 {
+        return nbob_kid(cx, nbob_kid(cx, e, 3), 4);
+    }
+    if (k - ast_let()) * (k - ast_assign()) == 0 {
+        return nbob_kid(cx, e, 5);
+    }
+    if (k - ast_return()) * (k - ast_paren()) * (k - ast_neg()) * (k - ast_not()) * (k - ast_cast()) == 0 {
+        return nbob_kid(cx, e, 3);
+    }
+    if k == ast_if() {
+        return nbob_kid(cx, nbob_kid(cx, nbob_kid(cx, e, 3), 4), 5);
+    }
+    e
+}
+pub fn nbob_kid(cx: i64, e: i64, k: i64) -> i64 {
+    nbht_put(e, k, nbob_x(cx, nbl_f(e, k)))
+}
+// The list in word `at` of e from element `first` on.
+pub fn nbob_list(cx: i64, e: i64, at: i64, first: i64) -> i64 {
+    let n: i64 = ast_aux(e);
+    let a: i64 = nbl_f(e, at);
+    let out: i64 = __mind_alloc(n * 8 + 8);
+    let mut odd: i64 = 0;
+    let mut i: i64 = 0;
+    while i < n {
+        let c: i64 = __mind_load_i64(a + i * 8);
+        let r: i64 = if i < first {
+            c
+        } else {
+            nbob_x(cx, c)
+        };
+        __mind_store_i64(out + i * 8, r);
+        odd = odd | (r - c);
+        i = i + 1;
+    }
+    if odd == 0 {
+        return e;
+    }
+    nbl_with(e, at, out)
+}
+// An intrinsic that is no access can read the form of an argument, so it stays as it is written.
+pub fn nbob_call(cx: i64, e: i64) -> i64 {
+    let buf: i64 = nbob_g(cx, 0);
+    if nbob_access(buf, e) == 0 {
+        let p: i64 = buf + ast_span_lo(ast_child0(e));
+        if (__mind_load_i64(p) & 72057594037927935) == 26850548165467999 {
+            return e;
+        }
+        return nbob_list(cx, e, 4, 0);
+    }
+    let a: i64 = __mind_load_i64(ast_child1(e));
+    if nbob_same(buf, nbob_base(buf, a), nbob_g(cx, 4)) == 0 {
+        return nbob_list(cx, e, 4, 0);
+    }
+    let _h: i64 = nbob_s(cx, 3, nbob_g(cx, 3) + 1);
+    let sum: i64 = paren_inner(a);
+    let side: i64 = nbad_sum(buf, sum);
+    let args: i64 = __mind_alloc(ast_aux(e) * 8);
+    let mut i: i64 = 1;
+    while i < ast_aux(e) {
+        __mind_store_i64(args + i * 8, nbob_x(cx, __mind_load_i64(ast_child1(e) + i * 8)));
+        i = i + 1;
+    }
+    __mind_store_i64(args, if side == 0 {
+        nbob_g(cx, 5)
+    } else {
+        nbl_with(sum, 2 + side, nbob_g(cx, 5))
+    });
+    nbl_with(e, 4, args)
+}
+
+// The group of `sum` from statement i on, when it has two accesses: the array then holds the new
+// statements and `out` the `let` of the hidden name.
+pub fn nbob_group(cx: i64, a: i64, facts: i64, n: i64, i: i64, sum: i64, out: i64) -> i64 {
+    let buf: i64 = nbob_g(cx, 0);
+    if nbob_g(cx, 2) >= nbob_most() {
+        return 0;
+    }
+    if nbob_stays(buf, sum, nbob_g(cx, 1), 8) == 0 {
+        return 0;
+    }
+    let _p: i64 = nbob_s(cx, 3, 0) + nbob_s(cx, 4, sum) + nbob_s(cx, 5, nbob_name(cx));
+    let end: i64 = nbob_end(cx, a, facts, n, i, i);
+    let tmp: i64 = __mind_alloc((end - i) * 8 + 8);
+    let mut j: i64 = i;
+    while j < end {
+        __mind_store_i64(tmp + (j - i) * 8, nbob_x(cx, __mind_load_i64(a + j * 8)));
+        j = j + 1;
+    }
+    if nbob_g(cx, 3) < 2 {
+        return 0;
+    }
+    j = i;
+    while j < end {
+        __mind_store_i64(a + j * 8, __mind_load_i64(tmp + (j - i) * 8));
+        j = j + 1;
+    }
+    let s: i64 = nbl_with(nbl_ident(ast_span_lo(sum), ast_span_hi(sum)), 0, ast_let());
+    __mind_store_i64(s + 24, nbob_g(cx, 5));
+    __mind_store_i64(s + 40, sum);
+    __mind_store_i64(nbtb_add(out), s);
+    nbob_s(cx, 2, nbob_g(cx, 2) + 1)
+}
+
+// ---- the blocks of a function, the outer ones first ----
+// Blocks deeper than this stay as they are.
+pub fn nbob_deep() -> i64 {
+    64
+}
+pub fn nbob_block(cx: i64, b: i64, d: i64) -> i64 {
+    if b == 0 {
+        return b;
+    }
+    if (ast_kind(b) != ast_block()) + (d > nbob_deep()) > 0 {
+        return b;
+    }
+    let n: i64 = ast_aux(b);
+    let a: i64 = __mind_alloc(n * 8 + 8);
+    let facts: i64 = __mind_alloc(n * 8 + 8);
+    let out: i64 = nbtb_new(1, n + 4, 0);
+    let mut i: i64 = 0;
+    while i < n {
+        __mind_store_i64(a + i * 8, __mind_load_i64(ast_child0(b) + i * 8));
+        __mind_store_i64(facts + i * 8, 0);
+        i = i + 1;
+    }
+    let mut odd: i64 = 0;
+    i = 0;
+    while i < n {
+        let sums: i64 = nbtb_new(1, 4, 0);
+        let _f: i64 = nbob_find(cx, __mind_load_i64(a + i * 8), sums);
+        let mut q: i64 = 0;
+        while q < nbtb_count(sums) {
+            let _g: i64 = nbob_group(cx, a, facts, n, i, __mind_load_i64(nbtb_row(sums, q)), out);
+            q = q + 1;
+        }
+        let s: i64 = nbob_inner(cx, __mind_load_i64(a + i * 8), d);
+        odd = odd | (s - __mind_load_i64(ast_child0(b) + i * 8));
+        __mind_store_i64(nbtb_add(out), s);
+        i = i + 1;
+    }
+    if odd == 0 {
+        return b;
+    }
+    nbl_with(nbl_with(b, 3, nbtb_row(out, 0)), 6, nbtb_count(out))
+}
+pub fn nbob_inner(cx: i64, s: i64, d: i64) -> i64 {
+    let k: i64 = ast_kind(s);
+    if k == ast_block() {
+        return nbob_block(cx, s, d + 1);
+    }
+    if k == ast_while() {
+        return nbht_put(s, 4, nbob_block(cx, ast_child1(s), d + 1));
+    }
+    if k != ast_if() {
+        return s;
+    }
+    let t: i64 = nbht_put(s, 4, nbob_block(cx, ast_child1(s), d + 1));
+    if ast_child2(s) == 0 {
+        return t;
+    }
+    if ast_kind(ast_child2(s)) == ast_if() {
+        return nbht_put(t, 5, nbob_inner(cx, ast_child2(s), d + 1));
+    }
+    nbht_put(t, 5, nbob_block(cx, ast_child2(s), d + 1))
+}
+
+// The body that the lowering of function `node` compiles: `body`, the tree of the passes before this
+// one, with the groups done and read again. Only a function of the user part.
+pub fn nbob_fn_body(buf: i64, node: i64, flags: i64, body: i64) -> i64 {
+    if body == 0 {
+        return body;
+    }
+    if (ast_span_lo(node) < nbo_user_lo(flags)) + (ast_kind(body) != ast_block()) > 0 {
+        return body;
+    }
+    let fnf: i64 = nbl_facts(body);
+    if nbl_facts_unknown(fnf) == 1 {
+        return body;
+    }
+    let cx: i64 = __mind_alloc(48);
+    let _a: i64 = nbob_s(cx, 0, buf) + nbob_s(cx, 1, fnf) + nbob_s(cx, 2, 0) + nbob_s(cx, 3, 0);
+    let _b: i64 = nbob_s(cx, 4, 0) + nbob_s(cx, 5, 0);
+    let rw: i64 = nbob_block(cx, body, 0);
+    if rw == body {
+        return body;
+    }
+    nboc_verdict(buf, body, rw, nbob_g(cx, 2))
+}

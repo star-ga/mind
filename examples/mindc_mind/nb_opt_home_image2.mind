@@ -23,7 +23,7 @@ import nb_opt_home_image;
 pub fn nbhm_verify(hp: i64, fin: i64, m: i64) -> i64 {
     let n: i64 = __mind_load_i64(hp + 152);
     let ns: i64 = __mind_load_i64(hp + 16);
-    let c: i64 = nbh_fill(__mind_alloc(96), 12, 0);
+    let c: i64 = nbh_fill(__mind_alloc(104), 13, 0);
     __mind_store_i64(c, fin);
     __mind_store_i64(c + 8, m);
     __mind_store_i64(c + 16, nbh_fill(__mind_alloc(n * 8 + 16), n + 1, 0 - 1));
@@ -77,6 +77,7 @@ pub fn nbhm_op(hp: i64, c: i64, q: i64, i: i64, e: i64) -> i64 {
     let end: i64 = nbhm_take(hp, c, q);
     let m: i64 = nbhm_op_mask(hp, c, i, e);
     let ic: i64 = __mind_load_i64(c + 56);
+    let mut far: i64 = 0;
     let mut x: i64 = q;
     while x < end {
         let len: i64 = nbhd_at(__mind_load_i64(c), __mind_load_i64(c + 8), x, ic);
@@ -96,7 +97,12 @@ pub fn nbhm_op(hp: i64, c: i64, q: i64, i: i64, e: i64) -> i64 {
         if nbhm_flow_ok(ic, q, end) == 0 {
             return nbhm_bad(c);
         }
+        far = far + __mind_load_i64(ic + 64);
         x = x + len;
+    }
+    // [reg + number]: the same number in both forms (nb_opt_disp.mind).
+    if far != __mind_load_i64(c + 96) {
+        return nbhm_bad(c);
     }
     end
 }
@@ -138,6 +144,7 @@ pub fn nbhm_op_mask(hp: i64, c: i64, i: i64, e: i64) -> i64 {
     if rec < 0 {
         return nbhm_bad(c);
     }
+    __mind_store_i64(c + 96, __mind_load_i64(__mind_load_i64(hp + 256) + i * 16 + 8));
     m | rec
 }
 // 1 when slot `id` is the present place of a value of the operation.
@@ -307,7 +314,7 @@ pub fn nbh_plan(hp: i64, code: String, values: i64) -> i64 {
         return 0;
     }
     let nl: i64 = __mind_load_i64(hp + 32);
-    __mind_store_i64(hp + 256, nbh_fill(__mind_alloc(nl * 8 + 8), nl, 0 - 1));
+    __mind_store_i64(hp + 256, nbh_fill(__mind_alloc(nl * 16 + 16), nl * 2, 0 - 1));
     if nbhc_verify(hp) == 0 {
         return 0 - 1;
     }
