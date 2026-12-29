@@ -35,6 +35,7 @@ import std.string;
 import std.io;
 import nb_emit_core;
 import nb_imm;
+import nb_cond_jump;
 import nb_part_dispatch;
 import tc_std_surface_table;
 import nb_ast;
@@ -28348,6 +28349,16 @@ pub fn nb_emit_cmp_je_zero(code: String, cond_disp: i64, jmps: i64, jcell: i64) 
     nb_u32(c7, 0)
 }
 
+// The jump that leaves an `if` or a `while` whose condition is false: straight from the comparison
+// (nb_cond_jump.mind), or from the 0 or 1 in the slot of the condition.
+pub fn nb_leave_if_false(code: String, lcell: i64, cond_disp: i64, jmps: i64, jcell: i64) -> String {
+    let answer: i64 = nbcj_answer(lcell);
+    if answer == 0 {
+        return nb_emit_cmp_je_zero(code, cond_disp, jmps, jcell);
+    }
+    nbcj_jump(code, answer, jmps, jcell)
+}
+
 // `jmp rel32(0 placeholder)` (mirror src/native::emit_jmp). Records the jmp's
 // rel32 site (fn-relative), target -1 (back-patched once end_at known).
 //   jmp = E9 <rel32>
@@ -28388,7 +28399,7 @@ pub fn nb_patch_jmps(code_addr: i64, jmps: i64, njmps: i64, c: i64) -> i64 {
         return nb_patch_jmps(code_addr, jmps, njmps, mid);
     }
     let site: i64 = __mind_load_i64(jmps + (c * 2 + 0) * 8);
-    let target: i64 = __mind_load_i64(jmps + (c * 2 + 1) * 8);
+    let target: i64 = nbcj_target(jmps, c);
     if target < 0 {
         return nb_patch_jmps(code_addr, jmps, njmps, c + 1);
     }
@@ -29976,6 +29987,8 @@ pub fn nb_expr(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
     // nb_index_len test the bounds guard uses) poisons. Poison only, no slot
     // consumed, so nb_count_expr's binop arm is unchanged.
     if k == ast_binop() {
+        // 1 = the statement wants the jump and not the value of this comparison (nb_cond_jump.mind).
+        let asked: i64 = nbcj_take(lcell, node);
         if nb_index_len(paren_inner(ast_child0(node)), buf, lets, lcell) >= 0 {
             __mind_store_i64(lcell + 80, 1)
         }
@@ -30045,6 +30058,10 @@ pub fn nb_expr(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
                         nb_slot_disp(rhs_id)
                     };
                     let g1: String = nb_fp_movsd_load_xmm0(s2.code, xa_disp);
+                    if asked == 1 {
+                        let gj: String = nbcj_answer_float(g1, lcell, fcc, nb_fp_parity_fix(op), mb_disp);
+                        return NbState { code: gj, next_id: id + 1, last_id: id, ncalls: s2.ncalls };
+                    }
                     let g2: String = nb_fp_cmp_xmm0_mem(g1, fcc, mb_disp, nb_fp_parity_fix(op));
                     let g3: String = nb_store_rax(g2, nb_slot_disp(id));
                     return NbState { code: g3, next_id: id + 1, last_id: id, ncalls: s2.ncalls };
@@ -30086,6 +30103,11 @@ pub fn nb_expr(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
         let c1: String = nb_val_load_rax(dplan, nbim_pick(side, lhs_id, rhs_id), s2.code);
         let op_e: i64 = nbim_op(node, side);
         let setcc: i64 = vw_setcc(nb_setcc_opcode(op_e), node, op_e);
+        if asked == 1 {
+            // A function with a jump has no register homes (nb_dtk_scan_stmt): both operands have slots.
+            let cj: String = nbcj_answer_int(c1, lcell, setcc, side, nbcj_literal(node, buf, side), nb_slot_disp(rhs_id));
+            return NbState { code: cj, next_id: id + 1, last_id: id, ncalls: s2.ncalls };
+        }
         let c2: String = if side > 0 {
             nbim_op_rax(c1, op_e, setcc, nbim_side_value(node, buf, side), vw_count_width(node, op))
         } else {
@@ -33043,10 +33065,11 @@ pub fn nb_emit_while(st: NbState, buf: i64, node: i64, params_addr: i64, n_param
     let header: i64 = string_len(c_copyin);
 
     // cond ; cmp/je-exit(cond==0).
+    let _ask: i64 = nbcj_ask(lcell, cond);
     let sc: NbState = nb_expr(s_copyin, buf, cond, params_addr, n_params, calls, lets, lcell);
     let cond_id: i64 = sc.last_id;
     let _cc: i64 = nb_cond_check(cond, cond_id, lcell);
-    let c_je: String = nb_emit_cmp_je_zero(sc.code, nb_slot_disp(cond_id), jmps, jcell);
+    let c_je: String = nb_leave_if_false(sc.code, lcell, nb_slot_disp(cond_id), jmps, jcell);
     let je_which: i64 = __mind_load_i64(jcell) - 1;
     let s_je: NbState = NbState { code: c_je, next_id: sc.next_id, last_id: sc.last_id, ncalls: sc.ncalls };
 
@@ -33901,10 +33924,11 @@ pub fn nb_if_stmt_simple(st: NbState, buf: i64, node: i64, params_addr: i64, n_p
     let else_blk: i64 = ast_child2(node);
 
     // cond
+    let _ask: i64 = nbcj_ask(lcell, cond);
     let sc: NbState = nb_expr(st, buf, cond, params_addr, n_params, calls, lets, lcell);
     let cond_id: i64 = sc.last_id;
     let _cc: i64 = nb_cond_check(cond, cond_id, lcell);
-    let c_je: String = nb_emit_cmp_je_zero(sc.code, nb_slot_disp(cond_id), jmps, jcell);
+    let c_je: String = nb_leave_if_false(sc.code, lcell, nb_slot_disp(cond_id), jmps, jcell);
     let je_which: i64 = __mind_load_i64(jcell) - 1;
     let s_je: NbState = NbState { code: c_je, next_id: sc.next_id, last_id: sc.last_id, ncalls: sc.ncalls };
 
@@ -34040,10 +34064,11 @@ pub fn nb_if_stmt_merged(st: NbState, buf: i64, node: i64, params_addr: i64, n_p
     let n_else_ph: i64 = nb_merge_ph_count(mt, nmerged, 0, 1, 0);
 
     // cond ; je.
+    let _ask: i64 = nbcj_ask(lcell, cond);
     let sc: NbState = nb_expr(st, buf, cond, params_addr, n_params, calls, lets, lcell);
     let cond_id: i64 = sc.last_id;
     let _cc: i64 = nb_cond_check(cond, cond_id, lcell);
-    let c_je: String = nb_emit_cmp_je_zero(sc.code, nb_slot_disp(cond_id), jmps, jcell);
+    let c_je: String = nb_leave_if_false(sc.code, lcell, nb_slot_disp(cond_id), jmps, jcell);
     let je_which: i64 = __mind_load_i64(jcell) - 1;
     let s_je: NbState = NbState { code: c_je, next_id: sc.next_id, last_id: sc.last_id, ncalls: sc.ncalls };
 
@@ -34197,10 +34222,11 @@ pub fn nb_if_value_simple(st: NbState, buf: i64, node: i64, params_addr: i64, n_
     let _mte: i64 = nb_mark_tail_if_when(obs, else_sa, else_sl);
 
     // cond
+    let _ask: i64 = nbcj_ask(lcell, cond);
     let sc: NbState = nb_expr(st, buf, cond, params_addr, n_params, calls, lets, lcell);
     let cond_id: i64 = sc.last_id;
     let _cc: i64 = nb_cond_check(cond, cond_id, lcell);
-    let c_je: String = nb_emit_cmp_je_zero(sc.code, nb_slot_disp(cond_id), jmps, jcell);
+    let c_je: String = nb_leave_if_false(sc.code, lcell, nb_slot_disp(cond_id), jmps, jcell);
     let je_which: i64 = __mind_load_i64(jcell) - 1;
     let s_je: NbState = NbState { code: c_je, next_id: sc.next_id, last_id: sc.last_id, ncalls: sc.ncalls };
 
@@ -34309,10 +34335,11 @@ pub fn nb_if_value_merged(st: NbState, buf: i64, node: i64, params_addr: i64, n_
     let n_else_ph: i64 = nb_merge_ph_count(mt, nmerged, 0, 1, 0);
 
     // cond ; je-exit.
+    let _ask: i64 = nbcj_ask(lcell, cond);
     let sc: NbState = nb_expr(st, buf, cond, params_addr, n_params, calls, lets, lcell);
     let cond_id: i64 = sc.last_id;
     let _cc: i64 = nb_cond_check(cond, cond_id, lcell);
-    let c_je: String = nb_emit_cmp_je_zero(sc.code, nb_slot_disp(cond_id), jmps, jcell);
+    let c_je: String = nb_leave_if_false(sc.code, lcell, nb_slot_disp(cond_id), jmps, jcell);
     let je_which: i64 = __mind_load_i64(jcell) - 1;
     let s_je: NbState = NbState { code: c_je, next_id: sc.next_id, last_id: sc.last_id, ncalls: sc.ncalls };
 
@@ -37286,7 +37313,7 @@ pub fn hm_je(code: String, disp: i64, jmps: i64, jcell: i64, hc: i64, lcell: i64
         let _p: i64 = hm_poison(lcell);
         return code;
     }
-    nb_emit_cmp_je_zero(code, disp, jmps, jcell)
+    nb_leave_if_false(code, lcell, disp, jmps, jcell)
 }
 pub fn hm_jmp(code: String, jmps: i64, jcell: i64, hc: i64, lcell: i64) -> String {
     if __mind_load_i64(jcell) >= __mind_load_i64(hc + 72) {
@@ -37537,6 +37564,7 @@ pub fn hm_if(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64, 
     let else_blk: i64 = ast_child2(node);
     let r: i64 = st.next_id;
     let s0: NbState = NbState { code: st.code, next_id: r + 1, last_id: st.last_id, ncalls: st.ncalls };
+    let _ask: i64 = nbcj_ask(lcell, cond);
     let sc: NbState = nb_expr(s0, buf, cond, params_addr, n_params, calls, lets, lcell);
     let _cc: i64 = nb_cond_check(cond, sc.last_id, lcell);
     let nj0: i64 = __mind_load_i64(jcell);
@@ -37582,6 +37610,7 @@ pub fn hm_while(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i6
     let cond: i64 = ast_child0(node);
     let body: i64 = ast_child1(node);
     let header: i64 = string_len(st.code);
+    let _ask: i64 = nbcj_ask(lcell, cond);
     let sc: NbState = nb_expr(st, buf, cond, params_addr, n_params, calls, lets, lcell);
     let _cc: i64 = nb_cond_check(cond, sc.last_id, lcell);
     let nj0: i64 = __mind_load_i64(jcell);
@@ -37603,7 +37632,8 @@ pub fn hm_while(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i6
     __mind_store_i64(hc + 32, brk_mark);
     __mind_store_i64(hc + 48, save_depth);
     __mind_store_i64(hc + 56, save_header);
-    NbState { code: c_back, next_id: s_b.next_id, last_id: sc.last_id, ncalls: s_b.ncalls }
+    // The value of a loop is 0, as on the numbered path: the slot of the condition can be empty.
+    nb_emit_const0(NbState { code: c_back, next_id: s_b.next_id, last_id: sc.last_id, ncalls: s_b.ncalls })
 }
 
 pub fn hm_patch_breaks(hc: i64, jmps: i64, i: i64, n: i64, target: i64) -> i64 {

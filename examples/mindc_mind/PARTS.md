@@ -466,6 +466,14 @@ stays that of `nb_count_expr`. A literal that needs more than 32 bits, a divisor
 side of a minus keep their slot. The planner of the register homes still counts the literal as
 a value, as its Rust twin does.
 
+## The comparison in its jump
+
+`nb_cond_jump.mind` sends the comparison of an `if` or a `while` straight into the jump
+(`cmp ; jge ELSE`). The statement asks for the comparison node (`nbcj_ask`, words +152 and
++160 of the let cell), the binop arm of `nb_expr` answers with the jump, and
+`nb_leave_if_false` in `main.mind` emits it. Every other condition keeps its 0 or 1 in a slot.
+With a NaN `<`, `<=`, `>`, `>=` and `==` are false and `!=` is true, as before.
+
 ## The lexer and the parser
 
 Their parts, with `nb_lex_scan.mind`, and the trim of the std text are in
