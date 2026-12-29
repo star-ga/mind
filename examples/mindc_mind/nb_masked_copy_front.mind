@@ -42,8 +42,9 @@ pub fn nbsz_front(tx: i64, wo: i64, w: i64, front: i64) -> i64 {
     if nbfp_eq(buf, nblc_f(nblc_f(w, 3), 3), c) == 0 {
         return 0;
     }
-    let kx: i64 = __mind_alloc(80);
+    let kx: i64 = __mind_alloc(88);
     __mind_store_i64(kx + 72, __mind_load_i64(tx + 32));
+    __mind_store_i64(kx + 80, 4000);
     let mut i: i64 = 0;
     while i < 4 {
         __mind_store_i64(kx + i * 8, __mind_load_i64(tx + i * 8));

@@ -308,7 +308,7 @@ def check_frame_block(wd) -> int:
 # The rules for loops: testdata/<folder>/*.mind -> the least count of programs. A program yes_* has another image without the
 # rule of its folder, each other one the same, and refused_* has none. A first line `// args: ..` names the runs. The programs of
 # LOOP_OTHER only have to give equal output: numbers in an address, an assert in a callee, and a table that pays in a test build only.
-LOOP_FOLDERS = {"native_row_test": 53, "native_loop_fill": 42, "native_loop_keep": 48, "native_masked_copy": 83}
+LOOP_FOLDERS = {"native_row_test": 53, "native_loop_fill": 42, "native_loop_keep": 48, "native_masked_copy": 97}
 _COLUMN = bytes.fromhex("56574983bb20010000007421660fefc0")  # the start of the block of nb_masked_copy_bytes.mind: in yes_* of native_masked_copy and nowhere else
 LOOP_OTHER = ("yes_offset_", "yes_one_base", "call_assert", "no_light")
 

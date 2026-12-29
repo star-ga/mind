@@ -36,6 +36,13 @@ pub fn nbtv_join(a: i64, b: i64) -> i64 {
     }
     a
 }
+// The type of a value with two arms: both must be known, and one type.
+pub fn nbtv_both(a: i64, b: i64) -> i64 {
+    if a * b == 0 {
+        return 3;
+    }
+    nbtv_join(a, b)
+}
 // 1 or 2, or 0 for not known, or 3 for any other type.
 pub fn nbtv_of(kx: i64, e: i64, left: i64) -> i64 {
     if e == 0 {
@@ -43,6 +50,12 @@ pub fn nbtv_of(kx: i64, e: i64, left: i64) -> i64 {
     }
     if left <= 0 {
         return 0;
+    }
+    // Word 10 of the record is the work that is left: a chain of names that each stand two times doubles it at each step.
+    let work: i64 = __mind_load_i64(kx + 80);
+    __mind_store_i64(kx + 80, work - 1);
+    if work <= 0 {
+        return 3;
     }
     let k: i64 = nblc_f(e, 0);
     if k == 1 {
@@ -83,7 +96,7 @@ pub fn nbtv_of(kx: i64, e: i64, left: i64) -> i64 {
         return 0;
     }
     if k == 16 {
-        return nbtv_join(nbtv_of(kx, nbfc_only(nblc_f(e, 4)), left - 1), nbtv_of(kx, nbfc_only(nblc_f(e, 5)), left - 1));
+        return nbtv_both(nbtv_of(kx, nbfc_only(nblc_f(e, 4)), left - 1), nbtv_of(kx, nbfc_only(nblc_f(e, 5)), left - 1));
     }
     if k != 3 {
         return 3;
