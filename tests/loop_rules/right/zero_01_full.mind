@@ -1,0 +1,16 @@
+// RULE E, SECOND PROGRAM, OTHER DATA: a table of squares is written completely, then read. No zero is ever read.
+fn sum(at: i64, n: i64) -> i64 {
+    let mut s = 1469598103934665603;
+    for i in 0..n { s = (s ^ (__mind_load_i8(at + i) & 255)) * 1099511628211; }
+    return s;
+}
+fn main() -> i64 {
+    let mut s = 0;
+    for r in 0..50 {
+        let size = 4000; let at = __mind_alloc(size);
+        for i in 0..size { __mind_store_i8(at + i, i * i + r); }
+        s = s ^ sum(at, size); __mind_free(at);
+    }
+    print(s, "\n");
+    return 0;
+}

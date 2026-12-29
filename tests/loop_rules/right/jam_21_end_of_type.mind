@@ -1,0 +1,24 @@
+// RULE A: the outer loop ends at the largest i64, so x + 4 wraps. The test for one more group must be made with the rounds that are left.
+fn check(i: i64, n: i64, size: i64) { if i < 0 || i + n > size { assert(false); } }
+fn put(at: i64, size: i64, i: i64, r: i64, g: i64, b: i64) {
+    check(i, 3, size);
+    __mind_store_i8(at + i, r); __mind_store_i8(at + i + 1, g); __mind_store_i8(at + i + 2, b);
+}
+fn sum(at: i64, n: i64) -> i64 {
+    let mut s = 1469598103934665603;
+    for i in 0..n { s = (s ^ __mind_load_i8(at + i)) * 1099511628211; }
+    return s;
+}
+fn run(at: i64, size: i64, first: i64, last: i64, h: i64) {
+    let w = last - first;
+    for x in first..last {
+        let c = x - first;
+        for y in 0..h { put(at, size, (y * w + c) * 3, c, y, x % 256); }
+    }
+}
+fn main() -> i64 {
+    let last = 9223372036854775807; let at = __mind_alloc(11 * 20 * 3);
+    run(at, 11 * 20 * 3, last - 11, last, 20);
+    print(sum(at, 11 * 20 * 3), "\n");
+    return 0;
+}

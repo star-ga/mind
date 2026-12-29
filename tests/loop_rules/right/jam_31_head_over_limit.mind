@@ -1,0 +1,42 @@
+// RULE A FIRES, with the counter of passes: the head of round x = 2 never ends. The memory belongs to the program, and a second process sees the whole columns 0 and 1.
+// A second process looks at the memory of the first one after 1 second and writes it to a file.
+extern "C" {
+    fn fork() -> i32;
+    fn sleep(seconds: i32) -> i32;
+    fn kill(pid: i32, signal: i32) -> i32;
+    fn waitpid(pid: i32, status: i64, options: i32) -> i32;
+    fn process_vm_readv(pid: i32, here: i64, n: i64, there: i64, m: i64, flags: i64) -> i64;
+    fn open(path: i64, flags: i32, mode: i32) -> i32;
+    fn write(fd: i32, at: i64, n: i64) -> i64;
+}
+import std.string;
+fn look(pid: i32, at: i64, size: i64) -> i64 {
+    let copy = __mind_alloc(size); let here = __mind_alloc(16); let there = __mind_alloc(16);
+    __mind_store_i64(here, copy); __mind_store_i64(here + 8, size); __mind_store_i64(there, at); __mind_store_i64(there + 8, size);
+    sleep(1);
+    let got = process_vm_readv(pid, here, 1, there, 1, 0);
+    kill(pid, 9); waitpid(pid, 0, 0);
+    let name: String = string_push_byte(string_slice_from("storage.bin", 0), 0);
+    write(open(string_addr(name), 577, 420), copy, size);
+    return got;
+}
+fn check(i: i64, n: i64, size: i64) { if i < 0 || i + n > size { assert(false); } }
+fn put(at: i64, size: i64, i: i64, r: i64, g: i64, b: i64) {
+    check(i, 3, size);
+    __mind_store_i8(at + i, r); __mind_store_i8(at + i + 1, g); __mind_store_i8(at + i + 2, b);
+}
+fn run(at: i64, size: i64, cells: i64, w: i64, h: i64) {
+    for x in 0..w {
+        let mut p = x; let mut c = 48;
+        while c == 48 { p = if x == 2 { (p + 1) % 8 } else { 9 }; c = __mind_load_i8(cells + p); }
+        for y in 0..h { put(at, size, (y * w + x) * 3, x + 1, y + 1, c); }
+    }
+}
+fn main() -> i64 {
+    let w = 8; let h = 24; let size = w * h * 3; let at = __mind_alloc(size); let cells = __mind_alloc(16);
+    for i in 0..16 { __mind_store_i8(cells + i, if i == 9 { 49 } else { 48 }); }
+    let pid = fork();
+    if pid == 0 { run(at, size, cells, w, h); return 5; }
+    print(look(pid, at, size), "\n");
+    return 0;
+}

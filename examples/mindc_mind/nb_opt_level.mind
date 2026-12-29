@@ -95,7 +95,7 @@ pub fn nbo_poison() -> i64 {
     732819469
 }
 // The passes OptLevel::Full runs: 1 = LICM, 2 = linear-scan homes, 4 = leaf inlining,
-// 8 = the loop fill rule (nb_loop_fill.mind).
+// 8 = the loop fill rule (nb_loop_fill.mind), 16 = the row test (nb_loop_test.mind).
 pub fn nbo_pass_mask() -> i64 {
-    15
+    31
 }

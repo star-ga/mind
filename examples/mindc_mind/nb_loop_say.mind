@@ -1,0 +1,269 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The loop table of one function, part 13: the table as text, for its tests and for a reader.
+// docs/native-loop-table.md has the lines.
+// PART RULE: std, intrinsics and other parts only.
+
+import std.string;
+import nb_loop_form;
+import nb_loop_rows;
+import nb_loop_rule;
+import nb_loop_why;
+import nb_loop_near;
+import nb_opt_licm_facts;
+
+// ---- text ----
+// [address, length, room]
+pub fn nly_new() -> i64 {
+    let o: i64 = __mind_alloc(24);
+    __mind_store_i64(o, __mind_alloc(4096));
+    __mind_store_i64(o + 8, 0);
+    __mind_store_i64(o + 16, 4096);
+    o
+}
+pub fn nly_byte(o: i64, c: i64) -> i64 {
+    let n: i64 = __mind_load_i64(o + 8);
+    if n >= __mind_load_i64(o + 16) {
+        let _g: i64 = nly_grow(o, n);
+    }
+    __mind_store_i8(__mind_load_i64(o) + n, c);
+    __mind_store_i64(o + 8, n + 1);
+    0
+}
+pub fn nly_grow(o: i64, n: i64) -> i64 {
+    let old: i64 = __mind_load_i64(o);
+    let wide: i64 = __mind_alloc(n * 2);
+    let mut i: i64 = 0;
+    while i < n {
+        __mind_store_i64(wide + i, __mind_load_i64(old + i));
+        i = i + 8;
+    }
+    __mind_store_i64(o, wide);
+    __mind_store_i64(o + 16, n * 2);
+    0
+}
+// The bytes [lo, hi) of buf. A run of blanks and line ends is one blank.
+pub fn nly_bytes(o: i64, buf: i64, lo: i64, hi: i64) -> i64 {
+    let mut blank: i64 = 0;
+    let mut i: i64 = lo;
+    while i < hi {
+        let c: i64 = __mind_load_i64(buf + i) & 255;
+        if c == 32 || c == 10 || c == 13 || c == 9 {
+            blank = 1;
+        } else {
+            if blank == 1 {
+                nly_byte(o, 32)
+            }
+            blank = 0;
+            nly_byte(o, c)
+        }
+        i = i + 1;
+    }
+    0
+}
+pub fn nly_text(o: i64, s: String) -> i64 {
+    let mut i: i64 = 0;
+    while i < s.len {
+        nly_byte(o, __mind_load_i8(s.addr + i));
+        i = i + 1;
+    }
+    0
+}
+pub fn nly_number(o: i64, v: i64) -> i64 {
+    if v < 0 {
+        nly_byte(o, 45);
+        return nly_digits(o, v);
+    }
+    nly_digits(o, 0 - v)
+}
+// The digits of a number that is not above 0, so the smallest i64 has its digits too.
+pub fn nly_digits(o: i64, v: i64) -> i64 {
+    if v <= 0 - 10 {
+        nly_digits(o, v / 10)
+    }
+    nly_byte(o, 48 - v % 10)
+}
+// A name, or the word `for` and its variable for the counter that a program cannot name.
+pub fn nly_name(o: i64, buf: i64, lo: i64, hi: i64) -> i64 {
+    let mut end: i64 = lo;
+    let mut words: i64 = 0;
+    while end < hi && words < 2 {
+        end = end + 1;
+        if (__mind_load_i64(buf + end) & 255) == 32 {
+            words = words + 1;
+        }
+    }
+    nly_bytes(o, buf, lo, end)
+}
+
+// ---- forms ----
+// `at + 3*w*# + 1`: # is the counter, @ a masked index, ? no form.
+pub fn nly_form(o: i64, buf: i64, p: i64) -> i64 {
+    if p == 0 {
+        return nly_byte(o, 63);
+    }
+    if nlf_count(p) == 0 {
+        return nly_byte(o, 48);
+    }
+    let mut i: i64 = 0;
+    while i < nlf_count(p) {
+        if i > 0 {
+            nly_text(o, " + ")
+        }
+        nly_term(o, buf, nlf_term(p, i));
+        i = i + 1;
+    }
+    0
+}
+pub fn nly_term(o: i64, buf: i64, term: i64) -> i64 {
+    let n: i64 = __mind_load_i64(term + 8);
+    let v: i64 = __mind_load_i64(term);
+    if n == 0 || v != 1 {
+        nly_number(o, v)
+    }
+    let mut i: i64 = 0;
+    while i < n {
+        if i > 0 || v != 1 {
+            nly_byte(o, 42)
+        }
+        nly_factor(o, buf, nlf_factor(term, i));
+        i = i + 1;
+    }
+    0
+}
+pub fn nly_factor(o: i64, buf: i64, f: i64) -> i64 {
+    if f == nlf_counter() {
+        return nly_byte(o, 35);
+    }
+    if f < 0 {
+        return nly_byte(o, 64);
+    }
+    nly_name(o, buf, nbl_f(f, 1), nbl_f(f, 2))
+}
+
+// ---- decisions ----
+pub fn nly_reason(why: i64) -> String {
+    if why == nlg_unknown_kind() {
+        return "unknown_kind";
+    }
+    if why == nlg_marked() {
+        return "marked_function";
+    }
+    if why == nlg_calls_itself() {
+        return "calls_itself";
+    }
+    if why == nlg_no_range() {
+        return "no_range";
+    }
+    if why == nlg_no_outer_loop() {
+        return "no_outer_loop";
+    }
+    if why == nlg_early_exit() {
+        return "early_exit";
+    }
+    if why == nlg_start_moves() {
+        return "start_moves";
+    }
+    if why == nlg_end_moves() {
+        return "end_moves";
+    }
+    if why == nlg_effect() {
+        return "effect_of_call";
+    }
+    if why == nlg_type() {
+        return "type_not_known";
+    }
+    if why == nlg_reads() {
+        return "reads_memory";
+    }
+    if why == nlg_outer_changes() {
+        return "changes_in_outer_loop";
+    }
+    if why == nlg_not_each() {
+        return "not_in_each_round";
+    }
+    if why == nlg_cheap() {
+        return "too_cheap";
+    }
+    if why == nlg_no_value() {
+        return "no_value";
+    }
+    if why == nlg_changes() {
+        return "changes_in_loop";
+    }
+    if why == nlg_no_mask() {
+        return "no_mask";
+    }
+    if why == nlg_not_shown() {
+        return "key_not_shown";
+    }
+    if why == nlg_no_known_range() {
+        return "no_known_range";
+    }
+    if why == nlg_blocks_meet() {
+        return "blocks_meet";
+    }
+    if why == nlg_no_check() {
+        return "no_check";
+    }
+    "-"
+}
+// One line: NAME loop RULE fires|never REASON TESTS
+pub fn nly_decision(o: i64, t: i64, lp: i64, rule: i64, why: i64) -> i64 {
+    let nm: i64 = nbl_f(nlt_t(t, 1), 3);
+    nly_bytes(o, nlt_t(t, 0), nbl_f(nm, 1), nbl_f(nm, 2));
+    nly_byte(o, 9);
+    nly_number(o, lp + 1);
+    nly_byte(o, 9);
+    nly_byte(o, rule);
+    if why == nlg_fires() {
+        nly_text(o, "\tfires\t-\t");
+        nly_tests(o, t, lp, rule)
+    } else {
+        nly_text(o, "\tnever\t");
+        nly_text(o, nly_reason(why));
+        nly_byte(o, 9);
+        nly_byte(o, 45)
+    }
+    nly_byte(o, 10)
+}
+// What the program tests in front of the loop.
+pub fn nly_tests(o: i64, t: i64, lp: i64, rule: i64) -> i64 {
+    if rule == 82 {
+        return nly_text(o, "range");
+    }
+    if rule == 66 {
+        return nly_text(o, "rounds");
+    }
+    nly_text(o, "rounds");
+    if nlg_meet(t, lp) == nlt_ask() {
+        nly_text(o, " blocks_meet")
+    }
+    if nly_signed(t, lp, nlt_count(t, nlt_values()) - 1) == 1 {
+        nly_text(o, " index_sign")
+    }
+    0
+}
+// 1 when a kept value has an index that can be negative.
+pub fn nly_signed(t: i64, lp: i64, i: i64) -> i64 {
+    if i < 0 {
+        return 0;
+    }
+    let row: i64 = nlt_row(t, nlt_values(), i);
+    if nlt_w(row, 0) == lp && nlt_w(row, 2) == 2 && nlt_w(row, 7) == 1 && nlg_value(t, row) == nlg_fires() {
+        return 1;
+    }
+    nly_signed(t, lp, i - 1)
+}
+pub fn nly_decisions(o: i64, t: i64) -> i64 {
+    let mut lp: i64 = 0;
+    while lp < nlt_count(t, nlt_loops()) {
+        nly_decision(o, t, lp, 82, nlg_row_test(t, lp));
+        nly_decision(o, t, lp, 66, nlg_decide_b(t, lp));
+        nly_decision(o, t, lp, 67, nlg_decide_c(t, lp));
+        lp = lp + 1;
+    }
+    0
+}

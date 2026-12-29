@@ -1,0 +1,91 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// One program: parse it, fill the table of each function, say it as text.
+//
+// The first line `// marked: NAME ..` of a program names the functions whose time must not show
+// their data. The tree has no such mark yet, so the test program hands it over.
+
+import std.vec;
+import nb_ast;
+import nb_lex_main;
+import nb_loop_find;
+import nb_loop_name;
+import nb_loop_rows;
+import nb_loop_say;
+import nb_loop_say_rows;
+import nb_opt_licm_facts;
+import nb_parse_top;
+import table_text;
+
+pub fn say_decisions() -> i64 {
+    1
+}
+pub fn say_rows() -> i64 {
+    2
+}
+pub fn say_nothing() -> i64 {
+    3
+}
+pub fn only_parse() -> i64 {
+    4
+}
+
+// Is the name of function f one of the words of the line `// marked:`?
+fn is_marked(buf: i64, n: i64, f: i64) -> i64 {
+    if starts(buf, 0, n, "// marked:") == 0 {
+        return 0;
+    }
+    let nm: i64 = nbl_f(f, 3);
+    let len: i64 = nbl_f(nm, 2) - nbl_f(nm, 1);
+    let end: i64 = line_end(buf, 0, n);
+    let mut at: i64 = 10;
+    while at + len < end + 1 {
+        let before: i64 = __mind_load_i8(buf + at - 1);
+        let behind: i64 = __mind_load_i8(buf + at + len);
+        if before == 32 && (behind == 32 || behind == 10) && same_bytes(buf + at, buf + nbl_f(nm, 1), len) == 1 {
+            return 1;
+        }
+        at = at + 1;
+    }
+    0
+}
+
+// Adds the text of the program [buf, buf + n) to o. Returns [functions, loops].
+pub fn say_program(o: i64, buf: i64, n: i64, what: i64) -> i64 {
+    let out: i64 = __mind_alloc(16);
+    let toks: Vec = lex(buf, n);
+    let root: i64 = parse_native(toks, buf);
+    let items: i64 = ast_child0(root);
+    let count: i64 = ast_aux(root);
+    let fns: i64 = __mind_alloc(count * 8 + 8);
+    let mut fn_count: i64 = 0;
+    let mut i: i64 = 0;
+    while i < count {
+        let f: i64 = __mind_load_i64(items + i * 8);
+        if ast_kind(f) == ast_fn_def() {
+            __mind_store_i64(fns + fn_count * 8, f);
+            fn_count = fn_count + 1;
+        }
+        i = i + 1;
+    }
+    let table: i64 = nlt_functions(buf, fns, fn_count);
+    let mut loops: i64 = 0;
+    let mut k: i64 = 0;
+    while k < fn_count && what != only_parse() {
+        let f: i64 = __mind_load_i64(fns + k * 8);
+        let t: i64 = nlt_fill(buf, f, table, is_marked(buf, n, f));
+        loops = loops + nlt_count(t, nlt_loops());
+        if what == say_rows() {
+            nly_rows(o, t)
+        }
+        if what != say_nothing() {
+            nly_decisions(o, t)
+        }
+        k = k + 1;
+    }
+    __mind_store_i64(out, fn_count);
+    __mind_store_i64(out + 8, loops);
+    out
+}

@@ -1,0 +1,12 @@
+// RULE E MUST NOT FIRE: a row has 100 bytes and 97 are written.
+fn sum(at: i64, n: i64) -> i64 {
+    let mut s = 1469598103934665603;
+    for i in 0..n { s = (s ^ (__mind_load_i8(at + i) & 255)) * 1099511628211; }
+    return s;
+}
+fn main() -> i64 {
+    let size = 4000; let at = __mind_alloc(size);
+    for y in 0..40 { for x in 0..97 { __mind_store_i8(at + y * 100 + x, x + y); } }
+    print(sum(at, size), "\n");
+    return 0;
+}

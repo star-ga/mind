@@ -1,0 +1,110 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The test program of the loop table (examples/mindc_mind/nb_loop_*.mind). It reads the standard
+// input. It is no part of the compiler.
+//
+//   decide   a program: one line for each loop and rule      rows     the rows too
+//   walk     the count of its loops only                     parse    the time of the parser
+//   cases    a file of cases (table_cases)                   write    the same file, new texts
+//   table    the programs of the rules (table_check)         fires    the list of what fires
+//   many     nothing is read: 1,000 loops, two shapes
+// Exit: 0 all good, 1 a test failed, 2 a wrong command.
+
+import std.cli;
+import std.string;
+import nb_loop_say;
+import table_cases;
+import table_check;
+import table_program;
+import table_text;
+
+fn is(s: String, w: String) -> i64 {
+    if s.len != w.len {
+        return 0;
+    }
+    same_bytes(s.addr, w.addr, w.len)
+}
+
+fn counts(o: i64, first: String, r: i64, second: String) -> i64 {
+    nly_text(o, first);
+    nly_number(o, __mind_load_i64(r));
+    nly_text(o, second);
+    nly_number(o, __mind_load_i64(r + 8));
+    nly_byte(o, 10)
+}
+
+fn program(o: i64, a: i64, n: i64, what: i64) -> i64 {
+    let r: i64 = say_program(o, a, n, what);
+    if what == say_nothing() || what == only_parse() {
+        counts(o, "functions ", r, " loops ")
+    }
+    0
+}
+
+fn tested(o: i64, r: i64, what: String) -> i64 {
+    counts(o, what, r, ", failed: ");
+    if __mind_load_i64(r) == 0 || __mind_load_i64(r + 8) != 0 {
+        return 1;
+    }
+    0
+}
+
+fn run(o: i64, c: String) -> i64 {
+    if is(c, "many") == 1 {
+        if has_loops(many_loops(1000), 1000) + has_loops(loops_in_a_row(1000), 1000) == 2 {
+            return 0;
+        }
+        return 1;
+    }
+    let src: i64 = read_all();
+    let a: i64 = __mind_load_i64(src);
+    let n: i64 = __mind_load_i64(src + 8);
+    if is(c, "decide") == 1 {
+        return program(o, a, n, say_decisions());
+    }
+    if is(c, "rows") == 1 {
+        return program(o, a, n, say_rows());
+    }
+    if is(c, "walk") == 1 {
+        return program(o, a, n, say_nothing());
+    }
+    if is(c, "parse") == 1 {
+        return program(o, a, n, only_parse());
+    }
+    if is(c, "write") == 1 {
+        run_cases(o, a, n, 1);
+        return 0;
+    }
+    if is(c, "cases") == 1 {
+        return tested(o, run_cases(o, a, n, 0), "cases: ");
+    }
+    if is(c, "fires") == 1 {
+        let f: i64 = all_fires(a, n);
+        put_raw(o, __mind_load_i64(f), __mind_load_i64(f + 8));
+        return 0;
+    }
+    if is(c, "table") == 1 {
+        let listed: i64 = check_fires(o, a, n);
+        let table: i64 = tested(o, check_table(o, a, n), "rows: ");
+        if listed == 1 {
+            return table;
+        }
+        return 1;
+    }
+    2
+}
+
+pub fn main() -> i64 {
+    let args: Args = args_from_os();
+    if args_len(args) != 2 {
+        return 2;
+    }
+    let o: i64 = nly_new();
+    let r: i64 = run(o, args_get(args, 1));
+    if write_all(o) != 0 {
+        return 1;
+    }
+    r
+}
