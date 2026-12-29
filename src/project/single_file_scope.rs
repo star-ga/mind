@@ -275,8 +275,11 @@ pub(crate) fn shared_names(
 }
 
 fn install_parsed(project_modules: Vec<(String, Module)>) -> ProjectTableGuard {
-    let mut parsed =
-        crate::project::stdlib::parsed_stdlib_modules_for(project_modules.iter().map(|(_, m)| m));
+    let files = project_modules
+        .iter()
+        .map(|(path, module)| (path.clone(), module));
+    let files: Vec<(String, &Module)> = files.collect();
+    let mut parsed = crate::project::stdlib::parsed_stdlib_modules_of(&files);
     parsed.extend(project_modules);
     let refs: Vec<(String, &Module)> = parsed
         .iter()
@@ -692,8 +695,9 @@ fn capture_scope(
             module,
         })
     }));
-    let mut parsed =
-        crate::project::stdlib::parsed_stdlib_modules_for(sources.iter().map(|s| &s.module));
+    let files = sources.iter().map(|s| (s.module_path.clone(), &s.module));
+    let files: Vec<(String, &Module)> = files.collect();
+    let mut parsed = crate::project::stdlib::parsed_stdlib_modules_of(&files);
     parsed.extend(
         sources
             .iter()

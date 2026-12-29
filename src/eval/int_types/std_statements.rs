@@ -195,7 +195,7 @@ mod tests {
         );
         let parse = |source: &str| crate::parser::parse(source).expect("a program that parses");
         let (module, sibling) = (parse(&source), parse(of_project));
-        let std = crate::project::stdlib::parsed_stdlib_modules_for([&module]);
+        let std = crate::project::stdlib::parsed_stdlib_modules_for(&module);
         let mut all: Vec<_> = std.iter().map(|(path, m)| (path.clone(), m)).collect();
         all.push(("crate.lib_a".to_string(), &sibling));
         let _table = Guard::install(crate::project::module_table::build_module_table(&all));

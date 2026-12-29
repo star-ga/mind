@@ -705,7 +705,7 @@ fn admit_merged_program(
             admission::lane_rejection_site(&r, text, seed_text)
         )
     };
-    let refused = own_names::refused(&ast, seed, reserved);
+    let refused = own_names::refused(seed, reserved);
     // Specific guards own their pinned kinds: a whole-array binop, for one. The lane fence follows.
     let lowering =
         admission::lane_guards_before_fence(path, &ast, text, merged, std_sources, &refused)?;

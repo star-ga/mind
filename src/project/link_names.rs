@@ -24,7 +24,9 @@ use std::rc::Rc;
 use super::program_names::given_without_import;
 use super::stdlib::bundled_module_ast;
 use crate::ast::{FnDefData, Module, Node, TypeAnn};
-use crate::test::std_import_fns::std_link_set::{AMBIENT_STD, LATE_RUNTIME_FNS, in_no_build};
+use crate::test::std_import_fns::std_link_set::{
+    AMBIENT_STD, LATE_RUNTIME_FNS, in_no_build, runtime_support_exports,
+};
 use crate::type_checker::cross_module_types::seen::Scope;
 
 mod calls;
@@ -121,11 +123,16 @@ pub(crate) fn contested_unit() -> bool {
 }
 
 /// [`LinkNames::hides_private`] for the open unit: the type check and the linkage plan ask it too.
+/// `imported`: a std module that the file imports, or that one of these gives on. Without a unit
+/// (`mindc check`) it is what std gives with no import.
 /// `max(a, b)`, `Ok(x)` and the other calls that the compiler answers with no import mean no
 /// function without `pub` of another file either.
 pub(crate) fn hides_private(name: &str, imported: impl Fn(&str) -> bool) -> bool {
     super::program_names::of_compiler(name)
-        || active().is_some_and(|names| names.hides_private(name, imported))
+        || match active() {
+            Some(names) => names.hides_private(name, imported),
+            None => given_without_import(name, runtime_support_exports().contains(name)),
+        }
 }
 
 /// The functions of `items` by name: `module` blocks are transparent, and a method of an

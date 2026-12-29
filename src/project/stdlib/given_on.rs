@@ -5,19 +5,28 @@
 //! The std modules that another std module gives on with `pub import`, joined by use.
 //!
 //! `std.fs` gives `std.fs_text` on, so a program with `import std.fs;` calls `write_text`, and the
-//! module joins the compile of that program. A name that the program defines itself, in any of its
-//! files, is its own: then nothing joins for it. A program that uses no such name compiles as if
-//! the line were not there, so its names, its bytes and its messages stay, and nothing is parsed.
+//! module joins the compile of that program. The question is asked for each file: a name is its own
+//! where the file defines it, or where an import of the file gives a function of the program. Then
+//! nothing joins for it. A function without `pub` of another file hides none, and neither does one
+//! that no import gives. A program that uses no such name compiles as if the line were not there, so
+//! its names, its bytes and its messages stay, and nothing is parsed.
 //!
 //! A std module names the module of the code itself, with a plain `import`.
 //
 // Rust today; the MIND replacement is the module table of the self-hosted checker.
 
+use std::cell::OnceCell;
 use std::collections::BTreeSet;
 
 use super::load::std_import_roots;
 use crate::ast::{Literal, Module, Node};
+#[cfg(feature = "cross-module-imports")]
+use crate::project::module_table::{ModuleTable, build_module_table, members::imports_function};
+use crate::project::sources::free_names::{FreeName, free_names};
 use crate::type_checker::nerve_walk::walk;
+
+/// One file of a program: its module path (empty where it stands alone) and its tree.
+pub(crate) type File<'p> = (String, &'p Module);
 
 /// The `pub import` paths of `module`, dotted, that name a std module.
 pub(crate) fn passes(module: &Module) -> Vec<String> {
@@ -29,6 +38,25 @@ pub(crate) fn passes(module: &Module) -> Vec<String> {
     });
     let std = paths.filter(|path| path.first().is_some_and(|first| first == "std"));
     std.map(|path| path.join(".")).collect()
+}
+
+/// The std modules whose functions the std modules `imports` give to a file: these, and those that
+/// they give on.
+#[cfg(feature = "cross-module-imports")]
+pub(crate) fn with_given(imports: impl IntoIterator<Item = String>) -> BTreeSet<String> {
+    let mut open: Vec<String> = imports.into_iter().collect();
+    open.retain(|path| path.starts_with("std."));
+    let mut out = BTreeSet::new();
+    while let Some(path) = open.pop() {
+        if out.insert(path.clone()) {
+            open.extend(
+                super::declared_std_module(&path)
+                    .map(passes)
+                    .unwrap_or_default(),
+            );
+        }
+    }
+    out
 }
 
 /// The std imports of the std module `module` without the ones that it gives on.
@@ -54,60 +82,120 @@ pub(crate) fn functions(module: &Module) -> Option<BTreeSet<&str>> {
     Some(out)
 }
 
-/// The words of a program: the names that it calls or reads, and those that it defines.
-#[derive(Default)]
-pub(crate) struct Words<'p> {
-    pub(crate) used: BTreeSet<&'p str>,
-    pub(crate) defined: BTreeSet<String>,
+/// The words of one file: the names that it reads and does not bind, and those that it defines.
+struct Words<'p> {
+    read: BTreeSet<FreeName<'p>>,
+    /// The names of `read` that stand in a call.
+    called: BTreeSet<&'p str>,
+    functions: BTreeSet<String>,
+    /// Its constants: a call never means one.
+    values: BTreeSet<&'p str>,
 }
 
 impl<'p> Words<'p> {
-    pub(crate) fn add(&mut self, program: &'p Module) {
-        crate::number_fns::declared(&program.items, &mut self.defined);
-        for item in &program.items {
-            // A parameter or a `let` of a function hides a name in it.
-            let mut local = BTreeSet::new();
+    fn of(file: &'p Module) -> Self {
+        let mut read = free_names(file);
+        let mut called = BTreeSet::new();
+        for item in &file.items {
             walk(item, &mut |node| match node {
-                Node::FnDef(def, _) => local.extend(def.params.iter().map(|p| p.name.as_str())),
-                Node::Let { name, .. } => _ = local.insert(name),
-                _ => {}
-            });
-            let mut used = |name: &'p str| _ = !local.contains(name) && self.used.insert(name);
-            walk(item, &mut |node| match node {
-                Node::Call { callee, .. } => {
-                    callee
-                        .rsplit(['.', ':'])
-                        .next()
-                        .into_iter()
-                        .for_each(&mut used);
-                }
-                Node::Lit(Literal::Ident(name), _) => used(name),
+                Node::Call { callee, .. } => _ = called.insert(callee.as_str()),
                 // `fs.f()` can stand as a method of `fs`; the method of a value is none of std.
                 Node::MethodCall {
                     receiver, method, ..
                 } => match &**receiver {
-                    Node::Lit(Literal::Ident(word), _) if !local.contains(word.as_str()) => {
-                        used(method);
+                    Node::Lit(Literal::Ident(word), _) if read.contains(&(None, word)) => {
+                        read.insert((Some(word), method));
                     }
                     _ => {}
                 },
                 _ => {}
             });
         }
+        let mut functions = BTreeSet::new();
+        crate::number_fns::declared(&file.items, &mut functions);
+        let mut values = BTreeSet::new();
+        constants(&file.items, &mut values);
+        functions.retain(|name| !values.contains(name.as_str()));
+        Self {
+            read,
+            called,
+            functions,
+            values,
+        }
     }
 
-    fn wants(&self, name: &str) -> bool {
-        self.used.contains(name) && !self.defined.contains(name)
+    /// Does the file itself answer the bare `name`?
+    fn owns(&self, name: &str) -> bool {
+        self.functions.contains(name) || self.values.contains(name) && !self.called.contains(name)
     }
 }
 
-/// The modules that join the compile of `programs`, the files of one program. `read` gives the
+/// The constants of `items`.
+fn constants<'p>(items: &'p [Node], out: &mut BTreeSet<&'p str>) {
+    for item in items {
+        match item {
+            Node::Const { name, .. } | Node::Let { name, .. } => _ = out.insert(name),
+            Node::Block { stmts, .. } => constants(stmts, out),
+            _ => {}
+        }
+    }
+}
+
+/// The files of one program, with the words of each.
+struct Program<'p> {
+    files: &'p [File<'p>],
+    words: Vec<Words<'p>>,
+    #[cfg(feature = "cross-module-imports")]
+    table: OnceCell<ModuleTable>,
+}
+
+impl<'p> Program<'p> {
+    fn of(files: &'p [File<'p>]) -> Self {
+        Self {
+            files,
+            words: files.iter().map(|(_, file)| Words::of(file)).collect(),
+            #[cfg(feature = "cross-module-imports")]
+            table: OnceCell::new(),
+        }
+    }
+
+    /// Does a file read `name` where neither it nor an import of it has a function of the program?
+    fn wants(&self, name: &str) -> bool {
+        (0..self.words.len()).any(|at| {
+            let of_name = self.words[at].read.iter().filter(|(_, read)| *read == name);
+            let mut open = of_name.filter(|(word, _)| {
+                (word.is_some() || !self.words[at].owns(name)) && !self.gives(at, *word, name)
+            });
+            open.next().is_some()
+        })
+    }
+
+    /// Does an import give the file `at` a function `name` of another file, behind `word` where one
+    /// stands before the name?
+    #[cfg(feature = "cross-module-imports")]
+    fn gives(&self, at: usize, word: Option<&str>, name: &str) -> bool {
+        if !self.words.iter().any(|file| file.functions.contains(name)) {
+            return false;
+        }
+        let table = self.table.get_or_init(|| build_module_table(self.files));
+        imports_function(table, &self.files[at].0, word, name)
+    }
+
+    /// Without the project loader a program is one file.
+    #[cfg(not(feature = "cross-module-imports"))]
+    fn gives(&self, _at: usize, _word: Option<&str>, _name: &str) -> bool {
+        false
+    }
+}
+
+/// The modules that join the compile of `files`, the files of one program. `read` gives the
 /// declarations of a std module.
 pub(crate) fn joined<'s>(
-    programs: &[&Module],
+    files: &[File],
     read: impl Fn(&str) -> Option<&'s Module>,
 ) -> BTreeSet<String> {
-    let mut open: Vec<String> = programs.iter().flat_map(|p| std_import_roots(p)).collect();
+    let of_files = files.iter().flat_map(|(_, file)| std_import_roots(file));
+    let mut open: Vec<String> = of_files.collect();
     let mut seen = BTreeSet::new();
     let mut given = Vec::new();
     while let Some(path) = open.pop() {
@@ -120,25 +208,24 @@ pub(crate) fn joined<'s>(
     if given.is_empty() {
         return BTreeSet::new();
     }
-    let mut words = Words::default();
-    programs.iter().for_each(|program| words.add(program));
-    given.retain(|path| wanted(path, &words, &read, &mut BTreeSet::new()));
+    let program = Program::of(files);
+    given.retain(|path| wanted(path, &program, &read, &mut BTreeSet::new()));
     given.into_iter().collect()
 }
 
 /// Does the program use a name of the module `path`, or of one that this module gives on?
 fn wanted<'s>(
     path: &str,
-    words: &Words,
+    program: &Program,
     read: &impl Fn(&str) -> Option<&'s Module>,
     seen: &mut BTreeSet<String>,
 ) -> bool {
     let Some(module) = read(path).filter(|_| seen.insert(path.to_string())) else {
         return false;
     };
-    let own = functions(module).is_none_or(|names| names.iter().any(|name| words.wants(name)));
+    let own = functions(module).is_none_or(|names| names.iter().any(|name| program.wants(name)));
     let mut behind = passes(module).into_iter();
-    own || behind.any(|path| wanted(&path, words, read, seen))
+    own || behind.any(|path| wanted(&path, program, read, seen))
 }
 
 #[cfg(all(test, feature = "cross-module-imports"))]

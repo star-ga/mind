@@ -229,8 +229,13 @@ pub(crate) fn compile_object_source(
     Ok(prod)
 }
 
-/// Transitive closure of the substrate modules that the programs `seed_texts` import, and of those
-/// that a std module gives on to them (`stdlib::given_on`).
+/// Transitive closure of the substrate modules that the program `source`, one file, imports.
+pub fn substrate_closure(source: &str) -> BTreeSet<&'static str> {
+    closure_of([(String::new(), source)])
+}
+
+/// Transitive closure of the substrate modules that `files` import, the files of one program with
+/// their module paths, and of those that a std module gives on to them (`stdlib::given_on`).
 ///
 /// BFS over the import graph: a substrate module imported by a seed pulls in
 /// the substrate modules IT imports (e.g. `std.io_canon` imports
@@ -244,18 +249,19 @@ pub(crate) fn compile_object_source(
 /// the module-scope ones that the type checker and the module table load, so
 /// a call the check admits also links. A text that does not parse contributes
 /// nothing.
-pub fn substrate_closure<'a, I>(seed_texts: I) -> BTreeSet<&'static str>
-where
-    I: IntoIterator<Item = &'a str>,
-{
+pub(crate) fn closure_of<'a>(
+    files: impl IntoIterator<Item = (String, &'a str)>,
+) -> BTreeSet<&'static str> {
     use crate::project::stdlib::{self, given_on};
     let parse = |text: &str| crate::parser::parse(text).ok();
-    let programs: Vec<crate::ast::Module> = seed_texts.into_iter().filter_map(parse).collect();
-    let programs: Vec<&crate::ast::Module> = programs.iter().collect();
-    let mut open: Vec<String> = given_on::joined(&programs, stdlib::declared_std_module)
+    let files = files.into_iter();
+    let trees = files.filter_map(|(path, text)| Some((path, parse(text)?)));
+    let trees: Vec<(String, crate::ast::Module)> = trees.collect();
+    let files: Vec<given_on::File> = trees.iter().map(|(path, m)| (path.clone(), m)).collect();
+    let mut open: Vec<String> = given_on::joined(&files, stdlib::declared_std_module)
         .into_iter()
         .collect();
-    open.extend(programs.iter().flat_map(|p| stdlib::std_import_roots(p)));
+    open.extend(files.iter().flat_map(|(_, m)| stdlib::std_import_roots(m)));
     let mut imported: BTreeSet<&'static str> = BTreeSet::new();
     while let Some(path) = open.pop() {
         let member = SUBSTRATE_MODULES.iter().copied().find(|m| *m == path);
@@ -386,7 +392,7 @@ pub fn shared_entry_products(
     match scope {
         Some(scope) => open_link_names(scope),
         None => {
-            let closure = substrate_closure(std::iter::once(source));
+            let closure = substrate_closure(source);
             super::link_names::open([(String::new(), source)], &closure);
         }
     }
@@ -519,7 +525,7 @@ pub(crate) fn compile_substrate_objects<'a>(
 /// The substrate archive a flat `mindc <file> --emit-shared` must link.
 ///
 /// Seeds the closure from the entry and the project sources it links
-/// (`linked_siblings`, empty for a file outside any project): a source the
+/// (`scope`, none for a file outside any project): a source the
 /// entry does not import is not in the `.so`, so neither its std imports nor
 /// its fn names concern this link. Then removes any module the entry IS:
 /// compiling `std/io_canon.mind` itself must link `sha256.o` but must NOT also
@@ -530,18 +536,21 @@ pub(crate) fn compile_substrate_objects<'a>(
 /// `std.io_canon` object. The `.so` exports every global fn, so the plan keeps
 /// each `export { … }` name global; the entry is planned under [`ENTRY_KEY`],
 /// the siblings under their own paths.
-pub fn substrate_objects_for_entry<'a>(
-    entry_src: &'a str,
-    linked_siblings: &[(&'a Path, &'a str)],
+pub fn substrate_objects_for_entry(
+    entry_src: &str,
+    scope: Option<&super::single_file_scope::ProjectScope>,
     target: BackendTarget,
     tools: &BuildTools,
 ) -> Result<SubstrateArchive> {
-    let mut closure = substrate_closure(
-        std::iter::once(entry_src).chain(linked_siblings.iter().map(|(_, t)| *t)),
-    );
+    let linked = || scope.into_iter().flat_map(|scope| scope.linked_sources());
+    let mut closure = match scope {
+        Some(_) => closure_of(linked().map(|s| (s.module_path().to_string(), s.source()))),
+        None => substrate_closure(entry_src),
+    };
     closure.retain(|modname| crate::project::stdlib::std_source(modname) != Some(entry_src));
-    let sources =
-        std::iter::once((Path::new(ENTRY_KEY), entry_src)).chain(linked_siblings.iter().copied());
+    // The entry is the first linked source.
+    let siblings = linked().skip(1).map(|s| (s.path(), s.source()));
+    let sources = std::iter::once((Path::new(ENTRY_KEY), entry_src)).chain(siblings);
     let no_c_abi = BTreeSet::new();
     compile_substrate_objects(
         &closure,

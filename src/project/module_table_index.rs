@@ -81,6 +81,13 @@ impl super::ModuleTable {
         self.modules.map.values().any(has)
     }
 
+    /// Has one a function or a constant without `pub` whose name `is` takes?
+    pub(crate) fn any_unshown(&self, is: impl Fn(&str) -> bool) -> bool {
+        let program = |m: &&ModuleExports| !m.module_path.starts_with("std.");
+        let mut all = self.modules.map.values().filter(program);
+        all.any(|m| m.unshown.iter().any(|name| is(name)))
+    }
+
     /// The parameters of each function of the program whose name `is` takes: the module, the
     /// function, the names, and whether it is a method of an `impl`.
     pub(crate) fn parameters<'a>(

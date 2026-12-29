@@ -10,12 +10,12 @@
 
 use std::collections::BTreeSet;
 
-use super::{admitted_import, bare_module_visible};
+use super::{admitted_import, bare_module_visible, std_in_sight};
 use crate::project::module_table::members::functions_given;
 use crate::project::module_table::{ExportedFn, ModuleTable};
 
 /// The candidates of one name in the scope of `owner`. An imported `std`
-/// module counts only when no module of the project defines the name: the
+/// module counts only when no candidate is a function of the project: the
 /// call then has the types of the project's function. Which of the two the
 /// binary calls is decided in `project::link_names`.
 pub(super) fn functions<'a>(
@@ -39,9 +39,14 @@ pub(super) fn functions<'a>(
     if !project.is_empty() {
         return project;
     }
-    let mut imported = keep(&admitted_import);
-    imported.retain(|(_, function)| !table.project_defines_fn(&function.name));
-    imported
+    // One without `pub` is no candidate any more (`bare_select::drop_private`).
+    match candidates
+        .iter()
+        .any(|(module, _)| !module.starts_with("std."))
+    {
+        true => Vec::new(),
+        false => keep(&std_in_sight),
+    }
 }
 
 /// The std candidates that an imported module gives on, where no module in sight has the name

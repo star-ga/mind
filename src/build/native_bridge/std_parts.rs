@@ -53,13 +53,21 @@ pub(super) fn of(
         let text = std::str::from_utf8(text).ok()?;
         Some(crate::parser::one_parse::parse(text)?.0.clone())
     };
-    let programs: Vec<Module> = set.ordered().iter().filter_map(parse).collect();
+    let path = |at: usize| {
+        project
+            .get(at)
+            .map_or(String::new(), |s| s.module_path.clone())
+    };
+    let trees = set.ordered().into_iter().enumerate();
+    let trees = trees.filter_map(|(at, text)| Some((path(at), parse(&text)?)));
+    let trees: Vec<(String, Module)> = trees.collect();
+    let files: Vec<given_on::File> = trees.iter().map(|(path, m)| (path.clone(), m)).collect();
     let mut wanted = Vec::new();
-    for ast in &programs {
+    for (_, ast) in &trees {
         wanted.extend(imported_std_modules(ast).into_iter().map(str::to_string));
     }
-    let given = Given::of(&programs, seed, seeds, dir.as_deref(), &supplied);
-    wanted.extend(given.modules()?);
+    let given = Given::of(&files, seed, seeds, dir.as_deref(), &supplied);
+    wanted.extend(given.modules());
     let mut found: BTreeMap<&'static str, (Vec<u8>, bool)> = BTreeMap::new();
     while let Some(name) = wanted.pop() {
         let shipped = STDLIB_MIND_SOURCES.iter();
@@ -110,22 +118,23 @@ pub(super) fn of(
 
 /// The std modules that others give on to a program, read from the texts of this build.
 struct Given<'p> {
-    programs: &'p [Module],
+    files: &'p [given_on::File<'p>],
     texts: BTreeMap<String, Module>,
 }
 
 impl<'p> Given<'p> {
     /// Only a module with a `pub import` is parsed, and what it names. One of `supplied` stands in
-    /// `programs`, so the shipped text gives nothing on for it.
+    /// `files`, so the shipped text gives nothing on for it.
     fn of(
-        programs: &'p [Module],
+        files: &'p [given_on::File<'p>],
         seed: &[&str],
         seeds: &[Vec<u8>],
         dir: Option<&Path>,
         supplied: &[String],
     ) -> Self {
         let mut texts = BTreeMap::new();
-        let mut open: Vec<String> = programs.iter().flat_map(std_import_roots).collect();
+        let roots = files.iter().flat_map(|(_, file)| std_import_roots(file));
+        let mut open: Vec<String> = roots.collect();
         while let Some(path) = open.pop() {
             let Some(module) = path.strip_prefix("std.") else {
                 continue;
@@ -150,40 +159,16 @@ impl<'p> Given<'p> {
                 open.extend(texts.values().flat_map(given_on::passes));
             }
         }
-        Self { programs, texts }
+        Self { files, texts }
     }
 
-    /// The names of the modules that join. A name of one of them that one file of the program
-    /// defines and another file calls is refused: the image has one table of names, and the call
-    /// would take the function of the program where the MLIR build takes the one of std.
-    fn modules(&self) -> Result<Vec<String>, String> {
-        let programs: Vec<&Module> = self.programs.iter().collect();
-        let joined = given_on::joined(&programs, |path| self.texts.get(path));
-        let words = |program| {
-            let mut words = given_on::Words::default();
-            words.add(program);
-            words
-        };
-        let files: Vec<given_on::Words> = programs.into_iter().map(words).collect();
-        for path in &joined {
-            let names = self.texts.get(path).and_then(given_on::functions);
-            for name in names.into_iter().flatten() {
-                let defined = files.iter().any(|file| file.defined.contains(name));
-                let elsewhere = |file: &given_on::Words| {
-                    file.used.contains(name) && !file.defined.contains(name)
-                };
-                if defined && files.iter().any(elsewhere) {
-                    return Err(format!(
-                        "`{name}` is a function of `{path}` and one of this program, and a file \
-                         without a function of that name calls it: a native build has one table of \
-                         names, so the call could take the wrong one. Give the function of the \
-                         program another name{MLIR_OR}. No artifact written. (lane.call.ambiguous)"
-                    ));
-                }
-            }
-        }
+    /// The names of the modules that join. The image has one table of names for the program: a call
+    /// that means a function of these where another file has one of its name is refused already
+    /// (`native_scope::names_apart`).
+    fn modules(&self) -> Vec<String> {
+        let joined = given_on::joined(self.files, |path| self.texts.get(path));
         let names = joined.iter().filter_map(|path| path.strip_prefix("std."));
-        Ok(names.map(str::to_string).collect())
+        names.map(str::to_string).collect()
     }
 }
 

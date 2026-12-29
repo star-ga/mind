@@ -2,9 +2,10 @@
 // Licensed under the Apache License, Version 2.0.
 // Part of the MIND project (Machine Intelligence Native Design).
 
-//! An item without `pub` is an item of its own file. A program that uses one of another file gets
-//! the value of that item in this release, and the warning `private_item` at the first use of each
-//! name. It refuses nothing.
+//! An item without `pub` is an item of its own file. A call never means a function without `pub` of
+//! another file: where nothing else has the name, the call is refused (`E2003`) with the file that
+//! has it. A program that uses another such item, a constant or a type, gets the value of that item
+//! in this release, and the warning `private_item` at the first use of each name.
 //
 // shortcut: the head of `F { .. }`, an alias of another file, is the struct behind it here, so only
 // a type annotation names that alias; upgrade when the tree keeps the written head. Rust today; the
@@ -15,6 +16,7 @@ use std::collections::BTreeSet;
 use super::nerve_walk::walk;
 use crate::ast::{Literal, Module, Node, Pattern, SourceSpelling, Span, TypeAnn};
 use crate::diagnostics::{Diagnostic, PRIVATE_ITEM_CODE, Severity};
+use crate::eval::callees::Callees;
 use crate::project::active_module_table::{self as table, QualifiedFn, owned_consts};
 use crate::project::module_table::ModuleTable;
 use crate::qualified_enums::canonical_module;
@@ -271,7 +273,60 @@ fn of_blocks(module: &Module) -> Vec<(&str, Span)> {
     found
 }
 
-/// Warn of each item without `pub` of another file or of a block that `module` uses.
+/// The files of the program that have a function `name`, when each has it without `pub` and neither
+/// std nor the compiler answers the name.
+fn kept_by_all(name: &str) -> Vec<String> {
+    let all = table::with(|t| {
+        let t = t?;
+        let all = t.exported_fn_candidate_refs(name);
+        let kept =
+            |(module, _): &(&str, _)| !module.starts_with("std.") && t.is_unshown(module, name);
+        let kept = all.iter().all(kept);
+        kept.then(|| all.iter().map(|(module, _)| module.to_string()).collect())
+    });
+    let all: Vec<String> = all.unwrap_or_default();
+    match all.is_empty() || crate::project::link_names::hides_private(name, |_| false) {
+        true => Vec::new(),
+        false => all,
+    }
+}
+
+/// The method calls of `module` that take a function `<type>_<method>` without `pub` of another file,
+/// with its name and its module. `own`: the names of the file.
+fn of_methods(module: &Module, own: &BTreeSet<&str>) -> Vec<(String, String, Span)> {
+    let ends = |method: &str| {
+        let end = format!("_{method}");
+        table::with(|t| t.is_some_and(|t| t.any_unshown(|name| name.ends_with(&end))))
+    };
+    let mut calls = Vec::new();
+    for item in &module.items {
+        walk(item, &mut |node| {
+            if let Node::MethodCall { method, span, .. } = node {
+                ends(method).then(|| calls.push((method.as_str(), *span)));
+            }
+        });
+    }
+    if calls.is_empty() {
+        return Vec::new();
+    }
+    let _types = super::MethodRecvGuard::install(module);
+    let here = crate::qualified_enums::current_module_path();
+    let calls = calls.into_iter().filter_map(|(method, span)| {
+        let of = super::method_receiver_type(span)?;
+        let name = format!("{}_{method}", of.to_lowercase());
+        let of_std = Callees::std_params_of(&of, method, |name| own.contains(name)).is_some();
+        if own.contains(name.as_str()) || of_std {
+            return None;
+        }
+        let (owner, _) = table::lookup_visible_fn_owned(here.as_deref(), &name)?;
+        let owner = owner.filter(|owner| kept(owner, &name, false))?;
+        Some((name, owner, span))
+    });
+    calls.collect()
+}
+
+/// Refuse each call of a function without `pub` of another file, and warn of each other item without
+/// `pub` of another file or of a block that `module` uses.
 pub(super) fn check(
     module: &Module,
     (src, file): (&str, Option<&str>),
@@ -281,16 +336,24 @@ pub(super) fn check(
     if here.is_some_and(|path| path.starts_with("std.")) {
         return;
     }
-    let mut warn = |text: String, span: Span| {
-        let text = format!("{text}: write `pub` before it there; release 0.11 refuses this use");
+    let mut say = |text: String, span: Span, call: bool| {
+        let (severity, code, later) = match call {
+            true => (Severity::Error, "E2003", ""),
+            false => (
+                Severity::Warning,
+                PRIVATE_ITEM_CODE,
+                "; release 0.11 refuses this use",
+            ),
+        };
+        let text = format!("{text}: write `pub` before it there{later}");
         errors.push(Diagnostic {
-            severity: Severity::Warning,
-            ..super::diag_from_span(src, file, text, span, PRIVATE_ITEM_CODE)
+            severity,
+            ..super::diag_from_span(src, file, text, span, code)
         });
     };
     for (name, span) in of_blocks(module) {
         let text = format!("`{name}` has no `pub`, so it is an item of its `module` block only");
-        warn(text, span);
+        say(text, span, false);
     }
     let imports = crate::qualified_enums::module_imports(module);
     let of_program = imports.iter().map(|path| canonical_module(path));
@@ -304,6 +367,12 @@ pub(super) fn check(
         return;
     }
     let own = own_names(&module.items);
+    for (name, of, span) in of_methods(module, &own) {
+        let of = of.trim_start_matches("crate.");
+        let text =
+            format!("`{name}` of `{of}` has no `pub`, so it is a function of that file only");
+        say(text, span, true);
+    }
     let (mut asked, mut seen) = (BTreeSet::new(), BTreeSet::new());
     for item in &module.items {
         walk(item, &mut |node| {
@@ -314,16 +383,34 @@ pub(super) fn check(
                     let first = !own && asked.insert((of.word, name, of.as_type));
                     first.then(|| owner_of(&of, &imports))?
                 });
-                let Some(of) = owner.filter(|owner| kept(owner, name, of.as_type)) else {
+                let as_type = of.as_type;
+                let Some(of) = owner.as_ref().filter(|owner| kept(owner, name, as_type)) else {
+                    let bare = of.word.is_none() && !as_type && owner.is_none();
+                    let all = match bare && !own.contains(name) && matches!(node, Node::Call { .. })
+                    {
+                        true => kept_by_all(name),
+                        false => Vec::new(),
+                    };
+                    if !all.is_empty() && seen.insert((String::new(), name)) {
+                        let all = all
+                            .iter()
+                            .map(|of| format!("`{}`", of.trim_start_matches("crate.")));
+                        let all = all.collect::<Vec<_>>().join(" and ");
+                        let text =
+                            format!("`{name}` has no `pub` in {all}, so no other file calls it");
+                        say(text, span, true);
+                    }
                     return;
                 };
                 if !seen.insert((of.clone(), name)) {
                     return;
                 }
+                let call = has(of, name, as_type) == Some(true);
+                let kind = if call { "a function" } else { "an item" };
                 let of = of.trim_start_matches("crate.");
                 let text =
-                    format!("`{name}` of `{of}` has no `pub`, so it is an item of that file only");
-                warn(text, span);
+                    format!("`{name}` of `{of}` has no `pub`, so it is {kind} of that file only");
+                say(text, span, call);
             });
         });
     }

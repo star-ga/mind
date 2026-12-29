@@ -205,8 +205,9 @@ fn reach<'s>(source: &ast::Module, seed: &'s LaneSeed) -> Check<Reached<'s>> {
     let direct = |f: &SeedFn| f.public && imported.contains(seed.modules[f.module]);
     let bindable = |f: &SeedFn| direct(f) || f.public && given.contains(seed.modules[f.module]);
     let bound = |n: &String| {
+        // With `nbowns01` the function of the program wins over each one of std, as on the MLIR route.
         let own = user.contains_key(n.as_str());
-        let binds = |f: &SeedFn| direct(f) || !own && bindable(f);
+        let binds = |f: &SeedFn| !own && bindable(f) || !seed.own_names && direct(f);
         index.get(n.as_str()).is_some_and(|d| d.iter().any(binds))
     };
     let mut queue = Vec::new();

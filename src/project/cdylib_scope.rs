@@ -12,7 +12,7 @@ use super::single_file_scope::{
     Discovery, ProjectScope, capture_project_scope_from_texts, discover_with_source,
 };
 use super::source_snapshot::SourceSnapshot;
-use super::substrate_link::{drop_project_supplied, substrate_closure};
+use super::substrate_link::{closure_of, drop_project_supplied};
 
 /// The scope of the entry at `entry`, captured from `snapshot`. A source of a path dependency is
 /// named below the source root of its own package, as in an executable build: project discovery
@@ -50,7 +50,7 @@ pub(super) fn capture(
 /// those that the project supplies itself, as in an executable build.
 pub(super) fn std_closure(scope: &ProjectScope) -> BTreeSet<&'static str> {
     let linked = || scope.linked_sources();
-    let mut closure = substrate_closure(linked().map(|s| s.source()));
+    let mut closure = closure_of(linked().map(|s| (s.module_path().to_string(), s.source())));
     drop_project_supplied(&mut closure, linked().map(|s| s.module_path()));
     closure
 }

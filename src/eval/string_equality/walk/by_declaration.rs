@@ -61,7 +61,7 @@ fn unknown_types(decls: &Decls, module: &Module, refused: &mut Vec<Refused>) {
     }
     // A route that writes only the trace has not read the modules of std that `module` imports. A
     // name that another module of the project hands on is declared there.
-    let std = crate::project::stdlib::parsed_stdlib_modules_for([module]);
+    let std = crate::project::stdlib::parsed_stdlib_modules_for(module);
     #[cfg(feature = "cross-module-imports")]
     let project = crate::ir::with_global_enums(|g| g.string_project.clone());
     #[cfg(feature = "cross-module-imports")]
