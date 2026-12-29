@@ -6,15 +6,17 @@
 // what. A type is one number:
 //
 //   -2  the value of a form that never ends in its place (return, break, continue)
-//    0  no list
-//   >0  a list: the place of its type text `array<T>` in the source
+//    0  no list and no record
+//   >0  a list: the place of its type text `array<T>` in the source, or a record: the place of
+//       its name (nb_list_rec.mind)
 //
 // A type text is one token (nb_list_tok.mind), so the leaf of a parameter or of a `let`
 // holds all of it. Two types are equal when their texts are, blanks left out.
 //
 // Walk record (words): +0 src, +8 the names in scope, +16 the reason word of the first
 // refusal, +24 the fns of the user region and of the list text, +32 their count, +40 the
-// first item of the list text, +48 the end of its last one, +56 the result type of the current fn.
+// first item of the list text, +48 the end of its last one, +56 the result type of the current fn,
+// +64 the records (nb_list_rec.mind).
 // PART RULE: intrinsics and other parts only.
 
 import nb_ast;
@@ -22,6 +24,7 @@ import nb_emit_core;
 import nb_lane_keys;
 import nb_lane_scan;
 import nb_lastdef;
+import nb_parse_node;
 
 pub fn nbgl_never() -> i64 {
     0 - 2
@@ -63,12 +66,6 @@ pub fn nbgl_elem_lo(src: i64, t: i64) -> i64 {
     nbgl_solid(src, nbgl_solid(src, t + 5) + 1)
 }
 
-// The type of an element of the list type t: a list or 0.
-pub fn nbgl_elem(src: i64, t: i64) -> i64 {
-    let e: i64 = nbgl_elem_lo(src, t);
-    nbgl_type_at(src, e, e + 7)
-}
-
 // 1 iff the type texts at a and b are equal, blanks left out. Each one ends with its last `>`.
 pub fn nbgl_same(src: i64, a: i64, b: i64) -> i64 {
     let mut p: i64 = a;
@@ -104,27 +101,6 @@ pub fn nbgl_refuse(w: i64, key: i64, site: i64) -> i64 {
         __mind_store_i64(w + 16, nb_lane_pack(key, site))
     }
     0
-}
-
-// The type t of the value `node` in a place that takes `want`: -1 any value, 0 no list, else
-// that list type. A value of another type is lane.type.mismatch at the value.
-pub fn nbgl_fit(w: i64, node: i64, t: i64, want: i64) -> i64 {
-    if want < 0 {
-        return t;
-    }
-    if t == nbgl_never() {
-        return t;
-    }
-    if t == want {
-        return t;
-    }
-    if t * want > 0 {
-        if nbgl_same(__mind_load_i64(w), t, want) == 1 {
-            return t;
-        }
-    }
-    let _r: i64 = nbgl_refuse(w, 17, ast_span_lo(node));
-    t
 }
 
 // ===== The names in scope =====
@@ -175,23 +151,6 @@ pub fn nbgl_is_own(w: i64, f: i64) -> i64 {
         return 1;
     }
     0
-}
-
-// The result type of the fn f.
-pub fn nbgl_result(src: i64, f: i64) -> i64 {
-    let p: i64 = nbls_ret_lo(src, f);
-    if p < 0 {
-        return 0;
-    }
-    nbgl_type_at(src, p, p + 7)
-}
-
-// The type of parameter i of the fn f, 0 past the last one.
-pub fn nbgl_param(src: i64, f: i64, i: i64) -> i64 {
-    if i >= ast_aux(f) / 2 {
-        return 0;
-    }
-    nbgl_leaf(src, ast_child1(__mind_load_i64(ast_child1(f) + i * 8)))
 }
 
 // The fns of the list text by number, in the order of nb_list_text.mind.
@@ -295,24 +254,62 @@ pub fn nbgl_arg_want(k: i64, elem: i64) -> i64 {
     0
 }
 
-// The type of the value of fn k on a list of type t with elements of type elem.
-pub fn nbgl_gives(k: i64, elem: i64, t: i64) -> i64 {
-    if k == nbgl_f_push() {
-        return t;
-    }
-    if k == nbgl_f_len() {
-        return 0;
-    }
-    if k == nbgl_f_set() {
-        return 0;
-    }
-    elem
-}
-
 // 1 iff t is a list type.
 pub fn nbgl_positive(t: i64) -> i64 {
     if t > 0 {
         return 1;
     }
     0
+}
+
+// ===== Writing a call =====
+
+pub fn nbgl_args(a: i64, b: i64, c: i64) -> i64 {
+    let v: i64 = __mind_alloc(24);
+    __mind_store_i64(v, a);
+    __mind_store_i64(v + 8, b);
+    __mind_store_i64(v + 16, c);
+    v
+}
+
+// `node` is from now on a call of fn k of the list text.
+pub fn nbgl_call(w: i64, node: i64, k: i64, args: i64, n: i64) -> i64 {
+    let nm: i64 = nbgl_f_name(w, k);
+    __mind_store_i64(node, ast_call());
+    __mind_store_i64(node + 24, ast_new_leaf(ast_ident(), ast_span_lo(nm), ast_span_hi(nm)));
+    __mind_store_i64(node + 32, args);
+    __mind_store_i64(node + 40, 0);
+    __mind_store_i64(node + 48, n);
+    __mind_store_i64(node + 56, 0);
+    0
+}
+
+// ===== The forms =====
+
+// The kinds with one value in child0 that is no list.
+pub fn nbgl_one(k: i64) -> i64 {
+    if k == ast_neg() {
+        return 1;
+    }
+    if k == ast_not() {
+        return 1;
+    }
+    if k == ast_cast() {
+        return 1;
+    }
+    if k == ast_deref() {
+        return 1;
+    }
+    if k == ast_addr_of() {
+        return 1;
+    }
+    0
+}
+
+// What statement i of n takes: `want` for the last one, any value for the others.
+pub fn nbgl_stmt_want(i: i64, n: i64, want: i64) -> i64 {
+    if i == n - 1 {
+        return want;
+    }
+    0 - 1
 }

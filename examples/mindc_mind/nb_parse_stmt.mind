@@ -236,15 +236,12 @@ pub fn parse_index_assign_or_expr(toks: Vec, pos: i64, buf: i64) -> ParseResult 
             }
         }
     }
+    // `a[i].x = v`: the target is the field of the element.
+    if ast_kind(target) == ast_field() {
+        return parse_field_assign_or_expr(toks, pos, buf);
+    }
     // Not an index-assign: continue as an expression statement from the
     // postfix node (mirrors parse_stmt's expression tail).
-    // deferred: a chain opening `IDENT[` that ends in `ast_field` (e.g.
-    // `a[i].x = v`) is NOT caught here — it falls to parse_pratt where bare `=`
-    // becomes an op_eq comparison, silently dropping the store. SAFE ONLY while
-    // array-of-struct field READ poisons to 0B (so the whole shape refuses
-    // today). Upgrade path: before implementing array-of-struct read, mirror
-    // parse_field_assign_or_expr's ast_field guard here to build ast_field_assign
-    // (which fail-closes at emit) so the store can never be silently dropped.
     let e: ParseResult = parse_pratt(toks, after_pf, buf, target, 1);
     let after_e: i64 = pr_pos(e);
     if tok_kind(toks, after_e) == tk_semi() {

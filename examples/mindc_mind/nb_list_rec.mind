@@ -1,0 +1,332 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The records of the list pass (nb_list_walk.mind): `array<R>` for a record R of the program.
+//
+// A record is held as its address, one word. A list of records has one address in each cell, so
+// `a[i]`, `for r in a`, `a.pop()` and `a.push(r)` hand the record itself on, never a copy, as
+// the MLIR route does. The functions of the list text move the word and need no form of their own.
+//
+// A type of the pass is a place in the source: a list has the place of its type text, a record
+// the place of its name in its declaration. So one record is one number. The records and their
+// fields stand in a struct registry (nb_struct_reg.mind) that nbgr_table fills from the tokens
+// of the user region; walk record +64 holds it.
+//
+// The value of `a[i]` is a call of `__mind_list_get`, which gives an i64. The word at +40 of that
+// call node is a leaf with the name of the record (0 in every other call), and the emitter reads
+// the record of a call from there (nb_struct_desc_from_call), so `a[i].x` finds its field.
+// PART RULE: std.* and other parts only.
+
+import std.vec;
+import nb_ast;
+import nb_emit_core;
+import nb_lane_scan;
+import nb_lex_kinds;
+import nb_lex_words;
+import nb_list_type;
+import nb_parse_node;
+import nb_parse_words;
+import nb_std_trim_scan;
+import nb_struct_reg;
+
+// What a cell of `array<i64>` takes: a number, no list and no record.
+pub fn nbgr_number() -> i64 {
+    0 - 3
+}
+
+// ===== The table of the records =====
+
+pub fn nbgr_lo(ta: i64, i: i64) -> i64 {
+    __mind_load_i64(ta + i * 24 + 8)
+}
+
+pub fn nbgr_hi(ta: i64, i: i64) -> i64 {
+    __mind_load_i64(ta + i * 24 + 16)
+}
+
+// The fields of record k: each `name :` up to the `}` at or behind token i. No type of a field
+// has a name with a colon behind it. Returns the token of the end.
+pub fn nbgr_fields(t: i64, ta: i64, k: i64, i: i64) -> i64 {
+    let mut j: i64 = i;
+    while (nbst_kind(ta, j) - tk_rbrace()) * (nbst_kind(ta, j) - tk_eof()) != 0 {
+        if nbst_kind(ta, j) == tk_ident() {
+            if nbst_kind(ta, j + 1) == tk_colon() {
+                let _f: i64 = srt_push_field(t, k, nbgr_lo(ta, j), nbgr_hi(ta, j), nbgr_lo(ta, j + 2), nbgr_hi(ta, j + 2), 0, 0, 0, 0);
+            }
+        }
+        j = j + 1;
+    }
+    j
+}
+
+// Take the record that token i declares, `struct NAME {`, into the table. Returns the next token.
+pub fn nbgr_declared(t: i64, src: i64, ta: i64, i: i64) -> i64 {
+    if nbst_kind(ta, i) != tk_ident() {
+        return i + 1;
+    }
+    if is_struct_kw(src, nbgr_lo(ta, i), nbgr_hi(ta, i)) == 0 {
+        return i + 1;
+    }
+    if nbst_kind(ta, i + 1) != tk_ident() {
+        return i + 1;
+    }
+    if nbst_kind(ta, i + 2) != tk_lbrace() {
+        return i + 1;
+    }
+    let k: i64 = srt_push_struct(t, nbgr_lo(ta, i + 1), nbgr_hi(ta, i + 1));
+    nbgr_fields(t, ta, k, i + 3)
+}
+
+// The records that the tokens at or behind the byte `from` declare.
+pub fn nbgr_table(toks: Vec, src: i64, from: i64) -> i64 {
+    let ta: i64 = vec_addr(toks);
+    let n: i64 = tok_count(toks);
+    let t: i64 = srt_alloc();
+    let mut i: i64 = nbst_split(ta, 0, n, from);
+    while i < n {
+        i = nbgr_declared(t, src, ta, i);
+    }
+    t
+}
+
+// ===== The type of a place =====
+
+// The end of the word at p.
+pub fn nbgr_word_end(src: i64, p: i64) -> i64 {
+    let mut q: i64 = p;
+    while nbls_idchar(load_byte(src, q)) == 1 {
+        q = q + 1;
+    }
+    q
+}
+
+// 1 iff t is a list type.
+pub fn nbgr_is_list(src: i64, t: i64) -> i64 {
+    if t <= 0 {
+        return 0;
+    }
+    nbgl_positive(nbgl_type_at(src, t, t + 7))
+}
+
+// 1 iff t is a record.
+pub fn nbgr_is_record(src: i64, t: i64) -> i64 {
+    nbgl_positive(t) - nbgr_is_list(src, t)
+}
+
+// The type of the type text src[lo..hi): a list, a record, or 0 for each other one.
+pub fn nbgr_type(w: i64, lo: i64, hi: i64) -> i64 {
+    let src: i64 = __mind_load_i64(w);
+    let list: i64 = nbgl_type_at(src, lo, hi);
+    if list > 0 {
+        return list;
+    }
+    let t: i64 = __mind_load_i64(w + 64);
+    let k: i64 = srt_find_by_name(t, src, lo, hi, 0);
+    if k < 0 {
+        return 0;
+    }
+    srt_name_lo(t, k)
+}
+
+// The type of the type text that starts at p. A list has at least 7 bytes.
+pub fn nbgr_type_from(w: i64, p: i64) -> i64 {
+    let src: i64 = __mind_load_i64(w);
+    if nbgl_type_at(src, p, p + 7) > 0 {
+        return p;
+    }
+    nbgr_type(w, p, nbgr_word_end(src, p))
+}
+
+// The type of a type leaf of the tree, 0 for none.
+pub fn nbgr_leaf(w: i64, leaf: i64) -> i64 {
+    if leaf == 0 {
+        return 0;
+    }
+    nbgr_type(w, ast_span_lo(leaf), ast_span_hi(leaf))
+}
+
+// The type of an element of the list type t.
+pub fn nbgr_elem(w: i64, t: i64) -> i64 {
+    nbgr_type_from(w, nbgl_elem_lo(__mind_load_i64(w), t))
+}
+
+// What a cell of the list type t takes.
+pub fn nbgr_cell(w: i64, t: i64) -> i64 {
+    let e: i64 = nbgr_elem(w, t);
+    if e == 0 {
+        return nbgr_number();
+    }
+    e
+}
+
+// The result type of the fn f.
+pub fn nbgr_result(w: i64, f: i64) -> i64 {
+    let p: i64 = nbls_ret_lo(__mind_load_i64(w), f);
+    if p < 0 {
+        return 0;
+    }
+    nbgr_type_from(w, p)
+}
+
+// The type of parameter i of the fn f, 0 past the last one.
+pub fn nbgr_param(w: i64, f: i64, i: i64) -> i64 {
+    if i >= ast_aux(f) / 2 {
+        return 0;
+    }
+    nbgr_leaf(w, ast_child1(__mind_load_i64(ast_child1(f) + i * 8)))
+}
+
+// The type of the field src[lo..hi) of the record t, 0 for a field that it does not have.
+pub fn nbgr_field(w: i64, t: i64, lo: i64, hi: i64) -> i64 {
+    let src: i64 = __mind_load_i64(w);
+    let tab: i64 = __mind_load_i64(w + 64);
+    let k: i64 = srt_find_by_name(tab, src, t, nbgr_word_end(src, t), 0);
+    if k < 0 {
+        return 0;
+    }
+    let j: i64 = srt_field_index(tab, k, src, lo, hi, 0);
+    if j < 0 {
+        return 0;
+    }
+    nbgr_type(w, srt_field_type_lo(tab, k, j), srt_field_type_hi(tab, k, j))
+}
+
+// ===== The value in a place =====
+
+// 1 iff the form of `node` gives a number: it has no record.
+pub fn nbgr_counts(node: i64) -> i64 {
+    let k: i64 = ast_kind(node);
+    if (k - ast_int_lit()) * (k - ast_float_lit()) * (k - ast_binop()) == 0 {
+        return 1;
+    }
+    if (k - ast_neg()) * (k - ast_not()) * (k - ast_cast()) == 0 {
+        return 1;
+    }
+    0
+}
+
+// 1 iff a value of type t, the value `node`, fits in a place that takes `want` (nbgl_fit). A type
+// of 0 says no list only: the checks of the host name the type of such a value.
+pub fn nbgr_fits(src: i64, node: i64, t: i64, want: i64) -> i64 {
+    if t == want {
+        return 1;
+    }
+    if (t - nbgl_never()) * (want + 1) == 0 {
+        return 1;
+    }
+    if want == nbgr_number() {
+        return 1 - nbgl_positive(t);
+    }
+    let lists: i64 = nbgr_is_list(src, t) + nbgr_is_list(src, want);
+    if lists == 2 {
+        return nbgl_same(src, t, want);
+    }
+    if lists == 1 {
+        return 0;
+    }
+    if t > 0 {
+        return 1 - nbgl_positive(want);
+    }
+    1 - nbgr_counts(node)
+}
+
+// The call `node` of the list text gives an element of the type e.
+pub fn nbgr_mark(w: i64, node: i64, e: i64) -> i64 {
+    let src: i64 = __mind_load_i64(w);
+    if nbgr_is_record(src, e) == 1 {
+        __mind_store_i64(node + 40, ast_new_leaf(ast_ident(), e, nbgr_word_end(src, e)))
+    }
+    0
+}
+
+// The name of the record that the call `node` gives, or 0 (nbgr_mark).
+pub fn nbgr_of_call(node: i64) -> i64 {
+    if ast_kind(node) != ast_call() {
+        return 0;
+    }
+    ast_child2(node)
+}
+
+// The type t of the value `node` in a place that takes `want`: -1 any value, 0 no list, else that
+// list type or record. A value of another type is lane.type.mismatch at the value.
+pub fn nbgl_fit(w: i64, node: i64, t: i64, want: i64) -> i64 {
+    if nbgr_fits(__mind_load_i64(w), node, t, want) == 0 {
+        let _r: i64 = nbgl_refuse(w, 17, ast_span_lo(node));
+    }
+    t
+}
+
+// `node` is a call that gives an element of the list type t: the type of the element.
+pub fn nbgr_taken(w: i64, node: i64, t: i64) -> i64 {
+    let e: i64 = nbgr_elem(w, t);
+    let _m: i64 = nbgr_mark(w, node, e);
+    e
+}
+
+// The type of the value of `node`, the call of fn k on a list of type t.
+pub fn nbgl_gives(w: i64, node: i64, k: i64, t: i64) -> i64 {
+    if k == nbgl_f_push() {
+        return t;
+    }
+    if (k - nbgl_f_len()) * (k - nbgl_f_set()) == 0 {
+        return 0;
+    }
+    nbgr_taken(w, node, t)
+}
+
+// What the field src[lo..hi) of the record t takes; 0 when t is no record of the program.
+pub fn nbgl_field_want(w: i64, t: i64, lo: i64, hi: i64) -> i64 {
+    if t <= 0 {
+        return 0;
+    }
+    nbgr_field(w, t, lo, hi)
+}
+
+// `[]`: the parser refuses the two brackets as a value. Where a list is wanted they are a new one.
+pub fn nbgl_empty(w: i64, node: i64, want: i64) -> i64 {
+    let src: i64 = __mind_load_i64(w);
+    let lo: i64 = ast_span_lo(node);
+    if nbgr_is_list(src, want) == 0 {
+        return 0;
+    }
+    if load_byte(src, lo) != 91 {
+        return 0;
+    }
+    if nbgl_solid(src, lo + 1) != ast_span_hi(node) - 1 {
+        return 0;
+    }
+    let _z: i64 = nbgl_call(w, node, nbgl_f_new(), 0, 0);
+    want
+}
+
+// ===== The element types =====
+
+// Refuse each list type of the user region whose innermost element is no `i64` and no record.
+pub fn nbgr_check_types(w: i64, toks: Vec, from: i64) -> i64 {
+    let src: i64 = __mind_load_i64(w);
+    let ta: i64 = vec_addr(toks);
+    let n: i64 = tok_count(toks);
+    let mut i: i64 = nbst_split(ta, 0, n, from);
+    while i < n {
+        let mut e: i64 = nbgl_type_at(src, nbgr_lo(ta, i), nbgr_hi(ta, i));
+        while nbgr_is_list(src, e) == 1 {
+            e = nbgl_elem_lo(src, e);
+            let _c: i64 = nbgr_check_word(w, e);
+        }
+        i = i + 1;
+    }
+    0
+}
+
+// The element type at e of a list: an `i64`, a list or a record, else lane.type.named.
+pub fn nbgr_check_word(w: i64, e: i64) -> i64 {
+    let src: i64 = __mind_load_i64(w);
+    if is_ident_i64(src, e, nbgr_word_end(src, e)) == 1 {
+        return 0;
+    }
+    if nbgr_type_from(w, e) != 0 {
+        return 0;
+    }
+    nbgl_refuse(w, 25, e)
+}
