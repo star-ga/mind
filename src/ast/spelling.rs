@@ -137,11 +137,17 @@ impl SourceSpelling {
         !self.private_starts.contains(&item.span().start())
     }
 
-    /// What a module keeps when items of other files join it: the words of its literals.
-    pub(crate) fn literals(self) -> Self {
-        Self {
+    /// What a module keeps when items of other files join it: the words of its literals, and those
+    /// of the numbers in the files of `joined`.
+    pub(crate) fn literals(self, joined: Option<&Self>) -> Self {
+        let mut kept = Self {
             bool_literals: self.bool_literals,
+            single_floats: self.single_floats,
             ..Self::default()
+        };
+        if let Some(joined) = joined {
+            kept.single_floats.extend(&joined.single_floats);
         }
+        kept
     }
 }

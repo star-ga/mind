@@ -1,0 +1,15 @@
+# Programs that 0.10.8 built with no message and has right by its documents, and their twins with the
+# form that a warning names, read by tests/kept_values_run.rs. The rows of `value_of_a_test_run` have
+# the value of the build, which `mindc test` did not give.
+# want: what `value()` gives in each build and in `mindc test`. warned: a part of the warning that
+# `mindc check` and the build give, `-` for none. native: `builds` where the native back end of 0.10.8
+# built the program, so this one does; `-` where it may refuse it by name.
+rule	name	want	warned	native	program
+value_of_a_test_run	float_literal	1	-	-	fn value() -> i64 { let a: f32 = 1.00000005960464477539062500001; let b: f32 = 1.00000011920928955078125; if a == b { return 1; } return 0; }
+value_of_a_test_run	float_literal_of_another_file	1	-	-	import util;\nfn value() -> i64 { return util.f(); }\n--- util.mind\npub fn f() -> i64 { let a: f32 = 1.00000005960464477539062500001; let b: f32 = 1.00000011920928955078125; if a == b { return 1; } return 0; }
+value_of_a_test_run	float_as_a_default	1	-	-	fn value() -> i64 { let o: Option<f32> = None; let a: f32 = o.unwrap_or(1.00000005960464477539062500001); let b: f32 = 1.00000011920928955078125; if a == b { return 1; } return 0; }
+value_of_a_test_run	number_of_a_variant	1	-	-	import util;\nfn five() -> u64 { return 5; }\nfn value() -> i64 { let u: u64 = five(); if u > util.K { return 1; } return 2; }\n--- util.mind\npub enum E { A = -3, B }\npub const K = E::A as i64;
+value_of_a_test_run	list_of_another_file	2	-	-	import util;\nfn value() -> i64 { let b: [i64; 2] = util.L; return b[1]; }\n--- util.mind\npub const L: array<i64> = [1, 2];
+value_of_a_test_run	list_of_another_file_as_an_argument	12	-	-	import util;\nfn f(b: [i64; 2]) -> i64 { return b[0] * 10 + b[1]; }\nfn value() -> i64 { return f(util.L); }\n--- util.mind\npub const L: array<i64> = [1, 2];
+value_of_a_test_run	third_name_of_a_copy	11928	-	-	fn value() -> i64 { let a: array<i64> = [1, 2]; let mut b: [i64; 2] = a; let mut c = b; let mut d = c; d[0] = 9; c[1] = 8; return (b[0] * 1000 + c[0] * 100 + d[0] * 10 + b[1]) * 10 + c[1]; }
+value_of_a_test_run	copy_of_a_list_of_another_file	91	-	-	import util;\nfn value() -> i64 { let mut c: [i64; 2] = util.L; c[0] = 9; return c[0] * 10 + util.L[0]; }\n--- util.mind\npub const L: array<i64> = [1, 2];

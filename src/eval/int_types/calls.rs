@@ -302,7 +302,7 @@ impl Typer<'_> {
         if let ("unwrap_or", Some(last), Ty::Is(place)) =
             (method.as_str(), args.last_mut(), payload(&owner, 0))
         {
-            self.settle(last, &place);
+            self.default_part(last, &place);
         }
         self.method_count(&owner, method, args, *span);
         if let Some((ty, word)) = self.keyed_method(&owner, receiver, method, args, *span) {

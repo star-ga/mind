@@ -82,7 +82,9 @@ impl Typer<'_> {
         };
         *node = self.copy_of(node, own.clone(), (own, Vec::new()), *length);
         self.changed = true;
-        self.mixed.copies.insert(span, written);
+        // `copied` finds it by the name that the copy ends in.
+        let end = Self::ends(node).last().map_or(span, |name| name.span());
+        self.mixed.copies.insert(end, written);
         ty
     }
 
@@ -264,7 +266,13 @@ impl Typer<'_> {
         let [from, out, at] =
             ["from", "out", "at"].map(|part| format!("{FIXED_COPY}{number}_{part}"));
         let int = |n: u32| Node::Lit(Literal::Int(i64::from(n)), span);
-        let read = |name: &str| Node::Lit(Literal::Ident(name.to_string()), span);
+        // The test run finds the constant of another module by the place of its name: the names
+        // here have none of their own, so the place of `lib.K` is not theirs.
+        let own = match self.engine {
+            Engine::Evaluator => Span::new(span.start(), span.start()),
+            _ => span,
+        };
+        let read = |name: &str| Node::Lit(Literal::Ident(name.to_string()), own);
         let part = |name: &str| (Box::new(read(name)), Box::new(read(&at)));
         let bind = |name: &str, mutable: bool, ty: &TypeAnn, value: Node| Node::Let {
             name: name.to_string(),
