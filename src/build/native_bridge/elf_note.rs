@@ -39,8 +39,11 @@ pub fn std_note_of_elf(elf: &[u8]) -> Option<&str> {
     std::str::from_utf8(text).ok()
 }
 
-/// The name, the type and the descriptor of each note, in image order.
-fn notes_of_elf(elf: &[u8]) -> Result<Vec<(&[u8], u32, &[u8])>, String> {
+/// The name, the type and the descriptor of a note.
+type Note<'e> = (&'e [u8], u32, &'e [u8]);
+
+/// Each note of the PT_NOTE segments, in image order.
+fn notes_of_elf(elf: &[u8]) -> Result<Vec<Note<'_>>, String> {
     let bad = || "program header table runs past the image".to_string();
     let int = |at: usize, n: usize| {
         let b = elf.get(at..at.checked_add(n)?)?;

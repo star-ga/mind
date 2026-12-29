@@ -80,7 +80,7 @@ pub(super) fn shared_name(
     sources: &[Vec<u8>],
     seed: usize,
 ) -> Result<(), String> {
-    if modules.len() >= seed {
+    if modules.len() == seed {
         return Ok(());
     }
     let mut names: BTreeMap<String, (usize, bool)> = BTreeMap::new();
