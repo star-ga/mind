@@ -1,0 +1,230 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Goes on from nb_opt_cols_make.mind, which says what these functions are for.
+// PART RULE: intrinsics, std and other parts only.
+
+import nb_ast;
+import nb_frame_array_block;
+import nb_loop_fill_node;
+import nb_opt_cols_kernel;
+import nb_opt_cols_make;
+import nb_opt_cols_node;
+import nb_opt_cols_rows;
+import nb_opt_cols_rows2;
+import nb_opt_cols_rows3;
+import nb_opt_cols_rows4;
+import nb_opt_licm_facts;
+import nb_opt_side_form2;
+import nb_opt_side_form;
+import nb_opt_side_need2;
+import nb_opt_side_need3;
+import nb_opt_side_need;
+import nb_opt_side_node2;
+import nb_opt_side_node;
+import nb_opt_side_read2;
+import nb_opt_side_read3;
+import nb_opt_side_read;
+
+// ---- the tests as one sign ----
+// A test `a >= b`, `a <= b` or `(..) | (..)` of whole numbers as a term that is below 0 exactly when the
+// test does not hold; 0 for a test of f64. No term that decides can wrap: each name in it lies within
+// 2^28 or in the arena, or the two terms of its own size say no (one of them is below 0 for every other
+// i64, also when the other one wraps).
+pub fn nbcm_term(cx: i64, t: i64) -> i64 {
+    let a: i64 = nbl_f(t, 3);
+    let b: i64 = nbl_f(t, 4);
+    let op: i64 = nbl_f(t, 6);
+    if op == op_bitor() {
+        return nbfn_bin(op_bitand(), nbcm_term(cx, a), nbcm_term(cx, b));
+    }
+    if nbsd_ty(cx, a, 0) == 2 {
+        return 0;
+    }
+    if nbsd_ty(cx, b, 0) == 2 {
+        return 0;
+    }
+    if op != op_ge() {
+        if op != op_le() {
+            return 0;
+        }
+    }
+    if op == op_ge() {
+        return nbcn_tidy(nbsd_g(cx, 0), nbsd_bin(op_sub(), a, b));
+    }
+    nbcn_tidy(nbsd_g(cx, 0), nbsd_bin(op_sub(), b, a))
+}
+
+// 1 iff test t is `name >= v` and the list has the same with a larger number.
+pub fn nbcm_weaker(cx: i64, l: i64, t: i64) -> i64 {
+    let buf: i64 = nbsd_g(cx, 0);
+    if nbl_f(t, 6) != op_ge() {
+        return 0;
+    }
+    if nbsd_is(nbl_f(t, 4), ast_int_lit()) == 0 {
+        return 0;
+    }
+    let mut i: i64 = 0;
+    while i < nbsd_len(l) {
+        let o: i64 = nbsd_at(l, i);
+        if nbl_f(o, 6) == op_ge() {
+            if nbsd_is(nbl_f(o, 4), ast_int_lit()) == 1 {
+                if nbsd_same(buf, nbl_f(o, 3), nbl_f(t, 3)) == 1 {
+                    if nbsd_val(buf, nbl_f(o, 4)) > nbsd_val(buf, nbl_f(t, 4)) {
+                        return 1;
+                    }
+                }
+            }
+        }
+        i = i + 1;
+    }
+    0
+}
+
+// The terms of the whole numbers of list l joined by `|` to t (0 = none yet): at least 0 iff all hold.
+// The tests of f64 go to the list `rest`.
+pub fn nbcm_sign(cx: i64, l: i64, t0: i64, rest: i64) -> i64 {
+    let mut t: i64 = t0;
+    let mut i: i64 = 0;
+    while i < nbsd_len(l) {
+        let c: i64 = nbsd_at(l, i);
+        let e: i64 = nbcm_term(cx, c);
+        if e == 0 {
+            let _r: i64 = nbsd_add(rest, c);
+        } else {
+            if nbcm_weaker(cx, l, c) == 0 {
+                t = if t == 0 {
+                    e
+                } else {
+                    nbfn_bin(op_bitor(), t, e)
+                };
+            }
+        }
+        i = i + 1;
+    }
+    t
+}
+
+// ---- one column ----
+// Word `off` of the state of this column, behind the name 8 = B + n * 8.
+pub fn nbcm_word(g: i64, off: i64) -> i64 {
+    if off == 0 {
+        return nbcn_name(g, 8);
+    }
+    nbcn_sum(nbcn_name(g, 8), nbfn_int(off))
+}
+
+// `(e * 2^40) as i64`; the number stands in front of the loops (name 15).
+pub fn nbcm_places(g: i64, e: i64) -> i64 {
+    nbcn_cast(g, nbfn_bin(op_mul(), e, nbcn_name(g, 15)), 64)
+}
+
+pub fn nbcm_not_neg(cx: i64, e: i64) -> i64 {
+    nbsd_need(cx, nbsd_bin(op_ge(), nbsd_use(e), nbsd_zero()))
+}
+
+// The tests of the column, its table and its state, behind the first value of the counter y.
+pub fn nbcm_wait(g: i64, l: i64, at: i64) -> i64 {
+    let cx: i64 = nbl_f(g, 0);
+    let y: i64 = nbsd_g(cx, 12);
+    let p: i64 = nbl_f(g, 3);
+    let _z: i64 = nbcm_not_neg(cx, p);
+    // A number of the source has no sign.
+    if nbsd_is(nbl_f(g, 4), ast_ident()) == 1 {
+        let _s: i64 = nbcm_not_neg(cx, nbl_f(g, 4));
+    }
+    // 8 to 4,096 rows
+    let least: i64 = nbsd_need_ge(cx, nbcn_copy(g, nbsd_g(cx, 13)), nbsd_bin(op_add(), nbsd_use(y), nbsd_lit(nbcm_rows_min())));
+    let _m: i64 = nbsd_need_ge(cx, nbsd_bin(op_add(), nbsd_use(y), nbsd_lit(4096)), nbcn_copy(g, nbsd_g(cx, 13))) + least;
+    // k, H, table, colours, state, one more column that waits
+    let go: i64 = nbsd_list();
+    let _k: i64 = nbcm_add(go, nbcn_let(g, 11, nbfn_bin(op_shr(), nbcn_name(g, 9), nbfn_int(40))));
+    let _q: i64 = nbcm_add(go, nbcn_let(g, 13, nbcn_sum(nbcn_name(g, 1), nbcn_sum(nbfn_bin(op_mul(), nbcn_name(g, 2), nbfn_int(288)), nbfn_int(576)))));
+    let _f: i64 = nbcm_fill(g, go, at);
+    let tx: i64 = nbcn_tx(g);
+    let _s: i64 = nbcm_add(go, nbcn_let(g, 8, nbcn_sum(nbcn_name(g, 1), nbfn_bin(op_mul(), nbcn_name(g, 2), nbfn_int(8)))));
+    let _a: i64 = nbcm_add(go, nbfn_store(tx, nbcm_word(g, 0), nbsd_use(p), 2)) + nbcm_add(go, nbfn_store(tx, nbcm_word(g, 128), nbcn_copy(g, nbl_f(g, 4)), 2));
+    let _b: i64 = nbcm_add(go, nbfn_store(tx, nbcm_word(g, 256), nbsd_use(y), 1)) + nbcm_add(go, nbfn_store(tx, nbcm_word(g, 384), nbcn_copy(g, nbsd_g(cx, 13)), 1));
+    let _c: i64 = nbcm_add(go, nbcn_set(g, 7, nbfn_int(1))) + nbcm_add(go, nbcm_up(g, 2, 1));
+    // p, s and the last position as whole numbers of 2^-40 (nb_opt_cols.mind has the reason for each term)
+    let one: i64 = 1099511627776;
+    let more: i64 = nbfn_bin(op_sub(), nbfn_bin(op_sub(), nbcn_copy(g, nbsd_g(cx, 13)), nbsd_use(y)), nbfn_int(1));
+    let _p: i64 = nbcm_add(l, nbcn_let(g, 7, nbfn_int(0))) + nbcm_add(l, nbcn_let(g, 9, nbcm_places(g, nbsd_use(p)))) + nbcm_add(l, nbcn_let(g, 10, nbcm_places(g, nbcn_copy(g, nbl_f(g, 4)))));
+    let _e: i64 = nbcm_add(l, nbcn_let(g, 14, nbcn_sum(nbcn_name(g, 9), nbfn_bin(op_mul(), nbcn_name(g, 10), more))));
+    let _h: i64 = nbcm_add(l, nbcn_let(g, 12, nbfn_bin(op_shr(), nbcn_sum(nbcn_name(g, 14), nbfn_int(4160)), nbfn_int(40))));
+    let real: i64 = nbsd_list();
+    let mut t: i64 = nbcm_sign(cx, nbsd_g(cx, 22), nbcn_name(g, 3), real);
+    // The tests of f64 on names from around the pair (a step that is a parameter) stand here, too.
+    let _o: i64 = nbcm_sign(cx, nbsd_g(cx, 21), 0, real);
+    t = nbfn_bin(op_bitor(), t, nbfn_bin(op_sub(), nbfn_int(nbl_f(g, 5) * one), nbcn_name(g, 9)));
+    t = nbfn_bin(op_bitor(), t, nbfn_bin(op_sub(), nbfn_int(one - 1048577), nbcn_name(g, 10)));
+    t = nbfn_bin(op_bitor(), t, nbfn_bin(op_sub(), nbfn_bin(op_shr(), nbfn_bin(op_sub(), nbcn_name(g, 14), nbfn_int(64)), nbfn_int(40)), nbcn_name(g, 12)));
+    t = nbfn_bin(op_bitor(), t, nbfn_bin(op_sub(), nbfn_int(nbl_f(g, 5) - 1), nbcn_name(g, 12)));
+    nbcm_add(l, nbsd_if(at, nbfn_bin(op_bitand(), nbfn_bin(op_ge(), t, nbfn_int(0)), nbsd_all_of(real)), go, 0))
+}
+
+// ---- the pair ----
+// The new body of the outer loop.
+pub fn nbcm_body(g: i64) -> i64 {
+    let cx: i64 = nbl_f(g, 0);
+    let x: i64 = nbsd_g(cx, 6);
+    let at: i64 = nbl_f(x, 1);
+    let body: i64 = nbl_f(nbsd_g(cx, 5), 4);
+    let l: i64 = nbsd_list();
+    if nbl_f(g, 11) > 0 {
+        let _p: i64 = nbcm_add(l, nbcn_let(g, 6, nbfn_int(0)));
+    }
+    let mut i: i64 = 0;
+    while i < nbsd_g(cx, 10) {
+        let _h: i64 = nbcm_add(l, nbcm_head(g, __mind_load_i64(nbsd_g(cx, 8) + i * 8), at));
+        i = i + 1;
+    }
+    if nbl_f(g, 15) != nbl_f(g, 11) {
+        return nbcn_no(g, nbsd_why_loop());
+    }
+    let _w: i64 = nbcm_wait(g, l, at);
+    // Draw them when 16 wait, at the last column, and when this column (G = 0) does not wait: then its
+    // rows stand behind, as written. The last waiting column is x - 1 + G. No column may wait: n = 0.
+    // Each term is below 0 when its reason holds; the end is above x, so the first one is right at the
+    // last column, and one that wraps only draws early.
+    let last: i64 = nbfn_bin(op_sub(), nbfn_bin(op_sub(), nbcn_copy(g, nbsd_g(cx, 7)), nbsd_use(x)), nbfn_int(2));
+    let full: i64 = nbfn_bin(op_sub(), nbfn_int(nbcm_lanes() - 1), nbcn_name(g, 2));
+    let alone: i64 = nbfn_bin(op_sub(), nbcn_name(g, 7), nbfn_int(1));
+    let draw: i64 = nbsd_list();
+    let _d: i64 = nbcm_draw(g, 5, nbcn_sum(nbsd_use(x), nbcn_name(g, 7)), draw);
+    let _f: i64 = nbcm_add(l, nbsd_if(at, nbfn_bin(op_lt(), nbfn_bin(op_bitor(), nbfn_bin(op_bitor(), last, full), alone), nbfn_int(0)), draw, 0));
+    let old: i64 = nbsd_list();
+    let _q: i64 = nbcm_add(old, nbsd_g(cx, 11));
+    let _e: i64 = nbcm_add(l, nbsd_if(at, nbfn_bin(op_eq(), nbcn_name(g, 7), nbfn_int(0)), old, 0));
+    let _s: i64 = nbcm_add(l, __mind_load_i64(nbsd_g(cx, 8) + (nbsd_g(cx, 9) - 1) * 8));
+    nbl_with(nbl_with(body, 3, __mind_load_i64(l + 16)), 6, nbsd_len(l))
+}
+
+// The statements in the place of the outer while: a node of kind -20 that holds them.
+pub fn nbcm_make(g: i64) -> i64 {
+    let cx: i64 = nbl_f(g, 0);
+    let buf: i64 = nbl_f(g, 2);
+    let w: i64 = nbsd_g(cx, 5);
+    let at: i64 = nbl_f(nbsd_g(cx, 6), 1);
+    let body: i64 = nbcm_body(g);
+    let f: i64 = nbl_f(nbsd_at(nbl_f(g, 8), 0), 1);
+    let block: i64 = nbfb_node(buf, at, nbck_bytes());
+    if nbsd_g(cx, 4) != 0 {
+        return 0;
+    }
+    if block == 0 {
+        return 0;
+    }
+    let out: i64 = nbsd_list();
+    let _t: i64 = nbcm_add(out, nbcn_let(g, 0, block)) + nbcm_add(out, nbcn_let(g, 1, nbfn_bin(op_bitand(), nbcn_sum(nbcn_name(g, 0), nbfn_int(15)), nbfn_int(0 - 16))));
+    let _n: i64 = nbcm_add(out, nbcn_let(g, 2, nbfn_int(0))) + nbcm_add(out, nbcn_let(g, 15, nbcn_cast(g, nbfn_int(1099511627776), 1064)));
+    let _d: i64 = nbcm_add(out, nbcn_let(g, 4, nbcn_copy(g, nbsd_whole(buf, nbl_f(f, 4), nbl_f(f, 5)))));
+    let _w: i64 = nbcm_add(out, nbcn_let(g, 5, nbcn_copy(g, nbsd_whole(buf, nbl_f(f, 2), nbl_f(f, 3)))));
+    let none: i64 = nbsd_list();
+    let _u: i64 = nbcm_add(out, nbcn_let(g, 3, nbcm_sign(cx, nbsd_g(cx, 21), 0, none))) + nbcm_add(out, nbl_with(w, 4, body));
+    let r: i64 = nbl_with(w, 0, 0 - 20);
+    __mind_store_i64(r + 24, __mind_load_i64(out + 16));
+    __mind_store_i64(r + 48, nbsd_len(out));
+    r
+}

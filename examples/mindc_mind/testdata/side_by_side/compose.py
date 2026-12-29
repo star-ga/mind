@@ -80,7 +80,7 @@ def main() -> int:
         driver = bundle.by_role("driver")[0].data
     else:
         bundle = capture_bundle(HERE.parents[1])
-        parts = [(HERE / f"{p}.mind").read_bytes() for p in with_imports(["nb_parse_top", "nb_lex_main", *rule])]
+        parts = [(HERE / f"{p}.mind").read_bytes() for p in with_imports(["nb_parse_top", "nb_lex_main", "nb_value_type", *rule])]
         driver = pathlib.Path(sys.argv[1]).read_bytes()
     source = bundle.std_prefix + b"\n".join(parts) + b"\n" + driver
     return compile_with(seed, SELF_MAGIC + struct.pack("<qq", bundle.user_lo, len(source)) + source, pathlib.Path(sys.argv[2]))

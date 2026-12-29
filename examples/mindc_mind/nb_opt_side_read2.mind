@@ -1,0 +1,278 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Goes on from nb_opt_side_read.mind, which says what these functions are for.
+// PART RULE: intrinsics, std and other parts only.
+
+import nb_ast;
+import nb_opt_licm_facts;
+import nb_opt_side_form2;
+import nb_opt_side_form;
+import nb_opt_side_node2;
+import nb_opt_side_node;
+import nb_opt_side_read3;
+import nb_opt_side_read;
+import nb_walk_ask;
+
+pub fn nbsd_walk_call(cx: i64, e: i64) -> i64 {
+    let m: i64 = nbsd_mem(nbsd_g(cx, 0), nbl_f(e, 3));
+    let n: i64 = nbl_f(e, 6);
+    if m == 0 {
+        return nbsd_no(cx, nbsd_why_call());
+    }
+    if m >= 100 {
+        return nbsd_no(cx, nbsd_why_call());
+    }
+    if m > 0 {
+        if n != 1 {
+            return nbsd_no(cx, nbsd_why_call());
+        }
+    }
+    if m < 0 {
+        if n != 2 {
+            return nbsd_no(cx, nbsd_why_call());
+        }
+    }
+    if m < 0 {
+        if nbsd_g(cx, 25) == 0 {
+            return nbsd_no(cx, nbsd_why_head_store());
+        }
+    }
+    if m < 0 {
+        if nbsd_g(cx, 26) > 0 {
+            return nbsd_no(cx, nbsd_why_if_store());
+        }
+    }
+    let _a: i64 = if nbsd_g(cx, 25) == 0 {
+        nbsd_add(nbsd_g(cx, 38), e)
+    } else {
+        nbsd_add(nbsd_g(cx, 20), e)
+    };
+    nbsd_walk_list(cx, nbl_f(e, 4), n)
+}
+
+pub fn nbsd_walk_set(cx: i64, e: i64) -> i64 {
+    let buf: i64 = nbsd_g(cx, 0);
+    let t: i64 = nbl_f(e, 3);
+    let _v: i64 = nbsd_walk_value(cx, nbl_f(e, 5));
+    if nbsd_is(t, ast_ident()) == 0 {
+        return nbsd_no(cx, nbsd_why_kind());
+    }
+    if nbsd_g(cx, 25) == 1 {
+        let _a: i64 = nbsd_add(nbsd_g(cx, 19), e);
+    }
+    if nbsd_find(buf, nbsd_g(cx, 16), t) >= 0 {
+        return 0;
+    }
+    if nbsd_g(cx, 25) == 0 {
+        return nbsd_no(cx, nbsd_why_outer());
+    }
+    if nbsd_eq(buf, t, nbsd_g(cx, 12)) == 1 {
+        return nbsd_no(cx, nbsd_why_outer());
+    }
+    if nbsd_find_let(buf, nbsd_g(cx, 17), t) < 0 {
+        return nbsd_no(cx, nbsd_why_outer());
+    }
+    nbsd_see(cx, t)
+}
+
+pub fn nbsd_walk_let(cx: i64, e: i64) -> i64 {
+    let _v: i64 = nbsd_walk_value(cx, nbl_f(e, 5));
+    let name: i64 = nbl_f(e, 3);
+    if nbsd_is(name, ast_ident()) == 0 {
+        return nbsd_no(cx, nbsd_why_kind());
+    }
+    if nbl_f(e, 5) == 0 {
+        return nbsd_no(cx, nbsd_why_kind());
+    }
+    if nbsd_g(cx, 25) == 1 {
+        let _a: i64 = nbsd_add(nbsd_g(cx, 18), e);
+    }
+    let _n: i64 = nbsd_add(nbsd_g(cx, 16), name);
+    0
+}
+
+// A value: no loop stands in it. A load of the head is tested where it stands, and a test
+// that fails gives 0 in its place, so no whole number of that value may be a divisor.
+pub fn nbsd_walk_value(cx: i64, e: i64) -> i64 {
+    let deep: i64 = nbsd_g(cx, 43);
+    let loads: i64 = nbsd_len(nbsd_g(cx, 38));
+    let _u: i64 = nbsd_s(cx, 43, deep + 1);
+    let _d: i64 = nbsd_s(cx, 44, if deep == 0 {
+        0
+    } else {
+        nbsd_g(cx, 44)
+    });
+    let _w: i64 = nbsd_walk(cx, e);
+    let _b: i64 = nbsd_s(cx, 43, deep);
+    if deep == 0 {
+        if nbsd_len(nbsd_g(cx, 38)) > loads {
+            if nbsd_g(cx, 44) == 1 {
+                return nbsd_no(cx, nbsd_why_stop());
+            }
+        }
+    }
+    0
+}
+
+pub fn nbsd_walk_deeper(cx: i64, k: i64, a: i64, b: i64) -> i64 {
+    let _u: i64 = nbsd_s(cx, k, nbsd_g(cx, k) + 1);
+    let _a: i64 = nbsd_walk_block(cx, a);
+    let _b: i64 = nbsd_walk_block(cx, b);
+    let _d: i64 = nbsd_s(cx, k, nbsd_g(cx, k) - 1);
+    0
+}
+
+pub fn nbsd_walk(cx: i64, e: i64) -> i64 {
+    if e == 0 {
+        return 0;
+    }
+    if nbsd_g(cx, 4) != 0 {
+        return 0;
+    }
+    let k: i64 = nbl_f(e, 0);
+    if k == ast_int_lit() {
+        return 0;
+    }
+    if k == ast_float_lit() {
+        return 0;
+    }
+    if k == ast_ident() {
+        return nbsd_see(cx, e);
+    }
+    if k == ast_binop() {
+        let _o: i64 = nbsd_op_ok(cx, e);
+        return nbsd_walk(cx, nbl_f(e, 3)) + nbsd_walk(cx, nbl_f(e, 4));
+    }
+    if k == ast_paren() {
+        return nbsd_walk(cx, nbl_f(e, 3));
+    }
+    if k == ast_neg() {
+        return nbsd_walk(cx, nbl_f(e, 3));
+    }
+    if k == ast_not() {
+        return nbsd_walk(cx, nbl_f(e, 3));
+    }
+    if k == ast_cast() {
+        // `as *T` is no number.
+        if nbl_f(e, 5) > nbl_f(e, 4) {
+            if nbsd_byte(nbsd_g(cx, 0), nbl_f(e, 4)) == 42 {
+                return nbsd_no(cx, nbsd_why_kind());
+            }
+        }
+        return nbsd_walk(cx, nbl_f(e, 3));
+    }
+    if k == ast_block() {
+        return nbsd_walk_block(cx, e);
+    }
+    if k == ast_if() {
+        let _c: i64 = nbsd_walk_value(cx, nbl_f(e, 3));
+        return nbsd_walk_deeper(cx, 26, nbl_f(e, 4), nbl_f(e, 5));
+    }
+    if k == ast_let() {
+        return nbsd_walk_let(cx, e);
+    }
+    if k == ast_assign() {
+        return nbsd_walk_set(cx, e);
+    }
+    if k == ast_call() {
+        return nbsd_walk_call(cx, e);
+    }
+    if k == ast_while() {
+        if nbsd_g(cx, 25) == 1 {
+            return nbsd_no(cx, nbsd_why_loop());
+        }
+        if nbsd_g(cx, 43) > 0 {
+            return nbsd_no(cx, nbsd_why_loop());
+        }
+        let _c: i64 = nbsd_walk_value(cx, nbl_f(e, 3));
+        return nbsd_walk_deeper(cx, 30, nbl_f(e, 4), 0);
+    }
+    if k == ast_break() {
+        if nbsd_g(cx, 30) > 0 {
+            return 0;
+        }
+        return nbsd_no(cx, nbsd_why_exit());
+    } else {
+        if k == ast_continue() {
+            if nbsd_g(cx, 30) > 0 {
+                return 0;
+            }
+            return nbsd_no(cx, nbsd_why_exit());
+        }
+    }
+    if k == ast_return() {
+        return nbsd_no(cx, nbsd_why_exit());
+    }
+    nbsd_no(cx, nbsd_why_kind())
+}
+
+// ---- the pair ----
+// The place of the last while of the body, when only reads of a bare name (the end of a
+// range) stand between it and the step; -1 = work behind the rows, -2 = no while.
+pub fn nbsd_inner_at(sa: i64, n: i64) -> i64 {
+    let mut i: i64 = n - 2;
+    let mut go1: i64 = 1;
+    while go1 == 1 {
+        if i >= 0 {
+            if nbsd_is(__mind_load_i64(sa + i * 8), ast_ident()) == 1 {
+                i = i - 1;
+            } else {
+                go1 = 0;
+            }
+        } else {
+            go1 = 0;
+        }
+    }
+    if i >= 0 {
+        if nbsd_is(__mind_load_i64(sa + i * 8), ast_while()) == 1 {
+            return i;
+        }
+    }
+    while i >= 0 {
+        if nbsd_is(__mind_load_i64(sa + i * 8), ast_while()) == 1 {
+            return 0 - 1;
+        }
+        i = i - 1;
+    }
+    0 - 2
+}
+
+// The lets at the top of the head; a second `let` of one name: not read.
+pub fn nbsd_head_lets(cx: i64) -> i64 {
+    let buf: i64 = nbsd_g(cx, 0);
+    let mut i: i64 = 0;
+    while i < nbsd_g(cx, 10) {
+        let s: i64 = __mind_load_i64(nbsd_g(cx, 8) + i * 8);
+        if nbsd_is(s, ast_let()) == 1 {
+            if nbsd_find_let(buf, nbsd_g(cx, 17), nbl_f(s, 3)) >= 0 {
+                return nbsd_no(cx, nbsd_why_names());
+            }
+            if nbsd_eq(buf, nbl_f(s, 3), nbsd_g(cx, 6)) == 1 {
+                return nbsd_no(cx, nbsd_why_names());
+            }
+            let _a: i64 = nbsd_add(nbsd_g(cx, 17), s);
+        }
+        i = i + 1;
+    }
+    0
+}
+
+// No name of the rows is a name of the head, too.
+pub fn nbsd_rows_lets(cx: i64) -> i64 {
+    let buf: i64 = nbsd_g(cx, 0);
+    let l: i64 = nbsd_g(cx, 17);
+    let mut i: i64 = 0;
+    while i < nbsd_len(l) {
+        let leaf: i64 = nbl_f(nbsd_at(l, i), 3);
+        if nbl_acc_has(buf, nbsd_g(cx, 33), 2, nbl_f(leaf, 1), nbl_f(leaf, 2)) == 1 {
+            return nbsd_no(cx, nbsd_why_names());
+        }
+        i = i + 1;
+    }
+    if nbl_acc_has(buf, nbsd_g(cx, 33), 2, nbl_f(nbsd_g(cx, 6), 1), nbl_f(nbsd_g(cx, 6), 2)) == 1 {
+        return nbsd_no(cx, nbsd_why_names());
+    }
+    0
+}

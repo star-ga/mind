@@ -23,9 +23,15 @@
 import nb_ast;
 import nb_opt_licm_facts;
 import nb_opt_side_form;
+import nb_opt_side_form2;
 import nb_opt_side_need;
+import nb_opt_side_need2;
+import nb_opt_side_need3;
 import nb_opt_side_node;
+import nb_opt_side_node2;
 import nb_opt_side_read;
+import nb_opt_side_read2;
+import nb_opt_side_read3;
 import nb_opt_side_tree;
 import nb_parse_node;
 
@@ -49,20 +55,6 @@ pub fn nbsd_blank(buf: i64, body: i64) -> i64 {
         return 0 - 1;
     }
     i
-}
-
-// ---- small trees ----
-pub fn nbsd_all_of(l: i64) -> i64 {
-    if nbsd_len(l) == 0 {
-        return nbsd_lit(1);
-    }
-    let mut t: i64 = nbsd_at(l, 0);
-    let mut i: i64 = 1;
-    while i < nbsd_len(l) {
-        t = nbsd_bin(op_bitand(), t, nbsd_at(l, i));
-        i = i + 1;
-    }
-    t
 }
 
 pub fn nbsd_cmp(op: i64, name: i64, v: i64) -> i64 {
@@ -174,7 +166,11 @@ pub fn nbsd_head_one(cx: i64, s: i64, p: i64) -> i64 {
     if k == ast_if() {
         let c: i64 = nbsd_guard(cx, nbsd_copy(buf, 0, nbl_f(s, 3)), p);
         let yes: i64 = nbsd_head_one(cx, nbl_f(s, 4), p);
-        let no: i64 = if nbl_f(s, 5) == 0 { 0 } else { nbsd_head_one(cx, nbl_f(s, 5), p) };
+        let no: i64 = if nbl_f(s, 5) == 0 {
+            0
+        } else {
+            nbsd_head_one(cx, nbl_f(s, 5), p)
+        };
         return nbl_with(nbl_with(nbl_with(s, 3, c), 4, yes), 5, no);
     }
     nbsd_guard(cx, nbsd_copy(buf, 0, s), p)

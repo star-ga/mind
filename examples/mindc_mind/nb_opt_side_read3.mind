@@ -1,0 +1,25 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Goes on from nb_opt_side_read.mind, which says what these functions are for.
+// PART RULE: intrinsics, std and other parts only.
+
+import nb_ast;
+import nb_opt_licm_facts;
+import nb_opt_side_form2;
+import nb_opt_side_form;
+import nb_opt_side_node2;
+import nb_opt_side_node;
+import nb_opt_side_read2;
+import nb_opt_side_read;
+import nb_walk_ask;
+
+pub fn nbsd_lists(cx: i64) -> i64 {
+    let mut i: i64 = 16;
+    while i < 25 {
+        let _l: i64 = nbsd_s(cx, i, nbsd_list());
+        i = i + 1;
+    }
+    nbsd_s(cx, 27, nbsd_list()) + nbsd_s(cx, 32, nbsd_list()) + nbsd_s(cx, 38, nbsd_list()) + nbsd_s(cx, 42, nbsd_list())
+}

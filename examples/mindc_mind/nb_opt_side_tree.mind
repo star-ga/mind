@@ -9,26 +9,69 @@
 import nb_ast;
 import nb_opt_licm_facts;
 import nb_opt_side_node;
+import nb_opt_side_node2;
 
 // The value nodes below e into l. 1 = all of them, 0 = a kind that is not known.
 pub fn nbsd_kids(e: i64, l: i64) -> i64 {
     let k: i64 = nbl_f(e, 0);
-    if k == ast_int_lit() || k == ast_ident() || k == ast_break() || k == ast_continue() || k == ast_float_lit() || k == ast_str_lit() {
+    if k == ast_int_lit() {
+        return 1;
+    }
+    if k == ast_ident() {
+        return 1;
+    }
+    if k == ast_break() {
+        return 1;
+    }
+    if k == ast_continue() {
+        return 1;
+    }
+    if k == ast_float_lit() {
+        return 1;
+    }
+    if k == ast_str_lit() {
         return 1;
     }
     if k == ast_block() {
         return nbsd_kids_of(l, nbl_f(e, 3), nbl_f(e, 6), 8, 0);
     }
-    if k == ast_call() || k == ast_array_lit() {
+    if k == ast_call() {
+        return nbsd_kids_of(l, nbl_f(e, 4), nbl_f(e, 6), 8, 0);
+    }
+    if k == ast_array_lit() {
         return nbsd_kids_of(l, nbl_f(e, 4), nbl_f(e, 6), 8, 0);
     }
     if k == ast_struct_lit() {
         return nbsd_kids_of(l, nbl_f(e, 4), nbl_f(e, 6), 24, 16);
     }
-    if k == ast_let() || k == ast_assign() {
+    if k == ast_let() {
         return nbsd_kid(l, nbl_f(e, 5));
     }
-    if k == ast_return() || k == ast_paren() || k == ast_neg() || k == ast_not() || k == ast_field() || k == ast_cast() || k == ast_addr_of() || k == ast_deref() {
+    if k == ast_assign() {
+        return nbsd_kid(l, nbl_f(e, 5));
+    }
+    if k == ast_return() {
+        return nbsd_kid(l, nbl_f(e, 3));
+    }
+    if k == ast_paren() {
+        return nbsd_kid(l, nbl_f(e, 3));
+    }
+    if k == ast_neg() {
+        return nbsd_kid(l, nbl_f(e, 3));
+    }
+    if k == ast_not() {
+        return nbsd_kid(l, nbl_f(e, 3));
+    }
+    if k == ast_field() {
+        return nbsd_kid(l, nbl_f(e, 3));
+    }
+    if k == ast_cast() {
+        return nbsd_kid(l, nbl_f(e, 3));
+    }
+    if k == ast_addr_of() {
+        return nbsd_kid(l, nbl_f(e, 3));
+    }
+    if k == ast_deref() {
         return nbsd_kid(l, nbl_f(e, 3));
     }
     if k == ast_method() {
@@ -38,13 +81,28 @@ pub fn nbsd_kids(e: i64, l: i64) -> i64 {
         }
         return 0;
     }
-    if k == ast_binop() || k == ast_index() || k == ast_while() || k == ast_enum_ctor() {
+    if k == ast_binop() {
         return nbsd_kid(l, nbl_f(e, 3)) * nbsd_kid(l, nbl_f(e, 4));
     }
-    if k == ast_deref_assign() || k == ast_field_assign() {
+    if k == ast_index() {
+        return nbsd_kid(l, nbl_f(e, 3)) * nbsd_kid(l, nbl_f(e, 4));
+    }
+    if k == ast_while() {
+        return nbsd_kid(l, nbl_f(e, 3)) * nbsd_kid(l, nbl_f(e, 4));
+    }
+    if k == ast_enum_ctor() {
+        return nbsd_kid(l, nbl_f(e, 3)) * nbsd_kid(l, nbl_f(e, 4));
+    }
+    if k == ast_deref_assign() {
         return nbsd_kid(l, nbl_f(e, 3)) * nbsd_kid(l, nbl_f(e, 5));
     }
-    if k == ast_if() || k == ast_index_assign() {
+    if k == ast_field_assign() {
+        return nbsd_kid(l, nbl_f(e, 3)) * nbsd_kid(l, nbl_f(e, 5));
+    }
+    if k == ast_if() {
+        return nbsd_kid(l, nbl_f(e, 3)) * nbsd_kid(l, nbl_f(e, 4)) * nbsd_kid(l, nbl_f(e, 5));
+    }
+    if k == ast_index_assign() {
         return nbsd_kid(l, nbl_f(e, 3)) * nbsd_kid(l, nbl_f(e, 4)) * nbsd_kid(l, nbl_f(e, 5));
     }
     0

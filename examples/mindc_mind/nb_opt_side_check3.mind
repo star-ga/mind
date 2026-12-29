@@ -113,7 +113,11 @@ pub fn nbsv_group(v: i64, g: i64, mode: i64) -> i64 {
     let lo: i64 = nbsv_let_name(buf, nbsv_item(g, j + 1), nbsv_new(nbsv_lane_of(v, 0), 0));
     let hi: i64 = nbsv_let_name(buf, nbsv_item(g, j + 2), nbsv_new(nbsv_lane_of(v, 0), 1));
     j = j + 3;
-    let mut ok: i64 = if lo == 0 || hi == 0 { 0 } else { 1 };
+    let mut ok: i64 = if lo == 0 || hi == 0 {
+        0
+    } else {
+        1
+    };
     let mut k: i64 = 0;
     while k < n && ok == 1 {
         ok = nbsv_takes(buf, nbsv_item(g, j), 6, nbsv_new(nbsv_lane_of(v, k), 0), lo) * nbsv_takes(buf, nbsv_item(g, j + 1), 5, nbsv_new(nbsv_lane_of(v, k), 1), hi);
@@ -188,7 +192,11 @@ pub fn nbsv_inside(v: i64, e: i64, loops: i64) -> i64 {
     if k == 21 {
         let t: i64 = nblc_f(e, 3);
         let bound: i64 = nblc_scan(nbsv_c(v, 0), nbsv_c(v, 3), 2, nblc_f(t, 1), nblc_f(t, 2));
-        return if bound > 0 && nbsv_named(nbsv_c(v, 0), t, nbsv_c(v, 7)) == 0 && nbsv_named(nbsv_c(v, 0), t, nbsv_c(v, 8)) == 0 { 1 } else { 0 };
+        return if bound > 0 && nbsv_named(nbsv_c(v, 0), t, nbsv_c(v, 7)) == 0 && nbsv_named(nbsv_c(v, 0), t, nbsv_c(v, 8)) == 0 {
+            1
+        } else {
+            0
+        };
     }
     if k == 20 {
         return nbsv_inside(v, nblc_f(e, 4), 1);
@@ -349,7 +357,11 @@ pub fn nbsv_tree(buf: i64, o: i64, n: i64) -> i64 {
         return nbsv_lists(buf, o, n);
     }
     if k == 20 {
-        return if nbsv_words(o, n, 1, 3) * nbsv_words(o, n, 5, 6) == 1 { nbsv_tree(buf, nblc_f(o, 4), nblc_f(n, 4)) } else { 0 };
+        return if nbsv_words(o, n, 1, 3) * nbsv_words(o, n, 5, 6) == 1 {
+            nbsv_tree(buf, nblc_f(o, 4), nblc_f(n, 4))
+        } else {
+            0
+        };
     }
     if k != 16 || nbsv_words(o, n, 1, 3) * nbsv_words(o, n, 6, 7) == 0 {
         return 0;
