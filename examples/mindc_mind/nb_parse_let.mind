@@ -267,20 +267,15 @@ pub fn let_arr_elem(buf: i64, lo: i64, hi: i64) -> i64 {
 
 // ===== Tuple destructuring `let (n0, n1, ...) = (e0, e1, ...);` =====
 //
-// Desugars at PARSE time (tuples = anonymous positional structs) into k+1
-// sibling let-statements over the already-proven aggregate machinery:
-//   let <pat-span> = <tuple literal>;   // the temp's "name" is the WHOLE
-//                                       // `(n0, n1, ...)` pattern source text
-//                                       // — it contains `(`/`,` bytes, so it
-//                                       // can never collide with a real ident
-//   let n0 = <pat-span>[0]; ... let nk = <pat-span>[k];
-// The RHS is evaluated ONCE, before any name binds (so `let (a,b) = (b,a)`
-// swaps). Each generated index is a synthetic int-lit < arity by construction,
-// so no OOB is reachable. FAIL CLOSED: the RHS must be a DIRECT tuple literal
-// (ast_array_lit with the child0==1 tuple marker) whose arity equals the
-// pattern arity — a call / ident / array / non-tuple RHS, a non-ident pattern
-// element, a missing `=`, or an arity mismatch produces the ast_unsupported
-// POISON statement (whole unit refuses, 0 bytes), never a wrong-value binding.
+// Desugars at PARSE time into 2 * n sibling `let`s. Each element gets a hidden name first, from left
+// to right, and then the names follow:
+//   let H0 = e0; let H1 = e1; ...  let n0 = H0; let n1 = H1; ...
+// So all values are there before a name binds (`let (a, b) = (b, a)` swaps), a value has the type
+// and the home of any other binding, and no record is made. FAIL CLOSED: the RHS must be a DIRECT
+// tuple literal (ast_array_lit with the child0==1 tuple marker) whose arity equals the pattern
+// arity — a call / ident / array / non-tuple RHS, a non-ident pattern element, a missing `=`, or
+// an arity mismatch produces the ast_unsupported POISON statement (whole unit refuses, 0 bytes),
+// never a wrong-value binding.
 // `out` (16 bytes): out+0 = addr of the desugared stmt-node array, out+8 = its
 // length. Returns the token position after the statement.
 pub fn parse_let_tuple(toks: Vec, pos: i64, buf: i64, out: i64) -> i64 {
@@ -321,10 +316,8 @@ pub fn parse_let_tuple(toks: Vec, pos: i64, buf: i64, out: i64) -> i64 {
         return plt_poison(out, p4, after_semi);
     }
     let stmts0: Vec = vec_new();
-    let tmp_name: i64 = ast_new_leaf(ast_ident(), pat_lo, pat_hi);
-    let l0: i64 = ast_new_let(kw_lo, ast_span_hi(rhs_node), tmp_name, 0, rhs_node);
-    let stmts1: Vec = vec_push(stmts0, l0);
-    let stmts2: Vec = plt_binds(stmts1, names_addr, n_names, 0, pat_lo, pat_hi, kw_lo);
+    let stmts1: Vec = plt_binds(stmts0, names_addr, ast_child1(rhs_node), n_names, 0, pat_lo, kw_lo);
+    let stmts2: Vec = plt_binds(stmts1, names_addr, 0, n_names, 0, pat_lo, kw_lo);
     __mind_store_i64(out + 0, vec_addr(stmts2));
     __mind_store_i64(out + 8, vec_len(stmts2));
     after_semi
@@ -364,19 +357,22 @@ pub fn plt_poison(out: i64, pnode: i64, np: i64) -> i64 {
     np
 }
 
-// Append the per-name binding lets: `let n_i = <pat-span>[i]` for i in 0..n.
-// The index is a SYNTHETIC int-lit (mk_syn_intlit — value carried directly),
-// always < the tuple arity by the caller's arity check.
-pub fn plt_binds(acc: Vec, names_addr: i64, n: i64, i: i64, pat_lo: i64, pat_hi: i64, kw_lo: i64) -> Vec {
+// Append one `let` for each i in 0..n: of the hidden name i with the element i of `elems`, or, with
+// `elems` 0, of the name i with its hidden name. The hidden name is the text of the pattern from its
+// `(` to the end of the name, `(n0, n1`: no name of a program starts with a `(`.
+pub fn plt_binds(acc: Vec, names_addr: i64, elems: i64, n: i64, i: i64, pat_lo: i64, kw_lo: i64) -> Vec {
     if i >= n {
         return acc;
     }
-    let name_node: i64 = __mind_load_i64(names_addr + i * 8);
-    let tmp_ref: i64 = ast_new_leaf(ast_ident(), pat_lo, pat_hi);
-    let idx: i64 = mk_syn_intlit(i);
-    let ix: i64 = ast_new_index(pat_lo, pat_hi, tmp_ref, idx);
-    let li: i64 = ast_new_let(kw_lo, pat_hi, name_node, 0, ix);
-    plt_binds(vec_push(acc, li), names_addr, n, i + 1, pat_lo, pat_hi, kw_lo)
+    let name: i64 = __mind_load_i64(names_addr + i * 8);
+    let hidden: i64 = ast_new_leaf(ast_ident(), pat_lo, ast_span_hi(name));
+    if elems == 0 {
+        let own: i64 = ast_new_let(kw_lo, ast_span_hi(name), name, 0, hidden);
+        return plt_binds(vec_push(acc, own), names_addr, elems, n, i + 1, pat_lo, kw_lo);
+    }
+    let value: i64 = __mind_load_i64(elems + i * 8);
+    let first: i64 = ast_new_let(kw_lo, ast_span_hi(value), hidden, 0, value);
+    plt_binds(vec_push(acc, first), names_addr, elems, n, i + 1, pat_lo, kw_lo)
 }
 
 // Push the desugared destructure statements into the block's accumulator.

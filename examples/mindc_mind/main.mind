@@ -36,6 +36,7 @@ import std.io;
 import nb_emit_core;
 import nb_imm;
 import nb_imm_div;
+import nb_name_read;
 import nb_cond_jump;
 import nb_fp_to_int;
 import nb_part_dispatch;
@@ -152,6 +153,7 @@ import nb_name_reach;
 import nb_fn_order;
 import nb_list_tok;
 import nb_list_rec;
+import nb_sum_type;
 
 // ===========================================================================
 // SECTIONS 1 AND 2 — LEXER AND PARSER: the part files nb_lex_*.mind and
@@ -28813,6 +28815,58 @@ pub fn nb_base_again(st: NbState, buf: i64, base: i64, after: i64, old: i64, par
     nb_place_read(st, buf, base, params_addr, n_params, calls, lets, lcell)
 }
 
+// The value of `node`, with `later` (0 = nothing) between the read and the use. On the HOME path a name that
+// `later` does not assign gives its own slot (nb_name_read.mind); every other value goes through nb_expr.
+pub fn nb_use(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64, calls: i64, lets: i64, lcell: i64, later: i64) -> NbState {
+    if hm_ctx(lcell) == 0 {
+        return nb_expr(st, buf, node, params_addr, n_params, calls, lets, lcell);
+    }
+    let name: i64 = nbrs_name(node);
+    if nbrs_keeps(buf, name, later) == 1 {
+        return nb_use_name(st, buf, name, params_addr, n_params, calls, lets, lcell);
+    }
+    nb_expr(st, buf, node, params_addr, n_params, calls, lets, lcell)
+}
+
+// The slot of a name. An unknown name goes through nb_expr, which refuses it.
+pub fn nb_use_name(st: NbState, buf: i64, name: i64, params_addr: i64, n_params: i64, calls: i64, lets: i64, lcell: i64) -> NbState {
+    let slot: i64 = nb_name_slot(buf, name, params_addr, n_params, lets, lcell);
+    if slot >= 0 {
+        return nb_slot_state(st, slot);
+    }
+    nb_expr(st, buf, name, params_addr, n_params, calls, lets, lcell)
+}
+
+// The array `base` in front of `after`. A second read of the place (nb_base_again) takes the indexes that
+// the first one kept, so each index of a row in `base` then keeps a copy of its own (word 88 of the context).
+pub fn nb_use_base(st: NbState, buf: i64, base: i64, params_addr: i64, n_params: i64, calls: i64, lets: i64, lcell: i64, after: i64) -> NbState {
+    let hc: i64 = hm_ctx(lcell);
+    if hc == 0 {
+        return nb_expr(st, buf, base, params_addr, n_params, calls, lets, lcell);
+    }
+    if ast_kind(base) != ast_index() {
+        return nb_use(st, buf, base, params_addr, n_params, calls, lets, lcell, after);
+    }
+    let held: i64 = __mind_load_i64(hc + 88);
+    if nw_moves(buf, base, after) == 1 {
+        __mind_store_i64(hc + 88, 1)
+    }
+    let s1: NbState = nb_expr(st, buf, base, params_addr, n_params, calls, lets, lcell);
+    __mind_store_i64(hc + 88, held);
+    s1
+}
+
+// The index of an index read, for nw_keep: a name gives its own slot when no second read can come.
+pub fn nb_use_index(st: NbState, buf: i64, idx: i64, params_addr: i64, n_params: i64, calls: i64, lets: i64, lcell: i64) -> NbState {
+    let hc: i64 = hm_ctx(lcell);
+    if hc != 0 {
+        if __mind_load_i64(hc + 88) == 1 {
+            return nb_expr(st, buf, idx, params_addr, n_params, calls, lets, lcell);
+        }
+    }
+    nb_use(st, buf, idx, params_addr, n_params, calls, lets, lcell, 0)
+}
+
 // The place `base` as it is now: the name, then each element on the way down at the index that the first
 // read kept (nw_keep). No index runs again, and the first read made the bounds check of each one.
 pub fn nb_place_read(st: NbState, buf: i64, base: i64, params_addr: i64, n_params: i64, calls: i64, lets: i64, lcell: i64) -> NbState {
@@ -28920,10 +28974,10 @@ pub fn nb_record_index_expr(st: NbState, buf: i64, node: i64, params_addr: i64, 
             }
         }
     }
-    let s_xb: NbState = nb_expr(st, buf, ix_base, params_addr, n_params, calls, lets, lcell);
+    let s_xb: NbState = nb_use_base(st, buf, ix_base, params_addr, n_params, calls, lets, lcell, ix_idx);
     let xb_id: i64 = s_xb.last_id;
     let _ob: i64 = nb_origin_require_scalar(lcell, xb_id);
-    let s_xi: NbState = nb_expr(s_xb, buf, ix_idx, params_addr, n_params, calls, lets, lcell);
+    let s_xi: NbState = nb_use_index(s_xb, buf, ix_idx, params_addr, n_params, calls, lets, lcell);
     let xi_id: i64 = s_xi.last_id;
     let _oi: i64 = nb_origin_require_scalar(lcell, xi_id);
     let _kp: i64 = nw_keep(hm_ctx(lcell), node, xi_id);
@@ -29559,7 +29613,7 @@ pub fn nb_expr(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
         // The field's byte offset = 8*declared-index, recovered from the struct-
         // literal the receiver name was bound to (no separate struct registry).
         let recv: i64 = ast_child0(node);
-        let s_recv: NbState = nb_expr(st, buf, recv, params_addr, n_params, calls, lets, lcell);
+        let s_recv: NbState = nb_use(st, buf, recv, params_addr, n_params, calls, lets, lcell, 0);
         let ptr_id: i64 = s_recv.last_id;
         // Resolve the field byte offset (8*declared-index, or 0 when unsupported)
         // and emit the read through a SINGLE tail-return helper, so this if-arm has
@@ -29773,7 +29827,7 @@ pub fn nb_expr(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
         // negated result (matching nb_count_expr's ast_neg arm: count(operand)+1). main.mind's
         // native-emitted source has no unary-minus node, so this arm never fires during
         // self-compile and the integer native-ELF oracle stays byte-identical.
-        let ns1: NbState = nb_expr(st, buf, ast_child0(node), params_addr, n_params, calls, lets, lcell);
+        let ns1: NbState = nb_use(st, buf, ast_child0(node), params_addr, n_params, calls, lets, lcell, 0);
         let op_id: i64 = ns1.last_id;
         let _op: i64 = nb_origin_require_scalar(lcell, op_id);
         let nid: i64 = ns1.next_id;
@@ -29804,7 +29858,7 @@ pub fn nb_expr(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
         // main.mind's native-emitted source has no `!` in a natively-lowered body (it would
         // already have crashed here), so this arm never fires during self-compile and the
         // integer native-ELF oracle stays byte-identical.
-        let nn1: NbState = nb_expr(st, buf, ast_child0(node), params_addr, n_params, calls, lets, lcell);
+        let nn1: NbState = nb_use(st, buf, ast_child0(node), params_addr, n_params, calls, lets, lcell, 0);
         // B0 lift fail-closed: `!f` over a FLOAT operand would integer-Eq the raw
         // IEEE-754 bits against 0 (-0.0 reads nonzero -> wrong). Ill-typed shape;
         // refuse (poison), never run. INT operands (all of main.mind) untouched.
@@ -29876,7 +29930,7 @@ pub fn nb_expr(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
         // source produces no cast node (every `as iN` is in a stripped comment), so this
         // arm is never taken during self-compile and the integer native-ELF oracle stays
         // byte-identical.
-        let cs1: NbState = nb_expr(st, buf, ast_child0(node), params_addr, n_params, calls, lets, lcell);
+        let cs1: NbState = nb_use(st, buf, ast_child0(node), params_addr, n_params, calls, lets, lcell, 0);
         let cop: i64 = cs1.last_id;
         let cid: i64 = cs1.next_id;
         let cw: i64 = ast_aux(node);
@@ -29994,9 +30048,9 @@ pub fn nb_expr(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
         }
         // A literal operand that goes into the instruction (nb_imm.mind) takes its numbers and emits nothing.
         let side: i64 = nbim_side(node, buf);
-        let s1: NbState = nb_operand(st, buf, ast_child0(node), params_addr, n_params, calls, lets, lcell, side - 2);
+        let s1: NbState = nb_operand(st, buf, ast_child0(node), params_addr, n_params, calls, lets, lcell, side - 2, ast_child1(node));
         let lhs_id: i64 = s1.last_id;
-        let s2: NbState = nb_operand(s1, buf, ast_child1(node), params_addr, n_params, calls, lets, lcell, side - 1);
+        let s2: NbState = nb_operand(s1, buf, ast_child1(node), params_addr, n_params, calls, lets, lcell, side - 1, 0);
         let rhs_id: i64 = s2.last_id;
         let _ol: i64 = nb_origin_require_scalar(lcell, lhs_id);
         let _or: i64 = nb_origin_require_scalar(lcell, rhs_id);
@@ -30087,10 +30141,10 @@ pub fn nb_expr(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
         }
         // mov rax,[lhs] ; OP rax,[rhs] ; mov [dst],rax. A comparison op routes through
         // cmp+setcc+movzx (-> 0/1); Add/Sub/Mul through the in-place arith form.
-        // W2-trap unsigned fence: a `/` or `%` inside a fn that can hold a u64
-        // value poisons the module (fail-closed) instead of emitting signed idiv.
+        // W2-trap unsigned fence: a `/` or `%` that is not known to be signed, in a fn that can
+        // hold a u64 value, is refused (lane.binop.non_scalar), never a signed idiv.
         if nb_div_unsigned_fenced(vw_sign_open(node, op), lcell, nb_div_site_pos(node)) == 1 {
-            __mind_store_i64(lcell + 80, 1)
+            __mind_store_i64(lcell + 80, 1 + nb_lane_reason_put(nb_lane_pack(18, nb_div_site_pos(node))))
         }
         if nb_div_unsafe(op, node, buf, lets, lcell) == 1 {
             __mind_store_i64(lcell + 80, 1)
@@ -30242,7 +30296,7 @@ pub fn nb_bank_call(st: NbState, buf: i64, node: i64, params_addr: i64, n_params
     if nbb_base_node(buf, node) == 0 {
         return NbState { code: nbb_call(st.code, buf, node, lcell), next_id: after + 1, last_id: after, ncalls: st.ncalls };
     }
-    let sb: NbState = nb_expr(st, buf, nbb_base_node(buf, node), params_addr, n_params, calls, lets, lcell);
+    let sb: NbState = nb_use(st, buf, nbb_base_node(buf, node), params_addr, n_params, calls, lets, lcell, 0);
     let c1: String = nb_val_load_rax(__mind_load_i64(lcell + 96), sb.last_id, sb.code);
     NbState { code: nbb_call(c1, buf, node, lcell), next_id: nbb_next_id(after, sb.next_id), last_id: after, ncalls: sb.ncalls }
 }
@@ -30292,10 +30346,11 @@ pub fn nb_nan_args(code: String, buf: i64, args_addr: i64, n: i64, i: i64, ids: 
     nb_nan_args(c1, buf, args_addr, n, i + 1, ids, lcell)
 }
 
-// The operand `node` of a binop. `skip` 0: it is the literal that goes into the instruction.
-pub fn nb_operand(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64, calls: i64, lets: i64, lcell: i64, skip: i64) -> NbState {
+// The operand `node` of a binop, with `later` between it and the operator. `skip` 0: it is the literal that
+// goes into the instruction.
+pub fn nb_operand(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64, calls: i64, lets: i64, lcell: i64, skip: i64, later: i64) -> NbState {
     if skip != 0 {
-        return nb_expr(st, buf, node, params_addr, n_params, calls, lets, lcell);
+        return nb_use(st, buf, node, params_addr, n_params, calls, lets, lcell, later);
     }
     let next: i64 = st.next_id + nbim_ids(node);
     NbState { code: st.code, next_id: next, last_id: next - 1, ncalls: st.ncalls }
@@ -30309,6 +30364,19 @@ pub fn nb_val_op_rax(plan: i64, id: i64, code: String, node: i64, op: i64, setcc
     nb_val_arith_node_rax(plan, id, code, node, op, lcell, buf)
 }
 
+// Argument i of a call, with the arguments behind it between the read and the use.
+pub fn nb_use_arg(st: NbState, buf: i64, args_addr: i64, args_len: i64, i: i64, params_addr: i64, n_params: i64, calls: i64, lets: i64, lcell: i64) -> NbState {
+    let node: i64 = __mind_load_i64(args_addr + i * 8);
+    if hm_ctx(lcell) == 0 {
+        return nb_expr(st, buf, node, params_addr, n_params, calls, lets, lcell);
+    }
+    let name: i64 = nbrs_name(node);
+    if nbrs_list_keeps(buf, name, args_addr + (i + 1) * 8, args_len - i - 1) == 1 {
+        return nb_use_name(st, buf, name, params_addr, n_params, calls, lets, lcell);
+    }
+    nb_expr(st, buf, node, params_addr, n_params, calls, lets, lcell)
+}
+
 // Lower each call arg in order, storing each arg's resulting slot id into ids[i] and
 // its type, the tag of that slot (nb_value_dtype), into arg_dts[i]. arg_dts drives the SysV
 // two-pool arg ABI in nb_emit_argregs (RI-D2 S-C2). No lex, no full-source alloc.
@@ -30317,7 +30385,7 @@ pub fn nb_call_args(st: NbState, buf: i64, args_addr: i64, args_len: i64, i: i64
         return st;
     }
     let arg_node: i64 = __mind_load_i64(args_addr + i * 8);
-    let s1: NbState = nb_expr(st, buf, arg_node, params_addr, n_params, calls, lets, lcell);
+    let s1: NbState = nb_use_arg(st, buf, args_addr, args_len, i, params_addr, n_params, calls, lets, lcell);
     __mind_store_i64(ids + i * 8, s1.last_id);
     let adt: i64 = nb_value_dtype(arg_node, s1.last_id, lcell);
     __mind_store_i64(arg_dts + i * 8, nbn_scalar_tag(adt));
@@ -31277,7 +31345,7 @@ pub fn nb_struct_fields(st: NbState, buf: i64, snode: i64, fields_addr: i64, nfi
         nrw_struct_field_code(srt, buf, __mind_load_i64(lcell + 16), sk, di)
     };
     let _fb: i64 = nb_bless_bound_div(value_node, fcode);
-    let sv0: NbState = nb_expr(st, buf, value_node, params_addr, n_params, calls, lets, lcell);
+    let sv0: NbState = nb_use(st, buf, value_node, params_addr, n_params, calls, lets, lcell, 0);
     let _oa: i64 = nb_origin_require_scalar(lcell, sv0.last_id);
     let _tf: i64 = nb_mismatch(lcell, value_node, nb_field_differs(srt, buf, sk, di, nb_value_dtype(value_node, sv0.last_id, lcell)));
     let sv: NbState = nb_wrap_bound_w(sv0, value_node, fcode, lcell);
@@ -31609,7 +31677,7 @@ pub fn nb_array_elems(st: NbState, buf: i64, elems_addr: i64, nelems: i64, i: i6
         return st;
     }
     let value_node: i64 = __mind_load_i64(elems_addr + i * 8);
-    let sv: NbState = nb_expr(st, buf, value_node, params_addr, n_params, calls, lets, lcell);
+    let sv: NbState = nb_use(st, buf, value_node, params_addr, n_params, calls, lets, lcell, 0);
     let _oa: i64 = nb_origin_require_scalar(lcell, sv.last_id);
     // An element whose dtype differs from element 0's poisons the whole compile (0B): a
     // MIXED array (`[1.0, 2]`) is a type error the reference refuses. The value store is a
@@ -33137,9 +33205,9 @@ pub fn nb_record_index_assign_stmt(st: NbState, buf: i64, node: i64, params_addr
             }
         }
     }
-    let s_wb: NbState = nb_expr(st, buf, w_base, params_addr, n_params, calls, lets, lcell);
+    let s_wb: NbState = nb_use_base(st, buf, w_base, params_addr, n_params, calls, lets, lcell, node);
     let wb_id: i64 = s_wb.last_id;
-    let s_wi: NbState = nb_expr(s_wb, buf, w_idx, params_addr, n_params, calls, lets, lcell);
+    let s_wi: NbState = nb_use(s_wb, buf, w_idx, params_addr, n_params, calls, lets, lcell, 0);
     let wi_id: i64 = s_wi.last_id;
     let _ob: i64 = nb_origin_require_scalar(lcell, wb_id);
     let _oi: i64 = nb_origin_require_scalar(lcell, wi_id);
@@ -33163,7 +33231,7 @@ pub fn nb_record_index_assign_stmt(st: NbState, buf: i64, node: i64, params_addr
     let w_guard: String = nb_emit_bounds_guard(s_wi.code, nb_slot_disp(wi_id), nb_index_len(w_base, buf, lets, lcell), nb_oob_trap_code(), lcell);
     let s_wa: NbState = nb_elem_addr(w_guard, s_wi.next_id, wb_id, wi_id, s_wi.ncalls);
     // RHS -> value slot.
-    let s_wv: NbState = nb_expr(s_wa, buf, w_rhs, params_addr, n_params, calls, lets, lcell);
+    let s_wv: NbState = nb_use(s_wa, buf, w_rhs, params_addr, n_params, calls, lets, lcell, 0);
     let _ov: i64 = nb_origin_require_scalar(lcell, s_wv.last_id);
     let _tw: i64 = nb_mismatch(lcell, w_rhs, nb_tags_differ(nbn_elem_tag(nb_value_dtype(w_base, wb_id, lcell)), nb_value_dtype(w_rhs, s_wv.last_id, lcell)));
     if nb_value_dtype(w_rhs, s_wv.last_id, lcell) == nb_dtype_float() {
@@ -33185,7 +33253,7 @@ pub fn nb_record_field_assign_stmt(st: NbState, buf: i64, node: i64, params_addr
     let fa_t: i64 = ast_child0(node);
     let fa_v: i64 = ast_child2(node);
     let fa_recv: i64 = ast_child0(fa_t);
-    let s_fb: NbState = nb_expr(st, buf, fa_recv, params_addr, n_params, calls, lets, lcell);
+    let s_fb: NbState = nb_use(st, buf, fa_recv, params_addr, n_params, calls, lets, lcell, 0);
     let fb_id: i64 = s_fb.last_id;
     let foff: i64 = nb_field_offset(fa_recv, fa_t, buf, lets, lcell);
     if foff < 0 {
@@ -33218,7 +33286,7 @@ pub fn nb_record_field_assign_stmt(st: NbState, buf: i64, node: i64, params_addr
         fa_code
     };
     let _fab: i64 = nb_bless_bound_div(fa_v, fa_w);
-    let s_fv0: NbState = nb_expr(s_fa, buf, fa_v, params_addr, n_params, calls, lets, lcell);
+    let s_fv0: NbState = nb_use(s_fa, buf, fa_v, params_addr, n_params, calls, lets, lcell, 0);
     let _ov: i64 = nb_origin_require_scalar(lcell, s_fv0.last_id);
     let s_fv: NbState = nb_wrap_bound_w(s_fv0, fa_v, fa_w, lcell);
     // The field and the value are both an f64 or both none. An f64 stands in its slot as its bits,
@@ -37210,10 +37278,10 @@ pub fn nb_val_epilogue(plan: i64, code: String) -> String {
 //
 // A function the SSA path cannot compile soundly is lowered here instead, with
 // ONE general model: every named variable (each parameter and each `let`) owns
-// a fixed HOME slot, an assignment STORES into that slot, and a read COPIES the
-// slot into a fresh temporary. Joins then need no phis and loop exits need no
-// carries, so if / else / while / break / continue / return and value-if nest
-// to any depth in any function, with or without parameters:
+// a fixed HOME slot, an assignment STORES into that slot, and a read takes the
+// slot, or a COPY of it where an assignment can come before the use (nb_use).
+// Joins need no phis and loop exits need no carries, so if / else / while /
+// break / continue / return and value-if nest to any depth in any function:
 //   if:        cond ; cmp/je ELSE ; then ; jmp END ; ELSE: else ; END:
 //   value-if:  the same, each branch's tail value copied into one result slot
 //   while:     HEAD: cond ; cmp/je EXIT ; body ; jmp HEAD ; EXIT:
@@ -37236,6 +37304,7 @@ pub fn nb_val_epilogue(plan: i64, code: String) -> String {
 //   +32 breaks count      +40 breaks capacity
 //   +48 loop depth        +56 innermost loop header offset
 //   +64 kept index slots (nw_keep)   +72 jmps capacity   +80 lets capacity
+//   +88 1 while the indexes of a base keep copies (nb_use_base)
 // Every table write is capacity-checked; an overflow poisons the function (a
 // clean refusal), never a write past the buffer.
 pub fn hm_magic1() -> i64 {
@@ -37325,10 +37394,10 @@ pub fn hm_bind(lets: i64, lcell: i64, hc: i64, lo: i64, hi: i64, slot: i64, desc
     nb_lets_bind(lets, lcell, lo, hi, slot, desc, width)
 }
 
-// Copy slot `src` into a fresh temporary carrying the same dtype tag. A HOME
-// read never hands out the home slot itself: a later store to the variable
-// (from a value-if branch evaluated inside the same expression) must not change
-// a value that was already read.
+// Copy slot `src` into a fresh temporary carrying the same dtype tag: a later
+// store to the variable (from a value-if branch evaluated inside the same
+// expression) must not change a value that was already read. nb_use hands out
+// the home slot itself where no such store can come.
 pub fn hm_copy_slot(st: NbState, src: i64, lcell: i64) -> NbState {
     let id: i64 = st.next_id;
     let c1: String = nb_load_rax(st.code, nb_slot_disp(src));
@@ -37480,11 +37549,12 @@ pub fn hm_stmt(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
     if k == ast_field_assign() {
         return nb_stmt(st, buf, node, params_addr, n_params, calls, is_entry, jmps, jcell, lets, lcell, srt, 0, 0);
     }
-    nb_expr(st, buf, node, params_addr, n_params, calls, lets, lcell)
+    nb_use(st, buf, node, params_addr, n_params, calls, lets, lcell, 0)
 }
 
-// `let NAME [: T] = INIT`: lower INIT, then copy it into NAME's own fresh home
-// slot (wrapped to a declared narrow width), tagged with its dtype.
+// `let NAME [: T] = INIT`: lower INIT. Its value stands in a slot that no other
+// value uses, and that slot is the home of NAME, tagged with its dtype. A
+// declared narrow width gets a home of its own for the wrapped value.
 pub fn hm_let(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64, calls: i64, lets: i64, lcell: i64, srt: i64, hc: i64) -> NbState {
     let name_leaf: i64 = ast_child0(node);
     let type_leaf: i64 = ast_child1(node);
@@ -37499,11 +37569,19 @@ pub fn hm_let(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64,
     let dtbl: i64 = __mind_load_i64(lcell + 8);
     let init_dt: i64 = nb_bound_dtype(buf, type_leaf, nb_value_dtype(init, s1.last_id, lcell));
     let declw: i64 = nb_width_of_ann(buf, type_leaf);
+    let desc: i64 = nb_let_descriptor(init, type_leaf, buf, srt, __mind_load_i64(lcell + 16), lets, lcell);
+    let own: i64 = s1.last_id;
+    if own >= st.next_id {
+        if declw >= 64 {
+            let _bo: i64 = hm_bind(lets, lcell, hc, ast_span_lo(name_leaf), ast_span_hi(name_leaf), own, desc, declw);
+            let _to: i64 = nb_dtype_tag_slot(dtbl, own, init_dt);
+            return s1;
+        }
+    }
     let h: i64 = s1.next_id;
-    let c1: String = nb_load_rax(s1.code, nb_slot_disp(s1.last_id));
+    let c1: String = nb_load_rax(s1.code, nb_slot_disp(own));
     let c2: String = hm_wrap(c1, declw);
     let c3: String = nb_store_rax(c2, nb_slot_disp(h));
-    let desc: i64 = nb_let_descriptor(init, type_leaf, buf, srt, __mind_load_i64(lcell + 16), lets, lcell);
     let _b: i64 = hm_bind(lets, lcell, hc, ast_span_lo(name_leaf), ast_span_hi(name_leaf), h, desc, declw);
     let _t: i64 = nb_dtype_tag_slot(dtbl, h, init_dt);
     let _o: i64 = nb_origin_copy(dtbl, h, s1.last_id);
@@ -37520,7 +37598,7 @@ pub fn hm_assign(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i
     if nb_at_contains(__mind_load_i64(lcell + 88), buf, lo, hi) == 1 {
         let _p: i64 = hm_poison(lcell);
     }
-    let s1: NbState = nb_expr(st, buf, ast_child2(node), params_addr, n_params, calls, lets, lcell);
+    let s1: NbState = nb_use(st, buf, ast_child2(node), params_addr, n_params, calls, lets, lcell, 0);
     let old_origin_slot: i64 = nb_name_slot(buf, name_leaf, params_addr, n_params, lets, lcell);
     let _oa: i64 = nb_origin_assignment(lcell, old_origin_slot, s1.last_id);
     let home: i64 = old_origin_slot;
@@ -37545,7 +37623,7 @@ pub fn hm_if(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64, 
     let r: i64 = st.next_id;
     let s0: NbState = NbState { code: st.code, next_id: r + 1, last_id: st.last_id, ncalls: st.ncalls };
     let _ask: i64 = nbcj_ask(lcell, cond);
-    let sc: NbState = nb_expr(s0, buf, cond, params_addr, n_params, calls, lets, lcell);
+    let sc: NbState = nb_use(s0, buf, cond, params_addr, n_params, calls, lets, lcell, 0);
     let _cc: i64 = nb_cond_check(cond, sc.last_id, lcell);
     let nj0: i64 = __mind_load_i64(jcell);
     let c_je: String = hm_je(sc.code, nb_slot_disp(sc.last_id), jmps, jcell, hc, lcell);
@@ -37591,7 +37669,7 @@ pub fn hm_while(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i6
     let body: i64 = ast_child1(node);
     let header: i64 = string_len(st.code);
     let _ask: i64 = nbcj_ask(lcell, cond);
-    let sc: NbState = nb_expr(st, buf, cond, params_addr, n_params, calls, lets, lcell);
+    let sc: NbState = nb_use(st, buf, cond, params_addr, n_params, calls, lets, lcell, 0);
     let _cc: i64 = nb_cond_check(cond, sc.last_id, lcell);
     let nj0: i64 = __mind_load_i64(jcell);
     let c_je: String = hm_je(sc.code, nb_slot_disp(sc.last_id), jmps, jcell, hc, lcell);
@@ -37678,7 +37756,7 @@ pub fn hm_return(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i
     if nb_return_record_owner_ok(v, buf, lets, lcell) == 0 {
         let _p2: i64 = hm_poison(lcell);
     }
-    let s1: NbState = nb_expr(st, buf, v, params_addr, n_params, calls, lets, lcell);
+    let s1: NbState = nb_use(st, buf, v, params_addr, n_params, calls, lets, lcell, 0);
     let _or: i64 = nb_origin_require_scalar(lcell, s1.last_id);
     let _tr: i64 = nb_result_check(lcell, buf, v, s1.last_id);
     let dt: i64 = nb_value_dtype(v, s1.last_id, lcell);
@@ -40463,14 +40541,15 @@ pub fn selftest_native_elf_stage(src_addr: i64, src_len: i64, user_lo: i64) -> E
     let words: i64 = nbst_trim(src, user_lo, lexed);
     let _tr: i64 = nb_arena_reclaim(tmark);
     let tokens: Vec = Vec { addr: vec_addr(lexed), len: words, cap: vec_cap(lexed) };
-    if nbgl_used(tokens, src, user_lo) == 0 {
+    let sums: i64 = nbsm_used(tokens, src);
+    if nbgl_used(tokens, src, user_lo) + sums == 0 {
         return nb_stage_image(tokens, src, src_len, user_lo, src_addr, src_len);
     }
-    // A type `array<T>` (nb_list_tok.mind): a new source with the list text, noted as the one that came in.
-    let own: i64 = nbgl_splice(tokens, src, src_len, user_lo);
+    // A type `array<T>` (nb_list_tok.mind) or `Option<T>`: a new source with the texts, noted as the one that came in.
+    let own: i64 = nbgl_splice(tokens, src, src_len, user_lo, sums);
     let wide: Vec = Vec { addr: __mind_load_i64(own + 24), len: __mind_load_i64(own + 32), cap: __mind_load_i64(own + 40) };
     let es: EmitState = nb_stage_image(wide, __mind_load_i64(own), __mind_load_i64(own + 8), __mind_load_i64(own + 16), src_addr, src_len);
-    let _pl: i64 = nbgl_place(nb_xcell(5), user_lo);
+    let _pl: i64 = nbgl_place(nb_xcell(5), user_lo, nbsm_by(sums));
     es
 }
 

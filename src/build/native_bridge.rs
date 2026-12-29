@@ -425,7 +425,8 @@ fn run_native_backend_bridge_profile(paths: &[String], out_path: &str, profile: 
         .binding_seed_externs(seed::compiler_binds_seed_externs(layout.is_some()))
         .with_print(print)
         .with_own_names(seed::compiler_keeps_own_names(layout.is_some()))
-        .with_records(seed::compiler_lowers_records(layout.is_some()));
+        .with_records(seed::compiler_lowers_records(layout.is_some()))
+        .with_sums(seed::compiler_lowers_sums(layout.is_some()));
     let (merged_ast, omit_seed) = match admit_merged_program(
         &paths[0],
         &fence_source,
@@ -637,12 +638,13 @@ fn admit_merged_program(
     let new: Vec<_> = class.into_iter().filter(|d| !types.contains(d)).collect();
     types.extend(new);
     admission::refuse_symbolic_dims_read_as_values(&ast, text, path)?;
-    // A struct pattern is read as field reads, as in the MLIR route: the lowering then knows
-    // each name, and the lane fence names what it does not take, with its place.
+    // A struct pattern is read as field reads, as in the MLIR route, and a tuple `let` as one `let` for
+    // each name: the lowering then knows each name, and the lane fence names what it does not take.
     #[cfg(feature = "std-surface")]
     let ast = {
         let mut ast = ast;
         crate::eval::struct_patterns::desugar(&mut ast);
+        admission::tuple_lets::write_out(&mut ast);
         ast
     };
     let lane_error = |r: crate::ir::native_lane_profile::LaneProfileRejection| {
