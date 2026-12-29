@@ -71,6 +71,7 @@ tables!(
     hidden_types,
     call_without_a_value,
     record_for_tuple,
+    whole_sums,
 );
 
 /// A pause of the test and its image together, longer than the limit, takes one short look from it.

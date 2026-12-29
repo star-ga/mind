@@ -167,10 +167,28 @@ pub fn warned(row: &str, main: &str, files: Files, code: &str, said: &str) {
     assert!(at, "{row}: check: {code} {said:?}\n{log}");
 }
 
+/// [`warned`], and the check has no other message.
+pub fn once(row: &str, main: &str, files: Files, code: &str, said: &str) {
+    warned(row, main, files, code, said);
+    let check = mindc(&write(row, main, files), &["check", "--no-fmt"]);
+    let log = text(&check);
+    let count = log.lines().filter(|l| l.contains("[type_check::")).count();
+    assert_eq!(count, 1, "{row}: one message\n{log}");
+}
+
+/// `mindc check` accepts the program without the warning `code`.
+pub fn silent(row: &str, main: &str, files: Files, code: &str) {
+    let check = mindc(&write(row, main, files), &["check", "--no-fmt"]);
+    let log = text(&check);
+    assert!(check.status.success(), "{row}: check\n{log}");
+    assert!(!log.contains(code), "{row}: {code}\n{log}");
+}
+
 /// Each program of a table, as [`gives`], [`both`], [`ends`], [`refused`], [`warned`] and [`stops`]
 /// judge it. A section `=== name | prints 1 2`, `=== name | ends STATUS | 1 2`, or `=== name | refused
 /// CODE | text` with `warned` or `stops` in the place of `refused`, holds one program; `both` in the
-/// place of `prints` is [`both`]. A line `--- lib` in it starts the file `lib.mind`.
+/// place of `prints` is [`both`], `once` in the place of `warned` is [`once`], and `=== name | silent
+/// CODE` is [`silent`]. A line `--- lib` in it starts the file `lib.mind`.
 pub fn table(rule: &str, text: &str) {
     let sections: Vec<&str> = text.split("\n=== ").skip(1).collect();
     assert!(sections.len() > 5, "{rule} has {} programs", sections.len());
@@ -192,6 +210,8 @@ pub fn table(rule: &str, text: &str) {
             (Some(("refused", code)), Some(said)) => refused(&row, main, &files, code, said),
             (Some(("warned", code)), Some(said)) => warned(&row, main, &files, code, said),
             (Some(("stops", code)), Some(said)) => stops(&row, main, &files, code, said),
+            (Some(("once", code)), Some(said)) => once(&row, main, &files, code, said),
+            (Some(("silent", code)), None) => silent(&row, main, &files, code),
             _ => panic!("{row}: no answer in {head:?}"),
         }
     };

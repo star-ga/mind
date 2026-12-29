@@ -1,0 +1,63 @@
+# An `Option` or a `Result` that goes as a whole into the place of a narrower one: each place has the warning that
+# an argument has, and the value stays. A number that is known to fit has none, and one that does not is refused.
+# One section is one program, read by tests/program_rows_run.rs.
+
+=== let | once value_change | a variable of type `Option<u8>` gets this value of type `Option<i64>` as a whole
+fn mk(n: i64) -> Option<i64> { return Some(n); }
+fn main() -> i64 { let b: Option<u8> = mk(300); print(match b { Some(x) => x, None => 0, }); return 0; }
+
+=== name | once value_change | a variable of type `Option<u8>` gets this value of type `Option<i64>` as a whole
+fn f(a: Option<i64>) -> i64 { let b: Option<u8> = a; return match b { Some(x) => x as i64, None => 0, }; }
+fn main() -> i64 { print(f(Some(300))); return 0; }
+
+=== assignment | once value_change | a variable of type `Option<u8>` gets this value of type `Option<i64>` as a whole
+fn mk(n: i64) -> Option<i64> { return Some(n); }
+fn main() -> i64 { let mut b: Option<u8> = None; b = mk(300); print(match b { Some(x) => x, None => 0, }); return 0; }
+
+=== field | once value_change | a field of type `Option<u8>` gets this value of type `Option<i64>` as a whole
+struct S { o: Option<u8> }
+fn mk(n: i64) -> Option<i64> { return Some(n); }
+fn main() -> i64 { let s = S { o: mk(300) }; print(match s.o { Some(x) => x, None => 0, }); return 0; }
+
+=== field_store | once value_change | a field of type `Option<u8>` gets this value of type `Option<i64>` as a whole
+struct S { o: Option<u8> }
+fn mk(n: i64) -> Option<i64> { return Some(n); }
+fn main() -> i64 { let mut s = S { o: None }; s.o = mk(300); print(match s.o { Some(x) => x, None => 0, }); return 0; }
+
+=== result | once value_change | the result of type `Option<u8>` gets this value of type `Option<i64>` as a whole
+fn mk(n: i64) -> Option<i64> { return Some(n); }
+fn g() -> Option<u8> { return mk(300); }
+fn main() -> i64 { print(match g() { Some(x) => x, None => 0, }); return 0; }
+
+=== argument | once value_change | an argument of type `Option<u8>` gets this value of type `Option<i64>` as a whole
+fn mk(n: i64) -> Option<i64> { return Some(n); }
+fn g(o: Option<u8>) -> i64 { return match o { Some(x) => x as i64, None => 0, }; }
+fn main() -> i64 { print(g(mk(300))); return 0; }
+
+=== ok | once value_change | a variable of type `Result<u8, i64>` gets this value of type `Result<i64, i64>` as a whole
+fn mk(n: i64) -> Result<i64, i64> { return Ok(n); }
+fn main() -> i64 { let b: Result<u8, i64> = mk(300); print(match b { Ok(x) => x as i64, Err(e) => e, }); return 0; }
+
+=== err | once value_change | the result of type `Result<i64, u8>` gets this value of type `Result<i64, i64>` as a whole
+fn mk(n: i64) -> Result<i64, i64> { return Err(n); }
+fn g() -> Result<i64, u8> { return mk(300); }
+fn main() -> i64 { print(match g() { Ok(x) => x, Err(e) => e as i64, }); return 0; }
+
+=== list | refused E2001 | a list is shared, so its element type cannot change
+fn mk(n: i64) -> array<i64> { return [n]; }
+fn main() -> i64 { let b: array<u8> = mk(300); print(b[0]); return 0; }
+
+=== a_known_300 | refused E2001 | its part 300 does not fit the type `u8`
+fn main() -> i64 { let a: Option<i64> = Some(300); let b: Option<u8> = a; print(match b { Some(x) => x, None => 0, }); return 0; }
+
+=== a_known_4 | silent value_change
+fn g(o: Option<u8>) -> i64 { return match o { Some(x) => x as i64, None => 0, }; }
+fn main() -> i64 { let a: Option<i64> = Some(4); let b: Option<u8> = a; print(g(b)); return 0; }
+
+=== the_same_type | silent value_change
+fn mk(n: i64) -> Option<i64> { return Some(n); }
+fn main() -> i64 { let b: Option<i64> = mk(300); print(match b { Some(x) => x, None => 0, }); return 0; }
+
+=== the_value_stays | prints 44 44
+fn mk(n: i64) -> Option<i64> { return Some(n); }
+fn main() -> i64 { let b: Option<u8> = mk(300); print(match b { Some(x) => x, None => 0, }); let mut c: Option<u8> = None; c = mk(300); print(match c { Some(x) => x, None => 0, }); return 0; }
