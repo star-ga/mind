@@ -121,13 +121,17 @@ pub fn nbtc_fill_4(code: String) -> String {
 }
 
 // ---- the blocks in finished code ----
+// The first 8 bytes of the rows.
+pub fn nbtc_rows_first() -> i64 {
+    0 - 4514841091158306830
+}
 // The length of the block that starts at code[p], or 0: all of its bytes count.
 pub fn nbtc_known(code: i64, n: i64, p: i64) -> i64 {
     if p + 36 > n {
         return 0;
     }
     let w: i64 = __mind_load_i64(code + p);
-    if w == 0 - 4514841091158306830 {
+    if w == nbtc_rows_first() {
         return nbtc_is(code, n, p, nbtc_rows(string_new()));
     }
     if w == 1229307792226539350 {
