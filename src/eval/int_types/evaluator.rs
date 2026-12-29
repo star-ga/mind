@@ -104,7 +104,9 @@ pub(in crate::eval) fn install_fns(module: &Module) -> Result<Option<Module>, Ev
         }
         let out = typed.get_or_insert_with(|| module.clone());
         for item in new {
-            let one = Typer::new(&table, Engine::Evaluator).item(&item);
+            let mut typer = Typer::new(&table, Engine::Evaluator);
+            typer.numbers_of(module);
+            let one = typer.item(&item);
             out.items.insert(0, one.unwrap_or(item));
         }
     }

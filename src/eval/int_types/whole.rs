@@ -9,7 +9,7 @@
 //! bits of an `i64`. Alone, under `print` or as the value of a new name, a number in base 16, 8 or
 //! 2 stays these bits, and a decimal one is a `u64`: no `i64` holds what the text says.
 
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeMap, HashSet};
 
 use super::Typer;
 use super::lowering::constants;
@@ -20,8 +20,8 @@ use crate::eval::module_bindings::const_lookup_keys;
 pub(super) struct Whole {
     /// The decimal literals above the largest `i64`, by their end and their word.
     literals: HashSet<(usize, i64)>,
-    /// The constants without a written type that are such a literal.
-    constants: BTreeSet<String>,
+    /// The constants of the module, and whether each one is such a literal without a written type.
+    constants: BTreeMap<String, bool>,
 }
 
 pub(super) fn of(module: &Module) -> Whole {
@@ -31,14 +31,14 @@ pub(super) fn of(module: &Module) -> Whole {
     }
     let mut whole = Whole {
         literals: numbers.iter().copied().collect(),
-        constants: BTreeSet::new(),
+        constants: BTreeMap::new(),
     };
     let mut all = Vec::new();
     constants(&module.items, &mut all);
-    let named = all
+    let known = all
         .into_iter()
-        .filter(|(_, ty, value)| ty.is_none() && whole.writes(value));
-    whole.constants = named.map(|(name, ..)| name.clone()).collect();
+        .map(|(name, ty, value)| (name.clone(), ty.is_none() && whole.writes(value)));
+    whole.constants = known.collect();
     whole
 }
 
@@ -58,13 +58,13 @@ impl Typer<'_> {
         match node {
             Node::Paren(inner, _) => self.whole_constant(inner),
             Node::Lit(Literal::Ident(name), span) => {
+                // The first key that a file declares is the constant: a private one of another file
+                // can have the same name.
+                let declared = |key: &String| self.whole.constants.get(key).copied();
                 !self.whole.constants.is_empty()
                     && self.bound(name).is_none()
                     && !self.decls.qualified(*span)
-                    && const_lookup_keys(name)
-                        .0
-                        .iter()
-                        .any(|key| self.whole.constants.contains(key))
+                    && (const_lookup_keys(name).0.iter().find_map(declared)).unwrap_or(false)
             }
             _ => false,
         }

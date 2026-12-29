@@ -31,11 +31,16 @@ fn flatten(node: &mut Node) {
 }
 
 impl Typer<'_> {
+    /// Read the numbers of `module` whose text says more than their value.
+    pub(super) fn numbers_of(&mut self, module: &Module) {
+        self.float.rounded = super::floats::single::of(module);
+        self.whole = super::whole::of(module);
+    }
+
     /// The items of `module` in which a type was lost, typed, each with its index.
     pub(super) fn items(&mut self, module: &Module) -> Vec<(usize, Node)> {
         let mut typed: Vec<(usize, Node)> = Vec::new();
-        self.float.rounded = super::floats::single::of(module);
-        self.whole = super::whole::of(module);
+        self.numbers_of(module);
         let mut script = self.script(module);
         // Module-level bindings first: a function above them reads them too.
         for functions in [false, true] {
