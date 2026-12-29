@@ -43,24 +43,14 @@ pub fn nbh_depth(hp: i64, k: i64) -> i64 {
 }
 
 // The accesses of root r in the entries [i, e), weighted. A copy inside of one place is free.
-pub fn nbh_weigh(hp: i64, r: i64, i: i64, e: i64, depth0: i64) -> i64 {
-    let mut d: i64 = depth0;
+pub fn nbh_weigh(hp: i64, sc: i64, r: i64, i: i64, e: i64) -> i64 {
+    let next: i64 = __mind_load_i64(sc + 48);
+    let deep: i64 = __mind_load_i64(sc + 56);
     let mut w: i64 = 0;
-    let mut j: i64 = i;
+    let mut j: i64 = nbh_entry_from(sc, r, i);
     while j < e {
-        let k: i64 = nbh_kind(hp, j);
-        if k == nbh_k_open() {
-            d = d + 1;
-        }
-        if k == nbh_k_close() {
-            d = d - 1;
-        }
-        if nbh_is_event(k) == 1 {
-            if nbh_root(hp, nbh_val(hp, j)) == r {
-                w = w + nbh_weight_of(d) * nbh_moves(hp, j, k);
-            }
-        }
-        j = j + 1;
+        w = w + nbh_weight_of(__mind_load_i64(deep + j * 8)) * nbh_moves(hp, j, nbh_kind(hp, j));
+        j = __mind_load_i64(next + j * 8);
     }
     w
 }
@@ -156,16 +146,13 @@ pub fn nbh_whole(hp: i64, sc: i64, pc: i64, r: i64) -> i64 {
     let cell: i64 = __mind_alloc(16);
     __mind_store_i64(cell, s0);
     __mind_store_i64(cell + 8, nbh_pos(hp, l));
-    let mut j: i64 = f;
-    let nl: i64 = __mind_load_i64(hp + 32);
+    let mut j: i64 = nbh_close_from(hp, sc, f);
     // Loops in the order in which they close, the inner one first.
-    while j < nl {
-        if nbh_kind(hp, j) == nbh_k_close() {
-            let _g: i64 = nbh_widen(hp, nbh_val(hp, j), cell);
-        }
+    while j < __mind_load_i64(hp + 80) {
+        let _g: i64 = nbh_widen(hp, __mind_load_i64(__mind_load_i64(sc + 64) + j * 8), cell);
         j = j + 1;
     }
-    nbh_cand(pc, r, __mind_load_i64(cell), __mind_load_i64(cell + 8), 0 - 1 - param, nbh_weigh(hp, r, f, l + 1, nbh_depth_at(hp, f)))
+    nbh_cand(pc, r, __mind_load_i64(cell), __mind_load_i64(cell + 8), 0 - 1 - param, nbh_weigh(hp, sc, r, f, l + 1))
 }
 // A life that crosses the edge of loop k covers all of it.
 pub fn nbh_widen(hp: i64, k: i64, cell: i64) -> i64 {
@@ -191,22 +178,6 @@ pub fn nbh_widen(hp: i64, k: i64, cell: i64) -> i64 {
         __mind_store_i64(cell + 8, le)
     }
     0
-}
-// The number of loops open at entry i.
-pub fn nbh_depth_at(hp: i64, i: i64) -> i64 {
-    let mut d: i64 = 0;
-    let mut j: i64 = 0;
-    while j < i {
-        let k: i64 = nbh_kind(hp, j);
-        if k == nbh_k_open() {
-            d = d + 1;
-        }
-        if k == nbh_k_close() {
-            d = d - 1;
-        }
-        j = j + 1;
-    }
-    d
 }
 // The open candidate with the most weight, or 0. The table is in value order, and a cut
 // adds stretches in code order: the first of equal ones wins.
@@ -279,12 +250,13 @@ pub fn nbh_changed(hp: i64, sc: i64, r: i64, k: i64) -> i64 {
         return 0;
     }
     let e: i64 = __mind_load_i64(__mind_load_i64(sc + 24) + k * 8);
-    let mut j: i64 = __mind_load_i64(__mind_load_i64(sc + 32) + k * 8);
+    let next: i64 = __mind_load_i64(sc + 48);
+    let mut j: i64 = nbh_entry_from(sc, r, __mind_load_i64(__mind_load_i64(sc + 32) + k * 8));
     while j < e {
         if nbh_writes(hp, j, r) == 1 {
             return 1;
         }
-        j = j + 1;
+        j = __mind_load_i64(next + j * 8);
     }
     0
 }
@@ -346,7 +318,7 @@ pub fn nbh_cut(hp: i64, sc: i64, pc: i64, c: i64) -> i64 {
         if nbh_child(hp, k, m, s, e) == 1 {
             let i: i64 = __mind_load_i64(__mind_load_i64(sc + 32) + k * 8);
             let j: i64 = __mind_load_i64(__mind_load_i64(sc + 24) + k * 8);
-            let _a: i64 = nbh_cand(pc, root, nbh_loop(hp, k, 0), nbh_loop(hp, k, 1), k, nbh_weigh(hp, root, i, j, nbh_depth(hp, k) - 1));
+            let _a: i64 = nbh_cand(pc, root, nbh_loop(hp, k, 0), nbh_loop(hp, k, 1), k, nbh_weigh(hp, sc, root, i, j));
         }
         k = k + 1;
     }
