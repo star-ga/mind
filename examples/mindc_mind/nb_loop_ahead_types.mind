@@ -1,0 +1,137 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The types of a loop whose table is filled in front of it (nb_loop_ahead.mind): each name in the loop, its counter and
+// the names in front of it too, is an i64 or an f64. A narrow type wraps at another width, and an unsigned one compares
+// and divides in another way. A name whose type is not known keeps the loop as written.
+// The types are those of the loop table (nb_loop_name.mind). The second reading asks again, in its own way:
+// nb_loop_ahead_types_check.mind.
+// PART RULE: intrinsics and other parts only.
+
+import nb_ast;
+import nb_loop_fill_forms;
+import nb_loop_fill_node;
+import nb_loop_fill_value;
+import nb_loop_find;
+import nb_loop_name;
+import nb_opt_licm_facts;
+
+// The loop table of the function of fx, made for its first loop that asks: word 8 the functions of the program, 9 their
+// count, 10 the body, 11 the table.
+pub fn nbaw_table(fx: i64) -> i64 {
+    if __mind_load_i64(fx + 88) == 0 {
+        let buf: i64 = __mind_load_i64(fx + 8);
+        let fns: i64 = nlt_functions(buf, __mind_load_i64(fx + 64), __mind_load_i64(fx + 72));
+        __mind_store_i64(fx + 88, nlt_fill(buf, nbl_with(__mind_load_i64(fx + 16), 5, __mind_load_i64(fx + 80)), fns, 0));
+    }
+    __mind_load_i64(fx + 88)
+}
+
+// nlt_name_type gives 0 for a value that it cannot read. Such a name is an f64 when it is a side of + - * / beside a
+// value that is an f64 by its text: an operation of an f64 and another type is refused in front of the lowering.
+pub fn nbaw_name(t: i64, lx: i64, leaf: i64) -> i64 {
+    let ty: i64 = nlt_name_type(t, leaf);
+    if ty == 0 {
+        return nbfm_wide(leaf) * nbaw_beside_from(lx, leaf, 0);
+    }
+    if (ty - 1) * (ty - 2) != 0 {
+        return 0;
+    }
+    nbfm_wide(leaf)
+}
+pub fn nbaw_beside_from(lx: i64, leaf: i64, i: i64) -> i64 {
+    if i >= nbfm_n(lx) {
+        return 0;
+    }
+    let s: i64 = nbfm_stmt(lx, i);
+    let mut hit: i64 = 0;
+    if ast_kind(s) != ast_call() {
+        hit = nbaw_beside(nbfm_buf(lx), leaf, ast_child2(s));
+    }
+    if hit == 1 {
+        return 1;
+    }
+    nbaw_beside_from(lx, leaf, i + 1)
+}
+pub fn nbaw_beside(buf: i64, leaf: i64, e: i64) -> i64 {
+    if e == 0 {
+        return 0;
+    }
+    let k: i64 = ast_kind(e);
+    if nbfq_unary(k) == 1 {
+        return nbaw_beside(buf, leaf, ast_child0(e));
+    }
+    if k != ast_binop() {
+        return 0;
+    }
+    let l: i64 = nbfn_strip(ast_child0(e));
+    let r: i64 = nbfn_strip(ast_child1(e));
+    let mut hit: i64 = 0;
+    if ast_aux(e) <= op_div() {
+        hit = nbfm_same(buf, l, leaf) * nbfq_is_f64(r) + nbfm_same(buf, r, leaf) * nbfq_is_f64(l);
+    }
+    if hit > 0 {
+        return 1;
+    }
+    nbaw_beside(buf, leaf, l) | nbaw_beside(buf, leaf, r)
+}
+
+// 1 iff each name of the value e is an i64 or an f64.
+pub fn nbaw_value(t: i64, lx: i64, e: i64) -> i64 {
+    if e == 0 {
+        return 0;
+    }
+    let k: i64 = ast_kind(e);
+    if k == ast_ident() {
+        return nbaw_name(t, lx, e);
+    }
+    if nbfq_leaf(k) == 1 {
+        return 1;
+    }
+    if nbfq_unary(k) == 1 {
+        return nbaw_value(t, lx, ast_child0(e));
+    }
+    if k == ast_binop() {
+        return nbaw_value(t, lx, ast_child0(e)) * nbaw_value(t, lx, ast_child1(e));
+    }
+    if k == ast_if() {
+        return nbaw_value(t, lx, ast_child0(e)) * nbaw_value(t, lx, nbfq_only(ast_child1(e))) * nbaw_value(t, lx, nbfq_only(ast_child2(e)));
+    }
+    if k != ast_call() {
+        return 0;
+    }
+    let mut ok: i64 = 1;
+    let mut i: i64 = 0;
+    while i < ast_aux(e) {
+        ok = ok * nbaw_value(t, lx, nbfn_arg(e, i));
+        i = i + 1;
+    }
+    ok
+}
+
+// The same for the statements of the loop from number i on, which nbah_plain has read.
+pub fn nbaw_rows(t: i64, lx: i64, i: i64) -> i64 {
+    if i >= nbfm_n(lx) {
+        return 1;
+    }
+    let s: i64 = nbfm_stmt(lx, i);
+    let mut ok: i64 = 0;
+    if ast_kind(s) == ast_call() {
+        ok = nbaw_value(t, lx, s);
+    } else {
+        ok = nbaw_name(t, lx, ast_child0(s)) * nbaw_value(t, lx, ast_child2(s));
+    }
+    if ok == 0 {
+        return 0;
+    }
+    nbaw_rows(t, lx, i + 1)
+}
+
+pub fn nbaw_loop(fx: i64, lx: i64) -> i64 {
+    let t: i64 = nbaw_table(fx);
+    if nbaw_value(t, lx, ast_child0(nbfm_at(lx, 1))) == 0 {
+        return 0;
+    }
+    nbaw_rows(t, lx, 0)
+}
