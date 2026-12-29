@@ -20,6 +20,7 @@
 import nb_loop_fill_node;
 import nb_loop_fill_pure;
 import nb_loop_fill_ranges;
+import nb_opt_cols_check_field;
 import nb_opt_cols_check_key;
 import nb_opt_cols_check_table;
 import nb_opt_cols_check_tree;

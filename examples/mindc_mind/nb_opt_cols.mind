@@ -43,6 +43,8 @@
 // PART RULE: intrinsics, std and other parts only.
 
 import nb_ast;
+import nb_loop_find;
+import nb_loop_rows;
 import nb_loop_scan;
 import nb_loop_name;
 import nb_loop_stop;

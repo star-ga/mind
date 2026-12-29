@@ -17,6 +17,8 @@
 import nb_assert;
 import nb_ast;
 import nb_loop_fill_node;
+import nb_opt_cols_head2;
+import nb_opt_cols_head3;
 import nb_opt_cols_node;
 import nb_opt_licm_facts;
 import nb_opt_side_base;

@@ -12,6 +12,7 @@
 import std.string;
 import nb_emit_core;
 import nb_imm;
+import nb_opt_home_ops2;
 import nb_opt_regs;
 import nb_opt_home;
 

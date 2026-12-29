@@ -22,9 +22,11 @@ import nb_opt_home_ops3;
 import nb_opt_home_share;
 import nb_opt_home_plan;
 import nb_opt_home_same;
+import nb_opt_home_told;
 import nb_opt_home_walk;
 import nb_opt_home_image;
 import nb_opt_home_check;
+import nb_opt_turn;
 
 // 1 = the final code of m bytes at `fin` does what the record code does, with the plan and nothing
 // else; 2 = it holds an instruction that the proof does not know.

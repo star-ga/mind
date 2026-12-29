@@ -16,6 +16,7 @@
 //   5. the stores and the loads are apart (nbfz_apart), with the key as the name k.
 // PART RULE: intrinsics and other parts only.
 
+import nb_loop_ahead_check;
 import nb_loop_ahead_proof;
 import nb_loop_fill_check;
 import nb_loop_fill_node;
@@ -23,6 +24,7 @@ import nb_loop_fill_proof;
 import nb_loop_fill_pure;
 import nb_loop_fill_ranges;
 import nb_loop_fill_twin;
+import nb_opt_licm_check;
 import nb_opt_licm_scan;
 import nb_table_code;
 

@@ -31,6 +31,7 @@ import nb_loop_fill_proof;
 import nb_loop_fill_pure;
 import nb_loop_fill_ranges;
 import nb_loop_keep_proof;
+import nb_loop_keep_types;
 import nb_opt_licm_check;
 import nb_opt_licm_scan;
 

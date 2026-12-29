@@ -28,6 +28,7 @@ import nb_ast;
 import nb_opt_base_check;
 import nb_opt_base_sum;
 import nb_opt_disp;
+import nb_opt_hoist;
 import nb_opt_hoist_facts;
 import nb_opt_level;
 import nb_opt_licm_facts;

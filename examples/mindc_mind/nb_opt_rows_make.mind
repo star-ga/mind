@@ -14,6 +14,7 @@ import nb_ast;
 import nb_opt_drop;
 import nb_opt_level;
 import nb_opt_licm_facts;
+import nb_opt_private;
 import nb_opt_rows;
 import nb_opt_rows_cond;
 import nb_opt_rows_env;

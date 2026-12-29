@@ -30,6 +30,7 @@
 // The answer reads only the tree and the source bytes. PART RULE: intrinsics and
 // other parts only.
 
+import nb_opt_call_body;
 import nb_opt_licm_facts;
 import nb_opt_inline;
 import nb_opt_inline_sub;
