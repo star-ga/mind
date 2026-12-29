@@ -77,9 +77,9 @@
     # group_k87/88/89, extern_call: hot keeps homed values live across calls to a fn that runs the kernel (or extern);
     # the Full image reads a homed value back from %rbx, the Off image never does.
     {"id": "licm_ctl_full", "family": "nopt_full", "pending_seed": True, "direct_feed": True, "expect_exit": 131,
-     "fixture": "testdata/native_lsra/nopt_licm_ctl_full.mind", "objdump_order": ["imul   -0x10(%rbp),%rax", "shl    %cl,%rax", "setl   %al"]},
+     "fixture": "testdata/native_lsra/nopt_licm_ctl_full.mind", "objdump_order": ["imul   -0x8(%rbp),%rax", "shl    $0x2,%rax", "cmp    -0x10(%rbp),%rax"]},
     {"id": "licm_ctl_off", "family": "nopt_full", "pending_seed": True, "direct_feed": True, "expect_exit": 131,
-     "fixture": "testdata/native_lsra/nopt_licm_ctl_off.mind", "objdump_order": ["setl   %al", "imul   -0x10(%rbp),%rax", "shl    %cl,%rax"]},
+     "fixture": "testdata/native_lsra/nopt_licm_ctl_off.mind", "objdump_order": ["cmp    -0x28(%rbp),%rax", "imul   -0x18(%rbp),%rax", "shl    $0x2,%rax"]},
     {"id": "group_k87_full", "family": "nopt_full", "pending_seed": True, "direct_feed": True, "expect_exit": 2,
      "fixture": "testdata/native_lsra/nopt_group_k87_full.mind", "objdump_required": ["mov    %rbx,%rax"]},
     {"id": "group_k87_off", "family": "nopt_full", "pending_seed": True, "direct_feed": True, "expect_exit": 2,
@@ -145,9 +145,9 @@
     # the loop (Full) or behind its test (Off). keeps: values that a round changes, hides, or that can stop. edges: a NaN,
     # both infinities, both zeros, the ends of the range, wraps, small types and shifts as fixed values.
     {"id": "hoist_args_full", "family": "hoist", "pending_seed": True, "direct_feed": True, "expect_exit": 222,
-     "fixture": "testdata/native_lsra/hoist_args_full.mind", "objdump_order": ["cvttsd2si", "setl   %al"]},
+     "fixture": "testdata/native_lsra/hoist_args_full.mind", "objdump_order": ["idiv   %rcx", "cvttsd2si", "mulsd", "mov    %r11b,(%rdi)"]},
     {"id": "hoist_args_off", "family": "hoist", "direct_feed": True, "expect_exit": 222,
-     "fixture": "testdata/native_lsra/hoist_args_off.mind", "objdump_order": ["setl   %al", "cvttsd2si"]},
+     "fixture": "testdata/native_lsra/hoist_args_off.mind", "objdump_order": ["jge ", "cvttsd2si", "mulsd", "idiv   %rcx"]},
     {"id": "hoist_keeps_full", "family": "hoist", "direct_feed": True, "expect_exit": 165,
      "fixture": "testdata/native_lsra/hoist_keeps_full.mind"},
     {"id": "hoist_keeps_off", "family": "hoist", "direct_feed": True, "expect_exit": 165,
