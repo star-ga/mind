@@ -12,7 +12,7 @@ use crate::build::native_bridge::seed;
 use std::path::{Path, PathBuf};
 
 /// The image as a file that can start. It is removed when this value is dropped.
-pub(super) enum Image {
+pub(in crate::build::native_bridge) enum Image {
     /// The descriptor holds the memory file open; `path` names it through `/proc`.
     #[cfg(target_os = "linux")]
     Memory {
@@ -23,7 +23,7 @@ pub(super) enum Image {
 }
 
 impl Image {
-    pub(super) fn path(&self) -> &Path {
+    pub(in crate::build::native_bridge) fn path(&self) -> &Path {
         match self {
             #[cfg(target_os = "linux")]
             Self::Memory { path, .. } => path,
@@ -71,7 +71,7 @@ fn memory_file(flags: libc::c_uint) -> std::io::Result<std::fs::File> {
 
 /// Only an ELF image starts from a file that is closed at the start of a program.
 #[cfg(target_os = "linux")]
-fn in_memory(bytes: &[u8]) -> Result<Image, String> {
+pub(in crate::build::native_bridge) fn in_memory(bytes: &[u8]) -> Result<Image, String> {
     use std::io::Write as _;
     use std::os::fd::AsRawFd as _;
     if !bytes.starts_with(b"\x7fELF") {

@@ -46,7 +46,7 @@ const EMBEDDED_STD_SEED: &[(&str, &[u8])] =
     include!(concat!(env!("OUT_DIR"), "/native_std_seed.rs"));
 
 #[path = "override_notice.rs"]
-mod override_notice;
+pub(super) mod override_notice;
 
 /// The SHA-256 of `parts` one behind the other, with the SHA instructions of a processor that has
 /// them.
@@ -363,6 +363,44 @@ fn compiler_has_mark(bounded: bool, mark: &[u8]) -> bool {
     bit.is_some_and(|bit| (found >> bit) & 1 == 1)
 }
 
+/// The variable that names another compiler.
+pub(super) const OVERRIDE: &str = "MINDC_NATIVE_ELF";
+
+/// What an early run starts: the file of an override, or the embedded seed in memory.
+#[cfg(target_os = "linux")]
+pub(super) enum EarlySeed {
+    File(PathBuf),
+    Memory(super::tool::image::Image),
+}
+
+#[cfg(target_os = "linux")]
+impl EarlySeed {
+    pub(super) fn path(&self) -> &std::path::Path {
+        match self {
+            Self::File(path) => path,
+            Self::Memory(image) => image.path(),
+        }
+    }
+}
+
+/// The compiler of an early run and the notice of an override that is still to be told. `None`
+/// leaves each fault to [`compiler_elf`], which names it.
+#[cfg(target_os = "linux")]
+pub(super) fn for_early_run(bounded: bool) -> Option<(EarlySeed, Option<String>)> {
+    match &resolved(bounded).0 {
+        Seed::Override(path) => {
+            let bytes = std::fs::read(path).ok()?;
+            let line = || override_notice::line(OVERRIDE, "compiler seed", path, &bytes);
+            let notice = override_notice::is_new(OVERRIDE).then(line);
+            Some((EarlySeed::File(path.clone()), notice))
+        }
+        Seed::Embedded(bytes) => {
+            let image = super::tool::image::in_memory(bytes).ok()?;
+            Some((EarlySeed::Memory(image), None))
+        }
+    }
+}
+
 /// Resolve the compiler: `MINDC_NATIVE_ELF` when set (it must exist), otherwise
 /// the embedded seed for the requested profile (`build.rs` verified its pin), written to a
 /// private temporary directory so it can be executed.
@@ -373,7 +411,7 @@ pub(super) fn compiler_elf(bounded: bool) -> Result<CompilerElf, String> {
                 let at = path.display();
                 format!("cannot read the compiler ELF '{at}' (MINDC_NATIVE_ELF is set): {e}")
             })?;
-            override_notice::notice("MINDC_NATIVE_ELF", "compiler seed", path, &bytes);
+            override_notice::notice(OVERRIDE, "compiler seed", path, &bytes);
             Ok(CompilerElf {
                 path: path.clone(),
                 _unpacked: None,

@@ -132,20 +132,13 @@ fn hand_on(run: &std::process::Output, code: i32) -> i32 {
 #[cfg(target_os = "linux")]
 fn hold(cmd: &mut std::process::Command) {
     use std::os::unix::process::CommandExt as _;
-    let parent = std::process::id();
-    // SAFETY: `prctl`, `getppid`, `at_most` and the error value are async-signal-safe.
+    // SAFETY: `at_most` is async-signal-safe.
     unsafe {
-        cmd.pre_exec(move || {
+        cmd.pre_exec(|| {
             super::at_most(libc::RLIMIT_AS as i32, COMMAND_SPACE)?;
             super::at_most(libc::RLIMIT_CPU as i32, COMMAND_SECONDS)?;
-            if libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL) != 0 {
-                return Err(std::io::Error::last_os_error());
-            }
-            // `mindc` can have ended before the line above.
-            if libc::getppid() as u32 != parent {
-                return Err(std::io::Error::from_raw_os_error(libc::ESRCH));
-            }
             Ok(())
         });
     }
+    child::ends_with_mindc(cmd);
 }

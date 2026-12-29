@@ -18,7 +18,7 @@ use std::time::Duration;
 
 mod command;
 pub use command::NoAnswer;
-mod image;
+pub(super) mod image;
 use image::Image;
 
 /// The most address space of a run with a request, and of a run as the command: `RLIMIT_AS`. An

@@ -28,7 +28,24 @@ mod admission;
 mod alloc_guard;
 #[cfg(feature = "std-surface")]
 mod child;
+#[cfg(all(feature = "std-surface", target_os = "linux"))]
+mod early;
 pub mod elf_note;
+/// An early run needs the calls of Linux that end it with `mindc`.
+#[cfg(all(feature = "std-surface", not(target_os = "linux")))]
+mod early {
+    pub(super) struct Early;
+
+    impl Early {
+        pub(super) fn take(self, _: &[u8]) -> Option<(super::child::ChildRun, String)> {
+            None
+        }
+    }
+
+    pub(super) fn start(_: impl FnOnce() -> Vec<u8>, _: bool) -> Option<Early> {
+        None
+    }
+}
 #[cfg(feature = "std-surface")]
 mod entry;
 #[cfg(feature = "std-surface")]
@@ -464,6 +481,22 @@ fn run_native_backend_bridge_profile(
             ));
         }
     }
+    // The text for the compiler stands: with a second processor it starts here, beside the checks.
+    // Only this copy has the line of the level. Each check reads `user_sources` without it, so each
+    // place in a message stays right.
+    let leveled_sources = at_full_level(user_sources.clone(), full, &places);
+    let leveled = crate::build::native_image::compose_user_region(&leveled_sources);
+    let own = std::env::var_os(seed::OVERRIDE).is_none();
+    let compose = |std: &[Vec<u8>]| {
+        let std = crate::build::native_image::compose_std_blob(std);
+        let (user, layout) = (&leveled_sources, layout.as_ref());
+        crate::build::native_image::compose_image_with_layout(&std, user, layout).bytes
+    };
+    let whole_std = !own || oracle_note::never_has_trace_hash(&leveled);
+    let early = whole_std
+        .then(|| early::start(|| compose(&std_sources), layout.is_some()))
+        .flatten();
+    let early = std::cell::Cell::new(early);
     let seed = crate::ir::native_lane_profile::LaneSeed::new(&std_modules, &std_sources)
         .binding_seed_externs(seed::compiler_binds_seed_externs(layout.is_some()))
         .with_print(print)
@@ -529,18 +562,13 @@ fn run_native_backend_bridge_profile(
     } else {
         std_blob
     };
-    // The level comes last: no check above sees the line, so each place in a message stays right.
-    let user_sources = at_full_level(user_sources, full, &places);
-    let leveled = crate::build::native_image::compose_user_region(&user_sources);
     let compile = |std: &[Vec<u8>]| {
-        let std = crate::build::native_image::compose_std_blob(std);
-        let (user, layout) = (&user_sources, layout.as_ref());
-        let image = crate::build::native_image::compose_image_with_layout(&std, user, layout);
-        outcome::run_compiler(&image.bytes, layout.is_some())
+        let image = compose(std);
+        let ran = early.take().and_then(|early| early.take(&image));
+        ran.unwrap_or_else(|| outcome::run_compiler(&image, layout.is_some()))
     };
     let std_texts: &[Vec<u8>] = if omit_seed { &[] } else { &std_sources };
     let program = (&leveled[..], &merged_ast);
-    let own = std::env::var_os("MINDC_NATIVE_ELF").is_none();
     let ((run, elf), early) = oracle_note::beside(std_texts, program, own, compile, outcome::note);
     let level = outcome::level_report(run.stderr.as_ref(), verbose);
     let dropped = outcome::dropped_report(run.stderr.as_ref(), verbose);

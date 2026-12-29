@@ -12,17 +12,30 @@
 use std::path::Path;
 use std::sync::{Mutex, PoisonError};
 
+static SHOWN: Mutex<Vec<&'static str>> = Mutex::new(Vec::new());
+
 /// Print the notice of `var` once per process.
 pub(super) fn notice(var: &'static str, what: &str, path: &Path, bytes: &[u8]) {
-    static SHOWN: Mutex<Vec<&'static str>> = Mutex::new(Vec::new());
-    let mut shown = SHOWN.lock().unwrap_or_else(PoisonError::into_inner);
-    if !shown.contains(&var) {
-        shown.push(var);
-        eprintln!("{}", line(var, what, path, bytes));
+    if is_new(var) {
+        tell(var, line(var, what, path, bytes));
     }
 }
 
-fn line(var: &str, what: &str, path: &Path, bytes: &[u8]) -> String {
+/// No notice of `var` was printed yet.
+pub(super) fn is_new(var: &str) -> bool {
+    !(SHOWN.lock().unwrap_or_else(PoisonError::into_inner)).contains(&var)
+}
+
+/// Print the `line` of `var`, when none was printed before.
+pub(in crate::build::native_bridge) fn tell(var: &'static str, line: String) {
+    let mut shown = SHOWN.lock().unwrap_or_else(PoisonError::into_inner);
+    if !shown.contains(&var) {
+        shown.push(var);
+        eprintln!("{line}");
+    }
+}
+
+pub(super) fn line(var: &str, what: &str, path: &Path, bytes: &[u8]) -> String {
     format!(
         "warning[backend-native]: {var} replaces the pinned {what}: {} (sha256 {})",
         path.display(),
