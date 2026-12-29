@@ -13,8 +13,14 @@ Checks, in order (each prints PASS/FAIL; any FAIL exits 1):
   2. layout    the pinned seed's arena/stack PT_LOADs are exactly the bounded layout
   3. derive    the frozen DEFAULT seed, given the v2 header, emits the pinned
                bounded seed byte-identically (one source, one compiler)
-  4. loop      under prlimit AS=2 GiB: bounded seed -> stage1 -> stage2 -> stage3,
-               all equal to the pinned bounded seed
+  4. loop      under prlimit AS=2 GiB, in the layout in which the compiler builds itself
+               (SELF_BUILD_LAYOUT, 512 MiB of stack: the user's 384 MiB do not hold its
+               source): the frozen default seed's image -> stage1 -> stage2, all equal, and
+               stage2 with the user's layout header -> the pinned bounded seed
+     budget    in both layouts a program at the end of the token budget builds and one
+               behind it is refused by name (the stack rule: to the token); the count of
+               the compiler's own tokens is its lexer's, to the token; the gauge is red when
+               that source leaves less than 10 percent of the self-build budget free
   5. consumer  under AS=2 GiB + CPU cap: minimal `return 42` and the 8-case
                scalar harness over 4 candidates (3 pass, 1 wrong answer refuses)
   6. refusals  address-space exhaustion -> exit 70 + diagnostic; the fill_0..fill_4
@@ -29,11 +35,12 @@ Wall time, peak child RSS and the oom_kill delta of our own cgroup are printed.
 Modes:
   (no flag)  verify (all checks above)
   --bless    derive the bounded seed from the frozen default seed (check 3's
-             output), require stage1==stage2==stage3 under the cap, and publish
+             output), require the loop of check 4 under the cap, and publish
              stage1.elf + MANIFEST.txt; then verify.
   --stack-rows [--compiler ELF] [--self-only]
              the stack-budget rows (stack_rows below): the bounded compiler of
-             this tree (or ELF) runs as a ptrace tracee and its stack high-water
+             this tree (or ELF), and for the compiler's own source the one in the
+             self-build layout, runs as a ptrace tracee and its stack high-water
              must stay inside the budget nb_stack_short gives the program.
              --self-only stops after the self-compile rows.
 """
@@ -53,14 +60,15 @@ _HERE = pathlib.Path(__file__).parent.resolve()
 _REPO = _HERE.parents[1]
 sys.path.insert(0, str(_HERE))
 from self_host_loop_smoke import build_seed, is_static_elf  # noqa: E402
-from _selfhost_sources import DRIVER, compiler_feed, core_limit_argv, self_mode_image, start_child  # noqa: E402
+from _selfhost_sources import (BOUNDED_LAYOUT, DRIVER, SELF_BUILD_LAYOUT, compiler_feed, core_limit_argv, self_mode_image,  # noqa: E402
+                               start_child)
 
 AS_CAP = 2 * 1024**3
 CPU_CAP_S = 12  # consumer compiles and runs (the evaluator's child CPU ceiling)
 SELF_CPU_CAP_S = 600  # one whole self-compile (~70 s CPU measured)
 LAYOUT_MAGIC = int.from_bytes(b"MINDLAY\x01", "little")
 ARENA_ADDR = 0x100_0000
-BOUNDED = (768 << 20, 384 << 20, 1 << 20)  # arena, stack, guard
+BOUNDED = BOUNDED_LAYOUT  # the user's profile: arena, stack, guard
 DEFAULT_SEED = _HERE / "testdata" / "selfhost_loop" / "stage1.elf"
 BOUNDED_DIR = _HERE / "testdata" / "selfhost_loop_bounded"
 BOUNDED_SEED = BOUNDED_DIR / "stage1.elf"
@@ -206,17 +214,21 @@ def derive_from_default(stdin_v2: bytes) -> bytes:
     return out
 
 
-def loop(seed: pathlib.Path, stdin_v2: bytes, td: pathlib.Path) -> list[bytes]:
-    stages, exe = [], seed
-    for k in (1, 2, 3):
-        rc, out, err, wall, rss = capped([str(exe)], self_mode_image(stdin_v2, exe), cpu=SELF_CPU_CAP_S)
+def loop(stdin_v1: bytes, td: pathlib.Path) -> tuple[bool, list[bytes], pathlib.Path]:
+    """(the first three images are equal, [the default seed's image, stage1, stage2, the bounded compiler], stage2's file).
+    The frozen default seed emits the compiler in the self-build layout; under the cap it builds itself two times,
+    then stage2 emits the compiler in the user's layout."""
+    stages = [derive_from_default(v2_header(SELF_BUILD_LAYOUT) + stdin_v1)]
+    exe = write_exec(td, "self0.elf", stages[0])
+    for k, layout in ((1, SELF_BUILD_LAYOUT), (2, SELF_BUILD_LAYOUT), (3, BOUNDED)):
+        rc, out, err, wall, rss = capped([str(exe)], self_mode_image(v2_header(layout) + stdin_v1, exe), cpu=SELF_CPU_CAP_S)
         print(f"        stage{k}: rc={rc} {len(out)} B wall={wall:.1f}s "
               f"peak_child_rss={rss} KiB sha256={sha(out)[:16]}")
         if rc != 0 or not is_static_elf(out):
             raise RuntimeError(f"stage{k} exited {rc} under AS cap: {err[:200]!r}")
         stages.append(out)
         exe = write_exec(td, f"stage{k}.elf", out)
-    return stages
+    return stages[0] == stages[1] == stages[2], stages, td / "stage2.elf"
 
 
 def manifest_text(seed: bytes, receipt: dict[str, str]) -> str:
@@ -224,8 +236,9 @@ def manifest_text(seed: bytes, receipt: dict[str, str]) -> str:
         "# Frozen BOUNDED-profile self-host compiler seed: the pure-MIND compiler",
         "# emitted with an explicit layout (arena/stack/guard below), so it and every",
         "# image it emits load under RLIMIT_AS = 2 GiB. Derived from the frozen",
-        "# default seed (testdata/selfhost_loop/stage1.elf) with the v2 header, and",
-        "# reproduces itself (stage1==stage2==stage3) under the cap.",
+        "# default seed (testdata/selfhost_loop/stage1.elf) with the v2 header. Under the",
+        "# cap the compiler in its self-build layout builds itself (stage1==stage2) and",
+        "# then emits this seed.",
         "# published-by\tself_host_bounded_profile_smoke.py --bless",
         "#",
     ]
@@ -234,14 +247,13 @@ def manifest_text(seed: bytes, receipt: dict[str, str]) -> str:
     return "\n".join(lines) + "\n"
 
 
-def bless(stdin_v2: bytes, combined: bytes) -> int:
+def bless(stdin_v1: bytes, combined: bytes) -> int:
     with tempfile.TemporaryDirectory() as tdn:
         td = pathlib.Path(tdn)
-        s1 = derive_from_default(stdin_v2)
-        p1 = write_exec(td, "derived.elf", s1)
-        stages = loop(p1, stdin_v2, td)
-        if not all(s == s1 for s in stages):
-            raise SystemExit("BLOCKED: derived bounded seed is not a fixed point under the cap")
+        s1 = derive_from_default(v2_header() + stdin_v1)
+        same, stages, _ = loop(stdin_v1, td)
+        if not same or stages[3] != s1:
+            raise SystemExit("BLOCKED: the self-build is not a fixed point under the cap, or does not emit the derived seed")
     if BOUNDED_SEED.exists() and BOUNDED_SEED.read_bytes() == s1:
         print("BLOCKED: --bless would republish the current bounded seed unchanged; "
               "nothing written.")
@@ -255,8 +267,8 @@ def bless(stdin_v2: bytes, combined: bytes) -> int:
         "layout_stack_bytes": str(BOUNDED[1]),
         "layout_guard_bytes": str(BOUNDED[2]),
         "stage1_sha256": sha(s1),
-        "stage2_sha256": sha(stages[1]),
-        "stage3_sha256": sha(stages[2]),
+        "self_build_stage1_sha256": sha(stages[1]),
+        "self_build_stage2_sha256": sha(stages[2]),
     }
     BOUNDED_SEED.write_bytes(s1)
     BOUNDED_SEED.chmod(0o755)
@@ -296,10 +308,11 @@ pub fn const_find_from(toks: Vec, buf: i64, pos: i64, nlo: i64, nhi: i64) -> i64
 
 
 def stack_consts() -> dict[str, int]:
-    """The constants of the token budget (nb_stack_budget.mind) by name."""
-    text = STACK_PART.read_text()
+    """The constants of the token budget (nb_stack_budget.mind, the arena reserve of main.mind) by name."""
+    text = STACK_PART.read_text() + (_HERE / "main.mind").read_text()
     return {name: int(re.search(rf"pub fn nb_{name}\(\) -> i64 \{{\n +(\d+)\n\}}", text).group(1))
-            for name in ("stack_tok_bytes", "stack_len_bytes", "stack_base", "user_tok_bytes", "std_tok_bytes")}
+            for name in ("stack_tok_bytes", "stack_len_bytes", "stack_base", "user_tok_bytes", "std_tok_bytes",
+                         "arena_tok_bytes", "arena_reserve")}
 
 
 def token_stats(src: bytes) -> tuple[int, int]:
@@ -313,9 +326,9 @@ def token_stats(src: bytes) -> tuple[int, int]:
     return count, longest
 
 
-def std_share() -> int:
-    """Stack bytes that the bounded compiler keeps for the std text in front (nb_std_stack_share)."""
-    return (BOUNDED[1] - stack_consts()["stack_base"]) // 20
+def std_share(layout=BOUNDED) -> int:
+    """Stack bytes that a compiler of `layout` keeps for the std text in front (nb_std_stack_share)."""
+    return (layout[1] - stack_consts()["stack_base"]) // 20
 
 
 def std_token_budget(std: bytes) -> tuple[int, int]:
@@ -325,22 +338,85 @@ def std_token_budget(std: bytes) -> tuple[int, int]:
     return count - 1, (std_share() - longest * c["stack_len_bytes"]) // c["std_tok_bytes"]
 
 
-def stack_budget(src: bytes, lo: int) -> tuple[int, int]:
+def stack_budget(src: bytes, lo: int, layout=BOUNDED) -> tuple[int, int]:
     """(tokens, stack bytes nb_stack_short budgets for the std text src[:lo] and the user text src[lo:]):
     the bound a row measures against."""
     c = stack_consts()
     count, longest = token_stats(src[lo:])
-    return token_stats(src)[0], (c["stack_base"] + std_share() + count * c["user_tok_bytes"]
+    return token_stats(src)[0], (c["stack_base"] + std_share(layout) + count * c["user_tok_bytes"]
                                  + longest * c["stack_len_bytes"])
 
 
-def stack_token_limit(longest: int = 8, std: bool = True) -> int:
-    """Most user tokens (incl. EOF) that the bounded stack admits; std False: with no std text in front."""
+def stack_token_limit(longest: int = 8, std: bool = True, layout=BOUNDED) -> int:
+    """Most user tokens (incl. EOF) that the stack of `layout` admits; std False: with no std text in front."""
     c = stack_consts()
-    room = BOUNDED[1] - c["stack_base"] - longest * c["stack_len_bytes"]
+    room = layout[1] - c["stack_base"] - longest * c["stack_len_bytes"]
     if std:
-        return (room - std_share()) // c["user_tok_bytes"]
+        return (room - std_share(layout)) // c["user_tok_bytes"]
     return room // c["stack_tok_bytes"]
+
+
+ARENA_HEAD = 1 << 20  # above the arena bytes that the driver takes before the lexer, beside the source (measured: 240 to 270,352)
+GAUGE_FREE = 10  # percent of the token budget that the compiler's own source leaves free, at the least
+
+
+def token_limit(layout, src_bytes: int, longest: int, head: int = ARENA_HEAD) -> tuple[int, str]:
+    """(most user tokens that a compiler of `layout` admits for a text of src_bytes, std text included, and the words of the
+    refusal behind it): the smaller of the stack rule, exact, and of the arena rule (nb_tokens_short; the text lies in the
+    arena), which is exact but for `head`: one token for each 512 bytes."""
+    c = stack_consts()
+    stack = stack_token_limit(longest, True, layout)
+    arena = (layout[0] - c["arena_reserve"] - head - src_bytes) // c["arena_tok_bytes"]
+    return (arena, "memory (arena) budget") if arena < stack else (stack, "stack budget")
+
+
+def gauge(count: int, limit: int) -> bool:
+    """True while `count` tokens leave at least GAUGE_FREE percent of `limit` free."""
+    return count * 100 <= limit * (100 - GAUGE_FREE)
+
+
+def budget_rows(builder: pathlib.Path, combined: bytes, user_lo: int, td: pathlib.Path) -> None:
+    """The edge of the token budget in the user's and in the self-build layout, the count of the compiler's own tokens
+    against its lexer, and the gauge on that count."""
+    from _cf_giant import border_program
+
+    def edge(name: str, exe: pathlib.Path, tokens: int, words: str) -> None:
+        """`words` "": the border program of `tokens` tokens builds and runs; else it is refused with these words."""
+        rc, out, err, _, _ = capped([str(exe)], user_image(border_program(tokens).encode()))
+        said = err.decode(errors="replace").strip()[-150:]
+        ran = capped([str(write_exec(td, "edge.elf", out))], b"")[0] if out.startswith(b"\x7fELF") else None
+        ok = rc == 3 and out == b"" and f"program exceeds the native compiler's {words}" in said if words else (rc, ran) == (0, 7)
+        report(ok, name, f"{tokens} user tokens: rc={rc} program exit={ran} (want {'3, ' + words if words else '0 and 7'}) {said}")
+
+    for name, exe, layout in (("user", BOUNDED_SEED, BOUNDED), ("self-build", builder, SELF_BUILD_LAYOUT)):
+        size = user_lo + len(border_program(stack_token_limit(6, True, layout)))  # `return` is the longest token
+        last = token_limit(layout, size, 6)[0]
+        edge(f"budget/{name}/last", exe, last, "")
+        first, words = token_limit(layout, user_lo + len(border_program(last)), 6, 0)
+        edge(f"budget/{name}/refused", exe, first + 1, words)
+
+    # The count of token_stats is the lexer's: each half of the compiler's own source, filled with `;` items up to the exact
+    # edge of the user's stack rule, stops behind the budget (at a bracket with no partner), and one item more at the budget.
+    count, longest = token_stats(combined[user_lo:])
+    cut = combined.index(b"\npub fn ", (user_lo + len(combined)) // 2)
+    for name, part in (("first", combined[user_lo:cut]), ("second", combined[cut:])):
+        text = combined[:user_lo] + part + b"\n{"
+        have, most = token_stats(text[user_lo:])
+        fill = stack_token_limit(most) - have
+        said = []
+        for more in (0, 1):
+            src = text + b";" * (fill + more)
+            rc, out, err, _, _ = capped([str(BOUNDED_SEED)], self_mode_image(
+                v2_header() + struct.pack("<qq", user_lo, len(src)) + src, BOUNDED_SEED))
+            said.append((rc, len(out), "budget" in err.decode(errors="replace")))
+        report(fill > 0 and said == [(3, 0, False), (3, 0, True)], f"budget/count/{name}-half",
+               f"{have - 2} tokens of the source + {fill} `;`, then one more: (rc, bytes, a budget is named) {said}")
+
+    limit, words = token_limit(SELF_BUILD_LAYOUT, len(combined), longest)
+    report(gauge(count, limit), "gauge", f"the compiler's own source has {count} user tokens, the {words} of the self-build "
+           f"layout holds {limit}: {100 - 100 * count / limit:.1f} percent free (red under {GAUGE_FREE})")
+    small, _ = token_limit(BOUNDED, len(combined), longest)
+    report(not gauge(count, small), "gauge/planted", f"the smaller stack of the user's layout ({small} tokens) turns the gauge red")
 
 
 def traced(compiler: pathlib.Path, image: bytes, td: pathlib.Path, name: str):
@@ -454,9 +530,10 @@ def mutant_source(combined: bytes, kind: str) -> bytes:
 
 
 def stack_rows(argv: list[str]) -> int:
-    """Rows (each PASS/FAIL): the bounded compiler's stack high-water on
+    """Rows (each PASS/FAIL): the stack high-water of the compiler in the self-build layout on
       self          the whole compiler
       growth25      the compiler with 25% more functions
+    and of the bounded compiler on
       limit-user    a program of USER functions STACK_SLACK tokens under the limit
       beyond        the same shape past the limit: refused rc 3, stack-budget diagnostic
       unknown-item  one unrecognized top-level item as long as the limit allows
@@ -481,12 +558,13 @@ def stack_rows(argv: list[str]) -> int:
             compiler = pathlib.Path(argv[argv.index("--compiler") + 1]).resolve()
         else:
             compiler = write_exec(td, "compiler.elf", derive_from_default(v2_header() + stdin_v1))
+        builder = write_exec(td, "builder.elf", derive_from_default(v2_header(SELF_BUILD_LAYOUT) + stdin_v1))
 
-        def image(src: bytes, lo: int) -> bytes:
-            return v2_header() + struct.pack("<qq", lo, len(src)) + src
+        def image(src: bytes, lo: int, layout=BOUNDED) -> bytes:
+            return v2_header(layout) + struct.pack("<qq", lo, len(src)) + src
 
         def row(name: str, src: bytes, lo: int, want_rc: int | None, exe=compiler, run_to: int | None = None) -> tuple:
-            tokens, budget = stack_budget(src, lo)
+            tokens, budget = stack_budget(src, lo, SELF_BUILD_LAYOUT if exe == builder else BOUNDED)
             rc, out, err, hw = traced(exe, compiler_feed(image(src, lo), exe), td, name.replace("/", "_"))
             ok = rc >= 0 and 0 < hw <= budget and (want_rc is None or rc == want_rc)
             ran = None
@@ -498,13 +576,13 @@ def stack_rows(argv: list[str]) -> int:
                    + (f" stderr={err[:80]!r}" if rc != 0 else ""))
             return rc, out, err, hw, budget
 
-        self_rc, self_out, _, _, _ = row("stack/self", combined, user_lo, 0)
+        self_rc, self_out, _, _, _ = row("stack/self", combined, user_lo, 0, exe=builder)
         report(is_static_elf(self_out), "stack/self-elf", f"the compiler emitted itself: {len(self_out)} B")
         if "--self-only" in argv:  # one leg: this tree's compiler source (a scratch tree with another std seed)
             print(f"FAIL ({len(FAILS)}): {', '.join(FAILS)}" if FAILS else "ALL PASS")
             return 1 if FAILS else 0
         grown = grown_source(combined, user_lo)
-        row("stack/growth25", grown, user_lo, 0)
+        row("stack/growth25", grown, user_lo, 0, exe=builder)
 
         def fns(count: int) -> bytes:
             return "".join(f"fn zq{k}() -> i64 {{ 0 }}\n" for k in range(count)).encode() + b"fn main() -> i64 { 7 }\n"
@@ -526,14 +604,15 @@ def stack_rows(argv: list[str]) -> int:
         report(rc == 3 and out == b"" and b"stack budget" in err, "stack/long-token",
                f"4 MB identifier: rc={rc} stderr={err[:80]!r}")
         for kind in ("recursive-walk", "no-precheck"):
-            rc, out, err, _ = traced(compiler, self_mode_image(image(mutant_source(combined, kind), user_lo), compiler), td,
+            layout = SELF_BUILD_LAYOUT if kind == "recursive-walk" else BOUNDED  # it compiles the grown source or a user program
+            rc, out, err, _ = traced(builder, self_mode_image(image(mutant_source(combined, kind), user_lo, layout), builder), td,
                                 "mutant_" + kind)
             if rc != 0 or not is_static_elf(out):
                 report(False, f"stack/mutant-{kind}", f"the mutant compiler did not build: rc={rc} stderr={err[:120]!r}")
                 continue
             bad = write_exec(td, f"mutant_{kind}.elf", out)
             if kind == "recursive-walk":
-                tokens, budget = stack_budget(grown, user_lo)
+                tokens, budget = stack_budget(grown, user_lo, SELF_BUILD_LAYOUT)
                 rc, out, err, hw = traced(bad, compiler_feed(image(grown, user_lo), bad), td, "mutant_walk_run")
                 report(rc < 0 or hw > budget, f"stack/mutant-{kind}",
                        f"KILLED iff growth25 leaves its budget: rc={rc} high-water={hw} B, budget {budget} B")
@@ -555,7 +634,7 @@ def main(argv: list[str]) -> int:
     stdin_v2 = v2_header() + stdin_v1
     oom0 = oom_kills()
     t_start = time.monotonic()
-    if "--bless" in argv and bless(stdin_v2, combined) != 0:
+    if "--bless" in argv and bless(stdin_v1, combined) != 0:
         return 2
 
     print("bounded native profile gate "
@@ -583,9 +662,10 @@ def main(argv: list[str]) -> int:
         td = pathlib.Path(tdn)
         # 4. loop under the cap
         try:
-            stages = loop(BOUNDED_SEED, stdin_v2, td)
-            report(all(s == seed for s in stages), "loop",
-                   "stage1==stage2==stage3==pinned under RLIMIT_AS=2 GiB")
+            same, stages, builder = loop(stdin_v1, td)
+            report(same, "loop", "the default seed's image == stage1 == stage2 in the self-build layout under RLIMIT_AS=2 GiB")
+            report(stages[3] == seed, "loop/user-layout", "stage2 with the user's layout header == pinned bounded seed, same cap")
+            budget_rows(builder, combined, user_lo, td)
         except RuntimeError as e:
             report(False, "loop", str(e))
 
