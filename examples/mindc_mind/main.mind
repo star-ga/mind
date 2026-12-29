@@ -109,6 +109,7 @@ import nb_parse_block;
 import nb_parse_for_step;
 import nb_enum_ctor;
 import nb_f64_bits;
+import nb_f64_rem;
 import nb_type_tag;
 import nb_parse_attr;
 import nb_parse_top;
@@ -29999,10 +30000,7 @@ pub fn nb_expr(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
         // encoders instead of the GP-integer path: load lhs slot -> xmm0 (movsd), apply
         // <op>sd xmm0,[rhs slot] (memory-operand binop), spill xmm0 -> dst slot (movsd).
         // The dst is thereby FLOAT-typed (nb_node_dtype classifies this node FLOAT), so a
-        // parent binop consuming it routes float too. main.mind's OWN source contains no
-        // float literals, so every operand here classifies INT during self-compile, this
-        // branch is never taken, and the integer native-ELF emission stays byte-identical.
-        // The type of an operand is the tag of its slot (nb_value_dtype).
+        // parent binop consuming it routes float too. main.mind's OWN source has no float.
         let dtbl: i64 = __mind_load_i64(lcell + 8);
         let lhs_dt: i64 = nb_value_dtype(ast_child0(node), lhs_id, lcell);
         let rhs_dt: i64 = nb_value_dtype(ast_child1(node), rhs_id, lcell);
@@ -30013,10 +30011,8 @@ pub fn nb_expr(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
                     let f1: String = nb_fp_movsd_load_xmm0(s2.code, nb_slot_disp(lhs_id));
                     let f2: String = nb_fp_binop_xmm0_mem(f1, fsel, nb_slot_disp(rhs_id));
                     let f3: String = nb_fp_movsd_store_xmm0(f2, nb_slot_disp(id));
-                    // FIX #167: TAG the fp-binop dst slot FLOAT, so a later ident read of this
-                    // result (e.g. via a `let`/assign rebind, then a call arg) classifies FLOAT
-                    // and marshals in the SSE pool. dtbl (lcell+8) is loaded above. Inert for
-                    // main.mind's float-free source (this arm is never taken during self-compile).
+                    // TAG the fp-binop dst slot FLOAT, so a later ident read of this result
+                    // classifies FLOAT and marshals in the SSE pool.
                     let _tg167: i64 = nb_dtype_tag_slot(dtbl, id, nb_dtype_float());
                     return NbState { code: f3, next_id: id + 1, last_id: id, ncalls: s2.ncalls };
                 }
@@ -30050,9 +30046,13 @@ pub fn nb_expr(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
                     let g3: String = nb_store_rax(g2, nb_slot_disp(id));
                     return NbState { code: g3, next_id: id + 1, last_id: id, ncalls: s2.ncalls };
                 }
-                // BOTH-FLOAT with an operator outside the SSE tier (% << >> | & ^):
-                // POISON — falling to the GP path below would run the integer op
-                // over raw IEEE-754 bits, a silent wrong value. Fail-closed (0B).
+                if op == op_mod() {
+                    let rm: String = nbfr_rem(s2.code, nb_slot_disp(lhs_id), nb_slot_disp(rhs_id), nb_slot_disp(id));
+                    let _tgr: i64 = nb_dtype_tag_slot(dtbl, id, nb_dtype_float());
+                    return NbState { code: rm, next_id: id + 1, last_id: id, ncalls: s2.ncalls };
+                }
+                // BOTH-FLOAT with an operator that no f64 has (<< >> | & ^): refused, for
+                // the GP path below would run the integer op over raw IEEE-754 bits.
                 __mind_store_i64(lcell + 80, 1);
                 return NbState { code: s2.code, next_id: id + 1, last_id: id, ncalls: s2.ncalls };
             }

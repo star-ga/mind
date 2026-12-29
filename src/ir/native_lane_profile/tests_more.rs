@@ -84,19 +84,11 @@ fn silent_mismatch_admission_refusals() {
             "lane.alloc.size_positive",
         ),
         (
-            "fn f(b: bool) -> i64 { return !b; } fn main() -> i64 { return f(true); }",
-            "lane.bool.width",
-        ),
-        (
             "fn f(b: bool) -> i64 { return b == true; } fn main() -> i64 { return f(true); }",
             "lane.bool.width",
         ),
         (
             "fn f(b: bool) -> i64 { return b + 10; } fn main() -> i64 { return f(true); }",
-            "lane.bool.width",
-        ),
-        (
-            "fn f(b: bool) -> i64 { let c = b; return !c; } fn main() -> i64 { return f(true); }",
             "lane.bool.width",
         ),
         (

@@ -1,0 +1,74 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// `x % y` of two f64: x - y * n, where n is the quotient cut toward zero. The value is exact and has
+// the sign of x, a zero too. x infinite, y zero or a NaN gives a NaN, y infinite gives x: `fmod` of C.
+//
+// It is made of whole numbers only: no float operation, no rounding and no table, so each machine has
+// the same bits. x = mx * 2^ex and y = my * 2^ey with 53-bit mx and my. The rest of mx by my goes up by
+// at most 63 bits and down again by `div`, until the ex - ey bits are used (34 steps at most).
+//
+// rax = bits of x, r10 = bits of y, the result in r11. rcx, rdx, r8 and r9 are free at an operator.
+//      mov r11,rax ; lea rcx,[r10+r10] ; add rax,rax ; movabs r8,0xFFE0000000000000
+//      test rcx,rcx ; je N ; cmp rcx,r8 ; ja N ; cmp rax,r8 ; jae N ; cmp rax,rcx ; jb D
+//      mov r9,rcx ; shl r9,11 ; shr r9,12 ; mov r8,rcx ; shr r8,53 ; jne 1f ; inc r8 ; jmp 2f
+//   1: bts r9,52
+//   2: mov r10,rax ; shl r10,11 ; shr r10,12 ; shr rax,53 ; jne 3f ; inc rax ; jmp 4f
+//   3: bts r10,52
+//   4: sub rax,r8 ; xchg r10,rax ; xor edx,edx ; div r9
+//   L: test r10,r10 ; je B ; mov ecx,63 ; cmp r10,rcx ; cmovb rcx,r10 ; sub r10,rcx
+//      mov rax,rdx ; xor edx,edx ; shld rdx,rax,cl ; shl rax,cl ; div r9 ; jmp L
+//   B: xor eax,eax ; bsr rcx,rdx ; je S ; mov eax,52 ; sub eax,ecx ; dec r8 ; cmp rax,r8 ; cmova rax,r8
+//      mov ecx,eax ; shl rdx,cl ; sub r8,rax ; shl r8,52 ; lea rax,[rdx+r8]
+//   S: shr r11,63 ; shl r11,63 ; or r11,rax ; jmp D
+//   N: movabs r11,0x7FF8000000000000
+//   D:
+// PART RULE: intrinsics and other parts only.
+
+import std.string;
+import nb_emit_core;
+
+// The remainder of the f64 slots `x` and `y` into the slot `to`.
+pub fn nbfr_rem(code: String, x: i64, y: i64, to: i64) -> String {
+    // mov rax,[y] ; 49 89 C2 mov r10,rax ; mov rax,[x] ; the 224 bytes ; 4C 89 D8 mov rax,r11
+    let c1: String = nb_le(nb_load_rax(code, y), 12749129, 3);
+    let c2: String = nbfr_tail(nbfr_head(nb_load_rax(c1, x)));
+    nb_store_rax(nb_le(c2, 14190924, 3), to)
+}
+
+// The first 112 bytes: the cases without a division and the two pairs of numbers.
+pub fn nbfr_head(code: String) -> String {
+    let c1: String = nb_le(code, 5193227121312631113, 8);
+    let c2: String = nb_le(c1, 3091841025, 8);
+    let c3: String = nb_le(c2, 1137586929464770560, 8);
+    let c4: String = nb_le(c3, 0 - 4523500787833194108, 8);
+    let c5: String = nb_le(c4, 4128674958403471119, 8);
+    let c6: String = nb_le(c5, 5188146773541195712, 8);
+    let c7: String = nb_le(c6, 723736578105, 8);
+    let c8: String = nb_le(c7, 5263548809795438921, 8);
+    let c9: String = nb_le(c8, 0 - 4518860259127924287, 8);
+    let c10: String = nb_le(c9, 0 - 1458885590178777624, 8);
+    let c11: String = nb_le(c10, 0 - 8554247838759958267, 8);
+    let c12: String = nb_le(c11, 0 - 1530862082931471934, 8);
+    let c13: String = nb_le(c12, 5189683020013062156, 8);
+    nb_le(c13, 0 - 1532895916859866881, 8)
+}
+
+// The other 112 bytes: the first `div`, the steps and the bits of the result.
+pub fn nbfr_tail(code: String) -> String {
+    let c1: String = nb_le(code, 0 - 3300696206431663052, 8);
+    let c2: String = nb_le(c1, 2338725576492316489, 8);
+    let c3: String = nb_le(c2, 0 - 3874985740026757191, 8);
+    let c4: String = nb_le(c3, 5245050112929042249, 8);
+    let c5: String = nb_le(c4, 0 - 4421110653755731831, 8);
+    let c6: String = nb_le(c5, 0 - 2599718315477642424, 8);
+    let c7: String = nb_le(c6, 2410774613904113713, 8);
+    let c8: String = nb_le(c7, 5316544440087622840, 8);
+    let c9: String = nb_le(c8, 5120392391287425279, 8);
+    let c10: String = nb_le(c9, 2975158425941543360, 8);
+    let c11: String = nb_le(c10, 327999938837432768, 8);
+    let c12: String = nb_le(c11, 0 - 2035265017707673342, 8);
+    let c13: String = nb_le(c12, 0 - 4951414307611391681, 8);
+    nb_le(c13, 9221120237041090560, 8)
+}

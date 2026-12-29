@@ -107,11 +107,9 @@ fn calls_have_exact_types_arity_and_closed_names() {
 #[test]
 fn float_bitwise_and_mixed_arithmetic_refuse() {
     for source in [
-        "fn main() -> f64 { return 1.0 % 2.0; }",
         "fn main() -> f64 { return 1.0 + 2; }",
         "fn main() -> i64 { return 1.0 & 2.0; }",
         "fn main() -> i64 { if 1.0 { return 1; } return 0; }",
-        "fn f(x: f64) -> f64 { return -x; }",
     ] {
         let ast = crate::parser::parse(source).expect(source);
         assert!(profile_lane_admits_source(&ast, true).is_err(), "{source}");

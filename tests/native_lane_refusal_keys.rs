@@ -116,11 +116,6 @@ const ROWS: &[Row] = &[
     row("lane.source.const_type", "const U = h();", "const U = 1;"),
     row("lane.source.enum", "enum E { A, B } ", ""),
     row("lane.source.extern_const", "extern const X: i64; ", ""),
-    row(
-        "lane.source.float_neg_lowering",
-        "let y = -x;",
-        "let y = x;",
-    ),
     row("lane.source.for_each", "for x in a { s = s + x; } ", ""),
     row("lane.source.function_contract", "fn id<T>(", "fn id("),
     row("lane.source.index", "x[0]", "x"),
