@@ -4,8 +4,8 @@ fn sum(at: i64, n: i64) -> i64 {
     for i in 0..n { s = (s ^ (__mind_load_i8(at + i) & 255)) * 1099511628211; }
     return s;
 }
-fn run(at: i64, w: i64, h: i64, t: i64, size: i64, gain: f64) {
-    let mut pos = 0.5;
+fn run(at: i64, w: i64, h: i64, t: i64, size: i64, start: f64, gain: f64) {
+    let mut pos = start;
     for y in 0..h {
         let i = t + (pos as i64) % 64 * 192;
         pos = pos + 0.19;
@@ -29,7 +29,7 @@ fn main() -> i64 {
     let at = __mind_alloc(20 * 100); let t = __mind_alloc(12288);
     for k in 0..2000 { __mind_store_i8(at + k, 0); }
     for k in 0..12288 { __mind_store_i8(t + k, (k * 73 + k / 192 * 149) % 251); }
-    run(at, 18, 90, t, 37, 0.7);
+    run(at, 18, 90, t, 37, 0.5, 0.7);
     print(sum(at, 2000), "\n");
     return 0;
 }

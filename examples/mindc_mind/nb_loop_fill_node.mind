@@ -14,6 +14,7 @@
 import nb_ast;
 import nb_emit_core;
 import nb_float_lit;
+import nb_walk;
 
 // ---- the text block: 96 hidden names (8 bytes each), then the intrinsics (24 bytes each) ----
 pub fn nbfn_names() -> i64 {
@@ -161,6 +162,49 @@ pub fn nbfn_store(tx: i64, a: i64, v: i64, dt: i64) -> i64 {
         return nbfn_call(tx, 1, 16, a, nbfn_call(tx, 3, 18, v, 0));
     }
     nbfn_call(tx, 1, 16, a, v)
+}
+
+// ---- where a node comes from ----
+// 1 iff a node at or below `node` has its text in front of byte `lo`, or its kind has no row. A
+// node that a step of the compiler made has no text: its span is empty, or stands in a block
+// of hidden names, which is no part of the source.
+pub fn nbfn_in_front(node: i64, lo: i64) -> i64 {
+    if node == 0 {
+        return 0;
+    }
+    if ast_span_hi(node) > ast_span_lo(node) {
+        if ast_span_lo(node) < lo {
+            if ast_span_lo(node) >= 0 {
+                return 1;
+            }
+        }
+    }
+    let row: i64 = nw_row(ast_kind(node));
+    if row < 0 {
+        return 1;
+    }
+    let mut r: i64 = nbfn_in_front(ast_child0(node) * (row & 1), lo);
+    r = r | nbfn_in_front(ast_child1(node) * ((row >> 1) & 1), lo);
+    r = r | nbfn_in_front(ast_child2(node) * ((row >> 2) & 1), lo);
+    if (row & 8) != 0 {
+        r = r | nbfn_front_list(ast_child0(node), ast_aux(node), 8, 0, lo);
+    }
+    if (row & 16) != 0 {
+        r = r | nbfn_front_list(ast_child1(node), ast_aux(node), 8, 0, lo);
+    }
+    if (row & 32) != 0 {
+        r = r | nbfn_front_list(ast_child1(node), ast_aux(node), 24, 16, lo);
+    }
+    r
+}
+pub fn nbfn_front_list(a: i64, n: i64, step: i64, off: i64, lo: i64) -> i64 {
+    let mut r: i64 = 0;
+    let mut i: i64 = 0;
+    while i < n {
+        r = r | nbfn_in_front(__mind_load_i64(a + i * step + off), lo);
+        i = i + 1;
+    }
+    r
 }
 
 // ---- what a callee does ----
