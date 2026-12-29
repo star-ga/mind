@@ -126,6 +126,11 @@ nb_branch_memo.mind	nbwm_names	block	12288	1	fits	computed from the function; th
 nb_float_lit2.mind	nb_d2f_round	bound	1023	1	code	a constant of an algorithm or of a fixed text
 nb_lane_keys.mind	nb_lane_dump	block	2048	1	code	a constant of an algorithm or of a fixed text
 nb_lane_report.mind	nblr_char	bound	128	1	code	a constant of an algorithm or of a fixed text
+nb_opt_call.mind	nbj_names_cap	cap	nbj_names_cap	1	sound	parameters and lets of one callee: with more it stays a call
+nb_opt_call_val.mind	nbj_depth_cap	cap	nbj_depth_cap	1	sound	how deep the calls of one callee nest: deeper ones stay calls
+nb_opt_call_val.mind	nbj_growth_cap	cap	nbj_growth_cap	1	sound	nodes that one function takes from its callees: past it the calls stay
+nb_opt_call_val.mind	nbj_once_cap	cap	nbj_once_cap	1	sound	nodes of a callee outside of a loop: a larger one stays a call
+nb_opt_call_val.mind	nbj_size_cap	cap	nbj_size_cap	1	sound	nodes of a callee with all that it calls: a larger one stays a call
 nb_opt_licm.mind	nbl_depth_cap	cap	nbl_depth_cap	1	sound	nested loops: deeper ones are not optimised
 nb_opt_lsra.mind	nbr_has_body	bound	4096	1	sound	bytes from a name to its body: past it the callee is not known, and the caller gets no register homes
 nb_opt_lsra.mind	nbr_region_cap	cap	nbr_region_cap	1	sound	loops and `if`s of one function: with more it gets no register homes
