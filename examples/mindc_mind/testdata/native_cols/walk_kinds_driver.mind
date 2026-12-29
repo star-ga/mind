@@ -1,0 +1,163 @@
+// Every walk of the waiting columns on one node of every kind (nb_opt_cols*.mind, nb_opt_side*.mind, nb_opt_private.mind).
+// The table of all kinds (nw_row, nb_walk.mind) says which words of a node are nodes or lists of nodes: these hold some here. Each
+// other word holds a number that is no address, as in the compiler: the place of a name in the source (a struct literal, a
+// field, a method), a count or a mark (a tuple). A walk that follows such a word ends with signal 11. A copy keeps each such
+// word, and gives a node of its own for each node. The exit status is the count of kinds.
+fn name() -> i64 {
+    nbl_ident(0, 1)
+}
+
+// Four names, `step` words from one to the next, each one behind `off` words that are places in the source.
+fn four(step: i64, off: i64) -> i64 {
+    let a: i64 = __mind_alloc(step * 32);
+    let mut i: i64 = 0;
+    while i < step * 4 {
+        __mind_store_i64(a + i * 8, 12340);
+        i = i + 1;
+    }
+    i = 0;
+    while i < 4 {
+        __mind_store_i64(a + (i * step + off) * 8, name());
+        i = i + 1;
+    }
+    a
+}
+
+fn node(k: i64, count: i64) -> i64 {
+    let row: i64 = nw_row(k);
+    let e: i64 = nbl_with(nbl_with(name(), 0, k), 6, count);
+    __mind_store_i64(e + 24, 12345);
+    __mind_store_i64(e + 32, 12346);
+    __mind_store_i64(e + 40, 12347);
+    if row < 0 {
+        return e;
+    }
+    if (row & 1) != 0 {
+        __mind_store_i64(e + 24, name())
+    }
+    if (row & 2) != 0 {
+        __mind_store_i64(e + 32, name())
+    }
+    if (row & 4) != 0 {
+        __mind_store_i64(e + 40, name())
+    }
+    if (row & 8) != 0 {
+        __mind_store_i64(e + 24, four(1, 0))
+    }
+    if (row & 80) != 0 {
+        __mind_store_i64(e + 32, four(1, 0))
+    }
+    if (row & 32) != 0 {
+        __mind_store_i64(e + 32, four(3, 2))
+    }
+    if k == ast_method() {
+        __mind_store_i64(e + 56, four(1, 0))
+    }
+    e
+}
+
+// The record of a pair with the outer counter `b` and the inner one `c`.
+fn pair(text: i64) -> i64 {
+    let body: i64 = nbsd_block(0, nbsd_list());
+    let f: i64 = nbl_with(nbl_with(nbl_with(nbl_with(nbl_ident(4, 5), 0, ast_fn_def()), 3, nbl_ident(4, 5)), 5, body), 6, 0);
+    let cx: i64 = nbsd_new(text, f, 0, 0);
+    let _l: i64 = nbsd_lists(cx) + nbsd_s(cx, 46, nbsd_list()) + nbsd_s(cx, 47, nbsd_list());
+    let _x: i64 = nbsd_s(cx, 6, nbl_ident(1, 2)) + nbsd_s(cx, 7, nbsd_lit(9)) + nbsd_s(cx, 12, nbl_ident(2, 3)) + nbsd_s(cx, 13, nbsd_lit(9));
+    let _f: i64 = nbsd_s(cx, 33, nbl_facts(body)) + nbsd_s(cx, 40, nbl_facts(body));
+    let g: i64 = nbcn_new(cx, 16777216, 33554432, 0);
+    __mind_store_i64(g + 24, nbl_ident(3, 4));
+    __mind_store_i64(g + 32, nbl_ident(5, 6));
+    g
+}
+
+fn walks(text: i64, e: i64) -> i64 {
+    let l: i64 = nbsd_list();
+    let sa: i64 = __mind_alloc(24);
+    __mind_store_i64(sa, e);
+    __mind_store_i64(sa + 8, e);
+    __mind_store_i64(sa + 16, e);
+    let marks: i64 = __mind_alloc(64);
+    let st: i64 = __mind_alloc(72);
+    let mut i: i64 = 0;
+    while i < 9 {
+        __mind_store_i64(st + i * 8, 0);
+        i = i + 1;
+    }
+    __mind_store_i64(st, text);
+    let a: i64 = nbsd_all(e, ast_ident(), l) + nbsd_count(e) + nbsd_mag(text, e) + nbsd_same(text, e, e) + nbsd_range(text, sa, 2) + nbsd_inner_at(sa, 3);
+    let b: i64 = nbcg_hopes(e, 0) + nbcg_hopes(e, 1) + nbcg_blk(st, e) + nbcg_stmt(st, sa, 2) + nbop_node(text, 0, 0, 0, e) + nbcn_split(text, e);
+    let c: i64 = nbcw_walk(__mind_load_i64(pair(text)), nbsd_list(), nbsd_list(), e) + nbch_walk(pair(text), e, 1, 0) + nbcm_head(pair(text), e, 0);
+    let g: i64 = pair(text);
+    let d: i64 = nbch_put_in(g, nbl_f(nbl_f(g, 0), 1), sa, e) + nbch_const_text(g, e) + nbch_access(pair(text), e, 1, 1) + nbch_rng(nbl_f(pair(text), 0), e, 1, 0);
+    let r: i64 = nbcr_value(pair(text), e) + nbcr_stmt(pair(text), e) + nbcr_key(pair(text), e) + nbcm_need(pair(text), e, marks) + nbcm_colour(pair(text), e);
+    let s: i64 = nbsd_ty(nbl_f(pair(text), 0), e, 0) + nbsd_rng(nbl_f(pair(text), 0), e, 0, 0) + nbsd_lin(nbl_f(pair(text), 0), e, 0) + nbsd_plain(nbl_f(pair(text), 0), e);
+    (a + b + c + d + r + s) * 0
+}
+
+// The copy: other nodes, the same numbers.
+fn copied(text: i64, e: i64) -> i64 {
+    let c: i64 = nbsd_copy(text, 0, e);
+    let mut w: i64 = 0;
+    while w < 8 {
+        let v: i64 = nbl_f(e, w);
+        if v < 16384 {
+            if nbl_f(c, w) != v {
+                return 0;
+            }
+        }
+        w = w + 1;
+    }
+    let row: i64 = nbsd_row(nbl_f(e, 0));
+    if row < 0 {
+        return c == e;
+    }
+    if c == e {
+        return 0;
+    }
+    if (row & 9) != 0 {
+        if nbl_f(c, 3) == nbl_f(e, 3) {
+            return 0;
+        }
+    }
+    if (row & 50) != 0 {
+        if nbl_f(c, 4) == nbl_f(e, 4) {
+            return 0;
+        }
+    }
+    if (row & 4) != 0 {
+        if nbl_f(c, 5) == nbl_f(e, 5) {
+            return 0;
+        }
+    }
+    1
+}
+
+fn main() -> i64 {
+    let text: i64 = __mind_alloc(16384);
+    let mut i: i64 = 0;
+    while i < 2048 {
+        __mind_store_i64(text + i * 8, 0);
+        i = i + 1;
+    }
+    // the names a to h
+    __mind_store_i64(text, 7523094288207667809);
+    let mut seen: i64 = 0;
+    let mut k: i64 = 1;
+    while k < 40 {
+        let mut n: i64 = 0;
+        while n < 4 {
+            let _w: i64 = walks(text, node(k, n));
+            if copied(text, node(k, n)) == 0 {
+                return 100 + k;
+            }
+            n = n + 1;
+        }
+        // the width of a cast, and the comparisons
+        let _c: i64 = walks(text, node(k, if k == ast_cast() { 64 } else { op_lt() * (k == ast_binop()) }));
+        if nw_row(k) >= 0 {
+            seen = seen + 1;
+        }
+        k = k + 1;
+    }
+    seen
+}

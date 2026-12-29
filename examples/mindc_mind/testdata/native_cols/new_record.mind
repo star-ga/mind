@@ -1,0 +1,37 @@
+// mind: native_opt = full
+// Tests nested loops allocating fresh records into two separate arrays.
+struct Cell {
+    row: i64,
+    col: i64,
+    w: i64,
+}
+
+fn opaque(v: i64) -> i64 {
+    let mem = __mind_alloc(32);
+    __mind_store_i64(mem, v);
+    return __mind_load_i64(mem);
+}
+
+fn main() -> i64 {
+    let rows = opaque(3);
+    let cols = opaque(4);
+    let mut evens: array<Cell> = [];
+    let mut odds: array<Cell> = [];
+    for r in 0..rows {
+        for c in 0..cols {
+            let cell = Cell { row: r, col: c, w: r * 10 + c };
+            if ((r + c) % 2) == 0 {
+                evens.push(cell);
+            } else {
+                odds.push(cell);
+            }
+        }
+    }
+    let mut esum = 0;
+    for e in evens { esum = esum + e.w * (e.row + 1); }
+    let mut osum = 0;
+    for o in odds { osum = osum + o.w * (o.col + 1); }
+    print("elen=", evens.len(), " esum=", esum, "\n");
+    print("olen=", odds.len(), " osum=", osum, "\n");
+    return 0;
+}

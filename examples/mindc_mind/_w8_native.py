@@ -619,3 +619,58 @@ from _w8_group_rows import (  # noqa: E402,F401
     GROUP_KERNEL_REASONS, GROUP_NO_ROW, _libc_admitted, group_accrows_admitted, group_accrows_rows,
     group_kernel_change, group_kernel_reason, group_mode_rows, group_probe_skip_rows,
 )
+
+
+# ===== No program ends the compiler with a signal =====
+SIGNAL_DIRS = ("examples", "tests")
+SIGNAL_MIN_IMAGES = 600  # fewer images than this: the sweep did not reach the compiler
+
+
+def signal_programs(repo: pathlib.Path) -> list[pathlib.Path]:
+    """Every tracked .mind file of SIGNAL_DIRS; the parts of the compiler itself (examples/mindc_mind/*.mind) are no programs."""
+    names = subprocess.run(["git", "ls-files", "-z", "--", *(f"{d}/*.mind" for d in SIGNAL_DIRS)], cwd=repo, check=True,
+                           capture_output=True).stdout.decode().split("\0")
+    return [repo / n for n in names if n and pathlib.PurePath(n).parent != pathlib.PurePath("examples/mindc_mind")]
+
+
+def release_answer(mindc: str, compiler: str, text: bytes, limit: int = 300) -> str:
+    """`mindc build --release` of one program on `compiler`: image, refused, SIGNAL (E6011: the compiler did not end by itself) or TIMEOUT."""
+    env = dict(os.environ, MINDC_NATIVE_ELF=compiler, MINDC_STD_DIR=str(HERE.parents[1] / "std"), MIND_STDLIB_PATH=str(HERE.parents[1] / "std"), LC_ALL="C")
+    with tempfile.TemporaryDirectory(prefix="nosignal_") as d:
+        (pathlib.Path(d) / "main.mind").write_bytes(text)
+        try:
+            r = subprocess.run(core_limit_argv([mindc, "build", "main.mind", "--release", "--no-cache", "--out", "g"]), cwd=d, env=env, capture_output=True, timeout=limit)
+        except subprocess.TimeoutExpired:
+            return "TIMEOUT"
+        if r.returncode < 0 or r.returncode >= 128 or b"E6011" in r.stderr:
+            return "SIGNAL"
+        return "image" if r.returncode == 0 and (pathlib.Path(d) / "g").exists() else "refused"
+
+
+def no_signal(mindc: str, compiler: str, jobs: int = 8) -> int:
+    """0 = no program ends the compiler with a signal, 1 = one does (named), 2 = BLOCKED. A refusal is an answer. First a planted compiler that ends
+    itself with signal 11 has to be told: a count of refusals hides such an end."""
+    from concurrent.futures import ThreadPoolExecutor
+    with tempfile.TemporaryDirectory(prefix="nosignal_plant_") as d:
+        plant = pathlib.Path(d) / "dead.sh"
+        plant.write_bytes(b"#!/bin/sh\ncat > /dev/null\nkill -SEGV $$\n# \x48\xb8nblane02\n")
+        plant.chmod(0o755)
+        told = release_answer(mindc, str(plant), b"fn main() -> i64 { 7 }\n")
+    if told != "SIGNAL":
+        print(f"FAIL planted dead compiler was told as {told}, want SIGNAL")
+        return 1
+    programs = signal_programs(HERE.parents[1])
+    with ThreadPoolExecutor(jobs) as pool:
+        answers = list(pool.map(lambda p: release_answer(mindc, compiler, p.read_bytes()), programs))
+    count = {a: answers.count(a) for a in ("image", "refused", "SIGNAL", "TIMEOUT")}
+    for p, a in zip(programs, answers):
+        if a in ("SIGNAL", "TIMEOUT"):
+            print(f"  FAIL  {p.relative_to(HERE.parents[1])}: {a}")
+    red = count["SIGNAL"] + count["TIMEOUT"]
+    print(f"NO-SIGNAL programs={len(programs)} image={count['image']} refused={count['refused']} signal={count['SIGNAL']} timeout={count['TIMEOUT']}")
+    if red:
+        return 1
+    if count["image"] < SIGNAL_MIN_IMAGES:
+        print(f"BLOCKED: {count['image']} images, want {SIGNAL_MIN_IMAGES} or more")
+        return 2
+    return 0
