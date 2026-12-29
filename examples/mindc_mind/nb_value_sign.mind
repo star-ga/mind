@@ -60,19 +60,25 @@ pub fn vw_is_order(op: i64) -> i64 {
     0
 }
 
-// 1 when the machine form depends on a sign that the pass does not know: a `/` or `%`,
-// and an order or `>>` of a value with an unknown type.
+// 1 when the machine form depends on a sign that the pass does not know: an order or `>>` of
+// a value with an unknown type, and a `/` or `%` with a side of an unknown type or of u64,
+// which has no signed division (each side counts: vw_join puts a known type before an
+// unknown one). A literal takes the type of the other side.
 pub fn vw_sign_open(node: i64, op: i64) -> i64 {
     if op == op_div() {
-        return 1;
+        return vw_not_signed(ast_child0(node)) | vw_not_signed(ast_child1(node));
     }
     if op == op_mod() {
-        return 1;
+        return vw_not_signed(ast_child0(node)) | vw_not_signed(ast_child1(node));
     }
     if vw_sign_code(node, op) == vw_unknown() {
         return 1;
     }
     0
+}
+
+pub fn vw_not_signed(side: i64) -> i64 {
+    vw_is_open(side) | vw_holds_u64(side)
 }
 
 // What the conversion of an integer to f64 asks: 1 when the type of the value is not
