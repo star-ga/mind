@@ -1,5 +1,14 @@
 .intel_syntax noprefix
 .text
+# Assembled with --defsym STEPS=1 the code counts for the harness: [ST+600/608]
+# requests below / from 1024 bytes on, [ST+616/624] blocks that their scans looked at.
+.macro tick at
+.ifdef STEPS
+    cmp rsi, 1024
+    sbb r10, r10
+    inc qword ptr [r9 + r10*8 + \at + 8]
+.endif
+.endm
 # Bounded-profile (explicit layout) allocator runtime, emitted ONCE at code
 # offset 0 of every explicit-layout image. Placeholders (patched per image):
 #   0x1111111111111101 A    arena base
@@ -447,6 +456,7 @@ map_to:                         # extend the overflow mapping from rdi (= mapped
     ret
 
 do_alloc:                       # rsi = r (rounded) -> rax = zeroed block; keeps rsi
+    tick 600
     mov rcx, rsi
     call index
     jbe da_find                 # below 1024: the first non-empty list fits, no scan
@@ -457,9 +467,7 @@ do_alloc:                       # rsi = r (rounded) -> rax = zeroed block; keeps
 da_scan:
     test rax, rax
     jz da_miss
-.ifdef STEPS
-    inc qword ptr [r9 + 600]    # the harness counts the blocks a scan looks at
-.endif
+    tick 616
     mov rdx, [rax - 8]
     and rdx, -8
     cmp rdx, rsi

@@ -35,7 +35,12 @@
 // literal |c| of 64 bytes or more. Each key touches its own cache line there. A value that
 // is only calculated from the key, and a table with a smaller step, stay as written, so code
 // that hides a key by its form keeps that. It never fires in a function of the standard
-// library (by position: such text stands in front of user_lo) or with an attribute.
+// library (by position: such text stands in front of user_lo) or with an attribute, and not
+// in a loop of the program that holds a node with such a position: a step in front of this
+// one writes the bodies of small functions in place, those of the library too.
+//
+// FRAME. The table stands in the frame of the function. A function that can reach itself keeps
+// its loops as written, because each open call of it would hold a table.
 //
 // Everything else is left as written. nb_loop_fill_reread.mind reads the new body
 // again (its points: nb_loop_fill_check.mind).
@@ -47,6 +52,9 @@ import nb_loop_fill_find;
 import nb_loop_fill_node;
 import nb_loop_fill_reread;
 import nb_loop_fill_tree;
+import nb_loop_name;
+import nb_loop_rows;
+import nb_loop_scan;
 import nb_opt_inline_rw;
 import nb_opt_level;
 import nb_opt_licm_facts;
@@ -54,9 +62,9 @@ import nb_opt_licm_facts;
 
 // The function record fx: 0 text block, 1 buffer, 2 fn node, 3 fn facts, 4 the literal node
 // with the bytes of the table, 5 loops that fired, 6 a list of pairs (loop, reason) that a
-// check driver reads, or 0.
-pub fn nbfl_new(buf: i64, fnn: i64, body: i64, say: i64) -> i64 {
-    let fx: i64 = __mind_alloc(56);
+// check driver reads, or 0, 7 the first byte of the program behind the library.
+pub fn nbfl_new(buf: i64, fnn: i64, body: i64, user_lo: i64, say: i64) -> i64 {
+    let fx: i64 = __mind_alloc(64);
     __mind_store_i64(fx, nbfn_text());
     __mind_store_i64(fx + 8, buf);
     __mind_store_i64(fx + 16, fnn);
@@ -64,10 +72,14 @@ pub fn nbfl_new(buf: i64, fnn: i64, body: i64, say: i64) -> i64 {
     __mind_store_i64(fx + 32, nbfn_int(0));
     __mind_store_i64(fx + 40, 0);
     __mind_store_i64(fx + 48, say);
+    __mind_store_i64(fx + 56, user_lo);
     fx
 }
 
 pub fn nbfl_note(fx: i64, w: i64, why: i64) -> i64 {
+    if nbfc_test_mode() == 2 {
+        let _s: i64 = nbfc_say(why);
+    }
     let say: i64 = __mind_load_i64(fx + 48);
     if say == 0 {
         return 0;
@@ -91,6 +103,11 @@ pub fn nbfl_try(fx: i64, w: i64) -> i64 {
     let why: i64 = nbff_find(r, __mind_load_i64(fx + 8), __mind_load_i64(fx + 16), __mind_load_i64(fx + 24), w);
     if why != 0 {
         let _n: i64 = nbfl_note(fx, w, why);
+        return 0;
+    }
+    // Asked behind the form and the weight, so that 12 counts what a program loses by it.
+    if nbfn_in_front(w, __mind_load_i64(fx + 56)) == 1 {
+        let _s: i64 = nbfl_note(fx, w, 12 - nbfp_same_word(nbfg_least(r), 0));
         return 0;
     }
     let front: i64 = nbfl_front(fx, r);
@@ -264,7 +281,7 @@ pub fn nbfl_body_say(buf: i64, fnn: i64, body: i64, user_lo: i64, say: i64) -> i
     if nbfl_marked(buf, user_lo, ast_span_lo(fnn)) == 1 {
         return body;
     }
-    let fx: i64 = nbfl_new(buf, fnn, body, say);
+    let fx: i64 = nbfl_new(buf, fnn, body, user_lo, say);
     // A name whose address is taken can change through memory.
     if nbfl_any_fact(__mind_load_i64(fx + 24), 8) == 1 {
         return body;
@@ -277,7 +294,7 @@ pub fn nbfl_body_say(buf: i64, fnn: i64, body: i64, user_lo: i64, say: i64) -> i
     let l: i64 = nbfn_list(ast_aux(nb) + 1);
     let _t: i64 = nbfn_add(l, nbfn_let(fx, 0, nbfl_table(fx)));
     let _c: i64 = nbfl_copy(l, ast_child0(nb), ast_aux(nb), 0);
-    nbfz_verdict(buf, body, nbl_with(nbl_with(nb, 3, l + 16), 6, nbfn_len(l)))
+    nbfz_verdict(buf, body, nbl_with(nbl_with(nb, 3, l + 16), 6, nbfn_len(l)), __mind_load_i64(fx + 40))
 }
 
 pub fn nbfl_copy(l: i64, sa: i64, n: i64, i: i64) -> i64 {
@@ -306,6 +323,15 @@ pub fn nbfl_any_fact(acc: i64, bits: i64) -> i64 {
 }
 
 // ---- the call in the lowering (nb_lower_fn_routed_ctx) ----
+// 1 iff function fnn can be on the stack two times, or is none of the program.
+pub fn nbfl_reaches_itself(buf: i64, fnn: i64, ordered: i64, n_fns: i64) -> i64 {
+    let t: i64 = nlt_new(buf, fnn, nlt_functions(buf, ordered, n_fns), 0);
+    if nlt_t_put(t, 1, nlt_own_fn(t, ast_child0(fnn))) == 0 {
+        return 1;
+    }
+    nls_reaches_itself(t)
+}
+
 // The fn node with the rule in its body, or the node itself. The rule comes behind the leaf
 // inliner and in front of the hoist: the lowering runs both over the new body, where the
 // inliner finds no leaf call any more. A body that the inliner refused is refused there too.
@@ -319,6 +345,9 @@ pub fn nbfl_fn_node(buf: i64, node: i64, flags: i64, ordered: i64, n_fns: i64) -
     let body: i64 = nbi_inlined(buf, node, ordered, n_fns);
     let nb: i64 = nbfl_fn_body(buf, node, body, flags);
     if nb == body {
+        return node;
+    }
+    if nbfl_reaches_itself(buf, node, ordered, n_fns) == 1 {
         return node;
     }
     nbl_with(node, 5, nb)

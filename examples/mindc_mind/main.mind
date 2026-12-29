@@ -25784,10 +25784,9 @@ pub fn nb_emit_alloc_core_u(code: String, user: i64) -> String {
 // Memory: the arena's first word is the bump cursor, an offset from A+8 (the
 // header address of the first block, so the first block's data is A+16 — the
 // layout cell). The arena's LAST 4096 bytes are the state page (zero at load):
-//   [ST + 8k]            free-list bin k (k < 64): free blocks whose size has
-//                        its highest set bit at k, doubly linked
+//   [ST + 40/48/56]      map of the non-empty free lists: bit i of the bit
+//                        string at ST for list i
 //   [ST + 512]           mapped end of the overflow region (0 = never used)
-//   [ST + 520]           bitmap of the non-empty bins
 //   [ST + 536/544/552]   alloc / free / realloc entry addresses
 //   [ST + 560/568]       primary / overflow high water: memory at or above it
 //                        was never handed out and still reads zero
@@ -25795,6 +25794,10 @@ pub fn nb_emit_alloc_core_u(code: String, user: i64) -> String {
 //                        insert raises it; a scan of the whole bin that finds
 //                        no fit lowers it to the largest size it saw), so a
 //                        request above it skips the bin without walking it
+//   [ST + 8i]            head of free list i, doubly linked, 320 <= i < 512:
+//                        i = 320 + size/8 below 1024 bytes (one size in each
+//                        list), else i = 438 + k, bin k: the sizes whose
+//                        highest set bit is k (k >= 10)
 // A block is a header word (size | 1 if free | 2 if the physically preceding
 // block is free) followed by `size` data bytes (a multiple of 8, at least 24).
 // A free block keeps its bin links in its first two data words and its size
@@ -25807,12 +25810,14 @@ pub fn nb_emit_alloc_core_u(code: String, user: i64) -> String {
 // becomes a free block and the cursor continues in the overflow region.
 //
 //   alloc(n)       n <= 0 -> 0 (runtime-support/mind_intrinsics.c). Else
-//                  r = max(round8(n), 24): first fit in bin bsr(r) (skipped
-//                  when r is above the bin's size bound), else the
-//                  head of the lowest non-empty higher bin (every block there
-//                  fits), so a large-enough free block is always found when
-//                  one exists; a remainder of >= 32 bytes is split off. With
-//                  no free block, bump the cursor.
+//                  r = max(round8(n), 24). Below 1024: the head of the first
+//                  non-empty list from the one of r on, found in the map, no
+//                  walk. From 1024 on: first fit in bin bsr(r) (skipped when r
+//                  is above the bin's size bound), else the head of the lowest
+//                  non-empty higher bin. Every block of a higher list fits, so
+//                  a large-enough free block is always found when one exists;
+//                  a remainder of >= 32 bytes is split off. With no free
+//                  block, bump the cursor.
 //   free(p)        p that is not a live block of this heap (null, unaligned,
 //                  a string literal, argv, the stack, already free) is
 //                  ignored. Else merge with free neighbours; a block that ends
@@ -40401,12 +40406,12 @@ pub fn nb_running_arena_scan(ph: i64, n: i64, i: i64) -> i64 {
 }
 // Reclaim in an explicit-layout image (the runtime blob's heap). Every block
 // whose header lies at or above t = ckpt - 8 (the cursor's header address at
-// the mark) is dead: free blocks there leave their bins. A free block below t
+// the mark) is dead: free blocks there leave their lists. A free block below t
 // that reaches or straddles t is dead space as well and joins the bump region;
 // the cursor moves to the lowest such start (t when there is none), so the
 // next bump block starts exactly where the mark's would have and no stale word
 // sits between blocks. A cursor already at or below t has nothing above it.
-// Live blocks below t are untouched; a block a bin handed out after the mark
+// Live blocks below t are untouched; a block a list handed out after the mark
 // merely stays allocated.
 pub fn nb_arena_reclaim_free_list(ckpt: i64) -> i64 {
     let ab: i64 = nb_running_arena_bytes();
@@ -40420,53 +40425,67 @@ pub fn nb_arena_reclaim_free_list(ckpt: i64) -> i64 {
     if top <= t {
         return 0;
     }
-    let _p: i64 = nb_rfl_purge(st, t, 0);
-    let nt: i64 = nb_rfl_settle(st, t);
+    let lo: i64 = nb_rfl_lo(st);
+    let _p: i64 = nb_rfl_purge(st, lo, t, lo);
+    let nt: i64 = nb_rfl_settle(st, lo, t, lo);
     let _c: i64 = __mind_store_i64(nb_arena_addr(), nt - a8);
     0
 }
 
-// Drop every binned free block whose header is at or above t (bins k..63).
-pub fn nb_rfl_purge(st: i64, t: i64, k: i64) -> i64 {
-    if k >= 64 {
+// The first free list of the RUNNING image: the lists are [lo, nb_rfl_end(lo)), the head
+// of list k stands at st + 8k. lo = 320: the lists of nb_rt_blob. lo = 0: the 64 bins of an
+// image that a compiler from before those lists emitted; its map st + 520 is a word that
+// nb_rt_blob never writes, and is not 0 as long as a free block exists.
+// deferred: lo = 0 goes when the pinned seed emits the lists; until then the first bounded
+// stage of a mint is this source over the allocator of that seed.
+pub fn nb_rfl_lo(st: i64) -> i64 {
+    if __mind_load_i64(st + 520) != 0 {
         return 0;
     }
-    let _w: i64 = nb_rfl_purge_list(st, t, __mind_load_i64(st + k * 8));
-    nb_rfl_purge(st, t, k + 1)
+    320
 }
-pub fn nb_rfl_purge_list(st: i64, t: i64, d: i64) -> i64 {
+pub fn nb_rfl_end(lo: i64) -> i64 {
+    if lo == 0 {
+        return 64;
+    }
+    512
+}
+
+// Drop every listed free block whose header is at or above t (lists k and up).
+pub fn nb_rfl_purge(st: i64, lo: i64, t: i64, k: i64) -> i64 {
+    if k >= nb_rfl_end(lo) {
+        return 0;
+    }
+    let _w: i64 = nb_rfl_purge_list(st, lo, t, k, __mind_load_i64(st + k * 8));
+    nb_rfl_purge(st, lo, t, k + 1)
+}
+pub fn nb_rfl_purge_list(st: i64, lo: i64, t: i64, k: i64, d: i64) -> i64 {
     if d == 0 {
         return 0;
     }
     let nx: i64 = __mind_load_i64(d);
     if d - 8 >= t {
-        let _u: i64 = nb_rfl_unlink(st, d);
-        return nb_rfl_purge_list(st, t, nx);
+        let _u: i64 = nb_rfl_unlink(st, lo, d, k);
+        return nb_rfl_purge_list(st, lo, t, k, nx);
     }
-    nb_rfl_purge_list(st, t, nx)
+    nb_rfl_purge_list(st, lo, t, k, nx)
 }
 
-// Lowest cursor (header address) the free blocks reaching `top` allow.
-pub fn nb_rfl_settle(st: i64, top: i64) -> i64 {
-    let d: i64 = nb_rfl_find(st, top, 0);
-    if d == 0 {
+// Lowest cursor (header address) the free blocks reaching `top` allow, from list k on; each
+// block that reaches it leaves its list, and the search starts again below that block.
+pub fn nb_rfl_settle(st: i64, lo: i64, top: i64, k: i64) -> i64 {
+    if k >= nb_rfl_end(lo) {
         return top;
     }
-    let _u: i64 = nb_rfl_unlink(st, d);
-    nb_rfl_settle(st, d - 8)
+    let d: i64 = nb_rfl_find_list(top, __mind_load_i64(st + k * 8));
+    if d == 0 {
+        return nb_rfl_settle(st, lo, top, k + 1);
+    }
+    let _u: i64 = nb_rfl_unlink(st, lo, d, k);
+    nb_rfl_settle(st, lo, d - 8, lo)
 }
 
-// A binned free block whose header h satisfies h < top <= h + 8 + size, or 0.
-pub fn nb_rfl_find(st: i64, top: i64, k: i64) -> i64 {
-    if k >= 64 {
-        return 0;
-    }
-    let d: i64 = nb_rfl_find_list(top, __mind_load_i64(st + k * 8));
-    if d != 0 {
-        return d;
-    }
-    nb_rfl_find(st, top, k + 1)
-}
+// A block of the list d whose header h satisfies h < top <= h + 8 + size, or 0.
 pub fn nb_rfl_find_list(top: i64, d: i64) -> i64 {
     if d == 0 {
         return 0;
@@ -40481,9 +40500,9 @@ pub fn nb_rfl_find_list(top: i64, d: i64) -> i64 {
     nb_rfl_find_list(top, __mind_load_i64(d))
 }
 
-// Unlink free block d from its bin (the runtime blob's `unlink`): fix the
-// neighbours' links, or the bin head and, when the bin empties, its bitmap bit.
-pub fn nb_rfl_unlink(st: i64, d: i64) -> i64 {
+// Unlink free block d from its list k (the runtime blob's `unlink`): fix the
+// neighbours' links, or the list head and, when the list empties, its map bit.
+pub fn nb_rfl_unlink(st: i64, lo: i64, d: i64, k: i64) -> i64 {
     let nx: i64 = __mind_load_i64(d);
     let pv: i64 = __mind_load_i64(d + 8);
     let _n: i64 = nb_rfl_set_prev(nx, pv);
@@ -40491,13 +40510,16 @@ pub fn nb_rfl_unlink(st: i64, d: i64) -> i64 {
         let _s: i64 = __mind_store_i64(pv, nx);
         return 0;
     }
-    let k: i64 = nb_rfl_bsr(__mind_load_i64(d - 8) & (0 - 8), 0);
     let _h: i64 = __mind_store_i64(st + k * 8, nx);
     if nx != 0 {
         return 0;
     }
-    let bm: i64 = __mind_load_i64(st + 520);
-    let _b: i64 = __mind_store_i64(st + 520, bm - (1 << k));
+    let map: i64 = if lo == 0 {
+        st + 520
+    } else {
+        st + (k / 64) * 8
+    };
+    let _b: i64 = __mind_store_i64(map, __mind_load_i64(map) - (1 << (k & 63)));
     0
 }
 pub fn nb_rfl_set_prev(nx: i64, pv: i64) -> i64 {
@@ -40506,13 +40528,6 @@ pub fn nb_rfl_set_prev(nx: i64, pv: i64) -> i64 {
     }
     let _s: i64 = __mind_store_i64(nx + 8, pv);
     0
-}
-// Index of the highest set bit of s >= 1.
-pub fn nb_rfl_bsr(s: i64, k: i64) -> i64 {
-    if s < 2 {
-        return k;
-    }
-    nb_rfl_bsr(s / 2, k + 1)
 }
 
 // Reset the native bump-arena cursor to reclaim everything allocated after the

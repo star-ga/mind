@@ -24,8 +24,11 @@
 //   7. the least value 0 of an index `(pos as i64) % n` has its own test: pos starts in
 //      0.0 to 2^52, its only write is `pos = pos + step`, step is in 0.0 to 2^21 and the loop
 //      does not change it, and there are at most 2^31 rounds.
-// A violation writes `opt.rowtest.illegal` to fd 2 and gives a body of one unsupported
-// statement, which both lowering ways refuse.
+// After a violation the function is lowered as written: no part of the rewrite is kept, so a
+// reading that is too strict costs time and no program. A compiler that a test builds with
+// nbrv_test_mode() = 1 writes `opt.rowtest.illegal` and the number of the point to fd 2 there
+// and gives a body of one unsupported statement, which both lowering ways refuse, so that a
+// test sees each violation.
 // PART RULE: intrinsics and other parts only.
 
 import nb_loop_test_loop;
@@ -97,7 +100,8 @@ pub fn nbrv_kept_all(a: i64, b: i64, i: i64) -> i64 {
 
 // ---- one loop with its test ----
 // cx, in words: 0 source, 1 the fn node, 2 its body before the rule, 3 the functions of the
-// program, 4 their count. w = the loop as it was, f = the test, behind it `now`.
+// program, 4 their count, 5 the point that a violation is against. w = the loop as it was,
+// f = the test, behind it `now`.
 pub fn nbrv_loop(cx: i64, w: i64, f: i64, now: i64) -> i64 {
     if nblc_f(w, 0) != 20 {
         return 0;
@@ -106,8 +110,9 @@ pub fn nbrv_loop(cx: i64, w: i64, f: i64, now: i64) -> i64 {
         return 0;
     }
     if nbrv_kept(w, now) == 0 {
-        return 0;
+        return nbrv_no(cx, 2);
     }
+    let _p: i64 = nbrv_no(cx, 3);
     let c: i64 = nblc_f(w, 3);
     let body: i64 = nblc_f(w, 4);
     if nblc_f(c, 0) != 3 {
@@ -181,7 +186,7 @@ pub fn nbrv_loop(cx: i64, w: i64, f: i64, now: i64) -> i64 {
     if nblc_f(nblc_f(c, 4), 0) > 2 {
         return 0;
     }
-    let ex: i64 = __mind_alloc(16 * 8);
+    let ex: i64 = __mind_alloc(17 * 8);
     __mind_store_i64(ex, nblc_f(cx, 0));
     __mind_store_i64(ex + 8, nblc_f(cx, 1));
     __mind_store_i64(ex + 16, nblc_f(cx, 2));
@@ -198,17 +203,27 @@ pub fn nbrv_loop(cx: i64, w: i64, f: i64, now: i64) -> i64 {
     __mind_store_i64(ex + 104, nbtb_new(1, 8, 0));
     __mind_store_i64(ex + 112, nblc_f(cx, 3));
     __mind_store_i64(ex + 120, nblc_f(cx, 4));
+    __mind_store_i64(ex + 128, 0);
     let _t: i64 = nbrv_split(ex, nblc_f(go, 3));
-    if nbrv_counts(ex) * nbrv_starts(ex, nblc_f(f, 3)) == 0 {
-        return 0;
+    if nbrv_counts(ex) == 0 {
+        return nbrv_no(cx, 4);
+    }
+    if nbrv_starts(ex, nblc_f(f, 3)) == 0 {
+        return nbrv_no(cx, 5 + nbrv_x(ex, 16));
     }
     if nbrv_leasts(ex, b, 0, n - 1) == 0 {
-        return 0;
+        return nbrv_no(cx, 7);
     }
-    if nbrv_parts(ex, 0) == 0 {
-        return 0;
+    if nbrv_parts(ex, 0) * nbrv_bodies(ex, body, nblc_f(new, 4), 0, 0, 0) == 0 {
+        return nbrv_no(cx, 5 + nbrv_x(ex, 16));
     }
-    nbrv_bodies(ex, body, nblc_f(new, 4), 0, 0, 0)
+    __mind_store_i64(cx + 40, 1);
+    1
+}
+// Keeps the number of the point, and answers 0.
+pub fn nbrv_no(cx: i64, point: i64) -> i64 {
+    __mind_store_i64(cx + 40, point);
+    0
 }
 // 1 iff the outer condition compares a tree of the test with a number.
 pub fn nbrv_starts(ex: i64, c: i64) -> i64 {
@@ -289,22 +304,50 @@ pub fn nbrv_tree(cx: i64, s: i64, t: i64) -> i64 {
     nbrv_twins(s, half, 4) * nbrv_tree(cx, nblc_f(s, 4), nblc_f(t, 4)) * nbrv_tree(cx, nblc_f(s, 5), nblc_f(t, 5))
 }
 
-// rw when it keeps the meaning of the function, else the refusal (see the header).
-pub fn nbrv_verdict(buf: i64, fnn: i64, body: i64, rw: i64, fns: i64, n: i64) -> i64 {
-    let cx: i64 = __mind_alloc(40);
+// ---- the answer ----
+// `opt.back.` and seven more letters on a line of fd 2 for each of n loops: a second reading gave
+// them back, so they are lowered as written. The three rules for loops say it with their
+// switch at 3, so a test can count what the shipped compiler does in silence.
+pub fn nbrv_back(rule: i64, n: i64) -> i64 {
+    if n <= 0 {
+        return 0;
+    }
+    let m: i64 = __mind_alloc(24);
+    __mind_store_i64(m, 7738135659066716271);
+    __mind_store_i64(m + 8, 46 + rule * 256);
+    __mind_store_i64(m + 16, 10);
+    let _w: i64 = __mind_write(2, m, 17, 0 - 1);
+    nbrv_back(rule, n - 1)
+}
+// Test-only switch: the shipped source gives 0. No source line reaches it. 1 shows a violation,
+// 3 counts the loops given back.
+pub fn nbrv_test_mode() -> i64 {
+    0
+}
+
+// rw when it keeps the meaning of the function, else the body as written (see the header).
+// `loops` = the loops with a test in rw.
+pub fn nbrv_verdict(buf: i64, fnn: i64, body: i64, rw: i64, fns: i64, n: i64, loops: i64) -> i64 {
+    let cx: i64 = __mind_alloc(48);
     __mind_store_i64(cx, buf);
     __mind_store_i64(cx + 8, fnn);
     __mind_store_i64(cx + 16, body);
     __mind_store_i64(cx + 24, fns);
     __mind_store_i64(cx + 32, n);
+    __mind_store_i64(cx + 40, 1);
     if nbrv_tree(cx, body, rw) == 1 {
         return rw;
     }
+    if nbrv_test_mode() != 1 {
+        let _b: i64 = nbrv_back(32777976881311602, loops * (nbrv_test_mode() / 3));
+        return body;
+    }
+    // "opt.rowtest.illegal N\n"
     let m: i64 = __mind_alloc(24);
     __mind_store_i64(m, 8392298966824546415);
     __mind_store_i64(m + 8, 7308335494322221925);
-    __mind_store_i64(m + 16, 174874983);
-    let _w: i64 = __mind_write(2, m, 20, 0 - 1);
+    __mind_store_i64(m + 16, 11201818681703 + nblc_f(cx, 5) * 4294967296);
+    let _w: i64 = __mind_write(2, m, 22, 0 - 1);
     let bad: i64 = nblc_zeroed();
     __mind_store_i64(bad, 26);
     __mind_store_i64(bad + 8, nblc_f(body, 1));

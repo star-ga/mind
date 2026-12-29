@@ -163,16 +163,16 @@ pub fn nbfz_stmt(tx: i64, s: i64, bytes: i64) -> i64 {
 }
 
 // rw when it keeps the meaning of the function, else what nbfc_answer gives for a violation.
-pub fn nbfz_verdict(buf: i64, body: i64, rw: i64) -> i64 {
+pub fn nbfz_verdict(buf: i64, body: i64, rw: i64, loops: i64) -> i64 {
     let tx: i64 = __mind_alloc(16);
     __mind_store_i64(tx, nbfn_text());
     __mind_store_i64(tx + 8, buf);
     let t: i64 = nbfc_stmt(rw, 0);
     if nbfc_sets(buf, t, 6) != 0 {
-        return nbfc_answer(body, rw, 0);
+        return nbfc_answer(body, rw, 0, loops);
     }
     if nbfc_is(nblc_f(t, 5), 4) == 0 {
-        return nbfc_answer(body, rw, 0);
+        return nbfc_answer(body, rw, 0, loops);
     }
-    nbfc_answer(body, rw, nbfz_block(tx, rw, 1, nbfb_slots(buf, nblc_f(t, 5)) * 8))
+    nbfc_answer(body, rw, nbfz_block(tx, rw, 1, nbfb_slots(buf, nblc_f(t, 5)) * 8), loops)
 }

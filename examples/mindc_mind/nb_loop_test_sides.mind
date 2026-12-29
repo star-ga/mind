@@ -7,6 +7,7 @@
 // record ex and the values.
 // PART RULE: intrinsics and other parts only.
 
+import nb_loop_test_names;
 import nb_loop_test_value;
 import nb_opt_licm_scan;
 import nb_table;

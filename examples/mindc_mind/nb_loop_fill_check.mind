@@ -29,6 +29,7 @@ import nb_loop_fill_node;
 import nb_loop_fill_proof;
 import nb_loop_fill_pure;
 import nb_loop_fill_ranges;
+import nb_loop_test_check;
 import nb_opt_licm_check;
 import nb_opt_licm_scan;
 import nb_walk;
@@ -215,17 +216,38 @@ pub fn nbfw_rest(st: i64, i: i64, a: i64, b: i64) -> i64 {
 }
 
 // ---- the answer ----
-// Test-only switch: the shipped source gives 0. No source line reaches it.
+// Test-only switch: the shipped source gives 0. No source line reaches it. 1 shows a violation,
+// 2 shows the decision about each innermost loop, 3 counts the loops given back (nbrv_back).
 pub fn nbfc_test_mode() -> i64 {
     0
 }
 
-// rw when the reading `ok` is 1, else the body as written (see the head).
-pub fn nbfc_answer(body: i64, rw: i64, ok: i64) -> i64 {
+// `opt.fill.` and `taken`, `std` or `no NN` on a line of fd 2. `std` (12): the loop has the form
+// and the weight, and only a node from the standard library in it keeps the rule out.
+// NN is a number of nb_loop_fill_find.mind, or 11: too much, or it does not pay.
+pub fn nbfc_say(why: i64) -> i64 {
+    let mut end: i64 = 9042383628955502 + (48 + why / 10) * 16777216 + (48 + why % 10) * 4294967296;
+    if why == 0 {
+        end = 9042857774768500;
+    }
+    if why == 12 {
+        end = 9042521609237619;
+    }
+    let m: i64 = __mind_alloc(24);
+    __mind_store_i64(m, 7812735341167931503);
+    __mind_store_i64(m + 8, 46 + end * 256);
+    __mind_store_i64(m + 16, 10);
+    __mind_write(2, m, 17, 0 - 1)
+}
+
+// rw when the reading `ok` is 1, else the body as written (see the head). `loops` = the loops
+// with a table in rw.
+pub fn nbfc_answer(body: i64, rw: i64, ok: i64, loops: i64) -> i64 {
     if ok == 1 {
         return rw;
     }
-    if nbfc_test_mode() == 0 {
+    if nbfc_test_mode() != 1 {
+        let _b: i64 = nbrv_back(9042522884827494, loops * (nbfc_test_mode() / 3));
         return body;
     }
     // "opt.fill.illegal\n"
