@@ -49,7 +49,8 @@ COMPILER_COMPONENTS: tuple[str, ...] = tuple("examples/mindc_mind/" + name for n
     "nb_names.mind", "nb_type_tag.mind", "nb_value_type.mind", "nb_div.mind", "nbt_extern_decl.mind", "nb_entry_stub.mind", "nb_paren.mind", "nb_table.mind", "nb_struct_reg.mind", "nb_name_tables.mind", "nb_route.mind", "nb_struct_order.mind",
     "nb_twin_binds.mind", "nb_region_tables.mind", "nb_seen_tags.mind", "nb_code_window.mind", "nb_width_env.mind", "nb_value_width.mind", "nb_value_sign.mind", "nb_value_elem.mind", "nb_twin_refuse.mind", "nb_const_names.mind", "nb_parse_form.mind",
     "nb_std_trim_scan.mind", "nb_std_trim.mind", "nb_line_end.mind", "nb_number.mind", "nb_name_reach.mind", "nb_note_words.mind", "nb_note_class.mind",
-    "nb_opt_regs.mind", "nb_opt_lsra_scan.mind", "nb_opt_lsra_check.mind", "nb_opt_lsra.mind", "nb_opt_inline.mind", "nb_opt_inline_check.mind", "nb_opt_inline_sub.mind", "nb_opt_inline_rw.mind", "nb_opt_note.mind"))
+    "nb_opt_home.mind", "nb_opt_regs.mind", "nb_opt_lsra_scan.mind", "nb_opt_lsra_check.mind", "nb_opt_lsra.mind", "nb_opt_inline.mind", "nb_opt_inline_check.mind", "nb_opt_inline_sub.mind", "nb_opt_inline_rw.mind", "nb_opt_note.mind",
+    "nb_opt_home_code.mind", "nb_opt_home_code2.mind", "nb_opt_home_ops.mind", "nb_opt_home_ops2.mind", "nb_opt_home_facts.mind", "nb_opt_home_share.mind", "nb_opt_home_plan.mind", "nb_opt_home_check.mind", "nb_opt_home_walk.mind", "nb_opt_home_image.mind", "nb_opt_home_image2.mind"))
 FROZEN_SEED = "examples/mindc_mind/testdata/selfhost_loop/stage1.elf"
 LAYOUT_MAGIC = int.from_bytes(b"MINDLAY\x01", "little")
 # Input magics of the stage driver (nb_lane_keys.mind): the 8 bytes before the v1 or v2 header. The host

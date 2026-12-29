@@ -14,7 +14,8 @@
 // nbr_tag_record() (the linear-scan record pass), nbr_tag_plan() (a
 // linear-scan plan: +88 per-value code table, +96 used-register mask) or
 // nbr_tag_refused() (its self-check failed).
-// Register code c: 0 rbx, 1 r12, 2 r13, 3 r14, 4 r15 -- the fixed order.
+// Register code c: 0 rbx, 1 r12, 2 r13, 3 r14, 4 r15 -- the fixed order. The homes of the
+// HOME lowering (nb_opt_home.mind) go on: 5 rsi, 6 rdi, 7 r8, 8 r9, 9..22 xmm2..xmm15.
 
 import std.string;
 
@@ -31,22 +32,32 @@ pub fn nbr_nregs() -> i64 {
     5
 }
 
-// ModRM rm bits of code c, and its REX (48 = W for rbx, 49 = W+B for r12..r15).
+// ModRM rm bits of code c, and its REX (48 = W for rbx, rsi, rdi, 49 = W+B for r8..r15).
 pub fn nbr_rm(c: i64) -> i64 {
+    nbr_hw(c) & 7
+}
+pub fn nbr_rex(c: i64) -> i64 {
+    72 + nbr_hw(c) / 8
+}
+// The machine number of code c in its register file.
+pub fn nbr_hw(c: i64) -> i64 {
+    if c >= 9 {
+        return c - 7;
+    }
+    if c >= 5 {
+        return c + 1;
+    }
     if c == 0 {
         return 3;
     }
-    3 + c
-}
-pub fn nbr_rex(c: i64) -> i64 {
-    if c == 0 {
-        return 72;
-    }
-    73
+    11 + c
 }
 // REX op ModRM(11, rax, c): 89 = mov c,rax ; 8B = mov rax,c ; 03 add, 2B sub,
 // 23 and, 0B or, 33 xor, 3B cmp ; a two-byte 0F xx op is passed as 3840 + xx.
 pub fn nbr_rax_reg(code: String, c: i64, op: i64) -> String {
+    if c >= 9 {
+        return nbr_rax_xmm(code, c, op);
+    }
     let c1: String = string_push_byte(code, nbr_rex(c));
     let c2: String = if op >= 3840 {
         string_push_byte(string_push_byte(c1, 15), op - 3840)
@@ -54,6 +65,19 @@ pub fn nbr_rax_reg(code: String, c: i64, op: i64) -> String {
         string_push_byte(c1, op)
     };
     string_push_byte(c2, 192 + nbr_rm(c))
+}
+// The bits of an f64 home: 89 = movq xmm,rax (66 REX.W 0F 6E /r) ; 8B = movq rax,xmm
+// (7E /r). No integer operation takes one: any other op is ud2, which no check admits.
+pub fn nbr_rax_xmm(code: String, c: i64, op: i64) -> String {
+    let x: i64 = nbr_hw(c);
+    if op != 137 {
+        if op != 139 {
+            return string_push_byte(string_push_byte(code, 15), 11);
+        }
+    }
+    let c1: String = string_push_byte(string_push_byte(code, 102), 72 + (x / 8) * 4);
+    let c2: String = string_push_byte(string_push_byte(c1, 15), 110 + ((op - 137) / 2) * 16);
+    string_push_byte(c2, 192 + (x & 7) * 8)
 }
 // cmp rax, c ; setcc al ; movzx eax, al (the 0/1 of a comparison).
 pub fn nbr_cmp_reg(code: String, c: i64, setcc: i64) -> String {
@@ -75,7 +99,7 @@ pub fn nbr_pop_reg(code: String, c: i64) -> String {
     nbr_short(code, c, 88)
 }
 pub fn nbr_short(code: String, c: i64, base: i64) -> String {
-    let c1: String = if c == 0 {
+    let c1: String = if nbr_hw(c) < 8 {
         code
     } else {
         string_push_byte(code, 65)
@@ -180,15 +204,9 @@ pub fn nbr_align_undo(code: String, plan: i64) -> String {
     string_push_byte(c3, 8)
 }
 // mov argreg(gp), home(c). GP fields match the emitter: rdi rsi rdx rcx r8 r9.
-// REX.B is set for r12..r15 (c != 0). Bytes are the Intel SDM reg-reg mov.
+// REX.B is set for r8..r15. Bytes are the Intel SDM reg-reg mov.
 pub fn nbr_mov_arg(code: String, gp: i64, c: i64) -> String {
-    let rex: i64 = 72 + nbr_arg_ext(gp) * 4;
-    let rex2: i64 = if c == 0 {
-        rex
-    } else {
-        rex + 1
-    };
-    let c1: String = string_push_byte(code, rex2);
+    let c1: String = string_push_byte(code, nbr_rex(c) + nbr_arg_ext(gp) * 4);
     let c2: String = string_push_byte(c1, 139);
     string_push_byte(c2, 192 + nbr_arg_field(gp) * 8 + nbr_rm(c))
 }

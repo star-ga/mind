@@ -1,0 +1,23 @@
+// A value made between a name and its assignment, with a way out in between: on that way
+// the name keeps its old content.
+fn walk(start: i64) -> i64 {
+    let mut n: i64 = start;
+    let mut hops: i64 = 0;
+    let mut seen: i64 = 0;
+    while n < 0 && hops < 9 {
+        let next: i64 = n / 2;
+        hops = hops + 1;
+        if hops == 3 {
+            seen = seen + n;
+            continue;
+        }
+        if hops == 8 {
+            break;
+        }
+        n = next;
+    }
+    n * 7 + hops * 100 + seen
+}
+fn main() -> i64 {
+    (walk(0 - 640) + 2000) % 251
+}

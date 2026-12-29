@@ -1,0 +1,312 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Register homes of the HOME lowering, part 6: the facts of a record run. The code and the
+// log are read side by side. An instruction outside of every operation that touches a frame
+// slot binds that value to its slot; an instruction that touches a home register, in or out
+// of an operation, is an event of that register: no value may keep it over that place.
+// Then two values that are one value share one place: a copy whose source does not change
+// while the copy lives, and a value whose only use is the copy into its name.
+// PART RULE: intrinsics and other parts only.
+
+import nb_opt_home;
+import nb_opt_home_code;
+import nb_opt_home_code2;
+
+// ---- the log ----
+pub fn nbh_at(hp: i64, i: i64) -> i64 {
+    __mind_load_i64(hp + 24) + i * 24
+}
+pub fn nbh_pos(hp: i64, i: i64) -> i64 {
+    __mind_load_i64(nbh_at(hp, i))
+}
+pub fn nbh_val(hp: i64, i: i64) -> i64 {
+    __mind_load_i64(nbh_at(hp, i) + 8)
+}
+pub fn nbh_kind(hp: i64, i: i64) -> i64 {
+    __mind_load_i64(nbh_at(hp, i) + 16)
+}
+// The value of frame slot displacement d.
+pub fn nbh_id_of(d: i64) -> i64 {
+    (0 - d) / 8 - 1
+}
+// 1 when entry i reads (2) or writes (1, 3) its value.
+pub fn nbh_is_event(k: i64) -> i64 {
+    if k >= 1 {
+        if k <= 3 {
+            return 1;
+        }
+    }
+    0
+}
+
+pub fn nbh_event(hp: i64, pos: i64, mask: i64) -> i64 {
+    if mask == 0 {
+        return 0;
+    }
+    let n: i64 = __mind_load_i64(hp + 192);
+    let e: i64 = __mind_load_i64(hp + 184) + n * 16;
+    __mind_store_i64(e, pos);
+    __mind_store_i64(e + 8, mask);
+    __mind_store_i64(hp + 192, n + 1);
+    0
+}
+pub fn nbh_bind(hp: i64, id: i64) -> i64 {
+    if id < 0 {
+        return nbh_why(hp, 3);
+    }
+    if id >= __mind_load_i64(hp + 16) {
+        return nbh_why(hp, 3);
+    }
+    __mind_store_i64(__mind_load_i64(hp + 160) + id * 8, 1);
+    0
+}
+
+// Read code and log to the end, or until a reason stands in the cell.
+pub fn nbh_read(hp: i64) -> i64 {
+    let code: i64 = __mind_load_i64(hp + 144);
+    let n: i64 = __mind_load_i64(hp + 152);
+    let nl: i64 = __mind_load_i64(hp + 32);
+    let ns: i64 = __mind_load_i64(hp + 16);
+    __mind_store_i64(hp + 160, nbh_fill(__mind_alloc(ns * 8 + 8), ns, 0));
+    // One event for each instruction at most, and no instruction is empty.
+    __mind_store_i64(hp + 184, __mind_alloc(n * 16 + 16));
+    __mind_store_i64(hp + 192, 0);
+    __mind_store_i64(hp + 216, __mind_alloc(n * 8 + 16));
+    __mind_store_i64(hp + 224, 0);
+    // Two loops that start at one place have one name for two jumps back.
+    let mut l: i64 = 0;
+    while l < __mind_load_i64(hp + 80) {
+        let q: i64 = __mind_load_i64(hp + 72) + l * 24;
+        let up: i64 = __mind_load_i64(q + 16);
+        if up >= 0 {
+            if __mind_load_i64(__mind_load_i64(hp + 72) + up * 24) == __mind_load_i64(q) {
+                let _w: i64 = nbh_why(hp, 5);
+            }
+        }
+        l = l + 1;
+    }
+    let ic: i64 = nbhd_cell();
+    let mut p: i64 = 0;
+    let mut i: i64 = 0;
+    while p < n {
+        let j: i64 = nbh_read_log(hp, p, i, nl, ic, code, n);
+        if j < 0 {
+            // Entry i opened an operation: go on behind it.
+            i = 0 - j;
+            p = nbh_pos(hp, i - 1);
+        } else {
+            i = j;
+            p = p + nbh_read_raw(hp, code, n, p, ic);
+        }
+        if __mind_load_i64(hp + 64) != 0 {
+            p = n;
+        }
+    }
+    if i < nl {
+        if __mind_load_i64(hp + 64) == 0 {
+            let _w: i64 = nbh_why(hp, 2);
+        }
+    }
+    0
+}
+// The entries at position p from i on. An operation that is not empty: minus the index
+// behind its end. Else the next index, and the instruction at p is outside.
+pub fn nbh_read_log(hp: i64, p: i64, i: i64, nl: i64, ic: i64, code: i64, n: i64) -> i64 {
+    if i >= nl {
+        return i;
+    }
+    if nbh_pos(hp, i) != p {
+        if nbh_pos(hp, i) < p {
+            let _w: i64 = nbh_why(hp, 2);
+        }
+        return i;
+    }
+    let k: i64 = nbh_kind(hp, i);
+    if k == nbh_k_pin() {
+        let _b: i64 = nbh_bind(hp, nbh_val(hp, i));
+        return nbh_read_log(hp, p, i + 1, nl, ic, code, n);
+    }
+    if k != nbh_k_begin() {
+        return nbh_read_log(hp, p, i + 1, nl, ic, code, n);
+    }
+    let j: i64 = nbh_op_end(hp, i + 1, nl);
+    if j >= nl {
+        let _w: i64 = nbh_why(hp, 2);
+        return i;
+    }
+    let _o: i64 = nbh_read_op(hp, i, j, ic, code, n);
+    0 - (j + 1)
+}
+// The index of the end entry of the operation, from entry i on.
+pub fn nbh_op_end(hp: i64, i: i64, nl: i64) -> i64 {
+    let mut j: i64 = i;
+    let mut go: i64 = 1;
+    while go == 1 {
+        if j >= nl {
+            go = 0;
+        } else {
+            if nbh_kind(hp, j) == nbh_k_end() {
+                go = 0;
+            } else {
+                j = j + 1;
+            }
+        }
+    }
+    j
+}
+// Operation [i, j]: its instructions touch only slots that it names. An operand of the
+// wrong class and a slot of its own stay in the frame.
+pub fn nbh_read_op(hp: i64, i: i64, j: i64, ic: i64, code: i64, n: i64) -> i64 {
+    let b: i64 = nbh_pos(hp, i);
+    let e: i64 = nbh_pos(hp, j);
+    let mut p: i64 = b;
+    while p < e {
+        let len: i64 = nbhd_at(code, n, p, ic);
+        if len == 0 {
+            let _w: i64 = nbh_why(hp, 3);
+            p = e;
+        }
+        let _k: i64 = nbh_event(hp, b, __mind_load_i64(ic + 8));
+        let d: i64 = __mind_load_i64(ic + 16);
+        if d != 0 {
+            if nbh_named(hp, i + 1, j, nbh_id_of(d)) == 0 {
+                let _w: i64 = nbh_why(hp, 3);
+            }
+        }
+        p = p + len;
+    }
+    let mut x: i64 = i + 1;
+    while x < j {
+        let k: i64 = nbh_kind(hp, x);
+        let id: i64 = nbh_val(hp, x);
+        if k == nbh_k_own() {
+            let _b: i64 = nbh_bind(hp, id);
+        }
+        if k == nbh_k_f64() {
+            if nbh_is_f64(hp, id) == 0 {
+                let _b: i64 = nbh_bind(hp, id);
+            }
+        }
+        if k == nbh_k_int() {
+            if nbh_is_f64(hp, id) == 1 {
+                let _b: i64 = nbh_bind(hp, id);
+            }
+        }
+        x = x + 1;
+    }
+    0
+}
+pub fn nbh_named(hp: i64, i: i64, j: i64, id: i64) -> i64 {
+    if i >= j {
+        return 0;
+    }
+    if nbh_val(hp, i) == id {
+        return 1;
+    }
+    nbh_named(hp, i + 1, j, id)
+}
+// The type tag of the record run: 1 = f64. An address of an f64 array is an integer.
+pub fn nbh_is_f64(hp: i64, id: i64) -> i64 {
+    let t: i64 = __mind_load_i64(hp + 136);
+    if id >= __mind_load_i64(t - 16) {
+        return 0;
+    }
+    if __mind_load_i64(t + id * 8) == 1 {
+        return 1;
+    }
+    0
+}
+// One instruction outside of every operation; returns its length.
+pub fn nbh_read_raw(hp: i64, code: i64, n: i64, p: i64, ic: i64) -> i64 {
+    let len: i64 = nbhd_at(code, n, p, ic);
+    if len == 0 {
+        let _w: i64 = nbh_why(hp, 3);
+        return 1;
+    }
+    // The check holds one set for each value at each jump: a bound on its memory.
+    let f: i64 = __mind_load_i64(ic + 32);
+    if f == nbhd_jcc() {
+        __mind_store_i64(hp + 208, __mind_load_i64(hp + 208) + __mind_load_i64(hp + 16));
+        let _j: i64 = nbh_jump(hp, p, __mind_load_i64(ic + 40));
+    }
+    if f == nbhd_jmp() {
+        let _j: i64 = nbh_jump(hp, p, __mind_load_i64(ic + 40));
+    }
+    if __mind_load_i64(hp + 208) > nbh_max_sets() {
+        let _w: i64 = nbh_why(hp, 1);
+    }
+    // The parameters are written to their slots before the first home is filled.
+    if p < __mind_load_i64(hp + 176) {
+        return len;
+    }
+    let _k: i64 = nbh_event(hp, p, __mind_load_i64(ic + 8));
+    let d: i64 = __mind_load_i64(ic + 16);
+    if d != 0 {
+        let _b: i64 = nbh_bind(hp, nbh_id_of(d));
+    }
+    len
+}
+
+// A jump has two bytes at least, so the table has room for each.
+pub fn nbh_jump(hp: i64, p: i64, t: i64) -> i64 {
+    let n: i64 = __mind_load_i64(hp + 224);
+    let e: i64 = __mind_load_i64(hp + 216) + n * 16;
+    __mind_store_i64(e, p);
+    __mind_store_i64(e + 8, t);
+    __mind_store_i64(hp + 224, n + 1);
+    0
+}
+// 1 when a jump that stands in [s, e) leaves [s, e]. A return leaves the function: no value
+// is read behind it.
+pub fn nbh_leaves(hp: i64, s: i64, e: i64) -> i64 {
+    let t: i64 = __mind_load_i64(hp + 216);
+    let n: i64 = __mind_load_i64(hp + 224);
+    let mut i: i64 = nbh_event_from(t, n, s);
+    while i < n {
+        let q: i64 = t + i * 16;
+        if __mind_load_i64(q) >= e {
+            return 0;
+        }
+        if __mind_load_i64(q + 8) < s {
+            return 1;
+        }
+        if __mind_load_i64(q + 8) > e {
+            return 1;
+        }
+        i = i + 1;
+    }
+    0
+}
+
+// The registers with an event at a position in [s, e): a mask.
+pub fn nbh_events_in(hp: i64, s: i64, e: i64) -> i64 {
+    let t: i64 = __mind_load_i64(hp + 184);
+    let n: i64 = __mind_load_i64(hp + 192);
+    let mut m: i64 = 0;
+    let mut i: i64 = nbh_event_from(t, n, s);
+    while i < n {
+        if __mind_load_i64(t + i * 16) >= e {
+            i = n;
+        } else {
+            m = m | __mind_load_i64(t + i * 16 + 8);
+            i = i + 1;
+        }
+    }
+    m
+}
+// The first event at or behind position s; the events stand in code order.
+pub fn nbh_event_from(t: i64, n: i64, s: i64) -> i64 {
+    let mut lo: i64 = 0;
+    let mut hi: i64 = n;
+    while lo < hi {
+        let mid: i64 = (lo + hi) / 2;
+        if __mind_load_i64(t + mid * 16) < s {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    lo
+}

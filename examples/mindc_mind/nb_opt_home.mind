@@ -1,0 +1,353 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Register homes of the HOME lowering (native_opt = full), part 3: the plan cell, the log
+// and the place of a value. The HOME lowering (main.mind) gives each name one frame slot
+// and each value of an expression a temporary; this pass gives the busy ones a register:
+// an f64 one of xmm2..xmm15, an integer one of rsi, rdi, r8, r9, rbx, r12..r15.
+//
+// TWO LOWERINGS, as for the homes of the other lowering (nb_opt_lsra.mind). The RECORD run
+// writes the bytes of today, every value in its slot, and logs each OPERATION that knows
+// its operands: where it begins, what it reads and writes, where it ends. nb_opt_home_facts
+// reads the finished code: an instruction outside of every operation that touches a slot
+// binds that value to its slot, and one that touches a home register is an event of that
+// register. nb_opt_home_plan gives out registers around those events, nb_opt_home_check
+// proves the plan on the control flow of the code, the FINAL run writes with the plan, and
+// nb_opt_home_image compares both images, instruction by instruction.
+//
+// THE CELL hangs at word +88 of the HOME context, which stands in the plan word of the let
+// cell (+96). 0 = no homes: every operation then writes the bytes of the slot form.
+//   +0 run (1 record, 2 final)   +8 parameters        +16 values
+//   +24 log, +32 its count, +40 its capacity: (position, value, kind)
+//   +48 final operations, +56 count: (begin, end)     +64 why no plan (0 = none)
+//   +72 loops, +80 count: (start, end, parent)        +88 innermost open loop, -1 none
+//   +96 loops met by the final run                    +104 root of each value
+//   +112 register of each root now, -1 its slot       +120 units, +128 count
+//   +136 type tags of the record run                  +144, +152 code of the record run
+//   +160 1 for a value bound to its slot              +168 kept registers in use, a mask
+//   +176 position behind the parameters               +184 register events, +192 count
+//   +200 begin of the open operation, -1 none       +208 jumps times values
+//   +216 jumps outside of the operations, +224 count: (position, target)
+// PART RULE: intrinsics and other parts only.
+
+import std.string;
+
+pub fn nbh_k_def() -> i64 {
+    1
+}
+pub fn nbh_k_use() -> i64 {
+    2
+}
+// A definition that copies the value read just before it in the same operation.
+pub fn nbh_k_copy() -> i64 {
+    3
+}
+// The value stays in its slot (a path can reach the join without writing it).
+pub fn nbh_k_pin() -> i64 {
+    4
+}
+// A slot that the operation uses for itself.
+pub fn nbh_k_own() -> i64 {
+    5
+}
+pub fn nbh_k_begin() -> i64 {
+    6
+}
+pub fn nbh_k_end() -> i64 {
+    7
+}
+pub fn nbh_k_open() -> i64 {
+    8
+}
+pub fn nbh_k_close() -> i64 {
+    9
+}
+// Behind the parameters, and before a return.
+pub fn nbh_k_enter() -> i64 {
+    10
+}
+pub fn nbh_k_leave() -> i64 {
+    11
+}
+// The operation needs the value in an f64 register, or in a general one: a value of the
+// other class stays in its slot, which both can read.
+pub fn nbh_k_f64() -> i64 {
+    12
+}
+pub fn nbh_k_int() -> i64 {
+    13
+}
+
+// Limits: a function past one of them keeps its slots.
+pub fn nbh_max_values() -> i64 {
+    2048
+}
+pub fn nbh_max_loops() -> i64 {
+    256
+}
+pub fn nbh_max_code() -> i64 {
+    262144
+}
+pub fn nbh_max_sets() -> i64 {
+    4194304
+}
+
+// Why a function has no plan: 1 a table is full, 2 the operations do not nest, 3 the code
+// holds an instruction that the reader refuses, 4 there is nothing to give out, 5 two loops
+// start at one place.
+pub fn nbh_why(hp: i64, w: i64) -> i64 {
+    if __mind_load_i64(hp + 64) == 0 {
+        __mind_store_i64(hp + 64, w)
+    }
+    0
+}
+
+// The cell of plan word `plan`, or 0. The HOME context is the only plan that starts with 0.
+pub fn nbh_of(plan: i64) -> i64 {
+    if plan == 0 {
+        return 0;
+    }
+    if __mind_load_i64(plan) != 0 {
+        return 0;
+    }
+    __mind_load_i64(plan + 88)
+}
+// 1 when the operation is written with the plan (the final run).
+pub fn nbh_final(plan: i64) -> i64 {
+    let hp: i64 = nbh_of(plan);
+    if hp == 0 {
+        return 0;
+    }
+    if __mind_load_i64(hp) == 2 {
+        return 1;
+    }
+    0
+}
+pub fn nbh_new(n_params: i64, cap: i64) -> i64 {
+    let hp: i64 = nbh_fill(__mind_alloc(232), 29, 0);
+    __mind_store_i64(hp, 1);
+    __mind_store_i64(hp + 8, n_params);
+    __mind_store_i64(hp + 24, __mind_alloc(cap * 24));
+    __mind_store_i64(hp + 40, cap);
+    __mind_store_i64(hp + 48, __mind_alloc(cap * 16));
+    __mind_store_i64(hp + 72, __mind_alloc(nbh_max_loops() * 24));
+    __mind_store_i64(hp + 88, 0 - 1);
+    __mind_store_i64(hp + 200, 0 - 1);
+    hp
+}
+pub fn nbh_fill(t: i64, n: i64, v: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < n {
+        __mind_store_i64(t + i * 8, v);
+        i = i + 1;
+    }
+    t
+}
+
+pub fn nbh_log(hp: i64, pos: i64, value: i64, kind: i64) -> i64 {
+    let n: i64 = __mind_load_i64(hp + 32);
+    if n >= __mind_load_i64(hp + 40) {
+        return nbh_why(hp, 1);
+    }
+    let e: i64 = __mind_load_i64(hp + 24) + n * 24;
+    __mind_store_i64(e, pos);
+    __mind_store_i64(e + 8, value);
+    __mind_store_i64(e + 16, kind);
+    __mind_store_i64(hp + 32, n + 1);
+    0
+}
+
+// ---- one operation: begin, its reads and writes, end ----
+pub fn nbh_begin(hp: i64, code: String) -> i64 {
+    if __mind_load_i64(hp + 200) >= 0 {
+        return nbh_why(hp, 2);
+    }
+    let pos: i64 = string_len(code);
+    __mind_store_i64(hp + 200, pos);
+    if __mind_load_i64(hp) == 1 {
+        return nbh_log(hp, pos, 0, nbh_k_begin());
+    }
+    0
+}
+// Close the open operation at the end of `code`, which is given back.
+pub fn nbh_end(plan: i64, code: String) -> String {
+    let hp: i64 = nbh_of(plan);
+    if hp == 0 {
+        return code;
+    }
+    let _c: i64 = nbh_close(hp, string_len(code));
+    code
+}
+pub fn nbh_close(hp: i64, pos: i64) -> i64 {
+    let b: i64 = __mind_load_i64(hp + 200);
+    if b < 0 {
+        return nbh_why(hp, 2);
+    }
+    __mind_store_i64(hp + 200, 0 - 1);
+    if __mind_load_i64(hp) == 1 {
+        return nbh_log(hp, pos, 0, nbh_k_end());
+    }
+    let n: i64 = __mind_load_i64(hp + 56);
+    if n >= __mind_load_i64(hp + 40) {
+        return nbh_why(hp, 1);
+    }
+    let e: i64 = __mind_load_i64(hp + 48) + n * 16;
+    __mind_store_i64(e, b);
+    __mind_store_i64(e + 8, pos);
+    __mind_store_i64(hp + 56, n + 1);
+    0
+}
+// What the open operation does with value `id`. A read stands at its begin, a write behind it.
+pub fn nbh_mark(hp: i64, id: i64, kind: i64) -> i64 {
+    if __mind_load_i64(hp) != 1 {
+        return 0;
+    }
+    let b: i64 = __mind_load_i64(hp + 200);
+    if kind == nbh_k_use() {
+        return nbh_log(hp, b, id, kind);
+    }
+    nbh_log(hp, b + 1, id, kind)
+}
+pub fn nbh_want(hp: i64, id: i64, kind: i64) -> i64 {
+    if __mind_load_i64(hp) != 1 {
+        return 0;
+    }
+    let n: i64 = __mind_load_i64(hp + 32);
+    if n == 0 {
+        return nbh_why(hp, 2);
+    }
+    nbh_log(hp, __mind_load_i64(__mind_load_i64(hp + 24) + (n - 1) * 24), id, kind)
+}
+pub fn nbh_markf(hp: i64, id: i64, kind: i64) -> i64 {
+    let _m: i64 = nbh_mark(hp, id, kind);
+    nbh_want(hp, id, nbh_k_f64())
+}
+// The operand of an integer operation of the seam, behind nbh_seam.
+pub fn nbh_int(plan: i64, id: i64) -> i64 {
+    let hp: i64 = nbh_of(plan);
+    if hp == 0 {
+        return 0;
+    }
+    nbh_want(hp, id, nbh_k_int())
+}
+// Bind value `id` to its slot, at the end of `code`.
+pub fn nbh_pin(plan: i64, code: String, id: i64) -> i64 {
+    let hp: i64 = nbh_of(plan);
+    if hp == 0 {
+        return 0;
+    }
+    if __mind_load_i64(hp) != 1 {
+        return 0;
+    }
+    nbh_log(hp, string_len(code), id, nbh_k_pin())
+}
+// The seam of the nb_val_* helpers (nbr_seam): one operation with one operand. `kind` is a
+// code of nb_opt_lsra_scan.mind: 1 def, 2 use, 3 pin (an operand that must be in memory).
+pub fn nbh_seam(hp: i64, id: i64, code: String, kind: i64) -> i64 {
+    if hp == 0 {
+        return 0 - 1;
+    }
+    if kind == 3 {
+        return 0 - 1;
+    }
+    let _b: i64 = nbh_begin(hp, code);
+    let _m: i64 = nbh_mark(hp, id, kind);
+    nbh_reg(hp, id)
+}
+
+// ---- where a value is ----
+// Its register now (a bit number of the masks), or -1: in a slot.
+pub fn nbh_reg(hp: i64, id: i64) -> i64 {
+    if hp == 0 {
+        return 0 - 1;
+    }
+    if __mind_load_i64(hp) != 2 {
+        return 0 - 1;
+    }
+    let r: i64 = nbh_root(hp, id);
+    if r < 0 {
+        return r;
+    }
+    if r >= __mind_load_i64(hp + 16) {
+        return 0 - 1;
+    }
+    __mind_load_i64(__mind_load_i64(hp + 112) + r * 8)
+}
+// The value whose place `id` shares. A root names itself.
+pub fn nbh_root(hp: i64, id: i64) -> i64 {
+    if id < 0 {
+        return id;
+    }
+    if id >= __mind_load_i64(hp + 16) {
+        return id;
+    }
+    let t: i64 = __mind_load_i64(hp + 104);
+    let mut r: i64 = id;
+    while __mind_load_i64(t + r * 8) != r {
+        r = __mind_load_i64(t + r * 8);
+    }
+    r
+}
+// The slot number of value `id` when nbh_reg says -1.
+pub fn nbh_slot(plan: i64, id: i64) -> i64 {
+    if nbh_final(plan) == 0 {
+        return id;
+    }
+    nbh_root(nbh_of(plan), id)
+}
+
+// ---- loops: the same order in both runs ----
+pub fn nbh_loop_in(hp: i64, pos: i64) -> i64 {
+    if __mind_load_i64(hp) == 1 {
+        let n: i64 = __mind_load_i64(hp + 80);
+        if n >= nbh_max_loops() {
+            return nbh_why(hp, 1);
+        }
+        let l: i64 = __mind_load_i64(hp + 72) + n * 24;
+        __mind_store_i64(l, pos);
+        __mind_store_i64(l + 8, 0 - 1);
+        __mind_store_i64(l + 16, __mind_load_i64(hp + 88));
+        __mind_store_i64(hp + 80, n + 1);
+        __mind_store_i64(hp + 88, n);
+        return nbh_log(hp, pos, n, nbh_k_open());
+    }
+    let k: i64 = __mind_load_i64(hp + 96);
+    __mind_store_i64(hp + 96, k + 1);
+    __mind_store_i64(hp + 88, k);
+    0
+}
+// Returns the loop that ends here. In a record run without room for it: -1.
+pub fn nbh_loop_out(hp: i64, pos: i64) -> i64 {
+    let k: i64 = __mind_load_i64(hp + 88);
+    if k < 0 {
+        let _w: i64 = nbh_why(hp, 2);
+        return 0 - 1;
+    }
+    let l: i64 = __mind_load_i64(hp + 72) + k * 24;
+    __mind_store_i64(hp + 88, __mind_load_i64(l + 16));
+    if __mind_load_i64(hp) == 1 {
+        __mind_store_i64(l + 8, pos);
+        let _g: i64 = nbh_log(hp, pos, k, nbh_k_close());
+    }
+    k
+}
+
+// ---- units: (root, start, end, register, loop, writes back) ----
+// loop -1 = the whole life of the value, -2 = from the parameters on, else that loop: the
+// register is loaded before it and, when the loop changes the value, stored behind it.
+pub fn nbh_unit(hp: i64, u: i64) -> i64 {
+    __mind_load_i64(hp + 120) + u * 48
+}
+pub fn nbh_set_reg(hp: i64, root: i64, c: i64) -> i64 {
+    __mind_store_i64(__mind_load_i64(hp + 112) + root * 8, c);
+    0
+}
+// The number of kept registers (codes 0..4) that the final run saves: one slot for each.
+pub fn nbh_saves(plan: i64) -> i64 {
+    if nbh_final(plan) == 0 {
+        return 0;
+    }
+    let m: i64 = __mind_load_i64(nbh_of(plan) + 168);
+    (m & 1) + ((m >> 1) & 1) + ((m >> 2) & 1) + ((m >> 3) & 1) + ((m >> 4) & 1)
+}
