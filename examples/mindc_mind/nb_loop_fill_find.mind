@@ -288,7 +288,8 @@ pub fn nbff_outs(lx: i64, marks: i64, outs: i64, i: i64) -> i64 {
     let q: i64 = nbfn_at(marks, i);
     if q * (q - 11) != 0 {
         if nbff_read_outside(lx, marks, i, 0) == 1 {
-            let dt: i64 = nbft_let(lx, nbfm_stmt(lx, i), i, 0);
+            let _q: i64 = nbfm_ask(lx);
+            let dt: i64 = nbft_let(lx, nbfm_stmt(lx, i), i);
             if (dt - 1) * (dt - 2) != 0 {
                 return 9;
             }
@@ -373,6 +374,10 @@ pub fn nbff_keys(r: i64, lx: i64, c: i64, why: i64) -> i64 {
 pub fn nbff_find(r: i64, buf: i64, fnn: i64, fnf: i64, w: i64) -> i64 {
     if nbff_range(r, buf, w) == 0 {
         return 1;
+    }
+    // The questions about a body compare each statement with each other one.
+    if ast_aux(ast_child1(w)) > 128 {
+        return 11;
     }
     let lx: i64 = nbfm_new(buf, w, fnn, fnf, nbff_w(r, 7));
     let _x: i64 = nbff_put(r, 11, lx);

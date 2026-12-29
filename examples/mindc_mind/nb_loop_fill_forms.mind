@@ -13,6 +13,8 @@
 // The context lx (nbfm_at reads word k):
 //   0 buffer  1 loop  2 statements  3 their count  4 name facts of the loop  5 counter
 //   6 key node  7 marks (list)  8 m  9 the key is seen by a load  10 fn node  11 fn facts
+//  12 the nodes that one question about a form or a type may still read: a chain of `let`s
+//     that each use the one before twice is read 2^n times
 // PART RULE: intrinsics and other parts only.
 
 import nb_ast;
@@ -52,7 +54,7 @@ pub fn nbfm_stores_cap() -> i64 {
 }
 
 pub fn nbfm_new(buf: i64, w: i64, fnn: i64, fnf: i64, ctr: i64) -> i64 {
-    let lx: i64 = __mind_alloc(96);
+    let lx: i64 = __mind_alloc(104);
     let body: i64 = ast_child1(w);
     __mind_store_i64(lx, buf);
     __mind_store_i64(lx + 8, w);
@@ -66,7 +68,23 @@ pub fn nbfm_new(buf: i64, w: i64, fnn: i64, fnf: i64, ctr: i64) -> i64 {
     __mind_store_i64(lx + 72, 0);
     __mind_store_i64(lx + 80, fnn);
     __mind_store_i64(lx + 88, fnf);
+    __mind_store_i64(lx + 96, 0);
     lx
+}
+
+pub fn nbfm_ask(lx: i64) -> i64 {
+    __mind_store_i64(lx + 96, 400);
+    0
+}
+
+// 1 while the question may read one more node.
+pub fn nbfm_more(lx: i64) -> i64 {
+    let left: i64 = nbfm_at(lx, 12);
+    __mind_store_i64(lx + 96, left - 1);
+    if left > 0 {
+        return 1;
+    }
+    0
 }
 
 pub fn nbfm_unknown(lx: i64) -> i64 {
@@ -254,6 +272,9 @@ pub fn nbfm_number(c: i64) -> i64 {
 }
 
 pub fn nbfm_step(lx: i64, e: i64, at: i64, v: i64) -> i64 {
+    if nbfm_more(lx) == 0 {
+        return nbfm_none();
+    }
     if v == 1 {
         if nbfm_is_key(lx, e) == 1 {
             return 1;

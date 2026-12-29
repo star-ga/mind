@@ -291,20 +291,17 @@ pub fn nbfq_all_wide(e: i64) -> i64 {
     if nbfq_leaf(k) == 1 {
         return 1;
     }
-    if nbfm_wide(e) == 0 {
-        return 0;
+    if k == ast_ident() {
+        return nbfm_wide(e);
     }
     if k == ast_binop() {
-        return nbfq_all_wide(ast_child0(e)) * nbfq_all_wide(ast_child1(e));
+        return nbfm_wide(e) * nbfq_all_wide(ast_child0(e)) * nbfq_all_wide(ast_child1(e));
     }
     if k == ast_call() {
-        return nbfq_all_wide(nbfn_arg(e, 0));
+        return nbfm_wide(e) * nbfq_all_wide(nbfn_arg(e, 0));
     }
     if nbfq_unary(k) == 1 {
-        return nbfq_all_wide(ast_child0(e));
-    }
-    if k == ast_ident() {
-        return 1;
+        return nbfm_wide(e) * nbfq_all_wide(ast_child0(e));
     }
     0
 }

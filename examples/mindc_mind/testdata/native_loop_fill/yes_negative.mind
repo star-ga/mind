@@ -1,4 +1,5 @@
-// FIRES. `% 64` of a position that starts below 0: a negative key takes the values from the text each time.
+// FIRES. `% 64` of a position that starts below 0, or that runs below 0 when each entry is filled: a negative key takes
+// the values from the text each time.
 fn sum(at: i64, n: i64) -> i64 {
     let mut s = 1469598103934665603;
     for i in 0..n { s = (s ^ (__mind_load_i8(at + i) & 255)) * 1099511628211; }
@@ -16,9 +17,16 @@ fn run(out: i64, n: i64, t: i64, from: i64, k: i64) {
         __mind_store_i8(out + i, v);
     }
 }
+fn back(out: i64, n: i64, t: i64) {
+    for i in 0..n {
+        let v = (__mind_load_i8(t + 6400 + (n / 2 - i) % 64 * 64) & 255) * 9 + 1;
+        __mind_store_i8(out + i, v);
+    }
+}
 fn main() -> i64 {
-    let t = table(12800); let out = __mind_alloc(900);
+    let t = table(12800); let out = __mind_alloc(1200);
     run(out, 300, t, 1, 3); run(out + 300, 300, t, 70, 5); run(out + 600, 300, t, 0 - 9223372036854775700, 7);
-    print(sum(out, 900), "\n");
+    back(out + 900, 300, t);
+    print(sum(out, 1200), "\n");
     return 0;
 }

@@ -83,6 +83,45 @@ pub fn nbfa_put(lx: i64, e: i64, at: i64, v: i64, with: i64) -> i64 {
     nbl_with(nbl_with(e, 3, l), 4, nbfa_put(lx, ast_child1(e), at, v, with))
 }
 
+// The size of e multiplied out: the names in its longest product and the count of products.
+// The second reading multiplies each address out and has room for so many only.
+pub fn nbfa_names(e: i64) -> i64 {
+    if ast_kind(e) == ast_ident() {
+        return 1;
+    }
+    if ast_kind(e) != ast_binop() {
+        return 0;
+    }
+    let l: i64 = nbfa_names(ast_child0(e));
+    let r: i64 = nbfa_names(ast_child1(e));
+    if ast_aux(e) == op_mul() {
+        return l + r;
+    }
+    nbfa_max(l, r)
+}
+
+pub fn nbfa_products(e: i64) -> i64 {
+    if ast_kind(e) != ast_binop() {
+        return 1;
+    }
+    let l: i64 = nbfa_products(ast_child0(e));
+    let r: i64 = nbfa_products(ast_child1(e));
+    if ast_aux(e) == op_mul() {
+        return nbfa_min(l * r, 1000);
+    }
+    nbfa_min(l + r, 1000)
+}
+
+pub fn nbfa_small(e: i64) -> i64 {
+    if nbfa_names(e) > 4 {
+        return 0;
+    }
+    if nbfa_products(e) > 9 {
+        return 0;
+    }
+    1
+}
+
 // ---- ranges: rows of five words [base, low offset, high offset, address, address one row on] ----
 pub fn nbfa_row(t: i64, i: i64) -> i64 {
     t + 8 + i * 40
@@ -197,13 +236,13 @@ pub fn nbfa_take(lx: i64, t: i64, a: i64, bytes: i64, at: i64, v: i64) -> i64 {
         let span: i64 = nbfm_step(lx, a, at, 1) * nbfm_mask(lx);
         let d: i64 = nbfa_offset(buf, e);
         let _l: i64 = nbfa_add(buf, t, e, d + nbfa_min(0, span), d + nbfa_max(0, span) + bytes, 0);
-        return nbfa_near(d);
+        return nbfa_near(d) * nbfa_small(e);
     }
     let c: i64 = nbfm_at(lx, 5);
     let e: i64 = nbfa_put(lx, a, at, 0, c);
     let d: i64 = nbfa_offset(buf, e);
     let _s: i64 = nbfa_add(buf, t, e, d, d + bytes, nbfa_put(lx, a, at, 0, nbfn_bin(op_add(), c, nbfn_int(1))));
-    nbfa_near(d)
+    nbfa_near(d) * nbfa_small(e)
 }
 
 pub fn nbfa_near(d: i64) -> i64 {
