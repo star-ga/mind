@@ -484,6 +484,14 @@ one result that the processor gives for a NaN, a value outside the range and -2^
 `nb_imm_div.mind` holds `/` and `%` by a literal: a shift or a mask for 2^k and -2^k, else
 the divisor in rcx. The divisors 0 and -1 keep the forms of `nb_div.mind`.
 
+## The read of a name
+
+`nb_name_read.mind` decides when a read of a name on the HOME path may hand out the slot of
+the name itself: when no expression between the read and the use assigns the name (`nb_use`
+and `nb_use_arg` in `main.mind` ask it). Every other read makes a copy, as in
+`x + { x = 2; x }`. A `let` takes the slot of its value as the home of the name when the value
+made that slot itself. `nb_use_base` keeps the copies of the indexes of a row that is read again.
+
 ## The lexer and the parser
 
 Their parts, with `nb_lex_scan.mind`, and the trim of the std text are in
