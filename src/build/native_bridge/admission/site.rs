@@ -46,10 +46,19 @@ pub(in super::super) fn lane_rejection_site(
     site
 }
 
+/// What to write for a change whose old value the program can still read.
+const WAY_BACK: &str = ": a push of std changes the record of its first argument on the MLIR back end \
+    and gives a new one back here, and the program can still read the old one. Write the result back \
+    into the same place (`a = vec_push(a, x)`) and give the value no second name, or build with \
+    `--backend mlir`";
+
 /// What to write for a call that can mean two functions. The refusal stands at the call, or at the
 /// own function where the back end has the name for itself (`fn vec_push` beside an `array`). In a
 /// text of std there is nothing to write.
 fn way_out(r: &LaneProfileRejection, text: Option<&str>) -> Option<String> {
+    if r.construct == super::second_names::CHANGED_ARGUMENT {
+        return Some(WAY_BACK.to_string());
+    }
     if r.construct != "lane.call.ambiguous" || r.seed_module.is_some() {
         return None;
     }

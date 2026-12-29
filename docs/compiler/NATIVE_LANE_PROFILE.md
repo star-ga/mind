@@ -82,6 +82,12 @@ type. A name that two records give to fields of two types fits each place, and t
 judges it. A field of a narrow integer, of f32 or of a fixed array keeps its refusal. A compiler
 without the mark keeps `lane.type.named` and `lane.source.struct` for each use.
 
+A push of std (`vec_push`, `args_push`, `map_insert`, `string_push_*`, `tui_*`) changes the record of its
+first argument on the MLIR route and gives a new record back in a native image. When the program can
+read the old value behind the push, the two would give two answers, so the call is refused with
+`lane.call.changed_argument`. The result goes back into the same place (`a = vec_push(a, x)`, also a
+field or an element), or nobody reads the old value any more: both are taken.
+
 A type declaration has no code. A `struct` and an `enum` that is not `pub` are
 admitted as declarations when each field or payload type is a type of this
 profile, and the name is new and is not `String`, `unit`, `i64`, `f64` or `bool`. A `trait`
