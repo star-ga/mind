@@ -38,6 +38,7 @@ import nb_imm;
 import nb_imm_div;
 import nb_name_read;
 import nb_value_gap;
+import nb_open_end;
 import nb_cond_jump;
 import nb_opt_cond;
 import nb_opt_turn;
@@ -16526,8 +16527,11 @@ pub fn flatten_branch(expr: i64, buf: i64, params_addr: i64, n_params: i64, node
 
 // Extract a block's single trailing expression. The minimal 4j branch is a block
 // whose only statement is the value expression (stmts_len == 1). Returns the
-// expr node, or -1 if the block has != 1 statement (a later 4j sub-step).
+// expr node, or -1 if the block has != 1 statement (a later 4j sub-step), or is no `else` at all.
 pub fn branch_single_expr(blk: i64) -> i64 {
+    if blk == 0 {
+        return 0 - 1;
+    }
     let stmts_addr: i64 = ast_child0(blk);
     let stmts_len: i64 = ast_aux(blk);
     if stmts_len != 1 {
@@ -41640,6 +41644,8 @@ pub fn nb_lower_parts_hb_route(tokens: Vec, src_addr: i64, hash_addr: i64, user_
     // right register file (xmm0 for a float-returning callee) and classified by its
     // callee's return dtype. Every fn in main.mind's float-free source registers INT.
     let frt: i64 = frt_build_from_tokens(tokens, src_addr);
+    // Each open end of a function gets its 0 in front of all readers of the tree (nb_open_end.mind).
+    let _oe: i64 = nboe_close(src_addr, ordered, n_fns, frt, frt + (frt_u64_word() + 4) * 8);
     let alias_status: i64 = alias_prepare_native_module(tokens, src_addr, frt);
     if alias_status < 0 {
         return 0;

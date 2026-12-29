@@ -381,4 +381,10 @@
      "fixture": "testdata/native_lsra/if_value_table_full.mind", "objdump_required": ["$0x1000,"]},
     {"id": "if_value_table_off", "family": "lsra", "direct_feed": True, "expect_exit": 105,
      "fixture": "testdata/native_lsra/if_value_table_off.mind", "objdump_forbidden": ["$0x1000,"]},
+    # open_ends: a function that comes to its end without a value gives 0 there (nb_open_end.mind). The MLIR route
+    # gives the same exit. Red before: two of the functions stop the compiler with a signal.
+    {"id": "open_ends_full", "family": "lsra", "direct_feed": True, "pending_seed": True, "expect_exit": 160,
+     "fixture": "testdata/native_lsra/open_ends_full.mind"},
+    {"id": "open_ends_off", "family": "lsra", "direct_feed": True, "expect_exit": 160,
+     "fixture": "testdata/native_lsra/open_ends_off.mind"},
 ]
