@@ -27,10 +27,11 @@ use super::admit_extern::admit_extern_fn;
 use super::admit_ir::check_ir;
 use super::records::Records;
 use super::signature::{extern_gate, signature};
+use super::std_open;
 use super::types::{
     Callees, Check, Functions, LaneProfileRejection, PRINT_HELPERS, intrinsic_arity,
 };
-use crate::ast::{self, CallConv, ExternFn, FnDefData, Node, Span};
+use crate::ast::{self, Node};
 use crate::ir::IRModule;
 use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet};
@@ -160,88 +161,6 @@ impl<'a> LaneSeed<'a> {
     }
 }
 
-/// One seed definition: its module, whether that module makes it public, the
-/// definition and its span in the module's own text.
-#[derive(Clone, Copy)]
-struct SeedFn<'s> {
-    module: usize,
-    public: bool,
-    def: &'s FnDefData,
-    span: Span,
-}
-
-/// Every seed definition by name.
-fn index(modules: &[ast::Module]) -> BTreeMap<&str, Vec<SeedFn<'_>>> {
-    let mut out: BTreeMap<&str, Vec<SeedFn<'_>>> = BTreeMap::new();
-    for (module, parsed) in modules.iter().enumerate() {
-        let mut exported = BTreeSet::new();
-        for item in &parsed.items {
-            if let Node::Export { names, .. } = item {
-                exported.extend(names.iter().map(String::as_str));
-            }
-        }
-        for item in &parsed.items {
-            if let Node::FnDef(def, span) = item {
-                let public = def.is_pub || exported.contains(def.name.as_str());
-                let (def, span) = (&**def, *span);
-                out.entry(def.name.as_str()).or_default().push(SeedFn {
-                    module,
-                    public,
-                    def,
-                    span,
-                });
-            }
-        }
-    }
-    out
-}
-
-/// One seed `extern "C"` declaration: its module, callconv and block offset.
-#[derive(Clone, Copy)]
-struct SeedExtern<'s> {
-    module: usize,
-    callconv: CallConv,
-    decl: &'s ExternFn,
-    at: usize,
-}
-
-/// Every seed `extern "C"` declaration by name, in blob order.
-fn extern_index(modules: &[ast::Module]) -> BTreeMap<&str, Vec<SeedExtern<'_>>> {
-    let mut out: BTreeMap<&str, Vec<SeedExtern<'_>>> = BTreeMap::new();
-    for (module, parsed) in modules.iter().enumerate() {
-        for item in &parsed.items {
-            // Route A binds base declarations only: a `bind` block is no seed declaration.
-            if let Node::ExternBlock {
-                callconv,
-                binding: ast::ExternBinding::Base,
-                fns,
-                span,
-            } = item
-            {
-                for decl in fns {
-                    out.entry(decl.name.as_str()).or_default().push(SeedExtern {
-                        module,
-                        callconv: *callconv,
-                        decl,
-                        at: span.start(),
-                    });
-                }
-            }
-        }
-    }
-    out
-}
-
-fn calls(nodes: &[Node], out: &mut BTreeSet<String>) {
-    for node in nodes {
-        crate::type_checker::nerve_walk::walk(node, &mut |n| {
-            if let Node::Call { callee, .. } = n {
-                out.insert(callee.clone());
-            }
-        });
-    }
-}
-
 /// The reached seed functions and their signatures (the seed tier), and the
 /// part of it a user body may call.
 struct Reached<'s> {
@@ -250,8 +169,14 @@ struct Reached<'s> {
     visible: Functions,
     /// The seed `extern "C"` declarations the reached bodies call.
     externs: Functions,
-    /// The records of the seed, once a call reaches it.
+    /// The records of std that the program sees: those of the functions it calls.
     records: Records,
+    /// What a seed body below an open function sees of the records of std (`Records::words`), and
+    /// what each other one sees: `String` alone.
+    words: Records,
+    text: Records,
+    /// The functions that a call reaches past no open function (`std_open`).
+    closed: BTreeSet<String>,
 }
 
 fn reach<'s>(source: &ast::Module, seed: &'s LaneSeed) -> Check<Reached<'s>> {
@@ -261,6 +186,9 @@ fn reach<'s>(source: &ast::Module, seed: &'s LaneSeed) -> Check<Reached<'s>> {
         visible: Functions::new(),
         externs: Functions::new(),
         records: Records::with_sums(seed.sums),
+        words: Records::words(BTreeSet::new(), seed.sums),
+        text: Records::words(BTreeSet::new(), seed.sums),
+        closed: BTreeSet::new(),
     };
     let mut user = BTreeMap::new();
     for item in &source.items {
@@ -276,10 +204,8 @@ fn reach<'s>(source: &ast::Module, seed: &'s LaneSeed) -> Check<Reached<'s>> {
         return Ok(reached);
     }
     let index = index(seed.parsed()?);
-    if seed.records {
-        let declare = |module: &ast::Module| reached.records.declare(&module.items);
-        seed.parsed()?.iter().for_each(declare);
-    }
+    let std_records = names::std_records(seed)?;
+    reached.words = Records::words(std_records.clone(), seed.sums);
     // A user call binds only to a public function of an imported seed module;
     // any other call stays unresolved and refuses `lane.call.unknown` at its
     // own call site.
@@ -291,7 +217,7 @@ fn reach<'s>(source: &ast::Module, seed: &'s LaneSeed) -> Check<Reached<'s>> {
     };
     let mut queue = Vec::new();
     let mut called = BTreeSet::new();
-    for name in wanted.into_iter().filter(bound) {
+    for name in wanted.iter().filter(|name| bound(name)).cloned() {
         match user.get(name.as_str()) {
             // The user image and a bindable seed function both define the
             // name. The seed body is neither typed nor reached: its entry
@@ -303,12 +229,23 @@ fn reach<'s>(source: &ast::Module, seed: &'s LaneSeed) -> Check<Reached<'s>> {
                     reached.visible.insert(name, sig);
                 }
             }
-            None => queue.push(name),
+            None => {
+                // The list speaks of the shipped text.
+                let module = index[name.as_str()][0].module;
+                let shipped = !seed.others.contains(&module);
+                let closed = !(shipped && std_open::is_open(seed.modules[module], &name));
+                queue.push((name, closed));
+            }
         }
     }
-    while let Some(name) = queue.pop() {
-        if reached.functions.contains_key(&name) {
+    while let Some((name, closed)) = queue.pop() {
+        // A function that a closed call reaches too is walked again as one.
+        let known = reached.functions.contains_key(&name);
+        if known && (!closed || reached.closed.contains(&name)) {
             continue;
+        }
+        if closed {
+            reached.closed.insert(name.clone());
         }
         let defs = &index[name.as_str()];
         let found = defs[0];
@@ -320,16 +257,19 @@ fn reach<'s>(source: &ast::Module, seed: &'s LaneSeed) -> Check<Reached<'s>> {
             let duplicate = LaneProfileRejection::new("lane.call.ambiguous");
             return Err(refuse(duplicate, second));
         }
-        let sig = signature(found.def, &reached.records).map_err(|r| refuse(r, found))?;
+        let sig = signature(found.def, reached.seen_by(&name)).map_err(|r| refuse(r, found))?;
         // A seed body's call reaches the seed definition even when the user
         // image defines the same name; for a compiler without `nbowns01` the
         // body walk then refuses it as `lane.call.ambiguous`.
         let mut next = BTreeSet::new();
         calls(&found.def.body, &mut next);
         called.extend(next.iter().cloned());
-        queue.extend(next.into_iter().filter(|n| index.contains_key(n.as_str())));
-        if bindable(&found) {
-            reached.visible.insert(name.clone(), sig.clone());
+        let next = next.into_iter().filter(|n| index.contains_key(n.as_str()));
+        queue.extend(next.map(|name| (name, closed)));
+        if bindable(&found) && wanted.contains(&name) {
+            let seen = names::seen(found.def, &std_records, &mut reached.records);
+            let seen = seen.map_err(|r| refuse(r, found))?;
+            reached.visible.insert(name.clone(), seen);
         }
         reached.tier.insert(name.clone(), sig);
         reached.functions.insert(name, found);
@@ -352,6 +292,15 @@ fn reach<'s>(source: &ast::Module, seed: &'s LaneSeed) -> Check<Reached<'s>> {
 }
 
 impl Reached<'_> {
+    /// The records that the body of the seed function `name` sees.
+    fn seen_by(&self, name: &str) -> &Records {
+        if self.closed.contains(name) {
+            &self.text
+        } else {
+            &self.words
+        }
+    }
+
     /// The source leg for every reached seed body: its parameters only.
     // shortcut: seed module constants (json/toml `MAX_DEPTH`) are not bound, so
     // a reached body reading one refuses `lane.source.unbound`; bind them when
@@ -365,6 +314,10 @@ impl Reached<'_> {
                 .in_seed(seed.modules[f.module], name)
         };
         for (name, f) in &self.functions {
+            let callees = Callees {
+                records: self.seen_by(name),
+                ..callees
+            };
             let prove = seed.others.contains(&f.module);
             walk_function(f.def, &self.tier[name], &BTreeMap::new(), callees, prove)
                 .map_err(|r| refuse(r, f, name))?;
@@ -403,6 +356,12 @@ impl Reached<'_> {
             let lowering = ast::Module {
                 items,
                 spelling: parsed[index].spelling.clone(),
+            };
+            // The source walk judged each body: a call that a literal of a record writes is one of
+            // an open function.
+            let callees = Callees {
+                records: &self.words,
+                ..callees
             };
             let ir = crate::eval::lower_to_ir_guarded(&lowering, Default::default())
                 .map_err(|_| in_seed(LaneProfileRejection::new("lane.seed.lowering")))?;
@@ -491,6 +450,9 @@ pub fn profile_lane_admits_seeded(
     })
 }
 
+#[path = "seed_index.rs"]
+mod index;
+use index::{SeedFn, calls, extern_index, index};
 #[path = "seed_names.rs"]
 mod names;
 pub(crate) use names::imported_std_modules;

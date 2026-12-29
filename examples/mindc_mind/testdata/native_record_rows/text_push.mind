@@ -1,0 +1,71 @@
+import std.string;
+
+// A push changes the text that it gets, so each evaluation of a literal is a new text. Each line
+// is what the MLIR route prints.
+fn give() -> String {
+    return "ab";
+}
+
+fn grow(s: String) -> i64 {
+    let t: String = string_push_byte(s, 67);
+    return string_len(t);
+}
+
+// Hands the text on to a function that changes it.
+fn through(s: String) -> i64 {
+    return grow(s) + 100;
+}
+
+fn last(s: String) -> i64 {
+    return string_get_byte(s, string_len(s) - 1);
+}
+
+fn chosen(k: i64) -> String {
+    if k == 0 {
+        return "zero";
+    }
+    let m: String = if k > 1 { string_push_byte("ab", 99) } else { "bench" };
+    return m;
+}
+
+fn main() -> i64 {
+    for i in 0..3 {
+        let s: String = "a";
+        print(grow(s));
+        print(string_len(s));
+    }
+    let a: String = give();
+    print(grow(a));
+    let b: String = give();
+    print(string_len(a));
+    print(string_len(b));
+    print(string_len(give()));
+    // Two names of one text.
+    let c: String = "xy";
+    let d: String = c;
+    print(grow(c));
+    print(string_len(d));
+    print(grow("lit"));
+    print(through("lit"));
+    print(grow("lit"));
+    // A name gets another text; the old one stays.
+    let mut e: String = "P";
+    let f: String = e;
+    for i in 0..5 {
+        e = string_push_str(e, "ab");
+        e = string_push_byte(e, 65 + i);
+    }
+    print(string_len(e));
+    print(last(e));
+    print(string_len(f));
+    e = "new";
+    print(string_len(e));
+    print(string_len(f));
+    print(string_len(string_push_i64("P6 ", 0 - 640)));
+    print(last(chosen(2)));
+    print(last(chosen(1)));
+    print(string_len(chosen(1)));
+    print(string_len(chosen(0)));
+    print(string_len("P"));
+    return 0;
+}

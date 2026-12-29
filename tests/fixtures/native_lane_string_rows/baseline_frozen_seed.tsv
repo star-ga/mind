@@ -969,8 +969,8 @@ s6_std_unreached_module	default	0	none	yes
 s6_std_unreached_module	bounded	0	none	yes
 s6_std_unreached_fn	default	3	none	no
 s6_std_unreached_fn	bounded	3	none	no
-s6_std_reached_cap	default	3	none	no
-s6_std_reached_cap	bounded	3	none	no
+s6_std_reached_sum	default	3	none	no
+s6_std_reached_sum	bounded	3	none	no
 s6_std_reached_eq	default	3	none	no
 s6_std_reached_eq	bounded	3	none	no
 tie_str_then_bad_literal	default	3	none	no

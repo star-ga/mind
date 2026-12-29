@@ -2,8 +2,8 @@
 // Licensed under the Apache License, Version 2.0.
 // Part of the MIND project (Machine Intelligence Native Design).
 
-//! A change of the first argument of a std function whose old value the program can still read:
-//! the two back ends would give two answers (`type_checker::push_alias::strict`).
+//! A std function that changes its first argument, in a form where the program can have the old
+//! value too: the two back ends could give two answers (`type_checker::push_alias::strict`).
 
 use crate::ast::{Module, Node};
 use crate::ir::native_lane_profile::LaneProfileRejection;

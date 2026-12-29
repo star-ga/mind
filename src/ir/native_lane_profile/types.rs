@@ -3,7 +3,8 @@
 
 //! Scalar types, signatures and intrinsic rows for the candidate lane profile.
 
-use super::records::{NO_RECORDS, Records};
+pub(super) use super::fits::{equal, unify, value, word};
+use super::records::{NO_RECORDS, RecordId, Records};
 use crate::ast::TypeAnn;
 use crate::ir::ValueId;
 use std::collections::BTreeMap;
@@ -64,8 +65,11 @@ pub(super) enum Ty {
     /// A C pointer of any allowed pointee (`*const u8`, `*mut u8`, `*mut i32`).
     Ptr,
     F64,
-    /// A growing list `array<i64>` (`lists.rs`): the lowered module has its handle as a word.
-    List,
+    /// A growing list and what its cells hold (`lists.rs`): the lowered module has its handle as a
+    /// word.
+    List(Cell),
+    /// A record, by its declaration (`records.rs`): the lowered module has its address as a word.
+    Record(RecordId),
     /// `Option<T>` or `Result<T, E>` with its payloads (`sums.rs`): the address of its block.
     Sum([super::sums::Payload; 2]),
     Unit,
@@ -76,26 +80,21 @@ pub(super) enum Ty {
     /// `nb_block_tail_store_zero` and the store arm of `nb_expr` in
     /// `examples/mindc_mind/main.mind`). Constant initialisers still refuse it.
     Store,
+    /// Control leaves: the value fits each place.
     Never,
+    /// The value of a C function. The rows of the compiler judge it, and no declaration of a C
+    /// function names a record or a list.
+    Foreign,
 }
 
-/// The type a value read observes: a store result reads as its defined 0.
-pub(super) fn value(ty: Ty) -> Ty {
-    if matches!(ty, Ty::Store | Ty::Bool) {
-        Ty::I64
-    } else {
-        ty
-    }
+/// What a cell of a list holds: a word, a record, or nothing yet (`array<R>.new()`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Cell {
+    Word,
+    Record(RecordId),
+    Empty,
 }
 
-/// Width-erased IR view: i32/u32/ptr all travel in 64-bit slots, so legacy IR
-/// cannot tell them apart. Source facts remain mandatory for real widths.
-pub(super) fn word(ty: Ty) -> Ty {
-    match ty {
-        Ty::I32 | Ty::U32 | Ty::U64 | Ty::Small(_) | Ty::Ptr | Ty::List | Ty::Sum(_) => Ty::I64,
-        other => other,
-    }
-}
 #[derive(Clone, Debug)]
 pub(super) struct Signature {
     pub(super) params: Vec<Ty>,
@@ -115,7 +114,6 @@ pub(super) fn scalar(ann: &TypeAnn) -> Check<Ty> {
         TypeAnn::ScalarBool => Ok(Ty::Bool),
         TypeAnn::ScalarF64 => Ok(Ty::F64),
         TypeAnn::ScalarF32 => reject("lane.type.non_f64_float"),
-        TypeAnn::Named(name) if name == "String" => Ok(Ty::I64),
         TypeAnn::Named(name) if name == "unit" => Ok(Ty::Unit),
         TypeAnn::ScalarI32
         | TypeAnn::ScalarU32
@@ -347,35 +345,6 @@ fn intrinsic_signature(name: &str) -> Option<Signature> {
     Some(Signature { params, result })
 }
 
-pub(super) fn equal(actual: Ty, wanted: Ty) -> Check<()> {
-    // A store result fits a statement slot (Unit) and an i64 value slot.
-    let store_fits = actual == Ty::Store && matches!(wanted, Ty::I64 | Ty::Unit);
-    if actual == wanted
-        || matches!((actual, wanted), (Ty::Bool, Ty::I64) | (Ty::I64, Ty::Bool))
-        || actual == Ty::Never
-        || wanted == Ty::Never
-        || store_fits
-        || matches!((actual, wanted), (Ty::Sum(a), Ty::Sum(b)) if super::sums::fit(a, b))
-    {
-        Ok(())
-    } else {
-        reject("lane.type.mismatch")
-    }
-}
-pub(super) fn unify(a: Ty, b: Ty) -> Check<Ty> {
-    if a == Ty::Never {
-        return Ok(b);
-    }
-    if b == Ty::Never || a == b {
-        return Ok(a);
-    }
-    match (a, b) {
-        (Ty::Bool, Ty::I64) | (Ty::I64, Ty::Bool) => Ok(Ty::Bool),
-        (Ty::Store, Ty::I64) | (Ty::I64, Ty::Store) => Ok(Ty::I64),
-        (Ty::Sum(a), Ty::Sum(b)) if super::sums::fit(a, b) => Ok(Ty::Sum(super::sums::join(a, b))),
-        _ => reject("lane.type.branch_mismatch"),
-    }
-}
 /// The tiers of the call-resolution chain, in lookup order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Tier {

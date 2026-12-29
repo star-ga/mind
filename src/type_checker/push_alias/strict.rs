@@ -7,7 +7,8 @@
 //! native image holds gives a new record back, and the old one keeps its length. The two agree
 //! when the result goes back into the same place, or when nobody reads the old value any more.
 //!
-//! The walk of [`super::Walk`] finds the reads behind a change. Here is what it cannot follow, so
+//! `roots` has the rule that a program obeys: the result goes back to the name at the root of the
+//! change. The walk of [`super::Walk`] finds the reads behind a change. Here is what it cannot follow, so
 //! a change of it is refused: a result that nobody takes, a field or an element whose result goes
 //! elsewhere, and a value that a record, a list or a function of the program may hold too.
 
@@ -19,7 +20,10 @@ use super::{Walk, nerve_walk};
 use crate::ast::{FnDefData, Module, Node, TypeAnn};
 
 mod calls;
+mod roots;
+mod table;
 use calls::Calls;
+pub(super) use table::changes_first;
 
 /// The functions of the file that push into a parameter, with its number and the word for it.
 #[derive(Default)]
@@ -86,7 +90,9 @@ pub(crate) fn second_name_of_a_change(module: &Module, text: &str) -> Option<usi
         ..Walk::default()
     };
     module.items.iter().for_each(|item| walk.node(item));
-    walk.found.into_keys().next().map(|(start, _)| start)
+    let read = walk.found.into_keys().next().map(|(start, _)| start);
+    let root = roots::refused(module, &walk.own).into_iter().next();
+    read.into_iter().chain(root).min()
 }
 
 /// The name of an unseen holder of the value of `path`. No path of a program has a bracket.

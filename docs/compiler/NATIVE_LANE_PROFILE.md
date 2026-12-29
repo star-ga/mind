@@ -88,27 +88,35 @@ names its construct (`lane.type.tensor`, `lane.type.int_width`,
 prove memory safety of that address. The predicate is a compiler feature fence,
 not a memory-safety or theorem verifier.
 
-The type named exactly `String`, a string literal and a field read are typed
-as the i64 word, and this predicate decides nothing more about them: a field
-read walks its receiver first, a field write still refuses
-(`lane.source.struct`), and every other type name keeps its refusal
-(`lane.type.named`, `lane.type.int_width`). The rules for these three belong to
-the compiler that carries the `nblane02` mark. A compiler that does not carry
-`nblane02` is refused by the host before this predicate runs. The host does
-not apply the historical frozen profile to that compiler.
+The type named exactly `String` and a string literal are a text, a record of its own: a text
+stands only where a text is declared, its fields `addr`, `len` and `cap` are read as i64 words,
+and a field write or a literal `String { .. }` refuses (`lane.source.struct`). What a program may
+do with a text beyond that is the rule of the compiler that carries the `nblane02` mark. A
+compiler that does not carry `nblane02` is refused by the host before this predicate runs. The
+host does not apply the historical frozen profile to that compiler.
 
 A record is admitted for a compiler that carries the mark `nbrecs01`: as a parameter, a result
 (not of `main`), a `let`, a field and a list element, with `R { .. }`, `r.f` and `r.f = v`. Its
-value is the address of its fields, so its type is the i64 word here, and a field has its declared
-type. A name that two records give to fields of two types fits each place, and the compiler
-judges it. A field of a narrow integer, of f32 or of a fixed array keeps its refusal. A compiler
-without the mark keeps `lane.type.named` and `lane.source.struct` for each use.
+type is its declaration, never its bare name or the names of its fields, and a field is looked up
+by its record and its name. An assignment, an argument, a result, a field and a list element take
+that record only (`lane.type.mismatch`). A print (`lane.source.print_argument`), a condition, an
+operator and a cast (`lane.source.cast`) take none. The value of a C function is never one. A field of
+the type `bool` takes a truth value: a comparison, `&&`, `||`, `!`, a `bool`, `0` or `1`. A field of
+a narrow integer, of f32 or of a fixed array keeps its refusal. A compiler without the mark keeps
+`lane.type.named` and `lane.source.struct` for each use.
 
-A push of std (`vec_push`, `args_push`, `map_insert`, `string_push_*`, `tui_*`) changes the record of its
-first argument on the MLIR route and gives a new record back in a native image. When the program can
-read the old value behind the push, the two would give two answers, so the call is refused with
-`lane.call.changed_argument`. The result goes back into the same place (`a = vec_push(a, x)`, also a
-field or an element), or nobody reads the old value any more: both are taken.
+The records of std (`Vec`, `Map`, `Args`) are closed. A function of std whose body makes or takes
+one is refused in its own text, but for the closed list in
+`src/ir/native_lane_profile/std_open.rs`. A program may hand on the record that such a function
+gives (`Args`); it reads no field of one and makes none.
+
+A function of std that changes the record of its first argument (the closed table in
+`src/type_checker/push_alias/strict/table.rs`: `string_push_*`, `vec_push`, `map_insert` and so on)
+is taken when that argument is a new value, or when the result goes back to the name of that
+argument (`s = string_push_byte(s, x)`), the name is a local whose values were new, and each other
+holder of the value (a second name, a field, a cell, a result, a function that keeps it) stands in
+the text behind every such call, with no loop around both. Every other form is refused with
+`lane.call.changed_argument`: a change of a parameter, of a field or of an element too.
 
 `Option<T>` and `Result<T, E>` are admitted for a compiler that carries the mark `nbsums01`, with a
 payload of i64, bool, f64, `String`, a record or a growing list: as a parameter, a result (not of

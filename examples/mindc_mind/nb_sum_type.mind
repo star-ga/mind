@@ -252,21 +252,6 @@ pub fn nbsm_class(src: i64, p: i64) -> i64 {
     0
 }
 
-// 1 iff node is `String { .. }` in the std text, in front of user_lo: a text of std that a payload can
-// be. The std text is the one that this compiler is built with, and its parts are not judged.
-pub fn nbsm_std_text(src: i64, node: i64, user_lo: i64) -> i64 {
-    if ast_kind(node) != ast_struct_lit() {
-        return 0;
-    }
-    if ast_child0(node) >= user_lo {
-        return 0;
-    }
-    if ast_child2(node) - ast_child0(node) != 6 {
-        return 0;
-    }
-    nbls_word(src, ast_child0(node), 281474976710655, 113723913172051)
-}
-
 // ===== The fns of the sum text =====
 // By number in the order of nb_sum_text.mind. The first three have a twin for an f64, one for a text
 // and one for a bool behind them: number + nbsm_class.

@@ -7,8 +7,8 @@
 //! has the address as an i64 and an f64 payload as its bits.
 
 use super::names::scalar_named;
-use super::records::Records;
-use super::types::{Check, Ty, equal, reject};
+use super::records::{RecordId, Records};
+use super::types::{Cell, Check, Ty, equal, reject};
 use crate::ast::{Literal, Node, Pattern, TypeAnn};
 use crate::eval::sum_methods::{Family, prelude_variant};
 
@@ -19,7 +19,10 @@ pub(super) enum Payload {
     I64,
     Bool,
     F64,
-    List,
+    List(Cell),
+    Record(RecordId),
+    /// The value of a C function.
+    Foreign,
     Any,
     Absent,
 }
@@ -30,7 +33,9 @@ impl Payload {
             Ty::I64 => Ok(Payload::I64),
             Ty::Bool => Ok(Payload::Bool),
             Ty::F64 => Ok(Payload::F64),
-            Ty::List => Ok(Payload::List),
+            Ty::List(cell) => Ok(Payload::List(cell)),
+            Ty::Record(id) => Ok(Payload::Record(id)),
+            Ty::Foreign => Ok(Payload::Foreign),
             Ty::Never => Ok(Payload::Any),
             _ => reject("lane.source.sum_payload"),
         }
@@ -41,7 +46,9 @@ impl Payload {
             Payload::I64 => Ty::I64,
             Payload::Bool => Ty::Bool,
             Payload::F64 => Ty::F64,
-            Payload::List => Ty::List,
+            Payload::List(cell) => Ty::List(cell),
+            Payload::Record(id) => Ty::Record(id),
+            Payload::Foreign => Ty::Foreign,
             Payload::Any | Payload::Absent => Ty::Never,
         }
     }
@@ -156,7 +163,10 @@ pub(super) fn hands_on(of: [Payload; 2], result: [Payload; 2]) -> bool {
 
 /// The type of two branches with a value of a sum each: what one leaves open says the other.
 pub(super) fn join(a: [Payload; 2], b: [Payload; 2]) -> [Payload; 2] {
-    let both = |i: usize| if a[i] == Payload::Any { b[i] } else { a[i] };
+    let both = |i: usize| match a[i] {
+        Payload::Any | Payload::List(Cell::Empty) => b[i],
+        said => said,
+    };
     [both(0), both(1)]
 }
 

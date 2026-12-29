@@ -1,0 +1,40 @@
+import std.cli;
+import std.string;
+
+// The functions of std that a program may call although a record of std stands behind them
+// (src/ir/native_lane_profile/std_open.rs). Each line is what the MLIR route prints.
+struct Run { n: i64, on: bool }
+
+fn count(a: Args) -> i64 {
+    return args_len(a);
+}
+
+fn same(a: Args) -> Args {
+    return a;
+}
+
+fn main() -> i64 {
+    let a: Args = args_from_os();
+    let b = same(a);
+    print(args_len(a));
+    print(count(b));
+    let r = Run { n: count(same(b)), on: args_len(a) > 1 };
+    print(r.n + 40);
+    print(r.on);
+    print(string_len(args_get(a, 1)));
+    print(string_len(args_get(a, 0 - 1)));
+    print(string_len(args_get(a, 0)) > 0);
+    let first: String = if args_len(a) > 1 { args_get(a, 1) } else { "none" };
+    print(string_len(first));
+    print(string_eq(first, "none"));
+    let t: String = "shadow";
+    let u: String = string_slice_from(t, 2);
+    print(string_len(u));
+    print(string_get_byte(u, 0));
+    print(string_eq(u, "adow"));
+    print(string_len(string_slice_from(t, 6)));
+    print(string_len(string_slice_from(t, 0 - 5)));
+    print(string_len(string_slice_from(t, 99)));
+    print(string_len(t));
+    return string_get_byte(string_slice_from(t, 5), 0);
+}
