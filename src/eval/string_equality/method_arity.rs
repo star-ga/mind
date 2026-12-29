@@ -7,6 +7,7 @@
 
 use super::borders::refused;
 use super::facts::{Decls, Env, Fact};
+use super::truths::is_of_program;
 use super::{Refused, RefusedKind};
 use crate::ast::{Node, Span};
 
@@ -41,11 +42,6 @@ impl Decls {
         span: Span,
         env: &Env,
     ) -> Option<Refused> {
-        // A function of the program with the name of the method can take more.
-        let own = |ty: &str| self.params.contains_key(&format!("{ty}_{method}"));
-        if ["vec", "map", "set", "array"].into_iter().any(own) {
-            return None;
-        }
         let of = self.value_fact(receiver, env);
         // A method that only reads leaves a surplus argument, and a warning names it (`int_types::unread_args`).
         let reads = matches!(
@@ -54,6 +50,14 @@ impl Decls {
         );
         let other = |wanted: &usize| args.len() < *wanted || args.len() > *wanted && !reads;
         let wanted = takes(&of, method).filter(other)?;
+        // A function of the program with the name of the method can take more, of this file or not.
+        let own = |ty: &str| {
+            let name = format!("{ty}_{method}");
+            self.params.contains_key(&name) || is_of_program(&name)
+        };
+        if ["vec", "map", "set", "array"].into_iter().any(own) {
+            return None;
+        }
         let count = match wanted {
             0 => "no argument".to_string(),
             1 => "1 argument".to_string(),

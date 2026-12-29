@@ -37,3 +37,34 @@ fn main() -> i64 { let v: Vec<i64> = [1, 2]; print(vec_pop(v, 7)); return 0; }
 
 === a_read | warned unread_argument | argument of `len` is not read
 fn main() -> i64 { let v: Vec<i64> = [1, 2]; print(v.len(0)); return 0; }
+
+=== a_function_of_another_file | prints 70 70
+import g;
+fn main() -> i64 { let v: array<i64> = [30, 5, 7]; print(v.last(10)); print(g.vec_last(v, 10)); return 0; }
+--- g
+pub fn vec_last(v: array<i64>, n: i64) -> i64 { return v[v.len() - 1] * n; }
+
+=== the_same_function_in_the_file | prints 70 70
+fn vec_last(v: array<i64>, n: i64) -> i64 { return v[v.len() - 1] * n; }
+fn main() -> i64 { let v: array<i64> = [30, 5, 7]; print(v.last(10)); print(vec_last(v, 10)); return 0; }
+
+=== is_empty_of_another_file | prints 4
+import g;
+fn main() -> i64 { let v: array<i64> = [30, 5, 7]; print(v.is_empty(1)); return 0; }
+--- g
+pub fn vec_is_empty(v: array<i64>, n: i64) -> i64 { return v.len() + n; }
+
+=== is_empty_in_the_file | prints 4
+fn vec_is_empty(v: array<i64>, n: i64) -> i64 { return v.len() + n; }
+fn main() -> i64 { let v: array<i64> = [30, 5, 7]; print(v.is_empty(1)); return 0; }
+
+=== a_function_of_another_name | refused E2005 | `last` takes no argument, and this call gives 1
+fn main() -> i64 { let v: array<i64> = [30, 5, 7]; print(v.last(10)); return 0; }
+--- g
+pub fn vec_first(v: array<i64>, n: i64) -> i64 { return n; }
+
+=== another_function_of_the_other_file | refused E2005 | `pop` takes no argument, and this call gives 1
+import g;
+fn main() -> i64 { let mut v: array<i64> = [30, 5, 7]; print(v.pop(0)); return 0; }
+--- g
+pub fn vec_last(v: array<i64>, n: i64) -> i64 { return n; }

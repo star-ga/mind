@@ -64,7 +64,7 @@ pub(super) fn is_count(fact: &Fact) -> bool {
 
 /// Does the bare `name` call a function of another file of the program?
 #[cfg(feature = "cross-module-imports")]
-fn is_of_program(name: &str) -> bool {
+pub(super) fn is_of_program(name: &str) -> bool {
     let current = crate::qualified_enums::current_module_path();
     let found =
         crate::project::active_module_table::lookup_visible_fn_owned(current.as_deref(), name);
@@ -73,7 +73,7 @@ fn is_of_program(name: &str) -> bool {
 }
 
 #[cfg(not(feature = "cross-module-imports"))]
-fn is_of_program(_: &str) -> bool {
+pub(super) fn is_of_program(_: &str) -> bool {
     false
 }
 
