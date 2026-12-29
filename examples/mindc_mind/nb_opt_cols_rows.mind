@@ -18,6 +18,7 @@
 import nb_assert;
 import nb_ast;
 import nb_loop_fill_node;
+import nb_opt_cols_names;
 import nb_opt_cols_node;
 import nb_opt_licm_facts;
 import nb_opt_side_form;
@@ -145,7 +146,7 @@ pub fn nbcr_check(g: i64, s: i64) -> i64 {
     let cx: i64 = nbl_f(g, 0);
     let e: i64 = nbsd_inner(nbl_f(a, 3));
     let l: i64 = nbsd_inner(nbl_f(b, 3));
-    if nbsd_ty(cx, e, 0) != 1 || nbl_pure(l) == 0 || nbsd_all_fixed(cx, l) == 0 || nbsd_plain(cx, l) == 0 {
+    if nbsd_ty(cx, e, 0) != 1 || nbsd_ty(cx, l, 0) != 1 || nbl_pure(l) == 0 || nbsd_all_fixed(cx, l) == 0 || nbsd_plain(cx, l) == 0 {
         return 0;
     }
     let r: i64 = __mind_alloc(16);
@@ -278,7 +279,7 @@ pub fn nbcr_access(g: i64, a: i64, stored: i64, l0: i64) -> i64 {
             core = nbcr_core(g, e);
         } else if nbsd_is(e, ast_int_lit()) == 1 && nbsd_val(nbl_f(g, 2), e) >= 0 && nbsd_val(nbl_f(g, 2), e) < 4096 {
             c = c + nbsd_val(nbl_f(g, 2), e);
-        } else if nbsd_is(e, ast_ident()) == 1 && nbsd_fixed(cx, e) == 1 && base == 0 {
+        } else if nbsd_is(e, ast_ident()) == 1 && nbsd_fixed(cx, e) == 1 && nbsd_ty(cx, e, 0) == 1 && base == 0 {
             base = e;
         } else {
             return nbcn_no(g, nbsd_why_base());
@@ -379,6 +380,9 @@ pub fn nbcr_rows(g: i64) -> i64 {
             let _a: i64 = nbsd_add(nbsd_g(cx, 18), s);
         }
         i = i + 1;
+    }
+    if nbsd_len(nbsd_g(cx, 18)) > nbcw_most_rows() {
+        return nbcn_no(g, nbsd_why_size());
     }
     let _p: i64 = nbcr_position(g);
     i = 0;

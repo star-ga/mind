@@ -14,7 +14,7 @@ import nb_opt_side_node;
 import nb_parse_result;
 import nb_parse_words;
 
-// ---- the class of a value: 1 i64, 2 f64, 0 not known ----
+// ---- the class of a value: 1 i64, 2 f64, 3 u64, 0 not known or any other ----
 pub fn nbsd_type_text(buf: i64, t: i64) -> i64 {
     let lo: i64 = nbl_f(t, 1);
     let n: i64 = nbl_f(t, 2) - lo;
@@ -30,6 +30,9 @@ pub fn nbsd_type_text(buf: i64, t: i64) -> i64 {
     }
     if w == 3421798 {
         return 2;
+    }
+    if w == 3421813 {
+        return 3;
     }
     0
 }
@@ -68,11 +71,38 @@ pub fn nbsd_ty_name(cx: i64, leaf: i64, d: i64) -> i64 {
 }
 
 pub fn nbsd_ty(cx: i64, e: i64, d: i64) -> i64 {
+    let t: i64 = nbsd_ty_of(cx, e, d);
+    if t == nbsd_any() {
+        return 1;
+    }
+    t
+}
+
+// A whole number of the source: it takes the class of the other side.
+pub fn nbsd_any() -> i64 {
+    9
+}
+
+// Two values that must have one class.
+pub fn nbsd_both(a: i64, b: i64) -> i64 {
+    if a == nbsd_any() {
+        return b;
+    }
+    if b == nbsd_any() || a == b {
+        return a;
+    }
+    0
+}
+
+pub fn nbsd_ty_of(cx: i64, e: i64, d: i64) -> i64 {
     if e == 0 || d > 12 {
         return 0;
     }
     let k: i64 = nbl_f(e, 0);
-    if k == ast_int_lit() || k == ast_not() {
+    if k == ast_int_lit() {
+        return nbsd_any();
+    }
+    if k == ast_not() {
         return 1;
     }
     if k == ast_float_lit() {
@@ -82,34 +112,34 @@ pub fn nbsd_ty(cx: i64, e: i64, d: i64) -> i64 {
         return nbsd_ty_name(cx, e, d);
     }
     if k == ast_paren() || k == ast_neg() {
-        return nbsd_ty(cx, nbl_f(e, 3), d);
+        return nbsd_ty_of(cx, nbl_f(e, 3), d);
     }
     if k == ast_cast() {
         if nbl_f(e, 6) == nb_castw_f64() {
             return 2;
         }
-        return if nbl_f(e, 6) == 64 { 1 } else { 0 };
+        if nbl_f(e, 6) != 64 {
+            return 0;
+        }
+        // The type word: `i64`, `u64`, or none in a cast that a pass made.
+        return nbsd_type_text(nbsd_g(cx, 0), nbl_with(nbl_with(e, 1, nbl_f(e, 4)), 2, nbl_f(e, 5)));
     }
     if k == ast_binop() {
-        // The two sides of an operation have one class (E2001), so one side is enough.
-        if nbl_f(e, 6) >= op_lt() && nbl_f(e, 6) <= op_shr() {
+        let op: i64 = nbl_f(e, 6);
+        if op >= op_lt() && op <= op_ne() {
             return 1;
         }
-        let a: i64 = nbsd_ty(cx, nbl_f(e, 3), d + 1);
-        if a != 0 {
+        let a: i64 = nbsd_ty_of(cx, nbl_f(e, 3), d + 1);
+        if op == op_shl() || op == op_shr() {
             return a;
         }
-        return nbsd_ty(cx, nbl_f(e, 4), d + 1);
+        return nbsd_both(a, nbsd_ty_of(cx, nbl_f(e, 4), d + 1));
     }
     if k == ast_if() {
-        let a: i64 = nbsd_ty(cx, nbl_f(e, 4), d + 1);
-        if a != 0 {
-            return a;
-        }
-        return nbsd_ty(cx, nbl_f(e, 5), d + 1);
+        return nbsd_both(nbsd_ty_of(cx, nbl_f(e, 4), d + 1), nbsd_ty_of(cx, nbl_f(e, 5), d + 1));
     }
     if k == ast_block() && nbl_f(e, 6) > 0 {
-        return nbsd_ty(cx, __mind_load_i64(nbl_f(e, 3) + (nbl_f(e, 6) - 1) * 8), d + 1);
+        return nbsd_ty_of(cx, __mind_load_i64(nbl_f(e, 3) + (nbl_f(e, 6) - 1) * 8), d + 1);
     }
     if k == ast_call() {
         let m: i64 = nbsd_mem(nbsd_g(cx, 0), nbl_f(e, 3));
