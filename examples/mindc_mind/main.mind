@@ -37805,7 +37805,7 @@ pub fn nb_lower_fn_home_run(buf: i64, node: i64, is_entry: i64, calls: i64, ncal
         let _r: EmitState = nb_refuse_arena();
         return nb_poison_state(ncalls0);
     }
-    let idcap: i64 = dense * 8 + n_params + 1024 + nbfb_fn_slots();
+    let idcap: i64 = nbh_ids(hp, dense * 8 + n_params + 1024 + nbfb_fn_slots());
     let jcap: i64 = dense * 4 + 256;
     let lcap: i64 = dense + n_params + 256;
     let hc: i64 = hm_new_ctx(dense + 64, jcap, lcap);
