@@ -58,16 +58,45 @@ pub fn nbss_quiet_list(lx: i64, sa: i64, n: i64, i: i64) -> i64 {
     nbss_quiet_list(lx, sa, n, i + 1)
 }
 
-// 1 iff nothing from statement i on stores behind loop w: a quiet statement, or a loop with the test of w, which has no round left.
-pub fn nbss_behind(lx: i64, w: i64, sa: i64, n: i64, i: i64) -> i64 {
-    if i >= n {
-        return 1;
+// 1 iff nothing from statement i on stores behind the loop w that stands in the cell `at`: a quiet statement, or a loop with the test
+// of w. Such a loop has no round left only as long as no name of the test got a new value or a new `let` behind w: `let y = 0` starts
+// a second loop over the same range again. Then the cell gets 0, also for the blocks around this one, and each loop is a store.
+pub fn nbss_behind(lx: i64, at: i64, sa: i64, n: i64, i: i64) -> i64 {
+    let mut j: i64 = i;
+    while j < n {
+        let s: i64 = __mind_load_i64(sa + j * 8);
+        let w: i64 = __mind_load_i64(at);
+        if ast_kind(s) == ast_while() {
+            if w == 0 {
+                return 0;
+            }
+            if nbfm_same(nbfm_buf(lx), ast_child0(s), ast_child0(w)) == 0 {
+                return 0;
+            }
+        } else {
+            if nbss_quiet(lx, s) == 0 {
+                return 0;
+            }
+            if w != 0 {
+                if nbss_starts(lx, s, ast_child0(w)) != 0 {
+                    __mind_store_i64(at, 0)
+                }
+            }
+        }
+        j = j + 1;
     }
-    let s: i64 = __mind_load_i64(sa + i * 8);
-    if ast_kind(s) != ast_while() {
-        return nbss_quiet(lx, s) * nbss_behind(lx, w, sa, n, i + 1);
+    1
+}
+// 0 iff the quiet statement s leaves each name of the expression e as it is. An `if` and a block count as a change.
+pub fn nbss_starts(lx: i64, s: i64, e: i64) -> i64 {
+    let k: i64 = ast_kind(s);
+    if (k - ast_let()) * (k - ast_assign()) == 0 {
+        return nbfm_reads(lx, e, ast_child0(s));
     }
-    nbfm_same(nbfm_buf(lx), ast_child0(s), ast_child0(w)) * nbss_behind(lx, w, sa, n, i + 1)
+    if (k - ast_continue()) * (k - ast_break()) == 0 {
+        return 0;
+    }
+    1
 }
 
 // The way in is free of stores so far only when `ok` is 1. Else the table is empty for each column: the flag of the front is 1.
@@ -133,7 +162,7 @@ pub fn nbss_one(fx: i64, wo: i64, b: i64, p: i64, at: i64) -> i64 {
         if t == x {
             return b;
         }
-        let _k: i64 = nbss_keep(fx, nbss_quiet_list(lx, sa, p, 0) * nbss_behind(lx, __mind_load_i64(at), sa, n, p + 1));
+        let _k: i64 = nbss_keep(fx, nbss_quiet_list(lx, sa, p, 0) * nbss_behind(lx, at, sa, n, p + 1));
         return nbkp_swap(b, p, t);
     }
     let front: i64 = nbsr_try(fx, wo, x);
@@ -141,7 +170,7 @@ pub fn nbss_one(fx: i64, wo: i64, b: i64, p: i64, at: i64) -> i64 {
         return b;
     }
     __mind_store_i64(at, x);
-    let _q: i64 = nbss_keep(fx, nbss_quiet_list(lx, sa, p, 0) * nbss_behind(lx, x, sa, n, p + 1));
+    let _q: i64 = nbss_keep(fx, nbss_quiet_list(lx, sa, p, 0) * nbss_behind(lx, at, sa, n, p + 1));
     let l: i64 = nbfn_list(n + 1);
     let _a: i64 = nbkt_copy(l, sa, 0, p);
     let _f: i64 = nbfn_add(l, front);
@@ -177,18 +206,18 @@ pub fn nbss_outer(fx: i64, wo: i64) -> i64 {
         if ast_kind(s) != ast_while() {
             let t: i64 = nbss_in(fx, wo, s, cell);
             if t != s {
-                return nbss_drawn(fx, wo, p, t, __mind_load_i64(cell));
+                return nbss_drawn(fx, wo, p, t, cell);
             }
         }
         p = p + 1;
     }
     wo
 }
-pub fn nbss_drawn(fx: i64, wo: i64, p: i64, t: i64, w: i64) -> i64 {
+pub fn nbss_drawn(fx: i64, wo: i64, p: i64, t: i64, cell: i64) -> i64 {
     let b: i64 = ast_child1(wo);
     let lx: i64 = nbss_names(fx, wo);
     let sa: i64 = ast_child0(b);
-    let calm: i64 = nbfq_total(lx, ast_child0(wo), 1) * nbss_quiet_list(lx, sa, p, 0) * nbss_behind(lx, w, sa, ast_aux(b), p + 1);
+    let calm: i64 = nbfq_total(lx, ast_child0(wo), 1) * nbss_quiet_list(lx, sa, p, 0) * nbss_behind(lx, cell, sa, ast_aux(b), p + 1);
     let _k: i64 = nbss_keep(fx, calm);
     __mind_store_i64(fx + 32, __mind_load_i64(fx + 32) + 1);
     nbl_with(wo, 4, nbss_round(fx, b, p, t))

@@ -30,7 +30,7 @@ pub fn nbsz_test_mode() -> i64 {
 }
 
 // The tx of this reading: 0 text block, 1 buffer, 2 fn node, 3 the body as written, 4 the table of the records,
-// 5: 1 when the new way that was read last asks for the entries of the last column.
+// 5: 1 when the new way that was read last asks for the entries of the last column, 6: nbsz_calm.
 
 // ---- the two trees side by side ----
 // 1 iff s stores nothing and calls nothing.
@@ -61,7 +61,9 @@ pub fn nbsz_still(tx: i64, s: i64) -> i64 {
     ok
 }
 
-// 1 iff no statement of block b from i to n - 1 stores. Behind the loop w (w not 0) a loop with its test has no round left.
+// 1 iff no statement of block b from i to n - 1 stores. Behind the loop w (w not 0) stand the loops that the program had there: such a
+// loop is no store only when it follows w with nothing but such loops between, here and in the blocks inside, and has its test.
+// Word 6 of tx: 1 when another statement stood behind w. What it does is no question of this reading.
 pub fn nbsz_calm(tx: i64, b: i64, i: i64, n: i64, w: i64) -> i64 {
     if i >= n {
         return 1;
@@ -70,9 +72,12 @@ pub fn nbsz_calm(tx: i64, b: i64, i: i64, n: i64, w: i64) -> i64 {
     let mut ok: i64 = 0;
     if nbfc_is(s, 20) == 0 {
         ok = nbsz_still(tx, s);
+        if w != 0 {
+            __mind_store_i64(tx + 48, 1)
+        }
     }
     if nbsq_and(w, nbfc_is(s, 20)) == 1 {
-        ok = nbfp_eq(__mind_load_i64(tx + 8), nblc_f(s, 3), nblc_f(w, 3));
+        ok = nbfp_eq(__mind_load_i64(tx + 8), nblc_f(s, 3), nblc_f(w, 3)) * nbfp_same_word(__mind_load_i64(tx + 48), 0);
     }
     nbsq_and(ok, nbsz_calm(tx, b, i + 1, n, w))
 }
@@ -127,6 +132,7 @@ pub fn nbsz_inside(tx: i64, wo: i64, s: i64, t: i64) -> i64 {
             return 0;
         }
         w = nbfc_stmt(s, i);
+        __mind_store_i64(tx + 48, 0);
         if nbsz_tail(s, i, t, i + 1) == 0 {
             return 0;
         }
@@ -279,7 +285,7 @@ pub fn nbsz_right(tx: i64, rw: i64) -> i64 {
 // node with the fields of its inner loops as loads (nb_masked_copy_field.mind), from which `new` was made.
 // `alone` is the answer of nb_opt_cols_check_module.mind for the module: nobody but this program can write what the fill loads.
 pub fn nbsz_verdict(buf: i64, node: i64, plain: i64, new: i64, srt: i64, alone: i64) -> i64 {
-    let tx: i64 = __mind_alloc(48);
+    let tx: i64 = __mind_alloc(56);
     __mind_store_i64(tx + 40, 1);
     __mind_store_i64(tx + 32, srt);
     __mind_store_i64(tx, nbfn_text());
