@@ -10,7 +10,7 @@
 //   3 the names of the kept `let`s (list)    4 the names of the `let`s that only make an address (list)
 //   5 the loads: triples (address, bytes, statement)    6 the stores, the same    7 1: a load shows the key by its step
 //   8 the base of the stores, 0 so far   9 their smallest offset   10 the outer loop's facts   11 names that the outer loop changes (list)
-//  12 the statement of the body that is read now
+//  12 the statement of the body that is read now   13 the types of all names (nb_loop_find.mind)
 // PART RULE: intrinsics and other parts only.
 
 import nb_ast;
@@ -18,6 +18,7 @@ import nb_loop_fill_body;
 import nb_loop_fill_forms;
 import nb_loop_fill_node;
 import nb_loop_fill_value;
+import nb_loop_name;
 import nb_opt_licm_facts;
 
 pub fn nbsp_at(sx: i64, k: i64) -> i64 {
@@ -55,6 +56,15 @@ pub fn nbsp_is_key(sx: i64, e: i64) -> i64 {
     nbl_named(nbsp_buf(sx), e, ast_span_lo(k), ast_span_hi(k))
 }
 
+// The type of the name by its binding: 1 i64, 2 f64, 0 any other or not known.
+pub fn nbsp_typed(sx: i64, leaf: i64) -> i64 {
+    let t: i64 = nlt_name_type(nbsp_at(sx, 13), leaf);
+    if (t - 1) * (t - 2) != 0 {
+        return 0;
+    }
+    t
+}
+
 // ---- values ----
 // 1 iff the name has one value for a key: the key, a kept `let`, or a name that the loop neither binds nor assigns. A name
 // that the outer loop changes goes to list 11.
@@ -74,6 +84,10 @@ pub fn nbsp_name(sx: i64, leaf: i64) -> i64 {
     if nbl_acc_has(buf, nbfm_at(nbsp_at(sx, 0), 4), 3, lo, hi) == 1 {
         return 0;
     }
+    let ty: i64 = nbsp_typed(sx, leaf);
+    if ty == 0 {
+        return 0;
+    }
     if nbl_acc_has(buf, nbsp_at(sx, 10), 3, lo, hi) == 0 {
         return 1;
     }
@@ -82,8 +96,7 @@ pub fn nbsp_name(sx: i64, leaf: i64) -> i64 {
         return 1;
     }
     // The compare with the last column takes whole numbers, two of them at most.
-    let _q: i64 = nbfm_ask(nbsp_at(sx, 0));
-    if nbft_outer(nbsp_at(sx, 0), leaf) != 1 {
+    if ty != 1 {
         return 0;
     }
     if nbfn_len(l) >= 2 {
@@ -131,7 +144,7 @@ pub fn nbsp_value(sx: i64, e: i64, free: i64) -> i64 {
         return nbsp_name(sx, e);
     }
     if nbfq_unary(k) == 1 {
-        return nbsp_value(sx, ast_child0(e), free);
+        return nbsp_wide(e) * nbsp_value(sx, ast_child0(e), free);
     }
     if k == ast_binop() {
         return nbfq_op_safe(nbsp_at(sx, 0), e) * nbsp_value(sx, ast_child0(e), free) * nbsp_value(sx, ast_child1(e), free);
@@ -152,6 +165,17 @@ pub fn nbsp_value(sx: i64, e: i64, free: i64) -> i64 {
         return nbsp_value(sx, nbfn_arg(e, 0), free);
     }
     nbsp_load(sx, nbfn_arg(e, 0), class, free)
+}
+
+// 0 for a cast to another type than i64 and f64 (nb_castw_f64).
+pub fn nbsp_wide(e: i64) -> i64 {
+    if ast_kind(e) != ast_cast() {
+        return 1;
+    }
+    if (ast_aux(e) - 64) * (ast_aux(e) - nb_castw_f64()) == 0 {
+        return 1;
+    }
+    0
 }
 
 // The load of so many bytes at a: its address is a number, or goes up by a literal with the key.

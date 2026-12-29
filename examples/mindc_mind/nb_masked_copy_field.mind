@@ -3,21 +3,22 @@
 // Part of the MIND project (Machine Intelligence Native Design).
 //
 // The field of a record as the load that it is, for the column rule (nb_masked_copy.mind). In an inner loop `p.f` of a parameter p, whose type is
-// a record of the program, becomes `load(p + 8 * j)` with j the place of f: the lowering reads a field so (nb_field_offset). The rule
+// a record of the program, becomes `load(p + 8 * j)` with j the place of f: the lowering reads a field so (nb_field_offset, nlt_field_place). The rule
 // then sees a load with an address, and the test of the ranges keeps the stores of the loop apart from these 8 bytes.
 // An f64 field changes only as a side of a comparison: `__mind_bits_to_f64` gives each NaN one pattern, and no comparison sees which.
 // nb_masked_copy_field_check.mind reads the new tree beside the old one.
-//   d: 0 text block, 1 buffer, 2 fn node, 3 the table of the records, 4 the facts of the body
+//   d: 0 text block, 1 buffer, 2 fn node, 3 the table of the records, 4 the facts of the body, 5 the table of nb_loop_find.mind (its
+//   word 11 has the names of the function)
 // PART RULE: intrinsics and other parts only.
 
 import nb_ast;
 import nb_loop_field;
 import nb_loop_fill;
 import nb_loop_fill_node;
+import nb_loop_rows;
 import nb_opt_licm_facts;
-import nb_struct_reg;
 
-// The type of the field e (1 i64, 2 f64) of a parameter that nothing binds or assigns, its place at `at`; else 0.
+// The type of the field e (1 i64, 2 f64) of a parameter that nothing binds or assigns, its place in bytes at `at`; else 0.
 pub fn nbsj_type(d: i64, e: i64, at: i64) -> i64 {
     let buf: i64 = __mind_load_i64(d + 8);
     let f: i64 = __mind_load_i64(d + 16);
@@ -29,23 +30,13 @@ pub fn nbsj_type(d: i64, e: i64, at: i64) -> i64 {
     if nbl_acc_has(buf, __mind_load_i64(d + 32), 11, ast_span_lo(p), ast_span_hi(p)) == 1 {
         return 0;
     }
-    let ty: i64 = nlt_param_type(buf, ast_child1(f), ast_aux(f) / 2, p, 0);
-    if ty == 0 {
+    let names: i64 = nlt_t(__mind_load_i64(d + 40), 11);
+    let place: i64 = nlt_field_place(srt, buf, f, names, e);
+    if place < 0 {
         return 0;
     }
-    let k: i64 = srt_find_by_name(srt, buf, ast_span_lo(ty), ast_span_hi(ty), 0);
-    if k < 0 {
-        return 0;
-    }
-    let j: i64 = srt_field_index(srt, k, buf, ast_child1(e), ast_child2(e), 0);
-    if j < 0 {
-        return 0;
-    }
-    if srt_field_array_kind(srt, k, j) != 0 {
-        return 0;
-    }
-    __mind_store_i64(at, j);
-    let t: i64 = nbfn_type(buf, nbl_ident(srt_field_type_lo(srt, k, j), srt_field_type_hi(srt, k, j)));
+    __mind_store_i64(at, place);
+    let t: i64 = nlt_field_type(__mind_load_i64(d + 40), e);
     if (t - 1) * (t - 2) != 0 {
         return 0;
     }
@@ -62,7 +53,7 @@ pub fn nbsj_load(d: i64, e: i64, side: i64) -> i64 {
         return e;
     }
     let p: i64 = ast_child0(e);
-    nbfn_load(d, nbfn_bin(op_add(), nbl_ident(ast_span_lo(p), ast_span_hi(p)), nbfn_int(__mind_load_i64(at) * 8)), t)
+    nbfn_load(d, nbfn_bin(op_add(), nbl_ident(ast_span_lo(p), ast_span_hi(p)), nbfn_int(__mind_load_i64(at))), t)
 }
 
 // Node e with its fields as loads. `deep` = the loops around it: in one of them nothing changes.
@@ -138,15 +129,16 @@ pub fn nbsj_list(d: i64, e: i64, w: i64, deep: i64) -> i64 {
 }
 
 // The fn node with the fields of its inner loops as loads, or the node.
-pub fn nbsj_node(buf: i64, node: i64, srt: i64) -> i64 {
+pub fn nbsj_node(buf: i64, node: i64, srt: i64, t: i64) -> i64 {
     if srt == 0 {
         return node;
     }
-    let d: i64 = __mind_alloc(40);
+    let d: i64 = __mind_alloc(48);
     __mind_store_i64(d, nbfn_text());
     __mind_store_i64(d + 8, buf);
     __mind_store_i64(d + 16, node);
     __mind_store_i64(d + 24, srt);
     __mind_store_i64(d + 32, nbl_facts(ast_child2(node)));
+    __mind_store_i64(d + 40, t);
     nbfl_child(node, 5, nbsj_put(d, ast_child2(node), 0, 0))
 }

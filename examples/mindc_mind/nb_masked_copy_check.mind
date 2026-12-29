@@ -21,9 +21,9 @@ import nb_loop_fill_proof;
 import nb_loop_fill_pure;
 import nb_loop_fill_ranges;
 import nb_loop_keep_proof;
-import nb_loop_keep_types;
 import nb_opt_licm_scan;
 import nb_masked_copy_read;
+import nb_masked_copy_types;
 import nb_table_code;
 
 // ---- trees that must stand there ----
@@ -93,16 +93,26 @@ pub fn nbsk_names(cx: i64, kx: i64, node: i64, fill: i64, c: i64, go: i64) -> i6
         return 1;
     }
     if k == 2 {
-        return nbsk_name(cx, kx, node, fill, c, go);
+        return nbsk_name(cx, kx, node, fill, c, go, 0);
+    }
+    if k == 25 {
+        if (nblc_f(node, 6) - 64) * (nblc_f(node, 6) - 1064) != 0 {
+            return 0;
+        }
     }
     if (k - 12) * (k - 14) * (k - 15) * (k - 25) == 0 {
         return nbsk_names(cx, kx, nblc_f(node, 3), fill, c, go);
+    }
+    if k == 6 {
+        if nbfn_type(nbsq_buf(cx), nblc_f(node, 4)) > 2 {
+            return 0;
+        }
     }
     if (k - 6) * (k - 21) == 0 {
         return nbsk_names(cx, kx, nblc_f(node, 5), fill, c, go);
     }
     if k == 3 {
-        return nbsq_and(nbsk_names(cx, kx, nblc_f(node, 3), fill, c, go), nbsk_names(cx, kx, nblc_f(node, 4), fill, c, go));
+        return nbsq_and(nbsk_side(cx, kx, nblc_f(node, 3), nblc_f(node, 4), fill, c, go), nbsk_side(cx, kx, nblc_f(node, 4), nblc_f(node, 3), fill, c, go));
     }
     if k == 16 {
         let arms: i64 = nbsq_and(nbsk_names(cx, kx, nblc_f(node, 4), fill, c, go), nbsk_names(cx, kx, nblc_f(node, 5), fill, c, go));
@@ -116,6 +126,13 @@ pub fn nbsk_names(cx: i64, kx: i64, node: i64, fill: i64, c: i64, go: i64) -> i6
     }
     nbsk_names_in(cx, kx, nblc_f(node, 4), nblc_f(node, 6), fill, c, go)
 }
+// One side of an operation: a name beside a value that is an f64 by its text is one too.
+pub fn nbsk_side(cx: i64, kx: i64, e: i64, other: i64, fill: i64, c: i64, go: i64) -> i64 {
+    if nbfc_is(e, 2) * nbfc_float(other) == 1 {
+        return nbsk_name(cx, kx, e, fill, c, go, 1);
+    }
+    nbsk_names(cx, kx, e, fill, c, go)
+}
 pub fn nbsk_names_in(cx: i64, kx: i64, a: i64, n: i64, fill: i64, c: i64, go: i64) -> i64 {
     let mut ok: i64 = 1;
     let mut i: i64 = 0;
@@ -125,7 +142,7 @@ pub fn nbsk_names_in(cx: i64, kx: i64, a: i64, n: i64, fill: i64, c: i64, go: i6
     }
     ok
 }
-pub fn nbsk_name(cx: i64, kx: i64, leaf: i64, fill: i64, c: i64, go: i64) -> i64 {
+pub fn nbsk_name(cx: i64, kx: i64, leaf: i64, fill: i64, c: i64, go: i64, real: i64) -> i64 {
     let buf: i64 = nbsq_buf(cx);
     let h: i64 = nbfv_hidden(buf, leaf);
     if h >= 0 {
@@ -135,8 +152,14 @@ pub fn nbsk_name(cx: i64, kx: i64, leaf: i64, fill: i64, c: i64, go: i64) -> i64
     if nbsq_scan(cx, fill, 2, leaf) != 0 {
         return nbsq_and(nbfp_same_word(nbsq_scan(cx, w, 2, leaf), 1), nbfp_same_word(nbsq_scan(cx, w, 1, leaf), 0));
     }
-    if nbfc_untouched(buf, w, leaf) == 0 {
+    if nbfc_untouched(buf, w, leaf) * nbtv_wide(leaf) == 0 {
         return 0;
+    }
+    let t: i64 = nbtv_name(kx, leaf, 24);
+    if real == 0 {
+        if (t - 1) * (t - 2) != 0 {
+            return 0;
+        }
     }
     if nbfc_untouched(buf, nbfv_at(kx, 4), leaf) == 1 {
         return 1;
@@ -155,8 +178,7 @@ pub fn nbsk_had(cx: i64, kx: i64, leaf: i64, c: i64, go: i64, i: i64) -> i64 {
     if nbsq_and(same, set) == 0 {
         return nbsk_had(cx, kx, leaf, c, go, i + 1);
     }
-    __mind_store_i64(kx + 64, 400);
-    nbfp_same_word(nbky_outside(kx, leaf), 1)
+    nbfp_same_word(nbtv_name(kx, leaf, 24), 1)
 }
 pub fn nbsk_has(buf: i64, b: i64, want: i64, i: i64) -> i64 {
     if i >= nblc_f(b, 6) {

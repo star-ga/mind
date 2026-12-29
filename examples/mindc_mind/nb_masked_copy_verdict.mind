@@ -258,7 +258,8 @@ pub fn nbsz_right(tx: i64, rw: i64) -> i64 {
 // The fn node `new` when its body keeps the meaning of the body of `node`, else `node` (or a refused body in a test build). `plain` is the
 // node with the fields of its inner loops as loads (nb_masked_copy_field.mind), from which `new` was made.
 pub fn nbsz_verdict(buf: i64, node: i64, plain: i64, new: i64, srt: i64) -> i64 {
-    let tx: i64 = __mind_alloc(32);
+    let tx: i64 = __mind_alloc(40);
+    __mind_store_i64(tx + 32, srt);
     __mind_store_i64(tx, nbfn_text());
     __mind_store_i64(tx + 8, buf);
     __mind_store_i64(tx + 16, node);

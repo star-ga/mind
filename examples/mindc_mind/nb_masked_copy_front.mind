@@ -4,7 +4,7 @@
 //
 // The second reading of the column rule (nb_masked_copy.mind), the front of one new way: the ranges, the inputs of the block, the key, and the
 // ends. The points and their numbers stand in the head of nb_masked_copy_check.mind.
-//   tx: 0 text block, 1 buffer, 2 fn node, 3 the body as written.
+//   tx: 0 text block, 1 buffer, 2 fn node, 3 the body as written, 4 the table of the records.
 // PART RULE: intrinsics and other parts only.
 
 import nb_loop_fill_node;
@@ -15,6 +15,7 @@ import nb_loop_keep_proof;
 import nb_opt_licm_scan;
 import nb_masked_copy_check;
 import nb_masked_copy_read;
+import nb_masked_copy_types;
 
 // ---- the new way in front of the loop w ----
 pub fn nbsz_front(tx: i64, wo: i64, w: i64, front: i64) -> i64 {
@@ -41,7 +42,8 @@ pub fn nbsz_front(tx: i64, wo: i64, w: i64, front: i64) -> i64 {
     if nbfp_eq(buf, nblc_f(nblc_f(w, 3), 3), c) == 0 {
         return 0;
     }
-    let kx: i64 = __mind_alloc(72);
+    let kx: i64 = __mind_alloc(80);
+    __mind_store_i64(kx + 72, __mind_load_i64(tx + 32));
     let mut i: i64 = 0;
     while i < 4 {
         __mind_store_i64(kx + i * 8, __mind_load_i64(tx + i * 8));
@@ -63,6 +65,10 @@ pub fn nbsz_front(tx: i64, wo: i64, w: i64, front: i64) -> i64 {
         if nbfc_untouched(buf, w, bnd) == 0 {
             return 0;
         }
+    }
+    // whole numbers of 64 bits
+    if nbsq_and(nbfp_same_word(nbtv_name(kx, c, 24), 1), nbfp_same_word(nbtv_of(kx, bnd, 24), 1)) == 0 {
+        return 0;
     }
     let vx: i64 = __mind_alloc(80);
     __mind_store_i64(vx, __mind_load_i64(tx));

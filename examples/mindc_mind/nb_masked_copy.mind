@@ -60,7 +60,7 @@ pub fn nbsr_bytes() -> i64 {
 
 // Hidden names (nb_loop_fill_node.mind), by number: 2 r, 3 the rows, 16 to 20 the range of the stores, 56 and up those of the loads,
 // 80 Q, 81 valid, 82 and 83 had, 84 was, 85 the word of S.
-// The function record fx: 0 text block, 1 buffer, 2 fn node, 3 fn facts, 4 the loops that fired.
+// The function record fx: 0 text block, 1 buffer, 2 fn node, 3 fn facts, 4 the loops that fired, 5 the types of the names (nb_loop_find.mind).
 pub fn nbsr_q(fx: i64, off: i64) -> i64 {
     nbfn_bin(op_add(), nbfn_name(fx, 80), nbfn_int(off))
 }
@@ -133,8 +133,9 @@ pub fn nbsr_key_at(buf: i64, s: i64, c: i64) -> i64 {
     a
 }
 
-pub fn nbsr_context(lx: i64, key: i64, c: i64, wof: i64) -> i64 {
-    let sx: i64 = __mind_alloc(104);
+pub fn nbsr_context(lx: i64, key: i64, c: i64, wof: i64, types: i64) -> i64 {
+    let sx: i64 = __mind_alloc(112);
+    __mind_store_i64(sx + 104, types);
     __mind_store_i64(lx + 48, key);
     __mind_store_i64(lx + 64, nbsp_most());
     let n: i64 = nbfm_n(lx) * 4 + 64;
@@ -181,7 +182,16 @@ pub fn nbsr_try(fx: i64, wo: i64, w: i64) -> i64 {
     if nbfm_bind(lx, key, nbfm_n(lx)) != 0 {
         return 0;
     }
-    let sx: i64 = nbsr_context(lx, key, c, wof);
+    // the counter and the end of the range are whole numbers of 64 bits
+    let sx: i64 = nbsr_context(lx, key, c, wof, __mind_load_i64(fx + 40));
+    if nbsp_typed(sx, c) != 1 {
+        return 0;
+    }
+    if ast_kind(b) == ast_ident() {
+        if nbsp_typed(sx, b) != 1 {
+            return 0;
+        }
+    }
     let n: i64 = nbfm_n(lx);
     let sa: i64 = nbfm_at(lx, 2);
     if nbsp_idle(sx, sa, n, 0, 0) * nbsp_idle(sx, sa, n, 0, 1) == 0 {

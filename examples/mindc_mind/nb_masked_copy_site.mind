@@ -13,9 +13,12 @@ import nb_loop_fill_find;
 import nb_loop_fill_forms;
 import nb_loop_fill_node;
 import nb_loop_fill_value;
+import nb_loop_find;
 import nb_loop_keep;
 import nb_loop_keep_scope;
 import nb_loop_keep_tree;
+import nb_loop_name;
+import nb_loop_rows;
 import nb_opt_level;
 import nb_opt_licm_facts;
 import nb_masked_copy;
@@ -239,14 +242,20 @@ pub fn nbss_block(fx: i64, b: i64) -> i64 {
 
 // ---- the call in the lowering (nb_lower_fn_rules) ----
 // The fn node with the rule in its body, or the node. `written` has the counter tables in its body, `before` is the node without them.
-pub fn nbss_fn_node(buf: i64, written: i64, before: i64, flags: i64, srt: i64) -> i64 {
+pub fn nbss_fn_node(buf: i64, written: i64, before: i64, flags: i64, srt: i64, ordered: i64, n_fns: i64) -> i64 {
     if (flags & nbo_flag_full()) * (nbo_pass_mask() & 256) == 0 {
         return written;
     }
     if written == before {
         return written;
     }
-    let node: i64 = nbsj_node(buf, written, srt);
+    let fns: i64 = nlt_functions(buf, ordered, n_fns);
+    __mind_store_i64(fns + 24, srt);
+    let types: i64 = nlt_fill(buf, before, fns, 0);
+    if nlt_t(types, 12) != 0 {
+        return written;
+    }
+    let node: i64 = nbsj_node(buf, written, srt, types);
     let body: i64 = ast_child2(node);
     if ast_kind(body) != ast_block() {
         return written;
@@ -254,12 +263,13 @@ pub fn nbss_fn_node(buf: i64, written: i64, before: i64, flags: i64, srt: i64) -
     if (nbks_blocks(buf, body) + nbsr_bytes()) > nbfb_fn_max() {
         return written;
     }
-    let fx: i64 = __mind_alloc(40);
+    let fx: i64 = __mind_alloc(48);
     __mind_store_i64(fx, nbfn_text());
     __mind_store_i64(fx + 8, buf);
     __mind_store_i64(fx + 16, node);
     __mind_store_i64(fx + 24, nbl_facts(body));
     __mind_store_i64(fx + 32, 0);
+    __mind_store_i64(fx + 40, types);
     let nb: i64 = nbss_block(fx, body);
     if __mind_load_i64(fx + 32) == 0 {
         return written;

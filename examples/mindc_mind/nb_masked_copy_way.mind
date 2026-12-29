@@ -34,7 +34,7 @@ pub fn nbsw_let(tx: i64, sx: i64, s: i64, l: i64, free: i64) -> i64 {
     let nm: i64 = ast_child0(s);
     let lo: i64 = ast_span_lo(nm);
     let hi: i64 = ast_span_hi(nm);
-    if nbfn_type(buf, ast_child1(s)) > 3 {
+    if nbfn_type(buf, ast_child1(s)) > 2 {
         return 0;
     }
     if nbfm_count(lx, 1, lo, hi) != 0 {
