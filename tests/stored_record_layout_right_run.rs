@@ -138,14 +138,14 @@ fn score() -> i64 { let a: P = -1; return 1; }"#,
         1,
     ),
     (
-        "number_as_option",
-        r#"fn score() -> i64 { let o: Option<i64> = 5; return 1; }"#,
+        "null_as_option",
+        r#"fn score() -> i64 { let o: Option<i64> = 0; let r: Result<i64, i64> = -1; return 1; }"#,
         &[],
         1,
     ),
     (
-        "number_as_string",
-        r#"fn score() -> i64 { let s: string = 3; return 1; }"#,
+        "null_as_string",
+        r#"fn score() -> i64 { let s: string = 0; let t: string = -1; return 1; }"#,
         &[],
         1,
     ),
@@ -316,6 +316,25 @@ fn a_right_value_stays() {
     }
     for (name, program, modules, score) in BUILT {
         assert_build(&format!("layout_right_{name}"), program, modules, *score);
+    }
+}
+
+/// A written number is the address of no value: the first read of it would end the program with a
+/// memory fault. The null and a mark of -1 stay, see `null_as_option` and `null_as_string`.
+#[test]
+fn a_written_number_in_the_place_of_an_address_is_refused() {
+    for (name, ty, form) in [
+        ("option", "Option<i64>", "write `Some(x)` or `None`"),
+        ("result", "Result<i64, i64>", "[E2001]"),
+        ("string", "string", "write the text in quotes"),
+    ] {
+        let program = format!("fn score() -> i64 {{ let o: {ty} = 5; return 1; }}");
+        assert_refused(
+            &format!("layout_right_number_{name}"),
+            &program,
+            &[],
+            &["[E2001]", form],
+        );
     }
 }
 
