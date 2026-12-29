@@ -22,6 +22,7 @@ import nb_loop_fill_value;
 import nb_loop_name;
 import nb_loop_rows;
 import nb_opt_licm_facts;
+import nb_parse_words;
 import nb_masked_copy_inside;
 
 pub fn nbsp_at(sx: i64, k: i64) -> i64 {

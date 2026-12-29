@@ -13,6 +13,7 @@
 import nb_ast;
 import nb_loop_apart;
 import nb_loop_fill;
+import nb_loop_fill_body;
 import nb_loop_fill_find;
 import nb_loop_fill_forms;
 import nb_loop_fill_node;

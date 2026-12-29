@@ -21,6 +21,7 @@ import nb_loop_fill_proof;
 import nb_loop_fill_pure;
 import nb_loop_fill_ranges;
 import nb_loop_keep_proof;
+import nb_opt_licm_check;
 import nb_opt_licm_scan;
 import nb_masked_copy_field_check;
 import nb_masked_copy_read;
