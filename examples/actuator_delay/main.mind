@@ -1,0 +1,137 @@
+// Does a measured actuator delay fit the delay model?
+//
+// A is the moment the controller sends the command. B is the moment the
+// actuator moves. Every time is a whole number of one unit, here milliseconds,
+// so no result is rounded. The numbers are made up.
+//
+// Each fact gives a window for the delay B - A: a lowest and a highest value.
+// If every fact is right, the true delay is in every window, so the answer is
+// the overlap of them all. No overlap is a contradiction. No bound at all is an
+// unknown.
+import std.string;
+import std.io;
+
+// Far outside every real delay. A window that reaches it has no bound.
+fn far() -> i64 {
+    1000000000000
+}
+
+// The window of one measurement: `delay` is the difference of the two stamps,
+// and `error` bounds the clocks and the detection of the movement together.
+// A negative `error` means that nobody can bound it.
+fn lowest(delay: i64, error: i64) -> i64 {
+    if error < 0 {
+        return 0 - far();
+    }
+    delay - error
+}
+
+fn highest(delay: i64, error: i64) -> i64 {
+    if error < 0 {
+        return far();
+    }
+    delay + error
+}
+
+// The overlap of two windows starts at the larger start and ends at the
+// smaller end.
+fn larger(a: i64, b: i64) -> i64 {
+    if a > b {
+        return a;
+    }
+    b
+}
+
+fn smaller(a: i64, b: i64) -> i64 {
+    if a < b {
+        return a;
+    }
+    b
+}
+
+fn say(text: String) -> i64 {
+    print_bytes(string_addr(text), string_len(text))
+}
+
+// Prints a whole number, digit by digit.
+fn say_number(n: i64) -> i64 {
+    if n < 0 {
+        say("-");
+        return say_number(0 - n);
+    }
+    if n > 9 {
+        say_number(n / 10)
+    }
+    print_bytes(string_addr("0123456789") + n % 10, 1)
+}
+
+// Prints a window and returns 1 if it holds a value, 0 for a contradiction.
+fn show(label: String, lo: i64, hi: i64) -> i64 {
+    say(label);
+    if lo > hi {
+        say("contradiction\n");
+        return 0;
+    }
+    if hi == far() {
+        say("unknown\n");
+        return 1;
+    }
+    say_number(lo);
+    say(" to ");
+    say_number(hi);
+    say(" ms\n");
+    1
+}
+
+// One sensor against the model.
+fn one_sensor(m_lo: i64, m_hi: i64, delay: i64, error: i64) -> i64 {
+    let lo: i64 = lowest(delay, error);
+    let hi: i64 = highest(delay, error);
+    show("  model              ", m_lo, m_hi);
+    show("  sensor             ", lo, hi);
+    show("  answer             ", larger(m_lo, lo), smaller(m_hi, hi))
+}
+
+// Two sensors and the model. If they clash, leave out one fact at a time. When
+// the clash goes away for exactly one fact, that fact is the one to check first.
+fn two_sensors(m_lo: i64, m_hi: i64, d1: i64, d2: i64, error: i64) -> i64 {
+    let lo1: i64 = lowest(d1, error);
+    let hi1: i64 = highest(d1, error);
+    let lo2: i64 = lowest(d2, error);
+    let hi2: i64 = highest(d2, error);
+    show("  model              ", m_lo, m_hi);
+    show("  sensor 1           ", lo1, hi1);
+    show("  sensor 2           ", lo2, hi2);
+    if show("  answer             ", larger(m_lo, larger(lo1, lo2)), smaller(m_hi, smaller(hi1, hi2))) == 1 {
+        return 0;
+    }
+    let a: i64 = show("  without the model  ", larger(lo1, lo2), smaller(hi1, hi2));
+    let b: i64 = show("  without sensor 1   ", larger(m_lo, lo2), smaller(m_hi, hi2));
+    let c: i64 = show("  without sensor 2   ", larger(m_lo, lo1), smaller(m_hi, hi1));
+    say("  check first        ");
+    if a + b + c != 1 {
+        return say("not decided\n");
+    }
+    if a == 1 {
+        return say("the model\n");
+    }
+    if b == 1 {
+        return say("sensor 1\n");
+    }
+    say("sensor 2\n")
+}
+
+fn main() -> i64 {
+    // The model: 100 ms, give or take 2 ms.
+    let m_lo: i64 = 98;
+    let m_hi: i64 = 102;
+    say("1. The stamps differ by 104 ms, with an error up to 3 ms\n");
+    one_sensor(m_lo, m_hi, 104, 3);
+    say("2. The stamps differ by 112 ms, with an error up to 3 ms\n");
+    one_sensor(m_lo, m_hi, 112, 3);
+    say("3. Like 2, and a second sensor says 101 ms\n");
+    two_sensors(m_lo, m_hi, 112, 101, 3);
+    say("4. No model, and nobody can bound the clock error\n");
+    show("  answer             ", lowest(112, 0 - 1), highest(112, 0 - 1));
+    0
+}

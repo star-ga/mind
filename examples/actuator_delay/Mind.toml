@@ -1,0 +1,10 @@
+[package]
+name = "actuator_delay"
+version = "0.1.0"
+authors = ["STARGA Inc."]
+license = "Apache-2.0"
+description = "Does a measured actuator delay fit the delay model? An exact integer check with three answers"
+
+[build]
+target = "cpu"
+entry = "main.mind"
