@@ -10,7 +10,7 @@ x86_64. A pre-built binary needs no Rust toolchain.
 ### Linux and macOS
 
 ```sh
-curl -sSL https://mindlang.dev/install.sh | sh
+curl --proto '=https' --tlsv1.2 -fsSL https://mindlang.dev/install.sh | sh
 ```
 
 `https://mindlang.dev/install.sh` serves a copy of `scripts/install.sh` in
@@ -31,13 +31,13 @@ the variable on `sh`, the process that runs the script. A variable set before
 `curl` goes to `curl`, and the script installs the latest release.
 
 ```sh
-curl -sSL https://mindlang.dev/install.sh | MIND_VERSION=v0.10.9 sh
+curl --proto '=https' --tlsv1.2 -fsSL https://mindlang.dev/install.sh | MIND_VERSION=v0.10.9 sh
 ```
 
 Preview the download and the install path. The script writes nothing.
 
 ```sh
-curl -sSL https://mindlang.dev/install.sh | MIND_DRY_RUN=1 sh
+curl --proto '=https' --tlsv1.2 -fsSL https://mindlang.dev/install.sh | MIND_DRY_RUN=1 sh
 ```
 
 The script downloads `<asset>.sha256` and checks the asset against it. On a
@@ -46,6 +46,8 @@ To install a release that publishes no `.sha256` file, set
 `MIND_ALLOW_UNVERIFIED=1` on `sh`: when the server answers that the file does
 not exist (HTTP 404), the script then installs without the check and prints a
 warning. A mismatch, a network error and any other answer still stop the install. The asset names are in the manual table below.
+
+Each request of the script takes `https` with TLS 1.2 or newer only, and so does each redirect.
 
 The whole script is one function that its last line calls, so a download of
 the script that stops part way runs no command.
@@ -263,7 +265,7 @@ on the Windows runner before a tag; G-a, G-c and G-d need a binary built from
 the tag's tree and run there only at the tag.
 
 `installers-offline.yml` runs `install.sh` with no network against a stub
-archive. It requires an install on a matching checksum, a refusal on a
+archive. It requires `https` with TLS 1.2 or newer in each request, an install on a matching checksum, a refusal on a
 mismatch, on a checksum file that is not a SHA-256 hash and on a failed
 checksum download, an install with no checksum file only on HTTP 404 with
 `MIND_ALLOW_UNVERIFIED=1`, a refusal of a tag that is no plain tag name, the error `could not write` with status 1

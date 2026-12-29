@@ -6,7 +6,8 @@ name: Installers (offline)
 # installs only on a matching SHA-256, stops on a checksum file it cannot fetch
 # (MIND_ALLOW_UNVERIFIED=1 passes only a 404), without a hash tool or a hash from it, on a bad tag and on a folder
 # where it cannot write, and runs no command when the script it reads on standard input is cut off at any line (the
-# `curl ... | sh` form).
+# `curl ... | sh` form). The stand-in serves only a request with `--proto '=https' --tlsv1.2`, and the last step
+# holds the same two options for each curl command of the install texts.
 #
 # installers.yml tests the published release; this workflow needs no release.
 # It is not in .github/required-ci-jobs.tsv, like installers.yml.
@@ -16,10 +17,16 @@ on:
     branches: [ main, land/next ]
     paths:
       - 'scripts/install.sh'
+      - 'README.md'
+      - 'docs/install.md'
+      - '.github/actions/release-notes/action.yml'
       - '.github/workflows/installers-offline.yml'
   pull_request:
     paths:
       - 'scripts/install.sh'
+      - 'README.md'
+      - 'docs/install.md'
+      - '.github/actions/release-notes/action.yml'
       - '.github/workflows/installers-offline.yml'
   workflow_dispatch:
 
@@ -63,12 +70,15 @@ jobs:
           good="${good%% *}  asset.tar.gz"
           cat > "$t/stub/curl" <<'STUB'
           #!/bin/sh
-          out=""; url=""; form=""
+          out=""; url=""; form=""; proto=""; tls=""
           while [ "$#" -gt 0 ]; do
-            case "$1" in -o) out="$2"; shift 2 ;; -w) form="$2"; shift 2 ;; -*) shift ;; *) url="$1"; shift ;; esac
+            case "$1" in -o) out="$2"; shift 2 ;; -w) form="$2"; shift 2 ;; --proto) proto="$2"; shift 2 ;; --tlsv1.2) tls="$1"; shift ;;
+              -*) shift ;; *) url="$1"; shift ;; esac
           done
           printf '%s\n' "$url" >> "$T/curl.log"
+          [ "$proto $tls" = "=https --tlsv1.2" ] || { echo "stand-in for curl: want --proto '=https' --tlsv1.2 for $url" >&2; exit 2; }
           case "$url" in
+            https://api.github.com/*) printf '{\n  "tag_name": "v0.0.0"\n}\n' ;;
             *.sha256) code=200; case "$SUM" in fail*) exit "${SUM#fail}" ;; http*) code="${SUM#http}" ;; esac
               printf '%s\n' "$SUM" > "$out"; [ -z "$form" ] || printf '%s' "$code" ;;
             *) cp "$T/asset.tar.gz" "$out" ;;
@@ -101,6 +111,8 @@ jobs:
           check refuse fail7 MIND_ALLOW_UNVERIFIED=1
           check refuse "$good" MIND_VERSION=../../other/releases/download/v1
           check refuse "$good" "MIND_VERSION=v1 x"
+          check ok "$good" MIND_VERSION=
+          says "Latest release: v0.0.0"
           check refuse "$zeros  asset.tar.gz" MIND_ALLOW_UNVERIFIED=1
           # A folder where the user may not write: status 1, the reason, and the old file stays.
           closed="$t/closed"; mkdir "$closed"; echo old > "$closed/mindc"; chmod 555 "$closed" "$closed/mindc"
@@ -140,3 +152,15 @@ jobs:
           done
           [ "$fails" -eq 0 ] || { echo "FAIL: $fails check(s) failed"; exit 1; }
           echo "PASS: $n install cases and $total cut-off prefixes"
+
+      - name: Each curl command of the installer and of the install texts takes https with TLS 1.2 or newer only
+        run: |
+          set -euo pipefail
+          fails=0
+          for f in scripts/install.sh README.md docs/install.md .github/actions/release-notes/action.yml; do
+            all=$(grep -cE 'curl +-' "$f" || true)
+            good=$(grep -cE "curl --proto '=https' --tlsv1\.2 -" "$f" || true)
+            if [ "$all" -gt 0 ] && [ "$all" = "$good" ]; then echo "PASS: $f: $all command(s)"; else
+              grep -nE 'curl +-' "$f" || true; echo "FAIL: $f: $good of $all curl command(s) start with curl --proto '=https' --tlsv1.2"; fails=$((fails + 1)); fi
+          done
+          [ "$fails" -eq 0 ]

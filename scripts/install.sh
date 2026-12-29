@@ -2,8 +2,8 @@
 # MIND compiler (mindc) installer — downloads a pre-built binary from the
 # GitHub Releases page, verifies its SHA-256, and installs it on PATH.
 #
-#   curl -sSL https://mindlang.dev/install.sh | sh
-#   curl -sSL https://mindlang.dev/install.sh | MIND_VERSION=v0.10.9 sh
+#   curl --proto '=https' --tlsv1.2 -fsSL https://mindlang.dev/install.sh | sh
+#   curl --proto '=https' --tlsv1.2 -fsSL https://mindlang.dev/install.sh | MIND_VERSION=v0.10.9 sh
 #
 # Set an override on sh (right of the pipe). On curl it never reaches this script.
 #
@@ -63,13 +63,14 @@ main() {
     asset="mindc-${os}-${arch}.tar.gz"
 
     # -- Resolve the release tag ----------------------------------------------
+    # Each request of this script, and each redirect of it, is https with TLS 1.2 or newer.
     if [ -n "${MIND_VERSION:-}" ]; then
         tag="$MIND_VERSION"
         info "Using pinned version: $tag"
     else
         info "Fetching latest release tag from GitHub..."
         tag="$(
-            curl -fsSL "https://api.github.com/repos/${REPO}/releases/latest" \
+            curl --proto '=https' --tlsv1.2 -fsSL "https://api.github.com/repos/${REPO}/releases/latest" \
             | grep '"tag_name"' | head -1 | sed -E 's/.*"tag_name": *"([^"]+)".*/\1/'
         )"
         [ -n "$tag" ] || err "could not resolve latest release tag"
@@ -109,12 +110,12 @@ main() {
     trap 'rm -rf "$tmp"' EXIT
 
     info "Downloading $asset ..."
-    curl -fsSL "$asset_url" -o "${tmp}/${asset}" || err "download failed: $asset_url"
+    curl --proto '=https' --tlsv1.2 -fsSL "$asset_url" -o "${tmp}/${asset}" || err "download failed: $asset_url"
 
     info "Verifying SHA-256 ..."
     # The HTTP status of the checksum request. MIND_ALLOW_UNVERIFIED=1 passes only a 404 (the release has no .sha256
     # file); a network error or any other status stops the install, so a blocked request never skips the check.
-    sha_status="$(curl -sSL -o "${tmp}/${asset}.sha256" -w '%{http_code}' "$sha_url" 2>/dev/null)" || sha_status="000"
+    sha_status="$(curl --proto '=https' --tlsv1.2 -sSL -o "${tmp}/${asset}.sha256" -w '%{http_code}' "$sha_url" 2>/dev/null)" || sha_status="000"
     if [ "$sha_status" = "200" ]; then
         # Both values must be 64 hex digits before they are compared.
         expected="$(awk 'NR == 1 {print $1}' "${tmp}/${asset}.sha256")"

@@ -353,7 +353,7 @@ jobs:
           #!/bin/sh
           out=""; url=""; form=""
           while [ "$#" -gt 0 ]; do
-            case "$1" in -o) out="$2"; shift 2 ;; -w) form="$2"; shift 2 ;; -*) shift ;; *) url="$1"; shift ;; esac
+            case "$1" in -o) out="$2"; shift 2 ;; -w) form="$2"; shift 2 ;; --proto) shift 2 ;; -*) shift ;; *) url="$1"; shift ;; esac
           done
           test -n "$out" && test -n "$url" || exit 2
           cp "$LAYOUT_DIR/$(basename "$url")" "$out" || exit 22
@@ -431,7 +431,7 @@ jobs:
           #!/bin/sh
           out=""; url=""; form=""
           while [ "$#" -gt 0 ]; do
-            case "$1" in -o) out="$2"; shift 2 ;; -w) form="$2"; shift 2 ;; -*) shift ;; *) url="$1"; shift ;; esac
+            case "$1" in -o) out="$2"; shift 2 ;; -w) form="$2"; shift 2 ;; --proto) shift 2 ;; -*) shift ;; *) url="$1"; shift ;; esac
           done
           test -n "$out" && test -n "$url" || exit 2
           cp "/alpine/${url##*/}" "$out" || exit 22

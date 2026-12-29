@@ -40,7 +40,7 @@ runs:
 
           ```bash
           # Linux/macOS
-          curl -LO https://github.com/star-ga/mind/releases/download/v${{ inputs.version }}/mindc-linux-x64.tar.gz
+          curl --proto '=https' --tlsv1.2 -fLO https://github.com/star-ga/mind/releases/download/v${{ inputs.version }}/mindc-linux-x64.tar.gz
           mkdir mindc-dist && tar -xzf mindc-linux-x64.tar.gz -C mindc-dist
           sudo mv mindc-dist/mindc /usr/local/bin/
           mindc --version

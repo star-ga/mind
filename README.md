@@ -12,7 +12,7 @@
 ## Install
 
 ```sh
-curl -sSL https://mindlang.dev/install.sh | sh
+curl --proto '=https' --tlsv1.2 -fsSL https://mindlang.dev/install.sh | sh
 ```
 
 Pre-built binaries for Linux, macOS, and Windows — no Rust toolchain required.
