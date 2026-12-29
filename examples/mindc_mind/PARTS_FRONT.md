@@ -115,6 +115,7 @@ new digests in `tests/fixtures/strlit_unchanged_rebless.tsv`.
   and the merge set of an `if` with its memo.
 - `nb_f64_bits.mind`: The bits of an f64 that a program can see: the one NaN, the sign flip
   of a negation and the type tag of f64 cells.
+- `nb_const_list.mind`: A constant list of i64, f64 or texts: its elements stand one time in the read-only segment.
 - `nb_f64_narrow.mind`: The cast of an f64 to an integer of 8, 16 or 32 bits: the nearest number of the type, NaN gives 0.
 - `nb_names.mind`: The names of a native function: the let table, the parameters and
   `nb_name_slot`, the one lookup of a name. It gives a slot, the innermost declaration first.

@@ -1,0 +1,46 @@
+# A constant list, `const A: [T; N] = [..]` with T = i64, f64 or String, read as `A[i]`: the values of the declaration,
+# and exit status 77 for an index outside. Columns: name, exit status, program. Read by self_host_native_shadow_scope_smoke.py.
+i64.read	40	const A: [i64; 4] = [10, 20, 30, 40]; fn main() -> i64 { let i = 2; return A[i] + A[0]; }
+i64.loop	100	const A: [i64; 4] = [10, 20, 30, 40]; fn g(i: i64) -> i64 { return A[i]; } fn main() -> i64 { let mut s = 0; for i in 0..4 { s = s + g(i); } return s; }
+i64.minus	64	const K: i64 = 7; const A: [i64; 4] = [0 - 1, 2 * 3, K, 1 << 4]; fn main() -> i64 { let mut s = 0; for i in 0..4 { s = s * 3 + A[i]; } return s; }
+i64.neg	5	const A: [i64; 3] = [-1, -(2), (8)]; fn main() -> i64 { let mut s = 0; for i in 0..3 { s = s + A[i]; } return s; }
+i64.edges	7	const A: [i64; 2] = [9223372036854775807, -9223372036854775808]; fn main() -> i64 { let i = 0; if A[i] + A[1] == 0 - 1 { return 7; } return 3; }
+f64.read	7	const A: [f64; 4] = [1.5, 2.5, 3.5, 4.5]; fn main() -> i64 { let i = 2; return (A[i] * 2.0) as i64; }
+f64.minus	5	const A: [f64; 3] = [-1.5, 2.0, -0.0]; fn main() -> i64 { let mut s = 0.0; for i in 0..3 { s = s + A[i]; } return (s * 10.0) as i64; }
+f64.minus_zero	7	const A: [f64; 2] = [-0.0, 0.0]; fn main() -> i64 { let i = 0; if __mind_f64_to_bits(A[i]) < 0 { if __mind_f64_to_bits(A[i + 1]) == 0 { return 7; } } return 3; }
+f64.whole	100	const A: [f64; 2] = [1, 2.5]; fn main() -> i64 { let i = 0; return (A[i] * 100.0) as i64; }
+f64.exact	7	const A: [f64; 3] = [0.1, 1.0e300, 2.2250738585072014e-308]; fn main() -> i64 { let i = 0; if A[i] == 0.1 { if A[i + 1] == 1.0e300 { if A[i + 2] > 0.0 { return 7; } } } return 3; }
+f64.below	42	fn main() -> i64 { let i = 1; return A[i] as i64; } const A: [f64; 2] = [1.5, 42.5];
+f64.call_index	60	const A: [f64; 3] = [1.5, 2.5, 3.5]; fn k(i: i64) -> i64 { return i; } fn main() -> i64 { return ((A[k(1)] + A[k(2)]) * 10.0) as i64; }
+f64.two_lists	96	const A: [f64; 2] = [1.5, 2.5]; const B: [f64; 2] = [10.0, 20.0]; fn main() -> i64 { let mut s = 0.0; for i in 0..2 { s = s + A[i] * B[i]; } for i in 0..2 { s = s + A[i] * B[1 - i] / 5.0; } return s as i64 + 20; }
+f64.param_index	35	const A: [f64; 3] = [1.5, 2.5, 3.5]; fn g(i: i64, x: f64) -> f64 { return A[i] * x; } fn main() -> i64 { return g(2, 10.0) as i64; }
+f64.as_argument	9	const A: [f64; 2] = [4.5, 2.0]; fn m(a: f64, b: f64) -> f64 { return a * b; } fn main() -> i64 { let i = 0; return m(A[i], A[i + 1]) as i64; }
+f64.condition	4	const A: [f64; 5] = [0.1, 0.2, 0.4, 0.8, 1.6]; fn main() -> i64 { let mut i = 0; while A[i] < 1.0 { i = i + 1; } return i; }
+f64.over	77	const A: [f64; 2] = [1.5, 2.5]; fn g(i: i64) -> f64 { return A[i]; } fn main() -> i64 { return g(2) as i64; }
+f64.under	77	const A: [f64; 2] = [1.5, 2.5]; fn g(i: i64) -> f64 { return A[i]; } fn main() -> i64 { return g(0 - 1) as i64; }
+text.read	100	import std.string; const A: [String; 2] = ["ab", "cd"]; fn main() -> i64 { let i = 1; let s: String = A[i]; return string_get_byte(s, 1); }
+text.argument	205	import std.string; const A: [String; 3] = ["ab", "", "a\txyz"]; fn n(s: String) -> i64 { return s.len; } fn main() -> i64 { let mut t = 0; for i in 0..3 { t = t * 10 + n(A[i]); } return t; }
+text.result	99	import std.string; const A: [String; 2] = ["ab", "cd"]; fn pick(i: i64) -> String { return A[i]; } fn main() -> i64 { let s: String = pick(1); return string_get_byte(s, 0); }
+text.no_let_type	2	import std.string; const A: [String; 2] = ["ab", "cd"]; fn n(s: String) -> i64 { return s.len; } fn main() -> i64 { let i = 0; let s = A[i]; return n(s); }
+text.beside_literals	105	import std.string; const A: [String; 2] = ["a", "bcd"]; fn n(s: String) -> i64 { return s.len; } fn main() -> i64 { let x = n("0123456789"); let mut t = 0; for i in 0..2 { t = t + n(A[i]); } return x * 10 + t + n("z"); }
+text.over	77	import std.string; const A: [String; 2] = ["ab", "cd"]; fn n(s: String) -> i64 { return s.len; } fn g(i: i64) -> i64 { return n(A[i]); } fn main() -> i64 { return g(2); }
+in_loop_many	7	const A: [f64; 8] = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0]; fn main() -> i64 { let mut s = 0.0; let mut k = 0; while k < 40000000 { s = s + A[k % 8]; k = k + 1; } if s == 180000000.0 { return 7; } return 3; }
+local_wins	6	const A: [i64; 2] = [1, 2]; fn main() -> i64 { let A = [5, 6]; return A[1]; }
+param_wins	3	const A: [i64; 2] = [1, 2]; fn f(A: i64) -> i64 { return A + 1; } fn main() -> i64 { return f(A[1]); }
+literal_over	REFUSED	const A: [i64; 2] = [1, 2]; fn main() -> i64 { return A[2]; }
+store	REFUSED	const A: [i64; 3] = [1, 2, 3]; fn main() -> i64 { A[0] = 5; return A[0]; }
+store_sum	REFUSED	const A: [i64; 3] = [1, 2, 3]; fn main() -> i64 { A[0] += 5; return A[0]; }
+copy	REFUSED	const A: [i64; 3] = [1, 2, 3]; fn main() -> i64 { let b = A; return b[1]; }
+argument	REFUSED	const A: [i64; 3] = [1, 2, 3]; fn f(a: i64) -> i64 { return a; } fn main() -> i64 { return f(A); }
+count_low	REFUSED	const A: [f64; 4] = [1.0, 2.0, 3.0]; fn main() -> i64 { let i = 1; return A[i] as i64; }
+count_high	REFUSED	const A: [f64; 2] = [1.0, 2.0, 3.0]; fn main() -> i64 { let i = 1; return A[i] as i64; }
+twice	REFUSED	const A: [i64; 1] = [1]; const A: [i64; 1] = [2]; fn main() -> i64 { let i = 0; return A[i]; }
+i64.too_large	REFUSED	const A: [i64; 2] = [1, 9223372036854775808]; fn main() -> i64 { let i = 0; return A[i]; }
+i64.with_f64	REFUSED	const A: [i64; 2] = [1, 2.5]; fn main() -> i64 { let i = 0; return A[i]; }
+i64.zero_division	REFUSED	const A: [i64; 2] = [1, 4 / 0]; fn main() -> i64 { let i = 0; return A[i]; }
+f64.sum	REFUSED	const A: [f64; 2] = [1.0 / 4.0, 2.0]; fn main() -> i64 { let i = 0; return A[i] as i64; }
+text.number	REFUSED	import std.string; const A: [String; 2] = ["ab", 5]; fn n(s: String) -> i64 { return s.len; } fn main() -> i64 { let i = 0; return n(A[i]); }
+text.as_number	REFUSED	import std.string; const A: [String; 2] = ["ab", "cd"]; fn main() -> i64 { let i = 0; return A[i] + 1; }
+text.as_i64	REFUSED	import std.string; const A: [String; 2] = ["ab", "cd"]; fn main() -> i64 { let i = 0; let x: i64 = A[i]; return x; }
+i32.list	REFUSED	const A: [i32; 2] = [1, 2]; fn main() -> i64 { let i = 1; return A[i] as i64; }
+bool.list	REFUSED	const A: [bool; 2] = [true, false]; fn main() -> i64 { let i = 0; if A[i] { return 1; } return 0; }

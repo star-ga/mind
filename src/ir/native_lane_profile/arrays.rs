@@ -9,11 +9,14 @@
 //! array as an operand, argument, return value or assignment, a non-constant
 //! element, an array-typed parameter) refuses with a named kind.
 
-use super::types::{Check, LaneProfileRejection, Ty, equal, reject};
+use super::types::{Check, LaneProfileRejection, Ty, equal, reject, scalar};
 use crate::ast::{Literal, Node, TypeAnn};
 use crate::ir::{ArrayType, ValueId};
 use crate::types::{DType, ScalarType, SemanticType};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
+
+/// The arrays of one lowered function, each with the type of its elements.
+pub(super) type Arrays = BTreeMap<ValueId, Ty>;
 
 /// Env key of an array binding. `[]` cannot begin an identifier, so the key
 /// never collides with a scalar binding, and it scopes with the env.
@@ -57,6 +60,35 @@ pub(super) fn bind(
     Ok(())
 }
 
+/// `const NAME: [T; N] = [..]` with `T` = i64, f64 or String: the elements stand in the image, so
+/// each one has its value here (examples/mindc_mind/nb_const_list.mind).
+pub(super) fn bind_const(
+    name: &str,
+    ann: Option<&TypeAnn>,
+    elements: &[Node],
+    env: &mut BTreeMap<String, Ty>,
+) -> Check<()> {
+    let Some(TypeAnn::Array { element, .. }) = ann else {
+        return reject("lane.source.array_literal");
+    };
+    let text = is_text(element);
+    let known = |node: &Node| match element.as_ref() {
+        TypeAnn::ScalarF64 => crate::opt::fold::const_float(node).is_some(),
+        _ if text => matches!(node, Node::Lit(Literal::Str(_), _)),
+        _ => int_literal(node),
+    };
+    let ty = scalar(element).ok().filter(|ty| matches!(ty, Ty::I64 | Ty::F64));
+    match ty.filter(|_| elements.iter().all(known)) {
+        Some(ty) if env.insert(key(name), ty).is_none() && !env.contains_key(name) => Ok(()),
+        _ => reject("lane.source.array_element"),
+    }
+}
+
+/// The type `String` of a text, whose word is the address of its handle.
+pub(crate) fn is_text(ty: &TypeAnn) -> bool {
+    matches!(ty, TypeAnn::Named(name) if name == "String")
+}
+
 /// A scalar binding named `name` hides an outer array of that name.
 pub(super) fn shadow(name: &str, env: &mut BTreeMap<String, Ty>) {
     env.remove(&key(name));
@@ -72,14 +104,14 @@ pub(super) fn not_scalar(name: &str, env: &BTreeMap<String, Ty>) -> LaneProfileR
     }
 }
 
-/// `base[index]`: an element read from an array binding, typed i64.
+/// `base[index]`: an element read from an array binding.
 pub(super) fn read(base: &Node, index: Ty, env: &BTreeMap<String, Ty>) -> Check<Ty> {
     match base {
         Node::Lit(Literal::Ident(name), _)
             if !env.contains_key(name) && env.contains_key(&key(name)) =>
         {
             equal(index, Ty::I64)?;
-            Ok(Ty::I64)
+            Ok(env[&key(name)])
         }
         _ => reject("lane.source.index"),
     }
@@ -87,11 +119,16 @@ pub(super) fn read(base: &Node, index: Ty, env: &BTreeMap<String, Ty>) -> Check<
 
 /// Aggregate metadata may describe only the i64 arrays the walk admitted.
 pub(super) fn metadata(
-    arrays: &BTreeSet<ValueId>,
+    arrays: &Arrays,
     value_types: &BTreeMap<ValueId, ArrayType>,
 ) -> Check<()> {
     for (id, ty) in value_types {
-        if !arrays.contains(id) || ty.elem_dtype != DType::I64 {
+        let elem = match ty.elem_dtype {
+            DType::I64 => Some(&Ty::I64),
+            DType::F64 => Some(&Ty::F64),
+            _ => None,
+        };
+        if elem.is_none() || arrays.get(id) != elem {
             return reject("lane.ir.aggregate_metadata");
         }
     }
@@ -99,8 +136,8 @@ pub(super) fn metadata(
 }
 
 /// A canonical semantic type naming an admitted i64 array.
-pub(super) fn semantic(arrays: &BTreeSet<ValueId>, id: &ValueId, ty: &SemanticType) -> bool {
+pub(super) fn semantic(arrays: &Arrays, id: &ValueId, ty: &SemanticType) -> bool {
     matches!(ty, SemanticType::FixedArray { element, .. }
         if matches!(element.as_ref(), SemanticType::Scalar(ScalarType::I64)))
-        && arrays.contains(id)
+        && arrays.contains_key(id)
 }
