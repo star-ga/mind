@@ -1,0 +1,49 @@
+// Compiler-part driver for the leaf inliner self-check (nb_opt_inline_check.mind).
+// The callee `a + b` (params a, b) bound at a call with arguments x0, x1: the check
+// accepts the binding by position and rejects argument 0 for every parameter,
+// swapped arguments, a shared node and a literal that is not a fresh copy.
+// Exit = number of wrong verdicts (0).
+
+pub fn nbic_t_node(k: i64, a: i64, b: i64, c: i64, d: i64) -> i64 {
+    let n: i64 = __mind_alloc(64);
+    __mind_store_i64(n, k);
+    __mind_store_i64(n + 8, a);
+    __mind_store_i64(n + 16, b);
+    __mind_store_i64(n + 24, c);
+    __mind_store_i64(n + 32, d);
+    __mind_store_i64(n + 40, 0);
+    __mind_store_i64(n + 48, 0);
+    __mind_store_i64(n + 56, 0);
+    n
+}
+
+pub fn nbic_t_bad(got: i64, want: i64) -> i64 {
+    if got == want {
+        return 0;
+    }
+    1
+}
+
+pub fn main() -> i64 {
+    let buf: i64 = __mind_alloc(16);
+    __mind_store_i64(buf, 1650549345);
+    let params: i64 = __mind_alloc(16);
+    __mind_store_i64(params, nbic_t_node(9, 0, 0, nbic_t_node(2, 0, 1, 0, 0), 0));
+    __mind_store_i64(params + 8, nbic_t_node(9, 0, 0, nbic_t_node(2, 1, 2, 0, 0), 0));
+    let e: i64 = nbic_t_node(3, 5, 9, nbic_t_node(2, 2, 3, 0, 0), nbic_t_node(2, 3, 4, 0, 0));
+    let x0: i64 = nbic_t_node(1, 20, 21, 0, 0);
+    let x1: i64 = nbic_t_node(1, 22, 23, 0, 0);
+    let args: i64 = __mind_alloc(16);
+    __mind_store_i64(args, x0);
+    __mind_store_i64(args + 8, x1);
+    let good: i64 = nbic_same(buf, e, nbic_t_node(3, 5, 9, x0, x1), params, 2, args, 2);
+    let arg0: i64 = nbic_same(buf, e, nbic_t_node(3, 5, 9, x0, x0), params, 2, args, 2);
+    let swap: i64 = nbic_same(buf, e, nbic_t_node(3, 5, 9, x1, x0), params, 2, args, 2);
+    let shared: i64 = nbic_same(buf, e, e, params, 2, args, 2);
+    let lit: i64 = nbic_t_node(1, 7, 8, 0, 0);
+    let copy: i64 = nbic_same(buf, lit, nbic_t_node(1, 7, 8, 0, 0), params, 2, args, 2);
+    let same_lit: i64 = nbic_same(buf, lit, lit, params, 2, args, 2);
+    let short: i64 = nbic_same(buf, e, nbic_t_node(3, 5, 9, x0, x1), params, 2, args, 1);
+    let bad: i64 = nbic_t_bad(good, 1) + nbic_t_bad(arg0, 0) + nbic_t_bad(swap, 0) + nbic_t_bad(shared, 0);
+    bad + nbic_t_bad(copy, 1) + nbic_t_bad(same_lit, 0) + nbic_t_bad(short, 0)
+}

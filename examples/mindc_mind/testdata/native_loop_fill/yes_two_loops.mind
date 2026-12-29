@@ -1,0 +1,25 @@
+// FIRES twice in one function. The second loop has the same keys and other values: bits of the first loop that stay
+// set give the values of the first loop.
+fn sum(at: i64, n: i64) -> i64 {
+    let mut s = 1469598103934665603;
+    for i in 0..n { s = (s ^ (__mind_load_i8(at + i) & 255)) * 1099511628211; }
+    return s;
+}
+fn table(n: i64) -> i64 {
+    let t = __mind_alloc(n);
+    for i in 0..n { __mind_store_i8(t + i, (i * 73 + i / 192 * 149) % 251); }
+    return t;
+}
+fn run(out: i64, n: i64, t: i64, a: i64, b: i64) {
+    for i in 0..n { let v = (__mind_load_i8(t + (i & 7) * 64) & 255) * a; __mind_store_i64(out + i * 8, v); }
+    for j in 0..n { let u = (__mind_load_i8(t + (j & 7) * 64) & 255) * b; __mind_store_i64(out + 4000 + j * 8, u); }
+    for q in 0..3 {
+        for m in 0..n { let z = (__mind_load_i8(t + (m & 7) * 128) & 255) * (q + b); __mind_store_i64(out + 8000 + q * 4000 + m * 8, z); }
+    }
+}
+fn main() -> i64 {
+    let t = table(1024); let out = __mind_alloc(20000);
+    run(out, 100, t, 3, 1000003);
+    print(sum(out, 20000), "\n");
+    return 0;
+}

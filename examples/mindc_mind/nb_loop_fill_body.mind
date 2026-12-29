@@ -1,0 +1,390 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The memory and the types of a loop body for the finder of the loop fill rule
+// (nb_loop_fill_find.mind): the walk over all statements with the list of the stores, the
+// list of the loads of S with the guard on the key, and the type of a value.
+// PART RULE: intrinsics and other parts only.
+
+import nb_ast;
+import nb_loop_fill_forms;
+import nb_loop_fill_node;
+import nb_loop_fill_value;
+import nb_opt_licm_facts;
+import nb_parse_words;
+
+// ---- the loads of S ----
+// The smallest step of a load that shows the key: one cache line. A load at c0 + c * key
+// that runs in each round, with |c| of a line or more, touches another line for another key.
+// The program as written shows the key by its addresses then, and the table shows nothing
+// new. A value that is only calculated from the key, or a source with a smaller step, does
+// not fire.
+pub fn nbfy_line() -> i64 {
+    64
+}
+
+pub fn nbfy_triple(l: i64, a: i64, bytes: i64, at: i64) -> i64 {
+    if nbfn_len(l) + 3 > __mind_load_i64(l) {
+        return 11;
+    }
+    let _a: i64 = nbfn_add(l, a);
+    let _b: i64 = nbfn_add(l, bytes);
+    let _c: i64 = nbfn_add(l, at);
+    0
+}
+
+pub fn nbfy_first_of(a: i64, b: i64) -> i64 {
+    if a != 0 {
+        return a;
+    }
+    b
+}
+
+// Add the loads of e; under = 1 below a condition. 0, or the reason.
+pub fn nbfy_loads_of(lx: i64, e: i64, at: i64, loads: i64, under: i64) -> i64 {
+    if nbfm_is_key(lx, e) == 1 {
+        return 0;
+    }
+    let k: i64 = ast_kind(e);
+    if k == ast_call() {
+        let c: i64 = nbfn_call_class(nbfm_buf(lx), e);
+        if nbfq_is_load(c) == 0 {
+            return nbfy_loads_of(lx, nbfn_arg(e, 0), at, loads, under);
+        }
+        let _q: i64 = nbfm_ask(lx);
+        let step: i64 = nbfm_step(lx, nbfn_arg(e, 0), at, 1);
+        if nbfm_number(step) == 0 {
+            return 7;
+        }
+        let big: i64 = nbfy_shows(step) * (1 - under);
+        __mind_store_i64(lx + 72, nbfm_seen(lx) | big);
+        return nbfy_triple(loads, nbfn_arg(e, 0), c, at);
+    }
+    if nbfq_unary(k) == 1 {
+        return nbfy_loads_of(lx, ast_child0(e), at, loads, under);
+    }
+    if k == ast_binop() {
+        return nbfy_first_of(nbfy_loads_of(lx, ast_child0(e), at, loads, under), nbfy_loads_of(lx, ast_child1(e), at, loads, under));
+    }
+    if k == ast_if() {
+        let c0: i64 = nbfy_loads_of(lx, ast_child0(e), at, loads, under);
+        let c1: i64 = nbfy_loads_of(lx, nbfq_only(ast_child1(e)), at, loads, 1);
+        let c2: i64 = nbfy_loads_of(lx, nbfq_only(ast_child2(e)), at, loads, 1);
+        return nbfy_first_of(c0, nbfy_first_of(c1, c2));
+    }
+    0
+}
+
+pub fn nbfy_shows(step: i64) -> i64 {
+    if step >= nbfy_line() {
+        return 1;
+    }
+    if step <= 0 - nbfy_line() {
+        return 1;
+    }
+    0
+}
+
+pub fn nbfy_loads(lx: i64, marks: i64, loads: i64, i: i64) -> i64 {
+    if i >= nbfn_len(marks) {
+        return 0;
+    }
+    let s: i64 = nbfm_stmt(lx, i);
+    let q: i64 = nbfn_at(marks, i);
+    let mut bad: i64 = 0;
+    if q > 8 {
+        bad = nbfy_loads_of(lx, ast_child0(s), i, loads, 0);
+    }
+    if q * (q - 11) != 0 {
+        bad = nbfy_loads_of(lx, ast_child2(s), i, loads, 0);
+    }
+    if bad != 0 {
+        return bad;
+    }
+    nbfy_loads(lx, marks, loads, i + 1)
+}
+
+// ---- all statements of the body, with the list of the stores ----
+// 2 for a statement or a value with no place in the rule (a call of a function, a print, a
+// loop, `break`, `continue`, `return`, an address of a name, an element or field, a string),
+// 4 for a narrow or unsigned name, 8 for a store with no form, 11 for too many stores.
+pub fn nbfy_list(lx: i64, sa: i64, n: i64, at: i64, stores: i64) -> i64 {
+    let mut bad: i64 = 0;
+    let mut i: i64 = 0;
+    while i < n {
+        bad = nbfy_first_of(bad, nbfy_stmt(lx, __mind_load_i64(sa + i * 8), at, stores));
+        i = i + 1;
+    }
+    bad
+}
+
+pub fn nbfy_body(lx: i64, stores: i64, i: i64) -> i64 {
+    if i >= nbfm_n(lx) {
+        return 0;
+    }
+    let bad: i64 = nbfy_stmt(lx, nbfm_stmt(lx, i), i, stores);
+    if bad != 0 {
+        return bad;
+    }
+    nbfy_body(lx, stores, i + 1)
+}
+
+pub fn nbfy_block(lx: i64, b: i64, at: i64, stores: i64) -> i64 {
+    if b == 0 {
+        return 0;
+    }
+    if ast_kind(b) == ast_if() {
+        return nbfy_if(lx, b, at, stores);
+    }
+    if ast_kind(b) != ast_block() {
+        return 2;
+    }
+    nbfy_list(lx, ast_child0(b), ast_aux(b), at, stores)
+}
+
+pub fn nbfy_if(lx: i64, s: i64, at: i64, stores: i64) -> i64 {
+    let c: i64 = nbfy_expr(lx, ast_child0(s), at, stores);
+    let t: i64 = nbfy_block(lx, ast_child1(s), at, stores);
+    nbfy_first_of(c, nbfy_first_of(t, nbfy_block(lx, ast_child2(s), at, stores)))
+}
+
+pub fn nbfy_stmt(lx: i64, s: i64, at: i64, stores: i64) -> i64 {
+    let k: i64 = ast_kind(s);
+    if k == ast_let() {
+        if nbfn_type(nbfm_buf(lx), ast_child1(s)) > 3 {
+            return 4;
+        }
+        if ast_child2(s) == 0 {
+            return 2;
+        }
+        return nbfy_expr(lx, ast_child2(s), at, stores);
+    }
+    if k == ast_assign() {
+        return nbfy_expr(lx, ast_child2(s), at, stores);
+    }
+    if k == ast_block() {
+        return nbfy_block(lx, s, at, stores);
+    }
+    if k == ast_call() {
+        let c: i64 = nbfn_call_class(nbfm_buf(lx), s);
+        if c == 32 {
+            return nbfy_expr(lx, nbfn_arg(s, 0), at, stores);
+        }
+        if c > 16 {
+            if c < 32 {
+                return nbfy_store(lx, s, c - 16, at, stores);
+            }
+        }
+    }
+    nbfy_expr(lx, s, at, stores)
+}
+
+pub fn nbfy_store(lx: i64, s: i64, bytes: i64, at: i64, stores: i64) -> i64 {
+    let a: i64 = nbfn_arg(s, 0);
+    let ab: i64 = nbfy_expr(lx, a, at, stores);
+    let vb: i64 = nbfy_expr(lx, nbfn_arg(s, 1), at, stores);
+    if nbfy_first_of(ab, vb) != 0 {
+        return nbfy_first_of(ab, vb);
+    }
+    let _q: i64 = nbfm_ask(lx);
+    if nbfm_step(lx, a, at, 0) == nbfm_none() {
+        return 8;
+    }
+    nbfy_triple(stores, a, bytes, at)
+}
+
+pub fn nbfy_expr(lx: i64, e: i64, at: i64, stores: i64) -> i64 {
+    let k: i64 = ast_kind(e);
+    if nbfq_leaf(k) == 1 {
+        return 0;
+    }
+    if k == ast_ident() {
+        return 0;
+    }
+    if nbfq_unary(k) == 1 {
+        return nbfy_expr(lx, ast_child0(e), at, stores);
+    }
+    if k == ast_binop() {
+        return nbfy_first_of(nbfy_expr(lx, ast_child0(e), at, stores), nbfy_expr(lx, ast_child1(e), at, stores));
+    }
+    if k == ast_if() {
+        return nbfy_if(lx, e, at, stores);
+    }
+    if k == ast_call() {
+        if nbfq_no_effect(nbfn_call_class(nbfm_buf(lx), e)) == 1 {
+            return nbfy_expr(lx, nbfn_arg(e, 0), at, stores);
+        }
+    }
+    2
+}
+
+// ---- types: 0 not known, 1 whole number, 2 f64, 3 yes or no ----
+// The type of the name that the `let` s binds; s is statement `at` of the body, or a `let`
+// in front of the loop (at = -1).
+pub fn nbft_let(lx: i64, s: i64, at: i64) -> i64 {
+    let t: i64 = nbfn_type(nbfm_buf(lx), ast_child1(s));
+    if t == 4 {
+        return 0;
+    }
+    if t != 0 {
+        return t;
+    }
+    if nbfm_wide(ast_child2(s)) == 0 {
+        return 0;
+    }
+    nbft_of(lx, ast_child2(s), at)
+}
+
+pub fn nbft_of(lx: i64, e: i64, at: i64) -> i64 {
+    if e == 0 {
+        return 0;
+    }
+    if nbfm_more(lx) == 0 {
+        return 0;
+    }
+    let k: i64 = ast_kind(e);
+    if k == ast_int_lit() {
+        return 1;
+    }
+    if k == ast_float_lit() {
+        return 2;
+    }
+    if k == ast_ident() {
+        return nbft_name(lx, e, at);
+    }
+    if (k - ast_paren()) * (k - ast_neg()) == 0 {
+        return nbft_of(lx, ast_child0(e), at);
+    }
+    if k == ast_not() {
+        return 3;
+    }
+    if k == ast_cast() {
+        if ast_aux(e) == nb_castw_f64() {
+            return 2;
+        }
+        if ast_aux(e) <= 64 {
+            return 1;
+        }
+        return 0;
+    }
+    if k == ast_if() {
+        return nbft_both(nbft_of(lx, nbfq_only(ast_child1(e)), at), nbft_of(lx, nbfq_only(ast_child2(e)), at));
+    }
+    if k == ast_call() {
+        let c: i64 = nbfn_call_class(nbfm_buf(lx), e);
+        if c == 33 {
+            return 2;
+        }
+        return nbfq_no_effect(c);
+    }
+    if k != ast_binop() {
+        return 0;
+    }
+    let op: i64 = ast_aux(e);
+    if op >= op_lt() {
+        if op <= op_ne() {
+            return 3;
+        }
+    }
+    nbft_both(nbft_of(lx, ast_child0(e), at), nbft_of(lx, ast_child1(e), at))
+}
+
+// Both sides of an operation have one type; one side that is known is not enough.
+pub fn nbft_both(a: i64, b: i64) -> i64 {
+    if a == b {
+        return a;
+    }
+    0
+}
+
+pub fn nbft_name(lx: i64, e: i64, at: i64) -> i64 {
+    if at >= 0 {
+        let b: i64 = nbfm_bind(lx, e, at);
+        if b >= 0 {
+            return nbft_let(lx, nbfm_stmt(lx, b), b);
+        }
+        if nbfm_is_counter(lx, e) == 1 {
+            return 1;
+        }
+        if nbfm_count(lx, 2, ast_span_lo(e), ast_span_hi(e)) != 0 {
+            return 0;
+        }
+    }
+    nbft_outer(lx, e)
+}
+
+// The type of a name that is bound outside of the loop: the written type of a parameter
+// when the function has no `let` of that name, or the one `let` of the function.
+pub fn nbft_outer(lx: i64, e: i64) -> i64 {
+    let buf: i64 = nbfm_buf(lx);
+    let fnn: i64 = nbfm_at(lx, 10);
+    let lo: i64 = ast_span_lo(e);
+    let hi: i64 = ast_span_hi(e);
+    let lets: i64 = nbfm_count_from(buf, nbfm_at(lx, 11), 2, lo, hi, 0);
+    let p: i64 = nbft_param(buf, ast_child1(fnn), ast_aux(fnn) / 2, e, 0);
+    if p != 0 {
+        if lets != 0 {
+            return 0;
+        }
+        let t: i64 = nbfn_type(buf, ast_child1(p));
+        if t == 4 {
+            return 0;
+        }
+        return t;
+    }
+    if lets != 1 {
+        return 0;
+    }
+    let s: i64 = nbft_find(buf, ast_child2(fnn), e);
+    if s == 0 {
+        return 0;
+    }
+    nbft_let(lx, s, 0 - 1)
+}
+
+pub fn nbft_param(buf: i64, pa: i64, n: i64, e: i64, i: i64) -> i64 {
+    if i >= n {
+        return 0;
+    }
+    let p: i64 = __mind_load_i64(pa + i * 8);
+    if nbl_named(buf, ast_child0(p), ast_span_lo(e), ast_span_hi(e)) == 1 {
+        return p;
+    }
+    nbft_param(buf, pa, n, e, i + 1)
+}
+
+// The `let` of the name of e in the statements below node (blocks, branches and loops), or 0.
+pub fn nbft_find(buf: i64, node: i64, e: i64) -> i64 {
+    if node == 0 {
+        return 0;
+    }
+    let k: i64 = ast_kind(node);
+    if k == ast_let() {
+        if nbl_named(buf, ast_child0(node), ast_span_lo(e), ast_span_hi(e)) == 1 {
+            return node;
+        }
+        return 0;
+    }
+    if k == ast_block() {
+        return nbft_find_list(buf, ast_child0(node), ast_aux(node), e, 0);
+    }
+    if k == ast_while() {
+        return nbft_find(buf, ast_child1(node), e);
+    }
+    if k == ast_if() {
+        return nbfy_first_of(nbft_find(buf, ast_child1(node), e), nbft_find(buf, ast_child2(node), e));
+    }
+    0
+}
+
+pub fn nbft_find_list(buf: i64, sa: i64, n: i64, e: i64, i: i64) -> i64 {
+    if i >= n {
+        return 0;
+    }
+    let s: i64 = nbft_find(buf, __mind_load_i64(sa + i * 8), e);
+    if s != 0 {
+        return s;
+    }
+    nbft_find_list(buf, sa, n, e, i + 1)
+}

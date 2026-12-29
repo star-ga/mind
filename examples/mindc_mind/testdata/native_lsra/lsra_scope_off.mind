@@ -1,0 +1,62 @@
+// Linear-scan scope fixture: an f64 fn (lsra.scope.f64), a cast
+// (lsra.scope.shape) and two loops whose body holds a construct outside the
+// admission list (a `!` test, a value-if let) stay Basic. `caller` calls a
+// user fn and is homed (slice 2). Admit a refused construct and the directive
+// build returns another value. Same exit with and without the directive.
+fn scale(x: f64) -> f64 {
+    let y: f64 = x * 2.5;
+    y + 1.0
+}
+
+fn leaf(n: i64) -> i64 {
+    let a: i64 = n * n;
+    let b: i64 = a + n;
+    b * 2 - a
+}
+
+fn caller(n: i64) -> i64 {
+    let a: i64 = n * 3;
+    let b: i64 = leaf(a);
+    b + a
+}
+
+fn widen(n: i64) -> i64 {
+    let f: f64 = n as f64;
+    let g: f64 = f * 0.5;
+    g as i64
+}
+
+// i = 0..5, t = 3 * i; the odd t are 3, 9, 15: 27.
+fn notl(n: i64) -> i64 {
+    let mut i: i64 = 0;
+    let mut s: i64 = 0;
+    while i < n {
+        let t: i64 = i * 3;
+        if !(t % 2 == 0) {
+            s = s + t;
+        }
+        i = i + 1;
+    }
+    s
+}
+
+// t = 5 * i = 0, 5, 10, 15, 20, 25; v = 0, 0, 0, 3, 8, 13: 24.
+fn vifl(n: i64) -> i64 {
+    let mut i: i64 = 0;
+    let mut s: i64 = 0;
+    while i < n {
+        let t: i64 = i * 5;
+        let v: i64 = if t > 12 {
+            t - 12
+        } else {
+            0
+        };
+        s = s + v;
+        i = i + 1;
+    }
+    s
+}
+
+fn main() -> i64 {
+    (scale(4.0) as i64) + caller(5) + widen(9) + leaf(3) + (notl(6) - 27) + (vifl(6) - 24)
+}

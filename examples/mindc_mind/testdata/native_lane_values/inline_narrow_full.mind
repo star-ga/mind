@@ -1,0 +1,13 @@
+// mind: native_opt = full
+// Leaf inlining (0.10.4): a leaf with a narrow parameter is not inlined (the call wraps its argument
+// to the declared width at entry): lo8(300) = 300 as u8 = 44, s16(40000) = 40000 as i16 = -25536,
+// sum -25492, exit status -25492 mod 256 = 108.
+fn lo8(x: u8) -> i64 {
+    x
+}
+fn s16(x: i16) -> i64 {
+    x
+}
+fn main() -> i64 {
+    lo8(300) + s16(40000)
+}

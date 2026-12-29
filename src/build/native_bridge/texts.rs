@@ -23,13 +23,18 @@ pub(super) fn of(
     written: &[(String, usize)],
     lane_v1: bool,
 ) -> (Vec<Vec<u8>>, Option<String>) {
-    let own: Vec<Span> = sources.iter().flat_map(|s| asserts(s)).collect();
+    let own = places(&sources);
     let (sources, number_in_bool) = truth_places::route(sources, written);
     let sources = alloc_guard::number_fns::route(sources);
     let mut sources = alloc_guard::route_dynamic_sizes(sources, lane_v1);
     open_host::host_open_errors(&mut sources);
     note(&mut sources, &own);
     (sources, number_in_bool)
+}
+
+/// The place of each `assert` in its own file, over all `sources`.
+pub(super) fn places(sources: &[Vec<u8>]) -> Vec<Span> {
+    sources.iter().flat_map(|s| asserts(s)).collect()
 }
 
 /// The place of each `assert` of `text`, in source order.
@@ -48,7 +53,7 @@ fn asserts(text: &[u8]) -> Vec<Span> {
 }
 
 /// The line of the places, when an `assert` moved or when the program itself has such a line.
-fn note(sources: &mut [Vec<u8>], own: &[Span]) {
+pub(super) fn note(sources: &mut [Vec<u8>], own: &[Span]) {
     let region = compose_user_region(sources);
     let now = asserts(&region);
     let line = region.windows(LINE.len()).any(|w| w == LINE.as_bytes());
@@ -98,6 +103,15 @@ mod tests {
         let both = texts(&[b, &c]);
         assert_eq!(both[0], b);
         assert_eq!(both[1], format!("{c}\n//@assert 22 22 36 71 22 36 "));
+    }
+
+    #[test]
+    fn the_line_of_the_level_moves_no_assert() {
+        let source = b"fn f(n: i64) -> i64 { assert(n > 1); return n; }".to_vec();
+        let own = places(&[source.clone()]);
+        let at = |full| super::super::at_full_level(vec![source.clone()], full, &own);
+        assert_eq!(at(false), [source.clone()]);
+        assert!(at(true)[0].ends_with(b"\n//@assert 49 22 36 "));
     }
 
     #[test]

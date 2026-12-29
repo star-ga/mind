@@ -1,0 +1,21 @@
+// args: 0 1 2 3 4 5
+// Ends and names near the limits of i64, and sides that wrap: the test must say "no" and the loop runs as written.
+fn arg() -> i64 { return (__mind_load_i8(__mind_argv(1)) & 255) - 48; }
+fn up(lo: i64, n: i64, k: i64, size: i64) -> i64 {
+    let mut s = 0;
+    for i in lo..n {
+        if i * k + 7 > size { __mind_sys_exit_group(50); }
+        s = s * 31 + i;
+    }
+    return s;
+}
+fn main() -> i64 {
+    let a = arg(); let top = 9223372036854775807; let low = 0 - top - 1;
+    if a == 0 { print(up(top - 40, top - 10, 1, top), "\n"); print(up(top - 20, top, 1, top), "\n"); print(up(top - 20, top, 1, 0 - 5), "\n"); }
+    if a == 1 { print(up(low, low + 20, 1, 0 - 5), "\n"); print(up(low, low + 30, 3, top), "\n"); print(up(low + 1, low + 30, 0 - 1, top - 40), "\n"); }
+    if a == 2 { print(up(0, 40, 230584300921369395, top - 100), "\n"); print(up(0, 41, 230584300921369395, 0), "\n"); }
+    if a == 3 { print(up(0, 40, 0 - 922337203685477580, 5), "\n"); }
+    if a == 4 { print(up(0, 40, 4611686018427387904, 7), "\n"); }
+    if a == 5 { print(up(0, 40, 0, 6), "\n"); }
+    return 3;
+}

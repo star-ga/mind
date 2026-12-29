@@ -63,7 +63,7 @@ const TOOL_IMAGES: &str = "tools/mind";
 
 /// The compatibility marks `seed.rs` reads, in its `MARKS` bit order. `seed.rs`
 /// compares this list (written to OUT_DIR) with its own and rescans on a difference.
-const SEED_MARKS: [&[u8]; 8] = [
+const SEED_MARKS: [&[u8]; 9] = [
     b"\x48\xb8nbscope1",
     b"\x48\xb8nblane02",
     b"\x48\xb8nbextc01",
@@ -72,15 +72,16 @@ const SEED_MARKS: [&[u8]; 8] = [
     b"\x48\xb8nblist01",
     b"\x48\xb8nbowns01",
     b"\x48\xb8nbrecs01",
+    b"\x48\xb8nboptnt1",
 ];
 
 /// Bit `i` is set when `bytes` carries `SEED_MARKS[i]` (`seed.rs`'s `marks_in`).
 /// Every mark is `movabs rax, imm64`: two opcode bytes, then eight.
-fn seed_marks_in(bytes: &[u8]) -> u8 {
+fn seed_marks_in(bytes: &[u8]) -> u16 {
     let mut found = 0;
     for w in bytes.windows(SEED_MARKS[0].len()) {
         for (bit, mark) in SEED_MARKS.iter().enumerate() {
-            found |= u8::from(w == *mark) << bit;
+            found |= u16::from(w == *mark) << bit;
         }
     }
     found

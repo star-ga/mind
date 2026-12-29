@@ -35,6 +35,7 @@
 
 import nb_ast;
 import nb_lastdef;
+import nb_opt_level;
 
 // Bit 5 of the per-compile flags word: an allocation call in USER code (a fn
 // whose name starts at/after user_lo, the prune-root test of nb_mark_roots)
@@ -63,7 +64,7 @@ pub fn nbas_user_site(flags: i64, node: i64) -> i64 {
     if (flags / 32) % 2 == 0 {
         return 0;
     }
-    if ast_span_lo(ast_child0(node)) >= __mind_load_i64(flags / 64) {
+    if ast_span_lo(ast_child0(node)) >= nbo_user_lo(flags) {
         return 1;
     }
     0

@@ -1,0 +1,269 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The second reading of the loop fill rule, the body of a new loop against the body as
+// written. The points and their numbers are in the head of nb_loop_fill_check.mind.
+// PART RULE: intrinsics and other parts only.
+
+import nb_loop_fill_check;
+import nb_loop_fill_node;
+import nb_loop_fill_proof;
+import nb_loop_fill_pure;
+import nb_loop_fill_ranges;
+import nb_opt_licm_scan;
+
+// ---- the key ----
+// m when e is `x & m` or `x % (m + 1)` with m + 1 a power of 2 up to 64, else 0.
+pub fn nbfz_mask(buf: i64, e: i64) -> i64 {
+    if nbfc_is(e, 3) == 0 {
+        return 0;
+    }
+    if nblc_f(e, 7) * (nblc_f(e, 7) - 64) != 0 {
+        return 0;
+    }
+    let r: i64 = nbfp_skip(nblc_f(e, 4));
+    if nblc_f(e, 6) == 16 {
+        return nbfz_ones(buf, r, 1);
+    }
+    if nblc_f(e, 6) != 11 {
+        return 0;
+    }
+    let m: i64 = nbfz_ones(buf, r, 0);
+    if m != 0 {
+        return m;
+    }
+    nbfz_ones(buf, nbfp_skip(nblc_f(e, 3)), 0)
+}
+
+pub fn nbfz_ones(buf: i64, l: i64, less: i64) -> i64 {
+    if nblc_f(l, 0) != 1 {
+        return 0;
+    }
+    let v: i64 = nbfn_lit(buf, l) - less;
+    if (v - 1) * (v - 3) * (v - 7) * (v - 15) * (v - 31) * (v - 63) == 0 {
+        return v;
+    }
+    0
+}
+
+// ---- 4. the entry ----
+pub fn nbfz_in_range(vx: i64) -> i64 {
+    let m: i64 = nbfv_at(vx, 5);
+    nbfn_bin(7, nbfn_bin(12, nbfv_h(vx, 2), nbfn_int(m)), nbfn_int(m))
+}
+
+pub fn nbfz_word(vx: i64, j: i64) -> i64 {
+    nbfn_bin(1, nbfv_h(vx, 4), nbfn_int(j * 8))
+}
+
+// 1 or 2 for the `let` of value j with a zero of a whole number or an f64, else 0.
+pub fn nbfz_dt(vx: i64, s: i64, j: i64) -> i64 {
+    let buf: i64 = nbfv_at(vx, 1);
+    if nbfc_sets(buf, s, 6) != 8 + j {
+        return 0;
+    }
+    if nbfp_eq(buf, nblc_f(s, 5), nbfn_zero(vx, 1)) == 1 {
+        return 1;
+    }
+    if nbfp_eq(buf, nblc_f(s, 5), nbfn_zero(vx, 2)) == 1 {
+        return 2;
+    }
+    0
+}
+
+// The types of the values from `let` number at on (list); it ends at the first other statement.
+pub fn nbfz_dts(vx: i64, body: i64, at: i64, dts: i64) -> i64 {
+    if nbfn_len(dts) >= 8 {
+        return 0;
+    }
+    let dt: i64 = nbfz_dt(vx, nbfc_stmt(body, at), nbfn_len(dts));
+    if dt == 0 {
+        return 0;
+    }
+    let _a: i64 = nbfn_add(dts, dt);
+    nbfz_dts(vx, body, at + 1, dts)
+}
+
+// 1 iff value j is loaded from word j in `hit`, taken from the name x_j behind the ns
+// statements of S in `miss`, and stored to word j in `keep`, for each j from j on.
+pub fn nbfz_words(vx: i64, hit: i64, miss: i64, ns: i64, keep: i64, dts: i64, xs: i64) -> i64 {
+    let j: i64 = nbfn_len(xs);
+    if j >= nbfn_len(dts) {
+        return 1;
+    }
+    let buf: i64 = nbfv_at(vx, 1);
+    let dt: i64 = nbfn_at(dts, j);
+    if nbfp_eq(buf, nbfc_stmt(hit, j), nbfn_set(vx, 8 + j, nbfn_load(vx, nbfz_word(vx, j), dt))) == 0 {
+        return 0;
+    }
+    let take: i64 = nbfc_stmt(miss, ns + j);
+    if nbfc_sets(buf, take, 21) != 8 + j {
+        return 0;
+    }
+    let x: i64 = nblc_f(take, 5);
+    if nbfc_is(x, 2) == 0 {
+        return 0;
+    }
+    if nbfv_hidden(buf, x) >= 0 {
+        return 0;
+    }
+    if nbfp_eq(buf, nbfc_stmt(keep, j), nbfn_store(vx, nbfz_word(vx, j), x, dt)) == 0 {
+        return 0;
+    }
+    let _a: i64 = nbfn_add(xs, x);
+    nbfz_words(vx, hit, miss, ns, keep, dts, xs)
+}
+
+// The list of the first n statements of block b.
+pub fn nbfz_first(b: i64, n: i64) -> i64 {
+    let l: i64 = nbfn_list(n + 1);
+    let mut i: i64 = 0;
+    while i < n {
+        let _a: i64 = nbfn_add(l, nbfc_stmt(b, i));
+        i = i + 1;
+    }
+    l
+}
+
+// ---- 6. all stores and loads ----
+// Walk the statements of list l in order; each sees the `let`s in front of it.
+pub fn nbfz_memory(vx: i64, l: i64, fits: i64) -> i64 {
+    let seen: i64 = nbfn_list(nbfn_len(l) + 1);
+    __mind_store_i64(vx + 64, seen);
+    let mut ok: i64 = 1;
+    let mut i: i64 = 0;
+    while i < nbfn_len(l) {
+        ok = ok * nbfv_walk(vx, nbfn_at(l, i), 0, fits);
+        let _a: i64 = nbfn_add(seen, nbfn_at(l, i));
+        i = i + 1;
+    }
+    ok
+}
+
+pub fn nbfz_apart(vx: i64, sl: i64, old: i64) -> i64 {
+    let loads: i64 = nbfn_list(16);
+    let stores: i64 = nbfn_list(16);
+    __mind_store_i64(vx + 72, 1);
+    if nbfz_memory(vx, sl, loads) == 0 {
+        return 0;
+    }
+    __mind_store_i64(vx + 72, 0);
+    if nbfz_memory(vx, nbfz_first(old, nblc_f(old, 6)), stores) == 0 {
+        return 0;
+    }
+    if nbfv_at(vx, 7) != 1 {
+        return 0;
+    }
+    nbfv_all_apart(vx, stores, loads, 0)
+}
+
+// ---- the two loops ----
+// The number of the statement of block b that is `let k = ..`, or -1.
+pub fn nbfz_key_at(buf: i64, b: i64, i: i64) -> i64 {
+    if i >= nblc_f(b, 6) {
+        return 0 - 1;
+    }
+    if nbfc_sets(buf, nbfc_stmt(b, i), 6) == 2 {
+        return i;
+    }
+    nbfz_key_at(buf, b, i + 1)
+}
+
+pub fn nbfz_stops(sl: i64, i: i64) -> i64 {
+    if i >= nbfn_len(sl) {
+        return 0;
+    }
+    nbfc_is(nbfn_at(sl, i), 16) | nbfz_stops(sl, i + 1)
+}
+
+pub fn nbfz_bodies(vx: i64, old: i64, new: i64, bytes: i64) -> i64 {
+    let buf: i64 = nbfv_at(vx, 1);
+    let g: i64 = nbfz_key_at(buf, new, 0);
+    if g < 0 {
+        return 0;
+    }
+    if nbfp_eq_list(buf, nblc_f(old, 3), nblc_f(new, 3), g, 0) == 0 {
+        return 0;
+    }
+    let key: i64 = nblc_f(nbfc_stmt(new, g), 5);
+    let m: i64 = nbfz_mask(buf, key);
+    if m == 0 {
+        return 0;
+    }
+    __mind_store_i64(vx + 40, m);
+    let dts: i64 = nbfn_list(8);
+    let _d: i64 = nbfz_dts(vx, new, g + 2, dts);
+    let q: i64 = nbfn_len(dts);
+    if q == 0 {
+        return 0;
+    }
+    if (m + 1) * q * 8 > bytes {
+        return 0;
+    }
+    let p: i64 = nbfn_bin(1, nbfv_h(vx, 0), nbfn_bin(3, nbfv_h(vx, 2), nbfn_int(q * 8)));
+    if nbfp_eq(buf, nbfc_stmt(new, g + 1), nbfn_let(vx, 4, p)) == 0 {
+        return 0;
+    }
+    let fill: i64 = nbfc_stmt(new, g + 2 + q);
+    if nbfc_is(fill, 16) == 0 {
+        return 0;
+    }
+    let bit: i64 = nbfn_bin(15, nbfv_h(vx, 1), nbfn_bin(11, nbfv_h(vx, 2), nbfn_int(m)));
+    if nbfp_eq(buf, nblc_f(fill, 3), nbfn_bin(11, nbfz_in_range(vx), bit)) == 0 {
+        return 0;
+    }
+    let hit: i64 = nblc_f(fill, 4);
+    let miss: i64 = nblc_f(fill, 5);
+    if nbfc_is(hit, 10) * nbfc_is(miss, 10) == 0 {
+        return 0;
+    }
+    let ns: i64 = nblc_f(miss, 6) - q - 1;
+    if ns < 1 {
+        return 0;
+    }
+    let last: i64 = nbfc_stmt(miss, ns + q);
+    if nbfc_is(last, 16) == 0 {
+        return 0;
+    }
+    let keep: i64 = nblc_f(last, 4);
+    if nbfc_is(keep, 10) == 0 {
+        return 0;
+    }
+    if nblc_f(last, 5) != 0 {
+        return 0;
+    }
+    if nblc_f(keep, 6) + nblc_f(hit, 6) != q * 2 + 1 {
+        return 0;
+    }
+    if nbfp_eq(buf, nblc_f(last, 3), nbfz_in_range(vx)) == 0 {
+        return 0;
+    }
+    let set: i64 = nbfn_bin(12, nbfv_h(vx, 1), nbfn_bin(14, nbfn_int(1), nbfv_h(vx, 2)));
+    if nbfp_eq(buf, nbfc_stmt(keep, q), nbfn_set(vx, 1, set)) == 0 {
+        return 0;
+    }
+    let xs: i64 = nbfn_list(8);
+    if nbfz_words(vx, hit, miss, ns, keep, dts, xs) == 0 {
+        return 0;
+    }
+    let sl: i64 = nbfz_first(miss, ns);
+    if nbfc_members_ok(vx, sl, 0) * nbfc_pure(vx, sl, 0, key, 0, 1) == 0 {
+        return 0;
+    }
+    // A key that loads is read in front of the checks of S: a check must not come first.
+    if nbfc_pure(vx, sl, 0, key, 0, 0) < nbfz_stops(sl, 0) {
+        return 0;
+    }
+    let st: i64 = __mind_alloc(48);
+    __mind_store_i64(st, vx);
+    __mind_store_i64(st + 8, old);
+    __mind_store_i64(st + 16, new);
+    __mind_store_i64(st + 24, sl);
+    __mind_store_i64(st + 32, xs);
+    __mind_store_i64(st + 40, key);
+    if nbfw_rest(st, g, g + 3 + q, 0) == 0 {
+        return 0;
+    }
+    nbfz_apart(vx, sl, old)
+}

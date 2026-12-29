@@ -16,7 +16,7 @@ import sys
 import threading
 import time
 
-from _selfhost_sources import start_child
+from _selfhost_sources import compiler_library, self_mode_image, start_child
 from _stdlib_manifest import seed_blob
 
 # A fork in a sibling thread holds a copy of the write descriptor of a file that was just written until its child
@@ -143,7 +143,8 @@ _DATA = pathlib.Path(__file__).resolve().parent / "testdata"
 # the payload name of an enum, a call of a value, a loop exit with no loop round it, a loop in the place of a value, and a file that is cut;
 # an i64 constant with an expression as its value, and a constant list;
 # a `let` inside a range `for` over an outer name or over the counter;
-# system calls in the place of the C functions that std declares; a `return` with no value.
+# system calls in the place of the C functions that std declares; a `return` with no value;
+# an array of a `let` in the frame of its function, and one that something keeps.
 VALUE_TABLES = {"native_names/ROWS": 365, "native_names/WIDTHS": 166, "native_names/TYPES": 298,
                 "native_match_head/ROWS": 122, "native_match_head/WIDTHS": 349, "native_u64_f64/ROWS": 30, "native_f64_narrow/ROWS": 108, "native_const_list/ROWS": 44, "native_crossed/ROWS": 61, "native_div/ROWS": 226, "native_div/NARROW": 204, "native_div/PLACE": 128,
                 "native_loop_const/ROWS": 216, "native_loop_const/MODULES": 124, "native_loop_const/PAIRS": 130, "native_loop_const/LET": 30,
@@ -151,7 +152,7 @@ VALUE_TABLES = {"native_names/ROWS": 365, "native_names/WIDTHS": 166, "native_na
                 "native_let_head/ROWS": 24, "native_array_count/ROWS": 22, "native_line_end/ROWS": 56, "native_type_store/ROWS": 54, "native_guards/ROWS": 6, "native_std_range/ROWS": 54,
                 "native_unfinished/ROWS": 79, "native_numbers/ROWS": 339, "native_numbers/PARTS": 91,
                 "native_forms/EXITS": 234, "native_forms/ORDER": 59, "native_forms/NAMES": 165,
-                "native_const_expr/ROWS": 77, "native_for_scope/ROWS": 10, "native_sys_rows/ROWS": 23, "native_return/ROWS": 22}
+                "native_const_expr/ROWS": 77, "native_for_scope/ROWS": 10, "native_sys_rows/ROWS": 23, "native_return/ROWS": 22, "native_frame_array/ROWS": 37}
 _LIST_TEXT = pathlib.Path(__file__).with_name("nb_list_text.mind")
 
 
@@ -259,6 +260,59 @@ def check_value_rows(st, wd) -> int:
         for name, want, got in bad:
             print(f"  FAIL  {table} {name}: {got} for {want}")
         print(f"  {'FAIL' if bad or len(rows) < least else 'PASS'}  {table}: {len(rows) - len(bad)} of {len(rows)} right")
+    return fails
+
+
+# The compiler of BLOCK.tsv: `frame_bl(N)` in a source is the node of a block of N bytes, made by the builder itself.
+_BLOCK_CALL = ("    let callee: i64 = ast_child0(call);\n    let lo: i64 = ast_span_lo(callee);\n", """
+    if ast_span_hi(callee) - lo == 8 {
+        if __mind_load_i64(buf + lo) == 7809909593045299814 {
+            let count: i64 = __mind_load_i64(ast_child1(call));
+            let own: i64 = nbfb_node(buf, lo, parse_int_span(buf, ast_span_lo(count), ast_span_hi(count), 0));
+            if own == 0 {
+                return 0;
+            }
+            return nbfb_slots(buf, own);
+        }
+    }
+""")
+# name -> (text, planted text, rows that have to turn red)
+BLOCK_FAULTS = {"distance": ("nb_slot_disp(first + n - 1)", "nb_slot_disp(first + n - 2)", {"side.by.side", "ssa.most"}),
+                "page touch": ("    if frame < nbfr_page() {\n", "    if frame > 0 {\n", {"deep.stop"})}
+
+
+def block_compiler(wd: pathlib.Path, name: str, *changes) -> pathlib.Path:
+    """A compiler that the committed seed makes from this tree with `changes`, each a text that stands one time and its new text."""
+    text = compiler_library().decode()
+    for old, new in changes:
+        if text.count(old) != 1:
+            raise ValueError(f"{name}: a planted text stands {text.count(old)} times")
+        text = text.replace(old, new)
+    blob, here = seed_blob(), pathlib.Path(__file__).resolve().parent
+    source = blob + text.encode() + b"\n" + (here / "selfhost_driver.mind").read_bytes()
+    seed = here / "testdata/selfhost_loop/stage1.elf"
+    image = self_mode_image(struct.pack("<qq", len(blob), len(source)) + source, seed)
+    r = start_child([str(seed)], image, capture_output=True, timeout=1200)
+    if r.returncode != 0 or r.stdout[:4] != b"\x7fELF":
+        raise RuntimeError(f"{name}: the seed made no compiler: {r.returncode} {r.stderr[-300:]!r}")
+    out = wd / f"block_{name.replace(' ', '_')}.elf"
+    out.write_bytes(r.stdout)
+    out.chmod(0o755)
+    return out
+
+
+def check_frame_block(wd) -> int:
+    """native_frame_array/BLOCK.tsv: each row has its status, and each compiler of BLOCK_FAULTS turns its rows red."""
+    spell = (_BLOCK_CALL[0], _BLOCK_CALL[0] + _BLOCK_CALL[1].lstrip("\n"))
+    rows = rows_of("native_frame_array/BLOCK")
+    wrong = lambda st: {name for name, want, src in rows if not row_right(want, value_row(st, wd, src))}  # noqa: E731
+    bad = wrong(block_compiler(wd, "right", spell))
+    print(f"  {'FAIL' if bad or len(rows) < 15 else 'PASS'}  native_frame_array/BLOCK: {len(rows) - len(bad)} of {len(rows)} right {sorted(bad)}")
+    fails = len(bad) + (len(rows) < 15)
+    for name, (old, new, red) in BLOCK_FAULTS.items():
+        got = wrong(block_compiler(wd, name, spell, (old, new)))
+        print(f"  {'PASS' if red <= got else 'FAIL'}  planted fault `{name}`: red {sorted(got)}")
+        fails += not red <= got
     return fails
 
 

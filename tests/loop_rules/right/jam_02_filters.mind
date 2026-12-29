@@ -1,0 +1,23 @@
+// RULE A FIRES. Other data: 12 channels side by side in one array, each with a filter whose float value goes from sample to sample.
+fn check(i: i64, n: i64, size: i64) { if i < 0 || i + n > size { assert(false); } }
+fn get(a: i64, i: i64) -> f64 { __mind_bits_to_f64(__mind_load_i64(a + i * 8)) }
+fn set(a: i64, i: i64, v: f64) { __mind_store_i64(a + i * 8, __mind_f64_to_bits(v)); }
+fn run(sound: i64, out: i64, n: i64) {
+    for c in 0..12 {
+        let a = 0.5 + (c as f64) * 0.04; let mut held = (c as f64) * 0.1;
+        for t in 0..n {
+            let i = t * 12 + c; check(i, 1, n * 12);
+            held = held * a + get(sound, i) * (1.0 - a);
+            set(out, i, held);
+        }
+    }
+}
+fn main() -> i64 {
+    let n = 50; let sound = __mind_alloc(n * 12 * 8); let out = __mind_alloc(n * 12 * 8);
+    for i in 0..n * 12 { set(sound, i, ((i * 37 % 101) as f64) / 7.0); }
+    run(sound, out, n);
+    let mut s = 0;
+    for i in 0..n * 12 { s = s * 31 + __mind_load_i64(out + i * 8); }
+    print(s, " ", __mind_load_i64(out + (n * 12 - 1) * 8), "\n");
+    return 0;
+}

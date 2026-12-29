@@ -116,8 +116,13 @@ pub fn nbp_sys_intrinsic_id(buf: i64, lo: i64, n: i64) -> i64 {
     0 - 1
 }
 
+// The last kind that a part owns. 94 to 99 belong to the ymm rows (nb_x86_ymm_epi.mind): WORDS.md has each owner.
+pub fn nbp_kind_top() -> i64 {
+    101
+}
+
 // 1 iff the owning part implements `kind` at `args_len` arguments. Kind 54
-// answers nbe_assert_arity_ok. Every other kind outside 60..99 answers 1.
+// answers nbe_assert_arity_ok. Every other kind below 60 or above nbp_kind_top() answers 1.
 // The call sites poison the fn when this is 0 (main.mind nb_expr intrinsic arm,
 // nb_store_stmt), so a kind whose emit is missing never truncates the code.
 pub fn nbp_kind_ok(kind: i64, args_len: i64) -> i64 {
@@ -127,7 +132,7 @@ pub fn nbp_kind_ok(kind: i64, args_len: i64) -> i64 {
     if kind < 60 {
         return 1;
     }
-    if kind > 99 {
+    if kind > nbp_kind_top() {
         return 1;
     }
     if kind <= 66 {
@@ -160,7 +165,7 @@ pub fn nbp_kind_ok(kind: i64, args_len: i64) -> i64 {
         }
     }
     // The trap of an `assert` (nb_assert.mind) has a record in the place of its arguments.
-    if kind == 95 {
+    if kind == 101 {
         return 1;
     }
     if kind >= 93 {
@@ -169,7 +174,7 @@ pub fn nbp_kind_ok(kind: i64, args_len: i64) -> i64 {
     0
 }
 
-// Inline body for a part-owned kind (60..99), appended to `code`. An unowned
+// Inline body for a part-owned kind (60 to nbp_kind_top()), appended to `code`. An unowned
 // kind returns an empty String, which DROPS `code`: callers reach this only
 // after nbp_kind_ok(kind, args_len) == 1 (else they poison the fn).
 pub fn nbp_emit_intrinsic(code: String, kind: i64, ids: i64, dst_id: i64, ctx: i64) -> String {
@@ -205,7 +210,7 @@ pub fn nbp_emit_intrinsic(code: String, kind: i64, ids: i64, dst_id: i64, ctx: i
     if kind == 93 {
         return nbm_sys_emit(code, kind, ids, dst_id, ctx);
     }
-    if kind == 94 {
+    if kind == 100 {
         return nbm_emit(code, kind, ids, dst_id, ctx);
     }
     string_new()
@@ -291,7 +296,7 @@ pub fn tcp_native_only_span(buf: i64, len: i64) -> i64 {
     }
     // Kind 94 has no registry row: E2024 for a program that calls it.
     if nbp_intrinsic_id(buf, 0, len) > 0 {
-        if nbp_intrinsic_id(buf, 0, len) != 94 {
+        if nbp_intrinsic_id(buf, 0, len) != 100 {
             return 1;
         }
     }

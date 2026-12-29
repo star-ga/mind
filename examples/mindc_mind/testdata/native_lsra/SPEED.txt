@@ -1,0 +1,105 @@
+# Loop programs of the native_opt speed gates (native_lane_value_shapes_smoke.py --speed-ratio and
+# --speed-cycles): each runs well over 1M instructions, so its Off/Full ratio is not start-up noise,
+# and each image runs about 0.1 s or more (the cycles spread of one image is no short-run noise). Same record form as the
+# request corpus: === <id> | <note>, then the program.
+
+=== loop_p1 | speed
+fn work() -> i64 {
+    let mut i: i64 = 0;
+    let mut s: i64 = 0;
+    while i < 30000000 {
+        s = s + ((i * 7) & 1023);
+        i = i + 1;
+    }
+    s
+}
+fn main() -> i64 { work() % 251 }
+=== loop_p2 | speed
+fn work() -> i64 {
+    let mut i: i64 = 0;
+    let mut a: i64 = 1;
+    let mut b: i64 = 2;
+    let mut c: i64 = 3;
+    while i < 20000000 {
+        let d: i64 = (a * 3 + b * 5 + c * 7 + i) & 1048575;
+        a = b;
+        b = c;
+        c = d;
+        i = i + 1;
+    }
+    (a + b + c) % 251
+}
+fn main() -> i64 { work() }
+=== loop_p3 | speed
+fn work() -> i64 {
+    let mut i: i64 = 0;
+    let mut acc: i64 = 0;
+    while i < 20000 {
+        let mut j: i64 = 0;
+        while j < 10000 {
+            let x: i64 = (j * 7 + i) & 255;
+            let y: i64 = (j * 13 + 3) & 255;
+            acc = acc + x * y;
+            j = j + 1;
+        }
+        i = i + 1;
+    }
+    acc % 251
+}
+fn main() -> i64 { work() }
+=== loop_p4 | speed
+fn work() -> i64 {
+    let mut i: i64 = 0;
+    let mut p: i64 = 0;
+    let mut q: i64 = 0;
+    while i < 20000000 {
+        if (i & 3) < 2 {
+            p = p + i;
+        }
+        q = q + (i & 15);
+        i = i + 1;
+    }
+    (p + q) % 251
+}
+fn main() -> i64 { work() }
+=== loop_p4b | speed
+fn work() -> i64 {
+    let mut i: i64 = 0;
+    let mut p: i64 = 0;
+    let mut q: i64 = 0;
+    while i < 20000000 {
+        if (i & 3) < 2 {
+            p = p + i;
+        }
+        q = q + (i & 15);
+        i = i + 1;
+    }
+    (p + q) % 251
+}
+fn main() -> i64 { work() }
+=== loop_p5 | speed
+fn work() -> i64 {
+    let mut i: i64 = 0;
+    let mut h: i64 = 881726454633252;
+    while i < 20000000 {
+        h = h ^ (h << 13);
+        h = h ^ (h >> 7);
+        h = h ^ (h << 17);
+        h = h + i;
+        i = i + 1;
+    }
+    h & 255
+}
+fn main() -> i64 { work() }
+=== loop_p6 | speed
+fn mix(x: i64) -> i64 { (x * 5 + 3) & 4095 }
+fn work() -> i64 {
+    let mut i: i64 = 0;
+    let mut s: i64 = 0;
+    while i < 20000000 {
+        s = s + mix(i);
+        i = i + 1;
+    }
+    s % 251
+}
+fn main() -> i64 { work() }

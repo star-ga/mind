@@ -1,0 +1,391 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Calls put in place, beyond the leaves: the questions about one node that the size
+// (nb_opt_call.mind) and the rewrite (nb_opt_call_rw.mind) ask, the caps, and the
+// binding of a value to a hidden name (nb_opt_call_body.mind).
+// PART RULE: intrinsics and other parts only.
+
+import nb_opt_licm_facts;
+import nb_opt_inline;
+import nb_opt_inline_sub;
+import nb_opt_call_body;
+
+// 1 for a type leaf that spells i64, 2 for f64, else 0.
+pub fn nbj_ty(buf: i64, ty: i64) -> i64 {
+    if ty == 0 {
+        return 0;
+    }
+    if nbl_f(ty, 2) - nbl_f(ty, 1) != 3 {
+        return 0;
+    }
+    nbj_ty_word(__mind_load_i64(buf + nbl_f(ty, 1)) & 16777215)
+}
+pub fn nbj_ty_word(w: i64) -> i64 {
+    if w == 3421801 {
+        return 1;
+    }
+    if w == 3421798 {
+        return 2;
+    }
+    0
+}
+
+// The declared result before the body brace at `lo`: 1 `-> i64`, 2 `-> f64`, else 0.
+pub fn nbj_ret(buf: i64, lo: i64) -> i64 {
+    let p: i64 = nbi_back_ws(buf, lo - 1);
+    if p < 4 {
+        return 0;
+    }
+    let q: i64 = nbi_back_ws(buf, p - 3);
+    if q < 1 {
+        return 0;
+    }
+    if nbi_b(buf, q) != 62 {
+        return 0;
+    }
+    if nbi_b(buf, q - 1) != 45 {
+        return 0;
+    }
+    nbj_ty_word(__mind_load_i64(buf + p - 2) & 16777215)
+}
+
+// The arity of a raw memory word: 1 for __mind_load_i8 and __mind_load_i64, 2 for
+// __mind_store_i8 and __mind_store_i64, else -1.
+pub fn nbj_raw(buf: i64, leaf: i64) -> i64 {
+    let lo: i64 = nbl_f(leaf, 1);
+    let len: i64 = nbl_f(leaf, 2) - lo;
+    let head: i64 = __mind_load_i64(buf + lo);
+    let tail: i64 = __mind_load_i64(buf + lo + 8);
+    if head == 7809070704261685087 {
+        if len == 14 {
+            if (tail & 281474976710655) == 62025223135599 {
+                return 1;
+            }
+        }
+        if len == 15 {
+            if (tail & 72057594037927935) == 14696524988834159 {
+                return 1;
+            }
+        }
+        return 0 - 1;
+    }
+    if head != 8313473862527180639 {
+        return 0 - 1;
+    }
+    if len == 15 {
+        if (tail & 72057594037927935) == 15878457140604788 {
+            return 2;
+        }
+    }
+    if len == 16 {
+        if tail == 3762310397159436148 {
+            return 2;
+        }
+    }
+    0 - 1
+}
+
+// ---- statements ----
+
+// 1 iff the statements [i, n) end with an exit: a return, or an `if` whose two arms do.
+pub fn nbj_exits(sa: i64, n: i64) -> i64 {
+    if n <= 0 {
+        return 0;
+    }
+    let s: i64 = __mind_load_i64(sa + n * 8 - 8);
+    let k: i64 = nbl_f(s, 0);
+    if k == 8 {
+        return 1;
+    }
+    if k != 16 {
+        return 0;
+    }
+    if nbl_f(s, 5) == 0 {
+        return 0;
+    }
+    if nbj_exits_blk(nbl_f(s, 4)) == 0 {
+        return 0;
+    }
+    nbj_exits_blk(nbl_f(s, 5))
+}
+pub fn nbj_exits_blk(b: i64) -> i64 {
+    if nbl_f(b, 0) != 10 {
+        return 0;
+    }
+    nbj_exits(nbl_f(b, 3), nbl_f(b, 6))
+}
+
+// 1 iff statement s is `if C { .. return A; }` with no else: the rest is its else.
+pub fn nbj_guard(s: i64) -> i64 {
+    if nbl_f(s, 0) != 16 {
+        return 0;
+    }
+    if nbl_f(s, 5) != 0 {
+        return 0;
+    }
+    nbj_exits_blk(nbl_f(s, 4))
+}
+
+// ---- expressions ----
+
+// 1 iff word 7 of an expression says no narrow integer: 0 a literal or a truth
+// value, 1 a type that the width pass does not name (an f64, a raw word), 64.
+pub fn nbj_wide(e: i64) -> i64 {
+    let w: i64 = nbl_f(e, 7);
+    if w == 64 {
+        return 1;
+    }
+    w == 0 || w == 1
+}
+
+pub fn nbj_size_cap() -> i64 {
+    96
+}
+// Outside of a loop of the caller a call runs one time for each run of the caller:
+// only a small body is worth its bytes there.
+pub fn nbj_once_cap() -> i64 {
+    32
+}
+pub fn nbj_depth_cap() -> i64 {
+    5
+}
+// Nodes that one function may take from its callees.
+pub fn nbj_growth_cap() -> i64 {
+    4096
+}
+
+// 1 iff the value of e does not change while other statements run, and computing it
+// has no effect and cannot stop.
+pub fn nbj_still(e: i64) -> i64 {
+    let k: i64 = nbl_f(e, 0);
+    if k == 1 {
+        return 1;
+    }
+    if k == 2 {
+        return 1;
+    }
+    if k == 24 {
+        return 1;
+    }
+    if nbj_one_kid(k) == 1 {
+        return nbj_still(nbl_f(e, 3));
+    }
+    if k != 3 {
+        return 0;
+    }
+    if nbl_op_ok(nbl_f(e, 6)) == 0 {
+        return 0;
+    }
+    if nbj_still(nbl_f(e, 3)) == 0 {
+        return 0;
+    }
+    nbj_still(nbl_f(e, 4))
+}
+
+// 1 iff a hidden name can hold the value of e: a number of 64 bits.
+pub fn nbj_holds(cx: i64, e: i64) -> i64 {
+    let k: i64 = nbl_f(e, 0);
+    if k == 12 {
+        return nbj_holds(cx, nbl_f(e, 3));
+    }
+    if nbj_wide(e) == 0 {
+        return 0;
+    }
+    if k == 4 {
+        return nbj_holds_call(cx, nbl_f(e, 3));
+    }
+    if k == 16 {
+        return nbj_holds_arm(cx, nbl_f(e, 4));
+    }
+    if nbj_one_kid(k) == 1 {
+        return 1;
+    }
+    if k == 1 {
+        return 1;
+    }
+    k == 3 || k == 24
+}
+pub fn nbj_holds_arm(cx: i64, b: i64) -> i64 {
+    if b == 0 {
+        return 0;
+    }
+    let n: i64 = nbl_f(b, 6);
+    if n < 1 {
+        return 0;
+    }
+    let e: i64 = __mind_load_i64(nbl_f(b, 3) + n * 8 - 8);
+    if nbl_f(e, 0) == 2 {
+        return nbj_wide(e);
+    }
+    nbj_holds(cx, e)
+}
+pub fn nbj_holds_call(cx: i64, callee: i64) -> i64 {
+    if nbj_raw(nbi_cx(cx, 0), callee) > 0 {
+        return 1;
+    }
+    let f: i64 = nbj_target(cx, callee);
+    if f == 0 {
+        return 0;
+    }
+    nbj_ret(nbi_cx(cx, 0), nbl_f(nbl_f(f, 5), 1)) > 0
+}
+
+// The function with a body that `callee` names, or 0.
+pub fn nbj_target(cx: i64, callee: i64) -> i64 {
+    if callee == 0 {
+        return 0;
+    }
+    if nbl_f(callee, 0) != 2 {
+        return 0;
+    }
+    let f: i64 = nbi_find(cx, callee, 0);
+    if f == 0 {
+        return 0;
+    }
+    if nbl_f(f, 5) == 0 {
+        return 0;
+    }
+    f
+}
+
+// Bind e to a new hidden name in out; the name. A value that a name cannot hold
+// marks the statement (ctx word 7), which then stays as declared.
+pub fn nbj_spill(cx: i64, e: i64, out: i64) -> i64 {
+    if nbj_holds(cx, e) == 0 {
+        __mind_store_i64(cx + 56, 1);
+        return e;
+    }
+    let name: i64 = nbj_hidden(cx, e);
+    let _p: i64 = nbj_push(out, nbj_let(name, e));
+    nbl_with(name, 0, 2)
+}
+pub fn nbj_opens(cx: i64, callee: i64, n: i64) -> i64 {
+    if callee == 0 {
+        return 0;
+    }
+    if nbl_f(callee, 0) != 2 {
+        return 0;
+    }
+    nbj_raw(nbi_cx(cx, 0), callee) == n
+}
+
+pub fn nbj_args_bind(cx: i64, mp: i64, facts: i64, body: i64, params: i64, args: i64, n: i64, i: i64, out: i64) -> i64 {
+    if i >= n {
+        return 0;
+    }
+    let p: i64 = __mind_load_i64(params + i * 8);
+    let a: i64 = __mind_load_i64(args + i * 8);
+    let to: i64 = if nbj_direct(cx, facts, p, a, body) == 1 {
+        a
+    } else {
+        nbj_named(cx, p, a, out)
+    };
+    let _b: i64 = nbj_bind(mp, nbl_f(p, 3), to);
+    nbj_args_bind(cx, mp, facts, body, params, args, n, i + 1, out)
+}
+pub fn nbj_named(cx: i64, p: i64, a: i64, out: i64) -> i64 {
+    let name: i64 = nbj_hidden(cx, nbl_f(p, 3));
+    let _p: i64 = nbj_push(out, nbj_let(name, a));
+    name
+}
+// 1 iff argument a may stand for parameter p: f never assigns p, and a is a name, a
+// literal of the type of p, or a value that cannot stop or change (nbj_still) and that
+// the body reads at most one time.
+pub fn nbj_direct(cx: i64, facts: i64, p: i64, a: i64, body: i64) -> i64 {
+    let buf: i64 = nbi_cx(cx, 0);
+    let nm: i64 = nbl_f(p, 3);
+    if nbl_acc_has(buf, facts, 1, nbl_f(nm, 1), nbl_f(nm, 2)) == 1 {
+        return 0;
+    }
+    let k: i64 = nbl_f(a, 0);
+    let t: i64 = nbj_ty(buf, nbl_f(p, 4));
+    if k == 2 {
+        return 1;
+    }
+    if k == 1 {
+        return t == 1;
+    }
+    if k == 24 {
+        return t == 2;
+    }
+    if nbj_wide(a) * nbj_still(a) == 0 {
+        return 0;
+    }
+    nbj_reads(buf, nm, body) < 2
+}
+// How often the callee body e reads the name of leaf nm.
+pub fn nbj_reads(buf: i64, nm: i64, e: i64) -> i64 {
+    if e == 0 {
+        return 0;
+    }
+    let k: i64 = nbl_f(e, 0);
+    if k == 2 {
+        return nbl_named(buf, nm, nbl_f(e, 1), nbl_f(e, 2));
+    }
+    if k == 1 {
+        return 0;
+    }
+    if k == 24 {
+        return 0;
+    }
+    if k == 4 {
+        return nbj_reads_in(buf, nm, nbl_f(e, 4), nbl_f(e, 6), 0);
+    }
+    if k == 10 {
+        return nbj_reads_in(buf, nm, nbl_f(e, 3), nbl_f(e, 6), 0);
+    }
+    if k == 6 {
+        return nbj_reads(buf, nm, nbl_f(e, 5));
+    }
+    if k == 21 {
+        return nbj_reads(buf, nm, nbl_f(e, 5));
+    }
+    let one: i64 = nbj_reads(buf, nm, nbl_f(e, 3));
+    if k == 3 {
+        return one + nbj_reads(buf, nm, nbl_f(e, 4));
+    }
+    if k == 16 {
+        return one + nbj_reads(buf, nm, nbl_f(e, 4)) + nbj_reads(buf, nm, nbl_f(e, 5));
+    }
+    one
+}
+pub fn nbj_reads_in(buf: i64, nm: i64, sa: i64, n: i64, i: i64) -> i64 {
+    if i >= n {
+        return 0;
+    }
+    nbj_reads(buf, nm, __mind_load_i64(sa + i * 8)) + nbj_reads_in(buf, nm, sa, n, i + 1)
+}
+pub fn nbj_blk_eq(a: i64, b: i64, n: i64, i: i64) -> i64 {
+    if i >= n {
+        return 1;
+    }
+    if __mind_load_i64(a + i * 8) != __mind_load_i64(b + i * 8) {
+        return 0;
+    }
+    nbj_blk_eq(a, b, n, i + 1)
+}
+
+// ---- the function ----
+
+// 1 iff the walk of the facts knew each node, and no name has its address taken.
+pub fn nbj_plain_names(facts: i64, i: i64) -> i64 {
+    if nbl_facts_unknown(facts) != 0 {
+        return 0;
+    }
+    if i < 0 {
+        return 1;
+    }
+    if (__mind_load_i64(facts + 24 + i * 24) & 8) != 0 {
+        return 0;
+    }
+    nbj_plain_names(facts, i - 1)
+}
+// 1 iff body is the refused body of the check: one statement of kind 26.
+pub fn nbj_refused(body: i64) -> i64 {
+    if nbl_f(body, 6) != 1 {
+        return 0;
+    }
+    nbl_f(__mind_load_i64(nbl_f(body, 3)), 0) == 26
+}

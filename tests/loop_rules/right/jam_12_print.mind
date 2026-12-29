@@ -1,0 +1,15 @@
+// RULE A MUST NOT FIRE: a print in the inner loop.
+fn check(i: i64, n: i64, size: i64) { if i < 0 || i + n > size { assert(false); } }
+fn run(at: i64, w: i64, h: i64) {
+    for x in 0..w {
+        for y in 0..h {
+            check(y * w + x, 1, w * h); __mind_store_i8(at + y * w + x, x + y);
+            if (x * 5 + y * 3) % 17 == 0 { print(x, ",", y, " "); }
+        }
+    }
+}
+fn main() -> i64 {
+    run(__mind_alloc(8 * 24), 8, 24);
+    print("\n");
+    return 0;
+}

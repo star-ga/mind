@@ -1,0 +1,81 @@
+# Numbers and words that more than one part could take
+
+Two changes that take the same number merge as clean text and give wrong code. So each number and each word has
+one row here, with the part that owns it, and `intrinsic_id_table_lint.py` compares the rows with the sources: a
+number with two rows, a use without a row and a row without a use are red. A new number gets its row first.
+
+- `kind`: the kind of a call that a part gives (`nb*_id`, `nb*_kind`). 60 to 101 are all taken; the next free one is 102.
+- `cell`: a word of the cell of a function (`nbwm_cell`), by its offset. The owner writes it. The next free one is +192.
+- `home`: a word of the context of the HOME lowering (`hm_new_ctx`), which stands in word +96 of the cell.
+- `flag`: a bit of the flags word of a compile (`uses_argv`). None is free.
+- `pass`: a bit of `nbo_pass_mask`. This mask is no flags word: bit 3 there is the level, 8 here is the loop fill rule.
+- `literal`: child word 0 of an array literal.
+
+| space | number | owner | meaning |
+|---|---|---|---|
+| kind | 60-66 | nb_x86_vex.mind | `__mind_ymm_*` rows of a loop body |
+| kind | 67 | nb_cpu_features.mind | the features of the processor |
+| kind | 68-69 | nb_measure.mind | rdtsc and its pair |
+| kind | 70-83 | nb_x86_ymm_bank.mind | the register bank of ymm values |
+| kind | 84-86 | nb_shm.mind | fences and atomic words |
+| kind | 87 | nb_group_sum_acc.mind, nb_group_sum_bank.mind | the group sum over the bank |
+| kind | 88 | nb_group_sum_acc.mind | the group sum of one accumulator |
+| kind | 89 | nb_group_walk.mind | the walk over a group |
+| kind | 90-92 | nb_shm.mind | mmap, munmap, ftruncate |
+| kind | 93 | nb_measure.mind | perf_event_open |
+| kind | 94-99 | nb_x86_ymm_epi.mind | the epilogue rows of the bank |
+| kind | 100 | nb_measure.mind | `__mind_time_now_ns`, the clock of std.time |
+| kind | 101 | nb_assert.mind | the trap of an `assert` |
+| cell | 0 | main.mind | names bound so far |
+| cell | 8 | main.mind | type tag of each slot |
+| cell | 16 | main.mind | return types |
+| cell | 24 | main.mind | records |
+| cell | 32 | main.mind | 1 in `main` |
+| cell | 40 | main.mind | open jumps |
+| cell | 48 | nbt_jump_table.mind | their count |
+| cell | 56 | main.mind | open loops |
+| cell | 64 | main.mind, nb_walk_writes.mind | their cell |
+| cell | 72 | main.mind | width of the result |
+| cell | 80 | any part | not 0: the function is refused |
+| cell | 88 | main.mind | names that are assigned |
+| cell | 96 | main.mind | the plan or the HOME context |
+| cell | 104 | main.mind | literal bytes |
+| cell | 112 | main.mind | room for names |
+| cell | 120 | main.mind | emission context |
+| cell | 128 | nb_branch_memo.mind | memo of the branches |
+| cell | 136 | main.mind | allocator class (nb_alloc_select.mind) |
+| cell | 144 | main.mind | 1 at a user site of an allocation |
+| cell | 152 | nb_cond_jump.mind | the condition that a jump asks for |
+| cell | 160 | nb_cond_jump.mind | its answer |
+| cell | 168 | nb_frame_array.mind | the body whose array literals have no mark yet |
+| cell | 176 | nb_frame_array_block.mind | words of the frame blocks so far |
+| cell | 184 | nb_assert.mind | record of the places of the asserts |
+| home | 0 | main.mind | 0: this is no plan of registers |
+| home | 8 | main.mind | mark 1 |
+| home | 16 | main.mind | mark 2 |
+| home | 24 | main.mind | names per block |
+| home | 32 | main.mind | their count |
+| home | 40 | main.mind | their room |
+| home | 48 | main.mind | loop depth |
+| home | 56 | main.mind | scope depth |
+| home | 64 | main.mind, nb_walk_writes.mind | values |
+| home | 72 | main.mind | room for jumps |
+| home | 80 | main.mind | room for lets |
+| home | 88 | nb_opt_home_image2.mind | the register homes |
+| home | 96 | main.mind | 1: the value is asked for as a `let` |
+| flag | 0 | main.mind | argv is read |
+| flag | 1-2 | nb_part_dispatch.mind | start guards: ymm, rdtscp |
+| flag | 3 | nb_opt_level.mind | the level full |
+| flag | 4 | nb_alloc_select.mind | allocator class RECLAIM |
+| flag | 5 | nb_alloc_select.mind | a user allocation gives 0 |
+| flag | 6-63 | nb_assert.mind | address of the record of `nbat_places`; its word 0 is the first user byte (`nbo_user_lo`) |
+| pass | 1 | nb_opt_licm.mind | values out of a loop |
+| pass | 2 | nb_opt_home.mind | register homes |
+| pass | 4 | nb_opt_inline_rw.mind | calls in place |
+| pass | 8 | nb_loop_fill.mind | the loop fill rule |
+| pass | 16 | nb_loop_test_gate.mind | the row test |
+| pass | 32 | nb_loop_keep.mind | the counter table rule |
+| literal | 0 | nb_parse_node.mind | an array |
+| literal | 1 | nb_parse_node.mind | a tuple |
+| literal | 2-3 | nb_frame_array.mind | the answer about the frame |
+| literal | 4- | nb_const_list.mind | address of the record of a constant list (`ast_list_record`) |

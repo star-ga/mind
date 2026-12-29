@@ -1,0 +1,37 @@
+// mind: native_opt = full
+// The six orders of two f64, with a NaN on each side, as a value and as a condition; and the
+// four operations where the target of the result is the right operand.
+fn row(a: f64, b: f64) -> i64 {
+    let mut h: i64 = 1;
+    let mut i: i64 = 0;
+    while i < 3 {
+        let lt: i64 = if a < b { 1 } else { 0 };
+        let le: i64 = if a <= b { 1 } else { 0 };
+        let gt: i64 = if a > b { 1 } else { 0 };
+        let ge: i64 = if a >= b { 1 } else { 0 };
+        let eq: i64 = if a == b { 1 } else { 0 };
+        let ne: i64 = if a != b { 1 } else { 0 };
+        h = (h * 64 + lt + le * 2 + gt * 4 + ge * 8 + eq * 16 + ne * 32 + i) % 1000003;
+        i = i + 1;
+    }
+    h
+}
+fn turn(a: f64, n: i64) -> i64 {
+    let mut b: f64 = 3.0;
+    let mut i: i64 = 0;
+    while i < n {
+        b = a - b;
+        b = a / b;
+        b = a * b;
+        b = a + b;
+        i = i + 1;
+    }
+    (b * 1000.0) as i64
+}
+fn main() -> i64 {
+    let nan: f64 = __mind_bits_to_f64(9221120237041090560);
+    let zero: f64 = 0.0;
+    let minus: f64 = __mind_bits_to_f64(0 - 9223372036854775807 - 1);
+    let r: i64 = row(1.0, 2.0) + 3 * row(2.0, 1.0) + 5 * row(nan, 1.0) + 7 * row(1.0, nan) + 11 * row(nan, nan) + 13 * row(zero, minus) + turn(7.5, 6);
+    ((r % 251) + 251) % 251
+}

@@ -1,0 +1,380 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Register homes of the HOME lowering, part 8: who gets a register. A candidate is a place
+// (the root of its values) and a stretch of code: its whole life, or one loop that it lives
+// through. The candidate with the most accesses comes first, an access in a loop counts
+// eight times one outside of it. It takes the first register of its class with no event of
+// that register and no other home inside of the stretch. A stretch that finds none is cut
+// into the loops inside of it: so a value that lives over a call has its register in the
+// loop behind the call and its slot elsewhere. Ties go to the lower value, then to the
+// earlier stretch, so one source gives one plan.
+// PART RULE: intrinsics and other parts only.
+
+import nb_opt_home;
+import nb_opt_home_facts;
+import nb_opt_home_share;
+
+// Candidates: 6 words each, +0 root, +8 start, +16 end, +24 loop (-1 whole, -2 from the
+// parameters on), +32 weight, +40 1 when done.
+pub fn nbh_max_cands() -> i64 {
+    8192
+}
+pub fn nbh_weight_of(depth: i64) -> i64 {
+    if depth >= 8 {
+        return 16777216;
+    }
+    1 << (3 * depth)
+}
+
+// Loop k: its start, its end, its parent, its depth (1 = outermost).
+pub fn nbh_loop(hp: i64, k: i64, w: i64) -> i64 {
+    __mind_load_i64(__mind_load_i64(hp + 72) + k * 24 + w * 8)
+}
+pub fn nbh_depth(hp: i64, k: i64) -> i64 {
+    let mut d: i64 = 0;
+    let mut l: i64 = k;
+    while l >= 0 {
+        d = d + 1;
+        l = nbh_loop(hp, l, 2);
+    }
+    d
+}
+
+// The accesses of root r in the entries [i, e), weighted. A copy inside of one place is free.
+pub fn nbh_weigh(hp: i64, r: i64, i: i64, e: i64, depth0: i64) -> i64 {
+    let mut d: i64 = depth0;
+    let mut w: i64 = 0;
+    let mut j: i64 = i;
+    while j < e {
+        let k: i64 = nbh_kind(hp, j);
+        if k == nbh_k_open() {
+            d = d + 1;
+        }
+        if k == nbh_k_close() {
+            d = d - 1;
+        }
+        if nbh_is_event(k) == 1 {
+            if nbh_root(hp, nbh_val(hp, j)) == r {
+                w = w + nbh_weight_of(d) * nbh_moves(hp, j, k);
+            }
+        }
+        j = j + 1;
+    }
+    w
+}
+// 0 for the read and the write of a copy whose two values share one place.
+pub fn nbh_moves(hp: i64, j: i64, k: i64) -> i64 {
+    if k == nbh_k_copy() {
+        if nbh_root(hp, nbh_val(hp, j)) == nbh_root(hp, nbh_val(hp, j - 1)) {
+            return 0;
+        }
+        return 1;
+    }
+    if k == nbh_k_use() {
+        if nbh_kind(hp, j + 1) == nbh_k_copy() {
+            if nbh_root(hp, nbh_val(hp, j)) == nbh_root(hp, nbh_val(hp, j + 1)) {
+                return 0;
+            }
+        }
+    }
+    1
+}
+
+pub fn nbh_cand(pc: i64, root: i64, s: i64, e: i64, loop_k: i64, w: i64) -> i64 {
+    let n: i64 = __mind_load_i64(pc);
+    if n >= nbh_max_cands() {
+        return 0;
+    }
+    if w <= 0 {
+        return 0;
+    }
+    let c: i64 = __mind_load_i64(pc + 8) + n * 48;
+    __mind_store_i64(c, root);
+    __mind_store_i64(c + 8, s);
+    __mind_store_i64(c + 16, e);
+    __mind_store_i64(c + 24, loop_k);
+    __mind_store_i64(c + 32, w);
+    __mind_store_i64(c + 40, 0);
+    __mind_store_i64(pc, n + 1);
+    0
+}
+
+// Fill hp's units. sc = the table of nbh_share.
+pub fn nbh_give(hp: i64, sc: i64) -> i64 {
+    let ns: i64 = __mind_load_i64(hp + 16);
+    let pc: i64 = __mind_alloc(16);
+    __mind_store_i64(pc, 0);
+    __mind_store_i64(pc + 8, __mind_alloc(nbh_max_cands() * 48));
+    __mind_store_i64(hp + 120, __mind_alloc(nbh_max_cands() * 48));
+    __mind_store_i64(hp + 128, 0);
+    __mind_store_i64(hp + 168, 0);
+    let mut r: i64 = 0;
+    while r < ns {
+        let _w: i64 = nbh_whole(hp, sc, pc, r);
+        r = r + 1;
+    }
+    let mut c: i64 = nbh_best(pc);
+    while c != 0 {
+        __mind_store_i64(c + 40, 1);
+        if nbh_try(hp, sc, c) == 0 {
+            let _s: i64 = nbh_cut(hp, sc, pc, c);
+        }
+        c = nbh_best(pc);
+    }
+    0
+}
+// The candidate of the whole life of root r.
+pub fn nbh_whole(hp: i64, sc: i64, pc: i64, r: i64) -> i64 {
+    let f: i64 = __mind_load_i64(__mind_load_i64(sc) + r * 8);
+    let l: i64 = __mind_load_i64(__mind_load_i64(sc + 8) + r * 8);
+    if f < 0 {
+        return 0;
+    }
+    if nbh_root(hp, r) != r {
+        return 0;
+    }
+    if nbh_bound(hp, r) == 1 {
+        return 0;
+    }
+    let param: i64 = if r < __mind_load_i64(hp + 8) {
+        1
+    } else {
+        0
+    };
+    if param == 0 {
+        if nbh_kind(hp, f) == nbh_k_use() {
+            return 0;
+        }
+    }
+    let s0: i64 = if param == 1 {
+        __mind_load_i64(hp + 176)
+    } else {
+        nbh_pos(hp, f)
+    };
+    let cell: i64 = __mind_alloc(16);
+    __mind_store_i64(cell, s0);
+    __mind_store_i64(cell + 8, nbh_pos(hp, l));
+    let mut j: i64 = f;
+    let nl: i64 = __mind_load_i64(hp + 32);
+    // Loops in the order in which they close, the inner one first.
+    while j < nl {
+        if nbh_kind(hp, j) == nbh_k_close() {
+            let _g: i64 = nbh_widen(hp, nbh_val(hp, j), cell);
+        }
+        j = j + 1;
+    }
+    nbh_cand(pc, r, __mind_load_i64(cell), __mind_load_i64(cell + 8), 0 - 1 - param, nbh_weigh(hp, r, f, l + 1, nbh_depth_at(hp, f)))
+}
+// A life that crosses the edge of loop k covers all of it.
+pub fn nbh_widen(hp: i64, k: i64, cell: i64) -> i64 {
+    let ls: i64 = nbh_loop(hp, k, 0);
+    let le: i64 = nbh_loop(hp, k, 1);
+    let s: i64 = __mind_load_i64(cell);
+    let e: i64 = __mind_load_i64(cell + 8);
+    if e < ls {
+        return 0;
+    }
+    if s > le {
+        return 0;
+    }
+    if s >= ls {
+        if e <= le {
+            return 0;
+        }
+    }
+    if s > ls {
+        __mind_store_i64(cell, ls)
+    }
+    if e < le {
+        __mind_store_i64(cell + 8, le)
+    }
+    0
+}
+// The number of loops open at entry i.
+pub fn nbh_depth_at(hp: i64, i: i64) -> i64 {
+    let mut d: i64 = 0;
+    let mut j: i64 = 0;
+    while j < i {
+        let k: i64 = nbh_kind(hp, j);
+        if k == nbh_k_open() {
+            d = d + 1;
+        }
+        if k == nbh_k_close() {
+            d = d - 1;
+        }
+        j = j + 1;
+    }
+    d
+}
+// The open candidate with the most weight, or 0. The table is in value order, and a cut
+// adds stretches in code order: the first of equal ones wins.
+pub fn nbh_best(pc: i64) -> i64 {
+    let n: i64 = __mind_load_i64(pc);
+    let t: i64 = __mind_load_i64(pc + 8);
+    let mut b: i64 = 0;
+    let mut bw: i64 = 0;
+    let mut i: i64 = 0;
+    while i < n {
+        let c: i64 = t + i * 48;
+        if __mind_load_i64(c + 40) == 0 {
+            if __mind_load_i64(c + 32) > bw {
+                b = c;
+                bw = __mind_load_i64(c + 32);
+            }
+        }
+        i = i + 1;
+    }
+    b
+}
+
+// Give candidate c a register: 1, or 0 when none is free over its stretch.
+pub fn nbh_try(hp: i64, sc: i64, c: i64) -> i64 {
+    let root: i64 = __mind_load_i64(c);
+    let s: i64 = __mind_load_i64(c + 8);
+    let e: i64 = __mind_load_i64(c + 16);
+    let k: i64 = __mind_load_i64(c + 24);
+    let w: i64 = __mind_load_i64(c + 32);
+    // A write stands one byte behind the begin of its operation, so an event of that
+    // operation itself (an argument register) is outside; so is one at the last read.
+    let lost: i64 = nbh_events_in(hp, s, e) | nbh_taken(hp, s, e);
+    let f64s: i64 = nbh_is_f64(hp, root);
+    let back: i64 = nbh_changed(hp, sc, root, k);
+    let cost: i64 = nbh_cost(hp, k, back);
+    if w <= cost {
+        return 0;
+    }
+    let reg: i64 = nbh_pick(lost, f64s, w - cost, __mind_load_i64(hp + 168));
+    if reg < 0 {
+        return 0;
+    }
+    if reg <= 4 {
+        __mind_store_i64(hp + 168, __mind_load_i64(hp + 168) | (1 << reg));
+    }
+    let n: i64 = __mind_load_i64(hp + 128);
+    let u: i64 = nbh_unit(hp, n);
+    __mind_store_i64(u, root);
+    __mind_store_i64(u + 8, s);
+    __mind_store_i64(u + 16, e);
+    __mind_store_i64(u + 24, reg);
+    __mind_store_i64(u + 32, k);
+    __mind_store_i64(u + 40, back);
+    __mind_store_i64(hp + 128, n + 1);
+    1
+}
+// What filling and writing back costs, on the scale of the weights.
+pub fn nbh_cost(hp: i64, k: i64, back: i64) -> i64 {
+    if k == 0 - 1 {
+        return 0;
+    }
+    if k == 0 - 2 {
+        return 1;
+    }
+    nbh_weight_of(nbh_depth(hp, k) - 1) * (1 + back)
+}
+// 1 when loop k writes the place of root r.
+pub fn nbh_changed(hp: i64, sc: i64, r: i64, k: i64) -> i64 {
+    if k < 0 {
+        return 0;
+    }
+    let e: i64 = __mind_load_i64(__mind_load_i64(sc + 24) + k * 8);
+    let mut j: i64 = __mind_load_i64(__mind_load_i64(sc + 32) + k * 8);
+    while j < e {
+        if nbh_writes(hp, j, r) == 1 {
+            return 1;
+        }
+        j = j + 1;
+    }
+    0
+}
+// The registers whose homes meet [s, e]: a mask.
+pub fn nbh_taken(hp: i64, s: i64, e: i64) -> i64 {
+    let n: i64 = __mind_load_i64(hp + 128);
+    let mut m: i64 = 0;
+    let mut i: i64 = 0;
+    while i < n {
+        let u: i64 = nbh_unit(hp, i);
+        if __mind_load_i64(u + 8) <= e {
+            if __mind_load_i64(u + 16) >= s {
+                m = m | (1 << __mind_load_i64(u + 24));
+            }
+        }
+        i = i + 1;
+    }
+    m
+}
+// The first free register of the class, or -1. An integer takes one that a call destroys
+// first; a kept one costs a save and a restore, so a new one asks for more accesses.
+pub fn nbh_pick(lost: i64, f64s: i64, gain: i64, used: i64) -> i64 {
+    if f64s == 1 {
+        return nbh_first(lost, 9, 22);
+    }
+    let a: i64 = nbh_first(lost, 5, 8);
+    if a >= 0 {
+        return a;
+    }
+    let b: i64 = nbh_first(lost | (31 ^ used), 0, 4);
+    if b >= 0 {
+        return b;
+    }
+    if gain <= 2 {
+        return 0 - 1;
+    }
+    nbh_first(lost, 0, 4)
+}
+pub fn nbh_first(lost: i64, c: i64, last: i64) -> i64 {
+    if c > last {
+        return 0 - 1;
+    }
+    if ((lost >> c) & 1) == 0 {
+        return c;
+    }
+    nbh_first(lost, c + 1, last)
+}
+
+// Candidate c found nothing: the outermost loops inside of its stretch that touch the place
+// become candidates of their own.
+pub fn nbh_cut(hp: i64, sc: i64, pc: i64, c: i64) -> i64 {
+    let root: i64 = __mind_load_i64(c);
+    let s: i64 = __mind_load_i64(c + 8);
+    let e: i64 = __mind_load_i64(c + 16);
+    let m: i64 = __mind_load_i64(c + 24);
+    let n: i64 = __mind_load_i64(hp + 80);
+    let mut k: i64 = 0;
+    while k < n {
+        if nbh_child(hp, k, m, s, e) == 1 {
+            let i: i64 = __mind_load_i64(__mind_load_i64(sc + 32) + k * 8);
+            let j: i64 = __mind_load_i64(__mind_load_i64(sc + 24) + k * 8);
+            let _a: i64 = nbh_cand(pc, root, nbh_loop(hp, k, 0), nbh_loop(hp, k, 1), k, nbh_weigh(hp, root, i, j, nbh_depth(hp, k) - 1));
+        }
+        k = k + 1;
+    }
+    0
+}
+// 1 when loop k is an outermost one inside of loop m, or (m < 0) of the stretch [s, e].
+pub fn nbh_child(hp: i64, k: i64, m: i64, s: i64, e: i64) -> i64 {
+    let p: i64 = nbh_loop(hp, k, 2);
+    if m >= 0 {
+        if p == m {
+            return 1;
+        }
+        return 0;
+    }
+    if nbh_inside(hp, k, s, e) == 0 {
+        return 0;
+    }
+    if p < 0 {
+        return 1;
+    }
+    1 - nbh_inside(hp, p, s, e)
+}
+pub fn nbh_inside(hp: i64, k: i64, s: i64, e: i64) -> i64 {
+    if nbh_loop(hp, k, 0) < s {
+        return 0;
+    }
+    if nbh_loop(hp, k, 1) > e {
+        return 0;
+    }
+    1
+}

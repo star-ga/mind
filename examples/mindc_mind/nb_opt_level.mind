@@ -2,15 +2,21 @@
 // Licensed under the Apache License, Version 2.0.
 // Part of the MIND project (Machine Intelligence Native Design).
 //
-// Native optimisation level of one compile (M-A4 slice 0: the level and its
-// plumbing; LICM and linear-scan are later slices and still change nothing).
+// Native optimisation level of one compile: the level, its plumbing and the
+// evidence note of a Full image. Full turns on the loop-invariant pass
+// (nb_opt_licm*.mind), the linear-scan register homes (nb_opt_lsra*.mind,
+// nb_opt_regs.mind) and the leaf inliner (nb_opt_inline*.mind).
 //
-// The level is DECLARED IN THE SOURCE, so it is inside the attested bytes and
-// the compiler never reads an environment variable: line 1 of the user region
-// reading exactly
+// The level is DECLARED IN THE SOURCE and the compiler never reads an
+// environment variable: line 1 of the user region reading exactly
 //     // mind: native_opt = full
-// (then a newline, CR LF or the end of the source) selects Full
-// (= Basic + LICM + LSRA); no such line, or any other spelling, is Off.
+// (then a newline, CR LF or the end of the source) selects Full;
+// no such line, or any other spelling, is Off. The line is a comment, and the
+// mic@3 twin hashes only the declared tokens, so the twin digest alone does not
+// bind the level. The note of a Full image is therefore SHA-256 over its base
+// note (the 32-byte twin digest of a type 1 note, the source hash of a type 2
+// note) followed by the 26 directive bytes. The note of an Off image is the
+// base note, byte for byte as before (nb_opt_note.mind).
 // The attribute form `#[native_opt(full)]` on the entry fn is not used: the
 // native front door refuses every attributed fn (lane.source.function_contract)
 // and this compiler poisons an unknown attribute, while the comment leaves the
@@ -74,4 +80,36 @@ pub fn nbo_opt_flags(buf: i64, user_lo: i64, src_len: i64) -> i64 {
         return nbo_flag_full();
     }
     0
+}
+
+// The first byte of the user part. Bits 6 and up of the flags word are the address of the record
+// of nbat_places (nb_assert.mind), whose word 0 it is; a word without a record gives 0.
+pub fn nbo_user_lo(flags: i64) -> i64 {
+    if flags < 64 {
+        return 0;
+    }
+    __mind_load_i64(flags / 64)
+}
+
+// Test-only switches. The shipped source returns these constants; the test
+// harness mints a measuring compiler with one body swapped (mint_stage2,
+// --mint-switch). No source line and no environment variable reaches them.
+// 1 = poison mode: every value a plan homes in a register also gets
+// nbo_poison() stored into its frame slot at each def, so a read that
+// bypasses the def/use seam reads the poison.
+pub fn nbo_test_mode() -> i64 {
+    0
+}
+pub fn nbo_poison() -> i64 {
+    732819469
+}
+// 1 = the register homes of the HOME lowering (nb_opt_home.mind), 0 = they stay off.
+pub fn nbo_homes() -> i64 {
+    1
+}
+// The passes OptLevel::Full runs: 1 = LICM, 2 = linear-scan homes, 4 = leaf inlining,
+// 8 = the loop fill rule (nb_loop_fill.mind), 16 = the row test (nb_loop_test.mind), 32 = the
+// counter table rule (nb_loop_keep.mind).
+pub fn nbo_pass_mask() -> i64 {
+    63
 }

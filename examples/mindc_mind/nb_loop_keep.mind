@@ -1,0 +1,266 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The counter table rule for the native lowering: in a pair of range loops, a value of the
+// inner body that depends on the inner counter only is calculated in the first outer round
+// that reaches the inner loop and taken from a table in the later rounds. It is a rewrite of
+// the tree, so the frame, the names and the emitter all read one body.
+//
+//     while X { .. while Y { .. let v = E; .. } .. }      becomes
+//
+//     let S = if 8 or more outer rounds { 1 } else { 0 };
+//     while X { ..
+//         let P = T - y0 * 8;                      // T = a block of the frame
+//         if S == 2 { while Y { .. let v = load(P + y * 8); .. } }
+//         else { if S == 1 {
+//             if 1 to 1,024 rows { while Y { .. let v = E; store(P + y * 8, v); .. }; S = 2 }
+//             else { S = 0 } } }
+//         while Y { .. let v = E; .. }             // as written
+//     .. }
+//
+// The loop as written stands behind the new ones. When a new one ran, the counter has met the
+// end and no round is left there; when S is 0, all rounds run there.
+//
+// WHY IT IS THE SAME PROGRAM. The inner range is the same in each outer round, and E reads
+// the counter, names that both loops leave alone and other such values, no memory and no
+// call. So E has one value for a row. S gets 2 only at the end of a loop that has no `break`,
+// and E stands in front of each `continue`, so each row of the table is written then. NOTHING
+// is calculated ahead: a division by zero in E ends the program in the row and in the round
+// where it does as written. A loop around the pair runs the front again, so the table is
+// empty for it. The entries keep their 64 bits.
+//
+// TIME. The key of this table is the counter of a loop, which is no data: which rows are
+// loaded depends on the ends of the ranges only, and the loop as written shows these by its
+// rounds. A value that depends on anything but the counter and fixed names (a load, a name of
+// the outer round) never comes into this table, so no address and no branch is made from
+// data. The rule for a key from data is another one, with its own guard (nb_loop_fill.mind).
+//
+// It stays out of a function that can call itself (its frame would grow), of the standard
+// library (by position: such text stands in front of user_lo), and of a function with an
+// attribute. Two tables never live at one time for one place: a loop with a pair below it is
+// no outer loop of another pair, so one or two blocks serve a whole function.
+//
+// nb_loop_keep_check.mind reads the new body again, with no function of this rule.
+// PART RULE: intrinsics and other parts only.
+
+import nb_ast;
+import nb_frame_array_block;
+import nb_loop_fill;
+import nb_loop_fill_find;
+import nb_loop_fill_node;
+import nb_loop_keep_find;
+import nb_loop_keep_scope;
+import nb_loop_keep_tree;
+import nb_loop_keep_value;
+import nb_loop_keep_verdict;
+import nb_opt_inline_rw;
+import nb_opt_level;
+import nb_opt_licm_facts;
+import nb_walk;
+
+// The function record fx: 0 text block, 1 buffer, 2 fn node, 3 fn facts, 4 the most tables,
+// 5 the pairs that have one, 6 the tables in use, 7 a list of pairs (loop, reason) that a
+// check driver reads, or 0.
+pub fn nbkp_new(buf: i64, fnn: i64, body: i64, most: i64, say: i64) -> i64 {
+    let fx: i64 = __mind_alloc(64);
+    __mind_store_i64(fx, nbfn_text());
+    __mind_store_i64(fx + 8, buf);
+    __mind_store_i64(fx + 16, fnn);
+    __mind_store_i64(fx + 24, nbl_facts(body));
+    __mind_store_i64(fx + 32, most);
+    __mind_store_i64(fx + 40, 0);
+    __mind_store_i64(fx + 48, 0);
+    __mind_store_i64(fx + 56, say);
+    fx
+}
+
+pub fn nbkp_at(fx: i64, k: i64) -> i64 {
+    __mind_load_i64(fx + k * 8)
+}
+
+pub fn nbkp_note(fx: i64, w: i64, why: i64) -> i64 {
+    let say: i64 = nbkp_at(fx, 7);
+    if say == 0 {
+        return 0;
+    }
+    if nbfn_len(say) + 2 > __mind_load_i64(say) {
+        return 0;
+    }
+    let _w: i64 = nbfn_add(say, w);
+    nbfn_add(say, why)
+}
+
+// ---- one outer loop ----
+// The outer loop wo with a table for the first inner loop of its body, from statement p on,
+// that can have one; the front goes to `at`. wo itself when there is none.
+pub fn nbkp_pair(fx: i64, wo: i64, p: i64, at: i64, deep: i64) -> i64 {
+    let body: i64 = ast_child1(wo);
+    if p >= ast_aux(body) {
+        return wo;
+    }
+    if ast_kind(__mind_load_i64(ast_child0(body) + p * 8)) != ast_while() {
+        return nbkp_pair(fx, wo, p + 1, at, deep);
+    }
+    let r: i64 = __mind_alloc(88);
+    let mut why: i64 = nbkf_find(r, nbkp_at(fx, 1), nbkp_at(fx, 2), nbkp_at(fx, 3), wo, p);
+    if why == 0 {
+        why = nbkv_values(r, nbkp_at(fx, 4));
+    }
+    let _n: i64 = nbkp_note(fx, __mind_load_i64(ast_child0(body) + p * 8), why);
+    if why != 0 {
+        return nbkp_pair(fx, wo, p + 1, at, deep);
+    }
+    __mind_store_i64(fx + 40, nbkp_at(fx, 5) + 1);
+    __mind_store_i64(fx + 48, nbkp_more(nbkp_at(fx, 6), nbkt_values(r)));
+    __mind_store_i64(at, nbkt_front(fx, r));
+    nbkt_outer(fx, r, p, deep + 1)
+}
+
+pub fn nbkp_more(a: i64, b: i64) -> i64 {
+    if a > b {
+        return a;
+    }
+    b
+}
+
+// ---- all statements; `deep` loops stand around them ----
+pub fn nbkp_stmt(fx: i64, s: i64, at: i64, deep: i64) -> i64 {
+    __mind_store_i64(at, 0);
+    let k: i64 = ast_kind(s);
+    if deep > nbfl_depth() {
+        return s;
+    }
+    if k == ast_while() {
+        let had: i64 = nbkp_at(fx, 5);
+        let t: i64 = nbfl_child(s, 4, nbkp_block(fx, ast_child1(s), deep + 1));
+        if nbkp_at(fx, 5) != had {
+            return t;
+        }
+        if ast_kind(ast_child1(s)) != ast_block() {
+            return s;
+        }
+        return nbkp_pair(fx, s, 0, at, deep + 1);
+    }
+    if k == ast_block() {
+        return nbkp_block(fx, s, deep);
+    }
+    if k != ast_if() {
+        return s;
+    }
+    let u: i64 = nbfl_child(s, 4, nbkp_block(fx, ast_child1(s), deep));
+    nbfl_child(u, 5, nbkp_block(fx, ast_child2(s), deep))
+}
+
+pub fn nbkp_block(fx: i64, b: i64, deep: i64) -> i64 {
+    if b == 0 {
+        return b;
+    }
+    if ast_kind(b) != ast_block() {
+        return b;
+    }
+    let n: i64 = ast_aux(b);
+    let l: i64 = nbfn_list(n * 2 + 1);
+    let at: i64 = __mind_alloc(8);
+    let mut new: i64 = 0;
+    let mut i: i64 = 0;
+    while i < n {
+        let s: i64 = __mind_load_i64(ast_child0(b) + i * 8);
+        let t: i64 = nbkp_stmt(fx, s, at, deep);
+        let front: i64 = __mind_load_i64(at);
+        let _p: i64 = nbfl_put_two(l, front, t);
+        new = new | nbfl_differs(s, t, front);
+        i = i + 1;
+    }
+    if new == 0 {
+        return b;
+    }
+    nbl_with(nbl_with(b, 3, l + 16), 6, nbfn_len(l))
+}
+
+// ---- where the rule may look ----
+// 1 iff a loop stands directly in the statements of a loop below node.
+pub fn nbkp_nested(node: i64, inside: i64) -> i64 {
+    if node == 0 {
+        return 0;
+    }
+    let k: i64 = ast_kind(node);
+    if k == ast_while() {
+        if inside == 1 {
+            return 1;
+        }
+        return nbkp_nested(ast_child1(node), 1);
+    }
+    if k == ast_if() {
+        return nbkp_nested(ast_child1(node), inside) | nbkp_nested(ast_child2(node), inside);
+    }
+    if k != ast_block() {
+        return 0;
+    }
+    let mut r: i64 = 0;
+    let mut i: i64 = 0;
+    while i < ast_aux(node) {
+        r = r | nbkp_nested(__mind_load_i64(ast_child0(node) + i * 8), inside);
+        i = i + 1;
+    }
+    r
+}
+
+// The body of function fnn with the rule in it, or `body` itself when the rule fires nowhere.
+pub fn nbkp_body_say(buf: i64, fnn: i64, body: i64, user_lo: i64, ordered: i64, n_fns: i64, say: i64) -> i64 {
+    if ast_span_lo(fnn) < user_lo {
+        return body;
+    }
+    if nbfl_marked(buf, user_lo, ast_span_lo(fnn)) == 1 {
+        return body;
+    }
+    // The blocks of an earlier rule count: more than nbfb_fn_max() bytes refuse the program.
+    let room: i64 = (nbfb_fn_max() - nbks_blocks(buf, body)) / (nbkt_rows() * 8);
+    if room < 1 {
+        return body;
+    }
+    let fx: i64 = nbkp_new(buf, fnn, body, room, say);
+    // A name whose address is taken can change through memory.
+    if nbfl_any_fact(nbkp_at(fx, 3), 8) == 1 {
+        return body;
+    }
+    let nb: i64 = nbkp_block(fx, body, 0);
+    if nbkp_at(fx, 5) == 0 {
+        return body;
+    }
+    if nbks_calls_itself(buf, fnn, ordered, n_fns) == 1 {
+        return body;
+    }
+    let l: i64 = nbfn_list(ast_aux(nb) + 2);
+    let _t: i64 = nbkt_tables(fx, l, nbkp_at(fx, 6), 0);
+    let _c: i64 = nbkt_copy(l, ast_child0(nb), 0, ast_aux(nb));
+    nbkc_verdict(buf, fnn, body, nbl_with(nbl_with(nb, 3, l + 16), 6, nbfn_len(l)))
+}
+
+// ---- the call in the lowering (nb_lower_fn_routed_ctx) ----
+// The fn node with the loop fill rule and then this rule in its body, or the node itself.
+pub fn nbkp_fn_node(buf: i64, node: i64, flags: i64, ordered: i64, n_fns: i64) -> i64 {
+    let filled: i64 = nbfl_fn_node(buf, node, flags, ordered, n_fns);
+    if (flags & nbo_flag_full()) * (nbo_pass_mask() & 32) == 0 {
+        return filled;
+    }
+    if nbkp_nested(ast_child2(node), 0) == 0 {
+        return filled;
+    }
+    let body: i64 = nbkp_inlined(buf, node, filled, ordered, n_fns);
+    if ast_kind(body) != ast_block() {
+        return filled;
+    }
+    let nb: i64 = nbkp_body_say(buf, node, body, nbo_user_lo(flags), ordered, n_fns, 0);
+    if nb == body {
+        return filled;
+    }
+    nbl_with(node, 5, nb)
+}
+
+pub fn nbkp_inlined(buf: i64, node: i64, filled: i64, ordered: i64, n_fns: i64) -> i64 {
+    if filled != node {
+        return ast_child2(filled);
+    }
+    nbi_inlined(buf, node, ordered, n_fns)
+}

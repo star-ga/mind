@@ -1,0 +1,20 @@
+// WRONG ON PURPOSE: four rounds side by side, so the float sum has a new order.
+fn check(i: i64, n: i64, size: i64) { if i < 0 || i + n > size { assert(false); } }
+fn run(at: i64, size: i64, w: i64, h: i64) -> f64 {
+    let mut total = 0.0;
+    for g in 0..w / 4 {
+        for y in 0..h {
+            for k in 0..4 {
+                let x = g * 4 + k;
+                total = total + 1.0 / ((x + 1) as f64) / ((y + 1) as f64);
+                check(y * w + x, 1, size); __mind_store_i8(at + y * w + x, x + y);
+            }
+        }
+    }
+    return total;
+}
+fn main() -> i64 {
+    let at = __mind_alloc(32 * 40);
+    print(__mind_f64_to_bits(run(at, 32 * 40, 32, 40)), "\n");
+    return 0;
+}

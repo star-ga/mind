@@ -1,0 +1,14 @@
+// WRONG ON PURPOSE: four rounds side by side around a push.
+fn run(list: array<i64>, w: i64, h: i64) {
+    for g in 0..w / 4 {
+        for y in 0..h { for k in 0..4 { list.push((g * 4 + k) * 100 + y); } }
+    }
+}
+fn main() -> i64 {
+    let mut list: array<i64> = [];
+    run(list, 8, 12);
+    let mut s = 0;
+    for i in 0..list.len() { s = s * 31 + list[i]; }
+    print(list.len(), " ", list[13], " ", s, "\n");
+    return 0;
+}

@@ -1,0 +1,22 @@
+// A literal of an array asks for memory: it writes rsi, rdi, r8 and r9 and no call stands
+// in the text.
+fn work(n: i64) -> i64 {
+    let mut a: i64 = 1;
+    let mut b: i64 = 2;
+    let mut c: i64 = 3;
+    let mut d: i64 = 4;
+    let mut i: i64 = 0;
+    while i < n {
+        let t = [a + i, b, c];
+        a = a + t[1];
+        b = b + t[2] - i;
+        c = c ^ t[0];
+        d = d + a * 3 + c;
+        i = i + 1;
+    }
+    a + b * 3 + c * 5 + d * 7
+}
+fn main() -> i64 {
+    let r: i64 = work(20);
+    ((r % 251) + 251) % 251
+}

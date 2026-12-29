@@ -1,0 +1,46 @@
+// FIRES, or the test in front of the loop says no: a value of 8 bytes, a store in front of the value in the same row, and
+// stores at each distance from both ends of the source. The store of the last row is the one that meets the source first.
+fn sum(at: i64, n: i64) -> i64 {
+    let mut s = 1469598103934665603;
+    for i in 0..n { s = (s ^ (__mind_load_i8(at + i) & 255)) * 1099511628211; }
+    return s;
+}
+fn table(n: i64) -> i64 {
+    let t = __mind_alloc(n);
+    for i in 0..n { __mind_store_i8(t + i, (i * 73 + i / 192 * 149) % 251); }
+    return t;
+}
+fn up(out: i64, n: i64, t: i64) -> i64 {
+    let mut s = 0;
+    for i in 0..n {
+        __mind_store_i8(out + i, i * 7 + 1);
+        let v = __mind_load_i64(t + (i & 3) * 64) * 3;
+        s = s * 31 + v;
+    }
+    return s;
+}
+fn down(out: i64, n: i64, t: i64) -> i64 {
+    let mut s = 0;
+    for i in 0..n {
+        __mind_store_i16(out - i, i * 7 + 1);
+        let v = __mind_load_i32(t - (i & 3) * 72) * 3;
+        s = s * 31 + v;
+    }
+    return s;
+}
+fn fill(at: i64, d: i64) { for i in 0..1200 { __mind_store_i8(at + i, (i * 73 + d) % 251); } }
+fn main() -> i64 {
+    let at = __mind_alloc(1200); let mut all = 0;
+    for d in 0..24 {
+        // up reads 600 .. 600 + 200, down reads 600 - 216 .. 600 + 4
+        fill(at, d); all = all * 31 + up(at + 600 - 40 + d - 12, 40, at + 600);
+        fill(at, d); all = all * 31 + up(at + 800 + d - 12, 40, at + 600);
+        fill(at, d); all = all * 31 + down(at + 600 + 40 + d - 12, 40, at + 600);
+        fill(at, d); all = all * 31 + down(at + 600 - 216 + d - 12, 40, at + 600);
+        fill(at, d); all = all * 31 + up(at + 600 - 40 + d - 12, 41, at + 600);
+        fill(at, d); all = all * 31 + down(at + 600 + 40 + d - 12, 41, at + 600);
+        fill(at, d); all = all * 31 + down(at + 500 + d * 3, 41, at + 600);
+    }
+    print(all, "\n");
+    return 0;
+}

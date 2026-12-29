@@ -224,6 +224,9 @@ writes that leave a region, and the writes and exits that leave an expression.
   static image, one header as bytes, and the mark that the stack is not executable.
 - `nb_frame.mind`: The prologue of a function, and the check of a frame of a page or more: each page is
   touched in order, so an overflow of the stack meets the gap below it.
+- `nb_frame_array_block.mind`: A block of memory in the frame: the node that asks for it, its slots, its code.
+- `nb_frame_array.mind`: Which array of a `let` takes such a block: one that nothing keeps longer than the
+  block of its `let`. Each other array keeps its memory from the allocator.
 
 ## The std text in front of a program
 
