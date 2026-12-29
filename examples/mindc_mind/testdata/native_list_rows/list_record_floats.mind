@@ -1,0 +1,79 @@
+// Records with f64 fields in a list: made in a loop, written through the element, through the name
+// of a `for` and through a second name, compared, sorted, and picked into a second list.
+struct Ball {
+    x: f64,
+    v: f64,
+    hits: i64,
+}
+struct Table {
+    balls: array<Ball>,
+    best: Ball,
+    n: i64,
+}
+fn fall(t: Table) {
+    for b in t.balls {
+        b.x += b.v * 0.5;
+        if b.x > 3.0 {
+            b.hits += 1;
+            continue
+        }
+        b.v = 0.0 - b.v;
+    }
+    t.n += t.balls.len();
+}
+fn hit(t: Table, i: i64) {
+    t.balls[i].v -= 1.5;
+    t.balls[i].x *= 2.0;
+    t.balls[i].hits = t.n;
+}
+fn sort(o: array<Ball>) {
+    for i in 1..o.len() {
+        let b = o[i];
+        let mut j: i64 = i;
+        while j > 0 && o[j - 1].x > b.x {
+            o[j] = o[j - 1];
+            j -= 1;
+        }
+        o[j] = b;
+    }
+}
+fn sum(o: array<Ball>) -> f64 {
+    let mut s: f64 = 0.0;
+    for b in o {
+        s = s * 3.0 + b.x;
+    }
+    return s;
+}
+fn main() -> i64 {
+    let mut o: array<Ball> = [];
+    for i in 0..5 {
+        o.push(Ball { x: ((i * 3) % 5) as f64, v: 1.0, hits: 0 })
+    }
+    let t: Table = Table { balls: o, best: o[2], n: 0 };
+    fall(t);
+    hit(t, 4);
+    print((sum(o) * 10.0) as i64);
+    sort(o);
+    print((sum(o) * 10.0) as i64);
+    print(t.balls[4].hits);
+    t.best.x = 40.25;
+    print((sum(t.balls) * 4.0) as i64);
+    let mut near: array<Ball> = [];
+    for b in o {
+        if b.x < 3.0 || b.hits > 2 {
+            near.push(b)
+        }
+    }
+    near[0].v += 9.5;
+    print(near.len());
+    // The name of the loop takes another record: the cell keeps its own.
+    let other: Ball = Ball { x: 7.0, v: 0.0, hits: 0 };
+    for b in near {
+        let mut c = b;
+        c = other;
+        c.x += 1.0;
+    }
+    print((other.x * 10.0) as i64);
+    print((near[1].x * 10.0) as i64);
+    return (o[0].v * 2.0) as i64;
+}
