@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Native intrinsic id table contract for main.mind (pure text analysis).
+"""Native intrinsic id table contract and bootstrap subset of the compiler files (pure text analysis).
 
 The native emitter names each `__mind_*` intrinsic by a small integer id:
 nb_intrinsic_id / nb_sys_intrinsic_id map a callee name to the id, and
@@ -18,9 +18,9 @@ reported no conflict. This lint makes that shape fail before anything is built:
   3. every `if kind == ID` arm at any depth (below the stream-sentinel range
      >= 1008) names a mapped id.
 
-Kinds 60..99 live in the compiler parts (COMPILER_COMPONENTS), so the lint reads the
+Kinds 60..121 live in the compiler parts (COMPILER_COMPONENTS), so the lint reads the
 composed unit (main.mind + parts): every part map `nb*_intrinsic_id` /
-`nb*_sys_intrinsic_id` joins rule 1, its ids must lie in 60..99 (and main.mind's
+`nb*_sys_intrinsic_id` joins rule 1, its ids must lie in 60..121 (and main.mind's
 outside it), and the top-level `if kind == ID` arms of the part `nb*_emit` /
 `nb*_sys_emit` fns are the dispatch arms of those ids (rules 2 and 3).
 
@@ -35,6 +35,20 @@ Every run first mutates the text in memory (a duplicate id, a dropped arm, an or
 arm, a duplicate id across two parts). Each mutant edits only the body of its own
 function and must be rejected with the problem text that names its defect, so a lint
 that cannot fail, or that rejects a mutant for another reason, is caught.
+
+The same run also checks the BOOTSTRAP SUBSET of every compiler file (main.mind and
+COMPILER_COMPONENTS): each form must be accepted by BOTH drivers of the compiler, the
+native driver and its mic@3 twin (the nfn driver of mic3_flip_smoke.py). The twin
+accepts a `||` / `&&` only as the ONE top-level operator of a `let` value, an
+assignment or a tail expression (`let c: i64 = A || B;`, `c = A && B;`, `A || B`). It
+refuses one in an `if` / `while` condition, in a `return`, in a call argument or
+inside parentheses, and any chain of three or more terms; a refused fn makes the
+twin return no module, and the whole-module flip goes red. Write `&&` as nested ifs
+and `||` as repeated early exits. Planted lines (each refused form red, each
+accepted form green) are checked on every run.
+
+WORDS.md lists each kind, cell word and flag that parts share, with its owner; the same run compares it with the
+sources and plants seven faults (word_problems).
 """
 from __future__ import annotations
 
@@ -46,13 +60,13 @@ import sys
 
 _HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(_HERE))
-from _selfhost_sources import COMPILER_COMPONENTS, compiler_library  # noqa: E402
+from _selfhost_sources import _REPO, COMPILER_COMPONENTS, MAIN, compiler_library  # noqa: E402
 
 MAP_FNS = ("nb_intrinsic_id", "nb_sys_intrinsic_id")
 EMIT_FN = "nb_emit_intrinsic"
 FALLTHROUGH_ID = 9
-PART_KINDS = range(60, 100)
-PART_MAP = re.compile(r"^pub fn (nb[a-z]_(?:sys_)?intrinsic_id)\(", re.M)
+PART_KINDS = range(60, 122)
+PART_MAP = re.compile(r"^pub fn (nb[a-z]_(?:(?:sys_)?intrinsic|now)_id)\(", re.M)
 PART_EMIT = re.compile(r"^pub fn (nb[a-z]_(?:sys_)?emit)\(", re.M)
 
 
@@ -85,8 +99,8 @@ def problems(src: str) -> list[str]:
     main_ids = returned_ids(src, MAP_FNS)
     part_ids = returned_ids(src, PART_MAP.findall(src))
     ids = collections.Counter(main_ids + part_ids)
-    out += [f"main.mind map returns part kind {i} (60..99 belong to the parts)" for i in main_ids if i in PART_KINDS]
-    out += [f"a part map returns {i}, outside the part kinds 60..99" for i in part_ids if i not in PART_KINDS]
+    out += [f"main.mind map returns part kind {i} (60..121 belong to the parts)" for i in main_ids if i in PART_KINDS]
+    out += [f"a part map returns {i}, outside the part kinds 60..121" for i in part_ids if i not in PART_KINDS]
     emit_fn, body = dispatch_fn(src)
     part_bodies = [fn_body(src, fn) for fn in PART_EMIT.findall(src)]
     if not part_bodies:
@@ -337,9 +351,188 @@ def fixed_table_cases():
         ("fixed tables: a row without its site is refused", bool(fixed_table_errors(image, rows + "main.mind\tgone\tblock\t4096\t1\tsink\tx\n"))))
 
 
+LOGIC_OP = re.compile(r"\|\||&&")
+CONDITION_HEAD = re.compile(r"^(?:\} else )?(?:if|while) |\bif [^{]*\{|^return\b")
+SET_FORM = re.compile(r"^(?:let (?:mut )?\w+(?:: [\w\[\]; ]+)? = |\w+ = )(.*);$")
+
+
+def _code(line: str) -> str:
+    """The line without its `//` comment and with string contents blanked."""
+    out, quote, i = [], "", 0
+    while i < len(line):
+        c = line[i]
+        if quote:
+            if c == "\\":
+                i += 2
+                continue
+            if c == quote:
+                quote = ""
+                out.append(c)
+        elif c == '"':
+            quote = c
+            out.append(c)
+        elif line.startswith("//", i):
+            break
+        else:
+            out.append(c)
+        i += 1
+    return "".join(out).rstrip()
+
+
+def _top_level_ops(expr: str) -> int:
+    """Logical operators of expr outside any parenthesis or bracket."""
+    depth, n = 0, 0
+    for i, c in enumerate(expr):
+        depth += c in "(["
+        depth -= c in ")]"
+        n += depth == 0 and expr[i:i + 2] in ("||", "&&")
+    return n
+
+
+def subset_problems(path: str, text: str) -> list[str]:
+    """Every `||` / `&&` use of one compiler file that the mic@3 twin refuses."""
+    lines = [_code(ln) for ln in text.split("\n")]
+    out = []
+    for no, line in enumerate(lines, 1):
+        st = line.strip()
+        ops = len(LOGIC_OP.findall(st))
+        if ops == 0:
+            continue
+        nxt = next((ln.strip() for ln in lines[no:] if ln.strip()), "")
+        set_form = SET_FORM.match(st)
+        expr = set_form.group(1) if set_form else st
+        tail = not st.endswith((";", "{", "}", ",")) and nxt.startswith("}")
+        if CONDITION_HEAD.search(st):
+            why = "a || / && in an if, while or return (use nested ifs / early exits)"
+        elif ops > 1:
+            why = f"a chain of {ops + 1} terms (two terms at most)"
+        elif not (set_form or tail) or _top_level_ops(expr) != 1:
+            why = "a || / && that is not the one top-level operator of a let, assignment or tail"
+        else:
+            continue
+        out.append(f"{path}:{no}: {why}: {st[:90]}")
+    return out
+
+
+SUBSET_RED = ("    if a == 1 || b == 2 {", "    if a == 1 && b == 2 {", "    } else if a || b {",
+              "    while i < a && i < b {", "    let d: i64 = a == 1 || b == 2 || c == 3;",
+              "    return a == 1 || b == 2;", "    let d: i64 = if a || b {",
+              "    let d: i64 = if a == 0 && b == 0 { 1 } else { 0 };", "    let d: i64 = (a || b) + c;",
+              "    g(a == 1 || b == 2, c)", "    a == 1 || b == 2 && c == 3")
+SUBSET_GREEN = ("    let d: i64 = a == 1 || b == 2;", "    d = a && b;", "    a == 1 || b == 2",
+                "    let s: String = \"a || b && c\"; // if a || b {", "    if a == 1 {")
+
+
+def subset_selftest() -> int:
+    bad = 0
+    for planted in SUBSET_RED + SUBSET_GREEN:
+        text = f"fn g() -> i64 {{\n{planted}\n}}\n"
+        want = planted in SUBSET_RED
+        got = bool(subset_problems("planted", text))
+        print(f"  {'PASS' if got == want else 'FAIL'}  subset selftest {'red' if want else 'green'}: {planted.strip()}")
+        bad += got != want
+    return bad
+
+
+# ===== WORDS.md: one owner for each number that parts share =====
+WORDS = "WORDS.md"
+WORD_ROW = re.compile(r"^\| (kind|cell|home|flag|pass|literal|name) \| (\d+)(-?)(\d*) \| ([^|]+) \| [^|]+ \|$", re.M)
+KIND_FN = re.compile(r"^pub fn nb\w*_(?:id|kind)\(buf: i64, lo: i64[^)]*\) -> i64 \{\n(.*?)^\}", re.M | re.S)
+CELL_USE = re.compile(r"__mind_(store|load)_i64\((?:lcell|clcell0?|cell) \+ (\d+)")
+HOME_USE = re.compile(r"__mind_(store|load)_i64\(hc \+ (\d+)")
+# The parts that name the cell of a function `cell`; elsewhere that name is another table.
+CELL_PARTS = ("nb_branch_memo.mind", "nb_frame_array.mind", "nb_frame_array_block.mind")
+# The one reader of the bits 6 and up, and the writer of word +184.
+HIGH_FLAGS = {"nb_opt_level.mind": 1, "nb_assert.mind": 1}
+
+
+def word_problems(texts: dict, table: str) -> list[str]:
+    """What WORDS.md says against the sources. texts: file name to text."""
+    out, own = [], {}
+    for space, lo, dash, hi, owner in WORD_ROW.findall(table):
+        for n in range(int(lo), int(hi or lo) + 1):
+            if (space, n) in own:
+                out.append(f"{space} {n} has two rows: {own[space, n]} and {owner}")
+            own[space, n] = owner
+    seen = collections.defaultdict(set)
+    for f, text in texts.items():
+        code = re.sub(r"//.*", "", text)
+        for body in KIND_FN.findall(code) if f != "main.mind" else ():
+            for a, b in re.findall(r"return (\d+);|^    (\d+)$", body, re.M):
+                if int(a or b) >= PART_KINDS.start:
+                    seen["kind", int(a or b)].add(f)
+        for how, n in CELL_USE.findall(code):
+            if f in CELL_PARTS or re.search(rf"\((?:lcell|clcell0?) \+ {n}\b", code):
+                seen["cell", int(n)] |= {f} if how == "store" else set()
+        for how, n in HOME_USE.findall(code):
+            seen["home", int(n)] |= set()
+        for how, n in HOME_USE.findall(re.sub(r"^pub fn hm_new_ctx\(.*?^\}", "", code, flags=re.M | re.S)):  # it clears each word
+            seen["home", int(n)] |= {f} if how == "store" else set()
+        high = len(re.findall(r"\b(?:flags|uses_argv) (?:/ 64|>> 6)\b", code))
+        if high != HIGH_FLAGS.get(f, 0):
+            out.append(f"{f} reads the bits 6 and up of the flags word {high} times, want {HIGH_FLAGS.get(f, 0)} (nbo_user_lo)")
+    for (space, n), parts in sorted(seen.items()):
+        owner = own.get((space, n))
+        if owner is None:
+            out.append(f"{space} {n} has no row, used by {', '.join(sorted(parts)) or 'a reader'}")
+        elif owner != "any part" and not parts <= set(owner.split(", ")):
+            out.append(f"{space} {n} belongs to {owner}, but {', '.join(sorted(parts))} gives it")
+    # A bank kind is made from the name (70 to 83, 94 to 99), so no `return` shows it.
+    made = {"nb_x86_ymm_bank.mind", "nb_x86_ymm_epi.mind", "nb_group_sum_acc.mind, nb_group_sum_bank.mind"}
+    out += [f"{space} {n} has a row and no use" for (space, n), owner in sorted(own.items())
+            if space in ("kind", "cell", "home") and (space, n) not in seen and owner not in made and n]
+    cell = re.search(r"pub fn nbwm_cell\(\) -> i64 \{\n    let c: i64 = __mind_alloc\((\d+)\);(.*?)^\}", texts["nb_branch_memo.mind"], re.M | re.S)
+    top = max(n for space, n in own if space == "cell")
+    if int(cell[1]) != top + 8:
+        out.append(f"the cell of a function has {cell[1]} bytes, its last word is +{top}")
+    out += [f"word +{n} of the cell of a function does not start as 0" for n in range(128, top + 8, 8) if f"(c + {n}, 0)" not in cell[2]]
+    return out
+
+
+def words_rc() -> int:
+    """0 when WORDS.md is true and each planted fault is found."""
+    texts = {pathlib.Path(f).name: (_REPO / f).read_text(encoding="utf-8") for f in (MAIN, *COMPILER_COMPONENTS)}
+    table = (_HERE / WORDS).read_text(encoding="utf-8")
+
+    def with_(name: str, old: str, new: str) -> dict:
+        if texts[name].count(old) != 1:
+            raise SystemExit(f"FAIL  {name} has the text of a planted fault {texts[name].count(old)} times: {old}")
+        return {**texts, name: texts[name].replace(old, new)}
+
+    trap = "        return 0 - 1;\n    }\n    121\n}"
+    plants = [
+        ("a kind of another part", with_("nb_assert.mind", trap, trap.replace("121", "94")), table, "kind 94 belongs to nb_x86_ymm_epi.mind"),
+        ("a kind with no row", with_("nb_assert.mind", trap, trap.replace("121", "122")), table, "kind 122 has no row"),
+        ("a word of another part", with_("nb_assert.mind", "(lcell + 184,", "(lcell + 168,"), table, "cell 168 belongs to nb_frame_array.mind"),
+        ("a word past the cell", with_("nb_assert.mind", "(lcell + 184,", "(lcell + 192,"), table, "cell 192 has no row"),
+        ("two rows for one word", texts, table + "| cell | 168 | nb_new.mind | x |\n", "cell 168 has two rows"),
+        ("a HOME word of another part", with_("main.mind", "(hc + 96, held)", "(hc + 88, held)"), table, "home 88 belongs to nb_opt_home_image2.mind"),
+        ("a second reader of the high bits", with_("nb_loop_keep.mind", "nbo_user_lo(flags)", "flags / 64"), table, "nb_loop_keep.mind reads the bits 6 and up"),
+    ]
+    bad = 0
+    for name, sources, rows, expect in plants:
+        caught = _names(word_problems(sources, rows), expect)
+        print(f"  {'PASS' if caught else 'FAIL'}  {WORDS}: planted {name}")
+        bad += not caught
+    found = word_problems(texts, table)
+    for p in found:
+        print(f"  FAIL  {WORDS}: {p}")
+    if not found:
+        print(f"  PASS  {WORDS}: {len(WORD_ROW.findall(table))} rows, each number and word with one owner")
+    return bad + len(found)
+
+
 def main(argv: list[str]) -> int:
+    files = (MAIN,) + COMPILER_COMPONENTS
+    bad = subset_selftest()
+    subset = [p for f in files for p in subset_problems(f, (_REPO / f).read_text(encoding="utf-8"))]
+    for p in subset:
+        print(f"  FAIL  bootstrap subset: {p}")
+    if not subset:
+        print(f"  PASS  bootstrap subset: {len(files)} compiler files use || / && only in forms both drivers accept")
+    bad += len(subset)
     src = compiler_library().decode("utf-8")
-    bad = selftest(src)
+    bad += selftest(src)
     found = problems(src)
     for p in found:
         print(f"  FAIL  {p}")
@@ -348,6 +541,7 @@ def main(argv: list[str]) -> int:
         parts = len(PART_MAP.findall(src))
         print(f"  PASS  {n} intrinsic ids unique, each with exactly one emit arm (fall-through id {FALLTHROUGH_ID});"
               f" {len(returned_ids(src, PART_MAP.findall(src)))} part ids over {parts} part maps")
+    bad += words_rc()
     return 1 if (found or bad) else 0
 
 

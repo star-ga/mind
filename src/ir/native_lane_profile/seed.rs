@@ -25,6 +25,7 @@
 use super::admit::{Admitted, source_facts, walk_function};
 use super::admit_extern::admit_extern_fn;
 use super::admit_ir::check_ir;
+use super::records::Records;
 use super::signature::{extern_gate, signature};
 use super::types::{
     Callees, Check, Functions, LaneProfileRejection, PRINT_HELPERS, intrinsic_arity,
@@ -46,6 +47,10 @@ pub struct LaneSeed<'a> {
     print: bool,
     /// The selected compiler carries the `nbowns01` mark (`with_own_names`).
     own_names: bool,
+    /// The selected compiler carries the `nbrecs01` mark (`with_records`).
+    records: bool,
+    /// The selected compiler carries the `nbsums01` mark (`with_sums`).
+    sums: bool,
 }
 
 impl<'a> LaneSeed<'a> {
@@ -57,6 +62,8 @@ impl<'a> LaneSeed<'a> {
             binds_externs: false,
             print: false,
             own_names: false,
+            records: false,
+            sums: false,
         }
     }
 
@@ -79,6 +86,18 @@ impl<'a> LaneSeed<'a> {
     /// a selected compiler that carries the `nbowns01` mark, in which the seed body calls its own.
     pub fn with_own_names(mut self, own_names: bool) -> Self {
         self.own_names = own_names;
+        self
+    }
+
+    /// Admit records: only for a selected compiler that carries the `nbrecs01` mark.
+    pub fn with_records(mut self, records: bool) -> Self {
+        self.records = records;
+        self
+    }
+
+    /// Admit `Option<T>` and `Result<T, E>`: only for a selected compiler that carries the `nbsums01` mark.
+    pub fn with_sums(mut self, sums: bool) -> Self {
+        self.sums = sums;
         self
     }
 
@@ -206,6 +225,8 @@ struct Reached<'s> {
     visible: Functions,
     /// The seed `extern "C"` declarations the reached bodies call.
     externs: Functions,
+    /// The records of the seed, once a call reaches it.
+    records: Records,
 }
 
 fn reach<'s>(source: &ast::Module, seed: &'s LaneSeed) -> Check<Reached<'s>> {
@@ -214,6 +235,7 @@ fn reach<'s>(source: &ast::Module, seed: &'s LaneSeed) -> Check<Reached<'s>> {
         tier: Functions::new(),
         visible: Functions::new(),
         externs: Functions::new(),
+        records: Records::with_sums(seed.sums),
     };
     let mut user = BTreeMap::new();
     for item in &source.items {
@@ -229,6 +251,10 @@ fn reach<'s>(source: &ast::Module, seed: &'s LaneSeed) -> Check<Reached<'s>> {
         return Ok(reached);
     }
     let index = index(seed.parsed()?);
+    if seed.records {
+        let declare = |module: &ast::Module| reached.records.declare(&module.items);
+        seed.parsed()?.iter().for_each(declare);
+    }
     // A user call binds only to a public function of an imported seed module;
     // any other call stays unresolved and refuses `lane.call.unknown` at its
     // own call site.
@@ -248,7 +274,7 @@ fn reach<'s>(source: &ast::Module, seed: &'s LaneSeed) -> Check<Reached<'s>> {
             // refuses `lane.call.ambiguous` at the call site, whatever the seed
             // signature. A user signature outside the lane refuses first.
             Some(def) => {
-                if let Ok(sig) = signature(def) {
+                if let Ok(sig) = signature(def, &reached.records) {
                     reached.visible.insert(name, sig);
                 }
             }
@@ -269,7 +295,7 @@ fn reach<'s>(source: &ast::Module, seed: &'s LaneSeed) -> Check<Reached<'s>> {
             let duplicate = LaneProfileRejection::new("lane.call.ambiguous");
             return Err(refuse(duplicate, second));
         }
-        let sig = signature(found.def).map_err(|r| refuse(r, found))?;
+        let sig = signature(found.def, &reached.records).map_err(|r| refuse(r, found))?;
         // A seed body's call reaches the seed definition even when the user
         // image defines the same name; for a compiler without `nbowns01` the
         // body walk then refuses it as `lane.call.ambiguous`.
@@ -320,7 +346,7 @@ impl Reached<'_> {
         Ok(())
     }
 
-    /// The IR leg: each module's reached functions lowered together.
+    /// The IR leg: each module's reached functions lowered together. Guarded: types can be unknown there.
     fn lowered(&self, callees: Callees, seed: &LaneSeed) -> Check<()> {
         // No reached seed function: nothing to lower, and the seed stays unparsed.
         if self.tier.is_empty() {
@@ -341,18 +367,18 @@ impl Reached<'_> {
                 let name = r.function.clone().unwrap_or_else(|| first.clone());
                 r.in_seed(module, &name)
             };
-            let items = own
-                .keys()
-                .map(|name| {
-                    let f = self.functions[name];
-                    Node::FnDef(Box::new(f.def.clone()), f.span)
-                })
-                .collect();
+            let record = |item: &&Node| seed.records && matches!(item, Node::StructDef { .. });
+            let records = parsed[index].items.iter().filter(record).cloned();
+            let functions = own.keys().map(|name| {
+                let f = self.functions[name];
+                Node::FnDef(Box::new(f.def.clone()), f.span)
+            });
+            let items = records.chain(functions).collect();
             let lowering = ast::Module {
                 items,
                 spelling: parsed[index].spelling.clone(),
             };
-            let ir = crate::eval::lower_to_ir(&lowering)
+            let ir = crate::eval::lower_to_ir_guarded(&lowering, Default::default())
                 .map_err(|_| in_seed(LaneProfileRejection::new("lane.seed.lowering")))?;
             check_ir(&ir, &own, callees).map_err(in_seed)?;
         }
@@ -382,7 +408,12 @@ fn admitted<'s>(
 ) -> Check<(Reached<'s>, Admitted)> {
     extern_gate(source, extern_fixed)?;
     let reached = reach(source, seed)?;
-    let facts = source_facts(source, &reached.visible, seed.print)?;
+    let mut records = reached.records.clone();
+    if seed.records {
+        records.declare(&source.items);
+    }
+    records.sums &= !super::sums::own_names(&source.items);
+    let facts = source_facts(source, &reached.visible, seed.print, &records)?;
     Ok((reached, facts))
 }
 

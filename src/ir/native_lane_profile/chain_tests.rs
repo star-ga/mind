@@ -3,7 +3,9 @@
 
 //! The call-resolution chain of the lane (`types.rs`).
 
+use super::super::operators::binary;
 use super::*;
+use crate::ir::BinOp;
 
 fn table(name: &str, params: Vec<Ty>, result: Ty) -> Functions {
     Functions::from([(name.to_string(), Signature { params, result })])
@@ -14,6 +16,7 @@ fn chain<'a>(user: &'a Functions, externs: &'a Functions, seed: &'a Functions) -
         externs,
         seed,
         print: false,
+        records: &NO_RECORDS,
     }
 }
 
@@ -48,8 +51,9 @@ fn an_unjudged_extern_is_left_to_the_compiler() {
     assert_eq!(binary(&BinOp::Add, Ty::Never, Ty::Never), Ok(Ty::Never));
     let unit = binary(&BinOp::Add, Ty::Never, Ty::Unit).unwrap_err();
     assert_eq!(unit.construct, "lane.binop.non_scalar");
-    let modf = binary(&BinOp::Mod, Ty::F64, Ty::Never).unwrap_err();
-    assert_eq!(modf.construct, "lane.type.mismatch");
+    assert_eq!(binary(&BinOp::Mod, Ty::F64, Ty::Never), Ok(Ty::F64));
+    let bits = binary(&BinOp::BitAnd, Ty::F64, Ty::Never).unwrap_err();
+    assert_eq!(bits.construct, "lane.type.mismatch");
 }
 
 #[test]

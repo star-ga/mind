@@ -60,6 +60,13 @@ EXIT_CASES_BASE = [
      "return 3; }", 21),
     ("while_cond", f"fn main() -> i64 {{ {ALLOC} let mut i: i64 = 0; "
      "while __mind_store_i64(p, i) + i < 6 { i = i + 1; } i + __mind_load_i64(p) }", 12),
+    # A branch that writes a number of the other type than the last write of its twin branch gives no value.
+    ("if_writes_f64_name", "fn main() -> i64 { let mut b = 1.0; let d = 4.0; if d > 2.0 { b = d; } return b as i64; }", 4),
+    ("if_writes_f64_not_taken", "fn main() -> i64 { let mut b = 1.0; let d = 4.0; if d > 5.0 { b = d; } return b as i64; }", 1),
+    ("if_writes_two_types", "fn f(c: i64, d: f64) -> i64 { let mut b = d; let mut n = 5; if c > 1 { n = 1; } else { if c > 0 { b = 2.5; } "
+     "else { b = d * 3.0; } } return (b * 2.0) as i64 * 10 + n; }\nfn main() -> i64 { return f(0, 1.0) + f(1, 1.0) + f(2, 1.0); }", 141),
+    ("if_writes_f64_in_loop", "fn main() -> i64 { let mut b = 1.0; let mut n = 0; let d = 4.0; for i in 0..6 { if i % 2 == 0 { if i > 2 { b = d; } } "
+     "else { n = n + 1; } } return b as i64 * 10 + n; }", 43),
     ("value_if", f"fn main() -> i64 {{ {ALLOC} let c: i64 = 0; let y: i64 = if c == 1 {{ 5 }} "
      "else { __mind_store_i8(p, 77) }; y + 3 }", 3),
     ("nested_value_if", f"fn main() -> i64 {{ {ALLOC} let c: i64 = 1; let d: i64 = 1; "

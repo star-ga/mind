@@ -1,0 +1,18 @@
+// Leaf inlining (0.10.4): a constant leaf and an arithmetic leaf whose parameters occur once are
+// replaced by their expression; `twice` uses its parameter twice and stays a call. Value:
+// 96 + (5*4 + 7*3) + (96*4 + 2*3) + 7*7 = 576, 576 % 251 = 74.
+fn pw() -> i64 {
+    96
+}
+fn plane() -> i64 {
+    9216
+}
+fn mix(a: i64, b: i64) -> i64 {
+    (a << 2) + b * 3
+}
+fn twice(a: i64) -> i64 {
+    a * a
+}
+fn main() -> i64 {
+    (plane() / pw() + mix(5, 7) + mix(pw(), 2) + twice(7)) % 251
+}

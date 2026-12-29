@@ -6,11 +6,11 @@ construction and materialization never read that checkout again.
 
 The module also holds the direct-feed compile helpers of the native-lane smokes and start_child, the one
 stdin start helper (its static rule is in _process_starts.py). The identity tool
-is in _selfhost_identity.py, the runner of the string-rule acceptance rows
-(tests/fixtures/native_lane_string_rows) in _selfhost_string_rows.py.
+is in _selfhost_identity.py, the string-rule rows (tests/fixtures/native_lane_string_rows) run in _selfhost_string_rows.py.
 """
 
 from dataclasses import dataclass
+import ast
 import functools
 import hashlib
 import os
@@ -39,16 +39,30 @@ COMPILER_COMPONENTS: tuple[str, ...] = tuple("examples/mindc_mind/" + name for n
     "nb_emit_core.mind", "nb_part_dispatch.mind", "nb_x86_vex.mind", "nb_x86_ymm_bank.mind", "nb_cpu_features.mind", "nb_measure.mind", "nb_shm.mind", "nbx_cuda_rows2.mind", "nbx_libc_rows.mind", "nb_exit.mind", "tc_std_surface_table.mind",
     "nb_x86_ymm_bank_checks.mind", "nb_x86_ymm_bank_walk.mind", "nb_x86_ymm_epi.mind", "nb_ast.mind", "nb_group_sum_enc.mind", "nb_group_bankw.mind", "nb_group_tail32.mind", "nb_group_fuse.mind", "nb_group_fuse32.mind", "nb_group_i32w.mind",
     "nb_group_terms.mind", "nb_group_epi.mind", "nb_group_sum_bank.mind", "nb_group_sum_acc.mind", "nb_opt_level.mind", "nb_opt_licm_facts.mind", "nb_prim_desc.mind", "nb_narrow_rebind.mind", "nb_opt_licm_scan.mind", "nb_opt_licm_check.mind",
-    "nb_opt_licm.mind", "nb_intern_names.mind", "nb_intern_names2.mind", "nb_synth_sha.mind", "nb_synth_sha2.mind", "nb_float_lit.mind", "nb_float_lit2.mind", "nb_extern_abi.mind", "nbt_extern_scan.mind", "nbt_extern_keys.mind", "nb_lastdef.mind",
+    "nb_opt_licm.mind", "nb_opt_hoist_facts.mind", "nb_opt_hoist.mind", "nb_opt_hoist_check.mind", "nb_opt_hoist_same.mind", "nb_opt_hoist_loops.mind", "nb_intern_names.mind", "nb_intern_names2.mind", "nb_synth_sha.mind", "nb_synth_sha2.mind", "nb_float_lit.mind", "nb_float_lit2.mind", "nb_extern_abi.mind", "nbt_extern_scan.mind", "nbt_extern_keys.mind", "nb_lastdef.mind",
     "nb_alloc_select.mind", "nb_alloc_ret0_rows.mind", "nb_alloc_ret0.mind", "nb_strtab_index.mind", "nb_lower_loop.mind", "nb_lex_scan.mind", "nb_stack_budget.mind", "nbx_bind.mind", "nb_print.mind", "nb_arr_fold.mind", "nb_branch_memo.mind",
     "nb_exit_carry.mind", "nb_value_if_memo.mind", "nbt_jump_table.mind", "nbt_fvc_names.mind", "nb_attr_mark.mind", "nb_lane_keys.mind", "nb_lane_report.mind", "nb_lane_scan.mind", "nb_lane_str.mind", "nb_lane_str2.mind", "nb_lane_rules.mind",
     "nb_group_guard.mind", "nb_group_walk.mind", "tc_types.mind", "nb_strlit.mind", "nb_strlit_gate.mind", "nb_strlit_cover.mind", "nb_strlit_pre.mind", "nb_image_scan.mind", "nb_lex_kinds.mind", "nb_lex_words.mind", "nb_lex_str.mind", "nb_lex_main.mind",
     "nb_parse_node.mind", "nb_parse_result.mind", "nb_parse_words.mind", "nb_parse_skip.mind", "nb_parse_type_end.mind", "nb_type_alias.mind", "nb_narrow_code.mind", "nb_parse_ops.mind", "nb_walk.mind", "nb_walk_ask.mind", "nb_walk_writes.mind",
     "nb_parse_for_step.mind", "nb_parse_for_names.mind", "nb_parse_enum.mind", "nb_parse_payload.mind", "nb_parse_pattern.mind", "nb_parse_const.mind", "nb_const_fold.mind", "nb_const_zero.mind", "nb_parse_primary.mind", "nb_parse_expr.mind", "nb_parse_stmt.mind", "nb_parse_let.mind",
-    "nb_parse_loop.mind", "nb_parse_block.mind", "nb_parse_match.mind", "nb_enum_ctor.mind", "nb_f64_bits.mind", "nb_parse_bimap.mind", "nb_parse_policy_body.mind", "nb_parse_policy.mind", "nb_parse_item.mind", "nb_parse_attr.mind", "nb_parse_top.mind",
+    "nb_parse_loop.mind", "nb_parse_block.mind", "nb_parse_match.mind", "nb_enum_ctor.mind", "nb_f64_bits.mind", "nb_f64_rem.mind", "nb_f64_narrow.mind", "nb_const_list.mind", "nb_const_use.mind", "nb_parse_bimap.mind", "nb_parse_policy_body.mind", "nb_parse_policy.mind", "nb_parse_item.mind", "nb_parse_attr.mind", "nb_parse_top.mind",
     "nb_names.mind", "nb_type_tag.mind", "nb_value_type.mind", "nb_div.mind", "nbt_extern_decl.mind", "nb_sig_alias.mind", "nb_sig_form.mind", "nb_sig_record.mind", "nb_entry_stub.mind", "nb_paren.mind", "nb_table.mind", "nb_struct_reg.mind", "nb_name_tables.mind", "nb_route.mind", "nb_struct_order.mind", "nbx_result_type.mind",
-    "nb_twin_binds.mind", "nb_region_tables.mind", "nb_seen_tags.mind", "nb_code_window.mind", "nb_image_head.mind", "nb_frame.mind", "nb_width_env.mind", "nb_value_width.mind", "nb_value_sign.mind", "nb_value_elem.mind", "nb_twin_refuse.mind", "nb_twin_types.mind", "nb_twin_convert.mind", "nb_inner_fns.mind", "nb_const_names.mind", "nb_parse_form.mind",
-    "nb_std_trim_scan.mind", "nb_std_trim.mind", "nb_own_names.mind", "nb_line_end.mind", "nb_number.mind", "nb_name_reach.mind", "nb_note_words.mind", "nb_note_class.mind", "nb_exit_scope.mind", "nb_branch_walk.mind", "tc_module_lets.mind", "tc_let_own.mind", "nb_own_lets.mind", "tc_match_arms.mind", "tc_tok_steps.mind", "tc_expr_end.mind", "nb_parse_arm.mind", "nb_cut_file.mind", "nb_text_fault.mind", "nb_fn_order.mind", "nb_list_text.mind", "nb_list_tok.mind", "nb_list_type.mind", "nb_list_walk.mind", "nb_list_pass.mind"))
+    "nb_twin_binds.mind", "nb_region_tables.mind", "nb_seen_tags.mind", "nb_code_window.mind", "nb_image_head.mind", "nb_frame.mind", "nb_frame_array_block.mind", "nb_frame_array.mind", "nb_width_env.mind",
+    "nb_value_width.mind", "nb_value_sign.mind", "nb_value_elem.mind", "nb_twin_refuse.mind", "nb_twin_types.mind", "nb_twin_convert.mind", "nb_inner_fns.mind", "nb_const_names.mind", "nb_parse_form.mind",
+    "nb_assert.mind", "nb_std_trim_scan.mind", "nb_std_trim.mind", "nb_own_names.mind", "nb_line_end.mind", "nb_number.mind", "nb_imm.mind", "nb_imm_div.mind", "nb_name_read.mind",
+    "nb_cond_jump.mind", "nb_fp_to_int.mind", "nb_name_reach.mind", "nb_note_words.mind", "nb_note_class.mind", "nb_opt_home.mind", "nb_exit_scope.mind", "nb_branch_walk.mind", "tc_module_lets.mind",
+    "tc_let_own.mind", "nb_own_lets.mind", "tc_match_arms.mind", "tc_tok_steps.mind", "tc_expr_end.mind", "nb_parse_arm.mind", "nb_cut_file.mind", "nb_text_fault.mind", "nb_fn_order.mind",
+    "nb_list_text.mind", "nb_list_tok.mind", "nb_list_type.mind", "nb_list_rec.mind", "nb_list_walk.mind", "nb_list_pass.mind", "nb_sum_text.mind", "nb_sum_type.mind", "nb_sum_walk.mind",
+    "nbx_sys_rows.mind", "nb_parse_place.mind", "nb_rec_type.mind", "nb_opt_regs.mind", "nb_opt_lsra_scan.mind", "nb_opt_lsra_check.mind", "nb_opt_lsra.mind", "nb_opt_inline.mind", "nb_opt_inline_check.mind",
+    "nb_opt_call_index.mind", "nb_opt_inline_sub.mind", "nb_opt_call_body.mind", "nb_opt_call_val.mind", "nb_opt_call.mind", "nb_opt_call_kids.mind", "nb_opt_call_list.mind", "nb_opt_call_check.mind", "nb_opt_call_rw.mind", "nb_opt_call_fn.mind",
+    "nb_opt_inline_rw.mind", "nb_opt_note.mind", "nb_opt_home_code.mind", "nb_opt_home_code2.mind", "nb_opt_home_ops.mind", "nb_opt_home_ops2.mind", "nb_opt_home_facts.mind", "nb_opt_home_share.mind", "nb_opt_home_plan.mind",
+    "nb_opt_home_check.mind", "nb_opt_home_walk.mind", "nb_opt_home_image.mind", "nb_opt_home_image2.mind", "nb_loop_rows.mind", "nb_loop_name.mind", "nb_loop_form.mind", "nb_loop_near.mind", "nb_loop_value.mind",
+    "nb_loop_expr.mind", "nb_loop_scan.mind", "nb_loop_field.mind", "nb_loop_chain.mind", "nb_loop_stop.mind",
+    "nb_loop_range.mind", "nb_loop_find.mind", "nb_loop_test_find.mind", "nb_loop_test_size.mind", "nb_loop_test_tree.mind", "nb_loop_test.mind", "nb_loop_test_value.mind", "nb_loop_test_sides.mind",
+    "nb_loop_test_loop.mind", "nb_loop_test_start.mind", "nb_loop_test_check.mind", "nb_loop_test_gate.mind", "nb_loop_fill_node.mind", "nb_loop_fill_forms.mind", "nb_loop_fill_value.mind", "nb_loop_fill_body.mind",
+    "nb_loop_fill_find.mind", "nb_loop_apart.mind", "nb_loop_fill_ranges.mind", "nb_loop_fill_proof.mind", "nb_loop_fill_pure.mind", "nb_loop_fill_check.mind", "nb_loop_fill_weight.mind", "nb_loop_fill_tree.mind",
+    "nb_loop_fill_twin.mind", "nb_loop_fill_reread.mind", "nb_loop_fill.mind", "nb_loop_keep_find.mind", "nb_loop_keep_value.mind", "nb_loop_keep_tree.mind", "nb_loop_keep_scope.mind", "nb_loop_keep_types.mind",
+    "nb_loop_keep_proof.mind", "nb_loop_keep_check.mind", "nb_loop_keep_verdict.mind", "nb_loop_keep.mind"))
 FROZEN_SEED = "examples/mindc_mind/testdata/selfhost_loop/stage1.elf"
 LAYOUT_MAGIC = int.from_bytes(b"MINDLAY\x01", "little")
 # Input magics of the stage driver (nb_lane_keys.mind): the 8 bytes before the v1 or v2 header. The host
@@ -60,6 +74,7 @@ HOOK_MAGIC = b"MINDHOOK"     # test input: the next 8 bytes (LE) are the word nb
 BOUNDED_LAYOUT = (768 << 20, 384 << 20, 1 << 20)  # arena, stack, guard (bounded seed)
 _REPO = pathlib.Path(__file__).resolve().parents[2]
 _MAX_I64 = (1 << 63) - 1
+MUTANTS = "examples/mindc_mind/testdata/native_lsra/MUTANTS.txt"  # mint-time mutants of the native_opt rows
 
 
 def _field(value: bytes) -> bytes:
@@ -625,7 +640,7 @@ def _magic_control_selftest() -> bool:
 
 
 def mint_stage2(out: pathlib.Path, *, assert_fixed_point: bool = False, repo: pathlib.Path = _REPO,
-                layout: tuple[int, int, int] = BOUNDED_LAYOUT) -> str:
+                layout: tuple[int, int, int] = BOUNDED_LAYOUT, switches: tuple = ()) -> str:
     """Rehearsal compiler: frozen seed -> stage1 -> stage2 over the bundle WITH the
     parts (-> stage3 == stage2 when asserted). Never publishes: refuses testdata/."""
     out = pathlib.Path(out).resolve()
@@ -634,6 +649,12 @@ def mint_stage2(out: pathlib.Path, *, assert_fixed_point: bool = False, repo: pa
     if assert_fixed_point and not _magic_control_selftest():
         raise RuntimeError("the mint control did not catch its planted breaks")
     image = struct.pack("<qqqq", LAYOUT_MAGIC, *layout) + capture_bundle(repo, COMPILER_COMPONENTS).stdin_image
+    for name, value in switches:  # test only: a measuring compiler, one constant switch fn swapped (same length)
+        head = f"pub fn {name}() -> i64 {{\n    ".encode()
+        at = image.find(head)
+        if at < 0 or image.find(head, at + 1) >= 0 or len(value) != 1 or not value.isdigit():
+            raise ValueError(f"--mint-switch {name}={value}: needs exactly one constant fn and one digit")
+        image = image[:at + len(head)] + value.encode() + image[at + len(head) + 1:]
     with tempfile.TemporaryDirectory() as work:
         stages, compiler = [], pathlib.Path(repo) / FROZEN_SEED
         for k in (1, 2, 3) if assert_fixed_point else (1, 2):
@@ -655,6 +676,52 @@ def mint_stage2(out: pathlib.Path, *, assert_fixed_point: bool = False, repo: pa
     out.chmod(0o755)
     return hashlib.sha256(stages[1]).hexdigest()
 
+
+def mint_mutant(data: bytes, mutant: str | None, repo: pathlib.Path = _REPO) -> bytes:
+    """Test only: `data` (a minted compiler's source) with the one exact text change of MUTANTS row
+    `mutant`; its old text must occur once in its part and once in `data`. No tree file or seed moves."""
+    if mutant is None:
+        return data
+    rows = [m for m in ast.literal_eval((pathlib.Path(repo) / MUTANTS).read_text()) if m["id"] == mutant]
+    if len(rows) != 1:
+        raise ValueError(f"no mint mutant {mutant!r} in {MUTANTS}")
+    data = mint_mutant(data, rows[0].get("with"), repo)  # a stacked row: its base change first
+    old, new = rows[0]["old"].encode(), rows[0]["new"].encode()
+    part = (pathlib.Path(repo) / "examples/mindc_mind" / rows[0]["file"]).read_bytes()
+    if old == new or part.count(old) != 1 or data.count(old) != 1:
+        raise ValueError(f"mint mutant {mutant}: its old text must occur once in {rows[0]['file']} and in the source")
+    return data.replace(old, new)
+
+
+def mutant_selftest(runner: str, compiler: str | None, repo: pathlib.Path = _REPO) -> int:
+    """--self-test of the value-shape runner: each MUTANTS row is minted and its rows run (rules in that file)."""
+    if not compiler:
+        print("BLOCKED: --self-test needs --compiler <the stage1 minted from this tree>")
+        return 2
+
+    def verdicts(elf: str, family: str) -> dict:
+        r = subprocess.run([sys.executable, runner, "--only", family, "--compiler", elf],
+                           capture_output=True, text=True, timeout=3600)
+        return {m[1]: (m[0], m[2]) for m in re.findall(r"(?m)^  (PASS|FAIL)  (\S+) \[[^]]*\]: (.*)$", r.stdout)}
+    ran = fail = 0
+    with tempfile.TemporaryDirectory() as td:
+        for row in ast.literal_eval((pathlib.Path(repo) / MUTANTS).read_text()):
+            elf = str(pathlib.Path(td) / f"{row['id']}.elf")
+            mint = subprocess.run([sys.executable, runner, "--mint-stage1", elf, row["id"]],
+                                  capture_output=True, text=True, timeout=3600)
+            base, mut = verdicts(compiler, row["family"]), verdicts(elf, row["family"]) if mint.returncode == 0 else {}
+            want = [("base", base, r, "PASS") for r in row["red"]] + [("mutant", mut, r, "FAIL") for r in row["red"]]
+            want += [("mutant", mut, r, "PASS") for r in row["green"]]
+            bad = [f"{who} {r}={got.get(r, ('missing',))[0]}" for who, got, r, w in want if got.get(r, ("missing",))[0] != w]
+            keyed = [f"mutant {r}: no {k!r} in its line" for k in (row.get("stderr", ""), row.get("value", "")) for r in row["red"]
+                     if k not in mut.get(r, ("", ""))[1]]
+            bad += keyed  # a `planted` row has a wrong key: only the key check may judge it, and it must
+            bad = ([] if keyed and len(bad) == len(keyed) else bad + ["planted key not caught"]) if row.get("planted") else bad
+            ran, fail = ran + 1, fail + bool(bad)
+            caught = "; ".join(f"{r}: {mut[r][1][:160]}" for r in row["red"] if r in mut) or mint.stderr[-200:]
+            print(f"  {'FAIL' if bad else 'PASS'}  mutant {row['id']} [{row['family']}]: {'; '.join(bad) or 'caught'} :: {caught}")
+    print(f"SDLC-GATE native_lane_value_shapes_mutants ran={ran} fail={fail}")
+    return 1 if fail or ran == 0 else 0
 
 def direct_compile(program: pathlib.Path, compiler: pathlib.Path, out: pathlib.Path,
                    repo: pathlib.Path = _REPO) -> subprocess.CompletedProcess:
@@ -694,7 +761,6 @@ def _keep_elf(result: subprocess.CompletedProcess, out: pathlib.Path) -> subproc
     return result
 
 
-
 def bounded_native_builds(capture: pathlib.Path, seed: pathlib.Path, seed_sha256: str, packets: list[str]) -> bool:
     """The seed builds of a manual native check (the variadic plan and emit checks), each through start_child: a copy
     of `seed` (capture/native/compiler.elf, mode 500) builds each captured packet (a path under `capture`) into
@@ -725,3 +791,23 @@ def bounded_native_builds(capture: pathlib.Path, seed: pathlib.Path, seed_sha256
                 rc = 124
         (dest / "native-build.exit").write_text(f"{128 - rc if rc < 0 else rc}\n", encoding="utf-8")
     return True
+
+
+def elf_note(image: bytes) -> bytes:
+    """The bytes of the PT_NOTE segment (the 32-byte trace hash lives there); b"" when there is none."""
+    phoff, phnum = struct.unpack_from("<Q", image, 0x20)[0], struct.unpack_from("<H", image, 0x38)[0]
+    for i in range(phnum):
+        p_type, _flags, p_off, _va, _pa, p_filesz = struct.unpack_from("<IIQQQQ", image, phoff + i * 56)
+        if p_type == 4:
+            return image[p_off:p_off + p_filesz]
+    return b""
+
+
+def note_desc(image: bytes) -> tuple[int, bytes] | None:
+    """(n_type, 32-byte desc) of the first note in the PT_NOTE segment; None when there is none."""
+    seg = elf_note(image)
+    if len(seg) < 12:
+        return None
+    namesz, descsz, kind = struct.unpack_from("<III", seg, 0)
+    at = 12 + (namesz + 3) // 4 * 4
+    return (kind, seg[at:at + 32]) if descsz == 32 and len(seg) >= at + 32 else None

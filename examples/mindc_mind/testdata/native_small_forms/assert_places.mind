@@ -1,0 +1,2 @@
+fn main() -> i64 { assert(false); return 5; }
+//@assert 7 1 2 19 300 4000 

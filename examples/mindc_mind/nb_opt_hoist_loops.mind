@@ -1,0 +1,134 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The hoist (nb_opt_hoist.mind) over the loops of a function, the inner ones first:
+// the `let H = ..;` of an inner loop stands in the body of the outer one, whose
+// turn may move it again. nbh_fn_body is the entry; the tree that it returns
+// passed nbhc_verdict. PART RULE: intrinsics and parts only.
+
+import nb_opt_licm_facts;
+import nb_opt_hoist;
+import nb_opt_hoist_same;
+
+// Loop w after its turn: w itself, or a group (kind -20, count word 6, array
+// word 3) of the moved lets and the new loop.
+pub fn nbht_loop(cx: i64, w: i64) -> i64 {
+    let pre: i64 = __mind_alloc(nbh_cap() * 8 + 8);
+    let _a: i64 = nbh_s(cx, 7, nbl_facts(w)) + nbh_s(cx, 8, pre) + nbh_s(cx, 9, 0) + nbh_s(cx, 11, 0);
+    let c: i64 = nbht_put(w, 3, nbh_value(cx, nbl_f(w, 3)));
+    let r: i64 = nbht_put(c, 4, nbh_x(cx, nbl_f(w, 4)));
+    let n: i64 = nbh_g(cx, 9);
+    if n == 0 {
+        return w;
+    }
+    __mind_store_i64(pre + n * 8, r);
+    let g: i64 = nbl_with(w, 0, 0 - 20);
+    __mind_store_i64(g + 24, pre);
+    __mind_store_i64(g + 48, n + 1);
+    g
+}
+
+// Statement s with every loop inside of it done. A nest of more than 64 loops
+// keeps its inner ones as they are.
+pub fn nbh_tree(cx: i64, s: i64, d: i64) -> i64 {
+    if s == 0 {
+        return 0;
+    }
+    let k: i64 = nbl_f(s, 0);
+    if k == 10 {
+        return nbh_block(cx, s, d);
+    }
+    if k == 16 {
+        let t: i64 = nbht_put(s, 4, nbh_tree(cx, nbl_f(s, 4), d));
+        return nbht_put(t, 5, nbh_tree(cx, nbl_f(s, 5), d));
+    }
+    if k != 20 {
+        return s;
+    }
+    if d >= 64 {
+        return s;
+    }
+    if nbl_f(s, 4) == 0 {
+        return s;
+    }
+    nbht_loop(cx, nbht_put(s, 4, nbh_block(cx, nbl_f(s, 4), d + 1)))
+}
+
+// The number of statements that r stands for.
+pub fn nbh_size(r: i64) -> i64 {
+    if nbl_f(r, 0) == 0 - 20 {
+        return nbl_f(r, 6);
+    }
+    1
+}
+
+pub fn nbh_block(cx: i64, b: i64, d: i64) -> i64 {
+    let n: i64 = nbl_f(b, 6);
+    let a: i64 = nbl_f(b, 3);
+    let rs: i64 = __mind_alloc(n * 8 + 8);
+    let mut total: i64 = 0;
+    let mut changed: i64 = 0;
+    let mut i: i64 = 0;
+    while i < n {
+        let s: i64 = __mind_load_i64(a + i * 8);
+        let r: i64 = nbh_tree(cx, s, d);
+        __mind_store_i64(rs + i * 8, r);
+        total = total + nbh_size(r);
+        if r != s {
+            changed = 1;
+        }
+        i = i + 1;
+    }
+    if changed == 0 {
+        return b;
+    }
+    let out: i64 = __mind_alloc(total * 8 + 8);
+    let _f: i64 = nbh_flat(rs, n, 0, out);
+    nbl_with(nbl_with(b, 3, out), 6, total)
+}
+
+// The statements of rs[i..n) one after the other at out.
+pub fn nbh_flat(rs: i64, n: i64, i: i64, out: i64) -> i64 {
+    if i >= n {
+        return 0;
+    }
+    let r: i64 = __mind_load_i64(rs + i * 8);
+    let m: i64 = nbh_size(r);
+    let mut q: i64 = 0;
+    while q < m {
+        __mind_store_i64(out + q * 8, nbl_item(r, q));
+        q = q + 1;
+    }
+    nbh_flat(rs, n, i + 1, out + m * 8)
+}
+
+// The body that the lowering of function `node` compiles: `body`, the tree that
+// the passes before this one made, with the hoist done and proven. A function with
+// a form that the walk does not know keeps `body`.
+pub fn nbh_fn_body(buf: i64, node: i64, body: i64) -> i64 {
+    if body == 0 {
+        return 0;
+    }
+    if nbl_f(body, 0) != 10 {
+        return body;
+    }
+    let base: i64 = nbl_f(nbl_f(node, 3), 2);
+    if (__mind_load_i64(buf + base) & 255) != 40 {
+        return body;
+    }
+    let fnf: i64 = nbl_facts(body);
+    if nbl_facts_unknown(fnf) == 1 {
+        return body;
+    }
+    let cx: i64 = __mind_alloc(104);
+    let _a: i64 = nbh_s(cx, 0, buf) + nbh_s(cx, 1, base) + nbh_s(cx, 2, nbl_f(node, 2)) + nbh_s(cx, 3, 0);
+    let _b: i64 = nbh_s(cx, 4, fnf) + nbh_s(cx, 5, nbl_f(node, 4)) + nbh_s(cx, 6, nbl_f(node, 6) / 2) + nbh_s(cx, 7, 0);
+    let _c: i64 = nbh_s(cx, 8, 0) + nbh_s(cx, 9, 0) + nbh_s(cx, 11, 0) + nbh_s(cx, 12, 0);
+    let _d: i64 = nbh_s(cx, 10, __mind_alloc(nbh_cap() * 16));
+    let rw: i64 = nbh_block(cx, body, 0);
+    if rw == body {
+        return body;
+    }
+    nbhc_verdict(buf, base, body, rw)
+}

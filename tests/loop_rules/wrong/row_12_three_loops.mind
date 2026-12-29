@@ -1,0 +1,27 @@
+// WRONG ON PURPOSE: the table of the first z is used for all z.
+fn check(i: i64, n: i64, size: i64) { if i < 0 || i + n > size { assert(false); } }
+fn sum(at: i64, n: i64) -> i64 {
+    let mut s = 1469598103934665603;
+    for i in 0..n { s = (s ^ __mind_load_i8(at + i)) * 1099511628211; }
+    return s;
+}
+fn run(at: i64, w: i64, h: i64, d: i64) {
+    let t = __mind_alloc(h * 8); let mut full = false;
+    for z in 0..d {
+        let size = 11 + z * 5;
+        for x in 0..w {
+            for y in 0..h {
+                if !full { __mind_store_i64(t + y * 8, (((y - z) as f64) * 640.0 / (size as f64)) as i64); }
+                check((z * h + y) * w + x, 1, d * w * h);
+                __mind_store_i8(at + (z * h + y) * w + x, __mind_load_i64(t + y * 8) % 100 + 120);
+            }
+            full = true;
+        }
+    }
+}
+fn main() -> i64 {
+    let at = __mind_alloc(4 * 20 * 30);
+    run(at, 20, 30, 4);
+    print(sum(at, 2400), "\n");
+    return 0;
+}

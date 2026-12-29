@@ -20,8 +20,11 @@ mod alloc_size;
 mod arrays;
 mod lists;
 mod names;
+mod operators;
+mod records;
 mod seed;
 mod signature;
+mod sums;
 mod types;
 
 pub use admit_ir::profile_lane_admits;
@@ -35,6 +38,8 @@ pub use types::LaneProfileRejection;
 // The native bridge (std-surface) routes every other size through its guard.
 #[cfg_attr(not(feature = "std-surface"), allow(unused_imports))]
 pub(crate) use alloc_size::positive_literal as alloc_size_is_positive_literal;
+#[cfg_attr(not(feature = "std-surface"), allow(unused_imports))]
+pub(crate) use arrays::is_text;
 #[cfg_attr(not(feature = "std-surface"), allow(unused_imports))]
 pub(crate) use lists::{HELPERS as LIST_HELPERS, is_list};
 pub(crate) use types::intrinsic_arity;
@@ -53,6 +58,12 @@ mod alloc_size_tests;
 #[cfg(test)]
 mod arrays_tests;
 #[cfg(test)]
+mod forms_tests;
+#[cfg(test)]
 mod lists_tests;
+#[cfg(test)]
+mod records_tests;
+#[cfg(test)]
+mod statement_tests;
 #[cfg(test)]
 mod tests;

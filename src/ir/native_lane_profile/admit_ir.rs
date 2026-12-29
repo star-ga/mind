@@ -5,14 +5,17 @@
 //! an admitted source, typed under the same call-resolution chain.
 
 use super::admit::source_facts;
+use super::operators::binary;
+use super::records::NO_RECORDS;
 use super::signature::extern_gate;
 use super::types::{
-    Callees, Check, Functions, LaneProfileRejection, Ty, Values, binary, call_type_ir,
-    conversion_type, equal, print_helper_type, reject, unify, value, word,
+    Callees, Check, Functions, LaneProfileRejection, Ty, Values, call_type_ir, conversion_type,
+    equal, print_helper_type, reject, unify, value, word,
 };
 use super::{arrays, lists, names};
 use crate::ast;
 use crate::ir::{IRModule, Instr, ValueId};
+use crate::types::DType;
 use std::collections::{BTreeMap, BTreeSet};
 
 fn get(env: &Values, id: &ValueId) -> Check<Ty> {
@@ -31,14 +34,19 @@ fn put(env: &mut Values, id: ValueId, ty: Ty) -> Check<()> {
     Ok(())
 }
 
+/// The trap of an `assert`: its message or 0, and the two ends of its place.
+fn assert_trap(name: &str, args: &[Ty]) -> Option<Ty> {
+    (name == "__mind_assert_fail" && args == [Ty::I64; 3]).then_some(Ty::I64)
+}
+
 struct Ir<'a> {
     callees: Callees<'a>,
     result: Ty,
     loops: Vec<BTreeMap<String, Ty>>,
     params: &'a [(String, ValueId)],
-    /// `ConstArray` results of this function: read only by `ArrayLoad`, never
+    /// The constant arrays of this function: read only by `ArrayLoad`, never
     /// typed in the value env, so any other use is an untyped value.
-    arrays: BTreeSet<ValueId>,
+    arrays: arrays::Arrays,
 }
 impl Ir<'_> {
     fn walk(&mut self, body: &[Instr], env: &mut Values) -> Check<()> {
@@ -50,14 +58,17 @@ impl Ir<'_> {
                 // `__mind_alloc` result was.
                 Instr::ConstStr { dst, .. } => put(env, *dst, Ty::I64)?,
                 Instr::ConstArray { dst, .. } => {
-                    self.arrays.insert(*dst);
+                    self.arrays.insert(*dst, Ty::I64);
+                }
+                Instr::ConstDenseTensor { dst, dtype, .. } if *dtype == DType::F64 => {
+                    self.arrays.insert(*dst, Ty::F64);
                 }
                 Instr::ArrayLoad { dst, base, index } => {
-                    if !self.arrays.contains(base) {
+                    let Some(element) = self.arrays.get(base).copied() else {
                         return reject("lane.ir.array_base");
-                    }
+                    };
                     equal(get(env, index)?, Ty::I64)?;
-                    put(env, *dst, Ty::I64)?;
+                    put(env, *dst, element)?;
                 }
                 Instr::Param { dst, name, index } => {
                     if self.params.get(*index) != Some(&(name.clone(), *dst)) {
@@ -79,6 +90,8 @@ impl Ir<'_> {
                     let ty = match conversion_type(name, &args)
                         .or_else(|| print_helper_type(name, &args, &self.callees))
                         .or_else(|| lists::ir_type(name, &args, &self.callees))
+                        .or_else(|| self.callees.records.ir_type(name, &args))
+                        .or_else(|| assert_trap(name, &args))
                     {
                         Some(ty) => ty,
                         None => call_type_ir(name, &args, self.callees)?,
@@ -93,6 +106,8 @@ impl Ir<'_> {
                         .unwrap_or(Ty::Unit),
                     self.result,
                 )?,
+                // The declaration of a constant array gives no value.
+                Instr::Output(id) if self.arrays.contains_key(id) => {}
                 Instr::Output(id) => {
                     equal(get(env, id)?, Ty::I64)?;
                 }
@@ -131,12 +146,13 @@ impl Ir<'_> {
                             (false, false) => Ok(Ty::Never),
                         }
                     };
-                    // As in the source walk: an `if` with no value in one branch has none.
-                    let none = |vars: &Values, id: &ValueId| vars.get(id) == Some(&Ty::Unit);
-                    let value = if none(&a, then_result) || none(&b, else_result) {
-                        Ty::Unit
-                    } else {
-                        merged(then_result, else_result)?
+                    // No value in one branch, or writes of two types: the `if` has no value.
+                    let value = match (a.get(then_result), b.get(else_result)) {
+                        (Some(Ty::Unit), _) | (_, Some(Ty::Unit)) => Ty::Unit,
+                        (Some(x), Some(y)) if then_live && else_live => {
+                            unify(*x, *y).unwrap_or(Ty::Unit)
+                        }
+                        _ => merged(then_result, else_result)?,
                     };
                     put(env, *dst, value)?;
                     for (id, left, right) in merges {
@@ -263,7 +279,7 @@ pub(super) fn diverges(instrs: &[Instr]) -> bool {
 pub fn profile_lane_admits(source: &ast::Module, ir: &IRModule, extern_fixed: bool) -> Check<()> {
     extern_gate(source, extern_fixed)?;
     let no_seed = Functions::new();
-    let facts = source_facts(source, &no_seed, false)?;
+    let facts = source_facts(source, &no_seed, false, &NO_RECORDS)?;
     check_ir(ir, &facts.user, facts.callees(&no_seed))
 }
 
@@ -276,6 +292,7 @@ pub(super) fn check_ir(ir: &IRModule, functions: &Functions, callees: Callees) -
     crate::ir::check_ssa_well_formed(ir).map_err(|_| LaneProfileRejection::new("lane.ir.ssa"))?;
     let mut seen = BTreeSet::new();
     let mut globals = Values::new();
+    let mut tables = arrays::Arrays::new();
     for instr in &ir.instrs {
         if let Instr::FnDef {
             name,
@@ -306,14 +323,14 @@ pub(super) fn check_ir(ir: &IRModule, functions: &Functions, callees: Callees) -
                 };
                 let mut env = Values::new();
                 for ((_, id), ty) in params.iter().zip(&sig.params) {
-                    put(&mut env, *id, *ty)?;
+                    put(&mut env, *id, word(*ty))?;
                 }
                 let mut walk = Ir {
                     callees,
                     result,
                     loops: vec![],
                     params,
-                    arrays: BTreeSet::new(),
+                    arrays: arrays::Arrays::new(),
                 };
                 walk.walk(body, &mut env)?;
                 arrays::metadata(&walk.arrays, value_types)?;
@@ -336,14 +353,15 @@ pub(super) fn check_ir(ir: &IRModule, functions: &Functions, callees: Callees) -
             })()
             .map_err(|r| r.in_function(name))?;
         } else {
-            Ir {
+            let mut top = Ir {
                 callees,
                 result: Ty::Unit,
                 loops: vec![],
                 params: &[],
-                arrays: BTreeSet::new(),
-            }
-            .walk(std::slice::from_ref(instr), &mut globals)?;
+                arrays: std::mem::take(&mut tables),
+            };
+            top.walk(std::slice::from_ref(instr), &mut globals)?;
+            tables = top.arrays;
         }
     }
     if seen.len() != functions.len() {

@@ -7,6 +7,10 @@
 // add one.
 
 import std.string;
+import nb_opt_lsra;
+import nb_opt_regs;
+import nb_opt_level;
+import nb_opt_home;
 
 pub fn load_byte(buf: i64, i: i64) -> i64 {
     __mind_load_i64(buf + i) & 255
@@ -283,52 +287,44 @@ pub fn nb_load_argreg(code: String, i: i64, disp: i64) -> String {
     nb_i32le_signed(c3, disp)
 }
 
-// ---- plan lookup + reg-form def/use wrappers (the def/use seam) ----
-// nb_plan_reg: reg_code (0=rbx,1=r12) for `id`, or -1 (spill). plan==0 => -1.
-pub fn nb_plan_reg_find(plan: i64, n: i64, id: i64, i: i64) -> i64 {
-    if i >= n {
-        return 0 - 1;
-    }
-    if __mind_load_i64(plan + 8 + i * 16) == id {
-        return __mind_load_i64(plan + 8 + i * 16 + 8);
-    }
-    nb_plan_reg_find(plan, n, id, i + 1)
-}
-pub fn nb_plan_reg(plan: i64, id: i64) -> i64 {
-    if plan == 0 {
-        return 0 - 1;
-    }
-    nb_plan_reg_find(plan, __mind_load_i64(plan), id, 0)
-}
-// Store rax into value `id`'s home: mov rbx,rax=48 89 C3 / mov r12,rax=49 89 C4,
-// else the stack home nb_store_rax(nb_slot_disp(id)).
+// ---- the def/use seam: each value def/use a register may hold goes through
+// these wrappers; the plan (nb_opt_regs.mind) picks the home. Plan 0, and any
+// value a plan leaves in its frame slot, emit exactly the frame-slot bytes. ----
 pub fn nb_val_store_rax(plan: i64, id: i64, code: String) -> String {
-    let rc: i64 = nb_plan_reg(plan, id);
-    if rc == 0 {
-        let c1: String = nb_push(code, 72);
-        let c2: String = nb_push(c1, 137);
-        return nb_push(c2, 195);
+    let rc: i64 = nbr_def(plan, id, code);
+    if rc >= 0 {
+        if nbh_of(plan) != 0 {
+            return nbh_end(plan, nbr_rax_reg(code, rc, 137));
+        }
+        return nb_poison_def(nbr_rax_reg(code, rc, 137), id);
     }
-    if rc == 1 {
-        let c1: String = nb_push(code, 73);
-        let c2: String = nb_push(c1, 137);
-        return nb_push(c2, 196);
-    }
-    nb_store_rax(code, nb_slot_disp(id))
+    nbh_end(plan, nb_store_rax(code, nb_slot_disp(nbh_slot(plan, id))))
 }
-// Load value `id` into rax: mov rax,rbx=48 8B C3 / mov rax,r12=49 8B C4, else
-// nb_load_rax(nb_slot_disp(id)).
 pub fn nb_val_load_rax(plan: i64, id: i64, code: String) -> String {
-    let rc: i64 = nb_plan_reg(plan, id);
-    if rc == 0 {
-        let c1: String = nb_push(code, 72);
-        let c2: String = nb_push(c1, 139);
-        return nb_push(c2, 195);
+    let rc: i64 = nbr_use(plan, id, code);
+    if rc >= 0 {
+        return nbh_end(plan, nbr_rax_reg(code, rc, 139));
     }
-    if rc == 1 {
-        let c1: String = nb_push(code, 73);
-        let c2: String = nb_push(c1, 139);
-        return nb_push(c2, 196);
+    nbh_end(plan, nb_load_rax(code, nb_slot_disp(nbh_slot(plan, id))))
+}
+
+// A register def of value id: in test mode (nbo_test_mode) also
+// `mov qword [rbp+disp32], imm32` = 48 C7 85 <disp32> <imm32> of the poison
+// into its frame slot. Shipped: the code unchanged.
+pub fn nb_poison_def(code: String, id: i64) -> String {
+    if nbo_test_mode() == 0 {
+        return code;
     }
-    nb_load_rax(code, nb_slot_disp(id))
+    let c1: String = nb_push(nb_push(nb_push(code, 72), 199), 133);
+    nb_i32le_signed(nb_i32le_signed(c1, nb_slot_disp(id)), nbo_poison())
+}
+
+// A homed int arg moves into the SysV GP register. Any other arg loads its slot.
+pub fn nb_lsra_arg(plan: i64, id: i64, code: String, gp: i64) -> String {
+    let rc: i64 = nbr_use(plan, id, code);
+    let _i: i64 = nbh_int(plan, id);
+    if rc < 0 {
+        return nbh_end(plan, nb_load_argreg(code, gp, nb_slot_disp(nbh_slot(plan, id))));
+    }
+    nbh_end(plan, nbr_mov_arg(code, gp, rc))
 }

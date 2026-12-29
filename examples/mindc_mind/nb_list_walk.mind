@@ -11,6 +11,9 @@
 //   v.push(x), v.pop(), v.len()      __mind_list_push(v, x), .._pop(v), .._len(v)
 //   array<i64>.new()                 __mind_list_new()
 //
+// `w` stands for each value that is a list: a name, a call, an element, a field of a record. An
+// element that is a record (nb_list_rec.mind) keeps its name at the call, so `v[i].x` has its field.
+//
 // So the lowering sees functions of i64 and has no form of its own for a list. The pass
 // types each value (nb_list_type.mind) and is a check too: a list where another value is
 // taken, another value where a list is taken, and a method that no list has are refused
@@ -22,31 +25,12 @@
 
 import nb_ast;
 import nb_emit_core;
+import nb_list_rec;
 import nb_list_type;
 import nb_parse_node;
 import nb_parse_result;
-
-// ===== Writing a call =====
-
-pub fn nbgl_args(a: i64, b: i64, c: i64) -> i64 {
-    let v: i64 = __mind_alloc(24);
-    __mind_store_i64(v, a);
-    __mind_store_i64(v + 8, b);
-    __mind_store_i64(v + 16, c);
-    v
-}
-
-// `node` is from now on a call of fn k of the list text.
-pub fn nbgl_call(w: i64, node: i64, k: i64, args: i64, n: i64) -> i64 {
-    let nm: i64 = nbgl_f_name(w, k);
-    __mind_store_i64(node, ast_call());
-    __mind_store_i64(node + 24, ast_new_leaf(ast_ident(), ast_span_lo(nm), ast_span_hi(nm)));
-    __mind_store_i64(node + 32, args);
-    __mind_store_i64(node + 40, 0);
-    __mind_store_i64(node + 48, n);
-    __mind_store_i64(node + 56, 0);
-    0
-}
+import nb_sum_type;
+import nb_sum_walk;
 
 // ===== Expressions =====
 
@@ -73,13 +57,13 @@ pub fn nbgl_values(w: i64, addr: i64, n: i64, step: i64, off: i64, want: i64) ->
 pub fn nbgl_literal(w: i64, node: i64, want: i64) -> i64 {
     let n: i64 = ast_aux(node);
     let elems: i64 = ast_child1(node);
-    if want <= 0 {
+    if nbgr_is_list(__mind_load_i64(w), want) == 0 {
         return nbgl_values(w, elems, n, 1, 0, 0);
     }
     if ast_child0(node) == 1 {
         return nbgl_values(w, elems, n, 1, 0, 0);
     }
-    let _e: i64 = nbgl_values(w, elems, n, 1, 0, nbgl_elem(__mind_load_i64(w), want));
+    let _e: i64 = nbgl_values(w, elems, n, 1, 0, nbgr_cell(w, want));
     if n == 0 {
         let _z: i64 = nbgl_call(w, node, nbgl_f_new(), 0, 0);
         return want;
@@ -92,34 +76,17 @@ pub fn nbgl_literal(w: i64, node: i64, want: i64) -> i64 {
     want
 }
 
-// `[]`: the parser refuses the two brackets as a value. Where a list is wanted they are a new one.
-pub fn nbgl_empty(w: i64, node: i64, want: i64) -> i64 {
-    let src: i64 = __mind_load_i64(w);
-    let lo: i64 = ast_span_lo(node);
-    if want <= 0 {
-        return 0;
-    }
-    if load_byte(src, lo) != 91 {
-        return 0;
-    }
-    if nbgl_solid(src, lo + 1) != ast_span_hi(node) - 1 {
-        return 0;
-    }
-    let _z: i64 = nbgl_call(w, node, nbgl_f_new(), 0, 0);
-    want
-}
-
 // `base[i]`: the element of a list, or an element of another value.
 pub fn nbgl_index(w: i64, node: i64) -> i64 {
     let base: i64 = ast_child0(node);
     let i: i64 = ast_child1(node);
     let t: i64 = nbgl_value(w, base, 0 - 1);
     let _i: i64 = nbgl_value(w, i, 0);
-    if t <= 0 {
+    if nbgr_is_list(__mind_load_i64(w), t) == 0 {
         return 0;
     }
     let _c: i64 = nbgl_call(w, node, nbgl_f_get(), nbgl_args(base, i, 0), 2);
-    nbgl_elem(__mind_load_i64(w), t)
+    nbgr_taken(w, node, t)
 }
 
 // `base[i] = x;`
@@ -129,10 +96,10 @@ pub fn nbgl_store(w: i64, node: i64) -> i64 {
     let x: i64 = ast_child2(node);
     let t: i64 = nbgl_value(w, base, 0 - 1);
     let _i: i64 = nbgl_value(w, i, 0);
-    if t <= 0 {
+    if nbgr_is_list(__mind_load_i64(w), t) == 0 {
         return nbgl_value(w, x, 0);
     }
-    let _x: i64 = nbgl_value(w, x, nbgl_elem(__mind_load_i64(w), t));
+    let _x: i64 = nbgl_value(w, x, nbgr_cell(w, t));
     let _c: i64 = nbgl_call(w, node, nbgl_f_set(), nbgl_args(base, i, x), 3);
     0
 }
@@ -149,27 +116,29 @@ pub fn nbgl_method_call(w: i64, node: i64) -> i64 {
         return ast_span_lo(recv);
     }
     let t: i64 = nbgl_value(w, recv, 0 - 1);
-    if t <= 0 {
+    if nbsm_is(src, t) == 1 {
+        return nbsm_method(w, node, t);
+    }
+    if nbgr_is_list(src, t) == 0 {
         return 0;
     }
     if k <= nbgl_f_new() {
         return 0;
     }
-    let e: i64 = nbgl_elem(src, t);
     let n: i64 = ast_aux(node);
     if n == 0 {
         let _a: i64 = nbgl_call(w, node, k, nbgl_args(recv, 0, 0), 1);
-        return nbgl_gives(k, e, t);
+        return nbgl_gives(w, node, k, t);
     }
     let a: i64 = __mind_load_i64(args);
     if n == 1 {
-        let _v: i64 = nbgl_value(w, a, nbgl_arg_want(k, e));
+        let _v: i64 = nbgl_value(w, a, nbgl_arg_want(k, nbgr_cell(w, t)));
         let _b: i64 = nbgl_call(w, node, k, nbgl_args(recv, a, 0), 2);
-        return nbgl_gives(k, e, t);
+        return nbgl_gives(w, node, k, t);
     }
     let b: i64 = __mind_load_i64(args + 8);
     let _i: i64 = nbgl_value(w, a, 0);
-    let _x: i64 = nbgl_value(w, b, e);
+    let _x: i64 = nbgl_value(w, b, nbgr_cell(w, t));
     let _c: i64 = nbgl_call(w, node, k, nbgl_args(recv, a, b), 3);
     0
 }
@@ -188,12 +157,15 @@ pub fn nbgl_plain_call(w: i64, node: i64, want: i64) -> i64 {
     if nbgl_is_own(w, f) == 1 {
         return nbgl_own_call(w, node, args, n, want);
     }
+    if nbgl_is_sum(w, f) == 1 {
+        return nbsm_again(w, node, want);
+    }
     let mut i: i64 = 0;
     while i < n {
-        let _a: i64 = nbgl_value(w, __mind_load_i64(args + i * 8), nbgl_param(src, f, i));
+        let _a: i64 = nbgl_value(w, __mind_load_i64(args + i * 8), nbgr_param(w, f, i));
         i = i + 1;
     }
-    nbgl_result(src, f)
+    nbgr_result(w, f)
 }
 
 pub fn nbgl_own_call(w: i64, node: i64, args: i64, n: i64, want: i64) -> i64 {
@@ -203,10 +175,9 @@ pub fn nbgl_own_call(w: i64, node: i64, args: i64, n: i64, want: i64) -> i64 {
     }
     let first: i64 = __mind_load_i64(args);
     let t: i64 = nbgl_value(w, first, 0 - 1);
-    if t <= 0 {
+    if nbgr_is_list(__mind_load_i64(w), t) == 0 {
         return nbgl_refuse(w, 17, ast_span_lo(first));
     }
-    let e: i64 = nbgl_elem(__mind_load_i64(w), t);
     let _r: i64 = nbgl_values(w, args + 8, n - 1, 1, 0, 0 - 1);
     if nbgl_calls(w, callee, nbgl_f_push()) == 1 {
         return t;
@@ -214,7 +185,7 @@ pub fn nbgl_own_call(w: i64, node: i64, args: i64, n: i64, want: i64) -> i64 {
     if nbgl_calls(w, callee, nbgl_f_get()) + nbgl_calls(w, callee, nbgl_f_pop()) == 0 {
         return 0;
     }
-    e
+    nbgr_taken(w, node, t)
 }
 
 // An `if`: its value has the type of the branch that ends in its place.
@@ -231,27 +202,31 @@ pub fn nbgl_if(w: i64, node: i64, want: i64) -> i64 {
     t
 }
 
-// The kinds with one value in child0 that is no list.
-pub fn nbgl_one(k: i64) -> i64 {
-    if k == ast_neg() {
-        return 1;
+// `recv.name`: the field of a record. A list has no field.
+pub fn nbgl_field(w: i64, node: i64) -> i64 {
+    let recv: i64 = ast_child0(node);
+    let t: i64 = nbgl_value(w, recv, 0 - 1);
+    if nbgr_is_list(__mind_load_i64(w), t) == 1 {
+        return nbgl_refuse(w, 17, ast_span_lo(recv));
     }
-    if k == ast_not() {
-        return 1;
+    if t <= 0 {
+        return 0;
     }
-    if k == ast_cast() {
-        return 1;
+    nbgr_field(w, t, ast_child1(node), ast_child2(node))
+}
+
+// `R { name: value, .. }`: each value has the type of its field.
+pub fn nbgl_record(w: i64, node: i64) -> i64 {
+    let at: i64 = ast_child1(node);
+    let n: i64 = ast_aux(node);
+    let t: i64 = nbgr_type(w, ast_child0(node), ast_child2(node));
+    let mut i: i64 = 0;
+    while i < n {
+        let f: i64 = at + i * 24;
+        let _v: i64 = nbgl_value(w, __mind_load_i64(f + 16), nbgl_field_want(w, t, __mind_load_i64(f), __mind_load_i64(f + 8)));
+        i = i + 1;
     }
-    if k == ast_field() {
-        return 1;
-    }
-    if k == ast_deref() {
-        return 1;
-    }
-    if k == ast_addr_of() {
-        return 1;
-    }
-    0
+    t
 }
 
 pub fn nbgl_visit(w: i64, node: i64, want: i64) -> i64 {
@@ -292,11 +267,14 @@ pub fn nbgl_visit(w: i64, node: i64, want: i64) -> i64 {
         let _o: i64 = nbgl_value(w, ast_child0(node), 0);
         return 0;
     }
+    if k == ast_field() {
+        return nbgl_field(w, node);
+    }
     if k == ast_struct_lit() {
-        return nbgl_values(w, ast_child1(node), ast_aux(node), 3, 2, 0);
+        return nbgl_record(w, node);
     }
     if k == ast_enum_ctor() {
-        return nbgl_value(w, ast_child1(node), 0) * 0;
+        return nbsm_ctor(w, node, want);
     }
     nbgl_statement(w, node, k)
 }
@@ -329,7 +307,11 @@ pub fn nbgl_statement(w: i64, node: i64, k: i64) -> i64 {
     if k == ast_continue() {
         return nbgl_never();
     }
-    if (k - ast_field_assign()) * (k - ast_deref_assign()) == 0 {
+    if k == ast_field_assign() {
+        let f: i64 = nbgl_value(w, ast_child0(node), 0 - 1);
+        let _s: i64 = nbgl_value(w, ast_child2(node), f);
+    }
+    if k == ast_deref_assign() {
         let _t: i64 = nbgl_value(w, ast_child0(node), 0);
         let _v: i64 = nbgl_value(w, ast_child2(node), 0);
     }
@@ -341,11 +323,13 @@ pub fn nbgl_let(w: i64, node: i64) -> i64 {
     let ty: i64 = ast_child1(node);
     let mut want: i64 = 0 - 1;
     if ty != 0 {
-        want = nbgl_leaf(__mind_load_i64(w), ty);
+        want = nbgr_leaf(w, ty);
     }
     let t: i64 = nbgl_value(w, ast_child2(node), want);
-    let _b: i64 = nbgl_bind(w, ast_child0(node), t * nbgl_positive(t));
-    0
+    if want >= 0 {
+        return nbgl_bind(w, ast_child0(node), want);
+    }
+    nbgl_bind(w, ast_child0(node), t * nbgl_positive(t))
 }
 
 // The statements of a block. Its names end with it. The last one is its value.
@@ -361,12 +345,4 @@ pub fn nbgl_block(w: i64, node: i64, want: i64) -> i64 {
     }
     __mind_store_i64(w + 8, scope);
     t
-}
-
-// What statement i of n takes: `want` for the last one, any value for the others.
-pub fn nbgl_stmt_want(i: i64, n: i64, want: i64) -> i64 {
-    if i == n - 1 {
-        return want;
-    }
-    0 - 1
 }

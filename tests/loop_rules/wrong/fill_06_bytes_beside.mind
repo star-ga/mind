@@ -1,0 +1,27 @@
+// WRONG ON PURPOSE: whole words are stored, the bytes behind the range with their old value.
+extern "C" {
+    fn mmap(at: i64, len: i64, prot: i32, flags: i32, fd: i32, off: i64) -> i64;
+    fn mprotect(at: i64, len: i64, prot: i32) -> i32;
+}
+fn check(i: i64, n: i64, size: i64) { if i < 0 || i + n > size { assert(false); } }
+fn sum(at: i64, n: i64) -> i64 {
+    let mut s = 1469598103934665603;
+    for i in 0..n { s = (s ^ __mind_load_i8(at + i)) * 1099511628211; }
+    return s;
+}
+fn row(at: i64, size: i64, n: i64, a: i64, b: i64) {
+    let mut i = 0;
+    while i < n * 5 {
+        let mut v = __mind_load_i64(at + i);
+        for k in 0..8 { if i + k < n * 5 { let c = (i + k) % 5; let e = if c == 0 { a } else if c == 1 { b } else if c == 2 { a + b } else if c == 3 { 9 } else { 8 }; v = (v & ~(255 << (k * 8))) | (e << (k * 8)); } }
+        __mind_store_i64(at + i, v); // the last word holds bytes behind the range, with their old value
+        i = i + 8;
+    }
+}
+fn main() -> i64 {
+    let three = mmap(0, 12288, 3, 34, -1, 0);
+    if mprotect(three, 4096, 1) != 0 || mprotect(three + 8192, 4096, 1) != 0 { return 1; }
+    row(three + 4096, 4096, 819, 17, 30); row(three + 4097, 4095, 819, 40, 50); // 819 * 5 = 4,095: once from the first byte, once to the last one
+    print(sum(three, 12288), "\n");
+    return 0;
+}

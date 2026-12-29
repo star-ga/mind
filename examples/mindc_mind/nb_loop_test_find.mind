@@ -1,0 +1,269 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The row test, part 2: which checks of a loop leave it, and what the test in front must hold.
+// nb_loop_test.mind has the rule. The facts of the loop come from the loop table
+// (nb_loop_find.mind); this part reads the SOURCE of each check through the `let`s in front of
+// it, for its names and for the size of its numbers.
+//
+// A check can stand at any depth of the body, under an `if` or behind a `continue`. A SCOPE is the
+// chain of the `let`s that are seen from a statement, the last one first: [the `let`, the scope in
+// front of it, one word]. 0 is the scope outside of the loop.
+//
+// The record lx, in words: 0 source, 1 the loop, 2 its statements, 3 their count, 4 the counter,
+// 5 1 when the counter goes up at the head of the round, 6 the end, 7 the loop table, 8 the row
+// of the loop in it, 9 the checks that leave (rows: node, scope), 10 the names in them, 11 their
+// masked indexes, 12 the scopes of the loop, 13 the parts of the test (forms that must be 0 or
+// more), 14 the bits of the bound for each name, 15 the statements that were seen, 16 the text
+// block of the hidden names.
+// PART RULE: intrinsics and other parts only.
+
+import nb_ast;
+import nb_loop_expr;
+import nb_loop_form;
+import nb_loop_name;
+import nb_loop_near;
+import nb_loop_rows;
+import nb_opt_licm_facts;
+import nb_table;
+
+pub fn nbrt_x(lx: i64, k: i64) -> i64 {
+    __mind_load_i64(lx + k * 8)
+}
+pub fn nbrt_put(lx: i64, k: i64, v: i64) -> i64 {
+    __mind_store_i64(lx + k * 8, v);
+    v
+}
+
+// The first word of row i of the table in word k.
+pub fn nbrt_one(lx: i64, k: i64, i: i64) -> i64 {
+    __mind_load_i64(nbtb_row(nbrt_x(lx, k), i))
+}
+pub fn nbrt_add(tab: i64, v: i64) -> i64 {
+    let r: i64 = nbtb_add(tab);
+    __mind_store_i64(r, v);
+    r
+}
+
+pub fn nbrt_strip(e: i64) -> i64 {
+    if ast_kind(e) == ast_paren() {
+        return nbrt_strip(ast_child0(e));
+    }
+    e
+}
+
+pub fn nbrt_same_name(buf: i64, a: i64, b: i64) -> i64 {
+    if ast_kind(b) != ast_ident() {
+        return 0;
+    }
+    if ast_kind(a) != ast_ident() {
+        return 0;
+    }
+    nbl_named(buf, a, ast_span_lo(b), ast_span_hi(b))
+}
+
+// ---- scopes ----
+pub fn nbrt_scope(lx: i64, s: i64, up: i64) -> i64 {
+    let e: i64 = __mind_alloc(24);
+    __mind_store_i64(e, s);
+    __mind_store_i64(e + 8, up);
+    __mind_store_i64(e + 16, 0);
+    let _a: i64 = nbrt_add(nbrt_x(lx, 12), e);
+    e
+}
+// The entry of the last `let` in the scope that binds the name, or 0.
+pub fn nbrt_bind(lx: i64, leaf: i64, scope: i64) -> i64 {
+    if scope == 0 {
+        return 0;
+    }
+    if nbrt_same_name(nbrt_x(lx, 0), leaf, ast_child0(__mind_load_i64(scope))) == 1 {
+        return scope;
+    }
+    nbrt_bind(lx, leaf, __mind_load_i64(scope + 8))
+}
+// What the `let` of entry e binds, and the scope in which that is read.
+pub fn nbrt_init(e: i64) -> i64 {
+    ast_child2(__mind_load_i64(e))
+}
+pub fn nbrt_up(e: i64) -> i64 {
+    __mind_load_i64(e + 8)
+}
+// Writes v into the word of each scope.
+pub fn nbrt_memo(lx: i64, v: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < nbtb_count(nbrt_x(lx, 12)) {
+        __mind_store_i64(nbrt_one(lx, 12, i) + 16, v);
+        i = i + 1;
+    }
+    0
+}
+
+// ---- a condition that can go without a trace ----
+// 1 iff the value of e has no effect, cannot stop and reads no memory.
+pub fn nbrt_quiet(lx: i64, e: i64) -> i64 {
+    if e == 0 {
+        return 0;
+    }
+    let k: i64 = ast_kind(e);
+    if (k - ast_int_lit()) * (k - ast_ident()) * (k - ast_float_lit()) == 0 {
+        return 1;
+    }
+    if (k - ast_paren()) * (k - ast_neg()) * (k - ast_not()) * (k - ast_cast()) == 0 {
+        return nbrt_quiet(lx, ast_child0(e));
+    }
+    if k == ast_if() {
+        return nbrt_quiet(lx, ast_child0(e)) * nbrt_quiet(lx, ast_child1(e)) * nbrt_quiet(lx, ast_child2(e));
+    }
+    if k == ast_block() {
+        if ast_aux(e) != 1 {
+            return 0;
+        }
+        return nbrt_quiet(lx, __mind_load_i64(ast_child0(e)));
+    }
+    if k != ast_binop() {
+        return 0;
+    }
+    if (ast_aux(e) - op_div()) * (ast_aux(e) - op_mod()) == 0 {
+        if nlx_safe_divisor(nbrt_x(lx, 7), ast_child1(e)) == 0 {
+            return 0;
+        }
+    }
+    nbrt_quiet(lx, ast_child0(e)) * nbrt_quiet(lx, ast_child1(e))
+}
+
+// ---- which checks leave ----
+// The row of statement s in the checks of the table when it has a form, else 0.
+pub fn nbrt_row_of(lx: i64, s: i64, i: i64) -> i64 {
+    let t: i64 = nbrt_x(lx, 7);
+    if i >= nlt_count(t, nlt_checks()) {
+        return 0;
+    }
+    let row: i64 = nlt_row(t, nlt_checks(), i);
+    if nlt_w(row, 0) == nbrt_x(lx, 8) {
+        if nlt_w(row, 1) == ast_child0(s) {
+            return row * nlt_w(row, 2);
+        }
+    }
+    nbrt_row_of(lx, s, i + 1)
+}
+
+// The factors that move in form d, one row each.
+pub fn nbrt_movers(d: i64) -> i64 {
+    let tab: i64 = nbtb_new(1, 4, 0);
+    let mut i: i64 = 0;
+    while i < nlf_count(d) {
+        let _t: i64 = nbrt_movers_term(tab, nlf_term(d, i), 0);
+        i = i + 1;
+    }
+    tab
+}
+pub fn nbrt_movers_term(tab: i64, term: i64, j: i64) -> i64 {
+    if j >= __mind_load_i64(term + 8) {
+        return 0;
+    }
+    let f: i64 = nlf_factor(term, j);
+    if f < 0 {
+        if nbrt_number_of(tab, f, 0) < 0 {
+            let _a: i64 = nbrt_add(tab, f);
+        }
+    }
+    nbrt_movers_term(tab, term, j + 1)
+}
+// The place of v in a table of one word, or -1.
+pub fn nbrt_number_of(tab: i64, v: i64, i: i64) -> i64 {
+    if i >= nbtb_count(tab) {
+        return 0 - 1;
+    }
+    if __mind_load_i64(nbtb_row(tab, i)) == v {
+        return i;
+    }
+    nbrt_number_of(tab, v, i + 1)
+}
+
+// 1 when no part of the check has more than two factors that move.
+pub fn nbrt_parts_ok(parts: i64, i: i64) -> i64 {
+    if i >= nbtb_count(parts) {
+        return 1;
+    }
+    if nbtb_count(nbrt_movers(__mind_load_i64(nbtb_row(parts, i)))) > 2 {
+        return 0;
+    }
+    nbrt_parts_ok(parts, i + 1)
+}
+// The parts of all checks stand in one test, so their count has a limit.
+pub fn nbrt_most_parts() -> i64 {
+    12
+}
+
+// Takes the check s when it can leave the loop.
+pub fn nbrt_check(lx: i64, s: i64, scope: i64) -> i64 {
+    let row: i64 = nbrt_row_of(lx, s, 0);
+    if row == 0 {
+        return 0;
+    }
+    if nbrt_quiet(lx, ast_child0(s)) == 0 {
+        return 0;
+    }
+    let parts: i64 = nlt_w(row, 3);
+    if nbtb_count(nbrt_x(lx, 13)) + nbtb_count(parts) > nbrt_most_parts() {
+        return 0;
+    }
+    if nbrt_parts_ok(parts, 0) == 0 {
+        return 0;
+    }
+    let mut k: i64 = 0;
+    while k < nbtb_count(parts) {
+        let _p: i64 = nbrt_add(nbrt_x(lx, 13), __mind_load_i64(nbtb_row(parts, k)));
+        k = k + 1;
+    }
+    let r: i64 = nbtb_add(nbrt_x(lx, 9));
+    __mind_store_i64(r, s);
+    __mind_store_i64(r + 8, scope);
+    1
+}
+
+// The checks of the statements of block b from i on. The scope behind the block is that in front of it.
+pub fn nbrt_look(lx: i64, b: i64, i: i64, scope: i64) -> i64 {
+    if b == 0 {
+        return 0;
+    }
+    if ast_kind(b) == ast_if() {
+        return nbrt_look_if(lx, b, scope);
+    }
+    if ast_kind(b) != ast_block() {
+        return 0;
+    }
+    if i >= ast_aux(b) {
+        return 0;
+    }
+    let s: i64 = __mind_load_i64(ast_child0(b) + i * 8);
+    // The questions about a name go through all `let`s in front of it.
+    if nbrt_put(lx, 15, nbrt_x(lx, 15) + 1) > nbrt_most_statements() {
+        return 0;
+    }
+    if ast_kind(s) == ast_let() {
+        return nbrt_look(lx, b, i + 1, nbrt_scope(lx, s, scope));
+    }
+    let _s: i64 = nbrt_look_in(lx, s, scope);
+    nbrt_look(lx, b, i + 1, scope)
+}
+pub fn nbrt_look_in(lx: i64, s: i64, scope: i64) -> i64 {
+    if ast_kind(s) == ast_if() {
+        return nbrt_look_if(lx, s, scope);
+    }
+    if ast_kind(s) == ast_block() {
+        return nbrt_look(lx, s, 0, scope);
+    }
+    0
+}
+pub fn nbrt_look_if(lx: i64, s: i64, scope: i64) -> i64 {
+    if nbrt_check(lx, s, scope) == 1 {
+        return 1;
+    }
+    let _a: i64 = nbrt_look(lx, ast_child1(s), 0, scope);
+    nbrt_look(lx, ast_child2(s), 0, scope)
+}
+pub fn nbrt_most_statements() -> i64 {
+    256
+}

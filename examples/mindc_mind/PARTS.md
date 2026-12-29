@@ -23,11 +23,12 @@ import nb_emit_core;
 
 They are: `load_byte`, `nb_push`, `nb_le`, `nb_slot_disp`, `nb_store_rax`,
 `nb_load_rax`, `nb_i32le_signed`, `nb_emit_store_i64`, `nb_emit_load_i64`,
-`nb_emit_free_xor`, the value-home group `nb_plan_reg`, `nb_val_load_rax`,
-`nb_val_store_rax`, `nb_vex2`, `nb_vex3`, `tc_shoc_word_byte`,
-`tc_shoc_span_word_len`, `tc_shoc_span_word_eq`, `tc_shoc_span_eq`, `nbx_put`,
-and the system-call group `nb_emit_syscall`, `nb_emit_sysargs`,
-`nb_load_sysarg`, `nb_load_argreg`, `nb_argreg_field`, `nb_argreg_ext`.
+`nb_emit_free_xor`, the value-home group `nb_val_load_rax`, `nb_val_store_rax`
+(both emit through `nbr_def` / `nbr_use` of `nb_opt_lsra.mind`), `nb_poison_def`,
+`nb_vex2`, `nb_vex3`, `tc_shoc_word_byte`, `tc_shoc_span_word_len`,
+`tc_shoc_span_word_eq`, `tc_shoc_span_eq`, `nbx_put`, and the system-call group
+`nb_emit_syscall`, `nb_emit_sysargs`, `nb_load_sysarg`, `nb_load_argreg`,
+`nb_argreg_field`, `nb_argreg_ext`.
 
 Never move or copy a shared helper inside a lane, and never write a private
 twin of one (`nbm_le`, `nbm_store_rax` and the like). Two definitions of one
@@ -457,10 +458,135 @@ word copy of a source (`nfn_copy_src_walk`), moved out of `main.mind`
 unchanged. `find_alloc_name_span` and `nfn_copy_src_bytes`, which halve a long
 range before they call the walks, stay in `main.mind`.
 
+## The literal operand
+
+`nb_imm.mind` puts a literal operand of an integer operator into the instruction (`add rax,8`,
+`shl rax,3`, `cmp rax,10`). `nbim_side` says which operand of a binop it is; `nb_operand` in
+`main.mind` then takes the numbers of the literal and emits nothing, so the count of the slots
+stays that of `nb_count_expr`. A literal that needs more than 32 bits, a divisor and the left
+side of a minus keep their slot. The planner of the register homes still counts the literal as
+a value, as its Rust twin does.
+
+## The comparison in its jump
+
+`nb_cond_jump.mind` sends the comparison of an `if` or a `while` straight into the jump
+(`cmp ; jge ELSE`). The statement asks for the comparison node (`nbcj_ask`, words +152 and
++160 of the let cell), the binop arm of `nb_expr` answers with the jump, and
+`nb_leave_if_false` in `main.mind` emits it. Every other condition keeps its 0 or 1 in a slot.
+With a NaN `<`, `<=`, `>`, `>=` and `==` are false and `!=` is true, as before.
+
+## The conversion of an f64 to an i64
+
+`nb_fp_to_int.mind` holds `x as i64`: one `cvttsd2si`, and a repair that runs only for the
+one result that the processor gives for a NaN, a value outside the range and -2^63.
+
+## The division by a literal
+
+`nb_imm_div.mind` holds `/` and `%` by a literal: a shift or a mask for 2^k and -2^k, else
+the divisor in rcx. The divisors 0 and -1 keep the forms of `nb_div.mind`.
+
+## The assert part
+
+`nb_assert.mind` reads `assert` (`parse_assert`) as `if COND { } else { TRAP }` and emits the trap: one
+write of the whole line to fd 2 and `exit_group(77)`, with the text behind the code. The trap is a call
+node whose callee is the word `assert` and the byte behind it, which no name of a program is;
+`nbat_kind` gives it the kind 121. Bits 6 and up of the flags word are the address of the record of
+`nbat_places`: the first user byte and the line `//@assert ` that the bridge writes when a place moved.
+Word +184 of the cell of a function (`nbwm_cell`) holds it.
+
+## The read of a name
+
+`nb_name_read.mind` decides when a read of a name on the HOME path may hand out the slot of
+the name itself: when no expression between the read and the use assigns the name (`nb_use`
+and `nb_use_arg` in `main.mind` ask it). Every other read makes a copy, as in
+`x + { x = 2; x }`. A `let` takes the slot of its value as the home of the name when the value
+made that slot itself. `nb_use_base` keeps the copies of the indexes of a row that is read again.
+
+## The read of a name
+
+`nb_name_read.mind` decides when a read of a name on the HOME path may hand out the slot of
+the name itself: when no expression between the read and the use assigns the name (`nb_use`
+and `nb_use_arg` in `main.mind` ask it). Every other read makes a copy, as in
+`x + { x = 2; x }`. A `let` takes the slot of its value as the home of the name when the value
+made that slot itself. `nb_use_base` keeps the copies of the indexes of a row that is read again.
+`nbrs_names_keep` asks the same for each name of a value: `nb_opt_call_rw.mind` and
+`nb_opt_call_val.mind` bind such a value to a hidden name before statements move in front of it.
+
 ## The lexer and the parser
 
 Their parts, with `nb_lex_scan.mind`, and the trim of the std text are in
 [PARTS_FRONT.md](PARTS_FRONT.md).
+
+## The register-home and leaf-inline parts
+
+These parts run only when the source declares `// mind: native_opt = full`
+(`nbo_opt_flags` in `nb_opt_level.mind`, value 8 in the flags word). Without the
+line every program builds to the same bytes as before the parts existed.
+
+- `nb_opt_regs.mind`: the plan kinds, the register forms of a value homed in a
+  callee-saved register, the saves and restores around a planned function, and the
+  DTK top-2 selection (eight `nb_dtk_*` helpers moved here from `main.mind`; the DTK
+  scan, `nb_dtk_plan` and `nb_dtk_scan_*`, stays in `main.mind`).
+- `nb_opt_lsra_scan.mind`, `nb_opt_lsra_check.mind`, `nb_opt_lsra.mind`: the
+  linear-scan record pass (value 32 in the flags word, `nbr_flag_record`; 16 is
+  the reclaim flag), the intervals, an independent check of each plan, the verdict
+  and the `nbr_def` / `nbr_use` / `nbr_pin` seam. Admission is judged on the tree
+  that the record pass lowers, so a leaf inlined before the record pass is part of
+  the judged function.
+- `nb_opt_inline.mind`, `nb_opt_inline_sub.mind`, `nb_opt_inline_rw.mind`: the leaf
+  inliner (which functions are leaves, which arguments may be substituted, the
+  rewrite of the tree). `nb_opt_inline_check.mind`: an independent check of each
+  inlined call, which derives the parameter-to-argument binding again from the call
+  and the callee and refuses the compile (`opt.inline.binding`) when the substituted
+  tree does not match it.
+- `nb_loop_rows.mind`, `_name`, `_form`, `_near`, `_value`, `_expr`, `_scan`, `_field`, `_chain`, `_stop`, `_range`, `_find`: the
+  loop table (docs/native-loop-table.md), facts about the loops of one function.
+- `nb_loop_test_gate.mind` (where the rule may look, and the one call from `nb_lower_fn_routed_ctx`),
+  `nb_loop_test.mind`, `_find`, `_size`, `_tree`: the row test, which makes the checks of a range loop in front of
+  it. `nb_loop_test_check.mind`, `_loop`, `_sides`, `_start`, `_value`: its second reading, with no function of
+  the rule. It refuses the compile (`opt.rowtest.illegal`). It runs behind the leaf inliner and in front of
+  each other rule for loops and of the hoist. Word 6 of a While is 0 from the parser, 1 for its new loop and 2 for the
+  loop as written behind it.
+- `nb_opt_call.mind`, `nb_opt_call_val.mind`, `nb_opt_call_body.mind`,
+  `nb_opt_call_rw.mind`, `nb_opt_call_fn.mind`: calls put in place beyond the leaves. A callee with locals,
+  stores, `if`, early returns and calls of other small functions comes in front of
+  the statement that holds the call, with its arguments bound one time and in order
+  (which callee qualifies and its size, the questions about one node and the caps,
+  the hidden names and the renamed copy, the rewrite, one function of the program). A
+  callee without a result comes in place where its call is a statement; its `return`s
+  become arms, and an `assert` in it keeps its record. A loop, a call cycle, a narrow
+  or a record parameter keep the call. `nb_opt_call_check.mind` with
+  `nb_opt_call_list.mind`: the independent check, which runs the rewritten and the
+  declared body, compares each load, store, division, call, branch and return in
+  order, and refuses the compile (`opt.inline.order`) at a difference.
+  `nb_opt_call_kids.mind`: the table of the children of each kind of node, for that
+  check alone. The check goes into every child of a form that it does not know, so an
+  assignment in an index or in an argument of a builtin is seen; a kind with no row,
+  and a method call with arguments (its node holds only their count), is refused.
+  `nb_opt_call_index.mind`: the index of the functions by name and the answers that
+  one module keeps. A function with a changed body is lowered from its declared body
+  first (`nb_lower_fn_routed_ctx`), so a program that is refused without the
+  directive is refused with it, with the same text.
+
+Under the directive the image note is SHA-256 over the base note (the mic@3 digest
+of a type 1 note, the source hash of a type 2 note) followed by the 26 directive
+bytes (`nbo_note_preimage` in the part `nb_opt_note.mind`, hashed by `nb_sha256` in main.mind), so the Off and the Full image of one
+program carry different notes. The note of an Off image does not change. For a
+type 1 note the base note of the Full image is the note of the Off image (the twin
+does not see the comment line), so a reader rebuilds the Full note from it. Test-only constant functions in `nb_opt_level.mind`
+(`nbo_test_mode`, `nbo_pass_mask`) are swapped in a measuring compiler with
+`native_lane_value_shapes_smoke.py --mint-stage2 OUT --mint-switch FN=DIGIT`; the
+compiler of record keeps 0 and 7. The rows are in `testdata/native_lsra/ROWS.txt`.
+
+## The hoist of the native optimiser
+
+`nb_opt_licm.mind` moves a whole `let` of a loop. After it `nb_opt_hoist_loops.mind`
+walks the loops of a function, the inner ones first, and `nb_opt_hoist.mind` moves the
+largest total and fixed part of every expression in front of the loop
+(`nb_opt_hoist_facts.mind` holds what total means). `nb_opt_hoist_check.mind` and
+`nb_opt_hoist_same.mind` share no rule with them: they prove that the names in front of
+a loop are fixed in it, and that the new tree, with each hidden name read as its value,
+is the tree before the pass. A tree that fails is refused (`opt.hoist.unproven`).
 
 ## The parts for columns side by side (not imported yet)
 

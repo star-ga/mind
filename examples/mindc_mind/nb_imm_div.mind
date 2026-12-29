@@ -1,0 +1,102 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// `/` and `%` of an i64 in rax by a literal. A power of two needs no division: the quotient is
+// a shift and the remainder is a mask. Both cut toward zero, so a negative dividend first gets
+// 2^k - 1 (`bias`), which is the top k bits of its sign:
+//   cqo ; shr rdx,64-k      rdx = 2^k - 1 below 0, else 0
+//   add rax,rdx
+//   x / 2^k:  sar rax,k
+//   x % 2^k:  and rax,2^k-1 ; sub rax,rdx
+// A divisor of -2^k gives the same remainder and the negated quotient.
+// PART RULE: intrinsics and other parts only.
+
+import std.string;
+import nb_ast;
+import nb_div;
+import nb_emit_core;
+import nb_imm;
+
+// rax = rax / v, or rax % v. rcx and rdx are free here, as for nb_div_emit.
+pub fn nbid_rax(code: String, is_mod: i64, v: i64) -> String {
+    let kind: i64 = nb_div_kind_of(v);
+    if kind == 1 {
+        return nb_div_minus_one(code, is_mod);
+    }
+    if kind == 2 {
+        return nb_div_trap_exit(code);
+    }
+    if v < 0 {
+        // The lowest i64 stays below 0 here and is no power of two for nbim_log2.
+        let m: i64 = nbim_log2(0 - v, 0);
+        if m > 0 {
+            return nbid_negated(nbid_power(code, is_mod, m), is_mod);
+        }
+        return nbid_divide(code, is_mod, v);
+    }
+    let k: i64 = nbim_log2(v, 0);
+    if k < 0 {
+        return nbid_divide(code, is_mod, v);
+    }
+    nbid_power(code, is_mod, k)
+}
+
+// The operator of a binop with the literal v (nbim_side). `cw` is the count width of a shift.
+pub fn nbid_op_rax(code: String, op: i64, setcc: i64, v: i64, cw: i64) -> String {
+    if op == op_div() {
+        return nbid_rax(code, 0, v);
+    }
+    if op == op_mod() {
+        return nbid_rax(code, 1, v);
+    }
+    nbim_op_rax(code, op, setcc, v, cw)
+}
+
+// The quotient of a divisor below 0: neg rax = 48 F7 D8.
+pub fn nbid_negated(code: String, is_mod: i64) -> String {
+    if is_mod == 1 {
+        return code;
+    }
+    nb_le(code, 14219080, 3)
+}
+
+// rax by 2^k, k from 0 to 62.
+pub fn nbid_power(code: String, is_mod: i64, k: i64) -> String {
+    if k == 0 {
+        if is_mod == 1 {
+            // xor eax,eax = 31 C0
+            return nb_le(code, 49201, 2);
+        }
+        return code;
+    }
+    // cqo = 48 99 ; shr rdx,ib = 48 C1 EA ib ; add rax,rdx = 48 01 D0
+    let c1: String = nb_push(nb_le(code, 1008265107784, 5), 64 - k);
+    let c2: String = nb_le(c1, 13631816, 3);
+    if is_mod == 0 {
+        // sar rax,ib = 48 C1 F8 ib
+        return nb_push(nb_le(c2, 16302408, 3), k);
+    }
+    // sub rax,rdx = 48 29 D0
+    nb_le(nbid_low_bits(c2, k), 13642056, 3)
+}
+
+// rax = its low k bits. A mask of more than 31 bits needs a register:
+//   movabs rcx,mask = 48 B9 iq ; and rax,rcx = 48 21 C8
+pub fn nbid_low_bits(code: String, k: i64) -> String {
+    let mask: i64 = (1 << k) - 1;
+    if nbim_fits(mask) == 1 {
+        return nbim_group_rax(code, 4, mask);
+    }
+    nb_le(nb_le(nb_le(code, 47432, 2), mask, 8), 13115720, 3)
+}
+
+// Every other literal: mov rcx,v = 48 C7 C1 id, or movabs rcx,v ; cqo ; idiv rcx.
+pub fn nbid_divide(code: String, is_mod: i64, v: i64) -> String {
+    let c1: String = if nbim_fits(v) == 1 {
+        nb_i32le_signed(nb_le(code, 12699464, 3), v)
+    } else {
+        nb_le(nb_le(code, 47432, 2), v, 8)
+    };
+    nb_div_idiv(c1, is_mod)
+}

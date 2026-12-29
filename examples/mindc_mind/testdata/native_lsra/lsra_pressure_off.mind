@@ -1,0 +1,32 @@
+// Linear-scan fixture: seven values live at once in a leaf fn (five registers,
+// the rest spill to their frame slots), then expiry reuse in a second chain.
+// Built with and without the line-1 directive and through MLIR; all three must
+// exit with the value native_lane_value_shapes_smoke.py records for it.
+fn mix(a: i64, b: i64) -> i64 {
+    let c: i64 = a * 3 + b;
+    let d: i64 = b * 5 - a;
+    let e: i64 = c + d * 2;
+    let f: i64 = d - c + e;
+    let g: i64 = e * f + a;
+    let h: i64 = g - e + c * d;
+    let k: i64 = h + g - f + e - d + c;
+    c + d + e + f + g + h + k
+}
+
+fn chain(x: i64) -> i64 {
+    let a: i64 = x + 1;
+    let b: i64 = a * 2;
+    let c: i64 = b - 3;
+    let d: i64 = c * c;
+    let e: i64 = d + b;
+    let f: i64 = e ^ a;
+    let g: i64 = f & 1023;
+    let h: i64 = g | 16;
+    let p: i64 = h - x;
+    let q: i64 = p * 7;
+    q + x * 2
+}
+
+fn main() -> i64 {
+    (mix(7, 11) + chain(3) + chain(9)) % 251
+}

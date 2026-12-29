@@ -1,0 +1,109 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// A block of memory in the frame of the function: the node that asks for it, the count of its slots, and its code.
+//
+// nbfb_node(buf, at, bytes) makes the node. It is a call with one argument, the count of bytes, and its callee has
+// a name that no source can spell (`frame []`), so each walk of the tree sees a call of an unknown function, which
+// moves nothing and folds nothing. nb_expr gives for it the address of the block as an i64.
+//
+// - One node is one block: the frame holds it from the prologue to the epilogue. The node in a loop gives the same
+//   address in each round, and nothing clears the block between two rounds.
+// - The block is not cleared: write a word before you read it.
+// - The address must not outlive the block of its own `let`: `let T = NODE;` is right only when no name, field,
+//   list, closure, return or call that lives beyond that block can still reach it. The end of the function is not
+//   enough. With `prev = T;` in a loop, `prev` reads in the next round what that round wrote, with no message.
+//   The one who writes the node proves this.
+// - Two calls of the function that are open at the same time (a recursion) have two blocks.
+// - `bytes` is 1 to nbfb_max(). It is rounded up to 8. The address is a multiple of 8. The nodes of one function
+//   have nbfb_fn_max() bytes together; the lowering refuses a function with more (nbfb_sum).
+// - A frame of a page or more touches each page in order at the entry (nb_frame.mind).
+//
+// The block is a row of value slots, so the count of the slots of a function (nb_count_expr) and its frame hold it
+// with no table of their own. Slot k stands at [rbp - 8 * (k + 1)]: the last slot of the row has the lowest address
+// and is word 0 of the block. The slot behind the row takes the address.
+// PART RULE: intrinsics and other parts only.
+
+import std.string;
+import nb_ast;
+import nb_emit_core;
+import nb_parse_node;
+import nb_parse_result;
+
+// The most bytes of one block, and of the blocks of one function together.
+pub fn nbfb_max() -> i64 {
+    8192
+}
+pub fn nbfb_fn_max() -> i64 {
+    16384
+}
+
+// The value slots that a function with the most blocks has more than its text says: its table of types
+// (nb_dtype_table_new) holds them.
+pub fn nbfb_fn_slots() -> i64 {
+    nbfb_fn_max() / 8 + 2
+}
+
+// Add a block of `n` words to the sum in the let cell `cell`, +176. Past nbfb_fn_max(), or with a block past
+// nbfb_max(), the function is refused (+80).
+pub fn nbfb_sum(cell: i64, n: i64) -> i64 {
+    let words: i64 = __mind_load_i64(cell + 176) + n;
+    __mind_store_i64(cell + 176, words);
+    if words * 8 > nbfb_fn_max() {
+        __mind_store_i64(cell + 80, 1)
+    }
+    if n * 8 > nbfb_max() {
+        __mind_store_i64(cell + 80, 1)
+    }
+    n
+}
+
+// The 8 bytes `frame []`.
+pub fn nbfb_name() -> i64 {
+    6727006088406856294
+}
+
+// The node of a block of `bytes` bytes, for the source offset `at` (a message names it), or 0 when no block has
+// this size: the caller then keeps its other way.
+pub fn nbfb_node(buf: i64, at: i64, bytes: i64) -> i64 {
+    if bytes < 1 {
+        return 0;
+    }
+    if bytes > nbfb_max() {
+        return 0;
+    }
+    let name: i64 = __mind_alloc(16);
+    __mind_store_i64(name, nbfb_name());
+    __mind_store_i64(name + 8, 0);
+    let args: i64 = __mind_alloc(8);
+    __mind_store_i64(args, mk_syn_intlit(bytes));
+    ast_new_call(at, at, ast_new_leaf(ast_ident(), name - buf, name - buf + 8), args, 1)
+}
+
+// The slots of the row of the node `call`, or 0 when it is the call of a function.
+pub fn nbfb_slots(buf: i64, call: i64) -> i64 {
+    let callee: i64 = ast_child0(call);
+    let lo: i64 = ast_span_lo(callee);
+    if ast_span_hi(callee) - lo != 8 {
+        return 0;
+    }
+    if __mind_load_i64(buf + lo) != nbfb_name() {
+        return 0;
+    }
+    (ast_child0(__mind_load_i64(ast_child1(call))) + 7) / 8
+}
+
+// The slots first..first + n - 1 are the row, the slot behind it takes the address of word 0:
+// mov rax,rbp = 48 89 E8 ; sub rax,imm32 = 48 2D <imm32> ; mov [slot],rax. It is no `lea` of a frame slot:
+// the reader of the register homes (nb_opt_home_code2.mind) refuses that one, because the slot can hold a
+// value. No value stands in the slots of the row: their ids belong to no expression and to no name.
+pub fn nbfb_open(code: String, first: i64, n: i64) -> String {
+    let c1: String = nb_i32le_signed(nb_le(nb_le(code, 15239496, 3), 11592, 2), 0 - nb_slot_disp(first + n - 1));
+    nb_store_rax(c1, nb_slot_disp(first + n))
+}
+
+// The value of slot `val` goes into word i of the block whose address is in slot `ptr`.
+pub fn nbfb_put(code: String, ptr: i64, i: i64, val: i64) -> String {
+    nb_store_rax(nb_load_rax(code, nb_slot_disp(val)), nb_slot_disp(ptr - 1 - i))
+}

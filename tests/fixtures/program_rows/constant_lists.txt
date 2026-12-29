@@ -1,0 +1,58 @@
+# `const A: [T; N] = [..]` read as `A[i]`. An index outside ends the program with status 77. The
+# verbs are those of tests/common/name_rows.rs: `both` means that our own back end has to build it.
+
+=== numbers | both 2 4 40 100
+const A: [i64; 4] = [10, 20, 30, 40];
+const K: [i64; 2] = [0 - 6, 2 * 5];
+fn sum() -> i64 { let mut s = 0; for i in 0..4 { s = s + A[i]; } return s; }
+fn main() -> i64 { let i = 1; print(A[i] / 10, K[0] + K[i], A[i + 2], sum()); return 0; }
+
+=== floats | both -15 20 0 5 100
+const A: [f64; 3] = [-1.5, 2.0, -0.0];
+const B: [f64; 2] = [1, 2.5];
+fn main() -> i64 { let mut s = 0.0; for i in 0..3 { print((A[i] * 10.0) as i64); s = s + A[i]; } let k = 0; print((s * 10.0) as i64, (B[k] * 100.0) as i64); return 0; }
+
+=== texts | both 2 0 5 98
+import std.string;
+const A: [String; 3] = ["ab", "", "a\nxyz"];
+fn size(s: String) -> i64 { return s.len; }
+fn main() -> i64 { for i in 0..3 { print(size(A[i])); } let k = 0; let s: String = A[k]; print(string_get_byte(s, 1)); return 0; }
+
+=== index_with_a_call | both 1 2 60
+const A: [f64; 3] = [1.5, 2.5, 3.5];
+fn say(i: i64) -> i64 { print(i); return i; }
+fn main() -> i64 { let s = A[say(1)] + A[say(2)]; print((s * 10.0) as i64); return 0; }
+
+=== own_names_win | both 6 3
+const A: [i64; 2] = [1, 2];
+fn f(A: i64) -> i64 { return A + 1; }
+fn g() -> i64 { let A = [5, 6]; return A[1]; }
+fn main() -> i64 { print(g(), f(A[1])); return 0; }
+
+=== over_the_end | ends 77 | 1
+const A: [f64; 2] = [1.5, 2.5];
+fn g(i: i64) -> f64 { return A[i]; }
+fn main() -> i64 { print(1); return g(2) as i64; }
+
+=== in_front_of_the_start | ends 77 | 1
+const A: [f64; 2] = [1.5, 2.5];
+fn g(i: i64) -> f64 { return A[i]; }
+fn main() -> i64 { print(1); return g(0 - 1) as i64; }
+
+=== text_over_the_end | ends 77 | 1
+import std.string;
+const A: [String; 2] = ["ab", "cd"];
+fn g(i: i64) -> i64 { let s: String = A[i]; return s.len; }
+fn main() -> i64 { print(1); return g(2); }
+
+=== a_copy_is_one_on_mlir | prints 2
+const A: [i64; 3] = [1, 2, 3];
+fn main() -> i64 { let b = A; print(b[1]); return 0; }
+
+=== a_store | refused E2009 | A
+const A: [i64; 3] = [1, 2, 3];
+fn main() -> i64 { A[0] = 5; return A[0]; }
+
+=== another_count | refused E2001 | A
+const A: [f64; 4] = [1.0, 2.0, 3.0];
+fn main() -> i64 { return A[1] as i64; }

@@ -1,0 +1,221 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Register homes of the HOME lowering, part 1: a reader of the machine code that the
+// emitter writes. It answers for one instruction: its length, the registers it touches
+// that a home may use, the frame slot it touches, and where control goes. So the list of
+// the registers that an emitter destroys is read from the bytes, never kept by hand.
+// FAIL CLOSED: an instruction outside of the list has length 0, and a function that holds
+// one gets no home. A VEX form, an indirect jump and `lea` of a frame slot are outside.
+// PART RULE: intrinsics only.
+//
+// Home registers, the bits of every mask: 0 rbx, 1 r12, 2 r13, 3 r14, 4 r15 (a call keeps
+// them), 5 rsi, 6 rdi, 7 r8, 8 r9, 9..22 xmm2..xmm15 (a call destroys them). rax, rcx, rdx,
+// r10, r11, xmm0 and xmm1 are work registers of the emitters and never a home: a shift takes
+// its count in rcx, a guarded division writes r10, the store of an f64 writes r10 and r11.
+
+// The answer cell: +0 length, +8 mask, +16 slot displacement (0: none), +24 1 when the slot
+// is written only, 0 when it is read (also), +32 flow, +40 target, +48 prefix 66/F2/F3
+// (0: none), +56 REX byte (0: none).
+pub fn nbhd_cell() -> i64 {
+    __mind_alloc(64)
+}
+pub fn nbhd_next() -> i64 {
+    0
+}
+pub fn nbhd_jcc() -> i64 {
+    1
+}
+pub fn nbhd_jmp() -> i64 {
+    2
+}
+pub fn nbhd_call() -> i64 {
+    3
+}
+// Control does not come back: ret, ud2, the exit with a status.
+pub fn nbhd_stop() -> i64 {
+    4
+}
+pub fn nbhd_sys() -> i64 {
+    5
+}
+// The registers that a call or a system call destroys: codes 5..22.
+pub fn nbhd_lost() -> i64 {
+    8388576
+}
+
+pub fn nbhd_gp(r: i64) -> i64 {
+    if r == 3 {
+        return 1;
+    }
+    if r == 6 {
+        return 32;
+    }
+    if r == 7 {
+        return 64;
+    }
+    if r == 8 {
+        return 128;
+    }
+    if r == 9 {
+        return 256;
+    }
+    if r >= 12 {
+        return 1 << (r - 11);
+    }
+    0
+}
+pub fn nbhd_xmm(x: i64) -> i64 {
+    if x < 2 {
+        return 0;
+    }
+    1 << (x + 7)
+}
+// A byte register: codes 4..7 are ah, ch, dh, bh without a REX byte.
+pub fn nbhd_byte(r: i64, rex: i64) -> i64 {
+    if rex == 0 {
+        if r >= 4 {
+            return nbhd_gp(r - 4);
+        }
+    }
+    nbhd_gp(r)
+}
+pub fn nbhd_i32(a: i64) -> i64 {
+    let v: i64 = __mind_load_i32(a) & 4294967295;
+    if v >= 2147483648 {
+        return v - 4294967296;
+    }
+    v
+}
+pub fn nbhd_i8(a: i64) -> i64 {
+    let v: i64 = __mind_load_i8(a) & 255;
+    if v >= 128 {
+        return v - 256;
+    }
+    v
+}
+
+pub fn nbhd_is_pfx(b: i64) -> i64 {
+    if b == 102 {
+        return 1;
+    }
+    if b == 242 {
+        return 1;
+    }
+    if b == 243 {
+        return 1;
+    }
+    0
+}
+// mov edi,STATUS ; mov eax,231 ; syscall: the process ends here (nb_div_trap_exit).
+pub fn nbhd_exit(code: i64, n: i64, p: i64) -> i64 {
+    if p + 12 > n {
+        return 0;
+    }
+    if (__mind_load_i8(code + p) & 255) != 191 {
+        return 0;
+    }
+    if (__mind_load_i8(code + p + 5) & 255) != 184 {
+        return 0;
+    }
+    if nbhd_i32(code + p + 6) != 231 {
+        return 0;
+    }
+    if (__mind_load_i8(code + p + 10) & 255) != 15 {
+        return 0;
+    }
+    if (__mind_load_i8(code + p + 11) & 255) != 5 {
+        return 0;
+    }
+    1
+}
+
+// ModRM (and SIB, displacement) at code[q]. `reg` and `rm` say what the two fields name:
+// 0 nothing (an opcode extension), 1 a general register, 2 an xmm register, 3 a byte
+// register. `wr` 1 = the instruction only writes its memory operand. Returns the end.
+pub fn nbhd_modrm(code: i64, q: i64, reg: i64, rm: i64, wr: i64, ic: i64) -> i64 {
+    let m: i64 = __mind_load_i8(code + q) & 255;
+    let rex: i64 = __mind_load_i64(ic + 56);
+    let mode: i64 = m >> 6;
+    let r: i64 = ((m >> 3) & 7) + ((rex >> 2) & 1) * 8;
+    let b: i64 = (m & 7) + (rex & 1) * 8;
+    let _r: i64 = nbhd_touch(ic, nbhd_field(reg, r, rex));
+    if mode == 3 {
+        let _m: i64 = nbhd_touch(ic, nbhd_field(rm, b, rex));
+        return q + 1;
+    }
+    if (m & 7) == 4 {
+        let s: i64 = __mind_load_i8(code + q + 1) & 255;
+        let _i: i64 = nbhd_touch(ic, nbhd_gp(((s >> 3) & 7) + ((rex >> 1) & 1) * 8));
+        let _b: i64 = nbhd_touch(ic, nbhd_gp((s & 7) + (rex & 1) * 8));
+        // A SIB byte with rbp as its base would reach the frame: no emitter writes one.
+        if (s & 7) == 5 {
+            return 0;
+        }
+        return nbhd_disp_end(q + 2, mode);
+    }
+    if b != 5 {
+        // rbp + displacement is the only form that names a frame slot.
+        let _a: i64 = nbhd_touch(ic, nbhd_gp(b));
+        if mode == 0 {
+            if (m & 7) == 5 {
+                return 0;
+            }
+        }
+        return nbhd_disp_end(q + 1, mode);
+    }
+    if mode == 0 {
+        return 0;
+    }
+    let d: i64 = if mode == 1 {
+        nbhd_i8(code + q + 1)
+    } else {
+        nbhd_i32(code + q + 1)
+    };
+    if d < 0 {
+        __mind_store_i64(ic + 16, d);
+        __mind_store_i64(ic + 24, wr);
+        if ((0 - d) & 7) != 0 {
+            return 0;
+        }
+    }
+    nbhd_disp_end(q + 1, mode)
+}
+pub fn nbhd_disp_end(q: i64, mode: i64) -> i64 {
+    if mode == 1 {
+        return q + 1;
+    }
+    if mode == 2 {
+        return q + 4;
+    }
+    q
+}
+pub fn nbhd_field(kind: i64, r: i64, rex: i64) -> i64 {
+    if kind == 1 {
+        return nbhd_gp(r);
+    }
+    if kind == 2 {
+        return nbhd_xmm(r);
+    }
+    if kind == 3 {
+        return nbhd_byte(r, rex);
+    }
+    0
+}
+pub fn nbhd_touch(ic: i64, mask: i64) -> i64 {
+    __mind_store_i64(ic + 8, __mind_load_i64(ic + 8) | mask);
+    0
+}
+pub fn nbhd_flow(ic: i64, kind: i64, rel: i64) -> i64 {
+    __mind_store_i64(ic + 32, kind);
+    __mind_store_i64(ic + 40, rel);
+    0
+}
+// An immediate behind a decoded operand; a refused operand stays refused.
+pub fn nbhd_imm(end: i64, k: i64) -> i64 {
+    if end == 0 {
+        return 0;
+    }
+    end + k
+}

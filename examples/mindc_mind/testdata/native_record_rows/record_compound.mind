@@ -1,0 +1,42 @@
+// `r.f op= x` on whole numbers. Each line is what the MLIR route prints.
+struct Tally { n: i64, seen: i64 }
+
+fn next(t: Tally) -> i64 {
+    t.n += 1;
+    return t.n;
+}
+
+fn add(t: Tally, by: i64) {
+    t.n += by;
+    t.seen += 1;
+}
+
+fn main() -> i64 {
+    let t = Tally { n: 40, seen: 0 };
+    add(t, 2);
+    add(t, 0 - 12);
+    print(t.n);
+    print(t.seen);
+    t.n -= 1 - 2;
+    print(t.n);
+    t.n *= 2 + 1;
+    print(t.n);
+    t.n /= 4;
+    print(t.n);
+    t.n %= 5;
+    print(t.n);
+    // The old value is read in front of the right side, which changes it.
+    t.n += next(t) * 10;
+    print(t.n);
+    let mut i: i64 = 0;
+    while i < 10 {
+        if i % 3 == 0 {
+            t.seen += i;
+        } else {
+            t.seen -= 1;
+        }
+        i += 1;
+    }
+    print(t.seen);
+    return 0;
+}

@@ -1,0 +1,349 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Register homes of the HOME lowering, part 12: the steps of the image check
+// (nb_opt_home_image.mind) for one operation, one instruction and one jump, and the driver:
+// from a record run to a plan, and from a final run to its proof.
+// PART RULE: std, intrinsics and other parts only.
+
+import std.string;
+import nb_const_list;
+import nb_opt_home;
+import nb_opt_home_code;
+import nb_opt_home_code2;
+import nb_opt_home_facts;
+import nb_opt_home_share;
+import nb_opt_home_plan;
+import nb_opt_home_walk;
+import nb_opt_home_image;
+
+// 1 = the final code of m bytes at `fin` is the record code with the plan and nothing else.
+pub fn nbhm_verify(hp: i64, fin: i64, m: i64) -> i64 {
+    let n: i64 = __mind_load_i64(hp + 152);
+    let ns: i64 = __mind_load_i64(hp + 16);
+    let c: i64 = nbh_fill(__mind_alloc(96), 12, 0);
+    __mind_store_i64(c, fin);
+    __mind_store_i64(c + 8, m);
+    __mind_store_i64(c + 16, nbh_fill(__mind_alloc(n * 8 + 16), n + 1, 0 - 1));
+    __mind_store_i64(c + 24, nbh_fill(__mind_alloc(nbh_max_loops() * 8), nbh_max_loops(), 0 - 1));
+    __mind_store_i64(c + 32, nbh_fill(__mind_alloc(ns * 8 + 8), ns, 0 - 1));
+    __mind_store_i64(c + 56, nbhd_cell());
+    __mind_store_i64(c + 64, nbhd_cell());
+    __mind_store_i64(c + 72, __mind_alloc(n * 24 + 24));
+    let _u: i64 = nbhm_units(hp, c, 0 - 1);
+    let nl: i64 = __mind_load_i64(hp + 32);
+    let mut p: i64 = 0;
+    let mut q: i64 = 0;
+    let mut i: i64 = 0;
+    while p < n {
+        __mind_store_i64(__mind_load_i64(c + 16) + p * 8, q);
+        let mut j: i64 = nbhm_entry(hp, c, p, q, i, nl);
+        // Entries that are no operation of the record code: loops, parameters, returns.
+        while j > i {
+            q = nbhm_next(hp, c, q, i);
+            i = j;
+            j = nbhm_entry(hp, c, p, q, i, nl);
+        }
+        if j < 0 {
+            q = nbhm_op(hp, c, q, i, 0 - j);
+            i = 0 - j;
+            p = nbhc_word(hp, i - 1, 0);
+        } else {
+            let len: i64 = nbhm_same(hp, c, n, p, q);
+            p = p + len;
+            q = q + len;
+        }
+        if __mind_load_i64(c + 88) == 1 {
+            return 0;
+        }
+    }
+    __mind_store_i64(__mind_load_i64(c + 16) + n * 8, q);
+    if q != m {
+        return 0;
+    }
+    if i != nl {
+        return 0;
+    }
+    if __mind_load_i64(c + 48) != __mind_load_i64(hp + 56) {
+        return 0;
+    }
+    nbhm_jumps(hp, c)
+}
+
+// Operation [i, e) of the log at final position q; returns its end.
+pub fn nbhm_op(hp: i64, c: i64, q: i64, i: i64, e: i64) -> i64 {
+    let end: i64 = nbhm_take(hp, c, q);
+    let m: i64 = nbhm_op_mask(hp, c, i, e);
+    let ic: i64 = __mind_load_i64(c + 56);
+    let mut x: i64 = q;
+    while x < end {
+        let len: i64 = nbhd_at(__mind_load_i64(c), __mind_load_i64(c + 8), x, ic);
+        if len == 0 {
+            return nbhm_bad(c);
+        }
+        let t: i64 = __mind_load_i64(ic + 8);
+        if (t & m) != t {
+            return nbhm_bad(c);
+        }
+        let d: i64 = __mind_load_i64(ic + 16);
+        if d != 0 {
+            if nbhm_slot_ok(hp, c, nbh_id_of(d), i, e) == 0 {
+                return nbhm_bad(c);
+            }
+        }
+        if nbhm_flow_ok(ic, q, end) == 0 {
+            return nbhm_bad(c);
+        }
+        x = x + len;
+    }
+    end
+}
+// Control stays inside of the operation.
+pub fn nbhm_flow_ok(ic: i64, q: i64, end: i64) -> i64 {
+    let f: i64 = __mind_load_i64(ic + 32);
+    if f == nbhd_next() {
+        return 1;
+    }
+    if f > nbhd_jmp() {
+        return 0;
+    }
+    let t: i64 = __mind_load_i64(ic + 40);
+    if t < q {
+        return 0;
+    }
+    if t > end {
+        return 0;
+    }
+    1
+}
+pub fn nbhm_reg(hp: i64, c: i64, id: i64) -> i64 {
+    __mind_load_i64(__mind_load_i64(c + 32) + nbhc_root(hp, id) * 8)
+}
+// The registers of the values of the operation, and those that its record code touches.
+pub fn nbhm_op_mask(hp: i64, c: i64, i: i64, e: i64) -> i64 {
+    let mut m: i64 = 0;
+    let mut x: i64 = i + 1;
+    while x < e - 1 {
+        if nbhc_word(hp, x, 2) <= nbh_k_own() {
+            let r: i64 = nbhm_reg(hp, c, nbhc_word(hp, x, 1));
+            if r >= 0 {
+                m = m | (1 << r);
+            }
+        }
+        x = x + 1;
+    }
+    let ic: i64 = __mind_load_i64(c + 64);
+    let mut p: i64 = nbhc_word(hp, i, 0);
+    let end: i64 = nbhc_word(hp, e - 1, 0);
+    while p < end {
+        let len: i64 = nbhd_at(__mind_load_i64(hp + 144), __mind_load_i64(hp + 152), p, ic);
+        if len == 0 {
+            let _b: i64 = nbhm_bad(c);
+            return 0;
+        }
+        m = m | __mind_load_i64(ic + 8);
+        p = p + len;
+    }
+    m
+}
+// 1 when slot `id` is the present place of a value of the operation.
+pub fn nbhm_slot_ok(hp: i64, c: i64, id: i64, i: i64, e: i64) -> i64 {
+    let mut x: i64 = i + 1;
+    while x < e - 1 {
+        if nbhc_word(hp, x, 2) <= nbh_k_own() {
+            let v: i64 = nbhc_word(hp, x, 1);
+            if nbhc_root(hp, v) == id {
+                if nbhm_reg(hp, c, v) < 0 {
+                    return 1;
+                }
+            }
+        }
+        x = x + 1;
+    }
+    0
+}
+
+// The instruction at record position p and final position q; returns its length.
+pub fn nbhm_same(hp: i64, c: i64, n: i64, p: i64, q: i64) -> i64 {
+    let ic: i64 = __mind_load_i64(c + 56);
+    let rec: i64 = __mind_load_i64(hp + 144);
+    let fin: i64 = __mind_load_i64(c);
+    let len: i64 = nbhd_at(rec, n, p, ic);
+    if len == 0 {
+        let _b: i64 = nbhm_bad(c);
+        return 1;
+    }
+    if q + len > __mind_load_i64(c + 8) {
+        let _b: i64 = nbhm_bad(c);
+        return len;
+    }
+    let f: i64 = __mind_load_i64(ic + 32);
+    let mut k: i64 = len;
+    if f == nbhd_jcc() {
+        k = nbhm_jump(c, rec, fin, p, q, len, __mind_load_i64(ic + 40));
+    }
+    if f == nbhd_jmp() {
+        k = nbhm_jump(c, rec, fin, p, q, len, __mind_load_i64(ic + 40));
+    }
+    if p < __mind_load_i64(hp + 176) {
+        // sub rsp, imm32: the frame of the prologue.
+        if (nbhd_i32(rec + p) & 16777215) == 15499592 {
+            k = 3;
+        }
+    }
+    if nbhm_bytes(rec + p, fin + q, k) == 0 {
+        let _b: i64 = nbhm_bad(c);
+    }
+    len
+}
+// Note a jump; returns the bytes in front of its distance.
+pub fn nbhm_jump(c: i64, rec: i64, fin: i64, p: i64, q: i64, len: i64, t: i64) -> i64 {
+    let far: i64 = if len >= 5 {
+        4
+    } else {
+        1
+    };
+    let rel: i64 = if far == 4 {
+        nbhd_i32(fin + q + len - 4)
+    } else {
+        nbhd_i8(fin + q + len - 1)
+    };
+    let e: i64 = __mind_load_i64(c + 72) + __mind_load_i64(c + 80) * 24;
+    __mind_store_i64(e, t);
+    __mind_store_i64(e + 8, q + len + rel);
+    __mind_store_i64(e + 16, p);
+    __mind_store_i64(c + 80, __mind_load_i64(c + 80) + 1);
+    len - far
+}
+pub fn nbhm_bytes(a: i64, b: i64, k: i64) -> i64 {
+    if k <= 0 {
+        return 1;
+    }
+    if (__mind_load_i8(a) & 255) != (__mind_load_i8(b) & 255) {
+        return 0;
+    }
+    nbhm_bytes(a + 1, b + 1, k - 1)
+}
+// Every final jump goes where its record jump goes.
+pub fn nbhm_jumps(hp: i64, c: i64) -> i64 {
+    let n: i64 = __mind_load_i64(c + 80);
+    let mut i: i64 = 0;
+    while i < n {
+        let e: i64 = __mind_load_i64(c + 72) + i * 24;
+        let t: i64 = __mind_load_i64(e);
+        let p: i64 = __mind_load_i64(e + 16);
+        let k: i64 = if t > p {
+            0 - 1
+        } else {
+            nbhc_loop_at(hp, t, p)
+        };
+        let want: i64 = if k >= 0 {
+            __mind_load_i64(__mind_load_i64(c + 24) + k * 8)
+        } else {
+            __mind_load_i64(__mind_load_i64(c + 16) + t * 8)
+        };
+        if want != __mind_load_i64(e + 8) {
+            return 0;
+        }
+        i = i + 1;
+    }
+    1
+}
+
+// ---- the driver ----
+// The cell of a function with `dense` bytes of text, or 0: no homes.
+pub fn nbh_start(on: i64, n_params: i64, dense: i64) -> i64 {
+    if on == 0 {
+        return 0;
+    }
+    if dense > 32768 {
+        return 0;
+    }
+    nbh_new(n_params, dense * 8 + 512)
+}
+// Hang the cell on the HOME context hc; tbl = the type tags of this run.
+pub fn nbh_attach(hc: i64, hp: i64, tbl: i64) -> i64 {
+    __mind_store_i64(hc + 88, hp);
+    if hp != 0 {
+        if __mind_load_i64(hp) == 1 {
+            __mind_store_i64(hp + 136, tbl)
+        }
+    }
+    0
+}
+// After the record run: 1 = a plan stands and the next run is the final one, 0 = the record
+// code is the code, -1 = the check refuses the plan.
+pub fn nbh_plan(hp: i64, code: String, values: i64) -> i64 {
+    let n: i64 = string_len(code);
+    __mind_store_i64(hp + 16, values);
+    __mind_store_i64(hp + 144, string_addr(code));
+    __mind_store_i64(hp + 152, n);
+    if values > nbh_max_values() {
+        return 0;
+    }
+    if n > nbh_max_code() {
+        return 0;
+    }
+    if __mind_load_i64(hp + 88) >= 0 {
+        return 0;
+    }
+    if __mind_load_i64(hp + 64) == 0 {
+        let _r: i64 = nbh_read(hp);
+    }
+    if __mind_load_i64(hp + 64) != 0 {
+        return 0;
+    }
+    let _g: i64 = nbh_give(hp, nbh_share(hp));
+    if __mind_load_i64(hp + 128) == 0 {
+        return 0;
+    }
+    if nbhc_verify(hp) == 0 {
+        return 0 - 1;
+    }
+    __mind_store_i64(hp + 112, nbh_fill(__mind_alloc(values * 8 + 8), values, 0 - 1));
+    let mut u: i64 = 0;
+    while u < __mind_load_i64(hp + 128) {
+        let e: i64 = nbh_unit(hp, u);
+        if __mind_load_i64(e + 32) == 0 - 1 {
+            let _s: i64 = nbh_set_reg(hp, __mind_load_i64(e), __mind_load_i64(e + 24));
+        }
+        u = u + 1;
+    }
+    __mind_store_i64(hp, 2);
+    1
+}
+// After the final run: 1 = the code is proven.
+pub fn nbh_proof(hp: i64, code: String, values: i64) -> i64 {
+    if values != __mind_load_i64(hp + 16) {
+        return 0;
+    }
+    if __mind_load_i64(hp + 64) != 0 {
+        return 0;
+    }
+    nbhm_verify(hp, string_addr(code), string_len(code))
+}
+
+// The literals of a function are written by each run: the final one starts where the
+// record run did.
+pub fn nbh_mark_rod(rod: i64) -> i64 {
+    if rod == 0 {
+        return 0;
+    }
+    __mind_load_i64(rod)
+}
+pub fn nbh_back_rod(rod: i64, len: i64) -> i64 {
+    ncl_cut(rod, len)
+}
+// The compile is refused by name: `opt.home.plan` when the check of the plan says no,
+// `opt.home.image` when the final code is not the record code with the plan.
+pub fn nbh_report(plan: i64) -> i64 {
+    let m: i64 = __mind_alloc(16);
+    __mind_store_i64(m, 7308620263538847855);
+    if plan < 0 {
+        __mind_store_i64(m + 8, 11469197176878);
+        return __mind_write(2, m, 14, 0 - 1);
+    }
+    __mind_store_i64(m + 8, 2926244457703726);
+    __mind_write(2, m, 15, 0 - 1)
+}

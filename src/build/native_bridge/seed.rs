@@ -199,10 +199,24 @@ pub(super) const NATIVE_PRINT_MARK: &[u8] = b"\x48\xb8nbprint1";
 /// `lane.type.generic` (`admission::lists`).
 pub(super) const NATIVE_LIST_MARK: &[u8] = b"\x48\xb8nblist01";
 
+/// Compatibility marker for records: `nb_rec_type.mind`'s `nb_cap_records_v1` compiles to
+/// `movabs rax, imm64` spelling `nbrecs01`. Without it a record keeps `lane.type.named` and
+/// `lane.source.struct` (`LaneSeed::with_records`).
+pub(super) const NATIVE_RECORDS_MARK: &[u8] = b"\x48\xb8nbrecs01";
+
+/// Compatibility marker for `Option<T>` and `Result<T, E>`: `nb_sum_type.mind`'s `nb_cap_sums_v1`
+/// compiles to `movabs rax, imm64` spelling `nbsums01`. Without it both keep `lane.type.generic`
+/// (`LaneSeed::with_sums`).
+pub(super) const NATIVE_SUMS_MARK: &[u8] = b"\x48\xb8nbsums01";
+
 /// Compatibility marker for the names of a program beside those of std: `nb_own_names.mind`'s
 /// `nb_cap_own_names_v1` compiles to `movabs rax, imm64` spelling `nbowns01`. Without it a program
 /// that defines a function of std keeps `closure.std_symbol_collision` (`own_names`).
 pub(super) const OWN_NAMES_MARK: &[u8] = b"\x48\xb8nbowns01";
+
+/// Compatibility marker for the note of a `native_opt = full` image: `nb_opt_note.mind`'s
+/// `nbo_cap_note_v1` spells `nboptnt1`. Without it the note does not bind the level (`oracle_note`).
+const OPT_NOTE_MARK: &[u8] = b"\x48\xb8nboptnt1";
 
 /// True when the compiler `compiler_elf(bounded)` would run carries
 /// [`SCOPED_BINDINGS_MARK`]: the `MINDC_NATIVE_ELF` override when set (an
@@ -223,8 +237,21 @@ pub(super) fn compiler_lowers_lists(bounded: bool) -> bool {
     compiler_has_mark(bounded, NATIVE_LIST_MARK)
 }
 
+pub(super) fn compiler_lowers_records(bounded: bool) -> bool {
+    compiler_has_mark(bounded, NATIVE_RECORDS_MARK)
+}
+
+pub(super) fn compiler_lowers_sums(bounded: bool) -> bool {
+    compiler_has_mark(bounded, NATIVE_SUMS_MARK)
+}
+
 pub(super) fn compiler_keeps_own_names(bounded: bool) -> bool {
     compiler_has_mark(bounded, OWN_NAMES_MARK)
+}
+
+/// Both seeds are images of one compiler source, so the default one answers for the two.
+pub(super) fn compiler_notes_level() -> bool {
+    compiler_has_mark(false, OPT_NOTE_MARK)
 }
 
 pub(super) fn compiler_supports_extern_fixed(bounded: bool) -> bool {
@@ -242,7 +269,7 @@ fn has_mark(bytes: &[u8], mark: &[u8]) -> bool {
 }
 
 /// Every compatibility mark, in the bit order of [`marks_in`].
-const MARKS: [&[u8]; 7] = [
+const MARKS: [&[u8]; 10] = [
     SCOPED_BINDINGS_MARK,
     NATIVE_LANE_V1_MARK,
     EXTERN_FIXED_MARK,
@@ -250,20 +277,23 @@ const MARKS: [&[u8]; 7] = [
     NATIVE_PRINT_MARK,
     NATIVE_LIST_MARK,
     OWN_NAMES_MARK,
+    NATIVE_RECORDS_MARK,
+    OPT_NOTE_MARK,
+    NATIVE_SUMS_MARK,
 ];
 
 /// What every mark starts with: `movabs rax, imm64` and the `nb` of its name.
 const MARK_PREFIX: &[u8; 4] = b"\x48\xb8nb";
 
 /// Bit `i` is set when `bytes` carries `MARKS[i]`. One pass finds them all: a
-/// build asks for seven marks, and one scan of the 3.4 MB seed per mark cost
+/// build asks for ten marks, and one scan of the 3.4 MB seed per mark cost
 /// 10 ms.
-fn marks_in(bytes: &[u8]) -> u8 {
+fn marks_in(bytes: &[u8]) -> u16 {
     let mut found = 0;
     for w in bytes.windows(MARKS[0].len()) {
         if w[..4] == *MARK_PREFIX {
             for (bit, mark) in MARKS.iter().enumerate() {
-                found |= u8::from(w == *mark) << bit;
+                found |= u16::from(w == *mark) << bit;
             }
         }
     }
@@ -279,12 +309,12 @@ enum Seed {
 
 /// `(marks, [(size, marks) of the default seed, of the bounded seed])`, as
 /// `build.rs` scanned the seeds it verified.
-const BUILT_SEED_MARKS: ([&[u8]; 7], [(usize, u8); 2]) =
+const BUILT_SEED_MARKS: ([&[u8]; 10], [(usize, u16); 2]) =
     include!(concat!(env!("OUT_DIR"), "/native_seed_marks.rs"));
 
 /// The marks of an embedded seed: the ones `build.rs` found, while its mark list
 /// and the seed's size equal this build's; otherwise one scan of the bytes.
-fn embedded_marks(elf: &[u8], bounded: bool) -> u8 {
+fn embedded_marks(elf: &[u8], bounded: bool) -> u16 {
     let (list, seeds) = BUILT_SEED_MARKS;
     match seeds[usize::from(bounded)] {
         (size, marks) if size == elf.len() && list == MARKS => marks,
@@ -294,8 +324,8 @@ fn embedded_marks(elf: &[u8], bounded: bool) -> u8 {
 
 /// Resolve the compiler and its marks once per process. The embedded seed is
 /// not hashed or scanned here: `build.rs` verified it and found its marks.
-fn resolved(bounded: bool) -> &'static (Seed, u8) {
-    static RESOLVED: [std::sync::OnceLock<(Seed, u8)>; 2] =
+fn resolved(bounded: bool) -> &'static (Seed, u16) {
+    static RESOLVED: [std::sync::OnceLock<(Seed, u16)>; 2] =
         [std::sync::OnceLock::new(), std::sync::OnceLock::new()];
     RESOLVED[usize::from(bounded)].get_or_init(|| {
         if let Some(p) = std::env::var_os("MINDC_NATIVE_ELF") {

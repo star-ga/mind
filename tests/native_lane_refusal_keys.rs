@@ -104,10 +104,9 @@ const ROWS: &[Row] = &[
     row("lane.source.array_element", "[x, 2]", "[1, 2]"),
     row("lane.source.array_literal", "f([1, 2])", "f(1)"),
     row("lane.source.array_value", "return a;", "return a[0];"),
-    row("lane.source.assert", "assert(x == 1); ", ""),
     row("lane.source.binding_type", "let y = h();", "h();"),
     row("lane.source.block", "let b = { let q = 0; 1 + 1 }; ", ""),
-    row("lane.source.cast", "1.5 as i32", "1"),
+    row("lane.source.cast", "5 as u8", "5"),
     row(
         "lane.source.closure",
         "let f = |; x: i64| -> i64 { return x + 1; }; ",
@@ -117,11 +116,6 @@ const ROWS: &[Row] = &[
     row("lane.source.const_type", "const U = h();", "const U = 1;"),
     row("lane.source.enum", "enum E { A, B } ", ""),
     row("lane.source.extern_const", "extern const X: i64; ", ""),
-    row(
-        "lane.source.float_neg_lowering",
-        "let y = -x;",
-        "let y = x;",
-    ),
     row("lane.source.for_each", "for x in a { s = s + x; } ", ""),
     row("lane.source.function_contract", "fn id<T>(", "fn id("),
     row("lane.source.index", "x[0]", "x"),

@@ -1,0 +1,29 @@
+// WRONG ON PURPOSE: the table is filled before the loops, so no row of column 0 is there at the stop.
+// The storage is a file that stays after the stop, so the stores before the stop can be read.
+extern "C" {
+    fn open(path: i64, flags: i32, mode: i32) -> i32;
+    fn ftruncate(fd: i32, size: i64) -> i32;
+    fn mmap(at: i64, len: i64, prot: i32, flags: i32, fd: i32, off: i64) -> i64;
+}
+import std.string;
+fn shared(len: i64) -> i64 {
+    let name: String = string_push_byte(string_slice_from("storage.bin", 0), 0);
+    let fd = open(string_addr(name), 578, 420);
+    if ftruncate(fd, len) != 0 { return 0; }
+    return mmap(0, len, 3, 1, fd, 0);
+}
+fn check(i: i64, n: i64, size: i64) { if i < 0 || i + n > size { assert(false); } }
+fn run(at: i64, w: i64, h: i64, zero: i64) {
+    let t = __mind_alloc(h * 8);
+    for y in 0..h { __mind_store_i64(t + y * 8, (y * 1000 + 7) / (y - zero) % 251 + (y * 77) / (y + 5) % 3); }
+    for x in 0..w {
+        for y in 0..h { check(y * w + x, 1, w * h); __mind_store_i8(at + y * w + x, 100 + __mind_load_i64(t + y * 8) % 100); }
+    }
+}
+fn main() -> i64 {
+    let at = shared(16 * 24);
+    print("start\n");
+    run(at, 16, 24, 11);
+    print("not reached\n");
+    return 0;
+}

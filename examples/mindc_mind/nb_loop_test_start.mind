@@ -1,0 +1,206 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The second reading of the row test, part 4: an index that starts at 0. nb_loop_test_check.mind
+// has the points.
+// PART RULE: intrinsics and other parts only.
+
+import nb_loop_test_sides;
+import nb_loop_test_value;
+import nb_opt_licm_scan;
+import nb_table;
+
+// ---- 7. the least value of an index ----
+// 1 iff e is the f64 with these bits.
+pub fn nbrv_float(buf: i64, e: i64, bits: i64) -> i64 {
+    if nblc_f(e, 0) != 4 {
+        return 0;
+    }
+    if nblc_f(e, 6) != 1 {
+        return 0;
+    }
+    let lo: i64 = nblc_f(nblc_f(e, 3), 1);
+    if nblc_f(nblc_f(e, 3), 2) - lo != 18 {
+        return 0;
+    }
+    if nbrv_is(buf, __mind_load_i64(nblc_f(e, 4)), bits) == 0 {
+        return 0;
+    }
+    nbrv_word(buf, lo, lo + 7, 26850548165467999, 7) * nbrv_word(buf, lo + 7, lo + 14, 31371675722606946, 7) * nbrv_word(buf, lo + 14, lo + 18, 875980383, 4)
+}
+// 1 iff p is `v op f64(bits)`.
+pub fn nbrv_limits(buf: i64, p: i64, v: i64, op: i64, bits: i64) -> i64 {
+    if nblc_f(p, 0) != 3 {
+        return 0;
+    }
+    if nblc_f(p, 6) != op {
+        return 0;
+    }
+    nbrv_alike(buf, nblc_f(p, 3), v) * nbrv_float(buf, nblc_f(p, 4), bits)
+}
+// The same name, or the same number of the source.
+pub fn nbrv_alike(buf: i64, a: i64, b: i64) -> i64 {
+    if a == b {
+        return 1;
+    }
+    nbrv_named(buf, a, b)
+}
+// The write of the name under node, or 0.
+pub fn nbrv_write(buf: i64, node: i64, leaf: i64) -> i64 {
+    if node == 0 {
+        return 0;
+    }
+    if nblc_f(node, 0) == 21 {
+        return node * nbrv_named(buf, nblc_f(node, 3), leaf);
+    }
+    if nblc_f(node, 0) == 16 {
+        return nbrv_write(buf, nblc_f(node, 4), leaf) | nbrv_write(buf, nblc_f(node, 5), leaf);
+    }
+    if nblc_f(node, 0) != 10 {
+        return 0;
+    }
+    let mut w: i64 = 0;
+    let mut i: i64 = 0;
+    while i < nblc_f(node, 6) {
+        w = w | nbrv_write(buf, nbrv_stmt(node, i), leaf);
+        i = i + 1;
+    }
+    w
+}
+// 1 iff the loop writes pos only by `pos = pos + step` and leaves step alone.
+pub fn nbrv_grows(ex: i64, pos: i64, step: i64) -> i64 {
+    let buf: i64 = nbrv_x(ex, 0);
+    if nblc_f(pos, 0) != 2 {
+        return 0;
+    }
+    let lo: i64 = nblc_f(pos, 1);
+    let hi: i64 = nblc_f(pos, 2);
+    if nblc_scan(buf, nbrv_x(ex, 3), 1, lo, hi) != 1 {
+        return 0;
+    }
+    if nblc_scan(buf, nbrv_x(ex, 3), 2, lo, hi) + nblc_scan(buf, nbrv_x(ex, 2), 3, lo, hi) != 0 {
+        return 0;
+    }
+    let w: i64 = nbrv_write(buf, nbrv_x(ex, 4), pos);
+    if w == 0 {
+        return 0;
+    }
+    let v: i64 = nblc_f(w, 5);
+    if nblc_f(v, 0) != 3 {
+        return 0;
+    }
+    if nblc_f(v, 6) != 1 {
+        return 0;
+    }
+    let mut by: i64 = 0;
+    if nbrv_named(buf, nblc_f(v, 4), pos) == 1 {
+        by = nblc_f(v, 3);
+    }
+    if nbrv_named(buf, nblc_f(v, 3), pos) == 1 {
+        by = nblc_f(v, 4);
+    }
+    if by == 0 {
+        return 0;
+    }
+    if nbrv_alike(buf, nbrv_strip(by), step) == 0 {
+        return 0;
+    }
+    if nblc_f(step, 0) == 24 {
+        return 1;
+    }
+    if nblc_f(step, 0) != 2 {
+        return 0;
+    }
+    nbrv_free(ex, step)
+}
+// Row number `at` of the least values from `let K = ((five tests) - 1) * (n - 1)`; 0 for any other form.
+pub fn nbrv_least_of(ex: i64, s: i64) -> i64 {
+    let buf: i64 = nbrv_x(ex, 0);
+    if nblc_f(s, 0) != 6 {
+        return 0;
+    }
+    if nblc_f(s, 4) != 0 {
+        return 0;
+    }
+    if nblc_byte(buf, nblc_f(nblc_f(s, 3), 1)) != 2 {
+        return 0;
+    }
+    let m: i64 = nblc_f(s, 5);
+    if nblc_f(m, 0) != 3 {
+        return 0;
+    }
+    if nblc_f(m, 6) != 3 {
+        return 0;
+    }
+    let d: i64 = nblc_f(m, 3);
+    if nblc_f(nblc_f(m, 4), 0) != 1 {
+        return 0;
+    }
+    if nblc_f(d, 0) != 3 {
+        return 0;
+    }
+    if nblc_f(d, 6) != 2 {
+        return 0;
+    }
+    if nbrv_is(buf, nblc_f(d, 4), 1) == 0 {
+        return 0;
+    }
+    let keep: i64 = nbrv_x(ex, 8);
+    let tests: i64 = nbtb_new(2, 8, 0);
+    __mind_store_i64(ex + 64, tests);
+    let _s: i64 = nbrv_split(ex, nblc_f(d, 3));
+    __mind_store_i64(ex + 64, keep);
+    if nbtb_count(tests) != 5 {
+        return 0;
+    }
+    let pos: i64 = nblc_f(nbrv_part(tests, 0), 3);
+    let step: i64 = nblc_f(nbrv_part(tests, 2), 3);
+    if nbrv_limits(buf, nbrv_part(tests, 0), pos, 9, 0) * nbrv_limits(buf, nbrv_part(tests, 1), pos, 8, 4841369599423283200) == 0 {
+        return 0;
+    }
+    if nbrv_limits(buf, nbrv_part(tests, 2), step, 9, 0) * nbrv_limits(buf, nbrv_part(tests, 3), step, 8, 4701758010974797824) == 0 {
+        return 0;
+    }
+    if nbrv_grows(ex, pos, step) * nbrv_rounds(ex, nbrv_part(tests, 4)) == 0 {
+        return 0;
+    }
+    let r: i64 = nbtb_add(nbrv_x(ex, 9));
+    __mind_store_i64(r, nblc_f(s, 3));
+    __mind_store_i64(r + 8, pos);
+    __mind_store_i64(r + 16, nbrv_number(buf, nblc_f(m, 4)));
+    1
+}
+pub fn nbrv_part(tab: i64, i: i64) -> i64 {
+    __mind_load_i64(nbtb_row(tab, i))
+}
+// 1 iff p is `end - first <= 2^31`. The names have their bounds in the test behind it.
+pub fn nbrv_rounds(ex: i64, p: i64) -> i64 {
+    if nblc_f(p, 0) != 3 {
+        return 0;
+    }
+    if nblc_f(p, 6) != 8 {
+        return 0;
+    }
+    if nbrv_is(nbrv_x(ex, 0), nblc_f(p, 4), 2147483648) == 0 {
+        return 0;
+    }
+    let v: i64 = nbrv_front(ex, nblc_f(p, 3));
+    let w: i64 = nbrv_op(2, nbrv_end(ex), nbrv_first(ex));
+    if v == 0 {
+        return 0;
+    }
+    if w == 0 {
+        return 0;
+    }
+    nbrv_same(v, w)
+}
+pub fn nbrv_leasts(ex: i64, b: i64, i: i64, n: i64) -> i64 {
+    if i >= n {
+        return 1;
+    }
+    if nbrv_least_of(ex, nbrv_stmt(b, i)) == 0 {
+        return 0;
+    }
+    nbrv_leasts(ex, b, i + 1, n)
+}

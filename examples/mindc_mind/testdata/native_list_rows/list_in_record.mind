@@ -1,0 +1,50 @@
+// A record that holds a list of records, a list of numbers and a record.
+struct Spot {
+    x: i64,
+    y: f64,
+}
+struct Area {
+    k: i64,
+    spots: array<Spot>,
+    marks: array<i64>,
+    home: Spot,
+}
+fn total(a: Area) -> i64 {
+    let mut s: f64 = 0.0;
+    for p in a.spots {
+        s = s * 2.0 + p.y;
+    }
+    return (s * 2.0) as i64 + a.k;
+}
+fn gap(a: Area, i: i64) -> f64 {
+    return a.spots[i].y - a.home.y;
+}
+fn main() -> i64 {
+    let mut v: array<Spot> = [];
+    let mut a: Area = Area { marks: [4, 5], spots: v, home: Spot { x: 9, y: 0.25 }, k: 3 };
+    for i in 0..3 {
+        a.spots.push(Spot { x: i, y: i as f64 + 0.5 })
+    }
+    print(v.len());
+    print(total(a));
+    print((gap(a, 2) * 4.0) as i64);
+    a.spots[1].x = 41;
+    print(v[1].x);
+    a.marks.push(6);
+    a.marks[0] = 40;
+    print(a.marks[0] + a.marks.len());
+    a.spots[0] = a.home;
+    let mut h: Spot = a.home;
+    h.x = 90;
+    print(v[0].x);
+    a.spots = [];
+    print(a.spots.len());
+    print(v.len());
+    a.spots = v;
+    v.push(Spot { x: 77, y: 1.0 });
+    print(a.spots[3].x);
+    let mut areas: array<Area> = [a];
+    print(areas[0].spots[1].x);
+    areas[0].spots[1].x = 43;
+    return v[1].x;
+}

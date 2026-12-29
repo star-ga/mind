@@ -185,15 +185,16 @@ fn an_import_with_no_semicolon_refuses_with_the_build_advice() {
     );
 }
 
-/// native_scope.rs, a shipped std module outside the seed.
+/// std_parts.rs, a std module that declares a name of another one.
 #[test]
-fn a_std_module_outside_the_seed_refuses_with_the_build_advice() {
+fn a_std_name_of_two_modules_refuses_with_the_build_advice() {
     assert_site(
-        "import std.hkdf;\n\nfn main() -> i64 {\n    return 7;\n}\n",
-        "(scope.std_module_not_in_native_seed)",
-        "called from a native build. Use `--backend mlir`, which links every bundled module \
-         (scope.std_module_not_in_native_seed)\n",
-        "called from a native build (scope.std_module_not_in_native_seed)\n",
+        "import std.posix;\n\nfn main() -> i64 {\n    return 7;\n}\n",
+        "(scope.std_name_declared_twice)",
+        "Leave the import of `std.posix` out, or rerun with `--backend mlir`. No artifact \
+         written. (scope.std_name_declared_twice)\n",
+        "Leave the import of `std.posix` out. No artifact written. \
+         (scope.std_name_declared_twice)\n",
         None,
     );
 }

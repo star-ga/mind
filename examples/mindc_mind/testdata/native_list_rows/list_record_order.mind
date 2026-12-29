@@ -1,0 +1,35 @@
+// The order of a store into an element: the list, the index and the record first, then the value.
+struct Spot {
+    x: i64,
+    y: i64,
+}
+fn say(n: i64) -> i64 {
+    print(n);
+    return n;
+}
+fn renew(v: array<Spot>) -> i64 {
+    v[0] = Spot { x: 500, y: 501 };
+    return 7;
+}
+fn more(v: array<Spot>) -> i64 {
+    for i in 0..20 {
+        v.push(Spot { x: i, y: i })
+    }
+    return 8;
+}
+fn main() -> i64 {
+    let mut v: array<Spot> = [Spot { x: 1, y: 2 }, Spot { x: 3, y: 4 }];
+    let mut old = v[0];
+    v[say(1)].x = say(20);
+    print(v[1].x);
+    // The value puts a new record into the cell: the store reaches the old one.
+    v[0].x = renew(v);
+    print(v[0].x);
+    print(old.x);
+    // The value makes the list grow: the store reaches the record all the same.
+    v[1].y = more(v);
+    print(v[1].y);
+    print(v.len());
+    v[say(0)] = Spot { x: say(5), y: say(6) };
+    return v[0].y;
+}

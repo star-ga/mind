@@ -12,6 +12,7 @@
 // names of the source only: a hidden name gets no other name.
 // PART RULE: intrinsics and other parts only.
 
+import nb_ast;
 import nb_emit_core;
 import nb_strtab_index;
 import nb_parse_for_step;
@@ -184,4 +185,21 @@ pub fn lvenv_snapshot_sorted(benv: i64, nlv: i64, buf: i64, strbuf: i64, out: i6
     let n: i64 = for_snap_names(out, lvenv_snapshot_unique(benv, nlv, buf, out, 0, 0), buf, strbuf);
     let _s: i64 = lvenv_sort_by_name(out, n, buf, 1);
     n
+}
+
+// ===== The statement of an exit =====
+
+// 1 iff a statement ends control flow on its path (return / break / continue).
+pub fn hm_is_exit(node: i64) -> i64 {
+    let k: i64 = ast_kind(node);
+    if k == ast_return() {
+        return 1;
+    }
+    if k == ast_break() {
+        return 1;
+    }
+    if k == ast_continue() {
+        return 1;
+    }
+    0
 }

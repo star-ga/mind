@@ -1,0 +1,13 @@
+// RULE D MUST NOT FIRE AS ONE RANGE: each record has 4 bytes and the loop writes 3 of them. The fourth byte must stay.
+fn sum(at: i64, n: i64) -> i64 {
+    let mut s = 1469598103934665603;
+    for i in 0..n { s = (s ^ (__mind_load_i8(at + i) & 255)) * 1099511628211; }
+    return s;
+}
+fn clear(at: i64, n: i64) { for i in 0..n { __mind_store_i8(at + i * 4, 1); __mind_store_i8(at + i * 4 + 1, 2); __mind_store_i8(at + i * 4 + 2, 3); } }
+fn main() -> i64 {
+    let at = __mind_alloc(400); for i in 0..400 { __mind_store_i8(at + i, i); }
+    clear(at, 100);
+    print(sum(at, 400), "\n");
+    return 0;
+}

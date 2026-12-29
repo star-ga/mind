@@ -19,11 +19,15 @@ results, scalar literals and constants, typed direct calls, scalar arithmetic,
 bit operations on i64, comparisons, structured if/while/range-for, return and
 scoped loop exits. Conditions use the existing i64 truth-value representation.
 Unary and binary operations check operand types. Only f64 floating-point
-operations are admitted. Runtime unary f64 negation currently refuses because
-its legacy lowering emits integer zero minus the floating operand; explicit
-`0.0 - x` and negated float literals have a uniformly typed representation.
-Source annotations are essential because legacy IR
+operations are admitted. A minus before an f64 changes its sign bit, also of a
+zero. Source annotations are essential because legacy IR
 can erase signedness and widths.
+
+A use of a constant `const A: f64 = <value>;` is the expression of its declaration, so
+each operation gives the bits that it gives in a function. The value has float literals, a
+minus, parentheses, `+ - * / %` and names of f64 constants that are declared before it and
+have no name in their own value. The compiler refuses a use of an f64 constant with
+another value.
 
 A `let` may have the name of a parameter or of another `let` and another type. The
 name has the type of the new `let` to the end of its block.
@@ -52,7 +56,25 @@ element that does not fold, including a division by zero or an overflow
 mismatched annotation (`lane.type.array`). In IR only an `ArrayLoad` may read a
 `ConstArray` result; the array value never enters the scalar type env.
 
-Unsigned integers, narrow integer expressions and casts, f32 and
+An `assert` with a condition of this profile is admitted, with a message and without one. A false
+one writes the line of the C runtime to stderr and ends with the status 77 on both backends. Its
+place is the one in its own file: when the text of the program gets longer on the way to the
+compiler, or has more than one file, the bridge writes the places as the last line of the text
+(`src/build/native_bridge/texts.rs`, `examples/mindc_mind/nb_assert.mind`). `x as u64` of an integer
+is admitted as an operand of a comparison of two such values, which has no sign, and of a further
+cast. A name, an operator, an argument and a result do not take it.
+
+A cast of an f64 to an integer of 8, 16 or 32 bits is admitted: it gives the nearest number of the
+type, and NaN gives 0. A binding keeps the type of such a number. A parameter of type `i32` has the
+low 32 bits of its argument, an i64 or an i32. A cast, a binding and another `i32` parameter take a
+narrow number; an operator, a result, a field, an index and a `print` do not.
+
+`let (a, b) = (x, y);` is admitted for a tuple with as many values as names. It is one `let` for
+each name, and all values are there, from left to right, before the first name binds. Every other
+tuple refuses (`lane.source.tuple`). A constant list of i64, f64 or texts is admitted where an
+element of it is read (`A[i]`); a store, a copy and an argument of the list refuse.
+
+Other unsigned integers, narrow integer expressions and other narrow casts, f32 and
 float-to-float casts, pointers, other aggregates, tensors, methods,
 implicit standard-library objects, closures and unrecognized syntax refuse.
 A typable `extern "C"` block is admitted when the selected compiler carries
@@ -74,6 +96,20 @@ read walks its receiver first, a field write still refuses
 the compiler that carries the `nblane02` mark. A compiler that does not carry
 `nblane02` is refused by the host before this predicate runs. The host does
 not apply the historical frozen profile to that compiler.
+
+A record is admitted for a compiler that carries the mark `nbrecs01`: as a parameter, a result
+(not of `main`), a `let`, a field and a list element, with `R { .. }`, `r.f` and `r.f = v`. Its
+value is the address of its fields, so its type is the i64 word here, and a field has its declared
+type. A name that two records give to fields of two types fits each place, and the compiler
+judges it. A field of a narrow integer, of f32 or of a fixed array keeps its refusal. A compiler
+without the mark keeps `lane.type.named` and `lane.source.struct` for each use.
+
+`Option<T>` and `Result<T, E>` are admitted for a compiler that carries the mark `nbsums01`, with a
+payload of i64, bool, f64, `String`, a record or a growing list: as a parameter, a result (not of
+`main`), a `let` and a field, with `Ok(x)`, `Err(e)`, `Some(x)` and `None` where the type is wanted, and
+with `r.unwrap_or(d)`. The value is the address of a block of two words, the tag and the payload, as in
+the MLIR build. A program that declares one of these names itself, and a compiler without the mark,
+keep `lane.type.generic`.
 
 A type declaration has no code. A `struct` and an `enum` that is not `pub` are
 admitted as declarations when each field or payload type is a type of this

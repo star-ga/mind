@@ -1,0 +1,36 @@
+// A record that is a field: read, written and handed on. Each line is what the MLIR route prints.
+struct Tally { n: i64, seen: i64 }
+struct Desk { id: i64, t: Tally }
+struct Room { d: Desk, k: i64 }
+
+fn deep(d: Desk, by: i64) -> i64 {
+    d.t.n *= by;
+    d.id -= 1;
+    return d.t.n;
+}
+
+fn main() -> i64 {
+    let t = Tally { n: 43, seen: 14 };
+    let d = Desk { id: 7, t: t };
+    print(deep(d, 3));
+    print(t.n);
+    print(d.id);
+    // The literal has the record itself, so a write through one name is seen through the other.
+    t.n = 9;
+    print(d.t.n);
+    let r = Room { k: 2, d: d };
+    r.d.t.seen = 50;
+    r.d.t.seen += r.k;
+    print(t.seen);
+    let u = r.d.t;
+    u.n = 11;
+    print(t.n);
+    // A field gets another record: the old one keeps its values.
+    r.d.t = Tally { n: 1, seen: 2 };
+    print(d.t.n + d.t.seen);
+    print(t.n);
+    let e = Desk { t: Tally { seen: 4, n: 5 }, id: 6 };
+    e.t.n += e.t.seen * 10;
+    print(e.t.n);
+    return 0;
+}

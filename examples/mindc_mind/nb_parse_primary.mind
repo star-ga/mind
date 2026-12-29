@@ -23,6 +23,7 @@ import nb_parse_expr;
 import nb_parse_block;
 import nb_parse_match;
 import nb_parse_arm;
+import nb_const_use;
 import tc_tok_steps;
 
 pub fn parse_primary_ns(toks: Vec, pos: i64, buf: i64, no_struct: i64) -> ParseResult {
@@ -244,30 +245,21 @@ pub fn parse_primary_ns(toks: Vec, pos: i64, buf: i64, no_struct: i64) -> ParseR
         }
         // Top-level `const NAME: TYPE = <int>;` used as a VALUE: inline the
         // value as a synthetic int-lit (mk_syn_intlit, the child1==1 form) —
-        // zero new emit code, the direct twin of the enum-path arm above. A name
-        // that is a local name here (for_var_visible) is NOT inlined
+        // zero new emit code. A name that is a local name here (for_var_visible) is NOT inlined
         // so the emitter's let-env/param lookup wins (mindc-Rust checks env
-        // before the module const table); a non-int / duplicate / absent decl
-        // gives -1 and the ident stays a normal leaf. main.mind has no
-        // top-level const, so its self-compile is byte-identical.
+        // before the module const table); a non-int / duplicate / absent decl gives -1.
         let cd: i64 = const_named(toks, buf, lo, hi);
         if cd >= 0 {
             if for_var_visible(toks, buf, pos - 1, 0, lo, hi) == 0 {
                 return pr_new(pos + 1, const_use(toks, buf, cd, lo, hi));
             }
         }
-        // The same local-wins rule applies to one exact String literal const.
-        // Keep its original quoted source span so the common decoder handles
-        // validation, decoded length and bytes. This grants no MIC trace claim:
-        // native rodata handles remain borrowed, with the existing cap=0 ABI.
-        let cs: i64 = const_string_token(toks, buf, lo, hi);
-        if cs >= 0 {
-            if for_var_visible(toks, buf, pos - 1, 0, lo, hi) == 0 {
-                return pr_new(pos + 1, ast_new_leaf(ast_str_lit(), tok_lo(toks, cs), tok_hi(toks, cs)));
-            }
+        // A constant of a text, a list or an f64 (nb_const_use.mind); the same local-wins rule.
+        let kept: i64 = ncu_use(toks, buf, pos, lo, hi);
+        if kept != 0 {
+            return pr_new(pos + 1, kept);
         }
-        let n: i64 = ast_new_leaf(ast_ident(), lo, hi);
-        return pr_new(pos + 1, n);
+        return pr_new(pos + 1, ast_new_leaf(ast_ident(), lo, hi));
     }
 
     if k == tk_lbracket() {
@@ -275,8 +267,7 @@ pub fn parse_primary_ns(toks: Vec, pos: i64, buf: i64, no_struct: i64) -> ParseR
         // lit ALLOWED inside — brackets reset the no_struct context, like
         // parens). An EMPTY `[]` and a missing `]` fail closed (poison node):
         // a zero-length array has no readable element and a truncated literal
-        // must never silently parse. A trailing comma also fail-closes (the
-        // recursive element parse hits `]` in expression position -> poison).
+        // must never silently parse.
         return parse_array_lit(toks, pos, buf);
     }
 
@@ -291,8 +282,7 @@ pub fn parse_primary_ns(toks: Vec, pos: i64, buf: i64, no_struct: i64) -> ParseR
 }
 
 // Parse `[e0, e1, ...]` into an ast_array_lit. `pos` is the `[`. Elements are
-// collected via parse_args_rest (the SAME comma-separated collector call args
-// use — its sentinel block carries the vec addr + len). Empty `[]` and a
+// collected via parse_elems (its block carries the vec addr + len). Empty `[]` and a
 // missing closing `]` produce the ast_unsupported POISON marker (fail-closed;
 // every emitter refuses it, whole unit emits 0 bytes).
 pub fn parse_array_lit(toks: Vec, pos: i64, buf: i64) -> ParseResult {
@@ -302,7 +292,7 @@ pub fn parse_array_lit(toks: Vec, pos: i64, buf: i64) -> ParseResult {
         let pnode: i64 = ast_new_leaf(ast_unsupported(), lo, tok_hi(toks, pos + 1));
         return pr_new(pos + 2, pnode);
     }
-    let elems_res: ParseResult = parse_args_rest(toks, pos + 1, buf, vec_new());
+    let elems_res: ParseResult = parse_elems(toks, pos + 1, buf, vec_new());
     let after_elems: i64 = pr_pos(elems_res);
     let elems_node: i64 = pr_node(elems_res);
     if tok_kind(toks, after_elems) != tk_rbracket() {

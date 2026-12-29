@@ -1,0 +1,359 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Register homes of the HOME lowering, part 5: the operations that are more than moves and
+// arithmetic (f64 to integer, loads and stores, arguments and results), and the places
+// where registers are filled and written back: behind the parameters, before a return,
+// before a loop and behind it. The rules of nb_opt_home_ops.mind hold here too.
+// PART RULE: std, intrinsics and other parts only.
+
+import std.string;
+import nb_emit_core;
+import nb_f64_bits;
+import nb_opt_regs;
+import nb_type_tag;
+import nb_opt_home;
+import nb_opt_home_ops;
+
+// ---- f64 to i64 ----
+// Opens the operation that the caller writes in the slot form (nb_sat_cast_i64): value `x`
+// in, four slots of its own from `own` on, the result behind them.
+pub fn nbh_to_int_open(plan: i64, code: String, x: i64, own: i64) -> String {
+    let hp: i64 = nbh_of(plan);
+    if hp != 0 {
+        let _b: i64 = nbh_begin(hp, code) + nbh_markf(hp, x, nbh_k_use()) + nbh_mark(hp, own, nbh_k_own());
+        let _c: i64 = nbh_mark(hp, own + 1, nbh_k_own()) + nbh_mark(hp, own + 2, nbh_k_own()) + nbh_mark(hp, own + 3, nbh_k_own());
+        let _d: i64 = nbh_mark(hp, own + 4, nbh_k_def());
+    }
+    code
+}
+// The planned form, the same value for every f64: cut toward zero, NaN gives 0, a value past
+// an end of i64 gives that end. cvttsd2si answers MIN for all of the last three and for
+// -2^63; `cmp rax,1` overflows for MIN alone, so every other value takes one jump:
+//   cvttsd2si rax,x ; cmp rax,1 ; jno end ; movsd xmm0,x ; xorps xmm1,xmm1 ;
+//   ucomisd xmm0,xmm1 ; jp nan ; jb end ; dec rax ; jmp end ; nan: xor eax,eax ; end:
+pub fn nbh_to_int(plan: i64, code0: String, x: i64, own: i64) -> String {
+    let hp: i64 = nbh_of(plan);
+    let code: String = nbh_to_int_open(plan, code0, x, own);
+    let r: i64 = nbh_reg(hp, x);
+    let c1: String = if r >= 9 {
+        nbh_rr(code, 242, 1, 3884, 0, nbr_hw(r))
+    } else {
+        nbh_rs(code, 242, 1, 3884, 0, nbh_root(hp, x))
+    };
+    let slow: i64 = 18 + nbh_x0_len(r);
+    let c2: String = nb_push(nb_push(nb_le(c1, 33063752, 4), 113), slow);
+    let c3: String = nbh_rr(nbh_get_x0(hp, c2, x), 0, 0, 3927, 1, 1);
+    let c4: String = nb_le(nbh_rr(c3, 102, 0, 3886, 0, 1), 124913530, 4);
+    let c5: String = nb_le(nb_le(c4, 13172552, 3), 3224437483, 4);
+    nbh_end(plan, nbh_put_rax(hp, c5, own + 4))
+}
+// The bytes of nbh_get_x0 for a value in register r.
+pub fn nbh_x0_len(r: i64) -> i64 {
+    if r < 0 {
+        return 8;
+    }
+    if r < 9 {
+        return 5;
+    }
+    3 + nbr_hw(r) / 8
+}
+pub fn nbh_put_rax(hp: i64, code: String, d: i64) -> String {
+    let r: i64 = nbh_reg(hp, d);
+    if r < 0 {
+        return nb_store_rax(code, nb_slot_disp(nbh_root(hp, d)));
+    }
+    nbr_rax_reg(code, r, 137)
+}
+
+// d = the integer a as f64; `unsigned` 1 = a u64, whose form reads the slot.
+pub fn nbh_cast_int(plan: i64, code: String, a: i64, unsigned: i64, d: i64) -> String {
+    if unsigned == 0 {
+        return nbh_from_int(plan, code, a, d);
+    }
+    nbh_res_f(plan, nbn_from_int(code, nb_slot_disp(a), 1), d)
+}
+
+// ---- loads and stores of memory (the intrinsics of nb_emit_intrinsic_ctx) ----
+// The kinds with a planned form: 3, 5, 14, 16 load 8, 1, 2, 4 bytes (zeros above), 2, 4, 13,
+// 15 store them, 52 and 53 see an f64 as its bits and back.
+pub fn nbh_is_load(kind: i64) -> i64 {
+    if kind == 3 {
+        return 1;
+    }
+    if kind == 5 {
+        return 1;
+    }
+    if kind == 14 {
+        return 1;
+    }
+    if kind == 16 {
+        return 1;
+    }
+    0
+}
+pub fn nbh_is_store(kind: i64) -> i64 {
+    if kind == 2 {
+        return 1;
+    }
+    if kind == 4 {
+        return 1;
+    }
+    if kind == 13 {
+        return 1;
+    }
+    if kind == 15 {
+        return 1;
+    }
+    0
+}
+pub fn nbh_is_bits(kind: i64) -> i64 {
+    if kind == 52 {
+        return 1;
+    }
+    if kind == 53 {
+        return 1;
+    }
+    0
+}
+// Opens the operation of a memory intrinsic. 1 = the caller writes nbh_mem in place of the
+// slot form. Another kind opens nothing: its operands stay in their slots.
+pub fn nbh_mem_open(plan: i64, code: String, kind: i64, ids: i64, dst: i64) -> i64 {
+    let hp: i64 = nbh_of(plan);
+    if hp == 0 {
+        return 0;
+    }
+    if nbh_is_load(kind) + nbh_is_store(kind) + nbh_is_bits(kind) == 0 {
+        return 0;
+    }
+    let _b: i64 = nbh_begin(hp, code) + nbh_mark(hp, __mind_load_i64(ids), nbh_k_use());
+    if nbh_is_bits(kind) == 0 {
+        let _i: i64 = nbh_want(hp, __mind_load_i64(ids), nbh_k_int());
+    }
+    if nbh_is_store(kind) == 1 {
+        let _v: i64 = nbh_mark(hp, __mind_load_i64(ids + 8), nbh_k_use());
+    } else {
+        let _d: i64 = nbh_mark(hp, dst, nbh_k_def());
+    }
+    nbh_final(plan)
+}
+// Close the operation when one is open.
+pub fn nbh_mem_end(plan: i64, code: String) -> String {
+    let hp: i64 = nbh_of(plan);
+    if hp == 0 {
+        return code;
+    }
+    if __mind_load_i64(hp + 200) < 0 {
+        return code;
+    }
+    nbh_end(plan, code)
+}
+pub fn nbh_mem(plan: i64, code: String, kind: i64, ids: i64, dst: i64) -> String {
+    let hp: i64 = nbh_of(plan);
+    let a: i64 = __mind_load_i64(ids);
+    if nbh_is_bits(kind) == 1 {
+        return nbh_end(plan, nbh_put_rax(hp, nbn_rax(nbh_get_rax(hp, code, a)), dst));
+    }
+    // The address in its register, else in rax.
+    let ra: i64 = nbh_reg(hp, a);
+    let c1: String = if ra >= 0 {
+        code
+    } else {
+        nbh_get_rax(hp, code, a)
+    };
+    let base: i64 = if ra >= 0 {
+        nbr_hw(ra)
+    } else {
+        0
+    };
+    if nbh_is_load(kind) == 1 {
+        let rd: i64 = nbh_reg(hp, dst);
+        if rd >= 0 {
+            if rd < 9 {
+                return nbh_end(plan, nbh_load(c1, kind, nbr_hw(rd), base));
+            }
+        }
+        return nbh_end(plan, nbh_put_rax(hp, nbh_load(c1, kind, 0, base), dst));
+    }
+    let v: i64 = __mind_load_i64(ids + 8);
+    let rv: i64 = nbh_reg(hp, v);
+    if rv >= 9 {
+        if kind == 2 {
+            return nbh_end(plan, nbh_rm(c1, 242, 0, 3857, nbr_hw(rv), base));
+        }
+    }
+    if rv >= 0 {
+        if rv < 9 {
+            return nbh_end(plan, nbh_store(c1, kind, nbr_hw(rv), base));
+        }
+    }
+    let c2: String = if rv < 0 {
+        nbh_rs(c1, 0, 1, 139, 1, nbh_root(hp, v))
+    } else {
+        nbh_rr(c1, 102, 1, 3966, nbr_hw(rv), 1)
+    };
+    nbh_end(plan, nbh_store(c2, kind, 1, base))
+}
+pub fn nbh_load(code: String, kind: i64, reg: i64, base: i64) -> String {
+    if kind == 3 {
+        return nbh_rm(code, 0, 1, 139, reg, base);
+    }
+    if kind == 5 {
+        return nbh_rm(code, 0, 1, 4022, reg, base);
+    }
+    if kind == 14 {
+        return nbh_rm(code, 0, 1, 4023, reg, base);
+    }
+    nbh_rm(code, 0, 0, 139, reg, base)
+}
+// A byte of rsi or rdi needs a REX byte: REX.W stands there, which a byte store ignores.
+pub fn nbh_store(code: String, kind: i64, reg: i64, base: i64) -> String {
+    if kind == 2 {
+        return nbh_rm(code, 0, 1, 137, reg, base);
+    }
+    if kind == 4 {
+        return nbh_rm(code, 0, reg / 4 - reg / 8 * 2, 136, reg, base);
+    }
+    if kind == 13 {
+        return nbh_rm(code, 102, 0, 137, reg, base);
+    }
+    nbh_rm(code, 0, 0, 137, reg, base)
+}
+// Store the f64 of value ids[1] at the address ids[0], with the NaN step.
+pub fn nbh_mem_nan(plan: i64, code: String, ids: i64) -> String {
+    let hp: i64 = nbh_of(plan);
+    let a: i64 = __mind_load_i64(ids);
+    let v: i64 = __mind_load_i64(ids + 8);
+    if nbh_mem_open(plan, code, 2, ids, 0) == 0 {
+        return nbh_mem_end(plan, nbn_store(code, nb_slot_disp(a), nb_slot_disp(v)));
+    }
+    let c1: String = nbn_rax(nbh_get_rax(hp, code, v));
+    let ra: i64 = nbh_reg(hp, a);
+    if ra >= 0 {
+        return nbh_end(plan, nbh_rm(c1, 0, 1, 137, 0, nbr_hw(ra)));
+    }
+    let c2: String = nbh_get_rax(hp, nbh_rr(c1, 0, 1, 137, 0, 1), a);
+    nbh_end(plan, nbh_rm(c2, 0, 1, 137, 1, 0))
+}
+
+// ---- f64 arguments and results: xmm(k) is a place of the calling convention ----
+pub fn nbh_arg_f(plan: i64, code: String, k: i64, id: i64) -> String {
+    let hp: i64 = nbh_of(plan);
+    if hp != 0 {
+        let _b: i64 = nbh_begin(hp, code) + nbh_markf(hp, id, nbh_k_use());
+    }
+    let r: i64 = nbh_reg(hp, id);
+    if r < 0 {
+        return nbh_end(plan, nbh_rs(code, 242, 0, 3856, k, nbh_slot_of(hp, id)));
+    }
+    if nbr_hw(r) == k {
+        return nbh_end(plan, code);
+    }
+    nbh_end(plan, nbh_rr(code, 0, 0, 3880, k, nbr_hw(r)))
+}
+// The f64 result of a call, or the value of xmm0 before a return.
+pub fn nbh_res_f(plan: i64, code: String, id: i64) -> String {
+    let hp: i64 = nbh_of(plan);
+    if hp == 0 {
+        return nbh_rs(code, 242, 0, 3857, 0, id);
+    }
+    let _b: i64 = nbh_begin(hp, code) + nbh_markf(hp, id, nbh_k_def());
+    if nbh_final(plan) == 0 {
+        return nbh_end(plan, nbh_rs(code, 242, 0, 3857, 0, id));
+    }
+    nbh_end(plan, nbh_put_x0(hp, code, id))
+}
+
+// ---- the points where registers are filled and written back ----
+pub fn nbh_enter(plan: i64, code: String) -> String {
+    let hp: i64 = nbh_of(plan);
+    if hp == 0 {
+        return code;
+    }
+    if __mind_load_i64(hp) == 1 {
+        __mind_store_i64(hp + 176, string_len(code));
+        let _l: i64 = nbh_log(hp, string_len(code), 0, nbh_k_enter());
+        return code;
+    }
+    let _b: i64 = nbh_begin(hp, code);
+    nbh_end(plan, nbh_fill_units(hp, nbh_kept(hp, code, 137, 0, __mind_load_i64(hp + 16)), 0 - 2, 0))
+}
+// `plan` 0 or a plan of the other lowering: nothing to restore here.
+pub fn nbh_leave(plan: i64, code: String) -> String {
+    let hp: i64 = nbh_of(plan);
+    if hp == 0 {
+        return code;
+    }
+    if __mind_load_i64(hp) == 1 {
+        let _l: i64 = nbh_log(hp, string_len(code), 0, nbh_k_leave());
+        return code;
+    }
+    let _b: i64 = nbh_begin(hp, code);
+    nbh_end(plan, nbh_kept(hp, code, 139, 0, __mind_load_i64(hp + 16)))
+}
+// Save (137) or restore (139) the kept registers c..4 in use, slots from `slot` on.
+pub fn nbh_kept(hp: i64, code: String, op: i64, c: i64, slot: i64) -> String {
+    if c > 4 {
+        return code;
+    }
+    if ((__mind_load_i64(hp + 168) >> c) & 1) == 0 {
+        return nbh_kept(hp, code, op, c + 1, slot);
+    }
+    nbh_kept(hp, nbh_rs(code, 0, 1, op, nbr_hw(c), slot), op, c + 1, slot + 1)
+}
+// Load the units of loop k, and note that their values are in registers from here on.
+pub fn nbh_fill_units(hp: i64, code: String, k: i64, u: i64) -> String {
+    if u >= __mind_load_i64(hp + 128) {
+        return code;
+    }
+    let e: i64 = nbh_unit(hp, u);
+    if __mind_load_i64(e + 32) != k {
+        return nbh_fill_units(hp, code, k, u + 1);
+    }
+    let root: i64 = __mind_load_i64(e);
+    let c: i64 = __mind_load_i64(e + 24);
+    let c1: String = nbh_get(hp, code, root, c);
+    let _s: i64 = nbh_set_reg(hp, root, c);
+    nbh_fill_units(hp, c1, k, u + 1)
+}
+// The units of loop k go back to their slots; a changed one is stored.
+pub fn nbh_drain_units(hp: i64, code: String, k: i64, u: i64) -> String {
+    if u >= __mind_load_i64(hp + 128) {
+        return code;
+    }
+    let e: i64 = nbh_unit(hp, u);
+    if __mind_load_i64(e + 32) != k {
+        return nbh_drain_units(hp, code, k, u + 1);
+    }
+    let root: i64 = __mind_load_i64(e);
+    let _s: i64 = nbh_set_reg(hp, root, 0 - 1);
+    if __mind_load_i64(e + 40) == 0 {
+        return nbh_drain_units(hp, code, k, u + 1);
+    }
+    nbh_drain_units(hp, nbh_put(hp, code, root, __mind_load_i64(e + 24)), k, u + 1)
+}
+pub fn nbh_loop_open(plan: i64, code: String) -> String {
+    let hp: i64 = nbh_of(plan);
+    if hp == 0 {
+        return code;
+    }
+    let _i: i64 = nbh_loop_in(hp, string_len(code));
+    if __mind_load_i64(hp) == 1 {
+        return code;
+    }
+    let _b: i64 = nbh_begin(hp, code);
+    nbh_end(plan, nbh_fill_units(hp, code, __mind_load_i64(hp + 88), 0))
+}
+pub fn nbh_loop_close(plan: i64, code: String) -> String {
+    let hp: i64 = nbh_of(plan);
+    if hp == 0 {
+        return code;
+    }
+    let k: i64 = nbh_loop_out(hp, string_len(code));
+    if __mind_load_i64(hp) == 1 {
+        return code;
+    }
+    let _b: i64 = nbh_begin(hp, code);
+    nbh_end(plan, nbh_drain_units(hp, code, k, 0))
+}

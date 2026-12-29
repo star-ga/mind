@@ -1,0 +1,39 @@
+# `let (a, b) = (x, y);`: each value is there, from left to right, before the first name binds. The
+# verbs are those of tests/common/name_rows.rs: `both` means that our own back end has to build it.
+
+=== two_three_and_four | both 7 6 1 2 3 4
+fn main() -> i64 { let i = 10; let (x, y) = (i % 8, i / 2); let (a, b, c) = (1, 2, 3); let (p, q, r, s) = (a, b, c, 4); print(x + y, a + b + c, p, q, r, s); return 0; }
+
+=== ifs_and_calls | both 21 24 1 -1
+fn f(a: i64) -> i64 { return a * 3; }
+fn main() -> i64 { let k = 7; let (x, y) = (max(f(k), 20), min(f(k + 1), 40)); let (s, u) = (if x > 20 { 1 } else { -1 }, if y > 30 { 1 } else { -1 }); print(x, y, s, u); return 0; }
+
+=== left_to_right | both 1 2 3 9 14
+fn say(i: i64) -> i64 { print(i); return i; }
+fn main() -> i64 { let a = 9; let (a, b, c) = (say(1) + a - 1, say(2) + a + 3, say(3)); print(a, b); return c - 3; }
+
+=== names_change_places | both 9 3 3 9
+fn f(a: i64, b: i64) -> i64 { let (a, b) = (b, a); print(a, b); return a; }
+fn main() -> i64 { let a = 3; let b = 9; let (a, b) = (b, a); print(a, b); f(a, b); return 0; }
+
+=== in_a_loop | both 55
+fn main() -> i64 { let mut a = 0; let mut b = 1; for i in 0..10 { let (x, y) = (b, a + b); a = x; b = y; } print(a); return 0; }
+
+=== written_again | both 6 8
+fn main() -> i64 { let mut (a, b) = (1, 2); a = a + 5; b = b + a; print(a, b); return 0; }
+
+=== one_is_not_read | both 4
+fn main() -> i64 { let (a, _) = (4, 5); print(a); return 0; }
+
+=== of_a_call_is_one_on_mlir | prints 4 5
+fn pair(k: i64) -> (i64, i64) { return (k, k + 1); }
+fn main() -> i64 { let (a, b) = pair(4); print(a, b); return 0; }
+
+=== too_few_values | refused E2620 | tuple destructuring binds 3 name(s)
+fn main() -> i64 { let (a, b, c) = (1, 2); return a + b + c; }
+
+=== too_many_values | refused E2620 | tuple destructuring binds 2 name(s)
+fn main() -> i64 { let (a, b) = (1, 2, 3); return a + b; }
+
+=== no_tuple | refused E2001 | expected a tuple of 2 parts
+fn main() -> i64 { let (a, b) = 5; return a + b; }

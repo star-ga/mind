@@ -1,0 +1,35 @@
+// FIRES. Three values of one masked key, scaled by a fixed f64. The position moves by a fixed step, and a part of a
+// step gives equal keys in neighbour rows.
+fn sum(at: i64, n: i64) -> i64 {
+    let mut s = 1469598103934665603;
+    for i in 0..n { s = (s ^ (__mind_load_i8(at + i) & 255)) * 1099511628211; }
+    return s;
+}
+fn table(n: i64) -> i64 {
+    let t = __mind_alloc(n);
+    for i in 0..n { __mind_store_i8(t + i, (i * 73 + i / 192 * 149) % 251); }
+    return t;
+}
+fn column(out: i64, size: i64, w: i64, x: i64, t: i64, a: i64, b: i64, start: f64, step: f64, gain: f64) {
+    let mut pos = start;
+    for y in a..b {
+        let i = t + (pos as i64) % 64 * 192;
+        pos = pos + step;
+        let r = (__mind_load_i8(i) & 255) as f64 * gain;
+        let g = (__mind_load_i8(i + 1) & 255) as f64 * gain;
+        let c = (__mind_load_i8(i + 2) & 255) as f64 * gain;
+        let r8 = if r > 255.0 { 255 } else { r as i64 };
+        let g8 = if g > 255.0 { 255 } else { g as i64 };
+        let c8 = if c > 255.0 { 255 } else { c as i64 };
+        let p = (y * w + x) * 3;
+        if p >= 0 { if p + 3 <= size {
+            __mind_store_i8(out + p, r8); __mind_store_i8(out + p + 1, g8); __mind_store_i8(out + p + 2, c8);
+        } }
+    }
+}
+fn main() -> i64 {
+    let w = 40; let h = 90; let size = w * h * 3; let t = table(12288); let out = __mind_alloc(size);
+    for x in 0..w { column(out, size, w, x, t, x / 3, h - x / 2, x as f64 * 0.37, 0.11 + x as f64 * 0.021, 1.0 / (1.0 + x as f64 * 0.05)); }
+    print(sum(out, size), "\n");
+    return 0;
+}

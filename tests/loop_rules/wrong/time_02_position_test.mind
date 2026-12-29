@@ -1,0 +1,24 @@
+// WRONG ON PURPOSE: the position test is made in a marked function: equal values, but the number of instructions shows the secret.
+import std.cli;
+import std.string;
+fn secret() -> i64 { let a: Args = args_from_os(); if args_len(a) < 2 { return 49; } let s: String = args_get(a, 1); return string_get_byte(s, 0); }
+fn run(state: i64, n: i64) {
+    for x in 0..8 {
+        let mut pos = ((__mind_load_i8(state + x) - 128) as f64) * 16777216.5;
+        let mut last = 0;
+        if pos >= 0.0 && pos + (n as f64) * 1048576.25 <= 1073741824.0 {
+            for y in 0..n { last = last ^ (pos as i32 as i64); pos = pos + 1048576.25; }
+        } else {
+            for y in 0..n { last = last ^ (pos as i64); pos = pos + 1048576.25; }
+        }
+        __mind_store_i8(state + x, last & 255);
+    }
+}
+fn main() -> i64 {
+    let k = secret(); let state = __mind_alloc(64);
+    for i in 0..64 { __mind_store_i8(state + i, (k * (i + 3) * 37 + i) & 255); }
+    run(state, 64);
+    let mut s = 0; for i in 0..64 { s = s * 31 + __mind_load_i8(state + i); }
+    print(s, "\n");
+    return 0;
+}
