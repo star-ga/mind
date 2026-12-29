@@ -28,6 +28,8 @@ import nb_opt_licm;
 import nb_opt_inline;
 import nb_opt_inline_sub;
 import nb_opt_inline_check;
+import nb_opt_call_val;
+import nb_opt_call_rw;
 
 // ---- generic rewrite ----
 
@@ -288,7 +290,8 @@ pub fn nbi_blk(cx: i64, b: i64) -> i64 {
 }
 
 // The body the native lowering compiles for fn node: the declared body, or
-// under OptLevel::Full the leaf-inlined one (then the LICM-rewritten one).
+// under OptLevel::Full the one with its calls put in place (nb_opt_call_rw.mind), then
+// leaf-inlined, then LICM-rewritten.
 // ordered/n_fns are the module's emission set, where a callee is looked up.
 pub fn nbi_fn_body(buf: i64, node: i64, flags: i64, ordered: i64, n_fns: i64) -> i64 {
     let body: i64 = nbl_f(node, 5);
@@ -310,7 +313,11 @@ pub fn nbi_fn_body(buf: i64, node: i64, flags: i64, ordered: i64, n_fns: i64) ->
     __mind_store_i64(cx + 16, n_fns);
     __mind_store_i64(cx + 24, 0);
     __mind_store_i64(cx + 32, 0);
-    let nb: i64 = nbi_blk(cx, body);
+    let wide: i64 = nbj_fn(buf, node, body, ordered, n_fns);
+    if nbj_refused(wide) == 1 {
+        return wide;
+    }
+    let nb: i64 = nbi_blk(cx, wide);
     if nbi_cx(cx, 4) != 0 {
         return nbic_refused(body, nbi_cx(cx, 4));
     }
@@ -321,4 +328,43 @@ pub fn nbi_fn_body(buf: i64, node: i64, flags: i64, ordered: i64, n_fns: i64) ->
         return nbl_fn_body(buf, node, flags);
     }
     nbl_fn_body(buf, nbl_with(node, 5, nb), flags)
+}
+
+// The fn node whose body the lowering will compile, for the choice of the lowering:
+// that choice asks for the loops, exits and assignments of the body.
+pub fn nbi_routed(buf: i64, node: i64, flags: i64, ordered: i64, n_fns: i64) -> i64 {
+    if (flags & nbo_flag_full()) == 0 {
+        return node;
+    }
+    nbl_with(node, 5, nbi_fn_body(buf, node, flags, ordered, n_fns))
+}
+
+// Source bytes that the lowering adds to the size of its tables for the statements
+// that came from callees: four for each node. 0 when the level is Off.
+pub fn nbj_room(body: i64, flags: i64) -> i64 {
+    if (flags & nbo_flag_full()) == 0 {
+        return 0;
+    }
+    nbl_f(body, 5) * 4
+}
+
+// 1 iff the level is Full and the body that will be lowered is not the declared one.
+pub fn nbi_opens(buf: i64, node: i64, flags: i64, ordered: i64, n_fns: i64) -> i64 {
+    if (flags & nbo_flag_full()) == 0 {
+        return 0;
+    }
+    nbi_fn_body(buf, node, flags, ordered, n_fns) != nbl_f(node, 5)
+}
+// The bytes in the literal table `rod` (0 = there is none), and the table cut back to them.
+pub fn nbi_literals(rod: i64) -> i64 {
+    if rod == 0 {
+        return 0;
+    }
+    __mind_load_i64(rod)
+}
+pub fn nbi_literals_back(rod: i64, held: i64) -> i64 {
+    if rod != 0 {
+        __mind_store_i64(rod, held)
+    }
+    0
 }

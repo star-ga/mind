@@ -37694,7 +37694,7 @@ pub fn nb_lower_fn_home(buf: i64, node: i64, is_entry: i64, calls: i64, ncalls0:
 // (nb_opt_home.mind). Without the level, or without a plan, the first run is the code;
 // `only` 1 asks for a plan or nothing.
 pub fn nb_lower_fn_home_ctx(buf: i64, node: i64, is_entry: i64, calls: i64, ncalls0: i64, srt: i64, frt: i64, uses_argv: i64, ordered: i64, n_fns: i64, rod: i64, ctx: i64, only: i64) -> NbState {
-    let hp: i64 = nbh_start(nbr_full(uses_argv) * nbo_homes() * (nbo_pass_mask() & 2), ast_aux(node) / 2, __mind_load_i64(hm_fn_counts(buf, node) + 16));
+    let hp: i64 = nbh_start(nbr_full(uses_argv) * nbo_homes() * (nbo_pass_mask() & 2), ast_aux(node) / 2, __mind_load_i64(hm_fn_counts(buf, node) + 16) + nbj_room(nbi_fn_body(buf, node, uses_argv, ordered, n_fns), uses_argv));
     let rod0: i64 = nbh_mark_rod(rod);
     let rec: NbState = nb_lower_fn_home_run(buf, node, is_entry, calls, ncalls0, srt, frt, uses_argv, ordered, n_fns, rod, ctx, hp);
     if hp * (rec.next_id + 1) == 0 {
@@ -37752,7 +37752,7 @@ pub fn nb_lower_fn_home_run(buf: i64, node: i64, is_entry: i64, calls: i64, ncal
     // a deep nest is most of a giant function). Census X1 capacity: a function
     // whose tables could not fit the native arena budget is refused here, before
     // anything is allocated (a clean rc 3, never an arena trap or a crash).
-    let dense: i64 = __mind_load_i64(hm_fn_counts(buf, node) + 16);
+    let dense: i64 = __mind_load_i64(hm_fn_counts(buf, node) + 16) + nbj_room(body, uses_argv);
     if nb_arena_short(dense * 256 + 4194304) == 1 {
         let _r: EmitState = nb_refuse_arena();
         return nb_poison_state(ncalls0);
@@ -38217,7 +38217,23 @@ pub fn nb_lower_fn_routed_ctx(buf: i64, node: i64, is_entry: i64, calls: i64, nc
     if nb_fc_begin(ctx, node) == 0 {
         return nb_poison_state(ncalls0);
     }
-    if hm_route_home(buf, node, route) == 1 {
+    if nbi_opens(buf, node, uses_argv, ordered, n_fns) == 0 {
+        return nb_lower_fn_way(buf, node, is_entry, calls, ncalls0, srt, frt, uses_argv, ordered, n_fns, rod, route, fobs, ctx);
+    }
+    // The declared body first: what the level Off refuses is refused with the same text (the types of the
+    // arguments of a call that is put in place are checked here). Its code and its literals go.
+    let held: i64 = nbi_literals(rod);
+    let off: NbState = nb_lower_fn_way(buf, node, is_entry, calls, ncalls0, srt, frt, uses_argv - nbo_flag_full(), ordered, n_fns, rod, route, fobs, ctx);
+    if off.next_id < 0 {
+        return off;
+    }
+    let _lt: i64 = nbi_literals_back(rod, held);
+    let _fc: i64 = nb_fc_rollback(ctx);
+    nb_lower_fn_way(buf, node, is_entry, calls, ncalls0, srt, frt, uses_argv, ordered, n_fns, rod, route, fobs, ctx)
+}
+
+pub fn nb_lower_fn_way(buf: i64, node: i64, is_entry: i64, calls: i64, ncalls0: i64, srt: i64, frt: i64, uses_argv: i64, ordered: i64, n_fns: i64, rod: i64, route: i64, fobs: i64, ctx: i64) -> NbState {
+    if hm_route_home(buf, nbi_routed(buf, node, uses_argv, ordered, n_fns), route) == 1 {
         return nb_lower_fn_home_ctx(buf, node, is_entry, calls, ncalls0, srt, frt, uses_argv, ordered, n_fns, rod, ctx, 0);
     }
     let rod0: i64 = nbh_mark_rod(rod);
@@ -38290,23 +38306,7 @@ pub fn nb_lower_fn_ctx(buf: i64, node: i64, is_entry: i64, calls: i64, ncalls0: 
     // seeded at n_params (params occupy slots 0..n_params-1). A count-time let-env
     // (name -> struct-lit) lets the field-access count recover each field's offset.
     //
-    // PHASE 1.3 status: the WHILE-loop + Assign + Break/Continue port (nb_emit_while,
-    // ast_while/ast_assign count+emit, the loop-carry copy-in/exit-id coalescing, and
-    // the value-if/if-stmt merge-phi machinery in nb_if_*_merged) landed the once-
-    // blocked loop-bearing fns byte-identically: the seeded whole-module prefix now
-    // reaches 11703 B (std.string's `string_push_str` and every now-supported
-    // while/assign/value-if-merge fn match the Rust mind-native oracle exactly). The
-    // earlier "ordered fn 10 frame undercount" was the missing ast_while count arm
-    // (the count walked the 3 whiles + their value-if-nested whiles as bare exprs,
-    // counting 0 slots) PLUS the un-counted merge-phi ids of the value-ifs whose
-    // branches carry a `while`-mutated body-let — both now ported. The F2 nested-
-    // region exit-MERGE floor (fn#53 is_digit, `if cond { if inner { return } } 0` @
-    // 0x2ed7) is now cleared too: nb_if_stmt_simple threads the nested if/while's
-    // EXIT/dst id up as the branch then_result/else_result (the value side of
-    // lower.rs's `then_result = lower_expr(other)` in the `other =>` arm), so the
-    // outer then-edge loads the inner if's merge slot, not the stale leading-const0.
-    // Seeded whole-module prefix now reaches 23637 B. The remaining seeded-prefix
-    // blocker is a downstream frame-size (slot-count) under-count @ ~0x781b.
+    // The loop, assignment, value-if and nested-exit forms are counted as they are emitted.
     // deferred (next gaps): (1) F2 outer-var MUTATION — a while/if NESTED in a loop or
     // branch body that MUTATES an OUTER carried var (lower.rs 4737-4777,
     // last_region_exit_rebindings) is still not threaded by nb_while_carry /
