@@ -65,17 +65,17 @@ An operator or a tensor operation has one row for each operand class, thus it ca
 |---|---|---|---|---|---|
 | check | 212 | 85 | 39 | 281 | 617 |
 | check-mind | 195 | 65 | 76 | 281 | 617 |
-| native-x86-64 | 156 | 128 | 58 | 275 | 617 |
+| native-x86-64 | 157 | 127 | 58 | 275 | 617 |
 | mlir-x86-64 | 68 | 0 | 141 | 408 | 617 |
 | mlir-arm64 | 65 | 0 | 141 | 411 | 617 |
 | interpreter | 17 | 0 | 101 | 499 | 617 |
-| all | 713 | 278 | 556 | 2155 | 3702 |
+| all | 714 | 277 | 556 | 2155 | 3702 |
 
 ## Totals by profile
 
 | profile | works | refused | not supported | no test | all |
 |---|---|---|---|---|---|
-| strict-int | 627 | 215 | 480 | 1732 | 3054 |
+| strict-int | 628 | 214 | 480 | 1732 | 3054 |
 | q16 | 8 | 4 | 0 | 90 | 102 |
 | float-strict | 78 | 56 | 67 | 303 | 504 |
 | relaxed | 0 | 3 | 9 | 30 | 42 |
@@ -205,7 +205,7 @@ No cell works and none is refused: mlir-x86-64, mlir-arm64, interpreter.
 | name | profile | what | check | check-mind | native-x86-64 |
 |---|---|---|---|---|---|
 | `attr_arg_expr` | strict-int | Attribute argument that is an expression `[name(a + b)]` | refused | not supported* | refused |
-| `const_expression` | strict-int | Constant initialised by an expression | works | works | refused* |
+| `const_expression` | strict-int | Constant initialised by an expression | works | works | works |
 | `const_missing_init` | strict-int | Constant with no initialiser | refused | not supported* | refused |
 | `const_no_semi` | strict-int | Typed constant without `;` | works | works | works |
 | `const_typed` | strict-int | Typed module constant with `;` | works | works | works |

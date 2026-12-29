@@ -18,7 +18,7 @@
 
 use std::collections::BTreeSet;
 
-use libmind::ast::Node;
+use libmind::ast::{Literal, Node};
 use libmind::ir::{IRModule, Instr};
 
 const FIXTURES: &[(&str, &str)] = &[
@@ -109,7 +109,16 @@ fn combined_module(user_src: &str) -> (libmind::ast::Module, Vec<String>) {
         std::sync::OnceLock::new();
     for (path, std_module) in STD.get_or_init(libmind::project::stdlib::parsed_stdlib_modules) {
         if keep.contains(path.as_str()) {
-            combined.items.extend(std_module.items.iter().cloned());
+            // As the bridge does (build/native_bridge/oracle_note.rs): a std function whose name the
+            // program takes leaves the value of a pruned one behind.
+            let taken =
+                |item: &Node| matches!(item, Node::FnDef(f, _) if user_fn_names.contains(&f.name));
+            combined
+                .items
+                .extend(std_module.items.iter().map(|item| match item {
+                    Node::FnDef(_, at) if taken(item) => Node::Lit(Literal::Int(0), *at),
+                    _ => item.clone(),
+                }));
         }
     }
     combined.items.extend(module.items);

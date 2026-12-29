@@ -16,7 +16,7 @@ runs:
       working-directory: ${{ github.workspace }}
       run: |
         set -euo pipefail
-        LINT=236; RUNS=112; KINDS=25; FILES=1800; OPEN=69; NOTES=50
+        LINT=236; RUNS=117; KINDS=25; FILES=1800; OPEN=69; NOTES=50
         M="$PWD/target/release/mindc"; STD="$PWD/std"; W="$RUNNER_TEMP/mind-lint"; F="$W/tools/lint_check/fixtures"
         fail() { echo "::error::mind-lint: $1"; exit 1; }
         [ "$(id -u)" != 0 ] || fail "root can read each file, so the runs on files with no right to read prove nothing"

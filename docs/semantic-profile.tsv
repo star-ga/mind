@@ -1,7 +1,7 @@
 # Made by scripts/semantic_profile.py --write. Do not edit by hand. How to read it: docs/semantic-profile.md.
-# version 3 cells=9931d9a4af6cd0397bbd66eaa68af134d08d9125406b2a91cc0080f4d31f2a99
+# version 4 cells=96fa827f6b2b4d406a06cfe554a4b44e4baadf6a8c2c149886466d6b52242b1c
 # source tests/lang_conformance/ROWS.tsv files=1 sha256=02cc8a87e3a5d14a1b9920f17c7e8c8fa22d88e9a5311b0fe02ed6f7325d87e2
-# source tests/lang_conformance/KNOWN_GAPS.tsv files=1 sha256=1804c433820fa9055757e555748299144a6abfdc63a93157a839ae1737ff71f7
+# source tests/lang_conformance/KNOWN_GAPS.tsv files=1 sha256=78af4848be588c329827630844eebfe3457f106ce4ae9dc203ce78d8fb85d443
 # source tests/lang_conformance/CD_KNOWN_GAPS.tsv files=1 sha256=a661f2e61b1cb4090a06f8ed572441b0eb1486852b37310083287fbde01b2d01
 # source tests/lang_conformance/*/*.mind files=297 sha256=505de49fdf1d1c04f506357af0e6f46541d00ec310b3a8f8b58015fbe61a83f9
 # source examples/mindc_mind/testdata/native_canaries/NATIVE_CANARIES.tsv files=1 sha256=90ebb1d495c38f1f0fbe317b595161187a7ae976540a5046d23799cda3dd1034
@@ -136,7 +136,7 @@ expressions/tuple_index	strict-int	tuple index `.1`	not supported SP:grammar-syn
 expressions/tuple_pair	strict-int	tuple `(1, 2)`	works LC:expressions/tuple_pair	works CD:expressions/tuple_pair	refused lane.source.tuple LC:expressions/tuple_pair ; gap native-only-gap: lane.source.tuple	no test	no test	no test
 expressions/tuple_single	strict-int	single-element tuple `(1,)`	works LC:expressions/tuple_single	works CD:expressions/tuple_single	refused lane.source.tuple LC:expressions/tuple_single ; gap native-only-gap: lane.source.tuple	no test	no test	no test
 items/attr_arg_expr	strict-int	Attribute argument that is an expression `[name(a + b)]`	refused no-code LC:items/attr_arg_expr	not supported SP:grammar-syntax.ebnf:239-241 (AttributeArg = Identifier / Literal) ; gap accepts-forbidden: check accepts	refused no-code LC:items/attr_arg_expr	not supported SP:grammar-syntax.ebnf:239-241 (AttributeArg = Identifier / Literal)	not supported SP:grammar-syntax.ebnf:239-241 (AttributeArg = Identifier / Literal)	not supported SP:grammar-syntax.ebnf:239-241 (AttributeArg = Identifier / Literal)
-items/const_expression	strict-int	Constant initialised by an expression	works LC:items/const_expression	works CD:items/const_expression	refused no-code LC:items/const_expression ; gap unkeyed-refusal: error[backend-native]: unsupported construct	no test	no test	no test
+items/const_expression	strict-int	Constant initialised by an expression	works LC:items/const_expression	works CD:items/const_expression	works LC:items/const_expression	no test	no test	no test
 items/const_missing_init	strict-int	Constant with no initialiser	refused no-code LC:items/const_missing_init	not supported SP:grammar-syntax.ebnf:224 ("=" Expression) ; gap accepts-forbidden: check accepts	refused no-code LC:items/const_missing_init	not supported SP:grammar-syntax.ebnf:224 ("=" Expression)	not supported SP:grammar-syntax.ebnf:224 ("=" Expression)	not supported SP:grammar-syntax.ebnf:224 ("=" Expression)
 items/const_no_semi	strict-int	Typed constant without `;`	works LC:items/const_no_semi	works CD:items/const_no_semi	works LC:items/const_no_semi	no test	no test	no test
 items/const_typed	strict-int	Typed module constant with `;`	works LC:items/const_typed	works CD:items/const_typed	works LC:items/const_typed	no test	no test	no test

@@ -44,7 +44,6 @@ expressions/try_op	loose	check accepts
 expressions/tuple_index	loose	check accepts
 expressions/tuple_pair	native-only-gap	lane.source.tuple
 expressions/tuple_single	native-only-gap	lane.source.tuple
-items/const_expression	unkeyed-refusal	error[backend-native]: unsupported construct
 items/const_untyped	unkeyed-refusal	error[backend-native]: unsupported construct
 items/enum_generic	conformance-gap	E1001
 items/enum_payload_trailing_comma	loose	check accepts

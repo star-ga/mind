@@ -11,10 +11,10 @@ verdict that the specification demands.
 |---|---|---|---|---|---|---|
 | control | 38 | 27 | 11 | 16 | 9 | 33.3 % |
 | expressions | 68 | 61 | 7 | 47 | 46 | 75.4 % |
-| items | 49 | 34 | 15 | 28 | 17 | 50.0 % |
+| items | 49 | 34 | 15 | 29 | 18 | 52.9 % |
 | lexical | 79 | 37 | 42 | 37 | 28 | 75.7 % |
 | types | 63 | 37 | 26 | 25 | 10 | 27.0 % |
-| all | 297 | 196 | 101 | 153 | 110 | 56.1 % |
+| all | 297 | 196 | 101 | 154 | 111 | 56.6 % |
 
 ## Gaps by class
 
@@ -23,7 +23,7 @@ verdict that the specification demands.
 | conformance-gap | 42 |
 | native-only-gap | 55 |
 | loose | 39 |
-| unkeyed-refusal | 8 |
+| unkeyed-refusal | 7 |
 
 ### conformance-gap
 
@@ -184,7 +184,6 @@ verdict that the specification demands.
 | `expressions/ew_add` | `error[backend-native]: `ew_add.mind` is not in the frozen native profile (out-of` | language.md:45 (`.+`), 214-218 (tensor arithmetic: operands share a dtype, broadcast shape) |
 | `expressions/ew_mul` | `error[backend-native]: `ew_mul.mind` is not in the frozen native profile (out-of` | language.md:43 (`.*`), 214-218 (tensor arithmetic: operands share a dtype, broadcast shape) |
 | `expressions/ew_sub` | `error[backend-native]: `ew_sub.mind` is not in the frozen native profile (out-of` | language.md:45 (`.-`), 214-218 (tensor arithmetic: operands share a dtype, broadcast shape) |
-| `items/const_expression` | `error[backend-native]: unsupported construct` | grammar-syntax.ebnf:224 ("=" Expression) |
 | `items/const_untyped` | `error[backend-native]: unsupported construct` | grammar-syntax.ebnf:224 ([ ":" Type ]) |
 | `items/type_alias_struct` | `error[backend-native]: `type_alias_struct.mind`: unsupported lowering operation` | grammar-syntax.ebnf:39,79 (IdentifierType) |
 | `items/use_no_semi` | `error[backend-native]: `use_no_semi.mind`: import item(s) ["use std.vec"] are no` | grammar-syntax.ebnf:236 ([ ";" ] optional) |
