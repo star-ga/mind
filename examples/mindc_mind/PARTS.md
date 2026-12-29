@@ -533,7 +533,7 @@ line every program builds to the same bytes as before the parts existed.
   loop table (docs/native-loop-table.md), facts about the loops of one function.
 - `nb_loop_test_gate.mind` (where the rule may look, and the one call from `nb_lower_fn_routed_ctx`),
   `nb_loop_test.mind`, `_find`, `_size`, `_tree`: the row test, which makes the checks of a range loop in front of
-  it. `nb_loop_test_check.mind`, `_loop`, `_sides`, `_start`, `_value`: its second reading, with no function of
+  it. `nb_loop_test_check.mind`, `_loop`, `_names`, `_sides`, `_start`, `_value`: its second reading, with no function of
   the rule. After a violation the function is lowered as written; a compiler of a test, `nbrv_test_mode` = 1, says
   `opt.rowtest.illegal N` (N = the point of its head comment) and refuses. It runs behind the leaf inliner and in front of
   each other rule for loops and of the hoist. Word 6 of a While is 0 from the parser, 1 for its new loop and 2 for the
