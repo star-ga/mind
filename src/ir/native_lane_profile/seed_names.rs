@@ -5,6 +5,7 @@
 //! of the seed, and the part of the image that a call in a reached seed body meets.
 
 use super::super::admit::Admitted;
+use super::super::consts;
 use super::super::records::Records;
 use super::super::signature::signature;
 use super::super::types::{Callees, Check, Functions, Signature};
@@ -142,5 +143,19 @@ impl Reached<'_> {
             externs,
             records: self.words.clone(),
         }
+    }
+}
+
+impl LaneSeed<'_> {
+    /// [`consts::of_std`] for the compiler that keeps the names of std apart from those of a program.
+    pub(super) fn constants(
+        &self,
+        module: usize,
+        callees: Callees,
+    ) -> Check<(consts::Globals, Vec<&Node>)> {
+        if !self.own_names {
+            return Ok(Default::default());
+        }
+        Ok(consts::of_std(self.parsed()?, module, callees))
     }
 }

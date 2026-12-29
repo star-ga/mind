@@ -334,6 +334,40 @@ fn each_form_of_a_sum_has_the_type_of_its_payload() {
             "match opt(1) { Some(x) if x > 1 => { return 1; } _ => { return 2; } }",
             "lane.source.match",
         ),
+        ("let x: f64 = match n { 0 => 0.5, 1 => 1.5, _ => 2.5 };", ""),
+        ("match n { 7 => { return 1; } _ => {} }", ""),
+        (
+            "let x: i64 = match n { 0 => 1, _ => 2.5 };",
+            "lane.type.branch_mismatch",
+        ),
+        (
+            "let x: i64 = match n { -1 => 1, _ => 2 };",
+            "lane.source.match",
+        ),
+        (
+            "let x: i64 = match n { 1 => 1, k => k };",
+            "lane.source.match",
+        ),
+        (
+            "let x: i64 = match n { 1 if n > 0 => 1, _ => 2 };",
+            "lane.source.match",
+        ),
+        (
+            "let x: i64 = match n { 1 => 1, _ => 2, 3 => 3 };",
+            "lane.source.match",
+        ),
+        (
+            "match n { 1 => { return 1; } 2 => {} }",
+            "lane.source.match",
+        ),
+        (
+            "let x: i64 = match 1.5 { 1 => 1, _ => 2 };",
+            "lane.source.match",
+        ),
+        (
+            "let x: i64 = match opt(1) { 1 => 1, _ => 2 };",
+            "lane.source.match",
+        ),
         ("let o: Option<i64> = res(1);", "lane.type.mismatch"),
         (
             "let o: Option<Option<i64>> = None;",
@@ -344,7 +378,7 @@ fn each_form_of_a_sum_has_the_type_of_its_payload() {
         ("let n: i64 = opt(1);", "lane.type.mismatch"),
     ];
     for (line, wanted) in cases {
-        let source = format!("fn main() -> i64 {{ {line} return 0; }}");
+        let source = format!("fn main() -> i64 {{ let n = 7; {line} return 0; }}");
         assert_eq!(summed(&source, true), wanted, "{line}");
     }
 }

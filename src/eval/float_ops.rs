@@ -25,7 +25,8 @@ fn canonical(x: f64) -> u64 {
     }
 }
 
-/// `__mind_f64_to_bits` and `__mind_bits_to_f64`; `None` when `callee` is another function.
+/// `__mind_f64_to_bits`, `__mind_bits_to_f64` and `sqrt`; `None` when `callee` is another function.
+/// `sqrt` is a reserved name, and IEEE 754 rounds it one way, so it gives the bits of a built image.
 pub(super) fn bits_call(
     callee: &str,
     args: &[Node],
@@ -33,12 +34,13 @@ pub(super) fn bits_call(
     tensor_env: &std::collections::HashMap<String, TensorEnvEntry>,
     mode: ExecMode,
 ) -> Option<Result<Value, EvalError>> {
-    let ("__mind_f64_to_bits" | "__mind_bits_to_f64", [arg]) = (callee, args) else {
+    let ("__mind_f64_to_bits" | "__mind_bits_to_f64" | "sqrt", [arg]) = (callee, args) else {
         return None;
     };
     let value = eval_value_expr_mode(arg, env, tensor_env, mode);
     Some(value.and_then(|v| match (callee, v) {
         ("__mind_f64_to_bits", Value::Float(x)) => Ok(Value::Int(canonical(x) as i64)),
+        ("sqrt", Value::Float(x)) => Ok(Value::Float(x.sqrt())),
         ("__mind_bits_to_f64", Value::Int(n)) => Ok(Value::Float(f64::from_bits(canonical(
             f64::from_bits(n as u64),
         )))),

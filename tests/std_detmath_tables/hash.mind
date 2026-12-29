@@ -1,0 +1,75 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// FNV-1a over the bits of 1,300,000 results: 100,000 of each of 13 functions of std.detmath. The arguments come from a
+// whole-number generator, so each machine has the same ones.
+import std.detmath;
+
+const COUNT: i64 = 100000
+
+// FNV-1a over the eight bytes of v
+fn mix(h: i64, v: i64) -> i64 {
+    let mut r: i64 = h;
+    let mut i: i64 = 0;
+    while i < 64 {
+        r = (r ^ ((v >> i) & 255)) * 1099511628211;
+        i = i + 8;
+    }
+    return r;
+}
+
+fn step(s: i64) -> i64 {
+    return s * 6364136223846793005 + 1442695040888963407;
+}
+
+// one argument of f: uniform with 40 bits in [-1, 1) times 1 or 2^scale
+fn number(s: i64, scale: f64) -> f64 {
+    return ((s >> 23) as f64) * 9.094947017729282e-13 * scale;
+}
+
+fn call(f: i64, a: f64, b: f64) -> f64 {
+    return match f {
+        0 => floor(a),
+        1 => ceil(a),
+        2 => trunc(a),
+        3 => round(a),
+        4 => fmod(a, b),
+        5 => hypot(a, b),
+        6 => atan2(a, b),
+        7 => atan(a),
+        8 => asin(number(__mind_f64_to_bits(a) << 12, 1.0)),
+        9 => acos(number(__mind_f64_to_bits(a) << 12, 1.0)),
+        10 => sin(a),
+        11 => cos(a),
+        _ => tan(a),
+    };
+}
+
+fn main() -> i64 {
+    let mut all: i64 = -3750763034362895579;
+    let mut f: i64 = 0;
+    while f < 13 {
+        let mut h: i64 = -3750763034362895579;
+        let mut s: i64 = 20261229 + f;
+        let mut i: i64 = 0;
+        while i < COUNT {
+            s = step(s);
+            // every eighth argument is any bit pattern
+            let a: f64 = if (i & 7) == 7 {
+                __mind_bits_to_f64(s ^ (s >> 29))
+            } else {
+                number(s, 64.0)
+            };
+            s = step(s);
+            let b: f64 = number(s, 64.0);
+            h = mix(h, __mind_f64_to_bits(call(f, a, b)));
+            i = i + 1;
+        }
+        print(h);
+        all = mix(all, h);
+        f = f + 1;
+    }
+    print(all);
+    return 0;
+}
