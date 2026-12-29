@@ -220,27 +220,3 @@ pub fn nbfl_run(tx: i64, r: i64) -> i64 {
     let _w: i64 = nbfn_add(go, nbfl_loop(tx, r));
     nbfn_block(go)
 }
-
-// The statement in front of the loop of r, or 0 when no block of the frame has the size of the
-// table, when the table does not pay, or when the ranges are too large to write out.
-pub fn nbfl_front(tx: i64, r: i64) -> i64 {
-    let bytes: i64 = (nbff_w(r, 2) + 1) * nbfl_outs(r) * 8;
-    if bytes > nbfb_max() {
-        return 0;
-    }
-    let l: i64 = nbfn_list(56);
-    let least: i64 = nbfg_least(r);
-    if least == 0 {
-        return 0;
-    }
-    let rows: i64 = nbfn_bin(op_sub(), nbff_w(r, 8), nbff_w(r, 7));
-    let _n: i64 = nbfn_add(l, nbfn_let(tx, 3, rows));
-    let c: i64 = nbfa_test(tx, nbff_w(r, 11), nbff_w(r, 5), nbff_w(r, 6), l);
-    if c == 0 {
-        return 0;
-    }
-    let size: i64 = __mind_load_i64(tx + 32);
-    __mind_store_i64(size + 24, nbfa_max(ast_child0(size), bytes));
-    let _r: i64 = nbfn_add(l, nbfn_if(c, nbfl_run(tx, r), 0));
-    nbfn_if(nbfl_enough(r, least), nbfn_block(l), 0)
-}

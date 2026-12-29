@@ -1,0 +1,350 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The second reading of a loop that became the two blocks of nb_table_code.mind. It reads the finished tree and
+// the loop as written, with no function of the finder (nb_table_find.mind) or of the tree builder. The key, P, S
+// and the guard are read in nb_loop_ahead_check.mind before. Here:
+//   1. the old body holds three stores of one byte, the steps of P and of the counter, and `let`s with no
+//      effect; behind the step of P nothing holds the key; the body has three loads in all;
+//   2. store j goes to D + j in the first row and W further in each next one;
+//   3. its value is `(b as f64 * f) as i64` with the one f, which the loop leaves alone and the guard keeps in
+//      0 <= f < 1; b is the byte at A(k) + j, where A(k) is the first argument of the fill, and A goes up
+//      by the literal C with k;
+//   4. the fill writes the entries k to N of T, the rows read T with P and S, the last P and the bound of the
+//      loop go to P and to the counter;
+//   5. the stores and the loads are apart (nbfz_apart), with the key as the name k.
+// PART RULE: intrinsics and other parts only.
+
+import nb_loop_ahead_proof;
+import nb_loop_fill_check;
+import nb_loop_fill_node;
+import nb_loop_fill_proof;
+import nb_loop_fill_pure;
+import nb_loop_fill_ranges;
+import nb_loop_fill_twin;
+import nb_opt_licm_scan;
+import nb_table_code;
+
+// e with the name k in the place of each `key`.
+pub fn nbty_rekey(vx: i64, key: i64, e: i64) -> i64 {
+    if e == 0 {
+        return 0;
+    }
+    if nbfp_eq(nbfv_at(vx, 1), e, key) == 1 {
+        return nbfv_h(vx, 2);
+    }
+    let k: i64 = nblc_f(e, 0);
+    if (k - 3) * (k - 4) * (k - 6) * (k - 12) * (k - 14) * (k - 15) * (k - 25) != 0 {
+        return e;
+    }
+    let n: i64 = nblc_zeroed();
+    let mut i: i64 = 0;
+    while i < 8 {
+        __mind_store_i64(n + i * 8, nblc_f(e, i));
+        i = i + 1;
+    }
+    if k == 4 {
+        let a: i64 = nblc_zeroed();
+        __mind_store_i64(a, nbty_rekey(vx, key, nbfn_arg(e, 0)));
+        __mind_store_i64(n + 32, a);
+        return n;
+    }
+    if k == 6 {
+        __mind_store_i64(n + 40, nbty_rekey(vx, key, nblc_f(e, 5)));
+        return n;
+    }
+    __mind_store_i64(n + 24, nbty_rekey(vx, key, nblc_f(e, 3)));
+    if k == 3 {
+        __mind_store_i64(n + 32, nbty_rekey(vx, key, nblc_f(e, 4)))
+    }
+    n
+}
+
+// ---- 1. the old body ----
+// The `let`s of the old body with k for the key go to lets, the stores to stores. steps counts the assignments.
+// 1 iff nothing else stands there and the key stands in front of the step of p only.
+pub fn nbty_body(vx: i64, old: i64, key: i64, p: i64, lets: i64, stores: i64) -> i64 {
+    let buf: i64 = nbfv_at(vx, 1);
+    let ctr: i64 = nbfv_at(vx, 6);
+    let mut behind: i64 = 0;
+    let mut steps: i64 = 0;
+    let mut ok: i64 = 1;
+    let mut i: i64 = 0;
+    while i < nblc_f(old, 6) {
+        let s: i64 = nbfc_stmt(old, i);
+        ok = ok * (1 - behind * nbty_holds(buf, key, s));
+        if nbfc_is(s, 6) == 1 {
+            ok = ok * nbty_let(vx, key, s, lets);
+        }
+        if nbfc_is(s, 4) == 1 {
+            ok = ok * nbty_store(buf, s, stores);
+        }
+        if nbfc_is(s, 21) == 1 {
+            let own: i64 = nbfp_eq(buf, nblc_f(s, 3), p);
+            behind = behind | own;
+            steps = steps + 1;
+            ok = ok * (own | nbfp_eq(buf, nblc_f(s, 3), ctr));
+        }
+        i = i + 1;
+    }
+    ok * nbfp_same_word(steps, 2) * nbfp_same_word(nbfn_len(stores), 3) * nbfp_same_word(nbty_loads(buf, old), 3)
+}
+pub fn nbty_of_load(c: i64) -> i64 {
+    if (c - 1) * (c - 2) * (c - 4) * (c - 8) == 0 {
+        return 1;
+    }
+    0
+}
+// How many loads stand below node. A node of another kind than those of nbfc_pure counts as four.
+pub fn nbty_loads(buf: i64, node: i64) -> i64 {
+    let k: i64 = nblc_f(node, 0);
+    if (k - 1) * (k - 2) * (k - 24) == 0 {
+        return 0;
+    }
+    if (k - 12) * (k - 14) * (k - 15) * (k - 25) == 0 {
+        return nbty_loads(buf, nblc_f(node, 3));
+    }
+    if (k - 6) * (k - 21) == 0 {
+        return nbty_loads(buf, nblc_f(node, 5));
+    }
+    if k == 3 {
+        return nbty_loads(buf, nblc_f(node, 3)) + nbty_loads(buf, nblc_f(node, 4));
+    }
+    if k == 16 {
+        return nbty_loads(buf, nblc_f(node, 3)) + nbty_loads(buf, nblc_f(node, 4)) + nbty_loads(buf, nblc_f(node, 5));
+    }
+    if (k - 4) * (k - 10) != 0 {
+        return 4;
+    }
+    let c: i64 = if k == 4 { nbfn_call_class(buf, node) } else { 0 };
+    let at: i64 = if k == 4 { nblc_f(node, 4) } else { nblc_f(node, 3) };
+    let mut n: i64 = nbty_of_load(c);
+    let mut i: i64 = 0;
+    while i < nblc_f(node, 6) {
+        n = n + nbty_loads(buf, __mind_load_i64(at + i * 8));
+        i = i + 1;
+    }
+    n
+}
+pub fn nbty_holds(buf: i64, key: i64, s: i64) -> i64 {
+    if nbaz_key(buf, nblc_f(key, 3), s) == 0 {
+        return 0;
+    }
+    1
+}
+pub fn nbty_let(vx: i64, key: i64, s: i64, lets: i64) -> i64 {
+    let buf: i64 = nbfv_at(vx, 1);
+    let x: i64 = nblc_f(s, 3);
+    let w: i64 = nbfv_at(vx, 2);
+    if nbfn_len(lets) >= __mind_load_i64(lets) {
+        return 0;
+    }
+    let _a: i64 = nbfn_add(lets, nbty_rekey(vx, key, s));
+    if nblc_scan(buf, w, 2, nblc_f(x, 1), nblc_f(x, 2)) != 1 {
+        return 0;
+    }
+    if nblc_scan(buf, w, 1, nblc_f(x, 1), nblc_f(x, 2)) != 0 {
+        return 0;
+    }
+    if nbfn_type(buf, nblc_f(s, 4)) > 2 {
+        return 0;
+    }
+    nbfc_pure(vx, nbfn_list(1), 0, nblc_f(s, 5), 0, 1)
+}
+pub fn nbty_store(buf: i64, s: i64, stores: i64) -> i64 {
+    if nbfn_call_class(buf, s) != 17 {
+        return 0;
+    }
+    if nbfn_len(stores) >= 3 {
+        return 0;
+    }
+    let _a: i64 = nbfn_add(stores, s);
+    1
+}
+
+// ---- 3. a value ----
+// e, or what the `let`s of the list say for the name e, again and again (d bounds the depth).
+pub fn nbty_peel(vx: i64, lets: i64, x: i64, d: i64) -> i64 {
+    let e: i64 = nbfp_skip(x);
+    if d == 0 {
+        return e;
+    }
+    if nbfc_is(e, 2) == 0 {
+        return e;
+    }
+    let v: i64 = nbfp_value(nbfv_at(vx, 1), lets, 0, nblc_f(e, 1), nblc_f(e, 2));
+    if v == 0 {
+        return e;
+    }
+    nbty_peel(vx, lets, v, d - 1)
+}
+// 1 iff e is a cast with the three letters `to` (a number) as its type.
+pub fn nbty_cast(buf: i64, e: i64, to: i64) -> i64 {
+    if nbfc_is(e, 25) == 0 {
+        return 0;
+    }
+    if nblc_f(e, 5) - nblc_f(e, 4) != 3 {
+        return 0;
+    }
+    nbfp_same_word(__mind_load_i64(buf + nblc_f(e, 4)) & 16777215, to)
+}
+// The address of b when x is `b as f64` for a byte b in memory, else 0.
+pub fn nbty_byte(vx: i64, lets: i64, x: i64) -> i64 {
+    let buf: i64 = nbfv_at(vx, 1);
+    let c: i64 = nbty_peel(vx, lets, x, 32);
+    if nbty_cast(buf, c, 3421798) == 0 {
+        return 0;
+    }
+    let l: i64 = nbty_peel(vx, lets, nblc_f(c, 3), 32);
+    if nbfc_is(l, 4) == 0 {
+        return 0;
+    }
+    if nbfn_call_class(buf, l) != 1 {
+        return 0;
+    }
+    nbfn_arg(l, 0)
+}
+// The address of b when x is `(b as f64 * f) as i64` for the factor f, else 0.
+pub fn nbty_scaled(vx: i64, lets: i64, x: i64, f: i64) -> i64 {
+    let buf: i64 = nbfv_at(vx, 1);
+    let c: i64 = nbty_peel(vx, lets, x, 32);
+    if nbty_cast(buf, c, 3421801) == 0 {
+        return 0;
+    }
+    let m: i64 = nbty_peel(vx, lets, nblc_f(c, 3), 32);
+    if nbfc_is(m, 3) == 0 {
+        return 0;
+    }
+    if nblc_f(m, 6) != 3 {
+        return 0;
+    }
+    if nbfp_eq(buf, nblc_f(m, 4), f) == 1 {
+        return nbty_byte(vx, lets, nblc_f(m, 3));
+    }
+    if nbfp_eq(buf, nblc_f(m, 3), f) == 1 {
+        return nbty_byte(vx, lets, nblc_f(m, 4));
+    }
+    0
+}
+// 1 iff p - q is the number d.
+pub fn nbty_far(buf: i64, p: i64, q: i64, d: i64) -> i64 {
+    let r: i64 = nbfp_sum(buf, p, q, 0 - 1);
+    if nbfp_is_number(r, 0) == 0 {
+        return 0;
+    }
+    nbfp_same_word(nbfp_number(r), d)
+}
+// 2 and 3 for store j: its address against the test in front, its value against the fill.
+pub fn nbty_one(vx: i64, lets: i64, s: i64, j: i64, first: i64, a: i64, f: i64) -> i64 {
+    let buf: i64 = nbfv_at(vx, 1);
+    let to: i64 = nbfv_store_row(vx, nbfp_read(buf, lets, nbfn_arg(s, 0)), 1, 0);
+    if to == 0 {
+        return 0;
+    }
+    if nblc_f(to, 0) != 0 {
+        return 0;
+    }
+    if nblc_f(to, 1) != first + j {
+        return 0;
+    }
+    let b: i64 = nbty_scaled(vx, lets, nbfn_arg(s, 1), f);
+    if b == 0 {
+        return 0;
+    }
+    nbty_far(buf, nbfp_read(buf, lets, b), a, j)
+}
+
+// ---- 4. the two calls ----
+pub fn nbty_calls(vx: i64, go: i64, p: i64, s: i64, first: i64) -> i64 {
+    let buf: i64 = nbfv_at(vx, 1);
+    let fill: i64 = nbfc_stmt(go, 2);
+    let last: i64 = nblc_f(nbfc_stmt(go, 3), 5);
+    if nbfn_call_class(buf, last) != 33 {
+        return 0;
+    }
+    let rows: i64 = nbfn_arg(last, 0);
+    if nbfc_is(rows, 4) == 0 {
+        return 0;
+    }
+    if nbfp_same_word(nbtc_kind(buf, rows), 2) * nbfp_same_word(nblc_f(rows, 6), 6) == 0 {
+        return 0;
+    }
+    let entry: i64 = nbfn_bin(1, nbfv_h(vx, 0), nbfn_bin(3, nbfv_h(vx, 2), nbfn_int(4)));
+    let count: i64 = nbfn_bin(1, nbfn_bin(2, nbfv_h(vx, 6), nbfv_h(vx, 2)), nbfn_int(1));
+    if nbfp_eq(buf, nbfn_arg(fill, 2), entry) * nbfp_eq(buf, nbfn_arg(fill, 3), count) == 0 {
+        return 0;
+    }
+    let to: i64 = nbfp_eq(buf, nbfn_arg(rows, 0), nbaz_word(vx, 16, first)) * nbfp_eq(buf, nbfn_arg(rows, 1), nbfv_h(vx, 17));
+    let from: i64 = nbfp_eq(buf, nbfn_arg(rows, 2), nbfv_h(vx, 0)) * nbfp_eq(buf, nbfn_arg(rows, 3), nbfv_h(vx, 3));
+    let walk: i64 = nbfp_eq(buf, nbfn_arg(rows, 4), p) * nbfp_eq(buf, nbfn_arg(rows, 5), s);
+    let ctr: i64 = nbfv_at(vx, 6);
+    let end: i64 = nbfn_new(21, ctr, 0, nblc_f(nblc_f(nbfv_at(vx, 2), 3), 4), 0);
+    to * from * walk * nbfp_eq(buf, nblc_f(nbfc_stmt(go, 3), 3), p) * nbfp_eq(buf, nbfc_stmt(go, 4), end)
+}
+// The offset of the first store in the first argument of the rows, `h16` or `h16 + number`.
+pub fn nbty_first(vx: i64, go: i64) -> i64 {
+    let d: i64 = nbfp_skip(nbfn_arg(nbfn_arg(nblc_f(nbfc_stmt(go, 3), 5), 0), 0));
+    if nbfc_is(d, 3) == 0 {
+        return 0;
+    }
+    if nbfc_is(nblc_f(d, 4), 1) == 0 {
+        return 0;
+    }
+    nbfn_lit(nbfv_at(vx, 1), nblc_f(d, 4))
+}
+
+// 1 iff go = `let N; let k; the fill; P = the rows; counter = bound` keeps the meaning of the loop.
+pub fn nbty_run(vx: i64, guard: i64, go: i64, old: i64, key: i64, p: i64, s: i64, bytes: i64) -> i64 {
+    let buf: i64 = nbfv_at(vx, 1);
+    let fill: i64 = nbfc_stmt(go, 2);
+    if nbfc_is(fill, 4) * nbfc_is(nbfc_stmt(go, 3), 21) == 0 {
+        return 0;
+    }
+    if nbfp_same_word(nbtc_kind(buf, fill), 1) * nbfp_same_word(nblc_f(fill, 6), 5) == 0 {
+        return 0;
+    }
+    if nbfc_is(nblc_f(nbfc_stmt(go, 3), 5), 4) == 0 {
+        return 0;
+    }
+    if (nbfv_at(vx, 5) + 1) * 4 > bytes {
+        return 0;
+    }
+    let f: i64 = nbaz_fixed(vx, nbfp_skip(nbfn_arg(fill, 4)));
+    let a: i64 = nbfn_arg(fill, 0);
+    if f == 0 {
+        return 0;
+    }
+    let low: i64 = nbfv_holds(buf, guard, nbfn_bin(9, f, nbaz_f64(vx, 0)));
+    let high: i64 = nbfv_holds(buf, guard, nbfn_bin(5, f, nbaz_f64(vx, 4607182418800017408)));
+    if low * high * nbfc_fixed(buf, nbfv_at(vx, 2), nbfv_at(vx, 6), a) == 0 {
+        return 0;
+    }
+    let first: i64 = nbty_first(vx, go);
+    if nbty_calls(vx, go, p, s, first) == 0 {
+        return 0;
+    }
+    let lets: i64 = nbfn_list(nblc_f(old, 6) + 1);
+    let stores: i64 = nbfn_list(3);
+    if nbty_body(vx, old, key, p, lets, stores) == 0 {
+        return 0;
+    }
+    let from: i64 = nbfp_read(buf, nbfn_list(1), a);
+    let c: i64 = nbfn_arg(fill, 1);
+    if nbfc_is(c, 1) == 0 {
+        return 0;
+    }
+    if nbty_far(buf, nbfp_gain(buf, from, nbfv_h(vx, 2)), nbfp_new(), nbfn_lit(buf, c)) == 0 {
+        return 0;
+    }
+    let mut ok: i64 = 1;
+    let mut j: i64 = 0;
+    while j < 3 {
+        ok = ok * nbty_one(vx, lets, nbfn_at(stores, j), j, first, from, f);
+        j = j + 1;
+    }
+    if ok == 0 {
+        return 0;
+    }
+    nbfz_apart(vx, lets, old)
+}

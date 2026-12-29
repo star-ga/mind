@@ -1,0 +1,154 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The machine code of a table in front of a loop (nb_loop_ahead.mind): two blocks of constant bytes, SSE2
+// only. Their inputs stand in work registers, which hold no name of a function; every other register keeps
+// its content. So the reader of the register homes (nb_opt_home_code2.mind) takes a block for one instruction
+// that touches nothing.
+//
+// ROWS (nbtc_rows): r10 the address of the first row, rdx its step, r11 the table, rcx the rows (1 or more),
+// xmm0 P, xmm1 S. For each row the three low bytes of the entry `P as i64` go to r10, then r10 goes up by
+// rdx and P by S. rax = the bits of the last P.
+//     L: cvttsd2si eax,xmm0 ; addsd xmm0,xmm1 ; mov eax,[r11+rax*4] ; mov [r10],ax ; shr eax,16 ;
+//        mov [r10+2],al ; add r10,rdx ; dec rcx ; jne L ; movq rax,xmm0
+//
+// FILL (nbtc_fill): r10 the address of three source bytes, rdx its step, r11 the first entry, rcx the
+// entries (1 or more), xmm0 the factor f, 0 <= f < 1. Each entry gets trunc(b * f) of its three bytes and a
+// 0. K = floor(65536 * f). Four entries at a time: each byte b stands in the high half of a lane, so pmulhuw
+// gives p = floor(b * K / 256). When the low byte of p is not 255, p >> 8 is trunc(b * f) with the rounding
+// of the f64 product: 256 * b * f lies between p and p + 2 - 1/128, and rounding does not cross a whole
+// number from there. When one lane has 255, the four entries take the f64 way: cvtsi2sd, mulsd, cvttsd2si.
+// The last four entries can overlap the ones before them; fewer than four take the f64 way. Only the three
+// bytes of each entry are read. It keeps rsi, rdi and xmm2 to xmm7 below the frame.
+// PART RULE: std, intrinsics and other parts only.
+
+import std.string;
+import nb_emit_core;
+
+pub fn nbtc_rows(code: String) -> String {
+    nbtc_rows_0(code)
+}
+pub fn nbtc_rows_0(code: String) -> String {
+    let mut c: String = code;
+    c = nb_le(c, 0 - 4514841091158306830, 8);
+    c = nb_le(c, 182749168425798465, 8);
+    c = nb_le(c, 5260840467696773313, 8);
+    c = nb_le(c, 7413335972060385793, 8);
+    c = nb_le(c, 3229486920, 4);
+    c
+}
+
+pub fn nbtc_fill(code: String) -> String {
+    nbtc_fill_4(nbtc_fill_3(nbtc_fill_2(nbtc_fill_1(nbtc_fill_0(code)))))
+}
+pub fn nbtc_fill_0(code: String) -> String {
+    let mut c: String = code;
+    c = nb_le(c, 1229307792226539350, 8);
+    c = nb_le(c, 1085407488038085652, 8);
+    c = nb_le(c, 2624491439511594001, 8);
+    c = nb_le(c, 1229271748605710128, 8);
+    c = nb_le(c, 5152117976804107388, 8);
+    c = nb_le(c, 0 - 3937817384467951770, 8);
+    c = nb_le(c, 0 - 4527225989996408846, 8);
+    c = nb_le(c, 0 - 3931624939275284634, 8);
+    c = nb_le(c, 8507131236413564416, 8);
+    c = nb_le(c, 8146843463842752255, 8);
+    c = nb_le(c, 0 - 9075029254432356138, 8);
+    c = nb_le(c, 0 - 4319161611282546483, 8);
+    c
+}
+pub fn nbtc_fill_1(code: String) -> String {
+    let mut c: String = code;
+    c = nb_le(c, 7350510891529469970, 8);
+    c = nb_le(c, 0 - 4319161611252087793, 8);
+    c = nb_le(c, 1316377167730446868, 8);
+    c = nb_le(c, 0 - 8266071445884410366, 8);
+    c = nb_le(c, 1082014841803526708, 8);
+    c = nb_le(c, 419050335760434870, 8);
+    c = nb_le(c, 0 - 5328033142248566938, 8);
+    c = nb_le(c, 563165523836278340, 8);
+    c = nb_le(c, 0 - 1950323179177177242, 8);
+    c = nb_le(c, 0 - 2132437489135120538, 8);
+    c = nb_le(c, 0 - 2169592186069053594, 8);
+    c = nb_le(c, 0 - 760809927337898138, 8);
+    c
+}
+pub fn nbtc_fill_2(code: String) -> String {
+    let mut c: String = code;
+    c = nb_le(c, 0 - 2661795792170293752, 8);
+    c = nb_le(c, 8363016192202335958, 8);
+    c = nb_le(c, 8146843250839217903, 8);
+    c = nb_le(c, 7352359973737072851, 8);
+    c = nb_le(c, 1981319137004906255, 8);
+    c = nb_le(c, 353958392017305733, 8);
+    c = nb_le(c, 0 - 8265231216120592881, 8);
+    c = nb_le(c, 0 - 8986914624510536172, 8);
+    c = nb_le(c, 0 - 736535575303, 8);
+    c = nb_le(c, 5244486846049682616, 8);
+    c = nb_le(c, 2975175862544549513, 8);
+    c = nb_le(c, 0 - 5061156162676669966, 8);
+    c
+}
+pub fn nbtc_fill_3(code: String) -> String {
+    let mut c: String = code;
+    c = nb_le(c, 0 - 224399156314108, 8);
+    c = nb_le(c, 0 - 4088706397157896961, 8);
+    c = nb_le(c, 0 - 5328039834155959548, 8);
+    c = nb_le(c, 3030908177975567878, 8);
+    c = nb_le(c, 3175023342060040936, 8);
+    c = nb_le(c, 5095277324325634501, 8);
+    c = nb_le(c, 3030908177975567873, 8);
+    c = nb_le(c, 3175023342060040936, 8);
+    c = nb_le(c, 0 - 5328037930335714875, 8);
+    c = nb_le(c, 1149242465944207942, 8);
+    c = nb_le(c, 1149236324150208554, 8);
+    c = nb_le(c, 5188915623702414636, 8);
+    c
+}
+pub fn nbtc_fill_4(code: String) -> String {
+    let mut c: String = code;
+    c = nb_le(c, 0 - 3514698010367306239, 8);
+    c = nb_le(c, 0 - 7029550572906215821, 8);
+    c = nb_le(c, 0 - 8266065255747452088, 8);
+    c = nb_le(c, 1152921501619016244, 8);
+    c = nb_le(c, 1163155827811685392, 8);
+    c = nb_le(c, 7786740386447495183, 8);
+    c = nb_le(c, 1098918389982638116, 8);
+    c = nb_le(c, 6972842469681822736, 8);
+    c = nb_le(c, 24159, 2);
+    c
+}
+
+// ---- the blocks in finished code ----
+// The length of the block that starts at code[p], or 0: all of its bytes count.
+pub fn nbtc_known(code: i64, n: i64, p: i64) -> i64 {
+    if p + 36 > n {
+        return 0;
+    }
+    let w: i64 = __mind_load_i64(code + p);
+    if w == 0 - 4514841091158306830 {
+        return nbtc_is(code, n, p, nbtc_rows(string_new()));
+    }
+    if w == 1229307792226539350 {
+        return nbtc_is(code, n, p, nbtc_fill(string_new()));
+    }
+    0
+}
+pub fn nbtc_is(code: i64, n: i64, p: i64, block: String) -> i64 {
+    let len: i64 = string_len(block);
+    if p + len > n {
+        return 0;
+    }
+    let at: i64 = string_addr(block);
+    let mut i: i64 = 0;
+    let mut other: i64 = 0;
+    while i < len {
+        other = other | (__mind_load_i8(code + p + i) ^ __mind_load_i8(at + i));
+        i = i + 1;
+    }
+    if other != 0 {
+        return 0;
+    }
+    len
+}
