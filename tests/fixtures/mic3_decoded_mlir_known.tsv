@@ -1,2 +1,4 @@
 # Modules whose MLIR text from the decoded bytes differs from the text of the live module: path, tab, reason. With the function types of the source the texts are equal. A new program with such a type needs a row, and the test proves the reason of each row.
 examples/detmath_kat/main.mind	the type f64 of a parameter or a result is not in the bytes
+tests/fixtures/string_text_limits.mind	the type f64 of a parameter of an imported function (`string_from_f64`) is not in the bytes
+tests/std_format/toml_float_value.mind	the type f64 of the result of an imported function (`tv_float_value`) is not in the bytes

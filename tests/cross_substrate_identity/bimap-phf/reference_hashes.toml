@@ -61,6 +61,15 @@
 # substrate-independent (frontend/IR emit, no SIMD), so the neon line carries the same
 # hash; it is NOT re-measured on real aarch64 here and the ubuntu-24.04-arm CI job
 # recomputes it. Row: tests/fixtures/identity_rebless_0106.tsv.
+#
+# Re-bless 2026-12-28: only a TYPE RECORD moved, no table, no code and no value. Since the
+# signature record of mic@3 (docs/ir-stability.md) the bytes hold the types of a function
+# whose signature has a type other than i64; here they are the three functions
+# print_pair_line, currency_to_str and currency_from_str. PROVED: the present bytes with these
+# three records taken out have the OLD digest, and the MLIR text and the IR text of 0.10.8 and
+# of this build are equal byte for byte. The value is substrate-independent (frontend/IR
+# emit), so the neon line carries the same hash; it is NOT re-measured on real aarch64 here
+# and the ubuntu-24.04-arm CI job recomputes it. Row: tests/fixtures/identity_rebless_0106.tsv.
 
-avx2 = "9ecfbead59839ba437679e92f06e355df58be1c7b33f32a256552eef192caf4c"
-neon = "9ecfbead59839ba437679e92f06e355df58be1c7b33f32a256552eef192caf4c"
+avx2 = "187b5788188faa84e1ecf266bf9077f8b5be282530d9f109fbe3fc6c79ed3933"
+neon = "187b5788188faa84e1ecf266bf9077f8b5be282530d9f109fbe3fc6c79ed3933"

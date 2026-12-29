@@ -130,6 +130,40 @@ SEMANTIC_EDIT_EXCLUSIONS = {
         "e9e0b363: the line-start `// std/mlkem768.mind` comment line is moved off the "
         "line start so the seed module-bound scan reads one bound (comment text edit)"
     ),
+    # 0.10.9: edits of data programs and of two std modules (none is layout-only).
+    "examples/mindc_mind/testdata/native_record_array/reference_u8.mind": (
+        "51d4187b: the number 300 of a u8 element is written `300 as u8` (semantic edit)"
+    ),
+    "examples/mindc_mind/testdata/native_record_array/u8_copy_out.mind": (
+        "51d4187b: the number 300 of a u8 element is written `300 as u8` (semantic edit)"
+    ),
+    "examples/mindc_mind/testdata/native_record_array/u8_direct_loop.mind": (
+        "51d4187b: the number 300 of a u8 element is written `300 as u8` (semantic edit)"
+    ),
+    "tests/selfhost_gaps/prec-add-bitand.mind": (
+        "d1a457f7: the grouping of the two operators is written with parentheses (a token edit)"
+    ),
+    "tests/selfhost_gaps/prec-add-bitor.mind": (
+        "d1a457f7: the grouping of the two operators is written with parentheses (a token edit)"
+    ),
+    "tests/selfhost_gaps/prec-add-shift.mind": (
+        "d1a457f7: the grouping of the two operators is written with parentheses (a token edit)"
+    ),
+    "tests/selfhost_gaps/prec-mul-bitand.mind": (
+        "d1a457f7: the grouping of the two operators is written with parentheses (a token edit)"
+    ),
+    "tests/selfhost_gaps/prec-samebit-or-and.mind": (
+        "d1a457f7: the grouping of the two operators is written with parentheses (a token edit)"
+    ),
+    "tests/selfhost_gaps/prec-shift-mul.mind": (
+        "d1a457f7: the grouping of the two operators is written with parentheses (a token edit)"
+    ),
+    "std/io.mind": (
+        "b72eaed8: a count below 0 ends the program, by std_bounds_count of std.arena (semantic edit)"
+    ),
+    "std/ring.mind": (
+        "0f1fd023, bf29d520: ring_write asks for room before it reads a byte (semantic edit)"
+    ),
     "examples/detmath_kat/main.mind": (
         "675db451: the private detmath kernel copies are removed for `import std.detmath`, "
         "+77/-362 (semantic edit)"

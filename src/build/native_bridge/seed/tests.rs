@@ -185,7 +185,7 @@ fn a_seed_with_a_different_length_is_refused() {
 #[test]
 fn the_embedded_std_seed_matches_the_manifest_pin() {
     let modules = super::super::frozen_std_seed_modules();
-    assert_eq!(EMBEDDED_STD_SEED.len(), 21, "one entry per seed row");
+    assert_eq!(EMBEDDED_STD_SEED.len(), 29, "one entry per seed row");
     let sources = verified_std_seed(EMBEDDED_STD_SEED, &modules, STD_MANIFEST)
         .expect("embedded std seed must match SEED_BLOB_SHA256");
     assert_eq!(sources.len(), modules.len());
