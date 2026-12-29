@@ -21,6 +21,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::ast::{Node, TypeAnn};
 
+#[cfg(feature = "cross-module-imports")]
+pub(crate) mod full_names;
+
 thread_local! {
     /// Aliases owned by the module currently being lowered. Lowering has many
     /// recursive statement paths, so keeping the owner-scoped table here lets
@@ -73,6 +76,10 @@ impl LocalTypeAliases {
 
     #[cfg(feature = "cross-module-imports")]
     fn read_through_registry(&self, ty: TypeAnn) -> TypeAnn {
+        // The registry asks the active aliases for a full name.
+        let mut names = self.aliases.keys();
+        let full = names.any(|name| name.contains('.') && !full_names::has(name));
+        let _active = full.then(|| self.install());
         crate::qualified_enums::canonical_type_here(&ty, &self.imports)
     }
 

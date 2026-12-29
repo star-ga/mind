@@ -8,6 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::{canonical_module, last_part, qualifier_matches};
 use crate::ast::{Node, TypeAnn};
+use crate::eval::type_aliases::full_names;
 
 /// `owner.T` for each type parameter of a function of each module.
 fn type_params(parsed: &[(String, crate::ast::Module)]) -> BTreeSet<String> {
@@ -85,6 +86,19 @@ pub(crate) fn writes_type(name: &str) -> bool {
         crate::ir::with_global_enums(|global| global.qualified.written_types.contains(&key))
     };
     super::current_module_path().is_some_and(written)
+}
+
+/// Does another file than the one that is read now have a type or a type parameter `name`?
+pub(crate) fn is_far_type(name: &str) -> bool {
+    let here = super::current_module_path();
+    let far = |key: &String| {
+        let split = key.rsplit_once('.');
+        split.is_some_and(|(owner, last)| last == name && here.as_deref() != Some(owner))
+    };
+    crate::ir::with_global_enums(|global| {
+        let all = &global.qualified;
+        all.type_params.iter().any(far) || all.declared_types.iter().any(far)
+    })
 }
 
 /// The result of each C function of `owner`, under a key that no constant has: the test run
@@ -192,7 +206,8 @@ impl super::Registry {
         imports: &[String],
         current: Option<&str>,
     ) -> Option<TypeAnn> {
-        if current.is_some_and(|module| self.declared_types.contains(&format!("{module}.{name}"))) {
+        let own = current.map(|module| format!("{module}.{name}"));
+        if own.is_some_and(|own| self.declared_types.contains(&own) && !full_names::has(&own)) {
             return None;
         }
         if self.is_type_param(name, current, imports) {

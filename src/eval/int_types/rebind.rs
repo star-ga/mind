@@ -30,14 +30,14 @@ use crate::eval::operand_order::{Names, effects, reads};
 use crate::eval::type_aliases::LocalTypeAliases;
 use crate::type_checker::nerve_walk::any;
 
-/// The module with one name for a list (`lists`), the owner of each struct (`own_structs`) and
+/// The module with one name for a list (`lists`), the meaning of its type names (`own_names`) and
 /// these assignments written out; `None` when it has none. The owners come first: the pass
 /// reads the types of the fields.
 pub(in crate::eval) fn normalize(module: &Module) -> Option<Module> {
     let listed = crate::eval::slice_abi::lists::normalize(module);
     let module = listed.as_ref().unwrap_or(module);
     #[cfg(feature = "cross-module-imports")]
-    let owned = crate::eval::type_names::own_structs(module);
+    let owned = crate::eval::type_names::own_names(module);
     #[cfg(not(feature = "cross-module-imports"))]
     let owned = None;
     updates(owned.as_ref().unwrap_or(module))
