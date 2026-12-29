@@ -63,7 +63,8 @@ pub fn nbsz_still(tx: i64, s: i64) -> i64 {
 
 // 1 iff no statement of block b from i to n - 1 stores. Behind the loop w (w not 0) stand the loops that the program had there: such a
 // loop is no store only when it follows w with nothing but such loops between, here and in the blocks inside, and has its test.
-// Word 6 of tx: 1 when another statement stood behind w. What it does is no question of this reading.
+// Word 6 of tx: 1 when another statement stood behind w, what it does is no question of this reading; or when the way to w went into a
+// block behind a `let` that binds a name of the test: outside of that block the same text names something else.
 pub fn nbsz_calm(tx: i64, b: i64, i: i64, n: i64, w: i64) -> i64 {
     if i >= n {
         return 1;
@@ -86,7 +87,19 @@ pub fn nbsz_between(tx: i64, b: i64, i: i64, w: i64) -> i64 {
     if __mind_load_i64(tx + 40) == 0 {
         return 1;
     }
-    nbsq_and(nbsz_calm(tx, b, 0, i, 0), nbsz_calm(tx, b, i + 1, nblc_f(b, 6), w))
+    let ok: i64 = nbsq_and(nbsz_calm(tx, b, 0, i, 0), nbsz_calm(tx, b, i + 1, nblc_f(b, 6), w));
+    let mut j: i64 = 0;
+    while j < i {
+        let l: i64 = nbfc_stmt(b, j);
+        if nbfc_is(l, 6) == 1 {
+            let name: i64 = nblc_f(l, 3);
+            if nblc_scan(__mind_load_i64(tx + 8), nblc_f(w, 3), 4, nblc_f(name, 1), nblc_f(name, 2)) != 0 {
+                __mind_store_i64(tx + 48, 1)
+            }
+        }
+        j = j + 1;
+    }
+    ok
 }
 
 // Statement s as written and t in the new tree: the inner loop with a right new way in front, somewhere in the branches of s, or 0.

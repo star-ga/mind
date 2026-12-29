@@ -1,21 +1,20 @@
-// FIRES, and the entries do not stay: the counter starts again inside of an `if`, and the second loop stands behind it.
+// DOES NOT FIRE in the runner, where the program goes straight to the compiler; through the driver it fires, and the entries do not stay: the name of the second loop gets its start inside of an `if` behind the rows.
 fn draw(img: i64, tex: i64, h: i64) {
     for x in 0..12 + 0 {
         if x == 11 { continue; }
-        let mut y = 0; let mut n = 0;
-        while y < h {
-            let r = y; y = y + 1;
-            let k = (r * 64) / h;
+        let mut y = h;
+        for y in 0..h {
+            let k = (y * 64) / h;
             if k < 0 { continue; }
             if k > 63 { continue; }
             let c = __mind_load_i64(tex + k * 64);
-            let o = (r * 12 + x) * 3;
+            let o = (y * 12 + x) * 3;
             __mind_store_i8(img + o, c);
             __mind_store_i8(img + o + 1, c >> 8);
             __mind_store_i8(img + o + 2, c >> 16);
         }
-        if x >= 0 { y = 0; n = 1; }
-        while y < h { __mind_store_i8(tex + y * 64, x + n); y = y + 1; }
+        if x >= 0 { y = 0; }
+        while y < h { __mind_store_i8(tex + y * 64, x + 1); y = y + 1; }
     }
 }
 fn main() -> i64 {

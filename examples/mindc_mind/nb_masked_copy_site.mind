@@ -87,6 +87,24 @@ pub fn nbss_behind(lx: i64, at: i64, sa: i64, n: i64, i: i64) -> i64 {
     }
     1
 }
+// The way out of a block: a `let` of the block in front of statement p that binds a name of the test makes this name another one outside,
+// also when a loop there has the same text. Then the cell gets 0.
+pub fn nbss_leave(lx: i64, at: i64, sa: i64, p: i64) -> i64 {
+    let mut j: i64 = 0;
+    while j < p {
+        let s: i64 = __mind_load_i64(sa + j * 8);
+        let w: i64 = __mind_load_i64(at);
+        if w != 0 {
+            if ast_kind(s) == ast_let() {
+                if nbfm_reads(lx, ast_child0(w), ast_child0(s)) != 0 {
+                    __mind_store_i64(at, 0)
+                }
+            }
+        }
+        j = j + 1;
+    }
+    0
+}
 // 0 iff the quiet statement s leaves each name of the expression e as it is. An `if` and a block count as a change.
 pub fn nbss_starts(lx: i64, s: i64, e: i64) -> i64 {
     let k: i64 = ast_kind(s);
@@ -163,6 +181,7 @@ pub fn nbss_one(fx: i64, wo: i64, b: i64, p: i64, at: i64) -> i64 {
             return b;
         }
         let _k: i64 = nbss_keep(fx, nbss_quiet_list(lx, sa, p, 0) * nbss_behind(lx, at, sa, n, p + 1));
+        let _o: i64 = nbss_leave(lx, at, sa, p);
         return nbkp_swap(b, p, t);
     }
     let front: i64 = nbsr_try(fx, wo, x);
@@ -171,6 +190,7 @@ pub fn nbss_one(fx: i64, wo: i64, b: i64, p: i64, at: i64) -> i64 {
     }
     __mind_store_i64(at, x);
     let _q: i64 = nbss_keep(fx, nbss_quiet_list(lx, sa, p, 0) * nbss_behind(lx, at, sa, n, p + 1));
+    let _o: i64 = nbss_leave(lx, at, sa, p);
     let l: i64 = nbfn_list(n + 1);
     let _a: i64 = nbkt_copy(l, sa, 0, p);
     let _f: i64 = nbfn_add(l, front);
