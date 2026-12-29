@@ -105,13 +105,13 @@ pub fn nbfw_unkey(buf: i64, key: i64, y: i64) -> i64 {
         return n;
     }
     if k != 6 {
-        __mind_store_i64(n + 24, nbfw_unkey(buf, key, nblc_f(y, 3)));
+        __mind_store_i64(n + 24, nbfw_unkey(buf, key, nblc_f(y, 3)))
     }
     if (k - 3) * (k - 16) == 0 {
-        __mind_store_i64(n + 32, nbfw_unkey(buf, key, nblc_f(y, 4)));
+        __mind_store_i64(n + 32, nbfw_unkey(buf, key, nblc_f(y, 4)))
     }
     if (k - 6) * (k - 16) == 0 {
-        __mind_store_i64(n + 40, nbfw_unkey(buf, key, nblc_f(y, 5)));
+        __mind_store_i64(n + 40, nbfw_unkey(buf, key, nblc_f(y, 5)))
     }
     n
 }
