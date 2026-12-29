@@ -197,6 +197,11 @@ NATIVE_ONLY_CASES = ast.literal_eval((HERE / "testdata/native_libc_rows/ROWS.txt
      "fixture": "#[native_opt(full)]\nfn main() -> i64 { 7 }"},
     {"id": "opt_attr_form_front_door", "family": "native_opt", "front_door": True,
      "fixture": "#[native_opt(full)]\nfn main() -> i64 { 7 }", "stderr_required": "lane.source.function_contract"},
+    # An image finds its own header (nb_own_head.mind): the literals stand with it, and at level full nothing is mapped at
+    # 0x400000 when they pass the first page.
+    *({"id": f"own_head_{lvl}_{n}", "family": "native_opt", "direct_feed": True, "expect_exit": 0,
+       "fixture": line + (HERE / "nb_own_head.mind").read_text() + (FIXTURES / "own_head_cases.mind").read_text().replace("print(text());", f'print("{"h" * n}");')}
+      for lvl, line in (("off", ""), ("full", "// mind: native_opt = full\n")) for n in (3, 5000)),
     # M-A4 LICM on the self-host, declaration absent and present.
     # A loop-body shadow exits 164. A narrow i32 let exits 44 (the Rust lane
     # refuses that binding). Prefix `&` is outside the native lowering: both

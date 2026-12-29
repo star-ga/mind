@@ -1,0 +1,18 @@
+// Cases for examples/mindc_mind/nb_own_head.mind: the rows of native_lane_value_shapes_smoke.py build the part's own
+// text followed by this file, with a literal of 3 or 5000 bytes in the place of the call `text`. Exit 0: the image finds its own header, with the
+// size of a program header and a first one that is loaded.
+fn main() -> i64 {
+    print(text());
+    let h: i64 = nboh_at(4194304, 8388608);
+    if (__mind_load_i64(h) & 4294967295) != 1179403647 {
+        return 1;
+    }
+    if (__mind_load_i64(h + 54) & 65535) != 56 {
+        return 2;
+    }
+    let first: i64 = h + __mind_load_i64(h + 32);
+    if (__mind_load_i64(first) & 4294967295) != 1 {
+        return 3;
+    }
+    return 0;
+}
