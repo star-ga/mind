@@ -42,6 +42,7 @@ fn late_store_sees_the_array_of_its_index_and_value() {
                 100_005_300,
             ),
             at("compound_value", "a[1] += { a = b; 5 };", 100_007_300),
+            at("compound_index", "a[{ a = b; 1 }] += 5;", 100_205_300),
         ],
     );
 }

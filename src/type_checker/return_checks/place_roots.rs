@@ -15,6 +15,7 @@
 use super::{Pretty, diag_from_span};
 use crate::ast::{FnDefData, Literal, Module, Node, Pattern, Span, TypeAnn};
 use crate::diagnostics::{NOT_MUTABLE_CODE, Severity};
+use crate::parser::is_part_name;
 use crate::type_checker::nerve_walk::for_each_child;
 
 const CODE: &str = "E2402";
@@ -29,17 +30,19 @@ pub(super) fn is_change(message: &str) -> bool {
 
 /// What binds a name.
 #[derive(Clone, Copy, PartialEq)]
-enum By {
+enum By<'a> {
     /// `let mut`, or a name with a rule of its own.
     Free,
     Let,
     Param,
     Loop,
     Pattern,
+    /// The parser, for a part of a compound store: the name at the start of that part.
+    Part(Option<&'a str>),
 }
 
 struct Roots<'a> {
-    names: Vec<(&'a str, By)>,
+    names: Vec<(&'a str, By<'a>)>,
     found: Vec<(Span, String)>,
 }
 
@@ -87,20 +90,24 @@ impl<'a> Roots<'a> {
     /// Record the assignment `span` to a place of the root `name`; `whole`: to the name itself.
     fn store(&mut self, name: &str, whole: bool, span: Span) {
         let bound = self.names.iter().rev().find(|(of, _)| *of == name);
+        let bound = bound.map(|(_, by)| *by);
         let what = match bound {
-            Some((_, By::Let)) => format!(
+            Some(By::Part(of)) => {
+                return of.into_iter().for_each(|of| self.store(of, whole, span));
+            }
+            Some(By::Let) => format!(
                 "a `let` without `mut` binds it; write `let mut {name}` where it is bound"
             ),
-            Some((_, By::Param)) if whole => {
+            Some(By::Param) if whole => {
                 "it is a parameter; bind a name to its value, `let mut b = a;`, and change that one"
                     .to_string()
             }
-            Some((_, By::Loop)) => {
+            Some(By::Loop) => {
                 "it is the variable of a `for`; bind another name in the body, `let mut j = i;`, or \
                  count with a `while`"
                     .to_string()
             }
-            Some((_, By::Pattern)) => {
+            Some(By::Pattern) => {
                 "a pattern binds it; bind a name to its value, `let mut b = a;`, and change that \
                  one"
                 .to_string()
@@ -122,8 +129,12 @@ impl<'a> Roots<'a> {
                 ..
             } => {
                 self.visit(value);
-                self.names
-                    .push((name, if *mutable { By::Free } else { By::Let }));
+                let by = match mutable {
+                    true => By::Free,
+                    false if is_part_name(name) => By::Part(root(value)),
+                    false => By::Let,
+                };
+                self.names.push((name, by));
             }
             Node::LetTuple {
                 names,

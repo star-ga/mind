@@ -53,6 +53,19 @@ fn a_part_of_a_place_reads_what_the_part_before_it_wrote() {
                 721,
             ),
             row(
+                "part_before_an_assignment_in_a_fixed_array",
+                "let mut i: i64 = 0; \
+                 let mut a: array<Q> = [Q { xs: [1, 2, 3], k: 0 }, Q { xs: [10, 20, 30], k: 0 }]; \
+                 a[i].xs[{ i = 1; 1 }] += 5; return a[0].xs[1] * 100 + a[1].xs[1] + i;",
+                721,
+            ),
+            row(
+                "value_gives_the_name_of_a_nested_record_to_another",
+                "let mut w = new_w(); let old = w; w.q.xs[1] += { w = new_w(); w.q.xs[1] = 9; 5 }; \
+                 return old.q.xs[1] * 100 + w.q.xs[1];",
+                709,
+            ),
+            row(
                 "value_gives_the_name_of_the_record_to_another",
                 "let mut q = Q { xs: [1, 2, 3], k: 0 }; let old = q; \
                  q.xs[1] += { q = Q { xs: [7, 8, 9], k: 0 }; 5 }; \
