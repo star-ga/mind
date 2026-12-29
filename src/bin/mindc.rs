@@ -283,8 +283,8 @@ enum Command {
     },
     /// Regenerate Mind.lock from the current Mind.toml (RFC 0008 Phase E).
     ///
-    /// Resolves all path and git dependencies, fetches git deps if needed,
-    /// and writes a fully pinned Mind.lock. A build with a path dependency checks it.
+    /// Resolves all path and git dependencies, fetches git deps if needed, and writes a fully pinned
+    /// Mind.lock. A build refuses a stale one with a path dependency, and warns with another kind.
     Lock {
         /// Only verify — do not write Mind.lock; exit 1 if stale.
         #[arg(long)]

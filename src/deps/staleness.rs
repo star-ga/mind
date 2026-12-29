@@ -5,8 +5,10 @@
 //! Reads no tree and no network. MIND place: `mo_lock_names` of `tools/modules/mo_lock.mind`.
 
 use std::collections::BTreeSet;
+use std::path::Path;
 
-use super::{DepError, DepKind, LockEntry, MindLock, address};
+use super::{DepError, DepKind, LockEntry, MindLock, address, load_lockfile};
+use crate::project::{DependencySpec, ProjectManifest};
 
 /// A full commit id, which names one commit with no look at the repository.
 fn is_full_id(rev: &str) -> bool {
@@ -33,9 +35,8 @@ pub(super) fn requested_name(
 /// The commit of a git entry is the one that the manifest asks for.
 fn check_git_ref(
     entry: &LockEntry,
-    rev: Option<&str>,
-    tag: Option<&str>,
-    branch: Option<&str>,
+    [rev, tag, branch]: [Option<&str>; 3],
+    note: fn(&str),
 ) -> Result<(), DepError> {
     let stale = |locked: &str, asked: &str| {
         Err(DepError::LockStale(format!(
@@ -57,11 +58,11 @@ fn check_git_ref(
         Some(locked) => stale(locked, &asked),
         // A lock of an older release has no name to compare; it stays valid.
         None => {
-            eprintln!(
+            note(&format!(
                 "note: Mind.lock does not record which name gave the commit of '{}' \
                  (Mind.toml asks for '{asked}'): run 'mindc lock' to record it",
                 entry.name
-            );
+            ));
             Ok(())
         }
     }
@@ -80,10 +81,76 @@ pub(super) fn same_entries(existing: &[LockEntry], new: &[LockEntry]) -> bool {
         })
 }
 
+/// The dependencies of `manifest` that `Mind.lock` records, by name.
+pub(super) fn recorded(manifest: &ProjectManifest) -> Vec<(String, DepKind)> {
+    let mut out: Vec<(String, DepKind)> = manifest
+        .dependencies
+        .iter()
+        .filter_map(|(name, spec)| match spec {
+            DependencySpec::Path { path, .. } => Some((name.clone(), DepKind::Path(path.clone()))),
+            DependencySpec::Git {
+                git,
+                rev,
+                tag,
+                branch,
+                ..
+            } => Some((
+                name.clone(),
+                DepKind::Git {
+                    url: git.clone(),
+                    rev: rev.clone(),
+                    tag: tag.clone(),
+                    branch: branch.clone(),
+                },
+            )),
+            _ => None,
+        })
+        .collect();
+    out.sort_by(|a, b| a.0.cmp(&b.0));
+    out
+}
+
+/// The `Mind.lock` of the project, when it states what `relevant` asks for. `note` gets the text
+/// for an entry of an older lock, which is valid.
+pub(super) fn agreed_lock(
+    project_root: &Path,
+    relevant: &[(String, DepKind)],
+    note: fn(&str),
+) -> Result<MindLock, DepError> {
+    let lock_path = project_root.join("Mind.lock");
+    if !lock_path.exists() {
+        return Err(DepError::LockMissing(
+            "Mind.lock not found. Run 'mindc lock' to generate it.".to_string(),
+        ));
+    }
+    let lock = load_lockfile(&lock_path)
+        .map_err(|e| DepError::Io(format!("cannot read Mind.lock: {e}")))?;
+    check_lockfile_staleness(relevant, &lock, note)?;
+    Ok(lock)
+}
+
+/// Why `Mind.lock` does not state what `manifest` asks for, in one line without the command that
+/// repairs it. Reads `Mind.lock` and nothing else: no tree, no cache folder, no git.
+pub(crate) fn lock_disagreement(project_root: &Path, manifest: &ProjectManifest) -> Option<String> {
+    let error = agreed_lock(project_root, &recorded(manifest), |_| ()).err()?;
+    let text = error.to_string();
+    let why = text.split("Run 'mindc lock'").next().unwrap_or(&text);
+    let lines: Vec<&str> = why.lines().map(str::trim).collect();
+    let why = lines.join(" ");
+    let why = why.trim_end_matches([' ', '.']);
+    if matches!(error, DepError::LockStale(_)) {
+        return Some(why.to_string()); // it names the dependency
+    }
+    let mut names: Vec<String> = manifest.dependencies.keys().cloned().collect();
+    names.sort();
+    Some(format!("{why} (Mind.toml names `{}`)", names.join("`, `")))
+}
+
 /// `Mind.lock` names the dependencies of `Mind.toml`, each with its source and its commit.
 pub(super) fn check_lockfile_staleness(
     relevant: &[(String, DepKind)],
     lock: &MindLock,
+    note: fn(&str),
 ) -> Result<(), DepError> {
     let lock_names: BTreeSet<&str> = lock.dependencies.iter().map(|e| e.name.as_str()).collect();
     let manifest_names: BTreeSet<&str> = relevant.iter().map(|(n, _)| n.as_str()).collect();
@@ -136,7 +203,8 @@ pub(super) fn check_lockfile_staleness(
                 rev, tag, branch, ..
             } = kind
             {
-                check_git_ref(entry, rev.as_deref(), tag.as_deref(), branch.as_deref())?;
+                let asked = [rev.as_deref(), tag.as_deref(), branch.as_deref()];
+                check_git_ref(entry, asked, note)?;
             }
         }
     }
@@ -172,7 +240,7 @@ mod tests {
             schema_version: 1,
             dependencies: vec![locked],
         };
-        check_lockfile_staleness(&[("remote".to_string(), git)], &lock)
+        check_lockfile_staleness(&[("remote".to_string(), git)], &lock, |_| ())
     }
 
     #[test]

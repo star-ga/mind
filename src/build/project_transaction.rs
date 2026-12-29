@@ -108,8 +108,6 @@ pub(super) fn open_explicit(
                 drop(lock);
                 return open_explicit(probe_root(entry_dir)?, entry_dir, entry_path);
             }
-            let manifest = load_manifest(&root)
-                .map_err(|e| BuildError::Invalid(format!("manifest error: {e}")))?;
             // One build rule: a named entry inside a project builds THAT
             // project, with the same module graph as `mindc build` with no
             // path, only the entry changes. Scoping a co-located bare manifest
@@ -117,12 +115,7 @@ pub(super) fn open_explicit(
             // the build failed at the first call into one (`E2003`). The
             // leftover temporary manifest that scoping guarded against carries
             // the marker and was removed above, so only a real manifest is here.
-            Ok(BuildTransaction {
-                root,
-                manifest,
-                lock,
-                single_file: false,
-            })
+            governed(root, lock)
         }
         None => {
             // The project lock also protects standalone builds. The manifest
@@ -143,9 +136,14 @@ pub(super) fn open_explicit(
 pub(super) fn open_project() -> Result<BuildTransaction, BuildError> {
     let lock = lock_cwd_project()
         .map_err(|e| BuildError::Invalid(format!("cannot locate Mind.toml: {e}")))?;
-    let root = lock.root().to_path_buf();
+    governed(lock.root().to_path_buf(), lock)
+}
+
+/// The transaction of the project at `root`: its manifest, and the word on its `Mind.lock`.
+fn governed(root: PathBuf, lock: ProjectBuildLock) -> Result<BuildTransaction, BuildError> {
     let manifest =
         load_manifest(&root).map_err(|e| BuildError::Invalid(format!("manifest error: {e}")))?;
+    crate::project::path_deps::warn_stale_lock(&root, &manifest);
     Ok(BuildTransaction {
         root,
         manifest,

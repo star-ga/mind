@@ -76,7 +76,8 @@ pub(crate) fn native_artifact_path(
 /// manifest's own entry, that entry (project-root-relative, inside the root).
 ///
 /// One owner for the native route: `run_build` makes the same name and stem
-/// checks on the MLIR route, so the two routes refuse the same manifest.
+/// checks on the MLIR route, so the two routes refuse the same manifest. A manifest that passes
+/// gets the word on its `Mind.lock`, as `project_transaction::governed` gives it there.
 pub(crate) fn refuse_unconfined_manifest(
     root: &Path,
     manifest: &crate::project::ProjectManifest,
@@ -88,6 +89,7 @@ pub(crate) fn refuse_unconfined_manifest(
         crate::project::resolve_project_entry(root, &manifest.build.entry)
             .map_err(|e| super::BuildError::Invalid(format!("{e:#}")))?;
     }
+    crate::project::path_deps::warn_stale_lock(root, manifest);
     Ok(())
 }
 

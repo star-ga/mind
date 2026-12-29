@@ -17,8 +17,8 @@
 //!
 //! - **AP-1** (URL-only identity): git deps are identified by the triple
 //!   `(git_url, rev, tree_sha256)`. A bare URL or rev is not sufficient.
-//! - **AP-2** (optional lockfile): `Mind.lock` is *mandatory*. `mindc build`
-//!   fails with a clear message if it is absent or stale.
+//! - **AP-2** (optional lockfile): `mindc build` refuses an absent or stale `Mind.lock` in a
+//!   project with a path dependency. With another dependency it warns; 0.11 refuses.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -35,7 +35,8 @@ mod staleness;
 mod tree_hash;
 use git_cmd::run_git;
 use guard::{added_file_note, check_keys, copy_dir_all, path_dep_tree, refuse_dash_ref};
-use staleness::{check_lockfile_staleness, requested_name, same_entries};
+pub(crate) use staleness::lock_disagreement;
+use staleness::{agreed_lock, recorded, requested_name, same_entries};
 pub(crate) use tree_hash::NEVER_HASHED;
 pub use tree_hash::compute_tree_sha256;
 
@@ -182,17 +183,7 @@ pub fn resolve_and_verify_deps(
         return Ok(ResolvedDeps::default());
     }
 
-    let lock_path = project_root.join("Mind.lock");
-    if !lock_path.exists() {
-        return Err(DepError::LockMissing(
-            "Mind.lock not found. Run 'mindc lock' to generate it.".to_string(),
-        ));
-    }
-
-    let lock = load_lockfile(&lock_path)
-        .map_err(|e| DepError::Io(format!("cannot read Mind.lock: {e}")))?;
-
-    check_lockfile_staleness(&relevant, &lock)?;
+    let lock = agreed_lock(project_root, &relevant, |note| eprintln!("{note}"))?;
 
     let mut entries: Vec<LockEntry> = Vec::new();
     for entry in &lock.dependencies {
@@ -395,32 +386,8 @@ fn clean_entry_cache(entry: &LockEntry, root: &Path) {
 
 /// A key becomes a `name = "…"` line of `Mind.lock`: path text is refused.
 fn collect_relevant_deps(manifest: &ProjectManifest) -> Result<Vec<(String, DepKind)>, DepError> {
-    use crate::project::DependencySpec;
     check_keys(manifest.dependencies.keys()).map_err(|e| DepError::Invalid(e.to_string()))?;
-    let mut out: Vec<(String, DepKind)> = manifest
-        .dependencies
-        .iter()
-        .filter_map(|(name, spec)| match spec {
-            DependencySpec::Path { path, .. } => Some((name.clone(), DepKind::Path(path.clone()))),
-            DependencySpec::Git {
-                git,
-                rev,
-                tag,
-                branch,
-                ..
-            } => Some((
-                name.clone(),
-                DepKind::Git {
-                    url: git.clone(),
-                    rev: rev.clone(),
-                    tag: tag.clone(),
-                    branch: branch.clone(),
-                },
-            )),
-            _ => None,
-        })
-        .collect();
-    out.sort_by(|a, b| a.0.cmp(&b.0));
+    let out = recorded(manifest);
     for (name, kind) in &out {
         if let DepKind::Git { url, .. } = kind {
             address::warn(name, url);

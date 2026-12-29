@@ -124,6 +124,32 @@ pub(crate) fn dep_roots_locked(project_root: &Path) -> Result<Vec<DepRoot>> {
     Ok(deps)
 }
 
+/// Warn when the project at `project_root` has a dependency, none of them is a `path`, and
+/// `Mind.lock` does not state what `manifest` asks for. No source of such a dependency joins a
+/// build, so it is built as before; with a path dependency `dep_roots_locked` refuses. Each back
+/// end calls this one time, with the manifest that it has read.
+///
+/// deferred: a refusal, a warning here because a patch release stops no project that builds today:
+/// return the error in 0.11.
+pub(crate) fn warn_stale_lock(project_root: &Path, manifest: &ProjectManifest) {
+    if manifest.dependencies.is_empty() {
+        return;
+    }
+    let manifest = as_read(project_root, manifest);
+    let is_path = |spec: &DependencySpec| matches!(spec, DependencySpec::Path { .. });
+    if manifest.dependencies.values().any(is_path) {
+        return;
+    }
+    if let Some(why) = crate::deps::lock_disagreement(project_root, &manifest) {
+        let message = format!(
+            "{why}; run mindc lock in {}. The build goes on; release 0.11 refuses it.",
+            project_root.display()
+        );
+        let message = crate::diagnostics::release_notice::one_line(&message);
+        super::manifest_keys::warn(&project_root.join("Mind.toml"), message);
+    }
+}
+
 /// The manifest of `dir` with the bytes it was parsed from. The build already
 /// loaded and reported the root manifest, so this read adds no second report.
 fn parse(dir: &Path) -> Result<(ProjectManifest, Vec<u8>)> {

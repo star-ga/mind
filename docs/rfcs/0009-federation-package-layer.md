@@ -44,8 +44,8 @@ The new surface in this RFC is:
 
 What does not change from RFC 0008 Phase E: the lockfile schema, the
 `tree_sha256` algorithm, the `~/.mindenv/cache/` layout, the `Mind.toml`
-`[dependencies]` syntax for git deps, and the mandatory-lockfile enforcement
-on `mindc build`. RFC 0009 adds discovery and mirror logic on top of those
+`[dependencies]` syntax for git deps, and the lockfile check of `mindc build` (a refusal
+with a path dependency, a warning with only other ones until release 0.11). RFC 0009 adds discovery and mirror logic on top of those
 unchanged foundations.
 
 ---
@@ -548,9 +548,10 @@ only.
 
 ### Should `mindc verify` run automatically as part of `mindc build`?
 
-`mindc build` already checks `tree_sha256` against `Mind.lock` at the start of
-every build. The check is local (compares the cached tree against the lockfile
-hash) and does not re-fetch from the network. `mindc verify` performs a full
+In a project with a path dependency `mindc build` already checks `tree_sha256` against
+`Mind.lock` at the start of every build; with only other dependencies it compares the names,
+sources and revisions and warns. The check is local (compares the cached tree against the
+lockfile hash) and does not re-fetch from the network. `mindc verify` performs a full
 network re-fetch and re-derivation.
 
 **Proposed answer: no.** Automatic `mindc verify` on every `mindc build` would

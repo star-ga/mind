@@ -285,8 +285,9 @@ building. It exits non-zero if any git dep cannot be fetched.
 
 An entry of a git dependency holds the full commit id in `rev`. When the manifest
 names a tag, a branch or a short revision, the entry also holds that name in
-`requested` (`"tag:v1.2"`, `"branch:main"`, `"rev:abc1234"`). A build refuses the lock
-as stale when the full commit id, or that name, is not the one of the manifest.
+`requested` (`"tag:v1.2"`, `"branch:main"`, `"rev:abc1234"`). The lock is stale when the
+full commit id, or that name, is not the one of the manifest: a build of a project with a
+path dependency refuses it, and a build with only other dependencies warns until release 0.11.
 
 ### 4.4 Walk modules in topological order
 
@@ -569,8 +570,8 @@ Deliverables:
 ### Phase D — path deps — **Shipped**
 
 External `path = ...` deps with `tree_sha256` drift detection and mandatory
-`Mind.lock` enforcement (AP-2). The build fails with a clear message if
-`Mind.lock` is absent or stale.
+`Mind.lock` enforcement (AP-2). The build of a project with a path dependency fails
+with a clear message if `Mind.lock` is absent or stale.
 
 The hash of a path dependency leaves out what a build writes at the root of the
 package: `.mind-build.lock` and `target/`. It covers the whole folder when a
@@ -597,9 +598,9 @@ Deliverables:
 
 `git = ...` deps with rev/tag/branch resolution to full 40-char SHA at lock
 time (AP-1: URL + rev + tree_sha256 triple). Content-addressed cache at
-`~/.mindenv/cache/git/<hostname>/<owner>/<repo>/<sha>/`. Mandatory lockfile
-enforcement on `mindc build` (AP-2). `mindc lock`, `mindc fetch`, `mindc clean`
-subcommands.
+`~/.mindenv/cache/git/<hostname>/<owner>/<repo>/<sha>/`. `mindc lock`, `mindc fetch`,
+`mindc clean` subcommands. In a project with no path dependency `mindc build` warns when
+`Mind.lock` is absent, not readable or stale, and release 0.11 refuses it (AP-2).
 
 Deliverables:
 - `src/deps/mod.rs` — git dep resolution via `git` CLI (`shallow_clone` +
