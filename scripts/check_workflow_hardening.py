@@ -296,6 +296,20 @@ def permission_rule_faults(text: str, publishing: list[str]) -> list[str]:
 RECHECK_RUN = 'run: python3 scripts/verify_ci_green.py --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF" --tag-only'
 
 
+# The line of release-build.yml that compares the list of a Rust version with its digest.
+LIST_CHECK = 'test "${got%% *}" = "$LIST_SHA256" ||'
+
+
+def _rust_list_faults(text: str) -> list[str]:
+    """Each Rust version that the build installs has the SHA-256 of its list in a step before the first use of Rust."""
+    versions = set(re.findall(r"--default-toolchain (\S+)", text))
+    before = re.split(r"\n {6}- ", re.split(r"rust-stable\n|--default-toolchain ", text)[0])
+    step = next((s for s in before if LIST_CHECK in s), "")
+    named = set(re.findall(r"^ +RUST: (\S+)\n +LIST_SHA256: [0-9a-f]{64}$", step, re.M))
+    held = named == versions and not re.search(r"^ +(?:if|continue-on-error):", step, re.M)
+    return [] if held else [f"the list of Rust {sorted(versions)} is not compared with a digest of the build file before its use"]
+
+
 def _publication_faults(text: str, publishing: list[str]) -> list[str]:
     text = "\n".join(ln for ln in text.splitlines() if ln.strip() and not ln.strip().startswith("#"))
     steps_of = {jid: re.split(r"\n {6}- ", body) for jid, body in blocks(blocks(text, 0).get("jobs", ""), 2).items()}
@@ -307,7 +321,7 @@ def _publication_faults(text: str, publishing: list[str]) -> list[str]:
         if lines[-1:] != [RECHECK_RUN] or any(ln.startswith(("if:", "continue-on-error:")) for ln in lines):
             out.append(f"job '{jid}' does not read the tag again in the step before it publishes")
     out += ["rustup-init is checked against a hash from its own server"] * ("rustup-init.sha256" in text)
-    return out + [f"Rust {v} is no exact version" for v in re.findall(r"--default-toolchain (\S+)", text)
+    return out + _rust_list_faults(text) + [f"Rust {v} is no exact version" for v in re.findall(r"--default-toolchain (\S+)", text)
                   if not re.fullmatch(r"\d+\.\d+\.\d+", v)]
 
 
@@ -317,7 +331,10 @@ def publication_faults(text: str, build: str, publishing: list[str]) -> list[str
     kept = ("persist-credentials: false", "persist-credentials: true")
     planted = {"the second read removed": (text, RECHECK_RUN, "run: true"), "its result unused": (text, RECHECK_RUN, RECHECK_RUN + " || true"),
                "a kept token": (text, *kept), "a kept token in the build": (build, *kept),
-               "a Rust channel": (build, "--default-toolchain 1.", "--default-toolchain stable #1.")}
+               "a Rust channel": (build, "--default-toolchain 1.", "--default-toolchain stable #1."),
+               "the list of Rust not compared": (build, LIST_CHECK, "true ||"), "the list of another Rust": (build, " RUST: 1.", " RUST: 0."),
+               "the digest of the list lost": (build, "LIST_SHA256: ", "LIST_SHA256: x"),
+               "the list step behind a condition": (build, "        env:\n          RUST: ", "        if: false\n        env:\n          RUST: ")}
     found = _publication_faults(text, publishing) + _publication_faults(build, [])
     return found or [f"the planted change `{name}` is not refused" for name, (whole, old, new) in planted.items()
                      if old not in whole or not _publication_faults(whole.replace(old, new, 1), publishing if whole is text else [])]
