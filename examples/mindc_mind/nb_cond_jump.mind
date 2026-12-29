@@ -132,18 +132,39 @@ pub fn nbcj_jump(code: String, answer: i64, jmps: i64, jcell: i64) -> String {
     nbcj_far(code, jcc, jmps, jcell, 0 - 1)
 }
 
+// The answer for the opposite condition: the other jump, and with it the other way of a NaN.
+pub fn nbcj_turned(answer: i64) -> i64 {
+    let pfix: i64 = answer / 256;
+    if pfix == 0 {
+        return answer ^ 1;
+    }
+    ((answer % 256) ^ 1) + 256 * (3 - pfix)
+}
+
 // The target of a record that goes where the next record goes (nb_patch_jmps).
 pub fn nbcj_same() -> i64 {
     0 - 2
 }
+// The target of a record that goes where record r goes, which stands behind it.
+pub fn nbcj_as(r: i64) -> i64 {
+    0 - 3 - r
+}
 
-// The target of record c: its own, or that of the next one.
+// The target of record c: its own, or that of the record it names.
 pub fn nbcj_target(jmps: i64, c: i64) -> i64 {
     let t: i64 = __mind_load_i64(jmps + (c * 2 + 1) * 8);
     if t == nbcj_same() {
-        return __mind_load_i64(jmps + (c * 2 + 3) * 8);
+        return nbcj_target(jmps, c + 1);
+    }
+    if t < nbcj_same() {
+        return nbcj_target(jmps, 0 - 3 - t);
     }
     t
+}
+
+// 0F 84 rel32 = je, behind a compare with 0, with a record for the 4 bytes.
+pub fn nb_emit_je_zero(code: String, jmps: i64, jcell: i64) -> String {
+    nbcj_far(code, 132, jmps, jcell, 0 - 1)
 }
 
 // 0F <jcc> rel32, with a record for the 4 bytes.

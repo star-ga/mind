@@ -1,0 +1,31 @@
+// args: 0 3
+// The base goes over the ends of i64 and comes back: a sum keeps its low 64 bits, in and out of the instruction.
+fn arg() -> i64 {
+    return (__mind_load_i8(__mind_argv(1)) & 255) - 48;
+}
+fn far(p: i64) -> i64 {
+    let a = p - 2147483647;
+    let b = p + 2147483647;
+    let c = p - 9223372036854775807;
+    let d = p + 9223372036854775807;
+    __mind_store_i8(a + 2147483647, 11);
+    __mind_store_i8(b - 2147483646, 12);
+    __mind_store_i8(c + 9223372036854775807 + 2, 13);
+    __mind_store_i8(d - 9223372036854775807 + 3, 14);
+    let e = p - 2147483648;
+    let f = p + 2147483648;
+    __mind_store_i8(e + 2147483648 + 4, 15);
+    __mind_store_i8(e + 2147483653, 18);
+    __mind_store_i8(f - 2147483642, 16);
+    __mind_store_i8(f + 2147483655 - 4294967296, 17);
+    return __mind_load_i64(a + 2147483647) + __mind_load_i64(b - 2147483647) * 3 + __mind_load_i64(f - 2147483648);
+}
+fn main() -> i64 {
+    let v = arg();
+    let at = __mind_alloc(64);
+    for i in 0..8 {
+        __mind_store_i64(at + i * 8, i * 77 + v)
+    }
+    print(far(at + v), " ", __mind_load_i64(at), " ", __mind_load_i64(at + 8), "\n");
+    return 0;
+}

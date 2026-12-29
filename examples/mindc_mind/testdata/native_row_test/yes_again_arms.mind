@@ -1,0 +1,40 @@
+// args: 0 1 2
+// The two arms of an `if`, and a block behind them, bind one name with three types. Each loop sees its own.
+fn arg() -> i64 {
+    return (__mind_load_i8(__mind_argv(1)) & 255) - 48;
+}
+fn run(at: i64, n: i64, way: i64, size: i64) -> i64 {
+    let mut s = 1;
+    if way == 1 {
+        let k = size / 40;
+        for i in 0..n {
+            if i * k + 3 >= size {
+                __mind_sys_exit_group(42)
+            }
+            s = s * 3 + i;
+        }
+    } else {
+        let k: f64 = 0.5;
+        s = s + ((k * 8.0) as i64);
+    }
+    if way == 2 {
+        let k = s < 100;
+        if k { s = s + 7; }
+    } else {
+        let k = [3, 1, 4, 1];
+        s = s + k[2];
+    }
+    return s;
+}
+fn main() -> i64 {
+    let at = __mind_alloc(8);
+    print(run(at, 40, 1, 200), "\n");
+    print(run(at, 40, 2, 200), "\n");
+    if arg() == 1 {
+        print(run(at, 41, 1, 200), "\n");
+    }
+    if arg() == 2 {
+        print(run(at, 40, 1, 160), "\n");
+    }
+    return 0;
+}

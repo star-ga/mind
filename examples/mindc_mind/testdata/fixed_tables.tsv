@@ -51,8 +51,6 @@ main.mind	nb_lower_fn_home_run	block	6144	1	bounded	bindings, or open loops, of 
 main.mind	nb_lower_parts_hb_route	block	416	1	code	a record of fixed fields
 main.mind	nb_narrowadd8_wrap	bound	128	1	code	a constant of an algorithm or of a fixed text
 main.mind	nb_patch_jmps	bound	64	1	walk	a range longer than this is split in halves
-main.mind	nb_rfl_find	bound	64	1	code	a constant of an algorithm or of a fixed text
-main.mind	nb_rfl_purge	bound	64	1	code	a constant of an algorithm or of a fixed text
 main.mind	nb_stream_decl_list	bound	256	1	unnamed	depth of an expression with stream use
 main.mind	nb_stream_decl_node	bound	256	1	unnamed	depth of an expression with stream use
 main.mind	nb_stream_expr_signed	bound	256	1	unnamed	depth of an expression with stream use

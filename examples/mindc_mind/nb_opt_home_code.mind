@@ -17,9 +17,9 @@
 
 // The answer cell: +0 length, +8 mask, +16 slot displacement (0: none), +24 1 when the slot
 // is written only, 0 when it is read (also), +32 flow, +40 target, +48 prefix 66/F2/F3
-// (0: none), +56 REX byte (0: none).
+// (0: none), +56 REX byte (0: none), +64 the number of an address with another base than rbp.
 pub fn nbhd_cell() -> i64 {
-    __mind_alloc(64)
+    __mind_alloc(72)
 }
 pub fn nbhd_next() -> i64 {
     0
@@ -185,6 +185,7 @@ pub fn nbhd_modrm(code: i64, q: i64, reg: i64, rm: i64, wr: i64, ic: i64) -> i64
         if (s & 7) == 5 {
             return 0;
         }
+        __mind_store_i64(ic + 64, nbhd_disp(code + q + 2, mode));
         return nbhd_disp_end(q + 2, mode);
     }
     if b != 5 {
@@ -195,16 +196,13 @@ pub fn nbhd_modrm(code: i64, q: i64, reg: i64, rm: i64, wr: i64, ic: i64) -> i64
                 return 0;
             }
         }
+        __mind_store_i64(ic + 64, nbhd_disp(code + q + 1, mode));
         return nbhd_disp_end(q + 1, mode);
     }
     if mode == 0 {
         return 0;
     }
-    let d: i64 = if mode == 1 {
-        nbhd_i8(code + q + 1)
-    } else {
-        nbhd_i32(code + q + 1)
-    };
+    let d: i64 = nbhd_disp(code + q + 1, mode);
     if d < 0 {
         __mind_store_i64(ic + 16, d);
         __mind_store_i64(ic + 24, wr);
@@ -213,6 +211,16 @@ pub fn nbhd_modrm(code: i64, q: i64, reg: i64, rm: i64, wr: i64, ic: i64) -> i64
         }
     }
     nbhd_disp_end(q + 1, mode)
+}
+// The displacement at address a.
+pub fn nbhd_disp(a: i64, mode: i64) -> i64 {
+    if mode == 1 {
+        return nbhd_i8(a);
+    }
+    if mode == 2 {
+        return nbhd_i32(a);
+    }
+    0
 }
 pub fn nbhd_disp_end(q: i64, mode: i64) -> i64 {
     if mode == 1 {

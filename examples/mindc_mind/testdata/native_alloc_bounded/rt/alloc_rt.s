@@ -1,5 +1,14 @@
 .intel_syntax noprefix
 .text
+# Assembled with --defsym STEPS=1 the code counts for the harness: [ST+600/608]
+# requests below / from 1024 bytes on, [ST+616/624] blocks that their scans looked at.
+.macro tick at
+.ifdef STEPS
+    cmp rsi, 1024
+    sbb r10, r10
+    inc qword ptr [r9 + r10*8 + \at + 8]
+.endif
+.endm
 # Bounded-profile (explicit layout) allocator runtime, emitted ONCE at code
 # offset 0 of every explicit-layout image. Placeholders (patched per image):
 #   0x1111111111111101 A    arena base
@@ -17,11 +26,14 @@
 # and literal sites) clear [ST+592] at entry and keep the stop; u_alloc /
 # u_realloc set it and jump into their bodies, so a user call costs two
 # instructions more than a library call. Without RET0 the bytes are today's.
-# State page words: [ST+8k] bin k head (k<64); [ST+512] overflow mapped end;
-# [ST+520] non-empty-bin bitmap; [ST+536/544/552] alloc/free/realloc entry;
-# [ST+560] P-region high water; [ST+568] O-region high water;
-# [ST+1024+8k] bin k size bound: no block in bin k is larger (insert raises
-# it, a fruitless scan of the bin lowers it to the largest size it saw).
+# Free lists: index i = 320 + size/8 for a size below 1024 (exact: one size in
+# each list), i = 438 + k for a size of 1024 or more with highest set bit k.
+# State page words: [ST+8i] head of list i (320 <= i < 512); [ST+40/48/56] map
+# of the non-empty lists, bit i of the bit string at ST; [ST+512] overflow
+# mapped end; [ST+536/544/552] alloc/free/realloc entry; [ST+560] P-region high
+# water; [ST+568] O-region high water; [ST+1024+8k] = [ST+8i-2480] size bound of
+# the list of highest bit k: no block in it is larger (insert raises it, a
+# fruitless scan of the list lowers it to the largest size it saw).
 # Block: header word h = size | 1 (free) | 2 (previous block free); data at h+8.
 # Free block (size >= 24): [d] next, [d+8] prev, [d+size-8] size (footer).
 prefix:
@@ -351,13 +363,11 @@ unlink:                         # rax = d; clobbers rcx r10 r11
     mov [r11], r10
     jmp ul_nx
 ul_head:
-    mov rcx, [rax - 8]
-    and rcx, -8
-    bsr rcx, rcx
+    call index_d
     mov [r9 + rcx*8], r10
     test r10, r10
     jnz ul_nx
-    btr qword ptr [r9 + 520], rcx
+    btr qword ptr [r9], rcx
 ul_nx:
     test r10, r10
     jz ul_out
@@ -365,21 +375,34 @@ ul_nx:
 ul_out:
     ret
 
-insert:                         # rax = d, rdx = size; clobbers rcx r10
-    bsr rcx, rdx
+insert:                         # rax = d (header written), rdx = size; clobbers rcx r10
+    call index_d
+    jbe in_exact                # one size in the list: no bound
+    cmp rdx, [r9 + rcx*8 - 2480]
+    jbe in_exact
+    mov [r9 + rcx*8 - 2480], rdx
+in_exact:
     mov r10, [r9 + rcx*8]
     mov [rax], r10
-    mov qword ptr [rax + 8], 0
+    and qword ptr [rax + 8], 0
     test r10, r10
     jz in_h
     mov [r10 + 8], rax
 in_h:
     mov [r9 + rcx*8], rax
-    bts qword ptr [r9 + 520], rcx
-    cmp rdx, [r9 + rcx*8 + 1024]
-    jbe in_out
-    mov [r9 + rcx*8 + 1024], rdx
-in_out:
+    bts qword ptr [r9], rcx
+    ret
+
+index_d:                        # rax = d -> rcx = list index of the block
+    mov rcx, [rax - 8]
+index:                          # rcx = size (its low 3 bits do not count) -> rcx = list
+    shr rcx, 3                  # index; "be" holds after it for an exact list only
+    cmp rcx, 127
+    jbe ix_exact
+    bsr rcx, rcx                # highest bit of the size, less 3
+    add ecx, 121
+ix_exact:
+    lea ecx, [rcx + 320]
     ret
 
 zero_mark:                      # zero [rdi, rcx) below the region high water,
@@ -433,14 +456,18 @@ map_to:                         # extend the overflow mapping from rdi (= mapped
     ret
 
 do_alloc:                       # rsi = r (rounded) -> rax = zeroed block; keeps rsi
-    bsr rcx, rsi
-    cmp rsi, [r9 + rcx*8 + 1024]
-    ja da_higher                # nothing in bin rcx is that large: skip the scan
+    tick 600
+    mov rcx, rsi
+    call index
+    jbe da_find                 # below 1024: the first non-empty list fits, no scan
+    cmp rsi, [r9 + rcx*8 - 2480]
+    ja da_higher                # nothing in list rcx is that large: skip the scan
     mov rax, [r9 + rcx*8]
     xor r8d, r8d                # largest size the scan saw
 da_scan:
     test rax, rax
     jz da_miss
+    tick 616
     mov rdx, [rax - 8]
     and rdx, -8
     cmp rdx, rsi
@@ -452,15 +479,22 @@ da_next:
     mov rax, [rax]
     jmp da_scan
 da_miss:
-    mov [r9 + rcx*8 + 1024], r8 # whole bin scanned: its exact largest size
+    mov [r9 + rcx*8 - 2480], r8 # whole list scanned: its exact largest size
 da_higher:
-    mov rdx, [r9 + 520]
     inc ecx
+da_find:                        # the first non-empty list from index rcx on: every
+    mov edx, ecx                # block in it fits
+    shr edx, 6
+    mov rdx, [r9 + rdx*8]
     shr rdx, cl
-    test rdx, rdx
-    jz da_bump
     bsf rdx, rdx
-    add rcx, rdx
+    jnz da_found
+    or cl, 63
+    inc cl                      # the next word of the map; 0 behind index 511
+    jnz da_find
+    jmp da_bump
+da_found:
+    add ecx, edx
     mov rax, [r9 + rcx*8]
     mov rdx, [rax - 8]
     and rdx, -8

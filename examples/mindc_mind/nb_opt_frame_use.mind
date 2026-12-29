@@ -1,0 +1,363 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// What one instruction does with the frame of its function: with a stack slot [rbp-8k], and with rbp and rsp.
+// nb_opt_slots.mind moves the slots of a function only when it knows every use of them. The answer is
+//   0  no slot, and no use of rbp or rsp
+//   1  the instruction writes a whole slot       2  it reads a slot
+//   3  a use of rbp or rsp that no slot meets: an argument on the stack, the room for the arguments of a
+//      call, the exit of the function
+//   4  every other use of rbp or rsp: the address of a slot, a part of one, an unknown form
+// Only the forms in this file are 1, 2 or 3, so a new form of an emitter is 4 and its function keeps its slots.
+// PART RULE: intrinsics and other parts only.
+
+import nb_opt_pack;
+import nb_opt_pack_read;
+
+// `p` is the address of an instruction that nbpr_read knows.
+pub fn nbfu_use(p: i64) -> i64 {
+    let at: i64 = nbpk_op_place(p);
+    let rex: i64 = nbfu_rex(p, at);
+    let op: i64 = nbpr_byte(p + at);
+    if op == 15 {
+        return nbfu_two(p, at + 2, rex, nbpr_byte(p + at + 1));
+    }
+    if nbfu_has_modrm(op) == 0 {
+        return nbfu_plain(p + at, rex, op);
+    }
+    nbfu_one(p, at + 1, rex, op)
+}
+
+// The REX byte in front of the opcode, or 0.
+pub fn nbfu_rex(p: i64, at: i64) -> i64 {
+    if at == 0 {
+        return 0;
+    }
+    let b: i64 = nbpr_byte(p + at - 1);
+    if b / 16 == 4 {
+        return b;
+    }
+    0
+}
+
+// The opcodes of one byte with a ModRM byte, of those that nbpr_read knows.
+pub fn nbfu_has_modrm(op: i64) -> i64 {
+    if op < 64 {
+        if op % 8 < 4 {
+            return 1;
+        }
+        return 0;
+    }
+    if op == 99 {
+        return 1;
+    }
+    if op == 105 {
+        return 1;
+    }
+    if op == 107 {
+        return 1;
+    }
+    if op / 16 == 8 {
+        return 1;
+    }
+    if op < 192 {
+        return 0;
+    }
+    if op < 194 {
+        return 1;
+    }
+    if op / 2 == 99 {
+        return 1;
+    }
+    if op / 4 == 52 {
+        return 1;
+    }
+    if op > 245 {
+        return 1;
+    }
+    0
+}
+
+// push, pop, `mov reg, constant`: rsp and rbp are the registers 4 and 5 without the bit REX.B. `pop rbp` stands
+// at the exit alone, in front of `ret`.
+pub fn nbfu_plain(q: i64, rex: i64, op: i64) -> i64 {
+    let mut names: i64 = 0;
+    if op / 16 == 5 {
+        names = 1;
+    }
+    if op / 16 == 11 {
+        names = 1;
+    }
+    if names == 0 {
+        return 0;
+    }
+    if nbfu_is_frame(op % 8, rex % 2) == 0 {
+        return 0;
+    }
+    if op == 93 {
+        if nbpr_byte(q + 1) == 195 {
+            return 3;
+        }
+    }
+    4
+}
+
+// 1 for rsp (4) and rbp (5); `ext` is the bit of the REX byte that names r12 and r13 instead.
+pub fn nbfu_is_frame(reg: i64, ext: i64) -> i64 {
+    if ext == 1 {
+        return 0;
+    }
+    if reg / 2 == 2 {
+        return 1;
+    }
+    0
+}
+
+// An opcode of one byte with the ModRM byte at p + m.
+pub fn nbfu_one(p: i64, m: i64, rex: i64, op: i64) -> i64 {
+    let modrm: i64 = nbpr_byte(p + m);
+    let reg: i64 = (modrm / 8) % 8;
+    // 80, 81, 83, C0, C1, C6, C7, D0 to D3, F6, F7, FE, FF: the field is a part of the opcode.
+    let mut is_reg: i64 = 1;
+    if op / 4 == 32 {
+        is_reg = 0;
+    }
+    if op > 191 {
+        is_reg = 0;
+    }
+    if is_reg * nbfu_is_frame(reg, (rex / 4) % 2) == 1 {
+        return nbfu_exit(p, m, rex, op, modrm);
+    }
+    if modrm / 64 == 3 {
+        if nbfu_is_frame(modrm % 8, rex % 2) == 0 {
+            return 0;
+        }
+        return nbfu_room(rex, op, modrm);
+    }
+    let place: i64 = nbfu_place(p, m, rex, modrm);
+    if place != 2 {
+        return place;
+    }
+    if (rex / 8) % 2 == 0 {
+        return 4;
+    }
+    if op == 137 {
+        return nbfu_slot(p, m, 1);
+    }
+    nbfu_slot(p, m, nbfu_reads(op, reg))
+}
+
+// mov, add, or, and, sub, xor, cmp from a slot (8B 03 0B 23 2B 33 3B), cmp of a slot with a constant or a
+// register (83 /7, 81 /7, 39), mul, imul, div, idiv (F7 /4 to /7)
+pub fn nbfu_reads(op: i64, reg: i64) -> i64 {
+    if op == 139 {
+        return 2;
+    }
+    if op == 57 {
+        return 2;
+    }
+    if op < 64 {
+        if op % 8 == 3 {
+            if op != 19 {
+                if op != 27 {
+                    return 2;
+                }
+            }
+        }
+        return 4;
+    }
+    if op == 131 {
+        return 4 - 2 * nbpr_is(reg, 7);
+    }
+    if op == 129 {
+        return 4 - 2 * nbpr_is(reg, 7);
+    }
+    if op == 247 {
+        if reg > 3 {
+            return 2;
+        }
+    }
+    4
+}
+
+// mov rsp,rbp ; pop rbp ; ret = 48 89 EC 5D C3
+pub fn nbfu_exit(p: i64, m: i64, rex: i64, op: i64, modrm: i64) -> i64 {
+    if m != 2 {
+        return 4;
+    }
+    if rex + op * 256 + modrm * 65536 != 15501640 {
+        return 4;
+    }
+    if (__mind_load_i16(p + 3) & 65535) != 50013 {
+        return 4;
+    }
+    3
+}
+
+// add and sub of a constant on rsp: 48 81 and 48 83 with C4 and EC
+pub fn nbfu_room(rex: i64, op: i64, modrm: i64) -> i64 {
+    if rex != 72 {
+        return 4;
+    }
+    if op != 129 {
+        if op != 131 {
+            return 4;
+        }
+    }
+    if modrm == 196 {
+        return 3;
+    }
+    if modrm == 236 {
+        return 3;
+    }
+    4
+}
+
+// The operand in memory: 0 = no rbp and no rsp, 2 = [rbp + 32 bits], 4 = another use of them.
+pub fn nbfu_place(p: i64, m: i64, rex: i64, modrm: i64) -> i64 {
+    let base: i64 = modrm % 8;
+    if base == 4 {
+        let sib: i64 = nbpr_byte(p + m + 1);
+        if (sib / 8) % 8 == 5 {
+            if (rex / 2) % 2 == 0 {
+                return 4;
+            }
+        }
+        if modrm / 64 == 0 {
+            if sib % 8 == 5 {
+                return 0;
+            }
+        }
+        return 4 * nbfu_is_frame(sib % 8, rex % 2);
+    }
+    if base != 5 {
+        return 0;
+    }
+    if rex % 2 == 1 {
+        return 0;
+    }
+    if modrm / 64 == 2 {
+        return 2;
+    }
+    4
+}
+
+// The answer for [rbp + v]: `effect` for a slot, 3 for the read of an argument on the stack (v >= 16).
+pub fn nbfu_slot(p: i64, m: i64, effect: i64) -> i64 {
+    let v: i64 = nbpr_i32(p + m + 1);
+    if effect == 4 {
+        return 4;
+    }
+    if v % 8 != 0 {
+        return 4;
+    }
+    if v < 0 {
+        return effect;
+    }
+    if v < 16 {
+        return 4;
+    }
+    if effect == 1 {
+        return 4;
+    }
+    3
+}
+
+// An opcode of two bytes with the ModRM byte at p + m. The register field of most of them is an xmm register.
+pub fn nbfu_two(p: i64, m: i64, rex: i64, op: i64) -> i64 {
+    // syscall, ud2, rdtsc, the jumps
+    if op == 5 {
+        return 0;
+    }
+    if op == 11 {
+        return 0;
+    }
+    if op == 49 {
+        return 0;
+    }
+    if op / 16 == 8 {
+        return 0;
+    }
+    let modrm: i64 = nbpr_byte(p + m);
+    if nbfu_reg_is_gpr(op) * nbfu_is_frame((modrm / 8) % 8, (rex / 4) % 2) == 1 {
+        return 4;
+    }
+    if modrm / 64 == 3 {
+        return 4 * nbfu_rm_is_gpr(op) * nbfu_is_frame(modrm % 8, rex % 2);
+    }
+    let place: i64 = nbfu_place(p, m, rex, modrm);
+    if place != 2 {
+        return place;
+    }
+    nbfu_slot(p, m, nbfu_two_effect(nbpr_byte(p), rex, op))
+}
+
+// cvttsd2si, cvtsd2si, movmskpd, cmovcc, imul, movzx, movsx
+pub fn nbfu_reg_is_gpr(op: i64) -> i64 {
+    if op / 2 == 22 {
+        return 1;
+    }
+    if op == 80 {
+        return 1;
+    }
+    nbfu_is_integer(op)
+}
+
+// cvtsi2sd, movd and movq, setcc, and those of integers
+pub fn nbfu_rm_is_gpr(op: i64) -> i64 {
+    if op == 42 {
+        return 1;
+    }
+    if op == 110 {
+        return 1;
+    }
+    if op == 126 {
+        return 1;
+    }
+    if op / 16 == 9 {
+        return 1;
+    }
+    nbfu_is_integer(op)
+}
+
+pub fn nbfu_is_integer(op: i64) -> i64 {
+    if op / 16 == 4 {
+        return 1;
+    }
+    if op > 174 {
+        if op < 192 {
+            return 1;
+        }
+    }
+    0
+}
+
+// F2 0F 11 writes the 8 bytes of a slot. F2 0F 10, 51, 58, 59, 5C, 5E, 2A, 2C and 66 0F 2E and 48 0F AF read them.
+pub fn nbfu_two_effect(prefix: i64, rex: i64, op: i64) -> i64 {
+    if prefix == 242 {
+        if op == 17 {
+            return 1;
+        }
+        if op == 16 {
+            return 2;
+        }
+        if op / 8 == 11 {
+            return 2;
+        }
+        if op == 81 {
+            return 2;
+        }
+        if nbpr_is(op, 42) + nbpr_is(op, 44) + nbpr_is(op, 45) == 1 {
+            return 4 - 2 * ((rex / 8) % 2);
+        }
+        return 4;
+    }
+    if prefix == 102 {
+        return 4 - 2 * nbpr_is(op, 46);
+    }
+    if op == 175 {
+        return 4 - 2 * ((rex / 8) % 2);
+    }
+    4
+}

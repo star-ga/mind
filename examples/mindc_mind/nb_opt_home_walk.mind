@@ -12,6 +12,7 @@ import nb_opt_home_code;
 import nb_opt_home_code2;
 import nb_opt_home_check;
 import nb_opt_home_ways;
+import nb_opt_turn;
 
 // 1 = legal. The rounds end: a set only gets smaller.
 pub fn nbhc_verify(hp: i64) -> i64 {
@@ -89,7 +90,12 @@ pub fn nbhc_entries(hp: i64, w: i64, p: i64, i: i64, nl: i64) -> i64 {
     }
     if k == nbh_k_open() {
         let _f: i64 = nbhc_units(hp, w, v);
-        let _a: i64 = nbhc_arrive(w, __mind_load_i64(w + 24) + v * 8);
+        if nbct_plain(hp, v) == 1 {
+            let _a: i64 = nbhc_arrive(w, __mind_load_i64(w + 24) + v * 8);
+        }
+    }
+    if k == nbh_k_again() {
+        let _t: i64 = nbhc_arrive(w, __mind_load_i64(w + 24) + v * 8);
     }
     if k == nbh_k_close() {
         let _c: i64 = nbhc_leave(hp, w, v);
@@ -103,7 +109,7 @@ pub fn nbhc_entries(hp: i64, w: i64, p: i64, i: i64, nl: i64) -> i64 {
 // holds an instruction that the reader refuses. The code of the record run stands: one
 // reading serves each round and the check of the finished code.
 pub fn nbhc_op_mask(hp: i64, b: i64, e: i64, ic: i64) -> i64 {
-    let at: i64 = __mind_load_i64(hp + 256) + b * 8;
+    let at: i64 = __mind_load_i64(hp + 256) + b * 16;
     let held: i64 = __mind_load_i64(at);
     if held >= 0 {
         return held;
@@ -112,6 +118,7 @@ pub fn nbhc_op_mask(hp: i64, b: i64, e: i64, ic: i64) -> i64 {
     let n: i64 = __mind_load_i64(hp + 152);
     let end: i64 = nbhc_word(hp, e, 0);
     let mut m: i64 = 0;
+    let mut far: i64 = 0;
     let mut p: i64 = nbhc_word(hp, b, 0);
     while p < end {
         let len: i64 = nbhd_at(code, n, p, ic);
@@ -119,9 +126,11 @@ pub fn nbhc_op_mask(hp: i64, b: i64, e: i64, ic: i64) -> i64 {
             return 0 - 1;
         }
         m = m | __mind_load_i64(ic + 8);
+        far = far + __mind_load_i64(ic + 64);
         p = p + len;
     }
     __mind_store_i64(at, m);
+    __mind_store_i64(at + 8, far);
     m
 }
 // One operation from entry i on: reads, then the registers that its code takes, then
@@ -262,19 +271,4 @@ pub fn nbhc_way(hp: i64, w: i64, p: i64, t: i64, i: i64) -> i64 {
         }
     }
     0
-}
-// The loop that starts at t and holds p, or -1.
-pub fn nbhc_loop_at(hp: i64, t: i64, p: i64) -> i64 {
-    let n: i64 = __mind_load_i64(hp + 80);
-    let l: i64 = __mind_load_i64(hp + 72);
-    let mut k: i64 = 0;
-    while k < n {
-        if __mind_load_i64(l + k * 24) == t {
-            if __mind_load_i64(l + k * 24 + 8) > p {
-                return k;
-            }
-        }
-        k = k + 1;
-    }
-    0 - 1
 }

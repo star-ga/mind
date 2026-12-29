@@ -1,0 +1,26 @@
+// One check for a body of more than 128 nodes: the loop is not written a second time.
+fn run(p: i64, n: i64, size: i64) -> i64 {
+    let mut h = 7;
+    for i in 0..n {
+        if i + 1 > size { __mind_sys_exit_group(41); }
+        h = (h ^ (i * 3 + 0)) * 31 + (h >> 1);
+        h = (h ^ (i * 4 + 1)) * 33 + (h >> 2);
+        h = (h ^ (i * 5 + 2)) * 35 + (h >> 3);
+        h = (h ^ (i * 6 + 3)) * 37 + (h >> 4);
+        h = (h ^ (i * 7 + 4)) * 39 + (h >> 5);
+        h = (h ^ (i * 8 + 5)) * 41 + (h >> 6);
+        h = (h ^ (i * 9 + 6)) * 43 + (h >> 7);
+        h = (h ^ (i * 10 + 7)) * 45 + (h >> 1);
+        h = (h ^ (i * 11 + 8)) * 47 + (h >> 2);
+        h = (h ^ (i * 12 + 9)) * 49 + (h >> 3);
+        h = (h ^ (i * 13 + 10)) * 51 + (h >> 4);
+        h = (h ^ (i * 14 + 11)) * 53 + (h >> 5);
+        __mind_store_i8(p + i, h);
+    }
+    return h;
+}
+fn main() -> i64 {
+    let p = __mind_alloc(64);
+    let h = run(p, 64, 64);
+    return (h ^ __mind_load_i8(p + 63)) & 63;
+}

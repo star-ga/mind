@@ -38,6 +38,10 @@ import nb_imm;
 import nb_imm_div;
 import nb_name_read;
 import nb_cond_jump;
+import nb_opt_cond;
+import nb_opt_turn;
+import nb_opt_pack;
+import nb_opt_slots;
 import nb_fp_to_int;
 import nb_part_dispatch;
 import tc_std_surface_table;
@@ -174,6 +178,7 @@ import nb_opt_home;
 import nb_opt_home_ops;
 import nb_opt_home_ops2;
 import nb_opt_home_ops3;
+import nb_opt_disp;
 import nb_opt_home_image2;
 import nb_sum_type;
 
@@ -25777,10 +25782,9 @@ pub fn nb_emit_alloc_core_u(code: String, user: i64) -> String {
 // Memory: the arena's first word is the bump cursor, an offset from A+8 (the
 // header address of the first block, so the first block's data is A+16 — the
 // layout cell). The arena's LAST 4096 bytes are the state page (zero at load):
-//   [ST + 8k]            free-list bin k (k < 64): free blocks whose size has
-//                        its highest set bit at k, doubly linked
+//   [ST + 40/48/56]      map of the non-empty free lists: bit i of the bit
+//                        string at ST for list i
 //   [ST + 512]           mapped end of the overflow region (0 = never used)
-//   [ST + 520]           bitmap of the non-empty bins
 //   [ST + 536/544/552]   alloc / free / realloc entry addresses
 //   [ST + 560/568]       primary / overflow high water: memory at or above it
 //                        was never handed out and still reads zero
@@ -25788,6 +25792,10 @@ pub fn nb_emit_alloc_core_u(code: String, user: i64) -> String {
 //                        insert raises it; a scan of the whole bin that finds
 //                        no fit lowers it to the largest size it saw), so a
 //                        request above it skips the bin without walking it
+//   [ST + 8i]            head of free list i, doubly linked, 320 <= i < 512:
+//                        i = 320 + size/8 below 1024 bytes (one size in each
+//                        list), else i = 438 + k, bin k: the sizes whose
+//                        highest set bit is k (k >= 10)
 // A block is a header word (size | 1 if free | 2 if the physically preceding
 // block is free) followed by `size` data bytes (a multiple of 8, at least 24).
 // A free block keeps its bin links in its first two data words and its size
@@ -25800,12 +25808,14 @@ pub fn nb_emit_alloc_core_u(code: String, user: i64) -> String {
 // becomes a free block and the cursor continues in the overflow region.
 //
 //   alloc(n)       n <= 0 -> 0 (runtime-support/mind_intrinsics.c). Else
-//                  r = max(round8(n), 24): first fit in bin bsr(r) (skipped
-//                  when r is above the bin's size bound), else the
-//                  head of the lowest non-empty higher bin (every block there
-//                  fits), so a large-enough free block is always found when
-//                  one exists; a remainder of >= 32 bytes is split off. With
-//                  no free block, bump the cursor.
+//                  r = max(round8(n), 24). Below 1024: the head of the first
+//                  non-empty list from the one of r on, found in the map, no
+//                  walk. From 1024 on: first fit in bin bsr(r) (skipped when r
+//                  is above the bin's size bound), else the head of the lowest
+//                  non-empty higher bin. Every block of a higher list fits, so
+//                  a large-enough free block is always found when one exists;
+//                  a remainder of >= 32 bytes is split off. With no free
+//                  block, bump the cursor.
 //   free(p)        p that is not a live block of this heap (null, unaligned,
 //                  a string literal, argv, the stack, already free) is
 //                  ignored. Else merge with free neighbours; a block that ends
@@ -25895,20 +25905,20 @@ pub fn nb_rt_blob_p1(code: String, a: i64, a8: i64, st: i64, ob: i64, a16: i64, 
     let k6: String = nb_le(k5, 9135294793, 7);
     let k7: String = nb_le(k6, 1829080392, 7);
     let k8: String = nb_le(k7, 9269512521, 7);
-    let k9: String = nb_le(k8, 13204899253043249, 7);
+    let k9: String = nb_le(k8, 20523248647520305, 7);
     let k10: String = nb_le(k9, 24583234520088583, 7);
     let k11: String = nb_le(k10, 18386313975779393, 7);
     let k12: String = nb_le(k11, 12142931, 3);
     let k13: String = nb_i64le(k12, st);
     let k14: String = nb_le(k13, 39986998165422129, 7);
     let k15: String = nb_le(k14, 694788269539951, 7);
-    let k16: String = nb_le(k15, 17933271040, 7);
+    let k16: String = nb_le(k15, 18151374848, 7);
     let k17: String = nb_le(k16, 23170008532279529, 7);
     let k18: String = nb_le(k17, 18385214447376214, 7);
     let k19: String = nb_le(k18, 795799142738, 5);
     let k20: String = nb_i64le(k19, st);
     let k21: String = nb_le(k20, 37515336739879400, 7);
-    let k22: String = nb_le(k21, 6081271395520, 7);
+    let k22: String = nb_le(k21, 6192940545216, 7);
     let k23: String = nb_le(k22, 2426283241728, 7);
     let k24: String = nb_le(k23, 22589841503047936, 7);
     let k25: String = nb_le(k24, 20639213317869889, 7);
@@ -25917,13 +25927,13 @@ pub fn nb_rt_blob_p1(code: String, a: i64, a8: i64, st: i64, ob: i64, a16: i64, 
     let k28: String = nb_le(k27, 54097258261480776, 7);
     let k29: String = nb_le(k28, 578927499576648, 7);
     let k30: String = nb_le(k29, 585936877649920, 7);
-    let k31: String = nb_le(k30, 16272326656, 7);
+    let k31: String = nb_le(k30, 16490430464, 7);
     let k32: String = nb_le(k31, 6964306650463721, 7);
-    let k33: String = nb_le(k32, 4101291114496, 7);
+    let k33: String = nb_le(k32, 4157125689344, 7);
     let k34: String = nb_le(k33, 20266198355601664, 7);
     let k35: String = nb_le(k34, 65319220258272901, 7);
     let k36: String = nb_le(k35, 54189739812586006, 7);
-    let k37: String = nb_le(k36, 22094022004, 7);
+    let k37: String = nb_le(k36, 22530229620, 7);
     let k38: String = nb_le(k37, 7816724529, 7);
     let k39: String = nb_le(k38, 70905305852140008, 7);
     let k40: String = nb_le(k39, 4433803321802753, 7);
@@ -25938,7 +25948,7 @@ pub fn nb_rt_blob_p2(code: String, a: i64, a8: i64, st: i64, ob: i64, a16: i64, 
     let k6: String = nb_le(k5, 69894344855914825, 7);
     let k7: String = nb_le(k6, 22954814299999560, 7);
     let k8: String = nb_le(k7, 20140064118491384, 7);
-    let k9: String = nb_le(k8, 24769798031403016, 7);
+    let k9: String = nb_le(k8, 24769798033106952, 7);
     let k10: String = nb_le(k9, 39767136553500649, 7);
     let k11: String = nb_le(k10, 3125350412, 4);
     let k12: String = nb_i64le(k11, a);
@@ -25951,7 +25961,7 @@ pub fn nb_rt_blob_p2(code: String, a: i64, a8: i64, st: i64, ob: i64, a16: i64, 
     let k19: String = nb_le(k18, 52226016775176192, 7);
     let k20: String = nb_le(k19, 70150250601382400, 7);
     let k21: String = nb_le(k20, 65524885569539446, 7);
-    let k22: String = nb_le(k21, 58979212463178404, 7);
+    let k22: String = nb_le(k21, 58979212463178417, 7);
     let k23: String = nb_le(k22, 12208474, 3);
     let k24: String = nb_i64le(k23, a8);
     let k25: String = nb_le(k24, 20779847652182345, 7);
@@ -25960,7 +25970,7 @@ pub fn nb_rt_blob_p2(code: String, a: i64, a8: i64, st: i64, ob: i64, a16: i64, 
     let k28: String = nb_le(k27, 69894353431726413, 7);
     let k29: String = nb_le(k28, 68127153549640521, 7);
     let k30: String = nb_le(k29, 17043843145828684, 7);
-    let k31: String = nb_le(k30, 65583669610735632, 7);
+    let k31: String = nb_le(k30, 65583669611587600, 7);
     let k32: String = nb_le(k31, 54387669085454577, 7);
     let k33: String = nb_le(k32, 21392098240463631, 7);
     let k34: String = nb_le(k33, 4224061517402507, 7);
@@ -25980,20 +25990,20 @@ pub fn nb_rt_blob_p3(code: String, a: i64, a8: i64, st: i64, ob: i64, a16: i64, 
     let k5: String = nb_le(k4, 39771572877346864, 7);
     let k6: String = nb_le(k5, 38641337734267217, 7);
     let k7: String = nb_le(k6, 20140065104596748, 7);
-    let k8: String = nb_le(k7, 424311807100936, 7);
+    let k8: String = nb_le(k7, 412217179195400, 7);
     let k9: String = nb_le(k8, 3533041579982848, 7);
     let k10: String = nb_le(k9, 69894353432144688, 7);
     let k11: String = nb_le(k10, 61371771288453961, 7);
     let k12: String = nb_le(k11, 3533052853651788, 7);
     let k13: String = nb_le(k12, 20271093532675096, 7);
     let k14: String = nb_le(k13, 6769200429080963, 7);
-    let k15: String = nb_le(k14, 435303797787976, 7);
+    let k15: String = nb_le(k14, 449597448949064, 7);
     let k16: String = nb_le(k15, 65392699387871232, 7);
-    let k17: String = nb_le(k16, 22621734481953289, 7);
+    let k17: String = nb_le(k16, 22621734481953302, 7);
     let k18: String = nb_le(k17, 54404184690624840, 7);
     let k19: String = nb_le(k18, 24869463890527209, 7);
-    let k20: String = nb_le(k19, 66243376550476008, 7);
-    let k21: String = nb_le(k20, 8236062505, 7);
+    let k20: String = nb_le(k19, 66243376550482664, 7);
+    let k21: String = nb_le(k20, 8454166313, 7);
     let k22: String = nb_le(k21, 22108191130159433, 7);
     let k23: String = nb_le(k22, 21395941172530424, 7);
     let k24: String = nb_le(k23, 4080053663613321, 7);
@@ -26003,7 +26013,7 @@ pub fn nb_rt_blob_p3(code: String, a: i64, a8: i64, st: i64, ob: i64, a16: i64, 
     let k28: String = nb_le(k27, 20480986858807128, 7);
     let k29: String = nb_le(k28, 18014398509482168, 7);
     let k30: String = nb_le(k29, 38016465894899712, 7);
-    let k31: String = nb_le(k30, 55876390649594928, 7);
+    let k31: String = nb_le(k30, 55876390649594954, 7);
     let k32: String = nb_le(k31, 36953455805548551, 7);
     let k33: String = nb_le(k32, 27204414281982, 7);
     let k34: String = nb_le(k33, 37516162208301056, 7);
@@ -26034,155 +26044,162 @@ pub fn nb_rt_blob_p4(code: String, a: i64, a8: i64, st: i64, ob: i64, a16: i64, 
     let k16: String = nb_le(k15, 38647766939875661, 7);
     let k17: String = nb_le(k16, 39208655703032784, 7);
     let k18: String = nb_le(k17, 1535861066631256, 7);
-    let k19: String = nb_le(k18, 39204315097958733, 7);
-    let k20: String = nb_le(k19, 20539845777094728, 7);
-    let k21: String = nb_le(k20, 56599050266983695, 7);
-    let k22: String = nb_le(k21, 4302425335956813, 7);
-    let k23: String = nb_le(k22, 21673573240834483, 7);
-    let k24: String = nb_le(k23, 25483711784211077, 7);
-    let k25: String = nb_le(k24, 21896486560776968, 7);
-    let k26: String = nb_le(k25, 20284380207977611, 7);
-    let k27: String = nb_le(k26, 540871, 7);
-    let k28: String = nb_le(k27, 38642355298010445, 7);
-    let k29: String = nb_le(k28, 20768694620194882, 7);
-    let k30: String = nb_le(k29, 8733174543, 7);
-    let k31: String = nb_le(k30, 4401428446025, 7);
-    let k32: String = nb_le(k31, 56739787675563520, 7);
-    let k33: String = nb_le(k32, 39773471630164992, 7);
-    let k34: String = nb_le(k33, 16127636556361873, 7);
-    let k35: String = nb_le(k34, 15922634764546767, 7);
-    let k36: String = nb_le(k35, 21421283824631810, 7);
-    let k37: String = nb_le(k36, 2965696501176633, 7);
-    let k38: String = nb_le(k37, 32597467264026956, 7);
-    let k39: String = nb_le(k38, 65796188735621134, 7);
-    let k40: String = nb_le(k39, 48212432756232195, 7);
+    let k19: String = nb_le(k18, 22210216134412621, 7);
+    let k20: String = nb_le(k19, 56599050253762560, 7);
+    let k21: String = nb_le(k20, 4302408156087629, 7);
+    let k22: String = nb_le(k21, 1254347435215283, 7);
+    let k23: String = nb_le(k22, 14329673191950669, 7);
+    let k24: String = nb_le(k23, 16687367263879168, 7);
+    let k25: String = nb_le(k24, 33495522066090388, 7);
+    let k26: String = nb_le(k25, 69331670981495048, 7);
+    let k27: String = nb_le(k26, 21613188303683583, 7);
+    let k28: String = nb_le(k27, 9210612420745, 7);
+    let k29: String = nb_le(k28, 38642355298010445, 7);
+    let k30: String = nb_le(k29, 20768694620194882, 7);
+    let k31: String = nb_le(k30, 20419342949264143, 7);
+    let k32: String = nb_le(k31, 36952403592956152, 7);
+    let k33: String = nb_le(k32, 53215572635582457, 7);
+    let k34: String = nb_le(k33, 18165639235601353, 7);
+    let k35: String = nb_le(k34, 40969236746600449, 7);
+    let k36: String = nb_le(k35, 58328318759404080, 7);
+    let k37: String = nb_le(k36, 625147745470322, 7);
+    let k38: String = nb_le(k37, 16127750562447360, 7);
+    let k39: String = nb_le(k38, 21403682981967577, 7);
+    let k40: String = nb_le(k39, 4067983530449289, 7);
     nb_rt_blob_p5(k40, a, a8, st, ob, a16, ob8)
 }
 pub fn nb_rt_blob_p5(code: String, a: i64, a8: i64, st: i64, ob: i64, a16: i64, ob8: i64) -> String {
-    let k1: String = nb_le(code, 36391432001012568, 7);
-    let k2: String = nb_le(k1, 36390536612937664, 7);
-    let k3: String = nb_le(k2, 23170008263688416, 7);
-    let k4: String = nb_le(k3, 38645979386298710, 7);
-    let k5: String = nb_le(k4, 4101662918854, 7);
-    let k6: String = nb_le(k5, 4503748781080576, 7);
-    let k7: String = nb_le(k6, 72057592977246464, 7);
-    let k8: String = nb_le(k7, 10689254082047, 7);
-    let k9: String = nb_le(k8, 18392909767180288, 7);
-    let k10: String = nb_le(k9, 25042722861243993, 7);
-    let k11: String = nb_le(k10, 21673573249811727, 7);
-    let k12: String = nb_le(k11, 54887620492165513, 7);
-    let k13: String = nb_le(k12, 50730683995066184, 7);
-    let k14: String = nb_le(k13, 13078690812657865, 7);
-    let k15: String = nb_le(k14, 54097371323468617, 7);
-    let k16: String = nb_le(k15, 39204300227904840, 7);
-    let k17: String = nb_le(k16, 20539850072062032, 7);
-    let k18: String = nb_le(k17, 54669145026064953, 7);
-    let k19: String = nb_le(k18, 39205082256442230, 7);
-    let k20: String = nb_le(k19, 56722195570879232, 7);
-    let k21: String = nb_le(k20, 40967017271919616, 7);
-    let k22: String = nb_le(k21, 20479499283989000, 7);
-    let k23: String = nb_le(k22, 35031344640223955, 7);
-    let k24: String = nb_le(k23, 58829682417340232, 7);
-    let k25: String = nb_le(k24, 22671142863276873, 7);
-    let k26: String = nb_le(k25, 45573626900203768, 7);
-    let k27: String = nb_le(k26, 20776961370488830, 7);
-    let k28: String = nb_le(k27, 32124399071653929, 7);
-    let k29: String = nb_le(k28, 36954552801119285, 7);
-    let k30: String = nb_le(k29, 38646674230936290, 7);
-    let k31: String = nb_le(k30, 20600709926418512, 7);
-    let k32: String = nb_le(k31, 370042789750915, 7);
-    let k33: String = nb_le(k32, 1975312604170572, 7);
-    let k34: String = nb_le(k33, 38645670253250640, 7);
-    let k35: String = nb_le(k34, 25051272904108226, 7);
-    let k36: String = nb_le(k35, 36952489529084232, 7);
-    let k37: String = nb_le(k36, 4570177140095072, 7);
-    let k38: String = nb_le(k37, 16128736067720168, 7);
-    let k39: String = nb_le(k38, 71256613910246343, 7);
-    let k40: String = nb_le(k39, 4517400578328904, 7);
+    let k1: String = nb_le(code, 1101441292380488, 7);
+    let k2: String = nb_le(k1, 24958127765991760, 7);
+    let k3: String = nb_le(k2, 54185349559699907, 7);
+    let k4: String = nb_le(k3, 63192545316831231, 7);
+    let k5: String = nb_le(k4, 24297355841896448, 7);
+    let k6: String = nb_le(k5, 55883006245687617, 7);
+    let k7: String = nb_le(k6, 16022120776, 7);
+    let k8: String = nb_le(k7, 17592768676096, 7);
+    let k9: String = nb_le(k8, 72057594033784649, 7);
+    let k10: String = nb_le(k9, 41754898757, 7);
+    let k11: String = nb_le(k10, 25123120231026432, 7);
+    let k12: String = nb_le(k11, 4319947786836574, 7);
+    let k13: String = nb_le(k12, 38646734204870277, 7);
+    let k14: String = nb_le(k13, 20480603090714753, 7);
+    let k15: String = nb_le(k14, 72057591251399049, 7);
+    let k16: String = nb_le(k15, 22739774062803574, 7);
+    let k17: String = nb_le(k16, 39205485693370358, 7);
+    let k18: String = nb_le(k17, 37516162200094980, 7);
+    let k19: String = nb_le(k18, 69894353364612288, 7);
+    let k20: String = nb_le(k19, 68179929940001608, 7);
+    let k21: String = nb_le(k20, 975001487163507, 7);
+    let k22: String = nb_le(k21, 66147217749084489, 7);
+    let k23: String = nb_le(k22, 69331670713060833, 7);
+    let k24: String = nb_le(k23, 54547363519266815, 7);
+    let k25: String = nb_le(k24, 20496084489537258, 7);
+    let k26: String = nb_le(k25, 33164277427268307, 7);
+    let k27: String = nb_le(k26, 33145870011170825, 7);
+    let k28: String = nb_le(k27, 39206183784410087, 7);
+    let k29: String = nb_le(k28, 20539223141042436, 7);
+    let k30: String = nb_le(k29, 72055978743882371, 7);
+    let k31: String = nb_le(k30, 67599391418567167, 7);
+    let k32: String = nb_le(k31, 21450862525711177, 7);
+    let k33: String = nb_le(k32, 812003463024779, 7);
+    let k34: String = nb_le(k33, 69894344855914825, 7);
+    let k35: String = nb_le(k34, 65446544961998152, 7);
+    let k36: String = nb_le(k35, 38645640339475720, 7);
+    let k37: String = nb_le(k36, 20354189394267671, 7);
+    let k38: String = nb_le(k37, 65516089538791309, 7);
+    let k39: String = nb_le(k38, 38641618898648697, 7);
+    let k40: String = nb_le(k39, 69911911190752242, 7);
     nb_rt_blob_p6(k40, a, a8, st, ob, a16, ob8)
 }
 pub fn nb_rt_blob_p6(code: String, a: i64, a8: i64, st: i64, ob: i64, a16: i64, ob8: i64) -> String {
-    let k1: String = nb_le(code, 52435709528551657, 7);
-    let k2: String = nb_i64le(k1, a);
-    let k3: String = nb_le(k2, 800089344841, 5);
-    let k4: String = nb_i64le(k3, a8);
-    let k5: String = nb_le(k4, 23799238588927305, 7);
-    let k6: String = nb_le(k5, 25464449742407728, 7);
-    let k7: String = nb_le(k6, 38646074772699468, 7);
-    let k8: String = nb_le(k7, 21723552787548367, 7);
-    let k9: String = nb_le(k8, 20266198359902601, 7);
-    let k10: String = nb_le(k9, 7036338755399555, 7);
-    let k11: String = nb_le(k10, 21393573774367090, 7);
-    let k12: String = nb_le(k11, 20328030975561865, 7);
-    let k13: String = nb_le(k12, 65577662122868867, 7);
-    let k14: String = nb_le(k13, 20270510470331931, 7);
-    let k15: String = nb_le(k14, 3091740809, 4);
-    let k16: String = nb_i64le(k15, ob);
-    let k17: String = nb_le(k16, 8602092361, 7);
-    let k18: String = nb_le(k17, 142426635728128, 7);
-    let k19: String = nb_le(k18, 13603764657192962, 7);
-    let k20: String = nb_le(k19, 2202136168712, 7);
-    let k21: String = nb_le(k20, 65308203159209984, 7);
-    let k22: String = nb_le(k21, 204826990345813, 6);
-    let k23: String = nb_i64le(k22, a8);
-    let k24: String = nb_le(k23, 20777648612542792, 7);
-    let k25: String = nb_le(k24, 186, 1);
-    let k26: String = nb_i64le(k25, a);
-    let k27: String = nb_le(k26, 20319564500470089, 7);
-    let k28: String = nb_le(k27, 65850341006557315, 7);
-    let k29: String = nb_le(k28, 33932341877407544, 7);
-    let k30: String = nb_le(k29, 20547673253341432, 7);
-    let k31: String = nb_le(k30, 20269387391448971, 7);
-    let k32: String = nb_le(k31, 54106194244486285, 7);
-    let k33: String = nb_le(k32, 54595187062086259, 7);
-    let k34: String = nb_le(k33, 70053748190376961, 7);
-    let k35: String = nb_le(k34, 36952421319347528, 7);
-    let k36: String = nb_le(k35, 72057582460078272, 7);
-    let k37: String = nb_le(k36, 39204347476084040, 7);
-    let k38: String = nb_le(k37, 20539184519903311, 7);
-    let k39: String = nb_le(k38, 36952595281528873, 7);
-    let k40: String = nb_le(k39, 2263158077522662, 7);
+    let k1: String = nb_le(code, 70342425633966334, 7);
+    let k2: String = nb_le(k1, 32588671240634365, 7);
+    let k3: String = nb_le(k2, 38642323936200708, 7);
+    let k4: String = nb_le(k3, 46136676343171271, 7);
+    let k5: String = nb_le(k4, 800105431038, 5);
+    let k6: String = nb_i64le(k5, a);
+    let k7: String = nb_le(k6, 800089344841, 5);
+    let k8: String = nb_i64le(k7, a8);
+    let k9: String = nb_le(k8, 23799238588927305, 7);
+    let k10: String = nb_le(k9, 25464449742407728, 7);
+    let k11: String = nb_le(k10, 38646074772699468, 7);
+    let k12: String = nb_le(k11, 21723552787548367, 7);
+    let k13: String = nb_le(k12, 20266198359902601, 7);
+    let k14: String = nb_le(k13, 7036338755399555, 7);
+    let k15: String = nb_le(k14, 21393573774367090, 7);
+    let k16: String = nb_le(k15, 20328030975561865, 7);
+    let k17: String = nb_le(k16, 65577662122868867, 7);
+    let k18: String = nb_le(k17, 20270510470331894, 7);
+    let k19: String = nb_le(k18, 3091740809, 4);
+    let k20: String = nb_i64le(k19, ob);
+    let k21: String = nb_le(k20, 8602092361, 7);
+    let k22: String = nb_le(k21, 142426635728128, 7);
+    let k23: String = nb_le(k22, 13603764657192962, 7);
+    let k24: String = nb_le(k23, 2202136168712, 7);
+    let k25: String = nb_le(k24, 65308203159209984, 7);
+    let k26: String = nb_le(k25, 204826990345800, 6);
+    let k27: String = nb_i64le(k26, a8);
+    let k28: String = nb_le(k27, 20777648612542792, 7);
+    let k29: String = nb_le(k28, 186, 1);
+    let k30: String = nb_i64le(k29, a);
+    let k31: String = nb_le(k30, 20319564500470089, 7);
+    let k32: String = nb_le(k31, 65850341006557315, 7);
+    let k33: String = nb_le(k32, 33932341877407544, 7);
+    let k34: String = nb_le(k33, 20547673251637496, 7);
+    let k35: String = nb_le(k34, 20269387391448971, 7);
+    let k36: String = nb_le(k35, 54106194244486285, 7);
+    let k37: String = nb_le(k36, 54595187062086259, 7);
+    let k38: String = nb_le(k37, 70053748190376961, 7);
+    let k39: String = nb_le(k38, 36952421319347528, 7);
+    let k40: String = nb_le(k39, 72057582023870656, 7);
     nb_rt_blob_p7(k40, a, a8, st, ob, a16, ob8)
 }
 pub fn nb_rt_blob_p7(code: String, a: i64, a8: i64, st: i64, ob: i64, a16: i64, ob8: i64) -> String {
-    let k1: String = nb_le(code, 2463469907970376, 7);
-    let k2: String = nb_le(k1, 60495129760048616, 7);
-    let k3: String = nb_le(k2, 52434644767116616, 7);
-    let k4: String = nb_i64le(k3, a);
-    let k5: String = nb_le(k4, 804384312137, 5);
-    let k6: String = nb_i64le(k5, a8);
-    let k7: String = nb_le(k6, 32871245659308364, 7);
-    let k8: String = nb_le(k7, 38641242192300061, 7);
-    let k9: String = nb_le(k8, 16127735685007375, 7);
-    let k10: String = nb_le(k9, 572309895410624, 7);
-    let k11: String = nb_le(k10, 71242757276405064, 7);
-    let k12: String = nb_le(k11, 11625108678967295, 7);
-    let k13: String = nb_le(k12, 40969233651812825, 7);
-    let k14: String = nb_le(k13, 58328318759404080, 7);
-    let k15: String = nb_le(k14, 625147745470322, 7);
-    let k16: String = nb_le(k15, 39767250559631360, 7);
-    let k17: String = nb_le(k16, 10493738976542599, 7);
-    let k18: String = nb_le(k17, 61231033751695360, 7);
-    let k19: String = nb_le(k18, 274333666715976, 7);
-    let k20: String = nb_le(k19, 24302683682770944, 7);
-    let k21: String = nb_le(k20, 56164464043639122, 7);
-    let k22: String = nb_le(k21, 20313966920, 7);
-    let k23: String = nb_le(k22, 4222124652541952, 7);
-    let k24: String = nb_le(k23, 25404597363886085, 7);
-    let k25: String = nb_le(k24, 33154146557189722, 7);
-    let k26: String = nb_le(k25, 51871398113134851, 7);
-    let k27: String = nb_le(k26, 11426315137909, 7);
-    let k28: String = nb_le(k27, 27424455903432704, 7);
-    let k29: String = nb_le(k28, 20354577617937696, 7);
-    let k30: String = nb_le(k29, 9118758504522168, 7);
-    let k31: String = nb_le(k30, 32199989506634337, 7);
-    let k32: String = nb_le(k31, 22639082835439474, 7);
-    let k33: String = nb_le(k32, 772956674326968, 7);
-    let k34: String = nb_le(k33, 52607822961049600, 7);
-    let k35: String = nb_le(k34, 51796957697409054, 7);
-    let k36: String = nb_le(k35, 77786152698087, 7);
-    let k37: String = nb_le(k36, 12159137284096, 6);
-    k37
+    let k1: String = nb_le(code, 39204347476084040, 7);
+    let k2: String = nb_le(k1, 20539184519903311, 7);
+    let k3: String = nb_le(k2, 36952595281528873, 7);
+    let k4: String = nb_le(k3, 2263158077522662, 7);
+    let k5: String = nb_le(k4, 2463469907970376, 7);
+    let k6: String = nb_le(k5, 60495129760041960, 7);
+    let k7: String = nb_le(k6, 52434644767116616, 7);
+    let k8: String = nb_i64le(k7, a);
+    let k9: String = nb_le(k8, 804384312137, 5);
+    let k10: String = nb_i64le(k9, a8);
+    let k11: String = nb_le(k10, 32871245659308364, 7);
+    let k12: String = nb_le(k11, 38641242192300061, 7);
+    let k13: String = nb_le(k12, 16127735685007375, 7);
+    let k14: String = nb_le(k13, 572309895410624, 7);
+    let k15: String = nb_le(k14, 71202075346177352, 7);
+    let k16: String = nb_le(k15, 11625108678967295, 7);
+    let k17: String = nb_le(k16, 40969233651812825, 7);
+    let k18: String = nb_le(k17, 58328318759404080, 7);
+    let k19: String = nb_le(k18, 625147745470322, 7);
+    let k20: String = nb_le(k19, 39767250559631360, 7);
+    let k21: String = nb_le(k20, 10493738976542599, 7);
+    let k22: String = nb_le(k21, 61231033751695360, 7);
+    let k23: String = nb_le(k22, 274333666715976, 7);
+    let k24: String = nb_le(k23, 24302683682770944, 7);
+    let k25: String = nb_le(k24, 56164464043639122, 7);
+    let k26: String = nb_le(k25, 20313966920, 7);
+    let k27: String = nb_le(k26, 4222124652541952, 7);
+    let k28: String = nb_le(k27, 25404597363886085, 7);
+    let k29: String = nb_le(k28, 33154146557189722, 7);
+    let k30: String = nb_le(k29, 51871398113134851, 7);
+    let k31: String = nb_le(k30, 11426315137909, 7);
+    let k32: String = nb_le(k31, 27424455903432704, 7);
+    let k33: String = nb_le(k32, 20354577617937696, 7);
+    let k34: String = nb_le(k33, 9118758504522168, 7);
+    let k35: String = nb_le(k34, 32199989506634337, 7);
+    let k36: String = nb_le(k35, 22639082835439474, 7);
+    let k37: String = nb_le(k36, 772956674326968, 7);
+    let k38: String = nb_le(k37, 52607822961049600, 7);
+    let k39: String = nb_le(k38, 51796957697409054, 7);
+    let k40: String = nb_le(k39, 77786152698087, 7);
+    nb_rt_blob_p8(k40, a, a8, st, ob, a16, ob8)
+}
+pub fn nb_rt_blob_p8(code: String, a: i64, a8: i64, st: i64, ob: i64, a16: i64, ob8: i64) -> String {
+    let k1: String = nb_le(code, 12159137284096, 6);
+    k1
 }
 
 // The over-cap branch after `cmp r8,rdx` in nb_emit_alloc_core.
@@ -28394,16 +28411,6 @@ pub fn nb_emit_cmp_je_zero(code: String, cond_disp: i64, jmps: i64, jcell: i64) 
 pub fn nb_cmp_slot_zero(code: String, disp: i64) -> String {
     nb_push(nb_i32le_signed(nb_push(nb_push(nb_push(code, 72), 131), 189), disp), 0)
 }
-// The `je rel32` of a branch test whose `cmp` is already emitted.
-pub fn nb_emit_je_zero(code: String, jmps: i64, jcell: i64) -> String {
-    let c6: String = nb_push(code, 15);
-    let c7: String = nb_push(c6, 132);
-    // The rel32 field begins at the current length; record the site, emit 0.
-    let site: i64 = string_len(c7);
-    let _j: i64 = nb_jmps_push(jmps, jcell, site, 0 - 1);
-    nb_u32(c7, 0)
-}
-
 // The jump that leaves an `if` or a `while` whose condition is false: straight from the comparison
 // (nb_cond_jump.mind), or from the 0 or 1 in the slot of the condition.
 pub fn nb_leave_if_false(code: String, lcell: i64, cond_id: i64, jmps: i64, jcell: i64) -> String {
@@ -29694,7 +29701,7 @@ pub fn nb_expr(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
         // The slot and the type of each argument: nb_emit_argregs gives an f64 an xmm register.
         let ids: i64 = __mind_alloc((args_len + 1) * 8);
         let arg_dts: i64 = __mind_alloc((args_len + 1) * 8);
-        let sa: NbState = nb_call_args(st, buf, args_addr, args_len, 0, params_addr, n_params, calls, ids, arg_dts, lets, lcell);
+        let sa: NbState = nb_mem_args(st, buf, node, args_addr, args_len, params_addr, n_params, calls, ids, arg_dts, lets, lcell);
         let id: i64 = sa.next_id;
         if nb_is_builtin_print(__mind_load_i64(lcell + 16), buf, ast_span_lo(callee), ast_span_hi(callee)) == 1 {
             let c_pr: String = nbp_print(sa.code, args_addr, args_len, ids, arg_dts, id, lcell);
@@ -30294,7 +30301,7 @@ pub fn nb_nan_intrinsic(code: String, kind: i64, buf: i64, args_addr: i64, n: i6
     if kind == 2 {
         if n == 2 {
             if nb_nan_needs(buf, __mind_load_i64(args_addr + 8), __mind_load_i64(ids + 8), lcell) == 1 {
-                return nbh_mem_nan(__mind_load_i64(lcell + 96), code, ids);
+                return nbh_mem_nan(__mind_load_i64(lcell + 96), code, ids, __mind_load_i64(ids + 16));
             }
         }
     }
@@ -30303,8 +30310,9 @@ pub fn nb_nan_intrinsic(code: String, kind: i64, buf: i64, args_addr: i64, n: i6
     } else {
         nb_nan_args(code, buf, args_addr, n, 0, ids, lcell)
     };
-    if nbh_mem_open(__mind_load_i64(lcell + 96), c1, kind, ids, dst_id) == 1 {
-        return nbh_mem(__mind_load_i64(lcell + 96), c1, kind, ids, dst_id);
+    let far: i64 = __mind_load_i64(ids + n * 8);
+    if nbh_mem_open(__mind_load_i64(lcell + 96), c1, kind, ids, dst_id) + nbh_far(far) != 0 {
+        return nbh_mem(__mind_load_i64(lcell + 96), c1, kind, ids, dst_id, far);
     }
     nbh_mem_end(__mind_load_i64(lcell + 96), nb_emit_intrinsic_ctx(c1, kind, ids, dst_id, ctx, nbas_site_am(lcell)))
 }
@@ -30346,6 +30354,42 @@ pub fn nb_use_arg(st: NbState, buf: i64, args_addr: i64, args_len: i64, i: i64, 
         return nb_use_name(st, buf, name, params_addr, n_params, calls, lets, lcell);
     }
     nb_expr(st, buf, node, params_addr, n_params, calls, lets, lcell)
+}
+
+// The arguments of call `node`. With register homes the number of an address `base + number` goes into
+// the instruction (nb_opt_disp.mind): word n of ids holds it (0 = none), and the sum keeps its ids.
+pub fn nb_mem_args(st: NbState, buf: i64, node: i64, args_addr: i64, args_len: i64, params_addr: i64, n_params: i64, calls: i64, ids: i64, arg_dts: i64, lets: i64, lcell: i64) -> NbState {
+    __mind_store_i64(ids + args_len * 8, 0);
+    let callee: i64 = ast_child0(node);
+    let side: i64 = if nbh_of(__mind_load_i64(lcell + 96)) == 0 {
+        0
+    } else {
+        nbad_side(buf, nb_intrinsic_id(buf, ast_span_lo(callee), ast_span_hi(callee)), args_addr, args_len)
+    };
+    if side == 0 {
+        return nb_call_args(st, buf, args_addr, args_len, 0, params_addr, n_params, calls, ids, arg_dts, lets, lcell);
+    }
+    let sum: i64 = paren_inner(__mind_load_i64(args_addr));
+    let base: i64 = nbad_base(sum, side);
+    let later: i64 = if args_len == 2 {
+        __mind_load_i64(args_addr + 8)
+    } else {
+        0
+    };
+    let s1: NbState = nb_use(st, buf, base, params_addr, n_params, calls, lets, lcell, later);
+    // What the sum refuses is refused: an array or an f64 is no address.
+    if nb_index_len(paren_inner(base), buf, lets, lcell) >= 0 {
+        __mind_store_i64(lcell + 80, 1)
+    }
+    if nb_value_dtype(base, s1.last_id, lcell) == nb_dtype_float() {
+        __mind_store_i64(lcell + 80, 1)
+    }
+    let _op: i64 = nb_origin_require_scalar(lcell, s1.last_id);
+    __mind_store_i64(ids, s1.last_id);
+    __mind_store_i64(arg_dts, nbn_scalar_tag(nb_value_dtype(base, s1.last_id, lcell)));
+    __mind_store_i64(ids + args_len * 8, nbad_value(buf, sum, side));
+    let s2: NbState = NbState { code: s1.code, next_id: s1.next_id + nbim_ids(nbad_number(sum, side)) + 1, last_id: s1.last_id, ncalls: s1.ncalls };
+    nb_call_args(s2, buf, args_addr, args_len, 1, params_addr, n_params, calls, ids, arg_dts, lets, lcell)
 }
 
 // Lower each call arg in order, storing each arg's resulting slot id into ids[i] and
@@ -33304,7 +33348,7 @@ pub fn nb_store_stmt(st: NbState, buf: i64, node: i64, params_addr: i64, n_param
     let args_len: i64 = ast_aux(node);
     let ids: i64 = __mind_alloc((args_len + 1) * 8);
     let arg_dts: i64 = __mind_alloc((args_len + 1) * 8);
-    let sa: NbState = nb_call_args(st, buf, args_addr, args_len, 0, params_addr, n_params, calls, ids, arg_dts, lets, lcell);
+    let sa: NbState = nb_mem_args(st, buf, node, args_addr, args_len, params_addr, n_params, calls, ids, arg_dts, lets, lcell);
     let id: i64 = sa.next_id;
     let intr: i64 = nb_intrinsic_id(buf, ast_span_lo(callee), ast_span_hi(callee));
     if nbp_kind_ok(intr, args_len) == 0 {
@@ -37316,7 +37360,6 @@ pub fn hm_new_ctx(bcap: i64, jcap: i64, lcap: i64) -> i64 {
     __mind_store_i64(hc + 32, 0);
     __mind_store_i64(hc + 40, bcap);
     __mind_store_i64(hc + 48, 0);
-    __mind_store_i64(hc + 56, 0);
     __mind_store_i64(hc + 64, 0);
     __mind_store_i64(hc + 72, jcap);
     __mind_store_i64(hc + 80, lcap);
@@ -37338,6 +37381,18 @@ pub fn hm_je(code: String, cond_id: i64, jmps: i64, jcell: i64, hc: i64, lcell: 
         return code;
     }
     nb_leave_if_false(code, lcell, cond_id, jmps, jcell)
+}
+// Test i of the condition with the plan t (nb_opt_cond.mind), its jump, and the tests behind it.
+pub fn hm_cond(st: NbState, buf: i64, t: i64, i: i64, params_addr: i64, n_params: i64, calls: i64, jmps: i64, jcell: i64, lets: i64, lcell: i64, hc: i64) -> NbState {
+    let cond: i64 = nbco_begin(t, i, st.code, jmps, lcell);
+    let sc: NbState = nb_use(st, buf, cond, params_addr, n_params, calls, lets, lcell, 0);
+    let turn: i64 = nbco_turn(t, i, lcell) + nb_cond_check(cond, sc.last_id, lcell);
+    let c: String = nbco_turned(turn, hm_je(sc.code, sc.last_id, jmps, jcell, hc, lcell));
+    let s: NbState = NbState { code: c, next_id: sc.next_id, last_id: sc.last_id, ncalls: sc.ncalls };
+    if nbco_written(t, i, c, jmps, jcell) == 0 {
+        return s;
+    }
+    hm_cond(s, buf, t, i + 1, params_addr, n_params, calls, jmps, jcell, lets, lcell, hc)
 }
 pub fn hm_jmp(code: String, jmps: i64, jcell: i64, hc: i64, lcell: i64) -> String {
     if __mind_load_i64(jcell) >= __mind_load_i64(hc + 72) {
@@ -37588,22 +37643,19 @@ pub fn hm_assign(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i
 
 // if / else and value-if. The result slot R is reserved first; each branch is a
 // scoped block whose tail value (if any) is copied into R before the join.
-pub fn hm_if(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64, calls: i64, is_entry: i64, jmps: i64, jcell: i64, lets: i64, lcell: i64, srt: i64, hc: i64) -> NbState {
-    let cond: i64 = ast_child0(node);
+pub fn hm_if(st: NbState, buf: i64, written: i64, params_addr: i64, n_params: i64, calls: i64, is_entry: i64, jmps: i64, jcell: i64, lets: i64, lcell: i64, srt: i64, hc: i64) -> NbState {
+    let node: i64 = nbco_if(written, nbh_of(hc));
     let then_blk: i64 = ast_child1(node);
     let else_blk: i64 = ast_child2(node);
     let r: i64 = st.next_id;
     let s0: NbState = NbState { code: st.code, next_id: r + 1, last_id: st.last_id, ncalls: st.ncalls };
-    let _ask: i64 = nbcj_ask(lcell, cond);
-    let sc: NbState = nb_use(s0, buf, cond, params_addr, n_params, calls, lets, lcell, 0);
-    let _cc: i64 = nb_cond_check(cond, sc.last_id, lcell);
     let nj0: i64 = __mind_load_i64(jcell);
-    let c_je: String = hm_je(sc.code, sc.last_id, jmps, jcell, hc, lcell);
+    let sc: NbState = hm_cond(s0, buf, nbco_plan(buf, ast_child0(node), nbh_of(hc)), 0, params_addr, n_params, calls, jmps, jcell, lets, lcell, hc);
     let je_which: i64 = hm_last_jmp(jcell, nj0);
     let mark: i64 = __mind_load_i64(lcell);
     let then_sa: i64 = ast_child0(then_blk);
     let then_sl: i64 = ast_aux(then_blk);
-    let s_t: NbState = hm_stmts(NbState { code: c_je, next_id: sc.next_id, last_id: sc.last_id, ncalls: sc.ncalls }, buf, then_sa, then_sl, 0, params_addr, n_params, calls, is_entry, jmps, jcell, lets, lcell, srt, hc);
+    let s_t: NbState = hm_stmts(sc, buf, then_sa, then_sl, 0, params_addr, n_params, calls, is_entry, jmps, jcell, lets, lcell, srt, hc);
     let then_live: i64 = hm_block_has_tail(then_sa, then_sl);
     __mind_store_i64(lcell, mark);
     if ast_aux(node) == nbrw_row_if() {
@@ -37646,34 +37698,39 @@ pub fn hm_if(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64, 
 // no fixed loop stack; at loop end every break recorded since the mark belongs
 // to THIS loop (inner loops consumed their own) and is patched to the exit.
 pub fn hm_while(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64, calls: i64, is_entry: i64, jmps: i64, jcell: i64, lets: i64, lcell: i64, srt: i64, hc: i64) -> NbState {
-    let cond: i64 = ast_child0(node);
     let body: i64 = ast_child1(node);
     let c_in: String = nbh_loop_open(hc, st.code);
     let header: i64 = string_len(c_in);
-    let _ask: i64 = nbcj_ask(lcell, cond);
-    let sc: NbState = nb_use(NbState { code: c_in, next_id: st.next_id, last_id: st.last_id, ncalls: st.ncalls }, buf, cond, params_addr, n_params, calls, lets, lcell, 0);
-    let _cc: i64 = nb_cond_check(cond, sc.last_id, lcell);
     let nj0: i64 = __mind_load_i64(jcell);
-    let c_je: String = hm_je(sc.code, sc.last_id, jmps, jcell, hc, lcell);
+    let s_in: NbState = NbState { code: c_in, next_id: st.next_id, last_id: st.last_id, ncalls: st.ncalls };
+    let sc: NbState = hm_cond(s_in, buf, nbco_plan(buf, ast_child0(node), nbh_of(hc)), 0, params_addr, n_params, calls, jmps, jcell, lets, lcell, hc);
     let je_which: i64 = hm_last_jmp(jcell, nj0);
     let save_depth: i64 = __mind_load_i64(hc + 48);
-    let save_header: i64 = __mind_load_i64(hc + 56);
     let brk_mark: i64 = __mind_load_i64(hc + 32);
     __mind_store_i64(hc + 48, save_depth + 1);
-    __mind_store_i64(hc + 56, header);
-    let s_b: NbState = hm_block(NbState { code: c_je, next_id: sc.next_id, last_id: sc.last_id, ncalls: sc.ncalls }, buf, ast_child0(body), ast_aux(body), params_addr, n_params, calls, is_entry, jmps, jcell, lets, lcell, srt, hc);
+    let turns: i64 = nbct_turns(hc, buf, node);
+    let top: i64 = nbct_top(hc, turns, header, sc.code);
+    let s_b: NbState = hm_block(sc, buf, ast_child0(body), ast_aux(body), params_addr, n_params, calls, is_entry, jmps, jcell, lets, lcell, srt, hc);
+    let _nx: i64 = nbct_next(__mind_load_i64(hc + 24), brk_mark, __mind_load_i64(hc + 32), jmps, nbct_pick(turns, string_len(s_b.code), header));
     let nj1: i64 = __mind_load_i64(jcell);
-    let c_back: String = hm_jmp(s_b.code, jmps, jcell, hc, lcell);
+    let s_k: NbState = hm_back(s_b, turns, buf, node, params_addr, n_params, calls, jmps, jcell, lets, lcell, hc);
     let back_which: i64 = hm_last_jmp(jcell, nj1);
-    let _pb: i64 = hm_set(jmps, back_which, header);
+    let _pb: i64 = hm_set(jmps, back_which, top);
+    let c_back: String = s_k.code;
     let exit_at: i64 = string_len(c_back);
     let _px: i64 = hm_set(jmps, je_which, exit_at);
     let _pk: i64 = hm_patch_breaks(hc, jmps, brk_mark, __mind_load_i64(hc + 32), exit_at);
     __mind_store_i64(hc + 32, brk_mark);
     __mind_store_i64(hc + 48, save_depth);
-    __mind_store_i64(hc + 56, save_header);
     // The value of a loop is 0, as on the numbered path: the slot of the condition can be empty.
-    nb_emit_const0(NbState { code: nbh_loop_close(hc, c_back), next_id: s_b.next_id, last_id: sc.last_id, ncalls: s_b.ncalls })
+    nb_emit_const0(NbState { code: nbh_loop_close(hc, c_back), next_id: s_k.next_id, last_id: sc.last_id, ncalls: s_k.ncalls })
+}
+// The jump back of loop `node`: behind its condition when it is turned (nb_opt_turn.mind).
+pub fn hm_back(st: NbState, turns: i64, buf: i64, node: i64, params_addr: i64, n_params: i64, calls: i64, jmps: i64, jcell: i64, lets: i64, lcell: i64, hc: i64) -> NbState {
+    if turns == 1 {
+        return hm_cond(st, buf, nbco_plan(buf, nbct_opposite(node), 1), 0, params_addr, n_params, calls, jmps, jcell, lets, lcell, hc);
+    }
+    NbState { code: hm_jmp(st.code, jmps, jcell, hc, lcell), next_id: st.next_id, last_id: st.last_id, ncalls: st.ncalls }
 }
 
 pub fn hm_patch_breaks(hc: i64, jmps: i64, i: i64, n: i64, target: i64) -> i64 {
@@ -37714,14 +37771,9 @@ pub fn hm_break(st: NbState, jmps: i64, jcell: i64, lcell: i64, hc: i64) -> NbSt
 
 // continue: jmp back to the innermost loop's header.
 pub fn hm_continue(st: NbState, jmps: i64, jcell: i64, lcell: i64, hc: i64) -> NbState {
-    if __mind_load_i64(hc + 48) <= 0 {
-        return st;
-    }
-    let nj0: i64 = __mind_load_i64(jcell);
-    let c1: String = hm_jmp(st.code, jmps, jcell, hc, lcell);
-    let which: i64 = hm_last_jmp(jcell, nj0);
-    let _s: i64 = hm_set(jmps, which, __mind_load_i64(hc + 56));
-    NbState { code: c1, next_id: st.next_id, last_id: st.last_id, ncalls: st.ncalls }
+    let s: NbState = hm_break(st, jmps, jcell, lcell, hc);
+    let _w: i64 = nbct_wait(__mind_load_i64(hc + 24), __mind_load_i64(hc + 32));
+    s
 }
 
 // return VALUE at any depth: load it into rax (xmm0 for a float), wrap it to the
@@ -37762,9 +37814,15 @@ pub fn hm_patch_frame(code: String, off: i64, frame: i64) -> i64 {
     0
 }
 
-// The finished fn `st` with the stack check of a large frame (nb_frame.mind); its `sub rsp` stands at `off`.
-pub fn nb_framed(st: NbState, off: i64, frame: i64) -> NbState {
-    NbState { code: nb_frame_probe(st.code, off, frame), next_id: st.next_id, last_id: st.last_id, ncalls: st.ncalls }
+// The finished fn `st`, whose `sub rsp` stands at `off`: its slots shared (nb_opt_slots.mind; a component build
+// keeps the places of its records), then the stack check of a large frame (nb_frame.mind).
+pub fn nb_framed(st: NbState, off: i64, frame: i64, ctx: i64) -> NbState {
+    let used: i64 = if ctx == 0 {
+        nbsl_share(st.code, off, frame)
+    } else {
+        frame
+    };
+    NbState { code: nb_frame_probe(st.code, off, used), next_id: st.next_id, last_id: st.last_id, ncalls: st.ncalls }
 }
 
 // HOME twin of nb_lower_fn: same entry prefix, prologue, parameter spill and
@@ -37788,13 +37846,13 @@ pub fn nb_lower_fn_home_ctx(buf: i64, node: i64, is_entry: i64, calls: i64, ncal
         if only == 1 {
             return nb_poison_state(ncalls0);
         }
-        return nbh_framed(hp, rec);
+        return nbh_framed(hp, rec, ctx);
     }
     if plan == 1 {
         let _r: i64 = nbh_back_rod(rod, rod0) + nb_fc_rollback(ctx);
         let fin: NbState = nb_lower_fn_home_run(buf, node, is_entry, calls, ncalls0, srt, frt, uses_argv, ordered, n_fns, rod, ctx, hp);
         if nbh_proof(hp, fin.code, fin.next_id) == 1 {
-            return nbh_framed(hp, fin);
+            return nbh_framed(hp, fin, ctx);
         }
     }
     let _d: i64 = nbh_report(plan);
@@ -37937,13 +37995,13 @@ pub fn nb_lower_fn_home_run(buf: i64, node: i64, is_entry: i64, calls: i64, ncal
         let _fr: i64 = nbh_frame_is(hp, sub_off, final_frame);
         return st_body;
     }
-    nb_framed(st_body, sub_off, final_frame)
+    nb_framed(st_body, sub_off, final_frame, ctx)
 }
 
-// The proven code with the check of a large frame, which the plan and its proofs never see: it takes the
-// place of one instruction of the prologue and stands behind the function.
-pub fn nbh_framed(hp: i64, st: NbState) -> NbState {
-    nb_framed(st, __mind_load_i64(hp + 232), __mind_load_i64(hp + 240))
+// The proven code with its slots shared and the check of a large frame, which the plan and its proofs never see:
+// the check takes the place of one instruction of the prologue and stands behind the function.
+pub fn nbh_framed(hp: i64, st: NbState, ctx: i64) -> NbState {
+    nb_framed(st, __mind_load_i64(hp + 232), __mind_load_i64(hp + 240), ctx)
 }
 
 // ---- routing: which functions take the HOME lowering ----
@@ -38662,7 +38720,7 @@ pub fn nb_lower_fn_ctx(buf: i64, node: i64, is_entry: i64, calls: i64, ncalls0: 
     let fn_code_addr: i64 = string_addr(st_body.code);
     let _ff: i64 = nb_fc_frame(ctx, frame);
     let _pj: i64 = nb_patch_jmps(fn_code_addr, jmps, njmps, 0);
-    nb_framed(st_body, sub_off, frame)
+    nb_framed(st_body, sub_off, frame, ctx)
 }
 
 // Count stack-passed params in [0,t) under the SysV two-pool rule (int gp>=6 or
@@ -40323,12 +40381,12 @@ pub fn nb_running_arena_scan(ph: i64, n: i64, i: i64) -> i64 {
 }
 // Reclaim in an explicit-layout image (the runtime blob's heap). Every block
 // whose header lies at or above t = ckpt - 8 (the cursor's header address at
-// the mark) is dead: free blocks there leave their bins. A free block below t
+// the mark) is dead: free blocks there leave their lists. A free block below t
 // that reaches or straddles t is dead space as well and joins the bump region;
 // the cursor moves to the lowest such start (t when there is none), so the
 // next bump block starts exactly where the mark's would have and no stale word
 // sits between blocks. A cursor already at or below t has nothing above it.
-// Live blocks below t are untouched; a block a bin handed out after the mark
+// Live blocks below t are untouched; a block a list handed out after the mark
 // merely stays allocated.
 pub fn nb_arena_reclaim_free_list(ckpt: i64) -> i64 {
     let ab: i64 = nb_running_arena_bytes();
@@ -40342,53 +40400,67 @@ pub fn nb_arena_reclaim_free_list(ckpt: i64) -> i64 {
     if top <= t {
         return 0;
     }
-    let _p: i64 = nb_rfl_purge(st, t, 0);
-    let nt: i64 = nb_rfl_settle(st, t);
+    let lo: i64 = nb_rfl_lo(st);
+    let _p: i64 = nb_rfl_purge(st, lo, t, lo);
+    let nt: i64 = nb_rfl_settle(st, lo, t, lo);
     let _c: i64 = __mind_store_i64(nb_arena_addr(), nt - a8);
     0
 }
 
-// Drop every binned free block whose header is at or above t (bins k..63).
-pub fn nb_rfl_purge(st: i64, t: i64, k: i64) -> i64 {
-    if k >= 64 {
+// The first free list of the RUNNING image: the lists are [lo, nb_rfl_end(lo)), the head
+// of list k stands at st + 8k. lo = 320: the lists of nb_rt_blob. lo = 0: the 64 bins of an
+// image that a compiler from before those lists emitted; its map st + 520 is a word that
+// nb_rt_blob never writes, and is not 0 as long as a free block exists.
+// deferred: lo = 0 goes when the pinned seed emits the lists; until then the first bounded
+// stage of a mint is this source over the allocator of that seed.
+pub fn nb_rfl_lo(st: i64) -> i64 {
+    if __mind_load_i64(st + 520) != 0 {
         return 0;
     }
-    let _w: i64 = nb_rfl_purge_list(st, t, __mind_load_i64(st + k * 8));
-    nb_rfl_purge(st, t, k + 1)
+    320
 }
-pub fn nb_rfl_purge_list(st: i64, t: i64, d: i64) -> i64 {
+pub fn nb_rfl_end(lo: i64) -> i64 {
+    if lo == 0 {
+        return 64;
+    }
+    512
+}
+
+// Drop every listed free block whose header is at or above t (lists k and up).
+pub fn nb_rfl_purge(st: i64, lo: i64, t: i64, k: i64) -> i64 {
+    if k >= nb_rfl_end(lo) {
+        return 0;
+    }
+    let _w: i64 = nb_rfl_purge_list(st, lo, t, k, __mind_load_i64(st + k * 8));
+    nb_rfl_purge(st, lo, t, k + 1)
+}
+pub fn nb_rfl_purge_list(st: i64, lo: i64, t: i64, k: i64, d: i64) -> i64 {
     if d == 0 {
         return 0;
     }
     let nx: i64 = __mind_load_i64(d);
     if d - 8 >= t {
-        let _u: i64 = nb_rfl_unlink(st, d);
-        return nb_rfl_purge_list(st, t, nx);
+        let _u: i64 = nb_rfl_unlink(st, lo, d, k);
+        return nb_rfl_purge_list(st, lo, t, k, nx);
     }
-    nb_rfl_purge_list(st, t, nx)
+    nb_rfl_purge_list(st, lo, t, k, nx)
 }
 
-// Lowest cursor (header address) the free blocks reaching `top` allow.
-pub fn nb_rfl_settle(st: i64, top: i64) -> i64 {
-    let d: i64 = nb_rfl_find(st, top, 0);
-    if d == 0 {
+// Lowest cursor (header address) the free blocks reaching `top` allow, from list k on; each
+// block that reaches it leaves its list, and the search starts again below that block.
+pub fn nb_rfl_settle(st: i64, lo: i64, top: i64, k: i64) -> i64 {
+    if k >= nb_rfl_end(lo) {
         return top;
     }
-    let _u: i64 = nb_rfl_unlink(st, d);
-    nb_rfl_settle(st, d - 8)
+    let d: i64 = nb_rfl_find_list(top, __mind_load_i64(st + k * 8));
+    if d == 0 {
+        return nb_rfl_settle(st, lo, top, k + 1);
+    }
+    let _u: i64 = nb_rfl_unlink(st, lo, d, k);
+    nb_rfl_settle(st, lo, d - 8, lo)
 }
 
-// A binned free block whose header h satisfies h < top <= h + 8 + size, or 0.
-pub fn nb_rfl_find(st: i64, top: i64, k: i64) -> i64 {
-    if k >= 64 {
-        return 0;
-    }
-    let d: i64 = nb_rfl_find_list(top, __mind_load_i64(st + k * 8));
-    if d != 0 {
-        return d;
-    }
-    nb_rfl_find(st, top, k + 1)
-}
+// A block of the list d whose header h satisfies h < top <= h + 8 + size, or 0.
 pub fn nb_rfl_find_list(top: i64, d: i64) -> i64 {
     if d == 0 {
         return 0;
@@ -40403,9 +40475,9 @@ pub fn nb_rfl_find_list(top: i64, d: i64) -> i64 {
     nb_rfl_find_list(top, __mind_load_i64(d))
 }
 
-// Unlink free block d from its bin (the runtime blob's `unlink`): fix the
-// neighbours' links, or the bin head and, when the bin empties, its bitmap bit.
-pub fn nb_rfl_unlink(st: i64, d: i64) -> i64 {
+// Unlink free block d from its list k (the runtime blob's `unlink`): fix the
+// neighbours' links, or the list head and, when the list empties, its map bit.
+pub fn nb_rfl_unlink(st: i64, lo: i64, d: i64, k: i64) -> i64 {
     let nx: i64 = __mind_load_i64(d);
     let pv: i64 = __mind_load_i64(d + 8);
     let _n: i64 = nb_rfl_set_prev(nx, pv);
@@ -40413,13 +40485,16 @@ pub fn nb_rfl_unlink(st: i64, d: i64) -> i64 {
         let _s: i64 = __mind_store_i64(pv, nx);
         return 0;
     }
-    let k: i64 = nb_rfl_bsr(__mind_load_i64(d - 8) & (0 - 8), 0);
     let _h: i64 = __mind_store_i64(st + k * 8, nx);
     if nx != 0 {
         return 0;
     }
-    let bm: i64 = __mind_load_i64(st + 520);
-    let _b: i64 = __mind_store_i64(st + 520, bm - (1 << k));
+    let map: i64 = if lo == 0 {
+        st + 520
+    } else {
+        st + (k / 64) * 8
+    };
+    let _b: i64 = __mind_store_i64(map, __mind_load_i64(map) - (1 << (k & 63)));
     0
 }
 pub fn nb_rfl_set_prev(nx: i64, pv: i64) -> i64 {
@@ -40428,13 +40503,6 @@ pub fn nb_rfl_set_prev(nx: i64, pv: i64) -> i64 {
     }
     let _s: i64 = __mind_store_i64(nx + 8, pv);
     0
-}
-// Index of the highest set bit of s >= 1.
-pub fn nb_rfl_bsr(s: i64, k: i64) -> i64 {
-    if s < 2 {
-        return k;
-    }
-    nb_rfl_bsr(s / 2, k + 1)
 }
 
 // Reset the native bump-arena cursor to reclaim everything allocated after the
@@ -41806,7 +41874,8 @@ pub fn nb_lower_all_ctx(acc: NbState, buf: i64, ordered: i64, n_fns: i64, k: i64
     // Per-function arena reclaim: the ownership rule is in nb_lower_loop.mind.
     let cell: i64 = __mind_alloc(24);
     let fn_ckpt: i64 = nb_arena_mark();
-    let fr: NbState = nb_lower_fn_routed_ctx(buf, node, is_entry, calls, ncalls0, srt, frt, uses_argv, ordered, n_fns, rod, route, nb_obs_flag(obs, k), ctx);
+    let long: NbState = nb_lower_fn_routed_ctx(buf, node, is_entry, calls, ncalls0, srt, frt, uses_argv, ordered, n_fns, rod, route, nb_obs_flag(obs, k), ctx);
+    let fr: NbState = nb_packed(long, calls, ncalls0, ctx);
     if nb_fc_rebase(ctx, string_len(image), string_len(fr.code)) == 0 {
         return nb_poison_state(ncalls0);
     }
@@ -41829,6 +41898,16 @@ pub fn nb_lower_all_ctx(acc: NbState, buf: i64, ordered: i64, n_fns: i64, k: i64
     let image3: String = nb_parts_string(cell);
     let acc2: NbState = NbState { code: image3, next_id: pn, last_id: 0, ncalls: frc };
     nb_lower_all_ctx(acc2, buf, ordered, n_fns, k + 1, calls, starts, call_owner, entry_idx, srt, frt, uses_argv, rod, route, obs, ctx)
+}
+// The finished fn `st` in short forms (nb_opt_pack.mind). A component build (ctx) keeps the places of its records.
+pub fn nb_packed(st: NbState, calls: i64, ncalls0: i64, ctx: i64) -> NbState {
+    if ctx != 0 {
+        return st;
+    }
+    if st.next_id < 0 {
+        return st;
+    }
+    NbState { code: nbpk_pack(st.code, calls, ncalls0, st.ncalls), next_id: st.next_id, last_id: st.last_id, ncalls: st.ncalls }
 }
 // The REFUSED-fn sentinel NbState (fail-closed): empty code + next_id == -1.
 // A single-expression helper (the es_new shape) so nb_lower_fn's poison gate
