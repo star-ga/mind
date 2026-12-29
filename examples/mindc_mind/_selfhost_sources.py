@@ -65,7 +65,7 @@ COMPILER_COMPONENTS: tuple[str, ...] = tuple("examples/mindc_mind/" + name for n
     "nb_loop_fill_twin.mind", "nb_loop_ahead.mind", "nb_table_find.mind", "nb_loop_ahead_tree.mind", "nb_loop_ahead_proof.mind", "nb_table_check.mind", "nb_loop_ahead_check.mind", "nb_loop_fill_reread.mind", "nb_loop_fill.mind",
     "nb_loop_keep_find.mind", "nb_loop_keep_value.mind", "nb_loop_keep_tree.mind", "nb_loop_keep_scope.mind", "nb_loop_keep_types.mind", "nb_loop_keep_proof.mind", "nb_loop_keep_check.mind", "nb_loop_keep_verdict.mind", "nb_loop_keep.mind",
     "nb_opt_side_node.mind", "nb_opt_side_tree.mind", "nb_opt_side_form.mind", "nb_opt_side_read.mind", "nb_opt_side_base.mind", "nb_opt_side_need.mind", "nb_opt_side.mind", "nb_opt_side_make.mind", "nb_opt_cols_node.mind",
-    "nb_opt_cols_kernel.mind", "nb_opt_cols_head.mind", "nb_opt_cols_rows.mind", "nb_opt_cols_make.mind", "nb_opt_cols.mind",
+    "nb_opt_cols_kernel.mind", "nb_opt_cols_head.mind", "nb_opt_cols_rows.mind", "nb_opt_cols_make.mind", "nb_opt_cols.mind"))
 FROZEN_SEED = "examples/mindc_mind/testdata/selfhost_loop/stage1.elf"
 LAYOUT_MAGIC = int.from_bytes(b"MINDLAY\x01", "little")
 # Input magics of the stage driver (nb_lane_keys.mind): the 8 bytes before the v1 or v2 header. The host
