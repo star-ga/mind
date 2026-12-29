@@ -1,0 +1,371 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Columns side by side (rule A), the second reading, last part: the passes over the rows,
+// the new outer loop, and the walk that finds each new loop in the function. A wrong
+// rewrite writes `opt.side.bad_rewrite` to fd 2, and the loops stay as written.
+// PART RULE: intrinsics, std and other parts only.
+
+import nb_opt_licm_scan;
+import nb_opt_side_check;
+import nb_opt_side_check2;
+
+pub fn nbsv_cmp(buf: i64, e: i64, op: i64, a: i64, b: i64) -> i64 {
+    if nbsv_op(e, op) == 0 {
+        return 0;
+    }
+    nbsv_named(buf, nblc_f(e, 3), a) * nbsv_named(buf, nblc_f(e, 4), b)
+}
+
+pub fn nbsv_cmpn(buf: i64, e: i64, op: i64, a: i64, v: i64) -> i64 {
+    if nbsv_op(e, op) == 0 {
+        return 0;
+    }
+    nbsv_named(buf, nblc_f(e, 3), a) * nbsv_num(nblc_f(e, 4), v)
+}
+
+// `let made = v`: its name, else 0.
+pub fn nbsv_starts(buf: i64, s: i64, v: i64) -> i64 {
+    if nbsv_kind(s, 6) == 0 || nbsv_num(nblc_f(s, 5), v) == 0 || nbsv_made(buf, nblc_f(s, 3)) == 0 {
+        return 0;
+    }
+    nblc_f(s, 3)
+}
+
+pub fn nbsv_let_name(buf: i64, s: i64, from: i64) -> i64 {
+    if nbsv_kind(s, 6) == 0 || nbsv_named(buf, nblc_f(s, 5), from) == 0 || nbsv_made(buf, nblc_f(s, 3)) == 0 {
+        return 0;
+    }
+    nblc_f(s, 3)
+}
+
+// `if a OP b { t = a }`.
+pub fn nbsv_takes(buf: i64, s: i64, op: i64, a: i64, t: i64) -> i64 {
+    nbsv_cmp(buf, nblc_f(s, 3), op, a, t) * nbsv_moves(buf, nbsv_item(nbsv_then(s, 1), 0), t, a)
+}
+
+// `if name == v { t = to }`.
+pub fn nbsv_when(buf: i64, s: i64, name: i64, v: i64, t: i64, to: i64) -> i64 {
+    nbsv_cmpn(buf, nblc_f(s, 3), 7, name, v) * nbsv_puts(buf, nbsv_item(nbsv_then(s, 1), 0), t, to)
+}
+
+// ---- the passes ----
+pub fn nbsv_alone(v: i64, b: i64, k: i64, pass: i64, end: i64, lo: i64) -> i64 {
+    let buf: i64 = nbsv_c(v, 0);
+    let c: i64 = nbsv_new(nbsv_lane_of(v, k), 0);
+    let e: i64 = nbsv_new(nbsv_lane_of(v, k), 1);
+    let w: i64 = nbsv_item(b, 3 * k + 2);
+    let first: i64 = nbsv_item(b, 3 * k + 1);
+    if nbsv_moves(buf, nbsv_item(b, 3 * k), end, e) == 0 || nbsv_cmpn(buf, nblc_f(first, 3), 7, pass, 0) == 0 {
+        return 0;
+    }
+    if nbsv_moves(buf, nbsv_item(nbsv_then(first, 1), 0), end, lo) == 0 || nbsv_kind(w, 20) == 0 || nblc_f(nblc_f(w, 4), 6) != 2 {
+        return 0;
+    }
+    nbsv_cmp(buf, nblc_f(w, 3), 5, c, end) * nbsv_rows(v, nbsv_item(nblc_f(w, 4), 0), k, c) * nbsv_adds(buf, nbsv_item(nblc_f(w, 4), 1), c, 0, 1)
+}
+
+pub fn nbsv_together(v: i64, s: i64, pass: i64, lo: i64, hi: i64) -> i64 {
+    let buf: i64 = nbsv_c(v, 0);
+    let n: i64 = nbsv_c(v, 9);
+    let b: i64 = nbsv_then(s, n + 2);
+    let y: i64 = nbsv_let_name(buf, nbsv_item(b, 0), lo);
+    let w: i64 = nbsv_item(b, 1);
+    if b == 0 || y == 0 || nbsv_cmpn(buf, nblc_f(s, 3), 7, pass, 0) == 0 || nbsv_kind(w, 20) == 0 {
+        return 0;
+    }
+    if nbsv_cmp(buf, nblc_f(w, 3), 5, y, hi) == 0 || nblc_f(nblc_f(w, 4), 6) != n + 1 || nbsv_adds(buf, nbsv_item(nblc_f(w, 4), n), y, 0, 1) == 0 {
+        return 0;
+    }
+    let mut ok: i64 = 1;
+    let mut k: i64 = 0;
+    while k < n && ok == 1 {
+        ok = nbsv_rows(v, nbsv_item(nblc_f(w, 4), k), k, y) * nbsv_moves(buf, nbsv_item(b, k + 2), nbsv_new(nbsv_lane_of(v, k), 0), hi);
+        k = k + 1;
+    }
+    ok
+}
+
+// `tested == lanes & (hi > lo & hi - lo >= ..)`.
+pub fn nbsv_common(v: i64, e: i64, tested: i64, lo: i64, hi: i64) -> i64 {
+    let buf: i64 = nbsv_c(v, 0);
+    let r: i64 = nblc_f(e, 4);
+    if nbsv_op(e, 11) == 0 || nbsv_op(r, 11) == 0 {
+        return 0;
+    }
+    nbsv_cmpn(buf, nblc_f(e, 3), 7, tested, nbsv_c(v, 9)) * nbsv_cmp(buf, nblc_f(r, 3), 6, hi, lo)
+}
+
+pub fn nbsv_group(v: i64, g: i64, mode: i64) -> i64 {
+    let buf: i64 = nbsv_c(v, 0);
+    let n: i64 = nbsv_c(v, 9);
+    let begun: i64 = nbsv_starts(buf, nbsv_item(g, 0), 0);
+    let heads: i64 = nbsv_starts(buf, nbsv_item(g, 1), 0);
+    let tested: i64 = nbsv_starts(buf, nbsv_item(g, 2), 0);
+    let mut j: i64 = 3;
+    while nbsv_kind(nbsv_item(g, j), 6) == 1 {
+        j = j + 1;
+    }
+    if begun == 0 || heads == 0 || tested == 0 || nbsv_lane(v, nbsv_item(g, j), 0, begun, heads, tested) == 0 {
+        return 0;
+    }
+    let lo: i64 = nbsv_let_name(buf, nbsv_item(g, j + 1), nbsv_new(nbsv_lane_of(v, 0), 0));
+    let hi: i64 = nbsv_let_name(buf, nbsv_item(g, j + 2), nbsv_new(nbsv_lane_of(v, 0), 1));
+    j = j + 3;
+    let mut ok: i64 = if lo == 0 || hi == 0 { 0 } else { 1 };
+    let mut k: i64 = 0;
+    while k < n && ok == 1 {
+        ok = nbsv_takes(buf, nbsv_item(g, j), 6, nbsv_new(nbsv_lane_of(v, k), 0), lo) * nbsv_takes(buf, nbsv_item(g, j + 1), 5, nbsv_new(nbsv_lane_of(v, k), 1), hi);
+        j = j + 2;
+        k = k + 1;
+    }
+    let pass: i64 = nbsv_starts(buf, nbsv_item(g, j), 1);
+    let end: i64 = nbsv_starts(buf, nbsv_item(g, j + 1), 0);
+    let both: i64 = nbsv_item(g, j + 2);
+    let w: i64 = nbsv_item(g, j + 3);
+    if ok == 0 || pass == 0 || end == 0 || nbsv_common(v, nblc_f(both, 3), tested, lo, hi) == 0 || nbsv_puts(buf, nbsv_item(nbsv_then(both, 1), 0), pass, 0) == 0 {
+        return 0;
+    }
+    let b: i64 = nblc_f(w, 4);
+    if nbsv_kind(w, 20) == 0 || nbsv_cmpn(buf, nblc_f(w, 3), 5, pass, 2) == 0 || nblc_f(b, 6) != 3 * n + 2 {
+        return 0;
+    }
+    k = 0;
+    while k < n && ok == 1 {
+        ok = nbsv_alone(v, b, k, pass, end, lo);
+        k = k + 1;
+    }
+    ok = ok * nbsv_together(v, nbsv_item(b, 3 * n), pass, lo, hi) * nbsv_adds(buf, nbsv_item(b, 3 * n + 1), pass, 0, 1);
+    // X goes on by the heads. Behind it only made names change, and a group with no head
+    // is followed by one round as written.
+    ok * nbsv_adds(buf, nbsv_item(g, j + 4), nbsv_c(v, 7), heads, 0) * nbsv_when(buf, nbsv_item(g, j + 8), heads, 0, mode, 1) * nbsv_counts(buf, g, j + 5)
+}
+
+pub fn nbsv_counts(buf: i64, g: i64, j: i64) -> i64 {
+    if nblc_f(g, 6) != j + 5 {
+        return 0;
+    }
+    let mut ok: i64 = 1;
+    let mut i: i64 = 0;
+    while i < 3 {
+        let s: i64 = nbsv_item(g, j + i);
+        if nbsv_kind(s, 21) == 0 || nbsv_made(buf, nblc_f(s, 3)) == 0 {
+            ok = 0;
+        }
+        i = i + 1;
+    }
+    let last: i64 = nbsv_item(nbsv_then(nbsv_item(g, j + 4), 1), 0);
+    if nbsv_kind(last, 21) == 0 || nbsv_num(nblc_f(last, 5), 2) == 0 {
+        return 0;
+    }
+    ok
+}
+
+// ---- the old pair ----
+// 1 iff e holds no way out of the pair and assigns only names that the first n
+// statements of the old body, or the rows, bind.
+pub fn nbsv_inside(v: i64, e: i64, loops: i64) -> i64 {
+    if e == 0 {
+        return 1;
+    }
+    let k: i64 = nblc_f(e, 0);
+    if k == 22 || k == 23 {
+        return loops;
+    }
+    if nblc_leaf(k) == 1 || k == 2 || k == 4 {
+        return 1;
+    }
+    if k == 10 {
+        let mut ok: i64 = 1;
+        let mut i: i64 = 0;
+        while i < nblc_f(e, 6) {
+            ok = ok * nbsv_inside(v, nbsv_item(e, i), loops);
+            i = i + 1;
+        }
+        return ok;
+    }
+    if k == 21 {
+        let t: i64 = nblc_f(e, 3);
+        let bound: i64 = nblc_scan(nbsv_c(v, 0), nbsv_c(v, 3), 2, nblc_f(t, 1), nblc_f(t, 2));
+        return if bound > 0 && nbsv_named(nbsv_c(v, 0), t, nbsv_c(v, 7)) == 0 && nbsv_named(nbsv_c(v, 0), t, nbsv_c(v, 8)) == 0 { 1 } else { 0 };
+    }
+    if k == 20 {
+        return nbsv_inside(v, nblc_f(e, 4), 1);
+    }
+    if k == 16 {
+        return nbsv_inside(v, nblc_f(e, 3), loops) * nbsv_inside(v, nblc_f(e, 4), loops) * nbsv_inside(v, nblc_f(e, 5), loops);
+    }
+    if k == 6 || k == 3 || k == 12 || k == 14 || k == 15 || k == 25 {
+        return 1;
+    }
+    0
+}
+
+pub fn nbsv_old_pair(v: i64) -> i64 {
+    let buf: i64 = nbsv_c(v, 0);
+    let b: i64 = nbsv_c(v, 3);
+    let n: i64 = nblc_f(b, 6);
+    let mut i: i64 = n - 2;
+    while i > 0 && nbsv_kind(nbsv_item(b, i), 2) == 1 {
+        i = i - 1;
+    }
+    let w: i64 = nbsv_item(b, i);
+    if nbsv_kind(w, 20) == 0 || nbsv_op(nblc_f(w, 3), 5) == 0 || nbsv_op(nblc_f(nbsv_c(v, 1), 3), 5) == 0 {
+        return 0;
+    }
+    let rows: i64 = nblc_f(w, 4);
+    __mind_store_i64(v + 32, nblc_f(rows, 3));
+    __mind_store_i64(v + 40, nblc_f(rows, 6) - 1);
+    __mind_store_i64(v + 48, w);
+    __mind_store_i64(v + 56, nblc_f(nblc_f(nbsv_c(v, 1), 3), 3));
+    __mind_store_i64(v + 64, nblc_f(nblc_f(w, 3), 3));
+    __mind_store_i64(v + 96, i);
+    let step: i64 = nbsv_step(buf, nbsv_item(b, n - 1), nbsv_c(v, 7)) * nbsv_step(buf, nbsv_item(rows, nblc_f(rows, 6) - 1), nbsv_c(v, 8));
+    let mut ok: i64 = step;
+    let mut j: i64 = 0;
+    while j < i && ok == 1 {
+        ok = nbsv_inside(v, nbsv_item(b, j), 0);
+        j = j + 1;
+    }
+    j = 0;
+    while j < nbsv_c(v, 5) && ok == 1 {
+        ok = nbsv_inside(v, nbsv_item(rows, j), 0);
+        j = j + 1;
+    }
+    ok
+}
+
+// The step of a range `for`: `name = name + 1`.
+pub fn nbsv_step(buf: i64, s: i64, name: i64) -> i64 {
+    if nbsv_kind(s, 21) == 0 || nbsv_op(nblc_f(s, 5), 1) == 0 {
+        return 0;
+    }
+    let e: i64 = nblc_f(s, 5);
+    nbsv_named(buf, nblc_f(s, 3), name) * nbsv_named(buf, nblc_f(e, 3), name) * nbsv_num(nblc_f(e, 4), 1)
+}
+
+pub fn nbsv_blocks_ok(v: i64) -> i64 {
+    let b: i64 = nbsv_c(v, 3);
+    let h: i64 = nbsv_c(v, 12);
+    let mut ok: i64 = 1;
+    let mut i: i64 = 0;
+    while i < h && ok == 1 {
+        ok = nbsv_calls_ok(v, nbsv_item(b, i), 0, 0);
+        i = i + 1;
+    }
+    i = 0;
+    while i < nbsv_c(v, 5) && ok == 1 {
+        let s: i64 = __mind_load_i64(nbsv_c(v, 4) + i * 8);
+        ok = nbsv_calls_ok(v, s, 0, 0) * nbsv_calls_ok(v, s, 1, h);
+        i = i + 1;
+    }
+    ok
+}
+
+// ---- the new outer loop: six statements of block b from place j, for the old while ----
+pub fn nbsv_outer(buf: i64, old: i64, b: i64, j: i64) -> i64 {
+    let mode: i64 = nbsv_starts(buf, nbsv_item(b, j), 2);
+    let gate: i64 = nbsv_item(b, j + 4);
+    let w: i64 = nbsv_item(b, j + 5);
+    if mode == 0 || nbsv_starts(buf, nbsv_item(b, j + 1), 0) == 0 || nbsv_starts(buf, nbsv_item(b, j + 2), 0) == 0 || nbsv_starts(buf, nbsv_item(b, j + 3), 0) == 0 {
+        return 0;
+    }
+    if nbsv_puts(buf, nbsv_item(nbsv_then(gate, 1), 0), mode, 0) == 0 || nbsv_kind(nblc_f(gate, 3), 3) == 0 || nbsv_kind(w, 20) == 0 {
+        return 0;
+    }
+    let c: i64 = nbsv_item(nblc_f(w, 4), 0);
+    let no: i64 = nblc_f(c, 5);
+    if nblc_f(w, 3) != nblc_f(old, 3) || nblc_f(w, 5) != nblc_f(old, 5) || nblc_f(nblc_f(w, 4), 6) != 1 || nbsv_kind(c, 16) * nbsv_kind(no, 10) == 0 {
+        return 0;
+    }
+    if nblc_f(no, 6) != 2 || nbsv_item(no, 0) != nblc_f(old, 4) || nbsv_when(buf, nbsv_item(no, 1), mode, 1, mode, 0) == 0 {
+        return 0;
+    }
+    // go = mode == 0 & (HI - X >= lanes | HI - X < 0)
+    let go: i64 = nblc_f(c, 3);
+    let many: i64 = nblc_f(go, 4);
+    let ge: i64 = nblc_f(many, 3);
+    let less: i64 = nblc_f(many, 4);
+    if nbsv_op(go, 11) == 0 || nbsv_cmpn(buf, nblc_f(go, 3), 7, mode, 0) == 0 || nbsv_op(many, 12) == 0 || nbsv_op(ge, 9) == 0 || nbsv_op(less, 5) == 0 {
+        return 0;
+    }
+    let left: i64 = nblc_f(ge, 3);
+    let n: i64 = nblc_f(nblc_f(ge, 4), 3);
+    if nbsv_num(nblc_f(ge, 4), n) == 0 || n < 2 || n > 64 || nbsv_num(nblc_f(less, 4), 0) == 0 || nbsv_op(left, 2) == 0 {
+        return 0;
+    }
+    let same: i64 = nbsv_same(buf, nbsv_pairs(), nblc_f(nblc_f(old, 3), 4), nblc_f(left, 3), 0) * nbsv_same(buf, nbsv_pairs(), left, nblc_f(less, 3), 0);
+    if same * nbsv_named(buf, nblc_f(left, 4), nblc_f(nblc_f(old, 3), 3)) == 0 {
+        return 0;
+    }
+    let v: i64 = __mind_alloc(16 * 8);
+    __mind_store_i64(v, buf);
+    __mind_store_i64(v + 8, old);
+    __mind_store_i64(v + 16, w);
+    __mind_store_i64(v + 24, nblc_f(old, 4));
+    __mind_store_i64(v + 72, n);
+    __mind_store_i64(v + 80, __mind_alloc(n * 8));
+    __mind_store_i64(v + 88, nblc_f(gate, 3));
+    if nbsv_old_pair(v) == 0 || nbsv_blocks_ok(v) == 0 {
+        return 0;
+    }
+    nbsv_group(v, nblc_f(c, 4), mode)
+}
+
+// ---- the function ----
+pub fn nbsv_lists(buf: i64, o: i64, n: i64) -> i64 {
+    let mut ok: i64 = 1;
+    let mut i: i64 = 0;
+    let mut j: i64 = 0;
+    while i < nblc_f(o, 6) && ok == 1 {
+        let a: i64 = nbsv_item(o, i);
+        let b: i64 = nbsv_item(n, j);
+        if a != b && nbsv_kind(a, 20) == 1 && nbsv_kind(b, 6) == 1 {
+            ok = nbsv_outer(buf, a, n, j);
+            j = j + 5;
+        } else {
+            ok = nbsv_tree(buf, a, b);
+        }
+        i = i + 1;
+        j = j + 1;
+    }
+    if j != nblc_f(n, 6) {
+        return 0;
+    }
+    ok
+}
+
+// The new tree is the old one but for new loops in its lists.
+pub fn nbsv_tree(buf: i64, o: i64, n: i64) -> i64 {
+    if o == n {
+        return 1;
+    }
+    if o == 0 || n == 0 || nblc_f(o, 0) != nblc_f(n, 0) {
+        return 0;
+    }
+    let k: i64 = nblc_f(o, 0);
+    if k == 10 {
+        return nbsv_lists(buf, o, n);
+    }
+    if k == 20 {
+        return if nbsv_words(o, n, 1, 3) * nbsv_words(o, n, 5, 6) == 1 { nbsv_tree(buf, nblc_f(o, 4), nblc_f(n, 4)) } else { 0 };
+    }
+    if k != 16 || nbsv_words(o, n, 1, 3) * nbsv_words(o, n, 6, 7) == 0 {
+        return 0;
+    }
+    nbsv_tree(buf, nblc_f(o, 4), nblc_f(n, 4)) * nbsv_tree(buf, nblc_f(o, 5), nblc_f(n, 5))
+}
+
+// The function node to lower: `now` when it is right, else `old` and one line on fd 2.
+pub fn nbsv_verdict(buf: i64, old: i64, now: i64) -> i64 {
+    if now == old || nbsv_tree(buf, nblc_f(old, 5), nblc_f(now, 5)) == 1 {
+        return now;
+    }
+    let m: i64 = __mind_alloc(24);
+    __mind_store_i64(m, 7306080438923325551);
+    __mind_store_i64(m + 8, 8603408417192763950);
+    __mind_store_i64(m + 16, 44651800946);
+    let _w: i64 = __mind_write(2, m, 21, 0 - 1);
+    old
+}

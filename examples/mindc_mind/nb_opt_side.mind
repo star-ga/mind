@@ -20,11 +20,11 @@
 
 import nb_ast;
 import nb_opt_licm_facts;
-import nb_opt_side_base;
 import nb_opt_side_form;
 import nb_opt_side_need;
 import nb_opt_side_node;
 import nb_opt_side_read;
+import nb_opt_side_tree;
 
 // ---- blocks that do not meet ----
 pub fn nbsd_share(a: i64, b: i64) -> i64 {

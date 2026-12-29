@@ -5,7 +5,7 @@
 // Columns side by side (rule A), part 3: the known block of a base address. A name is a
 // known block when it has one `let` at the top of its function, `__mind_alloc(S)`, and
 // is never assigned; or when it is a parameter that gets such a name at every call in
-// the program. S is a number or a name that goes along to the same function. Nothing
+// the program. S is a number, or a name that goes along to the same function. Nothing
 // else may happen to the name than an address in a load or a store, output of the block,
 // a comparison, or a call of a function of the program that is looked at the same way:
 // so nothing frees or keeps the block, and two names of two lets never meet. A check of
@@ -13,81 +13,10 @@
 
 import nb_ast;
 import nb_opt_licm_facts;
+import nb_opt_side_form;
 import nb_opt_side_node;
-
-// The value nodes below e into l. 1 = all of them, 0 = a kind that is not known.
-pub fn nbsd_kids(e: i64, l: i64) -> i64 {
-    let k: i64 = nbl_f(e, 0);
-    if k == ast_int_lit() || k == ast_ident() || k == ast_break() || k == ast_continue() || k == ast_float_lit() || k == ast_str_lit() {
-        return 1;
-    }
-    if k == ast_block() {
-        return nbsd_kids_of(l, nbl_f(e, 3), nbl_f(e, 6), 8, 0);
-    }
-    if k == ast_call() || k == ast_array_lit() {
-        return nbsd_kids_of(l, nbl_f(e, 4), nbl_f(e, 6), 8, 0);
-    }
-    if k == ast_struct_lit() {
-        return nbsd_kids_of(l, nbl_f(e, 4), nbl_f(e, 6), 24, 16);
-    }
-    if k == ast_let() || k == ast_assign() {
-        return nbsd_kid(l, nbl_f(e, 5));
-    }
-    if k == ast_return() || k == ast_paren() || k == ast_neg() || k == ast_not() || k == ast_field() || k == ast_cast() || k == ast_addr_of() || k == ast_deref() {
-        return nbsd_kid(l, nbl_f(e, 3));
-    }
-    if k == ast_method() {
-        let _m: i64 = nbsd_kid(l, nbl_f(e, 3));
-        if nbl_f(e, 6) == 0 {
-            return 1;
-        }
-        return 0;
-    }
-    if k == ast_binop() || k == ast_index() || k == ast_while() || k == ast_enum_ctor() {
-        return nbsd_kid(l, nbl_f(e, 3)) * nbsd_kid(l, nbl_f(e, 4));
-    }
-    if k == ast_deref_assign() || k == ast_field_assign() {
-        return nbsd_kid(l, nbl_f(e, 3)) * nbsd_kid(l, nbl_f(e, 5));
-    }
-    if k == ast_if() || k == ast_index_assign() {
-        return nbsd_kid(l, nbl_f(e, 3)) * nbsd_kid(l, nbl_f(e, 4)) * nbsd_kid(l, nbl_f(e, 5));
-    }
-    0
-}
-
-pub fn nbsd_kid(l: i64, e: i64) -> i64 {
-    if e != 0 {
-        let _a: i64 = nbsd_add(l, e);
-    }
-    1
-}
-
-pub fn nbsd_kids_of(l: i64, a: i64, n: i64, stride: i64, off: i64) -> i64 {
-    let mut i: i64 = 0;
-    while i < n {
-        let _k: i64 = nbsd_kid(l, __mind_load_i64(a + i * stride + off));
-        i = i + 1;
-    }
-    1
-}
-
-// Every node of kind `kind` under e into out. 0 = a kind on the way is not known.
-pub fn nbsd_all(e: i64, kind: i64, out: i64) -> i64 {
-    if e == 0 {
-        return 1;
-    }
-    if nbl_f(e, 0) == kind {
-        let _a: i64 = nbsd_add(out, e);
-    }
-    let l: i64 = nbsd_list();
-    let mut ok: i64 = nbsd_kids(e, l);
-    let mut i: i64 = 0;
-    while i < nbsd_len(l) {
-        ok = ok * nbsd_all(nbsd_at(l, i), kind, out);
-        i = i + 1;
-    }
-    ok
-}
+import nb_opt_side_tree;
+import nb_parse_result;
 
 // ---- functions ----
 pub fn nbsd_param(fnode: i64, i: i64) -> i64 {
@@ -356,17 +285,53 @@ pub fn nbsd_known_arg(cx: i64, fnode: i64, caller: i64, call: i64, p: i64, sites
         i = i + 1;
     }
     let size: i64 = __mind_load_i64(r + 8);
-    if nbsd_is(size, ast_ident()) == 0 {
-        return if nbsd_is(size, ast_int_lit()) == 1 { size } else { 0 };
-    }
-    let mut q: i64 = nbsd_params(fnode) - 1;
+    let mut q: i64 = if nbsd_is(size, ast_ident()) == 1 { nbsd_params(fnode) - 1 } else { 0 - 1 };
     while q >= 0 && nbsd_is_name(nbsd_g(cx, 0), __mind_load_i64(nbl_f(call, 4) + q * 8), size) == 0 {
         q = q - 1;
     }
-    if q < 0 || nbsd_bound(cx, fnode, nbsd_param(fnode, q)) != 1 {
+    if q >= 0 && nbsd_bound(cx, fnode, nbsd_param(fnode, q)) == 1 {
+        return nbsd_param(fnode, q);
+    }
+    let v: i64 = nbsd_number(cx, caller, size, 0);
+    if v <= 0 {
         return 0;
     }
-    nbsd_param(fnode, q)
+    mk_syn_intlit(v)
+}
+
+// The number that an expression of names with one `let` each always has, or -1. Sizes
+// only: a number that is not between 0 and 2^40 is no answer.
+pub fn nbsd_number(cx: i64, fnode: i64, e0: i64, d: i64) -> i64 {
+    let e: i64 = nbsd_inner(e0);
+    let k: i64 = if e == 0 || d > 12 { 0 } else { nbl_f(e, 0) };
+    let mut v: i64 = 0 - 1;
+    if k == ast_int_lit() {
+        v = nbsd_val(nbsd_g(cx, 0), e);
+    }
+    if k == ast_ident() {
+        let l: i64 = nbsd_bound(cx, fnode, e);
+        if l <= 1 || nbl_f(l, 4) != 0 && nbsd_type_text(nbsd_g(cx, 0), nbl_f(l, 4)) != 1 {
+            return 0 - 1;
+        }
+        v = nbsd_number(cx, fnode, nbl_f(l, 5), d + 1);
+    }
+    if k == ast_binop() {
+        let a: i64 = nbsd_number(cx, fnode, nbl_f(e, 3), d + 1);
+        let b: i64 = nbsd_number(cx, fnode, nbl_f(e, 4), d + 1);
+        if a < 0 || b < 0 {
+            return 0 - 1;
+        }
+        if nbl_f(e, 6) == op_add() {
+            v = a + b;
+        }
+        if nbl_f(e, 6) == op_mul() && (a < 1048576 && b < 1048576 || a == 0 || b == 0) {
+            v = a * b;
+        }
+    }
+    if v > 1099511627776 {
+        return 0 - 1;
+    }
+    v
 }
 
 // The size that holds for both calls: the same name, or the smaller number.

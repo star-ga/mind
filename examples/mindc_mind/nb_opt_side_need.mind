@@ -20,6 +20,7 @@ import nb_opt_side_base;
 import nb_opt_side_form;
 import nb_opt_side_node;
 import nb_opt_side_read;
+import nb_opt_side_tree;
 import nb_parse_node;
 import nb_parse_words;
 
