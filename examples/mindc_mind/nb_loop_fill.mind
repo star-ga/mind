@@ -55,9 +55,12 @@ import nb_loop_fill_tree;
 import nb_loop_name;
 import nb_loop_rows;
 import nb_loop_scan;
+import nb_opt_cols_check_module;
+import nb_opt_cols_check_tree;
 import nb_opt_inline_rw;
 import nb_opt_level;
 import nb_opt_licm_facts;
+import nb_opt_private;
 
 
 // The function record fx: 0 text block, 1 buffer, 2 fn node, 3 fn facts, 4 the literal node
@@ -348,6 +351,14 @@ pub fn nbfl_fn_node(buf: i64, node: i64, flags: i64, ordered: i64, n_fns: i64) -
         return node;
     }
     if nbfl_reaches_itself(buf, node, ordered, n_fns) == 1 {
+        return node;
+    }
+    // The fill loads bytes in front of the rounds that load them. That is right only while no other process and no second
+    // mapping can store them in between, which no test of two addresses sees. The rule asks, then the second reading.
+    if nbop_alone(buf, ordered, n_fns, nbo_user_lo(flags)) == 0 {
+        return node;
+    }
+    if nbcv_nobody_looks(nbcv_new(buf, node, ordered, n_fns, nbo_user_lo(flags), 0, 0)) == 0 {
         return node;
     }
     nbl_with(node, 5, nb)
