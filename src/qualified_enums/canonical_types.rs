@@ -27,6 +27,7 @@ use crate::ast::TypeAnn;
 use crate::eval::int_types::{Numbers, numbers_of};
 #[cfg(feature = "std-surface")]
 use crate::eval::type_aliases::each_name;
+use crate::eval::type_aliases::full_names;
 
 /// `ty` as the current module (importing `imports`) writes it: project
 /// aliases resolved, other project types named by source key.
@@ -335,7 +336,7 @@ impl Registry {
         }
         if let Some(module) = scope {
             let local = format!("{module}.{name}");
-            if self.declared_types.contains(&local) {
+            if self.declared_types.contains(&local) && !full_names::has(&local) {
                 return Some(local);
             }
         }

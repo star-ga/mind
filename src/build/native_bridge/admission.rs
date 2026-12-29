@@ -44,6 +44,9 @@ pub(super) use check_refusals::{
 mod lists;
 pub(super) use lists::refuse_lists;
 
+mod site;
+pub(super) use site::lane_rejection_site;
+
 mod lower_guard;
 pub(super) use lower_guard::empty_trait;
 use lower_guard::lower_without_panicking;
@@ -260,44 +263,6 @@ pub(super) fn refuse_symbolic_dims_read_as_values(
          (native.symbolic_dim_as_value)",
         render(&found, text)
     ))
-}
-
-/// Where a candidate-lane refusal happened, as text for its diagnostic: the
-/// function and the 1-based line/column of the refused node in `text`, the
-/// composed user image the profile checked (for a single-file program, that
-/// is the file itself). A refusal inside a reached std seed function names
-/// `std/<m>.mind` instead and is located in `seed_text`, that module's text
-/// (no line when it is unavailable). Empty when the refusal carries neither.
-pub(super) fn lane_rejection_site(
-    r: &crate::ir::native_lane_profile::LaneProfileRejection,
-    text: &str,
-    seed_text: Option<&str>,
-) -> String {
-    let mut site = String::new();
-    let module = r.seed_module.as_deref();
-    if module.is_some() || r.function.is_some() {
-        site.push_str(" in");
-    }
-    if let Some(module) = module {
-        site.push_str(&format!(" {module}"));
-    }
-    if let Some(name) = &r.function {
-        site.push_str(&format!(" fn `{name}`"));
-    }
-    let (text, place) = match module {
-        Some(module) => (seed_text, module),
-        None => (Some(text), "the composed user image"),
-    };
-    if let Some((text, at)) = text
-        .zip(r.at)
-        .filter(|&(text, at)| at <= text.len() && text.is_char_boundary(at))
-    {
-        let before = &text[..at];
-        let line = before.matches('\n').count() + 1;
-        let column = before.rsplit('\n').next().map_or(0, |l| l.chars().count()) + 1;
-        site.push_str(&format!(" at line {line}, column {column} of {place}"));
-    }
-    site
 }
 
 /// What lowering produced before the lane fence is allowed to answer.

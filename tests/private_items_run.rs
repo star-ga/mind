@@ -319,3 +319,46 @@ fn a_use_of_an_item_without_pub_is_named() {
     let local = main_of("import side;\n", "let hid: i64 = 3; print(hid + side.g());");
     warned("own_value", &local, &[("side", &side(""))], "", "");
 }
+
+/// A name can be a function in one file and a type in another: a use of the type is no use of the
+/// function, and the other way round.
+#[test]
+fn a_use_of_a_type_is_no_use_of_a_function_with_its_name() {
+    let word = "let s: String = \"abc\"; print(s.len + a.g());";
+    let go = "pub fn g() -> i64 { return String(4); }\n";
+    let function = format!("fn String(x: i64) -> i64 {{ return x + 1; }}\n{go}");
+    let constant = "const String: i64 = 5;\npub fn g() -> i64 { return String; }\n";
+    for (row, text) in [("function", &function[..]), ("constant", constant)] {
+        let main = main_of("import a;\n", word);
+        let row = format!("type_beside_{row}");
+        gives(&row, &main, &[("a", text)], "8");
+        warned(&row, &main, &[("a", text)], "", "");
+    }
+    // The record `R` of one file, and the private function or constant `R` of another one.
+    let shown = "pub struct R { x: i64 }\npub fn mk() -> R { return R { x: 4 }; }\n";
+    let main = main_of(BOTH, "let r: R = b.mk(); print(r.x + a.g());");
+    let files: Files = &[
+        (
+            "a",
+            "fn R() -> i64 { return 3; }\npub fn g() -> i64 { return R(); }\n",
+        ),
+        ("b", shown),
+    ];
+    gives("record_beside_function", &main, files, "7");
+    warned("record_beside_function", &main, files, "", "");
+    // The twins: a private type and a private function that another file uses keep the warning.
+    let own = "type W = i64;\nstruct V { x: i64 }\nfn w(x: i64) -> i64 { return x; }\npub fn g() -> i64 { return 0; }\n";
+    for (row, body, said) in [
+        ("private_alias", "let x: W = 3; print(x);", "`W` of `a`"),
+        (
+            "private_record",
+            "let v = V { x: 3 }; print(v.x);",
+            "`V` of `a`",
+        ),
+        ("private_function", "print(w(3));", "`w` of `a`"),
+    ] {
+        let main = main_of("import a;\n", body);
+        gives(row, &main, &[("a", own)], "3");
+        warned(row, &main, &[("a", own)], "private_item", said);
+    }
+}

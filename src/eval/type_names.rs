@@ -14,7 +14,7 @@ use std::{cell::RefCell, collections::BTreeSet};
 use crate::ast::{Module, Node, TypeAnn};
 use crate::eval::closures::node_children_mut;
 #[cfg(feature = "cross-module-imports")]
-use crate::eval::type_aliases::{beside_params, each_name};
+use crate::eval::type_aliases::{beside_params, each_name, full_names};
 
 /// The start of the names of a copy of a list for a fixed array (`int_types::places::fixed_copy`).
 pub(crate) const FIXED_COPY: &str = "__mind_fixed_";
@@ -98,12 +98,32 @@ pub(crate) fn resolve_aliases(module: &mut Module) {
     for item in &mut module.items {
         each_type(item, &|ty| super::type_aliases::resolve_active(ty));
     }
+    #[cfg(feature = "cross-module-imports")]
+    if let Some(far) = full_names::of(&module.items) {
+        full_names::write(&mut module.items, &far);
+    }
 }
 
-/// `module` with the owner written on each struct name that several modules declare and that
-/// this one imports; `None` when it has no such name.
+/// `module` with the owner written on each struct name that several modules declare and that this
+/// one imports, and on each alias of [`full_names::of`]; `None` when it has no such name.
 #[cfg(feature = "cross-module-imports")]
-pub(crate) fn own_structs(module: &Module) -> Option<Module> {
+pub(crate) fn own_names(module: &Module) -> Option<Module> {
+    let written = full_names::of(&module.items).map(|far| {
+        let mut out = module.clone();
+        // `T` of a function is no alias `T` of the file.
+        let write =
+            |ty: &TypeAnn| beside_params(ty, &super::open_params::is_open, &|ty| far.resolve(ty));
+        out.items
+            .iter_mut()
+            .for_each(|item| each_type(item, &write));
+        full_names::write(&mut out.items, &far);
+        out
+    });
+    own_structs(written.as_ref().unwrap_or(module)).or(written)
+}
+
+#[cfg(feature = "cross-module-imports")]
+fn own_structs(module: &Module) -> Option<Module> {
     let path = crate::qualified_enums::current_module_path()?;
     crate::ir::with_global_enums(|g| {
         if g.owned_layouts.is_empty() {

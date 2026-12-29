@@ -1,0 +1,151 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+
+//! An alias belongs to its file. `type T = bool` in one file says nothing about the type parameter,
+//! the enum or the record `T` of another one: a signature, a field and a payload that another file
+//! writes keep their meaning, in a build and in `mindc test`.
+//!
+//! Mutants, each one turns a table red: `full_names::of` that finds no alias (each one),
+//! `is_far_type` without the type parameters or without the declared types, and `full_names::has`
+//! that is always false (the numbers of an enum, and the records of a test run).
+
+#![cfg(all(
+    unix,
+    feature = "mlir-build",
+    feature = "std-surface",
+    feature = "cross-module-imports"
+))]
+
+mod common;
+use common::name_rows::{Files, gives, tested};
+
+/// The targets that an alias `T` has here; the last program has no alias.
+const TARGETS: [&str; 7] = ["bool", "u8", "i32", "u64", "f64", "String", ""];
+
+/// Each `(expression, value)` of `values` and `shown` printed by `main`, and each of `values` asserted
+/// in a test function too: the test runner has no cast of an enum without numbers.
+fn holds(row: &str, setup: &str, values: &[(&str, &str)], shown: &[(&str, &str)], files: Files) {
+    for target in TARGETS {
+        let alias = match target {
+            "" => String::new(),
+            target => format!("type T = {target};\n"),
+        };
+        let all = || values.iter().chain(shown);
+        let prints: String = all().map(|(e, _)| format!("print({e}); ")).collect();
+        let asserts = values
+            .iter()
+            .map(|(e, want)| format!("assert ({e}) == {want}; "));
+        let asserts: String = asserts.collect();
+        let wanted: Vec<&str> = all().map(|(_, want)| *want).collect();
+        let main = format!(
+            "import a;\n{alias}fn main() -> i64 {{ {setup} {prints}return 0; }}\n\
+             #[test]\nfn t_values() {{ {setup} {asserts} }}\n"
+        );
+        let row = format!("{row}_{}", if target.is_empty() { "none" } else { target });
+        gives(&row, &main, files, &wanted.join(" "));
+        tested(&row, &main, files, 1);
+    }
+}
+
+#[test]
+fn a_type_parameter_of_another_file_is_no_alias_of_this_one() {
+    let a = "pub fn id<T>(x: T) -> T { return x; }\n";
+    let values = [
+        ("a.id(300) + 300", "600"),
+        ("id(70000) + 1", "70001"),
+        ("a.id(n) * n", "4900000000"),
+        ("a.id(n << 4)", "1120000"),
+        ("a.id(n & 65537) + 0", "65536"),
+        ("0 - a.id(0 - n)", "70000"),
+        ("x * x", "4900000000"),
+    ];
+    let setup = "let n: i64 = 70000; let x = a.id(70000);";
+    holds("far_param", setup, &values, &[], &[("a", a)]);
+}
+
+#[test]
+fn an_enum_of_another_file_is_no_alias_of_this_one() {
+    let a = "pub enum T { A, B, C }\npub struct P { q: T, r: i64 }\n\
+             pub fn num(t: T) -> i64 { return t as i64; }\n\
+             pub fn last() -> T { return T::C; }\n\
+             pub fn some() -> P { return P { q: T::C, r: 1 }; }\n\
+             pub fn of(p: P) -> i64 { return p.q as i64; }\n\
+             trait Q { fn add(self, x: T) -> i64; }\n\
+             impl Q for P { fn add(self, x: T) -> i64 { return (x as i64) + self.r; } }\n";
+    let values = [
+        ("a.num(2)", "2"),
+        ("a.of(P { q: 2, r: 5 })", "2"),
+        ("a.of(a.P { q: 2, r: 5 })", "2"),
+        ("a.of(w)", "2"),
+    ];
+    let shown = [
+        ("a.num(a.last())", "2"),
+        ("a.last() as i64", "2"),
+        ("(p.q as i64) + 1", "3"),
+        ("a.of(P { q: a.last(), r: 5 })", "2"),
+    ];
+    let setup = "let p = a.some(); let mut w = P { q: 1, r: 1 }; w.q = 2;";
+    holds("far_enum", setup, &values, &shown, &[("a", a)]);
+    // `mindc test` has no method of a record of another file, with an alias and without one.
+    for target in ["bool", "u8"] {
+        let main = format!(
+            "import a;\ntype T = {target};\nfn main() -> i64 {{ let p = a.some(); print(p.add(2)); return 0; }}\n"
+        );
+        gives(&format!("far_method_{target}"), &main, &[("a", a)], "3");
+    }
+}
+
+#[test]
+fn numbers_and_records_of_another_file_are_no_alias_of_this_one() {
+    let a = "pub enum T { A = 5, B = 300, C = 70000 }\npub struct P { q: T, r: i64 }\n\
+             pub enum E { X(T), Y }\n\
+             pub fn some() -> P { return P { q: T::C, r: 1 }; }\n\
+             pub fn held() -> E { return E::X(T::C); }\n\
+             pub fn out(e: E) -> i64 { match e { E::X(q) => { return q as i64; } E::Y => { return 1; } } }\n";
+    let values = [
+        ("(p.q as i64) + 1", "70001"),
+        ("a.out(a.held())", "70000"),
+        ("p.r", "1"),
+    ];
+    holds("far_number", "let p = a.some();", &values, &[], &[("a", a)]);
+    let a = "pub struct T { v: i64, w: i64 }\npub struct P { q: T, r: i64 }\n\
+             pub fn mk() -> T { return T { v: 70000, w: 3 }; }\n\
+             pub fn some() -> P { return P { q: mk(), r: 1 }; }\n";
+    let values = [
+        ("a.mk().v + 1", "70001"),
+        ("t.v * t.v", "4900000000"),
+        ("p.q.w + p.r", "4"),
+        ("l.q.v", "70000"),
+    ];
+    let setup = "let t = a.mk(); let p = a.some(); let l = P { q: a.mk(), r: 2 };";
+    holds("far_record", setup, &values, &[], &[("a", a)]);
+}
+
+/// The twin: in its own file the alias keeps its meaning beside such a name, in each place.
+#[test]
+fn the_alias_keeps_its_meaning_in_its_file() {
+    let main = "import a;\ntype T = u8;\nconst K: T = 200;\n\
+                struct S { q: T, l: array<T> }\nenum E { X(T), Y }\n\
+                trait Q { fn r(self) -> i64; }\nimpl Q for T { fn r(self) -> i64 { return 77; } }\n\
+                fn sum(x: T, y: T) -> T { return x + y; }\n\
+                fn own<T>(x: T) -> T { return x; }\n\
+                fn show(x: T) -> i64 { return x.r(); }\n\
+                fn main() -> i64 {\n    let x: T = 200; let l: array<T> = [200, 1]; let s = S { q: 200, l: [200] };\n\
+                print(sum(200, 100) as i64); print((x + 100) as i64); print((K + 100) as i64);\n\
+                print((s.q + 100) as i64); print((s.l[0] + 100) as i64); print((l[0] + 100) as i64);\n\
+                print((300 as T) as i64); print(own(300) + 300); print(show(5));\n\
+                match E::X(200) { E::X(q) => { print((q + 100) as i64); } E::Y => { print(0); } }\n\
+                return 0;\n}\n";
+    let a = "pub enum U { A }\npub fn id<T>(x: T) -> T { return x; }\n";
+    gives(
+        "own_alias",
+        main,
+        &[("a", a)],
+        "44 44 44 44 44 44 44 600 77 44",
+    );
+    // A number at a `bool` of this file is still `n != 0`.
+    let main = "import a;\ntype T = bool;\nfn yes(x: T) -> i64 { if x { return 1; } return 0; }\n\
+                fn main() -> i64 { let b: T = true; print(yes(b)); print(yes(false)); return 0; }\n";
+    gives("own_bool", main, &[("a", a)], "1 0");
+}

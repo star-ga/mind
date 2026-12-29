@@ -67,6 +67,7 @@ pub(in crate::project) fn one_unit_a_file<'a>(
         }
         stays == path
     });
+    crate::project::link::twice::note(sources.iter().map(|(path, _)| *path));
     (sources, linkage)
 }
 

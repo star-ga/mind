@@ -33,7 +33,7 @@ mod variant_shapes;
 #[cfg(feature = "cross-module-imports")]
 use alias_closure::resolve_qualified_alias_target;
 #[cfg(feature = "cross-module-imports")]
-pub(crate) use alias_closure::writes_type;
+pub(crate) use alias_closure::{is_far_type, writes_type};
 #[cfg(feature = "cross-module-imports")]
 pub(crate) use canonical_types::{
     CastOf, Kinds, canonical_type_from, canonical_type_here, const_type_entries, declared_behind,
