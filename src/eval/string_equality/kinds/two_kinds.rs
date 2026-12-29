@@ -209,6 +209,10 @@ impl Decls {
                     way.is(Kind::Written(None));
                 } else if above_i64(node) {
                     way.is(Kind::Above);
+                } else if matches!(node, Node::Lit(Literal::Ident(_), _))
+                    && way.kinds().any(|kind| kind == Kind::Written(None))
+                {
+                    way.is(Kind::Constant);
                 }
                 out.push(way);
             }

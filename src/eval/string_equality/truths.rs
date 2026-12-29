@@ -208,7 +208,7 @@ impl Decls {
             "==" | "!=" => {
                 let number = |fact: &Fact| {
                     let literal = matches!(fact.num(), Num::Literal(n, m) if n == m);
-                    is_written(fact.num()) || literal
+                    is_written(fact.num()) || literal || fact.num() == Num::WIDE
                 };
                 if all().any(is_bool) && all().any(number) {
                     return warn(Soon::OnTruth(symbol), String::new());

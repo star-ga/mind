@@ -33,6 +33,9 @@ pub(super) enum Kind {
     Written(Option<i64>),
     /// A literal above the largest `i64`.
     Above,
+    /// The name of a constant that takes the type of its place (`Decls::const_fact`). It is an integer:
+    /// only a written number becomes the float of its place.
+    Constant,
     /// The type of an integer.
     Integer(&'static str),
     /// The same for a number that asks for no width (`Num::Bits`): beside a written number it is one
@@ -130,7 +133,7 @@ impl Kind {
             }
             Kind::Integer(name) | Kind::Bits(name) => format!("an `{name}`"),
             Kind::Written(Some(n)) => format!("the number {n}"),
-            Kind::Written(None) | Kind::Above => "an integer".to_string(),
+            Kind::Written(None) | Kind::Above | Kind::Constant => "an integer".to_string(),
         }
     }
 
@@ -138,7 +141,7 @@ impl Kind {
     pub(super) fn is_whole(self) -> bool {
         matches!(
             self,
-            Kind::Written(_) | Kind::Above | Kind::Integer(_) | Kind::Bits(_)
+            Kind::Written(_) | Kind::Above | Kind::Constant | Kind::Integer(_) | Kind::Bits(_)
         )
     }
 

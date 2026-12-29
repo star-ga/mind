@@ -94,7 +94,7 @@ macro_rules! rules {
 }
 
 rules!(
-    constant_without_a_type: 16,
+    constant_without_a_type: 25,
     element_without_a_type: 10,
     number_in_the_place_of_a_bool: 16,
     value_of_a_test_run: 8,

@@ -21,6 +21,15 @@ constant_without_a_type	decimal_beside_an_i64	-436646286	is outside the range of
 constant_without_a_type	decimal_beside_an_i32	-3750763034362895584	is outside the range of `i32`	-	const M = 14695981039346656037;\nfn f(x: i32) -> i64 { return (x + M) as i64; }\nfn value() -> i64 { return f(-5); }
 constant_without_a_type	decimal_alone	1710837362	-	-	const M = 14695981039346656037;\nfn value() -> i64 { let h = M; return (h >> 33) as i64; }
 constant_without_a_type	decimal_in_a_tuple	1710837362	-	-	const M = 14695981039346656037;\nfn value() -> i64 { let (h, n) = (M, 1); return (h >> 33) as i64; }
+constant_without_a_type	beside_a_u64	8388608	-	-	const M = 0x8000000080008081;\nfn f(c: bool, x: u64) -> u64 { let a = if c { M } else { x }; return a >> 40; }\nfn value() -> i64 { return f(true, 5) as i64; }
+constant_without_a_type	beside_a_u64_on_the_other_way	5	-	-	const M = 0x8000000080008081;\nfn f(c: bool, x: u64) -> u64 { let a = if c { M } else { x }; return a; }\nfn value() -> i64 { return f(false, 5) as i64; }
+constant_without_a_type	beside_a_u64_in_a_match	8388608	-	-	const M = 0o1000000000100000100201;\nfn f(k: i64, x: u64) -> u64 { let a = match k { 1 => x, _ => M }; return a >> 40; }\nfn value() -> i64 { return f(2, 5) as i64; }
+constant_without_a_type	smaller_of_two	8388608	-	-	const M = 0x8000000080008081;\nfn f(x: u64) -> u64 { let m = if x < M { x } else { M }; return m >> 40; }\nfn value() -> i64 { return f(0xF000000000000000) as i64; }
+constant_without_a_type	name_of_a_constant_beside_a_u64	8388608	-	-	const M = 0x8000000080008081;\nconst N = M;\nfn f(c: bool, x: u64) -> u64 { let a = if c { N } else { x }; return a >> 40; }\nfn value() -> i64 { return f(true, 5) as i64; }
+constant_without_a_type	of_another_file_beside_a_u64	8388608	-	-	import util;\nfn f(c: bool, x: u64) -> u64 { let a = if c { util.M } else { x }; return a >> 40; }\nfn value() -> i64 { return f(true, 5) as i64; }\n--- util.mind\npub const M = 0x8000000080008081;
+constant_without_a_type	part_of_a_tuple_beside_a_u64	8388608	-	-	const M = 0x8000000080008081;\nfn f(c: bool, x: u64) -> u64 { let (a, b) = if c { (M, 1) } else { (x, 2) }; return a >> 40; }\nfn value() -> i64 { return f(true, 5) as i64; }
+constant_without_a_type	beside_an_i64_on_two_ways	-8388608	`M` has the bits of an `i64` here	-	const M = 0x8000000080008081;\nfn f(c: bool, x: i64) -> i64 { let a = if c { M } else { x }; return a >> 40; }\nfn value() -> i64 { return f(true, 5); }
+constant_without_a_type	compared_with_a_bool	2	takes a `bool` as the number 1 or 0 here	-	const M = 0x8000000080008081;\nfn value() -> i64 { let b: bool = true; if b == M { return 1; } return 2; }
 element_without_a_type	shift	-36028797010575232	-	builds	fn value() -> i64 { let k = [0x8000000080008081, 5]; return k[0] >> 8; }
 element_without_a_type	quotient	-4611686018427387903	-	builds	fn value() -> i64 { let k = [0x8000000000000001, 1]; let x = k[0]; return x / 2; }
 element_without_a_type	order	1	-	builds	fn value() -> i64 { let k = [0xF000000000000000, 5]; if k[0] < k[1] { return 1; } return 2; }

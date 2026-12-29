@@ -1,5 +1,6 @@
 # The result of `&`, `|` or `^` of 8 or 16 bits asks for no width: beside a written number on another way
 # it is an integer as that number is, and beside each other type it counts as its own one.
+# A constant without a type that writes 64 bits in base 16, 8 or 2 takes the type of the other way.
 # One section is one program, read by tests/program_rows_run.rs.
 
 === beside_a_number_below_zero | prints 200 -1
@@ -47,3 +48,18 @@ fn main() -> i64 { let a: u8 = 250; let b: u8 = 201; let k = a > 1; let f: f64 =
 
 === compared_with_another_type | refused E2004 | `i64`
 fn main() -> i64 { let a: u8 = 250; let b: u8 = 201; let z: i64 = 200; let c = a & b; if Some(c) == Some(z) { print(1); } return 0; }
+
+=== a_constant_of_64_bits_beside_an_i64 | silent narrowing
+const M = 0x8000000080008081;
+fn f(c: bool, x: i64) -> i64 { let a = if c { M } else { x }; return a >> 40; }
+fn main() -> i64 { print(f(true, 5)); return 0; }
+
+=== a_constant_of_64_bits_beside_a_u64 | silent narrowing
+const M = 0x8000000080008081;
+fn f(c: bool, x: u64) -> u64 { let a = if c { M } else { x }; return a >> 40; }
+fn main() -> i64 { print(f(true, 5)); return 0; }
+
+=== a_typed_constant_beside_a_u64 | refused E2001 | this one gives a `u64`, beside an `i64`
+const M: i64 = 0x8000000080008081;
+fn f(c: bool, x: u64) -> u64 { let a = if c { M } else { x }; return a >> 40; }
+fn main() -> i64 { print(f(true, 5)); return 0; }

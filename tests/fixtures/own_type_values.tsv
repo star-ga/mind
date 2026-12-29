@@ -266,6 +266,10 @@ function_under_a_local	closure_has_its_own_result	502	fn level(x: i64) -> u8 { r
 own_method_first	byte_of_a_written_number	77	trait R { fn byte(self) -> i64; }\nimpl R for i64 { fn byte(self) -> i64 { return 77; } }\nfn main() -> i64 { print((300).byte() + 0); return 0; }
 sign_of_a_constant	small_u64_goes_below_zero	-4 3 1	const T: u64 = 16;\nconst P = T / 4;\nconst Q = P - 8;\nfn five() -> u64 { return 5; }\nfn main() -> i64 { let d: i64 = -12; print(Q); print(d / Q); let u: u64 = five(); print(u > Q); return 0; }
 sign_of_a_constant	wrapped_u64_is_read_again	6 1	const A: u64 = 0;\nconst X = A - 1;\nconst Y = X + 7;\nfn main() -> i64 { print(Y); print(X > 5); return 0; }
+sign_of_a_constant	written_i64_beside_a_u64_on_two_ways	E2001	const M: i64 = 0x8000000080008081;\nfn f(c: bool, x: u64) -> u64 { let a = if c { M } else { x }; return a >> 8; }\nfn main() -> i64 { let u: u64 = 5; print(f(true, u)); return 0; }
+sign_of_a_constant	below_zero_beside_a_u64_on_two_ways	E2001	const M = -5;\nfn f(c: bool, x: u64) -> u64 { let a = if c { M } else { x }; return a >> 8; }\nfn main() -> i64 { let u: u64 = 5; print(f(true, u)); return 0; }
+sign_of_a_constant	bits_beside_a_float_on_two_ways	E2001	const M = 0x8000000080008081;\nfn f(c: bool, x: f64) -> f64 { let a = if c { M } else { x }; return a; }\nfn main() -> i64 { print(f(true, 5.5)); return 0; }
+sign_of_a_constant	bits_beside_a_float_in_a_written_float	E2001	const M = 0x8000000080008081;\nfn f(c: bool, x: f64) -> f64 { let a: f64 = if c { M } else { x }; return a; }\nfn main() -> i64 { print(f(true, 5.5)); return 0; }
 numbers_alone	beside_an_i64	E2408	fn main() -> i64 { let k: i64 = 300; print((18446744073709551615 >> 1) + k); return 0; }
 numbers_alone	beside_a_u64	9223372036854776107	fn main() -> i64 { let k: u64 = 300; print((18446744073709551615 >> 1) + k); return 0; }
 numbers_alone	shifted_in_an_i64	E2408	fn main() -> i64 { let a: i64 = -(9223372036854775808 >> 60); print(a); return 0; }

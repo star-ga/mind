@@ -11,6 +11,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use super::super::borders::refused;
+use super::super::kinds::Num;
 use super::super::{Refused, RefusedKind, loads_memory};
 use super::{Decls, Env, Fact, fn_key, merge};
 use crate::ast::{Literal, Module, Node, TypeAnn};
@@ -146,6 +147,21 @@ impl Decls {
             .then(|| refused(RefusedKind::Constant, *span, name.to_string()))
     }
 
+    /// The fact of a constant with this type and value. One without a written type that writes 64 bits
+    /// (`writes_bits`), or that is the name of such a one, takes the type of its place as the literal
+    /// does: beside an `i64` it is one, and beside a `u64` too.
+    fn const_fact(&self, ty: Option<&TypeAnn>, value: &Node, empty: &Env) -> Fact {
+        let bits = Fact::number(Num::WIDE);
+        let of_bits = || {
+            self.writes_bits(value)
+                || name_of(value).is_some() && self.value_fact(value, empty).is_exactly(&bits)
+        };
+        match ty {
+            None if of_bits() => bits,
+            ty => self.let_fact(ty, value, empty),
+        }
+    }
+
     /// The facts of the module-level bindings `globals`, whose values read `known`.
     pub(super) fn const_facts(
         &mut self,
@@ -159,15 +175,7 @@ impl Decls {
             let (name, fact) = match item {
                 Node::Const {
                     name, ty, value, ..
-                } => {
-                    let bits = ty.is_none() && self.writes_bits(value);
-                    let ty = if bits {
-                        Some(&TypeAnn::ScalarI64)
-                    } else {
-                        ty.as_ref()
-                    };
-                    (name, self.let_fact(ty, value, empty))
-                }
+                } => (name, self.const_fact(ty.as_ref(), value, empty)),
                 Node::Let {
                     name, ann, value, ..
                 } => (name, self.let_fact(ann.as_ref(), value, empty)),
