@@ -259,6 +259,13 @@ pub fn nbfn_lit(buf: i64, e: i64) -> i64 {
     parse_int_span(buf, ast_span_lo(e), ast_span_hi(e), 0)
 }
 
+// Word 6 of a loop of the program that the rule for neighbour columns keeps as written: it runs only for the
+// columns that this rule leaves out, so a table in front of it costs bytes and brings nothing. Each rule
+// that makes a new loop of this one keeps the mark (WORDS.md has the words 6).
+pub fn nbfn_rows_kept() -> i64 {
+    5
+}
+
 pub fn nbfn_strip(e: i64) -> i64 {
     if ast_kind(e) == ast_paren() {
         return nbfn_strip(ast_child0(e));
