@@ -292,7 +292,7 @@ pub fn nbcg_fn_node(buf: i64, node: i64, flags: i64, ordered: i64, n_fns: i64, s
     if b == body {
         return node;
     }
-    if nbop_alone(buf, ordered, n_fns) == 0 {
+    if nbop_alone(buf, ordered, n_fns, nbo_user_lo(flags)) == 0 {
         return node;
     }
     let fns: i64 = nlt_functions(buf, ordered, n_fns);
