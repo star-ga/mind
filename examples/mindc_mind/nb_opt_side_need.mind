@@ -179,11 +179,16 @@ pub fn nbsd_plain(cx: i64, e0: i64) -> i64 {
 }
 
 // The smallest (up = 0) or largest (up = 1) value of e over the rows of a lane that has
-// a row, as a tree in the names that hold before the rows; 0 = not known.
+// a row, as a tree in the names that hold before the rows; 0 = not known. These are ranges of
+// i64: `/`, `%` and `>>` of a u64 are other operations, so each node has to be an i64. No
+// range is known for any other class.
 pub fn nbsd_rng(cx: i64, e0: i64, up: i64, d: i64) -> i64 {
     let e: i64 = nbsd_inner(e0);
     let buf: i64 = nbsd_g(cx, 0);
     if e == 0 || d > 40 {
+        return 0;
+    }
+    if nbsd_ty(cx, e, 0) != 1 {
         return 0;
     }
     let k: i64 = nbl_f(e, 0);
