@@ -7,7 +7,8 @@
 // or of the tree builder:
 //   1. P is an f64 name that the old loop assigns once, as a statement of its body behind the first
 //      member, with `P + S`; S is a number or a name that the loop leaves alone;
-//   2. each statement of the old body is a `let`, an assignment or a store, so each round runs;
+//   2. each statement of the old body is a `let`, an assignment or a store, and none of its values
+//      can end the program, so each round runs;
 //   3. the guard holds each part of the proof, with a step of at most 1 - 2^-20;
 //   4. the fill runs k from `P as i64` to N, one up in each round; its body is the entry, S, one
 //      store for each value, and nothing else;
@@ -147,7 +148,7 @@ pub fn nbaz_run(vx: i64, run: i64, bytes: i64) -> i64 {
     if s == 0 {
         return 0;
     }
-    if nbaz_plain(buf, old, 0) * nbaz_guard(vx, nblc_f(g, 3), p, s, x) == 0 {
+    if nbaz_plain(vx, old, 0) * nbaz_guard(vx, nblc_f(g, 3), p, s, x) == 0 {
         return 0;
     }
     if nbfp_eq(buf, nbfc_stmt(run, 0), nbfn_let(vx, 5, nbaz_end(vx, p, s))) == 0 {

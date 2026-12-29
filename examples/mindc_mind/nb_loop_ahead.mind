@@ -25,7 +25,8 @@
 //     E * (1 + d), and both have the same whole part;
 //   - each key is below m + 1, so `% (m + 1)` and `& m` change nothing.
 // A NaN makes one of the comparisons false. Each round runs: the body holds only `let`s,
-// assignments and stores. The test in front (nb_loop_apart.mind) shows that no store of the loop
+// assignments and stores, and none of their values can stop the program: with a `100 / z` in row 5
+// the program ends there and loads no key of a later row. The test in front (nb_loop_apart.mind) shows that no store of the loop
 // meets a byte that S loads.
 //
 // An entry holds 8 bytes for each value. When the rest of the body only stores the low byte of
@@ -96,7 +97,8 @@ pub fn nbah_to_i64(buf: i64, e: i64) -> i64 {
     }
     1
 }
-// 1 iff each statement of the body is a `let`, an assignment or a store.
+// 1 iff each statement of the body is a `let`, an assignment or a store whose values cannot stop
+// the program (nbfq_total).
 pub fn nbah_plain(lx: i64, i: i64) -> i64 {
     if i >= nbfm_n(lx) {
         return 1;
@@ -107,9 +109,15 @@ pub fn nbah_plain(lx: i64, i: i64) -> i64 {
         if (c - 17) * (24 - c) < 0 {
             return 0;
         }
+        if nbfq_total(lx, nbfn_arg(s, 0), 1) * nbfq_total(lx, nbfn_arg(s, 1), 1) == 0 {
+            return 0;
+        }
         return nbah_plain(lx, i + 1);
     }
     if (ast_kind(s) - ast_let()) * (ast_kind(s) - ast_assign()) != 0 {
+        return 0;
+    }
+    if nbfq_total(lx, ast_child2(s), 1) == 0 {
         return 0;
     }
     nbah_plain(lx, i + 1)

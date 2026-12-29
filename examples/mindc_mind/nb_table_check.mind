@@ -6,7 +6,7 @@
 // the loop as written, with no function of the finder (nb_table_find.mind) or of the tree builder. The key, P, S
 // and the guard are read in nb_loop_ahead_check.mind before. Here:
 //   1. the old body holds three stores of one byte, the steps of P and of the counter, and `let`s with no
-//      effect; behind the step of P nothing holds the key;
+//      effect; behind the step of P nothing holds the key; the body has three loads in all;
 //   2. store j goes to D + j in the first row and W further in each next one;
 //   3. its value is `(b as f64 * f) as i64` with the one f, which the loop leaves alone and the guard keeps in
 //      0 <= f < 1; b is the byte at A(k) + j, where A(k) is the first argument of the fill, and A goes up
@@ -88,7 +88,44 @@ pub fn nbty_body(vx: i64, old: i64, key: i64, p: i64, lets: i64, stores: i64) ->
         }
         i = i + 1;
     }
-    ok * nbfp_same_word(steps, 2) * nbfp_same_word(nbfn_len(stores), 3)
+    ok * nbfp_same_word(steps, 2) * nbfp_same_word(nbfn_len(stores), 3) * nbfp_same_word(nbty_loads(buf, old), 3)
+}
+pub fn nbty_of_load(c: i64) -> i64 {
+    if (c - 1) * (c - 2) * (c - 4) * (c - 8) == 0 {
+        return 1;
+    }
+    0
+}
+// How many loads stand below node. A node of another kind than those of nbfc_pure counts as four.
+pub fn nbty_loads(buf: i64, node: i64) -> i64 {
+    let k: i64 = nblc_f(node, 0);
+    if (k - 1) * (k - 2) * (k - 24) == 0 {
+        return 0;
+    }
+    if (k - 12) * (k - 14) * (k - 15) * (k - 25) == 0 {
+        return nbty_loads(buf, nblc_f(node, 3));
+    }
+    if (k - 6) * (k - 21) == 0 {
+        return nbty_loads(buf, nblc_f(node, 5));
+    }
+    if k == 3 {
+        return nbty_loads(buf, nblc_f(node, 3)) + nbty_loads(buf, nblc_f(node, 4));
+    }
+    if k == 16 {
+        return nbty_loads(buf, nblc_f(node, 3)) + nbty_loads(buf, nblc_f(node, 4)) + nbty_loads(buf, nblc_f(node, 5));
+    }
+    if (k - 4) * (k - 10) != 0 {
+        return 4;
+    }
+    let c: i64 = if k == 4 { nbfn_call_class(buf, node) } else { 0 };
+    let at: i64 = if k == 4 { nblc_f(node, 4) } else { nblc_f(node, 3) };
+    let mut n: i64 = nbty_of_load(c);
+    let mut i: i64 = 0;
+    while i < nblc_f(node, 6) {
+        n = n + nbty_loads(buf, __mind_load_i64(at + i * 8));
+        i = i + 1;
+    }
+    n
 }
 pub fn nbty_holds(buf: i64, key: i64, s: i64) -> i64 {
     if nbaz_key(buf, nblc_f(key, 3), s) == 0 {
