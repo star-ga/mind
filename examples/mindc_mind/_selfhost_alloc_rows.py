@@ -48,8 +48,8 @@ def without_hash(exe: pathlib.Path, tmp: pathlib.Path) -> pathlib.Path:
 
 
 def order_problems(order: list[str], listing: str) -> list[str]:
-    """objdump_order of a row: each text is in the listing, in this order."""
-    at = [listing.find(t) for t in order]
+    """objdump_order of a row: each text is in the listing, in this order. A text that stands N times needs N places."""
+    at = [([-1] + [m.start() for m in re.finditer(re.escape(t), listing)] + [-1] * len(order))[order[:i].count(t) + 1] for i, t in enumerate(order)]
     return [f"objdump order {order} at {at}"] if -1 in at or at != sorted(at) else []
 
 

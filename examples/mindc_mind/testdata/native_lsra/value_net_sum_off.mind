@@ -1,0 +1,33 @@
+// A `match` that names each variant of an enum with payloads: the made `else` of its last arm never runs,
+// and its code ends in ud2 (nbvg_stop of nb_value_gap.mind).
+enum Shape {
+    Dot(i64),
+    Line(i64),
+}
+
+fn make(n: i64) -> Shape {
+    if n > 5 {
+        return Shape::Line(n);
+    }
+    Shape::Dot(n)
+}
+fn size(n: i64) -> i64 {
+    let r: i64 = match make(n) {
+        Shape::Dot(a) => a + 1,
+        Shape::Line(b) => b * 2,
+    };
+    r + 100
+}
+fn first(n: i64) -> i64 {
+    let r: i64 = match make(n) {
+        Shape::Dot(a) => {
+            return a + 7;
+        },
+        Shape::Line(b) => b - 2,
+    };
+    r * 3
+}
+fn main() -> i64 {
+    let t: i64 = size(9) + size(3) + first(8) + first(3);
+    t % 251
+}

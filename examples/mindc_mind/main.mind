@@ -33430,6 +33430,16 @@ pub fn nb_block_tail_store_zero_if(obs: i64, st: NbState, buf: i64, stmts_addr: 
     nb_block_tail_store_zero(st, buf, stmts_addr, stmts_len)
 }
 
+// The end of the branch `block` of the `if` at `node`: the 0 of a store when something reads it, and
+// the stop of a branch that gives no value (nbvg_stop).
+pub fn nb_arm_end(node: i64, block: i64, st: NbState, buf: i64) -> NbState {
+    if block == 0 {
+        return st;
+    }
+    let s: NbState = nb_block_tail_store_zero_if(nb_if_is_obs(node), st, buf, ast_child0(block), ast_aux(block));
+    NbState { code: nbvg_stop(s.code, node, block), next_id: s.next_id, last_id: s.last_id, ncalls: s.ncalls }
+}
+
 // Something reads the value of the `if` at node. One that has no value on some way is refused:
 // lane.type.mismatch at the place without a value (nb_value_gap.mind).
 pub fn nb_if_read(lcell: i64, node: i64) -> i64 {
@@ -34011,15 +34021,12 @@ pub fn nb_if_stmt_simple(st: NbState, buf: i64, node: i64, params_addr: i64, n_p
     // be impossible on this path ("routes through nb_if_stmt_merged, never here").
     // The #318 write-set fix makes that comment false: once a branch-local shadow is
     // correctly EXCLUDED from the merge set, nmerged drops to 0 and the if now routes
-    // HERE -- so the shadow binding leaked into the outer env and a post-if read of the
-    // shadowed name resolved to the branch-local slot (measured: `let x=7; if c { let
-    // x=99; } return x` returned 99 instead of 7 on --backend native).
-    // Byte-neutral for every program without a branch-local binding: with nothing
-    // appended, the restore is a no-op store of the same value.
+    // HERE (`let x=7; if c { let x=99; } return x` is 7).
     let branch_fork_s: i64 = __mind_load_i64(lcell);
     // then-block: leading const0, then the then-stmts.
     let s_t0: NbState = nb_emit_const0(s_je);
-    let s_tb: NbState = nb_block_stmts(s_t0, buf, then_sa, then_sl, 0, params_addr, n_params, calls, is_entry, jmps, jcell, lets, lcell, srt, loops, lpcell);
+    let s_tbs: NbState = nb_block_stmts(s_t0, buf, then_sa, then_sl, 0, params_addr, n_params, calls, is_entry, jmps, jcell, lets, lcell, srt, loops, lpcell);
+    let s_tb: NbState = nb_arm_end(node, then_blk, s_tbs, buf);
     // then_result = the value of the LAST statement in the then-block (lower.rs
     // 3915-4015: then_result starts at the leading ConstI64(0) and is re-set to
     // each statement's value as the loop walks; for a then-block whose tail is a
@@ -34069,7 +34076,8 @@ pub fn nb_if_stmt_simple(st: NbState, buf: i64, node: i64, params_addr: i64, n_p
     __mind_store_i64(lcell, branch_fork_s);
     // else-block: leading const0, then the else-stmts.
     let s_e0: NbState = nb_emit_const0(s_tj);
-    let s_eb: NbState = nb_block_stmts(s_e0, buf, else_sa, else_sl, 0, params_addr, n_params, calls, is_entry, jmps, jcell, lets, lcell, srt, loops, lpcell);
+    let s_ebs: NbState = nb_block_stmts(s_e0, buf, else_sa, else_sl, 0, params_addr, n_params, calls, is_entry, jmps, jcell, lets, lcell, srt, loops, lpcell);
+    let s_eb: NbState = nb_arm_end(node, else_blk, s_ebs, buf);
     // else_result = the value of the LAST statement in the else-block, the exact
     // dual of then_result (lower.rs 4031-4147). Empty else keeps the leading
     // const0 (s_eb == s_e0), so byte-identical for the synthetic-else subset.
@@ -34154,7 +34162,8 @@ pub fn nb_if_stmt_merged(st: NbState, buf: i64, node: i64, params_addr: i64, n_p
     let branch_fork_n: i64 = __mind_load_i64(lcell);
     let s_t0: NbState = nb_emit_const0(s_je);
     let t_snaps: i64 = __mind_alloc((then_sl + 1) * 8);
-    let s_tb: NbState = nb_block_stmts_snap(s_t0, buf, then_sa, then_sl, 0, params_addr, n_params, calls, is_entry, jmps, jcell, lets, lcell, srt, loops, lpcell, t_snaps);
+    let s_tbs: NbState = nb_block_stmts_snap(s_t0, buf, then_sa, then_sl, 0, params_addr, n_params, calls, is_entry, jmps, jcell, lets, lcell, srt, loops, lpcell, t_snaps);
+    let s_tb: NbState = nb_arm_end(node, then_blk, s_tbs, buf);
     let then_result: i64 = s_tb.last_id;
 
     // Physical slot layout (walk order).
@@ -34191,7 +34200,8 @@ pub fn nb_if_stmt_merged(st: NbState, buf: i64, node: i64, params_addr: i64, n_p
     let s_e_in: NbState = NbState { code: s_tj.code, next_id: p_t, last_id: s_tj.last_id, ncalls: s_tj.ncalls };
     let s_e0: NbState = nb_emit_const0(s_e_in);
     let e_snaps: i64 = __mind_alloc((else_sl + 1) * 8);
-    let s_eb: NbState = nb_block_stmts_snap(s_e0, buf, else_sa, else_sl, 0, params_addr, n_params, calls, is_entry, jmps, jcell, lets, lcell, srt, loops, lpcell, e_snaps);
+    let s_ebs: NbState = nb_block_stmts_snap(s_e0, buf, else_sa, else_sl, 0, params_addr, n_params, calls, is_entry, jmps, jcell, lets, lcell, srt, loops, lpcell, e_snaps);
+    let s_eb: NbState = nb_arm_end(node, else_blk, s_ebs, buf);
     let else_result: i64 = s_eb.last_id;
 
     // else edge (only when else falls through): placeholders + merge stores + dst-copy.
@@ -34246,9 +34256,7 @@ pub fn nb_if_merged_else_edge(code: String, buf: i64, mt: i64, nmerged: i64, els
 // Lower an if-EXPRESSION used as a value (`let X = if C {A} else {B}` or a value
 // if-expr-as-statement), mirroring src/native::emit_seq's `If` arm + eval/lower.rs
 // Node::If lowering byte-for-byte. The crucial difference from nb_if_stmt: a value
-// block's then_result/else_result is the trailing VALUE EXPRESSION's slot (A / B),
-// NOT the leading ConstI64(0) — and BOTH branches fall through (a value block
-// never ends in a terminator).
+// block's then_result/else_result is the trailing VALUE EXPRESSION's slot (A / B).
 //
 // SSA-id order (== eval::lower Node::If; params lowest):
 //   cond expr ids ; then leading ConstI64(0) ; then-block stmt ids (incl. the
@@ -34281,8 +34289,7 @@ pub fn nb_if_value(st: NbState, buf: i64, node: i64, params_addr: i64, n_params:
     nb_if_value_merged(st, buf, node, params_addr, n_params, calls, is_entry, jmps, jcell, lets, lcell, srt, loops, lpcell)
 }
 
-// Simple value-if (no merges): the original byte-exact path. Both branches fall
-// through; then_result/else_result are the branch values.
+// Simple value-if (no merges): then_result/else_result are the branch values.
 pub fn nb_if_value_simple(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64, calls: i64, is_entry: i64, jmps: i64, jcell: i64, lets: i64, lcell: i64, srt: i64, loops: i64, lpcell: i64) -> NbState {
     let cond: i64 = ast_child0(node);
     let then_blk: i64 = ast_child1(node);
@@ -34292,7 +34299,7 @@ pub fn nb_if_value_simple(st: NbState, buf: i64, node: i64, params_addr: i64, n_
     let else_sa: i64 = ast_child0(else_blk);
     let else_sl: i64 = ast_aux(else_blk);
     // Value observed? Then a branch's trailing store must yield 0 and a branch-
-    // tail value-if is observed too (nb_block_tail_store_zero_if / mark below).
+    // tail value-if is observed too (nb_arm_end / mark below).
     let obs: i64 = nb_if_is_obs(node);
     let _mtt: i64 = nb_mark_tail_if_when(obs, then_sa, then_sl);
     let _mte: i64 = nb_mark_tail_if_when(obs, else_sa, else_sl);
@@ -34306,21 +34313,13 @@ pub fn nb_if_value_simple(st: NbState, buf: i64, node: i64, params_addr: i64, n_
     let je_which: i64 = __mind_load_i64(jcell) - 1;
     let s_je: NbState = NbState { code: c_je, next_id: sc.next_id, last_id: sc.last_id, ncalls: sc.ncalls };
 
-    // then-block: leading const0, then the then value-expr (its trailing slot is
-    // the then_result). A value block usually falls through; but a value-if branch
-    // may DIVERGE (`if c { return 0.0; } else { 2.5 }`) — its last statement is a
-    // `return` that exits the fn, contributing NO merge value. FIX (diverging-branch
-    // value-if): mirror nb_if_stmt_simple's divergence handling — a diverging branch
-    // emits no dst-copy/join-jmp, and the non-diverging branch's value flows to dst.
-    // Without this the join hardcoded then_diverges=0, laying dead dst-copy/jmp after
-    // the `ret` and (worse) patching a join jmp that was never the live edge, so dst
-    // read a stale/wrong slot. main.mind's value-ifs never diverge a branch, so both
-    // diverges are 0 there and this is byte-identical to the integer native-ELF oracle.
+    // then-block: leading const0, then the then value-expr (its trailing slot is the
+    // then_result). A branch that ends in a `return` has no dst-copy and no join jmp.
     // #318 SIMPLE-PATH SCOPING — value-if twin of the statement-if fix above.
     let branch_fork_vs: i64 = __mind_load_i64(lcell);
     let s_t0: NbState = nb_emit_const0(s_je);
     let s_tbs: NbState = nb_block_stmts(s_t0, buf, then_sa, then_sl, 0, params_addr, n_params, calls, is_entry, jmps, jcell, lets, lcell, srt, loops, lpcell);
-    let s_tb: NbState = nb_block_tail_store_zero_if(obs, s_tbs, buf, then_sa, then_sl);
+    let s_tb: NbState = nb_arm_end(node, then_blk, s_tbs, buf);
     let then_result: i64 = s_tb.last_id;
     let then_diverges: i64 = nb_block_diverges(then_sa, then_sl);
 
@@ -34346,7 +34345,7 @@ pub fn nb_if_value_simple(st: NbState, buf: i64, node: i64, params_addr: i64, n_
     // else-block: leading const0, then the else value-expr (trailing = else_result).
     let s_e0: NbState = nb_emit_const0(s_tj);
     let s_ebs: NbState = nb_block_stmts(s_e0, buf, else_sa, else_sl, 0, params_addr, n_params, calls, is_entry, jmps, jcell, lets, lcell, srt, loops, lpcell);
-    let s_eb: NbState = nb_block_tail_store_zero_if(obs, s_ebs, buf, else_sa, else_sl);
+    let s_eb: NbState = nb_arm_end(node, else_blk, s_ebs, buf);
     let else_result: i64 = s_eb.last_id;
     // #318: drop the else-branch's local bindings at the join.
     __mind_store_i64(lcell, branch_fork_vs);
@@ -34394,7 +34393,7 @@ pub fn nb_if_value_merged(st: NbState, buf: i64, node: i64, params_addr: i64, n_
     let else_sa: i64 = ast_child0(else_blk);
     let else_sl: i64 = ast_aux(else_blk);
     // Value observed? Then a branch's trailing store must yield 0 and a branch-
-    // tail value-if is observed too (nb_block_tail_store_zero_if / mark below).
+    // tail value-if is observed too (nb_arm_end / mark below).
     let obs: i64 = nb_if_is_obs(node);
     let _mtt: i64 = nb_mark_tail_if_when(obs, then_sa, then_sl);
     let _mte: i64 = nb_mark_tail_if_when(obs, else_sa, else_sl);
@@ -34428,7 +34427,7 @@ pub fn nb_if_value_merged(st: NbState, buf: i64, node: i64, params_addr: i64, n_
     let s_t0: NbState = nb_emit_const0(s_je);
     let t_snaps: i64 = __mind_alloc((then_sl + 1) * 8);
     let s_tbs: NbState = nb_block_stmts_snap(s_t0, buf, then_sa, then_sl, 0, params_addr, n_params, calls, is_entry, jmps, jcell, lets, lcell, srt, loops, lpcell, t_snaps);
-    let s_tb: NbState = nb_block_tail_store_zero_if(obs, s_tbs, buf, then_sa, then_sl);
+    let s_tb: NbState = nb_arm_end(node, then_blk, s_tbs, buf);
     let then_result: i64 = s_tb.last_id;
 
     // PHYSICAL slot layout (walk order):
@@ -34480,7 +34479,7 @@ pub fn nb_if_value_merged(st: NbState, buf: i64, node: i64, params_addr: i64, n_
     let s_e0: NbState = nb_emit_const0(s_e_in);
     let e_snaps: i64 = __mind_alloc((else_sl + 1) * 8);
     let s_ebs: NbState = nb_block_stmts_snap(s_e0, buf, else_sa, else_sl, 0, params_addr, n_params, calls, is_entry, jmps, jcell, lets, lcell, srt, loops, lpcell, e_snaps);
-    let s_eb: NbState = nb_block_tail_store_zero_if(obs, s_ebs, buf, else_sa, else_sl);
+    let s_eb: NbState = nb_arm_end(node, else_blk, s_ebs, buf);
     let else_result: i64 = s_eb.last_id;
 
     // else side: emit else-placeholder const0s, then per-merge `load else_val ;
@@ -36713,12 +36712,13 @@ pub fn nb_finish_body(st0: NbState, buf: i64, is_entry: i64, stmts_addr: i64, st
         return st0;
     }
     let _tt: i64 = nb_tail_check(lcell, buf, stmts_addr, stmts_len, st0.last_id);
+    let c0: String = nbvg_end(st0.code, stmts_addr, stmts_len);
     // RI-D2 S-C1: return-register selection by the fn's declared return dtype: an f64 goes
     // into xmm0 (SysV), where the call arm of nb_expr reads it, each other value into rax.
     let r1: String = if ret_dt == nb_dtype_float() {
-        nb_ret_float_load(plan, st0.code, st0.last_id, is_entry)
+        nb_ret_float_load(plan, c0, st0.last_id, is_entry)
     } else {
-        nb_val_load_rax(plan, st0.last_id, st0.code)
+        nb_val_load_rax(plan, st0.last_id, c0)
     };
     // Wrap the tail value in rax to the return width at lcell+72 (nbe_ret_width): 64
     // emits nothing. A narrow width comes from an int spelling, never with xmm0 above.
@@ -37689,7 +37689,7 @@ pub fn hm_if(st: NbState, buf: i64, written: i64, params_addr: i64, n_params: i6
         let _pr: i64 = nbh_pin(hc, s_t.code, r) + hm_set(jmps, je_which, string_len(s_t.code));
         return NbState { code: s_t.code, next_id: s_t.next_id, last_id: r, ncalls: s_t.ncalls };
     }
-    let c_t: String = hm_copy_tail(hc, s_t.code, then_sa, then_sl, s_t.last_id, r);
+    let c_t: String = hm_copy_tail(hc, nbvg_stop(s_t.code, node, then_blk), then_sa, then_sl, s_t.last_id, r);
     if else_blk == 0 {
         let _pn: i64 = nbh_pin(hc, c_t, r);
         let end0: i64 = string_len(c_t);
@@ -37709,7 +37709,7 @@ pub fn hm_if(st: NbState, buf: i64, written: i64, params_addr: i64, n_params: i6
     let s_e: NbState = hm_stmts(NbState { code: c_tj, next_id: s_t.next_id, last_id: s_t.last_id, ncalls: s_t.ncalls }, buf, else_sa, else_sl, 0, params_addr, n_params, calls, is_entry, jmps, jcell, lets, lcell, srt, hc);
     let else_live: i64 = hm_block_has_tail(else_sa, else_sl);
     __mind_store_i64(lcell, mark);
-    let c_e: String = hm_copy_tail(hc, s_e.code, else_sa, else_sl, s_e.last_id, r);
+    let c_e: String = hm_copy_tail(hc, nbvg_stop(s_e.code, node, else_blk), else_sa, else_sl, s_e.last_id, r);
     if hm_open_end(then_sa, then_sl) + hm_open_end(else_sa, else_sl) > 0 {
         let _pn: i64 = nbh_pin(hc, c_e, r);
     }
@@ -37997,7 +37997,7 @@ pub fn nb_lower_fn_home_run(buf: i64, node: i64, is_entry: i64, calls: i64, ncal
         let _pa: i64 = hm_poison(lcell);
     }
 
-    let _fa: i64 = nbfa_begin(lcell, body);
+    let _fa: i64 = nbfa_begin(lcell, body) + nbvg_body(0, stmts_addr, stmts_len);
     let _ah: i64 = nbh_attach(hc, hp, __mind_load_i64(lcell + 8));
     let st_h: NbState = NbState { code: nbh_enter(hc, st_p.code), next_id: st_p.next_id, last_id: st_p.last_id, ncalls: st_p.ncalls };
     let st_body0: NbState = hm_stmts(st_h, buf, stmts_addr, stmts_len, 0, params_addr, n_params, calls, is_entry, jmps, jcell, lets, lcell, srt, hc);
@@ -38749,7 +38749,7 @@ pub fn nb_lower_fn_ctx(buf: i64, node: i64, is_entry: i64, calls: i64, ncalls0: 
     } else {
         fobs
     };
-    let _mtf: i64 = nb_mark_tail_if_when(res_obs, stmts_addr, stmts_len);
+    let _mtf: i64 = nbvg_body(res_obs, stmts_addr, stmts_len);
     let st_body0s: NbState = nb_block_stmts(st_p, buf, stmts_addr, stmts_len, 0, params_addr, n_params, calls, is_entry, jmps, jcell, lets, lcell, srt, loops, lpcell);
     let st_body0: NbState = nb_block_tail_store_zero_if(res_obs, st_body0s, buf, stmts_addr, stmts_len);
     if nb_last_emits_return(stmts_addr, stmts_len) == 0 {

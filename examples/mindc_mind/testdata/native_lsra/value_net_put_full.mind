@@ -1,0 +1,56 @@
+// mind: native_opt = full
+// A callee whose branches end in `return`, called in a `let`, in a loop and as a statement. At level full
+// it is put in place, and each `return` is a value there: no stop may stand behind such a branch.
+fn pick(n: i64) -> i64 {
+    if n > 5 {
+        return 1;
+    } else {
+        return 2;
+    }
+}
+fn step(n: i64, k: i64) -> i64 {
+    if n > 5 {
+        return n + k;
+    }
+    if n > 3 {
+        return n - k;
+    } else {
+        return k;
+    }
+}
+fn put(p: i64, n: i64) {
+    if n > 5 {
+        __mind_store_i64(p, n);
+        return;
+    } else {
+        __mind_store_i64(p, 1);
+        return;
+    }
+}
+fn act(p: i64, n: i64) -> i64 {
+    let old: i64 = __mind_load_i64(p);
+    if n > 5 {
+        __mind_store_i64(p, old + n);
+        return 1;
+    } else {
+        __mind_store_i64(p, old * n);
+        return 2;
+    }
+}
+fn main() -> i64 {
+    let p: i64 = __mind_alloc(8);
+    let a: i64 = pick(9);
+    let b: i64 = pick(3);
+    let mut i: i64 = 0;
+    let mut s: i64 = 0;
+    while i < 9 {
+        s = s + step(i, 2);
+        i = i + 1;
+    }
+    put(p, 9);
+    let c: i64 = __mind_load_i64(p);
+    put(p, 2);
+    act(p, 8);
+    act(p, 4);
+    a * 10 + b + s + c * 10 + __mind_load_i64(p)
+}

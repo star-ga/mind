@@ -301,7 +301,7 @@ pub fn mt_payload_arm(toks: Vec, pat_pos: i64, buf: i64, scrut_start: i64, kw_lo
             if nvar > 0 {
                 if nbsn_count(newseen) == nvar {
                     let z0: Vec = vec_new();
-                    let zblk: i64 = ast_new_block(pat_lo, pat_end_hi, vec_addr(z0), vec_len(z0));
+                    let zblk: i64 = ast_never(ast_new_block(pat_lo, pat_end_hi, vec_addr(z0), vec_len(z0)));
                     return pr_new(next_pos, ast_new_if(kw_lo, ast_span_hi(arm_blk), cond, arm_blk, zblk));
                 }
             }

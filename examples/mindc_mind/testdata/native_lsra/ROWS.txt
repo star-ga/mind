@@ -430,6 +430,28 @@
      "fixture": "testdata/native_lsra/open_prints_full.mind"},
     {"id": "open_prints_off", "family": "lsra", "direct_feed": True, "expect_exit": 175, "expect_stdout": b"4\n4\n7\n4\n7\n5\n5\n7\n5\n7\n6\n7\n",
      "fixture": "testdata/native_lsra/open_prints_off.mind"},
+    # value_net: a branch of a value `if` that leaves or never runs ends in ud2 (nbvg_stop of nb_value_gap.mind). Each
+    # program names the number of its stops: six, and in value_net_sum two behind the last arms of a `match` after the
+    # two of the allocator. They stand on both levels, and the values stay in their registers beside them.
+    {"id": "value_net_full", "family": "lsra", "direct_feed": True, "pending_seed": True, "expect_exit": 11,
+     "fixture": "testdata/native_lsra/value_net_full.mind", "objdump_required": ["%rsi"],
+     "objdump_order": ["ud2", "ud2", "ud2", "ud2", "ud2", "ud2"]},
+    {"id": "value_net_off", "family": "lsra", "direct_feed": True, "expect_exit": 11,
+     "fixture": "testdata/native_lsra/value_net_off.mind", "objdump_order": ["ud2", "ud2", "ud2", "ud2", "ud2", "ud2"]},
+    {"id": "value_net_sum_full", "family": "lsra", "direct_feed": True, "pending_seed": True, "expect_exit": 250,
+     "fixture": "testdata/native_lsra/value_net_sum_full.mind", "objdump_order": ["ud2", "ud2", "ud2", "ud2"]},
+    {"id": "value_net_sum_off", "family": "lsra", "direct_feed": True, "expect_exit": 250,
+     "fixture": "testdata/native_lsra/value_net_sum_off.mind", "objdump_order": ["ud2", "ud2", "ud2", "ud2"]},
+    # value_net_put: a callee whose branches end in `return` is put in place, and each `return` is a value there: no stop.
+    {"id": "value_net_put_full", "family": "lsra", "direct_feed": True, "pending_seed": True, "expect_exit": 178,
+     "fixture": "testdata/native_lsra/value_net_put_full.mind", "objdump_forbidden": ["call "]},
+    {"id": "value_net_put_off", "family": "lsra", "direct_feed": True, "expect_exit": 178,
+     "fixture": "testdata/native_lsra/value_net_put_off.mind"},
+    # value_net_made: an `if` that a pass makes in front of a loop. Its `else` runs and has a value: no stop.
+    {"id": "value_net_made_full", "family": "lsra", "direct_feed": True, "pending_seed": True, "expect_exit": 57,
+     "fixture": "testdata/native_lsra/value_net_made_full.mind"},
+    {"id": "value_net_made_off", "family": "lsra", "direct_feed": True, "expect_exit": 57,
+     "fixture": "testdata/native_lsra/value_net_made_off.mind"},
     {"id": "result_marks_full", "family": "lsra", "direct_feed": True, "pending_seed": True, "expect_exit": 166,
      "fixture": "testdata/native_lsra/result_marks_full.mind"},
     {"id": "result_marks_off", "family": "lsra", "direct_feed": True, "expect_exit": 166,

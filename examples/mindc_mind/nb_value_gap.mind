@@ -11,15 +11,23 @@
 // An `if` gives its value when it has an `else` and each branch ends in a value or leaves (a
 // `return`, `break` or `continue`, a `loop` with no `break`, or an `if` whose two branches leave).
 // A `match` is a chain of `if`, and its body alone when one arm takes all values.
+//
+// A branch without a value passes for two reasons: it leaves, or it never runs. nbvg_if notes that in the
+// `if`, and the lowering writes a stop (ud2, signal 4) directly behind such a branch. When this file is
+// wrong there, the program ends at the stop. It does not go on with a value that no line gives.
 // PART RULE: intrinsics and other parts only.
 
+import std.string;
 import nb_ast;
+import nb_emit_core;
 import nb_paren;
 import nb_parse_arm;
+import nb_parse_node;
 
 // What the `if` at `node` gives: 0 a value, 1 nothing because each way leaves, else the node
 // that should have given the value. Each statement is visited once.
 pub fn nbvg_if(node: i64) -> i64 {
+    let _z: i64 = nbvg_note(node, 0);
     if ast_child2(node) == 0 {
         return node;
     }
@@ -28,34 +36,88 @@ pub fn nbvg_if(node: i64) -> i64 {
         return t;
     }
     if nbvg_one_way(node) == 1 {
+        let _o: i64 = nbvg_note(node, t * 2 + 4);
         return t;
     }
     let e: i64 = nbvg_block(ast_child2(node), node);
     if e > 1 {
         return e;
     }
+    let _n: i64 = nbvg_note(node, t * 2 + e * 4);
     t & e
 }
 
-// 1 for an `if` of a `match` whose `else` never runs. The last arm of a `match` that names each variant
-// of its enum has an empty one that ends with the pattern (mt_payload_arm). The `match` that runs its
-// scrutinee one time has the number 0 there, at the place of the form (mt_once).
-pub fn nbvg_one_way(node: i64) -> i64 {
-    let e: i64 = ast_child2(node);
-    if ast_aux(e) == 0 {
-        if ast_span_hi(e) == ast_span_hi(ast_child0(node)) {
-            return 1;
+// ===== The stop behind a branch without a value =====
+
+// Word 6 of an `if`: 1 when something reads its value (nb_if_mark_obs), 2 when its first branch leaves,
+// 4 when its second one leaves or never runs. A number above 7 is of another part (nbrw_row_if): it stays.
+// The 2 and the 4 are written anew each time, for the tree that is lowered: an inliner makes a value of a
+// `return`, and a note from before that would put a stop behind a right branch.
+pub fn nbvg_note(node: i64, bits: i64) -> i64 {
+    let marks: i64 = __mind_load_i64(node + 48);
+    if marks > 7 {
+        return 0;
+    }
+    __mind_store_i64(node + 48, (marks & 1) | bits);
+    bits
+}
+
+// The notes of a body that is lowered next, for its last statement. `obs` 1: the function gives its value.
+pub fn nbvg_body(obs: i64, sa: i64, n: i64) -> i64 {
+    if n < 1 {
+        return 0;
+    }
+    let s: i64 = paren_inner(__mind_load_i64(sa + (n - 1) * 8));
+    if ast_kind(s) == ast_if() {
+        let _g: i64 = nbvg_if(s);
+    }
+    nb_mark_tail_if_when(obs, sa, n)
+}
+
+// `code` of the branch `block` of the `if` at `node`, with its stop. A branch that never runs has one when
+// nothing reads the `if` too: nb_open_way.mind asks nbvg_one_way whether a function gives a value there.
+pub fn nbvg_stop(code: String, node: i64, block: i64) -> String {
+    let marks: i64 = __mind_load_i64(node + 48);
+    if marks > 7 {
+        return code;
+    }
+    if block == ast_child2(node) {
+        if marks & 4 == 0 {
+            if nbvg_one_way(node) == 0 {
+                return code;
+            }
         }
-        return 0;
+        return nbvg_ud2(code, ast_child0(block), ast_aux(block));
     }
-    let s: i64 = __mind_load_i64(ast_child0(e));
-    if ast_kind(s) != ast_int_lit() {
-        return 0;
+    if marks & 2 == 0 {
+        return code;
     }
-    if ast_span_lo(s) == ast_span_lo(node) {
-        return 1;
+    nbvg_ud2(code, ast_child0(block), ast_aux(block))
+}
+
+// `code` of the body of a function, with a stop where its end is never reached.
+pub fn nbvg_end(code: String, sa: i64, n: i64) -> String {
+    if nbvg_leaves_list(sa, n) == 0 {
+        return code;
     }
-    0
+    nbvg_ud2(code, sa, n)
+}
+
+// ud2 = 0F 0B. A `return` as the last statement has the end of its code already.
+pub fn nbvg_ud2(code: String, sa: i64, n: i64) -> String {
+    if n > 0 {
+        if ast_kind(__mind_load_i64(sa + (n - 1) * 8)) == ast_return() {
+            return code;
+        }
+    }
+    nb_push(nb_push(code, 15), 11)
+}
+
+// 1 for an `if` of a `match` whose `else` never runs (ast_never). The last arm of a `match` that names each
+// variant of its enum has an empty one (mt_payload_arm). The `match` that runs its scrutinee one time has the
+// number 0 there (mt_once).
+pub fn nbvg_one_way(node: i64) -> i64 {
+    ast_is_never(ast_child2(node))
 }
 
 // The same for the branch `block` of the `if` at `node`.
@@ -154,23 +216,23 @@ pub fn nbvg_leaves(node: i64) -> i64 {
 
 // ===== The mark of an `if` whose value is read =====
 
-// Mark an if node's VALUE as observed (+48 = 1, see ast_new_if). Non-if nodes
+// Mark an if node's VALUE as observed (bit 0 of +48, see nbvg_note). Non-if nodes
 // are left alone (their +48 word is a count or an operation).
 pub fn nb_if_mark_obs(node: i64) -> i64 {
     if node == 0 {
         return 0;
     }
     if ast_kind(node) == ast_if() {
-        __mind_store_i64(node + 48, 1)
+        let marks: i64 = __mind_load_i64(node + 48);
+        if marks < 8 {
+            __mind_store_i64(node + 48, marks | 1)
+        }
     }
     0
 }
 
 pub fn nb_if_is_obs(node: i64) -> i64 {
-    if __mind_load_i64(node + 48) == 1 {
-        return 1;
-    }
-    0
+    __mind_load_i64(node + 48) & 1
 }
 
 // When `obs` == 1, mark the block's trailing statement observed if it is an if

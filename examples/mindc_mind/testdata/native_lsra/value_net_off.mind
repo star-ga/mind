@@ -1,0 +1,91 @@
+// A branch of a value `if` that gives no value: it leaves, or it never runs. The code of each one ends in
+// ud2 (nbvg_stop of nb_value_gap.mind), so a wrong judgement there ends the program with signal 4.
+fn both_leave(n: i64) -> i64 {
+    let r: i64 = if n > 5 {
+        if n > 8 {
+            return 90;
+        } else {
+            return 70;
+        }
+    } else {
+        n + 1
+    };
+    r * 2
+}
+fn loop_leaves(n: i64) -> i64 {
+    let mut s: i64 = n;
+    let r: i64 = if n > 5 {
+        loop {
+            s = s - 1;
+            if s < 3 {
+                return s + 40;
+            }
+        }
+    } else {
+        s = s + 2;
+        n + 1
+    };
+    r + s
+}
+fn tail_loop(n: i64) -> i64 {
+    let mut s: i64 = n;
+    if n > 5 {
+        loop {
+            s = s - 2;
+            if s < 2 {
+                return s + 30;
+            }
+        }
+    } else {
+        5
+    }
+}
+fn small(n: i64) -> i64 {
+    let r: i64 = if n > 5 {
+        7
+    } else {
+        3
+    };
+    r + n
+}
+fn chosen(n: i64) -> i64 {
+    let r: i64 = match n {
+        1 => 11,
+        2 => {
+            if n > 0 {
+                return 22;
+            } else {
+                return 23;
+            }
+        },
+        _ => 33,
+    };
+    r + 1
+}
+fn sum_loop(n: i64) -> i64 {
+    let mut i: i64 = 0;
+    let mut a: i64 = 1;
+    let mut b: i64 = 2;
+    while i < n {
+        let step: i64 = if i > 6 {
+            if a > b {
+                break;
+            } else {
+                return a + b;
+            }
+        } else {
+            a + i
+        };
+        b = b + step;
+        a = a + 3;
+        i = i + 1;
+    }
+    a + b
+}
+fn main() -> i64 {
+    let mut t: i64 = both_leave(9) + both_leave(7) + both_leave(1);
+    t = t + loop_leaves(9) + loop_leaves(1) + tail_loop(9) + tail_loop(2);
+    t = t + small(9) + small(1) + chosen(1) + chosen(2) + chosen(9);
+    t = t + sum_loop(5) + sum_loop(20);
+    t % 251
+}

@@ -1063,6 +1063,7 @@ with a fixed exit status. Where both backends (`--backend native` and
 | 77 | Array index out of bounds (see [array semantics](ARRAY_SEMANTICS.md)). In the standard library: an index outside its container, a vec, map or string record that cannot be real (a length below 0 or above the capacity, bytes or a capacity at the address 0), or a length or count outside its range where the description of the function names no result. The process exits at once. MLIR backend: an index outside its container writes the line `error[E6001]: index out of bounds` to stderr first, every other stop named so far writes nothing. Also a list of another length than `N` at a place of the type `[T; N]`, a false `assert`, `unwrap()` on `None` or `Err`, and `__mind_assert_fail`; the program writes one line to stderr first. |
 | 78 | C call through a null address (`bind(.address)`, MLIR backend). The process exits at once and writes nothing. |
 | 79 | Integer division trap (below). |
+| 132 | Signal 4. Native backend. A program that needs a processor feature that the machine does not have writes its name to stderr first (`isa.avx2_missing`). An allocation that does not fit in the default layout, and the end of a branch that gives no value, write nothing. The compiler has proved that no run comes to the end of such a branch. A program that stops there shows a fault of the compiler: report it. |
 | 134 | Assert trap (`__mind_assert_fail`, one argument). Native backend. The process exits at once and writes nothing. |
 
 ### Integer division trap

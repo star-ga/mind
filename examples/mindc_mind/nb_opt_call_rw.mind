@@ -225,13 +225,13 @@ pub fn nbj_exit(cx: i64, mp: i64, sa: i64, n: i64, i: i64, out: i64) -> i64 {
     nbj_exit(cx, mp, sa, n, i + 1, out)
 }
 // The `if` value of statement s; its else arm is the way [i, n) of sa, in a block
-// like `like`.
+// like `like`. A `return` is a value here, so the notes of s on its arms go (nbvg_note).
 pub fn nbj_exit_if(cx: i64, mp: i64, s: i64, like: i64, sa: i64, n: i64, i: i64, out: i64) -> i64 {
     let c: i64 = nbj_lift(cx, nbj_copy(cx, mp, nbl_f(s, 3)), out);
     let t: i64 = nbl_f(s, 4);
     let a: i64 = nbj_exit_blk(cx, mp, t, nbl_f(t, 3), nbl_f(t, 6), 0);
     let b: i64 = nbj_exit_blk(cx, mp, like, sa, n, i);
-    let r: i64 = nbl_with(nbl_with(nbl_with(s, 3, c), 4, a), 5, b);
+    let r: i64 = nbl_with(nbl_with(nbl_with(nbl_with(s, 3, c), 4, a), 5, b), 6, 0);
     __mind_store_i64(r + 56, 0);
     r
 }
@@ -275,7 +275,7 @@ pub fn nbj_quiet_if(cx: i64, mp: i64, s: i64, sa: i64, n: i64, i: i64, out: i64)
             b = nbj_quiet_blk(cx, mp, t, sa, n, i);
         }
     }
-    nbj_push(out, nbl_with(nbl_with(nbl_with(s, 3, c), 4, a), 5, b))
+    nbj_push(out, nbl_with(nbl_with(nbl_with(nbl_with(s, 3, c), 4, a), 5, b), 6, 0))
 }
 pub fn nbj_quiet_blk(cx: i64, mp: i64, like: i64, sa: i64, n: i64, i: i64) -> i64 {
     let v: i64 = nbj_vec();

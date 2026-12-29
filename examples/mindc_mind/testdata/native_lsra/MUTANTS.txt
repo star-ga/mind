@@ -321,6 +321,25 @@
     {"id": "open_end_read_mark", "file": "nb_open_end.mind", "family": "lsra",
      "old": "            __mind_store_i64(f + 56, ast_read_result());\n", "new": "            __mind_store_i64(f + 56, 0);\n",
      "red": ["result_marks_full", "result_marks_off"], "stderr": "lane.type.mismatch", "green": ["open_ends_full", "open_ends_off"]},
+    # The stop behind a branch without a value (nbvg_stop). net_never and net_leaves say yes to each branch, so one that
+    # runs and has a value is judged wrongly: the program must end at the stop (signal 4). net_no_stop takes the stop away.
+    {"id": "net_never", "file": "nb_value_gap.mind", "family": "lsra",
+     "old": "pub fn nbvg_one_way(node: i64) -> i64 {\n", "new": "pub fn nbvg_one_way(node: i64) -> i64 {\n    if node != 0 {\n        return 1;\n    }\n",
+     "red": ["value_net_full", "value_net_off"], "value": "-4", "green": ["lsra_calls_full", "lsra_calls_off"]},
+    {"id": "net_leaves", "file": "nb_value_gap.mind", "family": "lsra",
+     "old": "pub fn nbvg_leaves(node: i64) -> i64 {\n", "new": "pub fn nbvg_leaves(node: i64) -> i64 {\n    if node != 0 {\n        return 1;\n    }\n",
+     "red": ["value_net_full", "value_net_off"], "value": "-4", "green": ["cast_call_full", "cast_call_off"]},
+    {"id": "net_no_stop", "file": "nb_value_gap.mind", "family": "lsra",
+     "old": "    nb_push(nb_push(code, 15), 11)\n", "new": "    code\n",
+     "red": ["value_net_full", "value_net_off", "value_net_sum_full", "value_net_sum_off"], "value": "ud2", "green": ["open_ends_full", "open_ends_off"]},
+    # A note of the callee stays on its copy, where a `return` is a value: a stop stands behind a right branch.
+    {"id": "net_old_note", "file": "nb_opt_call_rw.mind", "family": "lsra",
+     "old": "4, a), 5, b), 6, 0))\n}\npub fn nbj_quiet_blk(", "new": "4, a), 5, b), 6, 6))\n}\npub fn nbj_quiet_blk(",
+     "red": ["value_net_put_full"], "value": "-4", "green": ["value_net_put_off", "value_net_full", "value_net_off"]},
+    # The place of a node taken as the sign of a branch that never runs: the `else` that a pass makes has it too.
+    {"id": "net_place", "file": "nb_value_gap.mind", "family": "lsra",
+     "old": "    ast_is_never(ast_child2(node))\n", "new": "    ast_is_never(ast_child2(node)) | (ast_span_lo(ast_child2(node)) == ast_span_lo(node))\n",
+     "red": ["value_net_made_full"], "value": "-4", "green": ["value_net_made_off", "value_net_put_full", "value_net_put_off"]},
     {"id": "result_note_check", "file": "nb_opt_call_own.mind", "family": "lsra",
      "old": "        if c == 12079 {\n            note = 1;\n        }\n", "new": "",
      "red": ["result_marks_full"], "stderr": "opt.inline.order", "green": ["result_marks_off", "open_ends_full", "cast_call_full"]},

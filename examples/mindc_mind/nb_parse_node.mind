@@ -140,6 +140,16 @@ pub fn ast_new_block(span_lo: i64, span_hi: i64, stmts_addr: i64, stmts_len: i64
     n
 }
 
+// The else block of a `match` that never runs: word 5 of a block, 0 in each other one. Only the parser of a
+// `match` writes it. The place of a node is no sign: a pass gives one place to all nodes that it makes.
+pub fn ast_never(block: i64) -> i64 {
+    __mind_store_i64(block + 40, 1);
+    block
+}
+pub fn ast_is_never(block: i64) -> i64 {
+    __mind_load_i64(block + 40)
+}
+
 pub fn ast_new_program(span_lo: i64, span_hi: i64, items_addr: i64, items_len: i64) -> i64 {
     let n: i64 = ast_alloc();
     __mind_store_i64(n + 0, ast_program());

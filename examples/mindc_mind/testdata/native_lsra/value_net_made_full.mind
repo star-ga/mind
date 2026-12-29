@@ -1,0 +1,21 @@
+// mind: native_opt = full
+// A loop in a loop with a quotient that stays. At level full a pass writes `if many { 1 } else { 0 }` in front
+// of the inner one, and all nodes that it makes have one place. Fewer than eight rounds take that `else`: it
+// is a branch that runs, with a value, and no stop may stand behind it.
+fn spread(n: i64, x: f64) -> i64 {
+    let mut z: f64 = 0.0;
+    for s in 0..3 {
+        for q in 0..n {
+            let i: f64 = x / (x + 1.0);
+            if s != 5 {
+                if q > 1 {
+                    z = z + i;
+                }
+            }
+        }
+    }
+    z as i64
+}
+fn main() -> i64 {
+    spread(4, 1.0) * 10 + spread(20, 1.0)
+}
