@@ -50,6 +50,9 @@ import nb_x86_ymm_bank;
 import nb_exit;
 import nb_opt_level;
 import nb_opt_licm;
+import nb_opt_rows_emit;
+import nb_opt_rows_env;
+import nb_opt_rows_make;
 import nb_loop_fill;
 import nb_loop_test_gate;
 import nb_loop_keep;
@@ -23857,6 +23860,10 @@ pub fn nb_ctx_intrinsic_ok(ctx: i64, kind: i64) -> i64 {
             return 1;
         }
     }
+    // The row kernels: %fit says "no row" in a context image (nbrw_arena).
+    if nbrw_is_kind(kind) == 1 {
+        return 1;
+    }
     if kind == 10 {
         return 1;
     }
@@ -27191,6 +27198,10 @@ pub fn nb_sys_intrinsic_id(buf: i64, lo: i64, n: i64) -> i64 {
 
 pub fn nb_intrinsic_id(buf: i64, lo: i64, hi: i64) -> i64 {
     let n: i64 = hi - lo;
+    // A kernel of the row rule (nb_opt_rows.mind): `%` begins no name of a source.
+    if load_byte(buf, lo) == 37 {
+        return nbrw_kind(buf, lo, hi);
+    }
     // Common prefix "__mind_" guard (7 bytes). If absent, not an intrinsic, but the trap of an `assert`.
     if n < 11 {
         return nbat_kind(buf, lo, hi);
@@ -27587,6 +27598,9 @@ pub fn nb_emit_intrinsic(code: String, kind: i64, ids: i64, dst_id: i64) -> Stri
 pub fn nb_emit_intrinsic_ctx(code: String, kind: i64, ids: i64, dst_id: i64, ctx: i64, am: i64) -> String {
     if nb_ctx_intrinsic_ok(ctx, kind) == 0 {
         return string_new();
+    }
+    if nbrw_is_kind(kind) == 1 {
+        return nbrw_emit(code, kind, ids, dst_id, nb_arena_addr(), nbrw_arena(nb_arena_bytes(), ctx));
     }
     if kind == 54 {
         return nbe_assert_trap(code);
@@ -37582,6 +37596,11 @@ pub fn hm_if(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64, 
     let s_t: NbState = hm_stmts(NbState { code: c_je, next_id: sc.next_id, last_id: sc.last_id, ncalls: sc.ncalls }, buf, then_sa, then_sl, 0, params_addr, n_params, calls, is_entry, jmps, jcell, lets, lcell, srt, hc);
     let then_live: i64 = hm_block_has_tail(then_sa, then_sl);
     __mind_store_i64(lcell, mark);
+    if ast_aux(node) == nbrw_row_if() {
+        // An `if` of the row rule: no value, no else.
+        let _pr: i64 = nbh_pin(hc, s_t.code, r) + hm_set(jmps, je_which, string_len(s_t.code));
+        return NbState { code: s_t.code, next_id: s_t.next_id, last_id: r, ncalls: s_t.ncalls };
+    }
     let c_t: String = hm_copy_tail(hc, s_t.code, then_sa, then_sl, s_t.last_id, r);
     if else_blk == 0 {
         let _pn: i64 = nbh_pin(hc, c_t, r);
@@ -41430,10 +41449,10 @@ pub fn nb_lower_parts_hb_route(tokens: Vec, src_addr: i64, hash_addr: i64, user_
     let ccell: i64 = __mind_alloc(8);
     __mind_store_i64(ccell, 0);
     let n_calls: i64 = nb_count_all_calls(src_addr, ordered, n_fns, 0, ccell);
-    let calls: i64 = __mind_alloc((n_calls + 1) * 3 * 8);
+    let calls: i64 = __mind_alloc((n_calls * 8 + 1) * 3 * 8);
     // per-fn: start offset; call k belongs to fn call_owner[k].
     let starts: i64 = __mind_alloc((n_fns + 1) * 8);
-    let call_owner: i64 = __mind_alloc((n_calls + 1) * 8);
+    let call_owner: i64 = __mind_alloc((n_calls * 8 + 1) * 8);
 
     // Lower each ordered fn; concatenate into `image` (threaded as acc.code; the
     // running call count is threaded as acc.ncalls).

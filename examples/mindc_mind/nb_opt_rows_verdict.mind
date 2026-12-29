@@ -1,0 +1,91 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The row rule, the second reading, part 4: the two bodies side by side, and the verdict.
+// PART RULE: intrinsics and other parts only.
+
+import nb_ast;
+import nb_opt_licm_scan;
+import nb_opt_rows_check;
+import nb_opt_rows_run;
+
+// 1 iff the new tree b is the declared tree a with rows in front of loops. A node that both
+// share is declared text, where no name begins with `%`.
+pub fn nbrz_pair(m: i64, a: i64, b: i64) -> i64 {
+    if a == b {
+        return 1;
+    }
+    if a == 0 {
+        return 0;
+    }
+    if b == 0 {
+        return 0;
+    }
+    let k: i64 = nblc_f(a, 0);
+    if k != nblc_f(b, 0) {
+        return 0;
+    }
+    if k == ast_block() {
+        return nbrz_lists(m, a, b, 0, 0);
+    }
+    if nblc_f(a, 3) != nblc_f(b, 3) {
+        return 0;
+    }
+    if k == ast_while() {
+        if nblc_f(a, 5) != nblc_f(b, 5) {
+            return 0;
+        }
+        return nbrz_pair(m, nblc_f(a, 4), nblc_f(b, 4));
+    }
+    if k == ast_if() {
+        return nbrz_pair(m, nblc_f(a, 4), nblc_f(b, 4)) * nbrz_pair(m, nblc_f(a, 5), nblc_f(b, 5));
+    }
+    0
+}
+
+// The statements i.. of the declared block a against the statements j.. of the new one.
+pub fn nbrz_lists(m: i64, a: i64, b: i64, i: i64, j: i64) -> i64 {
+    if i >= nblc_f(a, 6) {
+        return nbrz_same(j, nblc_f(b, 6));
+    }
+    if j >= nblc_f(b, 6) {
+        return 0;
+    }
+    let s: i64 = nbrz_stmt(a, i);
+    let t: i64 = nbrz_stmt(b, j);
+    if nbrz_has_row(b, j, s, t) == 1 {
+        let prev: i64 = if i > 0 {
+            nbrz_stmt(a, i - 1)
+        } else {
+            0
+        };
+        if nbrz_group(m, prev, t, s) == 0 {
+            return 0;
+        }
+        return nbrz_lists(m, a, b, i + 1, j + 2);
+    }
+    if nbrz_pair(m, s, t) == 0 {
+        return 0;
+    }
+    nbrz_lists(m, a, b, i + 1, j + 1)
+}
+
+// 1 iff the new statement t = b[j] stands in front of the declared loop s, which follows it.
+pub fn nbrz_has_row(b: i64, j: i64, s: i64, t: i64) -> i64 {
+    if nblc_f(s, 0) != ast_while() {
+        return 0;
+    }
+    if s == t {
+        return 0;
+    }
+    if j + 1 >= nblc_f(b, 6) {
+        return 0;
+    }
+    nbrz_same(nbrz_stmt(b, j + 1), s)
+}
+
+// 1 iff the new body of fn f is right, and shown to be so. A rule that says no is silent.
+pub fn nbrz_ok(buf: i64, f: i64, body: i64, fns: i64, n_fns: i64) -> i64 {
+    nbrz_pair(nbrz_new(buf, fns, n_fns), nblc_f(f, 5), body)
+}
