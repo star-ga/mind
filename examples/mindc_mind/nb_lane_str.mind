@@ -257,21 +257,21 @@ pub fn nbls_ident_scalar(w: i64, node: i64, env: i64) -> i64 {
     0
 }
 
-// 1 iff a call has a scalar result: the callee is a kept fn with a scalar
-// result type, or no kept fn (an extern or an intrinsic).
+// 1 iff a call has a scalar result: the callee is a kept fn with a scalar result type, or no kept
+// fn (an extern or an intrinsic). An element with a word at +40 is a record (nb_list_rec.mind).
 pub fn nbls_call_scalar(w: i64, call: i64) -> i64 {
-    let lo: i64 = ast_span_lo(ast_child0(call));
-    let f: i64 = nbls_find(w, 56, lo, ast_span_hi(ast_child0(call)));
+    let f: i64 = nbls_find(w, 56, ast_span_lo(ast_child0(call)), ast_span_hi(ast_child0(call)));
+    if ast_child2(call) != 0 {
+        return 0;
+    }
     if f == 0 {
         return 1;
     }
     nbls_ret_scalar(__mind_load_i64(w), f)
 }
 
-// 1 iff expression e is known to be a scalar value: a number, a cast, an
-// operator result, an if-expression (the lane has no record-valued if), a
-// scalar name, a call with a scalar result. A field, an index or any other
-// expression is not known to be one.
+// 1 iff expression e is known to be a scalar value: a number, a cast, an operator result, an `if`
+// (the lane has no record-valued one), a scalar name, a call with a scalar result. No other one is.
 pub fn nbls_expr_scalar(w: i64, e0: i64, env: i64) -> i64 {
     let e: i64 = paren_inner(e0);
     let k: i64 = ast_kind(e);

@@ -25,6 +25,7 @@
 import std.vec;
 import nb_emit_core;
 import nb_lane_keys;
+import nb_lane_scan;
 import nb_lex_kinds;
 import nb_lex_main;
 import nb_list_text;
@@ -56,11 +57,15 @@ pub fn nbgl_opens(src: i64, ta: i64, i: i64) -> i64 {
     1
 }
 
-// 1 iff token j is a word of a list type that the pass takes: `array` or `i64`.
+// 1 iff token j is a word of a list type that the pass takes: `array`, `i64` or a name. A name is
+// that of a record, or the pass refuses it (nbgr_check_types).
 pub fn nbgl_type_word(src: i64, ta: i64, j: i64) -> i64 {
     let lo: i64 = __mind_load_i64(ta + j * 24 + 8);
     let hi: i64 = __mind_load_i64(ta + j * 24 + 16);
     if is_ident_i64(src, lo, hi) == 1 {
+        return 1;
+    }
+    if nbls_scalar_name(src, lo, hi) == 0 {
         return 1;
     }
     nbgl_opens(src, ta, j)

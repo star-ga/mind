@@ -5,12 +5,18 @@
 //! refused (`lane.type.tensor`, `lane.source.trait`), so a diagnostic says which
 //! construct is outside the profile instead of only "unsupported".
 
+use super::records::Records;
 use super::types::{Check, LaneProfileRejection, Ty, scalar};
 use crate::ast::{Node, TypeAnn};
 use crate::ir::Instr;
 
-/// [`scalar`], with its generic type refusal replaced by the annotation's name.
-pub(super) fn scalar_named(ann: &TypeAnn) -> Check<Ty> {
+/// [`scalar`] or a declared record, with the generic type refusal replaced by the annotation's name.
+pub(super) fn scalar_named(ann: &TypeAnn, records: &Records) -> Check<Ty> {
+    match ann {
+        TypeAnn::Named(name) if records.has(name) => return Ok(Ty::I64),
+        _ if records.is_list(ann) => return Ok(Ty::List),
+        _ => {}
+    }
     scalar(ann).map_err(|r| match r.construct {
         "lane.type.unsupported" => LaneProfileRejection::new(type_ann(ann)),
         _ => r,

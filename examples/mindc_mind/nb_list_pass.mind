@@ -6,12 +6,14 @@
 // item, so the native lowering and the trace twin read one tree. The pass runs only when
 // the list text stands in the source: its nine functions are in the item list, in the order
 // of nb_list_text.mind, and the items of the user region follow.
-// PART RULE: intrinsics and other parts only.
+// PART RULE: std.* and other parts only.
 
+import std.vec;
 import nb_ast;
 import nb_emit_core;
 import nb_lane_scan;
 import nb_lastdef;
+import nb_list_rec;
 import nb_list_type;
 import nb_list_walk;
 
@@ -91,16 +93,16 @@ pub fn nbgl_walk_fn(w: i64, f: i64) -> i64 {
     let mut i: i64 = 0;
     while i < n {
         let p: i64 = __mind_load_i64(params + i * 8);
-        let _b: i64 = nbgl_bind(w, ast_child0(p), nbgl_leaf(src, ast_child1(p)));
+        let _b: i64 = nbgl_bind(w, ast_child0(p), nbgr_leaf(w, ast_child1(p)));
         i = i + 1;
     }
-    let result: i64 = nbgl_result(src, f);
+    let result: i64 = nbgr_result(w, f);
     __mind_store_i64(w + 56, result);
     nbgl_value(w, ast_child2(f), nbgl_tail_want(src, f, result))
 }
 
 // Rewrite the lists of the user region. Returns the reason word of the first refusal, or 0.
-pub fn nbgl_pass(src: i64, items: i64, n: i64) -> i64 {
+pub fn nbgl_pass(toks: Vec, src: i64, items: i64, n: i64) -> i64 {
     let at: i64 = nbgl_text_at(src, items, n);
     if at < 0 {
         return 0;
@@ -110,7 +112,7 @@ pub fn nbgl_pass(src: i64, items: i64, n: i64) -> i64 {
     }
     let tab: i64 = __mind_alloc((n - at + 1) * 8);
     let m: i64 = nbgl_collect(src, items, at, n, tab);
-    let w: i64 = __mind_alloc(64);
+    let w: i64 = __mind_alloc(72);
     __mind_store_i64(w, src);
     __mind_store_i64(w + 8, 0);
     __mind_store_i64(w + 16, 0);
@@ -119,6 +121,8 @@ pub fn nbgl_pass(src: i64, items: i64, n: i64) -> i64 {
     __mind_store_i64(w + 40, items + at * 8);
     __mind_store_i64(w + 48, ast_span_hi(__mind_load_i64(tab + (nbgl_text_fns() - 1) * 8)));
     __mind_store_i64(w + 56, 0);
+    __mind_store_i64(w + 64, nbgr_table(toks, src, __mind_load_i64(w + 48)));
+    let _t: i64 = nbgr_check_types(w, toks, __mind_load_i64(w + 48));
     let mut i: i64 = nbgl_text_fns();
     while i < m {
         let _f: i64 = nbgl_walk_fn(w, __mind_load_i64(tab + i * 8));

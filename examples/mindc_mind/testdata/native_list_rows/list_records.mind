@@ -1,0 +1,86 @@
+// A growing list of records: `v[i]`, `for p in v`, `v.pop()` and `let mut p = v[i]` are the record itself,
+// so a write through one name is seen through each other one.
+struct Spot {
+    x: i64,
+    y: i64,
+}
+struct Dot {
+    y: i64,
+    z: i64,
+    x: i64,
+}
+fn mark(v: array<Spot>, i: i64) {
+    v[i].y = v[i].x * 10;
+}
+fn swap(v: array<Spot>, i: i64, j: i64) {
+    let t = v[i];
+    v[i] = v[j];
+    v[j] = t;
+}
+fn at(v: array<Spot>, i: i64) -> Spot {
+    return v[i];
+}
+fn row(n: i64) -> array<Spot> {
+    let mut v: array<Spot> = [];
+    for i in 0..n {
+        v.push(Spot { x: i, y: 2 * i })
+    }
+    return v;
+}
+fn find(v: array<Spot>, k: i64) -> i64 {
+    let mut n: i64 = 0;
+    for p in v {
+        if p.x == 2 {
+            n = n + 1;
+            continue
+        }
+        if p.x == k {
+            return n * 10 + p.y;
+        }
+        if p.x > 90 {
+            break
+        }
+        n = n + 1;
+    }
+    return 0 - n;
+}
+fn main() -> i64 {
+    let mut v: array<Spot> = row(6);
+    let mut p = v[2];
+    p.x = 70;
+    print(v[2].x);
+    print(v[2].y);
+    mark(v, 3);
+    print(v[3].y);
+    swap(v, 0, 4);
+    print(v[0].x);
+    print(v[4].x);
+    print(at(v, 5).y);
+    let mut q: Spot = at(v, 5);
+    q.y = 55;
+    print(v[5].y);
+    for r in v {
+        r.x = r.x + 1;
+    }
+    print(v[2].x);
+    print(find(v, 6));
+    v[1].x = 95;
+    print(find(v, 6));
+    v[1] = Spot { x: 8, y: 9 };
+    print(v[1].x + v[1].y);
+    print(v.pop().y);
+    let last: Spot = v.pop();
+    print(last.x);
+    print(v.len());
+    // Two records with one name of a field at two places: each list has its own.
+    let mut w: array<Dot> = [Dot { y: 5, z: 6, x: 7 }, Dot { x: 1, y: 2, z: 3 }];
+    let mut s: i64 = 0;
+    for d in w {
+        s = s * 100 + d.x * 10 + d.z;
+    }
+    for d in v {
+        s = s * 2 + d.x;
+    }
+    print(s);
+    return w[1].y;
+}

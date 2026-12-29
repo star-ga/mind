@@ -14,6 +14,7 @@ fn chain<'a>(user: &'a Functions, externs: &'a Functions, seed: &'a Functions) -
         externs,
         seed,
         print: false,
+        records: &NO_RECORDS,
     }
 }
 

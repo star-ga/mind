@@ -147,6 +147,7 @@ import nb_own_names;
 import nb_name_reach;
 import nb_fn_order;
 import nb_list_tok;
+import nb_list_rec;
 
 // ===========================================================================
 // SECTIONS 1 AND 2 — LEXER AND PARSER: the part files nb_lex_*.mind and
@@ -30356,11 +30357,8 @@ pub fn nb_slit_or_zero(init: i64) -> i64 {
 // unchanged scalar-let behavior) whenever this cannot prove a struct return:
 // a null registry, a non-call/non-ident-callee init, an unregistered callee (an
 // intrinsic or a fn outside the scanned buffer), a unit/multi-token return
-// ((0,0) span), or a return type that is not a struct name in srt. main.mind's
-// own struct-typed lets are ALL annotated (`let r: ParseResult = parse_...()`),
-// so this arm never fires during self-compile and the native oracle stays
-// byte-identical (a non-annotated let bound to a NON-struct call resolves to 0
-// here, identical to the prior `ty_node == 0 -> 0`).
+// ((0,0) span), or a return type that is not a struct name in srt. The struct-typed
+// lets of main.mind are ALL annotated, so this arm never fires during self-compile.
 pub fn nb_struct_desc_from_call(init: i64, buf: i64, srt: i64, frt: i64) -> i64 {
     if frt == 0 {
         return 0;
@@ -30371,6 +30369,11 @@ pub fn nb_struct_desc_from_call(init: i64, buf: i64, srt: i64, frt: i64) -> i64 
     let callee: i64 = ast_child0(init);
     if ast_kind(callee) != ast_ident() {
         return 0;
+    }
+    // An element of a list: the list pass wrote its record at the call.
+    let elem: i64 = nbgr_of_call(init);
+    if elem != 0 {
+        return nb_struct_decl_descriptor(srt, buf, srt_find_by_name(srt, buf, ast_span_lo(elem), ast_span_hi(elem), 0));
     }
     let k: i64 = frt_find(frt, buf, ast_span_lo(callee), ast_span_hi(callee), 0);
     if k < 0 {
@@ -30494,16 +30497,13 @@ pub fn nb_field_addr(code: String, next_id: i64, ptr_id: i64, off: i64, ncalls: 
     NbState { code: d3, next_id: add_id + 1, last_id: add_id, ncalls: ncalls }
 }
 
-// Resolve a field access `recv.field`'s byte offset (8 * declared field index),
-// or -1 (FAIL CLOSED) when the shape is unsupported: non-ident receiver, a
-// receiver name with no struct binding/descriptor, or a field name not in the
-// binding. The old behaviour returned 0 for all three — a SILENT read of field
-// 0. The emit caller (nb_expr's ast_field arm) poisons the compile on -1; the
-// count caller treats -1 like the single-load case (its count is discarded once
-// the emit refuses). Uses if-STATEMENTS with early returns (NOT value-if-let
-// phis, which are outside the self-host mic@3 subset) so the pure-MIND compiler
-// lowers this byte-identically to the Rust oracle.
+// The byte offset of the target `recv.field` of a store, or -1 (the caller refuses): a receiver
+// that is no name and no element of a list, a name with no struct, a field that the struct has not.
 pub fn nb_field_offset(recv: i64, field_node: i64, buf: i64, lets: i64, lcell: i64) -> i64 {
+    // An element of a list is the record itself, so `a[i].x = v` has a place (nb_list_rec.mind).
+    if nbgr_of_call(recv) != 0 {
+        return nb_field_offset_r(recv, field_node, buf, lets, lcell);
+    }
     if ast_kind(recv) != ast_ident() {
         return 0 - 1;
     }
