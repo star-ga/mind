@@ -83,7 +83,7 @@ _HERE = pathlib.Path(__file__).parent.resolve()
 _REPO = _HERE.parents[1]
 sys.path.insert(0, str(_HERE))
 from self_host_loop_smoke import build_seed, is_static_elf  # noqa: E402
-from _selfhost_alloc_rows import (BASE_ROWS, CASES, CTX_PROGRAM, LINE_PREFIX, LITERAL_USER_ROWS, MUTANT_ROWS, MUTANTS,  # noqa: E402
+from _selfhost_alloc_rows import (BASE_ROWS, CASES, CTX_PROGRAM, LINE_PREFIX, LITERAL_USER_ROWS, MUTANT_ROWS, MUTANTS, parts_record_fits,  # noqa: E402
                                 OPTIN_ROWS, RET0_LINE, RET0_ROWS, TWIN_STDOUT, generated_row, user_alloc)
 from _selfhost_alloc_rows import _extract_fns as extract_fns  # noqa: E402  (one copy of the extractor, shared with the generated rows)
 from _selfhost_sources import COMPILER_COMPONENTS, capture_bundle, self_mode_image, start_child  # noqa: E402
@@ -247,11 +247,11 @@ def rt_layout() -> dict[int, int]:
     return {1: ARENA_ADDR, 2: ARENA_ADDR + 8, 3: st, 4: ob, 5: ARENA_ADDR + 16, 6: ob + 8}
 
 
-def rt_assemble(td: pathlib.Path, ret0: bool = False) -> bytes | None:
-    """Assemble alloc_rt.s (ret0: the return-0 blob) with the system assembler; None when unavailable."""
-    obj, binf = td / f"alloc_rt{int(ret0)}.o", td / f"alloc_rt{int(ret0)}.bin"
+def rt_assemble(td: pathlib.Path, *defs: str) -> bytes | None:
+    """Assemble alloc_rt.s (RET0: the return-0 blob, STEPS: the copy that counts) with the system assembler; None when unavailable."""
+    obj, binf = td / f"alloc_rt{'_'.join(defs)}.o", td / f"alloc_rt{'_'.join(defs)}.bin"
     try:
-        a = subprocess.run(["as", "--64", *(["--defsym", "RET0=1"] if ret0 else []), "-o", str(obj), str(RT / "alloc_rt.s")],
+        a = subprocess.run(["as", "--64", *(x for d in defs for x in ("--defsym", d + "=1")), "-o", str(obj), str(RT / "alloc_rt.s")],
                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=120)
         if a.returncode != 0:
             report(False, "rt/assemble", a.stderr.decode(errors="replace")[-300:])
@@ -308,14 +308,15 @@ def run_rt_capped(exe: pathlib.Path, binf: pathlib.Path) -> None:
            f"rc={r[0]} stdout={r[1][-60:]!r} stderr={r[2][-80:]!r} (want rc=70 and the exhaustion line)")
 
 
-def run_rt_harness(td: pathlib.Path, raw: bytes | None) -> None:
+def run_rt_harness(td: pathlib.Path, raw: bytes | None, counting: bytes | None) -> None:
     """Compile and run the C stress harness over the assembled blob: random
     alloc/free/realloc traces against a model, with a full heap walk (tiling,
-    boundary tags, bins, bitmap, no free block below the cursor) after every
-    operation, plus the C-runtime edge cases and the grow/free/interleaved loops."""
-    if raw is None:
+    boundary tags, lists, map, no free block below the cursor) after every
+    operation, plus the C-runtime edge cases and the grow/free/interleaved loops.
+    The copy that counts (STEPS=1): a request below 1024 bytes looks at no block."""
+    if raw is None or counting is None:
         return
-    binf, exe = td / "alloc_rt_raw.bin", td / "alloc_rt_harness"
+    binf, exe, cntf = td / "alloc_rt_raw.bin", td / "alloc_rt_harness", td / "alloc_rtSTEPS.bin"  # the last: rt_assemble
     binf.write_bytes(raw)
     cc = os.environ.get("CC", "cc")
     try:
@@ -328,8 +329,10 @@ def run_rt_harness(td: pathlib.Path, raw: bytes | None) -> None:
         report(False, "rt/harness-build", c.stderr.decode(errors="replace")[-300:])
         return
     run_rt_capped(exe, binf)
-    # (arena bytes, steps, size mode, seed): small arenas force the overflow region.
-    for arena, steps, mode, seed in ((0x100_0000, 20000, 0, 1), (0x100_0000, 20000, 0, 2),
+    r = run([str(exe), str(cntf), hex(0x1000_0000), "600", "0", "0", "steps"], b"", cap=False, timeout=600)
+    report(r[0] == 0 and r[1].endswith(b"OK steps\n"), "rt/harness/steps", f"rc={r[0]} {r[1].decode(errors='replace').strip()} {r[2][-200:]!r}")
+    # (arena bytes, steps, size mode, seed): small arenas force the overflow region; mode 2 = the borders of the lists.
+    for arena, steps, mode, seed in ((0x100_0000, 20000, 0, 1), (0x100_0000, 20000, 0, 2), (0x100_0000, 20000, 2, 5),
                                      (0x1000_0000, 20000, 0, 3), (0x400_0000, 3000, 1, 4)):
         r = run([str(exe), str(binf), hex(arena), str(steps), str(mode), str(seed)], b"",
                 cap=False, timeout=600)
@@ -343,11 +346,11 @@ def run_rt_harness(td: pathlib.Path, raw: bytes | None) -> None:
 # The fixture is the REAL main.mind code (extracted by name) plus a driver: it
 # runs natively over the runtime blob and checks the cursor after each reclaim
 # (exactly the mark's position: no stale word between blocks), the heap tiling
-# and that no binned block survives above the checkpoint.
+# and that no listed block survives above the checkpoint.
 RECLAIM_FNS = ("nb_load_addr", "nb_arena_addr", "nb_running_arena_bytes",
-               "nb_running_arena_scan", "nb_arena_reclaim_free_list", "nb_rfl_purge",
-               "nb_rfl_purge_list", "nb_rfl_settle", "nb_rfl_find", "nb_rfl_find_list",
-               "nb_rfl_unlink", "nb_rfl_set_prev", "nb_rfl_bsr")
+               "nb_running_arena_scan", "nb_arena_reclaim_free_list", "nb_rfl_lo",
+               "nb_rfl_end", "nb_rfl_purge", "nb_rfl_purge_list", "nb_rfl_settle",
+               "nb_rfl_find_list", "nb_rfl_unlink", "nb_rfl_set_prev")
 RECLAIM_DRIVER = """
 fn mark() -> i64 {
     nb_arena_addr() + __mind_load_i64(nb_arena_addr()) + 16
@@ -358,8 +361,8 @@ fn cur() -> i64 {
 fn want(m: i64) -> i64 {
     m - nb_arena_addr() - 16
 }
-fn bits() -> i64 {
-    __mind_load_i64(nb_arena_addr() + nb_running_arena_bytes() - 4096 + 520)
+fn bit(list: i64) -> i64 {
+    (__mind_load_i64(nb_arena_addr() + nb_running_arena_bytes() - 4096 + (list / 64) * 8) >> (list & 63)) & 1
 }
 fn walk(h: i64, top: i64, pf: i64) -> i64 {
     if h == top {
@@ -393,6 +396,9 @@ fn main() -> i64 {
     let a: i64 = __mind_alloc(1000);
     let b: i64 = __mind_alloc(64);
     let fa: i64 = __mind_free(a);
+    if bit(320 + 125) != 1 {
+        return 13;
+    }
     let r1: i64 = nb_arena_reclaim_free_list(m1);
     if cur() != want(m1) {
         return 1;
@@ -400,7 +406,7 @@ fn main() -> i64 {
     if heap_ok() != 1 {
         return 2;
     }
-    if ((bits() / 512) & 1) != 0 {
+    if bit(320 + 125) != 0 {
         return 3;
     }
     let c: i64 = __mind_alloc(5000);
@@ -446,8 +452,11 @@ fn main() -> i64 {
     let e4: i64 = __mind_alloc(64);
     let f1: i64 = __mind_free(e1);
     let f3: i64 = __mind_free(e3);
+    if bit(438 + 10) + bit(438 + 11) != 2 {
+        return 14;
+    }
     let r5: i64 = nb_arena_reclaim_free_list(m5);
-    if ((bits() / 1024) & 3) != 0 {
+    if bit(438 + 10) + bit(438 + 11) != 0 {
         return 10;
     }
     if cur() != want(m5) {
@@ -635,9 +644,26 @@ def mint_planted(name: str, td: pathlib.Path) -> tuple[pathlib.Path, pathlib.Pat
     return td / f"{name}.elf", scratch
 
 
+def rt_mutant_run(name: str, path: str, old: str, new: str) -> int:
+    """A planted fault of the runtime's assembly: the harness runs the changed blob, no mint. 0 = killed."""
+    global RT
+    text, harness = (_HERE / path).read_text(), (RT / "alloc_rt_harness.c").read_bytes()
+    assert text.count(old) == 1, f"mutant {name}: the planted text matches {text.count(old)} times in {path}"
+    with tempfile.TemporaryDirectory() as tdn:
+        td = RT = pathlib.Path(tdn)  # rt_assemble and the harness read their sources here
+        (td / "alloc_rt_harness.c").write_bytes(harness)
+        (td / "alloc_rt.s").write_text(text.replace(old, new))
+        run_rt_harness(td, rt_assemble(td), rt_assemble(td, "STEPS"))
+    hit = any(f.startswith(tuple(MUTANT_ROWS[name])) for f in FAILS)
+    print(f"MUTANT {name}: {'KILLED' if hit else 'SURVIVED'} (red: {', '.join(FAILS)})")
+    return 1 - hit
+
+
 def mutant_run(name: str) -> int:
     """Mint a compiler from a scratch copy of the tree with the planted change, run the default-profile rows
     (and the self-compile class check) with it. 0 = a row went red (killed), 1 = every row passed (survived)."""
+    if MUTANTS[name][0].endswith(".s"):
+        return rt_mutant_run(name, *MUTANTS[name])
     with tempfile.TemporaryDirectory() as tdn:
         td = pathlib.Path(tdn)
         comp, scratch = mint_planted(name, td)
@@ -671,17 +697,6 @@ def mlir_oracle(src: pathlib.Path, td: pathlib.Path):
     return run([str(art)], b"")
 
 
-_PARTS_SITES = ("main.mind", "native_emission_context.mind", "native_scoped_source_image.mind")
-
-
-def parts_record_fits() -> bool:
-    """The route and both development drivers allocate 8 bytes past the largest offset that any
-    compiler module reads or writes through `parts + K` / `finished + K` (comments do not count)."""
-    code = {p.name: re.sub(r"//[^\n]*", "", p.read_text()) for p in _HERE.glob("*.mind")}
-    need = 8 + max(int(k) for t in code.values() for k in re.findall(r"\b(?:parts|finished) \+ (\d+)\b", t))
-    return all(re.findall(r"\blet parts: i64 = __mind_alloc\((\d+)\);", code[n]) == [str(need)] for n in _PARTS_SITES)
-
-
 def doc_bump_ends() -> bool:
     """The BUMP bullet of docs/native-closure-lane.md names the signal that each bump end row wants."""
     text = " ".join((_REPO / "docs" / "native-closure-lane.md").read_text().split())
@@ -712,8 +727,8 @@ def main(argv: list[str]) -> int:
     with tempfile.TemporaryDirectory() as tdn:
         td = pathlib.Path(tdn)
         raw = rt_assemble(td)
-        raw1 = rt_assemble(td, True)
-        run_rt_harness(td, raw)
+        raw1 = rt_assemble(td, "RET0")
+        run_rt_harness(td, raw, rt_assemble(td, "STEPS"))
         base = argv[argv.index("--base-compiler") + 1] if "--base-compiler" in argv else None
         base = mint_planted(base, td)[0] if base in MUTANTS else base and pathlib.Path(base).resolve()
         if "--compiler" in argv:
@@ -770,7 +785,7 @@ def main(argv: list[str]) -> int:
         else:
             r = run([str(write_exec(td, "reclaim.elf", c[1]))], b"")
             report((r[0], r[1], r[2]) == (42, b"", b""), "reclaim",
-                   describe("run", r) + " (want rc=42; 1..12 name the failed check)")
+                   describe("run", r) + " (want rc=42; 1..14 name the failed check)")
         default_rows(comp, base, td, (raw, raw1))
         selfcompile_default(comp)
         ctx_rows(comp, td)
