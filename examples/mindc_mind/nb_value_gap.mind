@@ -1,0 +1,153 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The value of an `if` that something reads:
+//   let y = if c { 5 }
+// With c false nothing writes y, and a read gives what was in its slot before. The type check
+// refuses such a program (E2001). The native back end asks here too, for a source that no
+// check saw (nb_if_read in main.mind).
+//
+// An `if` gives its value when it has an `else` and each branch ends in a value or leaves (a
+// `return`, `break` or `continue`, a `loop` with no `break`, or an `if` whose two branches leave).
+// A `match` is a chain of `if`, and its body alone when one arm takes all values.
+// PART RULE: intrinsics and other parts only.
+
+import nb_ast;
+import nb_paren;
+import nb_parse_arm;
+
+// What the `if` at `node` gives: 0 a value, 1 nothing because each way leaves, else the node
+// that should have given the value. Each statement is visited once.
+pub fn nbvg_if(node: i64) -> i64 {
+    if ast_child2(node) == 0 {
+        return node;
+    }
+    let t: i64 = nbvg_block(ast_child1(node), node);
+    if t > 1 {
+        return t;
+    }
+    if nbvg_one_way(node) == 1 {
+        return t;
+    }
+    let e: i64 = nbvg_block(ast_child2(node), node);
+    if e > 1 {
+        return e;
+    }
+    t & e
+}
+
+// 1 for an `if` of a `match` whose `else` never runs. The last arm of a `match` that names each variant
+// of its enum has an empty one that ends with the pattern (mt_payload_arm). The `match` that runs its
+// scrutinee one time has the number 0 there, at the place of the form (mt_once).
+pub fn nbvg_one_way(node: i64) -> i64 {
+    let e: i64 = ast_child2(node);
+    if ast_aux(e) == 0 {
+        if ast_span_hi(e) == ast_span_hi(ast_child0(node)) {
+            return 1;
+        }
+        return 0;
+    }
+    let s: i64 = __mind_load_i64(ast_child0(e));
+    if ast_kind(s) != ast_int_lit() {
+        return 0;
+    }
+    if ast_span_lo(s) == ast_span_lo(node) {
+        return 1;
+    }
+    0
+}
+
+// The same for the branch `block` of the `if` at `node`.
+pub fn nbvg_block(block: i64, node: i64) -> i64 {
+    let sa: i64 = ast_child0(block);
+    let last: i64 = ast_aux(block) - 1;
+    if last < 0 {
+        return node;
+    }
+    if nbvg_leaves_list(sa, last) == 1 {
+        return 1;
+    }
+    let s: i64 = paren_inner(__mind_load_i64(sa + last * 8));
+    if ast_kind(s) == ast_if() {
+        return nbvg_if(s);
+    }
+    if ast_kind(s) == ast_block() {
+        return nbvg_block(s, node);
+    }
+    if nbvg_leaves(s) == 1 {
+        return 1;
+    }
+    nbvg_no_value(ast_kind(s)) * s
+}
+
+pub fn nbvg_exit(k: i64) -> i64 {
+    if k == ast_return() {
+        return 1;
+    }
+    if k == ast_break() {
+        return 1;
+    }
+    if k == ast_continue() {
+        return 1;
+    }
+    0
+}
+
+// 1 for a statement that never has a value.
+pub fn nbvg_no_value(k: i64) -> i64 {
+    if k == ast_let() {
+        return 1;
+    }
+    if k == ast_assign() {
+        return 1;
+    }
+    if k == ast_while() {
+        return 1;
+    }
+    if k == ast_index_assign() {
+        return 1;
+    }
+    if k == ast_deref_assign() {
+        return 1;
+    }
+    if k == ast_field_assign() {
+        return 1;
+    }
+    0
+}
+
+// 1 when control never goes past the first n statements at sa.
+pub fn nbvg_leaves_list(sa: i64, n: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < n {
+        if nbvg_leaves(__mind_load_i64(sa + i * 8)) == 1 {
+            return 1;
+        }
+        i = i + 1;
+    }
+    0
+}
+
+pub fn nbvg_leaves(node: i64) -> i64 {
+    let k: i64 = ast_kind(node);
+    if k == ast_while() {
+        return form_diverges(node);
+    }
+    if k == ast_block() {
+        return nbvg_leaves_list(ast_child0(node), ast_aux(node));
+    }
+    if k != ast_if() {
+        return nbvg_exit(k);
+    }
+    if ast_child2(node) == 0 {
+        return 0;
+    }
+    if nbvg_leaves_list(ast_child0(ast_child1(node)), ast_aux(ast_child1(node))) == 0 {
+        return 0;
+    }
+    if nbvg_one_way(node) == 1 {
+        return 1;
+    }
+    nbvg_leaves_list(ast_child0(ast_child2(node)), ast_aux(ast_child2(node)))
+}

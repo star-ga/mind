@@ -109,8 +109,46 @@ NERVE_POLICY_SUPPORTED = [
 NST = "struct I { v: i64 }\nstruct O { i: I, n: i64 }\n"
 
 
+# An `if` whose value is read gives one on each way that does not leave (nb_value_gap.mind); the type check says E2001.
+VALUE_GAPS = [(f"value if, {lbl}", "fn t(n: i64)->i64{ let mut s: i64 = 1; %s }\nfn main()->i64{ return t(3); }" % body, want) for lbl, body, want in (
+    ("no else", "let y: i64 = if n > 9 { 5 }; return y;", "0B"),
+    ("no else on an else-if", "let y: i64 = if n > 9 { 5 } else if n > 8 { 6 }; return y;", "0B"),
+    ("no else, the branch leaves", "let y: i64 = if n > 9 { return 1; }; return y;", "0B"),
+    ("no else in a tail", "let y: i64 = if n > 1 { if n > 9 { 5 } } else { 7 }; return y;", "0B"),
+    ("no else in parentheses", "return 1 + (if n > 9 { 5 });", "0B"),
+    ("no else, returned", "return if n > 9 { 5 };", "0B"),
+    ("no else, assigned", "s = if n > 9 { 5 }; return s;", "0B"),
+    ("a branch ends in a let", "let y: i64 = if n > 9 { 5 } else { let z: i64 = 4; }; return y;", "0B"),
+    ("a branch ends in an assignment", "let y: i64 = if n > 9 { 5 } else { s = 2; }; return y;", "0B"),
+    ("an empty branch", "let y: i64 = if n > 1 { } else { 5 }; return y;", "0B"),
+    ("a match arm with no value", "let y: i64 = match n { 1 => 4, _ => { s = 2; } }; return y;", "0B"),
+    ("both branches", "let y: i64 = if n > 9 { 5 } else { s = 2; s + 4 }; return y;", 6),
+    ("one branch leaves", "let y: i64 = if n > 9 { return 1; } else { 6 }; return y;", 6),
+    ("an inner if leaves on both ways", "let y: i64 = if n > 9 { if n > 10 { return 1; } else { return 2; } } else { 6 }; return y;", 6),
+    ("a let behind a return", "let y: i64 = if n > 9 { return 1; let z: i64 = 4; } else { 6 }; return y;", 6),
+    ("a branch leaves its loop", "for i in 0..5 { let y: i64 = if i > 3 { break; } else if i == 2 { continue; } else { i }; s = s + y; } return s;", 5),
+    ("a branch ends in a loop with a break", "let y: i64 = if n > 9 { 5 } else { loop { break; } }; return y;", "0B"),
+    ("a branch ends in a loop that returns", "let y: i64 = if n > 9 { loop { return 3; } } else { 6 }; return y;", 6),
+    ("a let behind such a loop", "let y: i64 = if n > 9 { loop { s = s + 1; if s > 5 { return 3; } } let z: i64 = 4; } else { 6 }; return y;", 6),
+    ("a wildcard arm alone with no value", "let y: i64 = if n > 1 { match n { _ => { s = 2; } } } else { 5 }; return y;", "0B"),
+    ("a wildcard arm alone that is empty", "let y: i64 = if n > 1 { match n + 1 { _ => { } } } else { 5 }; return y;", "0B"),
+    ("a wildcard arm alone with a value", "let y: i64 = if n > 1 { match n { _ => 7 } } else { 5 }; return y;", 7),
+    ("a wildcard arm alone that leaves", "let y: i64 = if n > 9 { match n { _ => { return 1; } } let z: i64 = 4; } else { 6 }; return y;", 6),
+    ("the same, the scrutinee is computed", "let y: i64 = if n > 9 { match n + 1 { _ => { return 1; } } let z: i64 = 4; } else { 6 }; return y;", 6),
+    ("not read", "if n > 1 { s = 4; } (if n > 2 { s = s + 1; }); return s;", 5),
+)] + [(f"value match, {lbl}", "enum C { A, B(i64) }\nfn t(c: C)->i64{ let mut s: i64 = 1; let y: i64 = match c { %s }; return y; }\n"
+       "fn main()->i64{ return t(C::B(6)) + t(C::A); }" % arms, want) for lbl, arms, want in (
+    ("each variant named", "C::A => 1, C::B(v) => v", 7),
+    ("each variant named, one leaves", "C::A => { return 2; } C::B(v) => v", 8),
+    ("each variant named, the last arm without a value", "C::A => 1, C::B(v) => { s = v; }", "0B"),
+    ("each variant named, the last arm is empty", "C::A => 1, C::B(v) => { }", "0B"),
+    ("a wildcard arm that is empty", "C::B(v) => v, _ => { }", "0B"),
+)]
+
+
 # (label, source, expected)  — expected "0B" means MUST refuse.
 REFUSED = [
+    *(row for row in VALUE_GAPS if row[2] == "0B"),
     # Policy violations must still refuse; the supported counterparts below
     # execute and assert their result, so rejecting every annotation cannot pass.
     *NERVE_POLICY_REFUSALS,
@@ -325,6 +363,7 @@ REFUSED = [
 
 # (label, source, expected exit value) — the supported subset MUST run correct.
 SUPPORTED = [
+    *(row for row in VALUE_GAPS if row[2] != "0B"),
     ("array descriptor survives let alias", M("let a=[4,5]; let b=a; return b[1];"), 5),
     *NERVE_POLICY_SUPPORTED,
     ("item attr determinism", "#[determinism(BitIdentical)]\nfn main()->i64{7}", 7),

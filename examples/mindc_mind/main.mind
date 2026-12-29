@@ -37,6 +37,7 @@ import nb_emit_core;
 import nb_imm;
 import nb_imm_div;
 import nb_name_read;
+import nb_value_gap;
 import nb_cond_jump;
 import nb_opt_cond;
 import nb_opt_turn;
@@ -29878,6 +29879,7 @@ pub fn nb_expr(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
         // during self-compile and the integer native-ELF oracle stays byte-identical.
         // HOME lowering: a value-if anywhere in an expression (including the `&&` /
         // `||` desugar) takes the general jump-chain path.
+        let _mo: i64 = nb_if_read(lcell, node);
         let hcx: i64 = hm_ctx(lcell);
         if hcx != 0 {
             return hm_if(st, buf, node, params_addr, n_params, calls, __mind_load_i64(lcell + 32), __mind_load_i64(lcell + 40), __mind_load_i64(lcell + 48), lets, lcell, __mind_load_i64(lcell + 24), hcx);
@@ -29897,7 +29899,6 @@ pub fn nb_expr(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
         // escapes, via last_id), exactly as nb_stmt's let-init arm restores lcell. The
         // simple (no-merge) path binds nothing, so the restore is a no-op there.
         let pre_if_n: i64 = __mind_load_i64(lcell);
-        let _mo: i64 = nb_if_mark_obs(node);
         let sv: NbState = nb_if_value(st, buf, node, params_addr, n_params, calls, is_entry, jmps, jcell, lets, lcell, srt, loops, lpcell);
         __mind_store_i64(lcell, pre_if_n);
         return sv;
@@ -32994,7 +32995,7 @@ pub fn nb_lower_let_init(st: NbState, buf: i64, init: i64, params_addr: i64, n_p
     // matches the count side's generic ast_if id progression) instead of nb_expr's
     // fail-closed const-0 (which desyncs next_id — the diverging-branch mis-lower).
     if is_native_if_value(init) == 1 {
-        let _mo: i64 = nb_if_mark_obs(init);
+        let _mo: i64 = nb_if_read(lcell, init);
         return nb_if_value(st, buf, init, params_addr, n_params, calls, is_entry, jmps, jcell, lets, lcell, srt, loops, lpcell);
     }
     nb_expr(st, buf, init, params_addr, n_params, calls, lets, lcell)
@@ -33388,6 +33389,16 @@ pub fn nb_if_mark_obs(node: i64) -> i64 {
     0
 }
 
+// Something reads the value of the `if` at node. One that has no value on some way is refused:
+// lane.type.mismatch at the place without a value (nb_value_gap.mind).
+pub fn nb_if_read(lcell: i64, node: i64) -> i64 {
+    let gap: i64 = nbvg_if(node);
+    if gap > 1 {
+        let _g: i64 = nb_mismatch(lcell, gap, 1);
+    }
+    nb_if_mark_obs(node)
+}
+
 pub fn nb_if_is_obs(node: i64) -> i64 {
     if __mind_load_i64(node + 56) == 1 {
         return 1;
@@ -33626,7 +33637,7 @@ pub fn nb_stmt(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
             __mind_store_i64(lcell + 80, 1)
         }
         if is_any_value_if_expr(ret_operand) == 1 {
-            let _mo: i64 = nb_if_mark_obs(ret_operand);
+            let _mo: i64 = nb_if_read(lcell, ret_operand);
             let sv: NbState = nb_if_value(st, buf, ret_operand, params_addr, n_params, calls, is_entry, jmps, jcell, lets, lcell, srt, loops, lpcell);
             let _or: i64 = nb_origin_require_scalar(lcell, sv.last_id);
             let _tr: i64 = nb_result_check(lcell, buf, ret_operand, sv.last_id);
@@ -33767,7 +33778,7 @@ pub fn nb_stmt(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
         let rhs_node: i64 = ast_child2(node);
         let origin_old: i64 = nb_name_slot(buf, name_leaf, params_addr, n_params, lets, lcell);
         if is_any_value_if_expr(rhs_node) == 1 {
-            let _mo: i64 = nb_if_mark_obs(rhs_node);
+            let _mo: i64 = nb_if_read(lcell, rhs_node);
             let sv: NbState = nb_if_value(st, buf, rhs_node, params_addr, n_params, calls, is_entry, jmps, jcell, lets, lcell, srt, loops, lpcell);
             let _oa: i64 = nb_origin_assignment(lcell, origin_old, sv.last_id);
             let dtblv: i64 = __mind_load_i64(lcell + 8);
@@ -37537,6 +37548,9 @@ pub fn hm_stmt(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
     }
     if k == ast_if() {
         return hm_if(st, buf, node, params_addr, n_params, calls, is_entry, jmps, jcell, lets, lcell, srt, hc);
+    }
+    if ast_kind(paren_inner(node)) == ast_if() {
+        return hm_stmt(st, buf, paren_inner(node), params_addr, n_params, calls, is_entry, jmps, jcell, lets, lcell, srt, hc);
     }
     if k == ast_while() {
         let sw: NbState = hm_while(st, buf, node, params_addr, n_params, calls, is_entry, jmps, jcell, lets, lcell, srt, hc);
