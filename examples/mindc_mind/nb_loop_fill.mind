@@ -35,7 +35,9 @@
 // literal |c| of 64 bytes or more. Each key touches its own cache line there. A value that
 // is only calculated from the key, and a table with a smaller step, stay as written, so code
 // that hides a key by its form keeps that. It never fires in a function of the standard
-// library (by position: such text stands in front of user_lo) or with an attribute.
+// library (by position: such text stands in front of user_lo) or with an attribute, and not
+// in a loop of the program that holds a node with such a position: a step in front of this
+// one writes the bodies of small functions in place, those of the library too.
 //
 // FRAME. The table stands in the frame of the function. A function that can reach itself keeps
 // its loops as written, because each open call of it would hold a table.
@@ -59,9 +61,9 @@ import nb_opt_licm_facts;
 
 // The function record fx: 0 text block, 1 buffer, 2 fn node, 3 fn facts, 4 the literal node
 // with the bytes of the table, 5 loops that fired, 6 a list of pairs (loop, reason) that a
-// check driver reads, or 0.
-pub fn nbfl_new(buf: i64, fnn: i64, body: i64, say: i64) -> i64 {
-    let fx: i64 = __mind_alloc(56);
+// check driver reads, or 0, 7 the first byte of the program behind the library.
+pub fn nbfl_new(buf: i64, fnn: i64, body: i64, user_lo: i64, say: i64) -> i64 {
+    let fx: i64 = __mind_alloc(64);
     __mind_store_i64(fx, nbfn_text());
     __mind_store_i64(fx + 8, buf);
     __mind_store_i64(fx + 16, fnn);
@@ -69,6 +71,7 @@ pub fn nbfl_new(buf: i64, fnn: i64, body: i64, say: i64) -> i64 {
     __mind_store_i64(fx + 32, nbfn_int(0));
     __mind_store_i64(fx + 40, 0);
     __mind_store_i64(fx + 48, say);
+    __mind_store_i64(fx + 56, user_lo);
     fx
 }
 
@@ -87,6 +90,10 @@ pub fn nbfl_note(fx: i64, w: i64, why: i64) -> i64 {
 // What stands in front of the innermost loop w in the new body, or 0 when the rule does not
 // fire there.
 pub fn nbfl_try(fx: i64, w: i64) -> i64 {
+    if nbfn_in_front(w, __mind_load_i64(fx + 56)) == 1 {
+        let _s: i64 = nbfl_note(fx, w, 12);
+        return 0;
+    }
     let r: i64 = __mind_alloc(96);
     let why: i64 = nbff_find(r, __mind_load_i64(fx + 8), __mind_load_i64(fx + 16), __mind_load_i64(fx + 24), w);
     if why != 0 {
@@ -264,7 +271,7 @@ pub fn nbfl_body_say(buf: i64, fnn: i64, body: i64, user_lo: i64, say: i64) -> i
     if nbfl_marked(buf, user_lo, ast_span_lo(fnn)) == 1 {
         return body;
     }
-    let fx: i64 = nbfl_new(buf, fnn, body, say);
+    let fx: i64 = nbfl_new(buf, fnn, body, user_lo, say);
     // A name whose address is taken can change through memory.
     if nbfl_any_fact(__mind_load_i64(fx + 24), 8) == 1 {
         return body;

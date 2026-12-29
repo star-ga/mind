@@ -49,6 +49,10 @@ each round, with no condition around it, at `c0 + c * index` with the same index
 bytes or more: each index has a cache line of its own there, and the loop as written shows it. A value that
 is only calculated from the index stays as it is.
 
+Rule C stays out of a function that can reach itself, because each open call would hold a table. It also
+stays out of a loop of the program that holds a node from the standard library: small functions are written
+in place first, and the place of a node in the source says where it comes from.
+
 ## Reasons
 
 The words of `tests/loop_rules/decisions.tsv`: `marked_function`, `early_exit`, `start_moves`,
