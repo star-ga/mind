@@ -228,7 +228,10 @@ pub fn nbhx_one_wide(m: i64, x: i64, code: i64, op: i64, reg: i64) -> i64 {
     }
     let sel: i64 = reg & 7;
     if op == 193 {
-        let k: i64 = nbhr_byte(code, at) & 63;
+        let k: i64 = nbhr_byte(code, at);
+        if k > 63 {
+            return 0;
+        }
         let _f: i64 = nbhx_no_flags(m);
         if sel == 4 {
             return nbhx_put(m, x, 64, nbhq_scale(t, v, 1 << k, 0));
@@ -244,6 +247,8 @@ pub fn nbhx_one_wide(m: i64, x: i64, code: i64, op: i64, reg: i64) -> i64 {
     if op == 211 {
         let c: i64 = nbhx_reg(m, 1);
         let _f: i64 = nbhx_no_flags(m);
+        // The count is a name: the operation has to stand, also when nobody reads its value.
+        let _n: i64 = nbhx_note(m, nbhq_pair(t, 36 + sel, 0, v, c));
         return nbhx_put(m, x, 64, nbhq_pair(t, 36 + sel, 0, v, c)) * (sel >= 4) as i64;
     }
     if op == 255 {
@@ -273,7 +278,11 @@ pub fn nbhx_group(m: i64, x: i64, sel: i64, v: i64) -> i64 {
         return 0;
     }
     let q: i64 = nbhq_pair(t, 35, 0, a, v);
-    let _n: i64 = nbhx_note(m, q);
+    // By a number that is not 0 and not -1 it can not stop: when nobody reads it, nobody misses it.
+    let safe: i64 = nbhq_is_num(t, v) * ((nbhq_val(t, v) + 1) * nbhq_val(t, v) != 0) as i64;
+    if safe == 0 {
+        let _n: i64 = nbhx_note(m, q);
+    }
     let _q: i64 = nbhx_to_reg(m, 0, q) + nbhx_to_reg(m, 2, nbhq_pair(t, 36, 0, a, v)) + nbhx_no_flags(m);
     1
 }
