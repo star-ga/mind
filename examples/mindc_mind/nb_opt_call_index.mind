@@ -11,7 +11,8 @@
 //   word 4  the body with its calls put in place (nbi_inlined), and word 6 the same
 //           body behind the hoist (nbi_fn_body); only the function that is lowered
 //           now reads them, and nbi_opens writes them anew
-//   word 5  of the FIRST function of the module: the index, 0 when there is none
+//   word 5  of the FIRST function of the module: the index, 0 when there is none. The mark of a
+//           twin that refuses (nrb_refuse_tag, a small number) has this word first: then no index
 // The index is built before the first function is lowered, so the arena keeps it.
 // Each answer is the one of the plain search in the order of the module: the table
 // is a way to find it, never an order. PART RULE: intrinsics and parts only.
@@ -40,6 +41,9 @@ pub fn nbix_slots(n: i64, k: i64) -> i64 {
 }
 pub fn nbix_build(buf: i64, ordered: i64, n_fns: i64) -> i64 {
     if n_fns < 1 {
+        return 0;
+    }
+    if nbl_f(nbl_f(__mind_load_i64(ordered), 3), 5) != 0 {
         return 0;
     }
     let k: i64 = nbix_slots(n_fns, 16);
@@ -86,7 +90,7 @@ pub fn nbix_find(buf: i64, ordered: i64, n_fns: i64, leaf: i64) -> i64 {
         return 0;
     }
     let t: i64 = nbl_f(nbl_f(__mind_load_i64(ordered), 3), 5);
-    if t == 0 {
+    if t < 65536 {
         return nbix_search(buf, ordered, n_fns, leaf, 0);
     }
     __mind_load_i64(nbix_slot(buf, t, leaf, nbix_hash(buf, nbl_f(leaf, 1), nbl_f(leaf, 2))))

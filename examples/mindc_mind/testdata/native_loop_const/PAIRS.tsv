@@ -69,7 +69,7 @@ g.H7m.match.last.arm	7	const K: i64 = 7;\nfn f(c: i64) -> i64 { match c { 1 => {
 g.H7n.lower.case	7	const k: i64 = 7;\nfn main() -> i64 { for k in 0..3 { } return k; }
 g.H7m.match.payload.arm	7	const K: i64 = 7;\nenum E { A(i64), B }\nfn f(c: i64) -> i64 { let e: E = E::A(4); match e { E::A(x) => { for K in 0..x { } }, E::B => { }, } return K; }\nfn main() -> i64 { return f(1); }
 g.H7n.const.expression	7	const K: i64 = 3 + 4;\nfn main() -> i64 { for K in 0..3 { } return K; }
-g.H7n.float.const	REFUSED	const K: f64 = 2.5;\nfn main() -> i64 { for K in 0..3 { } return K as i64; }
+g.H7n.float.const	2	const K: f64 = 2.5;\nfn main() -> i64 { for K in 0..3 { } return K as i64; }
 g.H7m.value.if.inner	7	const K: i64 = 7;\nfn f(c: i64) -> i64 { let v: i64 = if c > 0 { for K in 0..3 { } K } else { 0 }; return v; }\nfn main() -> i64 { return f(1); }
 g.H7m.value.if.after	8	const K: i64 = 7;\nfn f(c: i64) -> i64 { let v: i64 = if c > 0 { for K in 0..3 { } 1 } else { 2 }; return v + K; }\nfn main() -> i64 { return f(1); }
 g.H7m.tail.if	7	const K: i64 = 7;\nfn f(c: i64) -> i64 { if c > 0 { for K in 0..3 { } K } else { 0 } }\nfn main() -> i64 { return f(1); }

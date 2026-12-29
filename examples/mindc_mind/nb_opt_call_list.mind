@@ -7,6 +7,7 @@
 // PART RULE: intrinsics and other parts only.
 
 import nb_opt_licm_facts;
+import nb_opt_call_kids;
 
 // ---- the run cell: +0 buf, +8 functions, +16 their count, +24 names (rows of lo, hi,
 // word), +32 count of names, +40 first name of the open function, +48 events (kind,
@@ -150,18 +151,36 @@ pub fn nbiv_met(at: i64, a: i64, b: i64) -> i64 {
     }
     nbiv_mix(nbiv_mix(at, a), b)
 }
-// Each name that the loop with the facts `facts` assigns gets a word of the loop.
-pub fn nbiv_loop_names(ck: i64, facts: i64, at: i64, i: i64) -> i64 {
+// Each name that the loop s, or a node below it, assigns gets a word of the loop.
+pub fn nbiv_loop_names(ck: i64, s: i64, at: i64) -> i64 {
+    if s == 0 {
+        return 0;
+    }
+    if nbl_f(s, 0) == 21 {
+        let _w: i64 = nbiv_loop_word(ck, nbl_f(s, 3), at, nbiv_g(ck, 5));
+    }
+    let n: i64 = nbik_count(s);
+    if n < 0 {
+        return nbiv_bad(ck);
+    }
+    let mut i: i64 = 0;
+    while i < n {
+        let _k: i64 = nbiv_loop_names(ck, nbik_kid(s, i), at);
+        i = i + 1;
+    }
+    0
+}
+pub fn nbiv_loop_word(ck: i64, leaf: i64, at: i64, i: i64) -> i64 {
     if i >= nbiv_g(ck, 4) {
         return 0;
     }
     let r: i64 = nbiv_row(ck, i);
     let lo: i64 = __mind_load_i64(r);
     let hi: i64 = __mind_load_i64(r + 8);
-    if nbl_acc_has(nbiv_g(ck, 0), facts, 1, lo, hi) == 1 {
+    if nbl_named(nbiv_g(ck, 0), leaf, lo, hi) == 1 {
         __mind_store_i64(r + 16, nbiv_mix(nbiv_mix(at, lo), hi))
     }
-    nbiv_loop_names(ck, facts, at, i + 1)
+    nbiv_loop_word(ck, leaf, at, i + 1)
 }
 
 // ---- one name ----

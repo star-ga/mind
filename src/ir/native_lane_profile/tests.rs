@@ -511,7 +511,8 @@ fn u32_casts_are_typed_in_both_legs() {
     assert_eq!(profile_lane_admits(&ast, &ir, true), Ok(()));
     assert_eq!(intrinsic_arity("__mind_conv_u32"), Some(1));
     assert_eq!(intrinsic_arity("__mind_conv_u16"), Some(1));
-    assert_eq!(intrinsic_arity("__mind_conv_u64"), None);
+    assert_eq!(intrinsic_arity("__mind_conv_u64"), Some(1));
+    assert_eq!(intrinsic_arity("__mind_conv_f32"), None);
 }
 
 /// A narrow number of an f64 has a type of its own: a binding of that type or of none and a cast

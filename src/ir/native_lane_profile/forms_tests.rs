@@ -42,7 +42,10 @@ fn a_u64_is_compared_with_a_u64_and_cast_back() {
         ("let c: bool = (n as u64) != (7 as u64);", Ok(())),
         ("if (n as u64) <= 36861 { return 1; }", Ok(())),
         ("assert(7 < (n as u64));", Ok(())),
-        ("if (n as u64) < -1 { return 1; }", Err("lane.type.mismatch")),
+        (
+            "if (n as u64) < -1 { return 1; }",
+            Err("lane.type.mismatch"),
+        ),
         ("return (n as u64) as i64;", Ok(())),
         (
             "if (n as u64) <= n { return 1; }",
@@ -93,4 +96,31 @@ fn a_truth_value_is_negated_and_compared() {
         ("if b < b { return 1; }", Err("lane.bool.width")),
         ("return ~b;", Err("lane.bool.width")),
     ]);
+}
+
+#[test]
+fn an_i32_parameter_is_bound_cast_and_handed_on() {
+    let of = |body: &str| {
+        verdict(&format!(
+            "fn g(j: i32) -> i64 {{ return j as i64; }}\nfn f(k: i32, n: i64) -> i64 {{ {body} }}\n\
+             fn main() -> i64 {{ return f(5, 6) + f(6 as i32, 7) + f(7.5 as i32, 8); }}"
+        ))
+    };
+    for body in [
+        "return k as i64 + n;",
+        "let m = k; let o: i32 = k; return g(m) + g(o) + g(k) + g(n);",
+        "let k = k as i64; return k * n;",
+    ] {
+        assert_eq!(of(body), Ok(()), "{body}");
+    }
+    for (body, key) in [
+        ("return k;", "lane.type.mismatch"),
+        ("return k + n;", "lane.type.mismatch"),
+        ("return (k * k) as i64;", "lane.binop.non_scalar"),
+        ("if k < 0 { return 1; } return 0;", "lane.type.mismatch"),
+        ("return g(1.5);", "lane.type.mismatch"),
+        ("return g(5 as u32);", "lane.type.mismatch"),
+    ] {
+        assert_eq!(of(body), Err(key), "{body}");
+    }
 }

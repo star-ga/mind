@@ -27,7 +27,7 @@ self_name	REFUSED:lane.source.const_value	const A: i64 = A + 1; fn main() -> i64
 later_name	REFUSED:lane.source.const_value	const A: i64 = B + 1; const B: i64 = 1; fn main() -> i64 { let x = A; return 1; }
 narrow	REFUSED:lane.source.const_value	const A: u8 = 200 + 100; fn main() -> i64 { let x = A; return 1; }
 narrow_name	REFUSED:lane.source.const_value	const B: u8 = 3; const A: i64 = B + 1; fn main() -> i64 { let x = A; return 1; }
-float	REFUSED	const A: f64 = 1.0 + 1.0; fn main() -> i64 { let x = A; return 1; }
+float	1	const A: f64 = 1.0 + 1.0; fn main() -> i64 { let x = A; return 1; }
 compare	REFUSED:lane.source.const_value	const A: i64 = 1 < 2; fn main() -> i64 { let x = A; return 1; }
 call	REFUSED:lane.source.const_value	fn g() -> i64 { return 1; } const A: i64 = g() + 1; fn main() -> i64 { let x = A; return 1; }
 number_above_i64	REFUSED:lane.source.const_value	const A: i64 = 9223372036854775808 + 0; fn main() -> i64 { let x = A; return 1; }
