@@ -48,6 +48,7 @@ tables!(
     print_arms,
     print_order,
     narrow_casts,
+    mixed_signs,
     constant_lists,
     tuple_lets,
     i32_parameters,

@@ -1,0 +1,283 @@
+# An i64 beside a u64 or a u32, in both orders. Two operands of two types have one common type, that of
+# both: an i64 beside a u64 is compared, divided and shifted as LLVM does it. The rows ask for the value
+# of the MLIR back end, or for a refusal by name of our own back end, at both levels of it. A row is red
+# when the names of these types are open to a program and one side alone gives the type.
+
+=== u64_ge | prints 0
+fn k() -> i64 { return 3; }
+fn f(u: u64) -> i64 { return (k() >= u) as i64; }
+fn main() -> i64 { print(f((0 - 1) as u64)); return 0; }
+
+=== u64_ge_full | prints 0
+// mind: native_opt = full
+fn k() -> i64 { return 3; }
+fn f(u: u64) -> i64 { return (k() >= u) as i64; }
+fn main() -> i64 { print(f((0 - 1) as u64)); return 0; }
+
+=== u64_lt | prints 1
+fn k() -> i64 { return 3; }
+fn f(u: u64) -> i64 { return (k() < u) as i64; }
+fn main() -> i64 { print(f((0 - 1) as u64)); return 0; }
+
+=== u64_lt_full | prints 1
+// mind: native_opt = full
+fn k() -> i64 { return 3; }
+fn f(u: u64) -> i64 { return (k() < u) as i64; }
+fn main() -> i64 { print(f((0 - 1) as u64)); return 0; }
+
+=== u64_ge_back | prints 1
+fn k() -> i64 { return 3; }
+fn f(u: u64) -> i64 { return (u >= k()) as i64; }
+fn main() -> i64 { print(f((0 - 1) as u64)); return 0; }
+
+=== u64_ge_back_full | prints 1
+// mind: native_opt = full
+fn k() -> i64 { return 3; }
+fn f(u: u64) -> i64 { return (u >= k()) as i64; }
+fn main() -> i64 { print(f((0 - 1) as u64)); return 0; }
+
+=== u64_eq | prints 0
+fn k() -> i64 { return 3; }
+fn f(u: u64) -> i64 { return (k() == u) as i64; }
+fn main() -> i64 { print(f((0 - 1) as u64)); return 0; }
+
+=== u64_eq_full | prints 0
+// mind: native_opt = full
+fn k() -> i64 { return 3; }
+fn f(u: u64) -> i64 { return (k() == u) as i64; }
+fn main() -> i64 { print(f((0 - 1) as u64)); return 0; }
+
+=== u64_div | prints 0
+fn k() -> i64 { return 3; }
+fn f(u: u64) -> i64 { return (k() / u) as i64; }
+fn main() -> i64 { print(f((0 - 1) as u64)); return 0; }
+
+=== u64_div_full | prints 0
+// mind: native_opt = full
+fn k() -> i64 { return 3; }
+fn f(u: u64) -> i64 { return (k() / u) as i64; }
+fn main() -> i64 { print(f((0 - 1) as u64)); return 0; }
+
+=== u64_rem | prints 3
+fn k() -> i64 { return 3; }
+fn f(u: u64) -> i64 { return (k() % u) as i64; }
+fn main() -> i64 { print(f((0 - 1) as u64)); return 0; }
+
+=== u64_rem_full | prints 3
+// mind: native_opt = full
+fn k() -> i64 { return 3; }
+fn f(u: u64) -> i64 { return (k() % u) as i64; }
+fn main() -> i64 { print(f((0 - 1) as u64)); return 0; }
+
+=== u64_div_back | prints 6148914691236517205
+fn k() -> i64 { return 3; }
+fn f(u: u64) -> i64 { return (u / k()) as i64; }
+fn main() -> i64 { print(f((0 - 1) as u64)); return 0; }
+
+=== u64_div_back_full | prints 6148914691236517205
+// mind: native_opt = full
+fn k() -> i64 { return 3; }
+fn f(u: u64) -> i64 { return (u / k()) as i64; }
+fn main() -> i64 { print(f((0 - 1) as u64)); return 0; }
+
+=== u64_shr | prints 0
+fn k() -> i64 { return 3; }
+fn f(u: u64) -> i64 { return (k() >> u) as i64; }
+fn main() -> i64 { print(f((0 - 1) as u64)); return 0; }
+
+=== u64_shr_full | prints 0
+// mind: native_opt = full
+fn k() -> i64 { return 3; }
+fn f(u: u64) -> i64 { return (k() >> u) as i64; }
+fn main() -> i64 { print(f((0 - 1) as u64)); return 0; }
+
+=== u64_shr_back | prints 2305843009213693951
+fn k() -> i64 { return 3; }
+fn f(u: u64) -> i64 { return (u >> k()) as i64; }
+fn main() -> i64 { print(f((0 - 1) as u64)); return 0; }
+
+=== u64_shr_back_full | prints 2305843009213693951
+// mind: native_opt = full
+fn k() -> i64 { return 3; }
+fn f(u: u64) -> i64 { return (u >> k()) as i64; }
+fn main() -> i64 { print(f((0 - 1) as u64)); return 0; }
+
+=== u32_ge | prints 0
+fn k() -> i64 { return 3; }
+fn f(u: u32) -> i64 { return (k() >= u) as i64; }
+fn main() -> i64 { print(f(4294967295 as u32)); return 0; }
+
+=== u32_ge_full | prints 0
+// mind: native_opt = full
+fn k() -> i64 { return 3; }
+fn f(u: u32) -> i64 { return (k() >= u) as i64; }
+fn main() -> i64 { print(f(4294967295 as u32)); return 0; }
+
+=== u32_lt_back | prints 0
+fn k() -> i64 { return 3; }
+fn f(u: u32) -> i64 { return (u < k()) as i64; }
+fn main() -> i64 { print(f(4294967295 as u32)); return 0; }
+
+=== u32_lt_back_full | prints 0
+// mind: native_opt = full
+fn k() -> i64 { return 3; }
+fn f(u: u32) -> i64 { return (u < k()) as i64; }
+fn main() -> i64 { print(f(4294967295 as u32)); return 0; }
+
+=== u32_eq | prints 0
+fn k() -> i64 { return 3; }
+fn f(u: u32) -> i64 { return (k() == u) as i64; }
+fn main() -> i64 { print(f(4294967295 as u32)); return 0; }
+
+=== u32_eq_full | prints 0
+// mind: native_opt = full
+fn k() -> i64 { return 3; }
+fn f(u: u32) -> i64 { return (k() == u) as i64; }
+fn main() -> i64 { print(f(4294967295 as u32)); return 0; }
+
+=== u32_div | prints 0
+fn k() -> i64 { return 3; }
+fn f(u: u32) -> i64 { return (k() / u) as i64; }
+fn main() -> i64 { print(f(4294967295 as u32)); return 0; }
+
+=== u32_div_full | prints 0
+// mind: native_opt = full
+fn k() -> i64 { return 3; }
+fn f(u: u32) -> i64 { return (k() / u) as i64; }
+fn main() -> i64 { print(f(4294967295 as u32)); return 0; }
+
+=== u32_rem_back | prints 0
+fn k() -> i64 { return 3; }
+fn f(u: u32) -> i64 { return (u % k()) as i64; }
+fn main() -> i64 { print(f(4294967295 as u32)); return 0; }
+
+=== u32_rem_back_full | prints 0
+// mind: native_opt = full
+fn k() -> i64 { return 3; }
+fn f(u: u32) -> i64 { return (u % k()) as i64; }
+fn main() -> i64 { print(f(4294967295 as u32)); return 0; }
+
+=== u32_shr | prints 1
+fn k() -> i64 { return 3; }
+fn f(u: u32) -> i64 { return (k() >> (u & 1)) as i64; }
+fn main() -> i64 { print(f(4294967295 as u32)); return 0; }
+
+=== u32_shr_full | prints 1
+// mind: native_opt = full
+fn k() -> i64 { return 3; }
+fn f(u: u32) -> i64 { return (k() >> (u & 1)) as i64; }
+fn main() -> i64 { print(f(4294967295 as u32)); return 0; }
+
+=== u32_shr_back | prints 536870911
+fn k() -> i64 { return 3; }
+fn f(u: u32) -> i64 { return (u >> k()) as i64; }
+fn main() -> i64 { print(f(4294967295 as u32)); return 0; }
+
+=== u32_shr_back_full | prints 536870911
+// mind: native_opt = full
+fn k() -> i64 { return 3; }
+fn f(u: u32) -> i64 { return (u >> k()) as i64; }
+fn main() -> i64 { print(f(4294967295 as u32)); return 0; }
+
+=== negative_left | prints 3 3 3 0
+fn f(k: i64, u: u64) -> i64 { let a = if k < u { 1 } else { 0 }; let b = if u > k { 2 } else { 0 }; return a + b; }
+fn main() -> i64 { print(f(0 - 98, 3)); print(f(3, (0 - 98) as u64)); print(f(2, 3)); print(f(3, 3)); return 0; }
+
+=== negative_left_full | prints 3 3 3 0
+// mind: native_opt = full
+fn f(k: i64, u: u64) -> i64 { let a = if k < u { 1 } else { 0 }; let b = if u > k { 2 } else { 0 }; return a + b; }
+fn main() -> i64 { print(f(0 - 98, 3)); print(f(3, (0 - 98) as u64)); print(f(2, 3)); print(f(3, 3)); return 0; }
+
+=== negative_parts | prints 1844674407370955151 8 0 10 -98
+fn d(k: i64, u: u64) -> i64 { return (k / u) as i64; }
+fn r(k: i64, u: u64) -> i64 { return (k % u) as i64; }
+fn e(u: u64, k: i64) -> i64 { return (u / k) as i64; }
+fn m(u: u64, k: i64) -> i64 { return (u % k) as i64; }
+fn main() -> i64 { let n: i64 = 0 - 98; print(d(n, 10)); print(r(n, 10)); print(e(10, n)); print(m(10, n)); print(d(n, 1)); return 0; }
+
+=== negative_parts_full | prints 1844674407370955151 8 0 10 -98
+// mind: native_opt = full
+fn d(k: i64, u: u64) -> i64 { return (k / u) as i64; }
+fn r(k: i64, u: u64) -> i64 { return (k % u) as i64; }
+fn e(u: u64, k: i64) -> i64 { return (u / k) as i64; }
+fn m(u: u64, k: i64) -> i64 { return (u % k) as i64; }
+fn main() -> i64 { let n: i64 = 0 - 98; print(d(n, 10)); print(r(n, 10)); print(e(10, n)); print(m(10, n)); print(d(n, 1)); return 0; }
+
+=== of_a_sum | prints 9223372036854775760 9223372036854775760 1 9223372036854775807
+fn h(k: i64, u: u64) -> i64 { return ((k + u) >> 1) as i64; }
+fn i(k: i64, u: u64) -> i64 { return ((u + k) >> 1) as i64; }
+fn j(k: i64, u: u64) -> i64 { if (k * u) > 5 { return 1; } return 2; }
+fn l(k: i64, u: u64) -> i64 { return ((k - u) / 2) as i64; }
+fn main() -> i64 { let v = (0 - 98) as u64; print(h(3, v)); print(i(3, v)); print(j(3, v)); print(l(3, 5)); return 0; }
+
+=== of_a_sum_full | prints 9223372036854775760 9223372036854775760 1 9223372036854775807
+// mind: native_opt = full
+fn h(k: i64, u: u64) -> i64 { return ((k + u) >> 1) as i64; }
+fn i(k: i64, u: u64) -> i64 { return ((u + k) >> 1) as i64; }
+fn j(k: i64, u: u64) -> i64 { if (k * u) > 5 { return 1; } return 2; }
+fn l(k: i64, u: u64) -> i64 { return ((k - u) / 2) as i64; }
+fn main() -> i64 { let v = (0 - 98) as u64; print(h(3, v)); print(i(3, v)); print(j(3, v)); print(l(3, 5)); return 0; }
+
+=== same_bits | prints 2 1 10 1 2 11
+fn a(k: i64, u: u64) -> i64 { if k == u { return 1; } return 2; }
+fn b(k: i64, u: u64) -> i64 { if u != k { return 1; } return 2; }
+fn c(k: i64, u: u64) -> i64 { return (k <= u) as i64 * 10 + (u <= k) as i64; }
+fn main() -> i64 { let v = (0 - 1) as u64; print(a(0 - 1, v)); print(b(0 - 1, v)); print(c(0 - 1, v)); print(a(3, 3)); print(b(3, 3)); print(c(3, 3)); return 0; }
+
+=== same_bits_full | prints 2 1 10 1 2 11
+// mind: native_opt = full
+fn a(k: i64, u: u64) -> i64 { if k == u { return 1; } return 2; }
+fn b(k: i64, u: u64) -> i64 { if u != k { return 1; } return 2; }
+fn c(k: i64, u: u64) -> i64 { return (k <= u) as i64 * 10 + (u <= k) as i64; }
+fn main() -> i64 { let v = (0 - 1) as u64; print(a(0 - 1, v)); print(b(0 - 1, v)); print(c(0 - 1, v)); print(a(3, 3)); print(b(3, 3)); print(c(3, 3)); return 0; }
+
+=== in_a_loop | prints 3 5 5
+fn f(n: u64, k: i64) -> i64 { let mut i: i64 = k; let mut c = 0; while i < n { i = i + 1; c = c + 1; if c > 4 { return c; } } return c; }
+fn main() -> i64 { print(f(3, 0)); print(f((0 - 1) as u64, 5)); print(f(3, 0 - 5)); return 0; }
+
+=== in_a_loop_full | prints 3 5 5
+// mind: native_opt = full
+fn f(n: u64, k: i64) -> i64 { let mut i: i64 = k; let mut c = 0; while i < n { i = i + 1; c = c + 1; if c > 4 { return c; } } return c; }
+fn main() -> i64 { print(f(3, 0)); print(f((0 - 1) as u64, 5)); print(f(3, 0 - 5)); return 0; }
+
+=== given_cast_argument | prints 1
+fn lt(a: i64, b: i64) -> i64 { if a < (b as u64) { return 1; } return 2; }
+fn main() -> i64 { let m: i64 = 0 - 98; print(lt(3, m)); return 0; }
+
+=== given_cast_argument_full | prints 1
+// mind: native_opt = full
+fn lt(a: i64, b: i64) -> i64 { if a < (b as u64) { return 1; } return 2; }
+fn main() -> i64 { let m: i64 = 0 - 98; print(lt(3, m)); return 0; }
+
+=== given_i64_left_of_u64 | prints 0
+fn k() -> i64 { 3 }
+fn f(u: u64) -> i64 { let r: i64 = (k() >= u) as i64; return r; }
+fn main() -> i64 { print(f((0 - 1) as u64)); return 0; }
+
+=== given_i64_left_of_u64_full | prints 0
+// mind: native_opt = full
+fn k() -> i64 { 3 }
+fn f(u: u64) -> i64 { let r: i64 = (k() >= u) as i64; return r; }
+fn main() -> i64 { print(f((0 - 1) as u64)); return 0; }
+
+=== given_if_in_callee | prints 1 1
+fn p(a: i64) -> i64 { if a > 5 { return 1; } return 0 - 7; }
+fn f(m: i64) -> i64 { let x: u64 = m as u64; if x > p(m) { return 1; } return 2; }
+fn main() -> i64 { print(f(0 - 98)); print(f(9)); return 0; }
+
+=== given_if_in_callee_full | prints 1 1
+// mind: native_opt = full
+fn p(a: i64) -> i64 { if a > 5 { return 1; } return 0 - 7; }
+fn f(m: i64) -> i64 { let x: u64 = m as u64; if x > p(m) { return 1; } return 2; }
+fn main() -> i64 { print(f(0 - 98)); print(f(9)); return 0; }
+
+=== given_return_literal | prints 2
+fn three() -> i64 { return 3; }
+fn a(m: i64) -> i64 { let x: u64 = m as u64; if three() > x { return 1; } return 2; }
+fn main() -> i64 { print(a(0 - 98)); return 0; }
+
+=== given_return_literal_full | prints 2
+// mind: native_opt = full
+fn three() -> i64 { return 3; }
+fn a(m: i64) -> i64 { let x: u64 = m as u64; if three() > x { return 1; } return 2; }
+fn main() -> i64 { print(a(0 - 98)); return 0; }
