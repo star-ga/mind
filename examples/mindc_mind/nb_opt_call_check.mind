@@ -33,6 +33,7 @@ import nb_opt_inline_check;
 import nb_opt_call_index;
 import nb_opt_call_kids;
 import nb_opt_call_list;
+import nb_opt_call_own;
 
 // ---- values ----
 // A form that nbiv_val does not know: its children run in their order, so an assignment in
@@ -97,7 +98,7 @@ pub fn nbiv_two(ck: i64, e: i64) -> i64 {
     let r: i64 = nbiv_val(ck, nbl_f(e, 4));
     let op: i64 = nbl_f(e, 6);
     let w: i64 = nbiv_mix(nbiv_mix(nbiv_mix(nbiv_mix(3, op), nbl_f(e, 7)), l), r);
-    if nbl_op_ok(op) == 1 {
+    if nbio_total(op) == 1 {
         return w;
     }
     nbiv_event(ck, 2, w)
@@ -120,7 +121,7 @@ pub fn nbiv_call(ck: i64, e: i64) -> i64 {
     if nbl_f(callee, 0) != 2 {
         return nbiv_opaque(ck, e);
     }
-    let f: i64 = nbix_find(nbiv_g(ck, 0), nbiv_g(ck, 1), nbiv_g(ck, 2), callee);
+    let f: i64 = nbio_callee(nbiv_g(ck, 0), nbiv_g(ck, 1), nbiv_g(ck, 2), callee);
     let n: i64 = nbl_f(e, 6);
     if f == 0 {
         if nbiv_memory(ck, callee) == 0 {
@@ -159,7 +160,7 @@ pub fn nbiv_enter(ck: i64, f: i64, ws: i64, n: i64) -> i64 {
     let base: i64 = nbiv_g(ck, 5);
     let held: i64 = nbiv_g(ck, 4);
     let none: i64 = nbiv_g(ck, 14);
-    __mind_store_i64(ck + 112, nbi_ret_none(nbiv_g(ck, 0), f));
+    __mind_store_i64(ck + 112, nbio_none(nbiv_g(ck, 0), f));
     let _p: i64 = nbiv_params(ck, nbl_f(f, 4), ws, n, 0);
     __mind_store_i64(ck + 40, held);
     __mind_store_i64(ck + 80, deep + 1);
@@ -186,15 +187,15 @@ pub fn nbiv_if(ck: i64, e: i64, way: i64, sa: i64, n: i64, i: i64) -> i64 {
     let c: i64 = nbiv_val(ck, nbl_f(e, 3));
     let _i: i64 = nbiv_event(ck, 5, c);
     let held: i64 = nbiv_g(ck, 4);
-    let before: i64 = nbiv_words(ck);
+    let from: i64 = nbiv_g(ck, 16);
     let a: i64 = if way == 1 {
         nbiv_way_blk(ck, nbl_f(e, 4))
     } else {
         nbiv_arm(ck, nbl_f(e, 4))
     };
     __mind_store_i64(ck + 32, held);
-    let after: i64 = nbiv_words(ck);
-    let _b: i64 = nbiv_back(ck, before, held);
+    let mid: i64 = nbiv_g(ck, 16);
+    let _b: i64 = nbiv_back(ck, from, held);
     let _m: i64 = nbiv_event(ck, 6, 0);
     let b: i64 = if way == 1 {
         nbiv_other_way(ck, nbl_f(e, 5), sa, n, i)
@@ -203,7 +204,7 @@ pub fn nbiv_if(ck: i64, e: i64, way: i64, sa: i64, n: i64, i: i64) -> i64 {
     };
     __mind_store_i64(ck + 32, held);
     let at: i64 = nbiv_event(ck, 7, 0);
-    let _j: i64 = nbiv_meet(ck, after, held, at);
+    let _j: i64 = nbiv_meet(ck, from, mid, held, at);
     nbiv_mix(nbiv_mix(at, a), b)
 }
 pub fn nbiv_other_way(ck: i64, blk: i64, sa: i64, n: i64, i: i64) -> i64 {
@@ -224,16 +225,18 @@ pub fn nbiv_arm(ck: i64, b: i64) -> i64 {
         return nbiv_val(ck, b);
     }
     let held: i64 = nbiv_g(ck, 4);
-    let v: i64 = nbiv_list(ck, nbl_f(b, 3), nbl_f(b, 6), 0, 0);
+    let v: i64 = nbiv_list(ck, nbl_f(b, 3), nbl_f(b, 6));
     __mind_store_i64(ck + 32, held);
     v
 }
-pub fn nbiv_list(ck: i64, sa: i64, n: i64, i: i64, v: i64) -> i64 {
-    if i >= n {
-        return v;
+pub fn nbiv_list(ck: i64, sa: i64, n: i64) -> i64 {
+    let mut v: i64 = 0;
+    let mut i: i64 = 0;
+    while i < n {
+        v = nbiv_stmt(ck, __mind_load_i64(sa + i * 8));
+        i = i + 1;
     }
-    let w: i64 = nbiv_stmt(ck, __mind_load_i64(sa + i * 8));
-    nbiv_list(ck, sa, n, i + 1, w)
+    v
 }
 pub fn nbiv_stmt(ck: i64, s: i64) -> i64 {
     let k: i64 = nbl_f(s, 0);
@@ -278,9 +281,9 @@ pub fn nbiv_let(ck: i64, s: i64) -> i64 {
 pub fn nbiv_assign(ck: i64, s: i64) -> i64 {
     let v: i64 = nbiv_val(ck, nbl_f(s, 5));
     let leaf: i64 = nbl_f(s, 3);
-    let r: i64 = nbiv_find(ck, leaf, nbiv_g(ck, 4) - 1);
-    if r != 0 {
-        __mind_store_i64(r + 16, v)
+    let i: i64 = nbiv_find(ck, leaf);
+    if i >= 0 {
+        let _s: i64 = nbiv_set(ck, i, v);
     }
     if nbiv_g(ck, 10) + nbiv_hidden(ck, leaf) > 0 {
         return 0;
@@ -355,13 +358,14 @@ pub fn nbiv_same(buf: i64, node: i64, rw: i64, ordered: i64, n_fns: i64) -> i64 
     __mind_store_i64(ck + 88, nbiv_g(ck, 7));
     __mind_store_i64(ck + 56, 0);
     __mind_store_i64(ck + 32, 0);
+    __mind_store_i64(ck + 128, 0);
     __mind_store_i64(ck + 64, 1);
     let _d: i64 = nbiv_run(ck, node, nbl_f(node, 5));
     nbiv_g(ck, 9) == 0 && nbiv_g(ck, 7) == nbiv_g(ck, 11)
 }
 pub fn nbiv_run(ck: i64, node: i64, body: i64) -> i64 {
     let _p: i64 = nbiv_own(ck, nbl_f(node, 4), nbl_f(node, 6) / 2, 0);
-    nbiv_event(ck, 15, nbiv_arm(ck, body) * (1 - nbi_ret_none(nbiv_g(ck, 0), node)))
+    nbiv_event(ck, 15, nbiv_arm(ck, body) * (1 - nbio_none(nbiv_g(ck, 0), node)))
 }
 // The parameters of the function itself.
 pub fn nbiv_own(ck: i64, params: i64, n: i64, i: i64) -> i64 {

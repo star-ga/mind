@@ -996,6 +996,7 @@ fn run_mindc_build(
                 optimize: eff_optimize,
                 native_opt,
                 profile: native_profile,
+                verbose,
             });
             return;
         }

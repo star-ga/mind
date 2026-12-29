@@ -537,14 +537,21 @@ line every program builds to the same bytes as before the parts existed.
   inliner (which functions are leaves, which arguments may be substituted, the
   rewrite of the tree). `nb_opt_inline_check.mind`: an independent check of each
   inlined call, which derives the parameter-to-argument binding again from the call
-  and the callee and refuses the compile (`opt.inline.binding`) when the substituted
+  and the callee and refuses the body (`opt.inline.binding`) when the substituted
   tree does not match it.
+- `nb_opt_back.mind`: the way back of one function. When a check of the level refuses the
+  plan or the body of a function, the function is written in the form of the level Off,
+  through the checks of that level, and the build goes on. The compiler writes the key of the
+  check and `opt.level.off NAME` on stderr. `mindc build` prints the number and the names,
+  and with `--verbose` also the number 0. A row of the tests with such a line is red, so the
+  number is 0 for all programs that we hold. Only `opt.home.image` (the final code is not the
+  code of the proven plan) has no way back.
 - `nb_loop_rows.mind`, `_name`, `_form`, `_near`, `_value`, `_expr`, `_scan`, `_field`, `_chain`, `_stop`, `_range`, `_find`: the
   loop table (docs/native-loop-table.md), facts about the loops of one function.
 - `nb_loop_test_gate.mind` (where the rule may look, and the one call from `nb_lower_fn_routed_ctx`),
   `nb_loop_test.mind`, `_find`, `_size`, `_tree`: the row test, which makes the checks of a range loop in front of
   it. `nb_loop_test_check.mind`, `_loop`, `_sides`, `_start`, `_value`: its second reading, with no function of
-  the rule. It refuses the compile (`opt.rowtest.illegal`). It runs behind the leaf inliner and in front of
+  the rule. It refuses the body (`opt.rowtest.illegal`), and the function goes back. It runs behind the leaf inliner and in front of
   each other rule for loops and of the hoist. Word 6 of a While is 0 from the parser, 1 for its new loop and 2 for the
   loop as written behind it.
 - `nb_opt_call.mind`, `nb_opt_call_val.mind`, `nb_opt_call_body.mind`,
@@ -558,7 +565,12 @@ line every program builds to the same bytes as before the parts existed.
   or a record parameter keep the call. `nb_opt_call_check.mind` with
   `nb_opt_call_list.mind`: the independent check, which runs the rewritten and the
   declared body, compares each load, store, division, call, branch and return in
-  order, and refuses the compile (`opt.inline.order`) at a difference.
+  order, and refuses the body (`opt.inline.order`) at a difference.
+  After an `if` it joins only the names that an arm changed, so its work grows with the
+  text and not with its square. Its tables hold at most 524,288 rows; beyond them the
+  answer is no, for that function. `nb_opt_call_own.mind`: which function a name means, which
+  function has no result and which operation cannot stop, written apart from the
+  answers that the rewrites use, for the checks of both inliners alone.
   `nb_opt_call_kids.mind`: the table of the children of each kind of node, for that
   check alone. The check goes into every child of a form that it does not know, so an
   assignment in an index or in an argument of a builtin is seen; a kind with no row,
@@ -586,7 +598,7 @@ largest total and fixed part of every expression in front of the loop
 (`nb_opt_hoist_facts.mind` holds what total means). `nb_opt_hoist_check.mind` and
 `nb_opt_hoist_same.mind` share no rule with them: they prove that the names in front of
 a loop are fixed in it, and that the new tree, with each hidden name read as its value,
-is the tree before the pass. A tree that fails is refused (`opt.hoist.unproven`).
+is the tree before the pass. A tree that fails is refused (`opt.hoist.unproven`): the function goes back.
 
 ## The parts for columns side by side (not imported yet)
 

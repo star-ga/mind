@@ -390,8 +390,8 @@ pub fn nbr_open_region(lc: i64, i: i64) -> i64 {
 // ---- verdict: after the record pass (rec_next < 0 = it refused) ----
 // Builds the plan in place and returns the FnDef +56 word the final pass runs
 // under: 0, or nbr_tag_refused() when a seam position went down (the log-order
-// assert) or the independent re-check rejects the plan (the compile is then
-// refused by name, never lowered with it).
+// assert) or the independent re-check rejects the plan (the function then goes
+// back to the level Off, nb_opt_back.mind, and is never lowered with the plan).
 pub fn nbr_verdict(lc: i64, rec_next: i64) -> i64 {
     if __mind_load_i64(lc + 80) == nbr_why_order() {
         __mind_store_i64(lc, nbr_tag_refused());
@@ -447,13 +447,6 @@ pub fn nbr_admit(plan: i64, lcell: i64) -> i64 {
         __mind_store_i64(plan + 112, __mind_load_i64(lcell + 8))
     }
     plan
-}
-// 1 iff the function's verdict refused the compile (FnDef +56).
-pub fn nbr_refused(node: i64) -> i64 {
-    if __mind_load_i64(node + 56) == nbr_tag_refused() {
-        return 1;
-    }
-    0
 }
 // The key of a re-check refusal: -2 the type leg, -1 the call leg, else the
 // interference leg.
