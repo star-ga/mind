@@ -43,14 +43,15 @@ _MINDC = pathlib.Path(
 LOAD = b"__mind_load_i64"
 
 # Each case: (source, [expected full interned strtab in canonical order]).
-# Canonical order = instr strings (per-fn first-seen) THEN registry strings
+# Canonical order = instr strings (per-fn first-seen, then the type record of the fn:
+# `fn <name>` and the type of each param and of the result) THEN registry strings
 # (structs sorted by name; each: type name then field names in declared order).
 CASES = [
-    # Single struct, one field read. Instr: get_a, s, __mind_load_i64.
-    # Registry: Point, a, b.
+    # Single struct, one field read. Instr: get_a, s, __mind_load_i64; record:
+    # fn get_a, Point, i64. Registry: Point (there already), a, b.
     (b"struct Point {\n    a: i64,\n    b: i64,\n}\n"
      b"pub fn get_a(s: Point) -> i64 {\n    s.a\n}\n",
-     [b"get_a", b"s", LOAD, b"Point", b"a", b"b"]),
+     [b"get_a", b"s", LOAD, b"fn get_a", b"Point", b"i64", b"a", b"b"]),
 
     # Two structs declared OUT of alphabetical order (Zeta then Alpha). Instr
     # strings follow fn order; registry strings sort: Alpha(p,q) then Zeta(x,y).
@@ -58,20 +59,20 @@ CASES = [
      b"struct Alpha {\n    p: i64,\n    q: i64,\n}\n"
      b"pub fn get_zx(z: Zeta) -> i64 {\n    z.x\n}\n"
      b"pub fn get_ap(a: Alpha) -> i64 {\n    a.p\n}\n",
-     [b"get_zx", b"z", LOAD, b"get_ap", b"a",
-      b"Alpha", b"p", b"q", b"Zeta", b"x", b"y"]),
+     [b"get_zx", b"z", LOAD, b"fn get_zx", b"Zeta", b"i64", b"get_ap", b"a", b"fn get_ap",
+      b"Alpha", b"p", b"q", b"x", b"y"]),
 
     # Single struct, three fields, two reads (load name deduped once).
     (b"struct Tri {\n    m: i64,\n    n: i64,\n    o: i64,\n}\n"
      b"pub fn mn(t: Tri) -> i64 {\n    t.m + t.n\n}\n",
-     [b"mn", b"t", LOAD, b"Tri", b"m", b"n", b"o"]),
+     [b"mn", b"t", LOAD, b"fn mn", b"Tri", b"i64", b"m", b"n", b"o"]),
 
     # Three structs declared C, A, B -> registry sorts A, B, C.
     (b"struct Cc {\n    c0: i64,\n}\n"
      b"struct Aa {\n    a0: i64,\n}\n"
      b"struct Bb {\n    b0: i64,\n}\n"
      b"pub fn rc(c: Cc) -> i64 {\n    c.c0\n}\n",
-     [b"rc", b"c", LOAD, b"Aa", b"a0", b"Bb", b"b0", b"Cc", b"c0"]),
+     [b"rc", b"c", LOAD, b"fn rc", b"Cc", b"i64", b"Aa", b"a0", b"Bb", b"b0", b"c0"]),
 ]
 
 

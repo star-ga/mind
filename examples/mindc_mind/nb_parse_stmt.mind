@@ -18,6 +18,7 @@ import nb_parse_let;
 import nb_parse_loop;
 import nb_parse_block;
 import nb_parse_form;
+import nb_inner_fns;
 
 // ===== Statements =====
 
@@ -98,6 +99,12 @@ pub fn parse_stmt(toks: Vec, pos: i64, buf: i64) -> ParseResult {
     // `-1` or `*p = v;` starts the next statement, never the infix `if - 1`.
     if k == tk_kw_if() {
         return form_end(toks, buf, pos, parse_if(toks, pos, buf));
+    }
+    if (k - tk_kw_fn()) * (k - tk_kw_pub()) == 0 {
+        let inner: ParseResult = inner_stmt(toks, pos);
+        if pr_node(inner) != 0 {
+            return inner;
+        }
     }
     let e: ParseResult = parse_expr(toks, pos, buf);
     let after_e: i64 = pr_pos(e);

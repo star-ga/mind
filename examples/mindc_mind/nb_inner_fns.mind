@@ -1,0 +1,251 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// A function inside a function is a function of the file. The reference gives it the written name,
+// `$in` and its number (src/parser/unit_variants/scoped_names.rs), and the text of a program
+// (mindc_compile) has it here too. The native back end and the trace refuse it: the parser gives the
+// statement the poison leaf.
+//
+// A list is the statements between a `{` and its `}`. The functions of a list have the next numbers,
+// then those of each list inside of it, in the order of the text. They stand behind the function of
+// the file that holds them, those of an inner list in front of those of the list around it.
+// PART RULE: intrinsics and other parts only.
+
+import std.vec;
+import nb_ast;
+import nb_emit_core;
+import nb_lastdef;
+import nb_lex_kinds;
+import nb_parse_node;
+import nb_parse_result;
+import nb_parse_skip;
+import nb_std_trim_scan;
+import tc_module_lets;
+import tc_tok_steps;
+
+// The token behind the function with a body whose `fn` or `pub` is token i, or i when none starts there.
+pub fn inner_end(toks: Vec, i: i64) -> i64 {
+    let n: i64 = tok_count(toks);
+    let f: i64 = i + tcx_at(toks, n, i, tk_kw_pub());
+    if tcml_is_fn(toks, n, f) == 0 {
+        return i;
+    }
+    let body: i64 = tcml_body_of(toks, n, f + 2, 0);
+    if body < 0 {
+        return i;
+    }
+    skip_balanced_brace(toks, body + 1, 1)
+}
+
+// The statement `fn NAME ..` at token pos as one poison leaf, or node 0 when no function starts there.
+pub fn inner_stmt(toks: Vec, pos: i64) -> ParseResult {
+    let end: i64 = inner_end(toks, pos);
+    if end == pos {
+        return pr_new(pos, 0);
+    }
+    pr_new(end, ast_new_leaf(ast_unsupported(), tok_lo(toks, pos), tok_hi(toks, end - 1)))
+}
+
+// ===== The functions of the file =====
+
+// The program `root` with each function inside a function behind the function that holds it. A form
+// whose names this file does not know (inner_known) gives a program that is refused.
+pub fn inner_lift(toks: Vec, src: i64, root: i64) -> i64 {
+    let items: i64 = ast_child0(root);
+    let n: i64 = ast_aux(root);
+    let all: i64 = inner_bodies(toks);
+    let held: i64 = inner_items(items, n);
+    if held >= all {
+        return root;
+    }
+    // [0] the last number, [1] 1 for a form that is not known.
+    let st: i64 = __mind_alloc(16);
+    __mind_store_i64(st, 0);
+    __mind_store_i64(st + 8, 0);
+    let mut out: Vec = vec_new();
+    let mut k: i64 = 0;
+    while k < n {
+        out = inner_item(toks, src, __mind_load_i64(items + k * 8), out, st);
+        k = k + 1;
+    }
+    if held + __mind_load_i64(st) != all {
+        __mind_store_i64(st + 8, 1)
+    }
+    if __mind_load_i64(st + 8) != 0 {
+        let none: Vec = vec_push(vec_new(), ast_new_leaf(ast_unsupported(), 0, 0));
+        return ast_new_program(0, 0, vec_addr(none), vec_len(none));
+    }
+    ast_new_program(ast_span_lo(root), ast_span_hi(root), vec_addr(out), vec_len(out))
+}
+
+// The functions among the items.
+pub fn inner_items(items: i64, n: i64) -> i64 {
+    let mut c: i64 = 0;
+    let mut i: i64 = 0;
+    while i < n {
+        c = c + inner_is_fn(__mind_load_i64(items + i * 8));
+        i = i + 1;
+    }
+    c
+}
+
+pub fn inner_is_fn(item: i64) -> i64 {
+    (ast_kind(item) == ast_fn_def()) as i64
+}
+
+// The item and the functions in its body.
+pub fn inner_item(toks: Vec, src: i64, item: i64, out: Vec, st: i64) -> Vec {
+    let own: Vec = vec_push(out, item);
+    if inner_is_fn(item) == 0 {
+        return own;
+    }
+    inner_body(toks, src, nbst_split(vec_addr(toks), 0, tok_count(toks), ast_span_lo(item)), own, st)
+}
+
+// The functions with a body in the whole file.
+pub fn inner_bodies(toks: Vec) -> i64 {
+    let n: i64 = tok_count(toks);
+    let mut c: i64 = 0;
+    let mut i: i64 = 0;
+    while i < n {
+        c = c + inner_has_body(toks, n, i);
+        i = i + 1;
+    }
+    c
+}
+
+pub fn inner_has_body(toks: Vec, n: i64, i: i64) -> i64 {
+    if tcml_is_fn(toks, n, i) == 0 {
+        return 0;
+    }
+    (tcml_body_of(toks, n, i + 2, 0) >= 0) as i64
+}
+
+// The functions in the body of the one whose `fn` is token f.
+pub fn inner_body(toks: Vec, src: i64, f: i64, out: Vec, st: i64) -> Vec {
+    let body: i64 = tcml_body_of(toks, tok_count(toks), f + 2, 0);
+    if body < 0 {
+        return out;
+    }
+    inner_list(toks, src, body + 1, skip_balanced_brace(toks, body + 1, 1) - 1, out, st)
+}
+
+// The functions of the list of the tokens lo..hi and of the lists inside of it.
+pub fn inner_list(toks: Vec, src: i64, lo: i64, hi: i64, out0: Vec, st: i64) -> Vec {
+    let first: i64 = __mind_load_i64(st) + 1;
+    let mut i: i64 = inner_next(toks, src, lo, hi, st);
+    while i < hi {
+        __mind_store_i64(st, __mind_load_i64(st) + 1);
+        inner_known(toks, src, lo, hi, i, st);
+        i = inner_next(toks, src, inner_end(toks, i), hi, st);
+    }
+    let last: i64 = __mind_load_i64(st);
+    let mut out: Vec = out0;
+    i = lo;
+    while i < hi {
+        if tok_kind(toks, i) == tk_lbrace() {
+            let end: i64 = skip_balanced_brace(toks, i + 1, 1);
+            out = inner_list(toks, src, i + 1, end - 1, out, st);
+            i = end;
+        } else {
+            i = i + 1;
+        }
+    }
+    i = lo;
+    let mut number: i64 = first;
+    while number <= last {
+        i = inner_next(toks, src, i, hi, st);
+        out = vec_push(out, inner_node(toks, i, number));
+        i = inner_end(toks, i);
+        number = number + 1;
+    }
+    out
+}
+
+// The next function of the list itself from token i on, or hi. A quote that is a token of its own is
+// a text that the lexer did not take: what stands behind it is no program text.
+pub fn inner_next(toks: Vec, src: i64, from: i64, hi: i64, st: i64) -> i64 {
+    let mut i: i64 = from;
+    let mut at: i64 = hi;
+    while i < hi {
+        if inner_end(toks, i) > i {
+            at = i;
+            i = hi;
+        } else {
+            i = inner_past(toks, src, i, st);
+        }
+    }
+    at
+}
+
+pub fn inner_past(toks: Vec, src: i64, i: i64, st: i64) -> i64 {
+    if tok_kind(toks, i) == tk_lbrace() {
+        return skip_balanced_brace(toks, i + 1, 1);
+    }
+    if tok_kind(toks, i) == tk_unsupported() {
+        let c: i64 = load_byte(src, tok_lo(toks, i));
+        if (c - 34) * (c - 39) == 0 {
+            __mind_store_i64(st + 8, 1)
+        }
+    }
+    i + 1
+}
+
+// Set st[1] when the names of the function at token i are not known here: one with type parameters
+// has a name for each type that it is called with.
+// shortcut: a function that holds a function and that no call of its list names is refused, for the
+// reference drops what it holds when it reads a name of the function around. Read the names when a
+// program needs it.
+pub fn inner_known(toks: Vec, src: i64, lo: i64, hi: i64, i: i64, st: i64) -> i64 {
+    let f: i64 = i + tcx_at(toks, hi, i, tk_kw_pub());
+    if tok_kind(toks, f + 2) != tk_lparen() {
+        __mind_store_i64(st + 8, 1);
+        return 0;
+    }
+    let end: i64 = inner_end(toks, i);
+    if inner_holds(toks, f + 2, end) == 0 {
+        return 1;
+    }
+    if inner_calls(toks, src, lo, i, f + 1) + inner_calls(toks, src, end, hi, f + 1) == 0 {
+        __mind_store_i64(st + 8, 1);
+        return 0;
+    }
+    1
+}
+
+// The functions with a body in the tokens lo..hi.
+pub fn inner_holds(toks: Vec, lo: i64, hi: i64) -> i64 {
+    let mut c: i64 = 0;
+    let mut i: i64 = lo;
+    while i < hi {
+        c = c + inner_has_body(toks, hi, i);
+        i = i + 1;
+    }
+    c
+}
+
+// The calls `NAME(` in the tokens lo..hi, where token `name` has the name.
+pub fn inner_calls(toks: Vec, src: i64, lo: i64, hi: i64, name: i64) -> i64 {
+    let a: i64 = tok_lo(toks, name);
+    let b: i64 = tok_hi(toks, name);
+    let mut c: i64 = 0;
+    let mut i: i64 = lo;
+    while i + 1 < hi {
+        if tok_kind(toks, i + 1) == tk_lparen() {
+            if (tok_kind(toks, i - 1) - tk_kw_fn()) * (tok_kind(toks, i - 1) - tk_dot()) != 0 {
+                c = c + span_bytes_equal(src, tok_lo(toks, i), tok_hi(toks, i), a, b);
+            }
+        }
+        i = i + 1;
+    }
+    c
+}
+
+// A function of the text: it needs the name alone. The number stands in word 6 of the name.
+pub fn inner_node(toks: Vec, i: i64, number: i64) -> i64 {
+    let f: i64 = i + tcx_at(toks, tok_count(toks), i, tk_kw_pub());
+    let name: i64 = ast_new_leaf(ast_ident(), tok_lo(toks, f + 1), tok_hi(toks, f + 1));
+    __mind_store_i64(name + 48, number);
+    ast_new_fn_def(tok_lo(toks, f), tok_hi(toks, inner_end(toks, i) - 1), name, 0, ast_new_block(0, 0, 0, 0), 0, 0)
+}

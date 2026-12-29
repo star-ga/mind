@@ -352,6 +352,11 @@ pub fn alias_resolve_all(t: i64, src: i64, k: i64) -> i64 {
     alias_resolve_all(t, src, k + 1)
 }
 
+// The table of the module with each alias resolved; a table that is full has a count below 0.
+pub fn alias_table(toks: Vec, src: i64) -> i64 {
+    alias_resolve_all(alias_build_from_tokens(toks, src), src, 0)
+}
+
 pub fn alias_has_unsupported(t: i64, k: i64) -> i64 {
     if k >= alias_count(t) {
         return 0;

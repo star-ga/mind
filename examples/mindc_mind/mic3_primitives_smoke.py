@@ -1340,8 +1340,8 @@ def main() -> int:
     #     idx 0 -> PARAM %0 ; CALL %1=load([%0])             (direct, no offset)
     #     idx 1 -> PARAM %0 ; CONST %1=8 ; BINOP %2=add(%0,%1) ; CALL %3=load([%2])
     #   The struct decl AND each fn each emit a module-level ConstI64/Output scaffold
-    #   (flat next_id = 3). strtab[7] first-seen: get_a, s, __mind_load_i64, get_b,
-    #   then the registry strings S, a, b. Cross-checked vs a hard-coded golden AND a
+    #   (flat next_id = 3). strtab[10] first-seen: get_a, s, __mind_load_i64, the type
+    #   record of get_a (`fn get_a`, S, i64), get_b, `fn get_b`, then the registry a, b. Cross-checked vs a hard-coded golden AND a
     #   LIVE `--emit-mic3` regeneration (golden-staleness guard). Additive: the canary
     #   mic@1 path (emit_expr_env ast_field -> const.i64 0) is untouched, so the fixed
     #   point stays byte-identical.
@@ -1352,14 +1352,14 @@ def main() -> int:
     #   `s.a` (receiver param `s` -> declared type `S` -> field index 0), then
     #   emits the whole module — FN_DEF body [PARAM %0, CALL %1=__mind_load_i64([%0])]
     #   for idx 0 — with an AST-collected first-seen string table (get_a, s,
-    #   __mind_load_i64, S, a). Byte-exact vs the real `--emit-mic3` oracle (71B):
+    #   __mind_load_i64, `fn get_a`, S, i64, a). Byte-exact vs the real `--emit-mic3` oracle (93B):
     #   a hard-coded golden AND a LIVE regeneration (golden-staleness guard).
     #   Additive: the canary mic@1 ast_field path is untouched (fixed point stable).
     fa_src = "struct S { a: i64 }  pub fn get_a(s: S) -> i64 { s.a }"
     fa_golden_hex = (
-        "4d4943330205056765745f6101730f5f5f6d696e645f6c6f61645f6936340153"
-        "016102000501000013001500010100010100021800010016010201000101001301"
-        "0103010400 00".replace(" ", "")
+        "4d4943330207056765745f6101730f5f5f6d696e645f6c6f61645f6936340866"
+        "6e206765745f6101530369363401610200060100001300150001010001010002"
+        "1800010016010201002503010401050000000101001301010401060000".replace(" ", "")
     )
     lib.selftest_mic3_module_field_from_ast.restype = ctypes.c_void_p
     lib.selftest_mic3_module_field_from_ast.argtypes = [ctypes.c_int64] * 5
@@ -1383,7 +1383,7 @@ def main() -> int:
     want = live if live is not None else golden
     failures += got != want
     total += 1
-    ok = "PASS (AST-driven field load idx0, byte-exact vs --emit-mic3, 71B)" \
+    ok = "PASS (AST-driven field load idx0, byte-exact vs --emit-mic3, 93B)" \
         if got == want else f"FAIL want {want.hex()}"
     print(f"  field_ast[{len(got)}B] = {got.hex()}  {ok}")
 
@@ -1396,17 +1396,19 @@ def main() -> int:
     for fa2_src, fa2_golden_hex, fa2_note in (
         (
             "struct S { a: i64, b: i64 }\npub fn get_b(s: S) -> i64 { s.b }\n",
-            "4d4943330206056765745f6201730f5f5f6d696e645f6c6f61645f693634"
-            "015301610162020005010000130015000101000103000418000100010110"
-            "04020000011603020102010100130101030204050000",
-            "idx1 (CONST 8), 82B",
+            "4d4943330208056765745f6201730f5f5f6d696e645f6c6f61645f6936340866"
+            "6e206765745f6201530369363401610162020006010000130015000101000103"
+            "0004180001000101100402000001160302010225030104010500000001010013"
+            "0101040206070000",
+            "idx1 (CONST 8), 104B",
         ),
         (
             "struct P { x: i64, y: i64, z: i64 }\npub fn get_z(p: P) -> i64 { p.z }\n",
-            "4d4943330207056765745f7a01700f5f5f6d696e645f6c6f61645f693634"
-            "015001780179017a02000501000013001500010100010300041800010001"
-            "01200402000001160302010201010013010103030405060000",
-            "idx2 (CONST 16), 85B",
+            "4d4943330209056765745f7a01700f5f5f6d696e645f6c6f61645f6936340866"
+            "6e206765745f7a01500369363401780179017a02000601000013001500010100"
+            "0103000418000100010120040200000116030201022503010401050000000101"
+            "0013010104030607080000",
+            "idx2 (CONST 16), 107B",
         ),
     ):
         fa2_srcb = fa2_src.encode()
@@ -1449,28 +1451,30 @@ def main() -> int:
             # recv typed by the 2ND struct B; field s = idx 1 (offset path).
             "struct A { p: i64, q: i64 }  struct B { r: i64, s: i64 }  "
             "pub fn get_s(b: B) -> i64 { b.s }",
-            "4d4943330209056765745f7301620f5f5f6d696e645f6c6f61645f6936340141"
-            "0170017101420172017303000701000013000101001301150001010001030004"
-            "180001000101100402000001160302010201020013020203020405060207080000",
-            "recv=2nd struct B, field s idx1, 97B",
+            "4d494333020b056765745f7301620f5f5f6d696e645f6c6f61645f6936340866"
+            "6e206765745f7301420369363401410170017101720173030008010000130001"
+            "0100130115000101000103000418000100010110040200000116030201022503"
+            "01040105000000010200130202060207080402090a0000",
+            "recv=2nd struct B, field s idx1, 119B",
         ),
         (
             # recv typed by the 1ST struct A in a 2-struct source; field p = idx 0.
             "struct A { p: i64, q: i64 }  struct B { r: i64, s: i64 }  "
             "pub fn get_p(a: A) -> i64 { a.p }",
-            "4d4943330209056765745f7001610f5f5f6d696e645f6c6f61645f6936340141"
-            "017001710142017201730300070100001300010100130115000101000101000218"
-            "000100160102010001020013020203020405060207080000",
-            "recv=1st struct A, field p idx0, 89B",
+            "4d494333020b056765745f7001610f5f5f6d696e645f6c6f61645f6936340866"
+            "6e206765745f7001410369363401700171014201720173030008010000130001"
+            "0100130115000101000101000218000100160102010025030104010500000001"
+            "0200130202040206070802090a0000",
+            "recv=1st struct A, field p idx0, 111B",
         ),
         (
             # single struct via the multi path: strict subset of the single-struct
-            # emitter (must reproduce the 71B idx0 oracle exactly).
+            # emitter (must reproduce the 93B idx0 oracle exactly).
             "struct S { a: i64 }  pub fn get_a(s: S) -> i64 { s.a }",
-            "4d4943330205056765745f6101730f5f5f6d696e645f6c6f61645f6936340153"
-            "016102000501000013001500010100010100021800010016010201000101001301"
-            "010301040000",
-            "single-struct subset, idx0, 71B",
+            "4d4943330207056765745f6101730f5f5f6d696e645f6c6f61645f6936340866"
+            "6e206765745f6101530369363401610200060100001300150001010001010002"
+            "1800010016010201002503010401050000000101001301010401060000",
+            "single-struct subset, idx0, 93B",
         ),
         (
             # cutover fold step 3: structs declared OUT of alphabetical order
@@ -1480,10 +1484,11 @@ def main() -> int:
             # field each (offset idx0).
             "struct Zeta { x: i64 }  struct Alpha { p: i64 }  "
             "pub fn g(a: Alpha) -> i64 { a.p }",
-            "4d4943330207016701610f5f5f6d696e645f6c6f61645f69363405416c706861"
-            "0170045a6574610178030007010000130001010013011500010100010100021800"
-            "010016010201000102001302020301040501060000",
-            "OUT-of-order Zeta,Alpha sorted registry, idx0, 86B",
+            "4d4943330209016701610f5f5f6d696e645f6c6f61645f69363404666e206705"
+            "416c706861036936340170045a65746101780300080100001300010100130115"
+            "0001010001010002180001001601020100250301040105000000010200130202"
+            "0401060701080000",
+            "OUT-of-order Zeta,Alpha sorted registry, idx0, 104B",
         ),
         (
             # cutover fold step 3 (multi-FIELD sorted strbases): Beta then Alpha,
@@ -1492,10 +1497,11 @@ def main() -> int:
             # declared (Beta), field n = idx1 (offset path).
             "struct Beta { m: i64, n: i64 }  struct Alpha { p: i64, q: i64 }  "
             "pub fn h(b: Beta) -> i64 { b.n }",
-            "4d4943330209016801620f5f5f6d696e645f6c6f61645f69363405416c706861"
-            "017001710442657461016d016e030007010000130001010013011500010100010300"
-            "04180001000101100402000001160302010201020013020203020405060207080000",
-            "OUT-of-order Beta,Alpha 2-field sorted strbases, idx1, 100B",
+            "4d494333020b016801620f5f5f6d696e645f6c6f61645f69363404666e206804"
+            "426574610369363405416c70686101700171016d016e03000801000013000101"
+            "0013011500010100010300041800010001011004020000011603020102250301"
+            "040105000000010200130202060207080402090a0000",
+            "OUT-of-order Beta,Alpha 2-field sorted strbases, idx1, 118B",
         ),
     ):
         ms_srcb = ms_src.encode()
@@ -1532,11 +1538,12 @@ def main() -> int:
             "struct Point { x: i64, y: i64 }\n"
             "pub fn point_dist(p: Point, k: i64) -> i64 { k }\n"
             "pub fn use_it(p: Point) -> i64 { p.dist(7) }\n",
-            "4d49433302070a706f696e745f646973740170016b067573655f697405506f696e"
-            "740178017903000801000013001500020100020101010002180001001801020101"
-            "010013011503010100010200031800010001010e16020002000101020013020104"
-            "0205060000",
-            "p.dist(7) -> point_dist(p,7), 104B",
+            "4d494333020a0a706f696e745f646973740170016b0d666e20706f696e745f64"
+            "69737405506f696e7403693634067573655f697409666e207573655f69740178"
+            "017903000a010000130015000201000201010100021800010018010201250302"
+            "0405010500000001010013011506010100010200031800010001010e16020002"
+            "0001250701040105000000010200130201040208090000",
+            "p.dist(7) -> point_dist(p,7), 151B",
         ),
     ):
         mc_srcb = mc_src.encode()
@@ -1575,12 +1582,13 @@ def main() -> int:
         "pub fn get_b(s: S) -> i64 { s.b }\n"
     )
     field_golden_hex = (
-        "4d4943330207056765745f6101730f5f5f6d696e645f6c6f61645f693634056765"
-        "745f62015301610162030008010000130015000101000101000218000100160102"
-        "010001010013011503010100010300041800010001011004020000011603020102"
-        "010200130201040205060000"
+        "4d494333020a056765745f6101730f5f5f6d696e645f6c6f61645f6936340866"
+        "6e206765745f61015303693634056765745f6208666e206765745f6201610162"
+        "03000a0100001300150001010001010002180001001601020100250301040105"
+        "0000000101001301150601010001030004180001000101100402000001160302"
+        "0102250701040105000000010200130201040208090000"
     )
-    field_strs = [b"get_a", b"s", b"__mind_load_i64", b"get_b", b"S", b"a", b"b"]
+    field_strs = [b"get_a", b"s", b"__mind_load_i64", b"fn get_a", b"S", b"i64", b"get_b", b"fn get_b", b"a", b"b"]
     field_sbuf = b"".join(field_strs)
     field_soff = [0]
     for s in field_strs:
@@ -1588,13 +1596,16 @@ def main() -> int:
     field_sbuf_c = ctypes.create_string_buffer(field_sbuf, len(field_sbuf))
     field_soff_c = (ctypes.c_int64 * len(field_soff))(*field_soff)
     lib.selftest_mic3_module_field.restype = ctypes.c_void_p
-    lib.selftest_mic3_module_field.argtypes = [ctypes.c_int64] * 4
+    lib.selftest_mic3_module_field.argtypes = [ctypes.c_int64] * 6
     # load_idx = string index of "__mind_load_i64" (=2); foff = field-b byte offset
-    # (idx 1 * 8 = 8) — threaded so the emit is a genuine lowering, not a blob.
+    # (idx 1 * 8 = 8) — threaded so the emit is a genuine lowering, not a blob. The
+    # program gives the types of the two signatures.
+    field_srcb = field_src.encode()
+    field_srcc = ctypes.create_string_buffer(field_srcb, len(field_srcb))
     es = lib.selftest_mic3_module_field(
         ctypes.cast(field_sbuf_c, ctypes.c_void_p).value,
         ctypes.cast(field_soff_c, ctypes.c_void_p).value,
-        2, 8)
+        2, 8, ctypes.cast(field_srcc, ctypes.c_void_p).value, len(field_srcb))
     got = read_string_handle(read_i64_at(es, 0))
     golden = bytes.fromhex(field_golden_hex)
     live = _live_oracle(field_src)
@@ -1605,7 +1616,7 @@ def main() -> int:
     want = live if live is not None else golden
     failures += got != want
     total += 1
-    ok = "PASS (struct_defs + field load, byte-exact vs --emit-mic3, 111B)" \
+    ok = "PASS (struct_defs + field load, byte-exact vs --emit-mic3, 151B)" \
         if got == want else f"FAIL want {want.hex()}"
     print(f"  field    [{len(got)}B] = {got.hex()}  {ok}")
 

@@ -1,4 +1,4 @@
-# The trace of arrays and of constants with a name: rows of closure_netverify.py. Columns: name, SHA-256 of the mic@3 that
+# The trace of arrays, of constants with a name and of operands: rows of closure_netverify.py. Columns: name, SHA-256 of the mic@3 that
 # `mindc FILE --emit-mic3` writes or `none`, program (\n is an escape). `none`: the twin does not know the form of the reference and
 # gives no trace, so an image has the hash of its source. A digest here that is not the one of the reference is a false proof.
 f1	none	fn main() -> i64 { let u: [f64; 1] = [4.5]; return 7; }
@@ -69,8 +69,8 @@ t_f_nest	5d1be429f89849e151995fcb4a86b23e0e028ff98860e087c43429c6b6989ae4	fn mai
 t_i_nest	345ac719e223c022933d1a95e40716d0cf6069fcab1b16b44b2aa3ae852cdf5d	fn main() -> i64 { let u: [[i64; 2]; 2] = [[1, 2], [3, 4]]; return u[1][1]; }
 t_i_nest_n	e8d15ecebf8be3f24acac0290063f92452798c3275c58b8b3a96318240cf6139	fn main() -> i64 { let a: i64 = 1; let u: [[i64; 2]; 2] = [[a, 2], [3, 4]]; return u[1][1]; }
 u_read	fee074830c3cac5163dd806ef3c88f37b5315b53de5aad34a3d1ad4c2f720cc9	fn main() -> i64 { let u = [1.5, 2.5]; return u[0] as i64; }
-u_read_v	efeeba1cc5ea69e07f95c1369962bc6035915f863eb9e03159b05b9968b63d3f	fn main() -> i64 { let u = [1.5, 2.5]; let i: i64 = 1; let x: f64 = u[i]; return x as i64; }
-u_read_sum	deb61386ca1147142fcd027799f69effb2642426b35c84837282add83edc72ad	fn main() -> i64 { let u = [1.5, 2.5]; let x: f64 = u[0] + u[1]; return x as i64; }
+u_read_v	none	fn main() -> i64 { let u = [1.5, 2.5]; let i: i64 = 1; let x: f64 = u[i]; return x as i64; }
+u_read_sum	none	fn main() -> i64 { let u = [1.5, 2.5]; let x: f64 = u[0] + u[1]; return x as i64; }
 u_bits	d2f5777efc71d5875e33dd2bf3b66103e6a9352a1b803106be0b76f70da5e63f	fn main() -> i64 { let u = [1.5, 2.5]; if __mind_f64_to_bits(u[0]) > 0 { return 7; } return 1; }
 p_read	none	fn f(a: [f64; 2]) -> f64 { let x: f64 = a[0] * 2.0; return x; } fn main() -> i64 { return f([1.5, 2.5]) as i64; }
 mut_i	ae1400d9fb5777c0ec5cd6484cced2820ea3fdfe270417445cf18c12c85025e8	fn main() -> i64 { let mut u: [i64; 2] = [1, 2]; u = [3, 4]; return u[0]; }
@@ -87,7 +87,7 @@ asg_f	none	fn main() -> i64 { let mut u = [1.5, 2.5]; u = [4.5, 5.5]; return u[0
 arg_f2	none	fn f(a: [f64; 2]) -> f64 { return a[0]; } fn main() -> i64 { let k: f64 = 3.0; return f([k, k]) as i64; }
 arg_i	2189b4951eb6d2245e765398c24f19912d050b964500f7f3176f0ba2f8abef83	fn f(a: [i64; 2]) -> i64 { return a[0]; } fn main() -> i64 { return f([3, 4]); }
 arg_e	0c43223a11f85f1f0c439c8e08dd16c967292b478c5f6e23866c914722531354	enum C { A, B } fn f(a: i64) -> i64 { return a; } fn main() -> i64 { return f(C::B); }
-enum_u8	7f0691b1022228cc24c8009fc04d56c9b364cce5736809e6c8ef1b28498e8672	enum C { A, B } fn main() -> i64 { let a: u8 = 254; return ((a + C::B) / 2) as i64; }
+enum_u8	none	enum C { A, B } fn main() -> i64 { let a: u8 = 254; return ((a + C::B) / 2) as i64; }
 enum_add	5f31cf62327dffea7f60230aa09fe4810558394378ee709564ba85ff4f0f5751	enum C { A, B } fn main() -> i64 { let a: i64 = 254; return (a + C::B) as i64; }
 const_u8	none	const K: u8 = 4; fn main() -> i64 { let a: u8 = 254; let b: u8 = a + K; return b as i64; }
 const_u8_mul	none	const K: u8 = 4; fn main() -> i64 { let a: u8 = 254; return ((K * a) >> 1) as i64; }
@@ -149,7 +149,7 @@ k8_1plus	a1122a9098b41747409cc39a35b3885772cf3ab8d00d8ef557bdf3cc8b1b8624	const 
 k8_shr64	03df7868748a8fb84b0eda536af0992e3b1d007f322daccc4979a248c8d1f34d	const K: u8 = 4; fn main() -> i64 { let a: i64 = 256; return a >> K; }
 k8_shl64	8a553b76e54c033494ca999bd6ef1ce5db6530d3f74b74e96c44b8e383d13b25	const K: u8 = 4; fn main() -> i64 { let a: i64 = 256; return a << K; }
 k8_callsum	none	const K: u8 = 4; fn g() -> u8 { return 3; } fn main() -> i64 { return (g() + K) as i64; }
-k8_callsum64	8e61a628fda4d2a72076f114e079b94fa0ccd6f92d4d1badef14310a6e06066d	const K: u8 = 4; fn g() -> i64 { return 3; } fn main() -> i64 { return g() + K; }
+k8_callsum64	none	const K: u8 = 4; fn g() -> i64 { return 3; } fn main() -> i64 { return g() + K; }
 k8_expr	none	const K: u8 = 4; fn main() -> i64 { let a: u8 = 9; return ((a * 2) + K) as i64; }
 k8_expr64	603b8288aef9c391dd2b7e243afe257df4fab893787b5d2200998bd5c1fe7e11	const K: u8 = 4; fn main() -> i64 { let a: i64 = 9; return (a * 2) + K; }
 k8_neg_grp	53269bc774a96ed47fa9a28c3a6290d86bdda673b728d9bda239a1f3f54c594c	const K: i64 = 4; fn main() -> i64 { return -(K); }
@@ -251,3 +251,50 @@ own_name_for_copy_0	4206c6b6f1174cf99c1c181fec184398acd6f0177a155bb43d5be20b9859
 own_name_for_name_copy_0	813efe2cbf707abbc0b3104225590628ff8662e61134b4a11aa23acb178c5ffa	pub fn f(a: i64) -> i64 { let v: i64 = 8 | 6; let mut s: i64 = 0; for v in 0..3 { s = s + v; } return v; }
 own_name_block_in_loop_copy_0	none	pub fn f(a: i64) -> i64 { let v: i64 = 8 | 6; let mut c: i64 = 0; while c < 4 { { let mut v: i64 = v; v = v + 1; } c = c + 1; } return v; }
 own_name_outer_first_copy_0	d201f93e5717ff4eb3a22f6105f5b6e87ac9e5a9b7c87b6dc1a62ed84049d138	pub fn f(a: i64) -> i64 { let mut v: i64 = 8 | 6; let mut c: i64 = 0; while c < 4 { v = v + 1; let mut v: i64 = v; v = v + 1; c = c + 1; } return v; }
+# The elements of a computed list whose type the reference converts, beside the ones that it reads as they are.
+i8_read	none	fn main() -> i64 { let a: i8 = 5; let u = [a, a]; return u[1] as i64; }
+u16_letread	none	fn main() -> i64 { let a: u16 = 60000; let u = [a, a]; let x = u[1]; return x as i64; }
+i32_read	84477eceb5ddd85b8ed46f320f8e4d5c8350d7f08a0c27e105b6720b77439ec9	fn main() -> i64 { let a: i32 = 70000; let u = [a, a]; return u[1] as i64; }
+i32_letread	none	fn main() -> i64 { let a: i32 = 70000; let u = [a, a]; let x = u[1]; return x as i64; }
+u64_param	none	fn f(p: u64) -> i64 { let u = [p, p]; return u[1] as i64; } fn main() -> i64 { return f(250); }
+f64_read	d412bc3b3347ab82f1b057ddf72f7c03fb85cc911b2f12aff22bf4de9992bdf6	fn main() -> i64 { let a: f64 = 1.5; let u = [a, a]; return u[1] as i64; }
+f64_letread	none	fn main() -> i64 { let a: f64 = 1.5; let u = [a, a]; let x = u[1]; return x as i64; }
+f64_inif	none	fn main() -> i64 { let a: f64 = 1.5; let u = [a, a]; if u[0] == u[1] { return 3; } return 4; }
+bool_inif	3ba23c5de9bbd6ab9fc101e5d7a26d3733737481d3d7c0cb70e40f196c286075	fn main() -> i64 { let a: bool = true; let u = [a, a]; if u[0] == u[1] { return 3; } return 4; }
+i64_loop	d2593cb267150da61eb3228ba7829ca1d5a69adaf99c95f4e5b6418b19fe1d45	fn main() -> i64 { let a: i64 = 250; let u = [a, a]; let mut s: i64 = 0; for i in 0..2 { s = s + u[i]; } return s; }
+i32_nested	44eed8c521ea40925bacf3f613be3bd089fd389558c6c2f92766b88e35459224	fn main() -> i64 { let a: i32 = 70000; let u = [[a, a], [a, a]]; return u[1][0] as i64; }
+ls_row	none	fn main() -> i64 { let k: u8 = 3; let u = [[k, 2], [3, k]]; let r = u[0]; return r[0] as i64; }
+ls_rowlet	none	fn main() -> i64 { let k: u8 = 3; let u = [[k, 2], [3, k]]; let r = u[0][1]; return r as i64; }
+i32_sum	none	fn main() -> i64 { let a: i32 = 70000; let u = [a + a, a]; return u[1] as i64; }
+mix_i8_i32	0d315a9453f3842719239756bbaf18da7aa2b2c91d82186b60ff975f7b5f0d3f	fn main() -> i64 { let k: i8 = 3; let u = [k as i32, 3]; return u[0] as i64; }
+twolets	3114a4519922371827d054684364fe418f23822648660d2a364ed3d35e831cd9	fn main() -> i64 { let k: u8 = 3; let u = [k, 2]; let u = [4, 5]; return u[0] as i64; }
+# A computed list that goes into a fixed array or a parameter of that type, beside a `Vec` and an array of literals.
+nm_i64_k	none	fn main() -> i64 { let k: i64 = 4; let h: f64 = 0.5; let u = [k, 2]; let v: [i64; 2] = u; return v[0]; }
+nm5_i64_k	none	fn f(w: [i64; 2]) -> i64 { return w[0]; } fn main() -> i64 { let k: i64 = 4; let h: f64 = 0.5; let u = [k, 2]; return f(u); }
+nm6_f64_1	none	fn main() -> i64 { let k: i64 = 4; let h: f64 = 0.5; let u = [1.5, 2.5]; let v: [f64; 2] = (u); return v[0] as i64; }
+nm5_i64_1	5182b768aaf265d6133e14c2bcd64efbebca5134966fe2abab7371e5c915ce01	fn f(w: [i64; 2]) -> i64 { return w[0]; } fn main() -> i64 { let k: i64 = 4; let h: f64 = 0.5; let u = [1, 2]; return f(u); }
+ls_nested	none	fn main() -> i64 { let k: i64 = 3; let u = [[k, 2], [3, 4]]; let v: [i64; 2] = u[0]; return v[0]; }
+ls_vec	354cfc29ab10eb640d44a27fa195713c2cc05e9c05c75c98803cf796e41f91ad	import std.vec; fn f(v: Vec<i64>) -> i64 { return v[0]; } fn main() -> i64 { let k: i64 = 3; let u = [k, 2]; return f(u); }
+# The minus of a value that is no literal, by its type.
+neg_f64_ret	none	fn f(a: f64) -> f64 { return -a; } fn main() -> i64 { let x: f64 = f(1.5); return 7; }
+neg_f64_call	none	fn g() -> f64 { return 1.5; } fn f() -> f64 { return -g(); } fn main() -> i64 { let x: f64 = f(); return 7; }
+neg_i8	none	fn f(a: i8) -> i8 { return -a; } fn main() -> i64 { return f(3) as i64; }
+neg_i64	02a6d2e6b46bfb1aac6553133ef5672c0efbd95bbf1d2bc1dff77627623f5bbb	fn f(a: i64) -> i64 { return -a; } fn main() -> i64 { return f(3); }
+neg_i32	6728ab042363ca990514e94d315cf018c84d2f0b01c6c0f7ba7b7efe9a2bd6b1	fn f(a: i32) -> i32 { return -a; } fn main() -> i64 { return f(3) as i64; }
+f_parneg	d19d4faf12c69d4c98d68ca40fc884b6a3f79fa19aee64d60571849f539c9273	fn main() -> i64 { let a: f64 = 4.0; let u = [(-4.0), 1.0]; return u[0] as i64; }
+# Two operands of other sizes, by what gives the type: a parameter, a `let`, a cast, a call, a constant or a variant.
+par_par_cast	0b3a7ec2b8d0d393ce41afb4c6ce8bd677453a12a64212fed3c9c3bf957916b1	const K: i32 = 7; fn h() -> i32 { return 3; } fn w(x: i32) -> i64 { return x as i64; } fn v(x: i64) -> i64 { return x; } fn f(p: i32, m: i64) -> i64 { return (p + p) as i64; } fn main() -> i64 { return f(3, 4); }
+let_let_cast	none	const K: i32 = 7; fn h() -> i32 { return 3; } fn w(x: i32) -> i64 { return x as i64; } fn v(x: i64) -> i64 { return x; } fn f(p: i32, m: i64) -> i64 { let a: i32 = p; return (a + a) as i64; } fn main() -> i64 { return f(3, 4); }
+cast_lit_let32	none	const K: i32 = 7; fn h() -> i32 { return 3; } fn w(x: i32) -> i64 { return x as i64; } fn v(x: i64) -> i64 { return x; } fn f(p: i32, m: i64) -> i64 { let x: i32 = (m as i32) + 5; return x as i64; } fn main() -> i64 { return f(3, 4); }
+par_lit_arg32	93641f06fcf3e22dc0e063003c5652012412f4573b2469f772076113b874cb5a	const K: i32 = 7; fn h() -> i32 { return 3; } fn w(x: i32) -> i64 { return x as i64; } fn v(x: i64) -> i64 { return x; } fn f(p: i32, m: i64) -> i64 { return w(p + 5); } fn main() -> i64 { return f(3, 4); }
+call_const_ret	none	const K: i32 = 7; fn h() -> i32 { return 3; } fn w(x: i32) -> i64 { return x as i64; } fn v(x: i64) -> i64 { return x; } fn f(p: i32, m: i64) -> i64 { return h() + K; } fn main() -> i64 { return f(3, 4); }
+call_lit_ret	5516ea8c02f90d56ab100f15f36956b691e58d577e9473f0d01737b7b088d902	const K: i32 = 7; fn h() -> i32 { return 3; } fn w(x: i32) -> i64 { return x as i64; } fn v(x: i64) -> i64 { return x; } fn f(p: i32, m: i64) -> i64 { return h() + 5; } fn main() -> i64 { return f(3, 4); }
+const_lit_cast	473476501d7c03ef02f140f4b007264b6c9d1ac37aa2dd5f0208d9d40ec5385e	const K: i32 = 7; fn h() -> i32 { return 3; } fn w(x: i32) -> i64 { return x as i64; } fn v(x: i64) -> i64 { return x; } fn f(p: i32, m: i64) -> i64 { return (K + 5) as i64; } fn main() -> i64 { return f(3, 4); }
+k6	none	fn g() -> i64 { return 3; } fn main() -> i64 { let k: u8 = 4; return g() + k; }
+k7	none	const K: u8 = 4; fn g() -> i64 { return 3; } fn main() -> i64 { return K + g(); }
+k5	7d20d97a34b1add449a7ecd85ca1547539b10f75e4d204edae21191e1e8b9746	fn g() -> i64 { return 3; } fn main() -> i64 { return g() + 4; }
+e1	none	enum C { A, B } fn main() -> i64 { let a: u8 = 3; return (a * C::B) as i64; }
+e2	dadb8917b74c6e227b0a00054f0ca03cb81cd4a213bc1f4067ed291fc62af836	enum C { A, B } fn main() -> i64 { let a: u8 = 3; return (C::B + a) as i64; }
+e11	none	enum C { A, B } fn main() -> i64 { let a: u8 = 3; let b: i32 = 4; return (a + b) as i64; }
+e10	02359a4b2c4f6439005ac8e537fc2ffd0255384f18335de15380d38ee373cf5b	enum C { A, B } fn main() -> i64 { let a: i32 = 3; let b: i64 = 4; return (a + b) as i64; }
+cs15	0d10b53cce88c7cffb4e71f8f806c6e2f2bd152747a1e9bb3017fc3dcafc3052	fn g(x: u8) -> u8 { return x; } fn main() -> i64 { let a: i64 = 1; let k: u8 = 3; return a + g(k); }

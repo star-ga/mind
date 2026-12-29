@@ -1,0 +1,244 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Values that the reference converts and the mic@3 twin does not, by their kind (nb_twin_types.mind).
+//
+//   u[i]                         of a computed list whose elements are no i64 and no truth value: a mask
+//                                or a call. Only `u[i] as T` of an i32, a u32 or an f64 is the same.
+//   [a + b, ..]                  with an i32 or a u32: a call behind the sum
+//   -x                           of a float that is no literal, or of an integer of another size
+//   let v: [T; N] = u;  f(u)     of a computed list `u`: a test of the length and a copy
+//   a + b                        of 32 bits when one is a `let` or a cast, of two sizes when one is a
+//                                call, and with a variant of an enum behind at most 32 bits
+//
+// Each form gets the poison leaf (nb_twin_refuse.mind): the image has the hash of its source.
+// PART RULE: intrinsics and other parts only.
+
+import nb_arr_fold;
+import nb_ast;
+import nb_emit_core;
+import nb_lastdef;
+import nb_narrow_code;
+import nb_paren;
+import nb_twin_refuse;
+import nb_twin_types;
+import nb_value_elem;
+import nb_value_width;
+
+// ===== Lists =====
+
+// Write the kind of the elements on the literal: the first one that is not plain, also in a row.
+pub fn twk_cells(src: i64, aliases: i64, frt: i64, env: i64, lit: i64) -> i64 {
+    let mut kind: i64 = twk_plain();
+    let mut i: i64 = 0;
+    while i < ast_aux(lit) {
+        kind = twk_first(kind, twk_cell(src, aliases, frt, env, paren_inner(__mind_load_i64(ast_child1(lit) + i * 8))));
+        i = i + 1;
+    }
+    __mind_store_i64(lit + 56, kind);
+    kind
+}
+
+pub fn twk_first(a: i64, b: i64) -> i64 {
+    if a == twk_plain() {
+        return b;
+    }
+    a
+}
+
+pub fn twk_cell(src: i64, aliases: i64, frt: i64, env: i64, cell: i64) -> i64 {
+    if ast_kind(cell) == ast_array_lit() {
+        return __mind_load_i64(cell + 56);
+    }
+    let k: i64 = twk_of(src, aliases, frt, env, cell);
+    if twk_is_half(k) == 1 {
+        return twk_cell_sum(cell, k);
+    }
+    k
+}
+
+pub fn twk_cell_sum(cell: i64, k: i64) -> i64 {
+    if ast_kind(cell) == ast_binop() {
+        let _p: i64 = twr_poison(cell);
+    }
+    k
+}
+
+// The word of an index node before the pass visits it says what takes the element: 1 a cast or an
+// intrinsic, 2 the next index, 0 anything else.
+pub fn twk_taken(node: i64, by: i64) -> i64 {
+    if ast_kind(paren_inner(node)) == ast_index() {
+        __mind_store_i64(paren_inner(node) + 56, by)
+    }
+    0
+}
+
+pub fn twk_read(src: i64, env: i64, node: i64) -> i64 {
+    let by: i64 = __mind_load_i64(node + 56);
+    let k: i64 = twk_elem(src, env, node);
+    if (k - twk_plain()) * (by - 2) == 0 {
+        return 0;
+    }
+    if by == 1 {
+        if twk_is_half(k) + (k == twk_f64()) as i64 == 1 {
+            return 0;
+        }
+    }
+    twr_poison(node)
+}
+
+// ===== Operands =====
+
+pub fn twk_neg(src: i64, aliases: i64, frt: i64, env: i64, operand: i64) -> i64 {
+    if ast_kind(operand) == ast_float_lit() {
+        return 0;
+    }
+    let k: i64 = twk_of(src, aliases, frt, env, operand);
+    if k == twk_plain() {
+        return 0;
+    }
+    if twk_is_half(k) == 1 {
+        return 0;
+    }
+    twr_poison(paren_inner(operand))
+}
+
+pub fn twk_binop(src: i64, aliases: i64, frt: i64, env: i64, node: i64) -> i64 {
+    if alias_is_arith_op(ast_aux(node)) == 0 {
+        return 0;
+    }
+    let a: i64 = paren_inner(ast_child0(node));
+    let b: i64 = paren_inner(ast_child1(node));
+    let l: i64 = twk_of(src, aliases, frt, env, a);
+    let r: i64 = twk_of(src, aliases, frt, env, b);
+    if twk_beside(src, frt, a, l, b, r) + twk_beside(src, frt, b, r, a, l) != 0 {
+        return twr_poison(node);
+    }
+    if twk_variant(b) * twk_narrow(l) == 1 {
+        return twr_poison(node);
+    }
+    0
+}
+
+// 1 iff the reference converts `a` of the kind l beside `b` of the kind r.
+pub fn twk_beside(src: i64, frt: i64, a: i64, l: i64, b: i64, r: i64) -> i64 {
+    let digits: i64 = (ast_kind(b) == ast_int_lit()) as i64 * (1 - ast_lit_named(b));
+    if l == twk_half() {
+        return (digits + twk_variant(b) + twk_narrow(r) != 0) as i64;
+    }
+    if l == twk_loose() {
+        if r == twk_small() {
+            return 1;
+        }
+    }
+    if ast_kind(a) != ast_call() {
+        return 0;
+    }
+    if nbfx_scan(frt, src, ast_span_lo(ast_child0(a)), ast_span_hi(ast_child0(a)), frt_count(frt), 0) < 0 {
+        return 0;
+    }
+    if l != twk_loose() {
+        return (l != r) as i64 * (r == twk_small()) as i64;
+    }
+    if r == twk_loose() {
+        return (ast_kind(b) == ast_int_lit()) as i64;
+    }
+    1 - digits
+}
+
+// 1 iff the literal is a variant of an enum: a constant has the text of its type.
+pub fn twk_variant(node: i64) -> i64 {
+    if ast_kind(node) != ast_int_lit() {
+        return 0;
+    }
+    ast_lit_named(node) * (ast_aux(node) == 0) as i64
+}
+
+// ===== A computed list for a fixed array =====
+
+// Poison `value`, which goes into a place of the type `[T; N]`, when it is a computed list and no
+// literal (twr_let and twr_args know the literal).
+pub fn twk_fixed(src: i64, env: i64, value: i64) -> i64 {
+    let v: i64 = paren_inner(value);
+    if ast_kind(v) == ast_array_lit() {
+        return 0;
+    }
+    let lit: i64 = twk_list(src, env, v);
+    if lit == 0 {
+        return 0;
+    }
+    if arr_is_vec(src, lit) == 0 {
+        return 0;
+    }
+    twr_poison(v)
+}
+
+// The kind of the binding that `stmt` makes, for the table of the names.
+pub fn twk_let(src: i64, aliases: i64, frt: i64, env: i64, stmt: i64) -> i64 {
+    if arr_typed(src, ast_span_hi(ast_child0(stmt))) == 1 {
+        let _f: i64 = twk_fixed(src, env, ast_child2(stmt));
+    }
+    let ty: i64 = ast_child1(stmt);
+    if vw_let_typed(ty) == 1 {
+        return twk_text(src, aliases, ast_span_lo(ty), ast_span_hi(ty));
+    }
+    twk_of(src, aliases, frt, env, ast_child2(stmt))
+}
+
+// The arguments of the call are visited next: an intrinsic takes an element as it is.
+pub fn twk_enter(src: i64, call: i64) -> i64 {
+    let lo: i64 = ast_span_lo(ast_child0(call));
+    if ast_span_hi(ast_child0(call)) - lo < 7 {
+        return 0;
+    }
+    // `__mind_` as one number, the first byte lowest.
+    if (__mind_load_i64(src + lo) & 72057594037927935) != 26850548165467999 {
+        return 0;
+    }
+    let mut i: i64 = 0;
+    while i < ast_aux(call) {
+        let _t: i64 = twk_taken(__mind_load_i64(ast_child1(call) + i * 8), 1);
+        i = i + 1;
+    }
+    0
+}
+
+pub fn twk_args(src: i64, frt: i64, env: i64, call: i64) -> i64 {
+    let args: i64 = ast_child1(call);
+    let n: i64 = ast_aux(call);
+    let name: i64 = ast_child0(call);
+    let mut i: i64 = 0;
+    while i < n {
+        let arg: i64 = __mind_load_i64(args + i * 8);
+        if twk_list(src, env, arg) != 0 {
+            let f: i64 = nbfx_scan(frt, src, ast_span_lo(name), ast_span_hi(name), frt_count(frt), 0);
+            if f >= 0 {
+                if twk_param_fixed(src, frt_name_hi(frt, f), i) == 1 {
+                    let _p: i64 = twk_fixed(src, env, arg);
+                }
+            }
+        }
+        i = i + 1;
+    }
+    0
+}
+
+// 1 iff parameter i of the function whose name ends at src[p] has the type `[T; N]`.
+pub fn twk_param_fixed(src: i64, p: i64, i: i64) -> i64 {
+    if load_byte(src, p) != 40 {
+        return twk_param_fixed(src, p + 1, i);
+    }
+    twk_param_at(src, p + 1, i)
+}
+
+pub fn twk_param_at(src: i64, p: i64, i: i64) -> i64 {
+    let end: i64 = arr_param_end(src, p, 0);
+    if i > 0 {
+        if end < 0 {
+            return 0;
+        }
+        return twk_param_at(src, end + 1, i - 1);
+    }
+    arr_typed(src, arr_byte_at(src, p, end * ((end > 0) as i64 * 2 - 1), 58))
+}

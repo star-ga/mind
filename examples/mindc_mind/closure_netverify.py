@@ -16,7 +16,8 @@ import os
 # Every case is (label, source, want_rc, expect): "OK" = must run and return
 # want_rc; "0B" = must refuse (zero bytes). A wrong rc or an emitted ELF on a
 # 0B case is a fail-OPEN miscompile and MUST be reported FAIL, never PASS.
-import ctypes, hashlib, pathlib, subprocess, tempfile, sys, os
+import concurrent.futures, ctypes, hashlib, pathlib, subprocess, tempfile, sys, os
+from _selfhost_so import resolve_mindc  # noqa: E402
 from _selfhost_sources import core_limit_argv  # noqa: E402
 
 so = os.environ.get("MINDC_SO")
@@ -109,9 +110,18 @@ def trace(s):
     return hashlib.sha256(ctypes.string_at(rd(sh, 0), rd(sh, 8))).hexdigest()
 
 
+def host_digest(s):
+    """The SHA-256 of the trace that the reference writes for the program, or its exit status when it writes none."""
+    with tempfile.TemporaryDirectory() as d:
+        src, out = pathlib.Path(d) / "p.mind", pathlib.Path(d) / "p.mic3"
+        src.write_bytes(s.encode())
+        rc = subprocess.run([MINDC, "--emit-mic3", str(out), str(src)], capture_output=True, timeout=120).returncode
+        return hashlib.sha256(out.read_bytes()).hexdigest() if rc == 0 else f"status {rc}"
+
+
 fails = 0
 # testdata/extern_trace_rows.tsv: the trace of an extern block is the canonical one, and no comment is part of it.
-# testdata/value_trace_rows.tsv: the trace of an array or of a const is the canonical one, or there is none.
+# testdata/value_trace_rows.tsv: the trace of an array, a const or two operands is the canonical one, or there is none.
 NONE = hashlib.sha256(b"").hexdigest()
 TRACES = table("extern_trace_rows.tsv") + [(n, NONE if w == "none" else w, src) for n, w, src in table("value_trace_rows.tsv")]
 for label, want, src in TRACES:
@@ -119,6 +129,15 @@ for label, want, src in TRACES:
     fails += got != want
     if got != want:
         print("FAIL trace %-56s want=%s got=%s" % (label, want[:16], got[:16]))
+# A pinned digest that is not the one of the reference is a false proof, also when the twin writes the same bytes.
+MINDC = resolve_mindc()
+PINNED = [(label, want, src) for label, want, src in TRACES if want != NONE]
+with concurrent.futures.ThreadPoolExecutor(min(8, os.cpu_count() or 1)) as pool:
+    HOST = list(pool.map(lambda row: host_digest(row[2]), PINNED))
+for (label, want, _), got in zip(PINNED, HOST):
+    if got != want:
+        fails += 1
+        print("FAIL pin   %-56s want=%s reference=%s" % (label, want[:16], got[:16]))
 for label, src, want_rc, expect in CASES:
     st, rc = run(src)
     if expect == "0B":
@@ -131,5 +150,6 @@ for label, src, want_rc, expect in CASES:
         fails += 1
     print("%-4s %-62s want=%-8s got=%s" % ("PASS" if ok else "FAIL", label,
                                            expect if expect == "0B" else "rc=%d" % want_rc, got))
-print("closure_netverify: %d/%d PASS" % (len(CASES) + len(TRACES) - fails, len(CASES) + len(TRACES)))
+TOTAL = len(CASES) + len(TRACES) + len(PINNED)
+print("closure_netverify: %d/%d PASS (%d pinned digests are those of the reference)" % (TOTAL - fails, TOTAL, len(PINNED)))
 sys.exit(1 if fails else 0)

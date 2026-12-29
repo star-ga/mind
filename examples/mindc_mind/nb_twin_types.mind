@@ -1,0 +1,181 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The kind of a value in the pass for the trace of the twin: does the reference convert it? The table of
+// the names has a word for the struct row of a binding, which only the native emitter needs; in this
+// pass it holds the kind, and the word of an array literal holds the kind of its elements.
+// The forms that are refused for it are in nb_twin_convert.mind.
+// PART RULE: intrinsics and other parts only.
+
+import nb_ast;
+import nb_lastdef;
+import nb_name_tables;
+import nb_narrow_code;
+import nb_paren;
+import nb_prim_desc;
+import nb_twin_refuse;
+import nb_type_alias;
+import nb_value_elem;
+import nb_value_width;
+import nb_width_env;
+
+// An i64, a truth value, a value without a number, or one whose type this file does not know.
+pub fn twk_plain() -> i64 {
+    0 - 1
+}
+
+// i32 and u32: the type that a `let` or a cast gives.
+pub fn twk_half() -> i64 {
+    0 - 3
+}
+
+// The same types of a parameter, a constant or the result of a call.
+pub fn twk_loose() -> i64 {
+    0 - 8
+}
+
+// The kind `k` for a value whose type the reference does not keep at the value.
+pub fn twk_given(k: i64) -> i64 {
+    if k == twk_half() {
+        return twk_loose();
+    }
+    k
+}
+
+// The integer types of 8 and 16 bits.
+pub fn twk_small() -> i64 {
+    0 - 4
+}
+
+pub fn twk_f64() -> i64 {
+    0 - 5
+}
+
+// u64 and usize.
+pub fn twk_big() -> i64 {
+    0 - 6
+}
+
+pub fn twk_f32() -> i64 {
+    0 - 7
+}
+
+// The kind of the type that the text src[lo..hi) names.
+pub fn twk_text(src: i64, aliases: i64, lo: i64, hi: i64) -> i64 {
+    let e: i64 = vw_alias_end(src, aliases, lo, hi);
+    let c: i64 = if e >= 0 {
+        prim_code_of(src, alias_target_lo(aliases, e), alias_target_hi(aliases, e))
+    } else {
+        prim_code_of(src, lo, hi)
+    };
+    if c < 0 {
+        return twk_plain();
+    }
+    if prim_code_is_bool(c) == 1 {
+        return twk_plain();
+    }
+    let w: i64 = prim_code_width(c);
+    if prim_code_is_float(c) == 1 {
+        if vw_bits(w) == 64 {
+            return twk_f64();
+        }
+        return twk_f32();
+    }
+    if vw_is_u64(c, w) == 1 {
+        return twk_big();
+    }
+    if alias_is_narrow_code(w) == 0 {
+        return twk_plain();
+    }
+    if vw_bits(w) == 32 {
+        return twk_half();
+    }
+    twk_small()
+}
+
+// The kind of a value that the pass has visited.
+pub fn twk_of(src: i64, aliases: i64, frt: i64, env: i64, node: i64) -> i64 {
+    let k: i64 = ast_kind(node);
+    if k == ast_ident() {
+        return alias_env_struct(env, src, ast_span_lo(node), ast_span_hi(node));
+    }
+    if k == ast_float_lit() {
+        return twk_f64();
+    }
+    if k == ast_int_lit() {
+        if ast_lit_named(node) * ast_aux(node) == 0 {
+            return twk_plain();
+        }
+        return twk_given(twk_text(src, aliases, ast_child2(node), ast_aux(node)));
+    }
+    if (k - ast_paren()) * (k - ast_neg()) == 0 {
+        return twk_of(src, aliases, frt, env, ast_child0(node));
+    }
+    if k == ast_cast() {
+        return twk_text(src, aliases, ast_child1(node), ast_child2(node));
+    }
+    if k == ast_call() {
+        let name: i64 = ast_child0(node);
+        let f: i64 = nbfx_scan(frt, src, ast_span_lo(name), ast_span_hi(name), frt_count(frt), 0);
+        if f < 0 {
+            return twk_plain();
+        }
+        return twk_given(twk_text(src, aliases, frt_retty_lo(frt, f), frt_retty_hi(frt, f)));
+    }
+    if k == ast_index() {
+        return twk_elem(src, env, node);
+    }
+    if k == ast_binop() {
+        return twk_sum(src, aliases, frt, env, node);
+    }
+    twk_plain()
+}
+
+// A comparison is a truth value; each other operation has the kind of the operand that is not plain.
+pub fn twk_sum(src: i64, aliases: i64, frt: i64, env: i64, node: i64) -> i64 {
+    let op: i64 = ast_aux(node);
+    if alias_is_arith_op(op) + nb_div_is_bitwise(op) + twr_is_shift(op) == 0 {
+        return twk_plain();
+    }
+    let l: i64 = twk_of(src, aliases, frt, env, ast_child0(node));
+    if l != twk_plain() {
+        return l;
+    }
+    twk_of(src, aliases, frt, env, ast_child1(node))
+}
+
+// ===== Lists =====
+
+// The array literal that the value is, names, or is a row or an element of; 0 for none. A tuple is none.
+pub fn twk_list(src: i64, env: i64, node: i64) -> i64 {
+    let lit: i64 = vw_array_lit(src, env, vw_index_root(paren_inner(node)));
+    if lit == 0 {
+        return 0;
+    }
+    if ast_kind(lit) != ast_array_lit() {
+        return 0;
+    }
+    if ast_child0(lit) == 1 {
+        return 0;
+    }
+    lit
+}
+
+// The kind of the elements of the list that `node` reads.
+pub fn twk_elem(src: i64, env: i64, node: i64) -> i64 {
+    let lit: i64 = twk_list(src, env, node);
+    if lit == 0 {
+        return twk_plain();
+    }
+    __mind_load_i64(lit + 56)
+}
+
+pub fn twk_is_half(k: i64) -> i64 {
+    ((k - twk_half()) * (k - twk_loose()) == 0) as i64
+}
+
+// 1 for a type of at most 32 bits.
+pub fn twk_narrow(k: i64) -> i64 {
+    ((k - twk_half()) * (k - twk_loose()) * (k - twk_small()) == 0) as i64
+}

@@ -34,10 +34,12 @@ VERDICT:
 
 import ctypes
 import pathlib
+import subprocess
 import sys
+import tempfile
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent.resolve()))
-from _selfhost_so import resolve_so  # noqa: E402
+from _selfhost_so import resolve_mindc, resolve_so  # noqa: E402
 
 # ---------------------------------------------------------------------------
 # Paths
@@ -239,11 +241,52 @@ def run_smoke(combined_so: pathlib.Path, fixture_path: pathlib.Path) -> bool:
 
 
 # ---------------------------------------------------------------------------
+# A function inside a function
+# ---------------------------------------------------------------------------
+
+INNER_TEXT = pathlib.Path(__file__).parent / "testdata" / "native_names" / "INNER_TEXT.tsv"
+
+
+def text_of(lib: ctypes.CDLL, src: bytes) -> bytes | None:
+    """The text that mindc_compile gives for the program, or None when it refuses it."""
+    buf = ctypes.create_string_buffer(src, len(src))
+    state = lib.mindc_compile(ctypes.c_int64(ctypes.addressof(buf)), ctypes.c_int64(len(src)))
+    handle, next_id, _ = read_emit_state(state)
+    return None if next_id == -1 else read_string_handle(handle)
+
+
+def reference_text(mindc: str, src: bytes) -> bytes | None:
+    """The text of `mindc FILE --emit-ir` without the line end that the command adds, or None when it refuses."""
+    with tempfile.TemporaryDirectory() as tmp:
+        path = pathlib.Path(tmp) / "p.mind"
+        path.write_bytes(src)
+        run = subprocess.run([mindc, str(path), "--emit-ir"], capture_output=True, timeout=120)
+    return run.stdout.removesuffix(b"\n") if run.returncode == 0 else None
+
+
+def run_inner_rows(combined_so: pathlib.Path) -> bool:
+    """Each row of INNER_TEXT.tsv: the text of the reference, or a refusal of a program that the reference takes."""
+    lib, mindc = ctypes.CDLL(str(combined_so), mode=ctypes.RTLD_LOCAL), resolve_mindc()
+    lib.mindc_compile.restype, lib.mindc_compile.argtypes = ctypes.c_int64, [ctypes.c_int64, ctypes.c_int64]
+    rows = [ln.split("\t") for ln in INNER_TEXT.read_text(encoding="utf-8").splitlines() if ln and ln[0] != "#"]
+    bad = 0 if len(rows) >= 25 else 1
+    for name, want, program in rows:
+        src = (program.replace("\\n", "\n") + "\n").encode()
+        got, reference = text_of(lib, src), reference_text(mindc, src)
+        ok = reference is not None and (got is None if want == "refused" else want == "same" and got == reference)
+        bad += not ok
+        print(f"[{'PASS' if ok else 'FAIL'}] inner function {name}: {want}")
+        if not ok:
+            print(f"  reference {reference!r}\n  front end {got!r}")
+    return bad == 0
+
+
+# ---------------------------------------------------------------------------
 # Entry point
 # ---------------------------------------------------------------------------
 
 if __name__ == "__main__":
-    passed = run_smoke(COMBINED_SO, FIXTURE_PATH)
+    passed = run_smoke(COMBINED_SO, FIXTURE_PATH) and run_inner_rows(COMBINED_SO)
     if passed:
         print(
             "\nRESULT: APEX PASS — combined libmindc_mind.so produces MLIR "

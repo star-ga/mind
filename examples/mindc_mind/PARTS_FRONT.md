@@ -119,6 +119,11 @@ new digests in `tests/fixtures/strlit_unchanged_rebless.tsv`.
   `nb_name_slot`, the one lookup of a name. It gives a slot, the innermost declaration first.
 - `nb_twin_refuse.mind`: The forms that the reference lowers in another way than the mic@3 twin: the twin refuses
   them, so an image has no false trace hash.
+- `nb_twin_types.mind`: The kind of a value in the pass for the trace: does the reference convert it?
+- `nb_twin_convert.mind`: The forms that the reference converts by the kind of a value: the elements of a list, a minus,
+  two operands, a list for a fixed array. The twin refuses them.
+- `nb_inner_fns.mind`: A function inside a function: the poison leaf that the parser gives the statement, and the function
+  of the file that the text of a program has for it, with the name of the reference (`NAME$inNUMBER`).
 - `nb_note_class.mind`: The proven class: the forms whose trace hash is equal to the one of the reference in rows. Every
   other program gets the hash of its source (note type 2) with the same code.
 - `nb_note_words.mind`: The words and marks of a program of that class, read from its tokens.
@@ -199,7 +204,8 @@ writes that leave a region, and the writes and exits that leave an expression.
 - `nb_const_names.mind`: The table of the names of the constants of a parse: a range `for`
   over such a name takes the hidden-counter form.
 - `nb_struct_reg.mind`: The struct registry: a growing table of structs and one of their fields.
-- `nb_name_tables.mind`: Small growing tables of name spans: first struct, first fn, unsigned fence.
+- `nb_name_tables.mind`: Small growing tables of name spans: first struct, first fn, unsigned fence, and the readers of
+  the result type of a fn in the return table.
 - `nb_route.mind`: The route: the functions that the mic@3 twin refused, for the HOME path.
 - `nb_struct_order.mind`: The order of the structs by name, made one time after the scan.
 - `nb_twin_binds.mind`: The binding tables of the mic@3 twin, sized from the source of their region.

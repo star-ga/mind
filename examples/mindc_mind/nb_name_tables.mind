@@ -95,3 +95,15 @@ pub fn u64x_push(t: i64, lo: i64, hi: i64) -> i64 {
     __mind_store_i64(r + 8, hi);
     0
 }
+
+// The fn's declared return-type NAME span [lo, hi) (0,0 for a unit/extern/
+// multi-token return). Used by nb_struct_desc_from_call to resolve a struct
+// return type in srt, so an unannotated `let p = mk()` binds p's field-offset
+// descriptor from mk's `-> P` exactly as an explicit `: P` annotation would.
+pub fn frt_retty_lo(t: i64, k: i64) -> i64 {
+    __mind_load_i64(nbtb_row(t, k) + 32)
+}
+
+pub fn frt_retty_hi(t: i64, k: i64) -> i64 {
+    __mind_load_i64(nbtb_row(t, k) + 40)
+}

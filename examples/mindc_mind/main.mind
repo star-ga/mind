@@ -127,6 +127,9 @@ import tc_match_arms;
 import tc_tok_steps;
 import tc_expr_end;
 import nb_twin_refuse;
+import nb_twin_types;
+import nb_twin_convert;
+import nb_inner_fns;
 import nb_note_words;
 import nb_note_class;
 import nb_region_tables;
@@ -2371,7 +2374,8 @@ pub fn emit_mic3_struct_defs_one(s: EmitState, name_idx: i64, f0_idx: i64, f1_id
 // decl -> %0, get_a -> %1, get_b -> %2, so next_id = 3. The FN_DEF bodies keep
 // their own vid space (reset to %0 per fn). strtab[7] in FIRST-SEEN traversal
 // order (instrs walked before the struct_defs registry, per emit_mic3 lines
-// 701/705): get_a, s, __mind_load_i64, get_b, S, a, b -> indices 0..6.
+// 701/705), with the type record of each fn behind its strings: get_a, s,
+// __mind_load_i64, `fn get_a`, S, i64, get_b, `fn get_b`, a, b -> indices 0..9.
 //   ConstI64 %0=0 || Output %0 ||                                  (struct S scaffold)
 //   FN_DEF get_a(s){PARAM %0, CALL %1=load([%0])} ret %1 ||
 //     ConstI64 %1=0 || Output %1 ||
@@ -2379,14 +2383,27 @@ pub fn emit_mic3_struct_defs_one(s: EmitState, name_idx: i64, f0_idx: i64, f1_id
 //     CALL %3=load([%2])} ret %3 || ConstI64 %2=0 || Output %2 ||
 //   struct_defs[S=[a,b]] || const_array_defs=0 || repr_c_structs=0.
 // `foff` (the byte offset of field b = idx*8 = 8) is threaded as a parameter so the
-// emit is a genuine narrow lowering, not a hardcoded blob; reproduces the 111-byte
-// oracle for foff=8. `load_idx` = string index of "__mind_load_i64" (=2).
-pub fn emit_mic3_field_module(s: EmitState, buf: i64, offs: i64, load_idx: i64, foff: i64) -> EmitState {
+// emit is a genuine narrow lowering, not a hardcoded blob; reproduces the oracle
+// for foff=8. `load_idx` = string index of "__mind_load_i64" (=2). `src` is the
+// program itself: the type records read the two signatures there.
+pub fn emit_mic3_field_module(s: EmitState, buf: i64, offs: i64, load_idx: i64, foff: i64, src: i64, src_len: i64) -> EmitState {
+    let tokens: Vec = lex(src, src_len);
+    let root: i64 = parse(tokens, src);
+    let aliases: i64 = alias_table(tokens, src);
+    let get_a: i64 = nth_fn_def(ast_child0(root), ast_aux(root), 0);
+    let get_b: i64 = nth_fn_def(ast_child0(root), ast_aux(root), 1);
+    if get_a * get_b == 0 {
+        return s;
+    }
+    if alias_count(aliases) < 0 {
+        return s;
+    }
+    let ok: i64 = mic3_ok_cell();
     let s1: EmitState = emit_mic3_header(s);
-    let s2: EmitState = emit_mic3_strtab(s1, buf, offs, 7);
+    let s2: EmitState = emit_mic3_strtab(s1, buf, offs, 10);
     let s3: EmitState = emit_uleb128(s2, 3);
     let s4: EmitState = emit_uleb128(s3, 0);
-    let s5: EmitState = emit_uleb128(s4, 8);
+    let s5: EmitState = emit_uleb128(s4, 10);
     // struct S decl -> module-level scaffold ConstI64 %0 / Output %0.
     let s6: EmitState = emit_mic3_const_i64(s5, 0, 0);
     let s7: EmitState = emit_mic3_output(s6, 0);
@@ -2401,11 +2418,11 @@ pub fn emit_mic3_field_module(s: EmitState, buf: i64, offs: i64, load_idx: i64, 
     let s15: EmitState = emit_uleb128(s14, 2);
     let s16: EmitState = emit_mic3_param(s15, 0, 1, 0);
     let s17: EmitState = emit_mic3_call1(s16, 1, load_idx, 0);
-    let s18: EmitState = emit_mic3_const_i64(s17, 1, 0);
+    let s18: EmitState = emit_mic3_const_i64(emit_mic3_sig_record(s17, buf, offs, 10, src, get_a, aliases, ok), 1, 0);
     let s19: EmitState = emit_mic3_output(s18, 1);
-    // get_b(s){ s.b } — name idx 3, one param "s" (str 1), ret %3, body_len 4.
+    // get_b(s){ s.b } — name idx 6, one param "s" (str 1), ret %3, body_len 4.
     let s20: EmitState = es_push(s19, 21);
-    let s21: EmitState = emit_uleb128(s20, 3);
+    let s21: EmitState = emit_uleb128(s20, 6);
     let s22: EmitState = emit_uleb128(s21, 1);
     let s23: EmitState = emit_uleb128(s22, 1);
     let s24: EmitState = emit_uleb128(s23, 0);
@@ -2416,14 +2433,17 @@ pub fn emit_mic3_field_module(s: EmitState, buf: i64, offs: i64, load_idx: i64, 
     let s29: EmitState = emit_mic3_const_i64(s28, 1, foff);
     let s30: EmitState = emit_mic3_binop(s29, 2, 0, 0, 1);
     let s31: EmitState = emit_mic3_call1(s30, 3, load_idx, 2);
-    let s32: EmitState = emit_mic3_const_i64(s31, 2, 0);
+    let s32: EmitState = emit_mic3_const_i64(emit_mic3_sig_record(s31, buf, offs, 10, src, get_b, aliases, ok), 2, 0);
     let s33: EmitState = emit_mic3_output(s32, 2);
-    // Registries: struct_defs[S=[a,b]] (S str 4, a str 5, b str 6), rest empty.
-    emit_mic3_struct_defs_one(s33, 4, 5, 6)
+    if __mind_load_i64(ok) == 0 {
+        return es_new();
+    }
+    // Registries: struct_defs[S=[a,b]] (S str 4, a str 8, b str 9), rest empty.
+    emit_mic3_struct_defs_one(s33, 4, 8, 9)
 }
 
-pub fn selftest_mic3_module_field(buf: i64, offs: i64, load_idx: i64, foff: i64) -> EmitState {
-    emit_mic3_field_module(es_new(), buf, offs, load_idx, foff)
+pub fn selftest_mic3_module_field(buf: i64, offs: i64, load_idx: i64, foff: i64, src: i64, src_len: i64) -> EmitState {
+    emit_mic3_field_module(es_new(), buf, offs, load_idx, foff, src, src_len)
 }
 
 // ===== mic@3 AST-DRIVEN single-struct field-read load (parts 1+2 wired) =====
@@ -2442,18 +2462,16 @@ pub fn selftest_mic3_module_field(buf: i64, offs: i64, load_idx: i64, foff: i64)
 //   idx 0:  FN_DEF f(recv){ PARAM %0 ; CALL %1=load([%0]) } ret %1  (no offset);
 //   idx>0:  FN_DEF f(recv){ PARAM %0 ; CONST %1=idx*8 ;
 //             BINOP %2=Add(%0,%1) ; CALL %3=load([%2]) } ret %3.
-// SCOPE (this slice): exactly ONE struct, ONE param, any accessed field index in
-// that struct. Any other shape returns the seed state unchanged (fail-closed, no
-// partial bytes). Multi-struct keying (a recv typed by the 2nd+ struct) is the
-// next increment — sft_find_struct_body finds only the FIRST struct today.
+// emit_mic3_field_module_multi writes it, for one struct and for more.
 //
 // String table in FIRST-SEEN traversal order (emit_mic3 walks instrs before the
 // struct_defs registry, src/ir/compact/v3/emit.rs:701/705): the FnDef name,
 // then its param name, then the body Call name `__mind_load_i64`, then the
-// struct_defs registry type name and EVERY field in declaration order -> the
-// accessed field lands at string index 4+fidx. `__mind_load_i64` is synthetic
-// (not in source), written into `strbuf` as a literal and interned like any
-// source span (intern_load_i64_literal).
+// strings of the type record, then the struct_defs registry type name and EVERY
+// field in declaration order. A name can stand there already (the record holds
+// the type of the param), so each index is looked up and none is counted.
+// `__mind_load_i64` is synthetic (not in source), written into `strbuf` as a
+// literal and interned like any source span (intern_load_i64_literal).
 //
 // ADDITIVE / canary-isolated: exported only via selftest_mic3_module_field_from_ast;
 // the canary mindc_compile / emit_expr_env ast_field path (const.i64 0) is
@@ -2567,17 +2585,6 @@ pub fn ffa_intern_fields(strbuf: i64, offs: i64, ccell: i64, src: i64, sft: i64,
     ffa_intern_fields(strbuf, offs, ccell, src, sft, k + 1)
 }
 
-// Emit the struct_defs registry field-index list: `count` ulebs, the field at
-// declaration index j being string index `base + j` (base = 4 = first field
-// slot). Mirrors emit_mic3_struct_defs_one's field tail but for N fields.
-pub fn ffa_emit_field_idxs(s: EmitState, base: i64, count: i64, j: i64) -> EmitState {
-    if j >= count {
-        return s;
-    }
-    let s1: EmitState = emit_uleb128(s, base + j);
-    ffa_emit_field_idxs(s1, base, count, j + 1)
-}
-
 // Emit the struct_defs registry field-index list using each field's ACTUAL
 // interned string index (re-interning is idempotent and returns the existing
 // index on a hit). Required when a field name aliases an earlier-interned string
@@ -2590,103 +2597,6 @@ pub fn ffa_emit_field_idxs_interned(s: EmitState, strbuf: i64, offs: i64, ccell:
     let idx: i64 = intern_span(strbuf, offs, ccell, src, sft_table_name_lo(sft, j), sft_table_name_hi(sft, j));
     let s1: EmitState = emit_uleb128(s, idx);
     ffa_emit_field_idxs_interned(s1, strbuf, offs, ccell, src, sft, j + 1)
-}
-
-// AST-driven mic@3 module for a single-struct, single-param field read at any
-// field index. Returns the seed `s` unchanged on any unexpected shape
-// (fail-closed). idx==0 lowers to a direct `__mind_load_i64([recv])`; idx>0 adds
-// the `CONST(idx*8) + BINOP Add + CALL([sum])` offset path (mirrors the
-// src/eval/lower.rs FieldAccess arm and emit_mic3_field_module's get_b case).
-pub fn emit_mic3_field_module_from_ast(s: EmitState, src: i64, src_len: i64, strbuf: i64, offs: i64, ccell: i64) -> EmitState {
-    let tokens: Vec = lex(src, src_len);
-    let sft: i64 = sft_build_table(src, src_len);
-    let ptt: i64 = ptt_build_table(src, src_len);
-    // Shape guards: at least one struct field and exactly one fn param.
-    if sft_table_count(sft) < 1 {
-        return s;
-    }
-    if ptt_table_count(ptt) != 1 {
-        return s;
-    }
-    // Locate `recv.field`; resolve the field name to its struct field index.
-    let dot: i64 = ffa_find_dot(tokens, 0);
-    if dot < 1 {
-        return s;
-    }
-    let recv_lo: i64 = tok_lo(tokens, dot - 1);
-    let recv_hi: i64 = tok_hi(tokens, dot - 1);
-    let fld_lo: i64 = tok_lo(tokens, dot + 1);
-    let fld_hi: i64 = tok_hi(tokens, dot + 1);
-    let fidx: i64 = ffa_field_index(sft, src, fld_lo, fld_hi, 0);
-    if fidx < 0 {
-        return s;
-    }
-    // Receiver-type binding (part 2): the receiver param's declared type name is
-    // the struct type; confirm the receiver names param 0 (fail-closed if not).
-    if span_bytes_equal(src, recv_lo, recv_hi, ptt_table_name_lo(ptt, 0), ptt_table_name_hi(ptt, 0)) != 1 {
-        return s;
-    }
-    // The fn name is the ident two tokens before the param-list `(` — i.e. the
-    // token right before `(`. ptt_find_param_list returns the index just past `(`
-    // (params start = fn_kw+3), so the `(` is at params_start-1 and the name at
-    // params_start-2.
-    let pstart: i64 = ptt_find_param_list(tokens, 0);
-    if pstart < 2 {
-        return s;
-    }
-    let fn_lo: i64 = tok_lo(tokens, pstart - 2);
-    let fn_hi: i64 = tok_hi(tokens, pstart - 2);
-    // Struct type name span (part 2 binding -> the struct_defs registry key).
-    let ty_lo: i64 = ptt_table_type_lo(ptt, 0);
-    let ty_hi: i64 = ptt_table_type_hi(ptt, 0);
-    let n_fields: i64 = sft_table_count(sft);
-    // Intern strings in FIRST-SEEN order (instrs before registry):
-    //   0: fn name, 1: param name, 2: __mind_load_i64, 3: type name,
-    //   4..4+n_fields: every struct field in declaration order. The accessed
-    //   field's string index is therefore 4+fidx.
-    let i_fn: i64 = intern_span(strbuf, offs, ccell, src, fn_lo, fn_hi);
-    let i_recv: i64 = intern_span(strbuf, offs, ccell, src, recv_lo, recv_hi);
-    let i_load: i64 = intern_load_i64_literal(strbuf, offs, ccell);
-    let i_ty: i64 = intern_span(strbuf, offs, ccell, src, ty_lo, ty_hi);
-    let _f: i64 = ffa_intern_fields(strbuf, offs, ccell, src, sft, 0);
-    // String-table count = 4 fixed entries + every struct field.
-    let strc: i64 = 4 + n_fields;
-    // Body shape: idx==0 -> PARAM, CALL([%0]) (len 2, ret %1); idx>0 -> PARAM,
-    // CONST(fidx*8), BINOP Add(%0,%1), CALL([%2]) (len 4, ret %3).
-    let body_len: i64 = ffa_body_len(fidx);
-    let ret_vid: i64 = ffa_ret_vid(fidx);
-    // Assemble: header || strtab(strc) || next_id(2) || exports(0) ||
-    //   5 instrs [ CONST %0 / OUTPUT %0  (struct scaffold)
-    //             FN_DEF f(recv){ <body> } ret %ret_vid
-    //             CONST %1 / OUTPUT %1  (fn scaffold) ]
-    //   || struct_defs[ ty=[fields...] ] || const_array_defs=0 || repr_c_structs=0.
-    let s1: EmitState = emit_mic3_header(s);
-    let s2: EmitState = emit_mic3_strtab(s1, strbuf, offs, strc);
-    let s3: EmitState = emit_uleb128(s2, 2);
-    let s4: EmitState = emit_uleb128(s3, 0);
-    let s5: EmitState = emit_uleb128(s4, 5);
-    let s6: EmitState = emit_mic3_const_i64(s5, 0, 0);
-    let s7: EmitState = emit_mic3_output(s6, 0);
-    // FN_DEF header: name idx, 1 param (name, vid 0), ret %ret_vid, body_len.
-    let s8: EmitState = es_push(s7, 21);
-    let s9: EmitState = emit_uleb128(s8, i_fn);
-    let s10: EmitState = emit_uleb128(s9, 1);
-    let s11: EmitState = emit_uleb128(s10, i_recv);
-    let s12: EmitState = emit_uleb128(s11, 0);
-    let s13: EmitState = emit_mic3_opt_vid(s12, 1, ret_vid);
-    let s14: EmitState = es_push(s13, 0);
-    let s15: EmitState = emit_uleb128(s14, body_len);
-    let s16: EmitState = emit_mic3_param(s15, 0, i_recv, 0);
-    let s17: EmitState = ffa_emit_body(s16, fidx, i_load);
-    let s18: EmitState = emit_mic3_const_i64(s17, 1, 0);
-    let s19: EmitState = emit_mic3_output(s18, 1);
-    // Registry: one struct (ty=[field0..fieldN-1]).
-    let s20: EmitState = emit_uleb128(s19, 1);
-    let s21: EmitState = emit_uleb128(s20, i_ty);
-    let s22: EmitState = emit_uleb128(s21, n_fields);
-    let s23: EmitState = ffa_emit_field_idxs(s22, 4, n_fields, 0);
-    let s24: EmitState = emit_uleb128(s23, 0);
-    emit_uleb128(s24, 0)
 }
 
 // FN_DEF body_len for a field-read: idx 0 -> 2 (PARAM, CALL); idx>0 -> 4
@@ -2720,7 +2630,7 @@ pub fn ffa_emit_body(s: EmitState, fidx: i64, i_load: i64) -> EmitState {
 }
 
 pub fn selftest_mic3_module_field_from_ast(src: i64, src_len: i64, strbuf: i64, offs: i64, ccell: i64) -> EmitState {
-    emit_mic3_field_module_from_ast(es_new(), src, src_len, strbuf, offs, ccell)
+    emit_mic3_field_module_multi(es_new(), src, src_len, strbuf, offs, ccell)
 }
 
 // ===========================================================================
@@ -3107,9 +3017,9 @@ pub fn slit_emit_ctor_fndef(s: EmitState, src: i64, strbuf: i64, offs: i64, strc
 //   * struct item     -> scaffold(k) only
 //   * ctor fn item    -> slit_emit_ctor_fndef(...) + scaffold(k)
 // with next_id = n_fns + n_structs and instr_count = 2*(n_fns+n_structs) + n_fns.
-// The module string table is the union (build_module_strtab in item order: every
-// fn name + params + body call-names) THEN the ctor body intrinsics (__mind_alloc,
-// optional __mind_load_i64, __mind_store_i64) and the struct type + field names —
+// The module string table holds the fns in item order (slit_strtab: fn name + params +
+// body call-names, the ctor body intrinsics __mind_alloc, optional __mind_load_i64 and
+// __mind_store_i64, the type record), THEN the struct type + field names —
 // exactly the first-seen order the Rust oracle interns. Fail-closed (seed `s`) on
 // any helper fn outside emit_mic3_module_fndef's proven shapes or any unsupported
 // field value. Byte-exact vs --emit-mic3 (Bound by MIND-CONSTITUTION §I).
@@ -3151,19 +3061,20 @@ pub fn emit_mic3_module_structlit_nfn(s: EmitState, src: i64, src_len: i64, strb
     if slit_fields_ok(src, params_addr, n_params, sft, fields_addr, ntriples, 0) != 1 {
         return s;
     }
-    // String table — UNION first (every fn name + params + body call-names, item
-    // order), THEN the ctor body intrinsics + struct type + field names (first-seen).
+    let aliases: i64 = alias_table(tokens, src);
+    if alias_count(aliases) < 0 {
+        return s;
+    }
+    // String table: the fns in item order, THEN struct type + field names (first-seen).
     __mind_store_i64(ccell, 0);
     __mind_store_i64(offs + 0, 0);
-    let _u: i64 = build_module_strtab(strbuf, offs, ccell, src, items_addr, items_len, 0, 0 - 1);
+    let reads: i64 = slit_any_field_access(src, params_addr, n_params, sft, fields_addr, ntriples, 0);
+    let at: i64 = __mind_alloc(24);
+    let records: i64 = slit_strtab(strbuf, offs, ccell, src, items_addr, items_len, ctor_fn, reads, aliases, at);
     let ncount: i64 = __mind_load_i64(ccell);
-    let i_alloc: i64 = intern_alloc_literal(strbuf, offs, ccell);
-    let i_load: i64 = if slit_any_field_access(src, params_addr, n_params, sft, fields_addr, ntriples, 0) == 1 {
-        intern_load_i64_name(strbuf, offs, ccell)
-    } else {
-        0 - 1
-    };
-    let i_store: i64 = intern_store_i64_literal(strbuf, offs, ccell);
+    let i_alloc: i64 = __mind_load_i64(at);
+    let i_load: i64 = __mind_load_i64(at + 8);
+    let i_store: i64 = __mind_load_i64(at + 16);
     let i_ty: i64 = intern_span(strbuf, offs, ccell, src, ty_lo, ty_hi);
     let _f: i64 = ffa_intern_fields(strbuf, offs, ccell, src, sft, 0);
     let strc: i64 = __mind_load_i64(ccell);
@@ -3182,17 +3093,16 @@ pub fn emit_mic3_module_structlit_nfn(s: EmitState, src: i64, src_len: i64, strb
     let cursor: i64 = __mind_alloc(8);
     let vidbuf: i64 = __mind_alloc(257 * 8);
     // header || strtab || next_id(=n_fns+n_structs) || exports(0) ||
-    //   instr_count(=2*(n_fns+n_structs)+n_fns).
+    //   instr_count(=2*(n_fns+n_structs)+n_fns+records).
     let n_items: i64 = n_fns + n_structs;
     let s1: EmitState = emit_mic3_header(s);
     let s2: EmitState = emit_mic3_strtab(s1, strbuf, offs, strc);
     let s3: EmitState = emit_uleb128(s2, n_items);
     let s4: EmitState = emit_uleb128(s3, 0);
-    let s5: EmitState = emit_uleb128(s4, n_items + n_items + n_fns);
-    // Per-item FN_DEF/scaffold loop, threaded through one ok_cell.
-    let ok_cell: i64 = __mind_alloc(8);
-    __mind_store_i64(ok_cell, 1);
-    let s6: EmitState = slit_emit_items_loop(s5, src, items_addr, items_len, strbuf, offs, ncount, strc, ctor_fn, i_fn, pstr, n_params, params_addr, sft, n_fields, fields_addr, ntriples, i_alloc, i_load, i_store, nodes, cursor, vidbuf, ok_cell, 0, 0);
+    let s5: EmitState = emit_uleb128(s4, n_items + n_items + n_fns + records);
+    // Per-item FN_DEF/record/scaffold loop, threaded through one ok_cell.
+    let ok_cell: i64 = mic3_ok_cell();
+    let s6: EmitState = slit_emit_items_loop(s5, src, items_addr, items_len, strbuf, offs, ncount, strc, aliases, ctor_fn, i_fn, pstr, n_params, params_addr, sft, n_fields, fields_addr, ntriples, i_alloc, i_load, i_store, nodes, cursor, vidbuf, ok_cell, 0, 0);
     if __mind_load_i64(ok_cell) == 0 {
         return es_new();
     }
@@ -3280,10 +3190,44 @@ pub fn dbg_structlit_items_loop(items_addr: i64, items_len: i64, i: i64, acc: i6
     dbg_structlit_items_loop(items_addr, items_len, i + 1, acc * 100000 + info)
 }
 
+// Intern the strings of the fns in item order. Returns the number of type records.
+pub fn slit_strtab(strbuf: i64, offs: i64, ccell: i64, src: i64, items_addr: i64, items_len: i64, ctor_fn: i64, reads: i64, aliases: i64, at: i64) -> i64 {
+    let mut k: i64 = 0;
+    let mut records: i64 = 0;
+    while k < items_len {
+        records = records + slit_fn_strings(strbuf, offs, ccell, src, __mind_load_i64(items_addr + k * 8), ctor_fn, reads, aliases, at);
+        k = k + 1;
+    }
+    records
+}
+
+// The strings of one item, and those of its type record behind them. The names that the construction
+// calls stand behind those of the ctor (`reads` is 1 when a field value reads a field). `at` gets their
+// positions: alloc, load (-1 for none), store.
+pub fn slit_fn_strings(strbuf: i64, offs: i64, ccell: i64, src: i64, item: i64, ctor_fn: i64, reads: i64, aliases: i64, at: i64) -> i64 {
+    if ast_kind(item) != ast_fn_def() {
+        return 0;
+    }
+    let _f: i64 = collect_fn_strings(strbuf, offs, ccell, src, item);
+    if item == ctor_fn {
+        __mind_store_i64(at, intern_alloc_literal(strbuf, offs, ccell));
+        __mind_store_i64(at + 8, slit_load_name(strbuf, offs, ccell, reads));
+        __mind_store_i64(at + 16, intern_store_i64_literal(strbuf, offs, ccell))
+    }
+    sigr_intern(strbuf, offs, ccell, src, item, aliases)
+}
+
+pub fn slit_load_name(strbuf: i64, offs: i64, ccell: i64, reads: i64) -> i64 {
+    if reads == 0 {
+        return 0 - 1;
+    }
+    intern_load_i64_name(strbuf, offs, ccell)
+}
+
 // Walk the items in source order emitting each item's instrs and the flat scaffold
 // counter k. `k`/`item_i` advance in lockstep: k is the per-item scaffold vid (=
 // item index counting BOTH fns and structs), item_i walks the raw item array.
-pub fn slit_emit_items_loop(s: EmitState, src: i64, items_addr: i64, items_len: i64, strbuf: i64, offs: i64, ncount: i64, strc: i64, ctor_fn: i64, i_fn: i64, pstr: i64, n_params: i64, params_addr: i64, sft: i64, n_fields: i64, fields_addr: i64, ntriples: i64, i_alloc: i64, i_load: i64, i_store: i64, nodes: i64, cursor: i64, vidbuf: i64, ok_cell: i64, k: i64, item_i: i64) -> EmitState {
+pub fn slit_emit_items_loop(s: EmitState, src: i64, items_addr: i64, items_len: i64, strbuf: i64, offs: i64, ncount: i64, strc: i64, aliases: i64, ctor_fn: i64, i_fn: i64, pstr: i64, n_params: i64, params_addr: i64, sft: i64, n_fields: i64, fields_addr: i64, ntriples: i64, i_alloc: i64, i_load: i64, i_store: i64, nodes: i64, cursor: i64, vidbuf: i64, ok_cell: i64, k: i64, item_i: i64) -> EmitState {
     if item_i >= items_len {
         return s;
     }
@@ -3291,21 +3235,29 @@ pub fn slit_emit_items_loop(s: EmitState, src: i64, items_addr: i64, items_len: 
     // Struct definition: scaffold only.
     if ast_kind(item) != ast_fn_def() {
         let ss: EmitState = emit_mic3_scaffold(s, k);
-        return slit_emit_items_loop(ss, src, items_addr, items_len, strbuf, offs, ncount, strc, ctor_fn, i_fn, pstr, n_params, params_addr, sft, n_fields, fields_addr, ntriples, i_alloc, i_load, i_store, nodes, cursor, vidbuf, ok_cell, k + 1, item_i + 1);
+        return slit_emit_items_loop(ss, src, items_addr, items_len, strbuf, offs, ncount, strc, aliases, ctor_fn, i_fn, pstr, n_params, params_addr, sft, n_fields, fields_addr, ntriples, i_alloc, i_load, i_store, nodes, cursor, vidbuf, ok_cell, k + 1, item_i + 1);
     }
     // The constructor fn: alloc/store spine.
     if item == ctor_fn {
         let sc: EmitState = slit_emit_ctor_fndef(s, src, strbuf, offs, strc, ctor_fn, i_fn, pstr, n_params, params_addr, sft, n_fields, fields_addr, ntriples, i_alloc, i_load, i_store, nodes, cursor, vidbuf);
-        let sc2: EmitState = emit_mic3_scaffold(sc, k);
-        return slit_emit_items_loop(sc2, src, items_addr, items_len, strbuf, offs, ncount, strc, ctor_fn, i_fn, pstr, n_params, params_addr, sft, n_fields, fields_addr, ntriples, i_alloc, i_load, i_store, nodes, cursor, vidbuf, ok_cell, k + 1, item_i + 1);
+        let scr: EmitState = emit_mic3_sig_record(sc, strbuf, offs, ncount, src, item, aliases, ok_cell);
+        if __mind_load_i64(ok_cell) == 0 {
+            return scr;
+        }
+        let sc2: EmitState = emit_mic3_scaffold(scr, k);
+        return slit_emit_items_loop(sc2, src, items_addr, items_len, strbuf, offs, ncount, strc, aliases, ctor_fn, i_fn, pstr, n_params, params_addr, sft, n_fields, fields_addr, ntriples, i_alloc, i_load, i_store, nodes, cursor, vidbuf, ok_cell, k + 1, item_i + 1);
     }
     // A helper fn: one of emit_mic3_module_fndef's proven body shapes.
     let sh: EmitState = emit_mic3_module_fndef(s, src, item, strbuf, offs, ncount, ok_cell);
     if __mind_load_i64(ok_cell) == 0 {
         return sh;
     }
-    let sh2: EmitState = emit_mic3_scaffold(sh, k);
-    slit_emit_items_loop(sh2, src, items_addr, items_len, strbuf, offs, ncount, strc, ctor_fn, i_fn, pstr, n_params, params_addr, sft, n_fields, fields_addr, ntriples, i_alloc, i_load, i_store, nodes, cursor, vidbuf, ok_cell, k + 1, item_i + 1)
+    let shr: EmitState = emit_mic3_sig_record(sh, strbuf, offs, ncount, src, item, aliases, ok_cell);
+    if __mind_load_i64(ok_cell) == 0 {
+        return shr;
+    }
+    let sh2: EmitState = emit_mic3_scaffold(shr, k);
+    slit_emit_items_loop(sh2, src, items_addr, items_len, strbuf, offs, ncount, strc, aliases, ctor_fn, i_fn, pstr, n_params, params_addr, sft, n_fields, fields_addr, ntriples, i_alloc, i_load, i_store, nodes, cursor, vidbuf, ok_cell, k + 1, item_i + 1)
 }
 
 // ===========================================================================
@@ -3548,6 +3500,10 @@ pub fn emit_mic3_module_structlit_letchain_from_ast(s: EmitState, src: i64, src_
     if srt_count(srt) != 1 {
         return s;
     }
+    let aliases: i64 = alias_table(tokens, src);
+    if alias_count(aliases) < 0 {
+        return s;
+    }
     let n_params: i64 = ptt_table_count(ptt);
     let ty_lo: i64 = srt_name_lo(srt, 0);
     let ty_hi: i64 = srt_name_hi(srt, 0);
@@ -3603,7 +3559,7 @@ pub fn emit_mic3_module_structlit_letchain_from_ast(s: EmitState, src: i64, src_
     let fn_lo: i64 = tok_lo(tokens, pstart - 2);
     let fn_hi: i64 = tok_hi(tokens, pstart - 2);
     // String table — first-seen: fn name (0), params (1..1+n), __mind_alloc,
-    // __mind_store_i64, type name, then each field name. (No field-access here, so
+    // __mind_store_i64, type record, type name, then each field name. (No field-access here, so
     // __mind_load_i64 is never interned — keeping strtab identical to the no-let
     // path for the same struct/field/param names.)
     __mind_store_i64(ccell, 0);
@@ -3612,24 +3568,29 @@ pub fn emit_mic3_module_structlit_letchain_from_ast(s: EmitState, src: i64, src_
     let _ip: i64 = slit_intern_params(strbuf, offs, ccell, src, ptt, 0);
     let i_alloc: i64 = intern_alloc_literal(strbuf, offs, ccell);
     let i_store: i64 = intern_store_i64_literal(strbuf, offs, ccell);
+    let records: i64 = sigr_intern(strbuf, offs, ccell, src, ctor_fn, aliases);
     let i_ty: i64 = intern_span(strbuf, offs, ccell, src, ty_lo, ty_hi);
     let _f: i64 = ffa_intern_fields(strbuf, offs, ccell, src, sft, 0);
     let strc: i64 = __mind_load_i64(ccell);
-    // Module: header || strtab || next_id(2) || exports(0) || 5 instrs:
+    let ok: i64 = mic3_ok_cell();
+    // Module: header || strtab || next_id(2) || exports(0) || 5 instrs and the record:
     //   CONST %0 / OUTPUT %0  (struct scaffold)
-    //   FN_DEF ctor { let prefix + alloc/store body }
+    //   FN_DEF ctor { let prefix + alloc/store body }, then its type record
     //   CONST %1 / OUTPUT %1  (fn scaffold)
     // || struct_defs[ ty=[fields] ] || const_array_defs=0 || repr_c_structs=0.
     let h1: EmitState = emit_mic3_header(s);
     let h2: EmitState = emit_mic3_strtab(h1, strbuf, offs, strc);
     let h3: EmitState = emit_uleb128(h2, 2);
     let h4: EmitState = emit_uleb128(h3, 0);
-    let h5: EmitState = emit_uleb128(h4, 5);
+    let h5: EmitState = emit_uleb128(h4, 5 + records);
     let h6: EmitState = emit_mic3_const_i64(h5, 0, 0);
     let h7: EmitState = emit_mic3_output(h6, 0);
     let h8: EmitState = slit_emit_letchain_ctor_fndef(h7, src, i_fn, n_params, params_addr, sft, n_fields, fields_addr, ntriples, i_alloc, i_store, nodes, n_nodes_letp, vidbuf, let_nonparam, env, nlets);
-    let h9: EmitState = emit_mic3_const_i64(h8, 1, 0);
+    let h9: EmitState = emit_mic3_const_i64(emit_mic3_sig_record(h8, strbuf, offs, strc, src, ctor_fn, aliases, ok), 1, 0);
     let h10: EmitState = emit_mic3_output(h9, 1);
+    if __mind_load_i64(ok) == 0 {
+        return es_new();
+    }
     let h11: EmitState = emit_uleb128(h10, 1);
     let h12: EmitState = emit_uleb128(h11, i_ty);
     let h13: EmitState = emit_uleb128(h12, n_fields);
@@ -3660,11 +3621,15 @@ pub fn emit_mic3_module_structlit_from_ast(s: EmitState, src: i64, src_len: i64,
     // let-aware driver. The no-let single-stmt path below is untouched for the
     // 14 existing cases (it sees stmts_len == 1 and falls through).
     let only_fn: i64 = slit_single_fn_def(mitems_addr, mitems_len, 0);
-    if only_fn != 0 {
-        let ofbody: i64 = ast_child2(only_fn);
-        if ast_aux(ofbody) >= 2 {
-            return emit_mic3_module_structlit_letchain_from_ast(s, src, src_len, strbuf, offs, ccell, only_fn);
-        }
+    if only_fn == 0 {
+        return s;
+    }
+    if ast_aux(ast_child2(only_fn)) >= 2 {
+        return emit_mic3_module_structlit_letchain_from_ast(s, src, src_len, strbuf, offs, ccell, only_fn);
+    }
+    let aliases: i64 = alias_table(tokens, src);
+    if alias_count(aliases) < 0 {
+        return s;
     }
     // Shape guards: exactly one struct (>=1 field) and at least one fn param.
     if sft_table_count(sft) < 1 {
@@ -3713,8 +3678,8 @@ pub fn emit_mic3_module_structlit_from_ast(s: EmitState, src: i64, src_len: i64,
     let fn_lo: i64 = tok_lo(tokens, pstart - 2);
     let fn_hi: i64 = tok_hi(tokens, pstart - 2);
     // Intern strings FIRST-SEEN: fn name (0), every param name in declaration
-    // order (1..1+n_params), __mind_alloc, __mind_store_i64, type name, then every
-    // field in declaration order. The alloc/store/type indices shift by n_params.
+    // order (1..1+n_params), __mind_alloc, __mind_store_i64, the type record, type
+    // name, then every field in declaration order.
     let i_fn: i64 = intern_span(strbuf, offs, ccell, src, fn_lo, fn_hi);
     let _ip: i64 = slit_intern_params(strbuf, offs, ccell, src, ptt, 0);
     let i_alloc: i64 = intern_alloc_literal(strbuf, offs, ccell);
@@ -3724,8 +3689,10 @@ pub fn emit_mic3_module_structlit_from_ast(s: EmitState, src: i64, src_len: i64,
         0 - 1
     };
     let i_store: i64 = intern_store_i64_literal(strbuf, offs, ccell);
+    let records: i64 = sigr_intern(strbuf, offs, ccell, src, only_fn, aliases);
     let i_ty: i64 = intern_span(strbuf, offs, ccell, src, ty_lo, ty_hi);
     let _f: i64 = ffa_intern_fields(strbuf, offs, ccell, src, sft, 0);
+    let ok: i64 = mic3_ok_cell();
     // String count = the ACTUAL number interned (the StringTable de-dups, so a
     // field name that equals a param name does NOT add a slot). Read it from the
     // count cell after all interning rather than assuming a contiguous layout.
@@ -3735,16 +3702,16 @@ pub fn emit_mic3_module_structlit_from_ast(s: EmitState, src: i64, src_len: i64,
     let ptr_vid: i64 = n_params + 3;
     let prologue_len: i64 = n_params + 4;
     let body_len: i64 = prologue_len + slit_body_len(src, params_addr, n_params, sft, fields_addr, ntriples, 0, 0);
-    // Module: header || strtab || next_id(2) || exports(0) || 5 instrs:
+    // Module: header || strtab || next_id(2) || exports(0) || 5 instrs and the record:
     //   CONST %0 / OUTPUT %0  (struct decl scaffold)
-    //   FN_DEF f(params){ <body> } ret %(n_params+3)
+    //   FN_DEF f(params){ <body> } ret %(n_params+3), then its type record
     //   CONST %1 / OUTPUT %1  (fn scaffold)
     // || struct_defs[ ty=[fields...] ] || const_array_defs=0 || repr_c_structs=0.
     let s1: EmitState = emit_mic3_header(s);
     let s2: EmitState = emit_mic3_strtab(s1, strbuf, offs, strc);
     let s3: EmitState = emit_uleb128(s2, 2);
     let s4: EmitState = emit_uleb128(s3, 0);
-    let s5: EmitState = emit_uleb128(s4, 5);
+    let s5: EmitState = emit_uleb128(s4, 5 + records);
     let s6: EmitState = emit_mic3_const_i64(s5, 0, 0);
     let s7: EmitState = emit_mic3_output(s6, 0);
     // FN_DEF header: name, n_params pairs (string 1+k, vid k), ret = alloc ptr.
@@ -3764,8 +3731,11 @@ pub fn emit_mic3_module_structlit_from_ast(s: EmitState, src: i64, src_len: i64,
     // Per-field stores (declared order), vids start just past the alloc ptr. Field
     // VALUES are lowered by the general tree emitter (arbitrary expressions).
     let s21: EmitState = slit_emit_fields(s20, src, strbuf, offs, strc, params_addr, n_params, nodes, cursor, vidbuf, sft, i_load, fields_addr, ntriples, ptr_vid, i_store, 0, ptr_vid + 1);
-    let s22: EmitState = emit_mic3_const_i64(s21, 1, 0);
+    let s22: EmitState = emit_mic3_const_i64(emit_mic3_sig_record(s21, strbuf, offs, strc, src, only_fn, aliases, ok), 1, 0);
     let s23: EmitState = emit_mic3_output(s22, 1);
+    if __mind_load_i64(ok) == 0 {
+        return es_new();
+    }
     // Registry: one struct (ty=[field0..fieldN-1]). Each field's string index is
     // its ACTUAL interned index (re-intern is idempotent), so a field aliasing a
     // param name points at the prior slot.
@@ -3838,29 +3808,18 @@ pub fn selftest_mic3_module_structlit_from_ast(src: i64, src_len: i64, strbuf: i
 // receiver declared as the 2nd+ struct resolves its field against the CORRECT
 // struct. Reuses SECTION 6b's registry (srt_*): the receiver param's declared
 // type name (part 2, ptt) keys srt_find_by_name -> the struct index k; the field
-// name resolves within struct k via srt_field_index; the accessed field's string
-// index is srt_field_strbase(k) + fidx.
+// name resolves within struct k via srt_field_index.
 //
 // Module shape for N structs + 1 fn (verified vs `mindc --emit-mic3`):
-//   * string table (FIRST-SEEN order): fn name, param name, __mind_load_i64, then
-//     per struct in declaration order [type name][field0..fieldM-1];
+//   * string table (FIRST-SEEN order): fn name, param name, __mind_load_i64, the
+//     strings of the type record, then per struct [type name][field0..fieldM-1];
 //   * instrs: N module-level CONST/OUTPUT placeholder pairs (one per struct, "a
 //     struct decl produces no value"), then the FN_DEF, then ONE more CONST/OUTPUT
-//     pair (the fn placeholder). next_id = N + 1, instr_count = 2*(N+1) + 1;
+//     pair (the fn placeholder), with the type record between the two. next_id =
+//     N + 1, instr_count = 2*(N+1) + 1, and 1 more for the record;
 //   * struct_defs registry lists ALL N structs with their field string-idx lists.
 // ADDITIVE / canary-isolated (exported only via the selftest below). N==1 is a
 // strict subset and reproduces the single-struct oracle byte-for-byte.
-
-// Intern every struct's type name then its fields, in declaration order. Mirrors
-// the Rust collect order: type name first, then each field, per struct.
-pub fn srt_intern_all(strbuf: i64, offs: i64, ccell: i64, src: i64, t: i64, k: i64) -> i64 {
-    if k >= srt_count(t) {
-        return 0;
-    }
-    let _ty: i64 = intern_span(strbuf, offs, ccell, src, srt_name_lo(t, k), srt_name_hi(t, k));
-    let _f: i64 = srt_intern_fields(strbuf, offs, ccell, src, t, k, 0);
-    srt_intern_all(strbuf, offs, ccell, src, t, k + 1)
-}
 
 pub fn srt_intern_fields(strbuf: i64, offs: i64, ccell: i64, src: i64, t: i64, k: i64, j: i64) -> i64 {
     if j >= srt_field_count(t, k) {
@@ -3868,12 +3827,6 @@ pub fn srt_intern_fields(strbuf: i64, offs: i64, ccell: i64, src: i64, t: i64, k
     }
     let _i: i64 = intern_span(strbuf, offs, ccell, src, srt_field_lo(t, k, j), srt_field_hi(t, k, j));
     srt_intern_fields(strbuf, offs, ccell, src, t, k, j + 1)
-}
-
-// Total interned string count = 3 fixed (fn,param,load) + per struct (1 type +
-// its fields). Equals 3 + N + sum(field_counts).
-pub fn srt_total_strings(t: i64) -> i64 {
-    3 + srt_count(t) + srt_cumulative_fields(t, srt_count(t), 0)
 }
 
 // Emit the N module-level struct placeholder pairs CONST %k=0 / OUTPUT %k for
@@ -3887,20 +3840,6 @@ pub fn srt_emit_struct_placeholders(s: EmitState, n: i64, k: i64) -> EmitState {
     srt_emit_struct_placeholders(s2, n, k + 1)
 }
 
-// Emit the struct_defs registry for ALL N structs: each entry is
-// uleb(type_str_idx) || uleb(field_count) || field string idxs. The field string
-// idxs of struct k are srt_field_strbase(k) .. +field_count.
-pub fn srt_emit_registry(s: EmitState, t: i64, k: i64) -> EmitState {
-    if k >= srt_count(t) {
-        return s;
-    }
-    let s1: EmitState = emit_uleb128(s, srt_type_strbase(t, k));
-    let fc: i64 = srt_field_count(t, k);
-    let s2: EmitState = emit_uleb128(s1, fc);
-    let s3: EmitState = ffa_emit_field_idxs(s2, srt_field_strbase(t, k), fc, 0);
-    srt_emit_registry(s3, t, k + 1)
-}
-
 // AST-driven mic@3 module for an N-struct, single-param field read at any field
 // index, the receiver declared as ANY of the N structs (keyed by type name).
 // Returns the seed `s` unchanged on any unexpected shape (fail-closed).
@@ -3909,8 +3848,17 @@ pub fn emit_mic3_field_module_multi(s: EmitState, src: i64, src_len: i64, strbuf
     let srt: i64 = srt_build(src, src_len);
     let ptt: i64 = ptt_build_table(src, src_len);
     let n_structs: i64 = srt_count(srt);
-    // Shape guards: at least one struct and exactly one fn param.
+    let root: i64 = parse(tokens, src);
+    let aliases: i64 = alias_table(tokens, src);
+    let item: i64 = nth_fn_def(ast_child0(root), ast_aux(root), 0);
+    // Shape guards: at least one struct, one fn and exactly one fn param.
     if n_structs < 1 {
+        return s;
+    }
+    if count_fn_defs(ast_child0(root), ast_aux(root), 0, 0) != 1 {
+        return s;
+    }
+    if alias_count(aliases) < 0 {
         return s;
     }
     if ptt_table_count(ptt) != 1 {
@@ -3950,22 +3898,24 @@ pub fn emit_mic3_field_module_multi(s: EmitState, src: i64, src_len: i64, strbuf
     let fn_lo: i64 = tok_lo(tokens, pstart - 2);
     let fn_hi: i64 = tok_hi(tokens, pstart - 2);
     // Intern strings in FIRST-SEEN order: fn name, param name, __mind_load_i64,
-    // then per struct [type name][fields].
+    // the type record, then per struct [type name][fields].
     let i_fn: i64 = intern_span(strbuf, offs, ccell, src, fn_lo, fn_hi);
     let i_recv: i64 = intern_span(strbuf, offs, ccell, src, recv_lo, recv_hi);
     let i_load: i64 = intern_load_i64_literal(strbuf, offs, ccell);
+    let records: i64 = sigr_intern(strbuf, offs, ccell, src, item, aliases);
     // Registry strings intern in BTreeMap-sorted (struct-name) order to match the
     // canonical full string table (cutover fold step 3).
     let _all: i64 = srt_intern_all_sorted(strbuf, offs, ccell, src, srt, 0);
-    let strc: i64 = srt_total_strings(srt);
+    let strc: i64 = __mind_load_i64(ccell);
+    let ok: i64 = mic3_ok_cell();
     let body_len: i64 = ffa_body_len(fidx);
     let ret_vid: i64 = ffa_ret_vid(fidx);
-    // Header || strtab || next_id(N+1) || exports(0) || instr_count(2*(N+1)+1).
+    // Header || strtab || next_id(N+1) || exports(0) || instr_count(2*(N+1)+1+records).
     let s1: EmitState = emit_mic3_header(s);
     let s2: EmitState = emit_mic3_strtab(s1, strbuf, offs, strc);
     let s3: EmitState = emit_uleb128(s2, n_structs + 1);
     let s4: EmitState = emit_uleb128(s3, 0);
-    let s5: EmitState = emit_uleb128(s4, 2 * (n_structs + 1) + 1);
+    let s5: EmitState = emit_uleb128(s4, 2 * (n_structs + 1) + 1 + records);
     // N struct placeholders (CONST %k / OUTPUT %k for k in 0..N).
     let s6: EmitState = srt_emit_struct_placeholders(s5, n_structs, 0);
     // FN_DEF header: name idx, 1 param (recv, vid 0), ret %ret_vid, body_len.
@@ -3979,12 +3929,15 @@ pub fn emit_mic3_field_module_multi(s: EmitState, src: i64, src_len: i64, strbuf
     let s14: EmitState = emit_uleb128(s13, body_len);
     let s15: EmitState = emit_mic3_param(s14, 0, i_recv, 0);
     let s16: EmitState = ffa_emit_body(s15, fidx, i_load);
-    // The fn's own module-level placeholder pair (vid N).
-    let s17: EmitState = emit_mic3_const_i64(s16, n_structs, 0);
+    // The type record and the fn's own module-level placeholder pair (vid N).
+    let s17: EmitState = emit_mic3_const_i64(emit_mic3_sig_record(s16, strbuf, offs, strc, src, item, aliases, ok), n_structs, 0);
     let s18: EmitState = emit_mic3_output(s17, n_structs);
-    // Registry: all N structs in BTreeMap-sorted order, sorted-rank strbases.
+    if __mind_load_i64(ok) == 0 {
+        return es_new();
+    }
+    // Registry: all N structs in BTreeMap-sorted order.
     let s19: EmitState = emit_uleb128(s18, n_structs);
-    let s20: EmitState = srt_emit_registry_sorted(s19, srt, src, 0);
+    let s20: EmitState = srt_emit_registry_sorted_interned(s19, strbuf, offs, ccell, src, srt, 0);
     // const_array_defs = 0, repr_c_structs = 0.
     let s21: EmitState = emit_uleb128(s20, 0);
     emit_uleb128(s21, 0)
@@ -4018,8 +3971,9 @@ pub fn selftest_mic3_module_field_multi(src: i64, src_len: i64, strbuf: i64, off
 // (src/ir/compact/v3/emit.rs:492-525): for the callee FnDef intern name then each
 // param name; for the caller FnDef intern name, its param, then the body CALL's
 // callee name (a dedup HIT since `point_dist` already interned at 0); finally the
-// struct_defs registry interns the type name then each field. Yields the 7-entry
-// table: point_dist(0) p(1) k(2) use_it(3) Point(4) x(5) y(6).
+// struct_defs registry interns the type name then each field. The strings of the type
+// record of a fn stand behind its own: point_dist, p, k, `fn point_dist`, Point, i64,
+// use_it, `fn use_it`, x, y.
 //
 // SCOPE (smallest byte-verifiable slice): exactly one struct, one receiver param,
 // one method call with N int-literal args lowering to CALL callee([recv,args...]).
@@ -4043,6 +3997,20 @@ pub fn emit_mic3_calln_args(s: EmitState, args: i64, nargs: i64, i: i64) -> Emit
     let v: i64 = __mind_load_i64(args + i * 8);
     let s1: EmitState = emit_uleb128(s, v);
     emit_mic3_calln_args(s1, args, nargs, i + 1)
+}
+
+// The type record of the function `item`, directly behind its FN_DEF (sigr_record): each emitter of a
+// module writes it here. A type that is not covered sets `ok_cell` to 0.
+pub fn emit_mic3_sig_record(s: EmitState, strbuf: i64, offs: i64, ncount: i64, src: i64, item: i64, aliases: i64, ok_cell: i64) -> EmitState {
+    let rec: i64 = sigr_record(strbuf, offs, ncount, src, item, aliases, ok_cell);
+    emit_mic3_calln_args(s, rec + 8, __mind_load_i64(rec), 0)
+}
+
+// A new cell that holds 1, for an emitter that sets it to 0 when it does not know a form.
+pub fn mic3_ok_cell() -> i64 {
+    let c: i64 = __mind_alloc(8);
+    __mind_store_i64(c, 1);
+    c
 }
 
 // Emit one CONST_I64 per int-literal method-call argument, vids starting at
@@ -4117,6 +4085,16 @@ pub fn emit_mic3_method_module_from_ast(s: EmitState, src: i64, src_len: i64, st
     if nargs < 0 {
         return s;
     }
+    let root: i64 = parse(tokens, src);
+    let aliases: i64 = alias_table(tokens, src);
+    let fn0: i64 = nth_fn_def(ast_child0(root), ast_aux(root), 0);
+    let fn1: i64 = nth_fn_def(ast_child0(root), ast_aux(root), 1);
+    if count_fn_defs(ast_child0(root), ast_aux(root), 0, 0) != 2 {
+        return s;
+    }
+    if alias_count(aliases) < 0 {
+        return s;
+    }
     // Locate the two fns. fn0 = the callee def (parsed first), fn1 = the caller.
     // pstart0/pstart1 = the index just past each fn's `(` (params start).
     let pstart0: i64 = ptt_find_param_list(tokens, 0);
@@ -4142,32 +4120,32 @@ pub fn emit_mic3_method_module_from_ast(s: EmitState, src: i64, src_len: i64, st
     let p1_lo: i64 = tok_lo(tokens, pstart1);
     let p1_hi: i64 = tok_hi(tokens, pstart1);
     // Intern strings in FIRST-SEEN order (mirrors collect_strings over module.instrs):
-    //   fn0 name, fn0 param0, fn0 param1, fn1 name, fn1 param (dedup), callee (dedup
-    //   to fn0 name), then struct type name + each field.
+    //   fn0 name, fn0 param0, fn0 param1, record of fn0, fn1 name, fn1 param (dedup),
+    //   callee (dedup to fn0 name), record of fn1, then struct type name + each field.
     let i_fn0: i64 = intern_span(strbuf, offs, ccell, src, fn0_lo, fn0_hi);
     let i_p0a: i64 = intern_span(strbuf, offs, ccell, src, p0a_lo, p0a_hi);
     let i_p0b: i64 = intern_span(strbuf, offs, ccell, src, p0b_lo, p0b_hi);
+    let r0: i64 = sigr_intern(strbuf, offs, ccell, src, fn0, aliases);
     let i_fn1: i64 = intern_span(strbuf, offs, ccell, src, fn1_lo, fn1_hi);
     let i_p1: i64 = intern_span(strbuf, offs, ccell, src, p1_lo, p1_hi);
     let i_callee: i64 = intern_span(strbuf, offs, ccell, cbuf, 0, callee_len);
-    let i_ty: i64 = intern_span(strbuf, offs, ccell, src, srt_name_lo(srt, 0), srt_name_hi(srt, 0));
-    let _fld: i64 = srt_intern_fields(strbuf, offs, ccell, src, srt, 0, 0);
-    let fc: i64 = srt_field_count(srt, 0);
-    let i_f0: i64 = i_ty + 1;
-    let strc: i64 = i_ty + 1 + fc;
+    let r1: i64 = sigr_intern(strbuf, offs, ccell, src, fn1, aliases);
+    let _all: i64 = srt_intern_all_sorted(strbuf, offs, ccell, src, srt, 0);
+    let strc: i64 = __mind_load_i64(ccell);
+    let ok: i64 = mic3_ok_cell();
     // The caller's CALL arg-vid list: receiver param (%0) FIRST, then the const-arg
     // vids %1..%nargs.
     let _r0: i64 = mc_build_call_arg_vids(argbuf, nargs);
-    // Header || strtab || next_id(3) || exports(0) || instr_count(8).
+    // Header || strtab || next_id(3) || exports(0) || instr_count(8 + records).
     // Flat module-level next_id = one id per top-level item: struct decl -> %0,
     // point_dist -> %1, use_it -> %2, so next_id = 3. instr_count = 8 (3 scaffold
-    // CONST/OUTPUT pairs interleaved with the 2 FN_DEFs).
+    // CONST/OUTPUT pairs interleaved with the 2 FN_DEFs) and one for each record.
     let s1: EmitState = emit_mic3_header(s);
     let s2: EmitState = emit_mic3_strtab(s1, strbuf, offs, strc);
     // 3 top-level items (struct + 2 fns), each a module-level CONST/OUTPUT pair.
     let s3: EmitState = emit_uleb128(s2, 3);
     let s4: EmitState = emit_uleb128(s3, 0);
-    let s5: EmitState = emit_uleb128(s4, 8);
+    let s5: EmitState = emit_uleb128(s4, 8 + r0 + r1);
     // struct Point decl -> scaffold CONST %0 / OUTPUT %0.
     let s6: EmitState = emit_mic3_const_i64(s5, 0, 0);
     let s7: EmitState = emit_mic3_output(s6, 0);
@@ -4184,8 +4162,8 @@ pub fn emit_mic3_method_module_from_ast(s: EmitState, src: i64, src_len: i64, st
     let s17: EmitState = emit_uleb128(s16, 2);
     let s18: EmitState = emit_mic3_param(s17, 0, i_p0a, 0);
     let s19: EmitState = emit_mic3_param(s18, 1, i_p0b, 1);
-    // fn0 module-level scaffold pair CONST %1 / OUTPUT %1.
-    let s20: EmitState = emit_mic3_const_i64(s19, 1, 0);
+    // fn0 type record and module-level scaffold pair CONST %1 / OUTPUT %1.
+    let s20: EmitState = emit_mic3_const_i64(emit_mic3_sig_record(s19, strbuf, offs, strc, src, fn0, aliases, ok), 1, 0);
     let s21: EmitState = emit_mic3_output(s20, 1);
     // FN_DEF use_it(p=%0) ret %(1+nargs), body = PARAM %0 p, CONST args, CALL.
     let ret_vid: i64 = 1 + nargs;
@@ -4201,16 +4179,15 @@ pub fn emit_mic3_method_module_from_ast(s: EmitState, src: i64, src_len: i64, st
     let s30: EmitState = emit_mic3_param(s29, 0, i_p1, 0);
     let s31: EmitState = emit_mic3_method_arg_consts(s30, valbuf, nargs, 1, 0);
     let s32: EmitState = emit_mic3_calln(s31, ret_vid, i_callee, argbuf, nargs + 1);
-    // fn1 module-level scaffold pair CONST %2 / OUTPUT %2.
-    let s33: EmitState = emit_mic3_const_i64(s32, 2, 0);
+    // fn1 type record and module-level scaffold pair CONST %2 / OUTPUT %2.
+    let s33: EmitState = emit_mic3_const_i64(emit_mic3_sig_record(s32, strbuf, offs, strc, src, fn1, aliases, ok), 2, 0);
     let s34: EmitState = emit_mic3_output(s33, 2);
+    if __mind_load_i64(ok) == 0 {
+        return es_new();
+    }
     // struct_defs registry: Point=[fields], const_array_defs=0, repr_c_structs=0.
-    let s35: EmitState = emit_uleb128(s34, 1);
-    let s36: EmitState = emit_uleb128(s35, i_ty);
-    let s37: EmitState = emit_uleb128(s36, fc);
-    let s38: EmitState = ffa_emit_field_idxs(s37, i_f0, fc, 0);
-    let s39: EmitState = emit_uleb128(s38, 0);
-    emit_uleb128(s39, 0)
+    let s35: EmitState = srt_emit_registry_sorted_interned(emit_uleb128(s34, 1), strbuf, offs, ccell, src, srt, 0);
+    emit_uleb128(emit_uleb128(s35, 0), 0)
 }
 
 // Build the CALL arg-vid list for the caller: argbuf[0] = receiver vid (%0), then
@@ -4254,7 +4231,7 @@ pub fn selftest_mic3_module_method_from_ast(src: i64, src_len: i64, strbuf: i64,
 //        call `recv.method(args)` -> the UFCS method driver
 //        (emit_mic3_method_module_from_ast).
 //      - Otherwise it is a plain FIELD read `recv.field` -> the field driver
-//        (emit_mic3_field_module_from_ast).
+//        (emit_mic3_field_module_multi).
 //      - No dot at all (struct declared but unused in a body) falls back to the
 //        N-function driver (defensive; the field/method drivers would fail-closed).
 // Each routed driver already fails closed (returns an empty buf) on any shape it
@@ -4276,7 +4253,7 @@ pub fn selftest_mic3_module_unified_from_ast(src: i64, src_len: i64, strbuf: i64
     if tok_kind(tokens, dot + 2) == tk_lparen() {
         return emit_mic3_method_module_from_ast(es_new(), src, src_len, strbuf, offs, ccell, cbuf, argbuf, valbuf);
     }
-    emit_mic3_field_module_from_ast(es_new(), src, src_len, strbuf, offs, ccell)
+    emit_mic3_field_module_multi(es_new(), src, src_len, strbuf, offs, ccell)
 }
 
 // ===========================================================================
@@ -5050,6 +5027,10 @@ pub fn selftest_mic3_module_from_ast(src_addr: i64, src_len: i64, strbuf: i64, o
     let f0: i64 = nth_fn_def(items_addr, items_len, 0);
     let f1: i64 = nth_fn_def(items_addr, items_len, 1);
     let f2: i64 = nth_fn_def(items_addr, items_len, 2);
+    // The shapes below have no place for a type record: only i64 signatures.
+    if sigr_count(src_addr, items_addr, items_len, alias_table(tokens, src_addr)) != 0 {
+        return es_new();
+    }
     if f0 == 0 {
         return es_new();
     }
@@ -13423,11 +13404,10 @@ pub fn emit_mic3_module_items_loop(s: EmitState, src: i64, items_addr: i64, item
         return emit_mic3_module_items_loop(ss, src, items_addr, items_len, strbuf, offs, ncount, ok_cell, k + 1, item_i + 1, aliases);
     }
     let s1: EmitState = emit_mic3_module_fndef(s, src, item, strbuf, offs, ncount, ok_cell);
-    let rec: i64 = sigr_record(strbuf, offs, ncount, src, item, aliases, ok_cell);
+    let sr: EmitState = emit_mic3_sig_record(emit_mic3_v5_tail(s1, __mind_load_i64(ok_cell + 8)), strbuf, offs, ncount, src, item, aliases, ok_cell);
     if __mind_load_i64(ok_cell) == 0 {
         return s1;
     }
-    let sr: EmitState = emit_mic3_calln_args(emit_mic3_v5_tail(s1, __mind_load_i64(ok_cell + 8)), rec + 8, __mind_load_i64(rec), 0);
     emit_mic3_module_items_loop(emit_mic3_scaffold(sr, k), src, items_addr, items_len, strbuf, offs, ncount, ok_cell, k + 1, item_i + 1, aliases)
 }
 
@@ -17851,12 +17831,20 @@ pub fn emit_block_stmts(s: EmitState, buf: i64, stmts_addr: i64, stmts_len: i64,
 
 // ===== Function definition lowering =====
 
+// `$in` and the number of a function that stands inside a function (nb_inner_fns.mind); none for another.
+pub fn emit_inner_mark(s: EmitState, number: i64) -> EmitState {
+    if number == 0 {
+        return s;
+    }
+    emit_i64(emit_packed_ascii(s, 7235876, 3, 0), number)
+}
+
 pub fn emit_fn_def(s: EmitState, buf: i64, node: i64) -> EmitState {
     let name_node: i64 = ast_child0(node);
     let name_lo: i64 = ast_span_lo(name_node);
     let name_hi: i64 = ast_span_hi(name_node);
     let s1: EmitState = emit_lit_fn_comment_head(s);
-    let s2: EmitState = emit_byte_range(s1, buf, name_lo, name_hi);
+    let s2: EmitState = emit_inner_mark(emit_byte_range(s1, buf, name_lo, name_hi), ast_aux(name_node));
     let s3: EmitState = es_push(s2, ch_newline());
 
     let id: i64 = s3.next_id;
@@ -20498,8 +20486,9 @@ pub fn flush_to_stdout(s: EmitState) -> i64 {
 //   offset 16 : last_id (last allocated SSA id)
 pub fn mindc_compile(src_addr: i64, src_len: i64) -> EmitState {
     let tokens: Vec = lex(src_addr, src_len);
-    let ast_root: i64 = parse(tokens, src_addr);
-    let _tc: String = typecheck(ast_root, src_addr);
+    let written: i64 = parse(tokens, src_addr);
+    let _tc: String = typecheck(written, src_addr);
+    let ast_root: i64 = inner_lift(tokens, src_addr, written);
     let items: i64 = ast_child0(ast_root);
     let n: i64 = ast_aux(ast_root);
     if program_has_bimap_marker(items, n, 0) == 1 {
@@ -20751,7 +20740,8 @@ pub fn build_module_registry_strtab(strbuf: i64, offs: i64, ccell: i64, src: i64
 }
 
 // Run the FULL strtab collection for a field-using module: the step-1 body pass
-// (instr strings) THEN the step-2 registry pass (struct type+field names, sorted),
+// (instr strings, with the type record of each function behind its strings) THEN
+// the step-2 registry pass (struct type+field names, sorted),
 // into internally-allocated scratch. Returns a 4-i64 cell:
 //   cell[0]=strbuf, cell[1]=offs, cell[2]=ccell, cell[3]=interned count.
 // This is the recursive-emit equivalent of emit_mic3's pre-pass
@@ -20766,7 +20756,7 @@ pub fn cfs_full_run(src_addr: i64, src_len: i64) -> i64 {
     let ast_root: i64 = parse(tokens, src_addr);
     let items_addr: i64 = ast_child0(ast_root);
     let items_len: i64 = ast_aux(ast_root);
-    let r0: i64 = build_module_strtab(strbuf, offs, ccell, src_addr, items_addr, items_len, 0, 0 - 1);
+    let r0: i64 = build_module_strtab(strbuf, offs, ccell, src_addr, items_addr, items_len, 0, alias_table(tokens, src_addr));
     let srt: i64 = srt_build(src_addr, src_len);
     let r1: i64 = build_module_registry_strtab(strbuf, offs, ccell, src_addr, srt, 0);
     let cell: i64 = __mind_alloc(4 * 8);
@@ -21090,59 +21080,6 @@ pub fn srt_build_from_tokens(tokens: Vec, src_addr: i64) -> i64 {
     srt_order_build(srt_collect(tokens, src_addr, tok_end(tokens), t), src_addr)
 }
 
-// Sum of field counts across structs 0..k (exclusive). The accessed field's
-// string index = 4 (fn,param,load,struct0-type) ... actually each struct k
-// contributes (1 type-name + its fields) strings in order, so the base string
-// index of struct k's FIRST field is 3 + (k+1) + cumulative_fields(k); see
-// srt_field_strbase below.
-pub fn srt_cumulative_fields(t: i64, k: i64, acc: i64) -> i64 {
-    if k <= 0 {
-        return acc;
-    }
-    srt_cumulative_fields(t, k - 1, acc + srt_field_count(t, k - 1))
-}
-
-// String index of the FIRST field of struct k. Strings are interned in order:
-//   0: fn name, 1: param name, 2: __mind_load_i64,
-//   then per struct in declaration order: [type name] [field0..fieldN-1].
-// So struct k's type name is at  3 + k + cumulative_fields(k); its first field
-// at one past that.
-pub fn srt_field_strbase(t: i64, k: i64) -> i64 {
-    3 + k + srt_cumulative_fields(t, k, 0) + 1
-}
-
-// String index of struct k's TYPE name.
-pub fn srt_type_strbase(t: i64, k: i64) -> i64 {
-    3 + k + srt_cumulative_fields(t, k, 0)
-}
-
-// ---- SORTED-ORDER strbase math (cutover fold step 3) ----
-// The canonical full string table appends registry strings in BTreeMap-sorted
-// (struct-name) order, so a struct's string indices are keyed on its SORTED RANK,
-// not its declaration index. These mirror srt_cumulative_fields / *_strbase but
-// walk the first `r` SORTED-rank structs. cumulative_fields_sorted(r) sums the
-// field counts of the r smallest-named structs; type_strbase_sorted(r) =
-// 3 + r + that; field_strbase_sorted(r) = one past the type name.
-
-// Sum of field counts across the structs of sorted rank 0..r (exclusive).
-pub fn srt_cumulative_fields_sorted(t: i64, src: i64, r: i64, acc: i64) -> i64 {
-    if r <= 0 {
-        return acc;
-    }
-    let kp: i64 = srt_sorted_kth(t, r - 1);
-    srt_cumulative_fields_sorted(t, src, r - 1, acc + srt_field_count(t, kp))
-}
-
-// String index of the TYPE name of the struct at sorted rank r.
-pub fn srt_type_strbase_sorted(t: i64, src: i64, r: i64) -> i64 {
-    3 + r + srt_cumulative_fields_sorted(t, src, r, 0)
-}
-
-// String index of the FIRST field of the struct at sorted rank r.
-pub fn srt_field_strbase_sorted(t: i64, src: i64, r: i64) -> i64 {
-    srt_type_strbase_sorted(t, src, r) + 1
-}
-
 // Intern every struct's strings in BTreeMap-sorted (name) order: for each sorted
 // rank r, intern the type name then each field in declared order. Mirrors the
 // Rust oracle's collect_struct_def_strings BTreeMap traversal (step 2's
@@ -21158,28 +21095,10 @@ pub fn srt_intern_all_sorted(strbuf: i64, offs: i64, ccell: i64, src: i64, t: i6
     srt_intern_all_sorted(strbuf, offs, ccell, src, t, r + 1)
 }
 
-// Emit the struct_defs registry for ALL N structs in BTreeMap-sorted (name) order:
-// each entry is uleb(type_str_idx) || uleb(field_count) || field string idxs, the
-// idxs computed against SORTED rank. Mirrors srt_emit_registry but sorted.
-pub fn srt_emit_registry_sorted(s: EmitState, t: i64, src: i64, r: i64) -> EmitState {
-    if r >= srt_count(t) {
-        return s;
-    }
-    let k: i64 = srt_sorted_kth(t, r);
-    let s1: EmitState = emit_uleb128(s, srt_type_strbase_sorted(t, src, r));
-    let fc: i64 = srt_field_count(t, k);
-    let s2: EmitState = emit_uleb128(s1, fc);
-    let s3: EmitState = ffa_emit_field_idxs(s2, srt_field_strbase_sorted(t, src, r), fc, 0);
-    srt_emit_registry_sorted(s3, t, src, r + 1)
-}
-
 // Emit the struct_defs registry for ALL N structs in BTreeMap-sorted (name) order,
 // resolving each string index by RE-INTERNING its span (intern_span is idempotent
 // and dedup-aware, so it returns the slot already assigned by the strtab pass —
-// independent of how many instruction strings preceded it). This is the dedup- and
-// base-offset-correct variant of srt_emit_registry_sorted (which assumes the fixed
-// 3-string field-read instr base); used by the general N-fn nfn driver where the
-// instruction-string base varies per module. Each entry =
+// independent of how many instruction strings preceded it). Each entry =
 // uleb(type_str_idx) || uleb(field_count) || field string idxs.
 pub fn srt_emit_registry_sorted_interned(s: EmitState, strbuf: i64, offs: i64, ccell: i64, src: i64, t: i64, r: i64) -> EmitState {
     if r >= srt_count(t) {
@@ -39847,8 +39766,7 @@ pub fn nb_emit_one_item(s: EmitState, src: i64, item: i64, i: i64, strbuf: i64, 
     if ast_kind(item) == ast_fn_def() {
         if nb_is_kept(item, kept, n_kept) == 1 {
             let s1: EmitState = emit_mic3_module_fndef(s, src, item, strbuf, offs, ncount, ok_cell);
-            let rec: i64 = sigr_record(strbuf, offs, ncount, src, item, aliases, ok_cell);
-            let s2: EmitState = emit_mic3_const_i64(emit_mic3_calln_args(s1, rec + 8, __mind_load_i64(rec), 0), i, 0);
+            let s2: EmitState = emit_mic3_const_i64(emit_mic3_sig_record(s1, strbuf, offs, ncount, src, item, aliases, ok_cell), i, 0);
             return emit_mic3_output(s2, i);
         }
         let s1b: EmitState = emit_mic3_const_i64(s, i, 0);
@@ -43037,18 +42955,6 @@ pub fn frt_retw(t: i64, k: i64) -> i64 {
     __mind_load_i64(nbtb_row(t, k) + 24)
 }
 
-// The fn's declared return-type NAME span [lo, hi) (0,0 for a unit/extern/
-// multi-token return). Used by nb_struct_desc_from_call to resolve a struct
-// return type in srt, so an unannotated `let p = mk()` binds p's field-offset
-// descriptor from mk's `-> P` exactly as an explicit `: P` annotation would.
-pub fn frt_retty_lo(t: i64, k: i64) -> i64 {
-    __mind_load_i64(nbtb_row(t, k) + 32)
-}
-
-pub fn frt_retty_hi(t: i64, k: i64) -> i64 {
-    __mind_load_i64(nbtb_row(t, k) + 40)
-}
-
 // Append a fn with name span (nlo, nhi), return-dtype `ret_dt`, declared return
 // width `retw`, and return-type NAME span (rtlo, rthi). The registry grows.
 pub fn frt_push(t: i64, nlo: i64, nhi: i64, ret_dt: i64, retw: i64, rtlo: i64, rthi: i64) -> i64 {
@@ -43740,12 +43646,14 @@ pub fn alias_annotate_call_expr(src: i64, aliases: i64, frt: i64, env: i64, node
         // receive their own cached widths in source evaluation order.
         let args: i64 = ast_child1(node);
         let n: i64 = ast_aux(node);
+        let _te: i64 = twk_enter(src, node);
         let a: i64 = alias_annotate_call_args(src, aliases, frt, env, args, n, 0);
         if a == alias_env_refusal() {
             return alias_env_refusal();
         }
         if alias_srt(aliases) == 0 {
             let _tw: i64 = twr_args(src, args, n, 0, twr_callee(src, frt, node, args, n));
+            let _tl: i64 = twk_args(src, frt, env, node);
         }
         let w: i64 = alias_call_return_code(src, aliases, frt, node);
         __mind_store_i64(node + 56, w);
@@ -43762,6 +43670,7 @@ pub fn alias_annotate_call_expr(src: i64, aliases: i64, frt: i64, env: i64, node
         }
         if alias_srt(aliases) == 0 {
             let _tw: i64 = twr_binop(src, aliases, node, lw, rw);
+            let _tk: i64 = twk_binop(src, aliases, frt, env, node);
         }
         let w: i64 = vw_binop_code(aliases, lw, rw, ast_aux(node)) * (1 - ast_child2(node));
         __mind_store_i64(node + 56, w);
@@ -43776,6 +43685,7 @@ pub fn alias_annotate_call_expr(src: i64, aliases: i64, frt: i64, env: i64, node
         return w;
     }
     if k == ast_cast() {
+        let _tc: i64 = twk_taken(ast_child0(node), 1);
         let inner: i64 = alias_annotate_call_expr(src, aliases, frt, env, ast_child0(node));
         if inner == alias_env_refusal() {
             return alias_env_refusal();
@@ -43800,6 +43710,7 @@ pub fn alias_annotate_call_expr(src: i64, aliases: i64, frt: i64, env: i64, node
             return alias_env_refusal();
         }
         if alias_srt(aliases) == 0 {
+            let _tk: i64 = twk_neg(src, aliases, frt, env, ast_child0(node));
             let _tw: i64 = twr_neg(ast_child0(node));
         }
         return vw_put(aliases, node, inner);
@@ -43820,6 +43731,7 @@ pub fn alias_annotate_call_expr(src: i64, aliases: i64, frt: i64, env: i64, node
         return vw_put(aliases, node, vw_field_code(src, aliases, frt, env, node));
     }
     if k == ast_index() {
+        let _tb: i64 = twk_taken(ast_child0(node), 2);
         let base: i64 = alias_annotate_call_expr(src, aliases, frt, env, ast_child0(node));
         if base == alias_env_refusal() {
             return alias_env_refusal();
@@ -43827,6 +43739,9 @@ pub fn alias_annotate_call_expr(src: i64, aliases: i64, frt: i64, env: i64, node
         let idx: i64 = alias_annotate_call_expr(src, aliases, frt, env, ast_child1(node));
         if idx == alias_env_refusal() {
             return alias_env_refusal();
+        }
+        if alias_srt(aliases) == 0 {
+            let _tr: i64 = twk_read(src, env, node);
         }
         let elem: i64 = vw_elem_code(src, aliases, frt, env, ast_child0(node), ast_child1(node), ast_child2(node));
         if elem == alias_env_refusal() {
@@ -43840,6 +43755,9 @@ pub fn alias_annotate_call_expr(src: i64, aliases: i64, frt: i64, env: i64, node
             return alias_env_refusal();
         }
         __mind_store_i64(node + 56, 0);
+        if alias_srt(aliases) == 0 {
+            let _tk: i64 = twk_cells(src, aliases, frt, env, node);
+        }
         return 0;
     }
     if k == ast_struct_lit() {
@@ -44060,7 +43978,7 @@ pub fn vw_array_of(src: i64, aliases: i64, frt: i64, env: i64, node: i64) -> i64
 // The same for the value of the binding that `stmt` makes.
 pub fn vw_let_array(src: i64, aliases: i64, frt: i64, env: i64, stmt: i64) -> i64 {
     if alias_srt(aliases) == 0 {
-        return 0;
+        return twk_list(src, env, ast_child2(stmt));
     }
     vw_array_of(src, aliases, frt, env, ast_child2(stmt))
 }
@@ -44186,7 +44104,7 @@ pub fn alias_annotate_call_stmt(src: i64, aliases: i64, frt: i64, env: i64, stmt
 // The struct row of the binding that `stmt` makes: by its type text, else by its value.
 pub fn vw_let_struct(src: i64, aliases: i64, frt: i64, env: i64, stmt: i64) -> i64 {
     if alias_srt(aliases) == 0 {
-        return 0 - 1;
+        return twk_let(src, aliases, frt, env, stmt);
     }
     let ty: i64 = ast_child1(stmt);
     if vw_let_typed(ty) == 1 {
@@ -44205,7 +44123,7 @@ pub fn alias_annotate_fn_param_env(src: i64, aliases: i64, fn_node: i64, i: i64,
     let name: i64 = vw_i64_param(src, aliases, ast_child0(p), ty);
     let code: i64 = alias_type_code(src, aliases, ty);
     let st: i64 = if alias_srt(aliases) == 0 {
-        0 - 1
+        twk_given(twk_text(src, aliases, ast_span_lo(ty), ast_span_hi(ty)))
     } else {
         vw_struct_named(src, aliases, ast_span_lo(ty), ast_span_hi(ty))
     };

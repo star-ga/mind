@@ -414,3 +414,5 @@ tools/mindfuzz/oracles.py	_in_child	this file as a Python child with a time limi
 tools/mindfuzz/oracles.py	_symbol_values	a ctypes lookup of the built .so by the entry name of the request, in the child; it starts no process
 tools/mindfuzz/oracles.py	_mirror_values	compile and eval of the checked tree of the integer mirror of a fuzz seed, in the child; it starts no process
 scripts/release_rules.py	_shown_name	eval of the one expression in the name of the job `ready` with two strings and no builtins; it starts no process
+examples/mindc_mind/bootstrap_smoke.py	reference_text	mindc (the Rust host compiler, not a seed or candidate)
+examples/mindc_mind/closure_netverify.py	host_digest	mindc (the Rust host compiler, not a seed or candidate)
