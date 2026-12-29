@@ -83,3 +83,16 @@ pub fn nbsd_all(e: i64, kind: i64, out: i64) -> i64 {
     }
     ok
 }
+
+// The nodes of a tree.
+pub fn nbsd_count(e: i64) -> i64 {
+    let l: i64 = nbsd_list();
+    let _k: i64 = nbsd_kids(e, l);
+    let mut n: i64 = 1;
+    let mut i: i64 = 0;
+    while i < nbsd_len(l) {
+        n = n + nbsd_count(nbsd_at(l, i));
+        i = i + 1;
+    }
+    n
+}

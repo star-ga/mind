@@ -7,7 +7,7 @@
 //     for x in 0..w { HEAD; for y in y0..y1 { rows } }
 //
 // writes a grid column after column: each store goes to another line of the grid.
-// When no two of nbsd_lanes() neighbour rounds of the outer loop can touch one byte, and
+// When no two of some neighbour rounds of the outer loop can touch one byte, and
 // no row can stop, their rows may go side by side: row y of all of them, then row y + 1.
 // The heads keep their order. The new loops are made in nb_opt_side_make.mind, and
 // nb_opt_side_check.mind reads them again. The rule does not fire on:
@@ -129,7 +129,7 @@ pub fn nbsd_lanes_far(cx: i64, f: i64, cell: i64) -> i64 {
     let buf: i64 = nbsd_g(cx, 0);
     let x: i64 = nbsd_whole(buf, nbl_f(f, 0), nbl_f(f, 1));
     let y: i64 = nbsd_whole(buf, nbl_f(f, 2), nbl_f(f, 3));
-    let room: i64 = nbsd_math(buf, op_add(), nbsd_math(buf, op_mul(), x, nbsd_lit(nbsd_lanes() - 1)), nbsd_lit(cell));
+    let room: i64 = nbsd_math(buf, op_add(), nbsd_math(buf, op_mul(), x, nbsd_lit(nbsd_lanes(cx) - 1)), nbsd_lit(cell));
     if nbsd_is(y, ast_int_lit()) == 1 {
         if nbsd_is(x, ast_int_lit()) == 0 || nbsd_val(buf, x) < cell || nbsd_val(buf, y) < nbsd_val(buf, room) {
             return nbsd_no(cx, nbsd_why_order());
@@ -239,6 +239,27 @@ pub fn nbsd_states(cx: i64) -> i64 {
     0
 }
 
+// The nodes of n statements, each while the count is not over `most`.
+pub fn nbsd_weight(a: i64, n: i64, most: i64) -> i64 {
+    let mut t: i64 = 0;
+    let mut i: i64 = 0;
+    while i < n && t <= most {
+        t = t + nbsd_count(__mind_load_i64(a + i * 8));
+        i = i + 1;
+    }
+    t
+}
+
+// Each lane gets a copy of the head and two of the rows: together at most 1,024 nodes.
+pub fn nbsd_short_enough(cx: i64) -> i64 {
+    let rows: i64 = nbsd_weight(nbsd_g(cx, 14), nbsd_g(cx, 15), 1024);
+    if nbsd_weight(nbsd_g(cx, 8), nbsd_g(cx, 10), 1024) + 2 * rows > 1024 {
+        return nbsd_no(cx, nbsd_why_size());
+    }
+    let _l: i64 = nbsd_s(cx, 45, if rows <= nbsd_row_short() { nbsd_lanes_many() } else { nbsd_lanes_few() });
+    0
+}
+
 // Read the pair whose outer while stands at sa[i]. The answer is the reason (0 = fires).
 pub fn nbsd_pair(cx: i64, sa: i64, i: i64) -> i64 {
     let buf: i64 = nbsd_g(cx, 0);
@@ -265,7 +286,7 @@ pub fn nbsd_pair(cx: i64, sa: i64, i: i64) -> i64 {
     if nbsd_all(nbl_f(nbsd_g(cx, 1), 5), ast_let(), nbsd_g(cx, 27)) == 0 || nbl_facts_unknown(nbsd_g(cx, 40)) == 1 {
         return nbsd_no(cx, nbsd_why_kind());
     }
-    let _h: i64 = nbsd_head_lets(cx) + nbsd_rows_lets(cx);
+    let _h: i64 = nbsd_short_enough(cx) + nbsd_head_lets(cx) + nbsd_rows_lets(cx);
     let _w: i64 = nbsd_walk_list(cx, nbl_f(body, 3), at) + nbsd_walk_value(cx, nbsd_g(cx, 13));
     let _m: i64 = nbsd_s(cx, 25, 1) + nbsd_s(cx, 16, nbsd_list()) + nbsd_s(cx, 26, 0);
     let _r: i64 = nbsd_walk_list(cx, nbsd_g(cx, 14), nbsd_g(cx, 15));

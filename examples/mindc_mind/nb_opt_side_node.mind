@@ -12,9 +12,24 @@ import nb_opt_licm_facts;
 import nb_parse_node;
 import nb_parse_result;
 
-// How many rounds of the outer loop go side by side.
-pub fn nbsd_lanes() -> i64 {
+// How many rounds of the outer loop go side by side: many when the rows are short, few
+// when they are long, for the rows of all lanes stand one behind the other in the code
+// and have to fit into the cache of the processor for instructions.
+pub fn nbsd_lanes_many() -> i64 {
+    16
+}
+
+pub fn nbsd_lanes_few() -> i64 {
     4
+}
+
+// The nodes of a short row.
+pub fn nbsd_row_short() -> i64 {
+    64
+}
+
+pub fn nbsd_lanes(cx: i64) -> i64 {
+    nbsd_g(cx, 45)
 }
 
 // The passes that the loops of one head may make before the waiting lanes are finished.
@@ -93,7 +108,8 @@ pub fn nbsd_s(cx: i64, k: i64, v: i64) -> i64 {
 // 34 the facts of the fn, 35 first byte of the made names, 36 end of the last made
 // name, 37 end of the source of the fn, 38 loads of the head, 40 facts of the body of the
 // outer loop, 41 first byte of the program behind std, 42 the addresses of list 20 as
-// [block, distance], 43 depth of a value, 44 1 = a divisor in this value may be 0.
+// [block, distance], 43 depth of a value, 44 1 = a divisor in this value may be 0,
+// 45 the lanes of a group.
 pub fn nbsd_new(buf: i64, node: i64, items: i64, n: i64) -> i64 {
     let cx: i64 = __mind_alloc(48 * 8);
     let mut i: i64 = 0;

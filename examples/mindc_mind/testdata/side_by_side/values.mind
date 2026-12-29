@@ -115,6 +115,29 @@ fn wraps(at: i64, w: i64, h: i64, far: i64) -> i64 {
     for x in 0..w { for y in 0..h { __mind_store_i8(at + far * 8 + y * w + x, x + y); } }
     return 0;
 }
+// A range that starts below 0, and two pairs of loops in one function.
+fn from_below(at: i64, w: i64, h: i64) -> i64 {
+    for x in 0 - 7..w - 7 { let y0 = (x + 9) % 5; for y in y0 - 0..h { __mind_store_i8(at + y * w + x + 7, x * y); } }
+    return 0;
+}
+fn two_pairs(at: i64, w: i64, h: i64) -> i64 {
+    for x in 0..w { let c = x * 3; for y in 0..h { __mind_store_i8(at + y * w + x, c + y); } }
+    for x in 0..w - 3 { let c = x % 4; for y in c..h - c { let o = at + y * w + x; __mind_store_i8(o, __mind_load_i8(o) + c); } }
+    return 0;
+}
+// A long row (more than nbsd_row_short() nodes) goes in groups of a few lanes, every
+// other function here in groups of many.
+fn long_row(at: i64, w: i64, h: i64, n: i64) -> i64 {
+    for x in 0..n {
+        let c = x * 5; let mut k = x;
+        for y in x * 3 % 7..h {
+            let a = (y * 3 ^ c) + (k & 63) * 7 - (y >> 1); let b = (a * a + 11) % 1009 + (k ^ y) - c * 2;
+            k = k * 5 + (b & 15) + 1; let d = (a + b * 3) % 509 ^ (y + c); let e = d * 7 + (a & 31) - (b >> 3);
+            __mind_store_i8(at + y * w + x, d + e * 3 + (k & 7));
+        }
+    }
+    return 0;
+}
 fn main() -> i64 {
     let size = 8192; let at = __mind_alloc(size); let tex = __mind_alloc(128); let map = __mind_alloc(256);
     for i in 0..128 { __mind_store_i8(tex + i, i * 37 % 101); }
@@ -153,6 +176,10 @@ fn main() -> i64 {
     let i3 = behind(at3, tex3, 64, 64) + sum(at3, 4096); s = (s * 7 + i3) % 1000003;
     print(s);
     s = (s * 7 + wraps(at, 60, 60, 2305843009213693952) + sum(at, size)) % 1000003;
+    print(s);
+    for n in 0..14 { let l = long_row(at, 60, 60, n * 4 + n % 4); s = (s * 7 + sum(at, size)) % 1000003; }
+    print(s);
+    let j1 = from_below(at, 60, 60) + sum(at, size); let j2 = two_pairs(at, 60, 60) + sum(at, size); s = (s * 7 + j1 * 3 + j2) % 1000003;
     print(s);
     s = (s * 7 + after(at, 64, 64) + sum(at, size)) % 1000003;
     print(s);

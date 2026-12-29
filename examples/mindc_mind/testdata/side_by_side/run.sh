@@ -12,10 +12,13 @@ n=$(grep -vc '^#' "$D/DECISIONS.tsv")
 diff <(grep -v '^#' "$D/DECISIONS.tsv" | awk -F'\t' '{print $1" "$2" "$3}') "$O/said.txt"
 echo "side by side: $n of $n decisions"
 python3 "$D/compose.py" "$D/check_driver.mind" "$O/check"
-cat "$D/decisions.mind" | "$O/check" > "$O/read.txt"; "$O/check" < "$D/values.mind" >> "$O/read.txt"
-f=$(( $(grep -c ' fires$' "$O/said.txt") + $("$O/say" < "$D/values.mind" | grep -c ' fires$') ))
-[ "$(grep -c ' right$' "$O/read.txt")" = "$f" ] && ! grep ' wrong$' "$O/read.txt" || { echo "RED: the second reading takes not all of the $f new loops"; exit 1; }
-echo "side by side: the second reading takes $f of $f new loops"
+f=0; : > "$O/read.txt"
+for p in decisions values; do
+  "$O/check" < "$D/$p.mind" >> "$O/read.txt"
+  f=$((f + $("$O/say" < "$D/$p.mind" | awk '/ fires$/ {print $1}' | sort -u | wc -l)))
+done
+[ "$(grep -c ' right$' "$O/read.txt")" = "$f" ] && ! grep ' wrong$' "$O/read.txt" || { echo "RED: the second reading does not take each of the $f functions"; exit 1; }
+echo "side by side: the second reading takes $f of $f functions with new loops"
 [ "${2:-}" = decisions ] && exit 0
 python3 "$D/compose.py" --compiler "$O/with_rule"
 for p in values stop_in_head; do

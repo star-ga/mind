@@ -6,7 +6,7 @@
 //
 //     let U = 2; if TEST OF THE PAIR { U = 0 }          0 groups, 1 one round, 2 for ever
 //     while X < HI {
-//       if U == 0 and nbsd_lanes() rounds are left {
+//       if U == 0 and enough rounds are left {
 //         { HEAD; state of lane 0; if TEST OF LANE 0 { { X = X + 1; HEAD; .. } } }
 //         the rows that all lanes have side by side, the others lane after lane
 //         X = X + the lanes that have a head

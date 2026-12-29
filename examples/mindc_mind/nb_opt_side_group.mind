@@ -69,7 +69,7 @@ pub fn nbsd_group(cx: i64, use4: i64) -> i64 {
         i = i + 1;
     }
     let mut k: i64 = 0;
-    while k < nbsd_lanes() {
+    while k < nbsd_lanes(cx) {
         let lane: i64 = nbsd_lane_names(cx);
         let _l: i64 = nbsd_add(lanes, lane);
         let mut j: i64 = 0;
@@ -110,7 +110,7 @@ pub fn nbsd_make(cx: i64) -> i64 {
     let _t: i64 = nbsd_add(out, nbsd_if(at, nbsd_all_of(nbsd_g(cx, 21)), nbsd_only(nbsd_set(mode, nbsd_lit(0))), 0));
     // HI > X here, so a difference below 0 is a very large one.
     let left: i64 = nbsd_bin(op_sub(), nbsd_copy(nbsd_g(cx, 0), 0, nbsd_g(cx, 7)), nbsd_use(x));
-    let many: i64 = nbsd_bin(op_bitor(), nbsd_bin(op_ge(), left, nbsd_lit(nbsd_lanes())), nbsd_bin(op_lt(), nbsd_copy(nbsd_g(cx, 0), 0, left), nbsd_lit(0)));
+    let many: i64 = nbsd_bin(op_bitor(), nbsd_bin(op_ge(), left, nbsd_lit(nbsd_lanes(cx))), nbsd_bin(op_lt(), nbsd_copy(nbsd_g(cx, 0), 0, left), nbsd_lit(0)));
     let go: i64 = nbsd_bin(op_bitand(), nbsd_cmp(op_eq(), mode, 0), many);
     let body: i64 = nbl_f(w, 4);
     let old: i64 = nbsd_only(body);
@@ -237,20 +237,8 @@ pub fn nbsd_names_free(buf: i64, body: i64) -> i64 {
 }
 
 // ---- for the lowering ----
-// The nodes of a tree. The tables of a function are sized by its source text, and the
-// new loops hold more nodes than the text has bytes.
-pub fn nbsd_count(e: i64) -> i64 {
-    let l: i64 = nbsd_list();
-    let _k: i64 = nbsd_kids(e, l);
-    let mut n: i64 = 1;
-    let mut i: i64 = 0;
-    while i < nbsd_len(l) {
-        n = n + nbsd_count(nbsd_at(l, i));
-        i = i + 1;
-    }
-    n
-}
-
+// The tables of a function are sized by its source text, and the new loops can hold more
+// nodes than the text has bytes.
 pub fn nbsd_room(dense: i64, body: i64) -> i64 {
     let n: i64 = nbsd_count(body);
     if n > dense {

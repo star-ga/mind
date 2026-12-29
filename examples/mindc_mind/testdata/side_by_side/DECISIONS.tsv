@@ -8,6 +8,7 @@ mask	0	fires
 own_block	0	fires	
 reads_its_cell	0	fires	
 inner_step	0	fires	
+large_storage	0	fires	
 tail	0	2	work behind the rows
 call_in_row	0	3	a call
 call_in_head	0	3	a call
@@ -38,3 +39,4 @@ only_reads	0	19	nothing is stored
 along_the_row	0	20	the rows go along the memory already
 loop_in_row	0	21	a loop in a row
 loop_in_row	1	2	work behind the rows
+long_head	0	17	a head too long to be copied

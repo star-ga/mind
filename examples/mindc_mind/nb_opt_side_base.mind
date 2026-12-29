@@ -324,7 +324,7 @@ pub fn nbsd_number(cx: i64, fnode: i64, e0: i64, d: i64) -> i64 {
         if nbl_f(e, 6) == op_add() {
             v = a + b;
         }
-        if nbl_f(e, 6) == op_mul() && (a < 1048576 && b < 1048576 || a == 0 || b == 0) {
+        if nbl_f(e, 6) == op_mul() && a < 2147483648 && b < 2147483648 {
             v = a * b;
         }
     }
