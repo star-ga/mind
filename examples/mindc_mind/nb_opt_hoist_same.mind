@@ -236,7 +236,7 @@ pub fn nbhc_verdict(buf: i64, base: i64, old: i64, new: i64) -> i64 {
     __mind_store_i64(cx + 24, tab);
     __mind_store_i64(cx + 32, tab + n * 8);
     __mind_store_i64(cx + 40, n);
-    if nbhc_fill(cx, new) == 1 {
+    if nbht_cfill(cx, new) == 1 {
         if nbhc_lets_ok(cx, 0) == 1 {
             if nbhs_same(cx, old, new, 0) == 1 {
                 return new;

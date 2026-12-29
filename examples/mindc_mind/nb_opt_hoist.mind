@@ -86,15 +86,15 @@ pub fn nbh_rename(cx: i64, e: i64) -> i64 {
     if nbh_works(e) + (k == 12) == 0 {
         return e;
     }
-    let a: i64 = nbh_put(e, 3, nbh_rename(cx, nbl_f(e, 3)));
+    let a: i64 = nbht_put(e, 3, nbh_rename(cx, nbl_f(e, 3)));
     if k != 3 {
         return a;
     }
-    nbh_put(a, 4, nbh_rename(cx, nbl_f(e, 4)))
+    nbht_put(a, 4, nbh_rename(cx, nbl_f(e, 4)))
 }
 
 // node with child k = v; node itself when it is that already.
-pub fn nbh_put(node: i64, k: i64, v: i64) -> i64 {
+pub fn nbht_put(node: i64, k: i64, v: i64) -> i64 {
     if nbl_f(node, k) == v {
         return node;
     }
@@ -158,7 +158,7 @@ pub fn nbh_x(cx: i64, e: i64) -> i64 {
         return nbh_binop(cx, e);
     }
     if k == 12 {
-        return nbh_put(e, 3, nbh_x(cx, nbl_f(e, 3)));
+        return nbht_put(e, 3, nbh_x(cx, nbl_f(e, 3)));
     }
     if k == 14 {
         return nbh_unary(cx, e, 1);
@@ -172,13 +172,13 @@ pub fn nbh_x(cx: i64, e: i64) -> i64 {
 pub fn nbh_unary(cx: i64, e: i64, total: i64) -> i64 {
     let c: i64 = nbh_x(cx, nbl_f(e, 3));
     if nbh_g(cx, 12) == 0 {
-        return nbh_put(e, 3, c);
+        return nbht_put(e, 3, c);
     }
     if total * (nbl_f(e, 7) == 64) == 1 {
         return e;
     }
     let _o: i64 = nbh_s(cx, 12, 0);
-    nbh_put(e, 3, nbh_move(cx, c))
+    nbht_put(e, 3, nbh_move(cx, c))
 }
 
 pub fn nbh_binop(cx: i64, e: i64) -> i64 {
@@ -200,7 +200,7 @@ pub fn nbh_binop(cx: i64, e: i64) -> i64 {
     } else {
         r
     };
-    nbh_put(nbh_put(e, 3, l2), 4, r2)
+    nbht_put(nbht_put(e, 3, l2), 4, r2)
 }
 
 // A form that never moves whole; the parts of a call, `!`, `if` and a block may.
@@ -256,16 +256,16 @@ pub fn nbh_list(cx: i64, e: i64, ak: i64) -> i64 {
 // or an array and an address stay as they are written.
 pub fn nbh_stmt(cx: i64, s: i64, k: i64) -> i64 {
     if k == 6 {
-        return nbh_let(cx, nbh_put(s, 5, nbh_value(cx, nbl_f(s, 5))));
+        return nbh_let(cx, nbht_put(s, 5, nbh_value(cx, nbl_f(s, 5))));
     }
     if k == 21 {
-        return nbh_put(s, 5, nbh_value(cx, nbl_f(s, 5)));
+        return nbht_put(s, 5, nbh_value(cx, nbl_f(s, 5)));
     }
     if k == 8 {
-        return nbh_put(s, 3, nbh_value(cx, nbl_f(s, 3)));
+        return nbht_put(s, 3, nbh_value(cx, nbl_f(s, 3)));
     }
     if k == 15 {
-        return nbh_put(s, 3, nbh_value(cx, nbl_f(s, 3)));
+        return nbht_put(s, 3, nbh_value(cx, nbl_f(s, 3)));
     }
     if k == 10 {
         let mark: i64 = nbh_g(cx, 11);
@@ -274,9 +274,9 @@ pub fn nbh_stmt(cx: i64, s: i64, k: i64) -> i64 {
         return b;
     }
     if k == 16 {
-        let c: i64 = nbh_put(s, 3, nbh_value(cx, nbl_f(s, 3)));
-        let t: i64 = nbh_put(c, 4, nbh_x(cx, nbl_f(s, 4)));
-        return nbh_put(t, 5, nbh_x(cx, nbl_f(s, 5)));
+        let c: i64 = nbht_put(s, 3, nbh_value(cx, nbl_f(s, 3)));
+        let t: i64 = nbht_put(c, 4, nbh_x(cx, nbl_f(s, 4)));
+        return nbht_put(t, 5, nbh_x(cx, nbl_f(s, 5)));
     }
     s
 }

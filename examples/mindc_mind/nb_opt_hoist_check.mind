@@ -74,7 +74,7 @@ pub fn nbhc_count(cx: i64, node: i64) -> i64 {
 
 // Fill the table of names from the same places; 0 when a name has two lets, is out
 // of the count, or has no loop behind its run of lets.
-pub fn nbhc_fill(cx: i64, node: i64) -> i64 {
+pub fn nbht_cfill(cx: i64, node: i64) -> i64 {
     if node == 0 {
         return 1;
     }
@@ -83,10 +83,10 @@ pub fn nbhc_fill(cx: i64, node: i64) -> i64 {
         return nbhc_fill_list(cx, nblc_f(node, 3), nblc_f(node, 6), 0);
     }
     if k == 16 {
-        return nbhc_fill(cx, nblc_f(node, 4)) * nbhc_fill(cx, nblc_f(node, 5));
+        return nbht_cfill(cx, nblc_f(node, 4)) * nbht_cfill(cx, nblc_f(node, 5));
     }
     if k == 20 {
-        return nbhc_fill(cx, nblc_f(node, 4));
+        return nbht_cfill(cx, nblc_f(node, 4));
     }
     1
 }
@@ -98,7 +98,7 @@ pub fn nbhc_fill_list(cx: i64, a: i64, n: i64, i: i64) -> i64 {
     let s: i64 = __mind_load_i64(a + i * 8);
     let no: i64 = nbhc_let_no(cx, s);
     if no < 0 {
-        if nbhc_fill(cx, s) == 0 {
+        if nbht_cfill(cx, s) == 0 {
             return 0;
         }
         return nbhc_fill_list(cx, a, n, i + 1);

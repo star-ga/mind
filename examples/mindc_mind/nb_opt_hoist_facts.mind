@@ -9,7 +9,7 @@
 import nb_opt_licm_facts;
 
 // 1 iff e is an f64 by its own text: `/` over it can not stop.
-pub fn nbh_is_f64(e: i64) -> i64 {
+pub fn nbht_is_f64(e: i64) -> i64 {
     let k: i64 = nbl_f(e, 0);
     if k == 24 {
         return 1;
@@ -18,10 +18,10 @@ pub fn nbh_is_f64(e: i64) -> i64 {
         return nbl_f(e, 6) == 1064;
     }
     if k == 12 {
-        return nbh_is_f64(nbl_f(e, 3));
+        return nbht_is_f64(nbl_f(e, 3));
     }
     if k == 14 {
-        return nbh_is_f64(nbl_f(e, 3));
+        return nbht_is_f64(nbl_f(e, 3));
     }
     if k != 3 {
         return 0;
@@ -29,10 +29,10 @@ pub fn nbh_is_f64(e: i64) -> i64 {
     if nbl_f(e, 6) > 4 {
         return 0;
     }
-    if nbh_is_f64(nbl_f(e, 3)) == 1 {
+    if nbht_is_f64(nbl_f(e, 3)) == 1 {
         return 1;
     }
-    nbh_is_f64(nbl_f(e, 4))
+    nbht_is_f64(nbl_f(e, 4))
 }
 
 // 1 iff e is a decimal literal from 1 to 999999999999999999.
@@ -74,7 +74,7 @@ pub fn nbh_op_total(buf: i64, e: i64) -> i64 {
         return 1;
     }
     if op == 4 {
-        if nbh_is_f64(e) == 1 {
+        if nbht_is_f64(e) == 1 {
             return 1;
         }
         return nbh_above_0(buf, nbl_f(e, 4));

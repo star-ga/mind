@@ -13,11 +13,11 @@ import nb_opt_hoist_same;
 
 // Loop w after its turn: w itself, or a group (kind -20, count word 6, array
 // word 3) of the moved lets and the new loop.
-pub fn nbh_loop(cx: i64, w: i64) -> i64 {
+pub fn nbht_loop(cx: i64, w: i64) -> i64 {
     let pre: i64 = __mind_alloc(nbh_cap() * 8 + 8);
     let _a: i64 = nbh_s(cx, 7, nbl_facts(w)) + nbh_s(cx, 8, pre) + nbh_s(cx, 9, 0) + nbh_s(cx, 11, 0);
-    let c: i64 = nbh_put(w, 3, nbh_value(cx, nbl_f(w, 3)));
-    let r: i64 = nbh_put(c, 4, nbh_x(cx, nbl_f(w, 4)));
+    let c: i64 = nbht_put(w, 3, nbh_value(cx, nbl_f(w, 3)));
+    let r: i64 = nbht_put(c, 4, nbh_x(cx, nbl_f(w, 4)));
     let n: i64 = nbh_g(cx, 9);
     if n == 0 {
         return w;
@@ -40,8 +40,8 @@ pub fn nbh_tree(cx: i64, s: i64, d: i64) -> i64 {
         return nbh_block(cx, s, d);
     }
     if k == 16 {
-        let t: i64 = nbh_put(s, 4, nbh_tree(cx, nbl_f(s, 4), d));
-        return nbh_put(t, 5, nbh_tree(cx, nbl_f(s, 5), d));
+        let t: i64 = nbht_put(s, 4, nbh_tree(cx, nbl_f(s, 4), d));
+        return nbht_put(t, 5, nbh_tree(cx, nbl_f(s, 5), d));
     }
     if k != 20 {
         return s;
@@ -52,7 +52,7 @@ pub fn nbh_tree(cx: i64, s: i64, d: i64) -> i64 {
     if nbl_f(s, 4) == 0 {
         return s;
     }
-    nbh_loop(cx, nbh_put(s, 4, nbh_block(cx, nbl_f(s, 4), d + 1)))
+    nbht_loop(cx, nbht_put(s, 4, nbh_block(cx, nbl_f(s, 4), d + 1)))
 }
 
 // The number of statements that r stands for.
