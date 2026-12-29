@@ -93,18 +93,30 @@ pub fn nbrv_word(buf: i64, lo: i64, hi: i64, w: i64, n: i64) -> i64 {
     0
 }
 
-// ---- values: [size, four numbers] ----
+// ---- values: [size, four numbers, movers] ----
+// Bit 0 of the movers is the counter, bit j + 1 the index j. A product of two values with one
+// mover in both is no value: it can bend between the corners, so they would say nothing.
 pub fn nbrv_top() -> i64 {
     4611686018427387904
 }
 pub fn nbrv_new(size: i64, a: i64, b: i64, c: i64, d: i64) -> i64 {
-    let v: i64 = __mind_alloc(40);
+    let v: i64 = __mind_alloc(48);
+    __mind_store_i64(v + 40, 0);
     __mind_store_i64(v, size);
     __mind_store_i64(v + 8, a);
     __mind_store_i64(v + 16, b);
     __mind_store_i64(v + 24, c);
     __mind_store_i64(v + 32, d);
     v
+}
+// v with these movers. A new record: v can be kept elsewhere.
+pub fn nbrv_moved(v: i64, movers: i64) -> i64 {
+    if v == 0 {
+        return 0;
+    }
+    let n: i64 = nbrv_new(nbrv_size(v), __mind_load_i64(v + 8), __mind_load_i64(v + 16), __mind_load_i64(v + 24), __mind_load_i64(v + 32));
+    __mind_store_i64(n + 40, movers);
+    n
 }
 pub fn nbrv_size(v: i64) -> i64 {
     __mind_load_i64(v)
@@ -147,6 +159,16 @@ pub fn nbrv_op(op: i64, a: i64, b: i64) -> i64 {
     if b == 0 {
         return 0;
     }
+    let ma: i64 = __mind_load_i64(a + 40);
+    let mb: i64 = __mind_load_i64(b + 40);
+    if op == 3 {
+        if (ma & mb) != 0 {
+            return 0;
+        }
+    }
+    nbrv_moved(nbrv_count(op, a, b), ma | mb)
+}
+pub fn nbrv_count(op: i64, a: i64, b: i64) -> i64 {
     let size: i64 = nbrv_sum(nbrv_size(a), nbrv_size(b));
     let a0: i64 = __mind_load_i64(a + 8);
     let a1: i64 = __mind_load_i64(a + 16);

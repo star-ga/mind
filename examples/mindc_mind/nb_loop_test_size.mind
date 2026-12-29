@@ -15,7 +15,11 @@ import nb_table;
 
 // ---- the names and the indexes of a check, read in its source ----
 // An index row: the node, its scope, its largest value, the least value or 0, the number of
-// its hidden name or -1. 0 when the check has something that this part does not read.
+// its hidden name or -1.
+//
+// The answer is 0 when the check has something that this part does not read, else 1 and the
+// movers: bit 1 is the counter, bit j + 2 the index in row j. A product with one mover in both of
+// its sides can bend between the ends of a range, so it is not read, also when it cancels.
 pub fn nbrt_read(lx: i64, e: i64, scope: i64) -> i64 {
     if e == 0 {
         return 0;
@@ -31,7 +35,8 @@ pub fn nbrt_read(lx: i64, e: i64, scope: i64) -> i64 {
         return nbrt_read(lx, ast_child0(e), scope);
     }
     if k == ast_if() {
-        return nbrt_read(lx, ast_child0(e), scope) * nbrt_read(lx, ast_child1(e), scope) * nbrt_read(lx, ast_child2(e), scope);
+        let two: i64 = nbrt_both(nbrt_read(lx, ast_child0(e), scope), nbrt_read(lx, ast_child1(e), scope));
+        return nbrt_both(two, nbrt_read(lx, ast_child2(e), scope));
     }
     if k == ast_block() {
         return nbrt_read(lx, __mind_load_i64(ast_child0(e)), scope);
@@ -42,22 +47,36 @@ pub fn nbrt_read(lx: i64, e: i64, scope: i64) -> i64 {
     if nlt_key_most(nbrt_x(lx, 0), e) != 0 {
         return nbrt_read_index(lx, e, scope);
     }
-    nbrt_read(lx, ast_child0(e), scope) * nbrt_read(lx, ast_child1(e), scope)
+    let a: i64 = nbrt_read(lx, ast_child0(e), scope);
+    let b: i64 = nbrt_read(lx, ast_child1(e), scope);
+    if ast_aux(e) == op_mul() {
+        if (a & b) > 1 {
+            return 0;
+        }
+    }
+    nbrt_both(a, b)
+}
+pub fn nbrt_both(a: i64, b: i64) -> i64 {
+    if a * b == 0 {
+        return 0;
+    }
+    a | b
 }
 
 pub fn nbrt_read_name(lx: i64, e: i64, scope: i64) -> i64 {
     if nbrt_same_name(nbrt_x(lx, 0), e, nbrt_x(lx, 4)) == 1 {
-        return 1;
+        return 3;
     }
     let l: i64 = nbrt_bind(lx, e, scope);
     if l == 0 {
         return nbrt_free(lx, e, 0);
     }
-    if __mind_load_i64(l + 16) == 1 {
-        return 1;
+    if __mind_load_i64(l + 16) != 0 {
+        return __mind_load_i64(l + 16);
     }
-    __mind_store_i64(l + 16, 1);
-    nbrt_read(lx, nbrt_init(l), nbrt_up(l))
+    let v: i64 = nbrt_read(lx, nbrt_init(l), nbrt_up(l));
+    __mind_store_i64(l + 16, v);
+    v
 }
 // One row for each name that comes from outside of the loop.
 pub fn nbrt_free(lx: i64, e: i64, i: i64) -> i64 {
@@ -73,8 +92,14 @@ pub fn nbrt_free(lx: i64, e: i64, i: i64) -> i64 {
 
 pub fn nbrt_read_index(lx: i64, e: i64, scope: i64) -> i64 {
     let tab: i64 = nbrt_x(lx, 11);
-    if nbrt_index_row(tab, e, 0) != 0 {
-        return 1;
+    let old: i64 = nbrt_number_of(tab, e, 0);
+    if old >= 0 {
+        return 1 + (4 << old);
+    }
+    // Four of them at most (nbrt_ready).
+    let n: i64 = nbtb_count(tab);
+    if n >= 4 {
+        return 0;
     }
     let most: i64 = nlt_key_most(nbrt_x(lx, 0), e);
     let r: i64 = nbtb_add(tab);
@@ -84,9 +109,9 @@ pub fn nbrt_read_index(lx: i64, e: i64, scope: i64) -> i64 {
     __mind_store_i64(r + 24, 0);
     __mind_store_i64(r + 32, 0 - 1);
     if ast_aux(e) == op_mod() {
-        __mind_store_i64(r + 24, 0 - most)
+        __mind_store_i64(r + 24, 0 - most);
     }
-    1
+    1 + (4 << n)
 }
 pub fn nbrt_index_row(tab: i64, e: i64, i: i64) -> i64 {
     if i >= nbtb_count(tab) {

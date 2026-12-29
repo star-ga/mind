@@ -1,4 +1,4 @@
-// args: 0 1 2 3 4 5 6 7
+// args: 0 1 2 3 4 5 6 7 8
 // Ends and names near the limits of i64, and sides that wrap: the test must say "no" and the loop runs as written.
 fn arg() -> i64 {
     return (__mind_load_i8(__mind_argv(1)) & 255) - 48;
@@ -47,5 +47,7 @@ fn main() -> i64 {
     if a == 7 {
         print(up(0, 4097, 4503599627370496, 10), "\n");
     }
+    // The end stands beside the largest i64, and a check stops the loop early.
+    if a == 8 { print(up(0, top - 1, 1, 100), "\n"); }
     return 3;
 }

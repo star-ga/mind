@@ -98,8 +98,15 @@ pub fn nbrv_index(ex: i64, e: i64, scope: i64, most: i64) -> i64 {
     let mut j: i64 = nbrv_place(tab, e, 0);
     if j < 0 {
         j = nbtb_count(tab);
-        __mind_store_i64(nbtb_add(tab), e)
+        __mind_store_i64(nbtb_add(tab), e);
     }
+    // The corners of so many indexes are not asked (nbrv_always).
+    if j > 6 {
+        return 0;
+    }
+    nbrv_moved(nbrv_index_at(ex, e, scope, most, j), 2 << j)
+}
+pub fn nbrv_index_at(ex: i64, e: i64, scope: i64, most: i64, j: i64) -> i64 {
     if ((nbrv_x(ex, 11) >> (j + 1)) & 1) == 1 {
         return nbrv_const(most);
     }
@@ -200,9 +207,9 @@ pub fn nbrv_value(ex: i64, e: i64, scope: i64) -> i64 {
 pub fn nbrv_name(ex: i64, e: i64, scope: i64) -> i64 {
     if nbrv_named(nbrv_x(ex, 0), e, nbrv_x(ex, 5)) == 1 {
         if (nbrv_x(ex, 11) & 1) == 0 {
-            return nbrv_first(ex);
+            return nbrv_moved(nbrv_first(ex), 1);
         }
-        return nbrv_op(2, nbrv_end(ex), nbrv_const(1));
+        return nbrv_moved(nbrv_op(2, nbrv_end(ex), nbrv_const(1)), 1);
     }
     let l: i64 = nbrv_seen(nbrv_x(ex, 0), e, scope);
     if l == 0 {
