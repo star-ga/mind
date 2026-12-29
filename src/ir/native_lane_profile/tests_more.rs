@@ -251,8 +251,8 @@ fn an_i32_discard_binds_no_name() {
 }
 
 /// `print` is admitted only for a compiler with the `nbprint1` mark
-/// (`LaneSeed::with_print`): string literals, i64 and bool arguments, an
-/// effect-free argument after the first, no user or extern helper names.
+/// (`LaneSeed::with_print`): string literals, i64 and bool arguments at each
+/// place, no user or extern helper names.
 #[test]
 fn print_needs_the_print_mark_and_its_argument_contract() {
     let seeded = |source: &str, print: bool| -> Check<LaneEdges> {
@@ -265,7 +265,7 @@ fn print_needs_the_print_mark_and_its_argument_contract() {
         "fn main() -> i64 { print(0); print(0 - 9223372036854775807 - 1); 0 }",
         "fn main() -> i64 { let b: bool = 3 > 2; print(b); print(true); 0 }",
         "fn main() -> i64 { let x = 5; print(\"x = \", x, -7, \"\"); 0 }",
-        "fn f() -> i64 { return 7; } fn main() -> i64 { print(f(), \"!\"); 0 }",
+        "fn f() -> i64 { return 7; } fn main() -> i64 { print(\"a\", f(), \"!\", 1 + f()); 0 }",
         "fn main() -> i64 { let mut i = 0; while i < 3 { print(i); i = i + 1; } 0 }",
     ] {
         assert_eq!(
@@ -285,12 +285,8 @@ fn print_needs_the_print_mark_and_its_argument_contract() {
             "lane.source.print_argument",
         ),
         (
-            "fn f() -> i64 { return 7; } fn main() -> i64 { print(\"a\", f()); 0 }",
-            "lane.source.print_order",
-        ),
-        (
-            "fn main() -> i64 { let x = 1; print(x, x + 1); 0 }",
-            "lane.source.print_order",
+            "fn main() -> i64 { let x = 1.5; print(\"x\", x + 1.0); 0 }",
+            "lane.source.print_argument",
         ),
         (
             "fn printI64(x: i64) -> i64 { return x; } fn main() -> i64 { print(1); 0 }",

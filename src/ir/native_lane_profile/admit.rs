@@ -26,11 +26,8 @@ struct Source<'a> {
     assigned: BTreeSet<String>,
 }
 impl Source<'_> {
-    /// `print(a, b, ..)`: each argument is a string literal, an i64 or a bool
-    /// (examples/mindc_mind/nb_print.mind writes the same bytes as the MLIR
-    /// runtime). The native code evaluates every argument before its first
-    /// write, MLIR prints each one after its own evaluation, so an argument
-    /// after the first must have no effect: a literal, a name, `-` of one.
+    /// `print(a, b, ..)`: each argument is a string literal, an i64 or a bool. Both back ends evaluate
+    /// every argument, from left to right, before the first byte is written.
     /// `print` and its runtime helper names must not have a user or extern definition.
     fn print_statement(&mut self, args: &[Node], env: &mut BTreeMap<String, Ty>) -> Check<Ty> {
         if !self.callees.print {
@@ -49,21 +46,10 @@ impl Source<'_> {
         {
             return reject("lane.source.print_collision");
         }
-        fn effect_free(node: &Node) -> bool {
-            match node {
-                Node::Lit(Literal::Int(_) | Literal::Str(_) | Literal::Ident(_), _) => true,
-                Node::Paren(inner, _) | Node::Neg { operand: inner, .. } => effect_free(inner),
-                _ => false,
-            }
-        }
-        for (i, arg) in args.iter().enumerate() {
-            let checked = if i > 0 && !effect_free(arg) {
-                reject("lane.source.print_order")
-            } else {
-                match self.node(arg, env)? {
-                    Ty::I64 | Ty::Bool => Ok(()),
-                    _ => reject("lane.source.print_argument"),
-                }
+        for arg in args {
+            let checked = match self.node(arg, env)? {
+                Ty::I64 | Ty::Bool => Ok(()),
+                _ => reject("lane.source.print_argument"),
             };
             checked.map_err(|r| r.located(arg.span().start()))?;
         }
