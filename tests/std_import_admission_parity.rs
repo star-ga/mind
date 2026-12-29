@@ -178,8 +178,16 @@ fn assert_interpreter(stem: &str, program: &str, expected: i64) {
     );
 }
 
+/// What `mindc test` says of a private std function: the name pass names it, and without the module
+/// resolver there is no name pass, so the evaluator refuses the call.
+const REFUSED_CALL: &str = if cfg!(feature = "cross-module-imports") {
+    "names nothing here"
+} else {
+    "unsupported operation"
+};
+
 /// The interpreter refuses the call the build cannot link: the test fails
-/// with the evaluator's refusal, never runs the assert to a pass.
+/// with a refusal, never runs the assert to a pass.
 fn assert_interpreter_refuses(stem: &str, program: &str) {
     let (code, out) = mindc_test(stem, program, 5);
     assert_ne!(
@@ -187,9 +195,8 @@ fn assert_interpreter_refuses(stem: &str, program: &str) {
         "the build cannot link this call, so mindc test must refuse it:\n{out}"
     );
     assert!(
-        out.contains(&format!("test {stem}::parity ... FAILED"))
-            && out.contains("names nothing here"),
-        "expected the refusal by name:\n{out}"
+        out.contains(&format!("test {stem}::parity ... FAILED")) && out.contains(REFUSED_CALL),
+        "expected the refusal `{REFUSED_CALL}`:\n{out}"
     );
 }
 

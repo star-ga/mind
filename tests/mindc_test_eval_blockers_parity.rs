@@ -292,9 +292,15 @@ fn ambient_std_admits_only_what_runtime_support_links() {
         "vec_bounds_stop is not in the runtime support the compiled build links; \
          mindc test must refuse it:\n{out}"
     );
+    // The name pass names it; without the module resolver there is none, and the evaluator refuses.
+    let refusal = if cfg!(feature = "cross-module-imports") {
+        "`vec_bounds_stop` names nothing here"
+    } else {
+        "unsupported operation"
+    };
     assert!(
-        out.contains("`vec_bounds_stop` names nothing here"),
-        "expected the refusal by name:\n{out}"
+        out.contains(refusal),
+        "expected the refusal `{refusal}`:\n{out}"
     );
     // The linkable control keeps passing: ambient admission is the linkable
     // surface, not nothing.
