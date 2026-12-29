@@ -181,6 +181,8 @@ fn imported(ty: TypeAnn, active: &LocalTypeAliases) -> TypeAnn {
 pub(crate) fn each_name(ty: TypeAnn, of: &dyn Fn(&str) -> Option<TypeAnn>) -> TypeAnn {
     match ty {
         TypeAnn::Named(name) => of(&name).unwrap_or(TypeAnn::Named(name)),
+        // The parser reads this word itself, and a program can give the name to a type.
+        TypeAnn::ScalarBool => of("bool").unwrap_or(TypeAnn::ScalarBool),
         ty => each_part(ty, &|part| each_name(part, of)),
     }
 }
@@ -337,6 +339,9 @@ fn resolve(
                 resolving.remove(seen);
             }
             resolved
+        }
+        TypeAnn::ScalarBool if aliases.contains_key("bool") => {
+            resolve(&TypeAnn::Named("bool".to_string()), aliases, resolving)
         }
         TypeAnn::Slice { mutable, element } => Some(TypeAnn::Slice {
             mutable: *mutable,

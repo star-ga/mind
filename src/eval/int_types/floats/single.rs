@@ -34,6 +34,15 @@ impl Typer<'_> {
         }
     }
 
+    /// `value` is the default of `unwrap_or` beside a payload of the type `place`. A build writes
+    /// it as an arm, and the place of the `match` rounds it; the test run calls the method.
+    pub(in crate::eval::int_types) fn default_part(&mut self, value: &mut Node, place: &TypeAnn) {
+        self.settle(value, place);
+        if is_f32(place) {
+            self.round_once(value);
+        }
+    }
+
     /// Write each number that gives `value` its value as the nearest `f32`, where rounding its
     /// `f64` gives another one.
     pub(in crate::eval::int_types) fn round_once(&mut self, value: &mut Node) {

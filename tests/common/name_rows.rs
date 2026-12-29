@@ -184,6 +184,18 @@ pub fn silent(row: &str, main: &str, files: Files, code: &str) {
     assert!(!log.contains(code), "{row}: {code}\n{log}");
 }
 
+/// What `mindc check` and both builds say of a program, each behind its name.
+pub fn said(row: &str, main: &str, files: Files) -> [(&'static str, String); 3] {
+    let dir = write(row, main, files);
+    let check = mindc(&dir, &["check", "--no-fmt"]);
+    let build = |backend| text(&build(&dir, backend).0);
+    [
+        ("check", text(&check)),
+        ("mlir", build("mlir")),
+        ("native", build("native")),
+    ]
+}
+
 /// Each program of a table, as [`gives`], [`both`], [`ends`], [`refused`], [`warned`] and [`stops`]
 /// judge it. A section `=== name | prints 1 2`, `=== name | ends STATUS | 1 2`, or `=== name | refused
 /// CODE | text` with `warned` or `stops` in the place of `refused`, holds one program; `both` in the

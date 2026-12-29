@@ -113,9 +113,10 @@ stand beside `true` and `false`, also in a pattern.
 
 An operator behind the closing brace of a form that begins a statement, on the same line, as in
 `while c { } - 3`, `{ 10 } - 3` or `match n { .. } + 1`, is built as before with the warning
-`no_value` where the value of that line is dropped, and from 0.11 on it is refused. Where that value
-goes out, as in the last line of a block, and for `-` behind an `if` that gives a value, it is
-`E2001`. Write `({ 10 }) - 3`, or begin the next statement on a new line.
+`no_value`, and from 0.11 on it is refused. Behind a `match` and a block the operator takes the value
+of the form: `{ 10 } - 3` is 7. Write `({ 10 }) - 3` for it. Behind a `while`, a `for`, a `loop`, a
+`region` and an `if` it begins a statement of its own, so `while c { } - 3` as the last line gives -3.
+Begin that statement on a new line. `-` behind an `if` whose branches give a value is `E2001`.
 
 A `match` without an arm is refused (`match::non_exhaustive`). A number beside the variants of an
 enum takes the variant at that place, and the arms together have to take each variant.
@@ -451,7 +452,8 @@ element reaches the caller and gets none.
 `E2402` refuses the call `f(&mut k)` of such a function of the same file where `k` is read
 afterwards: `k` has its old value there. Take the new value at the call, `k = f(&mut k)`, or
 `p.x = f(&mut p.x)` for a field. A read of another field or element is right. Where the call, the
-change or the read stands in a branch or a loop, it is a warning. A call in another file is not
+change or the read stands in a branch or a loop, and where the function gives the new value back
+itself, it is the warning `value_change`, and release 0.11 refuses it. A call in another file is not
 seen.
 
 A form of which the check cannot decide whether its value is right is not refused in this release:
@@ -546,11 +548,24 @@ it.
 A decimal literal above 9223372036854775807 needs a `u64`. Without one, `E2408` also refuses it
 beside another literal, as a loop bound beside a signed value, and in a value without a written type
 that is more than the literal itself (`let a = 9223372036854775808 / 2`). `print` shows the whole
-number, and a constant without a written type holds it as a `u64`. A hexadecimal, octal or binary
-literal is as a decimal one there; in a place with a written type and in a mask it is bits. Write
-`9223372036854775808u64`, or `9223372036854775808u64 as i64` for the `i64` with these bits. `0 -
-9223372036854775808` stays. An array element without a written type keeps the 64 bits of its
-literal, and a list or a map of `u64`, `usize` or no declared type takes it.
+number. Write `9223372036854775808u64`, or `9223372036854775808u64 as i64` for the `i64` with these
+bits. `0 - 9223372036854775808` stays. An array element without a written type keeps the 64 bits of
+its literal, which an `i64` reads: `[18446744073709551615, 1][0]` is -1, and a `u64` that takes it
+has the number. A list or a map of `u64`, `usize` or no declared type takes such a literal.
+
+A hexadecimal, octal or binary literal above 9223372036854775807 writes 64 bits. A new name (a `let`,
+or a `const` in a function), a loop variable and a tuple part without a written type have them as a
+`u64`; everywhere else they have the type of the place or of the value beside them, so `x ^
+0xcbf29ce484222325` with an `i64` is an `i64`, and `print(0xFFFFFFFFFFFFFFFF)` shows -1. A constant of
+the file without a written type is the same: after `const M = 0xcbf29ce484222325;` the name `M` is an
+`i64` beside an `i64`, and alone it has the bits of an `i64`. A constant with a decimal number has
+these bits in a calculation, with the warning `narrowing`, and alone it is the number, a `u64`. Under
+`<`, `<=`, `>`, `>=`, `/`, `%` and `>>`, in `Some(..)`, `Ok(..)`, `Err(..)` or a generic argument, and on
+one of two ways without a written type, such bits get the warning `value_change`: from release 0.11 on
+the literal is the number there, and `E2408` refuses it. Write `0xF000000000000000 as i64` for the
+bits, or `as u64` for the number. A loop counts to such a literal as the number, and beside a bound of
+a signed type it has the same warning: write `(n as u64)..0xF000000000000000`. The native back end
+counts with signed numbers and refuses this bound (`native.loop_bound`).
 
 A number below zero beside a `u64` is `E2408` under `/` and `%`, which read it as a large number. Under
 `<`, `<=`, `>` and `>=` the answer is right and is the same for each value: it gets the warning
@@ -595,7 +610,7 @@ A `bool` is a truth value and no number. A place of the type `bool` (a binding, 
 result, a field, an element, a payload) takes no float: it is `E2001`. A prefix `-` or `~` on a
 written `true` or `false` is `E2005`. A written 0 and 1 stand for `false` and `true`. The lowest bit
 `n & 1` and what a predicate of std gives (`string_eq(a, b)`, `m.contains(k)`) are 0 or 1, so they are
-right as a truth value and as a number.
+right as a truth value and as a number. In a file with `type bool = i64;` the name is that type.
 
 These forms get the warning `value_change`, and release 0.11 refuses them:
 

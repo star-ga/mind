@@ -67,6 +67,16 @@ pub(crate) const READ_AS_ADDRESS: &str =
 pub(crate) const LOST_STATUS: &str =
     "`fn main` has no result type, so the status of the program is 0";
 
+/// What the warning says of a number above the largest `i64` whose 64 bits the program calculates
+/// with: the native build tells it too.
+#[cfg(feature = "std-surface")]
+pub(crate) const HIGH_BITS: &str = "from 0.11 on it is the number";
+
+/// What that warning says where a loop counts to the number. A native loop counts with signed
+/// numbers, so the native build refuses the program.
+#[cfg(feature = "std-surface")]
+pub(crate) const LOOP_BOUND: &str = "is the bound of a loop over";
+
 /// Whether `code` is one of these warnings.
 pub(crate) fn only_warns(code: &str) -> bool {
     matches!(

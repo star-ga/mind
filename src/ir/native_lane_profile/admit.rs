@@ -194,7 +194,7 @@ impl Source<'_> {
                 if self.is_list(receiver, env) {
                     return equal(ty, Ty::I64).map(|()| Ty::I64);
                 }
-                arrays::read(receiver, (index, ty), env)
+                arrays::read(receiver, ty, env)
             }
             Node::IndexAssign {
                 receiver,

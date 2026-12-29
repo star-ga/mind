@@ -1,0 +1,109 @@
+# Programs that 0.10.8 built with no message and has right by its documents, and their twins with the
+# form that a warning names, read by tests/kept_values_run.rs. The rows of `value_of_a_test_run` have
+# the value of the build, which `mindc test` did not give.
+# want: what `value()` gives in each build and in `mindc test`. warned: a part of the warning that
+# `mindc check` and the build give, `-` for none. native: `builds` where the native back end of 0.10.8
+# built the program, so this one does; `-` where it may refuse it by name.
+rule	name	want	warned	native	program
+constant_without_a_type	shift	-436646286	-	-	const M = 0xcbf29ce484222325;\nfn f(x: i64) -> i64 { return (x ^ M) >> 33; }\nfn value() -> i64 { return f(97); }
+constant_without_a_type	product	-3	-	-	const M = 0x9E3779B97F4A7C15;\nfn f(x: i64) -> i64 { return (x * M) >> 60; }\nfn value() -> i64 { return f(3); }
+constant_without_a_type	remainder	-1	-	-	const M = 0x9E3779B97F4A7C15;\nfn f(x: i64) -> i64 { return (x * M) % 16; }\nfn value() -> i64 { return f(3); }
+constant_without_a_type	quotient	-7046029254386353	-	-	const M = 0x9E3779B97F4A7C15;\nfn f(x: i64) -> i64 { return (x + M) / 1000; }\nfn value() -> i64 { return f(3); }
+constant_without_a_type	below_zero	1	-	-	const M = 0x9E3779B97F4A7C15;\nfn f(x: i64) -> i64 { if x * M < 0 { return 1; } return 2; }\nfn value() -> i64 { return f(1); }
+constant_without_a_type	equal	1	-	-	const M = 0xE4D971771B652C20;\nfn h() -> i64 { return 0xE4D971771B652C20; }\nfn value() -> i64 { if h() == M { return 1; } return 2; }
+constant_without_a_type	name	-436646286	-	-	const M = 0xcbf29ce484222325;\nfn value() -> i64 { let h = M; return h >> 33; }
+constant_without_a_type	hash_of_a_text	-6	-	-	const OFFSET = 0xcbf29ce484222325;\nconst PRIME = 0x100000001b3;\nfn slot(s: string, n: i64) -> i64 { let mut h = OFFSET; let mut i: i64 = 0; while i < string_len(s) { h = (h ^ string_get_byte(s, i)) * PRIME; i = i + 1; } return h % n; }\nfn value() -> i64 { return slot("abd", 16); }
+constant_without_a_type	steps_of_a_generator	2748217288011717306	-	-	const GAMMA = 0x9E3779B97F4A7C15;\nconst A = 0xBF58476D1CE4E5B9;\nconst B = 0x94D049BB133111EB;\nfn next(s: i64) -> i64 { let mut z = s + GAMMA; z = (z ^ (z >> 30)) * A; z = (z ^ (z >> 27)) * B; return z ^ (z >> 31); }\nfn value() -> i64 { return next(1); }
+constant_without_a_type	of_another_file	-436646286	-	-	import util;\nfn f(x: i64) -> i64 { return (x ^ util.M) >> 33; }\nfn value() -> i64 { return f(97); }\n--- util.mind\npub const M = 0xcbf29ce484222325;
+constant_without_a_type	as_a_float	1	-	-	const M = 0xcbf29ce484222325;\nfn value() -> i64 { let f: f64 = M as f64; if f < 0.0 { return 1; } return 2; }
+constant_without_a_type	in_a_u64	1710837362	-	-	const M = 0xcbf29ce484222325;\nfn value() -> i64 { let u: u64 = M; return (u >> 33) as i64; }
+constant_without_a_type	decimal_beside_an_i64	-436646286	is outside the range of `i64`	-	const M = 14695981039346656037;\nfn f(x: i64) -> i64 { return (x ^ M) >> 33; }\nfn value() -> i64 { return f(97); }
+constant_without_a_type	decimal_beside_an_i32	-3750763034362895584	is outside the range of `i32`	-	const M = 14695981039346656037;\nfn f(x: i32) -> i64 { return (x + M) as i64; }\nfn value() -> i64 { return f(-5); }
+constant_without_a_type	decimal_alone	1710837362	-	-	const M = 14695981039346656037;\nfn value() -> i64 { let h = M; return (h >> 33) as i64; }
+constant_without_a_type	decimal_in_a_tuple	1710837362	-	-	const M = 14695981039346656037;\nfn value() -> i64 { let (h, n) = (M, 1); return (h >> 33) as i64; }
+element_without_a_type	shift	-36028797010575232	-	builds	fn value() -> i64 { let k = [0x8000000080008081, 5]; return k[0] >> 8; }
+element_without_a_type	quotient	-4611686018427387903	-	builds	fn value() -> i64 { let k = [0x8000000000000001, 1]; let x = k[0]; return x / 2; }
+element_without_a_type	order	1	-	builds	fn value() -> i64 { let k = [0xF000000000000000, 5]; if k[0] < k[1] { return 1; } return 2; }
+element_without_a_type	equal	1	-	builds	fn value() -> i64 { let k = [0x8000000000000001, 5]; let h: i64 = 0x8000000000000001; if h == k[0] { return 1; } return 2; }
+element_without_a_type	round_constants	-36028797010575495	-	builds	fn step(a: i64, i: i64) -> i64 { let rc = [0x0000000000000001, 0x8000000080008081, 0x800000000000808A]; return ((a ^ rc[i]) >> 8) + rc[i] % 1000; }\nfn value() -> i64 { return step(7, 1); }
+element_without_a_type	in_a_loop	-1	-	-	fn value() -> i64 { let k = [0xF000000000000000, 5]; let mut n: i64 = 0; for v in k { n = n + (v >> 60); } return n; }
+element_without_a_type	in_a_row	-1	-	-	fn value() -> i64 { let k = [[0xFF00000000000000, 1], [2, 3]]; return k[0][0] >> 56; }
+element_without_a_type	decimal	-1	-	builds	fn value() -> i64 { let k = [18446744073709551615, 1]; return k[0] >> 8; }
+element_without_a_type	read_into_a_u64	9223372036854775807	-	-	fn value() -> i64 { let k = [18446744073709551615, 1]; let u: u64 = k[0]; return (u / 2) as i64; }
+element_without_a_type	with_a_type	255	-	-	fn value() -> i64 { let k: [u64; 2] = [0xFF00000000000000, 1]; return (k[0] >> 56) as i64; }
+number_in_the_place_of_a_bool	written	1	a `bool` is wanted here	builds	fn value() -> i64 { let a: bool = 7; return a; }
+number_in_the_place_of_a_bool	name	1	a `bool` is wanted here	builds	fn value() -> i64 { let n: i64 = 7; let a: bool = n; return a; }
+number_in_the_place_of_a_bool	store	1	a `bool` is wanted here	builds	fn value() -> i64 { let mut a: bool = true; a = 7; return a; }
+number_in_the_place_of_a_bool	argument	1	a `bool` is wanted here	builds	fn g(a: bool) -> i64 { return a; }\nfn value() -> i64 { return g(7); }
+number_in_the_place_of_a_bool	result	1	a `bool` is wanted here	builds	fn g(n: i64) -> bool { return n; }\nfn value() -> i64 { return g(7); }
+number_in_the_place_of_a_bool	alias_of_bool	1	a `bool` is wanted here	-	type flag = bool;\nfn value() -> i64 { let a: flag = 7; return a; }
+number_in_the_place_of_a_bool	comparison	1	-	builds	fn value() -> i64 { let a: bool = 7 != 0; return a as i64; }
+number_in_the_place_of_a_bool	alias_with_the_name	7	-	-	type bool = i64;\nfn value() -> i64 { let a: bool = 7; return a; }
+number_in_the_place_of_a_bool	alias_behind_its_use	7	-	-	fn value() -> i64 { let a: bool = 7; return a; }\ntype bool = i64;
+number_in_the_place_of_a_bool	alias_of_a_parameter	7	-	-	type bool = i64;\nfn g(a: bool) -> i64 { return a; }\nfn value() -> i64 { return g(7); }
+number_in_the_place_of_a_bool	alias_of_a_result	7	-	-	type bool = i64;\nfn g() -> bool { return 7; }\nfn value() -> i64 { return g(); }
+number_in_the_place_of_a_bool	alias_of_a_field	7	-	-	type bool = i64;\nstruct S { x: bool }\nfn value() -> i64 { let s = S { x: 7 }; return s.x; }
+number_in_the_place_of_a_bool	alias_of_an_element	7	-	-	type bool = i64;\nfn value() -> i64 { let a: array<bool> = [7, 8]; return a[0]; }
+number_in_the_place_of_a_bool	alias_in_a_function	7	-	-	fn value() -> i64 { type bool = i64; let a: bool = 7; return a; }
+number_in_the_place_of_a_bool	alias_in_a_block	7	-	-	fn value() -> i64 { let n: i64 = 7; { type bool = i64; let a: bool = n; return a; } }
+number_in_the_place_of_a_bool	bool_beside_the_block	1	a `bool` is wanted here	-	fn value() -> i64 { let n: i64 = 7; { type bool = i64; let a: bool = n; } let b: bool = n; return b; }
+value_of_a_test_run	float_literal	1	-	-	fn value() -> i64 { let a: f32 = 1.00000005960464477539062500001; let b: f32 = 1.00000011920928955078125; if a == b { return 1; } return 0; }
+value_of_a_test_run	float_literal_of_another_file	1	-	-	import util;\nfn value() -> i64 { return util.f(); }\n--- util.mind\npub fn f() -> i64 { let a: f32 = 1.00000005960464477539062500001; let b: f32 = 1.00000011920928955078125; if a == b { return 1; } return 0; }
+value_of_a_test_run	float_as_a_default	1	-	-	fn value() -> i64 { let o: Option<f32> = None; let a: f32 = o.unwrap_or(1.00000005960464477539062500001); let b: f32 = 1.00000011920928955078125; if a == b { return 1; } return 0; }
+value_of_a_test_run	number_of_a_variant	1	-	-	import util;\nfn five() -> u64 { return 5; }\nfn value() -> i64 { let u: u64 = five(); if u > util.K { return 1; } return 2; }\n--- util.mind\npub enum E { A = -3, B }\npub const K = E::A as i64;
+value_of_a_test_run	list_of_another_file	2	-	-	import util;\nfn value() -> i64 { let b: [i64; 2] = util.L; return b[1]; }\n--- util.mind\npub const L: array<i64> = [1, 2];
+value_of_a_test_run	list_of_another_file_as_an_argument	12	-	-	import util;\nfn f(b: [i64; 2]) -> i64 { return b[0] * 10 + b[1]; }\nfn value() -> i64 { return f(util.L); }\n--- util.mind\npub const L: array<i64> = [1, 2];
+value_of_a_test_run	third_name_of_a_copy	11928	-	-	fn value() -> i64 { let a: array<i64> = [1, 2]; let mut b: [i64; 2] = a; let mut c = b; let mut d = c; d[0] = 9; c[1] = 8; return (b[0] * 1000 + c[0] * 100 + d[0] * 10 + b[1]) * 10 + c[1]; }
+value_of_a_test_run	copy_of_a_list_of_another_file	91	-	-	import util;\nfn value() -> i64 { let mut c: [i64; 2] = util.L; c[0] = 9; return c[0] * 10 + util.L[0]; }\n--- util.mind\npub const L: array<i64> = [1, 2];
+bits_in_a_calculation	order	2	from 0.11 on it is the number	builds	fn f(x: i64) -> i64 { if x < 0xcbf29ce484222325 { return 1; } return 2; }\nfn value() -> i64 { return f(97); }
+bits_in_a_calculation	order_with_a_cast	2	-	builds	fn f(x: i64) -> i64 { if x < 0xcbf29ce484222325 as i64 { return 1; } return 2; }\nfn value() -> i64 { return f(97); }
+bits_in_a_calculation	order_of_the_number	1	-	-	fn f(x: i64) -> i64 { let u: u64 = 97; if u < 0xcbf29ce484222325 as u64 { return 1; } return 2; }\nfn value() -> i64 { return f(97); }
+bits_in_a_calculation	quotient	-5	from 0.11 on it is the number	builds	fn f(x: i64) -> i64 { return x / 0xFFFFFFFFFFFFFFFE; }\nfn value() -> i64 { return f(10); }
+bits_in_a_calculation	quotient_with_a_cast	-5	-	builds	fn f(x: i64) -> i64 { return x / (0xFFFFFFFFFFFFFFFE as i64); }\nfn value() -> i64 { return f(10); }
+bits_in_a_calculation	remainder	-43	from 0.11 on it is the number	builds	fn f(x: i64) -> i64 { return 0xcbf29ce484222325 % x; }\nfn value() -> i64 { return f(97); }
+bits_in_a_calculation	shift_in_a_place	-1	from 0.11 on it is the number	builds	fn f(x: i64) -> i64 { let m: i64 = 0xFFFFFFFFFFFFFFFF >> 60; return m; }\nfn value() -> i64 { return f(97); }
+bits_in_a_calculation	shift_with_a_cast	-1	-	builds	fn f(x: i64) -> i64 { let m: i64 = (0xFFFFFFFFFFFFFFFF as i64) >> 60; return m; }\nfn value() -> i64 { return f(97); }
+bits_in_a_calculation	shift_and_a_sum	4	from 0.11 on it is the number	builds	fn f(x: i64) -> i64 { return (0xFFFFFFFFFFFFFFFF >> 1) + x; }\nfn value() -> i64 { return f(5); }
+bits_in_a_calculation	octal	2	from 0.11 on it is the number	builds	fn f(x: i64) -> i64 { if x < 0o1777777777777777777777 { return 1; } return 2; }\nfn value() -> i64 { return f(97); }
+bits_in_a_calculation	binary	-1	from 0.11 on it is the number	builds	fn f(x: i64) -> i64 { let m: i64 = 0b1111111111111111111111111111111111111111111111111111111111111111 >> 60; return m; }\nfn value() -> i64 { return f(97); }
+bits_in_a_calculation	payload	-1	from 0.11 on it is the number	-	fn f(x: i64) -> i64 { let o = Some(0xFF00000000000000); return o.unwrap() >> 56; }\nfn value() -> i64 { return f(97); }
+bits_in_a_calculation	payload_with_a_cast	-1	-	-	fn f(x: i64) -> i64 { let o = Some(0xFF00000000000000 as i64); return o.unwrap() >> 56; }\nfn value() -> i64 { return f(97); }
+bits_in_a_calculation	one_of_two_ways	-1	from 0.11 on it is the number	builds	fn f(x: i64) -> i64 { let m = if x > 0 { 0xFF00000000000000 } else { 0 }; return m >> 56; }\nfn value() -> i64 { return f(97); }
+bits_in_a_calculation	one_of_two_ways_with_a_cast	-1	-	builds	fn f(x: i64) -> i64 { let m = if x > 0 { 0xFF00000000000000 as i64 } else { 0 }; return m >> 56; }\nfn value() -> i64 { return f(97); }
+bits_in_a_calculation	one_of_two_ways_beside_a_name	-1	from 0.11 on it is the number	builds	fn f(x: i64) -> i64 { let m = if x > 0 { 0xFF00000000000000 } else { x }; return m >> 56; }\nfn value() -> i64 { return f(97); }
+bits_in_a_calculation	arm	-1	from 0.11 on it is the number	-	fn f(x: i64) -> i64 { let m = match x { 97 => 0xFF00000000000000, _ => 0, }; return m >> 56; }\nfn value() -> i64 { return f(97); }
+bits_in_a_calculation	constant	2	from 0.11 on it is the number	-	const M = 0xcbf29ce484222325;\nfn f(x: i64) -> i64 { if x < M { return 1; } return 2; }\nfn value() -> i64 { return f(97); }
+bits_in_a_calculation	constant_with_a_cast	2	-	-	const M = 0xcbf29ce484222325;\nfn f(x: i64) -> i64 { if x < M as i64 { return 1; } return 2; }\nfn value() -> i64 { return f(97); }
+bits_in_a_calculation	beside_8_bits	5	from 0.11 on it is the number	-	fn f(s: u8) -> i64 { return (s / 0xcbf29ce484222325) as i64; }\nfn value() -> i64 { return f(200); }
+bits_in_a_calculation	beside_8_bits_with_a_cast	5	-	-	fn f(s: u8) -> i64 { return (s / (0xcbf29ce484222325 as u8)) as i64; }\nfn value() -> i64 { return f(200); }
+bits_in_a_calculation	sum_beside_8_bits	237	from 0.11 on it is the number	-	fn f(s: u8) -> i64 { return (s + 0xcbf29ce484222325) as i64; }\nfn value() -> i64 { return f(200); }
+bits_in_a_calculation	end_of_a_loop	4	from 0.11 on it is the number	-	fn f(x: i64) -> i64 { let mut n: i64 = 0; for i in x..0xcbf29ce484222325 { n = n + 1; if n > 3 { break; } } return n; }\nfn value() -> i64 { return f(97); }
+bits_in_a_calculation	end_of_a_loop_over_u64	4	-	-	fn f(x: i64) -> i64 { let mut n: i64 = 0; for i in (x as u64)..0xcbf29ce484222325 { n = n + 1; if n > 3 { break; } } return n; }\nfn value() -> i64 { return f(97); }
+bits_in_a_calculation	start_of_a_loop	0	from 0.11 on it is the number	-	fn f(x: i64) -> i64 { let mut n: i64 = 0; for i in 0xcbf29ce484222325..x { n = n + 1; if n > 3 { break; } } return n; }\nfn value() -> i64 { return f(97); }
+bits_in_a_calculation	constant_as_the_end_of_a_loop	0	from 0.11 on it is the number	-	const M = 0xcbf29ce484222325;\nfn f(x: i64) -> i64 { let mut n: i64 = 0; for i in x..M { n = n + 1; if n > 3 { break; } } return n; }\nfn value() -> i64 { return f(97); }
+bits_in_a_calculation	order_beside_a_u64	1	-	-	fn f(x: u64) -> i64 { if x < 0xcbf29ce484222325 { return 1; } return 2; }\nfn value() -> i64 { return f(97); }
+bits_in_a_calculation	mask	-9223372036854775808	-	builds	fn f(x: i64) -> i64 { return x & 0x8000000000000000; }\nfn value() -> i64 { return f(-5); }
+bits_in_a_calculation	all_bits	-98	-	builds	fn f(x: i64) -> i64 { return x ^ 0xFFFFFFFFFFFFFFFF; }\nfn value() -> i64 { return f(97); }
+bits_in_a_calculation	place	-1	-	builds	fn f(x: i64) -> i64 { let m: i64 = 0xFFFFFFFFFFFFFFFF; return m; }\nfn value() -> i64 { return f(97); }
+operator_behind_a_last_brace	while	-3	begins a statement of its own, as before	builds	fn f(c: i64) -> i64 { let mut i: i64 = 0; while i < 2 { i = i + 1; } - 3 }\nfn value() -> i64 { return f(1); }
+operator_behind_a_last_brace	while_on_a_new_line	-3	-	builds	fn f(c: i64) -> i64 { let mut i: i64 = 0; while i < 2 { i = i + 1; }\n- 3 }\nfn value() -> i64 { return f(1); }
+operator_behind_a_last_brace	for	-3	begins a statement of its own, as before	builds	fn f(c: i64) -> i64 { let mut n: i64 = 0; for i in 0..2 { n = n + 1; } - 3 }\nfn value() -> i64 { return f(1); }
+operator_behind_a_last_brace	loop	-3	begins a statement of its own, as before	builds	fn f(c: i64) -> i64 { let mut n: i64 = 0; loop { n = n + 1; if n > 2 { break; } } - 3 }\nfn value() -> i64 { return f(1); }
+operator_behind_a_last_brace	while_and_a_name	-1	begins a statement of its own, as before	builds	fn f(c: i64) -> i64 { let mut i: i64 = 0; while i < 2 { i = i + 1; } -c }\nfn value() -> i64 { return f(1); }
+operator_behind_a_last_brace	while_and_a_calculation	-1	begins a statement of its own, as before	builds	fn f(c: i64) -> i64 { let mut i: i64 = 0; while i < 2 { i = i + 1; } - 3 + c * 2 }\nfn value() -> i64 { return f(1); }
+operator_behind_a_last_brace	if	-3	begins a statement of its own, as before	-	fn f(c: i64) -> i64 { if c == 1 { 10 } - 3 }\nfn value() -> i64 { return f(1); }
+operator_behind_a_last_brace	if_with_a_return	-1	begins a statement of its own, as before	builds	fn f(c: i64) -> i64 { if c > 5 { return 9; } -c }\nfn value() -> i64 { return f(1); }
+operator_behind_a_last_brace	if_and_else_without_a_value	-3	begins a statement of its own, as before	builds	fn f(c: i64) -> i64 { let mut a: i64 = 0; if c == 1 { a = 10; } else { a = 20; } - 3 }\nfn value() -> i64 { return f(1); }
+operator_behind_a_last_brace	match	7	takes the value of that form, as before	-	fn f(c: i64) -> i64 { match c { 1 => 10, _ => 20, } - 3 }\nfn value() -> i64 { return f(1); }
+operator_behind_a_last_brace	match_in_parentheses	7	-	-	fn f(c: i64) -> i64 { (match c { 1 => 10, _ => 20, }) - 3 }\nfn value() -> i64 { return f(1); }
+operator_behind_a_last_brace	match_and_a_product	30	takes the value of that form, as before	-	fn f(c: i64) -> i64 { match c { 1 => { 10 }, _ => { 20 }, } * 3 }\nfn value() -> i64 { return f(1); }
+operator_behind_a_last_brace	match_on_a_new_line	-3	-	-	fn f(c: i64) -> i64 { match c { 1 => 10, _ => 20, }\n- 3 }\nfn value() -> i64 { return f(1); }
+operator_behind_a_last_brace	block	7	takes the value of that form, as before	-	fn f(c: i64) -> i64 { { 10 } - 3 }\nfn value() -> i64 { return f(1); }
+operator_behind_a_last_brace	block_in_parentheses	7	-	-	fn f(c: i64) -> i64 { ({ 10 }) - 3 }\nfn value() -> i64 { return f(1); }
+operator_behind_a_last_brace	region	-3	begins a statement of its own, as before	-	fn f(c: i64) -> i64 { region { 10 } - 3 }\nfn value() -> i64 { return f(1); }
+operator_behind_a_last_brace	in_a_branch	-3	begins a statement of its own, as before	builds	fn f(c: i64) -> i64 { let mut i: i64 = 0; if c == 1 { while i < 2 { i = i + 1; } - 3 } else { 5 } }\nfn value() -> i64 { return f(1); }
+operator_behind_a_last_brace	in_the_middle	2	begins a statement of its own, as before	builds	fn f(c: i64) -> i64 { let mut i: i64 = 0; while i < 2 { i = i + 1; } - 3; return i; }\nfn value() -> i64 { return f(1); }
+lent_number_that_comes_back	read_later	65	keeps the old one, which is read later	-	fn inc(p: &mut i64) -> i64 { p = p + 1; return p; }\nfn value() -> i64 { let mut x: i64 = 5; let y = inc(&mut x); return y * 10 + x; }
+lent_number_that_comes_back	taken_at_the_call	6	-	-	fn inc(p: &mut i64) -> i64 { p = p + 1; return p; }\nfn value() -> i64 { let mut x: i64 = 5; x = inc(&mut x); return x; }
+lent_number_that_comes_back	not_read_later	6	-	-	fn inc(p: &mut i64) -> i64 { p = p + 1; return p; }\nfn value() -> i64 { let mut x: i64 = 5; return inc(&mut x); }
+lent_number_that_comes_back	record	95	keeps the old one, which is read later	-	struct R { a: i64 }\nfn set(p: &mut R) -> i64 { p = R { a: 9 }; return p.a; }\nfn value() -> i64 { let mut r = R { a: 5 }; let y = set(&mut r); return y * 10 + r.a; }

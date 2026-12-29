@@ -30,6 +30,9 @@ pub(super) struct Lost {
     pub(super) param: String,
     /// The function surely gives it one.
     pub(super) surely: bool,
+    /// The function gives the new value back, so the caller could take it: the old one that it reads
+    /// is what `docs/errors.md` says, and the call is a warning until 0.11.
+    pub(super) given: bool,
 }
 
 pub(super) type Changed = BTreeMap<String, Vec<Lost>>;
@@ -198,7 +201,7 @@ impl Later<'_> {
             // The read of a whole record or list can leave the changed part out.
             let read = old.iter().any(|(at, sure)| **sure && at.len() >= of.len());
             let exact = !of.iter().any(|step| step == ANY);
-            let sure = read && exact && lost.surely && self.depth == 0;
+            let sure = read && exact && lost.surely && !lost.given && self.depth == 0;
             let name = self
                 .src
                 .get(written.start()..written.end())

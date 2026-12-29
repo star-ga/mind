@@ -218,7 +218,7 @@ impl Scope<'_> {
             Some(found) => found,
             None => match self.far(name) {
                 Some(found) => found,
-                None => return self.elsewhere(name),
+                None => return variant_of(reader, name).or_else(|| self.elsewhere(name)),
             },
         };
         let found = self.number(value, key, depth)?;
@@ -256,6 +256,22 @@ impl Scope<'_> {
         };
         cast(scope.number(&value, name, 0)?.0, &ty)
     }
+}
+
+/// The number of the variant `path`, which the constant `reader` of another module of this run names.
+#[cfg(feature = "cross-module-imports")]
+fn variant_of(reader: &str, path: &str) -> Option<Number> {
+    let (name, variant) = path.rsplit_once("::")?;
+    let module = symbol_owner(reader)?;
+    let all = crate::ir::with_global_enums(|g| g.qualified.numbers_of(name, module))?;
+    let is = |key: &str| key.rsplit("::").next() == Some(variant);
+    let (_, (_, number)) = all.iter().find(|(key, _)| is(key))?;
+    Some((i128::from(*number), Ty::Lit))
+}
+
+#[cfg(not(feature = "cross-module-imports"))]
+fn variant_of(_reader: &str, _path: &str) -> Option<Number> {
+    None
 }
 
 /// The number of a constant without a written type, where another one reads it: one that computes

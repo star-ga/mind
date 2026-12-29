@@ -43,6 +43,7 @@ pub(super) fn check(module: &Module, src: &str, file: Option<&str>, errors: &mut
                     at,
                     param: name.clone(),
                     surely: nerve_walk::straight(&function.body).iter().any(sets),
+                    given: walk.given.contains(&name),
                 }));
                 if walk.given.contains(&name) && !function.is_pub {
                     continue;

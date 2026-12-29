@@ -41,6 +41,8 @@ use typecheck_paths::resolve_typecheck_imports;
 #[derive(Default)]
 pub(super) struct EvalSupport {
     pub(super) imported_items: Vec<Node>,
+    /// The numbers of these items that need their text (`SourceSpelling::literals`).
+    pub(super) numbers: crate::ast::SourceSpelling,
     pub(super) bindings: EvalBindings,
     pub(super) entry_owner: Option<String>,
     pub(super) setup_error: Option<String>,
@@ -444,16 +446,14 @@ pub(super) fn prepare_eval_support(path: &Path, source: &str) -> EvalSupport {
             let project_std = scope
                 .sources()
                 .iter()
-                .map(|source| {
-                    source
-                        .module_path()
-                        .trim_start_matches("crate.")
-                        .to_string()
-                })
+                .map(|source| source.module_path().trim_start_matches("crate."))
                 .filter(|path| path.starts_with("std."))
+                .map(str::to_string)
                 .collect();
+            let joined = linked_modules.values().map(|module| &module.spelling);
             EvalSupport {
                 imported_items,
+                numbers: joined.fold(Default::default(), |all, one| all.literals(Some(one))),
                 bindings,
                 entry_owner,
                 setup_error: None,

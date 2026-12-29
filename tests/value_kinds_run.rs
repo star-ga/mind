@@ -201,9 +201,9 @@ fn a_library_read_gives_an_i64_or_a_u64() {
     holds(&["library_read"]);
 }
 
-/// Mutant: a number above `i64::MAX` in a list gives the list no type.
+/// Mutant: a number above `i64::MAX` in a list without a type makes it a list of `u64`.
 #[test]
-fn a_list_with_a_number_above_i64_is_a_list_of_u64() {
+fn a_list_without_a_type_is_a_list_of_i64() {
     holds(&["list_of_u64"]);
 }
 

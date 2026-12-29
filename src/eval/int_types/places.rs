@@ -222,6 +222,9 @@ impl Typer<'_> {
                 let parts = elements.iter_mut().enumerate();
                 let parts = parts.map(|(i, e)| match self.at(e, variants::part(want, i)) {
                     Ty::Lit if above_i64(e) => TypeAnn::Named("u64".to_string()),
+                    _ if want.is_none() && self.whole_constant(e) => {
+                        TypeAnn::Named("u64".to_string())
+                    }
                     ty => ty.ann(),
                 });
                 let elements: Vec<TypeAnn> = parts.collect();
@@ -230,12 +233,7 @@ impl Typer<'_> {
             }
             Node::ArrayLit { elements, span } => {
                 let made: Vec<_> = elements.iter().map(|e| self.made(e)).collect();
-                let types = elements
-                    .iter_mut()
-                    .map(|e| match self.at(e, part.as_ref()) {
-                        Ty::Lit if above_i64(e) => Ty::Is(TypeAnn::Named("u64".to_string())),
-                        ty => ty,
-                    });
+                let types = elements.iter_mut().map(|e| self.at(e, part.as_ref()));
                 let types: Vec<Ty> = types.collect();
                 self.unheld_beside(&elements.iter().collect::<Vec<_>>(), &types, &made);
                 for pair in types.windows(2) {

@@ -285,6 +285,10 @@ impl Stores<'_> {
             self.report(message, span, VALUE_CHANGE_CODE);
             return true;
         }
+        if let Some(bits) = self.over(value, 0).filter(|found| found.bits) {
+            self.high_bits(bits.at, bits.number, &ty);
+            return true;
+        }
         let message = format!(
             "a calculation of numbers alone has the type of its place: {n} is no `{ty}` ({low} to \
              {high}); name another type at a number, as in `{}u64`, and cast the result",
