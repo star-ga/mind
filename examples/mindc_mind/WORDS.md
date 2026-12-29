@@ -12,6 +12,7 @@ number with two rows, a use without a row and a row without a use are red. A new
 - `pass`: a bit of `nbo_pass_mask`. This mask is no flags word: bit 3 there is the level, 8 here is the loop fill rule.
 - `literal`: child word 0 of an array literal.
 - `name`: a word of the name leaf of a function. The parser leaves words 3 to 6 empty.
+- `if`: a word of an `if` node that is no child. Word 7 is the type of the value, as in each node, and holds no mark.
 
 | space | number | owner | meaning |
 |---|---|---|---|
@@ -127,3 +128,4 @@ number with two rows, a use without a row and a row without a use are red. A new
 | name | 4 | nb_opt_inline_rw.mind | its body with the calls put in place |
 | name | 5 | nb_narrow_rebind.mind, nb_opt_call_index.mind | the mark 7178 of a refused twin; else, for the first function, the index of all functions |
 | name | 6 | nb_opt_inline_rw.mind | its body behind the hoist |
+| if | 6 | main.mind | 1 when something reads the value (`nb_if_mark_obs`) |

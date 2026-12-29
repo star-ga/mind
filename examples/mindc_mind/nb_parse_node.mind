@@ -259,9 +259,9 @@ pub fn ast_new_if(span_lo: i64, span_hi: i64, cond: i64, then_blk: i64, else_blk
     __mind_store_i64(n + 24, cond);
     __mind_store_i64(n + 32, then_blk);
     __mind_store_i64(n + 40, else_blk);
+    // +48: the native "value observed" mark (nb_if_mark_obs), 0 until a
+    // lowering context proves the if's value is read. +56 is a type, as in each node.
     __mind_store_i64(n + 48, 0);
-    // +56: the native "value observed" mark (nb_if_mark_obs), 0 until a
-    // lowering context proves the if's value is read.
     __mind_store_i64(n + 56, 0);
     n
 }
