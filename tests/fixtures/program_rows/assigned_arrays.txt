@@ -58,3 +58,28 @@ fn main() -> i64 { show(1); show(2); return 0; }
 === a_match | prints 5 6 7 8
 fn show(k: i64) { let a0 = [5, 6]; let b0 = [7, 8]; let mut a = [80, 81]; a = match k { 1 => a0, _ => b0 }; print(a[0], a[1]); }
 fn main() -> i64 { show(1); show(2); return 0; }
+
+=== another_length | prints 5 7 3 5
+fn show(c: bool) { let b0 = [5, 6, 7]; let mut a = [80, 81]; a = if c { b0 } else { [3, 4, 5] }; print(a[0], a[2]); }
+fn main() -> i64 { show(true); show(false); return 0; }
+
+=== another_length_in_a_match | prints 5 3
+fn show(k: i64) { let a0 = [5]; let b0 = [3]; let mut a = [80, 81]; a = match k { 1 => a0, _ => b0 }; print(a[0]); }
+fn main() -> i64 { show(1); show(2); return 0; }
+
+=== another_length_in_a_block | prints 5 9 7
+fn main() -> i64 { let a0 = [5, 6, 7]; let mut a = [80, 81]; a = { a0 }; a[2] = 9; print(a[0], a[2], a0[2]); return 0; }
+
+=== another_length_each_time | prints 7 9 7
+fn main() -> i64 { let c = true; let a0 = [5, 6, 7]; let b0 = [9, 8]; let mut a = [80, 81]; a = if c { a0 } else { [3, 4, 5] }; print(a[2]); a = if c { b0 } else { [3, 4] }; print(a[0]); a = a0; a = if c { a } else { a0 }; print(a[2]); return 0; }
+
+=== another_length_as_an_argument | prints 507
+fn whole(a: [i64; 3]) -> i64 { return a[0] * 100 + a[2]; }
+fn main() -> i64 { let c = true; let a0 = [5, 6, 7]; let mut a = [80, 81]; a = if c { a0 } else { [3, 4, 5] }; print(whole(a)); return 0; }
+
+=== a_copy_behind_another_length | prints 3 7
+fn show(c: bool) { let mut a = [80, 81]; a = [5, 6, 7]; let e: array<i64> = if c { a } else { [1] }; print(e.length, e[2]); }
+fn main() -> i64 { show(true); return 0; }
+
+=== a_loop_over_another_length | stops E6009 | write its type where it is made, `let mut a: array<i64> = [1, 2];`
+fn main() -> i64 { let c = true; let a0 = [5, 6, 7]; let mut a = [80, 81]; a = if c { a0 } else { [3, 4, 5] }; let mut n = 0; for v in a { n = n * 100 + v; } print(n); return 0; }

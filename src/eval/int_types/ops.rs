@@ -145,8 +145,7 @@ impl Typer<'_> {
         let Some(target) = place else {
             return Ty::No;
         };
-        let given = keeps && self.literal_length(value) == target.literal;
-        self.mark(name, |bound| bound.given = given);
+        let given = self.new_length(name, &target, value, keeps);
         self.give_later(&target, value, &ty, made);
         self.keep_marks(name, &target, value);
         self.payload_written(name, &target.ty, &mut ty, value);

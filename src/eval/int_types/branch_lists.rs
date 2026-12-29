@@ -69,6 +69,23 @@ impl Typer<'_> {
         place.is_some_and(|bound| bound.literal.is_some()) && Self::ends_in_a_name(value)
     }
 
+    /// The name `name` of a literal stands for `value` from here on, which can have another length: a
+    /// copy of the name has that one. True: `value` is a branch or a block that stays on the stack.
+    pub(super) fn new_length(
+        &mut self,
+        name: &str,
+        at: &Bound,
+        value: &mut Node,
+        keeps: bool,
+    ) -> bool {
+        let length = at.literal.and_then(|_| self.literal_length(value));
+        let given = keeps && length.is_some();
+        self.mark(name, |bound| {
+            (bound.given, bound.literal) = (given, length.or(bound.literal))
+        });
+        given
+    }
+
     /// Refuse a loop over the name of a literal that got its value from a branch or a block: the build
     /// counts no rounds for it.
     pub(super) fn loop_over_given(&self, collection: &Node) {
