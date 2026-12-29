@@ -9,8 +9,9 @@
 // up to a page in front of them: 0 to 4095 bytes that say nothing. Here the literals stand behind the headers, whose
 // length is known (nb_hdrs(1) = 400), and nothing is filled.
 //
-// WHICH PROGRAM HAS IT: one with the level full, with a literal, and with no table of foreign calls (an image with
-// imports has a writer of its own, nbx_write_elf). Each other program has the older image, byte for byte.
+// WHICH PROGRAM HAS IT: one with the level full, with a literal, and with no import: each C function that it can call
+// is a system call of its own (nbsy_only). An image with imports has a writer of its own, nbx_write_elf, which refuses
+// room in front of the literals. Each other program has the older image, byte for byte.
 //
 // THE FILE, L = 400 + the bytes of the literals (8 divides L), N = the bytes of the code:
 //   0 .. 64      the ELF header            64 .. 400   6 program headers, in the order of the older image
@@ -38,13 +39,9 @@ import std.string;
 import nb_emit_core;
 import nb_image_head;
 
-// The bytes in front of the first literal: `full` 1 = the level, `foreign` not 0 = the program has a table of foreign
-// calls, whose image has a writer of its own. 0 = the older image.
-pub fn nbif_front(full: i64, foreign: i64) -> i64 {
-    if foreign != 0 {
-        return 0;
-    }
-    full * nb_hdrs(1)
+// The bytes in front of the first literal: `full` 1 = the level, `alone` 1 = the image imports nothing. 0 = the older image.
+pub fn nbif_front(full: i64, alone: i64) -> i64 {
+    full * alone * nb_hdrs(1)
 }
 
 // The literal buffer `rod` (a length, then the bytes) starts with `front` bytes 0.

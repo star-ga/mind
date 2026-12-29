@@ -202,6 +202,14 @@ NATIVE_ONLY_CASES = ast.literal_eval((HERE / "testdata/native_libc_rows/ROWS.txt
     *({"id": f"own_head_{lvl}_{n}", "family": "native_opt", "direct_feed": True, "expect_exit": 0,
        "fixture": line + (HERE / "nb_own_head.mind").read_text() + (FIXTURES / "own_head_cases.mind").read_text().replace("print(text());", f'print("{"h" * n}");')}
       for lvl, line in (("off", ""), ("full", "// mind: native_opt = full\n")) for n in (3, 5000)),
+    # A program that writes files by its own system calls has the literals behind its header too (nbsy_only): 42 = the four
+    # bytes of an ELF header stand at the literals. With an import beside them the image has the writer for imports.
+    *({"id": f"own_calls_{name}", "family": "native_opt", "direct_feed": True, "expect_exit": code,
+       "fixture": line + (FIXTURES / "own_calls_cases.mind").read_text().replace("fn other() -> i64 { 0 }", other)}
+      for name, code, line, other in (
+          ("off", 47, "", "fn other() -> i64 { 0 }"), ("full", 42, "// mind: native_opt = full\n", "fn other() -> i64 { 0 }"),
+          ("full_import", 47, "// mind: native_opt = full\n",
+           'extern "C" { unsafe fn getuid() -> i32; }\nfn other() -> i64 { let u: i64 = getuid() as i64; if u < 0 { return 100; } return 0; }'))),
     # M-A4 LICM on the self-host, declaration absent and present.
     # A loop-body shadow exits 164. A narrow i32 let exits 44 (the Rust lane
     # refuses that binding). Prefix `&` is outside the native lowering: both

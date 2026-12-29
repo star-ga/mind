@@ -41598,7 +41598,7 @@ pub fn nb_lower_parts_hb_route(tokens: Vec, src_addr: i64, hash_addr: i64, user_
     let uses_argv: i64 = nb_fns_use_argv(src_addr, ordered, n_fns, 0) + nbp_fns_use_guard(src_addr, ordered, n_fns) + nbi_level(src_addr, ordered, n_fns, user_lo, src_len) + nbas_alloc_flag(src_addr, ordered, n_fns, user_lo, src_len, ctx) + nb_alloc_ret0_flag(tokens, src_addr, user_lo, src_len, ctx);
     __mind_store_i64(parts + 200, 0);
     if ctx == 0 {
-        __mind_store_i64(parts + 200, (uses_argv / 16) % 2 + ((uses_argv / 32) % 2) * 2 + nbif_front(nbr_full(uses_argv), xt) * 4)
+        __mind_store_i64(parts + 200, (uses_argv / 16) % 2 + ((uses_argv / 32) % 2) * 2 + nbif_front(nbr_full(uses_argv), nbsy_only(xt)) * 4)
     }
     let mut uses_stream: i64 = 0;
     if ctx != 0 {
@@ -41751,7 +41751,7 @@ pub fn selftest_native_elf_hb_route(tokens: Vec, src_addr: i64, hash_addr: i64, 
     let rodata: String = nb_parts_string(parts + 32);
     let xt: i64 = __mind_load_i64(parts + 192);
     let elf: String = if xt != 0 {
-        nbx_write_elf(image, note, rodata, calls, total_calls, call_owner, starts, xt)
+        nbx_write_elf(image, note, rodata, calls, total_calls, call_owner, starts, xt, __mind_load_i64(parts + 200) / 4)
     } else {
         nb_write_elf_front(image, note, rodata, __mind_load_i64(parts + 200) / 4)
     };
@@ -55999,11 +55999,14 @@ pub fn nbx_meta(rows: i64, ni: i64, vidx: i64, vrep: i64, nv: i64, gv: i64, w: i
 // LOAD_ADDR (entry and code offsets as the static writer lays them), NOTE,
 // R metadata, RW GOT+dynamic (RELRO), DYNAMIC, [R rodata at 0x800000], RW
 // arena, RW stack, GNU_STACK (no execute), GNU_RELRO. LOADs ascend by vaddr.
-pub fn nbx_write_elf(code: String, note: String, rodata: String, calls: i64, ncalls: i64, owner: i64, starts: i64, t: i64) -> String {
+pub fn nbx_write_elf(code: String, note: String, rodata: String, calls: i64, ncalls: i64, owner: i64, starts: i64, t: i64, room: i64) -> String {
     let np: i64 = nbx_imports(t, calls, ncalls);
     let ni: i64 = __mind_load_i64(t + 24);
     if ni < 1 {
-        return nb_write_elf_rod(code, 0, note, rodata);
+        return nb_write_elf_front(code, note, rodata, room);
+    }
+    if room != 0 {
+        return string_new();
     }
     if ni > 256 {
         return string_new();
