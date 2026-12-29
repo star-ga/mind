@@ -16,12 +16,8 @@ import nb_loop_apart;
 import nb_loop_fill_find;
 import nb_loop_fill_forms;
 import nb_loop_fill_node;
+import nb_loop_fill_weight;
 import nb_opt_licm_facts;
-
-// The fewest rows for which the new loop runs.
-pub fn nbfl_rows() -> i64 {
-    16
-}
 
 // The table: one block in the frame of the function, for all of its loops. The number of bytes
 // is one literal node (word 4 of tx) that grows to the largest table, at most nbfb_max().
@@ -208,11 +204,11 @@ pub fn nbfl_loop(tx: i64, r: i64) -> i64 {
 // ---- the tests in front ----
 // `(C < BND) & (BND - C >= rows) & (BND - C < 2^31)`: without the first part a difference
 // that wraps would count as rows.
-pub fn nbfl_enough(r: i64) -> i64 {
+pub fn nbfl_enough(r: i64, rows: i64) -> i64 {
     let c: i64 = nbff_w(r, 7);
     let b: i64 = nbff_w(r, 8);
     let some: i64 = nbfn_bin(op_lt(), c, b);
-    let least: i64 = nbfn_bin(op_ge(), nbfn_bin(op_sub(), b, c), nbfn_int(nbfl_rows()));
+    let least: i64 = nbfn_bin(op_ge(), nbfn_bin(op_sub(), b, c), nbfn_int(rows));
     let most: i64 = nbfn_bin(op_lt(), nbfn_bin(op_sub(), b, c), nbfn_int(2147483648));
     nbfa_and(nbfa_and(some, least), most)
 }
@@ -226,13 +222,17 @@ pub fn nbfl_run(tx: i64, r: i64) -> i64 {
 }
 
 // The statement in front of the loop of r, or 0 when no block of the frame has the size of the
-// table, or when the ranges are too large to write out.
+// table, when the table does not pay, or when the ranges are too large to write out.
 pub fn nbfl_front(tx: i64, r: i64) -> i64 {
     let bytes: i64 = (nbff_w(r, 2) + 1) * nbfl_outs(r) * 8;
     if bytes > nbfb_max() {
         return 0;
     }
     let l: i64 = nbfn_list(56);
+    let least: i64 = nbfg_least(r);
+    if least == 0 {
+        return 0;
+    }
     let rows: i64 = nbfn_bin(op_sub(), nbff_w(r, 8), nbff_w(r, 7));
     let _n: i64 = nbfn_add(l, nbfn_let(tx, 3, rows));
     let c: i64 = nbfa_test(tx, nbff_w(r, 11), nbff_w(r, 5), nbff_w(r, 6), l);
@@ -242,5 +242,5 @@ pub fn nbfl_front(tx: i64, r: i64) -> i64 {
     let size: i64 = __mind_load_i64(tx + 32);
     __mind_store_i64(size + 24, nbfa_max(ast_child0(size), bytes));
     let _r: i64 = nbfn_add(l, nbfn_if(c, nbfl_run(tx, r), 0));
-    nbfn_if(nbfl_enough(r), nbfn_block(l), 0)
+    nbfn_if(nbfl_enough(r, least), nbfn_block(l), 0)
 }

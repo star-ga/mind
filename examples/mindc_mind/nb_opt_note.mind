@@ -11,6 +11,13 @@
 
 import nb_opt_level;
 
+// The mark of a compiler whose Full note binds the level. The host bridge recomputes the note
+// of an image in this form only for a compiler that carries these bytes ("nboptnt1"). A
+// compatibility mark, no signature.
+pub fn nbo_cap_note_v1() -> i64 {
+    3563594651538514542
+}
+
 // The image note binds the level: under Full the note is SHA-256 over the
 // 32-byte base note h32 followed by the 26 directive bytes of the source, so the
 // Off and the Full image of one program carry different notes.

@@ -94,8 +94,13 @@ pub fn nbo_test_mode() -> i64 {
 pub fn nbo_poison() -> i64 {
     732819469
 }
+// 1 = the register homes of the HOME lowering (nb_opt_home.mind), 0 = they stay off.
+pub fn nbo_homes() -> i64 {
+    1
+}
 // The passes OptLevel::Full runs: 1 = LICM, 2 = linear-scan homes, 4 = leaf inlining,
-// 8 = the loop fill rule (nb_loop_fill.mind), 32 = the counter table rule (nb_loop_keep.mind).
+// 8 = the loop fill rule (nb_loop_fill.mind), 16 = the row test (nb_loop_test.mind), 32 = the
+// counter table rule (nb_loop_keep.mind).
 pub fn nbo_pass_mask() -> i64 {
-    47
+    63
 }

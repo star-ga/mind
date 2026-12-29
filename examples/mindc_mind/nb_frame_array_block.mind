@@ -45,11 +45,11 @@ pub fn nbfb_fn_slots() -> i64 {
     nbfb_fn_max() / 8 + 2
 }
 
-// Add a block of `n` words to the sum in the let cell `cell`, +160. Past nbfb_fn_max(), or with a block past
+// Add a block of `n` words to the sum in the let cell `cell`, +176. Past nbfb_fn_max(), or with a block past
 // nbfb_max(), the function is refused (+80).
 pub fn nbfb_sum(cell: i64, n: i64) -> i64 {
-    let words: i64 = __mind_load_i64(cell + 160) + n;
-    __mind_store_i64(cell + 160, words);
+    let words: i64 = __mind_load_i64(cell + 176) + n;
+    __mind_store_i64(cell + 176, words);
     if words * 8 > nbfb_fn_max() {
         __mind_store_i64(cell + 80, 1)
     }
@@ -95,9 +95,11 @@ pub fn nbfb_slots(buf: i64, call: i64) -> i64 {
 }
 
 // The slots first..first + n - 1 are the row, the slot behind it takes the address of word 0:
-// lea rax,[rbp+disp32] = 48 8D 85 <disp32> ; mov [slot],rax.
+// mov rax,rbp = 48 89 E8 ; sub rax,imm32 = 48 2D <imm32> ; mov [slot],rax. It is no `lea` of a frame slot:
+// the reader of the register homes (nb_opt_home_code2.mind) refuses that one, because the slot can hold a
+// value. No value stands in the slots of the row: their ids belong to no expression and to no name.
 pub fn nbfb_open(code: String, first: i64, n: i64) -> String {
-    let c1: String = nb_i32le_signed(nb_le(code, 8752456, 3), nb_slot_disp(first + n - 1));
+    let c1: String = nb_i32le_signed(nb_le(nb_le(code, 15239496, 3), 11592, 2), 0 - nb_slot_disp(first + n - 1));
     nb_store_rax(c1, nb_slot_disp(first + n))
 }
 

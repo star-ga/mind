@@ -1,0 +1,195 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Register homes of the HOME lowering, part 7: which values share one place. The HOME
+// lowering copies a name into a fresh temporary at each read, and a result into its name.
+//   READ RULE   d = copy of s, d is written once, and nothing writes the place of s while d
+//               lives (loops that d lives through count whole): d has the place of s.
+//   WRITE RULE  the copy d = s is the last use of s, and nothing reads or writes the place
+//               of d from the first write of s up to the copy, and no jump leaves that
+//               stretch (a `continue` there still needs the old d): s is made in the place
+//               of d.
+// The rules look only at the order of the code. nb_opt_home_check.mind proves the result on
+// the control flow and does not know these rules.
+// PART RULE: intrinsics and other parts only.
+
+import nb_opt_home;
+import nb_opt_home_facts;
+
+// The table cell: +0 first entry of each value or root, +8 last, +16 writes, +24 entry that
+// closes each loop, +32 entry that opens it.
+pub fn nbh_share(hp: i64) -> i64 {
+    let ns: i64 = __mind_load_i64(hp + 16);
+    let nl: i64 = __mind_load_i64(hp + 32);
+    let sc: i64 = __mind_alloc(40);
+    __mind_store_i64(sc, nbh_fill(__mind_alloc(ns * 8 + 8), ns, 0 - 1));
+    __mind_store_i64(sc + 8, nbh_fill(__mind_alloc(ns * 8 + 8), ns, 0 - 1));
+    __mind_store_i64(sc + 16, nbh_fill(__mind_alloc(ns * 8 + 8), ns, 0));
+    __mind_store_i64(sc + 24, __mind_alloc(nbh_max_loops() * 8));
+    __mind_store_i64(sc + 32, __mind_alloc(nbh_max_loops() * 8));
+    let roots: i64 = __mind_alloc(ns * 8 + 8);
+    let mut r: i64 = 0;
+    while r < ns {
+        __mind_store_i64(roots + r * 8, r);
+        r = r + 1;
+    }
+    __mind_store_i64(hp + 104, roots);
+    let mut i: i64 = 0;
+    while i < nl {
+        let _c: i64 = nbh_share_count(hp, sc, i);
+        i = i + 1;
+    }
+    let mut j: i64 = 1;
+    while j < nl {
+        if nbh_kind(hp, j) == nbh_k_copy() {
+            let _t: i64 = nbh_share_copy(hp, sc, j);
+        }
+        j = j + 1;
+    }
+    sc
+}
+pub fn nbh_share_count(hp: i64, sc: i64, i: i64) -> i64 {
+    let k: i64 = nbh_kind(hp, i);
+    let v: i64 = nbh_val(hp, i);
+    if k == nbh_k_open() {
+        __mind_store_i64(__mind_load_i64(sc + 32) + v * 8, i);
+    }
+    if k == nbh_k_close() {
+        __mind_store_i64(__mind_load_i64(sc + 24) + v * 8, i);
+    }
+    if nbh_is_event(k) == 0 {
+        return 0;
+    }
+    if __mind_load_i64(__mind_load_i64(sc) + v * 8) < 0 {
+        __mind_store_i64(__mind_load_i64(sc) + v * 8, i);
+    }
+    __mind_store_i64(__mind_load_i64(sc + 8) + v * 8, i);
+    if k != nbh_k_use() {
+        let w: i64 = __mind_load_i64(sc + 16) + v * 8;
+        __mind_store_i64(w, __mind_load_i64(w) + 1);
+    }
+    0
+}
+pub fn nbh_bound(hp: i64, id: i64) -> i64 {
+    __mind_load_i64(__mind_load_i64(hp + 160) + id * 8)
+}
+
+// Entry j copies the value of entry j - 1 (nbh_copy).
+pub fn nbh_share_copy(hp: i64, sc: i64, j: i64) -> i64 {
+    let d: i64 = nbh_val(hp, j);
+    let s: i64 = nbh_val(hp, j - 1);
+    if nbh_bound(hp, d) + nbh_bound(hp, s) != 0 {
+        return 0;
+    }
+    if nbh_is_f64(hp, d) != nbh_is_f64(hp, s) {
+        return 0;
+    }
+    let rs: i64 = nbh_root(hp, s);
+    let rd: i64 = nbh_root(hp, d);
+    if rs == rd {
+        return 0;
+    }
+    if nbh_bound(hp, rs) + nbh_bound(hp, rd) != 0 {
+        return 0;
+    }
+    if d >= __mind_load_i64(hp + 8) {
+        if __mind_load_i64(__mind_load_i64(sc + 16) + d * 8) == 1 {
+            if nbh_still(hp, sc, j, d, rs) == 1 {
+                return nbh_join(hp, sc, d, rs);
+            }
+        }
+    }
+    // The write rule: s is a temporary, all its reads are this copy.
+    if rs < __mind_load_i64(hp + 8) {
+        return 0;
+    }
+    if __mind_load_i64(__mind_load_i64(sc + 8) + rs * 8) != j - 1 {
+        return 0;
+    }
+    let f: i64 = __mind_load_i64(__mind_load_i64(sc) + rs * 8);
+    if nbh_quiet(hp, f, j - 1, rd) == 0 {
+        return 0;
+    }
+    if nbh_leaves(hp, nbh_pos(hp, f), nbh_pos(hp, j - 1)) == 1 {
+        return 0;
+    }
+    nbh_join(hp, sc, rs, rd)
+}
+// Value a (a root, or a value that is written once) gets the place of root b.
+pub fn nbh_join(hp: i64, sc: i64, a: i64, b: i64) -> i64 {
+    __mind_store_i64(__mind_load_i64(hp + 104) + a * 8, b);
+    let f: i64 = __mind_load_i64(sc);
+    let l: i64 = __mind_load_i64(sc + 8);
+    if __mind_load_i64(f + a * 8) < __mind_load_i64(f + b * 8) {
+        __mind_store_i64(f + b * 8, __mind_load_i64(f + a * 8));
+    }
+    if __mind_load_i64(l + a * 8) > __mind_load_i64(l + b * 8) {
+        __mind_store_i64(l + b * 8, __mind_load_i64(l + a * 8));
+    }
+    1
+}
+// 1 when no entry behind j writes the place of root r while d lives. A loop that opens
+// in between and closes behind the last read of d counts to its end; a loop that d leaves
+// is a reason to say 0.
+pub fn nbh_still(hp: i64, sc: i64, j: i64, d: i64, r: i64) -> i64 {
+    let mut end: i64 = __mind_load_i64(__mind_load_i64(sc + 8) + nbh_root(hp, d) * 8);
+    let mut i: i64 = j + 1;
+    while i <= end {
+        let k: i64 = nbh_kind(hp, i);
+        if k == nbh_k_open() {
+            let c: i64 = __mind_load_i64(__mind_load_i64(sc + 24) + nbh_val(hp, i) * 8);
+            if c > end {
+                end = c;
+            }
+        }
+        if k == nbh_k_close() {
+            if __mind_load_i64(__mind_load_i64(sc + 32) + nbh_val(hp, i) * 8) < j {
+                return 0;
+            }
+        }
+        if nbh_writes(hp, i, r) == 1 {
+            return 0;
+        }
+        i = i + 1;
+    }
+    1
+}
+// 1 when entry i writes the place of root r with a value that is not already there.
+pub fn nbh_writes(hp: i64, i: i64, r: i64) -> i64 {
+    let k: i64 = nbh_kind(hp, i);
+    if k != nbh_k_def() {
+        if k != nbh_k_copy() {
+            return 0;
+        }
+    }
+    if nbh_root(hp, nbh_val(hp, i)) != r {
+        return 0;
+    }
+    if k == nbh_k_copy() {
+        if nbh_root(hp, nbh_val(hp, i - 1)) == r {
+            return 0;
+        }
+    }
+    1
+}
+// 1 when the entries [i, e) neither read nor write the place of root r and pass no loop end.
+pub fn nbh_quiet(hp: i64, i: i64, e: i64, r: i64) -> i64 {
+    let mut j: i64 = i;
+    while j < e {
+        let k: i64 = nbh_kind(hp, j);
+        if k == nbh_k_open() {
+            return 0;
+        }
+        if k == nbh_k_close() {
+            return 0;
+        }
+        if nbh_is_event(k) == 1 {
+            if nbh_root(hp, nbh_val(hp, j)) == r {
+                return 0;
+            }
+        }
+        j = j + 1;
+    }
+    1
+}

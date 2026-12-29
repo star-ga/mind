@@ -12,7 +12,7 @@
 
 use super::source_scan::{Region, scan_regions};
 
-const OPT_FULL: &str = "// mind: native_opt = full";
+pub(crate) const OPT_FULL: &str = "// mind: native_opt = full";
 const ALLOC_BUMP: &str = "// mind: native_alloc = bump";
 const ALLOC_RET0: &str = "// mind: native_alloc = ret0";
 

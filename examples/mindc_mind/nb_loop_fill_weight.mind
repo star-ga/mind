@@ -1,0 +1,131 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// When the table of the loop fill rule pays (nb_loop_fill.mind). A table of m + 1 entries
+// can miss at most m + 1 times in one loop, so for n rows at least n - (m + 1) rows hit.
+// With S = the instructions of the group, h = those of a hit, o = what a miss adds:
+//     gain >= (n - (m + 1)) * (S - h) - (m + 1) * o
+// so the new loop never runs more instructions than the loop as written when
+//     n >= (m + 1) * (1 + o / (S - h)).
+// The front of the loop asks for that many rows; a group with S <= h does not fire.
+//
+// The numbers are counted instructions of the home-slot lowering, where each name goes
+// through memory (33 loops with 1 to 3 values, 16 to 240 rows, 0 to 12 operations more):
+//     h = 50 + 22 for each value      o = 87 + 26 for each value
+// They change when that lowering changes: count again then.
+// PART RULE: intrinsics and other parts only.
+
+import nb_ast;
+import nb_loop_fill_check;
+import nb_loop_fill_find;
+import nb_loop_fill_forms;
+import nb_loop_fill_node;
+import nb_loop_fill_value;
+
+pub fn nbfg_hit(values: i64) -> i64 {
+    50 + 22 * values
+}
+
+pub fn nbfg_miss(values: i64) -> i64 {
+    87 + 26 * values
+}
+
+// The fewest and the most rows that the front may ask for.
+pub fn nbfg_floor() -> i64 {
+    16
+}
+pub fn nbfg_ceiling() -> i64 {
+    4096
+}
+
+pub fn nbfg_op(op: i64) -> i64 {
+    if (op - op_div()) * (op - op_mod()) == 0 {
+        return 12;
+    }
+    if op >= op_lt() {
+        if op <= op_ne() {
+            return 6;
+        }
+    }
+    3
+}
+
+// The instructions of e, the key as a name.
+pub fn nbfg_cost(lx: i64, e: i64) -> i64 {
+    if e == 0 {
+        return 0;
+    }
+    if nbfm_is_key(lx, e) == 1 {
+        return 2;
+    }
+    let k: i64 = ast_kind(e);
+    if k == ast_paren() {
+        return nbfg_cost(lx, ast_child0(e));
+    }
+    if k == ast_binop() {
+        return nbfg_op(ast_aux(e)) + nbfg_cost(lx, ast_child0(e)) + nbfg_cost(lx, ast_child1(e));
+    }
+    if k == ast_cast() {
+        // The way from an f64 to a whole number tests for a NaN and for the ends.
+        if ast_aux(e) == 64 {
+            return 14 + nbfg_cost(lx, ast_child0(e));
+        }
+        return 3 + nbfg_cost(lx, ast_child0(e));
+    }
+    if (k - ast_neg()) * (k - ast_not()) == 0 {
+        return 3 + nbfg_cost(lx, ast_child0(e));
+    }
+    if k == ast_if() {
+        // One arm runs: the cheaper one counts.
+        let a: i64 = nbfg_cost(lx, nbfq_only(ast_child1(e)));
+        let b: i64 = nbfg_cost(lx, nbfq_only(ast_child2(e)));
+        let c: i64 = 6 + nbfg_cost(lx, ast_child0(e));
+        if a < b {
+            return c + a;
+        }
+        return c + b;
+    }
+    if k == ast_call() {
+        return 3 + nbfg_cost(lx, nbfn_arg(e, 0));
+    }
+    2
+}
+
+pub fn nbfg_group(lx: i64, marks: i64, i: i64) -> i64 {
+    if i >= nbfn_len(marks) {
+        return 0;
+    }
+    let s: i64 = nbfm_stmt(lx, i);
+    let rest: i64 = nbfg_group(lx, marks, i + 1);
+    if nbfn_at(marks, i) == 0 {
+        return rest;
+    }
+    if ast_kind(s) == ast_let() {
+        return rest + 2 + nbfg_cost(lx, ast_child2(s));
+    }
+    rest + 4 + nbfg_cost(lx, ast_child0(s))
+}
+
+// The rows that the front of the loop of r asks for, or 0 when the table does not pay. A
+// test build (nbfc_test_mode) asks for the fewest rows always, so that light programs reach
+// the rewrite too.
+pub fn nbfg_least(r: i64) -> i64 {
+    if nbfc_test_mode() == 1 {
+        return nbfg_floor();
+    }
+    let values: i64 = nbfn_len(nbff_w(r, 4)) / 2;
+    let win: i64 = nbfg_group(nbff_w(r, 11), nbff_w(r, 3), 0) - nbfg_hit(values);
+    if win <= 0 {
+        return 0;
+    }
+    let keys: i64 = nbff_w(r, 2) + 1;
+    let n: i64 = keys + (keys * nbfg_miss(values) + win - 1) / win;
+    if n > nbfg_ceiling() {
+        return 0;
+    }
+    if n < nbfg_floor() {
+        return nbfg_floor();
+    }
+    n
+}

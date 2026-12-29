@@ -47,15 +47,15 @@ pub fn nbfa_budget() -> i64 {
 
 // The lowering of the function body `body` starts with the let cell `cell` (nbwm_cell).
 pub fn nbfa_begin(cell: i64, body: i64) -> i64 {
-    __mind_store_i64(cell + 152, body);
+    __mind_store_i64(cell + 168, body);
     body
 }
 
 // 1 iff the array literal `lit` lives in the frame.
 pub fn nbfa_framed(buf: i64, lit: i64, cell: i64) -> i64 {
-    let body: i64 = __mind_load_i64(cell + 152);
+    let body: i64 = __mind_load_i64(cell + 168);
     if body != 0 {
-        __mind_store_i64(cell + 152, 0);
+        __mind_store_i64(cell + 168, 0);
         let _m: i64 = nbfa_mark(buf, body);
     }
     if ast_child0(lit) == nbfa_in() {

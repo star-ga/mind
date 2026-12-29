@@ -2,7 +2,7 @@
 // Licensed under the Apache License, Version 2.0.
 
 use super::super::elf_note::tests::elf_with_notes;
-use super::{beside, check_trace_note, oracle_trace_hash};
+use super::{at_level, beside, check_trace_note, oracle_trace_hash};
 
 type Hash = [u8; 32];
 
@@ -206,4 +206,31 @@ fn a_call_of_what_went_gives_no_hash() {
     };
     assert!(hash(USER), "the control");
     assert!(!hash(&USER.replace('3', "helper()")));
+}
+
+/// The line of the level is a part of the note, for a compiler that has the mark and for no other.
+#[test]
+fn the_level_of_the_optimizer_is_a_part_of_the_note() {
+    let line = "// mind: native_opt = full";
+    let bound = crate::deps::mini_sha256(&[&[7; 32][..], line.as_bytes()].concat());
+    for end in ["\n", "\r\n"] {
+        let full = format!("{line}{end}{USER}");
+        assert_eq!(at_level([7; 32], full.as_bytes(), true), bound, "{full:?}");
+        assert_eq!(
+            at_level([7; 32], full.as_bytes(), false),
+            [7; 32],
+            "no mark"
+        );
+    }
+    for other in [
+        USER.to_string(),
+        format!("// a\n{line}\n{USER}"),
+        format!("{line}x\n{USER}"),
+    ] {
+        assert_eq!(
+            at_level([7; 32], other.as_bytes(), true),
+            [7; 32],
+            "{other:?}"
+        );
+    }
 }

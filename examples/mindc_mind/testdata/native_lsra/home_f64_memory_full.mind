@@ -1,0 +1,32 @@
+// mind: native_opt = full
+// A loop that loads and stores an f64: the step that keeps one NaN writes r10 and r11, so
+// neither can hold a name.
+fn work(at: i64, n: i64) -> i64 {
+    let mut a: i64 = 1;
+    let mut b: i64 = 2;
+    let mut c: i64 = 3;
+    let mut d: i64 = 5;
+    let mut s: f64 = 0.0;
+    let mut i: i64 = 0;
+    while i < n {
+        let v: f64 = __mind_bits_to_f64(__mind_load_i64(at + i * 8));
+        s = s + v * 0.5;
+        __mind_store_i64(at + i * 8, __mind_f64_to_bits(s));
+        a = a + b;
+        b = b ^ c;
+        c = c + d;
+        d = d + i;
+        i = i + 1;
+    }
+    (s as i64) + a * 3 + b * 5 + c * 7 + d * 11
+}
+fn main() -> i64 {
+    let at: i64 = __mind_alloc(256);
+    let mut i: i64 = 0;
+    while i < 32 {
+        __mind_store_i64(at + i * 8, __mind_f64_to_bits((i as f64) * 1.25 + 0.5));
+        i = i + 1;
+    }
+    let r: i64 = work(at, 32) + work(at, 32);
+    ((r % 251) + 251) % 251
+}
