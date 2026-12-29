@@ -37,10 +37,12 @@ _DEFAULT_FIX = _DATA / "native_alloc_default"
 
 
 def without_hash(exe: pathlib.Path, tmp: pathlib.Path) -> pathlib.Path:
-    """A copy of image `exe` in which the 32 bytes of its note hash are zero: a listing of the whole file reads a hash as
-    code, and a hash spells any register."""
+    """A copy of image `exe` in which its headers and the 32 bytes of its note hash are zero: a listing of the whole file
+    reads both as code, a hash spells any register, and the size of a segment spells a call."""
     data, note = exe.read_bytes(), note_desc(exe.read_bytes())
     out = tmp / "without_hash.bin"
+    head = 64 + 56 * int.from_bytes(data[56:58], "little")
+    data = bytes(head) + data[head:]
     out.write_bytes(data.replace(note[1], bytes(32)) if note else data)
     return out
 

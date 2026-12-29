@@ -32,9 +32,10 @@ pub fn nbh_to_int_open(plan: i64, code: String, x: i64, own: i64) -> String {
 // The planned form, the same value for every f64: cut toward zero, NaN gives 0, a value past
 // an end of i64 gives that end. cvttsd2si answers MIN for all of the last three and for
 // -2^63; `cmp rax,1` overflows for MIN alone, so every other value takes one jump:
-//   cvttsd2si r,x ; cmp r,1 ; jno end ; movsd xmm0,x ; xorps xmm1,xmm1 ;
-//   ucomisd xmm0,xmm1 ; jp nan ; jb end ; dec r ; jmp end ; nan: xor r,r ; end:
-// r = the register of the result, or rax.
+//   cvttsd2si r,x ; cmp r,1 ; jno end ; xorps xmm1,xmm1 ; ucomisd xmm1,x ;
+//   jnp +3 ; xor r,r ; sbb r,0 ; end:
+// r = the register of the result, or rax. Behind `jno` it holds MIN. The comparison of 0 with x
+// carries for x above 0, and MIN - 1 is MAX; a NaN gives 0, and the xor takes its carry away.
 pub fn nbh_to_int(plan: i64, code0: String, x: i64, own: i64) -> String {
     let hp: i64 = nbh_of(plan);
     let code: String = nbh_to_int_open(plan, code0, x, own);
@@ -53,12 +54,11 @@ pub fn nbh_to_int(plan: i64, code0: String, x: i64, own: i64) -> String {
     } else {
         nbh_rs(code, 242, 1, 3884, to, nbh_root(hp, x))
     };
-    // The four steps behind `jno` with a REX byte each: 3 dec, 2 jmp, 3 xor.
-    let slow: i64 = 19 + nbh_x0_len(hp, x);
+    let slow: i64 = 12 + nbh_cmp_len(r);
     let c2: String = nb_push(nb_push(nb_push(nbh_rr(c1, 0, 1, 131, 7, to), 1), 113), slow);
-    let c3: String = nbh_rr(nbh_get_x0(hp, c2, x), 0, 0, 3927, 1, 1);
-    let c4: String = nb_le(nbh_rr(c3, 102, 0, 3886, 0, 1), 141690746, 4);
-    let c5: String = nbh_rr(nb_le(nbh_rr(c4, 0, 1, 255, 1, to), 1003, 2), 0, 1, 51, to, to);
+    let c3: String = nbh_cmp_0(hp, nbh_rr(c2, 0, 0, 3927, 1, 1), x, r);
+    let c4: String = nbh_rr(nb_le(c3, 891, 2), 0, 1, 51, to, to);
+    let c5: String = nb_push(nbh_rr(c4, 0, 1, 131, 3, to), 0);
     if rd >= 0 {
         return nbh_end(plan, c5);
     }
@@ -74,6 +74,26 @@ pub fn nbh_x0_len(hp: i64, x: i64) -> i64 {
         return 5;
     }
     3 + nbr_hw(r) / 8
+}
+// ucomisd xmm1,x for the value x in register r, a slot, or a register of integers (by way of xmm0).
+pub fn nbh_cmp_0(hp: i64, code: String, x: i64, r: i64) -> String {
+    if r < 0 {
+        return nbh_rs(code, 102, 0, 3886, 1, nbh_root(hp, x));
+    }
+    if r < 9 {
+        return nbh_rr(nbh_get_x0(hp, code, x), 102, 0, 3886, 1, 0);
+    }
+    nbh_rr(code, 102, 0, 3886, 1, nbr_hw(r))
+}
+// Its bytes.
+pub fn nbh_cmp_len(r: i64) -> i64 {
+    if r < 0 {
+        return 8;
+    }
+    if r < 9 {
+        return 9;
+    }
+    4 + nbr_hw(r) / 8
 }
 pub fn nbh_put_rax(hp: i64, code: String, d: i64) -> String {
     let r: i64 = nbh_reg(hp, d);

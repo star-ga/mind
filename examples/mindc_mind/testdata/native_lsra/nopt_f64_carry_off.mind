@@ -3,10 +3,13 @@
 // Basic. A call with an f64 result writes its result to a frame slot, and acc
 // is an f64 value, so a plan that homes either must be refused by the homes
 // checker (the f64_admit mutant of MUTANTS.txt). The exit is the same with and
-// without native_opt.
+// without native_opt. The loop in half keeps its call.
 fn half(x: i64) -> f64 {
-    let f: f64 = x as f64;
-    f * 0.5
+    let mut f: f64 = x as f64;
+    for k in 0..1 {
+        f = f * 0.5;
+    }
+    f
 }
 
 fn take(h: f64) -> i64 {

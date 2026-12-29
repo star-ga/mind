@@ -175,6 +175,7 @@ import nb_opt_regs;
 import nb_opt_lsra;
 import nb_opt_call_index;
 import nb_opt_inline_rw;
+import nb_opt_unused;
 import nb_opt_note;
 import nb_opt_back;
 import nb_opt_home;
@@ -24558,6 +24559,19 @@ pub fn nb_lane_reason_put(word: i64) -> i64 {
     0
 }
 
+// The recorded word; `word` stands in its place. A capacity word (1, 2) stays.
+pub fn nb_lane_reason_swap(word: i64) -> i64 {
+    let c: i64 = nb_xcell(5);
+    if c == 0 {
+        return 0;
+    }
+    let held: i64 = __mind_load_i64(c);
+    if (held - 1) * (held - 2) != 0 {
+        __mind_store_i64(c, word)
+    }
+    held
+}
+
 // A string literal that the rodata window refused (a decoded length, not the -1 of a bad
 // escape) is named lane.string.literal_capacity at its span start. Returns 0.
 pub fn nb_lane_literal_full(slen: i64, site: i64) -> i64 {
@@ -31731,7 +31745,7 @@ pub fn nb_const_list(st: NbState, buf: i64, node: i64, params_addr: i64, n_param
     let rod: i64 = __mind_load_i64(lcell + 104);
     let ctx: i64 = __mind_load_i64(lcell + 120);
     if rod == 0 {
-        __mind_store_i64(lcell + 80, 1);
+        __mind_store_i64(lcell + 80, 1)
     } else {
         if ncl_is_new(node, rod) == 1 {
             let mut i: i64 = 0;
@@ -31742,7 +31756,7 @@ pub fn nb_const_list(st: NbState, buf: i64, node: i64, params_addr: i64, n_param
                 i = i + 1;
             }
             if ncl_place(node, rod, nb_ctx_literal_base(ctx), nb_ctx_literal_capacity(ctx)) == 0 {
-                __mind_store_i64(lcell + 80, 1);
+                __mind_store_i64(lcell + 80, 1)
             }
         }
     }
@@ -38299,11 +38313,17 @@ pub fn nb_lower_fn_routed_ctx(buf: i64, node: i64, is_entry: i64, calls: i64, nc
     if opens < 0 {
         return nb_poison_state(ncalls0);
     }
-    if opens == 1 {
+    let gone: i64 = nbu_gone(node);
+    if opens + gone > 0 {
         // The declared body first: what the level Off refuses is refused with the same text. Its code goes.
         let off: NbState = nb_lower_fn_way(buf, node, is_entry, calls, ncalls0, srt, frt, uses_argv - nbo_flag_full(), ordered, n_fns, rod, route, fobs, ctx);
         if off.next_id < 0 {
             return off;
+        }
+        // No call reaches it any more (nb_opt_unused.mind): checked, and not written.
+        if gone == 1 {
+            let _lg: i64 = nbi_literals_back(rod, held) + nb_fc_rollback(ctx);
+            return NbState { code: string_new(), next_id: 0, last_id: 0, ncalls: ncalls0 };
         }
         if nbbk_body_refused(node, nbi_fn_body(buf, node, uses_argv, ordered, n_fns)) == 1 {
             let _tb: i64 = nbbk_tell(buf, node, off.next_id);
@@ -38311,7 +38331,16 @@ pub fn nb_lower_fn_routed_ctx(buf: i64, node: i64, is_entry: i64, calls: i64, nc
         }
         let _lt: i64 = nbi_literals_back(rod, held) + nb_fc_rollback(ctx);
     }
+    // As declared it is right, so a refusal below is one of a callee. That one says it with its own place.
+    let why: i64 = if opens == 1 {
+        nb_lane_reason_swap(0)
+    } else {
+        0
+    };
     let full: NbState = nb_lower_fn_loops(buf, node, is_entry, calls, ncalls0, srt, frt, uses_argv, ordered, n_fns, rod, route, fobs, ctx);
+    if opens == 1 {
+        let _why: i64 = nb_lane_reason_swap(why);
+    }
     if nbbk_goes_back(node) == 0 {
         return full;
     }
@@ -38326,7 +38355,11 @@ pub fn nb_lower_fn_routed_ctx(buf: i64, node: i64, is_entry: i64, calls: i64, nc
 // come in front of all other rules for loops. A body with them that cannot be lowered is lowered again without them.
 pub fn nb_lower_fn_loops(buf: i64, node: i64, is_entry: i64, calls: i64, ncalls0: i64, srt: i64, frt: i64, uses_argv: i64, ordered: i64, n_fns: i64, rod: i64, route: i64, fobs: i64, ctx: i64) -> NbState {
     let ready: i64 = nbi_ready(buf, node, uses_argv, ordered, n_fns);
-    let arena_end: i64 = if ctx == 0 { nb_arena_addr() + nb_arena_bytes() } else { 0 };
+    let arena_end: i64 = if ctx == 0 {
+        nb_arena_addr() + nb_arena_bytes()
+    } else {
+        0
+    };
     let cols: i64 = nbcv_fn_node(buf, ready, uses_argv, ordered, n_fns, srt, nb_arena_addr(), arena_end);
     if cols != ready {
         let rod0: i64 = nbh_mark_rod(rod);
@@ -41426,10 +41459,7 @@ pub fn nb_lower_parts_finish(lr: NbState, calls: i64, starts: i64, call_owner: i
     }
     let image0: String = lr.code;
     let total_calls: i64 = lr.ncalls;
-    // FAIL-CLOSED: refuse (0B) if ANY call record's callee does not resolve to a
-    // defined fn — otherwise nb_patch_all patches a garbage rel32 (call through a
-    // let-bound value / undefined name: fail-OPEN SIGILL or a silent wrong value).
-    // See nb_calls_all_resolve. Never fires during self-compile.
+    // A call whose name is no function refuses the module: nb_patch_all would give it a wrong place.
     if nb_calls_all_resolve(calls, total_calls, fn_names, n_fns, src_addr, 0) == 0 {
         return 0;
     }
@@ -41509,6 +41539,18 @@ pub fn nb_main_stub(called: i64, src: i64, ordered: i64, frt: i64, uses_argv: i6
     let name: i64 = ast_child0(__mind_load_i64(ordered));
     let is_float: i64 = nbes_is(frt_lookup_dtype(frt, src, ast_span_lo(name), ast_span_hi(name)), nb_dtype_float());
     nbes_stub(nb_entry_prefix(string_new(), 1, uses_argv, ast_aux(__mind_load_i64(ordered)) / 2), nb_stack_top(), is_float, nbe_entry_exit_nr(nbe_ret_kind(1, xt)))
+}
+// The functions that no call reaches any more (nb_opt_unused.mind); each step gives its memory back.
+pub fn nb_mark_gone(w: i64) -> i64 {
+    if w == 0 {
+        return 0;
+    }
+    while nbu_g(w, 5) > 0 {
+        let at: i64 = nb_arena_mark();
+        let _s: i64 = nbu_step(w);
+        let _r: i64 = nb_arena_reclaim(at);
+    }
+    nbu_end(w)
 }
 pub fn nb_lower_parts_hb_route(tokens: Vec, src_addr: i64, hash_addr: i64, user_lo: i64, route: i64, ctx: i64, parts: i64) -> i64 {
     if nb_ctx_shape_ok(ctx) == 0 {
@@ -41594,11 +41636,7 @@ pub fn nb_lower_parts_hb_route(tokens: Vec, src_addr: i64, hash_addr: i64, user_
     let fn_names: i64 = __mind_alloc((n_fns + 1) * 2 * 8);
     let _fn: i64 = nb_fill_names(ordered, n_fns, 0, fn_names);
 
-    // calls scratch table: ONE record (3 i64 words) per call site in the module.
-    // Size it from the actual call count (nb_count_all_calls walks every ordered
-    // fn body, bumping ccell at each ast_call); the old fixed 256-record cap
-    // overflowed the bump arena on real modules (main.mind has ~10.7k call sites),
-    // corrupting nb_patch_all. `+1` keeps a call-free module's alloc non-zero.
+    // calls: one record of 3 words for each call site, sized from the count of the calls in the bodies.
     let ccell: i64 = __mind_alloc(8);
     __mind_store_i64(ccell, 0);
     let n_calls: i64 = nb_count_all_calls(src_addr, ordered, n_fns, 0, ccell);
@@ -41609,22 +41647,13 @@ pub fn nb_lower_parts_hb_route(tokens: Vec, src_addr: i64, hash_addr: i64, user_
 
     // Lower each ordered fn; concatenate into `image` (threaded as acc.code; the
     // running call count is threaded as acc.ncalls).
-    // Whole-module struct registry (type-name -> field-name list), built once and
-    // threaded through nb_lower_all so each fn's struct-typed params resolve their
-    // field offsets (the Step-2 FieldAccess path) without re-lexing per fn.
-    // RI-D2 S-C1 fix: build BOTH whole-module registries from the `tokens` already lexed
-    // above (line ~24984), NOT via two more full-source lexes. Each extra full-source lex
-    // permanently occupies the fixed 1 GiB native bump arena (no free); the redundant srt+
-    // frt lexes overflowed it on the whole-compiler source (native stage1 segfault while
-    // the unlimited-heap .so passed). Reusing `tokens` yields byte-identical registries.
+    // The fields of each record type, for the field offsets of every fn.
+    // Both registries come from the tokens above: one more lex of the whole source does not fit the arena.
     let srt: i64 = srt_build_from_tokens(tokens, src_addr);
     if nb_origin_records_ok(srt, src_addr) == 0 {
         return 0;
     }
-    // RI-D2 S-C1: whole-module return-type registry (fn name -> declared-return-dtype),
-    // built once and threaded through nb_lower_all like srt, so a call is spilled from the
-    // right register file (xmm0 for a float-returning callee) and classified by its
-    // callee's return dtype. Every fn in main.mind's float-free source registers INT.
+    // The declared result type of each fn: which register file holds the result of a call.
     let frt: i64 = frt_build_from_tokens(tokens, src_addr);
     let alias_status: i64 = alias_prepare_native_module(tokens, src_addr, frt);
     if alias_status < 0 {
@@ -41641,9 +41670,8 @@ pub fn nb_lower_parts_hb_route(tokens: Vec, src_addr: i64, hash_addr: i64, user_
     if alias_rc == alias_env_refusal() {
         return 0;
     }
-    // Per-compile flags word, threaded to every fn lowering: bit 0 (RI-C) = a REACHABLE fn of the
-    // emitted `ordered` set references argv (a seeded-but-pruned std.cli mention does not count, so
-    // argv-free programs stay byte-identical); bits 1-2 = part entry guards; bit 3 = native_opt full;
+    // Per-compile flags word, threaded to every fn lowering: bit 0 = a fn of `ordered` reads argv;
+    // bits 1-2 = part entry guards; bit 3 = native_opt full;
     // bit 4 = allocator class RECLAIM (nb_alloc_select.mind), stored in parts + 200; bit 5 = USER
     // allocation calls return 0, stored in parts + 200 as bit 1; bits 6 and up = the record of nbat_places.
     // Bits 2 and up of parts + 200 = the bytes in front of the first literal (nbif_front).
@@ -41663,31 +41691,12 @@ pub fn nb_lower_parts_hb_route(tokens: Vec, src_addr: i64, hash_addr: i64, user_
             }
         }
     }
-    // FAIL CLOSED when a narrow-width (i8/i16/i32) param is REASSIGNED in the fn
-    // body: the loop-carry + width interaction desyncs the frame/slot count so the
-    // carried loop var never updates -> the emitted ELF HANGS (infinite loop). A
-    // narrow param that is only READ/RETURNED lowers correctly (the entry width-
-    // wrap driver handles it — see self_host_native_autowrap_smoke.py), so ONLY the
-    // reassigned shape is refused. Refuse loudly rather than emit a hanging ELF
-    // (roadmap C2 narrow-param-carry support is the real fix). Never fires during
-    // self-compile (no body-having self-host fn reassigns a narrow param), so the
-    // loop stays byte-identical.
-    // (Per-function since the HOME lowering: hm_fn_pregate routes such a
-    // function to nb_lower_fn_home instead of refusing the module.)
-    // SUB-STEP C FAIL-CLOSED: a `break`/`continue` inside an if-branch that also
-    // assigns bypasses the branch's merge-phi stores when taken (the writes are
-    // silently DROPPED — wrong running value). Refuse the whole module (0B).
-    // `return`-in-branch and exit-only branches are permitted (proven correct).
-    // Never fires during self-compile (main.mind has zero break/continue).
-    // (Per-function since the HOME lowering, as above.)
+    let _gone: i64 = nb_mark_gone(nbu_begin(tokens, src_addr, ordered, n_fns, user_lo, entry_idx, uses_argv));
     // B0 f32 fail-closed pre-gate (see nb_user_float_tok above — NARROWED from
     // the original all-float gate): an `f32` type ident anywhere in the USER
     // region refuses the WHOLE module (0B) — the general float tier computes in
     // scalar-double and would silently f64-round a declared-f32 program. f64 and
-    // float literals now flow through the general nb_expr float tier; every
-    // still-unsupported float shape poisons fail-closed at its own emit arm.
-    // Never fires during self-compile (main.mind's user region has zero
-    // candidates), so the loop stays byte-identical.
+    // float literals now flow through the general nb_expr float tier.
     if nb_tokens_user_float(tokens, src_addr, 0, tok_count(tokens), user_lo) == 1 {
         return 0;
     }
@@ -41887,17 +41896,14 @@ pub fn nb_is_entry(k: i64, entry_idx: i64) -> i64 {
     1
 }
 
-// Thread the running image + call-count as ONE NbState accumulator `acc`
-// (acc.code = the laid-out image so far, acc.ncalls = the running call count).
-// The guard returns the param `acc` (NOT a struct literal) so the body stays
-// inside the self-host nfn-emittable seq subset (a struct-literal guard-return in
-// a multi-statement recursive struct fn is outside it — verified empirically).
+// `acc` holds the image so far and the running call count.
 pub fn nb_lower_all(acc: NbState, buf: i64, ordered: i64, n_fns: i64, k: i64, calls: i64, starts: i64, call_owner: i64, entry_idx: i64, srt: i64, frt: i64, uses_argv: i64, rod: i64, route: i64, obs: i64) -> NbState {
     nb_lower_all_ctx(acc, buf, ordered, n_fns, k, calls, starts, call_owner, entry_idx, srt, frt, uses_argv, rod, route, obs, 0)
 }
 
 pub fn nb_lower_all_ctx(acc: NbState, buf: i64, ordered: i64, n_fns: i64, k: i64, calls: i64, starts: i64, call_owner: i64, entry_idx: i64, srt: i64, frt: i64, uses_argv: i64, rod: i64, route: i64, obs: i64, ctx: i64) -> NbState {
-    if k >= n_fns {
+    let at: i64 = nbu_next(buf, ordered, n_fns, k, uses_argv, calls, acc.ncalls);
+    if at < 0 {
         return NbState { code: acc.code, next_id: nbis_end(buf, ordered, n_fns, uses_argv, acc.next_id), last_id: 0, ncalls: acc.ncalls };
     }
     // Census X1 capacity: out of arena (nb_arena_low) -> the refused-module
@@ -41905,30 +41911,24 @@ pub fn nb_lower_all_ctx(acc: NbState, buf: i64, ordered: i64, n_fns: i64, k: i64
     if nb_arena_low() == 1 {
         return NbState { code: acc.code, next_id: 0 - 1, last_id: 0, ncalls: acc.ncalls };
     }
-    let node: i64 = __mind_load_i64(ordered + k * 8);
-    let is_entry: i64 = nb_ctx_entry_kind(ctx, nb_is_entry(k, entry_idx));
+    let node: i64 = __mind_load_i64(ordered + at * 8);
+    let is_entry: i64 = nb_ctx_entry_kind(ctx, nb_is_entry(at, entry_idx));
     let ncalls0: i64 = acc.ncalls;
     let image: String = acc.code;
-    __mind_store_i64(starts + k * 8, string_len(image));
+    __mind_store_i64(starts + at * 8, string_len(image));
     // Per-function arena reclaim: the ownership rule is in nb_lower_loop.mind.
     let cell: i64 = __mind_alloc(24);
     let fn_ckpt: i64 = nb_arena_mark();
-    let long: NbState = nb_lower_fn_routed_ctx(buf, node, is_entry, calls, ncalls0, srt, frt, uses_argv, ordered, n_fns, rod, route, nb_obs_flag(obs, k), ctx);
+    let long: NbState = nb_lower_fn_routed_ctx(buf, node, is_entry, calls, ncalls0, srt, frt, uses_argv, ordered, n_fns, rod, route, nb_obs_flag(obs, at), ctx);
     let fr: NbState = nb_packed(long, calls, ncalls0, ctx);
     if nb_fc_rebase(ctx, string_len(image), string_len(fr.code)) == 0 {
         return nb_poison_state(ncalls0);
     }
     // Record owner for each newly-added call.
-    let _o: i64 = nb_set_owners(call_owner, ncalls0, fr.ncalls, k);
+    let _o: i64 = nb_set_owners(call_owner, ncalls0, fr.ncalls, at);
     let _ph: i64 = nb_parts_put_string(cell, image);
     let image2: String = string_push_str(image, fr.code);
-    // FAIL-CLOSED propagation: a refused fn (nb_lower_fn's poison sentinel,
-    // fr.next_id == -1) marks the WHOLE module refused. The sentinel is STICKY
-    // across the remaining fns (nb_poison_merge keeps an already -1 acc), and
-    // the top-level driver maps it to a 0-byte EmitState. acc.next_id is 0 on
-    // every non-refused walk, so the supported path is unchanged. Helper-call
-    // form (NOT a value-if over field reads) so this fn stays inside the
-    // self-host nfn-emittable seq subset (see the guard-return comment above).
+    // A refused fn (next_id -1) refuses the whole module, also when the fns behind it are right.
     let frn: i64 = fr.next_id;
     let accn: i64 = acc.next_id;
     let pn: i64 = nb_poison_merge(frn, accn);

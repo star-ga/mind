@@ -640,7 +640,9 @@ line every program builds to the same bytes as before the parts existed.
   assignment in an index or in an argument of a builtin is seen; a kind with no row,
   and a method call with arguments (its node holds only their count), is refused.
   `nb_opt_call_index.mind`: the index of the functions by name and the answers that
-  one module keeps. A function with a changed body is lowered from its declared body
+  one module keeps. `nb_opt_unused.mind`: a function that calls reached and that no call
+  reaches any more is checked and not written; the entry, exported functions and those
+  that never had a call stay. A function with a changed body is lowered from its declared body
   first (`nb_lower_fn_routed_ctx`), so a program that is refused without the
   directive is refused with it, with the same text.
 

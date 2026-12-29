@@ -13,6 +13,7 @@
 //           now reads them, and nbi_opens writes them anew
 //   word 5  of the FIRST function of the module: the index, 0 when there is none. The mark of a
 //           twin that refuses (nrb_refuse_tag, a small number) has this word first: then no index
+//           over it; of each other function: 1 = it is not written (nb_opt_unused.mind)
 // The index is built before the first function is lowered, so the arena keeps it.
 // Each answer is the one of the plain search in the order of the module: the table
 // is a way to find it, never an order. PART RULE: intrinsics and parts only.

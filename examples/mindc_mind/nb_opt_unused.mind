@@ -1,0 +1,249 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The functions that are not written into the image. Under
+// `// mind: native_opt = full` a call goes in place (nb_opt_call.mind), and a
+// function whose last call went is code that nothing runs. The lowering still checks
+// such a function from its declared body, so what the level Off refuses stays refused
+// with the same text; then its code, its calls and its literals go
+// (nb_lower_fn_routed_ctx in main.mind).
+//
+// What is written:
+//   * the entry `main`, and each function in an `export { .. }` of the program;
+//   * each function that no call reached before: the program shows it for another
+//     reason, as a mark that a reader of the image looks for;
+//   * all that these reach over the bodies that are lowered (nbi_inlined).
+// A name in any place counts as a call of the function that has it, so a function
+// that is a value stays. A node that the table of nb_walk.mind does not know, or a
+// method call, keeps every function. An image without `main` keeps all.
+//
+// The walk says what to leave out, the code itself has the last word: when all functions
+// stand, a function that was left out and that a call of the code still names is written
+// behind them (nbu_next). So no call can miss its function. That happens when a check sends
+// a function back to the level Off (nb_opt_back.mind): there it calls what it had in place.
+// PART RULE: intrinsics and other parts only.
+
+import std.vec;
+import nb_ast;
+import nb_lastdef;
+import nb_lex_kinds;
+import nb_lex_words;
+import nb_opt_call_index;
+import nb_opt_call_sum;
+import nb_opt_inline_rw;
+import nb_opt_level;
+import nb_opt_licm_facts;
+import nb_walk;
+
+// ---- the cell: +0 buf, +8 the functions in the order of the image, +16 their count,
+// +24 one word for each: 1 = reached, +32 the reached ones that wait, +40 their count,
+// +48 1 = a node that nobody knows, +56 1 = the bodies with their calls in place ----
+pub fn nbu_g(w: i64, k: i64) -> i64 {
+    __mind_load_i64(w + k * 8)
+}
+pub fn nbu_new(buf: i64, ordered: i64, n_fns: i64) -> i64 {
+    let w: i64 = __mind_alloc(64);
+    __mind_store_i64(w, buf);
+    __mind_store_i64(w + 8, ordered);
+    __mind_store_i64(w + 16, n_fns);
+    __mind_store_i64(w + 24, __mind_alloc(n_fns * 8 + 8));
+    __mind_store_i64(w + 32, __mind_alloc(n_fns * 8 + 8));
+    __mind_store_i64(w + 40, 0);
+    __mind_store_i64(w + 48, 0);
+    __mind_store_i64(w + 56, 0);
+    let mut i: i64 = 0;
+    while i < n_fns {
+        __mind_store_i64(nbu_g(w, 3) + i * 8, 0);
+        i = i + 1;
+    }
+    w
+}
+
+// Function k is reached: its body waits for the walk, one time.
+pub fn nbu_take(w: i64, k: i64) -> i64 {
+    if __mind_load_i64(nbu_g(w, 3) + k * 8) == 1 {
+        return 0;
+    }
+    __mind_store_i64(nbu_g(w, 3) + k * 8, 1);
+    __mind_store_i64(nbu_g(w, 4) + nbu_g(w, 5) * 8, k);
+    __mind_store_i64(w + 40, nbu_g(w, 5) + 1);
+    0
+}
+pub fn nbu_name(w: i64, lo: i64, hi: i64) -> i64 {
+    let k: i64 = nb_last_def_idx(nbu_g(w, 0), nbu_g(w, 1), nbu_g(w, 2), lo, hi);
+    if k < 0 {
+        return 0;
+    }
+    nbu_take(w, k)
+}
+
+// ---- the walk ----
+pub fn nbu_list(w: i64, a: i64, n: i64, step: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < n {
+        let _e: i64 = nbu_node(w, __mind_load_i64(a + i * step * 8 + (step - 1) * 8));
+        i = i + 1;
+    }
+    0
+}
+pub fn nbu_node(w: i64, e: i64) -> i64 {
+    if e == 0 {
+        return 0;
+    }
+    let k: i64 = ast_kind(e);
+    if k == ast_ident() {
+        return nbu_name(w, ast_span_lo(e), ast_span_hi(e));
+    }
+    let row: i64 = nw_row(k);
+    if (row + 1) * (k - ast_method()) == 0 {
+        __mind_store_i64(w + 48, 1);
+        return 0;
+    }
+    if (row & 8) != 0 {
+        return nbu_list(w, ast_child0(e), ast_aux(e), 1);
+    }
+    if (row & 1) != 0 {
+        let _a: i64 = nbu_node(w, ast_child0(e));
+    }
+    if (row & 2) != 0 {
+        let _b: i64 = nbu_node(w, ast_child1(e));
+    }
+    if (row & 16) != 0 {
+        let _c: i64 = nbu_list(w, ast_child1(e), ast_aux(e), 1);
+    }
+    if (row & 32) != 0 {
+        let _d: i64 = nbu_list(w, ast_child1(e), ast_aux(e), 3);
+    }
+    if (row & 4) != 0 {
+        return nbu_node(w, ast_child2(e));
+    }
+    0
+}
+// Walk the body of one function that waits. Its tree with the calls in place is made
+// here and again by the lowering, so the word that keeps it is empty before and after.
+pub fn nbu_step(w: i64) -> i64 {
+    let n: i64 = nbu_g(w, 5) - 1;
+    __mind_store_i64(w + 40, n);
+    let f: i64 = __mind_load_i64(nbu_g(w, 1) + __mind_load_i64(nbu_g(w, 4) + n * 8) * 8);
+    if nbu_g(w, 7) == 0 {
+        return nbu_node(w, nbl_f(f, 5));
+    }
+    __mind_store_i64(nbl_f(f, 3) + 32, 0);
+    let _w: i64 = nbu_node(w, nbi_inlined(nbu_g(w, 0), f, nbu_g(w, 1), nbu_g(w, 2)));
+    __mind_store_i64(nbl_f(f, 3) + 32, 0);
+    0
+}
+
+// ---- the functions that stay without a call ----
+pub fn nbu_exports(w: i64, tokens: Vec, user_lo: i64) -> i64 {
+    let n: i64 = tok_count(tokens);
+    let mut i: i64 = 0;
+    let mut open: i64 = 0;
+    while i < n {
+        let k: i64 = tok_kind(tokens, i);
+        if k == tk_rbrace() {
+            open = 0;
+        }
+        if k == tk_ident() {
+            let lo: i64 = tok_lo(tokens, i);
+            if open == 1 {
+                let _n: i64 = nbu_name(w, lo, tok_hi(tokens, i));
+            }
+            if lo >= user_lo {
+                if is_export_kw(nbu_g(w, 0), lo, tok_hi(tokens, i)) == 1 {
+                    open = (tok_kind(tokens, i + 1) == tk_lbrace()) as i64;
+                }
+            }
+        }
+        i = i + 1;
+    }
+    0
+}
+// The first round: what `main` reaches as declared. 0 when nothing can go.
+pub fn nbu_begin(tokens: Vec, buf: i64, ordered: i64, n_fns: i64, user_lo: i64, entry: i64, flags: i64) -> i64 {
+    if (flags & nbo_flag_full()) == 0 {
+        return 0;
+    }
+    if (nbo_pass_mask() & 4) == 0 {
+        return 0;
+    }
+    if entry < 0 {
+        return 0;
+    }
+    let w: i64 = nbu_new(buf, ordered, n_fns);
+    let _m: i64 = nbu_take(w, 0);
+    while nbu_g(w, 5) > 0 {
+        let _s: i64 = nbu_step(w);
+    }
+    // The second round puts calls in place, so the declared trees get their sums first (nb_opt_call_sum.mind).
+    let _d: i64 = nbis_begin(buf, ordered, n_fns, __mind_load_i64(ordered));
+    // It starts at the functions that the first one did not reach.
+    __mind_store_i64(w + 56, 1);
+    let first: i64 = nbu_g(w, 3);
+    __mind_store_i64(w + 24, nbu_g(nbu_new(buf, ordered, n_fns), 3));
+    let _e: i64 = nbu_take(w, 0);
+    let mut k: i64 = 1;
+    while k < n_fns {
+        if __mind_load_i64(first + k * 8) == 0 {
+            let _t: i64 = nbu_take(w, k);
+        }
+        k = k + 1;
+    }
+    let _x: i64 = nbu_exports(w, tokens, user_lo);
+    w
+}
+
+// ---- the answer: word 5 of the name leaf (nb_opt_call_index.mind) ----
+
+// The functions that the rounds did not reach are marked. A word that holds something
+// else already (nrb_refuse_tag) stays, and its function is written.
+pub fn nbu_end(w: i64) -> i64 {
+    if nbu_g(w, 6) == 1 {
+        return 0;
+    }
+    let mut k: i64 = 1;
+    while k < nbu_g(w, 2) {
+        let word: i64 = nbl_f(__mind_load_i64(nbu_g(w, 1) + k * 8), 3) + 40;
+        if __mind_load_i64(nbu_g(w, 3) + k * 8) + __mind_load_i64(word) == 0 {
+            __mind_store_i64(word, 1)
+        }
+        k = k + 1;
+    }
+    0
+}
+// 1 iff the function node f is not written. The first function holds the index there.
+pub fn nbu_gone(f: i64) -> i64 {
+    nbl_f(nbl_f(f, 3), 5) == 1
+}
+// The function to write next: k as long as there is one, then a function that was left out and that
+// one of the ncalls calls names, else -1. Such a function is no longer marked.
+pub fn nbu_next(buf: i64, ordered: i64, n_fns: i64, k: i64, flags: i64, calls: i64, ncalls: i64) -> i64 {
+    if k < n_fns {
+        return k;
+    }
+    if (flags & nbo_flag_full()) == 0 {
+        return 0 - 1;
+    }
+    let mut c: i64 = 0;
+    while c < ncalls {
+        let g: i64 = nbu_left_out(buf, ordered, n_fns, calls + c * 24);
+        if g > 0 {
+            __mind_store_i64(nbl_f(__mind_load_i64(ordered + g * 8), 3) + 40, 0);
+            return g;
+        }
+        c = c + 1;
+    }
+    0 - 1
+}
+// The place of the function that a call row names when it is not written, else 0. A foreign row has a name below 0.
+pub fn nbu_left_out(buf: i64, ordered: i64, n_fns: i64, row: i64) -> i64 {
+    if __mind_load_i64(row + 8) < 0 {
+        return 0;
+    }
+    let g: i64 = nb_last_def_idx(buf, ordered, n_fns, __mind_load_i64(row + 8), __mind_load_i64(row + 16));
+    if g < 1 {
+        return 0;
+    }
+    g * nbu_gone(__mind_load_i64(ordered + g * 8))
+}

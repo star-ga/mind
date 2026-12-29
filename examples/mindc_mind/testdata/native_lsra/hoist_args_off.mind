@@ -1,9 +1,10 @@
 // A loop gives a function values that no round changes: a product, a quotient by a
 // literal and two conversions. They are calculated one time, before the loop.
+// The callee reads what it wrote, so no rule that writes a loop two times takes this one.
 fn put(at: i64, i: i64, a: i64, b: i64, c: i64) -> i64 {
     __mind_store_i8(at + i, a);
     __mind_store_i8(at + i + 1, b);
-    __mind_store_i8(at + i + 2, c);
+    __mind_store_i8(at + i + 2, c + (__mind_load_i8(at + i) & 0));
     return 0;
 }
 
