@@ -7,7 +7,7 @@
 // S in each round:
 //
 //     let E = P + S * (rows - 1);
-//     if rows <= 4096 and P >= 0.0 and S >= 0.0 and S <= 0.5
+//     if rows <= 4096 and P >= 0.0 and S >= 0.0 and S <= the largest step (below 1)
 //        and E * (1 + d) < m + 1 and (E * (1 - d)) as i64 == (E * (1 + d)) as i64 {
 //         let N = (E * (1 - d)) as i64;
 //         let k = P as i64;
@@ -18,8 +18,8 @@
 //
 // THE KEYS OF THE PROGRAM ARE EXACTLY k to N, so the fill loads what the program loads and no byte
 // more. With d = 2^-40:
-//   - no key is left out: from a P below k + 1 the sum is at most k + 1.5, and rounding does not
-//     carry it over k + 2; P never goes down;
+//   - no key is left out: with S <= 1 - 2^-20 and a P below k + 1 the exact sum is at most
+//     k + 2 - 2^-20, which is an f64, so rounding does not carry it to k + 2; P never goes down;
 //   - the last key is N: a sum of at most 4,096 terms of one sign lies within a factor 1 +- 2^-41
 //     of the exact one, and E within 2^-51 of it, so the last P lies between E * (1 - d) and
 //     E * (1 + d), and both have the same whole part;
@@ -46,9 +46,14 @@ import nb_loop_fill_weight;
 import nb_opt_licm_facts;
 
 // ---- numbers ----
-// The bits of 0.5, the largest step: with a larger one the table has nearly one entry for each row.
-pub fn nbah_step() -> i64 {
-    4602678819172646912
+// The bits of the largest step. blocks = 1 for the two blocks of nb_table_code.mind, whose fill takes about
+// 10 instructions for an entry: 1 - 2^-20, the limit of the proof. For the fill as a loop of the tree 0.5:
+// with a larger step it calculates nearly one entry for each row.
+pub fn nbah_step(blocks: i64) -> i64 {
+    if blocks == 0 {
+        return 4602678819172646912;
+    }
+    4607182410210082816
 }
 // The bits of 1 - 2^-40, 1 + 2^-40 and 2^52, and the bits of the f64 m + 1 = 2^n.
 pub fn nbah_less() -> i64 {
@@ -70,8 +75,11 @@ pub fn nbah_power(n: i64, bits: i64) -> i64 {
 pub fn nbah_most() -> i64 {
     4096
 }
-pub fn nbah_least() -> i64 {
-    24
+pub fn nbah_least(blocks: i64) -> i64 {
+    if blocks == 0 {
+        return 24;
+    }
+    8
 }
 
 // ---- the form ----
@@ -280,13 +288,13 @@ pub fn nbah_end(tx: i64, ah: i64) -> i64 {
     let rows: i64 = nbfn_bin(op_sub(), up, nbah_f64(tx, nbah_whole()));
     nbfn_bin(op_add(), __mind_load_i64(ah), nbfn_bin(op_mul(), __mind_load_i64(ah + 8), rows))
 }
-pub fn nbah_guard(tx: i64, ah: i64, m: i64) -> i64 {
+pub fn nbah_guard(tx: i64, ah: i64, m: i64, blocks: i64) -> i64 {
     let p: i64 = __mind_load_i64(ah);
     let s: i64 = __mind_load_i64(ah + 8);
     let rows: i64 = nbfn_bin(op_le(), nbfn_name(tx, 3), nbfn_int(nbah_most()));
     let c1: i64 = nbfa_and(rows, nbfn_bin(op_ge(), p, nbah_f64(tx, 0)));
     let c2: i64 = nbfa_and(c1, nbfn_bin(op_ge(), s, nbah_f64(tx, 0)));
-    let c3: i64 = nbfa_and(c2, nbfn_bin(op_le(), s, nbah_f64(tx, nbah_step())));
+    let c3: i64 = nbfa_and(c2, nbfn_bin(op_le(), s, nbah_f64(tx, nbah_step(blocks))));
     let end: i64 = nbfn_bin(op_mul(), nbfn_name(tx, 5), nbah_f64(tx, nbah_more()));
     let c4: i64 = nbfa_and(c3, nbfn_bin(op_lt(), end, nbah_f64(tx, nbah_power(m + 1, 4607182418800017408))));
     nbfa_and(c4, nbfn_bin(op_eq(), nbah_cut(tx, ah, nbah_less()), nbah_cut(tx, ah, nbah_more())))
