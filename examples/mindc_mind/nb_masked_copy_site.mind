@@ -51,7 +51,18 @@ pub fn nbss_quiet_list(lx: i64, sa: i64, n: i64, i: i64) -> i64 {
     nbss_quiet_list(lx, sa, n, i + 1)
 }
 
-// 1 iff the statements from i on do nothing behind loop w: a loop with the same test has no round left there.
+// The first statement from i on that is not quiet, or n.
+pub fn nbss_first(lx: i64, sa: i64, n: i64, i: i64) -> i64 {
+    if i >= n {
+        return n;
+    }
+    if nbss_quiet(lx, __mind_load_i64(sa + i * 8)) == 0 {
+        return i;
+    }
+    nbss_first(lx, sa, n, i + 1)
+}
+
+// 1 iff all statements from i on are loops with the test of loop w: when w has run, they have no round left.
 pub fn nbss_behind(lx: i64, w: i64, sa: i64, n: i64, i: i64) -> i64 {
     if i >= n {
         return 1;
@@ -139,7 +150,8 @@ pub fn nbss_round(fx: i64, b: i64, p: i64, t: i64) -> i64 {
     nbl_with(nbl_with(b, 3, l + 16), 6, nbfn_len(l))
 }
 
-// The loop wo with the rule in one inner loop of its body, or wo: the other statements of its body store nothing.
+// The loop wo with the rule in one inner loop of its body, or wo. The statements in front of it store nothing, and those behind
+// it are loops with no round left.
 pub fn nbss_outer(fx: i64, wo: i64) -> i64 {
     let b: i64 = ast_child1(wo);
     if ast_kind(b) != ast_block() {
@@ -148,17 +160,8 @@ pub fn nbss_outer(fx: i64, wo: i64) -> i64 {
     let lx: i64 = nbfm_new(__mind_load_i64(fx + 8), wo, __mind_load_i64(fx + 16), __mind_load_i64(fx + 24), 0);
     let sa: i64 = ast_child0(b);
     let n: i64 = ast_aux(b);
-    let mut loud: i64 = 0;
-    let mut at: i64 = 0 - 1;
-    let mut i: i64 = 0;
-    while i < n {
-        if nbss_quiet(lx, __mind_load_i64(sa + i * 8)) == 0 {
-            loud = loud + 1;
-            at = i;
-        }
-        i = i + 1;
-    }
-    if loud != 1 {
+    let at: i64 = nbss_first(lx, sa, n, 0);
+    if at >= n {
         return wo;
     }
     let s: i64 = __mind_load_i64(sa + at * 8);
@@ -166,6 +169,9 @@ pub fn nbss_outer(fx: i64, wo: i64) -> i64 {
     __mind_store_i64(cell, 0);
     let t: i64 = nbss_in(fx, wo, s, cell);
     if t == s {
+        return wo;
+    }
+    if nbss_behind(lx, __mind_load_i64(cell), sa, n, at + 1) == 0 {
         return wo;
     }
     __mind_store_i64(fx + 32, __mind_load_i64(fx + 32) + 1);
