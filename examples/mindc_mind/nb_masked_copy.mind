@@ -151,7 +151,9 @@ pub fn nbsr_context(lx: i64, key: i64, c: i64, wof: i64, types: i64) -> i64 {
 pub fn nbsr_try(fx: i64, wo: i64, w: i64) -> i64 {
     let buf: i64 = __mind_load_i64(fx + 8);
     let r: i64 = __mind_alloc(88);
-    if nbkf_range(r, buf, __mind_load_i64(fx + 16), __mind_load_i64(fx + 24), w) == 0 {
+    // Mark 1 of a loop says that it was made from a range. The rule for the counter table drops the mark of the parser (word 5), so it is
+    // set again here for the questions; nothing but a loop of that rule reads the key where nbsr_key_at finds it.
+    if nbkf_range(r, buf, __mind_load_i64(fx + 16), __mind_load_i64(fx + 24), nbl_with(w, 6, 1)) == 0 {
         return 0;
     }
     if nbff_w(r, 6) != 0 {

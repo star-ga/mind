@@ -1,4 +1,4 @@
-// Stays as written. The outer loop writes into the mask behind the rows.
+// FIRES. The outer loop writes into the mask behind the rows: no entry is kept.
 fn draw(at: i64, w: i64, rgb: i64, mask: i64, cond: i64, x0: i64, x1: i64, y0: i64, y1: i64, top: i64, size: i64, fog: f64, n: i64) {
     for x in x0..x1 {
         let sx = x / 3;
