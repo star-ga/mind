@@ -280,7 +280,8 @@ fn a_c_function_gives_and_takes_no_record() {
         "let c = if a.x > 1 { a } else { labs(1) };",
     ] {
         let key = body(text);
-        assert!(key.starts_with("lane.type."), "{text}: {key}");
+        let keys = ["lane.type.mismatch", "lane.type.branch_mismatch"];
+        assert!(keys.contains(&key), "{text}: {key}");
     }
 }
 

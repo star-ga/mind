@@ -127,10 +127,7 @@ pub(super) fn read(base: &Node, index: Ty, env: &BTreeMap<String, Ty>) -> Check<
 }
 
 /// Aggregate metadata may describe only the i64 arrays the walk admitted.
-pub(super) fn metadata(
-    arrays: &Arrays,
-    value_types: &BTreeMap<ValueId, ArrayType>,
-) -> Check<()> {
+pub(super) fn metadata(arrays: &Arrays, value_types: &BTreeMap<ValueId, ArrayType>) -> Check<()> {
     for (id, ty) in value_types {
         let elem = match ty.elem_dtype {
             DType::I64 => Some(&Ty::I64),
