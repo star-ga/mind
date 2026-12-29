@@ -9,8 +9,28 @@ use std::rc::Rc;
 
 use crate::ast::Node;
 
-use super::super::facts::{Decls, Env, Fact, tuple_parts};
+use super::super::facts::{Bound, Decls, Env, Fact, tuple_parts};
+use super::super::members::is_store;
 use super::super::slots::Contradicted;
+use super::OPEN_END;
+
+/// `env` as the scope that judges what a function with the result `of` gives.
+pub(in super::super) fn open_end(env: &Env, of: Fact) -> Env {
+    let end = Bound {
+        fact: Fact::Never,
+        site: None,
+        shape: Some(of),
+    };
+    let mut judged = env.clone();
+    Rc::make_mut(&mut judged).insert(OPEN_END.to_string(), end);
+    judged
+}
+
+/// Does `env` judge what a function gives whose result is a number?
+fn ends_in_a_number(env: &Env) -> bool {
+    let result = env.get(OPEN_END).and_then(|end| end.shape.as_ref());
+    result.is_some_and(Fact::is_number)
+}
 
 /// Does every way through `node` leave the list that holds it?
 fn diverges(node: &Node) -> bool {
@@ -73,7 +93,30 @@ impl Decls {
             return super::no_value(env);
         };
         let scope = self.scope_after(init, env, depth);
-        scope.map_or(Fact::Never, |env| self.fact_at(last, &env, depth))
+        scope.map_or(Fact::Never, |env| self.end_fact(last, &env, depth))
+    }
+
+    /// The fact of `last`, the statement that ends a way. A store in a collection, `v.push(1)`, gives
+    /// the collection, but as the end of a function whose result is a number it gives no value: the
+    /// warning `no_value` names that way where the result is read.
+    pub(in super::super) fn end_fact(&self, last: &Node, env: &Env, depth: usize) -> Fact {
+        match last {
+            Node::Paren(inner, _) => self.end_fact(inner, env, depth),
+            Node::MethodCall {
+                receiver, method, ..
+            } if is_store(method) && ends_in_a_number(env) => {
+                let (of, fact) = (
+                    self.fact_at(receiver, env, depth),
+                    self.fact_at(last, env, depth),
+                );
+                // A method of the program gives what it declares.
+                match of == fact && matches!(of, Fact::Elems(..) | Fact::Map(..)) {
+                    true => Fact::Never,
+                    false => fact,
+                }
+            }
+            last => self.fact_at(last, env, depth),
+        }
     }
 
     /// Judge `value`, the last statement of the function `owner`, in the scope `inner` of the
@@ -105,7 +148,7 @@ impl Decls {
     ) -> Option<(&'a Node, Fact, Env)> {
         let (last, init) = body.split_last()?;
         let at = self.scope_after(init, env, 0)?;
-        let fact = self.fact_at(last, &at, 0);
+        let fact = self.end_fact(last, &at, 0);
         Some((last, fact, at))
     }
 }

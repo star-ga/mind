@@ -63,10 +63,7 @@ impl Stores<'_> {
             || is_float(want.ty)
             || matches!(want.ty, TypeAnn::ScalarBool);
         let own = want.place == ELEMENT || want.place == super::foreign::C_ARGUMENT;
-        // The last statement of a function with a result may be a change alone: `m.insert(k, v)`.
-        let change = want.place == "the result"
-            && matches!(node, Node::MethodCall { method, .. } if matches!(method.as_str(), "insert" | "add"));
-        if !number || own || change || self.held.contains(&node.span()) {
+        if !number || own || self.held.contains(&node.span()) {
             return false;
         }
         let Some(from) = self.address(node, found) else {

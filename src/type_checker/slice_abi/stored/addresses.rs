@@ -176,7 +176,7 @@ impl Stores<'_> {
     }
 
     /// The type of `node`, without its reports.
-    fn quiet(&mut self, node: &Node) -> Ty {
+    pub(super) fn quiet(&mut self, node: &Node) -> Ty {
         let reported = self.errs.len();
         let found = self.node(node, None).unmarked();
         self.errs.truncate(reported);

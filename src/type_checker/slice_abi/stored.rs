@@ -58,6 +58,8 @@ struct Want<'t> {
     place: &'static str,
 }
 
+/// What a function gives.
+const RESULT: &str = "the result";
 /// The one place that takes the handle of an aggregate for a number with no other report.
 const ELEMENT: &str = "an array element";
 /// The payload of an `Option` or a `Result` that is one.
@@ -132,10 +134,7 @@ impl Stores<'_> {
     /// The statements of a function or closure: the last one gives the result.
     fn body(&mut self, stmts: &[Node]) {
         let result = self.result.clone();
-        let want = result.as_ref().map(|ty| Want {
-            ty,
-            place: "the result",
-        });
+        let want = result.as_ref().map(|ty| Want { ty, place: RESULT });
         self.stmts(stmts, want);
     }
 
@@ -228,7 +227,7 @@ impl Stores<'_> {
             _ => {}
         }
         let found = self.value(node);
-        self.check_end(node, want);
+        let want = self.check_end(node, want);
         self.fit(node, found, want)
     }
 
@@ -256,7 +255,7 @@ impl Stores<'_> {
             Node::Return { value, .. } => {
                 if let Some(value) = value {
                     let result = self.result.clone().map(Ty::Is);
-                    let found = self.store(value, result, "the result");
+                    let found = self.store(value, result, RESULT);
                     self.given_status(value, &found);
                 }
                 return Ty::Never;

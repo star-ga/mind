@@ -43,6 +43,96 @@ fn a_function_with_one_way_that_pushes_is_warned_where_it_is_read() {
     }
 }
 
+/// Catches: a store at the end of one way judged as a value of the type of its collection, by the
+/// check of the kinds (`push`) or by the one of the stored types (a map, a set).
+/// Red when `ends_in_a_number` always says no, and when `number` in `check_end` does.
+#[test]
+fn a_store_at_the_end_of_one_way_is_no_value_of_another_type() {
+    let stores = [
+        ("push", "v: array<i64>", "v", "v.push(0)"),
+        ("texts", "v: array<string>", "t", "v.push(\"b\")"),
+        ("lists", "v: array<array<i64>>", "l", "v[0].push(4)"),
+        ("field", "v: B", "b", "v.xs.push(0)"),
+        ("map", "v: map<i64, i64>", "m", "v.insert(1, 2)"),
+        ("map_field", "v: B", "b", "v.m.insert(1, 2)"),
+        ("set", "v: set<i64>", "s", "v.insert(1)"),
+        ("add", "v: set<i64>", "s", "v.add(1)"),
+        ("add_field", "v: B", "b", "v.s.add(1)"),
+    ];
+    let results = [
+        ("i64", "k", "== 5"),
+        ("u64", "k as u64", "== 5"),
+        ("i32", "k as i32", "== 5"),
+        ("u8", "k as u8", "== 5"),
+        ("f64", "k as f64", "== 5.0"),
+        ("bool", "k > 2", ""),
+    ];
+    let mut items = "struct B { xs: array<i64>, m: map<i64, i64>, s: set<i64> }\n".to_string();
+    let mut reads = "let t: array<string> = [\"a\"]; let l: array<array<i64>> = [[1]]; \
+                     let m: map<i64, i64> = {}; let s: set<i64> = {}; \
+                     let b = B { xs: [1], m: m, s: s }; let mut n = 0;"
+        .to_string();
+    let mut all = 0;
+    for (store, param, list, line) in stores {
+        for (ty, value, same) in results {
+            for (way, body) in [
+                ("last", format!("if k > 0 {{ {value} }} else {{ {line} }}")),
+                (
+                    "arm",
+                    format!("match k {{ 0 => {{ {line} }}, _ => {{ {value} }} }}"),
+                ),
+                ("behind", format!("if k > 0 {{ return {value}; }} {line}")),
+            ] {
+                // No release builds the other ends of a function with a float as its result.
+                if ty == "f64" && (store, way) != ("push", "behind") {
+                    continue;
+                }
+                let name = format!("{store}_{ty}_{way}");
+                items += &format!("fn {name}(k: i64, {param}) -> {ty} {{ {body} }}\n");
+                reads += &format!("if {name}(5, {list}) {same} {{ n = n + 1; }}\n");
+                all += 1;
+            }
+        }
+    }
+    let body = format!("{reads} if n == {all} {{ return 5; }} return 1;");
+    let src = on_list(&items, &body);
+    let (status, said) = check(T, "each_store", &src);
+    assert_eq!(status, 0, "check\n{said}");
+    assert_eq!(
+        said.matches(DOUBT).count(),
+        all,
+        "a warning for each read\n{said}"
+    );
+    // `mindc test` has no map literal.
+    let (built, said, exe) = mlir("each_store", &src);
+    assert!(built && said.contains(DOUBT), "MLIR build\n{said}");
+    assert_eq!(exe, Some(5), "MLIR value");
+}
+
+/// Catches: every value beside a store let through. The twin of the test above.
+#[test]
+fn a_collection_beside_a_number_stays_refused() {
+    let rows = [
+        ("list", "v: array<i64>", "if k > 0 { k } else { v }"),
+        ("map", "m: map<i64, i64>", "if k > 0 { k } else { m }"),
+        (
+            "both",
+            "v: array<i64>, m: map<i64, i64>",
+            "if k > 0 { m } else { v }",
+        ),
+    ];
+    for (stem, params, body) in rows {
+        let names = params.split(", ").filter_map(|p| p.split_once(':'));
+        let given: Vec<&str> = names.map(|(name, _)| name).collect();
+        let items = format!("fn f(k: i64, {params}) -> i64 {{ {body} }}\n");
+        let read = format!(
+            "let m: map<i64, i64> = {{}}; return f(5, {});",
+            given.join(", ")
+        );
+        refused(stem, &on_list(&items, &read), "E2001", "");
+    }
+}
+
 /// Catches: a `let` taken as read because another function has a name of its spelling.
 #[test]
 fn a_let_that_its_own_function_never_reads_is_no_read() {
