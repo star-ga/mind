@@ -1,0 +1,152 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The field of a record as the load that it is, for the column rule (nb_masked_copy.mind). In an inner loop `p.f` of a parameter p, whose type is
+// a record of the program, becomes `load(p + 8 * j)` with j the place of f: the lowering reads a field so (nb_field_offset). The rule
+// then sees a load with an address, and the test of the ranges keeps the stores of the loop apart from these 8 bytes.
+// An f64 field changes only as a side of a comparison: `__mind_bits_to_f64` gives each NaN one pattern, and no comparison sees which.
+// nb_masked_copy_field_check.mind reads the new tree beside the old one.
+//   d: 0 text block, 1 buffer, 2 fn node, 3 the table of the records, 4 the facts of the body
+// PART RULE: intrinsics and other parts only.
+
+import nb_ast;
+import nb_loop_field;
+import nb_loop_fill;
+import nb_loop_fill_node;
+import nb_opt_licm_facts;
+import nb_struct_reg;
+
+// The type of the field e (1 i64, 2 f64) of a parameter that nothing binds or assigns, its place at `at`; else 0.
+pub fn nbsd_type(d: i64, e: i64, at: i64) -> i64 {
+    let buf: i64 = __mind_load_i64(d + 8);
+    let f: i64 = __mind_load_i64(d + 16);
+    let srt: i64 = __mind_load_i64(d + 24);
+    let p: i64 = ast_child0(e);
+    if ast_kind(p) != ast_ident() {
+        return 0;
+    }
+    if nbl_acc_has(buf, __mind_load_i64(d + 32), 11, ast_span_lo(p), ast_span_hi(p)) == 1 {
+        return 0;
+    }
+    let ty: i64 = nlt_param_type(buf, ast_child1(f), ast_aux(f) / 2, p, 0);
+    if ty == 0 {
+        return 0;
+    }
+    let k: i64 = srt_find_by_name(srt, buf, ast_span_lo(ty), ast_span_hi(ty), 0);
+    if k < 0 {
+        return 0;
+    }
+    let j: i64 = srt_field_index(srt, k, buf, ast_child1(e), ast_child2(e), 0);
+    if j < 0 {
+        return 0;
+    }
+    if srt_field_array_kind(srt, k, j) != 0 {
+        return 0;
+    }
+    __mind_store_i64(at, j);
+    let t: i64 = nbfn_type(buf, nbl_ident(srt_field_type_lo(srt, k, j), srt_field_type_hi(srt, k, j)));
+    if (t - 1) * (t - 2) != 0 {
+        return 0;
+    }
+    t
+}
+// e as a load, or e; `side` 1: e is a side of a comparison.
+pub fn nbsd_load(d: i64, e: i64, side: i64) -> i64 {
+    let at: i64 = __mind_alloc(8);
+    let t: i64 = nbsd_type(d, e, at);
+    if t == 0 {
+        return e;
+    }
+    if t > 1 + side {
+        return e;
+    }
+    let p: i64 = ast_child0(e);
+    nbfn_load(d, nbfn_bin(op_add(), nbl_ident(ast_span_lo(p), ast_span_hi(p)), nbfn_int(__mind_load_i64(at) * 8)), t)
+}
+
+// Node e with its fields as loads. `deep` = the loops around it: in one of them nothing changes.
+pub fn nbsd_put(d: i64, e: i64, deep: i64, side: i64) -> i64 {
+    if e == 0 {
+        return e;
+    }
+    let k: i64 = ast_kind(e);
+    if k == ast_while() {
+        return nbfl_child(e, 4, nbsd_put(d, ast_child1(e), deep + 1, 0));
+    }
+    if k == ast_block() {
+        return nbsd_list(d, e, 3, deep);
+    }
+    if k == ast_if() {
+        let c: i64 = nbfl_child(e, 3, nbsd_put(d, ast_child0(e), deep, 0));
+        let t: i64 = nbfl_child(c, 4, nbsd_put(d, ast_child1(e), deep, 0));
+        return nbfl_child(t, 5, nbsd_put(d, ast_child2(e), deep, 0));
+    }
+    if deep < 2 {
+        return e;
+    }
+    if k == ast_field() {
+        return nbsd_load(d, e, side);
+    }
+    if (k - ast_let()) * (k - ast_assign()) == 0 {
+        return nbfl_child(e, 5, nbsd_put(d, ast_child2(e), deep, 0));
+    }
+    if (k - ast_neg()) * (k - ast_not()) * (k - ast_cast()) == 0 {
+        return nbfl_child(e, 3, nbsd_put(d, ast_child0(e), deep, 0));
+    }
+    if k == ast_paren() {
+        return nbfl_child(e, 3, nbsd_put(d, ast_child0(e), deep, side));
+    }
+    if k == ast_binop() {
+        let cmp: i64 = nbsd_cmp(ast_aux(e));
+        let l: i64 = nbfl_child(e, 3, nbsd_put(d, ast_child0(e), deep, cmp));
+        return nbfl_child(l, 4, nbsd_put(d, ast_child1(e), deep, cmp));
+    }
+    if k == ast_call() {
+        return nbsd_list(d, e, 4, deep);
+    }
+    e
+}
+// 1 for `<` to `!=`.
+pub fn nbsd_cmp(op: i64) -> i64 {
+    if op < op_lt() {
+        return 0;
+    }
+    if op > op_ne() {
+        return 0;
+    }
+    1
+}
+// The list in word w of e.
+pub fn nbsd_list(d: i64, e: i64, w: i64, deep: i64) -> i64 {
+    let a: i64 = nbl_f(e, w);
+    let n: i64 = ast_aux(e);
+    let l: i64 = nbfn_list(n);
+    let mut new: i64 = 0;
+    let mut i: i64 = 0;
+    while i < n {
+        let x: i64 = __mind_load_i64(a + i * 8);
+        let y: i64 = nbsd_put(d, x, deep, 0);
+        new = new | nbfl_differs(x, y, 0);
+        let _y: i64 = nbfn_add(l, y);
+        i = i + 1;
+    }
+    if new == 0 {
+        return e;
+    }
+    nbl_with(e, w, l + 16)
+}
+
+// The fn node with the fields of its inner loops as loads, or the node.
+pub fn nbsd_node(buf: i64, node: i64, srt: i64) -> i64 {
+    if srt == 0 {
+        return node;
+    }
+    let d: i64 = __mind_alloc(40);
+    __mind_store_i64(d, nbfn_text());
+    __mind_store_i64(d + 8, buf);
+    __mind_store_i64(d + 16, node);
+    __mind_store_i64(d + 24, srt);
+    __mind_store_i64(d + 32, nbl_facts(ast_child2(node)));
+    nbfl_child(node, 5, nbsd_put(d, ast_child2(node), 0, 0))
+}

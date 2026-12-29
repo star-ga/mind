@@ -19,6 +19,7 @@ import nb_loop_keep_tree;
 import nb_opt_level;
 import nb_opt_licm_facts;
 import nb_masked_copy;
+import nb_masked_copy_field;
 import nb_masked_copy_verdict;
 
 // ---- statements without a store ----
@@ -237,20 +238,21 @@ pub fn nbss_block(fx: i64, b: i64) -> i64 {
 }
 
 // ---- the call in the lowering (nb_lower_fn_rules) ----
-// The fn node with the rule in its body, or the node. `node` has the counter tables in its body, `before` is the node without them.
-pub fn nbss_fn_node(buf: i64, node: i64, before: i64, flags: i64) -> i64 {
+// The fn node with the rule in its body, or the node. `written` has the counter tables in its body, `before` is the node without them.
+pub fn nbss_fn_node(buf: i64, written: i64, before: i64, flags: i64, srt: i64) -> i64 {
     if (flags & nbo_flag_full()) * (nbo_pass_mask() & 256) == 0 {
-        return node;
+        return written;
     }
-    if node == before {
-        return node;
+    if written == before {
+        return written;
     }
+    let node: i64 = nbsd_node(buf, written, srt);
     let body: i64 = ast_child2(node);
     if ast_kind(body) != ast_block() {
-        return node;
+        return written;
     }
     if (nbks_blocks(buf, body) + nbsr_bytes()) > nbfb_fn_max() {
-        return node;
+        return written;
     }
     let fx: i64 = __mind_alloc(40);
     __mind_store_i64(fx, nbfn_text());
@@ -260,10 +262,10 @@ pub fn nbss_fn_node(buf: i64, node: i64, before: i64, flags: i64) -> i64 {
     __mind_store_i64(fx + 32, 0);
     let nb: i64 = nbss_block(fx, body);
     if __mind_load_i64(fx + 32) == 0 {
-        return node;
+        return written;
     }
     let l: i64 = nbfn_list(ast_aux(nb) + 1);
     let _q: i64 = nbfn_add(l, nbfn_let(fx, 80, nbfb_node(buf, ast_span_lo(node), nbsr_bytes())));
     let _c: i64 = nbkt_copy(l, ast_child0(nb), 0, ast_aux(nb));
-    nbsz_verdict(buf, node, nbl_with(node, 5, nbl_with(nbl_with(nb, 3, l + 16), 6, nbfn_len(l))))
+    nbsz_verdict(buf, written, node, nbl_with(node, 5, nbl_with(nbl_with(nb, 3, l + 16), 6, nbfn_len(l))), srt)
 }

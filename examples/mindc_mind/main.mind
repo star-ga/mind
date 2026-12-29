@@ -38317,7 +38317,7 @@ pub fn nb_lower_fn_rules(buf: i64, node: i64, ready: i64, is_entry: i64, calls: 
     let tested: i64 = nbrt_fn_node(buf, ready, uses_argv, ordered, n_fns, srt);
     let filled: i64 = nbkp_fn_node(buf, tested, uses_argv, ordered, n_fns);
     let rod0: i64 = nbh_mark_rod(rod);
-    let drawn: i64 = nbss_fn_node(buf, filled, tested, uses_argv);
+    let drawn: i64 = nbss_fn_node(buf, filled, tested, uses_argv, srt);
     if drawn != filled {
         let ds: NbState = nb_lower_fn_home_ctx(buf, drawn, is_entry, calls, ncalls0, srt, frt, uses_argv, ordered, n_fns, rod, ctx, 0);
         if nbfl_keeps(drawn, ds.next_id) == 1 {

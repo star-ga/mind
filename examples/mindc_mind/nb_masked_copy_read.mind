@@ -166,10 +166,7 @@ pub fn nbsq_offset(cx: i64, e: i64) -> i64 {
         return 0 - 1;
     }
     let n: i64 = nbfp_number(d);
-    if n < 0 {
-        return 0 - 1;
-    }
-    if n > 2 {
+    if n * (n - 1) * (n - 2) != 0 {
         return 0 - 1;
     }
     n
@@ -225,31 +222,60 @@ pub fn nbsq_word(cx: i64, a: i64, i: i64, t: i64) -> i64 {
 // The truth of `x OP v` for each x of lo to hi: 1 or 0, or 2 when it is not the same for all.
 pub fn nbsq_range(op: i64, lo: i64, hi: i64, v: i64) -> i64 {
     if op == 5 {
-        return nbsq_side(hi < v, lo >= v);
-    }
-    if op == 8 {
-        return nbsq_side(hi <= v, lo > v);
-    }
-    if op == 6 {
-        return nbsq_side(lo > v, hi <= v);
+        return nbsq_below(lo, hi, v);
     }
     if op == 9 {
-        return nbsq_side(lo >= v, hi < v);
+        return nbsq_not(nbsq_below(lo, hi, v));
+    }
+    if op == 6 {
+        return nbsq_above(lo, hi, v);
+    }
+    if op == 8 {
+        return nbsq_not(nbsq_above(lo, hi, v));
     }
     if op == 7 {
-        return nbsq_side(lo == v && hi == v, hi < v || lo > v);
+        return nbsq_equal(lo, hi, v);
     }
     if op == 10 {
-        return nbsq_side(hi < v || lo > v, lo == v && hi == v);
+        return nbsq_not(nbsq_equal(lo, hi, v));
     }
     2
 }
-pub fn nbsq_side(yes: bool, no: bool) -> i64 {
-    if yes {
+pub fn nbsq_not(x: i64) -> i64 {
+    if x == 2 {
+        return 2;
+    }
+    1 - x
+}
+// `x < v`
+pub fn nbsq_below(lo: i64, hi: i64, v: i64) -> i64 {
+    if hi < v {
         return 1;
     }
-    if no {
+    if lo >= v {
         return 0;
+    }
+    2
+}
+// `x > v`
+pub fn nbsq_above(lo: i64, hi: i64, v: i64) -> i64 {
+    if lo > v {
+        return 1;
+    }
+    if hi <= v {
+        return 0;
+    }
+    2
+}
+pub fn nbsq_equal(lo: i64, hi: i64, v: i64) -> i64 {
+    if hi < v {
+        return 0;
+    }
+    if lo > v {
+        return 0;
+    }
+    if lo == hi {
+        return 1;
     }
     2
 }
@@ -324,7 +350,7 @@ pub fn nbsq_steps(cx: i64, e: i64, seen: i64) -> i64 {
         let g: i64 = nbfp_gain(buf, nbfp_read(buf, nbsq_at(cx, 8), nbfn_arg(e, 0)), nbsq_at(cx, 4));
         if nbfp_is_number(g, 0) == 1 {
             let n: i64 = nbfp_number(g);
-            if n >= 64 || n <= 0 - 64 {
+            if n * n >= 4096 {
                 __mind_store_i64(seen + 8, 1)
             }
         }
@@ -348,7 +374,10 @@ pub fn nbsq_nothing(cx: i64, b: i64, i: i64, lo: i64, hi: i64) -> i64 {
     __mind_store_i64(seen, 0);
     __mind_store_i64(seen + 8, 0);
     let t: i64 = nbsq_truth(cx, nblc_f(s, 3), lo, hi, seen);
-    if t == 2 || __mind_load_i64(seen) != 0 {
+    if t == 2 {
+        return 0;
+    }
+    if __mind_load_i64(seen) != 0 {
         return 0;
     }
     let arm: i64 = if t == 1 {
@@ -362,11 +391,9 @@ pub fn nbsq_nothing(cx: i64, b: i64, i: i64, lo: i64, hi: i64) -> i64 {
     if nbfc_is(arm, 10) == 0 {
         return 0;
     }
-    if nbsq_nothing(cx, arm, 0, lo, hi) == 0 {
-        return 0;
-    }
+    let quiet: i64 = nbsq_nothing(cx, arm, 0, lo, hi);
     if nbsq_leaves(arm) == 1 {
-        return 1;
+        return quiet;
     }
-    nbsq_nothing(cx, b, i + 1, lo, hi)
+    nbsq_and(quiet, nbsq_nothing(cx, b, i + 1, lo, hi))
 }

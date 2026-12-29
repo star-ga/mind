@@ -20,6 +20,7 @@ import nb_loop_fill_ranges;
 import nb_loop_keep_proof;
 import nb_opt_licm_check;
 import nb_opt_licm_scan;
+import nb_masked_copy_field_check;
 import nb_masked_copy_front;
 import nb_masked_copy_read;
 
@@ -254,14 +255,15 @@ pub fn nbsz_right(tx: i64, rw: i64) -> i64 {
     }
     nbsz_list(tx, old, 0, rw, 1)
 }
-// The fn node `new` when its body keeps the meaning of the body of `node`, else `node` (or a refused body in a test build).
-pub fn nbsz_verdict(buf: i64, node: i64, new: i64) -> i64 {
+// The fn node `new` when its body keeps the meaning of the body of `node`, else `node` (or a refused body in a test build). `plain` is the
+// node with the fields of its inner loops as loads (nb_masked_copy_field.mind), from which `new` was made.
+pub fn nbsz_verdict(buf: i64, node: i64, plain: i64, new: i64, srt: i64) -> i64 {
     let tx: i64 = __mind_alloc(32);
     __mind_store_i64(tx, nbfn_text());
     __mind_store_i64(tx + 8, buf);
     __mind_store_i64(tx + 16, node);
-    __mind_store_i64(tx + 24, nblc_f(node, 5));
-    if nbsz_right(tx, nblc_f(new, 5)) == 1 {
+    __mind_store_i64(tx + 24, nblc_f(plain, 5));
+    if nbsz_right(tx, nblc_f(new, 5)) * nbsm_same(tx, srt, nblc_f(node, 5), nblc_f(plain, 5), 0) == 1 {
         return new;
     }
     if nbsz_test_mode() == 0 {
