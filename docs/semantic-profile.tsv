@@ -5,7 +5,7 @@
 # source tests/lang_conformance/CD_KNOWN_GAPS.tsv files=1 sha256=a661f2e61b1cb4090a06f8ed572441b0eb1486852b37310083287fbde01b2d01
 # source tests/lang_conformance/*/*.mind files=297 sha256=505de49fdf1d1c04f506357af0e6f46541d00ec310b3a8f8b58015fbe61a83f9
 # source examples/mindc_mind/testdata/native_canaries/NATIVE_CANARIES.tsv files=1 sha256=90ebb1d495c38f1f0fbe317b595161187a7ae976540a5046d23799cda3dd1034
-# source tests/cross_substrate_identity/*/reference_hashes.toml files=41 sha256=0a1735c6b47a8f160f500a006d5bf08160fc7ce2dd07dd4663a4e72d8fbeb1cd
+# source tests/cross_substrate_identity/*/reference_hashes.toml files=41 sha256=4e85269cd02e668c06199e8924d425211c161993350636ff6130cce4c26b84b2
 # source tests/native_canaries/fixtures/*/reference_hashes.toml files=21 sha256=41abab01577e72c8d794690e55c3ed511c5a9836bc80e12e801d7fe8414276dc
 # source docs/identity_coverage.toml files=1 sha256=2046a1f80119921829eeca6deb9ce84f2d8bcdc76ccbb09efd2691ca97aeb534
 # source std/*.mind files=102 sha256=7ecc904abf8f8f11a78b84748a07e7ca1dad952df6bfd1af746d510fc506cd55
