@@ -170,6 +170,56 @@ pub fn nbsd_copy_all(buf: i64, map: i64, a: i64, n: i64) -> i64 {
     to
 }
 
+// 1 iff nbsd_copy knows which words of this kind are nodes.
+pub fn nbsd_copies(k: i64) -> i64 {
+    if k == ast_int_lit() {
+        return 1;
+    }
+    if k == ast_float_lit() {
+        return 1;
+    }
+    if k == ast_break() {
+        return 1;
+    }
+    if k == ast_continue() {
+        return 1;
+    }
+    if k == ast_block() {
+        return 1;
+    }
+    if k == ast_call() {
+        return 1;
+    }
+    if k == ast_cast() {
+        return 1;
+    }
+    if k == ast_paren() {
+        return 1;
+    }
+    if k == ast_neg() {
+        return 1;
+    }
+    if k == ast_not() {
+        return 1;
+    }
+    if k == ast_binop() {
+        return 1;
+    }
+    if k == ast_if() {
+        return 1;
+    }
+    if k == ast_while() {
+        return 1;
+    }
+    if k == ast_let() {
+        return 1;
+    }
+    if k == ast_assign() {
+        return 1;
+    }
+    0
+}
+
 pub fn nbsd_copy(buf: i64, map: i64, e: i64) -> i64 {
     if e == 0 {
         return 0;
@@ -177,6 +227,14 @@ pub fn nbsd_copy(buf: i64, map: i64, e: i64) -> i64 {
     let k: i64 = nbl_f(e, 0);
     if k == ast_ident() {
         return nbsd_new_name(buf, map, e);
+    }
+    // A field: its words 4 and 5 are places in the source, no nodes.
+    if k == ast_field() {
+        return nbl_with(e, 3, nbsd_copy(buf, map, nbl_f(e, 3)));
+    }
+    // A kind that is not known here is not opened: the words below could be no nodes.
+    if nbsd_copies(k) == 0 {
+        return e;
     }
     let c: i64 = nbl_with(e, 0, k);
     if k == ast_int_lit() {
