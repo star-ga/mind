@@ -123,6 +123,11 @@ jobs:
           check refuse "$good" MIND_INSTALL_DIR="$closed/new"
           says "could not write $closed/new/mindc"
           [ "$(cat "$closed/mindc")" = old ] || { echo "FAIL: the old file changed"; fails=$((fails + 1)); }
+          # A directory with the name of the binary: nothing goes into it.
+          mkdir -p "$t/taken/mindc"
+          check refuse "$good" MIND_INSTALL_DIR="$t/taken"
+          says "$t/taken/mindc is a directory"
+          [ -z "$(ls -A "$t/taken/mindc")" ] || { echo "FAIL: the script wrote into the directory mindc"; fails=$((fails + 1)); }
           # Only these tools on PATH, so each case names the hash tool. The control has the one of this runner.
           only="$t/only"; mkdir "$only"
           for tool in sh uname mktemp awk tar gzip grep sed head cat cp chmod install mkdir rm; do ln -s "$(command -v "$tool")" "$only/$tool"; done

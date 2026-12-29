@@ -146,6 +146,7 @@ main() {
     # This script installs only the binary.
     [ -f "${tmp}/mindc" ] || err "expected 'mindc' inside ${asset} but it was not found"
 
+    [ ! -d "${install_dir}/mindc" ] || err "${install_dir}/mindc is a directory; mindc ${tag} is not installed."
     # The success line below stands for a file that was written: each step that fails stops here.
     mkdir -p "$install_dir" && install -m 0755 "${tmp}/mindc" "${install_dir}/mindc" 2>/dev/null \
         || { cp "${tmp}/mindc" "${install_dir}/mindc" && chmod 0755 "${install_dir}/mindc"; } \
