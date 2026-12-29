@@ -2,10 +2,10 @@
 // Licensed under the Apache License, Version 2.0.
 // Part of the MIND project (Machine Intelligence Native Design).
 
-//! An item without `pub` is an item of its own file. A call never means a function without `pub` of
-//! another file: where nothing else has the name, the call is refused (`E2003`) with the file that
-//! has it. A program that uses another such item, a constant or a type, gets the value of that item
-//! in this release, and the warning `private_item` at the first use of each name.
+//! An item without `pub` is an item of its own file. A program that uses one of another file, where
+//! nothing else has the name, gets the value of that item in this release, and the warning
+//! `private_item` at the first use of each name. Where several files have such a function, no call
+//! of another file means one of them (`E2003`).
 //
 // shortcut: the head of `F { .. }`, an alias of another file, is the struct behind it here, so only
 // a type annotation names that alias; upgrade when the tree keeps the written head. Rust today; the
@@ -292,8 +292,12 @@ fn kept_by_all(name: &str) -> Vec<String> {
 }
 
 /// The method calls of `module` that take a function `<type>_<method>` without `pub` of another file,
-/// with its name and its module. `own`: the names of the file.
-fn of_methods(module: &Module, own: &BTreeSet<&str>) -> Vec<(String, String, Span)> {
+/// with its name and its module. `functions` are those of the file, and `own` are all of its names.
+fn of_methods(
+    module: &Module,
+    functions: &BTreeSet<String>,
+    own: &BTreeSet<&str>,
+) -> Vec<(String, String, Span)> {
     let ends = |method: &str| {
         let end = format!("_{method}");
         table::with(|t| t.is_some_and(|t| t.any_unshown(|name| name.ends_with(&end))))
@@ -315,7 +319,7 @@ fn of_methods(module: &Module, own: &BTreeSet<&str>) -> Vec<(String, String, Spa
         let of = super::method_receiver_type(span)?;
         let name = format!("{}_{method}", of.to_lowercase());
         let of_std = Callees::std_params_of(&of, method, |name| own.contains(name)).is_some();
-        if own.contains(name.as_str()) || of_std {
+        if functions.contains(&name) || of_std {
             return None;
         }
         let (owner, _) = table::lookup_visible_fn_owned(here.as_deref(), &name)?;
@@ -325,8 +329,8 @@ fn of_methods(module: &Module, own: &BTreeSet<&str>) -> Vec<(String, String, Spa
     calls.collect()
 }
 
-/// Refuse each call of a function without `pub` of another file, and warn of each other item without
-/// `pub` of another file or of a block that `module` uses.
+/// Warn of each item without `pub` of another file or of a block that `module` uses, and refuse a
+/// call that several such functions could take.
 pub(super) fn check(
     module: &Module,
     (src, file): (&str, Option<&str>),
@@ -367,27 +371,34 @@ pub(super) fn check(
         return;
     }
     let own = own_names(&module.items);
-    for (name, of, span) in of_methods(module, &own) {
+    // A parameter or a `let` in one function hides no call in another one.
+    let (free, mut functions) = (crate::project::free_names(module), BTreeSet::new());
+    crate::number_fns::declared(&module.items, &mut functions);
+    for (name, of, span) in of_methods(module, &functions, &own) {
         let of = of.trim_start_matches("crate.");
         let text =
             format!("`{name}` of `{of}` has no `pub`, so it is a function of that file only");
-        say(text, span, true);
+        say(text, span, false);
     }
     let (mut asked, mut seen) = (BTreeSet::new(), BTreeSet::new());
     for item in &module.items {
         walk(item, &mut |node| {
             used(node, &mut |of| {
                 let (name, span) = (of.name, of.span);
+                let is_call = matches!(node, Node::Call { .. });
+                let own = match is_call {
+                    true => functions.contains(name) || !free.contains(&(None, name)),
+                    false => own.contains(name),
+                };
+                let own = of.word.is_none() && own;
                 let owner = named_owner(span, name).or_else(|| {
-                    let own = of.word.is_none() && own.contains(name);
-                    let first = !own && asked.insert((of.word, name, of.as_type));
+                    let first = !own && asked.insert((of.word, name, of.as_type, is_call));
                     first.then(|| owner_of(&of, &imports))?
                 });
                 let as_type = of.as_type;
                 let Some(of) = owner.as_ref().filter(|owner| kept(owner, name, as_type)) else {
-                    let bare = of.word.is_none() && !as_type && owner.is_none();
-                    let all = match bare && !own.contains(name) && matches!(node, Node::Call { .. })
-                    {
+                    let bare = of.word.is_none() && owner.is_none();
+                    let all = match bare && !own && is_call {
                         true => kept_by_all(name),
                         false => Vec::new(),
                     };
@@ -405,12 +416,10 @@ pub(super) fn check(
                 if !seen.insert((of.clone(), name)) {
                     return;
                 }
-                let call = has(of, name, as_type) == Some(true);
-                let kind = if call { "a function" } else { "an item" };
                 let of = of.trim_start_matches("crate.");
                 let text =
-                    format!("`{name}` of `{of}` has no `pub`, so it is {kind} of that file only");
-                say(text, span, call);
+                    format!("`{name}` of `{of}` has no `pub`, so it is an item of that file only");
+                say(text, span, false);
             });
         });
     }

@@ -185,10 +185,13 @@ fn a_private_name_of_the_module_is_free_for_the_program() {
 }
 
 #[test]
-fn a_public_name_that_the_program_imports_and_defines_is_refused() {
+fn a_public_name_that_the_program_imports_and_defines_is_its_own() {
     let own = "fn sin(x: f64) -> f64 { return 2.0; }\n\
                fn main() -> i64 { let a: f64 = 0.5; return sin(a) as i64; }\n";
-    native(&format!("import std.detmath;\n{own}")).refused(&["`sin`", "(lane.call.ambiguous)"]);
+    assert_eq!(
+        native(&format!("import std.detmath;\n{own}")).run().0,
+        Some(2)
+    );
     assert_eq!(native(own).run().0, Some(2));
     // std.string_edit imports std.string_text: `string_find` is not a name that this program imports.
     let deep = "import std.string_edit;\nfn string_find(a: i64) -> i64 { return a + 1; }\n\
