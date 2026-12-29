@@ -197,6 +197,8 @@ function Install-MindcAsset {
             throw "error: Expected mindc.exe inside $AssetName but it was not found"
         }
 
+        # Copy-Item writes into a directory of that name.
+        if (Test-Path -LiteralPath $DestPath -PathType Container) { throw "error: $DestPath is a directory; mindc is not installed." }
         New-Item -ItemType Directory -Path (Split-Path -Parent $DestPath) -Force | Out-Null
         Copy-Item -LiteralPath $exe -Destination $DestPath -Force
         Write-Host "Installed: $DestPath"

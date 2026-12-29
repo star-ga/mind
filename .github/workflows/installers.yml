@@ -289,6 +289,30 @@ jobs:
           if (([string]$lines[0]).Trim() -replace ' \(.*\)$', '' -ne $want) { throw "mindc.exe printed '$($lines[0])', expected '$want'" }
           Write-Host "PASS: install.ps1 installed only mindc.exe from the release layout; it printed '$want'"
 
+      - name: A directory with the name mindc.exe stops the install and stays empty
+        # The positive control is the step before: the same archive and the same stand-in install mindc.exe.
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP 'mindc-taken-bin'
+          $taken = Join-Path $dir 'mindc.exe'
+          New-Item -ItemType Directory -Path $taken | Out-Null
+          $global:LayoutDir = Join-Path $env:RUNNER_TEMP 'layout'
+          . .\scripts\install.ps1
+          function Invoke-WebRequest {
+            [CmdletBinding()]
+            param([string]$Uri, [string]$OutFile, [switch]$UseBasicParsing, [switch]$PassThru, [int]$MaximumRedirection)
+            Copy-Item -LiteralPath (Join-Path $global:LayoutDir (Split-Path -Leaf $Uri)) -Destination $OutFile -ErrorAction Stop
+            [pscustomobject]@{ StatusCode = 200 }
+          }
+          $message = $null
+          try { Install-Mindc -Version $env:TAG -InstallDir $dir } catch { $message = $_.Exception.Message }
+          Remove-Item -Path Function:\Invoke-WebRequest
+          Write-Host "install failed with: $message"
+          $inside = @(Get-ChildItem -LiteralPath $taken -Force | ForEach-Object { $_.Name })
+          if ($inside.Count -ne 0) { throw "the install wrote '$($inside -join ',')' into the directory $taken" }
+          if ($null -eq $message) { throw "the install succeeded with a directory in the place of mindc.exe" }
+          if (-not $message.Contains("$taken is a directory")) { throw "the install failed for another reason: $message" }
+          Write-Host "PASS: a directory with the name mindc.exe stops the install and stays empty"
+
   unix:
     name: install.sh (${{ matrix.os }})
     needs: latest
