@@ -123,7 +123,7 @@ pub fn nbiv_call(ck: i64, e: i64) -> i64 {
     let f: i64 = nbix_find(nbiv_g(ck, 0), nbiv_g(ck, 1), nbiv_g(ck, 2), callee);
     let n: i64 = nbl_f(e, 6);
     if f == 0 {
-        if nbiv_memory(ck, callee) == 0 {
+        if nbiv_memory(ck, callee) + nbi_is_bits(nbiv_g(ck, 0), callee) == 0 {
             if n != 0 {
                 return nbiv_opaque(ck, e);
             }
