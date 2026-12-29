@@ -12,10 +12,11 @@ import nb_opt_home_code;
 // the length of the code. A jump target is an offset in the code.
 pub fn nbhd_at(code: i64, n: i64, p: i64, ic: i64) -> i64 {
     let _c: i64 = nbhd_clear(ic);
-    if nbhd_exit(code, n, p) == 1 {
+    let ends: i64 = nbhd_exit(code, n, p) * 12 + nbhd_trap(code, n, p);
+    if ends != 0 {
         let _f: i64 = nbhd_flow(ic, nbhd_stop(), 0);
-        __mind_store_i64(ic, 12);
-        return 12;
+        __mind_store_i64(ic, ends);
+        return ends;
     }
     let b0: i64 = __mind_load_i8(code + p) & 255;
     let pfx: i64 = nbhd_is_pfx(b0);
