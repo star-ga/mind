@@ -5,10 +5,10 @@
 //! The empty value of a result that is no number, at each end of a function that gives none.
 //!
 //! The lowering and the evaluator have a 0 for such an end (`closed_ends`). A 0 is no text, no
-//! list and no record: the caller read the address 0. [`close`] writes the value that the warning
-//! promises: `""`, an empty list, `None`, the first variant of an enum, and a record, a tuple or
-//! a fixed array of empty parts. A type that has none keeps its end, and [`Closed::refused`]
-//! names the place: a `Result`, a reference, an enum whose first variant holds a payload.
+//! list and no record. [`close`] writes the value that the warning promises: `""`, an empty list,
+//! `None`, the first variant of an enum, and a record, a tuple or a fixed array of empty parts. A
+//! type that has none keeps its end, and [`Closed::refused`] names the place: a `Result`, a
+//! reference, an enum whose first variant holds a payload.
 
 mod value;
 

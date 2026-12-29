@@ -85,6 +85,13 @@ gives the value of that expression. `return;` in such a function has the same wa
 that reads it has the warning `no_value`. Write `return <value>;` at the end. A function without a
 result type may give a value on one way only: a read of it has the warning `no_value`.
 
+The empty value of a `String` is `""`, of a list or a map one without elements, of an `Option` `None`,
+and of an `enum` its first variant. A record, a tuple and a fixed array have empty parts. A `Result`, a
+reference, an `enum` whose first variant has a payload and a type with such a part have no empty value:
+a function with such a result and an end without a value is refused in the build (`E6009`) and in
+`mindc test`. The native back end builds such an end where the result is `i64`, `bool` or `f64`, and
+refuses the rest by name: see [the native lane](native-closure-lane.md).
+
 The class of a number is the class of its place: a variable, an argument, a result, a field, an
 element or a payload. `E2001` refuses a float where an integer or a `bool` is declared, whatever
 gives it (a name without a type, an `if`, an element): write `x as i64` or `x != 0.0`. It also refuses
