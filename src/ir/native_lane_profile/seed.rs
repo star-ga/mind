@@ -46,6 +46,8 @@ pub struct LaneSeed<'a> {
     print: bool,
     /// The selected compiler carries the `nbowns01` mark (`with_own_names`).
     own_names: bool,
+    /// The modules whose text is not the shipped one: their sizes are proved (`with_others`).
+    others: &'a [usize],
     /// The std modules that the project supplies itself: an import of one names no module here.
     supplied: &'a [&'a str],
 }
@@ -59,12 +61,15 @@ impl<'a> LaneSeed<'a> {
             binds_externs: false,
             print: false,
             own_names: false,
+            others: &[],
             supplied: &[],
         }
     }
 
-    /// `supplied`: the std modules that the project has a file for.
-    pub fn with_supplied(mut self, supplied: &'a [&'a str]) -> Self {
+    /// `others`: the modules with another text than the shipped one. `supplied`: those that the
+    /// project has a file for.
+    pub fn with_others(mut self, others: &'a [usize], supplied: &'a [&'a str]) -> Self {
+        self.others = others;
         self.supplied = supplied;
         self
     }
@@ -326,15 +331,16 @@ impl Reached<'_> {
     // a reached body reading one refuses `lane.source.unbound`; bind them when
     // a seed helper the lane must admit needs one.
     ///
-    /// Every reached seed body is walked at loop depth 0 with the size proof
-    /// off: the blob already ships those dynamic sizes.
+    /// Every reached seed body is walked at loop depth 0. The size proof is off for a shipped
+    /// text, which was written with those dynamic sizes, and on for each other one.
     fn walk(&self, callees: Callees, seed: &LaneSeed) -> Check<()> {
         let refuse = |r: LaneProfileRejection, f: &SeedFn<'_>, name: &str| {
             r.located(f.span.start())
                 .in_seed(seed.modules[f.module], name)
         };
         for (name, f) in &self.functions {
-            walk_function(f.def, &self.tier[name], &BTreeMap::new(), callees, false)
+            let prove = seed.others.contains(&f.module);
+            walk_function(f.def, &self.tier[name], &BTreeMap::new(), callees, prove)
                 .map_err(|r| refuse(r, f, name))?;
         }
         Ok(())

@@ -91,14 +91,16 @@ pub(super) fn of(set: &NativeSourceSet, seed: &[&str]) -> Result<Vec<StdPart>, S
 
 /// The refusal of a name that two std texts of this build declare, or a text and the compiler: the
 /// compiler has one table of names for std, and the last definition would win without a word. Two
-/// `extern "C"` declarations of a name are one C function. `seed` texts are pinned, so only a name
-/// of a text behind them counts.
+/// `extern "C"` declarations of a name are one C function. The first `seed` texts are pinned, so only
+/// a name of a text behind them counts, or of one of `others`, which is not the shipped text.
 pub(super) fn shared_name(
     modules: &[&str],
     sources: &[Vec<u8>],
     seed: usize,
+    others: &[usize],
 ) -> Result<(), String> {
-    if modules.len() == seed {
+    let free = |at: usize| at >= seed || others.contains(&at);
+    if modules.len() == seed && others.is_empty() {
         return Ok(());
     }
     let mut names: BTreeMap<String, (usize, bool)> = BTreeMap::new();
@@ -117,11 +119,13 @@ pub(super) fn shared_name(
                     modules[at], modules[at]
                 ))
             };
-            if at >= seed && !foreign && crate::number_fns::reserved(&name) {
+            if free(at) && !foreign && crate::number_fns::reserved(&name) {
                 return refuse("the compiler");
             }
             match names.get(&name) {
-                Some(&(other, c)) if at >= seed && other != at && !(c && foreign) => {
+                Some(&(other, c))
+                    if (free(at) || free(other)) && other != at && !(c && foreign) =>
+                {
                     return refuse(&format!("`std.{}`", modules[other]));
                 }
                 Some(_) => {}

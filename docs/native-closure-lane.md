@@ -119,6 +119,9 @@ without such an import keeps its image.
   `SEED_BLOB_SHA256` covers the seed alone.
 - A project that has a file `src/std/<m>.mind` supplies `std.<m>` itself, as in the MLIR build: an
   import of it means that file, and no shipped text of that name is taken.
+- A std text that is not the shipped one, byte for byte, is read as the text of a program: it gets
+  the same repairs (a size of 0 or less gives 0, an open that fails gives -1) and obeys the same
+  rules, each refusal with its file and line (`src/build/native_bridge/std_other.rs`).
 - The compiler has one table of names for std. A module that declares a name of the seed, of
   another such module or of the compiler is refused with both
   (`scope.std_name_declared_twice`). `std.posix` is the one shipped module with such names: its

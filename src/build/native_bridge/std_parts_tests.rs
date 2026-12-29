@@ -50,7 +50,7 @@ fn a_program_without_such_an_import_gets_nothing() {
 
 fn clash(modules: &[&str], sources: &[&str], seed: usize) -> Option<String> {
     let sources: Vec<Vec<u8>> = sources.iter().map(|s| s.as_bytes().to_vec()).collect();
-    shared_name(modules, &sources, seed).err()
+    shared_name(modules, &sources, seed, &[]).err()
 }
 
 #[test]
@@ -103,10 +103,10 @@ fn each_shipped_module_but_posix_has_names_of_its_own_beside_the_seed() {
     };
     let mut sources: Vec<Vec<u8>> = modules.iter().map(text).collect();
     assert_eq!(modules.len() + 1, STDLIB_MIND_SOURCES.len());
-    assert_eq!(shared_name(&modules, &sources, seed.len()), Ok(()));
+    assert_eq!(shared_name(&modules, &sources, seed.len(), &[]), Ok(()));
     modules.push("posix");
     sources.push(text(&"posix"));
-    let why = shared_name(&modules, &sources, seed.len()).expect_err("posix");
+    let why = shared_name(&modules, &sources, seed.len(), &[]).expect_err("posix");
     assert!(why.starts_with("`std.posix` and `std."), "{why}");
 }
 

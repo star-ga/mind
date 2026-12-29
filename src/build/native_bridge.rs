@@ -55,6 +55,8 @@ mod seed;
 #[cfg(feature = "std-surface")]
 mod shadow;
 #[cfg(feature = "std-surface")]
+mod std_other;
+#[cfg(feature = "std-surface")]
 mod std_parts;
 #[cfg(feature = "std-surface")]
 pub mod tool;
@@ -333,8 +335,11 @@ fn run_native_backend_bridge_profile(paths: &[String], out_path: &str, profile: 
     }
     let own = parts.iter().filter(|part| part.own);
     let supplied: Vec<&str> = own.map(|part| part.module).collect();
+    // A std text that is not the shipped one is read as the text of a program.
     let compiler_scopes = || seed::compiler_scopes_nested_bindings(layout.is_some());
-    std_parts::shared_name(&std_modules, &std_sources, in_seed)
+    let others = std_other::route(&std_modules, &mut std_sources, &compiler_scopes);
+    let others = others.unwrap_or_else(|e| refuse_native(&e));
+    std_parts::shared_name(&std_modules, &std_sources, in_seed, &others)
         .unwrap_or_else(|e| refuse_native(&e));
     let std_blob = crate::build::native_image::compose_std_blob(&std_sources);
     // Layout and feature admission are independent: a memory limit is not a
@@ -431,7 +436,7 @@ fn run_native_backend_bridge_profile(paths: &[String], out_path: &str, profile: 
         .binding_seed_externs(seed::compiler_binds_seed_externs(layout.is_some()))
         .with_print(print)
         .with_own_names(seed::compiler_keeps_own_names(layout.is_some()))
-        .with_supplied(&supplied);
+        .with_others(&others, &supplied);
     let (merged_ast, omit_seed) = match admit_merged_program(
         &paths[0],
         &fence_source,
