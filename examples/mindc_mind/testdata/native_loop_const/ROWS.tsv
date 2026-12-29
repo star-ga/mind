@@ -145,7 +145,7 @@ x.u8.cast	7	const K: u8 = 7; fn main() -> i64 { for K in 0..3 {} return K as i64
 x.u8.end	9	const K: u8 = 7; fn main() -> i64 { let mut s: i64 = 0; for K in 0..3 { s = s + 1; } let r: i64 = K as i64; return r + s - 1; }
 x.i32	7	const K: i32 = 7; fn main() -> i64 { for K in 0..3 {} return K as i64; }
 x.bool.false	REFUSED	const K: bool = false; fn main() -> i64 { for K in 0..3 {} if K { return 1; } return 2; }
-x.f64	REFUSED	const K: f64 = 7.5; fn main() -> i64 { for K in 0..3 {} return K as i64; }
+x.f64	7	const K: f64 = 7.5; fn main() -> i64 { for K in 0..3 {} return K as i64; }
 x.expression	7	const K: i64 = 3 + 4; fn main() -> i64 { for K in 0..3 {} return K; }
 x.group	7	const K: i64 = (7); fn main() -> i64 { for K in 0..3 {} return K; }
 x.negative	249	const K: i64 = -7; fn main() -> i64 { for K in 0..3 {} return K; }

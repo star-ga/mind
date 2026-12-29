@@ -49,6 +49,8 @@ tables!(
     print_order,
     narrow_casts,
     constant_lists,
+    tuple_lets,
+    i32_parameters,
     statement_exits,
     arm_names,
     record_order,

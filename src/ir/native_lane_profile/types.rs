@@ -463,7 +463,11 @@ pub(super) fn call_type<'a>(name: &str, args: &[Ty], callees: impl Into<Callees<
         return reject("lane.call.arity");
     }
     for (&actual, &expected) in args.iter().zip(&sig.params) {
-        equal(actual, expected)?;
+        // An i64 goes into an i32 parameter: the function takes its low 32 bits where it starts, as on
+        // the MLIR route. The type check refuses a value that is known not to fit.
+        if (actual, expected) != (Ty::I64, Ty::I32) {
+            equal(actual, expected)?;
+        }
     }
     Ok(sig.result)
 }
