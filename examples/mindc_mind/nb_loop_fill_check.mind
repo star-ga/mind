@@ -30,6 +30,7 @@ import nb_loop_fill_proof;
 import nb_loop_fill_pure;
 import nb_loop_fill_ranges;
 import nb_loop_test_check;
+import nb_opt_drop;
 import nb_opt_licm_check;
 import nb_opt_licm_scan;
 import nb_walk;
@@ -248,6 +249,7 @@ pub fn nbfc_answer(body: i64, rw: i64, ok: i64, loops: i64) -> i64 {
     }
     if nbfc_test_mode() != 1 {
         let _b: i64 = nbrv_back(9042522884827494, loops * (nbfc_test_mode() / 3));
+        let _d: i64 = nbdr_tell(nbdr_fill(), nblc_f(body, 1));
         return body;
     }
     // "opt.fill.illegal\n"

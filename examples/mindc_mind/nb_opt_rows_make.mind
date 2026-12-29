@@ -11,6 +11,7 @@
 // PART RULE: intrinsics and other parts only.
 
 import nb_ast;
+import nb_opt_drop;
 import nb_opt_level;
 import nb_opt_licm_facts;
 import nb_opt_rows;
@@ -313,6 +314,7 @@ pub fn nbrw_fn(buf: i64, f: i64, flags: i64, fns: i64, n_fns: i64, ctx: i64, use
         return f;
     }
     if nbrz_ok(buf, f, body, fns, n_fns) == 0 {
+        let _d: i64 = nbdr_tell(nbdr_rows(), nbl_f(nbl_f(f, 5), 1));
         return f;
     }
     nbl_with(f, 5, body)

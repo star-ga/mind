@@ -282,12 +282,13 @@ pub fn nbr_note_call(plan: i64) -> i64 {
     __mind_store_i64(plan + 104, 1);
     0
 }
-// Call emission uses a plan of native_opt = full; a Basic plan and plan 0 keep the slots.
+// Call emission uses a plan of native_opt = full; a Basic plan, a refused one and plan 0 keep the slots.
 pub fn nbr_call_plan(plan: i64) -> i64 {
     if plan == 0 {
         return 0;
     }
-    if __mind_load_i64(plan) < 0 {
+    let tag: i64 = __mind_load_i64(plan);
+    if (tag - nbr_tag_record()) * (tag - nbr_tag_plan()) == 0 {
         return plan;
     }
     if nbh_of(plan) == 0 {

@@ -1,0 +1,45 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// A rule for loops whose second reading says no drops its rewrite: the function keeps the text
+// as written, and the program is right. So that a rule that drops often can be seen, each drop
+// writes `opt.dropped RULE PLACE` on fd 2; PLACE is the first byte of the body in the source.
+// `mindc build --verbose` prints the number of places for each rule, and without it nothing.
+// A rule asks more than one time about a function: equal lines are one place.
+// PART RULE: intrinsics and other parts only.
+
+// The rules: the four letters of the name as a word.
+pub fn nbdr_rows() -> i64 {
+    1937207154
+}
+pub fn nbdr_fill() -> i64 {
+    1819044198
+}
+pub fn nbdr_keep() -> i64 {
+    1885693291
+}
+pub fn nbdr_test() -> i64 {
+    1953719668
+}
+
+// The digits of n at `at`; the place behind them.
+pub fn nbdr_digits(at: i64, n: i64) -> i64 {
+    let p: i64 = if n > 9 {
+        nbdr_digits(at, n / 10)
+    } else {
+        at
+    };
+    __mind_store_i8(p, 48 + n % 10);
+    p + 1
+}
+// One line for a drop of `rule` in the body that starts at byte lo.
+pub fn nbdr_tell(rule: i64, lo: i64) -> i64 {
+    let m: i64 = __mind_alloc(48);
+    __mind_store_i64(m, 8101820029264490607);
+    __mind_store_i64(m + 8, 543450480 + rule * 4294967296);
+    __mind_store_i8(m + 16, 32);
+    let e: i64 = nbdr_digits(m + 17, lo);
+    __mind_store_i8(e, 10);
+    __mind_write(2, m, e + 1 - m, 0 - 1)
+}

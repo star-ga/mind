@@ -546,6 +546,7 @@ fn run_native_backend_bridge_profile(
     let own = std::env::var_os("MINDC_NATIVE_ELF").is_none();
     let ((run, elf), early) = oracle_note::beside(std_texts, program, own, compile, outcome::note);
     let level = outcome::level_report(run.stderr.as_ref(), verbose);
+    let dropped = outcome::dropped_report(run.stderr.as_ref(), verbose);
     let mut elf_bytes = match outcome::finish_compiler_run(run) {
         Ok(bytes) => bytes,
         Err(code) => process::exit(code),
@@ -639,8 +640,8 @@ fn run_native_backend_bridge_profile(
         out_path,
         elf_bytes.len()
     );
-    if let Some(level) = level {
-        eprintln!("{level}");
+    for line in [level, dropped].into_iter().flatten() {
+        eprintln!("{line}");
     }
 }
 

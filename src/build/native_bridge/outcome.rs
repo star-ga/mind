@@ -110,6 +110,42 @@ pub(super) fn level_report(
     }
 }
 
+/// The rewrites of loops that their own second reading refused, one number for each rule. The
+/// compiler writes `opt.dropped RULE PLACE`, and the columns write `opt.side.bad_rewrite`. The loops
+/// stay as written, so there is a report only for `verbose`.
+pub(super) fn dropped_report(
+    stderr: Option<&child::BoundedCapture>,
+    verbose: bool,
+) -> Option<String> {
+    if !verbose {
+        return None;
+    }
+    let text = stderr.map(|c| [c.head.as_slice(), c.tail.as_slice()].concat());
+    let text = String::from_utf8_lossy(text.as_deref().unwrap_or_default()).into_owned();
+    // A rule asks more than one time about a function: equal lines are one place.
+    let places: std::collections::BTreeSet<&str> = text
+        .lines()
+        .filter_map(|line| line.strip_prefix("opt.dropped "))
+        .collect();
+    let of = |rule: &str| places.iter().filter(|p| p.starts_with(rule)).count();
+    let columns = text
+        .lines()
+        .filter(|line| *line == "opt.side.bad_rewrite")
+        .count();
+    let least = if stderr.is_none_or(|c| c.dropped > 0) {
+        "at least "
+    } else {
+        ""
+    };
+    Some(format!(
+        "native: rewrites of loops dropped: {least}rows {}, fill {}, keep {}, test {}, columns {columns}",
+        of("rows "),
+        of("fill "),
+        of("keep "),
+        of("test ")
+    ))
+}
+
 /// The mark step: the judge's `E2502` line ends the build, whatever its status. No line, no verdict.
 pub(super) fn mark_verdict(run: child::ChildRun) {
     let held = |b: &[u8]| b.windows(28).any(|w| w == b"error[backend-native]: E2502");
@@ -220,7 +256,7 @@ fn print_compiler_stderr(capture: Option<&child::BoundedCapture>, after_failure:
 
 #[cfg(test)]
 mod tests {
-    use super::{child::BoundedCapture, level_report};
+    use super::{child::BoundedCapture, dropped_report, level_report};
 
     fn capture(text: &str, dropped: u64) -> BoundedCapture {
         BoundedCapture {
@@ -248,6 +284,24 @@ mod tests {
         assert_eq!(
             level_report(Some(&none), true).as_deref(),
             Some("native: functions back at level off: 0")
+        );
+    }
+
+    #[test]
+    fn each_rule_that_drops_a_rewrite_has_its_number() {
+        let text = "opt.dropped rows 40\nopt.dropped rows 40\nopt.dropped rows 910\n\
+                    opt.dropped keep 40\nopt.dropped test 7\nopt.side.bad_rewrite\n";
+        let seen = capture(text, 0);
+        assert_eq!(dropped_report(Some(&seen), false), None);
+        assert_eq!(
+            dropped_report(Some(&seen), true).as_deref(),
+            Some("native: rewrites of loops dropped: rows 2, fill 0, keep 1, test 1, columns 1")
+        );
+        assert_eq!(
+            dropped_report(Some(&capture(text, 3)), true).as_deref(),
+            Some(
+                "native: rewrites of loops dropped: at least rows 2, fill 0, keep 1, test 1, columns 1"
+            )
         );
     }
 

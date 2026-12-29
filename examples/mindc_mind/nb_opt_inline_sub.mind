@@ -89,6 +89,9 @@ pub fn nbi_subst(cx: i64, e: i64, params: i64, n: i64, args: i64) -> i64 {
     let k: i64 = nbl_f(e, 0);
     if k == 2 {
         let idx: i64 = nbi_param_idx(nbi_cx(cx, 0), params, n, e, 0);
+        if idx < 0 {
+            return nbl_with(e, 7, nbl_f(e, 7));
+        }
         return __mind_load_i64(args + idx * 8);
     }
     if k == 1 {
@@ -170,6 +173,10 @@ pub fn nbi_value(cx: i64, c: i64) -> i64 {
 pub fn nbi_store(cx: i64, c: i64) -> i64 {
     let f: i64 = nbi_callee(cx, c, 4);
     if f == 0 {
+        return 0;
+    }
+    // The store and the literal behind it: nbi_store_k reads the second statement.
+    if nbl_f(nbl_f(f, 5), 6) != 2 {
         return 0;
     }
     let s0: i64 = __mind_load_i64(nbl_f(nbl_f(f, 5), 3));

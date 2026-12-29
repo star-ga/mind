@@ -14,6 +14,7 @@ import nb_loop_fill_ranges;
 import nb_loop_keep_check;
 import nb_loop_keep_proof;
 import nb_loop_test_check;
+import nb_opt_drop;
 import nb_opt_licm_check;
 import nb_opt_licm_scan;
 
@@ -45,6 +46,7 @@ pub fn nbkc_answer(body: i64, rw: i64, ok: i64, pairs: i64) -> i64 {
     }
     if nbkc_test_mode() != 1 {
         let _b: i64 = nbrv_back(9042522951476587, pairs * (nbkc_test_mode() / 3));
+        let _d: i64 = nbdr_tell(nbdr_keep(), nblc_f(body, 1));
         return body;
     }
     let _w: i64 = nbkc_say(7809636914145552686);
