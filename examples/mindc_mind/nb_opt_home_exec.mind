@@ -144,7 +144,8 @@ pub fn nbhx_column(m: i64) -> i64 {
     __mind_store_i64(m + 1024, __mind_load_i64(m + 1024) + 1);
     let _a: i64 = nbhx_to_reg(m, 0, nbhq_pair(t, 99, 0, v, v)) + nbhx_to_reg(m, 1, nbhq_pair(t, 100, 0, v, v));
     let _b: i64 = nbhx_to_reg(m, 2, nbhq_pair(t, 101, 0, v, v)) + nbhx_to_reg(m, 10, nbhq_pair(t, 102, 0, v, v));
-    let _x: i64 = nbhx_to_reg(m, 16, nbhq_pair(t, 103, 0, v, v));
+    // The table is not emptied when word +288 is 0: then xmm0 keeps what it had.
+    let _x: i64 = nbhx_to_reg(m, 16, nbhq_pair(t, 103, 0, v, nbhx_reg(m, 16)));
     let _f: i64 = nbhx_no_flags(m);
     0
 }

@@ -7,6 +7,7 @@
 // PART RULE: intrinsics and other parts only.
 
 import nb_opt_home_code;
+import nb_masked_copy_bytes;
 import nb_table_bytes;
 
 // Decode the instruction at code[p] into `ic`; returns its length, or 0 (refused). `n` is
@@ -22,6 +23,10 @@ pub fn nbhd_at(code: i64, n: i64, p: i64, ic: i64) -> i64 {
     // A block of constant code that touches no register with a name and no slot, control stays in it.
     let block: i64 = nbtc_known(code, n, p);
     if block != 0 {
+        if __mind_load_i64(code + p) == nbcb_first() {
+            // The one of nb_masked_copy_bytes.mind writes three registers with a home code: rcx, rdx and r10.
+            let _w: i64 = nbhd_touch(ic, nbhd_gp(1) | nbhd_gp(2) | nbhd_gp(10));
+        }
         __mind_store_i64(ic, block);
         return block;
     }

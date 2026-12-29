@@ -3,8 +3,8 @@
 // Part of the MIND project (Machine Intelligence Native Design).
 //
 // The machine code of one column of rows from a table of 64 entries (nb_masked_copy.mind): one block of constant bytes, SSE2 only. Its input
-// is r11, the address of a block in the frame; every register but rax, rcx, rdx, r10, r11 and xmm0 keeps its content. So the
-// reader of the register homes (nb_opt_home_code2.mind) takes it for one instruction that touches nothing.
+// is r11, the address of a block in the frame; every register but rax, rcx, rdx, r10 and xmm0 keeps its content. The reader
+// of the register homes (nb_opt_home_code2.mind) takes it for one instruction that writes rcx, rdx and r10: no value lives there.
 //
 // The block in the frame:
 //   +0    64 entries of 4 bytes: 0 empty, 1 draws nothing, bit 31 set draws the bytes 0 to 2
