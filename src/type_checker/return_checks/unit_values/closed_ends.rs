@@ -83,21 +83,21 @@ pub(crate) fn giving(module: &Module) -> BTreeSet<String> {
 
 /// A look at the last statements of a function, without its facts: may one leave a value that no
 /// line gives? [`Walk::ways`] decides.
-struct Look<'l> {
+pub(super) struct Look<'l> {
     /// The functions without a result type.
-    untyped: &'l BTreeSet<String>,
+    pub(super) untyped: &'l BTreeSet<String>,
     /// Does the lowering give the 0 behind a loop?
-    lowered: bool,
+    pub(super) lowered: bool,
 }
 
 /// The statements of a list, and of the lists around it.
-struct Lists<'l> {
+pub(super) struct Lists<'l> {
     stmts: &'l [Node],
     outer: Option<&'l Lists<'l>>,
 }
 
 impl Look<'_> {
-    fn may_leave(&self, stmts: &[Node], outer: Option<&Lists<'_>>) -> bool {
+    pub(super) fn may_leave(&self, stmts: &[Node], outer: Option<&Lists<'_>>) -> bool {
         let lists = Lists { stmts, outer };
         stmts.last().is_some_and(|last| self.leaves(last, &lists))
     }
@@ -155,7 +155,7 @@ impl Look<'_> {
 }
 
 /// `node` without the parentheses around it.
-fn bare(mut node: &mut Node) -> &mut Node {
+pub(super) fn bare(mut node: &mut Node) -> &mut Node {
     while let Node::Paren(inner, _) = node {
         node = inner;
     }

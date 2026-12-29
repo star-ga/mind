@@ -21,6 +21,8 @@
 
 #[cfg(feature = "std-surface")]
 pub(crate) mod closed_ends;
+#[cfg(feature = "std-surface")]
+pub(crate) mod empty_ends;
 mod open_ends;
 mod undeclared;
 mod walk;

@@ -128,7 +128,7 @@ pub(super) fn qualify_module_declarations(module: &mut Module, owner: &str, glob
         }
     }
     #[cfg(feature = "std-surface")]
-    if let Some(closed) = crate::type_checker::local_qualifier::close_open_ends(module, false) {
+    if let Some(closed) = crate::type_checker::local_qualifier::with_ends(module) {
         *module = closed;
     }
     qualify(&mut module.items, owner, globals);

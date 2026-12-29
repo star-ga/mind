@@ -1303,7 +1303,10 @@ pub(super) fn lower_to_ir_inner(module: &ast::Module, context: &mut LoweringCont
     #[cfg(feature = "std-surface")]
     let module = preprocessed.as_ref().unwrap_or(module);
     #[cfg(feature = "std-surface")]
-    let closed = crate::type_checker::local_qualifier::close_open_ends(module, true);
+    let closed = match crate::type_checker::local_qualifier::for_lowering(module) {
+        Ok(closed) => closed,
+        Err((why, span)) => return lower_entry::refuse(context, why, span),
+    };
     #[cfg(feature = "std-surface")]
     let module = closed.as_ref().unwrap_or(module);
     // It finds a qualifier by its span, so it runs before a pass that gives a call a name.

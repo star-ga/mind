@@ -22,6 +22,8 @@ use std::collections::{BTreeMap, BTreeSet};
 pub(crate) use super::return_checks::unit_values::closed_ends::{
     close as close_open_ends, giving as functions_that_give,
 };
+#[cfg(feature = "std-surface")]
+use super::return_checks::unit_values::empty_ends;
 
 const BINDING_HIDES_IMPORT: &str = "E2730";
 
@@ -31,12 +33,30 @@ type At = (usize, usize);
 /// Each path that a local takes: the words that it has for a qualifier, and its member.
 type Heads = BTreeMap<At, (String, String)>;
 
-/// The module that the evaluator runs: [`unfold`], then a 0 at each end that has no value.
+/// The module that the evaluator runs: [`unfold`], then a 0 or an empty value at each end that
+/// has no value.
 pub(crate) fn for_eval(module: &Module) -> Option<Module> {
     let read = unfold(module);
     #[cfg(feature = "std-surface")]
-    let read = close_open_ends(read.as_ref().unwrap_or(module), false).or(read);
+    let read = with_ends(read.as_ref().unwrap_or(module)).or(read);
     read
+}
+
+/// `module` with a value at each end of a function that gives none, for the evaluator.
+#[cfg(feature = "std-surface")]
+pub(crate) fn with_ends(module: &Module) -> Option<Module> {
+    let written = empty_ends::close(module).module;
+    close_open_ends(written.as_ref().unwrap_or(module), false).or(written)
+}
+
+/// The same for the lowering, or why it is refused: a result type without an empty value.
+#[cfg(feature = "std-surface")]
+pub(crate) fn for_lowering(module: &Module) -> Result<Option<Module>, (&'static str, Span)> {
+    let ends = empty_ends::close(module);
+    if let Some(span) = ends.refused {
+        return Err((empty_ends::NO_EMPTY_VALUE, span));
+    }
+    Ok(close_open_ends(ends.module.as_ref().unwrap_or(module), true).or(ends.module))
 }
 
 /// Runs where the qualifiers of the file are installed. One report for each binding.
