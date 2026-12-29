@@ -245,7 +245,7 @@ pub fn nbfv_load(vx: i64, a: i64, bytes: i64, under: i64, fits: i64) -> i64 {
     }
     // 64 bytes: one cache line (see the guard in the head of nb_loop_fill.mind).
     if c * c >= 4096 {
-        __mind_store_i64(vx + 56, nbfv_at(vx, 7) | (1 - under));
+        __mind_store_i64(vx + 56, nbfv_at(vx, 7) | (1 - under))
     }
     nbfv_take(fits, f)
 }

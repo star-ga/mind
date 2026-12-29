@@ -18,23 +18,35 @@ pub fn nbrv_stops(ex: i64, b: i64) -> i64 {
     if b == 0 {
         return 0;
     }
-    if nblc_f(b, 0) != 10 || nblc_f(b, 6) != 1 {
+    if nblc_f(b, 0) != 10 {
+        return 0;
+    }
+    if nblc_f(b, 6) != 1 {
         return 0;
     }
     let c: i64 = nbrv_stmt(b, 0);
-    if nblc_f(c, 0) != 4 || nblc_f(c, 6) != 1 {
+    if nblc_f(c, 0) != 4 {
         return 0;
     }
     let leaf: i64 = nblc_f(c, 3);
-    let a: i64 = __mind_load_i64(nblc_f(c, 4));
-    if nblc_f(a, 0) != 1 || nblc_f(leaf, 0) != 2 {
+    if nblc_f(leaf, 0) != 2 {
         return 0;
     }
     let buf: i64 = nbrv_x(ex, 0);
+    let lo: i64 = nblc_f(leaf, 1);
+    if nblc_f(c, 6) == 0 {
+        return nbrv_trap(buf, lo, nblc_f(leaf, 2));
+    }
+    if nblc_f(c, 6) != 1 {
+        return 0;
+    }
+    let a: i64 = __mind_load_i64(nblc_f(c, 4));
+    if nblc_f(a, 0) != 1 {
+        return 0;
+    }
     if nbrv_of_program(buf, nbrv_x(ex, 14), nbrv_x(ex, 15), leaf, 0) == 1 {
         return 0;
     }
-    let lo: i64 = nblc_f(leaf, 1);
     if nbrv_word(buf, lo, nblc_f(leaf, 2), 128034677158753, 6) == 1 {
         return nbrv_is(buf, a, 0);
     }
@@ -42,6 +54,30 @@ pub fn nbrv_stops(ex: i64, b: i64) -> i64 {
         return 0;
     }
     nbrv_word(buf, lo, lo + 7, 26850548165467999, 7) * nbrv_word(buf, lo + 7, lo + 14, 29687249343052147, 7) * nbrv_word(buf, lo + 14, lo + 21, 31654318912790388, 7)
+}
+// 1 iff [lo, hi) is the word `assert` and a byte that no name has: the trap that the parser makes.
+pub fn nbrv_trap(buf: i64, lo: i64, hi: i64) -> i64 {
+    if hi - lo != 7 {
+        return 0;
+    }
+    let c: i64 = nblc_byte(buf, lo + 6);
+    let mut name: i64 = 0;
+    if c > 126 {
+        name = 1;
+    }
+    if (c - 48) * (57 - c) >= 0 {
+        name = 1;
+    }
+    if (c - 65) * (90 - c) >= 0 {
+        name = 1;
+    }
+    if (c - 97) * (122 - c) >= 0 {
+        name = 1;
+    }
+    if c == 95 {
+        name = 1;
+    }
+    (1 - name) * nbrv_word(buf, lo, lo + 6, 128034677158753, 6)
 }
 pub fn nbrv_of_program(buf: i64, fns: i64, n: i64, leaf: i64, i: i64) -> i64 {
     if i >= n {
@@ -53,67 +89,200 @@ pub fn nbrv_of_program(buf: i64, fns: i64, n: i64, leaf: i64, i: i64) -> i64 {
     nbrv_of_program(buf, fns, n, leaf, i + 1)
 }
 
-// 1 iff the test shows that condition c of statement `at` is false in each round.
-pub fn nbrv_false(ex: i64, c0: i64, at: i64) -> i64 {
+// 1 iff the test shows that condition c is `want` (0 or 1) in each round.
+pub fn nbrv_shown(ex: i64, c0: i64, scope: i64, want: i64) -> i64 {
     let c: i64 = nbrv_strip(c0);
     let buf: i64 = nbrv_x(ex, 0);
+    if nblc_f(c, 0) == 15 {
+        return nbrv_shown(ex, nblc_f(c, 3), scope, 1 - want);
+    }
     if nblc_f(c, 0) == 16 {
-        let yes: i64 = nblc_f(c, 4);
-        let no: i64 = nblc_f(c, 5);
-        if nblc_f(yes, 6) != 1 || nblc_f(no, 6) != 1 {
-            return 0;
-        }
-        if nbrv_is(buf, nbrv_stmt(yes, 0), 1) == 0 {
-            return 0;
-        }
-        if nbrv_is(buf, nbrv_stmt(no, 0), 0) == 1 {
-            return nbrv_false(ex, nblc_f(c, 3), at);
-        }
-        return nbrv_false(ex, nblc_f(c, 3), at) * nbrv_false(ex, nbrv_stmt(no, 0), at);
+        return nbrv_shown_if(ex, c, scope, want);
     }
     if nblc_f(c, 0) != 3 {
         return 0;
     }
-    let op: i64 = nblc_f(c, 6);
-    if op == 10 {
-        if nblc_f(nbrv_strip(nblc_f(c, 3)), 0) != 16 {
+    if nblc_f(nbrv_strip(nblc_f(c, 3)), 0) == 16 {
+        // `(c) != 0` is c, `(c) == 0` its opposite.
+        if nbrv_is(buf, nblc_f(c, 4), 0) == 0 {
             return 0;
         }
-        return nbrv_is(buf, nblc_f(c, 4), 0) * nbrv_false(ex, nblc_f(c, 3), at);
+        if nblc_f(c, 6) == 10 {
+            return nbrv_shown(ex, nblc_f(c, 3), scope, want);
+        }
+        if nblc_f(c, 6) == 7 {
+            return nbrv_shown(ex, nblc_f(c, 3), scope, 1 - want);
+        }
+        return 0;
     }
-    if op == 5 || op == 6 || op == 8 || op == 9 {
-        return nbrv_never(ex, op, nblc_f(c, 3), nblc_f(c, 4), at, 0);
+    nbrv_shown_pair(ex, c, scope, want)
+}
+pub fn nbrv_shown_if(ex: i64, c: i64, scope: i64, want: i64) -> i64 {
+    let buf: i64 = nbrv_x(ex, 0);
+    let yes: i64 = nblc_f(c, 4);
+    let no: i64 = nblc_f(c, 5);
+    if no == 0 {
+        return 0;
+    }
+    if ((nblc_f(yes, 6) ^ 1) | (nblc_f(no, 6) ^ 1) | (nblc_f(yes, 0) ^ 10) | (nblc_f(no, 0) ^ 10)) != 0 {
+        return 0;
+    }
+    let a: i64 = nbrv_stmt(yes, 0);
+    let b: i64 = nbrv_stmt(no, 0);
+    if nbrv_is(buf, a, 1) * nbrv_is(buf, b, 0) == 1 {
+        return nbrv_shown(ex, nblc_f(c, 3), scope, want);
+    }
+    if want == 1 {
+        // both of `x && y`
+        return nbrv_is(buf, b, 0) * nbrv_shown(ex, nblc_f(c, 3), scope, 1) * nbrv_shown(ex, a, scope, 1);
+    }
+    // none of `x || y`
+    nbrv_is(buf, a, 1) * nbrv_shown(ex, nblc_f(c, 3), scope, 0) * nbrv_shown(ex, b, scope, 0)
+}
+// A comparison is turned into `l < r` or `l <= r` that must hold.
+pub fn nbrv_shown_pair(ex: i64, c: i64, scope: i64, want: i64) -> i64 {
+    let op: i64 = nblc_f(c, 6);
+    let mut l: i64 = nblc_f(c, 3);
+    let mut r: i64 = nblc_f(c, 4);
+    let mut whole: i64 = 0;
+    if nbrv_whole(ex, l) != 0 {
+        whole = 1;
+        l = nbrv_whole(ex, l);
+        r = nbrv_whole_right(ex, r);
+        if r == 0 {
+            return 0;
+        }
+    }
+    if want == 1 {
+        if op == 5 {
+            return nbrv_always(ex, 5, l, r, scope, whole, 0);
+        }
+        if op == 8 {
+            return nbrv_always(ex, 8, l, r, scope, whole, 0);
+        }
+        if op == 6 {
+            return (1 - whole) * nbrv_always(ex, 5, r, l, scope, 0, 0);
+        }
+        if op == 9 {
+            return (1 - whole) * nbrv_always(ex, 8, r, l, scope, 0, 0);
+        }
+        return 0;
+    }
+    if op == 5 {
+        return (1 - whole) * nbrv_always(ex, 8, r, l, scope, 0, 0);
+    }
+    if op == 8 {
+        return (1 - whole) * nbrv_always(ex, 5, r, l, scope, 0, 0);
+    }
+    if op == 6 {
+        return nbrv_always(ex, 8, l, r, scope, whole, 0);
+    }
+    if op == 9 {
+        return nbrv_always(ex, 5, l, r, scope, whole, 0);
     }
     0
 }
-// 1 iff statement s, number `at` of the loop as written, may be missing.
-pub fn nbrv_check(ex: i64, s: i64, at: i64) -> i64 {
-    if nblc_f(s, 0) != 16 || nblc_f(s, 5) != 0 {
+// The x of `x as u64`, else 0.
+pub fn nbrv_whole(ex: i64, e0: i64) -> i64 {
+    let e: i64 = nbrv_strip(e0);
+    if nblc_f(e, 0) != 25 {
         return 0;
     }
-    if nbrv_stops(ex, nblc_f(s, 4)) == 0 {
-        return 0;
-    }
-    nbrv_still(nbrv_x(ex, 0), nblc_f(s, 3)) * nbrv_false(ex, nblc_f(s, 3), at)
+    nblc_f(e, 3) * nbrv_word(nbrv_x(ex, 0), nblc_f(e, 4), nblc_f(e, 5), 3421813, 3)
 }
-// The statements of the new body from j on against those of the old one from i on.
-pub fn nbrv_bodies(ex: i64, new: i64, i: i64, j: i64) -> i64 {
-    let old: i64 = nbrv_x(ex, 4);
+// The right side of a comparison of u64: `x as u64`, or a number of 0 or more. Else 0.
+pub fn nbrv_whole_right(ex: i64, e: i64) -> i64 {
+    if nblc_f(e, 0) != 1 {
+        return nbrv_whole(ex, e);
+    }
+    if nbrv_number(nbrv_x(ex, 0), e) < 0 {
+        return 0;
+    }
+    e
+}
+// 1 iff statement s may be missing: the test shows that it never ends the program.
+pub fn nbrv_check(ex: i64, s: i64, scope: i64) -> i64 {
+    if nblc_f(s, 0) != 16 {
+        return 0;
+    }
+    let yes: i64 = nblc_f(s, 4);
+    let no: i64 = nblc_f(s, 5);
+    let mut want: i64 = 0;
+    if no == 0 {
+        if nbrv_stops(ex, yes) == 0 {
+            return 0;
+        }
+    } else {
+        if nblc_f(yes, 0) != 10 {
+            return 0;
+        }
+        if nblc_f(yes, 6) != 0 {
+            return 0;
+        }
+        if nbrv_stops(ex, no) == 0 {
+            return 0;
+        }
+        want = 1;
+    }
+    nbrv_still(nbrv_x(ex, 0), nblc_f(s, 3)) * nbrv_shown(ex, nblc_f(s, 3), scope, want)
+}
+
+// The statements of block `new` from j on against those of `old` from i on. Below an `if` a check
+// can be missing too: the test speaks of all rounds, so of those that come there.
+pub fn nbrv_bodies(ex: i64, old: i64, new: i64, i: i64, j: i64, scope: i64) -> i64 {
     if i >= nblc_f(old, 6) {
         if j == nblc_f(new, 6) {
             return 1;
         }
         return 0;
     }
+    let s: i64 = nbrv_stmt(old, i);
     if j < nblc_f(new, 6) {
-        if nbrv_stmt(new, j) == nbrv_stmt(old, i) {
-            return nbrv_bodies(ex, new, i + 1, j + 1);
+        if nbrv_stmt(new, j) == s {
+            return nbrv_bodies(ex, old, new, i + 1, j + 1, nbrv_behind(s, scope));
+        }
+        if nbrv_inner(ex, s, nbrv_stmt(new, j), scope) == 1 {
+            return nbrv_bodies(ex, old, new, i + 1, j + 1, scope);
         }
     }
-    if nbrv_check(ex, nbrv_stmt(old, i), i) == 0 {
+    if nbrv_check(ex, s, scope) == 0 {
         return 0;
     }
-    nbrv_bodies(ex, new, i + 1, j)
+    nbrv_bodies(ex, old, new, i + 1, j, scope)
+}
+pub fn nbrv_behind(s: i64, scope: i64) -> i64 {
+    if nblc_f(s, 0) != 6 {
+        return scope;
+    }
+    nbrv_scope(s, scope)
+}
+// 1 iff n is the `if` or the block s with nothing but checks missing below it.
+pub fn nbrv_inner(ex: i64, s: i64, n: i64, scope: i64) -> i64 {
+    if s == n {
+        return 1;
+    }
+    if s == 0 {
+        return 0;
+    }
+    if n == 0 {
+        return 0;
+    }
+    if nblc_f(s, 0) != nblc_f(n, 0) {
+        return 0;
+    }
+    if nblc_f(s, 0) == 10 {
+        if ((nblc_f(s, 1) ^ nblc_f(n, 1)) | (nblc_f(s, 2) ^ nblc_f(n, 2))) != 0 {
+            return 0;
+        }
+        return nbrv_bodies(ex, s, n, 0, 0, scope);
+    }
+    if nblc_f(s, 0) != 16 {
+        return 0;
+    }
+    if nblc_f(s, 3) != nblc_f(n, 3) {
+        return 0;
+    }
+    nbrv_inner(ex, nblc_f(s, 4), nblc_f(n, 4), scope) * nbrv_inner(ex, nblc_f(s, 5), nblc_f(n, 5), scope)
 }
 
 // ---- 4. the counter ----
@@ -122,7 +291,10 @@ pub fn nbrv_is_step(ex: i64, s: i64) -> i64 {
         return 0;
     }
     let v: i64 = nblc_f(s, 5);
-    if nblc_f(v, 0) != 3 || nblc_f(v, 6) != 1 {
+    if nblc_f(v, 0) != 3 {
+        return 0;
+    }
+    if nblc_f(v, 6) != 1 {
         return 0;
     }
     let buf: i64 = nbrv_x(ex, 0);

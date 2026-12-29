@@ -1,18 +1,31 @@
 // args: 0 1 2
 // The two sides are read apart: their difference alone does not tell which one is larger when a side wraps.
-fn arg() -> i64 { return (__mind_load_i8(__mind_argv(1)) & 255) - 48; }
+fn arg() -> i64 {
+    return (__mind_load_i8(__mind_argv(1)) & 255) - 48;
+}
 fn run(n: i64, a: i64, b: i64) -> i64 {
     let mut s = 0;
     for i in 0..n {
-        if i + a < i + b { __mind_sys_exit_group(60); }
+        if i + a < i + b {
+            __mind_sys_exit_group(60)
+        }
         s = s * 31 + i;
     }
     return s;
 }
 fn main() -> i64 {
-    let k = arg(); let top = 9223372036854775807;
-    if k == 0 { print(run(40, top - 10, 0 - top), "\n"); }
-    if k == 1 { print(run(40, 5, 0 - 6), "\n"); print(run(40, 0 - top, top), "\n"); }
-    if k == 2 { print(run(40, 5, 5), "\n"); print(run(40, 4, 5), "\n"); }
+    let k = arg();
+    let top = 9223372036854775807;
+    if k == 0 {
+        print(run(40, top - 10, 0 - top), "\n");
+    }
+    if k == 1 {
+        print(run(40, 5, 0 - 6), "\n");
+        print(run(40, 0 - top, top), "\n");
+    }
+    if k == 2 {
+        print(run(40, 5, 5), "\n");
+        print(run(40, 4, 5), "\n");
+    }
     return 0;
 }

@@ -253,12 +253,7 @@ pub const BOUNDED_SEED_PATH: &str = "examples/mindc_mind/testdata/selfhost_loop_
 /// bounded seed unless `MINDC_NATIVE_ELF` overrides it, and refuses an artifact
 /// whose arena/stack segments do not match the requested layout.
 #[cfg(feature = "std-surface")]
-fn run_native_backend_bridge_profile(
-    paths: &[String],
-    out_path: &str,
-    profile: &str,
-    full: bool,
-) {
+fn run_native_backend_bridge_profile(paths: &[String], out_path: &str, profile: &str, full: bool) {
     let layout = match crate::build::native_image::NativeLayout::from_profile(profile) {
         Ok(l) => l,
         Err(msg) => {

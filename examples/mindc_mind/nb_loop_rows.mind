@@ -5,8 +5,8 @@
 // The loop table of one function, part 1: the rows and their words.
 //
 // The table says what a function body tells about its loops, as flat words. It holds facts and
-// decisions only: no tree is changed and no code is made here. main.mind does not import the
-// nb_loop_* parts yet. docs/native-loop-table.md has the rows and the words of the decisions.
+// decisions only: no tree is changed and no code is made here. The row test (nb_loop_test.mind)
+// reads it. docs/native-loop-table.md has the rows and the words of the decisions.
 //
 // Order of the parts: rows, name (names, types, calls), form (addresses), near (ranges that
 // meet), value and expr (what an expression depends on, its weight), scan (what a tree does),

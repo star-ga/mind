@@ -36,7 +36,7 @@ import nb_opt_licm_scan;
 
 // The record cx: 0 text block, 1 buffer, 2 fn node, 3 the body as written, 4 the tables, 5
 // the rows of one, 6 the outer loop around the statements that are read now, or 0, 7 the
-// pairs that this outer loop had.
+// pairs that this outer loop had, 8 the place of the `if` around the statements, or 0.
 pub fn nbkc_put(cx: i64, k: i64, v: i64) -> i64 {
     __mind_store_i64(cx + k * 8, v);
     0
@@ -75,7 +75,11 @@ pub fn nbkc_list(cx: i64, old: i64, i: i64, new: i64, a: i64) -> i64 {
         }
         return nbkc_same(cx, s, nbfc_stmt(new, a + m + 1)) * nbkc_list(cx, old, i + 1, new, a + m + 2);
     }
-    if nbkc_same(cx, s, t) == 0 {
+    let up: i64 = nbfv_at(cx, 8);
+    let _p: i64 = nbkc_put(cx, 8, nbky_place(old, i, up) * nbfc_is(s, 16));
+    let ok: i64 = nbkc_same(cx, s, t);
+    let _u: i64 = nbkc_put(cx, 8, up);
+    if ok == 0 {
         return 0;
     }
     nbkc_list(cx, old, i + 1, new, a + 1)
@@ -150,10 +154,13 @@ pub fn nbkc_outer(cx: i64, wo: i64, front: i64, new: i64) -> i64 {
     if nblc_f(wo, 5) != nblc_f(new, 5) {
         return 0;
     }
+    let up: i64 = nbfv_at(cx, 8);
+    let _u: i64 = nbkc_put(cx, 8, 0);
     let _a: i64 = nbkc_put(cx, 6, wo);
     let _b: i64 = nbkc_put(cx, 7, 0);
     let ok: i64 = nbkc_block(cx, nblc_f(wo, 4), nblc_f(new, 4));
     let _c: i64 = nbkc_put(cx, 6, 0);
+    let _d: i64 = nbkc_put(cx, 8, up);
     ok * nbfp_same_word(nbfv_at(cx, 7), 1)
 }
 
@@ -239,12 +246,11 @@ pub fn nbkc_inner(cx: i64, old: i64, i: i64, pick: i64, m: i64) -> i64 {
     if nblc_f(fill, 5) + nblc_f(read, 5) != 0 {
         return 0;
     }
-    nbkc_bodies(cx, old, i, nblc_f(fill, 4), nblc_f(read, 4), m)
+    nbkc_bodies(cx, w, nbky_place(old, i, nbfv_at(cx, 8)), nblc_f(fill, 4), nblc_f(read, 4), m)
 }
 
 // ---- 4 to 7. the three inner bodies ----
-pub fn nbkc_bodies(cx: i64, old: i64, i: i64, fill: i64, read: i64, m: i64) -> i64 {
-    let w: i64 = nbfc_stmt(old, i);
+pub fn nbkc_bodies(cx: i64, w: i64, place: i64, fill: i64, read: i64, m: i64) -> i64 {
     let body: i64 = nblc_f(w, 4);
     if nbfc_is(body, 10) * nbfc_is(fill, 10) * nbfc_is(read, 10) == 0 {
         return 0;
@@ -262,7 +268,7 @@ pub fn nbkc_bodies(cx: i64, old: i64, i: i64, fill: i64, read: i64, m: i64) -> i
     if nbfv_at(vx, 6) == 0 {
         return 0;
     }
-    if nbky_rounds(vx) * nbky_same_rows(vx, old, i) == 0 {
+    if nbky_rounds(vx) * nbky_same_rows(vx, place) == 0 {
         return 0;
     }
     let _v: i64 = nbky_values(vx, 0, 1);

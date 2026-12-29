@@ -183,3 +183,50 @@ pub fn nbky_find(buf: i64, node: i64, leaf: i64) -> i64 {
     }
     r
 }
+
+// 1 iff e, read outside of the outer loop, is a number or a yes or no by its text: an operation
+// but `+` gives one, and a `+` with one side that is one.
+pub fn nbky_number(vx: i64, e: i64) -> i64 {
+    let left: i64 = nbfv_at(vx, 8);
+    __mind_store_i64(vx + 64, left - 1);
+    if e == 0 {
+        return 0;
+    }
+    if left <= 0 {
+        return 0;
+    }
+    let k: i64 = nblc_f(e, 0);
+    if (k - 1) * (k - 14) * (k - 15) * (k - 24) * (k - 25) == 0 {
+        return 1;
+    }
+    if k == 12 {
+        return nbky_number(vx, nblc_f(e, 3));
+    }
+    if k == 3 {
+        if nblc_f(e, 6) != 1 {
+            return 1;
+        }
+        return nbky_number(vx, nblc_f(e, 3)) | nbky_number(vx, nblc_f(e, 4));
+    }
+    if k == 16 {
+        return nbky_number(vx, nbfc_only(nblc_f(e, 4))) * nbky_number(vx, nbfc_only(nblc_f(e, 5)));
+    }
+    if k != 2 {
+        return 1 - nbfp_same_word(nbky_type(vx, e, 0 - 1), 0);
+    }
+    if nbky_outside(vx, e) != 0 {
+        return 1;
+    }
+    if nbky_param(vx, e, 0) != 0 {
+        return 0;
+    }
+    let body: i64 = nbfv_at(vx, 3);
+    if nblc_scan(nbfv_at(vx, 1), body, 2, nblc_f(e, 1), nblc_f(e, 2)) != 1 {
+        return 0;
+    }
+    let s: i64 = nbky_find(nbfv_at(vx, 1), body, e);
+    if s == 0 {
+        return 0;
+    }
+    nbfp_same_word(nbfn_type(nbfv_at(vx, 1), nblc_f(s, 4)), 0) * nbky_number(vx, nblc_f(s, 5))
+}

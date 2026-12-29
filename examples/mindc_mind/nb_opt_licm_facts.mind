@@ -206,6 +206,10 @@ pub fn nbl_walk(acc: i64, node: i64) -> i64 {
         return nbl_walk(acc, c0);
     }
     if k == 18 {
+        // The arguments of a method call hang at a word that only the list pass reads.
+        if nbl_f(node, 6) != 0 {
+            __mind_store_i64(acc + 16, 1)
+        }
         return nbl_walk(acc, c0);
     }
     if k == 25 {

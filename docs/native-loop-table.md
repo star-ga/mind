@@ -1,9 +1,9 @@
 # The loop table of the native lowering
 
 The parts `examples/mindc_mind/nb_loop_*.mind` say what a function tells about its loops, and whether a
-rule for loops could fire there. They hold facts and decisions only. No rule exists, no tree changes,
-and `main.mind` does not import them, so no image and no seed depends on them. A test program fills the
-table (`tests/native_loop_table`, started by `tests/native_loop_table.rs`).
+rule for loops could fire there. They hold facts and decisions only. A test program fills the table
+(`tests/native_loop_table`, started by `tests/native_loop_table.rs`). One rule reads it: the row test,
+at the end of this page.
 
 `nlt_fill(source, function, functions, mark)` gives the table of one function. It reads the tree
 of the parser. Its place in the lowering is behind the step that writes small functions in place and in
@@ -18,7 +18,7 @@ names are hidden.
 | name | a name that the loop assigns or binds, or whose address the function takes |
 | chain | `x = x + s`: one write in the loop, and `s` does not change in it |
 | access | a load or a store, its bytes, the form of its address |
-| check | `if a < b \|\| .. { assert(false); }`, and whether each side has a form |
+| check | `if a < b \|\| .. { assert(false); }`, or with `__mind_sys_exit_group(number)`, and whether each side has a form |
 | index | a masked index `e & m` (m from 1 to 255) or `e % n` (n from 2 to 256), and its sign |
 | value | the largest expression that only the counter moves, or only one masked index; its weight |
 
@@ -77,3 +77,43 @@ conversion has an effect that is not known, also when a function of the program 
 `tests/loop_rules`, and `mutants.tsv` planted faults that the cases must show. Some of those programs call
 their own small functions in the loop. `in_place` has them with the bodies written in place, and that form
 answers for the row of `decisions.tsv`. `changed.tsv` has the rows that a later rule about the index changed.
+
+## The row test
+
+`nb_loop_test*.mind` make the checks of a range loop one time, in front of the loop. They run under
+`// mind: native_opt = full` only, in functions of the program and not of the standard library, and never in
+a function with an attribute.
+
+```
+if end - first >= 16 {
+    if T { the loop without the checks }
+}
+the loop as written
+```
+
+T says that no round stops: for each comparison of a check, the difference of its two sides is 0 or more
+at each corner of the ranges of the counter and of the index in it, and each name is so small that no
+side can overflow. When T holds, the new loop runs and the loop as written has no round left. When it does
+not hold, the loop as written runs all rounds, so a stop comes in the same round as before.
+
+| stays as written | why |
+|---|---|
+| a loop with a `break` or with a loop in it | the loop behind the new one would go on; only innermost loops |
+| an `if` with statements beside the stop, or with a status that is a name | it is no check of the table |
+| a check with `==` or `!=`, `if a && b { STOP }`, `if a \|\| b { } else { STOP }` | the ends of the range do not decide it |
+| a check that reads memory, calls a function or can stop by itself | without it the program would do less |
+| a side with a name that the loop writes, or with the counter times itself | it has no form, or it is not linear |
+| a function that can call itself | its frame would grow |
+
+A check can also say what must hold, `if c { } else { STOP }`, as the parser writes `assert c`, with `&&` and
+with `(a as u64) <= (b as u64)`. It can stand under an `if` or behind a `continue`: T holds for all rounds, so
+also for those that come there.
+
+The index `(pos as i64) % n` starts at 0 when pos starts in 0.0 to 2^52, grows only by `pos = pos + step`
+with a step in 0.0 to 2^21, and the loop has at most 2^31 rounds. The program tests this in front of the loop.
+Without it the index is taken as -(n-1) to n-1.
+
+`nb_loop_test_check.mind` reads the finished tree again, with no function of the rule. A tree that it cannot
+follow gives no image and the message `opt.rowtest.illegal`. The programs of the rule are in
+`examples/mindc_mind/testdata/native_row_test`: `yes_*` must change and `no_*` must not, and the output and the
+status are those of the program without the rule.

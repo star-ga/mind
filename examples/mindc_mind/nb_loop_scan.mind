@@ -17,34 +17,34 @@ pub fn nls_inside(k: i64) -> i64 {
     if nls_leaf(k) == 1 {
         return 0;
     }
-    if k == 3 || k == 20 || k == 28 || k == 35 {
+    if (k - 3) * (k - 20) * (k - 28) * (k - 35) == 0 {
         return 3;
     }
-    if k == 4 || k == 27 {
+    if (k - 4) * (k - 27) == 0 {
         return 16;
     }
-    if k == 6 || k == 21 {
+    if (k - 6) * (k - 21) == 0 {
         return 4;
     }
-    if k == 8 || k == 12 || k == 14 || k == 15 || k == 17 || k == 25 || k == 30 || k == 31 {
+    if (k - 8) * (k - 12) * (k - 14) * (k - 15) * (k - 17) * (k - 25) * (k - 30) * (k - 31) == 0 {
         return 1;
     }
     if k == 10 {
         return 8;
     }
-    if k == 16 || k == 29 {
+    if (k - 16) * (k - 29) == 0 {
         return 7;
     }
     if k == 19 {
         return 32;
     }
-    if k == 32 || k == 33 {
+    if (k - 32) * (k - 33) == 0 {
         return 5;
     }
     0 - 1
 }
 pub fn nls_leaf(k: i64) -> i64 {
-    if k == 1 || k == 2 || k == 22 || k == 23 || k == 24 || k == 34 {
+    if (k - 1) * (k - 2) * (k - 22) * (k - 23) * (k - 24) * (k - 34) == 0 {
         return 1;
     }
     0
@@ -67,13 +67,13 @@ pub fn nls_flags(t: i64, node: i64, k: i64, own: i64) -> i64 {
     if k == 4 {
         return nls_call_flags(nlt_call_kind(t, node));
     }
-    if k == 19 || k == 27 || k == 35 {
+    if (k - 19) * (k - 27) * (k - 35) == 0 {
         return nlt_f_effect();
     }
     0
 }
 pub fn nls_call_flags(kind: i64) -> i64 {
-    if kind == 0 || kind == 36 {
+    if kind * (kind - 36) == 0 {
         return nlt_f_effect();
     }
     if kind == 35 {
@@ -82,7 +82,7 @@ pub fn nls_call_flags(kind: i64) -> i64 {
     0
 }
 pub fn nls_is_store(t: i64, node: i64, k: i64) -> i64 {
-    if k == 29 || k == 32 || k == 33 {
+    if (k - 29) * (k - 32) * (k - 33) == 0 {
         return 1;
     }
     if k != 4 {
@@ -181,7 +181,7 @@ pub fn nls_has_loop(node: i64) -> i64 {
 pub fn nls_has_loop_in(a: i64, n: i64) -> i64 {
     let mut j: i64 = 0;
     let mut found: i64 = 0;
-    while j < n && found == 0 {
+    while j < n * (1 - found) {
         found = nls_has_loop(__mind_load_i64(a + j * 8));
         j = j + 1;
     }

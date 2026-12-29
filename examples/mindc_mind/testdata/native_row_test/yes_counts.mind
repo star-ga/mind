@@ -3,14 +3,21 @@
 fn run(lo: i64, n: i64, size: i64) -> i64 {
     let mut s = 1;
     for i in lo..n {
-        if i >= size { __mind_sys_exit_group(61); }
+        if i >= size {
+            __mind_sys_exit_group(61)
+        }
         s = s * 31 + i;
     }
     return s;
 }
 fn main() -> i64 {
-    for n in 0..40 { print(run(0, n, n), " ", run(n, 0, 0), " ", run(7, 7 + n, 47), "\n"); }
-    print(run(0, 0, 0 - 5), " ", run(5, 0 - 9223372036854775807, 0 - 5), "\n");
+    for n in 0..40 {
+        print(run(0, n, n), "\n");
+        print(run(n, 0, 0), "\n");
+        print(run(7, 7 + n, 47), "\n");
+    }
+    print(run(0, 0, 0 - 5), "\n");
+    print(run(5, 0 - 9223372036854775807, 0 - 5), "\n");
     print(run(0, 1, 0), "\n");
     return 0;
 }

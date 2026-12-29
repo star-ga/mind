@@ -1,18 +1,28 @@
 // args: 0 1
 // A side reads memory.
-fn arg() -> i64 { return (__mind_load_i8(__mind_argv(1)) & 255) - 48; }
+fn arg() -> i64 {
+    return (__mind_load_i8(__mind_argv(1)) & 255) - 48;
+}
 fn run(at: i64, n: i64, size: i64, w: i64) -> i64 {
-    let mut s = 0; let mut t = 5; let mut pos = 0.0;
+    let mut s = 0;
+    let mut t = 5;
+    let mut pos = 0.0;
     for i in 0..n {
-        if __mind_load_i64(at + i * 8) > size { __mind_sys_exit_group(9); }
+        if __mind_load_i64(at + i * 8) > size {
+            __mind_sys_exit_group(9)
+        }
         s = s * 3 + i;
     }
     return s + t;
 }
 fn main() -> i64 {
     let at = __mind_alloc(800);
-    for i in 0..100 { __mind_store_i64(at + i * 8, i); }
+    for i in 0..100 {
+        __mind_store_i64(at + i * 8, i)
+    }
     print(run(at, 40, 400, 5), "\n");
-    if arg() == 1 { print(run(at, 60, 41, 1), "\n"); }
+    if arg() == 1 {
+        print(run(at, 60, 41, 1), "\n");
+    }
     return 0;
 }
