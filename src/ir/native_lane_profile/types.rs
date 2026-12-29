@@ -3,8 +3,8 @@
 
 //! Scalar types, signatures and intrinsic rows for the candidate lane profile.
 
-use crate::ast::{self, TypeAnn};
-use crate::ir::{BinOp, ValueId};
+use crate::ast::TypeAnn;
+use crate::ir::ValueId;
 use std::collections::BTreeMap;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -56,6 +56,8 @@ pub(super) enum Ty {
     Bool,
     I32,
     U32,
+    /// `x as u64`: compared with another one, or cast back. No name, operator or call takes it.
+    U64,
     /// A C pointer of any allowed pointee (`*const u8`, `*mut u8`, `*mut i32`).
     Ptr,
     F64,
@@ -85,7 +87,7 @@ pub(super) fn value(ty: Ty) -> Ty {
 /// cannot tell them apart. Source facts remain mandatory for real widths.
 pub(super) fn word(ty: Ty) -> Ty {
     match ty {
-        Ty::I32 | Ty::U32 | Ty::Ptr | Ty::List => Ty::I64,
+        Ty::I32 | Ty::U32 | Ty::U64 | Ty::Ptr | Ty::List => Ty::I64,
         other => other,
     }
 }
@@ -149,7 +151,7 @@ pub(super) fn conversion_type(name: &str, args: &[Ty]) -> Option<Ty> {
     match (name, args.as_slice()) {
         ("__mind_conv_i64", [Ty::F64]) => Some(Ty::I64),
         ("__mind_conv_f64", [Ty::I64]) => Some(Ty::F64),
-        ("__mind_conv_u32", [Ty::I64]) => Some(Ty::I64),
+        ("__mind_conv_u32" | "__mind_conv_u64", [Ty::I64]) => Some(Ty::I64),
         _ => None,
     }
 }
@@ -174,7 +176,11 @@ pub(super) fn print_helper_type(name: &str, args: &[Ty], callees: &Callees) -> O
     }
 }
 fn conversion_arity(name: &str) -> Option<usize> {
-    matches!(name, "__mind_conv_f64" | "__mind_conv_u32").then_some(1)
+    matches!(
+        name,
+        "__mind_conv_f64" | "__mind_conv_u32" | "__mind_conv_u64"
+    )
+    .then_some(1)
 }
 
 fn intrinsic_signature(name: &str) -> Option<Signature> {
@@ -448,44 +454,6 @@ pub(super) fn call_type_ir<'a>(
     }
     Ok(word(sig.result))
 }
-pub(super) fn binary(op: &BinOp, left: Ty, right: Ty) -> Check<Ty> {
-    // Bool operations have i1 width in MLIR, but word width in the seed.
-    if left == Ty::Bool || right == Ty::Bool {
-        return reject("lane.bool.width");
-    }
-    let (left, right) = match (value(left), value(right)) {
-        (Ty::Never, other) | (other, Ty::Never) => (other, other),
-        pair => pair,
-    };
-    equal(left, right)?;
-    if !matches!(left, Ty::I64 | Ty::F64 | Ty::Never) {
-        return reject("lane.binop.non_scalar");
-    }
-    match op {
-        BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div => Ok(left),
-        BinOp::Eq | BinOp::Ne | BinOp::Lt | BinOp::Le | BinOp::Gt | BinOp::Ge => Ok(Ty::I64),
-        BinOp::Mod | BinOp::BitAnd | BinOp::BitOr | BinOp::BitXor | BinOp::Shl | BinOp::Shr => {
-            equal(left, Ty::I64)?;
-            Ok(Ty::I64)
-        }
-    }
-}
-pub(super) fn ast_bin(op: ast::BinOp) -> BinOp {
-    match op {
-        ast::BinOp::Add => BinOp::Add,
-        ast::BinOp::Sub => BinOp::Sub,
-        ast::BinOp::Mul => BinOp::Mul,
-        ast::BinOp::Div => BinOp::Div,
-        ast::BinOp::Mod => BinOp::Mod,
-        ast::BinOp::Eq => BinOp::Eq,
-        ast::BinOp::Ne => BinOp::Ne,
-        ast::BinOp::Lt => BinOp::Lt,
-        ast::BinOp::Le => BinOp::Le,
-        ast::BinOp::Gt => BinOp::Gt,
-        ast::BinOp::Ge => BinOp::Ge,
-    }
-}
-
 #[cfg(test)]
 #[path = "chain_tests.rs"]
 mod chain_tests;

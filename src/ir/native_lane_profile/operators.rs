@@ -1,0 +1,53 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+
+//! The types of the operators of the candidate lane profile.
+
+use super::types::{Check, Ty, equal, reject, value};
+use crate::ast;
+use crate::ir::BinOp;
+
+pub(super) fn binary(op: &BinOp, left: Ty, right: Ty) -> Check<Ty> {
+    // Bool operations have i1 width in MLIR, but word width in the seed.
+    if left == Ty::Bool || right == Ty::Bool {
+        return reject("lane.bool.width");
+    }
+    let (left, right) = match (value(left), value(right)) {
+        (Ty::Never, other) | (other, Ty::Never) => (other, other),
+        pair => pair,
+    };
+    equal(left, right)?;
+    let compares = matches!(
+        op,
+        BinOp::Eq | BinOp::Ne | BinOp::Lt | BinOp::Le | BinOp::Gt | BinOp::Ge
+    );
+    if left == Ty::U64 && compares {
+        return Ok(Ty::I64);
+    }
+    if !matches!(left, Ty::I64 | Ty::F64 | Ty::Never) {
+        return reject("lane.binop.non_scalar");
+    }
+    match op {
+        BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div => Ok(left),
+        BinOp::Eq | BinOp::Ne | BinOp::Lt | BinOp::Le | BinOp::Gt | BinOp::Ge => Ok(Ty::I64),
+        BinOp::Mod | BinOp::BitAnd | BinOp::BitOr | BinOp::BitXor | BinOp::Shl | BinOp::Shr => {
+            equal(left, Ty::I64)?;
+            Ok(Ty::I64)
+        }
+    }
+}
+pub(super) fn ast_bin(op: ast::BinOp) -> BinOp {
+    match op {
+        ast::BinOp::Add => BinOp::Add,
+        ast::BinOp::Sub => BinOp::Sub,
+        ast::BinOp::Mul => BinOp::Mul,
+        ast::BinOp::Div => BinOp::Div,
+        ast::BinOp::Mod => BinOp::Mod,
+        ast::BinOp::Eq => BinOp::Eq,
+        ast::BinOp::Ne => BinOp::Ne,
+        ast::BinOp::Lt => BinOp::Lt,
+        ast::BinOp::Le => BinOp::Le,
+        ast::BinOp::Gt => BinOp::Gt,
+        ast::BinOp::Ge => BinOp::Ge,
+    }
+}

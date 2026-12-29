@@ -83,7 +83,6 @@ pub(super) fn source(node: &Node) -> &'static str {
         Node::Ref { .. } => "lane.source.reference",
         Node::Region { .. } => "lane.source.region",
         Node::Try { .. } => "lane.source.try",
-        Node::Assert { .. } => "lane.source.assert",
         Node::TypeAlias { .. } => "lane.source.type_alias",
         Node::ExternConst { .. } => "lane.source.extern_const",
         Node::Const { .. } | Node::Export { .. } | Node::Import { .. } => "lane.source.nested_item",

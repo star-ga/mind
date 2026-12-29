@@ -147,7 +147,7 @@ pub fn parse_postfix_rest(toks: Vec, pos: i64, buf: i64, recv: i64) -> ParseResu
             if tok_kind(toks, pos + 1) == tk_ident() {
                 let cty_lo: i64 = tok_lo(toks, pos + 1);
                 let cty_hi: i64 = tok_hi(toks, pos + 1);
-                if is_ident_i64(buf, cty_lo, cty_hi) == 1 {
+                if is_word_cast(buf, cty_lo, cty_hi) == 1 {
                     // GENERAL-PATH FLOAT (B0 lift): `EXPR as i64` now builds a REAL
                     // ast_cast node carrying width 64 instead of a value passthrough.
                     // The passthrough was correct for an integer source (a true no-op)
@@ -160,7 +160,7 @@ pub fn parse_postfix_rest(toks: Vec, pos: i64, buf: i64, recv: i64) -> ParseResu
                     // integer no-op semantics (identity copy) and lowers a FLOAT
                     // source through the SATURATING f64->i64 sequence. main.mind's own
                     // source has no `as i64` outside stripped comments, so its parse —
-                    // and every self-compile byte — is unchanged.
+                    // and every self-compile byte — is unchanged. `as u64` is the same node.
                     let c64: i64 = ast_new_cast(ast_span_lo(recv), cty_hi, recv, cty_lo, cty_hi, 64);
                     return parse_postfix_rest(toks, pos + 2, buf, c64);
                 }
@@ -191,7 +191,7 @@ pub fn parse_postfix_rest(toks: Vec, pos: i64, buf: i64, recv: i64) -> ParseResu
                     let cun: i64 = ast_new_cast(ast_span_lo(recv), cty_hi, recv, cty_lo, cty_hi, uw);
                     return parse_postfix_rest(toks, pos + 2, buf, cun);
                 }
-                // Any OTHER `as TARGET` (f32/u64/usize/...): explicitly
+                // Any OTHER `as TARGET` (f32/usize/...): explicitly
                 // UNSUPPORTED (fail-closed poison node -> 0B refusal). Before the
                 // B0 gate narrowing this fell through with `as` unconsumed —
                 // `x as f64` silently bound x's INT bits into a FLOAT-annotated

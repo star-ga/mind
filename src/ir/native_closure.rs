@@ -231,7 +231,7 @@ fn reachable_with_bindings(
         direct_calls(body, &mut callees);
         for (callee, arity) in callees {
             if let Some(expected) = bindings.get(&callee) {
-                if arity != *expected {
+                if !super::verify_calls::arity_admitted(&callee, *expected, arity) {
                     return reject(
                         "closure.intrinsic_arity",
                         format!(
@@ -463,7 +463,7 @@ pub fn admit_native_lane_closure(
     direct_calls(&ir.instrs, &mut top_level);
     for (name, arity) in top_level {
         if let Some(expected) = bindings.get(&name) {
-            if arity != *expected {
+            if !super::verify_calls::arity_admitted(&name, *expected, arity) {
                 return reject(
                     "closure.intrinsic_arity",
                     format!("module calls `{name}` with {arity} arguments; expected {expected}"),

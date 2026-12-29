@@ -5,10 +5,11 @@
 //! an admitted source, typed under the same call-resolution chain.
 
 use super::admit::source_facts;
+use super::operators::binary;
 use super::signature::extern_gate;
 use super::types::{
-    Callees, Check, Functions, LaneProfileRejection, Ty, Values, binary, call_type_ir,
-    conversion_type, equal, print_helper_type, reject, unify, value, word,
+    Callees, Check, Functions, LaneProfileRejection, Ty, Values, call_type_ir, conversion_type,
+    equal, print_helper_type, reject, unify, value, word,
 };
 use super::{arrays, lists, names};
 use crate::ast;
@@ -29,6 +30,11 @@ fn put(env: &mut Values, id: ValueId, ty: Ty) -> Check<()> {
         equal(ty, old)?;
     }
     Ok(())
+}
+
+/// The trap of an `assert`: its message or 0, and the two ends of its place.
+fn assert_trap(name: &str, args: &[Ty]) -> Option<Ty> {
+    (name == "__mind_assert_fail" && args == [Ty::I64; 3]).then_some(Ty::I64)
 }
 
 struct Ir<'a> {
@@ -79,6 +85,7 @@ impl Ir<'_> {
                     let ty = match conversion_type(name, &args)
                         .or_else(|| print_helper_type(name, &args, &self.callees))
                         .or_else(|| lists::ir_type(name, &args, &self.callees))
+                        .or_else(|| assert_trap(name, &args))
                     {
                         Some(ty) => ty,
                         None => call_type_ir(name, &args, self.callees)?,

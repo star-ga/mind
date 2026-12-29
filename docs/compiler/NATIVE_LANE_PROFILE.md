@@ -52,7 +52,15 @@ element that does not fold, including a division by zero or an overflow
 mismatched annotation (`lane.type.array`). In IR only an `ArrayLoad` may read a
 `ConstArray` result; the array value never enters the scalar type env.
 
-Unsigned integers, narrow integer expressions and casts, f32 and
+An `assert` with a condition of this profile is admitted, with a message and without one. A false
+one writes the line of the C runtime to stderr and ends with the status 77 on both backends. Its
+place is the one in its own file: when the text of the program gets longer on the way to the
+compiler, or has more than one file, the bridge writes the places as the last line of the text
+(`src/build/native_bridge/texts.rs`, `examples/mindc_mind/nb_assert.mind`). `x as u64` of an integer
+is admitted as an operand of a comparison of two such values, which has no sign, and of a further
+cast. A name, an operator, an argument and a result do not take it.
+
+Other unsigned integers, narrow integer expressions and casts, f32 and
 float-to-float casts, pointers, other aggregates, tensors, methods,
 implicit standard-library objects, closures and unrecognized syntax refuse.
 A typable `extern "C"` block is admitted when the selected compiler carries
