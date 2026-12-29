@@ -1,0 +1,211 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The second reading of the neighbour columns, part 11: nobody else can look at the output while columns wait. The
+// rows of a waiting column are stored later than the program says. That shows to another process with
+// the same pages, to a signal handler, to a request that the system still works on, and to a function in
+// another language. So each call that the program can reach has to be one of these: a function with a
+// body (its calls are looked at, too), a print, the trap of an assert, or an intrinsic whose name begins with
+// one of the words below. All else, also a name that is new, keeps the loops as written.
+// PART RULE: intrinsics and other parts only.
+
+import nb_assert;
+import nb_loop_fill_node;
+import nb_loop_fill_pure;
+import nb_loop_fill_ranges;
+import nb_opt_cols_check_tree;
+import nb_opt_licm_scan;
+
+// The four bytes w begin the name of an intrinsic of this process alone: load, stor, num_, bits, f64_, allo, free, real, read, writ, open, clos, argv, argc, vec_, asse, now_, memc.
+pub fn nbcv_word_own(w: i64) -> i64 {
+    if w == 1684107116 {
+        return 1;
+    }
+    if w == 1919906931 {
+        return 1;
+    }
+    if w == 1601009006 {
+        return 1;
+    }
+    if w == 1937008994 {
+        return 1;
+    }
+    if w == 1597257318 {
+        return 1;
+    }
+    if w == 1869376609 {
+        return 1;
+    }
+    if w == 1701147238 {
+        return 1;
+    }
+    if w == 1818322290 {
+        return 1;
+    }
+    if w == 1684104562 {
+        return 1;
+    }
+    if w == 1953067639 {
+        return 1;
+    }
+    if w == 1852141679 {
+        return 1;
+    }
+    if w == 1936682083 {
+        return 1;
+    }
+    if w == 1986490977 {
+        return 1;
+    }
+    if w == 1667723873 {
+        return 1;
+    }
+    if w == 1600349558 {
+        return 1;
+    }
+    if w == 1702064993 {
+        return 1;
+    }
+    if w == 1601662830 {
+        return 1;
+    }
+    if w == 1668113773 {
+        return 1;
+    }
+    0
+}
+
+// The same behind `sys_`: exit, cloc, nano, open, clos, newf, fsta, lsee, fsyn, mkdi, unli, rena, getd, getu.
+pub fn nbcv_word_sys(w: i64) -> i64 {
+    if w == 1953069157 {
+        return 1;
+    }
+    if w == 1668246627 {
+        return 1;
+    }
+    if w == 1869504878 {
+        return 1;
+    }
+    if w == 1852141679 {
+        return 1;
+    }
+    if w == 1936682083 {
+        return 1;
+    }
+    if w == 1719100782 {
+        return 1;
+    }
+    if w == 1635021670 {
+        return 1;
+    }
+    if w == 1701147500 {
+        return 1;
+    }
+    if w == 1853453158 {
+        return 1;
+    }
+    if w == 1768188781 {
+        return 1;
+    }
+    if w == 1768713845 {
+        return 1;
+    }
+    if w == 1634624882 {
+        return 1;
+    }
+    if w == 1685349735 {
+        return 1;
+    }
+    if w == 1970562407 {
+        return 1;
+    }
+    0
+}
+
+// 1 iff the callee, which is no function of the module, touches no memory that others see.
+pub fn nbcv_harmless(cv: i64, leaf: i64) -> i64 {
+    let buf: i64 = nbcv_g(cv, 1);
+    let a: i64 = buf + nblc_f(leaf, 1);
+    let n: i64 = nblc_f(leaf, 2) - nblc_f(leaf, 1);
+    let w: i64 = __mind_load_i64(a);
+    // `print`, `println`
+    if n == 5 {
+        return nbfp_same_word(w & 1099511627775, 500068610672);
+    }
+    if n == 7 {
+        return nbfp_same_word(nbat_kind(buf, nblc_f(leaf, 1), nblc_f(leaf, 2)), 121) | nbfp_same_word(w & 72057594037927935, 31081494762582640);
+    }
+    // `__mind_` and four bytes more
+    if n < 11 {
+        return 0;
+    }
+    if (w & 72057594037927935) != 26850548165467999 {
+        return 0;
+    }
+    let next: i64 = __mind_load_i64(a + 7) & 4294967295;
+    if next == 1601403251 {
+        return nbcv_word_sys(__mind_load_i64(a + 11) & 4294967295);
+    }
+    nbcv_word_own(next)
+}
+
+// The number of the function that the leaf names, or -1.
+pub fn nbcv_fn_number(cv: i64, leaf: i64) -> i64 {
+    let mut hit: i64 = 0 - 1;
+    let mut i: i64 = 0;
+    let mut q1: i64 = i < nbcv_g(cv, 30) && hit < 0;
+    while q1 == 1 {
+        let f: i64 = __mind_load_i64(nbcv_g(cv, 29) + i * 8);
+        if nbfc_is(f, 5) == 1 {
+            hit = if nbcv_name_is(cv, leaf, nblc_f(f, 3)) == 1 { i } else { hit };
+        }
+        i = i + 1;
+        q1 = i < nbcv_g(cv, 30) && hit < 0;
+    }
+    hit
+}
+
+pub fn nbcv_nobody_looks(cv: i64) -> i64 {
+    let n: i64 = nbcv_g(cv, 30);
+    let seen: i64 = __mind_alloc(n * 8 + 8);
+    let todo: i64 = nbfn_list(n + 1);
+    let mut i: i64 = 0;
+    while i < n {
+        let f: i64 = __mind_load_i64(nbcv_g(cv, 29) + i * 8);
+        let own: i64 = nbfc_is(f, 5) * if nblc_f(f, 1) >= nbcv_g(cv, 31) { 1 } else { 0 };
+        __mind_store_i64(seen + i * 8, own);
+        let _a: i64 = if own == 1 { nbfn_add(todo, f) } else { 0 };
+        i = i + 1;
+    }
+    let calls: i64 = nbfn_list(20000);
+    i = 0;
+    while i < nbfn_len(todo) {
+        __mind_store_i64(calls + 8, 0);
+        if nbcv_each(nblc_f(nbfn_at(todo, i), 5), 4, calls) == 0 {
+            return nbcv_no(cv, 601);
+        }
+        let mut j: i64 = 0;
+        while j < nbfn_len(calls) {
+            let leaf: i64 = nblc_f(nbfn_at(calls, j), 3);
+            let q: i64 = nbcv_fn_number(cv, leaf);
+            if q < 0 {
+                if nbcv_harmless(cv, leaf) == 0 {
+                    return nbcv_no(cv, 600);
+                }
+            }
+            if q >= 0 {
+                if nblc_f(__mind_load_i64(nbcv_g(cv, 29) + q * 8), 5) == 0 {
+                    return nbcv_no(cv, 602);
+                }
+                if __mind_load_i64(seen + q * 8) == 0 {
+                    __mind_store_i64(seen + q * 8, 1);
+                    let _a: i64 = nbfn_add(todo, __mind_load_i64(nbcv_g(cv, 29) + q * 8));
+                }
+            }
+            j = j + 1;
+        }
+        i = i + 1;
+    }
+    1
+}

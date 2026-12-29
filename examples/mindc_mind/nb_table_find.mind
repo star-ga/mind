@@ -171,6 +171,31 @@ pub fn nbtf_loads_from(lx: i64, i: i64) -> i64 {
     more + nbtf_loads(buf, ast_child2(s))
 }
 
+// 1 iff the value v takes the byte j behind that of the value `first`, with its factor and its step.
+pub fn nbtf_beside(lx: i64, v: i64, first: i64, j: i64) -> i64 {
+    let buf: i64 = nbfm_buf(lx);
+    let a: i64 = __mind_load_i64(v);
+    let from: i64 = __mind_load_i64(v + 8);
+    if nbfa_size(lx, a, from, 1, 64) > 64 {
+        return 0;
+    }
+    let e: i64 = nbfa_put(lx, a, from, 1, nbfn_int(0));
+    let e0: i64 = nbfa_put(lx, __mind_load_i64(first), __mind_load_i64(first + 8), 1, nbfn_int(0));
+    if nbfa_offset(buf, e) != nbfa_offset(buf, e0) + j {
+        return 0;
+    }
+    if nbfm_same(buf, nbfa_part_base(buf, e), nbfa_part_base(buf, e0)) == 0 {
+        return 0;
+    }
+    if nbfm_same(buf, __mind_load_i64(v + 16), __mind_load_i64(first + 16)) == 0 {
+        return 0;
+    }
+    if nbtf_step(lx, v) != nbtf_step(lx, first) {
+        return 0;
+    }
+    1
+}
+
 // 1 iff number j of the three stores takes value j of three bytes in a row, for each j from j on. t = the table
 // of the stores (nb_loop_apart.mind), vs = the list of the values so far.
 pub fn nbtf_three(lx: i64, r: i64, t: i64, vs: i64) -> i64 {
@@ -190,24 +215,7 @@ pub fn nbtf_three(lx: i64, r: i64, t: i64, vs: i64) -> i64 {
         return 0;
     }
     let _v: i64 = nbfn_add(vs, v);
-    let a: i64 = __mind_load_i64(v);
-    let from: i64 = __mind_load_i64(v + 8);
-    if nbfa_size(lx, a, from, 1, 64) > 64 {
-        return 0;
-    }
-    let first: i64 = nbfn_at(vs, 0);
-    let e: i64 = nbfa_put(lx, a, from, 1, nbfn_int(0));
-    let e0: i64 = nbfa_put(lx, __mind_load_i64(first), __mind_load_i64(first + 8), 1, nbfn_int(0));
-    if nbfa_offset(buf, e) != nbfa_offset(buf, e0) + j {
-        return 0;
-    }
-    if nbfm_same(buf, nbfa_part_base(buf, e), nbfa_part_base(buf, e0)) == 0 {
-        return 0;
-    }
-    if nbfm_same(buf, __mind_load_i64(v + 16), __mind_load_i64(first + 16)) == 0 {
-        return 0;
-    }
-    if nbtf_step(lx, v) != nbtf_step(lx, first) {
+    if nbtf_beside(lx, v, nbfn_at(vs, 0), j) == 0 {
         return 0;
     }
     nbtf_three(lx, r, t, vs)

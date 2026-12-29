@@ -15,6 +15,7 @@ import nb_ast;
 import nb_frame_array_block;
 import nb_loop_fill_node;
 import nb_opt_cols_kernel;
+import nb_opt_cols_fill;
 import nb_opt_cols_node;
 import nb_opt_cols_rows;
 import nb_opt_cols_rows2;
@@ -175,7 +176,7 @@ pub fn nbcm_fill(g: i64, l: i64, at: i64) -> i64 {
     let v: i64 = nbfn_bin(op_bitor(), nbfn_bin(op_bitor(), nbcm_byte(g, 0), nbcm_byte(g, 1)), nbcm_byte(g, 2));
     let to: i64 = nbcn_sum(nbcn_name(g, 13), nbfn_bin(op_mul(), nbcn_name(g, 11), nbfn_int(4)));
     let _s: i64 = nbcm_add(b, nbfn_call(nbcn_tx(g), 4, 16, to, v)) + nbcm_add(b, nbcm_up(g, 11, 1));
-    nbcm_add(l, nbsd_while(at, nbfn_bin(op_le(), nbcn_name(g, 11), nbcn_name(g, 12)), b))
+    nbcm_add(l, nbcx_ways(g, nbsd_while(at, nbfn_bin(op_le(), nbcn_name(g, 11), nbcn_name(g, 12)), b), at))
 }
 
 // ---- the columns that wait ----

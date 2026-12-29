@@ -54,7 +54,7 @@ import nb_x86_ymm_bank;
 import nb_exit;
 import nb_opt_level;
 import nb_opt_licm;
-import nb_opt_cols;
+import nb_opt_cols_check;
 import nb_opt_cols_kernel;
 import nb_opt_rows_emit;
 import nb_opt_rows_env;
@@ -38314,12 +38314,12 @@ pub fn nb_lower_fn_routed_ctx(buf: i64, node: i64, is_entry: i64, calls: i64, nc
     back
 }
 
-// Neighbour columns on their colour tables (nb_opt_cols.mind) come in front of all other rules for
-// loops. A body with them that cannot be lowered is lowered again without them.
+// Neighbour columns on their colour tables (nb_opt_cols.mind, read again in nb_opt_cols_check.mind)
+// come in front of all other rules for loops. A body with them that cannot be lowered is lowered again without them.
 pub fn nb_lower_fn_loops(buf: i64, node: i64, is_entry: i64, calls: i64, ncalls0: i64, srt: i64, frt: i64, uses_argv: i64, ordered: i64, n_fns: i64, rod: i64, route: i64, fobs: i64, ctx: i64) -> NbState {
     let ready: i64 = nbi_ready(buf, node, uses_argv, ordered, n_fns);
     let arena_end: i64 = if ctx == 0 { nb_arena_addr() + nb_arena_bytes() } else { 0 };
-    let cols: i64 = nbcg_fn_node(buf, ready, uses_argv, ordered, n_fns, srt, nb_arena_addr(), arena_end);
+    let cols: i64 = nbcv_fn_node(buf, ready, uses_argv, ordered, n_fns, srt, nb_arena_addr(), arena_end);
     if cols != ready {
         let rod0: i64 = nbh_mark_rod(rod);
         let cs: NbState = nb_lower_fn_rules(buf, node, cols, is_entry, calls, ncalls0, srt, frt, uses_argv, ordered, n_fns, rod, route, fobs, ctx);
@@ -38331,7 +38331,7 @@ pub fn nb_lower_fn_loops(buf: i64, node: i64, is_entry: i64, calls: i64, ncalls0
         }
         let _cl: i64 = nbh_back_rod(rod, rod0) + nb_fc_rollback(ctx);
     }
-    nb_lower_fn_rules(buf, node, ready, is_entry, calls, ncalls0, srt, frt, uses_argv, ordered, n_fns, rod, route, fobs, ctx)
+    nb_lower_fn_rules(buf, nbcv_back(node, cols), nbcv_back(ready, cols), is_entry, calls, ncalls0, srt, frt, uses_argv, ordered, n_fns, rod, route, fobs, ctx)
 }
 
 // A body with the row test (nb_loop_test.mind) and then a table of values (nb_loop_fill.mind,

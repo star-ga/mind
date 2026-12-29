@@ -1,0 +1,182 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The second reading of the neighbour columns, part 2: a test as a list of parts, and the position as the
+// rows as written move it. The guard of the keys is read in nb_opt_cols_check_guard.mind.
+// PART RULE: intrinsics and other parts only.
+
+import nb_loop_fill_node;
+import nb_loop_fill_pure;
+import nb_loop_fill_ranges;
+import nb_opt_cols_check_tree;
+import nb_opt_cols_check_type;
+import nb_opt_licm_scan;
+
+// ---- a test as a list of parts ----
+// 1 iff e cannot stop, reads no memory, and reads no name that the rows bind.
+pub fn nbcv_calm(cv: i64, e0: i64) -> i64 {
+    let e: i64 = nbfp_skip(e0);
+    if e == 0 {
+        return 0;
+    }
+    let k: i64 = nblc_f(e, 0);
+    let q1: i64 = k == 1 || k == 24;
+    if q1 == 1 {
+        return 1;
+    }
+    if k == 2 {
+        return nbfp_same_word(nbcv_seen(cv, nbcv_g(cv, 11), 2, e), 0);
+    }
+    let q2: i64 = k == 14 || k == 25;
+    if q2 == 1 {
+        return nbcv_calm(cv, nblc_f(e, 3));
+    }
+    if k == 4 {
+        let c: i64 = nbfn_call_class(nbcv_g(cv, 1), e);
+        return nbfp_same_word((c - 33) * (c - 34), 0) * nbcv_calm(cv, nbfn_arg(e, 0));
+    }
+    if k != 3 {
+        return 0;
+    }
+    let q3: i64 = nblc_f(e, 6) == 4 || nblc_f(e, 6) == 16;
+    if q3 == 1 {
+        if nbcv_lit(cv, nblc_f(e, 4)) <= 0 {
+            return 0;
+        }
+    }
+    nbcv_calm(cv, nblc_f(e, 3)) * nbcv_calm(cv, nblc_f(e, 4))
+}
+
+// 1 iff e is a comparison, or two of them with `|`: its value is 0 or 1, so `&` is `and`.
+pub fn nbcv_yes_no(e0: i64) -> i64 {
+    let e: i64 = nbfp_skip(e0);
+    if nbfc_is(e, 3) == 0 {
+        return 0;
+    }
+    let op: i64 = nblc_f(e, 6);
+    let q1: i64 = op >= 5 && op <= 10;
+    if q1 == 1 {
+        return 1;
+    }
+    let q2: i64 = op == 11 || op == 12;
+    if q2 == 1 {
+        return nbcv_yes_no(nblc_f(e, 3)) * nbcv_yes_no(nblc_f(e, 4));
+    }
+    0
+}
+
+// The parts of the `&` tree c go to l. 1 = each one is a calm yes or no.
+pub fn nbcv_parts(cv: i64, c0: i64, l: i64) -> i64 {
+    let c: i64 = nbfp_skip(c0);
+    if nbfc_is(c, 3) == 1 {
+        if nblc_f(c, 6) == 11 {
+            return nbcv_parts(cv, nblc_f(c, 3), l) * nbcv_parts(cv, nblc_f(c, 4), l);
+        }
+    }
+    if nbcv_lit(cv, c) == 1 {
+        return 1;
+    }
+    let q1: i64 = nbfn_len(l) >= __mind_load_i64(l) || nbcv_yes_no(c) == 0;
+    if q1 == 1 {
+        return 0;
+    }
+    let _a: i64 = nbfn_add(l, c);
+    nbcv_calm(cv, c)
+}
+
+// The number of the part `a op ..` from i on, or -1.
+pub fn nbcv_part(cv: i64, l: i64, op: i64, a: i64, i: i64) -> i64 {
+    if i >= nbfn_len(l) {
+        return 0 - 1;
+    }
+    let c: i64 = nbfn_at(l, i);
+    if nblc_f(c, 6) == op {
+        if nbcv_eq(cv, nblc_f(c, 3), a) == 1 {
+            return i;
+        }
+    }
+    nbcv_part(cv, l, op, a, i + 1)
+}
+
+// The right side of the first part `a op ..`, or 0.
+pub fn nbcv_right(cv: i64, l: i64, op: i64, a: i64) -> i64 {
+    let i: i64 = nbcv_part(cv, l, op, a, 0);
+    if i < 0 {
+        return 0;
+    }
+    nblc_f(nbfn_at(l, i), 4)
+}
+
+pub fn nbcv_holds(cv: i64, l: i64, want: i64) -> i64 {
+    let mut hit: i64 = 0;
+    let mut i: i64 = 0;
+    let mut q1: i64 = i < nbfn_len(l) && hit == 0;
+    while q1 == 1 {
+        hit = nbcv_eq(cv, nbfn_at(l, i), want);
+        i = i + 1;
+        q1 = i < nbfn_len(l) && hit == 0;
+    }
+    hit
+}
+
+// 1 iff the test of the column says `x >= 0.0` for the f64 name x. No NaN passes it.
+pub fn nbcv_not_below(cv: i64, x: i64) -> i64 {
+    // A number in the text has no sign.
+    if nbfc_is(x, 24) == 1 {
+        return 1;
+    }
+    nbfp_same_word(nbcv_whole_f64(cv, nbcv_right(cv, nbcv_g(cv, 17), 9, x)), 0)
+}
+
+// ---- the position, as the rows as written move it ----
+// The one statement of the rows, but for the last, that assigns: `p = p + s` for an f64 name p, and s is an
+// f64 name or a number.
+pub fn nbcv_moves(cv: i64) -> i64 {
+    let rows: i64 = nbcv_g(cv, 11);
+    let mut at: i64 = 0 - 1;
+    let mut i: i64 = 0;
+    while i < nblc_f(rows, 6) - 1 {
+        if nbfc_is(nbfc_stmt(rows, i), 21) == 1 {
+            if at >= 0 {
+                return nbcv_no(cv, 101);
+            }
+            at = i;
+        }
+        i = i + 1;
+    }
+    if at < 0 {
+        return nbcv_no(cv, 101);
+    }
+    let a: i64 = nbfc_stmt(rows, at);
+    let p: i64 = nblc_f(a, 3);
+    let v: i64 = nbfp_skip(nblc_f(a, 5));
+    if nbfc_is(p, 2) * nbfc_is(v, 3) == 0 {
+        return nbcv_no(cv, 101);
+    }
+    let s: i64 = nbfp_skip(nblc_f(v, 4));
+    let q1: i64 = nblc_f(v, 6) != 1 || nbcv_name_is(cv, nblc_f(v, 3), p) == 0;
+    let q2: i64 = q1 == 1 || nbfc_is(s, 2) + nbfc_is(s, 24) == 0;
+    if q2 == 1 {
+        return nbcv_no(cv, 101);
+    }
+    let _p: i64 = nbcv_s(cv, 12, p) + nbcv_s(cv, 13, s) + nbcv_s(cv, 14, at);
+    // No other name of the rows is p or s, and p is not read behind its step.
+    let q3: i64 = nbcv_type(cv, p) != 2 || nbcv_type(cv, s) != 2;
+    let q4: i64 = q3 == 1 || nbcv_name_is(cv, s, p) == 1;
+    if q4 == 1 {
+        return nbcv_no(cv, 102);
+    }
+    let q5: i64 = nbcv_seen(cv, rows, 1, p) != 1 || nbcv_seen(cv, rows, 2, p) + nbcv_seen(cv, rows, 1, s) + nbcv_seen(cv, rows, 2, s) != 0;
+    if q5 == 1 {
+        return nbcv_no(cv, 102);
+    }
+    i = at + 1;
+    while i < nblc_f(rows, 6) {
+        if nbcv_seen(cv, nbfc_stmt(rows, i), 4, p) != 0 {
+            return nbcv_no(cv, 103);
+        }
+        i = i + 1;
+    }
+    1
+}

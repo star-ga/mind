@@ -1,0 +1,384 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The second reading of the neighbour columns, part 6: whole numbers as sums of products of names, and
+// what the tests of the new tree prove about them.
+//
+// A test in the tree is `T1 | T2 | .. >= 0`: no term is below 0. A term may be `A & B`: one of the two is
+// not below 0. A term is calculated modulo 2^64, and so is its sum of products, so both have the same
+// 64 bits. A sum is a FACT (true for whole numbers with no limit) only when the size that it can
+// reach stays below 2^62. The limits of a name x come from two terms alone:
+//     U - x >= 0 with a number U >= 0:    U - x cannot wrap below, so x <= U and x > U - 2^63;
+//     x - L >= 0 with a number L <= U:    then x - L cannot wrap either, so x >= L.
+// The value of `/`, `%`, `>>`, `&`, a load or an `if` is one more name (an atom): two of them are the same
+// one when operation and operands are equal.
+// The kind of a fact: 1 = in front of the pair, where the counter x has its first value; 2 = at one
+// column. A fact of kind 1 with x in it says nothing at a column.
+// PART RULE: intrinsics and other parts only.
+
+import nb_loop_fill_node;
+import nb_loop_fill_pure;
+import nb_loop_fill_ranges;
+import nb_opt_cols_check_key;
+import nb_opt_cols_check_table;
+import nb_opt_cols_check_tree;
+import nb_opt_cols_check_type;
+import nb_opt_licm_scan;
+
+pub fn nbcv_far() -> i64 {
+    4611686018427387904
+}
+
+// ---- atoms: [operation, number, sum of the operand, tree] ----
+// A new name leaf for atom number i, outside of the 96 names of the rule.
+pub fn nbcv_atom_leaf(cv: i64, i: i64) -> i64 {
+    let t: i64 = __mind_alloc(16);
+    __mind_store_i64(t, 3 + (33 + i) * 256);
+    __mind_store_i64(t + 8, 0);
+    let lo: i64 = t - nbcv_g(cv, 1);
+    let n: i64 = nbfn_new(2, 0, 0, 0, 0);
+    __mind_store_i64(n + 8, lo);
+    __mind_store_i64(n + 16, lo + 2);
+    n
+}
+
+// The atom `sum op v`, or the tree e when op = 0. The table has room for 60.
+pub fn nbcv_atom(cv: i64, op: i64, v: i64, sum: i64, e: i64) -> i64 {
+    let l: i64 = nbcv_g(cv, 38);
+    let mut i: i64 = 0;
+    while i < nbfn_len(l) {
+        let a: i64 = nbfn_at(l, i);
+        let q1: i64 = nblc_f(a, 0) == op && nblc_f(a, 1) == v;
+        if q1 == 1 {
+            let same: i64 = if op == 0 { nbcv_eq(cv, nblc_f(a, 3), e) } else { nbcv_zero_sum(nbfp_sum(nbcv_g(cv, 1), nblc_f(a, 2), sum, 0 - 1)) };
+            if same == 1 {
+                return nbcv_of_name(cv, nblc_f(a, 4));
+            }
+        }
+        i = i + 1;
+    }
+    if i >= 60 {
+        return nbfp_bad(nbfp_new());
+    }
+    let a: i64 = __mind_alloc(40);
+    __mind_store_i64(a, op);
+    __mind_store_i64(a + 8, v);
+    __mind_store_i64(a + 16, sum);
+    __mind_store_i64(a + 24, e);
+    __mind_store_i64(a + 32, nbcv_atom_leaf(cv, i));
+    let _a: i64 = nbfn_add(l, a);
+    nbcv_of_name(cv, nblc_f(a, 4))
+}
+
+pub fn nbcv_of_name(cv: i64, leaf: i64) -> i64 {
+    let t: i64 = nbfp_product(1);
+    __mind_store_i64(t + 8, 1);
+    __mind_store_i64(t + 16, leaf);
+    nbfp_put(nbcv_g(cv, 1), nbfp_new(), t, 0)
+}
+
+// ---- sums ----
+// p when each factor lies within `most`, so that no factor of a sum of sums can wrap; else not known.
+pub fn nbcv_tame(p: i64, most: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < nbfp_len(p) {
+        let c: i64 = __mind_load_i64(nbfp_at(p, i));
+        let q1: i64 = c > most || c < 0 - most;
+        if q1 == 1 {
+            return nbfp_bad(p);
+        }
+        i = i + 1;
+    }
+    p
+}
+
+pub fn nbcv_number(cv: i64, v: i64) -> i64 {
+    nbcv_tame(nbfp_put(nbcv_g(cv, 1), nbfp_new(), nbfp_product(v), 0), 1 << 50)
+}
+
+// The sum of e. open = 1: a name of list 23 stands for its `let`. Every name has to be an i64.
+pub fn nbcv_sum(cv: i64, e0: i64, open: i64) -> i64 {
+    let e: i64 = nbfp_skip(e0);
+    let bad: i64 = nbfp_bad(nbfp_new());
+    let q1: i64 = e == 0 || nbcv_s(cv, 28, nbcv_g(cv, 28) - 1) <= 0;
+    if q1 == 1 {
+        return bad;
+    }
+    let k: i64 = nblc_f(e, 0);
+    if k == 1 {
+        return nbcv_number(cv, nbfn_lit(nbcv_g(cv, 1), e));
+    }
+    if k == 2 {
+        let l: i64 = nbcv_g(cv, 23);
+        let q: i64 = if open == 1 { nbcv_find(cv, l, e, nbfn_len(l)) } else { 0 - 1 };
+        if q >= 0 {
+            return nbcv_sum(cv, nblc_f(nbfn_at(l, q), 5), open);
+        }
+        let q2: i64 = nbcv_code(e) != 0 || nbcv_whole(cv, e) == 0;
+        if q2 == 1 {
+            return bad;
+        }
+        return nbcv_of_name(cv, e);
+    }
+    if k == 25 {
+        let q3: i64 = nbcv_is_cast(cv, e, 64) == 1 && nbcv_whole(cv, nblc_f(e, 3)) == 1;
+        if q3 == 1 {
+            return nbcv_sum(cv, nblc_f(e, 3), open);
+        }
+        return nbcv_atom(cv, 0, 0, 0, e);
+    }
+    let q4: i64 = k == 4 || k == 16;
+    let q5: i64 = q4 == 1 || k == 14;
+    if q5 == 1 {
+        return nbcv_atom(cv, 0, 0, 0, e);
+    }
+    let q6: i64 = k != 3 || nbcv_code(e) != 0;
+    if q6 == 1 {
+        return bad;
+    }
+    nbcv_sum_op(cv, e, nblc_f(e, 6), open)
+}
+
+pub fn nbcv_sum_op(cv: i64, e: i64, op: i64, open: i64) -> i64 {
+    let buf: i64 = nbcv_g(cv, 1);
+    if op <= 3 {
+        let a: i64 = nbcv_sum(cv, nblc_f(e, 3), open);
+        let b: i64 = nbcv_sum(cv, nblc_f(e, 4), open);
+        if op == 3 {
+            return nbcv_tame(nbfp_mul(buf, nbcv_tame(a, 1 << 28), nbcv_tame(b, 1 << 28)), 1 << 50);
+        }
+        return nbcv_tame(nbfp_sum(buf, a, b, 3 - op * 2), 1 << 50);
+    }
+    let v: i64 = nbcv_lit(cv, nblc_f(e, 4));
+    let q1: i64 = v >= 0 && v < 63;
+    let shift: i64 = nbfp_same_word(op, 15) * if q1 == 1 { 1 } else { 0 };
+    let q2: i64 = op == 4 || op == 16;
+    let q3: i64 = q2 == 1 && v > 0;
+    let q4: i64 = shift == 1 || q3 == 1;
+    if q4 == 1 {
+        // The sum of the operand has to be its value: the caller asks that with nbcv_fits.
+        if nbcv_whole(cv, nblc_f(e, 3)) == 1 {
+            return nbcv_cut(cv, op, v, nbcv_sum(cv, nblc_f(e, 3), open));
+        }
+    }
+    nbcv_atom(cv, 0, 0, 0, e)
+}
+
+// `a / v`, `a % v` or `a >> v`; of a number it is a number.
+pub fn nbcv_cut(cv: i64, op: i64, v: i64, a: i64) -> i64 {
+    if __mind_load_i64(a) == 0 {
+        return a;
+    }
+    if nbfp_is_number(a, 0) == 1 {
+        let n: i64 = nbfp_number(a);
+        return nbcv_number(cv, if op == 4 { n / v } else if op == 16 { n % v } else { n >> v });
+    }
+    nbcv_atom(cv, op, v, a, 0)
+}
+
+pub fn nbcv_whole(cv: i64, e: i64) -> i64 {
+    let left: i64 = nbcv_g(cv, 28);
+    let t: i64 = nbcv_type(cv, e);
+    let _w: i64 = nbcv_s(cv, 28, left - 1);
+    nbfp_same_word(t, 1)
+}
+
+pub fn nbcv_sum_of(cv: i64, e: i64, open: i64) -> i64 {
+    let _w: i64 = nbcv_s(cv, 28, 4000);
+    nbcv_sum(cv, e, open)
+}
+
+pub fn nbcv_less(cv: i64, a: i64, b: i64) -> i64 {
+    nbcv_tame(nbfp_sum(nbcv_g(cv, 1), a, b, 0 - 1), 1 << 51)
+}
+
+// ---- facts: list 36 of [kind, sum, other sum or 0] ----
+// The terms of the `|` tree e become facts of this kind. The name `known` stands for terms that are read
+// already. 1 = each term is read.
+pub fn nbcv_terms(cv: i64, e0: i64, kind: i64, known: i64) -> i64 {
+    let e: i64 = nbfp_skip(e0);
+    if e == 0 {
+        return 0;
+    }
+    let q1: i64 = known >= 0 && nbcv_is_h(cv, e, known) == 1;
+    if q1 == 1 {
+        return 1;
+    }
+    let mut a: i64 = e;
+    let mut b: i64 = 0;
+    if nbfc_is(e, 3) == 1 {
+        if nblc_f(e, 6) == 12 {
+            return nbcv_terms(cv, nblc_f(e, 3), kind, known) * nbcv_terms(cv, nblc_f(e, 4), kind, known);
+        }
+        if nblc_f(e, 6) == 11 {
+            a = nblc_f(e, 3);
+            b = nblc_f(e, 4);
+        }
+    }
+    let l: i64 = nbcv_g(cv, 36);
+    let q2: i64 = nbfn_len(l) >= __mind_load_i64(l) || nbcv_calm(cv, e) == 0;
+    if q2 == 1 {
+        return 0;
+    }
+    let f: i64 = __mind_alloc(24);
+    __mind_store_i64(f, kind);
+    __mind_store_i64(f + 8, nbcv_sum_of(cv, a, 0));
+    __mind_store_i64(f + 16, if b == 0 { 0 } else { nbcv_sum_of(cv, b, 0) });
+    let _a: i64 = nbfn_add(l, f);
+    1
+}
+
+// 1 iff fact f may be used for a question of this kind.
+pub fn nbcv_counts(cv: i64, f: i64, kind: i64) -> i64 {
+    if nblc_f(f, 0) == kind {
+        return 1;
+    }
+    if kind != 2 {
+        return 0;
+    }
+    if nblc_f(f, 2) != 0 {
+        return nbcv_has_not(cv, nblc_f(f, 1), nbcv_g(cv, 4)) * nbcv_has_not(cv, nblc_f(f, 2), nbcv_g(cv, 4));
+    }
+    nbcv_has_not(cv, nblc_f(f, 1), nbcv_g(cv, 4))
+}
+
+// 1 iff the name is not in p, nor in the operand of an atom in p. An atom that is a tree can hold it: no.
+pub fn nbcv_has_not(cv: i64, p: i64, leaf: i64) -> i64 {
+    let mut ok: i64 = 1;
+    let mut i: i64 = 0;
+    while i < nbfp_len(p) {
+        let t: i64 = nbfp_at(p, i);
+        let n: i64 = if __mind_load_i64(t) == 0 { 0 } else { __mind_load_i64(t + 8) };
+        let mut j: i64 = 0;
+        let mut q1: i64 = j < n && ok == 1;
+        while q1 == 1 {
+            ok = nbcv_not_in(cv, __mind_load_i64(t + 16 + j * 8), leaf);
+            j = j + 1;
+            q1 = j < n && ok == 1;
+        }
+        i = i + 1;
+    }
+    ok
+}
+
+pub fn nbcv_not_in(cv: i64, x: i64, leaf: i64) -> i64 {
+    let l: i64 = nbcv_g(cv, 38);
+    let mut i: i64 = 0;
+    while i < nbfn_len(l) {
+        let a: i64 = nbfn_at(l, i);
+        if nbcv_name_is(cv, x, nblc_f(a, 4)) == 1 {
+            return if nblc_f(a, 0) == 0 { 0 } else { nbcv_has_not(cv, nblc_f(a, 2), leaf) };
+        }
+        i = i + 1;
+    }
+    1 - nbcv_name_is(cv, x, leaf)
+}
+
+// The number c when p is c + sign * leaf, else a number below all limits.
+pub fn nbcv_alone(cv: i64, p: i64, leaf: i64, sign: i64) -> i64 {
+    let d: i64 = nbfp_sum(nbcv_g(cv, 1), p, nbcv_of_name(cv, leaf), 0 - sign);
+    let q1: i64 = __mind_load_i64(d) == 0 || nbfp_is_number(d, 0) == 0;
+    if q1 == 1 {
+        return 0 - nbcv_far();
+    }
+    nbfp_number(d)
+}
+
+// The smallest U >= 0 of a term U - leaf, or -1. Such a term alone says leaf <= U.
+pub fn nbcv_top(cv: i64, leaf: i64, kind: i64) -> i64 {
+    let l: i64 = nbcv_g(cv, 36);
+    let mut up: i64 = 0 - 1;
+    let mut i: i64 = 0;
+    while i < nbfn_len(l) {
+        let f: i64 = nbfn_at(l, i);
+        let q1: i64 = nblc_f(f, 2) == 0 && nbcv_counts(cv, f, kind) == 1;
+        if q1 == 1 {
+            let u: i64 = nbcv_alone(cv, nblc_f(f, 1), leaf, 0 - 1);
+            let q2: i64 = up < 0 || u < up;
+            let q3: i64 = u >= 0 && q2 == 1;
+            up = if q3 == 1 { u } else { up };
+        }
+        i = i + 1;
+    }
+    up
+}
+
+// The size that the name can reach for a question of this kind, by the two terms of the head.
+pub fn nbcv_limit(cv: i64, leaf: i64, kind: i64) -> i64 {
+    let l: i64 = nbcv_g(cv, 36);
+    let up: i64 = nbcv_top(cv, leaf, kind);
+    let mut low: i64 = 0 - nbcv_far();
+    let mut i: i64 = 0;
+    while i < nbfn_len(l) {
+        let f: i64 = nbfn_at(l, i);
+        let q1: i64 = nblc_f(f, 2) == 0 && nbcv_counts(cv, f, kind) == 1;
+        if q1 == 1 {
+            let m: i64 = nbcv_alone(cv, nblc_f(f, 1), leaf, 1);
+            let q2: i64 = m > 0 - nbcv_far() && 0 - m > low;
+            low = if q2 == 1 { 0 - m } else { low };
+        }
+        i = i + 1;
+    }
+    let q3: i64 = up < 0 || low <= 0 - nbcv_far();
+    let q4: i64 = q3 == 1 || low > up;
+    if q4 == 1 {
+        return nbcv_far();
+    }
+    if up > 0 - low { up } else { 0 - low }
+}
+
+// The size that atom or name x can reach. `a >> v` and `a / v` are not larger than a, `a % v` is below v.
+pub fn nbcv_size_name(cv: i64, x: i64, kind: i64) -> i64 {
+    let buf: i64 = nbcv_g(cv, 1);
+    let l: i64 = nbcv_g(cv, 38);
+    let mut i: i64 = 0;
+    while i < nbfn_len(l) {
+        let a: i64 = nbfn_at(l, i);
+        if nblc_hits(buf, x, nblc_f(nblc_f(a, 4), 1), nblc_f(nblc_f(a, 4), 2)) == 1 {
+            if nblc_f(a, 0) == 0 {
+                return nbcv_far();
+            }
+            let s: i64 = nbcv_size(cv, nblc_f(a, 2), kind);
+            let q1: i64 = nblc_f(a, 0) == 16 && s < nbcv_far();
+            return if q1 == 1 { nblc_f(a, 1) } else { s };
+        }
+        i = i + 1;
+    }
+    nbcv_limit(cv, x, kind)
+}
+
+// The size that p can reach; 2^62 and more is answered as 2^62.
+pub fn nbcv_size(cv: i64, p: i64, kind: i64) -> i64 {
+    if __mind_load_i64(p) == 0 {
+        return nbcv_far();
+    }
+    let mut all: i64 = 0;
+    let mut i: i64 = 0;
+    while i < nbfp_len(p) {
+        let t: i64 = nbfp_at(p, i);
+        let c: i64 = __mind_load_i64(t);
+        let mut s: i64 = if c < 0 { 0 - c } else { c };
+        let mut j: i64 = 0;
+        let mut q1: i64 = j < __mind_load_i64(t + 8) && c != 0;
+        while q1 == 1 {
+            s = nbcv_times_far(s, nbcv_size_name(cv, __mind_load_i64(t + 16 + j * 8), kind));
+            j = j + 1;
+            q1 = j < __mind_load_i64(t + 8) && c != 0;
+        }
+        all = if s >= nbcv_far() - all { nbcv_far() } else { all + s };
+        i = i + 1;
+    }
+    all
+}
+
+pub fn nbcv_times_far(a: i64, b: i64) -> i64 {
+    let q1: i64 = a == 0 || b == 0;
+    if q1 == 1 {
+        return 0;
+    }
+    if b >= nbcv_far() / a {
+        return nbcv_far();
+    }
+    a * b
+}
