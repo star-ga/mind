@@ -146,7 +146,17 @@ mark keeps refusing extern declarations.
   `*const u8` result: `nbx_row_sig` admits that result code, a declaration is
   still bound only when its whole signature equals a row, and `close(fd: i32)
   -> *const u8` stays refused. The `nbx_row` lookup scans indices 0..127 and
-  stops at the first name match, so indices 99..127 are free for later rows.
+  stops at the first name match, so indices 99..119 are free for later rows.
+- The system-call block (indices 120..125, `nbsy_row` in
+  `examples/mindc_mind/nbx_sys_rows.mind`) is for declarations of std alone:
+  `close`, `clock_gettime`, `write`, `mkdir`, `mind_fs_open` and `mind_fs_stat`,
+  with the types of std/fs.mind and std/dns.mind. A program that declares one of
+  the last four itself is refused as before (`lane.extern.unknown_symbol`). When
+  every C function that the image can call has a row here, none is imported: the
+  image is static and needs no C library. In an image with another import `close`
+  and `clock_gettime` are imported, and the other four are system calls. An error
+  is the result -1, as in C, but `errno` is not written: an image that can call
+  `__errno_location` beside one of the four is refused.
   Where this block is available: a compiler minted from this tree. The host
   holds no table of names (`src/ir/native_lane_profile/admit_extern.rs` types
   a declaration and admits it). `mindc build` with that compiler builds a call

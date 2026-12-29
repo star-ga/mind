@@ -270,14 +270,11 @@ fn intrinsic_signature(name: &str) -> Option<Signature> {
         | "__mind_vpaddq_i64x4"
         | "__mind_vpsubq_i64x4" => (vec![I64; 2], I64),
         "__mind_vpshufb_i8x32" => (vec![I64; 3], I64),
-        // --- end rows: ymm ---
-        // --- rows: cpu_features ---
         "__mind_cpu_features_v1" => (vec![], I64),
-        // --- end rows: cpu_features ---
-        // --- rows: measure (M-A3) ---
+        // --- rows: cpu_features, measure (M-A3) ---
         "__mind_rdtscp_v1" | "__mind_lfence_v1" => (vec![], I64),
+        "__mind_now_ns" => (vec![I64], I64),
         "__mind_sys_perf_event_open" => (vec![I64; 5], I64),
-        // --- end rows: measure ---
         // --- rows: shm (A5) ---
         "__mind_cpu_relax" => (vec![], I64),
         "__mind_atomic_load_acquire_i64" => (vec![I64], I64),
@@ -398,7 +395,10 @@ impl Callees<'_> {
             .iter()
             .filter_map(|(tier, table)| table.get(name).map(|sig| (*tier, sig.clone())))
             .collect();
-        hits.extend(intrinsic_signature(name).map(|sig| (Tier::Intrinsic, sig)));
+        // The clock of std.time is a name for std alone: only the callees of a program can print.
+        let own = name != "__mind_now_ns" || !self.print;
+        let signature = intrinsic_signature(name).filter(|_| own);
+        hits.extend(signature.map(|sig| (Tier::Intrinsic, sig)));
         hits
     }
 }

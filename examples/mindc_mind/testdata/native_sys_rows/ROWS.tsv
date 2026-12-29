@@ -1,0 +1,29 @@
+# System calls in the place of C functions that std declares (nbx_sys_rows.mind): name, exit or REFUSED, program.
+# write_*, append_*: write_string and append_string give 1, or 0 for each error of the system: a full disk, a path with no
+# folder, a folder, an address outside of the program, a length below 0. folder_*, stat_*: mkdir_p, fs_mkdir and the
+# questions about a path. a_program_has_no_row: only a declaration of std finds these rows. errno_beside_a_row: nothing
+# writes `errno`, so a program that can read it is refused; import_beside_a_row builds, with the C library for `getuid`.
+# clock_of_std_time: now_ns, the nanoseconds since 1970 (nb_measure.mind, kind 94).
+write_null	6	import std.fs; fn main() -> i64 { let p: i64 = __mind_alloc(16); __mind_store_i64(p + 0, 7815273878500238383); __mind_store_i64(p + 8, 108); return 5 + write_string(p, p, 4); }
+write_full_disk	5	import std.fs; fn main() -> i64 { let p: i64 = __mind_alloc(16); __mind_store_i64(p + 0, 7815265082407216175); __mind_store_i64(p + 8, 108); return 5 + write_string(p, p, 4); }
+write_no_folder	5	import std.fs; fn main() -> i64 { let p: i64 = __mind_alloc(16); __mind_store_i64(p + 0, 7815273878500238383); __mind_store_i64(p + 8, 7876460); return 5 + write_string(p, p, 4); }
+write_to_folder	5	import std.fs; fn main() -> i64 { let p: i64 = __mind_alloc(8); __mind_store_i64(p + 0, 47); return 5 + write_string(p, p, 4); }
+write_path_of_0	5	import std.fs; fn main() -> i64 { return 5 + write_string(0, 0, 0); }
+write_length_below_0	5	import std.fs; fn main() -> i64 { let p: i64 = __mind_alloc(16); __mind_store_i64(p + 0, 7815273878500238383); __mind_store_i64(p + 8, 108); return 5 + write_string(p, p, 0 - 1); }
+write_length_0	6	import std.fs; fn main() -> i64 { let p: i64 = __mind_alloc(16); __mind_store_i64(p + 0, 7815273878500238383); __mind_store_i64(p + 8, 108); return 5 + write_string(p, 0, 0); }
+write_bad_address	5	import std.fs; fn main() -> i64 { let p: i64 = __mind_alloc(16); __mind_store_i64(p + 0, 7310238724270485551); __mind_store_i64(p + 8, 13844382116439660); return 5 + write_string(p, 8, 4); }
+append_null	6	import std.fs; fn main() -> i64 { let p: i64 = __mind_alloc(16); __mind_store_i64(p + 0, 7815273878500238383); __mind_store_i64(p + 8, 108); return 5 + append_string(p, p, 4); }
+append_full_disk	5	import std.fs; fn main() -> i64 { let p: i64 = __mind_alloc(16); __mind_store_i64(p + 0, 7815265082407216175); __mind_store_i64(p + 8, 108); return 5 + append_string(p, p, 4); }
+folder_root	6	import std.fs; fn main() -> i64 { let p: i64 = __mind_alloc(8); __mind_store_i64(p + 0, 47); return 5 + mkdir_p(p, 493); }
+folder_below_file	5	import std.fs; fn main() -> i64 { let p: i64 = __mind_alloc(16); __mind_store_i64(p + 0, 7815273878500238383); __mind_store_i64(p + 8, 421701693292); return 5 + mkdir_p(p, 493); }
+folder_empty_path	5	import std.fs; fn main() -> i64 { let p: i64 = __mind_alloc(8); __mind_store_i64(p + 0, 0); return 5 + mkdir_p(p, 493); }
+folder_one_exists	5	import std.fs; fn main() -> i64 { let p: i64 = __mind_alloc(8); __mind_store_i64(p + 0, 1986356271); return 5 + fs_mkdir(p, 493); }
+stat_folder	64	import std.fs; fn main() -> i64 { let p: i64 = __mind_alloc(8); __mind_store_i64(p + 0, 1986356271); return (filestat_mode(fs_stat(p)) & s_ifmt()) / 256; }
+stat_none	7	import std.fs; fn main() -> i64 { let p: i64 = __mind_alloc(16); __mind_store_i64(p + 0, 7815273878500238383); __mind_store_i64(p + 8, 7876460); let s: i64 = fs_stat(p); return 7 + filestat_size(s) + filestat_mode(s) + filestat_mtime(s); }
+stat_kinds	42	import std.fs; fn main() -> i64 { let p: i64 = __mind_alloc(8); __mind_store_i64(p + 0, 1986356271); return exists(p) * 32 + is_dir(p) * 8 + is_file(p) * 4 + 2; }
+stat_device	34	import std.fs; fn main() -> i64 { let p: i64 = __mind_alloc(16); __mind_store_i64(p + 0, 7815273878500238383); __mind_store_i64(p + 8, 108); return exists(p) * 32 + is_dir(p) * 8 + is_file(p) * 4 + 2; }
+a_program_has_no_row	REFUSED:lane.extern.unknown_symbol	extern "C" { unsafe fn mkdir(p: *const u8, mode: i32) -> i32; } fn main() -> i64 { let p: i64 = __mind_alloc(8); return mkdir(p as *const u8, 493) as i64; }
+errno_beside_a_row	REFUSED:lane.extern.unknown_symbol	import std.fs; extern "C" { unsafe fn __errno_location() -> *mut i32; } fn main() -> i64 { let p: i64 = __mind_alloc(8); let r: i64 = mkdir_p(p, 493); let e: *mut i32 = __errno_location(); return __mind_load_i32(e as i64) + r; }
+import_beside_a_row	6	import std.fs; extern "C" { unsafe fn getuid() -> i32; } fn main() -> i64 { let p: i64 = __mind_alloc(8); __mind_store_i64(p + 0, 47); let u: i64 = getuid() as i64; if u < 0 { return 1; } return 5 + mkdir_p(p, 493); }
+only_close	255	import std.net; fn main() -> i64 { let s: i64 = __mind_alloc(8); __mind_store_i64(s, 99); return tcp_close(s); }
+clock_of_std_time	7	import std.time; fn main() -> i64 { let a: i64 = now_ns(); let b: i64 = now_ns(); if a < 1700000000000000000 { return 1; } if b < a - 1000000000 { return 2; } if b > a + 60000000000 { return 3; } return 7; }
