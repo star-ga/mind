@@ -10,17 +10,17 @@
 //! a fixed array of empty parts. A type that has none keeps its end, and [`Closed::refused`]
 //! names the place: a `Result`, a reference, an enum whose first variant holds a payload.
 
+mod value;
+
 use std::collections::BTreeSet;
 
 use super::closed_ends::{Look, bare};
 use super::walk::Walk;
 use super::{End, Facts, at};
-use crate::ast::{FnDefData, Literal, Module, Node, Span, StructLitField, TypeAnn};
+use crate::ast::{FnDefData, Module, Node, Span, StructLitField};
 use crate::eval::closures::{node_children_mut, node_children_ref};
 use crate::eval::lower::collection_result::functions;
-
-/// The longest fixed array that is written as a literal of empty parts.
-const LONGEST: u32 = 4096;
+use value::{Empty, Types, is_zero};
 
 /// The reason of the refusal, as the lowering names it.
 pub(crate) const NO_EMPTY_VALUE: &str = "function that can come to its end without a value and \
@@ -34,14 +34,6 @@ pub(crate) struct Closed {
 }
 
 type Open = BTreeSet<(usize, usize)>;
-
-/// What stands at an open end of a type.
-enum Empty {
-    Value(Node),
-    /// The 0 of the lowering is right, or nothing here says what the type is.
-    Zero,
-    Nothing,
-}
 
 pub(crate) fn close(module: &Module) -> Closed {
     let mut closed = Closed {
@@ -64,26 +56,25 @@ pub(crate) fn close(module: &Module) -> Closed {
         return closed;
     }
     let facts = Facts::of(module);
+    let types = Types::of(module, &facts);
     let mut ends = Vec::new();
     for (_, def) in &defs {
         let ty = def.ret_type.as_ref().filter(|ty| facts.has_value(ty));
         let open = ty.filter(|_| may(def)).and_then(|ty| {
             let (end, open) = Walk::ways(&facts, def);
-            let open: Open = open.into_iter().map(at).collect();
             let gives_all = end != End::Unit && !def.body.iter().any(returns_nothing);
-            (!gives_all).then_some((ty, open))
+            (!gives_all).then(|| (ty, open.into_iter().map(at).collect::<Open>()))
         });
-        ends.push(
-            match open.map(|(ty, open)| (empty(&facts, ty, &mut Vec::new()), open)) {
-                Some((Empty::Value(value), open)) => Some((value, open)),
-                Some((Empty::Nothing, _)) => {
-                    let last = def.body.last().map_or(Span::new(0, 0), Node::span);
-                    closed.refused.get_or_insert(last);
-                    None
-                }
-                _ => None,
-            },
-        );
+        let given = open.map(|(ty, open)| (types.empty(ty, &def.type_params), open));
+        ends.push(match given {
+            Some((Empty::Value(value), open)) => Some((value, open)),
+            Some((Empty::Nothing, _)) => {
+                let last = def.body.last().map_or(Span::new(0, 0), Node::span);
+                closed.refused.get_or_insert(last);
+                None
+            }
+            Some((Empty::Zero, _)) | None => None,
+        });
     }
     if ends.iter().any(Option::is_some) {
         let mut written = module.clone();
@@ -91,18 +82,6 @@ pub(crate) fn close(module: &Module) -> Closed {
         closed.module = Some(written);
     }
     closed
-}
-
-/// A result that the 0 of the lowering is right for.
-fn is_zero(ty: &TypeAnn) -> bool {
-    matches!(
-        ty,
-        TypeAnn::ScalarI32
-            | TypeAnn::ScalarI64
-            | TypeAnn::ScalarU32
-            | TypeAnn::ScalarF64
-            | TypeAnn::ScalarBool
-    )
 }
 
 /// Does the text of `stmts` show an end that `Look` does not ask for: an `if` without `else`, a
@@ -134,114 +113,6 @@ fn returns_nothing(node: &Node) -> bool {
         Node::Return { value: None, .. } => true,
         _ => node_children_ref(node).into_iter().any(returns_nothing),
     }
-}
-
-fn empty<'a>(facts: &Facts<'a>, ty: &TypeAnn, around: &mut Vec<String>) -> Empty {
-    let zero = |literal| Empty::Value(Node::Lit(literal, Span::new(0, 0)));
-    match facts.resolve(ty) {
-        TypeAnn::ScalarF32 | TypeAnn::ScalarF64 => zero(Literal::Float(0.0)),
-        ty if is_zero(ty) => zero(Literal::Int(0)),
-        TypeAnn::Slice { .. } | TypeAnn::Ref { .. } => Empty::Nothing,
-        TypeAnn::Tuple { elements } => {
-            let parts = elements.iter().map(|ty| part(facts, ty, around));
-            let Some(elements) = parts.collect() else {
-                return Empty::Nothing;
-            };
-            let span = Span::new(0, 0);
-            Empty::Value(Node::Tuple { elements, span })
-        }
-        TypeAnn::Array { element, length } => match part(facts, element, around) {
-            Some(value) if *length <= LONGEST => Empty::Value(Node::ArrayLit {
-                elements: vec![value; *length as usize],
-                span: Span::new(0, 0),
-            }),
-            _ => Empty::Nothing,
-        },
-        TypeAnn::Generic { name, .. } => match name.as_str() {
-            "Option" => zero(Literal::Ident("None".into())),
-            "Vec" => empty_list(facts),
-            "array" => Empty::Value(Node::ArrayLit {
-                elements: Vec::new(),
-                span: Span::new(0, 0),
-            }),
-            "Result" => Empty::Nothing,
-            _ => Empty::Zero,
-        },
-        TypeAnn::Named(name) => named(facts, name, around),
-        _ => Empty::Zero,
-    }
-}
-
-/// The empty value of a part. The place of a part has a type, so a 0 of an integer is right there.
-fn part(facts: &Facts<'_>, ty: &TypeAnn, around: &mut Vec<String>) -> Option<Node> {
-    match empty(facts, ty, around) {
-        Empty::Value(value) => Some(value),
-        Empty::Zero if holds_zero(facts, ty) => Some(Node::Lit(Literal::Int(0), Span::new(0, 0))),
-        Empty::Zero | Empty::Nothing => None,
-    }
-}
-
-/// Is a 0 a value of `ty`: an integer with a written width?
-fn holds_zero(facts: &Facts<'_>, ty: &TypeAnn) -> bool {
-    let TypeAnn::Named(name) = facts.resolve(ty) else {
-        return false;
-    };
-    let width = |sign| {
-        name.strip_prefix(sign)
-            .is_some_and(|bits: &str| matches!(bits, "8" | "16" | "32" | "64" | "size"))
-    };
-    width('i') || width('u')
-}
-
-fn named(facts: &Facts<'_>, name: &str, around: &mut Vec<String>) -> Empty {
-    let first = facts.variants.iter().find(|(of, _)| *of == name);
-    if let Some((_, first)) = first {
-        if !first.payload.is_empty() {
-            return Empty::Nothing;
-        }
-        let path = format!("{name}::{}", first.name);
-        return Empty::Value(Node::Lit(Literal::Ident(path), Span::new(0, 0)));
-    }
-    match name {
-        "String" => return Empty::Value(Node::Lit(Literal::Str(String::new()), Span::new(0, 0))),
-        "Vec" => return empty_list(facts),
-        "f32" | "f64" => return Empty::Value(Node::Lit(Literal::Float(0.0), Span::new(0, 0))),
-        _ => {}
-    }
-    let fields = facts.fields.range((name, "")..);
-    let fields: Vec<_> = fields.take_while(|((of, _), _)| *of == name).collect();
-    if fields.is_empty() {
-        return Empty::Zero;
-    }
-    // A record in itself has no end.
-    if around.iter().any(|outer| outer == name) {
-        return Empty::Nothing;
-    }
-    around.push(name.to_string());
-    let given = fields.into_iter().map(|((_, field), ty)| {
-        let (value, span) = (part(facts, ty, around)?, Span::new(0, 0));
-        let name = field.to_string();
-        Some(StructLitField { name, value, span })
-    });
-    let given: Option<Vec<_>> = given.collect();
-    around.pop();
-    match given {
-        Some(fields) => Empty::Value(Node::StructLit {
-            name: name.to_string(),
-            fields,
-            span: Span::new(0, 0),
-        }),
-        None => Empty::Nothing,
-    }
-}
-
-/// `vec_new()`: only a program that imports `std.vec` has the type.
-fn empty_list(_: &Facts<'_>) -> Empty {
-    Empty::Value(Node::Call {
-        callee: "vec_new".into(),
-        args: Vec::new(),
-        span: Span::new(0, 0),
-    })
 }
 
 /// The functions stand in `items` as `functions` lists them, and `ends` has one entry for each.
