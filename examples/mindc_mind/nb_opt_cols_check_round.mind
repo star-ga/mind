@@ -9,6 +9,7 @@
 import nb_loop_fill_node;
 import nb_loop_fill_pure;
 import nb_loop_fill_ranges;
+import nb_opt_cols_check_fill;
 import nb_opt_cols_check_facts;
 import nb_opt_cols_check_guard;
 import nb_opt_cols_check_head;
@@ -62,7 +63,9 @@ pub fn nbcv_state(cv: i64, go: i64) -> i64 {
     if nbcv_place(cv, nbfc_stmt(go, 1), 13, 288, 576) == 0 {
         return nbcv_no(cv, 330);
     }
-    if nbcv_table(cv, nbfc_stmt(go, 2)) == 0 {
+    let fill: i64 = nbfc_stmt(go, 2);
+    let right: i64 = if nbfc_is(fill, 16) == 1 { nbcy_fill(cv, fill) } else { nbcv_table(cv, fill) };
+    if right == 0 {
         return 0;
     }
     if nbcv_place(cv, nbfc_stmt(go, 3), 8, 8, 0) == 0 {
