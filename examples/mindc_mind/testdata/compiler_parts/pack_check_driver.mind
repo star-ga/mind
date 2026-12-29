@@ -76,7 +76,11 @@ pub fn pkc_fields(bad0: i64) -> i64 {
     let b14: i64 = pkc_row(b13, 14, pkc_behind(274655219529, 5, 1), pkc_behind(274655219529, 5, 0));
     let b15: i64 = pkc_row(b14, 15, pkc_behind(3377467238, 4, 1), pkc_behind(3377467238, 4, 0));
     // cvttpd2dq xmm8,xmm3 = 66 44 0F E6 C3
-    pkc_row(b15, 16, pkc_behind(841378382950, 5, 1), pkc_behind(841378382950, 5, 0))
+    let b16: i64 = pkc_row(b15, 16, pkc_behind(841378382950, 5, 1), pkc_behind(841378382950, 5, 0));
+    // shld rdx,rax,cl = 48 0F A5 C2 ; bsr rcx,rdx = 48 0F BD CA ; xchg r10,rax = 49 92
+    let b17: i64 = pkc_row(b16, 17, pkc_behind(3265597256, 4, 1), pkc_behind(3265597256, 4, 0));
+    let b18: i64 = pkc_row(b17, 18, pkc_behind(3401387848, 4, 1), pkc_behind(3401387848, 4, 0));
+    pkc_row(b18, 19, pkc_behind(37449, 2, 1), pkc_behind(37449, 2, 0))
 }
 
 // The instruction w (n bytes), then mov [rbp-8],rax in its long form or its short one.
@@ -216,6 +220,75 @@ pub fn pkc_copy(c: String) -> String {
     string_push_str(string_new(), c)
 }
 
+// Other instructions with the same work. The exit, mov rsp,rbp ; pop rbp ; ret = 48 89 EC 5D C3: leave ; ret = C9 C3.
+pub fn pkc_same_work(bad0: i64) -> i64 {
+    let b1: i64 = pkc_row(bad0, 70, nb_le(pkc_store32(0 - 8), 839094405448, 5), nb_le(pkc_store8(0 - 8), 50121, 2));
+    // mov rsp,rbp in front of another instruction (push rbp) stays, and a jump to the `pop` keeps the function
+    let b2: i64 = pkc_row(b1, 71, nb_le(pkc_store32(0 - 8), 1441565000, 4), nb_le(pkc_store8(0 - 8), 1441565000, 4));
+    let into: String = nb_le(nb_le(pkc_new(), 1003, 2), 839094405448, 5);
+    pkc_row(b2, 72, into, pkc_copy(into))
+}
+
+// The place behind 48 bytes, where the other rows of nb_opt_pack_same.mind begin.
+pub fn pkc_far() -> String {
+    pkc_nops(pkc_new(), 48)
+}
+
+pub fn pkc_zero_cmp(bad0: i64) -> i64 {
+    // cmp rax,0 and cmp r9,0: test rax,rax and test r9,r9
+    let b73: i64 = pkc_row(bad0, 73, nb_le(pkc_far(), 16286536, 4), nb_le(pkc_far(), 12617032, 3));
+    let b74: i64 = pkc_row(b73, 74, nb_le(pkc_far(), 16352073, 4), nb_le(pkc_far(), 13206861, 3));
+    // cmp rax,0 with 32 bits ; cmp rax,1 stays
+    let b75: i64 = pkc_row(b74, 75, nb_le(nb_le(pkc_far(), 16286024, 6), 0, 1), nb_le(pkc_far(), 12617032, 3));
+    let b76: i64 = pkc_row(b75, 76, nb_le(pkc_far(), 33063752, 4), nb_le(pkc_far(), 33063752, 4));
+    // and rax,0 is no compare
+    pkc_row(b76, 93, nb_le(pkc_far(), 14713672, 4), nb_le(pkc_far(), 14713672, 4))
+}
+
+
+pub fn pkc_clears(bad0: i64) -> i64 {
+    // xor rcx,rcx: xor ecx,ecx ; xor rax,rcx stays
+    let b77: i64 = pkc_row(bad0, 77, nb_le(pkc_far(), 13185352, 3), nb_le(pkc_far(), 51505, 2));
+    pkc_row(b77, 78, nb_le(pkc_far(), 13119816, 3), nb_le(pkc_far(), 13119816, 3))
+}
+
+
+pub fn pkc_wide_high(bad0: i64) -> i64 {
+    // movabs r9,5: mov r9d,5
+    pkc_row(bad0, 79, nb_le(nb_le(pkc_far(), 375113, 6), 0, 4), nb_le(pkc_far(), 375105, 6))
+}
+
+// Zero without the flags.
+pub fn pkc_zeros(bad0: i64) -> i64 {
+    // mov eax,0 in front of cmp rax,rcx: xor eax,eax ; also over a store
+    let b80: i64 = pkc_row(bad0, 80, nb_le(nb_le(pkc_far(), 79164837200056, 6), 51257, 2), nb_le(pkc_far(), 859954528305, 5));
+    let b81: i64 = pkc_row(b80, 81, nb_le(nb_le(pkc_far(), 79164837200056, 6), 859954479497, 5), nb_le(nb_le(pkc_far(), 79171435413553, 6), 51257, 2));
+    // mov r9d,0 in front of ucomisd xmm0,xmm1
+    let b82: i64 = pkc_row(b81, 82, nb_le(nb_le(pkc_far(), 47425, 6), 3241021286, 4), nb_le(nb_le(pkc_far(), 50643683848517, 6), 193, 1));
+    // it stays where the flags are read: sete al, adc rax,rcx, cmove rax,rcx, sbb rax,1
+    let b83: i64 = pkc_row(b82, 83, nb_le(nb_le(pkc_far(), 16492674416824, 6), 49556, 2), nb_le(nb_le(pkc_far(), 16492674416824, 6), 49556, 2));
+    let b84: i64 = pkc_row(b83, 84, nb_le(nb_le(pkc_far(), 79164837200056, 6), 51217, 2), nb_le(nb_le(pkc_far(), 79164837200056, 6), 51217, 2));
+    let b85: i64 = pkc_row(b84, 85, nb_le(nb_le(pkc_far(), 79164837200056, 6), 12665871, 3), nb_le(nb_le(pkc_far(), 79164837200056, 6), 12665871, 3));
+    let b86: i64 = pkc_row(b85, 86, nb_le(nb_le(pkc_far(), 79164837200056, 6), 120963, 3), nb_le(nb_le(pkc_far(), 79164837200056, 6), 120963, 3));
+    // and where another place could read them: ret, a jump, the end
+    let b87: i64 = pkc_row(b86, 87, nb_le(pkc_far(), 214404767416504, 6), nb_le(pkc_far(), 214404767416504, 6));
+    let b88: i64 = pkc_row(b87, 88, nb_le(nb_le(pkc_far(), 258385232527544, 6), 36864, 2), nb_le(nb_le(pkc_far(), 258385232527544, 6), 36864, 2));
+    pkc_row(b88, 89, nb_le(pkc_far(), 184, 5), nb_le(pkc_far(), 184, 5))
+}
+
+// A `nop` with an operand goes: 7, 4, 8 and 9 bytes in front of a store. A jump to one goes to what stands behind it.
+pub fn pkc_nop_goes(bad0: i64) -> i64 {
+    let c1: String = nb_le(nb_le(nb_le(pkc_new(), 8396559, 7), 4202255, 4), 8658703, 8);
+    let c2: String = nb_i32le_signed(nb_le(nb_le(nb_push(c1, 102), 8658703, 8), 8751432, 3), 0 - 8);
+    let b1: i64 = pkc_row(bad0, 90, c2, pkc_store8(0 - 8));
+    // mov eax,0 in front of a nop that goes and cmp rax,rcx is an xor
+    let z: String = nb_le(nb_le(nb_le(nb_push(pkc_far(), 184), 0, 4), 4202255, 4), 13121864, 3);
+    let b2: i64 = pkc_row(b1, 92, z, nb_le(nb_le(pkc_far(), 49201, 2), 13121864, 3));
+    // jmp +0 ; nop ; ret
+    let to: String = nb_push(nb_le(nb_le(nb_push(pkc_new(), 233), 0, 4), 4202255, 4), 195);
+    pkc_row(b2, 91, to, nb_push(nb_le(pkc_new(), 235, 2), 195))
+}
+
 pub fn main() -> i64 {
-    pkc_stops(pkc_calls(pkc_kept(pkc_jumps(pkc_wides(pkc_fields(0))))))
+    pkc_nop_goes(pkc_zeros(pkc_wide_high(pkc_clears(pkc_zero_cmp(pkc_same_work(pkc_stops(pkc_calls(pkc_kept(pkc_jumps(pkc_wides(pkc_fields(0))))))))))))
 }

@@ -530,22 +530,32 @@ forms that the emitters write; with any other form the function keeps its bytes.
 an emitter needs a line there**, or each function that has it stays long. `nb_packed` in `main.mind`
 calls it for each function, before the code joins the image; a component build (`ctx`) stays as it
 is. The stop of an `assert` and the line behind it (`nbhd_trap`) stand as they are, in pieces
-(`nbpk_still`), in both passes. The check is `testdata/compiler_parts/pack_check_driver.mind`
+(`nbpk_still`), in both passes. `nb_opt_pack_same.mind` has other instructions with the same work and
+fewer bytes, such as `leave` for the exit. The check is `testdata/compiler_parts/pack_check_driver.mind`
 (family `parts`).
+
+## The moves that do nothing
+
+At the level full, `nb_opt_moves.mind` runs in front of the shared slots, on the same table. A load of what
+its register holds goes, a load of what another register holds is a move between the two, and a store
+that no way from there reads goes. It forgets what it knows at each place that a jump goes to and
+behind a call. `nb_opt_moves_regs.mind` names the registers that an instruction can write: **a form
+that is not in its list writes all of them**, so a new form of an emitter can cost bytes there, never
+a wrong value. An instruction that goes is a `nop` with an operand (0F 1F) until `nb_opt_pack.mind`
+leaves it out. At the level off each instruction stays.
 
 ## The shared stack slots
 
-Each value has a stack slot of its own in the emitters. `nb_opt_slots.mind` lets values that live
-for some instructions share slots, and gives the 16 places next to `rbp`, which have a short form, to
-the slots with the most uses. It runs in `nb_framed`, before the check of a large frame and before
-the short forms. Only the offsets and the size of the frame change. The rule of a short value (one
-trace, first use a write of the whole slot) needs no flow of values over jumps; every other slot
-keeps a place for itself. `nb_opt_frame_use.mind` names each use of `rbp` and `rsp` that is known.
-With another one, such as the address of a slot, the function keeps its slots: **an emitter that
-uses the frame in a new way needs no change here, only a line when the function shall share**. A block
-of the frame goes below the single slots as one piece (`nb_opt_frame_blocks.mind`); the lowering says
-which slots it has (`nbfb_note`), and a block that it does not name keeps all slots. The
-check is `testdata/compiler_parts/slots_check_driver.mind` (family `parts`).
+Each value has a stack slot of its own in the emitters. `nb_opt_slots.mind` lets two slots be one place when
+no write of one stands where the other holds a value that is still read, over all ways of the function
+(`nb_opt_slots_live.mind`), and gives the lowest places, 16 of which have a short form, to the slots with the
+most uses. It runs in `nb_framed`, before the check of a large frame and before the short forms. Only the
+offsets and the size of the frame change. `nb_opt_frame_use.mind` names each use of `rbp` and `rsp` that is
+known. With another one, such as the address of a slot, the function keeps its slots: **an emitter that uses
+the frame in a new way needs no change here, only a line when the function shall share**. A block of the
+frame goes below the single slots as one piece (`nb_opt_frame_blocks.mind`); the lowering says which slots
+it has (`nbfb_note`), and a block that it does not name keeps all slots. The check is
+`testdata/compiler_parts/slots_check_driver.mind` (family `parts`).
 
 ## The lexer and the parser
 

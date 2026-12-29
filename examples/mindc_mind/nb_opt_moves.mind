@@ -1,0 +1,157 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Moves between a register and the frame that do nothing, under native_opt = full. The emitters write each value
+// into its slot and read it from there, also when the register holds it still:
+//   a load of what its register holds                      goes
+//   a store of what its slot holds already                 goes
+//   a load of what another register holds                  is a move between the two (3 bytes in place of 4)
+//   a store that no way from there reads                  goes (nblv_back in nb_opt_slots_live.mind)
+// The pass walks the code in order and knows for each register which slot has the same value. It forgets all of
+// them at a place that a jump goes to, behind a jump that is always taken, and behind a call. It forgets one when
+// an instruction writes the register or the slot (nb_opt_moves_regs.mind says which registers an instruction can
+// write; for one that it does not know: all). So a register has the same value as before at each place of the
+// function, and each slot has it that is read later.
+//
+// It works on the table of nb_opt_slots.mind, which is made only for a function whose every use of the frame is
+// known: then no address of a single slot exists, and only the instructions of the table read or write one. The
+// slots of a block (nb_opt_frame_blocks.mind) have an address, so the pass leaves them alone.
+//
+// An instruction that goes becomes a `nop` of its length (0F 1F), so no place moves here. nb_opt_pack.mind leaves
+// it out.
+// PART RULE: intrinsics and other parts only.
+
+import nb_opt_moves_regs;
+import nb_opt_pack;
+import nb_opt_pack_read;
+import nb_opt_slots;
+
+// Clean the code [from, n) with the table `map` and the columns `t` of the slots, where the slots of a block have
+// the mark -2 already.
+pub fn nbmv_clean(base: i64, from: i64, n: i64, map: i64, t: i64, slots: i64) -> i64 {
+    let held: i64 = __mind_alloc(16 * 8);
+    let _z: i64 = nbsl_zero(held, 16);
+    let mut at: i64 = from;
+    while at < n {
+        let e: i64 = __mind_load_i64(map + at * 8);
+        if nbsl_starts(e) == 1 {
+            let _f: i64 = nbsl_zero(held, 16);
+        }
+        let _s: i64 = nbmv_step(base + at, map + at * 8, e, held, nbmv_single(t, slots, nbsl_slot(e)));
+        at = at + nbsl_len(e);
+    }
+    0
+}
+
+// The slot + 1 when it is a single slot, or 0: no slot, or one of a block.
+pub fn nbmv_single(t: i64, slots: i64, slot: i64) -> i64 {
+    if slot < 0 {
+        return 0;
+    }
+    if __mind_load_i64(nbsl_at(t, slots, nbsl_trace(), slot)) == 0 - 2 {
+        return 0;
+    }
+    slot + 1
+}
+
+// One instruction at p with the word e in the table at `m`. `s` is its single slot + 1, or 0.
+pub fn nbmv_step(p: i64, m: i64, e: i64, held: i64, s: i64) -> i64 {
+    let r: i64 = nbmr_move(p);
+    if s > 0 {
+        if nbsl_use(e) == 1 {
+            return nbmv_store(p, m, e, held, s, r);
+        }
+        if r >= 0 {
+            return nbmv_load(p, m, e, held, s, r);
+        }
+    }
+    nbmv_forget(held, nbmr_writes(p, nbsl_len(e), e / nbsl_far() / 16))
+}
+
+// The registers of `mask` have a new value.
+pub fn nbmv_forget(held: i64, mask: i64) -> i64 {
+    let mut r: i64 = 0;
+    while r < 16 {
+        if (mask >> r) % 2 == 1 {
+            __mind_store_i64(held + r * 8, 0)
+        }
+        r = r + 1;
+    }
+    0
+}
+
+// A store into the slot s, from the register r, or from an xmm register (r = -1).
+pub fn nbmv_store(p: i64, m: i64, e: i64, held: i64, s: i64, r: i64) -> i64 {
+    if r >= 0 {
+        if __mind_load_i64(held + r * 8) == s {
+            return nbmv_gone(p, m, e);
+        }
+    }
+    let mut q: i64 = 0;
+    while q < 16 {
+        if __mind_load_i64(held + q * 8) == s {
+            __mind_store_i64(held + q * 8, 0)
+        }
+        q = q + 1;
+    }
+    if r >= 0 {
+        __mind_store_i64(held + r * 8, s)
+    }
+    0
+}
+
+// A load of the slot s into the register r.
+pub fn nbmv_load(p: i64, m: i64, e: i64, held: i64, s: i64, r: i64) -> i64 {
+    if __mind_load_i64(held + r * 8) == s {
+        return nbmv_gone(p, m, e);
+    }
+    let q: i64 = nbmv_holder(held, s);
+    __mind_store_i64(held + r * 8, s);
+    if q < 0 {
+        return 0;
+    }
+    // mov r,q = 48 89 /r with REX.R for q and REX.B for r, and four bytes that go
+    __mind_store_i8(p, 72 + 4 * (q / 8) + r / 8);
+    __mind_store_i8(p + 1, 137);
+    __mind_store_i8(p + 2, 192 + 8 * (q % 8) + r % 8);
+    __mind_store_i64(m, nbsl_far() * 3 + 256 * nbsl_starts(e));
+    __mind_store_i64(m + 3 * 8, nbsl_far() * 4);
+    nbmv_nop(p + 3, 4)
+}
+
+// The first register that holds the slot s, or -1.
+pub fn nbmv_holder(held: i64, s: i64) -> i64 {
+    let mut q: i64 = 0;
+    while q < 16 {
+        if __mind_load_i64(held + q * 8) == s {
+            return q;
+        }
+        q = q + 1;
+    }
+    0 - 1
+}
+
+// The instruction at p goes: a `nop` of its length, and no slot in its word.
+pub fn nbmv_gone(p: i64, m: i64, e: i64) -> i64 {
+    __mind_store_i64(m, nbsl_far() * nbsl_len(e) + 256 * nbsl_starts(e));
+    nbmv_nop(p, nbsl_len(e))
+}
+
+// 4: 0F 1F 40 00    7: 0F 1F 80 and four times 00    8: 0F 1F 84 00 and four times 00    9: 66 in front of the 8
+pub fn nbmv_nop(p: i64, len: i64) -> i64 {
+    if len == 4 {
+        __mind_store_i32(p, 4202255);
+        return 0;
+    }
+    if len == 7 {
+        __mind_store_i32(p, 8396559);
+        __mind_store_i32(p + 3, 0);
+        return 0;
+    }
+    let q: i64 = p + len - 8;
+    __mind_store_i8(p, 102);
+    __mind_store_i32(q, 8658703);
+    __mind_store_i32(q + 4, 0);
+    0
+}

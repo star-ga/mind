@@ -1,0 +1,185 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Which general registers one instruction can write, for nb_opt_moves.mind. A mask has one bit for each register,
+// by its number: 0 rax, 1 rcx, 2 rdx, 3 rbx, 4 rsp, 5 rbp, 6 rsi, 7 rdi, 8 to 15. The answer may name more than the
+// instruction writes, never less: an opcode that is not in the list writes all of them.
+// PART RULE: intrinsics and other parts only.
+
+import nb_opt_frame_use;
+import nb_opt_pack;
+import nb_opt_pack_read;
+
+pub fn nbmr_all() -> i64 {
+    65535
+}
+
+// The register of `mov r,[slot]` or `mov [slot],r` of 64 bits (REX.W 8B or 89 with [rbp + 32 bits]), or -1.
+pub fn nbmr_move(p: i64) -> i64 {
+    let rex: i64 = nbpr_byte(p);
+    let op: i64 = nbpr_byte(p + 1);
+    let modrm: i64 = nbpr_byte(p + 2);
+    if (rex - 72) * (rex - 76) != 0 {
+        return 0 - 1;
+    }
+    if (op - 137) * (op - 139) != 0 {
+        return 0 - 1;
+    }
+    if (modrm & 199) != 133 {
+        return 0 - 1;
+    }
+    (modrm / 8) % 8 + 2 * (rex - 72)
+}
+
+// The mask of the instruction at p, of `len` bytes, whose kind (nbpr_read) is `kind`. A jump writes none; behind
+// one that is always taken nothing is known (all).
+pub fn nbmr_writes(p: i64, len: i64, kind: i64) -> i64 {
+    if kind > 0 {
+        return nbmr_all() * (1 - kind % 2);
+    }
+    let at: i64 = nbpk_op_place(p);
+    let rex: i64 = nbfu_rex(p, at);
+    let op: i64 = nbpr_byte(p + at);
+    if op == 15 {
+        return nbmr_two(p + at + 2, rex, nbpr_byte(p + at + 1));
+    }
+    nbmr_one(p + at + 1, rex, op)
+}
+
+// The register field of the ModRM byte at q, as a mask. A byte register of 4 to 7 without a REX byte is the high
+// byte of 0 to 3: both are named.
+pub fn nbmr_reg(q: i64, rex: i64) -> i64 {
+    let r: i64 = (nbpr_byte(q) / 8) % 8;
+    nbmr_both(r + 8 * ((rex / 4) % 2), rex)
+}
+
+// The other operand, when it is a register.
+pub fn nbmr_rm(q: i64, rex: i64) -> i64 {
+    if nbpr_byte(q) / 64 != 3 {
+        return 0;
+    }
+    nbmr_both(nbpr_byte(q) % 8 + 8 * (rex % 2), rex)
+}
+
+pub fn nbmr_both(r: i64, rex: i64) -> i64 {
+    if rex == 0 {
+        return (1 << r) | (1 << (r % 4));
+    }
+    1 << r
+}
+
+// An opcode of one byte; q is the place behind it.
+pub fn nbmr_one(q: i64, rex: i64, op: i64) -> i64 {
+    let field: i64 = (nbpr_byte(q) / 8) % 8;
+    if op < 64 {
+        // cmp writes none
+        if op / 8 == 7 {
+            return 0;
+        }
+        if op % 8 < 2 {
+            return nbmr_rm(q, rex);
+        }
+        if op % 8 < 4 {
+            return nbmr_reg(q, rex);
+        }
+        return 1;
+    }
+    // push ; pop
+    if op / 8 == 10 {
+        return 0;
+    }
+    if op / 8 == 11 {
+        return 1 << (op % 8 + 8 * (rex % 2));
+    }
+    // movsxd, imul with a constant, mov from memory or a register, lea
+    if nbpr_is(op, 99) + nbpr_is(op, 105) + nbpr_is(op, 107) + nbpr_is(op, 138) + nbpr_is(op, 139) + nbpr_is(op, 141) == 1 {
+        return nbmr_reg(q, rex);
+    }
+    // add to cmp with a constant
+    if nbpr_is(op, 128) + nbpr_is(op, 129) + nbpr_is(op, 131) == 1 {
+        return nbmr_rm(q, rex) * (1 - nbpr_is(field, 7));
+    }
+    // xchg of rax with a register
+    if op / 8 == 18 {
+        if op > 144 {
+            return 1 | (1 << (op % 8 + 8 * (rex % 2)));
+        }
+    }
+    // test ; nop
+    if nbpr_is(op, 132) + nbpr_is(op, 133) + nbpr_is(op, 144) == 1 {
+        return 0;
+    }
+    // mov to memory or a register, mov with a constant, the shifts
+    if nbpr_is(op, 136) + nbpr_is(op, 137) + nbpr_is(op, 198) + nbpr_is(op, 199) == 1 {
+        return nbmr_rm(q, rex);
+    }
+    if nbpr_is(op / 2, 96) + nbpr_is(op / 4, 52) == 1 {
+        return nbmr_rm(q, rex);
+    }
+    // cqo
+    if op == 153 {
+        return 4;
+    }
+    if op / 16 == 11 {
+        return nbmr_both(op % 8 + 8 * (rex % 2), rex);
+    }
+    // F6 and F7: test ; not and neg ; mul, imul, div, idiv
+    if op / 2 == 123 {
+        if field < 2 {
+            return 0;
+        }
+        if field < 4 {
+            return nbmr_rm(q, rex);
+        }
+        return 5;
+    }
+    nbmr_all()
+}
+
+// 0F `op`; q is the place behind it.
+pub fn nbmr_two(q: i64, rex: i64, op: i64) -> i64 {
+    // ud2, the jumps, nop
+    if nbpr_is(op, 11) + nbpr_is(op / 16, 8) + nbpr_is(op, 31) == 1 {
+        return 0;
+    }
+    // the moves of xmm ; movaps, cvtsi2sd, ucomisd ; cvttsd2si, cvtsd2si
+    if op / 8 == 2 {
+        return 0;
+    }
+    if op / 2 == 22 {
+        return nbmr_reg(q, rex);
+    }
+    if op / 8 == 5 {
+        return 0;
+    }
+    // cmovcc, movmskpd
+    if nbpr_is(op / 16, 4) + nbpr_is(op, 80) == 1 {
+        return nbmr_reg(q, rex);
+    }
+    // the arithmetic of xmm, movd and movq into xmm
+    if op > 80 {
+        if op < 112 {
+            return 0;
+        }
+    }
+    if nbpr_is(op, 214) + nbpr_is(op, 230) + nbpr_is(op, 239) == 1 {
+        return 0;
+    }
+    // movd and movq from xmm, setcc, bt to btc with a constant
+    if nbpr_is(op, 126) + nbpr_is(op / 16, 9) + nbpr_is(op, 186) == 1 {
+        return nbmr_rm(q, rex);
+    }
+    // shld and shrd by cl
+    if (op - 165) * (op - 173) == 0 {
+        return nbmr_rm(q, rex);
+    }
+    // imul, bsf, bsr, movzx, movsx
+    if nbpr_is(op / 2, 94) == 1 {
+        return nbmr_reg(q, rex);
+    }
+    if nbpr_is(op, 175) + nbpr_is(op / 2, 91) + nbpr_is(op / 2, 95) == 1 {
+        return nbmr_reg(q, rex);
+    }
+    nbmr_all()
+}

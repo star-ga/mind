@@ -106,7 +106,7 @@ pub fn nbsb_claim(seen: i64, b: i64, slots: i64) -> i64 {
     1
 }
 
-// The slots of the blocks in the code get the trace -2, so no pass over the single slots takes them.
+// The slots of the blocks in the code get the mark -2, so no pass over the single slots takes them.
 pub fn nbsb_mark(from: i64, n: i64, map: i64, t: i64, slots: i64, blocks: i64) -> i64 {
     let mut at: i64 = from;
     while at < n {
@@ -129,7 +129,7 @@ pub fn nbsb_mark_one(t: i64, slots: i64, b: i64) -> i64 {
     0
 }
 
-// The new places of the blocks, behind the `units` single slots: each block in its old order. Returns the count
+// The new places of the blocks, behind the `units` places of the single slots: each block in its old order. Returns the count
 // of all slots.
 pub fn nbsb_lay(from: i64, n: i64, map: i64, t: i64, slots: i64, blocks: i64, units: i64) -> i64 {
     let mut at: i64 = from;
@@ -147,14 +147,13 @@ pub fn nbsb_lay(from: i64, n: i64, map: i64, t: i64, slots: i64, blocks: i64, un
 // The block b behind `all` slots. The address of one block can stand in the code two times.
 pub fn nbsb_lay_one(t: i64, slots: i64, b: i64, all: i64) -> i64 {
     let first: i64 = __mind_load_i64(b);
-    if __mind_load_i64(nbsl_at(t, slots, nbsl_unit(), first)) != 0 {
+    if __mind_load_i64(nbsl_at(t, slots, nbsl_place(), first)) != 0 {
         return all;
     }
     let size: i64 = __mind_load_i64(b + 8);
     let mut j: i64 = 0;
     while j < size {
-        __mind_store_i64(nbsl_at(t, slots, nbsl_unit(), first + j), all + j + 1);
-        __mind_store_i64(nbsl_at(t, slots, nbsl_place(), all + j), all + j + 1);
+        __mind_store_i64(nbsl_at(t, slots, nbsl_place(), first + j), all + j + 1);
         j = j + 1;
     }
     all + size

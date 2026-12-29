@@ -1,0 +1,360 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Where each single slot of a finished function holds a value that is still read, for nb_opt_slots.mind. The code
+// is cut into runs: a run is entered at its first instruction alone and left at its last one. A slot is LIVE at a
+// place when a way from there reads it before anything writes it. Two slots are apart when no write of one stands
+// where the other is live; then they can be one place of the frame. A store behind which its slot is not live is
+// one that nobody reads: under full it goes (nb_opt_moves.mind).
+//
+// The ways: a jump goes to its target and, when it has a condition, to the next instruction too; behind `ret`,
+// `ud2` and `jmp` the next one is not reached. Every other instruction goes on, a system call that ends the process
+// too: a way too many makes a slot live for longer, never for less.
+//
+// The slots have small numbers here, 1 to m in the order of the frame, and a set of them is a row of words with 60
+// slots each. The record `l`: +0 the code, +8 the first instruction, +16 the end, +24 the table of nb_opt_slots.mind,
+// +32 its columns, +40 the count of slots of the frame, +48 m, +56 the words of a set, +64 the runs, +72 the uses,
+// +80 their rows [place, number, 1 write or 2 read], +88 the rows of the runs [first use, end, next run, target; -1:
+// none], +96 to +120 a set for each run: live at its start, read before a write, not written; +120 the slots live now,
+// +128 for each slot the ones that are live where it is written, +136 its uses, +144 the run at each place + 1.
+// PART RULE: intrinsics and other parts only.
+
+import nb_opt_moves;
+import nb_opt_pack;
+import nb_opt_pack_read;
+import nb_opt_slots;
+
+pub fn nblv_get(l: i64, at: i64) -> i64 {
+    __mind_load_i64(l + at)
+}
+
+// The most words of all tables of one function: with more its slots stay.
+pub fn nblv_most() -> i64 {
+    4194304
+}
+
+// All slots of one word of a set.
+pub fn nblv_full() -> i64 {
+    1152921504606846975
+}
+
+// The record of the code [from, n), or 0 when its tables would be too large.
+pub fn nblv_new(base: i64, from: i64, n: i64, map: i64, t: i64, slots: i64) -> i64 {
+    let l: i64 = __mind_alloc(152);
+    __mind_store_i64(l, base);
+    __mind_store_i64(l + 8, from);
+    __mind_store_i64(l + 16, n);
+    __mind_store_i64(l + 24, map);
+    __mind_store_i64(l + 32, t);
+    __mind_store_i64(l + 40, slots);
+    __mind_store_i64(l + 64, 0);
+    __mind_store_i64(l + 72, 0);
+    let runs_at: i64 = __mind_alloc(n * 8 + 8);
+    __mind_store_i64(l + 144, runs_at);
+    let _z: i64 = nbsl_zero(runs_at, n + 1);
+    let _s: i64 = nblv_sizes(l);
+    let m: i64 = nblv_number(t, slots);
+    let w: i64 = m / 60 + 1;
+    let runs: i64 = nblv_get(l, 64);
+    __mind_store_i64(l + 48, m);
+    __mind_store_i64(l + 56, w);
+    let words: i64 = nblv_get(l, 72) * 3 + runs * (4 + 3 * w) + w + m * (w + 1);
+    if words > nblv_most() {
+        return 0;
+    }
+    let _t: i64 = nblv_tables(l, __mind_alloc(words * 8 + 8), words, runs, w, m);
+    let _r: i64 = nblv_runs(l);
+    l
+}
+
+pub fn nblv_tables(l: i64, at: i64, words: i64, runs: i64, w: i64, m: i64) -> i64 {
+    let _z: i64 = nbsl_zero(at, words);
+    let rows: i64 = at + nblv_get(l, 72) * 24;
+    let sets: i64 = rows + runs * 32;
+    __mind_store_i64(l + 80, at);
+    __mind_store_i64(l + 88, rows);
+    __mind_store_i64(l + 96, sets);
+    __mind_store_i64(l + 104, sets + runs * w * 8);
+    __mind_store_i64(l + 112, sets + runs * w * 16);
+    __mind_store_i64(l + 120, sets + runs * w * 24);
+    __mind_store_i64(l + 128, sets + runs * w * 24 + w * 8);
+    __mind_store_i64(l + 136, sets + runs * w * 24 + w * 8 + m * w * 8);
+    0
+}
+
+// 1 when the instruction of the word e at p ends a run: a jump, ret or ud2.
+pub fn nblv_ends(p: i64, e: i64) -> i64 {
+    if e / nbsl_far() / 16 > 0 {
+        return 1;
+    }
+    nblv_stops(p)
+}
+
+// ret = C3 ; ud2 = 0F 0B. A piece of the line of an assert may begin like that: nothing goes there.
+pub fn nblv_stops(p: i64) -> i64 {
+    if nbpr_byte(p) == 195 {
+        return 1;
+    }
+    nbpr_is(nbpr_byte(p), 15) * nbpr_is(nbpr_byte(p + 1), 11)
+}
+
+// The single slot + 1 that the instruction of the word e reads or writes, or 0.
+pub fn nblv_slot(l: i64, e: i64) -> i64 {
+    if nbsl_use(e) == nbsb_act() {
+        return 0;
+    }
+    nbmv_single(nblv_get(l, 32), nblv_get(l, 40), nbsl_slot(e))
+}
+
+// Count the runs and the uses, give each place where a run begins its number + 1, and mark the slots in use.
+pub fn nblv_sizes(l: i64) -> i64 {
+    let n: i64 = nblv_get(l, 16);
+    let mut at: i64 = nblv_get(l, 8);
+    let mut begins: i64 = 1;
+    let mut runs: i64 = 0;
+    let mut uses: i64 = 0;
+    while at < n {
+        let e: i64 = __mind_load_i64(nblv_get(l, 24) + at * 8);
+        if begins + nbsl_starts(e) > 0 {
+            runs = runs + 1;
+            __mind_store_i64(nblv_get(l, 144) + at * 8, runs)
+        }
+        let s: i64 = nblv_slot(l, e);
+        if s > 0 {
+            uses = uses + 1;
+            __mind_store_i64(nbsl_at(nblv_get(l, 32), nblv_get(l, 40), nbsl_number(), s - 1), 1)
+        }
+        begins = nblv_ends(nblv_get(l, 0) + at, e);
+        at = at + nbsl_len(e);
+    }
+    __mind_store_i64(l + 64, runs);
+    __mind_store_i64(l + 72, uses);
+    0
+}
+
+// The slots in use get the numbers 1 to m.
+pub fn nblv_number(t: i64, slots: i64) -> i64 {
+    let mut s: i64 = 0;
+    let mut m: i64 = 0;
+    while s < slots {
+        let c: i64 = nbsl_at(t, slots, nbsl_number(), s);
+        if __mind_load_i64(c) > 0 {
+            m = m + 1;
+            __mind_store_i64(c, m)
+        }
+        s = s + 1;
+    }
+    m
+}
+
+// The rows of the uses and of the runs, and what each run reads and writes.
+pub fn nblv_runs(l: i64) -> i64 {
+    let n: i64 = nblv_get(l, 16);
+    let mut at: i64 = nblv_get(l, 8);
+    let mut run: i64 = 0 - 1;
+    let mut use_of: i64 = 0;
+    while at < n {
+        let e: i64 = __mind_load_i64(nblv_get(l, 24) + at * 8);
+        if __mind_load_i64(nblv_get(l, 144) + at * 8) > 0 {
+            run = run + 1;
+            let _b: i64 = nblv_begin(l, run, use_of);
+        }
+        let s: i64 = nblv_slot(l, e);
+        if s > 0 {
+            let _u: i64 = nblv_note(l, run, use_of, at, __mind_load_i64(nbsl_at(nblv_get(l, 32), nblv_get(l, 40), nbsl_number(), s - 1)), nbsl_use(e));
+            use_of = use_of + 1;
+        }
+        __mind_store_i64(nblv_row(l, run) + 8, use_of);
+        let _w: i64 = nblv_ways(l, run, at, e);
+        at = at + nbsl_len(e);
+    }
+    __mind_store_i64(nblv_row(l, run) + 16, 0 - 1);
+    0
+}
+
+pub fn nblv_row(l: i64, run: i64) -> i64 {
+    nblv_get(l, 88) + run * 32
+}
+
+// The set `at` (+96, +104, +112) of a run.
+pub fn nblv_set(l: i64, at: i64, run: i64) -> i64 {
+    nblv_get(l, at) + run * nblv_get(l, 56) * 8
+}
+
+// A run goes on into the next one; the last run and one that ends otherwise lose this way later.
+pub fn nblv_begin(l: i64, run: i64, use_of: i64) -> i64 {
+    let row: i64 = nblv_row(l, run);
+    __mind_store_i64(row, use_of);
+    __mind_store_i64(row + 16, run + 1);
+    __mind_store_i64(row + 24, 0 - 1);
+    let mut i: i64 = 0;
+    while i < nblv_get(l, 56) {
+        __mind_store_i64(nblv_set(l, 112, run) + i * 8, nblv_full());
+        i = i + 1;
+    }
+    0
+}
+
+pub fn nblv_note(l: i64, run: i64, use_of: i64, at: i64, number: i64, act: i64) -> i64 {
+    let row: i64 = nblv_get(l, 80) + use_of * 24;
+    __mind_store_i64(row, at);
+    __mind_store_i64(row + 8, number);
+    __mind_store_i64(row + 16, act);
+    let kept: i64 = nblv_set(l, 112, run);
+    if act == 1 {
+        return nblv_drop(kept, number);
+    }
+    if nblv_has(kept, number) == 1 {
+        return nblv_put(nblv_set(l, 104, run), number);
+    }
+    0
+}
+
+// The number d in a set: is it there, put it in, take it out.
+pub fn nblv_has(set: i64, d: i64) -> i64 {
+    (__mind_load_i64(set + (d / 60) * 8) >> (d % 60)) % 2
+}
+pub fn nblv_put(set: i64, d: i64) -> i64 {
+    let at: i64 = set + (d / 60) * 8;
+    __mind_store_i64(at, __mind_load_i64(at) | (1 << (d % 60)));
+    0
+}
+pub fn nblv_drop(set: i64, d: i64) -> i64 {
+    let at: i64 = set + (d / 60) * 8;
+    __mind_store_i64(at, __mind_load_i64(at) & (nblv_full() - (1 << (d % 60))));
+    0
+}
+
+// Where the run goes from its last instruction, the one at `at`.
+pub fn nblv_ways(l: i64, run: i64, at: i64, e: i64) -> i64 {
+    let base: i64 = nblv_get(l, 0);
+    let kind: i64 = e / nbsl_far() / 16;
+    let row: i64 = nblv_row(l, run);
+    if kind == 0 {
+        if nblv_stops(base + at) == 1 {
+            __mind_store_i64(row + 16, 0 - 1)
+        }
+        return 0;
+    }
+    let to: i64 = nbpk_target(base, at, nbsl_len(e) + nbpr_kind(kind));
+    __mind_store_i64(row + 24, __mind_load_i64(nblv_get(l, 144) + to * 8) - 1);
+    if kind % 2 == 0 {
+        __mind_store_i64(row + 16, 0 - 1)
+    }
+    0
+}
+
+// Go over the runs, the last one first, until no set changes.
+pub fn nblv_flow(l: i64) -> i64 {
+    let mut changes: i64 = 1;
+    while changes > 0 {
+        changes = 0;
+        let mut run: i64 = nblv_get(l, 64) - 1;
+        while run >= 0 {
+            changes = changes + nblv_flow_one(l, run);
+            run = run - 1;
+        }
+    }
+    0
+}
+
+// live at the start = read before a write, or live behind the run and not written in it
+pub fn nblv_flow_one(l: i64, run: i64) -> i64 {
+    let row: i64 = nblv_row(l, run);
+    let live: i64 = nblv_set(l, 96, run);
+    let mut i: i64 = 0;
+    let mut changes: i64 = 0;
+    while i < nblv_get(l, 56) {
+        let behind: i64 = nblv_word(l, __mind_load_i64(row + 16), i) | nblv_word(l, __mind_load_i64(row + 24), i);
+        let v: i64 = __mind_load_i64(nblv_set(l, 104, run) + i * 8) | (behind & __mind_load_i64(nblv_set(l, 112, run) + i * 8));
+        if v != __mind_load_i64(live + i * 8) {
+            __mind_store_i64(live + i * 8, v);
+            changes = 1;
+        }
+        i = i + 1;
+    }
+    changes
+}
+
+// Word i of the slots that are live at the start of a run, or none for no run.
+pub fn nblv_word(l: i64, run: i64, i: i64) -> i64 {
+    if run < 0 {
+        return 0;
+    }
+    __mind_load_i64(nblv_set(l, 96, run) + i * 8)
+}
+
+// Go back through each run: count the uses of each slot, and keep for each write which slots are live there.
+// `full` = 1: a store whose slot is not live behind it goes.
+pub fn nblv_apart(l: i64, full: i64) -> i64 {
+    let now: i64 = nblv_get(l, 120);
+    let mut run: i64 = 0;
+    while run < nblv_get(l, 64) {
+        let row: i64 = nblv_row(l, run);
+        let mut i: i64 = 0;
+        while i < nblv_get(l, 56) {
+            __mind_store_i64(now + i * 8, nblv_word(l, __mind_load_i64(row + 16), i) | nblv_word(l, __mind_load_i64(row + 24), i));
+            i = i + 1;
+        }
+        let mut u: i64 = __mind_load_i64(row + 8) - 1;
+        while u >= __mind_load_i64(row) {
+            let _b: i64 = nblv_back(l, now, nblv_get(l, 80) + u * 24, full);
+            u = u - 1;
+        }
+        run = run + 1;
+    }
+    nblv_early(l)
+}
+
+// One use, whose row is `r`, with the slots that are live behind it in `now`.
+pub fn nblv_back(l: i64, now: i64, r: i64, full: i64) -> i64 {
+    let at: i64 = __mind_load_i64(r);
+    let d: i64 = __mind_load_i64(r + 8);
+    if __mind_load_i64(r + 16) == 1 {
+        if full > nblv_has(now, d) {
+            let m: i64 = nblv_get(l, 24) + at * 8;
+            return nbmv_gone(nblv_get(l, 0) + at, m, __mind_load_i64(m));
+        }
+        let _a: i64 = nblv_add(l, d, now);
+        let _k: i64 = nblv_drop(now, d);
+    } else {
+        let _p: i64 = nblv_put(now, d);
+    }
+    let c: i64 = nblv_get(l, 136) + (d - 1) * 8;
+    __mind_store_i64(c, __mind_load_i64(c) + 1);
+    0
+}
+
+// The set of the slots that are live where the slot d is written.
+pub fn nblv_beside(l: i64, d: i64) -> i64 {
+    nblv_get(l, 128) + (d - 1) * nblv_get(l, 56) * 8
+}
+
+pub fn nblv_add(l: i64, d: i64, now: i64) -> i64 {
+    let to: i64 = nblv_beside(l, d);
+    let mut i: i64 = 0;
+    while i < nblv_get(l, 56) {
+        __mind_store_i64(to + i * 8, __mind_load_i64(to + i * 8) | __mind_load_i64(now + i * 8));
+        i = i + 1;
+    }
+    0
+}
+
+// A slot that is live at the first instruction is read before anything writes it: it has its value from there on.
+pub fn nblv_early(l: i64) -> i64 {
+    let first: i64 = nblv_set(l, 96, 0);
+    let mut d: i64 = 1;
+    while d <= nblv_get(l, 48) {
+        if nblv_has(first, d) == 1 {
+            let _a: i64 = nblv_add(l, d, first);
+        }
+        d = d + 1;
+    }
+    0
+}
+
+// 1 when the slots d and e hold values at the same time.
+pub fn nblv_meet(l: i64, d: i64, e: i64) -> i64 {
+    nblv_has(nblv_beside(l, d), e) | nblv_has(nblv_beside(l, e), d)
+}
