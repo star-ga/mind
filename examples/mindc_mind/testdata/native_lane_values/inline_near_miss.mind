@@ -1,0 +1,32 @@
+// Leaf inlining (0.10.4) near misses that must stay calls and keep their value: a leaf that calls
+// (`outer`), a division leaf, a parameter used twice with an argument that has a side effect
+// (`dup(bump(p))` must run bump once: 2), an unused parameter, a leaf with a let.
+// outer(4) = 10, dv(9, 2) = 4, dup(bump) = 2, first(3, 8) = 3, withlet(5) = 11: 10+4+2+3+11 = 30.
+fn inner(a: i64) -> i64 {
+    a + 1
+}
+fn outer(a: i64) -> i64 {
+    inner(a) * 2
+}
+fn dv(a: i64, b: i64) -> i64 {
+    a / b
+}
+fn dup(a: i64) -> i64 {
+    a + a
+}
+fn first(a: i64, b: i64) -> i64 {
+    a
+}
+fn withlet(a: i64) -> i64 {
+    let t: i64 = a * 2;
+    t + 1
+}
+fn bump(p: i64) -> i64 {
+    __mind_store_i64(p, __mind_load_i64(p) + 1);
+    __mind_load_i64(p)
+}
+fn main() -> i64 {
+    let p: i64 = __mind_alloc(16);
+    __mind_store_i64(p, 0);
+    outer(4) + dv(9, 2) + dup(bump(p)) + first(3, 8) + withlet(5)
+}

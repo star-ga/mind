@@ -23,11 +23,12 @@ import nb_emit_core;
 
 They are: `load_byte`, `nb_push`, `nb_le`, `nb_slot_disp`, `nb_store_rax`,
 `nb_load_rax`, `nb_i32le_signed`, `nb_emit_store_i64`, `nb_emit_load_i64`,
-`nb_emit_free_xor`, the value-home group `nb_plan_reg`, `nb_val_load_rax`,
-`nb_val_store_rax`, `nb_vex2`, `nb_vex3`, `tc_shoc_word_byte`,
-`tc_shoc_span_word_len`, `tc_shoc_span_word_eq`, `tc_shoc_span_eq`, `nbx_put`,
-and the system-call group `nb_emit_syscall`, `nb_emit_sysargs`,
-`nb_load_sysarg`, `nb_load_argreg`, `nb_argreg_field`, `nb_argreg_ext`.
+`nb_emit_free_xor`, the value-home group `nb_val_load_rax`, `nb_val_store_rax`
+(both emit through `nbr_def` / `nbr_use` of `nb_opt_lsra.mind`), `nb_poison_def`,
+`nb_vex2`, `nb_vex3`, `tc_shoc_word_byte`, `tc_shoc_span_word_len`,
+`tc_shoc_span_word_eq`, `tc_shoc_span_eq`, `nbx_put`, and the system-call group
+`nb_emit_syscall`, `nb_emit_sysargs`, `nb_load_sysarg`, `nb_load_argreg`,
+`nb_argreg_field`, `nb_argreg_ext`.
 
 Never move or copy a shared helper inside a lane, and never write a private
 twin of one (`nbm_le`, `nbm_store_rax` and the like). Two definitions of one
@@ -457,10 +458,88 @@ word copy of a source (`nfn_copy_src_walk`), moved out of `main.mind`
 unchanged. `find_alloc_name_span` and `nfn_copy_src_bytes`, which halve a long
 range before they call the walks, stay in `main.mind`.
 
+## The literal operand
+
+`nb_imm.mind` puts a literal operand of an integer operator into the instruction (`add rax,8`,
+`shl rax,3`, `cmp rax,10`). `nbim_side` says which operand of a binop it is; `nb_operand` in
+`main.mind` then takes the numbers of the literal and emits nothing, so the count of the slots
+stays that of `nb_count_expr`. A literal that needs more than 32 bits, a divisor and the left
+side of a minus keep their slot. The planner of the register homes still counts the literal as
+a value, as its Rust twin does.
+
+## The comparison in its jump
+
+`nb_cond_jump.mind` sends the comparison of an `if` or a `while` straight into the jump
+(`cmp ; jge ELSE`). The statement asks for the comparison node (`nbcj_ask`, words +152 and
++160 of the let cell), the binop arm of `nb_expr` answers with the jump, and
+`nb_leave_if_false` in `main.mind` emits it. Every other condition keeps its 0 or 1 in a slot.
+With a NaN `<`, `<=`, `>`, `>=` and `==` are false and `!=` is true, as before.
+
+## The conversion of an f64 to an i64
+
+`nb_fp_to_int.mind` holds `x as i64`: one `cvttsd2si`, and a repair that runs only for the
+one result that the processor gives for a NaN, a value outside the range and -2^63.
+
+## The division by a literal
+
+`nb_imm_div.mind` holds `/` and `%` by a literal: a shift or a mask for 2^k and -2^k, else
+the divisor in rcx. The divisors 0 and -1 keep the forms of `nb_div.mind`.
+
+## The read of a name
+
+`nb_name_read.mind` decides when a read of a name on the HOME path may hand out the slot of
+the name itself: when no expression between the read and the use assigns the name (`nb_use`
+and `nb_use_arg` in `main.mind` ask it). Every other read makes a copy, as in
+`x + { x = 2; x }`. A `let` takes the slot of its value as the home of the name when the value
+made that slot itself. `nb_use_base` keeps the copies of the indexes of a row that is read again.
+
 ## The lexer and the parser
 
 Their parts, with `nb_lex_scan.mind`, and the trim of the std text are in
 [PARTS_FRONT.md](PARTS_FRONT.md).
+
+## The register-home and leaf-inline parts
+
+These parts run only when the source declares `// mind: native_opt = full`
+(`nbo_opt_flags` in `nb_opt_level.mind`, value 8 in the flags word). Without the
+line every program builds to the same bytes as before the parts existed.
+
+- `nb_opt_regs.mind`: the plan kinds, the register forms of a value homed in a
+  callee-saved register, the saves and restores around a planned function, and the
+  DTK top-2 selection (eight `nb_dtk_*` helpers moved here from `main.mind`; the DTK
+  scan, `nb_dtk_plan` and `nb_dtk_scan_*`, stays in `main.mind`).
+- `nb_opt_lsra_scan.mind`, `nb_opt_lsra_check.mind`, `nb_opt_lsra.mind`: the
+  linear-scan record pass (value 32 in the flags word, `nbr_flag_record`; 16 is
+  the reclaim flag), the intervals, an independent check of each plan, the verdict
+  and the `nbr_def` / `nbr_use` / `nbr_pin` seam. Admission is judged on the tree
+  that the record pass lowers, so a leaf inlined before the record pass is part of
+  the judged function.
+- `nb_opt_inline.mind`, `nb_opt_inline_sub.mind`, `nb_opt_inline_rw.mind`: the leaf
+  inliner (which functions are leaves, which arguments may be substituted, the
+  rewrite of the tree). `nb_opt_inline_check.mind`: an independent check of each
+  inlined call, which derives the parameter-to-argument binding again from the call
+  and the callee and refuses the compile (`opt.inline.binding`) when the substituted
+  tree does not match it.
+
+Under the directive the image note is SHA-256 over the base note (the mic@3 digest
+of a type 1 note, the source hash of a type 2 note) followed by the 26 directive
+bytes (`nbo_note_preimage` in the part `nb_opt_note.mind`, hashed by `nb_sha256` in main.mind), so the Off and the Full image of one
+program carry different notes. The note of an Off image does not change. For a
+type 1 note the base note of the Full image is the note of the Off image (the twin
+does not see the comment line), so a reader rebuilds the Full note from it. Test-only constant functions in `nb_opt_level.mind`
+(`nbo_test_mode`, `nbo_pass_mask`) are swapped in a measuring compiler with
+`native_lane_value_shapes_smoke.py --mint-stage2 OUT --mint-switch FN=DIGIT`; the
+compiler of record keeps 0 and 7. The rows are in `testdata/native_lsra/ROWS.txt`.
+
+## The hoist of the native optimiser
+
+`nb_opt_licm.mind` moves a whole `let` of a loop. After it `nb_opt_hoist_loops.mind`
+walks the loops of a function, the inner ones first, and `nb_opt_hoist.mind` moves the
+largest total and fixed part of every expression in front of the loop
+(`nb_opt_hoist_facts.mind` holds what total means). `nb_opt_hoist_check.mind` and
+`nb_opt_hoist_same.mind` share no rule with them: they prove that the names in front of
+a loop are fixed in it, and that the new tree, with each hidden name read as its value,
+is the tree before the pass. A tree that fails is refused (`opt.hoist.unproven`).
 
 ## The row rule parts
 
@@ -479,6 +558,5 @@ other, writes its row in words of 8 bytes. The rule is a rewrite of the tree und
   wrong tree with the line `opt.rows.bad_rewrite`, and the declared loop is compiled.
 - `nb_opt_rows_emit.mind`: the two kernels, with the registers that they write.
 
-`main.mind` does not import these parts yet (`ROW_RULE_PARTS` in `_selfhost_sources.py`), so
-no seed holds them. Tests: `testdata/native_rows/` and family `rows` of
-`native_lane_value_shapes_smoke.py`.
+`main.mind` asks the rule between the inliner and the hoist (`nbi_rows` in `nb_opt_inline_rw.mind`).
+Tests: `testdata/native_rows/` and family `rows` of `native_lane_value_shapes_smoke.py`.

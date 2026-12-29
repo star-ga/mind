@@ -1,0 +1,22 @@
+// Six values are live across one user call. Five are homed. The push count is
+// odd, so the prologue pads rsp. The sum of 1..6 plus the first is 22.
+// The callee is not a one-expression leaf, so the call stays.
+fn id(x: i64) -> i64 {
+    let y: i64 = x;
+    y
+}
+
+fn mix(n: i64) -> i64 {
+    let a: i64 = n + 1;
+    let b: i64 = n + 2;
+    let c: i64 = n + 3;
+    let d: i64 = n + 4;
+    let e: i64 = n + 5;
+    let f: i64 = n + 6;
+    let g: i64 = id(a);
+    a + b + c + d + e + f + g
+}
+
+fn main() -> i64 {
+    mix(0) - 22
+}

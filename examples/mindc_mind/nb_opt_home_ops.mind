@@ -1,0 +1,283 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Register homes of the HOME lowering, part 4: the operations. Each one writes the slot
+// form of today, byte for byte, unless a final run gives one of its values a register
+// (nb_opt_home.mind). THE NaN RULE: the destination of an f64 instruction is the LEFT
+// operand of the source and no operand pair is turned around, so with two NaNs the same
+// one comes out as from the slot form.
+// PART RULE: std, intrinsics and other parts only.
+
+import std.string;
+import nb_emit_core;
+import nb_opt_regs;
+import nb_opt_home;
+
+// [prefix] [REX] [0F] op ModRM(11, reg, rm). `w` 1 = REX.W; an op of two bytes is 3840 + xx.
+pub fn nbh_rr(code: String, pfx: i64, w: i64, op: i64, reg: i64, rm: i64) -> String {
+    nb_push(nbh_head(code, pfx, w, op, reg, rm), 192 + (reg & 7) * 8 + (rm & 7))
+}
+// The same with the frame slot of value `slot` as its memory operand.
+pub fn nbh_rs(code: String, pfx: i64, w: i64, op: i64, reg: i64, slot: i64) -> String {
+    nb_i32le_signed(nb_push(nbh_head(code, pfx, w, op, reg, 0), 133 + (reg & 7) * 8), nb_slot_disp(slot))
+}
+// The same with [base]. rsp and r12 need a SIB byte, rbp and r13 a displacement of 0.
+pub fn nbh_rm(code: String, pfx: i64, w: i64, op: i64, reg: i64, base: i64) -> String {
+    let c: String = nbh_head(code, pfx, w, op, reg, base);
+    let m: i64 = (reg & 7) * 8 + (base & 7);
+    if (base & 7) == 4 {
+        return nb_push(nb_push(c, m), 36);
+    }
+    if (base & 7) == 5 {
+        return nb_push(nb_push(c, m + 64), 0);
+    }
+    nb_push(c, m)
+}
+pub fn nbh_head(code: String, pfx: i64, w: i64, op: i64, reg: i64, rm: i64) -> String {
+    let c0: String = if pfx == 0 {
+        code
+    } else {
+        nb_push(code, pfx)
+    };
+    let rex: i64 = w * 8 + (reg / 8) * 4 + rm / 8;
+    let c1: String = if rex == 0 {
+        c0
+    } else {
+        nb_push(c0, 64 + rex)
+    };
+    if op >= 3840 {
+        return nb_push(nb_push(c1, 15), op - 3840);
+    }
+    nb_push(c1, op)
+}
+
+// ---- moves between places ----
+// Value `s` to register c.
+pub fn nbh_get(hp: i64, code: String, s: i64, c: i64) -> String {
+    let r: i64 = nbh_reg(hp, s);
+    if r == c {
+        return code;
+    }
+    let to: i64 = nbr_hw(c);
+    if r < 0 {
+        if c >= 9 {
+            return nbh_rs(code, 242, 0, 3856, to, nbh_root(hp, s));
+        }
+        return nbh_rs(code, 0, 1, 139, to, nbh_root(hp, s));
+    }
+    let from: i64 = nbr_hw(r);
+    if c >= 9 {
+        if r >= 9 {
+            return nbh_rr(code, 0, 0, 3880, to, from);
+        }
+        return nbh_rr(code, 102, 1, 3950, to, from);
+    }
+    if r >= 9 {
+        return nbh_rr(code, 102, 1, 3966, from, to);
+    }
+    nbh_rr(code, 0, 1, 139, to, from)
+}
+// Register c to value `d`.
+pub fn nbh_put(hp: i64, code: String, d: i64, c: i64) -> String {
+    let r: i64 = nbh_reg(hp, d);
+    if r == c {
+        return code;
+    }
+    let from: i64 = nbr_hw(c);
+    if r < 0 {
+        if c >= 9 {
+            return nbh_rs(code, 242, 0, 3857, from, nbh_root(hp, d));
+        }
+        return nbh_rs(code, 0, 1, 137, from, nbh_root(hp, d));
+    }
+    let to: i64 = nbr_hw(r);
+    if c >= 9 {
+        if r >= 9 {
+            return nbh_rr(code, 0, 0, 3880, to, from);
+        }
+        return nbh_rr(code, 102, 1, 3966, from, to);
+    }
+    if r >= 9 {
+        return nbh_rr(code, 102, 1, 3950, to, from);
+    }
+    nbh_rr(code, 0, 1, 139, to, from)
+}
+// Value `s` to rax, a base or value in a work register; xmm0 the same for an f64.
+pub fn nbh_get_rax(hp: i64, code: String, s: i64) -> String {
+    let r: i64 = nbh_reg(hp, s);
+    if r < 0 {
+        return nb_load_rax(code, nb_slot_disp(nbh_root(hp, s)));
+    }
+    nbr_rax_reg(code, r, 139)
+}
+pub fn nbh_get_x0(hp: i64, code: String, s: i64) -> String {
+    let r: i64 = nbh_reg(hp, s);
+    if r < 0 {
+        return nbh_rs(code, 242, 0, 3856, 0, nbh_root(hp, s));
+    }
+    if r >= 9 {
+        return nbh_rr(code, 0, 0, 3880, 0, nbr_hw(r));
+    }
+    nbh_rr(code, 102, 1, 3950, 0, nbr_hw(r))
+}
+pub fn nbh_put_x0(hp: i64, code: String, d: i64) -> String {
+    let r: i64 = nbh_reg(hp, d);
+    if r < 0 {
+        return nbh_rs(code, 242, 0, 3857, 0, nbh_root(hp, d));
+    }
+    if r >= 9 {
+        return nbh_rr(code, 0, 0, 3880, nbr_hw(r), 0);
+    }
+    nbh_rr(code, 102, 1, 3966, 0, nbr_hw(r))
+}
+
+// The value of `s` becomes the value of `d`.
+pub fn nbh_copy(plan: i64, code: String, s: i64, d: i64) -> String {
+    let hp: i64 = nbh_of(plan);
+    if nbh_final(plan) == 0 {
+        if hp != 0 {
+            let _b: i64 = nbh_begin(hp, code) + nbh_mark(hp, s, nbh_k_use()) + nbh_mark(hp, d, nbh_k_copy());
+        }
+        return nbh_end(plan, nb_store_rax(nb_load_rax(code, nb_slot_disp(s)), nb_slot_disp(d)));
+    }
+    let _o: i64 = nbh_begin(hp, code);
+    let rs: i64 = nbh_reg(hp, s);
+    let rd: i64 = nbh_reg(hp, d);
+    if rd >= 0 {
+        return nbh_end(plan, nbh_get(hp, code, s, rd));
+    }
+    if rs >= 0 {
+        return nbh_end(plan, nbh_put(hp, code, d, rs));
+    }
+    if nbh_root(hp, s) == nbh_root(hp, d) {
+        return nbh_end(plan, code);
+    }
+    nbh_end(plan, nb_store_rax(nbh_get_rax(hp, code, s), nb_slot_disp(nbh_root(hp, d))))
+}
+
+// ---- f64 ----
+// <op>sd xmm(x), value b.  sel 0 add 58, 1 sub 5C, 2 mul 59, 3 div 5E.
+pub fn nbh_fop(hp: i64, code: String, sel: i64, x: i64, b: i64) -> String {
+    let op: i64 = if sel == 0 {
+        3928
+    } else {
+        if sel == 1 {
+            3932
+        } else {
+            if sel == 2 {
+                3929
+            } else {
+                3934
+            }
+        }
+    };
+    let r: i64 = nbh_reg(hp, b);
+    if r < 0 {
+        return nbh_rs(code, 242, 0, op, x, nbh_slot_of(hp, b));
+    }
+    nbh_rr(code, 242, 0, op, x, nbr_hw(r))
+}
+// The slot of value `id` in every run, without homes too.
+pub fn nbh_slot_of(hp: i64, id: i64) -> i64 {
+    if hp == 0 {
+        return id;
+    }
+    if __mind_load_i64(hp) != 2 {
+        return id;
+    }
+    nbh_root(hp, id)
+}
+// d = a OP b.
+pub fn nbh_fbin(plan: i64, code: String, sel: i64, a: i64, b: i64, d: i64) -> String {
+    let hp: i64 = nbh_of(plan);
+    if nbh_final(plan) == 0 {
+        if hp != 0 {
+            let _b: i64 = nbh_begin(hp, code) + nbh_markf(hp, a, nbh_k_use()) + nbh_markf(hp, b, nbh_k_use()) + nbh_markf(hp, d, nbh_k_def());
+        }
+        let c1: String = nbh_fop(0, nbh_rs(code, 242, 0, 3856, 0, a), sel, 0, b);
+        return nbh_end(plan, nbh_rs(c1, 242, 0, 3857, 0, d));
+    }
+    let _o: i64 = nbh_begin(hp, code);
+    let rd: i64 = nbh_reg(hp, d);
+    if rd >= 9 {
+        // The right operand must outlive the copy of the left one.
+        if rd == nbh_reg(hp, a) {
+            return nbh_end(plan, nbh_fop(hp, code, sel, nbr_hw(rd), b));
+        }
+        if rd != nbh_reg(hp, b) {
+            return nbh_end(plan, nbh_fop(hp, nbh_get(hp, code, a, rd), sel, nbr_hw(rd), b));
+        }
+    }
+    nbh_end(plan, nbh_put_x0(hp, nbh_fop(hp, nbh_get_x0(hp, code, a), sel, 0, b), d))
+}
+// ucomisd a, b: the flags of a comparison (nb_fp_cmp_tail makes the 0 or 1).
+pub fn nbh_fcmp(plan: i64, code: String, a: i64, b: i64) -> String {
+    let hp: i64 = nbh_of(plan);
+    if hp != 0 {
+        let _b: i64 = nbh_begin(hp, code) + nbh_markf(hp, a, nbh_k_use()) + nbh_markf(hp, b, nbh_k_use());
+    }
+    let ra: i64 = nbh_reg(hp, a);
+    let c1: String = if ra >= 9 {
+        code
+    } else {
+        nbh_rs(code, 242, 0, 3856, 0, nbh_slot_of(hp, a))
+    };
+    let x: i64 = if ra >= 9 {
+        nbr_hw(ra)
+    } else {
+        0
+    };
+    let rb: i64 = nbh_reg(hp, b);
+    if rb >= 9 {
+        return nbh_end(plan, nbh_rr(c1, 102, 0, 3886, x, nbr_hw(rb)));
+    }
+    nbh_end(plan, nbh_rs(c1, 102, 0, 3886, x, nbh_slot_of(hp, b)))
+}
+// d = the f64 with these bits.
+pub fn nbh_fconst(plan: i64, code: String, bits: i64, d: i64) -> String {
+    let hp: i64 = nbh_of(plan);
+    if hp != 0 {
+        let _b: i64 = nbh_begin(hp, code) + nbh_markf(hp, d, nbh_k_def());
+    }
+    let rd: i64 = nbh_reg(hp, d);
+    if rd >= 9 {
+        if bits == 0 {
+            return nbh_end(plan, nbh_rr(code, 0, 0, 3927, nbr_hw(rd), nbr_hw(rd)));
+        }
+    }
+    let c1: String = nb_le(nb_push(nb_push(code, 72), 184), bits, 8);
+    if rd >= 9 {
+        return nbh_end(plan, nbh_rr(c1, 102, 1, 3950, nbr_hw(rd), 0));
+    }
+    nbh_end(plan, nbh_rs(nbh_rr(c1, 102, 1, 3950, 0, 0), 242, 0, 3857, 0, nbh_slot_of(hp, d)))
+}
+// d = the signed integer a as f64. With a plan the target is cleared first: cvtsi2sd keeps
+// its upper half, so without that each conversion waits for the last value of the register.
+pub fn nbh_from_int(plan: i64, code: String, a: i64, d: i64) -> String {
+    let hp: i64 = nbh_of(plan);
+    if nbh_final(plan) == 0 {
+        if hp != 0 {
+            let _b: i64 = nbh_begin(hp, code) + nbh_mark(hp, a, nbh_k_use()) + nbh_want(hp, a, nbh_k_int()) + nbh_markf(hp, d, nbh_k_def());
+        }
+        return nbh_end(plan, nbh_rs(nbh_rs(nb_le(code, 3236892518, 4), 242, 1, 3882, 0, a), 242, 0, 3857, 0, d));
+    }
+    let _o: i64 = nbh_begin(hp, code);
+    let rd: i64 = nbh_reg(hp, d);
+    let x: i64 = if rd >= 9 {
+        nbr_hw(rd)
+    } else {
+        0
+    };
+    let c1: String = nbh_rr(code, 0, 0, 3927, x, x);
+    let ra: i64 = nbh_reg(hp, a);
+    let c2: String = if ra >= 0 {
+        nbh_rr(c1, 242, 1, 3882, x, nbr_hw(ra))
+    } else {
+        nbh_rs(c1, 242, 1, 3882, x, nbh_root(hp, a))
+    };
+    if rd >= 9 {
+        return nbh_end(plan, c2);
+    }
+    nbh_end(plan, nbh_put_x0(hp, c2, d))
+}

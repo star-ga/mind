@@ -1,0 +1,45 @@
+// mind: native_opt = full
+// A return out of two loops gives the kept registers back: the caller holds its own values in
+// them over the call.
+fn find(at: i64, w: i64, h: i64, want: i64) -> i64 {
+    let mut y: i64 = 0;
+    while y < h {
+        let mut x: i64 = 0;
+        let row: i64 = at + y * w * 8;
+        while x < w {
+            let v: i64 = __mind_load_i64(row + x * 8);
+            let m: i64 = v * 3 + x * y - w + h;
+            if m - x * y + w - h == want * 3 {
+                return y * 1000 + x;
+            }
+            x = x + 1;
+        }
+        y = y + 1;
+    }
+    0 - 1
+}
+fn main() -> i64 {
+    let at: i64 = __mind_alloc(800);
+    let mut i: i64 = 0;
+    while i < 100 {
+        __mind_store_i64(at + i * 8, (i * 37) % 101);
+        i = i + 1;
+    }
+    let mut a: i64 = 1;
+    let mut b: i64 = 2;
+    let mut c: i64 = 3;
+    let mut d: i64 = 4;
+    let mut e: i64 = 5;
+    let mut k: i64 = 0;
+    while k < 101 {
+        let r: i64 = find(at, 10, 10, k);
+        a = a + r;
+        b = b ^ r;
+        c = c + a;
+        d = d ^ b;
+        e = e + d + k;
+        k = k + 1;
+    }
+    let s: i64 = a + b * 3 + c * 5 + d * 7 + e * 11;
+    ((s % 251) + 251) % 251
+}

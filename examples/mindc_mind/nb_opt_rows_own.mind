@@ -6,7 +6,7 @@
 // again and by counting. nblc_scan (nb_opt_licm_scan.mind) counts each place where a name
 // stands and answers a huge number for a tree that it does not know. A parameter is such a
 // base when the program names its function exactly as often as it calls it with one, a field
-// when each place that writes it gives one.
+// when each place that writes it gives one, a call when each `return` of its function does or gives 0.
 // PART RULE: intrinsics and other parts only.
 
 import nb_ast;
@@ -273,7 +273,10 @@ pub fn nbrv_own(m: i64, f: i64, e: i64, depth: i64) -> i64 {
         return nbrv_own(m, f, nblc_f(e, 3), depth);
     }
     if nblc_f(e, 0) == ast_call() {
-        return nbrv_is_alloc(buf, nblc_f(e, 3));
+        if nbrv_is_alloc(buf, nblc_f(e, 3)) == 1 {
+            return 1;
+        }
+        return nbrv_gives(m, nblc_f(e, 3), 0, 0, depth);
     }
     if nblc_f(e, 0) == ast_field() {
         return nbrv_field_own(m, nblc_f(e, 4), nblc_f(e, 5), depth);
@@ -312,6 +315,68 @@ pub fn nbrv_own(m: i64, f: i64, e: i64, depth: i64) -> i64 {
         return 1;
     }
     0
+}
+
+// ---- a function that gives such a base, or 0 ----
+// The fns k.. hold one fn with the name of the leaf `name` (found so far: g), its result is an
+// i64, its last statement is a `return`, and each `return` in it is a good one.
+pub fn nbrv_gives(m: i64, name: i64, k: i64, g: i64, depth: i64) -> i64 {
+    let buf: i64 = nblc_f(m, 0);
+    if k < nblc_f(m, 3) {
+        let f: i64 = __mind_load_i64(nblc_f(m, 2) + k * 8);
+        if nblc_hits(buf, nblc_f(f, 3), nblc_f(name, 1), nblc_f(name, 2)) == 0 {
+            return nbrv_gives(m, name, k + 1, g, depth);
+        }
+        if g != 0 {
+            return 0;
+        }
+        return nbrv_gives(m, name, k + 1, f, depth);
+    }
+    if g == 0 {
+        return 0;
+    }
+    let b: i64 = nblc_f(g, 5);
+    let n: i64 = nbrv_kids(b);
+    if nbrv_to_i64(buf, nblc_f(b, 1) - 1) * n == 0 {
+        return 0;
+    }
+    if nblc_scan(buf, b, 1, nblc_f(name, 1), nblc_f(name, 2)) >= nblc_unknown() {
+        return 0;
+    }
+    if nblc_f(nbrv_kid(b, n - 1), 0) != ast_return() {
+        return 0;
+    }
+    nbrv_same(nbrv_bad_returns(m, g, b, depth, 0), 0)
+}
+
+// The text that ends at `at`, in front of a body, is `-> i64`.
+pub fn nbrv_to_i64(buf: i64, at: i64) -> i64 {
+    if (__mind_load_i8(buf + at) & 255) <= 32 {
+        return nbrv_to_i64(buf, at - 1);
+    }
+    nbrv_same(__mind_load_i64(buf + at - 5) & 281474976710655, 57408296599085)
+}
+
+// The `return`s under node (a part of fn g), children i.., that give neither 0 nor such a base.
+pub fn nbrv_bad_returns(m: i64, g: i64, node: i64, depth: i64, i: i64) -> i64 {
+    if node == 0 {
+        return 0;
+    }
+    if nblc_f(node, 0) == ast_return() {
+        let v: i64 = nblc_f(node, 3);
+        if v == 0 {
+            return 1;
+        }
+        if nblc_f(v, 0) == ast_int_lit() {
+            // "0" and no digit behind it
+            return 1 - nbrv_same((nblc_f(v, 2) - nblc_f(v, 1)) * 256 + (__mind_load_i8(nblc_f(m, 0) + nblc_f(v, 1)) & 255), 304);
+        }
+        return 1 - nbrv_own(m, g, v, depth + 1);
+    }
+    if i >= nbrv_kids(node) {
+        return 0;
+    }
+    nbrv_bad_returns(m, g, nbrv_kid(node, i), depth, 0) + nbrv_bad_returns(m, g, node, depth, i + 1)
 }
 
 pub fn nbrv_is_alloc(buf: i64, callee: i64) -> i64 {

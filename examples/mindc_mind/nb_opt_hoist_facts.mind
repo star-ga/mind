@@ -1,0 +1,161 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The hoist (nb_opt_hoist.mind): which operation is TOTAL, so that its value never
+// stops, and which bindings of a loop are a second name of a fixed value.
+// PART RULE: intrinsics and parts only.
+
+import nb_opt_licm_facts;
+
+// 1 iff e is an f64 by its own text: `/` over it can not stop.
+pub fn nbht_is_f64(e: i64) -> i64 {
+    let k: i64 = nbl_f(e, 0);
+    if k == 24 {
+        return 1;
+    }
+    if k == 25 {
+        return nbl_f(e, 6) == 1064;
+    }
+    if k == 12 {
+        return nbht_is_f64(nbl_f(e, 3));
+    }
+    if k == 14 {
+        return nbht_is_f64(nbl_f(e, 3));
+    }
+    if k != 3 {
+        return 0;
+    }
+    if nbl_f(e, 6) > 4 {
+        return 0;
+    }
+    if nbht_is_f64(nbl_f(e, 3)) == 1 {
+        return 1;
+    }
+    nbht_is_f64(nbl_f(e, 4))
+}
+
+// 1 iff e is a decimal literal from 1 to 999999999999999999.
+pub fn nbh_above_0(buf: i64, e: i64) -> i64 {
+    if nbl_f(e, 0) != 1 {
+        return 0;
+    }
+    if nbl_f(e, 4) == 1 {
+        return 0;
+    }
+    let n: i64 = nbl_f(e, 2) - nbl_f(e, 1);
+    if n > 18 {
+        return 0;
+    }
+    nbh_digits(buf + nbl_f(e, 1), n, 0) > 0
+}
+
+pub fn nbh_digits(p: i64, n: i64, acc: i64) -> i64 {
+    if n <= 0 {
+        return acc;
+    }
+    let c: i64 = __mind_load_i8(p) - 48;
+    if c < 0 {
+        return 0 - 1;
+    }
+    if c > 9 {
+        return 0 - 1;
+    }
+    nbh_digits(p + 1, n - 1, acc * 10 + c)
+}
+
+// 1 iff the operation e (kind 3) is total when its operands are.
+pub fn nbh_op_total(buf: i64, e: i64) -> i64 {
+    let op: i64 = nbl_f(e, 6);
+    if op < 1 {
+        return 0;
+    }
+    if op < 4 {
+        return 1;
+    }
+    if op == 4 {
+        if nbht_is_f64(e) == 1 {
+            return 1;
+        }
+        return nbh_above_0(buf, nbl_f(e, 4));
+    }
+    if op == 16 {
+        return nbh_above_0(buf, nbl_f(e, 4));
+    }
+    if op < 11 {
+        return 0;
+    }
+    op < 16
+}
+
+// 1 iff the cast e gives an i64 or an f64 (a pointer type starts with `*`).
+pub fn nbh_cast_ok(buf: i64, e: i64) -> i64 {
+    if nbl_f(e, 6) == 1064 {
+        return 1;
+    }
+    if nbl_f(e, 6) != 64 {
+        return 0;
+    }
+    (__mind_load_i64(buf + nbl_f(e, 4)) & 16777215) == 3421801
+}
+
+// 1 iff e does more than name a value.
+pub fn nbh_works(e: i64) -> i64 {
+    let k: i64 = nbl_f(e, 0);
+    if k == 12 {
+        return nbh_works(nbl_f(e, 3));
+    }
+    if k == 3 {
+        return 1;
+    }
+    if k == 14 {
+        return 1;
+    }
+    k == 25
+}
+
+// How many entries of acc have a bit of `bits` for the name [lo, hi).
+pub fn nbh_times(buf: i64, acc: i64, bits: i64, lo: i64, hi: i64) -> i64 {
+    let n: i64 = __mind_load_i64(acc + 8);
+    let mut t: i64 = 0;
+    let mut i: i64 = 0;
+    while i < n {
+        t = t + nbh_entry(buf, acc + 24 + i * 24, bits, lo, hi);
+        i = i + 1;
+    }
+    t
+}
+
+pub fn nbh_entry(buf: i64, e: i64, bits: i64, lo: i64, hi: i64) -> i64 {
+    if (__mind_load_i64(e) & bits) == 0 {
+        return 0;
+    }
+    nbl_span_eq(buf, __mind_load_i64(e + 8), __mind_load_i64(e + 16), lo, hi)
+}
+
+// 1 iff [lo, hi) names one of the parameters a[i..n) (the name is word 3 of a node).
+pub fn nbh_is_param(buf: i64, a: i64, n: i64, i: i64, lo: i64, hi: i64) -> i64 {
+    if i >= n {
+        return 0;
+    }
+    if nbl_named(buf, nbl_f(__mind_load_i64(a + i * 8), 3), lo, hi) == 1 {
+        return 1;
+    }
+    nbh_is_param(buf, a, n, i + 1, lo, hi)
+}
+
+// 1 iff the type t of a `let` keeps every bit of an i64 or f64 value: no type,
+// `i64` or `f64`. A small type without a text has an empty leaf (vw_let_put).
+pub fn nbh_type_wide(buf: i64, t: i64) -> i64 {
+    if t == 0 {
+        return 1;
+    }
+    if nbl_f(t, 2) - nbl_f(t, 1) != 3 {
+        return 0;
+    }
+    let w: i64 = __mind_load_i64(buf + nbl_f(t, 1)) & 16777215;
+    if w == 3421801 {
+        return 1;
+    }
+    w == 3421798
+}

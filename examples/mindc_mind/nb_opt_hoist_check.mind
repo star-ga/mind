@@ -1,0 +1,253 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The independent check of the hoist (nb_opt_hoist.mind). It reads the tree before
+// the pass and the tree after it, and asks the pass nothing:
+//   1. Every hidden name H (its text starts at the `(` of the parameters) has one
+//      `let H = E;` of its own, without a type, and only such lets stand between it
+//      and a `while` W.
+//   2. E is total (nbhc_total, a list of its own) and has the type i64 or f64.
+//   3. No name of E is written or bound in W, and the function takes the address of
+//      none. So E has one value in all rounds of W.
+//   4. With each H read as its E again, the new tree IS the old tree: the same
+//      forms, operators, texts and types in the same order.
+// In 4 a name X of the old tree may stand as V in E: then W holds the one binding
+// of X, `let X = V;`, nothing writes X, and V is fixed by 3.
+// A tree that fails gives `opt.hoist.unproven` on fd 2 and a body that both ways of
+// the lowering refuse. PART RULE: intrinsics and parts only.
+
+import nb_opt_licm_scan;
+import nb_opt_licm_check;
+
+// The record: 0 buf, 1 the `(`, 2 new body, 3 lets of the names 0..n, 4 their
+// loops, 5 n.
+pub fn nbhc_g(cx: i64, k: i64) -> i64 {
+    __mind_load_i64(cx + k * 8)
+}
+
+// The number of the hidden name `leaf`, or -1.
+pub fn nbhc_no(cx: i64, leaf: i64) -> i64 {
+    if leaf == 0 {
+        return 0 - 1;
+    }
+    if nblc_f(leaf, 0) != 2 {
+        return 0 - 1;
+    }
+    if nblc_f(leaf, 1) != nbhc_g(cx, 1) {
+        return 0 - 1;
+    }
+    nblc_f(leaf, 2) - nblc_f(leaf, 1) - 2
+}
+
+pub fn nbhc_let_no(cx: i64, s: i64) -> i64 {
+    if nblc_f(s, 0) != 6 {
+        return 0 - 1;
+    }
+    nbhc_no(cx, nblc_f(s, 3))
+}
+
+// The hidden lets below node (blocks, the arms of an `if`, loops), counted.
+pub fn nbhc_count(cx: i64, node: i64) -> i64 {
+    if node == 0 {
+        return 0;
+    }
+    let k: i64 = nblc_f(node, 0);
+    if k == 10 {
+        let n: i64 = nblc_f(node, 6);
+        let mut t: i64 = 0;
+        let mut i: i64 = 0;
+        while i < n {
+            t = t + nbhc_count(cx, __mind_load_i64(nblc_f(node, 3) + i * 8));
+            i = i + 1;
+        }
+        return t;
+    }
+    if k == 16 {
+        return nbhc_count(cx, nblc_f(node, 4)) + nbhc_count(cx, nblc_f(node, 5));
+    }
+    if k == 20 {
+        return nbhc_count(cx, nblc_f(node, 4));
+    }
+    nbhc_let_no(cx, node) >= 0
+}
+
+// Fill the table of names from the same places; 0 when a name has two lets, is out
+// of the count, or has no loop behind its run of lets.
+pub fn nbht_cfill(cx: i64, node: i64) -> i64 {
+    if node == 0 {
+        return 1;
+    }
+    let k: i64 = nblc_f(node, 0);
+    if k == 10 {
+        return nbhc_fill_list(cx, nblc_f(node, 3), nblc_f(node, 6), 0);
+    }
+    if k == 16 {
+        return nbht_cfill(cx, nblc_f(node, 4)) * nbht_cfill(cx, nblc_f(node, 5));
+    }
+    if k == 20 {
+        return nbht_cfill(cx, nblc_f(node, 4));
+    }
+    1
+}
+
+pub fn nbhc_fill_list(cx: i64, a: i64, n: i64, i: i64) -> i64 {
+    if i >= n {
+        return 1;
+    }
+    let s: i64 = __mind_load_i64(a + i * 8);
+    let no: i64 = nbhc_let_no(cx, s);
+    if no < 0 {
+        if nbht_cfill(cx, s) == 0 {
+            return 0;
+        }
+        return nbhc_fill_list(cx, a, n, i + 1);
+    }
+    let w: i64 = nbhc_loop_after(cx, a, n, i + 1);
+    if w == 0 {
+        return 0;
+    }
+    if no >= nbhc_g(cx, 5) {
+        return 0;
+    }
+    if __mind_load_i64(nbhc_g(cx, 3) + no * 8) != 0 {
+        return 0;
+    }
+    __mind_store_i64(nbhc_g(cx, 3) + no * 8, s);
+    __mind_store_i64(nbhc_g(cx, 4) + no * 8, w);
+    nbhc_fill_list(cx, a, n, i + 1)
+}
+
+// The `while` behind the run of hidden lets that a[i] continues, or 0.
+pub fn nbhc_loop_after(cx: i64, a: i64, n: i64, i: i64) -> i64 {
+    if i >= n {
+        return 0;
+    }
+    let s: i64 = __mind_load_i64(a + i * 8);
+    if nblc_f(s, 0) == 20 {
+        return s;
+    }
+    if nbhc_let_no(cx, s) < 0 {
+        return 0;
+    }
+    nbhc_loop_after(cx, a, n, i + 1)
+}
+
+// 1 iff the text of the literal e is a decimal number above 0 that an i64 holds.
+pub fn nbhc_divisor(buf: i64, e: i64) -> i64 {
+    if nblc_f(e, 0) != 1 {
+        return 0;
+    }
+    if nblc_f(e, 4) != 0 {
+        return 0;
+    }
+    let lo: i64 = nblc_f(e, 1);
+    let hi: i64 = nblc_f(e, 2);
+    if hi - lo > 18 {
+        return 0;
+    }
+    let mut any: i64 = 0;
+    let mut bad: i64 = 0;
+    let mut i: i64 = lo;
+    while i < hi {
+        let c: i64 = nblc_byte(buf, i);
+        any = any + (c > 48);
+        bad = bad + (c < 48) + (c > 57);
+        i = i + 1;
+    }
+    (any > 0) * (bad == 0)
+}
+
+// 1 iff the text shows an f64: a literal with a point, `as f64`, `+ - * /` with one, or
+// a hidden name whose value shows it (through at most `left` such names).
+pub fn nbhc_f64(cx: i64, e: i64, left: i64) -> i64 {
+    let k: i64 = nblc_f(e, 0);
+    let no: i64 = nbhc_no(cx, e);
+    if (no >= 0) * (no < nbhc_g(cx, 5)) * (left > 0) == 1 {
+        return nbhc_f64(cx, nblc_f(__mind_load_i64(nbhc_g(cx, 3) + no * 8), 5), left - 1);
+    }
+    if k == 3 {
+        if nblc_f(e, 6) >= 5 {
+            return 0;
+        }
+        return nbhc_f64(cx, nblc_f(e, 3), left) + nbhc_f64(cx, nblc_f(e, 4), left) > 0;
+    }
+    if k == 25 {
+        return nblc_f(e, 6) == 1064;
+    }
+    if (k == 12) + (k == 14) == 1 {
+        return nbhc_f64(cx, nblc_f(e, 3), left);
+    }
+    k == 24
+}
+
+// 1 iff e always ends and reads names and literals only.
+pub fn nbhc_total(cx: i64, e: i64) -> i64 {
+    let buf: i64 = nbhc_g(cx, 0);
+    let k: i64 = nblc_f(e, 0);
+    if (k == 1) + (k == 2) + (k == 24) == 1 {
+        return 1;
+    }
+    if (k == 12) + (k == 14) == 1 {
+        return nbhc_total(cx, nblc_f(e, 3));
+    }
+    if k == 25 {
+        let to_i64: i64 = (nblc_f(e, 6) == 64) * (nblc_byte(buf, nblc_f(e, 4)) == 105);
+        return (to_i64 + (nblc_f(e, 6) == 1064) == 1) * nbhc_total(cx, nblc_f(e, 3));
+    }
+    if k != 3 {
+        return 0;
+    }
+    let op: i64 = nblc_f(e, 6);
+    if (op == 4) + (op == 16) == 1 {
+        let whole: i64 = nbhc_divisor(buf, nblc_f(e, 4));
+        if whole + (op == 4) * nbhc_f64(cx, e, 64) == 0 {
+            return 0;
+        }
+    }
+    if (op < 1) + (op > 16) + (op > 4) * (op < 11) > 0 {
+        return 0;
+    }
+    nbhc_total(cx, nblc_f(e, 3)) * nbhc_total(cx, nblc_f(e, 4))
+}
+
+// 1 iff every name of e keeps its value in all rounds of w.
+pub fn nbhc_steady(cx: i64, e: i64, w: i64) -> i64 {
+    let k: i64 = nblc_f(e, 0);
+    if k == 2 {
+        let buf: i64 = nbhc_g(cx, 0);
+        let lo: i64 = nblc_f(e, 1);
+        let hi: i64 = nblc_f(e, 2);
+        let in_loop: i64 = nblc_scan(buf, w, 1, lo, hi) + nblc_scan(buf, w, 2, lo, hi);
+        return in_loop + nblc_scan(buf, nbhc_g(cx, 2), 3, lo, hi) == 0;
+    }
+    if (k == 1) + (k == 24) == 1 {
+        return 1;
+    }
+    if k == 3 {
+        return nbhc_steady(cx, nblc_f(e, 3), w) * nbhc_steady(cx, nblc_f(e, 4), w);
+    }
+    nbhc_steady(cx, nblc_f(e, 3), w)
+}
+
+// Rules 1 to 3 for the names no..n.
+pub fn nbhc_lets_ok(cx: i64, no: i64) -> i64 {
+    if no >= nbhc_g(cx, 5) {
+        return 1;
+    }
+    let s: i64 = __mind_load_i64(nbhc_g(cx, 3) + no * 8);
+    if s == 0 {
+        return 0;
+    }
+    let e: i64 = nblc_f(s, 5);
+    if (nblc_f(s, 4) == 0) * (nblc_f(s, 6) == 0) * (nblc_f(e, 7) == 64) == 0 {
+        return 0;
+    }
+    if nbhc_total(cx, e) == 0 {
+        return 0;
+    }
+    if nbhc_steady(cx, e, __mind_load_i64(nbhc_g(cx, 4) + no * 8)) == 0 {
+        return 0;
+    }
+    nbhc_lets_ok(cx, no + 1)
+}

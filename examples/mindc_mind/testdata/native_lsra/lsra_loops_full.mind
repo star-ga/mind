@@ -1,0 +1,108 @@
+// mind: native_opt = full
+// Linear-scan fixture: loops (carried values, a loop-invariant value used on
+// every iteration, nested loops), if/else merges inside loops, break and
+// continue flushes, division / remainder / shift operands (pinned to their
+// frame slots) and a return from inside a loop. Built with and without the
+// line-1 directive and through MLIR; all three must exit with the same value.
+// Measured with the linear scan on: tri, nest and shifts are register
+// allocated; collatz, search, early and pick are not (slice 1 leaves every fn
+// with an if that has an else arm, a break, a continue or a return inside a
+// loop to the frame slots; the record pass declines them), so for those four
+// this fixture checks the exit value only, not an allocation.
+fn tri(n: i64) -> i64 {
+    let mut i: i64 = 0;
+    let mut s: i64 = 0;
+    let k: i64 = n * 2 + 1;
+    while i < n {
+        let t: i64 = i * k;
+        s = s + t - i;
+        i = i + 1;
+    }
+    s
+}
+
+fn nest(n: i64) -> i64 {
+    let mut a: i64 = 0;
+    let mut i: i64 = 0;
+    while i < n {
+        let mut j: i64 = 0;
+        while j < i {
+            a = a + i * j + 1;
+            j = j + 1;
+        }
+        i = i + 1;
+    }
+    a
+}
+
+fn collatz(n0: i64) -> i64 {
+    let mut n: i64 = n0;
+    let mut steps: i64 = 0;
+    while n != 1 {
+        if n % 2 == 0 {
+            n = n / 2;
+        } else {
+            n = 3 * n + 1;
+        }
+        steps = steps + 1;
+    }
+    steps
+}
+
+fn search(n: i64) -> i64 {
+    let mut i: i64 = 0;
+    let mut found: i64 = 0 - 1;
+    let mut skipped: i64 = 0;
+    while i < n {
+        if i * i > 50 {
+            found = i;
+            break
+        }
+        if i % 3 == 0 {
+            skipped = skipped + 1;
+            i = i + 1;
+            continue
+        }
+        i = i + 1;
+    }
+    found * 10 + skipped
+}
+
+fn shifts(x: i64) -> i64 {
+    let a: i64 = x << 3;
+    let b: i64 = a >> 2;
+    let c: i64 = b % 7;
+    let d: i64 = a / (c + 1);
+    a - b + c + d
+}
+
+fn early(n: i64) -> i64 {
+    let mut i: i64 = 0;
+    let mut acc: i64 = 0;
+    while i < 100 {
+        acc = acc + i;
+        if i == n {
+            return acc * 10 + i;
+        }
+        i = i + 1;
+    }
+    0 - 1
+}
+
+fn pick(a: i64, b: i64, c: i64) -> i64 {
+    let mut m: i64 = a;
+    if b > m {
+        m = b;
+    }
+    if c > m {
+        m = c;
+    } else {
+        m = m + 1;
+    }
+    m * 3 + a - b
+}
+
+fn main() -> i64 {
+    let r: i64 = tri(10) + nest(8) + collatz(27) + search(20) + shifts(13) + early(7) + pick(4, 9, 2);
+    r % 253
+}
