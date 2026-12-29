@@ -16,9 +16,13 @@ pub(super) fn beside(node: &Node, own: Ty, other: Ty) -> Ty {
     }
 }
 pub(super) fn binary(op: &BinOp, left: Ty, right: Ty) -> Check<Ty> {
-    // Bool operations have i1 width in MLIR, but word width in the seed.
+    // Two truth values are equal or not. Other bool operations have i1 width in MLIR, but word
+    // width in the compiler.
     if left == Ty::Bool || right == Ty::Bool {
-        return reject("lane.bool.width");
+        return match (op, left == right) {
+            (BinOp::Eq | BinOp::Ne, true) => Ok(Ty::Bool),
+            _ => reject("lane.bool.width"),
+        };
     }
     let (left, right) = match (value(left), value(right)) {
         (Ty::Never, other) | (other, Ty::Never) => (other, other),
@@ -36,9 +40,9 @@ pub(super) fn binary(op: &BinOp, left: Ty, right: Ty) -> Check<Ty> {
         return reject("lane.binop.non_scalar");
     }
     match op {
-        BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div => Ok(left),
+        BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div | BinOp::Mod => Ok(left),
         BinOp::Eq | BinOp::Ne | BinOp::Lt | BinOp::Le | BinOp::Gt | BinOp::Ge => Ok(Ty::I64),
-        BinOp::Mod | BinOp::BitAnd | BinOp::BitOr | BinOp::BitXor | BinOp::Shl | BinOp::Shr => {
+        BinOp::BitAnd | BinOp::BitOr | BinOp::BitXor | BinOp::Shl | BinOp::Shr => {
             equal(left, Ty::I64)?;
             Ok(Ty::I64)
         }
