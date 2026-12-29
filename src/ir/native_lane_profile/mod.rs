@@ -20,6 +20,7 @@ mod alloc_size;
 mod arrays;
 mod lists;
 mod names;
+mod records;
 mod seed;
 mod signature;
 mod types;
@@ -54,5 +55,7 @@ mod alloc_size_tests;
 mod arrays_tests;
 #[cfg(test)]
 mod lists_tests;
+#[cfg(test)]
+mod records_tests;
 #[cfg(test)]
 mod tests;

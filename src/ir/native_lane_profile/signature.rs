@@ -6,6 +6,7 @@
 
 use super::admit::source_facts;
 use super::names;
+use super::records::{NO_RECORDS, Records};
 use super::types::{Check, Functions, Signature, Ty, reject};
 use crate::ast::{self, Node, TypeAnn};
 
@@ -17,7 +18,7 @@ fn codegen_inert_attr(a: &ast::Attribute) -> bool {
 }
 
 /// The lane signature of one function definition, user or reached seed.
-pub(super) fn signature(fd: &ast::FnDefData) -> Check<Signature> {
+pub(super) fn signature(fd: &ast::FnDefData, records: &Records) -> Check<Signature> {
     if fd.name.starts_with("__mind_")
         || !fd.type_params.is_empty()
         || fd.reap_threshold.is_some()
@@ -25,20 +26,23 @@ pub(super) fn signature(fd: &ast::FnDefData) -> Check<Signature> {
     {
         return reject("lane.source.function_contract");
     }
-    // The compiler exits an entry of type `unit` with the last value it computed.
-    if fd.name == "main" && matches!(&fd.ret_type, Some(TypeAnn::Named(n)) if n == "unit") {
+    // The compiler exits an entry of type `unit` with the last value it computed, and one with a
+    // record gives an address to the process.
+    if fd.name == "main"
+        && matches!(&fd.ret_type, Some(TypeAnn::Named(n)) if n == "unit" || records.has(n))
+    {
         return reject("lane.type.named");
     }
     Ok(Signature {
         params: fd
             .params
             .iter()
-            .map(|p| names::scalar_named(&p.ty))
+            .map(|p| names::scalar_named(&p.ty, records))
             .collect::<Check<_>>()?,
         result: fd
             .ret_type
             .as_ref()
-            .map(names::scalar_named)
+            .map(|ty| names::scalar_named(ty, records))
             .transpose()?
             .unwrap_or(Ty::Unit),
     })
@@ -87,5 +91,5 @@ pub(super) fn extern_gate(source: &ast::Module, extern_fixed: bool) -> Check<()>
 /// `extern_fixed` is the selected compiler's `nbextc01` mark.
 pub fn profile_lane_admits_source(source: &ast::Module, extern_fixed: bool) -> Check<()> {
     extern_gate(source, extern_fixed)?;
-    source_facts(source, &Functions::new(), false).map(|_| ())
+    source_facts(source, &Functions::new(), false, &NO_RECORDS).map(|_| ())
 }

@@ -1,0 +1,21 @@
+# Rows of the records of a program, one Python literal (ast.literal_eval) that native_lane_value_shapes_smoke.py
+# appends to NATIVE_ONLY_CASES: a list of row dicts with the keys that list documents.
+# family `record`: the native front door, for a compiler with the mark `nbrecs01` (nb_rec_type.mind); a compiler without it
+# must refuse each program. `pending_seed`: the committed seeds predate the mark, so the rows run with `--only record` against
+# a stage1 minted from this tree. The seed advance drops the key.
+# family `record_mlir`: the same programs with `--backend mlir`, in the default run: the value that the native rows must equal.
+[
+    {"id": "record_calls", "family": "record", "fixture": "testdata/native_record_rows/record_calls.mind", "expect_exit": 0, "expect_stdout": b"1\n7\n6\n30\n9454\n3\n9\n6\n0\n11\n11\n1\n211\n11\n60\n50\n50\n9\n1000000\n", "mark": "nbrecs01", "pending_seed": True, "front_door": True},
+    {"id": "record_calls_mlir", "family": "record_mlir", "fixture": "testdata/native_record_rows/record_calls.mind", "expect_exit": 0, "expect_stdout": b"1\n7\n6\n30\n9454\n3\n9\n6\n0\n11\n11\n1\n211\n11\n60\n50\n50\n9\n1000000\n", "front_door": "mlir"},
+    {"id": "record_floats", "family": "record", "fixture": "testdata/native_record_rows/record_floats.mind", "expect_exit": 0, "expect_stdout": b"5\n700\n320\n32\n8\n2\n", "mark": "nbrecs01", "pending_seed": True, "front_door": True},
+    {"id": "record_floats_mlir", "family": "record_mlir", "fixture": "testdata/native_record_rows/record_floats.mind", "expect_exit": 0, "expect_stdout": b"5\n700\n320\n32\n8\n2\n", "front_door": "mlir"},
+    {"id": "record_exit", "family": "record", "fixture": "struct Cut { a: i64, b: i64 }\nfn pick(c: Cut, i: i64) -> i64 { if i == 0 { return c.a; } return c.b; }\nfn main() -> i64 { return pick(Cut { b: 40, a: 3 }, 1) + pick(Cut { a: 2, b: 0 }, 0); }\n", "expect_exit": 42, "expect_stdout": b"", "mark": "nbrecs01", "pending_seed": True, "front_door": True},
+    {"id": "record_exit_mlir", "family": "record_mlir", "fixture": "struct Cut { a: i64, b: i64 }\nfn pick(c: Cut, i: i64) -> i64 { if i == 0 { return c.a; } return c.b; }\nfn main() -> i64 { return pick(Cut { b: 40, a: 3 }, 1) + pick(Cut { a: 2, b: 0 }, 0); }\n", "expect_exit": 42, "expect_stdout": b"", "front_door": "mlir"},
+    # Refused by name: an entry that gives a record to the process, a cast to a record, a field of a narrow type or of a
+    # fixed array, and an enum, which is no record.
+    {"id": "record_refused_entry", "family": "record", "fixture": "struct R { a: i64 }\nfn main() -> R { return R { a: 1 }; }\n", "pending_seed": True, "front_door": True, "front_rc": 3, "stderr_required": "lane.type.named", "expect_stdout": b"no image"},
+    {"id": "record_refused_cast", "family": "record", "fixture": "struct R { a: i64 }\nfn f(r: R) -> i64 { return 3; }\nfn main() -> i64 { return f(0 as R); }\n", "pending_seed": True, "front_door": True, "front_rc": 3, "stderr_required": "lane.source.cast", "expect_stdout": b"no image"},
+    {"id": "record_refused_narrow", "family": "record", "fixture": "struct R { a: i64, b: i32 }\nfn main() -> i64 { let r = R { a: 1, b: 2 }; return r.a; }\n", "pending_seed": True, "front_door": True, "front_rc": 3, "stderr_required": "lane.type.int_width", "expect_stdout": b"no image"},
+    {"id": "record_refused_cells", "family": "record", "fixture": "struct R { a: [i64; 2] }\nfn main() -> i64 { let r = R { a: [1, 2] }; return r.a[0]; }\n", "pending_seed": True, "front_door": True, "front_rc": 3, "stderr_required": "lane.type.array", "expect_stdout": b"no image"},
+    {"id": "record_refused_enum", "family": "record", "fixture": "enum E { A, B }\nfn f(e: E) -> i64 { return 1; }\nfn main() -> i64 { return f(E::A); }\n", "pending_seed": True, "front_door": True, "front_rc": 3, "stderr_required": "lane.type.named", "expect_stdout": b"no image"},
+]
