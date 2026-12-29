@@ -11,27 +11,26 @@ import nb_opt_licm_facts;
 // ---- the run cell: +0 buf, +8 functions, +16 their count, +24 names (rows of lo, hi,
 // word), +32 count of names, +40 first name of the open function, +48 events (kind,
 // word), +56 count or place, +64 1 = compare, +72 1 = different, +80 open callees,
-// +88 count of the list, +96 room of the list ----
+// +88 count of the list, +96 room of the list, +104 room of the names, +112 1 = the
+// open callee gives no value ----
 pub fn nbiv_g(ck: i64, k: i64) -> i64 {
     __mind_load_i64(ck + k * 8)
 }
 pub fn nbiv_new(buf: i64, ordered: i64, n_fns: i64) -> i64 {
-    let ck: i64 = __mind_alloc(104);
+    let ck: i64 = __mind_alloc(120);
     let mut i: i64 = 0;
-    while i < 13 {
+    while i < 15 {
         __mind_store_i64(ck + i * 8, 0);
         i = i + 1;
     }
     __mind_store_i64(ck, buf);
     __mind_store_i64(ck + 8, ordered);
     __mind_store_i64(ck + 16, n_fns);
-    __mind_store_i64(ck + 24, __mind_alloc(nbiv_names_cap() * 24));
-    __mind_store_i64(ck + 48, __mind_alloc(256 * 16));
-    __mind_store_i64(ck + 96, 256);
+    __mind_store_i64(ck + 24, __mind_alloc(8 * 24));
+    __mind_store_i64(ck + 104, 8);
+    __mind_store_i64(ck + 48, __mind_alloc(8 * 16));
+    __mind_store_i64(ck + 96, 8);
     ck
-}
-pub fn nbiv_names_cap() -> i64 {
-    4096
 }
 pub fn nbiv_bad(ck: i64) -> i64 {
     __mind_store_i64(ck + 72, 1);
@@ -54,7 +53,7 @@ pub fn nbiv_event(ck: i64, kind: i64, word: i64) -> i64 {
             let _g: i64 = nbiv_grow(ck, n);
         }
         __mind_store_i64(nbiv_g(ck, 6) + n * 16, kind);
-        __mind_store_i64(nbiv_g(ck, 6) + n * 16 + 8, word);
+        __mind_store_i64(nbiv_g(ck, 6) + n * 16 + 8, word)
     }
     __mind_store_i64(ck + 56, n + 1);
     nbiv_mix(kind, n)
@@ -89,14 +88,21 @@ pub fn nbiv_row(ck: i64, i: i64) -> i64 {
 }
 pub fn nbiv_bind(ck: i64, leaf: i64, word: i64) -> i64 {
     let n: i64 = nbiv_g(ck, 4);
-    if n >= nbiv_names_cap() {
-        return nbiv_bad(ck);
+    if n >= nbiv_g(ck, 13) {
+        let _g: i64 = nbiv_more_names(ck, n);
     }
     let r: i64 = nbiv_row(ck, n);
     __mind_store_i64(r, nbl_f(leaf, 1));
     __mind_store_i64(r + 8, nbl_f(leaf, 2));
     __mind_store_i64(r + 16, word);
     __mind_store_i64(ck + 32, n + 1);
+    0
+}
+pub fn nbiv_more_names(ck: i64, n: i64) -> i64 {
+    let d: i64 = __mind_alloc(n * 48);
+    let _c: i64 = nbiv_copy(nbiv_g(ck, 3), d, n * 3);
+    __mind_store_i64(ck + 24, d);
+    __mind_store_i64(ck + 104, n * 2);
     0
 }
 // The row of the innermost name like `leaf` in the open function, or 0.
@@ -168,17 +174,6 @@ pub fn nbiv_text_from(at: i64, n: i64, i: i64, h: i64) -> i64 {
         return h;
     }
     nbiv_text_from(at, n, i + 1, nbiv_mix(h, __mind_load_i8(at + i)))
-}
-pub fn nbiv_fn(ck: i64, leaf: i64, i: i64) -> i64 {
-    if i < 0 {
-        return 0;
-    }
-    let f: i64 = __mind_load_i64(nbiv_g(ck, 1) + i * 8);
-    let nm: i64 = nbl_f(f, 3);
-    if nbl_named(nbiv_g(ck, 0), leaf, nbl_f(nm, 1), nbl_f(nm, 2)) == 1 {
-        return f;
-    }
-    nbiv_fn(ck, leaf, i - 1)
 }
 // 1 for a raw load or store: a name that starts with __mind_load_i or __mind_store_i.
 pub fn nbiv_memory(ck: i64, leaf: i64) -> i64 {

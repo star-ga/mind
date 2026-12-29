@@ -545,6 +545,22 @@ line every program builds to the same bytes as before the parts existed.
   the rule. It refuses the compile (`opt.rowtest.illegal`). It runs behind the leaf inliner and in front of
   each other rule for loops and of the hoist. Word 6 of a While is 0 from the parser, 1 for its new loop and 2 for the
   loop as written behind it.
+- `nb_opt_call.mind`, `nb_opt_call_val.mind`, `nb_opt_call_body.mind`,
+  `nb_opt_call_rw.mind`, `nb_opt_call_fn.mind`: calls put in place beyond the leaves. A callee with locals,
+  stores, `if`, early returns and calls of other small functions comes in front of
+  the statement that holds the call, with its arguments bound one time and in order
+  (which callee qualifies and its size, the questions about one node and the caps,
+  the hidden names and the renamed copy, the rewrite, one function of the program). A
+  callee without a result comes in place where its call is a statement; its `return`s
+  become arms, and an `assert` in it keeps its record. A loop, a call cycle, a narrow
+  or a record parameter keep the call. `nb_opt_call_check.mind` with
+  `nb_opt_call_list.mind`: the independent check, which runs the rewritten and the
+  declared body, compares each load, store, division, call, branch and return in
+  order, and refuses the compile (`opt.inline.order`) at a difference.
+  `nb_opt_call_index.mind`: the index of the functions by name and the answers that
+  one module keeps. A function with a changed body is lowered from its declared body
+  first (`nb_lower_fn_routed_ctx`), so a program that is refused without the
+  directive is refused with it, with the same text.
 
 Under the directive the image note is SHA-256 over the base note (the mic@3 digest
 of a type 1 note, the source hash of a type 2 note) followed by the 26 directive

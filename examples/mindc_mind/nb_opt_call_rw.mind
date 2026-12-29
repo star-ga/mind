@@ -15,7 +15,8 @@
 // name in it can change before its use. The value of f is
 // its one result expression, or an `if` value with one arm for each exit:
 // `if C { return A; } B` gives `if C { A } else { B }`, so an early return ends
-// the body of f only.
+// the body of f only. A function without a result (nbi_no_result) comes in place only
+// as a statement: its statements stand there, and nothing is left of the call.
 //
 // Order. The operands of an expression run from left to right. When an operand
 // gives statements, they stand in front of the whole statement S; so each operand
@@ -41,7 +42,6 @@ import nb_opt_inline_sub;
 import nb_opt_call;
 import nb_opt_call_body;
 import nb_opt_call_val;
-import nb_opt_call_check;
 
 // ---- operands ----
 
@@ -102,10 +102,10 @@ pub fn nbj_lift(cx: i64, e: i64, out: i64) -> i64 {
         return nbj_lift_two(cx, e, out);
     }
     if k == 16 {
-        return nbj_lift_if(cx, e, out);
+        return nbj_lift_if(cx, e, 1, out);
     }
     if k == 4 {
-        return nbj_lift_call(cx, e, out);
+        return nbj_lift_call(cx, e, 0, out);
     }
     e
 }
@@ -116,11 +116,12 @@ pub fn nbj_lift_two(cx: i64, e: i64, out: i64) -> i64 {
     }
     nbl_with(nbl_with(e, 3, __mind_load_i64(kb)), 4, __mind_load_i64(kb + 8))
 }
-// The condition runs first and always; each arm is a block of its own.
-pub fn nbj_lift_if(cx: i64, e: i64, out: i64) -> i64 {
+// The condition runs first and always; each arm is a block of its own, `tail` 1 when
+// its value may be read.
+pub fn nbj_lift_if(cx: i64, e: i64, tail: i64, out: i64) -> i64 {
     let c: i64 = nbj_lift(cx, nbl_f(e, 3), out);
-    let a: i64 = nbj_blk(cx, nbl_f(e, 4), 1);
-    let b: i64 = nbj_blk(cx, nbl_f(e, 5), 1);
+    let a: i64 = nbj_blk(cx, nbl_f(e, 4), tail);
+    let b: i64 = nbj_blk(cx, nbl_f(e, 5), tail);
     if c == nbl_f(e, 3) {
         if a == nbl_f(e, 4) {
             if b == nbl_f(e, 5) {
@@ -131,7 +132,8 @@ pub fn nbj_lift_if(cx: i64, e: i64, out: i64) -> i64 {
     nbl_with(nbl_with(nbl_with(e, 3, c), 4, a), 5, b)
 }
 // Only the arguments of a raw memory word or of a function of the program open.
-pub fn nbj_lift_call(cx: i64, e: i64, out: i64) -> i64 {
+// `alone` 1: the call is a statement, and nobody reads its value.
+pub fn nbj_lift_call(cx: i64, e: i64, alone: i64, out: i64) -> i64 {
     let callee: i64 = nbl_f(e, 3);
     let f: i64 = nbj_target(cx, callee);
     if f == 0 {
@@ -149,23 +151,15 @@ pub fn nbj_lift_call(cx: i64, e: i64, out: i64) -> i64 {
     if f == 0 {
         return c;
     }
+    if nbi_no_result(nbi_cx(cx, 0), f) > alone {
+        return c;
+    }
     nbj_place(cx, f, c, out)
 }
 
 // ---- one call ----
 
-// 1 iff a body of `size` nodes may come into the function at this place.
-pub fn nbj_worth(cx: i64, size: i64) -> i64 {
-    if nbi_cx(cx, 6) + size > nbj_growth_cap() {
-        return 0;
-    }
-    if nbi_cx(cx, 9) == 0 {
-        return size <= nbj_once_cap();
-    }
-    1
-}
-
-// The value of call c of f put in place, or c when it stays a call.
+// The value of call c of f put in place, 0 when f gives none, or c when it stays a call.
 pub fn nbj_place(cx: i64, f: i64, c: i64, out: i64) -> i64 {
     let n: i64 = nbl_f(c, 6);
     if nbl_f(f, 6) / 2 != n {
@@ -190,7 +184,11 @@ pub fn nbj_place(cx: i64, f: i64, c: i64, out: i64) -> i64 {
     let mp: i64 = nbj_vec();
     let body: i64 = nbl_f(f, 5);
     let _a: i64 = nbj_args_bind(cx, mp, nbl_facts(body), body, nbl_f(f, 4), nbl_f(c, 4), n, 0, out);
-    let v: i64 = nbj_exit(cx, mp, nbl_f(body, 3), nbl_f(body, 6), 0, out);
+    let v: i64 = if nbi_no_result(nbi_cx(cx, 0), f) == 1 {
+        nbj_quiet_way(cx, mp, nbl_f(body, 3), nbl_f(body, 6), 0, out)
+    } else {
+        nbj_exit(cx, mp, nbl_f(body, 3), nbl_f(body, 6), 0, out)
+    };
     __mind_store_i64(cx + 64, open);
     v
 }
@@ -231,6 +229,47 @@ pub fn nbj_exit_blk(cx: i64, mp: i64, like: i64, sa: i64, n: i64, i: i64) -> i64
     let v: i64 = nbj_vec();
     let r: i64 = nbj_exit(cx, mp, sa, n, i, v);
     let _p: i64 = nbj_push(v, r);
+    nbj_blk_of(like, v)
+}
+
+// The statements [i, n) of a way of a quiet callee go to out. A `return` ends the way;
+// behind `if C { .. return; }` the rest is the else arm.
+pub fn nbj_quiet_way(cx: i64, mp: i64, sa: i64, n: i64, i: i64, out: i64) -> i64 {
+    if i >= n {
+        return 0;
+    }
+    let s: i64 = __mind_load_i64(sa + i * 8);
+    let k: i64 = nbl_f(s, 0);
+    if k == 8 {
+        return 0;
+    }
+    if k == 16 {
+        if (n - i - 1) * (1 - nbj_guard(s)) == 0 {
+            return nbj_quiet_if(cx, mp, s, sa, n, i + 1, out);
+        }
+    }
+    let _s: i64 = nbj_stmt(cx, nbj_copy(cx, mp, s), 0, out);
+    nbj_quiet_way(cx, mp, sa, n, i + 1, out)
+}
+// The `if` statement s with a way in each arm; without an else that is the way [i, n) of sa.
+pub fn nbj_quiet_if(cx: i64, mp: i64, s: i64, sa: i64, n: i64, i: i64, out: i64) -> i64 {
+    let c: i64 = nbj_lift(cx, nbj_copy(cx, mp, nbl_f(s, 3)), out);
+    let t: i64 = nbl_f(s, 4);
+    let e: i64 = nbl_f(s, 5);
+    let a: i64 = nbj_quiet_blk(cx, mp, t, nbl_f(t, 3), nbl_f(t, 6), 0);
+    let mut b: i64 = 0;
+    if e != 0 {
+        b = nbj_quiet_blk(cx, mp, e, nbl_f(e, 3), nbl_f(e, 6), 0);
+    } else {
+        if i < n {
+            b = nbj_quiet_blk(cx, mp, t, sa, n, i);
+        }
+    }
+    nbj_push(out, nbl_with(nbl_with(nbl_with(s, 3, c), 4, a), 5, b))
+}
+pub fn nbj_quiet_blk(cx: i64, mp: i64, like: i64, sa: i64, n: i64, i: i64) -> i64 {
+    let v: i64 = nbj_vec();
+    let _w: i64 = nbj_quiet_way(cx, mp, sa, n, i, v);
     nbj_blk_of(like, v)
 }
 
@@ -288,12 +327,18 @@ pub fn nbj_stmt_open(cx: i64, s: i64, tail: i64, out: i64) -> i64 {
     if k == 10 {
         return nbj_blk(cx, s, tail);
     }
-    let r: i64 = nbj_lift(cx, s, out);
-    if k != 4 {
-        return r;
-    }
     if tail == 1 {
-        return r;
+        return nbj_lift(cx, s, out);
+    }
+    if k == 16 {
+        return nbj_lift_if(cx, s, 0, out);
+    }
+    if k != 4 {
+        return nbj_lift(cx, s, out);
+    }
+    let r: i64 = nbj_lift_call(cx, s, 1, out);
+    if r == 0 {
+        return 0;
     }
     if nbl_f(r, 0) == 4 {
         return r;
@@ -335,28 +380,4 @@ pub fn nbj_blk_run(cx: i64, sa: i64, n: i64, i: i64, tail: i64, v: i64) -> i64 {
     };
     let _s: i64 = nbj_stmt(cx, __mind_load_i64(sa + i * 8), t, v);
     nbj_blk_run(cx, sa, n, i + 1, tail, v)
-}
-
-// ---- the function ----
-
-// The body of fn node with its calls put in place: `body` itself when nothing
-// changed, or a refused body (nbj_refused) when the check sees a difference. Word 5
-// of a changed body holds the nodes that came from callees (nbj_room).
-pub fn nbj_fn(buf: i64, node: i64, body: i64, ordered: i64, n_fns: i64) -> i64 {
-    let facts: i64 = nbl_facts(body);
-    if nbj_plain_names(facts, __mind_load_i64(facts + 8) - 1) == 0 {
-        return body;
-    }
-    let cx: i64 = nbj_cx_new(buf, ordered, n_fns);
-    let nb: i64 = nbj_blk(cx, body, 1);
-    if nb == body {
-        return body;
-    }
-    if nbi_cx(cx, 3) != 0 {
-        return body;
-    }
-    if nbiv_same(buf, node, nb, ordered, n_fns) == 0 {
-        return nbiv_refused(body);
-    }
-    nbl_with(nb, 5, nbi_cx(cx, 6))
 }
