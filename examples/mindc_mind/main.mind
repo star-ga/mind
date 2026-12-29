@@ -35,6 +35,7 @@ import std.string;
 import std.io;
 import nb_emit_core;
 import nb_imm;
+import nb_imm_div;
 import nb_cond_jump;
 import nb_fp_to_int;
 import nb_part_dispatch;
@@ -30110,7 +30111,7 @@ pub fn nb_expr(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
             return NbState { code: cj, next_id: id + 1, last_id: id, ncalls: s2.ncalls };
         }
         let c2: String = if side > 0 {
-            nbim_op_rax(c1, op_e, setcc, nbim_side_value(node, buf, side), vw_count_width(node, op))
+            nbid_op_rax(c1, op_e, setcc, nbim_side_value(node, buf, side), vw_count_width(node, op))
         } else {
             nb_val_op_rax(dplan, rhs_id, c1, node, op, setcc, lcell, buf)
         };

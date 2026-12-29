@@ -479,6 +479,11 @@ With a NaN `<`, `<=`, `>`, `>=` and `==` are false and `!=` is true, as before.
 `nb_fp_to_int.mind` holds `x as i64`: one `cvttsd2si`, and a repair that runs only for the
 one result that the processor gives for a NaN, a value outside the range and -2^63.
 
+## The division by a literal
+
+`nb_imm_div.mind` holds `/` and `%` by a literal: a shift or a mask for 2^k and -2^k, else
+the divisor in rcx. The divisors 0 and -1 keep the forms of `nb_div.mind`.
+
 ## The lexer and the parser
 
 Their parts, with `nb_lex_scan.mind`, and the trim of the std text are in

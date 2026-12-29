@@ -119,7 +119,7 @@ pub fn nbim_mirror(op: i64) -> i64 {
 // left one, 0 = none. A left literal needs an operator that can exchange its sides.
 pub fn nbim_side(node: i64, buf: i64) -> i64 {
     let op: i64 = ast_aux(node);
-    if nbim_shift(op) == 1 {
+    if nbim_right_only(op) == 1 {
         if nbim_ids(ast_child1(node)) > 0 {
             return 1;
         }
@@ -140,6 +140,18 @@ pub fn nbim_side(node: i64, buf: i64) -> i64 {
         return 2;
     }
     0
+}
+
+// 1 for an operator that takes every literal on its right side: a shift keeps 6 bits of it, and
+// a division has its own forms (nb_imm_div.mind).
+pub fn nbim_right_only(op: i64) -> i64 {
+    if op == op_div() {
+        return 1;
+    }
+    if op == op_mod() {
+        return 1;
+    }
+    nbim_shift(op)
 }
 
 pub fn nbim_shift(op: i64) -> i64 {
