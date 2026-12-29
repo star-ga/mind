@@ -12,6 +12,7 @@ use std::collections::BTreeMap;
 use super::lower::extract_const_i64;
 use super::materialization::MaterializationRefusal;
 use crate::ast::{Literal, Module, Node, Span};
+use crate::parser::is_part_name;
 use crate::type_checker::lowering_refusals::COLLECTION_MUTATORS;
 use crate::type_checker::nerve_walk::{for_each_child, walk};
 
@@ -38,6 +39,9 @@ struct Body<'a> {
     fresh: Vec<(&'a str, usize, usize)>,
     /// The end of the innermost block, 0 in the body itself.
     block: usize,
+    /// The part that each name of the parser stands for: `l[i]` in `l[i][f()] += v`. The place reads
+    /// it before `f`, and it is no second name of the list. Each such name has a number of its own.
+    held: BTreeMap<&'a str, Option<Part<'a>>>,
 }
 
 /// The refusal of the first second name in `module` that would share a change with a name that is
@@ -137,6 +141,15 @@ fn parts<'a>(value: &'a Node, at: isize, out: &mut Vec<Part<'a>>) {
 }
 
 impl<'a> Body<'a> {
+    /// [`root`], and behind a name of the parser the root of its part.
+    fn root(&self, place: &'a Node) -> Option<Part<'a>> {
+        let (name, at) = root(place)?;
+        match self.held.get(name) {
+            Some(part) => part.map(|(list, below)| (list, below + at)),
+            None => Some((name, at)),
+        }
+    }
+
     /// `place` got `value`. A name gets the value itself, and a place with an index holds it as
     /// deep as it has indices.
     fn join(&mut self, place: Option<Part<'a>>, value: &'a Node, plain: bool, span: Span) {
@@ -154,6 +167,9 @@ impl<'a> Body<'a> {
         match node {
             Node::FnDef(..) => return,
             Node::Lit(Literal::Ident(name), span) => self.reads.push((name, span.start(), false)),
+            Node::Let { name, value, .. } if is_part_name(name) => {
+                self.held.insert(name, self.root(value));
+            }
             Node::Let {
                 name,
                 ann,
@@ -190,7 +206,7 @@ impl<'a> Body<'a> {
                 value,
                 span,
             } => {
-                let place = root(receiver);
+                let place = self.root(receiver);
                 self.changes.extend(place.map(|list| (list, span.end())));
                 self.join(place.map(|(name, at)| (name, at + 1)), value, false, *span);
                 self.node(index);
@@ -211,7 +227,8 @@ impl<'a> Body<'a> {
                 return;
             }
             Node::IndexAccess { receiver, span, .. } | Node::MethodCall { receiver, span, .. } => {
-                let read = root(receiver).map(|(name, _)| (name, span.start(), true));
+                let read = self.root(receiver);
+                let read = read.map(|(name, _)| (name, span.start(), true));
                 self.reads.extend(read);
             }
             Node::For { span, .. } | Node::While { span, .. } => self.loops.push(*span),

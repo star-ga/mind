@@ -131,6 +131,10 @@ impl Places {
         match base {
             Node::Paren(inner, _) => self.hold(inner),
             Node::FieldAccess { .. } | Node::IndexAccess { .. } => {
+                // A row of a list in a field, `q.m[i]`: the build finds its type by a name of `q.m`.
+                if let Node::IndexAccess { receiver, .. } = base {
+                    self.hold(receiver);
+                }
                 self.name_indices(base);
                 self.name(base);
             }

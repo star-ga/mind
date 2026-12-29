@@ -66,6 +66,7 @@ tables!(
     fixed_copies,
     fixed_names,
     second_names,
+    compound_in_a_row,
     number_class,
     number_in_bool,
     bits_on_two_ways,
