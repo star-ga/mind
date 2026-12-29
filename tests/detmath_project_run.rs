@@ -164,10 +164,10 @@ mod data {
         }
     }
 
-    /// SHA-256 of the 1,052 rows, cut from the arms of the text with a `match` in place of each
-    /// table. A low bit of a tail changes no result of the other tests, so the rows are compared too.
+    /// SHA-256 of the 1,026 rows, cut from the arms of the text with a `match` in place of each
+    /// table: the cosine rows stand behind the sine rows, backwards. A low bit of a tail changes no result of the other tests, so the rows are compared too.
     const ROWS_OF_THE_MATCH_TEXT: &str =
-        "c27c5e7847a77a3144fed6b743e356b2330fb0a560ac75f827d0621daf75e5b5";
+        "dfda8a677d0c05b1e6a1adf7e7fb431738343d7ef94d1c3fc9fcdac04853182c";
 
     fn digest(bytes: &[u8]) -> String {
         use sha2::Digest as _;
@@ -210,12 +210,12 @@ mod data {
     fn a_table_is_data_of_the_programs_that_read_it() {
         let tables = tables();
         let bytes: usize = tables.iter().map(|(_, bytes)| bytes.len()).sum();
-        assert_eq!((tables.len(), bytes), (19, 1052 * 8));
+        assert_eq!((tables.len(), bytes), (14, 1026 * 8));
         let rows: Vec<u8> = tables.iter().flat_map(|(_, bytes)| bytes.clone()).collect();
         assert_eq!(digest(&rows), ROWS_OF_THE_MATCH_TEXT);
         for (call, prefixes) in [
-            ("sin(x)", &["DM_SINE", "DM_COSINE"][..]),
-            ("atan2(x, x)", &["DM_ATAN", "DM_TURN"]),
+            ("sin(x)", &["DM_SINE"][..]),
+            ("atan2(x, x)", &["DM_ATAN"]),
             ("floor(x)", &[]),
         ] {
             let source = format!(
