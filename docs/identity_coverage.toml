@@ -46,6 +46,21 @@ name = "detmath"
 workload = "quant-black-scholes"
 source = "examples/quant/black_scholes/main.mind"
 [[module]]
+name = "detmath_arc"
+reason = "no workload imports it"
+[[module]]
+name = "detmath_limbs"
+reason = "no workload imports it"
+[[module]]
+name = "detmath_power"
+reason = "no workload imports it"
+[[module]]
+name = "detmath_sine"
+reason = "no workload imports it"
+[[module]]
+name = "detmath_whole"
+reason = "no workload imports it"
+[[module]]
 name = "dns"
 reason = "no workload imports it"
 [[module]]

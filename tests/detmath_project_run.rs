@@ -177,7 +177,10 @@ mod data {
 
     /// The bytes of each `const NAME: [f64; N]` of the module.
     fn tables() -> Vec<(String, Vec<u8>)> {
-        let text = std::fs::read_to_string(support::repo().join("std/detmath.mind")).unwrap();
+        let std = support::repo().join("std");
+        let text = ["detmath_sine.mind", "detmath_arc.mind"]
+            .map(|name| std::fs::read_to_string(std.join(name)).unwrap())
+            .concat();
         let rows = |line: &str| {
             let (name, rest) = line.strip_prefix("const ")?.split_once(": [f64; ")?;
             let list = rest.split_once("= [")?.1.trim_end_matches(']');

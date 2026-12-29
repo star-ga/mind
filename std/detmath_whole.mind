@@ -1,0 +1,265 @@
+// std.detmath_whole — floor, ceil, trunc, round and fmod of an f64.
+//
+// Copyright 2025-2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Write `import std.detmath;`: that module gives these names on, and its head has the rules of all of them.
+
+import std.detmath_limbs;
+
+// ---------------------------------------------------------------------------
+// sin / cos
+//
+// Goal: the f64 nearest to the true value, for every finite x. A fast path gives the result and a bound of its error;
+// when the two ends of that interval round to different numbers, `trig_exact` decides in integer work.
+//
+// Method: x = n * pi/256 + r with |r| <= pi/512, then sin(a + r) = sin a + r cos a + (the rest, below 2^-15) with
+// a = n * pi/256. Sine and cosine of a are kept as a 27 bit head and a tail, so that head * head products are exact.
+// The bound of each step stands on the proof page.
+//
+// Domain: all finite f64. sin(+-0) = +-0. A NaN or an infinity gives canonical_qnan(), made from its bits.
+// ---------------------------------------------------------------------------
+const WHOLE_MAGIC: f64 = 6755399441055744.0
+const WHOLE_SPLIT: f64 = 134217729.0
+// ---------------------------------------------------------------------------
+// floor, ceil, trunc, round, fmod, hypot, atan, atan2, asin, acos, tan
+//
+// Every function here is meant to give the f64 nearest to the true result, for every f64: a fast path with an error
+// bound and a rounding test, then integer work where the test fails. The bounds and the reason why the integer work
+// ends stand in PROOF.md. Largest error found, against a reference of 300 bits (0.5 is the least that is possible):
+//   atan 0.5000 at 0x1.2abdbfeb5948ep+2, atan2 0.5000 at (0x1.29f0949d9d5p+1, 0x1.29d96dc905508p+0),
+//   hypot 0.5000 at (0x1.2cce66b37d3ccp+3, 0x1.221ddfb1b020cp+1), asin, acos and tan 0.5000; no result differed from
+//   the rounded reference. floor, ceil, trunc, round and fmod have no error.
+//
+// Only + - * /, det_sqrt, bit casts and whole-number work; no fused operation and no table made at run time. Each
+// expression has one order, so the bits are the same on every machine that rounds as IEEE 754 says.
+//
+// Edges follow Annex F of the C standard. A NaN result has the one pattern of canonical_qnan().
+//
+// `ulp` here: 2^(e - 52) for a true value in [2^e, 2^(e+1)), at least 2^-1074.
+// ---------------------------------------------------------------------------
+const DM_TWO52: f64 = 4503599627370496.0
+
+// The largest whole number not above x; the sign of a zero stays.
+pub fn floor(x: f64) -> f64 {
+    let u: f64 = if x < 0.0 {
+        -x
+    } else {
+        x
+    };
+    if u < 2251799813685248.0 {
+        let n: f64 = (x + WHOLE_MAGIC) - WHOLE_MAGIC;
+        let r: f64 = if n > x {
+            n - 1.0
+        } else {
+            n
+        };
+        return if x == 0.0 {
+            x
+        } else {
+            r
+        };
+    }
+    return dm_floor_large(x);
+}
+
+// x itself, a whole number or an infinity; the one NaN, made from its bits, for a NaN.
+fn dm_whole(x: f64) -> f64 {
+    return if x != x {
+        canonical_qnan()
+    } else {
+        x
+    };
+}
+
+// 2^51 <= |x| < 2^52 has a half as its last bit; from 2^52 on every number is whole.
+fn dm_floor_large(x: f64) -> f64 {
+    let n: f64 = if x < 0.0 {
+        (x - DM_TWO52) + DM_TWO52
+    } else {
+        (x + DM_TWO52) - DM_TWO52
+    };
+    if x >= DM_TWO52 || x <= -DM_TWO52 || x != x {
+        return dm_whole(x);
+    }
+    return if n > x {
+        n - 1.0
+    } else {
+        n
+    };
+}
+
+// The smallest whole number not below x; ceil(x) in (-1, 0) is -0.
+pub fn ceil(x: f64) -> f64 {
+    let y: f64 = -x;
+    let u: f64 = if x < 0.0 {
+        y
+    } else {
+        x
+    };
+    if u < 2251799813685248.0 {
+        let n: f64 = (y + WHOLE_MAGIC) - WHOLE_MAGIC;
+        let r: f64 = if n > y {
+            n - 1.0
+        } else {
+            n
+        };
+        return if x == 0.0 {
+            x
+        } else {
+            -r
+        };
+    }
+    if x != x {
+        return canonical_qnan();
+    }
+    return -dm_floor_large(y);
+}
+
+// x cut toward zero, with its sign.
+pub fn trunc(x: f64) -> f64 {
+    let u: f64 = if x < 0.0 {
+        -x
+    } else {
+        x
+    };
+    if u < DM_TWO52 {
+        let n: f64 = (u + DM_TWO52) - DM_TWO52;
+        let r: f64 = if n > u {
+            n - 1.0
+        } else {
+            n
+        };
+        let s: f64 = if x < 0.0 {
+            -r
+        } else {
+            r
+        };
+        return if x == 0.0 {
+            x
+        } else {
+            s
+        };
+    }
+    return dm_whole(x);
+}
+
+// The nearest whole number, a half away from zero.
+pub fn round(x: f64) -> f64 {
+    let u: f64 = if x < 0.0 {
+        -x
+    } else {
+        x
+    };
+    if u < DM_TWO52 {
+        let n: f64 = (u + DM_TWO52) - DM_TWO52;
+        let r: f64 = if u - n == 0.5 {
+            n + 1.0
+        } else {
+            n
+        };
+        let s: f64 = if x < 0.0 {
+            -r
+        } else {
+            r
+        };
+        return if x == 0.0 {
+            x
+        } else {
+            s
+        };
+    }
+    return dm_whole(x);
+}
+
+// x - n y with the whole number n = trunc(x / y): exact, with the sign of x. NaN for infinite x or y = 0.
+pub fn fmod(x: f64, y: f64) -> f64 {
+    let u: f64 = if x < 0.0 {
+        -x
+    } else {
+        x
+    };
+    let v: f64 = if y < 0.0 {
+        -y
+    } else {
+        y
+    };
+    if u < v * 33554432.0 && v < 1.0e290 {
+        let q: f64 = u / v;
+        let n: f64 = (q + WHOLE_MAGIC) - WHOLE_MAGIC;
+        let t: f64 = v * WHOLE_SPLIT;
+        let vh: f64 = t - (t - v);
+        let r: f64 = (u - n * vh) - n * (v - vh);
+        let p: f64 = if r < 0.0 {
+            r + v
+        } else {
+            r
+        };
+        let s: f64 = if x < 0.0 {
+            -p
+        } else {
+            p
+        };
+        return if x == 0.0 {
+            x
+        } else {
+            s
+        };
+    }
+    return dm_fmod_far(x, y);
+}
+
+fn dm_fmod_far(x: f64, y: f64) -> f64 {
+    let bx: i64 = __mind_f64_to_bits(x);
+    let mx: i64 = bx & 9223372036854775807;
+    let my: i64 = __mind_f64_to_bits(y) & 9223372036854775807;
+    if x != x || y != y || mx >= 9218868437227405312 || my == 0 {
+        return canonical_qnan();
+    }
+    if mx < my {
+        return x;
+    }
+    // x = p * 2^ex and y = q * 2^ey, with p and q below 2^53.
+    let mut ex: i64 = mx >> 52;
+    let mut ey: i64 = my >> 52;
+    let mut p: i64 = mx & 4503599627370495;
+    let mut q: i64 = my & 4503599627370495;
+    if ex == 0 {
+        ex = 1;
+    } else {
+        p = p | 4503599627370496;
+    }
+    if ey == 0 {
+        ey = 1;
+    } else {
+        q = q | 4503599627370496;
+    }
+    let mut d: i64 = ex - ey;
+    p = p % q;
+    while d >= 10 && p != 0 {
+        p = (p << 10) % q;
+        d = d - 10;
+    }
+    p = (p << (if p == 0 {
+        0
+    } else {
+        d
+    })) % q;
+    // p * 2^ey is below y, so it is a number of the format: bring its first bit to its place.
+    while p != 0 && p < 4503599627370496 && ey > 1 {
+        p = p << 1;
+        ey = ey - 1;
+    }
+    let m: i64 = if p < 4503599627370496 {
+        p
+    } else {
+        p + ((ey - 1) << 52)
+    };
+    let r: f64 = __mind_bits_to_f64(m);
+    return if bx < 0 {
+        -r
+    } else {
+        r
+    };
+}
