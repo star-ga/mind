@@ -155,11 +155,12 @@ pub(crate) fn warn(path: &std::path::Path, source: &str) {
 
 /// Does this report of the whole type check fail `mindc test` for its entry file: an unknown
 /// call, or a form that `check_forms` refuses, which only that check judges with the imports in
-/// view?
+/// view? A warning refuses nothing.
 #[cfg(feature = "cross-module-imports")]
 pub(crate) fn of_entry(diag: &crate::diagnostics::Diagnostic) -> bool {
     #[cfg(feature = "std-surface")]
-    let form = super::super::return_checks::is_form(&diag.message);
+    let form = super::super::return_checks::is_form(&diag.message)
+        && crate::diagnostics::severity_of(diag.code) == Severity::Error;
     #[cfg(not(feature = "std-surface"))]
     let form = false;
     diag.code == "E2003" || form || super::name_rules::is_refusal(diag)
