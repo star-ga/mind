@@ -38,6 +38,7 @@ import nb_imm;
 import nb_imm_div;
 import nb_name_read;
 import nb_cond_jump;
+import nb_opt_pack;
 import nb_fp_to_int;
 import nb_part_dispatch;
 import tc_std_surface_table;
@@ -41793,7 +41794,8 @@ pub fn nb_lower_all_ctx(acc: NbState, buf: i64, ordered: i64, n_fns: i64, k: i64
     // Per-function arena reclaim: the ownership rule is in nb_lower_loop.mind.
     let cell: i64 = __mind_alloc(24);
     let fn_ckpt: i64 = nb_arena_mark();
-    let fr: NbState = nb_lower_fn_routed_ctx(buf, node, is_entry, calls, ncalls0, srt, frt, uses_argv, ordered, n_fns, rod, route, nb_obs_flag(obs, k), ctx);
+    let long: NbState = nb_lower_fn_routed_ctx(buf, node, is_entry, calls, ncalls0, srt, frt, uses_argv, ordered, n_fns, rod, route, nb_obs_flag(obs, k), ctx);
+    let fr: NbState = nb_packed(long, calls, ncalls0, ctx);
     if nb_fc_rebase(ctx, string_len(image), string_len(fr.code)) == 0 {
         return nb_poison_state(ncalls0);
     }
@@ -41816,6 +41818,16 @@ pub fn nb_lower_all_ctx(acc: NbState, buf: i64, ordered: i64, n_fns: i64, k: i64
     let image3: String = nb_parts_string(cell);
     let acc2: NbState = NbState { code: image3, next_id: pn, last_id: 0, ncalls: frc };
     nb_lower_all_ctx(acc2, buf, ordered, n_fns, k + 1, calls, starts, call_owner, entry_idx, srt, frt, uses_argv, rod, route, obs, ctx)
+}
+// The finished fn `st` in short forms (nb_opt_pack.mind). A component build (ctx) keeps the places of its records.
+pub fn nb_packed(st: NbState, calls: i64, ncalls0: i64, ctx: i64) -> NbState {
+    if ctx != 0 {
+        return st;
+    }
+    if st.next_id < 0 {
+        return st;
+    }
+    NbState { code: nbpk_pack(st.code, calls, ncalls0, st.ncalls), next_id: st.next_id, last_id: st.last_id, ncalls: st.ncalls }
 }
 // The REFUSED-fn sentinel NbState (fail-closed): empty code + next_id == -1.
 // A single-expression helper (the es_new shape) so nb_lower_fn's poison gate

@@ -1,0 +1,187 @@
+// Copyright 2026 STARGA Inc.
+// Check of nb_opt_pack.mind: composed after main.mind and COMPILER_COMPONENTS (the minted unit), so it calls
+// the pass on bytes that are written here. Exit 0 = every row holds; else the status is the first row that
+// fails. The bytes are little-endian words: 0x..8548 is 48 85 ..
+
+pub fn pkc_nops(code: String, n: i64) -> String {
+    if n <= 0 {
+        return code;
+    }
+    pkc_nops(nb_push(code, 144), n - 1)
+}
+
+pub fn pkc_new() -> String {
+    string_new()
+}
+
+// `k` when the pass on `code` does not give the bytes of `want`, else `bad` (the first row that failed).
+pub fn pkc_row(bad: i64, k: i64, code: String, want: String) -> i64 {
+    if bad != 0 {
+        return bad;
+    }
+    pkc_same(k, nbpk_pack(code, 0, 0, 0), want)
+}
+
+pub fn pkc_same(k: i64, got: String, want: String) -> i64 {
+    let n: i64 = string_len(want);
+    if string_len(got) != n {
+        return k;
+    }
+    pkc_bytes(k, string_addr(got), string_addr(want), n, 0)
+}
+
+pub fn pkc_bytes(k: i64, a: i64, b: i64, n: i64, i: i64) -> i64 {
+    if i >= n {
+        return 0;
+    }
+    if __mind_load_i8(a + i) != __mind_load_i8(b + i) {
+        return k;
+    }
+    pkc_bytes(k, a, b, n, i + 1)
+}
+
+// mov [rbp+d],rax with 32 bits (48 89 85 id) and with 8 (48 89 45 ib)
+pub fn pkc_store32(d: i64) -> String {
+    nb_i32le_signed(nb_le(pkc_new(), 8751432, 3), d)
+}
+pub fn pkc_store8(d: i64) -> String {
+    nb_push(nb_le(pkc_new(), 4557128, 3), d & 255)
+}
+
+// The offsets and the constants.
+pub fn pkc_fields(bad0: i64) -> i64 {
+    let b1: i64 = pkc_row(bad0, 1, pkc_store32(0 - 8), pkc_store8(0 - 8));
+    let b2: i64 = pkc_row(b1, 2, pkc_store32(0 - 128), pkc_store8(0 - 128));
+    let b3: i64 = pkc_row(b2, 3, pkc_store32(0 - 136), pkc_store32(0 - 136));
+    let b4: i64 = pkc_row(b3, 4, pkc_store32(127), pkc_store8(127));
+    let b5: i64 = pkc_row(b4, 5, pkc_store32(128), pkc_store32(128));
+    // mov [rsp+8],rax has a SIB byte: 48 89 84 24 id -> 48 89 44 24 ib
+    let b6: i64 = pkc_row(b5, 6, nb_le(nb_le(pkc_new(), 612665672, 4), 8, 4), nb_le(nb_le(pkc_new(), 608471368, 4), 8, 1));
+    // sub rsp,32 = 48 81 EC id -> 48 83 EC ib ; 128 has no form of 8 bits
+    let b7: i64 = pkc_row(b6, 7, nb_le(nb_le(pkc_new(), 15499592, 3), 32, 4), nb_le(nb_le(pkc_new(), 15500104, 3), 32, 1));
+    let b8: i64 = pkc_row(b7, 8, nb_le(nb_le(pkc_new(), 15499592, 3), 128, 4), nb_le(nb_le(pkc_new(), 15499592, 3), 128, 4));
+    // cmp qword [rbp-8],5 = 48 81 BD id id -> 48 83 7D ib ib: both fields
+    let both: String = nb_le(nb_i32le_signed(nb_le(pkc_new(), 12419400, 3), 0 - 8), 5, 4);
+    let b9: i64 = pkc_row(b8, 9, both, nb_le(nb_le(pkc_new(), 8225608, 3), 1528, 2));
+    // cmp qword [rbp-8],300: the offset alone -> 48 81 7D ib id
+    let one: String = nb_le(nb_i32le_signed(nb_le(pkc_new(), 12419400, 3), 0 - 8), 300, 4);
+    let b10: i64 = pkc_row(b9, 10, one, nb_le(nb_le(nb_le(pkc_new(), 8225096, 3), 248, 1), 300, 4));
+    // cmp qword [rbp-300],5: the constant alone -> 48 83 BD id ib
+    let far: String = nb_le(nb_i32le_signed(nb_le(pkc_new(), 12419400, 3), 0 - 300), 5, 4);
+    let b11: i64 = pkc_row(b10, 11, far, nb_le(nb_i32le_signed(nb_le(pkc_new(), 12419912, 3), 0 - 300), 5, 1));
+    // movsd xmm0,[rbp-8] = F2 0F 10 85 id -> F2 0F 10 45 ib
+    let b12: i64 = pkc_row(b11, 12, nb_i32le_signed(nb_le(pkc_new(), 2232422386, 4), 0 - 8), nb_push(nb_le(pkc_new(), 1158680562, 4), 248));
+    // pxor xmm0,xmm0 = 66 0F EF C0 ; btr r10,63 = 49 0F BA F2 3F ; movmskpd ecx,xmm1 = 66 0F 50 C9: known forms
+    let b13: i64 = pkc_row(b12, 13, pkc_behind(3236892518, 4, 1), pkc_behind(3236892518, 4, 0));
+    let b14: i64 = pkc_row(b13, 14, pkc_behind(274655219529, 5, 1), pkc_behind(274655219529, 5, 0));
+    pkc_row(b14, 15, pkc_behind(3377467238, 4, 1), pkc_behind(3377467238, 4, 0))
+}
+
+// The instruction w (n bytes), then mov [rbp-8],rax in its long form or its short one.
+pub fn pkc_behind(w: i64, n: i64, long: i64) -> String {
+    let c: String = nb_le(pkc_new(), w, n);
+    if long == 1 {
+        return nb_i32le_signed(nb_le(c, 8751432, 3), 0 - 8);
+    }
+    nb_push(nb_le(c, 4557128, 3), 248)
+}
+
+// movabs rax,v behind 48 bytes: 0 <= v < 2^32 has the form B8 id.
+pub fn pkc_wide(v: i64) -> String {
+    nb_le(nb_le(pkc_nops(pkc_new(), 48), 47176, 2), v, 8)
+}
+pub fn pkc_wides(bad0: i64) -> i64 {
+    let b1: i64 = pkc_row(bad0, 20, pkc_wide(4294967295), nb_le(nb_push(pkc_nops(pkc_new(), 48), 184), 4294967295, 4));
+    let b2: i64 = pkc_row(b1, 21, pkc_wide(4294967296), pkc_wide(4294967296));
+    let b3: i64 = pkc_row(b2, 22, pkc_wide(0 - 1), pkc_wide(0 - 1));
+    // In the first 48 bytes the constant keeps its form: the host reads the start of an entry.
+    pkc_row(b3, 23, nb_le(nb_le(pkc_new(), 47176, 2), 7, 8), nb_le(nb_le(pkc_new(), 47176, 2), 7, 8))
+}
+
+// `jmp` over n bytes to a `ret`, with 32 bits and with 8.
+pub fn pkc_over32(n: i64) -> String {
+    nb_push(pkc_nops(nb_le(nb_push(pkc_new(), 233), n, 4), n), 195)
+}
+pub fn pkc_over8(n: i64) -> String {
+    nb_push(pkc_nops(nb_push(nb_push(pkc_new(), 235), n), n), 195)
+}
+// n bytes and a `je` back to the first one: 0F 84 id, 74 ib
+pub fn pkc_back32(n: i64) -> String {
+    nb_i32le_signed(nb_le(pkc_nops(pkc_new(), n), 33807, 2), 0 - n - 6)
+}
+pub fn pkc_back8(n: i64) -> String {
+    nb_push(nb_push(pkc_nops(pkc_new(), n), 116), (0 - n - 2) & 255)
+}
+// `je` over 124 bytes and a `jmp`, which goes over 200 bytes to a `ret`. The `jmp` needs its long form, so the
+// `je` reaches 129 bytes and needs it too: the second round of nbpk_places.
+pub fn pkc_chain() -> String {
+    let je: String = pkc_nops(nb_le(nb_le(pkc_new(), 33807, 2), 129, 4), 124);
+    nb_push(pkc_nops(nb_le(nb_push(je, 233), 200, 4), 200), 195)
+}
+pub fn pkc_jumps(bad0: i64) -> i64 {
+    let b1: i64 = pkc_row(bad0, 30, pkc_over32(127), pkc_over8(127));
+    let b2: i64 = pkc_row(b1, 31, pkc_over32(128), pkc_over32(128));
+    let b3: i64 = pkc_row(b2, 32, pkc_back32(126), pkc_back8(126));
+    let b4: i64 = pkc_row(b3, 33, pkc_back32(127), pkc_back32(127));
+    let b5: i64 = pkc_row(b4, 34, pkc_chain(), pkc_chain());
+    // je +7 over a store that gets shorter: 74 04 behind it
+    let over: String = nb_i32le_signed(nb_le(nb_le(nb_le(pkc_new(), 33807, 2), 7, 4), 8751432, 3), 0 - 8);
+    let want: String = nb_push(nb_le(nb_le(pkc_new(), 1140, 2), 4557128, 3), 248);
+    let b6: i64 = pkc_row(b5, 35, nb_push(over, 195), nb_push(want, 195));
+    // The same with a `je` that has 8 bits from the start: 74 07 -> 74 04
+    let near: String = nb_i32le_signed(nb_le(nb_le(pkc_new(), 1908, 2), 8751432, 3), 0 - 8);
+    let same: String = nb_push(nb_le(nb_le(pkc_new(), 1140, 2), 4557128, 3), 248);
+    pkc_row(b6, 36, nb_push(near, 195), nb_push(same, 195))
+}
+
+// The functions that keep their bytes: a store that could be shorter, and a form that stops the pass.
+pub fn pkc_kept(bad0: i64) -> i64 {
+    // hlt (F4) is no form of an emitter
+    let b1: i64 = pkc_row(bad0, 40, nb_push(pkc_store32(0 - 8), 244), nb_push(pkc_store32(0 - 8), 244));
+    // lea rax,[rip+9] = 48 8D 05 id: its value is a place
+    let b2: i64 = pkc_row(b1, 41, nb_le(nb_le(pkc_store32(0 - 8), 363848, 3), 9, 4), nb_le(nb_le(pkc_store32(0 - 8), 363848, 3), 9, 4));
+    // a jump into the store
+    let b3: i64 = pkc_row(b2, 42, nb_le(pkc_store32(0 - 8), 64235, 2), nb_le(pkc_store32(0 - 8), 64235, 2));
+    // a jump behind the end
+    let b4: i64 = pkc_row(b3, 43, nb_le(pkc_store32(0 - 8), 1259, 2), nb_le(pkc_store32(0 - 8), 1259, 2));
+    // an instruction that is cut
+    pkc_row(b4, 44, nb_le(pkc_store32(0 - 8), 8751432, 3), nb_le(pkc_store32(0 - 8), 8751432, 3))
+}
+
+// Two calls behind a store: their rows go to the new places. A row that names no call keeps the function.
+pub fn pkc_calls(bad0: i64) -> i64 {
+    if bad0 != 0 {
+        return bad0;
+    }
+    let calls: i64 = __mind_alloc(72);
+    __mind_store_i64(calls, 77);
+    __mind_store_i64(calls + 24, 8);
+    __mind_store_i64(calls + 48, 13);
+    let code: String = nb_le(nb_push(nb_le(nb_push(pkc_store32(0 - 8), 232), 0, 4), 232), 0, 4);
+    if string_len(nbpk_pack(code, calls, 1, 3)) != 14 {
+        return 50;
+    }
+    if __mind_load_i64(calls) != 77 {
+        return 51;
+    }
+    if __mind_load_i64(calls + 24) != 5 {
+        return 52;
+    }
+    if __mind_load_i64(calls + 48) != 10 {
+        return 53;
+    }
+    __mind_store_i64(calls + 24, 9);
+    __mind_store_i64(calls + 48, 13);
+    let again: String = nb_le(nb_push(nb_le(nb_push(pkc_store32(0 - 8), 232), 0, 4), 232), 0, 4);
+    if string_len(nbpk_pack(again, calls, 1, 3)) != 17 {
+        return 54;
+    }
+    if __mind_load_i64(calls + 48) != 13 {
+        return 55;
+    }
+    0
+}
+
+pub fn main() -> i64 {
+    pkc_calls(pkc_kept(pkc_jumps(pkc_wides(pkc_fields(0)))))
+}
