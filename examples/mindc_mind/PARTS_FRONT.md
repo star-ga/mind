@@ -204,7 +204,14 @@ writes that leave a region, and the writes and exits that leave an expression.
   reads an element.
 - `nb_parse_place.mind`: `PLACE OP= VALUE ;` for an element or a field, when a second read of the place
   runs no code.
-- `nb_rec_type.mind`: The records of a program: the mark `nbrecs01`, for which the host admits them.
+- `nb_rec_type.mind`: The records of a program: the mark `nbrecs01`, for which the host admits them. The
+  host judges which record stands where (`src/ir/native_lane_profile/records.rs`), not the compiler.
+- `nb_lane_text.mind`: The String values that the string rule takes: a literal, a name, a call, an `if` whose
+  two branches end with one, and the record of a text in a body of std.
+- `nb_text_own.mind`: Which string literals a change can reach. Each evaluation of such a one makes a new
+  record; each other literal keeps the one read-only record.
+- `nb_push_same.mind`: `vec_push` changes the record that it gets and gives it back, as the runtime of the
+  MLIR route does. In the image of a program only: the compiler keeps the body as it is written.
 - `nb_name_reach.mind`: The limit of 16,384 local names between a read and the declaration of
   its name (`lane.source.local_names`), one pass over the tokens before every other pass.
 - `nb_const_names.mind`: The table of the names of the constants of a parse: a range `for`
