@@ -21,7 +21,8 @@
 // is written word for word, and the last word ends at e, on top of bytes that are there
 // already: it begins 8 bytes before the end of a record, so it is the last word of the period.
 //
-// Registers written: rax, rcx, rdx, rsi, rdi, r8 to r11 and the flags. No call, no push.
+// Registers written: rax, rcx, rdx, r10, r11 and the flags, and for records of 5 and 7 bytes rsi,
+// rdi, r8 and r9. No call, no push.
 // PART RULE: std and nb_emit_core only.
 
 import std.string;
@@ -131,12 +132,16 @@ pub fn nbrw_period(size: i64) -> i64 {
     size
 }
 
-// The register number of word j: rax, rsi, rdi, r8, r9, r10, r11.
+// The register number of word j: rax, r10, r11, rsi, rdi, r8, r9. The first three are the home of
+// no name (nb_opt_home.mind), so a row of 3 bytes for each point moves no name out of its register.
 pub fn nbrw_reg(j: i64) -> i64 {
     if j == 0 {
         return 0;
     }
-    j + 5
+    if j < 3 {
+        return j + 9;
+    }
+    j + 3
 }
 
 // REX.W with bit `ext` for a register from r8 on.
@@ -215,11 +220,11 @@ pub fn nbrw_first_word(code: String, size: i64) -> String {
     // shl rax,64-8*N ; shr rax,64-8*N
     let c1: String = nbrw_b4(nbrw_b4(code, 72, 193, 224, 64 - 8 * size), 72, 193, 232, 64 - 8 * size);
     if size >= 4 {
-        // two records in 8 bytes: mov rsi,rax ; shl rsi,8*N ; or rax,rsi
-        let c3: String = nbrw_b4(nbrw_b3(c1, 72, 137, 198), 72, 193, 230, 8 * size);
-        return nbrw_b3(c3, 72, 9, 240);
+        // two records in 8 bytes: mov r10,rax ; shl r10,8*N ; or rax,r10
+        let c3: String = nbrw_b4(nbrw_b3(c1, 73, 137, 194), 73, 193, 226, 8 * size);
+        return nbrw_b3(c3, 76, 9, 208);
     }
-    // movabs rsi,times ; imul rax,rsi
-    let c2: String = nb_le(nb_le(c1, 48712, 2), nbrw_times_word(size, 0, 0), 8);
-    nbrw_b4(c2, 72, 15, 175, 198)
+    // movabs r10,times ; imul rax,r10
+    let c2: String = nb_le(nb_le(c1, 47689, 2), nbrw_times_word(size, 0, 0), 8);
+    nbrw_b4(c2, 73, 15, 175, 194)
 }
