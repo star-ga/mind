@@ -240,13 +240,12 @@ fn fill_bits_on_export_route(dt: &str, fill: &str) -> Option<Result<u64, String>
     Some(Ok(printed.trim().parse::<i64>().expect("i64 result") as u64))
 }
 
-/// A float tensor fill must carry the exact binary64 value, and for f32 the
-/// binary64 value rounded to binary32 (nearest, ties to even). Expected bits are
-/// data, taken outside the repo from `struct.pack('<d'|'<f', x)`; f32 `1e300`
-/// overflows to +inf under ties-to-even (`struct.pack('<f', inf)`).
+/// A float tensor fill must carry the exact binary64 value, and for f32 the binary32 value that is
+/// nearest to the text (ties to even). Expected bits are data, taken outside the repo from the
+/// fraction that the text writes; f32 `1e300` overflows to +inf.
 #[test]
 fn float_fill_runs_exact_bits_on_export_route() {
-    let cases: [(&str, &str, u64); 18] = [
+    let cases: [(&str, &str, u64); 20] = [
         ("f64", "1.5", 0x3FF8_0000_0000_0000),
         ("f64", "-0.25", 0xBFD0_0000_0000_0000),
         ("f64", "1e300", 0x7E37_E43C_8800_759C),
@@ -260,9 +259,13 @@ fn float_fill_runs_exact_bits_on_export_route() {
         ("f32", "0.1", 0x3DCC_CCCD),
         ("f32", "1", 0x3F80_0000),
         ("f32", "-0.0", 0x8000_0000),
-        // 1 + 2^-24 and 1 + 3*2^-24 are f32 ties: each rounds to the even neighbour.
-        ("f32", "1.0000000596046448", 0x3F80_0000),
-        ("f32", "1.0000001788139343", 0x3F80_0002),
+        // An f32 literal is rounded one time, from its text. The ties are 1 + 2^-24 and
+        // 1 + 3*2^-24: each rounds to the even neighbour, and a text beside a tie to its own side.
+        // Through an f64, which has no other number so near, the two texts would be the ties.
+        ("f32", "1.000000059604644775390625", 0x3F80_0000),
+        ("f32", "1.000000178813934326171875", 0x3F80_0002),
+        ("f32", "1.0000000596046448", 0x3F80_0001),
+        ("f32", "1.0000001788139343", 0x3F80_0001),
         ("f32", "1.000000059604645", 0x3F80_0001),
         // Positive controls: integer fills keep their integer arm.
         ("i32", "-7", 0xFFFF_FFF9),
@@ -281,7 +284,7 @@ fn float_fill_runs_exact_bits_on_export_route() {
     }
     assert!(
         wrong.is_empty(),
-        "{} of 18 fills wrong:\n{}",
+        "{} of 20 fills wrong:\n{}",
         wrong.len(),
         wrong.join("\n")
     );
