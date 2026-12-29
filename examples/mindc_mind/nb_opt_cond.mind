@@ -273,12 +273,7 @@ pub fn nbco_turn(t: i64, i: i64, lcell: i64) -> i64 {
     if nbco_turns(t, i) == 0 {
         return 0;
     }
-    let a: i64 = __mind_load_i64(lcell + 160);
-    if a == 0 {
-        return 1;
-    }
-    __mind_store_i64(lcell + 160, nbcj_turned(a));
-    0
+    nbcj_turn(lcell)
 }
 // The last instruction, `je rel32`, becomes `jne rel32`.
 pub fn nbco_turned(turn: i64, code: String) -> String {
