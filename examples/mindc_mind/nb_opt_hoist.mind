@@ -29,6 +29,7 @@
 
 import nb_opt_licm_facts;
 import nb_opt_hoist_facts;
+import nb_opt_rows_env;
 
 // The record of one function:
 // 0 buf, 1 the `(` of the parameters, 2 end of the function, 3 H names made,
@@ -275,6 +276,9 @@ pub fn nbh_stmt(cx: i64, s: i64, k: i64) -> i64 {
     }
     if k == 16 {
         let c: i64 = nbht_put(s, 3, nbh_value(cx, nbl_f(s, 3)));
+        if nbl_f(s, 6) == nbrw_row_if() {
+            return c;
+        }
         let t: i64 = nbht_put(c, 4, nbh_x(cx, nbl_f(s, 4)));
         return nbht_put(t, 5, nbh_x(cx, nbl_f(s, 5)));
     }
