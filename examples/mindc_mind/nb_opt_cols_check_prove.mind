@@ -1,0 +1,163 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The second reading of the neighbour columns, part 7: questions to the facts, and the bytes of the arena
+// that the pair touches (point 4).
+//
+// A region is [first byte, byte behind the last one, who]: 1 a store of the head, 2 of the rows, 3 a
+// load of the rows, 4 of the head. Each one lies in the arena of the image. So no access can stop the
+// program, and none can meet the frame, where the columns wait. The rows of a waiting column run
+// behind later heads and tables: so a region that the rows store to meets no region of another kind.
+// Head stores and loads of the rows keep their order, because a table is filled where its rows stood.
+// PART RULE: intrinsics and other parts only.
+
+import nb_loop_fill_node;
+import nb_loop_fill_ranges;
+import nb_opt_cols_check_facts;
+import nb_opt_cols_check_tree;
+import nb_opt_licm_scan;
+
+// The names of p, each product with a name counted once.
+pub fn nbcv_open_terms(p: i64) -> i64 {
+    let mut n: i64 = 0;
+    let mut i: i64 = 0;
+    while i < nbfp_len(p) {
+        let t: i64 = nbfp_at(p, i);
+        if __mind_load_i64(t) != 0 && __mind_load_i64(t + 8) != 0 {
+            n = n + 1;
+        }
+        i = i + 1;
+    }
+    n
+}
+
+// 1 iff a is b plus a number of 0 or more.
+pub fn nbcv_covers(cv: i64, a: i64, b: i64) -> i64 {
+    let d: i64 = nbcv_less(cv, a, b);
+    if nbfp_is_number(d, 0) == 0 {
+        return 0;
+    }
+    if nbfp_number(d) < 0 { 0 } else { 1 }
+}
+
+// 1 iff the sum f of a fact is its value: it cannot wrap.
+pub fn nbcv_true(cv: i64, f: i64, kind: i64) -> i64 {
+    if nbcv_size(cv, f, kind) < nbcv_far() { 1 } else { 0 }
+}
+
+// 1 iff g >= 0 for whole numbers: g is a number of 0 or more, or a fact plus one, or two facts plus one.
+pub fn nbcv_proves(cv: i64, g: i64, kind: i64) -> i64 {
+    if __mind_load_i64(g) == 0 {
+        return 0;
+    }
+    if nbfp_is_number(g, 0) == 1 {
+        return if nbfp_number(g) < 0 { 0 } else { 1 };
+    }
+    if nbcv_one_fact(cv, g, kind) == 1 {
+        return 1;
+    }
+    let l: i64 = nbcv_g(cv, 36);
+    let mut i: i64 = 0;
+    while i < nbfn_len(l) {
+        let f: i64 = nbfn_at(l, i);
+        if nblc_f(f, 2) == 0 && nbcv_counts(cv, f, kind) == 1 {
+            let d: i64 = nbcv_less(cv, g, nblc_f(f, 1));
+            if __mind_load_i64(d) == 1 && nbcv_open_terms(d) < nbcv_open_terms(g) {
+                if nbcv_one_fact(cv, d, kind) * nbcv_true(cv, nblc_f(f, 1), kind) == 1 {
+                    return 1;
+                }
+            }
+        }
+        i = i + 1;
+    }
+    0
+}
+
+pub fn nbcv_one_fact(cv: i64, g: i64, kind: i64) -> i64 {
+    let l: i64 = nbcv_g(cv, 36);
+    let mut i: i64 = 0;
+    while i < nbfn_len(l) {
+        let f: i64 = nbfn_at(l, i);
+        if nblc_f(f, 2) == 0 && nbcv_counts(cv, f, kind) == 1 {
+            if nbcv_covers(cv, g, nblc_f(f, 1)) == 1 {
+                if nbcv_true(cv, nblc_f(f, 1), kind) == 1 {
+                    return 1;
+                }
+            }
+        }
+        i = i + 1;
+    }
+    0
+}
+
+// 1 iff g >= 0 or h >= 0, in front of the pair.
+pub fn nbcv_either(cv: i64, g: i64, h: i64) -> i64 {
+    if nbcv_proves(cv, g, 1) == 1 || nbcv_proves(cv, h, 1) == 1 {
+        return 1;
+    }
+    let l: i64 = nbcv_g(cv, 36);
+    let mut i: i64 = 0;
+    while i < nbfn_len(l) {
+        let f: i64 = nbfn_at(l, i);
+        if nblc_f(f, 2) != 0 && nblc_f(f, 0) == 1 {
+            let a: i64 = nblc_f(f, 1);
+            let b: i64 = nblc_f(f, 2);
+            let hit: i64 = nbcv_covers(cv, g, a) * nbcv_covers(cv, h, b) | nbcv_covers(cv, g, b) * nbcv_covers(cv, h, a);
+            if hit * nbcv_true(cv, a, 1) * nbcv_true(cv, b, 1) == 1 {
+                return 1;
+            }
+        }
+        i = i + 1;
+    }
+    0
+}
+
+// ---- regions: list 16 ----
+pub fn nbcv_region(cv: i64, first: i64, end: i64, who: i64) -> i64 {
+    let l: i64 = nbcv_g(cv, 16);
+    if __mind_load_i64(first) * __mind_load_i64(end) == 0 || nbfn_len(l) >= __mind_load_i64(l) {
+        return 0;
+    }
+    // The same bytes, or bytes in between, are there already.
+    let mut i: i64 = 0;
+    while i < nbfn_len(l) {
+        let r: i64 = nbfn_at(l, i);
+        if nblc_f(r, 2) == who && nbcv_covers(cv, first, nblc_f(r, 0)) * nbcv_covers(cv, nblc_f(r, 1), end) == 1 {
+            return 1;
+        }
+        i = i + 1;
+    }
+    let r: i64 = __mind_alloc(24);
+    __mind_store_i64(r, first);
+    __mind_store_i64(r + 8, end);
+    __mind_store_i64(r + 16, who);
+    let _a: i64 = nbfn_add(l, r);
+    1
+}
+
+// All regions lie in the arena, and what the rows store to is apart from all that others touch.
+pub fn nbcv_apart(cv: i64) -> i64 {
+    let l: i64 = nbcv_g(cv, 16);
+    let first: i64 = nbcv_number(cv, nbcv_g(cv, 26));
+    let end: i64 = nbcv_number(cv, nbcv_g(cv, 27));
+    let mut i: i64 = 0;
+    while i < nbfn_len(l) {
+        let r: i64 = nbfn_at(l, i);
+        if nbcv_proves(cv, nbcv_less(cv, nblc_f(r, 0), first), 1) * nbcv_proves(cv, nbcv_less(cv, end, nblc_f(r, 1)), 1) == 0 {
+            return nbcv_no(cv, 510 + nblc_f(r, 2));
+        }
+        let mut j: i64 = 0;
+        while j < nbfn_len(l) && nblc_f(r, 2) == 2 {
+            let o: i64 = nbfn_at(l, j);
+            if nblc_f(o, 2) != 2 {
+                if nbcv_either(cv, nbcv_less(cv, nblc_f(o, 0), nblc_f(r, 1)), nbcv_less(cv, nblc_f(r, 0), nblc_f(o, 1))) == 0 {
+                    return nbcv_no(cv, 520 + nblc_f(o, 2));
+                }
+            }
+            j = j + 1;
+        }
+        i = i + 1;
+    }
+    1
+}

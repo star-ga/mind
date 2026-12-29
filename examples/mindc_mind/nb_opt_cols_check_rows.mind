@@ -1,0 +1,322 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The second reading of the neighbour columns, part 8: the rows of a waiting column cannot stop (point 5),
+// and which bytes they touch.
+//
+// Each statement of a row is a `let`, the step of the position, an assert `(e as u64) <= (L as u64)`, a store of
+// one byte, or the step of y. For each assert the smallest and the largest value that e takes over all
+// rows is worked out as a sum, and the tests of the tree prove 0 <= smallest and largest <= L. The
+// answers are whole numbers with no limit: e calculated modulo 2^64 is such a number when it lies in
+// 0..L. `/`, `%` and `>>` are read as operations of an i64 only when the text says i64.
+// PART RULE: intrinsics and other parts only.
+
+import nb_assert;
+import nb_loop_fill_node;
+import nb_loop_fill_pure;
+import nb_loop_fill_ranges;
+import nb_opt_cols_check_facts;
+import nb_opt_cols_check_key;
+import nb_opt_cols_check_prove;
+import nb_opt_cols_check_table;
+import nb_opt_cols_check_tree;
+import nb_opt_cols_check_type;
+import nb_opt_licm_scan;
+
+pub fn nbcv_unknown() -> i64 {
+    nbfp_bad(nbfp_new())
+}
+
+// ---- the smallest (up = 0) and the largest (up = 1) value of e over the rows of one column ----
+pub fn nbcv_end(cv: i64, e0: i64, up: i64) -> i64 {
+    let e: i64 = nbfp_skip(e0);
+    if e == 0 || nbcv_s(cv, 28, nbcv_g(cv, 28) - 1) <= 0 {
+        return nbcv_unknown();
+    }
+    let k: i64 = nblc_f(e, 0);
+    if k == 1 {
+        return nbcv_sum(cv, e, 0);
+    }
+    if nbcv_key(cv, e) != 0 {
+        return nbcv_number(cv, if up == 1 { nbcv_g(cv, 15) - 1 } else { 0 });
+    }
+    if k == 2 {
+        if nbcv_name_is(cv, e, nbcv_g(cv, 9)) == 1 {
+            return if up == 0 { nbcv_sum(cv, e, 0) } else { nbcv_less(cv, nbcv_sum(cv, nbcv_g(cv, 10), 0), nbcv_number(cv, 1)) };
+        }
+        let rows: i64 = nbcv_g(cv, 22);
+        let q: i64 = nbcv_find(cv, rows, e, nbfn_len(rows));
+        if q < 0 {
+            return nbcv_sum(cv, e, 0);
+        }
+        return if nbcv_whole(cv, e) == 1 { nbcv_end(cv, nblc_f(nbfn_at(rows, q), 5), up) } else { nbcv_unknown() };
+    }
+    if k == 14 && nbcv_whole(cv, e) == 1 {
+        return nbcv_less(cv, nbcv_number(cv, 0), nbcv_end(cv, nblc_f(e, 3), 1 - up));
+    }
+    if k == 25 && nbcv_is_cast(cv, e, 64) == 1 && nbcv_whole(cv, nblc_f(e, 3)) == 1 {
+        return nbcv_end(cv, nblc_f(e, 3), up);
+    }
+    if k != 3 || nbcv_code(e) != 0 {
+        return nbcv_unknown();
+    }
+    nbcv_end_op(cv, e, up)
+}
+
+pub fn nbcv_end_op(cv: i64, e: i64, up: i64) -> i64 {
+    let buf: i64 = nbcv_g(cv, 1);
+    let op: i64 = nblc_f(e, 6);
+    let a: i64 = nblc_f(e, 3);
+    let b: i64 = nblc_f(e, 4);
+    if op == 11 {
+        // A mask of 0 or more, on either side and of any whole type.
+        let m: i64 = if nbcv_lit(cv, b) >= 0 { nbcv_lit(cv, b) } else { nbcv_lit(cv, a) };
+        return if m < 0 { nbcv_unknown() } else { nbcv_number(cv, m * up) };
+    }
+    if nbcv_whole(cv, a) == 0 {
+        return nbcv_unknown();
+    }
+    if op == 1 {
+        return nbcv_tame(nbfp_sum(buf, nbcv_end(cv, a, up), nbcv_end(cv, b, up), 1), 1 << 50);
+    }
+    if op == 2 {
+        return nbcv_less(cv, nbcv_end(cv, a, up), nbcv_end(cv, b, 1 - up));
+    }
+    if op == 3 {
+        return if nbcv_steady(cv, b) == 1 { nbcv_end_times(cv, a, b, up) } else { nbcv_end_times(cv, b, a, up) };
+    }
+    let v: i64 = nbcv_lit(cv, b);
+    if op == 14 && v >= 0 && v < 28 {
+        return nbcv_tame(nbfp_mul(buf, nbcv_tame(nbcv_end(cv, a, up), 1 << 28), nbcv_number(cv, 1 << v)), 1 << 50);
+    }
+    if op == 16 && v > 0 {
+        let low: i64 = nbcv_end(cv, a, 0);
+        let fits: i64 = nbcv_true(cv, low, 2) * nbcv_true(cv, nbcv_end(cv, a, 1), 2) * nbcv_proves(cv, low, 2) | nbcv_real_up(cv, a);
+        return nbcv_number(cv, if up == 1 { v - 1 } else { (1 - v) * (1 - fits) });
+    }
+    if op == 4 && v > 0 || op == 15 && v >= 0 && v < 63 {
+        let low: i64 = nbcv_end(cv, a, 0);
+        let high: i64 = nbcv_end(cv, a, 1);
+        if nbcv_true(cv, low, 2) * nbcv_true(cv, high, 2) == 0 {
+            return nbcv_unknown();
+        }
+        return nbcv_cut(cv, op, v, if up == 1 { high } else { low });
+    }
+    nbcv_unknown()
+}
+
+// `q as i64` for an f64 name q that the rows leave alone and a test says `q >= 0.0` of: 0 or more.
+pub fn nbcv_real_up(cv: i64, e0: i64) -> i64 {
+    let e: i64 = nbfp_skip(e0);
+    if nbcv_is_cast(cv, e, 64) == 0 {
+        return 0;
+    }
+    let q: i64 = nbfp_skip(nblc_f(e, 3));
+    if nbfc_is(q, 2) == 0 {
+        return 0;
+    }
+    if nbcv_seen(cv, nbcv_g(cv, 11), 1, q) + nbcv_seen(cv, nbcv_g(cv, 11), 2, q) != 0 {
+        return 0;
+    }
+    nbcv_not_below(cv, q)
+}
+
+// 1 iff e has one value in all rows of a column.
+pub fn nbcv_steady(cv: i64, e: i64) -> i64 {
+    nbcv_zero_sum(nbcv_less(cv, nbcv_end(cv, e, 1), nbcv_end(cv, e, 0)))
+}
+
+// The end of a * f, f with one value: a number, or 0 or more by the tests.
+pub fn nbcv_end_times(cv: i64, a: i64, f: i64, up: i64) -> i64 {
+    let by: i64 = nbcv_end(cv, f, 0);
+    if nbcv_steady(cv, f) == 0 {
+        return nbcv_unknown();
+    }
+    let mut side: i64 = up;
+    if nbfp_is_number(by, 0) == 1 {
+        side = if nbfp_number(by) < 0 { 1 - up } else { up };
+    } else if nbcv_proves(cv, by, 2) == 0 {
+        return nbcv_unknown();
+    }
+    nbcv_tame(nbfp_mul(nbcv_g(cv, 1), nbcv_tame(nbcv_end(cv, a, side), 1 << 28), nbcv_tame(by, 1 << 28)), 1 << 50)
+}
+
+// ---- the checks: list 35 of [e, sum of L] ----
+pub fn nbcv_u64(cv: i64, e: i64) -> i64 {
+    if nbfc_is(e, 25) == 0 {
+        return 0;
+    }
+    if nblc_f(e, 5) - nblc_f(e, 4) != 3 {
+        return 0;
+    }
+    nbfp_same_word(__mind_load_i64(nbcv_g(cv, 1) + nblc_f(e, 4)) & 16777215, 3421813) * nbcv_whole(cv, nblc_f(e, 3))
+}
+
+// `if (e as u64) <= (L as u64) { } else { trap }` with 0 <= e <= L in every row.
+pub fn nbcv_check(cv: i64, s: i64) -> i64 {
+    let buf: i64 = nbcv_g(cv, 1);
+    let c: i64 = nbfp_skip(nblc_f(s, 3));
+    if nbfc_is(c, 3) * nbfc_is(nblc_f(s, 4), 10) * nbfc_is(nblc_f(s, 5), 10) == 0 {
+        return nbcv_no(cv, 501);
+    }
+    let t: i64 = nbfc_stmt(nblc_f(s, 5), 0);
+    if nblc_f(c, 6) != 8 || nblc_f(nblc_f(s, 4), 6) != 0 || nblc_f(nblc_f(s, 5), 6) != 1 || nbfc_is(t, 4) == 0 {
+        return nbcv_no(cv, 501);
+    }
+    if nbat_kind(buf, nblc_f(nblc_f(t, 3), 1), nblc_f(nblc_f(t, 3), 2)) != 121 || nblc_f(t, 6) != 0 {
+        return nbcv_no(cv, 501);
+    }
+    let a: i64 = nbfp_skip(nblc_f(c, 3));
+    let b: i64 = nbfp_skip(nblc_f(c, 4));
+    if nbcv_u64(cv, a) * nbcv_u64(cv, b) == 0 {
+        return nbcv_no(cv, 502);
+    }
+    let e: i64 = nblc_f(a, 3);
+    let most: i64 = nbcv_sum_of(cv, nblc_f(b, 3), 0);
+    if nbcv_all_fixed(cv, nblc_f(b, 3)) == 0 || nbcv_true(cv, most, 1) == 0 {
+        return nbcv_no(cv, 503);
+    }
+    let _w: i64 = nbcv_s(cv, 28, 6000);
+    let low: i64 = nbcv_end(cv, e, 0);
+    let high: i64 = nbcv_end(cv, e, 1);
+    if nbcv_proves(cv, low, 2) == 0 {
+        return nbcv_no(cv, 504);
+    }
+    if nbcv_proves(cv, nbcv_less(cv, most, high), 2) == 0 {
+        return nbcv_no(cv, 505);
+    }
+    let r: i64 = __mind_alloc(16);
+    __mind_store_i64(r, nbcv_sum_of(cv, e, 1));
+    __mind_store_i64(r + 8, most);
+    let _a: i64 = nbfn_add(nbcv_g(cv, 35), r);
+    1
+}
+
+// ---- values: nothing in them can stop ----
+// Each load of one byte goes to the list l.
+pub fn nbcv_value(cv: i64, e0: i64, l: i64) -> i64 {
+    let e: i64 = nbfp_skip(e0);
+    if e == 0 {
+        return 0;
+    }
+    let k: i64 = nblc_f(e, 0);
+    if k == 1 || k == 24 || k == 2 {
+        return 1;
+    }
+    if k == 14 {
+        return nbcv_value(cv, nblc_f(e, 3), l);
+    }
+    if k == 25 {
+        return nbfp_same_word((nblc_f(e, 6) - 64) * (nblc_f(e, 6) - 1064), 0) * nbcv_value(cv, nblc_f(e, 3), l);
+    }
+    if k == 4 {
+        let c: i64 = nbfn_call_class(nbcv_g(cv, 1), e);
+        if (c - 1) * (c - 33) * (c - 34) != 0 || nbfn_len(l) >= __mind_load_i64(l) {
+            return 0;
+        }
+        let _a: i64 = if c == 1 { nbfn_add(l, e) } else { 0 };
+        return nbcv_value(cv, nbfn_arg(e, 0), l);
+    }
+    if k != 3 {
+        return 0;
+    }
+    let op: i64 = nblc_f(e, 6);
+    if op == 4 || op == 16 {
+        if nbcv_lit(cv, nblc_f(e, 4)) <= 0 && nbcv_type(cv, e) != 2 {
+            return 0;
+        }
+    }
+    nbcv_value(cv, nblc_f(e, 3), l) * nbcv_value(cv, nblc_f(e, 4), l)
+}
+
+// ---- the bytes ----
+// The address a is `D + e` for a check e in 0..L, and D is made of fixed names and a number: so it lies in
+// D .. D + L.
+pub fn nbcv_touch(cv: i64, a: i64, who: i64) -> i64 {
+    let l: i64 = nbcv_g(cv, 35);
+    let at: i64 = nbcv_sum_of(cv, a, 1);
+    let mut i: i64 = 0;
+    while i < nbfn_len(l) {
+        let r: i64 = nbfn_at(l, i);
+        let d: i64 = nbcv_less(cv, at, nblc_f(r, 0));
+        if __mind_load_i64(d) == 1 {
+            if nbcv_fixed_sum(cv, d) == 1 {
+                let end: i64 = nbcv_tame(nbfp_sum(nbcv_g(cv, 1), d, nblc_f(r, 1), 1), 1 << 51);
+                return nbcv_region(cv, d, nbcv_less(cv, end, nbcv_number(cv, 0 - 1)), who);
+            }
+        }
+        i = i + 1;
+    }
+    0
+}
+
+// Each name in p is one that the pair leaves alone, and there is one at least.
+pub fn nbcv_fixed_sum(cv: i64, p: i64) -> i64 {
+    let mut names: i64 = 0;
+    let mut i: i64 = 0;
+    while i < nbfp_len(p) {
+        let t: i64 = nbfp_at(p, i);
+        let n: i64 = if __mind_load_i64(t) == 0 { 0 } else { __mind_load_i64(t + 8) };
+        let mut j: i64 = 0;
+        while j < n {
+            let x: i64 = __mind_load_i64(t + 16 + j * 8);
+            if nblc_byte(nbcv_g(cv, 1), nblc_f(x, 1)) < 4 || nbcv_fixed(cv, x) == 0 {
+                return 0;
+            }
+            names = names + 1;
+            j = j + 1;
+        }
+        i = i + 1;
+    }
+    if names > 0 { 1 } else { 0 }
+}
+
+// ---- all rows ----
+pub fn nbcv_rows(cv: i64) -> i64 {
+    let rows: i64 = nbcv_g(cv, 11);
+    let n: i64 = nblc_f(rows, 6) - 1;
+    let loads: i64 = nbfn_list(200);
+    let _c: i64 = nbcv_s(cv, 35, nbfn_list(n + 1));
+    let mut ok: i64 = 1;
+    let mut i: i64 = 0;
+    while i < n {
+        let s: i64 = nbfc_stmt(rows, i);
+        let k: i64 = nblc_f(s, 0);
+        if k == 16 {
+            if nbcv_check(cv, s) == 0 {
+                return 0;
+            }
+            ok = ok * nbcv_value(cv, nblc_f(s, 3), loads);
+        } else if k == 6 || k == 21 {
+            ok = ok * nbcv_value(cv, nblc_f(s, 5), loads);
+        } else if k == 4 {
+            ok = ok * nbfp_same_word(nbfn_call_class(nbcv_g(cv, 1), s), 17);
+            ok = ok * nbcv_value(cv, nbfn_arg(s, 0), loads) * nbcv_value(cv, nbfn_arg(s, 1), loads);
+        } else {
+            ok = 0;
+        }
+        i = i + 1;
+    }
+    if ok == 0 {
+        return nbcv_no(cv, 506);
+    }
+    i = 0;
+    while i < n {
+        let s: i64 = nbfc_stmt(rows, i);
+        if nbfc_is(s, 4) == 1 {
+            if nbcv_touch(cv, nbfn_arg(s, 0), 2) == 0 {
+                return nbcv_no(cv, 507);
+            }
+        }
+        i = i + 1;
+    }
+    i = 0;
+    while i < nbfn_len(loads) {
+        if nbcv_touch(cv, nbfn_arg(nbfn_at(loads, i), 0), 3) == 0 {
+            return nbcv_no(cv, 508);
+        }
+        i = i + 1;
+    }
+    1
+}

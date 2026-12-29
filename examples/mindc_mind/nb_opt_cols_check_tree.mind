@@ -1,0 +1,259 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The second reading of the neighbour columns, part 1: the record of one pair, hidden names,
+// and small questions. nb_opt_cols_check.mind has the list of all facts.
+// PART RULE: intrinsics and other parts only.
+
+import nb_loop_fill_node;
+import nb_loop_fill_pure;
+import nb_loop_fill_ranges;
+import nb_opt_licm_scan;
+import nb_walk;
+
+// The record cv. Its words 0 and 1 are the pair [text block, source] of nb_loop_fill_node.mind.
+//   2 outer while as written   3 the new one   4 its counter x   5 its end   6 its body as written
+//   7 the number of the inner while in 6   8 that while   9 its counter y   10 its end   11 its body
+//   12 the position p   13 the step s   14 the number of `p = p + s` in 11   15 entries of a table
+//   16 regions   17 parts of the test of a column   19 the `let`s of the function   20 the function
+//   21 the first no   22 the `let`s of the rows   23 whole `let`s of the head and the rows, for sums
+//   24 address of the first cell   25 bytes of a row   26 first byte of the arena   27 its end
+//   28 steps that a search may still make   29 functions   30 their count   31 first byte of the
+//   program   32 to 34 the values of the bytes 0, 1, 2 of a cell   35 the checks of the rows
+//   36 facts   37 pairs that were read   38 atoms   39 the statement behind the `if` of a column
+pub fn nbcv_new(buf: i64, node: i64, fns: i64, n_fns: i64, user_lo: i64, first: i64, end: i64) -> i64 {
+    let cv: i64 = __mind_alloc(40 * 8);
+    let mut i: i64 = 0;
+    while i < 40 {
+        __mind_store_i64(cv + i * 8, 0);
+        i = i + 1;
+    }
+    __mind_store_i64(cv, nbcv_text());
+    __mind_store_i64(cv + 8, buf);
+    __mind_store_i64(cv + 19 * 8, nbfn_list(2000));
+    __mind_store_i64(cv + 16 * 8, nbfn_list(200));
+    __mind_store_i64(cv + 36 * 8, nbfn_list(400));
+    __mind_store_i64(cv + 38 * 8, nbfn_list(60));
+    __mind_store_i64(cv + 20 * 8, node);
+    __mind_store_i64(cv + 26 * 8, first);
+    __mind_store_i64(cv + 27 * 8, end);
+    __mind_store_i64(cv + 29 * 8, fns);
+    __mind_store_i64(cv + 30 * 8, n_fns);
+    __mind_store_i64(cv + 31 * 8, user_lo);
+    cv
+}
+
+// The texts that the tree of the new loops is held against: 96 names of 8 bytes, each the byte 2
+// and one more byte, seven callees of 24 bytes and the two type words.
+pub fn nbcv_text() -> i64 {
+    let from: i64 = nbfn_text();
+    let t: i64 = __mind_alloc(96 * 8 + 7 * 24 + 16);
+    let mut i: i64 = 0;
+    while i < 96 {
+        __mind_store_i64(t + i * 8, 2 + (33 + i) * 256);
+        i = i + 1;
+    }
+    i = 0;
+    while i < 12 {
+        __mind_store_i64(t + 768 + i * 8, __mind_load_i64(from + nbfn_names() * 8 + i * 8));
+        i = i + 1;
+    }
+    // __mind_store_i32, %cols, %cola, i64, f64
+    let _a: i64 = nbfn_word3(t + 864, 8313473862527180639, 3617350784153448308, 0);
+    let _b: i64 = nbfn_word3(t + 888, 495740478245, 0, 0);
+    let _c: i64 = nbfn_word3(t + 912, 418431066917, 0, 0);
+    __mind_store_i64(t + 936, 3421801);
+    __mind_store_i64(t + 944, 3421798);
+    t
+}
+
+pub fn nbcv_g(cv: i64, k: i64) -> i64 {
+    __mind_load_i64(cv + k * 8)
+}
+
+pub fn nbcv_s(cv: i64, k: i64, v: i64) -> i64 {
+    __mind_store_i64(cv + k * 8, v);
+    v
+}
+
+// The first no stays. The answer is always 0.
+pub fn nbcv_no(cv: i64, why: i64) -> i64 {
+    if nbcv_g(cv, 21) == 0 {
+        __mind_store_i64(cv + 168, why);
+    }
+    0
+}
+
+// ---- trees to compare with ----
+pub fn nbcv_h(cv: i64, i: i64) -> i64 {
+    nbfn_leaf(cv, i * 8, 2)
+}
+
+// `e as i64` (w = 64) or `e as f64` (w = 1064).
+pub fn nbcv_cast(cv: i64, e: i64, w: i64) -> i64 {
+    let at: i64 = nbcv_g(cv, 0) - nbcv_g(cv, 1) + if w == 64 { 936 } else { 944 };
+    nbfn_new(25, e, at, at + 3, w)
+}
+
+pub fn nbcv_eq(cv: i64, a: i64, b: i64) -> i64 {
+    nbfp_eq(nbcv_g(cv, 1), a, b)
+}
+
+// The number of a hidden name of this rule, or -1.
+pub fn nbcv_hidden(buf: i64, e: i64) -> i64 {
+    if nbfc_is(e, 2) == 0 {
+        return 0 - 1;
+    }
+    if nblc_f(e, 2) - nblc_f(e, 1) != 2 || nblc_byte(buf, nblc_f(e, 1)) != 2 {
+        return 0 - 1;
+    }
+    nblc_byte(buf, nblc_f(e, 1) + 1) - 33
+}
+
+pub fn nbcv_is_h(cv: i64, e: i64, i: i64) -> i64 {
+    nbfp_same_word(nbcv_hidden(nbcv_g(cv, 1), nbfp_skip(e)), i)
+}
+
+pub fn nbcv_name_is(cv: i64, e: i64, leaf: i64) -> i64 {
+    let x: i64 = nbfp_skip(e);
+    if nbfc_is(x, 2) == 0 {
+        return 0;
+    }
+    nblc_hits(nbcv_g(cv, 1), x, nblc_f(leaf, 1), nblc_f(leaf, 2))
+}
+
+// How often the name stands under node: 1 assigned, 2 bound, 4 anywhere.
+pub fn nbcv_seen(cv: i64, node: i64, mode: i64, leaf: i64) -> i64 {
+    nblc_scan(nbcv_g(cv, 1), node, mode, nblc_f(leaf, 1), nblc_f(leaf, 2))
+}
+
+// The block of an `if` with n statements and no else, or 0.
+pub fn nbcv_then(e: i64, n: i64) -> i64 {
+    if nbfc_is(e, 16) == 0 {
+        return 0;
+    }
+    if nblc_f(e, 5) != 0 || nbfc_is(nblc_f(e, 4), 10) == 0 {
+        return 0;
+    }
+    if nblc_f(nblc_f(e, 4), 6) != n {
+        return 0;
+    }
+    nblc_f(e, 4)
+}
+
+// The value of a number, or -1 (no number here is below 0).
+pub fn nbcv_lit(cv: i64, e: i64) -> i64 {
+    let x: i64 = nbfp_skip(e);
+    if nbfc_is(x, 1) == 0 {
+        return 0 - 1;
+    }
+    nbfn_lit(nbcv_g(cv, 1), x)
+}
+
+// The number in `bits as an f64`, the call of the intrinsic, or -1.
+pub fn nbcv_bits(cv: i64, e: i64) -> i64 {
+    let x: i64 = nbfp_skip(e);
+    if nbfc_is(x, 4) == 0 {
+        return 0 - 1;
+    }
+    if nbfn_call_class(nbcv_g(cv, 1), x) != 33 {
+        return 0 - 1;
+    }
+    nbcv_lit(cv, nbfn_arg(x, 0))
+}
+
+// The number n of `n as f64`, or -1. The width says the type: the word may have no text.
+pub fn nbcv_whole_f64(cv: i64, e: i64) -> i64 {
+    let x: i64 = nbfp_skip(e);
+    if nbfc_is(x, 25) == 0 {
+        return 0 - 1;
+    }
+    if nblc_f(x, 6) != 1064 {
+        return 0 - 1;
+    }
+    nbcv_lit(cv, nblc_f(x, 3))
+}
+
+// Two whole numbers are one sum of products of names. Hidden names stand for themselves.
+pub fn nbcv_one_sum(cv: i64, a: i64, b: i64) -> i64 {
+    let buf: i64 = nbcv_g(cv, 1);
+    let none: i64 = nbfn_list(1);
+    nbcv_zero_sum(nbfp_sum(buf, nbfp_read(buf, none, a), nbfp_read(buf, none, b), 0 - 1))
+}
+
+pub fn nbcv_zero_sum(p: i64) -> i64 {
+    if nbfp_is_number(p, 0) == 0 {
+        return 0;
+    }
+    nbfp_same_word(nbfp_number(p), 0)
+}
+
+// ---- walks ----
+// Each node of this kind under node goes to the list l. 1 = all of them.
+pub fn nbcv_each(node: i64, kind: i64, l: i64) -> i64 {
+    if node == 0 {
+        return 1;
+    }
+    let row: i64 = nw_row(nblc_f(node, 0));
+    if row < 0 || row >= 64 {
+        return 0;
+    }
+    if nblc_f(node, 0) == kind {
+        if nbfn_len(l) >= __mind_load_i64(l) {
+            return 0;
+        }
+        let _a: i64 = nbfn_add(l, node);
+    }
+    let mut ok: i64 = nbcv_each(nblc_f(node, 3) * (row & 1), kind, l);
+    ok = ok * nbcv_each(nblc_f(node, 4) * ((row >> 1) & 1), kind, l);
+    ok = ok * nbcv_each(nblc_f(node, 5) * ((row >> 2) & 1), kind, l);
+    if (row & 8) != 0 {
+        ok = ok * nbcv_each_of(nblc_f(node, 3), nblc_f(node, 6), 8, 0, kind, l);
+    }
+    if (row & 16) != 0 {
+        ok = ok * nbcv_each_of(nblc_f(node, 4), nblc_f(node, 6), 8, 0, kind, l);
+    }
+    if (row & 32) != 0 {
+        ok = ok * nbcv_each_of(nblc_f(node, 4), nblc_f(node, 6), 24, 16, kind, l);
+    }
+    ok
+}
+
+pub fn nbcv_each_of(a: i64, n: i64, step: i64, off: i64, kind: i64, l: i64) -> i64 {
+    let mut ok: i64 = 1;
+    let mut i: i64 = 0;
+    while i < n {
+        ok = ok * nbcv_each(__mind_load_i64(a + i * step + off), kind, l);
+        i = i + 1;
+    }
+    ok
+}
+
+// 1 iff the pair as written leaves the name alone.
+pub fn nbcv_fixed(cv: i64, leaf: i64) -> i64 {
+    nbfp_same_word(nbcv_seen(cv, nbcv_g(cv, 6), 1, leaf) + nbcv_seen(cv, nbcv_g(cv, 6), 2, leaf), 0)
+}
+
+// 1 iff e is made of numbers and fixed names by + - * and other operations that cannot stop.
+pub fn nbcv_all_fixed(cv: i64, e: i64) -> i64 {
+    let l: i64 = nbfn_list(200);
+    if nblc_pure(e) * nbcv_each(e, 2, l) == 0 {
+        return 0;
+    }
+    let mut ok: i64 = 1;
+    let mut i: i64 = 0;
+    while i < nbfn_len(l) && ok == 1 {
+        ok = nbcv_fixed(cv, nbfn_at(l, i));
+        i = i + 1;
+    }
+    ok
+}
+
+// 1 iff a `let` with this type word keeps its value as it is.
+pub fn nbcv_plain_let(cv: i64, s: i64) -> i64 {
+    if nbfn_type(nbcv_g(cv, 1), nblc_f(s, 4)) > 2 {
+        return 0;
+    }
+    1
+}

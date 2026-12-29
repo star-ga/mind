@@ -1,0 +1,277 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The second reading of the neighbour columns, part 9: the bytes that a head touches, over all rounds of the
+// outer loop (point 4). A head runs in front of the rows of the columns that wait. So it may do what does
+// not show that: calculate, load and store at addresses whose ends are sums of fixed names, stop, and
+// call functions of the program with one expression as their body. It may print nothing.
+// `string_get_byte` of std reads a constant text only inside of it: the text is no memory of the arena.
+// PART RULE: intrinsics and other parts only.
+
+import nb_assert;
+import nb_loop_fill_node;
+import nb_loop_fill_pure;
+import nb_loop_fill_ranges;
+import nb_opt_cols_check_facts;
+import nb_opt_cols_check_prove;
+import nb_opt_cols_check_tree;
+import nb_opt_cols_check_type;
+import nb_opt_licm_scan;
+import nb_walk;
+
+// The smallest (up = 0) or largest (up = 1) value of e over all rounds: x goes from its first value (what
+// its name says in front of the pair) to END - 1.
+pub fn nbcv_reach(cv: i64, e0: i64, up: i64) -> i64 {
+    let buf: i64 = nbcv_g(cv, 1);
+    let e: i64 = nbfp_skip(e0);
+    let bad: i64 = nbfp_bad(nbfp_new());
+    if e == 0 {
+        return bad;
+    }
+    if nbfc_is(e, 1) == 1 {
+        return nbcv_sum_of(cv, e, 0);
+    }
+    if nbfc_is(e, 2) == 1 {
+        if nbcv_name_is(cv, e, nbcv_g(cv, 4)) == 1 {
+            return if up == 0 { nbcv_sum_of(cv, e, 0) } else { nbcv_less(cv, nbcv_sum_of(cv, nbcv_g(cv, 5), 0), nbcv_number(cv, 1)) };
+        }
+        return if nbcv_fixed(cv, e) == 1 { nbcv_sum_of(cv, e, 0) } else { bad };
+    }
+    if nbfc_is(e, 3) == 0 {
+        return bad;
+    }
+    if nbcv_code(e) != 0 || nbcv_whole(cv, e) == 0 {
+        return bad;
+    }
+    let a: i64 = nblc_f(e, 3);
+    let b: i64 = nblc_f(e, 4);
+    if nblc_f(e, 6) == 1 {
+        return nbcv_tame(nbfp_sum(buf, nbcv_reach(cv, a, up), nbcv_reach(cv, b, up), 1), 1 << 50);
+    }
+    if nblc_f(e, 6) == 2 {
+        return nbcv_less(cv, nbcv_reach(cv, a, up), nbcv_reach(cv, b, 1 - up));
+    }
+    // One side of a product is a number of 0 or more.
+    let v: i64 = if nbcv_lit(cv, b) >= 0 { nbcv_lit(cv, b) } else { nbcv_lit(cv, a) };
+    if nblc_f(e, 6) != 3 || v < 0 {
+        return bad;
+    }
+    let o: i64 = if nbcv_lit(cv, b) >= 0 { a } else { b };
+    nbcv_tame(nbfp_mul(buf, nbcv_tame(nbcv_reach(cv, o, up), 1 << 28), nbcv_tame(nbcv_number(cv, v), 1 << 28)), 1 << 50)
+}
+
+// ---- functions of the program ----
+// The body of f as one expression, or 0.
+pub fn nbcv_body_of(f: i64) -> i64 {
+    let b: i64 = nblc_f(f, 5);
+    if nbfc_is(b, 10) == 0 {
+        return 0;
+    }
+    if nblc_f(b, 6) != 1 {
+        return 0;
+    }
+    let s: i64 = nbfc_stmt(b, 0);
+    if nbfc_is(s, 8) == 1 {
+        return nblc_f(s, 3);
+    }
+    s
+}
+
+// The expression e of function f with the arguments `args` for its parameters. 0 = a name or a kind
+// that is not known.
+pub fn nbcv_with(cv: i64, f: i64, args: i64, e: i64) -> i64 {
+    if e == 0 {
+        return 0;
+    }
+    let k: i64 = nblc_f(e, 0);
+    if k == 1 || k == 24 || k == 34 {
+        return e;
+    }
+    if k == 2 {
+        let mut hit: i64 = 0;
+        let mut i: i64 = 0;
+        while i < nblc_f(f, 6) / 2 {
+            if nbcv_name_is(cv, e, nblc_f(__mind_load_i64(nblc_f(f, 4) + i * 8), 3)) == 1 {
+                hit = __mind_load_i64(args + i * 8);
+            }
+            i = i + 1;
+        }
+        return hit;
+    }
+    if (k - 12) * (k - 14) * (k - 15) * (k - 25) * (k - 3) * (k - 4) != 0 {
+        return 0;
+    }
+    let n: i64 = nblc_zeroed();
+    let mut i: i64 = 0;
+    while i < 8 {
+        __mind_store_i64(n + i * 8, nblc_f(e, i));
+        i = i + 1;
+    }
+    if k == 4 {
+        let to: i64 = __mind_alloc(nblc_f(e, 6) * 8 + 8);
+        i = 0;
+        while i < nblc_f(e, 6) {
+            let v: i64 = nbcv_with(cv, f, args, __mind_load_i64(nblc_f(e, 4) + i * 8));
+            if v == 0 {
+                return 0;
+            }
+            __mind_store_i64(to + i * 8, v);
+            i = i + 1;
+        }
+        __mind_store_i64(n + 32, to);
+        return n;
+    }
+    let a: i64 = nbcv_with(cv, f, args, nblc_f(e, 3));
+    let b: i64 = if k == 3 { nbcv_with(cv, f, args, nblc_f(e, 4)) } else { 1 };
+    if a == 0 || b == 0 {
+        return 0;
+    }
+    __mind_store_i64(n + 24, a);
+    if k == 3 {
+        __mind_store_i64(n + 32, b);
+    }
+    n
+}
+
+// 1 iff e is a text of the source, or a call of a function that only gives one.
+pub fn nbcv_text_of(cv: i64, e0: i64) -> i64 {
+    let e: i64 = nbfp_skip(e0);
+    if nbfc_is(e, 34) == 1 {
+        return 1;
+    }
+    if nbfc_is(e, 4) == 0 {
+        return 0;
+    }
+    let f: i64 = nbcv_fn(cv, nblc_f(e, 3));
+    if f == 0 || nblc_f(e, 6) != 0 {
+        return 0;
+    }
+    if nblc_f(f, 6) / 2 != 0 {
+        return 0;
+    }
+    nbfc_is(nbfp_skip(nbcv_body_of(f)), 34)
+}
+
+// `string_get_byte` of std, by its name and its place in front of the program.
+pub fn nbcv_is_text_byte(cv: i64, f: i64) -> i64 {
+    let x: i64 = nblc_f(f, 3);
+    if nblc_f(f, 1) >= nbcv_g(cv, 31) || nblc_f(x, 2) - nblc_f(x, 1) != 15 || nblc_f(f, 6) / 2 != 2 {
+        return 0;
+    }
+    let at: i64 = nbcv_g(cv, 1) + nblc_f(x, 1);
+    // `string_g`, `et_byte`
+    nbfp_same_word(__mind_load_i64(at), 7448786032607261811) * nbfp_same_word(__mind_load_i64(at + 8) & 72057594037927935, 28557037338063973)
+}
+
+pub fn nbcv_head_fn(cv: i64, e: i64, d: i64) -> i64 {
+    let f: i64 = nbcv_fn(cv, nblc_f(e, 3));
+    let n: i64 = nblc_f(e, 6);
+    let args: i64 = nblc_f(e, 4);
+    if f == 0 || d > 6 {
+        return 0;
+    }
+    // Word 6 is two times the count of the parameters, plus 1 for `pub`.
+    if nblc_f(f, 6) / 2 != n {
+        return 0;
+    }
+    if nbcv_is_text_byte(cv, f) == 1 {
+        return nbcv_text_of(cv, __mind_load_i64(args)) * nbcv_head_walk(cv, __mind_load_i64(args + 8), d + 1);
+    }
+    let mut ok: i64 = 1;
+    let mut i: i64 = 0;
+    while i < n {
+        let t: i64 = nbfn_type(nbcv_g(cv, 1), nblc_f(__mind_load_i64(nblc_f(f, 4) + i * 8), 4));
+        ok = ok * (nbfp_same_word(t, 1) | nbfp_same_word(t, 2)) * nbcv_head_walk(cv, __mind_load_i64(args + i * 8), d + 1);
+        i = i + 1;
+    }
+    let b: i64 = if ok == 1 { nbcv_with(cv, f, args, nbcv_body_of(f)) } else { 0 };
+    if b == 0 {
+        return 0;
+    }
+    nbcv_head_walk(cv, b, d + 1)
+}
+
+pub fn nbcv_head_call(cv: i64, e: i64, d: i64) -> i64 {
+    let buf: i64 = nbcv_g(cv, 1);
+    let c: i64 = nbfn_call_class(buf, e);
+    if nbat_kind(buf, nblc_f(nblc_f(e, 3), 1), nblc_f(nblc_f(e, 3), 2)) == 121 {
+        return nbfp_same_word(nblc_f(e, 6), 0);
+    }
+    if c == 33 || c == 34 {
+        return nbcv_head_walk(cv, nbfn_arg(e, 0), d);
+    }
+    if c == 0 {
+        return nbcv_head_fn(cv, e, d);
+    }
+    if c > 24 {
+        return 0;
+    }
+    // 1 to 8: a load of so many bytes; 17 to 24: a store of so many and 16.
+    let a: i64 = nbfn_arg(e, 0);
+    let wide: i64 = if c > 16 { c - 16 } else { c };
+    let end: i64 = nbcv_less(cv, nbcv_reach(cv, a, 1), nbcv_number(cv, 0 - wide));
+    if nbcv_region(cv, nbcv_reach(cv, a, 0), end, if c > 16 { 1 } else { 4 }) == 0 {
+        return 0;
+    }
+    nbcv_head_walk(cv, a, d) * if c > 16 { nbcv_head_walk(cv, nbfn_arg(e, 1), d) } else { 1 }
+}
+
+// ---- the walk: 1 = each node below e is one that a head may have ----
+pub fn nbcv_head_walk(cv: i64, e: i64, d: i64) -> i64 {
+    if e == 0 {
+        return 1;
+    }
+    let k: i64 = nblc_f(e, 0);
+    if k == 4 {
+        return nbcv_head_call(cv, e, d);
+    }
+    if k == 1 || k == 2 || k == 24 || k == 22 || k == 23 {
+        return 1;
+    }
+    if k == 10 {
+        let mut ok: i64 = 1;
+        let mut i: i64 = 0;
+        while i < nblc_f(e, 6) && ok == 1 {
+            ok = nbcv_head_walk(cv, nbfc_stmt(e, i), d);
+            i = i + 1;
+        }
+        return ok;
+    }
+    if k == 6 || k == 21 {
+        return nbfc_is(nblc_f(e, 3), 2) * nbcv_head_walk(cv, nblc_f(e, 5), d);
+    }
+    if k == 25 {
+        // `as *T` is no number.
+        return nbcv_no_star(cv, e) * nbcv_head_walk(cv, nblc_f(e, 3), d);
+    }
+    if k == 12 || k == 14 || k == 15 {
+        return nbcv_head_walk(cv, nblc_f(e, 3), d);
+    }
+    if k == 3 || k == 20 {
+        return nbcv_head_walk(cv, nblc_f(e, 3), d) * nbcv_head_walk(cv, nblc_f(e, 4), d);
+    }
+    if k != 16 {
+        return 0;
+    }
+    nbcv_head_walk(cv, nblc_f(e, 3), d) * nbcv_head_walk(cv, nblc_f(e, 4), d) * nbcv_head_walk(cv, nblc_f(e, 5), d)
+}
+
+pub fn nbcv_no_star(cv: i64, e: i64) -> i64 {
+    if nblc_f(e, 5) <= nblc_f(e, 4) {
+        return 1;
+    }
+    if nblc_byte(nbcv_g(cv, 1), nblc_f(e, 4)) == 42 { 0 } else { 1 }
+}
+
+pub fn nbcv_heads(cv: i64) -> i64 {
+    let body: i64 = nbcv_g(cv, 6);
+    let mut i: i64 = 0;
+    while i < nbcv_g(cv, 7) {
+        if nbcv_head_walk(cv, nbfc_stmt(body, i), 0) == 0 {
+            return nbcv_no(cv, 530);
+        }
+        i = i + 1;
+    }
+    1
+}

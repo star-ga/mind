@@ -1,0 +1,149 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The second reading of the neighbour columns, part 10: the guard of the keys (point 1). Each number is
+// read out of the tree. The unit is u = 2^-40. The rows as written do `p = p + s` n times.
+//   P = (p * 2^40) as i64 and S = (s * 2^40) as i64. The product only moves the exponent, so it is exact. The
+//   tests p >= 0.0 and s >= 0.0 let no NaN pass, and a cast of a number that is too large gives the
+//   largest i64, which fails its limit. So P <= p / u < P + 1 and S <= s / u < S + 1.
+//   With S <= 2^40 - 2^20 - 1 the step is below 1 - 2^-20.
+//   E = P + S * (n - 1) with 1 <= n <= 4096 cannot wrap. The exact p + s * (n - 1) is E to E + 4096 units.
+//   Below 64 a sum of two f64 is rounded by at most 2^-48, 4,095 of them by less than 16 units.
+//   So the last position lies between E - 16 and E + 4,112 units. The tree calculates the keys of E - B and of
+//   E + A with B >= 16 and A >= 4,112. When the first one is not below the second one, both are
+//   the last key H. Then H < entries <= 64 also says that no sum came to 64.
+//   Each position is not below the one in front of it, so the keys of the rows are P >> 40 to H.
+// PART RULE: intrinsics and other parts only.
+
+import nb_loop_fill_node;
+import nb_loop_fill_pure;
+import nb_loop_fill_ranges;
+import nb_opt_cols_check_facts;
+import nb_opt_cols_check_key;
+import nb_opt_cols_check_prove;
+import nb_opt_cols_check_tree;
+import nb_opt_licm_scan;
+
+// The test of a column: `T1 | T2 | .. >= 0` for whole numbers, and `name >= 0.0` parts, with `&`.
+pub fn nbcv_column_test(cv: i64, c: i64) -> i64 {
+    let l: i64 = nbcv_s(cv, 17, nbfn_list(20));
+    if nbcv_parts(cv, c, l) == 0 {
+        return nbcv_no(cv, 112);
+    }
+    let mut i: i64 = 0;
+    while i < nbfn_len(l) {
+        let t: i64 = nbfn_at(l, i);
+        if nblc_f(t, 6) == 9 && nbcv_lit(cv, nblc_f(t, 4)) == 0 {
+            if nbcv_terms(cv, nblc_f(t, 3), 2, 3) == 0 {
+                return nbcv_no(cv, 113);
+            }
+        }
+        i = i + 1;
+    }
+    1
+}
+
+// 1 <= n <= 4096 for n = END - y, and n cannot wrap.
+pub fn nbcv_count_ok(cv: i64) -> i64 {
+    let n: i64 = nbcv_less(cv, nbcv_sum_of(cv, nbcv_g(cv, 10), 0), nbcv_sum_of(cv, nbcv_g(cv, 9), 0));
+    nbcv_proves(cv, nbcv_less(cv, n, nbcv_number(cv, 1)), 2) * nbcv_proves(cv, nbcv_less(cv, nbcv_number(cv, 4096), n), 2)
+}
+
+// `let NAME = (x * scale) as i64`
+pub fn nbcv_units(cv: i64, s: i64, name: i64, x: i64) -> i64 {
+    nbcv_eq(cv, s, nbfn_let(cv, name, nbcv_cast(cv, nbfn_bin(3, x, nbcv_h(cv, 15)), 64)))
+}
+
+// The number A of `(E + A) >> 40`, or -1.
+pub fn nbcv_key_of_end(cv: i64, e0: i64) -> i64 {
+    let e: i64 = nbfp_skip(e0);
+    if nbfc_is(e, 3) == 0 {
+        return 0 - 1;
+    }
+    if nblc_f(e, 6) != 15 || nbcv_lit(cv, nblc_f(e, 4)) != 40 {
+        return 0 - 1;
+    }
+    nbcv_alone(cv, nbcv_sum_of(cv, nblc_f(e, 3), 0), nbcv_h(cv, 14), 1)
+}
+
+// 1 iff a term is `((E - B) >> 40) - H` with B >= 16.
+pub fn nbcv_ends_meet(cv: i64) -> i64 {
+    let atoms: i64 = nbcv_g(cv, 38);
+    let l: i64 = nbcv_g(cv, 36);
+    let mut i: i64 = 0;
+    while i < nbfn_len(atoms) {
+        let a: i64 = nbfn_at(atoms, i);
+        if nblc_f(a, 0) == 15 && nblc_f(a, 1) == 40 {
+            let b: i64 = 0 - nbcv_alone(cv, nblc_f(a, 2), nbcv_h(cv, 14), 1);
+            let want: i64 = nbcv_less(cv, nbcv_of_name(cv, nblc_f(a, 4)), nbcv_of_name(cv, nbcv_h(cv, 12)));
+            let mut j: i64 = 0;
+            while j < nbfn_len(l) && b >= 16 && b < 1099511627776 {
+                let f: i64 = nbfn_at(l, j);
+                if nblc_f(f, 0) == 2 && nblc_f(f, 2) == 0 {
+                    if nbcv_zero_sum(nbcv_less(cv, nblc_f(f, 1), want)) == 1 {
+                        return 1;
+                    }
+                }
+                j = j + 1;
+            }
+        }
+        i = i + 1;
+    }
+    0
+}
+
+// The statements from number i of the block b on: `waits = 0`, P, S, E, H, `if TEST { .. }`. The answer is the
+// block of a column that waits, or 0. Its first statement is the first key.
+pub fn nbcv_guard(cv: i64, b: i64, i: i64) -> i64 {
+    let _n: i64 = nbcv_s(cv, 39, i + 6);
+    if nbcv_eq(cv, nbfc_stmt(b, i), nbfn_let(cv, 7, nbfn_int(0))) == 0 {
+        return nbcv_no(cv, 323);
+    }
+    if nbcv_units(cv, nbfc_stmt(b, i + 1), 9, nbcv_g(cv, 12)) * nbcv_units(cv, nbfc_stmt(b, i + 2), 10, nbcv_g(cv, 13)) == 0 {
+        return nbcv_no(cv, 111);
+    }
+    let steps: i64 = nbfn_bin(2, nbfn_bin(2, nbcv_g(cv, 10), nbcv_g(cv, 9)), nbfn_int(1));
+    let far: i64 = nbfn_bin(1, nbcv_h(cv, 9), nbfn_bin(3, nbcv_h(cv, 10), steps));
+    if nbcv_eq(cv, nbfc_stmt(b, i + 3), nbfn_let(cv, 14, far)) == 0 {
+        return nbcv_no(cv, 115);
+    }
+    let last: i64 = nbfc_stmt(b, i + 4);
+    if nbfc_is(last, 6) == 0 {
+        return nbcv_no(cv, 120);
+    }
+    let above: i64 = nbcv_key_of_end(cv, nblc_f(last, 5));
+    if nbcv_is_h(cv, nblc_f(last, 3), 12) == 0 || above < 4112 || above >= 1099511627776 {
+        return nbcv_no(cv, 120);
+    }
+    let go: i64 = nbcv_then(nbfc_stmt(b, i + 5), 10);
+    if go == 0 {
+        return nbcv_no(cv, 121);
+    }
+    if nbcv_column_test(cv, nblc_f(nbfc_stmt(b, i + 5), 3)) == 0 {
+        return 0;
+    }
+    if nbcv_not_below(cv, nbcv_g(cv, 12)) * nbcv_not_below(cv, nbcv_g(cv, 13)) == 0 {
+        return nbcv_no(cv, 114);
+    }
+    if nbcv_count_ok(cv) == 0 {
+        return nbcv_no(cv, 116);
+    }
+    // P <= 2^46 and S <= 2^40 - 2^20 - 1
+    let far_p: i64 = nbcv_top(cv, nbcv_h(cv, 9), 2);
+    let far_s: i64 = nbcv_top(cv, nbcv_h(cv, 10), 2);
+    if far_p < 0 || far_p > 70368744177664 || far_s < 0 || far_s > 1099510579199 {
+        return nbcv_no(cv, 117);
+    }
+    let entries: i64 = nbcv_s(cv, 15, nbcv_top(cv, nbcv_h(cv, 12), 2) + 1);
+    if entries < 1 || entries > 64 {
+        return nbcv_no(cv, 118);
+    }
+    if nbcv_ends_meet(cv) == 0 {
+        return nbcv_no(cv, 119);
+    }
+    if nbcv_eq(cv, nbfc_stmt(go, 0), nbfn_let(cv, 11, nbfn_bin(15, nbcv_h(cv, 9), nbfn_int(40)))) == 0 {
+        return nbcv_no(cv, 122);
+    }
+    go
+}

@@ -1,0 +1,174 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The second reading of the neighbour columns, part 1b: the type of a value. An answer of i64 or f64
+// needs a reason in the text: a written type, a cast, an intrinsic, the declared result of a call.
+// PART RULE: intrinsics and other parts only.
+
+import nb_loop_fill_node;
+import nb_loop_fill_pure;
+import nb_loop_fill_ranges;
+import nb_opt_call_val;
+import nb_opt_cols_check_tree;
+import nb_opt_licm_scan;
+
+// ---- types: 1 i64, 2 f64, 0 not known, 3 another one; a bare number is 4 (whole) or 5 (f64) ----
+pub fn nbcv_type(cv: i64, e: i64) -> i64 {
+    let _w: i64 = nbcv_s(cv, 28, 3000);
+    let t: i64 = nbcv_ty(cv, e);
+    if t > 3 {
+        return t - 3;
+    }
+    if t == 3 { 0 } else { t }
+}
+
+// A bare number takes the type of what stands beside it, and says nothing beside the unknown.
+pub fn nbcv_ty_both(a: i64, b: i64) -> i64 {
+    if a == 3 || b == 3 {
+        return 3;
+    }
+    if a == 1 || a == 2 {
+        return if a == b || b == 0 || b == a + 3 { a } else { 3 };
+    }
+    if b == 1 || b == 2 {
+        return nbcv_ty_both(b, a);
+    }
+    if a == b { a } else { 0 }
+}
+
+pub fn nbcv_ty(cv: i64, e0: i64) -> i64 {
+    let e: i64 = nbfp_skip(e0);
+    if e == 0 || nbcv_s(cv, 28, nbcv_g(cv, 28) - 1) <= 0 {
+        return 0;
+    }
+    let k: i64 = nblc_f(e, 0);
+    if k == 1 || k == 24 {
+        return if k == 1 { 4 } else { 5 };
+    }
+    if k == 2 {
+        // The names 2 to 14 of the new tree are whole numbers.
+        let h: i64 = nbcv_hidden(nbcv_g(cv, 1), e);
+        if h >= 0 {
+            return if h >= 2 && h <= 14 { 1 } else { 0 };
+        }
+        return nbcv_ty_name(cv, e);
+    }
+    if k == 14 {
+        return nbcv_ty(cv, nblc_f(e, 3));
+    }
+    if k == 25 {
+        return if nbcv_is_cast(cv, e, 1064) == 1 { 2 } else { 3 - 2 * nbcv_is_cast(cv, e, 64) };
+    }
+    if k == 4 {
+        let c: i64 = nbfn_call_class(nbcv_g(cv, 1), e);
+        if c == 0 {
+            return nbcv_ty_result(cv, nblc_f(e, 3));
+        }
+        return if c == 33 { 2 } else { nbfp_same_word((c - 1) * (c - 2) * (c - 4) * (c - 8) * (c - 34), 0) };
+    }
+    if k == 10 {
+        return nbcv_ty(cv, nbfc_stmt(e, nblc_f(e, 6) - 1));
+    }
+    if k == 16 {
+        return nbcv_ty_both(nbcv_ty(cv, nblc_f(e, 4)), nbcv_ty(cv, nblc_f(e, 5)));
+    }
+    if k != 3 {
+        return 0;
+    }
+    // A comparison gives a yes or no; the count of a shift says nothing about its value.
+    if nblc_f(e, 6) >= 5 && nblc_f(e, 6) <= 10 {
+        return 3;
+    }
+    if nblc_f(e, 6) == 14 || nblc_f(e, 6) == 15 {
+        return nbcv_ty(cv, nblc_f(e, 3));
+    }
+    nbcv_ty_both(nbcv_ty(cv, nblc_f(e, 3)), nbcv_ty(cv, nblc_f(e, 4)))
+}
+
+// The declared result of the one function with this name.
+pub fn nbcv_ty_result(cv: i64, leaf: i64) -> i64 {
+    let f: i64 = nbcv_fn(cv, leaf);
+    if f == 0 {
+        return 0;
+    }
+    let t: i64 = nbj_ret(nbcv_g(cv, 1), nblc_f(nblc_f(f, 5), 1));
+    if t == 0 { 3 } else { t }
+}
+
+// The one function of the program or of std with this name, or 0.
+pub fn nbcv_fn(cv: i64, leaf: i64) -> i64 {
+    let mut hit: i64 = 0;
+    let mut n: i64 = 0;
+    let mut i: i64 = 0;
+    while i < nbcv_g(cv, 30) {
+        let f: i64 = __mind_load_i64(nbcv_g(cv, 29) + i * 8);
+        if nbfc_is(f, 5) == 1 {
+            if nbcv_name_is(cv, leaf, nblc_f(f, 3)) == 1 {
+                hit = f;
+                n = n + 1;
+            }
+        }
+        i = i + 1;
+    }
+    if n != 1 {
+        return 0;
+    }
+    if nblc_f(hit, 5) == 0 {
+        return 0;
+    }
+    hit
+}
+
+// `x as i64` (w = 64) or `x as f64` (w = 1064), by its text; a made one may have no text.
+pub fn nbcv_is_cast(cv: i64, e: i64, w: i64) -> i64 {
+    if nbfc_is(e, 25) == 0 {
+        return 0;
+    }
+    if nblc_f(e, 6) != w {
+        return 0;
+    }
+    let n: i64 = nblc_f(e, 5) - nblc_f(e, 4);
+    if n == 0 {
+        return 1;
+    }
+    let t: i64 = __mind_load_i64(nbcv_g(cv, 1) + nblc_f(e, 4)) & 16777215;
+    nbfp_same_word(n, 3) * nbfp_same_word(t, if w == 64 { 3421801 } else { 3421798 })
+}
+
+// All that binds the name in the function has to give one type.
+pub fn nbcv_ty_name(cv: i64, leaf: i64) -> i64 {
+    let buf: i64 = nbcv_g(cv, 1);
+    let l: i64 = nbcv_g(cv, 19);
+    let mut t: i64 = 0;
+    let mut i: i64 = 0;
+    while i < nbfn_len(l) {
+        let s: i64 = nbfn_at(l, i);
+        if nbcv_name_is(cv, leaf, nblc_f(s, 3)) == 1 {
+            let w: i64 = nbfn_type(buf, nblc_f(s, 4));
+            t = nbcv_ty_bind(t, if w == 0 { nbcv_ty(cv, nblc_f(s, 5)) } else { w });
+        }
+        i = i + 1;
+    }
+    let f: i64 = nbcv_g(cv, 20);
+    i = 0;
+    while i < nblc_f(f, 6) / 2 {
+        let q: i64 = __mind_load_i64(nblc_f(f, 4) + i * 8);
+        if nbcv_name_is(cv, leaf, nblc_f(q, 3)) == 1 {
+            let w: i64 = nbfn_type(buf, nblc_f(q, 4));
+            t = nbcv_ty_bind(t, if w == 0 { 3 } else { w });
+        }
+        i = i + 1;
+    }
+    t
+}
+
+// t so far and the type of one more place: a bare number makes an i64 or an f64 name, and a
+// place that is not known makes the name not known (3).
+pub fn nbcv_ty_bind(t: i64, one0: i64) -> i64 {
+    let one: i64 = if one0 > 3 { one0 - 3 } else { one0 };
+    if one == 0 || one == 3 {
+        return 3;
+    }
+    if t == 0 || t == one { one } else { 3 }
+}
