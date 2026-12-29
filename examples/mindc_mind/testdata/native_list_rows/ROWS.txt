@@ -33,7 +33,7 @@
     {"id": "list_quick", "family": "list", "fixture": "testdata/native_list_rows/list_quick.mind", "expect_exit": 0, "expect_stdout": b"0\n0\n470\n999\n", "mark": "nblist01", "pending_seed": True, "direct_feed": True, "front_door": True},
     {"id": "list_quick_mlir", "family": "list_mlir", "fixture": "testdata/native_list_rows/list_quick.mind", "expect_exit": 0, "expect_stdout": b"0\n0\n470\n999\n", "front_door": "mlir"},
     # Refused: `v[f()] += 5` where f prints. `v[i] op= x` reads the place two times, so only an index that runs no code
-    # is taken (index_plain, nb_parse_stmt.mind); a rewrite here would call f two times. No key and no place yet: the
+    # is taken (place_plain, nb_parse_place.mind); a rewrite here would call f two times. No key and no place yet: the
     # text is the generic one of the native back end.
     {"id": "list_refused_compound_call_index", "family": "list", "fixture": "fn f() -> i64 { print(3); return 1; }\nfn main() -> i64 { let v: array<i64> = [1, 2]; v[f()] += 5; print(v[1]); return 0; }\n", "pending_seed": True, "direct_feed": True, "front_door": True, "refusal": "error[backend-native]: unsupported construct", "stderr_required": "unsupported construct"},
     # A name of a block ends with it: behind the block `v` is the list again, and `v[1]` is its element.
@@ -67,4 +67,11 @@
     {"id": "list_refused_field_of_number", "family": "list_records", "fixture": "fn main() -> i64 { let v: array<i64> = [1]; return v[0].x; }", "pending_seed": True, "direct_feed": True, "refusal": "lane.source.struct"},
     {"id": "list_refused_no_such_field", "family": "list_records", "fixture": "struct Spot { x: i64, y: i64 }\nfn main() -> i64 { let v: array<Spot> = [Spot { x: 1, y: 2 }]; return v[0].z; }", "pending_seed": True, "direct_feed": True, "refusal": "error[backend-native]: unsupported construct"},
     {"id": "list_refused_store_no_such_field", "family": "list_records", "fixture": "struct Spot { x: i64, y: i64 }\nfn main() -> i64 { let v: array<Spot> = [Spot { x: 1, y: 2 }]; v[0].z = 3; return v[0].x; }", "pending_seed": True, "direct_feed": True, "refusal": "error[backend-native]: unsupported construct"},
+    # `PLACE op= VALUE` for an element or a field (nb_parse_place.mind).
+    {"id": "list_compound_field", "family": "list_records", "fixture": "testdata/native_list_rows/list_compound_field.mind", "expect_exit": 11, "expect_stdout": b"7\n15\n14\n7\n11\n7\n120\n8\n50\n10\n", "mark": "nblist01", "pending_seed": True, "direct_feed": True},
+    {"id": "list_compound_field_mlir", "family": "list_records_mlir", "fixture": "testdata/native_list_rows/list_compound_field.mind", "expect_exit": 11, "expect_stdout": b"7\n15\n14\n7\n11\n7\n120\n8\n50\n10\n", "front_door": "mlir"},
+    {"id": "list_compound_place", "family": "list_records", "fixture": "testdata/native_list_rows/list_compound_place.mind", "expect_exit": 5, "expect_stdout": b"17\n102\n7\n-3\n10\n3\n", "mark": "nblist01", "pending_seed": True, "direct_feed": True},
+    {"id": "list_compound_place_mlir", "family": "list_records_mlir", "fixture": "testdata/native_list_rows/list_compound_place.mind", "expect_exit": 5, "expect_stdout": b"17\n102\n7\n-3\n10\n3\n", "front_door": "mlir"},
+    {"id": "list_refused_compound_call_element", "family": "list_records", "fixture": "struct Spot { x: i64, y: i64 }\nfn f() -> i64 { print(3); return 0; }\nfn main() -> i64 { let mut v: array<Spot> = [Spot { x: 1, y: 2 }]; v[f()].x += 5; return v[0].x; }\n", "pending_seed": True, "direct_feed": True, "refusal": "error[backend-native]: unsupported construct"},
+    {"id": "list_refused_compound_call_record", "family": "list_records", "fixture": "struct Spot { x: i64, y: i64 }\nfn g(p: Spot) -> Spot { print(4); return p; }\nfn main() -> i64 { let p: Spot = Spot { x: 1, y: 2 }; g(p).x += 5; return p.x; }\n", "pending_seed": True, "direct_feed": True, "refusal": "error[backend-native]: unsupported construct"},
 ]

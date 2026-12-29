@@ -202,6 +202,8 @@ writes that leave a region, and the writes and exits that leave an expression.
 - `nb_list_rec.mind`: The records of the list pass: the table of the records of the program, the type of
   a field, of a parameter and of an element of `array<R>`, and the name of the record at the call that
   reads an element.
+- `nb_parse_place.mind`: `PLACE OP= VALUE ;` for an element or a field, when a second read of the place
+  runs no code.
 - `nb_name_reach.mind`: The limit of 16,384 local names between a read and the declaration of
   its name (`lane.source.local_names`), one pass over the tokens before every other pass.
 - `nb_const_names.mind`: The table of the names of the constants of a parse: a range `for`
