@@ -129,7 +129,7 @@ pub fn nbfw_unkey_list(buf: i64, key: i64, a: i64, n: i64) -> i64 {
 }
 
 // The pair record st: 0 vx, 1 old body, 2 new body, 3 S (list), 4 the names of OUT (list),
-// 5 the key expression.
+// 5 the key expression, 6 what each name of OUT gets in the new body (list).
 // 1 iff the old statement s may stand behind the members of S from number b on, which come
 // after it in the old body: it has no effect, and what it binds is read by none of them.
 pub fn nbfw_skips(st: i64, s: i64, b: i64) -> i64 {
@@ -210,7 +210,7 @@ pub fn nbfw_rest(st: i64, i: i64, a: i64, b: i64) -> i64 {
     if nbfp_eq(buf, nblc_f(t, 3), x) * nbfp_eq(buf, nblc_f(t, 4), nblc_f(s, 4)) == 0 {
         return 0;
     }
-    if nbfv_hidden(buf, nblc_f(t, 5)) != 8 + j {
+    if nbfp_eq(buf, nblc_f(t, 5), nbfn_at(nblc_f(st, 6), j)) == 0 {
         return 0;
     }
     nbfw_rest(st, i + 1, a + 1, b + 1)

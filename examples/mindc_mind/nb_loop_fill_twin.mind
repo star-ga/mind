@@ -115,6 +115,15 @@ pub fn nbfz_words(vx: i64, hit: i64, miss: i64, ns: i64, keep: i64, dts: i64, xs
     nbfz_words(vx, hit, miss, ns, keep, dts, xs)
 }
 
+// The names of the values 0 to q - 1, added to l.
+pub fn nbfz_names(vx: i64, l: i64, q: i64) -> i64 {
+    if nbfn_len(l) >= q {
+        return l;
+    }
+    let _a: i64 = nbfn_add(l, nbfv_h(vx, 8 + nbfn_len(l)));
+    nbfz_names(vx, l, q)
+}
+
 // The list of the first n statements of block b.
 pub fn nbfz_first(b: i64, n: i64) -> i64 {
     let l: i64 = nbfn_list(n + 1);
@@ -255,13 +264,14 @@ pub fn nbfz_bodies(vx: i64, old: i64, new: i64, bytes: i64) -> i64 {
     if nbfc_pure(vx, sl, 0, key, 0, 0) < nbfz_stops(sl, 0) {
         return 0;
     }
-    let st: i64 = __mind_alloc(48);
+    let st: i64 = __mind_alloc(56);
     __mind_store_i64(st, vx);
     __mind_store_i64(st + 8, old);
     __mind_store_i64(st + 16, new);
     __mind_store_i64(st + 24, sl);
     __mind_store_i64(st + 32, xs);
     __mind_store_i64(st + 40, key);
+    __mind_store_i64(st + 48, nbfz_names(vx, nbfn_list(8), q));
     if nbfw_rest(st, g, g + 3 + q, 0) == 0 {
         return 0;
     }

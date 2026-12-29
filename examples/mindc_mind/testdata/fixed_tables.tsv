@@ -171,6 +171,8 @@ nb_loop_fill_value.mind	nbfq_mask_lit	bound	63	1	sound	the largest mask that the
 nb_loop_keep_find.mind	nbkf_has	bound	63	1	sound	the six ways to hold children that this walk reads: any other way answers yes, and the rule leaves the loop
 nb_loop_name.mind	nlt_trap	bound	128	1	code	a byte that is no ASCII letter ends no name
 nb_loop_near.mind	nlt_key_number	bound	255	1	sound	the largest number of a loop key: a larger one gives no key
+nb_opt_cols_check_tree.mind	nbcv_new	block	384	1	code	a record of fixed fields
+nb_opt_cols_check_tree.mind	nbcv_text	block	952	1	code	96 names, seven callees and two type words, all of fixed size
 nb_opt_hoist.mind	nbh_cap	cap	nbh_cap	1	sound	values and names that move out of one loop: the rest stays in place
 nb_opt_hoist_loops.mind	nbh_tree	bound	64	1	sound	nested loops: deeper ones are not optimised
 nb_opt_home.mind	nbh_new	block	304	1	fits	the 38 words of the cell of the register homes

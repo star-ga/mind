@@ -1,0 +1,98 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The second reading of the neighbour columns, part 12: a field `p.f` in a head. p is a parameter with a record
+// type, bound one time in the function, so its value is the address of the record: one word of 8 bytes for
+// each field. The head loads from these bytes. So the whole record is a region that the head loads, and
+// the test in front of the pair keeps it apart from all that the rows store, as any other load.
+// PART RULE: intrinsics and other parts only.
+
+import nb_loop_fill_node;
+import nb_loop_fill_pure;
+import nb_loop_fill_ranges;
+import nb_opt_cols_check_facts;
+import nb_opt_cols_check_prove;
+import nb_opt_cols_check_state;
+import nb_opt_cols_check_tree;
+import nb_opt_licm_scan;
+import nb_struct_reg;
+
+// The number of the record type of the parameter p in the table of the module, or -1.
+pub fn nbcv_record_type(cv: i64, p: i64) -> i64 {
+    let srt: i64 = nbcv_g(cv, 40);
+    let f: i64 = nbcv_g(cv, 20);
+    if srt * nbfc_is(p, 2) == 0 {
+        return 0 - 1;
+    }
+    if nbcv_times_bound(cv, p) != 1 {
+        return 0 - 1;
+    }
+    let mut k: i64 = 0 - 1;
+    let mut i: i64 = 0;
+    while i < nblc_f(f, 6) / 2 {
+        let q: i64 = __mind_load_i64(nblc_f(f, 4) + i * 8);
+        if nbcv_name_is(cv, p, nblc_f(q, 3)) == 1 {
+            let t: i64 = nblc_f(q, 4);
+            if t != 0 {
+                k = srt_find_by_name(srt, nbcv_g(cv, 1), nblc_f(t, 1), nblc_f(t, 2), 0);
+            }
+        }
+        i = i + 1;
+    }
+    k
+}
+
+// The bytes of the record at p, or 0. One with an array in it is no row of words: 0.
+pub fn nbcv_record(cv: i64, p: i64) -> i64 {
+    let srt: i64 = nbcv_g(cv, 40);
+    let k: i64 = nbcv_record_type(cv, p);
+    if k < 0 {
+        return 0;
+    }
+    let n: i64 = srt_field_count(srt, k);
+    let mut i: i64 = 0;
+    while i < n {
+        if srt_field_array_kind(srt, k, i) != 0 {
+            return 0;
+        }
+        i = i + 1;
+    }
+    n * 8
+}
+
+// The type of `p.f`: 1 i64, 2 f64, 3 another one or not known.
+pub fn nbcv_field(cv: i64, e: i64) -> i64 {
+    let buf: i64 = nbcv_g(cv, 1);
+    let srt: i64 = nbcv_g(cv, 40);
+    let p: i64 = nbfp_skip(nblc_f(e, 3));
+    if nbcv_record(cv, p) == 0 {
+        return 3;
+    }
+    let k: i64 = nbcv_record_type(cv, p);
+    let j: i64 = srt_field_index(srt, k, buf, nblc_f(e, 4), nblc_f(e, 5), 0);
+    if j < 0 {
+        return 3;
+    }
+    let t: i64 = nbfn_new(2, 0, 0, 0, 0);
+    __mind_store_i64(t + 8, srt_field_type_lo(srt, k, j));
+    __mind_store_i64(t + 16, srt_field_type_hi(srt, k, j));
+    let w: i64 = nbfn_type(buf, t);
+    if (w - 1) * (w - 2) == 0 {
+        return w;
+    }
+    3
+}
+
+// `p.f` in a head: the bytes p .. p + size of the record are loaded, and the pair leaves p alone.
+pub fn nbcv_head_field(cv: i64, e: i64) -> i64 {
+    let p: i64 = nbfp_skip(nblc_f(e, 3));
+    if nbcv_field(cv, e) == 3 {
+        return 0;
+    }
+    if nbcv_fixed(cv, p) == 0 {
+        return 0;
+    }
+    let at: i64 = nbcv_of_name(cv, p);
+    nbcv_region(cv, at, nbcv_less(cv, at, nbcv_number(cv, 0 - nbcv_record(cv, p))), 4)
+}
