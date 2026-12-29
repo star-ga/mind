@@ -41,8 +41,11 @@ pub fn nbff_put(r: i64, k: i64, v: i64) -> i64 {
 // loop that it makes from a range, 2 the loop as written that stands behind that one. The
 // second has no row left in the usual case, so a table there would only cost bytes.
 pub fn nbff_made(buf: i64, w: i64, c: i64) -> i64 {
+    if (ast_aux(w) - 1) * (ast_aux(w) - nbfn_rows_kept()) == 0 {
+        return 1;
+    }
     if ast_aux(w) != 0 {
-        return nbft_both(ast_aux(w), 1);
+        return 0;
     }
     if span_is_for_counter(buf, ast_span_lo(c), ast_span_hi(c)) == 1 {
         return 1;
@@ -109,9 +112,7 @@ pub fn nbff_range(r: i64, buf: i64, w: i64) -> i64 {
     if nbfm_wide(c) * nbfm_wide(bnd) == 0 {
         return 0;
     }
-    let _w: i64 = nbff_put(r, 0, w);
-    let _c: i64 = nbff_put(r, 7, c);
-    let _b: i64 = nbff_put(r, 8, bnd);
+    let _w: i64 = nbff_put(r, 0, w) + nbff_put(r, 7, c) + nbff_put(r, 8, bnd);
     1
 }
 

@@ -1,0 +1,333 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The loop fill rule (nb_loop_fill.mind) with a table that is filled in front of the loop. It
+// takes a key `(P as i64) % (m + 1)` or `(P as i64) & m` whose f64 name P goes up by a fixed step
+// S in each round:
+//
+//     let E = P + S * (rows - 1);
+//     if rows <= 4096 and P >= 0.0 and S >= 0.0 and S <= the largest step (below 1)
+//        and E * (1 + d) < m + 1 and (E * (1 - d)) as i64 == (E * (1 + d)) as i64 {
+//         let N = (E * (1 - d)) as i64;
+//         let k = P as i64;
+//         while k <= N { S with k for the key; the entry k of T = OUT; k = k + 1 }
+//         while C { .. OUT = the entry `P as i64` of T .. rest .. }
+//     }
+//     while C { .. }                          // as written, no round left behind the new one
+//
+// THE KEYS OF THE PROGRAM ARE EXACTLY k to N, so the fill loads what the program loads and no byte
+// more. With d = 2^-40:
+//   - no key is left out: with S <= 1 - 2^-20 and a P below k + 1 the exact sum is at most
+//     k + 2 - 2^-20, which is an f64, so rounding does not carry it to k + 2; P never goes down;
+//   - the last key is N: a sum of at most 4,096 terms of one sign lies within a factor 1 +- 2^-41
+//     of the exact one, and E within 2^-51 of it, so the last P lies between E * (1 - d) and
+//     E * (1 + d), and both have the same whole part;
+//   - each key is below m + 1, so `% (m + 1)` and `& m` change nothing.
+// A NaN makes one of the comparisons false. Each round runs: the body holds only `let`s,
+// assignments and stores, and none of their values can stop the program: with a `100 / z` in row 5
+// the program ends there and loads no key of a later row. The test in front (nb_loop_apart.mind) shows that no store of the loop
+// meets a byte that S loads.
+//
+// An entry holds 8 bytes for each value. When the rest of the body only stores the low byte of
+// each value, an entry holds these bytes, side by side, in 4 or 8 bytes.
+// The second reading is nb_loop_ahead_check.mind.
+// Hidden names: 2 k, 3 the rows, 4 the entry in the fill, 5 E, 6 N, 7 the entry in the loop.
+// Word 6 of the new loops: 3 the fill, 4 the loop that reads the table.
+// PART RULE: intrinsics and other parts only.
+
+import nb_ast;
+import nb_loop_apart;
+import nb_loop_fill_body;
+import nb_loop_fill_find;
+import nb_loop_fill_forms;
+import nb_loop_fill_node;
+import nb_loop_fill_value;
+import nb_loop_fill_weight;
+import nb_opt_licm_facts;
+
+// ---- numbers ----
+// The bits of the largest step. blocks = 1 for the two blocks of nb_table_code.mind, whose fill takes about
+// 10 instructions for an entry: 1 - 2^-20, the limit of the proof. For the fill as a loop of the tree 0.5:
+// with a larger step it calculates nearly one entry for each row.
+pub fn nbah_step(blocks: i64) -> i64 {
+    if blocks == 0 {
+        return 4602678819172646912;
+    }
+    4607182410210082816
+}
+// The bits of 1 - 2^-40, 1 + 2^-40 and 2^52, and the bits of the f64 m + 1 = 2^n.
+pub fn nbah_less() -> i64 {
+    4607182418800009216
+}
+pub fn nbah_more() -> i64 {
+    4607182418800021504
+}
+pub fn nbah_whole() -> i64 {
+    4841369599423283200
+}
+pub fn nbah_power(n: i64, bits: i64) -> i64 {
+    if n <= 1 {
+        return bits;
+    }
+    nbah_power(n / 2, bits + 4503599627370496)
+}
+// The most rows of the proof, and the fewest rows for which the table is filled.
+pub fn nbah_most() -> i64 {
+    4096
+}
+pub fn nbah_least(blocks: i64) -> i64 {
+    if blocks == 0 {
+        return 24;
+    }
+    8
+}
+
+// ---- the form ----
+// 1 iff the cast e is `x as i64` by its text.
+pub fn nbah_to_i64(buf: i64, e: i64) -> i64 {
+    if ast_kind(e) != ast_cast() {
+        return 0;
+    }
+    if ast_child2(e) - ast_child1(e) != 3 {
+        return 0;
+    }
+    if (__mind_load_i64(buf + ast_child1(e)) & 16777215) != 3421801 {
+        return 0;
+    }
+    1
+}
+// 1 iff each statement of the body is a `let`, an assignment or a store whose values cannot stop
+// the program (nbfq_total).
+pub fn nbah_plain(lx: i64, i: i64) -> i64 {
+    if i >= nbfm_n(lx) {
+        return 1;
+    }
+    let s: i64 = nbfm_stmt(lx, i);
+    if ast_kind(s) == ast_call() {
+        let c: i64 = nbfn_call_class(nbfm_buf(lx), s);
+        if (c - 17) * (24 - c) < 0 {
+            return 0;
+        }
+        if nbfq_total(lx, nbfn_arg(s, 0), 1) * nbfq_total(lx, nbfn_arg(s, 1), 1) == 0 {
+            return 0;
+        }
+        return nbah_plain(lx, i + 1);
+    }
+    if (ast_kind(s) - ast_let()) * (ast_kind(s) - ast_assign()) != 0 {
+        return 0;
+    }
+    if nbfq_total(lx, ast_child2(s), 1) == 0 {
+        return 0;
+    }
+    nbah_plain(lx, i + 1)
+}
+// The value of the first assignment of the name p from statement i on, or 0.
+pub fn nbah_next(lx: i64, p: i64, i: i64) -> i64 {
+    if i >= nbfm_n(lx) {
+        return 0;
+    }
+    let s: i64 = nbfm_stmt(lx, i);
+    if ast_kind(s) == ast_assign() {
+        if nbl_named(nbfm_buf(lx), ast_child0(s), ast_span_lo(p), ast_span_hi(p)) == 1 {
+            return nbfn_strip(ast_child2(s));
+        }
+    }
+    nbah_next(lx, p, i + 1)
+}
+// The S of v = `p + S` or `S + p`: an f64 number or an f64 name that the loop leaves alone. Else 0.
+pub fn nbah_step_of(lx: i64, v: i64, p: i64, at: i64) -> i64 {
+    if v == 0 {
+        return 0;
+    }
+    if ast_kind(v) != ast_binop() {
+        return 0;
+    }
+    if ast_aux(v) != op_add() {
+        return 0;
+    }
+    let l: i64 = nbfn_strip(ast_child0(v));
+    let r: i64 = nbfn_strip(ast_child1(v));
+    let mut s: i64 = 0;
+    if nbfm_same(nbfm_buf(lx), l, p) == 1 {
+        s = r;
+    }
+    if nbfm_same(nbfm_buf(lx), r, p) == 1 {
+        s = l;
+    }
+    if s == 0 {
+        return 0;
+    }
+    if ast_kind(s) == ast_float_lit() {
+        return s;
+    }
+    if ast_kind(s) != ast_ident() {
+        return 0;
+    }
+    if nbfm_bind(lx, s, at) != 0 - 1 {
+        return 0;
+    }
+    if nbah_is_f64(lx, s, at) == 0 {
+        return 0;
+    }
+    s
+}
+pub fn nbah_is_f64(lx: i64, e: i64, at: i64) -> i64 {
+    let _q: i64 = nbfm_ask(lx);
+    if nbft_of(lx, e, at) == 2 {
+        return 1;
+    }
+    0
+}
+
+// The record [the leaf P, the node S, the cast `P as i64`, 1 when each value is a byte] of the
+// loop of r, or 0 when it has another form or the table does not pay.
+pub fn nbah_find(r: i64) -> i64 {
+    let lx: i64 = nbff_w(r, 11);
+    let key: i64 = nbfn_strip(nbff_w(r, 1));
+    let x: i64 = nbfn_strip(ast_child0(key));
+    if nbah_to_i64(nbfm_buf(lx), x) == 0 {
+        return 0;
+    }
+    let p: i64 = nbfn_strip(ast_child0(x));
+    if ast_kind(p) != ast_ident() {
+        return 0;
+    }
+    if nbfm_count(lx, 1, ast_span_lo(p), ast_span_hi(p)) != 1 {
+        return 0;
+    }
+    if nbfm_count(lx, 2, ast_span_lo(p), ast_span_hi(p)) != 0 {
+        return 0;
+    }
+    let f: i64 = nbff_w(r, 9);
+    if nbah_is_f64(lx, p, f) * nbah_plain(lx, 0) == 0 {
+        return 0;
+    }
+    let s: i64 = nbah_step_of(lx, nbah_next(lx, p, f + 1), p, f);
+    if s == 0 {
+        return 0;
+    }
+    if nbah_pays(r) == 0 {
+        return 0;
+    }
+    let ah: i64 = __mind_alloc(32);
+    __mind_store_i64(ah, p);
+    __mind_store_i64(ah + 8, s);
+    __mind_store_i64(ah + 16, x);
+    __mind_store_i64(ah + 24, nbah_bytes(lx, r, 0));
+    ah
+}
+// A row reads the table in about 2 instructions and 2 for each value, and the fill calculates at
+// most one entry for two rows, with 3 instructions more and 3 for each value.
+pub fn nbah_pays(r: i64) -> i64 {
+    let values: i64 = nbfn_len(nbff_w(r, 4)) / 2;
+    let group: i64 = nbfg_group(nbff_w(r, 11), nbff_w(r, 3), 0);
+    if group > 2 * (2 + 2 * values) + 3 + 3 * values {
+        return 1;
+    }
+    0
+}
+
+// ---- the entry ----
+// 1 iff the rest of the body uses each value from number o on only as the value of a store of one byte.
+pub fn nbah_bytes(lx: i64, r: i64, o: i64) -> i64 {
+    let outs: i64 = nbff_w(r, 4);
+    if o * 2 >= nbfn_len(outs) {
+        return 1;
+    }
+    if nbfn_at(outs, o * 2 + 1) != 1 {
+        return 0;
+    }
+    if nbah_byte_only(lx, nbff_w(r, 3), ast_child0(nbfm_stmt(lx, nbfn_at(outs, o * 2))), 0) == 0 {
+        return 0;
+    }
+    nbah_bytes(lx, r, o + 1)
+}
+pub fn nbah_byte_only(lx: i64, marks: i64, leaf: i64, i: i64) -> i64 {
+    if i >= nbfm_n(lx) {
+        return 1;
+    }
+    if nbfn_at(marks, i) == 0 {
+        let s: i64 = nbfm_stmt(lx, i);
+        if nbfm_reads(lx, s, leaf) != nbah_stored(lx, s, leaf) {
+            return 0;
+        }
+    }
+    nbah_byte_only(lx, marks, leaf, i + 1)
+}
+// 1 iff s stores one byte and its value is the name leaf.
+pub fn nbah_stored(lx: i64, s: i64, leaf: i64) -> i64 {
+    if ast_kind(s) != ast_call() {
+        return 0;
+    }
+    if nbfn_call_class(nbfm_buf(lx), s) != 17 {
+        return 0;
+    }
+    let v: i64 = nbfn_strip(nbfn_arg(s, 1));
+    if ast_kind(v) != ast_ident() {
+        return 0;
+    }
+    nbl_named(nbfm_buf(lx), v, ast_span_lo(leaf), ast_span_hi(leaf))
+}
+// The bytes of one entry with `values` values, bytes or words of 8 bytes.
+pub fn nbah_entry(values: i64, bytes: i64) -> i64 {
+    if bytes == 0 {
+        return values * 8;
+    }
+    if values <= 4 {
+        return 4;
+    }
+    8
+}
+
+// ---- the tree ----
+pub fn nbah_f64(tx: i64, bits: i64) -> i64 {
+    nbfn_call(tx, 2, 18, nbfn_int(bits), 0)
+}
+// `(E * number) as i64`, with the cast of the program.
+pub fn nbah_cut(tx: i64, ah: i64, bits: i64) -> i64 {
+    nbl_with(__mind_load_i64(ah + 16), 3, nbfn_bin(op_mul(), nbfn_name(tx, 5), nbah_f64(tx, bits)))
+}
+// `P + S * (rows - 1)`. rows - 1 is below 2^31, so its f64 is the difference of two numbers of
+// the size 2^52, exact.
+pub fn nbah_end(tx: i64, ah: i64) -> i64 {
+    let less: i64 = nbfn_bin(op_sub(), nbfn_name(tx, 3), nbfn_int(1));
+    let up: i64 = nbfn_call(tx, 2, 18, nbfn_bin(op_add(), nbfn_int(nbah_whole()), less), 0);
+    let rows: i64 = nbfn_bin(op_sub(), up, nbah_f64(tx, nbah_whole()));
+    nbfn_bin(op_add(), __mind_load_i64(ah), nbfn_bin(op_mul(), __mind_load_i64(ah + 8), rows))
+}
+pub fn nbah_guard(tx: i64, ah: i64, m: i64, blocks: i64) -> i64 {
+    let p: i64 = __mind_load_i64(ah);
+    let s: i64 = __mind_load_i64(ah + 8);
+    let rows: i64 = nbfn_bin(op_le(), nbfn_name(tx, 3), nbfn_int(nbah_most()));
+    let c1: i64 = nbfa_and(rows, nbfn_bin(op_ge(), p, nbah_f64(tx, 0)));
+    let c2: i64 = nbfa_and(c1, nbfn_bin(op_ge(), s, nbah_f64(tx, 0)));
+    let c3: i64 = nbfa_and(c2, nbfn_bin(op_le(), s, nbah_f64(tx, nbah_step(blocks))));
+    let end: i64 = nbfn_bin(op_mul(), nbfn_name(tx, 5), nbah_f64(tx, nbah_more()));
+    let c4: i64 = nbfa_and(c3, nbfn_bin(op_lt(), end, nbah_f64(tx, nbah_power(m + 1, 4607182418800017408))));
+    nbfa_and(c4, nbfn_bin(op_eq(), nbah_cut(tx, ah, nbah_less()), nbah_cut(tx, ah, nbah_more())))
+}
+
+// `T + k * size` for the key node k.
+pub fn nbah_place(tx: i64, k: i64, size: i64) -> i64 {
+    nbfn_bin(op_add(), nbfn_name(tx, 0), nbfn_bin(op_mul(), k, nbfn_int(size)))
+}
+pub fn nbah_cell(tx: i64, base: i64, off: i64) -> i64 {
+    if off == 0 {
+        return nbfn_name(tx, base);
+    }
+    nbfn_bin(op_add(), nbfn_name(tx, base), nbfn_int(off))
+}
+// Value o of the entry at the hidden name base: its load and its store.
+pub fn nbah_load(tx: i64, base: i64, o: i64, dt: i64, bytes: i64) -> i64 {
+    if bytes == 1 {
+        return nbfn_call(tx, 4, 14, nbah_cell(tx, base, o), 0);
+    }
+    nbfn_load(tx, nbah_cell(tx, base, o * 8), dt)
+}
+pub fn nbah_store(tx: i64, base: i64, o: i64, v: i64, dt: i64, bytes: i64) -> i64 {
+    if bytes == 1 {
+        return nbfn_call(tx, 5, 15, nbah_cell(tx, base, o), v);
+    }
+    nbfn_store(tx, nbah_cell(tx, base, o * 8), v, dt)
+}

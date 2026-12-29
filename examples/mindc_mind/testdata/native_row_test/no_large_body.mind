@@ -22,5 +22,5 @@ fn run(p: i64, n: i64, size: i64) -> i64 {
 fn main() -> i64 {
     let p = __mind_alloc(64);
     let h = run(p, 64, 64);
-    return (h ^ __mind_load_i8(p + 63)) & 63;
+    return (h >> 9) & 127;
 }

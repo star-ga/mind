@@ -224,10 +224,12 @@ pub fn nbrt_corners(lx: i64, c: i64, d: i64, movers: i64, corner: i64) -> i64 {
 }
 
 // The loop without the checks. Its counter stays bound behind it (word 5 is 0). Word 6, which the
-// parser leaves 0, is 1: the loop comes from a range, so a rule that reads ranges takes it.
+// parser leaves 0, is 1: the loop comes from a range, so a rule that reads ranges takes it. The mark
+// of rows that the columns keep (nbfn_rows_kept) stays.
 pub fn nbrt_new_loop(lx: i64) -> i64 {
     let w: i64 = nbrt_x(lx, 1);
-    nbl_with(nbl_with(nbl_with(w, 4, nbrt_cut(lx, ast_child1(w))), 5, 0), 6, 1)
+    let mark: i64 = if ast_aux(w) == nbfn_rows_kept() { ast_aux(w) } else { 1 };
+    nbl_with(nbl_with(nbl_with(w, 4, nbrt_cut(lx, ast_child1(w))), 5, 0), 6, mark)
 }
 // Block or `if` b without the checks that leave, or b itself.
 pub fn nbrt_cut(lx: i64, b: i64) -> i64 {
