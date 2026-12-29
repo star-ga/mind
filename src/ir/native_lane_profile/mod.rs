@@ -18,6 +18,7 @@ mod admit_extern;
 mod admit_ir;
 mod alloc_size;
 mod arrays;
+mod consts;
 mod lists;
 mod names;
 mod operators;

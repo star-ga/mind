@@ -5,9 +5,10 @@
 //! part of the image that a call in a reached seed body meets.
 
 use super::super::admit::Admitted;
+use super::super::consts;
 use super::super::records::Records;
-use super::super::types::{Callees, Functions};
-use super::Reached;
+use super::super::types::{Callees, Check, Functions};
+use super::{LaneSeed, Reached};
 use crate::ast::{self, Node};
 use std::collections::BTreeSet;
 
@@ -73,5 +74,30 @@ impl Reached<'_> {
             externs,
             records: self.records.clone(),
         }
+    }
+}
+
+/// The names that `nodes` call.
+pub(super) fn calls(nodes: &[Node], out: &mut BTreeSet<String>) {
+    for node in nodes {
+        crate::type_checker::nerve_walk::walk(node, &mut |n| {
+            if let Node::Call { callee, .. } = n {
+                out.insert(callee.clone());
+            }
+        });
+    }
+}
+
+impl LaneSeed<'_> {
+    /// [`consts::of_std`] for the compiler that keeps the names of std apart from those of a program.
+    pub(super) fn constants(
+        &self,
+        module: usize,
+        callees: Callees,
+    ) -> Check<(consts::Globals, Vec<&Node>)> {
+        if !self.own_names {
+            return Ok(Default::default());
+        }
+        Ok(consts::of_std(self.parsed()?, module, callees))
     }
 }
