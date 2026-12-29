@@ -530,7 +530,9 @@ No instruction goes, comes or moves. `nb_opt_pack_read.mind` reads the instructi
 forms that the emitters write; with any other form the function keeps its bytes. So **a new form of
 an emitter needs a line there**, or each function that has it stays long. `nb_packed` in `main.mind`
 calls it for each function, before the code joins the image; a component build (`ctx`) stays as it
-is. The check is `testdata/compiler_parts/pack_check_driver.mind` (family `parts`).
+is. The stop of an `assert` and the line behind it (`nbhd_trap`) stand as they are, in pieces
+(`nbpk_still`), in both passes. The check is `testdata/compiler_parts/pack_check_driver.mind`
+(family `parts`).
 
 ## The shared stack slots
 
@@ -541,7 +543,9 @@ the short forms. Only the offsets and the size of the frame change. The rule of 
 trace, first use a write of the whole slot) needs no flow of values over jumps; every other slot
 keeps a place for itself. `nb_opt_frame_use.mind` names each use of `rbp` and `rsp` that is known.
 With another one, such as the address of a slot, the function keeps its slots: **an emitter that
-uses the frame in a new way needs no change here, only a line when the function shall share**. The
+uses the frame in a new way needs no change here, only a line when the function shall share**. A block
+of the frame goes below the single slots as one piece (`nb_opt_frame_blocks.mind`); the lowering says
+which slots it has (`nbfb_note`), and a block that it does not name keeps all slots. The
 check is `testdata/compiler_parts/slots_check_driver.mind` (family `parts`).
 
 ## The lexer and the parser

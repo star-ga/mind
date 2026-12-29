@@ -142,9 +142,10 @@ pub fn nbh_new(n_params: i64, cap: i64) -> i64 {
     __mind_store_i64(hp + 200, 0 - 1);
     hp
 }
-pub fn nbh_frame_is(hp: i64, at: i64, frame: i64) -> i64 {
+pub fn nbh_frame_is(hp: i64, at: i64, frame: i64, blocks: i64) -> i64 {
     __mind_store_i64(hp + 232, at);
     __mind_store_i64(hp + 240, frame);
+    __mind_store_i64(hp + 264, blocks);
     0
 }
 pub fn nbh_fill(t: i64, n: i64, v: i64) -> i64 {

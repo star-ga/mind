@@ -149,12 +149,18 @@ pub fn nbfu_one(p: i64, m: i64, rex: i64, op: i64) -> i64 {
 }
 
 // mov, add, or, and, sub, xor, cmp from a slot (8B 03 0B 23 2B 33 3B), cmp of a slot with a constant or a
-// register (83 /7, 81 /7, 39), mul, imul, div, idiv (F7 /4 to /7)
+// register (83 /7, 81 /7, 39), mul, imul, div, idiv (F7 /4 to /7), imul of a slot with a constant (69, 6B)
 pub fn nbfu_reads(op: i64, reg: i64) -> i64 {
     if op == 139 {
         return 2;
     }
     if op == 57 {
+        return 2;
+    }
+    if op == 105 {
+        return 2;
+    }
+    if op == 107 {
         return 2;
     }
     if op < 64 {

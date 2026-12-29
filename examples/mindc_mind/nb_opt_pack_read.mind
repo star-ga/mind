@@ -210,6 +210,10 @@ pub fn nbpr_two(at: i64, p: i64, op: i64) -> i64 {
     if op == 126 {
         return nbpr_modrm(at, p, 0, 0);
     }
+    // cvttpd2dq: two positions of the kernel for columns
+    if op == 230 {
+        return nbpr_modrm(at, p, 0, 0);
+    }
     if op == 214 {
         return nbpr_modrm(at, p, 0, 0);
     }

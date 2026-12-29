@@ -5,7 +5,7 @@ one row here, with the part that owns it, and `intrinsic_id_table_lint.py` compa
 number with two rows, a use without a row and a row without a use are red. A new number gets its row first.
 
 - `kind`: the kind of a call that a part gives (`nb*_id`, `nb*_kind`). The next free one is 122.
-- `cell`: a word of the cell of a function (`nbwm_cell`), by its offset. The owner writes it. The next free one is +192.
+- `cell`: a word of the cell of a function (`nbwm_cell`), by its offset. The owner writes it. The next free one is +200.
 - `home`: a word of the context of the HOME lowering (`hm_new_ctx`), which stands in word +96 of the cell.
 - `plan`: a word of the record of the register homes (`nbh_new`), which stands in word +88 of the HOME context. The next free one is +272.
 - `flag`: a bit of the flags word of a compile (`uses_argv`). None is free.
@@ -54,6 +54,7 @@ number with two rows, a use without a row and a row without a use are red. A new
 | cell | 168 | nb_frame_array.mind | the body whose array literals have no mark yet |
 | cell | 176 | nb_frame_array_block.mind | words of the frame blocks so far |
 | cell | 184 | nb_assert.mind | record of the places of the asserts |
+| cell | 192 | nb_frame_array_block.mind | chain of the frame blocks (nbfb_note) |
 | home | 0 | main.mind | 0: this is no plan of registers |
 | home | 8 | main.mind | mark 1 |
 | home | 16 | main.mind | mark 2 |

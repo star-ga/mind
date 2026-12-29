@@ -64,6 +64,18 @@ pub fn nbfb_name() -> i64 {
     6727006088406856294
 }
 
+// The blocks that the lowering writes stand in a chain behind the let cell, +192: [first slot, slots, the one
+// before]. nb_opt_slots.mind moves a block as one piece and asks this chain which slots belong to it: the code
+// alone does not say it. Returns n.
+pub fn nbfb_note(cell: i64, first: i64, n: i64) -> i64 {
+    let r: i64 = __mind_alloc(24);
+    __mind_store_i64(r, first);
+    __mind_store_i64(r + 8, n);
+    __mind_store_i64(r + 16, __mind_load_i64(cell + 192));
+    __mind_store_i64(cell + 192, r);
+    n
+}
+
 // The node of a block of `bytes` bytes, for the source offset `at` (a message names it), or 0 when no block has
 // this size: the caller then keeps its other way.
 pub fn nbfb_node(buf: i64, at: i64, bytes: i64) -> i64 {
