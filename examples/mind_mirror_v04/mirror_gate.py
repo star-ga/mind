@@ -41,7 +41,7 @@ SEMANTIC_MANIFEST = TESTDATA / "SEMANTIC_MANIFEST.tsv"
 COMPILER = ROOT / "examples/mindc_mind/testdata/selfhost_loop/stage1.elf"
 sys.path.insert(0, str(ROOT / "examples/mindc_mind"))
 from _selfhost_sources import start_child  # noqa: E402  (the one start of a child that reads stdin)
-FROZEN_SEED_COUNT = 21
+FROZEN_SEED_COUNT = 29
 
 
 def sha(data: bytes) -> str:
@@ -64,10 +64,10 @@ def seed_modules():
 # compiler or the seed blob silently changed underneath it. Re-blessing is a
 # deliberate edit of these two constants in the commit that changes them.
 EXPECTED_COMPILER_SHA256 = (
-    "6b153a158da2bd2ce777da87b77969410a35ceca16caf75c68f2a919b02f97db"
+    "6b7e10a7cf039ffae936c5548ac3ad891cb377eef0a669097bf17b5664000df0"
 )
 EXPECTED_STD_SEED_SHA256 = (
-    "88b67cfd9770fa27108da0c908b500ae225373b7794956f7d794b0898b294fa9"
+    "c4ac846e4ad85314dda6db1fc247d3d7f96de032a92b9128946bba9a67a63501"
 )
 
 # Every subprocess this gate starts is bounded, so a hang is a reported failure

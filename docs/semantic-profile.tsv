@@ -1,16 +1,16 @@
 # Made by scripts/semantic_profile.py --write. Do not edit by hand. How to read it: docs/semantic-profile.md.
-# version 2 cells=8dc646802c879fd69c2bfd5a617f23b87852854e226cbd60db01dca1748f2341
+# version 3 cells=9931d9a4af6cd0397bbd66eaa68af134d08d9125406b2a91cc0080f4d31f2a99
 # source tests/lang_conformance/ROWS.tsv files=1 sha256=02cc8a87e3a5d14a1b9920f17c7e8c8fa22d88e9a5311b0fe02ed6f7325d87e2
-# source tests/lang_conformance/KNOWN_GAPS.tsv files=1 sha256=e2383f6d872dbe1a4202bf3bc7eac6dd84064ec31e1ca4f1c142d1eb5d7af307
+# source tests/lang_conformance/KNOWN_GAPS.tsv files=1 sha256=1804c433820fa9055757e555748299144a6abfdc63a93157a839ae1737ff71f7
 # source tests/lang_conformance/CD_KNOWN_GAPS.tsv files=1 sha256=a661f2e61b1cb4090a06f8ed572441b0eb1486852b37310083287fbde01b2d01
 # source tests/lang_conformance/*/*.mind files=297 sha256=505de49fdf1d1c04f506357af0e6f46541d00ec310b3a8f8b58015fbe61a83f9
-# source examples/mindc_mind/testdata/native_canaries/NATIVE_CANARIES.tsv files=1 sha256=011f6bcec34adfcdf6b3dcecca2116432232881205ddc6ae646cb884c76ca010
+# source examples/mindc_mind/testdata/native_canaries/NATIVE_CANARIES.tsv files=1 sha256=90ebb1d495c38f1f0fbe317b595161187a7ae976540a5046d23799cda3dd1034
 # source tests/cross_substrate_identity/*/reference_hashes.toml files=41 sha256=0a1735c6b47a8f160f500a006d5bf08160fc7ce2dd07dd4663a4e72d8fbeb1cd
 # source tests/native_canaries/fixtures/*/reference_hashes.toml files=21 sha256=41abab01577e72c8d794690e55c3ed511c5a9836bc80e12e801d7fe8414276dc
-# source docs/identity_coverage.toml files=1 sha256=dc4664aa94bd4ebb8373ad055268ef8c64c05e124ff86805e543079e1411919a
-# source std/*.mind files=90 sha256=7cd738ebcbc4efed531677d2e4dd2093a9bcacf1128e7950fef91f7976772c44
-# source src/intrinsics.rs files=1 sha256=c5c4f5653175ff5d79f614c97b9f54e6596b4f9f2e12ecbfa13fbfa17d8de376
-# source src/ast/mod.rs files=1 sha256=4885282ef6263291dd569fd44f56e102040dbd3f1143724aaea14eed7b97477c
+# source docs/identity_coverage.toml files=1 sha256=2046a1f80119921829eeca6deb9ce84f2d8bcdc76ccbb09efd2691ca97aeb534
+# source std/*.mind files=102 sha256=7ecc904abf8f8f11a78b84748a07e7ca1dad952df6bfd1af746d510fc506cd55
+# source src/intrinsics.rs files=1 sha256=719b2788d3e853259dbb6ab50fc2f3a9c343aaa7eec1c8898ebf93aa139b8f66
+# source src/ast/mod.rs files=1 sha256=2f4fd99abe2b632f4fa7e800d1521e6e66a9d77329353dff9d3188452ab465ec
 # source src/types/value.rs files=1 sha256=0fc0d4d830ad2778110e8a715860deee7f21cbb440023eeb1d86ab90c698bd7e
 # source src/ops/core_v1.rs files=1 sha256=99e70e477ab229ce52c240c5e5e7bb615a6a4137caaba0a8697c22a6ef495068
 # source src/ir/fp_mode.rs files=1 sha256=02c9700b165863bf1034ef6043bbba59913130954a1f182d48a7dee182c596fd
@@ -20,14 +20,14 @@
 # source examples/mindc_mind/native_lane_value_shapes_smoke.py files=1 sha256=05ff10f3c848c7acee924fe89a647b764c973f2c2df42b83d300ec84c26637ae
 # source examples/mindc_mind/native_canary_gate.py files=1 sha256=d42659452a4cf71ebb5733fe2279723659647bc84f5ea78e40f67d55a224cdf4
 # source tests/cross_substrate_identity.rs files=1 sha256=1e4ebb310577f4a30116f715ad845082b2c36f1d9fbbe90364fd8de0445ac536
-# source .github/actions/std-example-programs/action.yml files=1 sha256=c24a913f68fc266a97640b93b4ce3d3b819bb054d89f3ec69f708c2080dd573b
+# source .github/actions/std-example-programs/action.yml files=1 sha256=66e63ba83ac3235ff611fb292f51c4198dc1c26316b212f0afdde8816cde4fa9
 # source examples/mindc_mind/_value_shape_data.py files=1 sha256=c1349cd2399dd167f36ea6b859f99ce3389cab51eee024931bf31d452317a787
 # source examples/mindc_mind/testdata/native_libc_rows/ROWS.txt files=1 sha256=8d86b85b3ee0bcce4d888226057d836d52d6369bf8346c4c6dec301ebc4a8bf9
 # source examples/mindc_mind/testdata/guard_run_rows/ROWS.txt files=1 sha256=236539e718dab53e2279b82af28c4fa681f34cb6a425ee83f6f0a25b6e1681c6
 # source tests/xsi_quant/*.rs files=3 sha256=5b23a76c7f35b6fe750e3bb9bd83c634eefa195428092421cae475f06e1686e1
 # source tests/native_canaries/*.mind files=47 sha256=3ad742403100cdc7e80c1c5ab70539bde6d65176084496e7adc45e6f707fcfc4
-# source tests/native_lane_refusal_keys.rs files=1 sha256=38b45f311841f9fcd136d02d33ee8cd9ccd99ba2ee38966035e89a313a3d2b1b
-# source examples/mindc_mind/testdata/lane_keys.txt files=1 sha256=4c9d61fd0e9fe828f1f09dff146ecd37a0162f3b20aea84471a561bc4b69d444
+# source tests/native_lane_refusal_keys.rs files=1 sha256=96927d3aa1f15328c4ab60b951adecf6a77367efd3d2b988c1f0e93c10d1090d
+# source examples/mindc_mind/testdata/lane_keys.txt files=1 sha256=38c4a0e61641c772b407add2b5f242c1c79b678c8b28a4fbee5c087723f3ca4d
 construct	profile	what	check	check-mind	native-x86-64	mlir-x86-64	mlir-arm64	interpreter
 control/block_arg	strict-int	block expression as call argument	works LC:control/block_arg	works CD:control/block_arg	refused lane.source.block LC:control/block_arg ; gap native-only-gap: lane.source.block	no test	no test	no test
 control/block_expr	strict-int	block expression with one expression	works LC:control/block_expr	works CD:control/block_expr	refused lane.source.block LC:control/block_expr ; gap native-only-gap: lane.source.block	no test	no test	no test
@@ -302,8 +302,8 @@ types/neg_tensor_add_result	float-strict	the result shape of add is [2], not the
 types/neg_tensor_matmul_rank1	relaxed	matmul requires rank-2 or greater; rank 1 must be a shape error	not supported SP:errors.md:290-293 E3002 (operation requires specific ranks); shapes.md:262-282 ; gap loose: check accepts	refused no-code CD:types/neg_tensor_matmul_rank1 ; gap other-code: ERROR: return type mismatch at span [73, 92)	not supported SP:errors.md:290-293 E3002 (operation requires specific ranks); shapes.md:262-282	not supported SP:errors.md:290-293 E3002 (operation requires specific ranks); shapes.md:262-282	not supported SP:errors.md:290-293 E3002 (operation requires specific ranks); shapes.md:262-282	not supported SP:errors.md:290-293 E3002 (operation requires specific ranks); shapes.md:262-282
 types/neg_tensor_negative_dim	float-strict	a shape is a sequence of positive integers	refused E1001 LC:types/neg_tensor_negative_dim ; gap conformance-gap: E1001 for E3006	not supported SP:errors.md:310-313 E3006 (a dimension that is not positive); shapes.md:32-45 ; gap accepts-forbidden: check accepts	not supported SP:errors.md:310-313 E3006 (a dimension that is not positive); shapes.md:32-45	not supported SP:errors.md:310-313 E3006 (a dimension that is not positive); shapes.md:32-45	not supported SP:errors.md:310-313 E3006 (a dimension that is not positive); shapes.md:32-45	not supported SP:errors.md:310-313 E3006 (a dimension that is not positive); shapes.md:32-45
 types/neg_tensor_zero_dim	float-strict	the verifier rejects tensors with a zero extent	not supported SP:errors.md:310-313 E3006 (a dimension that is not positive); shapes.md:32-45 ; gap loose: check accepts	not supported SP:errors.md:310-313 E3006 (a dimension that is not positive); shapes.md:32-45 ; gap accepts-forbidden: check accepts	not supported SP:errors.md:310-313 E3006 (a dimension that is not positive); shapes.md:32-45	not supported SP:errors.md:310-313 E3006 (a dimension that is not positive); shapes.md:32-45	not supported SP:errors.md:310-313 E3006 (a dimension that is not positive); shapes.md:32-45	not supported SP:errors.md:310-313 E3006 (a dimension that is not positive); shapes.md:32-45
-types/neg_tuple_arity	strict-int	a (i64,i64) annotation requires a two-element tuple	not supported SP:errors.md:74-77 E2001 (type mismatch); types.md:29; grammar-syntax.ebnf:90 ; gap loose: check accepts	not supported SP:errors.md:74-77 E2001 (type mismatch); types.md:29; grammar-syntax.ebnf:90 ; gap accepts-forbidden: check accepts	not supported SP:errors.md:74-77 E2001 (type mismatch); types.md:29; grammar-syntax.ebnf:90	not supported SP:errors.md:74-77 E2001 (type mismatch); types.md:29; grammar-syntax.ebnf:90	not supported SP:errors.md:74-77 E2001 (type mismatch); types.md:29; grammar-syntax.ebnf:90	not supported SP:errors.md:74-77 E2001 (type mismatch); types.md:29; grammar-syntax.ebnf:90
-types/neg_tuple_elem_type	float-strict	tuple element types must agree with the annotation	not supported SP:errors.md:74-77 E2001 (type mismatch); types.md:29; types.md:57-65 ; gap loose: check accepts	not supported SP:errors.md:74-77 E2001 (type mismatch); types.md:29; types.md:57-65 ; gap accepts-forbidden: check accepts	not supported SP:errors.md:74-77 E2001 (type mismatch); types.md:29; types.md:57-65	not supported SP:errors.md:74-77 E2001 (type mismatch); types.md:29; types.md:57-65	not supported SP:errors.md:74-77 E2001 (type mismatch); types.md:29; types.md:57-65	not supported SP:errors.md:74-77 E2001 (type mismatch); types.md:29; types.md:57-65
+types/neg_tuple_arity	strict-int	a (i64,i64) annotation requires a two-element tuple	refused E2001 LC:types/neg_tuple_arity	not supported SP:errors.md:74-77 E2001 (type mismatch); types.md:29; grammar-syntax.ebnf:90 ; gap accepts-forbidden: check accepts	refused no-code LC:types/neg_tuple_arity	not supported SP:errors.md:74-77 E2001 (type mismatch); types.md:29; grammar-syntax.ebnf:90	not supported SP:errors.md:74-77 E2001 (type mismatch); types.md:29; grammar-syntax.ebnf:90	not supported SP:errors.md:74-77 E2001 (type mismatch); types.md:29; grammar-syntax.ebnf:90
+types/neg_tuple_elem_type	float-strict	tuple element types must agree with the annotation	refused E2001 LC:types/neg_tuple_elem_type	not supported SP:errors.md:74-77 E2001 (type mismatch); types.md:29; types.md:57-65 ; gap accepts-forbidden: check accepts	refused no-code LC:types/neg_tuple_elem_type	not supported SP:errors.md:74-77 E2001 (type mismatch); types.md:29; types.md:57-65	not supported SP:errors.md:74-77 E2001 (type mismatch); types.md:29; types.md:57-65	not supported SP:errors.md:74-77 E2001 (type mismatch); types.md:29; types.md:57-65
 types/option_none	strict-int	Option<T> None and unwrap_or	works LC:types/option_none	refused no-code CD:types/option_none ; gap refuses-defined: ERROR: return type mismatch at span [54, 75)	refused lane.source.unbound LC:types/option_none ; gap native-only-gap: lane.source.unbound	no test	no test	no test
 types/option_some	strict-int	Option<T> with Some(T)	works LC:types/option_some	works CD:types/option_some	refused lane.call.unknown LC:types/option_some ; gap native-only-gap: lane.call.unknown	no test	no test	no test
 types/prim_bool	strict-int	bool is a listed primitive, tested by an if	works LC:types/prim_bool	works CD:types/prim_bool	works LC:types/prim_bool	no test	no test	no test
@@ -407,6 +407,7 @@ std/hpack	strict-int	import of `std.hpack`	no test	no test	no test	no test	no te
 std/http	strict-int	import of `std.http`	no test	no test	no test	no test	no test	no test
 std/http2_frame	strict-int	import of `std.http2_frame`	no test	no test	no test	no test	no test	no test
 std/https	strict-int	import of `std.https`	no test	no test	no test	no test	no test	no test
+std/https_errors	strict-int	import of `std.https_errors`	no test	no test	no test	no test	no test	no test
 std/https_http1	strict-int	import of `std.https_http1`	no test	no test	no test	no test	no test	no test
 std/https_io	strict-int	import of `std.https_io`	no test	no test	no test	no test	no test	no test
 std/https_probe	strict-int	import of `std.https_probe`	no test	no test	no test	no test	no test	no test
@@ -429,6 +430,8 @@ std/mlkem768	strict-int	import of `std.mlkem768`	no test	no test	no test	no test
 std/net	strict-int	import of `std.net`	no test	no test	no test	no test	no test	no test
 std/num	float-strict	import of `std.num`	no test	no test	no test	no test	no test	no test
 std/os_evidence	strict-int	import of `std.os_evidence`	no test	no test	no test	no test	no test	no test
+std/p256_ecdh	strict-int	import of `std.p256_ecdh`	no test	no test	no test	no test	no test	no test
+std/p256_field	strict-int	import of `std.p256_field`	no test	no test	no test	no test	no test	no test
 std/posix	strict-int	import of `std.posix`	no test	no test	no test	no test	no test	no test
 std/posix_sys	strict-int	import of `std.posix_sys`	no test	no test	no test	no test	no test	no test
 std/process	strict-int	import of `std.process`	no test	no test	no test	no test	no test	no test
@@ -453,11 +456,20 @@ std/time	strict-int	import of `std.time`	no test	no test	no test	no test	no test
 std/tls13_client_api	strict-int	import of `std.tls13_client_api`	no test	no test	no test	no test	no test	no test
 std/tls13_client_core	strict-int	import of `std.tls13_client_core`	no test	no test	no test	no test	no test	no test
 std/tls13_client_hello	strict-int	import of `std.tls13_client_hello`	no test	no test	no test	no test	no test	no test
+std/tls13_client_kex	strict-int	import of `std.tls13_client_kex`	no test	no test	no test	no test	no test	no test
 std/tls13_finished	strict-int	import of `std.tls13_finished`	no test	no test	no test	no test	no test	no test
 std/tls13_handshake	strict-int	import of `std.tls13_handshake`	no test	no test	no test	no test	no test	no test
 std/tls13_keyschedule	strict-int	import of `std.tls13_keyschedule`	no test	no test	no test	no test	no test	no test
 std/tls13_record	strict-int	import of `std.tls13_record`	no test	no test	no test	no test	no test	no test
-std/toml	strict-int	import of `std.toml`	no test	no test	no test	no test	no test	no test
+std/toml	float-strict	import of `std.toml`	no test	no test	no test	no test	no test	no test
+std/toml_date	strict-int	import of `std.toml_date`	no test	no test	no test	no test	no test	no test
+std/toml_dump	strict-int	import of `std.toml_dump`	no test	no test	no test	no test	no test	no test
+std/toml_float	strict-int	import of `std.toml_float`	no test	no test	no test	no test	no test	no test
+std/toml_number	strict-int	import of `std.toml_number`	no test	no test	no test	no test	no test	no test
+std/toml_scan	strict-int	import of `std.toml_scan`	no test	no test	no test	no test	no test	no test
+std/toml_string	strict-int	import of `std.toml_string`	no test	no test	no test	no test	no test	no test
+std/toml_table	strict-int	import of `std.toml_table`	no test	no test	no test	no test	no test	no test
+std/toml_value	strict-int	import of `std.toml_value`	no test	no test	no test	no test	no test	no test
 std/tui	strict-int	import of `std.tui`	no test	no test	no test	no test	no test	no test
 std/vec	strict-int	import of `std.vec`	works LC:lexical/std_vec	works CD:lexical/std_vec	works LC:lexical/std_vec	no test	no test	no test
 std/x25519	strict-int	import of `std.x25519`	no test	no test	no test	no test	no test	no test

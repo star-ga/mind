@@ -63,21 +63,21 @@ An operator or a tensor operation has one row for each operand class, thus it ca
 
 | target | works | refused | not supported | no test | all |
 |---|---|---|---|---|---|
-| check | 212 | 83 | 41 | 269 | 605 |
-| check-mind | 195 | 65 | 76 | 269 | 605 |
-| native-x86-64 | 156 | 126 | 60 | 263 | 605 |
-| mlir-x86-64 | 68 | 0 | 141 | 396 | 605 |
-| mlir-arm64 | 65 | 0 | 141 | 399 | 605 |
-| interpreter | 17 | 0 | 101 | 487 | 605 |
-| all | 713 | 274 | 560 | 2083 | 3630 |
+| check | 212 | 85 | 39 | 281 | 617 |
+| check-mind | 195 | 65 | 76 | 281 | 617 |
+| native-x86-64 | 156 | 128 | 58 | 275 | 617 |
+| mlir-x86-64 | 68 | 0 | 141 | 408 | 617 |
+| mlir-arm64 | 65 | 0 | 141 | 411 | 617 |
+| interpreter | 17 | 0 | 101 | 499 | 617 |
+| all | 713 | 278 | 556 | 2155 | 3702 |
 
 ## Totals by profile
 
 | profile | works | refused | not supported | no test | all |
 |---|---|---|---|---|---|
-| strict-int | 627 | 213 | 482 | 1666 | 2988 |
+| strict-int | 627 | 215 | 480 | 1732 | 3054 |
 | q16 | 8 | 4 | 0 | 90 | 102 |
-| float-strict | 78 | 54 | 69 | 297 | 498 |
+| float-strict | 78 | 56 | 67 | 303 | 504 |
 | relaxed | 0 | 3 | 9 | 30 | 42 |
 
 ## control/
@@ -385,8 +385,8 @@ No cell works and none is refused: mlir-x86-64, mlir-arm64, interpreter.
 | `neg_tensor_matmul_rank1` | relaxed | matmul requires rank-2 or greater; rank 1 must be a shape error | not supported* | refused* | not supported |
 | `neg_tensor_negative_dim` | float-strict | a shape is a sequence of positive integers | `E1001`* | not supported* | not supported |
 | `neg_tensor_zero_dim` | float-strict | the verifier rejects tensors with a zero extent | not supported* | not supported* | not supported |
-| `neg_tuple_arity` | strict-int | a (i64,i64) annotation requires a two-element tuple | not supported* | not supported* | not supported |
-| `neg_tuple_elem_type` | float-strict | tuple element types must agree with the annotation | not supported* | not supported* | not supported |
+| `neg_tuple_arity` | strict-int | a (i64,i64) annotation requires a two-element tuple | `E2001` | not supported* | refused |
+| `neg_tuple_elem_type` | float-strict | tuple element types must agree with the annotation | `E2001` | not supported* | refused |
 | `option_none` | strict-int | Option<T> None and unwrap_or | works | refused* | `lane.source.unbound`* |
 | `option_some` | strict-int | Option<T> with Some(T) | works | works | `lane.call.unknown`* |
 | `prim_bool` | strict-int | bool is a listed primitive, tested by an if | works | works | works |
@@ -483,7 +483,7 @@ No test on any target: `isize`, `usize`.
 
 No cell works and none is refused: interpreter.
 
-No test on any target: `aes_gcm`, `arena`, `async`, `bignum`, `bignum_text`, `blas`, `chacha20_poly1305`, `cli`, `cpu_affinity`, `cpu_affinity_sys`, `dns`, `ecdsa_p256`, `entropy`, `evidence`, `evidence_mic`, `fs`, `fs_checked`, `hkdf`, `hpack`, `http`, `http2_frame`, `https`, `https_http1`, `https_io`, `https_probe`, `https_record`, `https_url`, `io_canon`, `iouring`, `keccak`, `llvm`, `mic_record`, `mic_record_table`, `mic_record_wire`, `mic_results`, `mlir`, `mlkem768`, `net`, `num`, `os_evidence`, `posix`, `posix_sys`, `process`, `procgroup`, `procgroup_sys`, `procgroup_text`, `rational`, `reactor`, `regex`, `ring`, `rsa_pss`, `sha256`, `sha512`, `string_edit`, `string_f64`, `string_f64_core`, `string_f64_parse`, `string_text`, `string_utf8`, `time`, `tls13_client_api`, `tls13_client_core`, `tls13_client_hello`, `tls13_finished`, `tls13_handshake`, `tls13_keyschedule`, `tls13_record`, `toml`, `tui`, `x25519`, `x25519mlkem768`, `x509`, `x509_bignum`, `x509_bundle`, `x509_der`, `x509_evidence`, `x509_ext`, `x509_name`, `x509_nc`, `x509_p384`, `x509_path`, `x509_record`, `x509_sig`.
+No test on any target: `aes_gcm`, `arena`, `async`, `bignum`, `bignum_text`, `blas`, `chacha20_poly1305`, `cli`, `cpu_affinity`, `cpu_affinity_sys`, `dns`, `ecdsa_p256`, `entropy`, `evidence`, `evidence_mic`, `fs`, `fs_checked`, `hkdf`, `hpack`, `http`, `http2_frame`, `https`, `https_errors`, `https_http1`, `https_io`, `https_probe`, `https_record`, `https_url`, `io_canon`, `iouring`, `keccak`, `llvm`, `mic_record`, `mic_record_table`, `mic_record_wire`, `mic_results`, `mlir`, `mlkem768`, `net`, `num`, `os_evidence`, `p256_ecdh`, `p256_field`, `posix`, `posix_sys`, `process`, `procgroup`, `procgroup_sys`, `procgroup_text`, `rational`, `reactor`, `regex`, `ring`, `rsa_pss`, `sha256`, `sha512`, `string_edit`, `string_f64`, `string_f64_core`, `string_f64_parse`, `string_text`, `string_utf8`, `time`, `tls13_client_api`, `tls13_client_core`, `tls13_client_hello`, `tls13_client_kex`, `tls13_finished`, `tls13_handshake`, `tls13_keyschedule`, `tls13_record`, `toml`, `toml_date`, `toml_dump`, `toml_float`, `toml_number`, `toml_scan`, `toml_string`, `toml_table`, `toml_value`, `tui`, `x25519`, `x25519mlkem768`, `x509`, `x509_bignum`, `x509_bundle`, `x509_der`, `x509_evidence`, `x509_ext`, `x509_name`, `x509_nc`, `x509_p384`, `x509_path`, `x509_record`, `x509_sig`.
 
 ## kernel/
 

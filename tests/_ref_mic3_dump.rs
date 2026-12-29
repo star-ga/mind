@@ -1,7 +1,7 @@
 // Committed self-host reference generator (A9b): reconstruct
 // emit_mic3(seeded+pruned combined IR) exactly as the deleted `mind-native`
 // backend did, for every native_elf fixture + main, EXCLUDING std.http/llvm/mlir
-// to match the frozen native_elf oracle (21 modules). Prints one
+// to match the seed modules of the std manifest (29 modules). Prints one
 // `REF <name>: ... note=<64-hex>` line per case (and writes _ref_<name>.note) —
 // the SHA-256 of emit_mic3(pruned IR), i.e. the ELF's PT_NOTE trace-hash.
 //
@@ -64,6 +64,14 @@ const KEEP: &[&str] = &[
     "std.string",
     "std.time",
     "std.toml",
+    "std.toml_date",
+    "std.toml_dump",
+    "std.toml_float",
+    "std.toml_number",
+    "std.toml_scan",
+    "std.toml_string",
+    "std.toml_table",
+    "std.toml_value",
     "std.tui",
     "std.vec",
 ];
