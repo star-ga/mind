@@ -43,7 +43,8 @@ pub fn nbff_made(buf: i64, w: i64, c: i64) -> i64 {
     }
     let v: i64 = ast_child2(w);
     if v == 0 {
-        return 0;
+        // The row test (nb_loop_test.mind) says so of the loop that it makes from a range.
+        return ast_aux(w);
     }
     nbl_named(buf, v, ast_span_lo(c), ast_span_hi(c))
 }
