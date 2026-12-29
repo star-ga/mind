@@ -168,6 +168,8 @@ pub fn nbfa_use(w: i64, node: i64, k: i64) -> i64 {
 }
 
 // The array of a read, a store or a method call, else 0.
+// deferred: `&a[0]` is refused today. When the language takes the address of an element, this line would let the
+// array stay in the frame: ask then for the node above the read too.
 pub fn nbfa_base(node: i64, k: i64) -> i64 {
     if (k - ast_index()) * (k - ast_index_assign()) * (k - ast_method()) == 0 {
         return ast_child0(node);
