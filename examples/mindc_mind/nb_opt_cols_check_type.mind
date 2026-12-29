@@ -164,7 +164,8 @@ pub fn nbcv_ty_row(cv: i64, s: i64, place: i64) -> i64 {
         // The counter of a range `for` has the type of the end of its loop.
         return nbcv_ty(cv, nblc_f(nblc_f(s, 3), 4));
     }
-    let w: i64 = if place == 0 && nbcv_narrow(nblc_f(s, 4)) + nbcv_narrow(nblc_f(s, 3)) > 0 { 3 } else { nbfn_type(nbcv_g(cv, 1), nblc_f(s, 4)) };
+    let narrow: i64 = if place == 0 { nbcv_narrow(nblc_f(s, 4)) + nbcv_narrow(nblc_f(s, 3)) } else { 0 };
+    let w: i64 = if narrow > 0 { 3 } else { nbfn_type(nbcv_g(cv, 1), nblc_f(s, 4)) };
     if w != 0 {
         return w;
     }
