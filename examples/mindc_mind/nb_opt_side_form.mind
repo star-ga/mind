@@ -9,6 +9,8 @@
 // fire. PART RULE: intrinsics, std and other parts only.
 
 import nb_ast;
+import nb_lastdef;
+import nb_loop_fill_node;
 import nb_opt_licm_facts;
 import nb_opt_side_node;
 import nb_opt_side_node2;
@@ -38,7 +40,48 @@ pub fn nbsd_type_text(buf: i64, t: i64) -> i64 {
     0
 }
 
+// 1 iff the type leaf of a `let` has a text. The counter of a range has a leaf with none: its class is that of its value.
+pub fn nbsd_typed(t: i64) -> i64 {
+    if t == 0 {
+        return 0;
+    }
+    nbl_f(t, 2) > nbl_f(t, 1)
+}
+
+// The class that a function gives: the word behind `->` in front of its body, 0 when there is none.
+pub fn nbsd_gives(buf: i64, f: i64) -> i64 {
+    let end: i64 = nbl_f(nbl_f(f, 5), 1);
+    let mut i: i64 = nbl_f(nbl_f(f, 3), 2);
+    // `->`
+    while i + 1 < end {
+        if (__mind_load_i64(buf + i) & 65535) == 15917 {
+            i = i + 2;
+            while nbsd_byte(buf, i) == 32 {
+                i = i + 1;
+            }
+            let c: i64 = nbsd_byte(buf, i + 3);
+            if c != 32 {
+                if c != 123 {
+                    if c != 10 {
+                        return 0;
+                    }
+                }
+            }
+            return nbsd_type_text(buf, nbl_ident(i, i + 3));
+        }
+        i = i + 1;
+    }
+    0
+}
+
 pub fn nbsd_ty_name(cx: i64, leaf: i64, d: i64) -> i64 {
+    // The walk of the names (nb_opt_cols_names.mind) keeps the class of each name that it has met.
+    if nbsd_g(cx, 46) != 0 {
+        let at: i64 = nbsd_find(nbsd_g(cx, 0), nbsd_g(cx, 46), leaf);
+        if at >= 0 {
+            return nbsd_at(nbsd_g(cx, 47), at);
+        }
+    }
     let buf: i64 = nbsd_g(cx, 0);
     let lets: i64 = nbsd_g(cx, 27);
     let mut t: i64 = 0 - 1;
@@ -46,7 +89,7 @@ pub fn nbsd_ty_name(cx: i64, leaf: i64, d: i64) -> i64 {
     while i < nbsd_len(lets) {
         let l: i64 = nbsd_at(lets, i);
         if nbsd_eq(buf, nbl_f(l, 3), leaf) == 1 {
-            let one: i64 = if nbl_f(l, 4) != 0 {
+            let one: i64 = if nbsd_typed(nbl_f(l, 4)) == 1 {
                 nbsd_type_text(buf, nbl_f(l, 4))
             } else {
                 nbsd_ty(cx, nbl_f(l, 5), d + 1)
@@ -176,15 +219,24 @@ pub fn nbsd_ty_of(cx: i64, e: i64, d: i64) -> i64 {
     }
     if k == ast_call() {
         let m: i64 = nbsd_mem(nbsd_g(cx, 0), nbl_f(e, 3));
-        return if m > 0 {
-            if m < 100 {
+        if m > 0 {
+            return if m < 100 {
                 1
             } else {
                 0
-            }
-        } else {
-            0
-        };
+            };
+        }
+        let c: i64 = nbfn_call_class(nbsd_g(cx, 0), e);
+        if c == 33 {
+            return 2;
+        }
+        if c == 34 {
+            return 1;
+        }
+        let k: i64 = nb_last_def_idx(nbsd_g(cx, 0), nbsd_g(cx, 2), nbsd_g(cx, 3), nbl_f(nbl_f(e, 3), 1), nbl_f(nbl_f(e, 3), 2));
+        if k >= 0 {
+            return nbsd_gives(nbsd_g(cx, 0), __mind_load_i64(nbsd_g(cx, 2) + k * 8));
+        }
     }
     0
 }
