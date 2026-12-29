@@ -19,6 +19,7 @@ import nb_loop_keep_tree;
 import nb_opt_level;
 import nb_opt_licm_facts;
 import nb_masked_copy;
+import nb_masked_copy_verdict;
 
 // ---- statements without a store ----
 // 1 iff s stores nothing, calls nothing and holds no loop: `let`s, assignments, `if`s and the ways out of a round.
@@ -264,5 +265,5 @@ pub fn nbss_fn_node(buf: i64, node: i64, before: i64, flags: i64) -> i64 {
     let l: i64 = nbfn_list(ast_aux(nb) + 1);
     let _q: i64 = nbfn_add(l, nbfn_let(fx, 80, nbfb_node(buf, ast_span_lo(node), nbsr_bytes())));
     let _c: i64 = nbkt_copy(l, ast_child0(nb), 0, ast_aux(nb));
-    nbl_with(node, 5, nbl_with(nbl_with(nb, 3, l + 16), 6, nbfn_len(l)))
+    nbsz_verdict(buf, node, nbl_with(node, 5, nbl_with(nbl_with(nb, 3, l + 16), 6, nbfn_len(l))))
 }

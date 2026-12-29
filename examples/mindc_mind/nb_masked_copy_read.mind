@@ -1,0 +1,372 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The second reading of the column rule (nb_masked_copy.mind), one round of the loop. It uses no function of the finder (nb_masked_copy_form.mind,
+// nb_masked_copy_way.mind, nb_masked_copy.mind): it reads the loop as written and the statements that fill an entry side by side.
+//
+// Each statement of the program must stand in the fill with the key as the name k2, in its order, under the same conditions, or be one
+// of these: a `let` with no load and no way to end the program, whose name the fill never reads; a step of the counter; `continue`; the
+// three stores of a way, for which the fill has the word of their three bytes, each at the offset where the program stores it. A way
+// with no store has no word. So for one key the fill gives the word of what the program draws, and it makes each load that the
+// program makes.
+//
+// The record cx: 0 text block, 1 buffer (the tx of nb_loop_fill_node.mind), 2 the loop as written, 3 the counter, 4 the key leaf,
+//   5 the names left out (list), 6 D as a sum, 7 W as a sum, 8 the `let`s of the body (list), 9 the record vx of nb_loop_fill_proof.mind,
+//  10 the rows of the stores (list)
+// PART RULE: intrinsics and other parts only.
+
+import nb_loop_fill_node;
+import nb_loop_fill_proof;
+import nb_loop_fill_pure;
+import nb_loop_fill_ranges;
+import nb_opt_licm_scan;
+
+pub fn nbsq_at(cx: i64, k: i64) -> i64 {
+    __mind_load_i64(cx + k * 8)
+}
+pub fn nbsq_buf(cx: i64) -> i64 {
+    __mind_load_i64(cx + 8)
+}
+pub fn nbsq_and(a: i64, b: i64) -> i64 {
+    if a == 0 {
+        return 0;
+    }
+    if b == 0 {
+        return 0;
+    }
+    1
+}
+// How often the name of leaf has role `mode` (1 assigned, 2 bound, 4 any) below node.
+pub fn nbsq_scan(cx: i64, node: i64, mode: i64, leaf: i64) -> i64 {
+    nblc_scan(nbsq_buf(cx), node, mode, nblc_f(leaf, 1), nblc_f(leaf, 2))
+}
+pub fn nbsq_pure(cx: i64, e: i64, loads: i64) -> i64 {
+    nbfc_pure(nbsq_at(cx, 9), 0, 0, e, 0, loads)
+}
+
+// ---- the end of a way ----
+// 1 iff statement i of block b and all behind it are `C = C + 1`, or that and `continue`, or nothing.
+pub fn nbsq_over(cx: i64, b: i64, i: i64) -> i64 {
+    let left: i64 = nblc_f(b, 6) - i;
+    if left <= 0 {
+        return 1;
+    }
+    if left > 2 {
+        return 0;
+    }
+    let c: i64 = nbsq_at(cx, 3);
+    let step: i64 = nbfn_new(21, c, 0, nbfn_bin(1, c, nbfn_int(1)), 0);
+    if nbfp_eq(nbsq_buf(cx), nbfc_stmt(b, i), step) == 0 {
+        return 0;
+    }
+    if left == 1 {
+        return 1;
+    }
+    nbfc_is(nbfc_stmt(b, i + 1), 23)
+}
+pub fn nbsq_leaves(b: i64) -> i64 {
+    if nbfc_is(b, 10) == 0 {
+        return 0;
+    }
+    nbfc_is(nbfc_stmt(b, nblc_f(b, 6) - 1), 23)
+}
+
+// ---- a way ----
+// 1 iff the statements of block a (as written) from i on are what the statements of block b (the fill, k2 written out as the key) from
+// j on say. b = 0: an empty block.
+pub fn nbsq_way(cx: i64, a: i64, i: i64, b: i64, j: i64) -> i64 {
+    if nbfc_is(a, 10) == 0 {
+        return 0;
+    }
+    let m: i64 = if b == 0 {
+        0
+    } else {
+        nblc_f(b, 6)
+    };
+    if nbsq_over(cx, a, i) == 1 {
+        return nbfp_same_word(j, m);
+    }
+    let s: i64 = nbfc_stmt(a, i);
+    let t: i64 = if j < m {
+        nbfc_stmt(b, j)
+    } else {
+        0
+    };
+    let k: i64 = nblc_f(s, 0);
+    if k == 6 {
+        if nbfv_hidden(nbsq_buf(cx), nblc_f(s, 3)) >= 0 {
+            return 0;
+        }
+        if nbsq_scan(cx, nbsq_at(cx, 2), 2, nblc_f(s, 3)) != 1 {
+            return 0;
+        }
+        if t != 0 {
+            if nbfp_eq(nbsq_buf(cx), s, t) == 1 {
+                return nbsq_and(nbsq_pure(cx, nblc_f(s, 5), 1), nbsq_way(cx, a, i + 1, b, j + 1));
+            }
+        }
+        if nbsq_pure(cx, nblc_f(s, 5), 0) == 0 {
+            return 0;
+        }
+        let _d: i64 = nbfn_add(nbsq_at(cx, 5), nblc_f(s, 3));
+        return nbsq_way(cx, a, i + 1, b, j);
+    }
+    if t == 0 {
+        return 0;
+    }
+    if j + 1 != m {
+        return 0;
+    }
+    if k == 4 {
+        return nbsq_word(cx, a, i, t);
+    }
+    if k != 16 {
+        return 0;
+    }
+    if nbfc_is(t, 16) == 0 {
+        return 0;
+    }
+    if nbsq_and(nbfp_eq(nbsq_buf(cx), nblc_f(s, 3), nblc_f(t, 3)), nbsq_pure(cx, nblc_f(s, 3), 1)) == 0 {
+        return 0;
+    }
+    if nbsq_way(cx, nblc_f(s, 4), 0, nblc_f(t, 4), 0) == 0 {
+        return 0;
+    }
+    let e: i64 = nblc_f(s, 5);
+    if nbsq_leaves(nblc_f(s, 4)) == 1 {
+        if e != 0 {
+            return 0;
+        }
+        return nbsq_way(cx, a, i + 1, nblc_f(t, 5), 0);
+    }
+    if nbsq_over(cx, a, i + 1) == 0 {
+        return 0;
+    }
+    if e == 0 {
+        if nblc_f(t, 5) == 0 {
+            return 1;
+        }
+        return nbfp_same_word(nblc_f(nblc_f(t, 5), 6), 0);
+    }
+    nbsq_way(cx, e, 0, nblc_f(t, 5), 0)
+}
+
+// ---- three stores and their word ----
+// The offset 0, 1 or 2 of the address e against D, or -1. Its step for one row must be W.
+pub fn nbsq_offset(cx: i64, e: i64) -> i64 {
+    let buf: i64 = nbsq_buf(cx);
+    let p: i64 = nbfp_read(buf, nbsq_at(cx, 8), e);
+    let d: i64 = nbfp_sum(buf, p, nbsq_at(cx, 6), 0 - 1);
+    let g: i64 = nbfp_sum(buf, nbfp_gain(buf, p, nbsq_at(cx, 3)), nbsq_at(cx, 7), 0 - 1);
+    if nbsq_and(nbfp_is_number(d, 0), nbfp_is_number(g, 0)) == 0 {
+        return 0 - 1;
+    }
+    if nbfp_number(g) != 0 {
+        return 0 - 1;
+    }
+    let n: i64 = nbfp_number(d);
+    if n < 0 {
+        return 0 - 1;
+    }
+    if n > 2 {
+        return 0 - 1;
+    }
+    n
+}
+
+// `(x & 255) | ((y & 255) << 8) | ((z & 255) << 16) | 2^31` for the three values at v.
+pub fn nbsq_colour(v: i64) -> i64 {
+    let x: i64 = nbfn_bin(11, __mind_load_i64(v), nbfn_int(255));
+    let y: i64 = nbfn_bin(14, nbfn_bin(11, __mind_load_i64(v + 8), nbfn_int(255)), nbfn_int(8));
+    let z: i64 = nbfn_bin(14, nbfn_bin(11, __mind_load_i64(v + 16), nbfn_int(255)), nbfn_int(16));
+    nbfn_bin(12, nbfn_bin(12, nbfn_bin(12, x, y), z), nbfn_int(2147483648))
+}
+
+// 1 iff the statements i to i + 2 of block a store one byte each to D, D + 1 and D + 2, the way ends behind them, and t gives V their word.
+pub fn nbsq_word(cx: i64, a: i64, i: i64, t: i64) -> i64 {
+    let buf: i64 = nbsq_buf(cx);
+    if nbsq_over(cx, a, i + 3) * nbfp_same_word(nbfc_sets(buf, t, 21), 85) == 0 {
+        return 0;
+    }
+    let v: i64 = __mind_alloc(24);
+    __mind_store_i64(v, 0);
+    __mind_store_i64(v + 8, 0);
+    __mind_store_i64(v + 16, 0);
+    let mut n: i64 = 0;
+    while n < 3 {
+        let s: i64 = nbfc_stmt(a, i + n);
+        if nbfc_is(s, 4) == 0 {
+            return 0;
+        }
+        if nbfn_call_class(buf, s) != 17 {
+            return 0;
+        }
+        let at: i64 = nbsq_offset(cx, nbfn_arg(s, 0));
+        if at < 0 {
+            return 0;
+        }
+        if __mind_load_i64(v + at * 8) != 0 {
+            return 0;
+        }
+        if nbsq_pure(cx, nbfn_arg(s, 1), 1) == 0 {
+            return 0;
+        }
+        __mind_store_i64(v + at * 8, nbfn_arg(s, 1));
+        if nbfv_store(nbsq_at(cx, 9), nbfn_arg(s, 0), 1, nbsq_at(cx, 10)) == 0 {
+            return 0;
+        }
+        n = n + 1;
+    }
+    nbfp_eq(buf, nblc_f(t, 5), nbsq_colour(v))
+}
+
+// ---- the key in a range ----
+// The truth of `x OP v` for each x of lo to hi: 1 or 0, or 2 when it is not the same for all.
+pub fn nbsq_range(op: i64, lo: i64, hi: i64, v: i64) -> i64 {
+    if op == 5 {
+        return nbsq_side(hi < v, lo >= v);
+    }
+    if op == 8 {
+        return nbsq_side(hi <= v, lo > v);
+    }
+    if op == 6 {
+        return nbsq_side(lo > v, hi <= v);
+    }
+    if op == 9 {
+        return nbsq_side(lo >= v, hi < v);
+    }
+    if op == 7 {
+        return nbsq_side(lo == v && hi == v, hi < v || lo > v);
+    }
+    if op == 10 {
+        return nbsq_side(hi < v || lo > v, lo == v && hi == v);
+    }
+    2
+}
+pub fn nbsq_side(yes: bool, no: bool) -> i64 {
+    if yes {
+        return 1;
+    }
+    if no {
+        return 0;
+    }
+    2
+}
+
+// The condition e as 1, 0 or 2 for each key of lo to hi. Word 0 of seen gets 1 when something else than the key is asked on the way,
+// word 1 when a load with a step of 64 bytes or more for one key is made on the way for each such key.
+pub fn nbsq_truth(cx: i64, e: i64, lo: i64, hi: i64, seen: i64) -> i64 {
+    let x: i64 = nbfp_skip(e);
+    if x == 0 {
+        return 2;
+    }
+    let buf: i64 = nbsq_buf(cx);
+    let k: i64 = nblc_f(x, 0);
+    if k == 1 {
+        return nbsq_range(10, nbfn_lit(buf, x), nbfn_lit(buf, x), 0);
+    }
+    if k == 16 {
+        let c: i64 = nbsq_truth(cx, nblc_f(x, 3), lo, hi, seen);
+        if c == 1 {
+            return nbsq_truth(cx, nbfc_only(nblc_f(x, 4)), lo, hi, seen);
+        }
+        if c == 0 {
+            return nbsq_truth(cx, nbfc_only(nblc_f(x, 5)), lo, hi, seen);
+        }
+        return 2;
+    }
+    if k == 3 {
+        let r: i64 = nbfp_skip(nblc_f(x, 4));
+        let l: i64 = nbfp_skip(nblc_f(x, 3));
+        if nbfc_is(r, 1) == 1 {
+            let v: i64 = nbfn_lit(buf, r);
+            if nbfp_eq(buf, l, nbsq_at(cx, 4)) == 1 {
+                return nbsq_range(nblc_f(x, 6), lo, hi, v);
+            }
+            if v == 0 {
+                if (nblc_f(x, 6) - 10) * (nblc_f(x, 6) - 7) == 0 {
+                    let t: i64 = nbsq_truth(cx, l, lo, hi, seen);
+                    if t == 2 {
+                        return 2;
+                    }
+                    return nbsq_range(nblc_f(x, 6), t, t, 0);
+                }
+            }
+        }
+    }
+    __mind_store_i64(seen, 1);
+    let _l: i64 = nbsq_steps(cx, x, seen);
+    2
+}
+
+// The loads of e that run whenever e does: word 1 of seen gets 1 for one that shows the key.
+pub fn nbsq_steps(cx: i64, e: i64, seen: i64) -> i64 {
+    if e == 0 {
+        return 0;
+    }
+    let k: i64 = nblc_f(e, 0);
+    if k == 3 {
+        return nbsq_steps(cx, nblc_f(e, 3), seen) + nbsq_steps(cx, nblc_f(e, 4), seen);
+    }
+    if (k - 12) * (k - 14) * (k - 15) * (k - 25) * (k - 16) == 0 {
+        return nbsq_steps(cx, nblc_f(e, 3), seen);
+    }
+    if k != 4 {
+        return 0;
+    }
+    let buf: i64 = nbsq_buf(cx);
+    let c: i64 = nbfn_call_class(buf, e);
+    if c == 0 {
+        return 0;
+    }
+    if c < 9 {
+        let g: i64 = nbfp_gain(buf, nbfp_read(buf, nbsq_at(cx, 8), nbfn_arg(e, 0)), nbsq_at(cx, 4));
+        if nbfp_is_number(g, 0) == 1 {
+            let n: i64 = nbfp_number(g);
+            if n >= 64 || n <= 0 - 64 {
+                __mind_store_i64(seen + 8, 1)
+            }
+        }
+    }
+    nbsq_steps(cx, nbfn_arg(e, 0), seen)
+}
+
+// 1 iff a round with a key of lo to hi does nothing, from statement i of block b on.
+pub fn nbsq_nothing(cx: i64, b: i64, i: i64, lo: i64, hi: i64) -> i64 {
+    if nbsq_over(cx, b, i) == 1 {
+        return 1;
+    }
+    let s: i64 = nbfc_stmt(b, i);
+    if nbfc_is(s, 6) == 1 {
+        return nbsq_and(nbsq_pure(cx, nblc_f(s, 5), 0), nbsq_nothing(cx, b, i + 1, lo, hi));
+    }
+    if nbfc_is(s, 16) == 0 {
+        return 0;
+    }
+    let seen: i64 = __mind_alloc(16);
+    __mind_store_i64(seen, 0);
+    __mind_store_i64(seen + 8, 0);
+    let t: i64 = nbsq_truth(cx, nblc_f(s, 3), lo, hi, seen);
+    if t == 2 || __mind_load_i64(seen) != 0 {
+        return 0;
+    }
+    let arm: i64 = if t == 1 {
+        nblc_f(s, 4)
+    } else {
+        nblc_f(s, 5)
+    };
+    if arm == 0 {
+        return nbsq_nothing(cx, b, i + 1, lo, hi);
+    }
+    if nbfc_is(arm, 10) == 0 {
+        return 0;
+    }
+    if nbsq_nothing(cx, arm, 0, lo, hi) == 0 {
+        return 0;
+    }
+    if nbsq_leaves(arm) == 1 {
+        return 1;
+    }
+    nbsq_nothing(cx, b, i + 1, lo, hi)
+}

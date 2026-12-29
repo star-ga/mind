@@ -26,13 +26,13 @@
 import std.string;
 import nb_emit_core;
 
-pub fn nbsb_first() -> i64 {
+pub fn nbcb_first() -> i64 {
     317464710305622
 }
-pub fn nbsb_column(code: String) -> String {
-    nbsb_column_1(nbsb_column_0(code))
+pub fn nbcb_column(code: String) -> String {
+    nbcb_column_1(nbcb_column_0(code))
 }
-pub fn nbsb_column_0(code: String) -> String {
+pub fn nbcb_column_0(code: String) -> String {
     let mut c: String = code;
     c = nb_le(c, 317464710305622, 8);
     c = nb_le(c, 0 - 4544396567671209984, 8);
@@ -45,7 +45,7 @@ pub fn nbsb_column_0(code: String) -> String {
     c = nb_le(c, 308462593048576, 8);
     c
 }
-pub fn nbsb_column_1(code: String) -> String {
+pub fn nbcb_column_1(code: String) -> String {
     let mut c: String = code;
     c = nb_le(c, 4681636158022305792, 8);
     c = nb_le(c, 0 - 34477126077836429, 8);

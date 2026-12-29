@@ -96,7 +96,7 @@ pub fn nbtc_column(plan: i64, code: String, q: i64, dst: i64) -> String {
     if hp != 0 {
         let _m: i64 = nbh_begin(hp, code) + nbh_mark(hp, q, nbh_k_use()) + nbh_want(hp, q, nbh_k_int()) + nbh_mark(hp, dst, nbh_k_def());
     }
-    nbtc_give(plan, hp, nbsb_column(nbtc_int(hp, code, q, 11)), dst)
+    nbtc_give(plan, hp, nbcb_column(nbtc_int(hp, code, q, 11)), dst)
 }
 
 pub fn nbtc_code(plan: i64, code: String, kind: i64, ids: i64, dst: i64) -> String {
