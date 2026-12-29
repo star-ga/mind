@@ -13,11 +13,11 @@ fn run(at: i64, src: i64, y0: i64, y1: i64, w: i64, x: i64, p: f64, g: f64, f: f
         let k = (pos as i64) % 64;
         let s = src + k * 192;
         pos = pos + g;
-        let b0 = __mind_load_i8(s); let c0 = b0 as f64; let v0 = (c0 * f) as i64;
+        let b0 = __mind_load_i8(s + 0); let c0 = b0 as f64; let v0 = (c0 * f) as i64;
         let b1 = __mind_load_i8(s + 1); let c1 = b1 as f64; let v1 = (c1 * f) as i64;
         let b2 = __mind_load_i8(s + 2); let c2 = b2 as f64; let v2 = (c2 * f) as i64;
         let o = at + (x + w * y) * 3;
-        __mind_store_i8(o, v0);
+        __mind_store_i8(o + 0, v0);
         __mind_store_i8(o + 1, v1);
         __mind_store_i8(o + 2, v2);
     }
@@ -62,5 +62,11 @@ fn main() -> i64 {
     go(29, 40000, 0, 0, 9, 1.0, 0.3, 0.8);
     go(30, 40000, 0, 0 - 5, 9, 1.0, 0.3, 0.8);
     go(31, 40000, 0, 200, 9, 0.0, 0.3, 0.8);
+    go(32, 40000, 0, 41, 9, 0.0, 0.25, 0.8);
+    go(33, 40000, 0, 40, 9, 0.5, 0.9, 0.8);
+    go(34, 40000, 0, 710, 2, 0.84, 0.01856135401974612, 0.8);
+    go(35, 40000, 0, 3021, 1, 0.17, 0.009215231788079469, 0.8);
+    go(36, 24955, 0, 45, 9, 50.0, 0.3, 0.8);
+    go(37, 24957, 0, 45, 9, 50.0, 0.3, 0.8);
     return 0;
 }
