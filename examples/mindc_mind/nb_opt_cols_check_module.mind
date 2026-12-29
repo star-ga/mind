@@ -4,58 +4,164 @@
 //
 // The second reading of the neighbour columns, part 11: nobody else can look at the output while columns wait. The
 // rows of a waiting column are stored later than the program says. That shows to another process with
-// the same pages, to a signal handler, and to a request that the kernel of the system still works on.
-// So the pair stays as written in a program that can reach a call of one of these: mmap, fork, clone,
-// memfd_create, shared memory, a ring of the system, a signal handler, or a raw system call, as
-// `__mind_sys_NAME` or as a foreign function NAME. The walk begins at each function of the program and goes
-// through the functions of std that they call.
+// the same pages, to a signal handler, to a request that the system still works on, and to a function in
+// another language. So each call that the program can reach has to be one of these: a function with a
+// body (its calls are looked at, too), a print, the trap of an assert, or an intrinsic whose name begins with
+// one of the words below. All else, also a name that is new, keeps the loops as written.
 // PART RULE: intrinsics and other parts only.
 
+import nb_assert;
 import nb_loop_fill_node;
 import nb_loop_fill_pure;
 import nb_loop_fill_ranges;
 import nb_opt_cols_check_tree;
 import nb_opt_licm_scan;
 
-// 1 iff the first n bytes at address a are the n lowest bytes of w.
-pub fn nbcv_begins(a: i64, w: i64, n: i64) -> i64 {
-    nbfp_same_word((__mind_load_i64(a) ^ w) & ((1 << n * 8) - 1), 0)
+// The four bytes w begin the name of an intrinsic of this process alone: load, stor, num_, bits, f64_, allo, free, real, read, writ, open, clos, argv, argc, vec_, asse, now_, memc.
+pub fn nbcv_word_own(w: i64) -> i64 {
+    if w == 1684107116 {
+        return 1;
+    }
+    if w == 1919906931 {
+        return 1;
+    }
+    if w == 1601009006 {
+        return 1;
+    }
+    if w == 1937008994 {
+        return 1;
+    }
+    if w == 1597257318 {
+        return 1;
+    }
+    if w == 1869376609 {
+        return 1;
+    }
+    if w == 1701147238 {
+        return 1;
+    }
+    if w == 1818322290 {
+        return 1;
+    }
+    if w == 1684104562 {
+        return 1;
+    }
+    if w == 1953067639 {
+        return 1;
+    }
+    if w == 1852141679 {
+        return 1;
+    }
+    if w == 1936682083 {
+        return 1;
+    }
+    if w == 1986490977 {
+        return 1;
+    }
+    if w == 1667723873 {
+        return 1;
+    }
+    if w == 1600349558 {
+        return 1;
+    }
+    if w == 1702064993 {
+        return 1;
+    }
+    if w == 1601662830 {
+        return 1;
+    }
+    if w == 1668113773 {
+        return 1;
+    }
+    0
 }
 
-// `mmap`, `fork`, `vfork`, `clone`, `memfd`, `shm_`, `io_uri`, `rt_sig`, `signal`, `sigact`, `syscall`, `thread`, `pthread`
-pub fn nbcv_word_shares(a: i64) -> i64 {
-    let one: i64 = nbcv_begins(a, 1885433197, 4) | nbcv_begins(a, 1802661734, 4) | nbcv_begins(a, 461481404022, 5) | nbcv_begins(a, 435644492899, 5);
-    let two: i64 = nbcv_begins(a, 431215175021, 5) | nbcv_begins(a, 1601005683, 4) | nbcv_begins(a, 115940316376937, 6) | nbcv_begins(a, 113702604862578, 6);
-    let more: i64 = nbcv_begins(a, 119165719898483, 6) | nbcv_begins(a, 127970184751475, 6) | nbcv_begins(a, 30518463020890483, 7) | nbcv_begins(a, 110369476601972, 6);
-    one | two | more | nbcv_begins(a, 28254586010104944, 7)
+// The same behind `sys_`: exit, cloc, nano, open, clos, newf, fsta, lsee, fsyn, mkdi, unli, rena, getd, getu.
+pub fn nbcv_word_sys(w: i64) -> i64 {
+    if w == 1953069157 {
+        return 1;
+    }
+    if w == 1668246627 {
+        return 1;
+    }
+    if w == 1869504878 {
+        return 1;
+    }
+    if w == 1852141679 {
+        return 1;
+    }
+    if w == 1936682083 {
+        return 1;
+    }
+    if w == 1719100782 {
+        return 1;
+    }
+    if w == 1635021670 {
+        return 1;
+    }
+    if w == 1701147500 {
+        return 1;
+    }
+    if w == 1853453158 {
+        return 1;
+    }
+    if w == 1768188781 {
+        return 1;
+    }
+    if w == 1768713845 {
+        return 1;
+    }
+    if w == 1634624882 {
+        return 1;
+    }
+    if w == 1685349735 {
+        return 1;
+    }
+    if w == 1970562407 {
+        return 1;
+    }
+    0
 }
 
-pub fn nbcv_shares(cv: i64, leaf: i64) -> i64 {
-    let a: i64 = nbcv_g(cv, 1) + nblc_f(leaf, 1);
+// 1 iff the callee, which is no function of the module, touches no memory that others see.
+pub fn nbcv_harmless(cv: i64, leaf: i64) -> i64 {
+    let buf: i64 = nbcv_g(cv, 1);
+    let a: i64 = buf + nblc_f(leaf, 1);
     let n: i64 = nblc_f(leaf, 2) - nblc_f(leaf, 1);
-    // `__mind_`, then perhaps `sys_`
-    if n < 4 {
+    let w: i64 = __mind_load_i64(a);
+    // `print`, `println`
+    if n == 5 {
+        return nbfp_same_word(w & 1099511627775, 500068610672);
+    }
+    if n == 7 {
+        return nbfp_same_word(nbat_kind(buf, nblc_f(leaf, 1), nblc_f(leaf, 2)), 121) | nbfp_same_word(w & 72057594037927935, 31081494762582640);
+    }
+    // `__mind_` and four bytes more
+    if n < 11 {
         return 0;
     }
-    if nbcv_begins(a, 26850548165467999, 7) == 0 {
-        return nbcv_word_shares(a);
+    if (w & 72057594037927935) != 26850548165467999 {
+        return 0;
     }
-    if nbcv_begins(a + 7, 1601403251, 4) == 1 {
-        return nbcv_word_shares(a + 11);
+    let next: i64 = __mind_load_i64(a + 7) & 4294967295;
+    if next == 1601403251 {
+        return nbcv_word_sys(__mind_load_i64(a + 11) & 4294967295);
     }
-    nbcv_word_shares(a + 7)
+    nbcv_word_own(next)
 }
 
 // The number of the function that the leaf names, or -1.
 pub fn nbcv_fn_number(cv: i64, leaf: i64) -> i64 {
     let mut hit: i64 = 0 - 1;
     let mut i: i64 = 0;
-    while i < nbcv_g(cv, 30) && hit < 0 {
+    let mut q1: i64 = i < nbcv_g(cv, 30) && hit < 0;
+    while q1 == 1 {
         let f: i64 = __mind_load_i64(nbcv_g(cv, 29) + i * 8);
         if nbfc_is(f, 5) == 1 {
             hit = if nbcv_name_is(cv, leaf, nblc_f(f, 3)) == 1 { i } else { hit };
         }
         i = i + 1;
+        q1 = i < nbcv_g(cv, 30) && hit < 0;
     }
     hit
 }
@@ -72,9 +178,10 @@ pub fn nbcv_nobody_looks(cv: i64) -> i64 {
         let _a: i64 = if own == 1 { nbfn_add(todo, f) } else { 0 };
         i = i + 1;
     }
+    let calls: i64 = nbfn_list(20000);
     i = 0;
     while i < nbfn_len(todo) {
-        let calls: i64 = nbfn_list(20000);
+        __mind_store_i64(calls + 8, 0);
         if nbcv_each(nblc_f(nbfn_at(todo, i), 5), 4, calls) == 0 {
             return nbcv_no(cv, 601);
         }
@@ -82,11 +189,15 @@ pub fn nbcv_nobody_looks(cv: i64) -> i64 {
         while j < nbfn_len(calls) {
             let leaf: i64 = nblc_f(nbfn_at(calls, j), 3);
             let q: i64 = nbcv_fn_number(cv, leaf);
-            // A function of the program may have any name.
-            if q < 0 && nbcv_shares(cv, leaf) == 1 {
-                return nbcv_no(cv, 600);
+            if q < 0 {
+                if nbcv_harmless(cv, leaf) == 0 {
+                    return nbcv_no(cv, 600);
+                }
             }
             if q >= 0 {
+                if nblc_f(__mind_load_i64(nbcv_g(cv, 29) + q * 8), 5) == 0 {
+                    return nbcv_no(cv, 602);
+                }
                 if __mind_load_i64(seen + q * 8) == 0 {
                     __mind_store_i64(seen + q * 8, 1);
                     let _a: i64 = nbfn_add(todo, __mind_load_i64(nbcv_g(cv, 29) + q * 8));

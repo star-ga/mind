@@ -23,10 +23,12 @@ import nb_opt_licm_scan;
 pub fn nbcv_one_let(cv: i64, b: i64, i: i64) -> i64 {
     let x: i64 = nblc_f(nbfc_stmt(b, i), 3);
     let body: i64 = nbcv_g(cv, 6);
-    if nbfc_is(x, 2) == 0 || nbcv_plain_let(cv, nbfc_stmt(b, i)) == 0 {
+    let q1: i64 = nbfc_is(x, 2) == 0 || nbcv_plain_let(cv, nbfc_stmt(b, i)) == 0;
+    if q1 == 1 {
         return 0;
     }
-    if nbcv_seen(cv, body, 2, x) != 1 || nbcv_seen(cv, body, 1, x) != 0 {
+    let q2: i64 = nbcv_seen(cv, body, 2, x) != 1 || nbcv_seen(cv, body, 1, x) != 0;
+    if q2 == 1 {
         return 0;
     }
     let in_rows: i64 = nbfp_same_word(b, nbcv_g(cv, 11));
@@ -65,7 +67,9 @@ pub fn nbcv_lets(cv: i64) -> i64 {
     while i < nbcv_g(cv, 7) {
         let s: i64 = nbfc_stmt(body, i);
         if nbfc_is(s, 6) == 1 {
-            if nbcv_one_let(cv, body, i) == 1 && nbcv_type(cv, nblc_f(s, 3)) == 1 && nbcv_seen(cv, nblc_f(s, 5), 4, nbcv_g(cv, 9)) == 0 {
+            let q1: i64 = nbcv_one_let(cv, body, i) == 1 && nbcv_type(cv, nblc_f(s, 3)) == 1;
+            let q2: i64 = q1 == 1 && nbcv_seen(cv, nblc_f(s, 5), 4, nbcv_g(cv, 9)) == 0;
+            if q2 == 1 {
                 let _a: i64 = nbfn_add(whole, s);
             }
         }
@@ -88,13 +92,15 @@ pub fn nbcv_key(cv: i64, e: i64) -> i64 {
         return 0;
     }
     let v: i64 = nbcv_lit(cv, nblc_f(e, 4));
-    if v < 1 || v > 64 {
+    let q1: i64 = v < 1 || v > 64;
+    if q1 == 1 {
         return 0;
     }
     if nblc_f(e, 6) == 16 {
         return v;
     }
-    if nblc_f(e, 6) == 11 && ((v + 1) & v) == 0 {
+    let q2: i64 = nblc_f(e, 6) == 11 && ((v + 1) & v) == 0;
+    if q2 == 1 {
         return v + 1;
     }
     0
@@ -125,7 +131,9 @@ pub fn nbcv_code(e: i64) -> i64 {
 pub fn nbcv_like(cv: i64, o: i64, l: i64, n: i64, lim: i64) -> i64 {
     let a: i64 = nbfp_skip(o);
     let b: i64 = nbfp_skip(n);
-    if a == 0 || b == 0 || nbcv_s(cv, 28, nbcv_g(cv, 28) - 1) <= 0 {
+    let q1: i64 = a == 0 || b == 0;
+    let q2: i64 = q1 == 1 || nbcv_s(cv, 28, nbcv_g(cv, 28) - 1) <= 0;
+    if q2 == 1 {
         return 0;
     }
     let buf: i64 = nbcv_g(cv, 1);
@@ -148,17 +156,20 @@ pub fn nbcv_like(cv: i64, o: i64, l: i64, n: i64, lim: i64) -> i64 {
         }
     }
     let k: i64 = nblc_f(a, 0);
-    if k != nblc_f(b, 0) || nbcv_code(a) != nbcv_code(b) {
+    let q3: i64 = k != nblc_f(b, 0) || nbcv_code(a) != nbcv_code(b);
+    if q3 == 1 {
         return 0;
     }
     if k == 2 {
         // A name of the head or from in front of it: the rows change y and p only.
-        if nbcv_name_is(cv, a, nbcv_g(cv, 9)) == 1 || nbcv_name_is(cv, a, nbcv_g(cv, 12)) == 1 {
+        let q4: i64 = nbcv_name_is(cv, a, nbcv_g(cv, 9)) == 1 || nbcv_name_is(cv, a, nbcv_g(cv, 12)) == 1;
+        if q4 == 1 {
             return 0;
         }
         return nbcv_name_is(cv, a, b);
     }
-    if k == 1 || k == 24 {
+    let q5: i64 = k == 1 || k == 24;
+    if q5 == 1 {
         return nbcv_eq(cv, a, b);
     }
     if k == 14 {
@@ -168,7 +179,9 @@ pub fn nbcv_like(cv: i64, o: i64, l: i64, n: i64, lim: i64) -> i64 {
         // The same type by its text (`i64`, `u64`, `f64`), and 64 bits wide.
         let w: i64 = nblc_f(a, 6);
         let n: i64 = nblc_f(a, 5) - nblc_f(a, 4);
-        if w != nblc_f(b, 6) || n != nblc_f(b, 5) - nblc_f(b, 4) || (w - 64) * (w - 1064) != 0 {
+        let q6: i64 = w != nblc_f(b, 6) || n != nblc_f(b, 5) - nblc_f(b, 4);
+        let q7: i64 = q6 == 1 || (w - 64) * (w - 1064) != 0;
+        if q7 == 1 {
             return 0;
         }
         if nblc_same(buf, nblc_f(a, 4), nblc_f(b, 4), n) == 0 {
@@ -178,7 +191,8 @@ pub fn nbcv_like(cv: i64, o: i64, l: i64, n: i64, lim: i64) -> i64 {
     }
     if k == 4 {
         let c: i64 = nbfn_call_class(buf, a);
-        if c != nbfn_call_class(buf, b) || (c - 1) * (c - 33) * (c - 34) != 0 {
+        let q8: i64 = c != nbfn_call_class(buf, b) || (c - 1) * (c - 33) * (c - 34) != 0;
+        if q8 == 1 {
             return 0;
         }
         return nbcv_like(cv, nbfn_arg(a, 0), l, nbfn_arg(b, 0), lim);
@@ -211,7 +225,9 @@ pub fn nbcv_cell(cv: i64) -> i64 {
             }
             let d: i64 = nbfp_sum(buf, nbfp_read(buf, nbcv_g(cv, 23), nbfn_arg(s, 0)), first, 0 - 1);
             let j: i64 = nbfp_number(d);
-            if nbfp_is_number(d, 0) == 0 || j < 0 || j > 2 {
+            let q1: i64 = nbfp_is_number(d, 0) == 0 || j < 0;
+            let q2: i64 = q1 == 1 || j > 2;
+            if q2 == 1 {
                 return nbcv_no(cv, 212);
             }
             if nbcv_g(cv, 32 + j) != 0 {
@@ -235,12 +251,14 @@ pub fn nbcv_table(cv: i64, w: i64) -> i64 {
     if nbfc_is(w, 20) == 0 {
         return nbcv_no(cv, 220);
     }
-    if nbcv_eq(cv, nblc_f(w, 3), nbfn_bin(8, k, nbcv_h(cv, 12))) * nbfc_is(nblc_f(w, 4), 10) == 0 || nblc_f(w, 5) != 0 {
+    let q1: i64 = nbcv_eq(cv, nblc_f(w, 3), nbfn_bin(8, k, nbcv_h(cv, 12))) * nbfc_is(nblc_f(w, 4), 10) == 0 || nblc_f(w, 5) != 0;
+    if q1 == 1 {
         return nbcv_no(cv, 220);
     }
     let b: i64 = nblc_f(w, 4);
     let n: i64 = nblc_f(b, 6) - 2;
-    if n < 0 || nbcv_eq(cv, nbfc_stmt(b, n + 1), nbfn_set(cv, 11, nbfn_bin(1, k, nbfn_int(1)))) == 0 {
+    let q2: i64 = n < 0 || nbcv_eq(cv, nbfc_stmt(b, n + 1), nbfn_set(cv, 11, nbfn_bin(1, k, nbfn_int(1)))) == 0;
+    if q2 == 1 {
         return nbcv_no(cv, 221);
     }
     // Each `let` in it is one of the rows: so nothing is loaded that a row does not load. Each has a
@@ -249,7 +267,10 @@ pub fn nbcv_table(cv: i64, w: i64) -> i64 {
     let mut i: i64 = 0;
     while i < n {
         let s: i64 = nbfc_stmt(b, i);
-        if nbfc_is(s, 6) == 0 || nbcv_hidden(nbcv_g(cv, 1), nblc_f(s, 3)) < 20 || nbcv_find(cv, l, nblc_f(s, 3), i) >= 0 || nbcv_of_rows(cv, l, s) == 0 {
+        let q3: i64 = nbfc_is(s, 6) == 0 || nbcv_hidden(nbcv_g(cv, 1), nblc_f(s, 3)) < 20;
+        let q4: i64 = q3 == 1 || nbcv_find(cv, l, nblc_f(s, 3), i) >= 0;
+        let q5: i64 = q4 == 1 || nbcv_of_rows(cv, l, s) == 0;
+        if q5 == 1 {
             return nbcv_no(cv, 222);
         }
         let _a: i64 = nbfn_add(l, s);
@@ -262,10 +283,12 @@ pub fn nbcv_of_rows(cv: i64, l: i64, s: i64) -> i64 {
     let rows: i64 = nbcv_g(cv, 22);
     let mut hit: i64 = 0;
     let mut i: i64 = 0;
-    while i < nbfn_len(rows) && hit == 0 {
+    let mut q1: i64 = i < nbfn_len(rows) && hit == 0;
+    while q1 == 1 {
         let _w: i64 = nbcv_s(cv, 28, 4000);
         hit = nbcv_like(cv, nblc_f(nbfn_at(rows, i), 5), l, nblc_f(s, 5), nbfn_len(l));
         i = i + 1;
+        q1 = i < nbfn_len(rows) && hit == 0;
     }
     hit * nbcv_plain_let(cv, s)
 }
@@ -276,7 +299,8 @@ pub fn nbcv_entry(cv: i64, l: i64, s: i64) -> i64 {
     if nbfc_is(s, 4) == 0 {
         return nbcv_no(cv, 223);
     }
-    if nbfn_call_class(nbcv_g(cv, 1), s) != 20 || nbcv_one_sum(cv, nbfn_arg(s, 0), to) == 0 {
+    let q1: i64 = nbfn_call_class(nbcv_g(cv, 1), s) != 20 || nbcv_one_sum(cv, nbfn_arg(s, 0), to) == 0;
+    if q1 == 1 {
         return nbcv_no(cv, 223);
     }
     let v: i64 = nbfp_skip(nbfn_arg(s, 1));
@@ -305,7 +329,8 @@ pub fn nbcv_byte(cv: i64, l: i64, e0: i64, j: i64) -> i64 {
         if nbfc_is(e, 3) == 0 {
             return nbcv_no(cv, 225);
         }
-        if nblc_f(e, 6) != 14 || nbcv_lit(cv, nblc_f(e, 4)) != j * 8 {
+        let q1: i64 = nblc_f(e, 6) != 14 || nbcv_lit(cv, nblc_f(e, 4)) != j * 8;
+        if q1 == 1 {
             return nbcv_no(cv, 225);
         }
         e = nbfp_skip(nblc_f(e, 3));
@@ -313,7 +338,8 @@ pub fn nbcv_byte(cv: i64, l: i64, e0: i64, j: i64) -> i64 {
     if nbfc_is(e, 3) == 0 {
         return nbcv_no(cv, 225);
     }
-    if nblc_f(e, 6) != 11 || nbcv_lit(cv, nblc_f(e, 4)) != 255 {
+    let q2: i64 = nblc_f(e, 6) != 11 || nbcv_lit(cv, nblc_f(e, 4)) != 255;
+    if q2 == 1 {
         return nbcv_no(cv, 225);
     }
     let _w: i64 = nbcv_s(cv, 28, 4000);

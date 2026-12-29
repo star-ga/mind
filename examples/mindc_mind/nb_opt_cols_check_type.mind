@@ -25,13 +25,18 @@ pub fn nbcv_type(cv: i64, e: i64) -> i64 {
 
 // A bare number takes the type of what stands beside it, and says nothing beside the unknown.
 pub fn nbcv_ty_both(a: i64, b: i64) -> i64 {
-    if a == 3 || b == 3 {
+    let q1: i64 = a == 3 || b == 3;
+    if q1 == 1 {
         return 3;
     }
-    if a == 1 || a == 2 {
-        return if a == b || b == 0 || b == a + 3 { a } else { 3 };
+    let q2: i64 = a == 1 || a == 2;
+    if q2 == 1 {
+        let q3: i64 = a == b || b == 0;
+        let q4: i64 = q3 == 1 || b == a + 3;
+        return if q4 == 1 { a } else { 3 };
     }
-    if b == 1 || b == 2 {
+    let q5: i64 = b == 1 || b == 2;
+    if q5 == 1 {
         return nbcv_ty_both(b, a);
     }
     if a == b { a } else { 0 }
@@ -39,18 +44,21 @@ pub fn nbcv_ty_both(a: i64, b: i64) -> i64 {
 
 pub fn nbcv_ty(cv: i64, e0: i64) -> i64 {
     let e: i64 = nbfp_skip(e0);
-    if e == 0 || nbcv_s(cv, 28, nbcv_g(cv, 28) - 1) <= 0 {
+    let q1: i64 = e == 0 || nbcv_s(cv, 28, nbcv_g(cv, 28) - 1) <= 0;
+    if q1 == 1 {
         return 0;
     }
     let k: i64 = nblc_f(e, 0);
-    if k == 1 || k == 24 {
+    let q2: i64 = k == 1 || k == 24;
+    if q2 == 1 {
         return if k == 1 { 4 } else { 5 };
     }
     if k == 2 {
         // The names 2 to 14 of the new tree are whole numbers.
         let h: i64 = nbcv_hidden(nbcv_g(cv, 1), e);
         if h >= 0 {
-            return if h >= 2 && h <= 14 { 1 } else { 0 };
+            let q3: i64 = h >= 2 && h <= 14;
+            return if q3 == 1 { 1 } else { 0 };
         }
         return nbcv_ty_name(cv, e);
     }
@@ -77,10 +85,12 @@ pub fn nbcv_ty(cv: i64, e0: i64) -> i64 {
         return 0;
     }
     // A comparison gives a yes or no; the count of a shift says nothing about its value.
-    if nblc_f(e, 6) >= 5 && nblc_f(e, 6) <= 10 {
+    let q4: i64 = nblc_f(e, 6) >= 5 && nblc_f(e, 6) <= 10;
+    if q4 == 1 {
         return 3;
     }
-    if nblc_f(e, 6) == 14 || nblc_f(e, 6) == 15 {
+    let q5: i64 = nblc_f(e, 6) == 14 || nblc_f(e, 6) == 15;
+    if q5 == 1 {
         return nbcv_ty(cv, nblc_f(e, 3));
     }
     nbcv_ty_both(nbcv_ty(cv, nblc_f(e, 3)), nbcv_ty(cv, nblc_f(e, 4)))
@@ -167,8 +177,10 @@ pub fn nbcv_ty_name(cv: i64, leaf: i64) -> i64 {
 // place that is not known makes the name not known (3).
 pub fn nbcv_ty_bind(t: i64, one0: i64) -> i64 {
     let one: i64 = if one0 > 3 { one0 - 3 } else { one0 };
-    if one == 0 || one == 3 {
+    let q1: i64 = one == 0 || one == 3;
+    if q1 == 1 {
         return 3;
     }
-    if t == 0 || t == one { one } else { 3 }
+    let q2: i64 = t == 0 || t == one;
+    if q2 == 1 { one } else { 3 }
 }

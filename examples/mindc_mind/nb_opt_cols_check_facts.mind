@@ -49,7 +49,8 @@ pub fn nbcv_atom(cv: i64, op: i64, v: i64, sum: i64, e: i64) -> i64 {
     let mut i: i64 = 0;
     while i < nbfn_len(l) {
         let a: i64 = nbfn_at(l, i);
-        if nblc_f(a, 0) == op && nblc_f(a, 1) == v {
+        let q1: i64 = nblc_f(a, 0) == op && nblc_f(a, 1) == v;
+        if q1 == 1 {
             let same: i64 = if op == 0 { nbcv_eq(cv, nblc_f(a, 3), e) } else { nbcv_zero_sum(nbfp_sum(nbcv_g(cv, 1), nblc_f(a, 2), sum, 0 - 1)) };
             if same == 1 {
                 return nbcv_of_name(cv, nblc_f(a, 4));
@@ -83,7 +84,8 @@ pub fn nbcv_tame(p: i64, most: i64) -> i64 {
     let mut i: i64 = 0;
     while i < nbfp_len(p) {
         let c: i64 = __mind_load_i64(nbfp_at(p, i));
-        if c > most || c < 0 - most {
+        let q1: i64 = c > most || c < 0 - most;
+        if q1 == 1 {
             return nbfp_bad(p);
         }
         i = i + 1;
@@ -99,7 +101,8 @@ pub fn nbcv_number(cv: i64, v: i64) -> i64 {
 pub fn nbcv_sum(cv: i64, e0: i64, open: i64) -> i64 {
     let e: i64 = nbfp_skip(e0);
     let bad: i64 = nbfp_bad(nbfp_new());
-    if e == 0 || nbcv_s(cv, 28, nbcv_g(cv, 28) - 1) <= 0 {
+    let q1: i64 = e == 0 || nbcv_s(cv, 28, nbcv_g(cv, 28) - 1) <= 0;
+    if q1 == 1 {
         return bad;
     }
     let k: i64 = nblc_f(e, 0);
@@ -112,21 +115,26 @@ pub fn nbcv_sum(cv: i64, e0: i64, open: i64) -> i64 {
         if q >= 0 {
             return nbcv_sum(cv, nblc_f(nbfn_at(l, q), 5), open);
         }
-        if nbcv_code(e) != 0 || nbcv_whole(cv, e) == 0 {
+        let q2: i64 = nbcv_code(e) != 0 || nbcv_whole(cv, e) == 0;
+        if q2 == 1 {
             return bad;
         }
         return nbcv_of_name(cv, e);
     }
     if k == 25 {
-        if nbcv_is_cast(cv, e, 64) == 1 && nbcv_whole(cv, nblc_f(e, 3)) == 1 {
+        let q3: i64 = nbcv_is_cast(cv, e, 64) == 1 && nbcv_whole(cv, nblc_f(e, 3)) == 1;
+        if q3 == 1 {
             return nbcv_sum(cv, nblc_f(e, 3), open);
         }
         return nbcv_atom(cv, 0, 0, 0, e);
     }
-    if k == 4 || k == 16 || k == 14 {
+    let q4: i64 = k == 4 || k == 16;
+    let q5: i64 = q4 == 1 || k == 14;
+    if q5 == 1 {
         return nbcv_atom(cv, 0, 0, 0, e);
     }
-    if k != 3 || nbcv_code(e) != 0 {
+    let q6: i64 = k != 3 || nbcv_code(e) != 0;
+    if q6 == 1 {
         return bad;
     }
     nbcv_sum_op(cv, e, nblc_f(e, 6), open)
@@ -143,8 +151,12 @@ pub fn nbcv_sum_op(cv: i64, e: i64, op: i64, open: i64) -> i64 {
         return nbcv_tame(nbfp_sum(buf, a, b, 3 - op * 2), 1 << 50);
     }
     let v: i64 = nbcv_lit(cv, nblc_f(e, 4));
-    let shift: i64 = nbfp_same_word(op, 15) * if v >= 0 && v < 63 { 1 } else { 0 };
-    if shift == 1 || (op == 4 || op == 16) && v > 0 {
+    let q1: i64 = v >= 0 && v < 63;
+    let shift: i64 = nbfp_same_word(op, 15) * if q1 == 1 { 1 } else { 0 };
+    let q2: i64 = op == 4 || op == 16;
+    let q3: i64 = q2 == 1 && v > 0;
+    let q4: i64 = shift == 1 || q3 == 1;
+    if q4 == 1 {
         // The sum of the operand has to be its value: the caller asks that with nbcv_fits.
         if nbcv_whole(cv, nblc_f(e, 3)) == 1 {
             return nbcv_cut(cv, op, v, nbcv_sum(cv, nblc_f(e, 3), open));
@@ -189,7 +201,8 @@ pub fn nbcv_terms(cv: i64, e0: i64, kind: i64, known: i64) -> i64 {
     if e == 0 {
         return 0;
     }
-    if known >= 0 && nbcv_is_h(cv, e, known) == 1 {
+    let q1: i64 = known >= 0 && nbcv_is_h(cv, e, known) == 1;
+    if q1 == 1 {
         return 1;
     }
     let mut a: i64 = e;
@@ -204,7 +217,8 @@ pub fn nbcv_terms(cv: i64, e0: i64, kind: i64, known: i64) -> i64 {
         }
     }
     let l: i64 = nbcv_g(cv, 36);
-    if nbfn_len(l) >= __mind_load_i64(l) || nbcv_calm(cv, e) == 0 {
+    let q2: i64 = nbfn_len(l) >= __mind_load_i64(l) || nbcv_calm(cv, e) == 0;
+    if q2 == 1 {
         return 0;
     }
     let f: i64 = __mind_alloc(24);
@@ -237,9 +251,11 @@ pub fn nbcv_has_not(cv: i64, p: i64, leaf: i64) -> i64 {
         let t: i64 = nbfp_at(p, i);
         let n: i64 = if __mind_load_i64(t) == 0 { 0 } else { __mind_load_i64(t + 8) };
         let mut j: i64 = 0;
-        while j < n && ok == 1 {
+        let mut q1: i64 = j < n && ok == 1;
+        while q1 == 1 {
             ok = nbcv_not_in(cv, __mind_load_i64(t + 16 + j * 8), leaf);
             j = j + 1;
+            q1 = j < n && ok == 1;
         }
         i = i + 1;
     }
@@ -262,7 +278,8 @@ pub fn nbcv_not_in(cv: i64, x: i64, leaf: i64) -> i64 {
 // The number c when p is c + sign * leaf, else a number below all limits.
 pub fn nbcv_alone(cv: i64, p: i64, leaf: i64, sign: i64) -> i64 {
     let d: i64 = nbfp_sum(nbcv_g(cv, 1), p, nbcv_of_name(cv, leaf), 0 - sign);
-    if __mind_load_i64(d) == 0 || nbfp_is_number(d, 0) == 0 {
+    let q1: i64 = __mind_load_i64(d) == 0 || nbfp_is_number(d, 0) == 0;
+    if q1 == 1 {
         return 0 - nbcv_far();
     }
     nbfp_number(d)
@@ -275,9 +292,12 @@ pub fn nbcv_top(cv: i64, leaf: i64, kind: i64) -> i64 {
     let mut i: i64 = 0;
     while i < nbfn_len(l) {
         let f: i64 = nbfn_at(l, i);
-        if nblc_f(f, 2) == 0 && nbcv_counts(cv, f, kind) == 1 {
+        let q1: i64 = nblc_f(f, 2) == 0 && nbcv_counts(cv, f, kind) == 1;
+        if q1 == 1 {
             let u: i64 = nbcv_alone(cv, nblc_f(f, 1), leaf, 0 - 1);
-            up = if u >= 0 && (up < 0 || u < up) { u } else { up };
+            let q2: i64 = up < 0 || u < up;
+            let q3: i64 = u >= 0 && q2 == 1;
+            up = if q3 == 1 { u } else { up };
         }
         i = i + 1;
     }
@@ -292,13 +312,17 @@ pub fn nbcv_limit(cv: i64, leaf: i64, kind: i64) -> i64 {
     let mut i: i64 = 0;
     while i < nbfn_len(l) {
         let f: i64 = nbfn_at(l, i);
-        if nblc_f(f, 2) == 0 && nbcv_counts(cv, f, kind) == 1 {
+        let q1: i64 = nblc_f(f, 2) == 0 && nbcv_counts(cv, f, kind) == 1;
+        if q1 == 1 {
             let m: i64 = nbcv_alone(cv, nblc_f(f, 1), leaf, 1);
-            low = if m > 0 - nbcv_far() && 0 - m > low { 0 - m } else { low };
+            let q2: i64 = m > 0 - nbcv_far() && 0 - m > low;
+            low = if q2 == 1 { 0 - m } else { low };
         }
         i = i + 1;
     }
-    if up < 0 || low <= 0 - nbcv_far() || low > up {
+    let q3: i64 = up < 0 || low <= 0 - nbcv_far();
+    let q4: i64 = q3 == 1 || low > up;
+    if q4 == 1 {
         return nbcv_far();
     }
     if up > 0 - low { up } else { 0 - low }
@@ -316,7 +340,8 @@ pub fn nbcv_size_name(cv: i64, x: i64, kind: i64) -> i64 {
                 return nbcv_far();
             }
             let s: i64 = nbcv_size(cv, nblc_f(a, 2), kind);
-            return if nblc_f(a, 0) == 16 && s < nbcv_far() { nblc_f(a, 1) } else { s };
+            let q1: i64 = nblc_f(a, 0) == 16 && s < nbcv_far();
+            return if q1 == 1 { nblc_f(a, 1) } else { s };
         }
         i = i + 1;
     }
@@ -335,9 +360,11 @@ pub fn nbcv_size(cv: i64, p: i64, kind: i64) -> i64 {
         let c: i64 = __mind_load_i64(t);
         let mut s: i64 = if c < 0 { 0 - c } else { c };
         let mut j: i64 = 0;
-        while j < __mind_load_i64(t + 8) && c != 0 {
+        let mut q1: i64 = j < __mind_load_i64(t + 8) && c != 0;
+        while q1 == 1 {
             s = nbcv_times_far(s, nbcv_size_name(cv, __mind_load_i64(t + 16 + j * 8), kind));
             j = j + 1;
+            q1 = j < __mind_load_i64(t + 8) && c != 0;
         }
         all = if s >= nbcv_far() - all { nbcv_far() } else { all + s };
         i = i + 1;
@@ -346,7 +373,8 @@ pub fn nbcv_size(cv: i64, p: i64, kind: i64) -> i64 {
 }
 
 pub fn nbcv_times_far(a: i64, b: i64) -> i64 {
-    if a == 0 || b == 0 {
+    let q1: i64 = a == 0 || b == 0;
+    if q1 == 1 {
         return 0;
     }
     if b >= nbcv_far() / a {

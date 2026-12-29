@@ -41,7 +41,8 @@ pub fn nbcv_reach(cv: i64, e0: i64, up: i64) -> i64 {
     if nbfc_is(e, 3) == 0 {
         return bad;
     }
-    if nbcv_code(e) != 0 || nbcv_whole(cv, e) == 0 {
+    let q1: i64 = nbcv_code(e) != 0 || nbcv_whole(cv, e) == 0;
+    if q1 == 1 {
         return bad;
     }
     let a: i64 = nblc_f(e, 3);
@@ -54,7 +55,8 @@ pub fn nbcv_reach(cv: i64, e0: i64, up: i64) -> i64 {
     }
     // One side of a product is a number of 0 or more.
     let v: i64 = if nbcv_lit(cv, b) >= 0 { nbcv_lit(cv, b) } else { nbcv_lit(cv, a) };
-    if nblc_f(e, 6) != 3 || v < 0 {
+    let q2: i64 = nblc_f(e, 6) != 3 || v < 0;
+    if q2 == 1 {
         return bad;
     }
     let o: i64 = if nbcv_lit(cv, b) >= 0 { a } else { b };
@@ -85,7 +87,9 @@ pub fn nbcv_with(cv: i64, f: i64, args: i64, e: i64) -> i64 {
         return 0;
     }
     let k: i64 = nblc_f(e, 0);
-    if k == 1 || k == 24 || k == 34 {
+    let q1: i64 = k == 1 || k == 24;
+    let q2: i64 = q1 == 1 || k == 34;
+    if q2 == 1 {
         return e;
     }
     if k == 2 {
@@ -124,7 +128,8 @@ pub fn nbcv_with(cv: i64, f: i64, args: i64, e: i64) -> i64 {
     }
     let a: i64 = nbcv_with(cv, f, args, nblc_f(e, 3));
     let b: i64 = if k == 3 { nbcv_with(cv, f, args, nblc_f(e, 4)) } else { 1 };
-    if a == 0 || b == 0 {
+    let q3: i64 = a == 0 || b == 0;
+    if q3 == 1 {
         return 0;
     }
     __mind_store_i64(n + 24, a);
@@ -144,7 +149,8 @@ pub fn nbcv_text_of(cv: i64, e0: i64) -> i64 {
         return 0;
     }
     let f: i64 = nbcv_fn(cv, nblc_f(e, 3));
-    if f == 0 || nblc_f(e, 6) != 0 {
+    let q1: i64 = f == 0 || nblc_f(e, 6) != 0;
+    if q1 == 1 {
         return 0;
     }
     if nblc_f(f, 6) / 2 != 0 {
@@ -156,7 +162,9 @@ pub fn nbcv_text_of(cv: i64, e0: i64) -> i64 {
 // `string_get_byte` of std, by its name and its place in front of the program.
 pub fn nbcv_is_text_byte(cv: i64, f: i64) -> i64 {
     let x: i64 = nblc_f(f, 3);
-    if nblc_f(f, 1) >= nbcv_g(cv, 31) || nblc_f(x, 2) - nblc_f(x, 1) != 15 || nblc_f(f, 6) / 2 != 2 {
+    let q1: i64 = nblc_f(f, 1) >= nbcv_g(cv, 31) || nblc_f(x, 2) - nblc_f(x, 1) != 15;
+    let q2: i64 = q1 == 1 || nblc_f(f, 6) / 2 != 2;
+    if q2 == 1 {
         return 0;
     }
     let at: i64 = nbcv_g(cv, 1) + nblc_f(x, 1);
@@ -168,7 +176,8 @@ pub fn nbcv_head_fn(cv: i64, e: i64, d: i64) -> i64 {
     let f: i64 = nbcv_fn(cv, nblc_f(e, 3));
     let n: i64 = nblc_f(e, 6);
     let args: i64 = nblc_f(e, 4);
-    if f == 0 || d > 6 {
+    let q1: i64 = f == 0 || d > 6;
+    if q1 == 1 {
         return 0;
     }
     // Word 6 is two times the count of the parameters, plus 1 for `pub`.
@@ -198,7 +207,8 @@ pub fn nbcv_head_call(cv: i64, e: i64, d: i64) -> i64 {
     if nbat_kind(buf, nblc_f(nblc_f(e, 3), 1), nblc_f(nblc_f(e, 3), 2)) == 121 {
         return nbfp_same_word(nblc_f(e, 6), 0);
     }
-    if c == 33 || c == 34 {
+    let q1: i64 = c == 33 || c == 34;
+    if q1 == 1 {
         return nbcv_head_walk(cv, nbfn_arg(e, 0), d);
     }
     if c == 0 {
@@ -226,29 +236,39 @@ pub fn nbcv_head_walk(cv: i64, e: i64, d: i64) -> i64 {
     if k == 4 {
         return nbcv_head_call(cv, e, d);
     }
-    if k == 1 || k == 2 || k == 24 || k == 22 || k == 23 {
+    let q1: i64 = k == 1 || k == 2;
+    let q2: i64 = q1 == 1 || k == 24;
+    let q3: i64 = q2 == 1 || k == 22;
+    let q4: i64 = q3 == 1 || k == 23;
+    if q4 == 1 {
         return 1;
     }
     if k == 10 {
         let mut ok: i64 = 1;
         let mut i: i64 = 0;
-        while i < nblc_f(e, 6) && ok == 1 {
+        let mut q5: i64 = i < nblc_f(e, 6) && ok == 1;
+        while q5 == 1 {
             ok = nbcv_head_walk(cv, nbfc_stmt(e, i), d);
             i = i + 1;
+            q5 = i < nblc_f(e, 6) && ok == 1;
         }
         return ok;
     }
-    if k == 6 || k == 21 {
+    let q6: i64 = k == 6 || k == 21;
+    if q6 == 1 {
         return nbfc_is(nblc_f(e, 3), 2) * nbcv_head_walk(cv, nblc_f(e, 5), d);
     }
     if k == 25 {
         // `as *T` is no number.
         return nbcv_no_star(cv, e) * nbcv_head_walk(cv, nblc_f(e, 3), d);
     }
-    if k == 12 || k == 14 || k == 15 {
+    let q7: i64 = k == 12 || k == 14;
+    let q8: i64 = q7 == 1 || k == 15;
+    if q8 == 1 {
         return nbcv_head_walk(cv, nblc_f(e, 3), d);
     }
-    if k == 3 || k == 20 {
+    let q9: i64 = k == 3 || k == 20;
+    if q9 == 1 {
         return nbcv_head_walk(cv, nblc_f(e, 3), d) * nbcv_head_walk(cv, nblc_f(e, 4), d);
     }
     if k != 16 {
