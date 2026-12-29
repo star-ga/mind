@@ -23,8 +23,10 @@
 
 import std.string;
 import nb_ast;
+import nb_emit_core;
 import nb_opt_cond;
 import nb_opt_home;
+import nb_opt_home_ops3;
 import nb_parse_node;
 import nbt_jump_table;
 
@@ -125,6 +127,14 @@ pub fn nbct_next(tab: i64, i: i64, n: i64, jmps: i64, next: i64) -> i64 {
         k = k + 1;
     }
     0
+}
+// Value d = 0, the value of a loop. Nobody reads it but a block that ends with the loop.
+pub fn nbct_zero(plan: i64, code: String, d: i64) -> String {
+    if nbh_of(plan) == 0 {
+        // movabs rax,0 ; mov [d],rax
+        return nb_store_rax(nb_le(nb_le(code, 47176, 2), 0, 8), nb_slot_disp(d));
+    }
+    nbh3_const(plan, code, 0, d)
 }
 // The opposite of the condition: its jumps leave when the loop goes on.
 pub fn nbct_opposite(node: i64) -> i64 {

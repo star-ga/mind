@@ -1,0 +1,104 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The check of the remainder of a conversion (nb_opt_cast.mind). It uses no function of the step. It
+// reads the bytes of the record run: the remainder takes slot v, and the last operation out of the
+// log that writes v is a conversion of slot x, the value that the remainder reads now. The bytes of
+// the remainder run on six numbers, on both sides of 0, and must give what `%` gives. The log must
+// say that v has no other read or write, and that nothing writes x between the two and no loop
+// begins or ends there. 1 = all of it holds.
+// PART RULE: intrinsics and other parts only.
+
+import nb_opt_addr_check;
+import nb_opt_home;
+
+pub fn nbcv_ok(hp: i64) -> i64 {
+    let ns: i64 = __mind_load_i64(hp + 16);
+    let live: i64 = nbhv_live(hp);
+    let mut v: i64 = 0;
+    while v < ns {
+        let r: i64 = __mind_load_i64(__mind_load_i64(hp + 288) + v * 8);
+        if r != 0 {
+            if __mind_load_i64(live + v * 8) + __mind_load_i64(__mind_load_i64(hp + 160) + v * 8) != 0 {
+                return 0;
+            }
+            if nbcv_one(hp, v, __mind_load_i64(r), __mind_load_i64(r + 8)) == 0 {
+                return 0;
+            }
+        }
+        v = v + 1;
+    }
+    1
+}
+pub fn nbcv_one(hp: i64, v: i64, x: i64, i: i64) -> i64 {
+    let code: i64 = __mind_load_i64(hp + 144);
+    if nbhv_word(hp, i, 2) != nbh_k_begin() {
+        return 0;
+    }
+    if nbhv_word(hp, i + 1, 2) * 1000000 + nbhv_word(hp, i + 1, 1) != nbh_k_use() * 1000000 + x {
+        return 0;
+    }
+    if nbhv_slot(code, nbhv_word(hp, i, 0)) != v {
+        return 0;
+    }
+    if nbcv_runs(code, nbhv_word(hp, i, 0) + 7) == 0 {
+        return 0;
+    }
+    // The conversion: the last write of v that is out of the log.
+    let mut j: i64 = i - 1;
+    while (nbhv_word(hp, j, 2) - 32 - nbh_k_def()) * (nbhv_word(hp, j, 2) - 32 - nbh_k_def()) + (nbhv_word(hp, j, 1) - v) * (nbhv_word(hp, j, 1) - v) != 0 {
+        if j == 0 {
+            return 0;
+        }
+        j = j - 1;
+    }
+    let mut b: i64 = j;
+    while nbhv_word(hp, b, 2) != nbh_k_begin() {
+        b = b - 1;
+    }
+    let mut e: i64 = j;
+    while nbhv_word(hp, e, 2) != nbh_k_end() {
+        e = e + 1;
+    }
+    let p: i64 = nbhv_word(hp, b, 0);
+    // F2 48 0F 2C 85: cvttsd2si rax,[rbp+disp32], and the store of rax into the slot of v.
+    if (__mind_load_i8(code + p) & 255) * 65536 + (__mind_load_i8(code + p + 1) & 255) * 256 + (__mind_load_i8(code + p + 2) & 255) != 15878159 {
+        return 0;
+    }
+    if (__mind_load_i8(code + p + 3) & 255) * 256 + (__mind_load_i8(code + p + 4) & 255) != 11397 {
+        return 0;
+    }
+    if nbhv_id(code, p + 5) != x {
+        return 0;
+    }
+    if nbhv_id(code, nbhv_word(hp, e, 0) - 4) != v {
+        return 0;
+    }
+    nbhv_still(hp, b, i, x)
+}
+// The bytes at p between the load and the store of the remainder, on six numbers.
+pub fn nbcv_runs(code: i64, p: i64) -> i64 {
+    let sh: i64 = __mind_load_i8(code + p + 5) & 255;
+    let n: i64 = 1 << (64 - sh);
+    let mask: i64 = if (__mind_load_i8(code + p + 10) & 255) == 131 {
+        __mind_load_i8(code + p + 12) & 255
+    } else {
+        __mind_load_i32(code + p + 11) & 4294967295
+    };
+    let mut t: i64 = 0;
+    while t < 6 {
+        let a: i64 = (t - 3) * 1311768467463790321 + t;
+        // cqo ; shr rdx,sh ; add rax,rdx ; and rax,mask ; sub rax,rdx
+        let rdx: i64 = if a < 0 {
+            (1 << (64 - sh)) - 1
+        } else {
+            0
+        };
+        if ((a + rdx) & mask) - rdx != a - a / n * n {
+            return 0;
+        }
+        t = t + 1;
+    }
+    1
+}

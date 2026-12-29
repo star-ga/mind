@@ -10,6 +10,7 @@
 
 import std.string;
 import nb_emit_core;
+import nb_opt_addr_mem;
 import nb_f64_bits;
 import nb_opt_regs;
 import nb_type_tag;
@@ -38,6 +39,9 @@ pub fn nbh_to_int(plan: i64, code0: String, x: i64, own: i64) -> String {
     let hp: i64 = nbh_of(plan);
     let code: String = nbh_to_int_open(plan, code0, x, own);
     let r: i64 = nbh_reg(hp, x);
+    if nbh3_dead(hp, own + 4) == 1 {
+        return nbh_end(plan, code);
+    }
     let rd: i64 = nbh_reg(hp, own + 4);
     let to: i64 = if rd >= 0 {
         nbr_hw(rd)
@@ -50,7 +54,7 @@ pub fn nbh_to_int(plan: i64, code0: String, x: i64, own: i64) -> String {
         nbh_rs(code, 242, 1, 3884, to, nbh_root(hp, x))
     };
     // The four steps behind `jno` with a REX byte each: 3 dec, 2 jmp, 3 xor.
-    let slow: i64 = 19 + nbh_x0_len(r);
+    let slow: i64 = 19 + nbh_x0_len(hp, x);
     let c2: String = nb_push(nb_push(nb_push(nbh_rr(c1, 0, 1, 131, 7, to), 1), 113), slow);
     let c3: String = nbh_rr(nbh_get_x0(hp, c2, x), 0, 0, 3927, 1, 1);
     let c4: String = nb_le(nbh_rr(c3, 102, 0, 3886, 0, 1), 141690746, 4);
@@ -60,8 +64,9 @@ pub fn nbh_to_int(plan: i64, code0: String, x: i64, own: i64) -> String {
     }
     nbh_end(plan, nbh_put_rax(hp, c5, own + 4))
 }
-// The bytes of nbh_get_x0 for a value in register r.
-pub fn nbh_x0_len(r: i64) -> i64 {
+// The bytes of nbh_get_x0 for value x in the final run.
+pub fn nbh_x0_len(hp: i64, x: i64) -> i64 {
+    let r: i64 = nbh_reg(hp, x);
     if r < 0 {
         return 8;
     }
@@ -73,7 +78,7 @@ pub fn nbh_x0_len(r: i64) -> i64 {
 pub fn nbh_put_rax(hp: i64, code: String, d: i64) -> String {
     let r: i64 = nbh_reg(hp, d);
     if r < 0 {
-        return nb_store_rax(code, nb_slot_disp(nbh_root(hp, d)));
+        return nbh_rs(code, 0, 1, 137, 0, nbh_root(hp, d));
     }
     nbr_rax_reg(code, r, 137)
 }
@@ -166,6 +171,10 @@ pub fn nbh_mem(plan: i64, code: String, kind: i64, ids: i64, dst: i64, far: i64)
     let a: i64 = __mind_load_i64(ids);
     if nbh_is_bits(kind) == 1 {
         return nbh_end(plan, nbh_put_rax(hp, nbn_rax(nbh_get_rax(hp, code, a)), dst));
+    }
+    let parts: i64 = nbha_record(hp, a);
+    if parts != 0 {
+        return nbha_mem(plan, code, kind, ids, dst, parts, far);
     }
     // The address in its register, else in rax.
     let ra: i64 = nbh_reg(hp, a);
@@ -266,7 +275,7 @@ pub fn nbh_arg_f(plan: i64, code: String, k: i64, id: i64) -> String {
     }
     let r: i64 = nbh_reg(hp, id);
     if r < 0 {
-        return nbh_end(plan, nbh_rs(code, 242, 0, 3856, k, nbh_slot_of(hp, id)));
+        return nbh_end(plan, nbh_rv(hp, code, 242, 0, 3856, k, id));
     }
     if nbr_hw(r) == k {
         return nbh_end(plan, code);
