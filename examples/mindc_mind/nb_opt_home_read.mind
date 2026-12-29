@@ -32,6 +32,11 @@ pub fn nbhr_home(c: i64) -> i64 {
     11 + c
 }
 
+// The number of home codes.
+pub fn nbhr_homes() -> i64 {
+    23
+}
+
 // The operand cell: +0 opcode (0F xx is 3840 + xx), +8 prefix 66/F2/F3 or 0, +16 REX byte or 0,
 // +24 `reg` field, +32 register of the other operand or -1, +40 base register or -1, +48 index
 // register or -1, +56 its shift, +64 displacement, +72 position behind the operand, +80 position

@@ -169,9 +169,23 @@ pub fn nbhp_jump(hp: i64, s: i64, p: i64, t: i64, differ: i64) -> i64 {
     ((was | differ) == was) as i64
 }
 
+// The check of the plan (nb_opt_home_walk.mind) empties the registers that the reader of the plan
+// names. `told` is that mask, in home codes; `w` what the instruction writes for this reader. 1 = every
+// home register of w is told: else a value could live in a register over an instruction that writes it.
+pub fn nbhp_told(told: i64, w: i64) -> i64 {
+    let mut c: i64 = 0;
+    while c < nbhr_homes() {
+        if ((w >> nbhr_home(c)) & 1) > ((told >> c) & 1) {
+            return 0;
+        }
+        c = c + 1;
+    }
+    1
+}
+
 // The instruction at record position p, outside of every operation; `stops` 1 when nothing runs
-// behind it, `fin` its final form. 1 = it does the same in both forms.
-pub fn nbhp_raw(hp: i64, s: i64, p: i64, len: i64, stops: i64, fin: i64) -> i64 {
+// behind it, `fin` its final form, `told` as above. 1 = it does the same in both forms.
+pub fn nbhp_raw(hp: i64, s: i64, p: i64, len: i64, stops: i64, fin: i64, told: i64) -> i64 {
     let code: i64 = __mind_load_i64(hp + 144);
     let x: i64 = __mind_load_i64(s + 88);
     let low: i64 = __mind_load_i64(s + 112) & nbhr_all();
@@ -203,6 +217,9 @@ pub fn nbhp_raw(hp: i64, s: i64, p: i64, len: i64, stops: i64, fin: i64) -> i64 
         if (j & loaded & 16714694) != 0 {
             return 0;
         }
+        if nbhp_told(told, 8589873095) == 0 {
+            return 0;
+        }
         __mind_store_i64(s + 32, (j | 8589873095) - 65537);
         __mind_store_i64(s + 40, 0);
         __mind_store_i64(s + 112, 0);
@@ -231,6 +248,9 @@ pub fn nbhp_raw(hp: i64, s: i64, p: i64, len: i64, stops: i64, fin: i64) -> i64 
     let _w: i64 = nbhr_way(x, code, p, out);
     let r: i64 = __mind_load_i64(out);
     let w: i64 = __mind_load_i64(out + 8);
+    if nbhp_told(told, w) == 0 {
+        return 0;
+    }
     if (op & 4080) == 3984 {
         return nbhp_flag(s, x, w, j);
     }
