@@ -1,0 +1,248 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Columns side by side (rule A), part 8: one group of lanes, the new outer loop, and the
+// function with its new body. The form of the loops stands in nb_opt_side_make.mind.
+// PART RULE: intrinsics, std and other parts only.
+
+import nb_ast;
+import nb_opt_licm;
+import nb_opt_licm_facts;
+import nb_opt_side;
+import nb_opt_side_form;
+import nb_opt_side_make;
+import nb_opt_side_need;
+import nb_opt_side_node;
+import nb_opt_side_read;
+import nb_opt_side_tree;
+
+// The rows. Pass 0: each lane alone up to `lo`, then rows lo..hi with all lanes in one
+// row. Pass 1: what is left of each lane, lane after lane. Without common rows, or when a
+// lane has no head or no test, only pass 1 runs: the order as written.
+pub fn nbsd_passes_of(cx: i64, lanes: i64, tested: i64, g: i64) -> i64 {
+    let at: i64 = nbl_f(nbsd_g(cx, 6), 1);
+    let lo: i64 = nbsd_fresh(cx);
+    let hi: i64 = nbsd_fresh(cx);
+    let pass: i64 = nbsd_fresh(cx);
+    let end: i64 = nbsd_fresh(cx);
+    let y: i64 = nbsd_fresh(cx);
+    let n: i64 = nbsd_len(lanes);
+    let _l: i64 = nbsd_add(g, nbsd_let(lo, nbsd_use(nbsd_at(nbsd_at(lanes, 0), 0)))) + nbsd_add(g, nbsd_let(hi, nbsd_use(nbsd_at(nbsd_at(lanes, 0), 1))));
+    let b: i64 = nbsd_list();
+    let all: i64 = nbsd_list();
+    let ends: i64 = nbsd_list();
+    let mut k: i64 = 0;
+    while k < n {
+        let c: i64 = nbsd_at(nbsd_at(lanes, k), 0);
+        let e: i64 = nbsd_at(nbsd_at(lanes, k), 1);
+        let _a: i64 = nbsd_add(g, nbsd_if(at, nbsd_bin(op_gt(), nbsd_use(c), nbsd_use(lo)), nbsd_only(nbsd_set(lo, nbsd_use(c))), 0));
+        let _b: i64 = nbsd_add(g, nbsd_if(at, nbsd_bin(op_lt(), nbsd_use(e), nbsd_use(hi)), nbsd_only(nbsd_set(hi, nbsd_use(e))), 0));
+        let _c: i64 = nbsd_add(b, nbsd_set(end, nbsd_use(e))) + nbsd_add(b, nbsd_if(at, nbsd_cmp(op_eq(), pass, 0), nbsd_only(nbsd_set(end, nbsd_use(lo))), 0));
+        let r: i64 = nbsd_only(nbsd_rows_of(cx, nbsd_at(lanes, k), c));
+        let _d: i64 = nbsd_add(r, nbsd_up_by(c, nbsd_lit(1))) + nbsd_add(b, nbsd_while(at, nbsd_bin(op_lt(), nbsd_use(c), nbsd_use(end)), r));
+        let _e: i64 = nbsd_add(all, nbsd_rows_of(cx, nbsd_at(lanes, k), y)) + nbsd_add(ends, nbsd_set(c, nbsd_use(hi)));
+        k = k + 1;
+    }
+    let _s: i64 = nbsd_add(all, nbsd_up_by(y, nbsd_lit(1)));
+    let both: i64 = nbsd_only(nbsd_let(y, nbsd_use(lo)));
+    let _w: i64 = nbsd_add(both, nbsd_while(at, nbsd_bin(op_lt(), nbsd_use(y), nbsd_use(hi)), all));
+    let _j: i64 = nbsd_join(both, ends);
+    let _f: i64 = nbsd_add(b, nbsd_if(at, nbsd_cmp(op_eq(), pass, 0), both, 0)) + nbsd_add(b, nbsd_up_by(pass, nbsd_lit(1)));
+    let many: i64 = nbsd_bin(op_ge(), nbsd_bin(op_sub(), nbsd_use(hi), nbsd_use(lo)), nbsd_lit(nbsd_rows_min()));
+    let common: i64 = nbsd_bin(op_bitand(), nbsd_bin(op_gt(), nbsd_use(hi), nbsd_use(lo)), many);
+    let _p: i64 = nbsd_add(g, nbsd_let(pass, nbsd_lit(1))) + nbsd_add(g, nbsd_let(end, nbsd_lit(0)));
+    let _q: i64 = nbsd_add(g, nbsd_if(at, nbsd_bin(op_bitand(), nbsd_cmp(op_eq(), tested, n), common), nbsd_only(nbsd_set(pass, nbsd_lit(0))), 0));
+    nbsd_add(g, nbsd_while(at, nbsd_cmp(op_lt(), pass, 2), b))
+}
+
+// The statements of one group; `use` = [mode, heads tried, heads over the limit, groups].
+pub fn nbsd_group(cx: i64, use4: i64) -> i64 {
+    let x: i64 = nbsd_g(cx, 6);
+    let at: i64 = nbl_f(x, 1);
+    let g: i64 = nbsd_list();
+    let cnt: i64 = nbsd_list();
+    let lanes: i64 = nbsd_list();
+    let mut i: i64 = 0;
+    while i < 3 {
+        let _c: i64 = nbsd_add(g, nbsd_let(nbsd_at(cnt, nbsd_add(cnt, nbsd_fresh(cx))), nbsd_lit(0)));
+        i = i + 1;
+    }
+    let mut k: i64 = 0;
+    while k < nbsd_lanes(cx) {
+        let lane: i64 = nbsd_lane_names(cx);
+        let _l: i64 = nbsd_add(lanes, lane);
+        let mut j: i64 = 0;
+        while j < nbsd_len(lane) {
+            let f64_state: i64 = if j < 3 { 0 } else { nbsd_at(nbsd_g(cx, 24), j - 3) };
+            let zero: i64 = if f64_state == 2 { nbsd_zero() } else { nbsd_lit(0) };
+            let _z: i64 = nbsd_add(g, nbsd_let(nbsd_at(lane, j), zero));
+            j = j + 1;
+        }
+        k = k + 1;
+    }
+    let _h: i64 = nbsd_add(g, nbsd_lane(cx, lanes, cnt, 0));
+    let _r: i64 = nbsd_passes_of(cx, lanes, nbsd_at(cnt, 2), g);
+    let mode: i64 = nbsd_at(use4, 0);
+    let over: i64 = nbsd_bin(op_sub(), nbsd_use(nbsd_at(cnt, 0)), nbsd_use(nbsd_at(cnt, 1)));
+    let _x: i64 = nbsd_add(g, nbsd_up_by(x, nbsd_use(nbsd_at(cnt, 1)))) + nbsd_add(g, nbsd_up_by(nbsd_at(use4, 1), nbsd_use(nbsd_at(cnt, 0))));
+    let _o: i64 = nbsd_add(g, nbsd_up_by(nbsd_at(use4, 2), over)) + nbsd_add(g, nbsd_up_by(nbsd_at(use4, 3), nbsd_lit(1)));
+    let _u: i64 = nbsd_add(g, nbsd_if(at, nbsd_cmp(op_eq(), nbsd_at(cnt, 1), 0), nbsd_only(nbsd_set(mode, nbsd_lit(1))), 0));
+    let twice: i64 = nbsd_bin(op_add(), nbsd_use(nbsd_at(use4, 2)), nbsd_use(nbsd_at(use4, 2)));
+    let bad: i64 = nbsd_bin(op_bitand(), nbsd_cmp(op_ge(), nbsd_at(use4, 3), 8), nbsd_bin(op_gt(), twice, nbsd_use(nbsd_at(use4, 1))));
+    let _q: i64 = nbsd_add(g, nbsd_if(at, bad, nbsd_only(nbsd_set(mode, nbsd_lit(2))), 0));
+    g
+}
+
+// The statements for the outer while: a node of kind -20 that holds them (nbl_item).
+pub fn nbsd_make(cx: i64) -> i64 {
+    let w: i64 = nbsd_g(cx, 5);
+    let x: i64 = nbsd_g(cx, 6);
+    let at: i64 = nbl_f(x, 1);
+    let use4: i64 = nbsd_list();
+    let out: i64 = nbsd_list();
+    let mut i: i64 = 0;
+    while i < 4 {
+        let _u: i64 = nbsd_add(out, nbsd_let(nbsd_at(use4, nbsd_add(use4, nbsd_fresh(cx))), nbsd_lit(if i == 0 { 2 } else { 0 })));
+        i = i + 1;
+    }
+    let mode: i64 = nbsd_at(use4, 0);
+    let _t: i64 = nbsd_add(out, nbsd_if(at, nbsd_all_of(nbsd_g(cx, 21)), nbsd_only(nbsd_set(mode, nbsd_lit(0))), 0));
+    // HI > X here, so a difference below 0 is a very large one.
+    let left: i64 = nbsd_bin(op_sub(), nbsd_copy(nbsd_g(cx, 0), 0, nbsd_g(cx, 7)), nbsd_use(x));
+    let many: i64 = nbsd_bin(op_bitor(), nbsd_bin(op_ge(), left, nbsd_lit(nbsd_lanes(cx))), nbsd_bin(op_lt(), nbsd_copy(nbsd_g(cx, 0), 0, left), nbsd_lit(0)));
+    let go: i64 = nbsd_bin(op_bitand(), nbsd_cmp(op_eq(), mode, 0), many);
+    let body: i64 = nbl_f(w, 4);
+    let old: i64 = nbsd_only(body);
+    let _o: i64 = nbsd_add(old, nbsd_if(at, nbsd_cmp(op_eq(), mode, 1), nbsd_only(nbsd_set(mode, nbsd_lit(0))), 0));
+    let round: i64 = nbsd_only(nbsd_if(at, go, nbsd_group(cx, use4), old));
+    let _w: i64 = nbsd_add(out, nbl_with(w, 4, nbl_with(nbsd_block(nbl_f(body, 1), round), 2, nbl_f(body, 2))));
+    let r: i64 = nbl_with(w, 0, 0 - 20);
+    __mind_store_i64(r + 24, __mind_load_i64(out + 16));
+    __mind_store_i64(r + 48, nbsd_len(out));
+    r
+}
+
+// ---- the function: `st` = [source, fn, fns, their count, start of the program, first
+// blank, end of the last made name, end of the names, pairs that fired] ----
+pub fn nbsd_try(st: i64, sa: i64, i: i64) -> i64 {
+    let s: i64 = __mind_load_i64(sa + i * 8);
+    if nbsd_range(nbl_f(st, 0), sa, i) == 0 {
+        return s;
+    }
+    let cx: i64 = nbsd_new(nbl_f(st, 0), nbl_f(st, 1), nbl_f(st, 2), nbl_f(st, 3));
+    let _u: i64 = nbsd_s(cx, 41, nbl_f(st, 4)) + nbsd_s(cx, 35, nbl_f(st, 5)) + nbsd_s(cx, 36, nbl_f(st, 6)) + nbsd_s(cx, 37, nbl_f(st, 7));
+    if nbsd_pair(cx, sa, i) != 0 {
+        return s;
+    }
+    let r: i64 = nbsd_make(cx);
+    if nbsd_g(cx, 4) != 0 {
+        return s;
+    }
+    __mind_store_i64(st + 48, nbsd_g(cx, 36));
+    __mind_store_i64(st + 64, nbl_f(st, 8) + 1);
+    r
+}
+
+pub fn nbsd_stmt(st: i64, sa: i64, i: i64) -> i64 {
+    let s: i64 = nbsd_try(st, sa, i);
+    let k: i64 = nbl_f(s, 0);
+    if k == ast_while() {
+        return nbl_rebody(s, nbl_f(s, 4), nbsd_blk(st, nbl_f(s, 4)));
+    }
+    if k == ast_if() {
+        let t: i64 = nbsd_blk(st, nbl_f(s, 4));
+        let e: i64 = nbsd_blk(st, nbl_f(s, 5));
+        if t == nbl_f(s, 4) && e == nbl_f(s, 5) {
+            return s;
+        }
+        return nbl_with(nbl_with(s, 4, t), 5, e);
+    }
+    nbsd_blk(st, s)
+}
+
+// A block with its pairs rewritten; any other node, and a block with no pair, as it is.
+pub fn nbsd_blk(st: i64, b: i64) -> i64 {
+    if nbsd_is(b, ast_block()) == 0 {
+        return b;
+    }
+    let sa: i64 = nbl_f(b, 3);
+    let n: i64 = nbl_f(b, 6);
+    let out: i64 = nbsd_list();
+    let mut same: i64 = 1;
+    let mut i: i64 = 0;
+    while i < n {
+        let r: i64 = nbsd_stmt(st, sa, i);
+        if r != __mind_load_i64(sa + i * 8) {
+            same = 0;
+        }
+        let m: i64 = nbl_count(r);
+        let mut q: i64 = 0;
+        while q < m {
+            let _a: i64 = nbsd_add(out, nbl_item(r, q));
+            q = q + 1;
+        }
+        i = i + 1;
+    }
+    if same == 1 {
+        return b;
+    }
+    nbl_with(nbl_with(b, 3, __mind_load_i64(out + 16)), 6, nbsd_len(out))
+}
+
+// The function node to lower: node itself, or a copy whose body has the new loops. `fns`
+// are the functions of the program, `user_lo` is the first byte behind the text of std.
+pub fn nbsd_fn(buf: i64, node: i64, fns: i64, n_fns: i64, user_lo: i64) -> i64 {
+    let body: i64 = nbl_f(node, 5);
+    if nbsd_is(body, ast_block()) == 0 || nbl_f(node, 1) < user_lo {
+        return node;
+    }
+    let blank: i64 = nbsd_blank(buf, body);
+    if blank < 0 || nbsd_names_free(buf, body) == 0 {
+        return node;
+    }
+    let st: i64 = __mind_alloc(72);
+    __mind_store_i64(st, buf);
+    __mind_store_i64(st + 8, node);
+    __mind_store_i64(st + 16, fns);
+    __mind_store_i64(st + 24, n_fns);
+    __mind_store_i64(st + 32, user_lo);
+    __mind_store_i64(st + 40, blank);
+    __mind_store_i64(st + 48, blank);
+    __mind_store_i64(st + 56, nbl_f(body, 2));
+    __mind_store_i64(st + 64, 0);
+    let b: i64 = nbsd_blk(st, body);
+    if nbl_f(st, 8) == 0 {
+        return node;
+    }
+    nbl_with(node, 5, b)
+}
+
+// 1 iff no name of the body begins with a blank: a pass before this one can make names.
+pub fn nbsd_names_free(buf: i64, body: i64) -> i64 {
+    let l: i64 = nbsd_list();
+    if nbsd_all(body, ast_ident(), l) * nbsd_all(body, ast_let(), l) * nbsd_all(body, ast_assign(), l) == 0 {
+        return 0;
+    }
+    let mut ok: i64 = 1;
+    let mut i: i64 = 0;
+    while i < nbsd_len(l) {
+        let e: i64 = if nbsd_is(nbsd_at(l, i), ast_ident()) == 1 { nbsd_at(l, i) } else { nbl_f(nbsd_at(l, i), 3) };
+        if nbsd_byte(buf, nbl_f(e, 1)) <= 32 && nbl_f(e, 2) > nbl_f(e, 1) {
+            ok = 0;
+        }
+        i = i + 1;
+    }
+    ok
+}
+
+// ---- for the lowering ----
+// The tables of a function are sized by its source text, and the new loops can hold more
+// nodes than the text has bytes.
+pub fn nbsd_room(dense: i64, body: i64) -> i64 {
+    let n: i64 = nbsd_count(body);
+    if n > dense {
+        return n;
+    }
+    dense
+}

@@ -1,0 +1,294 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Columns side by side (rule A), the second reading, second half. The new outer loop is
+// right when, read against the old one:
+//   - it has the old test, the round as written stands in it untouched, and a group runs
+//     only with as many rounds left as it has lanes;
+//   - lane k holds the old head with X + k, and hands to its made names the counter, the
+//     end, X and each name of the head that the rows read; no two lanes share a name;
+//   - each copy of the rows is the old rows with these names; a name that stays as it is
+//     is neither bound nor assigned in the old outer loop, or is bound in the rows;
+//   - the passes run each row of each lane one time, in order: up to `lo`, together up
+//     to `hi`, then the rest; and X goes on by the lanes that have a head;
+//   - each address of the rows and of the head has exactly one name that the test of the
+//     pair asks to be no 0 (a block), and no address of the head has one of a store.
+// The numbers inside of the tests are not made again here.
+// PART RULE: intrinsics, std and other parts only.
+
+import nb_opt_licm_scan;
+import nb_opt_side_check;
+
+// The record: 0 source, 1 old while, 2 new while, 3 old body, 4 old rows (statements),
+// 5 their count, 6 old inner while, 7 X, 8 the old counter of the rows, 9 lanes,
+// 10 names of the lanes (one list of pairs for each), 11 test of the pair, 12 place of
+// the inner while in the old body.
+pub fn nbsv_c(v: i64, k: i64) -> i64 {
+    __mind_load_i64(v + k * 8)
+}
+
+// ---- names of blocks ----
+// How many times the test `name != 0` with a name of e stands in the conjunction t.
+pub fn nbsv_blocks_in(buf: i64, t: i64, e: i64) -> i64 {
+    if nbsv_op(t, 11) == 1 {
+        return nbsv_blocks_in(buf, nblc_f(t, 3), e) + nbsv_blocks_in(buf, nblc_f(t, 4), e);
+    }
+    if nbsv_op(t, 10) == 0 || nbsv_num(nblc_f(t, 4), 0) == 0 || nbsv_kind(nblc_f(t, 3), 2) == 0 {
+        return 0;
+    }
+    let b: i64 = nblc_f(t, 3);
+    if nblc_scan(buf, e, 4, nblc_f(b, 1), nblc_f(b, 2)) > 0 {
+        return 1;
+    }
+    0
+}
+
+// Each call under e: `mode` 0 = its address names one block (or a name of the rows made
+// from one), 1 = a store of the rows shares a block with the head h.
+pub fn nbsv_calls_ok(v: i64, e: i64, mode: i64, h: i64) -> i64 {
+    if e == 0 {
+        return 1;
+    }
+    let k: i64 = nblc_f(e, 0);
+    if nblc_leaf(k) == 1 || k == 2 {
+        return 1;
+    }
+    if k == 10 || k == 4 {
+        let a: i64 = if k == 10 { nblc_f(e, 3) } else { nblc_f(e, 4) };
+        let mut ok: i64 = if k == 10 { 1 } else { nbsv_call_ok(v, e, mode, h) };
+        let mut i: i64 = 0;
+        while i < nblc_f(e, 6) && ok == 1 {
+            ok = nbsv_calls_ok(v, __mind_load_i64(a + i * 8), mode, h);
+            i = i + 1;
+        }
+        return ok;
+    }
+    if k == 6 || k == 21 {
+        return nbsv_calls_ok(v, nblc_f(e, 5), mode, h);
+    }
+    if k == 25 {
+        return nbsv_calls_ok(v, nblc_f(e, 3), mode, h);
+    }
+    nbsv_calls_ok(v, nblc_f(e, 3), mode, h) * nbsv_calls_ok(v, nblc_f(e, 4), mode, h) * nbsv_calls_ok(v, nblc_f(e, 5), mode, h)
+}
+
+// The value of a `let` of the rows, for an address that is a name.
+pub fn nbsv_row_let(v: i64, leaf: i64) -> i64 {
+    let mut i: i64 = 0;
+    let mut hit: i64 = 0;
+    while i < nbsv_c(v, 5) {
+        let s: i64 = __mind_load_i64(nbsv_c(v, 4) + i * 8);
+        if nbsv_kind(s, 6) == 1 && nbsv_named(nbsv_c(v, 0), nblc_f(s, 3), leaf) == 1 {
+            hit = nblc_f(s, 5);
+        }
+        i = i + 1;
+    }
+    hit
+}
+
+// The blocks named in an address, through the names of the rows.
+pub fn nbsv_address(v: i64, a: i64, d: i64) -> i64 {
+    if a == 0 || d > 30 {
+        return 0;
+    }
+    let k: i64 = nblc_f(a, 0);
+    if k == 2 {
+        let own: i64 = nbsv_blocks_in(nbsv_c(v, 0), nbsv_c(v, 11), a);
+        return own + nbsv_address(v, nbsv_row_let(v, a), d + 1);
+    }
+    if k == 12 || k == 14 {
+        return nbsv_address(v, nblc_f(a, 3), d + 1);
+    }
+    if k == 3 {
+        return nbsv_address(v, nblc_f(a, 3), d + 1) + nbsv_address(v, nblc_f(a, 4), d + 1);
+    }
+    0
+}
+
+pub fn nbsv_call_ok(v: i64, e: i64, mode: i64, h: i64) -> i64 {
+    let buf: i64 = nbsv_c(v, 0);
+    let a: i64 = __mind_load_i64(nblc_f(e, 4));
+    if mode == 0 {
+        if nbsv_mem(buf, nblc_f(e, 3), 1) == 0 {
+            return 0;
+        }
+        return if nbsv_address(v, a, 0) == 1 { 1 } else { 0 };
+    }
+    if nbsv_mem(buf, nblc_f(e, 3), 0) == 1 {
+        return 1;
+    }
+    1 - nbsv_meets(v, a, h, nbsv_c(v, 11))
+}
+
+// 1 iff a block of the address a is named anywhere in the first statements h of the head.
+pub fn nbsv_meets(v: i64, a: i64, h: i64, t: i64) -> i64 {
+    if nbsv_op(t, 11) == 1 {
+        return nbsv_meets(v, a, h, nblc_f(t, 3)) | nbsv_meets(v, a, h, nblc_f(t, 4));
+    }
+    if nbsv_op(t, 10) == 0 || nbsv_kind(nblc_f(t, 3), 2) == 0 {
+        return 0;
+    }
+    let one: i64 = __mind_alloc(8 * 16);
+    let mut i: i64 = 0;
+    while i < 16 {
+        __mind_store_i64(one + i * 8, nbsv_c(v, i));
+        i = i + 1;
+    }
+    __mind_store_i64(one + 88, t);
+    if nbsv_address(one, a, 0) == 0 {
+        return 0;
+    }
+    let b: i64 = nblc_f(t, 3);
+    if nblc_list(nbsv_c(v, 0), nblc_f(nbsv_c(v, 3), 3), h, 8, 0, 4, nblc_f(b, 1), nblc_f(b, 2)) > 0 {
+        return 1;
+    }
+    0
+}
+
+// ---- names of the rows ----
+pub fn nbsv_names_ok(v: i64, m: i64, lane: i64, counter: i64) -> i64 {
+    let buf: i64 = nbsv_c(v, 0);
+    let mut ok: i64 = 1;
+    let mut i: i64 = 0;
+    while i < __mind_load_i64(m) && ok == 1 {
+        let o: i64 = nbsv_old(m, i);
+        let n: i64 = nbsv_new(m, i);
+        if nbsv_named(buf, o, nbsv_c(v, 8)) == 1 {
+            ok = nbsv_named(buf, n, counter);
+        } else if nbsv_made(buf, n) == 1 {
+            ok = nbsv_named(buf, nbsv_to(buf, lane, o), n);
+        } else {
+            ok = nbsv_named(buf, o, n) * nbsv_stays(v, o);
+        }
+        i = i + 1;
+    }
+    ok
+}
+
+// A name that is not renamed: bound in the rows, or untouched by the whole outer loop.
+pub fn nbsv_stays(v: i64, o: i64) -> i64 {
+    let buf: i64 = nbsv_c(v, 0);
+    let lo: i64 = nblc_f(o, 1);
+    let hi: i64 = nblc_f(o, 2);
+    if nblc_list(buf, nbsv_c(v, 4), nbsv_c(v, 5), 8, 0, 2, lo, hi) > 0 {
+        return if nblc_list(buf, nblc_f(nbsv_c(v, 3), 3), nbsv_c(v, 12), 8, 0, 2, lo, hi) == 0 { 1 } else { 0 };
+    }
+    if nblc_scan(buf, nbsv_c(v, 3), 1, lo, hi) + nblc_scan(buf, nbsv_c(v, 3), 2, lo, hi) == 0 {
+        return 1;
+    }
+    0
+}
+
+// Block b is the old rows in the names of the lane, with this counter.
+pub fn nbsv_rows(v: i64, b: i64, k: i64, counter: i64) -> i64 {
+    let m: i64 = nbsv_pairs();
+    if nbsv_kind(b, 10) == 0 || nblc_f(b, 6) != nbsv_c(v, 5) {
+        return 0;
+    }
+    if nbsv_same_all(nbsv_c(v, 0), m, nbsv_c(v, 4), nblc_f(b, 3), nbsv_c(v, 5), 0) == 0 {
+        return 0;
+    }
+    nbsv_names_ok(v, m, nbsv_lane_of(v, k), counter)
+}
+
+pub fn nbsv_lane_of(v: i64, k: i64) -> i64 {
+    __mind_load_i64(nbsv_c(v, 10) + k * 8)
+}
+
+// The made name of lane k for the old name.
+pub fn nbsv_of(v: i64, k: i64, old: i64) -> i64 {
+    nbsv_to(nbsv_c(v, 0), nbsv_lane_of(v, k), old)
+}
+
+// ---- the lanes ----
+// Lane k in block b: `X = X + 1` (from lane 1 on), begun = k + 1, passes 0, the head, the
+// hand-over, heads = k + 1, and in the test tested = k + 1 and lane k + 1.
+pub fn nbsv_lane(v: i64, b: i64, k: i64, begun: i64, heads: i64, tested: i64) -> i64 {
+    let buf: i64 = nbsv_c(v, 0);
+    let x: i64 = nbsv_c(v, 7);
+    let f: i64 = if k == 0 { 0 } else { 1 };
+    if k > 0 {
+        let s: i64 = nbsv_item(b, 0);
+        let e: i64 = nblc_f(s, 5);
+        if nbsv_kind(s, 6) == 0 || nbsv_named(buf, nblc_f(s, 3), x) == 0 || nbsv_op(e, 1) == 0 || nbsv_named(buf, nblc_f(e, 3), x) == 0 || nbsv_num(nblc_f(e, 4), 1) == 0 {
+            return 0;
+        }
+    }
+    let pl: i64 = nbsv_item(b, f + 1);
+    if nbsv_puts(buf, nbsv_item(b, f), begun, k + 1) == 0 || nbsv_kind(pl, 6) == 0 || nbsv_num(nblc_f(pl, 5), 0) == 0 || nbsv_made(buf, nblc_f(pl, 3)) == 0 {
+        return 0;
+    }
+    let same: i64 = nbsv_pairs();
+    let r: i64 = nbsv_head(buf, same, nblc_f(nbsv_c(v, 3), 3), nbsv_c(v, 12), 0, b, f + 2, nblc_f(pl, 3));
+    if r == 0 || nbsv_no_change(buf, same) == 0 {
+        return 0;
+    }
+    let t: i64 = __mind_load_i64(r);
+    let mut j: i64 = __mind_load_i64(r + 8);
+    let m: i64 = nbsv_pairs();
+    let mut ok: i64 = 1;
+    while nbsv_kind(nbsv_item(t, j), 21) == 1 && nbsv_named(buf, nblc_f(nbsv_item(t, j), 3), heads) == 0 && ok == 1 {
+        ok = nbsv_hand(v, nbsv_item(t, j), m, k);
+        j = j + 1;
+    }
+    __mind_store_i64(nbsv_c(v, 10) + k * 8, m);
+    let yes: i64 = nbsv_then(nbsv_item(t, j + 1), if k + 1 < nbsv_c(v, 9) { 2 } else { 1 });
+    if ok == 0 || nbsv_puts(buf, nbsv_item(t, j), heads, k + 1) == 0 || yes == 0 || j + 2 != nblc_f(t, 6) {
+        return 0;
+    }
+    if nbsv_puts(buf, nbsv_item(yes, 0), tested, k + 1) == 0 || nbsv_num(nblc_f(nbsv_item(t, j + 1), 3), 1) == 1 {
+        return 0;
+    }
+    if k + 1 < nbsv_c(v, 9) {
+        return nbsv_lane(v, nbsv_item(yes, 1), k + 1, begun, heads, tested);
+    }
+    1
+}
+
+pub fn nbsv_no_change(buf: i64, m: i64) -> i64 {
+    let mut ok: i64 = 1;
+    let mut i: i64 = 0;
+    while i < __mind_load_i64(m) && ok == 1 {
+        ok = nbsv_named(buf, nbsv_old(m, i), nbsv_new(m, i));
+        i = i + 1;
+    }
+    ok
+}
+
+// `made = old name` (or `made = the end`): a new made name that no other lane has. The
+// end of the rows goes into the pairs under the leaf of the old inner while.
+pub fn nbsv_hand(v: i64, s: i64, m: i64, k: i64) -> i64 {
+    let buf: i64 = nbsv_c(v, 0);
+    let n: i64 = nblc_f(s, 3);
+    let from: i64 = nblc_f(s, 5);
+    let mut i: i64 = 0;
+    let mut ok: i64 = nbsv_made(buf, n);
+    while i <= k && ok == 1 {
+        let other: i64 = if i == k { m } else { nbsv_lane_of(v, i) };
+        let mut q: i64 = 0;
+        while q < __mind_load_i64(other) {
+            if nbsv_named(buf, nbsv_new(other, q), n) == 1 {
+                ok = 0;
+            }
+            q = q + 1;
+        }
+        i = i + 1;
+    }
+    let end: i64 = nblc_f(nblc_f(nbsv_c(v, 6), 3), 4);
+    let c: i64 = __mind_load_i64(m);
+    if c == 1 {
+        // The second one is the end, whatever expression it is.
+        __mind_store_i64(m + 8 + 16, end);
+        __mind_store_i64(m + 16 + 16, n);
+        __mind_store_i64(m, 2);
+        return ok * nbsv_same(buf, nbsv_pairs(), end, from, 0);
+    }
+    if nbsv_kind(from, 2) == 0 || c >= 200 || c == 0 && nbsv_named(buf, from, nbsv_c(v, 8)) == 0 {
+        return 0;
+    }
+    __mind_store_i64(m + 8 + c * 16, from);
+    __mind_store_i64(m + 16 + c * 16, n);
+    __mind_store_i64(m, c + 1);
+    ok
+}

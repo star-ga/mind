@@ -1,0 +1,224 @@
+// Pairs of loops that draw column after column, for the decision of rule A
+// (nb_opt_side.mind). DECISIONS.tsv has the answer for each function.
+fn plain(at: i64, w: i64, h: i64) -> i64 {
+    for x in 0..w { let y0 = x % 5; for y in y0..h { __mind_store_i8(at + y * w + x, x + y); } }
+    return 0;
+}
+fn size_goes_along(at: i64, size: i64, w: i64, h: i64) -> i64 {
+    for x in 0..w { let y0 = x % 5; for y in y0..h { __mind_store_i8(at + (y * w + x) * 3 + 1, x + y); } }
+    return 0;
+}
+fn hidden_counters(at: i64, w: i64, h: i64) -> i64 {
+    for x in 1..w - 1 { let y0 = x % 5; for y in y0 + 1..h - 1 { __mind_store_i8(at + y * w + x, x + y); } }
+    return 0;
+}
+fn head_with_loop(at: i64, map: i64, w: i64, h: i64) -> i64 {
+    for x in 0..w {
+        let mut c = 0; let mut p = x;
+        while c == 0 { p = p + 7; c = __mind_load_i8(map + p % 64); }
+        for y in c..h { __mind_store_i8(at + y * w + x, c); }
+    }
+    return 0;
+}
+fn chain(at: i64, tex: i64, w: i64, h: i64) -> i64 {
+    for x in 0..w {
+        let step = 0.25 + (x as f64); let mut pos = (x as f64) * 0.5;
+        for y in 0..h { let i = (pos as i64) % 64 * 2; pos = pos + step; __mind_store_i8(at + y * w + x, __mind_load_i8(tex + i + 1)); }
+    }
+    return 0;
+}
+fn mask(at: i64, tex: i64, w: i64, h: i64) -> i64 {
+    for x in 0..w { let mut k = x; for y in 0..h { k = k * 5 + 3; __mind_store_i8(at + y * w + x, __mind_load_i8(tex + (k & 63))); } }
+    return 0;
+}
+fn own_block(w: i64, h: i64) -> i64 {
+    let p = __mind_alloc(w * h);
+    for x in 0..w { let y0 = x % 5; for y in y0..h { __mind_store_i8(p + y * w + x, x + y); } }
+    return __mind_load_i8(p + w);
+}
+fn reads_its_cell(at: i64, w: i64, h: i64) -> i64 {
+    for x in 0..w { for y in 0..h { let o = at + (y * w + x) * 2; __mind_store_i8(o, __mind_load_i8(o + 1) + 1); } }
+    return 0;
+}
+fn inner_step(at: i64, w: i64, h: i64) -> i64 {
+    for x in 0..w { for y in 0..h { __mind_store_i8(at + y * w + x, y); } }
+    return 0;
+}
+fn two_steps(at: i64, w: i64, h: i64) -> i64 { return inner_step(at, w, h); }
+
+fn large_storage(at: i64, w: i64, h: i64) -> i64 {
+    for x in 0..w { for y in 0..h { __mind_store_i32(at + (y * w + x) * 4, y); } }
+    return 0;
+}
+
+fn tail(at: i64, w: i64, h: i64) -> i64 {
+    let mut n = 0;
+    for x in 0..w { for y in 0..h { __mind_store_i8(at + y * w + x, y); } n = n + 1; }
+    return n;
+}
+fn one(v: i64) -> i64 { return v + 1; }
+fn call_in_row(at: i64, w: i64, h: i64) -> i64 {
+    for x in 0..w { for y in 0..h { __mind_store_i8(at + y * w + x, one(y)); } }
+    return 0;
+}
+fn call_in_head(at: i64, w: i64, h: i64) -> i64 {
+    for x in 0..w { let a = one(x); for y in 0..h { __mind_store_i8(at + y * w + x, a); } }
+    return 0;
+}
+fn prints(at: i64, w: i64, h: i64) -> i64 {
+    for x in 0..w { print("x"); for y in 0..h { __mind_store_i8(at + y * w + x, y); } }
+    return 0;
+}
+fn array_read(at: i64, w: i64, h: i64) -> i64 {
+    let a = [3, 5, 7, 9];
+    for x in 0..w { for y in 0..h { __mind_store_i8(at + y * w + x, a[x % 4]); } }
+    return 0;
+}
+fn leaves_head(at: i64, w: i64, h: i64) -> i64 {
+    for x in 0..w { if x == 9 { return 9; } for y in 0..h { __mind_store_i8(at + y * w + x, y); } }
+    return 0;
+}
+fn leaves_row(at: i64, w: i64, h: i64) -> i64 {
+    for x in 0..w { for y in 0..h { if y > x { break; } __mind_store_i8(at + y * w + x, y); } }
+    return 0;
+}
+fn sum_outside(at: i64, w: i64, h: i64) -> i64 {
+    let mut n = 0;
+    for x in 0..w { for y in 0..h { __mind_store_i8(at + y * w + x, y); n = n + x; } }
+    return n;
+}
+fn moves_outside(at: i64, w: i64, h: i64) -> i64 {
+    let mut n = 1;
+    for x in 0..w { n = n * 3 % 101; for y in 0..h { __mind_store_i8(at + y * w + x, n); } }
+    return n;
+}
+fn store_in_head(at: i64, map: i64, w: i64, h: i64) -> i64 {
+    for x in 0..w { __mind_store_i8(map + x, x); for y in 0..h { __mind_store_i8(at + y * w + x, y); } }
+    return 0;
+}
+fn store_under_if(at: i64, w: i64, h: i64) -> i64 {
+    for x in 0..w { for y in 0..h { if y > x { __mind_store_i8(at + y * w + x, y); } } }
+    return 0;
+}
+fn divides(at: i64, w: i64, h: i64) -> i64 {
+    for x in 0..w { for y in 0..h { __mind_store_i8(at + y * w + x, 90 / (h - y)); } }
+    return 0;
+}
+fn load_makes_divisor(at: i64, map: i64, w: i64, h: i64) -> i64 {
+    for x in 0..w { let a = 90 / __mind_load_i8(map + x); for y in 0..h { __mind_store_i8(at + y * w + x, a); } }
+    return 0;
+}
+fn shifted_base(at: i64, w: i64, h: i64) -> i64 {
+    for x in 0..w { for y in 0..h { __mind_store_i8(at + y * w + x, y); } }
+    return 0;
+}
+fn freed(w: i64, h: i64) -> i64 {
+    let p = __mind_alloc(4096);
+    for x in 0..w { for y in 0..h { __mind_store_i8(p + y * w + x, y); } }
+    __mind_free(p);
+    return 0;
+}
+fn kept(keep: i64, w: i64, h: i64) -> i64 {
+    let p = __mind_alloc(4096); __mind_store_i64(keep, p);
+    for x in 0..w { for y in 0..h { __mind_store_i8(p + y * w + x, y); } }
+    return 0;
+}
+fn from_a_word(keep: i64, w: i64, h: i64) -> i64 {
+    let p = __mind_load_i64(keep);
+    for x in 0..w { for y in 0..h { __mind_store_i8(p + y * w + x, y); } }
+    return 0;
+}
+fn square(at: i64, w: i64, h: i64) -> i64 {
+    for x in 0..w { for y in 0..h { __mind_store_i8(at + y * w + x * x, y); } }
+    return 0;
+}
+fn two_forms(at: i64, w: i64, h: i64) -> i64 {
+    for x in 0..w { for y in 1..h { __mind_store_i8(at + y * w + x, __mind_load_i8(at + y * w + x - w)); } }
+    return 0;
+}
+fn wide_store(at: i64, w: i64, h: i64) -> i64 {
+    for x in 0..w { for y in 0..h { __mind_store_i64(at + y * w + x, y); } }
+    return 0;
+}
+fn no_range(at: i64, tex: i64, w: i64, h: i64) -> i64 {
+    for x in 0..w { let mut k = x; for y in 0..h { k = k + 1; __mind_store_i8(at + y * w + x, __mind_load_i8(tex + k)); } }
+    return 0;
+}
+fn two_lets_of_one_name(at: i64, tex: i64, w: i64, h: i64) -> i64 {
+    for x in 0..w { for y in 0..h { let v = if y > 3 { let k = 200 + y; __mind_load_i8(tex + k) } else { let k = 5; __mind_load_i8(tex + k) }; __mind_store_i8(at + y * w + x, v); } }
+    return 0;
+}
+fn one_block_two_names(at: i64, tex: i64, w: i64, h: i64) -> i64 {
+    for x in 0..w { for y in 0..h { __mind_store_i8(at + y * w + x, __mind_load_i8(tex + (y & 7))); } }
+    return 0;
+}
+fn head_reads_storage(at: i64, w: i64, h: i64) -> i64 {
+    for x in 0..w { let a = __mind_load_i8(at + x); for y in 1..h { __mind_store_i8(at + y * w + x, a); } }
+    return 0;
+}
+fn two_meanings(at: i64, w: i64, h: i64) -> i64 {
+    let a = 3;
+    for x in 0..w { let b = a + x; let a = b * 2; for y in 0..h { __mind_store_i8(at + y * w + x, a); } }
+    return 0;
+}
+fn end_read_once(at: i64, w: i64, h: i64) -> i64 {
+    for x in 0..w { let mut e = h; for y in 0..e { __mind_store_i8(at + y * w + x, y); e = e - 1; } }
+    return 0;
+}
+fn only_reads(at: i64, w: i64, h: i64) -> i64 {
+    for x in 0..w { let mut s = 0; for y in 0..h { s = s + __mind_load_i8(at + y * w + x); } }
+    return 0;
+}
+fn along_the_row(at: i64, w: i64, h: i64) -> i64 {
+    for y in 0..h { for x in 0..w { __mind_store_i8(at + y * w + x, x); } }
+    return 0;
+}
+fn loop_in_row(at: i64, w: i64, h: i64) -> i64 {
+    for x in 0..w { for y in 0..h { let mut k = 0; while k < 3 { k = k + 1; } __mind_store_i8(at + y * w + x, k); } }
+    return 0;
+}
+fn long_head(at: i64, w: i64, h: i64) -> i64 {
+    for x in 0..w {
+        let a0 = (x * 3 + x * 7) % 1009 + (x + 0) * (x + 1) % 97; let a1 = (x * 4 + a0 * 7) % 1009 + (x + 1) * (x + 2) % 97; let a2 = (x * 5 + a1 * 7) % 1009 + (x + 2) * (x + 3) % 97; let a3 = (x * 6 + a2 * 7) % 1009 + (x + 3) * (x + 4) % 97;
+        let a4 = (x * 7 + a3 * 7) % 1009 + (x + 4) * (x + 5) % 97; let a5 = (x * 8 + a4 * 7) % 1009 + (x + 5) * (x + 6) % 97; let a6 = (x * 9 + a5 * 7) % 1009 + (x + 6) * (x + 7) % 97; let a7 = (x * 10 + a6 * 7) % 1009 + (x + 7) * (x + 8) % 97;
+        let a8 = (x * 11 + a7 * 7) % 1009 + (x + 8) * (x + 9) % 97; let a9 = (x * 12 + a8 * 7) % 1009 + (x + 9) * (x + 10) % 97; let a10 = (x * 13 + a9 * 7) % 1009 + (x + 10) * (x + 11) % 97; let a11 = (x * 14 + a10 * 7) % 1009 + (x + 11) * (x + 12) % 97;
+        let a12 = (x * 15 + a11 * 7) % 1009 + (x + 12) * (x + 13) % 97; let a13 = (x * 16 + a12 * 7) % 1009 + (x + 13) * (x + 14) % 97; let a14 = (x * 17 + a13 * 7) % 1009 + (x + 14) * (x + 15) % 97; let a15 = (x * 18 + a14 * 7) % 1009 + (x + 15) * (x + 16) % 97;
+        let a16 = (x * 19 + a15 * 7) % 1009 + (x + 16) * (x + 17) % 97; let a17 = (x * 20 + a16 * 7) % 1009 + (x + 17) * (x + 18) % 97; let a18 = (x * 21 + a17 * 7) % 1009 + (x + 18) * (x + 19) % 97; let a19 = (x * 22 + a18 * 7) % 1009 + (x + 19) * (x + 20) % 97;
+        let a20 = (x * 23 + a19 * 7) % 1009 + (x + 20) * (x + 21) % 97; let a21 = (x * 24 + a20 * 7) % 1009 + (x + 21) * (x + 22) % 97; let a22 = (x * 25 + a21 * 7) % 1009 + (x + 22) * (x + 23) % 97; let a23 = (x * 26 + a22 * 7) % 1009 + (x + 23) * (x + 24) % 97;
+        let a24 = (x * 27 + a23 * 7) % 1009 + (x + 24) * (x + 25) % 97; let a25 = (x * 28 + a24 * 7) % 1009 + (x + 25) * (x + 26) % 97; let a26 = (x * 29 + a25 * 7) % 1009 + (x + 26) * (x + 27) % 97; let a27 = (x * 30 + a26 * 7) % 1009 + (x + 27) * (x + 28) % 97;
+        let a28 = (x * 31 + a27 * 7) % 1009 + (x + 28) * (x + 29) % 97; let a29 = (x * 32 + a28 * 7) % 1009 + (x + 29) * (x + 30) % 97; let a30 = (x * 33 + a29 * 7) % 1009 + (x + 30) * (x + 31) % 97; let a31 = (x * 34 + a30 * 7) % 1009 + (x + 31) * (x + 32) % 97;
+        let a32 = (x * 35 + a31 * 7) % 1009 + (x + 32) * (x + 33) % 97; let a33 = (x * 36 + a32 * 7) % 1009 + (x + 33) * (x + 34) % 97; let a34 = (x * 37 + a33 * 7) % 1009 + (x + 34) * (x + 35) % 97; let a35 = (x * 38 + a34 * 7) % 1009 + (x + 35) * (x + 36) % 97;
+        let a36 = (x * 39 + a35 * 7) % 1009 + (x + 36) * (x + 37) % 97; let a37 = (x * 40 + a36 * 7) % 1009 + (x + 37) * (x + 38) % 97; let a38 = (x * 41 + a37 * 7) % 1009 + (x + 38) * (x + 39) % 97; let a39 = (x * 42 + a38 * 7) % 1009 + (x + 39) * (x + 40) % 97;
+        let a40 = (x * 43 + a39 * 7) % 1009 + (x + 40) * (x + 41) % 97; let a41 = (x * 44 + a40 * 7) % 1009 + (x + 41) * (x + 42) % 97; let a42 = (x * 45 + a41 * 7) % 1009 + (x + 42) * (x + 43) % 97; let a43 = (x * 46 + a42 * 7) % 1009 + (x + 43) * (x + 44) % 97;
+        let a44 = (x * 47 + a43 * 7) % 1009 + (x + 44) * (x + 45) % 97; let a45 = (x * 48 + a44 * 7) % 1009 + (x + 45) * (x + 46) % 97; let a46 = (x * 49 + a45 * 7) % 1009 + (x + 46) * (x + 47) % 97; let a47 = (x * 50 + a46 * 7) % 1009 + (x + 47) * (x + 48) % 97;
+        let a48 = (x * 51 + a47 * 7) % 1009 + (x + 48) * (x + 49) % 97; let a49 = (x * 52 + a48 * 7) % 1009 + (x + 49) * (x + 50) % 97; let a50 = (x * 53 + a49 * 7) % 1009 + (x + 50) * (x + 51) % 97; let a51 = (x * 54 + a50 * 7) % 1009 + (x + 51) * (x + 52) % 97;
+        let a52 = (x * 55 + a51 * 7) % 1009 + (x + 52) * (x + 53) % 97; let a53 = (x * 56 + a52 * 7) % 1009 + (x + 53) * (x + 54) % 97; let a54 = (x * 57 + a53 * 7) % 1009 + (x + 54) * (x + 55) % 97; let a55 = (x * 58 + a54 * 7) % 1009 + (x + 55) * (x + 56) % 97;
+        for y in 0..h { __mind_store_i8(at + y * w + x, a55); }
+    }
+    return 0;
+}
+fn hand_written(at: i64, w: i64, h: i64) -> i64 {
+    let mut x = 0;
+    while x < w { let mut y = 0; while y < h { __mind_store_i8(at + y * w + x, y); y = y + 1; } x = x + 1; }
+    return 0;
+}
+fn main() -> i64 {
+    let w = 32; let h = 32; let size = w * h * 3;
+    let at = __mind_alloc(4096); let big = __mind_alloc(size); let map = __mind_alloc(64); let tex = __mind_alloc(128);
+    let slot = __mind_alloc(8); let low = __mind_alloc(4096); let same = __mind_alloc(4096);
+    for i in 0..64 { __mind_store_i8(map + i, 1 + i % 3); }
+    for i in 0..128 { __mind_store_i8(tex + i, i); }
+    let a = plain(at, w, h) + size_goes_along(big, size, w, h) + hidden_counters(at, w, h) + head_with_loop(at, map, w, h);
+    let b = chain(at, tex, w, h) + mask(at, tex, w, h) + own_block(w, h) + reads_its_cell(at, w, h) + two_steps(at, w, h);
+    let c = tail(at, w, h) + call_in_row(at, w, h) + call_in_head(at, w, h) + prints(at, w, h) + array_read(at, w, h);
+    let d = leaves_head(at, w, h) + leaves_row(at, w, h) + sum_outside(at, w, h) + moves_outside(at, w, h);
+    let e = store_in_head(at, map, w, h) + store_under_if(at, w, h) + divides(at, w, h) + load_makes_divisor(at, tex, w, h);
+    let f = shifted_base(low + 16, w, h) + freed(w, h) + kept(slot, w, h) + from_a_word(slot, w, h) + square(at, w, h);
+    let w8 = 1920; let h8 = 1080; let at8 = __mind_alloc(w8 * h8 * 4); let k4 = large_storage(at8, w8, h8);
+    let k3 = long_head(at, w, h);
+    let k2 = two_lets_of_one_name(big, map, w, h);
+    let g = two_forms(at, w, h) + wide_store(at, w, h) + no_range(at, tex, w, h) + one_block_two_names(same, same, w, h);
+    let i = head_reads_storage(at, w, h) + two_meanings(at, w, h) + end_read_once(at, w, h) + only_reads(at, w, h);
+    let j = along_the_row(at, w, h) + loop_in_row(at, w, h) + hand_written(at, w, h);
+    return (a + b + c + d + e + f + g + i + j) % 251;
+}
