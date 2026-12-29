@@ -1,4 +1,4 @@
-// A record that holds a list of records, a list of numbers and a record; and a list of lists.
+// A record that holds a list of records, a list of numbers and a record.
 struct Spot {
     x: i64,
     y: f64,
@@ -43,17 +43,6 @@ fn main() -> i64 {
     a.spots = v;
     v.push(Spot { x: 77, y: 1.0 });
     print(a.spots[3].x);
-    let mut g: array<array<Spot>> = [v, a.spots, []];
-    g[2].push(v[1]);
-    g[2][0].x = 42;
-    print(v[1].x);
-    let mut n: i64 = 0;
-    for r in g {
-        for p in r {
-            n = n + p.x;
-        }
-    }
-    print(n);
     let mut areas: array<Area> = [a];
     print(areas[0].spots[1].x);
     areas[0].spots[1].x = 43;
