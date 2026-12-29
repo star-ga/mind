@@ -47,10 +47,10 @@ pub(crate) fn source_notes(source: &str, file: Option<&str>) -> Notes {
     if !shifts && !methods.iter().any(|m| source.contains(m)) {
         return Notes::default();
     }
-    let Ok(mut module) = crate::parser::parse(source) else {
+    let Some(tree) = crate::parser::one_parse::parse(source) else {
         return Notes::default();
     };
-    let items = &module.items;
+    let items = &tree.0.items;
     if !shifts
         && !items
             .iter()
@@ -58,6 +58,7 @@ pub(crate) fn source_notes(source: &str, file: Option<&str>) -> Notes {
     {
         return Notes::default();
     }
+    let (mut module, _) = std::rc::Rc::unwrap_or_clone(tree);
     // A method has the types of its function; the check reports the faults that this finds.
     crate::eval::desugar_traits(&mut module, source, file);
     let aliases = LocalTypeAliases::new(&module.items);

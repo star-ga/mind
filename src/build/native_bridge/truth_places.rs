@@ -15,6 +15,7 @@ use crate::ast::{Module, Span};
 use crate::build::native_image::compose_user_region;
 use crate::diagnostics::{Diagnostic, report_sign_changes, severity_of};
 use crate::eval::int_types::places::truths::truth_places;
+use crate::parser::one_parse;
 use crate::project::toolchain_pin::MLIR_OR;
 use crate::type_checker::lowering_refusals::number_truths;
 
@@ -30,11 +31,12 @@ pub(super) fn route(
     let parsed = std::str::from_utf8(&region)
         .ok()
         .filter(|text| text.contains("bool"))
-        .and_then(|text| Some((text, crate::parser::parse(text).ok()?)));
-    let Some((text, module)) = parsed else {
+        .and_then(|text| Some((text, one_parse::parse(text)?)));
+    let Some((text, tree)) = parsed else {
         return (sources, None);
     };
-    let places = truth_places(&module);
+    let module = &tree.0;
+    let places = truth_places(module);
     if places.is_empty() {
         return (sources, None);
     }
@@ -56,7 +58,7 @@ pub(super) fn route(
         }
     }
     let places = all;
-    warn(&module, text, &places, origins);
+    warn(module, text, &places, origins);
     (compared, None)
 }
 
@@ -106,8 +108,8 @@ fn written(sources: &[Vec<u8>], text: &str, places: &[Span]) -> Vec<Vec<u8>> {
 fn takes(sources: &[Vec<u8>]) -> bool {
     let region = compose_user_region(sources);
     let text = std::str::from_utf8(&region).ok();
-    let module = text.and_then(|text| crate::parser::parse(text).ok());
-    module.is_some_and(|module| truth_places(&module).is_empty())
+    let tree = text.and_then(one_parse::parse);
+    tree.is_some_and(|tree| truth_places(&tree.0).is_empty())
 }
 
 /// The span `at` of `text` in its own file, and the text of that file.

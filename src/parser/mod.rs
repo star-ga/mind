@@ -54,7 +54,7 @@ mod method_params;
 mod operator_mix;
 mod operators;
 mod paths;
-pub(crate) use eval_imports::{import_words, parse_with_imports};
+pub(crate) use eval_imports::{import_words, one_parse, parse_with_imports};
 pub(crate) mod expand_bimap;
 mod export_block;
 mod float_literal;

@@ -26,10 +26,11 @@ pub(crate) fn route(mut sources: Vec<Vec<u8>>) -> Vec<Vec<u8>> {
     let Ok(text) = std::str::from_utf8(&region) else {
         return sources;
     };
-    let Ok(module) = crate::parser::parse(text) else {
+    let Some(tree) = crate::parser::one_parse::parse(text) else {
         return sources;
     };
-    if !crate::number_fns::calls_one(&module) {
+    let module = &tree.0;
+    if !crate::number_fns::calls_one(module) {
         return sources;
     }
     let Some(std_source) = crate::project::stdlib::std_source(crate::number_fns::MODULE) else {
@@ -38,7 +39,7 @@ pub(crate) fn route(mut sources: Vec<Vec<u8>>) -> Vec<Vec<u8>> {
     let mut own = BTreeSet::new();
     crate::number_fns::declared(&module.items, &mut own);
     let mut named = BTreeMap::new();
-    let targets = crate::eval::int_types::calls::number_calls::targets(&module);
+    let targets = crate::eval::int_types::calls::number_calls::targets(module);
     let mut start = 0;
     for source in &mut sources {
         let end = start + source.len();

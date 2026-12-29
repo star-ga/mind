@@ -209,8 +209,8 @@ pub fn resolve_native_sources(
             // `std` imports are admitted here; the project branch admits each
             // captured source's below.
             #[cfg(feature = "std-surface")]
-            if let Ok((_module, raw_imports)) = crate::parser::parse_with_imports(text) {
-                refuse_unknown_std_import(entry, &raw_imports, |_| false)?;
+            if let Some(tree) = crate::parser::one_parse::parse(text) {
+                refuse_unknown_std_import(entry, &tree.1, |_| false)?;
             }
             Ok((
                 NativeSourceSet::SingleFile {

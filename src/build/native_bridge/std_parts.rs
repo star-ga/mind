@@ -51,7 +51,7 @@ pub(super) fn of(
     let dir = std::env::var_os("MINDC_STD_DIR").map(PathBuf::from);
     let parse = |text: &&[u8]| {
         let text = std::str::from_utf8(text).ok()?;
-        crate::parser::parse(text).ok()
+        Some(crate::parser::one_parse::parse(text)?.0.clone())
     };
     let programs: Vec<Module> = set.ordered().iter().filter_map(parse).collect();
     let mut wanted = Vec::new();

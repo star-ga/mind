@@ -116,11 +116,11 @@ pub(super) fn route_dynamic_sizes(sources: Vec<Vec<u8>>, lane_v1: bool) -> Vec<V
 /// Region offsets of `route.callee` calls in user function bodies whose size
 /// operand is not a positive literal.
 fn dynamic_sites(text: &str, route: &Route) -> Vec<usize> {
-    let Ok(module) = crate::parser::parse(text) else {
+    let Some(tree) = crate::parser::one_parse::parse(text) else {
         return Vec::new();
     };
     let mut sites = Vec::new();
-    for item in &module.items {
+    for item in &tree.0.items {
         if let Node::FnDef(fd, _) = item {
             all(&fd.body, route, &mut sites);
         }

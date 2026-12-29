@@ -15,6 +15,7 @@
 use super::{alloc_guard, open_host, truth_places};
 use crate::ast::{Node, Span};
 use crate::build::native_image::compose_user_region;
+use crate::parser::one_parse;
 
 const LINE: &str = "//@assert ";
 
@@ -37,7 +38,10 @@ impl StdAsserts {
     /// The three numbers of each one, when `texts` are the texts of the build.
     fn rows(&self, texts: &[Vec<u8>]) -> Vec<[usize; 3]> {
         let mut rows = Vec::new();
-        let mut first = texts[..self.seed].iter().map(|t| t.len() + 1).sum::<usize>();
+        let mut first = texts[..self.seed]
+            .iter()
+            .map(|t| t.len() + 1)
+            .sum::<usize>();
         for (text, own) in texts[self.seed..].iter().zip(&self.own) {
             if !own.is_empty() {
                 let row = |(now, own): (Span, &Span)| {
@@ -85,9 +89,9 @@ impl Places {
 /// The place of each `assert` of `text`, in source order.
 fn asserts(text: &[u8]) -> Vec<Span> {
     let text = std::str::from_utf8(text).unwrap_or("");
-    let module = text.contains("assert").then(|| crate::parser::parse(text));
+    let tree = text.contains("assert").then(|| one_parse::parse(text));
     let mut found = Vec::new();
-    for item in module.iter().flatten().flat_map(|module| &module.items) {
+    for item in tree.iter().flatten().flat_map(|tree| &tree.0.items) {
         crate::type_checker::nerve_walk::walk(item, &mut |node| {
             if let Node::Assert { span, .. } = node {
                 found.push(*span);
@@ -111,7 +115,10 @@ pub(super) fn note(sources: &mut [Vec<u8>], places: &Places) {
         let (start, end) = (own.start(), own.end());
         format!("{} {start} {end} ", now.start())
     });
-    let std = places.std.iter().map(|[at, start, end]| format!("{at} {start} {end} "));
+    let std = places
+        .std
+        .iter()
+        .map(|[at, start, end]| format!("{at} {start} {end} "));
     let rows: String = rows.chain(std).collect();
     last.extend_from_slice(format!("\n{LINE}{rows}").as_bytes());
 }
@@ -135,6 +142,46 @@ mod tests {
             "fn f(n: i64) -> i64 { return n; }",
         ] {
             assert_eq!(texts(&[source]), [source]);
+        }
+    }
+
+    /// The parses of the steps up to the admission for `text`, and what they hand to it.
+    #[cfg(feature = "cross-module-imports")]
+    fn steps(text: &str) -> (usize, Vec<Vec<u8>>, String) {
+        use crate::parser::one_parse::tests::MADE;
+        let (before, path) = (MADE.get(), std::path::Path::new("a.mind"));
+        let resolved =
+            crate::build::native_scope::resolve_native_sources(path, text.as_bytes(), "cpu");
+        let (set, scope) = resolved.expect("one file");
+        assert!(scope.is_none());
+        set.warn_inactive_directives();
+        let parts = super::super::std_parts::of(&set, &[], &[]).expect("std");
+        assert!(parts.is_empty(), "the program imports nothing");
+        let source = vec![text.as_bytes().to_vec()];
+        let _ = places(&source);
+        let (sources, refusal) = of(source, &[("a.mind".to_string(), 0)], true);
+        assert_eq!(refusal, None);
+        let region = String::from_utf8(compose_user_region(&sources)).unwrap();
+        let module = one_parse::take(&region).expect("the text parses");
+        (MADE.get() - before, sources, format!("{module:?}"))
+    }
+
+    /// Each text is parsed one time, and the steps give what they give without a kept tree.
+    // Mutants: `parse` asks no kept tree; the text of a tree is not compared.
+    #[cfg(feature = "cross-module-imports")]
+    #[test]
+    fn the_steps_in_front_of_the_admission_parse_a_text_one_time() {
+        let same = "fn f(n: i64) -> bool { assert(n > 1); return n > 2; }\n\
+                    fn main() -> i64 { return 0; }";
+        let routed = "fn f(n: i64) -> i64 { let b: bool = n; assert(b); return __mind_alloc(n); }";
+        for (text, kept, alone) in [(same, 1, 9), (routed, 4, 11)] {
+            let (many, sources, module) = steps(text);
+            assert_eq!(many, alone, "the control, without a kept tree: {text}");
+            let open = one_parse::Kept::open();
+            let (few, kept_sources, kept_module) = steps(text);
+            drop(open);
+            assert_eq!(few, kept, "{text}");
+            assert_eq!((kept_sources, kept_module), (sources, module), "{text}");
         }
     }
 
@@ -162,7 +209,11 @@ mod tests {
         let std = bytes(["fn s() { assert(1 > 0); }", "fn t() {}", text]);
         let asserts = StdAsserts::of(&std, 1);
         let program = vec![b"fn main() {}".to_vec()];
-        let longer = bytes(["fn s() { assert(1 > 0); }", "fn t() {}", &format!(" {text}")]);
+        let longer = bytes([
+            "fn s() { assert(1 > 0); }",
+            "fn t() {}",
+            &format!(" {text}"),
+        ]);
         let files = [("a.mind".to_string(), 0)];
         let places = Places::of(&program, &asserts, &longer);
         let (texts, _) = of(program, &files, true, &places);
