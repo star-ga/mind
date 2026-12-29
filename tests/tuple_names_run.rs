@@ -17,7 +17,9 @@
 ))]
 
 mod common;
-use common::project_parity::{assert_both, assert_build, assert_wrong_program, check};
+use common::project_parity::{
+    assert_both, assert_build, assert_refused, assert_wrong_program, check,
+};
 
 const DECLS: &str = "import pairs;
 struct S { p: (i64, i64) }
@@ -152,4 +154,53 @@ fn a_value_of_an_unknown_type_is_accepted_as_before() {
         &[("pairs", PAIRS)],
     );
     assert!(!log.contains("E2620"), "{log}");
+}
+
+/// `vec_get` gives a tuple as an integer: the type of the list says what the element is.
+// Mutants: `count_names_of` asks no `is_read_back`; it counts nothing for a value read back.
+#[test]
+fn an_element_is_taken_apart_by_the_type_of_its_list() {
+    let decls = "import std.vec;\nstruct R { x: i64, y: i64 }\n";
+    let main = |of: &str, items: &str, read: &str| {
+        let list = format!("let l: array<{of}> = [{items}];");
+        format!("{decls}fn score() -> i64 {{ {list} {read} }}")
+    };
+    let pair = "let (a, b) = vec_get(l, 0); return a";
+    for (stem, of, items, read) in [
+        ("pair", "(i64, i64)", "(2, 4)", format!("{pair} * b;")),
+        (
+            "narrow",
+            "(u8, i64)",
+            "(2, 4)",
+            format!("{pair} as i64 * b;"),
+        ),
+        (
+            "name",
+            "(i64, i64)",
+            "(2, 4)",
+            "let t = vec_get(l, 0); let (a, b) = t; return a * b;".into(),
+        ),
+        (
+            "fewer",
+            "(i64, i64, i64)",
+            "(2, 4, 5)",
+            format!("{pair} * b;"),
+        ),
+    ] {
+        assert_build(&format!("apart_{stem}"), &main(of, items, &read), &[], 8);
+    }
+    for (stem, of, items, code) in [
+        ("more", "(i64, i64)", "(2, 4)", "E2620"),
+        ("number", "i64", "2, 4", "E2001"),
+        ("record", "R", "R { x: 2, y: 4 }", "E2001"),
+        ("list", "array<i64>", "[2, 4]", "E2001"),
+    ] {
+        let read = "let (a, b, c) = vec_get(l, 0); return a;";
+        assert_refused(
+            &format!("apart_{stem}"),
+            &main(of, items, read),
+            &[],
+            &[code],
+        );
+    }
 }

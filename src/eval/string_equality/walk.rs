@@ -242,7 +242,7 @@ impl<'a> Walk<'a> {
                 names, value, span, ..
             } => {
                 let fact = self.decls.value_fact(value, &env);
-                self.decls.count_names(&fact, names.len(), *span);
+                (self.decls).count_names_of((value, &fact), names.len(), *span, &env);
                 self.decls.takes_apart(names, value, &env, &mut self.flows);
                 let says = fact.is_read_back().then(|| fact.clone());
                 let facts = tuple_parts(fact, names.len());

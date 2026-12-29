@@ -248,6 +248,36 @@ impl Decls {
         .or_else(|| self.variant_payload(path))
     }
 
+    /// [`Self::count_names`] for `value` in a `let`. An integer that a function of std reads out of
+    /// a list can be the address of a tuple: where the program shows the list, its type says what
+    /// the element is.
+    pub(super) fn count_names_of(
+        &self,
+        (value, fact): (&Node, &Fact),
+        names: usize,
+        span: Span,
+        env: &Env,
+    ) {
+        if !fact.is_read_back() {
+            return self.count_names(fact, names, span);
+        }
+        let (list, keys) = match value {
+            Node::Paren(inner, _) => return self.count_names_of((inner, fact), names, span, env),
+            Node::Call { callee, args, .. } => (args.first(), tail(callee) == "map_key_at"),
+            Node::MethodCall { receiver, .. } => (Some(&**receiver), false),
+            _ => return,
+        };
+        let list = list.map(|list| self.value_fact(list, env));
+        match list.as_ref().and_then(|list| held(list, keys)) {
+            Some(of @ (Fact::Elems(..) | Fact::Map(..) | Fact::Vec(_))) => {
+                let what = format!("a tuple of {names} parts, and this is {}", text(of));
+                self.misplace(Some((what, false)), span);
+            }
+            Some(of) => self.count_names(of, names, span),
+            None => {}
+        }
+    }
+
     /// Record a value with `fact` that `span` takes apart into more `names` than it has parts: the
     /// last ones have no slot. Fewer names read their own parts. `type_checker::one_tuple` judges
     /// `(T,)`.
