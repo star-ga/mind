@@ -19,11 +19,15 @@ results, scalar literals and constants, typed direct calls, scalar arithmetic,
 bit operations on i64, comparisons, structured if/while/range-for, return and
 scoped loop exits. Conditions use the existing i64 truth-value representation.
 Unary and binary operations check operand types. Only f64 floating-point
-operations are admitted. Runtime unary f64 negation currently refuses because
-its legacy lowering emits integer zero minus the floating operand; explicit
-`0.0 - x` and negated float literals have a uniformly typed representation.
-Source annotations are essential because legacy IR
+operations are admitted. A minus before an f64 changes its sign bit, also of a
+zero. Source annotations are essential because legacy IR
 can erase signedness and widths.
+
+A use of a constant `const A: f64 = <value>;` is the expression of its declaration, so
+each operation gives the bits that it gives in a function. The value has float literals, a
+minus, parentheses, `+ - * / %` and names of f64 constants that are declared before it and
+have no name in their own value. The compiler refuses a use of an f64 constant with
+another value.
 
 A `let` may have the name of a parameter or of another `let` and another type. The
 name has the type of the new `let` to the end of its block.
