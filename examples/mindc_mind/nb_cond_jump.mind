@@ -141,6 +141,16 @@ pub fn nbcj_turned(answer: i64) -> i64 {
     ((answer % 256) ^ 1) + 256 * (3 - pfix)
 }
 
+// Turn the answer that stands in the cell: 0. 1 = there is none.
+pub fn nbcj_turn(lcell: i64) -> i64 {
+    let a: i64 = __mind_load_i64(lcell + 160);
+    if a == 0 {
+        return 1;
+    }
+    __mind_store_i64(lcell + 160, nbcj_turned(a));
+    0
+}
+
 // The target of a record that goes where the next record goes (nb_patch_jmps).
 pub fn nbcj_same() -> i64 {
     0 - 2
