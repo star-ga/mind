@@ -67,6 +67,9 @@ reason = "no workload imports it"
 name = "fs_checked"
 reason = "no workload imports it"
 [[module]]
+name = "fs_dir"
+reason = "no workload imports it"
+[[module]]
 name = "fs_text"
 reason = "no workload imports it"
 [[module]]

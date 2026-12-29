@@ -1,4 +1,4 @@
-// std/fs_text.mind — a file and a folder by a String, for programs without raw addresses.
+// std/fs_text.mind — a file and a folder by a String. A program writes `import std.fs;`.
 //
 // std.fs takes the address of a path that ends with a zero byte. The functions here take the
 // text itself. A path with a zero byte in it, or of more than 4,095 bytes, names nothing for the
