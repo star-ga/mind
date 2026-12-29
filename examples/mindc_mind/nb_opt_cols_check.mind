@@ -23,9 +23,12 @@
 import nb_loop_fill_node;
 import nb_loop_fill_pure;
 import nb_loop_fill_ranges;
+import nb_opt_cols;
 import nb_opt_cols_check_round;
 import nb_opt_cols_check_state;
 import nb_opt_cols_check_tree;
+import nb_opt_level;
+import nb_opt_licm_check;
 import nb_opt_licm_scan;
 
 // Test-only switch: the shipped source gives 0. No source line reaches it.
@@ -47,7 +50,7 @@ pub fn nbcv_same_but(cv: i64, a: i64, b: i64) -> i64 {
         return 0;
     }
     if k == 10 {
-        return nbcv_same_list(cv, a, b);
+        return nbfp_same_word(nblc_f(a, 4), nblc_f(b, 4)) * nbfp_same_word(nblc_f(a, 5), nblc_f(b, 5)) * nbcv_same_list(cv, a, b);
     }
     if nblc_f(a, 3) != nblc_f(b, 3) || nblc_f(a, 6) != nblc_f(b, 6) {
         return 0;
@@ -124,7 +127,8 @@ pub fn nbcv_read(cv: i64, old: i64, new: i64) -> i64 {
     if nbcv_free(cv, a) == 0 {
         return nbcv_no(cv, 405);
     }
-    if nbcv_same_but(cv, a, b) == 0 {
+    // Word 5 of the outer block is the room of the lowering and its marks.
+    if nblc_f(a, 7) != nblc_f(b, 7) || nblc_f(a, 4) != nblc_f(b, 4) || nbcv_same_list(cv, a, b) == 0 {
         return nbcv_no(cv, 406);
     }
     if nbcv_g(cv, 37) != 1 {
@@ -134,11 +138,17 @@ pub fn nbcv_read(cv: i64, old: i64, new: i64) -> i64 {
 }
 
 // ---- the answer ----
-// new when the reading holds, else old; 0 = refuse the function (test mode only).
-pub fn nbcv_verdict(buf: i64, old: i64, new: i64, fns: i64, n_fns: i64, user_lo: i64, first: i64, end: i64) -> i64 {
-    if old == new {
-        return new;
+// The function node to lower: node itself, or its copy with the new loops, which was read again here.
+pub fn nbcv_fn_node(buf: i64, node: i64, flags: i64, ordered: i64, n_fns: i64, srt: i64, first: i64, end: i64) -> i64 {
+    let made: i64 = nbcg_fn_node(buf, node, flags, ordered, n_fns, srt, first, end);
+    if made == node {
+        return node;
     }
+    nbcv_verdict(buf, node, made, ordered, n_fns, nbo_user_lo(flags), first, end)
+}
+
+// new when the reading holds, else old. In test mode a no gives a body that no way of lowering takes.
+pub fn nbcv_verdict(buf: i64, old: i64, new: i64, fns: i64, n_fns: i64, user_lo: i64, first: i64, end: i64) -> i64 {
     let cv: i64 = nbcv_new(buf, old, fns, n_fns, user_lo, first, end);
     if nbcv_read(cv, old, new) == 1 {
         return new;
@@ -153,5 +163,26 @@ pub fn nbcv_verdict(buf: i64, old: i64, new: i64, fns: i64, n_fns: i64, user_lo:
     __mind_store_i64(m + 8, 7809636914145552686);
     __mind_store_i64(m + 16, 32 + (48 + why / 100) * 256 + (48 + why / 10 % 10) * 65536 + (48 + why % 10) * 16777216 + 42949672960);
     let _w: i64 = __mind_write(2, m, 21, 0 - 1);
-    0
+    let bad: i64 = nblc_zeroed();
+    __mind_store_i64(bad, 26);
+    let body: i64 = nbfn_one(bad);
+    let out: i64 = nblc_zeroed();
+    let mut i: i64 = 0;
+    while i < 8 {
+        __mind_store_i64(out + i * 8, nblc_f(old, i));
+        i = i + 1;
+    }
+    __mind_store_i64(out + 40, body);
+    out
+}
+
+// The function node x for the lowering behind `made` that failed: x, but in test mode the refused one.
+pub fn nbcv_back(x: i64, made: i64) -> i64 {
+    if nbcv_test_mode() == 0 {
+        return x;
+    }
+    if nbfc_is(nbfc_stmt(nblc_f(made, 5), 0), 26) == 1 {
+        return made;
+    }
+    x
 }
