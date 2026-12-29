@@ -52,6 +52,8 @@ import nb_x86_ymm_bank;
 import nb_exit;
 import nb_opt_level;
 import nb_opt_licm;
+import nb_opt_cols;
+import nb_opt_cols_kernel;
 import nb_opt_rows_emit;
 import nb_opt_rows_env;
 import nb_opt_rows_make;
@@ -153,6 +155,7 @@ import nb_note_words;
 import nb_note_class;
 import nb_region_tables;
 import nb_code_window;
+import nb_image_front;
 import nb_image_head;
 import nb_frame;
 import nb_frame_array_block;
@@ -27200,8 +27203,12 @@ pub fn nb_sys_intrinsic_id(buf: i64, lo: i64, n: i64) -> i64 {
 
 pub fn nb_intrinsic_id(buf: i64, lo: i64, hi: i64) -> i64 {
     let n: i64 = hi - lo;
-    // A kernel of the row rule (nb_opt_rows.mind): `%` begins no name of a source.
+    // A kernel of the columns (nb_opt_cols.mind) or of the row rule (nb_opt_rows.mind): `%` begins
+    // no name of a source.
     if load_byte(buf, lo) == 37 {
+        if nbck_named(buf, lo, hi) != 0 {
+            return nbck_named(buf, lo, hi);
+        }
         return nbrw_kind(buf, lo, hi);
     }
     // Common prefix "__mind_" guard (7 bytes). If absent, not an intrinsic, but the trap of an `assert`.
@@ -27606,6 +27613,9 @@ pub fn nb_emit_intrinsic_ctx(code: String, kind: i64, ids: i64, dst_id: i64, ctx
     }
     if kind == 54 {
         return nbe_assert_trap(code);
+    }
+    if nbck_is_kind(kind) == 1 {
+        return nbck_emit(code, kind, ids);
     }
     if kind >= 60 {
         if kind <= nbp_kind_top() {
@@ -38220,11 +38230,27 @@ pub fn nb_lower_fn_routed_ctx(buf: i64, node: i64, is_entry: i64, calls: i64, nc
     nb_lower_fn_loops(buf, node, is_entry, calls, ncalls0, srt, frt, uses_argv, ordered, n_fns, rod, route, fobs, ctx)
 }
 
+// Neighbour columns on their colour tables (nb_opt_cols.mind) come in front of all other rules for
+// loops. A body with them that cannot be lowered is lowered again without them.
+pub fn nb_lower_fn_loops(buf: i64, node: i64, is_entry: i64, calls: i64, ncalls0: i64, srt: i64, frt: i64, uses_argv: i64, ordered: i64, n_fns: i64, rod: i64, route: i64, fobs: i64, ctx: i64) -> NbState {
+    let ready: i64 = nbi_ready(buf, node, uses_argv, ordered, n_fns);
+    let arena_end: i64 = if ctx == 0 { nb_arena_addr() + nb_arena_bytes() } else { 0 };
+    let cols: i64 = nbcg_fn_node(buf, ready, uses_argv, ordered, n_fns, srt, nb_arena_addr(), arena_end);
+    if cols != ready {
+        let rod0: i64 = nbh_mark_rod(rod);
+        let cs: NbState = nb_lower_fn_rules(buf, node, cols, is_entry, calls, ncalls0, srt, frt, uses_argv, ordered, n_fns, rod, route, fobs, ctx);
+        if cs.next_id >= 0 {
+            return cs;
+        }
+        let _cl: i64 = nbh_back_rod(rod, rod0) + nb_fc_rollback(ctx);
+    }
+    nb_lower_fn_rules(buf, node, ready, is_entry, calls, ncalls0, srt, frt, uses_argv, ordered, n_fns, rod, route, fobs, ctx)
+}
+
 // A body with the row test (nb_loop_test.mind) and then a table of values (nb_loop_fill.mind,
 // nb_loop_keep.mind) in it has home slots. When it cannot be lowered there, the function is lowered
 // with the row test alone, and at last as written.
-pub fn nb_lower_fn_loops(buf: i64, node: i64, is_entry: i64, calls: i64, ncalls0: i64, srt: i64, frt: i64, uses_argv: i64, ordered: i64, n_fns: i64, rod: i64, route: i64, fobs: i64, ctx: i64) -> NbState {
-    let ready: i64 = nbi_ready(buf, node, uses_argv, ordered, n_fns);
+pub fn nb_lower_fn_rules(buf: i64, node: i64, ready: i64, is_entry: i64, calls: i64, ncalls0: i64, srt: i64, frt: i64, uses_argv: i64, ordered: i64, n_fns: i64, rod: i64, route: i64, fobs: i64, ctx: i64) -> NbState {
     let tested: i64 = nbrt_fn_node(buf, ready, uses_argv, ordered, n_fns, srt);
     let filled: i64 = nbkp_fn_node(buf, tested, uses_argv, ordered, n_fns);
     let rod0: i64 = nbh_mark_rod(rod);
@@ -38241,6 +38267,10 @@ pub fn nb_lower_fn_loops(buf: i64, node: i64, is_entry: i64, calls: i64, ncalls0
             return ts;
         }
         let _tl: i64 = nbh_back_rod(rod, rod0) + nb_fc_rollback(ctx);
+    }
+    // Only the rule for columns gives a body that ends its lowering here with a table of its own.
+    if nbck_drawn(ready) == 1 {
+        return nb_lower_fn_home_ctx(buf, ready, is_entry, calls, ncalls0, srt, frt, uses_argv, ordered, n_fns, rod, ctx, 0);
     }
     nb_lower_fn_way(buf, node, is_entry, calls, ncalls0, srt, frt, uses_argv, ordered, n_fns, rod, route, fobs, ctx)
 }
@@ -38867,6 +38897,22 @@ pub fn nb_write_elf_rod(code: String, entry_off: i64, note: String, rodata: Stri
     let j2: String = string_push_str(j1, note);
     let j3: String = nb_zeros(j2, rod_pad);
     string_push_str(j3, rodata)
+}
+
+// The image without filling (nb_image_front.mind); `front` = the literals behind room for the headers. The ceiling of
+// the code is the one of nb_write_elf_rod, which also writes the image when `room` is 0 or no literal is there.
+pub fn nb_write_elf_front(code: String, note: String, front: String, room: i64) -> String {
+    if room * string_len(front) == 0 {
+        return nb_write_elf_rod(code, 0, note, front);
+    }
+    let need: i64 = nb_hdrs(1) + string_len(code);
+    let window: i64 = nb_rodata_addr() - nb_load_addr();
+    if need > window {
+        let _w: i64 = nbcw_refuse(nb_xcell(5), nb_xcell(6), need, window);
+        return string_new();
+    }
+    let at: i64 = nbif_code_at(string_len(front), string_len(code), nb_load_addr(), nb_rodata_addr());
+    nbif_image(nbx_ehdr(at, (nb_hdrs(1) - 64) / 56), front, code, note, at, nb_rodata_addr(), nb_arena_addr(), nb_arena_bytes(), nb_stack_addr(), nb_stack_bytes())
 }
 
 // Round `off` up to the next 4096 multiple (page size). off >= 0.
@@ -41282,7 +41328,7 @@ pub fn nb_lower_parts_finish(lr: NbState, calls: i64, starts: i64, call_owner: i
     }
 
     let note: String = nb_build_note(string_new(), hash_addr);
-    let rod_len: i64 = __mind_load_i64(rod);
+    let rod_len: i64 = nbif_length(rod, __mind_load_i64(parts + 200) / 4);
     let rodata: String = nb_rod_to_string(string_new(), rod + 8, 0, rod_len);
     if parts == 0 {
         return 0;
@@ -41493,9 +41539,11 @@ pub fn nb_lower_parts_hb_route(tokens: Vec, src_addr: i64, hash_addr: i64, user_
     // argv-free programs stay byte-identical); bits 1-2 = part entry guards; bit 3 = native_opt full;
     // bit 4 = allocator class RECLAIM (nb_alloc_select.mind), stored in parts + 200; bit 5 = USER
     // allocation calls return 0, stored in parts + 200 as bit 1; bits 6 and up = the record of nbat_places.
+    // Bits 2 and up of parts + 200 = the bytes in front of the first literal (nbif_front).
     let uses_argv: i64 = nb_fns_use_argv(src_addr, ordered, n_fns, 0) + nbp_fns_use_guard(src_addr, ordered, n_fns) + nbi_level(src_addr, ordered, n_fns, user_lo, src_len) + nbas_alloc_flag(src_addr, ordered, n_fns, user_lo, src_len, ctx) + nb_alloc_ret0_flag(tokens, src_addr, user_lo, src_len, ctx);
+    __mind_store_i64(parts + 200, 0);
     if ctx == 0 {
-        __mind_store_i64(parts + 200, (uses_argv / 16) % 2 + ((uses_argv / 32) % 2) * 2)
+        __mind_store_i64(parts + 200, (uses_argv / 16) % 2 + ((uses_argv / 32) % 2) * 2 + nbif_front(nbr_full(uses_argv), xt) * 4)
     }
     let mut uses_stream: i64 = 0;
     if ctx != 0 {
@@ -41545,6 +41593,7 @@ pub fn nb_lower_parts_hb_route(tokens: Vec, src_addr: i64, hash_addr: i64, user_
     // so the buffer cannot be scribbled past even if a caller skips the arm's
     // fail-closed window bound.
     let rod: i64 = ncl_buffer(16 + nb_ctx_literal_capacity(ctx));
+    let _front: i64 = nbif_open(rod, __mind_load_i64(parts + 200) / 4);
     // The word after the literal window carries the foreign table (nbx_table_of).
     __mind_store_i64(rod + 8 + nb_ctx_literal_capacity(ctx), xt);
     // A program that calls `main` starts with a stub; `main` is then lowered as a function.
@@ -41629,7 +41678,7 @@ pub fn selftest_native_elf_hb_route(tokens: Vec, src_addr: i64, hash_addr: i64, 
     // Explicit-layout and RECLAIM images start with the allocator runtime blob (it
     // is the ELF entry and jumps to the stub / `main` that follows), so every fn
     // start also shifts by its length. BUMP images get no prefix.
-    let rt: String = nb_rt_prefix(__mind_load_i64(parts + 200));
+    let rt: String = nb_rt_prefix(__mind_load_i64(parts + 200) % 4);
     let _ss: i64 = nb_shift_starts(starts, n_fns, stub_len + string_len(rt), 0);
     let image1: String = if entry_idx < 0 {
         string_push_str(nb_synth_entry(), image0)
@@ -41649,7 +41698,7 @@ pub fn selftest_native_elf_hb_route(tokens: Vec, src_addr: i64, hash_addr: i64, 
     let elf: String = if xt != 0 {
         nbx_write_elf(image, note, rodata, calls, total_calls, call_owner, starts, xt)
     } else {
-        nb_write_elf_rod(image, 0, note, rodata)
+        nb_write_elf_front(image, note, rodata, __mind_load_i64(parts + 200) / 4)
     };
     let _f: i64 = nb_parts_free(parts);
     __mind_free(parts);

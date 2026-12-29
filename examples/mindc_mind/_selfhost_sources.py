@@ -47,7 +47,7 @@ COMPILER_COMPONENTS: tuple[str, ...] = tuple("examples/mindc_mind/" + name for n
     "nb_parse_for_step.mind", "nb_parse_for_names.mind", "nb_parse_enum.mind", "nb_parse_payload.mind", "nb_parse_pattern.mind", "nb_parse_const.mind", "nb_const_fold.mind", "nb_const_zero.mind", "nb_parse_primary.mind", "nb_parse_expr.mind", "nb_parse_stmt.mind", "nb_parse_let.mind",
     "nb_parse_loop.mind", "nb_parse_block.mind", "nb_parse_match.mind", "nb_enum_ctor.mind", "nb_f64_bits.mind", "nb_f64_rem.mind", "nb_f64_narrow.mind", "nb_const_list.mind", "nb_const_use.mind", "nb_parse_bimap.mind", "nb_parse_policy_body.mind", "nb_parse_policy.mind", "nb_parse_item.mind", "nb_parse_attr.mind", "nb_parse_top.mind",
     "nb_names.mind", "nb_type_tag.mind", "nb_value_type.mind", "nb_div.mind", "nbt_extern_decl.mind", "nb_sig_alias.mind", "nb_sig_form.mind", "nb_sig_record.mind", "nb_entry_stub.mind", "nb_paren.mind", "nb_table.mind", "nb_struct_reg.mind", "nb_name_tables.mind", "nb_route.mind", "nb_struct_order.mind", "nbx_result_type.mind",
-    "nb_twin_binds.mind", "nb_region_tables.mind", "nb_seen_tags.mind", "nb_code_window.mind", "nb_image_head.mind", "nb_frame.mind", "nb_frame_array_block.mind", "nb_frame_array.mind", "nb_width_env.mind",
+    "nb_twin_binds.mind", "nb_region_tables.mind", "nb_seen_tags.mind", "nb_code_window.mind", "nb_image_head.mind", "nb_image_front.mind", "nb_frame.mind", "nb_frame_array_block.mind", "nb_frame_array.mind", "nb_width_env.mind",
     "nb_value_width.mind", "nb_value_sign.mind", "nb_value_elem.mind", "nb_twin_refuse.mind", "nb_twin_types.mind", "nb_twin_convert.mind", "nb_inner_fns.mind", "nb_const_names.mind", "nb_parse_form.mind",
     "nb_assert.mind", "nb_std_trim_scan.mind", "nb_std_trim.mind", "nb_own_names.mind", "nb_line_end.mind", "nb_number.mind", "nb_imm.mind", "nb_imm_div.mind", "nb_name_read.mind",
     "nb_cond_jump.mind", "nb_opt_cond.mind", "nb_opt_turn.mind", "nb_fp_to_int.mind", "nb_name_reach.mind", "nb_note_words.mind", "nb_note_class.mind", "nb_opt_home.mind", "nb_exit_scope.mind", "nb_branch_walk.mind", "tc_module_lets.mind",
@@ -62,7 +62,12 @@ COMPILER_COMPONENTS: tuple[str, ...] = tuple("examples/mindc_mind/" + name for n
     "nb_loop_test_loop.mind", "nb_loop_test_start.mind", "nb_loop_test_check.mind", "nb_loop_test_gate.mind", "nb_loop_fill_node.mind", "nb_loop_fill_forms.mind", "nb_loop_fill_value.mind", "nb_loop_fill_body.mind",
     "nb_loop_fill_find.mind", "nb_loop_apart.mind", "nb_loop_fill_ranges.mind", "nb_loop_fill_proof.mind", "nb_loop_fill_pure.mind", "nb_loop_fill_check.mind", "nb_loop_fill_weight.mind", "nb_loop_fill_tree.mind",
     "nb_loop_fill_twin.mind", "nb_loop_fill_reread.mind", "nb_loop_fill.mind", "nb_loop_keep_find.mind", "nb_loop_keep_value.mind", "nb_loop_keep_tree.mind", "nb_loop_keep_scope.mind", "nb_loop_keep_types.mind",
-    "nb_loop_keep_proof.mind", "nb_loop_keep_check.mind", "nb_loop_keep_verdict.mind", "nb_loop_keep.mind"))
+    "nb_loop_keep_proof.mind", "nb_loop_keep_check.mind", "nb_loop_keep_verdict.mind", "nb_loop_keep.mind",
+    "nb_opt_side_node.mind", "nb_opt_side_tree.mind", "nb_opt_side_form.mind", "nb_opt_side_read.mind", "nb_opt_side_base.mind", "nb_opt_side_need.mind", "nb_opt_side.mind", "nb_opt_side_make.mind",
+    "nb_opt_cols_node.mind", "nb_opt_cols_kernel.mind", "nb_opt_cols_head.mind", "nb_opt_cols_rows.mind", "nb_opt_cols_make.mind", "nb_opt_cols.mind"))
+# The row rule (nb_opt_rows.mind): its parts, for a driver row that names them in `parts`.
+ROW_RULE_PARTS: tuple[str, ...] = tuple("examples/mindc_mind/nb_opt_rows%s.mind" % name for name in (
+    "_env", "_form", "_walk", "_seek", "_test", "_cond", "", "_run", "_trial", "_check", "_verdict", "_make", "_emit"))
 FROZEN_SEED = "examples/mindc_mind/testdata/selfhost_loop/stage1.elf"
 LAYOUT_MAGIC = int.from_bytes(b"MINDLAY\x01", "little")
 # Input magics of the stage driver (nb_lane_keys.mind): the 8 bytes before the v1 or v2 header. The host

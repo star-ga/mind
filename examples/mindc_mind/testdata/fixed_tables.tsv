@@ -25,6 +25,7 @@ main.mind	find_load_name_span	bound	4096	1	walk	a range longer than this is spli
 main.mind	find_store_name_span	bound	4096	1	walk	a range longer than this is split in halves
 main.mind	flatten_stmt_seq	block	2056	11	sink	value ids of one expression tree: its node table (nb_ntab) is full first, hands out its spare slot and the twin gives up
 main.mind	hm_fn_over_stmt_cap	cap	hm_fn_over_stmt_cap	1	sink	statements of one function: past it the function takes the HOME path under a source note
+main.mind	hm_let	bound	64	1	code	the width of a full word: a `let` of 64 bits takes no cut
 main.mind	letchain_vid_base	block	2056	1	sink	value ids of one expression tree: its node table (nb_ntab) is full first, hands out its spare slot and the twin gives up
 main.mind	nb_cabi_cc_row	bound	4096	1	unnamed	extern declarations of one module, 256 parameters each: checked before a row is written
 main.mind	nb_cabi_decl	block	6144	1	unnamed	extern declarations of one module, 256 parameters each: checked before a row is written
@@ -45,8 +46,8 @@ main.mind	nb_lower_fn_ctx	block	16432	1	sound	address-taken names of one functio
 main.mind	nb_lower_fn_ctx	block	20480	2	bounded	bindings, or open loops, of one function: the router sends a function with more than 400 to the HOME path, and a full count pass does the same
 main.mind	nb_lower_fn_ctx	block	6144	1	bounded	bindings, or open loops, of one function: the router sends a function with more than 400 to the HOME path, and a full count pass does the same
 main.mind	nb_lower_fn_ctx	bound	512	1	bounded	bindings, or open loops, of one function: the router sends a function with more than 400 to the HOME path, and a full count pass does the same
-main.mind	nb_lower_fn_home_ctx	block	16432	1	sound	address-taken names of one function: one more sets the flag that every name is in the table
-main.mind	nb_lower_fn_home_ctx	block	6144	1	bounded	bindings, or open loops, of one function: the router sends a function with more than 400 to the HOME path, and a full count pass does the same
+main.mind	nb_lower_fn_home_run	block	16432	1	sound	address-taken names of one function: one more sets the flag that every name is in the table
+main.mind	nb_lower_fn_home_run	block	6144	1	bounded	bindings, or open loops, of one function: the router sends a function with more than 400 to the HOME path, and a full count pass does the same
 main.mind	nb_lower_parts_hb_route	block	416	1	code	a record of fixed fields
 main.mind	nb_narrowadd8_wrap	bound	128	1	code	a constant of an algorithm or of a fixed text
 main.mind	nb_patch_jmps	bound	64	1	walk	a range longer than this is split in halves
@@ -121,7 +122,6 @@ main.mind	while_alias_break_count	block	2056	1	sink	value ids of one expression 
 main.mind	while_nested_layout	block	2056	2	sink	value ids of one expression tree: its node table (nb_ntab) is full first, hands out its spare slot and the twin gives up
 main.mind	while_nested_layout	block	8200	1	sink	value ids of one expression tree: its node table (nb_ntab) is full first, hands out its spare slot and the twin gives up
 main.mind	while_nested_layout	bound	64	1	sink	carried names of one loop: one more and the twin gives up on the function, which takes the HOME path under a source note
-nb_branch_memo.mind	nbwm_jcap	bound	512	1	fits	computed from the function; the constant is the smallest size
 nb_branch_memo.mind	nbwm_names	block	12288	1	fits	computed from the function; the constant is the smallest size
 nb_float_lit2.mind	nb_d2f_round	bound	1023	1	code	a constant of an algorithm or of a fixed text
 nb_imm.mind	nbim_byte	bound	127	1	code	the largest literal that the 8-bit form of an instruction holds; a larger one takes the 32-bit form
@@ -136,6 +136,14 @@ nb_opt_licm.mind	nbl_depth_cap	cap	nbl_depth_cap	1	sound	nested loops: deeper on
 nb_opt_lsra.mind	nbr_has_body	bound	4096	1	sound	bytes from a name to its body: past it the callee is not known, and the caller gets no register homes
 nb_opt_lsra.mind	nbr_region_cap	cap	nbr_region_cap	1	sound	loops and `if`s of one function: with more it gets no register homes
 nb_opt_lsra.mind	nbr_slot_cap	cap	nbr_slot_cap	1	sound	values of one function: with more it gets no register homes
+nb_opt_rows.mind	nbrw_new	block	320	1	sound	the stores of one round, 8 of 5 words: nbrw_walk gives up on a loop with more, and it stays as it is
+nb_opt_rows_check.mind	nbrz_group	block	256	1	sound	the questions in front of one row, 24: nbrz_asked says no to more, and the declared loop stays
+nb_opt_rows_emit.mind	nbrw_times_word	bound	64	1	fits	the bits of one word of 8 bytes
+nb_opt_rows_form.mind	nbrw_small	bound	65536	1	sound	the largest factor of the counter: with a larger one the loop stays as it is
+nb_opt_rows_form.mind	nbrw_sum_new	block	272	1	sound	the terms of one sum: with more the difference of two addresses is not known, and the loop stays as it is
+nb_opt_rows_make.mind	nbrw_fn_cap	cap	nbrw_fn_cap	1	sound	rows of one function: the loops behind the eighth stay as they are
+nb_opt_rows_make.mind	nbrw_go	bound	64	1	sound	nested statements: a loop that stands deeper stays as it is
+nb_opt_rows_test.mind	nbrw_ask_cap	cap	nbrw_ask_cap	1	sound	the questions of one row: with more the loop stays as it is
 nb_parse_const.mind	const_fits	bound	63	1	fits	the bits of an integer type: one of 64 bits holds every value of the compiler
 nb_stack_budget.mind	nb_arena_tok_cap	cap	nb_arena_tok_cap	1	named	tokens that the stack or the arena of the running compiler can hold: refused as a capacity limit
 nb_stack_budget.mind	nb_stack_tok_cap	cap	nb_stack_tok_cap	1	named	tokens that the stack or the arena of the running compiler can hold: refused as a capacity limit
@@ -153,3 +161,19 @@ nbx_cuda_rows2.mind	nbcu_digits	bound	255	1	unnamed	a number in the text of a de
 nbx_cuda_rows2.mind	nbcu_in_byte	bound	255	1	unnamed	a number in the text of a device program
 nbx_cuda_rows2.mind	nbcu_text_lo	bound	4096	1	sound	the bytes of a refused argument in its error line: a longer one is printed without the brackets in front of it, and it is refused all the same
 nb_const_fold.mind	const_shift_ok	bound	63	1	fits	the bits of an i64: a shift amount above 63 gives no value and the use of the constant is refused
+nb_loop_apart.mind	nbfa_take	bound	64	1	sound	nodes of one address of a loop: with more the loop is not filled
+nb_loop_fill_find.mind	nbff_find	bound	128	1	sound	statements of one loop body: with more the loop is not filled
+nb_loop_fill_forms.mind	nbfm_loads_cap	cap	nbfm_loads_cap	1	sound	loads of one loop: with more the loop is not filled
+nb_loop_fill_forms.mind	nbfm_step_cap	cap	nbfm_step_cap	1	sound	no table: a step that is no small number counts as not known, and the loop is not filled
+nb_loop_fill_forms.mind	nbfm_stores_cap	cap	nbfm_stores_cap	1	sound	stores of one loop: with more the loop is not filled
+nb_loop_fill_proof.mind	nbfv_load	bound	4096	1	code	the square of a cache line of 64 bytes
+nb_loop_fill_ranges.mind	nbfp_cap	cap	nbfp_cap	1	sound	products of one sum: with more the sum is not known and the loop is not filled
+nb_loop_fill_value.mind	nbfq_mask_lit	bound	63	1	sound	the largest mask that the rule takes: with a larger one the loop is not filled
+nb_loop_keep_find.mind	nbkf_has	bound	63	1	sound	the six ways to hold children that this walk reads: any other way answers yes, and the rule leaves the loop
+nb_loop_name.mind	nlt_trap	bound	128	1	code	a byte that is no ASCII letter ends no name
+nb_loop_near.mind	nlt_key_number	bound	255	1	sound	the largest number of a loop key: a larger one gives no key
+nb_opt_hoist.mind	nbh_cap	cap	nbh_cap	1	sound	values and names that move out of one loop: the rest stays in place
+nb_opt_hoist_loops.mind	nbh_tree	bound	64	1	sound	nested loops: deeper ones are not optimised
+nb_opt_home.mind	nbh_new	block	264	1	fits	the 33 words of the cell of the register homes
+nb_opt_home_code.mind	nbhd_i8	bound	128	1	code	the sign of a byte
+nb_opt_home_image2.mind	nbh_start	bound	32768	1	sound	bytes of the text of one function: with more it gets no register homes

@@ -1,0 +1,84 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The static image without filling, under `native_opt = full`: headers, literals, code, note.
+//
+// The older image (nb_write_elf_rod of main.mind) has the literals behind the code. Their address is written into
+// the code before the length of the code is known, so it is a multiple of the page, and the file is filled up to a
+// page in front of them. Here they stand behind the headers, whose length is known: the first literal has the address
+// `rodata` + 400. The address of the code is written nowhere in the code, so it follows the place in the file.
+//
+// The literal buffer starts with these 400 bytes (nbif_open), so each address, each cut of the buffer and the check of
+// its window are those of the older image. A program without a literal has the older image.
+//
+// What the kernel maps: the headers and the literals at `rodata`, read only; the code at `load` + its place in the
+// file, read and execute. A mapping is whole pages, so the page of the file where the literals end and the code
+// begins is mapped two times, once for each right, and no page can be written and executed. In front of the first
+// literal stand the headers of the file. Behind the last one stands the code, up to the end of the page, where the
+// older image had zeros. The last 8 bytes of the literals are 0 when a text is the last one (the capacity in its
+// handle), as before.
+// PART RULE: std, intrinsics and other parts only.
+
+import std.string;
+import nb_emit_core;
+import nb_image_head;
+
+// The bytes in front of the first literal: `full` 1 = the level, `foreign` not 0 = the program has a table of foreign
+// calls, whose image has a writer of its own. 0 = the older image.
+pub fn nbif_front(full: i64, foreign: i64) -> i64 {
+    if foreign != 0 {
+        return 0;
+    }
+    full * nb_hdrs(1)
+}
+
+// The literal buffer `rod` (a length, then the bytes) starts with `front` bytes 0.
+pub fn nbif_open(rod: i64, front: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < front {
+        __mind_store_i8(rod + 8 + i, 0);
+        i = i + 1;
+    }
+    __mind_store_i64(rod, front);
+    front
+}
+
+// The length of the literals of a buffer that starts with `front` bytes: 0 when nothing stands behind them.
+pub fn nbif_length(rod: i64, front: i64) -> i64 {
+    let n: i64 = __mind_load_i64(rod);
+    if n == front {
+        return 0;
+    }
+    n
+}
+
+// The address of `len` bytes of code at place `off` of the file: `load` + off, or whole pages less, when the code
+// would reach `end`. An address and its place in the file are equal modulo the page.
+pub fn nbif_code_at(off: i64, len: i64, load: i64, end: i64) -> i64 {
+    let over: i64 = load + off + len - end;
+    if over <= 0 {
+        return load + off;
+    }
+    load + off - (over + 4095) / 4096 * 4096
+}
+
+// The image. `ehdr` = the ELF header with the entry at `at`, `front` = the literal bytes with room for the headers in
+// front of them. The order of the headers is the one of the older image.
+pub fn nbif_image(ehdr: String, front: String, code: String, note: String, at: i64, rodata: i64, arena: i64, arena_len: i64, stack: i64, stack_len: i64) -> String {
+    let lit: i64 = string_len(front);
+    let n: i64 = string_len(code);
+    let nn: i64 = string_len(note);
+    let h1: String = nbx_ph(ehdr, 1, 5, lit, at, n, n, 4096);
+    let h2: String = nbx_ph(h1, 4, 4, lit + n, at + n, nn, nn, 4);
+    let h3: String = nbx_ph(h2, 1, 6, 0, arena, 0, arena_len, 4096);
+    let h4: String = nbx_ph(h3, 1, 6, 0, stack, 0, stack_len, 4096);
+    let h5: String = nbih_stack(nbx_ph(h4, 1, 4, 0, rodata, lit, lit, 4096));
+    let mut out: String = h5;
+    let mut i: i64 = string_len(h5);
+    while i < lit {
+        out = nb_push(out, __mind_load_i8(string_addr(front) + i));
+        i = i + 1;
+    }
+    string_push_str(string_push_str(out, code), note)
+}

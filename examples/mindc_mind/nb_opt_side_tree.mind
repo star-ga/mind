@@ -1,0 +1,98 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Columns side by side (rule A), part 9: the nodes below a node, for the searches of the
+// other parts. A kind that is not known is told to the caller, who then refuses.
+// PART RULE: intrinsics, std and other parts only.
+
+import nb_ast;
+import nb_opt_licm_facts;
+import nb_opt_side_node;
+
+// The value nodes below e into l. 1 = all of them, 0 = a kind that is not known.
+pub fn nbsd_kids(e: i64, l: i64) -> i64 {
+    let k: i64 = nbl_f(e, 0);
+    if k == ast_int_lit() || k == ast_ident() || k == ast_break() || k == ast_continue() || k == ast_float_lit() || k == ast_str_lit() {
+        return 1;
+    }
+    if k == ast_block() {
+        return nbsd_kids_of(l, nbl_f(e, 3), nbl_f(e, 6), 8, 0);
+    }
+    if k == ast_call() || k == ast_array_lit() {
+        return nbsd_kids_of(l, nbl_f(e, 4), nbl_f(e, 6), 8, 0);
+    }
+    if k == ast_struct_lit() {
+        return nbsd_kids_of(l, nbl_f(e, 4), nbl_f(e, 6), 24, 16);
+    }
+    if k == ast_let() || k == ast_assign() {
+        return nbsd_kid(l, nbl_f(e, 5));
+    }
+    if k == ast_return() || k == ast_paren() || k == ast_neg() || k == ast_not() || k == ast_field() || k == ast_cast() || k == ast_addr_of() || k == ast_deref() {
+        return nbsd_kid(l, nbl_f(e, 3));
+    }
+    if k == ast_method() {
+        let _m: i64 = nbsd_kid(l, nbl_f(e, 3));
+        if nbl_f(e, 6) == 0 {
+            return 1;
+        }
+        return 0;
+    }
+    if k == ast_binop() || k == ast_index() || k == ast_while() || k == ast_enum_ctor() {
+        return nbsd_kid(l, nbl_f(e, 3)) * nbsd_kid(l, nbl_f(e, 4));
+    }
+    if k == ast_deref_assign() || k == ast_field_assign() {
+        return nbsd_kid(l, nbl_f(e, 3)) * nbsd_kid(l, nbl_f(e, 5));
+    }
+    if k == ast_if() || k == ast_index_assign() {
+        return nbsd_kid(l, nbl_f(e, 3)) * nbsd_kid(l, nbl_f(e, 4)) * nbsd_kid(l, nbl_f(e, 5));
+    }
+    0
+}
+
+pub fn nbsd_kid(l: i64, e: i64) -> i64 {
+    if e != 0 {
+        let _a: i64 = nbsd_add(l, e);
+    }
+    1
+}
+
+pub fn nbsd_kids_of(l: i64, a: i64, n: i64, stride: i64, off: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < n {
+        let _k: i64 = nbsd_kid(l, __mind_load_i64(a + i * stride + off));
+        i = i + 1;
+    }
+    1
+}
+
+// Every node of kind `kind` under e into out. 0 = a kind on the way is not known.
+pub fn nbsd_all(e: i64, kind: i64, out: i64) -> i64 {
+    if e == 0 {
+        return 1;
+    }
+    if nbl_f(e, 0) == kind {
+        let _a: i64 = nbsd_add(out, e);
+    }
+    let l: i64 = nbsd_list();
+    let mut ok: i64 = nbsd_kids(e, l);
+    let mut i: i64 = 0;
+    while i < nbsd_len(l) {
+        ok = ok * nbsd_all(nbsd_at(l, i), kind, out);
+        i = i + 1;
+    }
+    ok
+}
+
+// The nodes of a tree.
+pub fn nbsd_count(e: i64) -> i64 {
+    let l: i64 = nbsd_list();
+    let _k: i64 = nbsd_kids(e, l);
+    let mut n: i64 = 1;
+    let mut i: i64 = 0;
+    while i < nbsd_len(l) {
+        n = n + nbsd_count(nbsd_at(l, i));
+        i = i + 1;
+    }
+    n
+}

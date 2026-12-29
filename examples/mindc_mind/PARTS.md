@@ -597,3 +597,45 @@ largest total and fixed part of every expression in front of the loop
 `nb_opt_hoist_same.mind` share no rule with them: they prove that the names in front of
 a loop are fixed in it, and that the new tree, with each hidden name read as its value,
 is the tree before the pass. A tree that fails is refused (`opt.hoist.unproven`).
+
+## The row rule parts
+
+A range `for` that stores the same record of 1 to 8 bytes in each round, one behind the
+other, writes its row in words of 8 bytes. The rule is a rewrite of the tree under
+`// mind: native_opt = full`; its head, `nb_opt_rows.mind`, has the form and the reasons.
+
+- `nb_opt_rows_env.mind`, `_form`, `_walk`: what one round does, through the functions that
+  it calls; the address as `fixed part + step * counter`.
+- `nb_opt_rows_seek.mind`: a `break` or a `continue` in the loop.
+- `nb_opt_rows_test.mind`, `_cond`: the checks of the program as questions before the row.
+- `nb_opt_rows.mind`, `_make`: the decision and the new tree.
+- `nb_opt_rows_run.mind`, `_trial`, `_check`, `_verdict`: the second reading. It shares no
+  form with the rule: it runs the rounds on numbers and compares the stores. A tree that it
+  cannot show is dropped in silence, and the declared loop is compiled.
+- `nb_opt_rows_emit.mind`: the two kernels, with the registers that they write. The first
+  one asks if the whole row lies in the arena of the image; no header of a block is read,
+  and the base can come from anywhere.
+
+`main.mind` asks the rule between the inliner and the hoist (`nbi_rows` in `nb_opt_inline_rw.mind`).
+Tests: `testdata/native_rows/` and family `rows` of `native_lane_value_shapes_smoke.py`.
+
+## The parts for columns side by side (not imported yet)
+
+`nb_opt_side*.mind` rewrite a pair of range loops that draws a block column after
+column, so that the rows of some neighbour rounds run side by side. `main.mind` does
+not import them, and `COMPILER_COMPONENTS` does not name them: no image has them.
+
+- Decide: `nb_opt_side_read.mind` (the walk, the reasons), `nb_opt_side_base.mind`
+  (the known block), `nb_opt_side_form.mind`, `nb_opt_side_need.mind` (the tests at run
+  time), `nb_opt_side.mind` (one pair).
+- Make: `nb_opt_side_make.mind` (heads and lanes), `nb_opt_side_group.mind` (`nbsd_fn`,
+  the entry).
+- Read again: `nb_opt_side_check.mind`, `nb_opt_side_check2.mind` and
+  `nb_opt_side_check3.mind` (`nbsv_verdict`) use nothing of the parts above.
+- Shared: `nb_opt_side_node.mind`, `nb_opt_side_tree.mind`.
+
+`testdata/side_by_side/run.sh FOLDER` tests them. `SEAM` in `compose.py` beside it is
+the change that `main.mind` needs: the call before the route of a function is chosen,
+the size of the tables from the new tree, and the start of the program in the flags
+word. A function with new loops takes the HOME way: the tables of the other way are
+sized by the source text.

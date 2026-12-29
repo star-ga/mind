@@ -303,6 +303,13 @@ pub fn nbhd_sse(code: i64, q: i64, op: i64, ic: i64) -> i64 {
     if op == 110 {
         return nbhd_modrm(code, q, 2, 1, 0, ic);
     }
+    if op == 230 {
+        // cvttpd2dq xmm, xmm (66): the kernel of nb_opt_cols_kernel.mind
+        if __mind_load_i64(ic + 48) != 102 {
+            return 0;
+        }
+        return nbhd_modrm(code, q, 2, 2, 0, ic);
+    }
     if op == 239 {
         // pxor xmm, xmm
         return nbhd_modrm(code, q, 2, 2, 0, ic);

@@ -1,0 +1,187 @@
+// Values of rule A (nb_opt_side.mind). Each function draws into one block column after
+// column; `sum` reads every byte of it, so one byte in a wrong place shows. The exit
+// status and the lines must be those of the same program without the rule.
+fn sum(at: i64, n: i64) -> i64 {
+    let mut s = 17;
+    for i in 0..n { s = (s * 31 + __mind_load_i8(at + i)) % 1000003; __mind_store_i8(at + i, i % 7); }
+    return s;
+}
+// Each count of rounds from 0 to 40: groups, the rest, no round at all.
+fn counts(at: i64, w: i64, h: i64, n: i64) -> i64 {
+    for x in 0..n { let y0 = x * 5 % 11; for y in y0..h { __mind_store_i8(at + y * w + x, x * 3 + y); } }
+    return 0;
+}
+// Lanes that start and end in other rows, some with no row, some with less than eight.
+fn uneven(at: i64, w: i64, h: i64, k: i64) -> i64 {
+    for x in 0..w { let a = x * k % h; let b = x * 7 % h; for y in a..b { __mind_store_i8(at + y * w + x, x + y * k); } }
+    return 0;
+}
+fn hidden(at: i64, w: i64, h: i64) -> i64 {
+    for x in 1..w - 1 { let y0 = x % 5; for y in y0 + 1..h - 1 { __mind_store_i8(at + y * w + x, x * y); } }
+    return 0;
+}
+fn end_once(at: i64, w: i64, h: i64) -> i64 {
+    for x in 0..w { let mut e = h; for y in 0..e { __mind_store_i8(at + y * w + x, e); e = e - 1; } }
+    return 0;
+}
+// The chain of f64 additions stays in its lane; the start or the step can be below 0.
+fn chain(at: i64, tex: i64, w: i64, h: i64, from: f64, by: f64) -> i64 {
+    for x in 0..w {
+        let step = by + (x as f64) * 0.001; let mut pos = from + (x as f64) * 0.37;
+        for y in 0..h { let i = 64 + (pos as i64) % 64; pos = pos + step; __mind_store_i8(at + y * w + x, __mind_load_i8(tex + i)); }
+    }
+    return 0;
+}
+fn whole_chain(at: i64, tex: i64, w: i64, h: i64) -> i64 {
+    for x in 0..w { let mut k = x * 977; for y in 0..h { k = k * 5 + 3; __mind_store_i8(at + y * w + x, __mind_load_i8(tex + ((k >> 3) & 127))); } }
+    return 0;
+}
+fn cell(at: i64, w: i64, h: i64) -> i64 {
+    for x in 0..w { for y in 0..h { let o = at + (y * w + x) * 2; __mind_store_i8(o, __mind_load_i8(o + 1) + x); __mind_store_i8(o + 1, __mind_load_i8(o) + y); } }
+    return 0;
+}
+// Heads that walk a map: other counts of passes in each lane.
+fn walk(at: i64, map: i64, w: i64, h: i64, k: i64) -> i64 {
+    for x in 0..w {
+        let mut p = x * k % 256; let mut n = 0;
+        while __mind_load_i8(map + p) == 0 { p = (p + 3) % 256; n = n + 1; if n > 50 { break; } }
+        let c = if n > 9 { n } else { p % 13 };
+        for y in n % 9..h { __mind_store_i8(at + y * w + x, c + y); }
+    }
+    return 0;
+}
+// Heads over the limit of passes: a few of them, then all of them.
+fn long_heads(at: i64, w: i64, h: i64, every: i64) -> i64 {
+    for x in 0..w {
+        let n = if x % every == 0 { 3000 } else { 5 }; let mut i = 0; let mut v = x;
+        while i < n { v = (v * 13 + 7) % 10007; i = i + 1; }
+        for y in v % 5..h { __mind_store_i8(at + y * w + x, v + y); }
+    }
+    return 0;
+}
+// A loop in a loop of the head, with `continue` and `break`.
+fn two_loops(at: i64, w: i64, h: i64) -> i64 {
+    for x in 0..w {
+        let mut t = 0; let mut i = 0;
+        while i < 9 { i = i + 1; if i % 3 == 0 { continue; } let mut j = 0; while j < x { j = j + 1; if j > 6 { break; } t = t + i * j; } }
+        for y in t % 4..h { __mind_store_i8(at + y * w + x, t + y); }
+    }
+    return 0;
+}
+// The names of the block say nothing: a width that makes the columns meet, and a height
+// that goes behind the block, must take the loops as written.
+fn narrow(at: i64, w: i64, h: i64, line: i64) -> i64 {
+    for x in 0..w { for y in 0..h { __mind_store_i8(at + y * line + x, x * 16 + y); } }
+    return 0;
+}
+fn typed(at: i64, w: i64, h: i64) -> i64 {
+    for x in 0..w { let a: i64 = x * x; let b: f64 = (a as f64) / 3.0; for y in 0..h { let c: u8 = 250; __mind_store_i8(at + y * w + x, (b as i64) + (c as i64) + a); } }
+    return 0;
+}
+fn after(at: i64, w: i64, h: i64) -> i64 {
+    let mut n = 0;
+    for r in 0..3 { for x in 0..w { let y0 = x % 3; for y in y0..h { __mind_store_i8(at + y * w + x, x + y + r); } } n = n + __mind_load_i8(at + r * w + 2); }
+    return n;
+}
+// A walk that leaves its map goes on in the block behind it, the output that the columns
+// before have drawn: such a head must not run before their rows.
+// (The step of 2 goes over the size word that stands between two blocks.)
+fn walk_out(at: i64, map: i64, w: i64, h: i64) -> i64 {
+    for x in 0..w {
+        let mut p = 0;
+        while __mind_load_i8(map + p) == 0 { p = p + 1; }
+        for y in 0..h { __mind_store_i8(at + y * w + w - 1 - x, 1 + p % 90); }
+    }
+    return 0;
+}
+fn walk_out_up(at: i64, map: i64, w: i64, h: i64) -> i64 {
+    for x in 0..w {
+        let mut p = 0;
+        while __mind_load_i8(map + p) == 0 { p = p + 2; if p > 600 { break; } }
+        for y in 0..h { __mind_store_i8(at + y * w + x, if x < 30 { 0 } else { 1 + p % 90 }); }
+    }
+    return 0;
+}
+// A chain that starts below 0 reads in front of its table: the last row of the output.
+fn behind(at: i64, tex: i64, w: i64, h: i64) -> i64 {
+    for x in 0..w {
+        let step = 0.9; let mut pos = 0.0 - 50.0;
+        for y in 0..h { let i = (pos as i64) % 64; pos = pos + step; __mind_store_i8(at + y * w + x, __mind_load_i8(tex + i) + 1); }
+    }
+    return 0;
+}
+// The number `far` is 2^61: `far * 8` is 0 in 64 bits, and the program is right.
+fn wraps(at: i64, w: i64, h: i64, far: i64) -> i64 {
+    for x in 0..w { for y in 0..h { __mind_store_i8(at + far * 8 + y * w + x, x + y); } }
+    return 0;
+}
+// A range that starts below 0, and two pairs of loops in one function.
+fn from_below(at: i64, w: i64, h: i64) -> i64 {
+    for x in 0 - 7..w - 7 { let y0 = (x + 9) % 5; for y in y0 - 0..h { __mind_store_i8(at + y * w + x + 7, x * y); } }
+    return 0;
+}
+fn two_pairs(at: i64, w: i64, h: i64) -> i64 {
+    for x in 0..w { let c = x * 3; for y in 0..h { __mind_store_i8(at + y * w + x, c + y); } }
+    for x in 0..w - 3 { let c = x % 4; for y in c..h - c { let o = at + y * w + x; __mind_store_i8(o, __mind_load_i8(o) + c); } }
+    return 0;
+}
+// A long row (more than nbsd_row_short() nodes) goes in groups of a few lanes, every
+// other function here in groups of many.
+fn long_row(at: i64, w: i64, h: i64, n: i64) -> i64 {
+    for x in 0..n {
+        let c = x * 5; let mut k = x;
+        for y in x * 3 % 7..h {
+            let a = (y * 3 ^ c) + (k & 63) * 7 - (y >> 1); let b = (a * a + 11) % 1009 + (k ^ y) - c * 2;
+            k = k * 5 + (b & 15) + 1; let d = (a + b * 3) % 509 ^ (y + c); let e = d * 7 + (a & 31) - (b >> 3);
+            __mind_store_i8(at + y * w + x, d + e * 3 + (k & 7));
+        }
+    }
+    return 0;
+}
+fn main() -> i64 {
+    let size = 8192; let at = __mind_alloc(size); let tex = __mind_alloc(128); let map = __mind_alloc(256);
+    for i in 0..128 { __mind_store_i8(tex + i, i * 37 % 101); }
+    for i in 0..256 { __mind_store_i8(map + i, if i % 29 == 5 { 1 } else { 0 }); }
+    let mut s = sum(at, size);
+    for n in 0..41 { let a = counts(at, 48, 40, n); s = (s * 7 + sum(at, size)) % 1000003; }
+    print(s);
+    for k in 1..24 { let a = uneven(at, 64, 60, k); s = (s * 7 + sum(at, size)) % 1000003; }
+    print(s);
+    let b = hidden(at, 50, 44) + sum(at, size) + end_once(at, 40, 40); s = (s * 7 + b + sum(at, size)) % 1000003;
+    print(s);
+    let c1 = chain(at, tex, 60, 90, 0.0, 0.3) + sum(at, size); let c2 = chain(at, tex, 60, 90, 0.0 - 40.0, 0.7) + sum(at, size);
+    let c3 = chain(at, tex, 60, 90, 60.0, 0.0 - 0.9) + sum(at, size); s = (s * 7 + c1 * 3 + c2 * 5 + c3) % 1000003;
+    print(s);
+    let d1 = whole_chain(at, tex, 60, 90) + sum(at, size); let d2 = cell(at, 60, 60) + sum(at, size); s = (s * 7 + d1 * 3 + d2) % 1000003;
+    print(s);
+    for k in 1..9 { let e = walk(at, map, 70, 80, k); s = (s * 7 + sum(at, size)) % 1000003; }
+    print(s);
+    for k in 1..9 { let f = long_heads(at, 70, 40, k); s = (s * 7 + sum(at, size)) % 1000003; }
+    print(s);
+    let g1 = two_loops(at, 60, 70) + sum(at, size); let g2 = typed(at, 60, 70) + sum(at, size); s = (s * 7 + g1 * 3 + g2) % 1000003;
+    print(s);
+    for k in 0..24 { let h = narrow(at, 20, 30, k); s = (s * 7 + sum(at, size)) % 1000003; }
+    print(s);
+    let m2 = __mind_alloc(64); let at2 = __mind_alloc(4096);
+    for i in 0..64 { __mind_store_i8(m2 + i, 0); }
+    for i in 0..4096 { __mind_store_i8(at2 + i, 0); }
+    let i2 = walk_out_up(at2, m2, 60, 60) + sum(at2, 4096); s = (s * 7 + i2) % 1000003;
+    print(s);
+    for i in 0..4096 { __mind_store_i8(at2 + i, if i == 4000 { 1 } else { 0 }); }
+    let i1 = walk_out(at2, m2, 60, 60) + sum(at2, 4096); s = (s * 7 + i1) % 1000003;
+    print(s);
+    let at3 = __mind_alloc(4096); let tex3 = __mind_alloc(64);
+    for i in 0..4096 { __mind_store_i8(at3 + i, 3); }
+    for i in 0..64 { __mind_store_i8(tex3 + i, i); }
+    let i3 = behind(at3, tex3, 64, 64) + sum(at3, 4096); s = (s * 7 + i3) % 1000003;
+    print(s);
+    s = (s * 7 + wraps(at, 60, 60, 2305843009213693952) + sum(at, size)) % 1000003;
+    print(s);
+    for n in 0..14 { let l = long_row(at, 60, 60, n * 4 + n % 4); s = (s * 7 + sum(at, size)) % 1000003; }
+    print(s);
+    let j1 = from_below(at, 60, 60) + sum(at, size); let j2 = two_pairs(at, 60, 60) + sum(at, size); s = (s * 7 + j1 * 3 + j2) % 1000003;
+    print(s);
+    s = (s * 7 + after(at, 64, 64) + sum(at, size)) % 1000003;
+    print(s);
+    return s % 251;
+}
