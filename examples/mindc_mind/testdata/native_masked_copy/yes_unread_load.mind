@@ -6,9 +6,9 @@ fn draw(at: i64, w: i64, rgb: i64, mask: i64, cond: i64, x0: i64, x1: i64, y0: i
         for y in y0..y1 {
             let k = (((y - top) as f64) * 64.0 / (size as f64)) as i64;
             let i = k * 64 + sx;
-            let un = __mind_load_i8(mask + 4000); if k < 0 || k >= 64 || __mind_load_i8(mask + i) == 0 { continue; }
+            if k < 0 || k >= 64 || __mind_load_i8(mask + i) == 0 { continue; }
             let s = rgb + i * 3; let d = (y * w + x) * 3;
-            __mind_store_i8(at + d + 0, ((__mind_load_i8(s + 0) as f64) * fog) as i64); __mind_store_i8(at + d + 1, ((__mind_load_i8(s + 1) as f64) * fog) as i64); __mind_store_i8(at + d + 2, ((__mind_load_i8(s + 2) as f64) * fog) as i64);
+            let un = __mind_load_i8(mask + 4000); __mind_store_i8(at + d + 0, ((__mind_load_i8(s + 0) as f64) * fog) as i64); __mind_store_i8(at + d + 1, ((__mind_load_i8(s + 1) as f64) * fog) as i64); __mind_store_i8(at + d + 2, ((__mind_load_i8(s + 2) as f64) * fog) as i64);
         }
     }
 }

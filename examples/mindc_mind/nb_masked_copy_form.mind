@@ -14,11 +14,13 @@
 // PART RULE: intrinsics and other parts only.
 
 import nb_ast;
+import nb_loop_field;
 import nb_loop_fill_body;
 import nb_loop_fill_forms;
 import nb_loop_fill_node;
 import nb_loop_fill_value;
 import nb_loop_name;
+import nb_loop_rows;
 import nb_opt_licm_facts;
 
 pub fn nbsp_at(sx: i64, k: i64) -> i64 {
@@ -65,6 +67,15 @@ pub fn nbsp_typed(sx: i64, leaf: i64) -> i64 {
     t
 }
 
+// 1 iff leaf is a parameter whose written type is a record.
+pub fn nbsp_record(sx: i64, leaf: i64) -> i64 {
+    let t: i64 = nbsp_at(sx, 13);
+    if nlt_param_struct(__mind_load_i64(nlt_t(t, 2) + 24), nbsp_buf(sx), nbfm_at(nbsp_at(sx, 0), 10), nlt_t(t, 11), leaf) < 0 {
+        return 0;
+    }
+    1
+}
+
 // ---- values ----
 // 1 iff the name has one value for a key: the key, a kept `let`, or a name that the loop neither binds nor assigns. A name
 // that the outer loop changes goes to list 11.
@@ -86,7 +97,8 @@ pub fn nbsp_name(sx: i64, leaf: i64) -> i64 {
     }
     let ty: i64 = nbsp_typed(sx, leaf);
     if ty == 0 {
-        return 0;
+        // the address of a record, in front of the place of a field (nb_masked_copy_field.mind)
+        return nbsp_record(sx, leaf) * (1 - nbl_acc_has(buf, nbsp_at(sx, 10), 3, lo, hi));
     }
     if nbl_acc_has(buf, nbsp_at(sx, 10), 3, lo, hi) == 0 {
         return 1;

@@ -22,6 +22,7 @@ import nb_loop_fill_pure;
 import nb_loop_fill_ranges;
 import nb_loop_keep_proof;
 import nb_opt_licm_scan;
+import nb_masked_copy_field_check;
 import nb_masked_copy_read;
 import nb_masked_copy_types;
 import nb_table_code;
@@ -158,7 +159,8 @@ pub fn nbsk_name(cx: i64, kx: i64, leaf: i64, fill: i64, c: i64, go: i64, real: 
     let t: i64 = nbtv_name(kx, leaf, 24);
     if real == 0 {
         if (t - 1) * (t - 2) != 0 {
-            return 0;
+            // the address of a record: a parameter of such a type, which both loops leave alone
+            return nbsk_record(kx, leaf) * nbfc_untouched(buf, nbfv_at(kx, 4), leaf);
         }
     }
     if nbfc_untouched(buf, nbfv_at(kx, 4), leaf) == 1 {
@@ -169,6 +171,16 @@ pub fn nbsk_name(cx: i64, kx: i64, leaf: i64, fill: i64, c: i64, go: i64, real: 
         return 1;
     }
     nbsk_had(cx, kx, leaf, c, go, 0)
+}
+pub fn nbsk_record(kx: i64, leaf: i64) -> i64 {
+    let ty: i64 = nbso_param(nbfv_at(kx, 1), nbfv_at(kx, 2), leaf);
+    if ty == 0 {
+        return 0;
+    }
+    if nbso_record(nbfv_at(kx, 1), nbfv_at(kx, 9), ty) < 0 {
+        return 0;
+    }
+    1
 }
 // 1 iff the outer name of leaf is a whole number that the test c compares with had number i, and `go` keeps it there.
 pub fn nbsk_had(cx: i64, kx: i64, leaf: i64, c: i64, go: i64, i: i64) -> i64 {
