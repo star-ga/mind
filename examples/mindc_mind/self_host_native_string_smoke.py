@@ -32,8 +32,8 @@ reference. Two sections:
      not alter (a loop of 2^25 - 1 evaluations, a store through the literal's bytes). They sit
      outside testdata/native_*/, which the two-compiler identity run compares run for run.
      A `const` String that no code reads has no literal in the image (the unused_const row).
-     handle_driver.mind (the minted unit with a driver in place of the compiler's main)
-     feeds literals to nb_expr with the rodata header preset: every offset next to the
+     handle_driver.mind (the minted unit with a driver in place of the compiler's main, built by a
+     second minted compiler in the self-build layout, whose stack holds that source) feeds literals to nb_expr with the rodata header preset: every offset next to the
      8 MiB window edge x every length 0..17 must be accepted or refused exactly when
      align8(off + len) + 24 <= window, a bad escape is refused, and the handle words,
      the gap and the code bytes read back as expected.
@@ -63,7 +63,7 @@ _HERE = pathlib.Path(__file__).parent
 _REPO = _HERE.resolve().parents[1]
 sys.path.insert(0, str(_HERE))
 from _selfhost_so import resolve_so  # noqa: E402
-from _selfhost_sources import (start_child, BOUNDED_LAYOUT, COMPILER_COMPONENTS, FROZEN_SEED, LAYOUT_MAGIC,  # noqa: E402
+from _selfhost_sources import (start_child, BOUNDED_LAYOUT, COMPILER_COMPONENTS, FROZEN_SEED, LAYOUT_MAGIC, SELF_BUILD_LAYOUT,  # noqa: E402
                                _run_compiler, capture_bundle, driver_compile, self_mode_image)
 from _selfhost_sources import core_limit_argv  # noqa: E402
 
@@ -353,15 +353,16 @@ def rows() -> list[dict]:
     ]
 
 
-def stage1_compiler(given: str | None, tmp: pathlib.Path) -> pathlib.Path:
-    """--compiler ELF, else one hop: the frozen seed on THIS tree's compiler sources, bounded layout."""
+def stage1_compiler(given: str | None, tmp: pathlib.Path, layout: tuple[int, int, int] = BOUNDED_LAYOUT) -> pathlib.Path:
+    """--compiler ELF, else one hop: the frozen seed on THIS tree's compiler sources, with the stack of `layout`:
+    BOUNDED_LAYOUT for the rows (user programs), SELF_BUILD_LAYOUT for the driver, which holds the compiler's own source."""
     if given:
         return pathlib.Path(given).resolve()
-    out = tmp / "stage1.elf"
-    head = struct.pack("<qqqq", LAYOUT_MAGIC, *BOUNDED_LAYOUT)
+    out = tmp / ("stage1_self.elf" if layout == SELF_BUILD_LAYOUT else "stage1.elf")
+    head = struct.pack("<qqqq", LAYOUT_MAGIC, *layout)
     out.write_bytes(_run_compiler(_REPO / FROZEN_SEED, self_mode_image(head + capture_bundle(_REPO, COMPILER_COMPONENTS).stdin_image, _REPO / FROZEN_SEED)))
     out.chmod(0o755)
-    print(f"minted stage1 from the frozen seed: {out.stat().st_size} B")
+    print(f"minted {out.stem} from the frozen seed (stack {layout[1] >> 20} MiB): {out.stat().st_size} B")
     return out
 
 
@@ -525,9 +526,11 @@ def main() -> int:
         ran, fail = section_a
     with tempfile.TemporaryDirectory() as td:
         tmp = pathlib.Path(td)
-        compiler = stage1_compiler(args.compiler or os.environ.get("MINDC_NATIVE_LANE_ELF"), tmp)
-        for section in (row_section, driver_section, fill_section):
-            r, f = section(compiler, tmp)
+        given = args.compiler or os.environ.get("MINDC_NATIVE_LANE_ELF")
+        compiler = stage1_compiler(given, tmp)
+        for section, used in ((row_section, compiler), (driver_section, stage1_compiler(given, tmp, SELF_BUILD_LAYOUT)),
+                              (fill_section, compiler)):
+            r, f = section(used, tmp)
             ran, fail = ran + r, fail + f
     print(f"SDLC-GATE native_string_handle ran={ran} fail={fail}")
     return 1 if fail or ran == 0 else 0
