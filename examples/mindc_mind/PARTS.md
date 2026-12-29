@@ -661,3 +661,16 @@ the change that `main.mind` needs: the call before the route of a function is ch
 the size of the tables from the new tree, and the start of the program in the flags
 word. A function with new loops takes the HOME way: the tables of the other way are
 sized by the source text.
+
+## The address of a load or a store
+
+`nb_opt_disp.mind`: with register homes the number of an address `base + number` goes into the instruction
+(`[reg + number]`), so neighbours need no sum of their own (`nb_mem_args` in `main.mind`, `nbh_mem` in
+`nb_opt_home_ops2.mind`). The number has to fit into the instruction; the processor adds in 64 bits, as the
+sum does, so the base needs no test. The image check adds up the numbers of both forms of an operation.
+
+`nb_opt_base.mind` (with `nb_opt_base_sum.mind`): one hidden name for the sum that several accesses of a block
+begin with, `p + i`, `p + i + 1`, `p + i + 2`. It runs behind the hoist, in a function of the user part. The group
+ends in front of the first statement that writes or binds a name of the sum. `nb_opt_base_check.mind` derives each
+group again from the new tree. After a violation the function keeps its tree; a compiler with
+`nboc_test_mode` = 1 refuses it (`opt.base.unproven`). Programs: `testdata/native_row_test`.

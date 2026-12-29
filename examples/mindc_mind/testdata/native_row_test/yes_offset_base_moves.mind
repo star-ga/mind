@@ -1,0 +1,25 @@
+// args: 0 2
+// The value of a store writes the base: the address is the one from before.
+fn arg() -> i64 {
+    return (__mind_load_i8(__mind_argv(1)) & 255) - 48;
+}
+fn main() -> i64 {
+    let v = arg();
+    let at = __mind_alloc(256);
+    for i in 0..32 {
+        __mind_store_i64(at + i * 8, i * 3 + v)
+    }
+    let mut p = at;
+    for i in 0..9 {
+        let mut q = p;
+        __mind_store_i64(q + 8, if i % 2 == 0 {
+            q = q + 16;
+            __mind_load_i64(q + 8) + i
+        } else {
+            i
+        });
+        print(q - at, " ", __mind_load_i64(p + 8), "\n");
+        p = p + 16;
+    }
+    return 0;
+}
