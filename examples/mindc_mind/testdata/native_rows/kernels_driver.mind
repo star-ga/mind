@@ -13,7 +13,7 @@ fn slots(ids: i64, i: i64) -> i64 {
 }
 
 fn record(kind: i64) -> i64 {
-    let code: String = nbr_emit(string_new(), kind, slots(__mind_alloc(40), 0), 30);
+    let code: String = nbrw_emit(string_new(), kind, slots(__mind_alloc(40), 0), 30);
     let n: i64 = string_len(code);
     let head: i64 = __mind_alloc(8);
     __mind_store_i8(head, n);

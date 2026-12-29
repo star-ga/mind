@@ -3,8 +3,8 @@
 // Part of the MIND project (Machine Intelligence Native Design).
 //
 // The row rule, part 2: addresses. An address of the loop body is written again with the
-// names around the loop only (nbr_outer), then read as `fixed part + step * counter`
-// (nbr_step_of), and two of them are compared as sums (nbr_apart).
+// names around the loop only (nbrw_outer), then read as `fixed part + step * counter`
+// (nbrw_step_of), and two of them are compared as sums (nbrw_apart).
 //
 // A sum, a difference and a product of 64-bit numbers wrap at 2^64, and the step is exact
 // in that arithmetic: the address of round k is the address of round 0 plus k * step, also
@@ -16,16 +16,16 @@ import nb_opt_licm_facts;
 import nb_opt_rows_env;
 
 // The answer "no number": larger than each step and each distance that the rule takes.
-pub fn nbr_bad() -> i64 {
+pub fn nbrw_bad() -> i64 {
     1099511627776
 }
 
-pub fn nbr_small(v: i64) -> i64 {
+pub fn nbrw_small(v: i64) -> i64 {
     if v > 65536 {
-        return nbr_bad();
+        return nbrw_bad();
     }
     if v < 0 - 65536 {
-        return nbr_bad();
+        return nbrw_bad();
     }
     v
 }
@@ -34,11 +34,11 @@ pub fn nbr_small(v: i64) -> i64 {
 // 0 when a name has no such form, when a binding on the way cuts its value to a narrow
 // type, or when the expression can stop: it is calculated before the loop, also when the
 // loop has no round.
-pub fn nbr_outer(rx: i64, e: i64, env: i64) -> i64 {
+pub fn nbrw_outer(rx: i64, e: i64, env: i64) -> i64 {
     if e == 0 {
         return 0;
     }
-    if nbr_step(rx) == 0 {
+    if nbrw_step(rx) == 0 {
         return 0;
     }
     let k: i64 = nbl_f(e, 0);
@@ -46,22 +46,22 @@ pub fn nbr_outer(rx: i64, e: i64, env: i64) -> i64 {
         return e;
     }
     if k == ast_ident() {
-        return nbr_outer_name(rx, e, env);
+        return nbrw_outer_name(rx, e, env);
     }
-    if nbr_wraps(k) == 1 {
-        return nbr_outer_one(rx, e, env);
+    if nbrw_wraps(k) == 1 {
+        return nbrw_outer_one(rx, e, env);
     }
     if k != ast_binop() {
         return 0;
     }
-    if nbr_never_stops(rx, e) == 0 {
+    if nbrw_never_stops(rx, e) == 0 {
         return 0;
     }
-    let l: i64 = nbr_outer(rx, nbl_f(e, 3), env);
+    let l: i64 = nbrw_outer(rx, nbl_f(e, 3), env);
     if l == 0 {
         return 0;
     }
-    let r: i64 = nbr_outer(rx, nbl_f(e, 4), env);
+    let r: i64 = nbrw_outer(rx, nbl_f(e, 4), env);
     if r == 0 {
         return 0;
     }
@@ -73,8 +73,8 @@ pub fn nbr_outer(rx: i64, e: i64, env: i64) -> i64 {
     nbl_with(nbl_with(e, 3, l), 4, r)
 }
 
-pub fn nbr_outer_one(rx: i64, e: i64, env: i64) -> i64 {
-    let c: i64 = nbr_outer(rx, nbl_f(e, 3), env);
+pub fn nbrw_outer_one(rx: i64, e: i64, env: i64) -> i64 {
+    let c: i64 = nbrw_outer(rx, nbl_f(e, 3), env);
     if c == 0 {
         return 0;
     }
@@ -84,8 +84,8 @@ pub fn nbr_outer_one(rx: i64, e: i64, env: i64) -> i64 {
     nbl_with(e, 3, c)
 }
 
-pub fn nbr_outer_name(rx: i64, e: i64, env: i64) -> i64 {
-    let f: i64 = nbr_find(nbr_w(rx, 0), env, nbl_f(e, 1), nbl_f(e, 2));
+pub fn nbrw_outer_name(rx: i64, e: i64, env: i64) -> i64 {
+    let f: i64 = nbrw_find(nbrw_w(rx, 0), env, nbl_f(e, 1), nbl_f(e, 2));
     if f == 0 {
         return e;
     }
@@ -95,178 +95,178 @@ pub fn nbr_outer_name(rx: i64, e: i64, env: i64) -> i64 {
     if nbl_f(f, 5) == 0 {
         return 0;
     }
-    nbr_outer(rx, nbl_f(f, 3), nbl_f(f, 4))
+    nbrw_outer(rx, nbl_f(f, 3), nbl_f(f, 4))
 }
 
 // ---- the step from round to round ----
-// The number c when e grows by c with each round, 0 when it stays, else nbr_bad().
-// e holds only names from around the loop (nbr_outer).
-pub fn nbr_step_of(rx: i64, e: i64) -> i64 {
+// The number c when e grows by c with each round, 0 when it stays, else nbrw_bad().
+// e holds only names from around the loop (nbrw_outer).
+pub fn nbrw_step_of(rx: i64, e: i64) -> i64 {
     let k: i64 = nbl_f(e, 0);
     if k == ast_int_lit() {
         return 0;
     }
     if k == ast_ident() {
-        if nbl_named(nbr_w(rx, 0), nbr_w(rx, 4), nbl_f(e, 1), nbl_f(e, 2)) == 1 {
+        if nbl_named(nbrw_w(rx, 0), nbrw_w(rx, 4), nbl_f(e, 1), nbl_f(e, 2)) == 1 {
             return 1;
         }
-        return nbr_fixed_or_bad(rx, e);
+        return nbrw_fixed_or_bad(rx, e);
     }
     if k == ast_paren() {
-        return nbr_step_of(rx, nbl_f(e, 3));
+        return nbrw_step_of(rx, nbl_f(e, 3));
     }
     if k != ast_binop() {
-        return nbr_fixed_or_bad(rx, e);
+        return nbrw_fixed_or_bad(rx, e);
     }
     let op: i64 = nbl_f(e, 6);
     if op > op_mul() {
-        return nbr_fixed_or_bad(rx, e);
+        return nbrw_fixed_or_bad(rx, e);
     }
-    let l: i64 = nbr_step_of(rx, nbl_f(e, 3));
-    let r: i64 = nbr_step_of(rx, nbl_f(e, 4));
+    let l: i64 = nbrw_step_of(rx, nbl_f(e, 3));
+    let r: i64 = nbrw_step_of(rx, nbl_f(e, 4));
     if l == 0 {
         if r == 0 {
             return 0;
         }
     }
-    if l == nbr_bad() {
+    if l == nbrw_bad() {
         return l;
     }
-    if r == nbr_bad() {
+    if r == nbrw_bad() {
         return r;
     }
-    if nbr_wide_node(e) == 0 {
-        return nbr_bad();
+    if nbrw_wide_node(e) == 0 {
+        return nbrw_bad();
     }
     if op == op_add() {
-        return nbr_small(l + r);
+        return nbrw_small(l + r);
     }
     if op == op_sub() {
-        return nbr_small(l - r);
+        return nbrw_small(l - r);
     }
-    nbr_step_mul(rx, e, l, r)
+    nbrw_step_mul(rx, e, l, r)
 }
 
 // The step of a product: one side is a number of the source.
-pub fn nbr_step_mul(rx: i64, e: i64, l: i64, r: i64) -> i64 {
+pub fn nbrw_step_mul(rx: i64, e: i64, l: i64, r: i64) -> i64 {
     if l != 0 {
         if r != 0 {
-            return nbr_bad();
+            return nbrw_bad();
         }
-        return nbr_times(l, nbr_number(rx, nbl_f(e, 4)));
+        return nbrw_times(l, nbrw_number(rx, nbl_f(e, 4)));
     }
-    nbr_times(r, nbr_number(rx, nbl_f(e, 3)))
+    nbrw_times(r, nbrw_number(rx, nbl_f(e, 3)))
 }
 
-pub fn nbr_times(a: i64, b: i64) -> i64 {
-    if b == nbr_bad() {
+pub fn nbrw_times(a: i64, b: i64) -> i64 {
+    if b == nbrw_bad() {
         return b;
     }
-    nbr_small(a * b)
+    nbrw_small(a * b)
 }
 
-pub fn nbr_number(rx: i64, e: i64) -> i64 {
+pub fn nbrw_number(rx: i64, e: i64) -> i64 {
     let k: i64 = nbl_f(e, 0);
     if k == ast_paren() {
-        return nbr_number(rx, nbl_f(e, 3));
+        return nbrw_number(rx, nbl_f(e, 3));
     }
     if k != ast_int_lit() {
-        return nbr_bad();
+        return nbrw_bad();
     }
-    nbr_small(nbr_lit(nbr_w(rx, 0), e))
+    nbrw_small(nbrw_lit(nbrw_w(rx, 0), e))
 }
 
-pub fn nbr_fixed_or_bad(rx: i64, e: i64) -> i64 {
-    if nbr_fixed(rx, e, 0) == 1 {
+pub fn nbrw_fixed_or_bad(rx: i64, e: i64) -> i64 {
+    if nbrw_fixed(rx, e, 0) == 1 {
         return 0;
     }
-    nbr_bad()
+    nbrw_bad()
 }
 
 // ---- an address as a sum ----
 // A sum: [count, number, (sign, node) * 16]. The numbers of the source are added up, each
 // other part stands in the order of the source. count = 17 says "too many".
-pub fn nbr_sum_new() -> i64 {
+pub fn nbrw_sum_new() -> i64 {
     let s: i64 = __mind_alloc(16 + 16 * 16);
     __mind_store_i64(s, 0);
     __mind_store_i64(s + 8, 0);
     s
 }
 
-pub fn nbr_sum_part(s: i64, i: i64) -> i64 {
+pub fn nbrw_sum_part(s: i64, i: i64) -> i64 {
     s + 16 + i * 16
 }
 
-pub fn nbr_sum_put(s: i64, sign: i64, node: i64) -> i64 {
+pub fn nbrw_sum_put(s: i64, sign: i64, node: i64) -> i64 {
     let n: i64 = __mind_load_i64(s);
     if n >= 16 {
         __mind_store_i64(s, 17);
         return 0;
     }
-    __mind_store_i64(nbr_sum_part(s, n), sign);
-    __mind_store_i64(nbr_sum_part(s, n) + 8, node);
+    __mind_store_i64(nbrw_sum_part(s, n), sign);
+    __mind_store_i64(nbrw_sum_part(s, n) + 8, node);
     __mind_store_i64(s, n + 1);
     0
 }
 
-pub fn nbr_sum_add(buf: i64, s: i64, sign: i64, e: i64) -> i64 {
+pub fn nbrw_sum_add(buf: i64, s: i64, sign: i64, e: i64) -> i64 {
     let k: i64 = nbl_f(e, 0);
     if k == ast_paren() {
-        return nbr_sum_add(buf, s, sign, nbl_f(e, 3));
+        return nbrw_sum_add(buf, s, sign, nbl_f(e, 3));
     }
     if k == ast_int_lit() {
-        __mind_store_i64(s + 8, __mind_load_i64(s + 8) + sign * nbr_lit(buf, e));
+        __mind_store_i64(s + 8, __mind_load_i64(s + 8) + sign * nbrw_lit(buf, e));
         return 0;
     }
     if k == ast_binop() {
-        if nbr_wide_node(e) == 1 {
+        if nbrw_wide_node(e) == 1 {
             if nbl_f(e, 6) == op_add() {
-                return nbr_sum_add(buf, s, sign, nbl_f(e, 3)) + nbr_sum_add(buf, s, sign, nbl_f(e, 4));
+                return nbrw_sum_add(buf, s, sign, nbl_f(e, 3)) + nbrw_sum_add(buf, s, sign, nbl_f(e, 4));
             }
             if nbl_f(e, 6) == op_sub() {
-                return nbr_sum_add(buf, s, sign, nbl_f(e, 3)) + nbr_sum_add(buf, s, 0 - sign, nbl_f(e, 4));
+                return nbrw_sum_add(buf, s, sign, nbl_f(e, 3)) + nbrw_sum_add(buf, s, 0 - sign, nbl_f(e, 4));
             }
         }
     }
-    nbr_sum_put(s, sign, e)
+    nbrw_sum_put(s, sign, e)
 }
 
-// a - b as a number of the source, or nbr_bad() when the other parts are not the same.
-pub fn nbr_apart(buf: i64, a: i64, b: i64) -> i64 {
-    let sa: i64 = nbr_sum_new();
-    let sb: i64 = nbr_sum_new();
-    let _a: i64 = nbr_sum_add(buf, sa, 1, a);
-    let _b: i64 = nbr_sum_add(buf, sb, 1, b);
+// a - b as a number of the source, or nbrw_bad() when the other parts are not the same.
+pub fn nbrw_apart(buf: i64, a: i64, b: i64) -> i64 {
+    let sa: i64 = nbrw_sum_new();
+    let sb: i64 = nbrw_sum_new();
+    let _a: i64 = nbrw_sum_add(buf, sa, 1, a);
+    let _b: i64 = nbrw_sum_add(buf, sb, 1, b);
     let n: i64 = __mind_load_i64(sa);
     if n > 16 {
-        return nbr_bad();
+        return nbrw_bad();
     }
     if n != __mind_load_i64(sb) {
-        return nbr_bad();
+        return nbrw_bad();
     }
-    if nbr_sums_same(buf, sa, sb, 0, n) == 0 {
-        return nbr_bad();
+    if nbrw_sums_same(buf, sa, sb, 0, n) == 0 {
+        return nbrw_bad();
     }
-    nbr_small(__mind_load_i64(sa + 8) - __mind_load_i64(sb + 8))
+    nbrw_small(__mind_load_i64(sa + 8) - __mind_load_i64(sb + 8))
 }
 
-pub fn nbr_sums_same(buf: i64, sa: i64, sb: i64, i: i64, n: i64) -> i64 {
+pub fn nbrw_sums_same(buf: i64, sa: i64, sb: i64, i: i64, n: i64) -> i64 {
     if i >= n {
         return 1;
     }
-    let p: i64 = nbr_sum_part(sa, i);
-    let q: i64 = nbr_sum_part(sb, i);
+    let p: i64 = nbrw_sum_part(sa, i);
+    let q: i64 = nbrw_sum_part(sb, i);
     if __mind_load_i64(p) != __mind_load_i64(q) {
         return 0;
     }
-    if nbr_same(buf, __mind_load_i64(p + 8), __mind_load_i64(q + 8)) == 0 {
+    if nbrw_same(buf, __mind_load_i64(p + 8), __mind_load_i64(q + 8)) == 0 {
         return 0;
     }
-    nbr_sums_same(buf, sa, sb, i + 1, n)
+    nbrw_sums_same(buf, sa, sb, i + 1, n)
 }
 
-// 1 iff two expressions of nbr_outer are the same tree with the same names and numbers.
-pub fn nbr_same(buf: i64, a: i64, b: i64) -> i64 {
+// 1 iff two expressions of nbrw_outer are the same tree with the same names and numbers.
+pub fn nbrw_same(buf: i64, a: i64, b: i64) -> i64 {
     if a == b {
         return 1;
     }
@@ -278,7 +278,7 @@ pub fn nbr_same(buf: i64, a: i64, b: i64) -> i64 {
         return 0;
     }
     if k == ast_int_lit() {
-        return nbr_equal(nbr_lit(buf, a), nbr_lit(buf, b));
+        return nbrw_equal(nbrw_lit(buf, a), nbrw_lit(buf, b));
     }
     if k == ast_ident() {
         return nbl_named(buf, a, nbl_f(b, 1), nbl_f(b, 2));
@@ -287,17 +287,17 @@ pub fn nbr_same(buf: i64, a: i64, b: i64) -> i64 {
         if nbl_f(a, 6) != nbl_f(b, 6) {
             return 0;
         }
-        return nbr_same(buf, nbl_f(a, 3), nbl_f(b, 3)) * nbr_same(buf, nbl_f(a, 4), nbl_f(b, 4));
+        return nbrw_same(buf, nbl_f(a, 3), nbl_f(b, 3)) * nbrw_same(buf, nbl_f(a, 4), nbl_f(b, 4));
     }
     if k == ast_cast() {
         if nbl_span_eq(buf, nbl_f(a, 4), nbl_f(a, 5), nbl_f(b, 4), nbl_f(b, 5)) == 0 {
             return 0;
         }
     }
-    nbr_same(buf, nbl_f(a, 3), nbl_f(b, 3))
+    nbrw_same(buf, nbl_f(a, 3), nbl_f(b, 3))
 }
 
-pub fn nbr_equal(a: i64, b: i64) -> i64 {
+pub fn nbrw_equal(a: i64, b: i64) -> i64 {
     if a == b {
         return 1;
     }

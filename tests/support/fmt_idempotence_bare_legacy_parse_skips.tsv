@@ -90,6 +90,8 @@ examples/mindc_mind/nb_cut_file.mind
 examples/mindc_mind/nb_own_lets.mind
 examples/mindc_mind/nb_text_fault.mind
 examples/mindc_mind/nb_opt_licm.mind
+examples/mindc_mind/nb_opt_rows.mind
+examples/mindc_mind/nb_opt_rows_make.mind
 examples/mindc_mind/nb_opt_licm_check.mind
 examples/mindc_mind/nb_opt_licm_facts.mind
 # Last-definition and string-table index parts: `while` loops are std-surface grammar.

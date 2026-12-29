@@ -20,15 +20,15 @@ import nb_opt_rows_form;
 import nb_opt_rows_test;
 import nb_parse_result;
 
-pub fn nbr_inner(e: i64) -> i64 {
+pub fn nbrw_inner(e: i64) -> i64 {
     if nbl_f(e, 0) == ast_paren() {
-        return nbr_inner(nbl_f(e, 3));
+        return nbrw_inner(nbl_f(e, 3));
     }
     e
 }
 
 // The comparison that is 1 when op is 0.
-pub fn nbr_not_op(op: i64) -> i64 {
+pub fn nbrw_not_op(op: i64) -> i64 {
     if op == op_lt() {
         return op_ge();
     }
@@ -48,34 +48,34 @@ pub fn nbr_not_op(op: i64) -> i64 {
 }
 
 // e with the bound - 1 in the place of the counter.
-pub fn nbr_at_last(rx: i64, e: i64) -> i64 {
+pub fn nbrw_at_last(rx: i64, e: i64) -> i64 {
     let k: i64 = nbl_f(e, 0);
     if k == ast_int_lit() {
         return e;
     }
     if k == ast_ident() {
-        if nbl_named(nbr_w(rx, 0), nbr_w(rx, 4), nbl_f(e, 1), nbl_f(e, 2)) == 1 {
-            return nbr_op(op_sub(), nbr_w(rx, 11), mk_syn_intlit(1));
+        if nbl_named(nbrw_w(rx, 0), nbrw_w(rx, 4), nbl_f(e, 1), nbl_f(e, 2)) == 1 {
+            return nbrw_op(op_sub(), nbrw_w(rx, 11), mk_syn_intlit(1));
         }
         return e;
     }
     if k == ast_paren() {
-        return nbl_with(e, 3, nbr_at_last(rx, nbl_f(e, 3)));
+        return nbl_with(e, 3, nbrw_at_last(rx, nbl_f(e, 3)));
     }
-    nbl_with(nbl_with(e, 3, nbr_at_last(rx, nbl_f(e, 3))), 4, nbr_at_last(rx, nbl_f(e, 4)))
+    nbl_with(nbl_with(e, 3, nbrw_at_last(rx, nbl_f(e, 3))), 4, nbrw_at_last(rx, nbl_f(e, 4)))
 }
 
 // One side of a comparison with the names around the loop, or 0.
-pub fn nbr_side(rx: i64, e: i64, env: i64, op: i64) -> i64 {
-    let o: i64 = nbr_outer(rx, e, env);
+pub fn nbrw_side(rx: i64, e: i64, env: i64, op: i64) -> i64 {
+    let o: i64 = nbrw_outer(rx, e, env);
     if o == 0 {
         return 0;
     }
-    if nbr_max_of(rx, o) == nbr_bad2() {
+    if nbrw_max_of(rx, o) == nbrw_bad2() {
         return 0;
     }
-    let step: i64 = nbr_step_of(rx, o);
-    if step == nbr_bad() {
+    let step: i64 = nbrw_step_of(rx, o);
+    if step == nbrw_bad() {
         return 0;
     }
     if step != 0 {
@@ -86,47 +86,47 @@ pub fn nbr_side(rx: i64, e: i64, env: i64, op: i64) -> i64 {
             return 0;
         }
     }
-    if nbr_note_names(rx, o) == 0 {
+    if nbrw_note_names(rx, o) == 0 {
         return 0;
     }
     o
 }
 
 // acc | (l OP r in the first round) | (l OP r in the last round).
-pub fn nbr_ends(rx: i64, op: i64, l: i64, r: i64, acc: i64) -> i64 {
-    let first: i64 = nbr_or(acc, nbr_op(op, l, r));
-    nbr_or(first, nbr_op(op, nbr_at_last(rx, l), nbr_at_last(rx, r)))
+pub fn nbrw_ends(rx: i64, op: i64, l: i64, r: i64, acc: i64) -> i64 {
+    let first: i64 = nbrw_or(acc, nbrw_op(op, l, r));
+    nbrw_or(first, nbrw_op(op, nbrw_at_last(rx, l), nbrw_at_last(rx, r)))
 }
 
 // acc | (a round where the comparison `e` is not `want`).
-pub fn nbr_compare(rx: i64, e: i64, env: i64, acc: i64, want: i64) -> i64 {
+pub fn nbrw_compare(rx: i64, e: i64, env: i64, acc: i64, want: i64) -> i64 {
     let op: i64 = if want == 1 {
         nbl_f(e, 6)
     } else {
-        nbr_not_op(nbl_f(e, 6))
+        nbrw_not_op(nbl_f(e, 6))
     };
-    let l: i64 = nbr_side(rx, nbl_f(e, 3), env, op);
+    let l: i64 = nbrw_side(rx, nbl_f(e, 3), env, op);
     if l == 0 {
         return 0;
     }
-    let r: i64 = nbr_side(rx, nbl_f(e, 4), env, op);
+    let r: i64 = nbrw_side(rx, nbl_f(e, 4), env, op);
     if r == 0 {
         return 0;
     }
-    nbr_ends(rx, nbr_not_op(op), l, r, acc)
+    nbrw_ends(rx, nbrw_not_op(op), l, r, acc)
 }
 
 // acc | (a round where the condition e is not `want`), 0 = the rule cannot ask that.
-pub fn nbr_cond(rx: i64, e: i64, env: i64, acc: i64, want: i64) -> i64 {
+pub fn nbrw_cond(rx: i64, e: i64, env: i64, acc: i64, want: i64) -> i64 {
     let k: i64 = nbl_f(e, 0);
     if k == ast_paren() {
-        return nbr_cond(rx, nbl_f(e, 3), env, acc, want);
+        return nbrw_cond(rx, nbl_f(e, 3), env, acc, want);
     }
     if k == ast_not() {
-        return nbr_cond(rx, nbl_f(e, 3), env, acc, 1 - want);
+        return nbrw_cond(rx, nbl_f(e, 3), env, acc, 1 - want);
     }
     if k == ast_if() {
-        return nbr_cond_if(rx, e, env, acc, want);
+        return nbrw_cond_if(rx, e, env, acc, want);
     }
     if k != ast_binop() {
         return 0;
@@ -140,25 +140,25 @@ pub fn nbr_cond(rx: i64, e: i64, env: i64, acc: i64, want: i64) -> i64 {
     }
     if op == op_ne() {
         // `(A || B) != 0` is A || B
-        if nbl_f(nbr_inner(nbl_f(e, 3)), 0) == ast_if() {
-            if nbr_is_number(rx, nbl_f(e, 4), 0) == 1 {
-                return nbr_cond(rx, nbl_f(e, 3), env, acc, want);
+        if nbl_f(nbrw_inner(nbl_f(e, 3)), 0) == ast_if() {
+            if nbrw_is_number(rx, nbl_f(e, 4), 0) == 1 {
+                return nbrw_cond(rx, nbl_f(e, 3), env, acc, want);
             }
             return 0;
         }
     }
-    nbr_compare(rx, e, env, acc, want)
+    nbrw_compare(rx, e, env, acc, want)
 }
 
-pub fn nbr_is_number(rx: i64, e: i64, v: i64) -> i64 {
+pub fn nbrw_is_number(rx: i64, e: i64, v: i64) -> i64 {
     if nbl_f(e, 0) != ast_int_lit() {
         return 0;
     }
-    nbr_equal(nbr_lit(nbr_w(rx, 0), e), v)
+    nbrw_equal(nbrw_lit(nbrw_w(rx, 0), e), v)
 }
 
 // The one expression of a block, or 0.
-pub fn nbr_only(b: i64) -> i64 {
+pub fn nbrw_only(b: i64) -> i64 {
     if b == 0 {
         return 0;
     }
@@ -173,17 +173,17 @@ pub fn nbr_only(b: i64) -> i64 {
 
 // The parser writes `A || B` as `if A { 1 } else { B }` and `A && B` as `if A { B } else
 // { 0 }`, with B as `if B { 1 } else { 0 }` (desugar_oror, desugar_andand).
-pub fn nbr_cond_if(rx: i64, e: i64, env: i64, acc: i64, want: i64) -> i64 {
-    let t: i64 = nbr_only(nbl_f(e, 4));
-    let f: i64 = nbr_only(nbl_f(e, 5));
+pub fn nbrw_cond_if(rx: i64, e: i64, env: i64, acc: i64, want: i64) -> i64 {
+    let t: i64 = nbrw_only(nbl_f(e, 4));
+    let f: i64 = nbrw_only(nbl_f(e, 5));
     if t == 0 {
         return 0;
     }
     if f == 0 {
         return 0;
     }
-    let yes: i64 = nbr_is_number(rx, t, 1);
-    let no: i64 = nbr_is_number(rx, f, 0);
+    let yes: i64 = nbrw_is_number(rx, t, 1);
+    let no: i64 = nbrw_is_number(rx, f, 0);
     if yes + no == 0 {
         return 0;
     }
@@ -199,7 +199,7 @@ pub fn nbr_cond_if(rx: i64, e: i64, env: i64, acc: i64, want: i64) -> i64 {
             return 0;
         }
     }
-    let a: i64 = nbr_cond(rx, nbl_f(e, 3), env, acc, want);
+    let a: i64 = nbrw_cond(rx, nbl_f(e, 3), env, acc, want);
     if a == 0 {
         return 0;
     }
@@ -207,36 +207,36 @@ pub fn nbr_cond_if(rx: i64, e: i64, env: i64, acc: i64, want: i64) -> i64 {
         return a;
     }
     if yes == 1 {
-        return nbr_cond(rx, f, env, a, want);
+        return nbrw_cond(rx, f, env, a, want);
     }
-    nbr_cond(rx, t, env, a, want)
+    nbrw_cond(rx, t, env, a, want)
 }
 
-pub fn nbr_checks_from(rx: i64, i: i64, acc: i64) -> i64 {
-    if i >= nbr_w(rx, 16) {
+pub fn nbrw_checks_from(rx: i64, i: i64, acc: i64) -> i64 {
+    if i >= nbrw_w(rx, 16) {
         return acc;
     }
-    let p: i64 = nbr_w(rx, 15) + i * 24;
-    let a: i64 = nbr_cond(rx, __mind_load_i64(p), __mind_load_i64(p + 8), acc, __mind_load_i64(p + 16));
+    let p: i64 = nbrw_w(rx, 15) + i * 24;
+    let a: i64 = nbrw_cond(rx, __mind_load_i64(p), __mind_load_i64(p + 8), acc, __mind_load_i64(p + 16));
     if a == 0 {
         return 0;
     }
-    nbr_checks_from(rx, i + 1, a)
+    nbrw_checks_from(rx, i + 1, a)
 }
 
 // The test as an expression that is 1 when no check of the body fires in the row, 0 = the
 // rule does not know such a test. A body without a check: the number 1.
-pub fn nbr_row_test(rx: i64) -> i64 {
-    if nbr_w(rx, 16) == 0 {
+pub fn nbrw_row_test(rx: i64) -> i64 {
+    if nbrw_w(rx, 16) == 0 {
         return mk_syn_intlit(1);
     }
-    let any: i64 = nbr_checks_from(rx, 0, 0);
+    let any: i64 = nbrw_checks_from(rx, 0, 0);
     if any == 0 {
         return 0;
     }
-    if nbr_note_names(rx, nbr_w(rx, 4)) * nbr_note_names(rx, nbr_w(rx, 11)) == 0 {
+    if nbrw_note_names(rx, nbrw_w(rx, 4)) * nbrw_note_names(rx, nbrw_w(rx, 11)) == 0 {
         return 0;
     }
-    let far: i64 = nbr_op(op_shr(), nbr_names_or(rx, 0, 0), mk_syn_intlit(30));
-    nbr_op(op_eq(), nbr_op(op_bitor(), any, far), mk_syn_intlit(0))
+    let far: i64 = nbrw_op(op_shr(), nbrw_names_or(rx, 0, 0), mk_syn_intlit(30));
+    nbrw_op(op_eq(), nbrw_op(op_bitor(), any, far), mk_syn_intlit(0))
 }

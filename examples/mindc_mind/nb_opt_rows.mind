@@ -18,7 +18,7 @@
 // of N bytes to the records 2 to %m (nb_opt_rows_emit.mind). No program can spell a name
 // that begins with `%`.
 //
-// Reasons, the number of nbr_loop: 0 fires; 1 not the loop of a range `for`; 2 a way out of
+// Reasons, the number of nbrw_loop: 0 fires; 1 not the loop of a range `for`; 2 a way out of
 // the loop, a loop in it or an unknown kind; 3 a store to a name; 4 an unknown call or
 // effect; 5 a load; 6 no store; 7 an address that does not grow by one number of 1 to 8;
 // 8 the stores do not cover the record; 9 the value changes; 10 the base is no allocation
@@ -35,10 +35,10 @@ import nb_opt_rows_form;
 import nb_opt_rows_seek;
 import nb_opt_rows_walk;
 
-pub fn nbr_new(buf: i64, f: i64, fnf: i64, w: i64, fns: i64, n_fns: i64) -> i64 {
-    let rx: i64 = __mind_alloc(nbr_words() * 8);
+pub fn nbrw_new(buf: i64, f: i64, fnf: i64, w: i64, fns: i64, n_fns: i64) -> i64 {
+    let rx: i64 = __mind_alloc(nbrw_words() * 8);
     let mut i: i64 = 0;
-    while i < nbr_words() {
+    while i < nbrw_words() {
         __mind_store_i64(rx + i * 8, 0);
         i = i + 1;
     }
@@ -58,7 +58,7 @@ pub fn nbr_new(buf: i64, f: i64, fnf: i64, w: i64, fns: i64, n_fns: i64) -> i64 
 
 // ---- the loop of a range `for` ----
 // 1 iff statement s is `C = C + 1` for the counter leaf c.
-pub fn nbr_is_step(buf: i64, s: i64, c: i64) -> i64 {
+pub fn nbrw_is_step(buf: i64, s: i64, c: i64) -> i64 {
     if nbl_f(s, 0) != ast_assign() {
         return 0;
     }
@@ -86,197 +86,197 @@ pub fn nbr_is_step(buf: i64, s: i64, c: i64) -> i64 {
     if nbl_f(r, 4) != 1 {
         return 0;
     }
-    nbr_equal(nbl_f(r, 3), 1)
+    nbrw_equal(nbl_f(r, 3), 1)
 }
 
 // 1 iff the parser made the counter c of While w: the While names it (word 5), or its name
 // is the text of the whole `for`. A `while` of the source has neither.
-pub fn nbr_made(buf: i64, w: i64, c: i64) -> i64 {
+pub fn nbrw_made(buf: i64, w: i64, c: i64) -> i64 {
     if nbl_f(w, 5) != 0 {
         return nbl_named(buf, c, nbl_f(nbl_f(w, 5), 1), nbl_f(nbl_f(w, 5), 2));
     }
     if nbl_f(c, 1) != nbl_f(w, 1) {
         return 0;
     }
-    nbr_equal(nbl_f(c, 2), nbl_f(w, 2))
+    nbrw_equal(nbl_f(c, 2), nbl_f(w, 2))
 }
 
 // 1 iff w is such a loop with a 64-bit counter; the counter and the bound go to the record.
-pub fn nbr_range(rx: i64, w: i64) -> i64 {
-    let buf: i64 = nbr_w(rx, 0);
+pub fn nbrw_range(rx: i64, w: i64) -> i64 {
+    let buf: i64 = nbrw_w(rx, 0);
     let cond: i64 = nbl_f(w, 3);
     let body: i64 = nbl_f(w, 4);
     if body == 0 {
-        return nbr_no(rx, 1);
+        return nbrw_no(rx, 1);
     }
     if nbl_f(cond, 0) != ast_binop() {
-        return nbr_no(rx, 1);
+        return nbrw_no(rx, 1);
     }
     if nbl_f(cond, 6) != op_lt() {
-        return nbr_no(rx, 1);
+        return nbrw_no(rx, 1);
     }
     let c: i64 = nbl_f(cond, 3);
-    let hi: i64 = nbr_inner(nbl_f(cond, 4));
+    let hi: i64 = nbrw_inner(nbl_f(cond, 4));
     if nbl_f(c, 0) != ast_ident() {
-        return nbr_no(rx, 1);
+        return nbrw_no(rx, 1);
     }
-    if nbr_made(buf, w, c) == 0 {
-        return nbr_no(rx, 1);
+    if nbrw_made(buf, w, c) == 0 {
+        return nbrw_no(rx, 1);
     }
     let n: i64 = nbl_f(body, 6);
     if n < 1 {
-        return nbr_no(rx, 1);
+        return nbrw_no(rx, 1);
     }
-    if nbr_is_step(buf, __mind_load_i64(nbl_f(body, 3) + (n - 1) * 8), c) == 0 {
-        return nbr_no(rx, 1);
+    if nbrw_is_step(buf, __mind_load_i64(nbl_f(body, 3) + (n - 1) * 8), c) == 0 {
+        return nbrw_no(rx, 1);
     }
-    let _c: i64 = nbr_set(rx, 4, c);
-    let _h: i64 = nbr_set(rx, 11, hi);
-    if nbr_bound_ok(rx, hi) == 0 {
-        return nbr_no(rx, 1);
+    let _c: i64 = nbrw_set(rx, 4, c);
+    let _h: i64 = nbrw_set(rx, 11, hi);
+    if nbrw_bound_ok(rx, hi) == 0 {
+        return nbrw_no(rx, 1);
     }
-    if nbr_wide_node(c) * nbr_wide_node(hi) == 0 {
-        return nbr_no(rx, 11);
+    if nbrw_wide_node(c) * nbrw_wide_node(hi) == 0 {
+        return nbrw_no(rx, 11);
     }
     1
 }
 
 // The bound is a number, or a name that the loop does not change.
-pub fn nbr_bound_ok(rx: i64, hi: i64) -> i64 {
+pub fn nbrw_bound_ok(rx: i64, hi: i64) -> i64 {
     if nbl_f(hi, 0) == ast_int_lit() {
         return 1;
     }
     if nbl_f(hi, 0) != ast_ident() {
         return 0;
     }
-    nbr_outer_fixed(rx, nbl_f(hi, 1), nbl_f(hi, 2))
+    nbrw_outer_fixed(rx, nbl_f(hi, 1), nbl_f(hi, 2))
 }
 
 // ---- the record ----
 // Store i with its address written in the names around the loop: 1 iff all of them grow by
 // the same number of 1 to 8.
-pub fn nbr_steps(rx: i64, i: i64) -> i64 {
-    if i >= nbr_w(rx, 8) {
+pub fn nbrw_steps(rx: i64, i: i64) -> i64 {
+    if i >= nbrw_w(rx, 8) {
         return 1;
     }
-    let p: i64 = nbr_store_at(rx, i);
-    let a: i64 = nbr_outer(rx, __mind_load_i64(p), __mind_load_i64(p + 8));
+    let p: i64 = nbrw_store_at(rx, i);
+    let a: i64 = nbrw_outer(rx, __mind_load_i64(p), __mind_load_i64(p + 8));
     if a == 0 {
-        return nbr_no(rx, 7);
+        return nbrw_no(rx, 7);
     }
-    let step: i64 = nbr_step_of(rx, a);
+    let step: i64 = nbrw_step_of(rx, a);
     if step < 1 {
-        return nbr_no(rx, 7);
+        return nbrw_no(rx, 7);
     }
     if step > 8 {
-        return nbr_no(rx, 7);
+        return nbrw_no(rx, 7);
     }
     if i > 0 {
-        if step != nbr_w(rx, 14) {
-            return nbr_no(rx, 7);
+        if step != nbrw_w(rx, 14) {
+            return nbrw_no(rx, 7);
         }
     }
-    let _s: i64 = nbr_set(rx, 14, step);
+    let _s: i64 = nbrw_set(rx, 14, step);
     __mind_store_i64(p, a);
-    nbr_steps(rx, i + 1)
+    nbrw_steps(rx, i + 1)
 }
 
 // The store with the smallest address, i on; `at` is the best one so far. -1 when two
 // addresses have no known distance.
-pub fn nbr_lowest(rx: i64, i: i64, at: i64) -> i64 {
-    if i >= nbr_w(rx, 8) {
+pub fn nbrw_lowest(rx: i64, i: i64, at: i64) -> i64 {
+    if i >= nbrw_w(rx, 8) {
         return at;
     }
-    let d: i64 = nbr_apart(nbr_w(rx, 0), __mind_load_i64(nbr_store_at(rx, i)), __mind_load_i64(nbr_store_at(rx, at)));
-    if d == nbr_bad() {
+    let d: i64 = nbrw_apart(nbrw_w(rx, 0), __mind_load_i64(nbrw_store_at(rx, i)), __mind_load_i64(nbrw_store_at(rx, at)));
+    if d == nbrw_bad() {
         return 0 - 1;
     }
     if d < 0 {
-        return nbr_lowest(rx, i + 1, i);
+        return nbrw_lowest(rx, i + 1, i);
     }
-    nbr_lowest(rx, i + 1, at)
+    nbrw_lowest(rx, i + 1, at)
 }
 
 // The bytes of the record that the stores from i on write, one bit for each; -1 when a
 // store leaves the record.
-pub fn nbr_cover(rx: i64, i: i64, low: i64, bits: i64) -> i64 {
-    if i >= nbr_w(rx, 8) {
+pub fn nbrw_cover(rx: i64, i: i64, low: i64, bits: i64) -> i64 {
+    if i >= nbrw_w(rx, 8) {
         return bits;
     }
-    let p: i64 = nbr_store_at(rx, i);
-    let d: i64 = nbr_apart(nbr_w(rx, 0), __mind_load_i64(p), low);
+    let p: i64 = nbrw_store_at(rx, i);
+    let d: i64 = nbrw_apart(nbrw_w(rx, 0), __mind_load_i64(p), low);
     let bytes: i64 = __mind_load_i64(p + 32);
-    if d + bytes > nbr_w(rx, 14) {
+    if d + bytes > nbrw_w(rx, 14) {
         return 0 - 1;
     }
-    nbr_cover(rx, i + 1, low, bits | (((1 << bytes) - 1) << d))
+    nbrw_cover(rx, i + 1, low, bits | (((1 << bytes) - 1) << d))
 }
 
-pub fn nbr_record(rx: i64) -> i64 {
-    if nbr_w(rx, 8) == 0 {
-        return nbr_no(rx, 6);
+pub fn nbrw_record(rx: i64) -> i64 {
+    if nbrw_w(rx, 8) == 0 {
+        return nbrw_no(rx, 6);
     }
-    if nbr_steps(rx, 0) == 0 {
+    if nbrw_steps(rx, 0) == 0 {
         return 0;
     }
-    let at: i64 = nbr_lowest(rx, 0, 0);
+    let at: i64 = nbrw_lowest(rx, 0, 0);
     if at < 0 {
-        return nbr_no(rx, 8);
+        return nbrw_no(rx, 8);
     }
-    let low: i64 = __mind_load_i64(nbr_store_at(rx, at));
-    if nbr_cover(rx, 0, low, 0) != (1 << nbr_w(rx, 14)) - 1 {
-        return nbr_no(rx, 8);
+    let low: i64 = __mind_load_i64(nbrw_store_at(rx, at));
+    if nbrw_cover(rx, 0, low, 0) != (1 << nbrw_w(rx, 14)) - 1 {
+        return nbrw_no(rx, 8);
     }
-    nbr_set(rx, 12, low)
+    nbrw_set(rx, 12, low)
 }
 
 // The first name in the sum of the address that holds a block of this program.
-pub fn nbr_base(rx: i64, s: i64, i: i64) -> i64 {
+pub fn nbrw_base(rx: i64, s: i64, i: i64) -> i64 {
     if i >= __mind_load_i64(s) {
         return 0;
     }
-    let e: i64 = __mind_load_i64(nbr_sum_part(s, i) + 8);
-    if __mind_load_i64(nbr_sum_part(s, i)) == 1 {
+    let e: i64 = __mind_load_i64(nbrw_sum_part(s, i) + 8);
+    if __mind_load_i64(nbrw_sum_part(s, i)) == 1 {
         if nbl_f(e, 0) == ast_ident() {
-            if nbr_is_block(nbr_w(rx, 0), nbr_w(rx, 5), nbr_w(rx, 6), nbr_w(rx, 1), e, rx + 160) == 1 {
+            if nbrw_is_block(nbrw_w(rx, 0), nbrw_w(rx, 5), nbrw_w(rx, 6), nbrw_w(rx, 1), e, rx + 160) == 1 {
                 return e;
             }
         }
     }
-    nbr_base(rx, s, i + 1)
+    nbrw_base(rx, s, i + 1)
 }
 
 // The decision for While w: the record of the loop, word 9 = the reason, 0 = it fires.
-pub fn nbr_loop(buf: i64, f: i64, fnf: i64, w: i64, fns: i64, n_fns: i64) -> i64 {
-    let rx: i64 = nbr_new(buf, f, fnf, w, fns, n_fns);
-    if nbr_range(rx, w) == 0 {
+pub fn nbrw_loop(buf: i64, f: i64, fnf: i64, w: i64, fns: i64, n_fns: i64) -> i64 {
+    let rx: i64 = nbrw_new(buf, f, fnf, w, fns, n_fns);
+    if nbrw_range(rx, w) == 0 {
         return rx;
     }
     let body: i64 = nbl_f(w, 4);
-    if nbr_jumps(buf, body) == 1 {
-        let _j: i64 = nbr_no(rx, 2);
+    if nbrw_jumps(buf, body) == 1 {
+        let _j: i64 = nbrw_no(rx, 2);
         return rx;
     }
-    if nbr_walk(rx, nbl_f(body, 3), nbl_f(body, 6) - 1, 0, 0, 0) == 0 {
-        let _u: i64 = nbr_no(rx, 2);
+    if nbrw_walk(rx, nbl_f(body, 3), nbl_f(body, 6) - 1, 0, 0, 0) == 0 {
+        let _u: i64 = nbrw_no(rx, 2);
         return rx;
     }
-    if nbr_record(rx) == 0 {
+    if nbrw_record(rx) == 0 {
         return rx;
     }
-    let s: i64 = nbr_sum_new();
-    let _a: i64 = nbr_sum_add(buf, s, 1, nbr_w(rx, 12));
-    let b: i64 = nbr_base(rx, s, 0);
+    let s: i64 = nbrw_sum_new();
+    let _a: i64 = nbrw_sum_add(buf, s, 1, nbrw_w(rx, 12));
+    let b: i64 = nbrw_base(rx, s, 0);
     if b == 0 {
-        let _b: i64 = nbr_no(rx, 10);
+        let _b: i64 = nbrw_no(rx, 10);
         return rx;
     }
-    let _b: i64 = nbr_set(rx, 13, b);
-    let t: i64 = nbr_row_test(rx);
+    let _b: i64 = nbrw_set(rx, 13, b);
+    let t: i64 = nbrw_row_test(rx);
     if t == 0 {
-        let _t: i64 = nbr_no(rx, 13);
+        let _t: i64 = nbrw_no(rx, 13);
         return rx;
     }
-    let _t: i64 = nbr_set(rx, 19, t);
+    let _t: i64 = nbrw_set(rx, 19, t);
     rx
 }

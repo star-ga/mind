@@ -17,7 +17,7 @@ import nb_opt_licm_scan;
 // The machine: 0 buf, 1 seed, 2 the emitted fns, 3 their count, 4 fault, 5 steps left,
 // 6 the stores (address, bytes, value), 7 their count, 8 a `return` ran, 9 its value, 10 a loop that
 // no trial ran.
-pub fn nbrc_new(buf: i64, fns: i64, n_fns: i64) -> i64 {
+pub fn nbrv_new(buf: i64, fns: i64, n_fns: i64) -> i64 {
     let m: i64 = __mind_alloc(88);
     __mind_store_i64(m, buf);
     __mind_store_i64(m + 8, 0);
@@ -33,28 +33,28 @@ pub fn nbrc_new(buf: i64, fns: i64, n_fns: i64) -> i64 {
     m
 }
 
-pub fn nbrc_fault(m: i64) -> i64 {
+pub fn nbrv_fault(m: i64) -> i64 {
     __mind_store_i64(m + 32, 1);
     0
 }
 
-pub fn nbrc_mix(a: i64, b: i64) -> i64 {
+pub fn nbrv_mix(a: i64, b: i64) -> i64 {
     let x: i64 = (a ^ (b + 2654435769)) * 6364136223846793005;
     x ^ (x >> 29)
 }
 
-pub fn nbrc_text(buf: i64, lo: i64, hi: i64, h: i64) -> i64 {
+pub fn nbrv_text(buf: i64, lo: i64, hi: i64, h: i64) -> i64 {
     if lo >= hi {
         return h;
     }
-    nbrc_text(buf, lo + 1, hi, nbrc_mix(h, nblc_byte(buf, lo)))
+    nbrv_text(buf, lo + 1, hi, nbrv_mix(h, nblc_byte(buf, lo)))
 }
 
 // The number of a name from around the loop. Odd seeds: all 64 bits. Even seeds: small
 // numbers of four sizes, so the checks of a program hold in one trial and not in another.
-pub fn nbrc_number(m: i64, lo: i64, hi: i64) -> i64 {
+pub fn nbrv_number(m: i64, lo: i64, hi: i64) -> i64 {
     let seed: i64 = nblc_f(m, 1);
-    let h: i64 = nbrc_text(nblc_f(m, 0), lo, hi, seed);
+    let h: i64 = nbrv_text(nblc_f(m, 0), lo, hi, seed);
     if seed % 2 == 1 {
         return h;
     }
@@ -73,7 +73,7 @@ pub fn nbrc_number(m: i64, lo: i64, hi: i64) -> i64 {
 }
 
 // A frame [parent, lo, hi, number]; lo = -1 is the start of a called function.
-pub fn nbrc_bind(env: i64, lo: i64, hi: i64, v: i64) -> i64 {
+pub fn nbrv_bind(env: i64, lo: i64, hi: i64, v: i64) -> i64 {
     let f: i64 = __mind_alloc(32);
     __mind_store_i64(f, env);
     __mind_store_i64(f + 8, lo);
@@ -82,20 +82,20 @@ pub fn nbrc_bind(env: i64, lo: i64, hi: i64, v: i64) -> i64 {
     f
 }
 
-pub fn nbrc_name(m: i64, env: i64, leaf: i64) -> i64 {
+pub fn nbrv_name(m: i64, env: i64, leaf: i64) -> i64 {
     if env == 0 {
-        return nbrc_number(m, nblc_f(leaf, 1), nblc_f(leaf, 2));
+        return nbrv_number(m, nblc_f(leaf, 1), nblc_f(leaf, 2));
     }
     if nblc_f(env, 1) < 0 {
-        return nbrc_fault(m);
+        return nbrv_fault(m);
     }
     if nblc_hits(nblc_f(m, 0), leaf, nblc_f(env, 1), nblc_f(env, 2)) == 1 {
         return nblc_f(env, 3);
     }
-    nbrc_name(m, nblc_f(env, 0), leaf)
+    nbrv_name(m, nblc_f(env, 0), leaf)
 }
 
-pub fn nbrc_literal(buf: i64, e: i64) -> i64 {
+pub fn nbrv_literal(buf: i64, e: i64) -> i64 {
     if nblc_f(e, 4) == 1 {
         return nblc_f(e, 3);
     }
@@ -103,7 +103,7 @@ pub fn nbrc_literal(buf: i64, e: i64) -> i64 {
 }
 
 // A comparison as 0 or 1: less = a < b, same = a == b.
-pub fn nbrc_order(op: i64, less: i64, same: i64) -> i64 {
+pub fn nbrv_order(op: i64, less: i64, same: i64) -> i64 {
     if op == op_lt() {
         return less;
     }
@@ -122,21 +122,21 @@ pub fn nbrc_order(op: i64, less: i64, same: i64) -> i64 {
     1 - same
 }
 
-pub fn nbrc_less(a: i64, b: i64) -> i64 {
+pub fn nbrv_less(a: i64, b: i64) -> i64 {
     if a < b {
         return 1;
     }
     0
 }
 
-pub fn nbrc_same(a: i64, b: i64) -> i64 {
+pub fn nbrv_same(a: i64, b: i64) -> i64 {
     if a == b {
         return 1;
     }
     0
 }
 
-pub fn nbrc_binop(op: i64, a: i64, b: i64) -> i64 {
+pub fn nbrv_binop(op: i64, a: i64, b: i64) -> i64 {
     if op == op_add() {
         return a + b;
     }
@@ -148,7 +148,7 @@ pub fn nbrc_binop(op: i64, a: i64, b: i64) -> i64 {
     }
     if op >= op_lt() {
         if op <= op_ne() {
-            return nbrc_order(op, nbrc_less(a, b), nbrc_same(a, b));
+            return nbrv_order(op, nbrv_less(a, b), nbrv_same(a, b));
         }
     }
     if op == op_bitor() {
@@ -159,79 +159,79 @@ pub fn nbrc_binop(op: i64, a: i64, b: i64) -> i64 {
             return a >> 30;
         }
     }
-    nbrc_mix(nbrc_mix(op, a), b)
+    nbrv_mix(nbrv_mix(op, a), b)
 }
 
-pub fn nbrc_eval(m: i64, e: i64, env: i64) -> i64 {
+pub fn nbrv_eval(m: i64, e: i64, env: i64) -> i64 {
     let left: i64 = nblc_f(m, 5);
     if left <= 0 {
-        return nbrc_fault(m);
+        return nbrv_fault(m);
     }
     __mind_store_i64(m + 40, left - 1);
     if e == 0 {
-        return nbrc_fault(m);
+        return nbrv_fault(m);
     }
     let k: i64 = nblc_f(e, 0);
     if k == ast_int_lit() {
-        return nbrc_literal(nblc_f(m, 0), e);
+        return nbrv_literal(nblc_f(m, 0), e);
     }
     if k == ast_ident() {
-        return nbrc_name(m, env, e);
+        return nbrv_name(m, env, e);
     }
     if k == ast_paren() {
-        return nbrc_eval(m, nblc_f(e, 3), env);
+        return nbrv_eval(m, nblc_f(e, 3), env);
     }
     if k == ast_binop() {
-        let a: i64 = nbrc_eval(m, nblc_f(e, 3), env);
-        return nbrc_binop(nblc_f(e, 6), a, nbrc_eval(m, nblc_f(e, 4), env));
+        let a: i64 = nbrv_eval(m, nblc_f(e, 3), env);
+        return nbrv_binop(nblc_f(e, 6), a, nbrv_eval(m, nblc_f(e, 4), env));
     }
     if k == ast_neg() {
-        return 0 - nbrc_eval(m, nblc_f(e, 3), env);
+        return 0 - nbrv_eval(m, nblc_f(e, 3), env);
     }
     if k == ast_not() {
-        return nbrc_same(nbrc_eval(m, nblc_f(e, 3), env), 0);
+        return nbrv_same(nbrv_eval(m, nblc_f(e, 3), env), 0);
     }
     if k == ast_float_lit() {
-        return nbrc_text(nblc_f(m, 0), nblc_f(e, 1), nblc_f(e, 2), 7);
+        return nbrv_text(nblc_f(m, 0), nblc_f(e, 1), nblc_f(e, 2), 7);
     }
     if k == ast_cast() {
-        let v: i64 = nbrc_eval(m, nblc_f(e, 3), env);
-        return nbrc_mix(v, nbrc_text(nblc_f(m, 0), nblc_f(e, 4), nblc_f(e, 5), 11));
+        let v: i64 = nbrv_eval(m, nblc_f(e, 3), env);
+        return nbrv_mix(v, nbrv_text(nblc_f(m, 0), nblc_f(e, 4), nblc_f(e, 5), 11));
     }
     if k == ast_if() {
-        if nbrc_eval(m, nblc_f(e, 3), env) != 0 {
-            return nbrc_arm(m, nblc_f(e, 4), env);
+        if nbrv_eval(m, nblc_f(e, 3), env) != 0 {
+            return nbrv_arm(m, nblc_f(e, 4), env);
         }
-        return nbrc_arm(m, nblc_f(e, 5), env);
+        return nbrv_arm(m, nblc_f(e, 5), env);
     }
     if k == ast_call() {
-        return nbrc_call(m, e, env);
+        return nbrv_call(m, e, env);
     }
     if k == ast_block() {
-        return nbrc_arm(m, e, env);
+        return nbrv_arm(m, e, env);
     }
-    nbrc_fault(m)
+    nbrv_fault(m)
 }
 
-pub fn nbrc_open(e: i64) -> i64 {
+pub fn nbrv_open(e: i64) -> i64 {
     if nblc_f(e, 0) == ast_paren() {
-        return nbrc_open(nblc_f(e, 3));
+        return nbrv_open(nblc_f(e, 3));
     }
     e
 }
 
-pub fn nbrc_arm(m: i64, b: i64, env: i64) -> i64 {
+pub fn nbrv_arm(m: i64, b: i64, env: i64) -> i64 {
     if b == 0 {
         return 0;
     }
     if nblc_f(b, 0) != ast_block() {
-        return nbrc_eval(m, b, env);
+        return nbrv_eval(m, b, env);
     }
-    nbrc_list(m, nblc_f(b, 3), nblc_f(b, 6), 0, env, 0)
+    nbrv_list(m, nblc_f(b, 3), nblc_f(b, 6), 0, env, 0)
 }
 
 // The statements sa[i..n); the value of the last one. A `return` ends the lists around it.
-pub fn nbrc_list(m: i64, sa: i64, n: i64, i: i64, env: i64, last: i64) -> i64 {
+pub fn nbrv_list(m: i64, sa: i64, n: i64, i: i64, env: i64, last: i64) -> i64 {
     if i >= n {
         return last;
     }
@@ -241,30 +241,30 @@ pub fn nbrc_list(m: i64, sa: i64, n: i64, i: i64, env: i64, last: i64) -> i64 {
     let s: i64 = __mind_load_i64(sa + i * 8);
     let k: i64 = nblc_f(s, 0);
     if k == ast_let() {
-        let v: i64 = nbrc_eval(m, nblc_f(s, 5), env);
+        let v: i64 = nbrv_eval(m, nblc_f(s, 5), env);
         let nm: i64 = nblc_f(s, 3);
-        return nbrc_list(m, sa, n, i + 1, nbrc_bind(env, nblc_f(nm, 1), nblc_f(nm, 2), v), 0);
+        return nbrv_list(m, sa, n, i + 1, nbrv_bind(env, nblc_f(nm, 1), nblc_f(nm, 2), v), 0);
     }
     if k == ast_return() {
-        let v: i64 = nbrc_eval(m, nblc_f(s, 3), env);
+        let v: i64 = nbrv_eval(m, nblc_f(s, 3), env);
         __mind_store_i64(m + 64, 1);
         __mind_store_i64(m + 72, v);
         return v;
     }
-    nbrc_list(m, sa, n, i + 1, env, nbrc_eval(m, s, env))
+    nbrv_list(m, sa, n, i + 1, env, nbrv_eval(m, s, env))
 }
 
-pub fn nbrc_args(m: i64, params: i64, args: i64, n: i64, i: i64, env: i64, acc: i64) -> i64 {
+pub fn nbrv_args(m: i64, params: i64, args: i64, n: i64, i: i64, env: i64, acc: i64) -> i64 {
     if i >= n {
         return acc;
     }
     let nm: i64 = nblc_f(__mind_load_i64(params + i * 8), 3);
-    let v: i64 = nbrc_eval(m, __mind_load_i64(args + i * 8), env);
-    nbrc_args(m, params, args, n, i + 1, env, nbrc_bind(acc, nblc_f(nm, 1), nblc_f(nm, 2), v))
+    let v: i64 = nbrv_eval(m, __mind_load_i64(args + i * 8), env);
+    nbrv_args(m, params, args, n, i + 1, env, nbrv_bind(acc, nblc_f(nm, 1), nblc_f(nm, 2), v))
 }
 
 // The bytes that a store intrinsic writes, read letter for letter; 0 for another name.
-pub fn nbrc_width(buf: i64, lo: i64, hi: i64) -> i64 {
+pub fn nbrv_width(buf: i64, lo: i64, hi: i64) -> i64 {
     if hi - lo < 15 {
         return 0;
     }
@@ -291,40 +291,40 @@ pub fn nbrc_width(buf: i64, lo: i64, hi: i64) -> i64 {
     0
 }
 
-pub fn nbrc_store(m: i64, args: i64, env: i64, bytes: i64) -> i64 {
+pub fn nbrv_store(m: i64, args: i64, env: i64, bytes: i64) -> i64 {
     let n: i64 = nblc_f(m, 7);
     if n >= 8 {
-        return nbrc_fault(m);
+        return nbrv_fault(m);
     }
     let p: i64 = nblc_f(m, 6) + n * 24;
-    let at: i64 = nbrc_eval(m, __mind_load_i64(args), env);
+    let at: i64 = nbrv_eval(m, __mind_load_i64(args), env);
     __mind_store_i64(p, at);
     __mind_store_i64(p + 8, bytes);
-    __mind_store_i64(p + 16, nbrc_eval(m, __mind_load_i64(args + 8), env));
+    __mind_store_i64(p + 16, nbrv_eval(m, __mind_load_i64(args + 8), env));
     __mind_store_i64(m + 56, n + 1);
     0
 }
 
-pub fn nbrc_call(m: i64, e: i64, env: i64) -> i64 {
+pub fn nbrv_call(m: i64, e: i64, env: i64) -> i64 {
     let buf: i64 = nblc_f(m, 0);
     let callee: i64 = nblc_f(e, 3);
     let lo: i64 = nblc_f(callee, 1);
     let hi: i64 = nblc_f(callee, 2);
-    let bytes: i64 = nbrc_width(buf, lo, hi);
+    let bytes: i64 = nbrv_width(buf, lo, hi);
     if bytes > 0 {
-        return nbrc_store(m, nblc_f(e, 4), env, bytes);
+        return nbrv_store(m, nblc_f(e, 4), env, bytes);
     }
     let k: i64 = nb_last_def_idx(buf, nblc_f(m, 2), nblc_f(m, 3), lo, hi);
     if k < 0 {
-        return nbrc_fault(m);
+        return nbrv_fault(m);
     }
     let g: i64 = __mind_load_i64(nblc_f(m, 2) + k * 8);
     let n: i64 = nblc_f(e, 6);
     if n != nblc_f(g, 6) / 2 {
-        return nbrc_fault(m);
+        return nbrv_fault(m);
     }
-    let env2: i64 = nbrc_args(m, nblc_f(g, 4), nblc_f(e, 4), n, 0, env, nbrc_bind(0, 0 - 1, 0 - 1, 0));
-    let v: i64 = nbrc_arm(m, nblc_f(g, 5), env2);
+    let env2: i64 = nbrv_args(m, nblc_f(g, 4), nblc_f(e, 4), n, 0, env, nbrv_bind(0, 0 - 1, 0 - 1, 0));
+    let v: i64 = nbrv_arm(m, nblc_f(g, 5), env2);
     if nblc_f(m, 8) == 0 {
         return v;
     }
