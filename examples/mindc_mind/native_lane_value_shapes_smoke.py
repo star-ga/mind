@@ -612,7 +612,7 @@ def run_native_only(rows: list[dict], compiler: str, mindc: str, env: dict, tmp:
             r = direct_compile(source, pathlib.Path(compiler), exe)
             if "refusal" in row:
                 ok = r.returncode == 3 and not exe.exists() and row["refusal"].encode() in r.stderr and not (row.get("stderr_forbidden") and row["stderr_forbidden"].encode() in r.stderr)
-                seen.append("refused" if ok else f"rc={r.returncode} elf={exe.exists()}")
+                seen += ["refused"] if ok else [f"rc={r.returncode} elf={exe.exists()}", *(_check_elf({**row, "expect_exit": "a refusal"}, exe, tmp) if exe.exists() else [])]
             else:
                 seen += [f"direct: {b}" for b in (_check_elf(row, exe, tmp) if exe.exists()
                                                    else [f"no ELF rc={r.returncode} {r.stderr[-200:]!r}"])]

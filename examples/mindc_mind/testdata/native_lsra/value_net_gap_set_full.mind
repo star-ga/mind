@@ -1,0 +1,14 @@
+// mind: native_opt = full
+// The branch that is taken ends in an assignment. The `if` is an argument.
+fn id(n: i64) -> i64 {
+    n
+}
+fn main() -> i64 {
+    let mut s: i64 = 1;
+    let n: i64 = id(9);
+    id(if n > 5 {
+        s = n * 2;
+    } else {
+        5
+    }) + s
+}

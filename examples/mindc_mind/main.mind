@@ -33447,6 +33447,9 @@ pub fn nb_if_read(lcell: i64, node: i64) -> i64 {
     if gap > 1 {
         let _g: i64 = nb_mismatch(lcell, gap, 1);
     }
+    if nbvg_sure(node) == 1 {
+        let _e: i64 = nb_mismatch(lcell, node, 1);
+    }
     nb_if_mark_obs(node)
 }
 
@@ -37466,39 +37469,6 @@ pub fn hm_wrap(code: String, w: i64) -> String {
         return nb_wrap_rax_w(code, w);
     }
     code
-}
-
-// 1 iff the block's last statement can carry a VALUE into a value-if result
-// (an expression statement or a nested if), 0 for an empty block, a binding,
-// a loop or an exit.
-pub fn hm_block_has_tail(sa: i64, sl: i64) -> i64 {
-    if sl <= 0 {
-        return 0;
-    }
-    let last: i64 = __mind_load_i64(sa + (sl - 1) * 8);
-    let k: i64 = ast_kind(last);
-    if hm_is_exit(last) == 1 {
-        return 0;
-    }
-    if k == ast_let() {
-        return 0;
-    }
-    if k == ast_assign() {
-        return 0;
-    }
-    if k == ast_while() {
-        return 0;
-    }
-    if k == ast_deref_assign() {
-        return 0;
-    }
-    if k == ast_index_assign() {
-        return 0;
-    }
-    if k == ast_field_assign() {
-        return 0;
-    }
-    1
 }
 
 // 1 iff the block reaches its end without a value for the result.

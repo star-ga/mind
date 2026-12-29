@@ -15,11 +15,14 @@
 // A branch without a value passes for two reasons: it leaves, or it never runs. nbvg_if notes that in the
 // `if`, and the lowering writes a stop (ud2, signal 4) directly behind such a branch. When this file is
 // wrong there, the program ends at the stop. It does not go on with a value that no line gives.
+// The third wrong judgement is "this branch has a value". Where a value is read, the lowering asks its own
+// list too (nbvg_end_gives): the reader names the kinds with a value, that list names the kinds without one.
 // PART RULE: intrinsics and other parts only.
 
 import std.string;
 import nb_ast;
 import nb_emit_core;
+import nb_exit_scope;
 import nb_paren;
 import nb_parse_arm;
 import nb_parse_node;
@@ -50,12 +53,13 @@ pub fn nbvg_if(node: i64) -> i64 {
 // ===== The stop behind a branch without a value =====
 
 // Word 6 of an `if`: 1 when something reads its value (nb_if_mark_obs), 2 when its first branch leaves,
-// 4 when its second one leaves or never runs. A number above 7 is of another part (nbrw_row_if): it stays.
+// 4 when its second one leaves or never runs, 8 when each way that comes to its end must give a value
+// (nbvg_sure). A number above 15 is of another part (nbrw_row_if): it stays.
 // The 2 and the 4 are written anew each time, for the tree that is lowered: an inliner makes a value of a
 // `return`, and a note from before that would put a stop behind a right branch.
 pub fn nbvg_note(node: i64, bits: i64) -> i64 {
     let marks: i64 = __mind_load_i64(node + 48);
-    if marks > 7 {
+    if marks > 15 {
         return 0;
     }
     __mind_store_i64(node + 48, (marks & 1) | bits);
@@ -78,8 +82,13 @@ pub fn nbvg_body(obs: i64, sa: i64, n: i64) -> i64 {
 // nothing reads the `if` too: nb_open_way.mind asks nbvg_one_way whether a function gives a value there.
 pub fn nbvg_stop(code: String, node: i64, block: i64) -> String {
     let marks: i64 = __mind_load_i64(node + 48);
-    if marks > 7 {
+    if marks > 15 {
         return code;
+    }
+    if marks & 8 != 0 {
+        if nbvg_end_gives(block) == 0 {
+            return nbvg_ud2(code, ast_child0(block), ast_aux(block));
+        }
     }
     if block == ast_child2(node) {
         if marks & 4 == 0 {
@@ -93,6 +102,88 @@ pub fn nbvg_stop(code: String, node: i64, block: i64) -> String {
         return code;
     }
     nbvg_ud2(code, ast_child0(block), ast_aux(block))
+}
+
+// Something reads the `if` at node and the reader found no gap: each branch gives a value or does not come to
+// its end. That is noted here down to the last `if` of each branch, and nbvg_stop asks the list below. The
+// answer is 1 for an `if` without an `else`: no branch can hold its stop, so the caller refuses it.
+pub fn nbvg_sure(node: i64) -> i64 {
+    if ast_kind(node) != ast_if() {
+        return 0;
+    }
+    let marks: i64 = __mind_load_i64(node + 48);
+    if marks > 15 {
+        return 0;
+    }
+    __mind_store_i64(node + 48, marks | 8);
+    let _t: i64 = nbvg_sure_end(ast_child1(node));
+    if ast_child2(node) == 0 {
+        return 1;
+    }
+    let _e: i64 = nbvg_sure_end(ast_child2(node));
+    0
+}
+pub fn nbvg_sure_end(block: i64) -> i64 {
+    if ast_aux(block) == 0 {
+        return 0;
+    }
+    let s: i64 = paren_inner(__mind_load_i64(ast_child0(block) + (ast_aux(block) - 1) * 8));
+    if ast_kind(s) == ast_block() {
+        return nbvg_sure_end(s);
+    }
+    nbvg_sure(s)
+}
+
+// 1 when the lowering takes a value from the end of `block`. It has its own list of the statements without one
+// (hm_block_has_tail), and nothing of the reader: a wrong judgement there "this has a value" ends at the stop.
+pub fn nbvg_end_gives(block: i64) -> i64 {
+    if hm_block_has_tail(ast_child0(block), ast_aux(block)) == 0 {
+        return 0;
+    }
+    let s: i64 = paren_inner(__mind_load_i64(ast_child0(block) + (ast_aux(block) - 1) * 8));
+    if ast_kind(s) == ast_block() {
+        return nbvg_end_gives(s);
+    }
+    if ast_kind(s) != ast_if() {
+        return 1;
+    }
+    if ast_child2(s) == 0 {
+        return 0;
+    }
+    1
+}
+
+// 1 iff the block's last statement can carry a VALUE into a value-if result
+// (an expression statement or a nested if), 0 for an empty block, a binding,
+// a loop or an exit.
+pub fn hm_block_has_tail(sa: i64, sl: i64) -> i64 {
+    if sl <= 0 {
+        return 0;
+    }
+    let last: i64 = __mind_load_i64(sa + (sl - 1) * 8);
+    let k: i64 = ast_kind(last);
+    if hm_is_exit(last) == 1 {
+        return 0;
+    }
+    if k == ast_let() {
+        return 0;
+    }
+    if k == ast_assign() {
+        return 0;
+    }
+    if k == ast_while() {
+        return 0;
+    }
+    if k == ast_deref_assign() {
+        return 0;
+    }
+    if k == ast_index_assign() {
+        return 0;
+    }
+    if k == ast_field_assign() {
+        return 0;
+    }
+    1
 }
 
 // `code` of the body of a function, with a stop where its end is never reached.
@@ -156,27 +247,22 @@ pub fn nbvg_exit(k: i64) -> i64 {
     0
 }
 
-// 1 for a statement that never has a value.
+// 1 for a statement of kind k without a value. The kinds that have one are named, so a kind that is new or
+// forgotten is refused where a value is read. ast_unsupported is among them: it has a refusal of its own.
 pub fn nbvg_no_value(k: i64) -> i64 {
-    if k == ast_let() {
-        return 1;
+    if (k - ast_int_lit()) * (k - ast_float_lit()) * (k - ast_str_lit()) * (k - ast_ident()) * (k - ast_paren()) == 0 {
+        return 0;
     }
-    if k == ast_assign() {
-        return 1;
+    if (k - ast_binop()) * (k - ast_neg()) * (k - ast_not()) * (k - ast_cast()) * (k - ast_call()) * (k - ast_method()) == 0 {
+        return 0;
     }
-    if k == ast_while() {
-        return 1;
+    if (k - ast_field()) * (k - ast_index()) * (k - ast_deref()) * (k - ast_addr_of()) * (k - ast_array_lit()) == 0 {
+        return 0;
     }
-    if k == ast_index_assign() {
-        return 1;
+    if (k - ast_struct_lit()) * (k - ast_enum_ctor()) * (k - ast_if()) * (k - ast_block()) * (k - ast_unsupported()) == 0 {
+        return 0;
     }
-    if k == ast_deref_assign() {
-        return 1;
-    }
-    if k == ast_field_assign() {
-        return 1;
-    }
-    0
+    1
 }
 
 // 1 when control never goes past the first n statements at sa.
@@ -224,7 +310,7 @@ pub fn nb_if_mark_obs(node: i64) -> i64 {
     }
     if ast_kind(node) == ast_if() {
         let marks: i64 = __mind_load_i64(node + 48);
-        if marks < 8 {
+        if marks < 16 {
             __mind_store_i64(node + 48, marks | 1)
         }
     }

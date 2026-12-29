@@ -1,0 +1,16 @@
+// The branch that is taken ends in an `if` without an `else`, whose test is false.
+fn f(n: i64) -> i64 {
+    let a: i64 = n * 3;
+    let x: i64 = if n > 2 {
+        let b: i64 = a + 1;
+        if n > 100 {
+            b
+        }
+    } else {
+        9
+    };
+    x + a
+}
+fn main() -> i64 {
+    f(5)
+}

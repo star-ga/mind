@@ -1,0 +1,12 @@
+// The first branch ends in a `let` and is taken: the value of `r` stands in no line.
+fn f(n: i64) -> i64 {
+    let r: i64 = if n > 5 {
+        let z: i64 = n * 2;
+    } else {
+        5
+    };
+    r
+}
+fn main() -> i64 {
+    f(9)
+}
