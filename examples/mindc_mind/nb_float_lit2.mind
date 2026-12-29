@@ -4,6 +4,7 @@
 
 import nb_emit_core;
 import nb_float_lit;
+import nb_ast;
 
 // Parse a `<intdigits>.<fracdigits>` span into IEEE-754 f64 bits (see block header).
 // PRECONDITION: only called on spans nb_float_lit_is_dyadic accepted — its
@@ -16,6 +17,36 @@ pub fn nb_float_lit_bits(buf: i64, lo: i64, hi: i64) -> i64 {
     // exact bignum path below. The dyadic-only integer path above
     // (nb_ratio_to_f64_bits / nb_strip_pow5) is kept for its selftests.
     nb_dec2f64_bits(buf, lo, hi)
+}
+
+// The bits of the literal buf[lo..hi) for a lowering with the reference table `at`: each run
+// over a function asks again, and the division of large numbers costs much. The table of the
+// emission set (nb_lastdef.mind) has 256 pairs (place of the literal + 1, bits), one for its
+// low 8 bits. Without that table the literal is converted.
+pub fn nb_float_lit_held(at: i64, buf: i64, lo: i64, hi: i64) -> i64 {
+    let row: i64 = nb_float_lit_row(at, lo);
+    if row == 0 {
+        return nb_float_lit_bits(buf, lo, hi);
+    }
+    if __mind_load_i64(row) != lo + 1 {
+        __mind_store_i64(row + 8, nb_float_lit_bits(buf, lo, hi));
+        __mind_store_i64(row, lo + 1);
+    }
+    __mind_load_i64(row + 8)
+}
+pub fn nb_float_lit_row(at: i64, lo: i64) -> i64 {
+    if at == 0 {
+        return 0;
+    }
+    let fns: i64 = __mind_load_i64(at + nb_at_native_ctx_off());
+    if fns == 0 {
+        return 0;
+    }
+    let tab: i64 = __mind_load_i64(fns + __mind_load_i64(at + nb_at_native_ctx_off() + 8) * 8);
+    if tab == 0 {
+        return 0;
+    }
+    tab + 32 + (__mind_load_i64(tab + 24) + 2 + (lo & 255) * 2) * 8
 }
 
 pub fn bn_shr1_if(d: i64, i: i64) -> i64 {

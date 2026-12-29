@@ -154,6 +154,16 @@
     # its name; home_call: a call keeps no f64 register and none of rsi, rdi, r8, r9; home_literal: the literal of an
     # array asks for memory and writes these four with no call in the text; home_f64_memory: the NaN step of a load
     # and a store writes r10 and r11; home_trap: a guarded division ends the program from inside of the loop.
+    # home_assert: the stop of an assert is code and the bytes of its line, read as one end of the program;
+    # home_assert_stop: the assert fails in the loop, with its line and exit 77.
+    {"id": "home_assert_full", "family": "homes", "pending_seed": True, "direct_feed": True, "expect_exit": 118,
+     "fixture": "testdata/native_lsra/home_assert_full.mind", "objdump_required": ["cmp    %r13,%rax"]},
+    {"id": "home_assert_off", "family": "homes", "direct_feed": True, "expect_exit": 118,
+     "fixture": "testdata/native_lsra/home_assert_off.mind"},
+    {"id": "home_assert_stop_full", "family": "homes", "pending_seed": True, "direct_feed": True, "expect_exit": 77,
+     "fixture": "testdata/native_lsra/home_assert_stop_full.mind"},
+    {"id": "home_assert_stop_off", "family": "homes", "direct_feed": True, "expect_exit": 77,
+     "fixture": "testdata/native_lsra/home_assert_stop_off.mind"},
     {"id": "home_call_full", "family": "homes", "pending_seed": True, "direct_feed": True, "expect_exit": 212,
      "fixture": "testdata/native_lsra/home_call_full.mind", "objdump_required": ["%xmm2", "%rsi"]},
     {"id": "home_call_off", "family": "homes", "direct_feed": True, "expect_exit": 212,
