@@ -1,0 +1,293 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The row rule, part 3: what one round of the loop does. The walk goes through the
+// statements of the body, and through the body of each function that it calls, in the order
+// in which they run. It writes down each store and each check that can leave the row, and
+// it refuses every other effect. An unknown call, a load, a loop inside: no.
+// PART RULE: intrinsics and other parts only.
+
+import nb_ast;
+import nb_opt_licm_facts;
+import nb_opt_rows_env;
+
+// The bytes that a store intrinsic writes (1, 2, 4 or 8), 0 for every other name.
+pub fn nbrw_store_bytes(buf: i64, callee: i64) -> i64 {
+    if nbl_f(callee, 0) != ast_ident() {
+        return 0;
+    }
+    let lo: i64 = nbl_f(callee, 1);
+    let n: i64 = nbl_f(callee, 2) - lo;
+    if n < 15 {
+        return 0;
+    }
+    if n > 16 {
+        return 0;
+    }
+    // "__mind_s", then "tore_i8", "tore_i16", "tore_i32" or "tore_i64"
+    if __mind_load_i64(buf + lo) != 8313473862527180639 {
+        return 0;
+    }
+    let w: i64 = __mind_load_i64(buf + lo + 8);
+    if n == 15 {
+        if (w & 72057594037927935) == 15878457140604788 {
+            return 1;
+        }
+        return 0;
+    }
+    if w == 3905018210351738740 {
+        return 2;
+    }
+    if w == 3617350784153448308 {
+        return 4;
+    }
+    if w == 3762310397159436148 {
+        return 8;
+    }
+    0
+}
+
+// A value that nobody may ask for.
+pub fn nbrw_opaque() -> i64 {
+    nbrw_frame(0, 1, 0, 0, 0, 0)
+}
+
+// Store s of the record: address, its env, value, its env, bytes.
+pub fn nbrw_store_at(rx: i64, s: i64) -> i64 {
+    nbrw_w(rx, 7) + s * 40
+}
+
+pub fn nbrw_note_store(rx: i64, call: i64, env: i64, bytes: i64) -> i64 {
+    let n: i64 = nbrw_w(rx, 8);
+    if n >= 8 {
+        return nbrw_no(rx, 8);
+    }
+    if nbl_f(call, 6) != 2 {
+        return nbrw_no(rx, 4);
+    }
+    let args: i64 = nbl_f(call, 4);
+    let val: i64 = __mind_load_i64(args + 8);
+    if nbrw_clean(rx, val, 0) == 0 {
+        return nbrw_no(rx, 5);
+    }
+    if nbrw_fixed(rx, val, env) == 0 {
+        return nbrw_no(rx, 9);
+    }
+    let p: i64 = nbrw_store_at(rx, n);
+    __mind_store_i64(p, __mind_load_i64(args));
+    __mind_store_i64(p + 8, env);
+    __mind_store_i64(p + 16, val);
+    __mind_store_i64(p + 24, env);
+    __mind_store_i64(p + 32, bytes);
+    let _n: i64 = nbrw_set(rx, 8, n + 1);
+    nbrw_opaque()
+}
+
+// A check of the body: `if COND { .. }`, or `if COND { } else { .. }` as `assert COND` stands
+// in the tree. What it does when it fires does not matter when the test before the row shows
+// that COND has the harmless value `want` in all rounds (nb_opt_rows_cond.mind).
+pub fn nbrw_note_check(rx: i64, node: i64, env: i64) -> i64 {
+    let n: i64 = nbrw_w(rx, 16);
+    if n >= 4 {
+        return nbrw_no(rx, 2);
+    }
+    let want: i64 = nbrw_harmless(rx, node, env);
+    if want < 0 {
+        return nbrw_no(rx, 2);
+    }
+    let p: i64 = nbrw_w(rx, 15) + n * 24;
+    __mind_store_i64(p, nbl_f(node, 3));
+    __mind_store_i64(p + 8, env);
+    __mind_store_i64(p + 16, want);
+    nbrw_set(rx, 16, n + 1)
+}
+
+// 0 when the else arm does nothing, 1 when the then arm does nothing, else -1.
+pub fn nbrw_harmless(rx: i64, node: i64, env: i64) -> i64 {
+    if nbrw_quiet(rx, nbl_f(node, 5), env) == 1 {
+        return 0;
+    }
+    if nbrw_quiet(rx, nbl_f(node, 4), env) == 1 {
+        return 1;
+    }
+    0 - 1
+}
+
+// 1 iff an expression can stand in the round without a note: it has no effect and reads no
+// memory, and it never stops, or it is the same in all rounds and stops in the first one.
+pub fn nbrw_quiet(rx: i64, e: i64, env: i64) -> i64 {
+    if nbrw_clean(rx, e, 2) == 1 {
+        return 1;
+    }
+    if nbrw_clean(rx, e, 0) == 0 {
+        return 0;
+    }
+    nbrw_fixed(rx, e, env)
+}
+
+// The value of an `if` that is no quiet one: a check with a value, as a function put in place
+// leaves it. The value is that of the harmless arm.
+pub fn nbrw_value_if(rx: i64, e: i64, env: i64) -> i64 {
+    if nbrw_note_check(rx, e, env) == 0 {
+        return 0;
+    }
+    if nbrw_harmless(rx, e, env) == 1 {
+        return nbrw_value(rx, nbl_f(e, 4), env);
+    }
+    nbrw_value(rx, nbl_f(e, 5), env)
+}
+
+// The value of an expression as a frame (nb_opt_rows_env.mind), 0 = refused.
+pub fn nbrw_value(rx: i64, e: i64, env: i64) -> i64 {
+    if e == 0 {
+        return nbrw_opaque();
+    }
+    if nbrw_quiet(rx, e, env) == 1 {
+        return nbrw_frame(0, 0, 0, e, env, 1);
+    }
+    if nbl_f(e, 0) == ast_call() {
+        return nbrw_walk_call(rx, e, env);
+    }
+    if nbl_f(e, 0) == ast_block() {
+        return nbrw_walk(rx, nbl_f(e, 3), nbl_f(e, 6), 0, env, 2);
+    }
+    if nbl_f(e, 0) == ast_if() {
+        return nbrw_value_if(rx, e, env);
+    }
+    nbrw_no(rx, 4)
+}
+
+// `let NAME: T = E`: the env behind it, 0 = refused.
+pub fn nbrw_walk_let(rx: i64, s: i64, env: i64) -> i64 {
+    let v: i64 = nbrw_value(rx, nbl_f(s, 5), env);
+    if v == 0 {
+        return 0;
+    }
+    let wide: i64 = nbrw_wide_type(nbrw_w(rx, 0), nbl_f(s, 4)) * nbl_f(v, 5);
+    nbrw_frame(env, nbl_f(v, 1), nbl_f(s, 3), nbl_f(v, 3), nbl_f(v, 4), wide)
+}
+
+// The parameters of a called function, bound to the arguments of the call, on the border.
+pub fn nbrw_bind(rx: i64, params: i64, args: i64, n: i64, i: i64, env: i64, acc: i64) -> i64 {
+    if i >= n {
+        return acc;
+    }
+    let a: i64 = __mind_load_i64(args + i * 8);
+    let p: i64 = __mind_load_i64(params + i * 8);
+    if nbrw_quiet(rx, a, env) == 0 {
+        return nbrw_no(rx, 4);
+    }
+    let wide: i64 = nbrw_wide_type(nbrw_w(rx, 0), nbl_f(p, 4));
+    nbrw_bind(rx, params, args, n, i + 1, env, nbrw_frame(acc, 0, nbl_f(p, 3), a, env, wide))
+}
+
+// The value of a call, with its stores written down. The declared type of its result is not
+// in the tree, so no address may be made of that value (wide = 0).
+pub fn nbrw_walk_call(rx: i64, call: i64, env: i64) -> i64 {
+    if nbrw_step(rx) == 0 {
+        return 0;
+    }
+    let callee: i64 = nbl_f(call, 3);
+    let bytes: i64 = nbrw_store_bytes(nbrw_w(rx, 0), callee);
+    if bytes > 0 {
+        return nbrw_note_store(rx, call, env, bytes);
+    }
+    let g: i64 = nbrw_callee(rx, callee);
+    if g == 0 {
+        return nbrw_no(rx, 4);
+    }
+    let n: i64 = nbl_f(call, 6);
+    if n != nbl_f(g, 6) / 2 {
+        return nbrw_no(rx, 4);
+    }
+    let body: i64 = nbl_f(g, 5);
+    if body == 0 {
+        return nbrw_no(rx, 4);
+    }
+    if nbl_f(body, 0) != ast_block() {
+        return nbrw_no(rx, 4);
+    }
+    let env2: i64 = nbrw_bind(rx, nbl_f(g, 4), nbl_f(call, 4), n, 0, env, nbrw_frame(0, 2, 0, 0, 0, 0));
+    if env2 == 0 {
+        return 0;
+    }
+    let v: i64 = nbrw_walk(rx, nbl_f(body, 3), nbl_f(body, 6), 0, env2, 1);
+    if v == 0 {
+        return 0;
+    }
+    nbrw_frame(0, nbl_f(v, 1), 0, nbl_f(v, 3), nbl_f(v, 4), 0)
+}
+
+// The statements sa[i..n): the value of the list as a frame, 0 = refused. inside = 1 in the
+// body of a called function and 2 in a block: the last statement is the value.
+pub fn nbrw_walk(rx: i64, sa: i64, n: i64, i: i64, env: i64, inside: i64) -> i64 {
+    if i >= n {
+        return nbrw_opaque();
+    }
+    if nbrw_step(rx) == 0 {
+        return 0;
+    }
+    let s: i64 = __mind_load_i64(sa + i * 8);
+    let k: i64 = nbl_f(s, 0);
+    if k == ast_let() {
+        let e2: i64 = nbrw_walk_let(rx, s, env);
+        if e2 == 0 {
+            return 0;
+        }
+        return nbrw_walk(rx, sa, n, i + 1, e2, inside);
+    }
+    if k == ast_return() {
+        if inside != 1 {
+            return nbrw_no(rx, 2);
+        }
+        return nbrw_value(rx, nbl_f(s, 3), env);
+    }
+    if k == ast_if() {
+        if inside != 0 {
+            if i == n - 1 {
+                return nbrw_value(rx, s, env);
+            }
+        }
+        if nbrw_quiet(rx, s, env) == 0 {
+            if nbrw_note_check(rx, s, env) == 0 {
+                return 0;
+            }
+        }
+        return nbrw_walk(rx, sa, n, i + 1, env, inside);
+    }
+    if nbrw_statement(k) == 1 {
+        return nbrw_no(rx, nbrw_kind_reason(k));
+    }
+    let v: i64 = nbrw_value(rx, s, env);
+    if v == 0 {
+        return 0;
+    }
+    if inside != 0 {
+        if i == n - 1 {
+            return v;
+        }
+    }
+    nbrw_walk(rx, sa, n, i + 1, env, inside)
+}
+
+// 1 iff kind k is a statement that a round of a row cannot hold.
+pub fn nbrw_statement(k: i64) -> i64 {
+    if k >= ast_while() {
+        if k <= ast_continue() {
+            return 1;
+        }
+    }
+    if k >= ast_unsupported() {
+        return 1;
+    }
+    0
+}
+
+// 3 for a store to a name, 2 for a loop, a way out of the loop and an unknown kind.
+pub fn nbrw_kind_reason(k: i64) -> i64 {
+    if k == ast_assign() {
+        return 3;
+    }
+    2
+}
