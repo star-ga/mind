@@ -1,0 +1,81 @@
+// args: 0 1 7
+// Several accesses at one sum: in a row, in a loop, in an arm, in one statement, loads and stores.
+fn sum(at: i64, n: i64) -> i64 {
+    let mut s = 7;
+    for i in 0..n {
+        s = (s ^ (__mind_load_i8(at + i) & 255)) * 1099511628211;
+    }
+    return s;
+}
+fn arg() -> i64 {
+    return (__mind_load_i8(__mind_argv(1)) & 255) - 48;
+}
+fn row(at: i64, i: i64, r: i64, g: i64, b: i64) {
+    __mind_store_i8(at + i, r);
+    __mind_store_i8(at + i + 1, g);
+    __mind_store_i8(at + i + 2, b)
+}
+fn pairs(at: i64, n: i64, w: i64) -> i64 {
+    let mut s = 0;
+    for y in 0..n {
+        for x in 0..w {
+            let d = (y * w + x) * 3;
+            __mind_store_i8(at + d, x);
+            __mind_store_i8(at + d + 1, y);
+            __mind_store_i8(at + d + 2, x + y);
+            if x % 3 == 1 {
+                s = s + __mind_load_i8(at + d) * 3 + __mind_load_i8(at + d + 1);
+                if y % 2 == 0 {
+                    __mind_store_i8(at + d + 2, 9);
+                    continue
+                }
+            }
+            s = s + __mind_load_i8(at + d + 2) * 5;
+        }
+    }
+    return s;
+}
+fn arms(at: i64, i: i64, k: i64) -> i64 {
+    if k == 0 {
+        __mind_store_i64(at + i * 8, 5);
+        __mind_store_i64(at + i * 8 + 8, 6)
+    } else if k == 1 {
+        __mind_store_i64(at + i * 8 + 16, 7);
+        __mind_store_i64(at + i * 8 - 8, 8)
+    } else {
+        __mind_store_i64(at + i * 8, __mind_load_i64(at + i * 8 + 8) + __mind_load_i64(at + i * 8 - 8))
+    }
+    return __mind_load_i64(at + i * 8);
+}
+fn through(at: i64, i: i64) -> i64 {
+    __mind_store_i64(at + i, at);
+    let p = __mind_load_i64(at + i);
+    __mind_store_i64(at + i + 8, p - at + 3);
+    __mind_store_i64(at + i, 1);
+    return __mind_load_i64(at + i + 8) * 10 + __mind_load_i64(at + i);
+}
+fn inside(at: i64, i: i64, n: i64) -> i64 {
+    let first = __mind_load_i8(at + i);
+    let mut s = first;
+    let mut k = 0;
+    while k < n {
+        s = s * 3 + __mind_load_i8(at + i + 1) + k;
+        k = k + 1;
+    }
+    return s + __mind_load_i8(at + i + 2);
+}
+fn main() -> i64 {
+    let v = arg();
+    let at = __mind_alloc(2048);
+    for i in 0..256 {
+        __mind_store_i64(at + i * 8, i * 1000003 + v)
+    }
+    row(at, 9 + v, 1, 2, 3);
+    print(sum(at, 2048), "\n");
+    print(pairs(at, 9, 20 + v), "\n");
+    print(arms(at, 40, v), " ", arms(at, 41, 2), "\n");
+    print(through(at, 80 + v * 8), "\n");
+    print(inside(at, 30, v * 5), "\n");
+    print(sum(at, 2048), "\n");
+    return 0;
+}
