@@ -231,7 +231,7 @@ pub fn nbky_same_rows(vx: i64, p: i64) -> i64 {
 }
 
 // ---- one value for a row ----
-// 1 iff e needs the counter, still names of a known type and earlier `let`s of that kind only.
+// 1 iff e needs the counter, still names that are numbers and earlier `let`s of that kind only.
 pub fn nbky_pure(vx: i64, e: i64, at: i64) -> i64 {
     if e == 0 {
         return 0;
@@ -268,10 +268,7 @@ pub fn nbky_name(vx: i64, leaf: i64, at: i64) -> i64 {
         return 0;
     }
     __mind_store_i64(vx + 64, 400);
-    if nbky_outside(vx, leaf) == 0 {
-        return 0;
-    }
-    1
+    nbky_number(vx, leaf)
 }
 
 // Fill word 7 from statement i on. A statement behind the first one with a `continue` is not

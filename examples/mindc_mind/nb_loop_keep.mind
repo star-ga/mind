@@ -274,7 +274,7 @@ pub fn nbkp_body_say(buf: i64, fnn: i64, body: i64, user_lo: i64, ordered: i64, 
     let l: i64 = nbfn_list(ast_aux(nb) + 2);
     let _t: i64 = nbkt_tables(fx, l, nbkp_at(fx, 6), 0);
     let _c: i64 = nbkt_copy(l, ast_child0(nb), 0, ast_aux(nb));
-    nbkc_verdict(buf, fnn, body, nbl_with(nbl_with(nb, 3, l + 16), 6, nbfn_len(l)))
+    nbkc_verdict(buf, fnn, body, nbl_with(nbl_with(nb, 3, l + 16), 6, nbfn_len(l)), nbkp_at(fx, 5))
 }
 
 // ---- the call in the lowering (nb_lower_fn_routed_ctx) ----
