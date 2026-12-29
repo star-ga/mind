@@ -425,9 +425,18 @@ jobs:
           set -euo pipefail
           cd "$RUNNER_TEMP/alpine"
           sha256sum mindc-linux-x64-musl.tar.gz > mindc-linux-x64-musl.tar.gz.sha256
-          # install.sh calls `curl -fsSL <url> -o <file>`; this one copies the file that the URL names.
+          # The stand-in for curl of the job above, for this folder: it reads its arguments in any order.
           mkdir bin
-          printf '#!/bin/sh\ncp "/alpine/${2##*/}" "$4"\n' > bin/curl
+          cat > bin/curl <<'STUB'
+          #!/bin/sh
+          out=""; url=""; form=""
+          while [ "$#" -gt 0 ]; do
+            case "$1" in -o) out="$2"; shift 2 ;; -w) form="$2"; shift 2 ;; -*) shift ;; *) url="$1"; shift ;; esac
+          done
+          test -n "$out" && test -n "$url" || exit 2
+          cp "/alpine/${url##*/}" "$out" || exit 22
+          case "$form" in "") ;; '%{http_code}') printf 200 ;; *) exit 2 ;; esac
+          STUB
           chmod +x bin/curl
           docker run --rm --network none --user "$(id -u):$(id -g)" -e HOME=/tmp -e MIND_VERSION="$TAG" \
             -v "$PWD:/alpine:ro" -v "$GITHUB_WORKSPACE/scripts:/scripts:ro" "$ALPINE" sh -eu -c "$(cat <<'ON_ALPINE'
