@@ -1,0 +1,25 @@
+// DOES NOT FIRE: the start of the inner range is another one in a branch.
+fn sum(at: i64, n: i64) -> i64 {
+    let mut s = 1469598103934665603;
+    for i in 0..n { s = (s ^ (__mind_load_i8(at + i) & 255)) * 1099511628211; }
+    return s;
+}
+fn run(at: i64, w: i64, h: i64, size: i64) {
+    for x in 0..w {
+        let mut lo = 2;
+        if x % 2 == 0 {
+            if x % 3 == 0 { lo = 5; }
+            for y in lo..h {
+                let v = (((y - 3) as f64) * 640.0 / (size as f64)) as i64;
+                __mind_store_i8(at + y * w + x, v);
+            }
+        }
+    }
+}
+fn main() -> i64 {
+    let at = __mind_alloc(20 * 30);
+    for k in 0..600 { __mind_store_i8(at + k, 0); }
+    run(at, 20, 30, 37);
+    print(sum(at, 600), "\n");
+    return 0;
+}

@@ -92,29 +92,72 @@ pub fn nbkp_note(fx: i64, w: i64, why: i64) -> i64 {
 }
 
 // ---- one outer loop ----
-// The outer loop wo with a table for the first inner loop of its body, from statement p on,
-// that can have one; the front goes to `at`. wo itself when there is none.
-pub fn nbkp_pair(fx: i64, wo: i64, p: i64, at: i64, deep: i64) -> i64 {
-    let body: i64 = ast_child1(wo);
-    if p >= ast_aux(body) {
-        return wo;
+// Block b of the outer loop wo with a table for the first inner loop in it, or in a branch of
+// it, that can have one; b itself when there is none. `front` holds the nodes that stand in
+// front of b in a round of wo; the front of wo goes to `at`.
+pub fn nbkp_site(fx: i64, wo: i64, b: i64, front: i64, at: i64, deep: i64) -> i64 {
+    if b == 0 {
+        return b;
     }
-    if ast_kind(__mind_load_i64(ast_child0(body) + p * 8)) != ast_while() {
-        return nbkp_pair(fx, wo, p + 1, at, deep);
+    if ast_kind(b) != ast_block() {
+        return b;
     }
+    let l: i64 = nbfn_list(nbfn_len(front) + ast_aux(b) * 2 + 1);
+    let _c: i64 = nbkt_copy(l, front + 16, 0, nbfn_len(front));
+    nbkp_site_from(fx, wo, b, 0, l, at, deep)
+}
+
+pub fn nbkp_site_from(fx: i64, wo: i64, b: i64, p: i64, front: i64, at: i64, deep: i64) -> i64 {
+    if p >= ast_aux(b) {
+        return b;
+    }
+    let s: i64 = __mind_load_i64(ast_child0(b) + p * 8);
+    if ast_kind(s) == ast_while() {
+        let u: i64 = nbkp_pair(fx, wo, b, p, front, at, deep);
+        if u != b {
+            return u;
+        }
+    }
+    if ast_kind(s) == ast_if() {
+        let _q: i64 = nbfn_add(front, ast_child0(s));
+        let t: i64 = nbkp_site(fx, wo, ast_child1(s), front, at, deep);
+        if t != ast_child1(s) {
+            return nbkp_swap(b, p, nbl_with(s, 4, t));
+        }
+        let e: i64 = nbkp_site(fx, wo, ast_child2(s), front, at, deep);
+        if e != ast_child2(s) {
+            return nbkp_swap(b, p, nbl_with(s, 5, e));
+        }
+    }
+    let _s: i64 = nbfn_add(front, s);
+    nbkp_site_from(fx, wo, b, p + 1, front, at, deep)
+}
+
+// Block b with s as its statement p.
+pub fn nbkp_swap(b: i64, p: i64, s: i64) -> i64 {
+    let l: i64 = nbfn_list(ast_aux(b));
+    let _a: i64 = nbkt_copy(l, ast_child0(b), 0, p);
+    let _s: i64 = nbfn_add(l, s);
+    let _b: i64 = nbkt_copy(l, ast_child0(b), p + 1, ast_aux(b));
+    nbl_with(b, 3, l + 16)
+}
+
+// Block b with a table for the loop that is its statement p, or b.
+pub fn nbkp_pair(fx: i64, wo: i64, b: i64, p: i64, front: i64, at: i64, deep: i64) -> i64 {
+    let w: i64 = __mind_load_i64(ast_child0(b) + p * 8);
     let r: i64 = __mind_alloc(88);
-    let mut why: i64 = nbkf_find(r, nbkp_at(fx, 1), nbkp_at(fx, 2), nbkp_at(fx, 3), wo, p);
+    let mut why: i64 = nbkf_find(r, nbkp_at(fx, 1), nbkp_at(fx, 2), nbkp_at(fx, 3), wo, w, front + 16, nbfn_len(front));
     if why == 0 {
         why = nbkv_values(r, nbkp_at(fx, 4));
     }
-    let _n: i64 = nbkp_note(fx, __mind_load_i64(ast_child0(body) + p * 8), why);
+    let _n: i64 = nbkp_note(fx, w, why);
     if why != 0 {
-        return nbkp_pair(fx, wo, p + 1, at, deep);
+        return b;
     }
     __mind_store_i64(fx + 40, nbkp_at(fx, 5) + 1);
     __mind_store_i64(fx + 48, nbkp_more(nbkp_at(fx, 6), nbkt_values(r)));
     __mind_store_i64(at, nbkt_front(fx, r));
-    nbkt_outer(fx, r, p, deep + 1)
+    nbkt_site(fx, r, b, p, deep + 1)
 }
 
 pub fn nbkp_more(a: i64, b: i64) -> i64 {
@@ -137,10 +180,7 @@ pub fn nbkp_stmt(fx: i64, s: i64, at: i64, deep: i64) -> i64 {
         if nbkp_at(fx, 5) != had {
             return t;
         }
-        if ast_kind(ast_child1(s)) != ast_block() {
-            return s;
-        }
-        return nbkp_pair(fx, s, 0, at, deep + 1);
+        return nbfl_child(s, 4, nbkp_site(fx, s, ast_child1(s), nbfn_list(0), at, deep + 1));
     }
     if k == ast_block() {
         return nbkp_block(fx, s, deep);
@@ -234,7 +274,7 @@ pub fn nbkp_body_say(buf: i64, fnn: i64, body: i64, user_lo: i64, ordered: i64, 
     let l: i64 = nbfn_list(ast_aux(nb) + 2);
     let _t: i64 = nbkt_tables(fx, l, nbkp_at(fx, 6), 0);
     let _c: i64 = nbkt_copy(l, ast_child0(nb), 0, ast_aux(nb));
-    nbkc_verdict(buf, fnn, body, nbl_with(nbl_with(nb, 3, l + 16), 6, nbfn_len(l)))
+    nbkc_verdict(buf, fnn, body, nbl_with(nbl_with(nb, 3, l + 16), 6, nbfn_len(l)), nbkp_at(fx, 5))
 }
 
 // ---- the call in the lowering (nb_lower_fn_routed_ctx) ----
