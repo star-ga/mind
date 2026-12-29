@@ -94,9 +94,48 @@ pub fn nbcw_compare(cx: i64, e: i64) -> i64 {
     0
 }
 
+// Word 7 of a name, of the type leaf of a `let` and of a value is the type that the pass over the values found: 0 nothing
+// or 64 an i64, 1 an f64. Each other word is another type. It is asked at each place, for a walk to the value of a hidden
+// counter ends at a number and cannot see the type.
+pub fn nbcw_word(cx: i64, e: i64) -> i64 {
+    if e == 0 {
+        return 0;
+    }
+    let w: i64 = nbl_f(e, 7);
+    if w == 0 {
+        return 0;
+    }
+    if w == 64 {
+        return 0;
+    }
+    if w == 1 {
+        return 0;
+    }
+    nbsd_no(cx, nbsd_why_type()) * 0
+}
+
+// The same question for the `let` of a name from around the pair, and for the name that it takes its value from.
+pub fn nbcw_let_word(cx: i64, leaf: i64, d: i64) -> i64 {
+    let at: i64 = nbsd_find_let(nbsd_g(cx, 0), nbsd_g(cx, 27), leaf);
+    if at < 0 {
+        return 0;
+    }
+    if d > 20 {
+        return nbsd_no(cx, nbsd_why_type()) * 0;
+    }
+    let l: i64 = nbsd_at(nbsd_g(cx, 27), at);
+    let v: i64 = nbsd_inner(nbl_f(l, 5));
+    let _w: i64 = nbcw_word(cx, nbl_f(l, 3)) + nbcw_word(cx, nbl_f(l, 4)) + nbcw_word(cx, v);
+    if nbsd_is(v, ast_ident()) == 1 {
+        return nbcw_let_word(cx, v, d + 1);
+    }
+    0
+}
+
 // THE question: is the name bound by the pair at this place (1), around the pair (2), or is it one
 // that the rule does not follow (0, and the pair is refused)?
 pub fn nbcw_read(cx: i64, env: i64, own: i64, leaf: i64) -> i64 {
+    let _w: i64 = nbcw_word(cx, leaf);
     let buf: i64 = nbsd_g(cx, 0);
     if nbsd_find(buf, env, leaf) >= 0 {
         return 1;
@@ -104,6 +143,7 @@ pub fn nbcw_read(cx: i64, env: i64, own: i64, leaf: i64) -> i64 {
     if nbcw_times(buf, own, leaf) == 0 {
         if nbcw_bound(cx, leaf) == 1 {
             let _c: i64 = nbcw_class(cx, leaf, nbsd_ty(cx, leaf, 0));
+            let _l: i64 = nbcw_let_word(cx, leaf, 0);
             return 2;
         }
     }
@@ -224,6 +264,7 @@ pub fn nbcw_walk(cx: i64, env: i64, own: i64, e: i64) -> i64 {
         }
     }
     let name: i64 = nbl_f(e, 3);
+    let _t: i64 = nbcw_word(cx, name) + nbcw_word(cx, nbl_f(e, 4));
     if k != ast_let() {
         if k != ast_assign() {
             return nbsd_no(cx, nbsd_why_kind()) * 0;
