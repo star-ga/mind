@@ -259,6 +259,17 @@ pub fn nbh_start(on: i64, n_params: i64, dense: i64) -> i64 {
 pub fn nbh_dense(hp: i64) -> i64 {
     (__mind_load_i64(hp + 40) - 512) / 8
 }
+// The size of the type table of a run: `most` for a record run. The final run makes the values
+// of the record run again, so it takes the room of those; one value more poisons it.
+pub fn nbh_ids(hp: i64, most: i64) -> i64 {
+    if hp == 0 {
+        return most;
+    }
+    if __mind_load_i64(hp) != 2 {
+        return most;
+    }
+    __mind_load_i64(hp + 16) + 1
+}
 // Hang the cell on the HOME context hc; tbl = the type tags of this run.
 pub fn nbh_attach(hc: i64, hp: i64, tbl: i64) -> i64 {
     __mind_store_i64(hc + 88, hp);

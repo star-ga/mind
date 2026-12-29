@@ -229,16 +229,34 @@ pub fn hm_count_span(buf: i64, i: i64, a: i64, b: i64, hi: i64, cells: i64) -> i
     hm_count_span(buf, j, mid, b, hi, cells)
 }
 
+// A byte that opens no word and no mark of hm_count_one only counts: the two masks have a bit
+// for each byte below 128 that does (`&` `;` and `b` `c` `i` `l` `w` `|` `}`).
 pub fn hm_count_run(buf: i64, i: i64, b: i64, hi: i64, cells: i64) -> i64 {
-    if i >= b {
-        return i;
+    let low: i64 = 576461027181330432;
+    let high: i64 = 3494813153588412416;
+    let mut p: i64 = i;
+    let mut bytes: i64 = 0;
+    while p < b {
+        let c: i64 = __mind_load_i8(buf + p);
+        if c > 32 {
+            let mask: i64 = if c < 64 {
+                low
+            } else {
+                high >> ((c >> 7) * 62)
+            };
+            let step: i64 = if ((mask >> (c & 63)) & 1) == 0 {
+                1
+            } else {
+                hm_count_one(buf, p, hi, c, cells)
+            };
+            bytes = bytes + step;
+            p = p + step;
+        } else {
+            p = p + 1;
+        }
     }
-    let c: i64 = load_byte(buf, i);
-    let step: i64 = hm_count_one(buf, i, hi, c, cells);
-    if c > 32 {
-        __mind_store_i64(cells + 16, __mind_load_i64(cells + 16) + step)
-    }
-    hm_count_run(buf, i + step, b, hi, cells)
+    __mind_store_i64(cells + 16, __mind_load_i64(cells + 16) + bytes);
+    p
 }
 pub fn hm_count_one(buf: i64, i: i64, hi: i64, c: i64, cells: i64) -> i64 {
     if c == 59 {

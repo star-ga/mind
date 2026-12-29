@@ -12,245 +12,79 @@
 // class (0 = INT, 1 = FLOAT). prim_code_of is the only reader of a type spelling;
 // every consumer reads the code and its row.
 
-// The names text "i8 i16 i32 i64 u8 u16 u32 u64 isize usize bool f32 f64",
-// one byte per index. shortcut: a byte chain, not a string literal, because the
-// mic@3 twin does not lower a string literal yet; upgrade when it does.
-pub fn prim_names_len() -> i64 {
-    54
-}
-
-pub fn prim_names_byte(i: i64) -> i64 {
-    if i >= 27 {
-        return prim_names_byte_hi(i);
-    }
-    if i == 0 {
-        return 105;
-    }
-    if i == 1 {
-        return 56;
-    }
-    if i == 2 {
-        return 32;
-    }
-    if i == 3 {
-        return 105;
-    }
-    if i == 4 {
-        return 49;
-    }
-    if i == 5 {
-        return 54;
-    }
-    if i == 6 {
-        return 32;
-    }
-    if i == 7 {
-        return 105;
-    }
-    if i == 8 {
-        return 51;
-    }
-    if i == 9 {
-        return 50;
-    }
-    if i == 10 {
-        return 32;
-    }
-    if i == 11 {
-        return 105;
-    }
-    if i == 12 {
-        return 54;
-    }
-    if i == 13 {
-        return 52;
-    }
-    if i == 14 {
-        return 32;
-    }
-    if i == 15 {
-        return 117;
-    }
-    if i == 16 {
-        return 56;
-    }
-    if i == 17 {
-        return 32;
-    }
-    if i == 18 {
-        return 117;
-    }
-    if i == 19 {
-        return 49;
-    }
-    if i == 20 {
-        return 54;
-    }
-    if i == 21 {
-        return 32;
-    }
-    if i == 22 {
-        return 117;
-    }
-    if i == 23 {
-        return 51;
-    }
-    if i == 24 {
-        return 50;
-    }
-    if i == 25 {
-        return 32;
-    }
-    if i == 26 {
-        return 117;
-    }
-    32
-}
-
-pub fn prim_names_byte_hi(i: i64) -> i64 {
-    if i == 27 {
-        return 54;
-    }
-    if i == 28 {
-        return 52;
-    }
-    if i == 29 {
-        return 32;
-    }
-    if i == 30 {
-        return 105;
-    }
-    if i == 31 {
-        return 115;
-    }
-    if i == 32 {
-        return 105;
-    }
-    if i == 33 {
-        return 122;
-    }
-    if i == 34 {
-        return 101;
-    }
-    if i == 35 {
-        return 32;
-    }
-    if i == 36 {
-        return 117;
-    }
-    if i == 37 {
-        return 115;
-    }
-    if i == 38 {
-        return 105;
-    }
-    if i == 39 {
-        return 122;
-    }
-    if i == 40 {
-        return 101;
-    }
-    if i == 41 {
-        return 32;
-    }
-    if i == 42 {
-        return 98;
-    }
-    if i == 43 {
-        return 111;
-    }
-    if i == 44 {
-        return 111;
-    }
-    if i == 45 {
-        return 108;
-    }
-    if i == 46 {
-        return 32;
-    }
-    if i == 47 {
-        return 102;
-    }
-    if i == 48 {
-        return 51;
-    }
-    if i == 49 {
-        return 50;
-    }
-    if i == 50 {
-        return 32;
-    }
-    if i == 51 {
-        return 102;
-    }
-    if i == 52 {
-        return 54;
-    }
-    if i == 53 {
-        return 52;
-    }
-    32
-}
-
-// The resolver: the code of the primitive named by buf[lo..hi), or -1.
-pub fn prim_code_of(buf: i64, lo: i64, hi: i64) -> i64 {
-    if hi - lo < 2 {
-        return 0 - 1;
-    }
-    if hi - lo > 5 {
-        return 0 - 1;
-    }
-    // "i64", the most frequent type name: its code without the walk.
-    if hi - lo == 3 {
-        if (__mind_load_i64(buf + lo) & 16777215) == 3421801 {
-            return 3;
-        }
-    }
-    if prim_first_byte(__mind_load_i64(buf + lo) & 255) == 0 {
-        return 0 - 1;
-    }
-    prim_code_scan(buf, lo, hi - lo, 0, 0)
-}
-// 1 iff b opens a name of the names text: i, u, b or f. Most words stop here.
-pub fn prim_first_byte(b: i64) -> i64 {
-    if (b - 105) * (b - 117) * (b - 98) * (b - 102) == 0 {
-        return 1;
-    }
-    0
-}
-
-// Compare the span with the name that starts at text index s (code `code`).
-pub fn prim_code_scan(buf: i64, lo: i64, n: i64, s: i64, code: i64) -> i64 {
-    if s >= prim_names_len() {
-        return 0 - 1;
-    }
-    let e: i64 = prim_word_end(s);
-    if e - s == n {
-        if prim_word_eq(buf, lo, s, n) == 1 {
-            return code;
-        }
-    }
-    prim_code_scan(buf, lo, n, e + 1, code + 1)
-}
-
-pub fn prim_word_end(i: i64) -> i64 {
-    if i >= prim_names_len() {
-        return i;
-    }
-    if prim_names_byte(i) == 32 {
-        return i;
-    }
-    prim_word_end(i + 1)
-}
-
-pub fn prim_word_eq(buf: i64, lo: i64, s: i64, n: i64) -> i64 {
-    if n == 0 {
-        return 1;
-    }
-    if (__mind_load_i64(buf + lo) & 255) != prim_names_byte(s) {
+// The names are "i8 i16 i32 i64 u8 u16 u32 u64 isize usize bool f32 f64", code 0 to 12. One row
+// for each: its bytes as one little-endian word, the most frequent name first, then its code.
+pub fn prim_word_code(w: i64) -> i64 {
+    // i64
+    if w == 3421801 {
+        return 3;
+    }
+    // u64
+    if w == 3421813 {
+        return 7;
+    }
+    // i32
+    if w == 3289961 {
+        return 2;
+    }
+    // f64
+    if w == 3421798 {
+        return 12;
+    }
+    // u8
+    if w == 14453 {
+        return 4;
+    }
+    // bool
+    if w == 1819242338 {
+        return 10;
+    }
+    // i8
+    if w == 14441 {
         return 0;
     }
-    prim_word_eq(buf, lo + 1, s + 1, n - 1)
+    // u32
+    if w == 3289973 {
+        return 6;
+    }
+    // i16
+    if w == 3551593 {
+        return 1;
+    }
+    // u16
+    if w == 3551605 {
+        return 5;
+    }
+    // usize
+    if w == 435845428085 {
+        return 9;
+    }
+    // isize
+    if w == 435845428073 {
+        return 8;
+    }
+    // f32
+    if w == 3289958 {
+        return 11;
+    }
+    0 - 1
+}
+
+// The resolver: the code of the primitive named by buf[lo..hi), or -1. The bytes of the span in
+// one word name one row; a last byte of 0 would make the word of a shorter name.
+pub fn prim_code_of(buf: i64, lo: i64, hi: i64) -> i64 {
+    let n: i64 = hi - lo;
+    if n < 2 {
+        return 0 - 1;
+    }
+    if n > 5 {
+        return 0 - 1;
+    }
+    let w: i64 = __mind_load_i64(buf + lo) & ((1 << (n * 8)) - 1);
+    if w >> (n * 8 - 8) == 0 {
+        return 0 - 1;
+    }
+    prim_word_code(w)
 }
 
 // Field f of the row of code c (0 bits, 1 signed, 2 is_bool, 3 class, 4 C ABI
