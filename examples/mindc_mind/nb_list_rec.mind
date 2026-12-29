@@ -2,7 +2,8 @@
 // Licensed under the Apache License, Version 2.0.
 // Part of the MIND project (Machine Intelligence Native Design).
 //
-// The records of the list pass (nb_list_walk.mind): `array<R>` for a record R of the program.
+// The records of the list pass (nb_list_walk.mind): `array<R>` for a record R of the program or of
+// std. A text (`String`) has a rule of its own (nb_lane_str.mind) and is no record here.
 //
 // A record is held as its address, one word. A list of records has one address in each cell, so
 // `a[i]`, `for r in a`, `a.pop()` and `a.push(r)` hand the record itself on, never a copy, as
@@ -10,8 +11,8 @@
 //
 // A type of the pass is a place in the source: a list has the place of its type text, a record
 // the place of its name in its declaration. So one record is one number. The records and their
-// fields stand in a struct registry (nb_struct_reg.mind) that nbgr_table fills from the tokens
-// of the user region; walk record +64 holds it.
+// fields stand in a struct registry (nb_struct_reg.mind) that nbgr_table fills from the tokens;
+// walk record +64 holds it.
 //
 // The value of `a[i]` is a call of `__mind_list_get`, which gives an i64. The word at +40 of that
 // call node is a leaf with the name of the record (0 in every other call), and the emitter reads
@@ -74,16 +75,23 @@ pub fn nbgr_declared(t: i64, src: i64, ta: i64, i: i64) -> i64 {
     if nbst_kind(ta, i + 2) != tk_lbrace() {
         return i + 1;
     }
-    let k: i64 = srt_push_struct(t, nbgr_lo(ta, i + 1), nbgr_hi(ta, i + 1));
+    let end: i64 = nbgr_hi(ta, i + 1);
+    if end - nbgr_lo(ta, i + 1) == 6 {
+        // "String" as a little-endian word of six bytes
+        if nbls_word(src, end - 6, 281474976710655, 113723913172051) == 1 {
+            return i + 3;
+        }
+    }
+    let k: i64 = srt_push_struct(t, nbgr_lo(ta, i + 1), end);
     nbgr_fields(t, ta, k, i + 3)
 }
 
-// The records that the tokens at or behind the byte `from` declare.
-pub fn nbgr_table(toks: Vec, src: i64, from: i64) -> i64 {
+// The records that the tokens declare, those of the std text too.
+pub fn nbgr_table(toks: Vec, src: i64) -> i64 {
     let ta: i64 = vec_addr(toks);
     let n: i64 = tok_count(toks);
     let t: i64 = srt_alloc();
-    let mut i: i64 = nbst_split(ta, 0, n, from);
+    let mut i: i64 = 0;
     while i < n {
         i = nbgr_declared(t, src, ta, i);
     }
