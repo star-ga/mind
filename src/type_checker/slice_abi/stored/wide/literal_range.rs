@@ -21,7 +21,8 @@
 use super::super::Stores;
 use super::super::types::{Integer, Ty, integer};
 use super::LITERAL_RANGE_CODE;
-use crate::ast::{BinOp, BitOp, Literal, MatchArm, Node, Span, TypeAnn};
+use super::joined::Joined;
+use crate::ast::{BinOp, Literal, MatchArm, Node, Span, TypeAnn};
 use crate::diagnostics::NARROWING_CODE;
 use crate::doc::render_type;
 use crate::opt::fold::const_int;
@@ -74,7 +75,7 @@ fn taken(node: &Node) -> &Node {
     }
 }
 
-fn limits(of: Integer) -> (i128, i128) {
+pub(super) fn limits(of: Integer) -> (i128, i128) {
     let top = 1i128 << (of.bits - u32::from(of.signed));
     (if of.signed { -top } else { 0 }, top - 1)
 }
@@ -217,44 +218,6 @@ fn values<'n>(node: &'n Node, each: &mut dyn FnMut(&'n Node)) {
     }
 }
 
-/// An operator whose operands are one type, and what a number outside of that type does there.
-#[derive(Clone, Copy, PartialEq)]
-pub(super) enum Joined {
-    Compared,
-    Calculated(BinOp),
-    Bits,
-}
-
-impl Joined {
-    pub(super) fn of(op: BinOp) -> Joined {
-        match op {
-            BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div | BinOp::Mod => {
-                Joined::Calculated(op)
-            }
-            _ => Joined::Compared,
-        }
-    }
-
-    pub(super) fn of_bits(op: &BitOp) -> Option<Joined> {
-        (!matches!(op, BitOp::Shl | BitOp::Shr)).then_some(Joined::Bits)
-    }
-
-    /// Whether the result with the number `number`, on the right when `right`, is right although
-    /// `of` does not hold the number. Beside an unsigned value `u + -1` is a subtraction.
-    fn keeps(self, number: i128, right: bool, of: Integer) -> bool {
-        let below = number < 0 && !of.signed;
-        let taken = below && -number <= limits(of).1;
-        match self {
-            Joined::Compared | Joined::Bits => true,
-            Joined::Calculated(BinOp::Mod) => !below,
-            Joined::Calculated(BinOp::Div) => !below && right,
-            Joined::Calculated(BinOp::Add) => taken,
-            Joined::Calculated(BinOp::Sub) => taken && right,
-            Joined::Calculated(_) => false,
-        }
-    }
-}
-
 impl Stores<'_> {
     /// Refuse the literal `value` in a place of the type `ty` that does not hold it.
     pub(in super::super) fn literal_place(&mut self, value: &Node, ty: &TypeAnn) {
@@ -292,6 +255,9 @@ impl Stores<'_> {
             // One of two values does not surely run: it can be the other one.
             let sure = found.len() == 1;
             for node in found {
+                if self.bits_beside(how, node, ty) {
+                    continue;
+                }
                 let Some((why, kept)) = beside_fault((how, at == 1), node, ty, self.src) else {
                     continue;
                 };
@@ -319,11 +285,13 @@ impl Stores<'_> {
     /// A decimal literal above the largest `i64` in a mask, under `!=`, `+`, `-` or `*`, beside a
     /// signed value of 64 bits: 0.10 gives the right value but for one number.
     pub(super) fn wide_kept(&mut self, value: &Node, found: &Ty, beside: &TypeAnn) {
-        let signed = integer(beside).filter(|of| of.signed && of.bits == 64);
-        if let (Ty::High, Some(of), Some((span, number))) = (found, signed, self.over(value, 0)) {
-            if let Some(message) = outside(number.into(), of, &render_type(beside)) {
+        // `literal_beside` has judged a literal beside 8 or 16 bits.
+        let name = self.names_number(value);
+        let of = integer(beside).filter(|of| (of.signed || of.bits < 64) && (name || of.bits > 16));
+        if let (Ty::High, Some(of), Some(high)) = (found, of, self.over(value, 0)) {
+            if let Some(message) = outside(high.number.into(), of, &render_type(beside)) {
                 let message = format!("{message}: write a number of that range, or a `u64` value");
-                self.outside(message, span, true);
+                self.outside(message, high.at, true);
             }
         }
     }
@@ -372,10 +340,10 @@ fn beside_fault(
 ) -> Option<(String, bool)> {
     if past_f32(node, ty).is_some() {
         let why = past_text(past_f32(node, ty)?, &render_type(ty));
-        return Some((why, how == Joined::Compared));
+        return Some((why, how.compares()));
     }
     let of = integer(ty)?;
-    if of.bits == 64 || of.bits == 32 && how != Joined::Compared {
+    if of.bits == 64 || of.bits == 32 && !how.compares() {
         return None;
     }
     let found = whole(node, src).or_else(|| {

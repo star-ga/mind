@@ -205,6 +205,8 @@ impl Decls {
                 way.sign = self.constant(node, env).map(|n| n >= 0);
                 if self.is_answer(node, env) {
                     way.is(Kind::Answer);
+                } else if self.writes_bits(node) {
+                    way.is(Kind::Written(None));
                 } else if above_i64(node) {
                     way.is(Kind::Above);
                 }

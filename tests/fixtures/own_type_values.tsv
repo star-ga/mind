@@ -302,12 +302,12 @@ number_is_never_cut	binary	-1	fn main() -> i64 { print(0b11111111111111111111111
 number_is_never_cut	constant	-1 1	const A = 0xFFFFFFFFFFFFFFFF;\nfn main() -> i64 { print(A); let u: u64 = 5; print(u < A); return 0; }
 number_is_never_cut	decimal_constant	18446744073709551615	const A = 18446744073709551615;\nfn main() -> i64 { print(A); return 0; }
 number_is_never_cut	mask_in_an_i64	-1 5 -2	fn main() -> i64 { let a: i64 = 0xFFFFFFFFFFFFFFFF; print(a); let b: i64 = 5; print(b & 0xFFFFFFFFFFFFFFFF); print(b ^ 0xFFFFFFFFFFFFFFFB); return 0; }
-number_is_never_cut	divided	E2408	fn main() -> i64 { let a = 0xFFFFFFFFFFFFFFFF / 2; print(a); return 0; }
-number_is_never_cut	less_beside_an_i64	E2408	fn main() -> i64 { let k: i64 = 5; print(k < 0xFFFFFFFFFFFFFFFF); return 0; }
-number_is_never_cut	shifted_beside_an_i64	E2408	fn main() -> i64 { let k: i64 = 5; print((0xFFFFFFFFFFFFFFFF >> 1) + k); return 0; }
+number_is_never_cut	divided	0	fn main() -> i64 { let a = 0xFFFFFFFFFFFFFFFF / 2; print(a); return 0; }
+number_is_never_cut	less_beside_an_i64	0	fn main() -> i64 { let k: i64 = 5; print(k < 0xFFFFFFFFFFFFFFFF); return 0; }
+number_is_never_cut	shifted_beside_an_i64	4	fn main() -> i64 { let k: i64 = 5; print((0xFFFFFFFFFFFFFFFF >> 1) + k); return 0; }
 result_of_a_bit_operator	complement	-86 14 -85 -86 -86	fn main() -> i64 { let a: u8 = 85; print(~(a | a)); print(~(a & a) + 100); print(~(a ^ 1)); print(~((a | a) + 0)); let b: u16 = 85; print(~(b | b)); return 0; }
 result_of_a_bit_operator	minus_of_the_smallest	128 0	fn main() -> i64 { let a: i8 = -128; print(-(a | a)); let b: u8 = 85; print(~(b | b) > 0); return 0; }
-number_is_never_cut	divided_constant	E2408	const A = 0xFFFFFFFFFFFFFFFF;\nfn main() -> i64 { print(A / 2); return 0; }
+number_is_never_cut	divided_constant	0	const A = 0xFFFFFFFFFFFFFFFF;\nfn main() -> i64 { print(A / 2); return 0; }
 numbers_alone	smallest_as_a_difference	-9223372036854775808 -128	fn main() -> i64 { let a: i64 = 0 - 9223372036854775808; print(a); let b: i8 = 0 - 128; print(b); return 0; }
 numbers_alone	difference_below_an_i8	127	fn main() -> i64 { let b: i8 = 0 - 129; print(b); return 0; }
 numbers_alone	zero_minus_one_in_a_u64	18446744073709551615	fn main() -> i64 { let b: u64 = 0 - 1; print(b); return 0; }

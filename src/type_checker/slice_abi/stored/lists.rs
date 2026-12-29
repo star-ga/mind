@@ -97,7 +97,9 @@ impl Stores<'_> {
         for element in elements {
             let ty = self.node(element, inner);
             if inner.is_none() {
-                self.wide_untyped(element, &ty, "an array element", true);
+                // An element keeps its 64 bits: the text of a constant is not beside it.
+                let direct = !self.names_number(element);
+                self.wide_untyped(element, &ty, "an array element", direct);
             }
             types.push(ty);
         }

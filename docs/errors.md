@@ -554,8 +554,12 @@ or a `const` in a function), a loop variable and a tuple part without a written 
 the file without a written type is the same: after `const M = 0xcbf29ce484222325;` the name `M` is an
 `i64` beside an `i64`, and alone it has the bits of an `i64`. A constant with a decimal number has
 these bits in a calculation, with the warning `narrowing`, and alone it is the number, a `u64`. Under
-`<`, `<=`, `>`, `>=`, `/` and `%`, and in a value without a written type that is more than the
-literal itself, `E2408` refuses such a literal as it refuses a decimal one.
+`<`, `<=`, `>`, `>=`, `/`, `%` and `>>`, in `Some(..)`, `Ok(..)`, `Err(..)` or a generic argument, and on
+one of two ways without a written type, such bits get the warning `value_change`: from release 0.11 on
+the literal is the number there, and `E2408` refuses it. Write `0xF000000000000000 as i64` for the
+bits, or `as u64` for the number. A loop counts to such a literal as the number, and beside a bound of
+a signed type it has the same warning: write `(n as u64)..0xF000000000000000`. The native back end
+counts with signed numbers and refuses this bound (`native.loop_bound`).
 
 A number below zero beside a `u64` is `E2408` under `/` and `%`, which read it as a large number. Under
 `<`, `<=`, `>` and `>=` the answer is right and is the same for each value: it gets the warning

@@ -6,7 +6,7 @@
 
 use super::render;
 use crate::ast::{Module, Node};
-use crate::diagnostics::{Diagnostic, LOST_STATUS, Severity};
+use crate::diagnostics::{Diagnostic, HIGH_BITS, LOOP_BOUND, LOST_STATUS, Severity};
 use crate::eval::string_equality::refusals::is_way;
 use crate::project::toolchain_pin::MLIR_OR;
 use crate::type_checker::resolve;
@@ -24,9 +24,10 @@ const LITERAL_RANGE_CODE: &str = "E2408";
 /// A value of another type than the declared one.
 const TYPE_CODE: &str = "E2001";
 
-/// The warning for a value that a `main` without a result type ends in.
-fn is_lost_status(found: &Diagnostic) -> bool {
-    found.message.starts_with(LOST_STATUS)
+/// A warning that a native build tells: a value that a `main` without a result type ends in, and
+/// the bits of a number above the largest `i64`.
+fn is_told(found: &Diagnostic) -> bool {
+    found.message.starts_with(LOST_STATUS) || found.message.contains(HIGH_BITS)
 }
 
 /// The refusal of a name that two modules declare, when `found` has it: each file has its own names,
@@ -85,7 +86,7 @@ pub(in crate::build::native_bridge) fn refuse_check_time_lowering(
 }
 
 /// Refuse unresolved names and literals out of range, using the type checker's own diagnostics.
-/// The type errors and the lost status of a `main` are given back: [`refuse_types`] reads them
+/// The type errors and the warnings that this build tells are given back: [`refuse_types`] reads them
 /// behind the rules of the lane.
 pub(in crate::build::native_bridge) fn refuse_checked(
     ast: &Module,
@@ -104,7 +105,7 @@ pub(in crate::build::native_bridge) fn refuse_checked(
         &crate::type_checker::TypeEnv::default(),
     )
     .into_iter()
-    .filter(|d| d.severity == Severity::Error || is_lost_status(d))
+    .filter(|d| d.severity == Severity::Error || is_told(d))
     .partition(|d| {
         NAME_FATAL_CODES.contains(&d.code) || d.code == LITERAL_RANGE_CODE || is_c_argument(d)
     });
@@ -123,7 +124,7 @@ pub(in crate::build::native_bridge) fn refuse_checked(
 
 /// Refuse a program that the lane takes and that has one of the type errors `found`: the check and
 /// the MLIR build refuse it too. The parameters of the entry have a key of their own. A program
-/// that is taken is told of each value that its `main` ends in and that is not its status.
+/// that is taken is told of these warnings.
 pub(in crate::build::native_bridge) fn refuse_types(
     found: Vec<Diagnostic>,
     ast: &Module,
@@ -131,11 +132,27 @@ pub(in crate::build::native_bridge) fn refuse_types(
     path: &str,
 ) -> Result<(), String> {
     super::refuse_entry_main_with_params(ast, path)?;
-    let (lost, found): (Vec<_>, Vec<_>) = found.into_iter().partition(is_lost_status);
+    let (told, found): (Vec<_>, Vec<_>) = found.into_iter().partition(is_told);
     let types: Vec<_> = found.into_iter().filter(|d| d.code == TYPE_CODE).collect();
     if types.is_empty() {
-        if !lost.is_empty() {
-            eprintln!("{}", render(&lost, text));
+        let bound = |d: &&Diagnostic| d.message.contains(LOOP_BOUND);
+        let bounds = told.iter().filter(bound).cloned();
+        let bounds: Vec<_> = bounds
+            .map(|d| Diagnostic {
+                severity: Severity::Error,
+                ..d
+            })
+            .collect();
+        if !bounds.is_empty() {
+            return Err(format!(
+                "{}\n`{path}`: a native loop counts with signed numbers and does not reach this \
+                 one: write a bound of the type `i64`{MLIR_OR}. No artifact written. \
+                 (native.loop_bound)",
+                render(&bounds, text)
+            ));
+        }
+        if !told.is_empty() {
+            eprintln!("{}", render(&told, text));
         }
         return Ok(());
     }

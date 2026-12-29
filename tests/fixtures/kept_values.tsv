@@ -17,6 +17,8 @@ constant_without_a_type	steps_of_a_generator	2748217288011717306	-	-	const GAMMA
 constant_without_a_type	of_another_file	-436646286	-	-	import util;\nfn f(x: i64) -> i64 { return (x ^ util.M) >> 33; }\nfn value() -> i64 { return f(97); }\n--- util.mind\npub const M = 0xcbf29ce484222325;
 constant_without_a_type	as_a_float	1	-	-	const M = 0xcbf29ce484222325;\nfn value() -> i64 { let f: f64 = M as f64; if f < 0.0 { return 1; } return 2; }
 constant_without_a_type	in_a_u64	1710837362	-	-	const M = 0xcbf29ce484222325;\nfn value() -> i64 { let u: u64 = M; return (u >> 33) as i64; }
+constant_without_a_type	decimal_beside_an_i64	-436646286	is outside the range of `i64`	-	const M = 14695981039346656037;\nfn f(x: i64) -> i64 { return (x ^ M) >> 33; }\nfn value() -> i64 { return f(97); }
+constant_without_a_type	decimal_beside_an_i32	-3750763034362895584	is outside the range of `i32`	-	const M = 14695981039346656037;\nfn f(x: i32) -> i64 { return (x + M) as i64; }\nfn value() -> i64 { return f(-5); }
 constant_without_a_type	decimal_alone	1710837362	-	-	const M = 14695981039346656037;\nfn value() -> i64 { let h = M; return (h >> 33) as i64; }
 constant_without_a_type	decimal_in_a_tuple	1710837362	-	-	const M = 14695981039346656037;\nfn value() -> i64 { let (h, n) = (M, 1); return (h >> 33) as i64; }
 element_without_a_type	shift	-36028797010575232	-	builds	fn value() -> i64 { let k = [0x8000000080008081, 5]; return k[0] >> 8; }
@@ -53,3 +55,33 @@ value_of_a_test_run	list_of_another_file	2	-	-	import util;\nfn value() -> i64 {
 value_of_a_test_run	list_of_another_file_as_an_argument	12	-	-	import util;\nfn f(b: [i64; 2]) -> i64 { return b[0] * 10 + b[1]; }\nfn value() -> i64 { return f(util.L); }\n--- util.mind\npub const L: array<i64> = [1, 2];
 value_of_a_test_run	third_name_of_a_copy	11928	-	-	fn value() -> i64 { let a: array<i64> = [1, 2]; let mut b: [i64; 2] = a; let mut c = b; let mut d = c; d[0] = 9; c[1] = 8; return (b[0] * 1000 + c[0] * 100 + d[0] * 10 + b[1]) * 10 + c[1]; }
 value_of_a_test_run	copy_of_a_list_of_another_file	91	-	-	import util;\nfn value() -> i64 { let mut c: [i64; 2] = util.L; c[0] = 9; return c[0] * 10 + util.L[0]; }\n--- util.mind\npub const L: array<i64> = [1, 2];
+bits_in_a_calculation	order	2	from 0.11 on it is the number	builds	fn f(x: i64) -> i64 { if x < 0xcbf29ce484222325 { return 1; } return 2; }\nfn value() -> i64 { return f(97); }
+bits_in_a_calculation	order_with_a_cast	2	-	builds	fn f(x: i64) -> i64 { if x < 0xcbf29ce484222325 as i64 { return 1; } return 2; }\nfn value() -> i64 { return f(97); }
+bits_in_a_calculation	order_of_the_number	1	-	-	fn f(x: i64) -> i64 { let u: u64 = 97; if u < 0xcbf29ce484222325 as u64 { return 1; } return 2; }\nfn value() -> i64 { return f(97); }
+bits_in_a_calculation	quotient	-5	from 0.11 on it is the number	builds	fn f(x: i64) -> i64 { return x / 0xFFFFFFFFFFFFFFFE; }\nfn value() -> i64 { return f(10); }
+bits_in_a_calculation	quotient_with_a_cast	-5	-	builds	fn f(x: i64) -> i64 { return x / (0xFFFFFFFFFFFFFFFE as i64); }\nfn value() -> i64 { return f(10); }
+bits_in_a_calculation	remainder	-43	from 0.11 on it is the number	builds	fn f(x: i64) -> i64 { return 0xcbf29ce484222325 % x; }\nfn value() -> i64 { return f(97); }
+bits_in_a_calculation	shift_in_a_place	-1	from 0.11 on it is the number	builds	fn f(x: i64) -> i64 { let m: i64 = 0xFFFFFFFFFFFFFFFF >> 60; return m; }\nfn value() -> i64 { return f(97); }
+bits_in_a_calculation	shift_with_a_cast	-1	-	builds	fn f(x: i64) -> i64 { let m: i64 = (0xFFFFFFFFFFFFFFFF as i64) >> 60; return m; }\nfn value() -> i64 { return f(97); }
+bits_in_a_calculation	shift_and_a_sum	4	from 0.11 on it is the number	builds	fn f(x: i64) -> i64 { return (0xFFFFFFFFFFFFFFFF >> 1) + x; }\nfn value() -> i64 { return f(5); }
+bits_in_a_calculation	octal	2	from 0.11 on it is the number	builds	fn f(x: i64) -> i64 { if x < 0o1777777777777777777777 { return 1; } return 2; }\nfn value() -> i64 { return f(97); }
+bits_in_a_calculation	binary	-1	from 0.11 on it is the number	builds	fn f(x: i64) -> i64 { let m: i64 = 0b1111111111111111111111111111111111111111111111111111111111111111 >> 60; return m; }\nfn value() -> i64 { return f(97); }
+bits_in_a_calculation	payload	-1	from 0.11 on it is the number	-	fn f(x: i64) -> i64 { let o = Some(0xFF00000000000000); return o.unwrap() >> 56; }\nfn value() -> i64 { return f(97); }
+bits_in_a_calculation	payload_with_a_cast	-1	-	-	fn f(x: i64) -> i64 { let o = Some(0xFF00000000000000 as i64); return o.unwrap() >> 56; }\nfn value() -> i64 { return f(97); }
+bits_in_a_calculation	one_of_two_ways	-1	from 0.11 on it is the number	builds	fn f(x: i64) -> i64 { let m = if x > 0 { 0xFF00000000000000 } else { 0 }; return m >> 56; }\nfn value() -> i64 { return f(97); }
+bits_in_a_calculation	one_of_two_ways_with_a_cast	-1	-	builds	fn f(x: i64) -> i64 { let m = if x > 0 { 0xFF00000000000000 as i64 } else { 0 }; return m >> 56; }\nfn value() -> i64 { return f(97); }
+bits_in_a_calculation	one_of_two_ways_beside_a_name	-1	from 0.11 on it is the number	builds	fn f(x: i64) -> i64 { let m = if x > 0 { 0xFF00000000000000 } else { x }; return m >> 56; }\nfn value() -> i64 { return f(97); }
+bits_in_a_calculation	arm	-1	from 0.11 on it is the number	-	fn f(x: i64) -> i64 { let m = match x { 97 => 0xFF00000000000000, _ => 0, }; return m >> 56; }\nfn value() -> i64 { return f(97); }
+bits_in_a_calculation	constant	2	from 0.11 on it is the number	-	const M = 0xcbf29ce484222325;\nfn f(x: i64) -> i64 { if x < M { return 1; } return 2; }\nfn value() -> i64 { return f(97); }
+bits_in_a_calculation	constant_with_a_cast	2	-	-	const M = 0xcbf29ce484222325;\nfn f(x: i64) -> i64 { if x < M as i64 { return 1; } return 2; }\nfn value() -> i64 { return f(97); }
+bits_in_a_calculation	beside_8_bits	5	from 0.11 on it is the number	-	fn f(s: u8) -> i64 { return (s / 0xcbf29ce484222325) as i64; }\nfn value() -> i64 { return f(200); }
+bits_in_a_calculation	beside_8_bits_with_a_cast	5	-	-	fn f(s: u8) -> i64 { return (s / (0xcbf29ce484222325 as u8)) as i64; }\nfn value() -> i64 { return f(200); }
+bits_in_a_calculation	sum_beside_8_bits	237	from 0.11 on it is the number	-	fn f(s: u8) -> i64 { return (s + 0xcbf29ce484222325) as i64; }\nfn value() -> i64 { return f(200); }
+bits_in_a_calculation	end_of_a_loop	4	from 0.11 on it is the number	-	fn f(x: i64) -> i64 { let mut n: i64 = 0; for i in x..0xcbf29ce484222325 { n = n + 1; if n > 3 { break; } } return n; }\nfn value() -> i64 { return f(97); }
+bits_in_a_calculation	end_of_a_loop_over_u64	4	-	-	fn f(x: i64) -> i64 { let mut n: i64 = 0; for i in (x as u64)..0xcbf29ce484222325 { n = n + 1; if n > 3 { break; } } return n; }\nfn value() -> i64 { return f(97); }
+bits_in_a_calculation	start_of_a_loop	0	from 0.11 on it is the number	-	fn f(x: i64) -> i64 { let mut n: i64 = 0; for i in 0xcbf29ce484222325..x { n = n + 1; if n > 3 { break; } } return n; }\nfn value() -> i64 { return f(97); }
+bits_in_a_calculation	constant_as_the_end_of_a_loop	0	from 0.11 on it is the number	-	const M = 0xcbf29ce484222325;\nfn f(x: i64) -> i64 { let mut n: i64 = 0; for i in x..M { n = n + 1; if n > 3 { break; } } return n; }\nfn value() -> i64 { return f(97); }
+bits_in_a_calculation	order_beside_a_u64	1	-	-	fn f(x: u64) -> i64 { if x < 0xcbf29ce484222325 { return 1; } return 2; }\nfn value() -> i64 { return f(97); }
+bits_in_a_calculation	mask	-9223372036854775808	-	builds	fn f(x: i64) -> i64 { return x & 0x8000000000000000; }\nfn value() -> i64 { return f(-5); }
+bits_in_a_calculation	all_bits	-98	-	builds	fn f(x: i64) -> i64 { return x ^ 0xFFFFFFFFFFFFFFFF; }\nfn value() -> i64 { return f(97); }
+bits_in_a_calculation	place	-1	-	builds	fn f(x: i64) -> i64 { let m: i64 = 0xFFFFFFFFFFFFFFFF; return m; }\nfn value() -> i64 { return f(97); }
