@@ -315,4 +315,7 @@
     {"id": "open_end_unit", "file": "nb_parse_item.mind", "family": "lsra",
      "old": "    if form_gives_unit(toks, buf, after_rparen) == 1 {\n        __mind_store_i64(fn_node + 56, ast_unit_result())\n    }\n", "new": "",
      "red": ["open_ends_full", "open_ends_off"], "stderr": "unsupported construct", "green": ["cast_call_full", "cast_call_off"]},
+    {"id": "open_end_read_mark", "file": "nb_open_end.mind", "family": "lsra",
+     "old": "            __mind_store_i64(f + 56, ast_read_result());\n", "new": "            __mind_store_i64(f + 56, 0);\n",
+     "red": ["open_ends_full", "open_ends_off"], "stderr": "lane.type.mismatch", "green": ["cast_call_full", "cast_call_off"]},
 ]

@@ -69,8 +69,8 @@ pub fn nboe_bare(f: i64) -> i64 {
     (ast_child2(f) != 0) as i64
 }
 
-// 1 for a function with a body and a result. The parser marks a function without one from the
-// tokens: a comment between the type and the body says nothing here.
+// 1 for a function with a body and a result type of a value. The parser marks a function without
+// one from the tokens: a comment between the type and the body says nothing here.
 pub fn nboe_has_result(f: i64) -> i64 {
     let body: i64 = ast_child2(f);
     if body == 0 {
@@ -80,10 +80,10 @@ pub fn nboe_has_result(f: i64) -> i64 {
         return 0;
     }
     let mark: i64 = __mind_load_i64(f + 56);
-    if mark == ast_no_result() {
-        return 0;
+    if mark < ast_no_result() {
+        return 1;
     }
-    (mark != ast_unit_result()) as i64
+    (mark > ast_read_result()) as i64
 }
 
 // ===== Which end gives a value =====

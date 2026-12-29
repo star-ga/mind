@@ -278,6 +278,12 @@ pub fn ast_unit_result() -> i64 {
     2
 }
 
+// The same word of a function without a result type whose value is read: each end of it gives a
+// number (nb_open_end.mind), and still no type stands there.
+pub fn ast_read_result() -> i64 {
+    3
+}
+
 // ===== Binop operator tags =====
 
 pub fn op_add() -> i64 {
