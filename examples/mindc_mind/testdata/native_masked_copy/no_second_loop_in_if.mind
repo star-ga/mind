@@ -1,0 +1,27 @@
+// DOES NOT FIRE in the runner, where the program goes straight to the compiler; through the driver it fires, and the entries do not stay: the name of the second loop gets its start inside of an `if` behind the rows.
+fn draw(img: i64, tex: i64, h: i64) {
+    for x in 0..12 + 0 {
+        if x == 11 { continue; }
+        let mut y = h;
+        for y in 0..h {
+            let k = (y * 64) / h;
+            if k < 0 { continue; }
+            if k > 63 { continue; }
+            let c = __mind_load_i64(tex + k * 64);
+            let o = (y * 12 + x) * 3;
+            __mind_store_i8(img + o, c);
+            __mind_store_i8(img + o + 1, c >> 8);
+            __mind_store_i8(img + o + 2, c >> 16);
+        }
+        if x >= 0 { y = 0; }
+        while y < h { __mind_store_i8(tex + y * 64, x + 1); y = y + 1; }
+    }
+}
+fn main() -> i64 {
+    let m = __mind_alloc(20000);
+    for i in 0..20000 { __mind_store_i8(m + i, 100); }
+    draw(m, m + 10000, 64);
+    for x in 0..11 { print(__mind_load_i8(m + (8 * 12 + x) * 3), " "); }
+    print("\n");
+    return 0;
+}

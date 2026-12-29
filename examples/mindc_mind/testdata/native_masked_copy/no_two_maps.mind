@@ -1,0 +1,27 @@
+// Stays as written. The output and the colours are one memory, mapped two times.
+fn sum(img: i64, n: i64) -> i64 { let mut s = 7; for i in 0..n { s = (s * 31 + (__mind_load_i8(img + i) & 255)) % 1000000007; } return s; }
+fn init(p: i64, n: i64) { for i in 0..n { __mind_store_i8(p + i, (i * 7 + i / 64) % 251); } }
+fn draw(img: i64, tex: i64, w: i64, h: i64, top: i64, size: i64) {
+    for x in 0..w * 1 {
+        if x == 7 { continue; }
+        for y in 0..h {
+            let k = ((y - top) * 64) / size;
+            if k < 0 { continue; } if k >= 64 { continue; }
+            let o = (y * w + x) * 3; assert(o <= 7197);
+            let c = __mind_load_i64(tex + k * 256 + 20);
+            __mind_store_i8(img + o, c + 1); __mind_store_i8(img + o + 1, c >> 8); __mind_store_i8(img + o + 2, c >> 16);
+        }
+    }
+}
+fn main() -> i64 {
+    let nm = __mind_alloc(8); __mind_store_i64(nm, 97);
+    let fd = __mind_sys_memfd_create(nm, 0);
+    if fd < 0 { return 1; }
+    let z = __mind_alloc(65536); init(z, 65536);
+    if __mind_write(fd, z, 65536, 0 - 1) != 65536 { return 2; }
+    let a = __mind_sys_mmap(0, 65536, 3, 1, fd, 0); let b = __mind_sys_mmap(0, 65536, 3, 1, fd, 0);
+    if a < 0 { return 3; } if b < 0 { return 4; }
+    draw(b + 4000, a, 40, 60, 5, 50);
+    print(sum(a, 65536), "\n");
+    return 0;
+}

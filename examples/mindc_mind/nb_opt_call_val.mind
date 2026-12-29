@@ -38,8 +38,8 @@ pub fn nbj_ret(buf: i64, f: i64) -> i64 {
     nbj_ty_word(nbi_ret_word(buf, f))
 }
 
-// The arity of a raw memory word: 1 for __mind_load_i8 and __mind_load_i64, 2 for
-// __mind_store_i8 and __mind_store_i64, else -1.
+// The arity of a raw word: 1 for __mind_load_i8, __mind_load_i64 and the two words for the bits of
+// an f64 (nbi_is_bits), 2 for __mind_store_i8 and __mind_store_i64, else -1.
 pub fn nbj_raw(buf: i64, leaf: i64) -> i64 {
     let lo: i64 = nbl_f(leaf, 1);
     let len: i64 = nbl_f(leaf, 2) - lo;
@@ -59,7 +59,7 @@ pub fn nbj_raw(buf: i64, leaf: i64) -> i64 {
         return 0 - 1;
     }
     if head != 8313473862527180639 {
-        return 0 - 1;
+        return nbi_is_bits(buf, leaf) * 2 - 1;
     }
     if len == 15 {
         if (tail & 72057594037927935) == 15878457140604788 {

@@ -1,0 +1,28 @@
+// FIRES. The stores stand in another order, at an offset, with names for the values.
+fn draw(at: i64, w: i64, rgb: i64, mask: i64, cond: i64, x0: i64, x1: i64, y0: i64, y1: i64, top: i64, size: i64, fog: f64, n: i64) {
+    for x in x0..x1 {
+        let sx = x / 3;
+        if sx < 0 || sx >= 64 { continue; }
+        for y in y0..y1 {
+            let k = (((y - top) as f64) * 64.0 / (size as f64)) as i64;
+            let i = k * 64 + sx;
+            if k < 0 || k >= 64 || __mind_load_i8(mask + i) == 0 { continue; }
+            let s = rgb + i * 3; let d = (y * w + x) * 3;
+            let a = ((__mind_load_i8(s + 0) as f64) * fog) as i64; let b = ((__mind_load_i8(s + 1) as f64) * fog) as i64; let c = ((__mind_load_i8(s + 2) as f64) * fog) as i64; __mind_store_i8(at + d + 7, c); __mind_store_i8(at + d + 5, a); __mind_store_i8(at + d + 6, b);
+        }
+    }
+}
+fn sum(at: i64, n: i64) -> i64 { let mut s = 1469598103934665603; for i in 0..n / 8 { s = (s ^ __mind_load_i64(at + i * 8)) * 1099511628211; } return s; }
+fn main() -> i64 {
+    let m = __mind_alloc(300064); let z = 0.0; let mut r = 7;
+    for i in 0..300000 / 8 { r = r * 6364136223846793005 + 1442695040888963407; __mind_store_i64(m + i * 8, r ^ (r >> 29)); }
+    for i in 0..4096 { if i % 5 < 3 { __mind_store_i8(m + 20000 + i, 0); } }
+    __mind_store_i64(m + 16000, 0);
+    draw(m + 200000, 24, m + 90000, m + 20000, m + 16000, 0, 24, 0, 90, 3, 80, 0.7, 1);
+    print(sum(m, 300000), "\n");
+    draw(m + 200000, 24, m + 90000, m + 20000, m + 16000, 0, 24, 0, 268, -5, 300, 0.4, 1);
+    print(sum(m, 300000), "\n");
+    draw(m + 200000, 24, m + 90000, m + 20000, m + 16000, 2, 20, 4, 40, 0, 1, 1.0, 1);
+    print(sum(m, 300000), "\n");
+    return 0;
+}

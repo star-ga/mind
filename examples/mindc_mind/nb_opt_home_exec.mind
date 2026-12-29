@@ -12,19 +12,23 @@ import nb_opt_home_cvt;
 import nb_opt_home_read;
 import nb_opt_home_step;
 import nb_opt_home_term;
+import nb_masked_copy_bytes;
 import nb_table_bytes;
 
 // The codes of nbhq_pair: 0 a product, 1 or, 4 and, 6 xor, 14 a byte in a register, 15 the 0 or 1
 // of a condition, 20..22 the one NaN, 23 f64 to i64, 25 a comparison of 64 bits, 26 of 32, 27 of
 // two f64, 28 and 29 a shift to the right by a number, 34 the sign for a division, 35 and 36 its
 // two answers, 40..43 a shift by cl, 50..57 the arithmetic of f64, 58 i64 to f64, 90 to 97 a block of
-// nb_table_bytes.mind, 98 the remainder of two f64.
+// nb_table_bytes.mind, 98 to 103 the one of nb_masked_copy_bytes.mind, 104 the remainder of two f64.
 pub fn nbhx_step(m: i64, code: i64, p: i64) -> i64 {
     // A block compares all of its bytes, so the length of the code is no question.
     let block: i64 = nbtc_known(code, p + 4096, p);
     if block > 0 {
         if __mind_load_i64(code + p) == nbfr_first() {
             return p + block + nbhx_rem(m);
+        }
+        if __mind_load_i64(code + p) == nbcb_first() {
+            return p + block + nbhx_column(m);
         }
         return p + block + nbhx_block(m, (nbtc_rows_first() == __mind_load_i64(code + p)) as i64);
     }
@@ -115,7 +119,7 @@ pub fn nbhx_put(m: i64, x: i64, width: i64, v: i64) -> i64 {
 // writes hold nothing that is known. The answer is 0.
 pub fn nbhx_rem(m: i64) -> i64 {
     let t: i64 = __mind_load_i64(m + 1000);
-    let v: i64 = nbhq_pair(t, 98, 0, nbhx_reg(m, 0), nbhx_reg(m, 10));
+    let v: i64 = nbhq_pair(t, 104, 0, nbhx_reg(m, 0), nbhx_reg(m, 10));
     let mut r: i64 = 0;
     while r < 11 {
         if (1799 >> r) % 2 == 1 {
@@ -145,6 +149,22 @@ pub fn nbhx_block(m: i64, rows: i64) -> i64 {
     __mind_store_i64(m + 1024, __mind_load_i64(m + 1024) + 1);
     let _a: i64 = nbhx_to_reg(m, 0, nbhq_pair(t, 92, 0, v, v)) + nbhx_to_reg(m, 1, nbhq_pair(t, 93, 0, v, v));
     let _b: i64 = nbhx_to_reg(m, 10, nbhq_pair(t, 94, 0, v, v)) + nbhx_to_reg(m, 11, nbhq_pair(t, 97, 0, v, v));
+    let _f: i64 = nbhx_no_flags(m);
+    0
+}
+
+// The block of nb_masked_copy_bytes.mind: one access to memory whose term holds its one input, r11, the address of its place in
+// the frame. It reads its other inputs there, stores into the output and into its place, and gives rax. It writes rax, rcx,
+// rdx, r10, xmm0 and the flags; rsi and rdi come back, r11 and all other registers stay. The answer is 0.
+pub fn nbhx_column(m: i64) -> i64 {
+    let t: i64 = __mind_load_i64(m + 1000);
+    let v: i64 = nbhq_pair(t, 98, 0, nbhx_reg(m, 11), nbhx_reg(m, 11));
+    let _n: i64 = nbhx_note(m, v);
+    __mind_store_i64(m + 1024, __mind_load_i64(m + 1024) + 1);
+    let _a: i64 = nbhx_to_reg(m, 0, nbhq_pair(t, 99, 0, v, v)) + nbhx_to_reg(m, 1, nbhq_pair(t, 100, 0, v, v));
+    let _b: i64 = nbhx_to_reg(m, 2, nbhq_pair(t, 101, 0, v, v)) + nbhx_to_reg(m, 10, nbhq_pair(t, 102, 0, v, v));
+    // The table is not emptied when word +288 is 0: then xmm0 keeps what it had.
+    let _x: i64 = nbhx_to_reg(m, 16, nbhq_pair(t, 103, 0, v, nbhx_reg(m, 16)));
     let _f: i64 = nbhx_no_flags(m);
     0
 }

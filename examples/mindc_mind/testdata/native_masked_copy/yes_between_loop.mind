@@ -1,0 +1,26 @@
+// FIRES. The program writes into what the colour reads between two columns (in a loop): no entry is kept.
+fn draw(img: i64, tex: i64, w: i64, h: i64, size: i64) {
+    for x in 0..w * 1 {
+        if x == 99 { continue; }
+        if x >= 0 {
+            for q in 0..2 { __mind_store_i8(tex + q, x + q); }
+            for y in 0..h {
+                let k = (y * 64) / size;
+                if k < 0 { continue; }
+                if k > 63 { continue; }
+                let o = (y * w + x) * 3; assert((o as u64) <= (573 as u64));
+                let c = __mind_load_i64(tex + k * 64);
+                __mind_store_i8(img + o, c); __mind_store_i8(img + o + 1, c); __mind_store_i8(img + o + 2, c);
+            }
+        }
+    }
+}
+fn main() -> i64 {
+    let img = __mind_alloc(576); let tex = __mind_alloc(4104);
+    for i in 0..576 { __mind_store_i8(img + i, 0); }
+    for i in 0..4104 { __mind_store_i8(tex + i, 0); }
+    draw(img, tex, 12, 16, 16);
+    for x in 0..12 { print(__mind_load_i8(img + x * 3), " "); }
+    print("\n");
+    return 0;
+}
