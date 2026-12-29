@@ -16,7 +16,7 @@ import nb_opt_home_check;
 pub fn nbhc_verify(hp: i64) -> i64 {
     let ns: i64 = __mind_load_i64(hp + 16);
     let n: i64 = __mind_load_i64(hp + 152);
-    let w: i64 = __mind_alloc(72);
+    let w: i64 = __mind_alloc(80);
     __mind_store_i64(w, __mind_alloc(ns * 8 + 8));
     __mind_store_i64(w + 16, nbh_fill(__mind_alloc(n * 8 + 8), n + 1, 0));
     __mind_store_i64(w + 24, nbh_fill(__mind_alloc(nbh_max_loops() * 8), nbh_max_loops(), 0));
@@ -37,6 +37,7 @@ pub fn nbhc_round(hp: i64, w: i64, n: i64, ns: i64) -> i64 {
     let _g: i64 = nbh_fill(__mind_load_i64(w + 48), ns, 0 - 1);
     let _u: i64 = nbhc_units(hp, w, 0 - 1);
     __mind_store_i64(w + 8, 1);
+    __mind_store_i64(w + 72, 0 - 1);
     let nl: i64 = __mind_load_i64(hp + 32);
     let mut p: i64 = 0;
     let mut i: i64 = 0;

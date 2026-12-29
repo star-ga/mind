@@ -23,7 +23,9 @@ pub fn nbhc_shared() -> i64 {
 
 // The walk cell: +0 the sets now, +8 1 when this place is reachable, +16 sets at each code
 // position that a jump forward names (0: none), +24 sets behind the start of each loop,
-// +32 changed, +40 bad, +48 register of each root now, +56 values, +64 instruction cell.
+// +32 changed, +40 bad, +48 register of each root now, +56 values, +64 instruction cell,
+// +72 every bit that stands in some set now, and maybe more: a place without its bit here is
+// in no set, and to empty it takes no walk over the values.
 pub fn nbhc_bad(w: i64) -> i64 {
     __mind_store_i64(w + 40, 1);
     0
@@ -39,11 +41,15 @@ pub fn nbhc_arrive(w: i64, at: i64) -> i64 {
     if __mind_load_i64(w + 8) == 1 {
         let _k: i64 = nbhc_meet(w, at);
     }
+    let mut any: i64 = 0;
     let mut i: i64 = 0;
     while i < ns {
-        __mind_store_i64(c + i * 8, __mind_load_i64(t + i * 8));
+        let s: i64 = __mind_load_i64(t + i * 8);
+        __mind_store_i64(c + i * 8, s);
+        any = any | s;
         i = i + 1;
     }
+    __mind_store_i64(w + 72, any);
     __mind_store_i64(w + 8, 1);
     0
 }
@@ -77,6 +83,7 @@ pub fn nbhc_get(w: i64, id: i64) -> i64 {
 }
 pub fn nbhc_set(w: i64, id: i64, m: i64) -> i64 {
     __mind_store_i64(__mind_load_i64(w) + id * 8, m);
+    __mind_store_i64(w + 72, __mind_load_i64(w + 72) | m);
     0
 }
 pub fn nbhc_root(hp: i64, id: i64) -> i64 {
@@ -109,15 +116,21 @@ pub fn nbhc_read(hp: i64, w: i64, id: i64) -> i64 {
 }
 // The registers of mask m lose what they held.
 pub fn nbhc_lose(w: i64, m: i64) -> i64 {
-    if m == 0 {
+    let any: i64 = __mind_load_i64(w + 72);
+    if (any & m) == 0 {
         return 0;
     }
-    let ns: i64 = __mind_load_i64(w + 56);
-    let mut i: i64 = 0;
-    while i < ns {
-        let _d: i64 = nbhc_drop(w, i, m);
-        i = i + 1;
+    let c: i64 = __mind_load_i64(w);
+    let end: i64 = c + __mind_load_i64(w + 56) * 8;
+    let mut at: i64 = c;
+    while at < end {
+        let a: i64 = __mind_load_i64(at);
+        if (a & m) != 0 {
+            __mind_store_i64(at, a - (a & m));
+        }
+        at = at + 8;
     }
+    __mind_store_i64(w + 72, any - (any & m));
     0
 }
 pub fn nbhc_drop(w: i64, id: i64, m: i64) -> i64 {
@@ -127,12 +140,20 @@ pub fn nbhc_drop(w: i64, id: i64, m: i64) -> i64 {
     }
     0
 }
+// The number of values to ask when only those with a bit of m matter: none without the bit.
+pub fn nbhc_reach(w: i64, m: i64) -> i64 {
+    if (__mind_load_i64(w + 72) & m) == 0 {
+        return 0;
+    }
+    __mind_load_i64(w + 56)
+}
 // Slot r gets another content: nobody shares it any more, and its own value left it.
 pub fn nbhc_lose_slot(hp: i64, w: i64, r: i64) -> i64 {
-    let ns: i64 = __mind_load_i64(w + 56);
+    let ns: i64 = nbhc_reach(w, nbhc_shared());
+    let c: i64 = __mind_load_i64(w);
     let mut i: i64 = 0;
     while i < ns {
-        if (nbhc_get(w, i) & nbhc_shared()) != 0 {
+        if (__mind_load_i64(c + i * 8) & 16777216) != 0 {
             if nbhc_root(hp, i) == r {
                 let _d: i64 = nbhc_drop(w, i, nbhc_shared());
             }
@@ -187,7 +208,7 @@ pub fn nbhc_fill(hp: i64, w: i64, root: i64, c: i64) -> i64 {
         }
     }
     let _l: i64 = nbhc_lose(w, 1 << c);
-    let ns: i64 = __mind_load_i64(w + 56);
+    let ns: i64 = nbhc_reach(w, nbhc_shared());
     let mut i: i64 = 0;
     while i < ns {
         if (nbhc_get(w, i) & nbhc_shared()) != 0 {
@@ -206,7 +227,7 @@ pub fn nbhc_back(hp: i64, w: i64, root: i64, c: i64) -> i64 {
         }
     }
     let _s: i64 = nbhc_lose_slot(hp, w, root);
-    let ns: i64 = __mind_load_i64(w + 56);
+    let ns: i64 = nbhc_reach(w, 1 << c);
     let mut i: i64 = 0;
     while i < ns {
         if (nbhc_get(w, i) & (1 << c)) != 0 {
