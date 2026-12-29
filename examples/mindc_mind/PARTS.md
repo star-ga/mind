@@ -581,3 +581,10 @@ largest total and fixed part of every expression in front of the loop
 `nb_opt_hoist_same.mind` share no rule with them: they prove that the names in front of
 a loop are fixed in it, and that the new tree, with each hidden name read as its value,
 is the tree before the pass. A tree that fails is refused (`opt.hoist.unproven`).
+
+## The address of a load or a store
+
+`nb_opt_disp.mind`: with register homes the number of an address `base + number` goes into the instruction
+(`[reg + number]`), so neighbours need no sum of their own (`nb_mem_args` in `main.mind`, `nbh_mem` in
+`nb_opt_home_ops2.mind`). The number has to fit into the instruction; the processor adds in 64 bits, as the
+sum does, so the base needs no test. The image check adds up the numbers of both forms of an operation.
