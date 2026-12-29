@@ -287,22 +287,18 @@ pub fn nbi_blk(cx: i64, b: i64) -> i64 {
     nbl_with(nbl_with(b, 3, out), 6, total)
 }
 
-// The body the native lowering compiles for fn node: the declared body, or
-// under OptLevel::Full the leaf-inlined one (then the LICM-rewritten one).
-// ordered/n_fns are the module's emission set, where a callee is looked up.
-pub fn nbi_fn_body(buf: i64, node: i64, flags: i64, ordered: i64, n_fns: i64) -> i64 {
+// The declared body of fn node with its leaf calls inlined: the body itself when the pass is
+// off or changes nothing, a refused body when the re-check says no.
+pub fn nbi_inlined(buf: i64, node: i64, ordered: i64, n_fns: i64) -> i64 {
     let body: i64 = nbl_f(node, 5);
-    if (flags & nbo_flag_full()) == 0 {
-        return body;
-    }
     if body == 0 {
         return body;
     }
     if (nbo_pass_mask() & 4) == 0 {
-        return nbl_fn_body(buf, node, flags);
+        return body;
     }
     if nbl_f(body, 0) != 10 {
-        return nbl_fn_body(buf, node, flags);
+        return body;
     }
     let cx: i64 = __mind_alloc(40);
     __mind_store_i64(cx, buf);
@@ -315,8 +311,20 @@ pub fn nbi_fn_body(buf: i64, node: i64, flags: i64, ordered: i64, n_fns: i64) ->
         return nbic_refused(body, nbi_cx(cx, 4));
     }
     if nbi_cx(cx, 3) != 0 {
-        return nbl_fn_body(buf, node, flags);
+        return body;
     }
+    nb
+}
+
+// The body the native lowering compiles for fn node: the declared body, or
+// under OptLevel::Full the leaf-inlined one (then the LICM-rewritten one).
+// ordered/n_fns are the module's emission set, where a callee is looked up.
+pub fn nbi_fn_body(buf: i64, node: i64, flags: i64, ordered: i64, n_fns: i64) -> i64 {
+    let body: i64 = nbl_f(node, 5);
+    if (flags & nbo_flag_full()) == 0 {
+        return body;
+    }
+    let nb: i64 = nbi_inlined(buf, node, ordered, n_fns);
     if nb == body {
         return nbl_fn_body(buf, node, flags);
     }
