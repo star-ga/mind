@@ -6,12 +6,14 @@
 // needs a reason in the text: a written type, a cast, an intrinsic, the declared result of a call.
 // PART RULE: intrinsics and other parts only.
 
+import nb_const_names;
 import nb_loop_fill_node;
 import nb_loop_fill_pure;
 import nb_loop_fill_ranges;
 import nb_opt_call_val;
 import nb_opt_cols_check_tree;
 import nb_opt_licm_scan;
+import nb_table;
 import nb_walk;
 
 // ---- types: 1 i64, 2 f64, 0 not known, 3 another one; a bare number is 4 (whole) or 5 (f64) ----
@@ -115,22 +117,14 @@ pub fn nbcv_ty_result(cv: i64, leaf: i64) -> i64 {
 
 // The one function of the program or of std with this name, or 0.
 pub fn nbcv_fn(cv: i64, leaf: i64) -> i64 {
-    let mut hit: i64 = 0;
-    let mut n: i64 = 0;
-    let mut i: i64 = 0;
-    while i < nbcv_g(cv, 30) {
-        let f: i64 = __mind_load_i64(nbcv_g(cv, 29) + i * 8);
-        if nbfc_is(f, 5) == 1 {
-            if nbcv_name_is(cv, leaf, nblc_f(f, 3)) == 1 {
-                hit = f;
-                n = n + 1;
-            }
-        }
-        i = i + 1;
-    }
-    if n != 1 {
+    let r: i64 = nbcv_first(cv, 42, leaf);
+    if r == 0 {
         return 0;
     }
+    if nbcv_next(cv, 42, r) != 0 {
+        return 0;
+    }
+    let hit: i64 = nblc_f(r, 2);
     if nblc_f(hit, 5) == 0 {
         return 0;
     }
@@ -155,39 +149,97 @@ pub fn nbcv_is_cast(cv: i64, e: i64, w: i64) -> i64 {
 
 // All that binds the name in the function has to give one type.
 pub fn nbcv_ty_name(cv: i64, leaf: i64) -> i64 {
-    let buf: i64 = nbcv_g(cv, 1);
-    let l: i64 = nbcv_g(cv, 19);
     let mut t: i64 = 0;
+    let mut r: i64 = nbcv_first(cv, 41, leaf);
+    while r != 0 {
+        t = nbcv_ty_bind(t, nbcv_ty_row(cv, nblc_f(r, 2), nblc_f(r, 4)));
+        r = nbcv_next(cv, 41, r);
+    }
+    t
+}
+
+// The type that one place gives to its name: 0 a `let`, 1 a loop, 2 a parameter.
+pub fn nbcv_ty_row(cv: i64, s: i64, place: i64) -> i64 {
+    if place == 1 {
+        // The counter of a range `for` has the type of the end of its loop.
+        return nbcv_ty(cv, nblc_f(nblc_f(s, 3), 4));
+    }
+    let w: i64 = if place == 0 && nbcv_narrow(nblc_f(s, 4)) + nbcv_narrow(nblc_f(s, 3)) > 0 { 3 } else { nbfn_type(nbcv_g(cv, 1), nblc_f(s, 4)) };
+    if w != 0 {
+        return w;
+    }
+    if place == 2 { 3 } else { nbcv_ty(cv, nblc_f(s, 5)) }
+}
+
+// ---- the names of the function and of the module, asked by name ----
+// A row: [0] and [1] the span of the name, [2] the node that binds it, [3] the next row + 1 of the same
+// name, or 0 (cn_decl_index), [4] the place of a binding (nbcv_ty_row), or the number of a function.
+pub fn nbcv_name_add(h: i64, name: i64, node: i64, w: i64) -> i64 {
+    if name == 0 {
+        return 0;
+    }
+    let r: i64 = nbtb_add(h);
+    __mind_store_i64(r, nblc_f(name, 1));
+    __mind_store_i64(r + 8, nblc_f(name, 2));
+    __mind_store_i64(r + 16, node);
+    __mind_store_i64(r + 24, 0);
+    __mind_store_i64(r + 32, w);
+    1
+}
+
+// Words 41 and 42 of the record: all that binds a name in the function (the `let`s, the loops, the
+// parameters, in this order), and the functions. Made one time, when words 18 and 19 are full.
+pub fn nbcv_names(cv: i64) -> i64 {
+    let h: i64 = nbtb_new(5, 64, 1);
+    let l: i64 = nbcv_g(cv, 19);
     let mut i: i64 = 0;
     while i < nbfn_len(l) {
-        let s: i64 = nbfn_at(l, i);
-        if nbcv_name_is(cv, leaf, nblc_f(s, 3)) == 1 {
-            let w: i64 = if nbcv_narrow(nblc_f(s, 4)) + nbcv_narrow(nblc_f(s, 3)) > 0 { 3 } else { nbfn_type(buf, nblc_f(s, 4)) };
-            t = nbcv_ty_bind(t, if w == 0 { nbcv_ty(cv, nblc_f(s, 5)) } else { w });
-        }
+        let _a: i64 = nbcv_name_add(h, nblc_f(nbfn_at(l, i), 3), nbfn_at(l, i), 0);
         i = i + 1;
     }
-    // The counter of a range `for` has the type of the end of its loop.
     let loops: i64 = nbcv_g(cv, 18);
     i = 0;
     while i < nbfn_len(loops) {
-        let w: i64 = nbfn_at(loops, i);
-        if nbcv_name_is(cv, nblc_f(w, 5), leaf) == 1 {
-            t = nbcv_ty_bind(t, nbcv_ty(cv, nblc_f(nblc_f(w, 3), 4)));
-        }
+        let x: i64 = nbfp_skip(nblc_f(nbfn_at(loops, i), 5));
+        let _b: i64 = nbcv_name_add(h, x * nbfc_is(x, 2), nbfn_at(loops, i), 1);
         i = i + 1;
     }
     let f: i64 = nbcv_g(cv, 20);
     i = 0;
     while i < nblc_f(f, 6) / 2 {
         let q: i64 = __mind_load_i64(nblc_f(f, 4) + i * 8);
-        if nbcv_name_is(cv, leaf, nblc_f(q, 3)) == 1 {
-            let w: i64 = nbfn_type(buf, nblc_f(q, 4));
-            t = nbcv_ty_bind(t, if w == 0 { 3 } else { w });
-        }
+        let _c: i64 = nbcv_name_add(h, nblc_f(q, 3), q, 2);
         i = i + 1;
     }
-    t
+    let fns: i64 = nbtb_new(5, 64, 1);
+    i = 0;
+    while i < nbcv_g(cv, 30) {
+        let g: i64 = __mind_load_i64(nbcv_g(cv, 29) + i * 8);
+        let _d: i64 = if nbfc_is(g, 5) == 1 { nbcv_name_add(fns, nblc_f(g, 3), g, i) } else { 0 };
+        i = i + 1;
+    }
+    nbcv_s(cv, 41, cn_decl_index(h, nbcv_g(cv, 1))) + nbcv_s(cv, 42, cn_decl_index(fns, nbcv_g(cv, 1)))
+}
+
+// The first row of the table in word k with the name that e reads, or 0.
+pub fn nbcv_first(cv: i64, k: i64, e: i64) -> i64 {
+    let x: i64 = nbfp_skip(e);
+    if nbfc_is(x, 2) == 0 {
+        return 0;
+    }
+    nbcv_row(cv, k, __mind_load_i64(cn_slot(nbcv_g(cv, k), nbcv_g(cv, 1), nblc_f(x, 1), nblc_f(x, 2))))
+}
+
+// The next row of the same name behind row r, or 0.
+pub fn nbcv_next(cv: i64, k: i64, r: i64) -> i64 {
+    nbcv_row(cv, k, nblc_f(r, 3))
+}
+
+pub fn nbcv_row(cv: i64, k: i64, v: i64) -> i64 {
+    if v == 0 {
+        return 0;
+    }
+    nbtb_row(nbcv_g(cv, k), v - 1)
 }
 
 // t so far and the type of one more place: a bare number makes an i64 or an f64 name, and a

@@ -123,7 +123,8 @@ pub fn cn_visit(h: i64, toks: Vec, buf: i64, p: i64) -> i64 {
 }
 
 // The index over the declarations d. It goes from the last row to the first one, so a slot has the
-// first declaration of its name, and each row the next one.
+// first declaration of its name, and each row the next one. The tables of nbcv_names ask it too: a row
+// has the span of its name in [0] and [1], and [3] is free for the next one.
 pub fn cn_decl_index(d: i64, buf: i64) -> i64 {
     let mut k: i64 = cn_index_new(d);
     while k > 0 {

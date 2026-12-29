@@ -34,18 +34,11 @@ pub fn nbcv_lanes() -> i64 {
 // ---- the pair as written ----
 // How often the function binds the name, as a parameter or with a `let`.
 pub fn nbcv_times_bound(cv: i64, leaf: i64) -> i64 {
-    let l: i64 = nbcv_g(cv, 19);
     let mut n: i64 = 0;
-    let mut i: i64 = 0;
-    while i < nbfn_len(l) {
-        n = n + nbcv_name_is(cv, leaf, nblc_f(nbfn_at(l, i), 3));
-        i = i + 1;
-    }
-    let f: i64 = nbcv_g(cv, 20);
-    i = 0;
-    while i < nblc_f(f, 6) / 2 {
-        n = n + nbcv_name_is(cv, leaf, nblc_f(__mind_load_i64(nblc_f(f, 4) + i * 8), 3));
-        i = i + 1;
+    let mut r: i64 = nbcv_first(cv, 41, leaf);
+    while r != 0 {
+        n = n + if nblc_f(r, 4) == 1 { 0 } else { 1 };
+        r = nbcv_next(cv, 41, r);
     }
     n
 }

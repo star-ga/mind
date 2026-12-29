@@ -28,6 +28,7 @@ import nb_opt_cols;
 import nb_opt_cols_check_round;
 import nb_opt_cols_check_state;
 import nb_opt_cols_check_tree;
+import nb_opt_cols_check_type;
 import nb_opt_level;
 import nb_opt_licm_check;
 import nb_opt_licm_scan;
@@ -132,6 +133,7 @@ pub fn nbcv_read(cv: i64, old: i64, new: i64) -> i64 {
     if nbfc_is(a, 10) * nbfc_is(b, 10) * nbcv_each(a, 6, nbcv_g(cv, 19)) * nbcv_each(a, 20, nbcv_g(cv, 18)) == 0 {
         return nbcv_no(cv, 404);
     }
+    let _n: i64 = nbcv_names(cv);
     if nbcv_free(cv, a) == 0 {
         return nbcv_no(cv, 405);
     }
