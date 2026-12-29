@@ -99,11 +99,15 @@ not hold, the loop as written runs all rounds, so a stop comes in the same round
 | stays as written | why |
 |---|---|
 | a loop with a `break` or with a loop in it | the loop behind the new one would go on; only innermost loops |
-| a check with an `else`, with more than the stop in its block, or with a status that is a name | it is no check of the table |
-| a check with `==`, `!=` or `&&` | the ends of the range do not decide it |
+| an `if` with statements beside the stop, or with a status that is a name | it is no check of the table |
+| a check with `==` or `!=`, `if a && b { STOP }`, `if a \|\| b { } else { STOP }` | the ends of the range do not decide it |
 | a check that reads memory, calls a function or can stop by itself | without it the program would do less |
 | a side with a name that the loop writes, or with the counter times itself | it has no form, or it is not linear |
 | a function that can call itself | its frame would grow |
+
+A check can also say what must hold, `if c { } else { STOP }`, as the parser writes `assert c`, with `&&` and
+with `(a as u64) <= (b as u64)`. It can stand under an `if` or behind a `continue`: T holds for all rounds, so
+also for those that come there.
 
 The index `(pos as i64) % n` starts at 0 when pos starts in 0.0 to 2^52, grows only by `pos = pos + step`
 with a step in 0.0 to 2^21, and the loop has at most 2^31 rounds. The program tests this in front of the loop.

@@ -10,15 +10,24 @@ fn run(n: i64, t: i64, size: i64, from: f64, step: f64) -> i64 {
     for y in 0..n {
         let i = t + (pos as i64) % 64 * 3;
         pos = pos + step;
-        if i < 0 { __mind_sys_exit_group(41); }
-        if i + 3 > size { __mind_sys_exit_group(42); }
+        if i < 0 {
+            __mind_sys_exit_group(41)
+        }
+        if i + 3 > size {
+            __mind_sys_exit_group(42)
+        }
         s = (s * 31 + i) % 1000003;
-        if y == 50 { print(s, "\n"); __mind_sys_exit_group(43); }
+        if y == 50 {
+            print(s, "\n");
+            __mind_sys_exit_group(43)
+        }
     }
     return s;
 }
 fn main() -> i64 {
-    if arg() == 0 { print(run(2147483649, 0, 192, 4503599627370495.0, 2097152.0), "\n"); }
+    if arg() == 0 {
+        print(run(2147483649, 0, 192, 4503599627370495.0, 2097152.0), "\n");
+    }
     print(run(2147483648, 0, 192, 4503599627370496.0, 2097152.0), "\n");
     return 0;
 }

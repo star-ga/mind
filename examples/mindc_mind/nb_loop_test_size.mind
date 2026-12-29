@@ -109,7 +109,7 @@ pub fn nbrt_read_index(lx: i64, e: i64, scope: i64) -> i64 {
     __mind_store_i64(r + 24, 0);
     __mind_store_i64(r + 32, 0 - 1);
     if ast_aux(e) == op_mod() {
-        __mind_store_i64(r + 24, 0 - most);
+        __mind_store_i64(r + 24, 0 - most)
     }
     1 + (4 << n)
 }
