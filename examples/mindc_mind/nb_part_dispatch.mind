@@ -14,6 +14,7 @@
 // 87 __mind_group_bank_i64(ptrs,bank,plane,pixels,group) · 88 __mind_group_acc32_i64(out,bank,off,pos,neg,init) · 89 __mind_group_accrows_i64(desc)
 // sys family: 90 __mind_sys_mmap · 91 __mind_sys_munmap · 92 __mind_sys_sched_setaffinity · 93 __mind_sys_perf_event_open
 // 94 __mind_now_ns(unused): of std.time alone, no registry row
+// 95 the trap of an `assert` (nb_assert.mind), no name of a program
 //
 // Entry-guard flag word (nb_entry_prefix): bit 0 argv capture, bit 1 ymm rows
 // reachable (ISA guard), bit 2 rdtscp reachable (CPUID guard). An entry guard runs
@@ -158,12 +159,12 @@ pub fn nbp_kind_ok(kind: i64, args_len: i64) -> i64 {
             return nbs_kind_ok(kind, args_len);
         }
     }
+    // The trap of an `assert` (nb_assert.mind) has a record in the place of its arguments.
+    if kind == 95 {
+        return 1;
+    }
     if kind >= 93 {
         return nbm_kind_ok(kind, args_len);
-    }
-    // The trap of an `assert` (nb_assert.mind) has a record in the place of its arguments.
-    if kind == 94 {
-        return 1;
     }
     0
 }
