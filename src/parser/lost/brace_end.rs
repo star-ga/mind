@@ -6,9 +6,9 @@
 //!
 //! An `if`, a `match`, a block, a `region`, a `while`, a `for` and a `loop` end there at their `}`, so a
 //! later release refuses the operator: on the next line it begins a statement of its own, and in
-//! parentheses the form is an operand. This release builds it as before and warns where the value
-//! of the line with the operator is dropped. Where that value goes out, as in the last line of a
-//! list, it is not the value of the text, and it is E2001, as `-` behind an `if` with a value is.
+//! parentheses the form is an operand. This release builds it as before and warns. The value of a
+//! `match` and of a block is the left operand, as in parentheses; behind each other form the operator
+//! begins a statement of its own, as on the next line. `-` behind an `if` with a value is E2001.
 
 use super::{Cx, Node};
 use crate::ast::Span;
@@ -67,6 +67,13 @@ fn behind<'s>(src: &'s str, statement: &Node) -> Option<(&'s str, Span, Span)> {
     if form.start() != statement.span().start() || !begins_with_a_form(src, form) {
         return None;
     }
+    // The `if` of an `else if` ends where the one around it ends.
+    if src
+        .get(..form.start())
+        .is_some_and(|before| before.trim_end().ends_with("else"))
+    {
+        return None;
+    }
     let behind = src.get(form.end()..).unwrap_or_default();
     let sign = operator(behind)?;
     let blanks = behind.len() - behind.trim_start_matches([' ', '\t']).len();
@@ -74,12 +81,16 @@ fn behind<'s>(src: &'s str, statement: &Node) -> Option<(&'s str, Span, Span)> {
     Some((sign, Span::new(at, at + sign.len()), form))
 }
 
-/// How a message names the form at `form`, and how it is written as an operand.
+/// How a message names the form at `form`, with its article, and how it is written as an operand.
 fn named(src: &str, form: Span) -> (String, String) {
     let first = &src[form.start()..form.end()];
     match WORDS.into_iter().find(|word| first.starts_with(word)) {
-        Some(word) => (format!("`{word}`"), format!("({word} .. {{ .. }})")),
-        None => ("block".to_string(), "({ .. })".to_string()),
+        Some("if") => (
+            "an `if`".to_string(),
+            "(if .. { .. } else { .. })".to_string(),
+        ),
+        Some(word) => (format!("a `{word}`"), format!("({word} .. {{ .. }})")),
+        None => ("a block".to_string(), "({ .. })".to_string()),
     }
 }
 
@@ -95,8 +106,7 @@ fn refused_before(statement: &Node, sign: &str) -> bool {
     )
 }
 
-/// The warnings of the type check: each such operator that this release still builds. The parser
-/// refused those whose value goes out.
+/// The warnings of the type check: each such operator that this release still builds.
 #[cfg(feature = "std-surface")]
 pub(crate) fn later(items: &[Node], src: &str) -> Vec<(Span, String)> {
     let mut found = Vec::new();
@@ -115,11 +125,18 @@ pub(crate) fn later(items: &[Node], src: &str) -> Vec<(Span, String)> {
                     continue;
                 }
                 let (what, shown) = named(src, form);
-                let message = format!(
-                    "`{sign}` stands behind the `}}` of a {what} that begins a statement: it is \
-                     built as before, and from 0.11 on this is refused; write `{shown} {sign} ..` \
-                     for one value, or begin the next statement on a new line"
-                );
+                // The parser took the form as an operand when the statement goes on behind it.
+                let way = match statement.span().end() > at.start() {
+                    true => format!(
+                        "takes the value of that form, as before, and from 0.11 on this is refused; \
+                         write `{shown} {sign} ..` for this value"
+                    ),
+                    false => "begins a statement of its own, as before, and from 0.11 on this is \
+                              refused; begin it on a new line"
+                        .to_string(),
+                };
+                let message =
+                    format!("`{sign}` behind the `}}` of {what} that begins a statement {way}");
                 found.push((at, message));
             }
         });
@@ -129,23 +146,14 @@ pub(crate) fn later(items: &[Node], src: &str) -> Vec<(Span, String)> {
 
 impl Cx<'_, '_> {
     /// Is there an operator behind the form that begins `statement`? Refuse it where 0.10.8 did.
-    pub(super) fn brace_end(&mut self, rest: &[Node]) -> bool {
-        let Some(statement) = rest.first() else {
-            return false;
-        };
+    pub(super) fn brace_end(&mut self, statement: &Node) -> bool {
         let Some((sign, at, form)) = behind(self.src, statement) else {
             return false;
         };
-        // The operator stands in this statement or begins the next one.
-        let lines = if statement.span().end() > at.start() {
-            1
-        } else {
-            2
-        };
-        if rest.len() <= lines || refused_before(statement, sign) {
+        if refused_before(statement, sign) {
             let (what, shown) = named(self.src, form);
             let message = format!(
-                "a {what} that begins a statement ends at its `}}`, and nothing takes its value, so \
+                "{what} that begins a statement ends at its `}}`, and nothing takes its value, so \
                  `{sign}` cannot stand here: write `{shown} {sign} ..` for a value, or begin the \
                  next statement on a new line"
             );

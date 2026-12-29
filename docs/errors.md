@@ -113,9 +113,10 @@ stand beside `true` and `false`, also in a pattern.
 
 An operator behind the closing brace of a form that begins a statement, on the same line, as in
 `while c { } - 3`, `{ 10 } - 3` or `match n { .. } + 1`, is built as before with the warning
-`no_value` where the value of that line is dropped, and from 0.11 on it is refused. Where that value
-goes out, as in the last line of a block, and for `-` behind an `if` that gives a value, it is
-`E2001`. Write `({ 10 }) - 3`, or begin the next statement on a new line.
+`no_value`, and from 0.11 on it is refused. Behind a `match` and a block the operator takes the value
+of the form: `{ 10 } - 3` is 7. Write `({ 10 }) - 3` for it. Behind a `while`, a `for`, a `loop`, a
+`region` and an `if` it begins a statement of its own, so `while c { } - 3` as the last line gives -3.
+Begin that statement on a new line. `-` behind an `if` whose branches give a value is `E2001`.
 
 A `match` without an arm is refused (`match::non_exhaustive`). A number beside the variants of an
 enum takes the variant at that place, and the arms together have to take each variant.

@@ -99,4 +99,5 @@ rules!(
     number_in_the_place_of_a_bool: 16,
     value_of_a_test_run: 8,
     bits_in_a_calculation: 30,
+    operator_behind_a_last_brace: 18,
 );

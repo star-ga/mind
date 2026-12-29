@@ -85,3 +85,21 @@ bits_in_a_calculation	order_beside_a_u64	1	-	-	fn f(x: u64) -> i64 { if x < 0xcb
 bits_in_a_calculation	mask	-9223372036854775808	-	builds	fn f(x: i64) -> i64 { return x & 0x8000000000000000; }\nfn value() -> i64 { return f(-5); }
 bits_in_a_calculation	all_bits	-98	-	builds	fn f(x: i64) -> i64 { return x ^ 0xFFFFFFFFFFFFFFFF; }\nfn value() -> i64 { return f(97); }
 bits_in_a_calculation	place	-1	-	builds	fn f(x: i64) -> i64 { let m: i64 = 0xFFFFFFFFFFFFFFFF; return m; }\nfn value() -> i64 { return f(97); }
+operator_behind_a_last_brace	while	-3	begins a statement of its own, as before	builds	fn f(c: i64) -> i64 { let mut i: i64 = 0; while i < 2 { i = i + 1; } - 3 }\nfn value() -> i64 { return f(1); }
+operator_behind_a_last_brace	while_on_a_new_line	-3	-	builds	fn f(c: i64) -> i64 { let mut i: i64 = 0; while i < 2 { i = i + 1; }\n- 3 }\nfn value() -> i64 { return f(1); }
+operator_behind_a_last_brace	for	-3	begins a statement of its own, as before	builds	fn f(c: i64) -> i64 { let mut n: i64 = 0; for i in 0..2 { n = n + 1; } - 3 }\nfn value() -> i64 { return f(1); }
+operator_behind_a_last_brace	loop	-3	begins a statement of its own, as before	builds	fn f(c: i64) -> i64 { let mut n: i64 = 0; loop { n = n + 1; if n > 2 { break; } } - 3 }\nfn value() -> i64 { return f(1); }
+operator_behind_a_last_brace	while_and_a_name	-1	begins a statement of its own, as before	builds	fn f(c: i64) -> i64 { let mut i: i64 = 0; while i < 2 { i = i + 1; } -c }\nfn value() -> i64 { return f(1); }
+operator_behind_a_last_brace	while_and_a_calculation	-1	begins a statement of its own, as before	builds	fn f(c: i64) -> i64 { let mut i: i64 = 0; while i < 2 { i = i + 1; } - 3 + c * 2 }\nfn value() -> i64 { return f(1); }
+operator_behind_a_last_brace	if	-3	begins a statement of its own, as before	-	fn f(c: i64) -> i64 { if c == 1 { 10 } - 3 }\nfn value() -> i64 { return f(1); }
+operator_behind_a_last_brace	if_with_a_return	-1	begins a statement of its own, as before	builds	fn f(c: i64) -> i64 { if c > 5 { return 9; } -c }\nfn value() -> i64 { return f(1); }
+operator_behind_a_last_brace	if_and_else_without_a_value	-3	begins a statement of its own, as before	builds	fn f(c: i64) -> i64 { let mut a: i64 = 0; if c == 1 { a = 10; } else { a = 20; } - 3 }\nfn value() -> i64 { return f(1); }
+operator_behind_a_last_brace	match	7	takes the value of that form, as before	-	fn f(c: i64) -> i64 { match c { 1 => 10, _ => 20, } - 3 }\nfn value() -> i64 { return f(1); }
+operator_behind_a_last_brace	match_in_parentheses	7	-	-	fn f(c: i64) -> i64 { (match c { 1 => 10, _ => 20, }) - 3 }\nfn value() -> i64 { return f(1); }
+operator_behind_a_last_brace	match_and_a_product	30	takes the value of that form, as before	-	fn f(c: i64) -> i64 { match c { 1 => { 10 }, _ => { 20 }, } * 3 }\nfn value() -> i64 { return f(1); }
+operator_behind_a_last_brace	match_on_a_new_line	-3	-	-	fn f(c: i64) -> i64 { match c { 1 => 10, _ => 20, }\n- 3 }\nfn value() -> i64 { return f(1); }
+operator_behind_a_last_brace	block	7	takes the value of that form, as before	-	fn f(c: i64) -> i64 { { 10 } - 3 }\nfn value() -> i64 { return f(1); }
+operator_behind_a_last_brace	block_in_parentheses	7	-	-	fn f(c: i64) -> i64 { ({ 10 }) - 3 }\nfn value() -> i64 { return f(1); }
+operator_behind_a_last_brace	region	-3	begins a statement of its own, as before	-	fn f(c: i64) -> i64 { region { 10 } - 3 }\nfn value() -> i64 { return f(1); }
+operator_behind_a_last_brace	in_a_branch	-3	begins a statement of its own, as before	builds	fn f(c: i64) -> i64 { let mut i: i64 = 0; if c == 1 { while i < 2 { i = i + 1; } - 3 } else { 5 } }\nfn value() -> i64 { return f(1); }
+operator_behind_a_last_brace	in_the_middle	2	begins a statement of its own, as before	builds	fn f(c: i64) -> i64 { let mut i: i64 = 0; while i < 2 { i = i + 1; } - 3; return i; }\nfn value() -> i64 { return f(1); }
