@@ -1,4 +1,4 @@
-// DOES NOT FIRE in the runner, where the program goes straight to the compiler; through the driver it fires, and the entries do not stay: the name of the second loop gets its start inside of an `if` behind the rows.
+// DOES NOT FIRE: a name is declared again inside of a loop, which the driver refuses (native.loop_body_shadow). the name of the second loop gets its start inside of an `if` behind the rows.
 fn draw(img: i64, tex: i64, h: i64) {
     for x in 0..12 + 0 {
         if x == 11 { continue; }
