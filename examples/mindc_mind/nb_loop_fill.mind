@@ -46,6 +46,7 @@ import nb_loop_fill_find;
 import nb_loop_fill_node;
 import nb_loop_fill_reread;
 import nb_loop_fill_tree;
+import nb_opt_inline_rw;
 import nb_opt_level;
 import nb_opt_licm_facts;
 
@@ -311,9 +312,17 @@ pub fn nbfl_any_fact(acc: i64, bits: i64) -> i64 {
 }
 
 // ---- the call in the lowering (nb_lower_fn_routed_ctx) ----
-// The fn node with the rule in its body, or the node itself.
-pub fn nbfl_fn_node(buf: i64, node: i64, flags: i64) -> i64 {
-    let body: i64 = ast_child2(node);
+// The fn node with the rule in its body, or the node itself. The rule comes behind the leaf
+// inliner and in front of the hoist: the lowering runs both over the new body, where the
+// inliner finds no leaf call any more. A body that the inliner refused is refused there too.
+pub fn nbfl_fn_node(buf: i64, node: i64, flags: i64, ordered: i64, n_fns: i64) -> i64 {
+    if (flags & nbo_flag_full()) * (nbo_pass_mask() & 8) == 0 {
+        return node;
+    }
+    if nbfl_has_loop(ast_child2(node)) == 0 {
+        return node;
+    }
+    let body: i64 = nbi_inlined(buf, node, ordered, n_fns);
     let nb: i64 = nbfl_fn_body(buf, node, body, flags);
     if nb == body {
         return node;

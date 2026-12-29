@@ -1,0 +1,12 @@
+// mind: native_opt = full
+// Leaf inlining (0.10.4): main calls only leaves. Declared, main holds calls; inlined, the program
+// holds none. 7 + 2*3 + 5*4 = 33.
+fn k7() -> i64 {
+    7
+}
+fn mix(a: i64, b: i64) -> i64 {
+    a * 3 + b * 4
+}
+fn main() -> i64 {
+    k7() + mix(2, 5)
+}
