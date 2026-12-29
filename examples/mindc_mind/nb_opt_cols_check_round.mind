@@ -13,6 +13,7 @@ import nb_opt_cols_check_facts;
 import nb_opt_cols_check_guard;
 import nb_opt_cols_check_head;
 import nb_opt_cols_check_key;
+import nb_opt_cols_check_module;
 import nb_opt_cols_check_prove;
 import nb_opt_cols_check_rows;
 import nb_opt_cols_check_state;
@@ -173,5 +174,5 @@ pub fn nbcv_round(cv: i64, n: i64) -> i64 {
     if nbcv_heads(cv) == 0 {
         return 0;
     }
-    nbcv_apart(cv)
+    nbcv_apart(cv) * nbcv_nobody_looks(cv)
 }

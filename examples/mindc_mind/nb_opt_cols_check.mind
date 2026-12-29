@@ -11,7 +11,8 @@
 //   4. the bytes that the rows store are apart from all others, in the arena (_prove, _head);
 //   5. no row of a column that waits can stop (_rows); the numbers behind 1, 4 and 5 (_facts);
 //   6. what the pair binds is bound in it and read nowhere else (_state);
-//   7. the call of the kernel. Its inside is constant bytes.
+//   7. the call of the kernel. Its inside is constant bytes;
+//   8. nobody else looks at the output in between (_module).
 // Shared with other rules: the sums of products and the comparison of two trees
 // (nb_loop_fill_ranges.mind), the node builders and the classes of callees (nb_loop_fill_node.mind),
 // and the search for a name (nb_opt_licm_scan.mind).

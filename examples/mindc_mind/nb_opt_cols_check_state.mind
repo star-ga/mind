@@ -32,10 +32,8 @@ pub fn nbcv_lanes() -> i64 {
 }
 
 // ---- the pair as written ----
-// 1 iff the name is bound once, at the top of the head, and nowhere else in the function: so each
-// column begins with its own value and nothing behind the pair reads it.
-pub fn nbcv_of_head(cv: i64, leaf: i64) -> i64 {
-    let body: i64 = nbcv_g(cv, 6);
+// How often the function binds the name, as a parameter or with a `let`.
+pub fn nbcv_times_bound(cv: i64, leaf: i64) -> i64 {
     let l: i64 = nbcv_g(cv, 19);
     let mut n: i64 = 0;
     let mut i: i64 = 0;
@@ -49,11 +47,18 @@ pub fn nbcv_of_head(cv: i64, leaf: i64) -> i64 {
         n = n + nbcv_name_is(cv, leaf, nblc_f(__mind_load_i64(nblc_f(f, 4) + i * 8), 3));
         i = i + 1;
     }
-    i = 0;
+    n
+}
+
+// 1 iff the name is bound once, at the top of the head, and nowhere else in the function: so each
+// column begins with its own value and nothing behind the pair reads it.
+pub fn nbcv_of_head(cv: i64, leaf: i64) -> i64 {
+    let body: i64 = nbcv_g(cv, 6);
+    let mut i: i64 = 0;
     while i < nbcv_g(cv, 7) && nbfc_is(nbfc_stmt(body, i), 6) * nbcv_name_is(cv, leaf, nblc_f(nbfc_stmt(body, i), 3)) == 0 {
         i = i + 1;
     }
-    if n != 1 || i >= nbcv_g(cv, 7) {
+    if nbcv_times_bound(cv, leaf) != 1 || i >= nbcv_g(cv, 7) {
         return 0;
     }
     nbcv_none_before(cv, body, i, leaf)
@@ -129,6 +134,9 @@ pub fn nbcv_as_written(cv: i64, w: i64) -> i64 {
     }
     if nbcv_of_head(cv, nbcv_g(cv, 12)) == 0 {
         return nbcv_no(cv, 305);
+    }
+    if nbcv_times_bound(cv, nbcv_g(cv, 13)) != 1 {
+        return nbcv_no(cv, 306);
     }
     nbcv_lets(cv)
 }
