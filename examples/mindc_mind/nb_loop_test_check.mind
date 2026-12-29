@@ -35,6 +35,7 @@ import nb_loop_test_loop;
 import nb_loop_test_sides;
 import nb_loop_test_start;
 import nb_loop_test_value;
+import nb_opt_drop;
 import nb_opt_licm_check;
 import nb_opt_licm_facts;
 import nb_opt_licm_scan;
@@ -334,6 +335,7 @@ pub fn nbrv_verdict(buf: i64, fnn: i64, body: i64, rw: i64, fns: i64, n: i64, lo
     }
     if nbrv_test_mode() != 1 {
         let _b: i64 = nbrv_back(32777976881311602, loops * (nbrv_test_mode() / 3));
+        let _d: i64 = nbdr_tell(nbdr_test(), nblc_f(body, 1));
         return body;
     }
     // "opt.rowtest.illegal N\n"

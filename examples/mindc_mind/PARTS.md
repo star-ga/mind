@@ -518,14 +518,6 @@ the name itself: when no expression between the read and the use assigns the nam
 and `nb_use_arg` in `main.mind` ask it). Every other read makes a copy, as in
 `x + { x = 2; x }`. A `let` takes the slot of its value as the home of the name when the value
 made that slot itself. `nb_use_base` keeps the copies of the indexes of a row that is read again.
-
-## The read of a name
-
-`nb_name_read.mind` decides when a read of a name on the HOME path may hand out the slot of
-the name itself: when no expression between the read and the use assigns the name (`nb_use`
-and `nb_use_arg` in `main.mind` ask it). Every other read makes a copy, as in
-`x + { x = 2; x }`. A `let` takes the slot of its value as the home of the name when the value
-made that slot itself. `nb_use_base` keeps the copies of the indexes of a row that is read again.
 `nbrs_names_keep` asks the same for each name of a value: `nb_opt_call_rw.mind` and
 `nb_opt_call_val.mind` bind such a value to a hidden name before statements move in front of it.
 
@@ -590,6 +582,9 @@ line every program builds to the same bytes as before the parts existed.
   number is 0 for all programs that we hold. Two refusals have no way back:
   `opt.home.image` (the final code is not the code of the proven plan) and `opt.inline.source`
   (a rewrite changed the declared body, so the form of the level Off is lost too).
+- `nb_opt_drop.mind`: the line `opt.dropped RULE PLACE` for a rule for loops (`rows`, `fill`, `keep`, `test`)
+  whose second reading says no. The function keeps the text as written. `mindc build --verbose`
+  prints the number of places for each rule; the columns count by `opt.side.bad_rewrite`.
 - `nb_loop_rows.mind`, `_name`, `_form`, `_near`, `_value`, `_expr`, `_scan`, `_field`, `_chain`, `_stop`, `_range`, `_find`: the
   loop table (docs/native-loop-table.md), facts about the loops of one function.
 - `nb_loop_test_gate.mind` (where the rule may look, and the one call from `nb_lower_fn_routed_ctx`),
