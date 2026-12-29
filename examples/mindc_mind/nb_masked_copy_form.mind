@@ -104,7 +104,7 @@ pub fn nbsp_name(sx: i64, leaf: i64) -> i64 {
     let work: i64 = __mind_alloc(8);
     __mind_store_i64(work, 1000);
     let body: i64 = ast_child2(nbfm_at(nbsp_at(sx, 0), 10));
-    if nbsi_lets(buf, body, body, lo, hi, work) == 0 {
+    if nbsi_lets(buf, body, body, lo, hi, work, 10) == 0 {
         return 0;
     }
     if nbl_acc_has(buf, nbsp_at(sx, 10), 3, lo, hi) == 0 {

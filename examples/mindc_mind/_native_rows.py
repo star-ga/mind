@@ -308,7 +308,7 @@ def check_frame_block(wd) -> int:
 # The rules for loops: testdata/<folder>/*.mind -> the least count of programs. A program yes_* has another image without the
 # rule of its folder, each other one the same, and refused_* has none. A first line `// args: ..` names the runs. The programs of
 # LOOP_OTHER only have to give equal output: numbers in an address, an assert in a callee, and a table that pays in a test build only.
-LOOP_FOLDERS = {"native_row_test": 53, "native_loop_fill": 42, "native_loop_keep": 48, "native_masked_copy": 97}
+LOOP_FOLDERS = {"native_row_test": 53, "native_loop_fill": 42, "native_loop_keep": 48, "native_masked_copy": 99}
 _COLUMN = bytes.fromhex("56574983bb20010000007421660fefc0")  # the start of the block of nb_masked_copy_bytes.mind: in yes_* of native_masked_copy and nowhere else
 LOOP_OTHER = ("yes_offset_", "yes_one_base", "call_assert", "no_light")
 
@@ -319,7 +319,7 @@ def loop_right(st, off, wd: pathlib.Path, f: pathlib.Path) -> bool:
     for who, mark in ((st, b"//\n"), (st, _FULL), (off, _FULL)):
         text = blob + mark + f.read_bytes()
         r = exec_run([str(who)], struct.pack("<qq", len(blob), len(text)) + text, capture_output=True, timeout=600)
-        images.append(r.stdout if r.returncode == 0 and r.stdout[:4] == b"\x7fELF" and not re.search(rb"opt\.(home\.image|level\.off)", r.stderr) else b"")
+        images.append(r.stdout if r.returncode == 0 and r.stdout[:4] == b"\x7fELF" and not re.search(rb"opt\.(home\.image|level\.off|dropped (home|slot))", r.stderr) else b"")
     if f.name.startswith("refused_") or not all(images):
         return f.name.startswith("refused_") and not any(images)
     for n, image in enumerate(images[:2]):
@@ -339,16 +339,18 @@ def loop_right(st, off, wd: pathlib.Path, f: pathlib.Path) -> bool:
 def check_loops(wd) -> int:
     """Each program of LOOP_FOLDERS is right, and each planted fault of testdata/LOOPS.tsv turns its programs red."""
     fails, plants, made = 0, [[c.replace("\\n", "\n") for c in row] for row in rows_of("LOOPS")], {}
+    faults = list(dict.fromkeys(r[1] for r in plants if r[1] not in ("all", "off")))
     for folder, who, old, new, _ in plants:
-        for name in ["on", "1", "2", *(f"{d} off" for d in LOOP_FOLDERS)] if who == "all" else [f"{folder} off" if who == "off" else who]:
+        for name in ["on", *faults, *(f"{d} off" for d in LOOP_FOLDERS)] if who == "all" else [f"{folder} off" if who == "off" else who]:
             made.setdefault(name, []).append((old, new))
     with cf.ThreadPoolExecutor(3) as pool:
         made = {who: pool.submit(block_compiler, wd, f"loops {who}", *changes) for who, changes in made.items()}
         for folder, least in LOOP_FOLDERS.items():
             files, off = sorted((_DATA / folder).glob("*.mind")), made[f"{folder} off"].result()
-            for who in ("on", "1", "2"):
-                right = pool.map(loop_right, *zip(*((made[who].result(), off, wd, f) for f in files)))
-                got, red = {f.stem for f, ok in zip(files, right) if not ok}, {n for r in plants if r[:2] == [folder, who] for n in r[4].split()}
+            for who in ["on", *(w for w in faults if any(r[:2] == [folder, w] for r in plants))]:
+                red = {n for r in plants if r[:2] == [folder, who] for n in r[4].split()}
+                runs = files if who in ("on", "1", "2") else [f for f in files if f.stem in red]
+                got = {f.stem for f, ok in zip(runs, pool.map(loop_right, *zip(*((made[who].result(), off, wd, f) for f in runs)))) if not ok}
                 ok = not got and len(files) >= least if who == "on" else bool(red) and red <= got
                 print(f"  {'PASS' if ok else 'FAIL'}  {folder}: {f'{len(files)} programs, {least} or more' if who == 'on' else f'planted fault {who}'}, red {sorted(got)}")
                 fails += not ok
