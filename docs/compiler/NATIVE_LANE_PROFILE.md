@@ -93,7 +93,8 @@ The entry `fn main() -> unit` refuses (`lane.type.named`). An entry with no writ
 result builds, and its exit status is 0. The compiler has no
 trace hash for a function with no result: an image with one carries a source note, and
 `testdata/native_canaries/SOURCE_NOTES_UNIT.tsv` is the closed list of such
-conformance programs.
+conformance programs. A constant whose value is a calculation (`const K: i64 = 2 * 3 + 1;`)
+has no trace hash either; its closed list is `SOURCE_NOTES_CONST.tsv` beside it.
 
 Canonical intrinsic contracts supply the existing exact i64 ABI for allocation,
 loads, stores, read and write. The canonical contract marks store results

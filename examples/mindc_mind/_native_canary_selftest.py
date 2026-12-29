@@ -230,9 +230,9 @@ def _exit_cases(ctx: g.Ctx, rows: dict, root: pathlib.Path) -> list[tuple[bool, 
     note_row = f"{NOTE_PROGRAM}\t{g.NOTE_CLASS}\t{g.NOTE_KEY}"
     table.write_text(_table_text([rows[REAL_ROW]]), encoding="utf-8")
     notes.write_text(f"id\tclass\tkey\n{note_row}\n", encoding="utf-8")
-    strings, units = rep / g.STRING_NOTES.name, rep / g.UNIT_NOTES.name  # the closed lists: no row in a committed version
-    strings.write_text("id\tclass\tkey\n", encoding="utf-8")
-    units.write_text("id\tclass\tkey\n", encoding="utf-8")
+    closed = [(label, rep / path.name) for label, path in g.CLOSED_LISTS]  # no row in a committed version
+    for _, path in closed:
+        path.write_text("id\tclass\tkey\n", encoding="utf-8")
     clean_cons = g.CONSTRUCTS.read_text(encoding="utf-8")
     (rep / g.CONSTRUCTS.name).write_text(clean_cons, encoding="utf-8")
     ok = _git(rep, "init", "-q")[0] == 0 and _commit(rep, "plant")
@@ -275,16 +275,17 @@ def _exit_cases(ctx: g.Ctx, rows: dict, root: pathlib.Path) -> list[tuple[bool, 
     notes.write_text(f"id\tclass\tkey\n{note_row}\n{PLAIN_PROGRAM}\t{g.NOTE_CLASS}\t{g.NOTE_KEY}\n", encoding="utf-8")
     case("a source-note list longer than a committed one", 1, "the count may never grow")
     notes.write_text(f"id\tclass\tkey\n{note_row}\n", encoding="utf-8")
-    strings.write_text(f"id\tclass\tkey\n{note_row}\n", encoding="utf-8")
+    closed[0][1].write_text(f"id\tclass\tkey\n{note_row}\n", encoding="utf-8")
     case("a program in both source-note lists", 1, f"is a row of {notes.name} too")
     notes.write_text("id\tclass\tkey\n", encoding="utf-8")
-    case("a row moved to the closed String list", 1, "the list is closed")
-    units.write_text(f"id\tclass\tkey\n{note_row}\n", encoding="utf-8")
-    case("a program in both closed lists", 1, f"is a row of {strings.name} too")
-    strings.write_text("id\tclass\tkey\n", encoding="utf-8")
-    case("a row moved to the closed unit list", 1, "the list is closed")
+    closed[1][1].write_text(f"id\tclass\tkey\n{note_row}\n", encoding="utf-8")
+    case("a program in both closed lists", 1, f"is a row of {closed[0][1].name} too")
+    closed[1][1].write_text("id\tclass\tkey\n", encoding="utf-8")
+    for label, path in closed:
+        path.write_text(f"id\tclass\tkey\n{note_row}\n", encoding="utf-8")
+        case(f"a row moved to the closed {label} list", 1, "the list is closed")
+        path.write_text("id\tclass\tkey\n", encoding="utf-8")
     notes.write_text(f"id\tclass\tkey\n{note_row}\n", encoding="utf-8")
-    units.write_text("id\tclass\tkey\n", encoding="utf-8")
     table.write_text(_table_text([dict(rows[REAL_ROW], status="refused", key="lane.plant.key", image_sha256="-",
                                        seed_sha256="-")]), encoding="utf-8")
     case("a gated row edited to refused", 1, "gated in a committed version and not gated now")

@@ -24,7 +24,8 @@ testdata/native_canaries/SOURCE_NOTES_CLASS.tsv and n_type 1 must not; the count
 the count of any committed version of it. SOURCE_NOTES_STRING.tsv is a second, closed list for the String
 programs that the native lane builds since the 0.10.5 seed (the IR twin has no String function), and
 SOURCE_NOTES_UNIT.tsv a third for the program with a written result `unit` (the twin has no function with no
-result): each of their rows must be a row of every committed version of its list, so a row may only leave.
+result), and SOURCE_NOTES_CONST.tsv a fourth for the constant with a calculation (the twin has no trace of it):
+each of their rows must be a row of every committed version of its list, so a row may only leave.
 CONSTRUCTS.tsv names each construct that the native backend builds: a gated canary uses it, or the row has a reason.
 
 `--bless` writes the image and seed columns of gated rows whose only fault is the image or the seed, and
@@ -58,7 +59,7 @@ from lang_conformance_gate import (  # noqa: E402
     GAP_FIELDS, CorpusError, _image_runner, _start, _tsv, load_rows, ratchet_error, refusal_key, resolve_mindc)
 from _native_canary_table import (  # noqa: E402,F401
     BUILDS, CORPUS, DATA, DRIVERS, FIELDS, FIXTURES, HELPERS, IMPORT, NOTES, NOTE_CLASS, NOTE_KEY, RUNS, STATUSES,
-    CLOSED_LISTS, STRING_NOTES, SUBSTRATES, TABLE, TIMEOUTS, UNIT_NOTES, Ctx, _rust_string, closed_list_error, fixture_roots, fn_text,
+    CLOSED_LISTS, SUBSTRATES, TABLE, TIMEOUTS, Ctx, _rust_string, closed_list_error, fixture_roots, fn_text,
     gated_history_error, BASELINE, CONSTRUCTS, construct_cases, construct_errors, construct_text, emitter_sources, note_types,
     reference_guard_error, reference_state, release_verdict, inventory_error, load_table, reference, sha, source_text)
 from _selfhost_sources import FROZEN_SEED, core_limit_check  # noqa: E402
