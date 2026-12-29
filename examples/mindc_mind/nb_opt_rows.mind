@@ -30,7 +30,8 @@
 // the loop, a loop in it or an unknown kind; 3 a store to a name, or a `let` with the name of the counter or the bound; 4 an unknown call or
 // effect; 5 a load; 6 no store; 7 an address that does not grow by one number of 1 to 8;
 // 8 the stores do not cover the record; 9 the value changes; 10 a row that is always short;
-// 11 a counter that is not 64 bits wide; 12 too large; 13 a check that the test cannot ask.
+// 11 a counter that is not 64 bits wide; 12 too large; 13 a check that the test cannot ask;
+// 14 (asked by nbrw_fn for the whole program) memory that another process can see (nb_opt_private.mind).
 // PART RULE: intrinsics and other parts only.
 
 import nb_ast;

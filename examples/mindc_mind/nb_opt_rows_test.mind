@@ -20,7 +20,6 @@ import nb_opt_licm_facts;
 import nb_opt_rows_env;
 import nb_opt_rows_form;
 import nb_parse_node;
-import nb_parse_result;
 
 // A binop of 64-bit numbers with no place in the source.
 pub fn nbrw_op(op: i64, l: i64, r: i64) -> i64 {
@@ -32,6 +31,15 @@ pub fn nbrw_op(op: i64, l: i64, r: i64) -> i64 {
     if op > op_ne() {
         __mind_store_i64(n + 56, 64)
     }
+    n
+}
+
+// The number v with no place in the source: 1 in word 4 says that word 3 is the value. A leaf of
+// its own, since the part with the parser's one stands in a ring of imports.
+pub fn nbrw_int(v: i64) -> i64 {
+    let n: i64 = ast_new_leaf(ast_int_lit(), 0, 0);
+    __mind_store_i64(n + 24, v);
+    __mind_store_i64(n + 32, 1);
     n
 }
 
@@ -70,7 +78,7 @@ pub fn nbrw_at_last(rx: i64, e: i64) -> i64 {
     }
     if k == ast_ident() {
         if nbl_named(nbrw_w(rx, 0), nbrw_w(rx, 4), nbl_f(e, 1), nbl_f(e, 2)) == 1 {
-            return nbrw_op(op_sub(), nbrw_w(rx, 11), mk_syn_intlit(1));
+            return nbrw_op(op_sub(), nbrw_w(rx, 11), nbrw_int(1));
         }
         return e;
     }

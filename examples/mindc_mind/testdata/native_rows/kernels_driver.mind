@@ -2,8 +2,9 @@
 // The kernels of the row rule as bytes. The harness composes this file after
 // nb_emit_core.mind and nb_opt_rows_emit.mind and compiles the unit, so the bytes come from
 // the emitter itself. One record for each row of KERNELS.tsv: [length byte][bytes]; %fit for
-// the record sizes 1 to 8, then %fil for them, for the arena of a default image. Arguments in
-// the slots 20.., result in 30.
+// the record sizes 1 to 8, then %fil for them, for the arena of a default image; at last %fit3 in an
+// image whose memory another part lays out (no byte of it is an arena), and for an arena of 1 TiB.
+// Arguments in the slots 20.., result in 30.
 
 fn slots(ids: i64, i: i64) -> i64 {
     if i >= 5 {
@@ -13,8 +14,8 @@ fn slots(ids: i64, i: i64) -> i64 {
     slots(ids, i + 1)
 }
 
-fn record(kind: i64) -> i64 {
-    let code: String = nbrw_emit(string_new(), kind, slots(__mind_alloc(40), 0), 30, 16777216, nbrw_arena(1073741824, 0));
+fn record(kind: i64, arena: i64) -> i64 {
+    let code: String = nbrw_emit(string_new(), kind, slots(__mind_alloc(40), 0), 30, 16777216, arena);
     let n: i64 = string_len(code);
     let head: i64 = __mind_alloc(8);
     __mind_store_i8(head, n);
@@ -26,11 +27,11 @@ fn all(kind: i64, n: i64) -> i64 {
     if n <= 0 {
         return 0;
     }
-    record(kind) + all(kind + 1, n - 1)
+    record(kind, nbrw_arena(1073741824, 0)) + all(kind + 1, n - 1)
 }
 
 fn main() -> i64 {
-    let bytes: i64 = all(201, 8) + all(211, 8);
+    let bytes: i64 = all(201, 8) + all(211, 8) + record(203, nbrw_arena(1073741824, 1)) + record(203, nbrw_arena(1099511627776, 0));
     if bytes > 1000 {
         return 0;
     }
