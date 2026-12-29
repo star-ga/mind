@@ -12,6 +12,8 @@
 // PART RULE: intrinsics and other parts only.
 
 import nb_ast;
+import nb_lastdef;
+import nb_name_tables;
 import nb_paren;
 import nb_parse_words;
 import nb_prim_desc;
@@ -68,6 +70,32 @@ pub fn nb_none_due(buf: i64, node: i64, f: i64, lo: i64, hi: i64) -> i64 {
     }
     // "unit" as a little-endian word
     ((__mind_load_i64(buf + lo) & 4294967295) != 1953066613) as i64
+}
+
+// 1 when a `return` gives the value `node` in a function that has no result: its caller left no
+// place for one. The entry may give a value, which is not its status, and so may a call of a
+// function that has no result either. f = 0: no function is known.
+pub fn nb_value_surplus(buf: i64, node: i64, f: i64, frt: i64) -> i64 {
+    if f == 0 {
+        return 0;
+    }
+    if __mind_load_i64(f + 56) != ast_no_result() {
+        return 0;
+    }
+    let name: i64 = ast_child0(f);
+    // "main" as a little-endian word
+    if ast_span_hi(name) - ast_span_lo(name) + (__mind_load_i64(buf + ast_span_lo(name)) & 4294967295) == 1852399981 + 4 {
+        return 0;
+    }
+    let v: i64 = paren_inner(node);
+    if ast_kind(v) != ast_call() {
+        return 1 - is_ident_return(buf, ast_span_lo(node), ast_span_hi(node));
+    }
+    let k: i64 = nbfx_scan(frt, buf, ast_span_lo(ast_child0(v)), ast_span_hi(ast_child0(v)), frt_count(frt), 0);
+    if k < 0 {
+        return 0;
+    }
+    (frt_retty_hi(frt, k) > frt_retty_lo(frt, k)) as i64
 }
 
 // 1 when one of the two tags is that of an f64 and the other is not.

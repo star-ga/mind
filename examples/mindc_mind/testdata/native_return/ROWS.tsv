@@ -24,3 +24,8 @@ result.narrow	REFUSED:lane.type.mismatch	fn g(p: i64) -> i32 { if p == 0 { retur
 result.bool	REFUSED:lane.type.mismatch	fn g(p: i64) -> bool { if p == 0 { return; } return p > 3; } fn main() -> i64 { if g(5) { return 1; } return 2; }
 value.next.line	7	fn g(p: i64) -> i64 {\n    return\n        p + 3;\n}\nfn main() -> i64 { return g(4); }
 value.zero	0	fn g(p: i64) -> i64 { if p == 0 { return 0; } return 4; } fn main() -> i64 { return g(0); }
+none.value	REFUSED:lane.type.mismatch	fn f(p: i64) { if p == 0 { return 0; } print(p); } fn main() -> i64 { f(0); f(2); return 4; }
+none.value_last	REFUSED:lane.type.mismatch	fn f(p: i64) { print(p); return p; } fn main() -> i64 { f(2); return 4; }
+none.value_call	REFUSED:lane.type.mismatch	fn g() -> i64 { return 3; } fn f() { return g(); } fn main() -> i64 { f(); return 4; }
+none.call_of_none	4	fn g(p: i64) { let q = p; } fn f(p: i64) { if p == 0 { return g(p); } g(p); } fn main() -> i64 { f(0); f(1); return 4; }
+none.main	0	fn main() { return 5; }
