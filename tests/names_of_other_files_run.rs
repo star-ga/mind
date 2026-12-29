@@ -150,6 +150,14 @@ fn a_function_of_std_that_a_module_gives_on_is_hidden_by_no_other_file() {
             &format!("0 {show}"),
         );
     }
+    // `mindc test` calls the same functions, also where nothing uses what std.string gives on.
+    let main = format!(
+        "{std}import a;\nfn main() -> i64 {{ return 0; }}\n#[test]\nfn t_std() {{ {path} \
+         assert remove_recursive(string_addr(p)) == 0; assert a.gremove_recursive() == 41; }}\n"
+    );
+    let private = "fn remove_recursive(n: i64) -> i64 { return n + 40; }\n\
+                   pub fn gremove_recursive() -> i64 { return remove_recursive(1); }\n";
+    tested("std_test_run", &main, &[("a", private)], 1);
     // A `pub` function of an import stands before std, as each function of the program.
     let main = main_of("import std.fs;\nimport a;\n", "print(remove_recursive(2));");
     let shown = "pub fn remove_recursive(n: i64) -> i64 { return n + 40; }\n";

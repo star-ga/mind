@@ -359,8 +359,13 @@ pub(super) fn prepare_eval_support(path: &Path, source: &str) -> EvalSupport {
                         _ => None,
                     })
                     .collect::<Vec<_>>();
+                // One that this module gives on joins only where the program uses a name of it.
+                let given = crate::project::stdlib::given_on::passes(&parsed.module);
                 for import in &imports {
                     let Some(target) = scope.resolve_import_path(&owner, import) else {
+                        if given.contains(&import.join(".")) {
+                            continue;
+                        }
                         return EvalSupport {
                             setup_error: Some(format!(
                                 "unresolved evaluator import `{}` in bundled module `{owner}`",
