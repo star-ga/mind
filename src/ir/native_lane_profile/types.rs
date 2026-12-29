@@ -420,6 +420,11 @@ impl<'a> From<&'a Functions> for Callees<'a> {
     }
 }
 impl Callees<'_> {
+    /// Is `name` the builtin `sqrt`? A program may have a function of this name.
+    pub(super) fn is_sqrt(&self, name: &str) -> bool {
+        let tables = [self.user, self.externs, self.seed];
+        name == "sqrt" && !tables.iter().any(|table| table.contains_key(name))
+    }
     /// Every tier that defines `name`, in lookup order.
     pub(super) fn lookup(&self, name: &str) -> Vec<(Tier, Signature)> {
         let tables = [
@@ -432,6 +437,10 @@ impl Callees<'_> {
             .filter_map(|(tier, table)| table.get(name).map(|sig| (*tier, sig.clone())))
             .collect();
         hits.extend(intrinsic_signature(name).map(|sig| (Tier::Intrinsic, sig)));
+        if self.is_sqrt(name) {
+            let (params, result) = (vec![Ty::F64], Ty::F64);
+            hits.push((Tier::Intrinsic, Signature { params, result }));
+        }
         hits
     }
 }

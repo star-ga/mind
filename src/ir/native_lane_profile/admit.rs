@@ -114,31 +114,21 @@ impl Source<'_> {
                 equal(self.node(right, env)?, Ty::I64)?;
                 Ok(Ty::I64)
             }
-            Node::Neg { operand, .. } => {
-                let source_ty = self.node(operand, env)?;
-                if source_ty == Ty::Bool {
-                    return reject("lane.bool.width");
-                }
-                let ty = value(source_ty);
-                // Runtime f64 negation lowers through an integer zero (eval/lower.rs).
-                // Literal negation folds directly to ConstF64 and is safe here.
-                if ty == Ty::F64 && !matches!(operand.as_ref(), Node::Lit(Literal::Float(_), _)) {
-                    return reject("lane.source.float_neg_lowering");
-                }
-                if matches!(ty, Ty::I64 | Ty::F64 | Ty::Never) {
-                    Ok(ty)
-                } else {
-                    reject("lane.source.neg_type")
-                }
-            }
-            Node::Not { operand, .. } | Node::BitNot { operand, .. } => {
-                let ty = self.node(operand, env)?;
-                if ty == Ty::Bool {
-                    return reject("lane.bool.width");
-                }
-                equal(ty, Ty::I64)?;
-                Ok(Ty::I64)
-            }
+            // `-x` of an f64 is `-0.0 - x` in the lowered module, the sign bit in the compiler.
+            Node::Neg { operand, .. } => match self.node(operand, env)? {
+                Ty::Bool => reject("lane.bool.width"),
+                Ty::Store => Ok(Ty::I64),
+                ty @ (Ty::I64 | Ty::F64 | Ty::Never) => Ok(ty),
+                _ => reject("lane.source.neg_type"),
+            },
+            Node::Not { operand, .. } => match self.node(operand, env)? {
+                Ty::Bool => Ok(Ty::Bool),
+                ty => equal(ty, Ty::I64).map(|()| Ty::I64),
+            },
+            Node::BitNot { operand, .. } => match self.node(operand, env)? {
+                Ty::Bool => reject("lane.bool.width"),
+                ty => equal(ty, Ty::I64).map(|()| Ty::I64),
+            },
             Node::Let {
                 name,
                 ann,

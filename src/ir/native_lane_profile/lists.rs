@@ -60,12 +60,13 @@ pub(super) fn ir_type(name: &str, args: &[Ty], callees: &Callees) -> Option<Ty> 
     (helper(name, callees)? == args.len() && words).then_some(Ty::I64)
 }
 
-/// The runtime functions that `ir` calls: terminal edges of the closure.
+/// The runtime functions that `ir` calls, and `sqrt`: terminal edges of the closure.
 pub(super) fn edges(ir: &IRModule, callees: &Callees) -> BTreeMap<String, usize> {
     fn walk(body: &[Instr], callees: &Callees, out: &mut BTreeMap<String, usize>) {
         for instr in body {
             if let Instr::Call { name, .. } = instr {
-                out.extend(helper(name, callees).map(|arity| (name.clone(), arity)));
+                let sqrt = callees.is_sqrt(name).then_some(1);
+                out.extend(helper(name, callees).or(sqrt).map(|n| (name.clone(), n)));
             }
             for inner in crate::ir::instr_bodies(instr) {
                 walk(inner, callees, out);
