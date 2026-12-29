@@ -8,7 +8,7 @@ use super::admit_extern;
 use super::signature::{drops_last, signature};
 use super::types::{
     Callees, Check, Functions, LaneProfileRejection, Signature, Ty, ast_bin, binary, call_type,
-    equal, reject, unify, value,
+    equal, narrow, reject, unify, value,
 };
 use super::{alloc_size, arrays, lists, names};
 use crate::ast::{self, Literal, Node, TypeAnn};
@@ -150,22 +150,16 @@ impl Source<'_> {
                     value(init_ty)
                 };
                 if let Some(ann) = ann {
-                    let annotated = names::scalar_named(ann)?;
+                    let same = narrow(ann).filter(|small| *small == ty);
+                    let annotated = same.map_or_else(|| names::scalar_named(ann), Ok)?;
                     equal(ty, annotated)?;
                     if annotated == Ty::Bool {
                         ty = Ty::Bool;
                     }
                 }
-                // A `let _` discard of an i32 result binds no name: no later
-                // read finds it, so the narrow value never reaches i64 code.
-                if name == "_" && ann.is_none() && ty == Ty::I32 {
-                    env.remove(name);
-                    arrays::shadow(name, env);
-                    alloc_size::forget(name, env);
-                    return Ok(Ty::Unit);
-                }
-                // Never is an extern result: it matches the annotation already.
-                if !matches!(ty, Ty::I64 | Ty::Bool | Ty::F64 | Ty::List | Ty::Never) {
+                // Never is an extern result: it matches the annotation already. A narrow number
+                // keeps its type, so it reaches i64 code through a cast only.
+                if matches!(ty, Ty::Unit | Ty::Ptr | Ty::Store) {
                     return reject("lane.source.binding_type");
                 }
                 env.insert(name.clone(), ty);
@@ -319,19 +313,23 @@ impl Source<'_> {
             Node::As { expr, ty, .. } => {
                 let from = value(self.node(expr, env)?);
                 // Narrow source casts retain width semantics in subsequent expressions, but legacy
-                // scalar IR erases that information. The only float conversions are full-width
-                // i64 <-> f64: the marked compiler and MLIR both convert i64 -> f64 with IEEE
-                // round-to-nearest-even and f64 -> i64 by SATURATING truncation (NaN -> 0, out of
-                // range -> i64::MIN / i64::MAX). An integer cast to i32 / u32 / a pointer yields a
-                // value that no binding, operator or return accepts, so it reaches only an extern
-                // argument of that exact width or a further cast. See `conversion_type` for the IR.
+                // scalar IR erases that information. Both back ends convert i64 -> f64 with IEEE
+                // round-to-nearest-even and f64 -> an integer by SATURATING truncation (NaN -> 0,
+                // out of range -> the nearest number of the type). A value of i32 / u32 / 8 or 16
+                // bits / a pointer has no operator and no return, so it reaches only a binding of
+                // that type, an extern argument or a further cast. See `conversion_type` for the IR.
                 let int_like = matches!(from, Ty::I64 | Ty::I32 | Ty::U32 | Ty::Ptr | Ty::Never);
                 match ty {
-                    TypeAnn::ScalarI64 if int_like || from == Ty::F64 => Ok(Ty::I64),
+                    TypeAnn::ScalarI64 if int_like || matches!(from, Ty::F64 | Ty::Small(_)) => {
+                        Ok(Ty::I64)
+                    }
                     TypeAnn::ScalarF64 if matches!(from, Ty::I64 | Ty::Never) => Ok(Ty::F64),
                     TypeAnn::ScalarI32 if int_like => Ok(Ty::I32),
                     TypeAnn::ScalarU32 if int_like => Ok(Ty::U32),
                     TypeAnn::RawPtr { .. } if int_like => Ok(Ty::Ptr),
+                    ty if from == Ty::F64 => {
+                        narrow(ty).map_or_else(|| reject("lane.source.cast"), Ok)
+                    }
                     _ => reject("lane.source.cast"),
                 }
             }

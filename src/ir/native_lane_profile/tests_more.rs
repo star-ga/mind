@@ -230,9 +230,8 @@ fn a_pointer_discard_binding_stays_refused() {
     assert_eq!(err.construct, "lane.source.binding_type");
 }
 
-// A `let _` discard of an i32 value binds no name (std.net `tcp_close`). A
-// named i32 binding still refuses, and a later read of `_` finds nothing. An
-// extern result passes through either binding: the compiler judges it.
+// A `let _` discard of an i32 value binds no name that i64 code reads (std.net `tcp_close`), and
+// neither does a named one. An extern result passes through either binding: the compiler judges it.
 #[test]
 fn an_i32_discard_binds_no_name() {
     let admit = |body: &str| {
@@ -244,10 +243,12 @@ fn an_i32_discard_binds_no_name() {
     assert_eq!(admit("    let _ = getuid();"), Ok(()));
     assert_eq!(admit("    let _ = 5 as i32;"), Ok(()));
     assert_eq!(admit("    let u = getuid();"), Ok(()));
-    let named = admit("    let u = 5 as i32;").unwrap_err();
-    assert_eq!(named.construct, "lane.source.binding_type");
-    let read = admit("    let _ = 5;\n    let _ = 5 as i32;\n    let v: i64 = _;").unwrap_err();
-    assert_eq!(read.construct, "lane.source.unbound");
+    assert_eq!(admit("    let u = 5 as i32;"), Ok(()));
+    for name in ["_", "u"] {
+        let read =
+            format!("    let {name} = 5;\n    let {name} = 5 as i32;\n    let v: i64 = {name};");
+        assert_eq!(admit(&read).unwrap_err().construct, "lane.type.mismatch");
+    }
 }
 
 /// `print` is admitted only for a compiler with the `nbprint1` mark
