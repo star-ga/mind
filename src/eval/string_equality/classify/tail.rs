@@ -5,9 +5,10 @@
 //! The fact of the value of a list of statements, the scope at its last one, and the judgement
 //! of the value that a function body ends in.
 
+use std::cell::OnceCell;
 use std::rc::Rc;
 
-use crate::ast::Node;
+use crate::ast::{FnDefData, Module, Node};
 
 use super::super::facts::{Bound, Decls, Env, Fact, tuple_parts};
 use super::super::kinds::Num;
@@ -38,6 +39,47 @@ fn is_value(of: &Fact) -> bool {
 fn ends_in_a_value(env: &Env) -> bool {
     let result = env.get(OPEN_END).and_then(|end| end.shape.as_ref());
     result.is_some_and(is_value)
+}
+
+/// What the ways that end in no store give in a function without a written result.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Beside {
+    /// A list, a map or a set on each way.
+    Collection,
+    /// No line shows the type of the value.
+    Unseen,
+    Value,
+}
+
+/// The judgement of the ends of the functions of a file. Its declarations are read one time, for the
+/// first function that asks.
+pub(crate) struct Ends<'m> {
+    module: &'m Module,
+    decls: OnceCell<Decls>,
+}
+
+impl<'m> Ends<'m> {
+    pub(crate) fn of(module: &'m Module) -> Self {
+        let decls = OnceCell::new();
+        Ends { module, decls }
+    }
+
+    /// What `def`, a function of the file, gives beside its stores. A line that returns a value is
+    /// another way out: the store gives none then.
+    pub(crate) fn beside_stores(&self, def: &FnDefData) -> Beside {
+        let returns = |node: &Node| matches!(node, Node::Return { value: Some(_), .. });
+        if def.body.iter().any(|stmt| any(stmt, &returns)) {
+            return Beside::Value;
+        }
+        let items = || self.module.items.iter().collect::<Vec<_>>();
+        let decls = self.decls.get_or_init(|| Decls::new(self.module, &items()));
+        let env = open_end(&decls.fn_env(def), Fact::NUMBER, Fact::Never);
+        match decls.tail_of(&def.body, &env).map(|(_, fact, _)| fact) {
+            Some(Fact::Elems(..) | Fact::Map(..) | Fact::Vec(_)) => Beside::Collection,
+            None | Some(Fact::Unknown | Fact::Any | Fact::MaybeStr | Fact::Never) => Beside::Unseen,
+            Some(_) => Beside::Value,
+        }
+    }
 }
 
 /// Does every way through `node` leave the list that holds it?

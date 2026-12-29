@@ -108,13 +108,13 @@ mod walk;
 mod written;
 mod written_numbers;
 
-pub(crate) use addresses::loads_memory;
 use facts::Class;
 #[cfg(feature = "cross-module-imports")]
 pub(crate) use project::ProjectModules;
 pub(crate) use refusals::{LATER, LATER_IS_REFUSED, refusal_code, refusal_help, refusal_message};
 pub(crate) use refused::{Refused, RefusedKind, Soon};
 pub(crate) use text_keys::{mark as mark_text_key, text_key};
+pub(crate) use {addresses::loads_memory, classify::tail};
 
 /// Whether `fields` are the ones of the std `String` record. A struct of the program that is
 /// named `String` and has other fields is that struct: not compared and not typed as a string.

@@ -38,7 +38,7 @@ fn no_value(env: &Env) -> Fact {
         .map_or(Fact::NOTHING, |end| end.fact.clone())
 }
 
-pub(super) mod tail;
+pub(crate) mod tail;
 
 impl Decls {
     pub(super) fn classify(&self, node: &Node, env: &Env) -> Class {

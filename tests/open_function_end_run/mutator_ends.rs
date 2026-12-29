@@ -122,7 +122,8 @@ fn a_store_at_the_end_of_one_way_is_no_value_of_another_type() {
 
 /// Without a written result a store beside a list gives its list, as the other way does, in this file
 /// and in another one, and no read is warned; beside a number it gives 0 with the warning.
-/// Red when `beside_lists` always says no, and when `beside_a_value` does.
+/// The other forms of a list stand in `program_rows/store_beside_a_value.txt`.
+/// Red when `beside_stores` always says `Value`, and when `beside_a_value` says no.
 #[test]
 fn a_store_beside_a_list_gives_its_list() {
     let total = "fn total(a: array<i64>) -> i64 { let mut t = 0; for x in a { t = t + x; } t }\n\

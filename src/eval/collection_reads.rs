@@ -11,6 +11,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::ast::{self, Literal, Span};
 use crate::diagnostics::NO_VALUE_CODE;
+use crate::eval::string_equality::tail::Ends;
 use crate::eval::struct_resolver::{FieldAccessTypes, build_field_access_types};
 use crate::eval::type_aliases::LocalTypeAliases;
 use crate::type_checker::io_calls::is_unit;
@@ -60,14 +61,14 @@ pub(crate) fn unread_ends(ast: &ast::Module) -> Vec<(String, String)> {
     let aliases = LocalTypeAliases::new(&ast.items);
     let qualified = qualifiers(ast);
     // Made only for a method call that ends a function, and for a function without a result type.
-    let (types, own) = (OnceCell::new(), OnceCell::new());
+    let (types, own, open) = (OnceCell::new(), OnceCell::new(), Ends::of(ast));
     let mut defs = Vec::new();
     functions(&ast.items, &mut defs);
     let mut parts = BTreeSet::new();
     for (name, def) in defs {
         let result = def.ret_type.as_ref().map(|ty| aliases.resolve(ty));
-        if result.is_none() && open_mutator(def, own.get_or_init(|| own_mutators(ast, false)), ast)
-        {
+        let own = || own.get_or_init(|| own_mutators(ast, false));
+        if result.is_none() && open_mutator(def, own(), &open) {
             // It gives a value on some way only (`UNREAD_SOME`).
             parts.insert((name.clone(), "?".to_string()));
         }
@@ -164,8 +165,8 @@ fn chain(
 /// Refuse each call whose value is read and that reaches a function of `names`, or one of another
 /// file that gives no value; warn where only some way of the function gives none. A call that is
 /// a statement drops the value.
-pub(crate) fn refuse_reads(module: &ast::Module, names: BTreeSet<String>) {
-    let some = some_way_stores(module, &names);
+pub(crate) fn refuse_reads(module: &ast::Module, names: BTreeSet<String>, more: BTreeSet<String>) {
+    let some = &some_way_stores(module, &names) | &more;
     if names.is_empty() && some.is_empty() && !table::any_unread_end() {
         return;
     }
@@ -207,14 +208,14 @@ fn some_way_stores(module: &ast::Module, names: &BTreeSet<String>) -> BTreeSet<S
     if defs.is_empty() {
         return BTreeSet::new();
     }
-    let own = own_mutators(module, true);
+    let (own, ends) = (own_mutators(module, true), Ends::of(module));
     let left = |def: &ast::FnDefData| {
         let result = def
             .ret_type
             .as_ref()
             .map(|ty| aliases.resolve_with_imports(ty));
         result.map_or_else(
-            || open_mutator(def, &own, module),
+            || open_mutator(def, &own, &ends),
             |ty| is_number(&ty) && left_over(&def.body, Some(&own), false),
         )
     };

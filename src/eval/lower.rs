@@ -4070,7 +4070,7 @@ pub(crate) fn preprocess_collection_mutations(module: &ast::Module) -> Option<as
 #[cfg(feature = "std-surface")]
 fn preprocess_collection_mutations_only(module: &ast::Module) -> Option<ast::Module> {
     if !module_declares_collection(module) {
-        collection_result::refuse_reads(module, seen_store::in_file(module));
+        collection_result::refuse_reads(module, seen_store::in_file(module), Default::default());
         return None;
     }
     let mut m = module.clone();
@@ -4112,8 +4112,7 @@ fn preprocess_collection_mutations_only(module: &ast::Module) -> Option<ast::Mod
     }
     let resolved = crate::eval::struct_resolver::build_field_access_types(module);
     let aliases = super::type_aliases::LocalTypeAliases::new(&module.items);
-    let mut no_value = seen_store::in_file(module);
-    let own = collection_result::own_mutators(module, true);
+    let mut lost = collection_result::Lost::of(module, seen_store::in_file(module));
     for item in m.items.iter_mut() {
         if let ast::Node::FnDef(fd, _) = item {
             let mut collections = ScopeMap::default();
@@ -4142,12 +4141,10 @@ fn preprocess_collection_mutations_only(module: &ast::Module) -> Option<ast::Mod
                 .ret_type
                 .as_ref()
                 .map(|ty| aliases.resolve_with_imports(ty));
-            if collection_result::give(&mut fd.body, result.as_ref(), &own, &fd.params, module) {
-                no_value.insert(fd.name.clone());
-            }
+            lost.give(fd, result.as_ref());
         }
     }
-    collection_result::refuse_reads(&m, no_value);
+    lost.refuse_reads(&m);
     Some(m)
 }
 

@@ -1,0 +1,85 @@
+# A function without a result type that ends one way in a store of a collection. Beside a way that gives
+# a collection too, the store gives its own, by whatever form the other way gives one. Beside another
+# value it gives none: a read of the function has a warning, and the build gives 0. One section is one
+# program, read by tests/program_rows_run.rs.
+
+=== let_of_a_call | prints 401 302
+fn first(a: array<i64>) -> i64 { return a[0] * 100 + a.length; }
+fn make() -> array<i64> { return [4]; }
+fn f(k: i64, v: array<i64>) { if k > 0 { let z = make(); z } else { v.push(1); } }
+fn main() -> i64 { let v: array<i64> = [3]; print(first(f(1, v))); print(first(f(0, v))); return 0; }
+
+=== let_of_a_call_is_silent | silent no_value
+fn first(a: array<i64>) -> i64 { return a[0] * 100 + a.length; }
+fn make() -> array<i64> { return [4]; }
+fn f(k: i64, v: array<i64>) { if k > 0 { let z = make(); z } else { v.push(1); } }
+fn main() -> i64 { let v: array<i64> = [3]; print(first(f(1, v))); print(first(f(0, v))); return 0; }
+
+=== let_before_the_branch | prints 401 302
+fn first(a: array<i64>) -> i64 { return a[0] * 100 + a.length; }
+fn f(k: i64, d: array<i64>, v: array<i64>) { let z = d; if k > 0 { z } else { v.push(1); } }
+fn main() -> i64 { let v: array<i64> = [3]; let d: array<i64> = [4]; print(first(f(1, d, v))); print(first(f(0, d, v))); return 0; }
+
+=== literal | prints 402 302
+fn first(a: array<i64>) -> i64 { return a[0] * 100 + a.length; }
+fn f(k: i64, v: array<i64>) { if k > 0 { [4, 5] } else { v.push(1); } }
+fn main() -> i64 { let v: array<i64> = [3]; print(first(f(1, v))); print(first(f(0, v))); return 0; }
+
+=== field | prints 401 302
+struct Q { xs: array<i64> }
+fn first(a: array<i64>) -> i64 { return a[0] * 100 + a.length; }
+fn f(k: i64, q: Q, v: array<i64>) { if k > 0 { q.xs } else { v.push(1); } }
+fn main() -> i64 { let v: array<i64> = [3]; let q = Q { xs: [4] }; print(first(f(1, q, v))); print(first(f(0, q, v))); return 0; }
+
+=== row_of_a_list | prints 401 302
+fn first(a: array<i64>) -> i64 { return a[0] * 100 + a.length; }
+fn f(k: i64, l: array<array<i64>>, v: array<i64>) { if k > 0 { l[0] } else { v.push(1); } }
+fn main() -> i64 { let v: array<i64> = [3]; let l: array<array<i64>> = [[4]]; print(first(f(1, l, v))); print(first(f(0, l, v))); return 0; }
+
+=== function_of_another_file | prints 401 302
+import util;
+fn first(a: array<i64>) -> i64 { return a[0] * 100 + a.length; }
+fn f(k: i64, v: array<i64>) { if k > 0 { util.make() } else { v.push(1); } }
+fn main() -> i64 { let v: array<i64> = [3]; print(first(f(1, v))); print(first(f(0, v))); return 0; }
+--- util
+pub fn make() -> array<i64> { return [4]; }
+
+=== function_without_a_result_type | prints 401 302
+fn first(a: array<i64>) -> i64 { return a[0] * 100 + a.length; }
+fn g(d: array<i64>) { d }
+fn f(k: i64, d: array<i64>, v: array<i64>) { if k > 0 { g(d) } else { v.push(1); } }
+fn main() -> i64 { let v: array<i64> = [3]; let d: array<i64> = [4]; print(first(f(1, d, v))); print(first(f(0, d, v))); return 0; }
+
+=== hidden_parameter | prints 0
+fn f(d: array<i64>, k: i64, v: array<i64>) { let d = 5; if k > 0 { d } else { v.push(1); } }
+fn main() -> i64 { let v: array<i64> = [3]; print(f(v, 0, v)); return 0; }
+
+=== hidden_parameter_is_told | warned no_value | may give no value here
+fn f(d: array<i64>, k: i64, v: array<i64>) { let d = 5; if k > 0 { d } else { v.push(1); } }
+fn main() -> i64 { let v: array<i64> = [3]; print(f(v, 0, v)); return 0; }
+
+=== hidden_parameter_of_another_file | warned no_value | may give no value here
+import util;
+fn main() -> i64 { let v: array<i64> = [3]; print(util.f(v, 0, v)); return 0; }
+--- util
+pub fn f(d: array<i64>, k: i64, v: array<i64>) { let d = 5; if k > 0 { d } else { v.push(1); } }
+
+=== name_of_a_list_in_another_block | prints 5 0
+fn f(d: i64, k: i64, v: array<i64>) { if k > 9 { let d: array<i64> = [1]; print(d.length); } if k > 0 { d } else { v.push(1); } }
+fn main() -> i64 { let v: array<i64> = [3]; print(f(5, 1, v), f(5, 0, v)); return 0; }
+
+=== name_of_a_payload | prints 5 0
+enum E { A(i64), B }
+fn f(d: array<i64>, e: E, v: array<i64>) { match e { E::A(d) => { d }, E::B => { v.push(1); } } }
+fn main() -> i64 { let v: array<i64> = [3]; print(f(v, E::A(5), v), f(v, E::B, v)); return 0; }
+
+=== name_of_a_payload_is_told | warned no_value | may give no value here
+enum E { A(i64), B }
+fn f(d: array<i64>, e: E, v: array<i64>) { match e { E::A(d) => { d }, E::B => { v.push(1); } } }
+fn main() -> i64 { let v: array<i64> = [3]; print(f(v, E::A(5), v), f(v, E::B, v)); return 0; }
+
+=== type_that_is_not_seen | warned no_value | may give no value here
+fn first(a: array<i64>) -> i64 { return a[0] * 100 + a.length; }
+fn g(d: array<i64>) { d }
+fn f(k: i64, d: array<i64>, v: array<i64>) { if k > 0 { g(d) } else { v.push(1); } }
+fn main() -> i64 { let v: array<i64> = [3]; let d: array<i64> = [4]; print(first(f(1, d, v))); print(first(f(0, d, v))); return 0; }

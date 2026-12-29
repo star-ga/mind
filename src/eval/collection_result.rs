@@ -15,6 +15,7 @@ use std::collections::BTreeSet;
 use crate::ast::{self, Literal, TypeAnn};
 use crate::eval::operand_order::assigned::{self, Of};
 use crate::eval::operand_order::run_once;
+use crate::eval::string_equality::tail::{Beside, Ends};
 use crate::type_checker::io_calls::is_unit;
 use crate::type_checker::lowering_refusals::{COLLECTION_MUTATORS, collection_mutation_as_result};
 use crate::type_checker::nerve_walk;
@@ -85,20 +86,50 @@ pub(super) fn updates_field(owner: &ast::Node, field: &str, value: &ast::Node) -
         && COLLECTION_MUTATORS.contains(&method.as_str())
 }
 
+/// The functions of a file that get no value from a mutator that ends them.
+pub(super) struct Lost<'a> {
+    own: BTreeSet<&'static str>,
+    ends: Ends<'a>,
+    /// On each way.
+    every: BTreeSet<String>,
+    /// Where the mutator gives its collection, and no line shows that the other ways give one.
+    some: BTreeSet<String>,
+}
+
+impl<'a> Lost<'a> {
+    pub(super) fn of(module: &'a ast::Module, every: BTreeSet<String>) -> Self {
+        Lost {
+            own: own_mutators(module, true),
+            ends: Ends::of(module),
+            every,
+            some: BTreeSet::new(),
+        }
+    }
+
+    /// Give `def` the value of a mutator that ends it. Without a written result a mutator gives its
+    /// collection as the other ways do, and none beside a value that is no collection.
+    pub(super) fn give(&mut self, def: &mut ast::FnDefData, result: Option<&TypeAnn>) {
+        if result.is_none() && beside_a_value(&def.body, &self.own) {
+            let beside = self.ends.beside_stores(def);
+            if beside != Beside::Value {
+                end_with_place(&mut def.body);
+            }
+            if beside == Beside::Unseen {
+                self.some.insert(def.name.clone());
+            }
+        } else if give(&mut def.body, result, &self.own) {
+            self.every.insert(def.name.clone());
+        }
+    }
+
+    pub(super) fn refuse_reads(self, module: &ast::Module) {
+        refuse_reads(module, self.every, self.some);
+    }
+}
+
 /// Give `body` the value of its last statement when that is a mutator and `result`, with its
 /// aliases resolved, is a collection. True: `result` is another value, and no line gives one.
-/// Without a written result a mutator gives its collection only beside a way that gives one too.
-pub(super) fn give(
-    body: &mut Vec<ast::Node>,
-    result: Option<&TypeAnn>,
-    own: &BTreeSet<&str>,
-    params: &[ast::Param],
-    module: &ast::Module,
-) -> bool {
-    if result.is_none() && beside_a_value(body, own) && beside_lists(body, own, params, module) {
-        end_with_place(body);
-        return false;
-    }
+fn give(body: &mut Vec<ast::Node>, result: Option<&TypeAnn>, own: &BTreeSet<&str>) -> bool {
     match result {
         ty if ty.is_none_or(is_unit) => return false,
         Some(ty)
@@ -213,8 +244,8 @@ fn stores_at_end(body: &[ast::Node], own: Option<&BTreeSet<&str>>, every: bool) 
 }
 
 /// Does a read of `def`, which has no written result, get no value on a way that ends with a mutator?
-fn open_mutator(def: &ast::FnDefData, own: &BTreeSet<&str>, module: &ast::Module) -> bool {
-    beside_a_value(&def.body, own) && !beside_lists(&def.body, own, &def.params, module)
+fn open_mutator(def: &ast::FnDefData, own: &BTreeSet<&str>, ends: &Ends<'_>) -> bool {
+    beside_a_value(&def.body, own) && ends.beside_stores(def) != Beside::Collection
 }
 
 /// Does `body`, of a function without a written result, end with a mutator on one way and with a
@@ -234,46 +265,6 @@ fn beside_a_value(body: &[ast::Node], own: &BTreeSet<&str>) -> bool {
     ends_with(body.last(), &ends, true)
         && left_over(body, Some(own), false)
         && !left_over(body, Some(own), true)
-}
-
-/// Is each other way of `body` the name of a collection, or a call of a function of the file that
-/// gives one? No line returns a value then.
-fn beside_lists(
-    body: &[ast::Node],
-    own: &BTreeSet<&str>,
-    params: &[ast::Param],
-    module: &ast::Module,
-) -> bool {
-    let surface = |ty: &TypeAnn| {
-        super::is_array_surface_ty(ty)
-            || super::is_map_surface_ty(ty)
-            || super::is_set_surface_ty(ty)
-    };
-    let bound = |name: &str| {
-        let is = |node: &ast::Node| match node {
-            ast::Node::Let {
-                name: of,
-                ann: Some(ty),
-                ..
-            } => of == name && surface(ty),
-            _ => false,
-        };
-        params.iter().any(|p| p.name == name && surface(&p.ty))
-            || body.iter().any(|stmt| nerve_walk::any(stmt, &is))
-    };
-    let given = |callee: &str| {
-        module.items.iter().any(|item| {
-            matches!(item, ast::Node::FnDef(def, _)
-                if def.name == callee && def.ret_type.as_ref().is_some_and(surface))
-        })
-    };
-    let ends = |node: &ast::Node| match node {
-        ast::Node::Lit(Literal::Ident(name), _) => bound(name),
-        ast::Node::Call { callee, .. } => given(callee),
-        node => stores_at_end(std::slice::from_ref(node), Some(own), true),
-    };
-    let returns = |n: &ast::Node| matches!(n, ast::Node::Return { value: Some(_), .. });
-    ends_with(body.last(), &ends, true) && !body.iter().any(|stmt| nerve_walk::any(stmt, &returns))
 }
 
 /// Is `receiver` a variable that `body` binds to a new map or set of the language? It is no
