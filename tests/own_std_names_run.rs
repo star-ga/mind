@@ -238,6 +238,23 @@ fn a_name_that_the_program_imports_stays_refused_on_native() {
         said.contains("(lane.call.ambiguous) in fn `main`"),
         "{said}"
     );
+    // The text says which name it is and what to write.
+    for needle in ["`push`", "another name", "--backend mlir"] {
+        assert!(said.contains(needle), "{needle}\n{said}");
+    }
+    let list = "fn vec_push(a: i64, b: i64) -> i64 {\n    return a;\n}\n\
+                fn main() -> i64 {\n    let v: array<i64> = [1];\n    return vec_push(v[0], 2);\n}\n";
+    let (built, ran) = run(list, "native");
+    let said = String::from_utf8_lossy(&built.stderr);
+    assert_eq!((built.status.code(), ran), (Some(3), None), "{said}");
+    for needle in [
+        "(lane.call.ambiguous)",
+        "`vec_push`",
+        "another name",
+        "--backend mlir",
+    ] {
+        assert!(said.contains(needle), "{needle}\n{said}");
+    }
     let (built, ran) = run(own, "native");
     assert_eq!(ran, Some(7), "{}", String::from_utf8_lossy(&built.stderr));
 }
