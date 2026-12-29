@@ -18,7 +18,7 @@
 ))]
 
 mod common;
-use common::name_rows::{Files, gives, tested};
+use common::name_rows::{Files, gives, silent, tested};
 
 /// The targets that an alias `T` has here; the last program has no alias.
 const TARGETS: [&str; 7] = ["bool", "u8", "i32", "u64", "f64", "String", ""];
@@ -120,6 +120,72 @@ fn numbers_and_records_of_another_file_are_no_alias_of_this_one() {
     ];
     let setup = "let t = a.mk(); let p = a.some(); let l = P { q: a.mk(), r: 2 };";
     holds("far_record", setup, &values, &[], &[("a", a)]);
+}
+
+/// A generic function of another file, or of this one.
+const ID: &str = "pub fn id<T>(x: T) -> T { return x; }\n";
+
+/// `main` with `head` and `id`, called as `id`, prints 600, 4900000000 and 70001, in a build and in
+/// `mindc test`, and the check has no word for it.
+fn keeps_its_parameter(row: &str, head: &str, id: &str, files: Files) {
+    let values = [
+        ("300) + 300", 600i64),
+        ("n) * n", 4900000000),
+        ("n) + 1", 70001),
+    ];
+    let prints = values.map(|(e, _)| format!("print({id}({e}); "));
+    let asserts = values.map(|(e, want)| format!("assert {id}({e} == {want}; "));
+    let (prints, asserts) = (prints.concat(), asserts.concat());
+    let main = format!(
+        "{head}fn main() -> i64 {{ let n: i64 = 70000; {prints}return 0; }}\n\
+         #[test]\nfn t_values() {{ let n: i64 = 70000; {asserts}}}\n"
+    );
+    gives(row, &main, files, "600 4900000000 70001");
+    tested(row, &main, files, 1);
+    silent(row, &main, files, "warning");
+}
+
+/// `judge` of each file that writes the name `T` and means an alias of a third file by it, or has
+/// one of its own beside it: the third file is imported, or another one passes it on.
+fn beside_a_third_file(judge: impl Fn(&str, &str, Files)) {
+    let takes = "fn w(x: T) -> i64 { return 1; }\n";
+    for target in ["bool", "u8", "i16", "f64"] {
+        let private = format!("type T = {target};\npub fn k() -> i64 {{ return 1; }}\n");
+        let own = format!("import c;\ntype T = i64;\n{takes}");
+        judge(&format!("own_{target}"), &own, &[("c", &private)]);
+        let geo = format!("pub type T = {target};\n");
+        let given = format!("import geo;\n{takes}");
+        judge(&format!("given_{target}"), &given, &[("geo", &geo)]);
+        let passed = format!("import p;\n{takes}");
+        let files: Files = &[("geo", &geo), ("p", "pub import geo;\n")];
+        judge(&format!("passed_{target}"), &passed, files);
+    }
+}
+
+/// Each kind of type that this file can have under the name `T`.
+const TYPES: [(&str, &str); 4] = [
+    ("payload", "enum T { X(i64), Y }\n"),
+    ("numbers", "enum T { A = 5, B = 300 }\n"),
+    ("plain", "enum T { A, B }\n"),
+    ("record", "struct T { k: i64 }\n"),
+];
+
+// Mutants: the signature keeps `T` beside an alias, or beside a record and an enum, of the program.
+#[test]
+fn a_type_parameter_of_another_file_is_no_alias_of_a_third_one() {
+    beside_a_third_file(|row, head, files| {
+        let files = [files, &[("a", ID)]].concat();
+        let head = format!("import a;\n{head}");
+        keeps_its_parameter(&format!("{row}_far"), &head, "a.id", &files);
+    });
+}
+
+#[test]
+fn a_type_parameter_of_another_file_is_no_type_of_this_one() {
+    for (row, own) in TYPES {
+        let head = format!("import a;\n{own}");
+        keeps_its_parameter(&format!("{row}_far"), &head, "a.id", &[("a", ID)]);
+    }
 }
 
 /// The twin: in its own file the alias keeps its meaning beside such a name, in each place.

@@ -4,12 +4,13 @@
 
 //! A signature that names a type alias of another module (`types.Hash`) is read with the scalar
 //! type that the alias stands for: the caller of the function may not import that module, and
-//! the name alone lowers as `i64`.
+//! the name alone lowers as `i64`. A type parameter `T` in it is no type `T` of another file.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::ModuleTable;
 use crate::ast::{Module, Node, TypeAnn};
+use crate::eval::string_equality::opened;
 use crate::eval::type_aliases::LocalTypeAliases;
 
 /// The type names that one module declares, and the modules that it imports.
@@ -39,6 +40,19 @@ pub(super) fn resolve(table: &mut ModuleTable, parsed: &[(String, &Module)]) {
             let params = function.param_types.iter_mut();
             for ty in params.chain(function.ret_type.as_mut()) {
                 rewrite(&scopes, at, own, ty);
+            }
+            let is_type = |name: &&String| {
+                let mut files = scopes.values();
+                files.any(|file| file.aliases.contains_key(*name) || file.records.contains(*name))
+            };
+            // `T` of the function, read in another file, is no alias, record or enum `T` that this
+            // one sees: it gets a name that no type has. The parser does so beside an own alias.
+            let hidden: Vec<String> = own.iter().filter(is_type).cloned().collect();
+            if !hidden.is_empty() {
+                let params = function.param_types.iter_mut();
+                for ty in params.chain(function.ret_type.as_mut()) {
+                    *ty = opened(ty, &hidden);
+                }
             }
         }
     }

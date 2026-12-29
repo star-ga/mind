@@ -23,7 +23,7 @@ pub(in super::super) type Args<'a> = dyn Fn() -> Vec<Fact> + 'a;
 
 /// `ty` in the declaration of a function with the type parameters `names`: each one has a name here
 /// that no type has, for a type parameter hides a type of its name.
-pub(in super::super) fn opened(ty: &TypeAnn, names: &[String]) -> TypeAnn {
+pub(crate) fn opened(ty: &TypeAnn, names: &[String]) -> TypeAnn {
     let mut out = ty.clone();
     match &mut out {
         TypeAnn::Named(name) if names.contains(name) => *name = generic("", name),
