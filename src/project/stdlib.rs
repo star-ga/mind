@@ -185,6 +185,12 @@ pub fn is_shipped_std_module(module: &str) -> bool {
         || BUILTIN_STD_MODULES.contains(&module)
 }
 
+/// The dotted name that a source of a project has as a module of std: `crate.std.<m>` is the build's
+/// own `std.<m>`, and the shipped module of that name is not in the build, on each back end.
+pub(crate) fn own_std_name(module_path: &str) -> &str {
+    module_path.strip_prefix("crate.").unwrap_or(module_path)
+}
+
 /// The refusal for an import path that starts with `std` but names no
 /// shipped standard-library module; `None` for any other import.
 ///

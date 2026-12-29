@@ -51,6 +51,10 @@ pub struct LaneSeed<'a> {
     records: bool,
     /// The selected compiler carries the `nbsums01` mark (`with_sums`).
     sums: bool,
+    /// The modules whose text is not the shipped one: their sizes are proved (`with_others`).
+    others: &'a [usize],
+    /// The std modules that the project supplies itself: an import of one names no module here.
+    supplied: &'a [&'a str],
 }
 
 impl<'a> LaneSeed<'a> {
@@ -64,7 +68,28 @@ impl<'a> LaneSeed<'a> {
             own_names: false,
             records: false,
             sums: false,
+            others: &[],
+            supplied: &[],
         }
+    }
+
+    /// `others`: the modules with another text than the shipped one. `supplied`: those that the
+    /// project has a file for.
+    pub fn with_others(mut self, others: &'a [usize], supplied: &'a [&'a str]) -> Self {
+        self.others = others;
+        self.supplied = supplied;
+        self
+    }
+
+    /// The std modules that `source` imports from here.
+    pub(crate) fn imported<'s>(&self, source: &'s ast::Module) -> BTreeSet<&'s str> {
+        let mut imported = imported_std_modules(source);
+        imported.retain(|m| !self.supplied.contains(m));
+        imported
+    }
+
+    pub fn supplied(&self) -> &'a [&'a str] {
+        self.supplied
     }
 
     /// `marked` is the selected compiler's `nbsext01` mark: it binds the seed
@@ -243,7 +268,7 @@ fn reach<'s>(source: &ast::Module, seed: &'s LaneSeed) -> Check<Reached<'s>> {
             user.insert(def.name.as_str(), &**def);
         }
     }
-    let imported = imported_std_modules(source);
+    let imported = seed.imported(source);
     let mut wanted = BTreeSet::new();
     calls(&source.items, &mut wanted);
     wanted.retain(|n| intrinsic_arity(n).is_none());
@@ -332,15 +357,16 @@ impl Reached<'_> {
     // a reached body reading one refuses `lane.source.unbound`; bind them when
     // a seed helper the lane must admit needs one.
     ///
-    /// Every reached seed body is walked at loop depth 0 with the size proof
-    /// off: the blob already ships those dynamic sizes.
+    /// Every reached seed body is walked at loop depth 0. The size proof is off for a shipped
+    /// text, which was written with those dynamic sizes, and on for each other one.
     fn walk(&self, callees: Callees, seed: &LaneSeed) -> Check<()> {
         let refuse = |r: LaneProfileRejection, f: &SeedFn<'_>, name: &str| {
             r.located(f.span.start())
                 .in_seed(seed.modules[f.module], name)
         };
         for (name, f) in &self.functions {
-            walk_function(f.def, &self.tier[name], &BTreeMap::new(), callees, false)
+            let prove = seed.others.contains(&f.module);
+            walk_function(f.def, &self.tier[name], &BTreeMap::new(), callees, prove)
                 .map_err(|r| refuse(r, f, name))?;
         }
         Ok(())

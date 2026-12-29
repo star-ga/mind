@@ -15,7 +15,7 @@
 
 const NAME: &[u8] = b"__mind_open";
 const HOSTED: &[u8] = b"lane_open_hosted";
-const HELPER: &[u8] = b"
+pub(super) const HELPER: &str = "
 fn lane_open_hosted(path: i64) -> i64 {
     let fd: i64 = __mind_open(path);
     if fd < 0 {
@@ -26,7 +26,7 @@ fn lane_open_hosted(path: i64) -> i64 {
 ";
 
 pub(super) fn host_open_errors(sources: &mut [Vec<u8>]) {
-    let mut helper = HELPER;
+    let mut helper = HELPER.as_bytes();
     for src in sources.iter_mut().filter(|src| holds(src, NAME)) {
         let code = code_only(src);
         let mut out = Vec::with_capacity(src.len() + 16);

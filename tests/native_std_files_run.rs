@@ -278,7 +278,7 @@ fn the_nanoseconds_of_std_time_are_those_of_the_system() {
     assert!(before <= now && now <= nanoseconds(), "{before} {now}");
     let (printed, errors) = run(own);
     assert!(
-        printed.is_none() && errors.contains("__mind_now_ns"),
+        printed.is_none() && errors.contains("(lane.call.unknown) in fn `main`"),
         "{errors}"
     );
 }

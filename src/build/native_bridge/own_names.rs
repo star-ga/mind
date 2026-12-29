@@ -14,7 +14,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use super::namespace::{function_visibility, omit_private_seed_in};
 use crate::ast::Module;
 use crate::ir::native_closure::{ClosureRejection, ast_definition_counts};
-use crate::ir::native_lane_profile::{LaneSeed, imported_std_modules};
+use crate::ir::native_lane_profile::LaneSeed;
 
 /// The names that a definition of `ast` may not have: `reserved` (each function of the std text)
 /// for a compiler without the mark, else the public functions of the modules that `ast` imports.
@@ -32,7 +32,7 @@ pub(super) fn refused(
     if !defined.keys().any(|name| reserved.contains(name)) {
         return BTreeSet::new();
     }
-    let imported = imported_std_modules(ast);
+    let imported = seed.imported(ast);
     let mut public = BTreeSet::new();
     for (module, source) in seed.modules().iter().zip(seed.sources()) {
         if !imported.contains(module) {

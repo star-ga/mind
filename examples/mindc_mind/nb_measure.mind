@@ -22,7 +22,9 @@ pub fn nb_cap_measure_v1() -> i64 {
 // 94 now_ns, 13 bytes: only the text of std calls it (the check of a program refuses the name, E2024).
 pub fn nbm_intrinsic_id(buf: i64, lo: i64, hi: i64) -> i64 {
     if hi - lo == 13 {
-        return nbm_now_id(buf, lo);
+        if nbm_now_name(buf, lo) == 1 {
+            return 94;
+        }
     }
     if hi - lo != 16 {
         return 0 - 1;
@@ -36,14 +38,12 @@ pub fn nbm_intrinsic_id(buf: i64, lo: i64, hi: i64) -> i64 {
     0 - 1
 }
 
-pub fn nbm_now_id(buf: i64, lo: i64) -> i64 {
+// 1 iff the 13 bytes at buf+lo are `__mind_now_ns`.
+pub fn nbm_now_name(buf: i64, lo: i64) -> i64 {
     if nbm_bytes_eq(buf, lo, 7953185892337540959, 8) == 0 {
-        return 0 - 1;
+        return 0;
     }
-    if nbm_bytes_eq(buf, lo + 8, 495772989295, 5) == 0 {
-        return 0 - 1;
-    }
-    94
+    nbm_bytes_eq(buf, lo + 8, 495772989295, 5)
 }
 
 // sys 93 sys_perf_event_open: exact 26-byte callee span at buf+lo.
