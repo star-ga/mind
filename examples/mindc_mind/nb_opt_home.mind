@@ -34,6 +34,7 @@
 //   +256 for each entry that begins an operation: the registers that its record code
 //        touches, -1 not read yet (nbhc_op_mask), and the numbers of its addresses, added up
 //   +264 where the jump back of each loop comes to (nb_opt_turn.mind)
+//   +272 the blocks of the frame of the last run (nbh_frame_is)
 // PART RULE: intrinsics and other parts only.
 
 import std.string;
@@ -132,7 +133,7 @@ pub fn nbh_final(plan: i64) -> i64 {
     0
 }
 pub fn nbh_new(n_params: i64, cap: i64) -> i64 {
-    let hp: i64 = nbh_fill(__mind_alloc(272), 34, 0);
+    let hp: i64 = nbh_fill(__mind_alloc(280), 35, 0);
     __mind_store_i64(hp, 1);
     __mind_store_i64(hp + 8, n_params);
     __mind_store_i64(hp + 24, __mind_alloc(cap * 24));
@@ -144,9 +145,10 @@ pub fn nbh_new(n_params: i64, cap: i64) -> i64 {
     __mind_store_i64(hp + 200, 0 - 1);
     hp
 }
-pub fn nbh_frame_is(hp: i64, at: i64, frame: i64) -> i64 {
+pub fn nbh_frame_is(hp: i64, at: i64, frame: i64, blocks: i64) -> i64 {
     __mind_store_i64(hp + 232, at);
     __mind_store_i64(hp + 240, frame);
+    __mind_store_i64(hp + 272, blocks);
     0
 }
 pub fn nbh_fill(t: i64, n: i64, v: i64) -> i64 {

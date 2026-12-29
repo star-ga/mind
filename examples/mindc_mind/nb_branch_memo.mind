@@ -18,9 +18,10 @@ import nb_region_tables;
 // (nb_alloc_select.mind), 0 unless a production route stores it. +152 and +160 are
 // the question and the answer of a condition (nb_cond_jump.mind). The body whose array
 // literals have no mark yet is +168 (nb_frame_array.mind), the words of the frame blocks so
-// far +176 (nbfb_sum), the places of the asserts +184 (nb_assert.mind). WORDS.md has the list.
+// far +176 (nbfb_sum), the places of the asserts +184 (nb_assert.mind), the chain of the frame blocks +192
+// (nbfb_note). WORDS.md has the list.
 pub fn nbwm_cell() -> i64 {
-    let c: i64 = __mind_alloc(192);
+    let c: i64 = __mind_alloc(200);
     __mind_store_i64(c + 128, 0);
     __mind_store_i64(c + 136, 0);
     __mind_store_i64(c + 144, 0);
@@ -29,6 +30,7 @@ pub fn nbwm_cell() -> i64 {
     __mind_store_i64(c + 168, 0);
     __mind_store_i64(c + 176, 0);
     __mind_store_i64(c + 184, 0);
+    __mind_store_i64(c + 192, 0);
     c
 }
 

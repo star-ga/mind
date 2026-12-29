@@ -35,8 +35,7 @@ import nb_ast;
 import nb_paren;
 import nb_lane_scan;
 import nb_lastdef;
-import nb_const_list;
-import nb_sum_type;
+import nb_lane_text;
 
 // The key of a String NAME in context c: byte c of the two packed words
 // (contexts 0 to 7, then 8 to 15): 39 17 39 17 21 37 18 17 | 19 17 20 17 23 24 34 17.
@@ -53,6 +52,9 @@ pub fn nbls_ident_key(c: i64) -> i64 {
 // and deeper (the inner node). The site 4294967296 means none yet.
 pub fn nbls_note(w: i64, key: i64, site: i64, depth: i64) -> i64 {
     let best: i64 = __mind_load_i64(w + 8);
+    if nblv_std(w, key, site) == 1 {
+        return 0;
+    }
     if site > best {
         return 0;
     }
@@ -338,23 +340,10 @@ pub fn nbls_env_after(w: i64, st: i64, env: i64) -> i64 {
     rec
 }
 
-// 1 iff node (under parentheses) is a String value: a string literal, a String
-// name, an element of a constant list of texts or a call of a kept fn with a String result.
-pub fn nbls_is_strval(w: i64, node: i64, env: i64) -> i64 {
-    let u: i64 = paren_inner(node);
-    if ast_kind(u) == ast_str_lit() {
-        return 1;
-    }
-    if nbls_call_is_str(w, u) + ncl_is_text(u) > 0 {
-        return 1;
-    }
-    nbls_ident_is_str(w, u, env)
-}
-
-// 1 iff node is a call of a kept fn with a String result, or the record of a text in a std body.
+// 1 iff node is a call of a kept fn with a String result.
 pub fn nbls_call_is_str(w: i64, node: i64) -> i64 {
     if ast_kind(node) != ast_call() {
-        return nbsm_std_text(__mind_load_i64(w), node, __mind_load_i64(w + 96));
+        return 0;
     }
     let f: i64 = nbls_find(w, 56, ast_span_lo(ast_child0(node)), ast_span_hi(ast_child0(node)));
     if f == 0 {

@@ -12,7 +12,7 @@
 # Bounded-profile (explicit layout) allocator runtime, emitted ONCE at code
 # offset 0 of every explicit-layout image. Placeholders (patched per image):
 #   0x1111111111111101 A    arena base
-#   0x1111111111111102 A8   A + 8 (header address of cursor offset 0)
+#   0x1111111111111102 A8   A + 8 (header address of cursor offset 0; the code takes it from A)
 #   0x1111111111111103 ST   state page (last 4096 bytes of the arena)
 #   0x1111111111111104 OB   overflow base (stack top + guard); a default-layout image patches OB = A,
 #                            so the overflow mapping is refused and a full arena exits 70
@@ -69,9 +69,9 @@ rt_alloc:                       # rsi = n
     mov qword ptr [r9 + 592], 0 # a library call stops on out of memory
 ab_body:
 .endif
-    xor eax, eax
     test rsi, rsi
-    jle pub_out
+    jle free_out                # n <= 0: 0
+ab_go:
     call round_n
     call do_alloc
     jmp pub_out
@@ -86,6 +86,7 @@ rt_free:                        # rdi = p
     push r10
     push r11
     movabs r9, 0x1111111111111103
+fr_body:
     call valid
     test rax, rax
     jz free_out
@@ -108,31 +109,12 @@ rt_realloc:                     # rdi = p, rsi = n
     mov qword ptr [r9 + 592], 0
 rb_body:
 .endif
+    test rsi, rsi
+    js free_out                 # n < 0: 0, p stays live
     test rdi, rdi
-    jnz ra_have_p
-    xor eax, eax
+    jz ab_go                    # realloc(NULL, n) = alloc(n); n == 0: a minimum block
     test rsi, rsi
-    js pub_out                  # realloc(NULL, n<0) = NULL
-    jz ra_min                   # realloc(NULL, 0) = malloc(0): a minimum block
-    call round_n
-    call do_alloc
-    jmp pub_out
-ra_min:
-    mov esi, 24
-    call do_alloc
-    jmp pub_out
-ra_have_p:
-    test rsi, rsi
-    jg ra_resize
-    jl ra_ret0                  # n<0: fails, p stays live
-    call valid                  # n==0: free(p), NULL
-    test rax, rax
-    jz ra_ret0
-    call do_free
-ra_ret0:
-    xor eax, eax
-    jmp pub_out
-ra_resize:
+    jz fr_body                  # n == 0: free(p), 0
     call round_n                # rsi = r
     call valid                  # rax = p (rdx = s, r8 = lim) or 0
     test rax, rax
@@ -144,10 +126,8 @@ ra_resize:
     cmp rcx, 32
     jb pub_out
     push rax
-    mov r10, [rax - 8]
-    and r10, 2
-    or r10, rsi
-    mov [rax - 8], r10          # header = r | P
+    and qword ptr [rax - 8], 2
+    or [rax - 8], rsi           # header = r | P
     lea rdi, [rax + rsi]        # remainder header
     lea rdx, [rcx - 8]
     mov [rdi], rdx              # in-use remainder of size leftover-8
@@ -159,8 +139,7 @@ ra_grow:
     lea rcx, [rax + rdx]        # next header
     movabs r10, 0x1111111111111101
     mov r11, [r10]
-    movabs r10, 0x1111111111111102
-    add r11, r10                # TOP
+    lea r11, [r11 + r10 + 8]    # TOP
     cmp rcx, r11
     jne ra_nbr
     lea rcx, [rax + rsi]        # new TOP = d + r
@@ -180,18 +159,13 @@ ra_top_o:
     mov rcx, rdx
     pop rdx
 ra_top_commit:
-    movabs r10, 0x1111111111111102
-    mov r11, rcx
-    sub r11, r10
     movabs r10, 0x1111111111111101
+    lea r11, [rcx - 8]
+    sub r11, r10
     mov [r10], r11              # cursor
-    mov r10, [rax - 8]
-    and r10, 2
-    or r10, rsi
-    mov [rax - 8], r10          # header = r | P
-    lea rdi, [rax + rdx]        # zero [d+s, d+r)
-    call zero_mark
-    jmp pub_out
+    and qword ptr [rax - 8], 2
+    or [rax - 8], rsi           # header = r | P
+    jmp ra_nzero                # zero [d+s, d+r)
 ra_nbr:
     cmp rcx, r8
     jae ra_move
@@ -214,10 +188,8 @@ ra_nbr:
     sub rcx, rsi
     cmp rcx, 32
     jb ra_absorb_all
-    mov r10, [rax - 8]
-    and r10, 2
-    or r10, rsi
-    mov [rax - 8], r10          # header = r | P
+    and qword ptr [rax - 8], 2
+    or [rax - 8], rsi           # header = r | P
     lea rdi, [rax + rsi]        # remainder header (free; its successor keeps P)
     sub rcx, 8
     lea r10, [rcx + 1]
@@ -233,17 +205,13 @@ ra_nbr:
     lea rcx, [rax + rsi]
     jmp ra_nzero
 ra_absorb_all:
-    mov r10, [rax - 8]
-    and r10, 2
-    or r10, r11
-    mov [rax - 8], r10          # header = combined | P
+    and qword ptr [rax - 8], 2
+    or [rax - 8], r11           # header = combined | P
     lea rcx, [rax + r11]
     cmp rcx, r8
-    jae ra_az
+    jae ra_nzero
     and qword ptr [rcx], -3     # successor: previous block now in use
-ra_az:
-    lea rcx, [rax + r11]
-ra_nzero:
+ra_nzero:                       # rcx = end of the block
     lea rdi, [rax + rdx]
     call zero_mark
     jmp pub_out
@@ -305,9 +273,7 @@ rn_ok:
     ret
 
 valid:                          # rdi = p -> rax = p, rdx = size, r8 = lim | rax = 0
-    xor eax, eax
-    test rdi, rdi
-    jz v_no
+    xor eax, eax                # a null pointer is below the arena
     test dil, 7
     jnz v_no
     movabs rcx, 0x1111111111111105
@@ -338,8 +304,7 @@ v_no:
 lim:                            # rax = d -> r8 = end of the block's live region; clobbers r10
     movabs r10, 0x1111111111111101
     mov r8, [r10]
-    movabs r10, 0x1111111111111102
-    add r8, r10                 # TOP
+    lea r8, [r8 + r10 + 8]      # TOP
     lea r10, [rax - 8]
     cmp r10, r9
     jae lim_o
@@ -504,10 +469,8 @@ da_take:
     sub r8, rsi
     cmp r8, 32
     jb da_all
-    mov r10, [rax - 8]
-    and r10, 2
-    or r10, rsi
-    mov [rax - 8], r10
+    and qword ptr [rax - 8], 2
+    or [rax - 8], rsi
     lea rdi, [rax + rsi]
     sub r8, 8
     lea r10, [r8 + 1]
@@ -534,8 +497,7 @@ da_zero:
 da_bump:
     movabs r10, 0x1111111111111101
     mov rcx, [r10]
-    movabs r10, 0x1111111111111102
-    lea rax, [r10 + rcx]        # TOP
+    lea rax, [r10 + rcx + 8]    # TOP
     lea rdx, [rax + rsi + 8]
     cmp rax, r9
     ja da_in_o
@@ -573,10 +535,9 @@ da_in_o:
     jbe da_commit
     call map_to
 da_commit:
-    movabs r10, 0x1111111111111102
-    mov rcx, rdx
-    sub rcx, r10
     movabs r10, 0x1111111111111101
+    lea rcx, [rdx - 8]
+    sub rcx, r10
     mov [r10], rcx
     mov [rax], rsi
     add rax, 8
@@ -615,8 +576,7 @@ df_place:
     lea rax, [rdi + rdx + 8]    # next header
     movabs r10, 0x1111111111111101
     mov rcx, [r10]
-    movabs r11, 0x1111111111111102
-    add rcx, r11
+    lea rcx, [rcx + r10 + 8]    # TOP
     cmp rax, rcx
     je df_retreat
     lea rcx, [rdx + 1]
@@ -629,8 +589,8 @@ df_ins:
     lea rax, [rdi + 8]
     jmp insert
 df_retreat:
-    mov rcx, rdi
-    sub rcx, r11
+    lea rcx, [rdi - 8]
+    sub rcx, r10
     mov [r10], rcx              # cursor = h
     lea r10, [r9 + 560]
     cmp rdi, r9
@@ -644,25 +604,14 @@ df_r1:
     sub rcx, rax
     cmp rcx, 0x100000
     jl df_out
-    push rdi
-    push rsi
-    push rdx
-    push r10
-    push rax
     mov rdi, rax
     mov rsi, rcx
     mov edx, 4
     mov eax, 28
-    syscall
-    mov rcx, rax
-    pop rax
-    pop r10
-    pop rdx
-    pop rsi
-    pop rdi
-    test rcx, rcx
+    syscall                     # keeps every register but rax, rcx and r11
+    test rax, rax
     jnz df_out
-    mov [r10], rax              # pages above the new top read zero again
+    mov [r10], rdi              # pages above the new top read zero again
 df_out:
     ret
 

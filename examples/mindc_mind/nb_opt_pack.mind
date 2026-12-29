@@ -12,13 +12,14 @@
 // the stops and their order are those of the long forms.
 //
 // A function with a form that nb_opt_pack_read.mind does not know, or with a jump or a call that does not meet
-// the start of an instruction, keeps its bytes.
+// the start of an instruction, keeps its bytes. The stop of an `assert` stands as it is, in pieces (nbpk_still).
 //
 // `map` has one word for each byte of the function: 0 inside of an instruction, and at its start the answer
 // of nbpr_read + 2^20 * its new length. `to` has the new place of each start.
 // PART RULE: std.* and other parts only.
 
 import std.string;
+import nb_opt_home_code;
 import nb_opt_pack_read;
 
 pub fn nbpk_unit() -> i64 {
@@ -55,12 +56,40 @@ pub fn nbpk_scan(base: i64, n: i64, map: i64) -> i64 {
         z = z + 1;
     }
     let mut at: i64 = 0;
+    let mut still: i64 = 0;
     while at < n {
-        let w: i64 = nbpr_read(base + at);
-        __mind_store_i64(map + at * 8, w + nbpk_unit() * nbpk_least(base + at, w, at));
-        at = nbpk_next(at, w % 32, n);
+        still = nbpk_still(base, n, at, still);
+        let e: i64 = nbpk_entry(base, at, still);
+        __mind_store_i64(map + at * 8, e);
+        at = nbpk_next(at, e % 32, n);
     }
     nbpr_is(at, n)
+}
+
+// The place behind the bytes that stand as they are: the stop of an `assert` with the line that it writes
+// (nbhd_trap). It names the line by its distance, and both move together. A place at or before `at`: none.
+pub fn nbpk_still(base: i64, n: i64, at: i64, still: i64) -> i64 {
+    if at < still {
+        return still;
+    }
+    at + nbhd_trap(base, n, at)
+}
+
+// Such bytes go in pieces: an instruction has 15 bytes at most, and so has a piece.
+pub fn nbpk_piece(left: i64) -> i64 {
+    if left > 15 {
+        return 15;
+    }
+    left
+}
+
+// The word of the instruction or of the piece at `at`.
+pub fn nbpk_entry(base: i64, at: i64, still: i64) -> i64 {
+    if at < still {
+        return nbpk_piece(still - at) * (nbpk_unit() + 1);
+    }
+    let w: i64 = nbpr_read(base + at);
+    w + nbpk_unit() * nbpk_least(base + at, w, at)
 }
 
 // The place behind an instruction of `len` bytes; one past the end for a form that is not known.

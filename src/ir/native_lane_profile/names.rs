@@ -10,12 +10,15 @@ use super::types::{Check, LaneProfileRejection, Ty, scalar};
 use crate::ast::{Node, TypeAnn};
 use crate::ir::Instr;
 
-/// [`scalar`], a declared record, a list or a sum, with the generic type refusal replaced by the annotation's name.
+/// [`scalar`], a declared record, a list or a sum, with the generic type refusal replaced by the
+/// annotation's name.
 pub(super) fn scalar_named(ann: &TypeAnn, records: &Records) -> Check<Ty> {
-    match ann {
-        TypeAnn::Named(name) if records.has(name) => return Ok(Ty::I64),
-        _ if records.is_list(ann) => return Ok(Ty::List),
-        _ => {}
+    let known = match ann {
+        TypeAnn::Named(name) => records.named(name),
+        _ => records.list(ann),
+    };
+    if let Some(ty) = known {
+        return Ok(ty);
     }
     if let Some(sum) = super::sums::named(ann, records) {
         return sum;

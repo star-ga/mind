@@ -29,7 +29,7 @@ from _selfhost_sources import (_REPO, COMPILER_COMPONENTS, FROZEN_SEED, capture_
 # a bounded case that is a fixture with the line added (no fixture file holds the line).
 RET0_LINE = "// mind: native_alloc = ret0\n"
 # The parts behind the register seam of nb_emit_core.mind: an encoder table unit that takes the seam takes them too.
-SEAM_PARTS = ("nb_opt_level.mind", "nb_opt_regs.mind", "nb_opt_lsra_scan.mind", "nb_opt_lsra_check.mind", "nb_opt_lsra.mind")
+SEAM_PARTS = ("nb_opt_level.mind", "nb_opt_home.mind", "nb_opt_regs.mind", "nb_opt_lsra_scan.mind", "nb_opt_lsra_check.mind", "nb_opt_lsra.mind")
 BUMP_LINE = "// mind: native_alloc = bump\n"
 NOLINE, LINE_PREFIX = "nol_", "line_"
 _DATA = pathlib.Path(__file__).resolve().parent / "testdata"
@@ -124,6 +124,7 @@ _WALK_SEL = (
     "nbas_if", "nbas_expr", "nbas_stmt", "nbas_fn", "nbas_step_a", "nbas_step_b",
     "nbas_phase_a", "nbas_qlen", "nbas_phase_b", "nbas_zero", "nbas_walk", "nbas_phase_b_if",
 )
+_WALK_DEPTH = ("nbad_deeper", "nbad_is_realloc", "nbad_hit", "nbad_entry", "nbad_entry_fn", "nbad_entry_depth")
 # The driver's own image is BUMP: the free sits in the walked tree, not in a loop of this source.
 # Names in the buffer: main / step1 / __mind_free. Dirt of word 1 covers the mark nbas_walk allocates;
 # exit 33 means the walk zeroed that mark and found the free, 4 means the mark stayed queued, 1 means
@@ -161,7 +162,8 @@ _WALK_DRIVER = (
 def _walk_mark_source(src_dir: pathlib.Path) -> bytes:
     ast = (src_dir / "nb_ast.mind").read_text()
     sel = (src_dir / "nb_alloc_select.mind").read_text()
-    return (_extract_fns(ast, _WALK_AST) + _extract_fns(sel, _WALK_SEL) + _WALK_DRIVER).encode()
+    depth = (src_dir / "nb_alloc_depth.mind").read_text()
+    return (_extract_fns(ast, _WALK_AST) + _extract_fns(depth, _WALK_DEPTH) + _extract_fns(sel, _WALK_SEL) + _WALK_DRIVER).encode()
 
 
 _CELL_ZERO_DRIVER = """

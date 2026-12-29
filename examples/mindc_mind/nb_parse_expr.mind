@@ -15,6 +15,7 @@ import nb_parse_type_end;
 import nb_line_end;
 import nb_parse_ops;
 import nb_parse_primary;
+import nb_sum_match;
 
 // ===== Primary / prefix parser =====
 
@@ -245,6 +246,9 @@ pub fn parse_operand_rest(toks: Vec, pos: i64, buf: i64, recv: i64) -> ParseResu
 // One postfix of `recv` at `pos`, or `recv` at the same place when there is none. The cast is
 // not among them.
 pub fn parse_postfix_one(toks: Vec, pos: i64, buf: i64, recv: i64) -> ParseResult {
+    if nbsm_asks(toks, buf, pos) == 1 {
+        return pr_new(pos + 1, nbsm_try(recv, tok_hi(toks, pos)));
+    }
     // `EXPR[IDX]` index postfix (fixed i64 arrays). Binds tighter than any
     // infix operator (consumed here BEFORE parse_pratt), so `a[0] + a[1]`
     // parses `(a[0]) + (a[1])`. The index is a full expression (no_struct

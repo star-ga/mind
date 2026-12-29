@@ -1,14 +1,15 @@
 // Copyright 2026 STARGA Inc.
 // Licensed under the Apache License, Version 2.0.
 
-//! The names that the user image and the std seed share: the modules an image imports, and the
-//! part of the image that a call in a reached seed body meets.
+//! The names that the user image and the std seed share: the modules an image imports, the records
+//! of the seed, and the part of the image that a call in a reached seed body meets.
 
 use super::super::admit::Admitted;
 use super::super::records::Records;
-use super::super::types::{Callees, Functions};
-use super::Reached;
-use crate::ast::{self, Node};
+use super::super::signature::signature;
+use super::super::types::{Callees, Check, Functions, Signature};
+use super::{LaneSeed, Reached};
+use crate::ast::{self, FnDefData, Node, TypeAnn};
 use std::collections::BTreeSet;
 
 /// The `<m>` of each `import std.<m>` of `source`, at any depth.
@@ -24,6 +25,34 @@ pub(crate) fn imported_std_modules(source: &ast::Module) -> BTreeSet<&str> {
         });
     }
     imported
+}
+
+/// The records that the seed declares, for a compiler that takes records.
+pub(super) fn std_records(seed: &LaneSeed) -> Check<BTreeSet<String>> {
+    let items = seed.parsed()?.iter().flat_map(|module| &module.items);
+    let records = items.filter_map(|item| match item {
+        Node::StructDef { name, .. } if seed.records => Some(name.clone()),
+        _ => None,
+    });
+    Ok(records.collect())
+}
+
+/// The signature of the seed function `def` for a program: a record of `std_records` in it is one
+/// that the program hands on (`Records::declare_closed`).
+pub(super) fn seen(
+    def: &FnDefData,
+    std_records: &BTreeSet<String>,
+    records: &mut Records,
+) -> Check<Signature> {
+    let types = def.params.iter().map(|param| &param.ty);
+    for ty in types.chain(&def.ret_type) {
+        if let TypeAnn::Named(name) = ty {
+            if name != "String" && std_records.contains(name) {
+                records.declare_closed(name);
+            }
+        }
+    }
+    signature(def, records)
 }
 
 /// The part of the user image a seed body's calls collide with.
@@ -71,7 +100,7 @@ impl Reached<'_> {
         Shadow {
             user: named(&facts.user, !own_names),
             externs,
-            records: self.records.clone(),
+            records: self.words.clone(),
         }
     }
 }

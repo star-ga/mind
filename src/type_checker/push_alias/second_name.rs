@@ -10,6 +10,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::parts::{Open, path};
+use super::strict::{Changing, changes_first};
 use crate::ast::{FnDefData, Module, Node, TypeAnn};
 use crate::type_checker::nerve_walk;
 use crate::type_checker::slice_abi::std_callee;
@@ -148,9 +149,6 @@ impl Same {
     }
 }
 
-/// The functions of the file that push into a parameter, with its number and the word for it.
-pub(super) type Changing = BTreeMap<String, (usize, &'static str)>;
-
 /// What a push changes in place: the path of the variable and the word for its value.
 pub(super) struct Changed {
     pub(super) path: String,
@@ -210,15 +208,15 @@ pub(super) fn changed(own: &BTreeSet<String>, changing: &Changing, node: &Node) 
     match node {
         Node::Paren(inner, _) => changed(own, changing, inner),
         Node::Call { callee, args, span } => {
-            if let Some((at, word)) = changing.get(callee) {
+            if let Some((at, word)) = changing.by.get(callee) {
                 return Some(Changed {
                     path: path(args.get(*at)?)?,
                     word,
                     by: Some(callee.clone()),
                 });
             }
-            let word = pushes(callee)?;
-            if own.contains(callee) || !std_callee(callee, *span) {
+            let word = pushes(callee, changing.strict)?;
+            if own.contains(callee) || !(changing.strict || std_callee(callee, *span)) {
                 return None;
             }
             Some(Changed {
@@ -254,17 +252,17 @@ pub(super) fn changed(own: &BTreeSet<String>, changing: &Changing, node: &Node) 
 }
 
 /// The word for the value that a function of std changes in place.
-fn pushes(callee: &str) -> Option<&'static str> {
+fn pushes(callee: &str, strict: bool) -> Option<&'static str> {
     match callee {
         "string_push_byte" | "string_push_str" | "string_push_i64" => Some("text"),
         "map_insert" | "map_insert_str" => Some("map"),
-        _ => None,
+        _ => (strict && changes_first(callee)).then_some("list"),
     }
 }
 
 /// The functions of `module` that push into a parameter.
-pub(super) fn changing(module: &Module, own: &BTreeSet<String>) -> Changing {
-    let mut found = Changing::new();
+pub(super) fn changing(module: &Module, own: &BTreeSet<String>, strict: bool) -> Changing {
+    let mut found = Changing::empty(strict);
     // A call that hands a parameter on: the caller, its parameter, the callee and the place.
     let mut handed = Vec::new();
     for item in &module.items {
@@ -276,23 +274,28 @@ pub(super) fn changing(module: &Module, own: &BTreeSet<String>) -> Changing {
     }
     loop {
         let more = handed.iter().filter(|(caller, _, callee, at)| {
-            let taken = found.get(callee).is_some_and(|(taken, _)| taken == at);
-            !found.contains_key(caller) && taken
+            let taken = found.argument(callee) == Some(*at);
+            !found.by.contains_key(caller) && taken
         });
-        let more = more.map(|(name, at, callee, _)| (name.clone(), (*at, found[callee].1)));
+        let more = more.map(|(name, at, callee, _)| (name.clone(), (*at, found.by[callee].1)));
         let more: Vec<_> = more.collect();
         if more.is_empty() {
+            let second = handed.iter().any(|(caller, param, callee, at)| {
+                found.argument(callee) == Some(*at) && found.argument(caller) != Some(*param)
+            });
+            found.twice = found.twice.or((strict && second).then_some(0));
             return found;
         }
-        found.extend(more);
+        found.by.extend(more);
     }
 }
 
 type Handed = (String, usize, String, usize);
 
 /// The word for a value of the type `ty` that a push changes in place.
-fn shared(ty: &TypeAnn) -> Option<&'static str> {
+fn shared(ty: &TypeAnn, strict: bool) -> Option<&'static str> {
     match ty {
+        TypeAnn::Named(name) if strict && matches!(name.as_str(), "Vec" | "Args") => Some("list"),
         TypeAnn::Named(name) if matches!(name.as_str(), "String" | "string") => Some("text"),
         TypeAnn::Named(name) if name == "Map" => Some("map"),
         TypeAnn::Generic { name, .. } if name == "map" => Some("map"),
@@ -308,7 +311,7 @@ fn parameters(
     handed: &mut Vec<Handed>,
 ) {
     for (at, param) in fd.params.iter().enumerate() {
-        let Some(word) = shared(&param.ty) else {
+        let Some(word) = shared(&param.ty, found.strict) else {
             continue;
         };
         let mut names = BTreeSet::from([param.name.clone()]);
@@ -316,14 +319,16 @@ fn parameters(
             // Which push of a nested statement stands behind a new value is not followed.
             nerve_walk::walk(stmt, &mut |node| {
                 if !std::ptr::eq(node, stmt) {
-                    renewed(node, own, &names).into_iter().for_each(|name| {
-                        names.remove(&name);
-                    });
+                    renewed(node, own, &names, found.strict)
+                        .into_iter()
+                        .for_each(|name| {
+                            names.remove(&name);
+                        });
                 }
             });
             let mut pushed = false;
             nerve_walk::walk(stmt, &mut |node| {
-                pushed |= pushes_into(node, own, &names);
+                pushed |= pushes_into(node, own, &names, found.strict);
                 if let Node::Call { callee, args, .. } = node {
                     let given = |arg: &Node| path(arg).is_some_and(|path| names.contains(&path));
                     let places = args.iter().enumerate().filter(|(_, arg)| given(arg));
@@ -335,10 +340,17 @@ fn parameters(
                 }
             });
             if pushed {
-                found.insert(fd.name.clone(), (at, word));
-                return;
+                if found.by.contains_key(&fd.name) {
+                    found.twice = Some(stmt.span().start());
+                    return;
+                }
+                found.by.insert(fd.name.clone(), (at, word));
+                if !found.strict {
+                    return;
+                }
+                break;
             }
-            if let Some(name) = renewed(stmt, own, &names) {
+            if let Some(name) = renewed(stmt, own, &names, found.strict) {
                 names.remove(&name);
             } else if let Node::Let { name, value, .. } | Node::Assign { name, value, .. } = stmt {
                 if path(value).is_some_and(|path| names.contains(&path)) {
@@ -349,17 +361,27 @@ fn parameters(
     }
 }
 
-fn pushes_into(node: &Node, own: &BTreeSet<String>, names: &BTreeSet<String>) -> bool {
-    let change = changed(own, &Changing::new(), node);
+fn pushes_into(
+    node: &Node,
+    own: &BTreeSet<String>,
+    names: &BTreeSet<String>,
+    strict: bool,
+) -> bool {
+    let change = changed(own, &Changing::empty(strict), node);
     change.is_some_and(|change| names.contains(&change.path))
 }
 
 /// The one of `names` that `node` gives another value than the text of the parameter.
-fn renewed(node: &Node, own: &BTreeSet<String>, names: &BTreeSet<String>) -> Option<String> {
+fn renewed(
+    node: &Node,
+    own: &BTreeSet<String>,
+    names: &BTreeSet<String>,
+    strict: bool,
+) -> Option<String> {
     let (Node::Let { name, value, .. } | Node::Assign { name, value, .. }) = node else {
         return None;
     };
     let same = path(value).is_some_and(|path| names.contains(&path));
-    let keeps = same || pushes_into(value, own, names);
+    let keeps = same || pushes_into(value, own, names, strict);
     (names.contains(name) && !keeps).then(|| name.clone())
 }

@@ -10,19 +10,22 @@
 mod live;
 mod parts;
 mod second_name;
+mod strict;
 use std::collections::{BTreeMap, BTreeSet};
+pub(crate) use strict::second_name_of_a_change;
 
 use super::{Pretty, nerve_walk};
 use crate::ast::{Module, Node};
 use live::Live;
 use parts::{Jump, Open, bound, declared, jump, own_functions, path, push_of, report};
-use second_name::{Changed, Changing, Join, Same, changed, changing};
+use second_name::{Changed, Join, Same, changed, changing};
+use strict::Changing;
 
 pub(super) fn check(module: &Module, src: &str, file: Option<&str>, errors: &mut Vec<Pretty>) {
     let own = own_functions(module);
     let mut walk = Walk {
         // The modules of std change what they are given, as their callers know.
-        changing: (!in_std()).then(|| changing(module, &own)),
+        changing: (!in_std()).then(|| changing(module, &own, false)),
         own,
         ..Walk::default()
     };
@@ -59,6 +62,8 @@ struct Walk {
     turned: Vec<Join>,
     /// The names that the ways around this place declare, from the head of its loop on.
     scope: BTreeSet<String>,
+    /// The rule of the native back end.
+    strict: Option<strict::Strict>,
 }
 
 /// One way through a part of a function: the names that it binds, then its parts.
@@ -164,6 +169,7 @@ impl Walk {
             }),
         }
         self.others(node);
+        self.hold_parts(node);
     }
 
     fn changed(&self, node: &Node) -> Option<Changed> {
@@ -176,7 +182,12 @@ impl Walk {
             return;
         };
         for other in self.same.others(&change.path) {
-            self.open.add(change.open_on(node, other));
+            let open = change.open_on(node, other);
+            if strict::is_unseen(other) {
+                self.found.insert(open.at, open.message);
+            } else {
+                self.open.add(open);
+            }
         }
     }
 
@@ -254,6 +265,7 @@ impl Walk {
     fn way(&mut self, binds: &[&str], parts: &[&Node]) -> Vec<Open> {
         let (mark, start) = (self.open.mark(), self.same.mark().1);
         binds.iter().for_each(|name| self.open.kill(name));
+        binds.iter().for_each(|name| self.hold(name));
         self.locals
             .extend(binds.iter().map(|name| name.to_string()));
         let own = parts.iter().flat_map(|part| declared(part));
@@ -262,7 +274,10 @@ impl Walk {
         let new: Vec<&str> = names
             .filter(|name| self.scope.insert(name.to_string()))
             .collect();
-        parts.iter().for_each(|part| self.node(part));
+        for part in parts {
+            self.node(part);
+            self.change_at_end(part);
+        }
         // A jump takes the joins of its way with it, before the names of the way are gone.
         match parts.last().and_then(|last| jump(last)) {
             Some(Jump::Break) => self.parted.extend(self.same.held(start, &self.scope)),
