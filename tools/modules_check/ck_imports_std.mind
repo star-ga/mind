@@ -44,7 +44,7 @@ fn ck_imp_std_seed(t: i64) -> i64 {
     ck_file(t, "src/a.mind", "pub fn f() -> i64 { 42 }\n");
     ck_names_four(t, "src/main.mind", "result 0\nbuild crate.a crate", "result 0\nbuild crate");
 
-    // Shipped: only a native build cannot have it.
+    // Shipped and not in the seed: it joins the native build.
     ck_case(t, "imp-std-unseeded");
     ck_names_main(t);
     ck_file(t, "src/main.mind", "import std.entropy;\nfn main() -> i64 { 0 }\n");
@@ -52,8 +52,15 @@ fn ck_imp_std_seed(t: i64) -> i64 {
     ck_load(t, 0, "", "", "result 0\nbuild crate.a crate");
     ck_load(t, 1, "src/main.mind", "", "result 0\nbuild crate");
     ck_load(t, 2, "", "", "result 0\nbuild crate.a crate");
-    ck_load(t, 3, "", "", "result 1\nerror scope.std_module_not_in_native_seed src/main.mind:1:1\nbuild crate");
-    ck_says(t, 0, "std.entropy");
+    ck_load(t, 3, "", "", "result 0\nbuild crate");
+
+    // Shipped, with names that another module has too: only a native build cannot have it.
+    ck_case(t, "imp-std-names-twice");
+    ck_names_main(t);
+    ck_file(t, "src/main.mind", "import std.posix;\nfn main() -> i64 { 0 }\n");
+    ck_load(t, 2, "", "", "result 0\nbuild crate");
+    ck_load(t, 3, "", "", "result 1\nerror scope.std_name_declared_twice src/main.mind:1:1\nbuild crate");
+    ck_says(t, 0, "std.posix");
 
     // Built in, without a source: a note on route 3.
     ck_case(t, "imp-std-builtin");
@@ -72,7 +79,7 @@ fn ck_imp_std_unseeded(t: i64) -> i64 {
     ck_file(t, "src/a.mind", "import std.entropy;\npub fn f() -> i64 { 1 }\n");
     ck_load(t, 1, "src/main.mind", "", "result 0\nbuild crate crate.a");
     ck_load(t, 2, "", "", "result 0\nbuild crate.a crate");
-    ck_load(t, 3, "", "", "result 1\nerror scope.std_module_not_in_native_seed src/a.mind:1:1\nbuild crate crate.a");
+    ck_load(t, 3, "", "", "result 0\nbuild crate crate.a");
 
     ck_case(t, "imp-std-unseeded-beside");
     ck_names_main(t);

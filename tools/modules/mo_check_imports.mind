@@ -145,9 +145,10 @@ fn mo_check_import(mo: i64, f: i64, im: i64) -> i64 {
             let b: i64 = mo_say_import(mo, 0, "scope.std_module_not_in_native_seed", f, im);
             buf_push_str(b, " names a module without a source: a native build has nothing of it to call")
         }
-        if (kind & 10) == 0 {
-            let b: i64 = mo_say_import(mo, 1, "scope.std_module_not_in_native_seed", f, im);
-            buf_push_str(b, " names a module of the standard library that a native build cannot use")
+        // Each other shipped module joins the build that imports it.
+        if mo_name_is(mo, path, "std.posix") == 1 {
+            let b: i64 = mo_say_import(mo, 1, "scope.std_name_declared_twice", f, im);
+            buf_push_str(b, " has names that another module of the standard library declares too, and a native build has one table for them")
         }
     }
     0
