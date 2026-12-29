@@ -55,7 +55,8 @@ pub fn nbi_is_load(buf: i64, leaf: i64) -> i64 {
     __mind_load_i64(buf + lo) == 7809070704261685087 && (__mind_load_i64(buf + lo + 8) & 72057594037927935) == 14696524988834159
 }
 
-// 1 iff leaf is `__mind_bits_to_f64` or `__mind_f64_to_bits`: the same 64 bits, no memory, no stop.
+// 1 iff leaf is `__mind_bits_to_f64` or `__mind_f64_to_bits`: the same 64 bits, but a NaN
+// becomes the canonical one; no memory, no stop. So no rule may cancel the pair.
 pub fn nbi_is_bits(buf: i64, leaf: i64) -> i64 {
     let lo: i64 = nbl_f(leaf, 1);
     if nbl_f(leaf, 2) - lo != 18 {

@@ -125,23 +125,15 @@ def check_exec_retry(wd: pathlib.Path) -> int:
 
 _DATA = pathlib.Path(__file__).resolve().parent / "testdata"
 _FULL = b"// mind: native_opt = full\n"
-# table -> the least count of rows: names declared again with the other type (i64, f64) in every kind of block; the integer type of a value (width and sign) in every form; the scrutinee of a
-# match, which runs one time, and the type of its value inside of an expression; the cast of a u64 to f64 and of an f64 to a narrow integer; programs that need two of these at once; `/` and
-# `%` at every signed width, native only, and of numbers that the parser makes; a constant whose name a loop, a let, a match arm or a parameter takes; the operand of a unary `-` or `!`; the
-# end of an `if` or `match` that starts a statement; std fns that a program does not name, has a name of, or finds in one slot of the table of names; the words of a `let` at their places; the
-# count of an array type and of its literal; a line end inside of a statement; an f64 and an integer in a place of the other type; guards that no other row reaches; the range rule of the
-# standard library; programs that the file ends in; numbers with and without a prefix, and a number with a slot, an element or a call behind it; a `continue`, `break` or `return` inside of a
-# value, in each place of a value; the order of an index, a store, a record literal and the head of a match; the payload name of an enum, a call of a value, a loop exit with no loop round it,
-# a loop in the place of a value, and a file that is cut; an i64 constant with an expression as its value, and a constant list; a tuple `let`; a `let` inside a range `for` over an outer name
-# or over the counter; system calls in the place of the C functions that std declares; a `return` with no value; an array of a `let` in the frame of its function, and one that something keeps.
-VALUE_TABLES = {"native_names/ROWS": 365, "native_names/WIDTHS": 166, "native_names/TYPES": 298,
-                "native_match_head/ROWS": 122, "native_match_head/WIDTHS": 349, "native_u64_f64/ROWS": 30, "native_f64_narrow/ROWS": 108, "native_const_list/ROWS": 48, "native_let_tuple/ROWS": 34, "native_crossed/ROWS": 61, "native_div/ROWS": 226, "native_div/NARROW": 204, "native_div/PLACE": 128,
-                "native_loop_const/ROWS": 216, "native_loop_const/MODULES": 124, "native_loop_const/PAIRS": 130, "native_loop_const/LET": 30,
-                "native_unary/ROWS": 58, "native_form_end/ROWS": 61, "native_std_trim/ROWS": 19,
-                "native_let_head/ROWS": 24, "native_array_count/ROWS": 22, "native_line_end/ROWS": 56, "native_type_store/ROWS": 54, "native_guards/ROWS": 6, "native_std_range/ROWS": 54,
-                "native_unfinished/ROWS": 79, "native_numbers/ROWS": 339, "native_numbers/PARTS": 91,
-                "native_forms/EXITS": 234, "native_forms/ORDER": 59, "native_forms/NAMES": 165,
-                "native_const_expr/ROWS": 77, "native_for_scope/ROWS": 10, "native_sys_rows/ROWS": 23, "native_return/ROWS": 22, "native_frame_array/ROWS": 49}
+# table -> the least count of rows: names declared again with the other type (i64, f64) in every kind of block; the integer type of a value (width and sign) in every form; the scrutinee of a match, which runs one time, and the type of its value inside of an expression; the cast of a u64 to f64 and of an f64 to a narrow integer;
+# programs that need two of these at once; `/` and `%` at every signed width, native only, and of numbers that the parser makes; a constant whose name a loop, a let, a match arm or a parameter takes; the operand of a unary `-` or `!`; the end of an `if` or `match` that starts a statement; std fns that a program does not name, has
+# a name of, or finds in one slot of the table of names; the words of a `let` at their places; the count of an array type and of its literal; a line end inside of a statement; an f64 and an integer in a place of the other type; guards that no other row reaches; the range rule of the standard library; programs that the file ends
+# in; numbers with and without a prefix, and a number with a slot, an element or a call behind it; a `continue`, `break` or `return` inside of a value, in each place of a value; the order of an index, a store, a record literal and the head of a match; the payload name of an enum, a call of a value, a loop exit with no loop round
+# it, a loop in the place of a value, and a file that is cut; an i64 constant with an expression as its value, and a constant list; a tuple `let`; a `let` inside a range `for` over an outer name or over the counter; system calls in the place of the C functions that std declares; a `return` with no value; an array of a `let` in the
+# frame of its function, and one that something keeps.
+VALUE_TABLES = {"native_names/ROWS": 365, "native_names/WIDTHS": 166, "native_names/TYPES": 298, "native_match_head/ROWS": 122, "native_match_head/WIDTHS": 349, "native_u64_f64/ROWS": 30, "native_f64_narrow/ROWS": 108, "native_const_list/ROWS": 48, "native_let_tuple/ROWS": 34, "native_crossed/ROWS": 61, "native_div/ROWS": 226, "native_div/NARROW": 204, "native_div/PLACE": 128,
+                "native_loop_const/ROWS": 216, "native_loop_const/MODULES": 124, "native_loop_const/PAIRS": 130, "native_loop_const/LET": 30, "native_unary/ROWS": 58, "native_form_end/ROWS": 61, "native_std_trim/ROWS": 19, "native_let_head/ROWS": 24, "native_array_count/ROWS": 22, "native_line_end/ROWS": 56, "native_type_store/ROWS": 54, "native_guards/ROWS": 6, "native_std_range/ROWS": 54,
+                "native_unfinished/ROWS": 79, "native_numbers/ROWS": 339, "native_numbers/PARTS": 91, "native_forms/EXITS": 234, "native_forms/ORDER": 59, "native_forms/NAMES": 165, "native_const_expr/ROWS": 77, "native_for_scope/ROWS": 10, "native_sys_rows/ROWS": 23, "native_return/ROWS": 22, "native_frame_array/ROWS": 49}
 # The parts that hold MIND text in words -> the prefix of their functions.
 _LIST_TEXT = {pathlib.Path(__file__).with_name("nb_list_text.mind"): "nbgl", pathlib.Path(__file__).with_name("nb_sum_text.mind"): "nbsm"}
 
@@ -305,54 +297,62 @@ def check_frame_block(wd) -> int:
     return fails
 
 
-# The rules for loops: testdata/<folder>/*.mind -> the least count of programs. A program yes_* has another image without the
-# rule of its folder, each other one the same, and refused_* has none. A first line `// args: ..` names the runs. The programs of
-# LOOP_OTHER only have to give equal output: numbers in an address, an assert in a callee, and a table that pays in a test build only.
-LOOP_FOLDERS = {"native_row_test": 53, "native_loop_fill": 42, "native_loop_keep": 48, "native_loop_ahead": 63, "native_masked_copy": 99}
+# The rules for loops: testdata/<folder>/*.mind -> the least count of programs. A program yes_* has another image without the rule of its folder, each other one the same, and refused_* has none. A first line `// args: ..` names the runs. The programs of LOOP_OTHER only have to give equal output: numbers in an address, an assert in
+# a callee, and a table that pays in a test build only.
+LOOP_FOLDERS = {"native_row_test": 53, "native_loop_fill": 42, "native_loop_keep": 48, "native_loop_ahead": 63, "native_masked_copy": 101}
 # The first bytes of a block that reads a table (nb_table_bytes.mind, nb_masked_copy_bytes.mind), and the programs that have it: no other one has.
 LOOP_BLOCKS = {"f20f2cc0f20f58c1418b0483": ("native_loop_ahead/yes_blocks_", "native_masked_copy/yes_beside_fill"), "56574983bb20010000007421660fefc0": ("native_masked_copy/yes_",)}
 LOOP_OTHER = ("yes_offset_", "yes_one_base", "call_assert", "no_light")
 
 
+def loop_run(who, mark: bytes, wd: pathlib.Path, f: pathlib.Path):  # -> the image of program f, what the compiler says about functions that a check refused, and status and output of each run, or "no image", or "time-out"
+    text, first = seed_blob() + mark + f.read_bytes(), f.read_bytes().split(b"\n", 1)[0].decode()
+    r = exec_run([str(who)], struct.pack("<qq", len(seed_blob()), len(text)) + text, capture_output=True, timeout=600)
+    said = sorted(set(re.findall(rb"opt\.(?:home\.image|level\.off|dropped (?:home|slot))[^\n]*", r.stderr)))
+    image = r.stdout if r.returncode == 0 and r.stdout[:4] == b"\x7fELF" else b""
+    p = wd / f"{pathlib.Path(who).stem}_{f.stem}_{len(mark)}.nat"
+    p.write_bytes(image)
+    p.chmod(0o755)
+    try:
+        return image, said, not image and "no image" or [(e.returncode, e.stdout) for e in (exec_run([str(p), a], capture_output=True, timeout=60) for a in (first[9:].split() if first.startswith("// args: ") else "0"))]
+    except subprocess.TimeoutExpired:
+        return image, said, "time-out"
+
+
 def loop_right(st, off, wd: pathlib.Path, f: pathlib.Path) -> bool:
     """Equal output and status with and without the rules, and the rule stands in the image when the name says so. A pass that a check refused is red."""
-    first, blob, images, seen = f.read_bytes().split(b"\n", 1)[0].decode(), seed_blob(), [], []
-    for who, mark in ((st, b"//\n"), (st, _FULL), (off, _FULL)):
-        text = blob + mark + f.read_bytes()
-        r = exec_run([str(who)], struct.pack("<qq", len(blob), len(text)) + text, capture_output=True, timeout=600)
-        images.append(r.stdout if r.returncode == 0 and r.stdout[:4] == b"\x7fELF" and not re.search(rb"opt\.(home\.image|level\.off|dropped (home|slot))", r.stderr) else b"")
+    all_three = [loop_run(who, mark, wd, f) for who, mark in ((st, b"//\n"), (st, _FULL), (off, _FULL))]
+    images = [b"" if said else image for image, said, _ in all_three]
     if f.name.startswith("refused_") or not all(images):
         return f.name.startswith("refused_") and not any(images)
-    for n, image in enumerate(images[:2]):
-        p = wd / f"{pathlib.Path(st).stem}_{f.stem}_{n}.nat"
-        p.write_bytes(image)
-        p.chmod(0o755)
-        try:
-            runs = [exec_run([str(p), a], capture_output=True, timeout=60) for a in (first.removeprefix("// args: ").split() if first.startswith("// args: ") else "0")]
-        except subprocess.TimeoutExpired:
-            return False
-        seen.append([(e.returncode, e.stdout) for e in runs])
-        p.unlink()
-    return seen[0] == seen[1] and all((bytes.fromhex(b) in images[1]) == f"{f.parent.name}/{f.name}".startswith(names) for b, names in LOOP_BLOCKS.items()) and (f.name.startswith(LOOP_OTHER) or (images[1] != images[2]) == f.name.startswith("yes_"))
+    return all_three[0][2] == all_three[1][2] != "time-out" and all((bytes.fromhex(b) in images[1]) == f"{f.parent.name}/{f.name}".startswith(names) for b, names in LOOP_BLOCKS.items()) and (f.name.startswith(LOOP_OTHER) or (images[1] != images[2]) == f.name.startswith("yes_"))
+
+
+def proof_right(st, blind, wd: pathlib.Path, f: pathlib.Path, fn: str) -> bool:
+    """A fault in the final code: the proof alone gives fn back, that image is right, and with the fault and no proof (blind) the output is another one or there is no image."""
+    (_, _, want), (_, said, back), (_, _, free) = loop_run(st, b"//\n", wd, f), loop_run(st, _FULL, wd, f), loop_run(blind, _FULL, wd, f)
+    return said == [f"opt.dropped home {fn}".encode()] and isinstance(want, list) and back == want and free not in (want, "time-out")
 
 
 def check_loops(wd) -> int:
-    """Each program of LOOP_FOLDERS is right, and each planted fault of testdata/LOOPS.tsv turns its programs red."""
+    """Each program of LOOP_FOLDERS is right, each planted fault of testdata/LOOPS.tsv turns its programs red, and the proof alone sees each fault in the final code."""
     fails, plants, made = 0, [[c.replace("\\n", "\n") for c in row] for row in rows_of("LOOPS")], {}
-    faults = {r[1] for r in plants} - {"all", "off"}
+    faults, proofs = ({r[1] for r in plants} - {"all", "off", "blind", *w} for w in ((), ("1", "2")))
     for folder, who, old, new, _ in plants:
-        for name in ["on", *faults, *(f"{d} off" for d in LOOP_FOLDERS)] if who == "all" else [f"{folder} off" if who == "off" else who]:
+        for name in {"all": ["on", *faults, *(f"{w} blind" for w in proofs), *(f"{d} off" for d in LOOP_FOLDERS)], "off": [f"{folder} off"], "blind": [f"{w} blind" for w in proofs]}.get(who, [who, f"{who} blind"] if who in proofs else [who]):
             made.setdefault(name, []).append((old, new))
     with cf.ThreadPoolExecutor(3) as pool:
         made = {who: pool.submit(block_compiler, wd, f"loops {who}", *changes) for who, changes in made.items()}
         for folder, least in LOOP_FOLDERS.items():
             files, off = sorted((_DATA / folder).glob("*.mind")), made[f"{folder} off"].result()
             for who in ["on", *dict.fromkeys(r[1] for r in plants if r[0] == folder and r[1] in faults)]:
-                red = {n for r in plants if r[:2] == [folder, who] for n in r[4].split()}
-                runs = files if who in ("on", "1", "2") else [f for f in files if f.stem in red]
-                got = {f.stem for f, ok in zip(runs, pool.map(loop_right, *zip(*((made[who].result(), off, wd, f) for f in runs)))) if not ok}
-                ok = not got and len(files) >= least if who == "on" else bool(red) and red <= got
-                print(f"  {'PASS' if ok else 'FAIL'}  {folder}: {f'{len(files)} programs, {least} or more' if who == 'on' else f'planted fault {who}'}, red {sorted(got)}")
+                red = [n for r in plants if r[:2] == [folder, who] for n in r[4].split()]
+                if who in proofs:
+                    got = {n for n in red if proof_right(made[who].result(), made[f"{who} blind"].result(), wd, _DATA / folder / f"{n.split(':')[0]}.mind", n.split(":")[1])}
+                else:
+                    got = {f.stem for f, right in zip(files, pool.map(loop_right, *zip(*((made[who].result(), off, wd, f) for f in files)))) if not right}
+                ok = not got and len(files) >= least if who == "on" else bool(red) and set(red) <= got
+                print(f"  {'PASS' if ok else 'FAIL'}  {folder}: {f'{len(files)} programs, {least} or more' if who == 'on' else f'planted fault {who}'}, {'red by the proof alone' if who in proofs else 'red'} {sorted(got)}")
                 fails += not ok
     return fails
 
