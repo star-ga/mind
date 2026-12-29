@@ -638,12 +638,13 @@ fn admit_merged_program(
     let new: Vec<_> = class.into_iter().filter(|d| !types.contains(d)).collect();
     types.extend(new);
     admission::refuse_symbolic_dims_read_as_values(&ast, text, path)?;
-    // A struct pattern is read as field reads, as in the MLIR route: the lowering then knows
-    // each name, and the lane fence names what it does not take, with its place.
+    // A struct pattern is read as field reads, as in the MLIR route, and a tuple `let` as one `let` for
+    // each name: the lowering then knows each name, and the lane fence names what it does not take.
     #[cfg(feature = "std-surface")]
     let ast = {
         let mut ast = ast;
         crate::eval::struct_patterns::desugar(&mut ast);
+        admission::tuple_lets::write_out(&mut ast);
         ast
     };
     let lane_error = |r: crate::ir::native_lane_profile::LaneProfileRejection| {

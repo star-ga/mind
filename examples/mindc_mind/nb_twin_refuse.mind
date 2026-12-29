@@ -12,6 +12,7 @@
 //   f([..])                  with a runtime element: the same
 //   -K, -C::B                of a const or a variant: a subtraction from zero
 //   a + K, K >> n, a << K    of narrow types with a const: a conversion call
+//   let (a, b) = (x, y);     the reference reads the names out of a record
 //   type u8 = i64;           a built-in word with a new meaning, in the whole module
 //   const A: i64 = 2 + 3;    a computed constant, in the whole module
 //
@@ -21,6 +22,7 @@
 import nb_arr_fold;
 import nb_ast;
 import nb_const_fold;
+import nb_emit_core;
 import nb_lastdef;
 import std.vec;
 import nb_narrow_code;
@@ -39,6 +41,9 @@ pub fn twr_poison(node: i64) -> i64 {
 
 // `stmt` is a `let`: word 6 has the element type of a written `[T; N]` (let_arr_elem).
 pub fn twr_let(src: i64, stmt: i64) -> i64 {
+    if twr_hidden(src, stmt) == 1 {
+        return twr_poison(ast_child2(stmt));
+    }
     let et: i64 = ast_aux(stmt);
     if et == 0 {
         return 0;
@@ -55,6 +60,19 @@ pub fn twr_let(src: i64, stmt: i64) -> i64 {
     }
     if arrlit_all_int(src, ast_child1(lit), ast_aux(lit), 0) == 0 {
         return twr_poison(lit);
+    }
+    0
+}
+
+// 1 for a hidden `let` of a tuple `let` (plt_binds): its name starts with a `(`, and it has a place in
+// the source, which no other `let` with such a name has. The function goes to the HOME path: the SSA
+// path knows a declared name by the `let` in front of it (nb_decl_site) and sizes its tables by that word.
+pub fn twr_hidden(src: i64, stmt: i64) -> i64 {
+    if ast_span_hi(stmt) == 0 {
+        return 0;
+    }
+    if load_byte(src, ast_span_lo(ast_child0(stmt))) == 40 {
+        return 1;
     }
     0
 }
