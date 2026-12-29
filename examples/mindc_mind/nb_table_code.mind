@@ -2,16 +2,18 @@
 // Licensed under the Apache License, Version 2.0.
 // Part of the MIND project (Machine Intelligence Native Design).
 //
-// The two nodes of a table in front of a loop (nb_loop_ahead.mind) and their code: the arguments go from
+// The nodes of a table in front of a loop (nb_loop_ahead.mind, nb_masked_copy.mind) and their code: the arguments go from
 // their places to the work registers, then the block of nb_table_bytes.mind follows.
 //
-// Both nodes are calls whose callee has a name that no source can spell: its first byte is 5. So each walk
+// The nodes are calls whose callee has a name that no source can spell: its first byte is 5. So each walk
 // of the tree sees a call of an unknown function, which moves nothing and folds nothing.
 //   5 'F' '3' '0'  (A, C, E, N, f)     fills N entries from E on, N >= 1: entry i gets trunc(b * f) of the three
 //                                      bytes b at A + i * C. Right only for 0 <= f < 1. A statement.
 //   5 'R' '3' '0'  (D, W, T, N, P, S)  N rows, N >= 1: the three low bytes of entry `P as i64` of T go to D, then
 //                                      D = D + W and P = P + S. Right only while 0 <= P < 2^31. The value is the
 //                                      64 bits of the last P.
+//   5 'C' '3' '0'  (Q)                 rows of a column from the table in the block Q (nb_masked_copy_bytes.mind). The value is the key
+//                                      of an empty entry, or -1.
 // PART RULE: std, intrinsics and other parts only.
 
 import std.string;
@@ -21,9 +23,10 @@ import nb_opt_home;
 import nb_opt_home_ops;
 import nb_opt_home_ops2;
 import nb_opt_regs;
+import nb_masked_copy_bytes;
 import nb_table_bytes;
 
-// 0 for a call of the program, 1 for the fill, 2 for the rows.
+// 0 for a call of the program, 1 for the fill, 2 for the rows, 3 for the column.
 pub fn nbtc_kind(buf: i64, call: i64) -> i64 {
     let callee: i64 = ast_child0(call);
     let lo: i64 = ast_span_lo(callee);
@@ -36,6 +39,9 @@ pub fn nbtc_kind(buf: i64, call: i64) -> i64 {
     }
     if w == nbtc_word(82) {
         return 2;
+    }
+    if w == nbtc_word(67) {
+        return 3;
     }
     0
 }
@@ -78,7 +84,25 @@ pub fn nbtc_marks(hp: i64, ids: i64, i: i64, n: i64, all: i64) -> i64 {
     nbtc_marks(hp, ids, i + 1, n, all)
 }
 
+// The value in rax goes to its home or its slot.
+pub fn nbtc_give(plan: i64, hp: i64, code: String, dst: i64) -> String {
+    if nbh_reg(hp, dst) >= 0 {
+        return nbh_end(plan, nbh_put_rax(hp, code, dst));
+    }
+    nbh_end(plan, nb_store_rax(code, nb_slot_disp(nbh_slot_of(hp, dst))))
+}
+pub fn nbtc_column(plan: i64, code: String, q: i64, dst: i64) -> String {
+    let hp: i64 = nbh_of(plan);
+    if hp != 0 {
+        let _m: i64 = nbh_begin(hp, code) + nbh_mark(hp, q, nbh_k_use()) + nbh_want(hp, q, nbh_k_int()) + nbh_mark(hp, dst, nbh_k_def());
+    }
+    nbtc_give(plan, hp, nbsb_column(nbtc_int(hp, code, q, 11)), dst)
+}
+
 pub fn nbtc_code(plan: i64, code: String, kind: i64, ids: i64, dst: i64) -> String {
+    if kind == 3 {
+        return nbtc_column(plan, code, __mind_load_i64(ids), dst);
+    }
     let hp: i64 = nbh_of(plan);
     if hp != 0 {
         let _b: i64 = nbh_begin(hp, code) + nbtc_marks(hp, ids, 0, 4, 3 + kind + 1);
@@ -95,8 +119,5 @@ pub fn nbtc_code(plan: i64, code: String, kind: i64, ids: i64, dst: i64) -> Stri
         return nbh_end(plan, nbtc_fill(c5));
     }
     let c6: String = nbtc_rows(nbtc_f64(hp, c5, __mind_load_i64(ids + 40), 1));
-    if nbh_reg(hp, dst) >= 0 {
-        return nbh_end(plan, nbh_put_rax(hp, c6, dst));
-    }
-    nbh_end(plan, nb_store_rax(c6, nb_slot_disp(nbh_slot_of(hp, dst))))
+    nbtc_give(plan, hp, c6, dst)
 }

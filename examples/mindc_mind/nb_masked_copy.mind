@@ -1,0 +1,251 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The column rule for the native lowering: an inner range loop whose rounds each draw three bytes, or nothing, from the value of one
+// key. It works on the loop that reads its key from the counter table (nb_loop_keep.mind):
+//
+//     while X { ..                                           becomes
+//         while Y < B { let k = load(P + Y * 8); S; store three bytes at D + W * Y, or not; Y = Y + 1 } .. }
+//
+//     let valid = 0; let had = 0;
+//     while X { ..
+//         let was = valid; valid = 0;
+//         if 8 rows or more { ranges; if NO-STORE-MEETS-A-LOAD {
+//             the inputs of the block go to Q;                     // Q = a block of the frame: 64 entries of 4 bytes, then the inputs
+//             empty the table unless was = 1 and had = the names of S that the outer loop changes;
+//             let r = COLUMN(Q);                                   // draws rows until the entry of a key is empty
+//             while r >= 0 { S for the key r; entry r of Q = its word; r = COLUMN(Q) }
+//             valid = 1; Y = B } }
+//         while Y < B { .. }                                       // as written, no round is left when the new way ran
+//     .. }
+//
+// WHY IT IS THE SAME PROGRAM. S is pure and needs the key, memory and names that the inner loop leaves alone. No store of the loop
+// meets a byte that S loads (nb_loop_apart.mind), so S has one value for a key in the whole column, and it runs in the round where the
+// program runs it first, behind the stores of the rows in front of it: no load is made ahead. A key outside of 0 to 63 must do
+// nothing in the program as written, before any load, and the block skips it. The entries stay for the next column only when the
+// names that S reads have the same values and nothing but this block has stored since they were made.
+//
+// TIME. The entry of a key is an address made from the key. So S must have a load that each round with a key of the table makes, with
+// a literal step of 64 bytes or more: the program as written shows the key by its cache lines already. The key itself comes from the
+// counter table, whose rule stays out of the standard library and of functions with an attribute; this rule stands behind it.
+// PART RULE: intrinsics and other parts only.
+
+import nb_ast;
+import nb_frame_array_block;
+import nb_loop_apart;
+import nb_loop_fill;
+import nb_loop_fill_body;
+import nb_loop_fill_find;
+import nb_loop_fill_forms;
+import nb_loop_fill_node;
+import nb_loop_fill_tree;
+import nb_loop_fill_value;
+import nb_loop_keep_find;
+import nb_loop_keep_scope;
+import nb_loop_keep_tree;
+import nb_opt_level;
+import nb_opt_licm_facts;
+import nb_masked_copy_form;
+import nb_masked_copy_way;
+import nb_table_code;
+
+// The least rows of a column, and the bytes of the block Q.
+pub fn nbsr_rows() -> i64 {
+    8
+}
+pub fn nbsr_bytes() -> i64 {
+    296
+}
+
+// Hidden names (nb_loop_fill_node.mind), by number: 2 r, 3 the rows, 16 to 20 the range of the stores, 56 and up those of the loads,
+// 80 Q, 81 valid, 82 and 83 had, 84 was, 85 the word of S.
+// The function record fx: 0 text block, 1 buffer, 2 fn node, 3 fn facts, 4 the loops that fired.
+pub fn nbsr_q(fx: i64, off: i64) -> i64 {
+    nbfn_bin(op_add(), nbfn_name(fx, 80), nbfn_int(off))
+}
+pub fn nbsr_column(fx: i64) -> i64 {
+    let name: i64 = __mind_alloc(16);
+    __mind_store_i64(name, nbtc_word(67));
+    __mind_store_i64(name + 8, 0);
+    let args: i64 = nbfn_list(1);
+    let _a: i64 = nbfn_add(args, nbfn_name(fx, 80));
+    nbfn_new(4, nbfn_leaf(fx, name - __mind_load_i64(fx), 4), args + 16, 0, 1)
+}
+// `__mind_store_i32(Q + r * 4, V)`
+pub fn nbsr_entry(fx: i64) -> i64 {
+    let name: i64 = __mind_alloc(24);
+    let _w: i64 = nbfn_word3(name, 8313473862527180639, 3617350784153448308, 0);
+    let args: i64 = nbfn_list(2);
+    let at: i64 = nbfn_bin(op_add(), nbfn_name(fx, 80), nbfn_bin(op_mul(), nbfn_name(fx, 2), nbfn_int(4)));
+    let _a: i64 = nbfn_add(args, at) + nbfn_add(args, nbfn_name(fx, 85));
+    nbfn_new(4, nbfn_leaf(fx, name - __mind_load_i64(fx), 16), args + 16, 0, 2)
+}
+
+// ---- the inner loop ----
+// The address of the key when statement s is `let k = load(P + C * 8)` with P the place of the counter table, or 0.
+pub fn nbsr_key_at(buf: i64, s: i64, c: i64) -> i64 {
+    if ast_kind(s) != ast_let() {
+        return 0;
+    }
+    let e: i64 = ast_child2(s);
+    if ast_kind(e) != ast_call() {
+        return 0;
+    }
+    if nbfn_call_class(buf, e) != 8 {
+        return 0;
+    }
+    let a: i64 = nbfn_arg(e, 0);
+    if ast_kind(a) != ast_binop() {
+        return 0;
+    }
+    if ast_aux(a) != op_add() {
+        return 0;
+    }
+    let p: i64 = ast_child0(a);
+    let y: i64 = ast_child1(a);
+    if ast_kind(p) != ast_ident() {
+        return 0;
+    }
+    // the names 73 and 74 of the counter table rule: the bytes 1 and 106 or 107
+    let w: i64 = __mind_load_i64(buf + ast_span_lo(p)) & 65535;
+    if ast_span_hi(p) - ast_span_lo(p) != 2 {
+        return 0;
+    }
+    if (w - 27137) * (w - 27393) != 0 {
+        return 0;
+    }
+    if ast_kind(y) != ast_binop() {
+        return 0;
+    }
+    if ast_aux(y) != op_mul() {
+        return 0;
+    }
+    if nbl_named(buf, ast_child0(y), ast_span_lo(c), ast_span_hi(c)) == 0 {
+        return 0;
+    }
+    if ast_kind(ast_child1(y)) != ast_int_lit() {
+        return 0;
+    }
+    if nbfn_lit(buf, ast_child1(y)) != 8 {
+        return 0;
+    }
+    a
+}
+
+pub fn nbsr_context(lx: i64, key: i64, c: i64, wof: i64) -> i64 {
+    let sx: i64 = __mind_alloc(104);
+    __mind_store_i64(lx + 48, key);
+    __mind_store_i64(lx + 64, nbsp_most());
+    let n: i64 = nbfm_n(lx) * 4 + 64;
+    let _a: i64 = nbsp_put(sx, 0, lx) + nbsp_put(sx, 1, key) + nbsp_put(sx, 2, c);
+    let _b: i64 = nbsp_put(sx, 3, nbfn_list(n)) + nbsp_put(sx, 4, nbfn_list(n));
+    let _c: i64 = nbsp_put(sx, 5, nbfn_list(36)) + nbsp_put(sx, 6, nbfn_list(36));
+    let _d: i64 = nbsp_put(sx, 7, 0) + nbsp_put(sx, 8, 0) + nbsp_put(sx, 9, 0);
+    let _e: i64 = nbsp_put(sx, 10, wof) + nbsp_put(sx, 11, nbfn_list(2)) + nbsp_put(sx, 12, 0);
+    sx
+}
+
+// The new way in front of the inner loop w of the outer loop wo, or 0.
+pub fn nbsr_try(fx: i64, wo: i64, w: i64) -> i64 {
+    let buf: i64 = __mind_load_i64(fx + 8);
+    let r: i64 = __mind_alloc(88);
+    if nbkf_range(r, buf, __mind_load_i64(fx + 16), __mind_load_i64(fx + 24), w) == 0 {
+        return 0;
+    }
+    if nbff_w(r, 6) != 0 {
+        return 0;
+    }
+    let body: i64 = ast_child1(w);
+    if nbkf_has(body, ast_break()) + nbkf_has(body, ast_while()) != 0 {
+        return 0;
+    }
+    let lx: i64 = nbff_w(r, 2);
+    let first: i64 = nbfm_stmt(lx, 0);
+    let c: i64 = nbff_w(r, 5);
+    let at: i64 = nbsr_key_at(buf, first, c);
+    if at == 0 {
+        return 0;
+    }
+    let b: i64 = nbff_w(r, 4);
+    if ast_kind(b) == ast_ident() {
+        if nbfm_bind(lx, b, nbfm_n(lx)) != 0 - 1 {
+            return 0;
+        }
+    }
+    let wof: i64 = nbl_facts(wo);
+    if nbl_facts_unknown(wof) == 1 {
+        return 0;
+    }
+    let key: i64 = ast_child0(first);
+    if nbfm_bind(lx, key, nbfm_n(lx)) != 0 {
+        return 0;
+    }
+    let sx: i64 = nbsr_context(lx, key, c, wof);
+    let n: i64 = nbfm_n(lx);
+    let sa: i64 = nbfm_at(lx, 2);
+    if nbsp_idle(sx, sa, n, 0, 0) * nbsp_idle(sx, sa, n, 0, 1) == 0 {
+        return 0;
+    }
+    let l: i64 = nbfn_list(n + 4);
+    let _v: i64 = nbfn_add(l, nbfn_let(fx, 85, nbfn_int(1)));
+    if nbsw_way(fx, sx, sa, n, 1, l, 1) == 0 {
+        return 0;
+    }
+    if nbsp_at(sx, 7) * nbfn_len(nbsp_at(sx, 6)) == 0 {
+        return 0;
+    }
+    let _e: i64 = nbfn_add(l, nbsr_entry(fx)) + nbfn_add(l, nbfn_set(fx, 2, nbsr_column(fx)));
+    nbsr_front(fx, r, sx, at, nbfn_block(l))
+}
+
+// ---- the front ----
+pub fn nbsr_put(fx: i64, l: i64, off: i64, v: i64) -> i64 {
+    nbfn_add(l, nbfn_store(fx, nbsr_q(fx, off), v, 1))
+}
+
+// `if (was == 1) & (had == the names) { 0 } else { 1 }`
+pub fn nbsr_empty(fx: i64, names: i64) -> i64 {
+    let mut c: i64 = nbfn_bin(op_eq(), nbfn_name(fx, 84), nbfn_int(1));
+    let mut i: i64 = 0;
+    while i < nbfn_len(names) {
+        c = nbfn_bin(op_bitand(), c, nbfn_bin(op_eq(), nbfn_name(fx, 82 + i), nbfn_at(names, i)));
+        i = i + 1;
+    }
+    nbfn_if(c, nbfn_one(nbfn_int(0)), nbfn_one(nbfn_int(1)))
+}
+
+pub fn nbsr_front(fx: i64, r: i64, sx: i64, at: i64, fill: i64) -> i64 {
+    let c: i64 = nbff_w(r, 5);
+    let b: i64 = nbff_w(r, 4);
+    let names: i64 = nbsp_at(sx, 11);
+    let l: i64 = nbfn_list(56);
+    let _n: i64 = nbfn_add(l, nbfn_let(fx, 3, nbfn_bin(op_sub(), b, c)));
+    let cond: i64 = nbfa_test(fx, nbsp_at(sx, 0), nbsp_at(sx, 6), nbsp_at(sx, 5), l);
+    if cond == 0 {
+        return 0;
+    }
+    let go: i64 = nbfn_list(16);
+    let _a: i64 = nbsr_put(fx, go, 256, nbfn_bin(op_add(), nbfn_name(fx, 16), nbfn_int(nbsp_at(sx, 9))));
+    let _b: i64 = nbsr_put(fx, go, 264, nbfn_name(fx, 17));
+    let _c: i64 = nbsr_put(fx, go, 272, at);
+    let _d: i64 = nbsr_put(fx, go, 280, nbfn_name(fx, 3));
+    let _e: i64 = nbsr_put(fx, go, 288, nbsr_empty(fx, names));
+    let mut i: i64 = 0;
+    while i < nbfn_len(names) {
+        let _h: i64 = nbfn_add(go, nbfn_set(fx, 82 + i, nbfn_at(names, i)));
+        i = i + 1;
+    }
+    let _r: i64 = nbfn_add(go, nbfn_let(fx, 2, nbsr_column(fx)));
+    let _w: i64 = nbfn_add(go, nbfn_new(20, nbfn_bin(op_ge(), nbfn_name(fx, 2), nbfn_int(0)), fill, 0, 0));
+    let _v: i64 = nbfn_add(go, nbfn_set(fx, 81, nbfn_int(1)));
+    let _y: i64 = nbfn_add(go, nbfn_new(21, c, 0, b, 0));
+    let _f: i64 = nbfn_add(l, nbfn_if(cond, nbfn_block(go), 0));
+    nbfn_if(nbsr_enough(r), nbfn_block(l), 0)
+}
+// `(C < B) & (B - C >= rows) & (B - C < 2^31)`
+pub fn nbsr_enough(r: i64) -> i64 {
+    let rows: i64 = nbfn_bin(op_sub(), nbff_w(r, 4), nbff_w(r, 5));
+    let most: i64 = nbfn_bin(op_lt(), rows, nbfn_int(2147483648));
+    nbfa_and(nbkt_apart(nbff_w(r, 5), nbff_w(r, 4), nbsr_rows()), most)
+}
