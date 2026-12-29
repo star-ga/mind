@@ -1,0 +1,244 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The check of the addresses of parts (nb_opt_addr.mind). It uses no function of the step. For each
+// record it finds the slot of the address in the bytes of the load or store, and CALCULATES what that slot
+// holds: a small machine runs the record bytes of the operations that are out of the log, on two
+// sets of numbers for the values that stay. The parts of the record must give the same number, and
+// the load must read those parts and no other value. Then it asks the log: a value of an
+// operation that is out has no other read or write, and from the first operation that reads a part up
+// to the load nothing writes that part, and no loop begins or ends. 1 = all of it holds.
+// PART RULE: intrinsics and other parts only.
+
+import nb_opt_home;
+import nb_opt_home_facts;
+import nb_opt_turn;
+
+pub fn nbhv_word(hp: i64, i: i64, w: i64) -> i64 {
+    __mind_load_i64(__mind_load_i64(hp + 24) + i * 24 + w * 8)
+}
+// The content of value v in set `set` of the numbers.
+pub fn nbhv_number(v: i64, set: i64) -> i64 {
+    ((v + 3) * 2654435761 + set * 40503) * 6364136223846793005 + 1442695040888963407 * set
+}
+
+// The entries that are in the log for each value.
+pub fn nbhv_live(hp: i64) -> i64 {
+    let ns: i64 = __mind_load_i64(hp + 16);
+    let nl: i64 = __mind_load_i64(hp + 32);
+    let live: i64 = nbh_fill(__mind_alloc(ns * 8 + 8), ns, 0);
+    let mut i: i64 = 0;
+    while i < nl {
+        let k: i64 = nbhv_word(hp, i, 2);
+        if k >= 1 {
+            if k <= 5 {
+                let at: i64 = live + nbhv_word(hp, i, 1) * 8;
+                __mind_store_i64(at, __mind_load_i64(at) + 1);
+            }
+        }
+        i = i + 1;
+    }
+    live
+}
+// The walk cell: +0 set, +8 base, +16 index, +24 the first operation that reads the base, +32 the
+// first one that reads the index, +40 entries of each value, +48 bad.
+pub fn nbhv_ok(hp: i64) -> i64 {
+    let ns: i64 = __mind_load_i64(hp + 16);
+    let live: i64 = nbhv_live(hp);
+    let cell: i64 = __mind_alloc(56);
+    __mind_store_i64(cell + 48, 0);
+    __mind_store_i64(cell + 40, live);
+    let mut v: i64 = 0;
+    while v < ns {
+        let r: i64 = __mind_load_i64(__mind_load_i64(hp + 264) + v * 8);
+        if r != 0 {
+            if nbhv_one(hp, cell, v, r) == 0 {
+                return 0;
+            }
+        }
+        v = v + 1;
+    }
+    1
+}
+pub fn nbhv_one(hp: i64, cell: i64, t: i64, r: i64) -> i64 {
+    let i: i64 = __mind_load_i64(r + 32);
+    let a: i64 = __mind_load_i64(r);
+    let b: i64 = __mind_load_i64(r + 8);
+    let c: i64 = 1 << __mind_load_i64(r + 16);
+    // The access itself: it takes its address from the slot of t, and the log says base and index.
+    let code: i64 = __mind_load_i64(hp + 144);
+    if nbhv_slot(code, nbhv_word(hp, i, 0)) != t {
+        return 0;
+    }
+    if nbhv_word(hp, i, 2) != nbh_k_begin() {
+        return 0;
+    }
+    if nbhv_word(hp, i + 1, 2) * 1000000 + nbhv_word(hp, i + 1, 1) != nbh_k_use() * 1000000 + a {
+        return 0;
+    }
+    if b >= 0 {
+        if nbhv_word(hp, i + 2, 2) * 1000000 + nbhv_word(hp, i + 2, 1) != nbh_k_use() * 1000000 + b {
+            return 0;
+        }
+    }
+    __mind_store_i64(cell + 8, a);
+    __mind_store_i64(cell + 16, b);
+    __mind_store_i64(cell + 24, i);
+    __mind_store_i64(cell + 32, i);
+    let mut set: i64 = 1;
+    while set <= 2 {
+        __mind_store_i64(cell, set);
+        let have: i64 = nbhv_value(hp, cell, t, i);
+        let second: i64 = if b < 0 {
+            0
+        } else {
+            nbhv_number(b, set) * c
+        };
+        if have != nbhv_number(a, set) + second + __mind_load_i64(r + 24) {
+            return 0;
+        }
+        set = set + 1;
+    }
+    if __mind_load_i64(cell + 48) != 0 {
+        return 0;
+    }
+    if b >= 0 {
+        if nbhv_still(hp, __mind_load_i64(cell + 32), i, b) == 0 {
+            return 0;
+        }
+    }
+    nbhv_still(hp, __mind_load_i64(cell + 24), i, a)
+}
+// The slot that `mov rax,[rbp+disp32]` at code[p] reads, as a value, or -1.
+pub fn nbhv_slot(code: i64, p: i64) -> i64 {
+    if (__mind_load_i8(code + p) & 255) * 65536 + (__mind_load_i8(code + p + 1) & 255) * 256 + (__mind_load_i8(code + p + 2) & 255) != 4754309 {
+        return 0 - 1;
+    }
+    nbhv_id(code, p + 3)
+}
+pub fn nbhv_id(code: i64, p: i64) -> i64 {
+    let d: i64 = ((__mind_load_i32(code + p) & 4294967295) ^ 2147483648) - 2147483648;
+    0 - d / 8 - 1
+}
+pub fn nbhv_bad(cell: i64) -> i64 {
+    __mind_store_i64(cell + 48, 1);
+    0
+}
+// The content of value v in front of entry i: a part has its number, every other value is made by the
+// last operation in front of i that is out of the log and writes it.
+pub fn nbhv_value(hp: i64, cell: i64, v: i64, i: i64) -> i64 {
+    let base: i64 = nbhv_met(cell, 0, v, i);
+    if base + nbhv_met(cell, 1, v, i) != 0 {
+        return nbhv_number(v, __mind_load_i64(cell));
+    }
+    // Nobody else reads or writes it, and no instruction outside of the log.
+    if __mind_load_i64(__mind_load_i64(cell + 40) + v * 8) != 0 {
+        return nbhv_bad(cell);
+    }
+    if __mind_load_i64(__mind_load_i64(hp + 160) + v * 8) != 0 {
+        return nbhv_bad(cell);
+    }
+    let mut j: i64 = i - 1;
+    while j >= 0 {
+        if nbhv_word(hp, j, 2) == 32 + nbh_k_def() {
+            if nbhv_word(hp, j, 1) == v {
+                return nbhv_run(hp, cell, v, j);
+            }
+        }
+        j = j - 1;
+    }
+    nbhv_bad(cell)
+}
+// 1 when v is part w; i is then a place that reads it.
+pub fn nbhv_met(cell: i64, w: i64, v: i64, i: i64) -> i64 {
+    if v != __mind_load_i64(cell + 8 + w * 8) {
+        return 0;
+    }
+    if i < __mind_load_i64(cell + 24 + w * 8) {
+        __mind_store_i64(cell + 24 + w * 8, i);
+    }
+    1
+}
+// Run the operation of entry j, which writes v: rax is loaded, changed one time and stored.
+pub fn nbhv_run(hp: i64, cell: i64, v: i64, j: i64) -> i64 {
+    let mut b: i64 = j;
+    while nbhv_word(hp, b, 2) != nbh_k_begin() {
+        b = b - 1;
+    }
+    let code: i64 = __mind_load_i64(hp + 144);
+    let p: i64 = nbhv_word(hp, b, 0);
+    let x: i64 = nbhv_slot(code, p);
+    if x < 0 {
+        return nbhv_bad(cell);
+    }
+    let rax: i64 = nbhv_value(hp, cell, x, b);
+    let b0: i64 = __mind_load_i8(code + p + 7) & 255;
+    let b1: i64 = __mind_load_i8(code + p + 8) & 255;
+    let b2: i64 = __mind_load_i8(code + p + 9) & 255;
+    let small: i64 = ((__mind_load_i8(code + p + 10) & 255) ^ 128) - 128;
+    let wide: i64 = ((__mind_load_i32(code + p + 9) & 4294967295) ^ 2147483648) - 2147483648;
+    if b0 != 72 {
+        return nbhv_bad(cell);
+    }
+    if b1 == 3 {
+        // add rax,[rbp+disp32]
+        if b2 != 133 {
+            return nbhv_bad(cell);
+        }
+        return nbhv_store(hp, cell, v, p + 14, rax + nbhv_value(hp, cell, nbhv_id(code, p + 10), b));
+    }
+    if b1 == 5 {
+        return nbhv_store(hp, cell, v, p + 13, rax + wide);
+    }
+    if b1 == 45 {
+        return nbhv_store(hp, cell, v, p + 13, rax - wide);
+    }
+    if b1 == 131 {
+        if b2 == 192 {
+            return nbhv_store(hp, cell, v, p + 11, rax + small);
+        }
+        if b2 == 232 {
+            return nbhv_store(hp, cell, v, p + 11, rax - small);
+        }
+    }
+    if b1 == 193 {
+        if b2 == 224 {
+            return nbhv_store(hp, cell, v, p + 11, rax << small);
+        }
+    }
+    nbhv_bad(cell)
+}
+// The last instruction must store rax into the slot of v.
+pub fn nbhv_store(hp: i64, cell: i64, v: i64, p: i64, rax: i64) -> i64 {
+    let code: i64 = __mind_load_i64(hp + 144);
+    if (__mind_load_i8(code + p) & 255) * 65536 + (__mind_load_i8(code + p + 1) & 255) * 256 + (__mind_load_i8(code + p + 2) & 255) != 4753797 {
+        return nbhv_bad(cell);
+    }
+    if nbhv_id(code, p + 3) != v {
+        return nbhv_bad(cell);
+    }
+    rax
+}
+// 1 when no entry of [i, e) writes a, no loop begins or ends there, and a is in the log alone.
+pub fn nbhv_still(hp: i64, i: i64, e: i64, a: i64) -> i64 {
+    let bound: i64 = __mind_load_i64(hp + 160);
+    if __mind_load_i64(bound + a * 8) != 0 {
+        return 0;
+    }
+    let mut j: i64 = i;
+    while j < e {
+        let k: i64 = nbhv_word(hp, j, 2);
+        let v: i64 = nbhv_word(hp, j, 1);
+        if (k == nbh_k_open()) as i64 + (k == nbh_k_close()) as i64 + (k == nbh_k_again()) as i64 != 0 {
+            return 0;
+        }
+        if (k == nbh_k_def()) as i64 + (k == nbh_k_copy()) as i64 + (k == nbh_k_own()) as i64 != 0 {
+            if v == a {
+                return 0;
+            }
+        }
+        j = j + 1;
+    }
+    1
+}

@@ -485,6 +485,10 @@ and again behind it, so a round has one jump. Only a small condition without a c
 The log has an entry for the place of the jump back (`nbh_k_again`), and the two checks of the
 register homes read it from word +256 of the cell.
 
+`nb_opt_addr.mind` puts the sums of an address into the load or the store: base + index * 1, 2,
+4 or 8 + a number. It works on the log and the bytes of the record run. `nb_opt_addr_mem.mind`
+writes the instruction, `nb_opt_addr_check.mind` calculates each address again from the bytes.
+
 ## The conversion of an f64 to an i64
 
 `nb_fp_to_int.mind` holds `x as i64`: one `cvttsd2si`, and a repair that runs only for the

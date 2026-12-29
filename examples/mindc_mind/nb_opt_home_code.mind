@@ -181,9 +181,12 @@ pub fn nbhd_modrm(code: i64, q: i64, reg: i64, rm: i64, wr: i64, ic: i64) -> i64
         let s: i64 = __mind_load_i8(code + q + 1) & 255;
         let _i: i64 = nbhd_touch(ic, nbhd_gp(((s >> 3) & 7) + ((rex >> 1) & 1) * 8));
         let _b: i64 = nbhd_touch(ic, nbhd_gp((s & 7) + (rex & 1) * 8));
-        // A SIB byte with rbp as its base would reach the frame: no emitter writes one.
+        // A SIB byte with rbp as its base would reach the frame: no emitter writes one. r13 has the
+        // same low bits, and without a displacement they name no base.
         if (s & 7) == 5 {
-            return 0;
+            if mode * (rex & 1) == 0 {
+                return 0;
+            }
         }
         return nbhd_disp_end(q + 2, mode);
     }

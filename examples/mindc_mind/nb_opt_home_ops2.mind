@@ -10,6 +10,7 @@
 
 import std.string;
 import nb_emit_core;
+import nb_opt_addr_mem;
 import nb_f64_bits;
 import nb_opt_regs;
 import nb_type_tag;
@@ -165,6 +166,10 @@ pub fn nbh_mem(plan: i64, code: String, kind: i64, ids: i64, dst: i64) -> String
     let a: i64 = __mind_load_i64(ids);
     if nbh_is_bits(kind) == 1 {
         return nbh_end(plan, nbh_put_rax(hp, nbn_rax(nbh_get_rax(hp, code, a)), dst));
+    }
+    let parts: i64 = nbha_record(hp, a);
+    if parts != 0 {
+        return nbha_mem(plan, code, kind, ids, dst, parts);
     }
     // The address in its register, else in rax.
     let ra: i64 = nbh_reg(hp, a);
