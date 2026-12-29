@@ -563,6 +563,16 @@ it has (`nbfb_note`), and a block that it does not name keeps all slots. The che
 in a statement without a value. `nb_if_read` in `main.mind` asks it at each read (a `let`, an
 assignment, a `return`, an expression) and refuses with `lane.type.mismatch` at that place.
 
+## A function that comes to its end without a value
+
+`nb_open_end.mind` writes the 0 behind the last statement of each such way, for a result that is a
+number (docs/errors.md, `no_value`). It changes the tree, directly behind the table of the result
+types, so each later reader sees a function that gives a value everywhere. Another result type gets a
+node that is refused. The image of such a program has the hash of its source (`nboe_open`).
+
+A function without a result type gives a value where a line reads it: `nb_open_way.mind` finds which
+functions give one on some way and which are read, and the pass closes the read ones with 0 too.
+
 ## The lexer and the parser
 
 Their parts, with `nb_lex_scan.mind`, and the trim of the std text are in

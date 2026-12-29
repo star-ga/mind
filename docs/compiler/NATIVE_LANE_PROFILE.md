@@ -118,6 +118,12 @@ holder of the value (a second name, a field, a cell, a result, a function that k
 the text behind every such call, with no loop around both. Every other form is refused with
 `lane.call.changed_argument`: a change of a parameter, of a field or of an element too.
 
+A function with the result i64, bool or f64 that can come to its end without a value is admitted for
+a compiler that carries the mark `nbopen01`, with the warning `no_value`: such an end, and a `return;`,
+gives 0 (docs/errors.md), as in the MLIR build. A function without a result type whose value is read
+is judged as one with the result i64. With another result type, and for a compiler without the mark,
+the open end is `lane.type.mismatch`, or `lane.type.int_width` for a narrow integer.
+
 `Option<T>` and `Result<T, E>` are admitted for a compiler that carries the mark `nbsums01`, with a
 payload of i64, bool, f64, `String`, a record or a growing list: as a parameter, a result (not of
 `main`), a `let` and a field, with `Ok(x)`, `Err(e)`, `Some(x)` and `None` where the type is wanted,

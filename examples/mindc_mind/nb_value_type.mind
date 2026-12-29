@@ -55,12 +55,16 @@ pub fn nb_type_differs(buf: i64, lo: i64, hi: i64, tag: i64) -> i64 {
 }
 
 // 1 when `node` stands for the missing value of a `return` (return_none gives it the place of the
-// word) and the function `f` has a result; buf[lo..hi) is its type when that is one token.
+// word) and the function `f` has a result; buf[lo..hi) is its type when that is one token. A number
+// is not due: that `return` gives 0, with the warning `no_value`.
 pub fn nb_none_due(buf: i64, node: i64, f: i64, lo: i64, hi: i64) -> i64 {
     if is_ident_return(buf, ast_span_lo(node), ast_span_hi(node)) == 0 {
         return 0;
     }
     if __mind_load_i64(f + 56) == ast_no_result() {
+        return 0;
+    }
+    if prim_code_of(buf, lo, hi) >= 0 {
         return 0;
     }
     if hi - lo != 4 {

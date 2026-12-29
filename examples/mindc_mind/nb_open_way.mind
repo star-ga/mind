@@ -1,0 +1,270 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Which ends of a function give a value, and which functions without a result type are read. The
+// pass that writes the 0 at an open end (nb_open_end.mind) asks here.
+//
+// `fn v(k: i64) { if k > 5 { return 9; } let b: i64 = k; }` has no result type and gives a value on
+// one way. A call of it is a value: `fn f(n: i64) -> i64 { v(n) }` gives what v gives.
+//
+// cx = [source, functions, count, facts]: two words for each function, 1 when it gives a value on
+// some way, 1 when something reads its value. Both start at 0 and only grow to 1.
+// PART RULE: intrinsics and other parts only.
+
+import nb_ast;
+import nb_lastdef;
+import nb_opt_inline;
+import nb_paren;
+import nb_parse_words;
+import nb_value_gap;
+import nb_walk;
+
+pub fn nboe_new(buf: i64, fns: i64, n_fns: i64) -> i64 {
+    let cx: i64 = __mind_alloc(32);
+    __mind_store_i64(cx, buf);
+    __mind_store_i64(cx + 8, fns);
+    __mind_store_i64(cx + 16, n_fns);
+    let facts: i64 = __mind_alloc((n_fns + 1) * 16);
+    __mind_store_i64(cx + 24, facts);
+    let mut i: i64 = 0;
+    let mut bare: i64 = 0;
+    while i < n_fns {
+        __mind_store_i64(facts + i * 16, 0);
+        __mind_store_i64(facts + i * 16 + 8, 0);
+        bare = bare + nboe_bare(nboe_fn_at(cx, i));
+        i = i + 1;
+    }
+    if bare > 0 {
+        while nboe_give_step(cx) == 1 {
+        }
+        while nboe_read_step(cx) == 1 {
+        }
+    }
+    cx
+}
+
+pub fn nboe_fn_at(cx: i64, i: i64) -> i64 {
+    __mind_load_i64(__mind_load_i64(cx + 8) + i * 8)
+}
+
+// Fact w of function i.
+pub fn nboe_fact(cx: i64, i: i64, w: i64) -> i64 {
+    __mind_load_i64(__mind_load_i64(cx + 24) + i * 16 + w * 8)
+}
+
+// Set fact w of function i. 1 when that is new.
+pub fn nboe_learn(cx: i64, i: i64, w: i64) -> i64 {
+    if nboe_fact(cx, i, w) == 1 {
+        return 0;
+    }
+    __mind_store_i64(__mind_load_i64(cx + 24) + i * 16 + w * 8, 1);
+    1
+}
+
+// 1 for a function with a body and no result type.
+pub fn nboe_bare(f: i64) -> i64 {
+    if __mind_load_i64(f + 56) != ast_no_result() {
+        return 0;
+    }
+    (ast_child2(f) != 0) as i64
+}
+
+// 1 for a function with a body and a result. The text in front of the body tells `()` and `unit`.
+pub fn nboe_has_result(buf: i64, f: i64) -> i64 {
+    let body: i64 = ast_child2(f);
+    if body == 0 {
+        return 0;
+    }
+    if ast_kind(body) != ast_block() {
+        return 0;
+    }
+    if __mind_load_i64(f + 56) == ast_no_result() {
+        return 0;
+    }
+    let p: i64 = nbi_back_ws(buf, ast_span_lo(body) - 1);
+    if nbi_b(buf, p) == 41 {
+        return 0;
+    }
+    // "unit" as a little-endian word
+    ((__mind_load_i64(buf + p - 3) & 4294967295) != 1953066613) as i64
+}
+
+// ===== Which end gives a value =====
+
+// One look at each function without a result type. 1 when one more gives a value.
+pub fn nboe_give_step(cx: i64) -> i64 {
+    let mut more: i64 = 0;
+    let mut i: i64 = 0;
+    while i < __mind_load_i64(cx + 16) {
+        let f: i64 = nboe_fn_at(cx, i);
+        if nboe_bare(f) > nboe_fact(cx, i, 0) {
+            if nboe_returns_value(__mind_load_i64(cx), ast_child2(f)) + nboe_gives(cx, ast_child2(f)) > 0 {
+                more = more | nboe_learn(cx, i, 0);
+            }
+        }
+        i = i + 1;
+    }
+    more
+}
+
+// 1 when `node` gives a value on one of its ways.
+pub fn nboe_gives(cx: i64, node: i64) -> i64 {
+    let s: i64 = paren_inner(node);
+    let k: i64 = ast_kind(s);
+    if k == ast_if() {
+        if nboe_gives(cx, ast_child1(s)) == 1 {
+            return 1;
+        }
+        if ast_child2(s) == 0 {
+            return 0;
+        }
+        if nbvg_one_way(s) == 1 {
+            return 0;
+        }
+        return nboe_gives(cx, ast_child2(s));
+    }
+    if k == ast_block() {
+        let last: i64 = ast_aux(s) - 1;
+        if last < 0 {
+            return 0;
+        }
+        if nbvg_leaves_list(ast_child0(s), last) == 1 {
+            return 0;
+        }
+        return nboe_gives(cx, __mind_load_i64(ast_child0(s) + last * 8));
+    }
+    if k == ast_call() {
+        return nboe_callee_gives(cx, ast_child0(s));
+    }
+    if nbvg_exit(k) == 1 {
+        return 0;
+    }
+    1 - nbvg_no_value(k)
+}
+
+pub fn nboe_callee_gives(cx: i64, name: i64) -> i64 {
+    let i: i64 = nboe_callee(cx, name);
+    if i < 0 {
+        return 1;
+    }
+    nboe_has_result(__mind_load_i64(cx), nboe_fn_at(cx, i)) | nboe_fact(cx, i, 0)
+}
+
+// The function of the program with this name, or -1.
+pub fn nboe_callee(cx: i64, name: i64) -> i64 {
+    nb_last_def_idx(__mind_load_i64(cx), __mind_load_i64(cx + 8), __mind_load_i64(cx + 16), ast_span_lo(name), ast_span_hi(name))
+}
+
+// 1 when a `return` below `node` has a value of its own.
+pub fn nboe_returns_value(buf: i64, node: i64) -> i64 {
+    if node == 0 {
+        return 0;
+    }
+    if ast_kind(node) == ast_return() {
+        return 1 - nboe_is_bare_return(buf, node);
+    }
+    let mut j: i64 = nboe_kids(node);
+    while j > 0 {
+        j = j - 1;
+        if nboe_returns_value(buf, nboe_kid(node, j)) == 1 {
+            return 1;
+        }
+    }
+    0
+}
+
+// `return;`: the parser gives it the number 0 at the place of the word (return_none).
+pub fn nboe_is_bare_return(buf: i64, node: i64) -> i64 {
+    let v: i64 = ast_child0(node);
+    is_ident_return(buf, ast_span_lo(v), ast_span_hi(v))
+}
+
+// ===== Which value is read =====
+
+// One look at each function. The last statement of one without a result type is read when its own
+// value is. 1 when one more function is read.
+pub fn nboe_read_step(cx: i64) -> i64 {
+    let mut more: i64 = 0;
+    let mut i: i64 = 0;
+    while i < __mind_load_i64(cx + 16) {
+        let f: i64 = nboe_fn_at(cx, i);
+        let read: i64 = nboe_has_result(__mind_load_i64(cx), f) | nboe_fact(cx, i, 1);
+        more = more | nboe_read(cx, ast_child2(f), read);
+        i = i + 1;
+    }
+    more
+}
+
+// Learn what `node` reads; `read` is 1 when its own value is read.
+pub fn nboe_read(cx: i64, node: i64, read: i64) -> i64 {
+    if node == 0 {
+        return 0;
+    }
+    let k: i64 = ast_kind(node);
+    let mut more: i64 = 0;
+    if k == ast_call() {
+        let i: i64 = nboe_callee(cx, ast_child0(node));
+        if i >= 0 {
+            if nboe_bare(nboe_fn_at(cx, i)) * read == 1 {
+                more = nboe_learn(cx, i, 1);
+            }
+        }
+    }
+    let last: i64 = nboe_kids(node) - 1;
+    let mut j: i64 = 0;
+    while j <= last {
+        more = more | nboe_read(cx, nboe_kid(node, j), nboe_kid_read(k, j, last, read));
+        j = j + 1;
+    }
+    more
+}
+
+// Is the value of part j of a form of kind k read? `last` is its last part.
+pub fn nboe_kid_read(k: i64, j: i64, last: i64, read: i64) -> i64 {
+    if k == ast_block() {
+        return (j == last) as i64 * read;
+    }
+    if k == ast_paren() {
+        return read;
+    }
+    if j == 0 {
+        return 1;
+    }
+    if k == ast_if() {
+        return read;
+    }
+    (k != ast_while()) as i64
+}
+
+// ===== The nodes below a node =====
+
+// How many places for a node it has (nw_row): three words, then a list.
+pub fn nboe_kids(node: i64) -> i64 {
+    let row: i64 = nw_row(ast_kind(node));
+    if row <= 0 {
+        return 0;
+    }
+    if row & 56 == 0 {
+        return 3;
+    }
+    3 + ast_aux(node)
+}
+
+// The node at place j, or 0.
+pub fn nboe_kid(node: i64, j: i64) -> i64 {
+    let row: i64 = nw_row(ast_kind(node));
+    if j < 3 {
+        if (row >> j) & 1 == 0 {
+            return 0;
+        }
+        return __mind_load_i64(node + 24 + j * 8);
+    }
+    if row & 8 == 8 {
+        return __mind_load_i64(ast_child0(node) + (j - 3) * 8);
+    }
+    if row & 16 == 16 {
+        return __mind_load_i64(ast_child1(node) + (j - 3) * 8);
+    }
+    __mind_load_i64(ast_child1(node) + (j - 3) * 24 + 16)
+}

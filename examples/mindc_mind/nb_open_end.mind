@@ -1,0 +1,173 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// A function with a result that can come to its end without a value:
+//   fn f(n: i64) -> i64 { if n > 5 { return 9; } let b: i64 = n + 3; }
+// It is built with the warning `no_value`, and such an end gives 0 (docs/errors.md). The lowering
+// gives the value of the last statement, here b. So this pass writes the 0 behind it, in the tree
+// and in front of each reader of the tree: both paths and both levels then lower one text. A way
+// that gives a value keeps it: `if n > 5 { 9 }` gives 9 or 0.
+//
+// A text, a record or a generic type has no 0. Its open end becomes a node that is refused.
+// A function without a result type is closed only when something reads its value (nb_open_way.mind).
+// PART RULE: intrinsics and other parts only.
+
+import nb_ast;
+import nb_lastdef;
+import nb_open_way;
+import nb_name_tables;
+import nb_paren;
+import nb_parse_node;
+import nb_parse_result;
+import nb_parse_words;
+import nb_prim_desc;
+import nb_value_gap;
+
+// The mark of a compiler that closes the open ends. The host bridge admits such a function only
+// for a compiler that carries these bytes ("nbopen01"). A compatibility mark, no signature.
+pub fn nb_cap_open_ends_v1() -> i64 {
+    3544454288697680494
+}
+
+// Close each function of the image. `frt` has the result types, `cell` its index of the names. The
+// first function is the entry: without a result type nobody reads it.
+pub fn nboe_close(buf: i64, fns: i64, n_fns: i64, frt: i64, cell: i64) -> i64 {
+    let cx: i64 = nboe_new(buf, fns, n_fns);
+    let mut i: i64 = 0;
+    while i < n_fns {
+        let f: i64 = nboe_fn_at(cx, i);
+        if nboe_has_result(buf, f) == 1 {
+            let name: i64 = ast_child0(f);
+            let k: i64 = nbfx_find(frt, cell, buf, ast_span_lo(name), ast_span_hi(name));
+            if k >= 0 {
+                let _f: i64 = nboe_fn(cx, ast_child2(f), frt_retty_lo(frt, k), frt_retty_hi(frt, k));
+            }
+        }
+        if nboe_fact(cx, i, 1) * i > 0 {
+            // From here on it is a function that gives a number: no reader drops its value.
+            __mind_store_i64(f + 56, 0);
+            let _r: i64 = nboe_returns(buf, ast_child2(f), 0 - 1, 0 - 1);
+            let _b: i64 = nboe_list(cx, ast_child2(f), 0 - 1, 0 - 1);
+        }
+        i = i + 1;
+    }
+    0
+}
+
+// 1 for a body of the class of nb_note_class.mind with an open end. The trace hash is that of the
+// program with its 0, which the stream of the hash does not have: such an image names its source.
+pub fn nboe_open(body: i64) -> i64 {
+    let n: i64 = ast_aux(body);
+    if n == 0 {
+        return 1;
+    }
+    if nbvg_leaves_list(ast_child0(body), n) == 1 {
+        return 0;
+    }
+    let k: i64 = ast_kind(__mind_load_i64(ast_child0(body) + (n - 1) * 8));
+    if k == ast_if() {
+        return 1;
+    }
+    nbvg_no_value(k)
+}
+
+// The body of one function; source[lo..hi) is its result type: 0, 0 when that is more than a name,
+// and -1, -1 for a function without one, whose value is a whole number.
+pub fn nboe_fn(cx: i64, body: i64, lo: i64, hi: i64) -> i64 {
+    let buf: i64 = __mind_load_i64(cx);
+    if prim_code_is_float(prim_code_of(buf, lo, hi)) == 1 {
+        let _r: i64 = nboe_returns(buf, body, lo, hi);
+    }
+    nboe_list(cx, body, lo, hi)
+}
+
+// Close the list of `block`, whose last statement gives the value of the function.
+pub fn nboe_list(cx: i64, block: i64, lo: i64, hi: i64) -> i64 {
+    let n: i64 = ast_aux(block);
+    let sa: i64 = ast_child0(block);
+    if nbvg_leaves_list(sa, n) == 1 {
+        return 0;
+    }
+    if n > 0 {
+        let s: i64 = paren_inner(__mind_load_i64(sa + (n - 1) * 8));
+        if nboe_gives(cx, s) == 1 {
+            return nboe_form(cx, s, lo, hi);
+        }
+    }
+    nboe_put(block, nboe_zero(__mind_load_i64(cx), lo, hi, ast_span_hi(block)))
+}
+
+// The ways inside of a form that gives a value on one of them.
+pub fn nboe_form(cx: i64, s: i64, lo: i64, hi: i64) -> i64 {
+    if ast_kind(s) == ast_block() {
+        return nboe_list(cx, s, lo, hi);
+    }
+    if ast_kind(s) != ast_if() {
+        return 0;
+    }
+    let _t: i64 = nboe_list(cx, ast_child1(s), lo, hi);
+    if ast_child2(s) == 0 {
+        let at: i64 = ast_span_hi(s);
+        let other: i64 = ast_new_block(at, at, 0, 0);
+        let _p: i64 = nboe_put(other, nboe_zero(__mind_load_i64(cx), lo, hi, at));
+        __mind_store_i64(s + 40, other);
+        return 1;
+    }
+    if nbvg_one_way(s) == 1 {
+        return 0;
+    }
+    nboe_list(cx, ast_child2(s), lo, hi)
+}
+
+// The 0 of the type buf[lo..hi) at the place `at`. No statement of the program ends with an empty
+// place, so no reader takes it for a word of the source.
+pub fn nboe_zero(buf: i64, lo: i64, hi: i64, at: i64) -> i64 {
+    let zero: i64 = syn_intlit_at(0, at, at);
+    if hi < 0 {
+        return zero;
+    }
+    let c: i64 = prim_code_of(buf, lo, hi);
+    if c < 0 {
+        return ast_new_leaf(ast_unsupported(), at, at);
+    }
+    if prim_code_is_float(c) == 0 {
+        return zero;
+    }
+    ast_new_cast(at, at, zero, lo, hi, nb_castw_f64())
+}
+
+// Write `node` behind the last statement of `block`.
+pub fn nboe_put(block: i64, node: i64) -> i64 {
+    let n: i64 = ast_aux(block);
+    let from: i64 = ast_child0(block);
+    let to: i64 = __mind_alloc((n + 1) * 8);
+    let mut i: i64 = 0;
+    while i < n {
+        __mind_store_i64(to + i * 8, __mind_load_i64(from + i * 8));
+        i = i + 1;
+    }
+    __mind_store_i64(to + n * 8, node);
+    __mind_store_i64(block + 24, to);
+    __mind_store_i64(block + 48, n + 1);
+    1
+}
+
+// Give each `return;` below `node` the 0 of the type buf[lo..hi).
+pub fn nboe_returns(buf: i64, node: i64, lo: i64, hi: i64) -> i64 {
+    if node == 0 {
+        return 0;
+    }
+    if ast_kind(node) == ast_return() {
+        if nboe_is_bare_return(buf, node) == 1 {
+            __mind_store_i64(node + 24, nboe_zero(buf, lo, hi, ast_span_hi(node)));
+            return 1;
+        }
+    }
+    let mut j: i64 = nboe_kids(node);
+    while j > 0 {
+        j = j - 1;
+        let _k: i64 = nboe_returns(buf, nboe_kid(node, j), lo, hi);
+    }
+    0
+}

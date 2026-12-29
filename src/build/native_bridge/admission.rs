@@ -52,6 +52,9 @@ pub(super) use site::lane_rejection_site;
 
 pub(super) mod tuple_lets;
 
+#[cfg(feature = "std-surface")]
+pub(super) mod open_ends;
+
 mod lower_guard;
 pub(super) use lower_guard::empty_trait;
 use lower_guard::lower_without_panicking;

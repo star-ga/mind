@@ -1,0 +1,157 @@
+// mind: native_opt = full
+// Functions that can come to their end without a value: each such end gives 0 (docs/errors.md, `no_value`).
+fn let_end(n: i64) -> i64 {
+    if n > 5 {
+        return 9;
+    }
+    let b: i64 = n + 3;
+}
+fn if_end(n: i64) -> i64 {
+    if n > 5 {
+        9
+    }
+}
+fn else_if_end(n: i64) -> i64 {
+    if n > 8 {
+        9
+    } else if n > 5 {
+        7
+    }
+}
+fn inner_end(n: i64) -> i64 {
+    if n > 5 {
+        if n > 8 {
+            9
+        }
+    } else {
+        4
+    }
+}
+fn deep_end(n: i64) -> i64 {
+    if n > 2 {
+        if n > 5 {
+            if n > 8 {
+                n + 1
+            }
+        } else {
+            n * 2
+        }
+    } else {
+        4
+    }
+}
+fn set_end(n: i64) -> i64 {
+    let mut s: i64 = n;
+    if n > 5 {
+        return 9;
+    }
+    s = s + 5;
+}
+fn loop_end(n: i64) -> i64 {
+    let mut s: i64 = n;
+    while s > 1 {
+        s = s - 1;
+        if s == 7 {
+            return s + 20;
+        }
+    }
+}
+fn bare_end(n: i64) -> i64 {
+    if n < 5 {
+        return;
+    }
+    return n;
+}
+fn call_end(n: i64) -> i64 {
+    if n > 5 {
+        return 9;
+    }
+    nothing(n)
+}
+fn yes_end(n: i64) -> bool {
+    if n > 5 {
+        return true;
+    }
+    let b: i64 = n;
+}
+fn f64_end(n: i64) -> f64 {
+    if n > 5 {
+        return 9.5;
+    }
+    let b: i64 = n;
+}
+fn f64_if(n: i64) -> f64 {
+    if n > 5 {
+        9.5
+    }
+}
+fn f64_bare(n: i64) -> f64 {
+    if n > 5 {
+        return;
+    }
+    return 2.5;
+}
+fn nothing(k: i64) {
+    let b: i64 = k * 2;
+}
+// No result type: the value counts where a line reads it.
+fn some(k: i64) {
+    if k > 5 {
+        return 9;
+    }
+    let b: i64 = k + 12;
+}
+fn some_if(k: i64) {
+    if k > 5 {
+        3
+    }
+}
+fn some_let(k: i64) {
+    if k > 5 {
+        return 3;
+    }
+    let b: i64 = k + 1;
+}
+fn through(k: i64) {
+    if k > 10 {
+        some_if(k)
+    } else {
+        some_let(k)
+    }
+}
+fn reads(n: i64) -> i64 {
+    let y: i64 = some(n) * 2;
+    return y + through(n);
+}
+fn read_end(n: i64) -> i64 {
+    if n > 8 {
+        return 4;
+    }
+    some(n)
+}
+fn all(n: i64) -> i64 {
+    let mut s: i64 = let_end(n);
+    s = s * 7 + if_end(n);
+    s = s * 7 + else_if_end(n);
+    s = s * 7 + inner_end(n);
+    s = s * 7 + deep_end(n);
+    s = s * 7 + set_end(n);
+    s = s * 7 + loop_end(n);
+    s = s * 7 + bare_end(n);
+    s = s * 7 + call_end(n);
+    if yes_end(n) {
+        s = s + 1;
+    }
+    s = s * 7 + ((f64_end(n) + f64_if(n) * 2.0 + f64_bare(n) * 4.0) * 2.0) as i64;
+    s = s * 7 + reads(n);
+    return s * 7 + read_end(n);
+}
+fn main() -> i64 {
+    let mut s: i64 = 0;
+    let mut n: i64 = 0;
+    while n < 12 {
+        s = (s * 31 + all(n)) % 1000003;
+        n = n + 1;
+    }
+    return s % 251;
+}

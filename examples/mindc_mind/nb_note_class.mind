@@ -29,6 +29,7 @@ import nb_emit_core;
 import nb_lastdef;
 import nb_narrow_code;
 import nb_note_words;
+import nb_open_end;
 import nb_parse_words;
 import nb_table;
 import nb_walk_ask;
@@ -92,7 +93,7 @@ pub fn nbnc_fn(c: i64, toks: Vec, f: i64) -> i64 {
     if nbnc_params(c, toks, ast_child1(f), ast_aux(f) / 2, 0) != 0 {
         return 1;
     }
-    if nbnc_block(c, toks, body, 0) != 0 {
+    if nbnc_block(c, toks, body, 0) + nboe_open(body) != 0 {
         return 1;
     }
     __mind_load_i64(c + 40) * __mind_load_i64(c + 48)
