@@ -46,7 +46,7 @@ pub fn nboe_close(buf: i64, fns: i64, n_fns: i64, frt: i64, cell: i64) -> i64 {
         }
         if nboe_fact(cx, i, 1) * i > 0 {
             // From here on it is a function that gives a number: no reader drops its value.
-            __mind_store_i64(f + 56, 0);
+            __mind_store_i64(f + 56, ast_read_result());
             let _r: i64 = nboe_returns(buf, ast_child2(f), 0 - 1, 0 - 1);
             let _b: i64 = nboe_list(cx, ast_child2(f), 0 - 1, 0 - 1);
         }

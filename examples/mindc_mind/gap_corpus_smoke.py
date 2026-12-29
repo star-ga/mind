@@ -241,6 +241,7 @@ SYNTHETIC = {
     "ast_alloc": "synthesised by the struct-lit lowering, never parsed",
     "ast_no_result": "no node kind: the annotation word of a fn node whose source gives no result type",
     "ast_unit_result": "no node kind: the same word of a fn node whose result type is `()` or `unit`",
+    "ast_read_result": "no node kind: the same word of a fn node without a result type whose value is read",
 }
 
 #: kinds the self-host front end accepts but for which no ORACLE BYTES exist, so

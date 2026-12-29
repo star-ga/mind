@@ -147,6 +147,19 @@ fn silent(n: i64) -> unit
 {
     let b: i64 = n;
 }
+fn quiet(n: i64) {
+    let b: i64 = n;
+}
+fn half_or_note(n: i64) -> f64 {
+    if n > 5 {
+        return 2.5;
+    }
+    quiet(n);
+}
+fn small(n: i64) -> i64 // not f64 (a note)
+{
+    n * 3 + 1
+}
 fn read_note(n: i64) -> i64 {
     silent(n);
     noted(n)
@@ -166,7 +179,7 @@ fn all(n: i64) -> i64 {
     }
     s = s * 7 + ((f64_end(n) + f64_if(n) * 2.0 + f64_bare(n) * 4.0) * 2.0) as i64;
     s = s * 7 + reads(n);
-    s = s * 7 + read_note(n) + note_end(n) * 20;
+    s = s * 7 + read_note(n) + note_end(n) * 20 + ((half_or_note(n) * 2.0) as i64) + small(n);
     return s * 7 + read_end(n);
 }
 fn main() -> i64 {
