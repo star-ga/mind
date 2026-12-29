@@ -30,7 +30,8 @@ fn may_have_trace_hash(region: &[u8], user: &Module) -> bool {
     numbers && std::str::from_utf8(region).is_ok_and(|t| !outside.iter().any(|o| t.contains(o)))
 }
 
-/// Run `compile` on the std texts that it needs and compute the hash of the note beside it.
+/// Run `compile` on the std texts that it needs and compute the hash of the note beside it, for a
+/// program that can have one.
 ///
 /// A trace hash covers what the program reaches. So a program that names no function of std is
 /// compiled by the compiler that ships (`own`) with an empty one in the place of each first, and `note` reads what the run wrote. That
@@ -44,9 +45,18 @@ pub(super) fn beside<R>(
     compile: impl Fn(&[Vec<u8>]) -> R,
     note: impl Fn(&R) -> Option<(u32, [u8; 32])>,
 ) -> Run<R> {
+    if !may_have_trace_hash(user_region, user) {
+        // The note is the hash of the source, so the trace hash waits for a compiler that writes one.
+        let run = compile(std_sources);
+        let wrote = note(&run).is_some_and(|(kind, _)| kind == 1);
+        let short = wrote.then(|| reached::shorten(std_sources, user_region));
+        let hash = short
+            .flatten()
+            .and_then(|s| hashed(Some(&s), user, || ()).1);
+        return (run, hash);
+    }
     let short = reached::shorten(std_sources, user_region);
     let alone = short.as_ref().filter(|short| own && short.kept == 0);
-    let alone = alone.filter(|_| may_have_trace_hash(user_region, user));
     let Some(alone) = alone else {
         return hashed(short.as_ref(), user, || compile(std_sources));
     };
