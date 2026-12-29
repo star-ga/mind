@@ -30,6 +30,7 @@ import nb_opt_inline_sub;
 import nb_opt_inline_check;
 import nb_opt_call_val;
 import nb_opt_call_rw;
+import nb_opt_call_body;
 
 // ---- generic rewrite ----
 
@@ -63,9 +64,6 @@ pub fn nbi_list(cx: i64, arr: i64, out: i64, cnt: i64, stride: i64, off: i64, i:
     nbi_list(cx, arr, o2, cnt, stride, off, i + 1)
 }
 
-// out when it is already a copy of arr, else a fresh copy of arr's bytes.
-
-
 pub fn nbi_chl(cx: i64, node: i64, ak: i64, stride: i64, off: i64) -> i64 {
     let arr: i64 = nbl_f(node, ak);
     let cnt: i64 = nbl_f(node, 6);
@@ -75,8 +73,6 @@ pub fn nbi_chl(cx: i64, node: i64, ak: i64, stride: i64, off: i64) -> i64 {
     }
     nbl_with(node, ak, out)
 }
-
-
 
 pub fn nbi_rw_one(cx: i64, node: i64, k: i64) -> i64 {
     if k == 2 {
@@ -366,7 +362,28 @@ pub fn nbi_opens(buf: i64, node: i64, flags: i64, ordered: i64, n_fns: i64) -> i
         return 0;
     }
     let _f: i64 = nbi_forget(ordered, n_fns);
+    if nbi_places(buf, nbl_f(node, 5), ordered, n_fns) == 1 {
+        return 1;
+    }
     nbi_fn_body(buf, node, flags, ordered, n_fns) != nbl_f(node, 5)
+}
+// 1 iff a call of `body` comes in place. This tree goes: nbi_fn_body makes and proves the one compiled.
+pub fn nbi_places(buf: i64, body: i64, ordered: i64, n_fns: i64) -> i64 {
+    if (nbo_pass_mask() & 4) == 0 {
+        return 0;
+    }
+    if body == 0 {
+        return 0;
+    }
+    if nbl_f(body, 0) != 10 {
+        return 0;
+    }
+    let facts: i64 = nbl_facts(body);
+    if nbj_plain_names(facts, __mind_load_i64(facts + 8) - 1) == 0 {
+        return 0;
+    }
+    let cx: i64 = nbj_cx_new(buf, ordered, n_fns);
+    nbj_blk(cx, body, 1) != body && nbi_cx(cx, 3) == 0
 }
 // The bytes in the literal table `rod` (0 = there is none), and the table cut back to them.
 pub fn nbi_literals(rod: i64) -> i64 {
