@@ -20,7 +20,7 @@
 // head has run too long, and leaves B + 0 .. B + 511 as they are.
 //
 // The words below are the assembled text of testdata/native_cols/kernel.s, filled up with nop;
-// the test beside it assembles that text again and compares. Registers written: rax, rcx, rdx,
+// the row `cols_kernels` compares the emitter with it. Registers written: rax, rcx, rdx,
 // rsi, rdi, r8 to r11, xmm0 to xmm8 and the flags. No call, no push.
 // PART RULE: std and nb_emit_core only.
 
