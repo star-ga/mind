@@ -216,6 +216,13 @@ pub fn string_from_f64(x: f64) -> String {
     return string_from_f64_bits(__mind_f64_to_bits(x));
 }
 
+fn f64_larger(a: i64, b: i64) -> i64 {
+    if a > b {
+        return a;
+    }
+    return b;
+}
+
 // string_from_f64_places — x with exactly `places` digits behind the point, for a count of places
 // from 0 to 17; the program stops with a text at every other count.
 //
@@ -246,8 +253,8 @@ pub fn string_from_f64_places(x: f64, places: i64) -> String {
     }
     let one: BigInt = big_one();
     let base: BigInt = big_from_i64(mant);
-    let num: BigInt = big_shl(base, max(e2, 0));
-    let den: BigInt = big_shl(one, max(0 - e2, 0));
+    let num: BigInt = big_shl(base, f64_larger(e2, 0));
+    let den: BigInt = big_shl(one, f64_larger(0 - e2, 0));
     let whole: BigInt = f64_scaled(num, den, places);
     let digits: String = big_to_string(whole);
     big_free(one);
@@ -261,7 +268,7 @@ pub fn string_from_f64_places(x: f64, places: i64) -> String {
         out = string_push_byte(out, 45);
     }
     // `left` digits are open. A 0 stands in the place of a digit that the whole number does not have.
-    let mut left: i64 = max(n, places + 1);
+    let mut left: i64 = f64_larger(n, places + 1);
     while left > 0 {
         if left == places {
             out = string_push_byte(out, 46);

@@ -8,7 +8,9 @@
 //! `assert` names its place in its own file, and the compiler reads one text of all files. So when a
 //! place moved, the last line of the text gives the places (`nbat_places` in
 //! `examples/mindc_mind/nb_assert.mind`): `//@assert ` and three numbers for each `assert`, its start
-//! in the program text, then its start and its end in its own file.
+//! in the program text, then its start and its end in its own file. The `assert`s of the std modules
+//! outside of the seed (`StdAsserts`) have rows too: their first number is `STD_BASE` and the start in
+//! the text of std.
 
 use super::{alloc_guard, open_host, truth_places};
 use crate::ast::{Node, Span};
@@ -16,19 +18,53 @@ use crate::build::native_image::compose_user_region;
 
 const LINE: &str = "//@assert ";
 
+/// `nbat_std_base` of the compiler.
+const STD_BASE: usize = 1 << 32;
+
+/// The `assert`s of the std modules behind the first `seed` ones, in their own files.
+pub(super) struct StdAsserts {
+    seed: usize,
+    own: Vec<Vec<Span>>,
+}
+
+impl StdAsserts {
+    /// Read before a repair makes one of `texts` longer.
+    pub(super) fn of(texts: &[Vec<u8>], seed: usize) -> Self {
+        let own = texts[seed..].iter().map(|text| asserts(text)).collect();
+        Self { seed, own }
+    }
+
+    /// The three numbers of each one, when `texts` are the texts of the build.
+    fn rows(&self, texts: &[Vec<u8>]) -> Vec<[usize; 3]> {
+        let mut rows = Vec::new();
+        let mut first = texts[..self.seed].iter().map(|t| t.len() + 1).sum::<usize>();
+        for (text, own) in texts[self.seed..].iter().zip(&self.own) {
+            if !own.is_empty() {
+                let row = |(now, own): (Span, &Span)| {
+                    [STD_BASE + first + now.start(), own.start(), own.end()]
+                };
+                rows.extend(asserts(text).into_iter().zip(own).map(row));
+            }
+            first += text.len() + 1;
+        }
+        rows
+    }
+}
+
 /// `sources` as the MLIR build means them, and the refusal of a number at the place of a `bool`.
-/// `written` are the files of the composed sources.
+/// `written` are the files of the composed sources, `std` the texts of std with their `assert`s.
 pub(super) fn of(
     sources: Vec<Vec<u8>>,
     written: &[(String, usize)],
     lane_v1: bool,
+    std: (&StdAsserts, &[Vec<u8>]),
 ) -> (Vec<Vec<u8>>, Option<String>) {
     let own: Vec<Span> = sources.iter().flat_map(|s| asserts(s)).collect();
     let (sources, number_in_bool) = truth_places::route(sources, written);
     let sources = alloc_guard::number_fns::route(sources);
     let mut sources = alloc_guard::route_dynamic_sizes(sources, lane_v1);
     open_host::host_open_errors(&mut sources);
-    note(&mut sources, &own);
+    note(&mut sources, &own, &std.0.rows(std.1));
     (sources, number_in_bool)
 }
 
@@ -47,19 +83,23 @@ fn asserts(text: &[u8]) -> Vec<Span> {
     found
 }
 
-/// The line of the places, when an `assert` moved or when the program itself has such a line.
-fn note(sources: &mut [Vec<u8>], own: &[Span]) {
+/// The line of the places, when an `assert` moved, when std has one, or when the program itself has
+/// such a line.
+fn note(sources: &mut [Vec<u8>], own: &[Span], std: &[[usize; 3]]) {
     let region = compose_user_region(sources);
     let now = asserts(&region);
     let line = region.windows(LINE.len()).any(|w| w == LINE.as_bytes());
-    let Some(last) = sources.last_mut().filter(|_| line || now != own) else {
+    let needed = line || now != own || !std.is_empty();
+    let Some(last) = sources.last_mut().filter(|_| needed) else {
         return;
     };
     let rows = now.iter().zip(own).map(|(now, own)| {
         let (start, end) = (own.start(), own.end());
         format!("{} {start} {end} ", now.start())
     });
-    last.extend_from_slice(format!("\n{LINE}{}", rows.collect::<String>()).as_bytes());
+    let std = std.iter().map(|[at, start, end]| format!("{at} {start} {end} "));
+    let rows: String = rows.chain(std).collect();
+    last.extend_from_slice(format!("\n{LINE}{rows}").as_bytes());
 }
 
 #[cfg(test)]
@@ -68,7 +108,8 @@ mod tests {
 
     fn texts(sources: &[&str]) -> Vec<String> {
         let bytes = sources.iter().map(|s| s.as_bytes().to_vec()).collect();
-        let (texts, _) = of(bytes, &[("a.mind".to_string(), 0)], true);
+        let none = StdAsserts::of(&[], 0);
+        let (texts, _) = of(bytes, &[("a.mind".to_string(), 0)], true, (&none, &[]));
         let texts = texts.into_iter().map(|t| String::from_utf8(t).unwrap());
         texts.collect()
     }
@@ -98,6 +139,21 @@ mod tests {
         let both = texts(&[b, &c]);
         assert_eq!(both[0], b);
         assert_eq!(both[1], format!("{c}\n//@assert 22 22 36 71 22 36 "));
+    }
+
+    #[test]
+    fn an_assert_of_a_std_module_outside_of_the_seed_has_a_row() {
+        let bytes = |texts: [&str; 3]| texts.map(|t| t.as_bytes().to_vec());
+        let text = "fn b(n: i64) -> i64 { assert(n > 1); return n; }";
+        let std = bytes(["fn s() { assert(1 > 0); }", "fn t() {}", text]);
+        let asserts = StdAsserts::of(&std, 1);
+        let program = vec![b"fn main() {}".to_vec()];
+        let longer = bytes(["fn s() { assert(1 > 0); }", "fn t() {}", &format!(" {text}")]);
+        let files = [("a.mind".to_string(), 0)];
+        let (texts, _) = of(program, &files, true, (&asserts, &longer));
+        let at = STD_BASE + 26 + 10 + 1 + 22;
+        let expected = format!("fn main() {{}}\n//@assert {at} 22 36 ");
+        assert_eq!(String::from_utf8_lossy(&texts[0]), expected);
     }
 
     #[test]

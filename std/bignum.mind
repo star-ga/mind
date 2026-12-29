@@ -33,9 +33,18 @@ fn bigp_at(v: Vec, i: i64) -> i64 {
     vec_get(v, i)
 }
 
+// The address of `n` new words, each 0, as `__mind_alloc` gives them; 0 where n is not above 0. A
+// count of limbs is below 2^60, so the size does not wrap.
+pub fn bigp_words(n: i64) -> i64 {
+    if n <= 0 {
+        return 0;
+    }
+    __mind_alloc(n * 8)
+}
+
 // A new buffer of exactly `n` zero limbs.
 fn bigp_new(n: i64) -> Vec {
-    Vec { addr: __mind_vec_zeroed(n), len: n, cap: n }
+    Vec { addr: bigp_words(n), len: n, cap: n }
 }
 
 // Give a buffer back, limbs and record: the caller must not use it again.

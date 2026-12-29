@@ -339,6 +339,7 @@ fn run_native_backend_bridge_profile(paths: &[String], out_path: &str, profile: 
     let supplied: Vec<&str> = own.map(|part| part.module).collect();
     // A std text that is not the shipped one is read as the text of a program.
     let compiler_scopes = || seed::compiler_scopes_nested_bindings(layout.is_some());
+    let std_asserts = texts::StdAsserts::of(&std_sources, in_seed);
     let others = std_other::route(&std_modules, &mut std_sources, &compiler_scopes);
     let others = others.unwrap_or_else(|e| refuse_native(&e));
     std_parts::shared_name(&std_modules, &std_sources, in_seed, &others)
@@ -365,7 +366,8 @@ fn run_native_backend_bridge_profile(paths: &[String], out_path: &str, profile: 
     // Admission and the image see a number at the place of a `bool`, number calls and dynamic
     // alloc sizes as the MLIR build does.
     let written = shadow::origins(&source_set, &paths[0], &user_sources);
-    let (user_sources, number_in_bool) = texts::of(user_sources, &written, lane_v1);
+    let std_texts = (&std_asserts, &std_sources[..]);
+    let (user_sources, number_in_bool) = texts::of(user_sources, &written, lane_v1, std_texts);
 
     // Admission and emission use the same captured, composed user region. The lane check walks
     // every retained user body, including uncalled functions, and each reached seed body

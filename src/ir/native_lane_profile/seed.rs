@@ -346,8 +346,8 @@ impl Reached<'_> {
                 let name = r.function.clone().unwrap_or_else(|| first.clone());
                 r.in_seed(module, &name)
             };
-            let record = |item: &&Node| seed.records && matches!(item, Node::StructDef { .. });
-            let records = parsed[index].items.iter().filter(record).cloned();
+            let records = names::seen_records(&parsed[index], seed.modules, parsed);
+            let records = records.filter(|_| seed.records).cloned();
             let functions = own.keys().map(|name| {
                 let f = self.functions[name];
                 Node::FnDef(Box::new(f.def.clone()), f.span)

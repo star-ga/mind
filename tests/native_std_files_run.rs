@@ -363,6 +363,31 @@ fn a_string_names_a_file_and_a_folder() {
     assert_eq!(tree.join("|"), expected);
 }
 
+/// An `assert` of a std module names its place in the file of that module, and one of the program
+/// beside it the place in the program.
+#[test]
+fn a_std_function_that_stops_names_its_own_place() {
+    let std = include_str!("../std/string_f64.mind");
+    let own = "import std.string;\nfn main() -> i64 {\n    let n = 18;\n    assert n > LIMIT, \"low\";\n    \
+               print(string_from_f64_places(1.5, n));\n    return 0;\n}\n";
+    let own = |limit: &str| own.replace("LIMIT", limit);
+    let line = |text: &str, message: &str| {
+        let start = text.find("\n    assert ").unwrap() + 5;
+        let end = start + text[start..].find(';').unwrap() + 1;
+        format!("mind: assertion failed at source span {start}..{end}: {message}\n")
+    };
+    let of_std = line(std, "string_from_f64_places takes 0 to 17 places");
+    for (source, expected) in [(own("9"), of_std), (own("99"), line(&own("99"), "low"))] {
+        for backend in ["native", "mlir"] {
+            let dir = built(&source, backend);
+            let ran = Command::new(dir.path().join("program")).output();
+            let ran = ran.expect("run");
+            assert_eq!(ran.status.code(), Some(77), "{backend}");
+            assert_eq!(String::from_utf8_lossy(&ran.stderr), expected, "{backend}");
+        }
+    }
+}
+
 /// The text that the LLVM route alone can build, and one that the system takes in two calls.
 #[test]
 fn a_large_text_is_written_whole() {
