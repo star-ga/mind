@@ -23,6 +23,10 @@ pub const EARLIER: &[(&str, &str, Option<&str>)] = &[
 /// ones by editing lowered IR. A key moves to `ROWS` once a program reaches it.
 pub const UNREACHABLE: &[(&str, &str)] = &[
     (
+        "lane.call.changed_argument",
+        "only a compiler with the nbrecs01 mark reaches it, the committed seeds predate the mark and refuse lane.type.named first; unit test a_change_whose_old_value_is_read_is_refused_in_main and the rows push_refused_*",
+    ),
+    (
         "lane.source.print_argument",
         "only a compiler with the nbprint1 mark reaches it, the committed seeds predate the mark and refuse lane.source.print first; profile unit test print_needs_the_print_mark_and_its_argument_contract",
     ),

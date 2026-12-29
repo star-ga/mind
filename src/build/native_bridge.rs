@@ -660,6 +660,8 @@ fn admit_merged_program(
         admission::lane_guards_before_fence(path, &ast, text, merged, std_sources, &refused)?;
     crate::build::native_scope::refuse_non_seed_std_imports(&ast, text, path, std_modules)?;
     admission::refuse_lists(&ast, seed::compiler_lowers_lists(bounded)).map_err(lane_error)?;
+    admission::refuse_second_names(&ast, text, seed::compiler_lowers_records(bounded))
+        .map_err(lane_error)?;
     // enforced-by: RI-D1-PROFILE
     crate::ir::native_lane_profile::profile_lane_admits_source_seeded(&ast, seed, extern_fixed)
         .map_err(lane_error)?;
