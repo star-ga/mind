@@ -29678,7 +29678,7 @@ pub fn nb_expr(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
         let sa: NbState = nb_call_args(st, buf, args_addr, args_len, 0, params_addr, n_params, calls, ids, arg_dts, lets, lcell);
         let id: i64 = sa.next_id;
         if nb_is_builtin_print(__mind_load_i64(lcell + 16), buf, ast_span_lo(callee), ast_span_hi(callee)) == 1 {
-            let c_pr: String = nbp_print(sa.code, args_addr, args_len, ids, arg_dts, id, lcell);
+            let c_pr: String = nbp_print(sa.code, args_addr, args_len, ast_child2(node), ids, arg_dts, id, lcell);
             return NbState { code: c_pr, next_id: id + 1, last_id: id, ncalls: sa.ncalls };
         }
         // Inlined __mind_* intrinsics (mirror src/native/mod.rs:784-918): name-match
