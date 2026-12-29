@@ -39,6 +39,7 @@ import nb_imm_div;
 import nb_name_read;
 import nb_cond_jump;
 import nb_opt_pack;
+import nb_opt_slots;
 import nb_fp_to_int;
 import nb_part_dispatch;
 import tc_std_surface_table;
@@ -37769,9 +37770,15 @@ pub fn hm_patch_frame(code: String, off: i64, frame: i64) -> i64 {
     0
 }
 
-// The finished fn `st` with the stack check of a large frame (nb_frame.mind); its `sub rsp` stands at `off`.
-pub fn nb_framed(st: NbState, off: i64, frame: i64) -> NbState {
-    NbState { code: nb_frame_probe(st.code, off, frame), next_id: st.next_id, last_id: st.last_id, ncalls: st.ncalls }
+// The finished fn `st`, whose `sub rsp` stands at `off`: its slots shared (nb_opt_slots.mind; a component build
+// keeps the places of its records), then the stack check of a large frame (nb_frame.mind).
+pub fn nb_framed(st: NbState, off: i64, frame: i64, ctx: i64) -> NbState {
+    let used: i64 = if ctx == 0 {
+        nbsl_share(st.code, off, frame)
+    } else {
+        frame
+    };
+    NbState { code: nb_frame_probe(st.code, off, used), next_id: st.next_id, last_id: st.last_id, ncalls: st.ncalls }
 }
 
 // HOME twin of nb_lower_fn: same entry prefix, prologue, parameter spill and
@@ -37795,13 +37802,13 @@ pub fn nb_lower_fn_home_ctx(buf: i64, node: i64, is_entry: i64, calls: i64, ncal
         if only == 1 {
             return nb_poison_state(ncalls0);
         }
-        return nbh_framed(hp, rec);
+        return nbh_framed(hp, rec, ctx);
     }
     if plan == 1 {
         let _r: i64 = nbh_back_rod(rod, rod0) + nb_fc_rollback(ctx);
         let fin: NbState = nb_lower_fn_home_run(buf, node, is_entry, calls, ncalls0, srt, frt, uses_argv, ordered, n_fns, rod, ctx, hp);
         if nbh_proof(hp, fin.code, fin.next_id) == 1 {
-            return nbh_framed(hp, fin);
+            return nbh_framed(hp, fin, ctx);
         }
     }
     let _d: i64 = nbh_report(plan);
@@ -37944,13 +37951,13 @@ pub fn nb_lower_fn_home_run(buf: i64, node: i64, is_entry: i64, calls: i64, ncal
         let _fr: i64 = nbh_frame_is(hp, sub_off, final_frame);
         return st_body;
     }
-    nb_framed(st_body, sub_off, final_frame)
+    nb_framed(st_body, sub_off, final_frame, ctx)
 }
 
-// The proven code with the check of a large frame, which the plan and its proofs never see: it takes the
-// place of one instruction of the prologue and stands behind the function.
-pub fn nbh_framed(hp: i64, st: NbState) -> NbState {
-    nb_framed(st, __mind_load_i64(hp + 232), __mind_load_i64(hp + 240))
+// The proven code with its slots shared and the check of a large frame, which the plan and its proofs never see:
+// the check takes the place of one instruction of the prologue and stands behind the function.
+pub fn nbh_framed(hp: i64, st: NbState, ctx: i64) -> NbState {
+    nb_framed(st, __mind_load_i64(hp + 232), __mind_load_i64(hp + 240), ctx)
 }
 
 // ---- routing: which functions take the HOME lowering ----
@@ -38669,7 +38676,7 @@ pub fn nb_lower_fn_ctx(buf: i64, node: i64, is_entry: i64, calls: i64, ncalls0: 
     let fn_code_addr: i64 = string_addr(st_body.code);
     let _ff: i64 = nb_fc_frame(ctx, frame);
     let _pj: i64 = nb_patch_jmps(fn_code_addr, jmps, njmps, 0);
-    nb_framed(st_body, sub_off, frame)
+    nb_framed(st_body, sub_off, frame, ctx)
 }
 
 // Count stack-passed params in [0,t) under the SysV two-pool rule (int gp>=6 or

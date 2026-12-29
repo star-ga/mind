@@ -522,6 +522,18 @@ an emitter needs a line there**, or each function that has it stays long. `nb_pa
 calls it for each function, before the code joins the image; a component build (`ctx`) stays as it
 is. The check is `testdata/compiler_parts/pack_check_driver.mind` (family `parts`).
 
+## The shared stack slots
+
+Each value has a stack slot of its own in the emitters. `nb_opt_slots.mind` lets values that live
+for some instructions share slots, and gives the 16 places next to `rbp`, which have a short form, to
+the slots with the most uses. It runs in `nb_framed`, before the check of a large frame and before
+the short forms. Only the offsets and the size of the frame change. The rule of a short value (one
+trace, first use a write of the whole slot) needs no flow of values over jumps; every other slot
+keeps a place for itself. `nb_opt_frame_use.mind` names each use of `rbp` and `rsp` that is known.
+With another one, such as the address of a slot, the function keeps its slots: **an emitter that
+uses the frame in a new way needs no change here, only a line when the function shall share**. The
+check is `testdata/compiler_parts/slots_check_driver.mind` (family `parts`).
+
 ## The lexer and the parser
 
 Their parts, with `nb_lex_scan.mind`, and the trim of the std text are in

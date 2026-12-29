@@ -1,0 +1,180 @@
+// Copyright 2026 STARGA Inc.
+// Check of nb_opt_slots.mind and nb_opt_frame_use.mind: composed after main.mind and COMPILER_COMPONENTS (the
+// minted unit), so it calls the pass on functions that are written here. Exit 0 = every row holds; else the
+// status is the first row that fails. Slot k is [rbp-8k].
+
+pub fn slc_open(frame: i64) -> String {
+    nb_le(nb_le(string_new(), 15499592, 3), frame, 4)
+}
+// mov [slot],rax = 48 89 85 id
+pub fn slc_put(c: String, k: i64) -> String {
+    nb_i32le_signed(nb_le(c, 8751432, 3), 0 - 8 * k)
+}
+// mov rax,[slot] = 48 8B 85 id
+pub fn slc_get(c: String, k: i64) -> String {
+    nb_i32le_signed(nb_le(c, 8751944, 3), 0 - 8 * k)
+}
+// movsd [slot],xmm0 = F2 0F 11 85 id
+pub fn slc_putf(c: String, k: i64) -> String {
+    nb_i32le_signed(nb_le(c, 2232487922, 4), 0 - 8 * k)
+}
+// ucomisd xmm0,[slot] = 66 0F 2E 85 id
+pub fn slc_cmpf(c: String, k: i64) -> String {
+    nb_i32le_signed(nb_le(c, 2234388326, 4), 0 - 8 * k)
+}
+// mov rsp,rbp ; pop rbp ; ret = 48 89 EC 5D C3
+pub fn slc_exit(c: String) -> String {
+    nb_le(c, 839094405448, 5)
+}
+// je id = 0F 84 id ; jmp id = E9 id
+pub fn slc_je(c: String, rel: i64) -> String {
+    nb_i32le_signed(nb_le(c, 33807, 2), rel)
+}
+pub fn slc_jmp(c: String, rel: i64) -> String {
+    nb_i32le_signed(nb_push(c, 233), rel)
+}
+
+// `k` when the pass on `code` (frame `frame`) does not give the bytes of `want`, whose frame is `small`.
+pub fn slc_row(bad: i64, k: i64, code: String, frame: i64, want: String, small: i64) -> i64 {
+    if bad != 0 {
+        return bad;
+    }
+    if nbsl_share(code, 0, frame) != small {
+        return k;
+    }
+    if string_len(code) != string_len(want) {
+        return k;
+    }
+    slc_bytes(k, string_addr(code), string_addr(want), string_len(want), 0)
+}
+pub fn slc_bytes(k: i64, a: i64, b: i64, n: i64, i: i64) -> i64 {
+    if i >= n {
+        return 0;
+    }
+    if __mind_load_i8(a + i) != __mind_load_i8(b + i) {
+        return k;
+    }
+    slc_bytes(k, a, b, n, i + 1)
+}
+
+// Three values, one behind the other.
+pub fn slc_three(frame: i64, a: i64, b: i64, d: i64) -> String {
+    let c1: String = slc_get(slc_put(slc_open(frame), a), a);
+    let c2: String = slc_cmpf(slc_putf(c1, b), b);
+    slc_exit(slc_get(slc_put(c2, d), d))
+}
+// Two values at the same time: the second one starts before the last use of the first one.
+pub fn slc_two(frame: i64, a: i64, b: i64) -> String {
+    let c1: String = slc_put(slc_put(slc_open(frame), a), b);
+    slc_exit(slc_get(slc_get(c1, a), b))
+}
+// A value `a` that is written in front of a loop and read in it, and a value `b` of the loop, written behind the
+// use of `a`: it may not take the place of `a`, which the next round reads.
+//   put a ; L: get a ; put b ; get b ; je L ; exit
+pub fn slc_loop(frame: i64, a: i64, b: i64) -> String {
+    let c1: String = slc_get(slc_put(slc_open(frame), a), a);
+    slc_exit(slc_je(slc_get(slc_put(c1, b), b), 0 - 27))
+}
+// The same value `a` written on both ways of an `if` and read behind them, and `b` between.
+//   je E ; put a ; jmp J ; E: put a ; put b ; get b ; J: get a ; exit
+pub fn slc_join(frame: i64, a: i64, b: i64) -> String {
+    let c1: String = slc_jmp(slc_put(slc_je(slc_open(frame), 12), a), 21);
+    slc_exit(slc_get(slc_get(slc_put(slc_put(c1, a), b), b), a))
+}
+// `a` is read before anything writes it, then `b` lives: `a` keeps a slot for itself.
+pub fn slc_early(frame: i64, a: i64, b: i64) -> String {
+    slc_exit(slc_get(slc_put(slc_get(slc_open(frame), a), b), b))
+}
+
+pub fn slc_shared() -> i64 {
+    let b1: i64 = slc_row(0, 1, slc_three(64, 3, 5, 8), 64, slc_three(16, 1, 1, 1), 16);
+    let b2: i64 = slc_row(b1, 2, slc_two(64, 3, 5), 64, slc_two(16, 1, 2), 16);
+    let b3: i64 = slc_row(b2, 3, slc_loop(64, 3, 5), 64, slc_loop(16, 2, 1), 16);
+    let b4: i64 = slc_row(b3, 4, slc_join(64, 7, 2), 64, slc_join(16, 1, 2), 16);
+    let b5: i64 = slc_row(b4, 5, slc_early(64, 4, 6), 64, slc_early(16, 2, 1), 16);
+    // An argument on the stack, [rbp+16], is no slot: 48 8B 85 id
+    let arg: String = slc_exit(slc_put(nb_le(nb_le(slc_open(64), 8751944, 3), 16, 4), 6));
+    let same: String = slc_exit(slc_put(nb_le(nb_le(slc_open(16), 8751944, 3), 16, 4), 1));
+    slc_row(b5, 6, arg, 64, same, 16)
+}
+
+// 18 values at the same time; slot 18 is read three times more, so it gets the place next to rbp.
+pub fn slc_puts(c: String, k: i64) -> String {
+    if k > 18 {
+        return c;
+    }
+    slc_puts(slc_put(c, k), k + 1)
+}
+pub fn slc_gets(c: String, k: i64) -> String {
+    if k > 18 {
+        return c;
+    }
+    slc_gets(slc_get(c, k), k + 1)
+}
+pub fn slc_many(bad: i64) -> i64 {
+    if bad != 0 {
+        return bad;
+    }
+    let c1: String = slc_gets(slc_puts(slc_open(144), 1), 1);
+    let code: String = slc_exit(slc_get(slc_get(slc_get(c1, 18), 18), 18));
+    if nbsl_share(code, 0, 144) != 144 {
+        return 10;
+    }
+    // the last `put` stands at 7 + 17 * 7, its offset 3 bytes behind
+    if nbpr_i32(string_addr(code) + 129) != 0 - 8 {
+        return 11;
+    }
+    // slot 1 moves one place, and slots 16 and 17 are the two that are far
+    if nbpr_i32(string_addr(code) + 10) != 0 - 16 {
+        return 12;
+    }
+    if nbpr_i32(string_addr(code) + 122) != 0 - 144 {
+        return 13;
+    }
+    0
+}
+
+// A function that keeps its slots: two values that could share, with `w` (n bytes) between them.
+pub fn slc_with(w: i64, n: i64) -> String {
+    let c1: String = slc_get(slc_put(slc_open(64), 3), 3);
+    slc_exit(slc_get(slc_put(nb_le(c1, w, n), 5), 5))
+}
+pub fn slc_kept(bad: i64, k: i64, w: i64, n: i64) -> i64 {
+    slc_row(bad, k, slc_with(w, n), 64, slc_with(w, n), 64)
+}
+pub fn slc_refused(bad: i64) -> i64 {
+    // the address of a slot: lea rax,[rbp-24] = 48 8D 85 id
+    let b1: i64 = slc_kept(bad, 20, 72057593644027208, 7);
+    // a part of a slot: mov [rbp-24],al = 88 85 id ; mov eax,[rbp-24] = 8B 85 id
+    let b2: i64 = slc_kept(b1, 21, 281474975171976, 6);
+    let b3: i64 = slc_kept(b2, 22, 281474975171979, 6);
+    // a slot that is not on 8 bytes: mov rax,[rbp-20] = 48 8B 85 id
+    let b4: i64 = slc_kept(b3, 23, 72057593711135560, 7);
+    // rsp and rbp as values: mov rax,rsp = 48 89 E0 ; mov rax,rbp = 48 89 E8 ; push rsp = 54 ; push rbp = 55
+    let b5: i64 = slc_kept(b4, 24, 14715208, 3);
+    let b6: i64 = slc_kept(b5, 25, 15239496, 3);
+    let b7: i64 = slc_kept(b6, 26, 84, 1);
+    let b8: i64 = slc_kept(b7, 27, 85, 1);
+    // memory from rsp: mov rax,[rsp] = 48 8B 04 24 ; a slot with an index: mov rax,[rbp+rcx*8-24] = 48 8B 44 CD E8
+    let b9: i64 = slc_kept(b8, 28, 604277576, 4);
+    let b10: i64 = slc_kept(b9, 29, 999876234056, 5);
+    // rbp gets a value: mov rbp,rax = 48 89 C5 ; pop rbp that is no exit = 5D
+    let b11: i64 = slc_kept(b10, 30, 12945736, 3);
+    let b12: i64 = slc_kept(b11, 31, 93, 1);
+    // an unknown form: hlt = F4 ; a jump into an instruction: EB 01
+    let b13: i64 = slc_kept(b12, 32, 244, 1);
+    let b14: i64 = slc_kept(b13, 33, 491, 2);
+    // a slot below the frame: mov rax,[rbp-72] = 48 8B 85 id
+    let b15: i64 = slc_kept(b14, 34, 72057592838720328, 7);
+    // The twins: `push rax ; pop rax` = 50 58, and the room for arguments, sub rsp,16 = 48 81 EC id, stop nothing.
+    let b16: i64 = slc_row(b15, 35, slc_with(22608, 2), 64, slc_plain(1, 1, 22608, 2), 16);
+    slc_row(b16, 36, slc_with(283935048, 7), 64, slc_plain(1, 1, 283935048, 7), 16)
+}
+pub fn slc_plain(a: i64, b: i64, w: i64, n: i64) -> String {
+    let c1: String = slc_get(slc_put(slc_open(16), a), a);
+    slc_exit(slc_get(slc_put(nb_le(c1, w, n), b), b))
+}
+
+pub fn main() -> i64 {
+    slc_refused(slc_many(slc_shared()))
+}
