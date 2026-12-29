@@ -23,7 +23,7 @@ import nb_parse_expr;
 import nb_parse_block;
 import nb_parse_match;
 import nb_parse_arm;
-import nb_const_list;
+import nb_const_use;
 import tc_tok_steps;
 
 pub fn parse_primary_ns(toks: Vec, pos: i64, buf: i64, no_struct: i64) -> ParseResult {
@@ -254,18 +254,10 @@ pub fn parse_primary_ns(toks: Vec, pos: i64, buf: i64, no_struct: i64) -> ParseR
                 return pr_new(pos + 1, const_use(toks, buf, cd, lo, hi));
             }
         }
-        // The same local-wins rule applies to one exact String literal const, at its quoted
-        // source span. This grants no MIC trace claim: the handle is borrowed (cap=0).
-        let cs: i64 = const_string_token(toks, buf, lo, hi);
-        if cs >= 0 {
-            if for_var_visible(toks, buf, pos - 1, 0, lo, hi) == 0 {
-                return pr_new(pos + 1, ast_new_leaf(ast_str_lit(), tok_lo(toks, cs), tok_hi(toks, cs)));
-            }
-        }
-        // `A[` with a constant list A: its one node, which has the values (nb_const_list.mind).
-        let list: i64 = ncl_use(toks, buf, pos, lo, hi);
-        if list != 0 {
-            return pr_new(pos + 1, list);
+        // A constant of a text, a list or an f64 (nb_const_use.mind); the same local-wins rule.
+        let kept: i64 = ncu_use(toks, buf, pos, lo, hi);
+        if kept != 0 {
+            return pr_new(pos + 1, kept);
         }
         return pr_new(pos + 1, ast_new_leaf(ast_ident(), lo, hi));
     }

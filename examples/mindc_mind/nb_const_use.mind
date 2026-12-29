@@ -1,0 +1,124 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The use of a constant that is no integer: a text, a list or an f64. A local name with the
+// name of the constant wins (for_var_visible).
+//
+// `const A: f64 = <expression>;`: a use IS that expression, as on the MLIR back end, so the
+// operations, their order and their bits are the same. It has float literals, a minus,
+// parentheses, `+ - * / %` and names of f64 constants that are declared before it and have no
+// name in their own value: every chain ends after one step. Any other form gives no value here,
+// and its use stays refused (a whole number, a call, two declarations of one name).
+
+import std.vec;
+import nb_ast;
+import nb_const_list;
+import nb_emit_core;
+import nb_lane_rules;
+import nb_lex_kinds;
+import nb_lex_words;
+import nb_paren;
+import nb_parse_const;
+import nb_parse_expr;
+import nb_parse_for_names;
+import nb_parse_node;
+import nb_parse_result;
+import nb_parse_words;
+
+// The node of the constant that the name buf[lo..hi) at token `pos` reads, or 0.
+pub fn ncu_use(toks: Vec, buf: i64, pos: i64, lo: i64, hi: i64) -> i64 {
+    if const_name_may(toks, buf, lo, hi) == 0 {
+        return 0;
+    }
+    if for_var_visible(toks, buf, pos - 1, 0, lo, hi) == 1 {
+        return 0;
+    }
+    // One exact String literal, at its quoted source span. This grants no MIC trace claim: the
+    // handle is borrowed (cap=0).
+    let text: i64 = const_string_token(toks, buf, lo, hi);
+    if text >= 0 {
+        return ast_new_leaf(ast_str_lit(), tok_lo(toks, text), tok_hi(toks, text));
+    }
+    // `A[` with a constant list A: its one node, which has the values (nb_const_list.mind).
+    let list: i64 = ncl_use(toks, buf, pos, lo, hi);
+    if list != 0 {
+        return list;
+    }
+    ncu_f64(toks, buf, lo, hi)
+}
+
+// The expression of the f64 constant buf[lo..hi) for the use at this place, or 0.
+pub fn ncu_f64(toks: Vec, buf: i64, lo: i64, hi: i64) -> i64 {
+    let np: i64 = ncu_f64_decl(toks, buf, lo, hi);
+    if np < 0 {
+        return 0;
+    }
+    let end: i64 = ncu_f64_end(toks, buf, np, np + 4);
+    if end <= np + 4 {
+        return 0;
+    }
+    let read: ParseResult = parse_expr(toks, np + 4, buf);
+    if pr_pos(read) != end {
+        return 0;
+    }
+    paren_group(toks, lo, hi, pr_node(read))
+}
+
+// The token of the name in the one declaration `NAME: f64 =` of buf[lo..hi), or -1.
+pub fn ncu_f64_decl(toks: Vec, buf: i64, lo: i64, hi: i64) -> i64 {
+    let np: i64 = const_find_from(toks, buf, 0, lo, hi);
+    if np < 0 {
+        return 0 - 1;
+    }
+    if const_find_from(toks, buf, np + 1, lo, hi) >= 0 {
+        return 0 - 1;
+    }
+    if tok_kind(toks, np + 2) != tk_ident() {
+        return 0 - 1;
+    }
+    if tok_kind(toks, np + 3) != tk_eq() {
+        return 0 - 1;
+    }
+    if is_ident_f64(buf, tok_lo(toks, np + 2), tok_hi(toks, np + 2)) == 0 {
+        return 0 - 1;
+    }
+    np
+}
+
+// The token behind the value that starts at `first`, or -1 when a token in it may not stand there.
+// The names in it are declared before token `limit`.
+pub fn ncu_f64_end(toks: Vec, buf: i64, limit: i64, first: i64) -> i64 {
+    let mut p: i64 = first;
+    let mut more: i64 = 1;
+    while more == 1 {
+        more = ncu_f64_token(toks, buf, limit, p) * (1 - const_init_ends(toks, buf, p));
+        p = p + more;
+    }
+    if const_init_ends(toks, buf, p) == 1 {
+        return p;
+    }
+    0 - 1
+}
+
+// 1 when token p may stand in the value of an f64 constant.
+pub fn ncu_f64_token(toks: Vec, buf: i64, limit: i64, p: i64) -> i64 {
+    let k: i64 = tok_kind(toks, p);
+    if k == tk_ident() {
+        let r: i64 = ncu_f64_decl(toks, buf, tok_lo(toks, p), tok_hi(toks, p));
+        if r < 0 {
+            return 0;
+        }
+        if r >= limit {
+            return 0;
+        }
+        return bic_differ(ncu_f64_end(toks, buf, 0, r + 4), 0 - 1);
+    }
+    if (k - tk_float()) * (k - tk_minus()) * (k - tk_lparen()) * (k - tk_rparen()) == 0 {
+        return 1;
+    }
+    if (k - tk_plus()) * (k - tk_star()) * (k - tk_slash()) * (k - tk_percent()) == 0 {
+        return 1;
+    }
+    0
+}
