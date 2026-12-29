@@ -32,6 +32,8 @@ import nb_opt_inline_sub;
 import nb_opt_inline_check;
 import nb_opt_call_index;
 import nb_opt_call_fn;
+import nb_opt_call_check;
+import nb_opt_call_sum;
 
 // ---- generic rewrite ----
 
@@ -308,25 +310,23 @@ pub fn nbi_inlined_new(buf: i64, node: i64, body: i64, ordered: i64, n_fns: i64)
     __mind_store_i64(cx + 16, n_fns);
     __mind_store_i64(cx + 24, 0);
     __mind_store_i64(cx + 32, 0);
-    let wide: i64 = nbj_fn(buf, node, body, ordered, n_fns);
-    if nbj_refused(wide) == 1 {
-        return wide;
-    }
-    let nb: i64 = nbi_blk(cx, wide);
+    let nb: i64 = nbi_blk(cx, nbj_fn(buf, node, body, ordered, n_fns));
     if nbi_cx(cx, 4) != 0 {
         return nbic_refused(body, nbi_cx(cx, 4));
     }
     if nbi_cx(cx, 3) != 0 {
         return body;
     }
+    // One check, behind the last rewrite: the final body against the declared one.
+    if nb != body && nbiv_same(buf, node, nb, ordered, n_fns) == 0 {
+        return nbiv_refused(body);
+    }
     nb
 }
 
-// The body the native lowering compiles for fn node: the declared body, or
-// under OptLevel::Full the one with its calls put in place (nbi_inlined), then
-// LICM-rewritten.
+// The body the native lowering compiles for fn node: the declared body, or under OptLevel::Full
+// the one with its calls put in place (nbi_inlined), then the row rule, then the hoist.
 // ordered/n_fns are the module's emission set, where a callee is looked up.
-// The row rule stands between the inliner and the hoist.
 pub fn nbi_rows(buf: i64, node: i64, flags: i64, ordered: i64, n_fns: i64) -> i64 {
     nbl_fn_body(buf, nbrw_fn(buf, node, flags, ordered, n_fns, 0, nbo_user_lo(flags)), flags)
 }
@@ -384,7 +384,7 @@ pub fn nbi_routed(buf: i64, node: i64, flags: i64, ordered: i64, n_fns: i64) -> 
     nbl_with(node, 5, nbi_fn_body(buf, node, flags, ordered, n_fns))
 }
 
-// 1 iff the level is Full and the body that will be lowered is not the declared one.
+// 1 iff the level is Full and the body to lower is not the declared one; -1 stops the compile.
 // The first question about a function: it drops each body that an older run left.
 pub fn nbi_opens(buf: i64, node: i64, flags: i64, ordered: i64, n_fns: i64) -> i64 {
     if (flags & nbo_flag_full()) == 0 {
@@ -393,5 +393,8 @@ pub fn nbi_opens(buf: i64, node: i64, flags: i64, ordered: i64, n_fns: i64) -> i
     __mind_store_i64(nbl_f(node, 3) + 32, 0);
     __mind_store_i64(nbl_f(node, 3) + 48, 0);
     __mind_store_i64(nbi_held(ordered, n_fns), 0);
-    nbi_fn_body(buf, node, flags, ordered, n_fns) != nbl_f(node, 5)
+    if nbis_begin(buf, ordered, n_fns, node) < 0 {
+        return 0 - 1;
+    }
+    nbis_opens(buf, ordered, n_fns, node, nbi_fn_body(buf, node, flags, ordered, n_fns) != nbl_f(node, 5))
 }

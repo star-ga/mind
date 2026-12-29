@@ -95,6 +95,14 @@ fn a_truth_value_is_negated_and_compared() {
         ("if b == n { return 1; }", Err("lane.bool.width")),
         ("if b < b { return 1; }", Err("lane.bool.width")),
         ("return ~b;", Err("lane.bool.width")),
+        ("let mut c = b != (n >= 2); c = c == (x < 0.0);", Ok(())),
+        (
+            "let c = !(n == 1 && b) == b; let d = b == (c || !c);",
+            Ok(()),
+        ),
+        ("if b == (n & 1) { return 1; }", Err("lane.bool.width")),
+        ("if b == !n { return 1; }", Err("lane.bool.width")),
+        ("return b + (n > 1);", Err("lane.bool.width")),
     ]);
 }
 

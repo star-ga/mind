@@ -495,3 +495,32 @@ fn each_open_function_is_one_of_std() {
         );
     }
 }
+
+/// A name that two modules declare has no one meaning; without the mark all names have one table.
+#[test]
+fn a_seed_body_reads_the_constants_of_its_module() {
+    let m = "const K: i64 = 3\nconst A: [f64; 2] = [1.5, 2.5]\nconst T: [i32; 1] = [1]\n\
+             pub fn f(i: i64) -> i64 { return K + (A[i] * 2.0) as i64; }\n\
+             pub fn t() -> i64 { return T[0]; }\n";
+    let other = |text: &str| [m, text].map(|t| t.as_bytes().to_vec());
+    let run = |call: &str, sources: &[Vec<u8>], marked: bool| {
+        let src = format!("import std.m;\nfn main() -> i64 {{ return {call}; }}\n");
+        let ast = crate::parser::parse(&src).unwrap();
+        let ir = crate::eval::lower_to_ir(&ast).unwrap();
+        let seed = LaneSeed::new(&["m", "o"], sources).with_own_names(marked);
+        profile_lane_admits_seeded(&ast, &ir, &seed, false).map_err(|r| r.construct)
+    };
+    let alone = other("const L: i64 = 4\npub fn g() -> i64 { return L; }\n");
+    assert!(run("f(1)", &alone, true).is_ok());
+    let shared = other("const K: i64 = 4\npub fn g() -> i64 { return K; }\n");
+    let foreign = other("pub fn g() -> i64 { return 1; }\nconst A: i64 = 1\n");
+    for (call, sources, marked) in [
+        ("f(1)", &alone, false),
+        ("f(1)", &shared, true),
+        ("f(1)", &foreign, true),
+        ("t()", &alone, true),
+    ] {
+        let refused = run(call, sources, marked).unwrap_err();
+        assert!(refused.starts_with("lane.source."), "{call}: {refused}");
+    }
+}

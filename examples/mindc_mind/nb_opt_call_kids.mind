@@ -73,10 +73,64 @@ pub fn nbik_kid(e: i64, i: i64) -> i64 {
     nbl_f(e, 3 + i)
 }
 
+// The width of an operation: 0 and 64 both mean i64.
+pub fn nbik_width(e: i64) -> i64 {
+    let w: i64 = nbl_f(e, 7);
+    if w == 64 {
+        return 0;
+    }
+    w
+}
+
 // 1 for a kind that nbiv_stmt runs: let, return, block, while, assignment, break, continue.
 pub fn nbik_is_step(k: i64) -> i64 {
     if (k - 6) * (k - 8) * (k - 10) == 0 {
         return 1;
     }
     k > 19 && k < 24
+}
+
+// ---- the type of an operand ----
+
+// The type of the value of e: 0 for a literal, a truth value and an unknown type, which give way
+// to the type of the other side, else its code, 64 for i64 (nb_value_width.mind). The lowering
+// takes the sign and the width of an operation from this word of its operands and asks no name,
+// so an operand with another word is another operation. An `if` has the type of its arms.
+pub fn nbik_type(e: i64) -> i64 {
+    if e == 0 {
+        return 0;
+    }
+    let k: i64 = nbl_f(e, 0);
+    if k == 10 {
+        let n: i64 = nbl_f(e, 6);
+        if n < 1 {
+            return 0;
+        }
+        return nbik_type(__mind_load_i64(nbl_f(e, 3) + n * 8 - 8));
+    }
+    if k == 16 {
+        let a: i64 = nbik_type(nbl_f(e, 4));
+        if a != 0 {
+            return a;
+        }
+        return nbik_type(nbl_f(e, 5));
+    }
+    if (k - 1) * (k - 2) * (k - 3) * (k - 4) * (k - 12) * (k - 14) * (k - 17) * (k - 25) * (k - 28) != 0 {
+        return 0;
+    }
+    let w: i64 = nbl_f(e, 7);
+    w * (w != 1)
+}
+// The types of two operands: 0 when each is wide or gives way, since the operation is the signed
+// one of 64 bits then. Beside a u64 or a narrow type a value that gives way and a wide one are two
+// operations, and the word holds both types.
+pub fn nbik_types(l: i64, r: i64) -> i64 {
+    let a: i64 = nbik_type(l);
+    let b: i64 = nbik_type(r);
+    if a * (a - 64) == 0 {
+        if b * (b - 64) == 0 {
+            return 0;
+        }
+    }
+    a * 65536 + b
 }

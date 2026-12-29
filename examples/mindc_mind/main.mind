@@ -177,6 +177,7 @@ import nb_opt_lsra;
 import nb_opt_call_index;
 import nb_opt_inline_rw;
 import nb_opt_note;
+import nb_opt_back;
 import nb_opt_home;
 import nb_opt_home_ops;
 import nb_opt_home_ops2;
@@ -31719,7 +31720,8 @@ pub fn nb_array_elems(st: NbState, buf: i64, elems_addr: i64, nelems: i64, i: i6
 }
 
 // The value of a constant list: the address of its elements in the literal buffer, where its first
-// use puts them (nb_const_list.mind). nb_expr writes the handle of each text; its code is dropped.
+// use puts them (nb_const_list.mind). nb_expr writes the handle of each text; its code goes into a
+// text of its own and is dropped.
 pub fn nb_const_list(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64, calls: i64, lets: i64, lcell: i64) -> NbState {
     let rod: i64 = __mind_load_i64(lcell + 104);
     let ctx: i64 = __mind_load_i64(lcell + 120);
@@ -31729,7 +31731,8 @@ pub fn nb_const_list(st: NbState, buf: i64, node: i64, params_addr: i64, n_param
         if ncl_is_new(node, rod) == 1 {
             let mut i: i64 = 0;
             while i < ast_aux(node) * ncl_has_texts(node) {
-                let _s: NbState = nb_expr(st, buf, paren_inner(__mind_load_i64(ast_child1(node) + i * 8)), params_addr, n_params, calls, lets, lcell);
+                let own: NbState = NbState { code: string_new(), next_id: st.next_id, last_id: st.last_id, ncalls: st.ncalls };
+                let _s: NbState = nb_expr(own, buf, paren_inner(__mind_load_i64(ast_child1(node) + i * 8)), params_addr, n_params, calls, lets, lcell);
                 let _t: i64 = ncl_text_put(node, i, rod, nb_ctx_literal_base(ctx));
                 i = i + 1;
             }
@@ -37851,12 +37854,21 @@ pub fn nb_lower_fn_home_ctx(buf: i64, node: i64, is_entry: i64, calls: i64, ncal
     if plan == 1 {
         let _r: i64 = nbh_back_rod(rod, rod0) + nb_fc_rollback(ctx);
         let fin: NbState = nb_lower_fn_home_run(buf, node, is_entry, calls, ncalls0, srt, frt, uses_argv, ordered, n_fns, rod, ctx, hp);
-        if nbh_proof(hp, fin.code, fin.next_id) == 1 {
+        let proof: i64 = nbh_proof(hp, fin.code, fin.next_id);
+        if proof == 1 {
             return nbh_framed(hp, fin, ctx);
+        }
+        if proof == 2 {
+            // The slots of the record run, or nothing: the caller of `only` has a form of its own.
+            let _s: i64 = nbh_back_rod(rod, rod0) + nb_fc_rollback(ctx);
+            if only == 1 {
+                return nb_poison_state(ncalls0);
+            }
+            return nb_lower_fn_home_run(buf, node, is_entry, calls, ncalls0, srt, frt, uses_argv, ordered, n_fns, rod, ctx, 0);
         }
     }
     let _d: i64 = nbh_report(plan);
-    __mind_store_i64(node + 56, nbr_tag_refused());
+    __mind_store_i64(node + 56, nbbk_home_tag(plan));
     nb_poison_state(ncalls0)
 }
 
@@ -38273,19 +38285,33 @@ pub fn nb_lower_fn_routed_ctx(buf: i64, node: i64, is_entry: i64, calls: i64, nc
     if nb_fc_begin(ctx, node) == 0 {
         return nb_poison_state(ncalls0);
     }
-    if nbi_opens(buf, node, uses_argv, ordered, n_fns) == 0 {
-        return nb_lower_fn_loops(buf, node, is_entry, calls, ncalls0, srt, frt, uses_argv, ordered, n_fns, rod, route, fobs, ctx);
-    }
-    // The declared body first: what the level Off refuses is refused with the same text (the types of the
-    // arguments of a call that is put in place are checked here). Its code and its literals go.
     let held: i64 = nbi_literals(rod);
-    let off: NbState = nb_lower_fn_way(buf, node, is_entry, calls, ncalls0, srt, frt, uses_argv - nbo_flag_full(), ordered, n_fns, rod, route, fobs, ctx);
-    if off.next_id < 0 {
-        return off;
+    let word: i64 = __mind_load_i64(node + 56);
+    let opens: i64 = nbi_opens(buf, node, uses_argv, ordered, n_fns);
+    if opens < 0 {
+        return nb_poison_state(ncalls0);
     }
-    let _lt: i64 = nbi_literals_back(rod, held);
-    let _fc: i64 = nb_fc_rollback(ctx);
-    nb_lower_fn_loops(buf, node, is_entry, calls, ncalls0, srt, frt, uses_argv, ordered, n_fns, rod, route, fobs, ctx)
+    if opens == 1 {
+        // The declared body first: what the level Off refuses is refused with the same text. Its code goes.
+        let off: NbState = nb_lower_fn_way(buf, node, is_entry, calls, ncalls0, srt, frt, uses_argv - nbo_flag_full(), ordered, n_fns, rod, route, fobs, ctx);
+        if off.next_id < 0 {
+            return off;
+        }
+        if nbbk_body_refused(node, nbi_fn_body(buf, node, uses_argv, ordered, n_fns)) == 1 {
+            let _tb: i64 = nbbk_tell(buf, node, off.next_id);
+            return off;
+        }
+        let _lt: i64 = nbi_literals_back(rod, held) + nb_fc_rollback(ctx);
+    }
+    let full: NbState = nb_lower_fn_loops(buf, node, is_entry, calls, ncalls0, srt, frt, uses_argv, ordered, n_fns, rod, route, fobs, ctx);
+    if nbbk_goes_back(node) == 0 {
+        return full;
+    }
+    __mind_store_i64(node + 56, word);
+    let _lb: i64 = nbi_literals_back(rod, held) + nb_fc_rollback(ctx);
+    let back: NbState = nb_lower_fn_way(buf, node, is_entry, calls, ncalls0, srt, frt, uses_argv - nbo_flag_full(), ordered, n_fns, rod, route, fobs, ctx);
+    let _tl: i64 = nbbk_tell(buf, node, back.next_id);
+    back
 }
 
 // Neighbour columns on their colour tables (nb_opt_cols.mind) come in front of all other rules for
@@ -38298,6 +38324,9 @@ pub fn nb_lower_fn_loops(buf: i64, node: i64, is_entry: i64, calls: i64, ncalls0
         let rod0: i64 = nbh_mark_rod(rod);
         let cs: NbState = nb_lower_fn_rules(buf, node, cols, is_entry, calls, ncalls0, srt, frt, uses_argv, ordered, n_fns, rod, route, fobs, ctx);
         if cs.next_id >= 0 {
+            return cs;
+        }
+        if nbbk_refused(node, cols, cs.next_id) + nbbk_no_code(node) > 0 {
             return cs;
         }
         let _cl: i64 = nbh_back_rod(rod, rod0) + nb_fc_rollback(ctx);
@@ -38322,14 +38351,14 @@ pub fn nb_lower_fn_rules(buf: i64, node: i64, ready: i64, is_entry: i64, calls: 
     }
     if filled != tested {
         let fs: NbState = nb_lower_fn_home_ctx(buf, filled, is_entry, calls, ncalls0, srt, frt, uses_argv, ordered, n_fns, rod, ctx, 0);
-        if nbfl_keeps(filled, fs.next_id) == 1 {
+        if nbfl_keeps(filled, fs.next_id) + nbbk_refused(node, filled, fs.next_id) > 0 {
             return fs;
         }
         let _fl: i64 = nbh_back_rod(rod, rod0) + nb_fc_rollback(ctx);
     }
     if tested != ready {
         let ts: NbState = nb_lower_fn_home_ctx(buf, tested, is_entry, calls, ncalls0, srt, frt, uses_argv, ordered, n_fns, rod, ctx, 0);
-        if nbrt_keeps(tested, ts.next_id) == 1 {
+        if nbrt_keeps(tested, ts.next_id) + nbbk_refused(node, tested, ts.next_id) > 0 {
             return ts;
         }
         let _tl: i64 = nbh_back_rod(rod, rod0) + nb_fc_rollback(ctx);
@@ -38358,14 +38387,14 @@ pub fn nb_lower_fn_way(buf: i64, node: i64, is_entry: i64, calls: i64, ncalls0: 
         if fh.next_id >= 0 {
             return fh;
         }
-        if nbr_refused(node) == 1 {
+        if nbbk_no_code(node) == 1 {
             return fh;
         }
         let _rs: i64 = nbh_back_rod(rod, rod0) + nb_fc_rollback(ctx);
         return nb_lower_fn_ctx(buf, node, is_entry, calls, ncalls0, srt, frt, uses_argv, ordered, n_fns, rod, fobs, ctx);
     }
     if frn < 0 {
-        if nbr_refused(node) == 1 {
+        if nbbk_no_code(node) == 1 {
             return fr;
         }
         let _fc: i64 = nb_fc_rollback(ctx);
@@ -41618,7 +41647,7 @@ pub fn nb_lower_parts_hb_route(tokens: Vec, src_addr: i64, hash_addr: i64, user_
     let uses_argv: i64 = nb_fns_use_argv(src_addr, ordered, n_fns, 0) + nbp_fns_use_guard(src_addr, ordered, n_fns) + nbi_level(src_addr, ordered, n_fns, user_lo, src_len) + nbas_alloc_flag(src_addr, ordered, n_fns, user_lo, src_len, ctx) + nb_alloc_ret0_flag(tokens, src_addr, user_lo, src_len, ctx);
     __mind_store_i64(parts + 200, 0);
     if ctx == 0 {
-        __mind_store_i64(parts + 200, (uses_argv / 16) % 2 + ((uses_argv / 32) % 2) * 2 + nbif_front(nbr_full(uses_argv), xt) * 4)
+        __mind_store_i64(parts + 200, (uses_argv / 16) % 2 + ((uses_argv / 32) % 2) * 2 + nbif_front(nbr_full(uses_argv), nbsy_only(xt)) * 4)
     }
     let mut uses_stream: i64 = 0;
     if ctx != 0 {
@@ -41771,7 +41800,7 @@ pub fn selftest_native_elf_hb_route(tokens: Vec, src_addr: i64, hash_addr: i64, 
     let rodata: String = nb_parts_string(parts + 32);
     let xt: i64 = __mind_load_i64(parts + 192);
     let elf: String = if xt != 0 {
-        nbx_write_elf(image, note, rodata, calls, total_calls, call_owner, starts, xt)
+        nbx_write_elf(image, note, rodata, calls, total_calls, call_owner, starts, xt, __mind_load_i64(parts + 200) / 4)
     } else {
         nb_write_elf_front(image, note, rodata, __mind_load_i64(parts + 200) / 4)
     };
@@ -41866,7 +41895,7 @@ pub fn nb_lower_all(acc: NbState, buf: i64, ordered: i64, n_fns: i64, k: i64, ca
 
 pub fn nb_lower_all_ctx(acc: NbState, buf: i64, ordered: i64, n_fns: i64, k: i64, calls: i64, starts: i64, call_owner: i64, entry_idx: i64, srt: i64, frt: i64, uses_argv: i64, rod: i64, route: i64, obs: i64, ctx: i64) -> NbState {
     if k >= n_fns {
-        return acc;
+        return NbState { code: acc.code, next_id: nbis_end(buf, ordered, n_fns, uses_argv, acc.next_id), last_id: 0, ncalls: acc.ncalls };
     }
     // Census X1 capacity: out of arena (nb_arena_low) -> the refused-module
     // sentinel, and no further function is lowered.
@@ -56019,11 +56048,14 @@ pub fn nbx_meta(rows: i64, ni: i64, vidx: i64, vrep: i64, nv: i64, gv: i64, w: i
 // LOAD_ADDR (entry and code offsets as the static writer lays them), NOTE,
 // R metadata, RW GOT+dynamic (RELRO), DYNAMIC, [R rodata at 0x800000], RW
 // arena, RW stack, GNU_STACK (no execute), GNU_RELRO. LOADs ascend by vaddr.
-pub fn nbx_write_elf(code: String, note: String, rodata: String, calls: i64, ncalls: i64, owner: i64, starts: i64, t: i64) -> String {
+pub fn nbx_write_elf(code: String, note: String, rodata: String, calls: i64, ncalls: i64, owner: i64, starts: i64, t: i64, room: i64) -> String {
     let np: i64 = nbx_imports(t, calls, ncalls);
     let ni: i64 = __mind_load_i64(t + 24);
     if ni < 1 {
-        return nb_write_elf_rod(code, 0, note, rodata);
+        return nb_write_elf_front(code, note, rodata, room);
+    }
+    if room != 0 {
+        return string_new();
     }
     if ni > 256 {
         return string_new();

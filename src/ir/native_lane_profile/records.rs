@@ -41,12 +41,16 @@ pub(super) struct Records {
     words: Option<BTreeSet<String>>,
     /// The compiler lowers `Option<T>` and `Result<T, E>` (`sums.rs`).
     pub(super) sums: bool,
+    /// The compiler makes a `match` on a number a chain of compares (`nb_parse_match.mind`): the one
+    /// that lowers a sum does.
+    pub(super) numbers: bool,
 }
 
 pub(super) static NO_RECORDS: Records = Records {
     known: Vec::new(),
     words: None,
     sums: false,
+    numbers: false,
 };
 
 impl Records {
@@ -54,6 +58,7 @@ impl Records {
     pub(super) fn with_sums(sums: bool) -> Self {
         Records {
             sums,
+            numbers: sums,
             ..Records::default()
         }
     }
@@ -64,6 +69,7 @@ impl Records {
             known: Vec::new(),
             words: Some(names),
             sums,
+            numbers: sums,
         }
     }
 

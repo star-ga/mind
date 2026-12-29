@@ -19,6 +19,7 @@ mod admit_ir;
 mod admit_records;
 mod alloc_size;
 mod arrays;
+mod consts;
 mod fits;
 mod lists;
 mod names;

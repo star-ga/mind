@@ -1,0 +1,105 @@
+// args: 0 1 3
+// More names than registers: loops of depth 1, 2 and 3 behind and in front of calls, so names move
+// into a register for one loop and back into their slots, and a caller finds its registers again.
+fn arg() -> i64 {
+    return (__mind_load_i8(__mind_argv(1)) & 255) - 48;
+}
+fn busy(n: i64, a: i64, b: i64) -> i64 {
+    let mut p = a;
+    let mut q = b;
+    let mut r = a + b;
+    let mut s = a - b;
+    let mut t = a * 3;
+    let mut u = b * 5;
+    let mut v = a ^ b;
+    let mut w = 1;
+    let mut z = 2;
+    let mut k = 3;
+    let mut m = 4;
+    for i in 0..n {
+        p = p + q;
+        q = q ^ r;
+        r = r + s * 3;
+        s = s - t;
+        t = t + (u & 255);
+        u = u ^ v;
+        v = v + w;
+        w = w - z;
+        z = z + k;
+        k = k ^ m;
+        m = m + i;
+    }
+    return p + q * 3 + r * 5 + s * 7 + t * 11 + u * 13 + v * 17 + w * 19 + z * 23 + k * 29 + m * 31;
+}
+fn deep(n: i64, a: i64, b: i64) -> i64 {
+    let mut s = a;
+    let mut t = b;
+    let mut u = 7;
+    let mut v = 9;
+    let mut w = 11;
+    let c1 = a + 100;
+    let c2 = b + 200;
+    let c3 = a ^ 77;
+    let c4 = b ^ 99;
+    for i in 0..n {
+        t = t + busy(2, s, i);
+        for j in 0..n {
+            u = u + (t & 1023) - c1;
+            for k in 0..n {
+                s = s + ((i * c2 + j) ^ (k * c3));
+                v = v + (s & 15) * c4;
+                if (v & 7) == 3 {
+                    continue;
+                }
+                w = w ^ (v + u);
+            }
+            if (w & 31) == 30 {
+                break;
+            }
+            t = t ^ (w - v);
+        }
+        s = s + busy(3, u, w);
+    }
+    return s + t * 3 + u * 5 + v * 7 + w * 11;
+}
+// Names that live over calls and that a loop without a call changes.
+fn split(n: i64, a: i64, b: i64) -> i64 {
+    let mut p = a;
+    let mut q = b;
+    let mut r = a + b;
+    let mut s = a - b;
+    let mut t = a * 3;
+    let mut u = b * 5;
+    let mut v = a ^ b;
+    let mut w = 1;
+    for round in 0..3 {
+        for i in 0..n {
+            p = p + q;
+            q = q ^ r;
+            r = r + s * 3;
+            s = s - t;
+            t = t + (u & 255);
+            u = u ^ v;
+            v = v + w;
+            w = w + i;
+        }
+        p = p + busy(1, r, s);
+        q = q ^ busy(2, t, u);
+        r = r + busy(1, v, w);
+    }
+    return p + q * 3 + r * 5 + s * 7 + t * 11 + u * 13 + v * 17 + w * 19;
+}
+fn main() -> i64 {
+    let a = arg();
+    let n = 4 + a;
+    let mut total = 0;
+    for round in 0..3 {
+        let x = busy(n + round, a + 5, round);
+        let y = deep(n, x & 65535, round + a);
+        total = (total ^ x) + y * 3;
+        print(total);
+    }
+    print(deep(a, 1, 2));
+    print(split(n, a + 1, 9));
+    return total & 127;
+}

@@ -10,6 +10,7 @@
 // number to the kernel can break that. So each call in each function of the module is looked at:
 //   - a function of the module with a body: yes, its own calls are looked at, too;
 //   - an intrinsic of the closed list below, a print, the trap of an assert: yes;
+//   - a libc name of the closed list, called by a function of std (std.fs): yes;
 //   - all else (mmap, shared memory, fork, a raw system call, threads, a C function, an intrinsic or a
 //     kind of node that is new): NO, and both rules stay out of the whole module, in silence.
 // PART RULE: intrinsics and other parts only.
@@ -149,7 +150,69 @@ pub fn nbop_known2(buf: i64, at: i64, n: i64) -> i64 {
     (w & 4294967295) == 1601009006
 }
 
-pub fn nbop_callee(buf: i64, fns: i64, n_fns: i64, leaf: i64) -> i64 {
+// The libc names of std.fs. Each is over when it returns, keeps no pointer, maps nothing and gives no memory to another
+// process. They count only in a function of std (own = 1): there the shipped text declares each one with its whole
+// signature. The same name in a function of the program can be any C function, so there it is not known.
+pub fn nbop_of_std(buf: i64, lo: i64, n: i64) -> i64 {
+    if n > 8 {
+        // mind_fs_
+        if __mind_load_i64(buf + lo) == 6877953615817763181 {
+            return 1;
+        }
+    }
+    if nbop_is(buf, lo, n, 4, 1852141679, 0) == 1 {
+        return 1;
+    }
+    if nbop_is(buf, lo, n, 5, 499850244707, 0) == 1 {
+        return 1;
+    }
+    if nbop_is(buf, lo, n, 5, 435728378979, 0) == 1 {
+        return 1;
+    }
+    if nbop_is(buf, lo, n, 4, 1684104562, 0) == 1 {
+        return 1;
+    }
+    if nbop_is(buf, lo, n, 5, 435744764535, 0) == 1 {
+        return 1;
+    }
+    if nbop_is(buf, lo, n, 5, 461262648172, 0) == 1 {
+        return 1;
+    }
+    if nbop_is(buf, lo, n, 6, 118121959288437, 0) == 1 {
+        return 1;
+    }
+    if nbop_is(buf, lo, n, 5, 491394461042, 0) == 1 {
+        return 1;
+    }
+    if nbop_is(buf, lo, n, 6, 111520460465522, 0) == 1 {
+        return 1;
+    }
+    if nbop_is(buf, lo, n, 5, 491394460525, 0) == 1 {
+        return 1;
+    }
+    if nbop_is(buf, lo, n, 4, 1952543859, 0) == 1 {
+        return 1;
+    }
+    if nbop_is(buf, lo, n, 8, 7526748012725495154, 0) == 1 {
+        return 1;
+    }
+    if nbop_is(buf, lo, n, 6, 127979077068141, 0) == 1 {
+        return 1;
+    }
+    if nbop_is(buf, lo, n, 6, 133523611411821, 0) == 1 {
+        return 1;
+    }
+    if nbop_is(buf, lo, n, 9, 7376740511637271401, 100) == 1 {
+        return 1;
+    }
+    // The root of an f64 is one instruction; the name has no other binding in std.
+    if nbop_is(buf, lo, n, 4, 1953657203, 0) == 1 {
+        return 1;
+    }
+    0
+}
+
+pub fn nbop_callee(buf: i64, fns: i64, n_fns: i64, own: i64, leaf: i64) -> i64 {
     if leaf == 0 {
         return 0;
     }
@@ -171,6 +234,11 @@ pub fn nbop_callee(buf: i64, fns: i64, n_fns: i64, leaf: i64) -> i64 {
     if nbat_kind(buf, lo, hi) == 121 {
         return 1;
     }
+    if own == 1 {
+        if nbop_of_std(buf, lo, hi - lo) == 1 {
+            return 1;
+        }
+    }
     let w: i64 = __mind_load_i64(buf + lo);
     if hi - lo == 5 {
         return (w & 1099511627775) == 500068610672;
@@ -181,8 +249,22 @@ pub fn nbop_callee(buf: i64, fns: i64, n_fns: i64, leaf: i64) -> i64 {
     0
 }
 
+// 1 iff [lo, hi) is `push` or `unwrap_or`: the methods with an argument.
+pub fn nbop_method(buf: i64, lo: i64, hi: i64) -> i64 {
+    if hi - lo == 4 {
+        return (__mind_load_i64(buf + lo) & 4294967295) == 1752397168;
+    }
+    if hi - lo != 9 {
+        return 0;
+    }
+    if __mind_load_i64(buf + lo) != 8025256624832081525 {
+        return 0;
+    }
+    (__mind_load_i64(buf + lo + 8) & 255) == 114
+}
+
 // 1 iff every call below node is one of the list.
-pub fn nbop_node(buf: i64, fns: i64, n_fns: i64, node: i64) -> i64 {
+pub fn nbop_node(buf: i64, fns: i64, n_fns: i64, own: i64, node: i64) -> i64 {
     if node == 0 {
         return 1;
     }
@@ -192,53 +274,61 @@ pub fn nbop_node(buf: i64, fns: i64, n_fns: i64, node: i64) -> i64 {
         return 0;
     }
     if k == 4 {
-        if nbop_callee(buf, fns, n_fns, nbl_f(node, 3)) == 0 {
+        if nbop_callee(buf, fns, n_fns, own, nbl_f(node, 3)) == 0 {
             return 0;
         }
-        return nbop_all(buf, fns, n_fns, nbl_f(node, 4), nbl_f(node, 6), 8, 0);
+        return nbop_all(buf, fns, n_fns, own, nbl_f(node, 4), nbl_f(node, 6), 8, 0);
     }
-    // The arguments of a method call do not stand in its node.
+    // A method: a list grows or gives an element, in memory of the allocator. Word 7 holds the arguments.
     if k == 18 {
         if nbl_f(node, 6) != 0 {
-            return 0;
+            if nbop_method(buf, nbl_f(node, 4), nbl_f(node, 5)) == 0 {
+                return 0;
+            }
+            if nbl_f(node, 7) == 0 {
+                return 0;
+            }
+            if nbop_all(buf, fns, n_fns, own, nbl_f(node, 7), nbl_f(node, 6), 8, 0) == 0 {
+                return 0;
+            }
         }
     }
     if (row & 1) != 0 {
-        if nbop_node(buf, fns, n_fns, nbl_f(node, 3)) == 0 {
+        if nbop_node(buf, fns, n_fns, own, nbl_f(node, 3)) == 0 {
             return 0;
         }
     }
     if (row & 2) != 0 {
-        if nbop_node(buf, fns, n_fns, nbl_f(node, 4)) == 0 {
+        if nbop_node(buf, fns, n_fns, own, nbl_f(node, 4)) == 0 {
             return 0;
         }
     }
     if (row & 4) != 0 {
-        if nbop_node(buf, fns, n_fns, nbl_f(node, 5)) == 0 {
+        if nbop_node(buf, fns, n_fns, own, nbl_f(node, 5)) == 0 {
             return 0;
         }
     }
     if (row & 8) != 0 {
-        if nbop_all(buf, fns, n_fns, nbl_f(node, 3), nbl_f(node, 6), 8, 0) == 0 {
+        if nbop_all(buf, fns, n_fns, own, nbl_f(node, 3), nbl_f(node, 6), 8, 0) == 0 {
             return 0;
         }
     }
     if (row & 16) != 0 {
-        if nbop_all(buf, fns, n_fns, nbl_f(node, 4), nbl_f(node, 6), 8, 0) == 0 {
+        if nbop_all(buf, fns, n_fns, own, nbl_f(node, 4), nbl_f(node, 6), 8, 0) == 0 {
             return 0;
         }
     }
     if (row & 32) != 0 {
-        return nbop_all(buf, fns, n_fns, nbl_f(node, 4), nbl_f(node, 6), 24, 16);
+        return nbop_all(buf, fns, n_fns, own, nbl_f(node, 4), nbl_f(node, 6), 24, 16);
     }
     1
 }
 
-pub fn nbop_all(buf: i64, fns: i64, n_fns: i64, a: i64, n: i64, step: i64, off: i64) -> i64 {
+pub fn nbop_all(buf: i64, fns: i64, n_fns: i64, own: i64, a: i64, n: i64, step: i64, off: i64) -> i64 {
     let mut i: i64 = 0;
     let mut ok: i64 = 1;
     while i < n {
-        if nbop_node(buf, fns, n_fns, __mind_load_i64(a + i * step + off)) == 0 {
+        if nbop_node(buf, fns, n_fns, own, __mind_load_i64(a + i * step + off)) == 0 {
             ok = 0;
             i = n;
         }
@@ -248,11 +338,13 @@ pub fn nbop_all(buf: i64, fns: i64, n_fns: i64, a: i64, n: i64, step: i64, off: 
 }
 
 // THE question. fns are the n functions of the module that the image holds, as declared.
-pub fn nbop_alone(buf: i64, fns: i64, n: i64) -> i64 {
+pub fn nbop_alone(buf: i64, fns: i64, n: i64, user_lo: i64) -> i64 {
     let mut i: i64 = 0;
     let mut ok: i64 = 1;
     while i < n {
-        if nbop_node(buf, fns, n, nbl_f(__mind_load_i64(fns + i * 8), 5)) == 0 {
+        let f: i64 = __mind_load_i64(fns + i * 8);
+        let own: i64 = nbl_f(f, 1) < user_lo;
+        if nbop_node(buf, fns, n, own, nbl_f(f, 5)) == 0 {
             ok = 0;
             i = n;
         }

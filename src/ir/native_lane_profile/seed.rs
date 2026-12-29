@@ -32,6 +32,7 @@ use super::types::{
 use crate::ast::{self, Node};
 use crate::ir::IRModule;
 use std::cell::OnceCell;
+use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// The std seed modules (manifest `seed` rows, in blob order) and their bytes,
@@ -301,10 +302,7 @@ impl Reached<'_> {
         }
     }
 
-    /// The source leg for every reached seed body: its parameters only.
-    // shortcut: seed module constants (json/toml `MAX_DEPTH`) are not bound, so
-    // a reached body reading one refuses `lane.source.unbound`; bind them when
-    // a seed helper the lane must admit needs one.
+    /// The source leg for every reached seed body: its parameters over the constants of its module.
     ///
     /// Every reached seed body is walked at loop depth 0. The size proof is off for a shipped
     /// text, which was written with those dynamic sizes, and on for each other one.
@@ -313,13 +311,18 @@ impl Reached<'_> {
             r.located(f.span.start())
                 .in_seed(seed.modules[f.module], name)
         };
+        let mut globals = BTreeMap::new();
         for (name, f) in &self.functions {
             let callees = Callees {
                 records: self.seen_by(name),
                 ..callees
             };
+            let own = match globals.entry(f.module) {
+                Entry::Occupied(own) => own.into_mut(),
+                Entry::Vacant(own) => own.insert(seed.constants(f.module, callees)?.0),
+            };
             let prove = seed.others.contains(&f.module);
-            walk_function(f.def, &self.tier[name], &BTreeMap::new(), callees, prove)
+            walk_function(f.def, &self.tier[name], own, callees, prove)
                 .map_err(|r| refuse(r, f, name))?;
         }
         Ok(())
@@ -352,7 +355,8 @@ impl Reached<'_> {
                 let f = self.functions[name];
                 Node::FnDef(Box::new(f.def.clone()), f.span)
             });
-            let items = records.chain(functions).collect();
+            let constants = seed.constants(index, callees)?.1.into_iter().cloned();
+            let items = records.chain(constants).chain(functions).collect();
             let lowering = ast::Module {
                 items,
                 spelling: parsed[index].spelling.clone(),
