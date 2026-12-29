@@ -263,12 +263,17 @@ pub fn nbcw_walk(cx: i64, env: i64, own: i64, e: i64) -> i64 {
             return 0;
         }
     }
-    let name: i64 = nbl_f(e, 3);
-    let _t: i64 = nbcw_word(cx, name) + nbcw_word(cx, nbl_f(e, 4));
+    // The kind first: only a `let` and an assignment are left here, and in every other kind the words 3 and 4 can be no nodes
+    // (the place of a name in the source, the mark of a tuple).
     if k != ast_let() {
         if k != ast_assign() {
             return nbsd_no(cx, nbsd_why_kind()) * 0;
         }
+    }
+    let name: i64 = nbl_f(e, 3);
+    let _n: i64 = nbcw_word(cx, name);
+    if k == ast_let() {
+        let _t: i64 = nbcw_word(cx, nbl_f(e, 4));
     }
     if nbsd_is(name, ast_ident()) == 0 {
         return nbsd_no(cx, nbsd_why_kind()) * 0;

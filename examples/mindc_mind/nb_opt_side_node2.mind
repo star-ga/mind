@@ -11,6 +11,7 @@ import nb_opt_licm_facts;
 import nb_opt_side_node;
 import nb_parse_node;
 import nb_parse_result;
+import nb_walk;
 
 // 1 iff e is the bare name `leaf` (another node can have the span of a name).
 pub fn nbsd_is_name(buf: i64, e: i64, leaf: i64) -> i64 {
@@ -170,54 +171,60 @@ pub fn nbsd_copy_all(buf: i64, map: i64, a: i64, n: i64) -> i64 {
     to
 }
 
-// 1 iff nbsd_copy knows which words of this kind are nodes.
-pub fn nbsd_copies(k: i64) -> i64 {
-    if k == ast_int_lit() {
-        return 1;
-    }
-    if k == ast_float_lit() {
-        return 1;
-    }
-    if k == ast_break() {
-        return 1;
-    }
-    if k == ast_continue() {
-        return 1;
-    }
-    if k == ast_block() {
-        return 1;
+// The words of a node of kind k that hold the values and statements below it, as a sum of the numbers of nw_row (nb_walk.mind),
+// the one table of all node kinds: 1, 2, 4 = word 3, 4, 5 is a node, 8 = word 3 and 16 = word 4 is a list of nodes, 32 = word 4 is
+// a list of fields. Left out are the leaves that only name something: the callee, the name and the type of a `let`, the
+// name that gets a value. -1 = a kind with no row, or one that no body holds: nobody opens such a node. EVERY OTHER WORD IS NO NODE,
+// but a place in the source, a count or a mark.
+pub fn nbsd_row(k: i64) -> i64 {
+    let row: i64 = nw_row(k);
+    if row < 0 {
+        return row;
     }
     if k == ast_call() {
-        return 1;
-    }
-    if k == ast_cast() {
-        return 1;
-    }
-    if k == ast_paren() {
-        return 1;
-    }
-    if k == ast_neg() {
-        return 1;
-    }
-    if k == ast_not() {
-        return 1;
-    }
-    if k == ast_binop() {
-        return 1;
-    }
-    if k == ast_if() {
-        return 1;
-    }
-    if k == ast_while() {
-        return 1;
+        return row & 16;
     }
     if k == ast_let() {
-        return 1;
+        return row & 4;
     }
     if k == ast_assign() {
+        return row & 4;
+    }
+    if nbsd_no_body(k) == 1 {
+        return 0 - 1;
+    }
+    row
+}
+
+// 1 iff a node of kind k is an item of the program, a parameter or a construct that the parser did not know.
+pub fn nbsd_no_body(k: i64) -> i64 {
+    if k == ast_fn_def() {
         return 1;
     }
-    0
+    if k == ast_param() {
+        return 1;
+    }
+    if k == ast_program() {
+        return 1;
+    }
+    if k == ast_use() {
+        return 1;
+    }
+    if k == ast_struct_def() {
+        return 1;
+    }
+    k == ast_unsupported()
+}
+
+// The fields of a record, three words each: the place of the name, and the node.
+pub fn nbsd_copy_fields(buf: i64, map: i64, a: i64, n: i64) -> i64 {
+    let to: i64 = nbsd_words(__mind_alloc(n * 24 + 8), a, n * 3);
+    let mut i: i64 = 0;
+    while i < n {
+        __mind_store_i64(to + i * 24 + 16, nbsd_copy(buf, map, __mind_load_i64(a + i * 24 + 16)));
+        i = i + 1;
+    }
+    to
 }
 
 pub fn nbsd_copy(buf: i64, map: i64, e: i64) -> i64 {
@@ -228,52 +235,47 @@ pub fn nbsd_copy(buf: i64, map: i64, e: i64) -> i64 {
     if k == ast_ident() {
         return nbsd_new_name(buf, map, e);
     }
-    // A field: its words 4 and 5 are places in the source, no nodes.
-    if k == ast_field() {
-        return nbl_with(e, 3, nbsd_copy(buf, map, nbl_f(e, 3)));
-    }
-    // A kind that is not known here is not opened: the words below could be no nodes.
-    if nbsd_copies(k) == 0 {
+    // A kind that the table does not open stays as it is: its words could be no nodes.
+    let row: i64 = nbsd_row(k);
+    if row < 0 {
         return e;
     }
     let c: i64 = nbl_with(e, 0, k);
-    if k == ast_int_lit() {
-        return c;
-    }
-    if k == ast_float_lit() {
-        return c;
-    }
-    if k == ast_break() {
-        return c;
-    }
-    if k == ast_continue() {
-        return c;
-    }
-    if k == ast_block() {
-        __mind_store_i64(c + 24, nbsd_copy_all(buf, map, nbl_f(e, 3), nbl_f(e, 6)));
-        return c;
-    }
+    // the leaves that only name something; a type stays the same leaf
     if k == ast_call() {
-        __mind_store_i64(c + 24, nbl_with(nbl_f(e, 3), 0, 2));
-        __mind_store_i64(c + 32, nbsd_copy_all(buf, map, nbl_f(e, 4), nbl_f(e, 6)));
-        return c;
+        __mind_store_i64(c + 24, nbl_with(nbl_f(e, 3), 0, 2))
     }
-    __mind_store_i64(c + 24, nbsd_copy(buf, map, nbl_f(e, 3)));
-    if k == ast_cast() {
-        return c;
+    if k == ast_let() {
+        __mind_store_i64(c + 24, nbsd_copy(buf, map, nbl_f(e, 3)))
     }
-    if k == ast_paren() {
-        return c;
+    if k == ast_assign() {
+        __mind_store_i64(c + 24, nbsd_copy(buf, map, nbl_f(e, 3)))
     }
-    if k == ast_neg() {
-        return c;
+    // The arguments of a method stand in word 7.
+    if k == ast_method() {
+        if nbl_f(e, 6) != 0 {
+            if nbl_f(e, 7) != 0 {
+                __mind_store_i64(c + 56, nbsd_copy_all(buf, map, nbl_f(e, 7), nbl_f(e, 6)))
+            }
+        }
     }
-    if k == ast_not() {
-        return c;
+    if (row & 1) != 0 {
+        __mind_store_i64(c + 24, nbsd_copy(buf, map, nbl_f(e, 3)))
     }
-    if k != ast_let() {
+    if (row & 2) != 0 {
         __mind_store_i64(c + 32, nbsd_copy(buf, map, nbl_f(e, 4)))
     }
-    __mind_store_i64(c + 40, nbsd_copy(buf, map, nbl_f(e, 5)));
+    if (row & 4) != 0 {
+        __mind_store_i64(c + 40, nbsd_copy(buf, map, nbl_f(e, 5)))
+    }
+    if (row & 8) != 0 {
+        __mind_store_i64(c + 24, nbsd_copy_all(buf, map, nbl_f(e, 3), nbl_f(e, 6)))
+    }
+    if (row & 16) != 0 {
+        __mind_store_i64(c + 32, nbsd_copy_all(buf, map, nbl_f(e, 4), nbl_f(e, 6)))
+    }
+    if (row & 32) != 0 {
+        __mind_store_i64(c + 32, nbsd_copy_fields(buf, map, nbl_f(e, 4), nbl_f(e, 6)))
+    }
     c
 }

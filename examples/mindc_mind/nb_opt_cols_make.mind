@@ -76,11 +76,28 @@ pub fn nbcm_need(g: i64, e: i64, marks: i64) -> i64 {
     if k == ast_call() {
         return nbcm_need(g, __mind_load_i64(nbl_f(e, 4)), marks);
     }
+    if nbcm_opens(k) == 0 {
+        return nbcn_no(g, nbsd_why_kind());
+    }
     let _a: i64 = nbcm_need(g, nbl_f(e, 3), marks);
     if k == ast_binop() {
         return nbcm_need(g, nbl_f(e, 4), marks);
     }
     0
+}
+
+// The kinds of a value of the rows with one node in word 3 (nbcr_value reads the same ones).
+pub fn nbcm_opens(k: i64) -> i64 {
+    if k == ast_paren() {
+        return 1;
+    }
+    if k == ast_neg() {
+        return 1;
+    }
+    if k == ast_cast() {
+        return 1;
+    }
+    k == ast_binop()
 }
 
 // A copy of the value e with the name of the key in the place of each key, and the hidden
@@ -108,6 +125,9 @@ pub fn nbcm_colour(g: i64, e: i64) -> i64 {
         let a: i64 = __mind_alloc(8);
         __mind_store_i64(a, nbcm_colour(g, __mind_load_i64(nbl_f(e, 4))));
         return nbl_with(nbl_with(e, 3, nbl_with(nbl_f(e, 3), 0, 2)), 4, a);
+    }
+    if nbcm_opens(k) == 0 {
+        return nbcn_no(g, nbsd_why_kind()) * 0;
     }
     let c: i64 = nbl_with(e, 3, nbcm_colour(g, nbl_f(e, 3)));
     if k == ast_binop() {
