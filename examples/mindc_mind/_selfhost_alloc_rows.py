@@ -426,6 +426,18 @@ MUTANTS = {n: (f, old, new) for n, f, old, new, _, _ in _M}
 MUTANT_ROWS = {n: {x for r in rows.split(",") for x in _ROW_MACRO.get(r, [r])} for n, _, _, _, rows, _ in _M}
 
 
+# --- the parts record of the compiler (a check of the allocator-class smoke) ---
+_PARTS_SITES = ("main.mind", "native_emission_context.mind", "native_scoped_source_image.mind")
+
+
+def parts_record_fits() -> bool:
+    """The route and both development drivers allocate 8 bytes past the largest offset that any
+    compiler module reads or writes through `parts + K` / `finished + K` (comments do not count)."""
+    code = {p.name: re.sub(r"//[^\n]*", "", p.read_text()) for p in _DATA.parent.glob("*.mind")}
+    need = 8 + max(int(k) for t in code.values() for k in re.findall(r"\b(?:parts|finished) \+ (\d+)\b", t))
+    return all(re.findall(r"\blet parts: i64 = __mind_alloc\((\d+)\);", code[n]) == [str(need)] for n in _PARTS_SITES)
+
+
 # --- the native_opt Full note rule of the identity tool ---
 FULL_LINE = b"// mind: native_opt = full"
 
