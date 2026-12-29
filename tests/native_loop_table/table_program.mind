@@ -12,6 +12,7 @@ import std.vec;
 import nb_ast;
 import nb_lex_main;
 import nb_loop_find;
+import nb_loop_name;
 import nb_loop_rows;
 import nb_loop_say;
 import nb_loop_say_rows;
@@ -70,11 +71,12 @@ pub fn say_program(o: i64, buf: i64, n: i64, what: i64) -> i64 {
         }
         i = i + 1;
     }
+    let table: i64 = nlt_functions(buf, fns, fn_count);
     let mut loops: i64 = 0;
     let mut k: i64 = 0;
     while k < fn_count && what != only_parse() {
         let f: i64 = __mind_load_i64(fns + k * 8);
-        let t: i64 = nlt_fill(buf, f, fns, fn_count, is_marked(buf, n, f));
+        let t: i64 = nlt_fill(buf, f, table, is_marked(buf, n, f));
         loops = loops + nlt_count(t, nlt_loops());
         if what == say_rows() {
             nly_rows(o, t)

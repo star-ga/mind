@@ -17,12 +17,16 @@ import nb_loop_value;
 import nb_opt_licm_facts;
 import nb_table;
 
-// The loop table of fn node `node`. fns = the n_fns fn nodes of the program, mark = 1 for a
-// function whose time must not show its data.
-pub fn nlt_fill(buf: i64, node: i64, fns: i64, n_fns: i64, mark: i64) -> i64 {
-    let t: i64 = nlt_new(buf, node, fns, n_fns, mark);
+// The loop table of fn node `node`. fns = the functions of the program (nlt_functions, made once),
+// mark = 1 for a function whose time must not show its data. A function with no loop costs one
+// short walk.
+pub fn nlt_fill(buf: i64, node: i64, fns: i64, mark: i64) -> i64 {
+    let t: i64 = nlt_new(buf, node, fns, mark);
     let body: i64 = nbl_f(node, 5);
     if body == 0 {
+        return t;
+    }
+    if nls_has_loop(body) == 0 {
         return t;
     }
     let facts: i64 = nbl_facts(body);
@@ -33,10 +37,6 @@ pub fn nlt_fill(buf: i64, node: i64, fns: i64, n_fns: i64, mark: i64) -> i64 {
     let _a: i64 = nls_scan(t, body, 1, acc);
     let strange: i64 = nlt_any(__mind_load_i64(acc), nlt_f_unknown()) | nbl_facts_unknown(facts);
     let _u: i64 = nlt_t_put(t, 12, strange);
-    if nlt_any(__mind_load_i64(acc), nlt_f_inner()) == 0 {
-        return t;
-    }
-    let _r: i64 = nlt_t_put(t, 14, nls_reaches_itself(t));
     let _w: i64 = nlw_block(t, body);
     t
 }

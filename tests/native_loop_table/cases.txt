@@ -314,8 +314,8 @@ loop run 2 in 1 range y from 0 to h
   value of the counter, weight 40 each kept `y as f64) * 64.0 / 37.0) as i64 + k * k * k * k * k * k`
   value of an index to 7, weight 40 each changes_in_loop `y as f64) * 64.0 / 37.0) as i64 + k * k * k * k * k * k`
 run	1	R	never	no_check	-
-run	1	B	never	calls_itself	-
-run	1	C	never	calls_itself	-
+run	1	B	never	no_outer_loop	-
+run	1	C	never	no_value	-
 run	2	R	never	no_check	-
 run	2	B	never	calls_itself	-
 run	2	C	never	calls_itself	-

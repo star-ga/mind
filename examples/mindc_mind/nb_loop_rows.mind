@@ -17,8 +17,8 @@
 import nb_table;
 
 // ---- the handle, in words ----
-// 0 source, 1 fn node, 2 address of the fn nodes of the program, 3 their count, 4 to 10 the
-// tables, 11 names of the function, 12 unknown kind seen, 13 marked, 14 can reach itself,
+// 0 source, 1 fn node, 2 the functions of the program (nlt_functions), 3 their count, 4 to 10 the
+// tables, 11 names of the function, 12 unknown kind seen, 13 marked, 14 1 when it can reach itself, 2 when not, 0 not asked,
 // 15 names bound in the loops around a statement, 16 to 19 the place of the walk.
 pub fn nlt_t(t: i64, k: i64) -> i64 {
     __mind_load_i64(t + k * 8)
@@ -65,12 +65,12 @@ pub fn nlt_at_mute() -> i64 {
     19
 }
 
-pub fn nlt_new(buf: i64, node: i64, fns: i64, n_fns: i64, mark: i64) -> i64 {
+pub fn nlt_new(buf: i64, node: i64, fns: i64, mark: i64) -> i64 {
     let t: i64 = __mind_alloc(20 * 8);
     __mind_store_i64(t, buf);
     __mind_store_i64(t + 8, node);
     __mind_store_i64(t + 16, fns);
-    __mind_store_i64(t + 24, n_fns);
+    __mind_store_i64(t + 24, __mind_load_i64(fns + 8));
     let _l: i64 = nlt_t_put(t, nlt_loops(), nbtb_new(nlt_loop_words(), 8, 0));
     let _n: i64 = nlt_t_put(t, nlt_names(), nbtb_new(4, 16, 0));
     let _c: i64 = nlt_t_put(t, nlt_chains(), nbtb_new(5, 8, 0));

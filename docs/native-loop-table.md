@@ -5,7 +5,7 @@ rule for loops could fire there. They hold facts and decisions only. No rule exi
 and `main.mind` does not import them, so no image and no seed depends on them. A test program fills the
 table (`tests/native_loop_table`, started by `tests/native_loop_table.rs`).
 
-`nlt_fill(source, function, functions, count, mark)` gives the table of one function. It reads the tree
+`nlt_fill(source, function, functions, mark)` gives the table of one function. It reads the tree
 of the parser. Its place in the lowering is behind the step that writes small functions in place and in
 front of the hoist (`nb_opt_licm.mind`): before the first a loop holds only calls, behind the second the
 names are hidden.

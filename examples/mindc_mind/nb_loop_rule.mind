@@ -17,6 +17,7 @@
 
 import nb_loop_near;
 import nb_loop_rows;
+import nb_loop_scan;
 import nb_loop_value;
 
 pub fn nlg_fires() -> i64 {
@@ -141,9 +142,6 @@ pub fn nlg_counter_loop(t: i64, lp: i64) -> i64 {
     if against != 0 {
         return against;
     }
-    if nlt_t(t, 14) != 0 {
-        return nlg_calls_itself();
-    }
     let row: i64 = nlt_loop(t, lp);
     if nlt_w(row, 1) < 0 {
         return nlg_no_outer_loop();
@@ -193,9 +191,6 @@ pub fn nlg_key_loop(t: i64, lp: i64) -> i64 {
     let against: i64 = nlg_loop(t, lp);
     if against != 0 {
         return against;
-    }
-    if nlt_t(t, 14) != 0 {
-        return nlg_calls_itself();
     }
     if nlg_end_open(nlt_w(nlt_loop(t, lp), 8), 0) == 1 {
         return nlg_end_moves();
@@ -339,7 +334,18 @@ pub fn nlg_decide_b(t: i64, lp: i64) -> i64 {
     if against != 0 {
         return against;
     }
-    nlg_values(t, lp, 1)
+    nlg_in_frame(t, nlg_values(t, lp, 1))
+}
+// A table lies in the frame, so a function that can reach itself gets none. That walks the
+// functions of the program, so it is asked last.
+pub fn nlg_in_frame(t: i64, why: i64) -> i64 {
+    if why != nlg_fires() {
+        return why;
+    }
+    if nls_reaches_itself(t) != 0 {
+        return nlg_calls_itself();
+    }
+    why
 }
 pub fn nlg_decide_c(t: i64, lp: i64) -> i64 {
     let against: i64 = nlg_key_loop(t, lp);
@@ -348,7 +354,7 @@ pub fn nlg_decide_c(t: i64, lp: i64) -> i64 {
     }
     let why: i64 = nlg_values(t, lp, 2);
     if why != nlg_no_value() && why != nlg_cheap() {
-        return why;
+        return nlg_in_frame(t, why);
     }
     nlg_index(t, lp, nlt_count(t, nlt_accesses()) - 1, why)
 }

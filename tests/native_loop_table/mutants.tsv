@@ -9,3 +9,6 @@ a value with a stop marked as pure	nb_loop_expr.mind	    let stop: i64 = if divi
 a value with a sign taken as an index	nb_loop_value.mind	        return nlt_w(g, 2);	        return 0;
 a store in an inner loop not counted	nb_loop_rule.mind	    if nlt_w(row, 9) != nlt_w(row, 10) {	    if nlt_w(row, 9) < nlt_w(row, 10) {
 the mark not read	nb_loop_rule.mind	    if nlt_t(t, 13) != 0 {	    if nlt_t(t, 13) > 1 {
+a table in a function that reaches itself	nb_loop_scan.mind	    if f == nlt_t(t, 1) {\n        return 1;	    if f == nlt_t(t, 1) {\n        return 0;
+a name whose address is taken counted as fixed	nb_loop_value.mind	    if nlt_any(all, 8) == 1 {	    if nlt_any(all, 8) == 2 {
+a value behind a test counted as one of each round	nb_loop_rule.mind	    if nlt_w(row, 6) == 0 {	    if nlt_w(row, 6) == 9 {

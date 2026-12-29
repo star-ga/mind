@@ -168,23 +168,35 @@ pub fn nlt_name_type_put(t: i64, leaf: i64, ty: i64) -> i64 {
 }
 
 // ---- calls ----
-// The fn node of the program with the name of `leaf`, or 0.
-pub fn nlt_own_fn(t: i64, leaf: i64) -> i64 {
-    let mut found: i64 = 0;
-    let mut i: i64 = 0;
-    while i < nlt_t(t, 3) {
-        found = found + nlt_own_hit(t, leaf, i, found);
-        i = i + 1;
+// The functions of a program, made once for all its tables: [names, count, address of the nodes].
+// Of two functions with one name the first counts.
+pub fn nlt_functions(buf: i64, nodes: i64, n: i64) -> i64 {
+    let fns: i64 = __mind_alloc(24);
+    let s: i64 = nlt_set_new(n);
+    __mind_store_i64(fns, s);
+    __mind_store_i64(fns + 8, n);
+    __mind_store_i64(fns + 16, nodes);
+    let mut i: i64 = n - 1;
+    while i >= 0 {
+        let nm: i64 = nbl_f(__mind_load_i64(nodes + i * 8), 3);
+        let e: i64 = nlt_set_add(buf, s, 1, nbl_f(nm, 1), nbl_f(nm, 2));
+        __mind_store_i64(e + 32, i + 1);
+        i = i - 1;
     }
-    found
+    fns
 }
-pub fn nlt_own_hit(t: i64, leaf: i64, i: i64, found: i64) -> i64 {
-    if found != 0 {
+// The number of the function of the program with the name of `leaf`, plus 1, or 0.
+pub fn nlt_own_number(t: i64, leaf: i64) -> i64 {
+    let s: i64 = __mind_load_i64(nlt_t(t, 2));
+    __mind_load_i64(nlt_slot(nlt_t(t, 0), s, nbl_f(leaf, 1), nbl_f(leaf, 2)) + 32)
+}
+// Its node, or 0.
+pub fn nlt_own_fn(t: i64, leaf: i64) -> i64 {
+    let k: i64 = nlt_own_number(t, leaf);
+    if k == 0 {
         return 0;
     }
-    let f: i64 = __mind_load_i64(nlt_t(t, 2) + i * 8);
-    let nm: i64 = nbl_f(f, 3);
-    f * nbl_named(nlt_t(t, 0), leaf, nbl_f(nm, 1), nbl_f(nm, 2))
+    __mind_load_i64(__mind_load_i64(nlt_t(t, 2) + 16) + (k - 1) * 8)
 }
 
 // The word at `at` of a text that ends at `hi`, 0 behind its end.
