@@ -4,7 +4,8 @@
   R10 form  release_candidate(): the version of Cargo.toml has no tag, so the source pins are judged in their release form.
   R13       each step of release.yml, and each condition of a workflow or a gate script on a tag, main, a ref or an
             event, has a row in scripts/release_step_copies.tsv: the copy that runs before the landing, or why there is none.
-  R14       one build: release.yml builds nothing and publishes the files of the tested run, equal to its hash list.
+  R14       one build: release.yml builds nothing and publishes the files of the tested run, equal to its hash list. The
+            texts that give a user the check of the provenance name the tag in it.
   R15       job `ready` of ci.yml judges every job, and only a push to land/next shows its check name `Ready`: a run of a
             pull request or by hand judges another base and no ANATOMY.md, so it is no proof for a landing on main.
 
@@ -40,6 +41,7 @@ CHECK = "Ready"  # the name that the rule set of main requires
 NAME_LINE = (f"name: {CHECK}${{{{ (github.event_name != 'push' || github.ref != 'refs/heads/land/next') "
              "&& ' (not a landing)' || '' }}")
 NEEDS_LINE = "NEEDS: ${{ toJSON(needs) }}"
+PROVENANCE_TEXTS = ("docs/install.md", ".github/actions/release-notes/action.yml")
 HASHES = "--hashes hashes/release-sha256.tsv"
 CONDITION_RE = re.compile(r"refs/heads/|refs/tags|github\.ref\b|github\.ref_name|github\.event_name|github\.event\.before")
 MAIN_ONLY_RE = re.compile(r"^branches:(?=.*\bmain\b)(?!.*land/next)")
@@ -146,6 +148,10 @@ def one_build_faults(root: Path) -> list[str]:
     hashes = workflow_jobs(flows / "release-build.yml").get("hashes", "")
     if "needs: [build, macos_universal]" not in _code(hashes) or "name: release-sha256" not in _code(hashes):
         faults.append("job `hashes` of release-build.yml must follow every build and upload `release-sha256`")
+    for rel in PROVENANCE_TEXTS:
+        checks = [ln for ln in _code((root / rel).read_text(encoding="utf-8")) if ln.startswith("gh attestation verify ")]
+        if not checks or any(" --source-ref refs/tags/v" not in ln for ln in checks):
+            faults.append(f"{rel} must give `gh attestation verify` with `--source-ref refs/tags/v<version>`")
     return faults
 
 
@@ -224,6 +230,8 @@ def _planted(tmp: Path, rel: str, old: str, new: str) -> Path:
     shutil.rmtree(tmp / "tree", ignore_errors=True)
     for folder in (".github", "scripts"):
         shutil.copytree(ROOT / folder, tmp / "tree" / folder, ignore=shutil.ignore_patterns("__pycache__", "mind-vs-rust"))
+    (tmp / "tree/docs").mkdir()
+    shutil.copyfile(ROOT / "docs/install.md", tmp / "tree/docs/install.md")
     path = tmp / "tree" / rel
     text = path.read_text(encoding="utf-8")
     assert old in text, f"{rel}: {old!r} is gone, the plant plants nothing"
@@ -255,6 +263,7 @@ def rule_cases(check, tmp: Path) -> None:
         ("no build in ci.yml", ci, BUILD_USES, "runs-on: ubuntu-24.04", "release_files"),
         ("a cache in the build", build, "    steps:\n", "    steps:\n      - uses: actions/cache@0\n", "restores a cache"),
         ("a second trigger of the build", build, "  workflow_call:\n", "  workflow_call:\n  push:\n", "workflow_call"),
+        *((f"a check of the provenance with no tag in {rel}", rel, " --source-ref refs/tags/v", " #", f"{rel} must give") for rel in PROVENANCE_TEXTS),
     )
     for name, path, old, new, want in build_plants:
         check(f"planted, {name}: red", "; ".join(one_build_faults(_planted(tmp, path, old, new))), want)

@@ -190,19 +190,25 @@ if ($actual -ne $expected) { throw "SHA-256 mismatch" }
 
 From v0.10.9, every file of a release (each asset and each `.sha256` file) has an
 attested build provenance. It is a statement, stored by GitHub, that names the
-SHA-256 of the file, this repository, the workflow that built it, the tag and the
-commit. Check a file with the [GitHub CLI](https://cli.github.com/):
+SHA-256 of the file, this repository, the workflow that attested it, the tag and the
+commit. That workflow is `release.yml`, and it builds nothing: a run of `ci.yml` builds
+and tests the files at the commit of the tag, and `release.yml` takes them from that run,
+compares them with the hash list of that run and attests them. Check a file with the
+[GitHub CLI](https://cli.github.com/). Give the tag that you downloaded behind `refs/tags/`:
 
 ```sh
-gh attestation verify mindc-linux-x64.tar.gz --repo star-ga/mind --signer-workflow star-ga/mind/.github/workflows/release.yml
+gh attestation verify mindc-linux-x64.tar.gz --repo star-ga/mind --signer-workflow star-ga/mind/.github/workflows/release.yml --source-ref refs/tags/v0.10.9
 ```
 
 The command computes the SHA-256 of the file and exits with status 0 only when
-`release.yml` of this repository attested exactly that file. A changed file, or a
-file from another place, has no such statement and the command fails. The release
-job runs the same command on every file before it publishes the release. The
-`.sha256` file finds a damaged download; the attested build provenance also shows
-where the file was built.
+`release.yml` of this repository attested exactly that file for that tag. A changed
+file, a file from another place, or a file of another release has no such statement
+and the command fails. The release job runs the same command on every file before it
+publishes the release, and binds the commit too (`--source-digest`).
+
+The `.sha256` file comes from the same page as the asset. It shows that the download is
+whole and belongs to that `.sha256` file; it does not show who made it. The attested
+build provenance shows that: which repository, workflow, tag and commit the file belongs to.
 
 ## What the archive holds
 

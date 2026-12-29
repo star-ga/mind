@@ -237,7 +237,8 @@ jobs:
         id: files
         run: python3 scripts/run_gate.py scripts/check_release_gating.py --files artifacts --hashes hashes/release-sha256.tsv
 
-      # The command that docs/install.md gives to a user, for each file, before anything is public.
+      # The command that docs/install.md gives to a user, for each file, before anything is public. It binds the
+      # statement to the tag and to the commit of the checkout.
       - name: Every file has an attested build provenance
         env:
           GH_TOKEN: ${{ github.token }}
@@ -245,7 +246,7 @@ jobs:
         run: |
           set -euo pipefail
           while IFS= read -r f; do
-            gh attestation verify "$f" --repo "$GITHUB_REPOSITORY" --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml" </dev/null
+            gh attestation verify "$f" --repo "$GITHUB_REPOSITORY" --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml" --source-ref "$GITHUB_REF" --source-digest "$(git rev-parse HEAD)" </dev/null
           done <<<"$FILES"
 
       # The notes are composed from the verified commit plus what each Linux leg

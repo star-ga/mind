@@ -22,6 +22,7 @@ step	release / Every file has an attested build provenance	-	verifies the statem
 step	release / Compose release notes	release-build.yml:hashes:uses: ./.github/actions/release-notes	the same action on the files of the run
 step	release / Create Release	-	publishes; it needs the tag
 step	release / The published release holds every file	-	needs a published release; the same file and hash check runs in job `hashes`
+condition	.github/actions/release-notes/action.yml: gh attestation verify mindc-linux-x64.tar.gz --repo star-ga/mind --signer-workflow star-ga/mind/.github/workflows/release.yml --source-ref refs/tags/v${{ inputs.version }}	release-build.yml:hashes:uses: ./.github/actions/release-notes	a line of the notes that names the tag; the job composes the same notes
 condition	.github/workflows/bench-gate.yml: EVENT: ${{ github.event_name }}	bench-gate.yml:e2e-gate:id: base	base of the pair by event; runs on the pull request and on land/next
 condition	.github/workflows/bench-gate.yml: BEFORE: ${{ github.event.before }}	bench-gate.yml:e2e-gate:id: base	base of the pair by event; runs on the pull request and on land/next
 condition	.github/workflows/bench-gate.yml: REF: ${{ github.ref }}	bench-gate.yml:e2e-gate:id: base	land/next is paired against origin/main
@@ -45,4 +46,5 @@ condition	scripts/check_workflow_hardening.py	-	holds the command of the second 
 condition	scripts/ci_prior_run.py	-	can only skip on a push to main; ci.yml has no such push now, so it names no run and every job runs
 condition	scripts/landing_rules.py	docs-claims.yml:docs-claims:scripts/landing_rules.py rust-lines	the base of the line rule by event
 condition	scripts/release_rules.py	-	holds the name of the variable in a planted case only
+condition	scripts/workflow_scan.py	-	holds the provenance check of the release job as a text only
 condition	scripts/test_smoke_wiring_lint.py	docs-claims.yml:docs-claims:scripts/test_smoke_wiring_lint.py --anatomy	the ANATOMY.md freshness check runs on land/next, the commit that main gets

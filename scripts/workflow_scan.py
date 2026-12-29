@@ -648,7 +648,7 @@ RELEASE_JOB_LINES = {
     "macos_universal": ("lipo -create thin/x64/mindc thin/arm64/mindc -output universal/mindc", "archs=$(lipo -archs universal/mindc)"),
     "attest": ("needs: gate", FILES_GATE, "subject-path: ${{ steps.files.outputs.files }}"),
     "release": ("needs: [gate, attest]", FILES_GATE,
-                "fail_on_unmatched_files: true", 'gh attestation verify "$f" --repo "$GITHUB_REPOSITORY" --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml" </dev/null'),
+                "fail_on_unmatched_files: true", 'gh attestation verify "$f" --repo "$GITHUB_REPOSITORY" --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml" --source-ref "$GITHUB_REF" --source-digest "$(git rev-parse HEAD)" </dev/null'),
 }
 ATTEST_PERMISSIONS = {"contents: read", "id-token: write", "attestations: write", "actions: read"}
 ATTEST_RE = re.compile(r"^\s+uses: actions/attest@[0-9a-f]{40} # v", re.M)

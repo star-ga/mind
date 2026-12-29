@@ -57,11 +57,11 @@ runs:
           ### Attested build provenance
 
           Every file of this release has an attested build provenance: it names the
-          SHA-256 of the file, this repository, the workflow and the tag. Check a
-          download with the GitHub CLI:
+          SHA-256 of the file, this repository, the workflow that attested it and the
+          tag. Check a download with the GitHub CLI:
 
           ```bash
-          gh attestation verify mindc-linux-x64.tar.gz --repo star-ga/mind --signer-workflow star-ga/mind/.github/workflows/release.yml
+          gh attestation verify mindc-linux-x64.tar.gz --repo star-ga/mind --signer-workflow star-ga/mind/.github/workflows/release.yml --source-ref refs/tags/v${{ inputs.version }}
           ```
 
           ### Linux compatibility
