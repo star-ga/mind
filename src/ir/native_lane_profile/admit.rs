@@ -5,7 +5,7 @@
 //! `admit_ir`).
 
 use super::admit_extern;
-use super::operators::{ast_bin, binary};
+use super::operators::{ast_bin, beside, binary};
 use super::records::Records;
 use super::signature::{drops_last, signature};
 use super::types::{
@@ -105,7 +105,10 @@ impl Source<'_> {
             Node::Assert { cond, .. } => equal(self.node(cond, env)?, Ty::I64).map(|()| Ty::Unit),
             Node::Binary {
                 op, left, right, ..
-            } => binary(&ast_bin(*op), self.node(left, env)?, self.node(right, env)?),
+            } => {
+                let (l, r) = (self.node(left, env)?, self.node(right, env)?);
+                binary(&ast_bin(*op), beside(left, l, r), beside(right, r, l))
+            }
             Node::Bitwise { left, right, .. } | Node::Logical { left, right, .. } => {
                 equal(self.node(left, env)?, Ty::I64)?;
                 equal(self.node(right, env)?, Ty::I64)?;

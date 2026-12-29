@@ -33,6 +33,7 @@ pub(super) mod number_fns;
 
 use super::open_host::code_holds;
 use crate::ast::Node;
+use crate::eval::closures::node_children_ref;
 
 /// The guard's name: exactly as long as `__mind_alloc`.
 pub(super) const GUARD: &str = "__lane_alloc";
@@ -133,69 +134,22 @@ fn dynamic_sites(text: &str, route: &Route) -> Vec<usize> {
     sites
 }
 
-/// Calls inside every construct the lane source walker admits; a call inside
-/// any other construct is left as it is, and that construct refuses anyway.
 fn all(nodes: &[Node], route: &Route, sites: &mut Vec<usize>) {
     nodes.iter().for_each(|n| collect(n, route, sites));
 }
 
+/// The call itself, then each part of the node, whatever its construct is.
 fn collect(node: &Node, route: &Route, sites: &mut Vec<usize>) {
-    match node {
-        Node::Call { callee, args, span } => {
-            if callee == route.callee
-                && args.len() == route.size_at + 1
-                && !crate::ir::native_lane_profile::alloc_size_is_positive_literal(
-                    &args[route.size_at],
-                )
-            {
-                sites.push(span.start());
-            }
-            all(args, route, sites);
+    if let Node::Call { callee, args, span } = node {
+        if callee == route.callee
+            && args.len() == route.size_at + 1
+            && !crate::ir::native_lane_profile::alloc_size_is_positive_literal(&args[route.size_at])
+        {
+            sites.push(span.start());
         }
-        Node::Paren(a, _)
-        | Node::Neg { operand: a, .. }
-        | Node::Not { operand: a, .. }
-        | Node::BitNot { operand: a, .. }
-        | Node::Let { value: a, .. }
-        | Node::Assign { value: a, .. }
-        | Node::As { expr: a, .. }
-        | Node::Return { value: Some(a), .. } => collect(a, route, sites),
-        Node::Binary { left, right, .. }
-        | Node::Bitwise { left, right, .. }
-        | Node::Logical { left, right, .. }
-        | Node::IndexAccess {
-            receiver: left,
-            index: right,
-            ..
-        } => {
-            collect(left, route, sites);
-            collect(right, route, sites);
-        }
-        Node::Block { stmts, .. } => all(stmts, route, sites),
-        Node::If {
-            cond,
-            then_branch,
-            else_branch,
-            ..
-        } => {
-            collect(cond, route, sites);
-            all(then_branch, route, sites);
-            if let Some(b) = else_branch {
-                all(b, route, sites);
-            }
-        }
-        Node::While { cond, body, .. } => {
-            collect(cond, route, sites);
-            all(body, route, sites);
-        }
-        Node::For {
-            start, end, body, ..
-        } => {
-            collect(start, route, sites);
-            collect(end, route, sites);
-            all(body, route, sites);
-        }
-        _ => {}
+    }
+    for part in node_children_ref(node) {
+        collect(part, route, sites);
     }
 }
 
@@ -231,6 +185,21 @@ mod tests {
             1,
             "only the guard's own call"
         );
+    }
+
+    #[test]
+    fn a_size_in_a_record_a_list_an_assert_or_a_loop_over_a_list_is_found() {
+        for body in [
+            "let p = P { at: __mind_alloc(n), n: n };",
+            "p.at = __mind_alloc(n);",
+            "a.push(__mind_alloc(n));",
+            "a[0] = __mind_alloc(n);",
+            "assert(__mind_alloc(n) > 0);",
+            "for x in a { let q = __mind_alloc(x); }",
+        ] {
+            let out = route(&[&format!("fn f(n: i64) -> i64 {{ {body} return 0; }}")]).remove(0);
+            assert_eq!(out.matches("__lane_alloc(").count(), 2, "{out}");
+        }
     }
 
     #[test]

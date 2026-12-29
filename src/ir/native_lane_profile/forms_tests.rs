@@ -40,6 +40,9 @@ fn a_u64_is_compared_with_a_u64_and_cast_back() {
     rows(&[
         ("if (n as u64) <= (7 as u64) { return 1; }", Ok(())),
         ("let c: bool = (n as u64) != (7 as u64);", Ok(())),
+        ("if (n as u64) <= 36861 { return 1; }", Ok(())),
+        ("assert(7 < (n as u64));", Ok(())),
+        ("if (n as u64) < -1 { return 1; }", Err("lane.type.mismatch")),
         ("return (n as u64) as i64;", Ok(())),
         (
             "if (n as u64) <= n { return 1; }",

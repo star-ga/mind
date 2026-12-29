@@ -25,6 +25,7 @@
 
 use super::types::Ty;
 use crate::ast::{BinOp, Literal, Node};
+use crate::eval::closures::node_children_ref;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Env key of a positivity fact. `+` cannot begin an identifier, so the key
@@ -121,70 +122,18 @@ pub(super) fn learn(stmt: &Node, env: &mut BTreeMap<String, Ty>, assigned: &BTre
     }
 }
 
-/// Every name assigned anywhere in `nodes`. The walk covers every construct
-/// the source walker admits; any other construct refuses the function, so an
-/// assignment inside it never reaches a proof.
+/// Every name assigned anywhere in `nodes`, whatever the construct round it is.
 pub(super) fn assigned_names(nodes: &[Node]) -> BTreeSet<String> {
     let mut out = BTreeSet::new();
-    all(nodes, &mut out);
+    nodes.iter().for_each(|node| collect(node, &mut out));
     out
 }
 
-fn all(nodes: &[Node], out: &mut BTreeSet<String>) {
-    for node in nodes {
-        collect(node, out);
-    }
-}
-
 fn collect(node: &Node, out: &mut BTreeSet<String>) {
-    match node {
-        Node::Assign { name, value, .. } => {
-            collect(value, out);
-            out.insert(name.clone());
-        }
-        Node::Paren(a, _)
-        | Node::Neg { operand: a, .. }
-        | Node::Not { operand: a, .. }
-        | Node::BitNot { operand: a, .. }
-        | Node::Let { value: a, .. }
-        | Node::As { expr: a, .. }
-        | Node::Return { value: Some(a), .. } => collect(a, out),
-        Node::Binary { left, right, .. }
-        | Node::Bitwise { left, right, .. }
-        | Node::Logical { left, right, .. }
-        | Node::IndexAccess {
-            receiver: left,
-            index: right,
-            ..
-        } => {
-            collect(left, out);
-            collect(right, out);
-        }
-        Node::Call { args, .. } => all(args, out),
-        Node::Block { stmts, .. } => all(stmts, out),
-        Node::If {
-            cond,
-            then_branch,
-            else_branch,
-            ..
-        } => {
-            collect(cond, out);
-            all(then_branch, out);
-            if let Some(b) = else_branch {
-                all(b, out);
-            }
-        }
-        Node::While { cond, body, .. } => {
-            collect(cond, out);
-            all(body, out);
-        }
-        Node::For {
-            start, end, body, ..
-        } => {
-            collect(start, out);
-            collect(end, out);
-            all(body, out);
-        }
-        _ => {}
+    if let Node::Assign { name, .. } = node {
+        out.insert(name.clone());
+    }
+    for part in node_children_ref(node) {
+        collect(part, out);
     }
 }

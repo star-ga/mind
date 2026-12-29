@@ -4,9 +4,17 @@
 //! The types of the operators of the candidate lane profile.
 
 use super::types::{Check, Ty, equal, reject, value};
-use crate::ast;
+use crate::ast::{self, Literal, Node};
 use crate::ir::BinOp;
 
+/// The type of an operand beside one of the type `other`: a literal that is not below zero is a
+/// `u64` beside a `u64` (`(i as u64) <= 36861`).
+pub(super) fn beside(node: &Node, own: Ty, other: Ty) -> Ty {
+    match node {
+        Node::Lit(Literal::Int(0..), _) if other == Ty::U64 => Ty::U64,
+        _ => own,
+    }
+}
 pub(super) fn binary(op: &BinOp, left: Ty, right: Ty) -> Check<Ty> {
     // Bool operations have i1 width in MLIR, but word width in the seed.
     if left == Ty::Bool || right == Ty::Bool {
