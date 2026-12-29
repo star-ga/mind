@@ -44,6 +44,9 @@ pub(super) use check_refusals::{
 mod lists;
 pub(super) use lists::refuse_lists;
 
+mod second_names;
+pub(super) use second_names::refuse_second_names;
+
 mod site;
 pub(super) use site::lane_rejection_site;
 

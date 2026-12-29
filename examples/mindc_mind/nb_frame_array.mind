@@ -1,0 +1,258 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Which array of a `let` lives in the frame of its function. `let a = [x, y, z];` asks for memory with
+// __mind_alloc, and nothing gives that memory back, so a function that is called four million times takes four
+// million arrays. An array that nothing keeps longer than the block of its `let` takes a block of the frame
+// (nb_frame_array_block.mind) in its place: each entry of the `let` writes all of its elements again.
+//
+// The question is asked about uses, and only these leave the array in the frame:
+//   a[i]        a read of an element
+//   a[i] = x    a store into an element
+//   a.len()     the count, which the compiler knows
+// Each other place where the name stands (a value of a `let`, an assignment, an argument, a result, a field, an
+// element of another literal, an operand, a cast `a as i64`, `&a`) may keep the address, so the array keeps its
+// memory from the allocator, as before. The same holds for a node kind with no row in nb_walk.mind, for a
+// literal that is not the direct value of a `let`, for a tuple, for the last statement of a block, and for a
+// literal of more than nbfa_most() elements. A name of an inner `let` that hides the array counts as the array.
+//
+// The answer is a mark in child word 0 of the literal: 1 is a tuple (ast_new_tuple_lit), 0 an array. All literals
+// of a function get their mark at the first literal that the lowering meets (nbfa_framed), so a function with no
+// literal pays nothing, and the count of the slots and the code read the same answer.
+// PART RULE: intrinsics and other parts only.
+
+import nb_ast;
+import nb_const_list;
+import nb_lastdef;
+import nb_paren;
+import nb_walk;
+
+// The marks: the array is in the frame, the array is not.
+pub fn nbfa_in() -> i64 {
+    2
+}
+pub fn nbfa_out() -> i64 {
+    3
+}
+
+// The most elements of an array in the frame.
+pub fn nbfa_most() -> i64 {
+    192
+}
+
+// The nodes that the search for uses may visit in one function. Behind it each array keeps the allocator.
+pub fn nbfa_budget() -> i64 {
+    4000000
+}
+
+// The lowering of the function body `body` starts with the let cell `cell` (nbwm_cell).
+pub fn nbfa_begin(cell: i64, body: i64) -> i64 {
+    __mind_store_i64(cell + 168, body);
+    body
+}
+
+// 1 iff the array literal `lit` lives in the frame.
+pub fn nbfa_framed(buf: i64, lit: i64, cell: i64) -> i64 {
+    let body: i64 = __mind_load_i64(cell + 168);
+    if body != 0 {
+        __mind_store_i64(cell + 168, 0);
+        let _m: i64 = nbfa_mark(buf, body);
+    }
+    if ast_child0(lit) == nbfa_in() {
+        return 1;
+    }
+    0
+}
+
+// A walk w = [what, source, name lo, name hi, nodes left]. What: 0 takes each mark away, 1 marks the arrays,
+// 2 counts the uses of the name that may keep the array.
+pub fn nbfa_mark(buf: i64, body: i64) -> i64 {
+    let w: i64 = __mind_alloc(40);
+    __mind_store_i64(w, 0);
+    __mind_store_i64(w + 8, buf);
+    __mind_store_i64(w + 16, 0);
+    __mind_store_i64(w + 24, 0);
+    __mind_store_i64(w + 32, nbfa_budget());
+    let _c: i64 = nbfa_node(w, body);
+    __mind_store_i64(w, 1);
+    nbfa_node(w, body)
+}
+
+pub fn nbfa_node(w: i64, node: i64) -> i64 {
+    if node == 0 {
+        return 0;
+    }
+    let what: i64 = __mind_load_i64(w);
+    let k: i64 = ast_kind(node);
+    if what == 2 {
+        return nbfa_use(w, node, k);
+    }
+    if what == 0 {
+        if k == ast_array_lit() {
+            let _u: i64 = nbfa_unmark(node);
+        }
+    } else {
+        if k == ast_block() {
+            let _b: i64 = nbfa_list(w, ast_child0(node), ast_aux(node));
+        }
+    }
+    nbfa_below(w, node, nw_row(k))
+}
+
+// A constant list has the address of its record in this word (ncl_is): it is no mark.
+pub fn nbfa_unmark(lit: i64) -> i64 {
+    if (ast_child0(lit) - nbfa_in()) * (ast_child0(lit) - nbfa_out()) == 0 {
+        __mind_store_i64(lit + 24, 0)
+    }
+    0
+}
+
+// The nodes below `node`, by its row of nb_walk.mind. A kind with no row may keep anything.
+pub fn nbfa_below(w: i64, node: i64, row: i64) -> i64 {
+    if row < 0 {
+        return 1;
+    }
+    let mut r: i64 = 0;
+    if row % 2 == 1 {
+        r = nbfa_node(w, ast_child0(node));
+    }
+    if row / 2 % 2 == 1 {
+        r = r + nbfa_node(w, ast_child1(node));
+    }
+    if row / 4 % 2 == 1 {
+        r = r + nbfa_node(w, ast_child2(node));
+    }
+    if row / 8 % 2 == 1 {
+        r = r + nbfa_row(w, ast_child0(node), 0, ast_aux(node), 8);
+    }
+    if row / 16 % 2 == 1 {
+        r = r + nbfa_row(w, ast_child1(node), 0, ast_aux(node), 8);
+    }
+    if row / 32 % 2 == 1 {
+        r = r + nbfa_row(w, ast_child1(node) + 16, 0, ast_aux(node), 24);
+    }
+    if row / 64 % 2 == 1 {
+        r = r + nbfa_row(w, ast_child1(node), 0, ast_aux(node) / 2, 8);
+    }
+    r
+}
+
+// The nodes i to n - 1 of a list with one node in each `step` bytes.
+pub fn nbfa_row(w: i64, list: i64, from: i64, n: i64, step: i64) -> i64 {
+    let mut i: i64 = from;
+    let mut r: i64 = 0;
+    while i < n {
+        r = r + nbfa_node(w, __mind_load_i64(list + i * step));
+        i = i + 1;
+    }
+    r
+}
+
+// ===== The uses of the name =====
+
+pub fn nbfa_use(w: i64, node: i64, k: i64) -> i64 {
+    let left: i64 = __mind_load_i64(w + 32) - 1;
+    __mind_store_i64(w + 32, left);
+    if left < 0 {
+        return 1;
+    }
+    if k == ast_ident() {
+        return nbfa_named(w, node);
+    }
+    if k == ast_let() {
+        return nbfa_node(w, ast_child2(node));
+    }
+    if nbfa_named(w, nbfa_base(node, k)) == 1 {
+        return nbfa_inside(w, node, k);
+    }
+    nbfa_below(w, node, nw_row(k))
+}
+
+// The array of a read, a store or a method call, else 0.
+// deferred: `&a[0]` is refused today. When the language takes the address of an element, this line would let the
+// array stay in the frame: ask then for the node above the read too.
+pub fn nbfa_base(node: i64, k: i64) -> i64 {
+    if (k - ast_index()) * (k - ast_index_assign()) * (k - ast_method()) == 0 {
+        return ast_child0(node);
+    }
+    0
+}
+
+// The uses in the index and in the value that is stored.
+pub fn nbfa_inside(w: i64, node: i64, k: i64) -> i64 {
+    if k == ast_method() {
+        return 0;
+    }
+    if k == ast_index() {
+        return nbfa_node(w, ast_child1(node));
+    }
+    nbfa_node(w, ast_child1(node)) + nbfa_node(w, ast_child2(node))
+}
+
+// 1 iff `leaf` is the name of the walk.
+pub fn nbfa_named(w: i64, leaf: i64) -> i64 {
+    if leaf == 0 {
+        return 0;
+    }
+    if ast_kind(leaf) != ast_ident() {
+        return 0;
+    }
+    span_bytes_equal(__mind_load_i64(w + 8), ast_span_lo(leaf), ast_span_hi(leaf), __mind_load_i64(w + 16), __mind_load_i64(w + 24))
+}
+
+// ===== The statement lists =====
+
+// Mark the arrays of the `let`s of one block.
+pub fn nbfa_list(w: i64, list: i64, n: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < n - 1 {
+        let _s: i64 = nbfa_let(w, list, i, n);
+        i = i + 1;
+    }
+    0
+}
+
+// Statement i of a block of n: a second parent of the same literal can only take the frame away.
+pub fn nbfa_let(w: i64, list: i64, i: i64, n: i64) -> i64 {
+    let s: i64 = __mind_load_i64(list + i * 8);
+    let lit: i64 = nbfa_literal(s);
+    if lit == 0 {
+        return 0;
+    }
+    __mind_store_i64(w + 16, ast_span_lo(ast_child0(s)));
+    __mind_store_i64(w + 24, ast_span_hi(ast_child0(s)));
+    __mind_store_i64(w, 2);
+    let kept: i64 = nbfa_row(w, list, i + 1, n, 8);
+    __mind_store_i64(w, 1);
+    if kept == 0 {
+        __mind_store_i64(lit + 24, nbfa_in())
+    } else {
+        __mind_store_i64(lit + 24, nbfa_out())
+    }
+    0
+}
+
+// The array literal that the statement s binds, or 0: none, a tuple, one with no answer left, or a large one.
+pub fn nbfa_literal(s: i64) -> i64 {
+    if ast_kind(s) != ast_let() {
+        return 0;
+    }
+    if ast_child2(s) == 0 {
+        return 0;
+    }
+    let lit: i64 = paren_inner(ast_child2(s));
+    if ast_kind(lit) != ast_array_lit() {
+        return 0;
+    }
+    if (ast_child0(lit) - 1) * (ast_child0(lit) - nbfa_out()) == 0 {
+        return 0;
+    }
+    if ncl_is(lit) == 1 {
+        return 0;
+    }
+    if ast_aux(lit) > nbfa_most() {
+        return 0;
+    }
+    lit
+}

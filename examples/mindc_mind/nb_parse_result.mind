@@ -7,7 +7,6 @@
 
 import nb_ast;
 import nb_parse_node;
-import nb_const_list;
 
 // `name = value`: child0 = name leaf (ast_ident), child2 = value expr. The
 // value lives at +40 (child2) so the count/emit arms reuse `let`'s slot layout
@@ -35,10 +34,6 @@ pub fn ast_new_payload_word(span_lo: i64, span_hi: i64, base: i64, word: i64) ->
 
 // `BASE[IDX] = RHS ;` index-write statement node.
 pub fn ast_new_index_assign(span_lo: i64, span_hi: i64, base: i64, idx: i64, value: i64) -> i64 {
-    // A constant list takes no store.
-    if ncl_is(base) == 1 {
-        return ast_new_leaf(ast_unsupported(), span_lo, span_hi);
-    }
     let n: i64 = ast_alloc();
     __mind_store_i64(n + 0, ast_index_assign());
     __mind_store_i64(n + 8, span_lo);

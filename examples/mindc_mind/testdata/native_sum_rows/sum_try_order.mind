@@ -1,0 +1,65 @@
+// `?` in an argument, in a test and in a loop: nothing behind it runs once it leaves.
+fn told(n: i64) -> i64 {
+    print(n);
+    return n;
+}
+fn opt(n: i64) -> Option<i64> {
+    print(n * 100);
+    if n > 0 {
+        return Some(n);
+    }
+    return None;
+}
+fn res(n: i64) -> Result<i64, String> {
+    if n > 0 {
+        return Ok(n);
+    }
+    return Err("low");
+}
+fn add(a: i64, b: i64) -> i64 {
+    return a * 10 + b;
+}
+fn both(a: i64, b: i64) -> Option<i64> {
+    return Some(add(opt(a)?, opt(b)?));
+}
+fn sum(n: i64) -> Option<i64> {
+    let mut s: i64 = 0;
+    let mut i: i64 = n;
+    while i > 0 - 2 {
+        if opt(i)? > 1 {
+            s = s + opt(i)?;
+        } else {
+            s = s + 1000;
+        }
+        i = i - 1;
+    }
+    return Some(s);
+}
+fn text(n: i64) -> Result<bool, String> {
+    if res(n)? > 5 {
+        return Ok(true);
+    }
+    return Ok(false);
+}
+fn drop(n: i64) -> Option<i64> {
+    opt(n)?;
+    return Some(told(n + 1));
+}
+fn main() -> i64 {
+    print(both(1, 2).unwrap_or(9));
+    print(both(0, 2).unwrap_or(9));
+    print(both(2, 0).unwrap_or(9));
+    print(sum(2).unwrap_or(5));
+    if text(6).unwrap_or(false) {
+        print(61);
+    }
+    if text(0).is_err() {
+        print(62);
+    }
+    if text(1).is_ok() {
+        print(63);
+    }
+    print(drop(3).unwrap_or(1));
+    print(drop(0).unwrap_or(1));
+    return 0;
+}

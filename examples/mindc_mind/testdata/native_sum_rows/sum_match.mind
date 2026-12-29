@@ -1,0 +1,113 @@
+// A `match` with two arms: the order of the arms, `_`, a name of a constant, a value and a statement.
+const v: i64 = 1000
+fn told(n: i64) -> i64 {
+    print(n);
+    return n;
+}
+fn half(n: i64) -> Option<i64> {
+    print(n);
+    if n % 2 == 0 {
+        return Some(n / 2);
+    }
+    return None;
+}
+fn cut(n: i64) -> Result<i64, i64> {
+    if n > 10 {
+        return Err(n - 10);
+    }
+    return Ok(n);
+}
+fn both(n: i64) -> i64 {
+    match cut(n) {
+        Ok(v) => {
+            return v * 2;
+        },
+        Err(e) => {
+            return 0 - e;
+        },
+    }
+}
+fn main() -> i64 {
+    match half(8) {
+        Some(v) => print(v),
+        None => print(100),
+    }
+    match half(7) {
+        Some(v) => {
+            print(v);
+        },
+        None => {
+            print(100);
+        },
+    }
+    let a: i64 = match cut(4) {
+        Ok(x) => x + 1,
+        Err(e) => e * 100,
+    };
+    print(a);
+    let b: i64 = match cut(14) {
+        Err(e) => e * 100,
+        Ok(x) => x + 1,
+    };
+    print(b);
+    print(both(3));
+    print(both(13));
+    print(v);
+    let o: Option<i64> = Some(6);
+    match o {
+        Some(x) => {
+            print(x);
+        },
+        _ => {
+            print(0);
+        },
+    }
+    match o {
+        None => {
+            print(0);
+        },
+        _ => {
+            print(61);
+        },
+    }
+    match cut(20) {
+        Ok(_) => print(1),
+        Err(_) => print(2),
+    }
+    let c: i64 = 1 + match half(told(12)) {
+        Some(x) => x,
+        None => 0,
+    } * 10;
+    print(c);
+    let mut n: i64 = 0;
+    for i in 0..6 {
+        match cut(i * 4) {
+            Ok(x) => {
+                n = n + x;
+            },
+            Err(e) => {
+                if e > 5 {
+                    continue
+                }
+                n = n + 1000 * e;
+            },
+        }
+    }
+    print(n);
+    match o {
+        Some(x) => match cut(x + 6) {
+            Ok(y) => print(y),
+            Err(y) => print(x * 10 + y),
+        },
+        None => print(0),
+    }
+    match half(18) {
+        Some(x) => n = x,
+        None => n = 5,
+    }
+    print(n);
+    return match cut(12) {
+        Ok(x) => x,
+        Err(e) => e + 40,
+    };
+}

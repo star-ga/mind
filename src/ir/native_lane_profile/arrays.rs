@@ -11,7 +11,7 @@
 //! (`const A: [T; N] = [..]`) is read in the same way, with i64, f64 or String elements.
 
 use super::names::scalar_named;
-use super::records::NO_RECORDS;
+use super::records::{NO_RECORDS, TEXT};
 use super::types::{Check, LaneProfileRejection, Ty, equal, reject};
 use crate::ast::{Literal, Node, TypeAnn};
 use crate::ir::{ArrayType, ValueId};
@@ -81,7 +81,7 @@ pub(super) fn bind_const(
         _ => int_literal(node),
     };
     let ty = scalar_named(element, &NO_RECORDS)?;
-    if !matches!(ty, Ty::I64 | Ty::F64) {
+    if !matches!(ty, Ty::I64 | Ty::F64 | Ty::Record(TEXT)) {
         return reject("lane.type.array");
     }
     if !elements.iter().all(known) {
@@ -127,10 +127,7 @@ pub(super) fn read(base: &Node, index: Ty, env: &BTreeMap<String, Ty>) -> Check<
 }
 
 /// Aggregate metadata may describe only the i64 arrays the walk admitted.
-pub(super) fn metadata(
-    arrays: &Arrays,
-    value_types: &BTreeMap<ValueId, ArrayType>,
-) -> Check<()> {
+pub(super) fn metadata(arrays: &Arrays, value_types: &BTreeMap<ValueId, ArrayType>) -> Check<()> {
     for (id, ty) in value_types {
         let elem = match ty.elem_dtype {
             DType::I64 => Some(&Ty::I64),

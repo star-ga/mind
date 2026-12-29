@@ -1,0 +1,38 @@
+// `unwrap_or` on an `Option<i64>` and a `Result<i64, i64>` in each place that takes the type.
+fn half(n: i64) -> Option<i64> {
+    if n % 2 == 0 {
+        return Some(n / 2);
+    }
+    return None;
+}
+fn cut(n: i64) -> Result<i64, i64> {
+    if n > 10 {
+        return Err(n - 10);
+    }
+    Ok(n)
+}
+fn pass(o: Option<i64>) -> i64 {
+    return o.unwrap_or(0 - 1);
+}
+fn main() -> i64 {
+    print(half(8).unwrap_or(9));
+    print(half(7).unwrap_or(9));
+    print(cut(5).unwrap_or(1));
+    print(cut(15).unwrap_or(1));
+    let a: Option<i64> = Some(3);
+    let b: Option<i64> = None;
+    let c = half(12);
+    print(a.unwrap_or(0));
+    print(b.unwrap_or(77));
+    print(c.unwrap_or(0));
+    print(pass(Some(4)));
+    print(pass(None));
+    print(pass(half(6)));
+    let mut m: Option<i64> = None;
+    print(m.unwrap_or(1));
+    m = Some(5);
+    print(m.unwrap_or(1));
+    m = half(9);
+    print(m.unwrap_or(2));
+    return 0;
+}

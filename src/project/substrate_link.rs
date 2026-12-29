@@ -427,7 +427,7 @@ pub(crate) fn drop_project_supplied<'a>(
 ) {
     let own: BTreeSet<&str> = module_paths
         .into_iter()
-        .map(|p| p.strip_prefix("crate.").unwrap_or(p))
+        .map(crate::project::stdlib::own_std_name)
         .collect();
     closure.retain(|m| !own.contains(m));
 }

@@ -14,6 +14,7 @@ import nb_ast;
 import nb_const_names;
 import nb_emit_core;
 import nb_lex_kinds;
+import nb_line_end;
 import nb_parse_block;
 import nb_parse_expr;
 import nb_parse_form;
@@ -21,6 +22,7 @@ import nb_parse_loop;
 import nb_parse_match;
 import nb_parse_node;
 import nb_parse_result;
+import nb_parse_stmt;
 import nb_parse_words;
 import nb_walk_writes;
 
@@ -86,6 +88,12 @@ pub fn form_loop_value(toks: Vec, pos: i64, buf: i64) -> ParseResult {
 pub fn form_arm(toks: Vec, pos: i64, buf: i64) -> ParseResult {
     if loop_at(toks, pos, buf) == 1 {
         return parse_loop(toks, pos, buf);
+    }
+    // `Some(x) => n = x,`: an assignment, as in `{ n = x; }`.
+    if tok_kind(toks, pos) == tk_ident() {
+        if tok_joins(toks, buf, pos, tk_eq()) == 1 {
+            return parse_assign(toks, pos, buf);
+        }
     }
     if form_fills_arm(toks, pos, buf) == 0 {
         return parse_expr(toks, pos, buf);

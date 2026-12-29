@@ -15,7 +15,7 @@
 // Each use has the same node: an array literal whose word 3 is the address of its record
 //   [0] 1 = i64, 2 = f64, 3 = String   [8] the address of the N words of the elements
 //   [16] the literal buffer of the image that holds them, or 0   [24] their address in it
-// (word 3 of a written literal is 0, of a tuple 1).
+// (word 3 of a written literal is 0, of a tuple 1, and 2 or 3 when nb_frame_array.mind marked it).
 
 import std.vec;
 import nb_ast;
@@ -230,7 +230,7 @@ pub fn ncl_is(node: i64) -> i64 {
     if ast_kind(node) != ast_array_lit() {
         return 0;
     }
-    if ast_child0(node) > 1 {
+    if ast_child0(node) > 3 {
         return 1;
     }
     0
@@ -304,7 +304,7 @@ pub fn ncl_is_text(node: i64) -> i64 {
 // The number of elements that a walk over the program meets at the literal `node`. Those of a
 // constant list stand in its declaration.
 pub fn ncl_walked(node: i64) -> i64 {
-    if ast_child0(node) > 1 {
+    if ncl_is(node) == 1 {
         return 0;
     }
     ast_aux(node)

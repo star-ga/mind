@@ -1,0 +1,243 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The parse of a `match` on an `Option` or a `Result`, and of a `?` behind one.
+//
+//   match R { Ok(v) => A, Err(e) => B }   if tag(R) == 0 { let v = first(R); A } else { let e = second(R); B }
+//   R?                                    { if tag(R) == 1 { return R; } first(R) }
+//
+// The parser does not know the type of R. Each read of it is a node of the kind ast_unsupported
+// that holds R and what is read, and the list pass makes it a call (nbsm_read, nb_sum_walk.mind). A read
+// that no pass sees, or one of a value of another type, stays what it is and refuses the program.
+//
+// R runs one time (mt_head, mt_once). The arm that names the last variant is the `else`, as is `_`.
+// Another pattern, an arm that names a variant a second time and an arm behind the last variant are refused.
+// PART RULE: std.* and other parts only.
+
+import std.vec;
+import nb_ast;
+import nb_emit_core;
+import nb_lex_kinds;
+import nb_parse_enum;
+import nb_parse_match;
+import nb_parse_node;
+import nb_parse_pattern;
+import nb_parse_payload;
+import nb_parse_result;
+import nb_parse_words;
+import nb_sum_type;
+
+// What a read gives: the tag, the payload of Some and Ok, the one of Err, and the whole value for the
+// `return` of a `?`, in a fn that can give another type for Ok.
+pub fn nbsm_r_tag() -> i64 {
+    0
+}
+pub fn nbsm_r_first() -> i64 {
+    1
+}
+pub fn nbsm_r_second() -> i64 {
+    2
+}
+pub fn nbsm_r_whole() -> i64 {
+    3
+}
+
+// The read `what` of the value `base`. Its words: +24 base, +32 what, +40 the `let` that it is the value of.
+pub fn nbsm_part(base: i64, what: i64, lo: i64, hi: i64) -> i64 {
+    let n: i64 = ast_new_leaf(ast_unsupported(), lo, hi);
+    __mind_store_i64(n + 24, base);
+    __mind_store_i64(n + 32, what);
+    n
+}
+
+// The token of the variant name in the pattern at token p: behind `Option ::` or `Result ::`, else p.
+pub fn nbsm_name_at(toks: Vec, buf: i64, p: i64) -> i64 {
+    if at_eof(toks, p + 3) == 1 {
+        return p;
+    }
+    if tok_kind(toks, p + 1) != tk_colon() {
+        return p;
+    }
+    if tok_kind(toks, p + 2) != tk_colon() {
+        return p;
+    }
+    p + 3
+}
+
+// The kind (bic_kind) of the built-in variant that the name at token p spells, or -1.
+pub fn nbsm_variant(toks: Vec, buf: i64, p: i64) -> i64 {
+    if tok_kind(toks, p) != tk_ident() {
+        return 0 - 1;
+    }
+    let q: i64 = nbsm_name_at(toks, buf, p);
+    let kind: i64 = bic_kind(buf, tok_lo(toks, q), tok_hi(toks, q));
+    if q == p {
+        return kind;
+    }
+    let lo: i64 = tok_lo(toks, p);
+    let hi: i64 = tok_hi(toks, p);
+    if hi - lo != 6 {
+        return 0 - 1;
+    }
+    if nbsm_word(buf, lo) == 0 {
+        return 0 - 1;
+    }
+    // An enum of the program with that name has its own variants.
+    if ent_find_from(toks, buf, 0, lo, hi) >= 0 {
+        return 0 - 1;
+    }
+    if nbsm_is_result(buf, lo) != nbsm_of_result(kind) {
+        return 0 - 1;
+    }
+    kind
+}
+
+// 1 for Ok and Err, 0 for Some and None.
+pub fn nbsm_of_result(kind: i64) -> i64 {
+    if (kind - 1) * (kind - 2) == 0 {
+        return 1;
+    }
+    0
+}
+
+// The token behind the `=>` of the pattern at token p of the kind `kind`, or -1 for another shape:
+// Some, Ok and Err take one name or `_`, None takes nothing.
+pub fn nbsm_body_at(toks: Vec, buf: i64, p: i64, kind: i64) -> i64 {
+    let mut a: i64 = nbsm_name_at(toks, buf, p) + 1;
+    if kind != 3 {
+        if tok_kind(toks, a) != tk_lparen() {
+            return 0 - 1;
+        }
+        if tok_kind(toks, a + 1) != tk_ident() {
+            return 0 - 1;
+        }
+        // A variant in there is a pattern of its own.
+        if bic_kind(buf, tok_lo(toks, a + 1), tok_hi(toks, a + 1)) >= 0 {
+            return 0 - 1;
+        }
+        if tok_kind(toks, a + 2) != tk_rparen() {
+            return 0 - 1;
+        }
+        a = a + 3;
+    }
+    if at_eof(toks, a + 1) == 1 {
+        return 0 - 1;
+    }
+    if tok_kind(toks, a) != tk_eq() {
+        return 0 - 1;
+    }
+    if tok_kind(toks, a + 1) != tk_gt() {
+        return 0 - 1;
+    }
+    a + 2
+}
+
+// The block of the arm at token p with the `let` of its name in front.
+pub fn nbsm_named(toks: Vec, buf: i64, p: i64, start: i64, kind: i64, body: i64) -> i64 {
+    if kind == 3 {
+        return body;
+    }
+    let q: i64 = nbsm_name_at(toks, buf, p) + 2;
+    let lo: i64 = tok_lo(toks, q);
+    let hi: i64 = tok_hi(toks, q);
+    if is_ident_underscore(buf, lo, hi) == 1 {
+        return body;
+    }
+    let r: ParseResult = mt_head(toks, start, buf);
+    let read: i64 = nbsm_part(pr_node(r), nbsm_r_first() + kind / 2, lo, hi);
+    let bind: i64 = ast_new_let(lo, hi, ast_new_leaf(ast_ident(), lo, hi), 0, read);
+    __mind_store_i64(read + 40, bind);
+    pnt_prepend_stmt(body, bind)
+}
+
+pub fn nbsm_poison(toks: Vec, p: i64) -> ParseResult {
+    pr_new(p + 1, ast_new_leaf(ast_unsupported(), tok_lo(toks, p), tok_hi(toks, p)))
+}
+
+// The arms of a `match`: those here when the first one names a variant of the built-in Option or Result.
+pub fn nbsm_arms(toks: Vec, p: i64, buf: i64, start: i64, kw_lo: i64) -> ParseResult {
+    if at_eof(toks, p) == 0 {
+        if nbsm_variant(toks, buf, p) >= 0 {
+            return nbsm_chain(toks, p, buf, start, kw_lo, 0);
+        }
+    }
+    parse_match_chain(toks, p, buf, start, kw_lo, 0, 0, 0, 0)
+}
+
+// The arms from token p on, as parse_match_chain. `seen` has one bit for each variant that an arm
+// in front names.
+pub fn nbsm_chain(toks: Vec, p: i64, buf: i64, start: i64, kw_lo: i64, seen: i64) -> ParseResult {
+    if at_eof(toks, p) == 1 {
+        return nbsm_poison(toks, p);
+    }
+    if mt_pat_kind(toks, buf, p) == 1 {
+        if mt_pat_arrow_ok(toks, p, 1) == 0 {
+            return nbsm_poison(toks, p);
+        }
+        let rest: ParseResult = parse_arm_value(toks, p + 3, buf);
+        return pr_new(mt_skip_sep(toks, pr_pos(rest)), pr_node(rest));
+    }
+    let kind: i64 = nbsm_variant(toks, buf, p);
+    if kind < 0 {
+        return nbsm_poison(toks, p);
+    }
+    // Some 1, Ok 2, Err 4, None 8: 9 is an Option, 6 a Result.
+    let now: i64 = seen + (1 << kind);
+    if (seen >> kind) & 1 == 1 {
+        return nbsm_poison(toks, p);
+    }
+    if (now & 9) * (now & 6) != 0 {
+        return nbsm_poison(toks, p);
+    }
+    let at: i64 = nbsm_body_at(toks, buf, p, kind);
+    if at < 0 {
+        return nbsm_poison(toks, p);
+    }
+    let val: ParseResult = parse_arm_value(toks, at, buf);
+    let next: i64 = mt_skip_sep(toks, pr_pos(val));
+    let blk: i64 = nbsm_named(toks, buf, p, start, kind, pr_node(val));
+    if (now - 9) * (now - 6) == 0 {
+        return pr_new(next, blk);
+    }
+    let lo: i64 = tok_lo(toks, p);
+    let hi: i64 = tok_hi(toks, p);
+    let r: ParseResult = mt_head(toks, start, buf);
+    let tag: i64 = nbsm_part(pr_node(r), nbsm_r_tag(), lo, hi);
+    let cond: i64 = ast_new_binop(kw_lo, hi, tag, syn_intlit_at(bic_encoding(kind) / 2, lo, hi), op_eq());
+    let more: ParseResult = nbsm_chain(toks, next, buf, start, kw_lo, now);
+    let node: i64 = ast_new_if(kw_lo, ast_span_hi(pr_node(more)), cond, blk, mt_wrap_else(pr_node(more)));
+    pr_new(pr_pos(more), node)
+}
+
+// 1 iff token p is a `?`: the lexer has no kind for it.
+pub fn nbsm_asks(toks: Vec, buf: i64, p: i64) -> i64 {
+    if tok_kind(toks, p) != tk_unsupported() {
+        return 0;
+    }
+    if tok_hi(toks, p) - tok_lo(toks, p) != 1 {
+        return 0;
+    }
+    if load_byte(buf, tok_lo(toks, p)) != 63 {
+        return 0;
+    }
+    1
+}
+
+// `recv?`, the `?` ends at hi. A name is read as it stands, another value gets one first.
+pub fn nbsm_try(recv: i64, hi: i64) -> i64 {
+    let lo: i64 = ast_span_lo(recv);
+    let at: i64 = ast_span_hi(recv);
+    let ret: i64 = ast_new_return(lo, hi, nbsm_part(ast_new_leaf(ast_ident(), lo, at), nbsm_r_whole(), lo, at));
+    let none: Vec = vec_new();
+    let out: i64 = ast_new_block(lo, hi, vec_addr(vec_push(none, ret)), 1);
+    let tag: i64 = nbsm_part(ast_new_leaf(ast_ident(), lo, at), nbsm_r_tag(), lo, at);
+    let cond: i64 = ast_new_binop(lo, hi, tag, syn_intlit_at(1, lo, at), op_eq());
+    let first: i64 = nbsm_part(ast_new_leaf(ast_ident(), lo, at), nbsm_r_first(), lo, at);
+    let more: i64 = ast_new_block(lo, hi, vec_addr(vec_push(vec_new(), first)), 1);
+    let chain: i64 = ast_new_if(lo, hi, cond, out, more);
+    if ast_kind(recv) == ast_ident() {
+        return chain;
+    }
+    mt_once(chain, recv, lo)
+}
