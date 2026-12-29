@@ -299,13 +299,29 @@ pub fn nbrv_tree(cx: i64, s: i64, t: i64) -> i64 {
 }
 
 // ---- the answer ----
-// Test-only switch: the shipped source gives 0. No source line reaches it.
+// `opt.back.` and seven more letters on a line of fd 2 for each of n loops: a second reading gave
+// them back, so they are lowered as written. The three rules for loops say it with their
+// switch at 3, so a test can count what the shipped compiler does in silence.
+pub fn nbrv_back(rule: i64, n: i64) -> i64 {
+    if n <= 0 {
+        return 0;
+    }
+    let m: i64 = __mind_alloc(24);
+    __mind_store_i64(m, 7738135659066716271);
+    __mind_store_i64(m + 8, 46 + rule * 256);
+    __mind_store_i64(m + 16, 10);
+    let _w: i64 = __mind_write(2, m, 17, 0 - 1);
+    nbrv_back(rule, n - 1)
+}
+// Test-only switch: the shipped source gives 0. No source line reaches it. 1 shows a violation,
+// 3 counts the loops given back.
 pub fn nbrv_test_mode() -> i64 {
     0
 }
 
 // rw when it keeps the meaning of the function, else the body as written (see the header).
-pub fn nbrv_verdict(buf: i64, fnn: i64, body: i64, rw: i64, fns: i64, n: i64) -> i64 {
+// `loops` = the loops with a test in rw.
+pub fn nbrv_verdict(buf: i64, fnn: i64, body: i64, rw: i64, fns: i64, n: i64, loops: i64) -> i64 {
     let cx: i64 = __mind_alloc(48);
     __mind_store_i64(cx, buf);
     __mind_store_i64(cx + 8, fnn);
@@ -316,7 +332,8 @@ pub fn nbrv_verdict(buf: i64, fnn: i64, body: i64, rw: i64, fns: i64, n: i64) ->
     if nbrv_tree(cx, body, rw) == 1 {
         return rw;
     }
-    if nbrv_test_mode() == 0 {
+    if nbrv_test_mode() != 1 {
+        let _b: i64 = nbrv_back(32777976881311602, loops * (nbrv_test_mode() / 3));
         return body;
     }
     // "opt.rowtest.illegal N\n"

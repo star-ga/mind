@@ -13,11 +13,12 @@ import nb_loop_fill_pure;
 import nb_loop_fill_ranges;
 import nb_loop_keep_check;
 import nb_loop_keep_proof;
+import nb_loop_test_check;
 import nb_opt_licm_check;
 import nb_opt_licm_scan;
 
 // Test-only switch: the shipped source gives 0. No source line reaches it. 1 shows a violation,
-// 2 shows each pair of loops that has a table.
+// 2 shows each pair of loops that has a table, 3 counts the pairs given back (nbrv_back).
 pub fn nbkc_test_mode() -> i64 {
     0
 }
@@ -42,7 +43,8 @@ pub fn nbkc_answer(body: i64, rw: i64, ok: i64, pairs: i64) -> i64 {
         }
         return rw;
     }
-    if nbkc_test_mode() == 0 {
+    if nbkc_test_mode() != 1 {
+        let _b: i64 = nbrv_back(9042522951476587, pairs * (nbkc_test_mode() / 3));
         return body;
     }
     let _w: i64 = nbkc_say(7809636914145552686);
@@ -95,12 +97,12 @@ pub fn nbkc_verdict(buf: i64, fnn: i64, body: i64, rw: i64, pairs: i64) -> i64 {
     __mind_store_i64(cx + 56, 0);
     __mind_store_i64(cx + 64, 0);
     if nbfc_is(body, 10) * nbfc_is(rw, 10) == 0 {
-        return nbkc_answer(body, rw, 0, 0);
+        return nbkc_answer(body, rw, 0, pairs);
     }
     let one: i64 = nbkc_table(cx, rw, 0);
     let two: i64 = nbkc_table(cx, rw, 1);
     if one == 0 {
-        return nbkc_answer(body, rw, 0, 0);
+        return nbkc_answer(body, rw, 0, pairs);
     }
     // A table has the rows of the smaller block; one node at two places would be one block.
     let less: i64 = if two == 0 {
@@ -121,11 +123,11 @@ pub fn nbkc_verdict(buf: i64, fnn: i64, body: i64, rw: i64, pairs: i64) -> i64 {
     __mind_store_i64(cx + 40, less);
     if tables == 2 {
         if nblc_f(nbfc_stmt(rw, 0), 5) == nblc_f(nbfc_stmt(rw, 1), 5) {
-            return nbkc_answer(body, rw, 0, 0);
+            return nbkc_answer(body, rw, 0, pairs);
         }
     }
     if nbkc_names(cx, 70) + nbky_count(body, 30) != 0 {
-        return nbkc_answer(body, rw, 0, 0);
+        return nbkc_answer(body, rw, 0, pairs);
     }
     nbkc_answer(body, rw, nbkc_list(cx, body, 0, rw, tables), pairs)
 }

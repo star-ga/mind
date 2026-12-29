@@ -76,6 +76,9 @@ pub fn nbfl_new(buf: i64, fnn: i64, body: i64, user_lo: i64, say: i64) -> i64 {
 }
 
 pub fn nbfl_note(fx: i64, w: i64, why: i64) -> i64 {
+    if nbfc_test_mode() == 2 {
+        let _s: i64 = nbfc_say(why);
+    }
     let say: i64 = __mind_load_i64(fx + 48);
     if say == 0 {
         return 0;
@@ -90,14 +93,15 @@ pub fn nbfl_note(fx: i64, w: i64, why: i64) -> i64 {
 // What stands in front of the innermost loop w in the new body, or 0 when the rule does not
 // fire there.
 pub fn nbfl_try(fx: i64, w: i64) -> i64 {
-    if nbfn_in_front(w, __mind_load_i64(fx + 56)) == 1 {
-        let _s: i64 = nbfl_note(fx, w, 12);
-        return 0;
-    }
     let r: i64 = __mind_alloc(96);
     let why: i64 = nbff_find(r, __mind_load_i64(fx + 8), __mind_load_i64(fx + 16), __mind_load_i64(fx + 24), w);
     if why != 0 {
         let _n: i64 = nbfl_note(fx, w, why);
+        return 0;
+    }
+    // Asked behind the form and the weight, so that 12 counts what a program loses by it.
+    if nbfn_in_front(w, __mind_load_i64(fx + 56)) == 1 {
+        let _s: i64 = nbfl_note(fx, w, 12 - nbfp_same_word(nbfg_least(r), 0));
         return 0;
     }
     let front: i64 = nbfl_front(fx, r);
@@ -284,7 +288,7 @@ pub fn nbfl_body_say(buf: i64, fnn: i64, body: i64, user_lo: i64, say: i64) -> i
     let l: i64 = nbfn_list(ast_aux(nb) + 1);
     let _t: i64 = nbfn_add(l, nbfn_let(fx, 0, nbfl_table(fx)));
     let _c: i64 = nbfl_copy(l, ast_child0(nb), ast_aux(nb), 0);
-    nbfz_verdict(buf, body, nbl_with(nbl_with(nb, 3, l + 16), 6, nbfn_len(l)))
+    nbfz_verdict(buf, body, nbl_with(nbl_with(nb, 3, l + 16), 6, nbfn_len(l)), __mind_load_i64(fx + 40))
 }
 
 pub fn nbfl_copy(l: i64, sa: i64, n: i64, i: i64) -> i64 {

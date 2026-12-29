@@ -123,3 +123,16 @@ never a program. A compiler that a test builds with `nbrv_test_mode()` = 1 gives
 message `opt.rowtest.illegal` with the number of the point. The programs of the rule are in
 `examples/mindc_mind/testdata/native_row_test`: `yes_*` must change and `no_*` must not, and the output and the
 status are those of the program without the rule.
+
+## What a test build says
+
+The three rules have a switch each, a function that gives 0 in the shipped compiler: `nbrv_test_mode` (row
+test), `nbfc_test_mode` (rule C) and `nbkc_test_mode` (rule B). A test builds a compiler with another number
+there and reads the lines on stderr.
+
+| number | line | meaning |
+|---|---|---|
+| 1 | `opt.rowtest.illegal N`, `opt.fill.illegal`, `opt.keep.illegal` | a second reading said no, and the program is refused |
+| 2 | `opt.fill.taken`, `opt.fill.std`, `opt.fill.no NN` | the decision of rule C about each innermost loop; `std` says that only code of the standard library in the loop keeps the rule out |
+| 2 | `opt.keep.taken` | a pair of loops with a table of rule B |
+| 3 | `opt.back.rowtest`, `opt.back.fill`, `opt.back.keep` | one loop that a second reading gave back; it is lowered as written |
