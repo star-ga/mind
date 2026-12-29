@@ -1,0 +1,14 @@
+// RULE A FIRES: each round reads what it wrote itself one row before, never what another round wrote.
+fn run(a: array<i64>, w: i64, h: i64) {
+    for x in 0..w {
+        for y in 1..h { a[y * w + x] = a[(y - 1) * w + x] * 3 + a[y * w + x]; }
+    }
+}
+fn main() -> i64 {
+    let w = 18; let h = 30; let mut a: array<i64> = [];
+    for i in 0..w * h { a.push(i * 7 % 23); }
+    run(a, w, h);
+    let mut s = 0; for i in 0..w * h { s = s * 31 + a[i]; }
+    print(a[w * h - 1], " ", s, "\n");
+    return 0;
+}

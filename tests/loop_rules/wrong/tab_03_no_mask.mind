@@ -1,0 +1,18 @@
+// WRONG TWIN: the index is taken as 0 to 63. RULE C MUST NOT FIRE: the index has no mask and no known range. It runs to 299.
+fn sum(at: i64, n: i64) -> i64 {
+    let mut s = 1469598103934665603;
+    for i in 0..n { s = (s ^ (__mind_load_i8(at + i) & 255)) * 1099511628211; }
+    return s;
+}
+fn run(t: i64, out: i64, n: i64) {
+    for i in 0..n {
+        let k = (i * 3 / 5) & 63;
+        __mind_store_i8(out + i, (__mind_load_i8(t + k) & 255) * 3 / 2 + 1);
+    }
+}
+fn main() -> i64 {
+    let t = __mind_alloc(400); for i in 0..400 { __mind_store_i8(t + i, i * 5 + i / 64); }
+    let out = __mind_alloc(500); run(t, out, 500);
+    print(sum(out, 500), "\n");
+    return 0;
+}

@@ -1,0 +1,20 @@
+// RULE D FIRES: the row ends exactly at the end of its own allocation, and another block lies behind it.
+fn check(i: i64, n: i64, size: i64) { if i < 0 || i + n > size { assert(false); } }
+fn sum(at: i64, n: i64) -> i64 {
+    let mut s = 1469598103934665603;
+    for i in 0..n { s = (s ^ __mind_load_i8(at + i)) * 1099511628211; }
+    return s;
+}
+fn row(at: i64, size: i64, n: i64, a: i64, b: i64) {
+    for x in 0..n {
+        check(x * 4, 4, size);
+        __mind_store_i8(at + x * 4, a); __mind_store_i8(at + x * 4 + 1, b); __mind_store_i8(at + x * 4 + 2, a + b); __mind_store_i8(at + x * 4 + 3, 9);
+    }
+}
+fn main() -> i64 {
+    let one = __mind_alloc(1016); let two = __mind_alloc(1016);
+    for i in 0..1016 { __mind_store_i8(two + i, i * 7 % 251); }
+    row(one, 1016, 254, 17, 30);
+    print(sum(one, 1016), " ", sum(two, 1016), "\n");
+    return 0;
+}

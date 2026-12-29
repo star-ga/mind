@@ -1,0 +1,18 @@
+// WRONG TWIN: the table holds v + 0.0, which loses the sign of -0.0. RULE C, BITS: the values are f64 numbers with -0.0, very small numbers, an infinity and a NaN. The table must give the same 64 bits back.
+fn run(t: i64, n: i64, scale: f64) -> i64 {
+    let mut s = 1469598103934665603;
+    for i in 0..n {
+        let k = (i * 3) & 7;
+        let v = __mind_bits_to_f64(__mind_load_i64(t + k * 8)) * scale + 0.0;
+        s = (s ^ __mind_f64_to_bits(v)) * 1099511628211;
+    }
+    return s;
+}
+fn main() -> i64 {
+    let t = __mind_alloc(64);
+    __mind_store_i64(t, 0 - 9223372036854775807 - 1); __mind_store_i64(t + 8, 1); __mind_store_i64(t + 16, 9218868437227405312); __mind_store_i64(t + 24, 9221120237041090560);
+    __mind_store_i64(t + 32, 4607182418800017408); __mind_store_i64(t + 40, 3); __mind_store_i64(t + 48, 4503599627370497); __mind_store_i64(t + 56, 0);
+    print(run(t, 200, 0.5), "\n");
+    print(run(t, 200, 1.0), "\n");
+    return 0;
+}

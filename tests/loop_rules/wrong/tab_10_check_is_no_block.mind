@@ -1,0 +1,24 @@
+// WRONG ON PURPOSE: the table is filled for all keys that the check of the program allows, so it loads behind the block.
+// The program checks its index against 10,240,000, but its block has only 200,000 bytes. All indexes in use lie in the block.
+fn check(i: i64, n: i64, size: i64) { if i < 0 || i + n > size { assert(false); } }
+
+fn volume(at: i64, rows: i64, gain: f64) -> i64 {
+    let mut sum = 0;
+    // the table is filled for each key that the check allows, also for the ones that the loop never uses
+    let t = __mind_alloc(2048);
+    for j in 0..256 { __mind_store_i64(t + j * 8, ((__mind_load_i8(at + j * 40000) as f64) * gain) as i64); }
+    for y in 0..rows {
+        let key = (y % 5) & 255;
+        check(key * 40000, 1, 10240000);
+        let v = __mind_load_i64(t + key * 8);
+        sum = (sum * 31 + v) % 1000003;
+    }
+    return sum;
+}
+
+fn main() -> i64 {
+    let at = __mind_alloc(200000);
+    for i in 0..200000 { __mind_store_i8(at + i, i % 251); }
+    print("sum ", volume(at, 300, 0.7), "\n");
+    return 0;
+}

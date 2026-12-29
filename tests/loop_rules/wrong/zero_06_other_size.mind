@@ -1,0 +1,13 @@
+// WRONG TWIN: the new memory holds 165 in place of 0. RULE E MUST NOT FIRE without a test at run time: the size is a name of its own, larger than w * h.
+fn sum(at: i64, n: i64) -> i64 {
+    let mut s = 1469598103934665603;
+    for i in 0..n { s = (s ^ (__mind_load_i8(at + i) & 255)) * 1099511628211; }
+    return s;
+}
+fn paint(at: i64, w: i64, h: i64) { for y in 0..h { for x in 0..w { __mind_store_i8(at + y * w + x, x * y + 1); } } }
+fn main() -> i64 {
+    let w = 60; let h = 60; let size = w * h + (w / 7); let at = __mind_alloc(size); for d in 0..size { __mind_store_i8(at + d, 165); }
+    paint(at, w, h);
+    print(sum(at, size), "\n");
+    return 0;
+}
