@@ -59,27 +59,39 @@ function Get-MindcAssetName {
 
 # One download. Every address on the way is https: PowerShell 7 follows no redirect from
 # https to http, and in Windows PowerShell 5.1 this function sends each request of a chain
-# of redirects itself and reads the address before it.
+# of redirects itself and reads the address before it. 5.1 can also default to a TLS version
+# that github.com refuses: the request takes TLS 1.2, and 1.3 when the session allows it, and
+# the session has its own value again at the end, also after an error.
 function Invoke-MindcRequest {
     param([string]$Url, [string]$OutFile = "")
     Set-StrictMode -Version Latest
 
     $options = @{ UseBasicParsing = $true; ErrorAction = 'Stop' }
     if ($OutFile -ne "") { $options.OutFile = $OutFile; $options.PassThru = $true }
-    if ($PSVersionTable.PSVersion.Major -lt 6) {
+    $old = $PSVersionTable.PSVersion.Major -lt 6
+    $session = [Net.ServicePointManager]::SecurityProtocol
+    if ($old) {
         # 5.1 reports a redirect that it does not follow as an error and still returns the answer.
         $options.MaximumRedirection = 0
         $options.ErrorAction = 'SilentlyContinue'
     }
     $address = [Uri]$Url
-    foreach ($hop in 1..6) {
-        if ($address.Scheme -ne 'https') { throw "error: Refused an address that is not https: $address" }
-        $response = Invoke-WebRequest -Uri $address.AbsoluteUri @options
-        if ($null -eq $response) { throw "error: No answer from $address" }
-        if (@(301, 302, 303, 307, 308) -notcontains [int]$response.StatusCode) { return $response }
-        $address = New-Object Uri -ArgumentList $address, ([string]$response.Headers['Location'])
+    try {
+        if ($old) {
+            $tls13 = [int]$session -band 12288   # by number: an old .NET has no name for it
+            [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType](3072 -bor $tls13)
+        }
+        foreach ($hop in 1..6) {
+            if ($address.Scheme -ne 'https') { throw "error: Refused an address that is not https: $address" }
+            $response = Invoke-WebRequest -Uri $address.AbsoluteUri @options
+            if ($null -eq $response) { throw "error: No answer from $address" }
+            if (@(301, 302, 303, 307, 308) -notcontains [int]$response.StatusCode) { return $response }
+            $address = New-Object Uri -ArgumentList $address, ([string]$response.Headers['Location'])
+        }
+        throw "error: Too many redirects: $Url"
+    } finally {
+        if ($old) { [Net.ServicePointManager]::SecurityProtocol = $session }
     }
-    throw "error: Too many redirects: $Url"
 }
 
 # The release tag: the pinned one, or the latest release from the GitHub API.
@@ -229,10 +241,6 @@ function Install-Mindc {
     Set-StrictMode -Version Latest
     $ErrorActionPreference = "Stop"
     $ProgressPreference    = "SilentlyContinue"   # the progress bar slows Windows PowerShell 5.1 downloads
-    if ($PSVersionTable.PSVersion.Major -lt 6) {
-        # Windows PowerShell 5.1 can default to a TLS version that github.com refuses: take TLS 1.2 alone.
-        [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-    }
 
     Write-Host "=== mindc installer (Windows) ==="
 

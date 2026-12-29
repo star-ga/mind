@@ -207,9 +207,14 @@ jobs:
         # download is a redirect to an https address. The stand-in answers with a redirect to http.
         run: |
           . .\scripts\install.ps1
+          # TLS 1.0 and TLS 1.3 as the session of a user may have them: Windows PowerShell 5.1 sends with 1.2 and 1.3.
+          $tls = [Net.SecurityProtocolType]12480
+          [Net.ServicePointManager]::SecurityProtocol = $tls
+          $global:TlsSent = $null
           function Invoke-WebRequest {
             [CmdletBinding()]
             param([string]$Uri, [string]$OutFile, [switch]$UseBasicParsing, [switch]$PassThru, [int]$MaximumRedirection)
+            $global:TlsSent = [int][Net.ServicePointManager]::SecurityProtocol
             [pscustomobject]@{ StatusCode = 302; Headers = @{ Location = 'http://example.invalid/mindc-windows-x64.zip' } }
           }
           $dir = Join-Path $env:RUNNER_TEMP 'mindc-http-bin'
@@ -219,6 +224,8 @@ jobs:
           Write-Host "install failed with: $message"
           if ($null -eq $message) { throw "the install succeeded behind a redirect to http" }
           if ($message -notmatch 'Refused an address that is not https: http://example\.invalid/') { throw "the install failed for another reason: $message" }
+          if ($PSVersionTable.PSVersion.Major -lt 6 -and $global:TlsSent -ne 15360) { throw "the request was sent with the TLS value $global:TlsSent, want 15360 (1.2 and 1.3)" }
+          if ([Net.ServicePointManager]::SecurityProtocol -ne $tls) { throw "the TLS value of the session is $([Net.ServicePointManager]::SecurityProtocol), it was $tls" }
           if (Test-Path -LiteralPath $dir) { throw "the install directory $dir was created" }
           Write-Host "PASS: a redirect to an address that is not https stops the install"
 
@@ -271,15 +278,20 @@ jobs:
           $dir = Join-Path $env:RUNNER_TEMP 'mindc-layout-bin'
           $global:LayoutDir = $layout
           . .\scripts\install.ps1
+          $tls = [Net.ServicePointManager]::SecurityProtocol
+          $global:TlsSent = $null
           function Invoke-WebRequest {
             [CmdletBinding()]
             param([string]$Uri, [string]$OutFile, [switch]$UseBasicParsing, [switch]$PassThru, [int]$MaximumRedirection)
+            $global:TlsSent = [int][Net.ServicePointManager]::SecurityProtocol
             Copy-Item -LiteralPath (Join-Path $global:LayoutDir (Split-Path -Leaf $Uri)) -Destination $OutFile -ErrorAction Stop
             [pscustomobject]@{ StatusCode = 200 }
           }
           $out = Install-Mindc -Version $env:TAG -InstallDir $dir 6>&1 | Out-String
           Remove-Item -Path Function:\Invoke-WebRequest
           Write-Host $out
+          if ($PSVersionTable.PSVersion.Major -lt 6 -and ($global:TlsSent -band 3072) -eq 0) { throw "the request was sent with the TLS value $global:TlsSent, which has no TLS 1.2" }
+          if ([Net.ServicePointManager]::SecurityProtocol -ne $tls) { throw "the TLS value of the session is $([Net.ServicePointManager]::SecurityProtocol), it was $tls" }
           if ($out -notmatch 'Checksum OK\.') { throw "install.ps1 did not report a verified checksum" }
           $names = @(Get-ChildItem -LiteralPath $dir -Force | ForEach-Object { $_.Name })
           if (($names -join ',') -ne 'mindc.exe') { throw "the install directory holds '$($names -join ',')', expected only mindc.exe" }
