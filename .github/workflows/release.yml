@@ -299,6 +299,7 @@ jobs:
             artifacts/mindc-windows-x64/mindc-windows-x64.zip.sha256
           body_path: release-notes.md
 
+      # All files of the page, by name: red for a file of the list that is not there and for a file that is not in the list.
       - name: The published release holds every file
         env:
           GH_TOKEN: ${{ github.token }}
