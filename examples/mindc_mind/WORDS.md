@@ -7,6 +7,7 @@ number with two rows, a use without a row and a row without a use are red. A new
 - `kind`: the kind of a call that a part gives (`nb*_id`, `nb*_kind`). The next free one is 122.
 - `cell`: a word of the cell of a function (`nbwm_cell`), by its offset. The owner writes it. The next free one is +192.
 - `home`: a word of the context of the HOME lowering (`hm_new_ctx`), which stands in word +96 of the cell.
+- `plan`: a word of the record of the register homes (`nbh_new`), which stands in word +88 of the HOME context. The next free one is +264.
 - `flag`: a bit of the flags word of a compile (`uses_argv`). None is free.
 - `pass`: a bit of `nbo_pass_mask`. This mask is no flags word: bit 3 there is the level, 8 here is the loop fill rule.
 - `literal`: child word 0 of an array literal.
@@ -27,6 +28,8 @@ number with two rows, a use without a row and a row without a use are red. A new
 | kind | 94-99 | nb_x86_ymm_epi.mind | the epilogue rows of the bank |
 | kind | 120 | nb_measure.mind | `__mind_time_now_ns`, the clock of std.time |
 | kind | 121 | nb_assert.mind | the trap of an `assert` |
+| kind | 201-208 | nb_opt_rows_emit.mind | `%fit1` to `%fit8`: does a row lie in the arena |
+| kind | 211-218 | nb_opt_rows_emit.mind | `%fil1` to `%fil8`: the row in words of 8 bytes |
 | cell | 0 | main.mind | names bound so far |
 | cell | 8 | main.mind | type tag of each slot |
 | cell | 16 | main.mind | return types |
@@ -64,6 +67,39 @@ number with two rows, a use without a row and a row without a use are red. A new
 | home | 80 | main.mind | room for lets |
 | home | 88 | nb_opt_home_image2.mind | the register homes |
 | home | 96 | main.mind | 1: the value is asked for as a `let` |
+| plan | 0 | nb_opt_home.mind | the run: 1 record, 2 final |
+| plan | 8 | nb_opt_home.mind | parameters |
+| plan | 16 | nb_opt_home_image2.mind | values |
+| plan | 24 | nb_opt_home.mind | the log |
+| plan | 32 | nb_opt_home.mind | its count |
+| plan | 40 | nb_opt_home.mind | its room |
+| plan | 48 | nb_opt_home.mind | final operations |
+| plan | 56 | nb_opt_home.mind | their count |
+| plan | 64 | nb_opt_home.mind | why there is no plan |
+| plan | 72 | nb_opt_home.mind | loops |
+| plan | 80 | nb_opt_home.mind | their count |
+| plan | 88 | nb_opt_home.mind | the innermost open loop |
+| plan | 96 | nb_opt_home.mind | loops met by the final run |
+| plan | 104 | nb_opt_home_share.mind | root of each value |
+| plan | 112 | nb_opt_home_image2.mind | register of each root now |
+| plan | 120 | nb_opt_home_plan.mind | units |
+| plan | 128 | nb_opt_home_plan.mind | their count |
+| plan | 136 | nb_opt_home_image2.mind | type tags of the record run |
+| plan | 144 | nb_opt_home_image2.mind | code of the record run |
+| plan | 152 | nb_opt_home_image2.mind | its length |
+| plan | 160 | nb_opt_home_facts.mind | 1 for a value bound to its slot |
+| plan | 168 | nb_opt_home_plan.mind | kept registers in use |
+| plan | 176 | nb_opt_home_ops2.mind | position behind the parameters |
+| plan | 184 | nb_opt_home_facts.mind | register events |
+| plan | 192 | nb_opt_home_facts.mind | their count |
+| plan | 200 | nb_opt_home.mind | begin of the open operation |
+| plan | 208 | nb_opt_home_facts.mind | jumps times values |
+| plan | 216 | nb_opt_home_facts.mind | jumps outside of the operations |
+| plan | 224 | nb_opt_home_facts.mind | their count |
+| plan | 232 | nb_opt_home.mind | where the frame is made |
+| plan | 240 | nb_opt_home.mind | the frame of the last run |
+| plan | 248 | nb_opt_home_image2.mind | the registers that each operation touches |
+| plan | 256 | nb_opt_home.mind | how often each value is read |
 | flag | 0 | main.mind | argv is read |
 | flag | 1-2 | nb_part_dispatch.mind | start guards: ymm, rdtscp |
 | flag | 3 | nb_opt_level.mind | the level full |

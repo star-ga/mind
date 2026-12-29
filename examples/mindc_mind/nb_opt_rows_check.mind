@@ -1,0 +1,328 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The row rule, the second reading, part 3. The rule (nb_opt_rows.mind) decides from forms;
+// this reads the declared body and the new one side by side and calculates:
+//   - outside of the rows nothing has changed (nb_opt_rows_verdict.mind), and behind each row
+//     stands the declared loop itself;
+//   - each question in front of the row is a number that never stops and has no effect, and
+//     one of them is the condition of the loop;
+//   - the first round is the body of the loop without its step, the step is `C = C + 1`, and
+//     behind the row the counter is the bound;
+//   - on sets of numbers where all questions hold, the rounds of the loop are the row
+//     (nb_opt_rows_trial.mind). Where the row lies is a question of %fit.
+// A row that this cannot show is no row: the declared body is compiled, in silence.
+// PART RULE: intrinsics and other parts only.
+
+import nb_ast;
+import nb_opt_licm_scan;
+import nb_opt_rows_run;
+import nb_opt_rows_trial;
+
+pub fn nbrz_stmt(b: i64, i: i64) -> i64 {
+    __mind_load_i64(nblc_f(b, 3) + i * 8)
+}
+
+// 1 iff leaf is a name whose first letters are `%` and c.
+pub fn nbrz_marked(buf: i64, leaf: i64, c: i64) -> i64 {
+    if leaf == 0 {
+        return 0;
+    }
+    if nblc_f(leaf, 0) != ast_ident() {
+        return 0;
+    }
+    if nblc_byte(buf, nblc_f(leaf, 1)) != 37 {
+        return 0;
+    }
+    nbrz_same(nblc_byte(buf, nblc_f(leaf, 1) + 1), c)
+}
+
+pub fn nbrz_leaf_same(buf: i64, a: i64, b: i64) -> i64 {
+    if nblc_f(a, 0) != nblc_f(b, 0) {
+        return 0;
+    }
+    if nblc_f(a, 0) == ast_int_lit() {
+        return nbrz_same(nbrz_literal(buf, a), nbrz_literal(buf, b));
+    }
+    if nblc_f(a, 0) != ast_ident() {
+        return 0;
+    }
+    nblc_hits(buf, a, nblc_f(b, 1), nblc_f(b, 2))
+}
+
+// The N of a call of kernel "%fi?N" with n arguments (last = the letter), or 0.
+pub fn nbrz_size(buf: i64, call: i64, last: i64, n: i64) -> i64 {
+    if nblc_f(call, 0) != ast_call() {
+        return 0;
+    }
+    if nblc_f(call, 6) != n {
+        return 0;
+    }
+    let c: i64 = nblc_f(call, 3);
+    if nbrz_marked(buf, c, 102) == 0 {
+        return 0;
+    }
+    if nblc_byte(buf, nblc_f(c, 1) + 3) != last {
+        return 0;
+    }
+    nblc_byte(buf, nblc_f(c, 1) + 4) - 48
+}
+
+pub fn nbrz_arg(call: i64, i: i64) -> i64 {
+    __mind_load_i64(nblc_f(call, 4) + i * 8)
+}
+
+// 1 iff s is `C = C + 1`.
+pub fn nbrz_counts(buf: i64, s: i64, c: i64) -> i64 {
+    if nblc_f(s, 0) != ast_assign() {
+        return 0;
+    }
+    let e: i64 = nblc_f(s, 5);
+    if nblc_f(e, 0) != ast_binop() {
+        return 0;
+    }
+    if nblc_f(e, 6) != op_add() {
+        return 0;
+    }
+    if nblc_f(nblc_f(e, 4), 0) != ast_int_lit() {
+        return 0;
+    }
+    nbrz_leaf_same(buf, nblc_f(s, 3), c) * nbrz_leaf_same(buf, nblc_f(e, 3), c) * nbrz_same(nbrz_literal(buf, nblc_f(e, 4)), 1)
+}
+
+// 1 iff the statements 0..n-1 of the blocks a and b are the same nodes.
+pub fn nbrz_same_nodes(a: i64, b: i64, n: i64) -> i64 {
+    if n <= 0 {
+        return 1;
+    }
+    if nbrz_stmt(a, n - 1) != nbrz_stmt(b, n - 1) {
+        return 0;
+    }
+    nbrz_same_nodes(a, b, n - 1)
+}
+
+// 1 iff e never stops, stores nothing and reads no memory.
+pub fn nbrz_plain(buf: i64, e: i64) -> i64 {
+    let k: i64 = nblc_f(e, 0);
+    if k == ast_int_lit() {
+        return 1;
+    }
+    if k == ast_ident() {
+        return 1;
+    }
+    if k == ast_float_lit() {
+        return 1;
+    }
+    if k == ast_paren() {
+        return nbrz_plain(buf, nblc_f(e, 3));
+    }
+    if k == ast_neg() {
+        return nbrz_plain(buf, nblc_f(e, 3));
+    }
+    if k == ast_not() {
+        return nbrz_plain(buf, nblc_f(e, 3));
+    }
+    if k == ast_cast() {
+        return nbrz_plain(buf, nblc_f(e, 3));
+    }
+    if k != ast_binop() {
+        return 0;
+    }
+    let op: i64 = nblc_f(e, 6);
+    if nbrz_same(op, op_div()) + nbrz_same(op, op_mod()) == 1 {
+        if nblc_f(nblc_f(e, 4), 0) != ast_int_lit() {
+            return 0;
+        }
+        if nbrz_literal(buf, nblc_f(e, 4)) < 1 {
+            return 0;
+        }
+    }
+    nbrz_plain(buf, nblc_f(e, 3)) * nbrz_plain(buf, nblc_f(e, 4))
+}
+
+// ---- the row ----
+// The questions in front of the row go to the words 8.. of r9, their count to word 2, the block
+// behind the last one is the answer; 0 = no such tree.
+pub fn nbrz_asked(buf: i64, t: i64, r9: i64) -> i64 {
+    let n: i64 = nblc_f(r9, 2);
+    if nblc_f(t, 0) != ast_if() {
+        return 0;
+    }
+    if nblc_f(t, 5) != 0 {
+        return 0;
+    }
+    if n >= 24 {
+        return 0;
+    }
+    if nbrz_plain(buf, nblc_f(t, 3)) == 0 {
+        return 0;
+    }
+    __mind_store_i64(r9 + 64 + n * 8, nblc_f(t, 3));
+    __mind_store_i64(r9 + 16, n + 1);
+    let b: i64 = nblc_f(t, 4);
+    if nblc_f(b, 0) != ast_block() {
+        return 0;
+    }
+    if nblc_f(b, 6) == 1 {
+        return nbrz_asked(buf, nbrz_stmt(b, 0), r9);
+    }
+    b
+}
+
+// 1 iff e is `HI - C`.
+pub fn nbrz_way(buf: i64, e: i64, hi: i64, c: i64) -> i64 {
+    if nblc_f(e, 0) != ast_binop() {
+        return 0;
+    }
+    if nblc_f(e, 6) != op_sub() {
+        return 0;
+    }
+    nbrz_leaf_same(buf, nblc_f(e, 3), hi) * nbrz_leaf_same(buf, nblc_f(e, 4), c)
+}
+
+pub fn nbrz_asks(r9: i64, cond: i64, i: i64) -> i64 {
+    if i < 0 {
+        return 0;
+    }
+    if nblc_f(r9, 8 + i) == cond {
+        return 1;
+    }
+    nbrz_asks(r9, cond, i - 1)
+}
+
+// The value LO of `let C = LO` in front of the loop, a name or a number, else 0.
+pub fn nbrz_from(buf: i64, prev: i64, c: i64) -> i64 {
+    if prev == 0 {
+        return 0;
+    }
+    if nblc_f(prev, 0) != ast_let() {
+        return 0;
+    }
+    if nbrz_leaf_same(buf, nblc_f(prev, 3), c) == 0 {
+        return 0;
+    }
+    let lo: i64 = nbrz_open(nblc_f(prev, 5));
+    if nblc_f(lo, 0) == ast_int_lit() {
+        return lo;
+    }
+    if nblc_f(lo, 0) != ast_ident() {
+        return 0;
+    }
+    lo
+}
+
+// 1 iff the statement t, in front of the declared loop w and behind the statement prev, is a row
+// of w. The record r9 is that of nb_opt_rows_trial.mind.
+pub fn nbrz_group(m: i64, prev: i64, t: i64, w: i64) -> i64 {
+    let buf: i64 = nblc_f(m, 0);
+    let r9: i64 = __mind_alloc(256);
+    __mind_store_i64(r9 + 16, 0);
+    let b: i64 = nbrz_asked(buf, t, r9);
+    if b == 0 {
+        return 0;
+    }
+    if nblc_f(b, 6) != 3 {
+        return 0;
+    }
+    let cond: i64 = nblc_f(w, 3);
+    if nbrz_asks(r9, cond, nblc_f(r9, 2) - 1) == 0 {
+        return 0;
+    }
+    let sp: i64 = nbrz_stmt(b, 0);
+    let se: i64 = nbrz_stmt(b, 1);
+    if nbrz_same(nblc_f(sp, 0), ast_let()) * nbrz_same(nblc_f(se, 0), ast_let()) == 0 {
+        return 0;
+    }
+    let np: i64 = nblc_f(sp, 3);
+    let ne: i64 = nblc_f(se, 3);
+    if nbrz_marked(buf, np, 112) * nbrz_marked(buf, ne, 101) * nbrz_plain(buf, nblc_f(sp, 5)) == 0 {
+        return 0;
+    }
+    let fit: i64 = nblc_f(se, 5);
+    let size: i64 = nbrz_size(buf, fit, 116, 2);
+    if size < 1 {
+        return 0;
+    }
+    if size > 8 {
+        return 0;
+    }
+    // the loop: C < HI, the step, and the same C and HI in the kernel
+    let body: i64 = nblc_f(w, 4);
+    let c: i64 = nblc_f(cond, 3);
+    let hi: i64 = nbrz_open(nblc_f(cond, 4));
+    if nblc_f(cond, 6) != op_lt() {
+        return 0;
+    }
+    if nbrz_counts(buf, nbrz_stmt(body, nblc_f(body, 6) - 1), c) == 0 {
+        return 0;
+    }
+    if nbrz_leaf_same(buf, nbrz_arg(fit, 0), np) * nbrz_way(buf, nbrz_arg(fit, 1), hi, c) == 0 {
+        return 0;
+    }
+    if nbrz_first_ok(buf, nbrz_stmt(b, 2), body, np, ne, size, c, hi) == 0 {
+        return 0;
+    }
+    __mind_store_i64(r9, w);
+    __mind_store_i64(r9 + 8, nbrz_from(buf, prev, c));
+    __mind_store_i64(r9 + 24, size);
+    __mind_store_i64(r9 + 32, nblc_f(sp, 5));
+    nbrz_trials(m, r9, 0, 0)
+}
+
+// 1 iff one of the statements 0..i of the body is a `let` with the name of the leaf.
+pub fn nbrz_binds(buf: i64, body: i64, leaf: i64, i: i64) -> i64 {
+    if i < 0 {
+        return 0;
+    }
+    let s: i64 = nbrz_stmt(body, i);
+    if nblc_f(s, 0) == ast_let() {
+        if nbrz_leaf_same(buf, nblc_f(s, 3), leaf) == 1 {
+            return 1;
+        }
+    }
+    nbrz_binds(buf, body, leaf, i - 1)
+}
+
+// `if %e != 0 { the body without its step; %filN(%p, %e); C = HI; }`
+pub fn nbrz_first_ok(buf: i64, si: i64, body: i64, np: i64, ne: i64, size: i64, c: i64, hi: i64) -> i64 {
+    if nblc_f(si, 0) != ast_if() {
+        return 0;
+    }
+    if nblc_f(si, 5) != 0 {
+        return 0;
+    }
+    let cond: i64 = nblc_f(si, 3);
+    let blk: i64 = nblc_f(si, 4);
+    let n: i64 = nblc_f(body, 6);
+    if nblc_f(cond, 6) != op_ne() {
+        return 0;
+    }
+    if nbrz_leaf_same(buf, nblc_f(cond, 3), ne) == 0 {
+        return 0;
+    }
+    if nbrz_literal(buf, nblc_f(cond, 4)) != 0 {
+        return 0;
+    }
+    if nblc_f(blk, 6) != n + 1 {
+        return 0;
+    }
+    if nbrz_same_nodes(blk, body, n - 1) == 0 {
+        return 0;
+    }
+    if nbrz_binds(buf, body, c, n - 2) + nbrz_binds(buf, body, hi, n - 2) != 0 {
+        return 0;
+    }
+    let end: i64 = nbrz_stmt(blk, n);
+    if nblc_f(end, 0) != ast_assign() {
+        return 0;
+    }
+    if nbrz_leaf_same(buf, nblc_f(end, 3), c) * nbrz_leaf_same(buf, nblc_f(end, 5), hi) == 0 {
+        return 0;
+    }
+    let fil: i64 = nbrz_stmt(blk, n - 1);
+    if nbrz_size(buf, fil, 108, 2) != size {
+        return 0;
+    }
+    nbrz_leaf_same(buf, nbrz_arg(fil, 0), np) * nbrz_leaf_same(buf, nbrz_arg(fil, 1), ne)
+}

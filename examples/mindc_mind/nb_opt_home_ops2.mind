@@ -31,22 +31,33 @@ pub fn nbh_to_int_open(plan: i64, code: String, x: i64, own: i64) -> String {
 // The planned form, the same value for every f64: cut toward zero, NaN gives 0, a value past
 // an end of i64 gives that end. cvttsd2si answers MIN for all of the last three and for
 // -2^63; `cmp rax,1` overflows for MIN alone, so every other value takes one jump:
-//   cvttsd2si rax,x ; cmp rax,1 ; jno end ; movsd xmm0,x ; xorps xmm1,xmm1 ;
-//   ucomisd xmm0,xmm1 ; jp nan ; jb end ; dec rax ; jmp end ; nan: xor eax,eax ; end:
+//   cvttsd2si r,x ; cmp r,1 ; jno end ; movsd xmm0,x ; xorps xmm1,xmm1 ;
+//   ucomisd xmm0,xmm1 ; jp nan ; jb end ; dec r ; jmp end ; nan: xor r,r ; end:
+// r = the register of the result, or rax.
 pub fn nbh_to_int(plan: i64, code0: String, x: i64, own: i64) -> String {
     let hp: i64 = nbh_of(plan);
     let code: String = nbh_to_int_open(plan, code0, x, own);
     let r: i64 = nbh_reg(hp, x);
-    let c1: String = if r >= 9 {
-        nbh_rr(code, 242, 1, 3884, 0, nbr_hw(r))
+    let rd: i64 = nbh_reg(hp, own + 4);
+    let to: i64 = if rd >= 0 {
+        nbr_hw(rd)
     } else {
-        nbh_rs(code, 242, 1, 3884, 0, nbh_root(hp, x))
+        0
     };
-    let slow: i64 = 18 + nbh_x0_len(r);
-    let c2: String = nb_push(nb_push(nb_le(c1, 33063752, 4), 113), slow);
+    let c1: String = if r >= 9 {
+        nbh_rr(code, 242, 1, 3884, to, nbr_hw(r))
+    } else {
+        nbh_rs(code, 242, 1, 3884, to, nbh_root(hp, x))
+    };
+    // The four steps behind `jno` with a REX byte each: 3 dec, 2 jmp, 3 xor.
+    let slow: i64 = 19 + nbh_x0_len(r);
+    let c2: String = nb_push(nb_push(nb_push(nbh_rr(c1, 0, 1, 131, 7, to), 1), 113), slow);
     let c3: String = nbh_rr(nbh_get_x0(hp, c2, x), 0, 0, 3927, 1, 1);
-    let c4: String = nb_le(nbh_rr(c3, 102, 0, 3886, 0, 1), 124913530, 4);
-    let c5: String = nb_le(nb_le(c4, 13172552, 3), 3224437483, 4);
+    let c4: String = nb_le(nbh_rr(c3, 102, 0, 3886, 0, 1), 141690746, 4);
+    let c5: String = nbh_rr(nb_le(nbh_rr(c4, 0, 1, 255, 1, to), 1003, 2), 0, 1, 51, to, to);
+    if rd >= 0 {
+        return nbh_end(plan, c5);
+    }
     nbh_end(plan, nbh_put_rax(hp, c5, own + 4))
 }
 // The bytes of nbh_get_x0 for a value in register r.
