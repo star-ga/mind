@@ -457,6 +457,33 @@ word copy of a source (`nfn_copy_src_walk`), moved out of `main.mind`
 unchanged. `find_alloc_name_span` and `nfn_copy_src_bytes`, which halve a long
 range before they call the walks, stay in `main.mind`.
 
+## The literal operand
+
+`nb_imm.mind` puts a literal operand of an integer operator into the instruction (`add rax,8`,
+`shl rax,3`, `cmp rax,10`). `nbim_side` says which operand of a binop it is; `nb_operand` in
+`main.mind` then takes the numbers of the literal and emits nothing, so the count of the slots
+stays that of `nb_count_expr`. A literal that needs more than 32 bits, a divisor and the left
+side of a minus keep their slot. The planner of the register homes still counts the literal as
+a value, as its Rust twin does.
+
+## The comparison in its jump
+
+`nb_cond_jump.mind` sends the comparison of an `if` or a `while` straight into the jump
+(`cmp ; jge ELSE`). The statement asks for the comparison node (`nbcj_ask`, words +152 and
++160 of the let cell), the binop arm of `nb_expr` answers with the jump, and
+`nb_leave_if_false` in `main.mind` emits it. Every other condition keeps its 0 or 1 in a slot.
+With a NaN `<`, `<=`, `>`, `>=` and `==` are false and `!=` is true, as before.
+
+## The conversion of an f64 to an i64
+
+`nb_fp_to_int.mind` holds `x as i64`: one `cvttsd2si`, and a repair that runs only for the
+one result that the processor gives for a NaN, a value outside the range and -2^63.
+
+## The division by a literal
+
+`nb_imm_div.mind` holds `/` and `%` by a literal: a shift or a mask for 2^k and -2^k, else
+the divisor in rcx. The divisors 0 and -1 keep the forms of `nb_div.mind`.
+
 ## The lexer and the parser
 
 Their parts, with `nb_lex_scan.mind`, and the trim of the std text are in
