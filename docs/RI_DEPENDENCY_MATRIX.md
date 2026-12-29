@@ -346,7 +346,7 @@ build — cannot land as a quiet one-line edit.
 **Still open for row 14 → PASS (general std resolution):**
 
 1. **There is no std *resolver* on the native path at all.** The bridge does not
-   resolve `use std.<m>`; it unconditionally concatenates all 21 seed modules into
+   resolve `use std.<m>`; it unconditionally concatenates all 29 seed modules into
    every compile, whether the program imports them or not. General resolution means
    import-driven selection, which changes the compiled bytes → gated behind a reseed.
 2. **The 19 formerly unreachable modules** now resolve through the bundled table

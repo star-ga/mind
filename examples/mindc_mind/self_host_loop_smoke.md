@@ -99,7 +99,7 @@ HONEST FRAMING (no overclaim):
     (ii) a HARNESS-FREE standalone mindc (its own file-IO/argv/CLI, no Python
          driver) is NOT delivered here — that is the separate C8 + argv/CLI track.
 
-The seeded source is  [8B user_lo LE][8B src_len LE][ 21 std/*.mind ++ main.mind ++
+The seeded source is  [8B user_lo LE][8B src_len LE][ 29 std/*.mind ++ main.mind ++
 selfhost_driver.mind ]  on stdin (fd 0); the ELF is written to stdout (fd 1). main.mind
 is NOT modified — the driver is a separate appended shim, so the mic@1 fixed-point and
 mic@3-flip gates are untouched.
