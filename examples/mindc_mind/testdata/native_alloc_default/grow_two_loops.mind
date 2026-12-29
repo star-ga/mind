@@ -1,0 +1,18 @@
+// 600 rounds that each grow a block from 16 bytes to 1 MiB, as a text of 691,200 bytes does, and drop it. The old blocks
+// of a round are together as large as the last one: with them 1.2 GB, without them 0.6 GB in an arena of 1 GiB. Exit status 33.
+fn main() -> i64 {
+    let mut i: i64 = 0;
+    let mut acc: i64 = 0;
+    while i < 600 {
+        let mut cap: i64 = 16;
+        let mut p: i64 = __mind_alloc(cap);
+        __mind_store_i64(p, i);
+        while cap < 691200 {
+            cap = cap * 2;
+            p = __mind_realloc(p, cap);
+        }
+        acc = acc + __mind_load_i64(p) - i;
+        i = i + 1;
+    }
+    return acc + 33;
+}

@@ -4,8 +4,8 @@
 //! Scalar types, signatures and intrinsic rows for the candidate lane profile.
 
 use super::records::{NO_RECORDS, Records};
-use crate::ast::{self, TypeAnn};
-use crate::ir::{BinOp, ValueId};
+use crate::ast::TypeAnn;
+use crate::ir::ValueId;
 use std::collections::BTreeMap;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -57,11 +57,17 @@ pub(super) enum Ty {
     Bool,
     I32,
     U32,
+    /// `i8`, `u8`, `i16`, `u16`: the bits of the type, below zero for an unsigned one.
+    Small(i8),
+    /// `x as u64`: compared with another one, or cast back. No name, operator or call takes it.
+    U64,
     /// A C pointer of any allowed pointee (`*const u8`, `*mut u8`, `*mut i32`).
     Ptr,
     F64,
     /// A growing list `array<i64>` (`lists.rs`): the lowered module has its handle as a word.
     List,
+    /// `Option<T>` or `Result<T, E>` with its payloads (`sums.rs`): the address of its block.
+    Sum([super::sums::Payload; 2]),
     Unit,
     /// The result of a store intrinsic. It is a statement where a statement
     /// fits and the defined i64 value 0 where a value is read: the MLIR
@@ -86,7 +92,7 @@ pub(super) fn value(ty: Ty) -> Ty {
 /// cannot tell them apart. Source facts remain mandatory for real widths.
 pub(super) fn word(ty: Ty) -> Ty {
     match ty {
-        Ty::I32 | Ty::U32 | Ty::Ptr | Ty::List => Ty::I64,
+        Ty::I32 | Ty::U32 | Ty::U64 | Ty::Small(_) | Ty::Ptr | Ty::List | Ty::Sum(_) => Ty::I64,
         other => other,
     }
 }
@@ -127,6 +133,22 @@ pub(super) fn scalar(ann: &TypeAnn) -> Check<Ty> {
     }
 }
 
+/// The type of an integer annotation of 8, 16 or 32 bits.
+pub(super) fn narrow(ann: &TypeAnn) -> Option<Ty> {
+    match ann {
+        TypeAnn::ScalarI32 => Some(Ty::I32),
+        TypeAnn::ScalarU32 => Some(Ty::U32),
+        TypeAnn::Named(name) => match name.as_str() {
+            "i8" => Some(Ty::Small(8)),
+            "u8" => Some(Ty::Small(-8)),
+            "i16" => Some(Ty::Small(16)),
+            "u16" => Some(Ty::Small(-16)),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
 /// Exact terminal-call inventory for closure admission. This alone is NOT
 /// admission: the combined source/IR predicate checks argument and result types.
 pub(crate) fn intrinsic_arity(name: &str) -> Option<usize> {
@@ -139,20 +161,28 @@ pub(crate) fn intrinsic_arity(name: &str) -> Option<usize> {
 /// them (`src/eval/lower.rs`, `Node::As`): `x as i64` is `__mind_conv_i64(x)`,
 /// `x as f64` is `__mind_conv_f64(x)` and `x as u32` is `__mind_conv_u32(x)`.
 /// Typed by the SOURCE value, because the same callee converts (f64 source) or
-/// is the identity (i64 source). `x as u32` of an integer word keeps its low 32
-/// bits on both backends (MLIR masks, the marked compiler `nb_mask_rax_w`), and
-/// the result travels as a word like every IR integer; its float form is
-/// refused at source (`lane.source.cast`).
+/// is the identity (i64 source). A cast to 8, 16 or 32 bits keeps the low bits of an integer
+/// word on both back ends, and gives the nearest number of the type for an f64
+/// (examples/mindc_mind/nb_f64_narrow.mind); the result travels as a word like every IR integer.
 /// IR only: an explicit source call to `__mind_conv_f64` is still unknown.
 pub(super) fn conversion_type(name: &str, args: &[Ty]) -> Option<Ty> {
     let args: Vec<Ty> = args.iter().map(|&a| value(a)).collect();
     match (name, args.as_slice()) {
         ("__mind_conv_i64", [Ty::F64]) => Some(Ty::I64),
         ("__mind_conv_f64", [Ty::I64]) => Some(Ty::F64),
-        ("__mind_conv_u32", [Ty::I64]) => Some(Ty::I64),
+        ("__mind_conv_u64", [Ty::I64]) => Some(Ty::I64),
+        (name, [Ty::I64 | Ty::F64]) if NARROW_CASTS.contains(&name) => Some(Ty::I64),
         _ => None,
     }
 }
+const NARROW_CASTS: [&str; 6] = [
+    "__mind_conv_i8",
+    "__mind_conv_u8",
+    "__mind_conv_i16",
+    "__mind_conv_u16",
+    "__mind_conv_i32",
+    "__mind_conv_u32",
+];
 /// The runtime helpers `print` lowers to (src/eval/lower.rs, `Node::Print`)
 /// and their arity: `printI64(v)`, `printNewline()`, `print_bytes(addr, len)`.
 pub(super) const PRINT_HELPERS: [(&str, usize); 3] =
@@ -174,8 +204,8 @@ pub(super) fn print_helper_type(name: &str, args: &[Ty], callees: &Callees) -> O
     }
 }
 fn conversion_arity(name: &str) -> Option<usize> {
-    let one = ["__mind_conv_f64", "__mind_conv_u32", "__mind_alloc_checked"];
-    one.contains(&name).then_some(1)
+    let one = ["__mind_conv_f64", "__mind_conv_u64", "__mind_alloc_checked"];
+    (one.contains(&name) || NARROW_CASTS.contains(&name)).then_some(1)
 }
 
 fn intrinsic_signature(name: &str) -> Option<Signature> {
@@ -271,14 +301,11 @@ fn intrinsic_signature(name: &str) -> Option<Signature> {
         | "__mind_vpaddq_i64x4"
         | "__mind_vpsubq_i64x4" => (vec![I64; 2], I64),
         "__mind_vpshufb_i8x32" => (vec![I64; 3], I64),
-        // --- end rows: ymm ---
-        // --- rows: cpu_features ---
         "__mind_cpu_features_v1" => (vec![], I64),
-        // --- end rows: cpu_features ---
-        // --- rows: measure (M-A3) ---
+        // --- rows: cpu_features, measure (M-A3) ---
         "__mind_rdtscp_v1" | "__mind_lfence_v1" => (vec![], I64),
+        "__mind_now_ns" => (vec![I64], I64), // the clock of std.time (kind 94)
         "__mind_sys_perf_event_open" => (vec![I64; 5], I64),
-        // --- end rows: measure ---
         // --- rows: shm (A5) ---
         "__mind_cpu_relax" => (vec![], I64),
         "__mind_atomic_load_acquire_i64" => (vec![I64], I64),
@@ -328,6 +355,7 @@ pub(super) fn equal(actual: Ty, wanted: Ty) -> Check<()> {
         || actual == Ty::Never
         || wanted == Ty::Never
         || store_fits
+        || matches!((actual, wanted), (Ty::Sum(a), Ty::Sum(b)) if super::sums::fit(a, b))
     {
         Ok(())
     } else {
@@ -391,6 +419,11 @@ impl<'a> From<&'a Functions> for Callees<'a> {
     }
 }
 impl Callees<'_> {
+    /// Is `name` the builtin `sqrt`? A program may have a function of this name.
+    pub(super) fn is_sqrt(&self, name: &str) -> bool {
+        let tables = [self.user, self.externs, self.seed];
+        name == "sqrt" && !tables.iter().any(|table| table.contains_key(name))
+    }
     /// Every tier that defines `name`, in lookup order.
     pub(super) fn lookup(&self, name: &str) -> Vec<(Tier, Signature)> {
         let tables = [
@@ -402,7 +435,14 @@ impl Callees<'_> {
             .iter()
             .filter_map(|(tier, table)| table.get(name).map(|sig| (*tier, sig.clone())))
             .collect();
-        hits.extend(intrinsic_signature(name).map(|sig| (Tier::Intrinsic, sig)));
+        // The clock of std.time is a name for std alone: only the callees of a program can print.
+        let own = name != "__mind_now_ns" || !self.print;
+        let signature = intrinsic_signature(name).filter(|_| own);
+        hits.extend(signature.map(|sig| (Tier::Intrinsic, sig)));
+        if self.is_sqrt(name) {
+            let (params, result) = (vec![Ty::F64], Ty::F64);
+            hits.push((Tier::Intrinsic, Signature { params, result }));
+        }
         hits
     }
 }
@@ -422,7 +462,11 @@ pub(super) fn call_type<'a>(name: &str, args: &[Ty], callees: impl Into<Callees<
         return reject("lane.call.arity");
     }
     for (&actual, &expected) in args.iter().zip(&sig.params) {
-        equal(actual, expected)?;
+        // An i64 goes into an i32 parameter: the function takes its low 32 bits where it starts, as on
+        // the MLIR route. The type check refuses a value that is known not to fit.
+        if (actual, expected) != (Ty::I64, Ty::I32) {
+            equal(actual, expected)?;
+        }
     }
     Ok(sig.result)
 }
@@ -452,44 +496,6 @@ pub(super) fn call_type_ir<'a>(
     }
     Ok(word(sig.result))
 }
-pub(super) fn binary(op: &BinOp, left: Ty, right: Ty) -> Check<Ty> {
-    // Bool operations have i1 width in MLIR, but word width in the seed.
-    if left == Ty::Bool || right == Ty::Bool {
-        return reject("lane.bool.width");
-    }
-    let (left, right) = match (value(left), value(right)) {
-        (Ty::Never, other) | (other, Ty::Never) => (other, other),
-        pair => pair,
-    };
-    equal(left, right)?;
-    if !matches!(left, Ty::I64 | Ty::F64 | Ty::Never) {
-        return reject("lane.binop.non_scalar");
-    }
-    match op {
-        BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div => Ok(left),
-        BinOp::Eq | BinOp::Ne | BinOp::Lt | BinOp::Le | BinOp::Gt | BinOp::Ge => Ok(Ty::I64),
-        BinOp::Mod | BinOp::BitAnd | BinOp::BitOr | BinOp::BitXor | BinOp::Shl | BinOp::Shr => {
-            equal(left, Ty::I64)?;
-            Ok(Ty::I64)
-        }
-    }
-}
-pub(super) fn ast_bin(op: ast::BinOp) -> BinOp {
-    match op {
-        ast::BinOp::Add => BinOp::Add,
-        ast::BinOp::Sub => BinOp::Sub,
-        ast::BinOp::Mul => BinOp::Mul,
-        ast::BinOp::Div => BinOp::Div,
-        ast::BinOp::Mod => BinOp::Mod,
-        ast::BinOp::Eq => BinOp::Eq,
-        ast::BinOp::Ne => BinOp::Ne,
-        ast::BinOp::Lt => BinOp::Lt,
-        ast::BinOp::Le => BinOp::Le,
-        ast::BinOp::Gt => BinOp::Gt,
-        ast::BinOp::Ge => BinOp::Ge,
-    }
-}
-
 #[cfg(test)]
 #[path = "chain_tests.rs"]
 mod chain_tests;

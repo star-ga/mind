@@ -13,6 +13,8 @@
 // 84 __mind_cpu_relax · 85 __mind_atomic_load_acquire_i64 · 86 __mind_atomic_store_release_i64
 // 87 __mind_group_bank_i64(ptrs,bank,plane,pixels,group) · 88 __mind_group_acc32_i64(out,bank,off,pos,neg,init) · 89 __mind_group_accrows_i64(desc)
 // sys family: 90 __mind_sys_mmap · 91 __mind_sys_munmap · 92 __mind_sys_sched_setaffinity · 93 __mind_sys_perf_event_open
+// 94 __mind_now_ns(unused): of std.time alone, no registry row
+// 95 the trap of an `assert` (nb_assert.mind), no name of a program
 //
 // Entry-guard flag word (nb_entry_prefix): bit 0 argv capture, bit 1 ymm rows
 // reachable (ISA guard), bit 2 rdtscp reachable (CPUID guard). An entry guard runs
@@ -33,6 +35,7 @@ import nb_measure;
 import nb_shm;
 import nbx_cuda_rows2;
 import nbx_libc_rows;
+import nbx_sys_rows;
 import nb_exit;
 import nb_attr_mark;
 import nb_emit_core;
@@ -156,7 +159,11 @@ pub fn nbp_kind_ok(kind: i64, args_len: i64) -> i64 {
             return nbs_kind_ok(kind, args_len);
         }
     }
-    if kind == 93 {
+    // The trap of an `assert` (nb_assert.mind) has a record in the place of its arguments.
+    if kind == 95 {
+        return 1;
+    }
+    if kind >= 93 {
         return nbm_kind_ok(kind, args_len);
     }
     0
@@ -197,6 +204,9 @@ pub fn nbp_emit_intrinsic(code: String, kind: i64, ids: i64, dst_id: i64, ctx: i
     }
     if kind == 93 {
         return nbm_sys_emit(code, kind, ids, dst_id, ctx);
+    }
+    if kind == 94 {
+        return nbm_emit(code, kind, ids, dst_id, ctx);
     }
     string_new()
 }
@@ -244,6 +254,10 @@ pub fn nbx_row_part(i: i64, out: i64) -> i64 {
     if i == 88 {
         return nbx_put(out, 5, 435626798709, 0, 0, 11, 3328827817059765319, 3485234, 1281, 0, 1);
     }
+    // Rows 120.. are the system calls of nbx_sys_rows, for declarations of std only.
+    if i >= 120 {
+        return nbsy_row(i, out);
+    }
     // Rows 89.. are the libc block of nbx_libc_rows (none past 98).
     if i >= 89 {
         return nbxl_row(i, out);
@@ -275,8 +289,11 @@ pub fn tcp_native_only_span(buf: i64, len: i64) -> i64 {
     if tc_shoc_span_eq(buf, len, 7016437169844477791, 7759730, 0, 0, 11, 0, 0) == 1 {
         return 1;
     }
+    // Kind 94 has no registry row: E2024 for a program that calls it.
     if nbp_intrinsic_id(buf, 0, len) > 0 {
-        return 1;
+        if nbp_intrinsic_id(buf, 0, len) != 94 {
+            return 1;
+        }
     }
     // The kind 87 / 88 / 89 maps also read the call's arity, and the sys family
     // (90-93) has its own map. E2024 registration is by name only.

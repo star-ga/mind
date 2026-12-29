@@ -8,6 +8,42 @@
 /// source note). `Err` names the first broken rule: a truncated header, a wrong size, a repeated
 /// type, or no MIND note. Every offset is checked, so a crafted header never panics.
 pub fn mind_notes_of_elf(elf: &[u8]) -> Result<Vec<(u32, [u8; 32])>, String> {
+    let mut found: Vec<(u32, [u8; 32])> = Vec::new();
+    for (name, kind, desc) in notes_of_elf(elf)? {
+        if name != b"MIND\0" {
+            continue;
+        }
+        let digest = <[u8; 32]>::try_from(desc).ok();
+        let new = digest.filter(|_| !found.iter().any(|(t, _)| *t == kind));
+        found.push((
+            kind,
+            new.ok_or_else(|| {
+                let size = desc.len();
+                format!("malformed MIND note (type {kind}, descsz {size}, or a repeated type)")
+            })?,
+        ));
+    }
+    if found.is_empty() {
+        return Err("no MIND note in any PT_NOTE segment".to_string());
+    }
+    Ok(found)
+}
+
+/// The name of the note of the std modules that joined a build (`std_parts::evidence`).
+pub const STD_NOTE: &[u8] = b"MIND.std\0";
+
+/// The text of that note, a line for the program and one for each module. `None` when there is none.
+pub fn std_note_of_elf(elf: &[u8]) -> Option<&str> {
+    let mut notes = notes_of_elf(elf).ok()?.into_iter();
+    let (_, _, text) = notes.find(|(name, kind, _)| *name == STD_NOTE && *kind == 1)?;
+    std::str::from_utf8(text).ok()
+}
+
+/// The name, the type and the descriptor of a note.
+type Note<'e> = (&'e [u8], u32, &'e [u8]);
+
+/// Each note of the PT_NOTE segments, in image order.
+fn notes_of_elf(elf: &[u8]) -> Result<Vec<Note<'_>>, String> {
     let bad = || "program header table runs past the image".to_string();
     let int = |at: usize, n: usize| {
         let b = elf.get(at..at.checked_add(n)?)?;
@@ -17,7 +53,7 @@ pub fn mind_notes_of_elf(elf: &[u8]) -> Result<Vec<(u32, [u8; 32])>, String> {
         return Err("not a little-endian ELF64 image".to_string());
     }
     let (phoff, phentsize) = (int(0x20, 8).ok_or_else(bad)?, int(0x36, 2).ok_or_else(bad)?);
-    let mut found: Vec<(u32, [u8; 32])> = Vec::new();
+    let mut found = Vec::new();
     // Segments that do not overlap hold at most `len / 12` note entries. More is
     // refused: 65,535 headers on one segment read that segment 65,535 times.
     let mut budget = elf.len() / 12;
@@ -44,19 +80,13 @@ pub fn mind_notes_of_elf(elf: &[u8]) -> Result<Vec<(u32, [u8; 32])>, String> {
             let Some((desc_at, next)) = desc_at.zip(next).filter(|(_, n)| *n <= rest.len()) else {
                 return Err("a note entry runs past its PT_NOTE segment".to_string());
             };
-            if namesz == 5 && &rest[12..17] == b"MIND\0" {
-                if descsz != 32 || found.iter().any(|(t, _)| *t == kind) {
-                    return Err(format!(
-                        "malformed MIND note (type {kind}, descsz {descsz}, or a repeated type)"
-                    ));
-                }
-                found.push((kind, rest[desc_at..desc_at + 32].try_into().unwrap()));
-            }
+            found.push((
+                &rest[12..12 + namesz],
+                kind,
+                &rest[desc_at..desc_at + descsz],
+            ));
             rest = &rest[next..];
         }
-    }
-    if found.is_empty() {
-        return Err("no MIND note in any PT_NOTE segment".to_string());
     }
     Ok(found)
 }

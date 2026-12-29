@@ -5,7 +5,9 @@
 // The entry of the list pass. `parse` (nb_parse_top.mind) calls nbgl_pass once behind the last
 // item, so the native lowering and the trace twin read one tree. The pass runs only when
 // the list text stands in the source: its nine functions are in the item list, in the order
-// of nb_list_text.mind, and the items of the user region follow.
+// of nb_list_text.mind, and the items of the user region follow. When the image has an `Option<T>` or
+// a `Result<T, E>`, the functions of nb_sum_text.mind stand between them, and the std fns with such a
+// type are walked too.
 // PART RULE: std.* and other parts only.
 
 import std.vec;
@@ -16,6 +18,8 @@ import nb_lastdef;
 import nb_list_rec;
 import nb_list_type;
 import nb_list_walk;
+import nb_sum_type;
+import nb_sum_walk;
 
 pub fn nbgl_text_fns() -> i64 {
     9
@@ -110,9 +114,15 @@ pub fn nbgl_pass(toks: Vec, src: i64, items: i64, n: i64) -> i64 {
     if at + nbgl_text_fns() > n {
         return 0;
     }
-    let tab: i64 = __mind_alloc((n - at + 1) * 8);
-    let m: i64 = nbgl_collect(src, items, at, n, tab);
-    let w: i64 = __mind_alloc(72);
+    let own: i64 = nbgl_text_fns() + nbgl_sum_fns(src, items, at, n);
+    let tab: i64 = __mind_alloc((n + 1) * 8);
+    let mut m: i64 = nbgl_collect(src, items, at, n, tab);
+    let w: i64 = __mind_alloc(88);
+    __mind_store_i64(w + 72, 0);
+    if own > nbgl_text_fns() {
+        m = nb_last_def_attach(src, tab, nbsm_collect(src, items, at, tab, m));
+        __mind_store_i64(w + 72, items + (at + nbgl_text_fns()) * 8)
+    }
     __mind_store_i64(w, src);
     __mind_store_i64(w + 8, 0);
     __mind_store_i64(w + 16, 0);
@@ -121,12 +131,22 @@ pub fn nbgl_pass(toks: Vec, src: i64, items: i64, n: i64) -> i64 {
     __mind_store_i64(w + 40, items + at * 8);
     __mind_store_i64(w + 48, ast_span_hi(__mind_load_i64(tab + (nbgl_text_fns() - 1) * 8)));
     __mind_store_i64(w + 56, 0);
+    __mind_store_i64(w + 80, ast_span_hi(__mind_load_i64(tab + (own - 1) * 8)));
     __mind_store_i64(w + 64, nbgr_table(toks, src));
-    let _t: i64 = nbgr_check_types(w, toks, __mind_load_i64(w + 48));
-    let mut i: i64 = nbgl_text_fns();
+    let _t: i64 = nbgr_check_types(w, toks, __mind_load_i64(w + 80));
+    let mut i: i64 = own;
     while i < m {
         let _f: i64 = nbgl_walk_fn(w, __mind_load_i64(tab + i * 8));
         i = i + 1;
     }
     __mind_load_i64(w + 16)
+}
+
+// The count of the fns of the sum text behind the list text at item `at`: 0 when it is not there.
+pub fn nbgl_sum_fns(src: i64, items: i64, at: i64, n: i64) -> i64 {
+    let first: i64 = at + nbgl_text_fns();
+    if first + nbsm_text_fns() > n {
+        return 0;
+    }
+    nbsm_is_first(src, __mind_load_i64(items + first * 8)) * nbsm_text_fns()
 }

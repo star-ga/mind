@@ -236,7 +236,9 @@ fn inspect_elf_note(artifact: &str, elf: &[u8], json: bool) -> i32 {
             return 1;
         }
     };
+    let std = libmind::build::native_bridge::elf_note::std_note_of_elf(elf);
     if json {
+        let std = std.map(|t| format!(",\"std_note\":\"{}\"", super::json_escape(t)));
         let rows: Vec<String> = notes
             .iter()
             .map(|(kind, d)| {
@@ -247,10 +249,11 @@ fn inspect_elf_note(artifact: &str, elf: &[u8], json: bool) -> i32 {
             })
             .collect();
         println!(
-            "{{\"artifact\":\"{}\",\"bytes\":{},\"kind\":\"elf\",\"mind_notes\":[{}]}}",
+            "{{\"artifact\":\"{}\",\"bytes\":{},\"kind\":\"elf\",\"mind_notes\":[{}]{}}}",
             super::json_escape(artifact),
             elf.len(),
-            rows.join(",")
+            rows.join(","),
+            std.unwrap_or_default()
         );
         return 0;
     }
@@ -267,6 +270,9 @@ fn inspect_elf_note(artifact: &str, elf: &[u8], json: bool) -> i32 {
             "mind_note:        {} (type {kind}, {what})",
             super::hex_encode(digest)
         );
+    }
+    for line in std.unwrap_or_default().lines() {
+        println!("source_sha256:    {}", line.escape_default());
     }
     0
 }

@@ -105,10 +105,36 @@ std/cli.mind`. A seed body sees its parameters only: a seed module constant is
 not bound (`lane.source.unbound`). A private seed helper is not callable from
 user code natively (`lane.call.unknown`), although MLIR links it.
 
-Every `import std.<m>` naming a module outside the manifest's `seed` rows
-refuses `lane.import.not_seed` at its line, whether or not anything calls it:
-the native image carries no such module. Register the module as a `seed` row
-(a reseed event) or build with `--backend mlir`.
+## Std modules outside of the seed
+
+The seed is the same in each native build, so a module more in it changes each image. An
+`import std.<m>` of another shipped module puts that module, and those that it imports, into this
+build only (`src/build/native_bridge/std_parts.rs`). The modules stand behind the seed and in front
+of the program, below `user_lo`, each one time and in the order of the names, whatever the order
+of the imports is. So they are std by their place: the rules above hold for them, a function that
+nothing calls is not in the code, and the names of the program and of std stay apart. A program
+without such an import keeps its image.
+
+- The text is the bundled one, as in the MLIR build, or the file in `MINDC_STD_DIR`. The pin
+  `SEED_BLOB_SHA256` covers the seed alone.
+- A project that has a file `src/std/<m>.mind` supplies `std.<m>` itself, as in the MLIR build: an
+  import of it means that file, and no shipped text of that name is taken.
+- A std text that is not the shipped one, byte for byte, is read as the text of a program: it gets
+  the same repairs (a size of 0 or less gives 0, an open that fails gives -1) and obeys the same
+  rules, each refusal with its file and line (`src/build/native_bridge/std_other.rs`).
+- The compiler has one table of names for std. A module that declares a name of the seed, of
+  another such module or of the compiler is refused with both
+  (`scope.std_name_declared_twice`). `std.posix` is the one shipped module with such names: its
+  `open`, `close` and others are C functions in the seed.
+- The artifact has one more note, `MIND.std` of type 1, in its `PT_NOTE` segment. Its text has a
+  line `program <sha256>` for the program's own source, and a line `std.<m> <sha256>` for each
+  module, with ` bundled <sha256>` behind it when the build took another text than the bundled one,
+  a file of the project too.
+  `mindc inspect` prints these lines.
+- A refusal inside of a module names the file, the function and the line of that module.
+
+`import std.math` and the other built-in modules without a source refuse as
+`lane.import.not_seed`: they have nothing that a native image could hold.
 
 ## Private standard-library helpers
 
@@ -208,7 +234,11 @@ body of a `while`, or the body of a `for`. The call may be direct or reached
 through calls, over every function of the image (the user functions and the
 standard-library functions they reach). So a loop that calls `tcp_listen_port`,
 `udp_send_to` or another `std.net` function that releases its blocks chooses
-RECLAIM (rows `std_net_loop` and `std_net_loop_no_block`). A `for` bound that is
+RECLAIM (rows `std_net_loop` and `std_net_loop_no_block`). RECLAIM is chosen too when a
+`__mind_realloc` stands in a loop inside of a loop, counted through calls in the same way
+(`nb_alloc_depth.mind`): a text or a list that grows in each round of an outer loop leaves its old
+blocks behind, and the arena would fill up. One that grows in a single loop keeps BUMP, for its old
+blocks together are smaller than the last one. A `for` bound that is
 evaluated before the loop is not a loop position. Recursion without a loop is not
 counted.
 

@@ -35,7 +35,7 @@
 use std::path::Path;
 
 #[cfg(feature = "std-surface")]
-use crate::project::toolchain_pin::{MLIR_OR_NO_COMMA, MLIR_USE};
+use crate::project::toolchain_pin::MLIR_OR_NO_COMMA;
 
 /// Why a native source set could not be resolved.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -482,30 +482,19 @@ pub(crate) fn owner_sensitive_imported_bodies(sources: &[NativeSource]) -> Vec<S
         .collect()
 }
 
-/// Refuse, at the import, a `std` import the frozen compiler cannot satisfy.
-///
-/// The frozen compiler treats every import as a no-op and sees only the std
-/// modules its seed blob was minted from (the manifest's `native_seed` rows),
-/// so without this an import of any other module was accepted and each call
-/// into it refused later as an unresolved closure edge. A module no std
-/// table names is `scope.unknown_std_module` (as `mindc check` refuses it,
-/// E2002); a shipped module outside the seed is
-/// `scope.std_module_not_in_native_seed`. Builtin modules
-/// (`BUILTIN_STD_MODULES`) need no source, and `supplied` admits a
-/// `std.<name>` the build's own sources provide.
+/// Refuse, at the import, a `std` import that names no module of std (as `mindc check` refuses it,
+/// E2002). The compiler treats every import as a no-op, so without this each call into it was
+/// refused later as an unresolved closure edge. A module outside the seed joins the build
+/// (`native_bridge::std_parts`), and `supplied` admits a `std.<name>` of the build's own sources.
 #[cfg(feature = "std-surface")]
 fn refuse_unknown_std_import(
     entry: &Path,
     raw_imports: &[String],
     supplied: impl Fn(&[String]) -> bool,
 ) -> Result<(), ScopeRefusal> {
-    let seed = super::native_bridge::frozen_std_seed_modules();
     for dotted in raw_imports {
         let path: Vec<String> = dotted.split('.').map(str::to_string).collect();
-        let Some(module) = dotted.strip_prefix("std.") else {
-            continue;
-        };
-        if supplied(&path) {
+        if !dotted.starts_with("std.") || supplied(&path) {
             continue;
         }
         if let Some(why) = crate::project::stdlib::unknown_std_import(&path) {
@@ -514,21 +503,6 @@ fn refuse_unknown_std_import(
                 format!("`{}`: {why}", entry.display()),
             );
         }
-        if crate::project::stdlib::BUILTIN_STD_MODULES.contains(&dotted.as_str())
-            || seed.contains(&module)
-        {
-            continue;
-        }
-        return refuse(
-            "scope.std_module_not_in_native_seed",
-            format!(
-                "`{}` imports `{dotted}`, which ships with mindc but is not in the std seed \
-                 the frozen native compiler was minted from (the `native_seed` column of \
-                 examples/mindc_mind/testdata/stdlib_manifest.txt), so none of its \
-                 functions can be called from a native build{MLIR_USE}",
-                entry.display()
-            ),
-        );
     }
     Ok(())
 }

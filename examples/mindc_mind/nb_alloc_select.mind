@@ -9,18 +9,18 @@
 // no environment variable, so the shared-library form of the compiler and the
 // native compiler choose the same class.
 //
-// RECLAIM when a `__mind_free` call stands at a loop position, directly or
-// through calls, over the emitted set (every user fn and every std fn they
-// reach). A loop position is the condition or the body of a `while`, or the body
+// RECLAIM when a `__mind_free` call stands at a loop position, or a `__mind_realloc` in a loop
+// inside of a loop (nb_alloc_depth.mind), directly or through calls, over the emitted set (every user
+// fn and every std fn they reach). A loop position is the condition or the body of a `while`, or the body
 // of a `for` (the parser makes it a `while`); the bound of a `for` that the
 // parser evaluates before the loop is not one. A callee resolves through
 // nb_last_def_idx, as in the reach walk; an intrinsic or an extern resolves to
 // nothing. Recursion without a loop is not counted.
 //
-// Phase A walks every emitted fn once at depth 0. A call at a loop position
-// queues its callee once; phase B walks each queued fn with its whole body at a
-// loop position, and its calls queue their callees the same way. So each fn is
-// walked at most twice and no fixpoint rounds are needed. Every loop is flat:
+// Phase A walks every emitted fn once at depth 0. A call at a loop position queues
+// its callee once for each depth, 1 and 2; phase B walks each queued fn with its whole
+// body at that depth, and its calls queue their callees the same way. So each fn is
+// walked at most three times and no fixpoint rounds are needed. Every loop is flat:
 // no return inside a loop, one helper fn per position (PARTS.md).
 //
 // Opt-out: a line of the leading `//` block of the user region (its first
@@ -30,24 +30,25 @@
 // capture, two entry guards, native_opt).
 //
 // Walk cell (6 words): +0 source buffer, +8 emitted fns, +16 their count, +24
-// mark words (1 once a fn is queued), +32 queue, +40 queue length.
+// mark words (the deepest depth a fn is queued with), +32 queue, +40 queue length.
 // PART RULE: intrinsics and other parts only.
 
+import nb_alloc_depth;
 import nb_ast;
 import nb_lastdef;
 
 // Bit 5 of the per-compile flags word: an allocation call in USER code (a fn
 // whose name starts at/after user_lo, the prune-root test of nb_mark_roots)
 // returns 0 for a request that does not fit, in both layouts. Bits 6 and up
-// hold user_lo. OPT-IN: only a source line like the bump line below, with the last word
+// hold the record of nbat_places (its first word is user_lo). OPT-IN: only a source line like the bump line below, with the last word
 // ret0 (nbas_ret0_ok), sets it; every other image, library site and compiler-made site
 // (struct or array literal) keeps its stop with today's bytes. Set by nb_alloc_ret0_flag.
 pub fn nbas_flag_ret0() -> i64 {
     32
 }
 
-pub fn nbas_ret0_word(user_lo: i64) -> i64 {
-    nbas_flag_ret0() + user_lo * 64
+pub fn nbas_ret0_word(hit: i64, places: i64) -> i64 {
+    hit * nbas_flag_ret0() + places * 64
 }
 
 // 1 iff the return-0 form may be used: the ret0 line (812934514), no bump line (bump wins), no emission context.
@@ -63,7 +64,7 @@ pub fn nbas_user_site(flags: i64, node: i64) -> i64 {
     if (flags / 32) % 2 == 0 {
         return 0;
     }
-    if ast_span_lo(ast_child0(node)) >= flags / 64 {
+    if ast_span_lo(ast_child0(node)) >= __mind_load_i64(flags / 64) {
         return 1;
     }
     0
@@ -199,8 +200,7 @@ pub fn nbas_is_free(buf: i64, lo: i64, hi: i64) -> i64 {
     1
 }
 
-// Queue the fn that `callee` names, once, when the call stands at a loop
-// position. Returns 0.
+// Queue the fn that `callee` names, once for each depth of a loop position. Returns 0.
 pub fn nbas_enqueue(cell: i64, callee: i64, lp: i64) -> i64 {
     if lp == 0 {
         return 0;
@@ -210,24 +210,25 @@ pub fn nbas_enqueue(cell: i64, callee: i64, lp: i64) -> i64 {
         return 0;
     }
     let mark: i64 = __mind_load_i64(cell + 24);
-    if __mind_load_i64(mark + idx * 8) == 1 {
+    if __mind_load_i64(mark + idx * 8) >= lp {
         return 0;
     }
-    __mind_store_i64(mark + idx * 8, 1);
+    __mind_store_i64(mark + idx * 8, lp);
     let qlen: i64 = __mind_load_i64(cell + 40);
-    __mind_store_i64(__mind_load_i64(cell + 32) + qlen * 8, idx);
+    __mind_store_i64(__mind_load_i64(cell + 32) + qlen * 8, nbad_entry(idx, lp));
     __mind_store_i64(cell + 40, qlen + 1);
     0
 }
 
-// One call: 1 when the callee is a free at a loop position (or an argument
-// already found one), else 0 after queueing the callee.
+// One call: 1 when the callee needs the runtime at this depth (nbad_hit), or an argument
+// already found one, else 0 after queueing the callee.
 pub fn nbas_call_at(cell: i64, callee: i64, lp: i64, found: i64) -> i64 {
     if found == 1 {
         return 1;
     }
-    if nbas_is_free(__mind_load_i64(cell), ast_span_lo(callee), ast_span_hi(callee)) == 1 {
-        return lp;
+    let buf: i64 = __mind_load_i64(cell);
+    if nbad_hit(buf, ast_span_lo(callee), ast_span_hi(callee), lp, nbas_is_free(buf, ast_span_lo(callee), ast_span_hi(callee))) == 1 {
+        return 1;
     }
     nbas_enqueue(cell, callee, lp)
 }
@@ -244,8 +245,7 @@ pub fn nbas_node(cell: i64, node: i64, lp: i64, mode: i64, found: i64) -> i64 {
     nbas_expr(cell, node, lp)
 }
 
-// The nodes at addr + (i * stride + off) * 8, i < n: 1 if one holds a free at a
-// loop position. A hit stops the walk of the later nodes.
+// The nodes at addr + (i * stride + off) * 8, i < n: 1 if one holds a hit, which ends the walk.
 pub fn nbas_list(cell: i64, addr: i64, n: i64, stride: i64, off: i64, lp: i64, mode: i64) -> i64 {
     let mut i: i64 = 0;
     let mut r: i64 = 0;
@@ -276,9 +276,8 @@ pub fn nbas_if(cell: i64, node: i64, lp: i64) -> i64 {
     nbas_block(cell, ast_child2(node), lp)
 }
 
-// An expression at depth `lp` (1 at a loop position). 1 iff a free call stands
-// at a loop position in it. Every kind with a call below it has an arm; every
-// other kind (literals, names, a method read, a poison leaf) holds no call.
+// An expression at depth `lp`: 1 iff a call in it is a hit (nbad_hit). Every kind with a call below
+// it has an arm; every other kind (literals, names, a method read, a poison leaf) holds no call.
 pub fn nbas_expr(cell: i64, node: i64, lp: i64) -> i64 {
     if node == 0 {
         return 0;
@@ -353,10 +352,10 @@ pub fn nbas_stmt(cell: i64, node: i64, lp: i64) -> i64 {
         return nbas_stmt(cell, ast_child2(node), lp);
     }
     if k == ast_while() {
-        if nbas_expr(cell, ast_child0(node), 1) == 1 {
+        if nbas_expr(cell, ast_child0(node), nbad_deeper(lp)) == 1 {
             return 1;
         }
-        return nbas_block(cell, ast_child1(node), 1);
+        return nbas_block(cell, ast_child1(node), nbad_deeper(lp));
     }
     if k == ast_assign() {
         return nbas_expr(cell, ast_child2(node), lp);
@@ -404,12 +403,13 @@ pub fn nbas_step_a(cell: i64, k: i64, found: i64) -> i64 {
     nbas_fn(cell, k, 0)
 }
 
-// Phase B step: queued fn number q with its whole body at a loop position.
+// Phase B step: queued fn number q with its whole body at the depth of its entry.
 pub fn nbas_step_b(cell: i64, q: i64, found: i64) -> i64 {
     if found == 1 {
         return 1;
     }
-    nbas_fn(cell, __mind_load_i64(__mind_load_i64(cell + 32) + q * 8), 1)
+    let e: i64 = __mind_load_i64(__mind_load_i64(cell + 32) + q * 8);
+    nbas_fn(cell, nbad_entry_fn(e), nbad_entry_depth(e))
 }
 
 pub fn nbas_phase_a(cell: i64) -> i64 {
@@ -454,7 +454,7 @@ pub fn nbas_zero(addr: i64, n: i64) -> i64 {
 pub fn nbas_walk(buf: i64, ordered: i64, n_fns: i64) -> i64 {
     let cell: i64 = __mind_alloc(48);
     let mark: i64 = __mind_alloc((n_fns + 1) * 8);
-    let queue: i64 = __mind_alloc((n_fns + 1) * 8);
+    let queue: i64 = __mind_alloc((n_fns + 1) * 16);
     let _zm: i64 = nbas_zero(mark, n_fns + 1);
     __mind_store_i64(cell, buf);
     __mind_store_i64(cell + 8, ordered);

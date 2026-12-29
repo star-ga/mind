@@ -50,6 +50,8 @@ pub(super) use second_names::refuse_second_names;
 mod site;
 pub(super) use site::lane_rejection_site;
 
+pub(super) mod tuple_lets;
+
 mod lower_guard;
 pub(super) use lower_guard::empty_trait;
 use lower_guard::lower_without_panicking;

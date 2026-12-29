@@ -10,9 +10,8 @@
 //   (printI64), then "\n" in a second write(2) (printNewline).
 // Every write is a raw unbuffered write(1, ..). The result is ignored, as in
 // the runtime: a closed stdout drops the bytes and the program goes on.
-// The arguments are evaluated before the first write (nb_call_args); the lane
-// admission (src/ir/native_lane_profile/admit.rs, print_args) admits a later
-// argument only when its evaluation has no effect, so the order is unobservable.
+// The arguments are evaluated, from left to right, before the first write (nb_call_args),
+// as on the MLIR route (src/eval/print_call.rs).
 
 import std.string;
 import nb_emit_core;

@@ -1,0 +1,74 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The cast of an f64 to an integer of 8, 16 or 32 bits (`x as u8`, `x as i16`) on the native back end.
+//
+// RULE: the fraction goes, a value outside of the type gives the nearest bound, NaN gives 0. The
+// MLIR route has the same rule (src/mlir/lowering.rs, emit_saturating_fp_to_narrow).
+//
+// Each bound of these six types is an exact f64. So the bounds come first, as f64, and the
+// truncation behind them cannot leave the type: no test and no jump, and no slot of the frame
+// beside the operand and the result. xmm0, xmm1 and rax are free at a cast.
+
+import std.string;
+import nb_emit_core;
+
+// xmm0 holds x: rax = the integer of `w` bits, a signed one when `unsigned` is 0.
+//   unsigned   66 0F 57 C9 xorpd xmm1,xmm1 ; F2 0F 5F C1 maxsd xmm0,xmm1 (the second operand, 0.0,
+//              is the result when the first one is NaN)
+//   signed     66 0F 28 C8 movapd xmm1,xmm0 ; F2 0F C2 C9 07 cmpordsd xmm1,xmm1 ;
+//              66 0F 54 C1 andpd xmm0,xmm1 (NaN is 0.0) ; xmm1 = the lower bound ; maxsd xmm0,xmm1
+//   both       xmm1 = the upper bound ; F2 0F 5D C1 minsd xmm0,xmm1 ; F2 48 0F 2C C0 cvttsd2si rax,xmm0
+pub fn nbfn_rax(code: String, w: i64, unsigned: i64) -> String {
+    let c1: String = if unsigned == 1 {
+        nb_le(code, 0 - 4512870766167519386, 8)
+    } else {
+        nbfn_from_below(code, w)
+    };
+    let c2: String = nb_le(nbfn_xmm1(c1, nbfn_top(w, unsigned)), 3244101618, 4);
+    nb_le(c2, 825372920050, 5)
+}
+
+pub fn nbfn_from_below(code: String, w: i64) -> String {
+    let c1: String = nb_le(code, 3358068582, 4);
+    let c2: String = nb_le(c1, 33449709554, 5);
+    let c3: String = nb_le(c2, 3243511654, 4);
+    nb_le(nbfn_xmm1(c3, nbfn_bottom(w)), 3244232690, 4)
+}
+
+// xmm1 = the f64 with these bits: 48 B8 imm64 movabs rax ; 66 48 0F 6E C8 movq xmm1,rax.
+pub fn nbfn_xmm1(code: String, bits: i64) -> String {
+    nb_le(nb_le(nb_le(code, 47176, 2), bits, 8), 860839954534, 5)
+}
+
+// The bits of the largest number of the type.
+pub fn nbfn_top(w: i64, unsigned: i64) -> i64 {
+    if w == 8 {
+        if unsigned == 1 {
+            return 4643176031446892544;
+        }
+        return 4638637247447433216;
+    }
+    if w == 16 {
+        if unsigned == 1 {
+            return 4679239875398991872;
+        }
+        return 4674736138332667904;
+    }
+    if unsigned == 1 {
+        return 4751297606873776128;
+    }
+    4746794007244308480
+}
+
+// The bits of the smallest number of a signed type.
+pub fn nbfn_bottom(w: i64) -> i64 {
+    if w == 8 {
+        return 0 - 4584664420663164928;
+    }
+    if w == 16 {
+        return 0 - 4548635623644200960;
+    }
+    0 - 4476578029606273024
+}

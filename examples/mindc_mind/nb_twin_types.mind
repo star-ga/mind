@@ -30,9 +30,14 @@ pub fn twk_half() -> i64 {
     0 - 3
 }
 
-// The same types of a parameter, a constant or the result of a call.
+// The same types of a parameter or the result of a call.
 pub fn twk_loose() -> i64 {
     0 - 8
+}
+
+// The same types of a constant: the reference reads it as a wide number beside a smaller constant.
+pub fn twk_const() -> i64 {
+    0 - 9
 }
 
 // The kind `k` for a value whose type the reference does not keep at the value.
@@ -107,7 +112,7 @@ pub fn twk_of(src: i64, aliases: i64, frt: i64, env: i64, node: i64) -> i64 {
         if ast_lit_named(node) * ast_aux(node) == 0 {
             return twk_plain();
         }
-        return twk_given(twk_text(src, aliases, ast_child2(node), ast_aux(node)));
+        return twk_of_const(src, aliases, node);
     }
     if (k - ast_paren()) * (k - ast_neg()) == 0 {
         return twk_of(src, aliases, frt, env, ast_child0(node));
@@ -139,10 +144,22 @@ pub fn twk_sum(src: i64, aliases: i64, frt: i64, env: i64, node: i64) -> i64 {
         return twk_plain();
     }
     let l: i64 = twk_of(src, aliases, frt, env, ast_child0(node));
-    if l != twk_plain() {
+    if (l - twk_plain()) * (l - twk_const()) != 0 {
         return l;
     }
-    twk_of(src, aliases, frt, env, ast_child1(node))
+    let r: i64 = twk_of(src, aliases, frt, env, ast_child1(node));
+    if r == twk_plain() {
+        return l;
+    }
+    r
+}
+
+pub fn twk_of_const(src: i64, aliases: i64, node: i64) -> i64 {
+    let k: i64 = twk_text(src, aliases, ast_child2(node), ast_aux(node));
+    if k == twk_half() {
+        return twk_const();
+    }
+    k
 }
 
 // ===== Lists =====
@@ -172,10 +189,10 @@ pub fn twk_elem(src: i64, env: i64, node: i64) -> i64 {
 }
 
 pub fn twk_is_half(k: i64) -> i64 {
-    ((k - twk_half()) * (k - twk_loose()) == 0) as i64
+    ((k - twk_half()) * (k - twk_loose()) * (k - twk_const()) == 0) as i64
 }
 
 // 1 for a type of at most 32 bits.
 pub fn twk_narrow(k: i64) -> i64 {
-    ((k - twk_half()) * (k - twk_loose()) * (k - twk_small()) == 0) as i64
+    twk_is_half(k) + (k == twk_small()) as i64
 }

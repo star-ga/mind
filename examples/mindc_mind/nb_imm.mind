@@ -1,0 +1,300 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// A literal operand of an integer operator goes into the instruction. The operator then
+// reads no stack slot for it, and the literal writes none. The value of the operator is the
+// same for every input: the processor extends the 32 bits of the instruction with their
+// sign, so a literal that needs more than 32 bits keeps its slot.
+//
+// The literal keeps its numbers (nbim_ids), so the count of the slots of a function does not
+// depend on this file (nb_count_expr).
+// PART RULE: intrinsics and other parts only.
+
+import std.string;
+import nb_ast;
+import nb_div;
+import nb_emit_core;
+import nb_value_sign;
+
+// The numbers that the literal `node` takes: 1, or 2 with a minus before it. 0 = `node` is no
+// literal. A minus on a narrow type wraps its result, so it stays an operator of its own.
+pub fn nbim_ids(node: i64) -> i64 {
+    let k: i64 = ast_kind(node);
+    if k == ast_paren() {
+        return nbim_ids(ast_child0(node));
+    }
+    if k == ast_int_lit() {
+        return 1;
+    }
+    if k == ast_neg() {
+        if ast_kind(ast_child0(node)) == ast_int_lit() {
+            if vw_narrow_or_0(__mind_load_i64(node + 56)) == 0 {
+                return 2;
+            }
+        }
+    }
+    0
+}
+
+// The value of a node that nbim_ids knows.
+pub fn nbim_value(node: i64, buf: i64) -> i64 {
+    let k: i64 = ast_kind(node);
+    if k == ast_paren() {
+        return nbim_value(ast_child0(node), buf);
+    }
+    if k == ast_neg() {
+        return 0 - nb_div_lit(ast_child0(node), buf);
+    }
+    nb_div_lit(node, buf)
+}
+
+// 1 when 32 bits with their sign hold v.
+pub fn nbim_fits(v: i64) -> i64 {
+    if v > 2147483647 {
+        return 0;
+    }
+    if v < 0 - 2147483648 {
+        return 0;
+    }
+    1
+}
+
+// 1 when `node` is a literal that an instruction can hold.
+pub fn nbim_ready(node: i64, buf: i64) -> i64 {
+    if nbim_ids(node) == 0 {
+        return 0;
+    }
+    nbim_fits(nbim_value(node, buf))
+}
+
+// The place of `op` in the group of the instructions with a constant (the reg field of
+// 48 83 and 48 81): add 0, or 1, and 4, sub 5, xor 6, every comparison 7. -1 = none.
+pub fn nbim_group(op: i64) -> i64 {
+    if op == op_add() {
+        return 0;
+    }
+    if op == op_bitor() {
+        return 1;
+    }
+    if op == op_bitand() {
+        return 4;
+    }
+    if op == op_sub() {
+        return 5;
+    }
+    if op == op_bitxor() {
+        return 6;
+    }
+    if nbim_mirror(op) >= 0 {
+        return 7;
+    }
+    0 - 1
+}
+
+// The comparison that says the same with its two sides exchanged, or -1.
+pub fn nbim_mirror(op: i64) -> i64 {
+    if op == op_lt() {
+        return op_gt();
+    }
+    if op == op_gt() {
+        return op_lt();
+    }
+    if op == op_le() {
+        return op_ge();
+    }
+    if op == op_ge() {
+        return op_le();
+    }
+    if op == op_eq() {
+        return op;
+    }
+    if op == op_ne() {
+        return op;
+    }
+    0 - 1
+}
+
+// Which operand of the binop `node` goes into the instruction: 1 = the right one, 2 = the
+// left one, 0 = none. A left literal needs an operator that can exchange its sides.
+pub fn nbim_side(node: i64, buf: i64) -> i64 {
+    let op: i64 = ast_aux(node);
+    if nbim_right_only(op) == 1 {
+        if nbim_ids(ast_child1(node)) > 0 {
+            return 1;
+        }
+        return 0;
+    }
+    if op != op_mul() {
+        if nbim_group(op) < 0 {
+            return 0;
+        }
+    }
+    if nbim_ready(ast_child1(node), buf) == 1 {
+        return 1;
+    }
+    if op == op_sub() {
+        return 0;
+    }
+    if nbim_ready(ast_child0(node), buf) == 1 {
+        return 2;
+    }
+    0
+}
+
+// 1 for an operator that takes every literal on its right side: a shift keeps 6 bits of it, and
+// a division has its own forms (nb_imm_div.mind).
+pub fn nbim_right_only(op: i64) -> i64 {
+    if op == op_div() {
+        return 1;
+    }
+    if op == op_mod() {
+        return 1;
+    }
+    nbim_shift(op)
+}
+
+pub fn nbim_shift(op: i64) -> i64 {
+    if op == op_shl() {
+        return 1;
+    }
+    if op == op_shr() {
+        return 1;
+    }
+    0
+}
+
+// The operator that the instruction computes on the operand that is no literal.
+pub fn nbim_op(node: i64, side: i64) -> i64 {
+    let op: i64 = ast_aux(node);
+    if side == 2 {
+        let m: i64 = nbim_mirror(op);
+        if m >= 0 {
+            return m;
+        }
+    }
+    op
+}
+
+// The literal of the side that nbim_side gave.
+pub fn nbim_side_value(node: i64, buf: i64, side: i64) -> i64 {
+    if side == 2 {
+        return nbim_value(ast_child0(node), buf);
+    }
+    nbim_value(ast_child1(node), buf)
+}
+
+// The slot that rax takes: that of the operand which is no literal.
+pub fn nbim_pick(side: i64, lhs: i64, rhs: i64) -> i64 {
+    if side == 2 {
+        return rhs;
+    }
+    lhs
+}
+
+// A comparison (setcc >= 0) or an arithmetic operator on rax and v.
+pub fn nbim_op_rax(code: String, op: i64, setcc: i64, v: i64, cw: i64) -> String {
+    if setcc >= 0 {
+        return nbim_cmp_rax(code, setcc, v);
+    }
+    nbim_arith_rax(code, op, v, cw)
+}
+
+// OP rax, v. `cw` is the count width of a shift (vw_count_width).
+//   48 83 C0+8*group ib, or 48 05+8*group id
+pub fn nbim_arith_rax(code: String, op: i64, v: i64, cw: i64) -> String {
+    if op == op_mul() {
+        return nbim_mul_rax(code, v);
+    }
+    if nbim_shift(op) == 1 {
+        return nbim_shift_rax(code, op, v, cw);
+    }
+    nbim_group_rax(code, nbim_group(op), v)
+}
+pub fn nbim_group_rax(code: String, group: i64, v: i64) -> String {
+    let c1: String = nb_push(code, 72);
+    if nbim_byte(v) == 1 {
+        let b1: String = nb_push(c1, 131);
+        return nb_push(nb_push(b1, 192 + group * 8), v & 255);
+    }
+    nb_i32le_signed(nb_push(c1, 5 + group * 8), v)
+}
+
+// 1 when 8 bits with their sign hold v.
+pub fn nbim_byte(v: i64) -> i64 {
+    if v > 127 {
+        return 0;
+    }
+    if v < 0 - 128 {
+        return 0;
+    }
+    1
+}
+
+// x * v. For 2^k it is x << k, which drops the same high bits: shl rax,k = 48 C1 E0 ib.
+// Else imul rax,rax,v = 48 6B C0 ib, or 48 69 C0 id.
+pub fn nbim_mul_rax(code: String, v: i64) -> String {
+    let k: i64 = nbim_log2(v, 0);
+    if k == 0 {
+        return code;
+    }
+    if k > 0 {
+        return nb_push(nb_le(code, 14729544, 3), k);
+    }
+    let c1: String = nb_push(code, 72);
+    if nbim_byte(v) == 1 {
+        return nb_push(nb_push(nb_push(c1, 107), 192), v & 255);
+    }
+    nb_i32le_signed(nb_push(nb_push(c1, 105), 192), v)
+}
+
+// k for v = 2^k, else -1.
+pub fn nbim_log2(v: i64, k: i64) -> i64 {
+    if v <= 0 {
+        return 0 - 1;
+    }
+    if v == 1 {
+        return k;
+    }
+    if (v & 1) == 1 {
+        return 0 - 1;
+    }
+    nbim_log2(v / 2, k + 1)
+}
+
+// The processor takes the low 6 bits of a count in cl, and a narrow type the bits of its
+// width (nb_val_arith_shift_rax): the same bits of the literal.
+//   shl rax,ib = 48 C1 E0 ; sar = 48 C1 F8 ; shr (a u64) = 48 C1 E8
+pub fn nbim_shift_rax(code: String, op: i64, v: i64, cw: i64) -> String {
+    let mask: i64 = if cw == 0 {
+        63
+    } else {
+        cw - 1
+    };
+    let c1: String = nb_push(nb_push(code, 72), 193);
+    if op == op_shl() {
+        return nb_push(nb_push(c1, 224), v & mask);
+    }
+    if cw == 64 {
+        return nb_push(nb_push(c1, 232), v & mask);
+    }
+    nb_push(nb_push(c1, 248), v & mask)
+}
+
+// cmp rax,v ; setcc al = 0F <setcc> C0 ; movzx eax,al = 0F B6 C0
+pub fn nbim_cmp_rax(code: String, setcc: i64, v: i64) -> String {
+    let c1: String = nb_push(nbim_group_rax(code, 7, v), 15);
+    nb_le(nb_push(c1, setcc), 3233157056, 4)
+}
+
+// The value v in rax, by the shortest of the three forms:
+//   mov eax,v = B8 id (the high half is 0) ; mov rax,v = 48 C7 C0 id ; movabs = 48 B8 iq
+pub fn nbim_load_rax(code: String, v: i64) -> String {
+    if nbim_fits(v) == 1 {
+        if v >= 0 {
+            return nb_le(nb_push(code, 184), v, 4);
+        }
+        return nb_i32le_signed(nb_le(code, 12633928, 3), v);
+    }
+    nb_le(nb_le(code, 47176, 2), v, 8)
+}

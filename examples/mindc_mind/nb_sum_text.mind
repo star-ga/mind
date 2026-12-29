@@ -1,0 +1,151 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The functions of `Option<T>` and `Result<T, E>` in a native image, as MIND text. The stage
+// driver puts the text behind the one of the growing list (nb_list_text.mind) in an image that
+// has such a type, and the sum pass (nb_sum_walk.mind) calls them.
+//
+// A value of the type is the address of a block of two words, as on the MLIR route: the tag at
+// +0 (0 for Some and Ok, 1 for None and Err) and the payload at +8, 0 for None. An f64 stands
+// there with its bits, a text or a record with its address. The payload runs before the block is
+// taken, and no form gives the block back.
+//
+// The words below are the text in the lines that start with `//|`; `_native_rows.py
+// --write-list-text` writes them, as for the list text. The last line is a comment that fills
+// the last word.
+// PART RULE: intrinsics and other parts only.
+//
+//| pub fn __mind_sum_of(t: i64, x: i64) -> i64 {
+//| let r: i64 = __mind_alloc(16);
+//| __mind_store_i64(r, t);
+//| __mind_store_i64(r + 8, x);
+//| return r;
+//| }
+//| pub fn __mind_sum_of_f64(t: i64, x: f64) -> i64 {
+//| return __mind_sum_of(t, __mind_f64_to_bits(x));
+//| }
+//| pub fn __mind_sum_of_text(t: i64, x: String) -> i64 {
+//| return __mind_sum_of(t, x);
+//| }
+//| pub fn __mind_sum_or(r: i64, d: i64) -> i64 {
+//| if __mind_load_i64(r) == 0 {
+//| return __mind_load_i64(r + 8);
+//| }
+//| return d;
+//| }
+//| pub fn __mind_sum_or_f64(r: i64, d: f64) -> f64 {
+//| if __mind_load_i64(r) == 0 {
+//| return __mind_bits_to_f64(__mind_load_i64(r + 8));
+//| }
+//| return d;
+//| }
+//| pub fn __mind_sum_or_text(r: i64, d: String) -> String {
+//| return __mind_sum_or(r, d);
+//| }
+//| //-
+
+// The length of the text in bytes.
+pub fn nbsm_text_len() -> i64 {
+    680
+}
+
+pub fn nbsm_text_0(p: i64) -> i64 {
+    __mind_store_i64(p + 0, 6854600017766937968);
+    __mind_store_i64(p + 8, 8463213009713065311);
+    __mind_store_i64(p + 16, 2322296274729000813);
+    __mind_store_i64(p + 24, 2322300637438817897);
+    __mind_store_i64(p + 32, 2323344073923245673);
+    __mind_store_i64(p + 40, 7308227819253020265);
+    __mind_store_i64(p + 48, 3762310125855055988);
+    __mind_store_i64(p + 56, 7956010473111960864);
+    __mind_store_i64(p + 64, 2910292295676944228);
+    __mind_store_i64(p + 72, 7881122370468525617);
+    __mind_store_i64(p + 80, 8245937481609145961);
+    __mind_store_i64(p + 88, 3202666489730129765);
+    __mind_store_i64(p + 96, 7881122370468541472);
+    __mind_store_i64(p + 104, 8245937481609145961);
+    __mind_store_i64(p + 112, 2337975361274994533);
+    __mind_store_i64(p + 120, 4263070601859047467);
+    __mind_store_i64(p + 128, 2336931105441411594);
+    __mind_store_i64(p + 136, 7094699978341890930);
+    __mind_store_i64(p + 144, 7596833008614532640);
+    __mind_store_i64(p + 152, 8025253412211745902);
+    __mind_store_i64(p + 160, 4212035756214345574);
+    __mind_store_i64(p + 168, 4213152825631729952);
+    __mind_store_i64(p + 176, 4480272565645239840);
+    __mind_store_i64(p + 184, 8217515848336042272);
+    __mind_store_i64(p + 192, 6872247215129457765);
+    __mind_store_i64(p + 200, 7887337175953336685);
+    __mind_store_i64(p + 208, 6854527510263525215);
+    __mind_store_i64(p + 216, 3919925410626366815);
+    __mind_store_i64(p + 224, 8388343942985572148);
+    __mind_store_i64(p + 232, 9010079052483537011);
+    __mind_store_i64(p + 240, 2336917545928716298);
+    __mind_store_i64(p + 248, 8313473862527180639);
+    __mind_store_i64(p + 256, 7310572988688985461);
+    __mind_store_i64(p + 264, 3920700386031727736);
+    __mind_store_i64(p + 272, 8382078766962191412);
+    __mind_store_i64(p + 280, 4480272566504548722);
+    __mind_store_i64(p + 288, 8217515848336042272);
+    __mind_store_i64(p + 296, 6872247215129457765);
+    __mind_store_i64(p + 304, 7887337175953336685);
+    __mind_store_i64(p + 312, 8655967361211723615);
+    __mind_store_i64(p + 320, 7094699978341890857);
+    __mind_store_i64(p + 328, 7596833008614532640);
+    __mind_store_i64(p + 336, 8025253412211745902);
+    __mind_store_i64(p + 344, 3762310125855058034);
+    __mind_store_i64(p + 352, 3762310125854138412);
+    __mind_store_i64(p + 360, 3762310125917642793);
+    __mind_store_i64(p + 368, 6872247180611713824);
+    __mind_store_i64(p + 376, 7020949501056543085);
+    0
+}
+
+pub fn nbsm_text_1(p: i64) -> i64 {
+    __mind_store_i64(p + 384, 2986493707616345956);
+    __mind_store_i64(p + 392, 755232753586093344);
+    __mind_store_i64(p + 400, 6854600070733784434);
+    __mind_store_i64(p + 408, 8028897120648523103);
+    __mind_store_i64(p + 416, 8225882127692948577);
+    __mind_store_i64(p + 424, 9010079052729428768);
+    __mind_store_i64(p + 432, 2336931105441411594);
+    __mind_store_i64(p + 440, 7094699978341890916);
+    __mind_store_i64(p + 448, 7596833008614532640);
+    __mind_store_i64(p + 456, 8025253412211745902);
+    __mind_store_i64(p + 464, 4211472806260924274);
+    __mind_store_i64(p + 472, 4207523326097516832);
+    __mind_store_i64(p + 480, 4480272565645239840);
+    __mind_store_i64(p + 488, 7568997501994690080);
+    __mind_store_i64(p + 496, 7236837569703387238);
+    __mind_store_i64(p + 504, 3920769835338787935);
+    __mind_store_i64(p + 512, 2323080191136639028);
+    __mind_store_i64(p + 520, 8463501140212523056);
+    __mind_store_i64(p + 528, 7956010473111973490);
+    __mind_store_i64(p + 536, 8385547975008608100);
+    __mind_store_i64(p + 544, 6872255761106755439);
+    __mind_store_i64(p + 552, 7020949501056543085);
+    __mind_store_i64(p + 560, 2337975361274994532);
+    __mind_store_i64(p + 568, 9010079052479340587);
+    __mind_store_i64(p + 576, 2336931105441411594);
+    __mind_store_i64(p + 584, 7094699978341890916);
+    __mind_store_i64(p + 592, 7596833008614532640);
+    __mind_store_i64(p + 600, 8025253412211745902);
+    __mind_store_i64(p + 608, 8225952779839233906);
+    __mind_store_i64(p + 616, 7214815205810315322);
+    __mind_store_i64(p + 624, 7453010373643542586);
+    __mind_store_i64(p + 632, 8247308215569424425);
+    __mind_store_i64(p + 640, 7309916669116640873);
+    __mind_store_i64(p + 648, 7881122465818244468);
+    __mind_store_i64(p + 656, 6876281344446721641);
+    __mind_store_i64(p + 664, 2982544228492014191);
+    __mind_store_i64(p + 672, 733294193417194043);
+    0
+}
+
+// Write the text at p.
+pub fn nbsm_text_put(p: i64) -> i64 {
+    let _a: i64 = nbsm_text_0(p);
+    let _b: i64 = nbsm_text_1(p);
+    0
+}

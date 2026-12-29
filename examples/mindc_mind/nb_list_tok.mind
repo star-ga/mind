@@ -9,6 +9,9 @@
 //
 //   [std text][text of the list functions][user text]
 //
+// A type `Option<T>` or `Result<T, E>` (nb_sum_type.mind) in the std text or in the user region
+// does so too, with the text of its functions behind the one of the list.
+//
 // The std tokens stay, the tokens of nb_list_text.mind follow, and each user token moves by
 // the length of that text. Two forms are written as the parser reads them:
 //
@@ -31,6 +34,8 @@ import nb_lex_main;
 import nb_list_text;
 import nb_parse_words;
 import nb_std_trim_scan;
+import nb_sum_text;
+import nb_sum_type;
 
 // The mark of a compiler that lowers a growing list. The host bridge admits `array<T>` only
 // for a compiler that carries these bytes ("nblist01"). A compatibility mark, no signature.
@@ -284,6 +289,10 @@ pub fn nbgl_step(st: i64, i: i64) -> i64 {
             return e;
         }
     }
+    let m: i64 = nbsm_put(st, i);
+    if m > 0 {
+        return m;
+    }
     let b: i64 = nbgl_each_end(st, i);
     if b > 0 {
         return nbgl_each(st, i, b);
@@ -320,13 +329,17 @@ pub fn nbgl_bytes(from: i64, to: i64, n: i64) -> i64 {
     0
 }
 
-// The new image of a program with a list type: +0 the source, +8 its length, +16 the first
-// user byte, +24 +32 +40 the tokens.
-pub fn nbgl_splice(toks: Vec, src: i64, src_len: i64, user_lo: i64) -> i64 {
-    let by: i64 = nbgl_text_len();
+// The new image of a program with a list type, or with one of a sum (`sums`): +0 the source, +8 its
+// length, +16 the first user byte, +24 +32 +40 the tokens.
+pub fn nbgl_splice(toks: Vec, src: i64, src_len: i64, user_lo: i64, sums: i64) -> i64 {
+    let list_end: i64 = user_lo + nbgl_text_len();
+    let by: i64 = nbsm_by(sums);
     let out: i64 = __mind_alloc(src_len + by + 16);
     let _a: i64 = nbgl_bytes(src, out, user_lo);
     let _b: i64 = nbgl_text_put(out + user_lo);
+    if sums == 1 {
+        let _s: i64 = nbsm_text_put(out + list_end);
+    }
     let _c: i64 = nbgl_bytes(src + user_lo, out + user_lo + by, src_len - user_lo);
     __mind_store_i64(out + src_len + by, 0);
     __mind_store_i64(out + src_len + by + 8, 0);
@@ -341,9 +354,10 @@ pub fn nbgl_splice(toks: Vec, src: i64, src_len: i64, user_lo: i64) -> i64 {
     __mind_store_i64(st + 24, __mind_alloc(cap * 8));
     __mind_store_i64(st + 32, 0);
     __mind_store_i64(st + 40, cap);
+    __mind_store_i64(st + 48, 0);
+    __mind_store_i64(st + 56, list_end);
+    let _d: i64 = nbsm_std(st, first);
     __mind_store_i64(st + 48, by);
-    __mind_store_i64(st + 56, user_lo + by);
-    let _d: i64 = nbgl_copy(st, ta, 0, first, 0);
     let own: Vec = lex(out + user_lo, by);
     let _e: i64 = nbgl_copy(st, vec_addr(own), 0, tok_end(own), user_lo);
     let _f: i64 = nbgl_range(st, first, n);
@@ -359,8 +373,8 @@ pub fn nbgl_splice(toks: Vec, src: i64, src_len: i64, user_lo: i64) -> i64 {
 
 // The place of a refusal is a byte of the new source. The report reads the source of the
 // caller: a user byte moves back, and a byte of the list text is the first user byte.
-// `cell` holds the reason word, or is 0.
-pub fn nbgl_place(cell: i64, user_lo: i64) -> i64 {
+// `cell` holds the reason word, or is 0; `by` is the length of the texts.
+pub fn nbgl_place(cell: i64, user_lo: i64, by: i64) -> i64 {
     if cell == 0 {
         return 0;
     }
@@ -372,10 +386,10 @@ pub fn nbgl_place(cell: i64, user_lo: i64) -> i64 {
     if site < user_lo {
         return 0;
     }
-    if site < user_lo + nbgl_text_len() {
+    if site < user_lo + by {
         __mind_store_i64(cell, word - site + user_lo);
         return 0;
     }
-    __mind_store_i64(cell, word - nbgl_text_len());
+    __mind_store_i64(cell, word - by);
     0
 }

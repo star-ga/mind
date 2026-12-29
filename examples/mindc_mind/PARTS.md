@@ -406,10 +406,10 @@ class RECLAIM, at the alloc, realloc and free decisions and in `nb_rt_prefix`.
 `nb_emit_alloc_ctx` stays as a 3-argument wrapper of `nb_emit_alloc_am`;
 `nb_emit_intrinsic_ctx` and `nb_materialize_field_array_ctx` take `am` as their last
 argument. The walk is one flat worklist: each emitted fn is walked once at depth 0
-and, when a call at a loop position names it, once more with its whole body at a
-loop position; every loop has a helper fn per position (twin-shaped loops above).
+and, when a call at a loop position names it, once more with its whole body at that
+depth, 1 or 2 (`nb_alloc_depth.mind`); every loop has a helper fn per position (twin-shaped loops above).
 The directive scan reads the leading `//` block of the user region. The part calls
-`nb_ast.mind` and `nb_lastdef.mind` only. `MAIN_MIND_LINE_PIN` went up to 67668. The dev
+`nb_alloc_depth.mind`, `nb_ast.mind` and `nb_lastdef.mind` only. `MAIN_MIND_LINE_PIN` went up to 67668. The dev
 drivers (`native_emission_context.mind`,
 `native_scoped_source_image.mind`) allocate a 208-byte `parts` record, the size the
 route writes: an i64 at `finished + 192` on every successful return, and the class
@@ -456,6 +456,50 @@ native compile image (`alloc_name_byte`, `alloc_name_matches_at`,
 word copy of a source (`nfn_copy_src_walk`), moved out of `main.mind`
 unchanged. `find_alloc_name_span` and `nfn_copy_src_bytes`, which halve a long
 range before they call the walks, stay in `main.mind`.
+
+## The literal operand
+
+`nb_imm.mind` puts a literal operand of an integer operator into the instruction (`add rax,8`,
+`shl rax,3`, `cmp rax,10`). `nbim_side` says which operand of a binop it is; `nb_operand` in
+`main.mind` then takes the numbers of the literal and emits nothing, so the count of the slots
+stays that of `nb_count_expr`. A literal that needs more than 32 bits, a divisor and the left
+side of a minus keep their slot. The planner of the register homes still counts the literal as
+a value, as its Rust twin does.
+
+## The comparison in its jump
+
+`nb_cond_jump.mind` sends the comparison of an `if` or a `while` straight into the jump
+(`cmp ; jge ELSE`). The statement asks for the comparison node (`nbcj_ask`, words +152 and
++160 of the let cell), the binop arm of `nb_expr` answers with the jump, and
+`nb_leave_if_false` in `main.mind` emits it. Every other condition keeps its 0 or 1 in a slot.
+With a NaN `<`, `<=`, `>`, `>=` and `==` are false and `!=` is true, as before.
+
+## The conversion of an f64 to an i64
+
+`nb_fp_to_int.mind` holds `x as i64`: one `cvttsd2si`, and a repair that runs only for the
+one result that the processor gives for a NaN, a value outside the range and -2^63.
+
+## The division by a literal
+
+`nb_imm_div.mind` holds `/` and `%` by a literal: a shift or a mask for 2^k and -2^k, else
+the divisor in rcx. The divisors 0 and -1 keep the forms of `nb_div.mind`.
+
+## The assert part
+
+`nb_assert.mind` reads `assert` (`parse_assert`) as `if COND { } else { TRAP }` and emits the trap: one
+write of the whole line to fd 2 and `exit_group(77)`, with the text behind the code. The trap is a call
+node whose callee is the word `assert` and the byte behind it, which no name of a program is;
+`nbat_kind` gives it the kind 95. Bits 6 and up of the flags word are the address of the record of
+`nbat_places`: the first user byte and the line `//@assert ` that the bridge writes when a place moved.
+Word +168 of the cell of a function (`nbwm_cell`) holds it.
+
+## The read of a name
+
+`nb_name_read.mind` decides when a read of a name on the HOME path may hand out the slot of
+the name itself: when no expression between the read and the use assigns the name (`nb_use`
+and `nb_use_arg` in `main.mind` ask it). Every other read makes a copy, as in
+`x + { x = 2; x }`. A `let` takes the slot of its value as the home of the name when the value
+made that slot itself. `nb_use_base` keeps the copies of the indexes of a row that is read again.
 
 ## The lexer and the parser
 

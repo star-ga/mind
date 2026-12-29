@@ -592,47 +592,29 @@ fn every_shipped_std_module_imports_and_a_public_function_builds() {
     assert!(built >= 38, "only {built} shipped modules were built");
 }
 
-/// The native backend sees only the std modules its frozen compiler was
-/// minted from. An import of any other shipped module is refused at the
-/// import, not accepted and then refused at each call as an unresolved
-/// closure edge.
+/// The native backend builds a program that imports a std module of its seed, or another shipped
+/// one: that module joins the build. The empty message has the SHA3-512 digest of FIPS 202.
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 #[test]
-fn the_native_backend_refuses_a_std_module_outside_its_seed_at_the_import() {
-    let native = |file: &Path| {
-        Command::new(common::mindc_bin())
+fn the_native_backend_builds_an_import_of_each_kind_of_module() {
+    let hash = "import std.keccak;\n\nfn main() -> i64 {\n    let out: i64 = __mind_alloc(64);\n    \
+                keccak_sha3_512(out, 0, out);\n    return __mind_load_i8(out);\n}\n";
+    let seed = format!("import std.sha256;{MAIN_ONLY}");
+    for (name, source, status) in [("seed", &seed[..], None), ("other", hash, Some(0xa6))] {
+        let file = write_program(&format!("{name}_native"), source);
+        let elf = file.with_extension("elf");
+        let out = Command::new(common::mindc_bin())
             .current_dir(env!("CARGO_MANIFEST_DIR"))
             .args(["build", "--backend", "native"])
-            .arg(file)
+            .arg(&file)
             .arg("--out")
-            .arg(file.with_extension("elf"))
+            .arg(&elf)
             .output()
-            .expect("spawn mindc build --backend native")
-    };
-    // Control: a seed module imports and builds. Only where the committed
-    // compiler image (Linux x86-64) can run; the refusal below comes first.
-    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-    {
-        let control = write_program("seed_native", &format!("import std.sha256;{MAIN_ONLY}"));
-        let out = native(&control);
-        assert!(
-            out.status.success(),
-            "an import of a seed module must build natively:\n{}",
-            text(&out)
-        );
+            .expect("spawn mindc build --backend native");
+        assert!(out.status.success(), "{name}:\n{}", text(&out));
+        let ran = Command::new(&elf).status().expect("run").code();
+        assert!(status.is_none() || ran == status, "{name}: {ran:?}");
     }
-    let file = write_program(
-        "unseeded_native",
-        "import std.keccak;\n\nfn main() -> i64 {\n    return keccak_sha3_512(0, 0, 0);\n}\n",
-    );
-    let out = native(&file);
-    let all = text(&out);
-    assert!(
-        !out.status.success()
-            && all.contains("scope.std_module_not_in_native_seed")
-            && all.contains("std.keccak")
-            && !all.contains("closure.unresolved_edge"),
-        "an import of a shipped module outside the native seed must be refused at the import:\n{all}"
-    );
 }
 
 // ── Which modules a compile loads ──────────────────────────────────────────

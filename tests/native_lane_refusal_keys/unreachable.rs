@@ -35,10 +35,6 @@ pub const UNREACHABLE: &[(&str, &str)] = &[
         "only a compiler with the nbprint1 mark reaches it, the committed seeds predate the mark and refuse lane.source.print first; profile unit test print_needs_the_print_mark_and_its_argument_contract",
     ),
     (
-        "lane.source.print_order",
-        "only a compiler with the nbprint1 mark reaches it, the committed seeds predate the mark and refuse lane.source.print first; profile unit test print_needs_the_print_mark_and_its_argument_contract",
-    ),
-    (
         "lane.source.duplicate_parameter",
         "the parser refuses the second name first (E2720)",
     ),

@@ -1,0 +1,36 @@
+# `let (n0, n1, ..) = (e0, e1, ..);`: all elements have their values, in the order of the text, before a name binds.
+# Columns: name, exit status, program. Read by self_host_native_shadow_scope_smoke.py.
+i64	7	fn main() -> i64 { let i = 10; let (x, y) = (i % 8, i / 2); return x + y; }
+f64	7	fn main() -> i64 { let i = 1.5; let (x, y) = (i * 2.0, i + 2.5); return (x + y) as i64; }
+three_f64	75	fn main() -> i64 { let (a, b, c) = (1.5, 2.5, 3.5); return ((a + b + c) * 10.0) as i64; }
+mixed	12	fn main() -> i64 { let (a, b) = (7, 2.5); return a + (b * 2.0) as i64; }
+four	49	fn main() -> i64 { let (a, b, c, d) = (1, 2, 3, 4); return a + b * 2 + c * 4 + d * 8; }
+ifs_and_calls	39	fn f(a: i64) -> i64 { return a * 3; } fn main() -> i64 { let k = 4; let (x, y) = (if k > 3 { f(k) } else { 0 }, if k > 9 { 1 } else { f(k + 1) }); return x * 2 + y; }
+f64_ifs	45	fn h(a: f64) -> f64 { return a * 0.5; } fn main() -> i64 { let k = 4; let (x, y) = (if k > 3 { 1.5 } else { 2.5 }, h(6.0)); return ((x + y) * 10.0) as i64; }
+break_in_if	21	fn main() -> i64 { let mut a: i64 = 1; let mut i: i64 = 0; while i < 5 { i = i + 1; if i == 3 { let (a, b) = (70, 100); if b > 5 { break; } } a = a + 10; } return a; }
+continue_in_if	41	fn main() -> i64 { let mut a: i64 = 1; let mut i: i64 = 0; while i < 5 { i = i + 1; if i == 3 { let (b, a) = (100, 70); if b > a { continue; } } a = a + 10; } return a; }
+range_var	9	fn main() -> i64 { let mut s = 0; for i in 0..3 { let (i, j) = (i * 2, i); s = s + i + j; } return s; }
+swap	93	fn main() -> i64 { let a = 3; let b = 9; let (a, b) = (b, a); return a * 10 + b; }
+swap_f64	35	fn main() -> i64 { let a = 1.5; let b = 3.5; let (a, b) = (b, a); return (a * 10.0) as i64 + (b - 1.5) as i64; }
+swap_params	93	fn f(a: i64, b: i64) -> i64 { let (a, b) = (b, a); return a * 10 + b; } fn main() -> i64 { return f(3, 9); }
+one_same_name	174	fn main() -> i64 { let a = 3; let (a, b) = (a + 1, a * 10); return a * 100 + b; }
+middle_name	127	fn main() -> i64 { let a = 3; let (b, a, c) = (a, a * 2, a * 3); return a * 100 + b * 10 + c - 512; }
+in_a_call	26	fn g(x: i64, y: i64) -> i64 { return x * 10 + y; } fn main() -> i64 { let a = 2; let (a, b) = (5, g(a, 6)); return b + a - 5; }
+in_brackets	9	fn main() -> i64 { let a = [4, 5]; let i = 1; let (i, b) = (0, a[i] + 4); return b + i; }
+order	123	fn p(o: i64, x: i64) -> i64 { __mind_store_i64(o, __mind_load_i64(o) * 10 + x); return x; } fn main() -> i64 { let o: i64 = __mind_alloc(8); __mind_store_i64(o, 0); let (a, b, c) = (p(o, 1), p(o, 2), p(o, 3)); return __mind_load_i64(o) + a + b + c - 6; }
+loop	55	fn main() -> i64 { let mut a = 0; let mut b = 1; for i in 0..10 { let (x, y) = (b, a + b); a = x; b = y; } return a; }
+no_memory	7	fn main() -> i64 { let mut s = 0; let mut k = 0; while k < 90000000 { let (x, y) = (k & 1, 1); s = s + x + y; k = k + 1; } if s == 135000000 { return 7; } return 3; }
+mut	64	fn main() -> i64 { let mut (a, b) = (1, 2); a = a + 5; b = b + a; return a * 10 + b - 4; }
+ignored	4	fn main() -> i64 { let (a, _) = (4, 5); return a; }
+block	15	fn main() -> i64 { let a: i64 = 1; let mut s = 0; if a > 0 { let (c, d) = (5, 6); s = c + d; } return s + a + 3; }
+twice	21	fn main() -> i64 { let x = 1; let y = 2; let (x, y) = (y, x); let (x, z) = (y + 1, x); return x * 10 + y * 1 + z - 2; }
+narrow	43	fn main() -> i64 { let x: f64 = 300.7; let (a, b) = (x as u8, x as i32); return (a as i64) + (b as i64) - 512; }
+text	23	fn n(s: String) -> i64 { return s.len; } fn main() -> i64 { let (a, b) = ("ab", "cde"); return n(a) * 10 + n(b); }
+const_name	6	const K: i64 = 9; fn main() -> i64 { let (K, b) = (1, 5); return K + b; }
+const_name_read	14	const K: i64 = 9; fn main() -> i64 { let (a, K) = (K, 5); return K + a; }
+value	3	fn main() -> i64 { let t = (1, 2); return t.0 + t.1; }
+count_low	REFUSED	fn main() -> i64 { let (a, b, c) = (1, 2); return a + b; }
+count_high	REFUSED	fn main() -> i64 { let (a, b) = (1, 2, 3); return a + b; }
+no_tuple	REFUSED	fn main() -> i64 { let (a, b) = 5; return a + b; }
+nested	REFUSED	fn main() -> i64 { let (a, (b, c)) = (1, (2, 3)); return a + b + c; }
+f64_as_i64	REFUSED	fn main() -> i64 { let (a, b) = (1.5, 2); return a + b; }

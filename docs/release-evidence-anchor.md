@@ -10,7 +10,7 @@ made the file.
 
 ## What a native ELF carries
 
-Each native ELF has exactly one `PT_NOTE` segment with one note: name `MIND`,
+Each native ELF has exactly one `PT_NOTE` segment with a note of the name `MIND`,
 32 bytes of description. The pure-MIND compiler writes it. `n_type` tells the
 reader what the 32 bytes are:
 
@@ -18,6 +18,10 @@ reader what the 32 bytes are:
 |---|---|---|
 | 1 | IR trace hash: SHA-256 of the canonical mic@3 bytes of the seeded and pruned IR, computed by the pure-MIND mic@3 twin | the twin can lower every function of the program |
 | 2 | Source-image hash: SHA-256 of the composed source image that the compiler received (the std blob plus the user region, without the 16-byte stdin header) | the twin rejects one or more functions; those functions are lowered on the HOME path |
+
+An image of a program that imports a std module outside of the native seed has a second note in the
+same segment: name `MIND.std`, type 1, a text. Its first line is `program` with the SHA-256 of the
+program's own source, and each other line names one such module with the SHA-256 of its source.
 
 The record layout and its validator are in
 [`compiler/NATIVE_SOURCE_NOTE.md`](compiler/NATIVE_SOURCE_NOTE.md). A reader must

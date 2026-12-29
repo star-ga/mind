@@ -124,6 +124,7 @@ main.mind	while_nested_layout	bound	64	1	sink	carried names of one loop: one mor
 nb_branch_memo.mind	nbwm_jcap	bound	512	1	fits	computed from the function; the constant is the smallest size
 nb_branch_memo.mind	nbwm_names	block	12288	1	fits	computed from the function; the constant is the smallest size
 nb_float_lit2.mind	nb_d2f_round	bound	1023	1	code	a constant of an algorithm or of a fixed text
+nb_imm.mind	nbim_byte	bound	127	1	code	the largest literal that the 8-bit form of an instruction holds; a larger one takes the 32-bit form
 nb_lane_keys.mind	nb_lane_dump	block	2048	1	code	a constant of an algorithm or of a fixed text
 nb_lane_report.mind	nblr_char	bound	128	1	code	a constant of an algorithm or of a fixed text
 nb_opt_licm.mind	nbl_depth_cap	cap	nbl_depth_cap	1	sound	nested loops: deeper ones are not optimised
