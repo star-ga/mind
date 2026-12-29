@@ -1,4 +1,4 @@
-// args: 0 1 2 3 4 5
+// args: 0 1 2 3 4 5 6 7
 // Ends and names near the limits of i64, and sides that wrap: the test must say "no" and the loop runs as written.
 fn arg() -> i64 { return (__mind_load_i8(__mind_argv(1)) & 255) - 48; }
 fn up(lo: i64, n: i64, k: i64, size: i64) -> i64 {
@@ -17,5 +17,8 @@ fn main() -> i64 {
     if a == 3 { print(up(0, 40, 0 - 922337203685477580, 5), "\n"); }
     if a == 4 { print(up(0, 40, 4611686018427387904, 7), "\n"); }
     if a == 5 { print(up(0, 40, 0, 6), "\n"); }
+    // The first and the last round say "no stop" with a product that wraps to 0. A round between them stops.
+    if a == 6 { print(up(0, 41, 0 - 4611686018427387904, 10), "\n"); }
+    if a == 7 { print(up(0, 4097, 4503599627370496, 10), "\n"); }
     return 3;
 }

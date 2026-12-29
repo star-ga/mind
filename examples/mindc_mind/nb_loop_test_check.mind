@@ -7,7 +7,8 @@
 // table or of the tree builder:
 //   1. outside of the loops with a test each node is the old one;
 //   2. behind the test stands the loop as written: its statements are the old ones, only the
-//      end of the span of a `let` can differ;
+//      end of the span of a `let` can differ. Word 6 of a loop is 0 from the parser, 1 for the
+//      new loop and 2 for this one;
 //   3. the new loop has the old condition and the old statements in their order. What is missing
 //      is a check: `if c { STOP }`, with a condition that has no effect and cannot stop;
 //   4. the loop counts from its first value to the end by steps of 1, nobody else writes the
@@ -55,10 +56,10 @@ pub fn nbrv_not_word(i: i64, k: i64) -> i64 {
 
 // ---- 2. the loop as written ----
 pub fn nbrv_kept(old: i64, now: i64) -> i64 {
-    if nblc_f(now, 0) != 20 {
+    if nblc_f(now, 0) != 20 || nblc_f(now, 6) != 2 {
         return 0;
     }
-    if nbrv_twins(old, now, 4) == 0 {
+    if nbrv_twins(old, nbl_with(now, 6, nblc_f(old, 6)), 4) == 0 {
         return 0;
     }
     let a: i64 = nblc_f(old, 4);
