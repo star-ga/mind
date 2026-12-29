@@ -90,7 +90,7 @@ pub fn ast_new_field_assign(span_lo: i64, span_hi: i64, target: i64, value: i64)
 
 // ===== ParseResult =====
 
-struct ParseResult {
+pub struct ParseResult {
     next_pos: i64,
     node: i64,
 }
