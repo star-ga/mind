@@ -1,0 +1,27 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+
+//! The functions of std that a program may call although a record of std stands behind them.
+//!
+//! The records of std are closed: a program makes none, reads no field of one, and a function
+//! whose body makes one or takes one is refused in its own text (`lane.source.struct`,
+//! `lane.type.named`), except below a function of this list. `String` is a type of the language;
+//! its functions need the list only where a body makes a text by `String { .. }`.
+//!
+//! A function stands here when
+//! - it changes none of its arguments and keeps none of them,
+//! - a text that it gives back is a new one, and
+//! - rows of `examples/mindc_mind/testdata/native_record_rows/ROWS.txt` (`std_open`) give one
+//!   value on both back ends.
+
+/// Module and name: a function of the program with such a name is another one.
+pub(super) const OPEN: [(&str, &str); 4] = [
+    ("cli", "args_from_os"),
+    ("cli", "args_get"),
+    ("cli", "args_len"),
+    ("string", "string_slice_from"),
+];
+
+pub(super) fn is_open(module: &str, name: &str) -> bool {
+    OPEN.contains(&(module, name))
+}
