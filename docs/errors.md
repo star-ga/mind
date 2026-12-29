@@ -448,7 +448,8 @@ element reaches the caller and gets none.
 `E2402` refuses the call `f(&mut k)` of such a function of the same file where `k` is read
 afterwards: `k` has its old value there. Take the new value at the call, `k = f(&mut k)`, or
 `p.x = f(&mut p.x)` for a field. A read of another field or element is right. Where the call, the
-change or the read stands in a branch or a loop, it is a warning. A call in another file is not
+change or the read stands in a branch or a loop, and where the function gives the new value back
+itself, it is the warning `value_change`, and release 0.11 refuses it. A call in another file is not
 seen.
 
 A form of which the check cannot decide whether its value is right is not refused in this release:

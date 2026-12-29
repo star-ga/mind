@@ -194,8 +194,17 @@ fn loses(stem: &str, src: &str) {
     assert!(said.contains("E2402"), "{stem}: {said}");
 }
 
+/// The check takes the text with the warning `value_change`.
+fn keeps(stem: &str, src: &str) {
+    let (code, said) = legs::check(T, stem, src);
+    assert_eq!(code, 0, "{stem}: {said}");
+    let warned = said.contains("value_change") && said.contains("keeps the old one");
+    assert!(warned, "{stem}: {said}");
+}
+
 /// A new value for a `&mut` parameter is a value of the function: the program reads it there. The
-/// variable of the caller keeps its own, so a caller that reads it afterwards is refused.
+/// variable of the caller keeps its own, so a caller that reads it afterwards is refused, and is
+/// warned when the function gives the new value back.
 #[test]
 fn a_new_value_for_a_mut_parameter_stays_in_the_function() {
     for (stem, src, want) in [
@@ -239,7 +248,7 @@ fn a_new_value_for_a_mut_parameter_stays_in_the_function() {
             "fn inc(p: &mut i64) -> i64 {{ {store}; p }}\n\
              pub fn main() -> i64 {{ let mut x: i64 = 5; inc(&mut x); return x; }}\n"
         );
-        loses(&format!("caller_keeps_{i}"), &src);
+        keeps(&format!("caller_keeps_{i}"), &src);
         let taken = src.replace("inc(&mut x); return", "x = inc(&mut x); return");
         gives(
             &format!("caller_takes_{i}"),
