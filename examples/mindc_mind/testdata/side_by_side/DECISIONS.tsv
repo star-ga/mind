@@ -29,6 +29,7 @@ square	0	11	no form of the address
 two_forms	0	11	two forms of one block
 wide_store	0	11	a store wider than its column
 no_range	0	12	no range of an address
+two_lets_of_one_name	0	12	no range: the name has two values
 one_block_two_names	0	13	two names of one block
 head_reads_storage	0	13	the head reads what the rows store
 two_meanings	0	15	one name for two things

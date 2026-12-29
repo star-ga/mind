@@ -146,6 +146,18 @@ pub fn nbsd_byte(buf: i64, i: i64) -> i64 {
     __mind_load_i64(buf + i) & 255
 }
 
+// The first place of such a node, or -1.
+pub fn nbsd_find_first(buf: i64, l: i64, leaf: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < nbsd_len(l) && nbsd_eq(buf, nbl_f(nbsd_at(l, i), 3), leaf) == 0 {
+        i = i + 1;
+    }
+    if i >= nbsd_len(l) {
+        return 0 - 1;
+    }
+    i
+}
+
 pub fn nbsd_inner(e: i64) -> i64 {
     if e == 0 {
         return 0;

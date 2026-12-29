@@ -139,6 +139,10 @@ fn no_range(at: i64, tex: i64, w: i64, h: i64) -> i64 {
     for x in 0..w { let mut k = x; for y in 0..h { k = k + 1; __mind_store_i8(at + y * w + x, __mind_load_i8(tex + k)); } }
     return 0;
 }
+fn two_lets_of_one_name(at: i64, tex: i64, w: i64, h: i64) -> i64 {
+    for x in 0..w { for y in 0..h { let v = if y > 3 { let k = 200 + y; __mind_load_i8(tex + k) } else { let k = 5; __mind_load_i8(tex + k) }; __mind_store_i8(at + y * w + x, v); } }
+    return 0;
+}
 fn one_block_two_names(at: i64, tex: i64, w: i64, h: i64) -> i64 {
     for x in 0..w { for y in 0..h { __mind_store_i8(at + y * w + x, __mind_load_i8(tex + (y & 7))); } }
     return 0;
@@ -185,6 +189,7 @@ fn main() -> i64 {
     let d = leaves_head(at, w, h) + leaves_row(at, w, h) + sum_outside(at, w, h) + moves_outside(at, w, h);
     let e = store_in_head(at, map, w, h) + store_under_if(at, w, h) + divides(at, w, h) + load_makes_divisor(at, tex, w, h);
     let f = shifted_base(low + 16, w, h) + freed(w, h) + kept(slot, w, h) + from_a_word(slot, w, h) + square(at, w, h);
+    let k2 = two_lets_of_one_name(big, map, w, h);
     let g = two_forms(at, w, h) + wide_store(at, w, h) + no_range(at, tex, w, h) + one_block_two_names(same, same, w, h);
     let i = head_reads_storage(at, w, h) + two_meanings(at, w, h) + end_read_once(at, w, h) + only_reads(at, w, h);
     let j = along_the_row(at, w, h) + loop_in_row(at, w, h) + hand_written(at, w, h);
