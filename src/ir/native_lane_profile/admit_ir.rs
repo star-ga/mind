@@ -146,12 +146,13 @@ impl Ir<'_> {
                             (false, false) => Ok(Ty::Never),
                         }
                     };
-                    // As in the source walk: an `if` with no value in one branch has none.
-                    let none = |vars: &Values, id: &ValueId| vars.get(id) == Some(&Ty::Unit);
-                    let value = if none(&a, then_result) || none(&b, else_result) {
-                        Ty::Unit
-                    } else {
-                        merged(then_result, else_result)?
+                    // No value in one branch, or writes of two types: the `if` has no value.
+                    let value = match (a.get(then_result), b.get(else_result)) {
+                        (Some(Ty::Unit), _) | (_, Some(Ty::Unit)) => Ty::Unit,
+                        (Some(x), Some(y)) if then_live && else_live => {
+                            unify(*x, *y).unwrap_or(Ty::Unit)
+                        }
+                        _ => merged(then_result, else_result)?,
                     };
                     put(env, *dst, value)?;
                     for (id, left, right) in merges {
