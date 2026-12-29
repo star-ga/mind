@@ -482,7 +482,7 @@ def _tool(argv: list[str], controls: tuple[str, ...]) -> tuple[str, list[str]]:
     """(text, problems): a failed tool, or one whose output lacks its positive controls
     (regexes), is a FAIL for every row reading it, never a vacuous `forbidden` pass."""
     r = subprocess.run(argv, capture_output=True, text=True, timeout=120)
-    text = r.stdout + r.stderr
+    text = (r.stdout + r.stderr).replace("\tcallq  ", "\tcall   ")  # one spelling: an older objdump writes `callq`
     ok = r.returncode == 0 and all(re.search(c, text, re.M) for c in controls)
     return text, [] if ok else [f"{argv[0]} rc={r.returncode} lacks its positive control"]
 
