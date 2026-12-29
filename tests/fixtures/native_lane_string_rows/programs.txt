@@ -2405,15 +2405,15 @@ fn main() -> i64 {
     return f("ab");
 }
 === s5_const | text
-// s5_const: const of type String
+// s5_const: const of type String whose value is no literal alone
 // expected: REFUSE lane.string.const
-const K: String = "ab";
+const K: String = ("ab");
 fn main() -> i64 {
     return 0;
 }
 === s5_const_used | text
-// s5_const_used: const of type String, also used as an argument: the declaration is first in source order
-// expected: REFUSE lane.string.const
+// s5_const_used: const of type String with a literal: a use is the literal
+// expected: ADMIT exit 2
 const K: String = "ab";
 fn take(s: String) -> i64 {
     return s.len;

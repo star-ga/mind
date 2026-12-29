@@ -342,7 +342,7 @@ source.neg_type, 20 source.cast, 21 source.print_argument, 22 source.struct,
   record type is not judged by the walk (the seed reads its fields). A method
   call on a String is `lane.source.method_call`.
 - Refused by name: a `let` annotated String whose init is not a String value
-  (at the let), a String `const`, an assignment to a String name
+  (at the let), a String `const` with another value than one literal, an assignment to a String name
   or to its field, `==` and `!=`, any other operator (two Strings:
   `lane.binop.non_scalar`; one String and an i64: `lane.type.mismatch`),
   unary minus, `!`, a condition (also the operand of `&&` and `||`), a cast, an

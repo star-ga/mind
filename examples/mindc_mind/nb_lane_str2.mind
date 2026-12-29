@@ -14,6 +14,7 @@ import nb_lane_keys;
 import nb_lane_scan;
 import nb_lane_str;
 import nb_const_list;
+import nb_const_use;
 // ---- calls ----
 
 // 1 iff some argument of the call is a String name.
@@ -328,7 +329,7 @@ pub fn nbls_visit(w: i64, node: i64, ctx: i64, env: i64, depth: i64) -> i64 {
         return nbls_v_ident(w, node, ctx, env, depth);
     }
     if k == ast_str_lit() {
-        return nbls_note(w, 16, ast_span_lo(node), depth);
+        return ncu_text_note(w, node, ctx, depth);
     }
     if k == ast_binop() {
         return nbls_v_binop(w, node, env, depth);
@@ -421,14 +422,13 @@ pub fn nbls_drain(w: i64) -> i64 {
     0
 }
 
-// A const item is a leaf: read its span the way the lexer does and note the first well-formed
-// string literal as lane.source.string. A const of type String is noted at the start of the item.
-// The literals of a `[String; N]` are its elements.
+// A const item is a leaf: read its span the way the lexer does and note the first well-formed string literal as
+// lane.source.string, but not one that is a value of the constant itself (ncu_texts_declared).
 pub fn nbls_const_lits(w: i64, it: i64) -> i64 {
     let src: i64 = __mind_load_i64(w);
     let lo: i64 = ast_span_lo(it);
     let hi: i64 = ast_span_hi(it);
-    if nbls_word(src, lo, 1099511627775, 500152823651) * (1 - ncl_texts_declared(src, lo, hi)) == 0 {
+    if nbls_word(src, lo, 1099511627775, 500152823651) * (1 - ncu_texts_declared(src, lo, hi)) == 0 {
         return 0;
     }
     if nbls_idchar_at(src, lo + 5, hi) == 1 {

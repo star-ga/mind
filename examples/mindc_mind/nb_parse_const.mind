@@ -260,14 +260,10 @@ pub fn const_type_is_string(buf: i64, lo: i64, hi: i64) -> i64 {
     1
 }
 
-// Like const_decl, admit uppercase names only, reject duplicate declarations
-// and composite initializers. Return a token index, never an unchecked pointer.
+// Like const_decl, reject duplicate declarations and composite initializers. Return a token
+// index, never an unchecked pointer.
 pub fn const_string_token(toks: Vec, buf: i64, nlo: i64, nhi: i64) -> i64 {
-    let b: i64 = load_byte(buf, nlo);
-    if b < 65 {
-        return 0 - 1;
-    }
-    if b > 90 {
+    if const_name_may(toks, buf, nlo, nhi) == 0 {
         return 0 - 1;
     }
     let np: i64 = const_find_from(toks, buf, 0, nlo, nhi);

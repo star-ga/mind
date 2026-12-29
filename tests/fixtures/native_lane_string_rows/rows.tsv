@@ -430,8 +430,8 @@ s4_store_literal	admit					both	run	S4	read-only bytes: compiled, faults at run
 s4_past_end	admit					both	run	S4	no hidden terminator: byte len is not defined (program error), compiler admits
 s5_result	admit				0	both	run	S5	String as result type (string rung 1)
 s5_binding	admit				0	both	run	S5	let typed String from a literal (string rung 1)
-s5_const	refuse	lane.string.const	3			both	run	S5	const of type String
-s5_const_used	refuse	lane.string.const	3			both	run	S5	const of type String, also used as an argument: the declaration is first in source order
+s5_const	refuse	lane.string.const	3			both	run	S5	const of type String whose value is no literal alone
+s5_const_used	admit				2	both	run	S5	const of type String with a literal: a use is the literal
 s5_assign_name	refuse	lane.string.assign	4			both	run	S5	assignment to the name (target precedes the literal)
 s5_assign_len	refuse	lane.string.assign	4			both	run	S5	assignment to a field (len)
 s5_assign_len_host	refuse	lane.source.struct	4	5		both	host	S5	assignment to a field (len) Host check names lane.source.struct.
