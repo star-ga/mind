@@ -91,7 +91,7 @@ pub fn nbhc_entries(hp: i64, w: i64, p: i64, i: i64, nl: i64) -> i64 {
 // holds an instruction that the reader refuses. The code of the record run stands: one
 // reading serves each round and the check of the finished code.
 pub fn nbhc_op_mask(hp: i64, b: i64, e: i64, ic: i64) -> i64 {
-    let at: i64 = __mind_load_i64(hp + 248) + b * 8;
+    let at: i64 = __mind_load_i64(hp + 256) + b * 8;
     let held: i64 = __mind_load_i64(at);
     if held >= 0 {
         return held;

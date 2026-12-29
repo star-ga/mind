@@ -30,7 +30,8 @@
 //   +200 begin of the open operation, -1 none       +208 jumps times values
 //   +216 jumps outside of the operations, +224 count: (position, target)
 //   +232 where `sub rsp,frame` stands, +240 the frame of the last run
-//   +248 for each entry that begins an operation: the registers that its record code
+//   +248 how often each value is read (nb_opt_home_ops3.mind)
+//   +256 for each entry that begins an operation: the registers that its record code
 //        touches, -1 not read yet (nbhc_op_mask)
 // PART RULE: intrinsics and other parts only.
 
@@ -128,7 +129,7 @@ pub fn nbh_final(plan: i64) -> i64 {
     0
 }
 pub fn nbh_new(n_params: i64, cap: i64) -> i64 {
-    let hp: i64 = nbh_fill(__mind_alloc(256), 32, 0);
+    let hp: i64 = nbh_fill(__mind_alloc(264), 33, 0);
     __mind_store_i64(hp, 1);
     __mind_store_i64(hp + 8, n_params);
     __mind_store_i64(hp + 24, __mind_alloc(cap * 24));
@@ -303,6 +304,34 @@ pub fn nbh_slot(plan: i64, id: i64) -> i64 {
         return id;
     }
     nbh_root(nbh_of(plan), id)
+}
+
+// 1 in the final run for a value that no operation reads.
+pub fn nbh3_dead(hp: i64, id: i64) -> i64 {
+    if __mind_load_i64(hp) != 2 {
+        return 0;
+    }
+    if __mind_load_i64(__mind_load_i64(hp + 160) + id * 8) != 0 {
+        return 0;
+    }
+    (__mind_load_i64(__mind_load_i64(hp + 248) + id * 8) == 0) as i64
+}
+// The table of reads of each value, made by the planner from the log.
+pub fn nbh3_reads(hp: i64) -> i64 {
+    let ns: i64 = __mind_load_i64(hp + 16);
+    let t: i64 = nbh_fill(__mind_alloc(ns * 8 + 8), ns + 1, 0);
+    let n: i64 = __mind_load_i64(hp + 32);
+    let l: i64 = __mind_load_i64(hp + 24);
+    let mut i: i64 = 0;
+    while i < n {
+        if __mind_load_i64(l + i * 24 + 16) == nbh_k_use() {
+            let at: i64 = t + __mind_load_i64(l + i * 24 + 8) * 8;
+            __mind_store_i64(at, __mind_load_i64(at) + 1);
+        }
+        i = i + 1;
+    }
+    __mind_store_i64(hp + 248, t);
+    0
 }
 
 // ---- loops: the same order in both runs ----
