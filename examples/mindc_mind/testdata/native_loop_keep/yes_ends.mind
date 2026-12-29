@@ -9,16 +9,17 @@ fn run(at: i64, w: i64, first: i64, last: i64, top: i64) -> i64 {
     for x in 0..w {
         for y in first..last {
             let v = (((y - top) as f64) * 64.0 / 37.0) as i64; let row = y - first;
-            if row >= 30 { return n; }
+            if row >= 2000 { return n; }
             __mind_store_i8(at + row * w + x, v / 1000 + x); n = n + v % 7;
         }
     }
     return n;
 }
 fn main() -> i64 {
-    let low = 0 - 9223372036854775807 - 1; let high = 9223372036854775807; let at = __mind_alloc(20 * 30);
+    let low = 0 - 9223372036854775807 - 1; let high = 9223372036854775807; let at = __mind_alloc(20 * 2010);
+    for k in 0..40200 { __mind_store_i8(at + k, 0); }
     let a = run(at, 20, low, low + 30, 5); print(a, " "); print(sum(at, 600), "\n");
     let b = run(at, 20, high - 30, high, 0 - 9); print(b, " "); print(sum(at, 600), "\n");
-    let c = run(at, 20, low, high, 5); print(c, " "); print(sum(at, 600), "\n");
+    let c = run(at, 20, low, high, 5); print(c, " "); print(sum(at, 40200), "\n");
     return 0;
 }

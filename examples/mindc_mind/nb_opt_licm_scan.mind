@@ -145,6 +145,10 @@ pub fn nblc_scan(buf: i64, node: i64, mode: i64, lo: i64, hi: i64) -> i64 {
         return nblc_scan(buf, c0, mode, lo, hi);
     }
     if k == 18 {
+        // The arguments of a method call hang at a word that only the list pass reads.
+        if nblc_f(node, 6) != 0 {
+            return nblc_unknown();
+        }
         return nblc_scan(buf, c0, mode, lo, hi);
     }
     if k == 25 {

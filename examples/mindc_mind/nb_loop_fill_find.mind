@@ -37,16 +37,17 @@ pub fn nbff_put(r: i64, k: i64, v: i64) -> i64 {
 }
 
 // ---- the range: `while C < BND { .. ; C = C + 1 }` with a counter that the parser made ----
+// The row test (nb_loop_test.mind) writes word 6 of a loop, the parser leaves it 0: 1 is the
+// loop that it makes from a range, 2 the loop as written that stands behind that one. The
+// second has no row left in the usual case, so a table there would only cost bytes.
 pub fn nbff_made(buf: i64, w: i64, c: i64) -> i64 {
+    if ast_aux(w) != 0 {
+        return nbft_both(ast_aux(w), 1);
+    }
     if span_is_for_counter(buf, ast_span_lo(c), ast_span_hi(c)) == 1 {
         return 1;
     }
-    let v: i64 = ast_child2(w);
-    if v == 0 {
-        // The row test (nb_loop_test.mind) says so of the loop that it makes from a range.
-        return ast_aux(w);
-    }
-    nbl_named(buf, v, ast_span_lo(c), ast_span_hi(c))
+    nbl_named(buf, ast_child2(w), ast_span_lo(c), ast_span_hi(c))
 }
 
 // 1 iff s is `C = C + 1`.

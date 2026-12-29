@@ -16,6 +16,7 @@ import nb_loop_name;
 import nb_loop_near;
 import nb_loop_rows;
 import nb_loop_test_find;
+import nb_loop_test_size;
 import nb_opt_licm_facts;
 import nb_table;
 
@@ -117,7 +118,7 @@ pub fn nbrt_pos(lx: i64, r: i64) -> i64 {
     p
 }
 // The cast that gives e, through the `let`s of the round, or 0.
-pub fn nbrt_cast_of(lx: i64, e: i64, at: i64) -> i64 {
+pub fn nbrt_cast_of(lx: i64, e: i64, scope: i64) -> i64 {
     let s: i64 = nbrt_strip(e);
     if ast_kind(s) == ast_cast() {
         return s;
@@ -125,11 +126,11 @@ pub fn nbrt_cast_of(lx: i64, e: i64, at: i64) -> i64 {
     if ast_kind(s) != ast_ident() {
         return 0;
     }
-    let j: i64 = nbrt_bind(lx, s, at);
-    if j < 0 {
+    let l: i64 = nbrt_bind(lx, s, scope);
+    if l == 0 {
         return 0;
     }
-    nbrt_cast_of(lx, ast_child2(nbrt_body(lx, j)), j)
+    nbrt_cast_of(lx, nbrt_init(l), nbrt_up(l))
 }
 // The step of the chain of the loop for the f64 name p, when it can be read in front of the
 // loop: a number of the source or a name that the loop does not bind. Else 0.
@@ -267,7 +268,7 @@ pub fn nbrt_term(lx: i64, term: i64, movers: i64, corner: i64, acc: i64, j: i64)
     __mind_store_i64(acc, __mind_load_i64(acc) * __mind_load_i64(v));
     let n: i64 = __mind_load_i64(v + 8);
     if n != 0 {
-        __mind_store_i64(acc + 8, nbrt_product(__mind_load_i64(acc + 8), n));
+        __mind_store_i64(acc + 8, nbrt_product(__mind_load_i64(acc + 8), n))
     }
     nbrt_term(lx, term, movers, corner, acc, j + 1)
 }

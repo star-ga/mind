@@ -10,30 +10,42 @@ import nb_frame_array_block;
 import nb_loop_fill_node;
 import nb_loop_fill_proof;
 import nb_loop_fill_pure;
+import nb_loop_fill_ranges;
 import nb_loop_keep_check;
 import nb_loop_keep_proof;
 import nb_opt_licm_check;
 import nb_opt_licm_scan;
 
-// Test-only switch: the shipped source gives 0. No source line reaches it.
+// Test-only switch: the shipped source gives 0. No source line reaches it. 1 shows a violation,
+// 2 shows each pair of loops that has a table.
 pub fn nbkc_test_mode() -> i64 {
     0
 }
 
+// `opt.keep.` and seven more letters, on a line of fd 2.
+pub fn nbkc_say(end: i64) -> i64 {
+    let m: i64 = __mind_alloc(24);
+    __mind_store_i64(m, 8098991015910994031);
+    __mind_store_i64(m + 8, end);
+    __mind_store_i64(m + 16, 10);
+    __mind_write(2, m, 17, 0 - 1)
+}
+
 // rw when the reading `ok` is 1, else the body as written (see the head of the check part).
-pub fn nbkc_answer(body: i64, rw: i64, ok: i64) -> i64 {
+// `pairs` = the pairs of loops with a table.
+pub fn nbkc_answer(body: i64, rw: i64, ok: i64, pairs: i64) -> i64 {
     if ok == 1 {
+        let mut p: i64 = pairs * nbfp_same_word(nbkc_test_mode(), 2);
+        while p > 0 {
+            let _t: i64 = nbkc_say(2314971590340736046);
+            p = p - 1;
+        }
         return rw;
     }
     if nbkc_test_mode() == 0 {
         return body;
     }
-    // "opt.keep.illegal\n"
-    let m: i64 = __mind_alloc(24);
-    __mind_store_i64(m, 8098991015910994031);
-    __mind_store_i64(m + 8, 7809636914145552686);
-    __mind_store_i64(m + 16, 10);
-    let _w: i64 = __mind_write(2, m, 17, 0 - 1);
+    let _w: i64 = nbkc_say(7809636914145552686);
     let bad: i64 = nblc_zeroed();
     __mind_store_i64(bad, 26);
     __mind_store_i64(bad + 8, nblc_f(body, 1));
@@ -73,21 +85,22 @@ pub fn nbkc_names(cx: i64, id: i64) -> i64 {
 }
 
 // rw when it keeps the meaning of the function, else what nbkc_answer gives for a violation.
-pub fn nbkc_verdict(buf: i64, fnn: i64, body: i64, rw: i64) -> i64 {
-    let cx: i64 = __mind_alloc(64);
+pub fn nbkc_verdict(buf: i64, fnn: i64, body: i64, rw: i64, pairs: i64) -> i64 {
+    let cx: i64 = __mind_alloc(72);
     __mind_store_i64(cx, nbfn_text());
     __mind_store_i64(cx + 8, buf);
     __mind_store_i64(cx + 16, fnn);
     __mind_store_i64(cx + 24, body);
     __mind_store_i64(cx + 48, 0);
     __mind_store_i64(cx + 56, 0);
+    __mind_store_i64(cx + 64, 0);
     if nbfc_is(body, 10) * nbfc_is(rw, 10) == 0 {
-        return nbkc_answer(body, rw, 0);
+        return nbkc_answer(body, rw, 0, 0);
     }
     let one: i64 = nbkc_table(cx, rw, 0);
     let two: i64 = nbkc_table(cx, rw, 1);
     if one == 0 {
-        return nbkc_answer(body, rw, 0);
+        return nbkc_answer(body, rw, 0, 0);
     }
     // A table has the rows of the smaller block; one node at two places would be one block.
     let less: i64 = if two == 0 {
@@ -108,11 +121,11 @@ pub fn nbkc_verdict(buf: i64, fnn: i64, body: i64, rw: i64) -> i64 {
     __mind_store_i64(cx + 40, less);
     if tables == 2 {
         if nblc_f(nbfc_stmt(rw, 0), 5) == nblc_f(nbfc_stmt(rw, 1), 5) {
-            return nbkc_answer(body, rw, 0);
+            return nbkc_answer(body, rw, 0, 0);
         }
     }
     if nbkc_names(cx, 70) + nbky_count(body, 30) != 0 {
-        return nbkc_answer(body, rw, 0);
+        return nbkc_answer(body, rw, 0, 0);
     }
-    nbkc_answer(body, rw, nbkc_list(cx, body, 0, rw, tables))
+    nbkc_answer(body, rw, nbkc_list(cx, body, 0, rw, tables), pairs)
 }

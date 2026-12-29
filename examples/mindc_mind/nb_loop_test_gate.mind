@@ -48,7 +48,7 @@ pub fn nbrt_item_end(buf: i64, user_lo: i64, p: i64, c: i64) -> i64 {
 }
 
 // ---- a short look, before anything is allocated ----
-// 1 iff a loop below node has a statement `if c { one call }` with no `else`.
+// 1 iff an `if` below a loop has an arm with one call and nothing in its other arm.
 pub fn nbrt_hopes(node: i64, in_loop: i64) -> i64 {
     if node == 0 {
         return 0;
@@ -63,15 +63,13 @@ pub fn nbrt_hopes(node: i64, in_loop: i64) -> i64 {
     if k != ast_if() {
         return 0;
     }
-    if in_loop == 1 {
-        if nbrt_ends(node) == 1 {
-            return 1;
-        }
-    }
-    if nbrt_hopes(ast_child1(node), 0) == 1 {
+    if in_loop * (nbrt_ends(ast_child1(node), ast_child2(node)) | nbrt_ends(ast_child2(node), ast_child1(node))) == 1 {
         return 1;
     }
-    nbrt_hopes(ast_child2(node), 0)
+    if nbrt_hopes(ast_child1(node), in_loop) == 1 {
+        return 1;
+    }
+    nbrt_hopes(ast_child2(node), in_loop)
 }
 pub fn nbrt_hopes_in(sa: i64, n: i64, i: i64, in_loop: i64) -> i64 {
     if i >= n {
@@ -82,11 +80,18 @@ pub fn nbrt_hopes_in(sa: i64, n: i64, i: i64, in_loop: i64) -> i64 {
     }
     nbrt_hopes_in(sa, n, i + 1, in_loop)
 }
-pub fn nbrt_ends(s: i64) -> i64 {
-    if ast_child2(s) != 0 {
+pub fn nbrt_ends(b: i64, other: i64) -> i64 {
+    if b == 0 {
         return 0;
     }
-    let b: i64 = ast_child1(s);
+    if other != 0 {
+        if ast_kind(other) != ast_block() {
+            return 0;
+        }
+        if ast_aux(other) != 0 {
+            return 0;
+        }
+    }
     if ast_kind(b) != ast_block() {
         return 0;
     }
@@ -104,11 +109,8 @@ pub fn nbrt_ends(s: i64) -> i64 {
 // inliner and in front of all other rules for loops: the lowering runs the inliner again over
 // the new body and finds no leaf call there. A body that the inliner refused is refused there
 // too. `ordered` holds the functions of the program.
-pub fn nbrt_fn_node(buf: i64, node: i64, flags: i64, ordered: i64, n_fns: i64) -> i64 {
+pub fn nbrt_fn_node(buf: i64, node: i64, flags: i64, ordered: i64, n_fns: i64, srt: i64) -> i64 {
     if (flags & nbo_flag_full()) * (nbo_pass_mask() & 16) == 0 {
-        return node;
-    }
-    if nbrt_hopes(ast_child2(node), 0) == 0 {
         return node;
     }
     if ast_span_lo(node) < nbo_user_lo(flags) {
@@ -117,15 +119,23 @@ pub fn nbrt_fn_node(buf: i64, node: i64, flags: i64, ordered: i64, n_fns: i64) -
     if nbrt_marked(buf, nbo_user_lo(flags), ast_span_lo(node)) == 1 {
         return node;
     }
-    nbrt_fn_new(buf, node, nbi_inlined(buf, node, ordered, n_fns), ordered, n_fns)
+    let body: i64 = nbi_inlined(buf, node, ordered, n_fns);
+    if nbrt_hopes(body, 0) == 0 {
+        return node;
+    }
+    nbrt_fn_new(buf, node, body, ordered, n_fns, srt)
 }
-pub fn nbrt_fn_new(buf: i64, node: i64, body: i64, ordered: i64, n_fns: i64) -> i64 {
-    let t: i64 = nlt_fill(buf, nbl_with(node, 5, body), nlt_functions(buf, ordered, n_fns), 0);
+pub fn nbrt_fn_new(buf: i64, node: i64, body: i64, ordered: i64, n_fns: i64, srt: i64) -> i64 {
+    let fns: i64 = nlt_functions(buf, ordered, n_fns);
+    __mind_store_i64(fns + 24, srt);
+    let t: i64 = nlt_fill(buf, nbl_with(node, 5, body), fns, 0);
     if nlt_t(t, 12) != 0 {
         return node;
     }
-    // The table asks this by the node of the function.
-    let _n: i64 = nlt_t_put(t, 1, node);
+    // The table asks this by the node of the function in the program.
+    if nlt_t_put(t, 1, nlt_own_fn(t, ast_child0(node))) == 0 {
+        return node;
+    }
     if nls_reaches_itself(t) == 1 {
         return node;
     }

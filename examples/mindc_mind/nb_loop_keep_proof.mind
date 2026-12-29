@@ -169,12 +169,30 @@ pub fn nbky_still(vx: i64, e: i64, own: i64) -> i64 {
     0
 }
 
-// The value that the name of leaf has in front of statement i of block b, from a `let` of b
-// with nothing between that binds or assigns it, or 0.
-pub fn nbky_before(vx: i64, b: i64, i: i64, leaf: i64) -> i64 {
-    let s: i64 = nbfc_stmt(b, i - 1);
+// A place in the outer round: [block, number of the statement, the place of the `if` that has
+// the block as a branch, or 0].
+pub fn nbky_place(b: i64, i: i64, up: i64) -> i64 {
+    let p: i64 = __mind_alloc(24);
+    __mind_store_i64(p, b);
+    __mind_store_i64(p + 8, i);
+    __mind_store_i64(p + 16, up);
+    p
+}
+
+// The value that the name of leaf has in front of statement i of the block of place p, from a
+// `let` of that block, or of one around it, with nothing between that binds or assigns it; or 0.
+pub fn nbky_before(vx: i64, p: i64, i: i64, leaf: i64) -> i64 {
+    let s: i64 = nbfc_stmt(nblc_f(p, 0), i - 1);
     if s == 0 {
-        return 0;
+        let up: i64 = nblc_f(p, 2);
+        if up == 0 {
+            return 0;
+        }
+        let c: i64 = nblc_f(nbfc_stmt(nblc_f(up, 0), nblc_f(up, 1)), 3);
+        if nbky_scan(vx, c, 1, leaf) + nbky_scan(vx, c, 2, leaf) != 0 {
+            return 0;
+        }
+        return nbky_before(vx, up, nblc_f(up, 1), leaf);
     }
     if nbfc_is(s, 6) == 1 {
         if nblc_hits(nbfv_at(vx, 1), nblc_f(s, 3), nblc_f(leaf, 1), nblc_f(leaf, 2)) == 1 {
@@ -184,13 +202,12 @@ pub fn nbky_before(vx: i64, b: i64, i: i64, leaf: i64) -> i64 {
     if nbky_scan(vx, s, 1, leaf) + nbky_scan(vx, s, 2, leaf) != 0 {
         return 0;
     }
-    nbky_before(vx, b, i - 1, leaf)
+    nbky_before(vx, p, i - 1, leaf)
 }
 
-// 1 iff the inner loop, statement i of block b, starts and ends at the same rows in each
-// outer round.
-pub fn nbky_same_rows(vx: i64, b: i64, i: i64) -> i64 {
-    if nbky_still(vx, nbky_before(vx, b, i, nbfv_at(vx, 6)), 0) == 0 {
+// 1 iff the inner loop, at place p, starts and ends at the same rows in each outer round.
+pub fn nbky_same_rows(vx: i64, p: i64) -> i64 {
+    if nbky_still(vx, nbky_before(vx, p, nblc_f(p, 1), nbfv_at(vx, 6)), 0) == 0 {
         return 0;
     }
     let end: i64 = nblc_f(nblc_f(nbfv_at(vx, 5), 3), 4);
@@ -210,11 +227,11 @@ pub fn nbky_same_rows(vx: i64, b: i64, i: i64) -> i64 {
     if nbky_scan(vx, wo, 2, end) != 1 {
         return 0;
     }
-    nbky_still(vx, nbky_before(vx, b, i, end), end)
+    nbky_still(vx, nbky_before(vx, p, nblc_f(p, 1), end), end)
 }
 
 // ---- one value for a row ----
-// 1 iff e needs the counter, still names of a known type and earlier `let`s of that kind only.
+// 1 iff e needs the counter, still names that are numbers and earlier `let`s of that kind only.
 pub fn nbky_pure(vx: i64, e: i64, at: i64) -> i64 {
     if e == 0 {
         return 0;
@@ -251,10 +268,7 @@ pub fn nbky_name(vx: i64, leaf: i64, at: i64) -> i64 {
         return 0;
     }
     __mind_store_i64(vx + 64, 400);
-    if nbky_outside(vx, leaf) == 0 {
-        return 0;
-    }
-    1
+    nbky_number(vx, leaf)
 }
 
 // Fill word 7 from statement i on. A statement behind the first one with a `continue` is not

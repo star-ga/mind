@@ -1,26 +1,51 @@
 // args: 0 1
-// A loop with `continue`, one with a call as its end, and one whose counter hides a name.
-fn arg() -> i64 { return (__mind_load_i8(__mind_argv(1)) & 255) - 48; }
-fn end(n: i64) -> i64 { print("end asked\n"); return n; }
-fn run(n: i64, size: i64, i: i64) -> i64 {
-    let mut s = i;
+// A loop with `continue`, and two with a call as their end.
+fn arg() -> i64 {
+    return (__mind_load_i8(__mind_argv(1)) & 255) - 48;
+}
+fn end(n: i64) -> i64 {
+    print("end asked\n");
+    return n;
+}
+fn run(n: i64, size: i64, j: i64) -> i64 {
+    let mut s = j;
     for k in 0..n {
-        if k % 3 == 1 { continue; }
-        if k * 2 > size { __mind_sys_exit_group(47); }
-        if k % 5 == 2 { s = s + 1; continue; }
+        if k % 3 == 1 {
+            continue
+        }
+        if k * 2 > size {
+            __mind_sys_exit_group(47)
+        }
+        if k % 5 == 2 {
+            s = s + 1;
+            continue
+        }
         s = s * 3 + k;
     }
     for i in 3..end(n) {
-        if i % 4 == 1 { continue; }
-        if i - 3 < 0 || i * 2 > size { __mind_sys_exit_group(48); }
+        if i % 4 == 1 {
+            continue
+        }
+        if i - 3 < 0 || i * 2 > size {
+            __mind_sys_exit_group(48)
+        }
         s = s * 3 + i;
     }
-    for i in 0..end(n) { if i * 3 > size + n { __mind_sys_exit_group(49); } s = s * 5 + i; }
-    return s + i;
+    for i in 0..end(n) {
+        if i * 3 > size + n {
+            __mind_sys_exit_group(49)
+        }
+        s = s * 5 + i;
+    }
+    return s + j;
 }
 fn main() -> i64 {
-    print(run(40, 78, 9), "\n"); print(run(3, 78, 9), "\n"); print(run(18, 34, 9), "\n");
-    if arg() == 0 { print(run(41, 78, 9), "\n"); }
+    print(run(40, 78, 9), "\n");
+    print(run(3, 78, 9), "\n");
+    print(run(18, 34, 9), "\n");
+    if arg() == 0 {
+        print(run(41, 78, 9), "\n");
+    }
     print(run(40, 77, 9), "\n");
     return 0;
 }

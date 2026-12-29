@@ -1,24 +1,40 @@
+// args: 0
+// A grid filled column by column, and one column that goes beyond its end.
 fn sum(at: i64, n: i64) -> i64 {
     let mut s = 1469598103934665603;
-    for i in 0..n { s = (s ^ (__mind_load_i8(at + i) & 255)) * 1099511628211; }
+    for i in 0..n {
+        s = (s ^ (__mind_load_i8(at + i) & 255)) * 1099511628211;
+    }
     return s;
 }
 fn run(at: i64, size: i64, w: i64, x: i64, a: i64, b: i64) -> i64 {
     let mut n = 0;
     for y in a..b {
         let o = (y * w + x) * 3;
-        if o < 0 || o + 3 > size { __mind_sys_exit_group(41); }
-        __mind_store_i8(at + o, y); __mind_store_i8(at + o + 1, x); __mind_store_i8(at + o + 2, y + x);
+        if o < 0 || o + 3 > size {
+            __mind_sys_exit_group(41)
+        }
+        __mind_store_i8(at + o, y);
+        __mind_store_i8(at + o + 1, x);
+        __mind_store_i8(at + o + 2, y + x);
         n = n + 1;
     }
     return n;
 }
 fn main() -> i64 {
-    let w = 64; let h = 50; let size = w * h * 3; let at = __mind_alloc(size);
+    let w = 64;
+    let h = 50;
+    let size = w * h * 3;
+    let at = __mind_alloc(size);
     let mut n = 0;
-    for i in 0..size { __mind_store_i8(at + i, 0); }
-    for x in 0..w { n = n + run(at, size, w, x, x % 7, h - x % 5); }
-    print(n, "\n"); print(sum(at, size), "\n");
+    for i in 0..size {
+        __mind_store_i8(at + i, 0)
+    }
+    for x in 0..w {
+        n = n + run(at, size, w, x, x % 7, h - x % 5);
+    }
+    print(n, "\n");
+    print(sum(at, size), "\n");
     n = run(at, size, w, 5, 20, 60);
     print("not reached\n");
     return 0;
