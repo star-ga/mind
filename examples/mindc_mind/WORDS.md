@@ -12,6 +12,8 @@ number with two rows, a use without a row and a row without a use are red. A new
 - `pass`: a bit of `nbo_pass_mask`. This mask is no flags word: bit 3 there is the level, 8 here is the loop fill rule.
 - `literal`: child word 0 of an array literal.
 - `name`: a word of the name leaf of a function. The parser leaves words 3 to 6 empty.
+- `loop`: word 6 of a While. The parser leaves it 0. The next free one is 6.
+- `callee`: the second byte of a callee that no source can spell: byte 5, this one, `3`, `0`.
 
 | space | number | owner | meaning |
 |---|---|---|---|
@@ -114,6 +116,7 @@ number with two rows, a use without a row and a row without a use are red. A new
 | pass | 8 | nb_loop_fill.mind | the loop fill rule |
 | pass | 16 | nb_loop_test_gate.mind | the row test |
 | pass | 32 | nb_loop_keep.mind | the counter table rule |
+| pass | 64 | nb_opt_cols.mind | neighbour columns |
 | literal | 0 | nb_parse_node.mind | an array |
 | literal | 1 | nb_parse_node.mind | a tuple |
 | literal | 2-3 | nb_frame_array.mind | the answer about the frame |
@@ -122,3 +125,10 @@ number with two rows, a use without a row and a row without a use are red. A new
 | name | 4 | nb_opt_inline_rw.mind | its body with the calls put in place |
 | name | 5 | nb_narrow_rebind.mind, nb_opt_call_index.mind | the mark 7178 of a refused twin; else, for the first function, the index of all functions |
 | name | 6 | nb_opt_inline_rw.mind | its body behind the hoist |
+| loop | 1 | nb_loop_test.mind | the loop that the row test makes from a range |
+| loop | 2 | nb_loop_test.mind | the loop as written behind that one; no table for it |
+| loop | 3 | nb_loop_ahead_tree.mind | the loop that fills a table in front of a loop |
+| loop | 4 | nb_loop_ahead_tree.mind | the loop that reads this table |
+| loop | 5 | nb_opt_cols_make.mind | the rows that the columns keep as written (`nbfn_rows_kept`); no table for them, and the row test keeps the mark |
+| callee | 70 | nb_table_code.mind | `F`: the block that fills a table |
+| callee | 82 | nb_table_code.mind | `R`: the block of the rows that read it |
