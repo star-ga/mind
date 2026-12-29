@@ -15,7 +15,8 @@
 // statements of that loop, 5 the counter, 6 1 when it goes up at the head of the round, 7 the
 // end, 8 the parts of the test (rows: node, its values or 0), 9 the least values (rows: hidden
 // name, pos, n - 1), 10 the indexes of the check in work, 11 the corner in work, 12 its number, 13
-// names that were asked already, 14 the functions of the program, 15 their count.
+// names that were asked already, 14 the functions of the program, 15 their count, 16 1 when a
+// name was refused (point 6).
 //
 // A SCOPE of the loop is the chain of the `let`s that a statement sees: [the `let`, the scope in
 // front of it, its value, the number of the corner of that value]. 0 is the scope outside.
@@ -351,10 +352,8 @@ pub fn nbrv_shows_other(buf: i64, e: i64) -> i64 {
 // The value of a name that the loop leaves alone, 0 when it is none.
 pub fn nbrv_outside(ex: i64, leaf: i64) -> i64 {
     if nbrv_asked(ex, leaf, 0) == 0 {
-        if nbrv_free(ex, leaf) == 0 {
-            return 0;
-        }
-        if nbrv_other_type(ex, leaf) == 1 {
+        if nbrv_free(ex, leaf) * (1 - nbrv_other_type(ex, leaf)) == 0 {
+            __mind_store_i64(ex + 128, 1);
             return 0;
         }
         __mind_store_i64(nbtb_add(nbrv_x(ex, 13)), leaf)

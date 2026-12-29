@@ -114,6 +114,8 @@ with a step in 0.0 to 2^21, and the loop has at most 2^31 rounds. The program te
 Without it the index is taken as -(n-1) to n-1.
 
 `nb_loop_test_check.mind` reads the finished tree again, with no function of the rule. A tree that it cannot
-follow gives no image and the message `opt.rowtest.illegal`. The programs of the rule are in
+follow is dropped and the function is lowered as written, so a reading that is too strict costs time and
+never a program. A compiler that a test builds with `nbrv_test_mode()` = 1 gives no image there and the
+message `opt.rowtest.illegal` with the number of the point. The programs of the rule are in
 `examples/mindc_mind/testdata/native_row_test`: `yes_*` must change and `no_*` must not, and the output and the
 status are those of the program without the rule.
