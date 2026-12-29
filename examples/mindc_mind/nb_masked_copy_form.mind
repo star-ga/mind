@@ -22,6 +22,7 @@ import nb_loop_fill_value;
 import nb_loop_name;
 import nb_loop_rows;
 import nb_opt_licm_facts;
+import nb_masked_copy_inside;
 
 pub fn nbsp_at(sx: i64, k: i64) -> i64 {
     __mind_load_i64(sx + k * 8)
@@ -118,28 +119,9 @@ pub fn nbsp_name(sx: i64, leaf: i64) -> i64 {
     1
 }
 
-// 1 iff e holds only the key and numbers, so that a condition on it shows nothing but the key.
-pub fn nbsp_only_key(sx: i64, e: i64) -> i64 {
-    if e == 0 {
-        return 0;
-    }
-    let k: i64 = ast_kind(e);
-    if nbfq_leaf(k) == 1 {
-        return 1;
-    }
-    if k == ast_ident() {
-        return nbsp_is_key(sx, e);
-    }
-    if nbfq_unary(k) == 1 {
-        return nbsp_only_key(sx, ast_child0(e));
-    }
-    if k == ast_binop() {
-        return nbsp_only_key(sx, ast_child0(e)) * nbsp_only_key(sx, ast_child1(e));
-    }
-    if k == ast_if() {
-        return nbsp_only_key(sx, ast_child0(e)) * nbsp_only_key(sx, nbfq_only(ast_child1(e))) * nbsp_only_key(sx, nbfq_only(ast_child2(e)));
-    }
-    0
+// 1 iff the condition e is `want` for each key of 0 to 63.
+pub fn nbsp_always(sx: i64, e: i64, want: i64) -> i64 {
+    nbsi_all(nbsp_buf(sx), nbsp_at(sx, 1), e, want)
 }
 
 // 1 iff e has one value for a key, no effect and no way to end the program; its loads go to list 5. `free` 1: each round with
@@ -163,8 +145,8 @@ pub fn nbsp_value(sx: i64, e: i64, free: i64) -> i64 {
     }
     if k == ast_if() {
         let c: i64 = ast_child0(e);
-        let deep: i64 = free * nbsp_only_key(sx, c);
-        return nbsp_value(sx, c, free) * nbsp_value(sx, nbfq_only(ast_child1(e)), deep) * nbsp_value(sx, nbfq_only(ast_child2(e)), deep);
+        let yes: i64 = nbsp_value(sx, nbfq_only(ast_child1(e)), free * nbsp_always(sx, c, 1));
+        return nbsp_value(sx, c, free) * yes * nbsp_value(sx, nbfq_only(ast_child2(e)), free * nbsp_always(sx, c, 0));
     }
     if k != ast_call() {
         return 0;

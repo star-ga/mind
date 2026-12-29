@@ -1,0 +1,101 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// A condition on the key alone, for each key of 0 to 63, for the finder of the column rule (nb_masked_copy_form.mind): a load counts as made in
+// each round only when every condition in front of it goes the same way for all of these keys.
+// PART RULE: intrinsics and other parts only.
+
+import nb_ast;
+import nb_loop_fill_node;
+import nb_loop_fill_value;
+import nb_opt_licm_facts;
+
+// 1 or 0 for the condition e with the key `at`; 2 when anything but the key and numbers stands on the way.
+pub fn nbsi_one(buf: i64, key: i64, e: i64, at: i64) -> i64 {
+    if e == 0 {
+        return 2;
+    }
+    let k: i64 = ast_kind(e);
+    if k == ast_paren() {
+        return nbsi_one(buf, key, ast_child0(e), at);
+    }
+    if k == ast_int_lit() {
+        let v: i64 = nbfn_lit(buf, e);
+        if v * (v - 1) == 0 {
+            return v;
+        }
+        return 2;
+    }
+    if k == ast_if() {
+        let c: i64 = nbsi_one(buf, key, ast_child0(e), at);
+        if c == 1 {
+            return nbsi_one(buf, key, nbfq_only(ast_child1(e)), at);
+        }
+        if c == 0 {
+            return nbsi_one(buf, key, nbfq_only(ast_child2(e)), at);
+        }
+        return 2;
+    }
+    if k != ast_binop() {
+        return 2;
+    }
+    let r: i64 = nbfn_strip(ast_child1(e));
+    if ast_kind(r) != ast_int_lit() {
+        return 2;
+    }
+    let l: i64 = nbfn_strip(ast_child0(e));
+    if ast_kind(l) == ast_ident() {
+        if nbl_named(buf, l, ast_span_lo(key), ast_span_hi(key)) == 0 {
+            return 2;
+        }
+        return nbsi_holds(ast_aux(e), at, nbfn_lit(buf, r));
+    }
+    let x: i64 = nbsi_one(buf, key, l, at);
+    if x == 2 {
+        return 2;
+    }
+    nbsi_holds(ast_aux(e), x, nbfn_lit(buf, r))
+}
+pub fn nbsi_holds(op: i64, a: i64, b: i64) -> i64 {
+    let less: i64 = if a < b {
+        1
+    } else {
+        0
+    };
+    let same: i64 = if a == b {
+        1
+    } else {
+        0
+    };
+    if op == op_lt() {
+        return less;
+    }
+    if op == op_le() {
+        return less + same;
+    }
+    if op == op_gt() {
+        return 1 - less - same;
+    }
+    if op == op_ge() {
+        return 1 - less;
+    }
+    if op == op_eq() {
+        return same;
+    }
+    if op == op_ne() {
+        return 1 - same;
+    }
+    2
+}
+// 1 iff the condition e is `want` for each key of 0 to 63.
+pub fn nbsi_all(buf: i64, key: i64, e: i64, want: i64) -> i64 {
+    let mut at: i64 = 0;
+    while at < 64 {
+        if nbsi_one(buf, key, e, at) != want {
+            return 0;
+        }
+        at = at + 1;
+    }
+    1
+}
