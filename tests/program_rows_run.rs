@@ -48,6 +48,7 @@ tables!(
     print_arms,
     print_order,
     narrow_casts,
+    constant_lists,
     statement_exits,
     arm_names,
     record_order,

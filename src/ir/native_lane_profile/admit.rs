@@ -478,6 +478,9 @@ pub(super) fn source_facts(source: &ast::Module, seed: &Functions, print: bool) 
                 if !attrs.is_empty() {
                     return reject("lane.source.const_attributes");
                 }
+                if let Node::ArrayLit { elements, .. } = value.as_ref() {
+                    return arrays::bind_const(name, ty.as_ref(), elements, &mut globals);
+                }
                 let actual = Source {
                     callees,
                     result: Ty::Unit,

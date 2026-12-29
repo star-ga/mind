@@ -23,6 +23,7 @@ import nb_parse_expr;
 import nb_parse_block;
 import nb_parse_match;
 import nb_parse_arm;
+import nb_const_list;
 import tc_tok_steps;
 
 pub fn parse_primary_ns(toks: Vec, pos: i64, buf: i64, no_struct: i64) -> ParseResult {
@@ -244,30 +245,29 @@ pub fn parse_primary_ns(toks: Vec, pos: i64, buf: i64, no_struct: i64) -> ParseR
         }
         // Top-level `const NAME: TYPE = <int>;` used as a VALUE: inline the
         // value as a synthetic int-lit (mk_syn_intlit, the child1==1 form) —
-        // zero new emit code, the direct twin of the enum-path arm above. A name
-        // that is a local name here (for_var_visible) is NOT inlined
+        // zero new emit code. A name that is a local name here (for_var_visible) is NOT inlined
         // so the emitter's let-env/param lookup wins (mindc-Rust checks env
-        // before the module const table); a non-int / duplicate / absent decl
-        // gives -1 and the ident stays a normal leaf. main.mind has no
-        // top-level const, so its self-compile is byte-identical.
+        // before the module const table); a non-int / duplicate / absent decl gives -1.
         let cd: i64 = const_named(toks, buf, lo, hi);
         if cd >= 0 {
             if for_var_visible(toks, buf, pos - 1, 0, lo, hi) == 0 {
                 return pr_new(pos + 1, const_use(toks, buf, cd, lo, hi));
             }
         }
-        // The same local-wins rule applies to one exact String literal const.
-        // Keep its original quoted source span so the common decoder handles
-        // validation, decoded length and bytes. This grants no MIC trace claim:
-        // native rodata handles remain borrowed, with the existing cap=0 ABI.
+        // The same local-wins rule applies to one exact String literal const, at its quoted
+        // source span. This grants no MIC trace claim: the handle is borrowed (cap=0).
         let cs: i64 = const_string_token(toks, buf, lo, hi);
         if cs >= 0 {
             if for_var_visible(toks, buf, pos - 1, 0, lo, hi) == 0 {
                 return pr_new(pos + 1, ast_new_leaf(ast_str_lit(), tok_lo(toks, cs), tok_hi(toks, cs)));
             }
         }
-        let n: i64 = ast_new_leaf(ast_ident(), lo, hi);
-        return pr_new(pos + 1, n);
+        // `A[` with a constant list A: its one node, which has the values (nb_const_list.mind).
+        let list: i64 = ncl_use(toks, buf, pos, lo, hi);
+        if list != 0 {
+            return pr_new(pos + 1, list);
+        }
+        return pr_new(pos + 1, ast_new_leaf(ast_ident(), lo, hi));
     }
 
     if k == tk_lbracket() {
