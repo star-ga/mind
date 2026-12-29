@@ -11,6 +11,7 @@ import nb_parse_node;
 import nb_parse_result;
 import nb_parse_words;
 import nb_line_end;
+import nb_paren;
 import nb_parse_ops;
 import nb_parse_const;
 import nb_parse_expr;
@@ -342,11 +343,31 @@ pub fn parse_break_continue(toks: Vec, pos: i64, buf: i64, kind: i64) -> ParseRe
     pr_new(after_semi, n)
 }
 
+// 1 when the `return` at `pos` has no value: a line end, a `;` or a `}` stands behind the word.
+pub fn return_alone(toks: Vec, pos: i64, buf: i64) -> i64 {
+    if line_joins(toks, buf, pos) == 0 {
+        return 1;
+    }
+    if tok_kind(toks, pos + 1) == tk_semi() {
+        return 1;
+    }
+    (tok_kind(toks, pos + 1) == tk_rbrace()) as i64
+}
+
+// The node of a `return` with no value, the word at buf[lo..hi). No caller reads the result, so it
+// is 0, with the place of the word: nb_none_due refuses it in a function that has a result. The
+// trace has no such form yet, and the poison leaf refuses it there.
+pub fn return_none(toks: Vec, lo: i64, hi: i64) -> i64 {
+    if paren_free(toks) == 0 {
+        return ast_new_leaf(ast_unsupported(), lo, hi);
+    }
+    ast_new_return(lo, hi, syn_intlit_at(0, lo, hi))
+}
+
 pub fn parse_return(toks: Vec, pos: i64, buf: i64) -> ParseResult {
     let kw_lo: i64 = tok_lo(toks, pos);
-    // A return with no value has no lowering here: the poison leaf refuses it.
-    if line_joins(toks, buf, pos) == 0 {
-        return pr_new(pos + 1, ast_new_leaf(ast_unsupported(), kw_lo, tok_hi(toks, pos)));
+    if return_alone(toks, pos, buf) == 1 {
+        return pr_new(pos + 1 + (tok_kind(toks, pos + 1) == tk_semi()) as i64, return_none(toks, kw_lo, tok_hi(toks, pos)));
     }
     let value: ParseResult = parse_expr(toks, pos + 1, buf);
     let after_v: i64 = pr_pos(value);
