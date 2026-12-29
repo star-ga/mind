@@ -132,19 +132,11 @@ pub fn nbhm_op_mask(hp: i64, c: i64, i: i64, e: i64) -> i64 {
         }
         x = x + 1;
     }
-    let ic: i64 = __mind_load_i64(c + 64);
-    let mut p: i64 = nbhc_word(hp, i, 0);
-    let end: i64 = nbhc_word(hp, e - 1, 0);
-    while p < end {
-        let len: i64 = nbhd_at(__mind_load_i64(hp + 144), __mind_load_i64(hp + 152), p, ic);
-        if len == 0 {
-            let _b: i64 = nbhm_bad(c);
-            return 0;
-        }
-        m = m | __mind_load_i64(ic + 8);
-        p = p + len;
+    let rec: i64 = nbhc_op_mask(hp, i, e - 1, __mind_load_i64(c + 64));
+    if rec < 0 {
+        return nbhm_bad(c);
     }
-    m
+    m | rec
 }
 // 1 when slot `id` is the present place of a value of the operation.
 pub fn nbhm_slot_ok(hp: i64, c: i64, id: i64, i: i64, e: i64) -> i64 {
@@ -261,6 +253,10 @@ pub fn nbh_start(on: i64, n_params: i64, dense: i64) -> i64 {
     }
     nbh_new(n_params, dense * 8 + 512)
 }
+// The bytes of text that nbh_start took.
+pub fn nbh_dense(hp: i64) -> i64 {
+    (__mind_load_i64(hp + 40) - 512) / 8
+}
 // Hang the cell on the HOME context hc; tbl = the type tags of this run.
 pub fn nbh_attach(hc: i64, hp: i64, tbl: i64) -> i64 {
     __mind_store_i64(hc + 88, hp);
@@ -297,6 +293,8 @@ pub fn nbh_plan(hp: i64, code: String, values: i64) -> i64 {
     if __mind_load_i64(hp + 128) == 0 {
         return 0;
     }
+    let nl: i64 = __mind_load_i64(hp + 32);
+    __mind_store_i64(hp + 248, nbh_fill(__mind_alloc(nl * 8 + 8), nl, 0 - 1));
     if nbhc_verify(hp) == 0 {
         return 0 - 1;
     }

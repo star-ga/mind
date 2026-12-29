@@ -246,11 +246,16 @@ pub fn nbl_walk(acc: i64, node: i64) -> i64 {
     0
 }
 
-// The name facts of subtree node (counted once, then filled exactly).
+// The name facts of subtree node. Most subtrees have few: a second walk only for one whose
+// facts did not fit, with the room that the first one counted.
 pub fn nbl_facts(node: i64) -> i64 {
-    let probe: i64 = nbl_acc_new(0);
-    let _c: i64 = nbl_walk(probe, node);
-    let acc: i64 = nbl_acc_new(__mind_load_i64(probe + 8));
+    let small: i64 = nbl_acc_new(32);
+    let _c: i64 = nbl_walk(small, node);
+    let n: i64 = __mind_load_i64(small + 8);
+    if n <= 32 {
+        return small;
+    }
+    let acc: i64 = nbl_acc_new(n);
     let _f: i64 = nbl_walk(acc, node);
     acc
 }
