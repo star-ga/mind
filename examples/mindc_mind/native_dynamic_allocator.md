@@ -158,3 +158,16 @@ native/MLIR emitted runtime bytes match the reassembled reference. The corrected
 runtime is2360 bytes; entry offsets are still supplied by emitted metadata.
 The run used76,681,216 peak cgroup bytes with zero OOM events under2GiB/zero-swap.
 Independent re-execution of the correction remains a separate review step.
+
+## Lists of one size below 1024 bytes
+
+The bins of this runtime held the sizes with one highest bit, as the static
+runtime did. A program that lets lists grow by push frees neighbours that join
+to sizes which no later request has, and each request of the largest size of
+that bin walked over all of them. The repair of the static runtime stands here
+too: below 1024 bytes each multiple of 8 has a list of its own, a map of three
+words at offsets 40, 48 and 56 of the state page names the lists that are not
+empty, and a request takes the head of the first one from its own size on. The
+heads stand from offset 2584 on. From 1024 bytes on the bins and their bound are
+as before. The runtime has 2386 bytes (2360 before); the offsets of its entries
+did not move.

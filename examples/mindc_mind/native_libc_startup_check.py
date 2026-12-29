@@ -251,7 +251,7 @@ def inspect_image(blob, reference, body_size, stack_bytes, reorder):
     loads = [h for h in ph if h[0] == 1]
     assert [h[1] for h in loads] == [4, 5, 4, 6, 6, 4, 6, 6]
     code, meta, relro, ctx, lit, arena, stack = loads[1:]
-    assert code[3] == 0x401000 and code[5] == code[6] == 365 + 2360 + body_size
+    assert code[3] == 0x401000 and code[5] == code[6] == 365 + 2386 + body_size
     assert ctx[2] == 0 and ctx[5:7] == (0, 4096)
     assert arena[2:7] == (0, 0x1000000, 0x1000000, 0, 65536)
     assert lit[3] == 0x800000 and lit[5] == 128
@@ -268,9 +268,9 @@ def inspect_image(blob, reference, body_size, stack_bytes, reorder):
             and h[2] + h[5] <= len(blob)
         )
         previous = h[3] + h[6]
-    startup = 2360 + body_size if reorder else 0
+    startup = 2386 + body_size if reorder else 0
     runtime = 0 if reorder else 365
-    body = 2360 if reorder else 365 + 2360
+    body = 2386 if reorder else 365 + 2386
     assert entry == 0x401000 + startup
     expected = bytearray(reference)
     for kind, value in [(1, ctx[3]), (2, arena[3]), (3, stack[3] + stack[6])]:
