@@ -1,0 +1,265 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Register homes of the HOME lowering, part 15: a machine of terms. It runs the instructions of
+// one operation (nb_opt_home_read.mind reads them) on the terms of nb_opt_home_term.mind and
+// holds what each register, the flags and each slot is then, and what went to memory in which
+// order. nb_opt_home_exec.mind has an arm for each instruction, nb_opt_home_same.mind runs the record form and the final form and compares. An
+// instruction, a width or an operand that no arm names stops the operation (nbhq_stop): the
+// check then says that it does not know, never that it is well.
+// PART RULE: intrinsics and other parts only.
+
+import nb_opt_home_read;
+import nb_opt_home_term;
+
+// The machine: +0 terms of 16 general registers, 16 xmm registers and the flags (0 = as at the
+// begin), +264 slots written, +272 (slot, term) for 32 of them, +784 form (0 record, 1 final),
+// +792 accesses to memory, +800 their terms (24), +992 the mask of the registers written,
+// +1000 the table of terms, +1008 the cell of the entry (nbhx_entry), +1016 the operand cell,
+// +1024 writes to memory so far, +1032 the end of the operation.
+pub fn nbhx_new(t: i64, e: i64, f: i64) -> i64 {
+    let m: i64 = __mind_alloc(1040);
+    __mind_store_i64(m + 784, f);
+    __mind_store_i64(m + 1000, t);
+    __mind_store_i64(m + 1008, e);
+    __mind_store_i64(m + 1016, nbhr_cell());
+    m
+}
+pub fn nbhx_clear(m: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < 272 {
+        __mind_store_i64(m + i, 0);
+        i = i + 8;
+    }
+    __mind_store_i64(m + 792, 0);
+    __mind_store_i64(m + 992, 0);
+    __mind_store_i64(m + 1024, 0);
+    0
+}
+// What stands at the begin. The cell: +0 count, +8 (slot of the record form, place in the final
+// form) for each value that the operation reads (up to 24), +392 the registers that are not the
+// same in both forms, +400 1 = every slot and register holds a value of its own (nbhp_moves).
+pub fn nbhx_entry(m: i64, place: i64) -> i64 {
+    let t: i64 = __mind_load_i64(m + 1000);
+    let e: i64 = __mind_load_i64(m + 1008);
+    if __mind_load_i64(e + 400) == 1 {
+        return nbhq_two(t, nbhq_value(), place, 0);
+    }
+    let f: i64 = __mind_load_i64(m + 784);
+    let n: i64 = __mind_load_i64(e);
+    let mut i: i64 = 0;
+    while i < n {
+        let p: i64 = __mind_load_i64(e + 16 + i * 16);
+        let here: i64 = if f == 0 {
+            64 + __mind_load_i64(e + 8 + i * 16)
+        } else {
+            p
+        };
+        if here == place {
+            return nbhq_two(t, nbhq_value(), p, 0);
+        }
+        i = i + 1;
+    }
+    if place >= 64 {
+        // A slot that the operation does not name as read.
+        if f == 0 {
+            return nbhq_stop(t);
+        }
+        return nbhq_other(t, f);
+    }
+    if ((__mind_load_i64(e + 392) >> place) & 1) == 0 {
+        return nbhq_two(t, nbhq_first(), place, 0);
+    }
+    nbhq_other(t, f)
+}
+// Register r: 0..15 general, 16..31 xmm, 32 the flags.
+pub fn nbhx_reg(m: i64, r: i64) -> i64 {
+    let v: i64 = __mind_load_i64(m + r * 8);
+    if v != 0 {
+        return v;
+    }
+    if r == 4 {
+        return nbhq_stop(__mind_load_i64(m + 1000));
+    }
+    if r == 5 {
+        return nbhq_stop(__mind_load_i64(m + 1000));
+    }
+    let x: i64 = nbhx_entry(m, r);
+    __mind_store_i64(m + r * 8, x);
+    x
+}
+pub fn nbhx_to_reg(m: i64, r: i64, v: i64) -> i64 {
+    __mind_store_i64(m + r * 8, v);
+    __mind_store_i64(m + 992, __mind_load_i64(m + 992) | (1 << r));
+    if r == 4 {
+        return nbhq_stop(__mind_load_i64(m + 1000));
+    }
+    if r == 5 {
+        return nbhq_stop(__mind_load_i64(m + 1000));
+    }
+    0
+}
+pub fn nbhx_slot(m: i64, id: i64) -> i64 {
+    let n: i64 = __mind_load_i64(m + 264);
+    let mut i: i64 = 0;
+    while i < n {
+        if __mind_load_i64(m + 272 + i * 16) == id {
+            return __mind_load_i64(m + 280 + i * 16);
+        }
+        i = i + 1;
+    }
+    nbhx_entry(m, 64 + id)
+}
+pub fn nbhx_to_slot(m: i64, id: i64, v: i64) -> i64 {
+    let n: i64 = __mind_load_i64(m + 264);
+    let mut i: i64 = 0;
+    while i < n {
+        if __mind_load_i64(m + 272 + i * 16) == id {
+            __mind_store_i64(m + 280 + i * 16, v);
+            return 0;
+        }
+        i = i + 1;
+    }
+    if n >= 32 {
+        return nbhq_stop(__mind_load_i64(m + 1000));
+    }
+    __mind_store_i64(m + 272 + n * 16, id);
+    __mind_store_i64(m + 280 + n * 16, v);
+    __mind_store_i64(m + 264, n + 1);
+    0
+}
+
+// ---- the operand that can stand in memory ----
+// The slot of a frame address, or -1.
+pub fn nbhx_frame(x: i64) -> i64 {
+    if __mind_load_i64(x + 40) != 5 {
+        return 0 - 1;
+    }
+    let d: i64 = __mind_load_i64(x + 64);
+    if (d >= 0) as i64 + ((d & 7) != 0) as i64 + (__mind_load_i64(x + 48) >= 0) as i64 != 0 {
+        return 0 - 2;
+    }
+    (0 - d) / 8 - 1
+}
+pub fn nbhx_address(m: i64, x: i64) -> i64 {
+    let t: i64 = __mind_load_i64(m + 1000);
+    let b: i64 = nbhx_reg(m, __mind_load_i64(x + 40));
+    let i: i64 = __mind_load_i64(x + 48);
+    let a: i64 = if i < 0 {
+        b
+    } else {
+        nbhq_add(t, b, nbhx_reg(m, i), 1 << __mind_load_i64(x + 56))
+    };
+    nbhq_scale(t, a, 1, __mind_load_i64(x + 64))
+}
+pub fn nbhx_note(m: i64, v: i64) -> i64 {
+    let n: i64 = __mind_load_i64(m + 792);
+    if n >= 24 {
+        return nbhq_stop(__mind_load_i64(m + 1000));
+    }
+    __mind_store_i64(m + 800 + n * 8, v);
+    __mind_store_i64(m + 792, n + 1);
+    0
+}
+// The other operand, `width` bits of it, zero above; `file` 0 a general register, 16 xmm.
+pub fn nbhx_read(m: i64, x: i64, width: i64, file: i64) -> i64 {
+    let t: i64 = __mind_load_i64(m + 1000);
+    let r: i64 = __mind_load_i64(x + 32);
+    if r >= 0 {
+        if width == 8 {
+            // ah, ch, dh and bh: a byte register above 3 needs a REX byte.
+            if r >= 4 {
+                if __mind_load_i64(x + 16) == 0 {
+                    return nbhq_stop(t);
+                }
+            }
+        }
+        return nbhq_cut(t, width, nbhx_reg(m, r + file));
+    }
+    let s: i64 = nbhx_frame(x);
+    if s >= 0 {
+        return nbhq_cut(t, width, nbhx_slot(m, s));
+    }
+    if s == 0 - 2 {
+        return nbhq_stop(t);
+    }
+    let v: i64 = nbhq_term(t, nbhq_load(), width, nbhx_address(m, x), __mind_load_i64(m + 1024), 0, 0);
+    let _n: i64 = nbhx_note(m, v);
+    v
+}
+// A write to the other operand. A register takes 64 bits, or 32 with zeros above them.
+pub fn nbhx_write(m: i64, x: i64, width: i64, file: i64, v: i64) -> i64 {
+    let t: i64 = __mind_load_i64(m + 1000);
+    let r: i64 = __mind_load_i64(x + 32);
+    if r >= 0 {
+        if width < 32 {
+            return nbhq_stop(t);
+        }
+        return nbhx_to_reg(m, r + file, nbhq_cut(t, width, v));
+    }
+    let s: i64 = nbhx_frame(x);
+    if s >= 0 {
+        if width != 64 {
+            return nbhq_stop(t);
+        }
+        return nbhx_to_slot(m, s, v);
+    }
+    if s == 0 - 2 {
+        return nbhq_stop(t);
+    }
+    let _n: i64 = nbhx_note(m, nbhq_term(t, nbhq_store(), width, nbhx_address(m, x), nbhq_cut(t, width, v), 0, 0));
+    __mind_store_i64(m + 1024, __mind_load_i64(m + 1024) + 1);
+    0
+}
+
+// ---- the two sequences that are one step ----
+// 1 when the bytes at p are the k low bytes of v (k from 1 to 8).
+pub fn nbhx_is(code: i64, p: i64, v: i64, k: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < k {
+        if nbhr_byte(code, p + i) != ((v >> (i * 8)) & 255) {
+            return 0;
+        }
+        i = i + 1;
+    }
+    1
+}
+// The one NaN: mov r10,rax ; btr r10,63 ; movabs r11,INF ; cmp r10,r11 ; jle +10 ; movabs rax,NAN.
+// Its length at p, or 0.
+pub fn nbhx_one_nan(m: i64, code: i64, p: i64) -> i64 {
+    if nbhx_is(code, p, 4607949943578200393, 8) + nbhx_is(code, p + 8, 47945, 2) + nbhx_is(code, p + 10, 9218868437227405312, 8) != 3 {
+        return 0;
+    }
+    if nbhx_is(code, p + 18, 51870605629864269, 7) + nbhx_is(code, p + 25, 9221120237041090560, 8) != 2 {
+        return 0;
+    }
+    let t: i64 = __mind_load_i64(m + 1000);
+    let v: i64 = nbhx_reg(m, 0);
+    let _a: i64 = nbhx_to_reg(m, 0, nbhq_pair(t, 20, 0, v, 0));
+    let _b: i64 = nbhx_to_reg(m, 10, nbhq_pair(t, 21, 0, v, 0));
+    let _c: i64 = nbhx_to_reg(m, 11, nbhq_num(t, 9218868437227405312));
+    let _d: i64 = nbhx_to_reg(m, 32, nbhq_pair(t, 22, 0, v, 0));
+    33
+}
+// movsd xmm1,x ; xor eax,eax ; ucomisd xmm1,xmm1 ; jp end ; movabs rax,MAX ; movmskpd ecx,xmm1 ;
+// and ecx,1 ; add rax,rcx
+pub fn nbhx_repair(m: i64, x: i64, code: i64, q: i64, r: i64, v: i64) -> i64 {
+    if r != 0 {
+        return 0;
+    }
+    if __mind_load_i64(x + 40) != 5 {
+        return 0;
+    }
+    if nbhx_is(code, q + 6, 2366640114, 4) * ((nbhr_int(code, q + 10, 4) == __mind_load_i64(x + 64)) as i64) == 0 {
+        return 0;
+    }
+    if nbhx_is(code, q + 14, 1475713027581329457, 8) + nbhx_is(code, q + 22, 47176, 2) + nbhx_is(code, q + 24, 9223372036854775807, 8) != 3 {
+        return 0;
+    }
+    if nbhx_is(code, q + 32, 529431111143270, 7) + nbhx_is(code, q + 39, 13107528, 3) != 2 {
+        return 0;
+    }
+    let _c: i64 = nbhx_to_reg(m, 1, nbhq_other(__mind_load_i64(m + 1000), 0));
+    q + 42
+}

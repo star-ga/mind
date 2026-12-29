@@ -1,0 +1,323 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Test only, never linked: behind the compiler library in place of selfhost_driver.mind. Every
+// writer of an operation with register homes (nb_opt_home_ops*.mind, the value seam) writes each
+// of its forms, the record form and the final one, for each place that its values can have. The
+// check has to know every form (nb_opt_home_read.mind, nb_opt_home_exec.mind) and to prove it.
+// Two lines go out: `forms N`, `bad N` (the first bad ones by number). Status 0 = all proven.
+
+// The values of the plan: 0 = a, 1 = b, 2 = d, 3.. = slots of an operation.
+fn hf_values() -> i64 {
+    10
+}
+fn hf_cell() -> i64 {
+    let hp: i64 = nbh_new(0, 64);
+    let n: i64 = hf_values();
+    let roots: i64 = __mind_alloc(n * 8);
+    let mut i: i64 = 0;
+    while i < n {
+        __mind_store_i64(roots + i * 8, i);
+        i = i + 1;
+    }
+    let tags: i64 = __mind_alloc(200);
+    __mind_store_i64(tags, n);
+    __mind_store_i64(hp + 16, n);
+    __mind_store_i64(hp + 104, roots);
+    __mind_store_i64(hp + 112, nbh_fill(__mind_alloc(n * 8), n, 0 - 1));
+    __mind_store_i64(hp + 136, nbh_fill(tags + 16, n, 0));
+    __mind_store_i64(hp + 160, nbh_fill(__mind_alloc(n * 8), n, 0));
+    __mind_store_i64(hp + 248, nbh_fill(__mind_alloc(n * 8), n, 1));
+    __mind_store_i64(hp + 144, __mind_alloc(8));
+    __mind_store_i64(hp + 152, 512);
+    hp
+}
+// The forms by number. `v` a literal of the case, `far` an offset. 0-length = no such form.
+fn hf_write(hc: i64, w: i64, v: i64) -> String {
+    let c: String = string_new();
+    let ids: i64 = __mind_alloc(32);
+    __mind_store_i64(ids, 0);
+    __mind_store_i64(ids + 8, 1);
+    if w < 6 {
+        return nbh3_bin(hc, c, 0, hf_op(w), 0 - 1, 0, 0, 0, 1, 2);
+    }
+    if w < 12 {
+        return nbh3_bin(hc, c, 0, op_lt(), hf_cc(w - 6), 0, 0, 0, 1, 2);
+    }
+    if w < 18 {
+        return nbh3_bin(hc, c, 1, hf_op(w - 12), 0 - 1, v, 0, 0, 1, 2);
+    }
+    if w < 24 {
+        return nbh3_bin(hc, c, 1, op_lt(), hf_cc(w - 18), v, 0, 0, 1, 2);
+    }
+    if w < 28 {
+        // A shift: to the left, with the sign, of an unsigned value, of a narrow one.
+        return nbh3_bin(hc, c, 1, if w == 24 { op_shl() } else { op_shr() }, 0 - 1, 1 + (v & 31), if w == 26 { 64 } else { if w == 27 { 32 } else { 0 } }, 0, 1, 2);
+    }
+    if w < 30 {
+        return nbh3_bin(hc, c, 1, if w == 28 { op_div() } else { op_mod() }, 0 - 1, 1 + (v & 1048575), 0, 0, 1, 2);
+    }
+    if w == 30 {
+        return nbh3_const(hc, c, v, 2);
+    }
+    if w == 31 {
+        return nbh3_zero(hc, c, 2);
+    }
+    if w == 32 {
+        return nbh3_jump(hc, c, 0, 0, 0, 1);
+    }
+    if w == 33 {
+        return nbh3_jump(hc, c, 1, v, 0, 1);
+    }
+    if w == 34 {
+        return nbh_copy(hc, c, 0, 2);
+    }
+    if w < 39 {
+        return nbh_fbin(hc, c, w - 35, 0, 1, 2);
+    }
+    if w == 39 {
+        return nbh_fcmp(hc, c, 0, 1);
+    }
+    if w == 40 {
+        return nbh_fconst(hc, c, v, 2);
+    }
+    if w == 41 {
+        return nbh_from_int(hc, c, 0, 2);
+    }
+    if w == 42 {
+        if nbh_final(hc) == 1 {
+            return nbh_to_int(hc, c, 0, 3);
+        }
+        return nbh_mem_end(hc, nb_store_rax(nbfi_trunc_sat(nbh_to_int_open(hc, c, 0, 3), nb_slot_disp(0)), nb_slot_disp(7)));
+    }
+    if w < 45 {
+        return hf_mem(hc, c, 52 + w - 43, ids, 0);
+    }
+    if w < 53 {
+        return hf_mem(hc, c, hf_kind(w - 45), ids, 0);
+    }
+    if w < 61 {
+        return hf_mem(hc, c, hf_kind(w - 53), ids, hf_far(v));
+    }
+    if w == 61 {
+        return nbh_mem_nan(hc, c, ids, 0);
+    }
+    if w == 62 {
+        return nbh_mem_nan(hc, c, ids, hf_far(v));
+    }
+    if w < 71 {
+        return nbh_arg_f(hc, c, w - 63, 0);
+    }
+    if w < 77 {
+        return nb_lsra_arg(hc, 0, c, w - 71);
+    }
+    if w == 77 {
+        return nb_val_load_rax(hc, 0, c);
+    }
+    string_new()
+}
+fn hf_last() -> i64 {
+    78
+}
+fn hf_op(i: i64) -> i64 {
+    if i < 3 {
+        return op_add() + i;
+    }
+    op_bitand() + i - 3
+}
+// setl, setg, sete, setle, setge, setne
+fn hf_cc(i: i64) -> i64 {
+    156 * ((i == 0) as i64) + 159 * ((i == 1) as i64) + 148 * ((i == 2) as i64) + 158 * ((i == 3) as i64) + 157 * ((i == 4) as i64) + 149 * ((i == 5) as i64)
+}
+fn hf_kind(i: i64) -> i64 {
+    if i < 4 {
+        return 2 + i;
+    }
+    13 + i - 4
+}
+fn hf_far(v: i64) -> i64 {
+    if nbim_fits(v) == 0 {
+        return 0 - 129;
+    }
+    if v == 0 {
+        return 3;
+    }
+    v
+}
+fn hf_mem(hc: i64, c: String, kind: i64, ids: i64, far: i64) -> String {
+    if nbh_mem_open(hc, c, kind, ids, 2) + nbh_far(far) != 0 {
+        return nbh_mem(hc, c, kind, ids, 2, far);
+    }
+    nbh_mem_end(hc, nb_emit_intrinsic_ctx(c, kind, ids, 2, 0, 0))
+}
+// The class of the values of form w: 1 = an f64 (a, b, d as bits 0, 1, 2).
+fn hf_f64(w: i64) -> i64 {
+    if w >= 35 {
+        if w < 40 {
+            return 7;
+        }
+        if w <= 41 {
+            return 4;
+        }
+        if w == 42 {
+            return 1;
+        }
+        if w >= 63 {
+            if w < 71 {
+                return 1;
+            }
+        }
+    }
+    0
+}
+// Place number i (0..7) of a value: its slot or a register. The value of a copy, of a store and of
+// the bits of an f64 can have one of the other class.
+fn hf_place(i: i64, f64s: i64) -> i64 {
+    if i == 0 {
+        return 0 - 1;
+    }
+    if f64s == 1 {
+        return 9 * ((i == 1) as i64) + 14 * ((i == 2) as i64) + 15 * ((i == 3) as i64) + 22 * ((i == 4) as i64) + 12 * ((i == 5) as i64) + 17 * ((i == 6) as i64) + 10 * ((i == 7) as i64);
+    }
+    // rbx, r12, r13, r15, rsi, rdi, r8
+    ((i == 2) as i64) + 2 * ((i == 3) as i64) + 4 * ((i == 4) as i64) + 5 * ((i == 5) as i64) + 6 * ((i == 6) as i64) + 7 * ((i == 7) as i64)
+}
+fn hf_literal(i: i64) -> i64 {
+    if i < 6 {
+        return i * i * i - 1;
+    }
+    if i < 9 {
+        return 0 - (1 << (i * 9 - 47));
+    }
+    if i == 9 {
+        return 2147483647;
+    }
+    if i == 10 {
+        return 4096;
+    }
+    if i == 11 {
+        return 9;
+    }
+    if i == 12 {
+        return 5;
+    }
+    if i == 13 {
+        return 3;
+    }
+    4607182418800017409
+}
+fn hf_literals(w: i64) -> i64 {
+    if w == 30 {
+        return 15;
+    }
+    if w == 40 {
+        return 15;
+    }
+    if w >= 12 {
+        if w < 30 {
+            return 14;
+        }
+    }
+    if (w == 33) as i64 + (w == 62) as i64 == 1 {
+        return 14;
+    }
+    if w >= 53 {
+        if w < 61 {
+            return 14;
+        }
+    }
+    1
+}
+fn hf_set(hp: i64, id: i64, c: i64) -> i64 {
+    __mind_store_i64(__mind_load_i64(hp + 112) + id * 8, c);
+    0
+}
+// One form, one set of places: 1 proven, 0 refused, 2 not known, 3 an instruction whose reader
+// disagrees with the reader of the plan.
+fn hf_one(hc: i64, hp: i64, s: i64, w: i64, v: i64) -> i64 {
+    __mind_store_i64(hp, 1);
+    __mind_store_i64(hp + 32, 0);
+    __mind_store_i64(hp + 200, 0 - 1);
+    let rec: String = hf_write(hc, w, v);
+    let e: i64 = __mind_load_i64(hp + 32);
+    __mind_store_i64(hp + 144, string_addr(rec));
+    __mind_store_i64(hp + 152, string_len(rec));
+    __mind_store_i64(hp, 2);
+    __mind_store_i64(hp + 56, 0);
+    let fin: String = hf_write(hc, w, v);
+    let n: i64 = string_len(fin);
+    let ic: i64 = __mind_load_i64(hp + 256);
+    let x: i64 = __mind_load_i64(s + 88);
+    __mind_store_i64(s + 32, 0);
+    __mind_store_i64(s + 96, 0);
+    let mut p: i64 = 0;
+    while p < n {
+        let len: i64 = nbhd_at(string_addr(fin), n, p, ic);
+        if len == 0 {
+            return 3;
+        }
+        if nbhr_next(x, string_addr(fin), p) != p + len {
+            return 3;
+        }
+        p = p + len;
+    }
+    let ok: i64 = nbhp_op(hp, s, __mind_load_i64(hp + 112), string_addr(fin), 0, n, 0, e);
+    if __mind_load_i64(s + 96) == 1 {
+        return 2;
+    }
+    ok
+}
+fn hf_say(word: i64, len: i64, v: i64) -> i64 {
+    let o: i64 = __mind_alloc(64);
+    __mind_store_i64(o, word);
+    let mut at: i64 = 48;
+    let mut r: i64 = v;
+    __mind_store_i8(o + at, 10);
+    while (r > 0) as i64 + (at == 48) as i64 != 0 {
+        at = at - 1;
+        __mind_store_i8(o + at, 48 + r % 10);
+        r = r / 10;
+    }
+    __mind_write(1, o, len, 0 - 1) + __mind_write(1, o + at, 49 - at, 0 - 1)
+}
+pub fn main() -> i64 {
+    let hp: i64 = hf_cell();
+    let hc: i64 = nbh_fill(__mind_alloc(256), 32, 0);
+    __mind_store_i64(hc + 88, hp);
+    let tags: i64 = __mind_load_i64(hp + 136);
+    let s: i64 = nbhp_new(hp);
+    __mind_store_i64(hp + 256, nbhd_cell());
+    // Each value has a reader behind the operation.
+    __mind_store_i64(s + 64, __mind_load_i64(hp + 248));
+    let mut forms: i64 = 0;
+    let mut bad: i64 = 0;
+    let mut w: i64 = 0;
+    while w < hf_last() {
+        let f: i64 = hf_f64(w);
+        let mut k: i64 = 0;
+        while k < 512 {
+            let pa: i64 = hf_place(k & 7, f & 1);
+            let pb: i64 = hf_place((k >> 3) & 7, (f >> 1) & 1);
+            let pd: i64 = hf_place(k >> 6, f >> 2);
+            let _t: i64 = nbh_fill(tags, 3, 0) + hf_set(hp, 0, pa) + hf_set(hp, 1, pb) + hf_set(hp, 2, pd) + hf_set(hp, 7, pd);
+            let mut l: i64 = 0;
+            while l < hf_literals(w) {
+                let r: i64 = hf_one(hc, hp, s, w, hf_literal(l));
+                forms = forms + 1;
+                if r != 1 {
+                    if bad < 40 {
+                        let _b: i64 = hf_say(544501614, 4, w * 1000000 + k * 1000 + l * 10 + r);
+                    }
+                    bad = bad + 1;
+                }
+                l = l + 1;
+            }
+            // Literals on more places than these say nothing new.
+            k = k + 1 + ((hf_literals(w) > 1) as i64) * 2;
+        }
+        w = w + 1;
+    }
+    let _f: i64 = hf_say(35680129544038, 6, forms) + hf_say(543449442, 4, bad);
+    (bad != 0) as i64
+}

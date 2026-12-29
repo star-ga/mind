@@ -1,0 +1,67 @@
+// args: 0 1 4
+// Each kind of an operation with its operands in registers and, for want of registers, in slots:
+// the order of the operands, the width of a load and of a store, a shift with the sign, f64.
+fn arg() -> i64 {
+    return (__mind_load_i8(__mind_argv(1)) & 255) - 48;
+}
+fn ints(at: i64, n: i64, a: i64) -> i64 {
+    let mut s = 0;
+    let mut x = a - 70000;
+    let mut y = a * 1000003;
+    for i in 0..n {
+        let p = at + (i & 7) * 8;
+        let q = at + 64 + (i & 7) * 4;
+        let d = x - y;
+        let e = y - x;
+        let h = (d >> 3) + (e >> 7);
+        __mind_store_i64(p, d);
+        __mind_store_i32(q, e);
+        __mind_store_i16(q + 32, h);
+        __mind_store_i8(q + 64, d);
+        let b1 = __mind_load_i8(q + 64);
+        let b2 = __mind_load_i16(q + 32);
+        let b4 = __mind_load_i32(q);
+        s = s + b1 * 3 + b2 * 5 + b4 * 7 + (__mind_load_i64(p) & 65535);
+        let j = i + 1;
+        s = s + d / 7 + e % 9 + d / j - e % j;
+        s = (s | (h & 12)) ^ (d * e);
+        s = s + (d & x) * 3 - (e | x) + ((y ^ h) & 4095);
+        s = s + (x << 5) - (y << 1) + (s >> 1);
+        x = x + 977;
+        y = y - 31337;
+    }
+    return s;
+}
+fn floats(n: i64, a: i64) -> i64 {
+    let mut u = (a as f64) + 0.5;
+    let mut v = 3.25;
+    let mut w = 0.0 - 2.0;
+    let mut s = 0;
+    for i in 0..n {
+        let k = i as f64;
+        let d = u - v;
+        let q = (u + 7.0) / (v + 1.0);
+        w = w * 0.75 - k;
+        u = v - d * 0.5;
+        v = q - w;
+        if d < q {
+            s = s + 1;
+        }
+        if q >= v {
+            s = s * 2;
+        }
+        s = s + ((d * 1000.0) as i64) - ((w * 10.0) as i64) + ((0.0 - q) as i64);
+    }
+    return s + ((u * 100.0) as i64) + ((v * 1.0e30) as i64);
+}
+fn main() -> i64 {
+    let a = arg();
+    let at = __mind_alloc(256);
+    for i in 0..32 {
+        __mind_store_i64(at + i * 8, i * 1234567);
+    }
+    print(ints(at, 20 + a, a));
+    print(ints(at, 3, 0 - a));
+    print(floats(12 + a, a));
+    return 0;
+}

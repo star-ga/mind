@@ -37834,8 +37834,17 @@ pub fn nb_lower_fn_home_ctx(buf: i64, node: i64, is_entry: i64, calls: i64, ncal
     if plan == 1 {
         let _r: i64 = nbh_back_rod(rod, rod0) + nb_fc_rollback(ctx);
         let fin: NbState = nb_lower_fn_home_run(buf, node, is_entry, calls, ncalls0, srt, frt, uses_argv, ordered, n_fns, rod, ctx, hp);
-        if nbh_proof(hp, fin.code, fin.next_id) == 1 {
+        let proof: i64 = nbh_proof(hp, fin.code, fin.next_id);
+        if proof == 1 {
             return nbh_framed(hp, fin, ctx);
+        }
+        if proof == 2 {
+            // The slots of the record run, or nothing: the caller of `only` has a form of its own.
+            let _s: i64 = nbh_back_rod(rod, rod0) + nb_fc_rollback(ctx);
+            if only == 1 {
+                return nb_poison_state(ncalls0);
+            }
+            return nb_lower_fn_home_run(buf, node, is_entry, calls, ncalls0, srt, frt, uses_argv, ordered, n_fns, rod, ctx, 0);
         }
     }
     let _d: i64 = nbh_report(plan);

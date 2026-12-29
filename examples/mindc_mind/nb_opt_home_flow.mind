@@ -1,0 +1,304 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Register homes of the HOME lowering, part 18: the proof of what stands between the operations.
+// (1) MOVES. At the begin of a loop each value with a register there is IN that register, at its
+// end each one that the loop changes is in its slot again, behind the parameters the kept
+// registers are saved, and before a return they are restored: all of them, not only those that
+// have an instruction. nb_opt_home_check.mind proves that the code is right WITH these moves.
+// (2) CODE OUTSIDE OF THE OPERATIONS is the same in both forms, so it does the same when what it
+// reads is the same. The walk holds the registers that differ. An instruction that reads one, a
+// jump on flags that differ and a call with an argument that differs are refused.
+// PART RULE: intrinsics and other parts only.
+
+import nb_opt_home;
+import nb_opt_home_check;
+import nb_opt_home_exec;
+import nb_opt_home_read;
+import nb_opt_home_same;
+import nb_opt_home_step;
+import nb_opt_home_term;
+import nb_opt_turn;
+
+// ---- the moves of a loop, of the entry and of a return ----
+pub fn nbhp_bits(m: i64) -> i64 {
+    let mut n: i64 = 0;
+    let mut r: i64 = m;
+    while r != 0 {
+        n = n + (r & 1);
+        r = r >> 1;
+    }
+    n
+}
+// What stands in a register or a slot (64 + slot) at the begin.
+pub fn nbhp_was(m: i64, place: i64) -> i64 {
+    nbhq_two(__mind_load_i64(m + 1000), nbhq_value(), place, 0)
+}
+// The final code [q, end) of entry kind k (open, close, enter, leave), loop v: 1 = every move that
+// the plan names is there, and no other.
+pub fn nbhp_moves(hp: i64, s: i64, fin: i64, q: i64, end: i64, k: i64, v: i64) -> i64 {
+    let _t: i64 = nbhq_clear(__mind_load_i64(s));
+    let cell: i64 = __mind_load_i64(s + 8);
+    let m: i64 = __mind_load_i64(s + 24);
+    __mind_store_i64(cell, 0);
+    __mind_store_i64(cell + 400, 1);
+    if nbhp_run(m, fin, q, end) == 0 {
+        return 0;
+    }
+    if __mind_load_i64(m + 792) + __mind_load_i64(__mind_load_i64(s) + 16) != 0 {
+        return 0;
+    }
+    let kept: i64 = __mind_load_i64(hp + 168) & 31;
+    let of: i64 = if k == nbh_k_enter() {
+        0 - 2
+    } else {
+        v
+    };
+    let mut regs: i64 = 0;
+    let mut slots: i64 = 0;
+    if k != nbh_k_leave() {
+        let n: i64 = __mind_load_i64(hp + 128);
+        let mut u: i64 = 0;
+        while u < n {
+            let e: i64 = nbh_unit(hp, u);
+            if __mind_load_i64(e + 32) == of {
+                let r: i64 = nbhr_home(__mind_load_i64(e + 24));
+                let slot: i64 = __mind_load_i64(e);
+                if k == nbh_k_close() {
+                    if __mind_load_i64(e + 40) == 1 {
+                        slots = slots + 1;
+                        if nbhx_slot(m, slot) != nbhp_was(m, r) {
+                            return 0;
+                        }
+                    }
+                } else {
+                    regs = regs | (1 << r);
+                    if nbhx_reg(m, r) != nbhp_was(m, 64 + slot) {
+                        return 0;
+                    }
+                }
+            }
+            u = u + 1;
+        }
+    }
+    if (k == nbh_k_enter()) as i64 + (k == nbh_k_leave()) as i64 == 1 {
+        let mut c: i64 = 0;
+        let mut at: i64 = __mind_load_i64(hp + 16);
+        while c < 5 {
+            if ((kept >> c) & 1) == 1 {
+                let r: i64 = nbhr_home(c);
+                if k == nbh_k_enter() {
+                    slots = slots + 1;
+                    if nbhx_slot(m, at) != nbhp_was(m, r) {
+                        return 0;
+                    }
+                } else {
+                    regs = regs | (1 << r);
+                    if nbhx_reg(m, r) != nbhp_was(m, 64 + at) {
+                        return 0;
+                    }
+                }
+                at = at + 1;
+            }
+            c = c + 1;
+        }
+    }
+    // No register and no slot but these.
+    if __mind_load_i64(m + 992) != regs {
+        return 0;
+    }
+    if __mind_load_i64(m + 264) != slots {
+        return 0;
+    }
+    __mind_store_i64(s + 32, __mind_load_i64(s + 32) | regs);
+    __mind_store_i64(s + 48, (k == nbh_k_leave()) as i64);
+    1
+}
+
+// ---- the registers that differ ----
+// rsp and rbp are the same everywhere: no home, and every emitter keeps them.
+pub fn nbhp_every() -> i64 {
+    nbhr_all() - 48
+}
+// The walk comes to record position p: the ways of the jumps that end here meet.
+pub fn nbhp_at(s: i64, p: i64) -> i64 {
+    let j: i64 = __mind_load_i64(__mind_load_i64(s + 56) + p * 8);
+    if j != 0 {
+        __mind_store_i64(s + 32, __mind_load_i64(s + 32) | (j & nbhr_all()));
+        __mind_store_i64(s + 40, 0);
+        __mind_store_i64(s + 48, 0);
+    }
+    0
+}
+// The jump back of a loop comes in here: every register can differ.
+pub fn nbhp_top(s: i64) -> i64 {
+    __mind_store_i64(s + 32, nbhp_every());
+    __mind_store_i64(s + 40, 0);
+    __mind_store_i64(s + 48, 0);
+    0
+}
+// A place that the walk does not leave behind.
+pub fn nbhp_ends(s: i64) -> i64 {
+    __mind_store_i64(s + 32, 0);
+    __mind_store_i64(s + 40, 0);
+    __mind_store_i64(s + 48, 0);
+    __mind_store_i64(s + 112, 0);
+    0
+}
+pub fn nbhp_jump(hp: i64, s: i64, p: i64, t: i64, differ: i64) -> i64 {
+    __mind_store_i64(s + 40, 0);
+    __mind_store_i64(s + 48, 0);
+    if t > p {
+        let at: i64 = __mind_load_i64(s + 56) + t * 8;
+        __mind_store_i64(at, __mind_load_i64(at) | differ | 1099511627776);
+        return 1;
+    }
+    if nbhc_loop_at(hp, t, p) >= 0 {
+        return 1;
+    }
+    // A short loop inside of one emitter: no register differs here that did not at its begin.
+    let was: i64 = __mind_load_i64(__mind_load_i64(s + 104) + t * 8);
+    ((was | differ) == was) as i64
+}
+
+// The instruction at record position p, outside of every operation; `stops` 1 when nothing runs
+// behind it, `fin` its final form. 1 = it does the same in both forms.
+pub fn nbhp_raw(hp: i64, s: i64, p: i64, len: i64, stops: i64, fin: i64) -> i64 {
+    let code: i64 = __mind_load_i64(hp + 144);
+    let x: i64 = __mind_load_i64(s + 88);
+    let low: i64 = __mind_load_i64(s + 112) & nbhr_all();
+    let j: i64 = __mind_load_i64(s + 32) | low;
+    let loaded: i64 = __mind_load_i64(s + 40);
+    __mind_store_i64(__mind_load_i64(s + 104) + p * 8, j | 1099511627776);
+    if stops == 1 {
+        if nbhr_byte(code, p) == 195 {
+            // The result, and the registers of the caller.
+            if (j & loaded & 65537) != 0 {
+                return 0;
+            }
+            if __mind_load_i64(hp + 168) != 0 {
+                if __mind_load_i64(s + 48) == 0 {
+                    return 0;
+                }
+            }
+        }
+        return 1 + nbhp_ends(s);
+    }
+    let n: i64 = nbhr_next(x, code, p);
+    if n != p + len {
+        return 1 + nbhp_unknown(s);
+    }
+    let op: i64 = __mind_load_i64(x);
+    if op == 232 {
+        // Arguments: rdi, rsi, rdx, rcx, r8, r9 and xmm0..xmm7. Results: rax and xmm0.
+        if (j & loaded & 16712646) != 0 {
+            return 0;
+        }
+        __mind_store_i64(s + 32, (j | 8589873095) - 65537);
+        __mind_store_i64(s + 40, 0);
+        __mind_store_i64(s + 112, 0);
+        return 1;
+    }
+    if op == 3845 {
+        // rax, rdi, rsi, rdx, r10, r8, r9 go in; rax comes back, rcx and r11 are lost.
+        if (j & 1) + (j & loaded & 1988) != 0 {
+            return 0;
+        }
+        __mind_store_i64(s + 32, j | 4294969346);
+        __mind_store_i64(s + 40, 1);
+        return 1;
+    }
+    if (op == 233) as i64 + (op == 235) as i64 == 1 {
+        let ok: i64 = nbhp_jump(hp, s, p, n + nbhr_int(code, __mind_load_i64(x + 80), n - __mind_load_i64(x + 80)), j);
+        let _e: i64 = nbhp_ends(s);
+        return ok;
+    }
+    if nbhr_plain(op, 0) < 0 {
+        if nbhp_raw_slot(s, x) == 0 {
+            return 0;
+        }
+    }
+    let out: i64 = __mind_load_i64(s + 80);
+    let _w: i64 = nbhr_way(x, code, p, out);
+    let r: i64 = __mind_load_i64(out);
+    let w: i64 = __mind_load_i64(out + 8);
+    if (op & 4080) == 3984 {
+        return nbhp_flag(s, x, w, j);
+    }
+    if (r & j) != 0 {
+        // Of a register that setcc wrote the low byte is the same, and of rax perhaps ah too.
+        let small: i64 = (op == 4022) as i64 * (__mind_load_i64(x + 32) >= 0) as i64 + nbhp_al_ah(s, x, code, op);
+        if (r & (j ^ low)) + 1 - small != 0 {
+            return 0;
+        }
+        if op < 64 {
+            __mind_store_i64(s + 40, loaded | w);
+            return 1;
+        }
+    }
+    if (op & 4080) == 112 {
+        return nbhp_jump(hp, s, p, n + nbhr_int(code, n - 1, 1), j);
+    }
+    if (op & 4080) == 3968 {
+        return nbhp_jump(hp, s, p, n + nbhr_int(code, n - 4, 4), j);
+    }
+    if nbhp_frame_ok(hp, x, op, p, fin) == 0 {
+        return 0;
+    }
+    let now: i64 = __mind_load_i64(s + 32);
+    __mind_store_i64(s + 32, (now | w) ^ w);
+    __mind_store_i64(s + 112, ((low | w) ^ w) + (__mind_load_i64(s + 112) & 1099511627776) * ((w & 1) == 0) as i64);
+    __mind_store_i64(s + 40, loaded | w);
+    1
+}
+// 1 for `and al,ah` and `or al,ah` when both bytes are the same: a condition with the parity flag.
+pub fn nbhp_al_ah(s: i64, x: i64, code: i64, op: i64) -> i64 {
+    if (op != 32) as i64 * (op != 8) as i64 != 0 {
+        return 0;
+    }
+    if (__mind_load_i64(x + 16) != 0) as i64 + (nbhr_byte(code, __mind_load_i64(x + 80)) != 224) as i64 != 0 {
+        return 0;
+    }
+    (__mind_load_i64(s + 112) >> 40) & 1
+}
+// setcc r8: the flags are the same; the rest of the register stays what it was.
+pub fn nbhp_flag(s: i64, x: i64, w: i64, j: i64) -> i64 {
+    if (j & nbhr_flags()) != 0 {
+        return 0;
+    }
+    if (__mind_load_i64(x + 32) >= 4) as i64 * (__mind_load_i64(x + 16) == 0) as i64 == 1 {
+        // A second byte: ah behind al, and no other.
+        if __mind_load_i64(x + 32) != 4 {
+            return 0;
+        }
+        __mind_store_i64(s + 112, __mind_load_i64(s + 112) | 1099511627776);
+        return 1;
+    }
+    if (j & w) != 0 {
+        __mind_store_i64(s + 32, (j | w) ^ w);
+        __mind_store_i64(s + 112, __mind_load_i64(s + 112) | w);
+    }
+    __mind_store_i64(s + 40, __mind_load_i64(s + 40) | w);
+    1
+}
+// The slot that an instruction outside of the operations uses holds a value that is made.
+pub fn nbhp_raw_slot(s: i64, x: i64) -> i64 {
+    let id: i64 = nbhx_frame(x);
+    if __mind_load_i64(x + 32) >= 0 {
+        return 1;
+    }
+    if id < 0 {
+        return 1;
+    }
+    let at: i64 = __mind_load_i64(s + 72) + id * 8;
+    __mind_store_i64(at, __mind_load_i64(at) | 1);
+    ((__mind_load_i64(at) & 2) == 0) as i64
+}
+// `sub rsp,frame` of the prologue: the final frame has room for the values and the saves.
+pub fn nbhp_frame_ok(hp: i64, x: i64, op: i64, p: i64, fin: i64) -> i64 {
+    if (op != 129) as i64 + (__mind_load_i64(x + 32) != 4) as i64 + (p >= __mind_load_i64(hp + 176)) as i64 != 0 {
+        return 1;
+    }
+    (nbhr_int(fin, 3, 4) >= 8 * (__mind_load_i64(hp + 16) + nbhp_bits(__mind_load_i64(hp + 168) & 31))) as i64
+}

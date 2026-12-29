@@ -1,0 +1,274 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Register homes of the HOME lowering, part 17: the proof of one operation. The record form and
+// the final form run on the machine of terms (nb_opt_home_step.mind). They are the same when
+//   each value that the operation makes is in the place that the plan names for it, or nobody
+//   reads it (the reads are counted here again, from the log);
+//   the same accesses to memory and the same divisions stand in the same order;
+//   the final form WRITES no register and no slot but those places, the work registers and what
+//   the record form writes too.
+// So an `add` for a `sub`, a `sub` for a `cmp`, 32 bits for 64, two operands turned around and an
+// operation that is not there are found. nb_opt_home_flow.mind checks what stands between the
+// operations, with the registers that are not the same behind them.
+// PART RULE: intrinsics and other parts only.
+
+import nb_opt_home;
+import nb_opt_home_check;
+import nb_opt_home_exec;
+import nb_opt_home_read;
+import nb_opt_home_step;
+import nb_opt_home_term;
+
+// The cell: +0 terms, +8 entry cell of the machines, +16 record machine, +24 final machine,
+// +32 registers that are not the same in both forms now, +40 registers that the record code
+// loaded since the last operation with a result, +48 1 = the kept registers are restored,
+// +56 for each position the registers that are not the same where a jump comes in (+2^40), +64 how
+// often each value is read, +72 for each value 1 = an instruction outside uses its slot, 2 = an
+// operation that makes it is not there, +80 reads and writes of an instruction, +88 operand
+// cell, +96 1 = not known, +104 the state in front of each instruction, +112 registers of which
+// only the low byte is the same (+2^40: ah too).
+pub fn nbhp_new(hp: i64) -> i64 {
+    let n: i64 = __mind_load_i64(hp + 152);
+    let ns: i64 = __mind_load_i64(hp + 16);
+    let s: i64 = nbh_fill(__mind_alloc(120), 15, 0);
+    let t: i64 = nbhq_new();
+    let e: i64 = nbh_fill(__mind_alloc(408), 51, 0);
+    __mind_store_i64(s, t);
+    __mind_store_i64(s + 8, e);
+    __mind_store_i64(s + 16, nbhx_new(t, e, 0));
+    __mind_store_i64(s + 24, nbhx_new(t, e, 1));
+    __mind_store_i64(s + 56, nbh_fill(__mind_alloc(n * 8 + 8), n + 1, 0));
+    __mind_store_i64(s + 72, nbh_fill(__mind_alloc(ns * 8 + 8), ns + 1, 0));
+    __mind_store_i64(s + 80, __mind_alloc(16));
+    __mind_store_i64(s + 88, nbhr_cell());
+    __mind_store_i64(s + 104, nbh_fill(__mind_alloc(n * 8 + 8), n + 1, 0));
+    let reads: i64 = nbh_fill(__mind_alloc(ns * 8 + 8), ns + 1, 0);
+    __mind_store_i64(s + 64, reads);
+    let nl: i64 = __mind_load_i64(hp + 32);
+    let mut l: i64 = __mind_load_i64(hp + 24);
+    let end: i64 = l + nl * 24;
+    while l < end {
+        if __mind_load_i64(l + 16) == nbh_k_use() {
+            let at: i64 = reads + __mind_load_i64(l + 8) * 8;
+            __mind_store_i64(at, __mind_load_i64(at) + 1);
+        }
+        l = l + 24;
+    }
+    s
+}
+pub fn nbhp_unknown(s: i64) -> i64 {
+    __mind_store_i64(s + 96, 1);
+    0
+}
+// rax, rcx, rdx, r10, r11, xmm0, xmm1 and the flags hold no value of the plan.
+pub fn nbhp_work() -> i64 {
+    4295166983
+}
+// The place of value v in the final form: a register, or 64 + the slot of its root. regs = the
+// register of each root now.
+pub fn nbhp_place(hp: i64, regs: i64, v: i64) -> i64 {
+    let r: i64 = nbhc_root(hp, v);
+    let c: i64 = __mind_load_i64(regs + r * 8);
+    if c < 0 {
+        return 64 + r;
+    }
+    nbhr_home(c)
+}
+pub fn nbhp_log(hp: i64, i: i64, w: i64) -> i64 {
+    __mind_load_i64(__mind_load_i64(hp + 24) + i * 24 + w * 8)
+}
+// Run the instructions [p, end) on machine m: 1, or 0 when one is not known or the last one does
+// not end at `end`.
+pub fn nbhp_run(m: i64, code: i64, p: i64, end: i64) -> i64 {
+    let _c: i64 = nbhx_clear(m);
+    let mut x: i64 = p;
+    while x < end {
+        let n: i64 = nbhx_step(m, code, x);
+        if n == 0 {
+            return 0;
+        }
+        x = n;
+    }
+    (x == end) as i64
+}
+
+// Operation [i, e) of the log, its final code at [q, end) of `fin`: 1 the same, 0 not the same.
+// One that is not known says 1 and marks the cell.
+pub fn nbhp_op(hp: i64, s: i64, regs: i64, fin: i64, q: i64, end: i64, i: i64, e: i64) -> i64 {
+    let t: i64 = nbhq_clear(__mind_load_i64(s));
+    __mind_store_i64(s + 32, __mind_load_i64(s + 32) | (__mind_load_i64(s + 112) & nbhr_all()));
+    let a: i64 = __mind_load_i64(s + 16);
+    let b: i64 = __mind_load_i64(s + 24);
+    if nbhp_reads(hp, s, regs, i + 1, e - 1) == 0 {
+        return 1 + nbhp_unknown(s);
+    }
+    let known: i64 = nbhp_run(a, __mind_load_i64(hp + 144), nbhp_log(hp, i, 0), nbhp_log(hp, e - 1, 0)) * nbhp_run(b, fin, q, end);
+    if known == 0 {
+        return 1 + nbhp_unknown(s);
+    }
+    // A count of the accesses first: a missing one is found before their terms are compared.
+    let n: i64 = __mind_load_i64(a + 792);
+    if n != __mind_load_i64(b + 792) {
+        return 0;
+    }
+    let mut j: i64 = 0;
+    while j < n {
+        if __mind_load_i64(a + 800 + j * 8) != __mind_load_i64(b + 800 + j * 8) {
+            return 0;
+        }
+        j = j + 1;
+    }
+    let made: i64 = nbhp_results(hp, s, regs, i + 1, e - 1);
+    if made < 0 {
+        return 0;
+    }
+    if nbhp_only(hp, s, regs, i + 1, e - 1, made) == 0 {
+        return 0;
+    }
+    let _j: i64 = nbhp_behind(s, a, b);
+    // Only an operation that makes nothing can load a register for the code behind it.
+    let mut loaded: i64 = 0;
+    if n + (made & 1) == 0 {
+        loaded = __mind_load_i64(s + 40) | __mind_load_i64(a + 992);
+    }
+    __mind_store_i64(s + 40, loaded);
+    __mind_store_i64(s + 48, 0);
+    if __mind_load_i64(t + 16) == 1 {
+        let _u: i64 = nbhp_unknown(s);
+    }
+    1
+}
+// The values that the entries [i, e) read, with their places. 0 = too many.
+pub fn nbhp_reads(hp: i64, s: i64, regs: i64, i: i64, e: i64) -> i64 {
+    let cell: i64 = __mind_load_i64(s + 8);
+    let mut n: i64 = 0;
+    let mut x: i64 = i;
+    while x < e {
+        if nbhp_log(hp, x, 2) == nbh_k_use() {
+            if n >= 24 {
+                return 0;
+            }
+            let v: i64 = nbhp_log(hp, x, 1);
+            __mind_store_i64(cell + 8 + n * 16, v);
+            __mind_store_i64(cell + 16 + n * 16, nbhp_place(hp, regs, v));
+            n = n + 1;
+        }
+        x = x + 1;
+    }
+    __mind_store_i64(cell, n);
+    __mind_store_i64(cell + 392, __mind_load_i64(s + 32));
+    __mind_store_i64(cell + 400, 0);
+    1
+}
+pub fn nbhp_makes(k: i64) -> i64 {
+    (k == nbh_k_def()) as i64 + (k == nbh_k_copy()) as i64
+}
+// Each value that the entries make is in its place: twice the mask of the registers among these
+// places, + 1 when there is a value; -1 = one is not there and somebody reads it.
+pub fn nbhp_results(hp: i64, s: i64, regs: i64, i: i64, e: i64) -> i64 {
+    let a: i64 = __mind_load_i64(s + 16);
+    let b: i64 = __mind_load_i64(s + 24);
+    let mut m: i64 = 0;
+    let mut some: i64 = 0;
+    let mut x: i64 = i;
+    while x < e {
+        if nbhp_makes(nbhp_log(hp, x, 2)) == 1 {
+            some = 1;
+            let v: i64 = nbhp_log(hp, x, 1);
+            let p: i64 = nbhp_place(hp, regs, v);
+            let want: i64 = nbhx_slot(a, v);
+            let have: i64 = if p < 64 {
+                nbhx_reg(b, p)
+            } else {
+                nbhx_slot(b, p - 64)
+            };
+            if want != have {
+                // Not there: only a value that nobody reads.
+                let at: i64 = __mind_load_i64(s + 72) + v * 8;
+                __mind_store_i64(at, __mind_load_i64(at) | 2);
+                if __mind_load_i64(__mind_load_i64(s + 64) + v * 8) != 0 {
+                    return 0 - 1;
+                }
+                if (__mind_load_i64(at) & 1) == 1 {
+                    return 0 - 1;
+                }
+            }
+            if p < 64 {
+                m = m | (1 << p);
+            }
+        }
+        x = x + 1;
+    }
+    m * 2 + some
+}
+// The final form writes only places of the values that it makes (made / 2 = the registers), work
+// registers, what the record form writes, and slots that the operation has for itself.
+pub fn nbhp_only(hp: i64, s: i64, regs: i64, i: i64, e: i64, made: i64) -> i64 {
+    let a: i64 = __mind_load_i64(s + 16);
+    let b: i64 = __mind_load_i64(s + 24);
+    let free: i64 = (made >> 1) | nbhp_work() | __mind_load_i64(a + 992);
+    let w: i64 = __mind_load_i64(b + 992);
+    if (w & free) != w {
+        return 0;
+    }
+    let n: i64 = __mind_load_i64(b + 264);
+    let mut j: i64 = 0;
+    while j < n {
+        if nbhp_is_place(hp, regs, i, e, 64 + __mind_load_i64(b + 272 + j * 16)) == 0 {
+            return 0;
+        }
+        j = j + 1;
+    }
+    1
+}
+pub fn nbhp_is_place(hp: i64, regs: i64, i: i64, e: i64, place: i64) -> i64 {
+    let mut x: i64 = i;
+    while x < e {
+        let k: i64 = nbhp_log(hp, x, 2);
+        if nbhp_makes(k) + (k == nbh_k_own()) as i64 == 1 {
+            if nbhp_place(hp, regs, nbhp_log(hp, x, 1)) == place {
+                return 1;
+            }
+        }
+        x = x + 1;
+    }
+    0
+}
+// The registers that are not the same in both forms behind the operation.
+pub fn nbhp_behind(s: i64, a: i64, b: i64) -> i64 {
+    let mut m: i64 = __mind_load_i64(a + 992) | __mind_load_i64(b + 992);
+    let mut other: i64 = (__mind_load_i64(s + 32) | m) ^ m;
+    let mut r: i64 = 0;
+    while m != 0 {
+        if (m & 1) == 1 {
+            if nbhx_reg(a, r) != nbhx_reg(b, r) {
+                other = other | (1 << r);
+            }
+        }
+        m = m >> 1;
+        r = r + 1;
+    }
+    __mind_store_i64(s + 32, other);
+    __mind_store_i64(s + 112, 0);
+    0
+}
+
+// Test only: 1 = an instruction that the proof does not know refuses the compile by name
+// (`opt.home.unknown`). Shipped: the function keeps its slots, in silence.
+pub fn nbhp_test_mode() -> i64 {
+    0
+}
+// The answer of the proof (nbh_proof) for a function with such an instruction.
+pub fn nbhp_not_known() -> i64 {
+    if nbhp_test_mode() == 0 {
+        return 2;
+    }
+    let m: i64 = __mind_alloc(24);
+    __mind_store_i64(m, 7308620263538847855);
+    __mind_store_i64(m + 8, 7959953386440127790);
+    __mind_store_i64(m + 16, 10);
+    let _w: i64 = __mind_write(2, m, 17, 0 - 1);
+    0
+}

@@ -17,17 +17,20 @@ import nb_opt_home;
 import nb_opt_home_code;
 import nb_opt_home_code2;
 import nb_opt_home_facts;
+import nb_opt_home_flow;
 import nb_opt_home_ops3;
 import nb_opt_home_share;
 import nb_opt_home_plan;
+import nb_opt_home_same;
 import nb_opt_home_walk;
 import nb_opt_home_image;
 
-// 1 = the final code of m bytes at `fin` is the record code with the plan and nothing else.
+// 1 = the final code of m bytes at `fin` does what the record code does, with the plan and nothing
+// else; 2 = it holds an instruction that the proof does not know.
 pub fn nbhm_verify(hp: i64, fin: i64, m: i64) -> i64 {
     let n: i64 = __mind_load_i64(hp + 152);
     let ns: i64 = __mind_load_i64(hp + 16);
-    let c: i64 = nbh_fill(__mind_alloc(104), 13, 0);
+    let c: i64 = nbh_fill(__mind_alloc(112), 14, 0);
     __mind_store_i64(c, fin);
     __mind_store_i64(c + 8, m);
     __mind_store_i64(c + 16, nbh_fill(__mind_alloc(n * 8 + 16), n + 1, 0 - 1));
@@ -36,6 +39,8 @@ pub fn nbhm_verify(hp: i64, fin: i64, m: i64) -> i64 {
     __mind_store_i64(c + 56, nbhd_cell());
     __mind_store_i64(c + 64, nbhd_cell());
     __mind_store_i64(c + 72, __mind_alloc(n * 24 + 24));
+    let s: i64 = nbhp_new(hp);
+    __mind_store_i64(c + 104, s);
     let _u: i64 = nbhm_units(hp, c, 0 - 1);
     let nl: i64 = __mind_load_i64(hp + 32);
     let mut p: i64 = 0;
@@ -43,6 +48,7 @@ pub fn nbhm_verify(hp: i64, fin: i64, m: i64) -> i64 {
     let mut i: i64 = 0;
     while p < n {
         __mind_store_i64(__mind_load_i64(c + 16) + p * 8, q);
+        let _a: i64 = nbhp_at(s, p);
         let mut j: i64 = nbhm_entry(hp, c, p, q, i, nl);
         // Entries that are no operation of the record code: loops, parameters, returns.
         while j > i {
@@ -61,6 +67,9 @@ pub fn nbhm_verify(hp: i64, fin: i64, m: i64) -> i64 {
         }
         if __mind_load_i64(c + 88) == 1 {
             return 0;
+        }
+        if __mind_load_i64(s + 96) == 1 {
+            return 2;
         }
     }
     __mind_store_i64(__mind_load_i64(c + 16) + n * 8, q);
@@ -107,6 +116,9 @@ pub fn nbhm_op(hp: i64, c: i64, q: i64, i: i64, e: i64) -> i64 {
     // [reg + number]: the same number in both forms (nb_opt_disp.mind), and the one of the sums that
     // nb_opt_addr.mind took in.
     if far != __mind_load_i64(c + 96) + nbhv_more(hp, i) {
+        return nbhm_bad(c);
+    }
+    if nbhp_op(hp, __mind_load_i64(c + 104), __mind_load_i64(c + 32), __mind_load_i64(c), q, end, i, e) == 0 {
         return nbhm_bad(c);
     }
     end
@@ -184,6 +196,9 @@ pub fn nbhm_same(hp: i64, c: i64, n: i64, p: i64, q: i64) -> i64 {
         return len;
     }
     let f: i64 = __mind_load_i64(ic + 32);
+    if nbhp_raw(hp, __mind_load_i64(c + 104), p, len, (f == nbhd_stop()) as i64, fin + q) == 0 {
+        return len + nbhm_bad(c);
+    }
     let mut k: i64 = len;
     if f == nbhd_jcc() {
         k = nbhm_jump(c, rec, fin, p, q, len, __mind_load_i64(ic + 40));
@@ -339,7 +354,8 @@ pub fn nbh_plan(hp: i64, code: String, values: i64) -> i64 {
     __mind_store_i64(hp, 2);
     1
 }
-// After the final run: 1 = the code is proven.
+// After the final run: 1 = the code is proven, 0 = it is refused, 2 = it holds an instruction that
+// the proof does not know: the function keeps its slots.
 pub fn nbh_proof(hp: i64, code: String, values: i64) -> i64 {
     if values != __mind_load_i64(hp + 16) {
         return 0;
@@ -347,7 +363,11 @@ pub fn nbh_proof(hp: i64, code: String, values: i64) -> i64 {
     if __mind_load_i64(hp + 64) != 0 {
         return 0;
     }
-    nbhm_verify(hp, string_addr(code), string_len(code))
+    let says: i64 = nbhm_verify(hp, string_addr(code), string_len(code));
+    if says == 2 {
+        return nbhp_not_known();
+    }
+    says
 }
 
 // The literals of a function are written by each run: the final one starts where the
