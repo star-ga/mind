@@ -174,6 +174,7 @@ import nb_opt_lsra;
 import nb_opt_call_index;
 import nb_opt_inline_rw;
 import nb_opt_note;
+import nb_opt_back;
 import nb_opt_home;
 import nb_opt_home_ops;
 import nb_opt_home_ops2;
@@ -37844,7 +37845,7 @@ pub fn nb_lower_fn_home_ctx(buf: i64, node: i64, is_entry: i64, calls: i64, ncal
         }
     }
     let _d: i64 = nbh_report(plan);
-    __mind_store_i64(node + 56, nbr_tag_refused());
+    __mind_store_i64(node + 56, nbbk_home_tag(plan));
     nb_poison_state(ncalls0)
 }
 
@@ -38261,19 +38262,33 @@ pub fn nb_lower_fn_routed_ctx(buf: i64, node: i64, is_entry: i64, calls: i64, nc
     if nb_fc_begin(ctx, node) == 0 {
         return nb_poison_state(ncalls0);
     }
-    if nbi_opens(buf, node, uses_argv, ordered, n_fns) == 0 {
-        return nb_lower_fn_loops(buf, node, is_entry, calls, ncalls0, srt, frt, uses_argv, ordered, n_fns, rod, route, fobs, ctx);
-    }
-    // The declared body first: what the level Off refuses is refused with the same text (the types of the
-    // arguments of a call that is put in place are checked here). Its code and its literals go.
     let held: i64 = nbi_literals(rod);
-    let off: NbState = nb_lower_fn_way(buf, node, is_entry, calls, ncalls0, srt, frt, uses_argv - nbo_flag_full(), ordered, n_fns, rod, route, fobs, ctx);
-    if off.next_id < 0 {
-        return off;
+    let word: i64 = __mind_load_i64(node + 56);
+    let opens: i64 = nbi_opens(buf, node, uses_argv, ordered, n_fns);
+    if opens < 0 {
+        return nb_poison_state(ncalls0);
     }
-    let _lt: i64 = nbi_literals_back(rod, held);
-    let _fc: i64 = nb_fc_rollback(ctx);
-    nb_lower_fn_loops(buf, node, is_entry, calls, ncalls0, srt, frt, uses_argv, ordered, n_fns, rod, route, fobs, ctx)
+    if opens == 1 {
+        // The declared body first: what the level Off refuses is refused with the same text. Its code goes.
+        let off: NbState = nb_lower_fn_way(buf, node, is_entry, calls, ncalls0, srt, frt, uses_argv - nbo_flag_full(), ordered, n_fns, rod, route, fobs, ctx);
+        if off.next_id < 0 {
+            return off;
+        }
+        if nbbk_body_refused(node, nbi_fn_body(buf, node, uses_argv, ordered, n_fns)) == 1 {
+            let _tb: i64 = nbbk_tell(buf, node, off.next_id);
+            return off;
+        }
+        let _lt: i64 = nbi_literals_back(rod, held) + nb_fc_rollback(ctx);
+    }
+    let full: NbState = nb_lower_fn_loops(buf, node, is_entry, calls, ncalls0, srt, frt, uses_argv, ordered, n_fns, rod, route, fobs, ctx);
+    if nbbk_goes_back(node) == 0 {
+        return full;
+    }
+    __mind_store_i64(node + 56, word);
+    let _lb: i64 = nbi_literals_back(rod, held) + nb_fc_rollback(ctx);
+    let back: NbState = nb_lower_fn_way(buf, node, is_entry, calls, ncalls0, srt, frt, uses_argv - nbo_flag_full(), ordered, n_fns, rod, route, fobs, ctx);
+    let _tl: i64 = nbbk_tell(buf, node, back.next_id);
+    back
 }
 
 // Neighbour columns on their colour tables (nb_opt_cols.mind) come in front of all other rules for
@@ -38286,6 +38301,9 @@ pub fn nb_lower_fn_loops(buf: i64, node: i64, is_entry: i64, calls: i64, ncalls0
         let rod0: i64 = nbh_mark_rod(rod);
         let cs: NbState = nb_lower_fn_rules(buf, node, cols, is_entry, calls, ncalls0, srt, frt, uses_argv, ordered, n_fns, rod, route, fobs, ctx);
         if cs.next_id >= 0 {
+            return cs;
+        }
+        if nbbk_refused(node, cols, cs.next_id) + nbbk_no_code(node) > 0 {
             return cs;
         }
         let _cl: i64 = nbh_back_rod(rod, rod0) + nb_fc_rollback(ctx);
@@ -38302,14 +38320,14 @@ pub fn nb_lower_fn_rules(buf: i64, node: i64, ready: i64, is_entry: i64, calls: 
     let rod0: i64 = nbh_mark_rod(rod);
     if filled != tested {
         let fs: NbState = nb_lower_fn_home_ctx(buf, filled, is_entry, calls, ncalls0, srt, frt, uses_argv, ordered, n_fns, rod, ctx, 0);
-        if nbfl_keeps(filled, fs.next_id) == 1 {
+        if nbfl_keeps(filled, fs.next_id) + nbbk_refused(node, filled, fs.next_id) > 0 {
             return fs;
         }
         let _fl: i64 = nbh_back_rod(rod, rod0) + nb_fc_rollback(ctx);
     }
     if tested != ready {
         let ts: NbState = nb_lower_fn_home_ctx(buf, tested, is_entry, calls, ncalls0, srt, frt, uses_argv, ordered, n_fns, rod, ctx, 0);
-        if nbrt_keeps(tested, ts.next_id) == 1 {
+        if nbrt_keeps(tested, ts.next_id) + nbbk_refused(node, tested, ts.next_id) > 0 {
             return ts;
         }
         let _tl: i64 = nbh_back_rod(rod, rod0) + nb_fc_rollback(ctx);
@@ -38338,14 +38356,14 @@ pub fn nb_lower_fn_way(buf: i64, node: i64, is_entry: i64, calls: i64, ncalls0: 
         if fh.next_id >= 0 {
             return fh;
         }
-        if nbr_refused(node) == 1 {
+        if nbbk_no_code(node) == 1 {
             return fh;
         }
         let _rs: i64 = nbh_back_rod(rod, rod0) + nb_fc_rollback(ctx);
         return nb_lower_fn_ctx(buf, node, is_entry, calls, ncalls0, srt, frt, uses_argv, ordered, n_fns, rod, fobs, ctx);
     }
     if frn < 0 {
-        if nbr_refused(node) == 1 {
+        if nbbk_no_code(node) == 1 {
             return fr;
         }
         let _fc: i64 = nb_fc_rollback(ctx);
@@ -41847,7 +41865,7 @@ pub fn nb_lower_all(acc: NbState, buf: i64, ordered: i64, n_fns: i64, k: i64, ca
 
 pub fn nb_lower_all_ctx(acc: NbState, buf: i64, ordered: i64, n_fns: i64, k: i64, calls: i64, starts: i64, call_owner: i64, entry_idx: i64, srt: i64, frt: i64, uses_argv: i64, rod: i64, route: i64, obs: i64, ctx: i64) -> NbState {
     if k >= n_fns {
-        return acc;
+        return NbState { code: acc.code, next_id: nbis_end(buf, ordered, n_fns, uses_argv, acc.next_id), last_id: 0, ncalls: acc.ncalls };
     }
     // Census X1 capacity: out of arena (nb_arena_low) -> the refused-module
     // sentinel, and no further function is lowered.

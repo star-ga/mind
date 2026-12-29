@@ -3,7 +3,8 @@
 // Part of the MIND project (Machine Intelligence Native Design).
 //
 // Calls put in place, beyond the leaves: one function of the program. The rewrite is in
-// nb_opt_call_rw.mind, the check of its result in nb_opt_call_check.mind.
+// nb_opt_call_rw.mind. The rewrite of the leaves follows (nb_opt_inline_rw.mind), and the check
+// of both together (nb_opt_call_check.mind).
 // PART RULE: intrinsics and other parts only.
 
 import nb_opt_licm_facts;
@@ -11,7 +12,6 @@ import nb_opt_inline;
 import nb_opt_inline_sub;
 import nb_opt_call_body;
 import nb_opt_call_rw;
-import nb_opt_call_check;
 
 // 1 iff the walk of the facts knew each node, and no name has its address taken.
 pub fn nbj_plain_names(facts: i64, i: i64) -> i64 {
@@ -34,8 +34,7 @@ pub fn nbj_refused(body: i64) -> i64 {
     nbl_f(__mind_load_i64(nbl_f(body, 3)), 0) == 26
 }
 
-// The body of fn node with its calls put in place: `body` itself when nothing
-// changed, or a refused body (nbj_refused) when the check sees a difference. Word 5
+// The body of fn node with its calls put in place: `body` itself when nothing changed. Word 5
 // of a changed body holds the nodes that came from callees (nbj_room).
 pub fn nbj_fn(buf: i64, node: i64, body: i64, ordered: i64, n_fns: i64) -> i64 {
     let facts: i64 = nbl_facts(body);
@@ -49,9 +48,6 @@ pub fn nbj_fn(buf: i64, node: i64, body: i64, ordered: i64, n_fns: i64) -> i64 {
     }
     if nbi_cx(cx, 3) != 0 {
         return body;
-    }
-    if nbiv_same(buf, node, nb, ordered, n_fns) == 0 {
-        return nbiv_refused(body);
     }
     nbl_with(nb, 5, nbi_cx(cx, 6))
 }

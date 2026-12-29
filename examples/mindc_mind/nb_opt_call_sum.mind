@@ -1,0 +1,216 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The program as it was declared. The check of the inliners (nb_opt_call_check.mind) compares
+// a rewritten body with the declared one, and it reads the callees from the tree that the
+// rewrites read too. A rewrite that writes into that tree would be compared with its own
+// damage. So each function has a sum over its declared tree, taken before the first rewrite,
+// and each reader asks for it again:
+//   * the function itself, when its body is rewritten and before it is lowered (nbis_opens);
+//   * a callee, before its body is copied and when the check runs it (nbis_kept);
+//   * all functions, when the last one is lowered (nbis_end): a rewrite that wrote into a
+//     callee and then gave up has no check of its own.
+// Another tree has no way back, since the declared form is lost and the level Off would read
+// the damage: `opt.inline.source` on fd 2, and the compile stops.
+// The lowering of a function notes types in the tree of that function. So the sum of a
+// function is taken again when the next one opens.
+// PART RULE: intrinsics and other parts only.
+
+import nb_opt_level;
+import nb_opt_licm_facts;
+import nb_opt_call_kids;
+import nb_opt_call_list;
+import nb_opt_call_own;
+
+// ---- one node ----
+
+// 1 iff word i of node e, which has n children, holds a child or the list of its children.
+pub fn nbis_child(e: i64, n: i64, i: i64) -> i64 {
+    let k: i64 = nbl_f(e, 0);
+    if k == 10 {
+        return i == 3;
+    }
+    if (k - 4) * (k - 19) * (k - 27) == 0 {
+        return i == 4;
+    }
+    if (k - 6) * (k - 21) == 0 {
+        return i == 5;
+    }
+    if (k - 32) * (k - 33) == 0 {
+        return i == 3 || i == 5;
+    }
+    i > 2 && i < 3 + n
+}
+// The word of node e without its children: a copy of e with other children has the same one.
+pub fn nbis_mark(e: i64, n: i64) -> i64 {
+    let mut w: i64 = 17;
+    let mut i: i64 = 0;
+    while i < 8 {
+        if nbis_child(e, n, i) == 0 {
+            w = nbiv_mix(w, nbl_f(e, i));
+        }
+        i = i + 1;
+    }
+    if nbl_f(e, 0) == 19 {
+        w = nbis_fields(w, nbl_f(e, 4), n);
+    }
+    w
+}
+// The names of the fields of a record literal: the first two words of each row.
+pub fn nbis_fields(w0: i64, rows: i64, n: i64) -> i64 {
+    let mut w: i64 = w0;
+    let mut i: i64 = 0;
+    while i < n {
+        w = nbiv_mix(nbiv_mix(w, __mind_load_i64(rows + i * 24)), __mind_load_i64(rows + i * 24 + 8));
+        i = i + 1;
+    }
+    w
+}
+
+// ---- a tree ----
+
+// A name or a type: its kind and its text. The other words are notes of the lowering.
+pub fn nbis_leaf(w: i64, e: i64) -> i64 {
+    if e == 0 {
+        return nbiv_mix(w, 0);
+    }
+    nbiv_mix(nbiv_mix(nbiv_mix(w, nbl_f(e, 0)), nbl_f(e, 1)), nbl_f(e, 2))
+}
+// The sum of the tree at e behind w: each word of each node, and the place of each child.
+// `left` holds the number of nodes that the walk can still read, so it ends in a ring too.
+pub fn nbis_tree(w0: i64, e: i64, left: i64) -> i64 {
+    if e == 0 {
+        return nbiv_mix(w0, 0);
+    }
+    let more: i64 = __mind_load_i64(left);
+    if more == 0 {
+        return w0;
+    }
+    __mind_store_i64(left, more - 1);
+    let k: i64 = nbl_f(e, 0);
+    if k == 2 {
+        return nbiv_mix(nbis_leaf(w0, e), nbl_f(e, 7));
+    }
+    let n: i64 = nbik_count(e);
+    let mut w: i64 = nbiv_mix(w0, nbis_mark(e, n));
+    if (k - 4) * (k - 6) * (k - 21) == 0 {
+        w = nbis_leaf(w, nbl_f(e, 3));
+    }
+    if k == 6 {
+        w = nbis_leaf(w, nbl_f(e, 4));
+    }
+    let mut i: i64 = 0;
+    while i < n {
+        let c: i64 = nbik_kid(e, i);
+        w = nbis_tree(nbiv_mix(w, c), c, left);
+        i = i + 1;
+    }
+    w
+}
+// The sum of function f: its parameters and its declared body.
+pub fn nbis_sum(f: i64, left: i64) -> i64 {
+    let n: i64 = nbl_f(f, 6) / 2;
+    let mut w: i64 = nbiv_mix(n, nbl_f(f, 5));
+    let mut i: i64 = 0;
+    while i < n {
+        let p: i64 = __mind_load_i64(nbl_f(f, 4) + i * 8);
+        w = nbis_leaf(nbis_leaf(w, nbl_f(p, 3)), nbl_f(p, 4));
+        i = i + 1;
+    }
+    nbis_tree(w, nbl_f(f, 5), left)
+}
+
+// ---- the sums of the module ----
+
+// 1 iff the declared tree of function f has its sum and its number of nodes (the walk may read
+// one node more, and that one must be left). A module of one function has no callee,
+// and so no list and no sum.
+pub fn nbis_kept(buf: i64, ordered: i64, n_fns: i64, f: i64) -> i64 {
+    let r: i64 = nbio_row(buf, ordered, n_fns, f);
+    if n_fns < 2 {
+        return 1;
+    }
+    let left: i64 = nbio_open(ordered, n_fns) + 8;
+    if r != 0 {
+        __mind_store_i64(left, __mind_load_i64(r + 24) + 1);
+        let same: i64 = __mind_load_i64(r + 16) == nbis_sum(f, left);
+        if same * __mind_load_i64(left) == 1 {
+            return 1;
+        }
+    }
+    __mind_store_i64(left + 8, 1);
+    0
+}
+pub fn nbis_take(buf: i64, ordered: i64, n_fns: i64, f: i64) -> i64 {
+    let r: i64 = nbio_row(buf, ordered, n_fns, f);
+    if r != 0 {
+        let left: i64 = nbio_open(ordered, n_fns) + 8;
+        __mind_store_i64(left, 1099511627776);
+        __mind_store_i64(r + 16, nbis_sum(f, left));
+        __mind_store_i64(r + 24, 1099511627776 - __mind_load_i64(left))
+    }
+    0
+}
+// Function node opens, and no pass has read it yet: the sum of each function at the first one,
+// and then the sum of the function that was lowered in front of it. -1 when a sum was wrong:
+// no rewrite reads the trees any more.
+pub fn nbis_begin(buf: i64, ordered: i64, n_fns: i64, node: i64) -> i64 {
+    let at: i64 = nbio_open(ordered, n_fns);
+    if at == 0 {
+        return 0;
+    }
+    if __mind_load_i64(at + 16) != 0 {
+        return 0 - 1;
+    }
+    let last: i64 = __mind_load_i64(at);
+    if last == 0 {
+        let mut i: i64 = 0;
+        while i < n_fns {
+            let _t: i64 = nbis_take(buf, ordered, n_fns, __mind_load_i64(ordered + i * 8));
+            i = i + 1;
+        }
+    } else {
+        let _l: i64 = nbis_take(buf, ordered, n_fns, last);
+    }
+    __mind_store_i64(at, node);
+    0
+}
+// The rewrites of function node are done. `made` when no sum was wrong up to here, for this
+// function or for a callee that the check has read; else -1, and the compile stops.
+pub fn nbis_opens(buf: i64, ordered: i64, n_fns: i64, node: i64, made: i64) -> i64 {
+    if n_fns < 2 {
+        return made;
+    }
+    let _k: i64 = nbis_kept(buf, ordered, n_fns, node);
+    nbis_answer(ordered, n_fns, made)
+}
+// All functions of the module are lowered: `state` when no sum is wrong, else -1. A state
+// below 0 is a refused module, and it stays.
+pub fn nbis_end(buf: i64, ordered: i64, n_fns: i64, flags: i64, state: i64) -> i64 {
+    if state < 0 || (flags & nbo_flag_full()) == 0 || n_fns < 2 {
+        return state;
+    }
+    // The last function has the notes of its own lowering, so its sum is taken again.
+    if nbis_begin(buf, ordered, n_fns, __mind_load_i64(ordered)) < 0 {
+        return 0 - 1;
+    }
+    let mut i: i64 = 0;
+    while i < n_fns {
+        let _a: i64 = nbis_kept(buf, ordered, n_fns, __mind_load_i64(ordered + i * 8));
+        i = i + 1;
+    }
+    nbis_answer(ordered, n_fns, state)
+}
+// `right` when no sum was wrong up to here; else one line on fd 2 and -1.
+pub fn nbis_answer(ordered: i64, n_fns: i64, right: i64) -> i64 {
+    if __mind_load_i64(nbio_open(ordered, n_fns) + 16) == 0 {
+        return right;
+    }
+    let m: i64 = __mind_alloc(24);
+    __mind_store_i64(m, 7596568069497188463);
+    __mind_store_i64(m + 8, 7165919078634120558);
+    __mind_store_i64(m + 16, 2661);
+    let _w: i64 = __mind_write(2, m, 18, 0 - 1);
+    0 - 1
+}

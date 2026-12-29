@@ -19,6 +19,7 @@
 
 import nb_const_list;
 import nb_opt_level;
+import nb_opt_call_own;
 import nb_opt_licm_facts;
 
 pub fn nbix_hash(buf: i64, lo: i64, hi: i64) -> i64 {
@@ -168,6 +169,7 @@ pub fn nbi_level(buf: i64, ordered: i64, n_fns: i64, user_lo: i64, src_len: i64)
     let flags: i64 = nbo_opt_flags(buf, user_lo, src_len);
     if flags != 0 {
         let _b: i64 = nbix_build(buf, ordered, n_fns);
+        let _o: i64 = nbio_build(buf, ordered, n_fns);
     }
     flags
 }

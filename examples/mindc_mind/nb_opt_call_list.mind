@@ -8,29 +8,33 @@
 
 import nb_opt_licm_facts;
 import nb_opt_call_kids;
+import nb_opt_call_own;
 
 // ---- the run cell: +0 buf, +8 functions, +16 their count, +24 names (rows of lo, hi,
 // word), +32 count of names, +40 first name of the open function, +48 events (kind,
 // word), +56 count or place, +64 1 = compare, +72 1 = different, +80 open callees,
 // +88 count of the list, +96 room of the list, +104 room of the names, +112 1 = the
-// open callee gives no value ----
+// open callee gives no value, +120 log of the words (name, word), +128 its count, +136
+// its room, +144 sum of the reads behind the last event, +152 their count ----
 pub fn nbiv_g(ck: i64, k: i64) -> i64 {
     __mind_load_i64(ck + k * 8)
 }
 pub fn nbiv_new(buf: i64, ordered: i64, n_fns: i64) -> i64 {
-    let ck: i64 = __mind_alloc(120);
+    let ck: i64 = __mind_alloc(160);
     let mut i: i64 = 0;
-    while i < 15 {
+    while i < 20 {
         __mind_store_i64(ck + i * 8, 0);
         i = i + 1;
     }
     __mind_store_i64(ck, buf);
     __mind_store_i64(ck + 8, ordered);
     __mind_store_i64(ck + 16, n_fns);
-    __mind_store_i64(ck + 24, __mind_alloc(8 * 24));
+    __mind_store_i64(ck + 24, __mind_alloc(8 * 48));
     __mind_store_i64(ck + 104, 8);
     __mind_store_i64(ck + 48, __mind_alloc(8 * 16));
     __mind_store_i64(ck + 96, 8);
+    __mind_store_i64(ck + 120, __mind_alloc(8 * 16));
+    __mind_store_i64(ck + 136, 8);
     ck
 }
 pub fn nbiv_bad(ck: i64) -> i64 {
@@ -42,6 +46,32 @@ pub fn nbiv_mix(a: i64, b: i64) -> i64 {
     (h ^ (h >> 29)) * 6364136223846793005 + 1442695040888963407
 }
 
+// The room of the check: a table of nbiv_rows() rows does not grow. The answer is then no for
+// this function, whatever the machine holds, and the function keeps its declared form.
+pub fn nbiv_rows() -> i64 {
+    524288
+}
+pub fn nbiv_full(ck: i64, n: i64) -> i64 {
+    if n < nbiv_rows() {
+        return 0;
+    }
+    1 + nbiv_bad(ck)
+}
+
+// A raw load is no event of its own. The leaf rewrite puts the text of an argument at the place
+// of its parameter, so the loads of one call may change places with each other. Nothing can
+// see that. The word of a load holds its address and how many events ran before it. The next
+// event holds the count and the sum of the loads in front of it, in any order.
+pub fn nbiv_load(ck: i64, word: i64) -> i64 {
+    let w: i64 = nbiv_mix(nbiv_mix(17, word), nbiv_g(ck, 7));
+    __mind_store_i64(ck + 144, nbiv_g(ck, 18) + w);
+    __mind_store_i64(ck + 152, nbiv_g(ck, 19) + 1);
+    w
+}
+pub fn nbiv_with_loads(ck: i64, word: i64) -> i64 {
+    nbiv_mix(nbiv_mix(word, nbiv_g(ck, 18)), nbiv_g(ck, 19))
+}
+
 // The next event: written, or compared with the list. Its place is the answer.
 pub fn nbiv_event(ck: i64, kind: i64, word: i64) -> i64 {
     let n: i64 = nbiv_g(ck, 7);
@@ -51,12 +81,17 @@ pub fn nbiv_event(ck: i64, kind: i64, word: i64) -> i64 {
         }
     } else {
         if n >= nbiv_g(ck, 12) {
+            if nbiv_full(ck, n) == 1 {
+                return 0;
+            }
             let _g: i64 = nbiv_grow(ck, n);
         }
         __mind_store_i64(nbiv_g(ck, 6) + n * 16, kind);
-        __mind_store_i64(nbiv_g(ck, 6) + n * 16 + 8, word)
+        __mind_store_i64(nbiv_g(ck, 6) + n * 16 + 8, nbiv_with_loads(ck, word))
     }
     __mind_store_i64(ck + 56, n + 1);
+    __mind_store_i64(ck + 144, 0);
+    __mind_store_i64(ck + 152, 0);
     nbiv_mix(kind, n)
 }
 pub fn nbiv_next_is(ck: i64, kind: i64, word: i64) -> i64 {
@@ -65,7 +100,7 @@ pub fn nbiv_next_is(ck: i64, kind: i64, word: i64) -> i64 {
         return 0;
     }
     let e: i64 = nbiv_g(ck, 6) + n * 16;
-    __mind_load_i64(e) == kind && __mind_load_i64(e + 8) == word
+    __mind_load_i64(e) == kind && __mind_load_i64(e + 8) == nbiv_with_loads(ck, word)
 }
 pub fn nbiv_grow(ck: i64, n: i64) -> i64 {
     let d: i64 = __mind_alloc(n * 32);
@@ -85,65 +120,149 @@ pub fn nbiv_copy(src: i64, dst: i64, n: i64) -> i64 {
 
 // ---- names ----
 pub fn nbiv_row(ck: i64, i: i64) -> i64 {
-    nbiv_g(ck, 3) + i * 24
+    nbiv_g(ck, 3) + i * 48
 }
 pub fn nbiv_bind(ck: i64, leaf: i64, word: i64) -> i64 {
     let n: i64 = nbiv_g(ck, 4);
     if n >= nbiv_g(ck, 13) {
+        if nbiv_full(ck, n) == 1 {
+            return 0;
+        }
         let _g: i64 = nbiv_more_names(ck, n);
     }
     let r: i64 = nbiv_row(ck, n);
     __mind_store_i64(r, nbl_f(leaf, 1));
     __mind_store_i64(r + 8, nbl_f(leaf, 2));
     __mind_store_i64(r + 16, word);
+    __mind_store_i64(r + 24, 0);
     __mind_store_i64(ck + 32, n + 1);
     0
 }
 pub fn nbiv_more_names(ck: i64, n: i64) -> i64 {
-    let d: i64 = __mind_alloc(n * 48);
-    let _c: i64 = nbiv_copy(nbiv_g(ck, 3), d, n * 3);
+    let d: i64 = __mind_alloc(n * 96);
+    let _c: i64 = nbiv_copy(nbiv_g(ck, 3), d, n * 6);
     __mind_store_i64(ck + 24, d);
     __mind_store_i64(ck + 104, n * 2);
     0
 }
-// The row of the innermost name like `leaf` in the open function, or 0.
-pub fn nbiv_find(ck: i64, leaf: i64, i: i64) -> i64 {
-    if i < nbiv_g(ck, 5) {
+// 1 iff leaf spells the name of row r.
+pub fn nbiv_is(ck: i64, leaf: i64, r: i64) -> i64 {
+    nbio_text(nbiv_g(ck, 0), nbl_f(leaf, 1), nbl_f(leaf, 2), __mind_load_i64(r), __mind_load_i64(r + 8))
+}
+// The place of the innermost name like `leaf` in the open function, or -1.
+pub fn nbiv_find(ck: i64, leaf: i64) -> i64 {
+    let mut i: i64 = nbiv_g(ck, 4) - 1;
+    while i >= nbiv_g(ck, 5) {
+        let r: i64 = nbiv_row(ck, i);
+        if nbiv_is(ck, leaf, r) == 1 {
+            return i;
+        }
+        i = i - 1;
+    }
+    0 - 1
+}
+pub fn nbiv_read(ck: i64, leaf: i64) -> i64 {
+    let i: i64 = nbiv_find(ck, leaf);
+    if i < 0 {
+        return nbiv_mix(2, nbiv_text(ck, leaf));
+    }
+    __mind_load_i64(nbiv_row(ck, i) + 16)
+}
+// Name i gets a word. The log keeps the old one, for the way back at the end of an arm.
+pub fn nbiv_set(ck: i64, i: i64, word: i64) -> i64 {
+    let n: i64 = nbiv_g(ck, 16);
+    if n >= nbiv_g(ck, 17) {
+        if nbiv_full(ck, n) == 1 {
+            return 0;
+        }
+        let d: i64 = __mind_alloc(n * 32);
+        let _c: i64 = nbiv_copy(nbiv_g(ck, 15), d, n * 2);
+        __mind_store_i64(ck + 120, d);
+        __mind_store_i64(ck + 136, n * 2)
+    }
+    let r: i64 = nbiv_row(ck, i) + 16;
+    __mind_store_i64(nbiv_log(ck, n), i);
+    __mind_store_i64(nbiv_log(ck, n) + 8, __mind_load_i64(r));
+    __mind_store_i64(ck + 128, n + 1);
+    __mind_store_i64(r, word);
+    0
+}
+pub fn nbiv_log(ck: i64, k: i64) -> i64 {
+    nbiv_g(ck, 15) + k * 16
+}
+// The end of the first arm of an `if`: the first n names get back the words that they had at
+// the place `from` of the log, and the log from there holds the words of the arm.
+pub fn nbiv_back(ck: i64, from: i64, n: i64) -> i64 {
+    let mut k: i64 = nbiv_g(ck, 16) - 1;
+    while k >= from {
+        let e: i64 = nbiv_log(ck, k);
+        if __mind_load_i64(e) < n {
+            let r: i64 = nbiv_row(ck, __mind_load_i64(e)) + 16;
+            let w: i64 = __mind_load_i64(r);
+            __mind_store_i64(r, __mind_load_i64(e + 8));
+            __mind_store_i64(e + 8, w)
+        }
+        k = k - 1;
+    }
+    0
+}
+// The end of the `if`: the log holds the words of the first arm from `from` on, and the old
+// words of the second arm from `mid` on. Each of the first n names that an arm changed gets
+// its word of the join, and one line of the log with its word from before the `if`.
+pub fn nbiv_meet(ck: i64, from: i64, mid: i64, n: i64, at: i64) -> i64 {
+    let end: i64 = nbiv_g(ck, 16);
+    let mut k: i64 = end - 1;
+    while k >= mid {
+        let _o: i64 = nbiv_seen(ck, k, n, 1);
+        k = k - 1;
+    }
+    k = from;
+    while k < mid {
+        let _a: i64 = nbiv_seen(ck, k, n, 0);
+        k = k + 1;
+    }
+    let mut out: i64 = from;
+    k = from;
+    while k < end {
+        out = out + nbiv_join(ck, k, out, n, at);
+        k = k + 1;
+    }
+    __mind_store_i64(ck + 128, out);
+    0
+}
+// Line k of the log into its name: +24 1 = seen, +32 the word of the first arm, +40 the old
+// word. `old` 1: a line of the second arm, whose name may keep its old word in the first.
+pub fn nbiv_seen(ck: i64, k: i64, n: i64, old: i64) -> i64 {
+    let e: i64 = nbiv_log(ck, k);
+    if __mind_load_i64(e) >= n {
+        return 0;
+    }
+    let r: i64 = nbiv_row(ck, __mind_load_i64(e));
+    if old == 1 {
+        __mind_store_i64(r + 40, __mind_load_i64(e + 8))
+    } else {
+        if __mind_load_i64(r + 24) == 0 {
+            __mind_store_i64(r + 40, __mind_load_i64(r + 16))
+        }
+    }
+    __mind_store_i64(r + 24, 1);
+    __mind_store_i64(r + 32, __mind_load_i64(e + 8));
+    0
+}
+pub fn nbiv_join(ck: i64, k: i64, out: i64, n: i64, at: i64) -> i64 {
+    let i: i64 = __mind_load_i64(nbiv_log(ck, k));
+    if i >= n {
         return 0;
     }
     let r: i64 = nbiv_row(ck, i);
-    if nbl_named(nbiv_g(ck, 0), leaf, __mind_load_i64(r), __mind_load_i64(r + 8)) == 1 {
-        return r;
+    if __mind_load_i64(r + 24) == 0 {
+        return 0;
     }
-    nbiv_find(ck, leaf, i - 1)
-}
-pub fn nbiv_read(ck: i64, leaf: i64) -> i64 {
-    let r: i64 = nbiv_find(ck, leaf, nbiv_g(ck, 4) - 1);
-    if r == 0 {
-        return nbiv_mix(2, nbiv_text(ck, leaf));
-    }
-    __mind_load_i64(r + 16)
-}
-pub fn nbiv_words(ck: i64) -> i64 {
-    let n: i64 = nbiv_g(ck, 4);
-    let d: i64 = __mind_alloc(n * 24 + 8);
-    let _c: i64 = nbiv_copy(nbiv_g(ck, 3), d, n * 3);
-    d
-}
-// The words of the first n names from the copy d.
-pub fn nbiv_back(ck: i64, d: i64, n: i64) -> i64 {
-    __mind_store_i64(ck + 32, n);
-    nbiv_copy(d, nbiv_g(ck, 3), n * 3)
-}
-// After an `if`: a name whose word differs from the one of the other arm (copy d).
-pub fn nbiv_meet(ck: i64, d: i64, n: i64, at: i64) -> i64 {
-    let mut i: i64 = 0;
-    while i < n {
-        let r: i64 = nbiv_row(ck, i) + 16;
-        __mind_store_i64(r, nbiv_met(at, __mind_load_i64(d + i * 24 + 16), __mind_load_i64(r)));
-        i = i + 1;
-    }
-    0
+    __mind_store_i64(r + 24, 0);
+    __mind_store_i64(r + 16, nbiv_met(at, __mind_load_i64(r + 32), __mind_load_i64(r + 16)));
+    __mind_store_i64(nbiv_log(ck, out), i);
+    __mind_store_i64(nbiv_log(ck, out) + 8, __mind_load_i64(r + 40));
+    1
 }
 pub fn nbiv_met(at: i64, a: i64, b: i64) -> i64 {
     if a == b {
@@ -157,7 +276,7 @@ pub fn nbiv_loop_names(ck: i64, s: i64, at: i64) -> i64 {
         return 0;
     }
     if nbl_f(s, 0) == 21 {
-        let _w: i64 = nbiv_loop_word(ck, nbl_f(s, 3), at, nbiv_g(ck, 5));
+        let _w: i64 = nbiv_loop_word(ck, nbl_f(s, 3), at);
     }
     let n: i64 = nbik_count(s);
     if n < 0 {
@@ -170,17 +289,16 @@ pub fn nbiv_loop_names(ck: i64, s: i64, at: i64) -> i64 {
     }
     0
 }
-pub fn nbiv_loop_word(ck: i64, leaf: i64, at: i64, i: i64) -> i64 {
-    if i >= nbiv_g(ck, 4) {
-        return 0;
+pub fn nbiv_loop_word(ck: i64, leaf: i64, at: i64) -> i64 {
+    let mut i: i64 = nbiv_g(ck, 5);
+    while i < nbiv_g(ck, 4) {
+        let r: i64 = nbiv_row(ck, i);
+        if nbiv_is(ck, leaf, r) == 1 {
+            let _s: i64 = nbiv_set(ck, i, nbiv_mix(nbiv_mix(at, __mind_load_i64(r)), __mind_load_i64(r + 8)));
+        }
+        i = i + 1;
     }
-    let r: i64 = nbiv_row(ck, i);
-    let lo: i64 = __mind_load_i64(r);
-    let hi: i64 = __mind_load_i64(r + 8);
-    if nbl_named(nbiv_g(ck, 0), leaf, lo, hi) == 1 {
-        __mind_store_i64(r + 16, nbiv_mix(nbiv_mix(at, lo), hi))
-    }
-    nbiv_loop_word(ck, leaf, at, i + 1)
+    0
 }
 
 // ---- one name ----
@@ -194,7 +312,7 @@ pub fn nbiv_text_from(at: i64, n: i64, i: i64, h: i64) -> i64 {
     }
     nbiv_text_from(at, n, i + 1, nbiv_mix(h, __mind_load_i8(at + i)))
 }
-// 1 for a raw load or store: a name that starts with __mind_load_i or __mind_store_i.
+// 1 for a raw load, 2 for a raw store: a name that starts with __mind_load_i or __mind_store_i.
 pub fn nbiv_memory(ck: i64, leaf: i64) -> i64 {
     let at: i64 = nbiv_g(ck, 0) + nbl_f(leaf, 1);
     let len: i64 = nbl_f(leaf, 2) - nbl_f(leaf, 1);
@@ -204,7 +322,7 @@ pub fn nbiv_memory(ck: i64, leaf: i64) -> i64 {
     if __mind_load_i64(at + 5) == 7592897866413924196 {
         return 1;
     }
-    __mind_load_i64(at + 6) == 7592899038940525407 && len < 17
+    (__mind_load_i64(at + 6) == 7592899038940525407 && len < 17) * 2
 }
 // 1 for a hidden name: its text starts with `}`.
 pub fn nbiv_hidden(ck: i64, leaf: i64) -> i64 {

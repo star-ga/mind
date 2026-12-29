@@ -165,6 +165,15 @@ pub fn nbj_still(e: i64) -> i64 {
     nbj_still(nbl_f(e, 4))
 }
 
+// 1 iff e may stay behind the n operands at a, whose statements move to the front: its
+// value is still, and none of them assigns a name that it reads: `x + f({ x = 2; x })`.
+pub fn nbj_stays(cx: i64, e: i64, a: i64, n: i64) -> i64 {
+    if nbj_still(e) == 0 {
+        return 0;
+    }
+    nbrs_names_keep(nbi_cx(cx, 0), e, a, n)
+}
+
 // 1 iff a hidden name can hold the value of e: a number of 64 bits.
 pub fn nbj_holds(cx: i64, e: i64) -> i64 {
     let k: i64 = nbl_f(e, 0);
@@ -239,6 +248,7 @@ pub fn nbj_spill(cx: i64, e: i64, out: i64) -> i64 {
         return e;
     }
     let name: i64 = nbj_hidden(cx, e);
+    __mind_store_i64(name + 56, nbj_type_of(e));
     let _p: i64 = nbj_push(out, nbj_let(name, e));
     nbl_with(name, 0, 2)
 }
