@@ -580,10 +580,12 @@ line every program builds to the same bytes as before the parts existed.
   check and `opt.level.off NAME` on stderr. `mindc build` prints the number and the names,
   and with `--verbose` also the number 0. A row of the tests with such a line is red, so the
   number is 0 for all programs that we hold. Two refusals have no way back:
-  `opt.home.image` (the final code is not the code of the proven plan) and `opt.inline.source`
+  `opt.home.image` (the final code is not proven; in a test compiler alone, else `opt.dropped home`) and `opt.inline.source`
   (a rewrite changed the declared body, so the form of the level Off is lost too).
 - `nb_opt_drop.mind`: the line `opt.dropped RULE PLACE` for a rule for loops (`rows`, `fill`, `keep`, `test`)
-  whose second reading says no. The function keeps the text as written. `mindc build --verbose`
+  whose second reading says no: the function keeps the text as written. And for the register homes: `home` when
+  the proof refuses the final code, `slot` when it does not know an instruction of it: the function keeps its
+  slots. PLACE is a byte offset in the composed source: of the function for `home` and `slot`, else of the body. `mindc build --verbose`
   prints the number of places for each rule; the columns count by `opt.side.bad_rewrite`.
 - `nb_loop_rows.mind`, `_name`, `_form`, `_near`, `_value`, `_expr`, `_scan`, `_field`, `_chain`, `_stop`, `_range`, `_find`: the
   loop table (docs/native-loop-table.md), facts about the loops of one function.
