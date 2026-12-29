@@ -92,7 +92,8 @@ pub(crate) fn second_name_of_a_change(module: &Module, text: &str) -> Option<usi
     module.items.iter().for_each(|item| walk.node(item));
     let read = walk.found.into_keys().next().map(|(start, _)| start);
     let root = roots::refused(module, &walk.own).into_iter().next();
-    read.into_iter().chain(root).min()
+    // The rule names the call to repair; the walk may stop at a harmless line in front of it.
+    root.or(read)
 }
 
 /// The name of an unseen holder of the value of `path`. No path of a program has a bracket.

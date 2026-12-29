@@ -21,9 +21,10 @@ use std::process::Command;
 
 // ---------------------------------------------------------------------------
 // STRLIT-RODATA — String literals on BOTH back ends (design s.4 parity, C5, C6, C7).
-// Native cannot express `string_cap` (lane.string.cap) or an arithmetic header
-// store (lane.type.mismatch); those two limits are pinned as refusals below, and
-// the MLIR-only checks (cap == 0, header store) are in
+// A program reads the capacity by `string_cap`, and both back ends give one value.
+// Native cannot express a read of the field `s.cap` (lane.string.cap) or an
+// arithmetic header store (lane.type.mismatch); those two limits are pinned as
+// refusals below, and the MLIR-only header store is in
 // tests/build_run_runnable_blocker_gate.rs.
 // ---------------------------------------------------------------------------
 
@@ -83,14 +84,21 @@ fn lit_write_faults_native() {
     assert_eq!(ctl.status.code(), Some(0), "owned store is legal: {ctl:?}");
 }
 
+/// The capacity of a literal is 0, and a push gives the text one of its own: 0 + 16 + 5.
+#[test]
+fn lit_capacity_native_mlir_parity() {
+    let src = "import std.string;\n\nfn main() -> i64 {\n    let mut s: String = \"x\";\n    let before: i64 = string_cap(s);\n    s = string_push_byte(s, 66);\n    return before * 100 + string_cap(s) + 5;\n}\n";
+    parity("literal_capacity", src, 21);
+}
+
 /// The native limits named above, pinned as refusals (a lane that starts to
 /// admit them must add the matching native test, not drop this one silently).
 #[test]
 fn lit_native_limits_are_named_refusals() {
     let case = Case::new(true);
     case.refuses_named(
-        "import std.string;\n\nfn main() -> i64 {\n    let s: String = \"x\";\n    return string_cap(s);\n}\n",
-        "string_cap of a literal",
+        "import std.string;\n\nfn main() -> i64 {\n    let s: String = \"x\";\n    return s.cap;\n}\n",
+        "the field cap of a literal",
         "(lane.string.cap)",
     );
     case.refuses_named(
