@@ -142,13 +142,13 @@ fn a_user_function_named_like_a_reached_seed_helper_is_ambiguous() {
         !edges.contains_key("sha_ch") && edges.contains_key("sha_maj"),
         "{edges:?}"
     );
-    // An imported name stays ambiguous for it.
-    let own = format!("{SHA}fn sha256(m: i64, n: i64, out: i64) -> i64 {{ return 0; }}\n");
-    let ast = crate::parser::parse(&own).unwrap();
-    let err = profile_lane_admits_source_seeded(&ast, &seed, false).unwrap_err();
+    // So it does with a name that the program imports: the call of the program means its own.
+    let own = "import std.sha256;\nfn sha256(m: i64) -> i64 { return m; }\n\
+               fn main() -> i64 { return sha256(7); }\n";
+    let ast = crate::parser::parse(own).unwrap();
     assert_eq!(
-        (err.construct, err.seed_module),
-        ("lane.call.ambiguous", None)
+        profile_lane_admits_source_seeded(&ast, &seed, false),
+        Ok(())
     );
 }
 

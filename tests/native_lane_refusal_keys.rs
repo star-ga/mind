@@ -57,7 +57,7 @@ const ROWS: &[Row] = &[
     row("lane.call.arity", "__mind_alloc()", "__mind_alloc(8)"),
     row(
         "lane.call.ambiguous",
-        "fn string_push_capacity(len: i64, cap: i64) -> i64 { return 1; }",
+        "fn vec_push(a: i64, b: i64) -> i64 { return a; }",
         "",
     ),
     row("lane.call.unknown", "__mind_forged(8)", "8"),

@@ -165,18 +165,17 @@ fn a_free_in_a_loop_builds_and_reclaims() {
 }
 
 #[test]
-fn a_name_of_the_program_wins_unless_the_program_imports_it() {
+fn a_name_of_the_program_wins_also_where_the_program_imports_it() {
     // `sha_ch` is a private helper of std/sha256.mind. `sha256` calls the one of std, so the digest
     // of the empty message begins with 0xe3; the program calls its own, which gives 0.
     parity("user_shadows_seed_helper", 0xe3, b"");
     // A closed image omits the whole seed, so a private user fn named like a
     // PUBLIC seed function builds and runs its own body: 1 + 2 + 3.
     assert_eq!(run("user_defines_sha256", true), (6, vec![]));
-    // The same name in the user image and in an imported seed module: both
-    // tiers answer the call, so it is ambiguous at the call site.
-    refuses(
-        "user_defines_imported_seed_function",
-        &["(lane.call.ambiguous) in fn `main` at line 8, column 12"],
+    // The same name in the user image and in an imported seed module: the program means its own.
+    assert_eq!(
+        run("user_defines_imported_seed_function", true),
+        (1, vec![])
     );
     // A private collision may omit an UNUSED seed; a seed call keeps it. `arena_align8` of the
     // program gives 1 beside the digest, and the one of std/arena.mind stays with std.

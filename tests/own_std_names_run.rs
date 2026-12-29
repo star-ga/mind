@@ -226,22 +226,22 @@ fn a_type_called_string_stays_refused() {
     }
 }
 
-/// The refused twin: the program imports the name and defines it again.
+/// A new function of std must not stop a program that has one of its name: the name of the program
+/// wins also beside the import. Refused is the name that the back end has for itself.
 #[test]
-fn a_name_that_the_program_imports_stays_refused_on_native() {
+fn a_name_that_the_program_imports_is_its_own_too() {
     let own = "fn push(x: i64) -> i64 {\n    return x + 3;\n}\n\
                fn main() -> i64 {\n    return push(4);\n}\n";
-    let (built, ran) = run(&format!("import std.json;\n{own}"), "native");
-    let said = String::from_utf8_lossy(&built.stderr);
-    assert_eq!((built.status.code(), ran), (Some(3), None), "{said}");
-    assert!(
-        said.contains("(lane.call.ambiguous) in fn `main`"),
-        "{said}"
-    );
-    // The text says which name it is and what to write.
-    for needle in ["`push`", "another name", "--backend mlir"] {
-        assert!(said.contains(needle), "{needle}\n{said}");
-    }
+    let hypot = "import std.detmath;\nfn hypot(a: f64, b: f64) -> f64 {\n    return a + b;\n}\n\
+                 fn main() -> i64 {\n    return hypot(3.0, 4.0) as i64;\n}\n";
+    assert_seven(&[
+        ("own push".to_string(), own.to_string()),
+        (
+            "own push beside its import".to_string(),
+            format!("import std.json;\n{own}"),
+        ),
+        ("own hypot beside its import".to_string(), hypot.to_string()),
+    ]);
     let list = "fn vec_push(a: i64, b: i64) -> i64 {\n    return a;\n}\n\
                 fn main() -> i64 {\n    let v: array<i64> = [1];\n    return vec_push(v[0], 2);\n}\n";
     let (built, ran) = run(list, "native");
@@ -255,6 +255,4 @@ fn a_name_that_the_program_imports_stays_refused_on_native() {
     ] {
         assert!(said.contains(needle), "{needle}\n{said}");
     }
-    let (built, ran) = run(own, "native");
-    assert_eq!(ran, Some(7), "{}", String::from_utf8_lossy(&built.stderr));
 }

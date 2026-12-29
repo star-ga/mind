@@ -9,7 +9,8 @@
 //! Mutants, each one turns its test red: `bare_select::drop_private` without `given`;
 //! `link_names::hides_private` without the built-in names; `import_paths` without the item;
 //! `resolve_import` without the recorded targets; the call in `lower` without `by_type`;
-//! `names_apart::check` that returns at once; `std_struct_schema::meant` without `own_type`;
+//! `names_apart::check` that returns at once; `Program::gives` in `given_on` that is always true;
+//! `with_given` that gives its argument back; `std_struct_schema::meant` without `own_type`;
 //! `literal_owner` without the comparison of two records; `unfold` without `literal_owner::write`.
 
 #![cfg(all(
@@ -20,7 +21,7 @@
 ))]
 
 mod common;
-use common::name_rows::{Files, gives, refused, tested, warned};
+use common::name_rows::{Files, both, gives, refused, tested, warned};
 
 fn main_of(imports: &str, body: &str) -> String {
     format!("{imports}fn main() -> i64 {{ {body} return 0; }}\n")
@@ -47,6 +48,157 @@ fn an_item_without_pub_hides_none() {
     let body = "let p = P { x: 3, y: 4 }; print(p.x * 10 + p.y); print(b.g());";
     let main = main_of("import a;\nimport b;\n", body);
     gives("pub_struct_beside_private", &main, limit, "34 2");
+}
+
+/// A std module gives the functions of another one on. A function without `pub` of another file, and
+/// one that no import gives, is not in the way of them. Before, the call took that function: no file
+/// was written, nothing was removed, and a wrong number came back.
+#[test]
+fn a_function_of_std_that_a_module_gives_on_is_hidden_by_no_other_file() {
+    let std = "import std.fs;\nimport std.string;\n";
+    let path = "let p: String = \"/no/such/path\\0\";";
+    let remove = format!("{path} print(remove_recursive(string_addr(p)));");
+    let read = format!("{path} print(dir_vec_len(read_dir(string_addr(p))));");
+    let write = "print(write_text(\"/no/such/path/x\", \"t\"));";
+    let of_fs = format!("{path} print(exists(string_addr(p)));");
+    let rows = [
+        (
+            "remove_recursive",
+            &remove[..],
+            "n: i64",
+            "i64",
+            "n + 40",
+            "1",
+        ),
+        ("read_dir", &read, "n: i64", "i64", "n + 40", "1"),
+        (
+            "write_text",
+            write,
+            "p: String, t: String",
+            "bool",
+            "true",
+            "\"a\", \"b\"",
+        ),
+        ("exists", &of_fs, "n: i64", "i64", "n + 40", "1"),
+    ];
+    for (name, body, params, result, value, args) in rows {
+        let show = if result == "bool" {
+            "if own { return 41; } return 0;"
+        } else {
+            "return own;"
+        };
+        let side = |word: &str| {
+            format!(
+                "{word}fn {name}({params}) -> {result} {{ return {value}; }}\n\
+                 pub fn g{name}() -> i64 {{ let own = {name}({args}); {show} }}\n"
+            )
+        };
+        let private = side("");
+        let main = main_of(
+            &format!("{std}import a;\n"),
+            &format!("{body} print(a.g{name}());"),
+        );
+        gives(
+            &format!("std_{name}_beside_private"),
+            &main,
+            &[("a", &private)],
+            "0 41",
+        );
+        warned(
+            &format!("std_{name}_beside_private"),
+            &main,
+            &[("a", &private)],
+            "",
+            "",
+        );
+        let alone = main_of(std, body);
+        for (row, word) in [("private", ""), ("pub", "pub ")] {
+            let row = format!("std_{name}_beside_{row}_of_no_import");
+            gives(&row, &alone, &[("a", &side(word))], "0");
+        }
+        let two = format!("{std}import a;\nimport b;\n");
+        let other = private
+            .replace("40", "50")
+            .replace("41", "51")
+            .replace("true", "false");
+        let other = other
+            .replace(&format!("g{name}"), "h")
+            .replace("return 0;", "return 51;");
+        let main = main_of(&two, &format!("{body} print(a.g{name}()); print(b.h());"));
+        let files: Files = &[("a", &private), ("b", &other)];
+        gives(
+            &format!("std_{name}_beside_two_private"),
+            &main,
+            files,
+            "0 41 51",
+        );
+        // The file that defines the name means its own, and `fs.f()` beside it means std.
+        let own = format!("{std}fn {name}({params}) -> {result} {{ return {value}; }}\n");
+        let show = if result == "bool" { "1" } else { "41" };
+        both(
+            &format!("own_{name}"),
+            &main_of(&own, &format!("print({name}({args}));")),
+            &[],
+            show,
+        );
+        let word = body.replacen(&format!("{name}("), &format!("fs.{name}("), 1);
+        let main = main_of(&own, &format!("{word} print({name}({args}));"));
+        gives(
+            &format!("own_{name}_beside_word"),
+            &main,
+            &[],
+            &format!("0 {show}"),
+        );
+    }
+    // A `pub` function of an import stands before std, as each function of the program.
+    let main = main_of("import std.fs;\nimport a;\n", "print(remove_recursive(2));");
+    let shown = "pub fn remove_recursive(n: i64) -> i64 { return n + 40; }\n";
+    both("std_beside_pub", &main, &[("a", shown)], "42");
+}
+
+/// A binding hides a name from its place on, in its function: not in its own value, not in another
+/// function of the block. A constant is no function.
+#[test]
+fn a_binding_hides_a_function_of_std_only_behind_it() {
+    let std = "import std.fs;\nimport std.string;\n";
+    let path = "let p: String = \"/no/such/path\\0\";";
+    let same = format!(
+        "{path} let remove_recursive = remove_recursive(string_addr(p)); print(remove_recursive);"
+    );
+    gives("let_of_the_name", &main_of(std, &same), &[], "0");
+    let places = "let string_from_f64_places = string_from_f64_places(1.5, 1); print(string_from_f64_places);";
+    both(
+        "let_of_a_text",
+        &main_of("import std.string;\n", places),
+        &[],
+        "1.5",
+    );
+    let block = format!(
+        "{std}module m {{\npub fn a() -> i64 {{ let read_dir: i64 = 3; return read_dir; }}\n\
+         pub fn b() -> i64 {{ {path} return dir_vec_len(read_dir(string_addr(p))); }}\n}}\n"
+    );
+    gives(
+        "let_in_another_function",
+        &main_of(&block, "print(b()); print(a());"),
+        &[],
+        "0 3",
+    );
+    let call = format!("{path} print(remove_recursive(string_addr(p)));");
+    let constant =
+        "const remove_recursive: i64 = 5;\npub fn g() -> i64 { return remove_recursive; }\n";
+    let main = main_of(
+        &format!("{std}import a;\n"),
+        &format!("{call} print(a.g());"),
+    );
+    gives("const_of_another_file", &main, &[("a", constant)], "0 5");
+    gives(
+        "const_of_no_import",
+        &main_of(std, &call),
+        &[("a", constant)],
+        "0",
+    );
+    let own = format!("{std}const remove_recursive: i64 = 5;\n");
+    gives("const_of_the_file", &main_of(&own, &call), &[], "0");
 }
 
 /// `max`, `abs` and `pow` are names of the compiler, which a function without `pub` of another file
