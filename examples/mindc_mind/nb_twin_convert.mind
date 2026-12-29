@@ -9,6 +9,7 @@
 //   [a + b, ..]                  with an i32 or a u32: a call behind the sum
 //   -x                           of a float that is no literal, or of an integer of another size
 //   let v: [T; N] = u;  f(u)     of a computed list `u`: a test of the length and a copy
+//   let x: f64 = y;              of a name `y` in the body of a function: `y * 1.0`
 //   a + b                        of 32 and of fewer bits, of two sizes when one is a call, and with a
 //                                variant of an enum behind at most 32 bits
 //
@@ -23,6 +24,7 @@ import nb_narrow_code;
 import nb_paren;
 import nb_twin_refuse;
 import nb_twin_types;
+import nb_type_alias;
 import nb_value_elem;
 import nb_value_width;
 
@@ -240,4 +242,45 @@ pub fn twk_param_at(src: i64, p: i64, i: i64) -> i64 {
         return twk_param_at(src, end + 1, i - 1);
     }
     arr_typed(src, arr_byte_at(src, p, end * ((end > 0) as i64 * 2 - 1), 58))
+}
+
+// ===== A name as the value of a `let` =====
+
+// `let x: f64 = y;` in the body of a function, not in a block of it: the reference gives `x` a
+// value of its own, `y * 1.0`, when y is a name, also that of a constant. The twin has no such
+// step, so it refuses the function. A group round the name of a variable is not told apart here
+// and is refused too. Returns 0.
+pub fn twk_copies(src: i64, aliases: i64, body: i64) -> i64 {
+    if alias_srt(aliases) != 0 {
+        return 0;
+    }
+    let mut i: i64 = 0;
+    while i < ast_aux(body) {
+        let _c: i64 = twk_copy(src, aliases, __mind_load_i64(ast_child0(body) + i * 8));
+        i = i + 1;
+    }
+    0
+}
+
+pub fn twk_copy(src: i64, aliases: i64, stmt: i64) -> i64 {
+    if ast_kind(stmt) != ast_let() {
+        return 0;
+    }
+    let ty: i64 = ast_child1(stmt);
+    if vw_let_typed(ty) == 0 {
+        return 0;
+    }
+    if twk_text(src, aliases, ast_span_lo(ty), ast_span_hi(ty)) != twk_f64() {
+        return 0;
+    }
+    let v: i64 = ast_child2(stmt);
+    if ast_kind(v) == ast_ident() {
+        return twr_poison(v);
+    }
+    if ast_kind(v) == ast_paren() {
+        if ast_child2(v) == 1 {
+            return twr_poison(v);
+        }
+    }
+    0
 }

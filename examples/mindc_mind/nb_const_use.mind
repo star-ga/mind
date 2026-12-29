@@ -66,7 +66,14 @@ pub fn ncu_f64(toks: Vec, buf: i64, lo: i64, hi: i64) -> i64 {
     if pr_pos(read) != end {
         return 0;
     }
-    paren_group(toks, lo, hi, pr_node(read))
+    if paren_free(toks) == 1 {
+        return pr_node(read);
+    }
+    // The reference lowers `let x: f64 = A;` in another way than a value there (twk_copy): the tree of
+    // the trace keeps in word 5 that this is a name.
+    let named: i64 = ast_new_paren(lo, hi, pr_node(read));
+    __mind_store_i64(named + 40, 1);
+    named
 }
 
 // The token of the name in the one declaration `NAME: f64 =` of buf[lo..hi), or -1.

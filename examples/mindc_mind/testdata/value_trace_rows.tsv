@@ -298,3 +298,39 @@ e10	02359a4b2c4f6439005ac8e537fc2ffd0255384f18335de15380d38ee373cf5b	enum C { A,
 cs15	0d10b53cce88c7cffb4e71f8f806c6e2f2bd152747a1e9bb3017fc3dcafc3052	fn g(x: u8) -> u8 { return x; } fn main() -> i64 { let a: i64 = 1; let k: u8 = 3; return a + g(k); }
 const_32_beside_8	944f098cf5bc108667a3c23ab39e702a5e385e7d162fcbdacad8aa8400a0c9ed	const A: u8 = 100; const C: i32 = 70000; fn main() -> i64 { (C - 69900) + (A - 50) }
 const_32_beside_16	none	const C: i32 = 70000; const H: i16 = 1; fn main() -> i64 { C + H }
+kf_use	98005f497cbcaa1fdea827fd933f2dc18fcb684f41d2ac58f8ab3b911a151dd4	const A: f64 = 1.5; fn main() -> i64 { return A as i64; }
+kf_minus	9c35f7f04b1dd13bb2d3c3fdae2eb4962f3fe11275f25fd0cac5b4b4cf85c1ed	const A: f64 = -1.5; fn main() -> i64 { return A as i64; }
+kf_group	98005f497cbcaa1fdea827fd933f2dc18fcb684f41d2ac58f8ab3b911a151dd4	const A: f64 = (1.5); fn main() -> i64 { return A as i64; }
+kf_minus_group	none	const A: f64 = -(1.5); fn main() -> i64 { return A as i64; }
+kf_sum	fe789904914ba7f87b52425e8e6c013425f9dffe91dd3262bfd82459ba1957ea	const A: f64 = 1.5 * 2.0; fn main() -> i64 { return A as i64; }
+kf_name	464a9a130ca976fc677989d4970ccab620141e159d60c6f4c3926e81f368a1c1	const B: f64 = 1.5; const A: f64 = B; fn main() -> i64 { return A as i64; }
+kf_name_sum	a8f35618dee5c0c0e3a97d532b01cb1d2e8944b55d1dd78dd1baa8d41f0a368d	const B: f64 = 1.5; const A: f64 = B + 0.5; fn main() -> i64 { return A as i64; }
+kf_in_sum	fe789904914ba7f87b52425e8e6c013425f9dffe91dd3262bfd82459ba1957ea	const A: f64 = 1.5; fn main() -> i64 { return (A * 2.0) as i64; }
+kf_neg	none	const A: f64 = 1.5; fn main() -> i64 { return (-A) as i64; }
+kf_neg_neg	none	const A: f64 = -1.5; fn main() -> i64 { return (-A) as i64; }
+kf_rem	6f7241823a978ae8aac9a998c827e3beb1cdb82323e0a582eb19fa34b86a94e9	const A: f64 = 1.5; fn main() -> i64 { return (7.0 % A) as i64; }
+kf_let	none	const A: f64 = 1.5; fn main() -> i64 { let x: f64 = A; return x as i64; }
+kf_let_bare	98005f497cbcaa1fdea827fd933f2dc18fcb684f41d2ac58f8ab3b911a151dd4	const A: f64 = 1.5; fn main() -> i64 { let x = A; return x as i64; }
+kf_list	c666cb3f9dc956fa3bf1ca695f0d5813f77efb4936180b17210ef2076a3eab9a	const A: f64 = 1.5; fn main() -> i64 { let u = [A, 2.0]; return 7; }
+kf_list_typed	none	const A: f64 = 1.5; fn main() -> i64 { let u: [f64; 2] = [A, 2.0]; return 7; }
+kf_unused	65ca11d64ee3f6c31e3342b0f869f093cf21b01d9fa7537505ed68c1b01a090e	const A: f64 = 1.5; fn main() -> i64 { return 7; }
+kf_unused_sum	65ca11d64ee3f6c31e3342b0f869f093cf21b01d9fa7537505ed68c1b01a090e	const A: f64 = 1.5 * 2.0; fn main() -> i64 { return 7; }
+kf_arg	ccc42ed4b7cb42defa95e7489ec518988ff5884a585bbd6118a5a37a56837462	const A: f64 = 1.5; fn f(x: f64) -> f64 { return x; } fn main() -> i64 { return f(A) as i64; }
+kf_cmp	163e21aa5fb97c7b4f859b583c08d93d09c23ae859ab7f8156ee859abd4bf809	const A: f64 = 1.5; fn main() -> i64 { if A > 1.0 { return 1; } return 2; }
+kf_bits	ee9e0658043442581e34b4a358033d92c737f54d0a278488db8ef129f4c2c2fe	const A: f64 = 1.5; fn main() -> i64 { return __mind_f64_to_bits(A); }
+kf_twice	c45ee65c40fcb6f5aa6cceea17087ba4e1bb20b273e9e535f7a51a05fcc71db5	const A: f64 = 1.5 - 0.5; fn main() -> i64 { return (A + A) as i64; }
+ks_use	none	const S: String = "ab"; fn n(s: String) -> i64 { return 1; } fn main() -> i64 { return n(S); }
+ks_small	none	const s: String = "ab"; fn n(x: String) -> i64 { return 1; } fn main() -> i64 { return n(s); }
+ks_unused	a6d29019a4c4403b3a67bd26c351c9edd54076943d718ba34f41fad48cca814f	const S: String = "ab"; fn main() -> i64 { return 1; }
+v_let	none	 fn main() -> i64 { let y = 1.5; let x: f64 = y; return x as i64; }
+v_let_paren	none	 fn main() -> i64 { let y = 1.5; let x: f64 = (y); return x as i64; }
+v_param	none	fn f(y: f64) -> f64 { let x: f64 = y; return x; } fn main() -> i64 { return f(1.5) as i64; }
+lit_paren	e3276445f8303909802d1667269f1779510d1e0aa5555ac148267814c2fbf696	 fn main() -> i64 { let x: f64 = (1.5); return x as i64; }
+kf_let_neg	none	const A: f64 = -1.5; fn main() -> i64 { let x: f64 = A; return x as i64; }
+kf_let_sum	none	const A: f64 = 1.5 * 2.0; fn main() -> i64 { let x: f64 = A; return x as i64; }
+kf_let_grouped	none	const A: f64 = 1.5; fn main() -> i64 { let x: f64 = (A); return x as i64; }
+kf_let_mut	none	const A: f64 = 1.5; fn main() -> i64 { let mut x: f64 = A; x = x + 1.0; return x as i64; }
+kf_assign	fce909fe01413d7aaa69dd7db702f62718802796b763fccf666766aa097d5e5b	const A: f64 = 1.5; fn main() -> i64 { let mut x: f64 = 2.0; x = A; return x as i64; }
+kf_let_if	82a5dc6d3726683ab850c047b8c9fffda77f80dfb5a39615507adbb5245ad20c	const A: f64 = 1.5; fn main() -> i64 { let c = 1; let x: f64 = if c == 1 { A } else { 2.0 }; return x as i64; }
+kf_let_in_loop	e630b2d6776132b3501f9ea383a312b25639e5f04d7416831761c5d3aacd0d6f	const A: f64 = 1.5; fn main() -> i64 { let mut s = 0.0; let mut i = 0; while i < 3 { let x: f64 = A; s = s + x; i = i + 1; } return s as i64; }
+ki_let	0c0bea31dc31c98222ad7bc9c271771086726dbb5f2bae2faa3dd14d968b63b4	const K: i64 = 4; fn main() -> i64 { let x: i64 = K; return x; }

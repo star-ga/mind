@@ -44257,7 +44257,7 @@ pub fn alias_annotate_call_item(src: i64, aliases: i64, frt: i64, item: i64) -> 
     if alias_annotate_call_stmts(src, aliases, frt, params, ast_child0(body), ast_aux(body), 0) == alias_env_refusal() {
         return alias_env_refusal();
     }
-    0
+    twk_copies(src, aliases, body)
 }
 
 // The LAST fn whose NAME span equals src[lo..hi), or -1 (last-definition-wins),
