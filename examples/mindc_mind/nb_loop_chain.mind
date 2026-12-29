@@ -11,6 +11,7 @@ import nb_loop_name;
 import nb_loop_near;
 import nb_loop_rows;
 import nb_opt_licm_facts;
+import nb_table;
 
 // ---- chains: `x = x + s` with s that no statement of the loop changes ----
 pub fn nlc_chain(t: i64, lp: i64, nm: i64, v: i64) -> i64 {
@@ -65,7 +66,7 @@ pub fn nlc_quiet(t: i64, node: i64) -> i64 {
     r
 }
 
-// ---- checks: `if a < b || .. { assert(false); }` ----
+// ---- checks: `if a < b || .. { assert(false); }`, or the end of the program with a status ----
 pub fn nlc_check(t: i64, s: i64) -> i64 {
     let lp: i64 = nlt_t(t, nlt_at_loop());
     if lp < 0 {
@@ -77,8 +78,9 @@ pub fn nlc_check(t: i64, s: i64) -> i64 {
     if nlc_is_stop(t, nbl_f(s, 4)) == 0 {
         return 0;
     }
-    let row: i64 = nlt_add4(t, nlt_checks(), lp, nbl_f(s, 3), 0, 0);
-    nlt_set(row, 2, nlc_sides(t, nbl_f(s, 3)))
+    let sides: i64 = nlt_t_put(t, 20, nbtb_new(3, 2, 0));
+    let form: i64 = nlc_sides(t, nbl_f(s, 3));
+    nlt_add4(t, nlt_checks(), lp, nbl_f(s, 3), form, sides)
 }
 // 1 when the block holds a stop and nothing else.
 pub fn nlc_is_stop(t: i64, blk: i64) -> i64 {
@@ -89,10 +91,17 @@ pub fn nlc_is_stop(t: i64, blk: i64) -> i64 {
     if nbl_f(c, 0) != 4 {
         return 0;
     }
-    if nlt_call_kind(t, c) != 34 {
+    let kind: i64 = nlt_call_kind(t, c);
+    if kind == 34 {
+        return nlc_is(t, nlx_arg(c, 0), 0);
+    }
+    if kind != 37 {
         return 0;
     }
-    nlc_is(t, nlx_arg(c, 0), 0)
+    if nbl_f(c, 6) != 1 {
+        return 0;
+    }
+    nlt_when(nbl_f(nlx_arg(c, 0), 0), 1, 1)
 }
 // 1 when the condition is comparisons (< > <= >=) joined by `||`, each side with a form that one factor
 // moves: then the ends of the range say whether it can be true. The parser writes `a || b` as
@@ -119,7 +128,21 @@ pub fn nlc_sides(t: i64, c: i64) -> i64 {
     if nlc_is_order(nbl_f(c, 6)) == 0 {
         return 0;
     }
-    nlc_side(t, l) * nlc_side(t, r)
+    nlc_pair(t, nbl_f(c, 6), nlc_side(t, l), nlc_side(t, r))
+}
+// One comparison of the check: 1, and its row, when both sides have a form.
+pub fn nlc_pair(t: i64, op: i64, a: i64, b: i64) -> i64 {
+    if a == 0 {
+        return 0;
+    }
+    if b == 0 {
+        return 0;
+    }
+    let row: i64 = nbtb_add(nlt_t(t, 20));
+    __mind_store_i64(row, op);
+    __mind_store_i64(row + 8, a);
+    __mind_store_i64(row + 16, b);
+    1
 }
 // 1 for < > <= >=. The ends of a range say nothing about `==` and `!=` in a round between them.
 pub fn nlc_is_order(op: i64) -> i64 {
@@ -167,6 +190,7 @@ pub fn nlc_is(t: i64, v: i64, want: i64) -> i64 {
     }
     1
 }
+// The form of a side when at most one factor moves it, else 0.
 pub fn nlc_side(t: i64, node: i64) -> i64 {
     let r: i64 = nlc_quiet(t, node);
     let form: i64 = nlt_w(r, 5);
@@ -179,5 +203,5 @@ pub fn nlc_side(t: i64, node: i64) -> i64 {
     if nlf_mover(form) == 1 {
         return 0;
     }
-    1
+    form
 }

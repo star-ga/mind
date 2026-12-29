@@ -212,7 +212,8 @@ pub fn nlt_tail(buf: i64, at: i64, hi: i64) -> i64 {
 
 // What a call does, by the declaration that its name reaches: 0 a function with an effect that
 // is not known, 1 to 8 a load of that many bytes, 17 to 24 a store of the number minus 16,
-// 32 bits of a float as a number, 33 the way back, 34 a stop with no other effect, 35 output, 36 new memory.
+// 32 bits of a float as a number, 33 the way back, 34 a stop with no other effect, 35 output,
+// 36 new memory, 37 the end of the program with a status.
 pub fn nlt_call_kind(t: i64, node: i64) -> i64 {
     let leaf: i64 = nbl_f(node, 3);
     if leaf == 0 {
@@ -244,7 +245,7 @@ pub fn nlt_call_builtin(buf: i64, lo: i64, hi: i64) -> i64 {
         return nlt_call_load(b, c);
     }
     if a == 8313473862527180639 {
-        return nlt_call_store(b, c);
+        return nlt_call_store(b, c) + nlt_when(b, 6878238496719336313, nlt_when(c, 483006575207, 37));
     }
     if a == 7016437169844477791 {
         return nlt_when(b, 1668246636, nlt_when(c, 0, 36));

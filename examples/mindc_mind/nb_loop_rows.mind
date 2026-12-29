@@ -19,7 +19,7 @@ import nb_table;
 // ---- the handle, in words ----
 // 0 source, 1 fn node, 2 the functions of the program (nlt_functions), 3 their count, 4 to 10 the
 // tables, 11 names of the function, 12 unknown kind seen, 13 marked, 14 1 when it can reach itself, 2 when not, 0 not asked,
-// 15 names bound in the loops around a statement, 16 to 19 the place of the walk.
+// 15 names bound in the loops around a statement, 16 to 19 the place of the walk, 20 the sides of the check in work.
 pub fn nlt_t(t: i64, k: i64) -> i64 {
     __mind_load_i64(t + k * 8)
 }
@@ -66,7 +66,7 @@ pub fn nlt_at_mute() -> i64 {
 }
 
 pub fn nlt_new(buf: i64, node: i64, fns: i64, mark: i64) -> i64 {
-    let t: i64 = __mind_alloc(20 * 8);
+    let t: i64 = __mind_alloc(21 * 8);
     __mind_store_i64(t, buf);
     __mind_store_i64(t + 8, node);
     __mind_store_i64(t + 16, fns);
@@ -77,7 +77,7 @@ pub fn nlt_new(buf: i64, node: i64, fns: i64, mark: i64) -> i64 {
     let _a: i64 = nlt_t_put(t, nlt_accesses(), nbtb_new(6, 16, 0));
     let _v: i64 = nlt_t_put(t, nlt_values(), nbtb_new(9, 16, 0));
     let _g: i64 = nlt_t_put(t, nlt_groups(), nbtb_new(4, 8, 0));
-    let _k: i64 = nlt_t_put(t, nlt_checks(), nbtb_new(3, 8, 0));
+    let _k: i64 = nlt_t_put(t, nlt_checks(), nbtb_new(4, 8, 0));
     __mind_store_i64(t + 88, 0);
     __mind_store_i64(t + 96, 0);
     __mind_store_i64(t + 104, mark);
@@ -87,6 +87,7 @@ pub fn nlt_new(buf: i64, node: i64, fns: i64, mark: i64) -> i64 {
     let _p1: i64 = nlt_t_put(t, nlt_at_base(), 0);
     let _p2: i64 = nlt_t_put(t, nlt_at_each(), 0);
     let _p3: i64 = nlt_t_put(t, nlt_at_mute(), 0);
+    let _p4: i64 = nlt_t_put(t, 20, 0);
     t
 }
 
@@ -156,7 +157,8 @@ pub fn nlt_f_inner() -> i64 {
 // VALUE: loop, facts, 1 the key is the counter or 2 a masked index, largest key, key node,
 //   weight, 1 when each round comes here, 1 when the key can be negative, node.
 // GROUP: loop, key node, 1 when it can be negative, count of the values with this key.
-// CHECK: loop, node of the condition, 1 when both sides of each comparison have a form.
+// CHECK: loop, node of the condition, 1 when both sides of each comparison have a form, its
+//   comparisons as a table of rows: operator, form of the left side, form of the right side.
 
 // ---- facts of an expression, as bits ----
 // The counter of the loop is in it, a name that moves in the loop, one that moves in the loop
