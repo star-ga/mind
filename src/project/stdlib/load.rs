@@ -306,10 +306,12 @@ pub fn bundled_module_ast(module: &str) -> Option<&'static Module> {
 }
 
 /// The bundled modules `module` loads beyond [`IMPLICIT_STD_MODULES`]: the non-implicit modules
-/// it imports and those that they import. Empty, and nothing parsed, where it imports none.
+/// it imports, those that they import, and those that one gives on and `module` uses
+/// ([`given_on`]). Empty, and nothing parsed, where it imports none.
 pub fn imported_std_extras(module: &Module) -> BTreeSet<&'static str> {
     let mut queue: VecDeque<String> = std_import_roots(module)
         .into_iter()
+        .chain(given_on::joined(&[module], bundled_module_ast))
         .filter(|path| !IMPLICIT_STD_MODULES.contains(&path.as_str()))
         .collect();
     let mut out = BTreeSet::new();
@@ -399,6 +401,18 @@ mod tests {
             !extras.contains("std.sha256"),
             "sha256 is implicit: {extras:?}"
         );
+    }
+
+    #[test]
+    fn a_module_that_is_given_on_is_loaded_where_a_name_of_it_is_used() {
+        let given = |body: &str| {
+            let source = format!("import std.fs;\n{body}\n");
+            imported_std_extras(&program(&source)).contains("std.fs_text")
+        };
+        assert!(given("fn main() -> i64 { if make_dirs(\"a\") { return 1; } return 0; }"));
+        assert!(!given("fn main() -> i64 { return 0; }"));
+        let own = "fn make_dirs(n: i64) -> i64 { return n; }\nfn main() -> i64 { return make_dirs(3); }";
+        assert!(!given(own));
     }
 
     #[test]
