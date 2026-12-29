@@ -1,7 +1,10 @@
-// Standalone stress harness for the bounded-profile allocator blob (rt.bin).
-// Maps a small arena + overflow window at fixed addresses, patches the blob's
-// placeholders, then runs random alloc/free/realloc traces against a model
-// and walks the heap after every operation to check its invariants.
+// Model test of the allocator runtime (alloc_rt.s): BLOB ARENA MODE SEED STEPS [FLAGS]
+// FLAGS: c = capped (default layout: OB = A, no overflow region, a full arena exits 70), r = the blob
+// is the return-0 form and its user entries are called too, l = the whole heap is walked now and then only.
+// MODE: 0, 1, 6 random alloc / free / realloc with sizes of many kinds, 2 lists that grow in turn,
+// 3 a stack, 4 a queue, 5 the growth gate (a blob assembled with STEPS=1), 9 the edges of each size.
+// The model owns each word of each live block, knows which block the text of alloc_rt.s promises for a
+// request, and checks every register, every zero and every byte of the contents.
 #define _GNU_SOURCE
 #include <stdint.h>
 #include <stdio.h>
@@ -10,460 +13,195 @@
 #include <sys/mman.h>
 #include <sys/wait.h>
 #include <unistd.h>
-
-static uint64_t A, AB, ST, OB, CAP;
-static int capped;  // default layout: OB = A, no overflow region (a full arena exits 70)
-typedef int64_t (*fn2)(int64_t, int64_t);
-static fn2 f_alloc, f_free, f_realloc;
-
-// One byte for each word of both regions: 1 = the walk met a free block there and the
-// lists did not name it yet.
-static uint8_t *free_p, *free_o;
-static uint8_t *free_mark(uint64_t d) { return d < ST ? free_p + (d - A) / 8 : free_o + (d - OB) / 8; }
-
-static void die(const char *m, long a, long b) {
-    fprintf(stderr, "FAIL %s %ld %ld\n", m, a, b);
-    exit(3);
+#include <time.h>
+#include <fcntl.h>
+typedef uint64_t u; typedef int64_t i;
+static u A, AB, ST, OB; static int cap, ret0, light; static long step;
+static u fa, ff, fr, ua, ur; static uint32_t *ownP, *ownO;
+#define W(a) (*(volatile u *)(u)(a))
+#define FM 0xffffffffu
+static void die(const char *m, u a, u b) { printf("RED step %ld: %s %lx %lx\n", step, m, a, b); fflush(stdout); _exit(3); }
+static uint32_t *own(u a) { return a < ST ? ownP + (a - A) / 8 : ownO + (a - OB) / 8; }
+static i rc(u fn, u d0, u s0) {
+    u ax, c = 0x1234567811, d = 0x8765432122, S = s0, D = d0;
+    register u r8 asm("r8") = 0x333333333, r9 asm("r9") = 0x444444444, r10 asm("r10") = 0x555555555, r11 asm("r11") = 0x666666666;
+    asm volatile("call *%%rbx" : "=a"(ax), "+c"(c), "+d"(d), "+S"(S), "+D"(D), "+r"(r8), "+r"(r9), "+r"(r10), "+r"(r11) : "b"(fn) : "memory", "cc");
+    if (c != 0x1234567811 || d != 0x8765432122 || S != s0 || D != d0 || r8 != 0x333333333 || r9 != 0x444444444 || r10 != 0x555555555 || r11 != 0x666666666) die("register lost", d0, s0);
+    return (i)ax;
 }
-
-static void setup(const char *bin, uint64_t arena_bytes) {
-    A = 0x10000000ULL;
-    AB = arena_bytes;
-    ST = A + AB - 4096;
-    OB = capped ? A : 0x200000000ULL;
-    CAP = AB - 8 - 4096;
-    void *ar = mmap((void *)A, AB, PROT_READ | PROT_WRITE,
-                    MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0);
-    if (ar != (void *)A) die("arena map", 0, 0);
-    free_p = mmap(NULL, AB / 8, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
-    free_o = mmap(NULL, 1ULL << 31, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
-    if (free_p == MAP_FAILED || free_o == MAP_FAILED) die("mark map", 0, 0);
-    FILE *f = fopen(bin, "rb");
-    uint8_t buf[8192];
-    size_t n = fread(buf, 1, sizeof buf, f);
-    fclose(f);
-    uint64_t vals[7] = {0, A, A + 8, ST, OB, A + 16, OB + 8};
-    for (size_t i = 0; i + 8 <= n; i++) {
-        if (buf[i] >= 1 && buf[i] <= 6) {
-            int ok = 1;
-            for (int j = 1; j < 8; j++) if (buf[i + j] != 0x11) ok = 0;
-            if (ok) { memcpy(buf + i, &vals[buf[i]], 8); i += 7; }
-        }
-    }
-    buf[n] = 0xC3;  // ret after rt_end
-    uint8_t *code = mmap(NULL, 16384, PROT_READ | PROT_WRITE | PROT_EXEC,
-                         MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
-    memcpy(code, buf, n + 1);
-    ((void (*)(void))code)();
-    f_alloc = (fn2)(*(uint64_t *)(ST + 536));
-    f_free = (fn2)(*(uint64_t *)(ST + 544));
-    f_realloc = (fn2)(*(uint64_t *)(ST + 552));
-}
-
-static int64_t top(void) { return (int64_t)(A + 8 + *(uint64_t *)A); }
-static uint64_t W(uint64_t a) { return *(uint64_t *)a; }
-
-// The free lists as the text above the code describes them, written a second time: below
-// 1024 bytes list 320 + size/8 holds one size, from 1024 on list 438 + k the sizes with
-// highest bit k. The first list in use is 323 (24 bytes), the last possible one 511.
-enum { L0 = 320, LBIG = L0 + 128, LEND = 512, SMALL = 1024 };
-static int list_of(uint64_t s) { return s < SMALL ? L0 + (int)(s / 8) : 438 + 63 - __builtin_clzll(s); }
-static uint64_t head(int i) { return W(ST + 8 * (uint64_t)i); }
-static int mapped(int i) { return (int)(W(ST + 8 * (uint64_t)(i / 64)) >> (i % 64) & 1); }
-static uint64_t bound(int k) { return W(ST + 1024 + 8 * (uint64_t)k); }
-
-// Walk one region [lo, end) of blocks; check headers, P bits, footers, and mark
-// the free blocks for the lists. Returns number of free blocks seen.
-static long walk(uint64_t lo, uint64_t end, int is_top_region) {
-    uint64_t h = lo, prev_free = 0;
-    long nfree = 0;
+static u top(void) { return A + 8 + W(A); }
+static int hb(u s) { return 63 - __builtin_clzll(s); }
+static int li(u s) { return s < 1024 ? 80 + (int)(s / 8) : 8 * hb(s) + 120 + (int)(s >> (hb(s) - 3)); }
+static int L0(void) { return 80; } static int LE(void) { return 512; }
+static u hd(int k) { return W(ST + 8 * (u)k); }
+static u rnd8(u n) { u r = (n + 7) & ~7ULL; return r < 24 ? 24 : r; }
+// the size that a request r is served with: from 1024 on the next multiple of 1/8 of its power of two
+static u up(u r) { if (r <= 1024) return r; u g = 1ULL << (hb(r - 1) - 3); return (r + g - 1) / g * g; }
+static long nl; 
+static void walk(u lo, u end, int t, long *fre, long *use) {
+    u h = lo; int pf = 0;
     while (h < end) {
-        uint64_t hd = W(h), s = hd & ~7ULL;
-        if (((hd & 2) != 0) != (prev_free != 0)) die("pbit", (long)h, (long)hd);
-        if (h + 8 + s > end) die("overrun", (long)h, (long)s);
-        if (hd & 1) {
-            if (prev_free) die("adjacent free", (long)h, 0);
-            if (s < 24) die("small free", (long)h, (long)s);
-            if (W(h + s) != s) die("footer", (long)h, (long)s);
-            *free_mark(h + 8) = 1;
-            nfree++;
-            if (is_top_region && h + 8 + s == end) die("free below top", (long)h, 0);
-        }
-        prev_free = hd & 1;
-        h += 8 + s;
+        u x = W(h), s = x & ~7ULL;
+        if (!t && end - h - 8 < 24 && !(x & 1)) { if (end - h - 8 != s) die("dummy tail", h, x); if (!!(x & 2) != pf) die("dummy P", h, x); return; }
+        if (x & 4) die("bit 2 of a header", h, x);
+        if (!!(x & 2) != pf) die("P bit", h, x);
+        if (s < 24 || h + 8 + s > end) die("size", h, x);
+        if (x & 1) { if (pf) die("two free neighbours", h, x); if (W(h + s) != s) die("footer", h, W(h + s)); if (*own(h + 8)) die("free block owned", h, *own(h + 8)); *own(h + 8) = FM; ++*fre; if (t && h + 8 + s == end) die("free under the cursor", h, x); }
+        else { uint32_t o = *own(h + 8); if (!o || o == FM) die("block in use that no one owns (lost)", h, x); ++*use; }
+        pf = x & 1; h += 8 + s;
     }
-    if (h != end) die("walk end", (long)h, (long)end);
-    return nfree;
+    if (h != end) die("walk end", h, end);
 }
-
-static void check(void) {
-    uint64_t t = (uint64_t)top();
-    long nf = 0;
-    if (t <= ST) {
-        nf += walk(A + 8, t, 1);
-    } else {
-        nf += walk(A + 8, ST, 0);
-        nf += walk(OB, t, 1);
-    }
-    long nb = 0;
-    for (int i = L0; i < LEND; i++) {
-        uint64_t d = head(i), pv = 0;
-        if (mapped(i) != (d != 0)) die("map bit against its list", i, 0);
-        while (d) {
-            uint64_t s = W(d - 8) & ~7ULL;
-            if (W(d + 8) != pv) die("prev link", (long)d, (long)pv);
-            if (!*free_mark(d)) die("listed two times, or no free block of the heap", (long)d, i);
-            *free_mark(d) = 0;
-            if (list_of(s) != i) die("wrong list", (long)d, i);
-            if (s >= SMALL && s > bound(63 - __builtin_clzll(s))) die("bound below a listed size", (long)s, i);
-            nb++;
-            pv = d;
-            d = W(d);
+static void chk(void) {
+    long f = 0, us = 0, l = 0; u t = top();
+    if (t <= ST) walk(A + 8, t, 1, &f, &us); else { walk(A + 8, ST, 0, &f, &us); walk(OB, t, 1, &f, &us); }
+    if (us != nl) die("count of live blocks", us, nl);
+    for (int k = L0(); k < LE(); k++) {
+        u d = hd(k), pv = 0; int bit = W(ST + 8 * (u)(k / 64)) >> (k % 64) & 1;
+        if (bit != (d != 0)) die("map bit", k, d);
+        for (; d; pv = d, d = W(d)) {
+            if (W(d + 8) != pv) die("prev", d, pv);
+            if (d < A + 16 || (d >= ST && (cap || d < OB + 8 || d >= W(ST + 512)))) die("list leaves the heap", d, k);
+            if (*own(d) != FM) die("listed twice or not free", d, k);
+            *own(d) = 0; l++; u s = W(d - 8) & ~7ULL;
+            if (li(s) != k) die("in the wrong list", s, k);
         }
     }
-    if (nb != nf) die("free blocks in no list", nb, nf);
+    if (l != f) die("free blocks in no list", l, f);
+    for (int k = 8; k < 64; k++) if (W(ST + 8 * (u)k)) die("word of the state page", k, W(ST + 8 * (u)k));
+    for (int k = 65; k < 83; k++) if ((k < 67 || k > 74) && W(ST + 8 * (u)k)) die("word of the state page", k, W(ST + 8 * (u)k));
 }
+#define ML 300000
+static u P[ML], N[ML], I[ML]; // address, size and number of each live block
+ static u nid = 1, x_ = 88172645463325252ULL; static u ops[4];
+static u R(void) { x_ ^= x_ << 13; x_ ^= x_ >> 7; x_ ^= x_ << 17; return x_ * 2685821657736338717ULL >> 11; }
+static u pat(u id, u k) { return (id * 0x9E3779B97F4A7C15ULL) ^ (k * 0xC2B2AE3D27D4EB4FULL) ^ 0x5bd1e995; }
+static u places = 14695981039346656037ULL; // each address given out, folded: equal in each run
+static void fil(u p, u n, u id, u from) { for (u k = from / 8; k < n / 8; k++) W(p + 8 * k) = pat(id, k); for (u k = n & ~7ULL; k < n; k++) *(uint8_t *)(p + k) = (uint8_t)(pat(id, k / 8) >> (k % 8 * 8)); }
+static void ver(u p, u n, u id, const char *m) { for (u k = 0; k < n / 8; k++) if (W(p + 8 * k) != pat(id, k)) die(m, p, 8 * k); for (u k = n & ~7ULL; k < n; k++) if (*(uint8_t *)(p + k) != (uint8_t)(pat(id, k / 8) >> (k % 8 * 8))) die(m, p, k); }
+static void take(u p, u n, u id) { u r = rnd8(n); places = (places ^ p) * 1099511628211ULL; if (p & 7) die("alignment", p, n); if (p < A + 16) die("below the arena", p, n);
+    if (p < ST ? p + r > ST : (cap || p < OB + 8 || p + r > W(ST + 512))) die("out of the arena", p, n);
+    uint32_t *o = own(p - 8); for (u k = 0; k <= r / 8; k++) { if (o[k]) die("TWO LIVE BLOCKS MEET", p, I[0] * 0 + o[k]); o[k] = (uint32_t)id; } }
+static void drop(u p, u n, u id) { u r = rnd8(n); uint32_t *o = own(p - 8); for (u k = 0; k <= r / 8; k++) { if (o[k] != (uint32_t)id) die("model", p, k); o[k] = 0; } }
+// where the text says the block comes from: the first list from its own on; first fit inside a list with many sizes
+static u want(u r) { u h = up(r); for (int k = li(h); k < LE(); k++) if (hd(k)) return hd(k); u t = top();
+    if (t > ST || t + 8 + h <= ST || t + 8 + r <= ST) return 0; for (u d = hd(li(r)); d; d = W(d)) if ((W(d - 8) & ~7ULL) >= r) return d; return 0; }
+static u snap[1 << 18]; static int small;
+static void sn(void) { if (small) memcpy(snap, (void *)A, AB); }
+static void same(const char *m) { if (small) for (u k = 0; k < AB / 8; k++) if (snap[k] != W(A + 8 * k) && A + 8 * k != ST + 592 && A + 8 * k != ST) die(m, A + 8 * k, W(A + 8 * k)); }
+static u al(u n, int user) {
+    u r = rnd8(n), w = want(r), t = top(); if (user) sn();
+    u p = (u)rc(user ? ua : fa, 0, n); ops[0]++;
+    if (!p) { if (!user) die("alloc gave 0", n, 0); if (w) die("0 with a free block that fits", n, w); if (t + 8 + r <= ST) die("0 with room at the cursor", n, t); same("0 but the heap changed"); ops[3]++; return 0; }
+    if (w) { if (p != w) die("not the block of the first list", p, w); if (t <= ST && top() != t) die("cursor moved", t, top()); }
+    else if (p != t + 8 && p != OB + 8) die("not at the cursor", p, t + 8);
+    u hs = W(p - 8) & ~7ULL; if (hs < r) die("size of the block", hs, r); if (!w && hs != up(r) && !(t <= ST && t + 8 + up(r) > ST && hs == r)) die("size at the cursor", hs, up(r)); if (w && hs >= up(r) + 32) die("rest not split off", hs, up(r));
+    for (u k = 0; k < hs; k += 8) if (W(p + k)) die("alloc not zero", p, k);
+    P[nl] = p; N[nl] = n; I[nl] = nid++; take(p, n, I[nl]); fil(p, n, I[nl], 0); nl++; return p;
+}
+static void fre(long k) { ver(P[k], N[k], I[k], "DAMAGED before free"); drop(P[k], N[k], I[k]); if (rc(ff, P[k], 0x77)) die("free ret", 0, 0); ops[1]++; }
+static void del(long k) { fre(k); nl--; P[k] = P[nl]; N[k] = N[nl]; I[k] = I[nl]; }
+static int re(long k, u n, int user) {
+    u p = P[k], r = rnd8(n), s = W(p - 8) & ~7ULL, t = top(), nx = p + s, inpl;
+    ver(p, N[k], I[k], "DAMAGED before realloc");
+    if (r <= s) inpl = 1; else if (nx == t) inpl = p < ST ? p + r <= ST : 1; else inpl = !(p < ST && nx >= ST) && (W(nx) & 1) && s + 8 + (W(nx) & ~7ULL) >= r;
+    if (user) sn(); 
+    u q = (u)rc(user ? ur : fr, p, n); ops[2]++;
+    if (!q) { if (!user) die("realloc gave 0", n, 0); same("realloc 0 but the heap changed"); ver(p, N[k], I[k], "DAMAGED after a failed realloc"); ops[3]++; return 0; }
+    if ((q == p) != inpl) die("in place or not", q, p);
+    drop(p, N[k], I[k]); u keep = n < N[k] ? n : N[k]; ver(q, keep, I[k], "DAMAGED by realloc"); take(q, n, I[k]);
+    for (u z = s; z < r; z += 8) if (W(q + z)) die("realloc not zero", q, z);
+    P[k] = q; N[k] = n; fil(q, n, I[k], 0); return 1;
+}
+static u sz(int m) {
+    static const u e[] = {1,7,8,9,16,17,24,25,32,33,496,497,503,504,505,511,512,513,519,520,521,528,1000,1008,1009,1015,1016,1017,1018,1019,1020,1021,1022,1023,1024,1025,1026,1027,1028,1029,1030,1031,1032,1033,1040,1048,1056,2040,2047,2048,2049,4088,4096};
+    u r = R() % 100; if (m == 1) return r < 60 ? e[R() % (sizeof e / 8)] : R() % 1300 + 1;
+    if (m == 6) return r < 90 ? 8 * (R() % 8 + 120) + R() % 8 : R() % 3000 + 1;
+    return r < 45 ? R() % 128 + 1 : r < 80 ? R() % 1100 + 1 : r < 97 ? R() % 9000 + 1 : R() % 200000 + 1;
+}
+static void setup(const char *bin) {
+    if (mmap((void *)A, AB, 3, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE | MAP_FIXED_NOREPLACE, -1, 0) != (void *)A) die("map", A, AB);
+    ownP = mmap(0, AB / 2, 3, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0); ownO = mmap(0, 1UL << 32, 3, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
+    uint8_t *c = mmap(0, 16384, 7, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0); FILE *f = fopen(bin, "rb"); size_t n = fread(c, 1, 16000, f); fclose(f);
+    u v[7] = {0, A, A + 8, ST, OB, A + 16, OB + 8};
+    for (size_t k = 0; k + 8 <= n; k++) if (c[k] >= 1 && c[k] <= 6 && !memcmp(c + k + 1, "\x11\x11\x11\x11\x11\x11\x11", 7)) { memcpy(c + k, v + c[k], 8); k += 7; }
+    c[n] = 0xc3; u ax = 0; (void)ax; asm volatile("call *%%rbx" : "=a"(ax) : "b"(c) : "rcx", "rdx", "rsi", "rdi", "r8", "r9", "r10", "r11", "memory", "cc");
+    fa = W(ST + 536); ff = W(ST + 544); fr = W(ST + 552); ua = W(ST + 576); ur = W(ST + 584); if (ret0 && !ua) die("no ret0 entries", 0, 0);
+}
+static int status(void (*f)(void)) { fflush(stdout); pid_t p = fork(); if (!p) { dup2(open("/dev/null", 1), 2); f(); _exit(0); } int s; waitpid(p, &s, 0); return WIFEXITED(s) ? WEXITSTATUS(s) : 1000 + WTERMSIG(s); }
 
-#define MAXL 4096
-static int64_t lp[MAXL], ln[MAXL], lw[MAXL];
-static uint8_t lseed[MAXL];
-static int nl;
-static uint64_t rng = 88172645463325252ULL;
-static uint64_t rnd(void) { rng ^= rng << 13; rng ^= rng >> 7; rng ^= rng << 17; return rng; }
-
-static void fill(int64_t p, int64_t n, uint8_t seed) {
-    for (int64_t i = 0; i < n; i++) ((uint8_t *)p)[i] = (uint8_t)(seed + i * 7);
+static u gn; static void one(void) { u p = (u)rc(fa, 0, gn); _exit(p ? 1 : 2); }
+static void edge(void) {
+    static const u zero[] = {0, 1ULL << 63, ~0ULL, ~0ULL - 7, (1ULL << 63) + 1, ~0ULL << 46};
+    for (int k = 0; k < 6; k++) { gn = zero[k]; if (status(one) != 2) die("n <= 0 must give 0", gn, status(one)); }
+    static const u big[] = {(1ULL << 46) + 1, ~0ULL >> 1, (~0ULL >> 1) - 7, 1ULL << 62, 1ULL << 46, (1ULL << 46) - 8};
+    for (int k = 0; k < 6; k++) { gn = big[k]; int s = status(one); if (s != 70) die("a huge request must end with 70", gn, s); if (ret0) { sn(); if (rc(ua, 0, big[k])) die("ret0 huge", big[k], 0); same("ret0 huge changed the heap"); } }
+    for (u n = 1; n < 5000; n += n < 1100 ? 1 : 13) { u p = al(n, 0); u s = W(p - 8) & ~7ULL; if (s != up(rnd8(n))) die("header", n, s); if (n % 3 == 0) del(nl - 1); chk(); }
+    while (nl) { del(R() % nl); chk(); } if (W(A) && top() <= ST) die("not drained", W(A), 0);
+    // realloc cases
+    u z = (u)rc(fr, 0, 0); if (!z || (W(z - 8) & ~7ULL) != 24) die("realloc(0,0)", z, 0); if (rc(fr, z, 0) || W(A)) die("realloc(p,0)", 0, 0);
+    if (rc(fr, 0, ~0ULL) || rc(fr, 0, 1ULL << 63)) die("realloc(0,neg)", 0, 0);
+    for (u a = 1; a < 1100; a += 7) for (u b = 1; b < 1100; b += 61) { al(a, 0); if (R() & 1) al(R() % 100 + 1, 0); re(0, b, 0); chk(); if (nl > 1) del(1); chk(); re(0, a, 0); chk(); del(0); }
+    chk();
+    // a second free of a block that stands alone: ignored
+    for (u n = 24; n < 3000; n += 200) { al(n, 0); al(8, 0); u p = P[0]; del(0); sn(); if (rc(ff, p, 0)) die("free ret", p, 0); same("a second free changed the heap"); chk(); del(0); }
+    // the pair of neighbours: free sizes around the borders joined, split
+    for (u a = 24; a < 1100; a += 8) for (u b = 24; b < 1100; b += 40) { al(a, 0); al(b, 0); al(24, 0); fre(0); fre(1); P[0] = P[2]; N[0] = N[2]; I[0] = I[2]; nl = 1; if ((a + b) % 3 == 0) chk();
+        u w = a + b + 8; if (R() & 1) { al(w - (R() % 6) * 8, 0); } else al(w / 2, 0); if (b % 3 == 0) chk(); while (nl) del(nl - 1); }
+    chk();
+    if (cap) { // full to the last byte
+        u room = ST - top() - 8; u p = al(room, 0); if (p + room != ST) die("last byte", p, room); chk(); gn = 1; if (status(one) != 70) die("a full arena must end with 70", 0, status(one)); if (ret0) { if (al(1, 1)) die("full", 0, 0); if (re(0, room + 8, 1)) die("grow in a full arena", 0, 0); }
+        del(0); gn = room + 8; if (status(one) != 70) die("8 bytes too many", 0, 0);
+        al(1000, 0); for (u n = 1000; P[0] + rnd8(n) + 4096 < ST; n += 4096 * 5) re(0, n, 0); re(0, ST - P[0], 0); if (P[0] + N[0] != ST) die("grow to the end", P[0], N[0]); chk(); if (ret0 && re(0, N[0] + 1, 1)) die("grow over the end", 0, 0); del(0); chk();
+        al(504, 0); al(8, 0); al(ST - top() - 8, 0); del(0); chk(); { u q = al(497, 0); if (q != A + 16) die("reuse in a full arena", q, 0); } chk(); while (nl) del(0); chk(); }
+    printf("edge ok\n");
 }
-static void verify(int64_t p, int64_t n, uint8_t seed, const char *m) {
-    for (int64_t i = 0; i < n; i++)
-        if (((uint8_t *)p)[i] != (uint8_t)(seed + i * 7)) die(m, p, i);
+struct lst { long k; u es, len, cp; };
+// The growth gate. Tables of records grow in turn by push, twice the room each time, and one of four stays,
+// as in a program that loads data: joined blocks of odd sizes pile up. A runtime that walks over them looks at
+// more blocks for each request the longer the program runs, so twice the pushes take four times the time.
+// [ST+600/608] requests below / from 1024 on, [ST+616/624] blocks looked at for them. No request may look at one.
+static u cnt(int k) { return W(ST + 600 + 8 * (u)k); }
+static u pushes(u es, long n) {
+    static u p[64], s[64], l[64]; u q = cnt(0) + cnt(1), w = cnt(2) + cnt(3);
+    for (long k = 0; k < 64; k++) p[k] = s[k] = l[k] = 0;
+    for (long j = 0; j < n; j++) { int k = R() % 64; l[k] += 16;
+        if (l[k] > s[k]) { u z = (u)rc(fa, 0, (s[k] ? 2 * s[k] : 16) * es); if (p[k]) rc(ff, p[k], 0); p[k] = z; s[k] = s[k] ? 2 * s[k] : 16; }
+        if (l[k] >= 128 + (u)(k % 4) * 128) { if (R() % 4) rc(ff, p[k], 0); p[k] = s[k] = l[k] = 0; } }
+    if (cnt(0) + cnt(1) == q) die("the blob does not count (STEPS=1)", 0, 0);
+    printf("records of %lu bytes, %ld pushes: %lu requests looked at %lu blocks\n", es, n, cnt(0) + cnt(1) - q, cnt(2) + cnt(3) - w); return cnt(2) + cnt(3) - w;
 }
-static void zero_ok(int64_t p, int64_t from, int64_t n, const char *m) {
-    for (int64_t i = from; i < n; i++)
-        if (((uint8_t *)p)[i] != 0) { fprintf(stderr, "from=%ld n=%ld ", (long)from, (long)n); die(m, p, i); }
+static void growth(long n) {
+    // The counter counts: in a region full to its last byte, 1064 bytes fit no list from their bound (1152) on; the list below is looked at.
+    { u x = (u)rc(fa, 0, 504), y = (u)rc(fa, 0, 552), z = (u)rc(fa, 0, 8), f = (u)rc(fa, 0, ST - top() - 8), w0 = cnt(3); rc(ff, x, 0); rc(ff, y, 0);
+      if ((u)rc(fa, 0, 1064) != x || cnt(3) != w0 + 1) die("the counter of the blocks looked at does not count", cnt(3), w0); rc(ff, x, 0); rc(ff, f, 0); rc(ff, z, 0); if (W(A)) die("not drained", W(A), 0); }
+    // Pairs of buffers of near sizes, freed in the order of the requests, a block that stays behind each: no round takes new memory.
+    static const u pair[][2] = {{1144, 1032}, {2040, 1800}, {5120, 5000}, {691200, 660000}, {1016, 1000}};
+    for (int j = 0; j < 5; j++) { u a, b, t1 = 0; for (int k = 0; k < 400; k++) { a = (u)rc(fa, 0, pair[j][0]); if (k == 0) rc(fa, 0, 8); b = (u)rc(fa, 0, pair[j][1]); if (k == 0) rc(fa, 0, 8);
+            rc(ff, a, 0); rc(ff, b, 0); if (k == 3) t1 = top(); } if (top() != t1) die("a steady pair of buffers takes new memory in each round", pair[j][0], top() - t1); }
+    static const u es[] = {8, 24, 32, 40, 48, 56, 72, 100}; u w = 0;
+    for (int j = 0; j < 8; j++) { w += pushes(es[j], n); w += pushes(es[j], 2 * n); }
+    if (w) die("requests walked over free blocks", w, 0);
+    printf("GREEN mode 5: no request looked at a free block\n");
 }
-static void overlap(int64_t p, int64_t n, int skip) {
-    for (int i = 0; i < nl; i++) {
-        if (i == skip) continue;
-        if (p < lp[i] + ln[i] && lp[i] < p + n) die("overlap", p, lp[i]);
-    }
-}
-
-// Mode 2: sizes around the borders of the exact lists, of the map words and of the bins.
-static int64_t gen_size(int mode) {
-    static const int64_t edge[] = {1, 24, 25, 496, 504, 505, 512, 520, 1008, 1016, 1017, 1024, 1032, 2040, 2048};
-    uint64_t r = rnd() % 100;
-    if (mode == 2) return r < 40 ? edge[rnd() % (sizeof edge / sizeof *edge)] : (int64_t)(rnd() % 1200) + 1;
-    if (mode == 1) return (int64_t)(rnd() % 3000000) + 1;
-    if (r < 50) return (int64_t)(rnd() % 64) + 1;
-    if (r < 80) return (int64_t)(rnd() % 1024) + 1;
-    if (r < 97) return (int64_t)(rnd() % 65536) + 1;
-    return (int64_t)(rnd() % 4000000) + 1;
-}
-
-// Each address that the trace was given, folded into one number: equal in each run of a
-// blob, and of two blobs that place blocks alike.
-static uint64_t places = 14695981039346656037ULL;
-static int64_t placed(int64_t p) { places = (places ^ (uint64_t)p) * 1099511628211ULL; return p; }
-
-static void trace(long steps, int mode) {
-    for (long st = 0; st < steps; st++) {
-        uint64_t op = rnd() % 10;
-        if ((op < 4 && nl < MAXL) || nl == 0) {
-            int64_t n = gen_size(mode);
-            int64_t p = placed(f_alloc(0, n));
-            if (!p || (p & 7)) die("alloc ret", p, n);
-            zero_ok(p, 0, n, "alloc not zero");
-            overlap(p, n, -1);
-            lw[nl] = n; lp[nl] = p; ln[nl] = n; lseed[nl] = (uint8_t)rnd(); fill(p, n, lseed[nl]); nl++;
-        } else if (op < 7) {
-            int i = (int)(rnd() % nl);
-            verify(lp[i], ln[i], lseed[i], "before free");
-            if (f_free(lp[i], 0) != 0) die("free ret", 0, 0);
-            lp[i] = lp[nl - 1]; ln[i] = ln[nl - 1]; lw[i] = lw[nl - 1]; lseed[i] = lseed[nl - 1]; nl--;
-        } else {
-            int i = (int)(rnd() % nl);
-            int64_t n = (rnd() % 3) ? ln[i] + gen_size(mode) / 4 + 1 : (int64_t)(rnd() % (ln[i] + 1)) + 1;
-            verify(lp[i], ln[i], lseed[i], "before realloc");
-            int64_t q = placed(f_realloc(lp[i], n));
-            if (!q || (q & 7)) die("realloc ret", q, n);
-            int64_t keep = n < ln[i] ? n : ln[i];
-            verify(q, keep, lseed[i], "realloc kept");
-            if (n > lw[i]) zero_ok(q, lw[i], n, q == lp[i] ? "inplace not zero" : "moved not zero");
-            overlap(q, n, i);
-            lp[i] = q; ln[i] = n; if (n > lw[i]) lw[i] = n; fill(q, n, lseed[i]);
-        }
-        check();
-    }
-    while (nl) {
-        int i = nl - 1;
-        verify(lp[i], ln[i], lseed[i], "drain");
-        f_free(lp[i], 0);
-        nl--;
-        check();
-    }
-    if (top() <= (int64_t)ST) { if (*(uint64_t *)A != 0) die("cursor not back at 0", (long)*(uint64_t *)A, 0); }
-    else {
-        if ((uint64_t)top() != OB) die("O not empty", top(), 0);
-        if ((W(A + 8) & ~7ULL) != ST - A - 16 || !(W(A + 8) & 1)) die("P not one free block", (long)W(A + 8), 0);
-        printf("drained into O: P is one free block of %lu\n", (unsigned long)(W(A + 8) & ~7ULL));
-    }
-}
-
-// A fitting block deep in the request's own bin must be found: bin 10 holds
-// 2000 (head) then 2040; a 2040-byte request must reuse the second block
-// instead of bumping the cursor.
-static void bin_search_test(void) {
-    int64_t a = f_alloc(0, 2040), s1 = f_alloc(0, 8), b = f_alloc(0, 2000), s2 = f_alloc(0, 8);
-    f_free(a, 0);
-    f_free(b, 0);
-    uint64_t c0 = W(A);
-    int64_t q = f_alloc(0, 2040);
-    if (q != a) die("bin search missed a fitting block", q, a);
-    if (W(A) != c0) die("bin search bumped", (long)W(A), (long)c0);
-    f_free(q, 0); f_free(s1, 0); f_free(s2, 0);
-    check();
-    if (W(A) != 0) die("bin test not drained", (long)W(A), 0);
-}
-
-// Bin size bound: n 1600-byte blocks (bin 10) pinned apart and freed; 1920-byte
-// requests (also bin 10) must skip the bin without walking it: the bound stays
-// 1600, so every 1920-byte request bumps in O(1). A freed 1920-byte block raises
-// the bound and is found; once it is taken the stale bound (1920) is lowered to
-// 1600 by the next fruitless scan, and a block that fits is still found.
-static void bin_bound_test(void) {
-    enum { N = 300 };
-    static int64_t a[N], pin[N];
-    for (int i = 0; i < N; i++) { a[i] = f_alloc(0, 1600); pin[i] = f_alloc(0, 8); }
-    int64_t big = f_alloc(0, 1920), sep = f_alloc(0, 8);
-    for (int i = 0; i < N; i++) f_free(a[i], 0);
-    check();
-    if (bound(10) != 1600) die("bin 10 bound after frees", (long)bound(10), 1600);
-    int64_t c0 = f_alloc(0, 1920);
-    if (bound(10) != 1600) die("bin 10 bound after a 1920 request", (long)bound(10), 1600);
-    for (int i = 0; i < N; i++) if (c0 == a[i]) die("1920 request reused a 1600 block", c0, 0);
-    f_free(big, 0);
-    if (bound(10) != 1920) die("bin 10 bound after a 1920 free", (long)bound(10), 1920);
-    int64_t t1 = f_alloc(0, 1920);
-    if (t1 != big) die("fitting block under the bound missed", t1, big);
-    int64_t t2 = f_alloc(0, 1920);
-    if (bound(10) != 1600) die("stale bound not lowered by a fruitless scan", (long)bound(10), 1600);
-    int64_t t3 = f_alloc(0, 1500);
-    int hit = 0;
-    for (int i = 0; i < N; i++) hit |= (t3 == a[i]);
-    if (!hit) die("1600 block not reused for a 1500 request", t3, 0);
-    check();
-    f_free(t3, 0); f_free(t2, 0); f_free(t1, 0); f_free(sep, 0); f_free(c0, 0);
-    for (int i = 0; i < N; i++) f_free(pin[i], 0);
-    check();
-    if (W(A) != 0) die("bound test not drained", (long)W(A), 0);
-}
-
-// Exact lists: one free block of each size from 24 to 1016, and two of the bins (1024,
-// 1104). A request of size s below 1024 gets the block of exactly s; with that one in use
-// it gets the next larger one, across the border of the two map words (lists of 504 and
-// 512 bytes) and of the bins (1016 and 1024), and never moves the cursor. The blocks were
-// filled before they were freed: each byte of an answer has to read zero.
-static void exact_list_test(void) {
-    enum { N = 128 };
-    static int64_t p[N], pin[N];
-    for (int c = 3; c < N; c++) { p[c] = f_alloc(0, c * 8); pin[c] = f_alloc(0, 8); fill(p[c], c * 8, (uint8_t)c | 1); }
-    int64_t b1 = f_alloc(0, 1024), p1 = f_alloc(0, 8), b2 = f_alloc(0, 1104), p2 = f_alloc(0, 8);
-    fill(b1, 1024, 1); fill(b2, 1104, 1);
-    for (int c = 3; c < N; c++) f_free(p[c], 0);
-    f_free(b2, 0); f_free(b1, 0);         // the block freed last is the head: b1
-    check();
-    if (mapped(L0) || mapped(L0 + 1) || mapped(L0 + 2)) die("a list below 24 bytes is in use", 0, 0);
-    if (!mapped(L0 + 63) || !mapped(L0 + 64) || !mapped(L0 + 127) || !mapped(LBIG)) die("a border list is empty", 0, 0);
-    uint64_t c0 = W(A);
-    for (int c = N - 1; c >= 3; c--) {  // from the top: the list above c is empty again each time
-        for (int r = 7; r >= 0; r--) {  // each size that rounds up to c * 8
-            if (c * 8 - r <= (c - 1) * 8 && c > 3) continue;
-            int64_t q = f_alloc(0, c * 8 - r);
-            if (q != p[c]) die("a request below 1024 did not get its own size", q, c * 8 - r);
-            zero_ok(q, 0, c * 8, "exact block not zero");
-            fill(q, c * 8, 3);
-            f_free(q, 0);
-        }
-        int64_t q = f_alloc(0, c * 8);
-        if (q != p[c]) die("the exact block was not reused", q, c * 8);
-    }
-    check();
-    int64_t q1 = f_alloc(0, 1016);       // no exact list left: the lowest bin, taken whole
-    if (q1 != b1) die("1016 with empty exact lists did not take the 1024 block", q1, b1);
-    int64_t q2 = f_alloc(0, 1024);
-    if (q2 != b2) die("1024 did not take the 1104 block", q2, b2);
-    zero_ok(q1, 0, 1016, "1016 not zero"); zero_ok(q2, 0, 1024, "1024 not zero");
-    check();
-    if (W(A) != c0) die("an exact request moved the cursor", (long)W(A), (long)c0);
-    // One free block of each size again: with list c taken, a request of c gets c + 1.
-    for (int c = 3; c < N; c++) { fill(p[c], c * 8, 5); f_free(p[c], 0); }
-    f_free(q2, 0); f_free(q1, 0);
-    for (int c = 3; c < N; c++) {
-        int64_t q = f_alloc(0, c * 8), n = f_alloc(0, c * 8);
-        if (q != p[c]) die("exact block missed", q, c * 8);
-        if (n != (c + 1 < N ? p[c + 1] : b1)) die("the next larger list was not taken", n, c * 8);
-        zero_ok(n, 0, c * 8, "next larger block not zero");
-        f_free(n, 0);
-        check();
-    }
-    if (W(A) != c0) die("a next larger request moved the cursor", (long)W(A), (long)c0);
-    for (int c = 3; c < N; c++) { f_free(p[c], 0); f_free(pin[c], 0); }
-    f_free(p1, 0); f_free(p2, 0);
-    check();
-    if (W(A) != 0) die("exact test not drained", (long)W(A), 0);
-}
-
-// A large block freed at the top gives its pages back (madvise) and the next,
-// larger block still reads zero everywhere.
-static void big_top_test(void) {
-    int64_t n = 100 << 20;
-    if ((uint64_t)n * 2 > AB) return;
-    int64_t p = f_alloc(0, n);
-    memset((void *)p, 0x5a, (size_t)n);
-    f_free(p, 0);
-    check();
-    if (W(ST + 560) > A + 8 + 4096) die("pages above the top not released", (long)W(ST + 560), 0);
-    int64_t q = f_alloc(0, n + 4096);
-    if (q != p) die("big block not reused at the top", q, p);
-    zero_ok(q, 0, n + 4096, "big reuse not zero");
-    f_free(q, 0);
-    check();
-}
-
-// Default-layout (RECLAIM) mode: the arena is the only region. Frees must keep a loop that
-// requests several arena sizes in total inside it, and a full arena must end the process
-// with exit status 70 (the blob's own exit_group), never return 0 and never map more.
-static void capped_test(void) {
-    for (long i = 0; i < 40; i++) {
-        int64_t p = f_alloc(0, AB / 4);
-        if (p == 0) die("capped: alloc failed inside the arena", i, 0);
-        if ((uint64_t)p + AB / 4 > ST) die("capped: block reaches the state page", i, 0);
-        *(int64_t *)p = i;
-        if (*(int64_t *)p != i) die("capped: read-back", i, 0);
-        f_free(p, 0);
-    }
-    check();
-    if (W(ST + 512) != 0) die("capped: overflow region in use", (long)W(ST + 512), 0);
-    printf("CAP reclaim OK cursor=%lu\n", (unsigned long)*(uint64_t *)A);
-    fflush(stdout);
-    for (;;) {
-        int64_t p = f_alloc(0, 1 << 20);
-        if (p == 0) die("capped: alloc returned 0 instead of exit 70", 0, 0);
-        *(int64_t *)p = 1;
-    }
-}
-
-// Lists that grow by push, as a program that draws output after output makes them: while
-// the output is live, texts are built: a record of 24 bytes, a buffer of 16, then buffers of
-// 2n + 16 bytes (48, 112, 240, 496, 1008, ..) with a copy and a free of the old one. Three of
-// four texts stay for good, so the freed buffers between them join to sizes (144, 208, ..)
-// that no request has. One list with a bound collects them, and each request of its largest
-// size walks over all of them. Prints the requests and the blocks that scans looked at (a
-// blob that was assembled with STEPS=1 counts them), then those of the last tenth alone.
-static uint64_t count_at(int j) { return W(ST + 600 + 8 * (uint64_t)j); }
-static void grow_lists(int frames, int64_t longest) {
-    uint64_t c[4], late[4];
-    for (int j = 0; j < 4; j++) c[j] = late[j] = count_at(j);
-    for (int f = 0; f < frames; f++) {
-        if (f == frames - frames / 10) for (int j = 0; j < 4; j++) late[j] = count_at(j);
-        int64_t pic = f_alloc(0, 691200), depth = f_alloc(0, 5120);
-        for (int t = 0; t < 8; t++) {
-            int64_t rec = f_alloc(0, 24), n = 16, b = f_alloc(0, n), to = longest >> ((t * 5 + f) % 4);
-            *(int64_t *)rec = b;
-            while (n < to) {
-                int64_t q = f_alloc(0, 2 * n + 16);
-                memcpy((void *)q, (void *)b, (size_t)n);
-                f_free(b, 0);
-                b = q;
-                n = 2 * n + 16;
-            }
-            if (t % 4 == 3) f_free(b, 0);
-        }
-        f_free(depth, 0);
-        f_free(pic, 0);
-    }
-    check();
-    for (int j = 0; j < 4; j++) late[j] = count_at(j) - late[j], c[j] = count_at(j) - c[j];
-    printf("lists to %ld bytes, %d frames: below 1024 %lu requests %lu steps (last tenth %lu, %lu); from 1024 on %lu requests %lu steps (last tenth %lu, %lu)\n",
-           (long)longest, frames, c[0], c[2], late[0], late[2], c[1], c[3], late[1], late[3]);
-    if (c[0] == 0) die("the blob does not count (assemble it with STEPS=1)", 0, 0);
-}
-
-int main(int argc, char **argv) {
-    capped = argc > 6 && strcmp(argv[6], "cap") == 0;
-    uint64_t ab = argc > 2 ? strtoull(argv[2], 0, 0) : (16u << 20);
-    long steps = argc > 3 ? atol(argv[3]) : 20000;
-    int mode = argc > 4 ? atoi(argv[4]) : 0;
-    rng ^= argc > 5 ? strtoull(argv[5], 0, 0) : 0;
-    setup(argv[1], ab);
-    if (capped) capped_test();
-    if (argc > 6 && strcmp(argv[6], "steps") == 0) {
-        // Positive control: two free blocks of one bin, the head too small: two steps.
-        int64_t a = f_alloc(0, 2040), s1 = f_alloc(0, 8), b = f_alloc(0, 2000), s2 = f_alloc(0, 8);
-        f_free(a, 0); f_free(b, 0);
-        uint64_t n0 = W(ST + 624);
-        if (f_alloc(0, 2040) != a || W(ST + 624) != n0 + 2) die("the counter of the scans does not count", (long)W(ST + 624), (long)n0);
-        if (s1 == s2) die("pins", s1, s2);
-        f_free(a, 0); f_free(s1, 0); f_free(b, 0); f_free(s2, 0);
-        exact_list_test();
-        grow_lists((int)steps, 496);
-        if (W(ST + 616) != 0) die("a request below 1024 bytes walked a list", (long)W(ST + 616), 0);
-        grow_lists((int)steps, 8176);
-        if (W(ST + 616) != 0) die("a request below 1024 bytes walked a list", (long)W(ST + 616), 0);
-        printf("OK steps\n");
-        return 0;
-    }
-    // edge cases (C runtime parity)
-    if (f_alloc(0, 0) != 0 || f_alloc(0, -1) != 0 || f_alloc(0, INT64_MIN) != 0) die("alloc nonpos", 0, 0);
-    int64_t z = f_realloc(0, 0);
-    if (z == 0) die("realloc(0,0) null", 0, 0);
-    if (f_realloc(0, -5) != 0) die("realloc(0,-5)", 0, 0);
-    if (f_realloc(z, -5) != 0) die("realloc(p,-5)", 0, 0);
-    if (f_realloc(z, 0) != 0) die("realloc(p,0)", 0, 0);
-    if (f_free(0, 0) != 0 || f_free(12345, 0) != 0) die("free foreign", 0, 0);
-    check();
-    if (*(uint64_t *)A != 0) die("realloc(p,0) did not free", (long)*(uint64_t *)A, 0);
-    bin_search_test();
-    bin_bound_test();
-    exact_list_test();
-    big_top_test();
-    trace(steps, mode);
-    printf("trace of %ld operations, places %016lx\n", steps, places);
-    // grow loops: in-place at top
-    int64_t b = f_alloc(0, 8);
-    for (int64_t i = 1; i < 30000; i++) {
-        int64_t q = f_realloc(b, i * 8 + 8);
-        if (q != b) die("grow8 moved", i, 0);
-        *(int64_t *)(q + i * 8) = i;
-    }
-    f_free(b, 0);
-    check();
-    for (int64_t i = 1; i < 30000; i++) {
-        int64_t p = f_alloc(0, i * 8);
-        *(int64_t *)(p + i * 8 - 8) = i;
-        f_free(p, 0);
-    }
-    check();
-    if (top() != (int64_t)(A + 8) && top() != (int64_t)OB) die("afl_inc cursor", (long)*(uint64_t *)A, 0);
-    // interleaved two-buffer growth
-    int64_t x = 0, y = 0;
-    for (int64_t i = 1; i < 20000; i++) {
-        x = f_realloc(x, i * 8);
-        *(int64_t *)(x + i * 8 - 8) = i;
-        y = f_realloc(y, i * 16);
-        *(int64_t *)(y + i * 16 - 8) = -i;
-        if (i % 1000 == 0) {
-            for (int64_t j = 1; j <= i; j++)
-                if (*(int64_t *)(x + j * 8 - 8) != j) die("x lost", i, j);
-            for (int64_t j = 1; j <= i; j++)
-                if (*(int64_t *)(y + j * 16 - 8) != -j) die("y lost", i, j);
-            check();
-        }
-    }
-    printf("interleaved peak cursor=%lu top=%lx\n", (unsigned long)*(uint64_t *)A, (unsigned long)top());
-    f_free(x, 0); f_free(y, 0);
-    check();
-    printf("OK cursor=%lu top=%lx ME=%lx\n", (unsigned long)*(uint64_t *)A, (unsigned long)top(), (unsigned long)W(ST + 512));
-    return 0;
-}
+int main(int c, char **v) {
+    A = getenv("HA") ? strtoull(getenv("HA"), 0, 16) : 0x10000000; AB = strtoull(v[2], 0, 0); int mode = atoi(v[3]); x_ ^= strtoull(v[4], 0, 0) * 0x9E3779B97F4A7C15ULL; long steps = atol(v[5]);
+    cap = c > 6 && strchr(v[6], 'c'); ret0 = c > 6 && strchr(v[6], 'r'); light = c > 6 && strchr(v[6], 'l'); ST = A + AB - 4096; OB = cap ? A : getenv("HOB") ? strtoull(getenv("HOB"), 0, 16) : 0x200000000ULL; small = AB <= sizeof snap; setup(v[1]); chk();
+    if (mode == 9) { edge(); }
+    if (mode == 5) { growth(steps); return 0; }
+    int ev = light ? 499 : 1;
+    if (mode == 0 || mode == 1 || mode == 6) { u lim = mode ? 300 : 1500; for (step = 1; step <= steps; step++) { u o = R() % 100; int us = ret0 && ((cap && small) || R() % 2); if (step % 20000 == 0) lim = 20 + R() % 1500;
+            if (cap && small) { if (!ret0) { if (nl > 60) o = 60; } }
+            if (nl == 0 || (o < 45 && (u)nl < lim)) al(sz(mode), us); else if (o < 75 || (u)nl > lim) del(R() % nl); else { long k = R() % nl; u n = R() % 3 ? N[k] + sz(mode) / (1 + R() % 8) + 1 : R() % N[k] + 1; re(k, n, us); }
+            if (step % ev == 0) chk(); } }
+    if (mode == 2) { enum { K = 96 }; static struct lst L[K]; for (int k = 0; k < K; k++) { L[k].es = 8 * (1 + k % 8); L[k].k = -1; }
+        for (step = 1; step <= steps; step++) { int k = R() % K; struct lst *l = L + k; if (l->k < 0) { l->cp = 1 + R() % 4; l->len = 0; l->k = nl; al(l->cp * l->es, 0); }
+            else { l->len += l->cp / 2 + 1 + R() % 40; if (l->len > l->cp) { u nc = l->cp * 2; while (nc < l->len) nc *= 2; 
+                    if (nc * l->es > 300000) { long g = l->k; del(g); l->k = -1; for (int j = 0; j < K; j++) if (L[j].k == nl) L[j].k = g; }
+                    else if (k & 1) { re(l->k, nc * l->es, 0); l->cp = nc; }
+                    else { al(nc * l->es, 0); long g = l->k; fre(g); nl--; P[g] = P[nl]; N[g] = N[nl]; I[g] = I[nl]; l->cp = nc; } } }
+            if (step % ev == 0) chk(); } }
+    if (mode == 3) for (step = 1; step <= steps; step++) { if (nl == 0 || (nl < 3000 && R() % 100 < 52)) al(sz(R() % 2), 0); else fre(--nl); if (step % ev == 0) chk(); }
+    if (mode == 4) { static u q0; for (step = 1; step <= steps; step++) { if (nl < 200 || (nl < 2000 && R() % 100 < 50)) al(sz(1), 0); else { fre(0); nl--; memmove(P, P + 1, 8 * nl); memmove(N, N + 1, 8 * nl); memmove(I, I + 1, 8 * nl); } if (step % ev == 0) chk(); } (void)q0; }
+    chk(); for (long k = 0; k < nl; k++) ver(P[k], N[k], I[k], "DAMAGED at the end"); while (nl) del(R() % nl), (nl % 50 == 0 ? chk() : (void)0); chk(); if (top() <= ST ? W(A) != 0 : top() != OB) die("cursor not back", W(A), 0);
+    printf("GREEN mode %d seed %s arena %lx flags %s: %ld steps, places %016lx, alloc %lu free %lu realloc %lu zero-answers %lu%s\n", mode, v[4], AB, c > 6 ? v[6] : "-", steps, places, ops[0], ops[1], ops[2], ops[3], W(ST + 512) ? ", overflow used" : ""); return 0; }

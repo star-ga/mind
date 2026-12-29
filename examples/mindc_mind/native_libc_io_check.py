@@ -173,7 +173,7 @@ def main():
         raise AssertionError(('UNMAPPED',va))
     rel=file_offset(tags[7]);relocs=[struct.unpack_from('<QQq',elf,rel+i*24) for i in range(tags[8]//24)]
     names=sorted(['read','pread','write','pwrite','__libc_start_main','__errno_location','lseek'])
-    io_at=365+2360
+    io_at=365+2386
     for label,index in [('io_read_positioned',1),('io_read_sequential',0),('io_write_positioned',3),('io_write_sequential',2)]:
         at=io_at+symbols[label]+2;disp=struct.unpack_from('<i',elf,4096+at)[0];target=0x401000+at+4+disp
         name=['read','pread','write','pwrite'][index];assert target==relocs[names.index(name)][0],('GOT',label)
