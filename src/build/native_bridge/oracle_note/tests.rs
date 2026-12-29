@@ -170,6 +170,25 @@ fn the_compiler_reads_the_std_that_the_program_names() {
     assert_eq!(runs_of(false, USER, USER, right), [whole]);
 }
 
+/// The hash of a program outside of the class is computed only when the compiler wrote one.
+// Mutant: the class is not asked before the hash.
+#[test]
+fn a_program_without_a_trace_hash_costs_none() {
+    let std = [WHOLE.as_bytes().to_vec()];
+    let early = |text: &str, wrote: Option<(u32, Hash)>| {
+        let user = crate::parser::parse(text).expect("the program parses");
+        beside(&std, (text.as_bytes(), &user), false, |_| (), |()| wrote).1
+    };
+    let outside = format!("const K: i64 = 3;\n{USER}");
+    let user = crate::parser::parse(&outside).unwrap();
+    let hash = oracle_trace_hash(&std, &user).ok();
+    assert!(hash.is_some(), "the control: there is a hash to compute");
+    assert_eq!(early(&outside, None), None);
+    assert_eq!(early(&outside, Some((2, [7; 32]))), None);
+    assert_eq!(early(&outside, Some((1, [7; 32]))), hash);
+    assert!(early(USER, None).is_some(), "a program of the class");
+}
+
 /// A name of std in the text of the program keeps the function and what it calls.
 #[test]
 fn a_function_stays_with_all_that_it_calls() {
