@@ -601,7 +601,8 @@ line every program builds to the same bytes as before the parts existed.
 - `nb_opt_drop.mind`: the line `opt.dropped RULE PLACE` for a rule for loops (`rows`, `fill`, `keep`, `test`)
   whose second reading says no: the function keeps the text as written. And for the register homes: `home` when
   the proof refuses the final code, `slot` when it does not know an instruction of it: the function keeps its
-  slots. PLACE is a byte offset in the composed source: of the function for `home` and `slot`, else of the body. `mindc build --verbose`
+  slots. PLACE is a byte offset in the source; behind `home` and `slot`
+  stands the name of the function, as in `opt.level.off NAME`. `mindc build --verbose`
   prints the number of places for each rule; the columns count by `opt.side.bad_rewrite`.
 - `nb_loop_rows.mind`, `_name`, `_form`, `_near`, `_value`, `_expr`, `_scan`, `_field`, `_chain`, `_stop`, `_range`, `_find`: the
   loop table (docs/native-loop-table.md), facts about the loops of one function.

@@ -37881,7 +37881,7 @@ pub fn nb_lower_fn_home_ctx(buf: i64, node: i64, is_entry: i64, calls: i64, ncal
         if proof + 2 * (1 - nbhp_test_mode()) >= 2 {
             // The slots of the record run, or nothing: the caller of `only` has a form of its own. A final
             // form that is refused is no reason to refuse the program: no plan touched the slot form.
-            let _t: i64 = nbdr_tell(nbdr_home(proof), ast_span_lo(node));
+            let _t: i64 = nbdr_kept(proof, buf, node);
             let _s: i64 = nbh_back_rod(rod, rod0) + nb_fc_rollback(ctx);
             if only == 1 {
                 return nb_poison_state(ncalls0);
