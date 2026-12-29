@@ -27,6 +27,7 @@
 import std.string;
 import nb_opt_frame_blocks;
 import nb_opt_frame_use;
+import nb_opt_moves;
 import nb_opt_pack;
 import nb_opt_pack_read;
 
@@ -56,8 +57,8 @@ pub fn nbsl_place() -> i64 {
 }
 
 // Share the slots of `code`, whose `sub rsp,frame` (48 81 EC id) stands at `off` and whose blocks are the chain
-// `blocks`. Returns the new frame.
-pub fn nbsl_share(code: String, off: i64, frame: i64, blocks: i64) -> i64 {
+// `blocks`. `full` = 1: the moves that do nothing go first (nb_opt_moves.mind). Returns the new frame.
+pub fn nbsl_share(code: String, off: i64, frame: i64, blocks: i64, full: i64) -> i64 {
     let n: i64 = string_len(code);
     let slots: i64 = frame / 8;
     let from: i64 = off + 7;
@@ -77,8 +78,11 @@ pub fn nbsl_share(code: String, off: i64, frame: i64, blocks: i64) -> i64 {
     if nbsb_known(from, n, map, blocks, slots) == 0 {
         return frame;
     }
-    let _l: i64 = nbsl_lives(from, n, map, t, slots);
     let _b: i64 = nbsb_mark(from, n, map, t, slots, blocks);
+    if full == 1 {
+        let _m: i64 = nbmv_clean(base, from, n, map, t, slots);
+    }
+    let _l: i64 = nbsl_lives(from, n, map, t, slots);
     let short: i64 = nbsl_give(from, n, map, t, slots);
     let units: i64 = nbsl_give_own(t, slots, short);
     let _o: i64 = nbsl_order(t, slots, units);
@@ -225,6 +229,9 @@ pub fn nbsl_live(t: i64, slots: i64, slot: i64, act: i64, trace: i64, at: i64) -
     let count: i64 = nbsl_at(t, slots, nbsl_count(), slot);
     let uses: i64 = __mind_load_i64(count);
     let home: i64 = nbsl_at(t, slots, nbsl_trace(), slot);
+    if __mind_load_i64(home) == 0 - 2 {
+        return 0;
+    }
     __mind_store_i64(count, uses + 1);
     __mind_store_i64(nbsl_at(t, slots, nbsl_last(), slot), at);
     if uses == 0 {

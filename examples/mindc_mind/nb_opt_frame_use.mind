@@ -79,7 +79,7 @@ pub fn nbfu_has_modrm(op: i64) -> i64 {
     0
 }
 
-// push, pop, `mov reg, constant`: rsp and rbp are the registers 4 and 5 without the bit REX.B. `pop rbp` stands
+// push, pop, `mov reg, constant`, `xchg rax, reg`: rsp and rbp are the registers 4 and 5 without the bit REX.B. `pop rbp` stands
 // at the exit alone, in front of `ret`.
 pub fn nbfu_plain(q: i64, rex: i64, op: i64) -> i64 {
     let mut names: i64 = 0;
@@ -87,6 +87,9 @@ pub fn nbfu_plain(q: i64, rex: i64, op: i64) -> i64 {
         names = 1;
     }
     if op / 16 == 11 {
+        names = 1;
+    }
+    if op / 8 == 18 {
         names = 1;
     }
     if names == 0 {
@@ -118,6 +121,10 @@ pub fn nbfu_is_frame(reg: i64, ext: i64) -> i64 {
 pub fn nbfu_one(p: i64, m: i64, rex: i64, op: i64) -> i64 {
     let modrm: i64 = nbpr_byte(p + m);
     let reg: i64 = (modrm / 8) % 8;
+    // a jump to an address in a register or in memory (FF /4, /5): nobody knows the way behind it
+    if op * 8 + reg / 2 == 2042 {
+        return 4;
+    }
     // 80, 81, 83, C0, C1, C6, C7, D0 to D3, F6, F7, FE, FF: the field is a part of the opcode.
     let mut is_reg: i64 = 1;
     if op / 4 == 32 {
@@ -149,12 +156,16 @@ pub fn nbfu_one(p: i64, m: i64, rex: i64, op: i64) -> i64 {
 }
 
 // mov, add, or, and, sub, xor, cmp from a slot (8B 03 0B 23 2B 33 3B), cmp of a slot with a constant or a
-// register (83 /7, 81 /7, 39), mul, imul, div, idiv (F7 /4 to /7), imul of a slot with a constant (69, 6B)
+// register (83 /7, 81 /7, 39), mul, imul, div, idiv (F7 /4 to /7), imul of a slot with a constant (69, 6B),
+// movsxd (63) of the low half of a slot
 pub fn nbfu_reads(op: i64, reg: i64) -> i64 {
     if op == 139 {
         return 2;
     }
     if op == 57 {
+        return 2;
+    }
+    if op == 99 {
         return 2;
     }
     if op == 105 {
@@ -299,8 +310,11 @@ pub fn nbfu_two(p: i64, m: i64, rex: i64, op: i64) -> i64 {
     nbfu_slot(p, m, nbfu_two_effect(nbpr_byte(p), rex, op))
 }
 
-// cvttsd2si, cvtsd2si, movmskpd, cmovcc, imul, movzx, movsx
+// cvttsd2si, cvtsd2si, movmskpd, cmovcc, imul, movzx, movsx. The field of bt to btc (BA) is a part of the opcode.
 pub fn nbfu_reg_is_gpr(op: i64) -> i64 {
+    if op == 186 {
+        return 0;
+    }
     if op / 2 == 22 {
         return 1;
     }
@@ -327,8 +341,12 @@ pub fn nbfu_rm_is_gpr(op: i64) -> i64 {
     nbfu_is_integer(op)
 }
 
+// cmovcc ; imul, bsf, bsr, movzx, movsx ; shld and shrd by cl
 pub fn nbfu_is_integer(op: i64) -> i64 {
     if op / 16 == 4 {
+        return 1;
+    }
+    if (op - 165) * (op - 173) == 0 {
         return 1;
     }
     if op > 174 {

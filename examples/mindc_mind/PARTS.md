@@ -530,8 +530,19 @@ forms that the emitters write; with any other form the function keeps its bytes.
 an emitter needs a line there**, or each function that has it stays long. `nb_packed` in `main.mind`
 calls it for each function, before the code joins the image; a component build (`ctx`) stays as it
 is. The stop of an `assert` and the line behind it (`nbhd_trap`) stand as they are, in pieces
-(`nbpk_still`), in both passes. The check is `testdata/compiler_parts/pack_check_driver.mind`
+(`nbpk_still`), in both passes. `nb_opt_pack_same.mind` has other instructions with the same work and
+fewer bytes, such as `leave` for the exit. The check is `testdata/compiler_parts/pack_check_driver.mind`
 (family `parts`).
+
+## The moves that do nothing
+
+At the level full, `nb_opt_moves.mind` runs in front of the shared slots, on the same table. A load of what
+its register holds goes, a load of what another register holds is a move between the two, and a store
+into a slot that nothing reads goes. It forgets what it knows at each place that a jump goes to and
+behind a call. `nb_opt_moves_regs.mind` names the registers that an instruction can write: **a form
+that is not in its list writes all of them**, so a new form of an emitter can cost bytes there, never
+a wrong value. An instruction that goes is a `nop` with an operand (0F 1F) until `nb_opt_pack.mind`
+leaves it out. At the level off each instruction stays.
 
 ## The shared stack slots
 

@@ -43,10 +43,17 @@ pub fn slc_row(bad: i64, k: i64, code: String, frame: i64, want: String, small: 
 }
 // The same with the chain `blocks` of the frame blocks (nbfb_note).
 pub fn slc_blocks_row(bad: i64, k: i64, code: String, frame: i64, want: String, small: i64, blocks: i64) -> i64 {
+    slc_level(bad, k, code, frame, want, small, blocks, 0)
+}
+// The same at the level full, for a frame of 64.
+pub fn slc_clean(bad: i64, k: i64, code: String, want: String, small: i64, blocks: i64) -> i64 {
+    slc_level(bad, k, code, 64, want, small, blocks, 1)
+}
+pub fn slc_level(bad: i64, k: i64, code: String, frame: i64, want: String, small: i64, blocks: i64, full: i64) -> i64 {
     if bad != 0 {
         return bad;
     }
-    if nbsl_share(code, 0, frame, blocks) != small {
+    if nbsl_share(code, 0, frame, blocks, full) != small {
         return k;
     }
     if string_len(code) != string_len(want) {
@@ -124,7 +131,7 @@ pub fn slc_many(bad: i64) -> i64 {
     }
     let c1: String = slc_gets(slc_puts(slc_open(144), 1), 1);
     let code: String = slc_exit(slc_get(slc_get(slc_get(c1, 18), 18), 18));
-    if nbsl_share(code, 0, 144, 0) != 144 {
+    if nbsl_share(code, 0, 144, 0, 0) != 144 {
         return 10;
     }
     // the last `put` stands at 7 + 17 * 7, its offset 3 bytes behind
@@ -251,6 +258,70 @@ pub fn slc_pairs(bad: i64) -> i64 {
     slc_blocks_row(b1, 57, slc_pair(80, 3, 4, 6, 7), 80, slc_pair(80, 3, 4, 6, 7), 80, common)
 }
 
+// The moves that do nothing (nb_opt_moves.mind), under full. Each row: the code, and what is left of it, where an
+// instruction that goes is a `nop` of its length.
+pub fn slc_moves(bad: i64) -> i64 {
+    // the register holds the slot: the load goes, and then nothing reads the slot
+    let b60: i64 = slc_clean(bad, 60, nb_le(nb_le(nb_le(nb_le(string_new(), 1089241416, 7), 72057593644026184, 7), 72057593644026696, 7), 839094405448, 5), nb_le(nb_le(nb_le(nb_le(string_new(), 15499592, 7), 8396559, 7), 8396559, 7), 839094405448, 5), 0, 0);
+    // another register holds it: mov rcx,rax ; r9 and r12 need their REX bits
+    let b61: i64 = slc_clean(b60, 61, nb_le(nb_le(nb_le(nb_le(string_new(), 1089241416, 7), 72057593644026184, 7), 72057593644550984, 7), 839094405448, 5), nb_le(nb_le(nb_le(nb_le(string_new(), 15499592, 7), 8396559, 7), 70502152505672, 7), 839094405448, 5), 0, 0);
+    let b62: i64 = slc_clean(b61, 62, nb_le(nb_le(nb_le(nb_le(string_new(), 1089241416, 7), 72057593644550476, 7), 72057593646123852, 7), 839094405448, 5), nb_le(nb_le(nb_le(nb_le(string_new(), 15499592, 7), 8396559, 7), 70502153226573, 7), 839094405448, 5), 0, 0);
+    // an instruction that reads the register changes nothing: cmp rax,rcx
+    let b63: i64 = slc_clean(b62, 63, nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 1089241416, 7), 72057593644026184, 7), 65449027864901960, 7), 26437247213502463, 7), 195, 1), nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 15499592, 7), 8396559, 7), 140870897121608, 7), 26437247196725248, 7), 195, 1), 0, 0);
+    // one that writes it keeps the load: add rax,rcx
+    let b64: i64 = slc_clean(b63, 64, nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 1089241416, 7), 72057593644026184, 7), 65449027864887624, 7), 26437247213502463, 7), 195, 1), nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 283935048, 7), 72057593912461640, 7), 69952627492258120, 7), 26437247213502463, 7), 195, 1), 16, 0);
+    // mul rcx
+    let b65: i64 = slc_clean(b64, 65, nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 1089241416, 7), 72057593644026184, 7), 65449027866589000, 7), 26437247213502463, 7), 195, 1), nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 283935048, 7), 72057593912461640, 7), 69952627493959496, 7), 26437247213502463, 7), 195, 1), 16, 0);
+    // mov al,cl
+    let b66: i64 = slc_clean(b65, 66, nb_le(nb_le(nb_le(nb_le(string_new(), 1089241416, 7), 72057593644026184, 7), 72031779326314632, 7), 54990890955505663, 7), nb_le(nb_le(nb_le(nb_le(string_new(), 283935048, 7), 72057593912461640, 7), 72049371512359048, 7), 54990890955505663, 7), 16, 0);
+    // call
+    let b67: i64 = slc_clean(b66, 67, nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 1089241416, 7), 72057593644026184, 7), 39204186599981288, 7), 38642336158181509, 7), 12803564, 3), nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 283935048, 7), 72057593912461640, 7), 39204186599981288, 7), 38642336158185605, 7), 12803564, 3), 16, 0);
+    // pop rax
+    let b68: i64 = slc_clean(b67, 68, nb_le(nb_le(nb_le(nb_le(string_new(), 1089241416, 7), 72057593644026184, 7), 72057493199210584, 7), 214808167794943, 6), nb_le(nb_le(nb_le(nb_le(string_new(), 283935048, 7), 72057593912461640, 7), 72057561918687320, 7), 214808167794943, 6), 16, 0);
+    // xor eax,eax
+    let b69: i64 = slc_clean(b68, 69, nb_le(nb_le(nb_le(nb_le(string_new(), 1089241416, 7), 72057593644026184, 7), 72031779326312497, 7), 54990890955505663, 7), nb_le(nb_le(nb_le(nb_le(string_new(), 283935048, 7), 72057593912461640, 7), 72049371512356913, 7), 54990890955505663, 7), 16, 0);
+    // imul rax,rcx
+    let b70: i64 = slc_clean(b69, 70, nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 1089241416, 7), 72057593644026184, 7), 37589316505898824, 7), 66579041129332712, 7), 50013, 2), nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 283935048, 7), 72057593912461640, 7), 37589316505898824, 7), 66579041129332728, 7), 50013, 2), 16, 0);
+    // sete al
+    let b71: i64 = slc_clean(b70, 71, nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 1089241416, 7), 72057593644026184, 7), 65449027864400911, 7), 26437247213502463, 7), 195, 1), nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 283935048, 7), 72057593912461640, 7), 69952627491771407, 7), 26437247213502463, 7), 195, 1), 16, 0);
+    // cvttsd2si rax,xmm0
+    let b72: i64 = slc_clean(b71, 72, nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 1089241416, 7), 72057593644026184, 7), 39205011972901106, 7), 38642336158181509, 7), 12803564, 3), nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 283935048, 7), 72057593912461640, 7), 39205011972901106, 7), 38642336158185605, 7), 12803564, 3), 16, 0);
+    // syscall
+    let b73: i64 = slc_clean(b72, 73, nb_le(nb_le(nb_le(nb_le(string_new(), 1089241416, 7), 72057593644026184, 7), 72031779326264591, 7), 54990890955505663, 7), nb_le(nb_le(nb_le(nb_le(string_new(), 283935048, 7), 72057593912461640, 7), 72049371512309007, 7), 54990890955505663, 7), 16, 0);
+    // cmpxchg-like and unknown to the list: xchg rcx,rax
+    let b74: i64 = slc_clean(b73, 74, nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 1089241416, 7), 72057593644026184, 7), 65449027864921928, 7), 26437247213502463, 7), 195, 1), nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 283935048, 7), 72057593912461640, 7), 69952627492292424, 7), 26437247213502463, 7), 195, 1), 16, 0);
+    // another store into the slot: the load takes the newer value, rcx
+    let b75: i64 = slc_clean(b74, 75, nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 1089241416, 7), 72057593644026184, 7), 72057593644550472, 7), 72057593644026696, 7), 839094405448, 5), nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 15499592, 7), 8396559, 7), 8396559, 7), 70502152964424, 7), 839094405448, 5), 0, 0);
+    // an f64 goes into the slot: the load stays
+    let b76: i64 = slc_clean(b75, 76, nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 1089241416, 7), 72057593644026184, 7), 72057493191200754, 7), 72057493199210751, 7), 214808167794943, 6), nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 283935048, 7), 72057593912461640, 7), 72057561910677490, 7), 72057561918687487, 7), 214808167794943, 6), 16, 0);
+    // the same store two times, and a read by an xmm register
+    let b77: i64 = slc_clean(b76, 77, nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 1089241416, 7), 72057593644026184, 7), 72057593644026184, 7), 72057493191135218, 7), 214808167794943, 6), nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 283935048, 7), 72057593912461640, 7), 8396559, 7), 72057561910611954, 7), 214808167794943, 6), 16, 0);
+    // a place that a jump goes to: je +7 over the store
+    let b78: i64 = slc_clean(b77, 78, nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 1089241416, 7), 20266198323659791, 7), 20547673298339209, 7), 20547673298339211, 7), 3277712521, 4), nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 283935048, 7), 20266198323659791, 7), 20547673299387785, 7), 20547673299387787, 7), 3277712521, 4), 16, 0);
+    // behind a jump that is not taken all is known, and nothing at the place it goes to
+    let b79: i64 = slc_clean(b78, 79, nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 1089241416, 7), 72057593644026184, 7), 20266198323659791, 7), 20547673298339211, 7), 20547673298341259, 7), 3277712521, 4), nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 283935048, 7), 72057593912461640, 7), 4222124651152399, 7), 20266198323200031, 7), 20547673299389835, 7), 3277712521, 4), 16, 0);
+    // an f64 that nothing reads
+    let b80: i64 = slc_clean(b79, 80, nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 1089241416, 7), 72057493191200754, 7), 72057424479602943, 7), 72057424748169471, 7), 214808167794943, 6), nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 15499592, 7), 8658703, 7), 2149519104, 7), 18048551058229248, 7), 214808167794688, 6), 0, 0);
+    // Slots 4 and 5 are a block: the store into slot 4 stays, the code reads it by the address in rax.
+    let b81: i64 = slc_clean(b80, 81, nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 1089241416, 7), 44174961838408, 7), 72005391013642240, 7), 72023017559490559, 7), 72005391047262207, 7), 38641238983376895, 7), 12803564, 3), nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 283935048, 7), 17786682771784, 7), 550276890624, 7), 72049405838491648, 7), 550276956159, 7), 38641238983311360, 7), 12803564, 3), 16, slc_block(3, 2, 0));
+    // One of the two registers is a high one: mov r12,rcx and mov rcx,r9.
+    let b82: i64 = slc_clean(b81, 82, nb_le(nb_le(nb_le(nb_le(string_new(), 1089241416, 7), 72057593644550472, 7), 72057593646123852, 7), 839094405448, 5), nb_le(nb_le(nb_le(nb_le(string_new(), 15499592, 7), 8396559, 7), 70502153226569, 7), 839094405448, 5), 0, 0);
+    let b83: i64 = slc_clean(b82, 83, nb_le(nb_le(nb_le(nb_le(string_new(), 1089241416, 7), 72057593644550476, 7), 72057593644550984, 7), 839094405448, 5), nb_le(nb_le(nb_le(nb_le(string_new(), 15499592, 7), 8396559, 7), 70502153029964, 7), 839094405448, 5), 0, 0);
+    // What shld, bsr and xchg write: rdx (a load of rdx stays, one of rax goes), rcx, both registers.
+    let b84: i64 = slc_clean(b83, 84, nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 1089241416, 7), 72057593645074760, 7), 42092916149391176, 7), 66579041129332712, 7), 50013, 2), nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 283935048, 7), 72057593913510216, 7), 42092916149391176, 7), 66579041129332728, 7), 50013, 2), 16, 0);
+    let b85: i64 = slc_clean(b84, 85, nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 1089241416, 7), 72057593644026184, 7), 37589316522020680, 7), 66579041129332712, 7), 50013, 2), nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 15499592, 7), 8396559, 7), 36062949569531720, 7), 66579036834365440, 7), 50013, 2), 0, 0);
+    let b86: i64 = slc_clean(b85, 86, nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 1089241416, 7), 72057593644550472, 7), 39841116471496520, 7), 66579041129332712, 7), 50013, 2), nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 283935048, 7), 72057593912985928, 7), 39841116471496520, 7), 66579041129332728, 7), 50013, 2), 16, 0);
+    let b87: i64 = slc_clean(b86, 87, nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 1089241416, 7), 72057593644026184, 7), 37589316657811272, 7), 66579041129332712, 7), 50013, 2), nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 15499592, 7), 8396559, 7), 36062949705322312, 7), 66579036834365440, 7), 50013, 2), 0, 0);
+    let b88: i64 = slc_clean(b87, 88, nb_le(nb_le(nb_le(nb_le(string_new(), 1089241416, 7), 72057593644026184, 7), 72031779326300745, 7), 54990890955505663, 7), nb_le(nb_le(nb_le(nb_le(string_new(), 283935048, 7), 72057593912461640, 7), 72049371512345161, 7), 54990890955505663, 7), 16, 0);
+    let b89: i64 = slc_clean(b88, 89, nb_le(nb_le(nb_le(nb_le(string_new(), 1089241416, 7), 72057593645074764, 7), 72031848046039625, 7), 54990890955505663, 7), nb_le(nb_le(nb_le(nb_le(string_new(), 283935048, 7), 72057593913510220, 7), 72049440232084041, 7), 54990890955505663, 7), 16, 0);
+    let b90: i64 = slc_clean(b89, 90, nb_le(nb_le(nb_le(nb_le(string_new(), 1089241416, 7), 72057593645599048, 7), 72031882405515849, 7), 54990890955505663, 7), nb_le(nb_le(nb_le(nb_le(string_new(), 15499592, 7), 8396559, 7), 550276928073, 7), 54990890955440128, 7), 0, 0);
+    // xchg rax,rsp = 48 94 and jmp rax = FF E0 keep the slots of the function.
+    let b91: i64 = slc_kept(b90, 91, 37960, 2);
+    let b92: i64 = slc_kept(b91, 92, 57599, 2);
+    // movsxd rax,[slot] = 48 63 85 id reads a slot ; bts r9,63 = 49 0F BA E9 3F uses no rbp.
+    slc_row(b92, 93, nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 1089241416, 7), 72057593644026184, 7), 72057593644016456, 7), 38641511150784329, 7), 27946287043172485, 7), 38642336158177413, 7), 12803564, 3), 64, nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 283935048, 7), 72057593912461640, 7), 72057593912451912, 7), 38641511150784329, 7), 27946287043180677, 7), 38642336158185605, 7), 12803564, 3), 16)
+}
+
 pub fn main() -> i64 {
-    slc_pairs(slc_framed(slc_products(slc_stops(slc_refused(slc_many(slc_shared()))))))
+    slc_moves(slc_pairs(slc_framed(slc_products(slc_stops(slc_refused(slc_many(slc_shared())))))))
 }

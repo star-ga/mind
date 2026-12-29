@@ -36,8 +36,17 @@ pub fn nbpr_i8(at: i64) -> i64 {
     b
 }
 
+// 1 for the first half of the exit of a function: mov rsp,rbp ; pop rbp = 48 89 EC 5D. The two are read as one
+// instruction, because `leave` does the work of both (nb_opt_pack_same.mind).
+pub fn nbpr_leaves(at: i64) -> i64 {
+    nbpr_is(__mind_load_i64(at) & 4294967295, 1575782728)
+}
+
 // The instruction at `at`. The prefixes 66, F2 and F3 stand in front of a REX byte (40 to 4F).
 pub fn nbpr_read(at: i64) -> i64 {
+    if nbpr_leaves(at) == 1 {
+        return 4;
+    }
     let mut p: i64 = 0;
     let mut op: i64 = nbpr_byte(at);
     let small: i64 = if op == 102 {
@@ -115,8 +124,8 @@ pub fn nbpr_one(at: i64, p: i64, op: i64, small: i64, wide: i64) -> i64 {
             return nbpr_modrm(at, p, 0, 0);
         }
     }
-    // nop, cqo
-    if op == 144 {
+    // nop and xchg of rax with a register (90 to 97), cqo
+    if op / 8 == 18 {
         return p;
     }
     if op == 153 {
@@ -194,6 +203,10 @@ pub fn nbpr_two(at: i64, p: i64, op: i64) -> i64 {
     if op / 16 == 8 {
         return p + 4 + nbpr_kind(1);
     }
+    // nop with an operand (0F 1F)
+    if op == 31 {
+        return nbpr_modrm(at, p, 0, 0);
+    }
     // the moves of xmm, the conversions, ucomisd
     if op / 8 == 2 {
         return nbpr_modrm(at, p, 0, 0);
@@ -228,8 +241,14 @@ pub fn nbpr_two(at: i64, p: i64, op: i64) -> i64 {
     if op / 16 == 9 {
         return nbpr_modrm(at, p, 0, 0);
     }
-    // imul, movzx, movsx
+    // imul, movzx, movsx ; bsf and bsr ; shld and shrd by cl
     if op == 175 {
+        return nbpr_modrm(at, p, 0, 0);
+    }
+    if op / 2 == 94 {
+        return nbpr_modrm(at, p, 0, 0);
+    }
+    if (op - 165) * (op - 173) == 0 {
         return nbpr_modrm(at, p, 0, 0);
     }
     if op / 2 == 91 {
