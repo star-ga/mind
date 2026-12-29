@@ -9,13 +9,14 @@
 //   2. behind the test stands the loop as written: its statements are the old ones, only the
 //      end of the span of a `let` can differ. Word 6 of a loop is 0 from the parser, 1 for the
 //      new loop and 2 for this one;
-//   3. the new loop has the old condition and the old statements in their order. What is missing
-//      is a check: `if c { STOP }`, with a condition that has no effect and cannot stop;
+//   3. the new loop has the old condition and the old statements in their order, also below an
+//      `if`. What is missing is a check, `if c { STOP }` or `if c { } else { STOP }`, with a
+//      condition that has no effect and cannot stop;
 //   4. the loop counts from its first value to the end by steps of 1, nobody else writes the
 //      counter, and it has no `break`;
 //   5. for each comparison of a missing check, and for each corner of the ranges of the counter
-//      and of the indexes in it, one part of the test says that it is false there
-//      (nb_loop_test_sides.mind). The sizes of both sides and of the part stay below 2^62;
+//      and of the indexes in it, one part of the test says that it does not stop
+//      there (nb_loop_test_sides.mind). The sizes of both sides and of the part stay below 2^62;
 //   6. each name in it comes from outside of the loop, has two bounds in the test, and is
 //      no name of another type as far as the text shows;
 //   7. the least value 0 of an index `(pos as i64) % n` has its own test: pos starts in
@@ -185,7 +186,7 @@ pub fn nbrv_loop(cx: i64, w: i64, f: i64, now: i64) -> i64 {
     __mind_store_i64(ex + 72, nbtb_new(3, 4, 0));
     __mind_store_i64(ex + 80, nbtb_new(1, 8, 0));
     __mind_store_i64(ex + 88, 0);
-    __mind_store_i64(ex + 96, __mind_alloc(nblc_f(body, 6) * 8 + 8));
+    __mind_store_i64(ex + 96, 0);
     __mind_store_i64(ex + 104, nbtb_new(1, 8, 0));
     __mind_store_i64(ex + 112, nblc_f(cx, 3));
     __mind_store_i64(ex + 120, nblc_f(cx, 4));
@@ -199,7 +200,7 @@ pub fn nbrv_loop(cx: i64, w: i64, f: i64, now: i64) -> i64 {
     if nbrv_parts(ex, 0) == 0 {
         return 0;
     }
-    nbrv_bodies(ex, nblc_f(new, 4), 0, 0)
+    nbrv_bodies(ex, body, nblc_f(new, 4), 0, 0, 0)
 }
 // 1 iff the outer condition compares a tree of the test with a number.
 pub fn nbrv_starts(ex: i64, c: i64) -> i64 {

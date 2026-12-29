@@ -13,6 +13,7 @@ import nb_loop_name;
 import nb_loop_range;
 import nb_loop_rows;
 import nb_loop_scan;
+import nb_loop_stop;
 import nb_loop_value;
 import nb_opt_licm_facts;
 import nb_table;

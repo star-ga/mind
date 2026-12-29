@@ -14,9 +14,11 @@
 // The record ex, in words: 0 source, 1 the fn node, 2 its body, 3 the loop as written, 4 the
 // statements of that loop, 5 the counter, 6 1 when it goes up at the head of the round, 7 the
 // end, 8 the parts of the test (rows: node, its values or 0), 9 the least values (rows: hidden
-// name, pos, n - 1), 10 the indexes of the check in work, 11 the corner in work, 12 a value for
-// each statement, 13 names that were asked already, 14 the functions of the program, 15 their
-// count.
+// name, pos, n - 1), 10 the indexes of the check in work, 11 the corner in work, 12 its number, 13
+// names that were asked already, 14 the functions of the program, 15 their count.
+//
+// A SCOPE of the loop is the chain of the `let`s that a statement sees: [the `let`, the scope in
+// front of it, its value, the number of the corner of that value]. 0 is the scope outside.
 // PART RULE: intrinsics and other parts only.
 
 import nb_float_lit;
@@ -30,6 +32,24 @@ pub fn nbrv_x(ex: i64, k: i64) -> i64 {
 // Statement i of block b.
 pub fn nbrv_stmt(b: i64, i: i64) -> i64 {
     __mind_load_i64(nblc_f(b, 3) + i * 8)
+}
+pub fn nbrv_scope(s: i64, up: i64) -> i64 {
+    let e: i64 = __mind_alloc(32);
+    __mind_store_i64(e, s);
+    __mind_store_i64(e + 8, up);
+    __mind_store_i64(e + 16, 0);
+    __mind_store_i64(e + 24, 0);
+    e
+}
+// The entry of the last `let` of the name in the scope, or 0.
+pub fn nbrv_seen(buf: i64, leaf: i64, scope: i64) -> i64 {
+    if scope == 0 {
+        return 0;
+    }
+    if nbrv_named(buf, nblc_f(__mind_load_i64(scope), 3), leaf) == 1 {
+        return scope;
+    }
+    nbrv_seen(buf, leaf, __mind_load_i64(scope + 8))
 }
 pub fn nbrv_strip(e: i64) -> i64 {
     if nblc_f(e, 0) == 12 {

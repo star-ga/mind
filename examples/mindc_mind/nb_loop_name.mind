@@ -186,10 +186,12 @@ pub fn nlt_name_type_put(t: i64, leaf: i64, ty: i64) -> i64 {
 }
 
 // ---- calls ----
-// The functions of a program, made once for all its tables: [names, count, address of the nodes].
+// The functions of a program, made once for all its tables: [names, count, address of the nodes,
+// the table of the structs (nb_struct_reg.mind) or 0].
 // Of two functions with one name the first counts.
 pub fn nlt_functions(buf: i64, nodes: i64, n: i64) -> i64 {
-    let fns: i64 = __mind_alloc(24);
+    let fns: i64 = __mind_alloc(32);
+    __mind_store_i64(fns + 24, 0);
     let s: i64 = nlt_set_new(n);
     __mind_store_i64(fns, s);
     __mind_store_i64(fns + 8, n);
@@ -231,7 +233,8 @@ pub fn nlt_tail(buf: i64, at: i64, hi: i64) -> i64 {
 // What a call does, by the declaration that its name reaches: 0 a function with an effect that
 // is not known, 1 to 8 a load of that many bytes, 17 to 24 a store of the number minus 16,
 // 32 bits of a float as a number, 33 the way back, 34 a stop with no other effect, 35 output,
-// 36 new memory, 37 the end of the program with a status.
+// 36 new memory, 37 the end of the program with a status, 38 the trap of an `assert`: its callee
+// is that word and the byte behind it, which no name of a program is.
 pub fn nlt_call_kind(t: i64, node: i64) -> i64 {
     let leaf: i64 = nbl_f(node, 3);
     if leaf == 0 {
@@ -250,10 +253,37 @@ pub fn nlt_call_kind(t: i64, node: i64) -> i64 {
     if w == 500068610672 {
         return 35;
     }
+    if hi - lo == 7 {
+        return nlt_trap(w);
+    }
     if hi - lo < 12 {
         return 0;
     }
     nlt_call_builtin(buf, lo, hi)
+}
+pub fn nlt_trap(w: i64) -> i64 {
+    if (w & 281474976710655) != 128034677158753 {
+        return 0;
+    }
+    let c: i64 = (w >> 48) & 255;
+    if c == 95 {
+        return 0;
+    }
+    if c >= 128 {
+        return 0;
+    }
+    // 0 to 9 and the letters
+    if c > 47 {
+        if c < 58 {
+            return 0;
+        }
+    }
+    if (c | 32) > 96 {
+        if (c | 32) < 123 {
+            return 0;
+        }
+    }
+    38
 }
 pub fn nlt_call_builtin(buf: i64, lo: i64, hi: i64) -> i64 {
     let a: i64 = __mind_load_i64(buf + lo);
