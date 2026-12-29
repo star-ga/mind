@@ -1,0 +1,330 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The row rule, the second reading, part 3: is a base an allocation of this program, asked
+// again and by counting. nblc_scan (nb_opt_licm_scan.mind) counts each place where a name
+// stands and answers a huge number for a tree that it does not know. A parameter is such a
+// base when the program names its function exactly as often as it calls it with one, a field
+// when each place that writes it gives one.
+// PART RULE: intrinsics and other parts only.
+
+import nb_ast;
+import nb_opt_licm_scan;
+import nb_opt_rows_run;
+
+// The nodes under a node, as far as a call or a `let` can stand there.
+pub fn nbrv_kids(node: i64) -> i64 {
+    let k: i64 = nblc_f(node, 0);
+    if k == ast_block() {
+        return nblc_f(node, 6);
+    }
+    if k == ast_call() {
+        return nblc_f(node, 6);
+    }
+    if k == ast_array_lit() {
+        return nblc_f(node, 6);
+    }
+    if k == ast_struct_lit() {
+        return nblc_f(node, 6);
+    }
+    if nblc_leaf(k) == 1 {
+        return 0;
+    }
+    if k == ast_ident() {
+        return 0;
+    }
+    if k == ast_let() {
+        return 1;
+    }
+    if k == ast_assign() {
+        return 1;
+    }
+    if k == ast_binop() {
+        return 2;
+    }
+    if k == ast_while() {
+        return 2;
+    }
+    if k == ast_index() {
+        return 2;
+    }
+    if k == ast_enum_ctor() {
+        return 2;
+    }
+    if k == ast_field_assign() {
+        return 2;
+    }
+    if k == ast_deref_assign() {
+        return 2;
+    }
+    if k == ast_if() {
+        return 3;
+    }
+    if k == ast_index_assign() {
+        return 3;
+    }
+    1
+}
+
+pub fn nbrv_kid(node: i64, i: i64) -> i64 {
+    let k: i64 = nblc_f(node, 0);
+    if k == ast_block() {
+        return __mind_load_i64(nblc_f(node, 3) + i * 8);
+    }
+    if k == ast_call() {
+        return __mind_load_i64(nblc_f(node, 4) + i * 8);
+    }
+    if k == ast_array_lit() {
+        return __mind_load_i64(nblc_f(node, 4) + i * 8);
+    }
+    if k == ast_struct_lit() {
+        return __mind_load_i64(nblc_f(node, 4) + i * 24 + 16);
+    }
+    if k == ast_let() {
+        return nblc_f(node, 5);
+    }
+    if k == ast_assign() {
+        return nblc_f(node, 5);
+    }
+    if k == ast_field_assign() {
+        return nblc_f(node, 3 + i * 2);
+    }
+    if k == ast_deref_assign() {
+        return nblc_f(node, 3 + i * 2);
+    }
+    nblc_f(node, 3 + i)
+}
+
+// The value of the one `let` of [lo, hi) under node, or 0.
+pub fn nbrv_init(buf: i64, node: i64, lo: i64, hi: i64) -> i64 {
+    if node == 0 {
+        return 0;
+    }
+    if nblc_f(node, 0) == ast_let() {
+        if nblc_hits(buf, nblc_f(node, 3), lo, hi) == 1 {
+            return nblc_f(node, 5);
+        }
+    }
+    nbrv_init_in(buf, node, lo, hi, 0)
+}
+
+pub fn nbrv_init_in(buf: i64, node: i64, lo: i64, hi: i64, i: i64) -> i64 {
+    if i >= nbrv_kids(node) {
+        return 0;
+    }
+    let v: i64 = nbrv_init(buf, nbrv_kid(node, i), lo, hi);
+    if v != 0 {
+        return v;
+    }
+    nbrv_init_in(buf, node, lo, hi, i + 1)
+}
+
+// The calls of fn `name` under node (a part of fn g) whose argument `at` is such a base.
+pub fn nbrv_good(m: i64, g: i64, node: i64, name: i64, at: i64, depth: i64) -> i64 {
+    if node == 0 {
+        return 0;
+    }
+    let own: i64 = if nblc_f(node, 0) == ast_call() {
+        nbrv_good_call(m, g, node, name, at, depth)
+    } else {
+        0
+    };
+    own + nbrv_good_in(m, g, node, name, at, depth, 0)
+}
+
+pub fn nbrv_good_in(m: i64, g: i64, node: i64, name: i64, at: i64, depth: i64, i: i64) -> i64 {
+    if i >= nbrv_kids(node) {
+        return 0;
+    }
+    let n: i64 = nbrv_good(m, g, nbrv_kid(node, i), name, at, depth);
+    n + nbrv_good_in(m, g, node, name, at, depth, i + 1)
+}
+
+pub fn nbrv_good_call(m: i64, g: i64, call: i64, name: i64, at: i64, depth: i64) -> i64 {
+    if nblc_hits(nblc_f(m, 0), nblc_f(call, 3), nblc_f(name, 1), nblc_f(name, 2)) == 0 {
+        return 0;
+    }
+    if at >= nblc_f(call, 6) {
+        return 0;
+    }
+    nbrv_own(m, g, __mind_load_i64(nblc_f(call, 4) + at * 8), depth + 1)
+}
+
+// The place of a parameter, or -1.
+pub fn nbrv_param(buf: i64, f: i64, leaf: i64, i: i64) -> i64 {
+    if i >= nblc_f(f, 6) / 2 {
+        return 0 - 1;
+    }
+    let p: i64 = __mind_load_i64(nblc_f(f, 4) + i * 8);
+    if nblc_hits(buf, nblc_f(p, 3), nblc_f(leaf, 1), nblc_f(leaf, 2)) == 1 {
+        return i;
+    }
+    nbrv_param(buf, f, leaf, i + 1)
+}
+
+// The calls that give a base in the fns k.., or -1 when one place gives another value.
+pub fn nbrv_all(m: i64, k: i64, name: i64, at: i64, depth: i64, seen: i64) -> i64 {
+    if k >= nblc_f(m, 3) {
+        return seen;
+    }
+    let g: i64 = __mind_load_i64(nblc_f(m, 2) + k * 8);
+    let b: i64 = nblc_f(g, 5);
+    let good: i64 = nbrv_good(m, g, b, name, at, depth);
+    if nblc_scan(nblc_f(m, 0), b, 4, nblc_f(name, 1), nblc_f(name, 2)) != good {
+        return 0 - 1;
+    }
+    nbrv_all(m, k + 1, name, at, depth, seen + good)
+}
+
+// ---- a record field ----
+// The writes of the field [lo, hi) under node (a part of fn g). A write of another value than
+// such a base counts as nblc_unknown().
+pub fn nbrv_writes(m: i64, g: i64, node: i64, lo: i64, hi: i64, depth: i64) -> i64 {
+    if node == 0 {
+        return 0;
+    }
+    let k: i64 = nblc_f(node, 0);
+    let own: i64 = if k == ast_struct_lit() {
+        nbrv_literal_writes(m, g, node, lo, hi, depth, 0)
+    } else {
+        if k == ast_field_assign() {
+            let t: i64 = nblc_f(node, 3);
+            nbrv_write(m, g, nblc_f(t, 4), nblc_f(t, 5), nblc_f(node, 5), lo, hi, depth)
+        } else {
+            0
+        }
+    };
+    own + nbrv_writes_in(m, g, node, lo, hi, depth, 0)
+}
+
+pub fn nbrv_writes_in(m: i64, g: i64, node: i64, lo: i64, hi: i64, depth: i64, i: i64) -> i64 {
+    if i >= nbrv_kids(node) {
+        return 0;
+    }
+    let n: i64 = nbrv_writes(m, g, nbrv_kid(node, i), lo, hi, depth);
+    n + nbrv_writes_in(m, g, node, lo, hi, depth, i + 1)
+}
+
+pub fn nbrv_literal_writes(m: i64, g: i64, node: i64, lo: i64, hi: i64, depth: i64, i: i64) -> i64 {
+    if i >= nblc_f(node, 6) {
+        return 0;
+    }
+    let p: i64 = nblc_f(node, 4) + i * 24;
+    let n: i64 = nbrv_write(m, g, nblc_f(p, 0), nblc_f(p, 1), nblc_f(p, 2), lo, hi, depth);
+    n + nbrv_literal_writes(m, g, node, lo, hi, depth, i + 1)
+}
+
+// The value v for the field [a, b): 1 when that is the field [lo, hi) and v is such a base or
+// the same field of a record, 0 for another field.
+pub fn nbrv_write(m: i64, g: i64, a: i64, b: i64, v: i64, lo: i64, hi: i64, depth: i64) -> i64 {
+    let buf: i64 = nblc_f(m, 0);
+    if b - a != hi - lo {
+        return 0;
+    }
+    if nblc_same(buf, a, lo, hi - lo) == 0 {
+        return 0;
+    }
+    if nblc_f(v, 0) == ast_field() {
+        if nblc_f(v, 5) - nblc_f(v, 4) == hi - lo {
+            if nblc_same(buf, nblc_f(v, 4), lo, hi - lo) == 1 {
+                return 1;
+            }
+        }
+    }
+    if nbrv_own(m, g, v, depth + 1) == 1 {
+        return 1;
+    }
+    nblc_unknown()
+}
+
+// The writes in the fns k.., nblc_unknown() or more when one is no such base or a tree is
+// not known.
+pub fn nbrv_field(m: i64, k: i64, lo: i64, hi: i64, depth: i64) -> i64 {
+    if k >= nblc_f(m, 3) {
+        return 0;
+    }
+    let g: i64 = __mind_load_i64(nblc_f(m, 2) + k * 8);
+    let b: i64 = nblc_f(g, 5);
+    if nblc_scan(nblc_f(m, 0), b, 4, lo, hi) >= nblc_unknown() {
+        return nblc_unknown();
+    }
+    let n: i64 = nbrv_writes(m, g, b, lo, hi, depth);
+    n + nbrv_field(m, k + 1, lo, hi, depth)
+}
+
+pub fn nbrv_field_own(m: i64, lo: i64, hi: i64, depth: i64) -> i64 {
+    let n: i64 = nbrv_field(m, 0, lo, hi, depth);
+    if n < 1 {
+        return 0;
+    }
+    if n >= nblc_unknown() {
+        return 0;
+    }
+    1
+}
+
+pub fn nbrv_own(m: i64, f: i64, e: i64, depth: i64) -> i64 {
+    let buf: i64 = nblc_f(m, 0);
+    if depth > 64 {
+        return 0;
+    }
+    if nblc_f(e, 0) == ast_paren() {
+        return nbrv_own(m, f, nblc_f(e, 3), depth);
+    }
+    if nblc_f(e, 0) == ast_call() {
+        return nbrv_is_alloc(buf, nblc_f(e, 3));
+    }
+    if nblc_f(e, 0) == ast_field() {
+        return nbrv_field_own(m, nblc_f(e, 4), nblc_f(e, 5), depth);
+    }
+    if nblc_f(e, 0) != ast_ident() {
+        return 0;
+    }
+    let lo: i64 = nblc_f(e, 1);
+    let hi: i64 = nblc_f(e, 2);
+    let body: i64 = nblc_f(f, 5);
+    if nblc_scan(buf, body, 1, lo, hi) + nblc_scan(buf, body, 3, lo, hi) != 0 {
+        return 0;
+    }
+    let lets: i64 = nblc_scan(buf, body, 2, lo, hi);
+    let at: i64 = nbrv_param(buf, f, e, 0);
+    if lets == 1 {
+        if at >= 0 {
+            return 0;
+        }
+        let v: i64 = nbrv_init(buf, body, lo, hi);
+        if v == 0 {
+            return 0;
+        }
+        return nbrv_own(m, f, v, depth + 1);
+    }
+    if lets != 0 {
+        return 0;
+    }
+    if at < 0 {
+        return 0;
+    }
+    if nblc_f(f, 3) == nblc_f(__mind_load_i64(nblc_f(m, 2)), 3) {
+        return 0;
+    }
+    if nbrv_all(m, 0, nblc_f(f, 3), at, depth, 0) > 0 {
+        return 1;
+    }
+    0
+}
+
+pub fn nbrv_is_alloc(buf: i64, callee: i64) -> i64 {
+    if nblc_f(callee, 0) != ast_ident() {
+        return 0;
+    }
+    let lo: i64 = nblc_f(callee, 1);
+    if nblc_f(callee, 2) - lo != 12 {
+        return 0;
+    }
+    // "__mind_a", "lloc"
+    if __mind_load_i64(buf + lo) != 7016437169844477791 {
+        return 0;
+    }
+    nbrv_same(__mind_load_i64(buf + lo + 8) & 4294967295, 1668246636)
+}

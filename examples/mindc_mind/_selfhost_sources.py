@@ -39,7 +39,7 @@ COMPILER_COMPONENTS: tuple[str, ...] = tuple("examples/mindc_mind/" + name for n
     "nb_emit_core.mind", "nb_part_dispatch.mind", "nb_x86_vex.mind", "nb_x86_ymm_bank.mind", "nb_cpu_features.mind", "nb_measure.mind", "nb_shm.mind", "nbx_cuda_rows2.mind", "nbx_libc_rows.mind", "nb_exit.mind", "tc_std_surface_table.mind",
     "nb_x86_ymm_bank_checks.mind", "nb_x86_ymm_bank_walk.mind", "nb_x86_ymm_epi.mind", "nb_ast.mind", "nb_group_sum_enc.mind", "nb_group_bankw.mind", "nb_group_tail32.mind", "nb_group_fuse.mind", "nb_group_fuse32.mind", "nb_group_i32w.mind",
     "nb_group_terms.mind", "nb_group_epi.mind", "nb_group_sum_bank.mind", "nb_group_sum_acc.mind", "nb_opt_level.mind", "nb_opt_licm_facts.mind", "nb_prim_desc.mind", "nb_narrow_rebind.mind", "nb_opt_licm_scan.mind", "nb_opt_licm_check.mind",
-    "nb_opt_licm.mind", "nb_opt_hoist_facts.mind", "nb_opt_hoist.mind", "nb_opt_hoist_check.mind", "nb_opt_hoist_same.mind", "nb_opt_hoist_loops.mind", "nb_intern_names.mind", "nb_intern_names2.mind", "nb_synth_sha.mind", "nb_synth_sha2.mind", "nb_float_lit.mind", "nb_float_lit2.mind", "nb_extern_abi.mind", "nbt_extern_scan.mind", "nbt_extern_keys.mind", "nb_lastdef.mind",
+    "nb_opt_licm.mind", "nb_opt_rows_env.mind", "nb_opt_rows_form.mind", "nb_opt_rows_walk.mind", "nb_opt_rows_seek.mind", "nb_opt_rows_base.mind", "nb_opt_rows_test.mind", "nb_opt_rows_cond.mind", "nb_opt_rows.mind", "nb_opt_rows_run.mind", "nb_opt_rows_own.mind", "nb_opt_rows_check.mind", "nb_opt_rows_verdict.mind", "nb_opt_rows_make.mind", "nb_opt_rows_emit.mind", "nb_opt_hoist_facts.mind", "nb_opt_hoist.mind", "nb_opt_hoist_check.mind", "nb_opt_hoist_same.mind", "nb_opt_hoist_loops.mind", "nb_intern_names.mind", "nb_intern_names2.mind", "nb_synth_sha.mind", "nb_synth_sha2.mind", "nb_float_lit.mind", "nb_float_lit2.mind", "nb_extern_abi.mind", "nbt_extern_scan.mind", "nbt_extern_keys.mind", "nb_lastdef.mind",
     "nb_alloc_select.mind", "nb_alloc_ret0_rows.mind", "nb_alloc_ret0.mind", "nb_strtab_index.mind", "nb_lower_loop.mind", "nb_lex_scan.mind", "nb_stack_budget.mind", "nbx_bind.mind", "nb_print.mind", "nb_arr_fold.mind", "nb_branch_memo.mind",
     "nb_exit_carry.mind", "nb_value_if_memo.mind", "nbt_jump_table.mind", "nbt_fvc_names.mind", "nb_attr_mark.mind", "nb_lane_keys.mind", "nb_lane_report.mind", "nb_lane_scan.mind", "nb_lane_str.mind", "nb_lane_str2.mind", "nb_lane_rules.mind",
     "nb_group_guard.mind", "nb_group_walk.mind", "tc_types.mind", "nb_strlit.mind", "nb_strlit_gate.mind", "nb_strlit_cover.mind", "nb_strlit_pre.mind", "nb_image_scan.mind", "nb_lex_kinds.mind", "nb_lex_words.mind", "nb_lex_str.mind", "nb_lex_main.mind",
@@ -49,6 +49,9 @@ COMPILER_COMPONENTS: tuple[str, ...] = tuple("examples/mindc_mind/" + name for n
     "nb_names.mind", "nb_type_tag.mind", "nb_value_type.mind", "nb_div.mind", "nbt_extern_decl.mind", "nb_sig_alias.mind", "nb_sig_form.mind", "nb_sig_record.mind", "nb_entry_stub.mind", "nb_paren.mind", "nb_table.mind", "nb_struct_reg.mind", "nb_name_tables.mind", "nb_route.mind", "nb_struct_order.mind", "nbx_result_type.mind",
     "nb_twin_binds.mind", "nb_region_tables.mind", "nb_seen_tags.mind", "nb_code_window.mind", "nb_image_head.mind", "nb_frame.mind", "nb_width_env.mind", "nb_value_width.mind", "nb_value_sign.mind", "nb_value_elem.mind", "nb_twin_refuse.mind", "nb_twin_types.mind", "nb_twin_convert.mind", "nb_inner_fns.mind", "nb_const_names.mind", "nb_parse_form.mind",
     "nb_std_trim_scan.mind", "nb_std_trim.mind", "nb_own_names.mind", "nb_line_end.mind", "nb_number.mind", "nb_imm.mind", "nb_imm_div.mind", "nb_name_read.mind", "nb_cond_jump.mind", "nb_fp_to_int.mind", "nb_name_reach.mind", "nb_note_words.mind", "nb_note_class.mind", "nb_opt_home.mind", "nb_exit_scope.mind", "nb_branch_walk.mind", "tc_module_lets.mind", "tc_let_own.mind", "nb_own_lets.mind", "tc_match_arms.mind", "tc_tok_steps.mind", "tc_expr_end.mind", "nb_parse_arm.mind", "nb_cut_file.mind", "nb_text_fault.mind", "nb_fn_order.mind", "nb_list_text.mind", "nb_list_tok.mind", "nb_list_type.mind", "nb_list_walk.mind", "nb_list_pass.mind", "nb_opt_regs.mind", "nb_opt_lsra_scan.mind", "nb_opt_lsra_check.mind", "nb_opt_lsra.mind", "nb_opt_inline.mind", "nb_opt_inline_check.mind", "nb_opt_inline_sub.mind", "nb_opt_call_body.mind", "nb_opt_call_val.mind", "nb_opt_call.mind", "nb_opt_call_list.mind", "nb_opt_call_check.mind", "nb_opt_call_rw.mind", "nb_opt_inline_rw.mind", "nb_opt_note.mind", "nb_opt_home_code.mind", "nb_opt_home_code2.mind", "nb_opt_home_ops.mind", "nb_opt_home_ops2.mind", "nb_opt_home_facts.mind", "nb_opt_home_share.mind", "nb_opt_home_plan.mind", "nb_opt_home_check.mind", "nb_opt_home_walk.mind", "nb_opt_home_image.mind", "nb_opt_home_image2.mind"))
+# The row rule (nb_opt_rows.mind): its parts, for a driver row that names them in `parts`.
+ROW_RULE_PARTS: tuple[str, ...] = tuple("examples/mindc_mind/nb_opt_rows%s.mind" % name for name in (
+    "_env", "_form", "_walk", "_seek", "_base", "_test", "_cond", "", "_run", "_own", "_check", "_verdict", "_make", "_emit"))
 FROZEN_SEED = "examples/mindc_mind/testdata/selfhost_loop/stage1.elf"
 LAYOUT_MAGIC = int.from_bytes(b"MINDLAY\x01", "little")
 # Input magics of the stage driver (nb_lane_keys.mind): the 8 bytes before the v1 or v2 header. The host
@@ -731,11 +734,13 @@ def direct_compile_cli(program: str, compiler: str | None, out: str | None) -> i
 
 
 def driver_compile(driver: str, compiler: pathlib.Path, out: pathlib.Path,
-                   repo: pathlib.Path = _REPO) -> subprocess.CompletedProcess:
+                   repo: pathlib.Path = _REPO, parts: tuple[str, ...] = ()) -> subprocess.CompletedProcess:
     """The minted unit (std + main.mind + COMPILER_COMPONENTS) with the repo-relative `driver`
-    in place of selfhost_driver.mind, on `compiler`: a check driver calls compiler fns directly."""
+    in place of selfhost_driver.mind, on `compiler`: a check driver calls compiler fns directly.
+    `parts` = part files that COMPILER_COMPONENTS does not hold yet."""
+    more = tuple(p for p in parts if p not in COMPILER_COMPONENTS)
     image = struct.pack("<qqqq", LAYOUT_MAGIC, *BOUNDED_LAYOUT) + capture_bundle(
-        repo, COMPILER_COMPONENTS, driver=driver).stdin_image
+        repo, COMPILER_COMPONENTS + more, driver=driver).stdin_image
     return _keep_elf(start_child([str(compiler)], self_mode_image(image, compiler),
                                  capture_output=True, timeout=1800), out)
 

@@ -1,0 +1,282 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The row rule: a range `for` that stores the same small record in each round, with a step
+// equal to the size of the record (1 to 8 bytes), writes the row in words of 8 bytes.
+//
+// The rule is a rewrite of the tree (nb_opt_rows_make.mind), under OptLevel::Full, in front
+// of the hoist (nb_opt_licm.mind). For the loop `while C < HI { S; C = C + 1; }` of a range it writes
+//     let %p = ADDRESS;                         // the first byte of the first record
+//     let %m = %fitN(%p, BASE, C, HI, TEST);    // the rounds of the row, or 0
+//     if %m != 0 { S; %filN(%p, %m); }          // round 1 as today, then the copies
+//     C = C + %m;
+//     while C < HI { S; C = C + 1; }            // the loop of today, unchanged
+// `%fitN` answers 0 when the row is short, when it does not lie in the block of BASE, or
+// when a check of the program fires in it (TEST). Then nothing has changed and the loop of
+// today runs: its bytes, its stop and the stores before it. `%filN` copies the first record
+// of N bytes to the records 2 to %m (nb_opt_rows_emit.mind). No program can spell a name
+// that begins with `%`.
+//
+// Reasons, the number of nbrw_loop: 0 fires; 1 not the loop of a range `for`; 2 a way out of
+// the loop, a loop in it or an unknown kind; 3 a store to a name; 4 an unknown call or
+// effect; 5 a load; 6 no store; 7 an address that does not grow by one number of 1 to 8;
+// 8 the stores do not cover the record; 9 the value changes; 10 the base is no allocation
+// of this program; 11 a counter that is not 64 bits wide; 12 too large; 13 a check that the
+// test cannot ask.
+// PART RULE: intrinsics and other parts only.
+
+import nb_ast;
+import nb_opt_licm_facts;
+import nb_opt_rows_base;
+import nb_opt_rows_cond;
+import nb_opt_rows_env;
+import nb_opt_rows_form;
+import nb_opt_rows_seek;
+import nb_opt_rows_walk;
+
+pub fn nbrw_new(buf: i64, f: i64, fnf: i64, w: i64, fns: i64, n_fns: i64) -> i64 {
+    let rx: i64 = __mind_alloc(nbrw_words() * 8);
+    let mut i: i64 = 0;
+    while i < nbrw_words() {
+        __mind_store_i64(rx + i * 8, 0);
+        i = i + 1;
+    }
+    __mind_store_i64(rx, buf);
+    __mind_store_i64(rx + 8, f);
+    __mind_store_i64(rx + 16, fnf);
+    __mind_store_i64(rx + 24, nbl_facts(w));
+    __mind_store_i64(rx + 40, fns);
+    __mind_store_i64(rx + 48, n_fns);
+    __mind_store_i64(rx + 56, __mind_alloc(8 * 40));
+    __mind_store_i64(rx + 80, 4000);
+    __mind_store_i64(rx + 120, __mind_alloc(4 * 24));
+    __mind_store_i64(rx + 136, __mind_alloc(12 * 8));
+    __mind_store_i64(rx + 160, 64);
+    rx
+}
+
+// ---- the loop of a range `for` ----
+// 1 iff statement s is `C = C + 1` for the counter leaf c.
+pub fn nbrw_is_step(buf: i64, s: i64, c: i64) -> i64 {
+    if nbl_f(s, 0) != ast_assign() {
+        return 0;
+    }
+    if nbl_named(buf, nbl_f(s, 3), nbl_f(c, 1), nbl_f(c, 2)) == 0 {
+        return 0;
+    }
+    let e: i64 = nbl_f(s, 5);
+    if nbl_f(e, 0) != ast_binop() {
+        return 0;
+    }
+    if nbl_f(e, 6) != op_add() {
+        return 0;
+    }
+    let l: i64 = nbl_f(e, 3);
+    if nbl_f(l, 0) != ast_ident() {
+        return 0;
+    }
+    if nbl_named(buf, l, nbl_f(c, 1), nbl_f(c, 2)) == 0 {
+        return 0;
+    }
+    let r: i64 = nbl_f(e, 4);
+    if nbl_f(r, 0) != ast_int_lit() {
+        return 0;
+    }
+    if nbl_f(r, 4) != 1 {
+        return 0;
+    }
+    nbrw_equal(nbl_f(r, 3), 1)
+}
+
+// 1 iff the parser made the counter c of While w: the While names it (word 5), or its name
+// is the text of the whole `for`. A `while` of the source has neither.
+pub fn nbrw_made(buf: i64, w: i64, c: i64) -> i64 {
+    if nbl_f(w, 5) != 0 {
+        return nbl_named(buf, c, nbl_f(nbl_f(w, 5), 1), nbl_f(nbl_f(w, 5), 2));
+    }
+    if nbl_f(c, 1) != nbl_f(w, 1) {
+        return 0;
+    }
+    nbrw_equal(nbl_f(c, 2), nbl_f(w, 2))
+}
+
+// 1 iff w is such a loop with a 64-bit counter; the counter and the bound go to the record.
+pub fn nbrw_range(rx: i64, w: i64) -> i64 {
+    let buf: i64 = nbrw_w(rx, 0);
+    let cond: i64 = nbl_f(w, 3);
+    let body: i64 = nbl_f(w, 4);
+    if body == 0 {
+        return nbrw_no(rx, 1);
+    }
+    if nbl_f(cond, 0) != ast_binop() {
+        return nbrw_no(rx, 1);
+    }
+    if nbl_f(cond, 6) != op_lt() {
+        return nbrw_no(rx, 1);
+    }
+    let c: i64 = nbl_f(cond, 3);
+    let hi: i64 = nbrw_inner(nbl_f(cond, 4));
+    if nbl_f(c, 0) != ast_ident() {
+        return nbrw_no(rx, 1);
+    }
+    if nbrw_made(buf, w, c) == 0 {
+        return nbrw_no(rx, 1);
+    }
+    let n: i64 = nbl_f(body, 6);
+    if n < 1 {
+        return nbrw_no(rx, 1);
+    }
+    if nbrw_is_step(buf, __mind_load_i64(nbl_f(body, 3) + (n - 1) * 8), c) == 0 {
+        return nbrw_no(rx, 1);
+    }
+    let _c: i64 = nbrw_set(rx, 4, c);
+    let _h: i64 = nbrw_set(rx, 11, hi);
+    if nbrw_bound_ok(rx, hi) == 0 {
+        return nbrw_no(rx, 1);
+    }
+    if nbrw_wide_node(c) * nbrw_wide_node(hi) == 0 {
+        return nbrw_no(rx, 11);
+    }
+    1
+}
+
+// The bound is a number, or a name that the loop does not change.
+pub fn nbrw_bound_ok(rx: i64, hi: i64) -> i64 {
+    if nbl_f(hi, 0) == ast_int_lit() {
+        return 1;
+    }
+    if nbl_f(hi, 0) != ast_ident() {
+        return 0;
+    }
+    nbrw_outer_fixed(rx, nbl_f(hi, 1), nbl_f(hi, 2))
+}
+
+// ---- the record ----
+// Store i with its address written in the names around the loop: 1 iff all of them grow by
+// the same number of 1 to 8.
+pub fn nbrw_steps(rx: i64, i: i64) -> i64 {
+    if i >= nbrw_w(rx, 8) {
+        return 1;
+    }
+    let p: i64 = nbrw_store_at(rx, i);
+    let a: i64 = nbrw_outer(rx, __mind_load_i64(p), __mind_load_i64(p + 8));
+    if a == 0 {
+        return nbrw_no(rx, 7);
+    }
+    let step: i64 = nbrw_step_of(rx, a);
+    if step < 1 {
+        return nbrw_no(rx, 7);
+    }
+    if step > 8 {
+        return nbrw_no(rx, 7);
+    }
+    if i > 0 {
+        if step != nbrw_w(rx, 14) {
+            return nbrw_no(rx, 7);
+        }
+    }
+    let _s: i64 = nbrw_set(rx, 14, step);
+    __mind_store_i64(p, a);
+    nbrw_steps(rx, i + 1)
+}
+
+// The store with the smallest address, i on; `at` is the best one so far. -1 when two
+// addresses have no known distance.
+pub fn nbrw_lowest(rx: i64, i: i64, at: i64) -> i64 {
+    if i >= nbrw_w(rx, 8) {
+        return at;
+    }
+    let d: i64 = nbrw_apart(nbrw_w(rx, 0), __mind_load_i64(nbrw_store_at(rx, i)), __mind_load_i64(nbrw_store_at(rx, at)));
+    if d == nbrw_bad() {
+        return 0 - 1;
+    }
+    if d < 0 {
+        return nbrw_lowest(rx, i + 1, i);
+    }
+    nbrw_lowest(rx, i + 1, at)
+}
+
+// The bytes of the record that the stores from i on write, one bit for each; -1 when a
+// store leaves the record.
+pub fn nbrw_cover(rx: i64, i: i64, low: i64, bits: i64) -> i64 {
+    if i >= nbrw_w(rx, 8) {
+        return bits;
+    }
+    let p: i64 = nbrw_store_at(rx, i);
+    let d: i64 = nbrw_apart(nbrw_w(rx, 0), __mind_load_i64(p), low);
+    let bytes: i64 = __mind_load_i64(p + 32);
+    if d + bytes > nbrw_w(rx, 14) {
+        return 0 - 1;
+    }
+    nbrw_cover(rx, i + 1, low, bits | (((1 << bytes) - 1) << d))
+}
+
+pub fn nbrw_record(rx: i64) -> i64 {
+    if nbrw_w(rx, 8) == 0 {
+        return nbrw_no(rx, 6);
+    }
+    if nbrw_steps(rx, 0) == 0 {
+        return 0;
+    }
+    let at: i64 = nbrw_lowest(rx, 0, 0);
+    if at < 0 {
+        return nbrw_no(rx, 8);
+    }
+    let low: i64 = __mind_load_i64(nbrw_store_at(rx, at));
+    if nbrw_cover(rx, 0, low, 0) != (1 << nbrw_w(rx, 14)) - 1 {
+        return nbrw_no(rx, 8);
+    }
+    nbrw_set(rx, 12, low)
+}
+
+// The first name in the sum of the address that holds a block of this program.
+pub fn nbrw_base(rx: i64, s: i64, i: i64) -> i64 {
+    if i >= __mind_load_i64(s) {
+        return 0;
+    }
+    let e: i64 = __mind_load_i64(nbrw_sum_part(s, i) + 8);
+    if __mind_load_i64(nbrw_sum_part(s, i)) == 1 {
+        if nbl_f(e, 0) == ast_ident() {
+            if nbrw_is_block(nbrw_w(rx, 0), nbrw_w(rx, 5), nbrw_w(rx, 6), nbrw_w(rx, 1), e, rx + 160) == 1 {
+                return e;
+            }
+        }
+    }
+    nbrw_base(rx, s, i + 1)
+}
+
+// The decision for While w: the record of the loop, word 9 = the reason, 0 = it fires.
+pub fn nbrw_loop(buf: i64, f: i64, fnf: i64, w: i64, fns: i64, n_fns: i64) -> i64 {
+    let rx: i64 = nbrw_new(buf, f, fnf, w, fns, n_fns);
+    if nbrw_range(rx, w) == 0 {
+        return rx;
+    }
+    let body: i64 = nbl_f(w, 4);
+    if nbrw_jumps(buf, body) == 1 {
+        let _j: i64 = nbrw_no(rx, 2);
+        return rx;
+    }
+    if nbrw_walk(rx, nbl_f(body, 3), nbl_f(body, 6) - 1, 0, 0, 0) == 0 {
+        let _u: i64 = nbrw_no(rx, 2);
+        return rx;
+    }
+    if nbrw_record(rx) == 0 {
+        return rx;
+    }
+    let s: i64 = nbrw_sum_new();
+    let _a: i64 = nbrw_sum_add(buf, s, 1, nbrw_w(rx, 12));
+    let b: i64 = nbrw_base(rx, s, 0);
+    if b == 0 {
+        let _b: i64 = nbrw_no(rx, 10);
+        return rx;
+    }
+    let _b: i64 = nbrw_set(rx, 13, b);
+    let t: i64 = nbrw_row_test(rx);
+    if t == 0 {
+        let _t: i64 = nbrw_no(rx, 13);
+        return rx;
+    }
+    let _t: i64 = nbrw_set(rx, 19, t);
+    rx
+}

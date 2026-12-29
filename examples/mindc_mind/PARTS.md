@@ -540,3 +540,23 @@ largest total and fixed part of every expression in front of the loop
 `nb_opt_hoist_same.mind` share no rule with them: they prove that the names in front of
 a loop are fixed in it, and that the new tree, with each hidden name read as its value,
 is the tree before the pass. A tree that fails is refused (`opt.hoist.unproven`).
+
+## The row rule parts
+
+A range `for` that stores the same record of 1 to 8 bytes in each round, one behind the
+other, writes its row in words of 8 bytes. The rule is a rewrite of the tree under
+`// mind: native_opt = full`; its head, `nb_opt_rows.mind`, has the form and the reasons.
+
+- `nb_opt_rows_env.mind`, `_form`, `_walk`: what one round does, through the functions that
+  it calls; the address as `fixed part + step * counter`.
+- `nb_opt_rows_seek.mind`, `_base`: the base is an allocation of this program, asked at each
+  call and at each write of a field.
+- `nb_opt_rows_test.mind`, `_cond`: the checks of the program as one test before the row.
+- `nb_opt_rows.mind`, `_make`: the decision and the new tree.
+- `nb_opt_rows_run.mind`, `_own`, `_check`, `_verdict`: the second reading. It shares no
+  form with the rule: it runs the rounds on numbers and compares the stores. It refuses a
+  wrong tree with the line `opt.rows.bad_rewrite`, and the declared loop is compiled.
+- `nb_opt_rows_emit.mind`: the two kernels, with the registers that they write.
+
+`main.mind` asks the rule between the inliner and the hoist (`nbi_rows` in `nb_opt_inline_rw.mind`).
+Tests: `testdata/native_rows/` and family `rows` of `native_lane_value_shapes_smoke.py`.

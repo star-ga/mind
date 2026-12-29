@@ -1,0 +1,166 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The row rule, part 4b: is the base of an address a block that this program allocated?
+// Yes for a name with one binding in its function that nobody assigns and whose address
+// nobody takes, when the binding is
+//   - `let NAME = __mind_alloc(..)`, or a copy of another such value;
+//   - a parameter, when each call of the function in the whole program gives such a value;
+//   - `let NAME = r.FIELD`, when each record literal and each `x.FIELD = v` of the program
+//     gives such a value to a field with that name, in whatever record.
+// The entry function has a caller that is not in the program: its parameters are no such
+// blocks.
+//
+// The size is not proved here. In front of each block stands its size (nb_emit_alloc_core
+// and the free-list runtime write it), and the test at run time reads it there.
+// PART RULE: intrinsics and other parts only.
+
+import nb_alloc_select;
+import nb_ast;
+import nb_lastdef;
+import nb_opt_licm_facts;
+import nb_opt_rows_env;
+import nb_opt_rows_seek;
+
+pub fn nbrw_bare(e: i64) -> i64 {
+    if nbl_f(e, 0) == ast_paren() {
+        return nbrw_bare(nbl_f(e, 3));
+    }
+    e
+}
+
+// The place of the parameter [lo, hi) of fn f, or -1.
+pub fn nbrw_param_of(buf: i64, f: i64, lo: i64, hi: i64, i: i64) -> i64 {
+    if i >= nbl_f(f, 6) / 2 {
+        return 0 - 1;
+    }
+    let p: i64 = __mind_load_i64(nbl_f(f, 4) + i * 8);
+    if nbl_named(buf, nbl_f(p, 3), lo, hi) == 1 {
+        return i;
+    }
+    nbrw_param_of(buf, f, lo, hi, i + 1)
+}
+
+// 1 iff expression e of fn f is always the address of a block that this program allocated.
+// Each name asks one question. After 64 of them for one loop the answer is no, so a program
+// with many calls, or a function that calls itself, ends the search. `left` is the cell with
+// the questions that are left.
+pub fn nbrw_is_block(buf: i64, fns: i64, n_fns: i64, f: i64, e0: i64, left: i64) -> i64 {
+    let e: i64 = nbrw_bare(e0);
+    let more: i64 = __mind_load_i64(left);
+    if more <= 0 {
+        return 0;
+    }
+    __mind_store_i64(left, more - 1);
+    if nbl_f(e, 0) == ast_call() {
+        return nbrw_is_alloc(buf, nbl_f(e, 3));
+    }
+    if nbl_f(e, 0) == ast_field() {
+        return nbrw_all_blocks(buf, fns, n_fns, 0, nbl_f(e, 4), nbl_f(e, 5), 0 - 3, left, 0);
+    }
+    if nbl_f(e, 0) != ast_ident() {
+        return 0;
+    }
+    let lo: i64 = nbl_f(e, 1);
+    let hi: i64 = nbl_f(e, 2);
+    let s: i64 = nbrw_seek_new(buf, lo, hi, 0 - 1);
+    let _w: i64 = nbrw_seek(s, nbl_f(f, 5));
+    if nbl_f(s, 5) != 0 {
+        return 0;
+    }
+    let at: i64 = nbrw_param_of(buf, f, lo, hi, 0);
+    if nbl_f(s, 3) == 1 {
+        if at >= 0 {
+            return 0;
+        }
+        let l: i64 = nbrw_seek_got(s, 0);
+        if nbrw_wide_type(buf, nbl_f(l, 4)) == 0 {
+            return 0;
+        }
+        return nbrw_is_block(buf, fns, n_fns, f, nbl_f(l, 5), left);
+    }
+    if nbl_f(s, 3) != 0 {
+        return 0;
+    }
+    if at < 0 {
+        return 0;
+    }
+    nbrw_param_is_block(buf, fns, n_fns, f, at, left)
+}
+
+// 1 iff each call of fn f in the program gives a block for parameter `at`. Two nodes are the
+// same fn when they share the name leaf: another pass can have made a copy with a new body.
+pub fn nbrw_param_is_block(buf: i64, fns: i64, n_fns: i64, f: i64, at: i64, left: i64) -> i64 {
+    if nbl_f(f, 3) == nbl_f(__mind_load_i64(fns), 3) {
+        return 0;
+    }
+    if nbrw_wide_type(buf, nbl_f(__mind_load_i64(nbl_f(f, 4) + at * 8), 4)) == 0 {
+        return 0;
+    }
+    let nm: i64 = nbl_f(f, 3);
+    let last: i64 = nb_last_def_idx(buf, fns, n_fns, nbl_f(nm, 1), nbl_f(nm, 2));
+    if last < 0 {
+        return 0;
+    }
+    if nbl_f(__mind_load_i64(fns + last * 8), 3) != nm {
+        return 0;
+    }
+    nbrw_all_blocks(buf, fns, n_fns, 0, nbl_f(nm, 1), nbl_f(nm, 2), at, left, 0)
+}
+
+// 1 iff the program gives a value in the way `ask` (nbrw_seek_new) to the name [lo, hi) at one
+// place or more, and each of them, in the fns k.., is a block. seen = the places so far.
+pub fn nbrw_all_blocks(buf: i64, fns: i64, n_fns: i64, k: i64, lo: i64, hi: i64, ask: i64, left: i64, seen: i64) -> i64 {
+    if k >= n_fns {
+        if seen > 0 {
+            return 1;
+        }
+        return 0;
+    }
+    let g: i64 = __mind_load_i64(fns + k * 8);
+    let s: i64 = nbrw_seek_new(buf, lo, hi, ask);
+    let _w: i64 = nbrw_seek(s, nbl_f(g, 5));
+    if nbl_f(s, 5) != 0 {
+        return 0;
+    }
+    if nbrw_each_block(buf, fns, n_fns, g, s, 0, left) == 0 {
+        return 0;
+    }
+    nbrw_all_blocks(buf, fns, n_fns, k + 1, lo, hi, ask, left, seen + nbl_f(s, 3))
+}
+
+pub fn nbrw_each_block(buf: i64, fns: i64, n_fns: i64, g: i64, s: i64, i: i64, left: i64) -> i64 {
+    if i >= nbl_f(s, 3) {
+        return 1;
+    }
+    let v: i64 = nbrw_seek_got(s, i);
+    if nbrw_same_field(buf, v, s) == 0 {
+        if nbrw_is_block(buf, fns, n_fns, g, v, left) == 0 {
+            return 0;
+        }
+    }
+    nbrw_each_block(buf, fns, n_fns, g, s, i + 1, left)
+}
+
+// 1 iff a write of the field gives it the value of the same field of another record.
+pub fn nbrw_same_field(buf: i64, v: i64, s: i64) -> i64 {
+    if nbl_f(s, 6) != 0 - 3 {
+        return 0;
+    }
+    if nbl_f(v, 0) != ast_field() {
+        return 0;
+    }
+    nbl_span_eq(buf, nbl_f(v, 4), nbl_f(v, 5), nbl_f(s, 1), nbl_f(s, 2))
+}
+
+// 1 iff the callee is `__mind_alloc` (a `__mind_realloc` has 14 letters).
+pub fn nbrw_is_alloc(buf: i64, callee: i64) -> i64 {
+    if nbl_f(callee, 0) != ast_ident() {
+        return 0;
+    }
+    if nbl_f(callee, 2) - nbl_f(callee, 1) != 12 {
+        return 0;
+    }
+    nbas_is_alloc(buf, nbl_f(callee, 1), nbl_f(callee, 2))
+}

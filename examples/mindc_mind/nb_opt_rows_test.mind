@@ -1,0 +1,150 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The row rule, part 5: numbers that do not wrap. The test before the row compares the
+// first and the last round (nb_opt_rows_cond.mind), and that says something about the
+// rounds between them only when no number on the way wraps. So the test asks too that each
+// name in it is between -2^29 and 2^29, and this part shows, when the program is compiled,
+// that with such names no part of a comparison reaches 2^62.
+// PART RULE: intrinsics and other parts only.
+
+import nb_ast;
+import nb_opt_licm_facts;
+import nb_opt_rows_env;
+import nb_opt_rows_form;
+import nb_parse_node;
+import nb_parse_result;
+
+pub fn nbrw_name_max() -> i64 {
+    536870912
+}
+
+// A binop of 64-bit numbers with no place in the source.
+pub fn nbrw_op(op: i64, l: i64, r: i64) -> i64 {
+    let n: i64 = ast_new_binop(0, 0, l, r, op);
+    if op < op_lt() {
+        __mind_store_i64(n + 56, 64);
+        return n;
+    }
+    if op > op_ne() {
+        __mind_store_i64(n + 56, 64)
+    }
+    n
+}
+
+// a | b, where 0 stands for "nothing yet".
+pub fn nbrw_or(a: i64, b: i64) -> i64 {
+    if a == 0 {
+        return b;
+    }
+    nbrw_op(op_bitor(), a, b)
+}
+
+// ---- the largest size of a side ----
+// The bound of |e| when each name is at most nbrw_name_max(), or nbrw_bad2() when e is no sum,
+// difference or product of 64-bit names and numbers, or when the bound reaches 2^62.
+pub fn nbrw_bad2() -> i64 {
+    4611686018427387904
+}
+
+pub fn nbrw_max_of(rx: i64, e: i64) -> i64 {
+    let k: i64 = nbl_f(e, 0);
+    if nbrw_wide_node(e) == 0 {
+        return nbrw_bad2();
+    }
+    if k == ast_int_lit() {
+        let v: i64 = nbrw_lit(nbrw_w(rx, 0), e);
+        return nbrw_max_lit(v);
+    }
+    if k == ast_ident() {
+        return nbrw_name_max();
+    }
+    if k == ast_paren() {
+        return nbrw_max_of(rx, nbl_f(e, 3));
+    }
+    if k != ast_binop() {
+        return nbrw_bad2();
+    }
+    let l: i64 = nbrw_max_of(rx, nbl_f(e, 3));
+    let r: i64 = nbrw_max_of(rx, nbl_f(e, 4));
+    if l == nbrw_bad2() {
+        return l;
+    }
+    if r == nbrw_bad2() {
+        return r;
+    }
+    nbrw_max_op(nbl_f(e, 6), l, r)
+}
+
+pub fn nbrw_max_lit(v: i64) -> i64 {
+    if v >= nbrw_bad2() {
+        return nbrw_bad2();
+    }
+    if v <= 0 - nbrw_bad2() {
+        return nbrw_bad2();
+    }
+    if v < 0 {
+        return 0 - v;
+    }
+    v
+}
+
+pub fn nbrw_max_op(op: i64, l: i64, r: i64) -> i64 {
+    if op == op_mul() {
+        if l == 0 {
+            return 0;
+        }
+        if r >= nbrw_bad2() / l {
+            return nbrw_bad2();
+        }
+        return l * r;
+    }
+    if op > op_mul() {
+        return nbrw_bad2();
+    }
+    if l + r >= nbrw_bad2() {
+        return nbrw_bad2();
+    }
+    l + r
+}
+
+// ---- the names of the test ----
+// Word 17 of the record: the leaves of the names, each one time. Word 18: their count.
+pub fn nbrw_note_names(rx: i64, e: i64) -> i64 {
+    let k: i64 = nbl_f(e, 0);
+    if k == ast_int_lit() {
+        return 1;
+    }
+    if k == ast_ident() {
+        return nbrw_note_name(rx, e, 0);
+    }
+    if k == ast_paren() {
+        return nbrw_note_names(rx, nbl_f(e, 3));
+    }
+    nbrw_note_names(rx, nbl_f(e, 3)) * nbrw_note_names(rx, nbl_f(e, 4))
+}
+
+pub fn nbrw_note_name(rx: i64, leaf: i64, i: i64) -> i64 {
+    let n: i64 = nbrw_w(rx, 18);
+    if i >= n {
+        if n >= 12 {
+            return 0;
+        }
+        __mind_store_i64(nbrw_w(rx, 17) + n * 8, leaf);
+        return nbrw_set(rx, 18, n + 1) - n;
+    }
+    if nbl_named(nbrw_w(rx, 0), __mind_load_i64(nbrw_w(rx, 17) + i * 8), nbl_f(leaf, 1), nbl_f(leaf, 2)) == 1 {
+        return 1;
+    }
+    nbrw_note_name(rx, leaf, i + 1)
+}
+
+// (n1 + 2^29) | (n2 + 2^29) | ..: below 2^30 and not negative when each name is in reach.
+pub fn nbrw_names_or(rx: i64, i: i64, acc: i64) -> i64 {
+    if i >= nbrw_w(rx, 18) {
+        return acc;
+    }
+    let leaf: i64 = __mind_load_i64(nbrw_w(rx, 17) + i * 8);
+    nbrw_names_or(rx, i + 1, nbrw_or(acc, nbrw_op(op_add(), leaf, mk_syn_intlit(nbrw_name_max()))))
+}

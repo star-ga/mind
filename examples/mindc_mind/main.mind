@@ -49,6 +49,8 @@ import nb_x86_ymm_bank;
 import nb_exit;
 import nb_opt_level;
 import nb_opt_licm;
+import nb_opt_rows_emit;
+import nb_opt_rows_make;
 import nb_opt_licm_facts;
 import nb_prim_desc;
 import nb_narrow_rebind;
@@ -27177,6 +27179,10 @@ pub fn nb_sys_intrinsic_id(buf: i64, lo: i64, n: i64) -> i64 {
 
 pub fn nb_intrinsic_id(buf: i64, lo: i64, hi: i64) -> i64 {
     let n: i64 = hi - lo;
+    // A kernel of the row rule (nb_opt_rows.mind): `%` begins no name of a source.
+    if load_byte(buf, lo) == 37 {
+        return nbrw_kind(buf, lo, hi);
+    }
     // Common prefix "__mind_" guard (7 bytes). If absent, not an intrinsic.
     if n < 11 {
         return 0 - 1;
@@ -27580,6 +27586,9 @@ pub fn nb_emit_intrinsic_ctx(code: String, kind: i64, ids: i64, dst_id: i64, ctx
     if kind >= 60 {
         if kind < 100 {
             return nbp_emit_intrinsic(code, kind, ids, dst_id, ctx);
+        }
+        if kind < 120 {
+            return nbrw_emit(code, kind, ids, dst_id);
         }
     }
     if ctx != 0 {
@@ -41497,10 +41506,11 @@ pub fn nb_lower_parts_hb_route(tokens: Vec, src_addr: i64, hash_addr: i64, user_
     let ccell: i64 = __mind_alloc(8);
     __mind_store_i64(ccell, 0);
     let n_calls: i64 = nb_count_all_calls(src_addr, ordered, n_fns, 0, ccell);
-    let calls: i64 = __mind_alloc((n_calls + 1) * 3 * 8);
+    // Twice the count: the row rule writes the first round of a loop a second time.
+    let calls: i64 = __mind_alloc((n_calls * 2 + 1) * 3 * 8);
     // per-fn: start offset; call k belongs to fn call_owner[k].
     let starts: i64 = __mind_alloc((n_fns + 1) * 8);
-    let call_owner: i64 = __mind_alloc((n_calls + 1) * 8);
+    let call_owner: i64 = __mind_alloc((n_calls * 2 + 1) * 8);
 
     // Lower each ordered fn; concatenate into `image` (threaded as acc.code; the
     // running call count is threaded as acc.ncalls).
@@ -41541,7 +41551,12 @@ pub fn nb_lower_parts_hb_route(tokens: Vec, src_addr: i64, hash_addr: i64, user_
     // argv-free programs stay byte-identical); bits 1-2 = part entry guards; bit 3 = native_opt full;
     // bit 4 = allocator class RECLAIM (nb_alloc_select.mind), stored in parts + 200; bit 5 = USER
     // allocation calls return 0 (bits 6 and up = user_lo), stored in parts + 200 as bit 1.
-    let uses_argv: i64 = nb_fns_use_argv(src_addr, ordered, n_fns, 0) + nbp_fns_use_guard(src_addr, ordered, n_fns) + nbo_opt_flags(src_addr, user_lo, src_len) + nbas_alloc_flag(src_addr, ordered, n_fns, user_lo, src_len, ctx) + nb_alloc_ret0_flag(tokens, src_addr, user_lo, src_len, ctx);
+    let flags0: i64 = nb_fns_use_argv(src_addr, ordered, n_fns, 0) + nbp_fns_use_guard(src_addr, ordered, n_fns) + nbo_opt_flags(src_addr, user_lo, src_len) + nbas_alloc_flag(src_addr, ordered, n_fns, user_lo, src_len, ctx) + nb_alloc_ret0_flag(tokens, src_addr, user_lo, src_len, ctx);
+    let uses_argv: i64 = if flags0 / 64 == 0 {
+        flags0 + (flags0 / 8) % 2 * user_lo * 64
+    } else {
+        flags0
+    };
     if ctx == 0 {
         __mind_store_i64(parts + 200, (uses_argv / 16) % 2 + ((uses_argv / 32) % 2) * 2)
     }

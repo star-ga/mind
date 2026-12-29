@@ -1,0 +1,325 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The row rule, the second reading, part 2. The rule (nb_opt_rows.mind) decides from forms;
+// this reads the declared body and the new one side by side and calculates:
+//   - outside of the groups nothing has changed, and no name that begins with `%` stands
+//     anywhere but in its five places;
+//   - a group ends with the declared loop itself, its first round is the body of that loop
+//     without the step, and the step is `C = C + 1`;
+//   - on 32 sets of numbers the rounds of the loop store the same values, each round N bytes
+//     behind the one before, from the address %p on, and no byte beside the record; and with
+//     a TEST that holds no round leaves the row;
+//   - the base is an allocation of this program (nb_opt_rows_own.mind).
+// A wrong tree: one line on fd 2, `opt.rows.bad_rewrite`, and the declared body is compiled.
+// PART RULE: intrinsics and other parts only.
+
+import nb_ast;
+import nb_opt_licm_scan;
+import nb_opt_rows_own;
+import nb_opt_rows_run;
+
+pub fn nbrv_stmt(b: i64, i: i64) -> i64 {
+    __mind_load_i64(nblc_f(b, 3) + i * 8)
+}
+
+// 1 iff leaf is a name whose first letters are `%` and c.
+pub fn nbrv_marked(buf: i64, leaf: i64, c: i64) -> i64 {
+    if leaf == 0 {
+        return 0;
+    }
+    if nblc_f(leaf, 0) != ast_ident() {
+        return 0;
+    }
+    if nblc_byte(buf, nblc_f(leaf, 1)) != 37 {
+        return 0;
+    }
+    nbrv_same(nblc_byte(buf, nblc_f(leaf, 1) + 1), c)
+}
+
+pub fn nbrv_leaf_same(buf: i64, a: i64, b: i64) -> i64 {
+    if nblc_f(a, 0) != nblc_f(b, 0) {
+        return 0;
+    }
+    if nblc_f(a, 0) == ast_int_lit() {
+        return nbrv_same(nbrv_literal(buf, a), nbrv_literal(buf, b));
+    }
+    if nblc_f(a, 0) != ast_ident() {
+        return 0;
+    }
+    nblc_hits(buf, a, nblc_f(b, 1), nblc_f(b, 2))
+}
+
+// The N of a call of kernel "%fi?N" with n arguments (last = the letter), or 0.
+pub fn nbrv_size(buf: i64, call: i64, last: i64, n: i64) -> i64 {
+    if nblc_f(call, 0) != ast_call() {
+        return 0;
+    }
+    if nblc_f(call, 6) != n {
+        return 0;
+    }
+    let c: i64 = nblc_f(call, 3);
+    if nbrv_marked(buf, c, 102) == 0 {
+        return 0;
+    }
+    if nblc_byte(buf, nblc_f(c, 1) + 3) != last {
+        return 0;
+    }
+    nblc_byte(buf, nblc_f(c, 1) + 4) - 48
+}
+
+pub fn nbrv_arg(call: i64, i: i64) -> i64 {
+    __mind_load_i64(nblc_f(call, 4) + i * 8)
+}
+
+// 1 iff s is `C = C + x` where x is the name or the number `by`.
+pub fn nbrv_adds(buf: i64, s: i64, c: i64, by: i64) -> i64 {
+    if nblc_f(s, 0) != ast_assign() {
+        return 0;
+    }
+    let e: i64 = nblc_f(s, 5);
+    if nblc_f(e, 0) != ast_binop() {
+        return 0;
+    }
+    if nblc_f(e, 6) != op_add() {
+        return 0;
+    }
+    nbrv_leaf_same(buf, nblc_f(s, 3), c) * nbrv_leaf_same(buf, nblc_f(e, 3), c) * nbrv_leaf_same(buf, nblc_f(e, 4), by)
+}
+
+// 1 iff the statements 0..n-1 of the blocks a and b are the same nodes.
+pub fn nbrv_same_nodes(a: i64, b: i64, n: i64) -> i64 {
+    if n <= 0 {
+        return 1;
+    }
+    if nbrv_stmt(a, n - 1) != nbrv_stmt(b, n - 1) {
+        return 0;
+    }
+    nbrv_same_nodes(a, b, n - 1)
+}
+
+// ---- the trials ----
+// Store i of a round against store i of the first round: the same value and width, `off`
+// bytes on, inside of the record at p. The bits of its bytes, or -1.
+pub fn nbrv_shifted(m: i64, first: i64, i: i64, off: i64, p: i64, size: i64) -> i64 {
+    let a: i64 = first + i * 24;
+    let b: i64 = nblc_f(m, 6) + i * 24;
+    if __mind_load_i64(b) - __mind_load_i64(a) != off {
+        return 0 - 1;
+    }
+    if __mind_load_i64(b + 8) != __mind_load_i64(a + 8) {
+        return 0 - 1;
+    }
+    if __mind_load_i64(b + 16) != __mind_load_i64(a + 16) {
+        return 0 - 1;
+    }
+    let d: i64 = __mind_load_i64(a) - p;
+    let w: i64 = __mind_load_i64(a + 8);
+    if d < 0 {
+        return 0 - 1;
+    }
+    if d > size - w {
+        return 0 - 1;
+    }
+    ((1 << w) - 1) << d
+}
+
+pub fn nbrv_round(m: i64, first: i64, i: i64, n: i64, off: i64, p: i64, size: i64, bits: i64) -> i64 {
+    if i >= n {
+        return nbrv_same(bits, (1 << size) - 1);
+    }
+    let b: i64 = nbrv_shifted(m, first, i, off, p, size);
+    if b < 0 {
+        return 0;
+    }
+    nbrv_round(m, first, i + 1, n, off, p, size, bits | b)
+}
+
+pub fn nbrv_copy(dst: i64, src: i64, i: i64) -> i64 {
+    if i >= 24 {
+        return dst;
+    }
+    __mind_store_i64(dst + i * 8, __mind_load_i64(src + i * 8));
+    nbrv_copy(dst, src, i + 1)
+}
+
+pub fn nbrv_scope(m: i64, c: i64, hi: i64, at: i64, end: i64) -> i64 {
+    let e: i64 = nbrv_bind(0, nblc_f(c, 1), nblc_f(c, 2), at);
+    if nblc_f(hi, 0) != ast_ident() {
+        return e;
+    }
+    nbrv_bind(e, nblc_f(hi, 1), nblc_f(hi, 2), end)
+}
+
+// Round r of `rounds`: 1 when it does what the kernel writes. first = the stores of round 0.
+pub fn nbrv_rounds(m: i64, w: i64, c: i64, hi: i64, at: i64, r: i64, rounds: i64, first: i64, n0: i64, p: i64, size: i64) -> i64 {
+    if r >= rounds {
+        return 1;
+    }
+    let body: i64 = nblc_f(w, 4);
+    __mind_store_i64(m + 40, 20000);
+    __mind_store_i64(m + 56, 0);
+    __mind_store_i64(m + 64, 0);
+    let _v: i64 = nbrv_list(m, nblc_f(body, 3), nblc_f(body, 6) - 1, 0, nbrv_scope(m, c, hi, at + r, at + rounds), 0);
+    if nblc_f(m, 4) + nblc_f(m, 8) != 0 {
+        return 0;
+    }
+    let n: i64 = nblc_f(m, 7);
+    if r == 0 {
+        let _c: i64 = nbrv_copy(first, nblc_f(m, 6), 0);
+        if nbrv_round(m, first, 0, n, 0, p, size, 0) == 0 {
+            return 0;
+        }
+        return nbrv_rounds(m, w, c, hi, at, 1, rounds, first, n, p, size);
+    }
+    if n != n0 {
+        return 0;
+    }
+    if nbrv_round(m, first, 0, n, r * size, p, size, 0) == 0 {
+        return 0;
+    }
+    nbrv_rounds(m, w, c, hi, at, r + 1, rounds, first, n0, p, size)
+}
+
+// One set of numbers: 1 right, 0 wrong, 2 the test of the row does not hold.
+pub fn nbrv_trial(m: i64, w: i64, fit: i64, p_expr: i64, size: i64, t: i64) -> i64 {
+    let c: i64 = nblc_f(nblc_f(w, 3), 3);
+    let hi: i64 = nbrv_arg(fit, 3);
+    let rounds: i64 = 2 + t % 7;
+    __mind_store_i64(m + 8, t);
+    __mind_store_i64(m + 32, 0);
+    __mind_store_i64(m + 40, 20000);
+    let at: i64 = if nblc_f(hi, 0) == ast_ident() {
+        nbrv_number(m, nblc_f(c, 1), nblc_f(c, 2))
+    } else {
+        nbrv_literal(nblc_f(m, 0), hi) - rounds
+    };
+    let env: i64 = nbrv_scope(m, c, hi, at, at + rounds);
+    let holds: i64 = nbrv_eval(m, nbrv_arg(fit, 4), env);
+    let p: i64 = nbrv_eval(m, p_expr, env);
+    if nblc_f(m, 4) != 0 {
+        return 0;
+    }
+    if holds == 0 {
+        return 2;
+    }
+    nbrv_rounds(m, w, c, hi, at, 0, rounds, __mind_alloc(192), 0, p, size)
+}
+
+// The trials t..32: 1 when none is wrong. When none ran, word 10 of the machine says it.
+pub fn nbrv_trials(m: i64, w: i64, fit: i64, p_expr: i64, size: i64, t: i64, ran: i64) -> i64 {
+    if t >= 32 {
+        if ran == 0 {
+            __mind_store_i64(m + 80, 1)
+        }
+        return 1;
+    }
+    let r: i64 = nbrv_trial(m, w, fit, p_expr, size, t);
+    if r == 0 {
+        return 0;
+    }
+    if r == 1 {
+        return nbrv_trials(m, w, fit, p_expr, size, t + 1, 1);
+    }
+    nbrv_trials(m, w, fit, p_expr, size, t + 1, ran)
+}
+
+// ---- the group ----
+// 1 iff the five statements from sa[j] on stand for the declared loop w.
+pub fn nbrv_group(m: i64, f: i64, nb: i64, j: i64, w: i64) -> i64 {
+    let buf: i64 = nblc_f(m, 0);
+    if j + 5 > nblc_f(nb, 6) {
+        return 0;
+    }
+    if nbrv_stmt(nb, j + 4) != w {
+        return 0;
+    }
+    if nblc_f(w, 0) != ast_while() {
+        return 0;
+    }
+    let sp: i64 = nbrv_stmt(nb, j);
+    let sm: i64 = nbrv_stmt(nb, j + 1);
+    let si: i64 = nbrv_stmt(nb, j + 2);
+    if nblc_f(sp, 0) != ast_let() {
+        return 0;
+    }
+    if nblc_f(sm, 0) != ast_let() {
+        return 0;
+    }
+    let np: i64 = nblc_f(sp, 3);
+    let nm: i64 = nblc_f(sm, 3);
+    if nbrv_marked(buf, np, 112) * nbrv_marked(buf, nm, 109) == 0 {
+        return 0;
+    }
+    let fit: i64 = nblc_f(sm, 5);
+    let size: i64 = nbrv_size(buf, fit, 116, 5);
+    if size < 1 {
+        return 0;
+    }
+    if size > 8 {
+        return 0;
+    }
+    // the loop: C < HI, the step, and the same C and HI in the kernel
+    let cond: i64 = nblc_f(w, 3);
+    let body: i64 = nblc_f(w, 4);
+    let n: i64 = nblc_f(body, 6);
+    let c: i64 = nblc_f(cond, 3);
+    let one: i64 = nblc_f(nblc_f(nbrv_stmt(body, n - 1), 5), 4);
+    if nblc_f(cond, 6) != op_lt() {
+        return 0;
+    }
+    if nbrv_adds(buf, nbrv_stmt(body, n - 1), c, one) * nbrv_adds(buf, nbrv_stmt(nb, j + 3), c, nm) == 0 {
+        return 0;
+    }
+    if nbrv_literal(buf, one) != 1 {
+        return 0;
+    }
+    if nbrv_leaf_same(buf, nbrv_arg(fit, 0), np) * nbrv_leaf_same(buf, nbrv_arg(fit, 2), c) == 0 {
+        return 0;
+    }
+    if nbrv_leaf_same(buf, nbrv_arg(fit, 3), nbrv_open(nblc_f(cond, 4))) == 0 {
+        return 0;
+    }
+    // the first round and the copies
+    if nbrv_first_ok(buf, si, body, np, nm, size) == 0 {
+        return 0;
+    }
+    if nbrv_own(m, f, nbrv_arg(fit, 1), 0) == 0 {
+        return 0;
+    }
+    nbrv_trials(m, w, fit, nblc_f(sp, 5), size, 0, 0)
+}
+
+// `if %m != 0 { the body without its step; %filN(%p, %m); }`
+pub fn nbrv_first_ok(buf: i64, si: i64, body: i64, np: i64, nm: i64, size: i64) -> i64 {
+    if nblc_f(si, 0) != ast_if() {
+        return 0;
+    }
+    if nblc_f(si, 5) != 0 {
+        return 0;
+    }
+    let cond: i64 = nblc_f(si, 3);
+    let blk: i64 = nblc_f(si, 4);
+    let n: i64 = nblc_f(body, 6);
+    if nblc_f(cond, 6) != op_ne() {
+        return 0;
+    }
+    if nbrv_leaf_same(buf, nblc_f(cond, 3), nm) == 0 {
+        return 0;
+    }
+    if nbrv_literal(buf, nblc_f(cond, 4)) != 0 {
+        return 0;
+    }
+    if nblc_f(blk, 6) != n {
+        return 0;
+    }
+    if nbrv_same_nodes(blk, body, n - 1) == 0 {
+        return 0;
+    }
+    let fil: i64 = nbrv_stmt(blk, n - 1);
+    if nbrv_size(buf, fil, 108, 2) != size {
+        return 0;
+    }
+    nbrv_leaf_same(buf, nbrv_arg(fil, 0), np) * nbrv_leaf_same(buf, nbrv_arg(fil, 1), nm)
+}

@@ -25,6 +25,7 @@
 import nb_opt_level;
 import nb_opt_licm_facts;
 import nb_opt_licm;
+import nb_opt_rows_make;
 import nb_opt_inline;
 import nb_opt_inline_sub;
 import nb_opt_inline_check;
@@ -293,6 +294,11 @@ pub fn nbi_blk(cx: i64, b: i64) -> i64 {
 // under OptLevel::Full the one with its calls put in place (nb_opt_call_rw.mind), then
 // leaf-inlined, then LICM-rewritten.
 // ordered/n_fns are the module's emission set, where a callee is looked up.
+// The row rule stands between the inliner and the hoist.
+pub fn nbi_rows(buf: i64, node: i64, flags: i64, ordered: i64, n_fns: i64) -> i64 {
+    nbl_fn_body(buf, nbrw_fn(buf, node, flags, ordered, n_fns, 0, flags / 64), flags)
+}
+
 pub fn nbi_fn_body(buf: i64, node: i64, flags: i64, ordered: i64, n_fns: i64) -> i64 {
     let body: i64 = nbl_f(node, 5);
     if (flags & nbo_flag_full()) == 0 {
@@ -302,10 +308,10 @@ pub fn nbi_fn_body(buf: i64, node: i64, flags: i64, ordered: i64, n_fns: i64) ->
         return body;
     }
     if (nbo_pass_mask() & 4) == 0 {
-        return nbl_fn_body(buf, node, flags);
+        return nbi_rows(buf, node, flags, ordered, n_fns);
     }
     if nbl_f(body, 0) != 10 {
-        return nbl_fn_body(buf, node, flags);
+        return nbi_rows(buf, node, flags, ordered, n_fns);
     }
     let cx: i64 = __mind_alloc(40);
     __mind_store_i64(cx, buf);
@@ -322,12 +328,12 @@ pub fn nbi_fn_body(buf: i64, node: i64, flags: i64, ordered: i64, n_fns: i64) ->
         return nbic_refused(body, nbi_cx(cx, 4));
     }
     if nbi_cx(cx, 3) != 0 {
-        return nbl_fn_body(buf, node, flags);
+        return nbi_rows(buf, node, flags, ordered, n_fns);
     }
     if nb == body {
-        return nbl_fn_body(buf, node, flags);
+        return nbi_rows(buf, node, flags, ordered, n_fns);
     }
-    nbl_fn_body(buf, nbl_with(node, 5, nb), flags)
+    nbi_rows(buf, nbl_with(node, 5, nb), flags, ordered, n_fns)
 }
 
 // The fn node whose body the lowering will compile, for the choice of the lowering:

@@ -136,6 +136,14 @@ pub const BARE_E1042_REFUSALS: &[&str] = &[
     "examples/mindc_mind/nb_list_pass.mind",
     "examples/mindc_mind/nb_list_tok.mind",
     "examples/mindc_mind/nb_sig_record.mind",
+    // Parts of the row rule and their test program: a mask or a shift is their first refused form.
+    "examples/mindc_mind/nb_opt_rows_check.mind",
+    "examples/mindc_mind/nb_opt_rows_emit.mind",
+    "examples/mindc_mind/nb_opt_rows_env.mind",
+    "examples/mindc_mind/nb_opt_rows_own.mind",
+    "examples/mindc_mind/nb_opt_rows_run.mind",
+    "examples/mindc_mind/nb_opt_rows_walk.mind",
+    "examples/mindc_mind/testdata/native_rows/decisions_driver.mind",
 ];
 
 /// The bare legacy-parse skips: one path per line of
