@@ -61,10 +61,15 @@ fn way(node: &Node) -> Option<&Node> {
 }
 
 impl Decls {
+    /// The fact of `node` for a question. `value_fact` notes a list too, as one that std reads.
+    fn asked(&self, node: &Node, env: &Env) -> Fact {
+        self.fact_at(node, env, 0)
+    }
+
     /// Is `node`, an enum value with parts by its ways, surely a number? A name is one where the last
     /// store before `node` surely runs and gives a number.
     pub(in super::super) fn number_on_a_way(&self, node: &Node, env: &Env) -> bool {
-        if NUMBER_WAY_IS_REFUSED || !matches!(self.value_fact(node, env), Fact::Boxed(_)) {
+        if NUMBER_WAY_IS_REFUSED || !matches!(self.asked(node, env), Fact::Boxed(_)) {
             return false;
         }
         if let Node::Lit(Literal::Ident(name), span) = written(node) {
@@ -76,7 +81,7 @@ impl Decls {
             let mut before = stores.range((site, 0, false)..=(site, span.start(), true));
             return before.next_back().is_some_and(|(_, _, number)| *number);
         }
-        way(node).is_some_and(|way| self.value_fact(way, env).is_number())
+        way(node).is_some_and(|way| self.asked(way, env).is_number())
     }
 
     /// Note the statement `at` of `stmts` where it stores a number into a local of this list.
@@ -90,7 +95,7 @@ impl Decls {
             return;
         };
         let here = |stmt: &Node| matches!(stmt, Node::Let { name, .. } if site(name) == of);
-        if stmts[..at].iter().any(here) && self.value_fact(value, env).is_number() {
+        if stmts[..at].iter().any(here) && self.asked(value, env).is_number() {
             let mut numbers = self.sure_numbers.borrow_mut();
             numbers.insert((of, value.span().end(), true));
         }
@@ -106,7 +111,7 @@ impl Decls {
         if !self.number_on_a_way(node, env) {
             return None;
         }
-        let name = named(&self.value_fact(node, env))?;
+        let name = named(&self.asked(node, env))?;
         let kind = RefusedKind::Soon(Soon::NumberWay(symbol));
         Some(refused(kind, node.span(), name))
     }

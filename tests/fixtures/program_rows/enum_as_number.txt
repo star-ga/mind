@@ -277,3 +277,8 @@ fn main() -> i64 { let mut l = vec_new(); l = vec_push(l, E::A(7)); let e: E = v
 === e_keep2 | prints 7
 enum E { A(i64), B }
 fn main() -> i64 { let mut l: array<E> = []; l = vec_push(l, E::A(7)); print(match l[0] { E::A(x) => x, E::B => 0, }); return 0; }
+
+=== a_number_beside_a_list_of_variants | prints 1 3
+enum Op { Push = 1, Add = 2, Halt = 9 }
+fn f(n: i64) -> i64 { return match n { Op::Halt => 1, Op::Add => 2, _ => 3 }; }
+fn main() -> i64 { let ops = [Op::Halt, Op::Add]; print(f(9)); print(f(7)); return 0; }
