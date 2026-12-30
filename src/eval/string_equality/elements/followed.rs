@@ -85,6 +85,11 @@ struct Follow<'a> {
     warned: &'a BTreeSet<At>,
     /// The functions of the module by name; `None` for two of one name.
     functions: BTreeMap<&'a str, Option<&'a FnDefData>>,
+    /// The other modules of the project, with their names.
+    modules: Vec<(&'a str, &'a [Node])>,
+    /// The lines are those of another module: its types have other names here, and its places are no
+    /// places of this file.
+    far: bool,
     lost: BTreeSet<At>,
     calls: usize,
     steps: usize,
@@ -224,7 +229,7 @@ impl<'a> Follow<'a> {
             return OPEN;
         }
         let (value, fact) = self.value(node, scope);
-        match self.warned.contains(&at(node)) {
+        match !self.far && self.warned.contains(&at(node)) {
             true => (value.through(at(node)), fact),
             false => (value, fact),
         }
@@ -413,13 +418,39 @@ impl<'a> Follow<'a> {
         scope: &mut Scope<'a>,
     ) -> Typed<'a> {
         let of = self.eval(receiver, scope);
-        let given = self.all(args, scope);
+        let mut given = self.all(args, scope);
         let name = match written(receiver) {
             Node::Lit(Literal::Ident(name), _) => Some(name.as_str()),
             _ => None,
         };
+        let written_type = name.filter(|name| !scope.contains_key(name));
+        let owner = match (&of.1, written_type) {
+            (Fact::Record(owner), _) => Some(owner.as_str()),
+            (_, name) => name,
+        };
+        let own = owner.map(|owner| format!("{}_{method}", variant(owner).to_lowercase()));
+        let own = own.and_then(|own| self.functions.get(own.as_str()).copied().flatten());
+        if let Some(function) = own {
+            if written_type.is_none() {
+                given.insert(0, of);
+            }
+            let types = function.params.iter();
+            let types = types
+                .map(|param| self.decls.typed_fact(&param.ty))
+                .collect();
+            return self.enter((function, types, self.far), given, scope);
+        }
         match (method, args, of.0) {
             ("get", [key], list) => return self.element((list, of.1), const_int(key)),
+            ("get_or", [key, _], Value::Keyed(entries)) if const_int(key).is_some() => {
+                let known = entries.iter().any(|(k, _)| Some(*k) == const_int(key));
+                let (value, ty) = self.element((Value::Keyed(entries), of.1), const_int(key));
+                let other = given
+                    .into_iter()
+                    .nth(1)
+                    .map_or(Value::Open, |(other, _)| other);
+                return (if known { value } else { other }, ty);
+            }
             ("push", [_], Value::Parts(mut parts, _)) => {
                 parts.extend(given.into_iter().map(|(value, _)| value));
                 Self::forget(scope);
@@ -448,24 +479,64 @@ impl<'a> Follow<'a> {
             let values = given.into_iter().map(|(value, _)| value).collect();
             return (Value::Variant(variant(callee), values), Fact::Unknown);
         }
-        let function = self.functions.get(fn_key(callee)).copied().flatten();
-        let Some(function) = function.filter(|_| self.calls < CALLS) else {
+        if let Some(function) = self.functions.get(fn_key(callee)).copied().flatten() {
+            let types = function.params.iter();
+            let types = types
+                .map(|param| self.decls.typed_fact(&param.ty))
+                .collect();
+            return self.enter((function, types, self.far), given, scope);
+        }
+        match self.elsewhere(callee) {
+            Some((function, types)) => self.enter((function, types, true), given, scope),
+            None => {
+                Self::forget(scope);
+                OPEN
+            }
+        }
+    }
+
+    /// The function `callee` of another module, with the types of its parameters as they are here.
+    fn elsewhere(&self, callee: &str) -> Option<(&'a FnDefData, Vec<Fact>)> {
+        let name = self.decls.project_fn(callee)?;
+        let types = self.decls.project_fns.get(name).cloned().flatten()?;
+        let types = types.iter().map(|ty| self.decls.typed_fact(ty)).collect();
+        let (module, function) = name.rsplit_once('.')?;
+        let mut named = (self.modules.iter()).filter(|(name, _)| variant(name) == variant(module));
+        let (_, items) = named.next().filter(|_| named.next().is_none())?;
+        let function = items.iter().find_map(|item| match item {
+            Node::FnDef(fd, _) if fn_key(&fd.name) == function => Some(fd),
+            _ => None,
+        });
+        Some((function?, types))
+    }
+
+    /// Follow a call of `function`, whose parameters have the types `types`.
+    fn enter(
+        &mut self,
+        (function, types, far): (&'a FnDefData, Vec<Fact>, bool),
+        given: Vec<Typed<'a>>,
+        scope: &mut Scope<'a>,
+    ) -> Typed<'a> {
+        if self.calls >= CALLS {
             Self::forget(scope);
             return OPEN;
-        };
-        let mut inner = Scope::new();
-        for (param, (value, _)) in function.params.iter().zip(given) {
-            inner.insert(&param.name, (value, self.decls.typed_fact(&param.ty)));
         }
+        let mut inner = Scope::new();
+        let params = function.params.iter().zip(types).zip(given);
+        for ((param, ty), (value, _)) in params {
+            inner.insert(&param.name, (value, ty));
+        }
+        let outer = std::mem::replace(&mut self.far, far);
         self.calls += 1;
         let found = self.lines(&function.body, &mut inner);
         self.calls -= 1;
+        self.far = outer;
         // The call itself has run: only the lines behind a `return` of the function have not.
         self.stopped = false;
         if function.body.iter().any(stores) {
             Self::forget(scope);
         }
-        let ty = function.ret_type.as_ref();
+        let ty = function.ret_type.as_ref().filter(|_| !far);
         let ty = ty.map_or(Fact::Unknown, |ty| self.decls.typed_fact(ty));
         (found.map_or(Value::Open, |(value, _)| value), ty)
     }
@@ -478,7 +549,7 @@ impl<'a> Follow<'a> {
                     name, ann, value, ..
                 } => {
                     let (value, fact) = self.eval(value, scope);
-                    let ty = ann.as_ref();
+                    let ty = ann.as_ref().filter(|_| !self.far);
                     let ty = ty.map(|ty| self.decls.typed_fact(ty));
                     scope.insert(name, (value, ty.unwrap_or(fact)));
                 }
@@ -648,10 +719,20 @@ impl Decls {
                 }
             });
         }
+        #[cfg(feature = "cross-module-imports")]
+        let project = crate::ir::with_global_enums(|g| g.string_project.clone());
+        #[cfg(feature = "cross-module-imports")]
+        let modules = (project.iter().flat_map(|project| &project.modules))
+            .map(|(name, module)| (name.as_str(), module.items.as_slice()))
+            .collect();
+        #[cfg(not(feature = "cross-module-imports"))]
+        let modules = Vec::new();
         let mut follow = Follow {
             decls: self,
             warned: &warned,
             functions,
+            modules,
+            far: false,
             lost: BTreeSet::new(),
             calls: 0,
             steps: 0,
