@@ -11,7 +11,8 @@
 //! beside the one of an import; `below_zero`, `x < 0` or `x >= 0` of an unsigned `x`; `no_value`,
 //! a function that can come to its end without a value, and a read of one that may; `one_value`,
 //! `{ a }` that is no set; `two_records`, a record of the file and one of an import with one name
-//! and one method; `private_item`, an item without `pub` of another file. They refuse nothing.
+//! and one method; `private_item`, an item without `pub` of another file; `print_order`, a `print`
+//! that 0.10.8 wrote in another order. They refuse nothing.
 //
 // Rust today; the MIND replacement is the type pass of the self-hosted checker.
 
@@ -38,6 +39,7 @@ pub(crate) const ONE_VALUE_CODE: &str = "one_value";
 pub(crate) const TWO_RECORDS_CODE: &str = "two_records";
 pub(crate) const PRIVATE_ITEM_CODE: &str = "private_item";
 pub(crate) const HIDDEN_CALL_CODE: &str = "hidden_call";
+pub(crate) const PRINT_ORDER_CODE: &str = "print_order";
 
 /// Is a form refused where the check cannot decide whether its value is right? This release
 /// refuses what is surely wrong and warns of the rest; release 0.11 refuses both.
@@ -99,6 +101,7 @@ pub(crate) fn only_warns(code: &str) -> bool {
             | TWO_RECORDS_CODE
             | PRIVATE_ITEM_CODE
             | HIDDEN_CALL_CODE
+            | PRINT_ORDER_CODE
     )
 }
 

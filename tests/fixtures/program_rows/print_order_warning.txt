@@ -1,0 +1,86 @@
+# The warning `print_order`: a `print` for which 0.10.8 wrote other bytes, or could do so.
+# One section is one program, read by tests/program_rows_run.rs. `once`: `mindc check` has this
+# warning and no other. `silent`: it has not, for the bytes are those of 0.10.8.
+
+=== call_that_prints | once print_order | can write
+fn say(x: i64) -> i64 { print("s", x); return x; }
+fn main() -> i64 { print("b=", say(9)); return 0; }
+
+=== two_calls_are_one_warning | once print_order | can write
+fn say(x: i64) -> i64 { print(x); return x; }
+fn main() -> i64 { print("a ", say(1), say(2)); return 0; }
+
+=== print_two_calls_away | once print_order | can write
+fn say(x: i64) -> i64 { print(x); return x; }
+fn far(x: i64) -> i64 { return say(x) + 1; }
+fn main() -> i64 { print("a ", far(1)); return 0; }
+
+=== two_functions_that_call_each_other | once print_order | can write
+fn even(n: i64) -> i64 { if n == 0 { return 1; } return odd(n - 1); }
+fn odd(n: i64) -> i64 { if n == 0 { print("odd"); return 0; } return even(n - 1); }
+fn main() -> i64 { let a = even(2); print("a ", even(4), odd(3)); return 0; }
+
+=== call_that_writes_to_stderr | once print_order | can write
+fn told(x: i64) -> i64 { eprint("E"); return x; }
+fn main() -> i64 { print("b ", told(7)); return 0; }
+
+=== print_in_a_block | once print_order | can write
+fn main() -> i64 { print("n ", { print("p ", 2); 9 }); return 0; }
+
+=== arm_that_prints | once print_order | can write
+fn say(x: i64) -> i64 { print(x); return x; }
+fn main() -> i64 { let c = __mind_argc() > 0; print("k ", if c { say(1) } else { 0 }); return 0; }
+
+=== method_that_prints | once print_order | can write
+struct C { n: i64, m: i64 }
+fn c_show(c: C) -> i64 { print(c.m); return c.n; }
+fn main() -> i64 { let c = C { n: 5, m: 2 }; print("v ", c.show()); return 0; }
+
+=== function_of_another_file | once print_order | can write
+import lib;
+fn main() -> i64 { print("a ", lib.far(1)); return 0; }
+--- lib
+pub fn far(x: i64) -> i64 { print(x); return x; }
+
+=== division_by_a_name | once print_order | can stop
+fn main() -> i64 { let z = __mind_argc(); print("a ", 10 / z); return 0; }
+
+=== assert_in_a_call | once print_order | can stop
+fn sure(x: i64) -> i64 { assert x > 0, "too small"; return x; }
+fn main() -> i64 { print("b ", sure(7)); return 0; }
+
+=== element_of_a_list | once print_order | can stop
+fn at(i: i64) -> i64 { let t: [i64; 3] = [1, 2, 3]; return t[i]; }
+fn main() -> i64 { print("b ", at(2)); return 0; }
+
+=== names_and_sums | silent print_order
+fn main() -> i64 { let a = 1; let b = 2; print("a ", a + b, "b ", b, a * 7, a / 2, 0 - a); return 0; }
+
+=== quiet_call | silent print_order
+fn id(x: i64) -> i64 { let mut n = x; while n > 100 { n = n - 1; } return n; }
+fn main() -> i64 { print("a ", id(3), "b "); return 0; }
+
+=== quiet_calls_of_std | silent print_order
+import std.string;
+fn main() -> i64 { let s: String = "abc"; print("a ", string_len(s), s.len(), abs(0 - 4), max(1, 2)); return 0; }
+
+=== quiet_functions_that_call_each_other | silent print_order
+fn even(n: i64) -> i64 { if n == 0 { return 1; } return odd(n - 1); }
+fn odd(n: i64) -> i64 { if n == 0 { return 0; } return even(n - 1); }
+fn main() -> i64 { print("a ", even(4), odd(3)); return 0; }
+
+=== call_in_front | silent print_order
+fn say(x: i64) -> i64 { print(x); return x; }
+fn main() -> i64 { print(say(5), "b"); return 0; }
+
+=== one_argument | silent print_order
+fn say(x: i64) -> i64 { print(x); return x; }
+fn main() -> i64 { print(say(5)); println(say(6)); return 0; }
+
+=== nothing_stands_in_front | silent print_order
+fn say(x: i64) -> i64 { print(x); return x; }
+fn main() -> i64 { print("", say(5)); return 0; }
+
+=== the_way_out | silent print_order
+fn say(x: i64) -> i64 { print(x); return x; }
+fn main() -> i64 { print("b="); print(say(9)); return 0; }

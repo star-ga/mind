@@ -39,6 +39,7 @@ pub(crate) mod local_qualifier;
 mod lost_change;
 mod match_arms;
 mod near_attribute;
+mod print_order;
 mod near_names;
 #[cfg(feature = "std-surface")]
 use intrinsic_call_arity::std_surface_intrinsic_arity;

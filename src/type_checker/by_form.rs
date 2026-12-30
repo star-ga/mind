@@ -7,7 +7,7 @@
 // Rust today; the MIND replacement is the name pass of the self-hosted checker.
 
 use super::{alias_cycles, constant_arms, duplicate_structs, grad_rules};
-use super::{infinite_float, near_attribute};
+use super::{infinite_float, near_attribute, print_order};
 use crate::ast::Module;
 use crate::diagnostics::Diagnostic;
 use crate::parser::forms::Forms;
@@ -50,5 +50,8 @@ pub(super) fn rest(forms: Forms, module: &Module, src: &str, file: Option<&str>,
     }
     if forms.attributes {
         near_attribute::check(module, src, file, out);
+    }
+    if forms.prints {
+        print_order::check(module, src, file, out);
     }
 }

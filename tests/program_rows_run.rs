@@ -16,7 +16,7 @@
 ))]
 
 mod common;
-use common::name_rows::table;
+use common::name_rows::{said, table};
 use common::run_limit::{Awake, output_within};
 use std::process::Command;
 use std::time::Duration;
@@ -47,6 +47,7 @@ tables!(
     block_values,
     print_arms,
     print_order,
+    print_order_warning,
     narrow_casts,
     mixed_signs,
     constant_lists,
@@ -92,6 +93,32 @@ tables!(
     exits_in_a_test,
     constants_of_std_math,
 );
+
+/// The warning of a `print` that 0.10.8 wrote in another order stands one time in the check, in both
+/// builds and in `mindc test`.
+#[test]
+fn a_print_in_another_order_is_told_on_each_way() {
+    let program = "fn say(x: i64) -> i64 { print(x); return x; }\n\
+                   fn main() -> i64 { print(\"b=\", say(9)); return 0; }\n";
+    let mut told = said("print_order_ways", program, &[]).to_vec();
+    let dir = common::scratch_dir("print_order_test");
+    let tested = program
+        .replace("fn main() -> i64", "#[test]\nfn one() -> bool")
+        .replace("return 0;", "return true;");
+    std::fs::write(dir.join("t.mind"), tested).expect("write the program");
+    let mut command = Command::new(common::require_mindc());
+    let out = command.args(["test", "t.mind"]).current_dir(&dir).output();
+    let out = out.expect("spawn mindc test");
+    let log = [out.stdout, out.stderr].concat();
+    told.push(("test", String::from_utf8_lossy(&log).into_owned()));
+    for (way, log) in told {
+        let lines = log
+            .lines()
+            .filter(|l| l.contains("before the first byte of the `print`"));
+        assert_eq!(lines.count(), 1, "{way}\n{log}");
+        assert!(log.contains("print_order"), "{way}\n{log}");
+    }
+}
 
 /// A pause of the test and its image together, longer than the limit, takes one short look from it.
 #[test]
