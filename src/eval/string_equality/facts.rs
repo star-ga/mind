@@ -770,6 +770,7 @@ impl Decls {
             };
             self.note_written(param, &declared);
             self.bind_site(&mut env, &param.name, typed, true, Some(declared));
+            self.note_whole(&mut env, &param.name, Some(&param.ty), (None, None));
         }
         self.mark_mixed(env, owner, params, type_params)
     }

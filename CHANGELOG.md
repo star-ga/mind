@@ -119,7 +119,7 @@ These forms keep the value that they have in 0.10.8, but for two that the part C
 - **A cast of an enum value to an integer type gives the number of its variant** also where the module that writes the type does not import it.
 - **The result type of a function that names an alias of another module is the record behind the alias**, and `pub import` gives the records and the aliases of a module on, as it does for functions and constants.
 - **A method of a number has the type that it declares.** `match self.o() { Some(q) => .. }` in an `impl` for `u8` builds, also with `usize` or an alias, and a method that gives a text prints that text.
-- **A list `array<f64>` that is written with whole numbers divides as floats.**
+- **A list `array<f64>` that is written with whole numbers divides as floats.** `print(v[0] / v[1])`, a sum in an integer variable and a store into such a list keep the whole number of 0.10.8, and `-v[0]` is the number below zero in a build too: 0.10.8 printed -9223372036854775799 for -9.
 - **`(a | b) >> n` of a `u8` and an `i8` shifts the `i64` that the documentation names.** A count in a variable and a written one give the same value.
 - **`let n: i64 = (a & b) + 127` no longer has the warning that the result is cut to 8 bits.** It is not.
 - **The name of a pattern hides a constant list, map or set of the same name.**

@@ -153,6 +153,10 @@ impl Typer<'_> {
             if at < first_kept {
                 self.lend(arg);
             }
+            let param = found.and_then(|found| found.params.get(at));
+            if param.is_some_and(|param| Ty::of(param).int().is_some()) {
+                self.whole_place(arg);
+            }
             types.push(self.at(arg, wants.get(at)));
         }
         types

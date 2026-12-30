@@ -95,7 +95,7 @@ impl Typer<'_> {
                 self.changed = true;
             }
         }
-        let single = self.single(value);
+        let (single, held) = (self.single(value), self.held_name(name, value));
         if !written && self.fixed_value(value) {
             open = Some(*span);
         }
@@ -123,7 +123,7 @@ impl Typer<'_> {
         let looped = self.is_loop(value);
         self.mark(name, |bound| {
             (bound.half, bound.single, bound.constant) = (half, single, constant);
-            bound.may_be_half = may_be_half;
+            (bound.may_be_half, bound.held) = (may_be_half, held);
             bound.open = open;
             bound.from = (!written).then_some(from);
             (bound.vec, bound.table, bound.looped) = (vec, table, looped);
@@ -143,10 +143,14 @@ impl Typer<'_> {
         let keeps = Self::may_keep_array(want, value);
         let written = want.filter(|_| !keeps);
         let written = written.and_then(|bound| variants::written(&bound.ty));
+        if want.is_some_and(|bound| bound.ty.int().is_some()) {
+            self.whole_place(value);
+        }
         let mut ty = self.at(value, written);
         let Some(target) = place else {
             return Ty::No;
         };
+        self.held_written(name, &target, value);
         let given = self.new_length(name, &target, value, keeps);
         if self.is_loop(value) {
             self.mark(name, |bound| bound.looped = true);
@@ -221,6 +225,7 @@ impl Typer<'_> {
         self.unheld_operand(op, [(&**left, &l), (&**right, &r)], made);
         self.wide_beside((&mut **left, &l), (&mut **right, &r));
         self.f32_beside((&mut **left, &mut l), (&mut **right, &mut r));
+        self.whole_beside(op, (&mut **left, &mut l), (&mut **right, &mut r));
         self.ask_sides(op, (left, &l), (right, &r));
         // A name of no known type is wide, as both engines have it.
         let name = |node: &Node| matches!(node, Node::Lit(Literal::Ident(n), _) if !is_operand(n));

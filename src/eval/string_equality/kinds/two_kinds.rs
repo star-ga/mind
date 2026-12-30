@@ -18,8 +18,8 @@ use std::rc::Rc;
 use super::super::RefusedKind;
 use super::super::addresses::held;
 use super::super::borders::refused;
-use super::super::facts::{Decls, Env, Fact};
-use crate::ast::{Literal, Node, Span};
+use super::super::facts::{Bound, Decls, Env, Fact, site};
+use crate::ast::{Literal, Node, Span, TypeAnn};
 use crate::eval::int_types::above_i64;
 use crate::type_checker::nerve_walk::for_each_child;
 use kind::{Kind, Meeting, Reader, Way, is_written};
@@ -79,6 +79,17 @@ fn payload_key(name: &str) -> String {
     format!("@payload {name}")
 }
 
+fn list_key(name: &str) -> String {
+    format!("@floats {name}")
+}
+
+/// Has the binding of `name` that `env` holds the mark `key`? A later binding of the name stands at
+/// another place.
+fn is_marked(key: &str, name: &str, env: &Env) -> bool {
+    let mark = env.get(key);
+    mark.is_some_and(|of| env.get(name).is_some_and(|bound| bound.site == of.site))
+}
+
 /// Mark `name`, which a pattern binds to the payload of an `Option` or a `Result`: the build makes
 /// such a value a float where it stands beside one.
 pub(in super::super) fn note_payload(env: &mut Env, name: &str) {
@@ -87,16 +98,37 @@ pub(in super::super) fn note_payload(env: &mut Env, name: &str) {
     }
 }
 
-/// Is `node` such a payload, by its name or by a method like `unwrap`?
+/// Is `list` the name of a list of floats that grows? No build stores a float in one, so each number
+/// that is read out of it is a whole one. A slice and a fixed array can hold a fraction.
+fn holds_whole(list: &Node, env: &Env) -> bool {
+    match list {
+        Node::Paren(inner, _) => holds_whole(inner, env),
+        Node::Lit(Literal::Ident(name), _) => is_marked(&list_key(name), name, env),
+        _ => false,
+    }
+}
+
+/// Does `node` read a number out of such a list?
+fn reads_whole(node: &Node, env: &Env) -> bool {
+    match node {
+        Node::Paren(inner, _) => reads_whole(inner, env),
+        Node::IndexAccess { receiver, .. } => holds_whole(receiver, env),
+        Node::MethodCall {
+            receiver, method, ..
+        } => matches!(method.as_str(), "get" | "last" | "pop") && holds_whole(receiver, env),
+        _ => false,
+    }
+}
+
+/// Is `node` such a payload, by its name or by a method like `unwrap`, or a whole number of a list of
+/// floats?
 fn is_payload(decls: &Decls, node: &Node, env: &Env) -> bool {
     match node {
-        // A later binding of the name stands at another place.
-        Node::Lit(Literal::Ident(name), _) => env
-            .get(&payload_key(name))
-            .is_some_and(|of| env.get(name).is_some_and(|bound| bound.site == of.site)),
+        Node::Lit(Literal::Ident(name), _) => is_marked(&payload_key(name), name, env),
         Node::MethodCall { receiver, .. } => {
-            matches!(decls.value_fact(receiver, env), Fact::Sum(..))
+            matches!(decls.value_fact(receiver, env), Fact::Sum(..)) || reads_whole(node, env)
         }
+        Node::IndexAccess { .. } => reads_whole(node, env),
         Node::Try { .. } => true,
         _ => false,
     }
@@ -126,6 +158,38 @@ fn said_later(what: &str) -> (RefusedKind, String) {
 }
 
 impl Decls {
+    /// Mark `name`, which is bound next: a list of floats that grows by its type `ann`, or a name that
+    /// keeps a number of such a list, the value of its `let` or a row of `list`.
+    pub(in super::super) fn note_whole(
+        &self,
+        env: &mut Env,
+        name: &String,
+        ann: Option<&TypeAnn>,
+        (value, list): (Option<&Node>, Option<&Node>),
+    ) {
+        let grows = |ty: &TypeAnn| {
+            let named =
+                matches!(self.resolve(ty), TypeAnn::Generic { name, .. } if name == "array");
+            named
+                && matches!(self.fact_in(ty, env), Fact::Elems(of, _) if Kind::of(&of) == Some(Kind::Float))
+        };
+        let key = if ann.is_some_and(grows) {
+            list_key(name)
+        } else if value.is_some_and(|value| reads_whole(value, env))
+            || list.is_some_and(|list| holds_whole(list, env))
+        {
+            payload_key(name)
+        } else {
+            return;
+        };
+        let bound = Bound {
+            fact: Fact::Any,
+            site: Some((site(name), ann.is_some())),
+            shape: None,
+        };
+        Rc::make_mut(env).insert(key, bound);
+    }
+
     /// Judge each value that the statement `node` reads. The lists in it are statements of their own.
     pub(in super::super) fn one_type(&self, node: &Node, env: &Env) {
         self.read_in(node, env, false, Reader::Other);

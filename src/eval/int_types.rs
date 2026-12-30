@@ -283,6 +283,7 @@ impl<'d> Typer<'d> {
         self.no_store |= self.engine == Engine::Updates && rebind::no_store(node);
         self.inside |= std_statements::holds(node);
         self.place_sum(node, want);
+        let whole = self.whole_leaf(node);
         let mut ty = match node {
             Node::Let { .. } => self.held_let(node),
             Node::Binary { .. } | Node::Bitwise { .. } => self.operator(node, want),
@@ -295,6 +296,7 @@ impl<'d> Typer<'d> {
             Node::Print { args, .. } => self.print(args),
             _ => self.other(node, kept, want),
         };
+        ty = self.held_value(node, whole).unwrap_or(ty);
         (self.inside, self.no_store) = (inside, no_store);
         self.keep_options(node);
         ty = self.sum_value(node).unwrap_or(ty);

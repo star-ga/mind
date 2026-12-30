@@ -27,7 +27,7 @@ use crate::eval::sum_methods::Family;
 /// The name of the refusal (`lower_entry::refuse`).
 pub(crate) const WHAT: &str = "a float beside the payload of an Option or a Result";
 
-type Key = (usize, usize);
+pub(super) type Key = (usize, usize);
 
 /// What one typed value is, for a branch that must become a float.
 #[derive(Clone, Copy)]
@@ -59,6 +59,8 @@ pub(super) struct State {
     made: HashMap<Key, bool>,
     /// The names of such a `let` that an assignment writes too.
     assigned: HashSet<String>,
+    /// What a calculation reads out of a list of floats that grows (`floats::held`).
+    pub(super) held: super::floats::held::State,
 }
 
 /// What the branches of one value hold.
@@ -69,7 +71,7 @@ pub(super) struct Sides {
     single: bool,
 }
 
-fn key(node: &Node) -> Key {
+pub(super) fn key(node: &Node) -> Key {
     (node.span().start(), node.span().end())
 }
 

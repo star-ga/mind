@@ -27,6 +27,8 @@ pub(super) struct Bound {
     pub(super) constant: bool,
     /// The back end holds a float of this name at the width of its type (`Typer::single`).
     pub(super) single: bool,
+    /// Its float is calculated of the whole numbers of a list that grows (`floats::held`).
+    pub(super) held: bool,
     /// The `let` with an untyped literal: an assignment may still give the type.
     pub(super) open: Option<Span>,
     /// The binding without a written type: a later use may still give it (`variants`).
@@ -68,6 +70,7 @@ impl Bound {
             may_be_half: false,
             constant: false,
             single: false,
+            held: false,
             open: None,
             from: None,
             option: None,

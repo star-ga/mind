@@ -272,6 +272,7 @@ impl Typer<'_> {
         for arg in args {
             self.ask_sign(arg, Some(Ask::Shown));
             self.lend(arg);
+            self.whole_place(arg);
             let ty = self.expr(arg);
             let above = self.is_whole(arg);
             if (above || ty.int() == Some(Int::U64)) && !crate::eval::unsigned::is_u64(arg) {

@@ -240,7 +240,11 @@ impl<'a> Walk<'a> {
     ) {
         match stmt {
             Node::Let {
-                name, ann, value, ..
+                name,
+                mutable,
+                ann,
+                value,
+                ..
             } => {
                 // The place of the value is judged for each name: a held integer has its warning.
                 let mut fact = self.decls.let_fact(ann.as_ref(), value, &env);
@@ -250,7 +254,11 @@ impl<'a> Walk<'a> {
                 self.decls.begins(name, ann, value, &env, &mut self.flows);
                 let says = self.decls.let_says(ann.as_ref(), value, &env);
                 let bind = vec![(name, fact, ann.is_some(), says)];
-                self.push_next(stmts, index, env.clone(), &scope, bind);
+                let mut next = env.clone();
+                let kept = (!mutable).then_some(&**value);
+                self.decls
+                    .note_whole(&mut next, name, ann.as_ref(), (kept, None));
+                self.push_next(stmts, index, next, &scope, bind);
                 self.push_node(value, env, &scope);
             }
             Node::LetTuple {
@@ -344,7 +352,10 @@ impl<'a> Walk<'a> {
             } => {
                 let fact = self.decls.row_fact(var, collection, &env, &mut self.flows);
                 let says = self.decls.element_says(collection, &env);
-                self.loop_body(body, var, (fact, says), &env, &scope);
+                let mut row = env.clone();
+                self.decls
+                    .note_whole(&mut row, var, None, (None, Some(collection)));
+                self.loop_body(body, var, (fact, says), &row, &scope);
                 self.push_node(collection, env, &scope);
             }
             Node::While { cond, body, .. } => {

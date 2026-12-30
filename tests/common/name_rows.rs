@@ -263,6 +263,18 @@ pub fn table(rule: &str, text: &str) {
     );
 }
 
+/// `mindc test` prints `want` where the `main` of the program is a test.
+pub fn test_prints(row: &str, main: &str, want: &str) {
+    let main = main.replace("fn main() -> i64 {", "#[test]\nfn t() -> i64 {");
+    let dir = write(row, &main.replace("return 0; }", "return 1; }"), &[]);
+    let out = mindc(&dir, &["test", "main.mind"]);
+    let log = text(&out);
+    assert!(out.status.success(), "{row}: mindc test\n{log}");
+    let numbers = log.lines().filter(|line| line.parse::<i64>().is_ok());
+    let numbers: Vec<_> = numbers.collect();
+    assert_eq!(numbers.join(" "), want, "{row}: mindc test\n{log}");
+}
+
 /// `mindc test` runs each test function of the program, and none fails.
 pub fn tested(row: &str, main: &str, files: Files, count: usize) {
     let out = mindc(&write(row, main, files), &["test", "main.mind"]);

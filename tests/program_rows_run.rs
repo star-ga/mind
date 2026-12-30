@@ -16,7 +16,7 @@
 ))]
 
 mod common;
-use common::name_rows::{said, table};
+use common::name_rows::{said, table, test_prints};
 use common::run_limit::{Awake, output_within};
 use std::process::Command;
 use std::time::Duration;
@@ -72,6 +72,7 @@ tables!(
     assigned_arrays,
     store_beside_a_value,
     number_class,
+    float_lists,
     number_in_bool,
     bits_on_two_ways,
     number_methods,
@@ -120,6 +121,36 @@ fn a_print_in_another_order_is_told_on_each_way() {
             .filter(|l| l.contains("before the first byte of the `print`"));
         assert_eq!(lines.count(), 1, "{way}\n{log}");
         assert!(log.contains("print_order"), "{way}\n{log}");
+    }
+}
+
+/// `mindc test` prints what the image of each program of the table prints.
+#[test]
+fn float_lists_in_a_test_run() {
+    let text = include_str!("fixtures/program_rows/float_lists.txt");
+    let sections = text.split("\n=== ").skip(1);
+    let rows = sections.filter_map(|section| {
+        let (head, program) = section.split_once('\n')?;
+        let (name, want) = head.split_once(" | prints ")?;
+        Some((name, program, want))
+    });
+    // The test run has no `vec_push` of an `array<T>`, whatever its element is.
+    let rows = rows.filter(|(_, program, _)| !program.contains("vec_push("));
+    let rows: Vec<_> = rows.collect();
+    assert!(rows.len() > 20, "{} programs", rows.len());
+    for (name, program, want) in rows {
+        test_prints(&format!("float_lists_test_{name}"), program, want);
+    }
+}
+
+/// A name of a list of floats that also gets a fraction is no whole number: no build prints a part
+/// of it.
+#[test]
+fn a_name_with_a_fraction_is_not_printed() {
+    let main = "fn main() -> i64 { let v: array<f64> = [9, 5]; let mut a = v[0]; print(a); \
+                a = a * 0.5; print(a); return 0; }";
+    for (who, log) in said("float_lists_fraction", main, &[]) {
+        assert!(who == "check" || log.contains("error"), "{who}\n{log}");
     }
 }
 
