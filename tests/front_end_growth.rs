@@ -248,24 +248,25 @@ fn four_times_the_arms_beside_such_a_record_take_about_four_times_the_work() {
 }
 
 /// No declaration names the types on these ways, so both phases refuse them. The work may grow with
-/// the square of the steps. Where each step asks two times, it grows 64 times and more.
+/// the square of the steps. Where each step asks two times, 8 steps more take 256 times the work.
 #[test]
 fn a_longer_way_to_a_field_does_not_double_with_each_step() {
     let ways = [
         "[0]",
+        ".a",
         "[0].a",
-        ".a[0]",
         ".get(0)",
         ".get(0)[0]",
         ".a.get(0)[0]",
     ];
     // The tables of std are made once for the process.
     work(&steps(1, "[0]"));
-    for step in ways {
-        let [small, large] = [2, 8].map(|n| work(&steps(n, step)).0);
-        println!("{step}: 2 steps {small:?}, 8 steps {large:?}");
-        let ok = (0..2).all(|phase| large[phase] <= 16 * small[phase]);
-        assert!(ok, "{step}: 2 steps {small:?}, 8 steps {large:?}");
+    for way in ways {
+        let steps_in_it = way.matches(['[', '.']).count();
+        let [small, large] = [8, 16].map(|all| work(&steps(all / steps_in_it, way)).0);
+        println!("{way}: 8 steps {small:?}, 16 steps {large:?}");
+        let ok = (0..2).all(|phase| large[phase] <= 4 * small[phase]);
+        assert!(ok, "{way}: 8 steps {small:?}, 16 steps {large:?}");
     }
 }
 
