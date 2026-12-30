@@ -379,49 +379,45 @@ mod tests {
         assert_eq!(vec_push.param_types.len(), 2);
     }
 
-    #[test]
-    fn env_override_falls_back_when_unset() {
-        // Phase D: when MIND_STDLIB_PATH is not set, parsed_stdlib_modules
-        // must transparently return the bundled set. This is the default
-        // path every existing consumer relies on; the override must not
-        // change behaviour when absent.
-        //
-        // SAFETY: We deliberately remove the env var inside the test.
-        // Cargo runs tests in parallel by default; a co-running test
-        // that *did* set MIND_STDLIB_PATH could observe the unset. We
-        // gate this against any concurrent setter by only asserting on
-        // the bundled-paths invariant, not on the env var's state
-        // post-test.
-        unsafe {
-            std::env::remove_var("MIND_STDLIB_PATH");
+    /// Is this the process of the test `name` alone, with `MIND_STDLIB_PATH` as `value`? If not, that
+    /// process runs now. A variable that this process sets reaches each test beside this one, and this
+    /// one turns the build cache off.
+    fn alone(name: &str, value: Option<&std::path::Path>) -> bool {
+        const ALONE: &str = "MIND_TEST_STDLIB_ALONE";
+        if std::env::var_os(ALONE).is_some() {
+            return true;
         }
-        let mods = parsed_stdlib_modules();
-        assert_eq!(mods.len(), STDLIB_MIND_SOURCES.len());
+        let (_, module) = module_path!().split_once("::").expect("a module");
+        let program = std::env::current_exe().expect("this program");
+        let mut test = crate::project::child_env::command(program);
+        test.args(["--exact", &format!("{module}::{name}")]);
+        test.env(ALONE, "1").env_remove("MIND_STDLIB_PATH");
+        test.envs(value.map(|value| ("MIND_STDLIB_PATH", value)));
+        let done = test.output().expect("the process starts");
+        let text = String::from_utf8_lossy(&done.stdout);
+        assert!(done.status.success() && text.contains("1 passed"), "{text}");
+        false
     }
 
+    /// With no variable the modules are the bundled set.
+    #[test]
+    fn env_override_falls_back_when_unset() {
+        if alone("env_override_falls_back_when_unset", None) {
+            let mods = parsed_stdlib_modules();
+            assert_eq!(mods.len(), STDLIB_MIND_SOURCES.len());
+        }
+    }
+
+    /// The std/ of the repository as an override gives each module by the file system: the count and
+    /// the names, as the bundled sources are the same files.
     #[test]
     fn env_override_loads_directory_when_set() {
-        // Phase D: pointing MIND_STDLIB_PATH at the repo's own std/
-        // directory must round-trip every module through the override
-        // path (file-system read + parse) instead of the bundled blobs.
-        // We assert on count + names rather than on internal AST
-        // identity since the bundled and on-disk sources are the same
-        // file (verified by the include_str! pointing at ../../std/*).
         let std_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("std");
-        assert!(
-            std_dir.is_dir(),
-            "test prerequisite: {} exists",
-            std_dir.display()
-        );
-
-        unsafe {
-            std::env::set_var("MIND_STDLIB_PATH", &std_dir);
+        assert!(std_dir.is_dir(), "{} exists", std_dir.display());
+        if !alone("env_override_loads_directory_when_set", Some(&std_dir)) {
+            return;
         }
         let mods = parsed_stdlib_modules();
-        unsafe {
-            std::env::remove_var("MIND_STDLIB_PATH");
-        }
-
         let names: Vec<&str> = mods.iter().map(|(p, _)| p.as_str()).collect();
         assert_eq!(mods.len(), STDLIB_MIND_SOURCES.len());
         assert!(names.contains(&"std.async"));

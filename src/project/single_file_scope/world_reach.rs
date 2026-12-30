@@ -28,6 +28,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::OnceLock;
 
 use crate::ast::{Module, Node};
+use crate::diagnostics::build_warnings::of_this_run;
 use crate::ir::origin::{LINKED, Origins, is_ours, is_shared, outside_names};
 use crate::ir::reach::{called_names, collect_extern_symbols, fn_reach, held_names, rename_calls};
 use crate::ir::{IRModule, Instr};
@@ -384,7 +385,7 @@ fn lower(scope: Option<&ProjectScope>, owner: &str) -> Option<IRModule> {
     std::thread::scope(|threads| {
         std::thread::Builder::new()
             .stack_size(crate::parser::limits::COMPILE_STACK)
-            .spawn_scoped(threads, || compile(source, owner))
+            .spawn_scoped(threads, of_this_run(|| compile(source, owner)))
             .ok()?
             .join()
             .ok()?

@@ -77,7 +77,9 @@ impl Place {
         let mut mindc = Command::new(&self.mindc);
         mindc.env_clear();
         mindc.envs(self.env.iter().map(|(name, value)| (name, value)));
-        mindc.env("PATH", "/usr/bin:/bin").env("TMPDIR", &self.home);
+        let temp = Some(&self.home).filter(|home| home.is_dir());
+        mindc.env("PATH", "/usr/bin:/bin");
+        mindc.env("TMPDIR", temp.unwrap_or(&self.dir));
         mindc
             .env("HOME", &self.home)
             .env("XDG_CACHE_HOME", &self.home);

@@ -11,6 +11,7 @@ use reached::Short;
 use std::collections::{BTreeSet, HashMap};
 
 use crate::ast::{Literal, Module, Node, TypeAnn};
+use crate::diagnostics::build_warnings::of_this_run;
 use crate::ir::{GlobalEnums, IRModule, Instr};
 
 /// The run of the compiler, and the hash that was computed beside it: `None` is no hash.
@@ -78,7 +79,7 @@ fn hashed<R>(short: Option<&Short>, user: &Module, compile: impl FnOnce() -> R) 
     let stack = crate::parser::limits::COMPILE_STACK;
     std::thread::scope(|scope| {
         let thread = std::thread::Builder::new().stack_size(stack);
-        let early = thread.spawn_scoped(scope, hash);
+        let early = thread.spawn_scoped(scope, of_this_run(hash));
         let run = compile();
         let early = early.ok().and_then(|thread| thread.join().ok());
         (run, early.flatten())

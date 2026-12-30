@@ -22,6 +22,8 @@ mod native_bridge_support;
 mod place;
 #[path = "native_unchanged_build/records.rs"]
 mod records;
+#[path = "native_unchanged_build/users.rs"]
+mod users;
 use native_bridge_support::{MINDC, repo_path, run};
 #[cfg(feature = "mlir-build")]
 use place::started;

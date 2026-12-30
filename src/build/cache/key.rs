@@ -5,11 +5,12 @@
 //!
 //! The entries of a key hold values of variables. The key names files of the project, and the
 //! inventory stands in one, so both are hashes under the key of this user: with a plain hash, each
-//! reader of the project could try the few values that `MIND_INTDOT` has. A user with no key has no
-//! cache (`source_key` asks first); the hash is then under an empty key and names no file.
+//! reader of the project could try the few values that `MIND_INTDOT` has, or a source that he guesses.
+//! A user with no key has no cache: each hash is then empty, which is no name of an entry and no word
+//! of a record, so nothing is read and nothing is written.
 
 use super::cache_auth::{sidecar_mac, user_key};
-use super::{CacheInputInventory, CacheKeyMaterial, KEY_FORMAT, sha256_hex};
+use super::{CacheInputInventory, CacheKeyMaterial, KEY_FORMAT};
 use crate::project::{BuildTarget, OptimizeLevel};
 
 /// Derive the cache key for one compiled module.
@@ -83,25 +84,48 @@ pub fn module_cache_key_material(
     data.extend_from_slice(b"source=\n");
     data.extend_from_slice(source_bytes);
 
-    let user = user_key(true).unwrap_or_default();
+    let user = user_key(true);
     CacheKeyMaterial {
-        key: sidecar_mac(&user, &[b"key", &data]),
+        key: under(user.as_ref(), &[b"key", &data]),
         input_inventory: CacheInputInventory {
             key_format: KEY_FORMAT.to_string(),
             compiler_version: compiler_version.to_string(),
             edition,
             target: format!("{target:?}"),
             optimize: format!("{optimize:?}"),
-            dependencies: one_hash(&user, &sorted_deps),
-            source_sha256: sha256_hex(source_bytes),
+            dependencies: one_hash(user.as_ref(), &sorted_deps),
+            source_sha256: under(user.as_ref(), &[b"source", source_bytes]),
         },
     }
 }
 
+/// The hash of `fields` under the key of the `user`, and no hash for a user with no key.
+fn under(user: Option<&[u8; 32]>, fields: &[&[u8]]) -> String {
+    user.map_or_else(String::new, |user| sidecar_mac(user, fields))
+}
+
 /// One hash in the place of the entries: they hold values of variables, which no record tells.
-fn one_hash(user: &[u8; 32], entries: &[String]) -> Vec<String> {
+fn one_hash(user: Option<&[u8; 32]>, entries: &[String]) -> Vec<String> {
     let fields = entries.iter().map(String::as_bytes);
     let fields: Vec<&[u8]> = std::iter::once(&b"inputs"[..]).chain(fields).collect();
-    let hash = (!entries.is_empty()).then(|| sidecar_mac(user, &fields));
+    let hash = (!entries.is_empty()).then(|| under(user, &fields));
     hash.into_iter().collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::under;
+
+    #[test]
+    fn a_user_with_no_key_has_no_hash() {
+        let (one, other) = ([1; 32], [2; 32]);
+        let of = |user| under(user, &[b"key", b"data"]);
+        assert_eq!(of(None), "");
+        assert!(super::super::is_cache_key(&of(Some(&one))));
+        assert!(
+            !super::super::is_cache_key(&of(None)),
+            "no name of an entry"
+        );
+        assert_ne!(of(Some(&one)), of(Some(&other)));
+    }
 }

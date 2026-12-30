@@ -29,7 +29,7 @@ pub struct CacheInputInventory {
     pub optimize: String,
     /// One hash over the sorted dependency, source-set, emit, variable and toolchain entries.
     pub dependencies: Vec<String>,
-    /// Digest of the entry bytes included at the end of the key preimage.
+    /// Hash of the entry bytes at the end of the key preimage, under the key of the user.
     pub source_sha256: String,
 }
 
