@@ -32,14 +32,15 @@ pub(super) fn close(module: &Module) -> Closed {
 fn with_stops(module: &Module, first: Span) -> Option<Module> {
     let mut marked = module.clone();
     let mut own = BTreeMap::new();
-    let mut refused = Some(first);
+    let (mut refused, mut written) = (Some(first), None);
     while let Some(end) = refused {
-        let at = function_at(&marked, end)?;
+        let at = function_at(&mut marked, end)?;
         let ty = functions(&mut marked.items)[at].ret_type.replace(mark());
         own.insert(at, ty);
-        refused = empty_ends::close(&marked).refused;
+        let closed = empty_ends::close(&marked);
+        (refused, written) = (closed.refused, closed.module);
     }
-    let mut written = empty_ends::close(&marked).module?;
+    let mut written = written?;
     for (at, def) in functions(&mut written.items).into_iter().enumerate() {
         if let Some(ty) = own.remove(&at) {
             def.ret_type = ty;
@@ -81,16 +82,18 @@ fn functions(items: &mut [Node]) -> Vec<&mut FnDefData> {
 
 /// The function that is refused for its last statement at `end`. Bodies without a statement have
 /// one place, and so have the copies of a generic function: each is asked with the others marked.
-fn function_at(module: &Module, end: Span) -> Option<usize> {
-    let mut probe = module.clone();
+fn function_at(module: &mut Module, end: Span) -> Option<usize> {
     let ends_there = |def: &FnDefData| {
         def.body.last().map_or(Span::new(0, 0), Node::span) == end
             && (def.ret_type.as_ref()).is_some_and(|ty| *ty != mark())
     };
-    let same: Vec<usize> = (functions(&mut probe.items).iter().enumerate())
+    let same: Vec<usize> = (functions(&mut module.items).iter().enumerate())
         .filter(|(_, def)| ends_there(def))
         .map(|(at, _)| at)
         .collect();
+    if let [only] = same[..] {
+        return Some(only);
+    }
     same.iter().copied().find(|asked| {
         let mut probe = module.clone();
         let mut defs = functions(&mut probe.items);
