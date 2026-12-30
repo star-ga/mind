@@ -166,6 +166,7 @@ fn chain(
 /// file that gives no value; warn where only some way of the function gives none. A call that is
 /// a statement drops the value.
 pub(crate) fn refuse_reads(module: &ast::Module, names: BTreeSet<String>, more: BTreeSet<String>) {
+    crate::type_checker::local_qualifier::tell_stops(module);
     let some = &some_way_stores(module, &names) | &more;
     if names.is_empty() && some.is_empty() && !table::any_unread_end() {
         return;
@@ -363,13 +364,13 @@ fn reads_of(
 }
 
 /// Collect the calls in `list` whose value nothing reads; `end`: nothing reads that of `list`.
-fn drops(list: &[ast::Node], end: bool, unread: &mut BTreeSet<(usize, usize)>) {
+pub(super) fn drops(list: &[ast::Node], end: bool, unread: &mut BTreeSet<(usize, usize)>) {
     for (at, stmt) in list.iter().enumerate() {
         drops_in(stmt, end || at + 1 < list.len(), unread);
     }
 }
 
-fn drops_in(node: &ast::Node, unused: bool, unread: &mut BTreeSet<(usize, usize)>) {
+pub(super) fn drops_in(node: &ast::Node, unused: bool, unread: &mut BTreeSet<(usize, usize)>) {
     match node {
         ast::Node::Call { span, .. } | ast::Node::MethodCall { span, .. } if unused => {
             unread.insert((span.start(), span.end()));

@@ -8,13 +8,41 @@ use super::{ModuleExports, ModuleTable};
 #[cfg(feature = "std-surface")]
 #[path = "module_table_unread.rs"]
 mod unread;
+
+/// Close the marks of the modules of `table`: the ends that give no number, and the far reads.
 #[cfg(feature = "std-surface")]
-pub(super) use unread::close;
+pub(super) fn close(table: &mut ModuleTable, parsed: &[(String, &crate::ast::Module)]) {
+    unread::close(table, parsed);
+    #[cfg(feature = "cross-module-imports")]
+    mark_far_reads(table, parsed);
+}
+
+/// Say of each file which functions of the others it reads. Only a program with a function that
+/// changes a collection and may give no value asks for it.
+#[cfg(all(feature = "std-surface", feature = "cross-module-imports"))]
+fn mark_far_reads(table: &mut ModuleTable, parsed: &[(String, &crate::ast::Module)]) {
+    use crate::eval::lower::collection_result::unread_results::{any_may_drop, far_reads};
+    let own: Vec<_> = (parsed.iter())
+        .filter(|(path, _)| !path.starts_with("std."))
+        .collect();
+    if own.len() < 2 || !own.iter().any(|(_, ast)| any_may_drop(ast)) {
+        return;
+    }
+    for (path, ast) in own {
+        if let Some(module) = table.modules.get_mut(path) {
+            let reads = far_reads(ast).into_iter();
+            (module.units).extend(reads.map(|name| (name, READ_FAR.to_string())));
+        }
+    }
+}
 
 /// The part that says of a function: it ends with a mutator, so no line of it gives its number.
 pub(crate) const UNREAD_END: &str = "!";
 /// The part that says it of some way only.
 pub(crate) const UNREAD_SOME: &str = "?";
+/// The part that says of a name: a call in this file reads the value of that function of another one.
+#[cfg(all(feature = "std-surface", feature = "cross-module-imports"))]
+const READ_FAR: &str = "<";
 
 /// The unit values of a file, and its functions that end so.
 #[cfg(feature = "std-surface")]
@@ -67,6 +95,13 @@ impl ModuleTable {
     pub(crate) fn any_unread_end(&self) -> bool {
         let mut units = self.modules.values().flat_map(|m| &m.units);
         units.any(|(_, p)| p == UNREAD_END || p == UNREAD_SOME)
+    }
+
+    /// Does a file read a function of another one that `is` takes?
+    #[cfg(all(feature = "std-surface", feature = "cross-module-imports"))]
+    pub(crate) fn any_read_far(&self, is: impl Fn(&str) -> bool) -> bool {
+        let mut units = self.modules.values().flat_map(|m| &m.units);
+        units.any(|(name, part)| part == READ_FAR && is(name))
     }
 
     /// Is `part` of a struct or a variant `owner` of some module unit?

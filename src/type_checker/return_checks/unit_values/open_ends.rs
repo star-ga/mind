@@ -23,6 +23,8 @@ const READ: &str = "type mismatch: no value is read here";
 const LATER: &str = "from 0.11 on this is refused";
 const GIVES_ZERO: &str = ", and such a call gives 0; end it with `return <value>;` or an \
                           expression (there an `if` needs an `else`)";
+const STOPS: &str = ", and a run that comes there stops the program with the status 77; end it \
+                     with `return <value>;` or an expression (there an `if` needs an `else`)";
 const BEHIND_LAST: &str = ": a `;` stands behind its last expression; take the `;` away or write \
                            `return <value>;`";
 const BEHIND_A_WAY: &str = ": a `;` stands behind the last expression of a branch at its end; \
@@ -34,6 +36,24 @@ fn no_end(def: &FnDefData, why: &str) -> String {
     format!(
         "type mismatch: the function `{name}` can come to its end without a value{why}; {LATER}"
     )
+}
+
+/// Does a run that comes to an open end of `def` stop the program (`local_qualifier::stop_ends`)?
+#[cfg(feature = "std-surface")]
+fn stops(facts: &Facts, module: &Module, def: &FnDefData) -> bool {
+    use crate::eval::lower::collection_result::unread_results::{may_be_read, may_drop};
+    let mut defs = Vec::new();
+    functions(&module.items, &mut defs);
+    let read = || {
+        let own = defs.iter().find(|(_, other)| std::ptr::eq(*other, def));
+        own.is_none_or(|(name, _)| may_be_read(module, name))
+    };
+    super::empty_ends::has_none(module, facts, def) && (!may_drop(def) || read())
+}
+
+#[cfg(not(feature = "std-surface"))]
+fn stops(_facts: &Facts, _module: &Module, _def: &FnDefData) -> bool {
+    false
 }
 
 /// Does a `;` stand behind the last expression of a way through `stmts`? `open` holds the
@@ -141,9 +161,14 @@ pub(super) fn open_ends<'a>(
                 open.push((brace, &**def));
             }
             for at in bare_returns(&def.body) {
+                let then = if stops(facts, module, def) {
+                    "a run that comes here stops the program with the status 77"
+                } else {
+                    "such a call gives 0"
+                };
                 let text = format!(
                     "return type mismatch: this `return` gives no value, and the function `{}` has \
-                     a result type, so such a call gives 0; write `return <value>;`; {LATER}",
+                     a result type, so {then}; write `return <value>;`; {LATER}",
                     def.name
                 );
                 found.push((at, text));
@@ -160,7 +185,12 @@ pub(super) fn open_ends<'a>(
         let open = open.into_iter().map(at).collect();
         let behind = ends_behind(facts, &def.body, Span::new(0, 0), &open);
         if end == End::Unit || !behind {
-            found.push((brace, no_end(def, GIVES_ZERO)));
+            let then = if stops(facts, module, def) {
+                STOPS
+            } else {
+                GIVES_ZERO
+            };
+            found.push((brace, no_end(def, then)));
         }
         if behind {
             found.push((brace, no_end(def, BEHIND_A_WAY)));

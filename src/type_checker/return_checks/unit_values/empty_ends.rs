@@ -84,6 +84,13 @@ pub(crate) fn close(module: &Module) -> Closed {
     closed
 }
 
+/// Has the result type of `def` no empty value?
+pub(super) fn has_none(module: &Module, facts: &Facts, def: &FnDefData) -> bool {
+    let types = Types::of(module, facts);
+    let empty = |ty| types.empty(ty, &def.type_params);
+    (def.ret_type.as_ref()).is_some_and(|ty| matches!(empty(ty), Empty::Nothing))
+}
+
 /// Does the text of `stmts` show an end that `Look` does not ask for: an `if` without `else`, a
 /// `return;`, a list with no statement?
 fn shows_open(stmts: &[Node]) -> bool {
