@@ -29,8 +29,10 @@
 // NOT ASKED HERE:
 // - Whether a temporary of a condition is written before it is read (no expression reads one that it did
 //   not write), and the form of the final run (nb_opt_home_same.mind).
-// - The statements of the body, and what is wrong in a loop as written too, a condition or the goal of
-//   each `continue`. They come from the common lowering: the way back would heal nothing.
+// - The statements of the body: the body is lowered by the same call with the same arguments in both
+//   forms. A fault that would depend on the turn is not seen.
+// - What is wrong in a loop as written too, a condition or the goal of each `continue`: the way back
+//   would heal nothing.
 // LIMITS: a `break` in a condition leaves the loop around it from a place in front of the body, so that
 // loop goes back. One loop goes back for each run, and no run gives its memory back: with a hundred
 // refused loops in one function the compiler refuses the program (status 3).
