@@ -71,8 +71,6 @@ mod own_names;
 #[cfg(feature = "std-surface")]
 mod reach;
 #[cfg(feature = "std-surface")]
-mod refused;
-#[cfg(feature = "std-surface")]
 mod reports;
 #[cfg(feature = "std-surface")]
 mod seed;
@@ -593,7 +591,7 @@ fn build_natively(paths: &[String], out_path: &str, req: &NativeRequest, governe
         &|verbose| reach.report(verbose),
     ]);
     let form = || crate::ir::native_lane_profile::refused_form(&merged_ast, &seed, extern_fixed);
-    let program = refused::Program {
+    let program = outcome::Program {
         path: &paths[0],
         text: &fence_text,
         ast: &merged_ast,

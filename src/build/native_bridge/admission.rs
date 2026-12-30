@@ -41,9 +41,6 @@ pub(super) use check_refusals::{
     declared_twice, refuse_check_time_lowering, refuse_checked, refuse_types, type_errors,
 };
 
-mod closure;
-pub(super) use closure::closure_refusal;
-
 mod lists;
 pub(super) use lists::refuse_lists;
 
@@ -51,7 +48,7 @@ mod second_names;
 pub(super) use second_names::refuse_second_names;
 
 mod site;
-pub(super) use site::{function_and_place, lane_refusal};
+pub(super) use site::{closure_refusal, item_and_place, lane_refusal};
 
 pub(super) mod tuple_lets;
 

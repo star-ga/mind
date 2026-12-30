@@ -44,7 +44,7 @@ pub(super) struct Records {
     /// The compiler makes a `match` on a number a chain of compares (`nb_parse_match.mind`): the one
     /// that lowers a sum does.
     pub(super) numbers: bool,
-    /// The compiler has refused the program without a reason: the walk looks for it (`pointer_casts`).
+    /// The compiler has refused the program without a reason: the walk looks for it (`refused_cast`).
     pub(super) behind_refusal: bool,
 }
 

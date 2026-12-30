@@ -4,12 +4,12 @@
 
 //! The place of a refusal of the native lane, and what to write instead.
 
-use super::closure::definition;
 use crate::ast::{Module, Node};
+use crate::ir::native_closure::ClosureRejection;
 use crate::ir::native_lane_profile::{CHANGED_ARGUMENT, LaneProfileRejection};
 
 /// ` at line L, column C` for the byte `at` of `text`.
-pub(super) fn place(text: &str, at: usize) -> Option<String> {
+fn place(text: &str, at: usize) -> Option<String> {
     let before = text.get(..at)?;
     let line = before.matches('\n').count() + 1;
     let column = before.rsplit('\n').next().map_or(0, |l| l.chars().count()) + 1;
@@ -31,10 +31,49 @@ pub(super) fn item_at(ast: &Module, at: usize) -> Option<String> {
     })
 }
 
+/// Where the function `name` starts: the last one of a name, which is the one that the compiler takes.
+fn definition(ast: &Module, name: &str) -> Option<usize> {
+    let of_name = |item: &&Node| matches!(item, Node::FnDef(f, _) if f.name == name);
+    ast.items.iter().rfind(of_name).map(|f| f.span().start())
+}
+
 /// The item that holds the byte `at` of `text`, and the line and the column of the byte.
-pub(in super::super) fn function_and_place(ast: &Module, text: &str, at: usize) -> String {
+pub(in super::super) fn item_and_place(ast: &Module, text: &str, at: usize) -> String {
     let item = item_at(ast, at).map_or(String::new(), |item| format!(" in {item}"));
-    item + &place(text, at).unwrap_or_default()
+    item + &place(text, at).unwrap_or_default() + " of the composed user image"
+}
+
+/// The words of a refusal of the closure check for the program in the file `path`. The check names a
+/// function and no file. A program without `main` is told what it has: its first function, or no
+/// function up to its end.
+pub(in super::super) fn closure_refusal(
+    r: &ClosureRejection,
+    ast: &Module,
+    text: &str,
+    path: &str,
+) -> String {
+    let said = format!("`{path}`: {} ({})", r.detail, r.kind);
+    if r.kind == "closure.missing_entry_root" {
+        let first = ast.items.iter().find_map(|item| match item {
+            Node::FnDef(f, span) => Some((format!("begins with fn `{}`", f.name), span.start())),
+            _ => None,
+        });
+        let end = || {
+            (
+                "has no function and ends".to_string(),
+                text.trim_end().len(),
+            )
+        };
+        let (has, at) = first.unwrap_or_else(end);
+        let at = place(text, at).unwrap_or_default();
+        return format!(
+            "{said}. The program {has}{at}. An executable starts at `fn main() -> i64`; \
+             `mindc check` reads a file without one"
+        );
+    }
+    let named = r.detail.split('`').nth(1).unwrap_or("");
+    let at = definition(ast, named).map(|at| item_and_place(ast, text, at));
+    said + &at.unwrap_or_default()
 }
 
 /// The words of the refusal `r` of the program in the file `path`.
@@ -160,37 +199,19 @@ mod tests {
         );
     }
 
-    // Mutants: the item of the byte is not asked; a place of the function in place of the node.
+    // Mutants: the first function of a name; a place for a name that the program has not. The other
+    // words stand in tests/native_lane_refusal_keys/facts.tsv.
     #[test]
-    fn a_refusal_without_a_node_or_a_function_has_its_item_and_its_place() {
-        let text = "const N: i64 = 4;\nstruct P { a: i64 }\n  fn f(p: P) -> i64 { return p.a; }\n";
+    fn a_refusal_of_a_name_has_the_place_of_its_last_function() {
+        let text = "fn f() -> i64 { return 1; }\nfn main() -> i64 { return f(); }\n  fn f() {}\n";
         let ast = crate::parser::parse(text).expect(text);
-        let said = |at, function: Option<&str>, seed: Option<&str>| {
-            let r = LaneProfileRejection {
-                construct: "lane.type.mismatch",
-                at,
-                function: function.map(str::to_string),
-                seed_module: seed.map(str::to_string),
-            };
-            lane_rejection_site(&r, &ast, text, seed.map(|_| text))
+        let said = |name: &str| {
+            let (kind, detail) = ("closure.missing_body", format!("`{name}` is wrong"));
+            closure_refusal(&ClosureRejection { kind, detail }, &ast, text, "a.mind")
         };
-        let image = "of the composed user image";
-        assert_eq!(
-            said(None, Some("f"), None),
-            format!(" in fn `f` at line 3, column 3 {image}")
-        );
-        assert_eq!(
-            said(Some(18), None, None),
-            format!(" in struct `P` at line 2, column 1 {image}")
-        );
-        assert_eq!(
-            said(Some(0), None, None),
-            format!(" in const `N` at line 1, column 1 {image}")
-        );
-        assert_eq!(
-            said(None, Some("f"), Some("std/a.mind")),
-            " in std/a.mind fn `f`"
-        );
-        assert_eq!(said(None, None, None), "");
+        let place = "in fn `f` at line 3, column 3 of the composed user image";
+        let f = format!("`a.mind`: `f` is wrong (closure.missing_body) {place}");
+        assert_eq!(said("f"), f);
+        assert_eq!(said("g"), "`a.mind`: `g` is wrong (closure.missing_body)");
     }
 }

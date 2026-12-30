@@ -417,7 +417,7 @@ pub fn profile_lane_admits_source_seeded(
 }
 
 /// The first form of a program of the lane that the compiler refuses without a reason, when the lane
-/// can tell it (`pointer_casts`). Only for the words of a refusal: nothing is refused here.
+/// can tell it (`refused_cast`). Only for the words of a refusal: nothing is refused here.
 pub fn refused_form(
     source: &ast::Module,
     seed: &LaneSeed,
