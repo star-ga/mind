@@ -63,6 +63,15 @@ takes each of them:
 - a `return` with a value in a function without a result type, as `fn w(k: i64) { return 7; }`
   (`lane.type.mismatch`): write `return;`, or give the function a result type.
 
+## A `u32` or a `u64` beside an `i64`
+
+An operation on a `u32` or a `u64` and an `i64` is refused by name (`lane.type.mismatch`), and the MLIR
+build takes it: `(k as u32) / b` and `b % (k as u32)` with `k` and `b` of the type `i64`. Convert the
+unsigned value: `((k as u32) as i64) / b`.
+
+For the `/` and the `%` of a `u32` and an `i64` this is a limit of the native compiler too, not only of the
+types that the host admits: it has no lowering for them and refuses the program with `unsupported construct`.
+
 ## Calls into the standard-library seed
 
 A call resolves through one chain: user function, admitted `extern "C"`
