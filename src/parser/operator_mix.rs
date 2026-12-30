@@ -117,6 +117,16 @@ impl P<'_> {
         right: Option<Joined>,
     ) -> Joined {
         let [from, left_end, right_start] = at;
+        let left = left.filter(|i| needs_parentheses(op, i.op, true));
+        let right = right.filter(|i| needs_parentheses(op, i.op, false));
+        if left.is_none() && right.is_none() {
+            // Nearly each operator. Blanks at the end of `left_end` do no harm: its readers trim.
+            return Joined {
+                op,
+                left_end,
+                right_start,
+            };
+        }
         let src = self.src;
         let from = src.len() - src[from..].trim_start().len();
         let left_end = src[..left_end].trim_end().len();
@@ -127,12 +137,12 @@ impl P<'_> {
             left_end,
             right_start,
         };
-        if let Some(inner) = left.filter(|i| needs_parentheses(op, i.op, true)) {
+        if let Some(inner) = left {
             let other = (inner.right_start, end);
             let names = [symbol(&inner), symbol(&this)];
             self.mix((from, end), (from, left_end), other, names);
         }
-        if let Some(inner) = right.filter(|i| needs_parentheses(op, i.op, false)) {
+        if let Some(inner) = right {
             let other = (from, inner.left_end);
             let names = [symbol(&this), symbol(&inner)];
             self.mix((from, end), (right_start, end), other, names);

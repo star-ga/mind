@@ -16,9 +16,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use super::walk;
 use crate::ast::{Literal, Node, Pattern, TypeAnn};
 use crate::parser::P;
+use crate::parser::forms::Forms;
 
 /// Each head of `items` that is an alias of the file becomes the type that the alias names.
-pub(super) fn apply(items: &mut [Node], p: &P<'_>) {
+pub(super) fn apply(forms: Forms, items: &mut [Node], p: &P<'_>) {
+    if !forms.types && !imports_alias(p) {
+        return;
+    }
     let mut found = Aliases::default();
     found.collect(items);
     found.targets.retain(|name, _| !found.types.contains(name));

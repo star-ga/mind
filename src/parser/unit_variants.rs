@@ -79,7 +79,7 @@ pub(super) fn desugar_by(
     }
     #[cfg(feature = "std-surface")]
     own_type_params::apply(&mut module.items);
-    alias_heads::apply(&mut module.items, p);
+    alias_heads::apply(forms, &mut module.items, p);
     #[cfg(feature = "cross-module-imports")]
     imported_sums::write_enum(module, p);
     // The enums of the project have any name, so each name can mean a variant of them.

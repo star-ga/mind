@@ -60,16 +60,33 @@ pub(crate) fn own(name: &str, source: &str) -> bool {
 
 /// The names that `items` give a function, a constant or a variant with a payload.
 pub(crate) fn declared(items: &[Node], out: &mut BTreeSet<String>) {
+    each_declared(items, &mut |name| {
+        out.insert(name.to_string());
+    });
+}
+
+/// The names of number functions among [`declared`]: most modules have none.
+fn declared_numbers(items: &[Node]) -> BTreeSet<String> {
+    let mut own = BTreeSet::new();
+    each_declared(items, &mut |name| {
+        if find(name).is_some() {
+            own.insert(name.to_string());
+        }
+    });
+    own
+}
+
+fn each_declared(items: &[Node], note: &mut impl FnMut(&str)) {
     for item in items {
         match item {
-            Node::FnDef(function, _) => out.extend([function.name.clone()]),
-            Node::Const { name, .. } | Node::Let { name, .. } => out.extend([name.clone()]),
-            Node::ExternBlock { fns, .. } => out.extend(fns.iter().map(|f| f.name.clone())),
+            Node::FnDef(function, _) => note(&function.name),
+            Node::Const { name, .. } | Node::Let { name, .. } => note(name),
+            Node::ExternBlock { fns, .. } => fns.iter().for_each(|f| note(&f.name)),
             Node::EnumDef { variants, .. } => {
                 let built = variants.iter().filter(|v| !v.payload.is_empty());
-                out.extend(built.map(|v| v.name.clone()));
+                built.for_each(|v| note(&v.name));
             }
-            Node::Block { stmts, .. } => declared(stmts, out),
+            Node::Block { stmts, .. } => each_declared(stmts, note),
             _ => {}
         }
     }
@@ -81,8 +98,7 @@ pub(crate) fn calls_one(module: &Module) -> bool {
     if of_std::calls_one(module) {
         return true;
     }
-    let mut own = BTreeSet::new();
-    declared(&module.items, &mut own);
+    let own = declared_numbers(&module.items);
     let found = |node: &Node| {
         matches!(node, Node::Call { callee, .. }
             if find(callee).is_some() && !own.contains(callee))
@@ -101,8 +117,8 @@ pub(crate) struct Claims(Option<BTreeSet<String>>);
 
 impl Claims {
     pub(crate) fn of(module: &Module) -> Self {
-        let mut names = BTreeSet::new();
-        declared(&module.items, &mut names);
+        #[cfg_attr(not(feature = "cross-module-imports"), allow(unused_mut))]
+        let mut names = declared_numbers(&module.items);
         #[cfg(feature = "cross-module-imports")]
         {
             let extras = crate::project::stdlib::imported_std_extras(module);
@@ -114,7 +130,6 @@ impl Claims {
                     .map(str::to_string),
             );
         }
-        names.retain(|name| find(name).is_some());
         Claims(CLAIMED.with(|claimed| claimed.replace(Some(names))))
     }
 }

@@ -9,16 +9,21 @@
 //! the program: N functions times N names of the module, or N branches times N locals. A clone
 //! of this map is one step, and a change of a clone copies the path to one name. The path is
 //! short for each order of the names, also for one that somebody chose: the tree is balanced by
-//! its heights.
+//! its heights. A table of at most [`FEW`] names is a list with one owner count:
+//! most functions have no more names, and a list costs less than a tree there.
 
 use std::cmp::Ordering;
 use std::fmt;
 use std::rc::Rc;
 
+use few::{FEW, Few, Gone, Held, head};
+
+mod few;
+
 type Link<V> = Option<Rc<Node<V>>>;
 
 struct Node<V> {
-    entry: Rc<(String, V)>,
+    entry: Held<V>,
     height: u8,
     left: Link<V>,
     right: Link<V>,
@@ -35,21 +40,28 @@ impl<V> Clone for Node<V> {
     }
 }
 
-/// A map from a name to `V` in the order of the names.
+/// A map from a name to `V`, read in the order of the names. `few` holds all of them or none, and with
+/// a tree at `root` it holds none.
 pub struct ScopeMap<V> {
+    few: Option<Rc<Few<V>>>,
     root: Link<V>,
     len: usize,
 }
 
 impl<V> Default for ScopeMap<V> {
     fn default() -> Self {
-        Self { root: None, len: 0 }
+        Self {
+            few: None,
+            root: None,
+            len: 0,
+        }
     }
 }
 
 impl<V> Clone for ScopeMap<V> {
     fn clone(&self) -> Self {
         Self {
+            few: self.few.clone(),
             root: self.root.clone(),
             len: self.len,
         }
@@ -66,10 +78,14 @@ impl<V> ScopeMap<V> {
     }
 
     pub fn get(&self, name: &str) -> Option<&V> {
+        if let Some(few) = &self.few {
+            let index = few.find(name, head(name))?;
+            return Some(&few.entry(index).1);
+        }
         let mut at = self.root.as_deref();
         while let Some(node) = at {
-            at = match name.cmp(&node.entry.0) {
-                Ordering::Equal => return Some(&node.entry.1),
+            at = match name.cmp(&node.entry.entry().0) {
+                Ordering::Equal => return Some(&node.entry.entry().1),
                 Ordering::Less => node.left.as_deref(),
                 Ordering::Greater => node.right.as_deref(),
             };
@@ -81,10 +97,32 @@ impl<V> ScopeMap<V> {
         self.get(name).is_some()
     }
 
-    fn bind(&mut self, name: String, value: V) -> Option<Rc<(String, V)>> {
-        let old = put(&mut self.root, Rc::new((name, value)));
+    fn bind(&mut self, name: String, value: V) -> Option<Gone<V>> {
+        if self.root.is_none() {
+            let few = Rc::make_mut(self.few.get_or_insert_default());
+            let head = head(&name);
+            if let Some(index) = few.find(&name, head) {
+                return Some(few.replace(index, name, value));
+            }
+            if few.len() < FEW {
+                few.add(name, head, value);
+                self.len += 1;
+                return None;
+            }
+            self.grow();
+        }
+        let old = put(&mut self.root, Held::One(Rc::new((name, value))));
         self.len += usize::from(old.is_none());
-        old
+        old.map(Gone::Held)
+    }
+
+    /// From the list to the tree.
+    fn grow(&mut self) {
+        if let Some(few) = self.few.take() {
+            for index in 0..few.len() {
+                put(&mut self.root, few.held(index));
+            }
+        }
     }
 
     /// Bind `name` to `value` when it has no value yet.
@@ -96,7 +134,11 @@ impl<V> ScopeMap<V> {
 
     /// The names with their values, in the order of the names.
     pub fn iter(&self) -> Iter<'_, V> {
-        let mut iter = Iter(Vec::new());
+        let mut iter = Iter {
+            few: self.few.as_deref().map(|few| (few, few.order())),
+            index: 0,
+            nodes: Vec::new(),
+        };
         iter.descend(self.root.as_deref());
         iter
     }
@@ -112,9 +154,10 @@ impl<V> ScopeMap<V> {
     /// Is this the same table, with no change since one was cloned of the other? `false` can
     /// also be said of two tables with equal entries.
     pub fn is_same(&self, other: &Self) -> bool {
-        match (&self.root, &other.root) {
-            (Some(own), Some(other)) => Rc::ptr_eq(own, other),
-            (own, other) => own.is_none() && other.is_none(),
+        match (&self.few, &other.few, &self.root, &other.root) {
+            (Some(own), Some(other), ..) => Rc::ptr_eq(own, other),
+            (None, None, Some(own), Some(other)) => Rc::ptr_eq(own, other),
+            _ => self.is_empty() && other.is_empty(),
         }
     }
 }
@@ -122,15 +165,20 @@ impl<V> ScopeMap<V> {
 impl<V: Clone> ScopeMap<V> {
     /// Bind `name` to `value`; the answer is what it was bound to.
     pub fn insert(&mut self, name: String, value: V) -> Option<V> {
-        self.bind(name, value).map(value_of)
+        self.bind(name, value).map(Gone::value)
     }
 
     pub fn remove(&mut self, name: &str) -> Option<V> {
+        if let Some(few) = &mut self.few {
+            let index = few.find(name, head(name))?;
+            self.len -= 1;
+            return Some(Rc::make_mut(few).remove(index).value());
+        }
         if !self.contains_key(name) {
             return None;
         }
         self.len -= 1;
-        take(&mut self.root, name).map(value_of)
+        take(&mut self.root, name).map(|old| Gone::Held(old).value())
     }
 
     /// Keep the names of which `keep` says so.
@@ -139,10 +187,6 @@ impl<V: Clone> ScopeMap<V> {
         let gone: Vec<String> = gone.map(|(name, _)| name.clone()).collect();
         gone.iter().for_each(|name| drop(self.remove(name)));
     }
-}
-
-fn value_of<V: Clone>(entry: Rc<(String, V)>) -> V {
-    Rc::try_unwrap(entry).map_or_else(|shared| shared.1.clone(), |(_, value)| value)
 }
 
 impl<V> Extend<(String, V)> for ScopeMap<V> {
@@ -174,13 +218,17 @@ impl<V: fmt::Debug> fmt::Debug for ScopeMap<V> {
     }
 }
 
-/// The nodes whose left part is done, the next one last.
-pub struct Iter<'a, V>(Vec<&'a Node<V>>);
+/// The entries of the list, or the nodes whose left part is done, the next one last.
+pub struct Iter<'a, V> {
+    few: Option<(&'a Few<V>, [u8; FEW])>,
+    index: usize,
+    nodes: Vec<&'a Node<V>>,
+}
 
 impl<'a, V> Iter<'a, V> {
     fn descend(&mut self, mut at: Option<&'a Node<V>>) {
         while let Some(node) = at {
-            self.0.push(node);
+            self.nodes.push(node);
             at = node.left.as_deref();
         }
     }
@@ -190,9 +238,16 @@ impl<'a, V> Iterator for Iter<'a, V> {
     type Item = (&'a String, &'a V);
 
     fn next(&mut self) -> Option<Self::Item> {
-        let node = self.0.pop()?;
+        if let Some((few, order)) = &self.few {
+            let index = order[..few.len()].get(self.index)?;
+            let (name, value) = few.entry(usize::from(*index));
+            self.index += 1;
+            return Some((name, value));
+        }
+        let node = self.nodes.pop()?;
         self.descend(node.right.as_deref());
-        Some((&node.entry.0, &node.entry.1))
+        let (name, value) = node.entry.entry();
+        Some((name, value))
     }
 }
 
@@ -256,7 +311,7 @@ fn balance<V>(link: &mut Link<V>) {
 }
 
 /// Put `entry` at its place below `link`; the answer is the entry that had its name.
-fn put<V>(link: &mut Link<V>, entry: Rc<(String, V)>) -> Option<Rc<(String, V)>> {
+fn put<V>(link: &mut Link<V>, entry: Held<V>) -> Option<Held<V>> {
     let Some(node) = link.as_mut() else {
         *link = Some(Rc::new(Node {
             entry,
@@ -267,7 +322,7 @@ fn put<V>(link: &mut Link<V>, entry: Rc<(String, V)>) -> Option<Rc<(String, V)>>
         return None;
     };
     let node = Rc::make_mut(node);
-    let old = match entry.0.cmp(&node.entry.0) {
+    let old = match entry.entry().0.cmp(&node.entry.entry().0) {
         Ordering::Equal => return Some(std::mem::replace(&mut node.entry, entry)),
         Ordering::Less => put(&mut node.left, entry),
         Ordering::Greater => put(&mut node.right, entry),
@@ -279,9 +334,9 @@ fn put<V>(link: &mut Link<V>, entry: Rc<(String, V)>) -> Option<Rc<(String, V)>>
 }
 
 /// Take the entry `name` out of the tree at `link`.
-fn take<V>(link: &mut Link<V>, name: &str) -> Option<Rc<(String, V)>> {
+fn take<V>(link: &mut Link<V>, name: &str) -> Option<Held<V>> {
     let node = Rc::make_mut(link.as_mut()?);
-    let old = match name.cmp(&node.entry.0) {
+    let old = match name.cmp(&node.entry.entry().0) {
         Ordering::Less => take(&mut node.left, name),
         Ordering::Greater => take(&mut node.right, name),
         Ordering::Equal if node.left.is_some() && node.right.is_some() => {
@@ -298,7 +353,7 @@ fn take<V>(link: &mut Link<V>, name: &str) -> Option<Rc<(String, V)>> {
 }
 
 /// Take the entry with the first name out of the tree at `link`.
-fn first<V>(link: &mut Link<V>) -> Option<Rc<(String, V)>> {
+fn first<V>(link: &mut Link<V>) -> Option<Held<V>> {
     let node = Rc::make_mut(link.as_mut()?);
     if node.left.is_some() {
         let found = first(&mut node.left);

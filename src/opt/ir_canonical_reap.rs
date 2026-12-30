@@ -1,7 +1,7 @@
 //! REAP dead-expert DCE and dead-value pruning of the IR canonicalizer (from `ir_canonical.rs`).
 
 use super::*;
-use crate::ir::instr_bodies;
+use crate::ir::{has_bodies, instr_bodies};
 
 /// Returns true iff any `FnDef` in the module's top-level instruction stream carries a
 /// `reap_threshold` attribute.  O(n) scan; result cached by caller.
@@ -120,7 +120,7 @@ pub(crate) fn for_each_read(instr: &Instr, f: &mut dyn FnMut(ValueId)) {
         Instr::Region { result, .. } => f(*result),
         _ => {}
     }
-    if !matches!(instr, Instr::FnDef { .. }) {
+    if has_bodies(instr) && !matches!(instr, Instr::FnDef { .. }) {
         for inner in instr_bodies(instr).into_iter().flatten() {
             for_each_read(inner, f);
         }

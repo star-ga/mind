@@ -28,8 +28,10 @@ fn lone_return_at(b: &[u8], i: usize) -> bool {
 /// Refuse the first character of `src` that shows another text than the one the compiler reads.
 pub(super) fn refuse_controls(src: &str) -> Result<(), ParseError> {
     let b = src.as_bytes();
-    // Every control character starts with this byte, and few sources have one.
-    if !b.contains(&0xE2) && !b.contains(&b'\r') {
+    // Every control character starts with this byte, and few sources have one. One pass over all
+    // bytes with no early end is the form that takes many of them in one step.
+    let seen = |any: u8, &byte: &u8| any | u8::from(byte == 0xE2) | u8::from(byte == b'\r');
+    if b.iter().fold(0, seen) == 0 {
         return Ok(());
     }
     let odd = |&i: &usize| b[i] == 0xE2 && control_at(b, i) || lone_return_at(b, i);

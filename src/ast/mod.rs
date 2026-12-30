@@ -20,7 +20,7 @@ pub use crate::target::CallConv;
 pub use extern_decl::{ExternBinding, ExternFn};
 pub use span::{Span, Spanned};
 pub(crate) use spelling::ends_in_semicolon;
-pub use spelling::{ArgumentNames, SourceSpelling};
+pub use spelling::{ArgumentNames, SourceSpelling, Spellings};
 
 /// Storage layout for a sparse tensor.
 ///
@@ -1002,5 +1002,5 @@ pub struct EnumVariant {
 pub struct Module {
     pub items: Vec<Node>,
     /// Record of spellings and namespace qualifiers the desugars dropped. See [`SourceSpelling`].
-    pub spelling: SourceSpelling,
+    pub spelling: Spellings,
 }

@@ -23,7 +23,9 @@ use crate::ast::{Attribute, Literal, Node, Span};
 impl P<'_> {
     /// Note the constant or the alias that starts here when it has no `pub`.
     pub(super) fn note_pub(&mut self, is_pub: bool) {
-        if !is_pub && (self.at_keyword(b"const") || self.at_keyword(b"type")) {
+        let start = self.b.get(self.pos);
+        let may_be = !is_pub && matches!(start, Some(b'c' | b't'));
+        if may_be && (self.at_keyword(b"const") || self.at_keyword(b"type")) {
             self.spelling.private_starts.insert(self.pos);
         }
     }
