@@ -250,8 +250,34 @@ fn a_type_parameter_hides_a_type_of_an_import() {
     }
 }
 
-/// The type itself takes no `bool` and no float, also beside a type parameter with another name and
-/// in a function next to one that hides it.
+/// In the body too: a `let`, a store and a result of the type parameter take each value.
+// Mutant: `check_stored` reads the function as it is written.
+#[test]
+fn a_type_parameter_hides_a_type_in_the_body() {
+    let big = "fn big<T>(x: T, k: i32) -> T {\n    let y: T = k > 5; let mut z: T = x; z = k > 6;\n    \
+               if y { return x; } return k;\n}\n";
+    let rows = [
+        ("Vec", "import std.vec;\n"),
+        ("Map", "import std.map;\n"),
+        ("String", ""),
+        ("T", "import geo;\n"),
+        ("T", "struct T { k: i64 }\n"),
+        ("T", "enum T { X(i64), Y }\n"),
+    ];
+    for (at, (name, head)) in rows.into_iter().enumerate() {
+        let (row, big) = (format!("body_{at}_{name}"), big.replace('T', name));
+        let main = format!(
+            "{head}{big}fn main() -> i64 {{ print(big(9, 7)); print(big(9, 3)); return 0; }}\n\
+             #[test]\nfn t_values() {{ assert big(9, 7) == 9; assert big(9, 3) == 3; }}\n"
+        );
+        let files: Files = &[("geo", "pub struct T { k: i64 }\n")];
+        gives(&row, &main, files, "9 3");
+        tested(&row, &main, files, 1);
+    }
+}
+
+/// The type itself takes no `bool` and no float, also beside a type parameter with another name, in
+/// the body of a function with one, and in a function next to one that hides it.
 #[test]
 fn a_type_that_no_parameter_hides_takes_no_number() {
     let record = "pub struct T { k: i64 }\n";
@@ -265,6 +291,24 @@ fn a_type_that_no_parameter_hides_takes_no_number() {
             "{import}{}fn f(v: {name}) -> i64 {{ return 1; }}\n\
              fn g<K>(x: K, v: {name}) -> K {{ return x; }}\n",
             id_of(name)
+        );
+        let main = format!(
+            "{import}fn h<K>(x: K, k: i32) -> K {{ let v: {name} = k; return x; }}\n\
+             fn main() -> i64 {{ print(h(1, 7)); return 0; }}\n"
+        );
+        let (row, said) = (format!("real_{name}_body"), "cannot hold a number");
+        refused(&row, &main, &[("geo", record)], "E2026", said);
+        // Behind an alias it is the type, also beside a type parameter of its name.
+        let main = format!(
+            "{import}type G = {name};\nfn f<{name}>(x: {name}, v: G) -> {name} {{ return x; }}\n\
+             fn main() -> i64 {{ let n: i64 = 7; print(f(1, n > 5)); return 0; }}\n"
+        );
+        refused(
+            &format!("real_{name}_alias"),
+            &main,
+            &[("geo", record)],
+            "E2026",
+            said,
         );
         for (row, call) in [("f", "f(n > 5)"), ("g", "g(1, n > 5)"), ("x", "f(2.5)")] {
             let main = format!(

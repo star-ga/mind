@@ -102,6 +102,8 @@ pub(crate) fn check_stored(
     file: Option<&str>,
     errs: &mut Vec<Diagnostic>,
 ) {
+    let own = generic::apart(fd);
+    let fd = own.as_ref().unwrap_or(fd);
     let outer = std::mem::replace(&mut captured.uses, uses::Uses::of(&fd.body));
     let mut stores = Stores {
         fields,

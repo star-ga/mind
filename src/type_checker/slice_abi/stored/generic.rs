@@ -8,10 +8,11 @@
 use super::super::{StructFieldTypes, call_signature, canonical};
 use super::types::{Ty, integer, is_handle, qualified};
 use super::{Stores, Want};
-use crate::ast::{Literal, Node, Span, TypeAnn};
+use crate::ast::{FnDefData, Literal, Node, Span, TypeAnn};
 use crate::eval::int_types::OPEN;
 use crate::eval::int_types::generics::{HOLE, meet, replace};
-use crate::eval::type_aliases::{beside_params, each_name};
+use crate::eval::type_aliases::each_name;
+use crate::parser::unit_variants::own_type_params::renamed;
 use crate::type_checker::{enum_variants_of, scalar_class_of_ann, struct_name_in_scope};
 
 /// The function that `receiver.method(..)` runs, as `eval::traits` names it.
@@ -35,12 +36,22 @@ pub(super) fn function(receiver: &Ty, method: &str) -> Option<String> {
 
 /// `ty` of the signature of a function of this file with the type parameters `params`. One with the
 /// name of a type hides that type, of the file, of an import or of std: it gets a name here that no
-/// type has, so that its place takes each value, as the place of any other type parameter.
+/// type has, so that its place takes each value, as the place of any other type parameter. A name
+/// that only an alias in `ty` gives is the type.
 pub(in super::super) fn in_signature(ty: &TypeAnn, params: &[String]) -> TypeAnn {
     let open = |name: &str| params.iter().any(|param| param == name);
-    let apart =
-        |name: &str| (open(name) && is_type(name)).then(|| TypeAnn::Named(format!("<{name}>")));
-    each_name(beside_params(ty, &open, &canonical), &apart)
+    let hide = |name: &str| open(name).then(|| TypeAnn::Named(format!("<{name}>")));
+    let show = |name: &str| {
+        let inner = name.strip_prefix('<')?.strip_suffix('>')?;
+        (!is_type(inner)).then(|| TypeAnn::Named(inner.to_string()))
+    };
+    each_name(canonical(&each_name(ty.clone(), &hide)), &show)
+}
+
+/// `fd` with a name that no type has for each type parameter that hides a type: the body reads the
+/// parameter as its signature does. `None` when none hides one.
+pub(super) fn apart(fd: &FnDefData) -> Option<FnDefData> {
+    renamed(fd, &is_type)
 }
 
 /// Whether `name` alone is a text, or a struct or an enum that the file or the program has:
