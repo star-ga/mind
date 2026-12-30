@@ -1,0 +1,34 @@
+// The forms of home_reach.mind in `main` alone: a fault in the writer of one of them is a fault of this one function.
+// Each number stands one time and in no loop: a sum that stands two times, or in each round, gets a name of its own, and
+// the address has no number then.
+struct Card {
+    a: i64,
+    b: i64,
+    c: i64,
+}
+fn main() -> i64 {
+    let at = __mind_alloc(1024);
+    for i in 0..128 {
+        __mind_store_i64(at + i * 8, 0 - i * 72340172838076673 - 1)
+    }
+    let p = at + 512;
+    let mut s = __mind_load_i8(p + 9) + __mind_load_i16(p - 14) * 3 + __mind_load_i32(p + 20) * 5 + __mind_load_i64(p - 200);
+    __mind_store_i8(p + 10, s);
+    __mind_store_i16(p - 13, s ^ 77);
+    __mind_store_i32(p + 21, s + 5);
+    __mind_store_i64(p - 203, s * 5);
+    let mut r = Card { a: s, b: s * 3, c: s - 9 };
+    let mut a = [3, 0 - 7, 11, 5];
+    for i in 0..9 {
+        r.b = r.b + r.c * s;
+        r.c = r.c ^ (r.b >> 3);
+        a[2] = a[3] + r.b;
+        a[3] = a[1] ^ a[2];
+        s = s + a[3] + r.c + i;
+    }
+    for i in 0..128 {
+        s = (s ^ __mind_load_i64(at + i * 8)) * 1099511628211;
+    }
+    print(s, "\n");
+    return 0;
+}

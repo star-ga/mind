@@ -1,0 +1,128 @@
+// args: 0 1 5
+// A load and a store at an address with a number in it: each size, both signs of the number, in one byte and in four;
+// the fields of a record, one of them an f64 that is no number; the elements of an array with a written index. The values
+// have their high bits set, so another size, another sign or another place changes the output.
+struct Card {
+    a: i64,
+    b: i64,
+    x: f64,
+    c: i64,
+}
+fn arg() -> i64 {
+    return (__mind_load_i8(__mind_argv(1)) & 255) - 48;
+}
+fn sum(at: i64, n: i64) -> i64 {
+    let mut s = 7;
+    for i in 0..n {
+        s = (s ^ (__mind_load_i8(at + i) & 255)) * 1099511628211;
+    }
+    return s;
+}
+// Loads: the bytes behind and in front of p are all above 127.
+fn loads(p: i64, v: i64) -> i64 {
+    let a = __mind_load_i8(p + 1) * 3 + __mind_load_i8(p - 1) * 5 + __mind_load_i8(p + 200) * 7;
+    let b = __mind_load_i16(p + 2) * 3 + __mind_load_i16(p - 6) * 5 + __mind_load_i16(p - 200) * 7;
+    let c = __mind_load_i32(p + 4) * 3 + __mind_load_i32(p - 12) * 5 + __mind_load_i32(200 + p) * 7;
+    let d = __mind_load_i64(p + 8) * 3 + __mind_load_i64(p - 24) * 5 + __mind_load_i64(p + 128) * 7;
+    return a + b * 11 + c * 13 + d * 17 + v;
+}
+fn stores(p: i64, v: i64) -> i64 {
+    __mind_store_i8(p + 1, v);
+    __mind_store_i8(p - 9, v + 1);
+    __mind_store_i16(p + 10, v + 2);
+    __mind_store_i16(p - 20, v + 3);
+    __mind_store_i32(p + 20, v + 4);
+    __mind_store_i32(p - 40, v + 5);
+    __mind_store_i64(p + 40, v + 6);
+    __mind_store_i64(p - 80, v + 7);
+    __mind_store_i8(p + 200, v + 8);
+    __mind_store_i16(p - 200, v + 9);
+    __mind_store_i32(p + 300, v + 10);
+    __mind_store_i64(p - 300, v + 11);
+    return v;
+}
+// The same with an index, and with more names than registers.
+fn rows(p: i64, n: i64, v: i64) -> i64 {
+    let mut a = v;
+    let mut b = v ^ 77;
+    let mut c = v * 3;
+    let mut d = v - 9;
+    let mut e = v + 1000;
+    let mut f = v * 17;
+    let mut g = v ^ 4095;
+    let mut h = v + 5;
+    let mut k = v - 70000;
+    for i in 0..n {
+        a = a + __mind_load_i8(p + i + 9) * b;
+        b = b ^ __mind_load_i16(p + i * 2 - 10);
+        c = c + __mind_load_i32(p + i * 4 + 12) - d;
+        d = d ^ __mind_load_i64(p + i * 8 - 16);
+        e = e + (__mind_load_i64(p + 24) & 65535) + __mind_load_i32(p - 28);
+        f = f ^ (e + __mind_load_i16(p + 30)) ^ __mind_load_i8(p - 31);
+        g = g + f * 3;
+        h = h ^ (g >> 3);
+        k = k + h;
+        __mind_store_i8(p + i + 400, a + k);
+        __mind_store_i16(p + i * 2 + 500, b);
+        __mind_store_i32(p + i * 4 + 600, c + g);
+        __mind_store_i64(p + i * 8 + 800, d + h);
+        __mind_store_i64(p + 1000, e);
+        __mind_store_i32(p + 1012, f)
+    }
+    return a + b * 3 + c * 5 + d * 7 + e * 11 + f * 13 + g * 17 + h * 19 + k * 23;
+}
+fn card(n: i64, v: i64) -> i64 {
+    let zero = (v - v) as f64;
+    let mut r = Card { a: v, b: v * 1000003 - 5000000000, x: zero / zero, c: v - 1 };
+    let mut s = __mind_f64_to_bits(r.x) >> 48;
+    for i in 0..n {
+        r.b = r.b + r.a * r.c;
+        r.a = r.a ^ (r.b >> 7);
+        r.c = r.c - 5000000011;
+        s = s + r.a + r.b * 3 + r.c * 5;
+    }
+    r.x = (s & 1023) as f64;
+    return s + ((r.x * 3.0) as i64) + r.b;
+}
+// An f64 that is no number, at an address: each one is stored in one form.
+fn real(p: i64, v: i64) -> i64 {
+    let zero = (v - v) as f64;
+    let x = zero / zero;
+    let y = (v as f64) * 1.5;
+    __mind_store_i64(p + 16, x);
+    __mind_store_i64(p - 16, y);
+    __mind_store_i64(p + 160, 0.0 - x);
+    return sum(p - 16, 184);
+}
+fn written(n: i64, v: i64) -> i64 {
+    let mut a = [3, 0 - 7, 11, 5, 9, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30];
+    let mut s = v;
+    for i in 0..n {
+        a[0] = a[1] * 3 + s;
+        a[1] = a[2] ^ a[17];
+        a[18] = a[0] - a[19] + i;
+        a[2] = a[18] + a[3];
+        s = s + a[0] * 5 + a[2] * 7 + a[18];
+    }
+    return s + a[1] + a[19] * 3;
+}
+fn fill(at: i64, n: i64) -> i64 {
+    for i in 0..n {
+        __mind_store_i8(at + i, 255 - ((i * 7) & 63))
+    }
+    return n;
+}
+fn main() -> i64 {
+    let v = arg();
+    let at = __mind_alloc(4096);
+    let _a = fill(at, 4096);
+    print(loads(at + 1000, v), "\n");
+    let _b = stores(at + 1000, v - 81985529216486896);
+    print(sum(at, 4096), "\n");
+    print(rows(at + 1024, 20 + v, v + 81985529216486895), "\n");
+    print(sum(at, 4096), "\n");
+    print(card(5 + v, v), "\n");
+    print(real(at + 2048, v + 1), "\n");
+    print(written(4 + v, v), "\n");
+    return 0;
+}
