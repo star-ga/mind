@@ -4,6 +4,7 @@
 # want: what `value()` gives in each build and in `mindc test`. warned: a part of the warning that
 # `mindc check` and the build give, `-` for none. native: `builds` where the native back end of 0.10.8
 # built the program, so this one does; `-` where it may refuse it by name.
+# The rows of `number_outside_of_its_place` and `number_beside_a_smaller_type` have the number that 0.10.8 cut.
 rule	name	want	warned	native	program
 constant_without_a_type	shift	-436646286	-	-	const M = 0xcbf29ce484222325;\nfn f(x: i64) -> i64 { return (x ^ M) >> 33; }\nfn value() -> i64 { return f(97); }
 constant_without_a_type	product	-3	-	-	const M = 0x9E3779B97F4A7C15;\nfn f(x: i64) -> i64 { return (x * M) >> 60; }\nfn value() -> i64 { return f(3); }
@@ -17,8 +18,8 @@ constant_without_a_type	steps_of_a_generator	2748217288011717306	-	-	const GAMMA
 constant_without_a_type	of_another_file	-436646286	-	-	import util;\nfn f(x: i64) -> i64 { return (x ^ util.M) >> 33; }\nfn value() -> i64 { return f(97); }\n--- util.mind\npub const M = 0xcbf29ce484222325;
 constant_without_a_type	as_a_float	1	-	-	const M = 0xcbf29ce484222325;\nfn value() -> i64 { let f: f64 = M as f64; if f < 0.0 { return 1; } return 2; }
 constant_without_a_type	in_a_u64	1710837362	-	-	const M = 0xcbf29ce484222325;\nfn value() -> i64 { let u: u64 = M; return (u >> 33) as i64; }
-constant_without_a_type	decimal_beside_an_i64	-436646286	is outside the range of `i64`	-	const M = 14695981039346656037;\nfn f(x: i64) -> i64 { return (x ^ M) >> 33; }\nfn value() -> i64 { return f(97); }
-constant_without_a_type	decimal_beside_an_i32	-3750763034362895584	is outside the range of `i32`	-	const M = 14695981039346656037;\nfn f(x: i32) -> i64 { return (x + M) as i64; }\nfn value() -> i64 { return f(-5); }
+constant_without_a_type	decimal_beside_an_i64	-436646286	is above the largest `i64`	-	const M = 14695981039346656037;\nfn f(x: i64) -> i64 { return (x ^ M) >> 33; }\nfn value() -> i64 { return f(97); }
+constant_without_a_type	decimal_beside_an_i32	-3750763034362895584	is above the largest `i32`	-	const M = 14695981039346656037;\nfn f(x: i32) -> i64 { return (x + M) as i64; }\nfn value() -> i64 { return f(-5); }
 constant_without_a_type	decimal_alone	1710837362	-	-	const M = 14695981039346656037;\nfn value() -> i64 { let h = M; return (h >> 33) as i64; }
 constant_without_a_type	decimal_in_a_tuple	1710837362	-	-	const M = 14695981039346656037;\nfn value() -> i64 { let (h, n) = (M, 1); return (h >> 33) as i64; }
 constant_without_a_type	beside_a_u64	8388608	-	-	const M = 0x8000000080008081;\nfn f(c: bool, x: u64) -> u64 { let a = if c { M } else { x }; return a >> 40; }\nfn value() -> i64 { return f(true, 5) as i64; }
@@ -125,3 +126,108 @@ lent_number_that_comes_back	read_later	65	keeps the old one, which is read later
 lent_number_that_comes_back	taken_at_the_call	6	-	-	fn inc(p: &mut i64) -> i64 { p = p + 1; return p; }\nfn value() -> i64 { let mut x: i64 = 5; x = inc(&mut x); return x; }
 lent_number_that_comes_back	not_read_later	6	-	-	fn inc(p: &mut i64) -> i64 { p = p + 1; return p; }\nfn value() -> i64 { let mut x: i64 = 5; return inc(&mut x); }
 lent_number_that_comes_back	record	95	keeps the old one, which is read later	-	struct R { a: i64 }\nfn set(p: &mut R) -> i64 { p = R { a: 9 }; return p.a; }\nfn value() -> i64 { let mut r = R { a: 5 }; let y = set(&mut r); return y * 10 + r.a; }
+number_outside_of_its_place	p_u8_300_let	44	release 0.11 refuses it (	-	fn value() -> i64 { let a: u8 = 300; return a as i64; }
+number_outside_of_its_place	p_u8_300_paren	44	release 0.11 refuses it (	-	fn value() -> i64 { let a: u8 = (300); return a as i64; }
+number_outside_of_its_place	p_u8_300_assign	44	release 0.11 refuses it (	-	fn value() -> i64 { let mut a: u8 = 1; a = 300; return a as i64; }
+number_outside_of_its_place	p_u8_300_arg	44	release 0.11 refuses it (	-	fn f(x: u8) -> i64 { return x as i64; }\nfn value() -> i64 { return f(300); }
+number_outside_of_its_place	p_u8_300_result	44	release 0.11 refuses it (	-	fn f() -> u8 { return 300; }\nfn value() -> i64 { return f() as i64; }
+number_outside_of_its_place	p_u8_300_tail	44	release 0.11 refuses it (	-	fn f() -> u8 { 300 }\nfn value() -> i64 { return f() as i64; }
+number_outside_of_its_place	p_u8_300_const	44	release 0.11 refuses it (	-	const K: u8 = 300;\nfn value() -> i64 { return K as i64; }
+number_outside_of_its_place	p_u8_300_alias	44	release 0.11 refuses it (	-	type W = u8;\nfn value() -> i64 { let a: W = 300; return a as i64; }
+number_outside_of_its_place	p_u8_300_field	44	release 0.11 refuses it (	-	struct S { x: u8 }\nfn value() -> i64 { let s = S { x: 300 }; return s.x as i64; }
+number_outside_of_its_place	p_u8_300_field_store	44	release 0.11 refuses it (	-	struct S { x: u8 }\nfn value() -> i64 { let mut s = S { x: 1 }; s.x = 300; return s.x as i64; }
+number_outside_of_its_place	p_u8_300_payload	44	release 0.11 refuses it (	-	enum E { A(u8), B }\nfn value() -> i64 { let e = E::A(300); return match e { E::A(v) => v as i64, E::B => 0 }; }
+number_outside_of_its_place	p_u8_300_some	44	release 0.11 refuses it (	-	fn value() -> i64 { let o: Option<u8> = Some(300); return match o { Some(v) => v as i64, None => 0 }; }
+number_outside_of_its_place	p_u8_300_ok	44	release 0.11 refuses it (	-	fn value() -> i64 { let o: Result<u8, i64> = Ok(300); return match o { Ok(v) => v as i64, Err(e) => e }; }
+number_outside_of_its_place	p_u8_300_some_arg	44	release 0.11 refuses it (	-	fn g(o: Option<u8>) -> i64 { return match o { Some(v) => v as i64, None => 0 }; }\nfn value() -> i64 { return g(Some(300)); }
+number_outside_of_its_place	p_u8_300_unwrap	44	release 0.11 refuses it (	-	fn value() -> i64 { let y: u8 = Some(300).unwrap(); return y as i64; }
+number_outside_of_its_place	p_u8_300_unwrap_or	44	release 0.11 refuses it (	-	fn value() -> i64 { let o: Option<u8> = None; let y: u8 = o.unwrap_or(300); return y as i64; }
+number_outside_of_its_place	p_u8_300_fixed	44	release 0.11 refuses it (	-	fn value() -> i64 { let a: [u8; 2] = [300, 1]; return a[0] as i64; }
+number_outside_of_its_place	p_u8_300_fixed_store	44	release 0.11 refuses it (	-	fn value() -> i64 { let mut a: [u8; 2] = [1, 1]; a[0] = 300; return a[0] as i64; }
+number_outside_of_its_place	p_u8_300_array	44	release 0.11 refuses it (	-	fn value() -> i64 { let a: array<u8> = [300, 1]; return a[0] as i64; }
+number_outside_of_its_place	p_u8_300_array_store	44	release 0.11 refuses it (	-	fn value() -> i64 { let mut a: array<u8> = [1, 1]; a[0] = 300; return a[0] as i64; }
+number_outside_of_its_place	p_u8_300_push	44	release 0.11 refuses it (	-	fn value() -> i64 { let mut a: array<u8> = [1]; a.push(300); return a[1] as i64; }
+number_outside_of_its_place	p_u8_300_vec_push	44	release 0.11 refuses it (	-	fn value() -> i64 { let mut v: Vec<u8> = vec_new(); v = vec_push(v, 300); return vec_get(v, 0) as i64; }
+number_outside_of_its_place	p_u8_300_map_ins_call	44	release 0.11 refuses it (	-	fn value() -> i64 { let mut m: map<i64, u8> = map_new(); m = map_insert(m, 1, 300); return map_get(m, 1) as i64; }
+number_outside_of_its_place	p_u8_300_tuple	44	release 0.11 refuses it (	-	fn value() -> i64 { let t: (u8, i64) = (300, 1); return t.0 as i64; }
+number_outside_of_its_place	p_u8_300_arm	44	release 0.11 refuses it (	-	fn value() -> i64 { let c: i64 = 1; let a: u8 = match c { 1 => 300, _ => 0 }; return a as i64; }
+number_outside_of_its_place	p_u8_300_if	44	release 0.11 refuses it (	-	fn value() -> i64 { let c: i64 = 1; let a: u8 = if c == 1 { 300 } else { 0 }; return a as i64; }
+number_outside_of_its_place	p_u8_300_block	44	release 0.11 refuses it (	-	fn value() -> i64 { let a: u8 = { let k = 1; 300 }; return a as i64; }
+number_outside_of_its_place	p_u8_300_compound	45	release 0.11 refuses it (	-	fn value() -> i64 { let mut a: u8 = 1; a += 300; return a as i64; }
+number_outside_of_its_place	p_u8_300_untyped	44	release 0.11 refuses it (	-	fn g(k: u8) -> u8 { return k; }\nfn value() -> i64 { let mut a = g(1); a = 300; return a as i64; }
+number_outside_of_its_place	p_u8_300_default	44	release 0.11 refuses it (	-	struct S { x: u8 }\nfn mk(v: u8) -> S { return S { x: v }; }\nfn value() -> i64 { return mk(300).x as i64; }
+number_outside_of_its_place	p_i8_m129_let	127	release 0.11 refuses it (	-	fn value() -> i64 { let a: i8 = -129; return a as i64; }
+number_outside_of_its_place	p_i8_200_field	-56	release 0.11 refuses it (	-	struct S { x: i8 }\nfn value() -> i64 { let s = S { x: 200 }; return s.x as i64; }
+number_outside_of_its_place	p_u8_m200_arg	56	release 0.11 refuses it (	-	fn f(x: u8) -> i64 { return x as i64; }\nfn value() -> i64 { return f(-200); }
+number_outside_of_its_place	p_u8_m200_payload	56	release 0.11 refuses it (	-	enum E { A(u8), B }\nfn value() -> i64 { let e = E::A(-200); return match e { E::A(v) => v as i64, E::B => 0 }; }
+number_outside_of_its_place	p_u16_70000_result	4464	release 0.11 refuses it (	-	fn f() -> u16 { return 70000; }\nfn value() -> i64 { return f() as i64; }
+number_outside_of_its_place	p_i16_m40000_array	25536	release 0.11 refuses it (	-	fn value() -> i64 { let a: array<i16> = [-40000, 1]; return a[0] as i64; }
+number_outside_of_its_place	p_u32_4294967299_let	3	release 0.11 refuses it (	-	fn value() -> i64 { let a: u32 = 4294967299; return a as i64; }
+number_outside_of_its_place	p_i32_m3000000000_some	1294967296	release 0.11 refuses it (	-	fn value() -> i64 { let o: Option<i32> = Some(-3000000000); return match o { Some(v) => v as i64, None => 0 }; }
+number_outside_of_its_place	p_i32_4294967299_tuple	3	release 0.11 refuses it (	-	fn value() -> i64 { let t: (i32, i64) = (4294967299, 1); return t.0 as i64; }
+number_outside_of_its_place	p_i8_0x1ff_let	-1	release 0.11 refuses it (	-	fn value() -> i64 { let a: i8 = 0x1FF; return a as i64; }
+number_outside_of_its_place	p_u32_0x1ffffffff_arg	4294967295	release 0.11 refuses it (	-	fn f(x: u32) -> i64 { return x as i64; }\nfn value() -> i64 { return f(0x1FFFFFFFF); }
+number_outside_of_its_place	p_i64_18446744073709551615_let	-1	release 0.11 refuses it (	builds	fn value() -> i64 { let a: i64 = 18446744073709551615; return a as i64; }
+number_outside_of_its_place	p_i64_18446744073709551615_arg	-1	release 0.11 refuses it (	builds	fn f(x: i64) -> i64 { return x as i64; }\nfn value() -> i64 { return f(18446744073709551615); }
+number_outside_of_its_place	p_i64_9223372036854775808_result	-9223372036854775808	release 0.11 refuses it (	builds	fn f() -> i64 { return 9223372036854775808; }\nfn value() -> i64 { return f() as i64; }
+number_outside_of_its_place	p_i64_9223372036854775808_array	-9223372036854775808	release 0.11 refuses it (	-	fn value() -> i64 { let a: array<i64> = [9223372036854775808, 1]; return a[0] as i64; }
+number_outside_of_its_place	p_i64_9223372036854775808_some	-9223372036854775808	release 0.11 refuses it (	-	fn value() -> i64 { let o: Option<i64> = Some(9223372036854775808); return match o { Some(v) => v as i64, None => 0 }; }
+number_outside_of_its_place	k_u8_300_let	44	release 0.11 refuses it (	-	const K = 300;\n\nfn value() -> i64 { let a: u8 = K; return a as i64; }
+number_outside_of_its_place	k_u8_300_arg	44	release 0.11 refuses it (	-	const K = 300;\nfn f(x: u8) -> i64 { return x as i64; }\nfn value() -> i64 { return f(K); }
+number_outside_of_its_place	k_u8_m200_field	56	release 0.11 refuses it (	-	const K = -200;\nstruct S { x: u8 }\nfn value() -> i64 { let s = S { x: K }; return s.x as i64; }
+number_outside_of_its_place	k_i8_200_payload	-56	release 0.11 refuses it (	-	const K = 200;\nenum E { A(i8), B }\nfn value() -> i64 { let e = E::A(K); return match e { E::A(v) => v as i64, E::B => 0 }; }
+number_outside_of_its_place	k_i16_70000_fixed	4464	release 0.11 refuses it (	-	const K = 70000;\n\nfn value() -> i64 { let a: [i16; 2] = [K, 1]; return a[0] as i64; }
+number_outside_of_its_place	k_i32_3000000000_result	-1294967296	release 0.11 refuses it (	-	const K = 3000000000;\nfn f() -> i32 { return K; }\nfn value() -> i64 { return f() as i64; }
+number_outside_of_its_place	free_f32	1	release 0.11 refuses it (	-	fn value() -> i64 { let f: f32 = 1.0e40; if f > 3.0 { return 1; } return 2; }
+number_outside_of_its_place	free_f32_arg	1	release 0.11 refuses it (	-	fn g(k: f32) -> i64 { if k > 3.0 { return 1; } return 2; }\nfn value() -> i64 { return g(1.0e40); }
+number_outside_of_its_place	c_i64_9_shr_let	-4611686018427387904	release 0.11 refuses it (	-	const K = 9223372036854775808;\nfn g(k: i64) -> i64 { return k; }\nfn id<T>(x: T) -> T { return x; }\nfn value() -> i64 { let n: i64 = 60; let a: i64 = 9223372036854775808 >> 1; return a as i64; }
+number_outside_of_its_place	c_i64_1_shr_arg	-1	release 0.11 refuses it (	-	const K = 18446744073709551615;\nfn g(k: i64) -> i64 { return k; }\nfn id<T>(x: T) -> T { return x; }\nfn value() -> i64 { let n: i64 = 60; return g(18446744073709551615 >> 1) as i64; }
+number_outside_of_its_place	c_i64_9_shr_n_let	-8	release 0.11 refuses it (	-	const K = 9223372036854775808;\nfn g(k: i64) -> i64 { return k; }\nfn id<T>(x: T) -> T { return x; }\nfn value() -> i64 { let n: i64 = 60; let a: i64 = 9223372036854775808 >> n; return a as i64; }
+number_outside_of_its_place	c_i64_9_const_let	-9223372036854775808	release 0.11 refuses it (	-	const K = 9223372036854775808;\nfn g(k: i64) -> i64 { return k; }\nfn id<T>(x: T) -> T { return x; }\nfn value() -> i64 { let n: i64 = 60; let a: i64 = K; return a as i64; }
+number_outside_of_its_place	c_i32_9_alone_let	0	release 0.11 refuses it (	-	const K = 9223372036854775808;\nfn g(k: i32) -> i32 { return k; }\nfn id<T>(x: T) -> T { return x; }\nfn value() -> i64 { let n: i64 = 60; let a: i32 = 9223372036854775808; return a as i64; }
+number_beside_a_smaller_type	b_u8_300_add_5	49	release 0.11 refuses it (	-	fn g(k: u8) -> u8 { return k; }\nfn value() -> i64 { let u: u8 = g(5); return (u + 300) as i64; }
+number_beside_a_smaller_type	b_u8_300_add_l_5	49	release 0.11 refuses it (	-	fn g(k: u8) -> u8 { return k; }\nfn value() -> i64 { let u: u8 = g(5); return (300 + u) as i64; }
+number_beside_a_smaller_type	b_u8_300_sub_5	217	release 0.11 refuses it (	-	fn g(k: u8) -> u8 { return k; }\nfn value() -> i64 { let u: u8 = g(5); return (u - 300) as i64; }
+number_beside_a_smaller_type	b_u8_300_sub_l_5	39	release 0.11 refuses it (	-	fn g(k: u8) -> u8 { return k; }\nfn value() -> i64 { let u: u8 = g(5); return (300 - u) as i64; }
+number_beside_a_smaller_type	b_u8_300_mul_5	220	release 0.11 refuses it (	-	fn g(k: u8) -> u8 { return k; }\nfn value() -> i64 { let u: u8 = g(5); return (u * 300) as i64; }
+number_beside_a_smaller_type	b_u8_300_mul_l_5	220	release 0.11 refuses it (	-	fn g(k: u8) -> u8 { return k; }\nfn value() -> i64 { let u: u8 = g(5); return (300 * u) as i64; }
+number_beside_a_smaller_type	b_u8_300_div_l_5	60	release 0.11 refuses it (	-	fn g(k: u8) -> u8 { return k; }\nfn value() -> i64 { let u: u8 = g(5); return (300 / u) as i64; }
+number_beside_a_smaller_type	b_u8_300_mod_l_5	0	release 0.11 refuses it (	-	fn g(k: u8) -> u8 { return k; }\nfn value() -> i64 { let u: u8 = g(5); return (300 % u) as i64; }
+number_beside_a_smaller_type	b_u8_300_div_5	0	release 0.11 refuses it (	-	fn g(k: u8) -> u8 { return k; }\nfn value() -> i64 { let u: u8 = g(5); return (u / 300) as i64; }
+number_beside_a_smaller_type	b_u8_300_mod_5	5	release 0.11 refuses it (	-	fn g(k: u8) -> u8 { return k; }\nfn value() -> i64 { let u: u8 = g(5); return (u % 300) as i64; }
+number_beside_a_smaller_type	b_u8_300_and_5	4	release 0.11 refuses it (	-	fn g(k: u8) -> u8 { return k; }\nfn value() -> i64 { let u: u8 = g(5); return (u & 300) as i64; }
+number_beside_a_smaller_type	b_u8_300_or_5	301	release 0.11 refuses it (	-	fn g(k: u8) -> u8 { return k; }\nfn value() -> i64 { let u: u8 = g(5); return (u | 300) as i64; }
+number_beside_a_smaller_type	b_u8_300_xor_5	297	release 0.11 refuses it (	-	fn g(k: u8) -> u8 { return k; }\nfn value() -> i64 { let u: u8 = g(5); return (u ^ 300) as i64; }
+number_beside_a_smaller_type	b_u8_300_eq_5	2	release 0.11 refuses it (	-	fn g(k: u8) -> u8 { return k; }\nfn value() -> i64 { let u: u8 = g(5); if u == 300 { return 1; } return 2; }
+number_beside_a_smaller_type	b_u8_300_ne_5	1	release 0.11 refuses it (	-	fn g(k: u8) -> u8 { return k; }\nfn value() -> i64 { let u: u8 = g(5); if u != 300 { return 1; } return 2; }
+number_beside_a_smaller_type	b_u8_300_lt_5	1	release 0.11 refuses it (	-	fn g(k: u8) -> u8 { return k; }\nfn value() -> i64 { let u: u8 = g(5); if u < 300 { return 1; } return 2; }
+number_beside_a_smaller_type	b_u8_300_gt_l	1	release 0.11 refuses it (	-	fn g(k: u8) -> u8 { return k; }\nfn value() -> i64 { let u: u8 = g(5); if 300 > u { return 1; } return 2; }
+number_beside_a_smaller_type	b_u8_300_pattern	2	release 0.11 refuses it (	-	fn g(k: u8) -> u8 { return k; }\nfn value() -> i64 { let u: u8 = g((300) as u8); return match u { 300 => 1, _ => 2 }; }
+number_beside_a_smaller_type	b_u8_300_stored_sum	49	release 0.11 refuses it (	-	fn g(k: u8) -> u8 { return k; }\nfn value() -> i64 { let u: u8 = g(5); let r: u8 = u + 300; return r as i64; }
+number_beside_a_smaller_type	b_u8_m1_mul_5	251	release 0.11 refuses it (	-	fn g(k: u8) -> u8 { return k; }\nfn value() -> i64 { let u: u8 = g(5); return (u * -1) as i64; }
+number_beside_a_smaller_type	b_u8_m1_div_l_5	51	release 0.11 refuses it (	-	fn g(k: u8) -> u8 { return k; }\nfn value() -> i64 { let u: u8 = g(5); return (-1 / u) as i64; }
+number_beside_a_smaller_type	b_u8_m1_mod_5	5	release 0.11 refuses it (	-	fn g(k: u8) -> u8 { return k; }\nfn value() -> i64 { let u: u8 = g(5); return (u % -1) as i64; }
+number_beside_a_smaller_type	b_u8_m1_add_5	4	release 0.11 refuses it (	-	fn g(k: u8) -> u8 { return k; }\nfn value() -> i64 { let u: u8 = g(5); return (u + -1) as i64; }
+number_beside_a_smaller_type	b_i8_200_add_100	44	release 0.11 refuses it (	-	fn g(k: i8) -> i8 { return k; }\nfn value() -> i64 { let u: i8 = g(100); return (u + 200) as i64; }
+number_beside_a_smaller_type	b_i16_40000_mul_5	3392	release 0.11 refuses it (	-	fn g(k: i16) -> i16 { return k; }\nfn value() -> i64 { let u: i16 = g(5); return (u * 40000) as i64; }
+number_beside_a_smaller_type	b_i16_m40000_div_l_100	-400	release 0.11 refuses it (	-	fn g(k: i16) -> i16 { return k; }\nfn value() -> i64 { let u: i16 = g(100); return (-40000 / u) as i64; }
+number_beside_a_smaller_type	b_u16_70000_sub_l_5	4459	release 0.11 refuses it (	-	fn g(k: u16) -> u16 { return k; }\nfn value() -> i64 { let u: u16 = g(5); return (70000 - u) as i64; }
+number_beside_a_smaller_type	b_u64_m1_div_5	0	release 0.11 refuses it (	-	fn g(k: u64) -> u64 { return k; }\nfn value() -> i64 { let u: u64 = g(5); return (u / -1) as i64; }
+number_beside_a_smaller_type	b_u64_m5_mod_100	100	release 0.11 refuses it (	-	fn g(k: u64) -> u64 { return k; }\nfn value() -> i64 { let u: u64 = g(100); return (u % -5) as i64; }
+number_beside_a_smaller_type	b_u64_m5_div_l_5	3689348814741910322	release 0.11 refuses it (	-	fn g(k: u64) -> u64 { return k; }\nfn value() -> i64 { let u: u64 = g(5); return (-5 / u) as i64; }
+number_beside_a_smaller_type	c_i64_9_shr_add	-4611686018427387899	release 0.11 refuses it (	-	const K = 9223372036854775808;\nfn g(k: i64) -> i64 { return k; }\nfn id<T>(x: T) -> T { return x; }\nfn value() -> i64 { let n: i64 = 60; let u: i64 = g(5); return (u + (9223372036854775808 >> 1)) as i64; }
+number_beside_a_smaller_type	c_i64_9_alone_add	-9223372036854775803	release 0.11 refuses it (	-	const K = 9223372036854775808;\nfn g(k: i64) -> i64 { return k; }\nfn id<T>(x: T) -> T { return x; }\nfn value() -> i64 { let n: i64 = 60; let u: i64 = g(5); return (u + (9223372036854775808)) as i64; }
+number_beside_a_smaller_type	c_i64_9_alone_eq	2	release 0.11 refuses it (	-	const K = 9223372036854775808;\nfn g(k: i64) -> i64 { return k; }\nfn id<T>(x: T) -> T { return x; }\nfn value() -> i64 { let n: i64 = 60; let u: i64 = g(5); if u == (9223372036854775808) { return 1; } return 2; }
+number_beside_a_smaller_type	c_i64_9_alone_ne	1	release 0.11 refuses it (	-	const K = 9223372036854775808;\nfn g(k: i64) -> i64 { return k; }\nfn id<T>(x: T) -> T { return x; }\nfn value() -> i64 { let n: i64 = 60; let u: i64 = g(5); if u != (9223372036854775808) { return 1; } return 2; }
+number_beside_a_smaller_type	c_i64_9_shr_n_and	0	release 0.11 refuses it (	-	const K = 9223372036854775808;\nfn g(k: i64) -> i64 { return k; }\nfn id<T>(x: T) -> T { return x; }\nfn value() -> i64 { let n: i64 = 60; let u: i64 = g(5); return (u & (9223372036854775808 >> n)) as i64; }
+number_below_zero_and_a_later_u64	y_some_m4_is_09	-4	release 0.11 refuses it (	-	fn g(k: u64) -> u64 { return k; }\nfn value() -> i64 { let c: i64 = 0; let u: u64 = g(9); let mut o = Some(-4); if c > 0 { o = Some(u); } return match o { Some(v) => v as i64, None => 9 }; }
+number_below_zero_and_a_later_u64	y_some_m4_gt_09	0	release 0.11 refuses it (	-	fn g(k: u64) -> u64 { return k; }\nfn value() -> i64 { let c: i64 = 0; let u: u64 = g(9); let mut o = Some(-4); if c > 0 { o = Some(u); } return match o { Some(v) => if v > 5 { 1 } else { 0 }, None => 9 }; }
+number_below_zero_and_a_later_u64	y_some_m4_half_19	4	release 0.11 refuses it (	-	fn g(k: u64) -> u64 { return k; }\nfn value() -> i64 { let c: i64 = 1; let u: u64 = g(9); let mut o = Some(-4); if c > 0 { o = Some(u); } return match o { Some(v) => (v / 2) as i64, None => 9 }; }
+number_below_zero_and_a_later_u64	y_none_m4_is_09	-4	release 0.11 refuses it (	-	fn g(k: u64) -> u64 { return k; }\nfn value() -> i64 { let c: i64 = 0; let u: u64 = g(9); let mut o = None; if c < 1 { o = Some(-4); } else { o = Some(u); } return match o { Some(v) => v as i64, None => 9 }; }
+number_below_zero_and_a_later_u64	y_none_m4_gt_09	0	release 0.11 refuses it (	-	fn g(k: u64) -> u64 { return k; }\nfn value() -> i64 { let c: i64 = 0; let u: u64 = g(9); let mut o = None; if c < 1 { o = Some(-4); } else { o = Some(u); } return match o { Some(v) => if v > 5 { 1 } else { 0 }, None => 9 }; }
+number_below_zero_and_a_later_u64	y_none_m4_half_19	4	release 0.11 refuses it (	-	fn g(k: u64) -> u64 { return k; }\nfn value() -> i64 { let c: i64 = 1; let u: u64 = g(9); let mut o = None; if c < 1 { o = Some(-4); } else { o = Some(u); } return match o { Some(v) => (v / 2) as i64, None => 9 }; }
+number_below_zero_and_a_later_u64	y_four_m4_is_09	-4	release 0.11 refuses it (	-	fn g(k: u64) -> u64 { return k; }\nfn value() -> i64 { let c: i64 = 0; let u: u64 = g(9); let mut o = Some(4); if c < 1 { o = Some(-4); } if c > 0 { o = Some(u); } return match o { Some(v) => v as i64, None => 9 }; }
+number_below_zero_and_a_later_u64	y_four_m4_gt_09	0	release 0.11 refuses it (	-	fn g(k: u64) -> u64 { return k; }\nfn value() -> i64 { let c: i64 = 0; let u: u64 = g(9); let mut o = Some(4); if c < 1 { o = Some(-4); } if c > 0 { o = Some(u); } return match o { Some(v) => if v > 5 { 1 } else { 0 }, None => 9 }; }
+number_below_zero_and_a_later_u64	y_four_m4_half_19	4	release 0.11 refuses it (	-	fn g(k: u64) -> u64 { return k; }\nfn value() -> i64 { let c: i64 = 1; let u: u64 = g(9); let mut o = Some(4); if c < 1 { o = Some(-4); } if c > 0 { o = Some(u); } return match o { Some(v) => (v / 2) as i64, None => 9 }; }
+number_below_zero_and_a_later_u64	y_some_m4_shr_11	-1	release 0.11 refuses it (	-	fn g(k: u64) -> u64 { return k; }\nfn value() -> i64 { let c: i64 = 1; let u: u64 = g(18446744073709551615); let mut o = Some(-4); if c > 0 { o = Some(u); } return match o { Some(v) => (v >> 1) as i64, None => 9 }; }
+number_outside_of_its_place	name_of_a_u32	3	release 0.11 refuses it (	-	fn g(k: u32) -> u32 { return k; }\nfn value() -> i64 { let mut a = g(1); a = 4294967299; return a as i64; }

@@ -270,14 +270,14 @@ sign_of_a_constant	written_i64_beside_a_u64_on_two_ways	E2001	const M: i64 = 0x8
 sign_of_a_constant	below_zero_beside_a_u64_on_two_ways	E2001	const M = -5;\nfn f(c: bool, x: u64) -> u64 { let a = if c { M } else { x }; return a >> 8; }\nfn main() -> i64 { let u: u64 = 5; print(f(true, u)); return 0; }
 sign_of_a_constant	bits_beside_a_float_on_two_ways	E2001	const M = 0x8000000080008081;\nfn f(c: bool, x: f64) -> f64 { let a = if c { M } else { x }; return a; }\nfn main() -> i64 { print(f(true, 5.5)); return 0; }
 sign_of_a_constant	bits_beside_a_float_in_a_written_float	E2001	const M = 0x8000000080008081;\nfn f(c: bool, x: f64) -> f64 { let a: f64 = if c { M } else { x }; return a; }\nfn main() -> i64 { print(f(true, 5.5)); return 0; }
-numbers_alone	beside_an_i64	E2408	fn main() -> i64 { let k: i64 = 300; print((18446744073709551615 >> 1) + k); return 0; }
+numbers_alone	beside_an_i64	299	fn main() -> i64 { let k: i64 = 300; print((18446744073709551615 >> 1) + k); return 0; }
 numbers_alone	beside_a_u64	9223372036854776107	fn main() -> i64 { let k: u64 = 300; print((18446744073709551615 >> 1) + k); return 0; }
-numbers_alone	shifted_in_an_i64	E2408	fn main() -> i64 { let a: i64 = -(9223372036854775808 >> 60); print(a); return 0; }
-numbers_alone	shifted_by_a_value	E2408	fn main() -> i64 { let n: i64 = 60; let a: i64 = 9223372036854775808 >> n; print(a); return 0; }
+numbers_alone	shifted_in_an_i64	8	fn main() -> i64 { let a: i64 = -(9223372036854775808 >> 60); print(a); return 0; }
+numbers_alone	shifted_by_a_value	-8	fn main() -> i64 { let n: i64 = 60; let a: i64 = 9223372036854775808 >> n; print(a); return 0; }
 numbers_alone	shifted_by_a_value_in_a_u64	8	fn main() -> i64 { let n: i64 = 60; let a: u64 = 9223372036854775808 >> n; print(a); return 0; }
-numbers_alone	masked_after_the_shift	E2408	fn main() -> i64 { let k: i64 = 300; print((18446744073709551615 >> 1) & k); return 0; }
-numbers_alone	argument	E2408	fn f(a: i64) -> i64 { return a; }\nfn main() -> i64 { print(f(18446744073709551615 >> 1)); return 0; }
-numbers_alone	result	E2408	fn f() -> i64 { return 18446744073709551615 >> 1; }\nfn main() -> i64 { print(f()); return 0; }
+numbers_alone	masked_after_the_shift	300	fn main() -> i64 { let k: i64 = 300; print((18446744073709551615 >> 1) & k); return 0; }
+numbers_alone	argument	-1	fn f(a: i64) -> i64 { return a; }\nfn main() -> i64 { print(f(18446744073709551615 >> 1)); return 0; }
+numbers_alone	result	-1	fn f() -> i64 { return 18446744073709551615 >> 1; }\nfn main() -> i64 { print(f()); return 0; }
 numbers_alone	minus_in_a_u64	1	fn main() -> i64 { let a: u64 = -(18446744073709551615); print(a); return 0; }
 numbers_alone	minus_one_in_a_u64	18446744073709551615	fn main() -> i64 { let a: u64 = -1; print(a); return 0; }
 numbers_alone	minus_one_with_a_cast	18446744073709551615	fn main() -> i64 { let a: u64 = -1 as u64; print(a); return 0; }

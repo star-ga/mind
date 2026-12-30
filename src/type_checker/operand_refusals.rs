@@ -6,7 +6,7 @@
 //! an index into a number, and a tensor literal with another number of elements than its shape.
 
 #[cfg(feature = "std-surface")]
-use super::slice_abi::stored::wide::{LITERAL_RANGE_CODE, place_fault};
+use super::slice_abi::stored::wide::place_fault;
 use super::{
     AggShape, CALL_ARITY_CODE, ClassCtx, Pretty, ScalarClass, confident_scalar_class,
     diag_from_span,
@@ -204,7 +204,7 @@ pub(super) fn tensor_literal(
     element_literals(dtype, elements, src, file, errs);
 }
 
-/// Refuse each literal that the element type `dtype` of a tensor does not hold.
+/// Report each literal that the element type `dtype` of a tensor does not hold.
 #[cfg(feature = "std-surface")]
 fn element_literals(
     dtype: &str,
@@ -217,9 +217,12 @@ fn element_literals(
     for element in elements {
         if let Node::ArrayLit { elements, .. } = element {
             element_literals(dtype, elements, src, file, errs);
-        } else if let Some(message) = place_fault(element, &ty, src) {
-            let code = LITERAL_RANGE_CODE;
-            errs.push(diag_from_span(src, file, message, element.span(), code));
+        } else if let Some((message, code)) = place_fault(element, &ty, src) {
+            let mut found = diag_from_span(src, file, message, element.span(), code);
+            if crate::diagnostics::only_warns(code) {
+                found.severity = crate::diagnostics::Severity::Warning;
+            }
+            errs.push(found);
         }
     }
 }

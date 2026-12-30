@@ -4,7 +4,7 @@
 
 //! The forms where a lost integer type changes a value: an operator, a `let`, a call.
 
-use super::mixed::{counted::kept, first_sign::Ask};
+use super::mixed::{counted::kept, first_sign::Ask, held::is_outside};
 use super::open_shifts::{is_plain, joined_bits, joins_bits};
 use super::shown::Lat;
 use super::two_arrays::joined;
@@ -104,6 +104,7 @@ impl Typer<'_> {
         let later = self.open_sum(written, counted.is_some(), &ty);
         self.unheld_start(value, &ty, unwritten);
         if later.is_some() {
+            self.note_low_payloads(*span, value);
             if let Some(whole) = self.later_sum(*span, &ty) {
                 self.unheld_payload(value, &ty, &whole);
                 unwritten = unwritten.or(self.typed_later(*span, &ty));
@@ -165,9 +166,10 @@ impl Typer<'_> {
                     self.found.extend(target.open);
                 }
             }
-            // The evaluator keeps no width with a name.
-            (Some(Int::Narrow(_) | Int::Half(_)), _, Ty::Is(ann))
-                if self.engine == Engine::Evaluator && target.ty != ty =>
+            // The evaluator keeps no width with a name, and a name of 32 bits takes a number of more bits whole.
+            (Some(int @ (Int::Narrow(_) | Int::Half(_))), _, Ty::Is(ann))
+                if target.ty != ty
+                    && (self.engine == Engine::Evaluator || is_outside(value, int)) =>
             {
                 self.cast(value, ann);
             }

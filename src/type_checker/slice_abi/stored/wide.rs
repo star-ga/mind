@@ -28,6 +28,7 @@ mod literal_range;
 pub(super) use bits::radix;
 use bits::{High, wide_number};
 use joined::Joined;
+pub(super) use literal_range::limits;
 pub(crate) use literal_range::place_fault;
 
 /// The code of an integer that its place cannot hold by its text.
@@ -135,14 +136,17 @@ impl Stores<'_> {
 
     /// `value` goes to a name without a written type that has the type `ty` of its first value.
     pub(super) fn untyped_name(&mut self, value: &Node, found: &Ty, ty: &TypeAnn) {
-        self.literal_place(value, ty);
-        self.bits_store(value, found, ty, "a variable");
+        if !self.literal_place(value, ty) {
+            self.bits_store(value, found, ty, "a variable");
+        }
     }
 
-    /// [`Stores::wide_store`] where a hexadecimal, octal or binary literal is a mask: it is written
-    /// in the bits of its place, and keeps them.
+    /// [`Stores::wide_store`] in a place with a written type. A hexadecimal, octal or binary literal
+    /// is a mask there: it is written in the bits of the place, and keeps them. A decimal number is
+    /// cut to them.
     pub(super) fn bits_store(&mut self, value: &Node, found: &Ty, want: &TypeAnn, place: &str) {
-        if !self.mask(value, 0) && !self.mask_step(value, want) {
+        let mask = self.mask(value, 0) || self.mask_step(value, want);
+        if !mask && !self.cut_store(value, found, want) {
             self.wide_store(value, found, want, place);
         }
     }
@@ -189,10 +193,13 @@ impl Stores<'_> {
                     }
                 }
                 Ty::Is(ty) | Ty::Free(ty)
-                    if !matches!(op, BinOp::Eq | BinOp::Ne) && self.steps(value, ty) => {}
+                    if !matches!(op, BinOp::Eq | BinOp::Ne) && self.steps(value, ty, !ordered) => {}
                 Ty::Is(ty) | Ty::Free(ty)
                     if !ordered && (self.mask(value, 0) || self.mask_step(value, ty)) => {}
-                Ty::Is(ty) | Ty::Free(ty) if !ordered && op != BinOp::Eq => {
+                // An equality with a decimal number reads its 64 bits, as `!=` does.
+                Ty::Is(ty) | Ty::Free(ty)
+                    if !ordered && (op != BinOp::Eq || self.decimal_over(value)) =>
+                {
                     self.wide_kept(value, own, ty);
                 }
                 Ty::Is(ty) | Ty::Free(ty) => {
@@ -220,7 +227,9 @@ impl Stores<'_> {
             self.literal_beside(how, [(left, &a), (right, &b)]);
             for (value, own, other) in [(left, &a, &b), (right, &b, &a)] {
                 if let Ty::Is(ty) | Ty::Free(ty) = other {
-                    if !self.steps(value, ty) && !self.mask(value, 0) && !self.mask_step(value, ty)
+                    if !self.steps(value, ty, true)
+                        && !self.mask(value, 0)
+                        && !self.mask_step(value, ty)
                     {
                         self.wide_kept(value, own, ty);
                     }
@@ -348,8 +357,7 @@ impl Stores<'_> {
         Ty::Is(ty)
     }
 
-    /// A payload refuses a literal outside of its type, as each other place does: `W::In(300)` into
-    /// a `u8`, also behind an alias.
+    /// The literal rule of a place for a payload: `W::In(300)` into a `u8`, also behind an alias.
     pub(super) fn narrow_payload(&mut self, path: &str, at: usize, value: &Node, param: &Ty) {
         // The alias of the module of the enum, not the one of the same name here.
         let declared = split_enum_variant_path(path)

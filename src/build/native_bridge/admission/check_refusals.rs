@@ -9,7 +9,7 @@ use crate::ast::{Module, Node};
 use crate::diagnostics::{Diagnostic, HIGH_BITS, LOOP_BOUND, LOST_STATUS, Severity};
 use crate::eval::string_equality::refusals::is_way;
 use crate::project::toolchain_pin::MLIR_OR;
-use crate::type_checker::resolve;
+use crate::type_checker::{is_number_outside, resolve};
 
 /// The type-check codes whose construct lowering cannot materialise.
 const NAME_FATAL_CODES: [&str; 3] = [
@@ -24,10 +24,12 @@ const LITERAL_RANGE_CODE: &str = "E2408";
 /// A value of another type than the declared one.
 const TYPE_CODE: &str = "E2001";
 
-/// A warning that a native build tells: a value that a `main` without a result type ends in, and
-/// the bits of a number above the largest `i64`.
+/// A warning that a native build tells: a value that a `main` without a result type ends in, the
+/// bits of a number above the largest `i64`, and a number that its type does not hold.
 fn is_told(found: &Diagnostic) -> bool {
-    found.message.starts_with(LOST_STATUS) || found.message.contains(HIGH_BITS)
+    found.message.starts_with(LOST_STATUS)
+        || found.message.contains(HIGH_BITS)
+        || is_number_outside(found)
 }
 
 /// The refusal of a name that two modules declare, when `found` has it: each file has its own names,

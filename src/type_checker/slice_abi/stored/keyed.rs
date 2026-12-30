@@ -239,6 +239,19 @@ impl Stores<'_> {
             ty: place,
             place: super::ELEMENT,
         };
+        // A key that is only looked up is cut to its type, with a warning until release 0.11.
+        let stores = matches!(method, "insert" | "add") || part == Part::Value;
+        if !stores
+            && self.refuse_known(
+                arg,
+                Want {
+                    ty: place,
+                    place: super::range::KEY,
+                },
+            )
+        {
+            return;
+        }
         let word = *place == TypeAnn::ScalarI64;
         let literal = matches!(arg, Node::MapLit { .. } | Node::SetLit { .. });
         let reported = self.errs.len();

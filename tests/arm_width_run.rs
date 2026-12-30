@@ -43,9 +43,6 @@ const REFUSED: &[(&str, &str)] = &[
         "let x = if c == 0 { Some(thin) } else { Some(wide) }\n let y: u8 = x.unwrap()",
         "E2001",
     ),
-    ("let y: u8 = Some(300).unwrap()", "E2408"),
-    ("let y: u8 = Ok(300).unwrap()", "E2408"),
-    ("let y: u8 = Err(300).unwrap_err()", "E2408"),
 ];
 
 /// A body behind [`LETS`] and the value that it returns.
@@ -64,6 +61,9 @@ const RIGHT: &[(&str, i64)] = &[
         5,
     ),
     ("let y: u8 = Some(5).unwrap()\n return y as i64", 5),
+    // A written number is cut, with a warning until release 0.11.
+    ("let y: u8 = Some(300).unwrap()\n return y as i64", 44),
+    ("let y: u8 = Ok(300).unwrap()\n return y as i64", 44),
     ("let y: i64 = Some(300).unwrap()\n return y", 300),
     (
         "let o = if c == 0 { None } else { Some(wide) }\n return o.unwrap_or(1)",

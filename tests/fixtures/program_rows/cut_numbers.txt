@@ -1,0 +1,132 @@
+// Six programs of 0.10.8 with a number that its type does not hold, as they were: each keeps its exit status.
+// Their twins with the cast stand in examples/mindc_mind/testdata. Behind them: a map and a set, whose methods
+// `mindc test` does not run.
+
+=== i32_param_range | ends 63
+fn fs(x: i32) -> i64 {
+    let mut s: i64 = 0;
+    if x < 0 {
+        s = s + 1;
+    }
+    if x + 0 < 0 {
+        s = s + 2;
+    }
+    if (x as i64) < 0 {
+        s = s + 4;
+    }
+    s
+}
+
+fn fu(x: u32) -> i64 {
+    let mut s: i64 = 0;
+    if x == 5 {
+        s = s + 8;
+    }
+    if x + 0 == 5 {
+        s = s + 16;
+    }
+    if (x as i64) == 5 {
+        s = s + 32;
+    }
+    s
+}
+
+fn main() -> i64 {
+    fs(2147483648) + fu(4294967301)
+}
+
+=== a8_const_narrow_u8 | ends 22
+fn main() -> i64 {
+    K / 2
+}
+
+const K: u8 = 300
+
+=== n2_assign_widths | ends 153
+fn main() -> i64 {
+    let mut x: u8 = 1;
+    x = x + 300;
+    let mut y: i8 = 100;
+    y = y + 100;
+    let mut i: i64 = 0;
+    while i < 2 {
+        x = x * 3;
+        i = i + 1;
+    }
+    (x as i64) + (y as i64) + 60
+}
+
+=== n2_let_valueif_widths | ends 68
+fn fi(c: i64) -> i64 {
+    let y: i8 = if c == 1 { 300 } else { 300 };
+    if y > 255 {
+        return 1;
+    }
+    return 0;
+}
+
+fn fu(c: i64) -> i64 {
+    let y: u16 = if c == 1 { 70000 } else { 5 };
+    let z: i64 = y + 1;
+    return z - 4400;
+}
+
+fn main() -> i64 {
+    fi(1) + fu(1) + 3
+}
+
+=== u8_copy_out | ends 155
+struct Packet {
+    bytes: [u8; 4],
+    sibling: i64,
+}
+
+fn main() -> i64 {
+    let p: Packet = Packet { bytes: [0, 128, 255, 300], sibling: 17 };
+    let copied = p.bytes;
+    return copied[0] + copied[2] / 2 + copied[3] / 4 + p.sibling;
+}
+
+=== u8_direct_loop | ends 118
+struct Packet {
+    pre: i64,
+    bytes: [u8; 4],
+    post: i64,
+}
+
+fn total(p: Packet) -> i64 {
+    let mut i: i64 = 0;
+    let mut sum: i64 = 0;
+    while i < 4 {
+        sum = sum + p.bytes[i];
+        i = i + 1;
+    }
+    return sum;
+}
+
+fn main() -> i64 {
+    let p: Packet = Packet { pre: 5, bytes: [0, 128, 255, 300], post: 7 };
+    return total(p) / 4 + p.pre + p.post;
+}
+
+=== p_u8_300_map_lit | prints 44
+fn value() -> i64 { let m: map<i64, u8> = {1: 300}; return m.get(1) as i64; }
+fn main() -> i64 { print(value()); return 0; }
+
+=== p_u8_300_map_ins | prints 44
+fn value() -> i64 { let mut m: map<i64, u8> = {}; m.insert(1, 300); return m.get(1) as i64; }
+fn main() -> i64 { print(value()); return 0; }
+
+=== p_u8_300_map_key_read | prints 7
+fn value() -> i64 { let mut m: map<u8, i64> = {}; m.insert(300 as u8, 7); return m.get(300); }
+fn main() -> i64 { print(value()); return 0; }
+
+=== p_u8_300_set_has | prints 1
+fn value() -> i64 { let mut s: set<u8> = {}; s.add(300 as u8); return s.contains(300) as i64; }
+fn main() -> i64 { print(value()); return 0; }
+
+=== k_u8_300_set_has | prints 1
+const K = 300;
+
+fn value() -> i64 { let mut s: set<u8> = {}; s.add(K as u8); return s.contains(K) as i64; }
+fn main() -> i64 { print(value()); return 0; }

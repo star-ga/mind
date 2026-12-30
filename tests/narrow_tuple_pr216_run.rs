@@ -50,7 +50,7 @@ pub fn while_shadow(x0: i64) -> i64 {
         let d: i64 = c + 1;
         i = i + 1;
     }
-    c = 300 as u8;
+    c = 300;
     return c as i64;
 }
 
@@ -62,7 +62,7 @@ pub fn for_shadow(x0: i64) -> i64 {
         let c: i64 = x0 + i;
         let d: i64 = c + 1;
     }
-    c = 300 as u8;
+    c = 300;
     return c as i64;
 }
 

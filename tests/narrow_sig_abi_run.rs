@@ -75,12 +75,18 @@ pub fn t_u16_wraps() -> i64 {
     return add_u16(60000, 10000)
 }
 pub fn t_i8_entry_sext() -> i64 {
+    return sign_i8(200)
+}
+pub fn t_i8_entry_cast() -> i64 {
     return sign_i8(200 as i8)
 }
 pub fn t_i8_ret_sext() -> i64 {
     return neg_i8(56)
 }
 pub fn t_i8_ret_wrap() -> i64 {
+    return neg_i8(200)
+}
+pub fn t_i8_ret_cast() -> i64 {
     return neg_i8(200 as i8)
 }
 pub fn t_u8_branch_wrap() -> i64 {
@@ -121,7 +127,8 @@ fn narrow_signature_i64_slot_abi() {
          lib = ctypes.CDLL(r'{}')\n\
          checks = [('t_u8_fits', 200), ('t_u8_wraps', 44), ('t_u16_fits', 60000), \
          ('t_u16_wraps', 4464), ('t_i8_entry_sext', -1), ('t_i8_ret_sext', -56), \
-         ('t_i8_ret_wrap', 56), ('t_u8_branch_wrap', 64), ('t_u8_tail_wrap', 4)]\n\
+         ('t_i8_ret_wrap', 56), ('t_u8_branch_wrap', 64), ('t_u8_tail_wrap', 4), \
+         ('t_i8_entry_cast', -1), ('t_i8_ret_cast', 56)]\n\
          call = lambda f: (setattr(f, 'restype', ctypes.c_int64), f())[1]\n\
          results = [(name, want, call(getattr(lib, name))) for name, want in checks]\n\
          bad = [r for r in results if r[1] != r[2]]\n\

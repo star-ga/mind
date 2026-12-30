@@ -97,9 +97,8 @@ fn a_tensor_literal_that_does_not_fit_its_type_is_refused() {
     let right = "fn score() -> i64 { let t: tensor<i32[2]> = [2, -2147483648]; \
                  let w: tensor<i64[2]> = [2, 4294967299]; if t[1] < 0 && w[1] > 3 { return 1; } return 2; }";
     assert_both("tensor_literal_right", right, &[], 1);
-    refused(
-        "tensor_literal_outside",
-        &["fn score() -> i64 { let t: tensor<i32[2]> = [2, 4294967299]; return 2; }"],
-        "E2408",
-    );
+    // A number above the largest `i32` keeps its low bits, as in each other place of the type.
+    let cut = "fn score() -> i64 { let t: tensor<i32[2]> = [2, 4294967299]; \
+               if t[1] == 3 { return 1; } return 2; }";
+    assert_both("tensor_literal_cut", cut, &[], 1);
 }

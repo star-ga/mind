@@ -33,7 +33,7 @@ mod lists;
 mod names;
 mod operators;
 mod parts;
-mod range;
+pub(crate) mod range;
 mod shared;
 mod small_sum;
 mod static_call;

@@ -4,14 +4,15 @@
 
 //! A calculation of numbers alone runs in the type of its place and wraps there, as integers do
 //! (`docs/determinism.md`): a step of it is never refused. Where the mathematical result of the
-//! whole does not fit, `200 + 100` for a `u8`, it has a warning (a later release refuses it). Only
-//! a number above an `i64` under `/`, `%` or `>>` of an `i64` is E2408, for 0.10.8 gave a wrong
-//! value there. One number that stands alone keeps the rules of its place (`wide`).
+//! whole does not fit, `200 + 100` for a `u8`, it has a warning (a later release refuses it). A
+//! number above an `i64` under `>>` is read as its low 64 bits in a place with a written type, with
+//! a warning until release 0.11 (E2408); under `/`, `%` or an order it is E2408 now, as in 0.10.8.
+//! One number that stands alone keeps the rules of its place (`wide`).
 //
 // Rust today; the MIND replacement is the type pass of the self-hosted checker.
 
 use super::Stores;
-use super::types::{Integer, above_i64, integer};
+use super::types::{Integer, Ty, above_i64, integer};
 use super::wide::{LITERAL_RANGE_CODE, radix};
 use crate::ast::{BinOp, BitOp, Literal, Node, Span, TypeAnn};
 use crate::diagnostics::VALUE_CHANGE_CODE;
@@ -241,9 +242,11 @@ impl Stores<'_> {
         integer(ty).is_some_and(|int| self.masked(value, &int) == Some(true))
     }
 
-    /// Refuse the calculation `value` of numbers alone for the type `ty` of its place, or of the
-    /// value beside it, when a step leaves the range. `false`: nothing was refused here.
-    pub(super) fn steps(&mut self, value: &Node, ty: &TypeAnn) -> bool {
+    /// Report the calculation `value` of numbers alone for the type `ty` of its place, or of the
+    /// value beside it, when a step leaves the range. `false`: nothing was said here. `keeps`: the
+    /// place takes the low bits of a number above the largest `i64`, with a warning until 0.11.
+    pub(super) fn steps(&mut self, value: &Node, ty: &TypeAnn, keeps: bool) -> bool {
+        let of = ty;
         let Some(int) = integer(ty).filter(|_| literal(value).is_none()) else {
             return false;
         };
@@ -257,7 +260,9 @@ impl Stores<'_> {
         let (span, n) = match number(value, &int) {
             Err(Some(stop)) => stop,
             Err(None) if reads_high(value) && (int.signed || int.bits < 64) => {
-                self.refuse_over(value, "a calculation", &render_type(ty));
+                if !(keeps && self.cut_store(value, &Ty::High, of)) {
+                    self.refuse_over(value, "a calculation", &render_type(ty));
+                }
                 return true;
             }
             _ => return false,
@@ -267,6 +272,14 @@ impl Stores<'_> {
         if !(int.signed && divides(value) && reads_high(value)) {
             let result = math(value);
             if result.is_some_and(|result| held(result, span, &int).is_ok()) {
+                if keeps {
+                    self.high_and_right(value, of);
+                }
+                return true;
+            }
+            // An order, `/` and `%` read the sign of the result, which such a number changes.
+            if !keeps && (int.signed || int.bits < 64) && self.decimal_over(value) {
+                self.refuse_over(value, "a calculation", &ty);
                 return true;
             }
             let written = match result.filter(|&result| !int.signed && result < 0) {
@@ -287,6 +300,9 @@ impl Stores<'_> {
         }
         if let Some(bits) = self.over(value, 0).filter(|found| found.bits) {
             self.high_bits(bits.at, bits.number, &ty);
+            return true;
+        }
+        if keeps && self.cut_store(value, &Ty::High, of) {
             return true;
         }
         let message = format!(

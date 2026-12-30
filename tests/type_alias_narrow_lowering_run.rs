@@ -28,32 +28,32 @@ type Octet = u8;
 type ChainedByte = Byte;
 
 pub fn alias_i8_value_if(c: i64) -> i64 {
-    let y: Byte = if c == 1 { 300 as Byte } else { 300 as Byte };
-    if y > 100 { return 1; }
+    let y: Byte = if c == 1 { 300 } else { 300 };
+    if y > 255 { return 1; }
     return 0;
 }
 
 pub fn builtin_i8_value_if(c: i64) -> i64 {
-    let y: i8 = if c == 1 { 300 as i8 } else { 300 as i8 };
-    if y > 100 { return 1; }
+    let y: i8 = if c == 1 { 300 } else { 300 };
+    if y > 255 { return 1; }
     return 0;
 }
 
 pub fn alias_u8_value_if(c: i64) -> i64 {
-    let y: Octet = if c == 1 { 300 as Octet } else { 300 as Octet };
+    let y: Octet = if c == 1 { 300 } else { 300 };
     if y == 44 { return 1; }
     return 0;
 }
 
 pub fn builtin_u8_value_if(c: i64) -> i64 {
-    let y: u8 = if c == 1 { 300 as u8 } else { 300 as u8 };
+    let y: u8 = if c == 1 { 300 } else { 300 };
     if y == 44 { return 1; }
     return 0;
 }
 
 pub fn alias_branch_then(c: i64) -> i64 {
     if c == 1 {
-        let y: Byte = 200 as Byte;
+        let y: Byte = 200;
         if y < 0 { return 1; }
         return 0;
     }
@@ -64,7 +64,7 @@ pub fn alias_branch_else(c: i64) -> i64 {
     if c == 1 {
         return 9;
     } else {
-        let y: Byte = 200 as Byte;
+        let y: Byte = 200;
         if y < 0 { return 1; }
         return 0;
     }
@@ -83,17 +83,17 @@ pub fn alias_explicit_cast_control() -> i64 {
 }
 
 pub fn alias_reassign_control() -> i64 {
-    let mut y: ChainedByte = 200 as ChainedByte;
-    y = 300 as ChainedByte;
+    let mut y: ChainedByte = 200;
+    y = 300;
     return y;
 }
 
 fn alias_narrow_return() -> Byte {
-    return 200 as Byte;
+    return 200;
 }
 
 fn builtin_narrow_return() -> i8 {
-    return 200 as i8;
+    return 200;
 }
 
 pub fn alias_return_control() -> i64 {
@@ -202,7 +202,7 @@ assert lib.builtin_return_control() == 1
     .expect("write transitive alias dependency");
     std::fs::write(
         project_src.join("left.mind"),
-        "import dep;\nexport { Byte, left_owner }\ntype PrivateByte = dep.DepByte;\ntype Byte = PrivateByte;\npub fn left_owner() -> i64 { let y: Byte = 200 as Byte; if y < 0 { return 11; } return 12; }\n",
+        "import dep;\nexport { Byte, left_owner }\ntype PrivateByte = dep.DepByte;\ntype Byte = PrivateByte;\npub fn left_owner() -> i64 { let y: Byte = 200; if y < 0 { return 11; } return 12; }\n",
     )
     .expect("write left alias owner");
     std::fs::write(
@@ -212,7 +212,7 @@ assert lib.builtin_return_control() == 1
     .expect("write right alias owner");
     std::fs::write(
         project_src.join("main.mind"),
-        "import left;\nimport right;\npub fn owner_pair() -> i64 { return left.left_owner() * 100 + right.right_owner(); }\npub fn qualified_left() -> i64 { let y: left.Byte = 200 as left.Byte; if y < 0 { return 31; } return 32; }\npub fn qualified_right() -> i64 { let y: right.Byte = 200; if y > 127 { return 41; } return 42; }\n",
+        "import left;\nimport right;\npub fn owner_pair() -> i64 { return left.left_owner() * 100 + right.right_owner(); }\npub fn qualified_left() -> i64 { let y: left.Byte = 200; if y < 0 { return 31; } return 32; }\npub fn qualified_right() -> i64 { let y: right.Byte = 200; if y > 127 { return 41; } return 42; }\n",
     )
     .expect("write alias owner consumer");
 

@@ -101,4 +101,7 @@ rules!(
     bits_in_a_calculation: 30,
     operator_behind_a_last_brace: 20,
     lent_number_that_comes_back: 4,
+    number_outside_of_its_place: 60,
+    number_beside_a_smaller_type: 35,
+    number_below_zero_and_a_later_u64: 10,
 );

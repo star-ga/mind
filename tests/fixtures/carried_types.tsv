@@ -72,7 +72,7 @@ type_of_a_variable	d7	value_change: 9223372036854775806	fn f(u: u64, d: i64, c: 
 type_of_a_variable	d8	-2	fn f(u: u64, d: i64) -> i64 { let mut x: i64 = u as i64; x = d; return x / 2; }\nfn main() -> i64 { print(f(3, -4)); return 0; }
 type_of_a_variable	d9	2	fn f(u: u64) -> i64 { let mut x = u; x = 4; return (x / 2) as i64; }\nfn main() -> i64 { print(f(3)); return 0; }
 type_of_a_variable	d10	value_change: 9223372036854775806	fn f(u: u64, d: i64) -> i64 { let mut x = u; x = d - 1; return (x / 2) as i64; }\nfn main() -> i64 { print(f(3, -3)); return 0; }
-type_of_a_variable	d11	E2408	fn f(u: u64, d: i64) -> i64 { let mut x = u; x = -4; return (x / 2) as i64; }\nfn main() -> i64 { print(f(3, -3)); return 0; }
+type_of_a_variable	d11	narrowing: 9223372036854775806	fn f(u: u64, d: i64) -> i64 { let mut x = u; x = -4; return (x / 2) as i64; }\nfn main() -> i64 { print(f(3, -3)); return 0; }
 type_of_a_variable	d12	9	fn f(u: u64, d: u32) -> i64 { let mut x = u; x = d; return (x / 2) as i64; }\nfn main() -> i64 { print(f(3, 18)); return 0; }
 type_of_a_variable	d13	value_change: 9223372036854775806	struct S { a: i64 }\nfn f(u: u64, s: S) -> i64 { let mut x = u; x = s.a; return (x / 2) as i64; }\nfn main() -> i64 { print(f(3, S { a: -4 })); return 0; }
 type_of_a_variable	d14	value_change: 232	fn f(u: u8, d: i64) -> i64 { let mut x = u; x = d; return x as i64; }\nfn main() -> i64 { print(f(3, 1000)); return 0; }
@@ -116,7 +116,7 @@ value_of_a_later_payload	e16	value_change: 1300	fn f(u: u8) -> i64 { let mut o =
 value_of_a_later_payload	f2	value_change: 5	fn f(u: u8) -> i64 { let mut o = None; o = Some(u); let r = o.unwrap() - 300; return r + 300; }\nfn main() -> i64 { print(f(5)); return 0; }
 value_of_a_later_payload	f3	7	fn f(u: u8) -> i64 { let mut o = None; o = Some(u); let r = o.unwrap() + 2; return r as i64; }\nfn main() -> i64 { print(f(5)); return 0; }
 value_of_a_later_payload	f21	4000	fn f(u: u32) -> i64 { let mut o = None; if u > 0 { o = Some(u); } return match o { Some(v) => v * 1000, None => 9, }; }\nfn main() -> i64 { print(f(4)); return 0; }
-value_of_a_later_payload	f22	E2408	fn f(u: u64) -> i64 { let mut o = None; if u > 0 { o = Some(u); } return match o { Some(v) => -3 + v - v, None => 9, }; }\nfn main() -> i64 { print(f(4)); return 0; }
+value_of_a_later_payload	f22	value_change: -3	fn f(u: u64) -> i64 { let mut o = None; if u > 0 { o = Some(u); } return match o { Some(v) => -3 + v - v, None => 9, }; }\nfn main() -> i64 { print(f(4)); return 0; }
 value_of_a_later_payload	f23	4	fn f(u: u64) -> i64 { let mut o = None; if u > 0 { o = Some(u); } return match o { Some(v) => (v - 1) as i64, None => 9, }; }\nfn main() -> i64 { print(f(5)); return 0; }
 value_of_a_later_payload	g_a3	3000	fn f(u: u8) -> i64 { let mut o = None; o = Some(u); let mut l: i64 = 0; for i in 0..o.unwrap() { l = i * 1000; } return l; }\nfn main() -> i64 { print(f(4)); return 0; }
 value_of_a_later_payload	g_a4	value_change: 4000	fn f(u: u8) -> i64 { let mut o = None; o = Some(u); let x = o.unwrap(); let y = x; return y * 1000; }\nfn main() -> i64 { print(f(4)); return 0; }

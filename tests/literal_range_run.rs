@@ -2,12 +2,14 @@
 // Licensed under the Apache License, Version 2.0.
 // Part of the MIND project (Machine Intelligence Native Design).
 
-//! A literal is never cut. It has the type of its place or of the value beside it, and one that
-//! this type does not hold is E2408, which names the cast to write. One that fits keeps the
-//! width of its neighbour. The values come from exact numbers, wrapped at the width.
+//! A literal has the type of its place or of the value beside it. One that this type does not hold
+//! keeps the low bits, as in 0.10.8, with a warning that names the cast to write: release 0.11
+//! refuses it (E2408). One that fits keeps the width of its neighbour. The values come from exact
+//! numbers, wrapped at the width.
 //!
-//! Mutants: without `literal_beside` the operand rows pass; with `kept` always
-//! `false` in `outside` the right rows are refused; without `counts` or `widthless` in `literal_beside` right rows are refused.
+//! Mutants: with `OUTSIDE_IS_REFUSED` each program here is refused; without `literal_beside` or
+//! `literal_place` the warnings are missing; without `counts` or `widthless` in `literal_beside`
+//! right rows have one.
 //!
 //! Gate: `cargo test --features "mlir-build std-surface cross-module-imports"
 //!        --test literal_range_run`
@@ -78,24 +80,21 @@ fn operators() -> impl Iterator<Item = &'static str> {
     CALCULATED.into_iter().chain(BITS).chain(COMPARED)
 }
 
-/// Whether the result is right for each value, although the type does not hold `number`: then it is
-/// a warning until 0.11. An equality of an unsigned value with a number below zero is `E2001`.
-fn kept(op: &str, number: i64, right: bool, (low, high): (i64, i64)) -> bool {
-    let below = number < 0 && low == 0;
-    let taken = below && -number <= high;
-    match op {
-        "==" | "!=" => !below,
-        "%" => !below,
-        "/" => !below && right,
-        "+" => taken,
-        "-" => taken && right,
-        "*" => false,
-        _ => true,
+/// An equality of an unsigned value with a number below zero has one answer: it is `E2001`.
+fn one_answer(op: &str, number: i64, low: i64) -> bool {
+    matches!(op, "==" | "!=") && number < 0 && low == 0
+}
+
+/// The number that a calculation reads: one below zero beside an unsigned value has its low bits.
+fn taken(op: &str, number: i64, range: (i64, i64)) -> i64 {
+    match CALCULATED.contains(&op) && number < 0 && range.0 == 0 {
+        true => wrapped(number, range),
+        false => number,
     }
 }
 
 #[test]
-fn a_literal_outside_of_the_type_beside_it_is_refused_where_the_result_is_wrong() {
+fn a_literal_outside_of_the_type_beside_it_has_a_warning_and_its_low_bits() {
     for (ty, held, low, high) in TYPES {
         // One file for each type: each statement has its own line and its own report.
         let mut lines = vec![(format!("let v: {ty} = {held};"), None)];
@@ -110,7 +109,7 @@ fn a_literal_outside_of_the_type_beside_it_is_refused_where_the_result_is_wrong(
                         false => (literal.as_str(), "v"),
                     };
                     let name = format!("r{at}_{side}_{}", usize::from(right));
-                    let kept = kept(op, number, right, (*low, *high));
+                    let kept = !one_answer(op, number, *low);
                     let text = value(op, left, behind);
                     let (a, b) = if right {
                         (*held, number)
@@ -119,6 +118,8 @@ fn a_literal_outside_of_the_type_beside_it_is_refused_where_the_result_is_wrong(
                     };
                     whole.push(exact(op, a, b, (-(1 << 40), (1 << 40) - 1)));
                     if kept {
+                        let read = taken(op, number, (*low, *high));
+                        let (a, b) = if right { (*held, read) } else { (read, *held) };
                         let want = exact(op, a, b, (*low, *high));
                         runs += &format!("    if ({text}) != ({want}) {{ bad = bad + 1; }}\n");
                     }
@@ -129,7 +130,8 @@ fn a_literal_outside_of_the_type_beside_it_is_refused_where_the_result_is_wrong(
         let body: Vec<&str> = lines.iter().map(|(line, _)| line.as_str()).collect();
         let stem = format!("outside_{ty}");
         let (rc, out) = legs::check(T, &stem, &main_of(&body.join("\n    ")));
-        assert!(rc != 0, "{ty}: {out}");
+        // An unsigned value is never equal to a number below zero: only that is refused.
+        assert_eq!(rc != 0, *low == 0, "{ty}: {out}");
         for (at, (line, kept)) in lines.iter().enumerate() {
             let Some(kept) = kept else { continue };
             let here = format!("{stem}.mind:{}:", at + 2);
@@ -146,7 +148,8 @@ fn a_literal_outside_of_the_type_beside_it_is_refused_where_the_result_is_wrong(
             };
             offers += &format!("    if {form} != ({}) {{ bad = bad + 1; }}\n", whole[at]);
             assert_eq!(of_line(": error: "), !kept, "{ty}: {line}");
-            assert!(!kept || of_line("from 0.11 on"), "{ty}: {line}");
+            let waits = "release 0.11 refuses it (E2408)";
+            assert!(!kept || of_line(waits), "{ty}: {line}");
         }
         let source = format!(
             "fn score() -> i64 {{\n    let v: {ty} = {held};\n    let mut bad: i64 = 0;\n{runs}{offers}    \
@@ -182,7 +185,7 @@ fn a_literal_that_fits_has_the_width_of_its_neighbour() {
 }
 
 /// Items and the body of `main`; each program has a literal that its type does not hold.
-const REFUSED: &[(&str, &str)] = &[
+const WAITS: &[(&str, &str)] = &[
     ("", "let u: u8 = 44; print((u >> 1) * 1000);"),
     ("", "let u: u8 = 44; let mut j = u >> 1; j = 300; print(j);"),
     ("", "let u: u8 = 1; print(((u & 15) + u) * 1000);"),
@@ -200,6 +203,7 @@ const REFUSED: &[(&str, &str)] = &[
     ("", "let u: u8 = 1; print(u * 0x1FF);"),
     ("", "let x: u8 = if true { 300 } else { 1 }; print(x);"),
     ("", "let x: u8 = -300; print(x);"),
+    ("", "let y: u8 = Err(300).unwrap_err(); print(y);"),
     ("", "let x: i32 = -2147483649; print(x);"),
     ("", "let x: i32 = 3000000000; print(x);"),
     ("", "let x: i32 = 0x1FFFFFFFF; print(x);"),
@@ -262,7 +266,7 @@ const RIGHT: &[(&str, &str, i64)] = &[
         "let u: u8 = 44; let j = (u & 15) as i64; return ((u | 1) as i64) * 1000 + j * 1000 + 300;",
         57300,
     ),
-    // The result is right: a warning until 0.11.
+    // The result is right, and the warning stands too.
     (
         "",
         "let p: i32 = 1; if p == 3000000000 { return 1; } return 2;",
@@ -333,11 +337,12 @@ const RIGHT: &[(&str, &str, i64)] = &[
 ];
 
 #[test]
-fn each_place_refuses_a_literal_that_it_does_not_hold() {
-    for (at, (items, body)) in REFUSED.iter().enumerate() {
+fn each_place_names_a_literal_that_it_does_not_hold() {
+    for (at, (items, body)) in WAITS.iter().enumerate() {
         let source = format!("{items}\n{}", main_of(body));
-        let (rc, out) = legs::check(T, &format!("refused_{at}"), &source);
-        assert!(rc != 0 && out.contains("E2408"), "{items} {body}: {out}");
+        let (rc, out) = legs::check(T, &format!("waits_{at}"), &source);
+        let waits = out.contains("release 0.11 refuses it (E2408)");
+        assert!(rc == 0 && waits, "{items} {body}: {out}");
     }
 }
 

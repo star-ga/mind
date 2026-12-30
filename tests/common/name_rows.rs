@@ -225,9 +225,9 @@ pub fn table(rule: &str, text: &str) {
             (Some(("prints", numbers)), None) => gives(&row, main, &files, numbers),
             (Some(("prints", numbers)), Some(key)) => lacks(&row, main, &files, numbers, key),
             (Some(("both", numbers)), None) => both(&row, main, &files, numbers),
-            (Some(("ends", status)), Some(numbers)) => {
+            (Some(("ends", status)), numbers) => {
                 let status = status.parse().expect("an exit status");
-                ends(&row, main, &files, status, numbers);
+                ends(&row, main, &files, status, numbers.unwrap_or_default());
             }
             (Some(("refused", code)), Some(said)) => refused(&row, main, &files, code, said),
             (Some(("warned", code)), Some(said)) => warned(&row, main, &files, code, said),

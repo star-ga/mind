@@ -233,6 +233,19 @@ impl Stores<'_> {
         found.map(|(_, value)| value)
     }
 
+    /// Whether `node` is the name of a constant of a module with a written type.
+    pub(super) fn names_typed_constant(&self, node: &Node) -> bool {
+        match node {
+            Node::Paren(inner, _) => self.names_typed_constant(inner),
+            Node::Lit(Literal::Ident(name), span) => {
+                let found =
+                    constants::of_module(name, *span).unwrap_or_else(|| const_record(name, 0));
+                found.is_some_and(|(declared, _)| !declared.is_empty())
+            }
+            _ => false,
+        }
+    }
+
     pub(super) fn constant(&self, node: &Node, depth: usize) -> Option<Constant> {
         if depth > DEPTH_LIMIT {
             return None;

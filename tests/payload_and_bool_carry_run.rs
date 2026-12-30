@@ -76,11 +76,33 @@ fn an_alias_of_an_imported_payload_is_read_in_its_module() {
     assert_both("payload_alias_narrow", wraps, modules, 44);
 }
 
+/// A payload is cut to its width and read with the sign of its type, as each other place.
+#[test]
+fn a_literal_over_the_width_of_a_payload_is_cut() {
+    gives(
+        "payload_literals",
+        "type H = u8\nenum W { In(H), No }\nenum S { In(i8), No }\n\
+         fn w(v: W) -> i64 { return match v { W::In(x) => x as i64, _ => 0 } }\n\
+         fn s(v: S) -> i64 { return match v { S::In(x) => x as i64, _ => 0 } }\n",
+        "let a = if w(W::In(300)) == 44 { 1 } else { 0 }\n \
+         let b = if w(W::In(-1)) == 255 { 2 } else { 0 }\n \
+         let c = if w(W::In(-129)) == 127 { 4 } else { 0 }\n \
+         let d = if s(S::In(200)) == -56 { 8 } else { 0 }\n \
+         let e = if s(S::In(-128)) == -128 { 16 } else { 0 }\n \
+         let f = if w(W::In(255)) == 255 { 32 } else { 0 }\n return a + b + c + d + e + f",
+        63,
+    );
+    let modules: Modules = &[("lib_a", LIB)];
+    let far = "import lib_a\ntype N = i64\nfn score() -> i64 {\n \
+               return match lib_a.V::In(300) { lib_a.V::In(x) => x as i64, _ => 0 }\n}\n";
+    assert_both("payload_literal_imported", far, modules, 44);
+}
+
 /// A payload has the width and the sign of its type, as each other place.
 #[test]
 fn a_payload_has_the_width_and_the_sign_of_its_type() {
     gives(
-        "payload_literals",
+        "payload_literals_with_casts",
         "type H = u8\nenum W { In(H), No }\nenum S { In(i8), No }\n\
          fn w(v: W) -> i64 { return match v { W::In(x) => x as i64, _ => 0 } }\n\
          fn s(v: S) -> i64 { return match v { S::In(x) => x as i64, _ => 0 } }\n",
@@ -95,34 +117,37 @@ fn a_payload_has_the_width_and_the_sign_of_its_type() {
     let modules: Modules = &[("lib_a", LIB)];
     let far = "import lib_a\ntype N = i64\nfn score() -> i64 {\n \
                return match lib_a.V::In(300 as u8) { lib_a.V::In(x) => x as i64, _ => 0 }\n}\n";
-    assert_both("payload_literal_imported", far, modules, 44);
+    assert_both("payload_literal_imported_with_a_cast", far, modules, 44);
 }
 
 /// Mutant: `narrow_payload` is not asked, and 300 is stored as 44 without a word.
 #[test]
-fn a_literal_outside_of_a_payload_is_refused() {
-    for (name, call, refused) in [
+fn a_literal_above_a_payload_is_a_warning() {
+    for (name, call, warns) in [
         ("payload_above", "W::In(300)", true),
         ("payload_signed", "S::In(200)", true),
         ("payload_most", "W::In(255)", false),
-        ("payload_negative", "W::In(-1)", true),
+        ("payload_negative", "W::In(-1)", false),
         ("payload_cast", "W::In(300 as u8)", false),
-        ("payload_bits", "W::In(0x12C)", true),
+        ("payload_bits", "W::In(0x12C)", false),
     ] {
         let source = format!(
             "type H = u8\nenum W {{ In(H), No }}\nenum S {{ In(i8), No }}\n\
              fn main() -> i64 {{\n let v = {call}\n return 0;\n}}\n"
         );
         let (rc, out) = legs::check("payload_literal", name, &source);
-        assert_eq!(rc != 0, refused, "{name}: {out}");
-        assert_eq!(out.contains("E2408"), refused, "{name}: {out}");
+        assert_eq!(rc, 0, "{name}: {out}");
+        assert_eq!(out.contains("above the largest"), warns, "{name}: {out}");
+        // Release 0.11 refuses a number below zero and too many bits too.
+        let fits = matches!(name, "payload_most" | "payload_cast");
+        assert_eq!(out.contains("release 0.11 refuses it"), !fits, "{out}");
     }
 }
 
-/// A literal outside of a part of a variant is refused, named or in parentheses. Its cast is the
-/// value of the part, in the build and in `mindc test`.
+/// A literal over the width of a part of a variant is cut, named or in parentheses, in the build
+/// and in `mindc test`, and `mindc check` warns at it.
 #[test]
-fn a_literal_outside_of_a_part_of_a_variant_is_refused() {
+fn a_literal_over_a_part_of_a_variant_is_cut_and_warned() {
     for (at, (decls, make, arm)) in [
         (
             "enum E { F { x: u8 }, G }",
@@ -148,19 +173,20 @@ fn a_literal_outside_of_a_part_of_a_variant_is_refused() {
     .iter()
     .enumerate()
     {
-        let program = |make: &str| {
-            format!(
-                "{decls}\nfn score() -> i64 {{\n    let e = {make}\n    \
-                 match e {{\n        {arm},\n        E::G => {{ return 0; }},\n    }}\n    return 9;\n}}\n"
-            )
-        };
-        let cast = make.replace("300", "300 as u8").replace("200", "200 as i8");
-        assert_both(&format!("variant_part_{at}"), &program(&cast), &[], 44);
+        let program = format!(
+            "{decls}\nfn score() -> i64 {{\n    let e = {make}\n    \
+             match e {{\n        {arm},\n        E::G => {{ return 0; }},\n    }}\n    return 9;\n}}\n"
+        );
+        assert_both(&format!("variant_part_over_{at}"), &program, &[], 44);
+        let cast = program
+            .replace("300", "300 as u8")
+            .replace("200", "200 as i8");
+        assert_both(&format!("variant_part_{at}"), &cast, &[], 44);
         let (rc, out) = legs::check(
             "payload_and_bool_carry_run",
             &format!("part_{at}"),
-            &program(make),
+            &program,
         );
-        assert!(rc != 0 && out.contains("E2408"), "{rc} {out}");
+        assert!(rc == 0 && out.contains("above the largest"), "{rc} {out}");
     }
 }

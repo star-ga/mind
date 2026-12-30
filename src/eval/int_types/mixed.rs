@@ -13,7 +13,7 @@
 pub(super) mod asked;
 pub(super) mod counted;
 pub(super) mod first_sign;
-mod held;
+pub(super) mod held;
 mod later_width;
 pub(super) mod low_numbers;
 pub(super) mod next_types;
@@ -52,6 +52,8 @@ pub(super) struct State {
     pub(super) half_methods: HashSet<Span>,
     /// The numbers that a type which no program wrote does not hold.
     pub(super) unheld: unheld::Places,
+    /// The payloads of a sum, by its `let`, that get a written number below 0 (`later_width`).
+    pub(super) low_payloads: HashSet<(Span, usize)>,
     /// The places that read the name of a literal of constants (`places::fixed_copy`), its length.
     pub(super) fixed: HashMap<Span, Option<usize>>,
     /// The copies of a name that holds its own list for a fixed array, each with the written type.
