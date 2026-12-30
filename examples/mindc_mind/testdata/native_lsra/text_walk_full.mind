@@ -1,0 +1,54 @@
+// mind: native_opt = full
+// A walk through a plan of 8 x 8 cells, in a loop of main: two distances (f64) and one byte of a constant text in
+// each round. The exit status comes from a second program, written in another language (sum % 251).
+import std.string;
+const PLAN: String = "1111111110000001100300011000000110020001100000011000000111111111"
+fn at(x: i64, y: i64) -> i64 {
+    string_get_byte(PLAN, y * 8 + x)
+}
+fn main() -> i64 {
+    let mut sum: i64 = 0;
+    for k in 0..90 {
+        let dx: f64 = (k as f64) * 0.021 - 0.94;
+        let dy: f64 = 0.71 - (k as f64) * 0.0157;
+        let ax: f64 = if dx < 0.0 {
+            0.0 - 1.0 / dx
+        } else {
+            1.0 / dx
+        };
+        let ay: f64 = if dy < 0.0 {
+            0.0 - 1.0 / dy
+        } else {
+            1.0 / dy
+        };
+        let sx: i64 = if dx > 0.0 {
+            1
+        } else {
+            0 - 1
+        };
+        let sy: i64 = if dy > 0.0 {
+            1
+        } else {
+            0 - 1
+        };
+        let mut x: i64 = 4;
+        let mut y: i64 = 4;
+        let mut tx: f64 = ax * 0.5;
+        let mut ty: f64 = ay * 0.5;
+        let mut c: i64 = 48;
+        let mut n: i64 = 0;
+        while c == 48 {
+            if tx < ty {
+                tx = tx + ax;
+                x = x + sx;
+            } else {
+                ty = ty + ay;
+                y = y + sy;
+            }
+            c = at(x, y);
+            n = n + 1;
+        }
+        sum = (sum * 7 + n * 64 + x * 8 + y + c) % 100003;
+    }
+    sum % 251
+}

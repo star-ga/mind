@@ -35,10 +35,11 @@ import nb_opt_licm_facts;
 import nb_opt_inline;
 import nb_opt_inline_sub;
 import nb_opt_call_val;
+import nb_opt_text;
 
 // The count cell of one callee: +0 buf, +8 nodes (-1 = does not qualify), +16 the
 // names of the callee (name leaves), +24 their count, +32 the ctx, +40 how deep its
-// calls nest, +48 1 = the callee is quiet.
+// calls nest, +48 1 = the callee is quiet, +56 which names are texts (nb_opt_text.mind).
 pub fn nbj_names_cap() -> i64 {
     48
 }
@@ -92,7 +93,7 @@ pub fn nbj_params(st: i64, params: i64, n: i64, i: i64) -> i64 {
     if nbl_f(p, 0) != 9 {
         return nbj_bad(st);
     }
-    if nbj_ty(__mind_load_i64(st), nbl_f(p, 4)) == 0 {
+    if nbj_ty(__mind_load_i64(st), nbl_f(p, 4)) + nbtx_text(st, p) == 0 {
         return nbj_bad(st);
     }
     let _d: i64 = nbj_declare(st, nbl_f(p, 3));
@@ -245,7 +246,7 @@ pub fn nbj_expr(st: i64, e: i64) -> i64 {
         return 1;
     }
     if k == 2 {
-        if nbj_name_at(st, e, 0) < 0 {
+        if nbtx_number(st, nbj_name_at(st, e, 0)) == 0 {
             return nbj_bad(st);
         }
         return 1;
@@ -269,7 +270,7 @@ pub fn nbj_expr(st: i64, e: i64) -> i64 {
         }
         return nbj_call(st, e);
     }
-    nbj_bad(st)
+    nbtx_form(st, e)
 }
 
 pub fn nbj_value_if(st: i64, e: i64) -> i64 {
@@ -314,10 +315,10 @@ pub fn nbj_call(st: i64, c: i64) -> i64 {
     }
     let inner: i64 = nbj_size(cx, f);
     if inner < 0 {
-        return nbj_bad(st);
+        return nbtx_stops(st, f, c);
     }
-    if nbj_deep(f) > __mind_load_i64(st + 40) {
-        __mind_store_i64(st + 40, nbj_deep(f))
+    if nbj_deep(cx, f) > __mind_load_i64(st + 40) {
+        __mind_store_i64(st + 40, nbj_deep(cx, f))
     }
     nbj_add(st, inner)
 }
@@ -325,18 +326,18 @@ pub fn nbj_args(st: i64, args: i64, n: i64, i: i64) -> i64 {
     if i >= n {
         return 0;
     }
-    let _e: i64 = nbj_expr(st, __mind_load_i64(args + i * 8));
+    let _e: i64 = nbtx_arg(st, __mind_load_i64(args + i * 8));
     nbj_args(st, args, n, i + 1)
 }
 
 // ---- the whole callee ----
 
-// The answer for f stands in word 3 of its name leaf (nb_opt_call_index.mind): 1 it
+// The answer for f stands in word 3 of its name leaf (nbtx_cell, nb_opt_call_index.mind): 1 it
 // does not qualify, 2 the count is open, else 16 * (size + 1) + how deep its calls
 // nest. An open count that is asked again is a call cycle, and no function of a
 // cycle qualifies.
 pub fn nbj_size(cx: i64, f: i64) -> i64 {
-    let cell: i64 = nbl_f(f, 3) + 24;
+    let cell: i64 = nbtx_cell(cx, f);
     if __mind_load_i64(cell) == 0 {
         __mind_store_i64(cell, 2);
         __mind_store_i64(cell, nbj_size_code(cx, f))
@@ -347,8 +348,8 @@ pub fn nbj_size(cx: i64, f: i64) -> i64 {
     __mind_load_i64(cell) / 16 - 1
 }
 // How deep the calls of a function that qualifies nest: 1 for a callee with none.
-pub fn nbj_deep(f: i64) -> i64 {
-    nbl_f(nbl_f(f, 3), 3) % 16
+pub fn nbj_deep(cx: i64, f: i64) -> i64 {
+    __mind_load_i64(nbtx_cell(cx, f)) % 16
 }
 pub fn nbj_size_code(cx: i64, f: i64) -> i64 {
     let buf: i64 = nbi_cx(cx, 0);
@@ -372,7 +373,8 @@ pub fn nbj_size_code(cx: i64, f: i64) -> i64 {
     if nbj_ret(buf, f) + quiet == 0 {
         return 1;
     }
-    let st: i64 = __mind_alloc(56);
+    let st: i64 = __mind_alloc(64);
+    __mind_store_i64(st + 56, 0);
     __mind_store_i64(st, buf);
     __mind_store_i64(st + 8, 0);
     __mind_store_i64(st + 16, __mind_alloc(nbj_names_cap() * 8));

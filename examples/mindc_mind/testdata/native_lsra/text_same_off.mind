@@ -1,0 +1,29 @@
+// Texts that share one record in the image, and texts of one length that must not: two loops over ONE, one over TWO,
+// which differs in the last byte alone, and one over the empty text, whose loop has no round.
+import std.string;
+const ONE: String = "abcdefghijklmnopqrstuvwxyzabcdef"
+const TWO: String = "abcdefghijklmnopqrstuvwxyzabcdeg"
+const NONE: String = ""
+fn sum(from: i64) -> i64 {
+    let mut s: i64 = from;
+    for i in 0..32 {
+        s = (s * 3 + string_get_byte(ONE, i)) % 65521;
+    }
+    for i in 0..32 {
+        s = (s * 3 + string_get_byte(TWO, i)) % 65521;
+    }
+    s
+}
+fn main() -> i64 {
+    let mut s: i64 = 0;
+    for i in 0..32 {
+        s = (s + string_get_byte(ONE, i) * (i + 1)) % 65521;
+        s = (s + string_get_byte(TWO, i) * (i + 2)) % 65521;
+    }
+    for i in 0..string_len(NONE) {
+        s = s + string_get_byte(NONE, i);
+    }
+    print(s);
+    print(sum(s));
+    sum(s) % 251
+}

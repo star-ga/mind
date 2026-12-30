@@ -181,7 +181,7 @@ pub fn nbhc_f64(cx: i64, e: i64, left: i64) -> i64 {
     k == 24
 }
 
-// 1 iff e always ends and reads names and literals only.
+// 1 iff e always ends and reads names, literals and the record of a constant text only.
 pub fn nbhc_total(cx: i64, e: i64) -> i64 {
     let buf: i64 = nbhc_g(cx, 0);
     let k: i64 = nblc_f(e, 0);
@@ -196,7 +196,7 @@ pub fn nbhc_total(cx: i64, e: i64) -> i64 {
         return (to_i64 + (nblc_f(e, 6) == 1064) == 1) * nbhc_total(cx, nblc_f(e, 3));
     }
     if k != 3 {
-        return 0;
+        return nbtq_fixed(buf, e) != 0;
     }
     let op: i64 = nblc_f(e, 6);
     if (op == 4) + (op == 16) == 1 {
@@ -224,7 +224,8 @@ pub fn nbhc_steady(cx: i64, e: i64, w: i64) -> i64 {
         }
         return nbhc_addressed(cx, buf, lo, hi) == 0;
     }
-    if (k == 1) + (k == 24) == 1 {
+    // A call that is total reads the record of a constant text, which has no name.
+    if (k == 1) + (k == 24) + (k == 4) == 1 {
         return 1;
     }
     if k == 3 {

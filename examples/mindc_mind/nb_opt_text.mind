@@ -1,0 +1,300 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// A constant text read in place in a loop. With `const PLAN: String = "..";`
+//     fn at(x: i64, y: i64) -> i64 { string_get_byte(PLAN, y * 8 + x) }
+// a loop that asks `c = at(x, y);` made two calls in each round. The inliner takes no function
+// with a text: a parameter `String` is no number, and the stop of std is a function with a list.
+// This step is a second round of that inliner (nb_opt_call.mind), under `// mind: native_opt =
+// full` only, behind all rules for loops, so each of them reads the tree that it knows. It takes
+// a call in a loop that the first round could not take, when all texts that it gives on are
+// constants of the source. A call that always stops becomes the stop at each place, so a getter
+// of std that stays a function calls nothing either. The round has four rules more:
+//     a parameter `String`      stands for the text of the call, which nobody can write;
+//     its `.len`                is the number of its bytes, a literal;
+//     its `.addr`               is `__mind_load_i64("..")`, the first word of its record;
+//     a call that always stops  is the stop itself (nb_opt_text_stop.mind), 12 bytes, and no call.
+// `if C { return STOP; } rest` becomes `if C { STOP } rest`. So the loop above becomes
+//     let i = y * 8 + x; if i < 0 { STOP } if i >= 64 { STOP } c = __mind_load_i8(ADDR + i);
+// and no register has to be saved in it. The record of a text lies in the read-only segment, so
+// ADDR is one value for the whole run, and the hoist (nb_opt_hoist.mind) reads it in front of the loop.
+//
+// Fields are read only in the functions of std, whose `String` is the record that the compiler
+// writes for a literal. nb_opt_text_check.mind runs both trees again; when it says no, the
+// function keeps the tree in front of this step, and `opt.dropped text` stands on fd 2.
+// PART RULE: intrinsics and other parts only.
+
+import nb_opt_call;
+import nb_opt_call_body;
+import nb_opt_call_fn;
+import nb_opt_call_rw;
+import nb_opt_drop;
+import nb_opt_inline;
+import nb_opt_inline_sub;
+import nb_opt_level;
+import nb_opt_licm_facts;
+import nb_opt_text_check;
+import nb_opt_text_stop;
+import nb_parse_result;
+
+// ---- the ctx cell of the inliner, words 11 to 13: 1 = this step, the sizes of this step (a list
+// of pairs: function, address of its word), the first byte of the program ----
+pub fn nbtx_on(cx: i64) -> i64 {
+    nbi_cx(cx, 11)
+}
+// The word that holds the size of function f in the round of cx (nbj_size).
+pub fn nbtx_cell(cx: i64, f: i64) -> i64 {
+    if nbtx_on(cx) == 0 {
+        return nbl_f(f, 3) + 24;
+    }
+    let v: i64 = nbi_cx(cx, 12);
+    let mut i: i64 = 0;
+    while i < nbj_vlen(v) {
+        if nbj_vat(v, i) == f {
+            return nbj_vat(v, i + 1);
+        }
+        i = i + 2;
+    }
+    let cell: i64 = __mind_alloc(8);
+    __mind_store_i64(cell, 0);
+    let _p: i64 = nbj_push(v, f) + nbj_push(v, cell);
+    cell
+}
+
+// ---- a constant text ----
+
+// The bytes of the literal e, or -1: not a literal, one that a change can reach (word 6 is 1,
+// nb_text_own.mind), or one with an escape or a control byte.
+pub fn nbtx_bytes(buf: i64, e: i64) -> i64 {
+    if e == 0 {
+        return 0 - 1;
+    }
+    if nbl_f(e, 0) != 34 {
+        return 0 - 1;
+    }
+    if nbl_f(e, 6) == 1 {
+        return 0 - 1;
+    }
+    let lo: i64 = nbl_f(e, 1);
+    let hi: i64 = nbl_f(e, 2);
+    if hi - lo < 2 {
+        return 0 - 1;
+    }
+    if ((nbi_b(buf, lo) - 34) | (nbi_b(buf, hi - 1) - 34)) != 0 {
+        return 0 - 1;
+    }
+    let mut i: i64 = lo + 1;
+    while i < hi - 1 {
+        let c: i64 = nbi_b(buf, i);
+        if (c < 32) as i64 + (c == 92) as i64 > 0 {
+            return 0 - 1;
+        }
+        i = i + 1;
+    }
+    hi - lo - 2
+}
+// 1 iff the type leaf ty spells `String`.
+pub fn nbtx_string(buf: i64, ty: i64) -> i64 {
+    if ty == 0 {
+        return 0;
+    }
+    if nbl_f(ty, 2) - nbl_f(ty, 1) != 6 {
+        return 0;
+    }
+    ((__mind_load_i64(buf + nbl_f(ty, 1)) & 281474976710655) == 113723913172051) as i64
+}
+// The field that node e reads: 1 `.addr`, 2 `.len`, else 0.
+pub fn nbtx_field(buf: i64, e: i64) -> i64 {
+    let n: i64 = nbl_f(e, 5) - nbl_f(e, 4);
+    let w: i64 = __mind_load_i64(buf + nbl_f(e, 4));
+    if n == 4 {
+        return ((w & 4294967295) == 1919181921) as i64;
+    }
+    if n != 3 {
+        return 0;
+    }
+    ((w & 16777215) == 7234924) as i64 * 2
+}
+
+// ---- the size of a callee: st is the count cell of nb_opt_call.mind, its word +56 has one bit for
+// each name of the callee that is a text ----
+
+// 1 iff parameter p is a text of this step; its name is the next one that is declared.
+pub fn nbtx_text(st: i64, p: i64) -> i64 {
+    if nbtx_on(__mind_load_i64(st + 32)) * nbtx_string(__mind_load_i64(st), nbl_f(p, 4)) == 0 {
+        return 0;
+    }
+    __mind_store_i64(st + 56, __mind_load_i64(st + 56) | (1 << __mind_load_i64(st + 24)));
+    1
+}
+pub fn nbtx_named(st: i64, i: i64) -> i64 {
+    if i < 0 {
+        return 0;
+    }
+    (__mind_load_i64(st + 56) >> i) & 1
+}
+// 1 iff i is the place of a name that is a number.
+pub fn nbtx_number(st: i64, i: i64) -> i64 {
+    (i >= 0) as i64 * (1 - nbtx_named(st, i))
+}
+// An argument: a text of the callee or a constant text is one node, all else an expression.
+pub fn nbtx_arg(st: i64, a: i64) -> i64 {
+    if nbtx_on(__mind_load_i64(st + 32)) == 1 {
+        if nbtx_bytes(__mind_load_i64(st), a) >= 0 {
+            return nbj_add(st, 1);
+        }
+        if a != 0 {
+            if nbl_f(a, 0) == 2 {
+                if nbtx_named(st, nbj_name_at(st, a, 0)) == 1 {
+                    return nbj_add(st, 1);
+                }
+            }
+        }
+    }
+    nbj_expr(st, a)
+}
+// A form that the first round does not know: a field of a text, read in a function of std.
+pub fn nbtx_form(st: i64, e: i64) -> i64 {
+    let cx: i64 = __mind_load_i64(st + 32);
+    if nbtx_on(cx) == 0 {
+        return nbj_bad(st);
+    }
+    if nbl_f(e, 0) != 17 {
+        return nbj_bad(st);
+    }
+    let from: i64 = nbl_f(e, 3);
+    if nbl_f(from, 0) != 2 {
+        return nbj_bad(st);
+    }
+    if nbl_f(e, 1) >= nbi_cx(cx, 13) {
+        return nbj_bad(st);
+    }
+    if nbtx_named(st, nbj_name_at(st, from, 0)) * nbtx_field(nbi_cx(cx, 0), e) == 0 {
+        return nbj_bad(st);
+    }
+    nbj_add(st, 1)
+}
+// The call c of a function f that does not qualify: a stop counts as 8 nodes, all else is a no.
+pub fn nbtx_stops(st: i64, f: i64, c: i64) -> i64 {
+    if nbtx_is_stop(__mind_load_i64(st + 32), f, c) == 1 {
+        return nbj_add(st, 8);
+    }
+    nbj_bad(st)
+}
+
+// ---- the rewrite ----
+
+// 1 iff the round of cx may open call c of f in the caller itself: this step only takes what the
+// first round could not take.
+pub fn nbtx_takes(cx: i64, f: i64) -> i64 {
+    if nbtx_on(cx) == 0 {
+        return 1;
+    }
+    __mind_store_i64(cx + 88, 0);
+    let first: i64 = nbj_size(cx, f);
+    __mind_store_i64(cx + 88, 1);
+    (first < 0) as i64
+}
+// The size of f for call c: -1 when a parameter `String` gets anything but a constant text.
+pub fn nbtx_size(cx: i64, f: i64, c: i64) -> i64 {
+    let mut i: i64 = nbtx_on(cx) * nbl_f(c, 6) - 1;
+    while i >= 0 {
+        if nbtx_string(nbi_cx(cx, 0), nbl_f(__mind_load_i64(nbl_f(f, 4) + i * 8), 4)) == 1 {
+            if nbtx_bytes(nbi_cx(cx, 0), __mind_load_i64(nbl_f(c, 4) + i * 8)) < 0 {
+                return 0 - 1;
+            }
+        }
+        i = i - 1;
+    }
+    nbj_size(cx, f)
+}
+// Call c of f, which stays a call unless it always stops.
+pub fn nbtx_stop(cx: i64, f: i64, c: i64) -> i64 {
+    if nbtx_is_stop(cx, f, c) == 1 {
+        return nbtx_trap(cx, c);
+    }
+    c
+}
+// The value of a way of the callee that begins with the `if` s; the way without its first arm is
+// [i, n) of sa. An arm that only stops needs no other arm: the rest stands behind the `if`.
+pub fn nbtx_exit_if(cx: i64, mp: i64, s: i64, like: i64, sa: i64, n: i64, i: i64, out: i64) -> i64 {
+    let t: i64 = nbl_f(s, 4);
+    let c: i64 = if nbtx_on(cx) * nbl_f(t, 6) == 1 {
+        nbtx_stop_of(cx, __mind_load_i64(nbl_f(t, 3)))
+    } else {
+        0
+    };
+    if c == 0 {
+        return nbj_exit_if(cx, mp, s, like, sa, n, i, out);
+    }
+    let cond: i64 = nbj_lift(cx, nbj_copy(cx, mp, nbl_f(s, 3)), out);
+    let one: i64 = nbj_vec();
+    let _t: i64 = nbj_push(one, nbtx_trap(cx, c));
+    let r: i64 = nbl_with(nbl_with(nbl_with(nbl_with(s, 3, cond), 4, nbj_blk_of(t, one)), 5, 0), 6, 0);
+    __mind_store_i64(r + 56, 0);
+    let _p: i64 = nbj_push(out, r);
+    nbj_exit(cx, mp, sa, n, i, out)
+}
+// Node e of a callee, of kind k, in the copy of its body: a constant text or a field of one. The
+// lowering looks for the record of a text with word 6 = 2 before it writes a new one (nbtx_settle).
+pub fn nbtx_copy(cx: i64, mp: i64, e: i64, k: i64) -> i64 {
+    if nbtx_on(cx) * k == 34 {
+        return nbl_with(e, 6, 2);
+    }
+    if nbtx_on(cx) * k == 17 {
+        let lit: i64 = nbj_meant(cx, mp, nbl_f(e, 3), 0);
+        let n: i64 = nbtx_bytes(nbi_cx(cx, 0), lit);
+        if n >= 0 {
+            if nbtx_field(nbi_cx(cx, 0), e) == 2 {
+                let v: i64 = mk_syn_intlit(n);
+                __mind_store_i64(v + 56, nbl_f(e, 7));
+                return v;
+            }
+            // `__mind_load_i64`
+            let r: i64 = nbtx_node(cx, e, 7809070704261685087, 14696524988834159, 15);
+            __mind_store_i64(nbl_f(r, 4), nbl_with(lit, 6, 2));
+            __mind_store_i64(r + 48, 1);
+            __mind_store_i64(r + 56, 64);
+            return r;
+        }
+    }
+    __mind_store_i64(cx + 24, 1);
+    e
+}
+
+// Function node with the constant texts of its loops read in place: node itself when nothing
+// changed or the check says no. The names of this round begin where no first round comes to.
+pub fn nbtx_fn(buf: i64, node: i64, flags: i64, ordered: i64, n_fns: i64) -> i64 {
+    let body: i64 = nbl_f(node, 5);
+    if (flags & nbo_flag_full()) * (nbo_pass_mask() & 512) == 0 {
+        return node;
+    }
+    if body == 0 {
+        return node;
+    }
+    if nbl_f(body, 0) != 10 {
+        return node;
+    }
+    let facts: i64 = nbl_facts(body);
+    if nbj_plain_names(facts, __mind_load_i64(facts + 8) - 1) == 0 {
+        return node;
+    }
+    let cx: i64 = nbj_cx_new(buf, ordered, n_fns);
+    __mind_store_i64(cx + 40, 1000000);
+    __mind_store_i64(cx + 88, 1);
+    __mind_store_i64(cx + 96, nbj_vec());
+    __mind_store_i64(cx + 104, nbo_user_lo(flags));
+    let nb: i64 = nbj_blk(cx, body, 1 - nbi_no_result(buf, node));
+    if nb == body {
+        return node;
+    }
+    if nbi_cx(cx, 3) != 0 {
+        return node;
+    }
+    if nbtq_same(buf, node, nb, ordered, n_fns, nbo_user_lo(flags)) == 0 {
+        let _t: i64 = nbdr_tell(nbdr_text(), nbl_f(body, 1));
+        return node;
+    }
+    nbl_with(node, 5, nbl_with(nb, 5, nbl_f(body, 5) + nbi_cx(cx, 6)))
+}

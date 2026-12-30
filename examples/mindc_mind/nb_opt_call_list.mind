@@ -15,14 +15,14 @@ import nb_opt_call_own;
 // word), +56 count or place, +64 1 = compare, +72 1 = different, +80 open callees,
 // +88 count of the list, +96 room of the list, +104 room of the names, +112 1 = the
 // open callee gives no value, +120 log of the words (name, word), +128 its count, +136
-// its room, +144 sum of the reads behind the last event, +152 their count ----
+// its room, +144 sum of the reads behind the last event, +152 their count, +160 on: nb_opt_text_check.mind ----
 pub fn nbiv_g(ck: i64, k: i64) -> i64 {
     __mind_load_i64(ck + k * 8)
 }
 pub fn nbiv_new(buf: i64, ordered: i64, n_fns: i64) -> i64 {
-    let ck: i64 = __mind_alloc(160);
+    let ck: i64 = __mind_alloc(184);
     let mut i: i64 = 0;
-    while i < 20 {
+    while i < 23 {
         __mind_store_i64(ck + i * 8, 0);
         i = i + 1;
     }

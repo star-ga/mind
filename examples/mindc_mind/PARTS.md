@@ -746,6 +746,15 @@ line every program builds to the same bytes as before the parts existed.
   that never had a call stay. A function with a changed body is lowered from its declared body
   first (`nb_lower_fn_routed_ctx`), so a program that is refused without the
   directive is refused with it, with the same text.
+- `nb_opt_text.mind`: a constant text read in place in a loop. A second round of the inliner, behind
+  all rules for loops and in front of the hoist (`nbtx_fn` in `nb_opt_inline_rw.mind`), takes the calls
+  that the first round leaves because a parameter is a `String`, when the texts of the call are
+  constants of the source: the length is a literal, the address the first word of the record, and
+  a call that always stops is the stop itself, at each place (`nb_opt_text_stop.mind`). `nb_opt_text_use.mind`: the value that the
+  hoist moves in front of the loop, and one record in the image for all copies of a text.
+  `nb_opt_text_check.mind` with `nb_opt_text_stop_check.mind`: the check of the inliner runs both trees again with the rules for texts and
+  stops read out of the source anew; `opt.dropped text` or `opt.dropped once` on fd 2 says that it refused,
+  and the function keeps the tree, or the literal its record. Rows `text_*` of `testdata/native_lsra/ROWS.txt`.
 
 Under the directive the image note is SHA-256 over the base note (the mic@3 digest
 of a type 1 note, the source hash of a type 2 note) followed by the 26 directive

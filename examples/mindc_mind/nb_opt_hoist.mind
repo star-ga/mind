@@ -15,7 +15,8 @@
 //   Total: literals, names, parentheses, `-a`, + - * & | ^ << >>, `as i64`,
 //   `as f64`; `/` and `%` only by a whole literal above 0, or `/` of two f64.
 //   Such a value never stops, so it may be calculated in a loop of zero rounds
-//   and before a stop of the loop. A call, a load and an element never move.
+//   and before a stop of the loop. A call, a load and an element never move, but
+//   the read of the record of a constant text (nbtx_fixed).
 //   Fixed: no name of it is assigned or bound in the loop, and the function
 //   takes the address of none. A name that the loop binds to a moved value
 //   (`let X = H;`, X bound one time in the function) counts as that H.
@@ -30,6 +31,7 @@
 import nb_opt_licm_facts;
 import nb_opt_hoist_facts;
 import nb_opt_rows_env;
+import nb_opt_text_use;
 
 // The record of one function:
 // 0 buf, 1 the `(` of the parameters, 2 end of the function, 3 H names made,
@@ -166,6 +168,10 @@ pub fn nbh_x(cx: i64, e: i64) -> i64 {
     }
     if k == 25 {
         return nbh_unary(cx, e, nbh_cast_ok(nbh_g(cx, 0), e));
+    }
+    if nbtx_fixed(nbh_g(cx, 0), e) == 1 {
+        let _t: i64 = nbh_s(cx, 12, 1);
+        return e;
     }
     nbh_other(cx, e, k)
 }

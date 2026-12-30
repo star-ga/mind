@@ -1,0 +1,64 @@
+// Calls with a constant text at each place where a call may stand in a loop: an operand, an argument, a condition, an
+// arm, a value of an `if`, a loop in a loop, two texts in one function, a getter of the program itself, a text of
+// bytes above 127, and the texts that stay calls (an escape, a text that is no constant).
+import std.string;
+const A: String = "0123456789abcdef"
+const B: String = "ZYXWVUTSRQPONMLK"
+const HIGH: String = "é"
+const LINE: String = "a\nb"
+fn a(i: i64) -> i64 {
+    string_get_byte(A, i)
+}
+fn both(i: i64, j: i64) -> i64 {
+    string_get_byte(A, i) * 1000 + string_get_byte(B, j)
+}
+fn own(s: String, i: i64) -> i64 {
+    if i > 15 {
+        return 7;
+    }
+    string_get_byte(s, i) + 1
+}
+fn pick(k: i64) -> String {
+    if k % 2 == 0 {
+        return A;
+    }
+    B
+}
+fn weigh(x: i64, y: i64) -> i64 {
+    x * 3 - y
+}
+fn main() -> i64 {
+    let mut sum: i64 = 0;
+    for i in 0..16 {
+        sum = (sum * 5 + a(i) - a(15 - i)) % 1000003;
+        sum = sum + weigh(a(i), both(i, 15 - i));
+        if a(i) == 57 {
+            sum = sum + 11;
+        }
+        let v: i64 = if i > 7 {
+            both(i, i)
+        } else {
+            a(i + 8)
+        };
+        for j in 0..3 {
+            sum = (sum + v * own(A, i + j) - own(B, i)) % 1000003;
+        }
+        let mut k: i64 = i;
+        let w: i64 = k * 100 + a(k / 2);
+        k = k / 2;
+        sum = (sum + w + k + string_get_byte(HIGH, i % 2) + string_get_byte(LINE, i % 3) + string_get_byte(pick(i), i)) % 1000003;
+        match i % 3 {
+            0 => {
+                sum = sum + a(i);
+            },
+            _ => {
+                sum = sum - a(i / 2);
+            },
+        }
+    }
+    print(sum);
+    if sum < 0 {
+        return 1;
+    }
+    sum % 251
+}

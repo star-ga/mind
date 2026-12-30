@@ -45,6 +45,7 @@ import nb_opt_call;
 import nb_opt_call_body;
 import nb_opt_call_sum;
 import nb_opt_call_val;
+import nb_opt_text;
 
 // ---- operands ----
 
@@ -172,9 +173,9 @@ pub fn nbj_place(cx: i64, f: i64, c: i64, out: i64) -> i64 {
     if nbi_callee(cx, c, 3) != 0 {
         return c;
     }
-    let size: i64 = nbj_size(cx, f);
+    let size: i64 = nbtx_size(cx, f, c);
     if size < 0 {
-        return c;
+        return nbtx_stop(cx, f, c);
     }
     // An earlier copy that wrote into f can have made a ring there, and a copy of that has no end.
     if nbis_kept(nbi_cx(cx, 0), nbi_cx(cx, 1), nbi_cx(cx, 2), f) == 0 {
@@ -182,7 +183,7 @@ pub fn nbj_place(cx: i64, f: i64, c: i64, out: i64) -> i64 {
     }
     let open: i64 = nbi_cx(cx, 8);
     if open == 0 {
-        if nbj_worth(cx, size) == 0 {
+        if nbj_worth(cx, size) * nbtx_takes(cx, f) == 0 {
             return c;
         }
         __mind_store_i64(cx + 48, nbi_cx(cx, 6) + size)
@@ -214,12 +215,12 @@ pub fn nbj_exit(cx: i64, mp: i64, sa: i64, n: i64, i: i64, out: i64) -> i64 {
         }
         if k == 16 {
             let e: i64 = nbl_f(s, 5);
-            return nbj_exit_if(cx, mp, s, e, nbl_f(e, 3), nbl_f(e, 6), 0, out);
+            return nbtx_exit_if(cx, mp, s, e, nbl_f(e, 3), nbl_f(e, 6), 0, out);
         }
         return nbj_typed(nbj_lift(cx, nbj_copy(cx, mp, s), out), nbi_cx(cx, 10));
     }
     if nbj_guard(s) == 1 {
-        return nbj_exit_if(cx, mp, s, nbl_f(s, 4), sa, n, i + 1, out);
+        return nbtx_exit_if(cx, mp, s, nbl_f(s, 4), sa, n, i + 1, out);
     }
     let _s: i64 = nbj_stmt(cx, nbj_copy(cx, mp, s), 0, out);
     nbj_exit(cx, mp, sa, n, i + 1, out)

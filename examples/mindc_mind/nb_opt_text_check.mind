@@ -1,0 +1,272 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The check of the constant texts that are read in place in a loop (nb_opt_text.mind). It is the
+// check of the inliner (nb_opt_call_check.mind), which runs both trees and compares the lists of
+// what they do, with four rules more. They hold for both trees in the same way:
+//     a constant text has a word of its own, made of its place in the source;
+//     its `.len`, in a function of std, has the word of the literal with the number of its bytes;
+//     its `.addr` there, and `__mind_load_i64("..")`, have one word: nobody can write that record;
+//     a stop is an event with its status: the trap without a line, or the call of a function that
+//     reads outside of its list. An `if` with a stop alone in its first arm is the event "a stop
+//     when this holds" and no branch, because nothing comes back from that arm.
+// The rewrite says what it did nowhere. Each answer here is read out of the trees and the source
+// again, with no function of the rewrite: which text a name means, how long it is, which field a
+// node reads, which call stops. Also the checks of the two uses behind it: the value that the hoist
+// moves (nbtq_fixed) and the record that a second use of a text shares (nbtq_record).
+// PART RULE: intrinsics and other parts only.
+
+import nb_opt_call_check;
+import nb_opt_call_list;
+import nb_opt_call_own;
+import nb_opt_licm_facts;
+import nb_opt_text_stop_check;
+
+// ---- the run cell of nb_opt_call_list.mind, words 20 to 22: 1 = with these rules, the texts that
+// the run met (a chain of cells: word, node, next), the first byte of the program ----
+pub fn nbtq_on(ck: i64) -> i64 {
+    nbiv_g(ck, 20)
+}
+pub fn nbtq_byte(buf: i64, at: i64) -> i64 {
+    __mind_load_i8(buf + at) & 255
+}
+
+// ---- texts ----
+
+// The bytes between the quotes of the literal e, counted from its end; -1 for another node, a text
+// that a change can reach, an escape or a control byte.
+pub fn nbtq_length(buf: i64, e: i64) -> i64 {
+    if ((nbl_f(e, 0) - 34) | (nbl_f(e, 6) * (nbl_f(e, 6) - 2))) != 0 {
+        return 0 - 1;
+    }
+    let first: i64 = nbl_f(e, 1);
+    let mut at: i64 = nbl_f(e, 2) - 1;
+    if at <= first {
+        return 0 - 1;
+    }
+    if ((nbtq_byte(buf, at) - 34) | (nbtq_byte(buf, first) - 34)) != 0 {
+        return 0 - 1;
+    }
+    let mut n: i64 = 0;
+    let mut bad: i64 = 0;
+    at = at - 1;
+    while at > first {
+        let c: i64 = nbtq_byte(buf, at);
+        bad = bad + (c == 92) as i64 + (c < 32) as i64;
+        n = n + 1;
+        at = at - 1;
+    }
+    if bad > 0 {
+        return 0 - 1;
+    }
+    n
+}
+// The word of text e. The run holds the node behind it, for the questions about a name.
+pub fn nbtq_text(ck: i64, e: i64) -> i64 {
+    let w: i64 = nbiv_mix(nbiv_mix(34, nbl_f(e, 1)), nbl_f(e, 2));
+    if nbtq_known(ck, w) == 0 {
+        let cell: i64 = __mind_alloc(24);
+        __mind_store_i64(cell, w);
+        __mind_store_i64(cell + 8, e);
+        __mind_store_i64(cell + 16, nbiv_g(ck, 21));
+        __mind_store_i64(ck + 168, cell)
+    }
+    w
+}
+pub fn nbtq_known(ck: i64, w: i64) -> i64 {
+    let mut cell: i64 = nbiv_g(ck, 21);
+    while cell != 0 {
+        if __mind_load_i64(cell) == w {
+            return __mind_load_i64(cell + 8);
+        }
+        cell = __mind_load_i64(cell + 16);
+    }
+    0
+}
+// The word of the first word of the record of a text.
+pub fn nbtq_first(w: i64) -> i64 {
+    nbiv_mix(91, w)
+}
+// The word of `T.len` or `T.addr` in a function of std, T a name that stands for a constant text;
+// 0 for each other field.
+pub fn nbtq_field(ck: i64, e: i64) -> i64 {
+    let from: i64 = nbl_f(e, 3);
+    if from == 0 {
+        return 0;
+    }
+    if nbl_f(e, 2) > nbiv_g(ck, 22) {
+        return 0;
+    }
+    if nbl_f(from, 0) != 2 {
+        return 0;
+    }
+    if nbiv_find(ck, from) < 0 {
+        return 0;
+    }
+    let w: i64 = nbiv_read(ck, from);
+    let text: i64 = nbtq_known(ck, w);
+    if text == 0 {
+        return 0;
+    }
+    let n: i64 = nbtq_length(nbiv_g(ck, 0), text);
+    let buf: i64 = nbiv_g(ck, 0);
+    let end: i64 = nbl_f(e, 5);
+    if n < 0 {
+        return 0;
+    }
+    // `addr`, `len`, from the last letter to the first one
+    if end - nbl_f(e, 4) == 4 {
+        let other: i64 = (nbtq_byte(buf, end - 1) - 114) | (nbtq_byte(buf, end - 2) - 100) | (nbtq_byte(buf, end - 3) - 100) | (nbtq_byte(buf, end - 4) - 97);
+        return (other == 0) as i64 * nbtq_first(w);
+    }
+    if end - nbl_f(e, 4) != 3 {
+        return 0;
+    }
+    let other: i64 = (nbtq_byte(buf, end - 1) - 110) | (nbtq_byte(buf, end - 2) - 101) | (nbtq_byte(buf, end - 3) - 108);
+    // The word that nbiv_val gives a literal that a pass made: no place, its value, the mark 1.
+    (other == 0) as i64 * nbiv_mix(nbiv_mix(nbiv_mix(nbiv_mix(1, 0), 0), n), 1)
+}
+// The text T when node e is `__mind_load_i64(T)`, else 0.
+pub fn nbtq_fixed(buf: i64, e: i64) -> i64 {
+    if ((nbl_f(e, 0) - 4) | (nbl_f(e, 6) - 1)) != 0 {
+        return 0;
+    }
+    let name: i64 = nbl_f(e, 3);
+    if name == 0 {
+        return 0;
+    }
+    let end: i64 = nbl_f(name, 2);
+    if ((nbl_f(name, 0) - 2) | (end - nbl_f(name, 1) - 15)) != 0 {
+        return 0;
+    }
+    // `load_i64` at the end and `__mind_l` at the begin
+    if ((__mind_load_i64(buf + end - 8) - 3762310397141544812) | (__mind_load_i64(buf + end - 15) - 7809070704261685087)) != 0 {
+        return 0;
+    }
+    let text: i64 = __mind_load_i64(nbl_f(e, 4));
+    if text == 0 {
+        return 0;
+    }
+    if nbtq_length(buf, text) < 0 {
+        return 0;
+    }
+    text
+}
+
+// ---- the run: each function stands in front of the one of nb_opt_call_check.mind ----
+
+// The word of a form that nbiv_val has no arm for.
+pub fn nbtq_val(ck: i64, e: i64) -> i64 {
+    let k: i64 = nbl_f(e, 0);
+    if nbtq_on(ck) == 1 {
+        if k == 34 {
+            return nbtq_text(ck, e);
+        }
+        if k == 17 {
+            let w: i64 = nbtq_field(ck, e);
+            if w != 0 {
+                return w;
+            }
+        }
+    }
+    nbiv_opaque(ck, e)
+}
+pub fn nbtq_call(ck: i64, e: i64) -> i64 {
+    if nbtq_on(ck) == 1 {
+        if nbtq_ends(ck, e) == 1 {
+            return nbiv_event(ck, 17, 77);
+        }
+        let text: i64 = nbtq_fixed(nbiv_g(ck, 0), e);
+        if text != 0 {
+            return nbtq_first(nbtq_text(ck, text));
+        }
+    }
+    nbiv_call(ck, e)
+}
+pub fn nbtq_if(ck: i64, e: i64, way: i64, sa: i64, n: i64, i: i64) -> i64 {
+    if nbtq_on(ck) == 1 {
+        if nbtq_guard(ck, e) == 1 {
+            let _s: i64 = nbiv_event(ck, 18, nbiv_val(ck, nbl_f(e, 3)));
+            if way == 1 {
+                return nbiv_other_way(ck, nbl_f(e, 5), sa, n, i);
+            }
+            return nbiv_arm(ck, nbl_f(e, 5));
+        }
+    }
+    nbiv_if(ck, e, way, sa, n, i)
+}
+// 1 iff a call of f with n arguments may run its body: with these rules a parameter may be a text.
+pub fn nbtq_enters(ck: i64, f: i64, n: i64) -> i64 {
+    let buf: i64 = nbiv_g(ck, 0);
+    if nbtq_on(ck) * (nbl_f(f, 5) != 0) as i64 * (nbl_f(f, 6) / 2 == n) as i64 == 0 {
+        return 0;
+    }
+    let mut i: i64 = 0;
+    while i < n {
+        let ty: i64 = nbl_f(__mind_load_i64(nbl_f(f, 4) + i * 8), 4);
+        if ty == 0 {
+            return 0;
+        }
+        let lo: i64 = nbl_f(ty, 1);
+        let len: i64 = nbl_f(ty, 2) - lo;
+        // `i64`, `f64`, or `String` read as `Str` and `ing`
+        let other: i64 = (len - 6) | ((__mind_load_i64(buf + lo) & 16777215) - 7500883) | ((__mind_load_i64(buf + lo + 3) & 16777215) - 6778473);
+        if (other == 0) as i64 + (len == 3) as i64 * nbio_wide_at(buf, lo) == 0 {
+            return 0;
+        }
+        i = i + 1;
+    }
+    if nbio_none(buf, f) == 1 {
+        return 1;
+    }
+    let end: i64 = nbl_f(nbl_f(f, 5), 1);
+    let arrow: i64 = nbio_behind(buf, f);
+    let ty: i64 = nbio_word(buf, arrow + 2, end);
+    if (__mind_load_i64(buf + arrow) & 65535) != 15917 {
+        return 0;
+    }
+    nbio_wide_at(buf, ty) * (nbio_word(buf, ty + 3, end) == end) as i64
+}
+
+// 1 iff the body rw of fn node does what the body of node does.
+pub fn nbtq_same(buf: i64, node: i64, rw: i64, ordered: i64, n_fns: i64, user_lo: i64) -> i64 {
+    let ck: i64 = nbiv_new(buf, ordered, n_fns);
+    __mind_store_i64(ck + 160, 1);
+    __mind_store_i64(ck + 176, user_lo);
+    let _r: i64 = nbiv_run(ck, node, rw);
+    let n: i64 = nbiv_g(ck, 7);
+    if nbiv_g(ck, 9) == 1 {
+        return 0;
+    }
+    // The second run compares with the list of the first one: no names, no log, from its begin.
+    __mind_store_i64(ck + 88, n);
+    __mind_store_i64(ck + 56, 0);
+    __mind_store_i64(ck + 32, 0);
+    __mind_store_i64(ck + 128, 0);
+    __mind_store_i64(ck + 64, 1);
+    let _d: i64 = nbiv_run(ck, node, nbl_f(node, 5));
+    (nbiv_g(ck, 9) == 0) as i64 * (nbiv_g(ck, 7) == n) as i64
+}
+
+// ---- the record that a second use shares ----
+
+// 1 iff the record at address `at` of the literal buffer holds the text of node e, read in the source.
+pub fn nbtq_record(rod: i64, base: i64, at: i64, buf: i64, e: i64) -> i64 {
+    let r: i64 = rod + 8 + (at - base);
+    let mut n: i64 = nbtq_length(buf, e);
+    if (n < 0) as i64 + (at < base) as i64 + (at + 24 > base + __mind_load_i64(rod)) as i64 > 0 {
+        return 0;
+    }
+    if ((__mind_load_i64(r + 8) - n) | __mind_load_i64(r + 16)) != 0 {
+        return 0;
+    }
+    let text: i64 = rod + 8 + (__mind_load_i64(r) - base);
+    while n > 0 {
+        n = n - 1;
+        if nbtq_byte(text, n) != nbtq_byte(buf, nbl_f(e, 1) + 1 + n) {
+            return 0;
+        }
+    }
+    1
+}

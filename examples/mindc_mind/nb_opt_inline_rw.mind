@@ -27,6 +27,7 @@ import nb_opt_level;
 import nb_opt_licm_facts;
 import nb_opt_licm;
 import nb_opt_rows_make;
+import nb_opt_text;
 import nb_opt_inline;
 import nb_opt_inline_sub;
 import nb_opt_inline_check;
@@ -324,11 +325,10 @@ pub fn nbi_inlined_new(buf: i64, node: i64, body: i64, ordered: i64, n_fns: i64)
     nb
 }
 
-// The body the native lowering compiles for fn node: the declared body, or under OptLevel::Full
-// the one with its calls put in place (nbi_inlined), then the row rule, then the hoist.
-// ordered/n_fns are the module's emission set, where a callee is looked up.
+// The body the native lowering compiles for fn node: the declared body, or under OptLevel::Full the one with
+// its calls put in place (nbi_inlined), the row rule, the constant texts, the hoist. A callee is one of ordered[0..n_fns).
 pub fn nbi_rows(buf: i64, node: i64, flags: i64, ordered: i64, n_fns: i64) -> i64 {
-    nbl_fn_body(buf, nbrw_fn(buf, node, flags, ordered, n_fns, 0, nbo_user_lo(flags)), flags)
+    nbl_fn_body(buf, nbtx_fn(buf, nbrw_fn(buf, node, flags, ordered, n_fns, 0, nbo_user_lo(flags)), flags, ordered, n_fns), flags)
 }
 
 pub fn nbi_fn_body(buf: i64, node: i64, flags: i64, ordered: i64, n_fns: i64) -> i64 {
@@ -337,7 +337,7 @@ pub fn nbi_fn_body(buf: i64, node: i64, flags: i64, ordered: i64, n_fns: i64) ->
         return body;
     }
     if nbi_closed(body) == 0 {
-        return nbi_hoisted(buf, node, flags, nbi_held(ordered, n_fns));
+        return nbi_hoisted(buf, node, flags, nbi_held(ordered, n_fns), ordered, n_fns);
     }
     let memo: i64 = nbl_f(node, 3) + 48;
     if __mind_load_i64(memo) == 0 {
@@ -349,9 +349,9 @@ pub fn nbi_fn_body(buf: i64, node: i64, flags: i64, ordered: i64, n_fns: i64) ->
 
 // The hoisted body of a node that a rule for loops made: the lowering asks for it at each step,
 // so it is made, and proven, one time and then held for that node.
-pub fn nbi_hoisted(buf: i64, node: i64, flags: i64, at: i64) -> i64 {
+pub fn nbi_hoisted(buf: i64, node: i64, flags: i64, at: i64, ordered: i64, n_fns: i64) -> i64 {
     if __mind_load_i64(at) != node {
-        __mind_store_i64(at + 8, nbl_fn_body(buf, node, flags));
+        __mind_store_i64(at + 8, nbl_fn_body(buf, nbtx_fn(buf, node, flags, ordered, n_fns), flags));
         __mind_store_i64(at, node)
     }
     __mind_load_i64(at + 8)

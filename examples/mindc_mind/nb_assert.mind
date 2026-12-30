@@ -356,7 +356,11 @@ pub fn nbat_line(buf: i64, rec: i64, places: i64) -> String {
 // write(2, the line, its length), then exit_group(77). The line stands behind the code:
 //   48 8D 35 1F 00 00 00  lea rsi,[rip+31]     BA <len>  mov edx    BF 02  mov edi
 //   B8 01  mov eax   0F 05  syscall   BF 4D  mov edi    B8 E7  mov eax   0F 05  syscall   0F 0B  ud2
+// A record that begins with -1 has no line (nb_opt_text.mind): the last 12 bytes alone, the exit of nbhd_exit.
 pub fn nbat_trap(code: String, buf: i64, rec: i64, places: i64) -> String {
+    if __mind_load_i64(rec) < 0 {
+        return nb_le(nb_le(nb_push(nb_le(nb_push(code, 191), nb_oob_trap_code(), 4), 184), 231, 4), 1295, 2);
+    }
     let line: String = nbat_line(buf, rec, places);
     let c1: String = nb_le(nb_le(code, 3509576, 3), 31, 4);
     let c2: String = nb_le(nb_push(c1, 186), string_len(line), 4);

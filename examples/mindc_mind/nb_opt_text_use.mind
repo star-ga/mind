@@ -1,0 +1,74 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// A constant text that is read in place (nb_opt_text.mind), behind the rewrite: the value that the
+// hoist may move, and the record of the text in the image.
+// PART RULE: intrinsics and other parts only.
+
+import nb_opt_call_val;
+import nb_opt_drop;
+import nb_opt_licm_facts;
+import nb_opt_text_check;
+
+// 1 iff e is `__mind_load_i64("..")` of nb_opt_text.mind: the first word of a record in the read-only
+// segment. It is there before the program begins and nothing writes it, so the value is the same in
+// each round, and to read it never stops. nb_opt_hoist.mind moves it, nbtq_fixed asks again.
+pub fn nbtx_fixed(buf: i64, e: i64) -> i64 {
+    if ((nbl_f(e, 0) - 4) | (nbl_f(e, 6) - 1)) != 0 {
+        return 0;
+    }
+    let name: i64 = nbl_f(e, 3);
+    if name == 0 {
+        return 0;
+    }
+    if ((nbl_f(name, 0) - 2) | (nbl_f(name, 2) - nbl_f(name, 1) - 15)) != 0 {
+        return 0;
+    }
+    if nbj_raw(buf, name) != 1 {
+        return 0;
+    }
+    let text: i64 = __mind_load_i64(nbl_f(e, 4));
+    (((nbl_f(text, 0) - 34) | (nbl_f(text, 6) - 2)) == 0) as i64
+}
+
+// The address of the record of the literal `node`, whose bytes the lowering has just written at
+// `off` of the literal buffer `rod` (word 0 is its length) and whose record is at address `at`;
+// `base` is the address of the first byte. A node that nb_opt_text.mind made (word 6 = 2) takes a record
+// with the same bytes that stands in front, and the new one goes: a text has one place in the
+// image, however many loops read it. nbtq_record reads that record again; when it says no, the new one stays.
+pub fn nbtx_settle(node: i64, rod: i64, off: i64, at: i64, base: i64, buf: i64) -> i64 {
+    if nbl_f(node, 6) != 2 {
+        return at;
+    }
+    let bytes: i64 = rod + 8;
+    let n: i64 = __mind_load_i64(bytes + at - base + 8);
+    let mut h: i64 = (8 - base % 8) % 8;
+    while h + 24 <= off {
+        let from: i64 = __mind_load_i64(bytes + h) - base;
+        // Three words that are a record: the length, no capacity, and an address in front of them.
+        let record: i64 = (__mind_load_i64(bytes + h + 8) == n) as i64 * (__mind_load_i64(bytes + h + 16) == 0) as i64;
+        if record * (from >= 0) as i64 * (from <= h - n) as i64 == 1 {
+            if nbtx_equal(bytes + from, bytes + off, n) == 1 {
+                if nbtq_record(rod, base, base + h, buf, node) == 0 {
+                    let _t: i64 = nbdr_tell(nbdr_once(), nbl_f(node, 1));
+                    return at;
+                }
+                __mind_store_i64(rod, off);
+                return base + h;
+            }
+        }
+        h = h + 8;
+    }
+    at
+}
+pub fn nbtx_equal(a: i64, b: i64, n: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < n {
+        if __mind_load_i8(a + i) != __mind_load_i8(b + i) {
+            return 0;
+        }
+        i = i + 1;
+    }
+    1
+}

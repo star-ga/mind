@@ -1,0 +1,133 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// A call that always stops, for the constant texts that are read in place (nb_opt_text.mind). The
+// functions of std that get a place outside of a text call
+//     fn string_bounds_stop(past: i64) -> i64 { let slots: [i64; 3] = [0, 0, 0]; return slots[past]; }
+// with the literal 3: the read is outside of the list, and the process ends with status 77 and no line.
+// The form counts here and no name: each function of this form is one, called with a literal that is
+// no place of its list. In the place of the call stands the exit alone.
+// PART RULE: intrinsics and other parts only.
+
+import nb_float_lit;
+import nb_opt_call_val;
+import nb_opt_inline_sub;
+import nb_opt_licm_facts;
+import nb_opt_text;
+
+// The number that the literal e spells.
+pub fn nbtx_value(buf: i64, e: i64) -> i64 {
+    if nbl_f(e, 4) == 1 {
+        return nbl_f(e, 3);
+    }
+    parse_int_span(buf, nbl_f(e, 1), nbl_f(e, 2), 0)
+}
+// 1 iff call c of f is `f(V)`, and f is `fn f(P: i64) .. { let A = [0, .., 0]; return A[P]; }` with
+// at most V literals in the list: the read is outside of it, and the process ends with status 77.
+pub fn nbtx_is_stop(cx: i64, f: i64, c: i64) -> i64 {
+    let buf: i64 = nbi_cx(cx, 0);
+    if nbtx_on(cx) * (nbl_f(c, 6) == 1) as i64 * (nbl_f(f, 6) / 2 == 1) as i64 == 0 {
+        return 0;
+    }
+    let v: i64 = __mind_load_i64(nbl_f(c, 4));
+    let p: i64 = __mind_load_i64(nbl_f(f, 4));
+    let body: i64 = nbl_f(f, 5);
+    if ((nbl_f(v, 0) - 1) | (nbj_ty(buf, nbl_f(p, 4)) - 1)) != 0 {
+        return 0;
+    }
+    if body == 0 {
+        return 0;
+    }
+    if ((nbl_f(body, 0) - 10) | (nbl_f(body, 6) - 2)) != 0 {
+        return 0;
+    }
+    let s: i64 = __mind_load_i64(nbl_f(body, 3));
+    let r: i64 = __mind_load_i64(nbl_f(body, 3) + 8);
+    if nbl_f(s, 0) != 6 {
+        return 0;
+    }
+    let list: i64 = nbl_f(s, 5);
+    let e: i64 = if nbl_f(r, 0) == 8 {
+        nbl_f(r, 3)
+    } else {
+        r
+    };
+    if e == 0 {
+        return 0;
+    }
+    if ((nbl_f(list, 0) - 27) | (nbl_f(e, 0) - 28)) != 0 {
+        return 0;
+    }
+    // Word 3 of the list: 0, 2 and 3 are a list of the function itself (ast_list_record).
+    let kind: i64 = nbl_f(list, 3);
+    if kind * (kind - 2) * (kind - 3) != 0 {
+        return 0;
+    }
+    if nbtx_zeros(list, 0) == 0 {
+        return 0;
+    }
+    let a: i64 = nbl_f(e, 3);
+    let i: i64 = nbl_f(e, 4);
+    if ((nbl_f(a, 0) - 2) | (nbl_f(i, 0) - 2)) != 0 {
+        return 0;
+    }
+    let of_p: i64 = nbl_named(buf, nbl_f(p, 3), nbl_f(i, 1), nbl_f(i, 2)) * (1 - nbl_named(buf, nbl_f(p, 3), nbl_f(a, 1), nbl_f(a, 2)));
+    of_p * nbl_named(buf, nbl_f(s, 3), nbl_f(a, 1), nbl_f(a, 2)) * (nbtx_value(buf, v) >= nbl_f(list, 6)) as i64
+}
+// 1 iff the elements i.. of the list are literals.
+pub fn nbtx_zeros(list: i64, i: i64) -> i64 {
+    if i >= nbl_f(list, 6) {
+        return 1;
+    }
+    if nbl_f(__mind_load_i64(nbl_f(list, 4) + i * 8), 0) != 1 {
+        return 0;
+    }
+    nbtx_zeros(list, i + 1)
+}
+// The stop in the place of node `at`: the trap of an `assert` whose record begins with -1 (nbat_trap).
+pub fn nbtx_trap(cx: i64, at: i64) -> i64 {
+    let rec: i64 = __mind_alloc(32);
+    __mind_store_i64(rec, 0 - 1);
+    __mind_store_i64(rec + 8, 0 - 1);
+    __mind_store_i64(rec + 16, 0 - 1);
+    __mind_store_i64(rec + 24, 0 - 1);
+    // `assert;`
+    let c: i64 = nbtx_node(cx, at, 16735058303087457, 0, 7);
+    __mind_store_i64(c + 40, rec);
+    c
+}
+// A call in the place of node `at` with no argument; its callee is the text of n bytes in w0, w1.
+pub fn nbtx_node(cx: i64, at: i64, w0: i64, w1: i64, n: i64) -> i64 {
+    let t: i64 = __mind_alloc(24);
+    __mind_store_i64(t, w0);
+    __mind_store_i64(t + 8, w1);
+    __mind_store_i64(t + 16, 0);
+    let lo: i64 = t - nbi_cx(cx, 0);
+    let c: i64 = nbl_with(at, 0, 4);
+    __mind_store_i64(c + 24, nbl_ident(lo, lo + n));
+    __mind_store_i64(c + 32, __mind_alloc(8));
+    __mind_store_i64(c + 40, 0);
+    __mind_store_i64(c + 48, 0);
+    __mind_store_i64(c + 56, 0);
+    c
+}
+// The call in `return STOP;` or `STOP`, or 0.
+pub fn nbtx_stop_of(cx: i64, s: i64) -> i64 {
+    let c: i64 = if nbl_f(s, 0) == 8 {
+        nbl_f(s, 3)
+    } else {
+        s
+    };
+    if c == 0 {
+        return 0;
+    }
+    if nbl_f(c, 0) != 4 {
+        return 0;
+    }
+    let f: i64 = nbj_target(cx, nbl_f(c, 3));
+    if f == 0 {
+        return 0;
+    }
+    c * nbtx_is_stop(cx, f, c)
+}

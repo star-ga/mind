@@ -37,6 +37,7 @@ import nb_opt_call_kids;
 import nb_opt_call_list;
 import nb_opt_call_own;
 import nb_opt_call_sum;
+import nb_opt_text_check;
 
 // ---- values ----
 // A form that nbiv_val does not know: its children run in their order, so an assignment in
@@ -89,12 +90,12 @@ pub fn nbiv_val(ck: i64, e: i64) -> i64 {
         return nbiv_two(ck, e);
     }
     if k == 16 {
-        return nbiv_if(ck, e, 0, 0, 0, 0);
+        return nbtq_if(ck, e, 0, 0, 0, 0);
     }
     if k == 4 {
-        return nbiv_call(ck, e);
+        return nbtq_call(ck, e);
     }
-    nbiv_opaque(ck, e)
+    nbtq_val(ck, e)
 }
 pub fn nbiv_two(ck: i64, e: i64) -> i64 {
     let l: i64 = nbiv_val(ck, nbl_f(e, 3));
@@ -160,7 +161,7 @@ pub fn nbiv_enter(ck: i64, f: i64, ws: i64, n: i64) -> i64 {
     if deep > 16 {
         return nbiv_bad(ck);
     }
-    if nbio_enters(nbiv_g(ck, 0), f, n) == 0 {
+    if nbio_enters(nbiv_g(ck, 0), f, n) + nbtq_enters(ck, f, n) == 0 {
         return nbiv_bad(ck);
     }
     if nbis_kept(nbiv_g(ck, 0), nbiv_g(ck, 1), nbiv_g(ck, 2), f) == 0 {
@@ -336,7 +337,7 @@ pub fn nbiv_way(ck: i64, sa: i64, n: i64, i: i64) -> i64 {
     }
     if i + 1 == n {
         if k == 16 {
-            return nbiv_if(ck, s, 1, sa, n, i);
+            return nbtq_if(ck, s, 1, sa, n, i);
         }
         if none == 1 {
             return nbiv_stmt(ck, s) * 0;
@@ -350,7 +351,7 @@ pub fn nbiv_way(ck: i64, sa: i64, n: i64, i: i64) -> i64 {
         if nbiv_ends(nbl_f(s, 4)) == 0 {
             return nbiv_bad(ck);
         }
-        return nbiv_if(ck, s, 1, sa, n, i);
+        return nbtq_if(ck, s, 1, sa, n, i);
     }
     let _s: i64 = nbiv_stmt(ck, s);
     nbiv_way(ck, sa, n, i + 1)

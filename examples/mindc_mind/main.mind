@@ -29493,7 +29493,7 @@ pub fn nb_expr(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
         // movabs rax, imm64 = 48 B8 <imm64> ; the handle address into the value's home.
         let c1: String = nb_push(st.code, 72);
         let c2: String = nb_push(c1, 184);
-        let c3: String = nb_i64le(c2, rbase + hoff);
+        let c3: String = nb_i64le(c2, nbtx_settle(node, rod, off, rbase + hoff, rbase, buf));
         let c4: String = nb_val_store_rax(__mind_load_i64(lcell + 96), id, c3);
         let shared: NbState = NbState { code: c4, next_id: id + 1, last_id: id, ncalls: st.ncalls };
         if ast_aux(node) == 1 {

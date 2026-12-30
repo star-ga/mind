@@ -1,0 +1,19 @@
+// An index outside of a constant text ends the process with status 77 and no line, at the round that asks for it and
+// behind all output in front of it, also when the read stands in place in the loop. Case: high.
+import std.string;
+const PLAN: String = "0123456789012345678901234567890123456789012345678901234567890123"
+fn at(i: i64) -> i64 {
+    string_get_byte(PLAN, i)
+}
+fn main() -> i64 {
+    let mut s: i64 = 0;
+    for i in 0..200 {
+        let place: i64 = i;
+        s = s + at(place);
+        if s % 7 == 0 || i < 3 || i > 62 {
+            print(i);
+            print(s);
+        }
+    }
+    s % 251
+}

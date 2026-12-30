@@ -15,15 +15,16 @@
 // PART RULE: intrinsics and other parts only.
 
 import nb_opt_licm_facts;
+import nb_opt_text;
 import nb_opt_inline;
 import nb_opt_inline_sub;
 
 // ---- the ctx cell: words 0 to 4 as in nb_opt_inline_sub.mind (buf, the emission
 // set, its size, unknown, wrong), 5 hidden names, 6 nodes taken from callees, 7 one
 // statement cannot be split, 8 how many callees are open, 9 how many loops are open, 10 the type
-// of the call that is open ----
+// of the call that is open, 11 to 13 the second round (nb_opt_text.mind) ----
 pub fn nbj_cx_new(buf: i64, ordered: i64, n_fns: i64) -> i64 {
-    let cx: i64 = __mind_alloc(88);
+    let cx: i64 = __mind_alloc(112);
     __mind_store_i64(cx, buf);
     __mind_store_i64(cx + 8, ordered);
     __mind_store_i64(cx + 16, n_fns);
@@ -35,6 +36,9 @@ pub fn nbj_cx_new(buf: i64, ordered: i64, n_fns: i64) -> i64 {
     __mind_store_i64(cx + 64, 0);
     __mind_store_i64(cx + 72, 0);
     __mind_store_i64(cx + 80, 0);
+    __mind_store_i64(cx + 88, 0);
+    __mind_store_i64(cx + 96, 0);
+    __mind_store_i64(cx + 104, 0);
     cx
 }
 
@@ -288,8 +292,7 @@ pub fn nbj_copy(cx: i64, mp: i64, e: i64) -> i64 {
     if nbj_one_kid(k) == 1 {
         return nbj_copy_kid(cx, mp, e, 3);
     }
-    __mind_store_i64(cx + 24, 1);
-    e
+    nbtx_copy(cx, mp, e, k)
 }
 // Parentheses, a negation, a `!` and a cast.
 pub fn nbj_one_kid(k: i64) -> i64 {

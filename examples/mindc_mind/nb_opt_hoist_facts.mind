@@ -111,7 +111,8 @@ pub fn nbh_works(e: i64) -> i64 {
     if k == 14 {
         return 1;
     }
-    k == 25
+    // Of the calls only nbtx_fixed comes here.
+    k == 25 || k == 4
 }
 
 // How many entries of acc have a bit of `bits` for the name [lo, hi).

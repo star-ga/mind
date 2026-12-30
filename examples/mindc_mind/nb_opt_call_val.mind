@@ -288,6 +288,9 @@ pub fn nbj_direct(cx: i64, facts: i64, p: i64, a: i64, body: i64, later: i64, n:
     if k == 24 {
         return t == 2;
     }
+    if k == 34 {
+        return 1;
+    }
     if nbj_wide(a) * nbj_still(a) == 0 {
         return 0;
     }
@@ -362,7 +365,7 @@ pub fn nbj_worth(cx: i64, size: i64) -> i64 {
         return 0;
     }
     if nbi_cx(cx, 9) == 0 {
-        return size <= nbj_once_cap();
+        return size <= nbj_once_cap() * (1 - nbi_cx(cx, 11));
     }
     1
 }

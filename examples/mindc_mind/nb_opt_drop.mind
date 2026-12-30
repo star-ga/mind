@@ -36,6 +36,13 @@ pub fn nbdr_turn() -> i64 {
 pub fn nbdr_call() -> i64 {
     1819042147
 }
+// The constant texts of a function (nb_opt_text.mind), and a text that shares a record in the image.
+pub fn nbdr_text() -> i64 {
+    1954047348
+}
+pub fn nbdr_once() -> i64 {
+    1701015151
+}
 // The register homes of a function: `home` when the proof refuses the final code (`proof` 0), `slot` when
 // it does not know an instruction of it (2). The function keeps its slots.
 pub fn nbdr_home(proof: i64) -> i64 {
