@@ -122,6 +122,17 @@ impl Decls {
         }
     }
 
+    /// The type of a name with a float type that holds the integer `value` as it is
+    /// (`int_types::float_words`); `None` for a value that is no such number.
+    pub(in super::super) fn word_fact(&self, value: &Node, env: &Env) -> Option<Fact> {
+        let fact = self.value_fact(value, env);
+        match (Of::fact(&fact)?, fact.num()) {
+            (Of::Integer, Num::Is(name)) => Some(Fact::number(Num::Is(name))),
+            (Of::Truth, _) => Some(Fact::number(Num::Is("i64"))),
+            _ => None,
+        }
+    }
+
     /// The warning that says `what` about the number at `span`.
     pub(in super::super) fn warn_class(&self, what: &str, span: Span) {
         let text = format!("{what}: this change is refused from 0.11 on");

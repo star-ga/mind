@@ -106,6 +106,7 @@ const ROWS: &[Row] = &[
     row("lane.source.array_value", "return a;", "return a[0];"),
     row("lane.source.binding_type", "let y = h();", "h();"),
     row("lane.source.block", "let b = { let q = 0; 1 + 1 }; ", ""),
+    row("lane.source.call", "two(1, 2,)", "two(1, 2)"),
     row("lane.source.cast", "5 as u8", "5"),
     row(
         "lane.source.closure",

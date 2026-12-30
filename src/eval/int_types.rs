@@ -37,6 +37,7 @@ mod enum_number;
 mod evaluator;
 mod float_neg;
 pub(crate) mod float_payload;
+pub(crate) mod float_words;
 mod floats;
 mod function;
 pub(crate) mod generics;
@@ -120,6 +121,8 @@ pub(super) struct Typer<'d> {
     captured: HashMap<(String, String), Ty>,
     /// The places of operands with a `let` of their own, and whether one is new.
     asked: HashMap<Span, TypeAnn>,
+    /// The `let`s of a float type whose name holds an integer as it is (`float_words`).
+    float_words: HashSet<Span>,
     again: bool,
     notes: Notes,
     /// The declared result of the function.
@@ -186,6 +189,7 @@ impl<'d> Typer<'d> {
             numbered: decls.has_numbers(),
             captured: HashMap::new(),
             asked: HashMap::new(),
+            float_words: HashSet::new(),
             again: false,
             notes: Notes::default(),
             result: None,

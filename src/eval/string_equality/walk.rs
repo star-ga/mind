@@ -17,11 +17,13 @@
 //! module, including a store of a value that is a string only through an
 //! earlier store. Slots are only ever added and are finite, so this ends.
 
+use std::collections::BTreeSet;
 use std::rc::Rc;
 
 use crate::ast::{BinOp, FnDefData, Literal, Module, Node, Pattern, Span};
+use crate::eval::int_types::float_words::float_words;
 
-use super::facts::{Class, Decls, Env, Fact, tuple_parts};
+use super::facts::{Class, Decls, Env, Fact, site, tuple_parts};
 use super::slots::Contradicted;
 use super::written_numbers::Numbers;
 use super::{MethodTargets, Ordinals, Refused, RefusedKind, Targets, decide_print};
@@ -66,6 +68,8 @@ struct Walk<'a> {
     /// Stores of strings into declared non-string slots seen by this walk.
     flows: Contradicted,
     pending: Vec<Task<'a>>,
+    /// The names of a float type that hold an integer as it is (`float_words`).
+    words: BTreeSet<usize>,
 }
 
 /// Record equality nodes with two string operands, and every comparison that
@@ -137,6 +141,7 @@ impl<'a> Walk<'a> {
             refused: Vec::new(),
             flows: Contradicted::default(),
             pending: Vec::new(),
+            words: BTreeSet::new(),
         };
         for run in runs.iter().rev() {
             walk.push_stmts(run, Env::default(), None);
@@ -237,7 +242,11 @@ impl<'a> Walk<'a> {
             Node::Let {
                 name, ann, value, ..
             } => {
-                let fact = self.decls.let_fact(ann.as_ref(), value, &env);
+                // The place of the value is judged for each name: a held integer has its warning.
+                let mut fact = self.decls.let_fact(ann.as_ref(), value, &env);
+                if self.words.contains(&site(name)) {
+                    fact = self.decls.word_fact(value, &env).unwrap_or(fact);
+                }
                 self.decls.begins(name, ann, value, &env, &mut self.flows);
                 let says = self.decls.let_says(ann.as_ref(), value, &env);
                 let bind = vec![(name, fact, ann.is_some(), says)];
@@ -495,6 +504,11 @@ impl<'a> Walk<'a> {
         self.decls.record_tail_flow(fd, &fn_env, &mut self.flows);
         let owner = Some(super::facts::fn_key(&fd.name));
         self.decls.own_misplaced(owner);
+        for held in float_words(fd) {
+            if let Node::Let { name, .. } = held {
+                self.words.insert(site(name));
+            }
+        }
         self.push_stmts(&fd.body, fn_env, owner);
     }
 

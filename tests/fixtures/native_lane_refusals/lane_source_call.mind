@@ -1,0 +1,3 @@
+// lane.source.call: a comma behind the last argument of a call.
+fn two(a: i64, b: i64) -> i64 { return a + b; }
+fn main() -> i64 { return two(1, 2,); }

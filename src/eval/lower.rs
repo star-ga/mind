@@ -8376,6 +8376,10 @@ pub(super) fn lower_expr_inner(
                         None => t,
                     };
                     let fn_name = format!("{}_{}", unmarked(bare_t).to_lowercase(), method_lc);
+                    if t == ARRAY_VEC_SENTINEL && program_method::is_missing(&fn_name, args, *span)
+                    {
+                        return sum_types::refuse_unresolved_method(ir, context, method, span);
+                    }
                     let fn_name = crate::project::link_names::method_call(fn_name, t);
                     let dst = ir.fresh();
                     ir.instrs.push(Instr::written_call(dst, fn_name, call_args));

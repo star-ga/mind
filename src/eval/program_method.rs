@@ -16,6 +16,7 @@ use crate::eval::materialization::MaterializationRefusal;
 use crate::eval::string_record::std_method;
 use crate::eval::type_aliases::resolve_active;
 use crate::ir::{IRModule, Instr, ValueId};
+use crate::test::std_import_fns::std_link_set as link_set;
 
 #[path = "own_impl.rs"]
 mod own_impl;
@@ -136,6 +137,16 @@ pub(super) fn text_or_own(
     let refusal = MaterializationRefusal::TextOrOwnType { start, end };
     context.refusal.get_or_insert(refusal);
     Some(ir.fresh())
+}
+
+/// Is there no function `name`, of a method of a list with the arguments `args`, in std, in this file
+/// or in another one? The call has no way to the linker then.
+pub(super) fn is_missing(name: &str, args: &[ast::Node], span: ast::Span) -> bool {
+    !callees::names_fn(name, span)
+        && !callees::program_has(name, args.len() + 1)
+        && !callees::reaches_std(name)
+        && !link_set::runtime_stands_first(name)
+        && !link_set::LATE_RUNTIME_FNS.contains(&name)
 }
 
 /// The call of that method, or `None` when the program declares none: the receiver and then

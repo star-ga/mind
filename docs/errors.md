@@ -104,6 +104,11 @@ of a `bool` the same value and the same warning; `native.number_in_bool` refuses
 the line, where that back end cannot write the comparison. A list `array<f64>` that can grow keeps
 whole numbers, and each read of it is a float: `a[0] / a[1]` of 7 and 2 is 3.5.
 
+A name of a float type whose value is an integer out of a record or a list holds that integer as it is
+where it is only returned as an integer, an index, printed or cast to an integer:
+`let x: f64 = s.v; return x;` gives `s.v`, also above 2^53. The value has the warning `narrowing`, and
+release 0.11 refuses it. Where anything else reads the name it is a float, and the `return` is `E2001`.
+
 The branches of an `if`, the arms of a `match` and the assignments of a variable give one type.
 `E2001` refuses a float beside an integer and a text beside a number where no type is written:
 `let x = if c { 1.5 } else { 2 };`. Write `2.0` or a cast. In the place of a float a whole number that is

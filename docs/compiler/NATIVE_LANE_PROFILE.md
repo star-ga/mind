@@ -136,6 +136,11 @@ payload is `lane.source.sum_payload`, and `let a = Some(3);` without a type is
 the MLIR build. A program that declares one of these names itself, and a compiler without the mark,
 keep `lane.type.generic`.
 
+Three forms are named behind a refusal of the compiler only, which has no word for them: an arm that
+is a `return`, a `break` or a `continue` without braces (`lane.source.match`, at the `match`), a field
+that is read out of a literal of a record, `(P { x: 4 }).x` (`lane.source.struct`), and a comma behind
+the last argument of a call (`lane.source.call`).
+
 A type declaration has no code. A `struct` and an `enum` that is not `pub` are
 admitted as declarations when each field or payload type is a type of this
 profile, and the name is new and is not `String`, `unit`, `i64`, `f64` or `bool`. A `trait`
