@@ -14,7 +14,7 @@ runs:
       working-directory: ${{ github.workspace }}
       run: |
         set -euo pipefail
-        ANSWERS=3539; LESS=" 3531 3522 "
+        ANSWERS=3541; LESS=" 3533 3524 "
         M="$PWD/target/release/mindc"; W="$RUNNER_TEMP/mind-modules"
         fail() { echo "::error::mind-modules: $1"; exit 1; }
         rm -rf "$W"; mkdir -p "$W"; cp -r tools/front tools/modules tools/modules_check "$W/"
