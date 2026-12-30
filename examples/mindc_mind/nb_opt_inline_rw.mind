@@ -2,12 +2,10 @@
 // Licensed under the Apache License, Version 2.0.
 // Part of the MIND project (Machine Intelligence Native Design).
 //
-// Leaf inlining for the native lowering (0.10.4), the rewrite. Under
-// OptLevel::Full (flags bit 3, nb_opt_level.mind) the function lowering
-// compiles nbi_fn_body(fn) instead of the declared body: an AST -> AST rewrite,
-// like LICM, so the frame count, the loop-carry analysis and the emitter walk
-// ONE tree and nothing below the AST changes. The leaf rules and the argument
-// rule are in nb_opt_inline.mind. The rewrite:
+// Leaf inlining for the native lowering (0.10.4), the rewrite. Under OptLevel::Full (flags bit 3,
+// nb_opt_level.mind) the function lowering compiles nbi_fn_body(fn) instead of the declared body: an
+// AST -> AST rewrite, like LICM, so the frame count, the loop-carry analysis and the emitter walk ONE
+// tree and nothing below the AST changes. The leaf and argument rules: nb_opt_inline.mind. The rewrite:
 //   * a call of a shape 1 or shape 2 leaf (any position) becomes a copy of the
 //     leaf expression with each parameter replaced by its argument node;
 //   * a call of a shape 3 (store) leaf as a statement that is not the last of
