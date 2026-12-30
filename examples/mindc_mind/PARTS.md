@@ -881,7 +881,8 @@ back). The head of `nb_opt_clear.mind` has the closed family of forms and the qu
   `--defsym KEEP=1`, `rt/gen_mind.py ... le8`); the default layout has the two forms of `nb_alloc_cap.mind`. Only an image with such a request has it; every other image keeps its bytes.
 
 Tests: `testdata/native_rows/CLEAR.tsv`, family `clear` of `native_lane_value_shapes_smoke.py`; faults `zero_*` in
-`testdata/native_lsra/MUTANTS.txt`, `rt_keep_*` in `testdata/native_alloc_mutants.tsv`.
+`testdata/native_lsra/MUTANTS.txt`, `rt_keep_*` and `keep_shipped` (one byte of the shipped rows) in
+`testdata/native_alloc_mutants.tsv`.
 
 ## The parts for columns side by side (not imported yet)
 

@@ -573,7 +573,7 @@ def mint_planted(name: str, td: pathlib.Path) -> tuple[pathlib.Path, pathlib.Pat
         raise SystemExit(2)
     target.write_text(text.replace(old, new))
     from _selfhost_sources import mint_stage2
-    mint_stage2(td / f"{name}.elf", repo=scratch, hops=1 if name.startswith("start_") else 2)
+    mint_stage2(td / f"{name}.elf", repo=scratch, hops=1 if name.startswith(("start_", "keep_")) else 2)
     return td / f"{name}.elf", scratch
 
 
@@ -605,8 +605,9 @@ def mutant_run(name: str) -> int:
     with tempfile.TemporaryDirectory() as tdn:
         td = pathlib.Path(tdn)
         comp, scratch = mint_planted(name, td)
-        if name.startswith("start_"):  # the start code: its rows judge what a program does, the byte check of its text stays out
-            start_check(comp, td)
+        if name.startswith(("start_", "keep_")):  # the start code: its rows judge what a program does, the byte check of its text stays out.
+            # The shipped rows of rt_alloc_keep: the comparison with the assembler is the judge, no program shows such a byte.
+            (start_check if name.startswith("start_") else keep_forms)(comp, td)
             left = sorted(MUTANT_ROWS[name] - set(FAILS))
             print(f"MUTANT {name}: {'SURVIVED' if left else 'KILLED'} (each row of {sorted(MUTANT_ROWS[name])} must go red; still green: {left}; red: {', '.join(FAILS)})")
             return 1 if left else 0
