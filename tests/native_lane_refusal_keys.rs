@@ -394,6 +394,20 @@ mod build {
         assert!(errors.is_empty(), "{}", errors.join("\n"));
     }
 
+    /// Mutant: the type error of a program without `main` is not told.
+    #[test]
+    fn a_program_without_main_is_told_its_type_error_too() {
+        let source = "const A: [i64; 3] = [1, 2];\nfn f() -> i64 { return A[0]; }\n";
+        let told = build(source, None).stderr;
+        for part in [
+            "(closure.missing_entry_root)",
+            "fn `f` at line 2",
+            "[E2001]",
+        ] {
+            assert!(told.contains(part), "{part}: {told}");
+        }
+    }
+
     /// Each row of `facts.tsv` at both levels: the refusal names the file and tells each part of the row.
     #[test]
     fn a_refusal_tells_its_file_its_function_its_place_and_its_key() {

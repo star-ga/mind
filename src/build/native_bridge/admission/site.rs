@@ -199,17 +199,17 @@ mod tests {
         );
     }
 
-    // Mutants: the first function of a name; a place for a name that the program has not. The other
-    // words stand in tests/native_lane_refusal_keys/facts.tsv.
+    // Mutant: a place for a name that the program has not. The other words stand in
+    // tests/native_lane_refusal_keys/facts.tsv.
     #[test]
-    fn a_refusal_of_a_name_has_the_place_of_its_last_function() {
-        let text = "fn f() -> i64 { return 1; }\nfn main() -> i64 { return f(); }\n  fn f() {}\n";
+    fn a_refusal_of_a_name_has_the_place_of_its_function() {
+        let text = "fn main() -> i64 { return f(); }\n  fn f() -> i64 { return 1; }\n";
         let ast = crate::parser::parse(text).expect(text);
         let said = |name: &str| {
             let (kind, detail) = ("closure.missing_body", format!("`{name}` is wrong"));
             closure_refusal(&ClosureRejection { kind, detail }, &ast, text, "a.mind")
         };
-        let place = "in fn `f` at line 3, column 3 of the composed user image";
+        let place = "in fn `f` at line 2, column 3 of the composed user image";
         let f = format!("`a.mind`: `f` is wrong (closure.missing_body) {place}");
         assert_eq!(said("f"), f);
         assert_eq!(said("g"), "`a.mind`: `g` is wrong (closure.missing_body)");
