@@ -1,4 +1,5 @@
 # name	class	row	source (\n = newline), as strlit_twin_pins.tsv
+# r10_i_let_13_ctl, r10_i_ret_13_ctl, r10_v_let_7_ctl, r10_v_ret_7_ctl: byte rows as in 0.10.8, since dcdf556a1 made E2408 a warning again; release 0.11 refuses them.
 s01_const_ident_value	byte	TWIN-STRLIT-TY	const N: i64 = 3;\nconst K: i64 = N;\nfn main() -> i64 { let s = "a"; return K; }\n
 s02_const_string_from_const	refuse	TWIN-STRLIT-TY	const A: String = "a";\nconst B: String = A;\nfn main() -> i64 { let t: String = B; return 0; }\n
 s03_let_u8_in_if	refuse	TWIN-STRLIT-TY	fn main() -> i64 { let s = "a"; if 1 == 1 { let x: u8 = 3; return x; } return 0; }\n
@@ -766,10 +767,10 @@ r10_grid_s4_k8_ctl	byte	BYTE	struct S0 { f0: i64, f1: i64, f2: i64, f3: i64, f4:
 r10_i_bin_14	reject	TWIN-STRLIT-FORM	fn f(x: i64) -> i64 { return x + 18446744073709551616; }\nfn main() -> i64 { let s = "a"; return 0; }\n
 r10_i_call_14	reject	TWIN-STRLIT-FORM	fn g(y: i64) -> i64 { return y; }\nfn f() -> i64 { return g(18446744073709551616); }\nfn main() -> i64 { let s = "a"; return 0; }\n
 r10_i_const_14	reject	TWIN-STRLIT-FORM	const K: i64 = 18446744073709551616;\nfn main() -> i64 { let s = "a"; return 0; }\n
-r10_i_let_13_ctl	emitrej	TWIN-TC-REJECT	fn f() -> i64 { let a: i64 = 18446744073709551615; return a; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_i_let_13_ctl	byte	BYTE	fn f() -> i64 { let a: i64 = 18446744073709551615; return a; }\nfn main() -> i64 { let s = "a"; return 0; }\n
 r10_i_let_max	byte	BYTE	fn f() -> i64 { let a: i64 = 9223372036854775807; return a; }\nfn main() -> i64 { let s = "a"; return 0; }\n
 r10_i_let_14	reject	TWIN-STRLIT-FORM	fn f() -> i64 { let a: i64 = 18446744073709551616; return a; }\nfn main() -> i64 { let s = "a"; return 0; }\n
-r10_i_ret_13_ctl	emitrej	TWIN-TC-REJECT	fn f() -> i64 { return 18446744073709551615; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_i_ret_13_ctl	byte	BYTE	fn f() -> i64 { return 18446744073709551615; }\nfn main() -> i64 { let s = "a"; return 0; }\n
 r10_i_ret_max	byte	BYTE	fn f() -> i64 { return 9223372036854775807; }\nfn main() -> i64 { let s = "a"; return 0; }\n
 r10_i_ret_14	reject	TWIN-STRLIT-FORM	fn f() -> i64 { return 18446744073709551616; }\nfn main() -> i64 { let s = "a"; return 0; }\n
 r10_not_120_ctl	byte	BYTE	fn f(x: i64) -> i64 { return ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! ! x; }\nfn main() -> i64 { let s = "a"; return 0; }\n
@@ -812,7 +813,7 @@ r10_v_let_3	reject	TWIN-STRLIT-FORM	fn f() -> i64 { let a: i64 = 184467440737095
 r10_v_let_4	reject	TWIN-STRLIT-FORM	fn f() -> i64 { let a: i64 = 36893488147419103232; return a; }\nfn main() -> i64 { let s = "a"; return 0; }\n
 r10_v_let_5	reject	TWIN-STRLIT-FORM	fn f() -> i64 { let a: i64 = 100000000000000000000; return a; }\nfn main() -> i64 { let s = "a"; return 0; }\n
 r10_v_let_6	reject	TWIN-STRLIT-FORM	fn f() -> i64 { let a: i64 = 00018446744073709551616; return a; }\nfn main() -> i64 { let s = "a"; return 0; }\n
-r10_v_let_7_ctl	emitrej	TWIN-TC-REJECT	fn f() -> i64 { let a: i64 = 00018446744073709551615; return a; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_v_let_7_ctl	byte	BYTE	fn f() -> i64 { let a: i64 = 00018446744073709551615; return a; }\nfn main() -> i64 { let s = "a"; return 0; }\n
 r10_v_let_max	byte	BYTE	fn f() -> i64 { let a: i64 = 0009223372036854775807; return a; }\nfn main() -> i64 { let s = "a"; return 0; }\n
 r10_v_let_8	reject	TWIN-STRLIT-FORM	fn f() -> i64 { let a: i64 = 1_8446744073709551616; return a; }\nfn main() -> i64 { let s = "a"; return 0; }\n
 r10_v_let_9	reject	TWIN-STRLIT-FORM	fn f() -> i64 { let a: i64 = 18446744073709551_616; return a; }\nfn main() -> i64 { let s = "a"; return 0; }\n
@@ -836,7 +837,7 @@ r10_v_ret_3	reject	TWIN-STRLIT-FORM	fn f() -> i64 { return 18446744073709551617;
 r10_v_ret_4	reject	TWIN-STRLIT-FORM	fn f() -> i64 { return 36893488147419103232; }\nfn main() -> i64 { let s = "a"; return 0; }\n
 r10_v_ret_5	reject	TWIN-STRLIT-FORM	fn f() -> i64 { return 100000000000000000000; }\nfn main() -> i64 { let s = "a"; return 0; }\n
 r10_v_ret_6	reject	TWIN-STRLIT-FORM	fn f() -> i64 { return 00018446744073709551616; }\nfn main() -> i64 { let s = "a"; return 0; }\n
-r10_v_ret_7_ctl	emitrej	TWIN-TC-REJECT	fn f() -> i64 { return 00018446744073709551615; }\nfn main() -> i64 { let s = "a"; return 0; }\n
+r10_v_ret_7_ctl	byte	BYTE	fn f() -> i64 { return 00018446744073709551615; }\nfn main() -> i64 { let s = "a"; return 0; }\n
 r10_v_ret_max	byte	BYTE	fn f() -> i64 { return 0009223372036854775807; }\nfn main() -> i64 { let s = "a"; return 0; }\n
 r10_v_ret_8	reject	TWIN-STRLIT-FORM	fn f() -> i64 { return 1_8446744073709551616; }\nfn main() -> i64 { let s = "a"; return 0; }\n
 r10_v_ret_9	reject	TWIN-STRLIT-FORM	fn f() -> i64 { return 18446744073709551_616; }\nfn main() -> i64 { let s = "a"; return 0; }\n
