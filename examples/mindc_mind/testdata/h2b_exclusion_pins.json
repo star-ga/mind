@@ -25,7 +25,7 @@
     },
     {
       "path": "examples/mindc_mind/native_dynamic_allocator.mind",
-      "sha256": "d317e62c85137bcd4fd02d464b0fc4df6ef52bbbac136d6ff1f70dcedaa56647",
+      "sha256": "dec44a03e5d11283ea4b96dcb0a79e3dad746f667cff6add40f83ca041a84951",
       "kind": "caller-exclusion",
       "reason_class": "digest-pinned-gate-input",
       "pin_site": "examples/mindc_mind/testdata/h2b_exclusion_pins.json",
