@@ -4,8 +4,10 @@ name: Installers (offline)
 # first on PATH serves the archive and a checksum file that each case chooses, or
 # fails the checksum request with a curl exit code. It checks that the installer
 # installs only on a matching SHA-256, stops on a checksum file it cannot fetch
-# (MIND_ALLOW_UNVERIFIED=1 passes only a 404) and on a bad tag, and runs no command when the script it reads on
-# standard input is cut off at any line (the `curl ... | sh` form).
+# (MIND_ALLOW_UNVERIFIED=1 passes only a 404), without a hash tool or a hash from it, on a bad tag and on a folder
+# where it cannot write, and runs no command when the script it reads on standard input is cut off at any line (the
+# `curl ... | sh` form). The stand-in serves only a request with `--proto '=https' --tlsv1.2`, and the last step
+# holds the same two options for each curl command of the install texts.
 #
 # installers.yml tests the published release; this workflow needs no release.
 # It is not in .github/required-ci-jobs.tsv, like installers.yml.
@@ -15,10 +17,16 @@ on:
     branches: [ main, land/next ]
     paths:
       - 'scripts/install.sh'
+      - 'README.md'
+      - 'docs/install.md'
+      - '.github/actions/release-notes/action.yml'
       - '.github/workflows/installers-offline.yml'
   pull_request:
     paths:
       - 'scripts/install.sh'
+      - 'README.md'
+      - 'docs/install.md'
+      - '.github/actions/release-notes/action.yml'
       - '.github/workflows/installers-offline.yml'
   workflow_dispatch:
 
@@ -62,12 +70,15 @@ jobs:
           good="${good%% *}  asset.tar.gz"
           cat > "$t/stub/curl" <<'STUB'
           #!/bin/sh
-          out=""; url=""; form=""
+          out=""; url=""; form=""; proto=""; tls=""
           while [ "$#" -gt 0 ]; do
-            case "$1" in -o) out="$2"; shift 2 ;; -w) form="$2"; shift 2 ;; -*) shift ;; *) url="$1"; shift ;; esac
+            case "$1" in -o) out="$2"; shift 2 ;; -w) form="$2"; shift 2 ;; --proto) proto="$2"; shift 2 ;; --tlsv1.2) tls="$1"; shift ;;
+              -*) shift ;; *) url="$1"; shift ;; esac
           done
           printf '%s\n' "$url" >> "$T/curl.log"
+          [ "$proto $tls" = "=https --tlsv1.2" ] || { echo "stand-in for curl: want --proto '=https' --tlsv1.2 for $url" >&2; exit 2; }
           case "$url" in
+            https://api.github.com/*) printf '{\n  "tag_name": "v0.0.0"\n}\n' ;;
             *.sha256) code=200; case "$SUM" in fail*) exit "${SUM#fail}" ;; http*) code="${SUM#http}" ;; esac
               printf '%s\n' "$SUM" > "$out"; [ -z "$form" ] || printf '%s' "$code" ;;
             *) cp "$T/asset.tar.gz" "$out" ;;
@@ -80,12 +91,16 @@ jobs:
             want=$1; sum=$2; shift 2; n=$((n + 1)); dir="$t/inst-$n"
             if env PATH="$t/stub:$PATH" T="$t" SUM="$sum" MIND_VERSION=v0.0.0 MIND_INSTALL_DIR="$dir" "$@" \
                 sh scripts/install.sh > "$t/out-$n" 2>&1; then rc=0; else rc=$?; fi
-            got=refuse; [ "$rc" -eq 0 ] && [ -x "$dir/mindc" ] && got=ok
+            got="rc=$rc"
+            if [ "$rc" -eq 0 ] && [ -x "$dir/mindc" ]; then got=ok; elif [ "$rc" -eq 1 ] && [ ! -e "$dir/mindc" ]; then got=refuse; fi
             if [ "$got" = "$want" ]; then echo "PASS case $n: $want (SUM=$sum $*)"; else
               cat "$t/out-$n"; echo "FAIL case $n: wanted $want, got rc=$rc (SUM=$sum $*)"; fails=$((fails + 1)); fi
           }
+          # says <text>: the last case printed it
+          says() { grep -qF -- "$1" "$t/out-$n" || { cat "$t/out-$n"; echo "FAIL case $n: no text '$1'"; fails=$((fails + 1)); }; }
           zeros=0000000000000000000000000000000000000000000000000000000000000000
           check ok "$good"
+          says "The checksum shows that the download is whole. To check its origin: gh attestation verify"
           check refuse "$zeros  asset.tar.gz"
           check refuse ""
           check refuse "not-a-hash  asset.tar.gz"
@@ -97,7 +112,33 @@ jobs:
           check refuse fail7 MIND_ALLOW_UNVERIFIED=1
           check refuse "$good" MIND_VERSION=../../other/releases/download/v1
           check refuse "$good" "MIND_VERSION=v1 x"
+          check ok "$good" MIND_VERSION=
+          says "Latest release: v0.0.0"
           check refuse "$zeros  asset.tar.gz" MIND_ALLOW_UNVERIFIED=1
+          # A folder where the user may not write: status 1, the reason, and the old file stays.
+          closed="$t/closed"; mkdir "$closed"; echo old > "$closed/mindc"; chmod 555 "$closed" "$closed/mindc"
+          [ ! -w "$closed" ] || { echo "FAIL: this user may write in every folder, so the next cases show nothing"; fails=$((fails + 1)); }
+          check refuse "$good" MIND_INSTALL_DIR="$closed"
+          says "could not write $closed/mindc"
+          check refuse "$good" MIND_INSTALL_DIR="$closed/new"
+          says "could not write $closed/new/mindc"
+          [ "$(cat "$closed/mindc")" = old ] || { echo "FAIL: the old file changed"; fails=$((fails + 1)); }
+          # A directory with the name of the binary: nothing goes into it.
+          mkdir -p "$t/taken/mindc"
+          check refuse "$good" MIND_INSTALL_DIR="$t/taken"
+          says "$t/taken/mindc is a directory"
+          [ -z "$(ls -A "$t/taken/mindc")" ] || { echo "FAIL: the script wrote into the directory mindc"; fails=$((fails + 1)); }
+          # Only these tools on PATH, so each case names the hash tool. The control has the one of this runner.
+          only="$t/only"; mkdir "$only"
+          for tool in sh uname mktemp awk tar gzip grep sed head cat cp chmod install mkdir rm; do ln -s "$(command -v "$tool")" "$only/$tool"; done
+          check refuse "$good" PATH="$t/stub:$only"
+          says "no sha256sum or shasum on PATH"
+          real=$(command -v sha256sum || command -v shasum)
+          printf '#!/bin/sh\nexec "%s" "$@"\n' "$real" > "$only/${real##*/}"; chmod +x "$only/${real##*/}"
+          check ok "$good" PATH="$t/stub:$only"
+          printf '#!/bin/sh\nexit 0\n' > "$only/${real##*/}"
+          check refuse "$good" PATH="$t/stub:$only"
+          says "could not compute the SHA-256 of"
           # Cut-off script on standard input: no prefix of whole lines may call curl.
           total=$(($(wc -l < scripts/install.sh)))
           k=1
@@ -117,3 +158,15 @@ jobs:
           done
           [ "$fails" -eq 0 ] || { echo "FAIL: $fails check(s) failed"; exit 1; }
           echo "PASS: $n install cases and $total cut-off prefixes"
+
+      - name: Each curl command of the installer and of the install texts takes https with TLS 1.2 or newer only
+        run: |
+          set -euo pipefail
+          fails=0
+          for f in scripts/install.sh README.md docs/install.md .github/actions/release-notes/action.yml; do
+            all=$(grep -cE 'curl +-' "$f" || true)
+            good=$(grep -cE "curl --proto '=https' --tlsv1\.2 -" "$f" || true)
+            if [ "$all" -gt 0 ] && [ "$all" = "$good" ]; then echo "PASS: $f: $all command(s)"; else
+              grep -nE 'curl +-' "$f" || true; echo "FAIL: $f: $good of $all curl command(s) start with curl --proto '=https' --tlsv1.2"; fails=$((fails + 1)); fi
+          done
+          [ "$fails" -eq 0 ]

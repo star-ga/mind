@@ -2,8 +2,8 @@
 # MIND compiler (mindc) installer — downloads a pre-built binary from the
 # GitHub Releases page, verifies its SHA-256, and installs it on PATH.
 #
-#   curl -sSL https://mindlang.dev/install.sh | sh
-#   curl -sSL https://mindlang.dev/install.sh | MIND_VERSION=v0.10.9 sh
+#   curl --proto '=https' --tlsv1.2 -fsSL https://mindlang.dev/install.sh | sh
+#   curl --proto '=https' --tlsv1.2 -fsSL https://mindlang.dev/install.sh | MIND_VERSION=v0.10.9 sh
 #
 # Set an override on sh (right of the pipe). On curl it never reaches this script.
 #
@@ -33,6 +33,10 @@ main() {
     ok()    { printf '\033[0;32m[OK]\033[0m %s\n' "$1"; }
     warn()  { printf '\033[0;33m[WARN]\033[0m %s\n' "$1" >&2; }
     err()   { printf '\033[0;31m[ERROR]\033[0m %s\n' "$1" >&2; exit 1; }
+    is_sha256() {
+        case "$1" in ""|*[!0-9a-f]*) return 1 ;; esac
+        [ "${#1}" -eq 64 ]
+    }
 
     # -- Detect OS + arch -> release.yml asset name ---------------------------
     os_raw="$(uname -s)"
@@ -59,13 +63,14 @@ main() {
     asset="mindc-${os}-${arch}.tar.gz"
 
     # -- Resolve the release tag ----------------------------------------------
+    # Each request of this script, and each redirect of it, is https with TLS 1.2 or newer.
     if [ -n "${MIND_VERSION:-}" ]; then
         tag="$MIND_VERSION"
         info "Using pinned version: $tag"
     else
         info "Fetching latest release tag from GitHub..."
         tag="$(
-            curl -fsSL "https://api.github.com/repos/${REPO}/releases/latest" \
+            curl --proto '=https' --tlsv1.2 -fsSL "https://api.github.com/repos/${REPO}/releases/latest" \
             | grep '"tag_name"' | head -1 | sed -E 's/.*"tag_name": *"([^"]+)".*/\1/'
         )"
         [ -n "$tag" ] || err "could not resolve latest release tag"
@@ -105,25 +110,27 @@ main() {
     trap 'rm -rf "$tmp"' EXIT
 
     info "Downloading $asset ..."
-    curl -fsSL "$asset_url" -o "${tmp}/${asset}" || err "download failed: $asset_url"
+    curl --proto '=https' --tlsv1.2 -fsSL "$asset_url" -o "${tmp}/${asset}" || err "download failed: $asset_url"
 
     info "Verifying SHA-256 ..."
     # The HTTP status of the checksum request. MIND_ALLOW_UNVERIFIED=1 passes only a 404 (the release has no .sha256
     # file); a network error or any other status stops the install, so a blocked request never skips the check.
-    sha_status="$(curl -sSL -o "${tmp}/${asset}.sha256" -w '%{http_code}' "$sha_url" 2>/dev/null)" || sha_status="000"
+    sha_status="$(curl --proto '=https' --tlsv1.2 -sSL -o "${tmp}/${asset}.sha256" -w '%{http_code}' "$sha_url" 2>/dev/null)" || sha_status="000"
     if [ "$sha_status" = "200" ]; then
+        # Both values must be 64 hex digits before they are compared.
         expected="$(awk 'NR == 1 {print $1}' "${tmp}/${asset}.sha256")"
-        case "$expected" in
-            ""|*[!0-9a-f]*) err "the checksum file for $asset does not start with a SHA-256 hash" ;;
-        esac
-        [ "${#expected}" -eq 64 ] || err "the checksum file for $asset does not start with a SHA-256 hash"
+        is_sha256 "$expected" || err "the checksum file for $asset does not start with a SHA-256 hash"
         if command -v sha256sum >/dev/null 2>&1; then
             actual="$(sha256sum "${tmp}/${asset}" | awk '{print $1}')"
-        else
+        elif command -v shasum >/dev/null 2>&1; then
             actual="$(shasum -a 256 "${tmp}/${asset}" | awk '{print $1}')"
+        else
+            err "no sha256sum or shasum on PATH, so the download cannot be checked; nothing was installed."
         fi
+        is_sha256 "$actual" || err "could not compute the SHA-256 of ${asset}; nothing was installed."
         [ "$expected" = "$actual" ] || err "SHA-256 mismatch (expected $expected, got $actual)"
         ok "SHA-256 verified"
+        info "The checksum shows that the download is whole. To check its origin: gh attestation verify (https://github.com/star-ga/mind/blob/main/docs/install.md)"
     elif [ "$sha_status" = "404" ] && [ "${MIND_ALLOW_UNVERIFIED:-0}" = "1" ]; then
         warn "the release has no .sha256 file for this asset (HTTP 404) -- installing unverified (MIND_ALLOW_UNVERIFIED=1)"
     elif [ "$sha_status" = "404" ]; then
@@ -139,9 +146,11 @@ main() {
     # This script installs only the binary.
     [ -f "${tmp}/mindc" ] || err "expected 'mindc' inside ${asset} but it was not found"
 
-    mkdir -p "$install_dir"
-    install -m 0755 "${tmp}/mindc" "${install_dir}/mindc" 2>/dev/null \
-        || { cp "${tmp}/mindc" "${install_dir}/mindc" && chmod 0755 "${install_dir}/mindc"; }
+    [ ! -d "${install_dir}/mindc" ] || err "${install_dir}/mindc is a directory; mindc ${tag} is not installed."
+    # The success line below stands for a file that was written: each step that fails stops here.
+    mkdir -p "$install_dir" && install -m 0755 "${tmp}/mindc" "${install_dir}/mindc" 2>/dev/null \
+        || { cp "${tmp}/mindc" "${install_dir}/mindc" && chmod 0755 "${install_dir}/mindc"; } \
+        || err "could not write ${install_dir}/mindc; mindc ${tag} is not installed."
 
     ok "mindc ${tag} installed to ${install_dir}/mindc"
 

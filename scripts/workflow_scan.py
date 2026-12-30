@@ -29,8 +29,7 @@ _KEY_RE = re.compile(r"^(?P<indent> *)(?P<key>[A-Za-z0-9_.\-]+):(?P<rest>.*)$")
 
 
 def _significant(line: str) -> bool:
-    stripped = line.strip()
-    return bool(stripped) and not stripped.startswith("#")
+    return bool(line.strip()) and not line.lstrip().startswith("#")
 
 
 def blocks(text: str, indent: int) -> dict[str, str]:
@@ -646,9 +645,10 @@ FILES_GATE = "run: python3 scripts/run_gate.py scripts/check_release_gating.py -
 # The lines that a job of release.yml must hold, and the whole `permissions:` block of the job that attests.
 RELEASE_JOB_LINES = {
     "macos_universal": ("lipo -create thin/x64/mindc thin/arm64/mindc -output universal/mindc", "archs=$(lipo -archs universal/mindc)"),
+    "gate": ('git merge-base --is-ancestor HEAD refs/remotes/origin/main || { echo "RELEASE BLOCKED: the commit of the tag is not on main." >&2; exit 1; }',),
     "attest": ("needs: gate", FILES_GATE, "subject-path: ${{ steps.files.outputs.files }}"),
     "release": ("needs: [gate, attest]", FILES_GATE,
-                "fail_on_unmatched_files: true", 'gh attestation verify "$f" --repo "$GITHUB_REPOSITORY" --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml" </dev/null'),
+                "fail_on_unmatched_files: true", 'gh attestation verify "$f" --repo "$GITHUB_REPOSITORY" --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml" --source-ref "$GITHUB_REF" --source-digest "$(git rev-parse HEAD)" </dev/null'),
 }
 ATTEST_PERMISSIONS = {"contents: read", "id-token: write", "attestations: write", "actions: read"}
 ATTEST_RE = re.compile(r"^\s+uses: actions/attest@[0-9a-f]{40} # v", re.M)
@@ -673,7 +673,7 @@ def release_path(folder: Path, name: str) -> Path:
 
 
 def release_dir_faults(folder: Path, archives: list[str]) -> list[str]:
-    """Each listed archive and its .sha256 is in its place, has bytes, and the two agree; no other archive is there."""
+    """Each listed archive and its .sha256 is in its place, has bytes, and the two agree; no other archive is there, and beside the leg folders no other file."""
     faults = []
     wanted = {name + suffix for name in archives for suffix in ("", ".sha256")}
     for name in archives:
@@ -685,7 +685,7 @@ def release_dir_faults(folder: Path, archives: list[str]) -> list[str]:
             if line != [digest, name]:
                 faults.append(f"{name}.sha256 does not hold the SHA-256 of {name}")
     if folder.is_dir():
-        found = [p for p in sorted(folder.rglob("*")) if p.is_file() and ARCHIVE_RE.match(p.name)]
+        found = [p for p in sorted(folder.rglob("*")) if p.is_file() and (p.parent == folder or ARCHIVE_RE.match(p.name))]
         faults += [f"{p.name} is not in {RELEASE_FILES}" for p in found if p.name not in wanted]
         faults += [f"{p.relative_to(folder)} is not in the folder of its own build leg" for p in found
                    if p.name in wanted and p != release_path(folder, p.name)]
@@ -698,8 +698,7 @@ def _release_dir_controls(archives: list[str]) -> list[str]:
     with tempfile.TemporaryDirectory(prefix="release-files-") as tmp:
         folder = Path(tmp)
         _write_release(folder, archives, legs=True)
-        stray = folder / archives[1].split(".")[0] / archives[0]
-        stray.write_bytes(b"x")
+        (folder / archives[1].split(".")[0] / archives[0]).write_bytes(b"x")
         if len(release_dir_faults(folder, archives)) != 1:
             green.append("control: the files gate is green with a file of one leg in the folder of another leg")
     return green
@@ -714,7 +713,7 @@ def _write_release(folder: Path, archives: list[str], legs: bool) -> None:
 
 
 def _one_layout_controls(archives: list[str], legs: bool) -> list[str]:
-    """A folder with every file is green; without any ONE file, with one changed byte or with one more archive it is red."""
+    """A folder with every file is green; without any ONE file, with one changed byte or with one more file it is red."""
     with tempfile.TemporaryDirectory(prefix="release-files-") as tmp:
         folder = Path(tmp)
         _write_release(folder, archives, legs)
@@ -731,9 +730,10 @@ def _one_layout_controls(archives: list[str], legs: bool) -> list[str]:
         if len(release_dir_faults(folder, archives)) != 1:
             green.append("one changed byte")
         release_path(folder, archives[0]).write_bytes(archives[0].encode())
-        (folder / "mindc-other-x64.zip").write_bytes(b"x")
-        if len(release_dir_faults(folder, archives)) != 1:
-            green.append("an archive that is not in the list")
+        for n, other in enumerate(("mindc-other-x64.zip", "other.txt", ".other"), 1):
+            (folder / other).write_bytes(b"x")
+            if len(release_dir_faults(folder, archives)) != n:
+                green.append(f"with {other}, which is not in the list")
     return [f"control: the files gate is green {case}" for case in green]
 
 

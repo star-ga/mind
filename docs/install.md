@@ -10,7 +10,7 @@ x86_64. A pre-built binary needs no Rust toolchain.
 ### Linux and macOS
 
 ```sh
-curl -sSL https://mindlang.dev/install.sh | sh
+curl --proto '=https' --tlsv1.2 -fsSL https://mindlang.dev/install.sh | sh
 ```
 
 `https://mindlang.dev/install.sh` serves a copy of `scripts/install.sh` in
@@ -31,13 +31,13 @@ the variable on `sh`, the process that runs the script. A variable set before
 `curl` goes to `curl`, and the script installs the latest release.
 
 ```sh
-curl -sSL https://mindlang.dev/install.sh | MIND_VERSION=v0.10.9 sh
+curl --proto '=https' --tlsv1.2 -fsSL https://mindlang.dev/install.sh | MIND_VERSION=v0.10.9 sh
 ```
 
 Preview the download and the install path. The script writes nothing.
 
 ```sh
-curl -sSL https://mindlang.dev/install.sh | MIND_DRY_RUN=1 sh
+curl --proto '=https' --tlsv1.2 -fsSL https://mindlang.dev/install.sh | MIND_DRY_RUN=1 sh
 ```
 
 The script downloads `<asset>.sha256` and checks the asset against it. On a
@@ -46,6 +46,8 @@ To install a release that publishes no `.sha256` file, set
 `MIND_ALLOW_UNVERIFIED=1` on `sh`: when the server answers that the file does
 not exist (HTTP 404), the script then installs without the check and prints a
 warning. A mismatch, a network error and any other answer still stop the install. The asset names are in the manual table below.
+
+Each request of the script takes `https` with TLS 1.2 or newer only, and so does each redirect.
 
 The whole script is one function that its last line calls, so a download of
 the script that stops part way runs no command.
@@ -77,7 +79,7 @@ powershell -File scripts/install.ps1 -Version v0.10.9
 
 The script runs in Windows PowerShell 5.1 and in PowerShell 7. It downloads
 `mindc-windows-x64.zip` and `mindc-windows-x64.zip.sha256` from the release
-page of the tag, and installs to `%USERPROFILE%\.local\bin` unless
+page of the tag, each over `https` only, also behind a redirect, and installs to `%USERPROFILE%\.local\bin` unless
 `-InstallDir` names another directory. It does these steps in order:
 
 1. It compares the SHA-256 of the zip with the first field of the first line
@@ -188,19 +190,25 @@ if ($actual -ne $expected) { throw "SHA-256 mismatch" }
 
 From v0.10.9, every file of a release (each asset and each `.sha256` file) has an
 attested build provenance. It is a statement, stored by GitHub, that names the
-SHA-256 of the file, this repository, the workflow that built it, the tag and the
-commit. Check a file with the [GitHub CLI](https://cli.github.com/):
+SHA-256 of the file, this repository, the workflow that attested it, the tag and the
+commit. That workflow is `release.yml`, and it builds nothing: a run of `ci.yml` builds
+and tests the files at the commit of the tag, and `release.yml` takes them from that run,
+compares them with the hash list of that run and attests them. Check a file with the
+[GitHub CLI](https://cli.github.com/). Give the tag that you downloaded behind `refs/tags/`:
 
 ```sh
-gh attestation verify mindc-linux-x64.tar.gz --repo star-ga/mind --signer-workflow star-ga/mind/.github/workflows/release.yml
+gh attestation verify mindc-linux-x64.tar.gz --repo star-ga/mind --signer-workflow star-ga/mind/.github/workflows/release.yml --source-ref refs/tags/v0.10.9
 ```
 
 The command computes the SHA-256 of the file and exits with status 0 only when
-`release.yml` of this repository attested exactly that file. A changed file, or a
-file from another place, has no such statement and the command fails. The release
-job runs the same command on every file before it publishes the release. The
-`.sha256` file finds a damaged download; the attested build provenance also shows
-where the file was built.
+`release.yml` of this repository attested exactly that file for that tag. A changed
+file, a file from another place, or a file of another release has no such statement
+and the command fails. The release job runs the same command on every file before it
+publishes the release, and binds the commit too (`--source-digest`).
+
+The `.sha256` file comes from the same page as the asset. It shows that the download is
+whole and belongs to that `.sha256` file; it does not show who made it. The attested
+build provenance shows that: which repository, workflow, tag and commit the file belongs to.
 
 ## What the archive holds
 
@@ -263,11 +271,11 @@ on the Windows runner before a tag; G-a, G-c and G-d need a binary built from
 the tag's tree and run there only at the tag.
 
 `installers-offline.yml` runs `install.sh` with no network against a stub
-archive. It requires an install on a matching checksum, a refusal on a
+archive. It requires `https` with TLS 1.2 or newer in each request, an install on a matching checksum, a refusal on a
 mismatch, on a checksum file that is not a SHA-256 hash and on a failed
 checksum download, an install with no checksum file only on HTTP 404 with
-`MIND_ALLOW_UNVERIFIED=1`, a refusal of a tag that is no plain tag name, and no command run by any cut-off copy of the
-script read on standard input.
+`MIND_ALLOW_UNVERIFIED=1`, a refusal of a tag that is no plain tag name, the error `could not write` with status 1
+for a directory where the user may not write, and no command run by any cut-off copy of the script read on standard input.
 
 A last job of `installers.yml` builds the static musl binary from the tree and
 serves it to `install.sh` in an Alpine Linux container. There the script must take

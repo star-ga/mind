@@ -124,6 +124,7 @@ jobs:
           if ($code -ne 0) { throw "install.ps1 exited with $code" }
           # The release publishes mindc-windows-x64.zip.sha256, so the check must have run.
           if ($out -notmatch 'Checksum OK\.') { throw "install.ps1 did not report a verified checksum" }
+          if ($out -notmatch 'To check its origin: gh attestation verify') { throw "install.ps1 did not name the check of the origin" }
 
       - name: The installed mindc.exe reports the release version
         run: |
@@ -155,13 +156,13 @@ jobs:
           $global:ZipOut = $null
           function Invoke-WebRequest {
             [CmdletBinding()]
-            param([string]$Uri, [string]$OutFile, [switch]$UseBasicParsing)
+            param([string]$Uri, [string]$OutFile, [switch]$UseBasicParsing, [switch]$PassThru, [int]$MaximumRedirection)
             if ($Uri.EndsWith('.sha256')) {
               Set-Content -Path $OutFile -Value (('0' * 64) + '  mindc-windows-x64.zip')
-              return
+              return [pscustomobject]@{ StatusCode = 200 }
             }
             $global:ZipOut = $OutFile
-            Microsoft.PowerShell.Utility\Invoke-WebRequest -Uri $Uri -OutFile $OutFile -UseBasicParsing -ErrorAction Stop
+            Microsoft.PowerShell.Utility\Invoke-WebRequest @PSBoundParameters
           }
           $message = $null
           try { Install-Mindc -Version $env:TAG -InstallDir $dir } catch { $message = $_.Exception.Message }
@@ -183,9 +184,9 @@ jobs:
           . .\scripts\install.ps1
           function Invoke-WebRequest {
             [CmdletBinding()]
-            param([string]$Uri, [string]$OutFile, [switch]$UseBasicParsing)
-            if ($Uri.EndsWith('.sha256')) { $Uri = "$Uri-absent" }
-            Microsoft.PowerShell.Utility\Invoke-WebRequest -Uri $Uri -OutFile $OutFile -UseBasicParsing -ErrorAction Stop
+            param([string]$Uri, [string]$OutFile, [switch]$UseBasicParsing, [switch]$PassThru, [int]$MaximumRedirection)
+            if ($Uri.EndsWith('.sha256')) { $PSBoundParameters['Uri'] = "$Uri-absent" }
+            Microsoft.PowerShell.Utility\Invoke-WebRequest @PSBoundParameters
           }
           $dir = Join-Path $env:RUNNER_TEMP 'mindc-nosum-bin'
           $message = $null
@@ -200,6 +201,33 @@ jobs:
           Remove-Item -Path Function:\Invoke-WebRequest
           if (-not (Test-Path -LiteralPath (Join-Path $dir 'mindc.exe'))) { throw "MIND_ALLOW_UNVERIFIED=1 did not install mindc.exe" }
           Write-Host "PASS: a missing checksum file stops the install; MIND_ALLOW_UNVERIFIED=1 installs"
+
+      - name: A redirect to an address that is not https installs nothing
+        # The positive control is the step "Install the latest release" above: there each
+        # download is a redirect to an https address. The stand-in answers with a redirect to http.
+        run: |
+          . .\scripts\install.ps1
+          # TLS 1.0 and TLS 1.3 as the session of a user may have them: Windows PowerShell 5.1 sends with 1.2 and 1.3.
+          $tls = [Net.SecurityProtocolType]12480
+          [Net.ServicePointManager]::SecurityProtocol = $tls
+          $global:TlsSent = $null
+          function Invoke-WebRequest {
+            [CmdletBinding()]
+            param([string]$Uri, [string]$OutFile, [switch]$UseBasicParsing, [switch]$PassThru, [int]$MaximumRedirection)
+            $global:TlsSent = [int][Net.ServicePointManager]::SecurityProtocol
+            [pscustomobject]@{ StatusCode = 302; Headers = @{ Location = 'http://example.invalid/mindc-windows-x64.zip' } }
+          }
+          $dir = Join-Path $env:RUNNER_TEMP 'mindc-http-bin'
+          $message = $null
+          try { Install-Mindc -Version $env:TAG -InstallDir $dir } catch { $message = $_.Exception.Message }
+          Remove-Item -Path Function:\Invoke-WebRequest
+          Write-Host "install failed with: $message"
+          if ($null -eq $message) { throw "the install succeeded behind a redirect to http" }
+          if ($message -notmatch 'Refused an address that is not https: http://example\.invalid/') { throw "the install failed for another reason: $message" }
+          if ($PSVersionTable.PSVersion.Major -lt 6 -and $global:TlsSent -ne 15360) { throw "the request was sent with the TLS value $global:TlsSent, want 15360 (1.2 and 1.3)" }
+          if ([Net.ServicePointManager]::SecurityProtocol -ne $tls) { throw "the TLS value of the session is $([Net.ServicePointManager]::SecurityProtocol), it was $tls" }
+          if (Test-Path -LiteralPath $dir) { throw "the install directory $dir was created" }
+          Write-Host "PASS: a redirect to an address that is not https stops the install"
 
       - name: Pack the installed mindc.exe in the release layout
         uses: ./.github/actions/package-release
@@ -250,14 +278,20 @@ jobs:
           $dir = Join-Path $env:RUNNER_TEMP 'mindc-layout-bin'
           $global:LayoutDir = $layout
           . .\scripts\install.ps1
+          $tls = [Net.ServicePointManager]::SecurityProtocol
+          $global:TlsSent = $null
           function Invoke-WebRequest {
             [CmdletBinding()]
-            param([string]$Uri, [string]$OutFile, [switch]$UseBasicParsing)
+            param([string]$Uri, [string]$OutFile, [switch]$UseBasicParsing, [switch]$PassThru, [int]$MaximumRedirection)
+            $global:TlsSent = [int][Net.ServicePointManager]::SecurityProtocol
             Copy-Item -LiteralPath (Join-Path $global:LayoutDir (Split-Path -Leaf $Uri)) -Destination $OutFile -ErrorAction Stop
+            [pscustomobject]@{ StatusCode = 200 }
           }
           $out = Install-Mindc -Version $env:TAG -InstallDir $dir 6>&1 | Out-String
           Remove-Item -Path Function:\Invoke-WebRequest
           Write-Host $out
+          if ($PSVersionTable.PSVersion.Major -lt 6 -and ($global:TlsSent -band 3072) -eq 0) { throw "the request was sent with the TLS value $global:TlsSent, which has no TLS 1.2" }
+          if ([Net.ServicePointManager]::SecurityProtocol -ne $tls) { throw "the TLS value of the session is $([Net.ServicePointManager]::SecurityProtocol), it was $tls" }
           if ($out -notmatch 'Checksum OK\.') { throw "install.ps1 did not report a verified checksum" }
           $names = @(Get-ChildItem -LiteralPath $dir -Force | ForEach-Object { $_.Name })
           if (($names -join ',') -ne 'mindc.exe') { throw "the install directory holds '$($names -join ',')', expected only mindc.exe" }
@@ -266,6 +300,30 @@ jobs:
           $want = 'mind ' + $env:TAG.Substring(1)
           if (([string]$lines[0]).Trim() -replace ' \(.*\)$', '' -ne $want) { throw "mindc.exe printed '$($lines[0])', expected '$want'" }
           Write-Host "PASS: install.ps1 installed only mindc.exe from the release layout; it printed '$want'"
+
+      - name: A directory with the name mindc.exe stops the install and stays empty
+        # The positive control is the step before: the same archive and the same stand-in install mindc.exe.
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP 'mindc-taken-bin'
+          $taken = Join-Path $dir 'mindc.exe'
+          New-Item -ItemType Directory -Path $taken | Out-Null
+          $global:LayoutDir = Join-Path $env:RUNNER_TEMP 'layout'
+          . .\scripts\install.ps1
+          function Invoke-WebRequest {
+            [CmdletBinding()]
+            param([string]$Uri, [string]$OutFile, [switch]$UseBasicParsing, [switch]$PassThru, [int]$MaximumRedirection)
+            Copy-Item -LiteralPath (Join-Path $global:LayoutDir (Split-Path -Leaf $Uri)) -Destination $OutFile -ErrorAction Stop
+            [pscustomobject]@{ StatusCode = 200 }
+          }
+          $message = $null
+          try { Install-Mindc -Version $env:TAG -InstallDir $dir } catch { $message = $_.Exception.Message }
+          Remove-Item -Path Function:\Invoke-WebRequest
+          Write-Host "install failed with: $message"
+          $inside = @(Get-ChildItem -LiteralPath $taken -Force | ForEach-Object { $_.Name })
+          if ($inside.Count -ne 0) { throw "the install wrote '$($inside -join ',')' into the directory $taken" }
+          if ($null -eq $message) { throw "the install succeeded with a directory in the place of mindc.exe" }
+          if (-not $message.Contains("$taken is a directory")) { throw "the install failed for another reason: $message" }
+          Write-Host "PASS: a directory with the name mindc.exe stops the install and stays empty"
 
   unix:
     name: install.sh (${{ matrix.os }})
@@ -353,7 +411,7 @@ jobs:
           #!/bin/sh
           out=""; url=""; form=""
           while [ "$#" -gt 0 ]; do
-            case "$1" in -o) out="$2"; shift 2 ;; -w) form="$2"; shift 2 ;; -*) shift ;; *) url="$1"; shift ;; esac
+            case "$1" in -o) out="$2"; shift 2 ;; -w) form="$2"; shift 2 ;; --proto) shift 2 ;; -*) shift ;; *) url="$1"; shift ;; esac
           done
           test -n "$out" && test -n "$url" || exit 2
           cp "$LAYOUT_DIR/$(basename "$url")" "$out" || exit 22
@@ -425,9 +483,18 @@ jobs:
           set -euo pipefail
           cd "$RUNNER_TEMP/alpine"
           sha256sum mindc-linux-x64-musl.tar.gz > mindc-linux-x64-musl.tar.gz.sha256
-          # install.sh calls `curl -fsSL <url> -o <file>`; this one copies the file that the URL names.
+          # The stand-in for curl of the job above, for this folder: it reads its arguments in any order.
           mkdir bin
-          printf '#!/bin/sh\ncp "/alpine/${2##*/}" "$4"\n' > bin/curl
+          cat > bin/curl <<'STUB'
+          #!/bin/sh
+          out=""; url=""; form=""
+          while [ "$#" -gt 0 ]; do
+            case "$1" in -o) out="$2"; shift 2 ;; -w) form="$2"; shift 2 ;; --proto) shift 2 ;; -*) shift ;; *) url="$1"; shift ;; esac
+          done
+          test -n "$out" && test -n "$url" || exit 2
+          cp "/alpine/${url##*/}" "$out" || exit 22
+          case "$form" in "") ;; '%{http_code}') printf 200 ;; *) exit 2 ;; esac
+          STUB
           chmod +x bin/curl
           docker run --rm --network none --user "$(id -u):$(id -g)" -e HOME=/tmp -e MIND_VERSION="$TAG" \
             -v "$PWD:/alpine:ro" -v "$GITHUB_WORKSPACE/scripts:/scripts:ro" "$ALPINE" sh -eu -c "$(cat <<'ON_ALPINE'
