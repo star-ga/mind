@@ -2,10 +2,10 @@
 // Licensed under the Apache License, Version 2.0.
 // Part of the MIND project (Machine Intelligence Native Design).
 
-//! A record `B` at the place of a record `A`. It is refused when a field of `A` lies in `B` with
-//! another kind, width or sign, at another place, or not at all: the two layouts are compared, and
-//! never what the program reads. Where each field of `A` lies in `B` at its place with its type,
-//! the value is right and the program builds, with a warning until release 0.11.
+//! A record `B` at the place of a record `A`. Where a field of `A` lies in `B` with another kind, width
+//! or sign, at another place, or not at all, the program builds with a warning until release 0.11, and
+//! it is refused where a line that surely runs uses such a field. Where each field of `A` lies in `B`
+//! at its place with its type, the value is right, with the same warning.
 
 #![cfg(all(
     unix,
@@ -111,18 +111,35 @@ fn program(fields: (&str, &str, &str), place: (&str, &str)) -> String {
 }
 
 #[test]
-fn a_record_with_another_layout_is_refused_at_each_place() {
+fn a_record_with_another_layout_is_warned_at_each_place() {
     for (name, a, b, literal) in OTHER {
         for (place, decls, body) in PLACES {
             let source = program((a, b, literal), (decls, body));
             let name = format!("layouts_{name}_{place}");
             let (status, log) = check(&format!("{name}_check"), &source, &[]);
             let named = log.contains("`A`") && log.contains("`B`");
-            assert!(status == 1 && named, "{name}:\n{log}");
+            let warned = log.contains("refused from 0.11 on");
+            assert!(status == 0 && named && warned, "{name}:\n{log}");
         }
         let (_, decls, body) = PLACES[0];
         let source = program((a, b, literal), (decls, body));
-        assert_wrong_program(&format!("layouts_{name}"), &source, &[], "E2001");
+        assert_build(&format!("layouts_{name}"), &source, &[], 7);
+    }
+}
+
+/// The program gives another value than the field that it names, so it is refused.
+#[test]
+fn a_record_whose_misread_field_is_used_is_refused() {
+    for (row, field) in [
+        ("two_narrow", "x"),
+        ("other_place", "x"),
+        ("other_place_and_more", "x"),
+        ("missing", "y"),
+    ] {
+        let (_, a, b, literal) = OTHER.iter().find(|(name, ..)| *name == row).expect(row);
+        let read = format!("fn f(a: A) -> i64 {{ return a.{field}; }}\n");
+        let source = program((a, b, literal), (&read, "return f(VALUE);"));
+        assert_wrong_program(&format!("layouts_used_{row}"), &source, &[], "E2001");
     }
 }
 
@@ -205,7 +222,10 @@ fn a_record_deep_in_another_one_is_compared_too() {
             chain("B", last)
         )
     };
-    assert_wrong_program("layouts_deep", &make("f64"), &[], "E2001");
+    let (status, log) = check("layouts_deep_check", &make("f64"), &[]);
+    let warned = log.contains("the field `A12.x` is not at its place") && status == 0;
+    assert!(warned, "{log}");
+    assert_build("layouts_deep", &make("f64"), &[], 7);
     assert_build("layouts_deep_right", &make("i64"), &[], 7);
     let own = "struct L { n: i64, next: L }\nstruct K { n: i64, next: K }\n\
         fn f(l: L) -> i64 { return l.n; }\nfn g(k: K) -> i64 { return f(k); }\n\

@@ -292,41 +292,52 @@ fn a_project_function_with_a_std_name_gives_its_own_type() {
     assert!(found[0].contains("E2005"), "{found:?}");
 }
 
-/// A value of an enum with a value in a variant is no number, also where another path or another
-/// assignment gives one: no operator, no `print` and no place of a number takes it.
+/// The rule is about operators. To `print` and to a store, a value of an enum with a value in a
+/// variant stays the number it was: a variable that holds it and then an integer keeps both.
 #[test]
-fn an_enum_value_with_a_payload_is_no_number() {
+fn an_enum_value_stays_a_number_to_print_and_to_a_store() {
     let head = "enum E { A, B(i64) }\nstruct S { e: E }\nfn z() -> E { return 0; }\n\
         fn show(t: i64) -> i64 { print(t); return t; }\n";
-    for (stem, body, needles) in [
-        (
-            "bit_store",
-            "let mut c = E::A; c &= 0; return 1;",
-            ["E2005", "`&`"],
-        ),
+    for (stem, body) in [
         (
             "assigned",
-            "let mut e = E::A; e = 0; if e == 0 { return 1; } return 0;",
-            ["E2005", "`==`"],
+            "let mut e = E::A; e = 0; print(e); if e == 0 { return 1; } return 0;",
         ),
         (
             "if_value",
             "let v = if 0 == 1 { E::B(1) } else { 0 }; print(v); return 1;",
-            ["lower.print_operand", "`print`"],
         ),
         (
             "match_value",
             "let v = match 0 { 1 => E::B(1), _ => 0 }; print(v); return 1;",
-            ["lower.print_operand", "`print`"],
+        ),
+        ("parameter", "let mut e = E::A; e = 0; return show(e) + 1;"),
+    ] {
+        let main = format!("{head}fn score() -> i64 {{ {body} }}");
+        assert_build(&format!("enum_number_{stem}"), &main, &[], 1);
+    }
+    // The operator calculates with the address of the value itself, and so does a `print` on a way
+    // that the source does not show to be the number: another number in each run.
+    for (stem, body, needle) in [
+        ("bit_store", "let mut c = E::A; c &= 0; return 1;", "E2005"),
+        (
+            "enum_way",
+            "let v = if 1 == 1 { E::B(1) } else { 0 }; print(v); return 1;",
+            "lower.print_operand",
         ),
         (
-            "parameter",
-            "let mut e = E::A; e = 0; return show(e) + 1;",
-            ["E2001", "expected a number"],
+            "enum_again",
+            "let mut e = E::A; e = 0; e = E::B(3); print(e); return 1;",
+            "lower.print_operand",
+        ),
+        (
+            "unknown_way",
+            "let n = [1, 2]; let mut e = E::B(2); if n[0] == 2 { e = 0; } print(e); return 1;",
+            "lower.print_operand",
         ),
     ] {
         let main = format!("{head}fn score() -> i64 {{ {body} }}");
-        assert_refused(&format!("enum_number_{stem}"), &main, &[], &needles);
+        assert_refused(&format!("enum_address_{stem}"), &main, &[], &[needle]);
     }
     // `print` of a value of an enum with a payload is refused by name where the value comes from a
     // call, a field or an element.
