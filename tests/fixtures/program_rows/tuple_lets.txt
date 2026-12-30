@@ -39,7 +39,7 @@ fn main() -> i64 { let (a, b) = (1, 2, 3); return a + b; }
 === no_tuple | refused E2001 | expected a tuple of 2 parts
 fn main() -> i64 { let (a, b) = 5; return a + b; }
 
-=== two_values_for_three | refused E2001 | expected a tuple of 3 parts, and this is one of 2
+=== two_values_for_three | refused E2001 | expected the type `(i64, i64, i64)` here, and this is the type `(i64, i64)`
 fn s(t: (i64, i64, i64)) -> i64 { return t.0 * 100 + t.1 * 10 + t.2; }
 fn main() -> i64 { print(s((1, 2))); return 0; }
 
@@ -55,7 +55,7 @@ fn main() -> i64 { print(s((300, 2, 3))); return 0; }
 fn s(t: (i64, i64)) -> i64 { return t.0 * 10 + t.1; }
 fn main() -> i64 { print(s((1, 2, 3.5))); return 0; }
 
-=== back_to_three | refused E2001 | expected a tuple of 3 parts, and this is one of 2
+=== back_to_three | refused E2001 | expected the type `(i64, i64, i64)` here, and this is the type `(i64, i64)`
 fn s(t: (i64, i64)) -> i64 { let w: (i64, i64, i64) = t; return w.2; }
 fn main() -> i64 { print(s((1, 2, 3))); return 0; }
 
