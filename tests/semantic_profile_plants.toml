@@ -75,7 +75,7 @@ judged = [
   { label = "an unknown profile is red", want = "float is no profile", old = "\nop/add\tfloat-strict\t", new = "\nop/add\tfloat\t" },
   { label = "a row that stands twice is red", want = "control/block_arg (strict-int) stands 2 times", old = "\ncontrol/block_expr\t", new = "\ncontrol/block_arg\t" },
   { label = "a native-only fixture cited for the MLIR suite is red", want = "no program XS:native-int-div-rem runs", at = ["op/add", "strict-int", "mlir-x86-64"], cell = "works XS:native-int-div-rem" },
-  { label = "a native-only fixture that the native backend refuses shows no native value", want = "no program NC:native-f64-sqrt runs", at = ["type/f64", "float-strict", "native-x86-64"], cell = "works NC:native-f64-sqrt" },
+  { label = "a native-only fixture that the native backend refuses shows no native value", want = "no program NC:native-block-value runs", at = ["type/f64", "float-strict", "native-x86-64"], cell = "works NC:native-block-value" },
   { label = "a fixture of the MLIR suite cited for the MLIR step of the canary gate is red", want = "no program NM:collatz runs", at = ["op/add", "strict-int", "mlir-arm64"], cell = "works NM:collatz" },
   { label = "a row that is gone is red", want = "control/: 37 rows", old = "\ncontrol/block_expr\t", new = "\ntypes/block_expr\t" },
 ]
@@ -409,7 +409,7 @@ rows = [
   ["NC", "collatz", "native-x86-64", true],
   ["NC", "dot-l2-q16", "native-x86-64", false],
   ["NC", "native-int-div-rem", "native-x86-64", true],
-  ["NC", "native-f64-sqrt", "native-x86-64", false],
+  ["NC", "native-f64-sqrt", "native-x86-64", true],
   ["NM", "native-int-div-rem", "mlir-x86-64", true],
   ["NM", "native-f64-sqrt", "mlir-arm64", true],
   ["NM", "native-f64-sqrt", "native-x86-64", false],

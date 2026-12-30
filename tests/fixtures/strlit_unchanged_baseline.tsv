@@ -1503,8 +1503,6 @@ examples/mindc_mind/testdata/native_alloc_bounded/rt/reclaim_rounds.mind	err:1	e
 examples/mindc_mind/testdata/native_cols/kernels_driver.mind	err:1	err:1
 examples/mindc_mind/testdata/native_cols/numbers_driver.mind	err:1	err:1
 examples/mindc_mind/testdata/native_cols/walk_kinds_driver.mind	err:1	err:1
-examples/mindc_mind/testdata/native_lane_values/inline_narrow.mind	err:1	err:1
-examples/mindc_mind/testdata/native_lane_values/inline_narrow_full.mind	err:1	err:1
 examples/mindc_mind/testdata/native_lane_values/nb_opt_lsra_cases.mind	err:1	err:1
 examples/mindc_mind/testdata/native_lane_values/own_head_cases.mind	err:1	err:1
 examples/mindc_mind/testdata/native_lsra/type_gaps_full.mind	err:1	err:1
