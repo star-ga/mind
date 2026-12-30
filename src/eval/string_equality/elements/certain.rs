@@ -3,21 +3,25 @@
 // Part of the MIND project (Machine Intelligence Native Design).
 
 //! The refusals that need a read: a local name gets a value of another kind, and a line that runs
-//! next, in the same list of statements, reads it wrongly. Everything else about such a value is
-//! a warning. The value is a written record of another layout with a read of a field of another
-//! type (see `declared`); the print of a stored text is in `printed`.
+//! next, in the same list of statements, uses a word that it reads wrongly. Everything else about
+//! such a value is a warning. The value is a written record of another layout, in a variable or in a
+//! field of one, with a read of a field of another type (see `declared`), also under a second name;
+//! the print of a stored text is in `printed`.
+
+use std::cell::RefCell;
+use std::collections::BTreeMap;
 
 use crate::ast::{Literal, Node, TypeAnn};
 use crate::type_checker::nerve_walk;
 
-use super::super::borders::named;
-use super::super::facts::{Decls, Env, Fact, site};
+use super::super::facts::{Decls, Env, Fact, fn_key, site};
 use super::declared::Read;
+use super::written;
 
 /// What one part of a line does before it reads the field that is looked for.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Step {
-    /// It reads that field.
+    /// It uses a value that is read wrongly.
     Found,
     /// The next part runs, and the record is as it was.
     Next,
@@ -25,35 +29,18 @@ pub(super) enum Step {
     Stop,
 }
 
-/// Says of a name or a call, and of the chain of fields that is read of it, whether that read
-/// gives a wrong value.
-type Wrong<'a> = dyn Fn(&Node, &[&str]) -> bool + 'a;
+/// A name or a call, and the fields that are read of it one after the other: `a.p.x` is `a` with
+/// `p`, `x`, and `a` alone has none.
+type Chain<'a> = (&'a Node, Vec<&'a str>);
 
-/// The first of `parts` that is not [`Step::Next`], for the record that `name` holds.
-pub(super) fn first<'a>(
-    parts: impl IntoIterator<Item = &'a Node>,
-    name: &str,
-    wrong: &Wrong<'_>,
-) -> Step {
-    let mut steps = parts.into_iter().map(|part| scan(part, name, wrong));
-    steps.find(|step| *step != Step::Next).unwrap_or(Step::Next)
-}
-
-/// Is `node` the name `name`?
-pub(super) fn is_name(node: &Node, name: &str) -> bool {
-    matches!(node, Node::Lit(Literal::Ident(n), _) if n == name)
-}
-
-/// The name or the call that `node` reads fields of, and these fields one after the other: `a.p.x`
-/// is `a` with `p`, `x`, and `a` alone has none.
-fn path(node: &Node) -> Option<(&Node, Vec<&str>)> {
+fn chain(node: &Node) -> Option<Chain<'_>> {
     match node {
         Node::Lit(Literal::Ident(_), _) | Node::Call { .. } => Some((node, Vec::new())),
-        Node::Paren(inner, _) => path(inner),
+        Node::Paren(inner, _) => chain(inner),
         Node::FieldAccess {
             receiver, field, ..
         } => {
-            let (root, mut fields) = path(receiver)?;
+            let (root, mut fields) = chain(receiver)?;
             fields.push(field.as_str());
             Some((root, fields))
         }
@@ -61,80 +48,192 @@ fn path(node: &Node) -> Option<(&Node, Vec<&str>)> {
     }
 }
 
-fn scan(node: &Node, name: &str, wrong: &Wrong<'_>) -> Step {
-    if let Some((root, fields)) = path(node) {
-        if !fields.is_empty() && wrong(root, &fields) {
-            return Step::Found;
-        }
-        if is_name(root, name) {
-            return match fields.is_empty() {
-                // The record goes elsewhere: another name or a call may write into it.
-                true => Step::Stop,
-                false => Step::Next,
-            };
+/// The search for a line that uses a field which it misreads: a literal of one record type stands
+/// in a place of another one, and the lines behind it run one after the other.
+pub(super) struct Search<'a> {
+    decls: &'a Decls,
+    /// The declared record type of the place, and the one of the literal.
+    records: (&'a str, &'a str),
+    literal: &'a Node,
+    env: &'a Env,
+    /// The place: a name and the fields that lead to the record, `h` and `a` for `h.a`.
+    name: &'a str,
+    to: Vec<&'a str>,
+    /// The function whose call gives the record, too.
+    function: Option<&'a str>,
+    /// The other names that a line gives the record or what it reads of it.
+    names: RefCell<BTreeMap<&'a str, Chain<'a>>>,
+}
+
+impl<'a> Search<'a> {
+    pub(super) fn new(
+        decls: &'a Decls,
+        records: (&'a str, &'a str),
+        (literal, env): (&'a Node, &'a Env),
+        (name, to): (&'a str, Vec<&'a str>),
+        function: Option<&'a str>,
+    ) -> Self {
+        Search {
+            decls,
+            records,
+            literal,
+            env,
+            name,
+            to,
+            function,
+            names: RefCell::default(),
         }
     }
-    let go = |node: &Node| scan(node, name, wrong);
-    // These parts run, and what comes after them may not.
-    let last = |step: Step| match step {
-        Step::Next => Step::Stop,
-        step => step,
-    };
-    match node {
-        Node::Lit(..) => Step::Next,
-        Node::Paren(inner, _) => go(inner),
-        Node::Neg { operand, .. } | Node::Not { operand, .. } | Node::BitNot { operand, .. } => {
-            go(operand)
-        }
-        Node::As { expr, .. } => go(expr),
-        Node::FieldAccess { receiver, .. } => go(receiver),
-        Node::Binary { left, right, .. } => first([&**left, &**right], name, wrong),
-        #[cfg(feature = "std-surface")]
-        Node::Bitwise { left, right, .. } => first([&**left, &**right], name, wrong),
-        Node::Tuple { elements, .. } | Node::ArrayLit { elements, .. } => {
-            first(elements, name, wrong)
-        }
-        Node::StructLit { fields, .. } => first(fields.iter().map(|f| &f.value), name, wrong),
-        Node::Let {
-            name: bound, value, ..
-        }
-        | Node::Assign {
-            name: bound, value, ..
-        } => {
-            // A field that only gets a second name is not surely used: the line runs on.
-            let only_named = path(value).is_some_and(|(root, fields)| {
-                !fields.is_empty() && (is_name(root, name) || wrong(root, &fields))
-            });
-            let step = match only_named {
-                true => Step::Next,
-                false => go(value),
-            };
-            match bound == name {
-                true => last(step),
-                false => step,
+
+    /// Does one of `lines`, which run one after the other, surely use a misread value?
+    pub(super) fn finds(&self, lines: &'a [Node]) -> bool {
+        self.names.borrow_mut().clear();
+        self.first(lines) == Step::Found
+    }
+
+    /// The first of `parts` that is not [`Step::Next`].
+    fn first(&self, parts: impl IntoIterator<Item = &'a Node>) -> Step {
+        let mut steps = parts.into_iter().map(|part| self.scan(part));
+        steps.find(|step| *step != Step::Next).unwrap_or(Step::Next)
+    }
+
+    /// The fields that `node` reads of the place, beginning with those that lead to the record;
+    /// `None` for a value of anything else.
+    fn read(&self, node: &'a Node) -> Option<Chain<'a>> {
+        let (mut root, mut fields) = chain(node)?;
+        if let Node::Lit(Literal::Ident(name), _) = root {
+            if let Some((of, first)) = self.names.borrow().get(name.as_str()) {
+                root = of;
+                fields.splice(0..0, first.iter().copied());
             }
         }
-        Node::LetTuple { names, value, .. } => match names.iter().any(|n| n == name) {
-            true => last(go(value)),
-            false => go(value),
-        },
-        Node::Logical { left, .. } => last(go(left)),
-        Node::If { cond, .. } | Node::Assert { cond, .. } => last(go(cond)),
-        Node::Match { scrutinee, .. } => last(go(scrutinee)),
-        Node::Return {
-            value: Some(value), ..
-        }
-        | Node::FieldAssign { value, .. } => last(go(value)),
-        Node::Call { args, .. } | Node::Print { args, .. } => last(first(args, name, wrong)),
-        Node::MethodCall { receiver, args, .. } => {
-            let parts = std::iter::once(&**receiver).chain(args);
-            last(first(parts, name, wrong))
-        }
-        Node::IndexAccess {
-            receiver, index, ..
-        } => last(first([&**receiver, &**index], name, wrong)),
-        _ => Step::Stop,
+        let held = match root {
+            Node::Call { callee, .. } => self.function == Some(fn_key(callee)),
+            root => is_name(root, self.name),
+        };
+        held.then_some((root, fields))
     }
+
+    /// What is read of the record itself: `None` where `fields` do not lead behind it.
+    fn behind<'f>(&self, fields: &'f [&'a str]) -> Option<&'f [&'a str]> {
+        let behind = fields.strip_prefix(self.to.as_slice())?;
+        (!behind.is_empty()).then_some(behind)
+    }
+
+    /// Do the fields `fields` of the place give another word than the declared one?
+    fn is_wrong(&self, fields: &[&'a str]) -> bool {
+        let (records, value) = (self.records, self.literal);
+        let behind = self.behind(fields);
+        behind.is_some_and(|path| self.decls.misreads(records, path, value, self.env))
+    }
+
+    /// Has a name with the written type `ann` the declared type of what `fields` read? A name of
+    /// another record type reads the record by that type.
+    fn keeps_type(&self, fields: &[&'a str], ann: Option<&TypeAnn>) -> bool {
+        let Some(path) = fields.strip_prefix(self.to.as_slice()) else {
+            return false;
+        };
+        let Some(ann) = ann else {
+            return true;
+        };
+        let start = Some(Fact::Record(self.records.0.to_string()));
+        let declared = path.iter().fold(start, |of, field| match of? {
+            Fact::Record(owner) => self.decls.written_field_fact(&owner, field),
+            _ => None,
+        });
+        declared.is_some_and(|declared| declared == self.decls.fact_in(ann, self.env))
+    }
+
+    /// A line gives the name `bound` the value `value`.
+    fn bind(&self, bound: &'a str, ann: Option<&TypeAnn>, value: &'a Node) -> Step {
+        let read = self.read(value);
+        let named = read.filter(|(_, fields)| {
+            // A value that only gets another name is not used yet: the line runs on.
+            self.is_wrong(fields) || self.keeps_type(fields, ann)
+        });
+        let step = match named.is_some() {
+            true => Step::Next,
+            false => self.scan(value),
+        };
+        let mut names = self.names.borrow_mut();
+        names.remove(bound);
+        if bound == self.name {
+            return last(step);
+        }
+        names.extend(named.map(|read| (bound, read)));
+        step
+    }
+
+    fn scan(&self, node: &'a Node) -> Step {
+        if let Some((_, fields)) = self.read(node) {
+            return match self.behind(&fields) {
+                Some(_) if self.is_wrong(&fields) => Step::Found,
+                Some(_) => Step::Next,
+                None if fields.is_empty() || self.to.starts_with(&fields) => {
+                    // The record goes elsewhere: another name or a call may write into it.
+                    Step::Stop
+                }
+                None => Step::Next,
+            };
+        }
+        let go = |node: &'a Node| self.scan(node);
+        match node {
+            Node::Lit(..) => Step::Next,
+            Node::Paren(inner, _) => go(inner),
+            Node::Neg { operand, .. }
+            | Node::Not { operand, .. }
+            | Node::BitNot { operand, .. } => go(operand),
+            Node::As { expr, .. } => go(expr),
+            Node::FieldAccess { receiver, .. } => go(receiver),
+            Node::Binary { left, right, .. } => self.first([&**left, &**right]),
+            #[cfg(feature = "std-surface")]
+            Node::Bitwise { left, right, .. } => self.first([&**left, &**right]),
+            Node::Tuple { elements, .. } | Node::ArrayLit { elements, .. } => self.first(elements),
+            Node::StructLit { fields, .. } => self.first(fields.iter().map(|f| &f.value)),
+            Node::Let {
+                name, ann, value, ..
+            } => self.bind(name, ann.as_ref(), value),
+            Node::Assign { name, value, .. } => self.bind(name, None, value),
+            Node::LetTuple { names, value, .. } => {
+                let step = go(value);
+                let bound = |name: &str| names.iter().any(|n| n == name);
+                self.names.borrow_mut().retain(|name, _| !bound(name));
+                match bound(self.name) {
+                    true => last(step),
+                    false => step,
+                }
+            }
+            Node::Logical { left, .. } => last(go(left)),
+            Node::If { cond, .. } | Node::Assert { cond, .. } => last(go(cond)),
+            Node::Match { scrutinee, .. } => last(go(scrutinee)),
+            Node::Return {
+                value: Some(value), ..
+            }
+            | Node::FieldAssign { value, .. } => last(go(value)),
+            Node::Call { args, .. } | Node::Print { args, .. } => last(self.first(args)),
+            Node::MethodCall { receiver, args, .. } => {
+                let parts = std::iter::once(&**receiver).chain(args);
+                last(self.first(parts))
+            }
+            Node::IndexAccess {
+                receiver, index, ..
+            } => last(self.first([&**receiver, &**index])),
+            _ => Step::Stop,
+        }
+    }
+}
+
+/// These parts run, and what comes after them may not.
+fn last(step: Step) -> Step {
+    match step {
+        Step::Next => Step::Stop,
+        step => step,
+    }
+}
+
+/// Is `node` the name `name`?
+fn is_name(node: &Node, name: &str) -> bool {
+    matches!(node, Node::Lit(Literal::Ident(n), _) if n == name)
 }
 
 /// The written type of the `let` in `before`, a list of statements, that binds the name at the
@@ -269,44 +368,89 @@ impl Decls {
             && !self.reads_one_layout((a, b), path, value, env)
     }
 
-    /// Judge the statement `at` of the list `stmts` where it binds or assigns a local of a
-    /// declared record type: refuse a record of another layout that the name gets there when a
-    /// line that runs next reads a field of it wrongly.
+    /// Judge the statement `at` of the list `stmts` where it gives a local or a field a record:
+    /// refuse a record of another layout at a place of a declared type when a line that runs next
+    /// uses a field that it reads wrongly.
     pub(in super::super) fn judge_reads(&self, stmts: &[Node], at: usize, env: &Env) {
         self.one_type(&stmts[at], env);
         let lines = (&stmts[..at], &stmts[at + 1..]);
         match &stmts[at] {
             Node::Let {
-                name,
-                ann: Some(ty),
-                value,
-                ..
+                name, ann, value, ..
             } => {
-                let declared = self.fact_in(ty, env);
-                match declared {
-                    Fact::Record(_) => self.judge_read(&declared, name, value, lines, env),
-                    _ => self.judge_prints(&declared, name, value, lines.1, env),
+                let declared = ann.as_ref().map(|ty| self.fact_in(ty, env));
+                match &declared {
+                    Some(Fact::Record(_)) | None => {}
+                    Some(declared) => self.judge_prints(declared, name, value, lines.1, env),
                 }
+                self.judge_place(declared.as_ref(), (name, Vec::new()), value, lines, env);
             }
             Node::Assign { name, value, .. } => {
                 let bound = env.get(name).and_then(|bound| bound.site);
-                let Some(ty) = bound.and_then(|(of, _)| declared_here(&stmts[..at], of)) else {
+                let ty = bound.and_then(|(of, _)| declared_here(&stmts[..at], of));
+                let declared = ty.map(|ty| self.fact_in(ty, env));
+                self.judge_place(declared.as_ref(), (name, Vec::new()), value, lines, env);
+            }
+            Node::FieldAssign {
+                receiver,
+                field,
+                value,
+                ..
+            } => {
+                let Some((Node::Lit(Literal::Ident(name), _), mut to)) = chain(receiver) else {
                     return;
                 };
-                let declared = self.fact_in(ty, env);
-                if matches!(declared, Fact::Record(_)) {
-                    self.judge_read(&declared, name, value, lines, env);
-                }
+                let Fact::Record(owner) = self.value_fact(receiver, env) else {
+                    return;
+                };
+                to.push(field);
+                let declared = self.written_field_fact(&owner, field);
+                self.judge_place(declared.as_ref(), (name, to), value, lines, env);
             }
             _ => {}
         }
     }
 
-    /// `name` gets `value` between the lines `before` and `next`.
+    /// The place gets `value`: judge it, and each record that is written out in a field of it.
+    fn judge_place<'a>(
+        &'a self,
+        declared: Option<&'a Fact>,
+        (name, to): (&'a str, Vec<&'a str>),
+        value: &'a Node,
+        lines: (&'a [Node], &'a [Node]),
+        env: &'a Env,
+    ) {
+        if let Some(declared @ Fact::Record(_)) = declared {
+            self.judge_read(declared, (name, to.clone()), value, lines, env);
+        }
+        let Node::StructLit {
+            name: of, fields, ..
+        } = written(value)
+        else {
+            return;
+        };
+        let Some(owner) = self.literal_struct(of) else {
+            return;
+        };
+        // A place of another record type reads the fields by that type: `judge_read` has done it.
+        if declared.is_some_and(|declared| *declared != Fact::Record(owner.clone())) {
+            return;
+        }
+        for field in fields {
+            if !matches!(written(&field.value), Node::StructLit { .. }) {
+                continue;
+            }
+            let declared = self.written_field_fact(&owner, &field.name);
+            let to = [&to[..], &[field.name.as_str()]].concat();
+            self.judge_place(declared.as_ref(), (name, to), &field.value, lines, env);
+        }
+    }
+
+    /// The place gets `value` between the lines `before` and `next`.
     fn judge_read(
         &self,
         declared: &Fact,
-        name: &str,
+        place: (&str, Vec<&str>),
         value: &Node,
         (before, next): (&[Node], &[Node]),
         env: &Env,
@@ -321,13 +465,9 @@ impl Decls {
         if self.reads_as(a, b) == Read::Right {
             return;
         }
-        let wrong = |root: &Node, fields: &[&str]| {
-            is_name(root, name) && self.misreads((a, b), fields, literal, env)
-        };
-        if first(next, name, &wrong) == Step::Found {
-            let names = named(declared).zip(named(&found));
-            let text = names.map(|(a, b)| (format!("{a} here, and this is {b}"), false));
-            self.misplace(text, value.span());
+        if Search::new(self, (a, b), (literal, env), place, None).finds(next) {
+            let text = self.other_text(declared, &found);
+            self.misplace(Some((text, false)), value.span());
         }
     }
 }

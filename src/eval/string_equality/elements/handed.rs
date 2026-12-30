@@ -6,13 +6,13 @@
 //! The walk gives it a warning. It is refused where a line that surely runs reads another word of
 //! it: a line of the body that gets the argument, or a line that calls the function that gives it.
 
-use crate::ast::{FnDefData, Node, TypeAnn};
+use crate::ast::{FnDefData, Node};
 use crate::type_checker::nerve_walk;
 
 use super::super::RefusedKind;
 use super::super::facts::{Decls, Env, Fact, fn_key};
 use super::bare;
-use super::certain::{Step, first, is_name, literal_of};
+use super::certain::{Search, literal_of};
 
 /// One such record, at the place of its warning.
 pub(in super::super) struct Handed {
@@ -103,31 +103,18 @@ impl Decls {
         if record.parameter == Some(0) && self.names_field(b, &record.function) {
             return false;
         }
-        let another = |fields: &[&str]| self.misreads((a, b), fields, literal, &record.env);
-        let named = |lines: &[Node], name: &str| {
-            let wrong = |root: &Node, fields: &[&str]| is_name(root, name) && another(fields);
-            first(lines, name, &wrong) == Step::Found
+        let search = |name, function| {
+            let place = (name, Vec::new());
+            Search::new(self, (a, b), (literal, &record.env), place, function)
         };
         if let Some(index) = record.parameter {
             let parameter = function.params.get(index);
-            return parameter.is_some_and(|p| named(&function.body, &p.name));
+            return parameter.is_some_and(|p| search(&p.name, None).finds(&function.body));
         }
-        let calls = |node: &Node| matches!(node, Node::Call { callee, .. } if fn_key(callee) == record.function);
-        let of_type = |ann: &Option<TypeAnn>| {
-            let written = ann.as_ref().map(|ty| self.fact_in(ty, &record.env));
-            written.is_none_or(|written| written == record.declared)
-        };
-        // The record is read at the call itself, or by the name that the call is bound to: a name
-        // of another written type reads it by that type.
-        let wrong = |root: &Node, fields: &[&str]| calls(root) && another(fields);
+        // The record is read at the call itself, or by the name that the call is bound to.
+        let calls = search("", Some(&record.function));
         gives_once(function)
-            && functions.iter().any(|fd| {
-                fd.body.iter().enumerate().any(|(at, stmt)| {
-                    first([stmt], "", &wrong) == Step::Found
-                        || matches!(stmt, Node::Let { name, ann, value, .. }
-                            if calls(value) && of_type(ann) && named(&fd.body[at + 1..], name))
-                })
-            })
+            && (functions.iter()).any(|fd| (0..fd.body.len()).any(|at| calls.finds(&fd.body[at..])))
     }
 
     /// Is `function` the name `{record}_{field}` for a field of the record `record`?

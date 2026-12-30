@@ -33,6 +33,8 @@ pub(super) struct Uses {
     pub(super) changed: BTreeSet<String>,
     /// The first value of each `let`.
     pub(super) lets: BTreeSet<Place>,
+    /// The values that a `let` writes for a name that no line reads, and their written parts.
+    pub(super) unread: BTreeSet<Place>,
     /// Those of a name that only loads of the machine read: it holds an address on purpose.
     pub(super) loaded: BTreeSet<Place>,
     /// The casts that are compared with the null: `v as i64 == 0`.
@@ -64,6 +66,7 @@ impl Uses {
         // How often a name is read, and how often as the address of a load.
         let mut reads: BTreeMap<&str, (usize, usize)> = BTreeMap::new();
         let mut lets = Vec::new();
+        let mut values: Vec<(&str, &Node)> = Vec::new();
         for stmt in body {
             walk(stmt, &mut |node| match node {
                 Node::Let { name, value, .. } => {
@@ -72,6 +75,7 @@ impl Uses {
                     }
                     lets.push((name.as_str(), place(value.span())));
                     lets.push((name.as_str(), place(plain(value).span())));
+                    values.push((name.as_str(), &**value));
                 }
                 Node::Lit(Literal::Ident(name), _) => reads.entry(name).or_default().0 += 1,
                 Node::Call { callee, args, span } => {
@@ -110,6 +114,11 @@ impl Uses {
                     }
                 }
                 _ => {}
+            });
+        }
+        for (_, value) in values.iter().filter(|(name, _)| !reads.contains_key(name)) {
+            parts(value, &mut |part| {
+                uses.unread.insert(place(part.span()));
             });
         }
         let surely = surely_followed(body);
@@ -160,6 +169,24 @@ pub(super) fn plain(node: &Node) -> &Node {
     match node {
         Node::Paren(inner, _) => plain(inner),
         node => node,
+    }
+}
+
+/// Give `out` the value `node` and each part of it that is written out here.
+fn parts<'a>(node: &'a Node, out: &mut impl FnMut(&'a Node)) {
+    out(node);
+    match node {
+        Node::Paren(inner, _) => parts(inner, out),
+        Node::Tuple { elements, .. } | Node::ArrayLit { elements, .. } => {
+            elements.iter().for_each(|part| parts(part, out));
+        }
+        Node::StructLit { fields, .. } => {
+            fields.iter().for_each(|field| parts(&field.value, out));
+        }
+        Node::Call { callee, args, .. } if matches!(callee.as_str(), "Some" | "Ok" | "Err") => {
+            args.iter().for_each(|part| parts(part, out));
+        }
+        _ => {}
     }
 }
 

@@ -111,6 +111,21 @@ impl Decls {
         !same || self.first_other(open).is_some()
     }
 
+    /// Has the record `a` a field of 8 bytes with the type of the part for each of `parts`, where
+    /// a tuple has that part?
+    pub(super) fn has_the_parts(&self, a: &str, parts: &[Fact]) -> bool {
+        let fields = self.layout(a).unwrap_or_default();
+        let open = Open::default();
+        let mut fields = fields.iter();
+        let same = parts.iter().all(|want| {
+            fields.next().is_some_and(|(_, ty)| {
+                let whole = !self.is_inline(ty) && struct_field_width(&self.resolve(ty)).0 == 8;
+                whole && self.same_word(want, &self.typed_fact(ty), &open)
+            })
+        });
+        same && self.first_other(open).is_none()
+    }
+
     /// Compare each pair of records one time, at any depth: a record can hold its own type.
     fn first_other(&self, open: Open) -> Option<String> {
         let mut seen = BTreeSet::new();

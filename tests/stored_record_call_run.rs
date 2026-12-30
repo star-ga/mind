@@ -2,8 +2,9 @@
 // Licensed under the Apache License, Version 2.0.
 // Part of the MIND project (Machine Intelligence Native Design).
 
-//! A record of another layout that a function gets or gives back is refused. A record that has each
-//! field of the declared one at its place is a warning, and the program is built.
+//! A record of another layout that a function gets or gives back: refused where the lines of that
+//! function, or the line that calls it, surely read a field at another place or of another type.
+//! Everything else is a warning, and the program is built.
 #![cfg(all(
     unix,
     feature = "mlir-build",
@@ -15,7 +16,7 @@ mod common;
 
 use common::project_parity::{assert_build, assert_refused, check};
 
-/// `(name, program)`: each one built. Some gave another value than the field that they name.
+/// `(name, program)`: each one built, and gave another value than the fields that it names.
 const REFUSED: &[(&str, &str)] = &[
     (
         "swapped_argument",
@@ -105,6 +106,10 @@ fn score() -> i64 { return f(B { y: 3, x: 4 }); }"#,
 struct B { y: f64, x: i64 }
 fn score() -> i64 { let b: B = B { y: 7.5, x: 4 }; let a: A = b; return a.x; }"#,
     ),
+];
+
+/// `(name, program)`: each one gives 7 and is built with a warning.
+const WARNED: &[(&str, &str)] = &[
     (
         "the_field_that_is_read_is_at_its_place",
         r#"struct A { xs: [i64; 2] }
@@ -138,6 +143,13 @@ fn score() -> i64 { let b: B = A { x: 7 }; return f(b); }"#,
 struct B { y: i64, x: i64 }
 fn f(a: A) -> i64 { return a.x; }
 fn score() -> i64 { let mut b: B = B { y: 3, x: 4 }; b = A { x: 7, y: 5 }; return f(b); }"#,
+    ),
+    (
+        "a_field_at_its_byte_behind_one_more_field",
+        r#"struct A { a: i32, b: i64 }
+struct B { a: i32, c: i32, b: i64 }
+fn f(p: A) -> i64 { return p.b; }
+fn score() -> i64 { return f(B { a: 1, c: 2, b: 7 }); }"#,
     ),
     (
         "a_name_with_stores_into_its_fields",
@@ -203,15 +215,6 @@ fn score() -> i64 { return make(1).x; }"#,
     ),
 ];
 
-/// `(name, program)`: each one gives 7 and is built with a warning.
-const WARNED: &[(&str, &str)] = &[(
-    "a_field_at_its_byte_behind_one_more_field",
-    r#"struct A { a: i32, b: i64 }
-struct B { a: i32, c: i32, b: i64 }
-fn f(p: A) -> i64 { return p.b; }
-fn score() -> i64 { return f(B { a: 1, c: 2, b: 7 }); }"#,
-)];
-
 #[test]
 fn a_record_that_is_surely_misread_behind_a_call_is_refused() {
     for (name, program) in REFUSED {
@@ -226,7 +229,7 @@ fn a_record_that_is_surely_misread_behind_a_call_is_refused() {
 }
 
 #[test]
-fn a_record_with_each_field_at_its_place_is_warned() {
+fn a_record_that_is_read_rightly_or_perhaps_not_at_all_is_warned() {
     for (name, program) in WARNED {
         let (status, log) = check(&format!("record_call_check_{name}"), program, &[]);
         assert_eq!(status, 0, "{name}:\n{log}");

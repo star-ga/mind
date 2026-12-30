@@ -33,6 +33,7 @@ mod printed;
 mod same_layout;
 pub(super) mod type_names;
 mod type_text;
+mod unread;
 pub(super) mod unseen;
 
 use clash::{A_NUMBER, A_STRING};

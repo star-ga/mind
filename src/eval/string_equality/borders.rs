@@ -258,6 +258,7 @@ impl Decls {
             if let Some(found) = found {
                 let span = self.holder(value, fact, env).span();
                 self.misplace_address(found, (declared, fact), span);
+                self.note_other_enum((declared, fact), value, span);
             }
         }
     }

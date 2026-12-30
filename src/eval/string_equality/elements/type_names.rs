@@ -20,6 +20,7 @@ use super::super::borders::refused;
 use super::super::facts::{CLOSURE_RECORD, Decls, Env, Fact};
 use super::super::kinds::{Family, Num, SCALAR_NAMES};
 use super::super::members::is_store;
+use super::super::refusals::LAYOUT_IS_REFUSED;
 use super::super::slots::struct_key;
 use super::super::sums::Variant;
 use super::declared::Read;
@@ -29,6 +30,12 @@ use super::{bare, inside};
 
 /// The records of std that are the handle of a collection: a list or a map stands for them.
 const COLLECTIONS: &[&str] = &["Vec", "Map", "Set"];
+
+/// How a value of another layout is read: a field of it may be read rightly, or by nobody.
+const OTHER_LAYOUT: Read = match LAYOUT_IS_REFUSED {
+    true => Read::Wrong,
+    false => Read::Warned,
+};
 
 /// What a place asks of the type of a value.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -184,7 +191,7 @@ impl Decls {
             (Fact::Record(a), Fact::Record(b)) => {
                 let known = self.knows_struct(b) || b.starts_with(CLOSURE_RECORD);
                 match known && !self.one_record(a, b) {
-                    true if self.other_field(a, b).is_some() => Read::Wrong,
+                    true if self.other_field(a, b).is_some() => OTHER_LAYOUT,
                     true => Read::Warned,
                     false => Read::Right,
                 }
@@ -209,6 +216,7 @@ impl Decls {
             // A tuple has 8 bytes for each part, and a record keeps each field in its own width.
             (Fact::Tuple(a, _), Fact::Record(b)) if a.len() > 1 => {
                 match is_unseen(b) || self.knows_struct(b) {
+                    true if self.has_the_parts(b, a) => OTHER_LAYOUT,
                     true => Read::Wrong,
                     false => Read::Right,
                 }
