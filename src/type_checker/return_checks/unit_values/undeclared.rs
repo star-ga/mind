@@ -5,10 +5,10 @@
 //! The result of a function that declares none. `fn raw(x: u64) { x }` is built, but no type of its
 //! last value reaches the call, which reads it as an `i64`: a large `u64` was below 0, and a `u8` had
 //! 64 bits. A call whose value is read keeps the value of 0.10.8 and gets a warning, and release 0.11
-//! refuses it, where such a read changes the value or where no line shows its type. No build has a
-//! place for a float there: `unbuilt` refuses it (E2001) in front of an artifact. An `i64`, a `bool`,
-//! a text, an enum and a record of them are read rightly and stay. A call that is a statement stays,
-//! and so does one in a place whose type is unit.
+//! refuses it, where such a read changes the value or where no line shows its type. An MLIR build of
+//! this release refuses a float there: `unbuilt` names it (E2001) in front of an artifact. An `i64`, a
+//! `bool`, a text, an enum and a record of them are read rightly and stay. A call that is a statement
+//! stays, and so does one in a place whose type is unit.
 //
 // Rust today; the MIND replacement is the type pass of the self-hosted checker.
 
@@ -164,7 +164,10 @@ pub(super) fn check(
 }
 
 /// What the warning says of a float: a function that declares no result gives an `i64` in a build.
-const NO_BUILD: &str = ", which no build has a place for";
+const NO_BUILD: &str = ", which an MLIR build refuses";
+/// How the warning ends, and how the refusal of an MLIR build ends in its place.
+const LATER: &str = "release 0.11 refuses it (E2001)";
+const NOW: &str = "this release builds no float there";
 
 /// The warning for a call of `name` at `span` that gives a value with `read`.
 fn report(name: &str, read: &Read, src: &str, file: Option<&str>, span: Span) -> Option<Pretty> {
@@ -190,21 +193,21 @@ fn report(name: &str, read: &Read, src: &str, file: Option<&str>, span: Span) ->
              `fn {name}(..) -> i64`"
         ),
     };
-    let text = format!(
-        "this call reads an `i64`, and the function {says}; release 0.11 refuses it ({TYPE_ERR_CODE})"
-    );
+    let text = format!("this call reads an `i64`, and the function {says}; {LATER}");
     let mut warning = diag_from_span(src, file, text, span, VALUE_CHANGE_CODE);
     warning.severity = Severity::Warning;
     Some(warning)
 }
 
-/// The refusals (E2001) for a built program among the reports of the type check: a float has no
-/// place in the result of a function that declares none.
+/// The refusals (E2001) of an MLIR build among the reports of the type check: one for each read of a
+/// float from a function that declares no result. 0.10.8 built one where a list, an `Option` or a map
+/// of floats held whole numbers, and ended in an error of the MLIR tools for a real float.
 pub(crate) fn unbuilt(found: &[Pretty]) -> Vec<Pretty> {
     let floats = found.iter().filter(|d| d.message.contains(NO_BUILD));
     let refuse = |warning: &Pretty| Pretty {
         code: TYPE_ERR_CODE,
         severity: Severity::Error,
+        message: warning.message.replace(LATER, NOW),
         ..warning.clone()
     };
     floats.map(refuse).collect()

@@ -217,11 +217,13 @@ fn a_function_without_a_result_type_gives_the_value_of_0_10_8() {
     tested("no_result_test", &run, &[], 1);
 }
 
-/// 0.10.8 took a float in the check and in a test run, and no build had a place for it. The type of
-/// the argument of a generic function is not known there.
+/// 0.10.8 took a float in the check and in a test run. Its MLIR build of a float that is calculated,
+/// as in these rows, ended in an error of the MLIR tools, and this release names the call: the refusal
+/// says what this release does. The type of the argument of a generic function is not known there.
 #[test]
-fn a_build_refuses_what_it_has_no_place_for() {
-    const NO_BUILD: &str = "which no build has a place for";
+fn a_build_refuses_a_float_that_is_calculated() {
+    const WARNS: &str = "which an MLIR build refuses";
+    const REFUSES: &str = "drop the value that ends it; this release builds no float there";
     let half = "fn half(x: f64) { x * 0.5 }";
     let single = "fn half(x: f32) { x * 0.5 }";
     let near = [
@@ -231,12 +233,12 @@ fn a_build_refuses_what_it_has_no_place_for() {
     ];
     each(&near, |(name, items, body)| {
         let (row, main) = (format!("no_result_float_{name}"), main_of(items, body));
-        stops(&row, &main, &[], "E2001", NO_BUILD);
-        warned(&row, &main, &[], CODE, NO_BUILD);
+        stops(&row, &main, &[], "E2001", REFUSES);
+        warned(&row, &main, &[], CODE, WARNS);
     });
     let far: Files = &[("util", "pub fn half(x: f64) { x * 0.5 }\n")];
     let main = main_of("import util;", "let y: f64 = util.half(3.0); print(y);");
-    stops("no_result_float_far", &main, far, "E2001", NO_BUILD);
+    stops("no_result_float_far", &main, far, "E2001", REFUSES);
     warned("no_result_float_far", &main, far, CODE, "-> f64`");
     let run = format!("{half}\n#[test]\nfn t() {{ assert half(3.0) == 1.5; }}\n");
     tested("no_result_test_of_a_float", &run, &[], 1);
