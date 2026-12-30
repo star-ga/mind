@@ -69,6 +69,7 @@ impl Typer<'_> {
         {
             self.held_float(value);
         }
+        self.hold_word(node);
         self.let_stmt(node)
     }
 

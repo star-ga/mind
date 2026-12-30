@@ -4,6 +4,7 @@
 
 //! The body of a function, typed until no later value gives a name another type.
 
+use super::float_words::float_words;
 use super::patterns::starts_low;
 use super::ty::{Int, Ty, held};
 use super::{Origin, Read, Typer, rebind};
@@ -30,6 +31,7 @@ impl Typer<'_> {
         self.mixed.low_payloads.clear();
         self.no_store = rebind::open_end(&fd.body);
         self.asked.clear();
+        self.float_words = float_words(fd).into_iter().map(Node::span).collect();
         self.result = fd.ret_type.as_ref().map(|ty| self.decls.resolve(ty));
         let result = self.start_function();
         loop {
