@@ -84,15 +84,19 @@ pub fn nblv_tables(l: i64, at: i64, words: i64, runs: i64, w: i64, m: i64) -> i6
     0
 }
 
-// 1 when the instruction of the word e at p ends a run: a jump, ret or ud2.
+// 1 when the instruction of the word e at p ends a run: a jump, ret or ud2. A piece of the bytes that stand as they
+// are ends none, also when it begins like one.
 pub fn nblv_ends(p: i64, e: i64) -> i64 {
     if e / nbsl_far() / 16 > 0 {
         return 1;
     }
+    if nbsl_use(e) == nbsl_stands() {
+        return 0;
+    }
     nblv_stops(p)
 }
 
-// ret = C3 ; ud2 = 0F 0B. A piece of the line of an assert may begin like that: nothing goes there.
+// ret = C3 ; ud2 = 0F 0B
 pub fn nblv_stops(p: i64) -> i64 {
     if nbpr_byte(p) == 195 {
         return 1;
@@ -233,7 +237,7 @@ pub fn nblv_ways(l: i64, run: i64, at: i64, e: i64) -> i64 {
     let kind: i64 = e / nbsl_far() / 16;
     let row: i64 = nblv_row(l, run);
     if kind == 0 {
-        if nblv_stops(base + at) == 1 {
+        if nblv_ends(base + at, e) == 1 {
             __mind_store_i64(row + 16, 0 - 1)
         }
         return 0;

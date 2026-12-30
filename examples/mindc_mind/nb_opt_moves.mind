@@ -28,7 +28,7 @@ import nb_opt_pack_read;
 import nb_opt_slots;
 
 // Clean the code [from, n) with the table `map` and the columns `t` of the slots, where the slots of a block have
-// the mark -2 already.
+// the mark -2 already. A piece of the bytes that stand as they are ends all that is known, by its mark in the table.
 pub fn nbmv_clean(base: i64, from: i64, n: i64, map: i64, t: i64, slots: i64) -> i64 {
     let held: i64 = __mind_alloc(16 * 8);
     let _z: i64 = nbsl_zero(held, 16);
@@ -57,6 +57,9 @@ pub fn nbmv_single(t: i64, slots: i64, slot: i64) -> i64 {
 
 // One instruction at p with the word e in the table at `m`. `s` is its single slot + 1, or 0.
 pub fn nbmv_step(p: i64, m: i64, e: i64, held: i64, s: i64) -> i64 {
+    if nbsl_use(e) == nbsl_stands() {
+        return nbsl_zero(held, 16);
+    }
     let r: i64 = nbmr_move(p);
     if s > 0 {
         if nbsl_use(e) == 1 {

@@ -349,6 +349,36 @@ pub fn slc_ways(bad: i64) -> i64 {
     b110
 }
 
+// A piece of the bytes that stand as they are (nbpk_still) says nothing of a register and ends no run, whatever it looks
+// like. Three pieces that look like harmless instructions: cmp rax,rcx = 48 39 C8 ; ret = C3 ; ud2 = 0F 0B. The mark of the
+// table alone tells them from instructions.
+pub fn slc_piece(bad: i64, k: i64, look: i64) -> i64 {
+    if bad != 0 {
+        return bad;
+    }
+    let p: i64 = __mind_alloc(16);
+    __mind_store_i64(p, look);
+    __mind_store_i64(p + 8, 0);
+    let held: i64 = __mind_alloc(16 * 8);
+    let _z: i64 = nbsl_zero(held, 16);
+    __mind_store_i64(held, 3);
+    let e: i64 = nbsl_step(p, 0, 15, 8);
+    let _s: i64 = nbmv_step(p, __mind_alloc(8), e, held, 0);
+    if __mind_load_i64(held) != 0 {
+        return k;
+    }
+    if nblv_ends(p, e) != 0 {
+        return k;
+    }
+    0
+}
+// `ud2` between two arms and at the end of a function stays, and the slots around it are shared as before.
+pub fn slc_dead(bad: i64) -> i64 {
+    let b1: i64 = slc_piece(slc_piece(slc_piece(bad, 111, 13122888), 112, 195), 113, 2831);
+    let b2: i64 = slc_level(b1, 114, nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 1089241416, 7), 72057593644026184, 7), 4222124651152399, 7), 20266198323685643, 7), 20547673298339211, 7), 3277712521, 4), 64, nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 283935048, 7), 72057593912461640, 7), 4222124651152399, 7), 20266198323685643, 7), 20547673299387787, 7), 3277712521, 4), 16, 0, 1);
+    slc_row(b2, 115, nb_le(nb_le(nb_le(nb_le(string_new(), 1089241416, 7), 72057593644026184, 7), 72057593644026696, 7), 2831, 2), 64, nb_le(nb_le(nb_le(nb_le(string_new(), 283935048, 7), 72057593912461640, 7), 72057593912462152, 7), 2831, 2), 16)
+}
+
 pub fn main() -> i64 {
-    slc_ways(slc_moves(slc_pairs(slc_framed(slc_products(slc_stops(slc_refused(slc_many(slc_shared()))))))))
+    slc_dead(slc_ways(slc_moves(slc_pairs(slc_framed(slc_products(slc_stops(slc_refused(slc_many(slc_shared())))))))))
 }
