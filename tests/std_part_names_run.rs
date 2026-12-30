@@ -81,3 +81,26 @@ fn a_function_of_a_part_keeps_the_name_of_its_module() {
         });
     }
 }
+
+/// The call stands in a module that the test imports. A function of the test file with the name does
+/// not answer there.
+#[test]
+fn a_module_of_the_program_reaches_a_part_too() {
+    for (name, args, params) in MOVED {
+        for (form, import, words) in FORMS {
+            for own in [false, true] {
+                let own_fn =
+                    format!("fn {name}({params}) -> f64 {{ assert 1 == 2; return 0.0; }}\n");
+                let main = format!(
+                    "import far;\n{}#[test]\nfn t() {{ let r: f64 = far.get(); }}\n",
+                    if own { &own_fn } else { "" },
+                );
+                let far = format!(
+                    "{import}\npub fn get() -> f64 {{ let r: f64 = {words}{name}({args}); return r; }}\n"
+                );
+                let stem = format!("std_part_far_{name}_{form}_{own}");
+                tested(&stem, &main, &[("far", &far)], 1);
+            }
+        }
+    }
+}
