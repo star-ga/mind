@@ -27492,7 +27492,11 @@ pub fn nb_emit_intrinsic_ctx(code: String, kind: i64, ids: i64, dst_id: i64, ctx
         return string_new();
     }
     if nbrw_is_kind(kind) == 1 {
-        return nbrw_emit(code, kind, ids, dst_id, nb_arena_addr() + 8, if ctx == 0 { nb_open_at(am % 2) } else { 0 });
+        return nbrw_emit(code, kind, ids, dst_id, nb_arena_addr() + 8, if ctx == 0 {
+            nb_open_at(am % 2)
+        } else {
+            0
+        });
     }
     if kind == 54 {
         return nbe_assert_trap(code);
