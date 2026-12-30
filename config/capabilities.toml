@@ -203,7 +203,8 @@ note              = '"11 unit tests under tools/pytorch_bridge/tests/" — exact
 # std/string_f64_parse.mind.
 # Raised 94 -> 102: the eight parts of std.toml.
 # Raised 102 -> 104: std/fs_text.mind and std/fs_dir.mind.
-declared  = 104
+# Raised 104 -> 113: std.detmath stands in one file for each family of functions.
+declared  = 113
 mode      = "floor"
 floor_tolerance = 4
 kind      = "glob_count"
