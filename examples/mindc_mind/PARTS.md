@@ -831,9 +831,13 @@ begin with, `p + i`, `p + i + 1`, `p + i + 2`. It runs behind the hoist, in a fu
 ends in front of the first statement that writes or binds a name of the sum. `nb_opt_base_check.mind` derives each
 group again from the new tree. After a violation the function keeps its tree; a compiler with
 `nboc_test_mode` = 1 refuses it (`opt.base.unproven`). Programs: `testdata/native_row_test`.
-The same pass gives `x / c` and `x % c` one quotient H and writes the rest as `x - H * c` (c a literal from 2 up).
-Here a statement `x = VALUE` can end the group: VALUE is read before x is written. The check reads `x - H * c` as
-`x % c` only when H is the quotient of the same x by the same c.
+The same pass gives one hidden name to a value that stands again in a block: a product, `x / c` and `x % c` (c a literal
+from 2 up), and a sum with one of them inside, of names and literals. Such a value never stops, so its `let` can stand
+in front. The larger value comes first, and its `let` is read again as a statement, so its parts can be shared too.
+`x / c` and `x % c` have one quotient H, and the rest is `x - H * c`. A name has to pay: `nbob_pays` in
+`nb_opt_base_sum.mind` counts the bytes. A statement `x = VALUE` can end the group: VALUE is read before x is written.
+The check reads each hidden name as its value, and `x - H * c` as `x % c` only when H is the quotient of the same x by
+the same c.
 
 `nb_opt_home_divide.mind`: `x / 2^k` and `x % 2^k` have their steps in the register of the result (`nbdv_final`), unless that
 is rdx, which the steps take. Only the final run writes them; the record run keeps the steps of `nb_imm_div.mind` on slots, so

@@ -1,0 +1,26 @@
+// mind: native_opt = full
+// Two places of a value with a write of one of its names between them: in an arm, a loop, a loop in a loop, a match, a value of an `if`; a second binding. Each value is large enough for a name.
+fn way(i: i64) -> Option<i64> { if i % 3 == 0 { return Some(i + 2); } return None; }
+fn walks(p: i64, n: i64, z: i64) -> i64 {
+    let mut h: i64 = 1; let mut y = z;
+    for i in 0..n {
+        let mut x = __mind_load_i64(p + i * 8);
+        h = h * 7 + x * y * 9 * z; for j in 0..2 { x = x + 5 + j; } h = h ^ (x * y * 9 * z);
+        h = h * 7 + (y - x / 13); let mut k: i64 = 0; while k < 2 { let mut m: i64 = 0; while m < 2 { y = y - 3; m = m + 1; } k = k + 1; } h = h ^ (y - x / 13);
+        h = h * 7 + x * 14 / 5; if i % 2 == 0 { h = h + 1; } else { if i % 5 == 0 { h = h + 2; } else { x = x * 3; } } h = h ^ (x * 14 / 5);
+        h = h * 7 + x * y / 15; let w = way(i); match w { Some(a) => { x = x + a; }, None => { h = h - 1; } } h = h ^ (x * y / 15);
+        h = h * 7 + x * y / 16; h = h + if h > 3 { x = x - 9; x * y / 16 } else { x * y / 16 }; h = h ^ (x * y / 16);
+        h = h * 7 + x % 17 * y; for j in 0..3 { if j == 1 { continue; } for q in 0..2 { if q + j == 3 { y = y - 40; break; } } } h = h ^ (x % 17 * y);
+        h = h * 7 + x / 18; if h % 2 == 0 { let x = h % 1000; h = h * 3 + x / 18; } h = h ^ (x / 18);
+        h = h * 7 + x / 19; let x = y + 1; h = h * 7 + x / 19;
+        h = h * 7 + y / 20; y = if h > 0 { y = y + 41; y / 20 + z } else { y = y * 3; z - y / 20 }; h = h ^ (y / 20);
+        h = h * 7 + (y + z / 21) + (y - z / 21); h = h ^ (y + z % 21); h = h - (y - z % 21);
+    }
+    return h;
+}
+fn main() -> i64 {
+    let p = __mind_alloc(80);
+    __mind_store_i64(p, 9223372036854775807); __mind_store_i64(p + 8, 0 - 9223372036854775807 - 1); __mind_store_i64(p + 16, 1000006); __mind_store_i64(p + 24, 0 - 70);
+    __mind_store_i64(p + 32, 0); __mind_store_i64(p + 40, 0 - 1); __mind_store_i64(p + 48, 64); __mind_store_i64(p + 56, 0 - 64); __mind_store_i64(p + 64, 4611686018427387905); __mind_store_i64(p + 72, 99);
+    let h = walks(p, 10, 77); print(h); return (h ^ (h >> 17)) & 127;
+}

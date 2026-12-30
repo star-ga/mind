@@ -44,6 +44,7 @@ pub fn nbel_stop(code: String, nr: i64, status: i64) -> String {
     let c2: String = nb_le(nb_push(c1, 191), status, 4);
     nb_push(nb_push(c2, 15), 5)
 }
+// n fits into the 4 bytes of both forms: a value has the elements of its literal (a field `[T; N]` takes no other count), each a node of 64 bytes in the 768 MiB of the compiler, so n is at most 12582912.
 pub fn nbel_guard(plan: i64, code: String, i: i64, n: i64, nr: i64, status: i64, k: i64) -> String {
     if n < 0 {
         return code;

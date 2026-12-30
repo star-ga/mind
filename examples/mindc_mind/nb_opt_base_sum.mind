@@ -3,8 +3,8 @@
 // Part of the MIND project (Machine Intelligence Native Design).
 //
 // The sum under the address of a load or a store, for nb_opt_base.mind: which call is an access, what its
-// address is without the last number, and which sum can stand in front of its statement. And the quotient
-// that `x / c` and `x % c` have together.
+// address is without the last number, and which sum can stand in front of its statement. And the values with
+// a product, a quotient or a rest that stand at more than one place.
 // PART RULE: intrinsics and other parts only.
 
 import nb_ast;
@@ -88,6 +88,10 @@ pub fn nbob_same(buf: i64, a: i64, b: i64) -> i64 {
         return 0;
     }
     if k == ast_ident() {
+        // Two names with another mark in word 6 are not the same for the check.
+        if ast_aux(a) != ast_aux(b) {
+            return 0;
+        }
         return nbl_named(buf, a, ast_span_lo(b), ast_span_hi(b));
     }
     if k == ast_paren() {
@@ -102,44 +106,108 @@ pub fn nbob_same(buf: i64, a: i64, b: i64) -> i64 {
     nbob_same(buf, ast_child0(a), ast_child0(b)) * nbob_same(buf, ast_child1(a), ast_child1(b))
 }
 
-// ---- one quotient for `x / c` and `x % c` ----
-// 1 iff e is one of the two: x a name, c a literal from 2 up, all whole i64. It never stops, so it can
-// stand in front of its statement as a sum does.
-pub fn nbob_part(buf: i64, e: i64) -> i64 {
-    if ast_kind(e) != ast_binop() {
+// ---- a value that is calculated again ----
+// 1 iff c is a literal from 2 up. One that is not folded begins with 1 to 9: the check reads it so.
+pub fn nbob_divisor(buf: i64, c: i64) -> i64 {
+    if ast_kind(c) != ast_int_lit() {
         return 0;
     }
-    if (ast_aux(e) - op_div()) * (ast_aux(e) - op_mod()) != 0 {
+    let first: i64 = __mind_load_i8(buf + ast_span_lo(c));
+    if ast_child1(c) != 1 {
+        if (first < 49) as i64 + (first > 57) as i64 > 0 {
+            return 0;
+        }
+    }
+    (nb_div_lit(c, buf) > 1) as i64
+}
+// 1 iff e never stops and has no effect: names, literals, + - * and `/` and `%` by such a literal.
+pub fn nbob_total(buf: i64, e: i64) -> i64 {
+    let k: i64 = ast_kind(e);
+    if k == ast_paren() {
+        return nbob_total(buf, ast_child0(e));
+    }
+    if k != ast_binop() {
+        return ((k - ast_int_lit()) * (k - ast_ident()) == 0) as i64;
+    }
+    if nbob_divides(e) == 1 {
+        return nbob_divisor(buf, ast_child1(e)) * nbob_total(buf, ast_child0(e));
+    }
+    if ast_aux(e) > 3 {
+        return 0;
+    }
+    nbob_total(buf, ast_child0(e)) * nbob_total(buf, ast_child1(e))
+}
+pub fn nbob_divides(e: i64) -> i64 {
+    ((ast_aux(e) - op_div()) * (ast_aux(e) - op_mod()) == 0) as i64
+}
+// 1 iff a product, a quotient, a rest or a hidden name of this pass stands in e.
+pub fn nbob_heavy(buf: i64, e: i64) -> i64 {
+    let k: i64 = ast_kind(e);
+    if k == ast_ident() {
+        return (__mind_load_i8(buf + ast_span_lo(e)) == 3) as i64;
+    }
+    if k == ast_paren() {
+        return nbob_heavy(buf, ast_child0(e));
+    }
+    if k != ast_binop() {
+        return 0;
+    }
+    if nbob_divides(e) + (ast_aux(e) == op_mul()) as i64 > 0 {
+        return 1;
+    }
+    nbob_heavy(buf, ast_child0(e)) | nbob_heavy(buf, ast_child1(e))
+}
+// 1 iff e is a value that this pass can name: whole, total, with a product or a quotient inside of it.
+pub fn nbob_value(buf: i64, e: i64) -> i64 {
+    if ast_kind(e) != ast_binop() {
         return 0;
     }
     if __mind_load_i64(e + 56) != 64 {
         return 0;
     }
-    if (ast_kind(ast_child0(e)) != ast_ident()) + (ast_kind(ast_child1(e)) != ast_int_lit()) > 0 {
+    if nbob_heavy(buf, e) == 0 {
         return 0;
     }
-    nb_div_lit(ast_child1(e), buf) > 1
+    nbob_total(buf, e)
 }
-// The quotient of such a node.
-pub fn nbob_quotient(e: i64) -> i64 {
-    if ast_aux(e) == op_div() {
-        return e;
+// The bytes of code that calculate e, about: a name 3, a sum 3, a product 4, a division 14.
+pub fn nbob_work(e: i64) -> i64 {
+    let k: i64 = ast_kind(e);
+    if k == ast_int_lit() {
+        return 0;
     }
+    if k == ast_ident() {
+        return 3;
+    }
+    if k == ast_paren() {
+        return nbob_work(ast_child0(e));
+    }
+    let own: i64 = if nbob_divides(e) == 1 {
+        14
+    } else {
+        3 + (ast_aux(e) == op_mul()) as i64
+    };
+    own + nbob_work(ast_child0(e)) + nbob_work(ast_child1(e))
+}
+// 1 iff a name for e pays when e stands at n places: 4 bytes write it and 4 read it.
+pub fn nbob_pays(e: i64, n: i64) -> i64 {
+    ((n - 1) * nbob_work(e) > 4 * n + 4) as i64
+}
+// The quotient `x / c` of a node `x % c`.
+pub fn nbob_quotient(e: i64) -> i64 {
     nbl_with(e, 6, op_div())
 }
-// The node e with the hidden name h of its quotient: h, or x - h * c.
-pub fn nbob_from(e: i64, h: i64) -> i64 {
-    if ast_aux(e) == op_div() {
-        return h;
-    }
-    nbl_with(nbl_with(e, 6, op_sub()), 4, nbl_with(nbl_with(e, 6, op_mul()), 3, h))
-}
-// 1 iff statement s gives a name of the quotient `sum` a new value and only reads it before that
-// (`x = x / c`): it is the last one of the group.
-pub fn nbob_ends(buf: i64, sum: i64, s: i64) -> i64 {
-    if (ast_aux(sum) != op_div()) + (ast_kind(s) != ast_assign()) > 0 {
+// 1 iff e is `x % c` and `sum` is `x / c`.
+pub fn nbob_rest(buf: i64, e: i64, sum: i64) -> i64 {
+    if (ast_kind(e) != ast_binop()) as i64 + (ast_aux(e) != op_mod()) as i64 + (ast_aux(sum) != op_div()) as i64 > 0 {
         return 0;
     }
-    let x: i64 = ast_child0(sum);
-    1 - nbl_acc_has(buf, nbl_facts(ast_child2(s)), 3, ast_span_lo(x), ast_span_hi(x))
+    if __mind_load_i64(e + 56) != __mind_load_i64(sum + 56) {
+        return 0;
+    }
+    nbob_same(buf, ast_child0(e), ast_child0(sum)) * nbob_same(buf, ast_child1(e), ast_child1(sum))
+}
+// Such a node with the hidden name h of its quotient: x - h * c.
+pub fn nbob_from(e: i64, h: i64) -> i64 {
+    nbl_with(nbl_with(e, 6, op_sub()), 4, nbl_with(nbl_with(e, 6, op_mul()), 3, h))
 }

@@ -4,15 +4,16 @@
 //
 // The second reading of nb_opt_base.mind. It reads the finished tree and derives each group again, with
 // no function of the rewrite:
-//   1. each `let` of a hidden name (the byte 3 and two more) has no type and a pure sum of whole i64, or
-//      the quotient of a name by a literal that is not 0; no second `let` binds the name;
+//   1. each `let` of a hidden name (the byte 3 and two more) has no type and a whole i64 of names, literals,
+//      + - * and `/` and `%` by a literal above 0, so it never stops; no second `let` binds the name, and
+//      its own value does not hold it;
 //   2. each use of the name stands behind the `let` in the same block, or in an arm or a loop there;
-//   3. from the `let` to the last use no statement writes or binds a name of the sum, and the function
+//   3. from the `let` to the last use no statement writes or binds a name of the value, and the function
 //      takes the address of none. A kind that the search does not know fails (nb_opt_licm_scan.mind).
-//      Behind a quotient the last statement may be `x = VALUE` when VALUE alone holds the name;
-//   4. the new tree with each hidden name read as its sum is the old tree, node by node, so the numbers
-//      behind the name and the places of all accesses and checks are the old ones. With the name H of
-//      x / c, x - H * c is read as x % c.
+//      The last of them may be `x = VALUE`, when VALUE itself writes and binds none;
+//   4. the new tree with each hidden name read as its value is the old tree, node by node, so the numbers
+//      behind the name and the places of all accesses and checks are the old ones. A value can hold the
+//      hidden names in front of it. With the name H of x / c, x - H * c is read as x % c.
 // After a violation the function is lowered as it was: a reading that is too strict costs time and no
 // program. A compiler that a test builds with nboc_test_mode() = 1 writes `opt.base.unproven` to fd 2
 // there and refuses the function. PART RULE: intrinsics and other parts only.
@@ -78,9 +79,6 @@ pub fn nboc_still(cx: i64, e: i64, a: i64, m: i64) -> i64 {
         return nboc_still(cx, nblc_f(e, 3), a, m);
     }
     if k == 3 {
-        if nblc_f(e, 6) > 3 {
-            return 0;
-        }
         return nboc_still(cx, nblc_f(e, 3), a, m) * nboc_still(cx, nblc_f(e, 4), a, m);
     }
     if k != 2 {
@@ -101,9 +99,11 @@ pub fn nboc_let_ok(cx: i64, a: i64, n: i64, p: i64) -> i64 {
     if (nblc_f(s, 4) == 0) * (nblc_f(s, 6) == 0) * (nblc_f(e, 0) == 3) * (nblc_f(e, 7) == 64) == 0 {
         return 0;
     }
-    let quot: i64 = nboc_quot(buf, e);
     let lo: i64 = nblc_f(nblc_f(s, 3), 1);
     let hi: i64 = nblc_f(nblc_f(s, 3), 2);
+    if nboc_total(buf, e) * (nblc_scan(buf, e, 4, lo, hi) == 0) as i64 == 0 {
+        return 0;
+    }
     if nblc_scan(buf, nboc_g(cx, 1), 2, lo, hi) != 1 {
         return 0;
     }
@@ -112,43 +112,51 @@ pub fn nboc_let_ok(cx: i64, a: i64, n: i64, p: i64) -> i64 {
     if nblc_scan(buf, nboc_g(cx, 1), 4, lo, hi) != inside {
         return 0;
     }
-    if quot == 1 {
-        return nboc_until(cx, nblc_f(e, 3), a + (p + 1) * 8, last - p);
-    }
-    nboc_still(cx, e, a + (p + 1) * 8, last - p)
+    nboc_until(cx, e, a + (p + 1) * 8, last - p)
 }
-// 1 iff e is the quotient `x / c` of a name x by a literal c that is not 0.
-pub fn nboc_quot(buf: i64, e: i64) -> i64 {
-    if (nblc_f(e, 0) != 3) + (nblc_f(e, 6) != 4) + (nblc_f(e, 7) != 64) > 0 {
+// 1 iff e holds only names, literals, + - * and `/` and `%` by a literal above 0: nothing in it stops or has
+// an effect.
+pub fn nboc_total(buf: i64, e: i64) -> i64 {
+    let k: i64 = nblc_f(e, 0);
+    if (k == 1) as i64 + (k == 2) as i64 > 0 {
+        return 1;
+    }
+    if k == 12 {
+        return nboc_total(buf, nblc_f(e, 3));
+    }
+    if k != 3 {
         return 0;
     }
-    let c: i64 = nblc_f(e, 4);
-    if (nblc_f(nblc_f(e, 3), 0) != 2) + (nblc_f(c, 0) != 1) > 0 {
+    let op: i64 = nblc_f(e, 6);
+    if (op == 4) as i64 + (op == 16) as i64 > 0 {
+        return nboc_above_0(buf, nblc_f(e, 4)) * nboc_total(buf, nblc_f(e, 3));
+    }
+    if (op < 1) as i64 + (op > 3) as i64 > 0 {
+        return 0;
+    }
+    nboc_total(buf, nblc_f(e, 3)) * nboc_total(buf, nblc_f(e, 4))
+}
+pub fn nboc_above_0(buf: i64, c: i64) -> i64 {
+    if nblc_f(c, 0) != 1 {
         return 0;
     }
     if nblc_f(c, 4) == 1 {
-        return nblc_f(c, 3) > 0;
+        return (nblc_f(c, 3) > 0) as i64;
     }
     // A number that begins with 1 to 9.
-    (nblc_byte(buf, nblc_f(c, 1)) > 48) * (nblc_byte(buf, nblc_f(c, 1)) < 58)
+    let first: i64 = nblc_byte(buf, nblc_f(c, 1));
+    (first > 48) as i64 * (first < 58) as i64
 }
-// 1 iff the m statements at a leave the name x alone up to their last read of the quotient: the last
-// one can write x behind its value.
-pub fn nboc_until(cx: i64, x: i64, a: i64, m: i64) -> i64 {
-    if m < 1 {
-        return 1;
+// 1 iff the m statements at a leave the names of the value e alone up to their last read of its name: the
+// last one can write one of them behind its own value.
+pub fn nboc_until(cx: i64, e: i64, a: i64, m: i64) -> i64 {
+    if m > 0 {
+        let s: i64 = __mind_load_i64(a + (m - 1) * 8);
+        if nblc_f(s, 0) == 21 {
+            return nboc_still(cx, e, a, m - 1) * nboc_still(cx, e, s + 40, 1);
+        }
     }
-    let s: i64 = __mind_load_i64(a + (m - 1) * 8);
-    if nblc_f(s, 0) != 21 {
-        return nboc_still(cx, x, a, m);
-    }
-    let buf: i64 = nboc_g(cx, 0);
-    let lo: i64 = nblc_f(x, 1);
-    let hi: i64 = nblc_f(x, 2);
-    if nblc_scan(buf, nblc_f(s, 5), 1, lo, hi) + nblc_scan(buf, nblc_f(s, 5), 2, lo, hi) != 0 {
-        return 0;
-    }
-    nboc_still(cx, x, a, m - 1)
+    nboc_still(cx, e, a, m)
 }
 // 1 iff each hidden `let` below node is right; they go to the table.
 pub fn nboc_lets(cx: i64, node: i64) -> i64 {
@@ -164,6 +172,9 @@ pub fn nboc_lets(cx: i64, node: i64) -> i64 {
     }
     if k == 20 {
         return nboc_lets(cx, nblc_f(node, 4));
+    }
+    if (k == 6) as i64 + (k == 21) as i64 > 0 {
+        return nboc_lets(cx, nblc_f(node, 5));
     }
     1
 }
@@ -212,7 +223,7 @@ pub fn nboc_same(cx: i64, o: i64, t: i64) -> i64 {
         if nblc_f(t, 7) != nblc_f(o, 7) {
             return 0;
         }
-        return nboc_sum(nboc_g(cx, 0), o, nblc_f(nboc_let(cx, no), 5));
+        return nboc_value(cx, o, nblc_f(nboc_let(cx, no), 5));
     }
     if nboc_rest(cx, o, t) == 1 {
         return 1;
@@ -266,11 +277,11 @@ pub fn nboc_rest(cx: i64, o: i64, t: i64) -> i64 {
         return 0;
     }
     let q: i64 = nblc_f(nboc_let(cx, no), 5);
-    if nboc_quot(buf, q) == 0 {
+    if (nblc_f(q, 0) != 3) as i64 + (nblc_f(q, 6) != 4) as i64 + (nblc_f(q, 7) != 64) as i64 > 0 {
         return 0;
     }
-    let x: i64 = nboc_sum(buf, nblc_f(o, 3), nblc_f(q, 3)) * nboc_sum(buf, nblc_f(o, 3), nblc_f(t, 3));
-    x * nboc_sum(buf, nblc_f(o, 4), nblc_f(q, 4)) * nboc_sum(buf, nblc_f(o, 4), nblc_f(m, 4))
+    let x: i64 = nboc_value(cx, nblc_f(o, 3), nblc_f(q, 3)) * nboc_value(cx, nblc_f(o, 3), nblc_f(t, 3));
+    x * nboc_value(cx, nblc_f(o, 4), nblc_f(q, 4)) * nboc_value(cx, nblc_f(o, 4), nblc_f(m, 4))
 }
 pub fn nboc_kid(cx: i64, o: i64, t: i64, kids: i64, k: i64) -> i64 {
     if ((kids >> k) & 1) == 0 {
@@ -294,13 +305,29 @@ pub fn nboc_stmts(cx: i64, a: i64, n: i64, i: i64, b: i64, m: i64, j: i64) -> i6
     }
     nboc_stmts(cx, a, n, i + 1, b, m, j + 1)
 }
-// 1 iff the sums a and b calculate the same from the same names. Two literals are equal by their text.
-pub fn nboc_sum(buf: i64, a: i64, b: i64) -> i64 {
+// 1 iff the value a of the old tree and b of the new one calculate the same from the same names. Two literals
+// are equal by their text. A hidden name in b is read as its value: by 1. and 2. that one stands in front of
+// b, so this comes to an end.
+pub fn nboc_value(cx: i64, a: i64, b: i64) -> i64 {
     if a == b {
         return 1;
     }
+    let buf: i64 = nboc_g(cx, 0);
+    if nblc_f(a, 7) != nblc_f(b, 7) {
+        return 0;
+    }
+    if nboc_hidden(buf, b) == 1 {
+        let no: i64 = nboc_no(cx, b, 0);
+        if no < 0 {
+            return 0;
+        }
+        return nboc_value(cx, a, nblc_f(nboc_let(cx, no), 5));
+    }
+    if nboc_rest(cx, a, b) == 1 {
+        return 1;
+    }
     let k: i64 = nblc_f(a, 0);
-    if (nblc_f(b, 0) != k) + (nblc_f(a, 7) != nblc_f(b, 7)) + (nblc_f(a, 6) != nblc_f(b, 6)) > 0 {
+    if (nblc_f(b, 0) != k) + (nblc_f(a, 6) != nblc_f(b, 6)) > 0 {
         return 0;
     }
     if k == 1 {
@@ -316,12 +343,12 @@ pub fn nboc_sum(buf: i64, a: i64, b: i64) -> i64 {
         return nblc_hits(buf, a, nblc_f(b, 1), nblc_f(b, 2));
     }
     if k == 12 {
-        return nboc_sum(buf, nblc_f(a, 3), nblc_f(b, 3));
+        return nboc_value(cx, nblc_f(a, 3), nblc_f(b, 3));
     }
     if k != 3 {
         return 0;
     }
-    nboc_sum(buf, nblc_f(a, 3), nblc_f(b, 3)) * nboc_sum(buf, nblc_f(a, 4), nblc_f(b, 4))
+    nboc_value(cx, nblc_f(a, 3), nblc_f(b, 3)) * nboc_value(cx, nblc_f(a, 4), nblc_f(b, 4))
 }
 
 // `new` when 1. to 4. hold for the n names of the rewrite, else the body as it was.

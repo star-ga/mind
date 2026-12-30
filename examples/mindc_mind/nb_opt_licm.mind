@@ -367,7 +367,7 @@ pub fn nbl_block(buf: i64, fnf: i64, fblo: i64, blk: i64, d: i64) -> i64 {
 // The body the native lowering compiles for fn node: the declared body, or
 // under OptLevel::Full the one with the lets (here) and then the fixed parts of
 // expressions (nb_opt_hoist.mind) in front of the loops, then one base for the accesses beside
-// each other and one quotient for `x / c` and `x % c` (nb_opt_base.mind), each proven by its check.
+// each other and one name for a value that stands again (nb_opt_base.mind), each proven by its check.
 // Off: one flag test, nothing allocated, nothing written.
 pub fn nbl_fn_body(buf: i64, node: i64, flags: i64) -> i64 {
     if (flags & nbo_flag_full()) * (nbo_pass_mask() & 1) == 0 {

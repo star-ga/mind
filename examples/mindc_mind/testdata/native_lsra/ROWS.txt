@@ -515,4 +515,21 @@
      "fixture": "testdata/native_lsra/home_quotient_walks_full.mind"},
     {"id": "home_quotient_walks_off", "family": "homes", "direct_feed": True, "expect_exit": 110,
      "fixture": "testdata/native_lsra/home_quotient_walks_off.mind"},
+    # home_again: a value that stands again has one name (nb_opt_base.mind); each has a constant of its own, and `objdump_most` says at
+    # how many places it can stand. home_again_walks: a write of one of its names between the two places. home_again_stops: a division
+    # by a name beside it stays where it is, and the text in front of it comes out first.
+    {"id": "home_again_full", "family": "homes", "pending_seed": True, "direct_feed": True, "front_door": True, "expect_exit": 43,
+     "fixture": "testdata/native_lsra/home_again_full.mind", "objdump_most": {"$0x4d,": 1, "$0x4b1,": 1, "$0x515,": 1, "$0x5dd,": 3, "$0x641,": 1, "$0x6a5,": 3}},
+    {"id": "home_again_off", "family": "homes", "direct_feed": True, "expect_exit": 43,
+     "fixture": "testdata/native_lsra/home_again_off.mind"},
+    {"id": "home_again_walks_full", "family": "homes", "pending_seed": True, "direct_feed": True, "expect_exit": 64,
+     "fixture": "testdata/native_lsra/home_again_walks_full.mind", "objdump_most": {"$0xd,%rcx": 1, "$0x11,%rcx": 1}},
+    {"id": "home_again_walks_off", "family": "homes", "direct_feed": True, "expect_exit": 64,
+     "fixture": "testdata/native_lsra/home_again_walks_off.mind"},
+    {"id": "home_again_stops_full", "family": "homes", "pending_seed": True, "direct_feed": True, "expect_exit": 79,
+     "expect_stdout": b"said 55\n56655\nsaid 4\n7259\nsaid 4\n10883\nsaid 4\n21747\nsaid 4\n",
+     "fixture": "testdata/native_lsra/home_again_stops_full.mind", "objdump_most": {"$0x709,": 1}},
+    {"id": "home_again_stops_off", "family": "homes", "direct_feed": True, "expect_exit": 79,
+     "expect_stdout": b"said 55\n56655\nsaid 4\n7259\nsaid 4\n10883\nsaid 4\n21747\nsaid 4\n",
+     "fixture": "testdata/native_lsra/home_again_stops_off.mind"},
 ]

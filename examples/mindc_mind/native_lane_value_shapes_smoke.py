@@ -502,10 +502,11 @@ def _check_elf(row: dict, exe: pathlib.Path, tmp: pathlib.Path) -> list[str]:
     asm, asm_bad = _tool(["objdump", "-D", "-b", "binary", "-m", "i386:x86-64", str(without_hash(exe, tmp))],
                          ("file format", r"^\s+[0-9a-f]+:\t[0-9a-f]{2} "))
     elf, elf_bad = _tool(["readelf", "-W", "-l", "-d", str(exe)], ("Program Headers",))
-    bad = list(asm_bad) if {"objdump_required", "objdump_forbidden", "objdump_order", "objdump_loop"} & row.keys() else []
+    bad = list(asm_bad) if {"objdump_required", "objdump_forbidden", "objdump_order", "objdump_loop", "objdump_most"} & row.keys() else []
     bad += elf_bad if {"readelf_required", "readelf_forbidden"} & row.keys() else []
     bad += [f"objdump lacks {t!r}" for t in row.get("objdump_required", []) if t not in asm]
     bad += [f"objdump has {t!r}" for t in row.get("objdump_forbidden", []) if t in asm]
+    bad += [f"objdump has {t!r} {asm.count(t)} times" for t, most in row.get("objdump_most", {}).items() if asm.count(t) > most]
     bad += order_problems(row.get("objdump_order", []), asm) + loop_problems(row.get("objdump_loop", {}), asm)
     bad += [f"readelf lacks {t!r}" for t in row.get("readelf_required", []) if t not in elf]
     bad += [f"readelf has {t!r}" for t in row.get("readelf_forbidden", []) if t in elf]

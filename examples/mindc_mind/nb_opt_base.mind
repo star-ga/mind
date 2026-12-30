@@ -20,9 +20,16 @@
 //     accesses or more, so nothing is calculated that was not calculated before.
 // The numbers can be of any size: a sum of i64 keeps its low 64 bits, for H + n as for (p + i) + n.
 //
-// ONE QUOTIENT works the same way: `x / c` and `x % c` with a literal c from 2 up become H and x - H * c, with
-// `let H = x / c;` in front of the group. Two of them make a group, and `x = x / c` can end it: the value is
-// read before x is written.
+// A VALUE THAT IS CALCULATED AGAIN works the same way: a product, a quotient or a rest by a literal from 2 up,
+// or a sum with one inside of it, of names and literals:
+//     rect(x - w / 10, y, x + w / 10); rect(x - w / 10, z, 9);     becomes
+//     let K = w / 10; let H = x - K; rect(H, y, x + K); rect(H, z, 9);
+//   - Such a value never stops, so H can stand in front of its statement, as a sum does. The product of two f64
+//     has the same bits each time, a NaN too: the same operands in the same order.
+//   - `x / c` and `x % c` together have the quotient H, and the rest is x - H * c.
+//   - The larger value comes first, and its `let` is a statement of the block that is read again. A name has to
+//     pay (nbob_pays).
+// The statement `x = VALUE` can end a group: VALUE is read before x is written.
 //
 // H is a hidden name in a text block outside of the source: the byte 3 and two more, which no name of a
 // program can spell. nb_opt_base_check.mind reads the new tree again. PART RULE: intrinsics and other
@@ -39,8 +46,9 @@ import nb_opt_licm_facts;
 import nb_paren;
 import nb_table;
 
-// The record, in words: 0 source, 1 facts of the function, 2 names made, 3 accesses met by the last
-// walk, 4 the sum, 5 its hidden name.
+// The record, in words: 0 source, 1 facts of the function, 2 names made, 3 places met by the last walk,
+// 4 the sum, 5 its hidden name, 6 = 1 for a value and 0 for the sum of addresses, 7 the rests `x % c` that the
+// last walk met beside the quotient `x / c`.
 pub fn nbob_g(cx: i64, k: i64) -> i64 {
     __mind_load_i64(cx + k * 8)
 }
@@ -48,18 +56,19 @@ pub fn nbob_s(cx: i64, k: i64, v: i64) -> i64 {
     __mind_store_i64(cx + k * 8, v);
     v
 }
-// Limits: groups of one function, statements of one group, sums of one statement.
+// Limits: groups of one function, statements of one group (of addresses, of a value), sums of one statement.
 pub fn nbob_most() -> i64 {
     256
 }
-pub fn nbob_reach() -> i64 {
-    24
+pub fn nbob_reach(value: i64) -> i64 {
+    24 + 104 * value
 }
 pub fn nbob_sums() -> i64 {
-    8
+    24
 }
 
-// The sums of the accesses in the part of statement e that always runs, in order, one time each.
+// The sums of the accesses and the values in the part of statement e that always runs, one time each: the
+// larger one before its parts. A row is the sum and word 6 of the record.
 pub fn nbob_find(cx: i64, e: i64, tab: i64) -> i64 {
     if e == 0 {
         return 0;
@@ -77,8 +86,8 @@ pub fn nbob_find(cx: i64, e: i64, tab: i64) -> i64 {
         return 0;
     }
     if k == ast_binop() {
-        if nbob_part(nbob_g(cx, 0), e) == 1 {
-            return nbob_note(cx, nbob_quotient(e), tab);
+        if nbob_value(nbob_g(cx, 0), e) == 1 {
+            let _v: i64 = nbob_note(cx, e, 1, tab);
         }
         return nbob_find(cx, ast_child0(e), tab) + nbob_find(cx, ast_child1(e), tab);
     }
@@ -94,18 +103,23 @@ pub fn nbob_take(cx: i64, sum: i64, tab: i64) -> i64 {
     if nbob_ok(sum) == 0 {
         return 0;
     }
-    nbob_note(cx, sum, tab)
+    nbob_note(cx, sum, 0, tab)
 }
-pub fn nbob_note(cx: i64, sum: i64, tab: i64) -> i64 {
+pub fn nbob_note(cx: i64, sum: i64, value: i64, tab: i64) -> i64 {
     let mut i: i64 = 0;
     while i < nbtb_count(tab) {
-        if nbob_same(nbob_g(cx, 0), __mind_load_i64(nbtb_row(tab, i)), sum) == 1 {
-            return 0;
+        let row: i64 = nbtb_row(tab, i);
+        if __mind_load_i64(row + 8) == value {
+            if nbob_same(nbob_g(cx, 0), __mind_load_i64(row), sum) == 1 {
+                return 0;
+            }
         }
         i = i + 1;
     }
     if i < nbob_sums() {
-        __mind_store_i64(nbtb_add(tab), sum)
+        let new: i64 = nbtb_add(tab);
+        __mind_store_i64(new, sum);
+        __mind_store_i64(new + 8, value)
     }
     0
 }
@@ -127,16 +141,24 @@ pub fn nbob_stays(buf: i64, sum: i64, facts: i64, bits: i64) -> i64 {
 }
 // The end of the group that starts at statement i of the n at a. facts = the facts of each, 0 = not asked.
 pub fn nbob_end(cx: i64, a: i64, facts: i64, n: i64, i: i64, j: i64) -> i64 {
-    if (j >= n) + (j >= i + nbob_reach()) > 0 {
+    if (j >= n) + (j >= i + nbob_reach(nbob_g(cx, 6))) > 0 {
         return j;
     }
     if __mind_load_i64(facts + j * 8) == 0 {
         __mind_store_i64(facts + j * 8, nbl_facts(__mind_load_i64(a + j * 8)))
     }
     if nbob_stays(nbob_g(cx, 0), nbob_g(cx, 4), __mind_load_i64(facts + j * 8), 3) == 0 {
-        return j + nbob_ends(nbob_g(cx, 0), nbob_g(cx, 4), __mind_load_i64(a + j * 8));
+        return j + nbob_ends(cx, __mind_load_i64(a + j * 8));
     }
     nbob_end(cx, a, facts, n, i, j + 1)
+}
+// 1 iff statement s is `x = VALUE` and VALUE leaves each name of the sum alone: then only x changes, and it
+// changes behind all reads of s. So s is the last statement of the group.
+pub fn nbob_ends(cx: i64, s: i64) -> i64 {
+    if ast_kind(s) != ast_assign() {
+        return 0;
+    }
+    nbob_stays(nbob_g(cx, 0), nbob_g(cx, 4), nbl_facts(ast_child2(s)), 3)
 }
 // The hidden name of the next group.
 pub fn nbob_name(cx: i64) -> i64 {
@@ -148,7 +170,7 @@ pub fn nbob_name(cx: i64) -> i64 {
     nbl_with(nbl_ident(lo, lo + 3), 7, 64)
 }
 
-// Node e with the hidden name in the place of the sum of each access.
+// Node e with the hidden name in the place of the sum of each access, or of each value.
 pub fn nbob_x(cx: i64, e: i64) -> i64 {
     if e == 0 {
         return 0;
@@ -160,9 +182,13 @@ pub fn nbob_x(cx: i64, e: i64) -> i64 {
     if k == ast_block() {
         return nbob_list(cx, e, 3, 0);
     }
-    if nbob_part(nbob_g(cx, 0), e) == 1 {
-        if nbob_same(nbob_g(cx, 0), nbob_quotient(e), nbob_g(cx, 4)) == 1 {
+    if (k == ast_binop()) as i64 * nbob_g(cx, 6) == 1 {
+        if nbob_same(nbob_g(cx, 0), e, nbob_g(cx, 4)) == 1 {
             let _h: i64 = nbob_s(cx, 3, nbob_g(cx, 3) + 1);
+            return nbob_g(cx, 5);
+        }
+        if nbob_rest(nbob_g(cx, 0), e, nbob_g(cx, 4)) == 1 {
+            let _r: i64 = nbob_s(cx, 7, nbob_g(cx, 7) + 1);
             return nbob_from(e, nbob_g(cx, 5));
         }
     }
@@ -216,6 +242,9 @@ pub fn nbob_call(cx: i64, e: i64) -> i64 {
         }
         return nbob_list(cx, e, 4, 0);
     }
+    if nbob_g(cx, 6) == 1 {
+        return nbob_list(cx, e, 4, 0);
+    }
     let a: i64 = __mind_load_i64(ast_child1(e));
     if nbob_same(buf, nbob_base(buf, a), nbob_g(cx, 4)) == 0 {
         return nbob_list(cx, e, 4, 0);
@@ -237,37 +266,83 @@ pub fn nbob_call(cx: i64, e: i64) -> i64 {
     nbl_with(e, 4, args)
 }
 
-// The group of `sum` from statement i on, when it has two accesses: the array then holds the new
-// statements and `out` the `let` of the hidden name.
-pub fn nbob_group(cx: i64, a: i64, facts: i64, n: i64, i: i64, sum: i64, out: i64) -> i64 {
-    let buf: i64 = nbob_g(cx, 0);
+// The group of `sum` from statement i on: the array then holds the new statements, and the answer is the `let`
+// of the hidden name. 0 = there is none.
+pub fn nbob_group(cx: i64, a: i64, facts: i64, n: i64, i: i64, sum: i64, value: i64) -> i64 {
     if nbob_g(cx, 2) >= nbob_most() {
         return 0;
     }
-    if nbob_stays(buf, sum, nbob_g(cx, 1), 8) == 0 {
+    if nbob_stays(nbob_g(cx, 0), sum, nbob_g(cx, 1), 8) == 0 {
         return 0;
     }
-    let _p: i64 = nbob_s(cx, 3, 0) + nbob_s(cx, 4, sum) + nbob_s(cx, 5, nbob_name(cx));
+    let _v: i64 = nbob_s(cx, 4, sum) + nbob_s(cx, 5, nbob_name(cx)) + nbob_s(cx, 6, value);
     let end: i64 = nbob_end(cx, a, facts, n, i, i);
-    let tmp: i64 = __mind_alloc((end - i) * 8 + 8);
+    if value * nbob_divides(sum) == 1 {
+        // A rest beside its quotient: the quotient gets the name.
+        let q: i64 = nbob_quotient(sum);
+        let both: i64 = nbob_tried(cx, a, i, end, q);
+        if (nbob_g(cx, 3) > 0) as i64 * (nbob_g(cx, 3) + nbob_g(cx, 7) > 1) as i64 == 1 {
+            return nbob_made(cx, a, i, end, q, both);
+        }
+        if ast_aux(sum) == op_div() {
+            return 0;
+        }
+    }
+    let new: i64 = nbob_tried(cx, a, i, end, sum);
+    let met: i64 = nbob_g(cx, 3);
+    if (met < 2) as i64 + value * (1 - nbob_pays(sum, met)) > 0 {
+        return 0;
+    }
+    nbob_made(cx, a, i, end, sum, new)
+}
+// The statements i to end - 1 with the hidden name in the places of `sum`; words 3 and 7 say how many.
+pub fn nbob_tried(cx: i64, a: i64, i: i64, end: i64, sum: i64) -> i64 {
+    let _p: i64 = nbob_s(cx, 3, 0) + nbob_s(cx, 4, sum) + nbob_s(cx, 7, 0);
+    let new: i64 = __mind_alloc((end - i) * 8 + 8);
     let mut j: i64 = i;
     while j < end {
-        __mind_store_i64(tmp + (j - i) * 8, nbob_x(cx, __mind_load_i64(a + j * 8)));
+        __mind_store_i64(new + (j - i) * 8, nbob_x(cx, __mind_load_i64(a + j * 8)));
         j = j + 1;
     }
-    if nbob_g(cx, 3) < 2 {
-        return 0;
-    }
-    j = i;
+    new
+}
+pub fn nbob_made(cx: i64, a: i64, i: i64, end: i64, sum: i64, new: i64) -> i64 {
+    let mut j: i64 = i;
     while j < end {
-        __mind_store_i64(a + j * 8, __mind_load_i64(tmp + (j - i) * 8));
+        __mind_store_i64(a + j * 8, __mind_load_i64(new + (j - i) * 8));
         j = j + 1;
     }
     let s: i64 = nbl_with(nbl_ident(ast_span_lo(sum), ast_span_hi(sum)), 0, ast_let());
     __mind_store_i64(s + 24, nbob_g(cx, 5));
     __mind_store_i64(s + 40, sum);
-    __mind_store_i64(nbtb_add(out), s);
-    nbob_s(cx, 2, nbob_g(cx, 2) + 1)
+    let _n: i64 = nbob_s(cx, 2, nbob_g(cx, 2) + 1);
+    s
+}
+// The first group that starts at statement i: its `let`, or 0.
+pub fn nbob_first(cx: i64, a: i64, facts: i64, n: i64, i: i64) -> i64 {
+    let sums: i64 = nbtb_new(2, 4, 0);
+    let _f: i64 = nbob_find(cx, __mind_load_i64(a + i * 8), sums);
+    let mut q: i64 = 0;
+    while q < nbtb_count(sums) {
+        let row: i64 = nbtb_row(sums, q);
+        let s: i64 = nbob_group(cx, a, facts, n, i, __mind_load_i64(row), __mind_load_i64(row + 8));
+        if s != 0 {
+            return s;
+        }
+        q = q + 1;
+    }
+    0
+}
+// The n words at a with v in front of word i.
+pub fn nbob_open(a: i64, n: i64, i: i64, v: i64) -> i64 {
+    let out: i64 = __mind_alloc(n * 8 + 16);
+    let mut j: i64 = 0;
+    while j < n {
+        __mind_store_i64(out + (j + (j >= i) as i64) * 8, __mind_load_i64(a + j * 8));
+        j = j + 1;
+    }
+    __mind_store_i64(out + i * 8, v);
+    out
 }
 
 // ---- the blocks of a function, the outer ones first ----
@@ -282,10 +357,9 @@ pub fn nbob_block(cx: i64, b: i64, d: i64) -> i64 {
     if (ast_kind(b) != ast_block()) + (d > nbob_deep()) > 0 {
         return b;
     }
-    let n: i64 = ast_aux(b);
-    let a: i64 = __mind_alloc(n * 8 + 8);
-    let facts: i64 = __mind_alloc(n * 8 + 8);
-    let out: i64 = nbtb_new(1, n + 4, 0);
+    let mut n: i64 = ast_aux(b);
+    let mut a: i64 = __mind_alloc(n * 8 + 8);
+    let mut facts: i64 = __mind_alloc(n * 8 + 8);
     let mut i: i64 = 0;
     while i < n {
         __mind_store_i64(a + i * 8, __mind_load_i64(ast_child0(b) + i * 8));
@@ -295,22 +369,24 @@ pub fn nbob_block(cx: i64, b: i64, d: i64) -> i64 {
     let mut odd: i64 = 0;
     i = 0;
     while i < n {
-        let sums: i64 = nbtb_new(1, 4, 0);
-        let _f: i64 = nbob_find(cx, __mind_load_i64(a + i * 8), sums);
-        let mut q: i64 = 0;
-        while q < nbtb_count(sums) {
-            let _g: i64 = nbob_group(cx, a, facts, n, i, __mind_load_i64(nbtb_row(sums, q)), out);
-            q = q + 1;
+        let new: i64 = nbob_first(cx, a, facts, n, i);
+        if new != 0 {
+            a = nbob_open(a, n, i, new);
+            facts = nbob_open(facts, n, i, 0);
+            n = n + 1;
+            odd = 1;
+        } else {
+            let s: i64 = __mind_load_i64(a + i * 8);
+            let r: i64 = nbob_inner(cx, s, d);
+            odd = odd | (r - s);
+            __mind_store_i64(a + i * 8, r);
+            i = i + 1;
         }
-        let s: i64 = nbob_inner(cx, __mind_load_i64(a + i * 8), d);
-        odd = odd | (s - __mind_load_i64(ast_child0(b) + i * 8));
-        __mind_store_i64(nbtb_add(out), s);
-        i = i + 1;
     }
     if odd == 0 {
         return b;
     }
-    nbl_with(nbl_with(b, 3, nbtb_row(out, 0)), 6, nbtb_count(out))
+    nbl_with(nbl_with(b, 3, a), 6, n)
 }
 pub fn nbob_inner(cx: i64, s: i64, d: i64) -> i64 {
     let k: i64 = ast_kind(s);
@@ -319,6 +395,15 @@ pub fn nbob_inner(cx: i64, s: i64, d: i64) -> i64 {
     }
     if k == ast_while() {
         return nbht_put(s, 4, nbob_block(cx, ast_child1(s), d + 1));
+    }
+    if (k - ast_let()) * (k - ast_assign()) == 0 {
+        let v: i64 = ast_child2(s);
+        if v != 0 {
+            if ast_kind(v) == ast_if() {
+                return nbht_put(s, 5, nbob_inner(cx, v, d));
+            }
+        }
+        return s;
     }
     if k != ast_if() {
         return s;
@@ -346,9 +431,9 @@ pub fn nbob_fn_body(buf: i64, node: i64, flags: i64, body: i64) -> i64 {
     if nbl_facts_unknown(fnf) == 1 {
         return body;
     }
-    let cx: i64 = __mind_alloc(48);
+    let cx: i64 = __mind_alloc(64);
     let _a: i64 = nbob_s(cx, 0, buf) + nbob_s(cx, 1, fnf) + nbob_s(cx, 2, 0) + nbob_s(cx, 3, 0);
-    let _b: i64 = nbob_s(cx, 4, 0) + nbob_s(cx, 5, 0);
+    let _b: i64 = nbob_s(cx, 4, 0) + nbob_s(cx, 5, 0) + nbob_s(cx, 6, 0) + nbob_s(cx, 7, 0);
     let rw: i64 = nbob_block(cx, body, 0);
     if rw == body {
         return body;

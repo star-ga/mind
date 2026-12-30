@@ -1,0 +1,8 @@
+// A division by a name can stop, so it stays where it stands: the text in front of it comes out first. The quotient by a number beside it has one name.
+fn say(n: i64) -> i64 { print("said ", n); return n; }
+fn share(a: i64, c: i64) -> i64 {
+    let mut h = say(a / 1801 + 1) + a / c;
+    h = h * 3 + a / c + a / 1801;
+    return h;
+}
+fn main() -> i64 { print(share(98765, 7)); let mut c: i64 = 3; while c >= 0 { print(share(c + 5432, c)); c = c - 1; } return 1; }
