@@ -11,7 +11,7 @@ use crate::type_checker::slice_abi::stored::types::Ty;
 use crate::type_checker::{TypeEnv, check_module_types};
 
 thread_local! {
-    /// How often a name or a mark of the list was read.
+    /// How often the name or the mark of an entry of the list was read.
     pub(super) static READ: Cell<usize> = const { Cell::new(0) };
 }
 
@@ -49,8 +49,8 @@ impl Dice {
 
 /// Scopes that open and end, names that hide each other, marks that are set, set again and taken away:
 /// after each step the list says what a walk over all names says.
-// Mutants: `truncate` leaves `marked` as it is; `mark` counts a mark two times; `mark` keeps the count when
-// it takes a mark away.
+// Mutants: `truncate` leaves `marked` as it is, or `last`, or takes out a name that hides another one; `mark`
+// does not count, or keeps the count when it takes a mark away.
 #[test]
 fn the_list_of_names_answers_as_a_walk_over_all_of_them() {
     let types = [TypeAnn::ScalarI64, TypeAnn::ScalarU32, TypeAnn::ScalarBool].map(Ty::Is);
@@ -111,15 +111,24 @@ fn read(head: &str, lines: usize, line: impl Fn(usize) -> String) -> usize {
 }
 
 /// A line of a long function costs the same at each place of it, also behind a loop whose counter had a
-/// mark: 300 lines more cost what the 300 lines before them cost.
-// Mutants: `has_whole` walks the list; `truncate` leaves `marked` as it is.
+/// mark: 300 lines more read as many entries as the 300 lines before them.
+// Mutants: `has_whole` walks the list; `place` walks the list; `truncate` leaves `marked` as it is.
 #[test]
 fn a_long_function_reads_no_name_for_each_name() {
     let counted = "    for i in 0..small {\n        let kept = i;\n    }\n";
-    for head in ["", counted] {
-        let of = |lines| read(head, lines, |at| format!("let v{at} = {at};"));
-        let (short, middle, long) = (of(300), of(600), of(900));
-        assert_eq!(long - middle, middle - short, "{short} {middle} {long}");
-        assert!(long - middle <= 300 * 8, "{short} {middle} {long}");
+    let lines: [fn(usize) -> String; 4] = [
+        |at| format!("let v{at} = {at};"),
+        |at| format!("let v{at} = s + {at};"),
+        |at| format!("let v{at} = byte & {};", at % 9),
+        |at| format!("for i{at} in 0..small {{ s = s + i{at}; }}"),
+    ];
+    for line in lines {
+        for head in ["", counted] {
+            let of = |lines| read(head, lines, line);
+            let (short, middle, long) = (of(300), of(600), of(900));
+            let text = format!("{}: {short} {middle} {long}", line(7));
+            assert_eq!(long - middle, middle - short, "{text}");
+            assert!(long - middle <= 300 * 40, "{text}");
+        }
     }
 }
