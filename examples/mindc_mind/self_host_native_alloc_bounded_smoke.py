@@ -294,7 +294,7 @@ def keep_forms(comp: pathlib.Path, td: pathlib.Path) -> None:
         report(c[0] == 0 and c[1][:4] == b"\x7fELF" and (source != plain) == (tag == "realloc"), f"rt/keep/{tag}/compile", describe("compile", c))
         if c[1][:4] == b"\x7fELF":
             check_blob(f"keep-{tag}", c[1], rt_assemble(td, *defs), rt_layout() if tag == "explicit" else rt_layout_default())
-            got = run([str(write_exec(td, f"keep_{tag}.elf", c[1]))], b"")[0]
+            got = run([str(write_exec(td, f"keep_{tag}.elf", c[1]))], b"", cap=tag == "explicit")[0]  # the default layout reserves 5 GiB
             report(got == int(row[2]), f"rt/keep/{tag}/run", f"rc={got} (want {row[2]})")
 
 
