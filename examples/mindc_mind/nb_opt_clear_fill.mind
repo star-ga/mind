@@ -1,0 +1,104 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The clear that nobody needs, part 2d: the end of the first reading (nb_opt_clear.mind has the rule). The
+// stores of a round, the rounds of both loops and N are sums of products (nb_opt_clear_form.mind). They are
+// compared here: is each byte of the block written?
+// PART RULE: intrinsics and other parts only.
+
+import nb_opt_clear_form;
+import nb_opt_licm_facts;
+
+// 1 iff v holds none of the products with a bit of `bits`, from product m on.
+pub fn nbcl_free_of(v: i64, bits: i64, m: i64) -> i64 {
+    if m > 15 {
+        return 1;
+    }
+    if (m & bits) != 0 {
+        if nbcl_c(v, m) != 0 {
+            return 0;
+        }
+    }
+    nbcl_free_of(v, bits, m + 1)
+}
+
+// 1 iff the sum v of A and B is above 0 for all A and B from 1 on: no number below 0, and one above it.
+pub fn nbcl_grows(v: i64, m: i64, some: i64) -> i64 {
+    if m > 3 {
+        return some;
+    }
+    let c: i64 = nbcl_c(v, m);
+    if c < 0 {
+        return 0;
+    }
+    if c > 0 {
+        return nbcl_grows(v, m + 1, 1);
+    }
+    nbcl_grows(v, m + 1, some)
+}
+
+// 1 iff the two sums are the same but for the number without a name.
+pub fn nbcl_same_way(a: i64, b: i64, m: i64) -> i64 {
+    if m > 15 {
+        return 1;
+    }
+    if nbcl_c(a, m) != nbcl_c(b, m) {
+        return 0;
+    }
+    nbcl_same_way(a, b, m + 1)
+}
+
+// The bytes that the stores of a round write one behind the other from byte `from` on; -1 when one of
+// them is not of the same way through the block. Each pass takes the store that begins at `from`.
+pub fn nbcl_run(cx: i64, from: i64, left: i64) -> i64 {
+    if left == 0 {
+        return from;
+    }
+    let list: i64 = nbcl_w(cx, 11);
+    let first: i64 = nbl_f(list, 0);
+    let mut next: i64 = 0 - 1;
+    let mut i: i64 = 0;
+    while i < nbcl_w(cx, 12) {
+        let v: i64 = nbl_f(list, i * 2);
+        if nbcl_c(v, 0) == from {
+            if nbcl_same_way(first, v, 1) == 1 {
+                next = from + nbl_f(list, i * 2 + 1);
+            }
+        }
+        i = i + 1;
+    }
+    if next < 0 {
+        return next;
+    }
+    nbcl_run(cx, next, left - 1)
+}
+
+pub fn nbcl_filled(cx: i64) -> i64 {
+    let n: i64 = nbcl_w(cx, 12);
+    if nbcl_w(cx, 13) != 1 {
+        return 0;
+    }
+    if n == 0 {
+        return 0;
+    }
+    let s: i64 = nbcl_run(cx, 0, n);
+    if s < 1 {
+        return 0;
+    }
+    let size: i64 = nbcl_one(0, 0, s);
+    let row: i64 = nbcl_times(size, nbcl_w(cx, 10));
+    let want: i64 = nbcl_sum(0, nbcl_times(row, nbcl_one(0, 4, 1)), nbcl_one(0, 8, s), 1);
+    if nbcl_same_way(want, nbl_f(nbcl_w(cx, 11), 0), 1) == 0 {
+        return 0;
+    }
+    let all: i64 = nbcl_times(row, nbcl_w(cx, 9));
+    if nbl_f(row, 0) + nbl_f(want, 0) + nbl_f(all, 0) != 0 {
+        return 0;
+    }
+    // Below 2^62 for names up to 2^24: the number of the product of both is small.
+    if nbcl_c(all, 3) > 4096 {
+        return 0;
+    }
+    nbcl_same_way(all, nbcl_w(cx, 14), 0)
+}

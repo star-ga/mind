@@ -870,9 +870,9 @@ back). The head of `nb_opt_clear.mind` has the closed family of forms and the qu
 
 - `nb_opt_clear.mind`: the requests of a function, the new tree, the module (`nbcl_module`, which `main.mind` calls in
   front of every pass over the functions).
-- `nb_opt_clear_form.mind`, `_walk`: the first reading, from forms: each number as a sum of products of the two
-  names of the size and the two counters.
-- `nb_opt_clear_run.mind`, `_step`, `_list`, `_ask`: the second reading. It shares no line with the first: it runs the statements on
+- `nb_opt_clear_form.mind`, `_walk` (the statements), `_value` (the expressions), `_fill` (is each byte written): the first
+  reading, from forms: each number as a sum of products of the two names of the size and the two counters.
+- `nb_opt_clear_run.mind`, `_step`, `_list`, `_seen`, `_ask`: the second reading. It shares no line with the first: it runs the statements on
   numbers with a mark for each byte, for 37 pairs of sizes and at the four corners. The head of `_run` has the proof that
   these decide all sizes. It reads the new tree against the declared one, too. When it says no, the block is cleared as written
   (`opt.dropped zero`).
