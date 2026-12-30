@@ -87,6 +87,7 @@ import nb_entry_stub;
 import nb_lastdef;
 import nb_alloc_select;
 import nb_alloc_ret0;
+import nb_alloc_cap;
 import nb_strtab_index;
 import nb_lower_loop;
 import nb_lex_scan;
@@ -25807,8 +25808,8 @@ pub fn nb_emit_alloc_core_u(code: String, user: i64) -> String {
 // A free block keeps its bin links in its first two data words and its size
 // in its last one (a boundary tag), so freeing merges with both neighbours.
 // Primary region: [A+8, ST). Overflow region: [OB, mapped end), with OB = stack
-// top + guard (a default-layout image has none: OB = A, the mapping is refused
-// and a full arena ends with exit 70), mapped on demand in 1 MiB steps by mmap(MAP_FIXED_NOREPLACE) at
+// top + guard (a default-layout image has none, and a form of the runtime without
+// the code for it: a full arena ends with exit 70), mapped on demand in 1 MiB steps by mmap(MAP_FIXED_NOREPLACE) at
 // fixed addresses, so every pointer value is a pure function of the program.
 // When a block does not fit the primary region, the rest of the primary region
 // becomes a free block and the cursor continues in the overflow region.
@@ -25857,37 +25858,31 @@ pub fn nb_alloc_freelist(am: i64) -> i64 {
     am
 }
 
-// The overflow base patched into the blob. A default layout has no overflow
-// region: OB = A makes the mapping fail, so a full arena ends with exit 70.
-pub fn nb_blob_ob() -> i64 {
-    if nb_layout_explicit() == 1 {
-        return nb_ovf_base();
-    }
-    nb_arena_addr()
-}
-
 // The runtime blob for the image being emitted, layout constants patched in.
 pub fn nb_rt_blob(code: String) -> String {
     let a: i64 = nb_arena_addr();
     let st: i64 = nb_alloc_state_addr();
-    let ob: i64 = nb_blob_ob();
+    let ob: i64 = nb_ovf_base();
     nb_rt_blob_p1(code, a, a + 8, st, ob, a + 16, ob + 8)
 }
 
 // The return-0 blob (alloc_rt.s with RET0=1) when ret0 = 1, else nb_rt_blob.
 pub fn nb_rt_blob_v(code: String, ret0: i64) -> String {
     if ret0 == 1 {
-        return nb_rt_blob1(code, nb_arena_addr(), nb_alloc_state_addr(), nb_blob_ob());
+        return nb_rt_blob1(code, nb_arena_addr(), nb_alloc_state_addr(), nb_ovf_base());
     }
     nb_rt_blob(code)
 }
 
-// The code prefix of the image being emitted: the runtime blob for an explicit
-// layout or class RECLAIM, empty (no bytes, no shift) for class BUMP.
+// The code prefix of the image of `code`: the runtime blob for an explicit layout, the form
+// that the code needs (nb_alloc_cap.mind) for class RECLAIM, empty (no bytes, no shift) for BUMP.
 // am (parts + 200): bit 0 = class RECLAIM, bit 1 = a user allocation call (return-0 blob).
-pub fn nb_rt_prefix(am: i64) -> String {
-    if nb_alloc_freelist(am % 2) == 1 {
+pub fn nb_rt_prefix(am: i64, code: String) -> String {
+    if nb_layout_explicit() == 1 {
         return nb_rt_blob_v(string_new(), am / 2);
+    }
+    if am % 2 == 1 {
+        return nbac_blob(am / 2, code, nb_arena_addr(), nb_alloc_state_addr());
     }
     string_new()
 }
@@ -26307,12 +26302,11 @@ pub fn nb_emit_alloc_am(code: String, bytes_disp: i64, ctx: i64, am: i64) -> Str
     nb_emit_alloc_core_u(c12, am / 2)
 }
 
-// Explicit-layout call into the runtime blob through its state-page slot:
-//   movabs r11,ST+slot = 49 BB <imm64> ; call qword [r11] = 41 FF 13
+// A call of the allocator runtime: movabs r11,ST+slot = 49 BB <imm64> ; call qword [r11] = 41 FF 13. The reader of the
+// register homes and the second reading of its plan (nb_opt_home_code2, nb_opt_home_read, nb_opt_home_exec) know this
+// call and no other: with another form a function loses its registers.
 pub fn nb_emit_rt_call(code: String, slot: i64) -> String {
-    let c1: String = nb_le(code, 47945, 2);
-    let c2: String = nb_i64le(c1, nb_alloc_state_addr() + slot);
-    nb_le(c2, 1310529, 3)
+    nb_emit_rt_call_at(code, slot, nb_alloc_state_addr())
 }
 
 // Explicit-layout __mind_alloc(n) -> addr:
@@ -40441,8 +40435,8 @@ pub fn nb_rfl_purge_list(st: i64, lo: i64, t: i64, k: i64, d: i64) -> i64 {
     nb_rfl_purge_list(st, lo, t, k, nx)
 }
 
-// Lowest cursor (header address) the free blocks reaching `top` allow, from list k on; each
-// block that reaches it leaves its list, and the search starts again below that block.
+// Lowest cursor (header address) that the free block reaching `top` allows, from list k on: it
+// leaves its list. Free neighbours are always joined, so there is one such block at most.
 pub fn nb_rfl_settle(st: i64, lo: i64, top: i64, k: i64) -> i64 {
     if k >= nb_rfl_end(lo) {
         return top;
@@ -40452,7 +40446,7 @@ pub fn nb_rfl_settle(st: i64, lo: i64, top: i64, k: i64) -> i64 {
         return nb_rfl_settle(st, lo, top, k + 1);
     }
     let _u: i64 = nb_rfl_unlink(st, lo, d, k);
-    nb_rfl_settle(st, lo, d - 8, lo)
+    d - 8
 }
 
 // A block of the list d whose header h satisfies h < top <= h + 8 + size, or 0.
@@ -41719,7 +41713,7 @@ pub fn selftest_native_elf_hb_route(tokens: Vec, src_addr: i64, hash_addr: i64, 
     // Explicit-layout and RECLAIM images start with the allocator runtime blob (it
     // is the ELF entry and jumps to the stub / `main` that follows), so every fn
     // start also shifts by its length. BUMP images get no prefix.
-    let rt: String = nb_rt_prefix(__mind_load_i64(parts + 200) % 4);
+    let rt: String = nb_rt_prefix(__mind_load_i64(parts + 200), image0);
     let _ss: i64 = nb_shift_starts(starts, n_fns + 1, stub_len + string_len(rt), 0);
     let image1: String = if entry_idx < 0 {
         string_push_str(nb_synth_entry(), image0)

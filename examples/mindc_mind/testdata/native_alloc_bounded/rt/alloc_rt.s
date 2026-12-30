@@ -25,7 +25,11 @@
 # overflow region before it changes any word. rt_alloc / rt_realloc (library
 # and literal sites) clear [ST+592] at entry and keep the stop; u_alloc /
 # u_realloc set it and jump into their bodies, so a user call costs two
-# instructions more than a library call. Without RET0 the bytes are today's.
+# instructions more than a library call.
+# Assembled with --defsym CAP=1 it is the runtime of a default-layout image: that
+# layout has no overflow region, so TOP is the end of every region, no free block ends
+# there, and a request without room ends in oom. NORE=1 (with CAP): the form
+# of an image without a call of realloc; its realloc entry is the one of free.
 # Free lists: index i = 80 + size/8 for a size below 1024 (one size in each
 # list), from 1024 on eight lists for each highest bit k: i = 8k + 120 + the
 # three bits below the highest one. A request of 1024 bytes or more is rounded up
@@ -79,6 +83,9 @@ ab_go:
     jmp pub_out
 
 rt_free:                        # rdi = p
+.ifdef NORE
+rt_realloc:
+.endif
     push rcx
     push rdx
     push rsi
@@ -97,6 +104,7 @@ free_out:
     xor eax, eax
     jmp pub_out
 
+.ifndef NORE
 rt_realloc:                     # rdi = p, rsi = n
     push rcx
     push rdx
@@ -140,21 +148,28 @@ rb_body:
     jmp pub_out
 ra_grow:
     lea rcx, [rax + rdx]        # next header
+.ifdef CAP
+    cmp rcx, r8                 # TOP
+.else
     movabs r10, 0x1111111111111101
     mov r11, [r10]
     lea r11, [r11 + r10 + 8]    # TOP
     cmp rcx, r11
+.endif
     jne ra_nbr
     lea rcx, [rax + rsi]        # new TOP = d + r
+.ifndef CAP
     lea rdi, [rax - 8]
     cmp rdi, r9
     jae ra_top_o
+.endif
     cmp rcx, r9
     jbe ra_top_commit
     mov rsi, [r9]               # r' does not fit the primary region: r
     lea rcx, [rax + rsi]
     cmp rcx, r9
     ja ra_move
+.ifndef CAP
     jmp ra_top_commit
 ra_top_o:
     mov rdi, [r9 + 512]
@@ -165,6 +180,7 @@ ra_top_o:
     call map_to
     mov rcx, rdx
     pop rdx
+.endif
 ra_top_commit:
     movabs r10, 0x1111111111111101
     lea r11, [rcx - 8]
@@ -174,8 +190,10 @@ ra_top_commit:
     or [rax - 8], rsi           # header = r | P
     jmp ra_nzero                # zero [d+s, d+r)
 ra_nbr:
+.ifndef CAP
     cmp rcx, r8
     jae ra_move
+.endif
     mov r10, [rcx]
     test r10b, 1
     jz ra_move
@@ -214,8 +232,10 @@ ra_absorb_all:
     and qword ptr [rax - 8], 2
     or [rax - 8], r11           # header = combined | P
     lea rcx, [rax + r11]
+.ifndef CAP
     cmp rcx, r8
     jae ra_nzero
+.endif
     and qword ptr [rcx], -3     # successor: previous block now in use
 ra_nzero:                       # rcx = end of the block
     lea rdi, [rax + rdx]
@@ -254,6 +274,7 @@ ra_f1:
     shr rcx, 3
     mov rdi, rax
     rep movsq
+.endif
 pub_out:
     pop r11
     pop r10
@@ -299,6 +320,10 @@ valid:                          # rdi = p -> rax = p, rdx = size, r8 = lim | rax
     movabs rcx, 0x1111111111111105
     cmp rdi, rcx
     jb v_no
+.ifdef CAP
+    cmp rdi, r9
+    jae v_no
+.else
     cmp rdi, r9
     jb v_rng
     movabs rcx, 0x1111111111111106
@@ -306,6 +331,7 @@ valid:                          # rdi = p -> rax = p, rdx = size, r8 = lim | rax
     jb v_no
     cmp rdi, [r9 + 512]
     jae v_no
+.endif
 v_rng:
     mov rdx, [rdi - 8]
     test dl, 1
@@ -325,6 +351,9 @@ lim:                            # rax = d -> r8 = end of the block's live region
     movabs r10, 0x1111111111111101
     mov r8, [r10]
     lea r8, [r8 + r10 + 8]      # TOP
+.ifdef CAP
+    ret
+.else
     lea r10, [rax - 8]
     cmp r10, r9
     jae lim_o
@@ -339,6 +368,7 @@ lim_o:
     jae lim_r
     mov r8, r10                 # overflow block, cursor in primary: empty
     ret
+.endif
 
 unlink:                         # rax = d; clobbers rcx r10 r11
     mov r10, [rax]
@@ -390,6 +420,13 @@ ix_exact:
     ret
 
 zero_mark:                      # zero [rdi, rcx) below the region high water,
+.ifdef CAP
+    mov r11, [r9 + 560]         # then raise it to rcx; keeps rax rdx rsi r8
+    cmp rcx, r11
+    jbe zm_c
+    mov [r9 + 560], rcx
+    mov rcx, r11
+.else
     lea r10, [r9 + 560]         # then raise it to rcx; keeps rax rdx rsi r8
     cmp rdi, r9
     jb zm_r
@@ -400,6 +437,7 @@ zm_r:
     jbe zm_c
     mov [r10], rcx
     mov rcx, r11
+.endif
 zm_c:
     cmp rdi, rcx
     jae zm_out
@@ -412,6 +450,7 @@ zm_c:
 zm_out:
     ret
 
+.ifndef CAP
 map_to:                         # extend the overflow mapping from rdi (= mapped end)
     mov r8, rdx                 # to cover rdx; keeps rax rdx rsi
     add r8, 0xfffff
@@ -438,6 +477,7 @@ map_to:                         # extend the overflow mapping from rdi (= mapped
     jne oom
     mov [r9 + 512], r8
     ret
+.endif
 
 do_alloc:                       # [ST] = r -> rax = zeroed block, rsi = its request
     call ceil
@@ -483,9 +523,11 @@ da_take:
 da_all:
     and qword ptr [rax - 8], -2
     lea rdi, [rax + rdx]
+.ifndef CAP
     call lim
     cmp rdi, r8
     jae da_zero
+.endif
     and qword ptr [rdi], -3
 da_zero:
     mov rdi, rax
@@ -496,21 +538,29 @@ da_bump:
     mov rcx, [r10]
     lea rax, [r10 + rcx + 8]    # TOP
     lea rdx, [rax + rsi + 8]
+.ifndef CAP
     cmp rax, r9
     ja da_in_o
+.endif
     cmp rdx, r9
     jbe da_commit
     mov rsi, [r9]               # no room for r': r itself at the cursor, or a block of
     lea rdx, [rax + rsi + 8]    # the list below, the only one that can still hold r
     cmp rdx, r9
     jbe da_commit
+.ifndef CAP
     mov r8, rax
+.endif
     mov rcx, rsi
     call index
     mov rax, [r9 + rcx*8]
 da_last:
     test rax, rax
+.ifdef CAP
+    jz oom
+.else
     jz da_leave
+.endif
     tick 616
     mov rdx, [rax - 8]
     and rdx, -8
@@ -518,6 +568,7 @@ da_last:
     jae da_take
     mov rax, [rax]
     jmp da_last
+.ifndef CAP
 da_leave:
     mov rax, r8
 .ifdef RET0
@@ -550,8 +601,11 @@ da_in_o:
     cmp rdx, rdi
     jbe da_commit
     call map_to
+.endif
 da_commit:
+.ifndef CAP
     movabs r10, 0x1111111111111101
+.endif
     lea rcx, [rdx - 8]
     sub rcx, r10
     mov [r10], rcx
@@ -566,8 +620,13 @@ do_free:                        # rax = d, rdx = size of a validated live block
     mov rsi, [rdi]
     and rsi, 2
     lea rax, [rdi + rdx + 8]    # next header
+.ifdef CAP
+    cmp rax, r8                 # TOP
+    je df_bwd
+.else
     cmp rax, r8
     jae df_bwd
+.endif
     mov rcx, [rax]
     test cl, 1
     jz df_bwd
@@ -590,28 +649,39 @@ df_bwd:
     jmp df_bwd
 df_place:
     lea rax, [rdi + rdx + 8]    # next header
+.ifdef CAP
+    cmp rax, r8                 # TOP
+.else
     movabs r10, 0x1111111111111101
     mov rcx, [r10]
     lea rcx, [rcx + r10 + 8]    # TOP
     cmp rax, rcx
+.endif
     je df_retreat
     lea rcx, [rdx + 1]
     mov [rdi], rcx
     mov [rdi + rdx], rdx
+.ifndef CAP
     cmp rax, r8
     jae df_ins
+.endif
     or qword ptr [rax], 2
 df_ins:
     lea rax, [rdi + 8]
     jmp insert
 df_retreat:
+.ifdef CAP
+    movabs r10, 0x1111111111111101
+.endif
     lea rcx, [rdi - 8]
     sub rcx, r10
     mov [r10], rcx              # cursor = h
     lea r10, [r9 + 560]
+.ifndef CAP
     cmp rdi, r9
     jb df_r1
     lea r10, [r9 + 568]
+.endif
 df_r1:
     mov r11, [r10]
     lea rax, [rdi + 4095]
@@ -687,6 +757,7 @@ u_realloc:                      # rdi = p, rsi = n; on 0, p stays live
     mov [r9 + 592], rsp
     jmp rb_body
 
+.ifndef CAP
 da_premap:                      # rsi = r: map the overflow region for a block at OB; keeps rax rdx rsi
     push rax
     push rdx
@@ -704,5 +775,6 @@ dp_out:
     pop rdx
     pop rax
     ret
+.endif
 .endif
 rt_end:

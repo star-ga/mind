@@ -1,6 +1,7 @@
 // Model test of the allocator runtime (alloc_rt.s): BLOB ARENA MODE SEED STEPS [FLAGS]
 // FLAGS: c = capped (default layout: OB = A, no overflow region, a full arena exits 70), r = the blob
-// is the return-0 form and its user entries are called too, l = the whole heap is walked now and then only.
+// is the return-0 form and its user entries are called too, l = the whole heap is walked now and then only,
+// n = the form without realloc: nothing calls it.
 // MODE: 0, 1, 6 random alloc / free / realloc with sizes of many kinds, 2 lists that grow in turn,
 // 3 a stack, 4 a queue, 5 the growth gate (a blob assembled with STEPS=1), 9 the edges of each size.
 // The model owns each word of each live block, knows which block the text of alloc_rt.s promises for a
@@ -16,7 +17,7 @@
 #include <time.h>
 #include <fcntl.h>
 typedef uint64_t u; typedef int64_t i;
-static u A, AB, ST, OB; static int cap, ret0, light; static long step;
+static u A, AB, ST, OB; static int cap, ret0, light, nore; static long step;
 static u fa, ff, fr, ua, ur; static uint32_t *ownP, *ownO;
 #define W(a) (*(volatile u *)(u)(a))
 #define FM 0xffffffffu
@@ -138,11 +139,13 @@ static void edge(void) {
     for (int k = 0; k < 6; k++) { gn = big[k]; int s = status(one); if (s != 70) die("a huge request must end with 70", gn, s); if (ret0) { sn(); if (rc(ua, 0, big[k])) die("ret0 huge", big[k], 0); same("ret0 huge changed the heap"); } }
     for (u n = 1; n < 5000; n += n < 1100 ? 1 : 13) { u p = al(n, 0); u s = W(p - 8) & ~7ULL; if (s != up(rnd8(n))) die("header", n, s); if (n % 3 == 0) del(nl - 1); chk(); }
     while (nl) { del(R() % nl); chk(); } if (W(A) && top() <= ST) die("not drained", W(A), 0);
+    if (nore) goto pairs;
     // realloc cases
     u z = (u)rc(fr, 0, 0); if (!z || (W(z - 8) & ~7ULL) != 24) die("realloc(0,0)", z, 0); if (rc(fr, z, 0) || W(A)) die("realloc(p,0)", 0, 0);
     if (rc(fr, 0, ~0ULL) || rc(fr, 0, 1ULL << 63)) die("realloc(0,neg)", 0, 0);
     for (u a = 1; a < 1100; a += 7) for (u b = 1; b < 1100; b += 61) { al(a, 0); if (R() & 1) al(R() % 100 + 1, 0); re(0, b, 0); chk(); if (nl > 1) del(1); chk(); re(0, a, 0); chk(); del(0); }
     chk();
+pairs:
     // a second free of a block that stands alone: ignored
     for (u n = 24; n < 3000; n += 200) { al(n, 0); al(8, 0); u p = P[0]; del(0); sn(); if (rc(ff, p, 0)) die("free ret", p, 0); same("a second free changed the heap"); chk(); del(0); }
     // the pair of neighbours: free sizes around the borders joined, split
@@ -152,7 +155,7 @@ static void edge(void) {
     if (cap) { // full to the last byte
         u room = ST - top() - 8; u p = al(room, 0); if (p + room != ST) die("last byte", p, room); chk(); gn = 1; if (status(one) != 70) die("a full arena must end with 70", 0, status(one)); if (ret0) { if (al(1, 1)) die("full", 0, 0); if (re(0, room + 8, 1)) die("grow in a full arena", 0, 0); }
         del(0); gn = room + 8; if (status(one) != 70) die("8 bytes too many", 0, 0);
-        al(1000, 0); for (u n = 1000; P[0] + rnd8(n) + 4096 < ST; n += 4096 * 5) re(0, n, 0); re(0, ST - P[0], 0); if (P[0] + N[0] != ST) die("grow to the end", P[0], N[0]); chk(); if (ret0 && re(0, N[0] + 1, 1)) die("grow over the end", 0, 0); del(0); chk();
+        if (!nore) { al(1000, 0); for (u n = 1000; P[0] + rnd8(n) + 4096 < ST; n += 4096 * 5) re(0, n, 0); re(0, ST - P[0], 0); if (P[0] + N[0] != ST) die("grow to the end", P[0], N[0]); chk(); if (ret0 && re(0, N[0] + 1, 1)) die("grow over the end", 0, 0); del(0); chk(); }
         al(504, 0); al(8, 0); al(ST - top() - 8, 0); del(0); chk(); { u q = al(497, 0); if (q != A + 16) die("reuse in a full arena", q, 0); } chk(); while (nl) del(0); chk(); }
     printf("edge ok\n");
 }
@@ -186,19 +189,19 @@ static void growth(long n) {
 }
 int main(int c, char **v) {
     A = getenv("HA") ? strtoull(getenv("HA"), 0, 16) : 0x10000000; AB = strtoull(v[2], 0, 0); int mode = atoi(v[3]); x_ ^= strtoull(v[4], 0, 0) * 0x9E3779B97F4A7C15ULL; long steps = atol(v[5]);
-    cap = c > 6 && strchr(v[6], 'c'); ret0 = c > 6 && strchr(v[6], 'r'); light = c > 6 && strchr(v[6], 'l'); ST = A + AB - 4096; OB = cap ? A : getenv("HOB") ? strtoull(getenv("HOB"), 0, 16) : 0x200000000ULL; small = AB <= sizeof snap; setup(v[1]); chk();
+    cap = c > 6 && strchr(v[6], 'c'); ret0 = c > 6 && strchr(v[6], 'r'); light = c > 6 && strchr(v[6], 'l'); nore = c > 6 && strchr(v[6], 'n'); ST = A + AB - 4096; OB = cap ? A : getenv("HOB") ? strtoull(getenv("HOB"), 0, 16) : 0x200000000ULL; small = AB <= sizeof snap; setup(v[1]); chk();
     if (mode == 9) { edge(); }
     if (mode == 5) { growth(steps); return 0; }
     int ev = light ? 499 : 1;
     if (mode == 0 || mode == 1 || mode == 6) { u lim = mode ? 300 : 1500; for (step = 1; step <= steps; step++) { u o = R() % 100; int us = ret0 && ((cap && small) || R() % 2); if (step % 20000 == 0) lim = 20 + R() % 1500;
             if (cap && small) { if (!ret0) { if (nl > 60) o = 60; } }
-            if (nl == 0 || (o < 45 && (u)nl < lim)) al(sz(mode), us); else if (o < 75 || (u)nl > lim) del(R() % nl); else { long k = R() % nl; u n = R() % 3 ? N[k] + sz(mode) / (1 + R() % 8) + 1 : R() % N[k] + 1; re(k, n, us); }
+            if (nl == 0 || (o < 45 && (u)nl < lim)) al(sz(mode), us); else if (o < 75 || nore || (u)nl > lim) del(R() % nl); else { long k = R() % nl; u n = R() % 3 ? N[k] + sz(mode) / (1 + R() % 8) + 1 : R() % N[k] + 1; re(k, n, us); }
             if (step % ev == 0) chk(); } }
     if (mode == 2) { enum { K = 96 }; static struct lst L[K]; for (int k = 0; k < K; k++) { L[k].es = 8 * (1 + k % 8); L[k].k = -1; }
         for (step = 1; step <= steps; step++) { int k = R() % K; struct lst *l = L + k; if (l->k < 0) { l->cp = 1 + R() % 4; l->len = 0; l->k = nl; al(l->cp * l->es, 0); }
             else { l->len += l->cp / 2 + 1 + R() % 40; if (l->len > l->cp) { u nc = l->cp * 2; while (nc < l->len) nc *= 2; 
                     if (nc * l->es > 300000) { long g = l->k; del(g); l->k = -1; for (int j = 0; j < K; j++) if (L[j].k == nl) L[j].k = g; }
-                    else if (k & 1) { re(l->k, nc * l->es, 0); l->cp = nc; }
+                    else if ((k & 1) && !nore) { re(l->k, nc * l->es, 0); l->cp = nc; }
                     else { al(nc * l->es, 0); long g = l->k; fre(g); nl--; P[g] = P[nl]; N[g] = N[nl]; I[g] = I[nl]; l->cp = nc; } } }
             if (step % ev == 0) chk(); } }
     if (mode == 3) for (step = 1; step <= steps; step++) { if (nl == 0 || (nl < 3000 && R() % 100 < 52)) al(sz(R() % 2), 0); else fre(--nl); if (step % ev == 0) chk(); }

@@ -455,6 +455,14 @@ bump core, the return-0 core, the realloc zero test, the user-token test of
 `nb_alloc_select.mind` and that part only; `main.mind` passes the arena constants and the token fields.
 `MAIN_MIND_LINE_PIN` went down to 67848. The user-token scan runs back from the last token and stops at the first one below user_lo.
 
+## The runtime by need
+
+`nb_alloc_cap.mind` picks the allocator runtime of a default-layout image from its code: the form
+without the overflow region (`alloc_rt.s` with `CAP=1`), the one without realloc (`NORE=1`) when no
+call names that entry, and the return-0 form in `nb_alloc_cap_ret0.mind`. It calls
+`nb_emit_core.mind` and the row parts only (`nb_alloc_cap_rows.mind` has the chunks of the first form);
+`main.mind` passes the arena and its state page.
+
 ## The attribute names part (0.10.5)
 
 `nb_attr_mark.mind` holds the names that the attribute pass of the parser

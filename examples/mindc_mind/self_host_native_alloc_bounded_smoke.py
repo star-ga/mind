@@ -299,9 +299,11 @@ def check_blob(tag: str, elf: bytes, raw: bytes | None, vals: dict[int, int] | N
            f" first difference at blob offset {first}"))
 
 
-# (blob, arena bytes, mode, seed, steps, flags) of alloc_rt_harness.c. RET0 = the return-0 blob, its user entries called too.
+# (blob, arena bytes, mode, seed, steps, flags) of alloc_rt_harness.c. RET0 = the return-0 blob, CAP = the forms of the default layout, NORE without realloc.
 RT_RUNS = (("", 0x100_0000, 9, 1, 0, ""), ("RET0", 0x20_0000, 9, 1, 0, "cr"), ("", 0x20_0000, 9, 2, 0, "c"), ("STEPS", 0x4000_0000, 5, 1, 50000, ""),
            ("", 0x100_0000, 1, 5, 20000, ""), ("", 0x100_0000, 0, 6, 20000, ""), ("", 0x100_0000, 2, 7, 20000, ""), ("RET0", 0x2_0000, 1, 8, 20000, "cr"),
+           ("CAP", 0x20_0000, 9, 3, 0, "c"), ("CAP", 0x100_0000, 0, 5, 20000, "c"), ("CAP", 0x100_0000, 2, 5, 20000, "c"), ("CAP_STEPS", 0x4000_0000, 5, 1, 20000, "c"),
+           ("CAP_NORE", 0x20_0000, 9, 3, 0, "cn"), ("CAP_NORE", 0x100_0000, 0, 5, 20000, "cn"), ("CAP_RET0", 0x20_0000, 9, 3, 0, "cr"), ("CAP_RET0", 0x2_0000, 1, 8, 20000, "cr"),
            ("RET0", 0x4_0000, 0, 9, 20000, "r"), ("", 0x100_0000, 6, 2, 20000, ""), ("", 0x100_0000, 3, 2, 10000, ""), ("", 0x100_0000, 4, 2, 10000, ""))
 
 
@@ -310,8 +312,7 @@ def run_rt_harness(td: pathlib.Path, stop: bool = False) -> None:
     that owns each word, with a walk over the whole heap after every operation, full arenas, and the growth gate: no request looks
     at a free block, however long the program ran. stop: end at the first red run (a planted fault)."""
     exe, cc = td / "alloc_rt_harness", os.environ.get("CC", "cc")
-    blobs = {d: rt_assemble(td, *([d] if d else [])) for d in ("", "RET0", "STEPS")}
-    if None in blobs.values():
+    if None in [rt_assemble(td, *(d.split("_") if d else ())) for d in dict.fromkeys(x[0] for x in RT_RUNS)]:
         return
     try:
         c = subprocess.run([cc, "-O2", "-w", "-o", str(exe), str(RT / "alloc_rt_harness.c")],
@@ -320,8 +321,7 @@ def run_rt_harness(td: pathlib.Path, stop: bool = False) -> None:
         print(f"  SKIP  rt/harness: no C compiler ({cc})")
         return
     if c.returncode != 0:
-        report(False, "rt/harness-build", c.stderr.decode(errors="replace")[-300:])
-        return
+        return report(False, "rt/harness-build", c.stderr.decode(errors="replace")[-300:])
     for blob, arena, mode, seed, steps, flags in RT_RUNS:
         try:
             r = run([str(exe), str(td / f"alloc_rt{blob}.bin"), hex(arena), str(mode), str(seed), str(steps), flags], b"", cap=False, timeout=60 if stop else 600)
@@ -543,7 +543,8 @@ def default_rows(comp: pathlib.Path, base: pathlib.Path | None, td: pathlib.Path
         report((entry_bytes(elf, 10) == prologue) == (cls == "RECLAIM"), f"default/{name}/class",
                f"{cls}: entry bytes {entry_bytes(elf, 10).hex()} (the runtime prologue is {prologue.hex()})")
         if cls == "RECLAIM" and name == "arm_let":
-            check_blob("default-RECLAIM", elf, raw and raw[user_alloc(source)], rt_layout_default())
+            form = "RET0" if user_alloc(source) else "CAP" if struct.pack("<I", rt_layout_default()[3] + 552) in elf else "NORE"  # a call of realloc names its word
+            check_blob("default-RECLAIM", elf, raw and rt_assemble(td, "CAP", form), rt_layout_default())
         if (cls == "BUMP" or name in OPTIN_ROWS) and (base is None or user_alloc(source)):
             print(f"  NOTE  default/{name}/base-identity: no --base-compiler given, or a user allocation call (declared change); not asserted")
         if (cls == "BUMP" or name in OPTIN_ROWS) and base is not None and not user_alloc(source):
