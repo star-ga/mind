@@ -9,8 +9,9 @@ use serde::{Deserialize, Serialize};
 use super::cache_auth::{same_mac, sidecar_mac, user_key};
 use super::{KEY_FORMAT, ObjectMeta, sha256_hex};
 
-/// Schema 2 adds `sidecar_mac`: an entry this user's compiler did not write is a miss.
-const SIDECAR_SCHEMA_VERSION: u32 = 2;
+/// Schema 2 adds `sidecar_mac`: an entry this user's compiler did not write is a miss. In schema 3
+/// it covers each field of the record.
+const SIDECAR_SCHEMA_VERSION: u32 = 3;
 
 /// Inputs committed by a cache key, represented without duplicating source bytes.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -26,7 +27,7 @@ pub struct CacheInputInventory {
     pub target: String,
     /// Exact optimization spelling included in the key preimage.
     pub optimize: String,
-    /// Sorted dependency, source-set, emit, and toolchain entries.
+    /// One hash over the sorted dependency, source-set, emit, variable and toolchain entries.
     pub dependencies: Vec<String>,
     /// Digest of the entry bytes included at the end of the key preimage.
     pub source_sha256: String,
@@ -60,6 +61,21 @@ pub(crate) struct StoredObjectMeta {
     artifact_size: u64,
     artifact_sha256: String,
     sidecar_mac: String,
+}
+
+impl StoredObjectMeta {
+    /// The signature of the user over the whole record, with an empty text at its own place.
+    fn mac(&self, user: &[u8; 32]) -> Option<String> {
+        let bare = Self {
+            metadata: self.metadata.clone(),
+            key_inventory_sha256: self.key_inventory_sha256.clone(),
+            artifact_sha256: self.artifact_sha256.clone(),
+            sidecar_mac: String::new(),
+            ..*self
+        };
+        let bytes = serde_json::to_vec(&bare).ok()?;
+        Some(sidecar_mac(user, &[&bytes]))
+    }
 }
 
 pub(crate) fn is_cache_key(value: &str) -> bool {
@@ -100,22 +116,16 @@ pub(crate) fn encode_sidecar(
     let user = user_key(true).context("no private per-user cache key")?;
     let key_inventory_sha256 = key_inventory_sha256(&material.key, &inventory_bytes);
     let (artifact_size, artifact_sha256) = (object_bytes.len() as u64, sha256_hex(object_bytes));
-    let mac = mac_of(
-        &user,
-        &material.key,
-        &key_inventory_sha256,
-        artifact_size,
-        &artifact_sha256,
-    );
-    serde_json::to_vec_pretty(&StoredObjectMeta {
+    let mut record = StoredObjectMeta {
         schema_version: SIDECAR_SCHEMA_VERSION,
         metadata: meta.clone(),
         key_inventory_sha256,
         artifact_size,
         artifact_sha256,
-        sidecar_mac: mac,
-    })
-    .context("serialise meta")
+        sidecar_mac: String::new(),
+    };
+    record.sidecar_mac = record.mac(&user).context("serialise meta")?;
+    serde_json::to_vec_pretty(&record).context("serialise meta")
 }
 
 pub(crate) fn parse_sidecar(
@@ -131,29 +141,10 @@ pub(crate) fn parse_sidecar(
         && stored.key_inventory_sha256 == key_inventory_sha256(&material.key, &inventory_bytes)
         && is_cache_key(&stored.artifact_sha256)
         && user_key(false).is_some_and(|user| {
-            let want = mac_of(
-                &user,
-                &material.key,
-                &stored.key_inventory_sha256,
-                stored.artifact_size,
-                &stored.artifact_sha256,
-            );
-            same_mac(&stored.sidecar_mac, &want)
+            let want = stored.mac(&user);
+            want.is_some_and(|want| same_mac(&stored.sidecar_mac, &want))
         }))
     .then_some(stored)
-}
-
-fn mac_of(user: &[u8; 32], key: &str, inventory: &str, size: u64, sha: &str) -> String {
-    let size = size.to_string();
-    sidecar_mac(
-        user,
-        &[
-            key.as_bytes(),
-            inventory.as_bytes(),
-            size.as_bytes(),
-            sha.as_bytes(),
-        ],
-    )
 }
 
 fn key_inventory_sha256(key: &str, inventory_bytes: &[u8]) -> String {

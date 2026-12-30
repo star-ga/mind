@@ -28,8 +28,8 @@ const KEY_FILE: &str = "build-cache.key";
 const MAC_DOMAIN: &[u8] = b"mindc-cache-sidecar-v2";
 
 /// The key of this user, read once per process. `create` makes it when it is
-/// absent (a cache write does); a probe only reads, so a build that hits
-/// nothing never writes outside the project.
+/// absent: the name of an entry needs it, so each build with a cache does. The
+/// check of a sidecar only reads.
 pub(crate) fn user_key(create: bool) -> Option<[u8; KEY_LEN]> {
     static KEY: OnceLock<[u8; KEY_LEN]> = OnceLock::new();
     if let Some(key) = KEY.get() {
@@ -58,7 +58,8 @@ fn key_dir() -> Option<PathBuf> {
     Some(std::env::temp_dir().join(name))
 }
 
-/// HMAC of the sidecar fields, each one length-framed so no two field lists share bytes.
+/// HMAC of the fields of a sidecar, or of a name with a word for its kind in front. Each field is
+/// length-framed, so no two field lists share bytes.
 pub(crate) fn sidecar_mac(key: &[u8; KEY_LEN], fields: &[&[u8]]) -> String {
     let mut data = MAC_DOMAIN.to_vec();
     for field in fields {
@@ -143,7 +144,7 @@ pub(crate) fn load_or_create(dir: &Path) -> Result<[u8; KEY_LEN]> {
 }
 
 #[cfg(unix)]
-fn random_key() -> std::io::Result<[u8; KEY_LEN]> {
+pub(crate) fn random_key() -> std::io::Result<[u8; KEY_LEN]> {
     let mut key = [0u8; KEY_LEN];
     fs::File::open("/dev/urandom")?.read_exact(&mut key)?;
     Ok(key)
@@ -152,7 +153,7 @@ fn random_key() -> std::io::Result<[u8; KEY_LEN]> {
 // shortcut: std's RandomState keys come from the OS generator (128 bits per
 // process); upgrade to a direct OS call when a non-unix host ships a cache.
 #[cfg(not(unix))]
-fn random_key() -> std::io::Result<[u8; KEY_LEN]> {
+pub(crate) fn random_key() -> std::io::Result<[u8; KEY_LEN]> {
     use std::hash::{BuildHasher, Hasher};
     let mut key = [0u8; KEY_LEN];
     for (i, chunk) in key.chunks_mut(8).enumerate() {

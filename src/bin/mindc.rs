@@ -93,8 +93,8 @@ enum Command {
         /// (zero MLIR/LLVM/clang) on an x86-64 Linux host. It refuses by name
         /// (exit 3, no artifact, never an MLIR fallback) a program outside its
         /// subset, another host, `--target` other than cpu, `--package`, a
-        /// workspace root and `--emit cdylib|object`. `--release`, `--optimize`
-        /// and `--no-cache` are accepted and do not change native bytes.
+        /// workspace root and `--emit cdylib|object`. `--no-cache` does not
+        /// change native bytes.
         /// `mlir` drives the MLIR-text → mlir-opt/mlir-translate/clang pipeline.
         #[arg(long, value_name = "BACKEND", value_parser = ["mlir", "native"])]
         backend: Option<String>,
@@ -139,8 +139,7 @@ enum Command {
         workspace: bool,
         /// Bypass the incremental object cache for this build (RFC 0008 Phase F).
         ///
-        /// New objects are still written to cache so subsequent runs benefit.
-        /// Use this when you suspect a stale cache entry. Native: no cache.
+        /// Use this when you suspect a stale cache entry; the next build has a new one.
         #[arg(long)]
         no_cache: bool,
     },
@@ -997,6 +996,7 @@ fn run_mindc_build(
                 native_opt,
                 profile: native_profile,
                 verbose,
+                no_cache,
             });
             return;
         }

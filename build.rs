@@ -176,7 +176,17 @@ fn emit_version_id() {
     println!("cargo:rustc-env=MIND_VID_TARGET={target}");
 }
 
+/// Ask the linker for a build ID in `mindc`, a hash of its content, on each host: the record of a
+/// native build remembers the content of `mindc` only for a program that has one. The compilers of
+/// some systems ask for it by themselves, others do not.
+fn ask_for_a_build_id() {
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("linux") {
+        println!("cargo:rustc-link-arg-bins=-Wl,--build-id=sha1");
+    }
+}
+
 fn main() {
+    ask_for_a_build_id();
     generate_native_std_seed();
     emit_version_id();
     verify_native_seeds();

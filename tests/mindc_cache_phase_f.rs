@@ -637,8 +637,8 @@ fn manifest_entries_are_sorted() {
 // The correctness bug: the cache key folded only `CARGO_PKG_VERSION`, which
 // does not change between dev rebuilds of `mindc` at the same version — so a
 // stale `.so` was served after a compiler change. The fix folds the compiler
-// BINARY IDENTITY (path|size|mtime) into the key. This test proves a
-// different mindc binary (fresh path + bumped mtime, identical version) keys
+// BINARY IDENTITY (its content) into the key. This test proves a
+// different mindc binary (one byte more, identical version) keys
 // differently and MISSES a cache the real binary populated.
 // ---------------------------------------------------------------------------
 
@@ -667,13 +667,12 @@ fn phase_f_11_rebuilt_compiler_binary_invalidates_cache() {
     );
 
     // Simulate a compiler rebuild: same version, different binary identity.
-    // Copy the mindc binary to a fresh path and stamp a later mtime.
+    // Copy the mindc binary to a fresh path and put one byte behind it.
     let copied = dir.join("mindc-rebuilt");
     std::fs::copy(&bin, &copied).unwrap();
-    let f = std::fs::File::options().write(true).open(&copied).unwrap();
-    f.set_modified(std::time::SystemTime::now() + std::time::Duration::from_secs(300))
-        .unwrap();
-    drop(f);
+    let mut bytes = std::fs::read(&copied).unwrap();
+    bytes.push(0);
+    std::fs::write(&copied, bytes).unwrap();
 
     let material_real = libmind::build::compile_cache_material(
         SIMPLE_MIND.as_bytes(),
@@ -704,7 +703,7 @@ fn phase_f_11_rebuilt_compiler_binary_invalidates_cache() {
     assert_ne!(
         material_real.key(),
         material_rebuilt.key(),
-        "a rebuilt mindc binary (new path/mtime, same version) must key differently"
+        "a rebuilt mindc binary (another content, same version) must key differently"
     );
 
     let c_root = cache_root(dir, BuildTarget::Cpu, OptimizeLevel::Debug);

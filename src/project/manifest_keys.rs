@@ -96,7 +96,7 @@ pub(super) fn warn(manifest: &Path, message: String) {
     static SEEN: Mutex<BTreeSet<(PathBuf, String)>> = Mutex::new(BTreeSet::new());
     let mut seen = SEEN.lock().unwrap_or_else(|e| e.into_inner());
     if seen.insert((manifest.to_path_buf(), message.clone())) {
-        eprintln!("warning[manifest]: {message}");
+        crate::diagnostics::build_warnings::say(&format!("warning[manifest]: {message}"));
     }
 }
 

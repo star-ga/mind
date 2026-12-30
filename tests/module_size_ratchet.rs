@@ -140,7 +140,7 @@ const LEGACY_BUDGETS: &[(&str, usize)] = &[
     ("src/ast/mod.rs", 1006), // 2026-12-23: -159, the source positions moved to src/ast/span.rs and the extern declarations to src/ast/extern_decl.rs
     ("src/bin/mind-ai.rs", 1099),
     ("src/bin/mindc.rs", 2801), // 2026-12-20: -1, row 235 blocker check; 2026-12-05: -15, the compile thread with a fixed stack; -56, the signing profile moved to mindc/signed_profile.rs; 2026-12-07: -20, the --version change
-    ("src/build/mod.rs", 840),
+    ("src/build/mod.rs", 824),
     ("src/deps/mod.rs", 965),
     ("src/doc/mod.rs", 879),
     ("src/eval/autodiff.rs", 1555),

@@ -247,7 +247,7 @@ pub fn report_unrecognized_keys(
     // than returning, or a panic elsewhere would silently disable reporting.
     let mut seen = reported.lock().unwrap_or_else(|e| e.into_inner());
     if seen.insert(manifest_path.to_path_buf()) {
-        eprintln!("{note}");
+        crate::diagnostics::build_warnings::say(&note);
     }
 }
 

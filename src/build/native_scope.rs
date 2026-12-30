@@ -114,14 +114,12 @@ pub enum NativeSourceSet {
 /// `cross-module-imports` there is no `single_file_scope` module at all, so the
 /// alias degrades to `Option<()>` and is always `None` -- naming the real type
 /// unconditionally is what breaks the default-features build that CI runs.
-#[cfg(feature = "cross-module-imports")]
-pub type ResolvedNative = (
-    NativeSourceSet,
-    Option<crate::project::single_file_scope::ProjectScope>,
-);
+pub type ResolvedNative = (NativeSourceSet, Scope);
 
+#[cfg(feature = "cross-module-imports")]
+pub(crate) type Scope = Option<crate::project::single_file_scope::ProjectScope>;
 #[cfg(not(feature = "cross-module-imports"))]
-pub type ResolvedNative = (NativeSourceSet, Option<()>);
+pub(crate) type Scope = Option<()>;
 
 impl NativeSourceSet {
     /// The sources in flattening order.

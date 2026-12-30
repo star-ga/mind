@@ -36,6 +36,7 @@ pub(crate) fn as_toml<'a>(text: &'a str, path: &Path) -> Cow<'a, str> {
         static SEEN: Mutex<BTreeSet<PathBuf>> = Mutex::new(BTreeSet::new());
         let mut seen = SEEN.lock().unwrap_or_else(|e| e.into_inner());
         if seen.insert(path.to_path_buf()) {
+            crate::diagnostics::build_warnings::note();
             let line = text[..at].matches('\n').count() + 1;
             eprintln!(
                 "mindc: warning: {}, line {line}: TOML 1.0 forbids this use of the key `{key}`; \

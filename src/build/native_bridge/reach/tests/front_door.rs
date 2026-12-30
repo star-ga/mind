@@ -33,6 +33,7 @@ fn one_build() {
         native_opt: None,
         profile: "default",
         verbose: true,
+        no_cache: true,
     });
 }
 

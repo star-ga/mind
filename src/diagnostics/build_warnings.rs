@@ -22,6 +22,12 @@ pub(crate) fn note() {
     GIVEN.fetch_add(1, Ordering::SeqCst);
 }
 
+/// Print a warning that is a plain line, and count it.
+pub(crate) fn say(line: &str) {
+    note();
+    eprintln!("{line}");
+}
+
 /// The warnings counted in this process so far.
 pub(crate) fn given() -> u64 {
     GIVEN.load(Ordering::SeqCst)

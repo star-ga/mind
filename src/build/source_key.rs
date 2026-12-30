@@ -44,6 +44,8 @@ mod source_snapshot_tests;
 
 #[path = "key_env.rs"]
 mod key_env;
+#[cfg(feature = "std-surface")]
+pub(super) use key_env::env_dep_entries;
 #[cfg(test)]
 #[path = "key_env_tests.rs"]
 mod key_env_tests;
@@ -147,6 +149,7 @@ pub fn compile_cache_material(
     project_root: &Path,
     sources: &[PathBuf],
 ) -> Option<CacheKeyMaterial> {
+    cache::user_key(true)?;
     let identity = cache::compiler_identity_string(mindc_exe)?;
     let compiler_version = format!("{}+{}", env!("CARGO_PKG_VERSION"), identity);
     let mut deps = cache_dep_entries(flags.emit)?;
@@ -235,6 +238,7 @@ fn compile_snapshot_material(
     mindc_exe: &Path,
     project_root: &Path,
 ) -> Option<CacheKeyMaterial> {
+    cache::user_key(true)?;
     let identity = cache::compiler_identity_string(mindc_exe)?;
     let compiler_version = format!("{}+{}", env!("CARGO_PKG_VERSION"), identity);
     let mut deps = cache_dep_entries(flags.emit)?;
@@ -257,7 +261,7 @@ fn compile_snapshot_material(
 /// One entry per path dependency. Its sources are in the source set; its
 /// `Mind.toml` places its source root, so it fixes the module names. A
 /// dependency that does not resolve adds nothing: the build refuses it.
-fn path_dep_entries(project_root: &Path) -> Vec<String> {
+pub(super) fn path_dep_entries(project_root: &Path) -> Vec<String> {
     let roots = crate::project::path_deps::dep_roots(project_root).unwrap_or_default();
     let entry = |dep: &crate::project::path_deps::DepRoot| {
         format!("pathdep={}|{}", dep.name, cache::sha256_hex(&dep.manifest))

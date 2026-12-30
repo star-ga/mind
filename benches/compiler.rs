@@ -272,7 +272,7 @@ mod e2e {
     fn build_native_cmd(mindc: &Path, src: &Path, out: &Path) -> Command {
         let mut cmd = Command::new(mindc);
         cmd.current_dir(manifest_dir())
-            .args(["build", "--backend", "native"])
+            .args(["build", "--backend", "native", "--no-cache"])
             .arg(src)
             .arg("--out")
             .arg(out);

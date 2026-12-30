@@ -116,7 +116,8 @@ fn taken_by(own: &str, program: &[&PathBuf], wanted: &BTreeSet<String>) -> BTree
     taken
 }
 
-/// Print `line` once per run: a build resolves its source set more than one time.
+/// Print `line` once per run: a build resolves its source set more than one time. Each run does it
+/// before it asks a cache, so a build that is kept says the line too, and nothing is counted.
 #[cfg(any(feature = "cross-module-imports", feature = "std-surface"))]
 fn say(line: String) {
     static SAID: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());

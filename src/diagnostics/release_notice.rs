@@ -16,7 +16,7 @@ pub(crate) fn warn(area: &str, code: &str, what: &str) {
     let text = line(area, code, what);
     let mut seen = SEEN.lock().unwrap_or_else(|e| e.into_inner());
     if !seen.contains(&text) {
-        eprintln!("{text}");
+        super::build_warnings::say(&text);
         seen.insert(text);
     }
 }

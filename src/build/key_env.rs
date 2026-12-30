@@ -29,7 +29,7 @@ const SWITCHES: &[&str] = &[
 const CACHE_OFF: &[&str] = &["MIND_STDLIB_PATH", "MINDC_STD_DIR", "MINDC_NATIVE_ELF"];
 
 /// One labelled entry per switch, or `None` (no cache) when an override is set.
-pub(super) fn env_dep_entries() -> Option<Vec<String>> {
+pub(in crate::build) fn env_dep_entries() -> Option<Vec<String>> {
     if CACHE_OFF
         .iter()
         .any(|name| std::env::var_os(name).is_some())

@@ -61,7 +61,7 @@ use crate::project::{
 };
 
 use cache::{
-    BuildDecision, BuildManifest, CacheProbe, ObjectMeta, cache_root, probe, write_object,
+    BuildDecision, CacheProbe, ObjectMeta, cache_root, probe, update_manifest, write_object,
 };
 
 // ---------------------------------------------------------------------------
@@ -357,6 +357,8 @@ pub fn run_build(opts: &BuildOpts) -> Result<BuildOutput, BuildError> {
     let c_root = atomic_publish::confine_dir(&project_root, &c_root, false)
         .map_err(|e| BuildError::failed(format!("{e:#}")))?;
 
+    cache::remove_old_records(&project_root);
+
     // Probe the cache (skipped when --no-cache is set, or when the compiler's
     // own binary identity could not be probed — fail-closed: recompile rather
     // than risk serving a stale hit).
@@ -537,24 +539,6 @@ pub fn run_build(opts: &BuildOpts) -> Result<BuildOutput, BuildError> {
         byte_count,
         cache_stats: IncrementalStats { hits: 0, misses: 1 },
     })
-}
-
-// ---------------------------------------------------------------------------
-// Phase F helpers
-// ---------------------------------------------------------------------------
-
-/// Update `manifest.json` to record `source_path -> cache_key`.
-fn update_manifest(c_root: &Path, entry_rel: &str, cache_key: &str, verbose: bool) {
-    let mpath = cache::manifest_path(c_root);
-    let mut manifest = BuildManifest::load(&mpath).unwrap_or_default();
-    manifest
-        .entries
-        .insert(entry_rel.to_string(), cache_key.to_string());
-    if let Err(e) = manifest.save(&mpath) {
-        if verbose {
-            eprintln!("   [CACHE] manifest write failed: {e}");
-        }
-    }
 }
 
 /// Derive the one project-relative spelling used by source selection, cache

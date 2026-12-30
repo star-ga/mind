@@ -42,13 +42,24 @@ overstates every later build. Report both, labelled. The bench's untimed pre-che
 asserts the cold, cache-filling and cache-hit builds emit **byte-identical** `.so`
 files: a cache may change time, never bytes.
 
-The native backend keeps no cache. Each embedded compiler seed is verified
-against its pin when mindc is built; a mismatch fails the build. A native build
+A native build of a project with no change keeps its file: when each source, the
+project files, the options, the variables and the bytes of `mindc` (they hold std
+and the compiler seed) are the same, and the output has the bytes and the rights
+that the build gave it, nothing is built and `mindc` prints `native: kept`. The
+record of a build is in the folder of the build cache
+(`target/cpu/<profile>/.cache/kept`): a salt and one digest under the key of the
+user, no name and no value. A program with no project, an override (`MINDC_STD_DIR`,
+`MINDC_NATIVE_ELF`, `MIND_STDLIB_PATH`), a variable `MIND_EVIDENCE_...` and a build
+that warned have no record. `--no-cache` builds always, so a time of the native
+compiler is measured with it. The image itself is not stored. Each embedded
+compiler seed is verified against its pin when mindc is built; a mismatch fails
+the build. A native build
 writes the 3.4 MB seed to a private temporary directory, runs it and removes it.
 It hashes only the 0.42 MB std blob against `SEED_BLOB_SHA256`. A program of
 functions that names no std function is compiled beside empty std functions first.
 That image counts when its trace note is the reference hash; else the whole std
-blob is compiled, so the bytes are the same on both ways. The T2-native rows therefore have no warm or cold state of their own.
+blob is compiled, so the bytes are the same on both ways. The T2-native rows
+build with `--no-cache`, so no sample keeps the file of another one.
 
 ### Same-session references and the end-to-end gate
 

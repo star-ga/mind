@@ -220,6 +220,7 @@ pub(super) fn check_build_keys(text: &str, manifest: &Path) -> Result<()> {
     let mut seen = SEEN.lock().unwrap_or_else(|e| e.into_inner());
     for k in keys {
         if seen.insert((manifest.to_path_buf(), k.clone())) {
+            crate::diagnostics::build_warnings::note();
             eprintln!(
                 "warning[build]: unknown key `{k}` in [build] of Mind.toml is ignored (valid keys: {BUILD_KEYS})"
             );

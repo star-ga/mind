@@ -75,3 +75,35 @@ pub fn clean_all_caches(project_root: &Path) -> Result<()> {
     }
     Ok(())
 }
+
+/// Remove the records up to v3 below `project_root`, with their objects: they told the values of
+/// variables, a key for evidence too, in files that others can read. They are in `meta`, which no
+/// newer build makes. A folder that is empty then goes too. A build of each route calls this first.
+pub(crate) fn remove_old_records(project_root: &Path) {
+    let below = |folder: &Path| {
+        let found = fs::read_dir(folder).into_iter().flatten().flatten();
+        found.map(|entry| entry.path()).collect::<Vec<_>>()
+    };
+    let target = project_root.join("target");
+    for level in below(&target).iter().flat_map(|target| below(target)) {
+        let cache = level.join(".cache");
+        let meta = cache.join("meta");
+        if !plain_dir(&meta) || confine_dir(project_root, &meta, false).is_err() {
+            continue;
+        }
+        // The records first: they are what must go.
+        let _ = fs::remove_dir_all(&meta);
+        let objects = cache.join("objects");
+        if plain_dir(&objects) {
+            let _ = fs::remove_dir_all(&objects);
+        }
+        for folder in cache
+            .ancestors()
+            .take_while(|folder| *folder != project_root)
+        {
+            if fs::remove_dir(folder).is_err() {
+                break;
+            }
+        }
+    }
+}

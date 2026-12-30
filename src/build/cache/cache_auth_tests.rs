@@ -60,7 +60,7 @@ fn an_entry_with_planted_bytes_and_matching_digests_is_a_miss() {
 fn an_entry_copied_into_another_cache_still_hits_for_the_same_user() {
     let (tmp, material) = populated();
     let other = tempfile::tempdir().unwrap();
-    for sub in ["objects", "meta"] {
+    for sub in ["objects", "records"] {
         fs::create_dir_all(other.path().join(sub)).unwrap();
     }
     fs::copy(

@@ -107,6 +107,12 @@ whole. A `default` image then needs about 4,100 MiB that can still be counted;
 a `bounded` image needs about 390 MiB, so build with `--native-profile bounded`
 for such a machine.
 
+A native build of a project with no change keeps its file. When the sources, `Mind.toml`, the options, the
+variables, `mindc` itself and the written file are the same, `mindc build` prints `native: kept`, starts no
+compiler and says again what the optimiser said, also with `--verbose`. A build that gave a warning about the
+program is not kept, and none is kept for a program with no `Mind.toml` or with `MIND_STDLIB_PATH`,
+`MINDC_STD_DIR`, `MINDC_NATIVE_ELF` or a `MIND_EVIDENCE_` variable. `--no-cache` builds always.
+
 How an image fails:
 
 | Condition | Outcome |

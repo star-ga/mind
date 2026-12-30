@@ -71,6 +71,8 @@ mod own_names;
 #[cfg(feature = "std-surface")]
 mod reach;
 #[cfg(feature = "std-surface")]
+mod reports;
+#[cfg(feature = "std-surface")]
 mod seed;
 #[cfg(feature = "std-surface")]
 mod shadow;
@@ -84,6 +86,8 @@ mod texts;
 pub mod tool;
 #[cfg(feature = "std-surface")]
 mod truth_places;
+#[cfg(feature = "std-surface")]
+mod unchanged;
 
 #[cfg(feature = "std-surface")]
 /// The `native_seed` column of the committed std manifest, in FILE ORDER.
@@ -152,8 +156,8 @@ pub fn select_route(paths: &[String], flag: Option<&str>) -> Backend {
 /// (none: a governed build takes the MLIR path function), the `emit`, `target`,
 /// `package` and `workspace_root` requests (refused by name unless binary, cpu,
 /// absent, false), `optimize` (output directory; `release` selects the full optimiser of the native
-/// back end), `native_opt` (`off` or `full`, before that choice), `profile` and `verbose` (the
-/// report of the level also when each function kept it).
+/// back end), `native_opt` (`off` or `full`, before that choice), `profile`, `verbose` (the report of the
+/// level also when each function kept it) and `no_cache` (`unchanged`).
 pub struct NativeRequest<'a> {
     pub paths: &'a [String],
     pub out: Option<&'a str>,
@@ -165,6 +169,7 @@ pub struct NativeRequest<'a> {
     pub native_opt: Option<&'a str>,
     pub profile: &'a str,
     pub verbose: bool,
+    pub no_cache: bool,
 }
 
 /// Refuse by name what the native backend cannot honor (exit 3; the host is
@@ -215,11 +220,11 @@ pub fn run_native_build(req: &NativeRequest<'_>) {
     } else {
         req.paths
     };
+    #[cfg(feature = "std-surface")]
+    unchanged::remove_old(governed.as_ref(), paths);
     let _kept = Kept::open();
     refuse_unparsed(paths);
-    let release = req.optimize == Some(crate::project::OptimizeLevel::Release);
-    let full = req.native_opt.map_or(release, |level| level == "full");
-    run_native_backend_bridge_profile(paths, &out, req.profile, full, req.verbose);
+    build_natively(paths, &out, req, governed.as_ref());
 }
 
 /// The user region at the full level: the line that the compiler reads stands before the first file.
@@ -254,15 +259,12 @@ fn refuse_unparsed(paths: &[String]) {
     }
 }
 
+/// The root and the manifest of the project that governs the build, if one does.
+type Governed<'a> = Option<&'a (std::path::PathBuf, crate::project::ProjectManifest)>;
+
 /// Refuse native requests when the build lacks the closure-admission surface.
 #[cfg(not(feature = "std-surface"))]
-fn run_native_backend_bridge_profile(
-    _paths: &[String],
-    _out: &str,
-    _profile: &str,
-    _full: bool,
-    _verbose: bool,
-) {
+fn build_natively(_: &[String], _: &str, _: &NativeRequest, _: Governed) {
     refuse_native(
         "the native backend is not available in this build (feature `std-surface` is \
          disabled), so closure admission cannot run. Refusing rather than emitting an \
@@ -283,13 +285,11 @@ pub const BOUNDED_SEED_PATH: &str = "examples/mindc_mind/testdata/selfhost_loop_
 /// bounded seed unless `MINDC_NATIVE_ELF` overrides it, and refuses an artifact
 /// whose arena/stack segments do not match the requested layout.
 #[cfg(feature = "std-surface")]
-fn run_native_backend_bridge_profile(
-    paths: &[String],
-    out_path: &str,
-    profile: &str,
-    full: bool,
-    verbose: bool,
-) {
+fn build_natively(paths: &[String], out_path: &str, req: &NativeRequest, governed: Governed) {
+    let profile = req.profile;
+    let release = req.optimize == Some(crate::project::OptimizeLevel::Release);
+    let full = req.native_opt.map_or(release, |level| level == "full");
+    let record = unchanged::Record::open(req, governed, out_path);
     let layout = match crate::build::native_image::NativeLayout::from_profile(profile) {
         Ok(l) => l,
         Err(msg) => {
@@ -350,6 +350,13 @@ fn run_native_backend_bridge_profile(
                 ));
             }
         };
+    let entry = (entry_path, &entry_src[..]);
+    let record = record.and_then(|record| record.with_sources(entry, &resolved_scope));
+    // Asked before anything of the compiler starts, also beside the checks (`early`).
+    let kept = |record: &unchanged::Record| record.is_kept(req.verbose);
+    if !req.no_cache && record.as_ref().is_some_and(kept) {
+        return;
+    }
     let user_sources: Vec<Vec<u8>> = source_set.ordered().iter().map(|s| s.to_vec()).collect();
     source_set.warn_inactive_directives();
     if let crate::build::native_scope::NativeSourceSet::Project { sources, .. } = &source_set {
@@ -572,10 +579,15 @@ fn run_native_backend_bridge_profile(
     let std_texts: &[Vec<u8>] = if omit_seed { &[] } else { &std_sources };
     let program = (&leveled[..], &merged_ast);
     let ((run, elf), early) = oracle_note::beside(std_texts, program, own, compile, outcome::note);
-    let level = outcome::level_report(run.stderr.as_ref(), verbose);
-    let dropped = outcome::dropped_report(run.stderr.as_ref(), verbose);
+    // Each line that a build says of the optimiser stands here, so that a kept build says it too.
+    let said = run.stderr.as_ref();
+    let reports = reports::Reports::of(&[
+        &|verbose| outcome::level_report(said, verbose),
+        &|verbose| outcome::dropped_report(said, verbose),
+        &|verbose| reach.report(verbose),
+    ]);
     let mut elf_bytes =
-        outcome::finish_compiler_run(run).unwrap_or_else(|code| reach.leave(code, verbose));
+        outcome::finish_compiler_run(run).unwrap_or_else(|code| reach.leave(code, req.verbose));
     // A real static ELF (magic + ET_EXEC), never an empty/garbage artifact.
     if elf_bytes.len() < 256 || &elf_bytes[0..4] != b"\x7fELF" {
         eprintln!(
@@ -646,28 +658,8 @@ fn run_native_backend_bridge_profile(
         elf_bytes = std_parts::with_note(elf_bytes, &text)
             .unwrap_or_else(|| refuse_native("the image has no note (native.trace_note_absent)"));
     }
-    let _ = std::path::Path::new(out_path)
-        .parent()
-        .map(std::fs::create_dir_all);
-    // New exclusive file plus rename, mode 0755, no flush: a link at `out_path` is replaced.
-    if let Err(e) = super::atomic_publish::publish_bytes(
-        std::path::Path::new(out_path),
-        &elf_bytes,
-        Some(0o755),
-        false,
-    ) {
-        eprintln!("error[backend-native]: cannot write output '{out_path}': {e:#}");
-        process::exit(2);
-    }
-    eprintln!(
-        "native: wrote {} ({} bytes) via the pure-MIND native-ELF backend \
-         (zero MLIR/LLVM/clang)",
-        out_path,
-        elf_bytes.len()
-    );
-    for line in [level, dropped, reach.report(verbose)].iter().flatten() {
-        eprintln!("{line}");
-    }
+    unchanged::publish(out_path, &elf_bytes, record.as_ref(), &reports);
+    reports.say(req.verbose);
 }
 
 #[cfg(feature = "std-surface")]

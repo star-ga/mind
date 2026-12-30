@@ -52,7 +52,7 @@ fn sidecar_records_the_actual_artifact_and_key_inputs() {
     let (tmp, material) = populated_cache();
     let value: Value =
         serde_json::from_slice(&fs::read(meta_path(tmp.path(), KEY)).unwrap()).unwrap();
-    assert_eq!(value["schema_version"], 2);
+    assert_eq!(value["schema_version"], 3);
     assert_eq!(value["metadata"]["cache_key"], KEY);
     assert_eq!(
         value["metadata"]["input_inventory"]["dependencies"][0],
@@ -64,6 +64,55 @@ fn sidecar_records_the_actual_artifact_and_key_inputs() {
         probe(tmp.path(), &material),
         CacheProbe::Hit { object_bytes, .. } if object_bytes == OBJECT
     ));
+}
+
+/// The signature covers the whole record: no field can be changed.
+#[test]
+fn a_changed_field_is_a_cache_miss() {
+    let (tmp, material) = populated_cache();
+    let path = meta_path(tmp.path(), KEY);
+    let whole: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    for field in ["source_path", "compiler_fingerprint"] {
+        let mut value = whole.clone();
+        value["metadata"][field] = "another".into();
+        fs::write(&path, serde_json::to_vec_pretty(&value).unwrap()).unwrap();
+        let found = probe(tmp.path(), &material);
+        assert!(matches!(found, CacheProbe::Miss { .. }), "{field}");
+    }
+    fs::write(&path, serde_json::to_vec_pretty(&whole).unwrap()).unwrap();
+    let found = probe(tmp.path(), &material);
+    assert!(
+        matches!(found, CacheProbe::Hit { .. }),
+        "the record as written"
+    );
+}
+
+/// The entries of the key hold values of variables: one hash stands for them.
+#[test]
+fn the_inventory_holds_one_hash_and_no_entry() {
+    let entries = ["env=CC=\"a\"".to_string(), "emit=binary".to_string()];
+    let of = |entries: &[String]| {
+        let (target, optimize) = (super::BuildTarget::Cpu, super::OptimizeLevel::Debug);
+        let made = super::module_cache_key_material(b"", target, optimize, entries, "v", 2024);
+        made.input_inventory.dependencies
+    };
+    let one = of(&entries);
+    assert_eq!(one.len(), 1, "{one:?}");
+    assert!(super::is_cache_key(&one[0]), "{one:?}");
+    assert_ne!(one, of(&entries[..1]));
+    assert_eq!(one, of(&[entries[1].clone(), entries[0].clone()]));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_record_is_for_its_user_alone() {
+    use std::os::unix::fs::PermissionsExt;
+    let (tmp, _) = populated_cache();
+    let mode = fs::metadata(meta_path(tmp.path(), KEY))
+        .unwrap()
+        .permissions()
+        .mode();
+    assert_eq!(mode & 0o7777, 0o600, "{mode:o}");
 }
 
 #[test]

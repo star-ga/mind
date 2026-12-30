@@ -13,18 +13,19 @@
 //!   .cache/
 //!     objects/
 //!       <sha256-of-inputs>.o          # compiled object (opaque bytes)
-//!     meta/
-//!       <sha256-of-inputs>.json       # source path, compile flags, dep hashes
+//!     records/
+//!       <sha256-of-inputs>.json       # source path, compile flags, one hash of the inputs
+//!     kept/                           # native builds (`native_bridge/unchanged.rs`)
 //!     manifest.json                   # source-path -> object-hash map
 //! ```
 //!
 //! ## Key derivation
 //!
-//! The cache key is:
+//! The cache key is, under the key of this user (HMAC-SHA-256, `cache/key.rs`):
 //!
 //! ```text
-//! SHA256(
-//!   "mindc-cache-v2\n"
+//! HMAC(
+//!   "mindc-cache-v4\n"
 //!   "compiler=<version>+<binary-identity>\n"
 //!   "edition=<year>\n"
 //!   "target=<target-debug>\n"
@@ -36,7 +37,7 @@
 //! )
 //! ```
 //!
-//! The `mindc-cache-v2\n` prefix is the **cache format version**. Bumping it
+//! The `mindc-cache-v4\n` prefix is the **cache format version**. Bumping it
 //! globally invalidates all on-disk cache entries (intentional for breaking
 //! changes to lowering or codegen output format). It was bumped v1->v2 when the
 //! compiler key gained the binary-identity fingerprint (issue #96): a version
@@ -45,10 +46,9 @@
 //! stale `.so` after a compiler change.
 //!
 //! `compiler=<version>+<binary-identity>` invalidates per mindc release AND per
-//! rebuilt `mindc` binary: the fingerprint is the resolved binary path, file
-//! size, and mtime (nanos) of the running compiler -- see
-//! [`compiler_identity_string`]. A rebuild bumps the mtime, so the key changes
-//! even when `CARGO_PKG_VERSION` is unchanged. The toolchain binaries
+//! rebuilt `mindc` binary: the fingerprint is the content of the running
+//! compiler -- see [`compiler_identity_string`] -- so the key changes with each
+//! byte even when `CARGO_PKG_VERSION` is unchanged. The toolchain binaries
 //! (`clang` / `mlir-opt` / `mlir-translate`) contribute their own identity via
 //! labelled `toolchain=...` dep-hash entries, so a toolchain swap also
 //! invalidates the cache.
@@ -69,10 +69,13 @@ use serde::{Deserialize, Serialize};
 
 use crate::project::{BuildTarget, OptimizeLevel};
 
+mod build_id;
 mod cache_auth;
 mod cache_integrity;
 mod clean;
 mod compiler_identity;
+mod key;
+mod manifest;
 mod sha;
 
 #[cfg(test)]
@@ -82,104 +85,28 @@ mod cache_integrity_tests;
 #[cfg(all(test, unix))]
 mod clean_tests;
 
+pub(crate) use cache_auth::user_key;
+#[cfg(feature = "std-surface")]
+pub(crate) use cache_auth::{random_key, same_mac, sidecar_mac};
 pub use cache_integrity::{CacheInputInventory, CacheKeyMaterial};
 use cache_integrity::{artifact_matches, encode_sidecar, is_cache_key, parse_sidecar};
+pub(crate) use clean::remove_old_records;
 pub use clean::{clean_all_caches, clean_cache};
 pub use compiler_identity::compiler_identity_string;
+#[cfg(feature = "std-surface")]
+pub(crate) use compiler_identity::running_content;
+pub use key::{module_cache_key, module_cache_key_material};
+pub(super) use manifest::update_manifest;
+pub use manifest::{BuildManifest, manifest_path};
+#[cfg(feature = "std-surface")]
+pub(crate) use sha::hex;
 pub(crate) use sha::sha256_hex;
 
 /// Cache format version. v3 (CACHE-V3): the key holds the build switches of the
 /// environment, the link driver and the canonical root; each sidecar carries an HMAC.
-pub(crate) const KEY_FORMAT: &str = "mindc-cache-v3";
-
-// ---------------------------------------------------------------------------
-// Cache key derivation
-// ---------------------------------------------------------------------------
-
-/// Derive the cache key for one compiled module.
-///
-/// The key is a SHA-256 hex string derived from:
-/// - `source_bytes`   — exact byte content of the source file
-/// - `target`         — backend target (cpu / cerebras / …)
-/// - `optimize`       — optimisation level (debug / release / size)
-/// - `dep_hashes`     — sorted slice of dependency object hashes (may be empty)
-/// - `compiler_version` — semver string from `CARGO_PKG_VERSION`
-/// - `edition`        — language edition year (e.g. 2024)
-///
-/// The input to SHA-256 is a deterministic byte sequence with labelled sections
-/// so that any change to any input changes the key.
-pub fn module_cache_key(
-    source_bytes: &[u8],
-    target: BuildTarget,
-    optimize: OptimizeLevel,
-    dep_hashes: &[String],
-    compiler_version: &str,
-    edition: u32,
-) -> String {
-    module_cache_key_material(
-        source_bytes,
-        target,
-        optimize,
-        dep_hashes,
-        compiler_version,
-        edition,
-    )
-    .key
-}
-
-/// Derive a cache key together with the exact canonical input inventory.
-pub fn module_cache_key_material(
-    source_bytes: &[u8],
-    target: BuildTarget,
-    optimize: OptimizeLevel,
-    dep_hashes: &[String],
-    compiler_version: &str,
-    edition: u32,
-) -> CacheKeyMaterial {
-    let mut data: Vec<u8> = Vec::with_capacity(256 + source_bytes.len());
-
-    // Format version prefix — bump this string to invalidate all caches.
-    data.extend_from_slice(KEY_FORMAT.as_bytes());
-    data.push(b'\n');
-
-    // Compiler version — different mindc releases may produce different objects.
-    data.extend_from_slice(format!("compiler={}\n", compiler_version).as_bytes());
-
-    // Edition — different language editions have different semantics.
-    data.extend_from_slice(format!("edition={}\n", edition).as_bytes());
-
-    // Target — cpu and cerebras objects are not interchangeable.
-    data.extend_from_slice(format!("target={:?}\n", target).as_bytes());
-
-    // Optimize — debug and release objects differ in codegen.
-    data.extend_from_slice(format!("optimize={:?}\n", optimize).as_bytes());
-
-    // Dependency hashes — sorted so order of declaration doesn't matter.
-    data.extend_from_slice(b"deps=\n");
-    let mut sorted_deps = dep_hashes.to_vec();
-    sorted_deps.sort();
-    for h in &sorted_deps {
-        data.extend_from_slice(h.as_bytes());
-        data.push(b'\n');
-    }
-
-    // Source bytes — must come last so that the other fields act as a header.
-    data.extend_from_slice(b"source=\n");
-    data.extend_from_slice(source_bytes);
-
-    CacheKeyMaterial {
-        key: sha256_hex(&data),
-        input_inventory: CacheInputInventory {
-            key_format: KEY_FORMAT.to_string(),
-            compiler_version: compiler_version.to_string(),
-            edition,
-            target: format!("{target:?}"),
-            optimize: format!("{optimize:?}"),
-            dependencies: sorted_deps,
-            source_sha256: sha256_hex(source_bytes),
-        },
-    }
-}
+/// v4: `mindc` counts by its content, a record holds one hash in the place of the inputs, and that
+/// hash and the key itself are under the key of the user.
+pub(crate) const KEY_FORMAT: &str = "mindc-cache-v4";
 
 // ---------------------------------------------------------------------------
 // Object cache paths
@@ -201,14 +128,10 @@ pub fn object_path(cache_root: &Path, key: &str) -> PathBuf {
     cache_root.join("objects").join(format!("{}.o", key))
 }
 
-/// Path to the sidecar metadata JSON for the given cache key.
+/// Path to the sidecar metadata JSON for the given cache key. The records up to v3 are in `meta`
+/// (see `remove_old_records`).
 pub fn meta_path(cache_root: &Path, key: &str) -> PathBuf {
-    cache_root.join("meta").join(format!("{}.json", key))
-}
-
-/// Path to the per-profile manifest.
-pub fn manifest_path(cache_root: &Path) -> PathBuf {
-    cache_root.join("manifest.json")
+    cache_root.join("records").join(format!("{}.json", key))
 }
 
 // ---------------------------------------------------------------------------
@@ -232,48 +155,15 @@ pub struct ObjectMeta {
     pub optimize: String,
     /// Combined compiler identity: `"<CARGO_PKG_VERSION>+<binary-identity>"`.
     pub compiler_version: String,
-    /// The compiler binary-identity fingerprint alone (path|size|mtime-ns|
-    /// version) — the `<binary-identity>` half of `compiler_version`. Recorded
+    /// The compiler binary-identity fingerprint alone (version|size|hash of
+    /// its content) — the `<binary-identity>` half of `compiler_version`. Recorded
     /// so `--verbose` / `mindc clean --cache` can explain a fingerprint-driven
     /// invalidation (issue #96). See [`compiler_identity_string`].
     pub compiler_fingerprint: String,
-    /// Dep hashes that were mixed into the key (sorted).
+    /// One hash over the entries that were mixed into the key.
     pub dep_hashes: Vec<String>,
     /// Exact canonical inventory produced while deriving `cache_key`.
     pub input_inventory: CacheInputInventory,
-}
-
-// ---------------------------------------------------------------------------
-// Manifest (source-path -> cache-key mapping)
-// ---------------------------------------------------------------------------
-
-/// The per-profile `manifest.json`: maps every source file path to its current cached object hash.
-/// Used by `mindc clean --cache` and for cache-hit reporting.
-#[derive(Debug, Default, Serialize, Deserialize)]
-pub struct BuildManifest {
-    /// Keys: source path relative to project root (POSIX slashes).
-    /// Values: the cache key (SHA-256 hex) for the most recently produced object.
-    #[serde(default)]
-    pub entries: std::collections::BTreeMap<String, String>,
-}
-
-impl BuildManifest {
-    pub fn load(path: &Path) -> Result<Self> {
-        if !path.exists() {
-            return Ok(Self::default());
-        }
-        let text = fs::read_to_string(path)
-            .with_context(|| format!("read manifest {}", path.display()))?;
-        serde_json::from_str(&text).with_context(|| format!("parse manifest {}", path.display()))
-    }
-
-    pub fn save(&self, path: &Path) -> Result<()> {
-        if let Some(parent) = path.parent() {
-            super::atomic_publish::create_plain_dir(parent)?;
-        }
-        let json = serde_json::to_string_pretty(self).context("serialise manifest")?;
-        atomic_write(path, json.as_bytes())
-    }
 }
 
 // ---------------------------------------------------------------------------
@@ -338,8 +228,8 @@ pub fn write_object(
     let key = material.key();
     // Ensure subdirectories exist.
     let obj_dir = cache_root.join("objects");
-    let meta_dir = cache_root.join("meta");
-    // Plain folders only: a link at `objects/` or `meta/` (a cloned `target/`
+    let meta_dir = cache_root.join("records");
+    // Plain folders only: a link at `objects/` or `records/` (a cloned `target/`
     // can carry one) would redirect every cache write below.
     super::atomic_publish::create_plain_dir(&obj_dir)?;
     super::atomic_publish::create_plain_dir(&meta_dir)?;
@@ -352,7 +242,7 @@ pub fn write_object(
     // Publish metadata last. Any reader interleaving between these renames sees
     // a digest mismatch and treats the pair as a miss.
     let meta_p = meta_path(cache_root, key);
-    atomic_write(&meta_p, &meta_json)
+    super::atomic_publish::publish_bytes(&meta_p, &meta_json, Some(0o600), true)
         .with_context(|| format!("write meta {}", meta_p.display()))?;
 
     Ok(())
@@ -538,7 +428,7 @@ mod tests {
     }
 
     #[test]
-    fn compiler_identity_changes_with_mtime() {
+    fn compiler_identity_is_the_content_and_not_the_time() {
         let tmp = tempfile::tempdir().unwrap();
         let exe = tmp.path().join("mindc-fake");
         std::fs::write(&exe, b"binary-v1").unwrap();
@@ -547,8 +437,17 @@ mod tests {
         f.set_modified(std::time::SystemTime::now() + std::time::Duration::from_secs(300))
             .unwrap();
         drop(f);
+        assert_eq!(compiler_identity_string(&exe).unwrap(), id1, "another time");
+        let time = std::fs::metadata(&exe).unwrap().modified().unwrap();
+        std::fs::write(&exe, b"binary-v2").unwrap();
+        let f = std::fs::File::options().write(true).open(&exe).unwrap();
+        f.set_modified(time).unwrap();
+        drop(f);
         let id2 = compiler_identity_string(&exe).unwrap();
-        assert_ne!(id1, id2, "a bumped mtime must change the binary identity");
+        assert_ne!(
+            id1, id2,
+            "other bytes with the size and the time of the first"
+        );
     }
 
     #[test]
