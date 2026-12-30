@@ -115,7 +115,8 @@ def start_program(kind: str, body: str) -> bytes:
         line = "// mind: native_opt = full\n" + line + head
     loop = ("    let mut j: i64 = 0;\n    while j < 1 {\n        let z: i64 = __mind_free(0);\n        j = j + 1;\n    }\n"
             if kind in ("list", "bounded") else "")
-    return f"{line}fn main() -> i64 {{\n{loop}{body}}}\n".encode()
+    takes = "argc: i64, argv: i64" if "argv" in body else ""
+    return f"{line}fn main({takes}) -> i64 {{\n{loop}{body}}}\n".encode()
 
 
 START_FILL = (f"    let q: i64 = __mind_alloc(64);\n    let mut i: i64 = 0;\n    while i < {START_BLOCKS} {{\n        let p: i64 = __mind_alloc(8000000);\n"
@@ -180,6 +181,21 @@ main:
     return 5 + bad;
 """
 KERNELS = (bytes.fromhex("486bc903"), bytes.fromhex("48be0100000100000100"))
+# Run with the arguments b and c: 3 of them, and the first letters of both. The start leaves the stack as the system gave it.
+START_ARGS = ("    let q: i64 = __mind_alloc(64);\n    __mind_store_i64(q, argc);\n"
+              "    let b: i64 = __mind_load_i8(__mind_load_i64(argv + 8));\n    let c: i64 = __mind_load_i8(__mind_load_i64(argv + 16));\n"
+              "    return __mind_load_i64(q) * 40 + (b - 97) * 10 + c - 97;\n")
+# An image with an import: the loader runs in front of the start, and each library of it may take memory from the break.
+START_IMPORT = b"""extern "C" {
+    fn close(fd: i32) -> i32;
+}
+fn main() -> i64 {
+    let p: i64 = __mind_alloc(5000000);
+    __mind_store_i64(p + 4999992, 10);
+    let fd: i64 = 0 - 1;
+    return __mind_load_i64(p + 4999992) + (close(fd as i32) as i64);
+}
+"""
 START_OVER = "    let a: i64 = __mind_alloc(1073741816);\n    if a == 0 {\n        return 9;\n    }\n    return 1;\n"
 
 
@@ -199,9 +215,30 @@ def open_end(pid: int, word: int) -> tuple[int, int]:
         return HEAP + 8, end
 
 
-def system_calls(exe: pathlib.Path, td: pathlib.Path, answer: tuple[int, int, int] | None = None, word: int = 0, ends: list | None = None):
+def grow_break(libc, pid: int, more: int) -> int:
+    """The tracee stands in front of its first call of the system. It gets `more` bytes from the break there, as from a library that
+    allocates before the program starts, and makes its own call after that. The first byte of the break, or 0 when the system said no."""
+    import ctypes
+    then, now = (ctypes.c_uint64 * 27)(), (ctypes.c_uint64 * 27)()  # as in system_calls, 16 = rip
+    libc.ptrace(24, pid, None, None)
+    os.waitpid(pid, 0)
+    libc.ptrace(12, pid, None, ctypes.cast(then, ctypes.c_void_p))
+    libc.ptrace(12, pid, None, ctypes.cast(now, ctypes.c_void_p))
+    first = int(pathlib.Path(f"/proc/{pid}/stat").read_text().rpartition(")")[2].split()[44])
+    now[15], now[14] = 12, first + more  # brk
+    libc.ptrace(13, pid, None, ctypes.cast(now, ctypes.c_void_p))
+    libc.ptrace(24, pid, None, None)
+    os.waitpid(pid, 0)
+    libc.ptrace(12, pid, None, ctypes.cast(now, ctypes.c_void_p))
+    then[16], then[10], then[15] = then[16] - 2, then[15], 2**64 - 1  # back onto the instruction `syscall`
+    libc.ptrace(13, pid, None, ctypes.cast(then, ctypes.c_void_p))
+    return first if now[10] == first + more else 0
+
+
+def system_calls(exe: pathlib.Path, td: pathlib.Path, answer: tuple[int, int, int] | None = None, word: int = 0, ends: list | None = None, more: int = 0):
     """Run `exe` as a ptrace tracee: (status, stderr, [(number, first four arguments)]). answer = (number, k, value): the
-    k-th call of that number, from 1, is not made and gives `value`. word: at each call open_end of it goes into `ends`."""
+    k-th call of that number, from 1, is not made and gives `value`. word: at each call open_end of it goes into `ends`. more: grow_break
+    in front of the first call, its answer goes into `ends`."""
     import array
     import ctypes
     libc = ctypes.CDLL(None, use_errno=True)
@@ -215,6 +252,8 @@ def system_calls(exe: pathlib.Path, td: pathlib.Path, answer: tuple[int, int, in
     os.waitpid(pid, 0)
     libc.ptrace(0x4200, pid, None, ctypes.c_void_p(0x100001))  # PTRACE_O_TRACESYSGOOD, PTRACE_O_EXITKILL
     signal = 0
+    if more:
+        ends.append(grow_break(libc, pid, more))
     while True:
         libc.ptrace(24, pid, None, ctypes.c_void_p(signal))  # PTRACE_SYSCALL
         _, status = os.waitpid(pid, 0)
@@ -228,7 +267,7 @@ def system_calls(exe: pathlib.Path, td: pathlib.Path, answer: tuple[int, int, in
         libc.ptrace(12, pid, None, ctypes.cast(regs, ctypes.c_void_p))  # PTRACE_GETREGS
         entry = not entry
         if entry:
-            if ends is not None:
+            if word:
                 ends.append(open_end(pid, word))
             calls.append((regs[15], regs[14], regs[13], regs[12], regs[7]))
             if len(calls) == 1000:  # a program that asks again and again: the status is -9
@@ -316,6 +355,9 @@ def start_rows(build, td: pathlib.Path, verdict) -> None:
             verdict((rc, err) == want and not wrong and there and moved > (1 if k else 2), f"start/{kind}/{name}",
                     f"status {rc} {err[:60]!r} (want {want[0]} {want[1]!r}); the word says {wrong[:2]} for the open end" if wrong else
                     f"status {rc} {err[:60]!r} (want {want[0]} {want[1]!r}), the word is right at each of {len(ends)} calls, {moved} places, {'both kernels' if there else 'NO KERNEL'}")
+        exe = image("args", START_ARGS)
+        r = start_child([str(exe), "b", "c"], stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=60)
+        verdict((r.returncode, r.stderr) == (132, b""), f"start/{kind}/args", f"status {r.returncode} {r.stderr[:60]!r} (want 132: three arguments, b and c)")
         exe = plain
         runs = (("little", START_LITTLE, 5, b""), ("ahead", START_AHEAD, 5, b""), ("last", START_LAST, 5, b""),
                 ("over", START_OVER, *((9, b"") if kind == "ret0" else (70, FULL_DIAG))))
@@ -325,6 +367,17 @@ def start_rows(build, td: pathlib.Path, verdict) -> None:
             limit = (lambda n=size + (16 << 20): resource.setrlimit(resource.RLIMIT_DATA, (n, n))) if name == "little" else None
             r = start_child([str(exe)], stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=60, preexec_fn=limit)
             verdict((r.returncode, r.stderr) == (want_rc, want_err), f"start/{kind}/{name}", f"status {r.returncode} {r.stderr[:60]!r} (want {want_rc} {want_err[:60]!r})")
+
+    # The loader and the libraries of an image with an import run in front of the start. An empty load segment behind the stack keeps the
+    # break of the process, where they take memory, out of the range that the start reserves.
+    exe = td / "start_import.elf"
+    exe.write_bytes(build("import", START_IMPORT))
+    exe.chmod(0o755)
+    for name, more in (("plain", 4096), ("break", 64 << 20)):
+        first: list = []
+        rc, err, _ = system_calls(exe, td, ends=first, more=more)
+        verdict((rc, err) == (9, b"") and first[0] != 0, f"start/import/{name}",
+                f"status {rc} {err[:60]!r} (want 9 b''), {more >> 10} KiB from the break at {first[0]:#x} in front of the start")
 
 
 def main() -> int:
