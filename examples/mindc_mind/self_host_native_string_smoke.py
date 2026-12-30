@@ -4,7 +4,7 @@ pure-MIND front-end (examples/mindc_mind/main.mind) lowers a source string liter
 to a read-only rodata PT_LOAD segment, entirely in pure MIND with ZERO Rust codegen
 in the emit path. Each literal site puts its bytes there, then (8-aligned by
 address) its borrowed String handle { addr = 0x800000 + off, len, cap = 0 }, ONCE
-at compile time. The literal expression is that handle's address (one movabs):
+at compile time. The literal expression is that handle's address (one load):
 nothing is allocated at run time, so a literal in a loop costs no arena.
 
 There is NO frozen byte-oracle for this construct (it is NEW — the deleted Rust
@@ -24,7 +24,8 @@ reference. Two sections:
      handle was built once: 32 arena bytes per evaluation, SIGILL at the arena guard
      after 2^25) ends with the right value in a few MiB. The rodata of each image is
      parsed: every site must have its bytes, a zero gap, a 24-byte handle at an 8-aligned
-     address with {0x800000 + off, len, 0}, and the code must load that address.
+     address with {0x800000 + off, len, 0}, and the code must load that address; the same image
+     with the address of another place in its load must be red.
      testdata/string_handle_limits/ holds eight programs: six whose run the change alters (five
      loops of 2^25 evaluations or more, which ended at the arena guard before on the default
      layout and ran to the same end on the bounded layout, where the old run used about 1.5 GB;
@@ -282,22 +283,42 @@ def run_measured(image: bytes, tmp: pathlib.Path, timeout: int = 120) -> tuple[i
     return (-int(signal_line.group(1)) if signal_line else p.returncode), out, int(rss.group(1)) if rss else -1
 
 
+def loads_rax(image: bytes) -> set[int]:
+    """The numbers that instructions of the code put into rax: `mov $v,%eax` (the high half is cleared; nb_opt_pack.mind
+    writes it for a number below 2^32) or `movabs $v,%rax`. objdump reads the code from the entry, its first byte: a
+    search of the bytes alone takes the distance of a jump in front of the load for a part of it."""
+    entry = struct.unpack_from("<Q", image, 0x18)[0]
+    seg = next(p for p in _phdrs(image) if p[0] == 1 and p[1] & 1 and p[3] <= entry < p[3] + p[5])
+    with tempfile.NamedTemporaryFile() as code:
+        code.write(image[seg[2] + entry - seg[3]:seg[2] + seg[5]])
+        code.flush()
+        text = subprocess.run(["objdump", "-D", "-b", "binary", "-m", "i386:x86-64", code.name], check=True,
+                              capture_output=True, text=True, timeout=120).stdout
+    return {int(v, 16) for v in re.findall(r"\tmov(?:abs)? +\$0x([0-9a-f]+),%[er]ax$", text, re.M)}
+
+
+def other_load(image: bytes) -> bytes:
+    """`image` with another address in its first load of a place of the literals."""
+    at = re.search(rb"\xb8..\x80\0", image, re.S).start() + 1
+    return image[:at] + bytes([image[at] ^ 4]) + image[at + 1:]
+
+
 def check_layout(image: bytes, texts: list[str]) -> list[str]:
     """Every site of `texts` (any order) in the rodata segment: bytes, zero gap, then an 8-aligned
-    24-byte handle {0x800000 + off, len, 0}; the segment ends with the last handle; the code holds a
-    movabs of each handle address."""
+    24-byte handle {0x800000 + off, len, 0}; the segment ends with the last handle; the code (the
+    segments that can run, never the literals) puts each handle address into rax (loads_rax)."""
     seg = [p for p in _phdrs(image) if p[0] == 1 and p[3] == 0x800000]
     if len(seg) != 1 or seg[0][1] != 4:
         return [f"no read-only PT_LOAD at 0x800000 ({len(seg)} found)"]
     data = image[seg[0][2]:seg[0][2] + seg[0][5]]
-    todo, off, errors = [decode(t) for t in texts], 0, []
+    todo, off, errors, loaded = [decode(t) for t in texts], 0, [], loads_rax(image)
     while todo and not errors:
         for k, lit in enumerate(todo):
             hoff = align8(off + len(lit))
             if data[off:off + len(lit)] == lit and data[off + len(lit):hoff] == bytes(hoff - off - len(lit)) \
                     and data[hoff:hoff + 24] == struct.pack("<qqq", 0x800000 + off, len(lit), 0):
-                if b"\x48\xb8" + struct.pack("<q", 0x800000 + hoff) not in image:
-                    errors.append(f"no movabs of the handle address {0x800000 + hoff:#x}")
+                if 0x800000 + hoff not in loaded:
+                    errors.append(f"no load of the handle address {0x800000 + hoff:#x}")
                 todo.pop(k)
                 off = hoff + 24
                 break
@@ -392,6 +413,8 @@ def row_section(compiler: pathlib.Path, tmp: pathlib.Path) -> tuple[int, int]:
                 errors.append(f"peak resident {rss} KiB > {RSS_MAX_KIB}")
             if row.get("layout"):
                 errors += check_layout(done.stdout, literal_texts(row["src"]))
+                if not any("no load" in e for e in check_layout(other_load(done.stdout), literal_texts(row["src"]))):
+                    errors.append("a load with another address passes")
             seen = f"exit={code} stdout={len(out)}B rss={rss}KiB image={len(done.stdout)}B"
             if errors:
                 print(f"  FAIL  B {tag}: {seen} " + "; ".join(errors))

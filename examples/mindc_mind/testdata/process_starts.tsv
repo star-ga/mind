@@ -212,6 +212,7 @@ examples/mindc_mind/self_host_native_simd_dot_i16_smoke.py	run_elf_capture	a pro
 examples/mindc_mind/self_host_native_simd_dot_q16_smoke.py	_run	a program the test built
 examples/mindc_mind/self_host_native_string_smoke.py	run_measured	a host tool (objdump, readelf, cc, as, objcopy, llvm-mc, patch, tar, time, prlimit, strace)
 examples/mindc_mind/self_host_native_string_smoke.py	run_elf	a program the test built
+examples/mindc_mind/self_host_native_string_smoke.py	loads_rax	objdump
 examples/mindc_mind/self_host_native_sys_smoke.py	seed_neutral	mindc (the Rust host compiler, not a seed or candidate); a program the test built
 examples/mindc_mind/self_host_native_sys_smoke.py	main	mindc (the Rust host compiler, not a seed or candidate); a program the test built
 examples/mindc_mind/self_host_native_tensor_batchsum_smoke.py	run_elf	a program the test built
