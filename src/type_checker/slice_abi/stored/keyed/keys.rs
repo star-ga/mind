@@ -62,6 +62,24 @@ impl Stores<'_> {
         refused
     }
 
+    /// Refuse a float as the key `arg` of a map or a set with float keys: no release had a build of
+    /// it. A whole number there is one, with the warning of [`Stores::no_key`].
+    pub(in super::super) fn float_key(&mut self, place: &TypeAnn, arg: &Node, found: &Ty) {
+        let float = match found {
+            Ty::Float => true,
+            Ty::Is(ty) | Ty::Free(ty) => is_float(ty),
+            _ => false,
+        };
+        if float && is_float(place) {
+            let text = format!(
+                "no build finds a key of type `{}` that is a float: use a whole number or a text as \
+                 the key",
+                render_type(place)
+            );
+            self.report(text, arg.span(), TYPE_ERR_CODE);
+        }
+    }
+
     /// Check the key `arg` that the function `callee` of std gets for the collection `of`: the
     /// functions `map_..` find a key of a map with text keys by its bytes, as the methods do.
     pub(in super::super) fn named_key(

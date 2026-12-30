@@ -321,12 +321,20 @@ impl Stores<'_> {
                 if let (Ty::Is(of), 1) = (&want, at) {
                     self.float_entry(of, part, &found);
                 }
+                if let (Some(of), 0) = (types.first(), at) {
+                    self.float_key(of, part, &found);
+                }
                 self.warn_part(Some(&want), ("map", at), (part, &Ty::Unknown));
             }
         }
         if let Node::SetLit { elements, .. } = node {
             for element in elements {
                 let found = self.store(element, declared_at(&want, "set", 0), ELEMENT);
+                if let Ty::Is(TypeAnn::Generic { name, args }) = &want {
+                    if let ("set", Some(of)) = (name.as_str(), args.first()) {
+                        self.float_key(of, element, &found);
+                    }
+                }
                 self.warn_part(Some(&want), ("set", 0), (element, &found));
             }
         }

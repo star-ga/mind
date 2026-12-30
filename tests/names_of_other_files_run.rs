@@ -104,12 +104,17 @@ fn a_function_of_std_that_a_module_gives_on_is_hidden_by_no_other_file() {
             &[("a", &private)],
             "0 41",
         );
+        // Std gives `write_text` since 0.10.9, so 0.10.8 took the function of `a`: the check says so.
+        let (code, said) = match name {
+            "write_text" => ("private_item", "is the function of `std.fs` here"),
+            _ => ("", ""),
+        };
         warned(
             &format!("std_{name}_beside_private"),
             &main,
             &[("a", &private)],
-            "",
-            "",
+            code,
+            said,
         );
         let alone = main_of(std, body);
         for (row, word) in [("private", ""), ("pub", "pub ")] {

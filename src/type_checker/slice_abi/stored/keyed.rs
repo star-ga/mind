@@ -213,6 +213,9 @@ impl Stores<'_> {
         let literal = matches!(arg, Node::MapLit { .. } | Node::SetLit { .. });
         let reported = self.errs.len();
         let found = self.node(arg, (word || literal).then_some(want));
+        if part == Part::Key {
+            self.float_key(place, arg, &found);
+        }
         if part != Part::Set {
             let at = usize::from(part == Part::Value);
             self.warn_part(
