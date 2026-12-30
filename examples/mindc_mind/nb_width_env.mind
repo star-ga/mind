@@ -9,8 +9,8 @@
 import nb_ast;
 import nb_emit_core;
 import nb_float_lit;
+import nb_lane_scan;
 import nb_lastdef;
-import nb_lex_scan;
 import nb_narrow_code;
 import nb_parse_words;
 import nb_type_alias;
@@ -238,7 +238,7 @@ pub fn vw_i64_let(src: i64, aliases: i64, stmt: i64, code: i64) -> i64 {
     if vw_let_typed(ty) == 1 {
         mark = vw_i64_text(src, aliases, ast_span_lo(ty), ast_span_hi(ty));
     }
-    if vw_i64_colon(src, ast_span_hi(name)) > vw_let_typed(ty) {
+    if (arr_let_colon(src, stmt) != 0) as i64 > vw_let_typed(ty) {
         // `[T; N]` has no type leaf: word 6 of the `let` is 1 for elements of i64.
         mark = 0;
         if ast_aux(stmt) == 1 {
@@ -252,14 +252,21 @@ pub fn vw_i64_let(src: i64, aliases: i64, stmt: i64, code: i64) -> i64 {
     0
 }
 
-// 1 when a `:` stands behind the name that ends at src[p].
-pub fn vw_i64_colon(src: i64, p: i64) -> i64 {
-    let mut q: i64 = p;
-    while is_space(load_byte(src, q)) == 1 {
-        q = q + 1;
+// 1 iff `: [` stands behind the name of the `let` stmt.
+pub fn arr_typed(src: i64, stmt: i64) -> i64 {
+    let p: i64 = arr_let_colon(src, stmt);
+    if p == 0 {
+        return 0;
     }
-    if load_byte(src, q) == 58 {
-        return 1;
+    (load_byte(src, nbls_gap(src, p, ast_span_hi(stmt))) == 91) as i64
+}
+
+// The place behind the `:` that follows the name of the `let` stmt, or 0 for none.
+pub fn arr_let_colon(src: i64, stmt: i64) -> i64 {
+    let hi: i64 = ast_span_hi(stmt);
+    let p: i64 = nbls_gap(src, ast_span_hi(ast_child0(stmt)), hi);
+    if p >= hi {
+        return 0;
     }
-    0
+    (p + 1) * (load_byte(src, p) == 58) as i64
 }

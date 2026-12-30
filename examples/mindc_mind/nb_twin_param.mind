@@ -1,0 +1,122 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The type of a parameter of a called function, for the pass over the values of the trace: a list
+// that goes into it is a copy or a vector in the reference (nb_twin_refuse.mind, nb_twin_convert.mind).
+//
+// The tokens say where the type stands, not the text: a comma, a bracket or a colon in a comment is no
+// part of a parameter list. The table of the result types (frt) holds the token of each function name
+// and, behind its other extra words, the stream: the address of the tokens and the count of its words.
+// PART RULE: intrinsics, std.vec and other parts only.
+
+import std.vec;
+import nb_arr_fold;
+import nb_lex_kinds;
+import nb_table;
+
+// ===== What the table keeps =====
+
+// The place of the stream in the handle of the table.
+pub fn twp_at(frt: i64) -> i64 {
+    frt + nbtb_head() + 40
+}
+
+// Keep the stream that the table was made of. Gives the table.
+pub fn twp_put(frt: i64, toks: Vec) -> i64 {
+    __mind_store_i64(twp_at(frt), vec_addr(toks));
+    __mind_store_i64(twp_at(frt) + 8, vec_len(toks));
+    frt
+}
+
+// Keep the token of the name of the function in row f. Gives 0.
+pub fn twp_name(frt: i64, f: i64, token: i64) -> i64 {
+    __mind_store_i64(nbtb_row(frt, f) + 48, token);
+    0
+}
+
+pub fn twp_tokens(frt: i64) -> Vec {
+    let n: i64 = __mind_load_i64(twp_at(frt) + 8);
+    Vec { addr: __mind_load_i64(twp_at(frt)), len: n, cap: n }
+}
+
+// ===== The parameter list =====
+
+// The token at which the type of parameter i of the function in row f starts, or -1.
+pub fn twp_type(toks: Vec, frt: i64, f: i64, i: i64) -> i64 {
+    let name: i64 = __mind_load_i64(nbtb_row(frt, f) + 48);
+    if tok_kind(toks, name + 1) != tk_lparen() {
+        return 0 - 1;
+    }
+    let mut p: i64 = name + 2;
+    let mut left: i64 = i;
+    while left > 0 {
+        p = twp_next(toks, p);
+        left = left - 1;
+    }
+    if tok_kind(toks, p + 1) != tk_colon() {
+        return 0 - 1;
+    }
+    p + 2
+}
+
+// The first token behind the parameter that starts at token p: behind its `,`, or the end of the
+// list, which starts no parameter.
+pub fn twp_next(toks: Vec, p: i64) -> i64 {
+    let e: i64 = twp_end(toks, p);
+    if tok_kind(toks, e) == tk_comma() {
+        return e + 1;
+    }
+    e
+}
+
+// The token that ends the parameter at token p: its `,`, the `)` of the list or the end of the stream.
+pub fn twp_end(toks: Vec, p: i64) -> i64 {
+    let mut j: i64 = p;
+    let mut open: i64 = 0;
+    while twp_inside(tok_kind(toks, j), open) == 1 {
+        open = open + twp_step(tok_kind(toks, j));
+        j = j + 1;
+    }
+    j
+}
+
+// 1 iff a token of the kind k, `open` brackets deep, belongs to the parameter.
+pub fn twp_inside(k: i64, open: i64) -> i64 {
+    if k == tk_eof() {
+        return 0;
+    }
+    if open > 0 {
+        return 1;
+    }
+    1 - ((k - tk_comma()) * (k - tk_rparen()) == 0) as i64
+}
+
+// The brackets that a token of the kind k opens, less those that it closes.
+pub fn twp_step(k: i64) -> i64 {
+    if (k - tk_lparen()) * (k - tk_lbracket()) * (k - tk_lt()) == 0 {
+        return 1;
+    }
+    if (k - tk_rparen()) * (k - tk_rbracket()) * (k - tk_gt()) == 0 {
+        return 0 - 1;
+    }
+    0 - 2 * (k == tk_shr()) as i64
+}
+
+// ===== The questions of the pass =====
+
+// 1 iff the type of parameter i of the function in row f starts with a `[`.
+pub fn twp_is_fixed(frt: i64, f: i64, i: i64) -> i64 {
+    let toks: Vec = twp_tokens(frt);
+    (tok_kind(toks, twp_type(toks, frt, f, i)) == tk_lbracket()) as i64
+}
+
+// 1 iff it is a list: `Vec<T>`, `array<T>`, `[T]` or a borrow of one.
+pub fn twp_is_list(src: i64, frt: i64, f: i64, i: i64) -> i64 {
+    let toks: Vec = twp_tokens(frt);
+    let t: i64 = twp_type(toks, frt, f, i);
+    if t < 0 {
+        return 0;
+    }
+    (arr_list_part(src, tok_lo(toks, t), tok_hi(toks, twp_end(toks, t) - 1)) != 0) as i64
+}

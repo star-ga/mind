@@ -165,6 +165,7 @@ import tc_module_lets;
 import tc_match_arms;
 import tc_tok_steps;
 import tc_expr_end;
+import nb_twin_param;
 import nb_twin_refuse;
 import nb_twin_types;
 import nb_twin_convert;
@@ -42993,9 +42994,9 @@ pub fn selftest_native_elf_fp_param(src_addr: i64, src_len: i64) -> EmitState {
 
 // The slot layout (frt_slot_words, frt_name_lo, ...) is in nb_lastdef.mind. Extra words
 // after the table handle (frt_u64_word): +0..+2 the unsigned fence, +3 the module alias
-// table (nrw_prepare), +4 the name index cell of frt_find (0 until its first lookup).
+// table (nrw_prepare), +4 the name index cell of frt_find (0 until its first lookup), +5 and +6 the tokens (twp_put).
 pub fn frt_alloc() -> i64 {
-    nbtb_new(frt_slot_words(), frt_rows0(), 5)
+    nbtb_new(frt_slot_words(), frt_rows0(), 7)
 }
 
 // W2-trap unsigned fence: three words after the table handle. +0 is the module-
@@ -43180,7 +43181,7 @@ pub fn frt_collect(toks: Vec, buf: i64, end: i64, t: i64) -> i64 {
         let _c: i64 = frt_collect_at(toks, buf, pos, t);
         pos = pos + 1;
     }
-    t
+    twp_put(t, toks)
 }
 // Record the return type of the fn declared at pos.
 pub fn frt_collect_at(toks: Vec, buf: i64, pos: i64, t: i64) -> i64 {
@@ -43198,8 +43199,7 @@ pub fn frt_collect_at(toks: Vec, buf: i64, pos: i64, t: i64) -> i64 {
         } else {
             tok_hi(toks, rp)
         };
-        let _p: i64 = frt_push(t, tok_lo(toks, pos + 1), tok_hi(toks, pos + 1), ret_dt, retw, rtlo, rthi);
-        return 0;
+        return twp_name(t, frt_push(t, tok_lo(toks, pos + 1), tok_hi(toks, pos + 1), ret_dt, retw, rtlo, rthi), pos + 1);
     }
     0
 }
@@ -43766,7 +43766,7 @@ pub fn alias_annotate_call_expr(src: i64, aliases: i64, frt: i64, env: i64, node
             return alias_env_refusal();
         }
         if alias_srt(aliases) == 0 {
-            let _tw: i64 = twr_args(src, args, n, 0, twr_callee(src, frt, node, args, n));
+            let _tw: i64 = twr_args(src, frt, args, n, 0, twr_callee(src, frt, node, args, n));
             let _tl: i64 = twk_args(src, frt, env, node);
         }
         let w: i64 = alias_call_return_code(src, aliases, frt, node);

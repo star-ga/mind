@@ -334,3 +334,78 @@ kf_assign	fce909fe01413d7aaa69dd7db702f62718802796b763fccf666766aa097d5e5b	const
 kf_let_if	82a5dc6d3726683ab850c047b8c9fffda77f80dfb5a39615507adbb5245ad20c	const A: f64 = 1.5; fn main() -> i64 { let c = 1; let x: f64 = if c == 1 { A } else { 2.0 }; return x as i64; }
 kf_let_in_loop	e630b2d6776132b3501f9ea383a312b25639e5f04d7416831761c5d3aacd0d6f	const A: f64 = 1.5; fn main() -> i64 { let mut s = 0.0; let mut i = 0; while i < 3 { let x: f64 = A; s = s + x; i = i + 1; } return s as i64; }
 ki_let	0c0bea31dc31c98222ad7bc9c271771086726dbb5f2bae2faa3dd14d968b63b4	const K: i64 = 4; fn main() -> i64 { let x: i64 = K; return x; }
+param_fix_name_plain	none	fn f(a: i64, u: [i64; 3]) -> i64 { return u[0] + u[1] + a; }\nfn main() -> i64 { let k = 3; let u = [k, 2, k + 1]; return f(1, u); }
+param_fix_name_comma	none	fn f(a: i64, // one, two\n u: [i64; 3]) -> i64 { return u[0] + u[1] + a; }\nfn main() -> i64 { let k = 3; let u = [k, 2, k + 1]; return f(1, u); }
+param_fix_name_comma_front	none	fn f(// one, two\n a: i64, u: [i64; 3]) -> i64 { return u[0] + u[1] + a; }\nfn main() -> i64 { let k = 3; let u = [k, 2, k + 1]; return f(1, u); }
+param_fix_name_close	none	fn f(a: i64, // one)\n u: [i64; 3]) -> i64 { return u[0] + u[1] + a; }\nfn main() -> i64 { let k = 3; let u = [k, 2, k + 1]; return f(1, u); }
+param_fix_name_more	none	fn f(a: i64, // a > b\n u: [i64; 3]) -> i64 { return u[0] + u[1] + a; }\nfn main() -> i64 { let k = 3; let u = [k, 2, k + 1]; return f(1, u); }
+param_fix_name_colon	none	fn f(a: i64, // the list: u\n u: [i64; 3]) -> i64 { return u[0] + u[1] + a; }\nfn main() -> i64 { let k = 3; let u = [k, 2, k + 1]; return f(1, u); }
+param_fix_name_type_gap	none	fn f(a: i64, u: // the list\n [i64; 3]) -> i64 { return u[0] + u[1] + a; }\nfn main() -> i64 { let k = 3; let u = [k, 2, k + 1]; return f(1, u); }
+param_fix_name_late_comma	none	fn f(a: i64, u: [i64; 3], // , )\n) -> i64 { return u[0] + u[1] + a; }\nfn main() -> i64 { let k = 3; let u = [k, 2, k + 1]; return f(1, u); }
+param_fix_lit_comma	ea01d33b2a38487ce146054ca0337b06b34497404cabcea827daedb5b0d90c78	fn f(a: i64, // one, two\n u: [i64; 3]) -> i64 { return u[0] + u[1] + a; }\nfn main() -> i64 {  return f(1, [3, 2, 4]); }
+param_vec_name_comma	fa3654b56cba626379a47a8d212dd00faff51ea1292cd656433c6ee4d3d77d73	fn f(a: i64, // one, two\n u: Vec<i64>) -> i64 { return u[0] + u[1] + a; }\nfn main() -> i64 { let k = 3; let u = [k, 2, k + 1]; return f(1, u); }
+param_vec_lit_plain	none	fn f(a: i64, u: Vec<i64>) -> i64 { return u[0] + u[1] + a; }\nfn main() -> i64 {  return f(1, [3, 2, 4]); }
+param_vec_lit_comma	none	fn f(a: i64, // one, two\n u: Vec<i64>) -> i64 { return u[0] + u[1] + a; }\nfn main() -> i64 {  return f(1, [3, 2, 4]); }
+param_vec_lit_comma_type	none	fn f(a: i64 // one, two\n , u: Vec<i64>) -> i64 { return u[0] + u[1] + a; }\nfn main() -> i64 {  return f(1, [3, 2, 4]); }
+param_vec_lit_close	none	fn f(a: i64, // one)\n u: Vec<i64>) -> i64 { return u[0] + u[1] + a; }\nfn main() -> i64 {  return f(1, [3, 2, 4]); }
+param_vec_lit_more	none	fn f(a: i64, // a > b\n u: Vec<i64>) -> i64 { return u[0] + u[1] + a; }\nfn main() -> i64 {  return f(1, [3, 2, 4]); }
+param_vec_lit_colon	none	fn f(a: i64, // the list: u\n u: Vec<i64>) -> i64 { return u[0] + u[1] + a; }\nfn main() -> i64 {  return f(1, [3, 2, 4]); }
+param_vec_lit_type_gap	none	fn f(a: i64, u: // the list\n Vec<i64>) -> i64 { return u[0] + u[1] + a; }\nfn main() -> i64 {  return f(1, [3, 2, 4]); }
+param_vec_lit_type_line	none	fn f(a: i64, u:\n    Vec<i64>) -> i64 { return u[0] + u[1] + a; }\nfn main() -> i64 {  return f(1, [3, 2, 4]); }
+param_arr_lit_comma	none	fn f(a: i64, // one, two\n u: array<i64>) -> i64 { return u[0] + u[1] + a; }\nfn main() -> i64 {  return f(1, [3, 2, 4]); }
+param_arr_lit_type_line	none	fn f(a: i64, u:\n    array<i64>) -> i64 { return u[0] + u[1] + a; }\nfn main() -> i64 {  return f(1, [3, 2, 4]); }
+param_slice_lit_comma	none	fn f(a: i64, // one, two\n u: [i64]) -> i64 { return u[0] + u[1] + a; }\nfn main() -> i64 {  return f(1, [3, 2, 4]); }
+param_slice_lit_open_round	none	fn f(a: i64, // (one\n u: [i64]) -> i64 { return u[0] + u[1] + a; }\nfn main() -> i64 {  return f(1, [3, 2, 4]); }
+param_slice_lit_open_square	none	fn f(a: i64, // [one\n u: [i64]) -> i64 { return u[0] + u[1] + a; }\nfn main() -> i64 {  return f(1, [3, 2, 4]); }
+param_slice_lit_less	none	fn f(a: i64, // a < b\n u: [i64]) -> i64 { return u[0] + u[1] + a; }\nfn main() -> i64 {  return f(1, [3, 2, 4]); }
+param_ref_lit_plain	none	fn f(a: i64, u: &[i64]) -> i64 { return u[0] + u[1] + a; }\nfn main() -> i64 {  return f(1, [3, 2, 4]); }
+param_ref_lit_comma	none	fn f(a: i64, // one, two\n u: &[i64]) -> i64 { return u[0] + u[1] + a; }\nfn main() -> i64 {  return f(1, [3, 2, 4]); }
+param_in_vec_in_name	fa3654b56cba626379a47a8d212dd00faff51ea1292cd656433c6ee4d3d77d73	fn f(a: i64, u: Vec< // a, b\n i64>) -> i64 { return u[0] + u[1] + a; }\nfn main() -> i64 { let k = 3; let u = [k, 2, k + 1]; return f(1, u); }
+param_in_vec_in_lit	none	fn f(a: i64, u: Vec< // a, b\n i64>) -> i64 { return u[0] + u[1] + a; }\nfn main() -> i64 {  return f(1, [3, 2, 4]); }
+param_many_plain	none	fn f(a: Vec<Vec<i64>>, b: map<i64, i64>, c: i64, u: Vec<i64>) -> i64 { return c; }\nfn g(a: Vec<Vec<i64>>, b: map<i64, i64>) -> i64 { return f(a, b, 1, [1, 2]); }\nfn main() -> i64 { return 7; }
+param_many_note	none	fn f(// a, b\n a: Vec<Vec<i64>>, b: map<i64, i64>, c: i64, u: Vec<i64>) -> i64 { return c; }\nfn g(a: Vec<Vec<i64>>, b: map<i64, i64>) -> i64 { return f(a, b, 1, [1, 2]); }\nfn main() -> i64 { return 7; }
+param_last_def_note	none	fn f(a: i64, // a, b\n u: Vec<i64>) -> i64 { return a; }\nfn main() -> i64 { return f(1, [1, 2]) + g(1, [1, 2]); }\nfn g(a: i64, // a, b\n u: [i64; 2]) -> i64 { return a; }
+let_flat_plain	none	fn main() -> i64 { let k = 3; let u = [k, 2, k + 1]; let v: [i64; 3] = u; return v[0] + v[2]; }
+let_flat_colon	none	fn main() -> i64 { let k = 3; let u = [k, 2, k + 1]; let v: // a: b\n  [i64; 3] = u; return v[0] + v[2]; }
+let_flat_before	none	fn main() -> i64 { let k = 3; let u = [k, 2, k + 1]; let v // c: [\n : [i64; 3] = u; return v[0] + v[2]; }
+let_rows_plain	ad54f03dffccce5a5776a3771b2fa0ae1aacacce685697df8af5e7090f5d2d2c	fn main() -> i64 { let k = 3; let v: [[i64; 2]; 2] = [[k, 2], [k + 1, 5]]; return v[0][1] + v[1][0]; }
+let_rows_colon	ad54f03dffccce5a5776a3771b2fa0ae1aacacce685697df8af5e7090f5d2d2c	fn main() -> i64 { let k = 3; let v: // a: b\n  [[i64; 2]; 2] = [[k, 2], [k + 1, 5]]; return v[0][1] + v[1][0]; }
+let_rows_before	ad54f03dffccce5a5776a3771b2fa0ae1aacacce685697df8af5e7090f5d2d2c	fn main() -> i64 { let k = 3; let v // c: [\n : [[i64; 2]; 2] = [[k, 2], [k + 1, 5]]; return v[0][1] + v[1][0]; }
+group_read_Vec_i64_plain	fdb090ec1a3aa4501fb01e1ed9a881d12c904f572f38a70705074f594b9a2fd7	fn f(xs: Vec<i64>) -> i64 { return (xs[1]) + 1; }\nfn main() -> i64 { return 7; }
+group_read_Vec_i64_group	2d9190055e8588f974f1dfc709c60fbe2e664d7005721d94b82b60afaad4334c	fn f(xs: Vec<i64>) -> i64 { return ((xs)[1]) + 1; }\nfn main() -> i64 { return 7; }
+group_read_Vec_i64_group_blank	2d9190055e8588f974f1dfc709c60fbe2e664d7005721d94b82b60afaad4334c	fn f(xs: Vec<i64>) -> i64 { return ((xs )[1]) + 1; }\nfn main() -> i64 { return 7; }
+group_read_Vec_i64_group_note	2d9190055e8588f974f1dfc709c60fbe2e664d7005721d94b82b60afaad4334c	fn f(xs: Vec<i64>) -> i64 { return ((xs // )\n )[1]) + 1; }\nfn main() -> i64 { return 7; }
+group_read_Vec_i64_twice	2d9190055e8588f974f1dfc709c60fbe2e664d7005721d94b82b60afaad4334c	fn f(xs: Vec<i64>) -> i64 { return (((xs))[1]) + 1; }\nfn main() -> i64 { return 7; }
+group_read_array_i64_group	2d9190055e8588f974f1dfc709c60fbe2e664d7005721d94b82b60afaad4334c	fn f(xs: array<i64>) -> i64 { return ((xs)[1]) + 1; }\nfn main() -> i64 { return 7; }
+group_read_si64_group_blank	200773e44cbef7efbc9fd5601de4cebbe97dad428ec01ce9efb50cf568545619	fn f(xs: [i64]) -> i64 { return ((xs )[1]) + 1; }\nfn main() -> i64 { return 7; }
+group_alias_Vec_i64_group	2d9190055e8588f974f1dfc709c60fbe2e664d7005721d94b82b60afaad4334c	fn f(xs: Vec<i64>) -> i64 { let r = xs; return ((r)[1]) + 1; }\nfn main() -> i64 { return 7; }
+group_read_si64x3_group	4259899de1a91a902efe790957a6fee6c2c448c51a34f33d42534769eb2ccb6f	fn f(xs: [i64; 3]) -> i64 { return ((xs)[1]) + 1; }\nfn main() -> i64 { return 7; }
+group_local_vec_group	none	fn main() -> i64 { let k = 3; let u = [k, 2, k + 1]; return (u)[1] + 1; }
+group_local_vec_note	none	fn main() -> i64 { let k = 3; let u = [k, 2, k + 1]; return (u // )\n)[1] + 1; }
+group_local_const_group	bda57f7f6b9fd775e5494ddd3a96b503d674268b56a687b092913be302512800	fn main() -> i64 { let u = [3, 2, 4]; return (u)[1] + 1; }
+group_local_copy_group	none	fn main() -> i64 { let k = 3; let w = [k, 2, k + 1]; let u = w; return (u)[1] + 1; }
+group_local_rows_group	none	fn main() -> i64 { let k = 3; let u = [[k, 2], [k + 1, 5]]; return (u)[1][0] + 1; }
+group_row_name_group	4aefecd0434f6c85375e21e0ee1430ff55cdcd06039ecd063527161b4677e291	fn main() -> i64 { let k = 3; let m = [[k, 2], [k + 1, 5]]; let u = m[0]; return (u)[1] + 1; }
+group_arg_vec_group	d5054fea70ad5c7d323948f07d2652a2f8782ef72e13b91c53579508ddbce5e0	fn h(x: i64) -> i64 { return x; }\nfn f(u: Vec<i64>) -> i64 { return h((u)[1]); }\nfn main() -> i64 { return 7; }
+group_deep_plain_group	none	fn main() -> i64 { let k = 3; let u = [[k, 2], [k + 1, 5]]; return (u)[1][0] + 1; }
+group_deep_plain_group_row	70f68015f0aacc5cb4072b83f2d91eb41964a5cf4c33386d6e31164305f060c1	fn main() -> i64 { let k = 3; let u = [[k, 2], [k + 1, 5]]; return (u[1])[0] + 1; }
+group_deep_const_both	none	fn main() -> i64 { let u = [[3, 2], [4, 5]]; return ((u)[1])[0] + 1; }
+group_deep_typed_both	047118e29857868736b2827642c5a237f5137067898676bffbb35e11db8d84f4	fn main() -> i64 { let k = 3; let u: [[i64; 2]; 2] = [[k, 2], [k + 1, 5]]; return ((u)[1])[0] + 1; }
+group_copy_loc_round_plain	none	fn main() -> i64 { let k = 3; let xs = [k, 2]; let r = (xs); return r[1] + 1; }
+group_copy_V_round_blank_group	2d9190055e8588f974f1dfc709c60fbe2e664d7005721d94b82b60afaad4334c	fn f(xs: Vec<i64>) -> i64 { let r = (xs ); return (r)[1] + 1; }\nfn main() -> i64 { return 7; }
+group_gm_loop_bare	29f1d8a660afe1c7391e08db9b03d51874402bf7a96e79db53e7f6ae9a3b9feb	fn main() -> i64 { let k = 3; let m = [[k, 2], [1, k]]; let mut s = 0; let mut i = 0; while i < 2 { s = s + m[i][0]; i = i + 1; } return s; }
+group_gm_loop_round	02bb37831aa5d9b7468a6437a5d6dadefebe26e3d0a91d48f6e2df98b26dca2d	fn main() -> i64 { let k = 3; let m = [[k, 2], [1, k]]; let mut s = 0; let mut i = 0; while i < 2 { s = s + (m)[i][0]; i = i + 1; } return s; }
+group_gm_looplet_note	02bb37831aa5d9b7468a6437a5d6dadefebe26e3d0a91d48f6e2df98b26dca2d	fn main() -> i64 { let k = 3; let m = [[k, 2], [1, k]]; let mut s = 0; let mut i = 0; while i < 2 { let r = (m // )\n)[i]; s = s + r[0]; i = i + 1; } return s; }
+group_gm_let_round	none	fn main() -> i64 { let k = 3; let m = [[k, 2], [1, k]]; let mut s = 0; let mut i = 0; let r = (m)[1]; s = r[0]; return s; }
+group_gm_letloop_round	none	fn main() -> i64 { let k = 3; let m = [[k, 2], [1, k]]; let mut s = 0; let mut i = 0; let r = (m)[1]; while i < 2 { s = s + r[i]; i = i + 1; } return s; }
+group_gm_sum_blank	none	fn main() -> i64 { let k = 3; let m = [[k, 2], [1, k]]; let mut s = 0; let mut i = 0; s = (m )[1][0] + (m )[0][1]; return s; }
+group_gm_set_round	none	fn main() -> i64 { let k = 3; let mut m = [k, 2]; m = [1, k]; return (m)[1]; }
+group_gm_two_note	none	fn main() -> i64 { let k = 3; let m = [k, 2]; let r = (m // )\n); let t = r; return t[1] + r[0]; }
+group_gm_shadow_round	none	fn f(m: Vec<i64>) -> i64 { let k = 3; let m = [k, 2]; return (m)[0]; }\nfn main() -> i64 { return 7; }
+group_gl_loop_row	8b8bbc8c878091e5cbfd8649569b2b1be7fdafc08b6086c8f54e8f0e9bacfb1c	fn main() -> i64 { let k = 3; let u = [k, 2]; let m = [[k, 2], [1, k]]; let mut s = 0; let mut i = 0; while i < 2 { s = s + (m[i])[0]; i = i + 1; } return s; }
+group_gp_Vec_f64	a424a770c45d7e1f6879b5b4ce2832d39f631e269c933adde0904d571ce30f46	fn f(xs: Vec<f64>) -> i64 { return ((xs)[1] as i64) as i64 + 1; }\nfn main() -> i64 { return 7; }
+group_gpif_Vec_u8	1d5d4c5374de3193b2644d97fe097096d01f4f7b19003031c79b735a1caddf44	fn f(xs: Vec<u8>, c: i64) -> i64 { if c > 0 { return (xs)[1]; } return (xs)[0]; }\nfn main() -> i64 { return 7; }
+rows_rd__i64_2	none	fn f(xs: [[i64; 2]]) -> i64 { return xs[1][0]; }\nfn main() -> i64 { return 7; }
+rows_rdg__i64_2	4d1177fd9234a773e997bbde4fe47b6937dded2b5cab02795f0c5d710b04f027	fn f(xs: [[i64; 2]]) -> i64 { return (xs)[1][0]; }\nfn main() -> i64 { return 7; }
+rows_rd__i64_2_2	1d9821138c29a6cef2a5dc3e913d8d875ed0438b62ebc04afd6e66ca6298716d	fn f(xs: [[i64; 2]; 2]) -> i64 { return xs[1][0]; }\nfn main() -> i64 { return 7; }
+rows_rdr__i64_2	none	fn f(xs: [[i64; 2]]) -> i64 { let r = xs[1]; return r[0]; }\nfn main() -> i64 { return 7; }

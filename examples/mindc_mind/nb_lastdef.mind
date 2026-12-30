@@ -177,10 +177,10 @@ pub fn frt_rows0() -> i64 {
 // 64 default, 8/16/32 only for a declared `-> i8/i16/i32 {` return) + retty_lo +
 // retty_hi (the return-type NAME span, for struct-return descriptor inference on
 // an UNANNOTATED call-init let `let p = mk(); p.x` — the span names the struct in
-// srt exactly as an explicit `: P` annotation would; (0,0) for a unit/extern/
-// multi-token return, which never names a struct).
+// srt exactly as an explicit `: P` annotation would; (0,0) for a unit/extern/multi-token
+// return, which never names a struct) + the token of the fn's name (nb_twin_param.mind).
 pub fn frt_slot_words() -> i64 {
-    6
+    7
 }
 
 pub fn frt_count(t: i64) -> i64 {

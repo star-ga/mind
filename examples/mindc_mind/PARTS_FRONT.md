@@ -121,6 +121,7 @@ new digests in `tests/fixtures/strlit_unchanged_rebless.tsv`.
 - `nb_f64_narrow.mind`: The cast of an f64 to an integer of 8, 16 or 32 bits: the nearest number of the type, NaN gives 0.
 - `nb_names.mind`: The names of a native function: the let table, the parameters and
   `nb_name_slot`, the one lookup of a name. It gives a slot, the innermost declaration first.
+- `nb_twin_param.mind`: The type of a parameter of a called function, asked from the tokens, for the pass of the trace.
 - `nb_twin_refuse.mind`: The forms that the reference lowers in another way than the mic@3 twin: the twin refuses
   them, so an image has no false trace hash.
 - `nb_twin_types.mind`: The kind of a value in the pass for the trace: does the reference convert it?
