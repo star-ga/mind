@@ -16,24 +16,24 @@
 //! would be good, which a build refuses, and a function that a file of the folder and a
 //! dependency both have would be no function for a file that is clean today.
 //!
-//! shortcut: a package is read one time, but each such file builds its own tables from it; share
-//! them when a package has many of these files.
+//! A package is read one time, and its files share their tables where they are the same
+//! ([`super::tables`]).
 
 use std::collections::BTreeMap;
 use std::ffi::OsString;
-use std::fs;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
 
 use crate::project::artifact::below_target;
+use crate::project::one_read;
 use crate::project::path_deps::{DepRoot, SourceRoots, package_sources};
 use crate::project::sources::canonical_project_root;
 use crate::project::{DEFAULT_TARGET_BLOCK, build_lock, find_project_root_for_file_checked};
 
 use super::{
     ProjectScope, ProjectTableGuard, ReadSource, capture_scope, install_for_check,
-    local_import_segments, source_set,
+    local_import_segments, source_set, tables::Kept,
 };
 
 /// The packages of one run, by root, each read one time. `None` for one that a check of a file
@@ -63,7 +63,7 @@ impl Dependents {
 /// Whether `source` imports no file of its project. In a folder it sees each function of the files
 /// beside it, as in a build of the project; alone it sees none of them.
 pub fn imports_nothing(path: &Path, source: &str) -> bool {
-    local_import_segments(&ReadSource::new(path, source.to_string()).imports).is_empty()
+    local_import_segments(&one_read::source(path, source).parsed.imports).is_empty()
 }
 
 struct Package {
@@ -72,6 +72,7 @@ struct Package {
     deps: Vec<DepRoot>,
     /// How many files of the package and of its dependencies have this name.
     stems: BTreeMap<OsString, usize>,
+    tables: Kept,
 }
 
 impl Package {
@@ -94,13 +95,14 @@ impl Package {
         }
         let sources = files
             .iter()
-            .map(|path| -> Result<_> { Ok(ReadSource::new(path, fs::read_to_string(path)?)) })
+            .map(|path| -> Result<_> { Ok(ReadSource::new(path, one_read::read(path)?)) })
             .collect::<Result<Vec<_>>>()?;
         Ok(Self {
             sources,
             source_root,
             deps,
             stems,
+            tables: Kept::default(),
         })
     }
 
@@ -109,23 +111,24 @@ impl Package {
     fn member(&self, path: &Path, text: &str) -> Option<&ReadSource> {
         self.sources.iter().find(|own| {
             own.path == path
-                && own.source == text
-                && own.module.is_some()
-                && !local_import_segments(&own.imports).is_empty()
+                && *own.source == *text
+                && own.module().is_some()
+                && !local_import_segments(own.imports()).is_empty()
                 && self.stems.get(&stem(path)).is_none_or(|count| *count == 1)
         })
     }
 
     fn scope(&self, own: &ReadSource) -> Result<ProjectScope> {
-        let module = own.module.clone().context("the file does not parse")?;
+        let module = own.module().cloned().context("the file does not parse")?;
         let others = self.sources.iter().filter(|other| other.path != own.path);
         capture_scope(
             &own.path,
             &own.source,
             module,
-            own.imports.clone(),
+            own.imports().to_vec(),
             others.cloned(),
             &SourceRoots::new(&self.source_root, &self.deps),
+            Some(&self.tables),
         )
     }
 }

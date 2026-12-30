@@ -14,6 +14,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
+use std::sync::Arc;
 
 use anyhow::{Context, Result};
 
@@ -21,11 +23,13 @@ use crate::ast::Module;
 
 use super::active_module_table::{ResolvedImportMap, ResolvedImportsGuard};
 use super::build_refusals::{parse_cause, parse_entry};
+use super::one_read::{self, Parsed, Shared, Tree};
 use super::path_deps::{DepRoot, SourceRoots, dep_roots};
 use super::sources::module_names::{same_key, second_root};
 use super::sources::{canonical_project_root, common_ancestor_dir, resolve_project_entry};
 use super::{DEFAULT_TARGET_BLOCK, find_project_root_for_file_checked, load_manifest};
 use imports::{local_import_segments, public_import_paths};
+use tables::{Kept, Tables};
 
 /// The one refusal, `E2042`, for a file that imports a local module while no
 /// `Mind.toml` governs it. `mindc check`, `mindc test` and `mindc <file>` print
@@ -49,8 +53,8 @@ pub enum Discovery {
 pub struct CapturedSource {
     path: PathBuf,
     module_path: String,
-    source: String,
-    module: Module,
+    source: Arc<str>,
+    module: Shared,
 }
 
 impl CapturedSource {
@@ -66,32 +70,36 @@ impl CapturedSource {
     pub fn module(&self) -> &Module {
         &self.module
     }
+    pub(crate) fn shared(&self) -> Shared {
+        self.module.clone()
+    }
 }
 
 /// One source of a project as it was read.
 #[derive(Clone)]
 struct ReadSource {
     path: PathBuf,
-    source: String,
-    /// `None` when the source does not parse.
-    module: Option<Module>,
-    /// The parser's own record for this source, captured with the same parse
-    /// that produced `module`. Empty when the source did not parse.
-    imports: Vec<String>,
+    source: Arc<str>,
+    parsed: Arc<Parsed>,
 }
 
 impl ReadSource {
-    fn new(path: &Path, source: String) -> Self {
-        let (module, imports) = match crate::parser::parse_with_imports(&source) {
-            Ok((module, imports)) => (Some(module), imports),
-            Err(_) => (None, Vec::new()),
-        };
+    fn new(path: &Path, one_read::Source { text, parsed }: one_read::Source) -> Self {
         Self {
             path: path.to_path_buf(),
-            source,
-            module,
-            imports,
+            source: text,
+            parsed,
         }
+    }
+
+    fn module(&self) -> Option<&Shared> {
+        self.parsed.module.as_ref()
+    }
+
+    /// The parser's own record for this source, captured with the same parse that produced the
+    /// module.
+    fn imports(&self) -> &[String] {
+        &self.parsed.imports
     }
 }
 
@@ -108,12 +116,10 @@ pub struct ProjectScope {
     /// import path. This retains the unique-stem resolution performed during
     /// discovery so later consumers never have to reconstruct it by name.
     resolved_imports: ResolvedImportMap,
-    table: Box<super::module_table::ModuleTable>,
+    /// The module table, and every module-level `const` of the project, by name, for inlining a
+    /// sibling's const at lowering (`ir::set_project_consts`), as the executable build does.
+    tables: Rc<Tables>,
     enums: Box<crate::ir::GlobalEnums>,
-    /// Every module-level `const` of the project, by name, for inlining a
-    /// sibling's const at lowering (`ir::set_project_consts`), as the
-    /// executable build does.
-    consts: std::collections::BTreeMap<String, crate::ast::Node>,
 }
 
 impl ProjectScope {
@@ -141,7 +147,7 @@ impl ProjectScope {
     /// used by project checking and native compilation.
     pub(crate) fn resolve_import_path(&self, owner: &str, path: &[String]) -> Option<&str> {
         super::call_bindings::resolve_import_target(
-            &self.table,
+            &self.tables.table,
             &self.resolved_imports,
             owner,
             path,
@@ -156,7 +162,7 @@ impl ProjectScope {
         symbol: &str,
     ) -> bool {
         self.resolve_import_path(owner, path)
-            .and_then(|target| self.table.get(target))
+            .and_then(|target| self.tables.table.get(target))
             .is_some_and(|module| module.exported.iter().any(|name| name == symbol))
     }
     /// Resolve one source function without losing its declaration owner or
@@ -173,7 +179,7 @@ impl ProjectScope {
             .find(|source| source.module_path() == source_owner)
             .map(CapturedSource::module);
         super::call_bindings::resolve_function(
-            &self.table,
+            &self.tables.table,
             &self.resolved_imports,
             source_owner,
             source_module,
@@ -187,22 +193,18 @@ impl ProjectScope {
             .map(|source| source.module_path().to_string())
             .unwrap_or_else(|| "crate".to_string());
         let mut guard = ProjectTableGuard::install_with_scope(
-            (*self.table).clone(),
+            self.tables.table.clone(),
             (*self.enums).clone(),
             self.resolved_imports.clone(),
             entry_module,
         );
-        guard._consts = Some(ConstsGuard::install(&self.consts));
+        guard._consts = Some(ConstsGuard::install(&self.tables.consts));
         // `pub import` targets live only on the collision map. This route
         // keeps the scope map for bare-name lookup and unions the collision
         // map in the preflight.
-        let parsed = self
-            .sources
-            .iter()
-            .map(|source| (source.module_path().to_string(), source.module().clone()))
-            .collect::<Vec<_>>();
+        let collisions = self.tables.collisions().clone();
         guard._collision_imports = Some(
-            super::active_module_table::CollisionImportsGuard::install(link_import_map(&parsed)),
+            super::active_module_table::CollisionImportsGuard::install(collisions),
         );
         guard
     }
@@ -266,7 +268,10 @@ pub fn install_for_check(files: &[(PathBuf, String)]) -> Result<ProjectTableGuar
     let named: Vec<(String, &str)> = named.collect();
     let parsed = named
         .iter()
-        .filter_map(|(name, source)| Some((name.clone(), crate::parser::parse(source).ok()?)))
+        .filter_map(|(name, source)| {
+            let module = crate::parser::parse(source).ok()?;
+            Some((name.clone(), module.into()))
+        })
         .collect();
     Ok(install_parsed(parsed).with_names(&named))
 }
@@ -284,15 +289,11 @@ pub(crate) fn shared_names(
     }
 }
 
-fn install_parsed(project_modules: Vec<(String, Module)>) -> ProjectTableGuard {
-    let mut parsed = crate::project::stdlib::parsed_stdlib_modules_of(&project_modules);
+fn install_parsed(project_modules: Vec<(String, Shared)>) -> ProjectTableGuard {
+    let mut parsed = crate::project::stdlib::shared_stdlib_modules_of(&project_modules);
     parsed.extend(project_modules);
-    let refs: Vec<(String, &Module)> = parsed
-        .iter()
-        .map(|(path, module)| (path.clone(), module))
-        .collect();
     let enums = super::build_global_enums(&parsed);
-    let table = super::module_table::build_module_table(&refs);
+    let table = super::module_table::build_shared_table(&parsed);
     folder::install(table, enums, &parsed)
 }
 
@@ -326,9 +327,9 @@ impl ProjectTableGuard {
 
     /// Executable compile. Records import targets for the collision preflight
     /// only. The visibility map stays unset, so bare-name lookup is unchanged.
-    pub(crate) fn install_executable(
+    pub(crate) fn install_executable<M: Tree>(
         table: super::module_table::ModuleTable,
-        parsed: &[(String, Module)],
+        parsed: &[(String, M)],
     ) -> Self {
         let mut guard = Self::install(table);
         guard._collision_imports = Some(
@@ -374,7 +375,7 @@ impl ProjectTableGuard {
 /// on the shared-library route. A unique file stem resolves when one module owns it.
 /// Item paths use the shared module resolver. `pub import` targets are added
 /// only to this collision map.
-pub(super) fn link_import_map(parsed: &[(String, Module)]) -> ResolvedImportMap {
+pub(super) fn link_import_map<M: Tree>(parsed: &[(String, M)]) -> ResolvedImportMap {
     let mut modules = BTreeSet::new();
     let mut stems: BTreeMap<String, Vec<String>> = BTreeMap::new();
     let mut public_imports: BTreeMap<String, Vec<Vec<String>>> = BTreeMap::new();
@@ -396,23 +397,18 @@ pub(super) fn link_import_map(parsed: &[(String, Module)]) -> ResolvedImportMap 
         if owner.starts_with("std.") {
             continue;
         }
-        for item in &module.items {
-            crate::type_checker::nerve_walk::walk(item, &mut |node| {
-                let crate::ast::Node::Import { path, .. } = node else {
-                    return;
-                };
-                let Some(target) = resolve_link_import(path, &modules, &stems) else {
-                    return;
-                };
-                resolved.insert((owner.clone(), path.clone()), target.clone());
-                super::artifact::extend_public_import_targets(
-                    owner,
-                    &target,
-                    &public_imports,
-                    |path| resolve_link_import(path, &modules, &stems),
-                    &mut resolved,
-                );
-            });
+        for (path, _) in module.import_lines().iter() {
+            let Some(target) = resolve_link_import(path, &modules, &stems) else {
+                continue;
+            };
+            resolved.insert((owner.clone(), path.clone()), target.clone());
+            super::artifact::extend_public_import_targets(
+                owner,
+                &target,
+                &public_imports,
+                |path| resolve_link_import(path, &modules, &stems),
+                &mut resolved,
+            );
         }
     }
     resolved
@@ -481,6 +477,7 @@ fn discover_project(
     tree: crate::parser::one_parse::Tree,
 ) -> Result<Option<ProjectScope>> {
     let (entry_module, entry_imports) = std::rc::Rc::unwrap_or_clone(tree);
+    let entry_module = Shared::from(entry_module);
     let entry_dir = entry.parent().unwrap_or_else(|| Path::new("."));
     // A temporary manifest is never a project (`build_lock::lock_cwd_project`).
     let Some(project_root) =
@@ -554,6 +551,7 @@ pub fn capture_project_scope(
     source_root: &Path,
 ) -> Result<ProjectScope> {
     let (entry_module, entry_imports) = parse_entry(entry, entry_source)?;
+    let entry_module = Shared::from(entry_module);
     capture_scope_from_paths(
         entry,
         entry_source,
@@ -567,7 +565,7 @@ pub fn capture_project_scope(
 fn capture_scope_from_paths(
     entry: &Path,
     entry_source: &str,
-    entry_module: Module,
+    entry_module: Shared,
     entry_imports: Vec<String>,
     candidates: &[PathBuf],
     source_root: &SourceRoots<'_>,
@@ -578,7 +576,7 @@ fn capture_scope_from_paths(
         if path.canonicalize().unwrap_or_else(|_| path.clone()) == entry_canonical {
             continue;
         }
-        let source = fs::read_to_string(path)
+        let source = one_read::read(path)
             .with_context(|| format!("cannot read declared project source {}", path.display()))?;
         captured.push(ReadSource::new(path, source));
     }
@@ -589,6 +587,7 @@ fn capture_scope_from_paths(
         entry_imports,
         captured,
         source_root,
+        None,
     )
 }
 
@@ -601,24 +600,27 @@ pub(crate) fn capture_project_scope_from_texts<'a>(
     source_root: &Path,
 ) -> Result<ProjectScope> {
     let (entry_module, entry_imports) = parse_entry(entry, entry_source)?;
+    let entry_module = Shared::from(entry_module);
     let others = candidates.into_iter().filter(|(path, _)| *path != entry);
     capture_scope(
         entry,
         entry_source,
         entry_module,
         entry_imports,
-        others.map(|(path, source)| ReadSource::new(path, source.to_string())),
+        others.map(|(path, source)| ReadSource::new(path, one_read::source(path, source))),
         &SourceRoots::new(source_root, &[]),
+        None,
     )
 }
 
 fn capture_scope(
     entry: &Path,
     entry_source: &str,
-    entry_module: Module,
+    entry_module: Shared,
     entry_imports: Vec<String>,
     candidates: impl IntoIterator<Item = ReadSource>,
     source_root: &SourceRoots<'_>,
+    kept: Option<&Kept>,
 ) -> Result<ProjectScope> {
     let entry_canonical = entry.canonicalize().unwrap_or_else(|_| entry.to_path_buf());
     let entry_module_path = source_root.key(entry);
@@ -664,10 +666,10 @@ fn capture_scope(
             continue;
         };
         let path = candidate.path.display();
-        let parsed = candidate.module.is_some();
+        let parsed = candidate.module().is_some();
         let cause = || parse_cause(&candidate.source);
         anyhow::ensure!(parsed, "imported sibling {path} does not parse{}", cause());
-        for path in imports::all_segments(&candidate.imports) {
+        for path in imports::all_segments(candidate.imports()) {
             let dep = imports::resolve(&path, &by_path, &entry_module_path, &stems);
             if let Some(dep) = dep {
                 if !linked.contains(&dep) {
@@ -679,8 +681,8 @@ fn capture_scope(
     }
 
     for (owner, candidate) in &by_path {
-        if candidate.module.is_some() {
-            for path in imports::all_segments(&candidate.imports) {
+        if candidate.module().is_some() {
+            for path in imports::all_segments(candidate.imports()) {
                 let entry = &entry_module_path;
                 if let Some(target) = imports::resolve(&path, &by_path, entry, &stems) {
                     resolved_imports.insert((owner.clone(), path), target);
@@ -699,47 +701,27 @@ fn capture_scope(
     let mut sources = vec![CapturedSource {
         path: entry.to_path_buf(),
         module_path: entry_module_path,
-        source: entry_source.to_string(),
+        source: entry_source.into(),
         module: entry_module,
     }];
     sources.extend(by_path.into_iter().filter_map(|(module_path, candidate)| {
-        candidate.module.map(|module| CapturedSource {
+        let module = candidate.module().cloned();
+        module.map(|module| CapturedSource {
             path: candidate.path,
             module_path,
             source: candidate.source,
             module,
         })
     }));
-    let files = sources.iter().map(|s| (s.module_path.clone(), &s.module));
-    let files: Vec<(String, &Module)> = files.collect();
-    let mut parsed = crate::project::stdlib::parsed_stdlib_modules_of(&files);
-    parsed.extend(
-        sources
-            .iter()
-            .map(|source| (source.module_path.clone(), source.module.clone())),
-    );
-    let refs = parsed
-        .iter()
-        .map(|(path, module)| (path.clone(), module))
-        .collect::<Vec<_>>();
-    let table = super::module_table::build_module_table(&refs);
-    // Cross-module const values for lowering. A name two modules define with
-    // different values is left out of the table (`build_project_consts`), so
-    // lowering never inlines the wrong owner's value; owner-qualified
-    // references (`left.VALUE`) still check and evaluate.
-    let (consts, _) = super::build_project_consts(&table, Some(&resolved_imports), &parsed);
-    // Build qualified type visibility with the same owner bindings used by
-    // native linking; raw basenames are insufficient for a root-level entry.
-    let _resolved_guard =
-        super::active_module_table::ResolvedImportsGuard::install(resolved_imports.clone());
-    let mut enums = super::build_global_enums(&parsed);
+    let tables = Tables::of(&sources, &resolved_imports, kept);
     // A check or a test of the entry decides string comparisons over the
     // program it links, with this table also where it is not installed
     // (`string_equality::project`).
+    let mut enums = (*tables.enums).clone();
     enums.string_project = crate::eval::string_equality::ProjectModules::of_program(
-        &parsed,
+        &tables.modules(&sources),
         &linked,
-        table.clone(),
+        tables.table.clone(),
         resolved_imports.clone(),
     );
     Ok(ProjectScope {
@@ -747,9 +729,8 @@ fn capture_scope(
         sources,
         linked,
         resolved_imports,
-        table: Box::new(table),
+        tables,
         enums: Box::new(enums),
-        consts,
     })
 }
 
@@ -757,6 +738,7 @@ pub mod dependents;
 mod folder;
 mod imports;
 pub mod linked;
+mod tables;
 pub mod world_reach;
 
 #[cfg(test)]

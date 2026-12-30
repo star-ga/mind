@@ -59,7 +59,7 @@ fn imported(
         if let Some((module, _)) = item.filter(|(_, last)| *last == name) {
             targets = modules(Some(table), Some(owner), module);
         }
-        let targets: Vec<_> = targets.into_iter().map(|m| m.module_path).collect();
+        let targets: Vec<_> = targets.iter().map(|m| m.module_path.clone()).collect();
         for module in &targets {
             *out.entry(module.clone()).or_default() |= item.is_some();
         }

@@ -70,6 +70,7 @@ pub use link::LinkedUnitScope;
 #[cfg(feature = "mlir-build")]
 mod native_sources;
 mod object_names;
+pub(crate) mod one_read;
 #[cfg_attr(not(feature = "mlir-build"), allow(dead_code))]
 mod private_linkage;
 #[cfg(feature = "cross-module-imports")]
@@ -1143,7 +1144,7 @@ fn build_cdylib_from_entry(
         let parsed = project_scope
             .sources()
             .iter()
-            .map(|source| (source.module_path().to_string(), source.module().clone()))
+            .map(|source| (source.module_path().to_string(), source.shared()))
             .collect::<Vec<_>>();
         crate::ir::set_global_enums(build_global_enums(&parsed));
         resolution_guards::CdylibResolutionGuard {
@@ -1832,11 +1833,12 @@ fn compile_substrate_objects(
 /// Build whole-project metadata, then replace its legacy enum-name maps with
 /// owner-preserving metadata shared by parsing, checking, and lowering.
 #[cfg(feature = "cross-module-imports")]
-pub(crate) fn build_global_enums(
-    parsed: &[(String, crate::ast::Module)],
+pub(crate) fn build_global_enums<M: one_read::Tree>(
+    parsed: &[(String, M)],
 ) -> crate::ir::GlobalEnums {
     let mut enums = crate::ir::GlobalEnums::default();
     for (path, module) in parsed {
+        let module: &crate::ast::Module = module.borrow();
         let aliases = crate::eval::type_aliases::LocalTypeAliases::new(&module.items);
         for item in &module.items {
             collect_global_enum_item(path, item, &aliases, &mut enums);

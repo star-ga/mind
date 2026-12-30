@@ -7,12 +7,12 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsStr;
-use std::fs;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Result, anyhow};
 
 use crate::project::artifact::{bare_name, below_target, resolve_import_module};
+use crate::project::one_read;
 use crate::project::path_deps::{DepRoot, dep_roots_locked};
 
 use super::module_names::{TwoFiles, one_file_each};
@@ -54,14 +54,9 @@ pub fn resolve_build_sources(
 /// A file's import paths as the parser records them, split into segments. A
 /// file that does not parse declares none here; its own compile or check
 /// reports the parse error.
-fn declared_imports(source: &str) -> Vec<Vec<String>> {
-    crate::parser::parse_with_imports(source)
-        .map(|(_, imports)| imports)
-        .unwrap_or_default()
-        .iter()
-        .map(String::as_str)
-        .map(segments)
-        .collect()
+fn declared_imports(source: &one_read::Source) -> Vec<Vec<String>> {
+    let imports = source.parsed.imports.iter();
+    imports.map(|path| segments(path)).collect()
 }
 
 fn segments(dotted: &str) -> Vec<String> {
@@ -113,9 +108,7 @@ pub(super) fn imports_folder(
     key: &str,
 ) -> bool {
     let keys = modules(sources, project_root);
-    let texts = sources
-        .iter()
-        .filter_map(|file| fs::read_to_string(file).ok());
+    let texts = sources.iter().filter_map(|file| one_read::read(file).ok());
     let analysed = analysed.into_iter().flat_map(|(_, imports)| imports);
     let mut paths = texts
         .flat_map(|text| declared_imports(&text))
@@ -153,7 +146,7 @@ pub(super) fn import_closure(
     let entry_path = resolve_project_entry(project_root, entry)?;
     let source_root = entry_path.parent().unwrap_or(project_root);
     let canonical = |path: &Path| path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
-    let entry_source = fs::read_to_string(&entry_path)
+    let entry_source = one_read::read(&entry_path)
         .map_err(|e| anyhow!("cannot read entry {}: {e}", entry_path.display()))?;
     let mut pending = declared_imports(&entry_source);
     // The imports of each file of the root package that is read.
@@ -214,7 +207,7 @@ pub(super) fn import_closure(
     }
     let mut of_deps = Vec::new();
     let mut read_imports = |path: &PathBuf, at: usize| -> Result<Vec<Vec<String>>> {
-        let source = fs::read_to_string(path)
+        let source = one_read::read(path)
             .map_err(|e| anyhow!("cannot read project source {}: {e}", path.display()))?;
         let imports = declared_imports(&source);
         let written = if at < primary_len {
@@ -341,7 +334,7 @@ pub(super) fn check_declared(
     }
     let mut written = Vec::new();
     for file in &walked {
-        let source = fs::read_to_string(file)
+        let source = one_read::read(file)
             .map_err(|e| anyhow!("cannot read project source {}: {e}", file.display()))?;
         written.push((file.clone(), declared_imports(&source)));
     }
@@ -366,7 +359,7 @@ pub(in crate::project) fn imports_from(
     let own = modules(&collect_sources(project_root, entry)?, source_root);
     let theirs = modules(&dep.files, &dep.root);
     for file in import_closure(project_root, entry, &[], None)? {
-        let text = fs::read_to_string(&file)
+        let text = one_read::read(&file)
             .map_err(|e| anyhow!("cannot read project source {}: {e}", file.display()))?;
         for path in declared_imports(&text) {
             if !gives(&own, &path) && gives(&theirs, &path) {

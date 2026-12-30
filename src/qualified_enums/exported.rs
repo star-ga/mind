@@ -55,6 +55,15 @@ impl ExportedTypes {
         self.by_name.get(name).map_or(&[][..], Vec::as_slice)
     }
 
+    /// The last part of each module that exports a type `name`.
+    pub(super) fn owner_ends(&self, name: &str) -> Vec<&str> {
+        let owners = self.named(name).iter();
+        let owners = owners.filter_map(|source| Some(source.rsplit_once('.')?.0));
+        owners
+            .filter_map(|owner| owner.rsplit('.').next())
+            .collect()
+    }
+
     /// The one exported source of `type_name` that `qualifier` gives through `imports`.
     pub(super) fn of_import(
         &self,

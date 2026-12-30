@@ -11,6 +11,7 @@ use std::path::PathBuf;
 use anyhow::{Result, anyhow};
 
 use super::declared_imports;
+use crate::project::one_read;
 use crate::project::path_deps::DepRoot;
 use crate::project::sources::module_path_of;
 
@@ -37,6 +38,7 @@ pub(super) fn check(
     primary_len: usize,
 ) -> Result<()> {
     let text = |at: usize| std::fs::read_to_string(&walked[at]).unwrap_or_default();
+    let imports = |at: usize| declared_imports(&one_read::source(&walked[at], &text(at)));
     for &index in included.range(primary_len..) {
         let file = &walked[index];
         let Some(dep) = deps.iter().find(|dep| file.starts_with(&dep.root)) else {
@@ -51,9 +53,7 @@ pub(super) fn check(
         }
         let asks =
             |path: &Vec<String>| path[0] == "std" && path.get(1).is_some_and(|m| m == module);
-        let user = included
-            .iter()
-            .find(|&&at| declared_imports(&text(at)).iter().any(asks));
+        let user = included.iter().find(|&&at| imports(at).iter().any(asks));
         if let Some(&user) = user {
             return Err(anyhow!(
                 "{} imports `std.{module}`, and {} of path dependency `{}` has the name of that \

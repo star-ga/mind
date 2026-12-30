@@ -28,8 +28,14 @@ fn levenshtein(a: &str, b: &str) -> usize {
 pub(super) fn nearest<'a>(name: &str, known: impl Iterator<Item = &'a str>) -> Option<&'a str> {
     let length = name.chars().count();
     let max_dist = (length / 2).clamp(1, 2);
-    // The distance is never below the difference of the lengths.
-    let near = known.filter(|known| known.chars().count().abs_diff(length) <= max_dist);
+    // The distance is never below the difference of the lengths. A name has no more letters than
+    // bytes, and as many when it is ASCII: most names of a large program go here unread.
+    let letters = |known: &str| match known.is_ascii() {
+        true => known.len(),
+        false => known.chars().count(),
+    };
+    let long = known.filter(|known| known.len() + max_dist >= length);
+    let near = long.filter(|known| letters(known).abs_diff(length) <= max_dist);
     let at = near.map(|known| (levenshtein(name, known), known));
     at.filter(|(d, _)| (1..=max_dist).contains(d))
         .min()

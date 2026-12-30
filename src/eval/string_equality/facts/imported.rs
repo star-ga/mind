@@ -84,7 +84,7 @@ impl Imported {
     fn params(&self, name: &str) -> Option<Vec<TypeAnn>> {
         #[cfg(feature = "cross-module-imports")]
         if let Some(found) = self.visible.find(name) {
-            return Some(self.visible.params(found));
+            return Some(self.visible.params(&found));
         }
         self.bundled(name).map(|found| found.1.clone())
     }
@@ -95,7 +95,7 @@ impl Imported {
         let ret = |ty: Option<TypeAnn>| ty.map_or(Ret::Invisible, Ret::Ty);
         #[cfg(feature = "cross-module-imports")]
         if let Some(found) = self.visible.find(name) {
-            return Some(ret(self.visible.ret(found)));
+            return Some(ret(self.visible.ret(&found)));
         }
         self.bundled(name).map(|found| ret(found.2.clone()))
     }
@@ -103,8 +103,8 @@ impl Imported {
     /// `name` with the module in front that declares it.
     fn keyed(&self, name: &str) -> Option<String> {
         #[cfg(feature = "cross-module-imports")]
-        if let Some((owner, _)) = self.visible.find(name).filter(|_| !name.contains('.')) {
-            return Some(format!("{owner}.{name}"));
+        if let Some(found) = self.visible.find(name).filter(|_| !name.contains('.')) {
+            return Some(format!("{}.{name}", found.0));
         }
         #[cfg(not(feature = "cross-module-imports"))]
         let _ = name;

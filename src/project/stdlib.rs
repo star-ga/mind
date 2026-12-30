@@ -37,12 +37,12 @@ mod declared;
 pub(crate) mod given_on;
 mod load;
 pub(crate) use declared::{declarations_of, declared_std_module, std_is_bundled};
-pub(crate) use load::parsed_stdlib_modules_of;
 pub use load::{
     IMPLICIT_STD_MODULES, bundled_module_ast, imported_std_extras, is_loaded, misplaced_std_import,
     misplaced_std_imports, parsed_std_modules, parsed_stdlib_modules_for, std_import_roots,
     std_source, std_sources, stdlib_override_error,
 };
+pub(crate) use load::{parsed_stdlib_modules_of, shared_stdlib_modules_of};
 
 /// Compile-time bundle of every std/*.mind file, laid out as
 /// `(module_path, source_text)` pairs. Module paths use the dotted

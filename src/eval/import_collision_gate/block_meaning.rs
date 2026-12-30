@@ -15,6 +15,7 @@ use super::super::block_calls::block_reach::Outside;
 use super::world::{Kind, World};
 use crate::ast::{Module, Node};
 use crate::project::module_table::members::functions_given;
+use crate::project::one_read::Tree;
 use crate::type_checker::nerve_walk;
 use block_compare::{Seen, Verdict, functions};
 
@@ -24,7 +25,7 @@ pub(in crate::import_collision_gate) struct Others<'a> {
 
 impl<'a> Others<'a> {
     pub(in crate::import_collision_gate) fn new(
-        project: &'a [(String, Module)],
+        project: &'a [(String, impl Tree)],
         here: String,
         module: &'a Module,
     ) -> Self {

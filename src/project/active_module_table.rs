@@ -17,11 +17,13 @@
 
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
 
 use super::module_table::ModuleTable;
 
 mod bare_scope;
 mod bare_select;
+pub(crate) mod one_name;
 pub(crate) mod owned_consts;
 pub(crate) mod qualified;
 #[cfg(feature = "std-surface")]
@@ -101,6 +103,32 @@ fn captured_import_targets_from_map(
             .map(|(_, target)| target.clone())
             .collect(),
     )
+}
+
+/// The last answer of [`captured_targets`], and its owner.
+type Targets = (Option<String>, Rc<Option<BTreeSet<String>>>);
+
+thread_local! {
+    /// Each change of the captured imports through its guard empties it.
+    static TARGETS: RefCell<Option<Targets>> = const { RefCell::new(None) };
+}
+
+/// [`captured_import_targets_from_map`] of the installed `map`: a walk of one module asks for each
+/// name that it calls.
+fn captured_targets(
+    map: Option<&ResolvedImportMap>,
+    owner: Option<&str>,
+) -> Rc<Option<BTreeSet<String>>> {
+    if map.is_none() {
+        return Rc::default();
+    }
+    TARGETS.with_borrow_mut(|last| {
+        let known = last.take().filter(|(of, _)| of.as_deref() == owner);
+        let made = || Rc::new(captured_import_targets_from_map(map, owner));
+        let targets = known.map_or_else(made, |(_, targets)| targets);
+        *last = Some((owner.map(str::to_string), targets.clone()));
+        targets
+    })
 }
 
 /// `std.posix` publishes libc names (`open`, `close`, `umask`, …). Those
@@ -286,13 +314,16 @@ fn resolve_visible(
         return None;
     }
     ACTIVE_RESOLVED_IMPORTS.with(|resolved| {
-        let captured = captured_import_targets_from_map(resolved.borrow().as_ref(), owner);
         ACTIVE.with(|active| {
             let table = active.borrow();
             let table = table.as_ref()?;
             let mut candidates = table.exported_fn_candidate_refs(name);
             let imports = resolved.borrow();
             bare_select::drop_private(table, owner, name, imports.as_ref(), &mut candidates);
+            if candidates.is_empty() {
+                return None;
+            }
+            let captured = &*captured_targets(imports.as_ref(), owner);
             if let Some(owner) = owner {
                 if let Some((module, function)) =
                     candidates.iter().find(|(module, _)| *module == owner)
@@ -300,7 +331,7 @@ fn resolve_visible(
                     return Some(((*module).to_string(), true, (*function).clone()));
                 }
             }
-            let selected = bare_scope::functions(table, &candidates, owner, &captured);
+            let selected = bare_scope::functions(table, &candidates, owner, captured);
             let mut selected = selected.iter();
             let first = selected.next()?;
             if selected.next().is_some() {
@@ -368,42 +399,6 @@ pub(crate) fn lookup_visible_fn_owned(
         .map(|(module, unique, function)| (unique.then_some(module), function))
 }
 
-/// Return all typed function signatures visible to the current module, each with its owner. This
-/// applies the same owner selection as [`lookup_visible_fn`], omitting
-/// ambiguous names so lowering cannot register an arbitrary ABI. A std function that no
-/// imported module hides is kept with its types, also without its import (`bare_select`).
-pub(crate) fn visible_fns(owner: Option<&str>) -> Vec<(String, super::module_table::ExportedFn)> {
-    ACTIVE_RESOLVED_IMPORTS.with(|resolved| {
-        let captured = captured_import_targets_from_map(resolved.borrow().as_ref(), owner);
-        ACTIVE.with(|active| {
-            let table = active.borrow();
-            let Some(table) = table.as_ref() else {
-                return Vec::new();
-            };
-            let mut by_name: BTreeMap<&str, Vec<(&str, &super::module_table::ExportedFn)>> =
-                BTreeMap::new();
-            for (module, function) in table.all_exported_fn_refs() {
-                if local_extern_hides(&function.name) {
-                    continue;
-                }
-                by_name
-                    .entry(&function.name)
-                    .or_default()
-                    .push((module, function));
-            }
-            for (name, candidates) in by_name.iter_mut() {
-                let imports = resolved.borrow();
-                bare_select::drop_private(table, owner, name, imports.as_ref(), candidates);
-            }
-            let in_c = bare_select::declared_in_c(owner, &captured, table);
-            by_name
-                .into_values()
-                .filter_map(|found| bare_select::select(&found, owner, &captured, &in_c))
-                .collect()
-        })
-    })
-}
-
 /// C ABIs follow the captured import-owner selection of MIND functions: an unimported sibling must
 /// not erase or substitute a selected C declaration.
 pub(crate) fn visible_externs(owner: Option<&str>) -> Vec<super::module_table::ExportedExtern> {
@@ -460,14 +455,16 @@ pub(crate) fn symbol_visible(owner: Option<&str>, name: &str) -> bool {
         return false;
     }
     ACTIVE_RESOLVED_IMPORTS.with(|resolved| {
-        let captured = captured_import_targets_from_map(resolved.borrow().as_ref(), owner);
         ACTIVE.with(|active| {
             let table = active.borrow();
-            let Some(table) = table.as_ref() else {
+            let owners = table
+                .as_ref()
+                .map(|t| t.exported_symbol_candidate_refs(name));
+            let Some(owners) = owners.filter(|owners| !owners.is_empty()) else {
                 return false;
             };
-            let mut selected = table
-                .exported_symbol_candidate_refs(name)
+            let captured = captured_import_targets_from_map(resolved.borrow().as_ref(), owner);
+            let mut selected = owners
                 .into_iter()
                 .filter(|module| bare_module_visible(module, owner, &captured));
             selected.next().is_some() && selected.next().is_none()
@@ -621,33 +618,22 @@ pub(crate) fn visible_symbols(owner: Option<&str>) -> BTreeSet<String> {
                 return BTreeSet::new();
             };
             let allow = |module: &str| bare_module_visible(module, owner, &captured);
-            let mut function_names = BTreeSet::<&str>::new();
-            for (module, function) in table.all_exported_fn_refs() {
-                if allow(module) {
-                    function_names.insert(&function.name);
-                }
-            }
-            let mut counts = BTreeMap::<String, u8>::new();
-            for (module, name) in table.all_exported_symbol_refs() {
-                if local_extern_hides(name) || !allow(module) {
-                    continue;
-                }
+            let is_visible = |(name, owners): &(&String, &[String])| {
                 // An imported extern must not compete with a user `pub fn`
                 // of the same name. Count the function. Skip the extern.
-                let extern_only = table.get(module).is_some_and(|exports| {
-                    exports.exported_externs.iter().any(|ext| ext.name == name)
-                        && exports.exported_fns.iter().all(|fun| fun.name != name)
-                });
-                if extern_only && function_names.contains(name) {
-                    continue;
-                }
-                let count = counts.entry(name.to_owned()).or_default();
-                *count = count.saturating_add(1);
-            }
-            counts
-                .into_iter()
-                .filter_map(|(name, count)| (count == 1).then_some(name))
-                .collect()
+                let extern_only = |module: &str| {
+                    let exports = table.get(module);
+                    exports.is_some_and(|m| {
+                        m.exported_externs.iter().any(|ext| ext.name == **name)
+                            && m.exported_fns.iter().all(|fun| fun.name != **name)
+                    }) && (table.exported_fn_candidate_refs(name).iter()).any(|(m, _)| allow(m))
+                };
+                let owners = owners.iter().filter(|module| allow(module));
+                let mut counted = owners.filter(|module| !extern_only(module));
+                !local_extern_hides(name) && counted.next().is_some() && counted.next().is_none()
+            };
+            let symbols = table.exported_symbols().filter(is_visible);
+            symbols.map(|(name, _)| name.clone()).collect()
         })
     })
 }
@@ -737,6 +723,7 @@ impl Drop for QualifiedImportsGuard {
 
 impl ResolvedImportsGuard {
     pub(crate) fn install(imports: ResolvedImportMap) -> Self {
+        TARGETS.set(None);
         let previous = ACTIVE_RESOLVED_IMPORTS.with(|cell| cell.borrow_mut().replace(imports));
         Self { previous }
     }
@@ -744,6 +731,7 @@ impl ResolvedImportsGuard {
 
 impl Drop for ResolvedImportsGuard {
     fn drop(&mut self) {
+        TARGETS.set(None);
         ACTIVE_RESOLVED_IMPORTS.with(|cell| *cell.borrow_mut() = self.previous.take());
     }
 }

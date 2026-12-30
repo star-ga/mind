@@ -15,16 +15,18 @@ use std::collections::{BTreeMap, BTreeSet};
 use super::{Registry, current_module_path};
 use crate::ast::TypeAnn;
 use crate::eval::type_aliases::each_name;
+use crate::project::one_read::Tree;
 
 /// Rewrite the schemas, payload types and alias targets of `enums`, made from `parsed`, for every
 /// reader: an alias of an alias of a second module ends at its type. The bundled std keeps what it has: both of its build paths must agree.
-pub(crate) fn resolve_owner_types(
-    parsed: &[(String, crate::ast::Module)],
+pub(crate) fn resolve_owner_types<M: Tree>(
+    parsed: &[(String, M)],
     enums: &mut crate::ir::GlobalEnums,
 ) {
     let registry = &enums.qualified;
     #[cfg(feature = "std-surface")]
     for (path, module) in parsed {
+        let module: &crate::ast::Module = module.borrow();
         // In the order of the first collection: the last struct of a bare name stays the last.
         let mut pending: Vec<&crate::ast::Node> = module.items.iter().rev().collect();
         while let Some(item) = pending.pop() {

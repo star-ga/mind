@@ -44,6 +44,18 @@ fn the_index_answers_as_the_walk_did() {
     let same = |table: &ModuleTable| {
         for name in names {
             assert_eq!(table.exported_fn_candidate_refs(name), walk(table, name));
+            let exports = |key: &&str| {
+                table
+                    .modules
+                    .get(key)
+                    .unwrap()
+                    .exported
+                    .contains(&name.into())
+            };
+            let mut symbols: Vec<&str> = table.modules.keys().map(String::as_str).collect();
+            symbols.sort();
+            symbols.retain(exports);
+            assert_eq!(table.exported_symbol_candidate_refs(name), symbols);
         }
     };
     same(&table);

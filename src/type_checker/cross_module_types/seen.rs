@@ -11,11 +11,11 @@
 //! compares.
 
 use std::cell::{Cell, RefCell};
-use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use crate::ast::Module;
-use crate::project::active_module_table::{self, FileScopeGuard, visible_fns};
+use crate::project::active_module_table::one_name::visible_fns;
+use crate::project::active_module_table::{self, FileScopeGuard};
 use crate::project::link_names::Unit;
 use crate::project::module_table::ExportedFn;
 
@@ -84,13 +84,10 @@ impl World {
     }
 }
 
+/// The last two answers: a file, and a module that one of its passes looks into.
 #[derive(Default)]
 struct Kept {
-    /// The last two answers: a file, and a module that one of its passes looks into.
     of_file: Vec<(World, Option<String>, Rc<Seen>)>,
-    world: World,
-    /// The functions that each module of `world` gives.
-    given: BTreeMap<String, Rc<Vec<Owned>>>,
 }
 
 /// While it lives, no input of [`fns`] beside the key changes but under another scope.
@@ -136,37 +133,6 @@ pub(crate) fn fns() -> Rc<Seen> {
         all.insert(0, (world, owner, seen.clone()));
     });
     seen
-}
-
-/// The functions of the module `lib` itself that [`visible_fns`] shows it.
-pub(crate) fn given_by(lib: &str) -> Rc<Vec<Owned>> {
-    let of = || {
-        let all = ask(Some(lib)).into_iter();
-        Rc::new(all.filter(|(owner, _)| owner == lib).collect::<Vec<_>>())
-    };
-    let Some(world) = World::now() else {
-        return of();
-    };
-    let known = KEPT.with(|kept| {
-        let kept = &mut *kept.borrow_mut();
-        if !kept.world.is(&world) {
-            kept.world = world;
-            kept.given.clear();
-        }
-        kept.given.get(lib).cloned()
-    });
-    if let Some(known) = known {
-        #[cfg(debug_assertions)]
-        tests_apart(|| assert!(known == of(), "stale functions of a module"));
-        return known;
-    }
-    let given = of();
-    KEPT.with(|kept| {
-        kept.borrow_mut()
-            .given
-            .insert(lib.to_string(), given.clone())
-    });
-    given
 }
 
 /// Compare a kept answer with a new one, which the count of the tests leaves out.

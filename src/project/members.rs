@@ -9,6 +9,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
+use std::sync::Arc;
 
 #[path = "members/given.rs"]
 mod given;
@@ -19,6 +20,7 @@ mod root;
 pub(crate) use given::{given_by, in_program};
 pub(crate) use imported::{functions_imported, imports_function};
 
+use super::index::last_part;
 use super::{ModuleExports, ModuleTable, collect_module_exports, module_path_of};
 use crate::ast::{Node, TypeAnn};
 use crate::project::{active_module_table as active, stdlib};
@@ -164,7 +166,8 @@ pub(crate) fn behind(import: &str, file: Option<&str>) -> Behind {
             if let (true, Some((module, _))) = (found.is_empty(), import.rsplit_once('.')) {
                 found = modules(Some(table), Some(from), module);
             }
-            found.into_iter().map(|module| module.module_path).collect()
+            let paths = found.into_iter().map(|module| module.module_path.clone());
+            paths.collect()
         };
         let links = table.modules.iter().map(|(path, module)| {
             let imports = module.names.imports.iter();
@@ -299,7 +302,7 @@ pub(crate) fn functions_given(import: &str, name: &str) -> BTreeSet<String> {
         if let (true, Some((module, _))) = (targets.is_empty(), import.rsplit_once('.')) {
             targets = modules(table, from, module);
         }
-        let targets = targets.into_iter().map(|module| module.module_path);
+        let targets = targets.iter().map(|module| module.module_path.clone());
         given_on(table, targets.collect(), &asked)
     })
 }
@@ -318,7 +321,7 @@ fn given_on(
             true => modules(table, None, &path).pop(),
             false => None,
         };
-        let known = table.and_then(|table| table.get(&path)).cloned();
+        let known = table.and_then(|table| table.modules.shared(&path)).cloned();
         let Some(module) = known.or_else(bundled) else {
             continue;
         };
@@ -333,9 +336,9 @@ fn given_on(
             }
             for target in targets {
                 if target.names.members.contains(asked) {
-                    found.insert(target.module_path);
+                    found.insert(target.module_path.clone());
                 } else if seen.insert(target.module_path.clone()) {
-                    open.push(target.module_path);
+                    open.push(target.module_path.clone());
                 }
             }
         }
@@ -345,18 +348,22 @@ fn given_on(
 
 /// The modules that `import` can name. The build resolves the path; `mindc check` of a folder has
 /// no project, so each module whose path ends with the written one is meant.
-fn modules(table: Option<&ModuleTable>, from: Option<&str>, import: &str) -> Vec<ModuleExports> {
+fn modules(
+    table: Option<&ModuleTable>,
+    from: Option<&str>,
+    import: &str,
+) -> Vec<Arc<ModuleExports>> {
     if import.starts_with("std.") {
         // A file `std/x.mind` of the project stands in the place of the bundled module.
         let own = format!("crate.{import}");
-        let known = table.and_then(|table| table.get(&own).or_else(|| table.get(import)));
+        let known = table.map(|table| &table.modules);
+        let known = known.and_then(|all| all.shared(&own).or_else(|| all.shared(import)));
         let bundled = || {
-            Some(collect_module_exports(
-                import,
-                stdlib::bundled_module_ast(import)?,
-            ))
+            let ast = stdlib::bundled_module_ast(import)?;
+            Some(Arc::new(collect_module_exports(import, ast)))
         };
         let builtin = || stdlib::BUILTIN_STD_MODULES.contains(&import).then(builtins);
+        let builtin = || builtin().map(Arc::new);
         return known
             .cloned()
             .or_else(bundled)
@@ -375,13 +382,13 @@ fn modules(table: Option<&ModuleTable>, from: Option<&str>, import: &str) -> Vec
     let resolved = active::resolve_import(from, &path);
     // The target of an import of one item is the module of the item.
     if let Some(module) = resolved.filter(|module| ends(module, &path[path.len() - 1])) {
-        return table.get(&module).cloned().into_iter().collect();
+        let module = table.modules.shared(&module);
+        return module.cloned().into_iter().collect();
     }
     let short = import.strip_prefix("crate.").unwrap_or(import);
-    let mut found: Vec<_> = table.modules.values().collect();
-    found.retain(|module| ends(&module.module_path, short));
-    found.sort_by(|a, b| a.module_path.cmp(&b.module_path));
-    found.into_iter().cloned().collect()
+    let same_end = table.modules.ending(last_part(short));
+    let found = same_end.filter(|module| ends(&module.module_path, short));
+    found.cloned().collect()
 }
 
 /// `std.math` and its like have no source: their functions are the builtins.

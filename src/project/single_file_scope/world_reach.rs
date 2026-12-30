@@ -340,6 +340,7 @@ pub fn untraced_call(scope: &ProjectScope) -> Option<String> {
         .filter(|source| scope.linked.contains(&source.module_path))
         .find_map(|source| {
             let exports = scope
+                .tables
                 .table
                 .get(&source.module_path)?
                 .exported
@@ -356,7 +357,7 @@ pub fn untraced_call(scope: &ProjectScope) -> Option<String> {
 fn imported_targets(scope: &ProjectScope, owner: &str, callee: &str) -> Vec<String> {
     let name = callee.rsplit(['.', ':']).next().unwrap_or(callee);
     let exports = |m: &str| {
-        let module = scope.table.get(m);
+        let module = scope.tables.table.get(m);
         module.is_some_and(|module| module.exported_fns.iter().any(|f| f.name == name))
     };
     let targets: BTreeSet<&String> = scope

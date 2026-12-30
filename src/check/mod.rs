@@ -188,6 +188,7 @@ pub enum ReporterKind {
 /// (up to 5 rounds) and the summary is printed to stdout. The function itself
 /// does not call `process::exit`.
 pub fn run_check(opts: &CheckOptions) -> i32 {
+    let _one_run = crate::project::one_read::OneRun::open();
     if opts.fix {
         return run_check_fix(opts);
     }

@@ -11,6 +11,7 @@ use crate::ast::{Module, Node, TypeAnn};
 use crate::parser::import_words::{Meant, Words};
 use crate::project::active_module_table::ResolvedImportMap;
 use crate::project::module_table::collect_module_exports;
+use crate::project::one_read::Tree;
 use crate::project::single_file_scope::link_import_map;
 use crate::project::stdlib::bundled_module_ast;
 
@@ -18,8 +19,8 @@ use crate::project::stdlib::bundled_module_ast;
 pub(crate) type Found<'a> = (&'a str, &'a Module);
 
 /// The modules of a project, asked for what the imports of one of them give.
-pub(crate) struct Imports<'a> {
-    parsed: &'a [(String, Module)],
+pub(crate) struct Imports<'a, M> {
+    parsed: &'a [(String, M)],
     targets: OnceCell<ResolvedImportMap>,
 }
 
@@ -92,8 +93,8 @@ fn declares_struct(items: &[Node], wanted: &str) -> bool {
     })
 }
 
-impl<'a> Imports<'a> {
-    pub(crate) fn new(parsed: &'a [(String, Module)]) -> Self {
+impl<'a, M: Tree> Imports<'a, M> {
+    pub(crate) fn new(parsed: &'a [(String, M)]) -> Self {
         Self {
             parsed,
             targets: OnceCell::new(),
@@ -107,7 +108,7 @@ impl<'a> Imports<'a> {
         let named = |wanted: &str| {
             let mut all = self.parsed.iter();
             all.find(|(owner, _)| owner == wanted)
-                .map(|(owner, module)| (owner.as_str(), module))
+                .map(|(owner, module)| (owner.as_str(), module.borrow()))
         };
         let linked = targets.get(&(from.to_string(), path.to_vec()));
         if let Some(found) = linked.and_then(|linked| named(linked)) {
@@ -128,7 +129,7 @@ impl<'a> Imports<'a> {
             .filter(|(owner, _)| owner.ends_with(&end));
         let (owner, module) = same.next()?;
         let alone = same.next().is_none();
-        alone.then_some((owner.as_str(), module))
+        alone.then_some((owner.as_str(), module.borrow()))
     }
 
     /// The modules that give `from`, whose items are `items`, what `declares` finds under

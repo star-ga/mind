@@ -7,8 +7,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-use crate::ast::Module;
 use crate::project::active_module_table::ResolvedImportMap;
+use crate::project::one_read::{Shared, Tree};
 use crate::project::stdlib::std_source;
 
 use super::ReadSource;
@@ -62,7 +62,7 @@ pub(super) fn resolve(
         let module = path.join(".");
         let key = format!("crate.{module}");
         let own = candidates.get(&key)?;
-        return (std_source(&module) != Some(own.source.as_str())).then_some(key);
+        return (std_source(&module) != Some(&*own.source)).then_some(key);
     }
     crate::project::artifact::resolve_import_module(
         path,
@@ -77,14 +77,14 @@ pub(super) fn resolve(
 
 /// A `pub import` passes the names on: whoever imports the module reaches its targets too.
 pub(super) fn pass_on_public_imports(
-    entry: (&str, &Module),
+    entry: (&str, &Shared),
     candidates: &BTreeMap<String, ReadSource>,
     stems: &BTreeMap<String, Vec<String>>,
     resolved: &mut ResolvedImportMap,
 ) {
     let others = candidates
         .iter()
-        .filter_map(|(path, source)| Some((path.as_str(), source.module.as_ref()?)));
+        .filter_map(|(path, source)| Some((path.as_str(), source.module()?)));
     let public = std::iter::once(entry)
         .chain(others)
         .map(|(path, module)| (path.to_string(), public_import_paths(module)))
@@ -100,19 +100,10 @@ pub(super) fn pass_on_public_imports(
     }
 }
 
-pub(super) fn public_import_paths(module: &Module) -> Vec<Vec<String>> {
-    let mut paths = Vec::new();
-    for item in &module.items {
-        crate::type_checker::nerve_walk::walk(item, &mut |node| {
-            if let crate::ast::Node::Import {
-                path, public: true, ..
-            } = node
-            {
-                paths.push(path.clone());
-            }
-        });
-    }
-    paths
+pub(super) fn public_import_paths(module: &impl Tree) -> Vec<Vec<String>> {
+    let lines = module.import_lines();
+    let public = lines.iter().filter(|(_, public)| *public);
+    public.map(|(path, _)| path.clone()).collect()
 }
 
 /// Whether a folder above `entry` holds a source for a `std` module that it imports. Only

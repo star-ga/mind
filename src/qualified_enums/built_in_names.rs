@@ -15,6 +15,7 @@ use std::collections::BTreeSet;
 use super::{Registry, canonical_module};
 use crate::ast::{Module, Node, TypeAnn};
 use crate::eval::type_names::each_type;
+use crate::project::one_read::Tree;
 
 /// The enums that each program has without a declaration, with their variants.
 const BUILT_IN: [(&str, [&str; 2]); 2] = [("Option", ["None", "Some"]), ("Result", ["Err", "Ok"])];
@@ -81,7 +82,7 @@ impl super::ParseScope {
 impl Registry {
     /// Note the modules of `parsed` that write a built-in enum, where the program has an enum of
     /// that name too.
-    pub(super) fn note_built_in_sums(&mut self, parsed: &[(String, Module)]) {
+    pub(super) fn note_built_in_sums<M: Tree>(&mut self, parsed: &[(String, M)]) {
         if !self
             .type_keys
             .keys()
@@ -90,6 +91,7 @@ impl Registry {
             return;
         }
         for (owner, module) in parsed {
+            let module: &Module = module.borrow();
             let names = written(&module.items).into_iter();
             let names = names.map(|family| format!("{owner}.{family}"));
             self.built_in_sums.extend(names);

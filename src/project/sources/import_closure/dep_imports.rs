@@ -17,6 +17,7 @@ use super::{declared_imports, module_path_of};
 use crate::ast::Node;
 use crate::project::DependencySpec;
 use crate::project::artifact::{bare_name, below_target, resolve_import_module};
+use crate::project::one_read;
 use crate::project::path_deps::{DepRoot, resolve_dep};
 use crate::project::sources::canonical_project_root;
 use crate::project::sources::free_names::free_names;
@@ -282,14 +283,15 @@ pub(super) fn check<'w>(
                 .map_err(|e| anyhow!("cannot read project source {}: {e}", file.display()))?;
             let at = || format!("{} of path dependency `{}`", file.display(), dep.name);
             // A file that does not parse has no import here: the build reports it.
-            let Ok(module) = crate::parser::parse(&text) else {
+            let source = one_read::source(file, &text);
+            let Some(module) = &source.parsed.module else {
                 continue;
             };
             let mut here = BTreeSet::new();
             declared(&module.items, &mut here);
-            let reads = free_names(&module);
+            let reads = free_names(module);
             let words = root_words(&module.items, own);
-            let imports = declared_imports(&text);
+            let imports = declared_imports(&source);
             let imported = Given::of(&module.items, packages.iter(), walked, &global);
             for path in &imports {
                 let import = path.join(".");

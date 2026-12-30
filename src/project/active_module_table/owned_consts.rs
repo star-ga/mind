@@ -25,6 +25,7 @@ use crate::ir::GlobalEnums;
 use crate::parser::import_words::Meant;
 use crate::parser::import_words::Words;
 use crate::project::module_table::ModuleTable;
+use crate::project::one_read::Tree;
 #[cfg(feature = "std-surface")]
 use crate::qualified_enums::{GlobalGuard, ModuleGuard};
 
@@ -241,7 +242,7 @@ fn complete(node: &mut Node, name_of: &dyn Fn(&str, Span) -> Option<String>) {
 }
 
 /// The names of the structs that have several layouts in the project, by the names of the fields.
-fn several_layouts(parsed: &[(String, Module)]) -> BTreeSet<&str> {
+fn several_layouts<M: Tree>(parsed: &[(String, M)]) -> BTreeSet<&str> {
     fn walk<'a>(
         items: &'a [Node],
         seen: &mut BTreeMap<&'a str, Vec<&'a str>>,
@@ -262,7 +263,7 @@ fn several_layouts(parsed: &[(String, Module)]) -> BTreeSet<&str> {
     }
     let (mut seen, mut several) = (BTreeMap::new(), BTreeSet::new());
     for (_, module) in parsed {
-        walk(&module.items, &mut seen, &mut several);
+        walk(&module.borrow().items, &mut seen, &mut several);
     }
     several
 }
@@ -298,14 +299,15 @@ fn worked_out(value: &Node) -> Option<Node> {
 
 /// Add each constant of `parsed` to `values` under its complete name, and give the bare names of
 /// `values` the value of the first declaration that is not `hidden` (module and name).
-pub(in crate::project) fn add(
-    parsed: &[(String, Module)],
+pub(in crate::project) fn add<M: Tree>(
+    parsed: &[(String, M)],
     values: &mut BTreeMap<String, Node>,
     hidden: &BTreeSet<(String, String)>,
 ) {
     let modules: Vec<_> = parsed
         .iter()
         .map(|(owner, module)| {
+            let module: &Module = module.borrow();
             let mut found = Vec::new();
             declared(&module.items, &mut found);
             (owner, module, found)
@@ -342,7 +344,7 @@ pub(in crate::project) fn add(
             let taken = |call: &str| {
                 let mut own = parsed.iter().filter(|(path, _)| !path.starts_with("std."));
                 given.function(owner, &module.items, call)
-                    || own.any(|(_, module)| given::shows_function(&module.items, call))
+                    || own.any(|(_, m)| given::shows_function(&m.borrow().items, call))
             };
             let written = inline::value(module, value, &taken);
             let mut value = written.unwrap_or_else(|| value.clone());

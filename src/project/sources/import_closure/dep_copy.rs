@@ -13,6 +13,7 @@ use crate::ast::Node;
 use crate::fmt::keeps_program;
 use crate::fmt::tokens::tokens;
 use crate::parser::trivia::blank_comments;
+use crate::project::one_read;
 use crate::project::sources::free_names::free_names;
 use crate::type_checker::nerve_walk;
 
@@ -35,7 +36,11 @@ pub(super) fn same_module(one: &Path, other: &Path, own: &Package<'_>) -> bool {
         return false;
     };
     let of_std = |path: &Vec<String>| path.first().is_some_and(|first| first == "std");
-    if !same_code(&text, &second) || !declared_imports(&text).iter().all(of_std) {
+    if !same_code(&text, &second)
+        || !declared_imports(&one_read::source(one, &text))
+            .iter()
+            .all(of_std)
+    {
         return false;
     }
     let Ok(module) = crate::parser::parse(&text) else {

@@ -32,6 +32,7 @@ use std::collections::BTreeMap;
 
 use crate::ast::{FnDefData, Module, Node, TypeAnn};
 use crate::eval::type_aliases::LocalTypeAliases;
+use crate::project::one_read::Tree;
 use crate::test::std_import_fns::std_link_set::in_no_build;
 
 #[path = "exported_extern.rs"]
@@ -172,7 +173,8 @@ impl ModuleTable {
     /// Insert a module's exports. A re-inserted path overwrites
     /// (last-write-wins); callers feed sources in a deterministic order.
     pub fn insert(&mut self, exports: ModuleExports) {
-        self.modules.insert(exports.module_path.clone(), exports);
+        let path = exports.module_path.clone();
+        self.modules.insert(path, exports.into());
     }
 
     /// Remove `names` from every module's exported value surface. Used to drop
@@ -344,16 +346,8 @@ impl ModuleTable {
     /// Borrow every owner that exports a value/type name.  This is the
     /// allocation-light counterpart used by the active resolver.
     pub(crate) fn exported_symbol_candidate_refs(&self, name: &str) -> Vec<&str> {
-        let mut keys: Vec<&String> = self.modules.keys().collect();
-        keys.sort();
-        keys.into_iter()
-            .filter(|key| {
-                self.modules
-                    .get(*key)
-                    .is_some_and(|module| module.exported.iter().any(|item| item == name))
-            })
-            .map(String::as_str)
-            .collect()
+        let owners = self.modules.exporting(name).iter();
+        owners.map(String::as_str).collect()
     }
 
     /// Borrow every exported value/type name with its defining owner in one
@@ -651,10 +645,29 @@ pub fn build_module_table(parsed: &[(String, &Module)]) -> ModuleTable {
     for (path, ast) in parsed {
         table.insert(collect_module_exports(path, ast));
     }
-    foreign_aliases::resolve(&mut table, parsed);
-    #[cfg(feature = "std-surface")]
-    units::close(&mut table, parsed);
+    close(&mut table, parsed);
     table
+}
+
+/// [`build_module_table`] of trees that are shared: what a module exports is made one time.
+pub(crate) fn build_shared_table<M: Tree>(parsed: &[(String, M)]) -> ModuleTable {
+    let mut table = ModuleTable::new();
+    for (path, tree) in parsed {
+        table.modules.insert(path.clone(), tree.exports(path));
+    }
+    let trees = parsed
+        .iter()
+        .map(|(path, tree)| (path.clone(), tree.borrow()));
+    let trees: Vec<(String, &Module)> = trees.collect();
+    close(&mut table, &trees);
+    table
+}
+
+/// The names that a module of `table` writes and another one declares.
+fn close(table: &mut ModuleTable, parsed: &[(String, &Module)]) {
+    foreign_aliases::resolve(table, parsed);
+    #[cfg(feature = "std-surface")]
+    units::close(table, parsed);
 }
 
 #[cfg(test)]
