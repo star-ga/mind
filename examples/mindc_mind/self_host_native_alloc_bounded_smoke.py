@@ -439,7 +439,7 @@ def program_image(source: bytes) -> bytes:
 
 def default_rows(comp: pathlib.Path, base: pathlib.Path | None, td: pathlib.Path, raw: bytes | None,
                  src_dir: pathlib.Path = _HERE, only: set[str] | None = None) -> None:
-    prologue = b"\x49\xb9" + struct.pack("<Q", rt_layout_default()[3])
+    prologue = b"\xbf" + struct.pack("<I", rt_layout_default()[3] + 536) + b"\x48\x8d\x05"  # the first bytes of a CAP blob
     names = sorted([p.stem for p in DEFAULT_FIX.glob("*.mind")] + list(GENERATED_ROWS) + list(STD_UNIT_ROWS))
     drivers = {_REPO / row[1] for row in STD_UNIT_ROWS.values()}  # a driver directory holds these drivers only
     if sorted(DEFAULT_ROWS) != names or {q for d in drivers for q in d.parent.glob("*.mind")} != drivers:
@@ -461,7 +461,7 @@ def default_rows(comp: pathlib.Path, base: pathlib.Path | None, td: pathlib.Path
             continue
         elf = c[1]
         shape = start_shape(elf, td)
-        runtime = shape is not None and elf[shape[1]:shape[1] + 10] == prologue
+        runtime = shape is not None and elf[shape[1]:shape[1] + len(prologue)] == prologue
         report(shape is not None and shape[0] == cls and runtime == (cls == "RECLAIM"), f"default/{name}/class",
                f"{cls}: start {shape and shape[0]}, the runtime follows: {runtime}")
         form = "RET0" if user_alloc(source) else "CAP" if struct.pack("<I", rt_layout_default()[3] + 552) in elf else "NORE"  # a call of realloc names its word
