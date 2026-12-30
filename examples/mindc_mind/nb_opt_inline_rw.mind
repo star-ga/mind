@@ -23,6 +23,7 @@
 // intrinsics and other parts only.
 
 import nb_const_list;
+import nb_lex_str;
 import nb_opt_level;
 import nb_opt_licm_facts;
 import nb_opt_licm;
@@ -358,7 +359,8 @@ pub fn nbi_hoisted(buf: i64, node: i64, flags: i64, at: i64, ordered: i64, n_fns
 }
 
 // The fn node with its calls put in place once and for all, and with room for the loops that the
-// rules write two or more times: the source bytes of the function, counted as nodes.
+// rules write two or more times: the source bytes of the function, counted as nodes. Blanks and comments
+// are none (hm_fn_counts): the layout of a function must not cost it its registers.
 pub fn nbi_ready(buf: i64, node: i64, flags: i64, ordered: i64, n_fns: i64) -> i64 {
     if (flags & nbo_flag_full()) == 0 {
         return node;
@@ -370,7 +372,7 @@ pub fn nbi_ready(buf: i64, node: i64, flags: i64, ordered: i64, n_fns: i64) -> i
     if nbl_f(body, 0) != 10 {
         return node;
     }
-    let room: i64 = nbl_f(body, 5) * 4 + nbl_f(node, 2) - nbl_f(node, 1);
+    let room: i64 = nbl_f(body, 5) * 4 + __mind_load_i64(hm_fn_counts(buf, node) + 16);
     let rowed: i64 = nbl_f(nbsu_fn(buf, nbl_with(node, 5, body), flags, ordered, n_fns, 0, nbo_user_lo(flags)), 5);
     nbl_with(node, 5, nbl_with(rowed, 5, nbi_done() + room * 2))
 }
