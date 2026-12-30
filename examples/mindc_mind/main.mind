@@ -29729,6 +29729,10 @@ pub fn nb_expr(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
                 return sa;
             }
             let c_intr: String = nb_nan_intrinsic(nbr_site_at(__mind_load_i64(lcell + 96), sa.code, site_kind, ids, args_len, id), site_kind, buf, args_addr, args_len, ids, id, lcell);
+            if nbcv_numbers(string_addr(c_intr), string_len(c_intr), site_kind, ids) == 0 {
+                __mind_store_i64(lcell + 80, 1);
+                return sa;
+            }
             if intr == 52 {
                 let _tb: i64 = nb_dtype_tag_slot(__mind_load_i64(lcell + 8), id, nb_dtype_float());
             }

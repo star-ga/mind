@@ -1,0 +1,63 @@
+// The reader of the four loads in front of the kernels of the waiting columns (nbcv_numbers, nb_opt_cols_check.mind) against the emitter
+// (nbck_emit, nb_opt_cols_kernel.mind): it takes the code as it is, for both kernels, and says no to each of the 224 bits of the loads turned
+// round, to another value for each argument, and to a code that is too short. The exit status is 7; another number is the first question with the wrong answer.
+fn ask(code: String, kind: i64, ids: i64) -> i64 {
+    nbcv_numbers(string_addr(code), string_len(code), kind, ids)
+}
+
+fn values(a: i64, b: i64, c: i64, d: i64) -> i64 {
+    let ids: i64 = __mind_alloc(32);
+    __mind_store_i64(ids, a);
+    __mind_store_i64(ids + 8, b);
+    __mind_store_i64(ids + 16, c);
+    __mind_store_i64(ids + 24, d);
+    ids
+}
+
+// How many of the bits of the four loads can turn round with no word of the reader.
+fn silent(kind: i64, size: i64) -> i64 {
+    let ids: i64 = values(20, 21, 22, 70000);
+    let code: String = nbck_emit(string_new(), kind, ids);
+    let at: i64 = string_addr(code) + string_len(code) - size - 28;
+    let mut n: i64 = 0;
+    let mut i: i64 = 0;
+    while i < 224 {
+        let was: i64 = __mind_load_i8(at + i / 8);
+        __mind_store_i8(at + i / 8, was ^ (1 << (i % 8)));
+        n = n + ask(code, kind, ids);
+        __mind_store_i8(at + i / 8, was);
+        i = i + 1;
+    }
+    n
+}
+
+fn other(kind: i64) -> i64 {
+    let code: String = nbck_emit(string_new(), kind, values(20, 21, 22, 23));
+    ask(code, kind, values(21, 21, 22, 23)) + ask(code, kind, values(20, 22, 22, 23)) + ask(code, kind, values(20, 21, 21, 23)) + ask(code, kind, values(20, 21, 22, 22)) + ask(code, kind, values(20, 22, 21, 23))
+}
+
+fn main() -> i64 {
+    let ids: i64 = values(20, 21, 22, 23);
+    let long: String = nbck_emit(nb_push(string_new(), 144), 231, ids);
+    let alone: String = nbck_emit(nb_push(string_new(), 144), 232, ids);
+    if ask(long, 231, ids) * ask(alone, 232, ids) != 1 {
+        return 1;
+    }
+    if silent(231, 896) != 0 {
+        return 2;
+    }
+    if silent(232, 128) != 0 {
+        return 3;
+    }
+    if other(231) + other(232) != 0 {
+        return 4;
+    }
+    if ask(string_new(), 231, ids) + ask(alone, 231, ids) + ask(long, 232, ids) != 0 {
+        return 5;
+    }
+    // Every other call is none of its business.
+    if ask(string_new(), 8, 0) != 1 {
+        return 6;
+    }
+    7
+}

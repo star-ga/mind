@@ -11,7 +11,8 @@
 //   4. the bytes that the rows store are apart from all others, in the arena (_prove, _head);
 //   5. no row of a column that waits can stop (_rows); the numbers behind 1, 4 and 5 (_facts);
 //   6. what the pair binds is bound in it and read nowhere else (_state);
-//   7. the call of the kernel. Its inside is constant bytes;
+//   7. the call of the kernel, and the four loads in its code: they hold all of its numbers that differ from loop to loop
+//      (nbcv_numbers). The rest is constant bytes, which the programs of testdata/native_cols run;
 //   8. nobody else looks at the output in between (_module).
 // Shared with other rules: the sums of products and the comparison of two trees
 // (nb_loop_fill_ranges.mind), the node builders and the classes of callees (nb_loop_fill_node.mind),
@@ -159,6 +160,15 @@ pub fn nbcv_fn_node(buf: i64, node: i64, flags: i64, ordered: i64, n_fns: i64, s
     nbcv_verdict(buf, node, made, ordered, n_fns, nbo_user_lo(flags), first, end, srt)
 }
 
+// `opt.cols.illegal NNN` on fd 2.
+pub fn nbcv_say(why: i64) -> i64 {
+    let m: i64 = __mind_alloc(24);
+    __mind_store_i64(m, 8317145083618291823);
+    __mind_store_i64(m + 8, 7809636914145552686);
+    __mind_store_i64(m + 16, 32 + (48 + why / 100) * 256 + (48 + why / 10 % 10) * 65536 + (48 + why % 10) * 16777216 + 42949672960);
+    __mind_write(2, m, 21, 0 - 1)
+}
+
 // new when the reading holds, else old. In test mode a no gives a body that no way of lowering takes.
 pub fn nbcv_verdict(buf: i64, old: i64, new: i64, fns: i64, n_fns: i64, user_lo: i64, first: i64, end: i64, srt: i64) -> i64 {
     let cv: i64 = nbcv_new(buf, old, fns, n_fns, user_lo, first, end);
@@ -169,13 +179,7 @@ pub fn nbcv_verdict(buf: i64, old: i64, new: i64, fns: i64, n_fns: i64, user_lo:
     if nbcv_test_mode() == 0 {
         return old;
     }
-    // `opt.cols.illegal NNN`
-    let m: i64 = __mind_alloc(24);
-    let why: i64 = nbcv_g(cv, 21);
-    __mind_store_i64(m, 8317145083618291823);
-    __mind_store_i64(m + 8, 7809636914145552686);
-    __mind_store_i64(m + 16, 32 + (48 + why / 100) * 256 + (48 + why / 10 % 10) * 65536 + (48 + why % 10) * 16777216 + 42949672960);
-    let _w: i64 = __mind_write(2, m, 21, 0 - 1);
+    let _w: i64 = nbcv_say(nbcv_g(cv, 21));
     let bad: i64 = nblc_zeroed();
     __mind_store_i64(bad, 26);
     let body: i64 = nbfn_one(bad);
@@ -198,4 +202,48 @@ pub fn nbcv_back(x: i64, made: i64) -> i64 {
         return made;
     }
     x
+}
+
+// ---- the numbers of the kernel ----
+// 1 iff the code of n bytes at `code` ends with four loads and a kernel, `%cols` (kind 231) or `%cola` (232), and the loads give
+// it the values ids[0] to ids[3]: the block to rdi, the first cell to rdx, the bytes of a row to rcx, the count of the columns to
+// r11. Read from the bytes: a load of 64 bits, `mov REG, [rbp + number]`; value v of a function stands at rbp - 8 - 8 * v.
+pub fn nbcv_loads(code: i64, n: i64, kind: i64, ids: i64) -> i64 {
+    let from: i64 = n - 28 - if kind == 231 {
+        896
+    } else {
+        128
+    };
+    if from < 0 {
+        return 0;
+    }
+    let mut ok: i64 = 1;
+    let mut i: i64 = 0;
+    while i < 4 {
+        let at: i64 = code + from + i * 7;
+        let rex: i64 = __mind_load_i8(at) & 255;
+        let form: i64 = __mind_load_i8(at + 2) & 255;
+        let number: i64 = ((__mind_load_i64(at + 3) & 4294967295) ^ 2147483648) - 2147483648;
+        let reg: i64 = ((form >> 3) & 7) + ((rex >> 2) & 1) * 8;
+        // REX.W with REX.R alone, the opcode, a number of 32 bits behind rbp.
+        ok = ok * nbfp_same_word(rex & 251, 72) * nbfp_same_word(__mind_load_i8(at + 1) & 255, 139) * nbfp_same_word(form & 199, 133);
+        ok = ok * nbfp_same_word(reg, (184615431 >> (i * 8)) & 255) * nbfp_same_word(number, 0 - 8 - 8 * __mind_load_i64(ids + i * 8));
+        i = i + 1;
+    }
+    ok
+}
+
+// The same for a call that is lowered: 1 also for each other kind. After a no the function is lowered with its loops as written; a
+// compiler in test mode writes `opt.cols.illegal 800`.
+pub fn nbcv_numbers(code: i64, n: i64, kind: i64, ids: i64) -> i64 {
+    if (kind - 231) * (kind - 232) != 0 {
+        return 1;
+    }
+    if nbcv_loads(code, n, kind, ids) == 1 {
+        return 1;
+    }
+    if nbcv_test_mode() == 1 {
+        nbcv_say(800)
+    }
+    0
 }
