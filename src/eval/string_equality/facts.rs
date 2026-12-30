@@ -351,7 +351,7 @@ pub(super) struct Decls {
     /// The nodes that are the address of a load, a store or a free (see [`super::borders`]).
     pub(super) addresses: std::cell::RefCell<BTreeSet<usize>>,
     /// The locals whose first value is an array of literals: with a number above `i64::MAX`, and cut.
-    pub(super) tables: std::cell::RefCell<BTreeMap<usize, (bool, bool)>>,
+    pub(super) tables: std::cell::RefCell<BTreeMap<usize, super::tables::Known>>,
     /// The parameters whose type has another name than its number (see [`super::members`]).
     pub(super) written: std::cell::RefCell<BTreeMap<usize, String>>,
     /// The stores of a number into a local that starts as an enum value (`Contradicted::number_ways`).

@@ -19,6 +19,17 @@ use crate::ast::BitOp;
 use crate::ast::{BinOp, Literal, Node, Span};
 use crate::diagnostics::judged;
 
+/// What is known of a local that holds such an array.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Known {
+    /// It can hold a number above the largest `i64`.
+    high: bool,
+    /// Its value was cut to a type of less than 64 bits.
+    cut: bool,
+    /// The type of its elements: the fact of a sum does not say it.
+    of: Option<&'static str>,
+}
+
 /// Is it a value whose declared type is an `array<T>`, a set or a slice?
 fn is_list(fact: &Fact) -> bool {
     matches!(fact, Fact::Elems(of, Aside(true)) if **of != Fact::Never)
@@ -135,7 +146,7 @@ impl Decls {
             Node::Lit(Literal::Ident(name), span) => {
                 let site = self.local(name, *span, env).and_then(|bound| bound.site);
                 let tables = self.tables.borrow();
-                return site.is_some_and(|(at, _)| tables.get(&at).is_some_and(|known| known.1));
+                return site.is_some_and(|(at, _)| tables.get(&at).is_some_and(|known| known.cut));
             }
             Node::Binary {
                 op, left, right, ..
@@ -167,7 +178,7 @@ impl Decls {
             Node::Lit(Literal::Ident(name), span) => match self.local(name, *span, env) {
                 Some(bound) => bound.site.is_some_and(|(at, _)| {
                     let tables = self.tables.borrow();
-                    tables.get(&at).is_some_and(|known| known.0)
+                    tables.get(&at).is_some_and(|known| known.high)
                 }),
                 None => self.element_type(node, env) == Some("u64"),
             },
@@ -212,29 +223,54 @@ impl Decls {
             _ => match self.value_fact(node, env) {
                 Fact::Elems(of, _) => match of.num() {
                     Num::Is(name) => Some(name),
-                    _ => None,
+                    _ => self.known_element(node, env),
                 },
                 _ => None,
             },
         }
     }
 
+    /// The type that the elements of the first value of the local `node` have.
+    fn known_element(&self, node: &Node, env: &Env) -> Option<&'static str> {
+        let Node::Lit(Literal::Ident(name), span) = node else {
+            return None;
+        };
+        let (at, _) = self.local(name, *span, env)?.site?;
+        self.tables.borrow().get(&at)?.of
+    }
+
+    /// The element type of the array `value`: an operator on two types gives 64 bits.
+    fn type_made(&self, value: &Node, env: &Env) -> Option<&'static str> {
+        match self.two_types(value, env) {
+            Some(["u64", _]) => Some("u64"),
+            Some(_) => Some("i64"),
+            None => self.element_type(value, env),
+        }
+    }
+
     /// Note the local `name` when its first value is such an array.
     pub(super) fn note_table(&self, name: &String, value: &Node, env: &Env) {
         if self.is_table(value, env) {
-            let known = (self.is_high(value, env), self.is_cut(value, env));
+            let of = self.type_made(value, env);
+            let (high, cut) = (self.is_high(value, env), self.is_cut(value, env));
+            let known = Known { high, cut, of };
             self.tables.borrow_mut().insert(site(name), known);
         }
     }
 
     /// Record a store of another array into such a local.
     pub(super) fn move_table(&self, name: &str, value: &Node, env: &Env, out: &mut Contradicted) {
-        if let Some((at, _)) = env
-            .get(name)
-            .and_then(|bound| bound.site)
-            .filter(|_| !self.is_table(value, env))
-        {
+        let Some((at, _)) = env.get(name).and_then(|bound| bound.site) else {
+            return;
+        };
+        if !self.is_table(value, env) {
             out.moved.insert(at);
+            return;
+        }
+        // After a value of another type nobody knows which one the name holds.
+        let of = self.type_made(value, env);
+        if let Some(known) = self.tables.borrow_mut().get_mut(&at) {
+            known.of = known.of.filter(|_| known.of == of);
         }
     }
 
