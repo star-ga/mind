@@ -99,6 +99,9 @@ pub fn nw_see(buf: i64, node: i64, k: i64, q: i64, place: i64, f: i64) -> i64 {
         }
     }
     let what: i64 = __mind_load_i64(q);
+    if what == 14 {
+        return nw_see_binds(k, q);
+    }
     if what == 11 {
         return nw_see_store(buf, node, k, q) * place;
     }
@@ -128,6 +131,18 @@ pub fn nw_see(buf: i64, node: i64, k: i64, q: i64, place: i64, f: i64) -> i64 {
                 return nw_put(buf, __mind_load_i64(q + 24), ast_child0(node));
             }
         }
+    }
+    0
+}
+
+// Question 14: counts the node.
+pub fn nw_see_binds(k: i64, q: i64) -> i64 {
+    if k == ast_let() {
+        __mind_store_i64(q + 32, __mind_load_i64(q + 32) + 1);
+        return 0;
+    }
+    if (k - ast_assign()) * (k - ast_index_assign()) * (k - ast_field_assign()) * (k - ast_deref_assign()) == 0 {
+        __mind_store_i64(q + 24, __mind_load_i64(q + 24) + 1)
     }
     0
 }

@@ -13131,7 +13131,7 @@ pub fn emit_mic3_module_fndef(s: EmitState, src: i64, fn_node: i64, strbuf: i64,
     // Census X1 capacity: a function on which the twin gave up (nb_twin_vif_enter,
     // nb_twin_while_enter) is rejected whatever the emission returned.
     let _r0: i64 = nb_twin_fn_reset(1);
-    let _b: i64 = nbtw_fn_start(nb_xcell(14), src, ast_span_lo(fn_node), ast_span_lo(fn_node) + hm_fn_span(fn_node), ast_aux(fn_node) / 2);
+    let _b: i64 = nbtw_fn_start(nb_xcell(14), src, fn_node);
     let r: EmitState = emit_mic3_module_fndef_run(s, src, fn_node, strbuf, offs, ncount, ok_cell);
     if nb_twin_gave_up() != 0 {
         __mind_store_i64(ok_cell, 0);
