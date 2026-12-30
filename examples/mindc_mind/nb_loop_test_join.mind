@@ -1,0 +1,81 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The row test, part 5: T, the condition in front of the new loop. nb_loop_test.mind has the rule,
+// nb_loop_test_find.mind the record lx, nb_loop_test_tree.mind the trees of the values.
+//
+// T asks for a value 0 or more at each corner of each comparison. Two checks with one text, one in
+// each arm of an `if`, give the same values: a value stands in T one time.
+// PART RULE: intrinsics and other parts only.
+
+import nb_ast;
+import nb_loop_fill_forms;
+import nb_loop_test_find;
+import nb_loop_test_tree;
+import nb_table;
+
+// `x <= 2^b & x >= 0 - 2^b`
+pub fn nbrt_inside(c: i64, x: i64, b: i64) -> i64 {
+    let up: i64 = nbrt_and(c, nbrt_bin(op_le(), nbrt_again(x), nbrt_int(1 << b)));
+    nbrt_and(up, nbrt_bin(op_ge(), nbrt_again(x), nbrt_int(0 - (1 << b))))
+}
+
+// ---- the values that must be 0 or more ----
+// 1 iff a value of the table has the tree v.
+pub fn nbrt_has_value(lx: i64, vals: i64, v: i64, i: i64) -> i64 {
+    if i >= nbtb_count(vals) {
+        return 0;
+    }
+    if nbfm_same(nbrt_x(lx, 0), __mind_load_i64(nbtb_row(vals, i)), v) == 1 {
+        return 1;
+    }
+    nbrt_has_value(lx, vals, v, i + 1)
+}
+pub fn nbrt_corners(lx: i64, vals: i64, d: i64, movers: i64, corner: i64) -> i64 {
+    if corner >= (1 << nbtb_count(movers)) {
+        return 0;
+    }
+    let v: i64 = nbrt_value(lx, d, movers, corner);
+    if nbrt_has_value(lx, vals, v, 0) == 0 {
+        let _a: i64 = nbrt_add(vals, v);
+    }
+    nbrt_corners(lx, vals, d, movers, corner + 1)
+}
+pub fn nbrt_values(lx: i64) -> i64 {
+    let vals: i64 = nbtb_new(1, 16, 0);
+    let mut k: i64 = 0;
+    while k < nbtb_count(nbrt_x(lx, 13)) {
+        let d: i64 = nbrt_one(lx, 13, k);
+        let _c: i64 = nbrt_corners(lx, vals, d, nbrt_movers(d), 0);
+        k = k + 1;
+    }
+    vals
+}
+
+// T: the bounds of the names, then a part for each value.
+pub fn nbrt_all(lx: i64) -> i64 {
+    let b: i64 = nbrt_x(lx, 14);
+    let mut c: i64 = nbrt_inside(0, nbrt_x(lx, 4), b);
+    if ast_kind(nbrt_x(lx, 6)) == ast_ident() {
+        c = nbrt_inside(c, nbrt_x(lx, 6), b);
+    }
+    let mut i: i64 = 0;
+    while i < nbtb_count(nbrt_x(lx, 10)) {
+        c = nbrt_bound(lx, c, nbrt_one(lx, 10, i), b);
+        i = i + 1;
+    }
+    let vals: i64 = nbrt_values(lx);
+    let mut k: i64 = 0;
+    while k < nbtb_count(vals) {
+        c = nbrt_and(c, nbrt_bin(op_ge(), __mind_load_i64(nbtb_row(vals, k)), nbrt_int(0)));
+        k = k + 1;
+    }
+    c
+}
+pub fn nbrt_bound(lx: i64, c: i64, nm: i64, b: i64) -> i64 {
+    if nbrt_same_name(nbrt_x(lx, 0), nm, nbrt_x(lx, 6)) == 1 {
+        return c;
+    }
+    nbrt_inside(c, nm, b)
+}

@@ -326,9 +326,3 @@ pub fn nbrt_value(lx: i64, d: i64, movers: i64, corner: i64) -> i64 {
     }
     sum
 }
-
-// `x <= 2^b & x >= 0 - 2^b`
-pub fn nbrt_inside(c: i64, x: i64, b: i64) -> i64 {
-    let up: i64 = nbrt_and(c, nbrt_bin(op_le(), nbrt_again(x), nbrt_int(1 << b)));
-    nbrt_and(up, nbrt_bin(op_ge(), nbrt_again(x), nbrt_int(0 - (1 << b))))
-}
