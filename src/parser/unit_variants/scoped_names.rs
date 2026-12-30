@@ -87,8 +87,8 @@ struct Walk<'o> {
     /// The places of the functions inside functions that nothing names. At the end of its block
     /// one of them is still here when it has a name that it does not see.
     unused: BTreeSet<(usize, usize)>,
-    /// The types of a function that a function inside of it reads, by their places.
-    outer_types: OnConst,
+    /// The places of the types of a function that a line above or a function inside reads.
+    outer_types: BTreeSet<(usize, usize, String)>,
     out: &'o mut Vec<Refusal>,
 }
 
@@ -372,12 +372,12 @@ impl Walk<'_> {
 /// Write each read `const` of a function as a `let`, give the inner functions names of their
 /// own, and collect what is refused. `qualified` are the names written with a module. The inner
 /// functions come back with the places where they are seen, then the method calls on a constant
-/// and the types of a function that one inside of it reads.
+/// and the types of a function that a line above or a function inside reads.
 pub(super) fn apply(
     items: &mut Vec<Node>,
     qualified: &[(Span, String)],
     out: &mut Vec<Refusal>,
-) -> (Vec<Inner>, OnConst, OnConst) {
+) -> (Vec<Inner>, OnConst, BTreeSet<(usize, usize, String)>) {
     let (mut values, mut types) = (Vec::new(), Vec::new());
     file_values(items, &mut values);
     block_names::file_types(items, &mut types);
@@ -392,7 +392,7 @@ pub(super) fn apply(
         file_types: types.into_iter().collect(),
         qualified: qualified.collect(),
         unused: BTreeSet::new(),
-        outer_types: OnConst::new(),
+        outer_types: BTreeSet::new(),
         out,
     };
     walk.items(items);

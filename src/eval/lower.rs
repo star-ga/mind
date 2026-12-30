@@ -1042,8 +1042,8 @@ pub(crate) fn register_enum_metadata(ir: &mut IRModule, name: &str, variants: &[
     let max_arity = variants.iter().map(|v| v.payload.len()).max().unwrap_or(0);
     if max_arity > 0 {
         ir.boxed_enums.insert(enum_key.clone());
-        ir.enum_payload_slots
-            .insert(enum_key.clone(), 1 + max_arity);
+        let slots = ir.enum_payload_slots.entry(enum_key.clone()).or_default();
+        *slots = (*slots).max(1 + max_arity); // two enums of one name: the larger one
         for variant in variants {
             let key = format!("{enum_key}::{}", variant.name);
             if !variant.payload.is_empty() {

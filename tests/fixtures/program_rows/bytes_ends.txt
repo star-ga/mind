@@ -1,0 +1,52 @@
+# A function with the result `bytes` gives a list of numbers or a text. Both on two ways of one last `if` or
+# `match`, or a list by an early `return` beside a text, is refused.
+# One section is one program, read by tests/program_rows_run.rs.
+
+=== an_early_list | refused E2010 | another way of this function gives a text
+fn mk(n: i64) -> bytes { if n == 0 { let q: bytes = [7, 8]; return q; } return b"cd"; }
+fn main() -> i64 { let r = mk(0); print(r[1] as i64); return 0; }
+
+=== a_last_if | refused E2010 | another way of this function gives a text
+fn mk(n: i64) -> bytes { let q = "cd"; if n == 0 { let q: bytes = [7, 8]; q } else { q } }
+fn main() -> i64 { let r = mk(0); print(r[1] as i64); return 0; }
+
+=== a_last_if_that_returns | refused E2010 | another way of this function gives a text
+fn mk(n: i64) -> bytes { if n == 0 { return [7, 8]; } else { return b"cd"; } }
+fn main() -> i64 { let r = mk(0); print(r[1] as i64); return 0; }
+
+=== a_last_match | refused E2010 | another way of this function gives a text
+fn mk(n: i64) -> bytes { match n { 0 => b"cd", _ => { let q: bytes = [7, 8]; q }, } }
+fn main() -> i64 { let r = mk(1); print(r[1] as i64); return 0; }
+
+=== in_a_loop | refused E2010 | another way of this function gives a text
+fn mk(n: i64) -> bytes { for i in 0..3 { if i == n { return [7, 8]; } } return b"cd"; }
+fn main() -> i64 { let r = mk(0); print(r[1] as i64); return 0; }
+
+=== in_a_block | refused E2010 | another way of this function gives a text
+module m { pub fn mk(n: i64) -> bytes { if n == 0 { return [7, 8]; } return b"cd"; } }
+fn main() -> i64 { let r = mk(0); print(r[1] as i64); return 0; }
+
+=== an_early_text | prints 8
+fn mk(n: i64) -> bytes { if n == 0 { return b"cd"; } let q: bytes = [7, 8]; return q; }
+fn main() -> i64 { let r = mk(1); print(r[1] as i64); return 0; }
+
+=== a_name_that_changes | prints 8
+fn mk(n: i64) -> bytes { let mut r: bytes = [7, 8]; if n == 1 { r = b"cd"; } return r; }
+fn main() -> i64 { let r = mk(0); print(r[1] as i64); return 0; }
+
+=== two_lists | prints 2 8
+fn mk(n: i64) -> bytes { let a: bytes = [1, 2]; let b: bytes = [7, 8]; if n == 0 { return a; } return b; }
+fn main() -> i64 { let a = mk(0); let b = mk(1); print(a[1] as i64); print(b[1] as i64); return 0; }
+
+=== a_name_of_a_part | prints 8 5
+fn mk(o: Option<bytes>) -> bytes { let q: bytes = [7, 8]; print(q[1] as i64); match o { Some(q) => q, None => b"cd", } }
+fn main() -> i64 { let r = mk(None); print(5); return 0; }
+
+=== a_name_of_a_tuple | prints 8 1 5
+fn two() -> (bytes, i64) { return (b"ab", 1); }
+fn mk(n: i64) -> bytes { let q: bytes = [7, 8]; print(q[1] as i64); if n == 0 { let (q, k) = two(); print(k as i64); return q; } return b"cd"; }
+fn main() -> i64 { let r = mk(0); print(5); return 0; }
+
+=== a_name_of_an_arm | prints 8
+fn mk(q: i64) -> bytes { let r: bytes = [7, 8]; let n = match q { 0 => 1, r => r }; if n == 9 { return r; } return r; }
+fn main() -> i64 { let r = mk(1); print(r[1] as i64); return 0; }

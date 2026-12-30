@@ -11,6 +11,8 @@
 //! boundary after resolving the defining declaration.
 
 #[cfg(feature = "std-surface")]
+mod bytes_ends;
+#[cfg(feature = "std-surface")]
 mod grad_names;
 #[cfg(feature = "std-surface")]
 mod place_roots;
@@ -28,8 +30,9 @@ use super::{
 };
 
 /// Refuse each form with no value where one is needed, each unknown name in the `wrt` of a
-/// function, and a record literal that does not name each field one time: the type check, the
-/// native bridge and `mindc test` ask this. The result is the places of the forms with no value.
+/// function, a record literal that does not name each field one time, and a `bytes` of two kinds: the
+/// type check, the native bridge and `mindc test` ask this. The result is the places of the forms
+/// with no value.
 #[cfg(feature = "std-surface")]
 pub(super) fn check_forms(
     module: &crate::ast::Module,
@@ -41,6 +44,7 @@ pub(super) fn check_forms(
     grad_names::check(module, src, file, errs);
     valueless::check(module, src, file, errs);
     place_roots::check(module, src, file, errs);
+    bytes_ends::check(module, src, file, errs);
     valueless
 }
 
@@ -51,6 +55,7 @@ pub(super) fn is_form(message: &str) -> bool {
         || grad_names::is_unknown_tensor(message)
         || valueless::is_literal(message)
         || place_roots::is_change(message)
+        || bytes_ends::is_two_kinds(message)
 }
 
 /// Early check-phase diagnostics that need the enclosing function's declared

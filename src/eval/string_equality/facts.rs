@@ -474,7 +474,7 @@ impl Decls {
                     merge(&mut decls.structs, name, Some(fields.collect()));
                 }
                 Node::EnumDef { name, variants, .. } => {
-                    decls.enums.insert(name.clone(), variants.clone());
+                    payloads::also(decls.enums.entry(name.clone()).or_default(), variants);
                 }
                 Node::Const { .. } | Node::Let { .. } | Node::ExternConst { .. } => {
                     globals.push(item);

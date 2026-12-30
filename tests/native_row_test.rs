@@ -4,17 +4,25 @@
 
 //! Starts the programs of the row test (docs/native-loop-table.md): each one gives the same output
 //! and the same status with and without `// mind: native_opt = full`, for each argument that its
-//! first line names. The rule itself is in examples/mindc_mind/nb_loop_test*.mind. A `direct_*`
-//! program has a form that the check in front of the back end refuses, so it is not built here.
+//! first line names, or for 0. The rule itself is in examples/mindc_mind/nb_loop_test*.mind. A program with a
+//! form that the check in front of the back end refuses is refused in both forms; the direct way of
+//! the native compiler takes it (native_lane_value_shapes_smoke.py). A `direct_*` program runs that
+//! way only.
 #![cfg(all(target_os = "linux", target_arch = "x86_64"))]
 
+mod common;
+
+use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::{env, fs, process};
 
 const FULL: &str = "// mind: native_opt = full\n";
 
-fn run(dir: &Path, text: &str, args: &str) -> Vec<(Option<i32>, Vec<u8>)> {
+/// How many of the programs `mindc build` takes. It only goes up.
+const BUILT: usize = 61;
+
+/// The status and the output for each argument, or `None` where the program has a named refusal.
+fn run(dir: &Path, text: &str, args: &str) -> Option<Vec<(Option<i32>, Vec<u8>)>> {
     let (source, image) = (dir.join("p.mind"), dir.join("p"));
     fs::write(&source, text).expect("write the program");
     let made = Command::new(env!("CARGO_BIN_EXE_mindc"))
@@ -24,16 +32,16 @@ fn run(dir: &Path, text: &str, args: &str) -> Vec<(Option<i32>, Vec<u8>)> {
         .current_dir(dir)
         .output()
         .expect("start mindc");
-    assert!(
-        made.status.success(),
-        "{}",
-        String::from_utf8_lossy(&made.stderr)
-    );
+    let said = String::from_utf8_lossy(&made.stderr);
+    if made.status.code() == Some(3) && said.contains("error[backend-native]") {
+        return None;
+    }
+    assert!(made.status.success(), "{said}");
     let one = |a: &str| {
         let out = Command::new(&image).arg(a).output().expect("run it");
         (out.status.code(), out.stdout)
     };
-    args.split_whitespace().map(one).collect()
+    Some(args.split_whitespace().map(one).collect())
 }
 
 #[test]
@@ -46,17 +54,19 @@ fn the_rule_changes_no_output_and_no_status() {
     files.retain(|p| !name(p).starts_with("direct_"));
     files.sort();
     assert!(files.len() >= 29, "{} programs", files.len());
-    let dir = env::temp_dir().join(format!("native_row_test_{}", process::id()));
-    fs::create_dir_all(&dir).expect("a folder");
+    let dir = common::scratch_dir("native_row_test");
+    let mut built = 0;
     for file in files {
         let text = fs::read_to_string(&file).expect("read the program");
         let args = text
             .lines()
             .next()
             .and_then(|l| l.strip_prefix("// args: "));
-        let args = args.expect("a first line `// args: ..`");
+        let args = args.unwrap_or("0");
         let plain = run(&dir, &text, args);
         assert_eq!(plain, run(&dir, &format!("{FULL}{text}"), args), "{file:?}");
+        built += usize::from(plain.is_some());
     }
+    assert!(built >= BUILT, "{built} programs built, {BUILT} before");
     fs::remove_dir_all(&dir).expect("remove the folder");
 }

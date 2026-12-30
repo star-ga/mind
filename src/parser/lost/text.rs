@@ -152,7 +152,7 @@ impl Cx<'_, '_> {
     /// The statements of one block, or the items of a module (`body` false).
     pub(super) fn list(&mut self, statements: &[Node], body: bool) {
         if self.around.is_some() {
-            super::twice::list_of(statements, self.src, &mut self.found);
+            super::twice::list_of(statements, self.src, true, &mut self.found);
         }
         for (i, statement) in statements.iter().enumerate() {
             // Behind such a form the operator is refused, and the statement that it begins is not.

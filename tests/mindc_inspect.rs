@@ -190,10 +190,11 @@ fn check_note_of(elf_path: &std::path::Path) {
         Some(1),
         "a wrong note size must be refused"
     );
-    // A smaller descriptor (32 -> 16) stays inside the segment, so only the
-    // descsz guard refuses it.
+    // A smaller descriptor (32 -> 16) stays inside the segment, and the 16 bytes
+    // behind it are an empty note, so only the descsz guard refuses it.
     let mut broken = elf.clone();
     broken[elf.len() - 48] = 16;
+    broken[elf.len() - 16..].fill(0);
     std::fs::write(&bad, &broken).unwrap();
     let out = mindc().arg("inspect").arg(&bad).output().unwrap();
     assert_eq!(out.status.code(), Some(1), "descsz 16 must be refused");

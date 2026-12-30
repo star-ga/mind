@@ -1,0 +1,86 @@
+# Two enums or two type aliases of one name in one file have a warning until release 0.11, and the program gives
+# what it gave: each variant keeps its number and its parts, the last enum with a variant counts, and so does the
+# last alias.
+# One section is one program, read by tests/program_rows_run.rs.
+
+=== the_warning | warned value_change | is declared two times: as an enum here and as an enum in line 1
+enum E { A, B }
+enum E { X, Y }
+fn main() -> i64 { let e = E::Y; print(match e { E::X => 3, _ => 4 }); return 0; }
+
+=== the_warning_of_an_alias | warned value_change | is declared two times: as a type alias here and as a type alias in line 1
+type T = i64;
+type T = u8;
+fn main() -> i64 { let x: T = 200; print(x as i64); return 0; }
+
+=== each_variant | prints 1 2 3 4
+enum E { A, B }
+enum E { X, Y }
+fn f(e: E) -> i64 { return match e { E::A => 1, E::B => 2, E::X => 3, E::Y => 4 }; }
+fn main() -> i64 { print(f(E::A)); print(f(E::B)); print(f(E::X)); print(f(E::Y)); return 0; }
+
+=== a_payload | prints 5
+enum E { A(i64), B }
+enum E { X(i64), Y }
+fn main() -> i64 { let e = E::A(5); match e { E::A(v) => { print(v); } _ => { print(9); } } return 0; }
+
+=== a_text_and_a_number | prints hi9
+enum E { A(String), B }
+enum E { X(i64), Y }
+fn f(e: E) -> i64 { match e { E::A(s) => { print(s); } E::X(v) => { print(v); } _ => { print(0); } } return 0; }
+fn main() -> i64 { f(E::A("hi")); f(E::X(9)); return 0; }
+
+=== a_payload_of_one_of_them | prints 5
+enum E { A(i64), B }
+enum E { A, C }
+fn main() -> i64 { let e = E::A(5); match e { E::A(v) => { print(v); } _ => { print(9); } } return 0; }
+
+=== the_payload_of_the_first | prints hi7
+enum E { A(String), B }
+enum E { A(i64), Y }
+enum F { A(i64), Y }
+enum F { A(String), B }
+fn main() -> i64 { let e = E::A("hi"); match e { E::A(s) => { print(s); } _ => { print(9); } } let f = F::A(7); match f { F::A(n) => { print(n); } _ => { print(9); } } return 0; }
+
+=== the_larger_payload | prints 345 9 2 345
+enum E { A(i64, i64, i64), B }
+enum E { X(i64), Y }
+fn f(e: E) -> i64 { return match e { E::A(a, b, c) => a * 100 + b * 10 + c, E::X(x) => x, _ => 2 }; }
+fn main() -> i64 { let a = E::A(3, 4, 5); let x = E::X(9); print(f(a)); print(f(x)); print(f(E::Y)); print(f(a)); return 0; }
+
+=== the_numbers | prints 5 8 6 7
+enum E { A = 5, B = 6 }
+enum E { X = 7, Y = 8 }
+fn main() -> i64 { print(E::A); print(E::Y); let e = E::B; print(e); let x: E = E::X; print(x); return 0; }
+
+=== a_cast | prints 5 6 7 8
+enum E { A = 5, B = 6 }
+enum E { X = 7, Y = 8 }
+fn f(e: E) -> i64 { return e as i64; }
+fn main() -> i64 { print(f(E::A)); print(f(E::B)); print(f(E::X)); print(f(E::Y)); return 0; }
+
+=== a_variant_of_both | prints 5 1 7 2 8 3
+enum E { A = 5, B = 6 }
+enum E { B = 7, C = 8 }
+fn f(e: E) -> i64 { print(e); return match e { E::A => 1, E::B => 2, E::C => 3 }; }
+fn main() -> i64 { print(f(E::A)); print(f(E::B)); print(f(E::C)); return 0; }
+
+=== an_alias_that_wraps | prints 44
+type T = i64;
+type T = u8;
+fn main() -> i64 { let n: i64 = 300; print(n as T as i64); return 0; }
+
+=== an_alias_in_a_field | prints 44 1
+type T = i64;
+type T = u8;
+struct S { a: T, b: i64 }
+fn main() -> i64 { let n: i64 = 300; let s = S { a: n as T, b: 1 }; print(s.a as i64); print(s.b); return 0; }
+
+=== a_match_on_the_first | refused match::non_exhaustive | missing variant(s) `E::X`, `E::Y`
+enum E { A, B }
+enum E { X, Y }
+fn f(e: E) -> i64 { return match e { E::A => 3, E::B => 4 }; }
+fn main() -> i64 { print(f(E::A)); return 0; }
+
+=== in_a_function | refused E2720 | is declared two times
+fn main() -> i64 { enum E { A, B } enum E { X, Y } return 0; }

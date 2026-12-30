@@ -1,6 +1,7 @@
 # A `type` of a block of a function holds from its place to the end of the block, and hides one
 # of the file. A function inside a function reads the one of the file; where the file has none, it
-# reads the one of the function around, with a warning.
+# reads the one of the function around, with a warning. A line above the `type` reads one above it,
+# else the one of the file, else the one below, with a warning.
 # One section is one program, read by tests/program_rows_run.rs. `prints`: the numbers that the
 # program writes. `refused`: the code, and a part of the message that `mindc check` gives.
 
@@ -55,11 +56,34 @@ fn main() -> i64 { type T = u8; fn g(a: T) -> i64 { struct T { x: i64 } let t: T
 === alias_inner_own | prints 7 0
 fn main() -> i64 { type T = u8; fn g<T>(a: T) -> T { return a; } print(g(7)); let c: T = 1; print(c as i64 - 1 + 0); return 0; }
 
-=== alias_early | refused E2001 | is read above its `type` in this block
+=== alias_early | warned value_change | `T` is read above its `type` in this block
 fn main() -> i64 { let x: T = 3; type T = u8; print(x as i64); return 0; }
 
-=== alias_twice | refused E2720 | is declared two times
-fn main() -> i64 { type T = u8; type T = u16; let x: T = 3; print(x as i64); return 0; }
+=== alias_early_width | prints 4 44
+fn main() -> i64 { let mut x: T = 250; x = x + 10; print(x as i64); if x > 0 { let n: i64 = 300; print((n as T) as i64); } type T = u8; return 0; }
+
+=== alias_early_float | prints 10
+fn main() -> i64 { let a: T = 2.5; type T = f64; print((a * 4.0) as i64); return 0; }
+
+=== alias_early_loop | prints 3
+fn main() -> i64 { let mut s: i64 = 0; for i in 0..3 { let x: T = i as T; s = s + x as i64; type T = u8; } print(s); return 0; }
+
+=== alias_early_file | prints 4 260
+type T = u8;
+fn main() -> i64 { let mut x: T = 250; x = x + 10; print(x as i64); type T = u16; let mut y: T = 250; y = y + 10; print(y as i64); return 0; }
+
+=== alias_between | prints 2 4 300 70000
+fn main() -> i64 { let w: T = 2; type T = u8; let mut x: T = 250; x = x + 10; type T = u16; let y: T = 300; type T = i32; let z: T = 70000; print(w as i64); print(x as i64); print(y as i64); print(z as i64); return 0; }
+
+=== alias_between_return | prints 3 300
+fn f(n: i64) -> i64 { type T = u8; if n == 0 { let x: T = 3; return x as i64; } type T = u16; let y: T = 300; return y as i64; }
+fn main() -> i64 { print(f(0)); print(f(1)); return 0; }
+
+=== alias_twice | prints 300
+fn main() -> i64 { type T = u8; type T = u16; let x: T = 300; print(x as i64); return 0; }
+
+=== alias_twice_warning | warned value_change | is declared two times: as a type alias here and as a type alias in line 1
+fn main() -> i64 { type T = u8; type T = u16; let x: T = 300; print(x as i64); return 0; }
 
 === alias_nested | refused E2001 | is a `type` of this block and another type inside of it
 fn main() -> i64 { type T = u8; if 1 > 0 { struct T { x: i64 } let t: T = T { x: 1 }; print(t.x); } return 0; }

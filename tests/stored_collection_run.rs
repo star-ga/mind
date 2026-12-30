@@ -99,7 +99,7 @@ fn score() -> i64 {
 
 #[test]
 fn a_number_in_a_tuple_part_of_an_element_is_refused() {
-    for (name, program) in [
+    for (name, program, code) in [
         (
             "record_part",
             r#"struct P { x: i64 }
@@ -108,6 +108,7 @@ fn score() -> i64 {
     v.push((43, 1));
     return 0;
 }"#,
+            "E2001",
         ),
         (
             "text_part",
@@ -116,9 +117,10 @@ fn score() -> i64 {
     v.push((43, 1));
     return 0;
 }"#,
+            "E2001",
         ),
     ] {
-        assert_refused(&format!("stored_{name}"), program, &[], &["E2001"]);
+        assert_refused(&format!("stored_{name}"), program, &[], &[code]);
     }
     assert_both(
         "stored_right_parts",

@@ -173,7 +173,7 @@ fn main() -> i64 {
 }";
     let ran = legs::native("pattern_native_record", "record_let", src);
     assert!(
-        matches!(&ran, legs::Native::Refused(key) if key == "lane.source.struct"),
+        matches!(&ran, legs::Native::Refused(key) if key == "lane.source.block"),
         "{ran:?}"
     );
 }

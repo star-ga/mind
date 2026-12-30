@@ -2,14 +2,15 @@
 // Licensed under the Apache License, Version 2.0.
 // Part of the MIND project (Machine Intelligence Native Design).
 
-//! E2005: a method of a list, a map or a set gets as many arguments as it takes. `v.pop(0)` ran as
-//! `v.pop()` and gave the last element, not the first one.
+//! E2005: a method of a list, a map or a set gets as many arguments as it takes. `v.pop(0)` runs as
+//! `v.pop()` and gives the last element, not the first one: a warning until release 0.11.
 
 use super::borders::refused;
 use super::facts::{Decls, Env, Fact};
 use super::truths::is_of_program;
 use super::{Refused, RefusedKind};
 use crate::ast::{Node, Span};
+use crate::diagnostics::VALUE_CHANGE_CODE;
 
 /// How many arguments the method `method` of a value with `fact` takes.
 fn takes(fact: &Fact, method: &str) -> Option<usize> {
@@ -67,6 +68,13 @@ impl Decls {
             "`{method}` takes {count}, and this call gives {}",
             args.len()
         );
+        if method == "pop" {
+            let what = format!(
+                "{what}: it is dropped, and the last element goes out; write `.pop()`; it is a \
+                 warning now, and release 0.11 refuses it"
+            );
+            return Some(refused(RefusedKind::Said(VALUE_CHANGE_CODE), span, what));
+        }
         Some(refused(RefusedKind::Arity, span, what))
     }
 }

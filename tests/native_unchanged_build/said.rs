@@ -6,6 +6,8 @@
 //! and without `--verbose`. A build that warned about the program writes no record: the next one is a
 //! build too, and says it again.
 
+#![cfg(unix)]
+
 use crate::native_bridge_support::{MINDC, repo_path, run};
 use crate::place::{PROGRAM, Place, copy_with};
 use std::fs;

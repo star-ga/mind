@@ -183,8 +183,9 @@ fn a_built_program_writes_the_name_of_a_pattern_as_a_let_of_its_type() {
 
 /// The keys under which the native front end refuses these forms. `lane.call.unknown` is the one
 /// for the print itself; the others name a type or a statement of the form.
-const NATIVE_KEYS: [&str; 6] = [
+const NATIVE_KEYS: [&str; 7] = [
     "lane.call.unknown",
+    "lane.source.binding_type",
     "lane.type.generic",
     "lane.type.named",
     "lane.type.tuple",

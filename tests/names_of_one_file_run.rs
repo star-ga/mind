@@ -205,12 +205,6 @@ fn one_list_of_names_declares_a_name_one_time() {
             "line 1",
         ),
         (
-            "two_aliases",
-            "type T = i64;\ntype T = u8;\n",
-            "let x: T = 300; print(x as i64);",
-            "a type alias",
-        ),
-        (
             "parameters",
             "fn f(a: i64, a: i64) -> i64 { return a; }\n",
             "print(f(3, 4));",

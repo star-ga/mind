@@ -6,7 +6,7 @@
 //!
 //! The blocks of a file share one namespace in this compiler, and its last enum, alias or function
 //! of a name is the one that each block reads. So a block whose own declaration would give another
-//! value is refused. Two declarations in one list are refused by the parser (`E2720`).
+//! value is refused. Two declarations in one list are judged by the parser (`lost::twice`).
 
 use super::{any, diag_from_span, owner_is, readers};
 use crate::ast::{EnumVariant, Node, Pattern, Span, TypeAnn};
@@ -24,9 +24,9 @@ pub(super) fn check(items: &[Node], src: &str, file: Option<&str>, errs: &mut Ve
     collect(items, &mut all);
     for (at, one) in all.iter().enumerate() {
         let (node, name, span, scope) = *one;
-        let mut later = all[at + 1..].iter().rev();
-        let Some(last) = later.find(|other| other.1 == name && other.3.as_ptr() != scope.as_ptr())
-        else {
+        let of_name = |other: &&Declared| other.1 == name && !std::ptr::eq(other.3, scope);
+        let later: Vec<_> = all[at + 1..].iter().filter(of_name).collect();
+        let Some(last) = later.last() else {
             continue;
         };
         let users = || readers(items, scope, name);
@@ -37,8 +37,8 @@ pub(super) fn check(items: &[Node], src: &str, file: Option<&str>, errs: &mut Ve
             {
                 "type alias"
             }
-            (Node::EnumDef { variants: a, .. }, Node::EnumDef { variants: b, .. })
-                if other_value(a, b, &users(), name) =>
+            (Node::EnumDef { variants, .. }, Node::EnumDef { .. })
+                if other_value(variants, &variants_of(&later), &users(), name) =>
             {
                 "enum"
             }
@@ -86,10 +86,20 @@ fn writes(users: Vec<&Node>, name: &str) -> bool {
     found.get()
 }
 
-/// Would the enum with the variants `last` give `users` another value than `own`? The
-/// parts of a variant differ in a type, or in their order where the block gives them by place.
-fn other_value(own: &[EnumVariant], last: &[EnumVariant], users: &[&Node], name: &str) -> bool {
-    let of = |variant: &EnumVariant| last.iter().find(|v| v.name == variant.name);
+/// The variants of the enums in `later`, in their order.
+fn variants_of<'a>(later: &[&Declared<'a>]) -> Vec<&'a EnumVariant> {
+    let one = |other: &&Declared<'a>| match other.0 {
+        Node::EnumDef { variants, .. } => variants.iter().collect(),
+        _ => Vec::new(),
+    };
+    later.iter().flat_map(one).collect()
+}
+
+/// Would the variants of the `later` enums give `users` another value than `own`? The last one of a
+/// name counts, and a variant that none of them has keeps its parts. The parts differ in a type, or
+/// in their order where the block gives them by place.
+fn other_value(own: &[EnumVariant], later: &[&EnumVariant], users: &[&Node], name: &str) -> bool {
+    let of = |variant: &EnumVariant| later.iter().rfind(|v| v.name == variant.name);
     let parts = |variant: &EnumVariant| {
         let types = variant.field_names.iter().zip(&variant.payload);
         let mut types: Vec<_> = types
@@ -102,10 +112,10 @@ fn other_value(own: &[EnumVariant], last: &[EnumVariant], users: &[&Node], name:
         true => a.payload != b.payload,
         false => parts(a) != parts(b),
     };
-    let other_types = own.iter().any(|v| of(v).is_none_or(|b| types(v, b)));
+    let other_types = own.iter().any(|v| of(v).is_some_and(|b| types(v, b)));
     let other_order = own
         .iter()
-        .any(|v| of(v).is_none_or(|b| v.field_names != b.field_names));
+        .any(|v| of(v).is_some_and(|b| v.field_names != b.field_names));
     let names = |fields| any(users.to_vec(), &|node| names_variant(node, name, fields));
     (other_types && names(true)) || (other_order && names(false))
 }

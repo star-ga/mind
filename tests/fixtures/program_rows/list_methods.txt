@@ -1,18 +1,18 @@
 # `Vec<T>` is the list `array<T>`: a method that changes it, or gives another list, takes its own number of
-# arguments in both spellings.
+# arguments in both spellings. `pop` drops an argument, with a warning until release 0.11.
 # One section is one program, read by tests/program_rows_run.rs.
 
-=== pop | refused E2005 | `pop` takes no argument, and this call gives 1
+=== pop | prints 1
 import std.vec;
 fn main() -> i64 { let mut v: Vec<i64> = vec_new(); v.push(4); v.push(6); v.pop(0); print(v.len()); return 0; }
 
-=== pop_of_a_literal | refused E2005 | `pop` takes no argument, and this call gives 1
+=== pop_of_a_literal | prints 3
 fn main() -> i64 { let mut v: Vec<i64> = [1, 2, 3]; let a = v.pop(0); print(a); return 0; }
 
-=== pop_of_an_array | refused E2005 | `pop` takes no argument, and this call gives 1
+=== pop_of_an_array | warned value_change | `pop` takes no argument, and this call gives 1: it is dropped
 fn main() -> i64 { let mut v: array<i64> = [1, 2, 3]; let a = v.pop(0); print(a); return 0; }
 
-=== pop_of_a_parameter | refused E2005 | `pop` takes no argument, and this call gives 1
+=== pop_of_a_parameter | prints 2
 fn f(v: Vec<i64>) -> i64 { return v.pop(0); }
 fn main() -> i64 { print(f([1, 2])); return 0; }
 
@@ -63,7 +63,7 @@ fn main() -> i64 { let v: array<i64> = [30, 5, 7]; print(v.last(10)); return 0; 
 --- g
 pub fn vec_first(v: array<i64>, n: i64) -> i64 { return n; }
 
-=== another_function_of_the_other_file | refused E2005 | `pop` takes no argument, and this call gives 1
+=== another_function_of_the_other_file | prints 7
 import g;
 fn main() -> i64 { let mut v: array<i64> = [30, 5, 7]; print(v.pop(0)); return 0; }
 --- g

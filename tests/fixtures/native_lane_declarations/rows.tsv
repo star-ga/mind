@@ -1,4 +1,4 @@
-# name	want: the exit value of the image, the refusal key, an error code of the type check, or REFUSED (the compiler refuses it with no key)	program (\n is a line break)
+# name	want: the exit value of the image, the refusal key, or an error code of the type check	program (\n is a line break)
 items/enum_empty	0	enum E { } fn main() -> i64 { 0 }
 items/enum_empty_payload	0	enum E { A() } fn main() -> i64 { 0 }
 items/enum_payload	0	enum E { B(i64), C(i64, i64) } fn main() -> i64 { 0 }
@@ -142,7 +142,7 @@ enum/fn_payload_seed	10	enum E { B(i64), C } fn B(x: i64) -> i64 { return x + 1;
 enum/variant_builtin	8	enum E { __mind_alloc(i64), A } fn main() -> i64 { let p = __mind_alloc(8); __mind_store_i64(p, 8); return __mind_load_i64(p); }
 enum/param_call_int	lane.type.named	enum E { A, B } fn f(e: E) -> i64 { return 3; } fn main() -> i64 { return f(1); }
 enum/let_ann	lane.type.named	enum E { A, B } fn main() -> i64 { let e: E = 1; return 3; }
-enum/dup	E2720	enum E { A } enum E { B } fn main() -> i64 { return 3; }
+enum/dup	lane.source.top_level	enum E { A } enum E { B } fn main() -> i64 { return 3; }
 enum/same_as_struct	lane.source.top_level	enum E { A } struct E { x: i64 } fn main() -> i64 { return 3; }
 enum/pub	lane.source.top_level	pub enum E { A, B } fn main() -> i64 { return 3; }
 enum/named_string_unused	lane.source.top_level	enum String { A, B } fn main() -> i64 { return 3; }
@@ -188,7 +188,7 @@ unit/store_tail	7	fn f(p: i64) -> unit { __mind_store_i64(p, 7) } fn main() -> i
 entry/u_let	lane.type.named	fn g(x: i64) -> i64 { return x; } fn main() -> unit { let x = g(7); }
 entry/u_arr	lane.type.named	fn main() -> unit { let a = [7, 8]; let y = a[1]; }
 entry/u_callret	lane.type.named	fn h() -> unit { } fn main() -> unit { return h(); }
-entry/return	REFUSED	fn main() { return; }
+entry/return	0	fn main() { return; }
 loop/head_end_if_in_if	37	const K: i64 = 7; fn main() -> i64 { let c: i64 = 1; let mut s: i64 = 0; for K in 0..if if c == 1 { true } else { false } { 3 } else { 9 } { s = s + K; } return s * 10 + K; }
 loop/head_start_if_in_if	127	const K: i64 = 7; fn main() -> i64 { let c: i64 = 1; let mut s: i64 = 0; for K in if if c == 1 { true } else { false } { 3 } else { 9 }..6 { s = s + K; } return s * 10 + K; }
 loop/head_end_else_if	37	const K: i64 = 7; fn main() -> i64 { let c: i64 = 1; let mut s: i64 = 0; for K in 0..if c == 2 { 9 } else if if c == 1 { true } else { false } { 3 } else { 8 } { s = s + K; } return s * 10 + K; }

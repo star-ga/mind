@@ -6,7 +6,7 @@
 //! of the program itself and the addresses that they read and write must be the same. The loader
 //! of the system does not count: it reads an address that changes from run to run.
 
-use crate::common::gate::{Absent, enforce_real_backend, skipped_because};
+use crate::common::gate;
 use crate::run::{build, names};
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -107,8 +107,8 @@ fn seen(set: &str, name: &str) -> (String, Vec<&'static str>) {
 /// Each program of `table` shows nothing, and its twin shows what the table says.
 pub fn gate(table: &BTreeMap<String, String>) {
     if Command::new("valgrind").arg("--version").output().is_err() {
-        let (what, why) = ("loop_rules: the time gate", "valgrind is not installed");
-        skipped_because(what, why, Absent::OptionalInput, enforce_real_backend());
+        // OPTIONAL INPUT: valgrind, which the host supplies.
+        gate::skipped_optional("loop_rules: the time gate", "valgrind is not installed");
         return;
     }
     let timed = names("right")

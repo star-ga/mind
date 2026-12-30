@@ -154,9 +154,7 @@ impl Walk<'_> {
                 continue;
             }
             let inside = |node: &Node| nerve_walk::any(node, &is_type);
-            let fault = if before.iter().any(|node| writes(node, name)) {
-                "is read above its `type` in this block: write the `type` first"
-            } else if rest.iter().any(inside) {
+            let fault = if rest.iter().any(inside) {
                 "is a `type` of this block and another type inside of it: give one another name"
             } else if !self.file_types.contains(name.as_str())
                 && self.lifted[from..].iter().any(|node| {
@@ -172,14 +170,30 @@ impl Walk<'_> {
                         (written == name.as_str()).then(|| target.clone())
                     })
                 };
-                rest.iter_mut()
-                    .for_each(|node| walk(node, &mut |node| own_types(node, &read)));
+                let mut write = |node: &mut Node| walk(node, &mut |node| own_types(node, &read));
+                rest.iter_mut().for_each(&mut write);
+                // A line above reads a `type` of this name above it, else one of the file, else this.
+                let above =
+                    |node: &Node| matches!(node, Node::TypeAlias { name: n, .. } if n == name);
+                if !before.iter().any(above) && before.iter().any(|node| writes(node, name)) {
+                    let warning = format!(
+                        "`{name}` is read above its `type` in this block: write the `type` first"
+                    );
+                    let place = (span.start(), span.end(), warning);
+                    self.outer_types.insert(place);
+                    if !self.file_types.contains(name.as_str()) {
+                        before.iter_mut().for_each(write);
+                    }
+                }
                 // A function inside of the block reads the file; without a type there, this one.
                 if !self.file_types.contains(name.as_str()) {
                     for node in &mut self.lifted[from..] {
                         if writes(node, name) {
-                            self.outer_types
-                                .insert((span.start(), span.end()), name.clone());
+                            let warning = format!(
+                                "`{name}` is a `type` of this function, and a function inside of \
+                                 it reads it: declare it in the function inside or in the file"
+                            );
+                            self.outer_types.insert((span.start(), span.end(), warning));
                             each_type(node, &read);
                             walk(node, &mut |node| own_types(node, &read));
                         }

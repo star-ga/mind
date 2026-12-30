@@ -53,6 +53,57 @@ module first { enum E { P(i64), Q } module part { pub fn one() -> i64 { let n: i
 module second { enum E { P(u8), Q } pub fn two() -> i64 { let e = E::P(3); return match e { E::P(x) => x as i64, E::Q => 0, }; } }
 fn main() -> i64 { print(one()); print(two()); return 0; }
 
+=== enum_other_names | prints 6 6 6 6 7
+module a { enum E { A = 5, B = 6 } struct S { e: E } pub fn f() -> i64 { print(E::B); let e = E::B; print(e); let s = S { e: E::B }; print(s.e as i64); let l: array<E> = [E::B]; print(l[0]); return 0; } }
+module b { enum E { X = 7, Y = 8 } pub fn g() -> i64 { print(E::X); return 0; } }
+fn main() -> i64 { f(); g(); return 0; }
+
+=== enum_one_number | prints 6 9
+module a { enum E { A = 5, B = 6 } pub fn f() -> i64 { print(E::B); return 0; } }
+module b { enum E { B = 6, C = 9 } pub fn g() -> i64 { print(E::C); return 0; } }
+fn main() -> i64 { f(); g(); return 0; }
+
+=== enum_in_the_middle | refused E2035 | enum declaration `E`
+module a { enum E { A = 5, B = 6 } pub fn f() -> i64 { print(E::B); return 0; } }
+module b { enum E { B = 7 } }
+module c { enum E { X } }
+fn main() -> i64 { f(); return 0; }
+
+=== enum_with_parts | refused E2035 | enum declaration `E`
+module a { enum E { A = 5, B = 6 } pub fn f() -> i64 { print(E::B); return 0; } }
+module b { enum E { X(i64), Y } }
+fn main() -> i64 { f(); return 0; }
+
+=== enum_apart | prints 5 6 9 8
+module a { enum E { P(i64), Q } pub fn f(n: i64) -> i64 { let mut e = E::P(5); if n == 0 { e = E::Q; } return match e { E::P(x) => x, E::Q => 9, }; } }
+module b { enum E { R(i64), S } pub fn g(n: i64) -> i64 { let mut e = E::R(6); if n == 0 { e = E::S; } return match e { E::R(x) => x, E::S => 8, }; } }
+fn main() -> i64 { print(f(1)); print(g(1)); print(f(0)); print(g(0)); return 0; }
+
+=== enum_fewer | prints 5 9 6
+module a { enum E { P(i64), Q } pub fn f(n: i64) -> i64 { let mut e = E::P(5); if n == 0 { e = E::Q; } return match e { E::P(x) => x, E::Q => 9, }; } }
+module b { enum E { P(i64) } pub fn g() -> i64 { let e = E::P(6); return match e { E::P(x) => x, }; } }
+fn main() -> i64 { print(f(1)); print(f(0)); print(g()); return 0; }
+
+=== enum_more_parts | prints 57 6 9 8
+module a { enum E { R(i64), S } pub fn g(n: i64) -> i64 { let mut e = E::R(6); if n == 0 { e = E::S; } return match e { E::R(x) => x, E::S => 8, }; } }
+module b { enum E { P(i64, i64), Q } pub fn f(n: i64) -> i64 { let mut e = E::P(5, 7); if n == 0 { e = E::Q; } return match e { E::P(x, y) => x * 10 + y, E::Q => 9, }; } }
+fn main() -> i64 { print(f(1)); print(g(1)); print(f(0)); print(g(0)); return 0; }
+
+=== enum_beside_a_plain_one | prints 5 9 6 8
+module b { enum E { R(i64), S } pub fn g(n: i64) -> i64 { let mut e = E::R(6); if n == 0 { e = E::S; } return match e { E::R(x) => x, E::S => 8, }; } }
+module a { enum E { P, Q } pub fn f(n: i64) -> i64 { let mut e = E::P; if n == 0 { e = E::Q; } return match e { E::P => 5, E::Q => 9, }; } }
+fn main() -> i64 { print(f(1)); print(f(0)); print(g(1)); print(g(0)); return 0; }
+
+=== enum_parts_in_the_middle | refused E2035 | enum declaration `E`
+module a { enum E { P(i64), Q } pub fn f() -> i64 { let e = E::P(5); return match e { E::P(x) => x, E::Q => 9, }; } }
+module b { enum E { P(String), Q } }
+module c { enum E { X(i64) } }
+fn main() -> i64 { print(f()); return 0; }
+
+=== two_enums_of_a_block | warned value_change | is declared two times: as an enum here and as an enum in line 1
+module a { enum E { P, Q } enum E { R, S } pub fn f() -> i64 { let e = E::S; return match e { E::R => 1, E::S => 2, _ => 3, }; } }
+fn main() -> i64 { print(f()); return 0; }
+
 === alias | refused E2035 | type alias declaration `T`
 module first { type T = i64; module part { pub fn wide(x: i64) -> i64 { return (x as T) as i64; } } }
 module second { type T = u8; pub fn narrow(x: i64) -> i64 { return (x as T) as i64; } }

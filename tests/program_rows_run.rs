@@ -91,6 +91,8 @@ tables!(
     passed_on_aliases,
     exits_in_a_test,
     constants_of_std_math,
+    declared_twice,
+    bytes_ends,
 );
 
 /// A pause of the test and its image together, longer than the limit, takes one short look from it.

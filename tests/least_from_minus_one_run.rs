@@ -169,12 +169,17 @@ fn the_warning_stands_whichever_way_it_goes() {
                if give() == 9 { m = give(); } if m == -1 as u64 { return 5; } return 0; }\n";
     let (rc, out) = legs::check(T, "same_bits", src);
     assert!(rc == 0 && !out.contains("::sign_change]"), "{out}");
-    // Without the cast the question is refused, as for each `u64`, and the message names the cast.
-    let (rc, out) = legs::check(T, "no_cast", &src.replace("-1 as u64", "-1"));
-    assert!(
-        rc == 1 && out.contains("E2001]") && out.contains("`-1 as u64`"),
-        "{out}"
-    );
+    // Without the cast the name is an `i64`, which can be -1: the question is built, with the word.
+    let src = src.replace("-1 as u64", "-1");
+    for (stem, src, want) in [
+        ("no_cast", src.clone(), 0),
+        ("no_cast_kept", src.replace("== 9", "== 8"), 5),
+    ] {
+        let (rc, out) = legs::check(T, stem, &src);
+        assert!(rc == 0 && out.contains(signed), "{stem}: {out}");
+        let got = legs::mlir_exit(T, stem, &src);
+        assert!(got.is_none_or(|value| value == want), "{stem}: {got:?}");
+    }
 }
 
 #[test]

@@ -3,14 +3,17 @@
 
 //! One name, two declarations. The `module { ... }` blocks of one file share one namespace.
 //! The last `const` of a name is the one that each of them reads, so a block that declares the
-//! name with another value and reads it is refused. So is a block that casts a value which can be
-//! of its own `enum`, when the last `enum` of that name has other variants. A block inside of a
-//! block sees the names around it, at every depth: a read there is one of the block that declares
-//! the name. A read that sees no declaration around it could mean each of the two.
+//! name with another value and reads it is refused. So is a block that casts or prints a value
+//! which can be of its own `enum`, when a later `enum` of that name has another number for one of
+//! its variants, or parts where the first has none. A block inside of a block sees the names around
+//! it, at every depth: a read there is one of the block that declares the name. A read that sees no
+//! declaration around it could mean each of the two.
 
 use super::diag_from_span;
-use crate::ast::{Literal, Node, Pattern, Span, TypeAnn};
+use crate::ast::{EnumVariant, Literal, Node, Pattern, Span, TypeAnn};
 use crate::diagnostics::Diagnostic;
+#[cfg(feature = "std-surface")]
+use crate::diagnostics::{Severity, VALUE_CHANGE_CODE};
 use crate::eval::closures::node_children_ref;
 
 #[path = "duplicate_blocks.rs"]
@@ -26,6 +29,12 @@ struct Declared<'a> {
 }
 
 pub(super) fn check(items: &[Node], src: &str, file: Option<&str>, errs: &mut Vec<Diagnostic>) {
+    #[cfg(feature = "std-surface")]
+    for (at, text) in crate::parser::lost::declared_again(items, src) {
+        let mut warning = diag_from_span(src, file, text, at, VALUE_CHANGE_CODE);
+        warning.severity = Severity::Warning;
+        errs.push(warning);
+    }
     enums(items, src, file, errs);
     blocks::check(items, src, file, errs);
     let mut all = Vec::new();
@@ -82,16 +91,26 @@ fn collect<'a>(items: &'a [Node], src: &'a str, all: &mut Vec<Declared<'a>>) {
     }
 }
 
-/// An enum that a later one with other variants replaces, with a cast of it in its own block.
+/// An enum that a later one replaces, with another number for a variant of the same name or with parts
+/// where this one has none, and with a cast or a print of it in its own block. Each other variant
+/// keeps its number.
 fn enums(items: &[Node], src: &str, file: Option<&str>, errs: &mut Vec<Diagnostic>) {
     let mut all = Vec::new();
     collect_enums(items, &mut all);
     for (at, (name, variants, span, scope)) in all.iter().enumerate() {
-        // The last declaration of the name gives its numbers to every block.
-        let Some((_, last, ..)) = all[at + 1..].iter().rfind(|(n, ..)| n == name) else {
-            continue;
+        // Two enums of one list have a warning instead (`lost::twice`).
+        let later = all[at + 1..].iter();
+        let later = later.filter(|(n, _, _, list)| n == name && !std::ptr::eq(*scope, *list));
+        let later: Vec<_> = later.flat_map(|(_, variants, ..)| *variants).collect();
+        // The last enum with the variant gives its number to every block.
+        let moved = |variant: &EnumVariant| {
+            let last = later.iter().rfind(|other| other.name == variant.name);
+            last.is_some_and(|other| other.number != variant.number)
         };
-        if last == variants {
+        // A value of an enum with parts is an address, and one of an enum without is a number.
+        let parts = |variant: &EnumVariant| !variant.payload.is_empty();
+        let other_form = later.iter().any(|variant| parts(variant)) != variants.iter().any(parts);
+        if later.is_empty() || !other_form && !variants.iter().any(moved) {
             continue;
         }
         let mut functions = Vec::new();
@@ -120,8 +139,8 @@ fn enums(items: &[Node], src: &str, file: Option<&str>, errs: &mut Vec<Diagnosti
     }
 }
 
-/// An `enum`: its name, its variants with their numbers, its place and the block that declares it.
-type Enum<'a> = (&'a str, Vec<(&'a str, i64)>, Span, &'a [Node]);
+/// An `enum`: its name, its variants, its place and the block that declares it.
+type Enum<'a> = (&'a str, &'a [EnumVariant], Span, &'a [Node]);
 
 fn collect_enums<'a>(items: &'a [Node], all: &mut Vec<Enum<'a>>) {
     for item in items {
@@ -131,13 +150,7 @@ fn collect_enums<'a>(items: &'a [Node], all: &mut Vec<Enum<'a>>) {
                 variants,
                 span,
                 ..
-            } => {
-                let variants = variants
-                    .iter()
-                    .map(|v| (v.name.as_str(), v.number))
-                    .collect();
-                all.push((name, variants, *span, items));
-            }
+            } => all.push((name, variants, *span, items)),
             Node::Block { stmts, .. } => collect_enums(stmts, all),
             _ => {}
         }
