@@ -2,25 +2,3 @@
 # One line per file: path, first commit, reason (tab-separated). CI is red
 # when a drifted file has no line, or a line names a file that does not drift.
 # Empty on main and on a tag commit: the land step refuses a non-empty list.
-examples/mindc_mind/main.mind	401acf3a	register homes, leaf inliner and the note form of native_opt full
-examples/mindc_mind/nb_emit_core.mind	401acf3a	register homes, leaf inliner and the note form of native_opt full
-examples/mindc_mind/nb_opt_level.mind	441bef72	register homes, leaf inliner and the note form of native_opt full
-examples/mindc_mind/nb_opt_licm.mind	441bef72	register homes, leaf inliner and the note form of native_opt full
-examples/mindc_mind/nb_opt_regs.mind	401acf3a	new part of the register homes and the leaf inliner of native_opt full
-tests/fixtures/g2_expected_outcomes.tsv#examples/mindc_mind/nb_opt_regs.mind	401acf3a	new part: no G2 row until the seed advance
-examples/mindc_mind/nb_opt_lsra_scan.mind	401acf3a	new part of the register homes and the leaf inliner of native_opt full
-tests/fixtures/g2_expected_outcomes.tsv#examples/mindc_mind/nb_opt_lsra_scan.mind	401acf3a	new part: no G2 row until the seed advance
-examples/mindc_mind/nb_opt_lsra_check.mind	401acf3a	new part of the register homes and the leaf inliner of native_opt full
-tests/fixtures/g2_expected_outcomes.tsv#examples/mindc_mind/nb_opt_lsra_check.mind	401acf3a	new part: no G2 row until the seed advance
-examples/mindc_mind/nb_opt_lsra.mind	401acf3a	new part of the register homes and the leaf inliner of native_opt full
-tests/fixtures/g2_expected_outcomes.tsv#examples/mindc_mind/nb_opt_lsra.mind	401acf3a	new part: no G2 row until the seed advance
-examples/mindc_mind/nb_opt_inline.mind	401acf3a	new part of the register homes and the leaf inliner of native_opt full
-tests/fixtures/g2_expected_outcomes.tsv#examples/mindc_mind/nb_opt_inline.mind	401acf3a	new part: no G2 row until the seed advance
-examples/mindc_mind/nb_opt_inline_sub.mind	401acf3a	new part of the register homes and the leaf inliner of native_opt full
-tests/fixtures/g2_expected_outcomes.tsv#examples/mindc_mind/nb_opt_inline_sub.mind	401acf3a	new part: no G2 row until the seed advance
-examples/mindc_mind/nb_opt_inline_rw.mind	401acf3a	new part of the register homes and the leaf inliner of native_opt full
-tests/fixtures/g2_expected_outcomes.tsv#examples/mindc_mind/nb_opt_inline_rw.mind	401acf3a	new part: no G2 row until the seed advance
-examples/mindc_mind/nb_opt_note.mind	43465b19	new part: the evidence note of native_opt full
-tests/fixtures/g2_expected_outcomes.tsv#examples/mindc_mind/nb_opt_note.mind	43465b19	new part: no G2 row until the seed advance
-examples/mindc_mind/nb_opt_inline_check.mind	c6c66ba6	new part: the binding check of the leaf inliner of native_opt full
-tests/fixtures/g2_expected_outcomes.tsv#examples/mindc_mind/nb_opt_inline_check.mind	c6c66ba6	new part: no G2 row until the seed advance

@@ -64,20 +64,20 @@ An operator or a tensor operation has one row for each operand class, thus it ca
 | target | works | refused | not supported | no test | all |
 |---|---|---|---|---|---|
 | check | 212 | 85 | 39 | 292 | 628 |
-| check-mind | 195 | 65 | 76 | 292 | 628 |
-| native-x86-64 | 158 | 126 | 58 | 286 | 628 |
+| check-mind | 197 | 63 | 76 | 292 | 628 |
+| native-x86-64 | 160 | 117 | 58 | 293 | 628 |
 | mlir-x86-64 | 68 | 0 | 141 | 419 | 628 |
 | mlir-arm64 | 65 | 0 | 141 | 422 | 628 |
 | interpreter | 17 | 0 | 101 | 510 | 628 |
-| all | 715 | 276 | 556 | 2221 | 3768 |
+| all | 719 | 265 | 556 | 2228 | 3768 |
 
 ## Totals by profile
 
 | profile | works | refused | not supported | no test | all |
 |---|---|---|---|---|---|
-| strict-int | 625 | 213 | 480 | 1742 | 3060 |
+| strict-int | 629 | 204 | 480 | 1747 | 3060 |
 | q16 | 8 | 4 | 0 | 90 | 102 |
-| float-strict | 82 | 56 | 67 | 359 | 564 |
+| float-strict | 82 | 54 | 67 | 361 | 564 |
 | relaxed | 0 | 3 | 9 | 30 | 42 |
 
 ## control/
@@ -108,7 +108,7 @@ An operator or a tensor operation has one row for each operand class, thus it ca
 | `match_int_literal` | strict-int | match integer literal pattern | not supported* | refused | not supported |
 | `match_nested_tuple` | strict-int | nested tuple pattern | works | works | `lane.source.tuple`* |
 | `match_payload_wild` | strict-int | enum payload wildcard pattern | works | works | `lane.call.unknown`* |
-| `match_struct` | strict-int | struct pattern in a match arm | works | works | `lane.type.named`* |
+| `match_struct` | strict-int | struct pattern in a match arm | works | works | `lane.source.block`* |
 | `match_tuple` | strict-int | tuple pattern | works | works | `lane.source.tuple`* |
 | `match_wildcard` | strict-int | match with a wildcard arm | works | refused* | `lane.source.match`* |
 | `neg_expr_no_semi` | strict-int | non-final expression statement without semicolon (negative) | not supported* | not supported* | not supported |
@@ -116,10 +116,10 @@ An operator or a tensor operation has one row for each operand class, thus it ca
 | `neg_if_no_block` | strict-int | if without block (negative) | refused | not supported* | refused |
 | `neg_let_literal_pat` | strict-int | let with literal pattern (negative) | refused | not supported* | refused |
 | `neg_let_no_init` | strict-int | let without initializer (negative) | refused | not supported* | refused |
-| `neg_let_struct_pat` | strict-int | let with a record pattern | works | `E2002`* | `lane.type.named`* |
+| `neg_let_struct_pat` | strict-int | let with a record pattern | works | `E2002`* | `lane.source.block`* |
 | `neg_match_missing_comma` | strict-int | match arm without comma (negative) | not supported* | not supported* | not supported |
 | `neg_while_no_block` | strict-int | while without block (negative) | refused | not supported* | refused |
-| `return_bare` | strict-int | bare return in unit function | works | refused* | refused* |
+| `return_bare` | strict-int | bare return in unit function | works | works | works |
 | `return_early` | strict-int | early return from nested block | works | refused* | works |
 | `return_value` | strict-int | return with expression | works | refused* | works |
 
@@ -153,7 +153,7 @@ No cell works and none is refused: mlir-x86-64, mlir-arm64, interpreter.
 | `ew_add` | float-strict | elementwise `.+` on two tensors | works | refused* | refused* |
 | `ew_mul` | float-strict | elementwise `.*` on two tensors | works | refused* | refused* |
 | `ew_sub` | float-strict | elementwise `.-` on two tensors | works | refused* | refused* |
-| `field_access` | strict-int | struct field access on a parameter | works | refused* | `lane.type.named`* |
+| `field_access` | strict-int | struct field access on a parameter | works | refused* | no test |
 | `float_plus` | float-strict | `+` sign on float literal | `E1001`* | works | no test |
 | `grouping` | strict-int | parenthesized expression | works | works | works |
 | `int_bad_empty_hex` | strict-int | malformed bare `0x` | `E1001`* | not supported* | not supported |
@@ -168,7 +168,7 @@ No cell works and none is refused: mlir-x86-64, mlir-arm64, interpreter.
 | `negzero_eq` | float-strict | -0.0 == 0.0 | works | works | works |
 | `op_add` | strict-int | binary `+` on i64 | works | works | works |
 | `op_div` | strict-int | binary `/` on i64 | works | works | works |
-| `op_float_mod` | float-strict | binary `%` on f64 | works | works | `lane.type.mismatch`* |
+| `op_float_mod` | float-strict | binary `%` on f64 | works | works | no test |
 | `op_mod` | strict-int | binary `%` on i64 | works | works | works |
 | `op_mul` | strict-int | binary `*` on i64 | works | works | works |
 | `op_sub` | strict-int | binary `-` on i64 | works | works | works |
@@ -232,7 +232,7 @@ No cell works and none is refused: mlir-x86-64, mlir-arm64, interpreter.
 | `module_block` | strict-int | Inline `module m { ... }` block | works | works | `lane.source.top_level`* |
 | `module_empty` | strict-int | Empty module block | works | works | no test |
 | `module_with_import` | strict-int | Module block containing an import | works | works | no test |
-| `struct_basic` | strict-int | Struct declaration with typed fields, used as a parameter type | works | works | `lane.type.named`* |
+| `struct_basic` | strict-int | Struct declaration with typed fields, used as a parameter type | works | works | no test |
 | `struct_empty` | strict-int | Struct with an empty field list | works | works | no test |
 | `struct_generic` | strict-int | Generic struct `struct Pair<T>` | `E1001`* | works | no test |
 | `struct_missing_field_type` | strict-int | Struct field without a type | refused | not supported* | refused |
@@ -359,7 +359,7 @@ No cell works and none is refused: mlir-x86-64, mlir-arm64, interpreter.
 | `cast_bool_i64` | strict-int | postfix `as` cast from bool | works | works | no test |
 | `cast_f64_i64` | float-strict | postfix `as` cast to i64 | works | works | no test |
 | `cast_i64_i32` | strict-int | postfix `as` cast between integer widths | works | works | `lane.type.int_width`* |
-| `const_array_ok` | strict-int | const binding with matching cardinality | works | refused* | `lane.source.array_literal`* |
+| `const_array_ok` | strict-int | const binding with matching cardinality | works | refused* | no test |
 | `dyn_array` | strict-int | `array<i64>` value passed to `&[i64]` | works | refused* | `lane.type.slice`* |
 | `gap_generic_alias` | strict-int | type declarations may carry TypeParameters | `E1001`* | works | no test |
 | `neg_array_card_high` | strict-int | a 5-element literal MUST NOT initialize [i64; 4] | `E2001` | refused* | refused |
@@ -387,8 +387,8 @@ No cell works and none is refused: mlir-x86-64, mlir-arm64, interpreter.
 | `neg_tensor_zero_dim` | float-strict | the verifier rejects tensors with a zero extent | not supported* | not supported* | not supported |
 | `neg_tuple_arity` | strict-int | a (i64,i64) annotation requires a two-element tuple | `E2001` | not supported* | refused |
 | `neg_tuple_elem_type` | float-strict | tuple element types must agree with the annotation | `E2001` | not supported* | refused |
-| `option_none` | strict-int | Option<T> None and unwrap_or | works | refused* | `lane.source.unbound`* |
-| `option_some` | strict-int | Option<T> with Some(T) | works | works | `lane.call.unknown`* |
+| `option_none` | strict-int | Option<T> None and unwrap_or | works | refused* | no test |
+| `option_some` | strict-int | Option<T> with Some(T) | works | works | `lane.source.method_call`* |
 | `prim_bool` | strict-int | bool is a listed primitive, tested by an if | works | works | works |
 | `prim_f32` | float-strict | f32 is a listed primitive | works | works | `lane.type.non_f64_float`* |
 | `prim_i16_ext` | strict-int | i16 is a documented width extension up to 64 bits | works | works | `lane.type.int_width`* |
@@ -397,15 +397,15 @@ No cell works and none is refused: mlir-x86-64, mlir-arm64, interpreter.
 | `prim_u16_ext` | strict-int | u16 is a documented width extension up to 64 bits | works | works | `lane.type.int_width`* |
 | `prim_u8_ext` | strict-int | u8 is a documented width extension up to 64 bits | works | works | `lane.type.int_width`* |
 | `prim_unit_empty_fn` | strict-int | unit function with no return expression | works | works | no test |
-| `result_err` | strict-int | Result<T,E> with Err(E) and unwrap_or | works | refused* | `lane.call.unknown`* |
-| `result_ok` | strict-int | Result<T,E> with Ok(T) | works | works | `lane.call.unknown`* |
+| `result_err` | strict-int | Result<T,E> with Err(E) and unwrap_or | works | refused* | no test |
+| `result_ok` | strict-int | Result<T,E> with Ok(T) | works | works | `lane.source.method_call`* |
 | `slice_mut` | strict-int | a mutable slice parameter accepts an `array<T>` value and an array literal | works | works | `lane.type.slice`* |
 | `slice_read_literal` | strict-int | array literal to a read-only slice parameter | works | refused* | `lane.type.slice`* |
 | `slice_return` | strict-int | a declared slice return may preserve a compatible slice capability | works | refused* | `lane.type.slice`* |
 | `tensor_canonical` | float-strict | Tensor<dtype, [dims]> canonical annotation | works | refused* | `lane.type.tensor`* |
 | `tensor_dtype_i64` | strict-int | i64 is a listed tensor dtype | works | refused* | `lane.type.tensor`* |
 | `tensor_rank0_canon` | float-strict | rank-0 tensor type `Tensor<f32, []>` | works | refused* | `lane.type.tensor`* |
-| `tuple_destructure` | strict-int | tuple pattern binding | works | refused* | `lane.source.tuple`* |
+| `tuple_destructure` | strict-int | tuple pattern binding | works | works | works |
 | `tuple_return` | strict-int | tuple return type | works | refused* | `lane.type.tuple`* |
 | `tuple_type` | float-strict | tuple type with elements of two types (parameter) | works | works | `lane.type.tuple`* |
 | `unit_param` | strict-int | unit as a parameter type | works | works | no test |
@@ -439,7 +439,7 @@ No cell works and none is refused: mlir-x86-64, mlir-arm64, interpreter.
 | `lt` | strict-int | `<` on scalars | works | works | works | works | works | works |
 | `lt` | float-strict | `<` on scalars | no test | no test | no test | works | works | no test |
 | `mod` | strict-int | `%` on scalars | works | works | works | works | works | works |
-| `mod` | float-strict | `%` on scalars | works | works | `lane.type.mismatch`* | no test | no test | no test |
+| `mod` | float-strict | `%` on scalars | works | works | no test | no test | no test | no test |
 | `mul` | strict-int | `*` on scalars | works | works | works | works | works | works |
 | `mul` | float-strict | `*` on scalars | no test | no test | works | works | works | no test |
 | `ne` | strict-int | `!=` on scalars | works | works | works | works | works | works |
