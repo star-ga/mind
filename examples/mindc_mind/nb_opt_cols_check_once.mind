@@ -137,9 +137,9 @@ pub fn nbcp_more(cv: i64) -> i64 {
     0
 }
 
-// 1 iff a fact of this kind says `name >= 0`.
+// 1 iff a fact of this kind says `name >= 0`, or one that is stronger (`name >= 48`).
 pub fn nbcp_name_up(cv: i64, leaf: i64, kind: i64) -> i64 {
-    nbfp_same_word(nbcp_number(cv, nbcv_of_name(cv, leaf), 1, kind, 0), 0)
+    nbfp_same_word(nbcp_number(cv, nbcv_of_name(cv, leaf), 1, kind, 0), 0) | nbcv_one_fact(cv, nbcv_of_name(cv, leaf), kind)
 }
 
 // 1 iff p is a sum of products of names, no name and no factor below 0.
