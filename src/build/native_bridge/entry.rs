@@ -80,39 +80,21 @@ pub(super) fn check_entry_binds_main_params(
     )
 }
 
-/// The allocator runtime prefix that a compiler emits at code offset 0 of an
-/// image that carries the runtime (`main.mind::nb_rt_blob_p1`, assembly
-/// `testdata/native_alloc_bounded/rt/alloc_rt.s`, label `prefix`):
-///
-/// ```text
-/// movabs r9, ST ; lea rax,[rip+d1] ; mov [r9+536],rax ; lea rax,[rip+d2] ;
-/// mov [r9+544],rax ; lea rax,[rip+d3] ; mov [r9+552],rax ; xor eax,eax ;
-/// xor r9d,r9d ; jmp rt_end
-/// ```
-///
-/// It touches no stack, rdi or rsi, and `rt_end` is the program entry. `None`
-/// marks the bytes the recogniser checks against the layout's state page (ST,
-/// 8 bytes) and the four rel32 displacements, which vary with the runtime size.
-const RT_PREFIX: [Option<u8>; 62] = {
-    const fn fixed(bytes: &[u8], at: usize, mut out: [Option<u8>; 62]) -> [Option<u8>; 62] {
-        let mut i = 0;
-        while i < bytes.len() {
-            out[at + i] = Some(bytes[i]);
-            i += 1;
-        }
-        out
-    }
-    let mut p = [None; 62];
-    p = fixed(&[0x49, 0xB9], 0, p);
-    p = fixed(&[0x48, 0x8D, 0x05], 10, p);
-    p = fixed(&[0x49, 0x89, 0x81, 0x18, 0x02, 0x00, 0x00], 17, p);
-    p = fixed(&[0x48, 0x8D, 0x05], 24, p);
-    p = fixed(&[0x49, 0x89, 0x81, 0x20, 0x02, 0x00, 0x00], 31, p);
-    p = fixed(&[0x48, 0x8D, 0x05], 38, p);
-    p = fixed(&[0x49, 0x89, 0x81, 0x28, 0x02, 0x00, 0x00], 45, p);
-    p = fixed(&[0x31, 0xC0, 0x45, 0x31, 0xC9, 0xE9], 52, p);
-    p
-};
+/// The allocator runtime prefix in front of the program of an image that carries the
+/// runtime (`testdata/native_alloc_bounded/rt/alloc_rt.s`, label `prefix`), as shapes
+/// like [`START`]: rdi = the entry words of the layout's state page (ST) ; then
+/// `lea rax,[rip+d]` or `add rax,n`, and `stosq` or `mov [rdi+n],rax`, for each entry ;
+/// then `jmp rt_end`, the program entry. It touches no stack.
+const RT_OPEN: [&str; 2] = ["bf........", "48bf................ 4881c718020000"];
+const RT_ENTRY: [&str; 5] = [
+    "488d05........",
+    "48ab",
+    "4883c0..",
+    "4805........",
+    "488947..",
+];
+const RT_JUMP: &str = "e9........";
+const RT_SLOTS: u64 = 536;
 
 /// The start (`main.mind::nb_rt_prefix`, part `nb_start.mind`, assembly
 /// `testdata/native_alloc_bounded/rt/start_rt.s`) in hex, `..` for an operand. It
@@ -193,21 +175,27 @@ impl<'a> Image<'a> {
         Err(malformed())
     }
 
+    /// The bytes from `va` to the end of its segment, none outside of every segment.
+    fn rest(&self, va: u64) -> &'a [u8] {
+        let load = self.loads.iter().find(|l| va >= l.1 && va - l.1 < l.2);
+        load.and_then(|&(off, vaddr, size)| {
+            self.elf
+                .get((off + va - vaddr) as usize..(off + size) as usize)
+        })
+        .unwrap_or_default()
+    }
+
     /// The address behind the start; the ELF entry when no start stands there.
     fn behind_start(&self) -> u64 {
-        let rest = |va: u64| {
-            let load = self.loads.iter().find(|l| va >= l.1 && va - l.1 < l.2);
-            load.and_then(|&(off, vaddr, size)| {
-                self.elf
-                    .get((off + va - vaddr) as usize..(off + size) as usize)
-            })
-            .unwrap_or_default()
-        };
-        let Some(len) = begins_with(rest(self.entry), START) else {
+        let Some(len) = begins_with(self.rest(self.entry), START) else {
             return self.entry;
         };
         let mut va = self.entry + len as u64;
-        let more = |va| START_MORE.iter().find_map(|m| begins_with(rest(va), m));
+        let more = |va| {
+            START_MORE
+                .iter()
+                .find_map(|m| begins_with(self.rest(va), m))
+        };
         while let Some(len) = more(va) {
             va += len as u64;
         }
@@ -221,21 +209,28 @@ impl<'a> Image<'a> {
     /// for a different state page, is never skipped over.
     fn program_entry_va(&self, layout: Option<&NativeLayout>) -> Result<u64, String> {
         let entry = self.behind_start();
-        let Ok(code) = self.code_at(entry, RT_PREFIX.len()) else {
-            return Ok(entry);
-        };
+        let code = self.rest(entry);
         // The default layout's arena is 1 GiB (`main.mind::nb_arena_bytes_default`).
         let arena = layout.map_or(1 << 30, |l| l.arena_bytes);
-        let state_page = ARENA_ADDR + arena - 4096;
-        let shape = RT_PREFIX
-            .iter()
-            .zip(code)
-            .all(|(want, got)| want.is_none_or(|w| w == *got));
-        if !shape || code[2..10] != state_page.to_le_bytes() {
+        let slots = ARENA_ADDR + arena - 4096 + RT_SLOTS;
+        let (names, mut len) = if let Some(len) = begins_with(code, RT_OPEN[0]) {
+            let word = code[1..5].try_into().expect("4-byte slice");
+            (u64::from(u32::from_le_bytes(word)), len)
+        } else if let Some(len) = begins_with(code, RT_OPEN[1]) {
+            let word = code[2..10].try_into().expect("8-byte slice");
+            (u64::from_le_bytes(word).saturating_add(RT_SLOTS), len)
+        } else {
+            return Ok(entry);
+        };
+        let entries = |at: usize| RT_ENTRY.iter().find_map(|e| begins_with(&code[at..], e));
+        while let Some(more) = entries(len) {
+            len += more;
+        }
+        if names != slots || begins_with(&code[len..], RT_JUMP).is_none() {
             return Ok(entry);
         }
-        let rel = i32::from_le_bytes(code[58..62].try_into().expect("4-byte slice"));
-        let next = entry + RT_PREFIX.len() as u64;
+        let rel = i32::from_le_bytes(code[len + 1..len + 5].try_into().expect("4-byte slice"));
+        let next = entry + len as u64 + 5;
         // The runtime jumps FORWARD over itself; anything else is not the
         // recognised prefix and is refused rather than followed.
         if rel < 0 {
@@ -371,16 +366,28 @@ mod entry_stub_tests {
     /// The allocator runtime prefix exactly as `nb_rt_blob_p1` emits it for
     /// `state_page`, its `jmp` skipping `skip` bytes of runtime body.
     fn rt_prefix(state_page: u64, skip: i32) -> Vec<u8> {
-        let mut p = vec![0x49, 0xB9];
-        p.extend_from_slice(&state_page.to_le_bytes());
-        for (lea, slot) in [(0x2Du32, 0x18u8), (0x4F, 0x20), (0x6D, 0x28)] {
-            p.extend_from_slice(&[0x48, 0x8D, 0x05]);
-            p.extend_from_slice(&lea.to_le_bytes());
-            p.extend_from_slice(&[0x49, 0x89, 0x81, slot, 0x02, 0x00, 0x00]);
-        }
-        p.extend_from_slice(&[0x31, 0xC0, 0x45, 0x31, 0xC9, 0xE9]);
+        let mut p = if state_page == DEFAULT_STATE_PAGE {
+            let mut p = vec![0xBF];
+            p.extend_from_slice(&(state_page as u32 + 536).to_le_bytes());
+            p
+        } else {
+            let mut p = vec![0x48, 0xBF];
+            p.extend_from_slice(&state_page.to_le_bytes());
+            p.extend_from_slice(&[0x48, 0x81, 0xC7, 0x18, 0x02, 0x00, 0x00]);
+            p
+        };
+        p.extend_from_slice(&[0x48, 0x8D, 0x05, 0x11, 0, 0, 0, 0x48, 0xAB]);
+        p.extend_from_slice(&[0x48, 0x83, 0xC0, 0x16, 0x48, 0xAB]);
+        p.extend_from_slice(&[0x48, 0x83, 0xC0, 0x18, 0x48, 0xAB, 0xE9]);
         p.extend_from_slice(&skip.to_le_bytes());
-        assert_eq!(p.len(), 62);
+        p
+    }
+
+    /// The prefix with its first `stosq` as another instruction.
+    fn other_prefix(state_page: u64) -> Vec<u8> {
+        let mut p = rt_prefix(state_page, 0);
+        let at = p.windows(2).position(|w| w == [0x48, 0xAB]).unwrap();
+        p[at + 1] = 0xAA;
         p
     }
 
@@ -435,8 +442,7 @@ mod entry_stub_tests {
         let elf = bounded_image(state_page() + 4096, &bound);
         assert!(check_entry_binds_main_params(&elf, Some(&layout)).is_err());
         // An altered instruction in the prefix is not the recognised prefix.
-        let mut code = rt_prefix(state_page(), 0);
-        code[18] = 0x8B; // mov [r9+536],rax -> a different instruction
+        let mut code = other_prefix(state_page());
         code.extend_from_slice(&MAIN_PARAMS_BINDING);
         let elf = elf_with_entry_code(62, &code);
         assert!(check_entry_binds_main_params(&elf, Some(&layout)).is_err());
@@ -490,6 +496,17 @@ mod entry_stub_tests {
     const DEFAULT_STATE_PAGE: u64 = 0x40FF_F000;
 
     #[test]
+    fn a_runtime_prefix_with_one_entry_more_is_followed_too() {
+        let mut code = rt_prefix(DEFAULT_STATE_PAGE, 0);
+        let jump = code.len() - 5;
+        // lea rax,[rip+9] ; mov [rdi+72],rax: the entry that keeps bytes (KEEP)
+        let more = [0x48, 0x8D, 0x05, 9, 0, 0, 0, 0x48, 0x89, 0x47, 0x48];
+        code.splice(jump..jump, more);
+        code.extend_from_slice(&MAIN_PARAMS_BINDING);
+        assert!(check_entry_binds_main_params(&elf_with_entry_code(62, &code), None).is_ok());
+    }
+
+    #[test]
     fn a_default_layout_runtime_prefix_is_followed_to_the_program_entry() {
         let mut bound = MAIN_PARAMS_BINDING.to_vec();
         bound.extend_from_slice(&STACK_SWITCH);
@@ -521,8 +538,7 @@ mod entry_stub_tests {
             assert!(check_entry_binds_main_params(&elf, None).is_err());
         }
         // An altered instruction in the prefix is not the recognised prefix.
-        let mut code = rt_prefix(DEFAULT_STATE_PAGE, 0);
-        code[18] = 0x8B; // mov [r9+536],rax -> a different instruction
+        let mut code = other_prefix(DEFAULT_STATE_PAGE);
         code.extend_from_slice(&MAIN_PARAMS_BINDING);
         assert!(check_entry_binds_main_params(&elf_with_entry_code(62, &code), None).is_err());
         // The recognised prefix jumping backwards is refused, not followed.

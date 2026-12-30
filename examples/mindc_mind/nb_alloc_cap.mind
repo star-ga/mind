@@ -3,11 +3,12 @@
 // Part of the MIND project (Machine Intelligence Native Design).
 //
 // The allocator runtime of a default-layout image (class RECLAIM), by what the image needs.
-// The default layout has no overflow region, so its forms are alloc_rt.s assembled with
-// --defsym CAP=1: 1578 bytes (nb_alloc_cap_rows.mind); without realloc (NORE=1) 1134 bytes for an image that never
-// calls it; the return-0 form (RET0=1, nb_alloc_cap_ret0.mind) for the ret0 line; for a block that keeps
-// its first bytes (KEEP=1) both once more: 1669 (nb_alloc_cap_keep_rows.mind) and 1218 bytes (nb_alloc_cap_keep.mind).
-// PART RULE: nb_emit_core and the four row parts only; main.mind passes the layout constants.
+// The default layout has no overflow region and one size, so its forms are alloc_rt.s assembled with
+// --defsym CAP=1 --defsym ARENA=0x40000000, the addresses in the code as numbers: 1253 bytes (nb_alloc_cap_rows.mind);
+// without realloc (NORE=1) 884 bytes for an image that never calls it; the return-0 form (RET0=1,
+// nb_alloc_cap_ret0.mind) for the ret0 line; for a block that keeps its first bytes (KEEP=1) both once more: 1293
+// (nb_alloc_cap_keep_rows.mind) and 920 bytes (nb_alloc_cap_keep.mind). The allocator smoke compares each with an image.
+// PART RULE: nb_emit_core and the four row parts only; main.mind passes the address of the state page.
 
 import nb_emit_core;
 import nb_alloc_cap_rows;
@@ -31,203 +32,161 @@ pub fn nbac_names(p: i64, n: i64, word: i64) -> i64 {
     out
 }
 
-// The runtime for the image with the code of `code`: a = the arena, st = its state page. user = 1: calls that return 0,
+// The runtime for the image with the code of `code`: st = the state page. user = 1: calls that return 0,
 // 2: a block that keeps its first bytes. No image has both.
-pub fn nbac_blob(user: i64, code: String, a: i64, st: i64) -> String {
+pub fn nbac_blob(user: i64, code: String, st: i64) -> String {
     if user == 1 {
-        return nb_rt_capr_p1(string_new(), a, a + 8, st, 0, a + 16, 0);
+        return nb_rt_capr_p1(string_new());
     }
     if user == 2 {
         if nbac_names(string_addr(code), string_len(code), st + 552) == 0 {
-            return nb_rt_capkn_p1(string_new(), a, a + 8, st, 0, a + 16, 0);
+            return nb_rt_capkn_p1(string_new());
         }
-        return nb_rt_capk_p1(string_new(), a, a + 8, st, 0, a + 16, 0);
+        return nb_rt_capk_p1(string_new());
     }
     if nbac_names(string_addr(code), string_len(code), st + 552) == 0 {
-        return nb_rt_capn_p1(string_new(), a, a + 8, st, 0, a + 16, 0);
+        return nb_rt_capn_p1(string_new());
     }
-    nb_rt_cap_p1(string_new(), a, a + 8, st, 0, a + 16, 0)
+    nb_rt_cap_p1(string_new())
 }
 
 // Byte chunks of alloc_rt.s with CAP=1 and NORE=1.
-pub fn nb_rt_capn_p1(code: String, a: i64, a8: i64, st: i64, ob: i64, a16: i64, ob8: i64) -> String {
-    let k1: String = nb_le(code, 47433, 2);
-    let k2: String = nb_le(k1, st, 8);
-    let k3: String = nb_le(k2, 755338568, 7);
-    let k4: String = nb_le(k3, 9001077065, 7);
-    let k5: String = nb_le(k4, 1174768968, 7);
-    let k6: String = nb_le(k5, 9135294793, 7);
-    let k7: String = nb_le(k6, 939887944, 7);
-    let k8: String = nb_le(k7, 9269512521, 7);
-    let k9: String = nb_le(k8, 13767849206464561, 7);
-    let k10: String = nb_le(k9, 24583234520088580, 7);
-    let k11: String = nb_le(k10, 18386313975779393, 7);
-    let k12: String = nb_le(k11, 12142931, 3);
-    let k13: String = nb_le(k12, st, 8);
-    let k14: String = nb_le(k13, 17425272860476744, 7);
-    let k15: String = nb_le(k14, 2099836354560, 7);
-    let k16: String = nb_le(k15, 24583234522835712, 7);
-    let k17: String = nb_le(k16, 18386313975779393, 7);
-    let k18: String = nb_le(k17, 12142931, 3);
-    let k19: String = nb_le(k18, st, 8);
-    let k20: String = nb_le(k19, 37515336739743208, 7);
-    let k21: String = nb_le(k20, 3031844615360, 7);
-    let k22: String = nb_le(k21, 25685695091716352, 7);
-    let k23: String = nb_le(k22, 26837160481086017, 7);
-    let k24: String = nb_le(k23, 202622654569054, 7);
-    let k25: String = nb_le(k24, 274877906944, 7);
-    let k26: String = nb_le(k25, 970349340932424, 7);
-    let k27: String = nb_le(k26, 20274747510620160, 7);
-    let k28: String = nb_le(k27, 7035239259498115, 7);
-    let k29: String = nb_le(k28, 415106419, 7);
-    let k30: String = nb_le(k29, 13945422782499145, 7);
-    let k31: String = nb_le(k30, 17196548424, 7);
-    let k32: String = nb_le(k31, 4302178534036342, 7);
-    let k33: String = nb_le(k32, 59470401725779645, 7);
-    let k34: String = nb_le(k33, 64971554173176046, 7);
-    let k35: String = nb_le(k34, 2190185299194307, 7);
-    let k36: String = nb_le(k35, 3108520053, 4);
-    let k37: String = nb_le(k36, a16, 8);
-    let k38: String = nb_le(k37, 16127848935799112, 7);
-    let k39: String = nb_le(k38, 20821628999726031, 7);
-    let k40: String = nb_le(k39, 33776997239916803, 7);
-    nb_rt_capn_p2(k40, a, a8, st, ob, a16, ob8)
+pub fn nb_rt_capn_p1(code: String) -> String {
+    let k1: String = nb_le(code, 39767415725365439, 7);
+    let k2: String = nb_le(k1, 48211385854726405, 7);
+    let k3: String = nb_le(k2, 20266198324610376, 7);
+    let k4: String = nb_le(k3, 3676117354667, 7);
+    let k5: String = nb_le(k4, 52727455220388096, 7);
+    let k6: String = nb_le(k5, 69389389645475840, 7);
+    let k7: String = nb_le(k6, 7229412990, 7);
+    let k8: String = nb_le(k7, 23458451326833131, 7);
+    let k9: String = nb_le(k8, 50639386700677307, 7);
+    let k10: String = nb_le(k9, 26841003801444352, 7);
+    let k11: String = nb_le(k10, 55876393927006814, 7);
+    let k12: String = nb_le(k11, 36953455805548551, 7);
+    let k13: String = nb_le(k12, 26485491414276350, 7);
+    let k14: String = nb_le(k13, 71636791806101832, 7);
+    let k15: String = nb_le(k14, 20297491454886912, 7);
+    let k16: String = nb_le(k15, 54404872732724991, 7);
+    let k17: String = nb_le(k16, 3034479271657, 7);
+    let k18: String = nb_le(k17, 1101177248616192, 7);
+    let k19: String = nb_le(k18, 55141417709727443, 7);
+    let k20: String = nb_le(k19, 20315079476508224, 7);
+    let k21: String = nb_le(k20, 20546573787238285, 7);
+    let k22: String = nb_le(k21, 32580728822729531, 7);
+    let k23: String = nb_le(k22, 54877691962935324, 7);
+    let k24: String = nb_le(k23, 70054847702070529, 7);
+    let k25: String = nb_le(k24, 2270820299181428, 7);
+    let k26: String = nb_le(k25, 54043264257046856, 7);
+    let k27: String = nb_le(k26, 20319573102557635, 7);
+    let k28: String = nb_le(k27, 32922149598021771, 7);
+    let k29: String = nb_le(k28, 37515372417075204, 7);
+    let k30: String = nb_le(k29, 54942086147110089, 7);
+    let k31: String = nb_le(k30, 252788760677192, 7);
+    let k32: String = nb_le(k31, 20489624825102336, 7);
+    let k33: String = nb_le(k32, 50400826727200389, 7);
+    let k34: String = nb_le(k33, 14699680305365259, 7);
+    let k35: String = nb_le(k34, 54900484151997899, 7);
+    let k36: String = nb_le(k35, 34747865972575208, 7);
+    let k37: String = nb_le(k36, 69268186914626420, 7);
+    let k38: String = nb_le(k37, 70053734405898689, 7);
+    let k39: String = nb_le(k38, 39767171303509320, 7);
+    let k40: String = nb_le(k39, 72057185613908564, 7);
+    nb_rt_capn_p2(k40)
 }
-pub fn nb_rt_capn_p2(code: String, a: i64, a8: i64, st: i64, ob: i64, a16: i64, ob8: i64) -> String {
-    let k1: String = nb_le(code, 54877691962935328, 7);
-    let k2: String = nb_le(k1, 70054847702332673, 7);
-    let k3: String = nb_le(k2, 55448209736, 7);
-    let k4: String = nb_le(k3, 16127705486280704, 7);
-    let k5: String = nb_le(k4, 20762903523260097, 7);
-    let k6: String = nb_le(k5, 186, 1);
-    let k7: String = nb_le(k6, a, 8);
-    let k8: String = nb_le(k7, 4578973334014797, 7);
-    let k9: String = nb_le(k8, 39208655703032584, 7);
-    let k10: String = nb_le(k9, 1535861066631256, 7);
-    let k11: String = nb_le(k10, 17425154415233357, 7);
-    let k12: String = nb_le(k11, 21914577864228864, 7);
-    let k13: String = nb_le(k12, 33164042252653705, 7);
-    let k14: String = nb_le(k13, 37520875956685060, 7);
-    let k15: String = nb_le(k14, 2351345562842322, 7);
-    let k16: String = nb_le(k15, 21673573208746179, 7);
-    let k17: String = nb_le(k16, 20284380207977611, 7);
-    let k18: String = nb_le(k17, 59256310868762755, 7);
-    let k19: String = nb_le(k18, 20556755164005492, 7);
-    let k20: String = nb_le(k19, 2721356941165705, 7);
-    let k21: String = nb_le(k20, 54404901711333571, 7);
-    let k22: String = nb_le(k21, 33354756877976553, 7);
-    let k23: String = nb_le(k22, 53215575925147922, 7);
-    let k24: String = nb_le(k23, 66378930078712777, 7);
-    let k25: String = nb_le(k24, 54469087896309057, 7);
-    let k26: String = nb_le(k25, 616385978680144, 7);
-    let k27: String = nb_le(k26, 2945425108369408, 7);
-    let k28: String = nb_le(k27, 9404254537, 7);
-    let k29: String = nb_le(k28, 32597467264026956, 7);
-    let k30: String = nb_le(k29, 65796188735621134, 7);
-    let k31: String = nb_le(k30, 48212432756232195, 7);
-    let k32: String = nb_le(k31, 3125396312, 4);
-    let k33: String = nb_le(k32, a, 8);
-    let k34: String = nb_le(k33, 58873680692415816, 7);
-    let k35: String = nb_le(k34, 8867363657, 7);
-    let k36: String = nb_le(k35, 11621599690968694, 7);
-    let k37: String = nb_le(k36, 65796187970161104, 7);
-    let k38: String = nb_le(k37, 9007202635433987, 7);
-    let k39: String = nb_le(k38, 61352515778594816, 7);
-    let k40: String = nb_le(k39, 21929567381934921, 7);
-    nb_rt_capn_p3(k40, a, a8, st, ob, a16, ob8)
+pub fn nb_rt_capn_p2(code: String) -> String {
+    let k1: String = nb_le(code, 6882955545278207, 7);
+    let k2: String = nb_le(k1, 23799242452077384, 7);
+    let k3: String = nb_le(k2, 36953242177374210, 7);
+    let k4: String = nb_le(k3, 36847901125118191, 7);
+    let k5: String = nb_le(k4, 6628462907359231, 7);
+    let k6: String = nb_le(k5, 39190206464655352, 7);
+    let k7: String = nb_le(k6, 36094169642438656, 7);
+    let k8: String = nb_le(k7, 363445635651340, 7);
+    let k9: String = nb_le(k8, 23794844540307784, 7);
+    let k10: String = nb_le(k9, 1659435031, 7);
+    let k11: String = nb_le(k10, 15632069458955080, 7);
+    let k12: String = nb_le(k11, 38641236787561288, 7);
+    let k13: String = nb_le(k12, 1535977030470460, 7);
+    let k14: String = nb_le(k13, 4302127148992840, 7);
+    let k15: String = nb_le(k14, 48148743383485355, 7);
+    let k16: String = nb_le(k15, 72040618402562827, 7);
+    let k17: String = nb_le(k16, 4504198931087103, 7);
+    let k18: String = nb_le(k17, 36381136997892096, 7);
+    let k19: String = nb_le(k18, 65162556621191111, 7);
+    let k20: String = nb_le(k19, 36589728337752064, 7);
+    let k21: String = nb_le(k20, 5765839244493054, 7);
+    let k22: String = nb_le(k21, 7998234201576257, 7);
+    let k23: String = nb_le(k22, 54189822507814744, 7);
+    let k24: String = nb_le(k23, 54958519786931317, 7);
+    let k25: String = nb_le(k24, 70231614527488328, 7);
+    let k26: String = nb_le(k25, 20486690268345983, 7);
+    let k27: String = nb_le(k26, 20270499796466959, 7);
+    let k28: String = nb_le(k27, 36970839250168019, 7);
+    let k29: String = nb_le(k28, 72055837006450881, 7);
+    let k30: String = nb_le(k29, 45181196236981247, 7);
+    let k31: String = nb_le(k30, 65567766517645312, 7);
+    let k32: String = nb_le(k31, 54547364559454155, 7);
+    let k33: String = nb_le(k32, 20498214793250538, 7);
+    let k34: String = nb_le(k33, 33144486217967827, 7);
+    let k35: String = nb_le(k34, 65535091497208600, 7);
+    let k36: String = nb_le(k35, 32863011253182595, 7);
+    let k37: String = nb_le(k36, 1332673737982328, 7);
+    let k38: String = nb_le(k37, 20478408477753803, 7);
+    let k39: String = nb_le(k38, 69894353376183435, 7);
+    let k40: String = nb_le(k39, 37973104302547584, 7);
+    nb_rt_capn_p3(k40)
 }
-pub fn nb_rt_capn_p3(code: String, a: i64, a8: i64, st: i64, ob: i64, a16: i64, ob8: i64) -> String {
-    let k1: String = nb_le(code, 38646005441288193, 7);
-    let k2: String = nb_le(k1, 17629507832279, 7);
-    let k3: String = nb_le(k2, 51791395715004928, 7);
-    let k4: String = nb_le(k3, 37441733885165578, 7);
-    let k5: String = nb_le(k4, 62352270806376128, 7);
-    let k6: String = nb_le(k5, 4646026329718785, 7);
-    let k7: String = nb_le(k6, 71624286648926210, 7);
-    let k8: String = nb_le(k7, 18270522597507071, 7);
-    let k9: String = nb_le(k8, 66078220193103871, 7);
-    let k10: String = nb_le(k9, 59471282915985670, 7);
-    let k11: String = nb_le(k10, 3507247679228138, 7);
-    let k12: String = nb_le(k11, 55721883483490691, 7);
-    let k13: String = nb_le(k12, 58829803098502146, 7);
-    let k14: String = nb_le(k13, 22671142863276873, 7);
-    let k15: String = nb_le(k14, 52047551364548856, 7);
-    let k16: String = nb_le(k15, 20776961370488830, 7);
-    let k17: String = nb_le(k16, 32124399071653929, 7);
-    let k18: String = nb_le(k17, 20269464117528620, 7);
-    let k19: String = nb_le(k18, 13577376394407945, 7);
-    let k20: String = nb_le(k19, 22673360138306377, 7);
-    let k21: String = nb_le(k20, 1276868402170881, 7);
-    let k22: String = nb_le(k21, 65311298002898951, 7);
-    let k23: String = nb_le(k22, 38641618898648758, 7);
-    let k24: String = nb_le(k23, 69911911190096882, 7);
-    let k25: String = nb_le(k24, 36952456521664766, 7);
-    let k26: String = nb_le(k25, 39767993555156263, 7);
-    let k27: String = nb_le(k26, 72057589187809292, 7);
-    let k28: String = nb_le(k27, 47689, 2);
-    let k29: String = nb_le(k28, a, 8);
-    let k30: String = nb_le(k29, 2890123373611849, 7);
-    let k31: String = nb_le(k30, 21401101900007432, 7);
-    let k32: String = nb_le(k31, 13945420824103481, 7);
-    let k33: String = nb_le(k32, 16127671726804296, 7);
-    let k34: String = nb_le(k33, 65567766521935562, 7);
-    let k35: String = nb_le(k34, 1279049850683021, 7);
-    let k36: String = nb_le(k35, 2397003003021513, 7);
-    let k37: String = nb_le(k36, 69894353362878465, 7);
-    let k38: String = nb_le(k37, 68179929940001608, 7);
-    let k39: String = nb_le(k38, 20547673289097999, 7);
-    let k40: String = nb_le(k39, 20984492444024971, 7);
-    nb_rt_capn_p4(k40, a, a8, st, ob, a16, ob8)
+pub fn nb_rt_capn_p3(code: String) -> String {
+    let k1: String = nb_le(code, 11620018433294334, 7);
+    let k2: String = nb_le(k1, 6317935455062258, 7);
+    let k3: String = nb_le(k2, 35058241657407816, 7);
+    let k4: String = nb_le(k3, 22527801454757936, 7);
+    let k5: String = nb_le(k4, 66244476061809640, 7);
+    let k6: String = nb_le(k5, 361734902677515, 7);
+    let k7: String = nb_le(k6, 39205273497534706, 7);
+    let k8: String = nb_le(k7, 361708749125704, 7);
+    let k9: String = nb_le(k8, 23515567768553665, 7);
+    let k10: String = nb_le(k9, 20274405220894784, 7);
+    let k11: String = nb_le(k10, 20496585876065161, 7);
+    let k12: String = nb_le(k11, 65796184747735337, 7);
+    let k13: String = nb_le(k12, 48212432756232195, 7);
+    let k14: String = nb_le(k13, 4504198964626264, 7);
+    let k15: String = nb_le(k14, 2305970311577600, 7);
+    let k16: String = nb_le(k15, 8866970440, 7);
+    let k17: String = nb_le(k16, 4504164571288951, 7);
+    let k18: String = nb_le(k17, 4516263561314304, 7);
+    let k19: String = nb_le(k18, 69929529157615632, 7);
+    let k20: String = nb_le(k19, 72039968520317163, 7);
+    let k21: String = nb_le(k20, 192871364415, 7);
+    let k22: String = nb_le(k21, 24896496411863808, 7);
+    let k23: String = nb_le(k22, 20482206597352264, 7);
+    let k24: String = nb_le(k23, 72057589355573641, 7);
+    let k25: String = nb_le(k24, 54189743218658120, 7);
+    let k26: String = nb_le(k25, 4495285531728244, 7);
+    let k27: String = nb_le(k26, 39205286111558275, 7);
+    let k28: String = nb_le(k27, 24583234518838016, 7);
+    let k29: String = nb_le(k28, 1101443315094337, 7);
+    let k30: String = nb_le(k29, 4222262089664897, 7);
+    let k31: String = nb_le(k30, 67546018018216381, 7);
+    let k32: String = nb_le(k31, 59645017323028479, 7);
+    let k33: String = nb_le(k32, 2470058622583278, 7);
+    let k34: String = nb_le(k33, 3204448272, 7);
+    let k35: String = nb_le(k34, 24781249843522049, 7);
+    let k36: String = nb_le(k35, 25686076618507535, 7);
+    let k37: String = nb_le(k36, 20275498409680479, 7);
+    let k38: String = nb_le(k37, 54887620493216649, 7);
+    let k39: String = nb_le(k38, 355831112, 7);
+    let k40: String = nb_le(k39, 29940811510193770, 7);
+    nb_rt_capn_p4(k40)
 }
-pub fn nb_rt_capn_p4(code: String, a: i64, a8: i64, st: i64, ob: i64, a16: i64, ob8: i64) -> String {
-    let k1: String = nb_le(code, 2965699901869304, 7);
-    let k2: String = nb_le(k1, 2463469898074440, 7);
-    let k3: String = nb_le(k2, 43321354798401864, 7);
-    let k4: String = nb_le(k3, 39768115470401534, 7);
-    let k5: String = nb_le(k4, 72057584825727096, 7);
-    let k6: String = nb_le(k5, 816401480125256, 7);
-    let k7: String = nb_le(k6, 16127671306325320, 7);
-    let k8: String = nb_le(k7, 69252238573991104, 7);
-    let k9: String = nb_le(k8, 63476215330374081, 7);
-    let k10: String = nb_le(k9, 20275038784407800, 7);
-    let k11: String = nb_le(k10, 72055132619587715, 7);
-    let k12: String = nb_le(k11, 20307382605531391, 7);
-    let k13: String = nb_le(k12, 69884466364436363, 7);
-    let k14: String = nb_le(k13, 20319573102831944, 7);
-    let k15: String = nb_le(k14, 2907715542378115, 7);
-    let k16: String = nb_le(k15, 54187544136992776, 7);
-    let k17: String = nb_le(k16, 66428094463535112, 7);
-    let k18: String = nb_le(k17, 21400994257389782, 7);
-    let k19: String = nb_le(k18, 20984489064054841, 7);
-    let k20: String = nb_le(k19, 5780442125518849, 7);
-    let k21: String = nb_le(k20, 39767145286158359, 7);
-    let k22: String = nb_le(k21, 72057583953315911, 7);
-    let k23: String = nb_le(k22, 47689, 2);
-    let k24: String = nb_le(k23, a, 8);
-    let k25: String = nb_le(k24, 58873680692743496, 7);
-    let k26: String = nb_le(k25, 13670834951063881, 7);
-    let k27: String = nb_le(k26, 20295383917789186, 7);
-    let k28: String = nb_le(k27, 20266198591571853, 7);
-    let k29: String = nb_le(k28, 38646734203650085, 7);
-    let k30: String = nb_le(k29, 70229418679290073, 7);
-    let k31: String = nb_le(k30, 20295318202482688, 7);
-    let k32: String = nb_le(k31, 1331296136120201, 7);
-    let k33: String = nb_le(k32, 123346092032, 7);
-    let k34: String = nb_le(k33, 33144250946621184, 7);
-    let k35: String = nb_le(k34, 51871399052658947, 7);
-    let k36: String = nb_le(k35, 11426315137909, 7);
-    let k37: String = nb_le(k36, 27424455903432704, 7);
-    let k38: String = nb_le(k37, 20354577617937696, 7);
-    let k39: String = nb_le(k38, 9118758504522168, 7);
-    let k40: String = nb_le(k39, 32199989506634337, 7);
-    nb_rt_capn_p5(k40, a, a8, st, ob, a16, ob8)
-}
-pub fn nb_rt_capn_p5(code: String, a: i64, a8: i64, st: i64, ob: i64, a16: i64, ob8: i64) -> String {
-    let k1: String = nb_le(code, 22639082835439474, 7);
-    let k2: String = nb_le(k1, 772956674326968, 7);
-    let k3: String = nb_le(k2, 52607822961049600, 7);
-    let k4: String = nb_le(k3, 51796957697409054, 7);
-    let k5: String = nb_le(k4, 77786152698087, 7);
-    let k6: String = nb_le(k5, 12159137284096, 6);
-    k6
+pub fn nb_rt_capn_p4(code: String) -> String {
+    let k1: String = nb_le(code, 26817543952881665, 7);
+    let k2: String = nb_le(k1, 1423867558029240, 7);
+    let k3: String = nb_le(k2, 9071462425195109, 7);
+    let k4: String = nb_le(k3, 9118758504522094, 7);
+    let k5: String = nb_le(k4, 28464575483834977, 7);
+    let k6: String = nb_le(k5, 28557011887155320, 7);
+    let k7: String = nb_le(k6, 2660, 2);
+    k7
 }

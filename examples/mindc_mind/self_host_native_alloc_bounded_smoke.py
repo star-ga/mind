@@ -205,6 +205,17 @@ def start_shape(elf: bytes, td: pathlib.Path) -> tuple[str, int] | None:
     return None
 
 
+# The prefix of the runtime, as shapes: RT_OPEN, RT_ENTRY and RT_JUMP of src/build/native_bridge/entry.rs.
+RT_PREFIX = re.compile(rb"(?:\xbf.{4}|\x48\xbf.{8}\x48\x81\xc7\x18\x02\0\0)"
+                       rb"(?:\x48\x8d\x05.{4}|\x48\xab|\x48\x83\xc0.|\x48\x05.{4}|\x48\x89\x47.)+\xe9(.{4})", re.S)
+
+
+def behind_runtime(elf: bytes, at: int) -> int:
+    """The program behind the start: `at`, or the place where the jump of the runtime that stands there goes."""
+    m = RT_PREFIX.match(elf, at)
+    return m.end() + struct.unpack("<i", m[1])[0] if m else at
+
+
 def write_exec(d: pathlib.Path, name: str, data: bytes) -> pathlib.Path:
     p = d / name
     p.write_bytes(data)
@@ -263,11 +274,13 @@ def rt_layout(layout: tuple[int, int, int] = BOUNDED) -> dict[int, int]:
     return {1: ARENA_ADDR, 2: ARENA_ADDR + 8, 3: st, 4: ob, 5: ARENA_ADDR + 16, 6: ob + 8}
 
 
-def rt_assemble(td: pathlib.Path, *defs: str) -> bytes | None:
-    """Assemble alloc_rt.s (RET0: the return-0 blob, KEEP: the one with the entry that keeps the first bytes, STEPS: the copy that counts) with the system assembler; None when unavailable."""
+def rt_assemble(td: pathlib.Path, *defs: str, heap: tuple[int, int] = (ARENA_ADDR, 1 << 30)) -> bytes | None:
+    """Assemble alloc_rt.s (RET0: the return-0 blob, KEEP: the one with the entry that keeps the first bytes, STEPS: the copy that counts) with the system assembler; None when unavailable.
+    A CAP blob has the addresses of its heap (start, bytes) in the code: the default layout, or the arena of a harness run."""
     obj, binf = td / f"alloc_rt{'_'.join(defs)}.o", td / f"alloc_rt{'_'.join(defs)}.bin"
+    syms = [d + "=1" for d in defs] + ([f"A={heap[0]:#x}", f"ARENA={heap[1]:#x}"] if "CAP" in defs else [])
     try:
-        a = subprocess.run(["as", "--64", *(x for d in defs for x in ("--defsym", d + "=1")), "-o", str(obj), str(RT / "alloc_rt.s")],
+        a = subprocess.run(["as", "--64", *(x for d in syms for x in ("--defsym", d)), "-o", str(obj), str(RT / "alloc_rt.s")],
                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=120)
         if a.returncode != 0:
             report(False, "rt/assemble", a.stderr.decode(errors="replace")[-300:])
@@ -336,8 +349,9 @@ def check_blob(tag: str, elf: bytes, raw: bytes | None, vals: dict[int, int] | N
 
 # (blob, arena bytes, mode, seed, steps, flags) of alloc_rt_harness.c. RET0 = the return-0 blob, its user entries called too. CAP = the forms of the default
 # layout, NORE without realloc. KEEP = the blob whose entry keeps the first k bytes, half of the requests go there. Mode 9 in 2 MiB: a block that ends with
-# the region and keeps all.
-RT_RUNS = (("", 0x100_0000, 9, 1, 0, ""), ("RET0", 0x20_0000, 9, 1, 0, "cr"), ("", 0x20_0000, 9, 2, 0, "c"), ("STEPS", 0x4000_0000, 5, 1, 50000, ""),
+# the region and keeps all. Mode 7: what a realloc in place leaves behind the request, in each form that has a realloc.
+RT_RUNS = (*((b, 0x20_0000, 7, 1, 0, f) for b, f in (("", ""), ("RET0", "r"), ("KEEP", "k"), ("CAP", "c"), ("CAP_RET0", "cr"), ("CAP_KEEP", "ck"))),
+           ("", 0x100_0000, 9, 1, 0, ""), ("RET0", 0x20_0000, 9, 1, 0, "cr"), ("", 0x20_0000, 9, 2, 0, "c"), ("STEPS", 0x4000_0000, 5, 1, 50000, ""),
            ("", 0x100_0000, 1, 5, 20000, ""), ("", 0x100_0000, 0, 6, 20000, ""), ("", 0x100_0000, 2, 7, 20000, ""), ("RET0", 0x2_0000, 1, 8, 20000, "cr"),
            ("CAP", 0x20_0000, 9, 3, 0, "c"), ("CAP", 0x100_0000, 0, 5, 20000, "c"), ("CAP", 0x100_0000, 2, 5, 20000, "c"), ("CAP_STEPS", 0x4000_0000, 5, 1, 20000, "c"),
            ("CAP_NORE", 0x20_0000, 9, 3, 0, "cn"), ("CAP_NORE", 0x100_0000, 0, 5, 20000, "cn"), ("CAP_RET0", 0x20_0000, 9, 3, 0, "cr"), ("CAP_RET0", 0x2_0000, 1, 8, 20000, "cr"),
@@ -352,7 +366,7 @@ def run_rt_harness(td: pathlib.Path, stop: bool = False) -> None:
     that owns each word, with a walk over the whole heap after every operation, full arenas, and the growth gate: no request looks
     at a free block, however long the program ran. stop: end at the first red run (a planted fault)."""
     exe, cc = td / "alloc_rt_harness", os.environ.get("CC", "cc")
-    if None in [rt_assemble(td, *(d.split("_") if d else ())) for d in dict.fromkeys(x[0] for x in RT_RUNS)]:
+    if rt_assemble(td) is None:
         return
     try:
         c = subprocess.run([cc, "-O2", "-w", "-o", str(exe), str(RT / "alloc_rt_harness.c")],
@@ -363,6 +377,8 @@ def run_rt_harness(td: pathlib.Path, stop: bool = False) -> None:
     if c.returncode != 0:
         return report(False, "rt/harness-build", c.stderr.decode(errors="replace")[-300:])
     for blob, arena, mode, seed, steps, flags in RT_RUNS:
+        if rt_assemble(td, *(blob.split("_") if blob else ()), heap=(0x1000_0000, arena)) is None:
+            return
         try:
             r = run([str(exe), str(td / f"alloc_rt{blob}.bin"), hex(arena), str(mode), str(seed), str(steps), flags], b"", cap=False, timeout=60 if stop else 600)
         except subprocess.TimeoutExpired:
@@ -435,7 +451,7 @@ def program_image(source: bytes) -> bytes:
 
 def default_rows(comp: pathlib.Path, base: pathlib.Path | None, td: pathlib.Path, raw: bytes | None,
                  src_dir: pathlib.Path = _HERE, only: set[str] | None = None) -> None:
-    prologue = b"\x49\xb9" + struct.pack("<Q", rt_layout_default()[3])
+    prologue = b"\xbf" + struct.pack("<I", rt_layout_default()[3] + 536) + b"\x48\x8d\x05"  # the first bytes of a CAP blob
     names = sorted([p.stem for p in DEFAULT_FIX.glob("*.mind")] + list(GENERATED_ROWS) + list(STD_UNIT_ROWS))
     drivers = {_REPO / row[1] for row in STD_UNIT_ROWS.values()}  # a driver directory holds these drivers only
     if sorted(DEFAULT_ROWS) != names or {q for d in drivers for q in d.parent.glob("*.mind")} != drivers:
@@ -457,7 +473,7 @@ def default_rows(comp: pathlib.Path, base: pathlib.Path | None, td: pathlib.Path
             continue
         elf = c[1]
         shape = start_shape(elf, td)
-        runtime = shape is not None and elf[shape[1]:shape[1] + 10] == prologue
+        runtime = shape is not None and elf[shape[1]:shape[1] + len(prologue)] == prologue
         report(shape is not None and shape[0] == cls and runtime == (cls == "RECLAIM"), f"default/{name}/class",
                f"{cls}: start {shape and shape[0]}, the runtime follows: {runtime}")
         form = "RET0" if user_alloc(source) else "CAP" if struct.pack("<I", rt_layout_default()[3] + 552) in elf else "NORE"  # a call of realloc names its word
