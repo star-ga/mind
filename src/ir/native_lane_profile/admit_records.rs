@@ -152,6 +152,14 @@ impl Source<'_> {
         env: &mut BTreeMap<String, Ty>,
     ) -> Check<Ty> {
         let of = self.node(receiver, env)?;
+        // The compiler reads no field of a record that has no name yet, and gives no reason.
+        let mut made = receiver;
+        while let Node::Paren(inner, _) = made {
+            made = inner;
+        }
+        if self.callees.records.behind_refusal && matches!(made, Node::StructLit { .. }) {
+            return reject(NO_FIELD).map_err(|r| r.located(made.span().start()));
+        }
         let found = self.callees.records.field(of, field);
         found.unwrap_or_else(|| reject(NO_FIELD))
     }

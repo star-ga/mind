@@ -19,6 +19,14 @@ fn number(pattern: &Pattern) -> bool {
     matches!(pattern, Pattern::Literal(Literal::Int(0..)))
 }
 
+/// Is `body` a way out that stands behind the arrow without braces?
+fn leaves(body: &Node) -> bool {
+    matches!(
+        body,
+        Node::Return { .. } | Node::Break { .. } | Node::Continue { .. }
+    )
+}
+
 impl Source<'_> {
     pub(super) fn sum_form(&mut self, node: &Node, env: &mut Env) -> Check<Ty> {
         let refused = || reject(names::source(node));
@@ -80,6 +88,11 @@ impl Source<'_> {
             let mut local = env.clone();
             if arm.guard.is_some() {
                 return refused();
+            }
+            // The compiler takes a way out of the arm in braces only, and gives no reason: the
+            // refusal stands at the `match`.
+            if self.callees.records.behind_refusal && leaves(&arm.body) {
+                return reject("lane.source.match");
             }
             match sums::variant(&arm.pattern) {
                 Some((variant, name)) => {

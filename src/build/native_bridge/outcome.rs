@@ -215,8 +215,8 @@ impl Program<'_> {
     /// The lines behind the words `said` of the compiler.
     pub(super) fn lines(&self, said: &str) -> String {
         let no_reason = said.lines().any(|line| line == NO_REASON);
-        let form = no_reason.then(self.form).flatten();
-        let form = form.map(|r| {
+        let form = || (self.form)().or_else(|| self.last_comma());
+        let form = no_reason.then(form).flatten().map(|r| {
             let refusal = lane_refusal(&r, self.path, self.ast, self.text, None);
             format!("error[backend-native]: {refusal}\n")
         });
@@ -226,6 +226,32 @@ impl Program<'_> {
             form.unwrap_or_default(),
             self.path
         )
+    }
+
+    /// The first call with a comma behind its last argument: the compiler reads no such comma, and
+    /// the tree of the program does not have it.
+    fn last_comma(&self) -> Option<LaneProfileRejection> {
+        let mut found: Option<usize> = None;
+        for item in &self.ast.items {
+            crate::type_checker::nerve_walk::walk(item, &mut |node| {
+                let (Node::Call { args, span, .. } | Node::Print { args, span }) = node else {
+                    return;
+                };
+                let last = args.last().map_or(span.end(), |last| last.span().end());
+                let rest = self.text.get(last..span.end()).unwrap_or_default();
+                let behind = rest.trim_start();
+                let at = last + rest.len() - behind.len();
+                if behind.starts_with(',') && found.is_none_or(|before| at < before) {
+                    found = Some(at);
+                }
+            });
+        }
+        found.map(|at| LaneProfileRejection {
+            construct: "lane.source.call",
+            at: Some(at),
+            function: None,
+            seed_module: None,
+        })
     }
 
     /// Where the program calls the C function whose declaration the compiler refused in `line`: the
