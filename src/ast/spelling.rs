@@ -140,7 +140,7 @@ pub(crate) fn ends_in_semicolon(braces: &[Span], last: &Node, form: Span) -> boo
 
 impl SourceSpelling {
     /// Is `item`, a constant or a type alias, written with `pub`?
-    #[cfg(feature = "cross-module-imports")]
+    #[cfg(any(feature = "cross-module-imports", feature = "std-surface"))]
     pub(crate) fn is_pub(&self, item: &Node) -> bool {
         !self.private_starts.contains(&item.span().start())
     }
