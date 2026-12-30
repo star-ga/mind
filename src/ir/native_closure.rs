@@ -54,7 +54,7 @@
 //!   only names whose user definition is an exact private copy of the seed's
 //!   single private definition, where either copy denotes the same function.
 //!
-//! Traversal goes through [`crate::ir::instr_bodies`], the single enumeration of
+//! Traversal goes through `crate::ir::instr_bodies`, the single enumeration of
 //! body-carrying variants, so a newly added nested-body variant cannot silently
 //! become invisible to reachability while remaining visible to the fence.
 //!

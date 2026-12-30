@@ -16,7 +16,7 @@
 //! library.
 //!
 //! This module bundles every `std/*.mind` file into the mindc binary with `include_str!`. The
-//! project loader puts the std modules that a compile loads ([`parsed_stdlib_modules_for`]) in
+//! project loader puts the std modules that a compile loads (`parsed_stdlib_modules_for`) in
 //! front of the `(module_path, AST)` pairs of `build_module_table`, so the cross-module resolver
 //! sees each imported `std.<m>` before it walks the project's own src tree.
 //!
@@ -24,7 +24,7 @@
 //! row was accepted at its import and refused at every call, so
 //! `tests/std_bundled_module_table.rs` enumerates the directory and fails
 //! on a missing row. An import of a `std` path that names no shipped module
-//! is refused at the import ([`unknown_std_import`]).
+//! is refused at the import (`unknown_std_import`).
 //!
 //! Gated entirely behind `feature = "cross-module-imports"`. Default
 //! build never compiles this file; the std/*.mind strings are only

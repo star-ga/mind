@@ -69,7 +69,7 @@ pub type FieldAccessTypes = HashMap<Span, String>;
 ///   type gives `c`'s offset. Implemented as recursive descent — every
 ///   level of nesting records its own entry in the table.
 /// - (2) **Function return** `foo().x`: the declared return type of the callee
-///   in the module's one table ([`Callees`]).
+///   in the module's one table (`Callees`).
 /// - (3) **Returned fixed-array element** `foo()[i].x`: only an exact declared
 ///   `TypeAnn::Array` whose element is a known struct, so the physical
 ///   i64/tensor carrier cannot authorize a field read.

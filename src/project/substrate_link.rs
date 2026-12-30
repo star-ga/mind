@@ -7,7 +7,7 @@
 //! Native cross-module substrate linking for shared-library emission.
 //!
 //! A `.mind` source that `import`s a self-contained `std` substrate module
-//! (see [`SUBSTRATE_MODULES`]) calls that module's functions by their bare
+//! (see `SUBSTRATE_MODULES`) calls that module's functions by their bare
 //! symbol name. Emitting the consumer alone produces a shared object whose
 //! imported symbols are UNDEFINED, so `dlopen` fails at load time:
 //!
@@ -16,7 +16,7 @@
 //! ```
 //!
 //! The fix is to compile each imported substrate module to an object, pack the
-//! objects into one static archive (see [`SubstrateArchive`]) and link it after
+//! objects into one static archive (see `SubstrateArchive`) and link it after
 //! every other object. This module owns that walk and the list of modules, so
 //! every emitter shares one implementation:
 //!
@@ -26,9 +26,9 @@
 //!
 //! Linking std code next to a program's must not change what the program's
 //! names mean: std compiles against a std-only module table
-//! ([`std_only_scope`]), a std module's colliding non-`pub` helper gets
+//! (`std_only_scope`), a std module's colliding non-`pub` helper gets
 //! internal linkage, and a program fn does only for a std member the link
-//! actually pulls ([`linkage_plan`], `private_linkage`).
+//! actually pulls (`linkage_plan`, `private_linkage`).
 //!
 //! The flat path previously had no walk at all, which is why compiling
 //! `std/io_canon.mind` — the canonical-I/O module the evidence anchor hashes
@@ -36,7 +36,7 @@
 //! LINKER wiring, never in `std/sha256.mind`, which is a complete pure-MIND
 //! FIPS-180-4 implementation.
 //!
-//! Determinism: the closure is a [`BTreeSet`] of `&'static str` module names,
+//! Determinism: the closure is a `BTreeSet` of `&'static str` module names,
 //! so archive member order is the module-name sort order, never a hash order,
 //! and the archive is written with deterministic member headers. An EMPTY
 //! closure yields no archive at all, which keeps the link byte-identical to the

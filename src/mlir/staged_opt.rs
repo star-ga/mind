@@ -27,7 +27,7 @@
 //! 2. the still-used dense constants of that output are declared as ordered
 //!    globals ([`crate::mlir::const_globals::predeclare_dense_constant_globals`]);
 //! 3. the copies that a value array needs and the pass does not see are written
-//!    out ([`crate::mlir::value_copies`]);
+//!    out (`crate::mlir::value_copies`);
 //! 4. stage B runs the rest.
 //!
 //! The pass sequence is the preset's, unchanged; printing and re-parsing

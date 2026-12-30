@@ -254,7 +254,7 @@ pub fn misplaced_std_import(path: &[String]) -> String {
     )
 }
 
-/// The declarations ([`declared_std_module`]) of [`IMPLICIT_STD_MODULES`] plus `roots` and every
+/// The declarations (`declared_std_module`) of [`IMPLICIT_STD_MODULES`] plus `roots` and every
 /// bundled module they import, transitively, in table order. One that does not parse contributes
 /// nothing, so its import stays unresolved at the use site.
 pub fn parsed_std_modules(roots: impl IntoIterator<Item = String>) -> Vec<(String, Module)> {
@@ -331,7 +331,7 @@ pub fn bundled_module_ast(module: &str) -> Option<&'static Module> {
 
 /// The bundled modules `module` loads beyond [`IMPLICIT_STD_MODULES`]: the non-implicit modules
 /// it imports, those that they import, and those that one gives on and `module` uses
-/// ([`given_on`]). Empty, and nothing parsed, where it imports none.
+/// (`given_on`). Empty, and nothing parsed, where it imports none.
 pub fn imported_std_extras(module: &Module) -> BTreeSet<&'static str> {
     let mut queue: VecDeque<String> = std_import_roots(module)
         .into_iter()
