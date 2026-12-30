@@ -197,6 +197,7 @@ import nb_opt_field;
 import nb_opt_drop;
 import nb_opt_home_image2;
 import nb_opt_home_told;
+import nb_opt_text_use;
 import nb_sum_type;
 
 // ===========================================================================
