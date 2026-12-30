@@ -1,0 +1,9 @@
+{
+  "name": "mind",
+  "description": "MIND language skill: write, port and repair .mind programs that build and run with mindc",
+  "version": "0.10.9",
+  "author": { "name": "STARGA Inc", "url": "https://mindlang.dev" },
+  "homepage": "https://mindlang.dev/docs",
+  "repository": "https://github.com/star-ga/mind",
+  "license": "Apache-2.0"
+}

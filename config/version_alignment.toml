@@ -33,6 +33,8 @@ places = [
   { repo = "mind", path = "Mind.toml", toml = "package.version" },
   { repo = "mind", path = "Cargo.lock", regex = '^name = "mind"\nversion = "([^"]+)"' },
   { repo = "mind", path = "README.md", regex = 'img\.shields\.io/badge/version-([0-9.]+)-' },
+  { repo = "mind", path = ".claude-plugin/plugin.json", json = "version" },
+  { repo = "mind", path = "skills/write-mind/SKILL.md", regex = '^For mindc ([0-9.]+)\.' },
   { repo = "mind", path = "docs/version-matrix.md", regex = '^\| \*\*mind\*\* \|[^|]*\|[^|]*\| \*\*([0-9.]+)\*\*' },
   { repo = "mind", path = "docs/version-matrix.md", regex = '^\| Current mindc release \| ([0-9.]+) \|' },
   { repo = "mind", path = "docs/version-matrix.md", regex = '^\| `~/mind/Cargo\.toml` \| `version = "([0-9.]+)"`' },

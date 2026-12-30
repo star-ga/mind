@@ -1,0 +1,12 @@
+{
+  "name": "mindlang",
+  "owner": { "name": "STARGA Inc" },
+  "description": "The plugin of the MIND language",
+  "plugins": [
+    {
+      "name": "mind",
+      "source": "./",
+      "description": "MIND language skill: write, port and repair .mind programs that build and run with mindc"
+    }
+  ]
+}

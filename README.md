@@ -565,21 +565,19 @@ Upcoming milestones and release planning live in [`/docs/roadmap.md`](docs/roadm
 
 ## Claude Code Plugin
 
-This repo is a [Claude Code plugin](https://docs.anthropic.com/en/docs/claude-code/plugins). Install it to give Claude the ability to write correct `.mind` files:
+This repo is a [Claude Code plugin](https://code.claude.com/docs/en/plugins/overview) and its own marketplace. The plugin gives Claude a guide to `.mind` programs that build and run:
 
 ```bash
-# From ClawHub
-clawhub install mind
-
-# Or directly from this repo (add to .claude/settings.json)
+claude plugin marketplace add star-ga/mind
+claude plugin install mind@mindlang
 ```
 
 **Included:**
 
 | Component | Path | Description |
 |-----------|------|-------------|
-| `write-mind` skill | `skills/write-mind/SKILL.md` | Full language reference: keywords, types, operators, EBNF grammars, std library, 4 annotated examples |
-| `mind-developer` agent | `agents/mind-developer.md` | Expert agent for writing `.mind` code — knows tensor syntax, autodiff, policy kernels |
+| `write-mind` skill | `skills/write-mind/SKILL.md` | The forms that work, each as a program with its exact output, and the usual refusals with their repair |
+| `mind-developer` agent | `agents/mind-developer.md` | An agent that writes, ports and repairs `.mind` programs, and builds and runs each one |
 
 The skill contains only public Apache 2.0 content from `star-ga/mind` and `star-ga/mind-spec`. No proprietary runtime content.
 

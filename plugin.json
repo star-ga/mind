@@ -1,7 +1,0 @@
-{
-  "name": "mind",
-  "description": "MIND language skill: write, port and repair .mind programs that build and run with mindc",
-  "version": "1.0.0",
-  "skills": ["skills/write-mind"],
-  "agents": ["agents/mind-developer.md"]
-}
