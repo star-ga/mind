@@ -1,0 +1,355 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The clear that nobody needs, part 4d: the second reading (nb_opt_clear_run.mind) of what is new in the
+// tree, and of the two names of N.
+//   - The body has two statements more and is else the declared one, node for node, but for the call
+//     `ALLOC(N)`: it is `%new(N, Z)` now, with the same node N.
+//   - The two statements are `let Z = 0;` and a question. The question runs on 144 pairs of numbers on
+//     and beside the limits, below 0 and at both ends of 64 bits: it must set Z to N (the same node) for
+//     each pair with both numbers from 1 to 2^24, and leave the 0 for each other one.
+//   - A and B are the only names of N, and each is a parameter or a `let` in front of the request, of the
+//     type i64.
+// PART RULE: intrinsics and other parts only.
+
+import nb_ast;
+import nb_opt_clear_step;
+import nb_opt_licm_scan;
+import nb_opt_rows_line;
+
+// ---- the names of N ----
+
+// The names under e go to the words 5, 6 and 8, 9 of the machine. 0 = a third one, or no sum or product.
+pub fn nbca_names(m: i64, e: i64) -> i64 {
+    let k: i64 = nblc_f(e, 0);
+    if nbrz_full(e) == 0 {
+        return 0;
+    }
+    if k == ast_int_lit() {
+        return 1;
+    }
+    if k == ast_paren() {
+        return nbca_names(m, nblc_f(e, 3));
+    }
+    if k == ast_binop() {
+        return nbca_names(m, nblc_f(e, 3)) * nbca_names(m, nblc_f(e, 4));
+    }
+    if k != ast_ident() {
+        return 0;
+    }
+    let n: i64 = nblc_f(m, 11);
+    let mut i: i64 = 0;
+    let mut known: i64 = 0;
+    while i < n {
+        known = known + nblc_hits(nblc_f(m, 0), e, nblc_f(m, 5 + i * 3), nblc_f(m, 6 + i * 3));
+        i = i + 1;
+    }
+    if known > 0 {
+        return 1;
+    }
+    if n > 1 {
+        return 0;
+    }
+    __mind_store_i64(m + 40 + n * 24, nblc_f(e, 1));
+    __mind_store_i64(m + 48 + n * 24, nblc_f(e, 2));
+    nbcr_put(m, 11, n + 1) > 0
+}
+
+// 1 iff the name [lo, hi) is a parameter of f, or a `let` among the first k statements, of the type i64.
+pub fn nbca_whole(m: i64, f: i64, body: i64, k: i64, lo: i64, hi: i64) -> i64 {
+    let buf: i64 = nblc_f(m, 0);
+    let mut ok: i64 = 0;
+    let mut i: i64 = 0;
+    while i < nblc_f(f, 6) / 2 {
+        let p: i64 = nblc_f(nblc_f(f, 4), i);
+        if nblc_hits(buf, nblc_f(p, 3), lo, hi) == 1 {
+            ok = nblc_f(p, 4) != 0 && nbrz_keeps(buf, nblc_f(p, 4)) == 1;
+        }
+        i = i + 1;
+    }
+    i = 0;
+    while i < k {
+        let s: i64 = nblc_f(nblc_f(body, 3), i);
+        if nblc_f(s, 0) == ast_let() {
+            if nblc_hits(buf, nblc_f(s, 3), lo, hi) == 1 {
+                ok = nbca_let(buf, s);
+            }
+        }
+        i = i + 1;
+    }
+    ok
+}
+
+pub fn nbca_let(buf: i64, s: i64) -> i64 {
+    let e: i64 = nblc_f(s, 5);
+    if e == 0 {
+        return 0;
+    }
+    if nblc_f(e, 0) == ast_float_lit() {
+        return 0;
+    }
+    nbrz_keeps(buf, nblc_f(s, 4)) == 1 && nbrz_full(e) == 1
+}
+
+// The two names of N. 0 = this reading does not take N.
+pub fn nbcr_two_names(m: i64, f: i64, body: i64, k: i64, n: i64) -> i64 {
+    if nbca_names(m, n) == 0 {
+        return 0;
+    }
+    if nblc_f(m, 11) != 2 {
+        return 0;
+    }
+    nbca_whole(m, f, body, k, nblc_f(m, 5), nblc_f(m, 6)) * nbca_whole(m, f, body, k, nblc_f(m, 8), nblc_f(m, 9))
+}
+
+// ---- the question ----
+
+// Number i of the twelve that the question is asked with.
+pub fn nbca_number(i: i64) -> i64 {
+    let top: i64 = 16777216;
+    if i < 4 {
+        return i - 1;
+    }
+    if i < 7 {
+        return top + i - 5;
+    }
+    if i == 7 {
+        return 360;
+    }
+    if i == 8 {
+        return 4294967297;
+    }
+    if i == 9 {
+        return 1 << 63;
+    }
+    if i == 10 {
+        return (1 << 63) + 1;
+    }
+    (1 << 63) - 1
+}
+
+// The number of a side of a comparison; -1 in word 4 of the machine when it has none.
+pub fn nbca_side(m: i64, e: i64, x: i64, y: i64) -> i64 {
+    if nblc_f(e, 0) == ast_int_lit() {
+        return nbrz_literal(nblc_f(m, 0), e);
+    }
+    if nblc_f(e, 0) == ast_ident() {
+        if nblc_hits(nblc_f(m, 0), e, nblc_f(m, 5), nblc_f(m, 6)) == 1 {
+            return x;
+        }
+        if nblc_hits(nblc_f(m, 0), e, nblc_f(m, 8), nblc_f(m, 9)) == 1 {
+            return y;
+        }
+    }
+    nbcr_stop(m)
+}
+
+// 1 = the statement s sets Z to N with A = x and B = y, 0 = it leaves Z.
+pub fn nbca_ask(m: i64, s: i64, z: i64, n: i64, x: i64, y: i64) -> i64 {
+    if nblc_f(s, 0) == ast_assign() {
+        if nblc_hits(nblc_f(m, 0), nblc_f(s, 3), nblc_f(z, 1), nblc_f(z, 2)) == 0 {
+            return nbcr_stop(m);
+        }
+        if nblc_f(s, 5) != n {
+            return nbcr_stop(m);
+        }
+        return 1;
+    }
+    if nblc_f(s, 0) != ast_if() {
+        return nbcr_stop(m);
+    }
+    if nblc_f(s, 5) != 0 {
+        return nbcr_stop(m);
+    }
+    let c: i64 = nblc_f(s, 3);
+    let arm: i64 = nblc_f(s, 4);
+    if nblc_f(c, 0) != ast_binop() {
+        return nbcr_stop(m);
+    }
+    if nblc_f(arm, 0) != ast_block() {
+        return nbcr_stop(m);
+    }
+    if nblc_f(arm, 6) != 1 {
+        return nbcr_stop(m);
+    }
+    let l: i64 = nbca_side(m, nblc_f(c, 3), x, y);
+    let r: i64 = nbca_side(m, nblc_f(c, 4), x, y);
+    let inner: i64 = nbca_ask(m, nblc_f(nblc_f(arm, 3), 0), z, n, x, y);
+    if nblc_f(c, 6) == op_ge() {
+        return inner * (l >= r);
+    }
+    if nblc_f(c, 6) == op_le() {
+        return inner * (l <= r);
+    }
+    nbcr_stop(m)
+}
+
+pub fn nbca_inside(x: i64) -> i64 {
+    x > 0 && x < 16777217
+}
+
+pub fn nbca_asked(m: i64, s: i64, z: i64, n: i64) -> i64 {
+    let mut i: i64 = 0;
+    let mut wrong: i64 = 0;
+    while i < 144 {
+        let x: i64 = nbca_number(i / 12);
+        let y: i64 = nbca_number(i % 12);
+        if nbca_ask(m, s, z, n, x, y) != nbca_inside(x) * nbca_inside(y) {
+            wrong = 1;
+        }
+        i = i + 1;
+    }
+    wrong + nblc_f(m, 4) == 0
+}
+
+// ---- the two trees ----
+
+// 1 iff the words of a and b are equal but for word `but` and word `two`.
+pub fn nbca_like(a: i64, b: i64, but: i64, two: i64) -> i64 {
+    let mut i: i64 = 0;
+    let mut ok: i64 = 1;
+    while i < 8 {
+        if i != but {
+            if i != two {
+                if nblc_f(a, i) != nblc_f(b, i) {
+                    ok = 0;
+                }
+            }
+        }
+        i = i + 1;
+    }
+    ok
+}
+
+// 1 iff `now` is the call `was` with the name `%new` and Z behind the size.
+pub fn nbca_call(buf: i64, was: i64, now: i64, z: i64) -> i64 {
+    if nblc_f(now, 0) != ast_call() {
+        return 0;
+    }
+    if nblc_f(now, 6) != 2 {
+        return 0;
+    }
+    if nblc_f(was, 5) != nblc_f(now, 5) {
+        return 0;
+    }
+    if nblc_f(was, 7) != nblc_f(now, 7) {
+        return 0;
+    }
+    let c: i64 = nblc_f(now, 3);
+    let args: i64 = nblc_f(now, 4);
+    if nblc_f(c, 0) != ast_ident() {
+        return 0;
+    }
+    if nblc_f(c, 2) - nblc_f(c, 1) != 4 {
+        return 0;
+    }
+    if nblc_f(args, 0) != nblc_f(nblc_f(was, 4), 0) {
+        return 0;
+    }
+    let at: i64 = nblc_f(c, 1);
+    // % n e w
+    if nblc_byte(buf, at) != 37 {
+        return 0;
+    }
+    if nblc_byte(buf, at + 1) != 110 {
+        return 0;
+    }
+    if nblc_byte(buf, at + 2) != 101 {
+        return 0;
+    }
+    if nblc_byte(buf, at + 3) != 119 {
+        return 0;
+    }
+    nblc_f(nblc_f(args, 1), 0) == ast_ident() && nblc_hits(buf, nblc_f(args, 1), nblc_f(z, 1), nblc_f(z, 2)) == 1
+}
+
+// 1 iff the statement t is s with the call `was` in its new form, and with it one time.
+pub fn nbca_stmt(buf: i64, s: i64, t: i64, was: i64, z: i64) -> i64 {
+    if nblc_f(t, 0) != ast_let() {
+        return 0;
+    }
+    if nbca_like(s, t, 5, 5) == 0 {
+        return 0;
+    }
+    let old: i64 = nblc_f(s, 5);
+    let new: i64 = nblc_f(t, 5);
+    if old == was {
+        return nbca_call(buf, was, new, z);
+    }
+    if nblc_f(old, 0) != ast_struct_lit() {
+        return 0;
+    }
+    if nbca_like(old, new, 4, 4) == 0 {
+        return 0;
+    }
+    let a: i64 = nblc_f(old, 4);
+    let b: i64 = nblc_f(new, 4);
+    let mut i: i64 = 0;
+    let mut calls: i64 = 0;
+    let mut other: i64 = 0;
+    while i < 3 * nblc_f(old, 6) {
+        if nblc_f(a, i) != nblc_f(b, i) {
+            // The value of a field, and it was the request: the new call. Anything else: another tree.
+            let value: i64 = nbrz_same(i % 3, 2) * nbrz_same(nblc_f(a, i), was);
+            calls = calls + value * nbca_call(buf, was, nblc_f(b, i), z);
+            other = other + 1 - value;
+        }
+        i = i + 1;
+    }
+    calls == 1 && other == 0
+}
+
+pub fn nbca_same(m: i64, body: i64, made: i64, k: i64, call: i64) -> i64 {
+    let buf: i64 = nblc_f(m, 0);
+    let n: i64 = nblc_f(body, 6);
+    let a: i64 = nblc_f(body, 3);
+    let b: i64 = nblc_f(made, 3);
+    if nbca_like(body, made, 3, 6) == 0 {
+        return 0;
+    }
+    if nblc_f(made, 6) != n + 2 {
+        return 0;
+    }
+    let mut i: i64 = 0;
+    let mut other: i64 = 0;
+    while i < n {
+        if i < k {
+            if nblc_f(a, i) != nblc_f(b, i) {
+                other = 1;
+            }
+        }
+        if i > k {
+            if nblc_f(a, i) != nblc_f(b, i + 2) {
+                other = 1;
+            }
+        }
+        i = i + 1;
+    }
+    let first: i64 = nblc_f(b, k);
+    if other != 0 {
+        return 0;
+    }
+    if nblc_f(first, 0) != ast_let() {
+        return 0;
+    }
+    if nblc_f(first, 4) != 0 {
+        return 0;
+    }
+    let z: i64 = nblc_f(first, 3);
+    let none: i64 = nblc_f(first, 5);
+    // The name of Z begins with `%`: no name of the program is hidden behind it.
+    if nblc_byte(buf, nblc_f(z, 1)) != 37 {
+        return 0;
+    }
+    if nblc_f(none, 0) != ast_int_lit() {
+        return 0;
+    }
+    if nbrz_literal(buf, none) != 0 {
+        return 0;
+    }
+    if nbca_asked(m, nblc_f(b, k + 1), z, nblc_f(nblc_f(call, 4), 0)) == 0 {
+        return 0;
+    }
+    nbca_stmt(buf, nblc_f(a, k), nblc_f(b, k + 2), call, z)
+}

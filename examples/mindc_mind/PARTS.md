@@ -840,6 +840,27 @@ Tests: `testdata/native_rows/BOXES.tsv` (programs with the exit of a model) and 
 assembler), family `boxes` of `native_lane_value_shapes_smoke.py`.
 Tests: `testdata/native_rows/` and family `rows` of `native_lane_value_shapes_smoke.py`.
 
+## The clear that nobody needs, the parts
+
+A block comes back from the allocator with zeros. A function that asks for a block and then fills all of it with two
+full loops, before anything reads it, gets it without the zeros (`// mind: native_opt = full`, the runtime that takes memory
+back). The head of `nb_opt_clear.mind` has the closed family of forms and the question in front of the request.
+
+- `nb_opt_clear.mind`: the requests of a function, the new tree, the module (`nbcl_module`, which `main.mind` calls in
+  front of every pass over the functions).
+- `nb_opt_clear_form.mind`, `_walk`: the first reading, from forms: each number as a sum of products of the two
+  names of the size and the two counters.
+- `nb_opt_clear_run.mind`, `_step`, `_list`, `_ask`: the second reading. It shares no line with the first: it runs the statements on
+  numbers with a mark for each byte, for 37 pairs of sizes and at the four corners. The head of `_run` has the proof that
+  these decide all sizes. It reads the new tree against the declared one, too. When it says no, the block is cleared as written
+  (`opt.dropped zero`).
+- `nb_opt_clear_code.mind`: the bytes of the call `%new(N, K)`, and their reader (`opt.dropped kern`: a plain request).
+- `nb_alloc_keep_rows.mind`: the runtime with the entry `rt_alloc_keep` (`alloc_rt.s` with `--defsym KEEP=1`,
+  `rt/gen_mind.py ... le8`). Only an image with such a request has it; every other image keeps its bytes.
+
+Tests: `testdata/native_rows/CLEAR.tsv`, family `clear` of `native_lane_value_shapes_smoke.py`; faults `zero_*` in
+`testdata/native_lsra/MUTANTS.txt`, `rt_keep_*` in `testdata/native_alloc_mutants.tsv`.
+
 ## The parts for columns side by side (not imported yet)
 
 `nb_opt_side*.mind` rewrite a pair of range loops that draws a block column after

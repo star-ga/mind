@@ -43,6 +43,8 @@ import nb_value_gap;
 import nb_open_end;
 import nb_array_shape;
 import nb_cond_jump;
+import nb_opt_clear;
+import nb_opt_clear_code;
 import nb_opt_cond;
 import nb_opt_turn;
 import nb_opt_turn_check;
@@ -86,6 +88,7 @@ import nbt_extern_decl;
 import nb_entry_stub;
 import nb_lastdef;
 import nb_alloc_select;
+import nb_alloc_keep_rows;
 import nb_alloc_ret0;
 import nb_strtab_index;
 import nb_lower_loop;
@@ -25874,8 +25877,12 @@ pub fn nb_rt_blob(code: String) -> String {
     nb_rt_blob_p1(code, a, a + 8, st, ob, a + 16, ob + 8)
 }
 
-// The return-0 blob (alloc_rt.s with RET0=1) when ret0 = 1, else nb_rt_blob.
+// The return-0 blob (alloc_rt.s with RET0=1) when ret0 = 1, the one with the entry that keeps bytes (KEEP=1,
+// nb_opt_clear.mind) when it is 2, else nb_rt_blob. No image needs both.
 pub fn nb_rt_blob_v(code: String, ret0: i64) -> String {
+    if ret0 == 2 {
+        return nb_rt_blob2(code, nb_arena_addr(), nb_alloc_state_addr(), nb_blob_ob());
+    }
     if ret0 == 1 {
         return nb_rt_blob1(code, nb_arena_addr(), nb_alloc_state_addr(), nb_blob_ob());
     }
@@ -25884,7 +25891,8 @@ pub fn nb_rt_blob_v(code: String, ret0: i64) -> String {
 
 // The code prefix of the image being emitted: the runtime blob for an explicit
 // layout or class RECLAIM, empty (no bytes, no shift) for class BUMP.
-// am (parts + 200): bit 0 = class RECLAIM, bit 1 = a user allocation call (return-0 blob).
+// am (parts + 200): bit 0 = class RECLAIM, bit 1 = a user allocation call (return-0 blob), bit 2 = a
+// function asks for a block that keeps bytes (KEEP blob).
 pub fn nb_rt_prefix(am: i64) -> String {
     if nb_alloc_freelist(am % 2) == 1 {
         return nb_rt_blob_v(string_new(), am / 2);
@@ -27205,6 +27213,10 @@ pub fn nb_intrinsic_id(buf: i64, lo: i64, hi: i64) -> i64 {
         if nbck_named(buf, lo, hi) != 0 {
             return nbck_named(buf, lo, hi);
         }
+        // `%new`: a request for a block whose first bytes keep what stood there (nb_opt_clear.mind).
+        if nbcw_named(buf, lo, hi) == 1 {
+            return nbcw_kind();
+        }
         return nbsu_kind(buf, lo, hi, nbrw_kind(buf, lo, hi));
     }
     // Common prefix "__mind_" guard (7 bytes). If absent, not an intrinsic, but the trap of an `assert`.
@@ -27606,6 +27618,9 @@ pub fn nb_emit_intrinsic_ctx(code: String, kind: i64, ids: i64, dst_id: i64, ctx
     }
     if nbrw_is_kind(kind) == 1 {
         return nbrw_emit(code, kind, ids, dst_id, nb_arena_addr(), nbrw_arena(nb_arena_bytes(), ctx));
+    }
+    if kind == nbcw_kind() {
+        return nbcw_emit(code, ids, dst_id, nb_alloc_state_addr());
     }
     if kind == 54 {
         return nbe_assert_trap(code);
@@ -41388,7 +41403,7 @@ pub fn nb_lower_parts_finish(lr: NbState, calls: i64, starts: i64, call_owner: i
     }
 
     let note: String = nb_build_note(string_new(), hash_addr);
-    let rod_len: i64 = nbif_length(rod, __mind_load_i64(parts + 200) / 4);
+    let rod_len: i64 = nbif_length(rod, __mind_load_i64(parts + 200) / 8);
     let rodata: String = nb_rod_to_string(string_new(), rod + 8, 0, rod_len);
     if parts == 0 {
         return 0;
@@ -41599,11 +41614,13 @@ pub fn nb_lower_parts_hb_route(tokens: Vec, src_addr: i64, hash_addr: i64, user_
     // bits 1-2 = part entry guards; bit 3 = native_opt full;
     // bit 4 = allocator class RECLAIM (nb_alloc_select.mind), stored in parts + 200; bit 5 = USER
     // allocation calls return 0, stored in parts + 200 as bit 1; bits 6 and up = the record of nbat_places.
-    // Bits 2 and up of parts + 200 = the bytes in front of the first literal (nbif_front).
+    // Bit 2 of parts + 200 = a block keeps its first bytes (nbcl_module, in front of every pass over the
+    // functions); bits 3 and up = the bytes in front of the first literal (nbif_front).
     let uses_argv: i64 = nb_fns_use_argv(src_addr, ordered, n_fns, 0) + nbp_fns_use_guard(src_addr, ordered, n_fns) + nbi_level(src_addr, ordered, n_fns, user_lo, src_len) + nbas_alloc_flag(src_addr, ordered, n_fns, user_lo, src_len, ctx) + nb_alloc_ret0_flag(tokens, src_addr, user_lo, src_len, ctx);
     __mind_store_i64(parts + 200, 0);
     if ctx == 0 {
-        __mind_store_i64(parts + 200, (uses_argv / 16) % 2 + ((uses_argv / 32) % 2) * 2 + nbif_front(nbr_full(uses_argv), nbsy_only(xt)) * 4)
+        let keeps: i64 = nbcl_module(src_addr, ordered, n_fns, uses_argv, ctx);
+        __mind_store_i64(parts + 200, (uses_argv / 16) % 2 + ((uses_argv / 32) % 2) * 2 + keeps * 4 + nbif_front(nbr_full(uses_argv), nbsy_only(xt)) * 8)
     }
     let mut uses_stream: i64 = 0;
     if ctx != 0 {
@@ -41634,7 +41651,7 @@ pub fn nb_lower_parts_hb_route(tokens: Vec, src_addr: i64, hash_addr: i64, user_
     // so the buffer cannot be scribbled past even if a caller skips the arm's
     // fail-closed window bound.
     let rod: i64 = ncl_buffer(16 + nb_ctx_literal_capacity(ctx));
-    let _front: i64 = nbif_open(rod, __mind_load_i64(parts + 200) / 4);
+    let _front: i64 = nbif_open(rod, __mind_load_i64(parts + 200) / 8);
     // The word after the literal window carries the foreign table (nbx_table_of).
     __mind_store_i64(rod + 8 + nb_ctx_literal_capacity(ctx), xt);
     // A program that calls `main` starts with a stub; `main` is then lowered as a function.
@@ -41719,7 +41736,7 @@ pub fn selftest_native_elf_hb_route(tokens: Vec, src_addr: i64, hash_addr: i64, 
     // Explicit-layout and RECLAIM images start with the allocator runtime blob (it
     // is the ELF entry and jumps to the stub / `main` that follows), so every fn
     // start also shifts by its length. BUMP images get no prefix.
-    let rt: String = nb_rt_prefix(__mind_load_i64(parts + 200) % 4);
+    let rt: String = nb_rt_prefix(__mind_load_i64(parts + 200) % 8);
     let _ss: i64 = nb_shift_starts(starts, n_fns + 1, stub_len + string_len(rt), 0);
     let image1: String = if entry_idx < 0 {
         string_push_str(nb_synth_entry(), image0)
@@ -41736,9 +41753,9 @@ pub fn selftest_native_elf_hb_route(tokens: Vec, src_addr: i64, hash_addr: i64, 
     let rodata: String = nb_parts_string(parts + 32);
     let xt: i64 = __mind_load_i64(parts + 192);
     let elf: String = if xt != 0 {
-        nbx_write_elf(image, note, rodata, calls, total_calls, call_owner, starts, xt, __mind_load_i64(parts + 200) / 4)
+        nbx_write_elf(image, note, rodata, calls, total_calls, call_owner, starts, xt, __mind_load_i64(parts + 200) / 8)
     } else {
-        nb_write_elf_front(image, note, rodata, __mind_load_i64(parts + 200) / 4)
+        nb_write_elf_front(image, note, rodata, __mind_load_i64(parts + 200) / 8)
     };
     let _f: i64 = nb_parts_free(parts);
     __mind_free(parts);

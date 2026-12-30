@@ -1,0 +1,142 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The clear that nobody needs, part 4: the second reading (nb_opt_clear.mind has the rule). It knows no
+// form of an address. It RUNS the statements from the request to the end of the loops on numbers, with a
+// mark for each byte of the block, and nothing it does depends on what the first reading found.
+//
+// WHAT IS RUN. A and B, the two names of N, have the sizes 2 to 7 (36 runs) and then 61 and 67. A byte
+// that is written two times, a store outside of [0, N) and a byte without a mark at the end are a no.
+// Beside its number each value carries (nb_opt_clear_step.mind): which of A, B, i, j stand in it, and the
+// largest it can be while the names are at most 2^24. Only literals, `+`, `-` and `*` keep a value
+// known. A product of two values with a name in common, a value that can reach 2^62, a comparison, a
+// division, a remainder, a shift, a cast, an `if`, a type of fewer bits: the value is unknown, and an
+// unknown value in an address, a bound or N is a no. The run takes no branch: a store, a loop or a call
+// with one of them in an arm of an `if` is a no. So the code is two loops with straight code in them, and
+// with n = A, m = B, i and j the two counters, for ALL sizes:
+//   H, W, N   sums of 1, n, m, n*m with whole numbers in front; H and W without i and j;
+//   a store   at c + q*i + r*j + t*i*j, where c, q, r, t are such sums, too.
+//
+// THE PROOF, one shape: two full loops from 0, a record of s bytes without a hole in each round.
+//   1. The record. The distance of two stores of a round has the form above, and in all runs it is one
+//      number. Sizes 3 to 7 have three rounds and more in both loops (asked), so each of the four names
+//      has two values and more: the distance is that number for all sizes. Below: f = the first byte of
+//      the round, and a round writes [f, f + s).
+//   2. N = s*H*W in each run, since each byte has one mark. Both sides have at most degree 2 in n and
+//      in m and are equal at six sizes of each: they are equal for all sizes.
+//   3. One size, h = H and w = W both 3 or more. The rounds cut [0, s*h*w) into runs of s bytes, so
+//      the first bytes are 0, s, 2s, ..: g = f/s takes each number from 0 to h*w - 1 one time. g has
+//      its smallest and its largest value in corners of the rounds, and the four corners add up to
+//      2*(h*w - 1), four times its mean. Turn the counters round so that g(0,0) = 0.
+//      a) h*w - 1 stands in the far corner. The other two add up to h*w - 1 as well, so t = 0. Then
+//         g = q*i + r*j, and the number 1 needs q = 1 or r = 1. r = 1: q*(h-1) + w - 1 = h*w - 1,
+//         so q = w. q = 1: r = h.
+//      b) h*w - 1 stands in a near corner, say at j = w-1 (for i the same). Then r = (h*w-1)/(w-1), so
+//         w-1 divides h-1, h >= w, r > h, and t = -2q/(w-1). For w odd, column (w-1)/2 has one number
+//         h times: no. For w even, w >= 4: w-1 is odd and divides 2q, so it divides q, q >= 3. Where is
+//         the number 1? In column 0 stand only 0, q, 2q, ... In a column j > 0 the numbers go up or down
+//         by one step, so 1 is at an end of it. The end i = 0 has r*j > 1. The ends i = h-1 lie on a
+//         line over j, 1 is the smallest on it and so at j = 0 or j = w-1: q*(h-1) = 1, no; or
+//         h*w - 1 - q*(h-1) = 1, so h-1 divides w-2, but 0 < w-2 < h-1: no.
+//      So t = 0, and (r, q) is one of (+-1, +-w) and (+-h, +-1), times s. (With w = 2 there is another
+//      one, g = i + (2h-1)*j - 2*i*j: this is why sizes with two rounds prove nothing.)
+//   4. All sizes. t is 0 at the 25 sizes 3 to 7 and has degree 1 in n and in m: t = 0. The product
+//      (r-s)(r+s)(r-s*H)(r+s*H) has at most degree 4 in n and in m and is 0 at five sizes of each, so it
+//      is 0, and one factor is 0 for all sizes: r has one of the four steps everywhere. Then
+//      (q-s*W)(q+s*W), or (q-s)(q+s), is 0 at the same 25 sizes: q has one form everywhere. c is the
+//      place of the first round of that form, equal at the 25 sizes, and so everywhere.
+//      In each of these forms the rounds cut [0, s*H*W) = [0, N) for all H >= 1 and W >= 1.
+//   5. H >= 1 and W >= 1 for all names from 1 to 2^24: a sum of degree 1 in n and in m has its smallest
+//      value in a corner, and the four corners are asked. (Without this, H = 8 - n and W = 8 - m have no
+//      round at n = m = 9, and N = s.)
+//   6. No number of the program wraps: each one stays below 2^62, for all these sizes.
+// The numbers are those of the program: nothing between the request and the loops writes a name, a
+// field or memory that is not the block, and each store of a loop lies in the block.
+// PART RULE: intrinsics and other parts only.
+
+import nb_ast;
+import nb_opt_clear_ask;
+import nb_opt_clear_list;
+import nb_opt_clear_step;
+import nb_opt_licm_scan;
+
+// One run: names A = a and B = b, from statement k on. once = 1: one round of each loop, for the
+// corners. 1 iff it came to the end of the loops and every byte has its mark (a corner has no marks).
+pub fn nbcr_one(m: i64, body: i64, k: i64, a: i64, b: i64, once: i64) -> i64 {
+    nbcr_begin(m, a, b, once);
+    let _r: i64 = nbcr_list(m, nblc_f(body, 3), nblc_f(body, 6), k, 0);
+    if nblc_f(m, 4) != 0 {
+        return 0;
+    }
+    if nblc_f(m, 16) != 1 {
+        return 0;
+    }
+    let n: i64 = nblc_f(m, 18);
+    if once == 1 {
+        return n == nbcr_bytes(m, 0, 0) * nblc_f(m, 26) * nblc_f(m, 27);
+    }
+    if nblc_f(m, 19) != n {
+        return 0;
+    }
+    if a > 2 {
+        if b > 2 {
+            return nbcr_three(m);
+        }
+    }
+    1
+}
+
+// 1 iff both loops of the last run had three rounds or more.
+pub fn nbcr_three(m: i64) -> i64 {
+    nblc_f(m, 26) > 2 && nblc_f(m, 27) > 2
+}
+
+pub fn nbcr_sizes(m: i64, body: i64, k: i64, a: i64, b: i64) -> i64 {
+    if a > 7 {
+        return 1;
+    }
+    if b > 7 {
+        return nbcr_sizes(m, body, k, a + 1, 2);
+    }
+    if nbcr_one(m, body, k, a, b, 0) == 0 {
+        return 0;
+    }
+    nbcr_sizes(m, body, k, a, b + 1)
+}
+
+pub fn nbcr_corners(m: i64, body: i64, k: i64) -> i64 {
+    let top: i64 = 16777216;
+    if nbcr_one(m, body, k, 1, 1, 1) == 0 {
+        return 0;
+    }
+    if nbcr_one(m, body, k, 1, top, 1) == 0 {
+        return 0;
+    }
+    if nbcr_one(m, body, k, top, 1, 1) == 0 {
+        return 0;
+    }
+    nbcr_one(m, body, k, top, top, 1)
+}
+
+// THE second reading: body is the declared body of function f, statement k holds the request `call`,
+// made is the new body.
+pub fn nbcr_ok(buf: i64, fns: i64, n_fns: i64, f: i64, body: i64, made: i64, k: i64, call: i64) -> i64 {
+    let m: i64 = nbcr_new(buf, fns, n_fns, call);
+    if nbcr_two_names(m, f, body, k, __mind_load_i64(nblc_f(call, 4))) == 0 {
+        return 0;
+    }
+    if nbcr_sizes(m, body, k, 2, 2) == 0 {
+        return 0;
+    }
+    if nbcr_solid(m) == 0 {
+        return 0;
+    }
+    if nbcr_one(m, body, k, 61, 67, 0) == 0 {
+        return 0;
+    }
+    if nbcr_corners(m, body, k) == 0 {
+        return 0;
+    }
+    nbca_same(m, body, made, k, call)
+}

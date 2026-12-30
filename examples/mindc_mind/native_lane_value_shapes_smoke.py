@@ -238,6 +238,12 @@ NATIVE_ONLY_CASES = ast.literal_eval((HERE / "testdata/native_libc_rows/ROWS.txt
        "objdump_required" if pre and t[1] == "0" else "objdump_forbidden" if not pre else "note": [BOX_TEST if t[0] in ROWS_IN_A_BOX else f"imul   $0x{t[2]},%rcx,%rcx"] if pre else ["sub    $0x1000000,%rax"]}
       for t in (ln.split("\t") for ln in (HERE / "testdata/native_rows/ROWS_CHECKS.tsv").read_text().splitlines() if ln[0] != "#")
       for tag, pre in (("off", ""), ("on", LICM_DIRECTIVE))], *box_cases(LICM_DIRECTIVE),
+    # The clear that nobody needs (nb_opt_clear.mind): each program fills blocks, gives them back, takes one again and adds up its bytes. Reason 0: the
+    # image asks for a block that keeps bytes (the word of the state page at 0x40fff278); for every other reason, and without the line, it does not.
+    *[{"id": f"clear_{t[0]}_{tag}", "family": "clear", "direct_feed": True, "pending_seed": True, "expect_exit": int(t[2]), "fixture": pre + t[3],
+       "objdump_required" if pre and t[1] == "0" else "objdump_forbidden": ["0x40fff278"]}
+      for t in (ln.split("\t") for ln in (HERE / "testdata/native_rows/CLEAR.tsv").read_text().splitlines() if ln[0] != "#")
+      for tag, pre in (("off", ""), ("on", LICM_DIRECTIVE))],
     {"id": "narrow_wrap_edges", "family": "values", "direct_feed": True, "expect_exit": 63,
      "fixture": "testdata/native_lane_values/narrow_wrap_edges.mind"},  # one bit per W0 descriptor width
     {"id": "i32_param_range", "family": "values", "direct_feed": True, "expect_exit": 63,

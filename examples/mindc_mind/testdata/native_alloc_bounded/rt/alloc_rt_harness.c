@@ -1,6 +1,7 @@
 // Model test of the allocator runtime (alloc_rt.s): BLOB ARENA MODE SEED STEPS [FLAGS]
 // FLAGS: c = capped (default layout: OB = A, no overflow region, a full arena exits 70), r = the blob
-// is the return-0 form and its user entries are called too, l = the whole heap is walked now and then only.
+// is the return-0 form and its user entries are called too, l = the whole heap is walked now and then only,
+// k = the blob has the entry that keeps the first k bytes, and half of the requests go there.
 // MODE: 0, 1, 6 random alloc / free / realloc with sizes of many kinds, 2 lists that grow in turn,
 // 3 a stack, 4 a queue, 5 the growth gate (a blob assembled with STEPS=1), 9 the edges of each size.
 // The model owns each word of each live block, knows which block the text of alloc_rt.s promises for a
@@ -17,7 +18,7 @@
 #include <fcntl.h>
 typedef uint64_t u; typedef int64_t i;
 static u A, AB, ST, OB; static int cap, ret0, light; static long step;
-static u fa, ff, fr, ua, ur; static uint32_t *ownP, *ownO;
+static u fa, ff, fr, ua, ur, fk, stood; static uint32_t *ownP, *ownO;
 #define W(a) (*(volatile u *)(u)(a))
 #define FM 0xffffffffu
 static void die(const char *m, u a, u b) { printf("RED step %ld: %s %lx %lx\n", step, m, a, b); fflush(stdout); _exit(3); }
@@ -69,7 +70,7 @@ static void chk(void) {
     }
     if (l != f) die("free blocks in no list", l, f);
     for (int k = 8; k < 64; k++) if (W(ST + 8 * (u)k)) die("word of the state page", k, W(ST + 8 * (u)k));
-    for (int k = 65; k < 83; k++) if ((k < 67 || k > 74) && W(ST + 8 * (u)k)) die("word of the state page", k, W(ST + 8 * (u)k));
+    for (int k = 65; k < 83; k++) if ((k < 67 || k > 74) && (k != 79 || !fk) && W(ST + 8 * (u)k)) die("word of the state page", k, W(ST + 8 * (u)k));
 }
 #define ML 300000
 static u P[ML], N[ML], I[ML]; // address, size and number of each live block
@@ -91,12 +92,15 @@ static void sn(void) { if (small) memcpy(snap, (void *)A, AB); }
 static void same(const char *m) { if (small) for (u k = 0; k < AB / 8; k++) if (snap[k] != W(A + 8 * k) && A + 8 * k != ST + 592 && A + 8 * k != ST) die(m, A + 8 * k, W(A + 8 * k)); }
 static u al(u n, int user) {
     u r = rnd8(n), w = want(r), t = top(); if (user) sn();
-    u p = (u)rc(user ? ua : fa, 0, n); ops[0]++;
+    // k: a part of the block, all of it, nothing, and numbers that are no part of it (the whole block is cleared then)
+    u kv = 0, z0 = 0; int kp = fk && !user && R() % 2; if (kp) { u q = R() % 8; kv = q < 3 ? n : q < 6 ? R() % (n + 1) : q == 6 ? 0 : R() % 2 ? n + 1 + R() % 9 : ~0ULL - R() % 99; z0 = kv <= n ? kv & ~7ULL : 0; }
+    u p = (u)rc(kp ? fk : user ? ua : fa, kv, n); ops[0]++;
     if (!p) { if (!user) die("alloc gave 0", n, 0); if (w) die("0 with a free block that fits", n, w); if (t + 8 + r <= ST) die("0 with room at the cursor", n, t); same("0 but the heap changed"); ops[3]++; return 0; }
     if (w) { if (p != w) die("not the block of the first list", p, w); if (t <= ST && top() != t) die("cursor moved", t, top()); }
     else if (p != t + 8 && p != OB + 8) die("not at the cursor", p, t + 8);
     u hs = W(p - 8) & ~7ULL; if (hs < r) die("size of the block", hs, r); if (!w && hs != up(r) && !(t <= ST && t + 8 + up(r) > ST && hs == r)) die("size at the cursor", hs, up(r)); if (w && hs >= up(r) + 32) die("rest not split off", hs, up(r));
-    for (u k = 0; k < hs; k += 8) if (W(p + k)) die("alloc not zero", p, k);
+    for (u k = 0; k < z0; k += 8) stood += W(p + k) != 0;
+    for (u k = z0; k < hs; k += 8) if (W(p + k)) die("alloc not zero", p, k);
     P[nl] = p; N[nl] = n; I[nl] = nid++; take(p, n, I[nl]); fil(p, n, I[nl], 0); nl++; return p;
 }
 static void fre(long k) { ver(P[k], N[k], I[k], "DAMAGED before free"); drop(P[k], N[k], I[k]); if (rc(ff, P[k], 0x77)) die("free ret", 0, 0); ops[1]++; }
@@ -126,7 +130,7 @@ static void setup(const char *bin) {
     u v[7] = {0, A, A + 8, ST, OB, A + 16, OB + 8};
     for (size_t k = 0; k + 8 <= n; k++) if (c[k] >= 1 && c[k] <= 6 && !memcmp(c + k + 1, "\x11\x11\x11\x11\x11\x11\x11", 7)) { memcpy(c + k, v + c[k], 8); k += 7; }
     c[n] = 0xc3; u ax = 0; (void)ax; asm volatile("call *%%rbx" : "=a"(ax) : "b"(c) : "rcx", "rdx", "rsi", "rdi", "r8", "r9", "r10", "r11", "memory", "cc");
-    fa = W(ST + 536); ff = W(ST + 544); fr = W(ST + 552); ua = W(ST + 576); ur = W(ST + 584); if (ret0 && !ua) die("no ret0 entries", 0, 0);
+    fa = W(ST + 536); ff = W(ST + 544); fr = W(ST + 552); ua = W(ST + 576); ur = W(ST + 584); if (ret0 && !ua) die("no ret0 entries", 0, 0); if (fk) { fk = W(ST + 632); if (!fk) die("no entry that keeps", 0, 0); }
 }
 static int status(void (*f)(void)) { fflush(stdout); pid_t p = fork(); if (!p) { dup2(open("/dev/null", 1), 2); f(); _exit(0); } int s; waitpid(p, &s, 0); return WIFEXITED(s) ? WEXITSTATUS(s) : 1000 + WTERMSIG(s); }
 
@@ -186,7 +190,7 @@ static void growth(long n) {
 }
 int main(int c, char **v) {
     A = getenv("HA") ? strtoull(getenv("HA"), 0, 16) : 0x10000000; AB = strtoull(v[2], 0, 0); int mode = atoi(v[3]); x_ ^= strtoull(v[4], 0, 0) * 0x9E3779B97F4A7C15ULL; long steps = atol(v[5]);
-    cap = c > 6 && strchr(v[6], 'c'); ret0 = c > 6 && strchr(v[6], 'r'); light = c > 6 && strchr(v[6], 'l'); ST = A + AB - 4096; OB = cap ? A : getenv("HOB") ? strtoull(getenv("HOB"), 0, 16) : 0x200000000ULL; small = AB <= sizeof snap; setup(v[1]); chk();
+    cap = c > 6 && strchr(v[6], 'c'); ret0 = c > 6 && strchr(v[6], 'r'); light = c > 6 && strchr(v[6], 'l'); fk = c > 6 && strchr(v[6], 'k'); ST = A + AB - 4096; OB = cap ? A : getenv("HOB") ? strtoull(getenv("HOB"), 0, 16) : 0x200000000ULL; small = AB <= sizeof snap; setup(v[1]); chk();
     if (mode == 9) { edge(); }
     if (mode == 5) { growth(steps); return 0; }
     int ev = light ? 499 : 1;
@@ -204,4 +208,5 @@ int main(int c, char **v) {
     if (mode == 3) for (step = 1; step <= steps; step++) { if (nl == 0 || (nl < 3000 && R() % 100 < 52)) al(sz(R() % 2), 0); else fre(--nl); if (step % ev == 0) chk(); }
     if (mode == 4) { static u q0; for (step = 1; step <= steps; step++) { if (nl < 200 || (nl < 2000 && R() % 100 < 50)) al(sz(1), 0); else { fre(0); nl--; memmove(P, P + 1, 8 * nl); memmove(N, N + 1, 8 * nl); memmove(I, I + 1, 8 * nl); } if (step % ev == 0) chk(); } (void)q0; }
     chk(); for (long k = 0; k < nl; k++) ver(P[k], N[k], I[k], "DAMAGED at the end"); while (nl) del(R() % nl), (nl % 50 == 0 ? chk() : (void)0); chk(); if (top() <= ST ? W(A) != 0 : top() != OB) die("cursor not back", W(A), 0);
-    printf("GREEN mode %d seed %s arena %lx flags %s: %ld steps, places %016lx, alloc %lu free %lu realloc %lu zero-answers %lu%s\n", mode, v[4], AB, c > 6 ? v[6] : "-", steps, places, ops[0], ops[1], ops[2], ops[3], W(ST + 512) ? ", overflow used" : ""); return 0; }
+    if (fk && steps && !stood) die("no old byte stood in any block: the entry clears all", 0, 0);
+    printf("GREEN mode %d seed %s arena %lx flags %s: %ld steps, places %016lx, alloc %lu free %lu realloc %lu zero-answers %lu kept words %lu%s\n", mode, v[4], AB, c > 6 ? v[6] : "-", steps, places, ops[0], ops[1], ops[2], ops[3], stood, W(ST + 512) ? ", overflow used" : ""); return 0; }

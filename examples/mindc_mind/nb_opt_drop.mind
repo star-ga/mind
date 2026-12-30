@@ -29,6 +29,10 @@ pub fn nbdr_keep() -> i64 {
 pub fn nbdr_test() -> i64 {
     1953719668
 }
+// A block that keeps its clear (nb_opt_clear.mind); PLACE is the request.
+pub fn nbdr_zero() -> i64 {
+    1869768058
+}
 pub fn nbdr_turn() -> i64 {
     1852994932
 }

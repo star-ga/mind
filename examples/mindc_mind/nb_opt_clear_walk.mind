@@ -1,0 +1,491 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The clear that nobody needs, part 2b: the walk of the first reading (nb_opt_clear.mind has the rule)
+// over the statements from the request to the last round. Each statement and each expression has an arm
+// here or the answer is no, and each arm goes into all children of its node. A list of statements gives
+// 0 = no, 1 = the loops are over and each byte is written, 2 = its end, and no loop stood in it.
+// PART RULE: intrinsics and other parts only.
+
+import nb_assert;
+import nb_ast;
+import nb_opt_clear_form;
+import nb_opt_licm_facts;
+import nb_opt_rows_env;
+import nb_opt_rows_walk;
+
+// 1 iff the statements behind the request `call` (statement k of the body) write each byte of its block.
+pub fn nbcl_covers(cx: i64, body: i64, k: i64, call: i64) -> i64 {
+    let _n: i64 = nbcl_set(cx, 7, 0) + nbcl_set(cx, 12, 0) + nbcl_set(cx, 13, 0);
+    let _s: i64 = nbcl_set(cx, 8, 20000);
+    let _c: i64 = nbcl_set(cx, 15, call);
+    let size: i64 = __mind_load_i64(nbl_f(call, 4));
+    if nbcl_names(cx, size) == 0 {
+        return 0;
+    }
+    if nbcl_w(cx, 7) != 2 {
+        return 0;
+    }
+    let n: i64 = nbcl_eval(cx, size, 0);
+    if n == 0 {
+        return 0;
+    }
+    if nbl_f(n, 0) != 0 {
+        return 0;
+    }
+    let _z: i64 = nbcl_set(cx, 14, n);
+    nbcl_list(cx, nbl_f(body, 3), nbl_f(body, 6), k, 0, 0) == 1
+}
+
+pub fn nbcl_step(cx: i64) -> i64 {
+    nbcl_set(cx, 8, nbcl_w(cx, 8) - 1) > 0
+}
+
+// The statements i to n of sa. depth = how many loops of the rule are open.
+pub fn nbcl_list(cx: i64, sa: i64, n: i64, i: i64, env: i64, depth: i64) -> i64 {
+    if i >= n {
+        return 2;
+    }
+    if nbcl_step(cx) == 0 {
+        return 0;
+    }
+    let s: i64 = __mind_load_i64(sa + i * 8);
+    let k: i64 = nbl_f(s, 0);
+    if k == ast_let() {
+        let v: i64 = nbcl_eval(cx, nbl_f(s, 5), env);
+        if v == 0 {
+            return 0;
+        }
+        if nbcl_counts(cx, nbl_f(s, 3), depth) == 1 {
+            return 0;
+        }
+        return nbcl_list(cx, sa, n, i + 1, nbcl_bind(env, nbl_f(s, 3), nbcl_typed(cx, v, nbl_f(s, 4))), depth);
+    }
+    let r: i64 = nbcl_stmt(cx, s, k, env, depth);
+    if r != 2 {
+        return r;
+    }
+    nbcl_list(cx, sa, n, i + 1, env, depth)
+}
+
+// 1 iff the name is that of the counter of an open loop: a second `let` of it may change the steps.
+pub fn nbcl_counts(cx: i64, name: i64, open: i64) -> i64 {
+    if open == 0 {
+        return 0;
+    }
+    if nbl_named(nbcl_w(cx, 0), nbcl_w(cx, 16 + open), nbl_f(name, 1), nbl_f(name, 2)) == 1 {
+        return 1;
+    }
+    nbcl_counts(cx, name, open - 1)
+}
+
+// 1 iff the counter c of the inner loop gets its 0 in each round of the outer one: its `let` stands in
+// the body of that loop, or in a function that the body calls. One from in front goes on where it was.
+pub fn nbcl_anew(cx: i64, env: i64, c: i64, depth: i64) -> i64 {
+    if depth == 0 {
+        return 1;
+    }
+    if env == 0 {
+        return 0;
+    }
+    if env == nbcl_w(cx, 16) {
+        return 0;
+    }
+    if nbl_f(env, 1) == 0 {
+        return 0;
+    }
+    if nbl_named(nbcl_w(cx, 0), nbl_f(env, 1), nbl_f(c, 1), nbl_f(c, 2)) == 1 {
+        return 1;
+    }
+    nbcl_anew(cx, nbl_f(env, 0), c, depth)
+}
+
+// The value v through a binding of the declared type t: a narrow type may cut it.
+pub fn nbcl_typed(cx: i64, v: i64, t: i64) -> i64 {
+    if nbl_f(v, 0) == 2 {
+        return v;
+    }
+    if nbrw_wide_type(nbcl_w(cx, 0), t) == 1 {
+        return v;
+    }
+    nbcl_other()
+}
+
+pub fn nbcl_stmt(cx: i64, s: i64, k: i64, env: i64, depth: i64) -> i64 {
+    if k == ast_while() {
+        return nbcl_loop(cx, s, env, depth);
+    }
+    if k == ast_if() {
+        return nbcl_check(cx, s, env);
+    }
+    if k == ast_call() {
+        return nbcl_call(cx, s, env, depth);
+    }
+    if nbcl_eval(cx, s, env) == 0 {
+        return 0;
+    }
+    2
+}
+
+// An `assert`: `if COND { trap }`, or with the trap in the other arm.
+pub fn nbcl_check(cx: i64, s: i64, env: i64) -> i64 {
+    if nbcl_eval(cx, nbl_f(s, 3), env) == 0 {
+        return 0;
+    }
+    nbcl_traps(cx, nbl_f(s, 4)) * nbcl_traps(cx, nbl_f(s, 5)) * 2
+}
+
+// 1 iff the block holds only the trap of an `assert` and whole numbers of the source.
+pub fn nbcl_traps(cx: i64, b: i64) -> i64 {
+    if b == 0 {
+        return 1;
+    }
+    if nbl_f(b, 0) != ast_block() {
+        return nbcl_trap(cx, b);
+    }
+    nbcl_traps_from(cx, nbl_f(b, 3), nbl_f(b, 6), 0)
+}
+
+pub fn nbcl_traps_from(cx: i64, sa: i64, n: i64, i: i64) -> i64 {
+    if i >= n {
+        return 1;
+    }
+    if nbcl_trap(cx, __mind_load_i64(sa + i * 8)) == 0 {
+        return 0;
+    }
+    nbcl_traps_from(cx, sa, n, i + 1)
+}
+
+pub fn nbcl_trap(cx: i64, s: i64) -> i64 {
+    let k: i64 = nbl_f(s, 0);
+    if k == ast_int_lit() {
+        return 1;
+    }
+    if k != ast_call() {
+        return 0;
+    }
+    let c: i64 = nbl_f(s, 3);
+    nbat_kind(nbcl_w(cx, 0), nbl_f(c, 1), nbl_f(c, 2)) == 121
+}
+
+// ---- calls as statements ----
+
+pub fn nbcl_call(cx: i64, s: i64, env: i64, depth: i64) -> i64 {
+    let c: i64 = nbl_f(s, 3);
+    let bytes: i64 = nbrw_store_bytes(nbcl_w(cx, 0), c);
+    if bytes > 0 {
+        return nbcl_store(cx, nbl_f(s, 4), env, depth, bytes);
+    }
+    let g: i64 = nbcl_callee(cx, s);
+    if g == 0 {
+        return nbcl_trap(cx, s) * 2;
+    }
+    let body: i64 = nbl_f(g, 5);
+    let n: i64 = nbl_f(s, 6);
+    if body == 0 {
+        return 0;
+    }
+    if nbl_f(body, 0) != ast_block() {
+        return 0;
+    }
+    if nbl_f(g, 6) != n * 2 {
+        return 0;
+    }
+    let inner: i64 = nbcl_params(cx, nbl_f(g, 4), nbl_f(s, 4), n, 0, env, nbcl_bind(0, 0, 0));
+    if inner == 0 {
+        return 0;
+    }
+    nbcl_list(cx, nbl_f(body, 3), nbl_f(body, 6), 0, inner, depth)
+}
+
+pub fn nbcl_params(cx: i64, params: i64, args: i64, n: i64, i: i64, env: i64, acc: i64) -> i64 {
+    if i >= n {
+        return acc;
+    }
+    let p: i64 = __mind_load_i64(params + i * 8);
+    let v: i64 = nbcl_eval(cx, __mind_load_i64(args + i * 8), env);
+    if v == 0 {
+        return 0;
+    }
+    nbcl_params(cx, params, args, n, i + 1, env, nbcl_bind(acc, nbl_f(p, 3), nbcl_typed(cx, v, nbl_f(p, 4))))
+}
+
+pub fn nbcl_store(cx: i64, args: i64, env: i64, depth: i64, bytes: i64) -> i64 {
+    let n: i64 = nbcl_w(cx, 12);
+    if depth != 2 {
+        return 0;
+    }
+    if n >= 8 {
+        return 0;
+    }
+    let at: i64 = nbcl_eval(cx, __mind_load_i64(args), env);
+    if at == 0 {
+        return 0;
+    }
+    if nbl_f(at, 0) != 1 {
+        return 0;
+    }
+    if nbcl_eval(cx, __mind_load_i64(args + 8), env) == 0 {
+        return 0;
+    }
+    __mind_store_i64(nbcl_w(cx, 11) + n * 16, at);
+    __mind_store_i64(nbcl_w(cx, 11) + n * 16 + 8, bytes);
+    nbcl_set(cx, 12, n + 1) * 0 + 2
+}
+
+// ---- the loops ----
+
+// `while C < HI { ..; C = C + 1; }` with C = 0 in front of it.
+pub fn nbcl_loop(cx: i64, w: i64, env: i64, depth: i64) -> i64 {
+    let cond: i64 = nbl_f(w, 3);
+    let body: i64 = nbl_f(w, 4);
+    if depth > 1 {
+        return 0;
+    }
+    if nbl_f(cond, 0) != ast_binop() {
+        return 0;
+    }
+    if nbl_f(cond, 6) != op_lt() {
+        return 0;
+    }
+    if nbl_f(body, 0) != ast_block() {
+        return 0;
+    }
+    let c: i64 = nbl_f(cond, 3);
+    let n: i64 = nbl_f(body, 6);
+    if nbl_f(c, 0) != ast_ident() {
+        return 0;
+    }
+    if n <= 0 {
+        return 0;
+    }
+    if nbcl_steps(cx, __mind_load_i64(nbl_f(body, 3) + (n - 1) * 8), c) * nbcl_from_zero(nbcl_look(cx, env, c)) == 0 {
+        return 0;
+    }
+    if nbcl_anew(cx, env, c, depth) == 0 {
+        return 0;
+    }
+    let to: i64 = nbcl_eval(cx, nbl_f(cond, 4), env);
+    if to == 0 {
+        return 0;
+    }
+    if nbl_f(to, 0) != 0 {
+        return 0;
+    }
+    if nbcl_free_of(to, 12, 0) != 1 {
+        return 0;
+    }
+    if nbcl_grows(to, 0, 0) != 1 {
+        return 0;
+    }
+    let _b: i64 = nbcl_set(cx, 9 + depth, to) + nbcl_set(cx, 13, nbcl_w(cx, 13) + depth);
+    let round: i64 = nbcl_bind(env, c, nbcl_one(0, 4 + depth * 4, 1));
+    let _c: i64 = nbcl_set(cx, 17 + depth, c) + nbcl_set(cx, 16, round);
+    let r: i64 = nbcl_list(cx, nbl_f(body, 3), n - 1, 0, round, depth + 1);
+    if r != 2 {
+        return 0;
+    }
+    if depth == 1 {
+        return 2;
+    }
+    nbcl_filled(cx)
+}
+
+pub fn nbcl_from_zero(v: i64) -> i64 {
+    if nbl_f(v, 0) != 0 {
+        return 0;
+    }
+    nbcl_free_of(v, 15, 0) * (nbcl_c(v, 0) == 0)
+}
+
+// 1 iff s is `C = C + 1`.
+pub fn nbcl_steps(cx: i64, s: i64, c: i64) -> i64 {
+    if nbl_f(s, 0) != ast_assign() {
+        return 0;
+    }
+    let v: i64 = nbl_f(s, 5);
+    if nbl_f(v, 0) != ast_binop() {
+        return 0;
+    }
+    if nbl_f(v, 6) != op_add() {
+        return 0;
+    }
+    let a: i64 = nbl_f(v, 3);
+    let one: i64 = nbl_f(v, 4);
+    if nbl_f(a, 0) != ast_ident() {
+        return 0;
+    }
+    if nbl_f(one, 0) != ast_int_lit() {
+        return 0;
+    }
+    let buf: i64 = nbcl_w(cx, 0);
+    if nbrw_lit(buf, one) != 1 {
+        return 0;
+    }
+    nbl_named(buf, c, nbl_f(a, 1), nbl_f(a, 2)) * nbl_named(buf, c, nbl_f(nbl_f(s, 3), 1), nbl_f(nbl_f(s, 3), 2))
+}
+
+// ---- expressions: the value, or 0 when the tree does more than calculate ----
+
+pub fn nbcl_eval(cx: i64, e: i64, env: i64) -> i64 {
+    if e == 0 {
+        return 0;
+    }
+    if nbcl_step(cx) == 0 {
+        return 0;
+    }
+    let k: i64 = nbl_f(e, 0);
+    if k == ast_int_lit() {
+        return nbcl_number(nbrw_lit(nbcl_w(cx, 0), e));
+    }
+    if k == ast_float_lit() {
+        return nbcl_other();
+    }
+    if k == ast_ident() {
+        return nbcl_wide(e, nbcl_look(cx, env, e));
+    }
+    if k == ast_paren() {
+        return nbcl_eval(cx, nbl_f(e, 3), env);
+    }
+    if k == ast_binop() {
+        let a: i64 = nbcl_eval(cx, nbl_f(e, 3), env);
+        if a == 0 {
+            return 0;
+        }
+        let b: i64 = nbcl_eval(cx, nbl_f(e, 4), env);
+        if b == 0 {
+            return 0;
+        }
+        return nbcl_wide(e, nbcl_op(nbl_f(e, 6), a, b));
+    }
+    if nbrw_wraps(k) == 1 {
+        if nbcl_eval(cx, nbl_f(e, 3), env) == 0 {
+            return 0;
+        }
+        return nbcl_other();
+    }
+    nbcl_eval_more(cx, e, k, env)
+}
+
+pub fn nbcl_number(v: i64) -> i64 {
+    if nbcl_small(v) == 0 {
+        return nbcl_other();
+    }
+    nbcl_one(0, 0, v)
+}
+
+// v when the type word of node e keeps 64 bits, else a value that nobody knows.
+pub fn nbcl_wide(e: i64, v: i64) -> i64 {
+    if nbl_f(v, 0) == 2 {
+        return v;
+    }
+    if nbrw_wide_node(e) == 1 {
+        return v;
+    }
+    nbcl_other()
+}
+
+pub fn nbcl_eval_more(cx: i64, e: i64, k: i64, env: i64) -> i64 {
+    if k == ast_field() {
+        let r: i64 = nbcl_eval(cx, nbl_f(e, 3), env);
+        if r == 0 {
+            return 0;
+        }
+        if nbl_f(r, 0) != 2 {
+            return 0;
+        }
+        return nbcl_wide(e, nbcl_field(cx, r, nbl_f(e, 4), nbl_f(e, 5), 0));
+    }
+    if k == ast_struct_lit() {
+        return nbcl_record(cx, e, env);
+    }
+    if k == ast_if() {
+        if nbcl_eval(cx, nbl_f(e, 3), env) == 0 {
+            return 0;
+        }
+        if nbcl_arm(cx, nbl_f(e, 4), env) * nbcl_arm(cx, nbl_f(e, 5), env) == 0 {
+            return 0;
+        }
+        return nbcl_other();
+    }
+    if k != ast_call() {
+        return 0;
+    }
+    if e == nbcl_w(cx, 15) {
+        return nbcl_one(1, 0, 0);
+    }
+    if nbcl_is_request(cx, e) == 0 {
+        return 0;
+    }
+    if nbcl_eval(cx, __mind_load_i64(nbl_f(e, 4)), env) == 0 {
+        return 0;
+    }
+    nbcl_other()
+}
+
+// 1 iff an arm of an `if` value only calculates: `let` and expressions.
+pub fn nbcl_arm(cx: i64, b: i64, env: i64) -> i64 {
+    if b == 0 {
+        return 0;
+    }
+    if nbl_f(b, 0) != ast_block() {
+        return nbcl_eval(cx, b, env) != 0;
+    }
+    nbcl_arm_from(cx, nbl_f(b, 3), nbl_f(b, 6), 0, env)
+}
+
+pub fn nbcl_arm_from(cx: i64, sa: i64, n: i64, i: i64, env: i64) -> i64 {
+    if i >= n {
+        return 1;
+    }
+    let s: i64 = __mind_load_i64(sa + i * 8);
+    if nbl_f(s, 0) == ast_let() {
+        if nbcl_eval(cx, nbl_f(s, 5), env) == 0 {
+            return 0;
+        }
+        return nbcl_arm_from(cx, sa, n, i + 1, nbcl_bind(env, nbl_f(s, 3), nbcl_other()));
+    }
+    if nbcl_eval(cx, s, env) == 0 {
+        return 0;
+    }
+    nbcl_arm_from(cx, sa, n, i + 1, env)
+}
+
+// The record that a literal makes: its fields as rows of first byte, last byte, value.
+pub fn nbcl_record(cx: i64, e: i64, env: i64) -> i64 {
+    let n: i64 = nbl_f(e, 6);
+    let rows: i64 = __mind_alloc(n * 24 + 8);
+    if nbcl_record_from(cx, nbl_f(e, 4), n, 0, env, rows) == 0 {
+        return 0;
+    }
+    let r: i64 = nbcl_value(2);
+    __mind_store_i64(r + 8, rows);
+    __mind_store_i64(r + 16, n);
+    r
+}
+
+pub fn nbcl_record_from(cx: i64, fields: i64, n: i64, i: i64, env: i64, rows: i64) -> i64 {
+    if i >= n {
+        return 1;
+    }
+    let v: i64 = nbcl_eval(cx, __mind_load_i64(fields + i * 24 + 16), env);
+    if v == 0 {
+        return 0;
+    }
+    __mind_store_i64(rows + i * 24, __mind_load_i64(fields + i * 24));
+    __mind_store_i64(rows + i * 24 + 8, __mind_load_i64(fields + i * 24 + 8));
+    __mind_store_i64(rows + i * 24 + 16, v);
+    nbcl_record_from(cx, fields, n, i + 1, env, rows)
+}
+
+pub fn nbcl_field(cx: i64, r: i64, lo: i64, hi: i64, i: i64) -> i64 {
+    if i >= nbl_f(r, 2) {
+        return nbcl_other();
+    }
+    let row: i64 = nbl_f(r, 1) + i * 24;
+    if nbl_span_eq(nbcl_w(cx, 0), nbl_f(row, 0), nbl_f(row, 1), lo, hi) == 1 {
+        return nbl_f(row, 2);
+    }
+    nbcl_field(cx, r, lo, hi, i + 1)
+}

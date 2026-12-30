@@ -1,0 +1,479 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The clear that nobody needs, part 4c: the statements and expressions of the second reading
+// (nb_opt_clear_run.mind), on the machine of nb_opt_clear_step.mind. Each kind of node has an arm here or
+// the machine stops.
+// PART RULE: intrinsics and other parts only.
+
+import nb_assert;
+import nb_ast;
+import nb_lastdef;
+import nb_opt_clear_step;
+import nb_opt_licm_scan;
+import nb_opt_rows_line;
+
+// The statements i to n of sa, in their order, until the loops are over or the machine stops.
+pub fn nbcr_list(m: i64, sa: i64, n: i64, i: i64, env: i64) -> i64 {
+    if i >= n {
+        return 0;
+    }
+    if nblc_f(m, 16) != 0 {
+        return 0;
+    }
+    if nbcr_runs(m) == 0 {
+        return 0;
+    }
+    let s: i64 = __mind_load_i64(sa + i * 8);
+    if nblc_f(s, 0) == ast_let() {
+        let v: i64 = nbcr_through(m, nbcr_eval(m, nblc_f(s, 5), env), nbrz_keeps(nblc_f(m, 0), nblc_f(s, 4)));
+        let nm: i64 = nblc_f(s, 3);
+        if nbcr_steady(m, nm) == 0 {
+            return nbcr_stop(m);
+        }
+        return nbcr_list(m, sa, n, i + 1, nbcr_bind(m, env, nblc_f(nm, 1), nblc_f(nm, 2), v));
+    }
+    if nblc_f(s, 0) == ast_while() {
+        let _w: i64 = nbcr_loop(m, s, env);
+    } else {
+        let _e: i64 = nbcr_eval(m, s, env);
+    }
+    nbcr_list(m, sa, n, i + 1, env)
+}
+
+// ---- the loops ----
+
+// 1 iff no open loop has a counter of this name.
+pub fn nbcr_steady(m: i64, nm: i64) -> i64 {
+    let mut i: i64 = 0;
+    let mut same: i64 = 0;
+    while i < nblc_f(m, 15) {
+        same = same + nblc_hits(nblc_f(m, 0), nm, nblc_f(nblc_f(m, 31 + i), 1), nblc_f(nblc_f(m, 31 + i), 2));
+        i = i + 1;
+    }
+    same == 0
+}
+
+// 1 iff s is `C = C + 1`.
+pub fn nbcr_next(m: i64, s: i64, c: i64) -> i64 {
+    let buf: i64 = nblc_f(m, 0);
+    let v: i64 = nblc_f(s, 5);
+    if nblc_f(s, 0) != ast_assign() {
+        return 0;
+    }
+    if nblc_f(v, 0) != ast_binop() {
+        return 0;
+    }
+    if nblc_f(v, 6) != op_add() {
+        return 0;
+    }
+    if nblc_f(nblc_f(v, 3), 0) != ast_ident() {
+        return 0;
+    }
+    if nblc_f(nblc_f(v, 4), 0) != ast_int_lit() {
+        return 0;
+    }
+    if nbrz_literal(buf, nblc_f(v, 4)) != 1 {
+        return 0;
+    }
+    nblc_hits(buf, nblc_f(v, 3), nblc_f(c, 1), nblc_f(c, 2)) * nblc_hits(buf, nblc_f(s, 3), nblc_f(c, 1), nblc_f(c, 2))
+}
+
+// The rounds of `while C < HI` when it is a loop of the family, 0 else (the machine has stopped then).
+pub fn nbcr_rounds(m: i64, w: i64, env: i64) -> i64 {
+    let cond: i64 = nblc_f(w, 3);
+    let body: i64 = nblc_f(w, 4);
+    if nblc_f(m, 15) > 1 {
+        return nbcr_stop(m);
+    }
+    if nblc_f(m, 28) != 0 {
+        return nbcr_stop(m);
+    }
+    if nblc_f(m, 18) < 0 {
+        return nbcr_stop(m);
+    }
+    if nblc_f(cond, 0) != ast_binop() {
+        return nbcr_stop(m);
+    }
+    if nblc_f(cond, 6) != op_lt() {
+        return nbcr_stop(m);
+    }
+    if nblc_f(body, 0) != ast_block() {
+        return nbcr_stop(m);
+    }
+    if nblc_f(body, 6) < 1 {
+        return nbcr_stop(m);
+    }
+    let c: i64 = nblc_f(cond, 3);
+    if nblc_f(c, 0) != ast_ident() {
+        return nbcr_stop(m);
+    }
+    if nbcr_next(m, __mind_load_i64(nblc_f(body, 3) + (nblc_f(body, 6) - 1) * 8), c) == 0 {
+        return nbcr_stop(m);
+    }
+    // The counter is a name of this function, and it is 0 for every size.
+    let f: i64 = nbcr_frame(m, env, c);
+    if f == 0 {
+        return nbcr_stop(m);
+    }
+    if nblc_f(f, 1) < 0 {
+        return nbcr_stop(m);
+    }
+    if nblc_f(f, 3) != 0 {
+        return nbcr_stop(m);
+    }
+    if nblc_f(f, 4) != 0 {
+        return nbcr_stop(m);
+    }
+    if nblc_f(f, 6) != 0 {
+        return nbcr_stop(m);
+    }
+    let to: i64 = nbcr_eval(m, nblc_f(cond, 4), env);
+    if nblc_f(m, 12) != 0 {
+        return nbcr_stop(m);
+    }
+    if nblc_f(m, 13) > 3 {
+        return nbcr_stop(m);
+    }
+    if to < 1 {
+        return nbcr_stop(m);
+    }
+    to
+}
+
+pub fn nbcr_loop(m: i64, w: i64, env: i64) -> i64 {
+    let to: i64 = nbcr_rounds(m, w, env);
+    if nblc_f(m, 4) != 0 {
+        return 0;
+    }
+    let most: i64 = nblc_f(m, 14);
+    let open: i64 = nblc_f(m, 15);
+    let c: i64 = nblc_f(nblc_f(w, 3), 3);
+    let body: i64 = nblc_f(w, 4);
+    let turns: i64 = if nblc_f(m, 25) == 1 {
+        1
+    } else {
+        to
+    };
+    if open == 1 {
+        if nblc_f(m, 27) != 0 {
+            if nblc_f(m, 27) != to {
+                return nbcr_stop(m);
+            }
+        }
+    }
+    __mind_store_i64(m + 208 + open * 8, to);
+    __mind_store_i64(m + 248 + open * 8, c);
+    __mind_store_i64(m + 120, open + 1);
+    let mut i: i64 = 0;
+    while i < turns {
+        let v: i64 = nbcr_give(m, i, 0, 4 + open * 4, most);
+        let _l: i64 = nbcr_list(m, nblc_f(body, 3), nblc_f(body, 6) - 1, 0, nbcr_bind(m, env, nblc_f(c, 1), nblc_f(c, 2), v));
+        if open == 1 {
+            let _r: i64 = nbcr_round(m);
+        }
+        i = i + 1 + nblc_f(m, 4) * turns;
+    }
+    __mind_store_i64(m + 120, open);
+    // Behind the loop the counter is where it ended, and no loop begins with that value.
+    __mind_store_i64(nbcr_frame(m, env, c) + 24, to);
+    __mind_store_i64(nbcr_frame(m, env, c) + 32, 3);
+    if open == 1 {
+        __mind_store_i64(m + 192, nblc_f(m, 24) + 1);
+        return 0;
+    }
+    // One inner loop in each round of the outer one; then the block is written.
+    if nblc_f(m, 24) != turns {
+        return nbcr_stop(m);
+    }
+    __mind_store_i64(m + 128, 1);
+    0
+}
+
+// ---- expressions ----
+
+pub fn nbcr_eval(m: i64, e: i64, env: i64) -> i64 {
+    if nbcr_runs(m) == 0 {
+        return nbcr_unknown(m);
+    }
+    if e == 0 {
+        return nbcr_stop(m);
+    }
+    let k: i64 = nblc_f(e, 0);
+    if k == ast_int_lit() {
+        return nbcr_literal(m, nbrz_literal(nblc_f(m, 0), e));
+    }
+    if k == ast_ident() {
+        return nbcr_through(m, nbcr_name(m, env, e), nbrz_full(e));
+    }
+    if k == ast_paren() {
+        return nbcr_eval(m, nblc_f(e, 3), env);
+    }
+    if k == ast_binop() {
+        let x: i64 = nbcr_eval(m, nblc_f(e, 3), env);
+        let sx: i64 = nblc_f(m, 12);
+        let dx: i64 = nblc_f(m, 13);
+        let gx: i64 = nblc_f(m, 14);
+        let y: i64 = nbcr_eval(m, nblc_f(e, 4), env);
+        return nbcr_through(m, nbcr_two(m, nblc_f(e, 6), x, sx, dx, gx, y), nbrz_full(e));
+    }
+    if k == ast_float_lit() {
+        return nbcr_unknown(m);
+    }
+    if k == ast_neg() {
+        let _i: i64 = nbcr_eval(m, nblc_f(e, 3), env);
+        return nbcr_unknown(m);
+    }
+    if k == ast_not() {
+        let _i: i64 = nbcr_eval(m, nblc_f(e, 3), env);
+        return nbcr_unknown(m);
+    }
+    if k == ast_cast() {
+        let _i: i64 = nbcr_eval(m, nblc_f(e, 3), env);
+        return nbcr_unknown(m);
+    }
+    if k == ast_field() {
+        let r: i64 = nbcr_eval(m, nblc_f(e, 3), env);
+        if nblc_f(m, 12) != 2 {
+            return nbcr_stop(m);
+        }
+        return nbcr_through(m, nbcr_field(m, r, nblc_f(e, 4), nblc_f(e, 5)), nbrz_full(e));
+    }
+    if k == ast_struct_lit() {
+        return nbcr_record(m, e, env);
+    }
+    if k == ast_if() {
+        return nbcr_choice(m, e, env);
+    }
+    if k == ast_call() {
+        return nbcr_call(m, e, env);
+    }
+    nbcr_stop(m)
+}
+
+// Both arms run, and neither may do more than calculate or end the program. The value is unknown.
+pub fn nbcr_choice(m: i64, e: i64, env: i64) -> i64 {
+    let _c: i64 = nbcr_eval(m, nblc_f(e, 3), env);
+    __mind_store_i64(m + 224, nblc_f(m, 28) + 1);
+    let _t: i64 = nbcr_arm(m, nblc_f(e, 4), env);
+    let _e: i64 = nbcr_arm(m, nblc_f(e, 5), env);
+    __mind_store_i64(m + 224, nblc_f(m, 28) - 1);
+    nbcr_unknown(m)
+}
+
+pub fn nbcr_arm(m: i64, b: i64, env: i64) -> i64 {
+    if b == 0 {
+        return 0;
+    }
+    if nblc_f(b, 0) != ast_block() {
+        return nbcr_eval(m, b, env);
+    }
+    nbcr_list(m, nblc_f(b, 3), nblc_f(b, 6), 0, env)
+}
+
+// A record: [fields, then for each its name (first and last byte), value, sort, names in it, largest].
+pub fn nbcr_record(m: i64, e: i64, env: i64) -> i64 {
+    let n: i64 = nblc_f(e, 6);
+    let r: i64 = __mind_alloc(n * 48 + 8);
+    __mind_store_i64(r, n);
+    let mut i: i64 = 0;
+    while i < n {
+        let from: i64 = nblc_f(e, 4) + i * 24;
+        let to: i64 = r + 8 + i * 48;
+        let v: i64 = nbcr_eval(m, nblc_f(from, 2), env);
+        __mind_store_i64(to, nblc_f(from, 0));
+        __mind_store_i64(to + 8, nblc_f(from, 1));
+        __mind_store_i64(to + 16, v);
+        __mind_store_i64(to + 24, nblc_f(m, 12));
+        __mind_store_i64(to + 32, nblc_f(m, 13));
+        __mind_store_i64(to + 40, nblc_f(m, 14));
+        i = i + 1;
+    }
+    nbcr_give(m, r, 2, 15, nbcr_limit())
+}
+
+pub fn nbcr_field(m: i64, r: i64, lo: i64, hi: i64) -> i64 {
+    let mut at: i64 = 0;
+    let mut i: i64 = 0;
+    while i < nblc_f(r, 0) {
+        let row: i64 = r + 8 + i * 48;
+        if nblc_f(row, 1) - nblc_f(row, 0) == hi - lo {
+            if nblc_same(nblc_f(m, 0), nblc_f(row, 0), lo, hi - lo) == 1 {
+                at = row;
+            }
+        }
+        i = i + 1;
+    }
+    if at == 0 {
+        return nbcr_stop(m);
+    }
+    nbcr_give(m, nblc_f(at, 2), nblc_f(at, 3), nblc_f(at, 4), nblc_f(at, 5))
+}
+
+// ---- calls ----
+
+// 1 iff the 12 letters of the callee are those of the request intrinsic.
+pub fn nbcr_asks(m: i64, c: i64) -> i64 {
+    let at: i64 = nblc_f(m, 0) + nblc_f(c, 1);
+    if nblc_f(c, 2) - nblc_f(c, 1) != 12 {
+        return 0;
+    }
+    __mind_load_i64(at) == 7016437169844477791 && __mind_load_i64(at + 4) == 7165064744915657838
+}
+
+pub fn nbcr_call(m: i64, e: i64, env: i64) -> i64 {
+    let buf: i64 = nblc_f(m, 0);
+    let c: i64 = nblc_f(e, 3);
+    let bytes: i64 = nbrz_width(buf, nblc_f(c, 1), nblc_f(c, 2));
+    if bytes > 0 {
+        let _v: i64 = nbcr_eval(m, __mind_load_i64(nblc_f(e, 4) + 8), env);
+        let at: i64 = nbcr_eval(m, __mind_load_i64(nblc_f(e, 4)), env);
+        return nbcr_store(m, at, bytes);
+    }
+    let k: i64 = nb_last_def_idx(buf, nblc_f(m, 1), nblc_f(m, 2), nblc_f(c, 1), nblc_f(c, 2));
+    if k < 0 {
+        if nbat_kind(buf, nblc_f(c, 1), nblc_f(c, 2)) == 121 {
+            if nblc_f(m, 28) > 0 {
+                return nbcr_unknown(m);
+            }
+        }
+        if nbcr_asks(m, c) == 0 {
+            return nbcr_stop(m);
+        }
+        if nblc_f(e, 6) != 1 {
+            return nbcr_stop(m);
+        }
+        return nbcr_request(m, e, env);
+    }
+    let g: i64 = __mind_load_i64(nblc_f(m, 1) + k * 8);
+    if nbcr_guard(m, g) == 1 {
+        return nbcr_request(m, e, env);
+    }
+    if nblc_f(g, 5) == 0 {
+        return nbcr_stop(m);
+    }
+    if nblc_f(m, 28) != 0 {
+        return nbcr_stop(m);
+    }
+    if nblc_f(m, 30) > 8 {
+        return nbcr_stop(m);
+    }
+    if nblc_f(g, 6) != 2 * nblc_f(e, 6) {
+        return nbcr_stop(m);
+    }
+    let inner: i64 = nbcr_given(m, nblc_f(g, 4), nblc_f(e, 4), nblc_f(e, 6), env);
+    __mind_store_i64(m + 240, nblc_f(m, 30) + 1);
+    let _b: i64 = nbcr_arm(m, nblc_f(g, 5), inner);
+    __mind_store_i64(m + 240, nblc_f(m, 30) - 1);
+    nbcr_unknown(m)
+}
+
+pub fn nbcr_given(m: i64, params: i64, args: i64, n: i64, env: i64) -> i64 {
+    let mut to: i64 = nbcr_bind(m, 0, 0 - 1, 0 - 1, 0);
+    let mut i: i64 = 0;
+    while i < n {
+        let p: i64 = __mind_load_i64(params + i * 8);
+        let v: i64 = nbcr_through(m, nbcr_eval(m, __mind_load_i64(args + i * 8), env), nbrz_keeps(nblc_f(m, 0), nblc_f(p, 4)));
+        to = nbcr_bind(m, to, nblc_f(nblc_f(p, 3), 1), nblc_f(nblc_f(p, 3), 2), v);
+        i = i + 1;
+    }
+    to
+}
+
+// A request for a block: the one that this reading is about, or another one.
+pub fn nbcr_request(m: i64, e: i64, env: i64) -> i64 {
+    let n: i64 = nbcr_eval(m, __mind_load_i64(nblc_f(e, 4)), env);
+    if e == nblc_f(m, 29) {
+        if nblc_f(m, 28) + nblc_f(m, 15) + nblc_f(m, 30) == 0 {
+            return nbcr_block(m, n);
+        }
+    }
+    nbcr_unknown(m)
+}
+
+// 1 iff g(n) is `if n <= 0 { return 0; } return __mind_alloc(n);`: two statements, the names read letter for
+// letter, the numbers as numbers.
+pub fn nbcr_guard(m: i64, g: i64) -> i64 {
+    let buf: i64 = nblc_f(m, 0);
+    let body: i64 = nblc_f(g, 5);
+    if body == 0 {
+        return 0;
+    }
+    if nblc_f(g, 6) != 2 {
+        return 0;
+    }
+    if nblc_f(body, 0) != ast_block() {
+        return 0;
+    }
+    if nblc_f(body, 6) != 2 {
+        return 0;
+    }
+    let p: i64 = __mind_load_i64(nblc_f(g, 4));
+    let lo: i64 = nblc_f(nblc_f(p, 3), 1);
+    let hi: i64 = nblc_f(nblc_f(p, 3), 2);
+    let first: i64 = nblc_f(nblc_f(body, 3), 0);
+    let last: i64 = nblc_f(nblc_f(body, 3), 1);
+    if nbrz_keeps(buf, nblc_f(p, 4)) == 0 {
+        return 0;
+    }
+    if nblc_f(last, 0) != ast_return() {
+        return 0;
+    }
+    if nblc_f(first, 0) != ast_if() {
+        return 0;
+    }
+    let arm: i64 = nblc_f(first, 4);
+    let test: i64 = nblc_f(first, 3);
+    if nblc_f(first, 5) != 0 {
+        return 0;
+    }
+    if nblc_f(arm, 6) != 1 {
+        return 0;
+    }
+    if nblc_f(test, 0) != ast_binop() {
+        return 0;
+    }
+    if nblc_f(test, 6) != op_le() {
+        return 0;
+    }
+    let zero: i64 = nblc_f(nblc_f(nblc_f(arm, 3), 0), 3);
+    if nblc_f(nblc_f(nblc_f(arm, 3), 0), 0) != ast_return() {
+        return 0;
+    }
+    if zero == 0 {
+        return 0;
+    }
+    if nbcr_is_none(buf, zero) * nbcr_is_none(buf, nblc_f(test, 4)) * nbcr_is_name(buf, nblc_f(test, 3), lo, hi) == 0 {
+        return 0;
+    }
+    let ask: i64 = nblc_f(last, 3);
+    if ask == 0 {
+        return 0;
+    }
+    if nblc_f(ask, 0) != ast_call() {
+        return 0;
+    }
+    if nblc_f(ask, 6) != 1 {
+        return 0;
+    }
+    let c: i64 = nblc_f(ask, 3);
+    if nb_last_def_idx(buf, nblc_f(m, 1), nblc_f(m, 2), nblc_f(c, 1), nblc_f(c, 2)) >= 0 {
+        return 0;
+    }
+    nbcr_asks(m, c) * nbcr_is_name(buf, nblc_f(nblc_f(ask, 4), 0), lo, hi)
+}
+
+pub fn nbcr_is_none(buf: i64, e: i64) -> i64 {
+    if nblc_f(e, 0) != ast_int_lit() {
+        return 0;
+    }
+    nbrz_literal(buf, e) == 0
+}
+
+pub fn nbcr_is_name(buf: i64, e: i64, lo: i64, hi: i64) -> i64 {
+    if nblc_f(e, 0) != ast_ident() {
+        return 0;
+    }
+    nblc_hits(buf, e, lo, hi)
+}

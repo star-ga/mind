@@ -38,6 +38,7 @@ number with two rows, a use without a row and a row without a use are red. A new
 | kind | 223 | nb_opt_surf_code.mind | `%box3`: a box of records of 3 bytes |
 | kind | 224 | nb_opt_surf_code.mind | `%arlo`: the first place of the arena |
 | kind | 225 | nb_opt_surf_code.mind | `%arhi`: the last place of the arena where a record of 3 bytes fits |
+| kind | 219 | nb_opt_clear_code.mind | `%new`: a block whose first bytes keep what stood there |
 | kind | 231 | nb_opt_cols_kernel.mind | `%cols`: the columns that wait, 16 side by side |
 | kind | 232 | nb_opt_cols_kernel.mind | `%cola`: the same columns one after the other |
 | cell | 0 | main.mind | names bound so far |

@@ -1,0 +1,113 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The clear that nobody needs, part 3: the call `%new(N, K)` (nb_opt_clear.mind), kind 219: a block of
+// N bytes as `__mind_alloc(N)` gives it, but its first K bytes keep what stood there. It is the entry
+// rt_alloc_keep of the runtime (testdata/native_alloc_bounded/rt/alloc_rt.s, KEEP), rsi = N, rdi = K:
+//     mov rdi,[slot of K] ; mov rsi,[slot of N] ; movabs r11,ST+632 ; call [r11] ; mov [slot of the value],rax
+// 34 bytes, the form of `__mind_realloc` with another word of the state page. The entry keeps every
+// register but rax. The finished bytes are read again here (nbcw_shown); bytes that say anything else
+// do not stay: the plain request stands there and clears the whole block (`opt.dropped kern`).
+// PART RULE: std and other parts only.
+
+import std.string;
+import nb_emit_core;
+import nb_opt_drop;
+
+pub fn nbcw_kind() -> i64 {
+    219
+}
+
+// 1 iff [lo, hi) is `%new`. No name of a source begins with `%`.
+pub fn nbcw_named(buf: i64, lo: i64, hi: i64) -> i64 {
+    if hi - lo != 4 {
+        return 0;
+    }
+    (__mind_load_i64(buf + lo) & 4294967295) == 2003136037
+}
+
+// The word of the state page that holds the entry.
+pub fn nbcw_slot() -> i64 {
+    632
+}
+
+pub fn nbcw_write(code: String, n: i64, k: i64, dst: i64, st: i64) -> String {
+    let c1: String = nb_i32le_signed(nb_le(code, 12421960, 3), nb_slot_disp(k));
+    let c2: String = nb_i32le_signed(nb_le(c1, 11897672, 3), nb_slot_disp(n));
+    let c3: String = nb_le(nb_le(nb_le(c2, 47945, 2), st + nbcw_slot(), 8), 1310529, 3);
+    nb_store_rax(c3, nb_slot_disp(dst))
+}
+
+// mov rsi,[slot of N] and the entry of every other request
+pub fn nbcw_plain(code: String, n: i64, dst: i64, st: i64) -> String {
+    let c1: String = nb_i32le_signed(nb_le(code, 11897672, 3), nb_slot_disp(n));
+    let c2: String = nb_le(nb_le(nb_le(c1, 47945, 2), st + 536, 8), 1310529, 3);
+    nb_store_rax(c2, nb_slot_disp(dst))
+}
+
+pub fn nbcw_emit(code: String, ids: i64, dst: i64, st: i64) -> String {
+    let from: i64 = string_len(code);
+    let n: i64 = __mind_load_i64(ids);
+    let k: i64 = __mind_load_i64(ids + 8);
+    let made: String = nbcw_write(code, n, k, dst, st);
+    if nbcw_shown(string_addr(made) + from, string_len(made) - from, nb_slot_disp(n), nb_slot_disp(k), nb_slot_disp(dst), st) == 1 {
+        return made;
+    }
+    let _d: i64 = nbdr_tell(nbdr_kernel(), from);
+    __mind_store_i64(made + 8, from);
+    nbcw_plain(made, n, dst, st)
+}
+
+// ---- the reader of the finished bytes ----
+
+// n bytes at p as a number without a sign, the last one first.
+pub fn nbcw_num(p: i64, n: i64) -> i64 {
+    if n == 0 {
+        return 0;
+    }
+    nbcw_num(p + 1, n - 1) * 256 + (__mind_load_i8(p) & 255)
+}
+
+// The place of a slot at p as a number with its sign.
+pub fn nbcw_far(p: i64) -> i64 {
+    let v: i64 = nbcw_num(p, 4);
+    if v >= 2147483648 {
+        return v - 4294967296;
+    }
+    v
+}
+
+// 1 iff the 34 bytes at p give the entry the slot of N as its bytes, the slot of K as the bytes that
+// stay, and write its answer to the slot of the value.
+pub fn nbcw_shown(p: i64, size: i64, n: i64, k: i64, dst: i64, st: i64) -> i64 {
+    if size != 34 {
+        return 0;
+    }
+    // 48 8B /7 rbp: rdi ; 48 8B /6 rbp: rsi ; 49 BB: r11 ; 41 FF /2 [r11] ; 48 89 /0 rbp: rax
+    if nbcw_num(p, 3) != 189 * 65536 + 139 * 256 + 72 {
+        return 0;
+    }
+    if nbcw_far(p + 3) != k {
+        return 0;
+    }
+    if nbcw_num(p + 7, 3) != 181 * 65536 + 139 * 256 + 72 {
+        return 0;
+    }
+    if nbcw_far(p + 10) != n {
+        return 0;
+    }
+    if nbcw_num(p + 14, 2) != 187 * 256 + 73 {
+        return 0;
+    }
+    if nbcw_num(p + 16, 4) + nbcw_num(p + 20, 4) * 4294967296 - st != 632 {
+        return 0;
+    }
+    if nbcw_num(p + 24, 3) != 19 * 65536 + 255 * 256 + 65 {
+        return 0;
+    }
+    if nbcw_num(p + 27, 3) != 133 * 65536 + 137 * 256 + 72 {
+        return 0;
+    }
+    nbcw_far(p + 30) == dst
+}

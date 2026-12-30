@@ -240,6 +240,10 @@ pub fn nbop_callee(buf: i64, fns: i64, n_fns: i64, own: i64, leaf: i64) -> i64 {
         }
     }
     let w: i64 = __mind_load_i64(buf + lo);
+    // `%new`, a request for a block (nb_opt_clear.mind)
+    if hi - lo == 4 {
+        return (w & 4294967295) == 2003136037;
+    }
     if hi - lo == 5 {
         return (w & 1099511627775) == 500068610672;
     }

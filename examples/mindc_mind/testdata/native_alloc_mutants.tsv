@@ -103,3 +103,8 @@ rt_cursor_grow	testdata/native_alloc_bounded/rt/alloc_rt.s	lea r11, [rcx - 8]	le
 rt_cursor_free	testdata/native_alloc_bounded/rt/alloc_rt.s	lea rcx, [rdi - 8]	lea rcx, [rdi]	rt/	the runtime: the cursor is 8 too high after a free
 rt_high_water	testdata/native_alloc_bounded/rt/alloc_rt.s	mov [r10], rdi	mov [r10], rsi	rt/	the runtime: the high water after madvise is the length
 rt_grow_no_zero	testdata/native_alloc_bounded/rt/alloc_rt.s	    jmp ra_nzero 	    jmp pub_out #	rt/	the runtime: a grow at the end does not clear
+rt_keep_region	testdata/native_alloc_bounded/rt/alloc_rt.s	    cmp rax, r9                 # the region is	    cmp rdi, r9                 # the region is	rt/harness/mode=	the runtime: the high water of a block that keeps all its bytes is taken from the byte behind it
+rt_keep_more	testdata/native_alloc_bounded/rt/alloc_rt.s	    cmp rdi, rsi\n    jbe ak_k	    cmp rdi, rsi\n    jmp ak_k	rt/harness/mode=	the runtime: more bytes than the block has stay (the clear begins behind its end, or in front of it)
+rt_keep_odd	testdata/native_alloc_bounded/rt/alloc_rt.s	ak_k:\n    and rdi, -8	ak_k:\n    and rdi, -4	rt/harness/mode=	the runtime: the clear begins 4 bytes late
+rt_keep_rest	testdata/native_alloc_bounded/rt/alloc_rt.s	    add rdi, rax                # clear [p + k, end of the block)\n    lea rcx, [rax + rdx]\n    call zero_mark	    add rdi, rax                # clear [p + k, end of the block)\n    lea rcx, [rax + rdx]	rt/harness/mode=	the runtime: nothing behind the bytes that stay is cleared
+rt_keep_none	testdata/native_alloc_bounded/rt/alloc_rt.s	ak_k:\n    and rdi, -8	ak_k:\n    and rdi, 0	rt/harness/mode=	the runtime: the entry clears the whole block

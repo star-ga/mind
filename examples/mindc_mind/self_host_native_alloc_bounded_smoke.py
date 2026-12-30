@@ -248,7 +248,7 @@ def rt_layout(layout: tuple[int, int, int] = BOUNDED) -> dict[int, int]:
 
 
 def rt_assemble(td: pathlib.Path, *defs: str) -> bytes | None:
-    """Assemble alloc_rt.s (RET0: the return-0 blob, STEPS: the copy that counts) with the system assembler; None when unavailable."""
+    """Assemble alloc_rt.s (RET0: the return-0 blob, KEEP: the one with the entry that keeps the first bytes, STEPS: the copy that counts) with the system assembler; None when unavailable."""
     obj, binf = td / f"alloc_rt{'_'.join(defs)}.o", td / f"alloc_rt{'_'.join(defs)}.bin"
     try:
         a = subprocess.run(["as", "--64", *(x for d in defs for x in ("--defsym", d + "=1")), "-o", str(obj), str(RT / "alloc_rt.s")],
@@ -299,10 +299,12 @@ def check_blob(tag: str, elf: bytes, raw: bytes | None, vals: dict[int, int] | N
            f" first difference at blob offset {first}"))
 
 
-# (blob, arena bytes, mode, seed, steps, flags) of alloc_rt_harness.c. RET0 = the return-0 blob, its user entries called too.
+# (blob, arena bytes, mode, seed, steps, flags) of alloc_rt_harness.c. RET0 = the return-0 blob, its user entries called too. KEEP = the
+# blob whose entry keeps the first k bytes, half of the requests go there. Mode 9 in 2 MiB: a block that ends with the region and keeps all.
 RT_RUNS = (("", 0x100_0000, 9, 1, 0, ""), ("RET0", 0x20_0000, 9, 1, 0, "cr"), ("", 0x20_0000, 9, 2, 0, "c"), ("STEPS", 0x4000_0000, 5, 1, 50000, ""),
            ("", 0x100_0000, 1, 5, 20000, ""), ("", 0x100_0000, 0, 6, 20000, ""), ("", 0x100_0000, 2, 7, 20000, ""), ("RET0", 0x2_0000, 1, 8, 20000, "cr"),
-           ("RET0", 0x4_0000, 0, 9, 20000, "r"), ("", 0x100_0000, 6, 2, 20000, ""), ("", 0x100_0000, 3, 2, 10000, ""), ("", 0x100_0000, 4, 2, 10000, ""))
+           ("RET0", 0x4_0000, 0, 9, 20000, "r"), ("", 0x100_0000, 6, 2, 20000, ""), ("", 0x100_0000, 3, 2, 10000, ""), ("", 0x100_0000, 4, 2, 10000, ""),
+           ("KEEP", 0x20_0000, 9, 1, 0, "ck"), ("KEEP", 0x20_0000, 1, 4, 20000, "ck"), ("KEEP", 0x4_0000, 0, 9, 20000, "k"), ("KEEP", 0x100_0000, 2, 7, 20000, "k"))
 
 
 def run_rt_harness(td: pathlib.Path, stop: bool = False) -> None:
@@ -310,7 +312,7 @@ def run_rt_harness(td: pathlib.Path, stop: bool = False) -> None:
     that owns each word, with a walk over the whole heap after every operation, full arenas, and the growth gate: no request looks
     at a free block, however long the program ran. stop: end at the first red run (a planted fault)."""
     exe, cc = td / "alloc_rt_harness", os.environ.get("CC", "cc")
-    blobs = {d: rt_assemble(td, *([d] if d else [])) for d in ("", "RET0", "STEPS")}
+    blobs = {d: rt_assemble(td, *([d] if d else [])) for d in ("", "RET0", "KEEP", "STEPS")}
     if None in blobs.values():
         return
     try:

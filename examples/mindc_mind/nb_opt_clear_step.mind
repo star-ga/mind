@@ -1,0 +1,322 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The clear that nobody needs, part 4b: the machine of the second reading (nb_opt_clear_run.mind). It
+// runs statements on numbers. A value has a sort: 0 a whole number that is known, 1 a place in the
+// block, counted from its first byte, 2 a record, 3 unknown. With it go the names that stand in it (A 1,
+// B 2, the outer counter 4, the inner one 8) and the largest it can be. A statement or an expression
+// that has no arm here stops the machine: the word `fault`. It shares no line with the first reading.
+//
+// The machine: 0 buf, 1 the emitted fns, 2 their count, 3 steps left, 4 fault, 5 to 7 the name A (first
+// and last byte) and its size, 8 to 10 B, 11 how many of them, 12 the sort of the last value, 13 its
+// names, 14 its largest, 15 loops open, 16 the loops are over, 17 the marks, 18 N (-1 = no request yet),
+// 19 bytes with a mark, 20 stores of this round, 21 the stores of a round (distance, bytes), 22 their count
+// (-1 = not known), 23 the first store of this round, 24 inner loops, 25 one round only, 26 H, 27 W, 28
+// how many arms of an `if` are open, 29 the request, 30 calls that are open, 31 and 32 the counters of the
+// open loops.
+// PART RULE: intrinsics and other parts only.
+
+import nb_ast;
+import nb_opt_licm_scan;
+
+pub fn nbcr_put(m: i64, k: i64, v: i64) -> i64 {
+    __mind_store_i64(m + k * 8, v);
+    v
+}
+
+pub fn nbcr_new(buf: i64, fns: i64, n_fns: i64, call: i64) -> i64 {
+    let m: i64 = __mind_alloc(264);
+    let mut i: i64 = 0;
+    while i < 33 {
+        __mind_store_i64(m + i * 8, 0);
+        i = i + 1;
+    }
+    __mind_store_i64(m, buf);
+    __mind_store_i64(m + 8, fns);
+    __mind_store_i64(m + 16, n_fns);
+    __mind_store_i64(m + 168, __mind_alloc(16 * 16));
+    __mind_store_i64(m + 176, 0 - 1);
+    __mind_store_i64(m + 232, call);
+    m
+}
+
+pub fn nbcr_begin(m: i64, a: i64, b: i64, once: i64) -> i64 {
+    let _a: i64 = nbcr_put(m, 7, a) + nbcr_put(m, 10, b) + nbcr_put(m, 25, once);
+    let mut i: i64 = 12;
+    while i < 21 {
+        __mind_store_i64(m + i * 8, 0);
+        i = i + 1;
+    }
+    let _s: i64 = nbcr_put(m, 3, 4000000) + nbcr_put(m, 4, 0) + nbcr_put(m, 18, 0 - 1);
+    nbcr_put(m, 24, 0) + nbcr_put(m, 26, 0) + nbcr_put(m, 27, 0) + nbcr_put(m, 28, 0) + nbcr_put(m, 30, 0)
+}
+
+pub fn nbcr_stop(m: i64) -> i64 {
+    __mind_store_i64(m + 32, 1);
+    0
+}
+
+pub fn nbcr_runs(m: i64) -> i64 {
+    let left: i64 = nblc_f(m, 3) - 1;
+    __mind_store_i64(m + 24, left);
+    if left < 0 {
+        let _f: i64 = nbcr_stop(m);
+    }
+    nblc_f(m, 4) == 0
+}
+
+// ---- values ----
+
+pub fn nbcr_give(m: i64, v: i64, sort: i64, names: i64, most: i64) -> i64 {
+    __mind_store_i64(m + 96, sort);
+    __mind_store_i64(m + 104, names);
+    __mind_store_i64(m + 112, most);
+    v
+}
+
+pub fn nbcr_limit() -> i64 {
+    4611686018427387904
+}
+
+pub fn nbcr_unknown(m: i64) -> i64 {
+    nbcr_give(m, 0, 3, 15, nbcr_limit())
+}
+
+// The value v, just calculated, when it stays below the limit; else unknown.
+pub fn nbcr_held(m: i64, v: i64, sort: i64, names: i64, most: i64) -> i64 {
+    if most >= nbcr_limit() {
+        return nbcr_unknown(m);
+    }
+    nbcr_give(m, v, sort, names, most)
+}
+
+// The value v, just calculated, through a place that keeps 64 bits (ok = 1) or may cut it.
+pub fn nbcr_through(m: i64, v: i64, ok: i64) -> i64 {
+    if ok == 1 {
+        return v;
+    }
+    if nblc_f(m, 12) == 2 {
+        return v;
+    }
+    nbcr_unknown(m)
+}
+
+pub fn nbcr_literal(m: i64, v: i64) -> i64 {
+    if v >= 0 {
+        return nbcr_held(m, v, 0, 0, v);
+    }
+    nbcr_unknown(m)
+}
+
+// `x OP y`: x of the sort sx with the names dx and the largest gx, y with those of the machine.
+pub fn nbcr_two(m: i64, op: i64, x: i64, sx: i64, dx: i64, gx: i64, y: i64) -> i64 {
+    let sy: i64 = nblc_f(m, 12);
+    let dy: i64 = nblc_f(m, 13);
+    let gy: i64 = nblc_f(m, 14);
+    if sx > 1 {
+        return nbcr_unknown(m);
+    }
+    if sy > 1 {
+        return nbcr_unknown(m);
+    }
+    if op == op_add() {
+        if sx + sy < 2 {
+            return nbcr_held(m, x + y, sx + sy, dx | dy, gx + gy);
+        }
+    }
+    if op == op_sub() {
+        if sy == 0 {
+            return nbcr_held(m, x - y, sx, dx | dy, gx + gy);
+        }
+    }
+    if op == op_mul() {
+        if sx + sy + (dx & dy) == 0 {
+            if gx > 0 {
+                if gy > nbcr_limit() / gx {
+                    return nbcr_unknown(m);
+                }
+            }
+            return nbcr_held(m, x * y, 0, dx | dy, gx * gy);
+        }
+    }
+    nbcr_unknown(m)
+}
+
+// ---- names: [scope around it, first byte, last byte, value, sort, names in it, largest]; first byte -1 =
+// the start of a called function ----
+pub fn nbcr_bind(m: i64, env: i64, lo: i64, hi: i64, v: i64) -> i64 {
+    let f: i64 = __mind_alloc(56);
+    __mind_store_i64(f, env);
+    __mind_store_i64(f + 8, lo);
+    __mind_store_i64(f + 16, hi);
+    __mind_store_i64(f + 24, v);
+    __mind_store_i64(f + 32, nblc_f(m, 12));
+    __mind_store_i64(f + 40, nblc_f(m, 13));
+    __mind_store_i64(f + 48, nblc_f(m, 14));
+    f
+}
+
+// The frame of the name `leaf`, or 0: it comes from in front of the request or of the function.
+pub fn nbcr_frame(m: i64, env: i64, leaf: i64) -> i64 {
+    if env == 0 {
+        return 0;
+    }
+    if nblc_f(env, 1) >= 0 {
+        if nblc_hits(nblc_f(m, 0), leaf, nblc_f(env, 1), nblc_f(env, 2)) == 0 {
+            return nbcr_frame(m, nblc_f(env, 0), leaf);
+        }
+    }
+    env
+}
+
+pub fn nbcr_name(m: i64, env: i64, leaf: i64) -> i64 {
+    let f: i64 = nbcr_frame(m, env, leaf);
+    if f != 0 {
+        if nblc_f(f, 1) < 0 {
+            return nbcr_unknown(m);
+        }
+        return nbcr_give(m, nblc_f(f, 3), nblc_f(f, 4), nblc_f(f, 5), nblc_f(f, 6));
+    }
+    if nblc_hits(nblc_f(m, 0), leaf, nblc_f(m, 5), nblc_f(m, 6)) == 1 {
+        return nbcr_give(m, nblc_f(m, 7), 0, 1, 16777216);
+    }
+    if nblc_hits(nblc_f(m, 0), leaf, nblc_f(m, 8), nblc_f(m, 9)) == 1 {
+        return nbcr_give(m, nblc_f(m, 10), 0, 2, 16777216);
+    }
+    nbcr_unknown(m)
+}
+
+// ---- the marks ----
+
+// N bytes without a mark. 0 = N is no number of this run.
+pub fn nbcr_block(m: i64, n: i64) -> i64 {
+    if nblc_f(m, 12) != 0 {
+        return nbcr_stop(m);
+    }
+    if nblc_f(m, 13) > 3 {
+        return nbcr_stop(m);
+    }
+    if nblc_f(m, 18) >= 0 {
+        return nbcr_stop(m);
+    }
+    if n < 1 {
+        return nbcr_stop(m);
+    }
+    __mind_store_i64(m + 144, n);
+    if nblc_f(m, 25) == 0 {
+        if n > 1048576 {
+            return nbcr_stop(m);
+        }
+        let p: i64 = __mind_alloc(n + 8);
+        let mut i: i64 = 0;
+        while i < n {
+            __mind_store_i64(p + i, 0);
+            i = i + 8;
+        }
+        __mind_store_i64(m + 136, p)
+    }
+    nbcr_give(m, 0, 1, 0, 0)
+}
+
+pub fn nbcr_mark(m: i64, at: i64, bytes: i64) -> i64 {
+    if bytes == 0 {
+        return 0;
+    }
+    let p: i64 = nblc_f(m, 17) + at;
+    if __mind_load_i8(p) != 0 {
+        return nbcr_stop(m);
+    }
+    __mind_store_i8(p, 1);
+    __mind_store_i64(m + 152, nblc_f(m, 19) + 1);
+    nbcr_mark(m, at + 1, bytes - 1)
+}
+
+// A store of `bytes` bytes at `at`, a place of the block. In the first round of all runs its distance from
+// the first store of the round is written down, in each other round it must be the same.
+pub fn nbcr_store(m: i64, at: i64, bytes: i64) -> i64 {
+    let i: i64 = nblc_f(m, 20);
+    if nblc_f(m, 12) != 1 {
+        return nbcr_stop(m);
+    }
+    if nblc_f(m, 15) != 2 {
+        return nbcr_stop(m);
+    }
+    if nblc_f(m, 28) != 0 {
+        return nbcr_stop(m);
+    }
+    if i > 15 {
+        return nbcr_stop(m);
+    }
+    if at < 0 {
+        return nbcr_stop(m);
+    }
+    if at + bytes > nblc_f(m, 18) {
+        return nbcr_stop(m);
+    }
+    if i == 0 {
+        __mind_store_i64(m + 184, at)
+    }
+    let row: i64 = nblc_f(m, 21) + i * 16;
+    let far: i64 = at - nblc_f(m, 23);
+    if nblc_f(m, 22) < 0 {
+        __mind_store_i64(row, far);
+        __mind_store_i64(row + 8, bytes)
+    }
+    if nblc_f(row, 0) != far {
+        return nbcr_stop(m);
+    }
+    if nblc_f(row, 1) != bytes {
+        return nbcr_stop(m);
+    }
+    __mind_store_i64(m + 160, i + 1);
+    if nblc_f(m, 25) == 1 {
+        return 0;
+    }
+    nbcr_mark(m, at, bytes)
+}
+
+// The end of a round of the inner loop: it had the stores of every other round.
+pub fn nbcr_round(m: i64) -> i64 {
+    let n: i64 = nblc_f(m, 20);
+    if nblc_f(m, 22) < 0 {
+        __mind_store_i64(m + 176, n)
+    }
+    if n == 0 {
+        return nbcr_stop(m);
+    }
+    if nblc_f(m, 22) != n {
+        return nbcr_stop(m);
+    }
+    __mind_store_i64(m + 160, 0);
+    0
+}
+
+// The bytes that a round writes.
+pub fn nbcr_bytes(m: i64, i: i64, sum: i64) -> i64 {
+    if i >= nblc_f(m, 22) {
+        return sum;
+    }
+    nbcr_bytes(m, i + 1, sum + nblc_f(nblc_f(m, 21) + i * 16, 1))
+}
+
+// 1 iff the bytes of a round lie without a hole: no two stores share one (the marks), so it is enough
+// that the last end is as far from the first byte as the round has bytes.
+pub fn nbcr_solid(m: i64) -> i64 {
+    let mut low: i64 = 0;
+    let mut high: i64 = 0;
+    let mut i: i64 = 0;
+    while i < nblc_f(m, 22) {
+        let row: i64 = nblc_f(m, 21) + i * 16;
+        let far: i64 = nblc_f(row, 0);
+        let end: i64 = far + nblc_f(row, 1);
+        if far < low {
+            low = far;
+        }
+        if end > high {
+            high = end;
+        }
+        i = i + 1;
+    }
+    high - low == nbcr_bytes(m, 0, 0)
+}

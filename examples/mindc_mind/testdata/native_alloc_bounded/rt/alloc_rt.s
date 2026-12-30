@@ -26,6 +26,11 @@
 # and literal sites) clear [ST+592] at entry and keep the stop; u_alloc /
 # u_realloc set it and jump into their bodies, so a user call costs two
 # instructions more than a library call. Without RET0 the bytes are today's.
+# Assembled with --defsym KEEP=1 this is the blob of an image with a block whose first bytes the program
+# itself writes, each of them before any read (nb_opt_clear.mind shows it): one more entry, rt_alloc_keep
+# ([ST+632]), rsi = n, rdi = k: the block of rt_alloc(n), but the bytes [0, k) stay as they are, k rounded
+# down to 8. All behind them reads zero. k < 0 or k > n: the whole block is cleared. No word of the state
+# page says that a clear is left out: k goes from register to register, so no other request sees it.
 # Free lists: index i = 80 + size/8 for a size below 1024 (one size in each
 # list), from 1024 on eight lists for each highest bit k: i = 8k + 120 + the
 # three bits below the highest one. A request of 1024 bytes or more is rounded up
@@ -35,7 +40,7 @@
 # [ST+8i] head of list i (83 <= i < 512); [ST+8..ST+63] map of the non-empty
 # lists, bit i of the bit string at ST; [ST+512] overflow mapped end;
 # [ST+536/544/552] alloc/free/realloc entry; [ST+560] P-region high water;
-# [ST+568] O-region high water.
+# [ST+568] O-region high water; [ST+632] the entry of KEEP.
 # Block: header word h = size | 1 (free) | 2 (previous block free); data at h+8.
 # Free block (size >= 24): [d] next, [d+8] prev, [d+size-8] size (footer).
 prefix:
@@ -51,6 +56,10 @@ prefix:
     mov [r9 + 576], rax
     lea rax, [rip + u_realloc]
     mov [r9 + 584], rax
+.endif
+.ifdef KEEP
+    lea rax, [rip + rt_alloc_keep]
+    mov [r9 + 632], rax
 .endif
     xor eax, eax
     xor r9d, r9d
@@ -77,6 +86,34 @@ ab_go:
     call round_n
     call do_alloc
     jmp pub_out
+
+.ifdef KEEP
+rt_alloc_keep:                  # rsi = n, rdi = k
+    push rcx
+    push rdx
+    push rsi
+    push rdi
+    push r8
+    push r9
+    push r10
+    push r11
+    movabs r9, 0x1111111111111103
+    test rsi, rsi
+    jle free_out                # n <= 0: 0
+    cmp rdi, rsi
+    jbe ak_k
+    xor edi, edi                # k < 0 or k > n: nothing stays
+ak_k:
+    and rdi, -8
+    push rdi
+    call round_n
+    call do_place
+    pop rdi
+    add rdi, rax                # clear [p + k, end of the block)
+    lea rcx, [rax + rdx]
+    call zero_mark
+    jmp pub_out
+.endif
 
 rt_free:                        # rdi = p
     push rcx
@@ -391,7 +428,11 @@ ix_exact:
 
 zero_mark:                      # zero [rdi, rcx) below the region high water,
     lea r10, [r9 + 560]         # then raise it to rcx; keeps rax rdx rsi r8
+.ifdef KEEP
+    cmp rax, r9                 # the region is that of the block rax: rdi = ST when all bytes of the last block stay
+.else
     cmp rdi, r9
+.endif
     jb zm_r
     lea r10, [r9 + 568]
 zm_r:
@@ -440,6 +481,13 @@ map_to:                         # extend the overflow mapping from rdi (= mapped
     ret
 
 do_alloc:                       # [ST] = r -> rax = zeroed block, rsi = its request
+.ifdef KEEP
+    call do_place
+    mov rdi, rax
+    lea rcx, [rax + rdx]
+    jmp zero_mark
+do_place:                       # the same, nothing cleared yet; rdx = the bytes of the block
+.endif
     call ceil
     tick 600
     mov rcx, rsi
@@ -488,9 +536,13 @@ da_all:
     jae da_zero
     and qword ptr [rdi], -3
 da_zero:
+.ifdef KEEP
+    ret
+.else
     mov rdi, rax
     lea rcx, [rax + rdx]
     jmp zero_mark
+.endif
 da_bump:
     movabs r10, 0x1111111111111101
     mov rcx, [r10]

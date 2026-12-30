@@ -1,0 +1,444 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The clear that nobody needs, part 2: the first reading (nb_opt_clear.mind has the rule). It walks from
+// the request to the end of the loops and writes each whole number as a sum of products of four names,
+// each at most one time in a product: A (1) and B (2), the names of N, and the counters i (4) and
+// j (8) of the outer and the inner loop. The sum is 16 numbers: number m stands in front of the product
+// of the names in m. Then the question "is each byte written" is a comparison of such numbers.
+// PART RULE: intrinsics and other parts only.
+
+import nb_ast;
+import nb_lastdef;
+import nb_opt_licm_facts;
+import nb_opt_rows_env;
+
+// The most a name may be: 2^24.
+pub fn nbcl_most() -> i64 {
+    16777216
+}
+
+// The walk: 0 buf, 1 the emitted fns, 2 their count, 3 to 6 the names A and B (first and last byte),
+// 7 how many of them are known, 8 steps left, 9 H, 10 W, 11 the stores of a round (sum, bytes), 12
+// their count, 13 the inner loops, 14 N, 15 the request, 16 the scope at the start of a round of the
+// outer loop, 17 and 18 the counters of the open loops.
+pub fn nbcl_cell(buf: i64, fns: i64, n_fns: i64) -> i64 {
+    let cx: i64 = __mind_alloc(152);
+    __mind_store_i64(cx, buf);
+    __mind_store_i64(cx + 8, fns);
+    __mind_store_i64(cx + 16, n_fns);
+    __mind_store_i64(cx + 88, __mind_alloc(8 * 16));
+    cx
+}
+
+pub fn nbcl_w(cx: i64, k: i64) -> i64 {
+    __mind_load_i64(cx + k * 8)
+}
+
+pub fn nbcl_set(cx: i64, k: i64, v: i64) -> i64 {
+    __mind_store_i64(cx + k * 8, v);
+    v
+}
+
+// ---- values: [kind, 16 numbers]. Kind 0 a whole number, 1 a place in the block (the sum counts from its
+// first byte), 2 the record (word 1 its fields, word 2 their count), 3 anything else ----
+pub fn nbcl_value(kind: i64) -> i64 {
+    let v: i64 = __mind_alloc(136);
+    __mind_store_i64(v, kind);
+    let mut i: i64 = 1;
+    while i < 17 {
+        __mind_store_i64(v + i * 8, 0);
+        i = i + 1;
+    }
+    v
+}
+
+pub fn nbcl_other() -> i64 {
+    nbcl_value(3)
+}
+
+// The value of kind `kind` with the one number c at the product m.
+pub fn nbcl_one(kind: i64, m: i64, c: i64) -> i64 {
+    let v: i64 = nbcl_value(kind);
+    __mind_store_i64(v + 8 + m * 8, c);
+    v
+}
+
+pub fn nbcl_c(v: i64, m: i64) -> i64 {
+    __mind_load_i64(v + 8 + m * 8)
+}
+
+// 1 iff c is a number that this part calculates with: at most 2^30 on both sides of 0.
+pub fn nbcl_small(c: i64) -> i64 {
+    if c > 1073741824 {
+        return 0;
+    }
+    if c < 0 - 1073741824 {
+        return 0;
+    }
+    1
+}
+
+pub fn nbcl_all_small(v: i64, i: i64) -> i64 {
+    if i > 15 {
+        return 1;
+    }
+    if nbcl_small(nbcl_c(v, i)) == 0 {
+        return 0;
+    }
+    nbcl_all_small(v, i + 1)
+}
+
+// a + s * b, of kind `kind`.
+pub fn nbcl_sum(kind: i64, a: i64, b: i64, s: i64) -> i64 {
+    let v: i64 = nbcl_value(kind);
+    let mut i: i64 = 0;
+    while i < 16 {
+        __mind_store_i64(v + 8 + i * 8, nbcl_c(a, i) + s * nbcl_c(b, i));
+        i = i + 1;
+    }
+    if nbcl_all_small(v, 0) == 0 {
+        return nbcl_other();
+    }
+    v
+}
+
+// a * b; a product with a name two times is no such sum.
+pub fn nbcl_times(a: i64, b: i64) -> i64 {
+    let v: i64 = nbcl_value(0);
+    let mut twice: i64 = 0;
+    let mut i: i64 = 0;
+    while i < 256 {
+        let x: i64 = i / 16;
+        let y: i64 = i % 16;
+        let c: i64 = nbcl_c(a, x) * nbcl_c(b, y);
+        if c != 0 {
+            twice = twice + (x & y);
+            __mind_store_i64(v + 8 + (x | y) * 8, nbcl_c(v, x | y) + c)
+        }
+        i = i + 1;
+    }
+    if twice != 0 {
+        return nbcl_other();
+    }
+    if nbcl_all_small(v, 0) == 0 {
+        return nbcl_other();
+    }
+    v
+}
+
+pub fn nbcl_op(op: i64, a: i64, b: i64) -> i64 {
+    let ka: i64 = nbl_f(a, 0);
+    let kb: i64 = nbl_f(b, 0);
+    if ka + kb > 1 {
+        return nbcl_other();
+    }
+    if op == op_add() {
+        return nbcl_sum(ka + kb, a, b, 1);
+    }
+    if kb != 0 {
+        return nbcl_other();
+    }
+    if op == op_sub() {
+        return nbcl_sum(ka, a, b, 0 - 1);
+    }
+    if op == op_mul() {
+        if ka == 0 {
+            return nbcl_times(a, b);
+        }
+    }
+    nbcl_other()
+}
+
+// ---- names: [scope around it, name leaf, value]; leaf 0 = the start of a called function ----
+pub fn nbcl_bind(env: i64, leaf: i64, v: i64) -> i64 {
+    let f: i64 = __mind_alloc(24);
+    __mind_store_i64(f, env);
+    __mind_store_i64(f + 8, leaf);
+    __mind_store_i64(f + 16, v);
+    f
+}
+
+pub fn nbcl_look(cx: i64, env: i64, leaf: i64) -> i64 {
+    let lo: i64 = nbl_f(leaf, 1);
+    let hi: i64 = nbl_f(leaf, 2);
+    if env == 0 {
+        return nbcl_outer(cx, lo, hi, 0);
+    }
+    if nbl_f(env, 1) == 0 {
+        return nbcl_other();
+    }
+    if nbl_named(nbcl_w(cx, 0), nbl_f(env, 1), lo, hi) == 1 {
+        return nbl_f(env, 2);
+    }
+    nbcl_look(cx, nbl_f(env, 0), leaf)
+}
+
+// A name from in front of the request: A, B, or a value that nobody asks for.
+pub fn nbcl_outer(cx: i64, lo: i64, hi: i64, i: i64) -> i64 {
+    if i >= nbcl_w(cx, 7) {
+        return nbcl_other();
+    }
+    if nbl_span_eq(nbcl_w(cx, 0), nbcl_w(cx, 3 + i * 2), nbcl_w(cx, 4 + i * 2), lo, hi) == 1 {
+        return nbcl_one(0, 1 + i, 1);
+    }
+    nbcl_outer(cx, lo, hi, i + 1)
+}
+
+// ---- calls ----
+
+pub fn nbcl_callee(cx: i64, call: i64) -> i64 {
+    let c: i64 = nbl_f(call, 3);
+    let k: i64 = nb_last_def_idx(nbcl_w(cx, 0), nbcl_w(cx, 1), nbcl_w(cx, 2), nbl_f(c, 1), nbl_f(c, 2));
+    if k < 0 {
+        return 0;
+    }
+    __mind_load_i64(nbcl_w(cx, 1) + k * 8)
+}
+
+// 1 iff the callee is spelled `__mind_alloc` and no function of the program has that name.
+pub fn nbcl_is_alloc(cx: i64, e: i64) -> i64 {
+    let c: i64 = nbl_f(e, 3);
+    let lo: i64 = nbl_f(c, 1);
+    let buf: i64 = nbcl_w(cx, 0);
+    if nbl_f(c, 2) - lo != 12 {
+        return 0;
+    }
+    if __mind_load_i64(buf + lo) != 7016437169844477791 {
+        return 0;
+    }
+    (__mind_load_i64(buf + lo + 8) & 4294967295) == 1668246636
+}
+
+// 1 iff e is a request for a block: `__mind_alloc(N)`, or the call of a function that says
+// `if n <= 0 { return 0; } return __mind_alloc(n);` and no more (the bridge writes one).
+pub fn nbcl_is_request(cx: i64, e: i64) -> i64 {
+    if e == 0 {
+        return 0;
+    }
+    if nbl_f(e, 0) != ast_call() {
+        return 0;
+    }
+    if nbl_f(e, 6) != 1 {
+        return 0;
+    }
+    let g: i64 = nbcl_callee(cx, e);
+    if g == 0 {
+        return nbcl_is_alloc(cx, e);
+    }
+    nbcl_only_asks(cx, g)
+}
+
+pub fn nbcl_only_asks(cx: i64, g: i64) -> i64 {
+    let body: i64 = nbl_f(g, 5);
+    if body == 0 {
+        return 0;
+    }
+    if nbl_f(g, 6) != 2 {
+        return 0;
+    }
+    if nbl_f(body, 0) != ast_block() {
+        return 0;
+    }
+    if nbl_f(body, 6) != 2 {
+        return 0;
+    }
+    let p: i64 = __mind_load_i64(nbl_f(g, 4));
+    let guard: i64 = __mind_load_i64(nbl_f(body, 3));
+    let back: i64 = __mind_load_i64(nbl_f(body, 3) + 8);
+    if nbrw_wide_type(nbcl_w(cx, 0), nbl_f(p, 4)) == 0 {
+        return 0;
+    }
+    if nbl_f(guard, 0) != ast_if() {
+        return 0;
+    }
+    if nbl_f(guard, 5) != 0 {
+        return 0;
+    }
+    if nbl_f(back, 0) != ast_return() {
+        return 0;
+    }
+    let ask: i64 = nbl_f(guard, 3);
+    let arm: i64 = nbl_f(guard, 4);
+    if nbl_f(ask, 0) != ast_binop() {
+        return 0;
+    }
+    if nbl_f(ask, 6) != op_le() {
+        return 0;
+    }
+    if nbl_f(arm, 6) != 1 {
+        return 0;
+    }
+    if nbcl_is_param(cx, p, nbl_f(ask, 3)) * nbcl_is_zero(cx, nbl_f(ask, 4)) == 0 {
+        return 0;
+    }
+    let none: i64 = __mind_load_i64(nbl_f(arm, 3));
+    if nbl_f(none, 0) != ast_return() {
+        return 0;
+    }
+    if nbcl_is_zero(cx, nbl_f(none, 3)) == 0 {
+        return 0;
+    }
+    let e: i64 = nbl_f(back, 3);
+    if nbl_f(e, 0) != ast_call() {
+        return 0;
+    }
+    if nbl_f(e, 6) != 1 {
+        return 0;
+    }
+    if nbcl_callee(cx, e) != 0 {
+        return 0;
+    }
+    nbcl_is_alloc(cx, e) * nbcl_is_param(cx, p, __mind_load_i64(nbl_f(e, 4)))
+}
+
+pub fn nbcl_is_param(cx: i64, p: i64, e: i64) -> i64 {
+    if nbl_f(e, 0) != ast_ident() {
+        return 0;
+    }
+    nbl_named(nbcl_w(cx, 0), nbl_f(p, 3), nbl_f(e, 1), nbl_f(e, 2))
+}
+
+pub fn nbcl_is_zero(cx: i64, e: i64) -> i64 {
+    if e == 0 {
+        return 0;
+    }
+    if nbl_f(e, 0) != ast_int_lit() {
+        return 0;
+    }
+    if nbrw_lit(nbcl_w(cx, 0), e) == 0 {
+        return 1;
+    }
+    0
+}
+
+// ---- N ----
+
+// The names of N go to words 3 to 6. 0 when it holds a third one or another form.
+pub fn nbcl_names(cx: i64, e: i64) -> i64 {
+    let k: i64 = nbl_f(e, 0);
+    if nbrw_wide_node(e) == 0 {
+        return 0;
+    }
+    if k == ast_int_lit() {
+        return 1;
+    }
+    if k == ast_paren() {
+        return nbcl_names(cx, nbl_f(e, 3));
+    }
+    if k == ast_binop() {
+        if nbcl_names(cx, nbl_f(e, 3)) == 0 {
+            return 0;
+        }
+        return nbcl_names(cx, nbl_f(e, 4));
+    }
+    if k != ast_ident() {
+        return 0;
+    }
+    if nbl_f(nbcl_outer(cx, nbl_f(e, 1), nbl_f(e, 2), 0), 0) == 0 {
+        return 1;
+    }
+    let n: i64 = nbcl_w(cx, 7);
+    if n >= 2 {
+        return 0;
+    }
+    let _l: i64 = nbcl_set(cx, 3 + n * 2, nbl_f(e, 1));
+    let _h: i64 = nbcl_set(cx, 4 + n * 2, nbl_f(e, 2));
+    nbcl_set(cx, 7, n + 1)
+}
+
+// ---- the end: is each byte written ----
+
+// 1 iff v holds none of the products with a bit of `bits` outside of `but`.
+pub fn nbcl_free_of(v: i64, bits: i64, m: i64) -> i64 {
+    if m > 15 {
+        return 1;
+    }
+    if (m & bits) != 0 {
+        if nbcl_c(v, m) != 0 {
+            return 0;
+        }
+    }
+    nbcl_free_of(v, bits, m + 1)
+}
+
+// 1 iff the sum v of A and B is above 0 for all A and B from 1 on: no number below 0, and one above it.
+pub fn nbcl_grows(v: i64, m: i64, some: i64) -> i64 {
+    if m > 3 {
+        return some;
+    }
+    let c: i64 = nbcl_c(v, m);
+    if c < 0 {
+        return 0;
+    }
+    if c > 0 {
+        return nbcl_grows(v, m + 1, 1);
+    }
+    nbcl_grows(v, m + 1, some)
+}
+
+// 1 iff the two sums are the same but for the number without a name.
+pub fn nbcl_same_way(a: i64, b: i64, m: i64) -> i64 {
+    if m > 15 {
+        return 1;
+    }
+    if nbcl_c(a, m) != nbcl_c(b, m) {
+        return 0;
+    }
+    nbcl_same_way(a, b, m + 1)
+}
+
+// The bytes that the stores of a round write one behind the other from byte `from` on; -1 when one of
+// them is not of the same way through the block. Each pass takes the store that begins at `from`.
+pub fn nbcl_run(cx: i64, from: i64, left: i64) -> i64 {
+    if left == 0 {
+        return from;
+    }
+    let list: i64 = nbcl_w(cx, 11);
+    let first: i64 = nbl_f(list, 0);
+    let mut next: i64 = 0 - 1;
+    let mut i: i64 = 0;
+    while i < nbcl_w(cx, 12) {
+        let v: i64 = nbl_f(list, i * 2);
+        if nbcl_c(v, 0) == from {
+            if nbcl_same_way(first, v, 1) == 1 {
+                next = from + nbl_f(list, i * 2 + 1);
+            }
+        }
+        i = i + 1;
+    }
+    if next < 0 {
+        return next;
+    }
+    nbcl_run(cx, next, left - 1)
+}
+
+pub fn nbcl_filled(cx: i64) -> i64 {
+    let n: i64 = nbcl_w(cx, 12);
+    if nbcl_w(cx, 13) != 1 {
+        return 0;
+    }
+    if n == 0 {
+        return 0;
+    }
+    let s: i64 = nbcl_run(cx, 0, n);
+    if s < 1 {
+        return 0;
+    }
+    let size: i64 = nbcl_one(0, 0, s);
+    let row: i64 = nbcl_times(size, nbcl_w(cx, 10));
+    let want: i64 = nbcl_sum(0, nbcl_times(row, nbcl_one(0, 4, 1)), nbcl_one(0, 8, s), 1);
+    if nbcl_same_way(want, nbl_f(nbcl_w(cx, 11), 0), 1) == 0 {
+        return 0;
+    }
+    let all: i64 = nbcl_times(row, nbcl_w(cx, 9));
+    if nbl_f(row, 0) + nbl_f(want, 0) + nbl_f(all, 0) != 0 {
+        return 0;
+    }
+    // Below 2^62 for names up to 2^24: the number of the product of both is small.
+    if nbcl_c(all, 3) > 4096 {
+        return 0;
+    }
+    nbcl_same_way(all, nbcl_w(cx, 14), 0)
+}

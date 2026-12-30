@@ -1,0 +1,277 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The clear that nobody needs, part 1: the rule. A block of memory comes back from the allocator with
+// all bytes zero. When the program writes each byte of it before it reads one, nobody sees the zeros:
+//     let p = __mind_alloc(N);                            let %z0 = 0;
+//     for y in 0..H { for x in 0..W {                     if A >= 1 { if A <= 16777216 { if B >= 1 { if B <= 16777216 {
+//         __mind_store_i8(p + y * (s * W) + x * s, ..);       %z0 = N; } } } }
+//         .. } }                                          let p = %new(N, %z0);
+// `%new(N, K)` (nb_opt_clear_code.mind) gives the block and leaves its first K bytes as they are.
+//
+// THE FAMILY IS CLOSED. A direct statement of a user function, `let p = ALLOC(N)` or
+// `let r = R { .., f: ALLOC(N), .. }`, N a sum of products of exactly two names A and B, each at most
+// one time in a product. Behind it, as direct statements of the same body or of ONE function that a
+// direct statement calls, a loop from 0 below H, in it one loop from 0 below W; H and W are such sums,
+// too, and hang on no counter. Each round of the inner loop writes one record of s bytes without a hole,
+// in the order of the rows: at p + i * s * W + j * s; and N = s * H * W.
+// Between the request and the last round stand only: `let` with whole numbers, names, fields of r,
+// arithmetic, casts and `if` values; other requests; an `assert`; a call whose body is only that, in
+// place. A load, a call that is not read, a write of a name or a field, a store that is not of the
+// record, `break`, `continue`, `return`, another `while`, a store or a loop under an `if`, and each kind
+// of node that is not named here: the clear stays. A stop of the program in between ends it, and nobody
+// reads the memory then.
+// The question in front keeps the names between 1 and 2^24, so N and the bounds are exact numbers
+// and each loop has a round. Another answer: K = 0, the whole block is cleared.
+//
+// This part decides from forms: the numbers of a sum by the names in its products. The second reading
+// (nb_opt_clear_run.mind) runs the program on numbers and has the proof. It must agree, else the
+// function stays as written (`opt.dropped zero PLACE`).
+// Only with OptLevel::Full, the runtime that takes memory back, no return-0 line, no image of another
+// layout, and in a program whose memory nobody else can see (nb_opt_private.mind).
+// PART RULE: intrinsics and other parts only.
+
+import nb_alloc_select;
+import nb_ast;
+import nb_opt_clear_form;
+import nb_opt_clear_run;
+import nb_opt_clear_walk;
+import nb_opt_drop;
+import nb_opt_level;
+import nb_opt_licm_facts;
+import nb_opt_private;
+import nb_opt_rows_env;
+import nb_opt_rows_make;
+import nb_opt_rows_test;
+import nb_parse_node;
+
+// ---- the requests of a function ----
+
+// The call `ALLOC(N)` of statement s, or 0: the value of a `let`, or a field of the record that it makes.
+pub fn nbcl_request(cx: i64, s: i64) -> i64 {
+    if nbl_f(s, 0) != ast_let() {
+        return 0;
+    }
+    let e: i64 = nbl_f(s, 5);
+    if e == 0 {
+        return 0;
+    }
+    if nbcl_is_request(cx, e) == 1 {
+        return e;
+    }
+    if nbl_f(e, 0) != ast_struct_lit() {
+        return 0;
+    }
+    nbcl_request_field(cx, nbl_f(e, 4), nbl_f(e, 6), 0, 0)
+}
+
+// The one request among the fields; two of them: none.
+pub fn nbcl_request_field(cx: i64, fields: i64, n: i64, i: i64, found: i64) -> i64 {
+    if i >= n {
+        return found;
+    }
+    let v: i64 = __mind_load_i64(fields + i * 24 + 16);
+    if nbcl_is_request(cx, v) == 0 {
+        return nbcl_request_field(cx, fields, n, i + 1, found);
+    }
+    if found != 0 {
+        return 0;
+    }
+    nbcl_request_field(cx, fields, n, i + 1, v)
+}
+
+// ---- the new tree ----
+
+// `%new` as a name.
+pub fn nbcl_new(buf: i64) -> i64 {
+    let t: i64 = __mind_alloc(16);
+    __mind_store_i64(t, 2003136037);
+    __mind_store_i64(t + 8, 0);
+    nbrw_leaf(buf, t, 4)
+}
+
+pub fn nbcl_name(cx: i64, i: i64) -> i64 {
+    nbl_ident(nbcl_w(cx, 3 + i * 2), nbcl_w(cx, 4 + i * 2))
+}
+
+// `if A >= 1 { if A <= 2^24 { s } }` for name i.
+pub fn nbcl_between(cx: i64, at: i64, i: i64, s: i64) -> i64 {
+    let low: i64 = nbrw_under(at, nbrw_op(op_le(), nbcl_name(cx, i), nbrw_int(nbcl_most())), s);
+    nbrw_under(at, nbrw_op(op_ge(), nbcl_name(cx, i), nbrw_int(1)), low)
+}
+
+// A copy of the statement s with the call `was` replaced by `now`.
+pub fn nbcl_swapped(s: i64, was: i64, now: i64) -> i64 {
+    let e: i64 = nbl_f(s, 5);
+    if e == was {
+        return nbl_with(s, 5, now);
+    }
+    let n: i64 = nbl_f(e, 6);
+    let old: i64 = nbl_f(e, 4);
+    let fields: i64 = __mind_alloc(n * 24 + 8);
+    let mut i: i64 = 0;
+    while i < n * 3 {
+        let v: i64 = __mind_load_i64(old + i * 8);
+        __mind_store_i64(fields + i * 8, nbcl_if_same(v, was, now, i % 3));
+        i = i + 1;
+    }
+    nbl_with(s, 5, nbl_with(e, 4, fields))
+}
+
+pub fn nbcl_if_same(v: i64, was: i64, now: i64, place: i64) -> i64 {
+    if place == 2 {
+        if v == was {
+            return now;
+        }
+    }
+    v
+}
+
+// The body with statement k of it, whose request is `call`, in its new form.
+pub fn nbcl_made(cx: i64, body: i64, k: i64, call: i64, which: i64) -> i64 {
+    let buf: i64 = nbcl_w(cx, 0);
+    let at: i64 = nbl_f(call, 1);
+    let z: i64 = nbrw_hidden(buf, 122, which);
+    let size: i64 = __mind_load_i64(nbl_f(call, 4));
+    let set: i64 = ast_new_leaf(ast_assign(), at, at);
+    __mind_store_i64(set + 24, nbrw_again(z));
+    __mind_store_i64(set + 40, size);
+    let args: i64 = __mind_alloc(16);
+    __mind_store_i64(args, size);
+    __mind_store_i64(args + 8, nbrw_again(z));
+    let now: i64 = nbl_with(nbl_with(nbl_with(call, 3, nbcl_new(buf)), 4, args), 6, 2);
+    let n: i64 = nbl_f(body, 6);
+    let old: i64 = nbl_f(body, 3);
+    let sa: i64 = __mind_alloc(n * 8 + 24);
+    let mut i: i64 = 0;
+    while i < n {
+        let to: i64 = if i < k {
+            i
+        } else {
+            i + 2
+        };
+        __mind_store_i64(sa + to * 8, __mind_load_i64(old + i * 8));
+        i = i + 1;
+    }
+    __mind_store_i64(sa + k * 8, nbrw_let(at, z, nbrw_int(0)));
+    __mind_store_i64(sa + k * 8 + 8, nbcl_between(cx, at, 0, nbcl_between(cx, at, 1, set)));
+    __mind_store_i64(sa + k * 8 + 16, nbcl_swapped(__mind_load_i64(old + k * 8), call, now));
+    nbl_with(nbl_with(body, 3, sa), 6, n + 2)
+}
+
+// ---- a function ----
+
+// The most requests of one function that lose their clear.
+pub fn nbcl_cap() -> i64 {
+    8
+}
+
+// 1 iff nothing in the function writes a name of N or takes its address.
+pub fn nbcl_names_stay(cx: i64, facts: i64, i: i64) -> i64 {
+    if nbl_acc_has(nbcl_w(cx, 0), facts, 9, nbcl_w(cx, 3 + i * 2), nbcl_w(cx, 4 + i * 2)) == 1 {
+        return 0;
+    }
+    1
+}
+
+// The body f has after the rule, from statement k on.
+pub fn nbcl_body(cx: i64, f: i64, body: i64, facts: i64, k: i64, which: i64) -> i64 {
+    if k >= nbl_f(body, 6) {
+        return body;
+    }
+    let s: i64 = __mind_load_i64(nbl_f(body, 3) + k * 8);
+    let call: i64 = nbcl_request(cx, s);
+    if call == 0 {
+        return nbcl_body(cx, f, body, facts, k + 1, which);
+    }
+    if which >= nbcl_cap() {
+        return body;
+    }
+    if nbcl_covers(cx, body, k, call) * nbcl_names_stay(cx, facts, 0) * nbcl_names_stay(cx, facts, 1) == 0 {
+        return nbcl_body(cx, f, body, facts, k + 1, which);
+    }
+    let made: i64 = nbcl_made(cx, body, k, call, which);
+    if nbcr_ok(nbcl_w(cx, 0), nbcl_w(cx, 1), nbcl_w(cx, 2), f, body, made, k, call) == 0 {
+        let _d: i64 = nbdr_tell(nbdr_zero(), nbl_f(call, 1));
+        return nbcl_body(cx, f, body, facts, k + 1, which);
+    }
+    nbcl_body(cx, f, made, facts, k + 3, which + 1)
+}
+
+// The body of f after the rule: a new one, or the declared one.
+pub fn nbcl_fn(cx: i64, f: i64, user_lo: i64) -> i64 {
+    let body: i64 = nbl_f(f, 5);
+    if body == 0 {
+        return body;
+    }
+    if nbl_f(nbl_f(f, 3), 1) < user_lo {
+        return body;
+    }
+    if nbl_f(body, 0) != ast_block() {
+        return body;
+    }
+    let facts: i64 = nbl_facts(body);
+    if nbl_facts_unknown(facts) == 1 {
+        return body;
+    }
+    nbcl_body(cx, f, body, facts, 0, 0)
+}
+
+// ---- the module ----
+
+// The rule over the functions of the image, in front of every pass over them, and in front of the sums over
+// the declared trees (nb_opt_call_sum.mind). The new body takes the place of the declared one in the node of
+// the function: every later pass and every check reads it as the program. 1 = the image needs the entry
+// that keeps bytes.
+pub fn nbcl_module(buf: i64, fns: i64, n_fns: i64, flags: i64, ctx: i64) -> i64 {
+    if (flags & nbo_flag_full()) == 0 {
+        return 0;
+    }
+    if (flags & nbas_flag_reclaim()) == 0 {
+        return 0;
+    }
+    if (flags & nbas_flag_ret0()) + ctx != 0 {
+        return 0;
+    }
+    let user_lo: i64 = nbo_user_lo(flags);
+    let cx: i64 = nbcl_cell(buf, fns, n_fns);
+    let mut some: i64 = 0;
+    let mut i: i64 = 0;
+    while i < n_fns {
+        let f: i64 = __mind_load_i64(fns + i * 8);
+        let made: i64 = nbcl_fn(cx, f, user_lo);
+        if made != nbl_f(f, 5) {
+            some = nbcl_put(cx, f, made, some, user_lo);
+        }
+        i = i + 1;
+    }
+    nbcl_yes(some)
+}
+
+// some: 0 = no function yet, 1 = the memory is this program's alone, 2 = it is not. One question
+// for the module, asked at the first function that the rule would change.
+pub fn nbcl_put(cx: i64, f: i64, made: i64, some: i64, user_lo: i64) -> i64 {
+    let who: i64 = nbcl_alone(cx, some, user_lo);
+    if who == 1 {
+        __mind_store_i64(f + 40, made)
+    }
+    who
+}
+
+pub fn nbcl_alone(cx: i64, some: i64, user_lo: i64) -> i64 {
+    if some != 0 {
+        return some;
+    }
+    if nbop_alone(nbcl_w(cx, 0), nbcl_w(cx, 1), nbcl_w(cx, 2), user_lo) == 1 {
+        return 1;
+    }
+    2
+}
+
+pub fn nbcl_yes(some: i64) -> i64 {
+    if some == 1 {
+        return 1;
+    }
+    0
+}
