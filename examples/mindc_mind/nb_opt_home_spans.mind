@@ -1,0 +1,140 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Register homes of the HOME lowering, part 6a: the blocks of the record code, for nb_opt_home_live.mind. A block
+// is entered at its first instruction alone and left at its last one. nbh_read has noted every jump outside of the
+// operations, and every place where nothing goes on; the reader of the code says again where each one goes.
+// PART RULE: intrinsics and other parts only.
+
+import nb_opt_home;
+import nb_opt_home_code;
+import nb_opt_home_code2;
+
+// The cell: +0 blocks, +8 the start of each and the end of the code, +16 the first way into each block (-1:
+// none), +24 the ways (from, next), +32 their count, +40, +48, +56 the number of the last walk that found the
+// value live at the begin of a block, live at its end, made in it, +64 the number of the walk, +72, +80 the first and
+// the last block of the walk, +88 the open blocks, +96 their count, +104 the pieces (first, last, 1 when the value
+// lives on behind the last), +112 their count, +120 for each unit its pieces with their count in front.
+pub fn nbhl_get(lv: i64, at: i64) -> i64 {
+    __mind_load_i64(lv + at)
+}
+
+pub fn nbhl_new(hp: i64, units: i64) -> i64 {
+    let lv: i64 = __mind_alloc(128);
+    let n: i64 = __mind_load_i64(hp + 152);
+    let rows: i64 = __mind_load_i64(hp + 216);
+    let nr: i64 = __mind_load_i64(hp + 224);
+    let ways: i64 = __mind_alloc(nr * 24 + 8);
+    let mark: i64 = nbh_fill(__mind_alloc(n + 16), n / 8 + 2, 0);
+    let ic: i64 = nbhd_cell();
+    __mind_store_i8(mark, 1);
+    let mut i: i64 = 0;
+    while i < nr {
+        let p: i64 = __mind_load_i64(rows + i * 16);
+        let len: i64 = nbhd_at(__mind_load_i64(hp + 144), n, p, ic);
+        let f: i64 = __mind_load_i64(ic + 32);
+        let to: i64 = __mind_load_i64(ic + 40);
+        // A stop, and a jump out of the code, which the check refuses: no way into a block.
+        let t: i64 = if (f == nbhd_stop()) as i64 + (to < 0) as i64 + (to > n) as i64 != 0 {
+            n
+        } else {
+            to
+        };
+        let w: i64 = ways + i * 24;
+        __mind_store_i64(w, p);
+        __mind_store_i64(w + 8, t);
+        __mind_store_i64(w + 16, (f == nbhd_jcc()) as i64);
+        __mind_store_i8(mark + p + len, 1);
+        __mind_store_i8(mark + t, 1);
+        i = i + 1;
+    }
+    let _b: i64 = nbhl_blocks(lv, mark, n);
+    let _w: i64 = nbhl_ways(lv, ways, nr, n);
+    let nb: i64 = nbhl_get(lv, 0);
+    __mind_store_i64(lv + 40, nbh_fill(__mind_alloc(nb * 8 + 8), nb, 0));
+    __mind_store_i64(lv + 48, nbh_fill(__mind_alloc(nb * 8 + 8), nb, 0));
+    __mind_store_i64(lv + 56, nbh_fill(__mind_alloc(nb * 8 + 8), nb, 0));
+    __mind_store_i64(lv + 64, 0);
+    __mind_store_i64(lv + 88, __mind_alloc(nb * 8 + 8));
+    __mind_store_i64(lv + 104, __mind_alloc((nb + __mind_load_i64(hp + 32) + 2) * 24));
+    __mind_store_i64(lv + 120, __mind_alloc(units * 8 + 8));
+    lv
+}
+// The blocks: one begins at each marked byte.
+pub fn nbhl_blocks(lv: i64, mark: i64, n: i64) -> i64 {
+    let mut nb: i64 = 0;
+    let mut p: i64 = 0;
+    while p < n {
+        nb = nb + __mind_load_i8(mark + p);
+        p = p + 1;
+    }
+    let s: i64 = __mind_alloc(nb * 8 + 8);
+    __mind_store_i64(s + nb * 8, n);
+    __mind_store_i64(lv, nb);
+    __mind_store_i64(lv + 8, s);
+    while nb > 0 {
+        p = p - 1;
+        if __mind_load_i8(mark + p) == 1 {
+            nb = nb - 1;
+            __mind_store_i64(s + nb * 8, p)
+        }
+    }
+    0
+}
+// The ways into each block: from the block in front of it, and from each jump to it. A jump is the last
+// instruction of its block.
+pub fn nbhl_ways(lv: i64, ways: i64, nr: i64, n: i64) -> i64 {
+    let nb: i64 = nbhl_get(lv, 0);
+    __mind_store_i64(lv + 16, nbh_fill(__mind_alloc(nb * 8 + 8), nb, 0 - 1));
+    __mind_store_i64(lv + 24, __mind_alloc(nb * 32 + 8));
+    __mind_store_i64(lv + 32, 0);
+    let mut b: i64 = 0;
+    let mut i: i64 = 0;
+    while b < nb {
+        let mut on: i64 = 1;
+        if i < nr {
+            let w: i64 = ways + i * 24;
+            if __mind_load_i64(w) < nbhl_start(lv, b + 1) {
+                on = __mind_load_i64(w + 16);
+                let t: i64 = __mind_load_i64(w + 8);
+                if t < n {
+                    let _j: i64 = nbhl_way(lv, b, nbhl_block(lv, t));
+                }
+                i = i + 1;
+            }
+        }
+        if on * (b + 1 < nb) as i64 == 1 {
+            let _n: i64 = nbhl_way(lv, b, b + 1);
+        }
+        b = b + 1;
+    }
+    0
+}
+pub fn nbhl_way(lv: i64, from: i64, to: i64) -> i64 {
+    let k: i64 = nbhl_get(lv, 32);
+    let e: i64 = nbhl_get(lv, 24) + k * 16;
+    let head: i64 = nbhl_get(lv, 16) + to * 8;
+    __mind_store_i64(e, from);
+    __mind_store_i64(e + 8, __mind_load_i64(head));
+    __mind_store_i64(head, k);
+    __mind_store_i64(lv + 32, k + 1);
+    0
+}
+pub fn nbhl_start(lv: i64, b: i64) -> i64 {
+    __mind_load_i64(nbhl_get(lv, 8) + b * 8)
+}
+// The block that holds position p.
+pub fn nbhl_block(lv: i64, p: i64) -> i64 {
+    let mut lo: i64 = 0;
+    let mut hi: i64 = nbhl_get(lv, 0);
+    while hi - lo > 1 {
+        let mid: i64 = (lo + hi) / 2;
+        if nbhl_start(lv, mid) <= p {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    lo
+}

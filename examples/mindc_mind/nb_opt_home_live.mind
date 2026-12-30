@@ -1,0 +1,284 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Register homes of the HOME lowering, part 6b: where a place holds a value that is still read. The plan
+// gave a value a register from its first entry to its last one. So a call destroyed the register of a
+// value that nobody reads behind it: in an arm that returns, or where the value is made new. Here the record
+// code is cut into blocks at its jumps, and a walk back from each read marks the blocks that the value goes
+// through. What is left are PIECES of the code, and only what stands in a piece counts for the plan.
+//
+// A place that a loop fills and writes back is read at the end of that loop (`extra`), and filled at its
+// begin (a piece of one position). When a way reads a value before it is made, or the log is not in order,
+// the answer is "not known", and the whole stretch is one piece, as before.
+//
+// nb_opt_home_check.mind proves each plan on the control flow; it shares no code with this part.
+// PART RULE: intrinsics and other parts only.
+
+import nb_opt_home;
+import nb_opt_home_spans;
+import nb_opt_home_facts;
+import nb_opt_home_share;
+
+// ---- one place: the blocks that its value goes through ----
+// The operation of entry j begins here: a read stands at its begin, a write one byte behind it.
+pub fn nbhl_at(hp: i64, j: i64) -> i64 {
+    nbh_pos(hp, j) - (nbh_kind(hp, j) != nbh_k_use()) as i64
+}
+pub fn nbhl_is(lv: i64, set: i64, b: i64) -> i64 {
+    (__mind_load_i64(nbhl_get(lv, set) + b * 8) == nbhl_get(lv, 64)) as i64
+}
+pub fn nbhl_put(lv: i64, set: i64, b: i64) -> i64 {
+    __mind_store_i64(nbhl_get(lv, set) + b * 8, nbhl_get(lv, 64));
+    if b < nbhl_get(lv, 72) {
+        __mind_store_i64(lv + 72, b)
+    }
+    if b > nbhl_get(lv, 80) {
+        __mind_store_i64(lv + 80, b)
+    }
+    0
+}
+// The value is live at the begin of block b: the blocks in front of it are open.
+pub fn nbhl_open(lv: i64, b: i64) -> i64 {
+    if nbhl_is(lv, 40, b) == 1 {
+        return 0;
+    }
+    let n: i64 = nbhl_get(lv, 96);
+    __mind_store_i64(nbhl_get(lv, 88) + n * 8, b);
+    __mind_store_i64(lv + 96, n + 1);
+    nbhl_put(lv, 40, b)
+}
+// A read in block b.
+pub fn nbhl_read(lv: i64, b: i64) -> i64 {
+    if nbhl_is(lv, 56, b) == 1 {
+        return 0;
+    }
+    nbhl_open(lv, b)
+}
+// Walk back from each read of place r, and from `extra` (-1: none). 0 = the entries are not in order.
+pub fn nbhl_walk(hp: i64, sc: i64, lv: i64, r: i64, extra: i64) -> i64 {
+    __mind_store_i64(lv + 64, nbhl_get(lv, 64) + 1);
+    __mind_store_i64(lv + 72, nbhl_get(lv, 0));
+    __mind_store_i64(lv + 80, 0 - 1);
+    __mind_store_i64(lv + 96, 0);
+    let nl: i64 = __mind_load_i64(hp + 32);
+    let next: i64 = __mind_load_i64(sc + 48);
+    let mut wait: i64 = extra;
+    let mut last: i64 = 0 - 1;
+    let mut j: i64 = nbh_entry_from(sc, r, 0);
+    while j < nl {
+        let at: i64 = nbhl_at(hp, j);
+        let reads: i64 = (nbh_kind(hp, j) == nbh_k_use()) as i64;
+        // `last` = twice the begin of the entry before this one, and 1 for a write.
+        if at * 2 + 1 - reads < last {
+            return 0;
+        }
+        last = at * 2 + 1 - reads;
+        if (wait >= 0) as i64 * (at >= wait) as i64 == 1 {
+            let _x: i64 = nbhl_read(lv, nbhl_block(lv, wait));
+            wait = 0 - 1;
+        }
+        let b: i64 = nbhl_block(lv, at);
+        let _b: i64 = if reads == 1 {
+            nbhl_read(lv, b)
+        } else {
+            nbhl_put(lv, 56, b)
+        };
+        j = __mind_load_i64(next + j * 8);
+    }
+    if wait >= 0 {
+        let _x: i64 = nbhl_read(lv, nbhl_block(lv, wait));
+    }
+    nbhl_back(lv)
+}
+pub fn nbhl_back(lv: i64) -> i64 {
+    while nbhl_get(lv, 96) > 0 {
+        let n: i64 = nbhl_get(lv, 96) - 1;
+        __mind_store_i64(lv + 96, n);
+        let mut e: i64 = __mind_load_i64(nbhl_get(lv, 16) + __mind_load_i64(nbhl_get(lv, 88) + n * 8) * 8);
+        while e >= 0 {
+            let w: i64 = nbhl_get(lv, 24) + e * 16;
+            let _o: i64 = nbhl_put(lv, 48, __mind_load_i64(w));
+            let _r: i64 = nbhl_read(lv, __mind_load_i64(w));
+            e = __mind_load_i64(w + 8);
+        }
+    }
+    1
+}
+
+// ---- the pieces ----
+// One piece more, cut to [lo, hi]; it grows the last one when it begins in it or right behind it.
+pub fn nbhl_piece(lv: i64, s0: i64, e0: i64, on0: i64, lo: i64, hi: i64) -> i64 {
+    if (e0 < lo) as i64 + (s0 > hi) as i64 != 0 {
+        return 0;
+    }
+    let s: i64 = if s0 < lo {
+        lo
+    } else {
+        s0
+    };
+    let cut: i64 = (e0 > hi) as i64;
+    let e: i64 = if cut == 1 {
+        hi
+    } else {
+        e0
+    };
+    let on: i64 = on0 * (1 - cut);
+    let n: i64 = nbhl_get(lv, 112);
+    let q: i64 = nbhl_get(lv, 104) + n * 24;
+    if n > 0 {
+        let was: i64 = __mind_load_i64(q - 16);
+        if s <= was + __mind_load_i64(q - 8) {
+            if e >= was {
+                __mind_store_i64(q - 16, e);
+                __mind_store_i64(q - 8, on)
+            }
+            return 0;
+        }
+    }
+    __mind_store_i64(q, s);
+    __mind_store_i64(q + 8, e);
+    __mind_store_i64(q + 16, on);
+    __mind_store_i64(lv + 112, n + 1);
+    0
+}
+// The pieces of place r in the stretch [lo, hi]. `fills` 1 = its register is filled at lo; `extra` as in
+// nbhl_walk. Not known: the whole stretch.
+pub fn nbhl_find(hp: i64, sc: i64, lv: i64, r: i64, lo: i64, hi: i64, fills: i64, extra: i64) -> i64 {
+    __mind_store_i64(lv + 112, 0);
+    if nbhl_walk(hp, sc, lv, r, extra) * (1 - nbhl_is(lv, 40, 0) * (r >= __mind_load_i64(hp + 8)) as i64) == 0 {
+        return nbhl_piece(lv, lo, hi, 0, lo, hi);
+    }
+    if fills == 1 {
+        let _f: i64 = nbhl_piece(lv, lo, lo, 0, lo, hi);
+    }
+    let end: i64 = nbhl_get(lv, 80);
+    let mut b: i64 = nbhl_get(lv, 72);
+    let mut j: i64 = nbh_entry_from(sc, r, 0);
+    while b <= end {
+        j = nbhl_in_block(hp, sc, lv, b, j, lo, hi, extra);
+        b = b + 1;
+    }
+    0
+}
+// The pieces of block b, whose first entry is j or a later one. Returns the first entry behind the block.
+pub fn nbhl_in_block(hp: i64, sc: i64, lv: i64, b: i64, j0: i64, lo: i64, hi: i64, extra: i64) -> i64 {
+    let nl: i64 = __mind_load_i64(hp + 32);
+    let next: i64 = __mind_load_i64(sc + 48);
+    let from: i64 = nbhl_start(lv, b);
+    let end: i64 = nbhl_start(lv, b + 1);
+    let mut wait: i64 = (extra >= from) as i64 * (extra < end) as i64;
+    let mut s: i64 = if nbhl_is(lv, 40, b) == 1 {
+        from
+    } else {
+        0 - 1
+    };
+    let mut e: i64 = s;
+    let mut j: i64 = j0;
+    let mut go: i64 = 1;
+    while go == 1 {
+        let at: i64 = if j < nl {
+            nbhl_at(hp, j)
+        } else {
+            end
+        };
+        if wait * (at >= extra) as i64 == 1 {
+            e = extra;
+            wait = 0;
+        }
+        if at >= end {
+            go = 0;
+        } else {
+            if nbh_kind(hp, j) == nbh_k_use() {
+                e = at;
+            } else {
+                if s >= 0 {
+                    let _p: i64 = nbhl_piece(lv, s, e, 0, lo, hi);
+                }
+                s = at + 1;
+                e = s;
+            }
+            j = __mind_load_i64(next + j * 8);
+        }
+    }
+    if nbhl_is(lv, 48, b) == 1 {
+        let _p: i64 = nbhl_piece(lv, s, end - 1, 1, lo, hi);
+        return j;
+    }
+    if s >= 0 {
+        let _p: i64 = nbhl_piece(lv, s, e, 0, lo, hi);
+    }
+    j
+}
+
+// ---- what the plan asks ----
+// The registers with an event in a piece: a mask. An event at the last read does not count, but one of
+// nbh_scratch does.
+pub fn nbhl_events(hp: i64, lv: i64, scratch: i64) -> i64 {
+    let mut p: i64 = nbhl_get(lv, 104);
+    let end: i64 = p + nbhl_get(lv, 112) * 24;
+    let mut m: i64 = 0;
+    while p < end {
+        let e: i64 = __mind_load_i64(p + 8);
+        m = m | nbh_events_in(hp, __mind_load_i64(p), e);
+        if __mind_load_i64(p + 16) == 1 {
+            m = m | nbh_events_in(hp, e, e + 1);
+        } else {
+            m = m | (nbh_events_in(hp, e, e + 1) & scratch);
+        }
+        p = p + 24;
+    }
+    m
+}
+// The registers of the units whose pieces meet the pieces that were found: a mask.
+pub fn nbhl_taken(hp: i64, lv: i64, s: i64, e: i64) -> i64 {
+    let n: i64 = __mind_load_i64(hp + 128);
+    let of: i64 = nbhl_get(lv, 120);
+    let mut m: i64 = 0;
+    let mut i: i64 = 0;
+    while i < n {
+        let u: i64 = nbh_unit(hp, i);
+        let bit: i64 = 1 << __mind_load_i64(u + 24);
+        if (m & bit) == 0 {
+            if __mind_load_i64(u + 8) <= e {
+                if __mind_load_i64(u + 16) >= s {
+                    m = m | (bit * nbhl_meet(__mind_load_i64(of + i * 8), nbhl_get(lv, 104), nbhl_get(lv, 112)));
+                }
+            }
+        }
+        i = i + 1;
+    }
+    m
+}
+// 1 when one of the n pieces at b meets one of the kept row a (a count, then the pieces).
+pub fn nbhl_meet(a: i64, b: i64, n: i64) -> i64 {
+    let mut p: i64 = a + 8;
+    let pe: i64 = p + __mind_load_i64(a) * 24;
+    let mut q: i64 = b;
+    let qe: i64 = b + n * 24;
+    while (p < pe) as i64 * (q < qe) as i64 == 1 {
+        if __mind_load_i64(p + 8) < __mind_load_i64(q) {
+            p = p + 24;
+        } else {
+            if __mind_load_i64(q + 8) >= __mind_load_i64(p) {
+                return 1;
+            }
+            q = q + 24;
+        }
+    }
+    0
+}
+// Unit u takes the pieces that were found.
+pub fn nbhl_keep(lv: i64, u: i64) -> i64 {
+    let n: i64 = nbhl_get(lv, 112) * 24;
+    let from: i64 = nbhl_get(lv, 104);
+    let row: i64 = __mind_alloc(n + 8);
+    __mind_store_i64(row, n / 24);
+    let mut i: i64 = 0;
+    while i < n {
+        __mind_store_i64(row + 8 + i, __mind_load_i64(from + i));
+        i = i + 8;
+    }
+    __mind_store_i64(nbhl_get(lv, 120) + u * 8, row);
+    0
+}

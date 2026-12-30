@@ -897,3 +897,10 @@ its terms a row in `WORDS.md`.
 and that is saved already, then one of rcx, rdx, r10 and r11. Some operations use the last four for themselves. The reader of the record code
 (`nb_opt_home_code.mind`) sees that in the bytes, and no value lives there over such an operation or is read by it
 (`nbh_scratch`). The order is fixed, so one source gives one plan.
+
+A register is taken only where the value is live. `nb_opt_home_spans.mind` cuts the record code into blocks at its
+jumps, and `nb_opt_home_live.mind` walks back from each read of a place, so its life is a row of pieces. A call in an
+arm that returns, or behind the last read of a value that is made new later, destroys nothing for it, and two places
+whose pieces do not meet can have one register. What a loop writes back is read at its end. When a way reads a value
+before it is made, the whole stretch is one piece. `nb_opt_home_check.mind` proves each plan on the control flow and
+shares no code with these two parts. Programs: `home_live.mind` and `home_texts.mind` in `testdata/native_row_test`.

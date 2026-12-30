@@ -6,14 +6,17 @@
 // (the root of its values) and a stretch of code: its whole life, or one loop that it lives
 // through. The candidate with the most accesses comes first, an access in a loop counts
 // eight times one outside of it. It takes the first register of its class with no event of
-// that register and no other home inside of the stretch. A stretch that finds none is cut
+// that register and no other home where its value lives in the stretch (nb_opt_home_live.mind);
+// behind the last read a call destroys nothing. A stretch that finds none is cut
 // into the loops inside of it: so a value that lives over a call has its register in the
 // loop behind the call and its slot elsewhere. Ties go to the lower value, then to the
 // earlier stretch, so one source gives one plan.
 // PART RULE: intrinsics and other parts only.
 
 import nb_opt_home;
+import nb_opt_home_spans;
 import nb_opt_home_facts;
+import nb_opt_home_live;
 import nb_opt_home_share;
 
 // Candidates: 6 words each, +0 root, +8 start, +16 end, +24 loop (-1 whole, -2 from the
@@ -102,6 +105,7 @@ pub fn nbh_give(hp: i64, sc: i64) -> i64 {
     __mind_store_i64(hp + 120, __mind_alloc(nbh_max_cands() * 48));
     __mind_store_i64(hp + 128, 0);
     __mind_store_i64(hp + 168, 0);
+    let lv: i64 = nbhl_new(hp, nbh_max_cands());
     let mut r: i64 = 0;
     while r < ns {
         let _w: i64 = nbh_whole(hp, sc, pc, r);
@@ -109,7 +113,7 @@ pub fn nbh_give(hp: i64, sc: i64) -> i64 {
     }
     let mut c: i64 = nbh_best(pc);
     while c != 0 {
-        if nbh_try(hp, sc, c) == 0 {
+        if nbh_try(hp, sc, lv, c) == 0 {
             let _s: i64 = nbh_cut(hp, sc, pc, c);
         }
         c = nbh_best(pc);
@@ -245,7 +249,7 @@ pub fn nbh_heap_kid(t: i64, n: i64, i: i64, c: i64) -> i64 {
 }
 
 // Give candidate c a register: 1, or 0 when none is free over its stretch.
-pub fn nbh_try(hp: i64, sc: i64, c: i64) -> i64 {
+pub fn nbh_try(hp: i64, sc: i64, lv: i64, c: i64) -> i64 {
     let root: i64 = __mind_load_i64(c);
     let s: i64 = __mind_load_i64(c + 8);
     let e: i64 = __mind_load_i64(c + 16);
@@ -253,9 +257,11 @@ pub fn nbh_try(hp: i64, sc: i64, c: i64) -> i64 {
     let w: i64 = __mind_load_i64(c + 32);
     // A write stands one byte behind the begin of its operation, so an event of that
     // operation itself (an argument register) is outside; so is one at the last read.
-    let lost: i64 = nbh_events_in(hp, s, e) | nbh_taken(hp, s, e) | (nbh_events_in(hp, e, e + 1) & nbh_scratch());
     let f64s: i64 = nbh_is_f64(hp, root);
     let back: i64 = nbh_changed(hp, sc, root, k);
+    // What a loop writes back is read at its end.
+    let _p: i64 = nbhl_find(hp, sc, lv, root, s, e, (k != 0 - 1) as i64, back * (e + 1) - 1);
+    let lost: i64 = nbhl_events(hp, lv, nbh_scratch()) | nbhl_taken(hp, lv, s, e);
     let cost: i64 = nbh_cost(hp, k, back);
     if w <= cost {
         return 0;
@@ -265,7 +271,7 @@ pub fn nbh_try(hp: i64, sc: i64, c: i64) -> i64 {
         return 0;
     }
     if reg <= 4 {
-        __mind_store_i64(hp + 168, __mind_load_i64(hp + 168) | (1 << reg));
+        __mind_store_i64(hp + 168, __mind_load_i64(hp + 168) | (1 << reg))
     }
     let n: i64 = __mind_load_i64(hp + 128);
     let u: i64 = nbh_unit(hp, n);
@@ -276,6 +282,7 @@ pub fn nbh_try(hp: i64, sc: i64, c: i64) -> i64 {
     __mind_store_i64(u + 32, k);
     __mind_store_i64(u + 40, back);
     __mind_store_i64(hp + 128, n + 1);
+    let _k: i64 = nbhl_keep(lv, n);
     1
 }
 // What filling and writing back costs, on the scale of the weights.
@@ -303,21 +310,6 @@ pub fn nbh_changed(hp: i64, sc: i64, r: i64, k: i64) -> i64 {
         j = __mind_load_i64(next + j * 8);
     }
     0
-}
-// The registers whose homes meet [s, e]: a mask.
-pub fn nbh_taken(hp: i64, s: i64, e: i64) -> i64 {
-    let end: i64 = nbh_unit(hp, __mind_load_i64(hp + 128));
-    let mut m: i64 = 0;
-    let mut u: i64 = nbh_unit(hp, 0);
-    while u < end {
-        if __mind_load_i64(u + 8) <= e {
-            if __mind_load_i64(u + 16) >= s {
-                m = m | (1 << __mind_load_i64(u + 24));
-            }
-        }
-        u = u + 48;
-    }
-    m
 }
 // An address in parts takes its index from a slot into rdx (nb_opt_addr_mem.mind), and the record
 // code does not show that: an event of rdx at each such operation, and its mark at word +296.

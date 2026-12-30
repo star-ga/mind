@@ -96,7 +96,7 @@ pub fn nbh_read(hp: i64) -> i64 {
     // One event for each instruction at most, and no instruction is empty.
     __mind_store_i64(hp + 184, __mind_alloc(n * 16 + 16));
     __mind_store_i64(hp + 192, 0);
-    __mind_store_i64(hp + 216, __mind_alloc(n * 8 + 16));
+    __mind_store_i64(hp + 216, __mind_alloc(n * 16 + 16));
     __mind_store_i64(hp + 224, 0);
     // Two loops that start at one place have one name for two jumps back.
     let mut l: i64 = 0;
@@ -257,6 +257,10 @@ pub fn nbh_read_raw(hp: i64, code: i64, n: i64, p: i64, ic: i64) -> i64 {
     if f == nbhd_jmp() {
         let _j: i64 = nbh_jump(hp, p, __mind_load_i64(ic + 40));
     }
+    // Nothing goes on behind a stop: it stands in the table as a jump to itself (nb_opt_home_live.mind).
+    if f == nbhd_stop() {
+        let _j: i64 = nbh_jump(hp, p, p);
+    }
     if __mind_load_i64(hp + 208) > nbh_max_sets() {
         let _w: i64 = nbh_why(hp, 1);
     }
@@ -272,7 +276,7 @@ pub fn nbh_read_raw(hp: i64, code: i64, n: i64, p: i64, ic: i64) -> i64 {
     len
 }
 
-// A jump has two bytes at least, so the table has room for each.
+// No instruction is empty, so the table has room for each.
 pub fn nbh_jump(hp: i64, p: i64, t: i64) -> i64 {
     let n: i64 = __mind_load_i64(hp + 224);
     let e: i64 = __mind_load_i64(hp + 216) + n * 16;
