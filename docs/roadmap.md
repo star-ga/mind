@@ -4837,3 +4837,13 @@ Priority P0. Existing priorities, holds and approval requirements remain in forc
 Owned work: Review existing loop differentiation, slices and deterministic reductions before requesting compiler work. Use a tiny fixed input with two sampled sequences, a padding mask, known rewards and a single bounded update. Compare gradients with an independent analytic reference. Check zero reward variance, truncation and padding invariance.
 
 Acceptance: Keep training policy outside the compiler. Record the smallest failing Pure MIND example and affected backend for a demonstrated gap. Qualify only measured numerical profiles. Preserve compiler priorities and existing forward-only training scope.
+
+## Check incremental invalidation on immutable declaration graphs (2026-12-29)
+
+Status: Proposed; implementation and validation pending.
+
+Priority P1. Existing priorities, holds and approval requirements remain in force.
+
+Owned work: Extend the bounded traversal study if a consumer demonstrates a gap. Exercise a shared parent, two dependents and an independent branch. Compare a changed parent with a changed leaf. Measure retained memory and recomputation under different worker schedules.
+
+Acceptance: Require the same canonical result as a clean traversal on each supported backend. Reject stale cache entries after changes to the input or execution format. Retain a minimal failing fixture before proposing a compiler change. Proof acceptance remains with the consumer.
