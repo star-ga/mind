@@ -15,13 +15,14 @@ import nb_opt_home_code2;
 // none), +24 the ways (from, next), +32 their count, +40, +48, +56 the number of the last walk that found the
 // value live at the begin of a block, live at its end, made in it, +64 the number of the walk, +72, +80 the first and
 // the last block of the walk, +88 the open blocks, +96 their count, +104 the pieces (first, last, 1 when the value
-// lives on behind the last), +112 their count, +120 for each unit its pieces with their count in front.
+// lives on behind the last), +112 their count, +120 for each unit its pieces with their count in front, +128 for each
+// place the bit of the register that it has over its whole life, +136 the votes of nb_opt_home_wish.mind.
 pub fn nbhl_get(lv: i64, at: i64) -> i64 {
     __mind_load_i64(lv + at)
 }
 
 pub fn nbhl_new(hp: i64, units: i64) -> i64 {
-    let lv: i64 = __mind_alloc(128);
+    let lv: i64 = __mind_alloc(144);
     let n: i64 = __mind_load_i64(hp + 152);
     let rows: i64 = __mind_load_i64(hp + 216);
     let nr: i64 = __mind_load_i64(hp + 224);
@@ -59,6 +60,8 @@ pub fn nbhl_new(hp: i64, units: i64) -> i64 {
     __mind_store_i64(lv + 88, __mind_alloc(nb * 8 + 8));
     __mind_store_i64(lv + 104, __mind_alloc((nb + __mind_load_i64(hp + 32) + 2) * 24));
     __mind_store_i64(lv + 120, __mind_alloc(units * 8 + 8));
+    __mind_store_i64(lv + 128, nbh_fill(__mind_alloc(__mind_load_i64(hp + 16) * 8 + 8), __mind_load_i64(hp + 16), 0));
+    __mind_store_i64(lv + 136, __mind_alloc(27 * 8));
     lv
 }
 // The blocks: one begins at each marked byte.

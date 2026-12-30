@@ -893,7 +893,7 @@ its terms a row in `WORDS.md`.
 
 ## The registers of a home
 
-`nbh_pick` (`nb_opt_home_plan.mind`) gives an integer one of rsi, rdi, r8 and r9 first, then one that a call keeps
+Without a vote (below), `nbh_pick` (`nb_opt_home_plan.mind`) gives an integer one of rsi, rdi, r8 and r9 first, then one that a call keeps
 and that is saved already, then one of rcx, rdx, r10 and r11. Some operations use the last four for themselves. The reader of the record code
 (`nb_opt_home_code.mind`) sees that in the bytes, and no value lives there over such an operation or is read by it
 (`nbh_scratch`). The order is fixed, so one source gives one plan.
@@ -903,4 +903,10 @@ jumps, and `nb_opt_home_live.mind` walks back from each read of a place, so its 
 arm that returns, or behind the last read of a value that is made new later, destroys nothing for it, and two places
 whose pieces do not meet can have one register. What a loop writes back is read at its end. When a way reads a value
 before it is made, the whole stretch is one piece. `nb_opt_home_check.mind` proves each plan on the control flow and
-shares no code with these two parts. Programs: `home_live.mind` and `home_texts.mind` in `testdata/native_row_test`.
+shares no code with these two parts. Programs: `home_live.mind`, `home_texts.mind` and `home_wish.mind` in
+`testdata/native_row_test`.
+
+Among the registers that are free, the one with the most votes wins (`nb_opt_home_wish.mind`): each move of the value has
+a vote for the register at its other end, so a parameter stays where it comes in, an argument is made where it goes, and
+a copy is no move. A vote never takes a register that is lost, and no new one that a call keeps. An argument that stands
+in its register already is no instruction in the final form (`nb_lsra_arg`).

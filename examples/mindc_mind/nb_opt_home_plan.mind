@@ -18,6 +18,7 @@ import nb_opt_home_spans;
 import nb_opt_home_facts;
 import nb_opt_home_live;
 import nb_opt_home_share;
+import nb_opt_home_wish;
 
 // Candidates: 6 words each, +0 root, +8 start, +16 end, +24 loop (-1 whole, -2 from the
 // parameters on), +32 weight. The cell pc: +0 their count, +8 the table, +16 a heap of
@@ -266,7 +267,8 @@ pub fn nbh_try(hp: i64, sc: i64, lv: i64, c: i64) -> i64 {
     if w <= cost {
         return 0;
     }
-    let reg: i64 = nbh_pick(lost, f64s, w - cost, __mind_load_i64(hp + 168));
+    let votes: i64 = nbhw_votes(hp, sc, lv, root, k);
+    let reg: i64 = nbh_pick(lost, f64s, w - cost, __mind_load_i64(hp + 168), votes);
     if reg < 0 {
         return 0;
     }
@@ -283,6 +285,9 @@ pub fn nbh_try(hp: i64, sc: i64, lv: i64, c: i64) -> i64 {
     __mind_store_i64(u + 40, back);
     __mind_store_i64(hp + 128, n + 1);
     let _k: i64 = nbhl_keep(lv, n);
+    if k < 0 {
+        __mind_store_i64(nbhl_get(lv, 128) + root * 8, 1 << reg)
+    }
     1
 }
 // What filling and writing back costs, on the scale of the weights.
@@ -336,9 +341,14 @@ pub fn nbh_index_takes(hp: i64) -> i64 {
 pub fn nbh_scratch() -> i64 {
     7680
 }
-// The first free register of the class, or -1. An integer takes one that a call destroys first,
+// The free register of the class with the most votes (nb_opt_home_wish.mind), else the first free one, or -1.
+// Without a vote an integer takes one that a call destroys first,
 // then a kept one that is saved already, then one of nbh_scratch; a new kept one costs a save and a restore, so a new one asks for more accesses.
-pub fn nbh_pick(lost: i64, f64s: i64, gain: i64, used: i64) -> i64 {
+pub fn nbh_pick(lost: i64, f64s: i64, gain: i64, used: i64, votes: i64) -> i64 {
+    let best: i64 = nbhw_best(votes, lost, f64s, used);
+    if best >= 0 {
+        return best;
+    }
     if f64s == 1 {
         return nbh_first(lost, 13, 26);
     }

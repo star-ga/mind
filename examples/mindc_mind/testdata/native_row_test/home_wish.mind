@@ -1,0 +1,80 @@
+// args: 0 1 4 9
+// Arguments that stay in the register they come in, change places, or come from a register that a call keeps; f64
+// arguments between the integers; copies between two names that live side by side.
+fn arg() -> i64 {
+    return (__mind_load_i8(__mind_argv(1)) & 255) - 48;
+}
+fn low(a: i64, b: i64, c: i64, d: i64, e: i64, g: i64) -> i64 {
+    let mut s = a;
+    for i in 0..b & 3 {
+        s = s * 3 + c - i;
+    }
+    return s + b * 5 + c * 7 + d * 11 + e * 13 + g * 17;
+}
+fn same(a: i64, b: i64, c: i64, d: i64, e: i64, g: i64) -> i64 {
+    if a > 1000 {
+        return low(b, b, b, b, b, b);
+    }
+    return low(a, b, c, d, e, g) + a;
+}
+fn turned(a: i64, b: i64, c: i64, d: i64, e: i64, g: i64) -> i64 {
+    let x = low(b, a, d, c, g, e);
+    let y = low(g, a, b, c, d, e);
+    return x * 3 + y + low(x, y, a, b, c, d);
+}
+fn mixed(a: i64, x: f64, b: i64, y: f64, c: i64, z: f64) -> i64 {
+    let p = x * 2.0 + y;
+    let q = y * 0.5 - z;
+    return a * 100 + b * 10 + c + (p * 16.0) as i64 + (q * 16.0) as i64;
+}
+// More names over the calls than registers that a call keeps: each one goes into an argument of another place.
+fn kept(n: i64, k: i64) -> i64 {
+    let mut a = n + 1;
+    let mut b = n * 2 + k;
+    let mut c = k ^ 5;
+    let mut d = n + k * 3;
+    let mut e = 9 - n;
+    let mut g = k + 11;
+    let mut s = 0;
+    for i in 0..4 {
+        s = s + low(b, a, d, c, g, e);
+        s = (s ^ low(e, g, a, b, c, d)) % 100000007;
+        s = s + mixed(c, a as f64, b, 0.25, a, i as f64);
+        let t = a;
+        a = b + i;
+        b = c;
+        c = d ^ t;
+        d = e;
+        e = g + t;
+        g = t;
+        s = (s * 3 + same(g, e, d, c, b, a)) % 100000007;
+    }
+    return s + a + b * 3 + c * 5 + d * 7 + e * 9 + g * 11;
+}
+// u and v are two names for one number until one of them changes.
+fn beside(n: i64) -> i64 {
+    let mut u = n * 7 + 3;
+    let mut s = 0;
+    for i in 0..n + 2 {
+        let v = u;
+        u = u + i * 5;
+        s = s + v * u;
+        if s % 7 == 3 {
+            u = v;
+        }
+        s = s + low(u, v, i, s % 100, v - u, 1) % 1000;
+    }
+    return s + u;
+}
+fn main() -> i64 {
+    let n = arg();
+    let mut h = 5;
+    h = (h * 31 + same(n, n + 1, n + 2, n + 3, n + 4, n + 5)) % 1000000007;
+    h = (h * 31 + turned(n, n + 1, n + 2, n + 3, n + 4, n + 5) % 1000003) % 1000000007;
+    h = (h * 31 + mixed(n, 1.5, n + 2, 0.75, 3, 2.0)) % 1000000007;
+    h = (h * 31 + kept(n, 3)) % 1000000007;
+    h = (h * 31 + kept(n + 5, n)) % 1000000007;
+    h = (h * 31 + beside(n)) % 1000000007;
+    print(h);
+    return (h & 1023) % 251;
+}

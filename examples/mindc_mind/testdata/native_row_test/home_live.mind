@@ -106,33 +106,55 @@ fn arms(k: i64, a: i64, b: i64, c: i64) -> i64 {
     }
     return say(r % 6) + q;
 }
-// t is read behind the first call, and in the loop it is made new in each round in front of the call: it has a
-// register for the loop alone, because more names than the kept registers live over that call.
-fn press(n: i64, a: i64, b: i64) -> i64 {
+// Five names are heavier than t and live over both calls, so they have the five registers that a call keeps. t is
+// read behind the first call and has its slot there; in the loop it has a register, and the call behind its last read
+// destroys that one: what the loop writes back at its end must still be there.
+fn press(n: i64, a: i64, b: i64, p: P) -> i64 {
     let mut t = n * 3 + a;
-    let mut s = say(n);
-    s = s + t;
+    let mut s = a;
     let mut c = a + 7;
     let mut d = b ^ 5;
-    let mut e = a * b;
+    let mut e = a * b + p.n;
+    let mut g = a - b;
+    let q = say(n);
+    if q > 90000 {
+        return t;
+    }
+    s = s + t + q;
     for i in 0..n + 3 {
         t = i * 5 + s;
-        s = (s + t * t + a * i) % 1000003;
-        c = c + (s & 15) * b;
-        d = d ^ (c + t);
-        e = e + d % 9 + a;
-        s = (s ^ (say(s % 5) + c + d)) + e * i;
+        s = (s + t + c * d) % 1000003;
+        c = c + (s & 15) * e + g;
+        d = (d ^ (c + g)) + (e & 7);
+        e = (e + d % 9 + c) ^ s;
+        g = (g + (e & 31) * 3) ^ (d & 63);
+        s = s ^ (say(s % 5) + c + d + e + g);
     }
-    return (s + c * 3 + d * 5 + e * 7) % 1000003;
+    return (s + c * 3 + d * 5 + e * 7 + g * 9) % 1000003;
 }
 // a is written before anybody reads it, and b is not read any more behind that: the register that a is filled in at
 // the entry must not be the one of b.
-fn over(a: i64, b: i64, c: i64) -> i64 {
-    let x = b * b * 3 + b + c;
+fn over(a: i64, b: i64, c: i64, p: P) -> i64 {
+    let x = b * b * 3 + b + c + p.n;
     a = x ^ 9;
+    if a < 0 {
+        return x;
+    }
     let y = a * 5 + (a & c);
     a = a + y * a;
     return a * 2 + y + c;
+}
+// The same with a parameter that wants the register in which b comes, and b is read more often.
+fn wants(a: i64, b: i64, c: i64, p: P) -> i64 {
+    let x = b * b * b * 3 + b + c + p.n;
+    a = x ^ 9;
+    if a < 0 {
+        return x;
+    }
+    return say2(c, a) + x;
+}
+fn say2(a: i64, b: i64) -> i64 {
+    return say(a % 7) * 3 + b;
 }
 fn main() -> i64 {
     let n = arg();
@@ -152,9 +174,10 @@ fn main() -> i64 {
     for k in 0..9 {
         h = (h * 31 + arms(k, n, k + 1, n * k)) % 1000000007;
     }
-    h = (h * 31 + over(n, n + 5, 7) % 100003) % 1000000007;
-    h = (h * 31 + press(n, 4, n + 2)) % 1000000007;
-    h = (h * 31 + press(n + 4, 0 - 3, 9)) % 1000000007;
+    h = (h * 31 + over(n, n + 5, 7, p) % 100003) % 1000000007;
+    h = (h * 31 + wants(n, n + 5, 7, p) % 100003) % 1000000007;
+    h = (h * 31 + press(n, 4, n + 2, p)) % 1000000007;
+    h = (h * 31 + press(n + 4, 0 - 3, 9, p)) % 1000000007;
     print(h);
     return h % 251;
 }
