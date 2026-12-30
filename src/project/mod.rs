@@ -1787,8 +1787,8 @@ fn compile_substrate_objects(
 
     // Std resolves against std alone, never the project's own names.
     let _std_scope = substrate_link::std_only_scope(closure);
-    let mut objs: Vec<PathBuf> = Vec::new();
-    for &modname in closure {
+    let mut parts = Vec::new();
+    let lowered = closure.iter().try_for_each(|&modname| {
         if let Some((_, src)) = crate::project::stdlib::std_sources()
             .iter()
             .find(|(n, _)| *n == modname)
@@ -1807,21 +1807,18 @@ fn compile_substrate_objects(
                 private_linkage::apply(&sub_mlir.primal_mlir)
             };
             let short = modname.rsplit('.').next().unwrap_or(modname);
-            let obj_path = obj_dir.join(format!("__std_{short}.o"));
-            let sub_bo = mlir_build::BuildOptions {
-                preset: mlir_build::preset_for_mlir(&mlir),
-                emit_mlir_file: None,
-                emit_llvm_file: None,
-                emit_obj_file: Some(&obj_path),
-                emit_shared: None,
-                opt_pipeline: None,
-                target_triple: cc_target_triple,
-            };
-            mlir_build::build_all(&mlir, &tools, &sub_bo)
-                .map_err(|e| anyhow!("substrate object build for {modname}: {e}"))?;
-            objs.push(obj_path);
+            let object = obj_dir.join(format!("__std_{short}.o"));
+            let module = modname;
+            parts.push(substrate_link::parts::Part {
+                module,
+                mlir,
+                object,
+            });
         }
-    }
+        anyhow::Ok(())
+    });
+    let done = |_: &_| Ok(());
+    let objs = substrate_link::parts::objects(parts, lowered, &tools, cc_target_triple, done)?;
     // One archive, so the link pulls a module only when something references
     // it (see `substrate_link::SubstrateArchive`). `target/obj` is private to
     // this project build, which holds the project's build lock.
