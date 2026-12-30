@@ -1,0 +1,27 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Register homes of the HOME lowering, part 16b: what the test of an index does to the machine of
+// nb_opt_home_step.mind: one step (nb_opt_home_blocks.mind has the blocks of constant bytes).
+// PART RULE: intrinsics and other parts only.
+
+import nb_opt_elem;
+import nb_opt_home_blocks;
+import nb_opt_home_code;
+import nb_opt_home_step;
+import nb_opt_home_term;
+
+// The test of an index (nb_opt_elem.mind), `len` 30 for the slot form and 14 for the final one: it stands with the
+// accesses, because it can stop the program. Its term holds the comparison of 64 bits of the index with the length, the
+// number of the system call and the status. The slot form compares here; the final form has the flags of the `cmp` in
+// front of it. The registers stay: behind the stop nothing runs. The answer is 0.
+pub fn nbhx_index(m: i64, code: i64, p: i64, len: i64) -> i64 {
+    let t: i64 = __mind_load_i64(m + 1000);
+    let flags: i64 = if len == 30 {
+        nbhq_pair(t, 25, 0, nbhx_reg(m, 0), nbhq_num(t, nbhd_i32(code + p + 10)))
+    } else {
+        nbhx_reg(m, 32)
+    };
+    nbhx_note(m, nbhq_pair(t, 110, 0, flags, nbhq_num(t, nbel_said(code, p + len)))) + nbhx_no_flags(m)
+}

@@ -1,0 +1,13 @@
+// An index outside of the array ends the program with status 77, in front of the read.
+const WAY: [i64; 4] = [3, 7, 11, 5];
+fn at(n: i64) -> i64 {
+    let mut s: i64 = 0;
+    for i in 0..2 { s = s + WAY[i + n]; }
+    return s;
+}
+fn main() -> i64 {
+    let n: i64 = WAY[0] - 1;
+    print(at(n));
+    print(at(0 - n + 1));
+    return 3;
+}

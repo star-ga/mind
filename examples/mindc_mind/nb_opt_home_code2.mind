@@ -7,6 +7,7 @@
 // PART RULE: intrinsics and other parts only.
 
 import nb_f64_rem;
+import nb_opt_elem;
 import nb_opt_home_code;
 import nb_print_bytes;
 import nb_table_bytes;
@@ -27,6 +28,12 @@ pub fn nbhd_at(code: i64, n: i64, p: i64, ic: i64) -> i64 {
         __mind_store_i64(ic, block);
         __mind_store_i64(ic + 8, nbhd_block(__mind_load_i64(code + p)));
         return block;
+    }
+    // The test of an index: it reads rax or the flags, and behind its stop nothing runs.
+    let test: i64 = nbel_known(code, n, p);
+    if test != 0 {
+        __mind_store_i64(ic, test);
+        return test;
     }
     let b0: i64 = __mind_load_i8(code + p) & 255;
     let pfx: i64 = nbhd_is_pfx(b0);

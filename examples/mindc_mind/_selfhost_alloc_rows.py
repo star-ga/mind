@@ -53,6 +53,18 @@ def order_problems(order: list[str], listing: str) -> list[str]:
     return [f"objdump order {order} at {at}"] if -1 in at or at != sorted(at) else []
 
 
+def loop_problems(want: dict, listing: str) -> list[str]:
+    """objdump_loop of a row: a loop is the code from the target of a jump back to that jump. The smallest one that matches
+    `with` holds each text of `inside`; each text of `before` stands in front of it and not in it."""
+    code = [(int(m[1], 16), m[2]) for m in re.finditer(r"^\s*([0-9a-f]+):\t[0-9a-f ]+\t(.*)$", listing, re.M)] if want else []
+    back = [(int(j[1], 16), a) for a, t in code if (j := re.match(r"j\w+\s+0x([0-9a-f]+)", t)) and int(j[1], 16) <= a]
+    held = [(hi - lo, lo, t) for lo, hi in back if re.search(want["with"], t := "\n".join(t for a, t in code if lo <= a <= hi))]
+    _, lo, body = min(held, default=(0, 0, ""))
+    front = "\n".join(t for a, t in code if a < lo)
+    bad = [f"objdump loop: none with {want['with']!r}"] if want and not held else [f"objdump loop at {lo:#x} lacks {t!r}" for t in want.get("inside", []) if t not in body]
+    return bad + [f"objdump loop at {lo:#x} {why} {t!r}" for t in want.get("before", []) for why, no in (("holds", t in body), ("has not in front", t not in front)) if no]
+
+
 def _tsv(name: str, macros: dict | None = None) -> list[list[str]]:
     """Rows of testdata/NAME.tsv: tab-separated, a line that starts with `#` is a comment, `\\n \\r \\t \\\\` escape a field,
     `@NAME@` is a `macro` row of the file (or an entry of `macros`) and stays as it is when it names neither."""

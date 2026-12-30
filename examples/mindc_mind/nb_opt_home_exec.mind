@@ -7,8 +7,10 @@
 // for a form that has no arm here: the check then does not know the operation.
 // PART RULE: intrinsics and other parts only.
 
+import nb_opt_elem;
 import nb_opt_home_blocks;
 import nb_opt_home_cvt;
+import nb_opt_home_exec2;
 import nb_opt_home_read;
 import nb_opt_home_step;
 import nb_opt_home_term;
@@ -19,12 +21,16 @@ import nb_table_bytes;
 // two f64, 28 and 29 a shift to the right by a number, 34 the sign for a division, 35 and 36 its
 // two answers, 40..43 a shift by cl, 50..57 the arithmetic of f64, 58 i64 to f64, 90 to 97 a block of
 // nb_table_bytes.mind, 98 to 103 the one of nb_masked_copy_bytes.mind, 104 the remainder of two f64, 105 and 106 a text and a number that are printed
-// (all from 90 on: nb_opt_home_blocks.mind).
+// (all from 90 on: nb_opt_home_blocks.mind), 110 the test of an index.
 pub fn nbhx_step(m: i64, code: i64, p: i64) -> i64 {
     // A block compares all of its bytes, so the length of the code is no question.
     let block: i64 = nbtc_known(code, p + 4096, p);
     if block > 0 {
         return p + block + nbhx_blocks(m, __mind_load_i64(code + p));
+    }
+    let test: i64 = nbel_known(code, p + 4096, p);
+    if test > 0 {
+        return p + test + nbhx_index(m, code, p, test);
     }
     let nan: i64 = nbhx_one_nan(m, code, p);
     if nan > 0 {

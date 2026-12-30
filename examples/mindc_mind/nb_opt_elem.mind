@@ -1,0 +1,146 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The element of an array, `a[i]`: the test of its index, its address and its load. At the level Off each number, sum
+// and value has a slot. Under the register homes (nb_opt_home.mind) the address and the load are the operations that a
+// program gets for `__mind_load_i64(a + i * 8)`, with the numbers of the slot form, so the count of the slots stays.
+//
+// THE TEST of an index i against a length n that is known (nb_index_len): out of [0, n) the program ends with the
+// status of nb_oob_trap_code. The slot form asks two times, below 0 and from n on. The final code of the homes asks one
+// time: as a number without a sign, an i below 0 is above every n.
+//   slot   mov rax,[i] ; cmp rax,0 ; jl STOP ; cmp rax,n ; jge STOP ; jmp ON ; STOP: mov eax,nr ; mov edi,status ; syscall ; ON:
+//   final  cmp i,n ; jb ON ; mov eax,nr ; mov edi,status ; syscall ; ON:
+// The record run writes the slot form. Both ends are one instruction for the readers of the code (nbel_known): behind
+// the stop nothing runs, so no register is lost there. The proof makes one term of each form from i, n, nr and the
+// status (nbhx_index in nb_opt_home_exec2.mind) and compares them.
+// An index that is written as a number is judged when the program is compiled (nb_index_oob): no test, and its distance
+// stands in the instruction, as for the field of a record.
+// A length below 0 is not known (the array came through a call): there is no test.
+// deferred: a test there too. Upgrade path: a pointer goes through a call with its length beside it.
+// PART RULE: std, intrinsics and other parts only.
+
+import std.string;
+import nb_ast;
+import nb_const_list;
+import nb_emit_core;
+import nb_float_lit;
+import nb_opt_field;
+import nb_opt_home;
+import nb_opt_home_code;
+import nb_opt_home_ops3;
+
+// ---- the test ----
+// The test of the slot form behind `mov rax,[i]`: 30 bytes, the last 12 the stop. It takes no value number.
+pub fn nbel_test(code: String, n: i64, nr: i64, status: i64) -> String {
+    let c1: String = nb_le(nb_push(nb_push(code, 72), 61), 0, 4);
+    let c2: String = nb_push(nb_push(c1, 124), 10);
+    let c3: String = nb_le(nb_push(nb_push(c2, 72), 61), n, 4);
+    let c4: String = nb_push(nb_push(c3, 125), 2);
+    nbel_stop(nb_push(nb_push(c4, 235), 12), nr, status)
+}
+// mov eax,nr (60 exit; 231 exit_group on a driver-row image) ; mov edi,status ; syscall
+pub fn nbel_stop(code: String, nr: i64, status: i64) -> String {
+    let c1: String = nb_le(nb_push(code, 184), nr, 4);
+    let c2: String = nb_le(nb_push(c1, 191), status, 4);
+    nb_push(nb_push(c2, 15), 5)
+}
+pub fn nbel_guard(plan: i64, code: String, i: i64, n: i64, nr: i64, status: i64, k: i64) -> String {
+    if n < 0 {
+        return code;
+    }
+    // A written index below the length.
+    if (k >= 0) as i64 * (k < n) as i64 == 1 {
+        return code;
+    }
+    let hp: i64 = nbh_of(plan);
+    if hp == 0 {
+        return nbel_test(nb_load_rax(code, nb_slot_disp(i)), n, nr, status);
+    }
+    let _b: i64 = nbh_begin(hp, code) + nbh3_use(hp, i);
+    if nbh_final(plan) == 0 {
+        return nbh_end(plan, nbel_test(nb_load_rax(code, nb_slot_disp(i)), n, nr, status));
+    }
+    nbh_end(plan, nbel_stop(nb_push(nb_push(nbh3_compare_lit(hp, code, i, n), 114), 12), nr, status))
+}
+// The length of the test at code[p] of n bytes: 30 behind `mov rax,[i]` (slot form), 14 behind `cmp i,n`, else 0.
+// The number of the first, a length, is not below 0: then one question is as good as two.
+pub fn nbel_known(code: i64, n: i64, p: i64) -> i64 {
+    if p + 14 > n {
+        return 0;
+    }
+    let w: i64 = __mind_load_i64(code + p);
+    if w == 755478837491416392 {
+        if p + 30 > n {
+            return 0;
+        }
+        if (__mind_load_i64(code + p + 14) & 1099511627775) != 790490710653 {
+            return 0;
+        }
+        return 30 * nbel_is_stop(code, p + 18) * (nbhd_i32(code + p + 10) >= 0) as i64;
+    }
+    if (w & 16777215) != 12061810 {
+        return 0;
+    }
+    14 * nbel_is_stop(code, p + 2)
+}
+pub fn nbel_is_stop(code: i64, p: i64) -> i64 {
+    let first: i64 = __mind_load_i8(code + p) & 255;
+    let second: i64 = __mind_load_i8(code + p + 5) & 255;
+    let last: i64 = (__mind_load_i8(code + p + 10) & 255) * 256 + (__mind_load_i8(code + p + 11) & 255);
+    (first == 184) as i64 * (second == 191) as i64 * (last == 3845) as i64
+}
+// The number and the status of the stop whose last byte stands in front of code[e], as one number.
+pub fn nbel_said(code: i64, e: i64) -> i64 {
+    nbhd_i32(code + e - 11) * 4294967296 + nbhd_i32(code + e - 6)
+}
+
+// ---- the address and the load ----
+// The number k of an index that is written as one, under the homes; -1 = the index is asked and calculated.
+pub fn nbel_number(plan: i64, buf: i64, idx: i64) -> i64 {
+    if (nbh_of(plan) == 0) as i64 + (ast_kind(idx) != ast_int_lit()) as i64 != 0 {
+        return 0 - 1;
+    }
+    let k: i64 = if ast_child1(idx) == 1 {
+        ast_child0(idx)
+    } else {
+        parse_int_span(buf, ast_span_lo(idx), ast_span_hi(idx), 0)
+    };
+    // 8 * k stands in the instruction.
+    if (k < 0) as i64 + (k > 65535) as i64 != 0 {
+        return 0 - 1;
+    }
+    k
+}
+// Value id + 2 = the address of element i of the array p; id + 1 = its distance in bytes, id = the unused 8.
+pub fn nbel_addr(plan: i64, code: String, id: i64, p: i64, i: i64, k: i64) -> String {
+    if k >= 0 {
+        return nbrf_addr(plan, nbh3_const(plan, code, k * 8, id + 1), p, k * 8, id + 2);
+    }
+    let c1: String = nbh3_bin(plan, code, 1, op_mul(), 0 - 1, 8, 64, i, i, id + 1);
+    nbh3_bin(plan, c1, 0, op_add(), 0 - 1, 0, 64, p, id + 1, id + 2)
+}
+// Value id + 3 = the element.
+pub fn nbel_read(plan: i64, code: String, id: i64, p: i64, i: i64, k: i64) -> String {
+    if k >= 0 {
+        return nbrf_load(plan, code, p, k * 8, id + 3);
+    }
+    nbrf_load(plan, nbel_addr(plan, code, id, p, i, k), id + 2, 0, id + 3)
+}
+// Value id = the address of the first element of the constant list `node`.
+pub fn nbel_list(plan: i64, code: String, node: i64, id: i64) -> String {
+    if nbh_of(plan) == 0 {
+        return nb_val_store_rax(plan, id, ncl_load(code, node));
+    }
+    nbh3_const(plan, code, __mind_load_i64(ast_child0(node) + 24), id)
+}
+// The texts of a constant list are lowered into a code that is dropped. An operation there would stand in the log of the
+// homes at a place that no code has, so the cell of the homes is away meanwhile. `hp` 0 takes it off the context and
+// gives it back; that answer puts it there again.
+pub fn nbel_away(plan: i64, hp: i64) -> i64 {
+    let held: i64 = nbh_of(plan);
+    if held + hp != 0 {
+        __mind_store_i64(plan + 88, hp)
+    }
+    held
+}

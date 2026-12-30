@@ -13,7 +13,7 @@ import subprocess
 import tempfile
 import time
 
-from _selfhost_alloc_rows import SEAM_PARTS, SPEED_LOOPS, order_problems, speed_cycles, speed_ratio, without_hash  # the native_opt speed gates and row helpers
+from _selfhost_alloc_rows import SEAM_PARTS, SPEED_LOOPS, loop_problems, order_problems, speed_cycles, speed_ratio, without_hash  # the native_opt speed gates and row helpers
 from _selfhost_sources import COMPILER_COMPONENTS, _REPO, COMPILER_UNIT_DRIVERS, SELF_MAGIC, capture_bundle, note_desc, core_limit_check, core_limit_argv, direct_compile_cli, mint_stage2, self_mode_image, start_child  # COMPILER_UNIT_DRIVERS call compiler fns: compiler source, in self mode
 from _selfhost_alloc_rows import full_note_facts, full_note_selftest, is_full_source  # the native_opt Full note rule
 from _selfhost_string_rows import _tsv_rows, add_string_rows_args, load_string_rows, string_rows_main

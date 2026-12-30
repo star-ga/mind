@@ -63,6 +63,9 @@ pub fn nbha_mem(plan: i64, code: String, kind: i64, ids: i64, dst: i64, r: i64, 
     let c1: String = nbha_fetch(hp, nbha_fetch(hp, code, __mind_load_i64(r), 0), __mind_load_i64(r + 8), 2);
     if nbh_is_load(kind) == 1 {
         let rd: i64 = nbh_reg(hp, dst);
+        if (rd >= 13) as i64 * (kind == 3) as i64 == 1 {
+            return nbh_end(plan, nbha_at(hp, c1, 242, 0, 3856, nbr_hw(rd), r, far));
+        }
         let to: i64 = if rd >= 0 {
             if rd < 13 {
                 nbr_hw(rd)
