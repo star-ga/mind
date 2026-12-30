@@ -242,9 +242,9 @@ def _reference_consumes(mindc: pathlib.Path, source: bytes, path: pathlib.Path) 
     command = [str(mindc), "check", "--no-fmt", "--no-lint", str(path)]
     path.write_bytes(source)
     checked = subprocess.run(command, capture_output=True, timeout=60, check=False)
-    # `wrong_owner` gives a record of the wrong owner: its array has 3 elements where 2 are declared.
-    owner, typed = path.stem == "wrong_owner", b"type_check::E2001" in checked.stdout + checked.stderr
-    if (checked.returncode != 0) != owner or typed != owner:
+    # `wrong_owner` gives a record of the wrong owner: 3 elements where 2 are declared, a warning until 0.11.
+    owner, warned = path.stem == "wrong_owner", b"type_check::narrowing" in checked.stdout + checked.stderr
+    if checked.returncode != 0 or warned != owner:
         raise AssertionError(f"{path.name}: reference check, status {checked.returncode}: {checked.stderr[-800:]!r}")
     path.write_bytes(source + b"\nfn deliberately_malformed( {\n")
     malformed = subprocess.run(command, capture_output=True, timeout=60, check=False)
