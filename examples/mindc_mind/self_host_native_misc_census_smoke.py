@@ -64,6 +64,15 @@ RUN, REFUSE = "run", "refuse"
 # SOURCE: runs like RUN, but the twin must refuse the program (fail closed), so its note
 # is the type-2 source note: sha256(seed blob + program), never a type-1 IR note.
 SOURCE = "source"
+# Programs without a file of their own.
+TEXTS = {
+    # 3 * 2^62 has the top bit: unsigned, the remainder is 5. A signed division gives -4.
+    "a8_const_u64_top_bit": "const D: u64 = 3;\nfn main() -> i64 {\n    (D * 4611686018427387904) % 7\n}\n",
+    # The record of a narrow `let` with a value-if, with numbers that fit: 44 + (4464 + 1 - 4400) = 109.
+    "n2_let_valueif_fit": "fn fi(c: i64) -> i64 {\n    let y: i8 = if c == 1 { 44 } else { 5 };\n    return y;\n}\n"
+                          "fn fu(c: i64) -> i64 {\n    let y: u16 = if c == 1 { 4464 } else { 5 };\n    let z: i64 = y + 1;\n"
+                          "    return z - 4400;\n}\nfn main() -> i64 {\n    fi(1) + fu(1)\n}\n",
+}
 CASES = [
     # --- A8: top-level consts, trailing `;` optional ---------------------------
     ("a8_const_nosemi", RUN, (42, b"OK\n"), (42, b"OK\n")),
@@ -71,9 +80,12 @@ CASES = [
     # `1 + 2` with no `;`: a constant expression has its value now. The twin refuses the module.
     ("a8_refuse_constexpr", SOURCE, (3, b""), (3, b"")),
     ("a8_refuse_float_const", REFUSE, None, "build-fail"),
-    ("a8_const_narrow_u8", RUN, (22, b""), (22, b"")),
+    # The reference converts the quotient of a constant that is no i64; the twin refuses it (twr_converts).
+    ("a8_const_narrow_u8", SOURCE, (22, b""), (22, b"")),
     ("a8_const_narrow_types", RUN, (181, b""), (181, b"")),
-    ("a8_refuse_u64_const_div", REFUSE, None, (4, b"")),
+    # Native divides a u64 without a sign since 0.10.9.
+    ("a8_refuse_u64_const_div", SOURCE, (4, b""), (4, b"")),
+    ("a8_const_u64_top_bit", SOURCE, (5, b""), (5, b"")),
     ("a8_const_usize", RUN, (8, b""), (8, b"")),
     ("a8_refuse_bool_const", REFUSE, None, "build-fail"),
     ("a8_refuse_const_assign", REFUSE, None, "build-fail E2009"),
@@ -115,9 +127,10 @@ CASES = [
     ("n2_param_widths", RUN, (107, b""), (107, b"")),
     ("n2_u64_tag", RUN, (48, b""), (48, b"")),
     ("n2_call_arith", RUN, (50, b""), (50, b"")),
-    ("n2_let_valueif_widths", RUN, (68, b""), (68, b"")),
+    ("n2_let_valueif_fit", RUN, (109, b""), (109, b"")),
     # N2 fail closed: shapes the twin does not wrap fall back to the source note.
     ("n2_assign_valueif", SOURCE, (44, b""), (44, b"")),
+    ("n2_let_valueif_widths", SOURCE, (68, b""), (68, b"")),  # a cast in each arm
     ("n2_u64_valueif", SOURCE, (8, b""), (8, b"")),
     # --- a local fn with the name of an extern one: two declarations of one name -
     ("../native_scoped_fixed/sources/R18-foreign-local-name-collision", REFUSE, None, "build-fail E2720"),
@@ -226,6 +239,9 @@ def check_case(stage1: pathlib.Path, twin: SelfHost, rust: RustRef, work: pathli
     lines: list[str] = []
     failures: list[str] = []
     src = FIX / f"{name}.mind"
+    if name in TEXTS:
+        src = work / f"{name}.mind"
+        src.write_text(TEXTS[name])
     rc, out, err = native_compile(stage1, src.read_bytes())
     is_elf = rc == 0 and out[:4] == b"\x7fELF"
     if kind in (RUN, SOURCE):
