@@ -1,4 +1,6 @@
-arity	V24_pop_arg	refused E2005	fn main() -> i64 { let mut v: array<i64> = [1, 2, 3]; print(v.pop(0)); return 0; }
+arity	V24_pop_arg	warns 3	fn main() -> i64 { let mut v: array<i64> = [1, 2, 3]; print(v.pop(0)); return 0; }
+arity	push_of_two	refused E2005	fn main() -> i64 { let mut v: array<i64> = [1, 2, 3]; v.push(1, 2); print(v.len()); return 0; }
+arity	push_of_none	refused E2005	fn main() -> i64 { let mut v: array<i64> = [1, 2, 3]; v.push(); print(v.len()); return 0; }
 arity	twin_pop	runs 3 1	fn main() -> i64 { let mut v: array<i64> = [1, 2, 3]; print(v.pop()); print(v[0]); return 0; }
 enum_number	W1_enum_eq_int	refused E2004	enum C { R = 5, G = 6 }\nfn f(p: C) -> i64 { if p == 1 { return 1; } return 0; }\nfn main() -> i64 { print(f(C::G)); return 0; }
 enum_number	W1_enum_lt	warns 1	enum C { R, G, B }\nfn f(p: C, q: C) -> i64 { if p < q { return 1; } return 0; }\nfn main() -> i64 { print(f(C::R, C::B)); return 0; }
@@ -46,6 +48,11 @@ other_enum	ok_of_a_record_for_some	refused E2001	struct P { x: i64 }\nfn x_of(p:
 other_enum	result_of_a_call_for_an_option	refused E2001	fn get() -> Result<i64, i64> { return Ok(5); }\nfn score() -> i64 { let mut v: array<Option<i64>> = []; v.push(get()); let o: Option<i64> = v[0]; return match o { Some(x) => x, None => 9 }; }\nfn main() -> i64 { print(score()); return 0; }
 other_enum	twin_same_variants	runs 2 7	enum A { P, Q }\nenum B { P, Q, T }\nenum C { P, Q }\nenum D { Dot, C(i64) }\nenum E { Dot, C(i64), Sq(i64) }\nfn f(a: A) -> i64 { return match a { A::P => 1, A::Q => 2, }; }\nfn main() -> i64 { let c: C = C::Q; print(f(c)); let d: D = E::C(7); print(match d { D::Dot => 1, D::C(r) => r, }); return 0; }
 other_enum	more_variants	refused E2001	enum A { P, Q }\nenum B { P, Q, T }\nfn f(a: A) -> i64 { return match a { A::P => 1, A::Q => 2, }; }\nfn g(b: B) -> i64 { return f(b); }\nfn main() -> i64 { print(g(B::T)); return 0; }
+other_enum	a_list_of_a_larger_enum	refused E2001	enum E { A, B }\nenum F { X, Y, Z }\nfn main() -> i64 { let o: array<E> = [F::X, F::Z]; print(match o[1] { E::A => 1, E::B => 2, } + 50); return 0; }
+other_enum	a_list_of_a_larger_enum_by_a_name	refused E2001	enum E { A, B }\nenum F { X, Y, Z }\nfn main() -> i64 { let b: array<F> = [F::X, F::Z]; let o: array<E> = b; print(match o[1] { E::A => 1, E::B => 2, } + 50); return 0; }
+other_enum	a_payload_for_a_plain_enum	refused E2001	enum E { A, B }\nenum F { G(i64), K }\nfn f(e: E) -> i64 { return match e { E::A => 10, E::B => 20, }; }\nfn main() -> i64 { print(f(F::G(1))); return 0; }
+other_enum	another_layout	refused E2001	enum E { A(i64), U }\nenum F { K, G(i64) }\nfn f(e: E) -> i64 { return match e { E::A(x) => x, E::U => 5, }; }\nfn main() -> i64 { print(f(F::G(4))); return 0; }
+other_enum	a_text_for_an_enum	refused E2001	enum E { A, B }\nfn f(e: E) -> i64 { return match e { E::A => 10, E::B => 20, }; }\nfn main() -> i64 { print(f("a")); return 0; }
 place_root	N6_const_assign	refused E2009	const A: i64 = 1;\nfn f() -> i64 { return A; }\nfn main() -> i64 { A = 5; print(A * 10 + f()); return 0; }
 place_root	N6_const_field	refused E2009	struct P { x: i64 }\nconst A: P = P { x: 1 };\nfn f() -> i64 { return A.x; }\nfn main() -> i64 { A.x = 5; print(A.x * 10 + f()); return 0; }
 place_root	N6_const_loop	refused E2009	const A: i64 = 1;\nfn main() -> i64 { for i in 0..3 { A = A + 1; } print(A); return 0; }

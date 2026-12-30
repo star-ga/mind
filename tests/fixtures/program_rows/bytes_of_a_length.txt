@@ -1,0 +1,96 @@
+# A name with `bytes[N]` and a list of the source holds its N elements, and an operator takes them one by one. A
+# name with `bytes`, a parameter, a field, a constant and what a call gives hold the address of their elements:
+# an operator on two of them has no meaning.
+# One section is one program, read by tests/program_rows_run.rs.
+
+=== operators | prints 5 9 4 18 4 2
+fn main() -> i64 {
+    let a: bytes[3] = [1, 2, 3];
+    let b: bytes[3] = [4, 5, 6];
+    let c = a + b;
+    print(c[0]);
+    print(c[2]);
+    let d = b * a;
+    print(d[0]);
+    print(d[2]);
+    let e = b / a;
+    print(e[0]);
+    print(e[2]);
+    return 0;
+}
+
+=== bits | prints 0 2 5 7 0 0
+fn main() -> i64 {
+    let a: bytes[3] = [1, 2, 3];
+    let b: bytes[3] = [4, 5, 6];
+    let c = a & b;
+    print(c[0]);
+    print(c[2]);
+    let d = a | b;
+    print(d[0]);
+    print(d[2]);
+    let e = b % a;
+    print(e[0]);
+    print(e[2]);
+    return 0;
+}
+
+=== three | prints 6 12 5 7
+fn main() -> i64 {
+    let a: bytes[3] = [1, 2, 3];
+    let b: bytes[3] = [4, 5, 6];
+    let c = a + b + a;
+    print(c[0]);
+    print(c[2]);
+    let mut d: bytes[3] = [0, 0, 0];
+    d += b;
+    print(d[1]);
+    let mut e = a;
+    e = (e) + b;
+    print(e[1]);
+    return 0;
+}
+
+=== more_operators | prints 8 48 5 5 2 4 8 12
+fn main() -> i64 {
+    let a: bytes[3] = [1, 2, 3];
+    let b: bytes[3] = [4, 5, 6];
+    let c = b << a;
+    print(c[0]);
+    print(c[2]);
+    let d = b ^ a;
+    print(d[0]);
+    print(d[2]);
+    let e = a + [1, 1, 1];
+    print(e[0]);
+    print(e[2]);
+    let open = [7, 8, 9];
+    let f = a + open;
+    print(f[0]);
+    print(f[2]);
+    return 0;
+}
+
+=== no_warning | silent value_change
+fn main() -> i64 { let a: bytes[2] = [1, 2]; let b: bytes[2] = [4, 5]; let c = b - a; let d = a + b; print(c[0]); print(d[0]); return 0; }
+
+=== without_a_length | refused E2005 | the operator `+` does not take `bytes`
+fn main() -> i64 { let a: bytes = [1, 2, 3]; let b: bytes = [4, 5, 6]; let c = a + b; print(c > 100); return 0; }
+
+=== one_without | refused E2005 | the operator `*` does not take `bytes`
+fn main() -> i64 { let a: bytes[3] = [1, 2, 3]; let b: bytes = [4, 5, 6]; let c = a * b; print(c[0]); return 0; }
+
+=== a_field | refused E2005 | the operator `+` does not take `bytes`
+struct S { a: bytes[3], b: bytes[3] }
+fn main() -> i64 { let a: bytes[3] = [1, 2, 3]; let s = S { a: a, b: a }; let c = s.a + s.b; let r: i64 = c[1]; print(r); return 0; }
+
+=== a_parameter | refused E2005 | the operator `+` does not take `bytes`
+fn f(a: bytes[3], b: bytes[3]) -> i64 { let c = a + b; print(c == 0); return 0; }
+fn main() -> i64 { let b: bytes[3] = [1, 2, 3]; print(b[0]); return 0; }
+
+=== a_result | refused E2005 | the operator `+` does not take `bytes`
+fn main() -> i64 { let a: bytes[3] = bytes[3].zero(); let b: bytes[3] = [1, 2, 3]; print((a + b) as i64); return 0; }
+
+=== a_constant | refused E2005 | the operator `+` does not take `bytes`
+const A: bytes[3] = [1, 2, 3];
+fn main() -> i64 { let b: bytes[3] = [4, 5, 6]; print((A + b) as i64); return 0; }

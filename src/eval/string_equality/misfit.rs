@@ -168,29 +168,32 @@ impl Decls {
             && have.len() > want.len()
             && want.iter().zip(have).all(|(want, have)| holds(want, have))
             && !have.iter().any(float)
-            && two_kinds::in_tuple(want, have, &|_, d, f| self.misfit(d, f, None, None)).is_none()
+            && two_kinds::in_tuple(want, have, &|_, d, f| self.misfit(d, f, None, None, None))
+                .is_none()
     }
 
     /// The first part of a value with `fact` that does not fit where `declared` is declared: an enum
     /// or a record where a number is, and a number or another enum where an enum is. `value` is the
-    /// value itself, where the source shows it.
+    /// value itself, where the source shows it, and `whole` the place of the value it is a part of.
     pub(super) fn misfit(
         &self,
         declared: &Fact,
         fact: &Fact,
         constant: Option<i64>,
         value: Option<&Node>,
+        whole: Option<Span>,
     ) -> Option<(String, bool)> {
         let inner = value.and_then(part_of);
+        let whole = value.map(Node::span).or(whole);
         let names = |of: &Fact, fact: &Fact| format!("{}, and this is {}", text(of), text(fact));
         let place = |of: &Fact, fact: &Fact, value: Option<&Node>| {
             let other = || self.truth_part(of, fact, value).map(|text| (text, false));
-            self.misfit(of, fact, None, value).or_else(other)
+            self.misfit(of, fact, None, value, whole).or_else(other)
         };
         // An element and a payload keep the rule of their number: only a `bool` is judged there.
         let part = |of: &Fact, fact: &Fact| match truths::is_bool(of) {
             true => place(of, fact, inner.or(value)),
-            false => self.misfit(of, fact, None, inner),
+            false => self.misfit(of, fact, None, inner, whole),
         };
         let (number, most) = match declared.num().most() {
             1 => match fact {
@@ -210,24 +213,14 @@ impl Decls {
             (declared, fact) if self.other_enum(declared, fact, value) => {
                 let by_number =
                     plain(declared).is_some() && takes(declared, fact, None) == Ok(true);
-                if let Some(value) = value.filter(|_| by_number) {
-                    let text = format!(
-                        "a value of {}, and this is one of {}",
-                        named(declared)?,
-                        named(fact)?
-                    );
+                let (wanted, given) = named(declared).zip(named(fact))?;
+                let text = format!("a value of {wanted}, and this is one of {given}");
+                if let Some(whole) = whole.filter(|_| by_number) {
                     let kind = RefusedKind::Soon(Soon::OtherEnum(""));
-                    self.report(refused(kind, value.span(), text));
+                    self.report(refused(kind, whole, text));
                     return None;
                 }
-                Some((
-                    format!(
-                        "a value of {}, and this is one of {}",
-                        named(declared)?,
-                        named(fact)?
-                    ),
-                    false,
-                ))
+                Some((text, false))
             }
             // The result of a function declared `-> ()` is read as what it gives, as before.
             (Fact::NotStr(_), Fact::Tuple(parts, _)) if parts.is_empty() => None,

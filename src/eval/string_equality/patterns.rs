@@ -408,7 +408,7 @@ impl Decls {
                 Fact::Record(_) | Fact::Boxed(_) | Fact::Enum(..),
             ) if declared != fact => named(fact),
             (Fact::Enum(a, _), Fact::Enum(b, _)) if a != b => named(fact),
-            _ => return self.misplace(self.misfit(declared, fact, None, None), span),
+            _ => return self.misplace(self.misfit(declared, fact, None, None, None), span),
         };
         let texts = named(declared).zip(found);
         let text = texts.map(|(a, b)| (format!("a value of {a}, and this is {b}"), false));

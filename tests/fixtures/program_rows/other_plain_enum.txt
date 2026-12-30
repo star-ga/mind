@@ -1,0 +1,69 @@
+# A list, a map, an `Option` and a tuple with values of another plain enum of the same size are taken by their
+# numbers, as the value alone is, with the same warning. A larger enum has numbers that this one has not.
+# One section is one program, read by tests/program_rows_run.rs.
+
+=== list | prints 2
+enum A { X, Y }
+enum B { P, Q }
+fn main() -> i64 { let a: array<A> = [B::P, B::Q]; match a[1] { A::X => { print(1); } A::Y => { print(2); } } return 0; }
+
+=== list_warns | once value_change | expected a value of the type `A`, and this is one of the type `B`
+enum A { X, Y }
+enum B { P, Q }
+fn main() -> i64 { let a: array<A> = [B::P, B::Q]; match a[1] { A::X => { print(1); } A::Y => { print(2); } } return 0; }
+
+=== name | prints 2 2
+enum A { X, Y }
+enum B { P, Q }
+fn n(a: A) -> i64 { match a { A::X => { return 1; } A::Y => { return 2; } } }
+fn f(a: array<A>) -> i64 { return n(a[1]); }
+fn main() -> i64 { let b: array<B> = [B::P, B::Q]; print(f(b)); let c: array<A> = b; print(c.len()); return 0; }
+
+=== name_warns | warned value_change | expected a value of the type `A`, and this is one of the type `B`
+enum A { X, Y }
+enum B { P, Q }
+fn f(a: array<A>) -> i64 { return a.len(); }
+fn main() -> i64 { let b: array<B> = [B::P, B::Q]; print(f(b)); return 0; }
+
+=== option | prints 2 2
+enum A { X, Y }
+enum B { P, Q }
+fn n(o: Option<A>) -> i64 { match o { Some(a) => { match a { A::X => { return 1; } A::Y => { return 2; } } } None => { return 0; } } }
+fn g() -> Option<B> { return Some(B::Q); }
+fn main() -> i64 { let b: Option<B> = Some(B::Q); print(n(b)); print(n(g())); return 0; }
+
+=== field | prints 2
+enum A { X, Y }
+enum B { P, Q }
+struct S { a: array<A> }
+fn main() -> i64 { let b: array<B> = [B::P, B::Q]; let s = S { a: b }; match s.a[1] { A::X => { print(1); } A::Y => { print(2); } } return 0; }
+
+=== inner_list | warned value_change | expected a value of the type `A`, and this is one of the type `B`
+enum A { X, Y }
+enum B { P, Q }
+fn main() -> i64 { let b: array<array<B>> = [[B::P, B::Q], [B::Q, B::P]]; let a: array<array<A>> = b; print(a.len()); return 0; }
+
+=== smaller | prints 2
+enum A { X, Y, Z }
+enum B { P, Q }
+fn main() -> i64 { let a: array<A> = [B::P, B::Q]; match a[1] { A::X => { print(1); } A::Y => { print(2); } A::Z => { print(3); } } return 0; }
+
+=== map | prints 2
+enum A { X, Y }
+enum B { P, Q }
+fn main() -> i64 { let b: map<i64, B> = {1: B::Q}; let a: map<i64, A> = b; match a.get(1) { A::X => { print(1); } A::Y => { print(2); } } return 0; }
+
+=== tuple | prints 2
+enum A { X, Y }
+enum B { P, Q }
+fn main() -> i64 { let b: (i64, B) = (1, B::Q); let a: (i64, A) = b; match a.1 { A::X => { print(1); } A::Y => { print(2); } } return 0; }
+
+=== larger | refused E2001 | expected a value of the type `A`, and this is one of the type `B`
+enum A { X, Y }
+enum B { P, Q, R }
+fn main() -> i64 { let a: array<A> = [B::P, B::R]; print(a.len()); return 0; }
+
+=== larger_name | refused E2001 | expected a value of the type `A`, and this is one of the type `B`
+enum A { X, Y }
+enum B { P, Q, R }
+fn main() -> i64 { let b: array<B> = [B::P, B::Q]; let a: array<A> = b; print(a.len()); return 0; }

@@ -251,7 +251,7 @@ impl Decls {
         }
         if !(self.is_address(value) && is_record(fact)) {
             let constant = plain(declared).and_then(|_| self.constant(value, env));
-            let found = self.misfit(declared, fact, constant, Some(value));
+            let found = self.misfit(declared, fact, constant, Some(value), None);
             if found.is_some() && self.is_longer_tuple(declared, fact) {
                 let what = found.map(|(what, _)| what).unwrap_or_default();
                 return self.right_today(&what, self.holder(value, fact, env).span());

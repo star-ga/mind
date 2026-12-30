@@ -51,7 +51,8 @@
 //! TOOLCHAIN. The tensor pipeline is supported on MLIR
 //! [`crate::diagnostics::toolchain::MIN_MLIR_MAJOR`] or newer. An older
 //! `mlir-opt` is NOT refused — MLIR is an optional backend and many tensor
-//! programs build correctly on it — but it draws a one-line warning, and if
+//! programs build correctly on it — but it draws a one-line warning, it leaves
+//! the boundaries alone where a function has two returns and none a tensor, and if
 //! `mlir-opt` then fails, the error carries the E5004 explanation: the version
 //! found, the one needed and where a usable one is installed.
 
@@ -63,6 +64,9 @@ use crate::eval::mlir_build::{BuildError, BuildTools, decode_to_string, run_comm
 
 /// The pass at which the pipeline is cut.
 const BUFFERIZE_PASS: &str = "one-shot-bufferize";
+
+/// The option that also turns the tensors of a signature into buffers.
+const AT_BOUNDARIES: &str = "{bufferize-function-boundaries=true}";
 
 /// What a one-invocation run called its input in diagnostics.
 const STDIN_NAME: &str = "<stdin>";
@@ -148,11 +152,37 @@ pub fn prepare<'a>(
     let folded = crate::mlir::negative_zeros::write_out(&folded);
     let copied = crate::mlir::value_copies::insert_value_copies(&folded);
     let declared = crate::mlir::const_globals::predeclare_dense_constant_globals(&copied);
+    let mut last = passes[cut..].join(",");
+    if note.is_some() && !tensor_in_signature(&declared) && has_two_returns(&declared) {
+        last = last.replacen(AT_BOUNDARIES, "", 1);
+    }
     Ok(LastStage {
-        pipeline: Cow::Owned(passes[cut..].join(",")),
+        pipeline: Cow::Owned(last),
         input: Cow::Owned(declared),
         source: Some((file, path)),
         note,
+    })
+}
+
+/// Does a function of `mlir` take or give a tensor? Only then the pass has to work at the
+/// boundaries of the functions.
+pub fn tensor_in_signature(mlir: &str) -> bool {
+    mlir.lines()
+        .any(|line| line.contains("func.func") && line.contains("tensor<"))
+}
+
+/// Has a function of the printed module `mlir` two returns? An `mlir-opt` before 20 refuses each
+/// one at its boundaries, also beside a table of constants (`std.detmath`, a map). Without the
+/// boundaries it takes no array that a loop carries, so the others keep them.
+fn has_two_returns(mlir: &str) -> bool {
+    let mut returns = 0;
+    mlir.lines().map(str::trim_start).any(|line| {
+        returns = match line.split([' ', '(']).next() {
+            Some("func.func") => 0,
+            Some("return") => returns + 1,
+            _ => returns,
+        };
+        returns > 1
     })
 }
 

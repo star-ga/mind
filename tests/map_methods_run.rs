@@ -206,7 +206,7 @@ fn another_type_is_refused() {
         (
             "record_with_another_count_of_fields",
             "let bs: array<Q> = [Q { a: 1.5, x: 9 }];\n let mut w: map<i64, P> = {};\n",
-            "w.insert(1, bs[0]);\n return w.len();",
+            "w.insert(1, bs[0]);\n return w.get(1).x;",
             "E2001",
         ),
         (

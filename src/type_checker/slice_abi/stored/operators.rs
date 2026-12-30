@@ -8,6 +8,7 @@
 
 use super::Stores;
 use super::addresses::{is_number, is_word, known};
+use super::calls::bare;
 use super::kinds::{Kind, kind_of};
 use super::types::Ty;
 use super::uses::place;
@@ -23,6 +24,11 @@ const COMPARED_CODE: &str = "E2038";
 
 /// No list has as many bytes: a user address of a 64-bit system has 47 bits.
 const LARGEST_LENGTH: i128 = 1 << 47;
+
+/// Is `ty` a `bytes[N]`?
+pub(super) fn has_length(ty: &TypeAnn) -> bool {
+    matches!(ty, TypeAnn::Named(name) if name.starts_with("bytes["))
+}
 
 impl Stores<'_> {
     /// Refuse the cast of `expr`, a value of the type `found`, to the number type `to`. A record
@@ -89,6 +95,9 @@ impl Stores<'_> {
                 let fixed = self.constant(node, 0).map(|constant| constant.number());
                 fixed.is_some_and(|n| n == 0 || n >= LARGEST_LENGTH)
             });
+        if !compares && sides.len() == 2 && sides.iter().all(|(node, _)| self.is_table(node)) {
+            return;
+        }
         let is_bytes =
             |ty: &Ty| known(ty).and_then(|ty| kind_of(ty, self.fields)) == Some(Kind::Bytes);
         let bytes = sides.iter().find(|(_, ty)| is_bytes(ty));
@@ -106,6 +115,20 @@ impl Stores<'_> {
         );
         let (message, code) = judged(sure, message, OPERATOR_CODE);
         self.report(message, node.span(), code);
+    }
+
+    /// Is `value` a list of the source, a name of one, or an operator on such values? It holds the
+    /// elements, and an operator takes them one by one. A parameter, a constant, a field and
+    /// what a call gives hold the address of theirs.
+    pub(super) fn is_table(&self, value: &Node) -> bool {
+        match bare(value) {
+            Node::ArrayLit { .. } => true,
+            Node::Lit(Literal::Ident(name), _) => self.bound(name).is_some_and(|name| name.table),
+            Node::Binary { left, right, .. } | Node::Bitwise { left, right, .. } => {
+                self.is_table(left) && self.is_table(right)
+            }
+            _ => false,
+        }
     }
 
     /// Only the null 0 and a mark of -1 are the address of no text: `s == 5` is false.
