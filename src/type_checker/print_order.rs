@@ -330,8 +330,8 @@ mod of_std {
 }
 
 /// What the warning says behind the reason.
-const WAY_OUT: &str = "0.10.8 wrote the arguments in front of it first: write what stands first in a \
-                       `print` of its own";
+const WAY_OUT: &str = "an MLIR build of 0.10.8 wrote the arguments in front of it first: write \
+                       what stands first in a `print` of its own";
 
 pub(super) fn check(module: &Module, src: &str, file: Option<&str>, errors: &mut Vec<Pretty>) {
     let mut known = None;
