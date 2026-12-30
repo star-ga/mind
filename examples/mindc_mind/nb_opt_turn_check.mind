@@ -9,7 +9,7 @@
 //
 // THE LOOP AS WRITTEN is noted before the step decides: the condition with its jumps (nbtq_loop).
 // What falls out at its end goes into the body, each jump that is still open leaves the loop. Each
-// `break` and `continue` notes itself and its loop (nbtq_exit). Then these are asked:
+// `break` and `continue` notes itself and its loop (nbtg_exit). Then these are asked:
 //
 // 1. BOTH COPIES of the condition, [h, t) in front of the body and [x, e) behind it, are the
 //    condition as written (nb_opt_turn_same.mind). ENTER is t and LEAVE is e for both. A name is read
@@ -18,6 +18,8 @@
 //    on, to x at most: none goes to the body in place of the condition. A `break` goes to e of its own
 //    loop, a `continue` to x, in a loop as written to h. No other jump leaves a loop.
 // 3. THE TEMPORARIES of a copy are touched in this copy alone.
+// 4. THE GOALS of all jumps of the function, from the first one on (nb_opt_turn_goals.mind). The end of
+//    a loop gives a goal to its own exits and to the way out of its condition, and to no other jump.
 //
 // So the condition runs one time more than the body, at the places where it runs in the loop as
 // written, with all that it calls, stores or stops. On a no, or with an instruction that the reader
@@ -28,10 +30,11 @@
 // reads one that it did not write), and the form of the final run (nb_opt_home_same.mind).
 //
 // Words of the cell of the homes: +304 the notes: +0 the loops, the last one first, +8 the open one,
-// +16 the exits. +312 the refused loops: (next, node).
+// +16 the exits, +24 to +48 for the goals. +312 the refused loops: (next, node).
 // A loop: +0 next, +8 the loop around it, +16 node, +24 h, +32 t, +40 x, +48 e, +56 the condition as
 // written, +64 its first temporary, +72 behind the last, +80 the first one of the second copy, +88 1
-// when it is turned. An exit: +0 next, +8 its place, +16 1 `break`, 2 `continue`.
+// when it is turned, +96 its first jump, +104 the first one of its body, +112 1 when a goal is wrong.
+// An exit: +0 next, +8 its place, +16 1 `break`, 2 `continue`, +24 its loop, +32 its jump.
 // PART RULE: intrinsics and other parts only.
 
 import std.string;
@@ -42,6 +45,7 @@ import nb_opt_home;
 import nb_opt_home_code;
 import nb_opt_home_facts;
 import nb_opt_note;
+import nb_opt_turn_goals;
 import nb_opt_turn_same;
 import nbt_jump_table;
 
@@ -56,7 +60,7 @@ pub fn nbtq_cell(hc: i64) -> i64 {
         return 0;
     }
     if __mind_load_i64(hp + 304) == 0 {
-        __mind_store_i64(hp + 304, nbh_fill(__mind_alloc(24), 3, 0))
+        __mind_store_i64(hp + 304, nbh_fill(__mind_alloc(56), 7, 0))
     }
     hp
 }
@@ -69,7 +73,7 @@ pub fn nbtq_loop(hc: i64, node: i64, h: i64, code: String, jmps: i64, j0: i64, j
     }
     let all: i64 = __mind_load_i64(hp + 304);
     let n: i64 = string_len(code) - h;
-    let l: i64 = nbh_fill(__mind_alloc(96), 12, 0);
+    let l: i64 = nbh_fill(__mind_alloc(120), 15, 0);
     let own: i64 = __mind_alloc(n + 8);
     let _c: i64 = nbo_copy_bytes(own, string_addr(code) + h, n, 0);
     let mut j: i64 = j0;
@@ -92,35 +96,33 @@ pub fn nbtq_loop(hc: i64, node: i64, h: i64, code: String, jmps: i64, j0: i64, j
     __mind_store_i64(l + 56, own);
     __mind_store_i64(l + 64, id0);
     __mind_store_i64(l + 72, id1);
+    __mind_store_i64(l + 96, j0);
+    __mind_store_i64(l + 104, j1);
+    // In the body of the loop around no jump in front of that body gets a goal.
+    let around: i64 = __mind_load_i64(all + 8);
+    let free: i64 = if around == 0 {
+        0
+    } else {
+        __mind_load_i64(around + 104)
+    };
+    let _g: i64 = nbtg_say(l, nbtg_read(all, jmps, j1, code, free));
     __mind_store_i64(all, l);
     __mind_store_i64(all + 8, l);
     l
 }
 // Loop l is written: its body ends at x, where the temporaries begin at id2, and it ends at e.
-pub fn nbtq_done(hc: i64, l: i64, turned: i64, x: i64, id2: i64, e: i64) -> i64 {
+pub fn nbtq_done(hc: i64, l: i64, turned: i64, x: i64, id2: i64, e: i64, code: String, jmps: i64, jcell: i64) -> i64 {
     if l == 0 {
         return 0;
     }
+    let _x: i64 = nbtg_say(l, (__mind_load_i64(l + 40) == x) as i64);
     __mind_store_i64(l + 40, x);
     __mind_store_i64(l + 48, e);
     __mind_store_i64(l + 80, id2);
     __mind_store_i64(l + 88, turned);
-    __mind_store_i64(__mind_load_i64(nbh_of(hc) + 304) + 8, __mind_load_i64(l + 8));
-    0
-}
-// The jump of 5 bytes that ends at `behind` is the one of a `break` (1) or a `continue` (2). The last note counts.
-pub fn nbtq_exit(hc: i64, behind: i64, kind: i64) -> i64 {
-    let hp: i64 = nbtq_cell(hc);
-    if hp == 0 {
-        return 0;
-    }
-    let all: i64 = __mind_load_i64(hp + 304);
-    let e: i64 = __mind_alloc(24);
-    __mind_store_i64(e, __mind_load_i64(all + 16));
-    __mind_store_i64(e + 8, behind - 5);
-    __mind_store_i64(e + 16, kind);
-    __mind_store_i64(all + 16, e);
-    0
+    let all: i64 = __mind_load_i64(nbh_of(hc) + 304);
+    __mind_store_i64(all + 8, __mind_load_i64(l + 8));
+    nbtg_say(l, nbtg_end(all, l, jmps, __mind_load_i64(jcell), code))
 }
 // 0 when the check has refused loop `node`.
 pub fn nbtq_may(hc: i64, node: i64) -> i64 {
@@ -150,18 +152,29 @@ pub fn nbtq_ok(hp: i64, code: String, values: i64) -> i64 {
     }
     let mut turned: i64 = 0;
     let mut no: i64 = 0;
+    // A loop as written with a wrong goal: a turned one around it goes back, or all of them.
+    let mut other: i64 = 0;
     let mut l: i64 = __mind_load_i64(all);
     while l != 0 {
+        let wrong: i64 = __mind_load_i64(l + 112);
         if __mind_load_i64(l + 88) == 1 {
             turned = turned + 1;
-            if nbtq_copies(l, string_addr(code)) == 0 {
+            if nbtq_copies(l, string_addr(code)) * (1 - wrong) == 0 {
                 no = no + nbtq_refuse(hp, l);
             }
+        } else {
+            other = other + wrong * (l - other);
         }
         l = __mind_load_i64(l);
     }
     if turned == 0 {
         return 1;
+    }
+    if (no == 0) as i64 * (other != 0) as i64 == 1 {
+        no = nbtq_blame(hp, all, other, 1);
+    }
+    if (no == 0) as i64 * (nbtg_last(all, code) == 0) as i64 == 1 {
+        no = nbtq_blame(hp, all, 1, 1);
     }
     if no == 0 {
         no = nbtq_ways(hp, all, string_addr(code), string_len(code), values);

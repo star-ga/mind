@@ -1,0 +1,102 @@
+// args: 0 1 2 5
+// The other jumps around a turned loop: an `if`, `&&` and `||`, a loop and a `return` in the body, an `if` in front of the loop and one around it.
+fn arg() -> i64 {
+    return (__mind_load_i8(__mind_argv(1)) & 255) - 48;
+}
+fn first(n: i64) -> i64 {
+    let mut i = 0;
+    let mut s = 0;
+    while i < n {
+        i = i + 1;
+        if (i & 1) == 1 {
+            s = s + 100;
+        }
+        if s > 5000 {
+            break
+        }
+        s = s + i * i;
+    }
+    return s;
+}
+fn front(n: i64, m: i64) -> i64 {
+    let mut s = 0;
+    if n > 2 {
+        s = 30;
+    }
+    while s < m * 7 {
+        if s == 9000 {
+            break
+        }
+        s = s + 2;
+        if s > 34 {
+            s = s + 1;
+        }
+    }
+    return s * 10 + n;
+}
+fn tests(n: i64, m: i64) -> i64 {
+    let mut i = 0;
+    let mut s = 0;
+    while i < n + 4 {
+        i = i + 1;
+        if (i > 1 && i < m) || i == 6 {
+            s = s + 10;
+        } else {
+            s = s + 1;
+        }
+        if i == m && s > 11 {
+            continue
+        }
+        s = s * 2;
+    }
+    return s;
+}
+fn inner(n: i64, m: i64) -> i64 {
+    let mut i = 0;
+    let mut s = 0;
+    while i < n + 2 {
+        i = i + 1;
+        let mut j = 0;
+        while j < m {
+            j = j + 1;
+            if j == i {
+                s = s + 5;
+            }
+        }
+        s = s + j;
+    }
+    return s;
+}
+fn back(n: i64, m: i64) -> i64 {
+    let mut i = 0;
+    let mut s = 0;
+    while i < 9 {
+        i = i + 1;
+        if i == n + 3 {
+            return s * 100 + m;
+        }
+        s = s + i;
+    }
+    return s;
+}
+fn around(n: i64, m: i64) -> i64 {
+    let mut s = m;
+    if n > 1 {
+        let mut i = 0;
+        while i < n {
+            i = i + 1;
+            if i == 2 {
+                s = s + 7;
+            }
+            s = s + 1;
+        }
+    } else {
+        s = s * 3;
+    }
+    return s;
+}
+fn main() -> i64 {
+    let n = arg();
+    print(first(n), " ", front(n, 5), " ", tests(n, 4), " ", inner(n, 4), " ", back(n, 6), " ", around(n, 8), "\n");
+    return 0;
+}

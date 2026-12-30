@@ -502,7 +502,10 @@ bytes of the condition before the step decides, and shares no code with the step
 front of the body and the one behind it, must go the ways of that copy for each result of each compare
 (`nb_opt_turn_same.mind`): the same instructions and the same slots, but for the numbers of the slots that hold a value inside
 of the condition. Then the ways: no jump into the loop but to its begin, each `break` to the end of its own loop, each
-`continue` to the condition, and the value that the second copy reads is the one behind the body. When a loop is not equal, or
+`continue` to the condition, and the value that the second copy reads is the one behind the body. Then the goals
+(`nb_opt_turn_goals.mind`): this part has a copy of the table of all jumps of the function, from the first one on, and reads the
+table against it behind the condition, behind the body and behind the loop. The end of a loop gives a goal to its own exits and to
+the way out of its condition, and to no other jump, also to none in front of the loop. When a loop is not equal, or
 has a form that the check does not know, the compiler says `opt.dropped turn PLACE` and makes the function again with that
 loop as written. The check does not see: a condition that is wrong in the loop as written too, and a slot of the condition
 that is read before it is written. The final code is compared with the record run by the check of the register homes.

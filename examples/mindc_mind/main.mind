@@ -47,6 +47,7 @@ import nb_opt_cond;
 import nb_opt_turn;
 import nb_opt_turn_check;
 import nb_opt_again;
+import nb_opt_turn_goals;
 import nb_opt_slots;
 import nb_fp_to_int;
 import nb_part_dispatch;
@@ -37638,6 +37639,7 @@ pub fn hm_while(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i6
     let turns: i64 = nbct_turns(hc, buf, node) * nbtq_may(hc, node);
     let top: i64 = nbct_top(hc, turns, header, sc.code);
     let s_b: NbState = hm_block(sc, buf, ast_child0(body), ast_aux(body), params_addr, n_params, calls, is_entry, jmps, jcell, lets, lcell, srt, hc);
+    let _bd: i64 = nbtg_body(hc, asked, s_b.code, jmps, jcell);
     let _nx: i64 = nbct_next(__mind_load_i64(hc + 24), brk_mark, __mind_load_i64(hc + 32), jmps, nbct_pick(turns, string_len(s_b.code), header));
     let nj1: i64 = __mind_load_i64(jcell);
     let x_at: i64 = string_len(s_b.code);
@@ -37645,13 +37647,13 @@ pub fn hm_while(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i6
     let back_which: i64 = hm_last_jmp(jcell, nj1);
     let _pb: i64 = hm_set(jmps, back_which, top);
     let exit_at: i64 = string_len(s_k.code);
-    let _dn: i64 = nbtq_done(hc, asked, turns, x_at, s_b.next_id, exit_at);
     let _px: i64 = hm_set(jmps, je_which, exit_at);
     let _pk: i64 = hm_patch_breaks(hc, jmps, brk_mark, __mind_load_i64(hc + 32), exit_at);
     __mind_store_i64(hc + 32, brk_mark);
     __mind_store_i64(hc + 48, save_depth);
     // The value of a loop is 0, as on the numbered path: the slot of the condition can be empty.
     let c_end: String = nbct_zero(hc, nbh_loop_close(hc, s_k.code), s_k.next_id);
+    let _dn: i64 = nbtq_done(hc, asked, turns, x_at, s_b.next_id, exit_at, c_end, jmps, jcell);
     NbState { code: c_end, next_id: s_k.next_id + 1, last_id: s_k.next_id, ncalls: s_k.ncalls }
 }
 // The jump back of loop `node`: behind its condition when it is turned (nb_opt_turn.mind).
@@ -37695,14 +37697,14 @@ pub fn hm_break(st: NbState, jmps: i64, jcell: i64, lcell: i64, hc: i64) -> NbSt
     let which: i64 = hm_last_jmp(jcell, nj0);
     __mind_store_i64(__mind_load_i64(hc + 24) + nb * 8, which);
     __mind_store_i64(hc + 32, nb + 1);
-    let _nx: i64 = nbtq_exit(hc, string_len(c1), 1);
+    let _nx: i64 = nbtg_exit(hc, string_len(c1), 1, which);
     NbState { code: c1, next_id: st.next_id, last_id: st.last_id, ncalls: st.ncalls }
 }
 
 // continue: jmp back to the innermost loop's header.
 pub fn hm_continue(st: NbState, jmps: i64, jcell: i64, lcell: i64, hc: i64) -> NbState {
     let s: NbState = hm_break(st, jmps, jcell, lcell, hc);
-    let _w: i64 = nbct_wait(__mind_load_i64(hc + 24), __mind_load_i64(hc + 32)) + nbtq_exit(hc, string_len(s.code), 2);
+    let _w: i64 = nbct_wait(__mind_load_i64(hc + 24), __mind_load_i64(hc + 32)) + nbtg_exit(hc, string_len(s.code), 2, 0 - 1);
     s
 }
 

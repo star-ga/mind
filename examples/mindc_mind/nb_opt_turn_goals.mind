@@ -1,0 +1,235 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Does each jump of a function keep its goal when a loop ends? For the check of the turned loop
+// (nb_opt_turn_check.mind). A loop ends with stores into the table of the jumps
+// (nbt_jump_table.mind): the way out of the condition, each `break` and `continue`, the jump back
+// and the jumps of the second copy. A store at another record sends another jump of the function
+// away, an `if` of the body or one in front of the loop.
+//
+// This part has a copy of the whole table and reads the table against it at four places:
+//
+// 1. BEHIND THE CONDITION (nbtg_read from nbtq_loop). A record with a goal has it for ever. An open
+//    one (-1) may have got its goal, but not when it stands in front of the body of the loop around.
+// 2. BEHIND THE BODY (nbtg_body). Each record in front of the body is as at place 1.
+// 3. BEHIND THE LOOP (nbtg_end). The rule moves the copy, and only open records: the last jump of
+//    the condition and each `break` of this loop to e, each `continue` of it to x, in a loop as
+//    written to h. Then the table is the copy, record for record. The new records stand in [x, e):
+//    the one jump to h of a loop as written, or those of the second copy, which
+//    nb_opt_turn_same.mind reads. Nothing stands between the body and x.
+// 4. BEHIND THE FUNCTION (nbtg_last). Each record with a goal has it still.
+//
+// A record is the place of its 4 bytes, its goal, and the jump that stands in front of them. All
+// three have to be equal. The goal is the word of the table: a record that goes where another one
+// goes keeps that word. A lost record, or one that no line above allows, is a "no".
+//
+// A loop is as written when one jump of 5 bytes to h is all that stands in [x, e). Each other one is
+// read as a turned loop, whatever the step says of it.
+//
+// The notes of nb_opt_turn_check.mind: +24 the copy, 3 words a record, +32 its room, +40 its records,
+// +48 the table. Word +40 of a loop is the end of its body, then x.
+// PART RULE: intrinsics and other parts only.
+
+import std.string;
+import nb_cond_jump;
+import nb_opt_home;
+
+// ---- the notes ----
+// The notes of the check in a record run, else 0.
+pub fn nbtg_notes(hc: i64) -> i64 {
+    let hp: i64 = nbh_of(hc);
+    if hp == 0 {
+        return 0;
+    }
+    if __mind_load_i64(hp) != 1 {
+        return 0;
+    }
+    __mind_load_i64(hp + 304)
+}
+// An answer for the goals of loop l: word +112 is 1 after a no.
+pub fn nbtg_say(l: i64, right: i64) -> i64 {
+    __mind_store_i64(l + 112, __mind_load_i64(l + 112) | (1 - right));
+    0
+}
+// The jump of 5 bytes that ends at `behind`, record `which`, is the one of a `break` (1) or a `continue` (2).
+// It leaves the open loop. A `continue` is noted as a `break` first.
+pub fn nbtg_exit(hc: i64, behind: i64, kind: i64, which: i64) -> i64 {
+    let all: i64 = nbtg_notes(hc);
+    if all == 0 {
+        return 0;
+    }
+    let l: i64 = __mind_load_i64(all + 8);
+    if l == 0 {
+        return 0;
+    }
+    let last: i64 = __mind_load_i64(all + 16);
+    if kind == 2 {
+        if last != 0 {
+            if __mind_load_i64(last + 8) == behind - 5 {
+                __mind_store_i64(last + 16, 2);
+                return 0;
+            }
+        }
+        // No jump was written.
+        return nbtg_say(l, 0);
+    }
+    let q: i64 = __mind_alloc(40);
+    __mind_store_i64(q, last);
+    __mind_store_i64(q + 8, behind - 5);
+    __mind_store_i64(q + 16, kind);
+    __mind_store_i64(q + 24, l);
+    __mind_store_i64(q + 32, which);
+    __mind_store_i64(all + 16, q);
+    0
+}
+// The body of loop l is written, and nothing behind it.
+pub fn nbtg_body(hc: i64, l: i64, code: String, jmps: i64, jcell: i64) -> i64 {
+    if l == 0 {
+        return 0;
+    }
+    __mind_store_i64(l + 40, string_len(code));
+    nbtg_say(l, nbtg_read(nbtg_notes(hc), jmps, __mind_load_i64(jcell), code, __mind_load_i64(l + 104)))
+}
+
+// ---- the questions ----
+
+// The jump in front of place `site`: 233, or 15 + 256 * the second byte of a jump on a condition. 0: no jump
+// stands there.
+pub fn nbtg_jump(code: i64, n: i64, site: i64) -> i64 {
+    if (site < 2) as i64 + (site + 4 > n) as i64 != 0 {
+        return 0;
+    }
+    let two: i64 = __mind_load_i32(code + site - 2) & 65535;
+    if (two >> 8) == 233 {
+        return 233;
+    }
+    two
+}
+// The copy, with room for n records.
+pub fn nbtg_room(all: i64, n: i64) -> i64 {
+    let old: i64 = __mind_load_i64(all + 24);
+    if n <= __mind_load_i64(all + 32) {
+        return old;
+    }
+    let new: i64 = __mind_alloc(n * 48);
+    let words: i64 = __mind_load_i64(all + 40) * 3;
+    let mut i: i64 = 0;
+    while i < words {
+        __mind_store_i64(new + i * 8, __mind_load_i64(old + i * 8));
+        i = i + 1;
+    }
+    __mind_store_i64(all + 24, new);
+    __mind_store_i64(all + 32, n * 2);
+    new
+}
+// 1 when the n records of the table are those of the copy. From record `free` on an open one may have got
+// its goal. The copy is then the table.
+pub fn nbtg_read(all: i64, jmps: i64, n: i64, code: String, free: i64) -> i64 {
+    let at: i64 = string_addr(code);
+    let end: i64 = string_len(code);
+    let known: i64 = __mind_load_i64(all + 40);
+    let copy: i64 = nbtg_room(all, n);
+    let mut ok: i64 = (n >= known) as i64;
+    let mut r: i64 = 0;
+    while r < n {
+        let a: i64 = copy + r * 24;
+        let b: i64 = jmps + r * 16;
+        let jump: i64 = nbtg_jump(at, end, __mind_load_i64(b));
+        if r < known {
+            let was: i64 = __mind_load_i64(a + 8);
+            let may: i64 = (was == __mind_load_i64(b + 8)) as i64 | ((was == 0 - 1) as i64 * (r >= free) as i64);
+            if may * (__mind_load_i64(b) == __mind_load_i64(a)) as i64 * (jump == __mind_load_i64(a + 16)) as i64 == 0 {
+                ok = nbtg_wrong(a, b, r, n, jump);
+            }
+        }
+        __mind_store_i64(a, __mind_load_i64(b));
+        __mind_store_i64(a + 8, __mind_load_i64(b + 8));
+        __mind_store_i64(a + 16, jump);
+        r = r + 1;
+    }
+    __mind_store_i64(all + 40, n);
+    __mind_store_i64(all + 48, jmps);
+    ok
+}
+// Record r, at b, is not the one of the copy, at a. The run is thrown away, but its jumps are written before
+// that, and two words would stop the compiler there: the word of another record that is none of the later
+// ones (nbcj_target would go round), and a place outside of the code. These get the old word back. Each
+// other wrong word stays, so that the code without this check is wrong too. The answer is 0.
+pub fn nbtg_wrong(a: i64, b: i64, r: i64, n: i64, jump: i64) -> i64 {
+    let goal: i64 = __mind_load_i64(b + 8);
+    let other: i64 = if goal == nbcj_same() {
+        r + 1
+    } else {
+        nbcj_as(goal)
+    };
+    if (goal < 0 - 1) as i64 * ((other <= r) as i64 + (other >= n) as i64) != 0 {
+        __mind_store_i64(b + 8, __mind_load_i64(a + 8))
+    }
+    if jump == 0 {
+        __mind_store_i64(b, __mind_load_i64(a))
+    }
+    0
+}
+// 1 when no goal was lost behind the last loop.
+pub fn nbtg_last(all: i64, code: String) -> i64 {
+    nbtg_read(all, __mind_load_i64(all + 48), __mind_load_i64(all + 40), code, 0)
+}
+// The rule gives record r of the copy its goal. 1 when it is known and was open.
+pub fn nbtg_move(all: i64, r: i64, goal: i64) -> i64 {
+    if (r < 0) as i64 + (r >= __mind_load_i64(all + 40)) as i64 != 0 {
+        return 0;
+    }
+    let a: i64 = __mind_load_i64(all + 24) + r * 24 + 8;
+    let open: i64 = (__mind_load_i64(a) == 0 - 1) as i64;
+    __mind_store_i64(a, goal);
+    open
+}
+// 1 when loop l has ended by the rule. `n` records stand in the table.
+pub fn nbtg_end(all: i64, l: i64, jmps: i64, n: i64, code: String) -> i64 {
+    let h: i64 = __mind_load_i64(l + 24);
+    let x: i64 = __mind_load_i64(l + 40);
+    let e: i64 = __mind_load_i64(l + 48);
+    let turned: i64 = __mind_load_i64(l + 88);
+    let known: i64 = __mind_load_i64(all + 40);
+    let out: i64 = __mind_load_i64(l + 104) - 1;
+    let mut ok: i64 = 1;
+    if out >= __mind_load_i64(l + 96) {
+        ok = nbtg_move(all, out, e);
+    }
+    let mut q: i64 = __mind_load_i64(all + 16);
+    while q != 0 {
+        if __mind_load_i64(q + 24) == l {
+            let k: i64 = __mind_load_i64(q + 32);
+            let next: i64 = h + turned * (x - h);
+            let goal: i64 = e + (__mind_load_i64(q + 16) == 2) as i64 * (next - e);
+            ok = ok * nbtg_move(all, k, goal) * (__mind_load_i64(jmps + k * 16) == __mind_load_i64(q + 8) + 1) as i64;
+        }
+        q = nbtg_before(q, h);
+    }
+    ok = ok * nbtg_read(all, jmps, n, code, n);
+    if turned == 0 {
+        let back: i64 = __mind_load_i64(all + 24) + known * 24;
+        let one: i64 = (n == known + 1) as i64 * (e == x + 5) as i64 * (__mind_load_i64(back) == x + 1) as i64;
+        if one * (__mind_load_i64(back + 8) == h) as i64 * (__mind_load_i64(back + 16) == 233) as i64 == 1 {
+            return ok;
+        }
+        ok = 0;
+    }
+    __mind_store_i64(l + 88, 1);
+    let mut r: i64 = known;
+    while r < n {
+        let site: i64 = __mind_load_i64(jmps + r * 16);
+        ok = ok * (site > x) as i64 * (site + 4 <= e) as i64;
+        r = r + 1;
+    }
+    ok * (n > known) as i64
+}
+// The exit that was noted before q, or 0 when it stands in front of place h.
+pub fn nbtg_before(q: i64, h: i64) -> i64 {
+    let b: i64 = __mind_load_i64(q);
+    if b == 0 {
+        return 0;
+    }
+    b * (__mind_load_i64(b + 8) >= h) as i64
+}
