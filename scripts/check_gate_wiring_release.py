@@ -44,7 +44,7 @@ RUNNER_TEMP = "<RUNNER_TEMP>"
 WANT_ENV = {"MINDC_REL": f"{RUNNER_TEMP}/mindc-rel", "MINDC_BIN": f"{RUNNER_TEMP}/mindc-rel/mindc"}
 # The measured `asserted=` of each gate call of the close-out: a floor is its count, and moves up with it. A pinned call that
 # ci.yml no longer holds is a refusal too. (gate file, flag) -> count; the count is checked by the K2 run of the lane head.
-FLOOR_PINS = {("lang_conformance_gate.py", ""): 297, ("lang_conformance_gate.py", "--self-test"): 85,
+FLOOR_PINS = {("lang_conformance_gate.py", ""): 297, ("lang_conformance_gate.py", "--self-test"): 91,
               ("lang_conformance_cd_gate.py", ""): 297, ("lang_conformance_cd_gate.py", "--self-test"): 67,
               ("native_canary_gate.py", ""): 82, ("native_canary_gate.py", "--self-test"): 101, ("native_canary_gate.py", "--route"): 22}
 

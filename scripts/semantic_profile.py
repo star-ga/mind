@@ -63,7 +63,7 @@ def program_cells(row: dict, gap: tuple | None, cd: tuple | None, codes: set[str
             f"works {at}" if shown else "no test")
     elif gap[0] == "conformance-gap":
         cells["check"] = f"refused {src.code_in(gap[1], codes)} {at}{note}"
-    elif gap[0] == "loose":
+    elif gap[0] in ("loose", "later"):  # check accepts what the specification forbids, with a warning or without one
         cells["check" if not valid else "native-x86-64"] = f"not supported SP:{row['spec']}{note}"
         cells["check"] = f"works {at}" if valid else cells["check"]
     else:  # check accepts, the native backend refuses or its image runs wrong

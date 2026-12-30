@@ -13,8 +13,8 @@ verdict that the specification demands.
 | expressions | 68 | 61 | 7 | 49 | 48 | 78.7 % |
 | items | 49 | 34 | 15 | 30 | 19 | 55.9 % |
 | lexical | 79 | 37 | 42 | 38 | 29 | 78.4 % |
-| types | 63 | 37 | 26 | 29 | 14 | 37.8 % |
-| all | 297 | 196 | 101 | 163 | 120 | 61.2 % |
+| types | 63 | 37 | 26 | 28 | 14 | 37.8 % |
+| all | 297 | 196 | 101 | 162 | 120 | 61.2 % |
 
 ## Gaps by class
 
@@ -24,6 +24,7 @@ verdict that the specification demands.
 | native-only-gap | 47 |
 | loose | 39 |
 | unkeyed-refusal | 6 |
+| later | 1 |
 
 ### conformance-gap
 
@@ -178,3 +179,9 @@ verdict that the specification demands.
 | `items/const_untyped` | `error[backend-native]: unsupported construct` | grammar-syntax.ebnf:224 ([ ":" Type ]) |
 | `items/type_alias_struct` | `error[backend-native]: `type_alias_struct.mind`: unsupported lowering operation` | grammar-syntax.ebnf:39,79 (IdentifierType) |
 | `items/use_no_semi` | `error[backend-native]: `use_no_semi.mind`: import item(s) ["use std.vec"] are no` | grammar-syntax.ebnf:236 ([ ";" ] optional) |
+
+### later
+
+| row | measured key | specification reference |
+|---|---|---|
+| `types/neg_tuple_arity` | `check warns` | errors.md:74-77 E2001 (type mismatch); types.md:29; grammar-syntax.ebnf:90 |

@@ -34,7 +34,9 @@ Classes: conformance-gap (the specification defines the program and check
 rejects it, or a reject row gets another code), native-only-gap (check accepts,
 the native backend refuses with a `lane.` key or its image runs wrong), loose
 (the compiler accepts what the specification forbids), unkeyed-refusal (the
-native backend refuses with no key).
+native backend refuses with no key), later (check accepts a form that 0.10.8
+built and says that release 0.11 refuses it; without that warning the row is
+loose). The class later has a count and a ratchet of its own, LATER_MOST.
 
 docs/lang-conformance-status.md is GENERATED from the two data files
 (`--write-status`); the gate run fails when the committed table differs from a
@@ -61,7 +63,7 @@ sys.dont_write_bytecode = True  # the tree tracks no Python build products
 # import from this module are re-exported here.
 from _lang_conformance_aux import _image_runner, _ratchet_cases, _safe  # noqa: E402,F401
 from _lang_conformance_corpus import (  # noqa: E402,F401
-    CORPUS, STATUS, CLASSES, GAP_FIELDS, ROW_FIELDS, CorpusError, _tsv, load_gaps, load_rows, resolve_mindc)
+    CORPUS, STATUS, CLASSES, GAP_FIELDS, LATER, ROW_FIELDS, CorpusError, _tsv, load_gaps, load_rows, resolve_mindc)
 from _lang_conformance_judge import (  # noqa: E402,F401
     _git, _start, judge, measure_all, ratchet_error, refusal_key, render_status, status_fresh, write_gaps)
 from _lang_conformance_selftest import self_test  # noqa: E402
@@ -101,11 +103,13 @@ def main(argv: list[str]) -> int:
     except CorpusError as error:
         print(f"FAIL  corpus: {error}")
         return 1
-    grown = ratchet_error(corpus, "KNOWN_GAPS.tsv", len(gaps))
+    late = sum(g[0] == LATER for g in gaps.values())
+    grown = ratchet_error(corpus, "KNOWN_GAPS.tsv", len(gaps) - late) or ratchet_error(
+        corpus, "KNOWN_GAPS.tsv", late, later=True)
     if grown:
         print(f"FAIL  KNOWN_GAPS.tsv: {grown}")
         return 1
-    print(f"ratchet: {len(gaps)} gaps listed, not above any committed count")
+    print(f"ratchet: {len(gaps) - late} gaps listed and {late} of the class {LATER}, neither above any committed count")
     measured = measure_all(mindc, corpus, rows, ns.workers)
     lines, found = judge(rows, gaps, measured)
     if ns.write_gaps:

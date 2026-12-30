@@ -9,7 +9,7 @@ import subprocess
 import sys
 import tempfile
 
-from _lang_conformance_corpus import GAP_FIELDS, HERE, ROW_FIELDS, load_gaps, load_rows
+from _lang_conformance_corpus import GAP_FIELDS, HERE, LATER, LATER_MOST, LATER_TEXT, ROW_FIELDS, load_gaps, load_rows
 from _lang_conformance_judge import CpuBudget, _git, _start, ratchet_error, render_status
 from _selfhost_sources import start_child
 
@@ -42,6 +42,9 @@ FAKES = {"segv": "import os, signal\nos.kill(os.getpid(), signal.SIGSEGV)\n", "h
          "noimage": "",  # check and build exit 0, and the build writes no image
          # a status next to the documented ones: check exits 2; check exits 1 and build exits 2 with no image
          "check2": "raise SystemExit(2)\n", "build2": "import sys\nraise SystemExit(1 if sys.argv[1] == 'check' else 2)\n",
+         # check accepts, with the warning and without it; the build refuses
+         "warns": f"import sys\nif sys.argv[1] == 'check':\n    print('p.mind:2:9: warn: x; it is a warning now, and {LATER_TEXT}')\n"
+                  "    sys.exit(0)\nsys.exit(3)\n", "silent": "import sys\nraise SystemExit(0 if sys.argv[1] == 'check' else 3)\n",
          "lane": "import sys\nif sys.argv[1] == 'build':\n    print('error: no native  form (lane.plant.key_1)', file=sys.stderr)"
                  "\n    sys.exit(3)\n",
          "plain": "import sys\nif sys.argv[1] == 'build':\n    print('note: n\\nerror:  no   native form\\n')\n    sys.exit(3)\n"}
@@ -94,6 +97,35 @@ def _ratchet_cases(root: pathlib.Path) -> list[tuple[bool, str]]:
             (ok and _safe(ratchet_error, root / "shallow", rel, 1) != "", "the ratchet is refused in a shallow clone"),
             (ok and "git log" in _safe(ratchet_error, root / "empty", rel, 0), "the ratchet is refused when git log fails"),
             (_safe(ratchet_error, root / "no-git", rel, 0) != "", "the ratchet is refused with no git history")]
+
+
+def _later_cases(root: pathlib.Path) -> list[tuple[bool, str]]:
+    """The ratchet of the class LATER on a planted history: a version with 2 gaps and none of the class, then one row of it,
+    then none; and on a branch from before the class, joined behind the row."""
+    repo, rel, ident = root / "later", "gaps.tsv", ("-c", "user.name=plant", "-c", "user.email=plant@example.invalid")
+    repo.mkdir()
+    ok = _git(repo, "init", "-q", "-b", "main")[0] == 0
+
+    def commit(gaps: int, late: int) -> bool:
+        lines = ["\t".join(GAP_FIELDS)] + [f"plant/g{i}\tloose\tcheck accepts" for i in range(gaps)]
+        lines += [f"plant/l{i}\t{LATER}\tcheck warns" for i in range(late)]
+        (repo / rel).write_text("\n".join(lines) + "\n", encoding="utf-8")
+        return _git(repo, "add", rel)[0] == 0 and _git(
+            repo, *ident, "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", "commit", "-q", "--no-verify",
+            "-m", f"plant {gaps} {late}")[0] == 0
+
+    ok = ok and commit(2, 0) and _git(repo, "branch", "side")[0] == 0 and commit(2, 1)
+    first = [_safe(ratchet_error, repo, rel, n, late) for n, late in ((2, False), (3, False), (1, True), (LATER_MOST + 1, True))]
+    # a side branch that never had the class changes the list later, and is joined
+    ok = ok and _git(repo, "checkout", "-q", "side")[0] == 0 and commit(3, 0) and _git(repo, "checkout", "-q", "main")[0] == 0
+    ok = ok and _git(repo, *ident, "-c", "commit.gpgsign=false", "merge", "-q", "-s", "ours", "-m", "join", "side")[0] == 0
+    joined = _safe(ratchet_error, repo, rel, 1, True)
+    ok = ok and commit(2, 0)
+    return [(ok and first[0] == "" and first[1] != "" and first[2] == "", "a row of the class later is not counted with the "
+             "other gaps, and one more of the others is still refused"),
+            (ok and "at most" in first[3], "one row too many of the class later is refused"),
+            (ok and joined == "", "a branch from before the class later says nothing of its count"),
+            (ok and _safe(ratchet_error, repo, rel, 1, True) != "", "a row of the class later that is gone does not come back")]
 
 
 def _exit_path_cases(root: pathlib.Path, mindc: pathlib.Path, workers: int, rows: list[str],

@@ -37,7 +37,9 @@ are generated from data files that a gate keeps true.
   - `conformance-gap`: the specification defines the program and check rejects it, or a reject row gets another code;
   - `native-only-gap`: check accepts, the native backend refuses with a `lane.` key, or its image runs wrong;
   - `loose`: the compiler accepts what the specification forbids;
-  - `unkeyed-refusal`: the native backend refuses with no key.
+  - `unkeyed-refusal`: the native backend refuses with no key;
+  - `later`: check accepts a form that the specification forbids and that 0.10.8 built, with the warning that release
+    0.11 refuses it. Without that warning the row is `loose`. When check refuses the program, the line goes.
 
 ## The gate
 
@@ -48,6 +50,8 @@ expected verdict. It is green only when the set of rows that differ equals `KNOW
 - a listed gap that no longer differs makes it red too: the list must change in the same commit as the fix;
 - the number of listed gaps may never grow. The gate reads every committed version of `KNOWN_GAPS.tsv` in the git
   history and is red when the list holds more gaps than any of them. An edit of the list can not raise the count.
+  The rows of the class `later` have a count and a ratchet of their own: at most `LATER_MOST` of them, and not above a
+  committed version that has one or that follows it. The gate prints both numbers.
 - a stage that crashes differs from every expected verdict: a signal, a timeout, or an exit status that is not
   documented (check: 0 or 1; build: 0 with an image, 1 for a compilation error, 3 for a refusal of the native backend
   with no image). A crash, a panic or a hang is never counted as a rejection.
