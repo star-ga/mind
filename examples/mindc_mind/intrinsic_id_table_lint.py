@@ -582,8 +582,8 @@ def word_problems(texts: dict, table: str) -> list[str]:
             out.append(f"{space} {n} has no row, used by {', '.join(sorted(parts)) or 'a reader'}")
         elif owner != "any part" and not parts <= set(owner.split(", ")):
             out.append(f"{space} {n} belongs to {owner}, but {', '.join(sorted(parts))} gives it")
-    # A bank kind (70 to 83, 94 to 99), a row kernel (200 or 210 + the record size) and the two of the columns are made from the name, so no `return` shows them.
-    made = {"nb_x86_ymm_bank.mind", "nb_x86_ymm_epi.mind", "nb_group_sum_acc.mind, nb_group_sum_bank.mind", "nb_opt_rows_emit.mind", "nb_opt_cols_kernel.mind"}
+    # A bank kind (70 to 83, 94 to 99), a row kernel (200 or 210 + the record size) the two of the columns and `%new` are made from the name, so no `return` shows them.
+    made = {"nb_x86_ymm_bank.mind", "nb_x86_ymm_epi.mind", "nb_group_sum_acc.mind, nb_group_sum_bank.mind", "nb_opt_rows_emit.mind", "nb_opt_cols_kernel.mind", "nb_opt_clear_code.mind"}
     out += [f"{space} {n} has a row and no use" for (space, n), owner in sorted(own.items())
             if space in ("kind", "cell", "home", "plan") and (space, n) not in seen and owner not in made and n]
     cell = re.search(r"pub fn nbwm_cell\(\) -> i64 \{\n    let c: i64 = __mind_alloc\((\d+)\);(.*?)^\}", texts["nb_branch_memo.mind"], re.M | re.S)
