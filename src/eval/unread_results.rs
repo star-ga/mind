@@ -2,10 +2,10 @@
 // Licensed under the Apache License, Version 2.0.
 // Part of the MIND project (Machine Intelligence Native Design).
 
-//! The functions that change a collection, whose end may give no value of their result type, and
-//! whose value a call may read.
+//! The functions whose end may give no value of their result type, and whose value a call may read.
 //!
-//! `fn put(o: Bag) -> Bag { o.ids.insert(1, 5) }` is called for the insert. Where each call drops
+//! `fn put(o: Bag) -> Bag { o.ids.insert(1, 5) }` is called for the insert, and one that ends in a
+//! `print` for the text. Where each call drops
 //! the value, the end gives a 0 that nothing reads. Where a call may read it, the end stops the
 //! program (`local_qualifier::stop_ends`). A call that cannot be followed counts as a read.
 
@@ -132,12 +132,19 @@ fn read_far(name: &str) -> bool {
     })
 }
 
-/// Has `module` a function that [`may_drop`] its value?
+/// Has `module` a function with a result type whose text shows an end or a `return;` without a value?
+/// Most programs have none, and pay for no more than this look.
 #[cfg(feature = "cross-module-imports")]
-pub(crate) fn any_may_drop(module: &Module) -> bool {
+pub(crate) fn any_shows_open(module: &Module) -> bool {
+    let leaves = |node: &Node| matches!(node, Node::Return { value: None, .. });
+    let open = |def: &FnDefData| {
+        def.ret_type.is_some()
+            && (def.body.last().is_none_or(open_form)
+                || def.body.iter().any(|stmt| nerve_walk::any(stmt, &leaves)))
+    };
     let mut defs = Vec::new();
     functions(&module.items, &mut defs);
-    defs.into_iter().any(|(_, def)| may_drop(def))
+    defs.into_iter().any(|(_, def)| open(def))
 }
 
 /// The functions of other files whose value a call of `module` reads, and `.method` for a method

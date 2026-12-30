@@ -17,20 +17,20 @@ pub(super) fn close(table: &mut ModuleTable, parsed: &[(String, &crate::ast::Mod
     mark_far_reads(table, parsed);
 }
 
-/// Say of each file which functions of the others it reads. Only a program with a function that
-/// changes a collection and may give no value asks for it.
+/// Say of each file which functions of the others it reads. Only a program with a function whose text
+/// shows an end without a value asks for it. The empty name says that the files were looked through.
 #[cfg(all(feature = "std-surface", feature = "cross-module-imports"))]
 fn mark_far_reads(table: &mut ModuleTable, parsed: &[(String, &crate::ast::Module)]) {
-    use crate::eval::lower::collection_result::unread_results::{any_may_drop, far_reads};
+    use crate::eval::lower::collection_result::unread_results::{any_shows_open, far_reads};
     let own: Vec<_> = (parsed.iter())
         .filter(|(path, _)| !path.starts_with("std."))
         .collect();
-    if own.len() < 2 || !own.iter().any(|(_, ast)| any_may_drop(ast)) {
+    if own.len() < 2 || !own.iter().any(|(_, ast)| any_shows_open(ast)) {
         return;
     }
     for (path, ast) in own {
         if let Some(module) = table.modules.get_mut(path) {
-            let reads = far_reads(ast).into_iter();
+            let reads = std::iter::once(String::new()).chain(far_reads(ast));
             (module.units).extend(reads.map(|name| (name, READ_FAR.to_string())));
         }
     }
@@ -97,11 +97,16 @@ impl ModuleTable {
         units.any(|(_, p)| p == UNREAD_END || p == UNREAD_SOME)
     }
 
-    /// Does a file read a function of another one that `is` takes?
+    /// Does a file read a function of another one that `is` takes? Yes, where nobody looked.
     #[cfg(all(feature = "std-surface", feature = "cross-module-imports"))]
     pub(crate) fn any_read_far(&self, is: impl Fn(&str) -> bool) -> bool {
-        let mut units = self.modules.values().flat_map(|m| &m.units);
-        units.any(|(name, part)| part == READ_FAR && is(name))
+        let of_program = |path: &&String| !path.starts_with("std.");
+        let units = self.modules.values().flat_map(|m| &m.units);
+        let mut names = (units.filter(|(_, part)| part == READ_FAR)).map(|(name, _)| name);
+        self.modules.keys().filter(of_program).nth(1).is_some()
+            && names
+                .next()
+                .is_none_or(|first| is(first) || names.any(|name| is(name)))
     }
 
     /// Is `part` of a struct or a variant `owner` of some module unit?
