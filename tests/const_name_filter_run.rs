@@ -85,6 +85,8 @@ fn is_const_kw(buf: i64, lo: i64, hi: i64) -> i64 {
     return 0;
 }
 fn cn_add(h: i64, toks: Vec, t: i64) -> i64 { return 1; }
+fn nbtb_head() -> i64 { return 32; }
+fn cn_decl_visit(d: i64, toks: Vec, buf: i64, p: i64) -> i64 { return d; }
 fn token(toks: Vec, kind: i64, lo: i64, hi: i64) -> Vec {
     return vec_push(vec_push(vec_push(toks, kind), lo), hi);
 }
@@ -98,7 +100,9 @@ fn rows(first: i64, last: i64, lo: i64) -> i64 {
     toks = token(toks, tk_ident(), lo, lo + 5);
     toks = token(toks, tk_ident(), 0, 2);
     toks = token(toks, last, 0, 0);
-    return cn_visit(0, toks, buf, 0) + cn_visit(0, toks, buf, 1);
+    let table: i64 = __mind_alloc(80);
+    __mind_store_i64(table + 64, 7);
+    return cn_visit(table, toks, buf, 0) + cn_visit(table, toks, buf, 1);
 }
 fn main() -> i64 {
     print(rows(4, 2, 0));

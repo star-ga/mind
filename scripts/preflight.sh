@@ -662,12 +662,11 @@ python3 scripts/run_gate.py examples/mindc_mind/ri_d1_frozen_profile_gate.py || 
   fi
 
   step "string rows and identity  [ci.yml — minted stage2, not the frozen seed]"
-  # Inside --full, as the ci.yml step. The runner self-test needs a compiler
-  # without the string rule, and the merged identity judge a reference without
-  # the lane rules. The frozen seed carries both since its 0.10.4 advance and a
-  # later advance keeps them, so both read the seed of commit e52217f4 (00e9c2d9,
-  # the last seed without them). The minted stage2 is what the rows
-  # and the merged identity run judge; the host rows run through the release mindc.
+  # Inside --full, as the ci.yml steps. The runner self-test needs a compiler
+  # without the string rule: the seed of commit e52217f4 (00e9c2d9, the last one
+  # without it). The identity run reads the seed of the last release, which
+  # testdata/IDENTITY_REFERENCE.txt names. The minted stage2 is what the rows
+  # and the identity run judge; the host rows run through the release mindc.
   sr_elf=/tmp/preflight-stage2.elf
   sr_seed=examples/mindc_mind/testdata/selfhost_loop/stage1.elf
   sr_ref=/tmp/preflight-seed-before-advance.elf
@@ -675,7 +674,7 @@ python3 scripts/run_gate.py examples/mindc_mind/ri_d1_frozen_profile_gate.py || 
   python3 examples/mindc_mind/native_lane_value_shapes_smoke.py --mint-stage2 "$sr_elf" --assert-fixed-point || bad "stage2 mint FAILED"
   python3 scripts/run_gate.py --min-asserted 559 --timeout 3600 examples/mindc_mind/native_lane_value_shapes_smoke.py --string-rows "$sr_elf" --string-rows-mindc "${MINDC_BIN:-}" || bad "string rows FAILED"
   python3 scripts/run_gate.py --min-asserted 141 --timeout 1800 examples/mindc_mind/native_lane_value_shapes_smoke.py --string-rows-selftest "$sr_ref" || bad "string rows self-test FAILED"
-  MIND_IDENTITY_PARTITION=merged python3 scripts/run_gate.py --min-asserted 617 --timeout 7200 examples/mindc_mind/native_lane_value_shapes_smoke.py --identity-vs "$sr_ref" --compiler "$sr_elf" || bad "identity FAILED"
+  python3 scripts/run_gate.py --min-asserted 926 --timeout 7200 examples/mindc_mind/native_lane_value_shapes_smoke.py --identity-vs release --compiler "$sr_elf" || bad "identity FAILED"
   # native_opt speed: the minted stage2 builds each program Off and Full; perf counts instructions:u (needs perf). The
   # self-compile row: the stage2 and the committed seed of its layout compile the compiler source at Off (limit 1.01x).
   python3 scripts/run_gate.py --min-asserted 9 --timeout 3600 examples/mindc_mind/native_lane_value_shapes_smoke.py --speed-ratio 40 --compiler "$sr_elf" || bad "native_opt speed gate FAILED"

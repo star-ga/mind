@@ -1271,16 +1271,14 @@ jobs:
 
       - name: String rows and runner self-test (minted stage2)
         if: ${{ !cancelled() && matrix.part == 1 }}
-        # The runner self-test needs a compiler without the string rule, and the
-        # merged identity judge needs a reference without the lane rules. The
-        # frozen seed carries both since its 0.10.4 advance, and a later advance
-        # keeps them, so the step reads the seed of commit e52217f4 (the last seed
-        # without them, 00e9c2d9) from history (fetch-depth 0). It mints
+        # The runner self-test needs a compiler without the string rule. The
+        # frozen seed carries it since its 0.10.4 advance, and a later advance
+        # keeps it, so the step reads the seed of commit e52217f4 (the last seed
+        # without it, 00e9c2d9) from history (fetch-depth 0). It mints
         # a stage2 from the sources of this tree and runs the string-rule rows
         # against it (the host rows through the release mindc; a host row that
-        # is not run fails), the runner self-test against that older seed (a
-        # refuse row is red there by design), and the merged identity run of the
-        # stage2 against that older seed.
+        # is not run fails), and the runner self-test against that older seed (a
+        # refuse row is red there by design).
         run: |
           set -eo pipefail
           fail=0
@@ -1296,15 +1294,15 @@ jobs:
 
       - name: String identity (minted stage2)
         if: ${{ !cancelled() && matrix.part == 2 }}
-        # The second half of the step above, in a part of its own: the same older seed and the same stage2 mint.
+        # The stage2 that this tree mints beside the seed of the last release: each program gives the same image or the same
+        # refusal, or a row names the change. This step shows what changed since release 0.10.9; what changed up to it stands
+        # in examples/mindc_mind/testdata/IDENTITY_CROSSING.tsv. IDENTITY_REFERENCE.txt beside it names that seed by its commit
+        # and its SHA-256 (the step reads it from history, fetch-depth 0) and holds the floors. The controls run each time.
         run: |
           set -eo pipefail
-          SEED=examples/mindc_mind/testdata/selfhost_loop/stage1.elf
-          git show "e52217f407d793a9afc4f2be10ffbab46579f6fb:$SEED" > "$TMPDIR/seed_before_advance.elf"
-          chmod +x "$TMPDIR/seed_before_advance.elf"
           # run_gate-exempt-line: examples/mindc_mind/native_lane_value_shapes_smoke.py - the stage2 mint writes an ELF and prints no verdict token; a fixed-point miss raises (stage2 != stage3) and set -e ends the step; the run_gate lines below assert the rows
           python3 examples/mindc_mind/native_lane_value_shapes_smoke.py --mint-stage2 "$TMPDIR/string_rows_stage2.elf" --assert-fixed-point
-          MIND_IDENTITY_PARTITION=merged python3 scripts/run_gate.py --min-asserted 617 --timeout 7200 examples/mindc_mind/native_lane_value_shapes_smoke.py --identity-vs "$TMPDIR/seed_before_advance.elf" --compiler "$TMPDIR/string_rows_stage2.elf"
+          python3 scripts/run_gate.py --min-asserted 926 --timeout 7200 examples/mindc_mind/native_lane_value_shapes_smoke.py --identity-vs release --compiler "$TMPDIR/string_rows_stage2.elf"
         working-directory: ${{ github.workspace }}
 
       - name: Native-lane operator differential (native_lane_op_differential_smoke.py)

@@ -534,7 +534,7 @@ def _merged_partition(source: dict[str, str], pairs: list, facts: dict, jobs: in
                       quiet: bool = False, runner=None) -> int:
     """One partition. Each differing program is in one class; images run equal (or the reference dies and
     the candidate exits as its row states); a newly admitted image runs under its row environment.
-    0 = no violation, 1 = a violation, 2 = fewer than `min_images` images compared."""
+    0 = no violation, 1 = a violation, 2 = fewer than `min_images` images compared (or, against an older reference, no difference)."""
     from concurrent.futures import ThreadPoolExecutor
     run = runner or (lambda image, args=(), env=None: run_image(image, 180, args, env))
 
@@ -545,7 +545,7 @@ def _merged_partition(source: dict[str, str], pairs: list, facts: dict, jobs: in
     members: dict[str, list] = {c: [] for c in MERGED_CLASSES}
     bad: list[str] = []
     for name, ref, cand in pairs:
-        cls, why = _merged_class_of(name, source[name], ref, cand, facts)
+        cls, why = facts.get("class_of", _merged_class_of)(name, source[name], ref, cand, facts)  # the reference of the release has a rule of its own
         if cls is None:
             bad.append(f"{name}: {why}")
         else:
@@ -626,7 +626,7 @@ def _merged_partition(source: dict[str, str], pairs: list, facts: dict, jobs: in
     images = len(members["identical"]) + len(diff)
     if not quiet:
         print(f"PARTITION programs={len(pairs)} run_equal={equal} reference_died={died} of {len(diff)} violations={violations}")
-    return 1 if violations else 2 if images < min_images or not diff else 0
+    return 1 if violations else 2 if images < min_images or (not diff and "class_of" not in facts) else 0
 
 
 def _identity_pairs(reference: str, candidate: str, extra, root: pathlib.Path, jobs: int, self_mode: bool):
@@ -759,7 +759,7 @@ def add_selfhost_args(ap) -> None:
                     help="test only: mint a measuring compiler (nbo_test_mode=1 poison, nbo_pass_mask=1|2|4 one pass)")
     ap.add_argument("--direct-compile", metavar="PROG")
     ap.add_argument("--self-test", action="store_true")  # each mint mutant must turn its rows red
-    ap.add_argument("--identity-vs", metavar="REF_ELF")
+    ap.add_argument("--identity-vs", metavar="REF_ELF", help="a compiler ELF, or `release`: the seed that testdata/IDENTITY_REFERENCE.txt names")
     ap.add_argument("--self-mode", action="store_true")
     ap.add_argument("--out")
     ap.add_argument("--speed-ratio", type=int, metavar="NFUZZ",
@@ -795,7 +795,7 @@ def selfhost_modes_main(args, extra: list[tuple[str, str]]) -> int | None:
         print(f"MINT stage2 {args.mint_stage2} sha256={digest}" + (" (stage2 == stage3)" if args.assert_fixed_point else ""))
         return 0
     if args.identity_vs:
-        return identity_compare(args.identity_vs, args.compiler, extra, self_mode=args.self_mode)
+        return release_identity(args.compiler, extra) if args.identity_vs == "release" else identity_compare(args.identity_vs, args.compiler, extra, self_mode=args.self_mode)
     if args.direct_compile:
         return direct_compile_cli(args.direct_compile, args.compiler, args.out)
     if args.speed_ratio is not None:
@@ -805,5 +805,5 @@ def selfhost_modes_main(args, extra: list[tuple[str, str]]) -> int | None:
     return string_rows_main(args)
 
 
-from _selfhost_identity_selftest import _alloc_partition_selftest, _merged_selftest, _partition_compare  # noqa: E402  (the plants import this module lazily)
+from _selfhost_identity_selftest import _alloc_partition_selftest, _merged_selftest, _partition_compare, release_identity  # noqa: E402  (the plants import this module lazily)
 import _frozen_native_oracle  # noqa: E402  (it takes corpus_programs from this module, so the import stands at the end)
