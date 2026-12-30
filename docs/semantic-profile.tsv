@@ -8,7 +8,7 @@
 # source tests/cross_substrate_identity/*/reference_hashes.toml files=41 sha256=4e85269cd02e668c06199e8924d425211c161993350636ff6130cce4c26b84b2
 # source tests/native_canaries/fixtures/*/reference_hashes.toml files=21 sha256=41abab01577e72c8d794690e55c3ed511c5a9836bc80e12e801d7fe8414276dc
 # source docs/identity_coverage.toml files=1 sha256=95923ab9554b7bf4b7c64a942e310e64fb8ba5bf31d12d80998f41fe6c6b5df4
-# source std/*.mind files=113 sha256=1d0c2a18d6fbf08a59a27266d5e81e83925d35c26d2e2402eba0176bd290f94d
+# source std/*.mind files=113 sha256=42498ce8bb2d176f469a73fb2a119fcfea56364c92f7f41b97c57563dc83d5ad
 # source src/intrinsics.rs files=1 sha256=719b2788d3e853259dbb6ab50fc2f3a9c343aaa7eec1c8898ebf93aa139b8f66
 # source src/ast/mod.rs files=1 sha256=2f4fd99abe2b632f4fa7e800d1521e6e66a9d77329353dff9d3188452ab465ec
 # source src/types/value.rs files=1 sha256=0fc0d4d830ad2778110e8a715860deee7f21cbb440023eeb1d86ab90c698bd7e
@@ -17,7 +17,7 @@
 # source examples/mindc_mind/lang_conformance_gate.py files=1 sha256=29c72f0bc7cd280474fad3553f0906e5267271def5c46197dcb94a69d4116905
 # source examples/mindc_mind/lang_conformance_cd_gate.py files=1 sha256=057ad029704bf7da759eb12a56946b24a1c7d40a5dd95eec571641d070ea1d94
 # source examples/mindc_mind/native_lane_op_differential_smoke.py files=1 sha256=92f79dec0b97c3656b3b4aa25361690dd289692c13e523f62cce68f64d1574eb
-# source examples/mindc_mind/native_lane_value_shapes_smoke.py files=1 sha256=e99415d15dca1f5696d68311082cca01ab0e2ab6ac494d30606b77415a2d1807
+# source examples/mindc_mind/native_lane_value_shapes_smoke.py files=1 sha256=48d56e22287f274226a20849022c3794fc396864bff59465ad4d44623031b481
 # source examples/mindc_mind/native_canary_gate.py files=1 sha256=b27f71f7cf3c5a11583ec3d1ecbeb4c8182c6be3dc80ddbe9e88ca81a98dc8f7
 # source tests/cross_substrate_identity.rs files=1 sha256=1e4ebb310577f4a30116f715ad845082b2c36f1d9fbbe90364fd8de0445ac536
 # source .github/actions/std-example-programs/action.yml files=1 sha256=66e63ba83ac3235ff611fb292f51c4198dc1c26316b212f0afdde8816cde4fa9
@@ -26,7 +26,7 @@
 # source examples/mindc_mind/testdata/guard_run_rows/ROWS.txt files=1 sha256=236539e718dab53e2279b82af28c4fa681f34cb6a425ee83f6f0a25b6e1681c6
 # source tests/xsi_quant/*.rs files=3 sha256=5b23a76c7f35b6fe750e3bb9bd83c634eefa195428092421cae475f06e1686e1
 # source tests/native_canaries/*.mind files=47 sha256=3ad742403100cdc7e80c1c5ab70539bde6d65176084496e7adc45e6f707fcfc4
-# source tests/native_lane_refusal_keys.rs files=1 sha256=c1105d92ddaeca7737b9734e69856fe0be244ba0e536f92404eb0c7f96686e56
+# source tests/native_lane_refusal_keys.rs files=1 sha256=b3b2654acfcfa79ba8325e26e7f7ee08dd75e8ea1b6b59ee596b97bec618fdbe
 # source examples/mindc_mind/testdata/lane_keys.txt files=1 sha256=38c4a0e61641c772b407add2b5f242c1c79b678c8b28a4fbee5c087723f3ca4d
 construct	profile	what	check	check-mind	native-x86-64	mlir-x86-64	mlir-arm64	interpreter
 control/block_arg	strict-int	block expression as call argument	works LC:control/block_arg	works CD:control/block_arg	refused lane.source.block LC:control/block_arg ; gap native-only-gap: lane.source.block	no test	no test	no test
