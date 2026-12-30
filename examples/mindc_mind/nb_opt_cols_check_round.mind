@@ -157,7 +157,14 @@ pub fn nbcv_round(cv: i64, n: i64) -> i64 {
     }
     let body: i64 = nbcv_g(cv, 6);
     let heads: i64 = nbcv_g(cv, 7);
+    // The head, six statements of the guard and three behind it; the count of the passes is one more.
+    if nblc_f(b, 6) < heads + 9 {
+        return nbcv_no(cv, 321);
+    }
     let passes: i64 = nbcv_eq(cv, nbfc_stmt(b, 0), nbfn_let(cv, 6, nbfn_int(0)));
+    if nblc_f(b, 6) != heads + passes + 9 {
+        return nbcv_no(cv, 321);
+    }
     let mut i: i64 = 0;
     while i < heads {
         if nbcv_head_same(cv, nbfc_stmt(body, i), nbfc_stmt(b, i + passes), passes) == 0 {
@@ -174,8 +181,7 @@ pub fn nbcv_round(cv: i64, n: i64) -> i64 {
     }
     // Behind the test: the draw, the rows as written when the column does not wait, the step of x.
     let at: i64 = nbcv_g(cv, 39);
-    let q3: i64 = nblc_f(b, 6) != at + 3 || nbfc_stmt(b, at + 2) != nbfc_stmt(body, nblc_f(body, 6) - 1);
-    if q3 == 1 {
+    if nbfc_stmt(b, at + 2) != nbfc_stmt(body, nblc_f(body, 6) - 1) {
         return nbcv_no(cv, 321);
     }
     let old: i64 = nbcv_then(nbfc_stmt(b, at + 1), 1);

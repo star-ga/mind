@@ -203,7 +203,7 @@ pub fn nbax_call(cx: i64, e: i64) -> i64 {
     while i < nblc_f(cx, 3) {
         let f: i64 = __mind_load_i64(nblc_f(cx, 2) + i * 8);
         if nblc_hits(buf, nblc_f(f, 3), nblc_f(leaf, 1), nblc_f(leaf, 2)) == 1 {
-            return nbax_result(buf, nblc_f(f, 5));
+            return nbax_result(buf, f);
         }
         i = i + 1;
     }
@@ -219,19 +219,13 @@ pub fn nbax_call(cx: i64, e: i64) -> i64 {
     }
     4
 }
-// The type that stands as ` i64` or ` f64` in front of the body of a function.
-pub fn nbax_result(buf: i64, body: i64) -> i64 {
-    if body == 0 {
+// The type in front of the body of function f, a comment is no part of it (nbj_ret).
+pub fn nbax_result(buf: i64, f: i64) -> i64 {
+    if nblc_f(f, 5) == 0 {
         return 3;
     }
-    let mut p: i64 = nblc_f(body, 1);
-    while nblc_byte(buf, p - 1) == 32 {
-        p = p - 1;
-    }
-    if nblc_byte(buf, p - 4) != 32 {
-        return 3;
-    }
-    nbax_word(buf + p - 3, 3)
+    let t: i64 = nbj_ret(buf, f);
+    if t == 0 { 3 } else { t }
 }
 
 // ---- the loop ----

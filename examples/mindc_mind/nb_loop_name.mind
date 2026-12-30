@@ -9,6 +9,7 @@
 // PART RULE: intrinsics and other parts only.
 
 import nb_loop_rows;
+import nb_opt_call_own;
 import nb_opt_licm_facts;
 
 // Bits of a name: assigned (1), bound by a `let` (2), address taken (8) as in
@@ -329,7 +330,7 @@ pub fn nlt_call_store(b: i64, c: i64) -> i64 {
     nlt_when(b, 15878457140604788, 17) + nlt_when(b, 3905018210351738740, 18) + nlt_when(b, 3617350784153448308, 20) + nlt_when(b, 3762310397159436148, 24)
 }
 
-// The type that a call gives, by the text in front of the body of its function. 0: not known.
+// The type that a call gives, by the word behind the arrow of its function. 0: not known.
 pub fn nlt_call_type(t: i64, node: i64, kind: i64) -> i64 {
     if kind == 33 {
         return 2;
@@ -341,34 +342,9 @@ pub fn nlt_call_type(t: i64, node: i64, kind: i64) -> i64 {
     if f == 0 {
         return 0;
     }
-    if nbl_f(f, 5) == 0 {
+    let ty: i64 = nbio_gives(nlt_t(t, 0), f);
+    if ty == 0 {
         return 0;
     }
-    let buf: i64 = nlt_t(t, 0);
-    let hi: i64 = nlt_back(buf, nbl_f(nbl_f(f, 5), 1), 1);
-    nlt_text_type(buf, nlt_back(buf, hi, 0), hi)
-}
-
-// The end of the word in front of `at` (blank = 1), or the start of the word that ends there.
-pub fn nlt_back(buf: i64, at: i64, blank: i64) -> i64 {
-    if at <= 0 {
-        return at;
-    }
-    let c: i64 = __mind_load_i64(buf + at - 1) & 255;
-    if nlt_blank(c) != blank {
-        return at;
-    }
-    nlt_back(buf, at - 1, blank)
-}
-pub fn nlt_blank(c: i64) -> i64 {
-    if c == 32 {
-        return 1;
-    }
-    if c == 10 {
-        return 1;
-    }
-    if c == 13 {
-        return 1;
-    }
-    nlt_when(c, 9, 1)
+    nlt_text_type(nlt_t(t, 0), nbl_f(ty, 1), nbl_f(ty, 2))
 }

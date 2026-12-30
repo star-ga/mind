@@ -7,6 +7,7 @@
 // PART RULE: intrinsics and other parts only.
 
 import nb_ast;
+import nb_lane_scan;
 import nb_loop_find;
 import nb_loop_name;
 import nb_loop_rows;
@@ -19,32 +20,55 @@ import nb_opt_level;
 import nb_opt_licm_facts;
 
 // ---- the user part ----
-// 1 iff a `#` stands between the function at `lo` and the line in front of it that starts with
-// `}` (the end of the item before it), or the start of the user part. An attribute stands
-// there; a `#` of a comment counts too, and the rule stays out.
+// 1 iff an attribute stands on the function at `lo`: a `#` behind the end of the item in front. Comments and texts are
+// passed over. The reading begins at the last line that starts with `}`: no comment and no text holds such a line.
 pub fn nbrt_marked(buf: i64, user_lo: i64, lo: i64) -> i64 {
+    let mut from: i64 = user_lo;
     let mut p: i64 = lo - 1;
+    while p > from {
+        if (__mind_load_i64(buf + p - 1) & 65535) == 32010 {
+            from = p;
+        }
+        p = p - 1;
+    }
     let mut hit: i64 = 0;
-    while p >= user_lo {
+    let mut open: i64 = 0;
+    p = nbls_gap(buf, from, lo);
+    while p < lo {
         let c: i64 = __mind_load_i8(buf + p) & 255;
+        open = open + (c == 91) - (c == 93);
         if c == 35 {
             hit = 1;
         }
-        p = p - 1 - nbrt_item_end(buf, user_lo, p, c) * p;
+        if open == 0 {
+            if (c - 125) * (c - 59) == 0 {
+                hit = 0;
+            }
+        }
+        p = nbls_gap(buf, nbrt_behind(buf, p, lo), lo);
     }
     hit
 }
-pub fn nbrt_item_end(buf: i64, user_lo: i64, p: i64, c: i64) -> i64 {
-    if c != 125 {
-        return 0;
+// The place behind the byte at p, or behind the text or the letter in quotes that begins there.
+pub fn nbrt_behind(buf: i64, p: i64, end: i64) -> i64 {
+    let w: i64 = __mind_load_i64(buf + p);
+    let mut q: i64 = p + 1;
+    if (w & 255) == 39 {
+        // `'x'`, or four bytes with a backslash.
+        return p + 3 + (((w >> 8) & 255) == 92);
     }
-    if p == user_lo {
-        return 1;
+    if (w & 255) != 34 {
+        return q;
     }
-    if (__mind_load_i8(buf + p - 1) & 255) == 10 {
-        return 1;
+    let mut c: i64 = 0;
+    while q < end {
+        c = __mind_load_i8(buf + q) & 255;
+        q = q + 1 + (c == 92);
+        if c == 34 {
+            return q;
+        }
     }
-    0
+    end
 }
 
 // ---- a short look, before anything is allocated ----

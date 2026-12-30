@@ -117,7 +117,7 @@ EXIT_CASES += [(n, (FIXTURES / f"{n}.mind").read_text(), 42) for n in ("loop_cop
 # readelf_forbidden (substrings of `objdump -D -b binary -m i386:x86-64` / `readelf -W -l -d` text),
 # runner_prefix (e.g. qemu-x86_64 -cpu Westmere), env, fake_driver (build the fake libcuda and export
 # LD_LIBRARY_PATH), timeout_s, stderr_required, stderr_forbidden (a direct refusal must not print it), show_stderr and show_stdout (the log gets what the image wrote there), refusal (named construct the compiler prints: rc 3, no
-# ELF), direct_feed, front_door (True: native front door; "mlir": `--backend mlir`), front_rc (the exit status a refused front door must give), compiler_driver
+# ELF), direct_feed, notes (True: built again with comments in every gap, _noted), front_door (True: native front door; "mlir": `--backend mlir`), front_rc (the exit status a refused front door must give), compiler_driver
 # (fixture is a driver for the composed compiler unit; parts = more part files for it), mlir_expect, mark (a capability mark: a compiler
 # without it must refuse the fixture), pending_seed (no seed carries the mark yet: left out of the default
 # run), encoder_table + parts (the emitter's byte table, checked through the compiled parts; see below).
@@ -578,6 +578,17 @@ def _encoder_table(row: dict, compiler: str, case_dir: pathlib.Path) -> list[str
     return bad[:12] + ([f"... {len(bad) - 12} more"] if len(bad) > 12 else [])
 
 
+# A row with `notes` is built again with each of these comments in every gap between two words behind its first line:
+# the same answer, and the same rules in the image.
+NOTES = ("// # -> f64", "// # -> i64")
+WORDS = re.compile(r'//[^\n]*|"(?:\\.|[^"\\])*"|\w+(?:\.\d\w*)?|->|=>|\.\.=?|::|<<|>>|[<>=!]=|&&|\|\||[-+*/%&|^]=|\S')
+
+
+def _noted(text: str, note: str) -> str:
+    first, _, rest = text.partition("\n")
+    return first + "\n" + WORDS.sub(lambda m: m[0] if m[0].startswith("//") else f"{m[0]} {note}\n", rest)
+
+
 def run_native_only(rows: list[dict], compiler: str, mindc: str, env: dict, tmp: pathlib.Path) -> tuple[int, int] | None:
     """(failed rows, rows not run), or None when a row's runner is absent (BLOCKED: never
     a skip). A row whose `mark` the compiler lacks checks only the refusal: FAIL when
@@ -618,6 +629,13 @@ def run_native_only(rows: list[dict], compiler: str, mindc: str, env: dict, tmp:
                                                    else [f"no ELF rc={r.returncode} {r.stderr[-200:]!r}"])]
                 if exe.exists() and (b"opt.level.off " in r.stderr or b"opt.dropped turn " in r.stderr or b"opt.dropped home " in r.stderr):  # a check sent a function or a loop back (nb_opt_back.mind, nb_opt_turn_check.mind), or to its slots (nb_opt_drop.mind)
                     seen.append(f"direct: a function lost its level: {r.stderr[-200:]!r}")
+        for i, note in enumerate(NOTES if row.get("notes") else ()):
+            ran += 1
+            exe = case_dir / f"note{i}"
+            source.write_text(_noted(text, note))
+            r = direct_compile(source, pathlib.Path(compiler), exe)
+            seen += [f"with {note!r} in each gap: {b}" for b in (_check_elf(row, exe, tmp) if exe.exists() else [f"no ELF rc={r.returncode} {r.stderr[-200:]!r}"])]
+            source.write_text(text)
         if row.get("front_door"):
             ran += 1
             exe = case_dir / "front"

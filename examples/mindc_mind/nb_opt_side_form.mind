@@ -12,6 +12,7 @@ import nb_ast;
 import nb_lastdef;
 import nb_loop_field;
 import nb_loop_fill_node;
+import nb_opt_call_own;
 import nb_struct_reg;
 import nb_opt_licm_facts;
 import nb_opt_side_node;
@@ -50,30 +51,13 @@ pub fn nbsd_typed(t: i64) -> i64 {
     nbl_f(t, 2) > nbl_f(t, 1)
 }
 
-// The class that a function gives: the word behind `->` in front of its body, 0 when there is none.
+// The class that a function gives, 0 when it gives no one word.
 pub fn nbsd_gives(buf: i64, f: i64) -> i64 {
-    let end: i64 = nbl_f(nbl_f(f, 5), 1);
-    let mut i: i64 = nbl_f(nbl_f(f, 3), 2);
-    // `->`
-    while i + 1 < end {
-        if (__mind_load_i64(buf + i) & 65535) == 15917 {
-            i = i + 2;
-            while nbsd_byte(buf, i) == 32 {
-                i = i + 1;
-            }
-            let c: i64 = nbsd_byte(buf, i + 3);
-            if c != 32 {
-                if c != 123 {
-                    if c != 10 {
-                        return 0;
-                    }
-                }
-            }
-            return nbsd_type_text(buf, nbl_ident(i, i + 3));
-        }
-        i = i + 1;
+    let ty: i64 = nbio_gives(buf, f);
+    if ty == 0 {
+        return 0;
     }
-    0
+    nbsd_type_text(buf, ty)
 }
 
 pub fn nbsd_ty_name(cx: i64, leaf: i64, d: i64) -> i64 {

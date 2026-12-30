@@ -54,6 +54,7 @@ import nb_loop_keep_scope;
 import nb_loop_keep_tree;
 import nb_loop_keep_value;
 import nb_loop_keep_verdict;
+import nb_loop_test_gate;
 import nb_opt_inline_rw;
 import nb_opt_level;
 import nb_opt_licm_facts;
@@ -251,7 +252,7 @@ pub fn nbkp_body_say(buf: i64, fnn: i64, body: i64, user_lo: i64, ordered: i64, 
     if ast_span_lo(fnn) < user_lo {
         return body;
     }
-    if nbfl_marked(buf, user_lo, ast_span_lo(fnn)) == 1 {
+    if nbrt_marked(buf, user_lo, ast_span_lo(fnn)) == 1 {
         return body;
     }
     // The blocks of an earlier rule count: more than nbfb_fn_max() bytes refuse the program.

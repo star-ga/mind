@@ -59,6 +59,7 @@ import nb_loop_fill_weight;
 import nb_loop_name;
 import nb_loop_rows;
 import nb_loop_scan;
+import nb_loop_test_gate;
 import nb_opt_cols_check_module;
 import nb_opt_inline_rw;
 import nb_opt_level;
@@ -238,36 +239,6 @@ pub fn nbfl_block(fx: i64, b: i64, d: i64) -> i64 {
     nbl_with(nbl_with(b, 3, l + 16), 6, nbfn_len(l))
 }
 
-// ---- where the rule may look ----
-// 1 iff a `#` stands between the function at `lo` and the line in front of it that starts
-// with `}` (the end of the item before it), or the start of the user part. An attribute
-// stands there; a `#` of a comment counts too, and the rule stays out.
-pub fn nbfl_marked(buf: i64, user_lo: i64, lo: i64) -> i64 {
-    let mut p: i64 = lo - 1;
-    let mut hit: i64 = 0;
-    while p >= user_lo {
-        let c: i64 = __mind_load_i8(buf + p) & 255;
-        if c == 35 {
-            hit = 1;
-        }
-        p = p - 1 - nbfl_item_end(buf, user_lo, p, c) * p;
-    }
-    hit
-}
-
-pub fn nbfl_item_end(buf: i64, user_lo: i64, p: i64, c: i64) -> i64 {
-    if c != 125 {
-        return 0;
-    }
-    if p == user_lo {
-        return 1;
-    }
-    if (__mind_load_i8(buf + p - 1) & 255) == 10 {
-        return 1;
-    }
-    0
-}
-
 // The body of function fnn with the rule in it, or `body` itself when the rule fires nowhere.
 pub fn nbfl_fn_body(buf: i64, fnn: i64, body: i64, flags: i64, ordered: i64, n_fns: i64) -> i64 {
     if (flags & nbo_flag_full()) == 0 {
@@ -289,7 +260,7 @@ pub fn nbfl_body_say(buf: i64, fnn: i64, body: i64, user_lo: i64, ordered: i64, 
     if ast_span_lo(fnn) < user_lo {
         return body;
     }
-    if nbfl_marked(buf, user_lo, ast_span_lo(fnn)) == 1 {
+    if nbrt_marked(buf, user_lo, ast_span_lo(fnn)) == 1 {
         return body;
     }
     let fx: i64 = nbfl_new(buf, fnn, body, user_lo, ordered, n_fns);

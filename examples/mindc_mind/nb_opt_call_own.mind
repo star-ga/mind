@@ -9,6 +9,7 @@
 // them, so a fault in one side is a difference and not a blind spot.
 // PART RULE: intrinsics and nbl_f only.
 
+import nb_lex_str;
 import nb_opt_licm_facts;
 
 // 1 iff the bytes [alo, ahi) and [blo, bhi) are the same text, read from the end.
@@ -161,6 +162,30 @@ pub fn nbio_behind(buf: i64, f: i64) -> i64 {
         }
     }
     end
+}
+
+// The type that function f gives, one word behind the arrow, as a name node; 0 when f has no body, gives nothing, or its type
+// is more than one word.
+pub fn nbio_gives(buf: i64, f: i64) -> i64 {
+    if nbl_f(f, 5) == 0 {
+        return 0;
+    }
+    let end: i64 = nbl_f(nbl_f(f, 5), 1);
+    let arrow: i64 = nbio_behind(buf, f);
+    if (__mind_load_i64(buf + arrow) & 65535) != 15917 {
+        return 0;
+    }
+    let lo: i64 = nbio_word(buf, arrow + 2, end);
+    let mut hi: i64 = lo;
+    let mut go: i64 = 1;
+    while go == 1 {
+        go = (hi < end) * hm_is_word_byte(__mind_load_i64(buf + hi) & 255);
+        hi = hi + go;
+    }
+    if nbio_word(buf, hi, end) != end {
+        return 0;
+    }
+    nbl_ident(lo, hi)
 }
 
 // 1 iff function f is declared without a result: behind the parameters stands the brace of the body.

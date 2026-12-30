@@ -154,8 +154,14 @@ pub fn nbcv_as_written(cv: i64, w: i64) -> i64 {
 // tests of the pair as one number, below 0 when one of them says no.
 pub fn nbcv_front(cv: i64, b: i64, j: i64) -> i64 {
     let buf: i64 = nbcv_g(cv, 1);
+    if nblc_f(b, 6) < j + 8 {
+        return nbcv_no(cv, 310);
+    }
+    if nbfc_is(nbfc_stmt(b, j), 6) == 0 {
+        return nbcv_no(cv, 310);
+    }
     let block: i64 = nblc_f(nbfc_stmt(b, j), 5);
-    let q1: i64 = nbfc_is(nbfc_stmt(b, j), 6) * nbfc_is(block, 4) == 0 || nbcv_is_h(cv, nblc_f(nbfc_stmt(b, j), 3), 0) == 0;
+    let q1: i64 = nbfc_is(block, 4) == 0 || nbcv_is_h(cv, nblc_f(nbfc_stmt(b, j), 3), 0) == 0;
     if q1 == 1 {
         return nbcv_no(cv, 310);
     }
