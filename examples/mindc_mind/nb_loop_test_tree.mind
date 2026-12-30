@@ -5,7 +5,7 @@
 // The row test, part 4: the trees. The test in front of a loop, the new loop and the loop as
 // written behind it. nb_loop_test.mind has the rule, nb_loop_test_find.mind the record lx.
 //
-// The hidden names K0 to K7 stand in a text block outside of the source: the byte 2 and one
+// The hidden names K0 to K7 stand in a text block outside of the source: the byte 4 and one
 // more byte, which no name of a program can spell.
 // PART RULE: intrinsics and other parts only.
 
@@ -53,7 +53,7 @@ pub fn nbrt_text() -> i64 {
     let t: i64 = __mind_alloc(96);
     let mut i: i64 = 0;
     while i < 8 {
-        __mind_store_i64(t + i * 8, 2 + (48 + i) * 256);
+        __mind_store_i64(t + i * 8, 4 + (48 + i) * 256);
         i = i + 1;
     }
     __mind_store_i64(t + 64, 7088494763882405727);
