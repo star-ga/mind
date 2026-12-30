@@ -1,4 +1,5 @@
 import std.string;
+import std.string_f64;
 
 // string_from_f64_places (src/ir/native_lane_profile/std_open.rs): the digits come from the exact
 // value, a half goes to the even digit. Each value is what the MLIR route prints. A push onto a

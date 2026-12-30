@@ -1,11 +1,21 @@
 // std/fs_dir.mind — the listing of a folder and the removal of a tree.
 //
-// A part of std.fs, which gives read_dir and remove_recursive on: write `import std.fs;`. The
-// records DirEntry and Vec<DirEntry> and their readers stand in std.fs.
+// A part of std.fs, which gives these functions on: write `import std.fs;`.
+//
+// DirEntry heap record layout (24 bytes):
+//   offset  0: name_addr (i64)
+//   offset  8: name_len  (i64)
+//   offset 16: flags     (i64) — bit 0 = is_dir, bit 1 = is_file
+//
+// Vec<DirEntry> heap record layout (24 bytes):
+//   offset  0: addr (i64)
+//   offset  8: len  (i64)
+//   offset 16: cap  (i64)
 
-import std.fs;
+import std.arena;
 
 extern "C" {
+    unsafe fn close(fd: i32) -> i32;
     unsafe fn mind_fs_opendir(name: *const u8) -> i64;
     // Writes [entry kind flags, address of the name]. 0 at the end.
     unsafe fn mind_fs_readdir(dirp: i64, record: *mut u8) -> i64;
@@ -15,6 +25,38 @@ extern "C" {
     unsafe fn mind_fs_walk_list(fd: i64) -> i64;
     unsafe fn mind_fs_walk_identity(fd: i64, record: *mut u8) -> i64;
     unsafe fn mind_fs_walk_remove(dirfd: i64, name: *const u8, is_dir: i64) -> i64;
+}
+
+// ---------------------------------------------------------------------------
+// Public: DirEntry accessors
+// ---------------------------------------------------------------------------
+
+pub fn direntry_name_addr(e: i64) -> i64 {
+    __mind_load_i64(e + 0)
+}
+
+pub fn direntry_name_len(e: i64) -> i64 {
+    __mind_load_i64(e + 8)
+}
+
+pub fn direntry_is_dir(e: i64) -> i64 {
+    __mind_load_i64(e + 16) & 1
+}
+
+pub fn direntry_is_file(e: i64) -> i64 {
+    (__mind_load_i64(e + 16) >> 1) & 1
+}
+
+// ---------------------------------------------------------------------------
+// Public: Vec<DirEntry> accessors
+// ---------------------------------------------------------------------------
+
+pub fn dir_vec_len(v: i64) -> i64 {
+    __mind_load_i64(v + 8)
+}
+
+pub fn dir_vec_get(v: i64, i: i64) -> i64 {
+    __mind_load_i64(__mind_load_i64(v + 0) + std_bounds_index(i, dir_vec_len(v)) * 8)
 }
 
 // An empty listing: three words that are 0.

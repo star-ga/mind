@@ -259,11 +259,12 @@ fn the_consumer_command_line_builds_with_the_embedded_default_seed() {
     consumer_build("default");
 }
 
-/// A program of the std of this tree: functions that `std.fs` and `std.string` give on, an exact
+/// A program of the std of this tree: functions of `std.fs_text` and `std.string_f64`, an exact
 /// function, a comparison of two bytes beside them, a constant list of texts and a printed text.
 const STD_PROGRAM: &str = r#"import std.detmath;
-import std.fs;
+import std.fs_text;
 import std.string;
+import std.string_f64;
 const WORDS: [String; 2] = ["no", "yes "];
 fn place(s: String) -> i64 {
     let mut n = 0;

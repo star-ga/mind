@@ -1,14 +1,14 @@
 # Made by scripts/semantic_profile.py --write. Do not edit by hand. How to read it: docs/semantic-profile.md.
-# version 8 cells=2873b98f1aca7a6c5fb865f285e8b82752e7a7ffc2a8721f2492354479274a6e
+# version 9 cells=8a51c98726b844251a3b9833fd57626580e88a4e7cf13941a228330419edefd5
 # source tests/lang_conformance/ROWS.tsv files=1 sha256=02cc8a87e3a5d14a1b9920f17c7e8c8fa22d88e9a5311b0fe02ed6f7325d87e2
 # source tests/lang_conformance/KNOWN_GAPS.tsv files=1 sha256=b453fefd757e620cda230b30253b3bd529c5a44d93b4e11c90a4479a2ca517c8
 # source tests/lang_conformance/CD_KNOWN_GAPS.tsv files=1 sha256=039586c029f4bad1b2b41530b0aee6883661fe9448bb00da8025cfb0b4be7976
 # source tests/lang_conformance/*/*.mind files=297 sha256=505de49fdf1d1c04f506357af0e6f46541d00ec310b3a8f8b58015fbe61a83f9
-# source examples/mindc_mind/testdata/native_canaries/NATIVE_CANARIES.tsv files=1 sha256=0cafdc2b778ff95888269cc8879b95409f8bb5f76945c0e76ca161b9fb406144
+# source examples/mindc_mind/testdata/native_canaries/NATIVE_CANARIES.tsv files=1 sha256=7f8cbf6847b94f4a6bbda0505865ddefbb378018f881751185302c7cf8353832
 # source tests/cross_substrate_identity/*/reference_hashes.toml files=41 sha256=4e85269cd02e668c06199e8924d425211c161993350636ff6130cce4c26b84b2
 # source tests/native_canaries/fixtures/*/reference_hashes.toml files=21 sha256=41abab01577e72c8d794690e55c3ed511c5a9836bc80e12e801d7fe8414276dc
 # source docs/identity_coverage.toml files=1 sha256=95923ab9554b7bf4b7c64a942e310e64fb8ba5bf31d12d80998f41fe6c6b5df4
-# source std/*.mind files=113 sha256=19bdf629481d3078705928e228b92c69970b9f03856ad80f66be059ce0706c76
+# source std/*.mind files=113 sha256=ab6ec71523270ce1c204c34b891b294b9a5a50444a9a2b6cb3d9b470442fc6bf
 # source src/intrinsics.rs files=1 sha256=719b2788d3e853259dbb6ab50fc2f3a9c343aaa7eec1c8898ebf93aa139b8f66
 # source src/ast/mod.rs files=1 sha256=fc3ebbf6754d73a336aa070aa7540c713e66ce6b33771048562438d990eaa6e6
 # source src/types/value.rs files=1 sha256=8c39edfc19bd9487016903068bf1e1333e04680d1ed43f7d70efc820f37e75fe
@@ -456,7 +456,7 @@ std/ring	strict-int	import of `std.ring`	no test	no test	no test	no test	no test
 std/rsa_pss	strict-int	import of `std.rsa_pss`	no test	no test	no test	no test	no test	no test
 std/sha256	strict-int	import of `std.sha256`	no test	no test	no test	no test	no test	no test
 std/sha512	strict-int	import of `std.sha512`	no test	no test	no test	no test	no test	no test
-std/string	float-strict	import of `std.string`	works LC:lexical/std_string	works CD:lexical/std_string	works LC:lexical/std_string	works EX:bimap_pairs	no test	no test
+std/string	strict-int	import of `std.string`	works LC:lexical/std_string	works CD:lexical/std_string	works LC:lexical/std_string	works EX:bimap_pairs	no test	no test
 std/string_edit	strict-int	import of `std.string_edit`	no test	no test	no test	no test	no test	no test
 std/string_f64	float-strict	import of `std.string_f64`	no test	no test	no test	no test	no test	no test
 std/string_f64_core	float-strict	import of `std.string_f64_core`	no test	no test	no test	no test	no test	no test

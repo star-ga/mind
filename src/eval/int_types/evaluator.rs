@@ -186,10 +186,10 @@ fn owner_of(found: &UserFn) -> Option<String> {
     found.owner.clone()
 }
 
-fn declared(found: UserFn) -> Declared {
-    let owner = owner_of(&found);
+fn declared(found: &UserFn) -> Declared {
+    let owner = owner_of(found);
     #[cfg(feature = "cross-module-imports")]
-    let ret = match (&found.owner, found.ret_type) {
+    let ret = match (&found.owner, found.ret_type.clone()) {
         (Some(owner), Some(ty)) => Some(crate::ir::with_global_enums(|g| {
             let imports = g.qualified.module_imports.get(owner);
             let imports = imports.map_or(&[][..], Vec::as_slice);
@@ -202,10 +202,10 @@ fn declared(found: UserFn) -> Declared {
         (_, ret) => ret,
     };
     #[cfg(not(feature = "cross-module-imports"))]
-    let ret = found.ret_type;
+    let ret = found.ret_type.clone();
     Declared {
-        type_params: found.type_params,
-        params: found.param_types,
+        type_params: found.type_params.clone(),
+        params: found.param_types.clone(),
         ret,
         foreign: false,
         owner,
@@ -250,7 +250,10 @@ impl Decls for Table {
     }
 
     fn callee(&self, name: &str, span: Span) -> Option<Declared> {
-        let own = resolve_user_fn(name, span).ok().flatten().map(declared);
+        let own = resolve_user_fn(name, span)
+            .ok()
+            .flatten()
+            .map(|found| declared(&found));
         own.or_else(|| {
             let ret = match owner_extern(name) {
                 Some(ret) => Some(ret),
@@ -276,7 +279,7 @@ impl Decls for Table {
             _ => None,
         };
         let owner = found.owner.as_deref().or(owner)?;
-        owner.starts_with("std.").then_some(found.param_types)
+        owner.starts_with("std.").then(|| found.param_types.clone())
     }
 
     fn appends_only(&self) -> bool {
@@ -286,14 +289,16 @@ impl Decls for Table {
     fn method(&self, function: &str, std: bool) -> Option<Declared> {
         let by_name = || {
             let scoped = module_bindings::owner_scoped_fn(function).ok().flatten();
-            scoped.or_else(|| fn_table_lookup(function)).map(declared)
+            scoped
+                .or_else(|| fn_table_lookup(function))
+                .map(|found| declared(&found))
         };
         // Of a value of std the type is that of the function that runs for the method.
         match std.then(|| std_method::resolve(function, Span::new(0, 0))) {
             // The types as std writes them, as the bare name of std gives them.
             Some(Some(found)) => found.map(|found| Declared {
                 ret: found.ret_type.clone(),
-                ..declared(found)
+                ..declared(&found)
             }),
             _ => by_name(),
         }

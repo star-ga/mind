@@ -20,6 +20,9 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::OnceLock;
 
+#[cfg(feature = "cross-module-imports")]
+pub(super) mod home;
+
 use super::{FxSet, fn_values::only_fns};
 use crate::ast::Module;
 #[cfg(any(feature = "cross-module-imports", feature = "std-surface"))]

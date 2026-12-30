@@ -357,7 +357,7 @@ fn main() -> i64 { return a(1) + b(2) + c(2); }
 
 def way_back_programs() -> dict[str, tuple[str, list[bytes]]]:
     """Large programs -> what the compiler says under the level: no program is refused by the level alone (nb_opt_back.mind).
-    Behind a text, one function alone goes back up to about 35,800 lines (45,700 in 485b2c0a46, without idle moves in debug)."""
+    Behind a text, one function alone goes back up to about 35,800 lines (45,700 without idle moves in debug)."""
 
     def text(n, size):
         return "".join(f'const T{i}: String = "{"abcdefgh"[i] * size}";\n' for i in range(n))

@@ -1,9 +1,7 @@
 // The exact arithmetic that the f64 text writer and reader share: a ratio of
 // two BigInts rounded to the nearest f64, ties to even.
 
-import std.string;
 import std.bignum;
-import std.bignum_text;
 
 // string_f64_stop — end the program with the exit status 77: no argument has a place below 0. LLVM 18
 // takes no module with an array and a function with two returns (std_bounds_stop of std.arena).

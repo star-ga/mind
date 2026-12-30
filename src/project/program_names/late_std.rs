@@ -10,7 +10,7 @@
 
 /// The std module that 0.10.8 has, with the functions that it gives since then: its own ones, and
 /// those that it gives on from a module that 0.10.8 has not.
-const NAMES: [(&str, &str); 13] = [
+const NAMES: [(&str, &str); 12] = [
     ("std.bignum", "bigp_words"),
     (
         "std.detmath",
@@ -25,9 +25,8 @@ const NAMES: [(&str, &str); 13] = [
     ),
     (
         "std.fs",
-        "make_dirs mind_fs_closedir mind_fs_open mind_fs_opendir mind_fs_readdir mind_fs_stat \
-         mind_fs_walk_identity mind_fs_walk_list mind_fs_walk_open mind_fs_walk_remove \
-         write_text",
+        "mind_fs_closedir mind_fs_open mind_fs_opendir mind_fs_readdir mind_fs_stat \
+         mind_fs_walk_identity mind_fs_walk_list mind_fs_walk_open mind_fs_walk_remove",
     ),
     ("std.https_record", "tls13rl_first_answer"),
     (
@@ -35,10 +34,6 @@ const NAMES: [(&str, &str); 13] = [
         "jv_err_depth jv_err_text jv_n_exp jv_parse_error",
     ),
     ("std.net", "tcp_limit_wait"),
-    (
-        "std.string",
-        "string_from_f64 string_from_f64_bits string_from_f64_places",
-    ),
     (
         "std.tls13_record",
         "tls13_rec_inner tls13_rec_length_ok tls13_rec_sendable",

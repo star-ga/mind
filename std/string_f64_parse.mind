@@ -2,7 +2,6 @@
 
 import std.string;
 import std.bignum;
-import std.bignum_text;
 import std.string_f64_core;
 
 fn f64_nan() -> i64 {

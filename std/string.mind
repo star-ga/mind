@@ -1,7 +1,6 @@
 // std/string.mind — byte buffer (addr, len, cap) plus an RFC 3629 check.
 // string_push_byte keeps any byte and copies a cap 0 view. A bad index, a negative length, or a
 // length past the capacity ends at status 77. The text of an f64 comes from std.string_f64.
-pub import std.string_f64;
 
 struct String {
     addr: i64,

@@ -434,14 +434,12 @@ mod tests {
     fn a_module_that_is_given_on_is_loaded_where_a_name_of_it_is_used() {
         let given = |body: &str| {
             let source = format!("import std.fs;\n{body}\n");
-            imported_std_extras(&program(&source)).contains("std.fs_text")
+            imported_std_extras(&program(&source)).contains("std.fs_dir")
         };
-        assert!(given(
-            "fn main() -> i64 { if make_dirs(\"a\") { return 1; } return 0; }"
-        ));
+        assert!(given("fn main() -> i64 { return dir_vec_len(0); }"));
         assert!(!given("fn main() -> i64 { return 0; }"));
         let own =
-            "fn make_dirs(n: i64) -> i64 { return n; }\nfn main() -> i64 { return make_dirs(3); }";
+            "fn read_dir(n: i64) -> i64 { return n; }\nfn main() -> i64 { return read_dir(3); }";
         assert!(!given(own));
     }
 

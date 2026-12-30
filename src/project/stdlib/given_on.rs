@@ -4,7 +4,7 @@
 
 //! The std modules that another std module gives on with `pub import`, joined by use.
 //!
-//! `std.fs` gives `std.fs_text` on, so a program with `import std.fs;` calls `write_text`, and the
+//! `std.fs` gives `std.fs_dir` on, so a program with `import std.fs;` calls `read_dir`, and the
 //! module joins the compile of that program. The question is asked for each file: a name is its own
 //! where the file defines it, or where an import of the file gives a function of the program. Then
 //! nothing joins for it. A function without `pub` of another file hides none, and neither does one
@@ -71,16 +71,28 @@ pub(crate) fn plain(module: &Module) -> Vec<String> {
 /// The functions that `module` gives, or `None` when it gives something else too: the use of a
 /// constant or of a type is not looked for, so such a module always joins.
 pub(crate) fn functions(module: &Module) -> Option<BTreeSet<&str>> {
+    let mut items = module.items.iter();
+    let known = |item| {
+        matches!(
+            item,
+            &Node::FnDef(..) | &Node::ExternBlock { .. } | &Node::Import { .. }
+        )
+    };
+    items.all(known).then(|| own(module))
+}
+
+/// The functions with `pub` and the C functions that `module` declares itself. A part that declares
+/// one of them too does not give it: `close` of `import std.fs;` is the one of std.fs.
+fn own(module: &Module) -> BTreeSet<&str> {
     let mut out = BTreeSet::new();
     for item in &module.items {
         match item {
             Node::FnDef(def, _) if def.is_pub => _ = out.insert(def.name.as_str()),
             Node::ExternBlock { fns, .. } => out.extend(fns.iter().map(|f| f.name.as_str())),
-            Node::FnDef(..) | Node::Import { .. } => {}
-            _ => return None,
+            _ => {}
         }
     }
-    Some(out)
+    out
 }
 
 /// The words of one file: the names that it reads and does not bind, and those that it defines.
@@ -197,28 +209,34 @@ pub(crate) fn joined<'s>(
     files: &[File],
     read: impl Fn(&str) -> Option<&'s Module>,
 ) -> BTreeSet<String> {
-    let of_files = files.iter().flat_map(|(_, file)| std_import_roots(file));
-    let mut open: Vec<String> = of_files.collect();
-    let mut seen = BTreeSet::new();
+    let roots = files.iter().flat_map(|(_, file)| std_import_roots(file));
+    let roots: BTreeSet<String> = roots.collect();
+    let mut open: Vec<_> = roots.into_iter().map(|r| (r, BTreeSet::new())).collect();
+    // Each part, with the names of the modules on the way to it.
     let mut given = Vec::new();
-    while let Some(path) = open.pop() {
-        if seen.insert(path.clone()) {
-            let found = read(&path).map(passes).unwrap_or_default();
-            open.extend(found.iter().cloned());
-            given.extend(found);
+    while let Some((path, hidden)) = open.pop() {
+        let Some(module) = read(&path) else { continue };
+        for part in passes(module) {
+            let part = (part, &hidden | &own(module));
+            if !given.contains(&part) {
+                given.push(part.clone());
+                open.push(part);
+            }
         }
     }
     if given.is_empty() {
         return BTreeSet::new();
     }
     let program = Program::of(files);
-    given.retain(|path| wanted(path, &program, &read, &mut BTreeSet::new()));
-    given.into_iter().collect()
+    given.retain(|(path, hidden)| wanted(path, hidden, &program, &read, &mut BTreeSet::new()));
+    given.into_iter().map(|(path, _)| path).collect()
 }
 
-/// Does the program use a name of the module `path`, or of one that this module gives on?
+/// Does the program use a name of the module `path`, or of one that this module gives on? A name of
+/// `hidden` is one of a module that gives this one on.
 fn wanted<'s>(
     path: &str,
+    hidden: &BTreeSet<&'s str>,
     program: &Program,
     read: &impl Fn(&str) -> Option<&'s Module>,
     seen: &mut BTreeSet<String>,
@@ -226,9 +244,11 @@ fn wanted<'s>(
     let Some(module) = read(path).filter(|_| seen.insert(path.to_string())) else {
         return false;
     };
-    let own = functions(module).is_none_or(|names| names.iter().any(|name| program.wants(name)));
+    let names = functions(module);
+    let used = names.is_none_or(|names| names.difference(hidden).any(|name| program.wants(name)));
+    let hidden = hidden | &own(module);
     let mut behind = passes(module).into_iter();
-    own || behind.any(|path| wanted(&path, program, read, seen))
+    used || behind.any(|path| wanted(&path, &hidden, program, read, seen))
 }
 
 #[cfg(all(test, feature = "cross-module-imports"))]

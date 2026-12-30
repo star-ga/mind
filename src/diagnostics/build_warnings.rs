@@ -83,7 +83,7 @@ mod tests {
             "build/native_bridge/oracle_note.rs",
             "project/single_file_scope/world_reach.rs",
         ];
-        const SILENT: [&str; 11] = [
+        const SILENT: [&str; 12] = [
             "build/cache/compiler_identity.rs",
             "build/native_bridge/child.rs",
             "build/native_bridge/early.rs",
@@ -94,6 +94,7 @@ mod tests {
             "eval/mlir_run.rs",
             "parser/limits.rs",
             "project/build_lock/lock_file.rs",
+            "project/substrate_link/parts.rs",
             "test/worker.rs",
         ];
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");

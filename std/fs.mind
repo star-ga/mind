@@ -1,27 +1,16 @@
 // std/fs.mind — Task #268: POSIX filesystem surface in pure MIND.
 //
-// `import std.fs;` gives the functions of std.fs_dir and std.fs_text too.
+// `import std.fs;` gives the functions of std.fs_dir too.
 // All operations are synchronous / blocking POSIX via extern "C".
 // String buffers are passed as opaque i64 addresses (RFC 0005 P0a).
-//
-// DirEntry heap record layout (24 bytes):
-//   offset  0: name_addr (i64)
-//   offset  8: name_len  (i64)
-//   offset 16: flags     (i64) — bit 0 = is_dir, bit 1 = is_file
 //
 // FileStat heap record layout (24 bytes):
 //   offset  0: size  (i64)
 //   offset  8: mode  (i64)
 //   offset 16: mtime (i64)
-//
-// Vec<DirEntry> heap record layout (24 bytes):
-//   offset  0: addr (i64)
-//   offset  8: len  (i64)
-//   offset 16: cap  (i64)
 
 import std.arena;
 pub import std.fs_dir;
-pub import std.fs_text;
 
 // ---------------------------------------------------------------------------
 // POSIX constants
@@ -170,26 +159,6 @@ fn fs_is_kind(rec: i64, kind: i64) -> i64 {
 }
 
 // ---------------------------------------------------------------------------
-// Public: DirEntry accessors
-// ---------------------------------------------------------------------------
-
-pub fn direntry_name_addr(e: i64) -> i64 {
-    __mind_load_i64(e + 0)
-}
-
-pub fn direntry_name_len(e: i64) -> i64 {
-    __mind_load_i64(e + 8)
-}
-
-pub fn direntry_is_dir(e: i64) -> i64 {
-    __mind_load_i64(e + 16) & 1
-}
-
-pub fn direntry_is_file(e: i64) -> i64 {
-    (__mind_load_i64(e + 16) >> 1) & 1
-}
-
-// ---------------------------------------------------------------------------
 // Public: FileStat accessors
 // ---------------------------------------------------------------------------
 
@@ -203,18 +172,6 @@ pub fn filestat_mode(s: i64) -> i64 {
 
 pub fn filestat_mtime(s: i64) -> i64 {
     __mind_load_i64(s + 16)
-}
-
-// ---------------------------------------------------------------------------
-// Public: Vec<DirEntry> accessors
-// ---------------------------------------------------------------------------
-
-pub fn dir_vec_len(v: i64) -> i64 {
-    __mind_load_i64(v + 8)
-}
-
-pub fn dir_vec_get(v: i64, i: i64) -> i64 {
-    __mind_load_i64(__mind_load_i64(v + 0) + std_bounds_index(i, dir_vec_len(v)) * 8)
 }
 
 // ---------------------------------------------------------------------------

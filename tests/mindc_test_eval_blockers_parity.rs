@@ -132,6 +132,7 @@ fn score() -> i64 {
 /// std.bignum frees a record by its handle, `v as i64`: no work in a test, which holds no block.
 const RECORDS_GIVEN_BACK: &str = r#"
 import std.string;
+import std.string_f64;
 import std.bignum;
 import std.bignum_text;
 
