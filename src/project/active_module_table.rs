@@ -22,7 +22,7 @@ use std::rc::Rc;
 use super::module_table::ModuleTable;
 
 mod bare_scope;
-mod bare_select;
+pub(crate) mod bare_select;
 pub(crate) mod one_name;
 pub(crate) mod owned_consts;
 pub(crate) mod qualified;

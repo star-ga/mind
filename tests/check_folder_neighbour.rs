@@ -244,3 +244,53 @@ fn a_name_that_is_no_built_in_keeps_its_refusal_beside_two_functions_without_pub
         assert!(lines.iter().any(|line| line.contains(wanted)), "{lines:?}");
     }
 }
+
+/// Several programs in a folder with no Mind.toml, each with a `main` and with a function of its own:
+/// a call of the one is not read against the parameters of the other, also with one neighbour.
+#[test]
+fn programs_beside_each_other_are_no_project() {
+    for (name, call) in [
+        ("max", "max(9.5, 2.5) as i64"),
+        ("min", "min(9.5, 2.5) as i64"),
+        ("abs", "abs(0.0 - 9.5) as i64"),
+    ] {
+        for params in ["a: i64, b: i64", "a: i64, b: i64, c: i64", "a: String"] {
+            let dir = tempfile::tempdir().expect("a folder");
+            let main = format!("fn main() -> i64 {{\n    return {call};\n}}\n");
+            fs::write(dir.path().join("main.mind"), &main).expect("a source");
+            for neighbour in ["x0.mind", "x1.mind", "x2.mind"] {
+                let text = format!(
+                    "fn {name}({params}) -> i64 {{\n    return 6;\n}}\n\n\
+                     fn main() -> i64 {{\n    return 0;\n}}\n"
+                );
+                fs::write(dir.path().join(neighbour), text).expect("a source");
+                let lines = lines_of(dir.path(), &["."]);
+                assert_eq!(lines, Vec::<String>::new(), "{name}({params}) {neighbour}");
+            }
+        }
+    }
+}
+
+/// With no project too, a file sees the functions of the files beside it: an error of a call to one
+/// keeps its words, and a call of one is no error.
+#[test]
+fn a_call_to_a_neighbour_keeps_its_answer_with_no_project() {
+    for (body, wanted) in [
+        ("return help(4) + help(5);", None),
+        ("return help(4, 5);", Some("expects 1 argument(s); got 2")),
+    ] {
+        let dir = tempfile::tempdir().expect("a folder");
+        let main = format!("fn main() -> i64 {{\n    {body}\n}}\n");
+        for (name, text) in [("help.mind", HELP), ("main.mind", &main)] {
+            fs::write(dir.path().join(name), text).expect("a source");
+        }
+        let lines = lines_of(dir.path(), &["."]);
+        match wanted {
+            None => assert_eq!(lines, Vec::<String>::new()),
+            Some(words) => {
+                assert!(!lines.is_empty(), "{body}");
+                assert!(lines.iter().all(|l| l.contains(words)), "{lines:?}");
+            }
+        }
+    }
+}

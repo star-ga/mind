@@ -10,7 +10,8 @@
 //! `owned_consts::keep_given` that keeps all; `imported_alias` for each type;
 //! `resolve_typecheck_imports` without the item; `private_items::check` that returns at once;
 //! `asked` that is not kept (the second call); `open_for_check` that opens nothing; the enum of a
-//! variant that is asked for as a call; `kept_by_all` that gives one of several files.
+//! variant that is asked for as a call; `kept_by_all` that gives one of several files;
+//! `built_in_of_several` that is always false, in `bare_select` and in `unmeant_fns`.
 
 #![cfg(all(
     unix,
@@ -516,4 +517,27 @@ fn a_function_without_pub_in_two_files_takes_no_call() {
         "E2003",
         said,
     );
+}
+
+/// Two files with an equal function of a built-in name: the call of a third one is the built-in in
+/// both back ends. The check, the selection and the linkage asked three questions, and the MLIR
+/// build called a symbol that both files gave out.
+#[test]
+fn a_built_in_beside_two_equal_functions_without_pub_is_the_built_in() {
+    for (name, params, call, want) in [
+        ("max", "a: i64, b: i64", "max(9, 2)", "9 3"),
+        ("min", "a: i64, b: i64", "min(9, 2)", "2 3"),
+        ("abs", "a: i64", "abs(0 - 4)", "4 3"),
+    ] {
+        let own = |n: i64| {
+            format!(
+                "fn {name}({params}) -> i64 {{ return 1000; }}\n\
+                 pub fn k{n}() -> i64 {{ return {n}; }}\n"
+            )
+        };
+        let (a, b) = (own(1), own(2));
+        let main = main_of("", &format!("print({call}); print(3);"));
+        let row = format!("built_in_{name}");
+        gives(&row, &main, &[("a", &a), ("b", &b)], want);
+    }
 }

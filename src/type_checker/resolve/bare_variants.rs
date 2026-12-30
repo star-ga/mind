@@ -195,6 +195,13 @@ pub(crate) fn is_builtin_fn(name: &str) -> bool {
     name.starts_with("__mind_") || BARE_BUILTINS.binary_search(&name).is_ok()
 }
 
+/// Does the compiler answer a bare call of `name` that means no function of the program? The one
+/// question of the check, of the selection of a function and of its linkage: a call that one of them
+/// gives to the built-in and another one to a function of the program has no symbol, or two.
+pub(crate) fn compiler_answers(name: &str) -> bool {
+    is_builtin_fn(name) || crate::number_fns::find(name).is_some() || super::io_calls::is_name(name)
+}
+
 /// Is `name` a function that each file sees, of the compiler or of a std module?
 pub(crate) fn is_fn_without_import(name: &str) -> bool {
     is_builtin_fn(name) || std_names::implicit().fn_only.contains(name)

@@ -36,6 +36,13 @@ use super::{
     local_import_segments, source_set, tables::Kept,
 };
 
+/// The installed scope that a check of one file has.
+pub struct OwnScope {
+    _installed: ProjectTableGuard,
+    /// A project holds the file together with those beside it.
+    pub of_package: bool,
+}
+
 /// The packages of one run, by root, each read one time. `None` for one that a check of a file
 /// refuses, for example for its `Mind.lock`.
 #[derive(Default)]
@@ -43,20 +50,28 @@ pub struct Dependents(BTreeMap<PathBuf, Option<Package>>);
 
 impl Dependents {
     /// Install the scope that a check of `path` alone has. `None` when there is no such scope: the
-    /// findings of the caller stay.
-    pub fn own_scope(&mut self, path: &Path, source: &str) -> Option<ProjectTableGuard> {
+    /// findings of the caller stay. With no project a file is a program of its own when it imports no
+    /// file, and a function of the file beside it means nothing in it.
+    pub fn own_scope(&mut self, path: &Path, source: &str) -> Option<OwnScope> {
+        let alone = || install_for_check(&[(path.to_path_buf(), source.to_string())]).ok();
         let dir = path.parent().unwrap_or_else(|| Path::new("."));
         let root = build_lock::governing_root(|| find_project_root_for_file_checked(dir));
-        let package = self
-            .0
-            .entry(root.ok()??)
-            .or_insert_with_key(|root| Package::read(root).ok())
-            .as_ref()?;
-        let file = path.canonicalize().ok()?;
-        match package.member(&file, source) {
-            Some(own) => Some(package.scope(own).ok()?.install_with_names()),
-            None => install_for_check(&[(path.to_path_buf(), source.to_string())]).ok(),
-        }
+        let package = root.ok().flatten().and_then(|root| {
+            let read = |root: &PathBuf| Package::read(root).ok();
+            self.0.entry(root).or_insert_with_key(read).as_ref()
+        });
+        let installed = match package {
+            Some(package) => match package.member(&path.canonicalize().ok()?, source) {
+                Some(own) => package.scope(own).ok()?.install_with_names(),
+                None => alone()?,
+            },
+            None if imports_nothing(path, source) => alone()?,
+            None => return None,
+        };
+        Some(OwnScope {
+            _installed: installed,
+            of_package: package.is_some(),
+        })
     }
 }
 

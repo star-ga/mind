@@ -138,7 +138,8 @@ impl Calls {
 }
 
 /// May the calls of `name` in the program module `j` mean a function without `pub` of another
-/// module? Not those that mean std, and not a bare call where an import gives the name out.
+/// module? Not those that mean std, and not a bare call where an import gives the name out or that
+/// means the built-in, as several files have such a function (`bare_select::built_in_of_several`).
 pub(super) fn may_mean(units: &[Unit], j: usize, name: &str) -> bool {
     let Unit { names, is_std, .. } = &units[j];
     let given = |path: &String| {
@@ -149,7 +150,25 @@ pub(super) fn may_mean(units: &[Unit], j: usize, name: &str) -> bool {
     let (calls, imports) = (&names.calls, || names.calls.imports.iter());
     let said = calls.written.contains_key(name) || imports().any(of_word);
     let shown = !said && imports().any(given);
-    !is_std && !names.of_std.contains(name) && !shown
+    let built_in = || !said && built_in_of_several(units, j, name);
+    !is_std && !names.of_std.contains(name) && !shown && !built_in()
+}
+
+/// Do several program modules have the function `name`, each without `pub`, and the compiler too?
+/// The one that the module `j` imports alone keeps its calls.
+fn built_in_of_several(units: &[Unit], j: usize, name: &str) -> bool {
+    let of_name = |unit: &Unit| unit.names.defs.iter().find(|(of, _)| of == name).cloned();
+    let program = units.iter().filter(|unit| !unit.is_std);
+    let mut own = program.filter_map(of_name);
+    let imported = || {
+        let paths: BTreeSet<&String> = units[j].names.calls.imports.iter().collect();
+        let modules = paths.into_iter().filter_map(|path| unit_of(units, path));
+        modules.filter(|&k| of_name(&units[k]).is_some()).count()
+    };
+    crate::type_checker::resolve::compiler_answers(name)
+        && own.clone().nth(1).is_some()
+        && own.all(|(_, private)| private)
+        && imported() != 1
 }
 
 /// Does std, or a call of a name that the compiler answers, use the symbol `name` from outside,

@@ -19,11 +19,10 @@ mod passed_over;
 use std::collections::BTreeSet;
 
 use super::nerve_walk::walk;
-use super::resolve::{io_calls, is_builtin_fn};
 use crate::ast::{Literal, Module, Node, Pattern, SourceSpelling, Span, TypeAnn};
 use crate::diagnostics::{Diagnostic, PRIVATE_ITEM_CODE, Severity};
 use crate::eval::callees::Callees;
-use crate::number_fns;
+use crate::project::active_module_table::bare_select::built_in_of_several;
 use crate::project::active_module_table::{self as table, QualifiedFn, owned_consts};
 use crate::project::link_names::hides_private;
 use crate::project::module_table::ModuleTable;
@@ -283,11 +282,6 @@ fn of_blocks(module: &Module) -> Vec<(&str, Span)> {
     found
 }
 
-/// Does the compiler answer a call of `name` that no function of the program takes?
-fn of_compiler(name: &str) -> bool {
-    is_builtin_fn(name) || number_fns::find(name).is_some() || io_calls::is_name(name)
-}
-
 /// The files of the program that have a function `name`, when each has it without `pub` and neither
 /// std nor the compiler answers the name. One function alone keeps its calls on a built-in name.
 fn kept_by_all(name: &str) -> Vec<String> {
@@ -307,8 +301,10 @@ fn kept_by_all(name: &str) -> Vec<String> {
         kept.then(|| all.into_iter().map(str::to_string).collect())
     });
     let all: Vec<String> = all.unwrap_or_default();
-    let built_in = all.len() > 1 && of_compiler(name);
-    match all.is_empty() || built_in || hides_private(name, |_| false) || std_answers(name) {
+    let here = crate::qualified_enums::current_module_path();
+    let built_in =
+        || table::with(|t| t.is_some_and(|t| built_in_of_several(t, here.as_deref(), name)));
+    match all.is_empty() || built_in() || hides_private(name, |_| false) || std_answers(name) {
         true => Vec::new(),
         false => all,
     }
@@ -413,7 +409,7 @@ pub(super) fn check(
     let own = own_names(&module.items);
     // A parameter or a `let` in one function hides no call in another one.
     let (free, mut functions) = (crate::project::free_names(module), BTreeSet::new());
-    number_fns::declared(&module.items, &mut functions);
+    crate::number_fns::declared(&module.items, &mut functions);
     let of_many = |name: &str, all: &[String]| {
         let all = files(all);
         format!("`{name}` has no `pub` in {all}, so no other file calls it")
