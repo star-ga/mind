@@ -33,9 +33,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 **The standard library**
 
 - **`abs`, `min`, `max`, `clamp`, `pow` and `gcd` build without an import, on both back ends.** All six take `i64`; `abs`, `min`, `max` and `clamp` take `f64` too. 0.10.8 refused `min`, `gcd` and `clamp` (E2003), and a build with `abs`, `max` or `pow` ended in an error. The integers wrap, and `pow` with an exponent below 0 ends the program with the status 79. A function of the program with one of these names wins. docs/number-functions.md has the rules.
-- **`std.string` writes an `f64` as text.** `string_from_f64(x)` is the shortest text that reads back to the same bits: `0.1`, `-0.0`, `inf`, `NaN`. `string_from_f64_places(x, places)` has 0 to 17 digits behind the point, and a half goes to the even digit: `0.125` with 2 places is `0.12`.
+- **`std.string_f64` writes an `f64` as text.** Write `import std.string_f64;`. `string_from_f64(x)` is the shortest text that reads back to the same bits: `0.1`, `-0.0`, `inf`, `NaN`. `string_from_f64_places(x, places)` has 0 to 17 digits behind the point, and a half goes to the even digit: `0.125` with 2 places is `0.12`.
 - **New modules for text: `std.string_edit` (trim, replace, repeat, case, pad, hex, split, join, lines), `std.string_text` (order, search, classes of bytes, integers), `std.string_utf8` (characters and lines as indexes) and `std.string_f64_parse` (`string_parse_f64`, a text to the nearest `f64`).**
-- **`write_text(path, text)` and `make_dirs(path)` of std.fs take a `String` and give a `bool`.** `write_text` creates or empties the file and is `true` when every byte is written. `make_dirs` makes the missing parents too and is `true` when a folder stands at the path.
+- **`write_text(path, text)` and `make_dirs(path)` of std.fs_text take a `String` and give a `bool`.** Write `import std.fs_text;`. `write_text` creates or empties the file and is `true` when every byte is written. `make_dirs` makes the missing parents too and is `true` when a folder stands at the path.
 - **The native back end builds `exists`, `is_dir`, `is_file`, `fs_stat`, `write_string`, `append_string` and `fs_mkdir` of std.fs, and `string_slice_from` of std.string.** 0.10.8 refused them.
 - **The native back end builds a program that imports `std.detmath`.** 0.10.8 refused it by name.
 - **`tcp_limit_wait(s, seconds)` of std.net limits the wait of each later read and write on a stream.** It gives 1, or 0 when `seconds` is below 1 or the system does not take the limit. A `tcp_read` that waits longer gives -1.
@@ -278,7 +278,7 @@ These forms build with a warning. They keep the value that they have in 0.10.8 w
 
 ### Known limits
 
-- The native image has one function for a name. A program in which one file calls a function of std or a built-in function, such as `write_text` of `std.fs` or `max`, and another file has a function of that name that the call does not mean, is refused by the native build (`scope.private_function_name`). Give that function another name, or build with `--backend mlir`.
+- The native image has one function for a name. A program in which one file calls a function of std or a built-in function, such as `write_text` of `std.fs_text` or `max`, and another file has a function of that name that the call does not mean, is refused by the native build (`scope.private_function_name`). Give that function another name, or build with `--backend mlir`.
 - With `vm.overcommit_memory=2` a native program needs about 4,100 MiB that the system can still count. Build with `--native-profile bounded` for such a machine: about 390 MiB. A program with `extern "C"` has no bounded form.
 - With `--release`, a function of about 60,000 lines is refused by name. It builds without `--release`.
 - A native program whose texts need more than 8 MiB together is refused by name, with and without `--release`.
