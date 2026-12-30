@@ -7,7 +7,8 @@
 //! An extern row's shim also carries `nbextc01`, so the extern block reaches
 //! the closed-table admission; the row's control removes the block, so the
 //! committed seed (which cannot lower an extern) never sees one. The
-//! `lane.extern.compiler_unmarked` row keeps the lane marker alone.
+//! `lane.extern.compiler_unmarked` row keeps the lane marker alone. The row of the
+//! payload of an `Option` has `nbsums01` in the same way.
 
 #![cfg(unix)]
 
@@ -16,7 +17,8 @@ use std::os::unix::fs::PermissionsExt;
 use std::process::Command;
 
 const MARK: &[u8] = b"\x48\xb8nblane02";
-const EXTERN_MARK: &[u8] = b"\x48\xb8nbextc01";
+pub const EXTERN_MARK: &[u8] = b"\x48\xb8nbextc01";
+pub const SUMS_MARK: &[u8] = b"\x48\xb8nbsums01";
 
 pub struct Built {
     pub code: Option<i32>,
@@ -24,14 +26,12 @@ pub struct Built {
     pub artifact: Option<Vec<u8>>,
 }
 
-pub fn build(source: &str, extern_mark: bool) -> Built {
+pub fn build(source: &str, mark: Option<&[u8]>) -> Built {
     let dir = tempfile::tempdir().unwrap();
     let compiler = dir.path().join("marked-compiler.sh");
     let mut shim = b"#!/bin/sh\nexec \"$MIND_NATIVE_TEST_SEED\"\n# ".to_vec();
     shim.extend_from_slice(MARK);
-    if extern_mark {
-        shim.extend_from_slice(EXTERN_MARK);
-    }
+    shim.extend_from_slice(mark.unwrap_or_default());
     shim.push(b'\n');
     std::fs::write(&compiler, shim).unwrap();
     std::fs::set_permissions(&compiler, std::fs::Permissions::from_mode(0o700)).unwrap();

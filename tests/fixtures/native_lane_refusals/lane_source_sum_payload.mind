@@ -1,0 +1,3 @@
+// lane.source.sum_payload: an Option that holds an Option.
+fn f(o: Option<Option<i64>>) -> i64 { return 0; }
+fn main() -> i64 { return 0; }

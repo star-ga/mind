@@ -136,6 +136,7 @@ const ROWS: &[Row] = &[
     row("lane.source.region", "region { let x: i64 = 1; } ", ""),
     row("lane.source.set", "let s = {1, 2}; ", ""),
     row("lane.source.struct", "struct Q { h: i64 } ", ""),
+    row("lane.source.sum_payload", "Option<Option<i64>>", "i64"),
     row("lane.source.tensor", "let g = grad(1); ", ""),
     row("lane.source.top_level", "trait T { fn f(self) -> i64 }", ""),
     row("lane.source.trait", "trait T { fn f(self) -> i64 } ", ""),
@@ -333,7 +334,7 @@ fn every_lane_key_has_a_fixture_row_or_an_unreachable_entry() {
 
 #[cfg(all(feature = "std-surface", target_os = "linux", target_arch = "x86_64"))]
 mod build {
-    use super::lane_build::{build, lane_fault};
+    use super::lane_build::{EXTERN_MARK, SUMS_MARK, build, lane_fault};
     use super::{EARLIER, ROWS, fixture_path};
 
     /// The program of a key that the check of the source stops first is refused by that code.
@@ -341,7 +342,7 @@ mod build {
     fn an_earlier_check_names_its_code_and_writes_nothing() {
         for (key, code, reaches) in EARLIER {
             let source = std::fs::read_to_string(fixture_path(key)).expect(key);
-            let refused = build(&source, false);
+            let refused = build(&source, None);
             let named = format!("error[type-check][{code}]");
             assert!(refused.stderr.contains(&named), "{key}: {}", refused.stderr);
             assert!(refused.artifact.is_none(), "{key}: an image");
@@ -351,7 +352,7 @@ mod build {
                 refused.code
             );
             if let Some(source) = reaches {
-                assert_eq!(lane_fault(key, &build(source, false)), None);
+                assert_eq!(lane_fault(key, &build(source, None)), None);
             }
         }
     }
@@ -365,11 +366,14 @@ mod build {
             let path = fixture_path(row.key);
             let source = std::fs::read_to_string(&path)
                 .unwrap_or_else(|e| panic!("read {}: {e}", path.display()));
-            let extern_mark =
-                row.key.starts_with("lane.extern.") && row.key != "lane.extern.compiler_unmarked";
-            let refused = build(&source, extern_mark);
+            let mark = match row.key {
+                "lane.extern.compiler_unmarked" => None,
+                "lane.source.sum_payload" => Some(SUMS_MARK),
+                key => key.starts_with("lane.extern.").then_some(EXTERN_MARK),
+            };
+            let refused = build(&source, mark);
             errors.extend(lane_fault(row.key, &refused));
-            let control = build(&source.replacen(row.refused, row.control, 1), extern_mark);
+            let control = build(&source.replacen(row.refused, row.control, 1), mark);
             let elf = control
                 .artifact
                 .as_deref()
