@@ -102,6 +102,9 @@ def _gs_hex(name: str) -> bytes:
 MEASURE = "testdata/native_measure/"
 # M-A4 LICM (nb_opt_licm.mind): each fixture with the native_opt declaration absent and present,
 # front door + MLIR; every build must give the value computed independently (the fixture header).
+# the function that a row of own_calls replaces, as the formatter writes it: a replace() that finds nothing would test the program without the import
+OWN_CALLS_OTHER = "fn other() -> i64 {\n    0\n}\n"
+assert (FIXTURES / "own_calls_cases.mind").read_text().count(OWN_CALLS_OTHER) == 1, "own_calls_cases.mind has no function other() that a row can replace"
 LICM_DIRECTIVE = "// mind: native_opt = full\n"
 # Narrow-int fixtures are direct-feed only (the Rust lane refuses an i32 binding, lane.type.int_width).
 LICM_NARROW = [("licm_narrow", 44), ("licm_shl_u8", 74), ("licm_shr_i8", 208), ("licm_shl_u16", 220), ("licm_arith_mix", 181)]
@@ -205,9 +208,9 @@ NATIVE_ONLY_CASES = ast.literal_eval((HERE / "testdata/native_libc_rows/ROWS.txt
     # A program that writes files by its own system calls has the literals behind its header too (nbsy_only): 42 = the four
     # bytes of an ELF header stand at the literals. With an import beside them the image has the writer for imports.
     *({"id": f"own_calls_{name}", "family": "native_opt", "direct_feed": True, "expect_exit": code,
-       "fixture": line + (FIXTURES / "own_calls_cases.mind").read_text().replace("fn other() -> i64 { 0 }", other)}
+       "fixture": line + (FIXTURES / "own_calls_cases.mind").read_text().replace(OWN_CALLS_OTHER, other)}
       for name, code, line, other in (
-          ("off", 47, "", "fn other() -> i64 { 0 }"), ("full", 42, "// mind: native_opt = full\n", "fn other() -> i64 { 0 }"),
+          ("off", 47, "", OWN_CALLS_OTHER), ("full", 42, "// mind: native_opt = full\n", OWN_CALLS_OTHER),
           ("full_import", 47, "// mind: native_opt = full\n",
            'extern "C" { unsafe fn getuid() -> i32; }\nfn other() -> i64 { let u: i64 = getuid() as i64; if u < 0 { return 100; } return 0; }'))),
     # M-A4 LICM on the self-host, declaration absent and present.
@@ -330,16 +333,16 @@ NATIVE_ONLY_CASES += [
      "expect_stdout": BANK_ACC8},
     {"id": "bank_refuse_misspelled", **BANK, "refusal": GENERIC_REFUSAL, "fixture":
      "fn f(a: i64) -> i64 { __mind_ymm_vpaddb_i32x8_m(0, a, 0); 0 }\nfn main() -> i64 { f(__mind_alloc(32)) }"},
-    # A5 shared-memory rows (nb_shm.mind). Bytes: mov r10/r8/r9,[rbp+d] (4c 8b 95 / 85 / 8d,
-    # syscall arguments 4-6), mov eax,9/11/203, pause. The fork row's stdout is the
+    # A5 shared-memory rows (nb_shm.mind). Bytes: mov r10/r8,[rbp+d] (4c 8b 55 / 45, syscall arguments 4 and 5),
+    # mov r9,rax (49 89 c1: the last one goes to its register at once, no slot), mov eax,9/11/203, pause. The fork row's stdout is the
     # checksum computed here independently: multi-process == single-process == this value.
     # `mark`: the capability these rows need. deferred: would assert the second-fence refusal
     # (rc 3, no ELF) when --compiler lacks it, stubbed because the row glue is the parts lane's
     # — upgrade path: run_native_only reads row["mark"]; until then such a compiler fails them.
     {"id": "a5_mmap_probe", "family": "shm", "fixture": "testdata/native_shm/shm_mmap_probe.mind",
      "direct_feed": True, "front_door": True, "mark": "nbshm001",
-     "objdump_required": ["4c 8b 55", "4c 8b 45", "4c 8b 4d", "b8 09 00 00 00", "b8 0b 00 00 00",
-                          "b8 cb 00 00 00", "f3 90", "pause"]},
+     "objdump_required": ["4c 8b 55", "4c 8b 45", "49 89 c1", "b8 09 00 00 00", "b8 0b 00 00 00",
+                          "b8 cb 00 00 00", "f3 90", "pause"], "objdump_forbidden": ["4c 8b 4d"]},
     {"id": "a5_fork_rounds", "family": "shm", "fixture": "testdata/native_shm/shm_fork_rounds.mind",
      "direct_feed": True, "front_door": True, "timeout_s": 1200, "mark": "nbshm001",
      "expect_stdout": struct.pack("<qq", 126470945504864, 126470945504864)},
@@ -390,7 +393,7 @@ NATIVE_ONLY_CASES += [
     # M-A3 measurement rows (nb_measure.mind). The byte strings are llvm-mc's
     # encodings (testdata/native_measure/measure_encoder_table.tsv): rdtscp / shl rdx,32 /
     # or rax,rdx / lfence / cpuid / bt edx,27 / mov eax,298, and the five syscall
-    # argument loads mov rdi/rsi/rdx/r10/r8,[rbp+d]. `mark`: the capability these rows need.
+    # arguments: mov rdi/rsi/rdx/r10,[rbp+d], and mov r8,rax for the last one, which has no slot. `mark`: the capability these rows need.
     # deferred: would assert the second-fence refusal (rc 3, no ELF) when --compiler lacks it,
     # stubbed because the row glue is the parts lane's — upgrade path: run_native_only reads
     # row["mark"]; until then such a compiler fails them.
@@ -420,8 +423,8 @@ NATIVE_ONLY_CASES += [
      "fixture": "fn main() -> i64 {\n    // __mind_rdtscp_v1() named in a comment is not a call.\n"
                 "    __mind_lfence_v1() + 5\n}"},
     {"id": "ma3_perf_event_open", "family": "measure", "fixture": MEASURE + "measure_perf_event_open.mind",
-     "direct_feed": True, "front_door": True, "mark": "nbmeas01", "show_stderr": True, "objdump_forbidden": ["cpuid", "rdtscp"],
-     "objdump_required": ["b8 2a 01 00 00", "48 8b 7d", "48 8b 75", "48 8b 55", "4c 8b 55", "4c 8b 45", "%r10", "%r8"]},
+     "direct_feed": True, "front_door": True, "mark": "nbmeas01", "show_stderr": True, "objdump_forbidden": ["cpuid", "rdtscp", "4c 8b 45"],
+     "objdump_required": ["b8 2a 01 00 00", "48 8b 7d", "48 8b 75", "48 8b 55", "4c 8b 55", "49 89 c0", "%r10", "%r8"]},
     {"id": "ma3_misspelled_refused", "family": "measure", "direct_feed": True,
      "fixture": "fn main() -> i64 { __mind_rdtscp_v2() }", "refusal": GENERIC_REFUSAL},
     # MC-6 driver rows (nbcuda02): all 33 against the fake driver, the 10-argument cooperative
