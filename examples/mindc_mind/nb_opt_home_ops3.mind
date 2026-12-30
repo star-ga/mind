@@ -21,6 +21,7 @@ import nb_imm;
 import nb_imm_div;
 import nb_opt_cast;
 import nb_opt_home;
+import nb_opt_home_divide;
 import nb_opt_home_ops;
 import nb_opt_home_ops2;
 import nb_opt_lsra;
@@ -304,17 +305,14 @@ pub fn nbh3_lit(plan: i64, code: String, op: i64, setcc: i64, v: i64, cw: i64, a
     if made != 0 {
         return nbh_end(plan, nbcm_code(hp, code, made, v, d));
     }
+    if nbdv_is(op) == 1 {
+        return nbh_end(plan, nbdv_final(hp, code, op, v, a, d));
+    }
     let rd: i64 = nbh_reg(hp, d);
     if rd >= 0 {
-        if nbh3_by_rax(op) == 0 {
-            return nbh_end(plan, nbh3_lit_into(hp, code, op, v, cw, a, rd));
-        }
+        return nbh_end(plan, nbh3_lit_into(hp, code, op, v, cw, a, rd));
     }
     nbh_end(plan, nbh_put_rax(hp, nbid_op_rax(nbh_get_rax(hp, code, a), op, setcc, v, cw), d))
-}
-// A division and a remainder work in rax and rdx.
-pub fn nbh3_by_rax(op: i64) -> i64 {
-    (op == op_div()) as i64 + (op == op_mod()) as i64
 }
 // Register rd (a home) = a OP v.
 pub fn nbh3_lit_into(hp: i64, code: String, op: i64, v: i64, cw: i64, a: i64, rd: i64) -> String {

@@ -832,6 +832,10 @@ ends in front of the first statement that writes or binds a name of the sum. `nb
 group again from the new tree. After a violation the function keeps its tree; a compiler with
 `nboc_test_mode` = 1 refuses it (`opt.base.unproven`). Programs: `testdata/native_row_test`.
 
+`nb_opt_home_divide.mind`: `x / 2^k` and `x % 2^k` have their steps in the register of the result (`nbdv_final`), unless that
+is rdx, which the steps take. Only the final run writes them; the record run keeps the steps of `nb_imm_div.mind` on slots, so
+the proof of the operation compares two forms from two places. Programs: `home_power_*.mind` in `testdata/native_lsra`.
+
 ## The column rule (native_opt = full, pass bit 256)
 
 An inner loop that reads its key from the counter table (`nb_loop_keep.mind`) and draws three bytes a row, or nothing, takes its colours

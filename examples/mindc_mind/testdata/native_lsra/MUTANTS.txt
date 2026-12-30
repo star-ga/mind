@@ -420,4 +420,14 @@
     {"id": "rows_type_unread", "with": "rows_type", "file": "nb_opt_rows_verdict.mind", "family": "rows", "old": "    nbrz_pair(nbrz_new(buf, fns, n_fns), nblc_f(f, 5), body)\n", "new": "    1\n", "red": ["row_type_of_a_let_u8_on", "row_type_of_a_parameter_on"], "value": "exit=122", "green": ["row_size_3_on", "row_rounds_8_on", "row_whole_block_on", "row_size_3_off"]},
     {"id": "rows_kernel", "file": "nb_opt_rows_code.mind", "family": "rows", "old": "    nbrw_last_words(c9, 10, 11)\n", "new": "    nbrw_last_words(c9, 11, 10)\n", "red": ["row_size_3_on", "row_size_6_on", "row_rounds_16_on"], "stderr": "opt.dropped kern", "green": ["row_size_4_on", "row_size_8_on", "row_size_3_off"]},
     {"id": "rows_kernel_unread", "with": "rows_kernel", "file": "nb_opt_rows_emit.mind", "family": "rows", "old": "nbrk_shown(at + from, at + string_len(made), kind, ids, dst_id, base, arena) == 1 {", "new": "nbrk_shown(at + from, at + string_len(made), kind, ids, dst_id, base, arena) >= 0 {", "red": ["row_size_3_on"], "value": "exit=19", "green": ["row_size_4_on", "row_size_8_on", "row_size_3_off"]},
+    # power_mask: a wrong mask in the final code; the proof of the operation gives the function its slots back, with right values.
+    # power_unread: the same without that proof; the value must show it.
+    {"id": "power_mask", "file": "nb_opt_home_divide.mind", "family": "homes",
+     "old": "    nbh_rr(nbh3_group(c3, 4, to, v - 1), 0, 1, 43, to, 2)\n",
+     "new": "    nbh_rr(nbh3_group(c3, 4, to, v - 2), 0, 1, 43, to, 2)\n",
+     "red": ["home_power_full"], "value": "objdump has", "green": ["home_power_off", "home_frem_full"]},
+    {"id": "power_unread", "with": "power_mask", "file": "main.mind", "family": "homes",
+     "old": "        let proof: i64 = nbh_proof(hp, fin.code, fin.next_id);\n",
+     "new": "        let proof: i64 = 1 + nbh_proof(hp, fin.code, fin.next_id) * 0;\n",
+     "red": ["home_power_full"], "value": "direct: exit=", "green": ["home_power_off", "home_frem_full"]},
 ]

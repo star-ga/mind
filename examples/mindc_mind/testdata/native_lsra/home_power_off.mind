@@ -1,0 +1,16 @@
+// A quotient or a remainder by 2^k of a value in a register, both signs and the ends of i64.
+fn parts(p: i64, n: i64) -> i64 {
+    let mut h: i64 = 7;
+    for i in 0..n {
+        let x = __mind_load_i64(p + i * 8); let y = x + i; let z = x - 3 * i; let u = y ^ z; let w = u + 5;
+        h = h * 31 + x / 32; h = h ^ (y % 32); h = h * 3 + z / 2147483648; h = h - u % 2147483648;
+        h = h * 5 + w % 2; h = h ^ ((w + h) / 2); let mut c = h; c = c / 1024; h = h + c; c = c + i; c = c % 4096; h = h ^ c;
+    }
+    return h;
+}
+fn main() -> i64 {
+    let p = __mind_alloc(80);
+    __mind_store_i64(p, 9223372036854775807); __mind_store_i64(p + 8, 0 - 9223372036854775807 - 1); __mind_store_i64(p + 16, 1000006); __mind_store_i64(p + 24, 0 - 70);
+    __mind_store_i64(p + 32, 0); __mind_store_i64(p + 40, 0 - 1); __mind_store_i64(p + 48, 32); __mind_store_i64(p + 56, 0 - 32); __mind_store_i64(p + 64, 4611686018427387905); __mind_store_i64(p + 72, 0 - 2147483649);
+    let a = parts(p, 10); print(a); return (a ^ (a >> 17)) & 127;
+}

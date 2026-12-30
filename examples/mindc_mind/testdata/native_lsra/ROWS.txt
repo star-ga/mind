@@ -499,4 +499,9 @@
     # Every writer of an operation with register homes, over the places of its values: each final form is proven against its record form.
     {"id": "home_forms_driver", "family": "home_forms", "compiler_driver": True, "expect_exit": 0, "expect_stdout": b"forms 145130\nbad 0\n",
      "fixture": "native_home_forms_driver.mind"},
+    # home_power: a quotient and a remainder by 2^k end in the register of the result, not in rax (nbdv_final).
+    {"id": "home_power_full", "family": "homes", "pending_seed": True, "direct_feed": True, "front_door": True, "expect_exit": 12,
+     "fixture": "testdata/native_lsra/home_power_full.mind", "objdump_forbidden": ["idiv ", "sub    %rdx,%rax", "sar    $0x5,%rax"]},
+    {"id": "home_power_off", "family": "homes", "direct_feed": True, "expect_exit": 12,
+     "fixture": "testdata/native_lsra/home_power_off.mind", "objdump_required": ["sub    %rdx,%rax", "sar    $0x5,%rax"]},
 ]
