@@ -73,6 +73,10 @@
 # that reading; no other check sees it, and the value of the program is wrong.
 # rows_kernel: the last two words of a row change places in the bytes of its kernel. The reader of the kernels must take the bytes out
 # (`opt.dropped kern`), and the row is written byte after byte. rows_kernel_unread: the same without the reader.
+# rows_start: one word of the pattern is an `or` into a register that nobody has set. The reader sees it, because each register begins
+# with a number of its own in 64 bits. rows_start_small: the same with the small start numbers of 10 bits: no line, and a wrong output.
+# rows_copy: on top of rows_kernel the bytes that stand in for the kernel stop one place too late. The reader of these bytes
+# must put a stop there. rows_copy_unread: the same without that reading, and the row is wrong.
 # licm_never, hoist_never: the pass that takes values out of a loop is off; the order of the instructions must show it.
 # hoist_half: one of two conversions stays in the loop. The loop itself must show it: a text that stands two times was in front of it one time.
 [
@@ -420,6 +424,10 @@
     {"id": "rows_type_unread", "with": "rows_type", "file": "nb_opt_rows_verdict.mind", "family": "rows", "old": "    nbrz_pair(nbrz_new(buf, fns, n_fns), nblc_f(f, 5), body)\n", "new": "    1\n", "red": ["row_type_of_a_let_u8_on", "row_type_of_a_parameter_on"], "value": "exit=122", "green": ["row_size_3_on", "row_rounds_8_on", "row_whole_block_on", "row_size_3_off"]},
     {"id": "rows_kernel", "file": "nb_opt_rows_code.mind", "family": "rows", "old": "    nbrw_last_words(c9, 10, 11)\n", "new": "    nbrw_last_words(c9, 11, 10)\n", "red": ["row_size_3_on", "row_size_6_on", "row_rounds_16_on"], "stderr": "opt.dropped kern", "green": ["row_size_4_on", "row_size_8_on", "row_size_3_off"]},
     {"id": "rows_kernel_unread", "with": "rows_kernel", "file": "nb_opt_rows_emit.mind", "family": "rows", "old": "nbrk_shown(at + from, at + string_len(made), kind, ids, dst_id, base, arena) == 1 {", "new": "nbrk_shown(at + from, at + string_len(made), kind, ids, dst_id, base, arena) >= 0 {", "red": ["row_size_3_on"], "value": "exit=19", "green": ["row_size_4_on", "row_size_8_on", "row_size_3_off"]},
+    {"id": "rows_start", "file": "nb_opt_rows_code.mind", "family": "rows", "old": "nbrw_b3(code, rex, 137, 192 + r % 8);", "new": "nbrw_b3(code, rex, 137 - 128 * ((size == 6) as i64 * (j == 2) as i64), 192 + r % 8);", "red": ["row_size_6_on"], "stderr": "opt.dropped kern", "green": ["row_size_3_on", "row_size_8_on", "row_size_6_off"]},
+    {"id": "rows_start_small", "with": "rows_start", "file": "nb_opt_rows_read.mind", "family": "rows", "old": "    6889852910261496049 ^ ((r + 1 + turn * 64) * 72340172838076673)\n", "new": "    1000 + r\n", "red": ["row_size_6_on"], "value": "exit=", "green": ["row_size_3_on", "row_size_8_on", "row_size_6_off"]},
+    {"id": "rows_copy", "with": "rows_kernel", "file": "nb_opt_rows_code.mind", "family": "rows", "old": "141, ids, 1), 72, 131, 233, size);\n    let c2", "new": "141, ids, 1), 72, 131, 233, size - 1);\n    let c2", "red": ["row_size_3_on", "row_size_6_on"], "value": "exit=", "green": ["row_size_4_on", "row_size_8_on", "row_size_3_off"]},
+    {"id": "rows_copy_unread", "with": "rows_copy", "file": "nb_opt_rows_emit.mind", "family": "rows", "old": "kind, ids, dst_id) == 1 {\n        return other;", "new": "kind, ids, dst_id) >= 0 {\n        return other;", "red": ["row_size_3_on"], "value": "exit=", "green": ["row_size_4_on", "row_size_8_on", "row_size_3_off"]},
     # power_mask: a wrong mask in the final code; the proof of the operation gives the function its slots back, with right values.
     # power_unread: the same without that proof; the value must show it.
     {"id": "power_mask", "file": "nb_opt_home_divide.mind", "family": "homes",

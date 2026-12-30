@@ -4,7 +4,8 @@
 //
 // The row rule, part 7: its two kernels (nb_opt_rows.mind), x86-64: what they do, and the way of
 // their bytes into an image: nb_opt_rows_code.mind writes them, nb_opt_rows_read.mind runs the bytes
-// on numbers, and bytes that it cannot show do not stay (nbrw_instead).
+// on numbers, and bytes that it cannot show do not stay (nbrw_instead). The bytes that come instead are
+// read in the same way, and when they are not shown either, a stop stands there.
 //
 // `%fitN(p, m)`, kind 200 + N: the address behind the row of m records, p + N * m, when
 //   - the row has 16 bytes or more (8 for records of 5 and 7 bytes) and N * m fits, and
@@ -87,7 +88,14 @@ pub fn nbrw_emit(code: String, kind: i64, ids: i64, dst_id: i64, base: i64, aren
     }
     let _d: i64 = nbdr_tell(nbdr_kernel(), from);
     __mind_store_i64(made + 8, from);
-    nbrw_instead(made, kind, ids, dst_id)
+    let other: String = nbrw_instead(made, kind, ids, dst_id);
+    let there: i64 = string_addr(other);
+    if nbrk_instead(there + from, there + string_len(other), kind, ids, dst_id) == 1 {
+        return other;
+    }
+    // ud2: nobody can show these bytes too, so the program ends here and gives no wrong value.
+    __mind_store_i64(other + 8, from);
+    nb_le(other, 2831, 2)
 }
 
 pub fn nbrw_write(code: String, kind: i64, ids: i64, dst_id: i64, base: i64, arena: i64) -> String {

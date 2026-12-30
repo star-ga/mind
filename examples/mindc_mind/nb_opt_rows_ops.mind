@@ -94,7 +94,7 @@ pub fn nbrk_is_slot(m: i64) -> i64 {
 }
 
 pub fn nbrk_load(x: i64, a: i64, n: i64) -> i64 {
-    if (a < nblc_f(x, 28)) as i64 + (a + n > nblc_f(x, 29)) as i64 != 0 {
+    if (a < nblc_f(x, 28)) as i64 + (a > nblc_f(x, 29) - n) as i64 != 0 {
         return nbrk_stop(x);
     }
     let v: i64 = __mind_load_i64(a);
@@ -105,7 +105,7 @@ pub fn nbrk_load(x: i64, a: i64, n: i64) -> i64 {
 }
 
 pub fn nbrk_store(x: i64, a: i64, v: i64, n: i64) -> i64 {
-    if (a < nblc_f(x, 26)) as i64 + (a + n > nblc_f(x, 27)) as i64 != 0 {
+    if (a < nblc_f(x, 26)) as i64 + (a > nblc_f(x, 27) - n) as i64 != 0 {
         return nbrk_stop(x);
     }
     if n == 1 {

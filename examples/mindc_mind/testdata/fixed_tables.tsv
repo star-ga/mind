@@ -142,8 +142,8 @@ nb_opt_rows_form.mind	nbrw_small	bound	65536	1	sound	the largest factor of the c
 nb_opt_rows_form.mind	nbrw_sum_new	block	272	1	sound	the terms of one sum: with more the difference of two addresses is not known, and the loop stays as it is
 nb_opt_rows_make.mind	nbrw_fn_cap	cap	nbrw_fn_cap	1	sound	rows of one function: the loops behind the eighth stay as they are
 nb_opt_rows_make.mind	nbrw_go	bound	64	1	sound	nested statements: a loop that stands deeper stays as it is
-nb_opt_rows_read.mind	nbrk_shown	block	272	1	fits	a row of at most 120 bytes with 64 bytes in front of it and 64 behind it
-nb_opt_rows_read.mind	nbrk_shown	block	320	1	fits	the 40 words of the machine that runs a kernel
+nb_opt_rows_read.mind	nbrk_new	block	320	1	fits	the 40 words of the machine that runs a kernel
+nb_opt_rows_read.mind	nbrk_rows	block	272	1	fits	a row of at most 176 bytes with 64 bytes in front of it, 16 or more behind it and 8 for the last read
 nb_opt_rows_run.mind	nbrz_new	block	256	1	sound	the stores of one round, 8 of 4 words: nbrz_store stops the reading at more, and the declared loop stays
 nb_opt_rows_run.mind	nbrz_new	block	576	1	sound	the questions in front of one row as numbers, 24 of 3 words: nbrz_asked says no to more, and the declared loop stays
 nb_opt_rows_test.mind	nbrw_ask_cap	cap	nbrw_ask_cap	1	sound	the questions of one row: with more the loop stays as it is
