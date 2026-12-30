@@ -347,6 +347,7 @@ impl Decls {
                 {
                     out.add_element((**element).clone());
                 }
+                self.judge_default(method, element, value, env);
             }
             return;
         }

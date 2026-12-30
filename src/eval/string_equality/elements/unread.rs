@@ -13,13 +13,16 @@ use crate::ast::{FnDefData, Literal, Node};
 use crate::type_checker::nerve_walk;
 
 use super::super::RefusedKind;
-use super::super::facts::{Decls, fn_key};
+use super::super::facts::{Decls, Env, Fact, fn_key};
 use super::super::flows::STORE_METHODS;
 use super::super::refusals::LAYOUT_IS_REFUSED;
 use super::written;
 
 /// The start and the end of a value in the source.
 type At = (usize, usize);
+
+/// The method whose second argument the caller gets back where the map has no such key.
+const DEFAULT: &str = "get_or";
 
 /// The name that gets the value; `true`: as a part of a list, a map or another value.
 type Holder<'a> = (&'a str, bool);
@@ -61,7 +64,9 @@ fn store(node: &Node) -> Option<(&str, &[Node])> {
             method,
             args,
             ..
-        } if STORE_METHODS.contains(&method.as_str()) => Some((name_of(receiver)?, args)),
+        } if STORE_METHODS.contains(&method.as_str()) && method != DEFAULT => {
+            Some((name_of(receiver)?, args))
+        }
         Node::Call { callee, args, .. }
             if matches!(callee.as_str(), "vec_push" | "vec_set" | "map_insert") =>
         {
@@ -127,6 +132,25 @@ fn is_read(body: &[Node], (name, part): Holder<'_>) -> bool {
 }
 
 impl Decls {
+    /// Refuse the default `value` of a map whose values are `of` where it is a record of another
+    /// layout. 0.10.8 has no such method, so no program loses its value.
+    pub(in super::super) fn judge_default(&self, method: &str, of: &Fact, value: &Node, env: &Env) {
+        let other = method == DEFAULT && !LAYOUT_IS_REFUSED;
+        if !other
+            || self
+                .other_field_in(of, &self.value_fact(value, env))
+                .is_none()
+        {
+            return;
+        }
+        let place = (value.span().start(), value.span().end());
+        if let Some(found) = self.misplaced.borrow_mut().get_mut(&place) {
+            if found.kind == RefusedKind::TypeLater {
+                found.kind = RefusedKind::Type;
+            }
+        }
+    }
+
     /// Make a refusal by the type of a value a warning where no line of `runs`, the statements of
     /// the module, reads the place of the value.
     pub(in super::super) fn settle_unread(&self, runs: &[&[Node]]) {
