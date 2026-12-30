@@ -39,6 +39,19 @@ fn stderr_text(run: &ChildRun) -> String {
 }
 
 #[test]
+fn the_compiler_runs_in_the_root_folder() {
+    let folder = |name: &str| {
+        let run = compiler(std::path::Path::new(name))
+            .args(["-c", "pwd -P"])
+            .output();
+        String::from_utf8(run.expect("run sh").stdout).unwrap()
+    };
+    assert_eq!(folder("/bin/sh"), "/\n");
+    // The system looks for a relative name behind the change of the folder.
+    assert_ne!(folder("sh"), "/\n");
+}
+
+#[test]
 fn early_exit_is_reaped_with_its_status_and_stderr() {
     let child = spawn_sh("echo early >&2; exit 3");
     let run = run(child, 5_000);

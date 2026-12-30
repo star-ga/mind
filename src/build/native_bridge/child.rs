@@ -24,12 +24,16 @@
 use std::collections::VecDeque;
 use std::fmt;
 use std::io::{self, Read, Write};
-use std::process::{Child, Command, ExitStatus, Stdio};
+use std::process::{Child, ExitStatus};
 use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
 
+mod start;
 mod status;
+#[cfg(target_os = "linux")]
+pub(super) use start::ends_with_mindc;
+pub(super) use start::{compiler, spawn_piped};
 pub(super) use status::{describe_reaped, exit_code_for};
 
 /// Stable code of every compiler-PROCESS failure (docs/errors.md): the child
@@ -286,34 +290,6 @@ pub(super) fn supervise(
         reaped,
         stdout,
         stderr,
-    }
-}
-
-/// Start `cmd` with a pipe at its stdin, stdout and stderr.
-pub(super) fn spawn_piped(mut cmd: Command) -> io::Result<Child> {
-    cmd.stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-}
-
-/// The kernel ends the program of `cmd` when the thread that starts it ends.
-#[cfg(target_os = "linux")]
-pub(super) fn ends_with_mindc(cmd: &mut Command) {
-    use std::os::unix::process::CommandExt as _;
-    let parent = std::process::id();
-    // SAFETY: `prctl`, `getppid` and the error values are async-signal-safe.
-    unsafe {
-        cmd.pre_exec(move || {
-            if libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL) != 0 {
-                return Err(io::Error::last_os_error());
-            }
-            // `mindc` can have ended before the line above.
-            if libc::getppid() as u32 != parent {
-                return Err(io::Error::from_raw_os_error(libc::ESRCH));
-            }
-            Ok(())
-        });
     }
 }
 

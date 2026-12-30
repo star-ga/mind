@@ -54,7 +54,7 @@ pub(super) fn run_compiler(image: &[u8], bounded: bool) -> (child::ChildRun, Str
     });
     let elf = compiler.path.display().to_string();
 
-    let command = crate::project::child_env::command(&elf);
+    let command = child::compiler(&compiler.path);
     let run = match run_piped(command, image, u64::MAX, None) {
         Ok(run) => run,
         Err(e) => {

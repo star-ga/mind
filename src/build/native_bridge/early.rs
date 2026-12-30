@@ -120,7 +120,7 @@ fn run(image: &[u8], bounded: bool) -> Option<Ran> {
         return None;
     }
     let (found, notice) = seed::for_early_run(bounded)?;
-    let mut command = crate::project::child_env::command(found.path());
+    let mut command = child::compiler(found.path());
     child::ends_with_mindc(&mut command);
     let process = {
         let mut lane = lane();

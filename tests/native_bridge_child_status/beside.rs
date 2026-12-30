@@ -250,3 +250,42 @@ fn a_killed_build_leaves_no_process_and_no_file() {
     }
     assert!(seen > 0, "no kill met the compiler at work");
 }
+
+/// The compiler inside `mindc` asks the system for a name that no folder has, many times. A pipe of
+/// this name in the folder of the user holds a reader for ever: the build ends only when the
+/// compiler asks in another folder.
+#[test]
+fn the_compiler_asks_nothing_in_the_folder_of_the_user() {
+    use std::os::unix::ffi::OsStrExt as _;
+    let p = project("folder_of_the_user", GOOD);
+    let name = p
+        .root()
+        .join(std::ffi::OsStr::from_bytes(b"\x7fELF\x02\x01\x01"));
+    let path = std::ffi::CString::new(name.as_os_str().as_bytes()).unwrap();
+    // SAFETY: the path is a C string.
+    assert_eq!(unsafe { libc::mkfifo(path.as_ptr(), 0o600) }, 0);
+    for beside in [true, false] {
+        let mut mindc = command(&p, None, 2, beside);
+        let mut child = mindc
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap();
+        let end = Instant::now() + Duration::from_secs(60);
+        let status = loop {
+            if let Some(status) = child.try_wait().unwrap() {
+                break Some(status);
+            }
+            if Instant::now() > end {
+                break None;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        };
+        let _ = child.kill();
+        let _ = child.wait();
+        assert!(
+            status.is_some_and(|s| s.success()),
+            "beside: {beside}, {status:?}"
+        );
+    }
+}
