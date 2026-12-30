@@ -813,6 +813,31 @@ other, writes its row in words of 8 bytes. The rule is a rewrite of the tree und
   then answers 0, so the loop runs as written, and `%fil` copies the record byte after byte.
 
 `main.mind` asks the rule between the inliner and the hoist (`nbi_rows` in `nb_opt_inline_rw.mind`).
+
+## The box rule parts
+
+Two range `for` loops, one in the other, that store the same record of 3 bytes at each point draw a box. One
+test in front of both loops asks that no check of the program fires at any point and that the box lies in the
+arena, then one block of code writes all rows. It runs in front of the row rule (`nbsu_fn` calls `nbrw_fn`),
+and builds on its walks. Its head, `nb_opt_surf.mind`, has the form.
+
+- `nb_opt_surf_form.mind`: how an address grows with one counter, as a tree. `nb_opt_surf_ask.mind`: the checks of
+  the program as questions about the first and the last point of the box. `nb_opt_surf.mind`: the decision.
+  `nb_opt_surf_make.mind`: the new tree. The loops as written stand behind the box in an `if` with the mark
+  `nbrw_row_if`; the row rule and the row test do not go into it.
+- `nb_opt_surf_sums.mind`, `_eval`, `_value`, `_loop`, `_read`: the second reading. It takes nothing from the rule. An
+  address or a side of a check is a sum of products of names, exact in 64 bits, with one atom for the point and
+  one for the row, so it holds for all points at a time and there are no trials. After a no the declared body is
+  compiled, with the line `opt.dropped rows PLACE`.
+- `nb_opt_surf_bytes.mind`: the block, constant bytes, SSE2. `nb_opt_surf_code.mind`: its two forms. The record run and
+  a function without register homes write a box record by record and a row of 3-byte records in words of 8 bytes;
+  the final run writes the block for both.
+- `nb_opt_surf_run.mind`, `_step`, `_proof`: the proof of the block. A machine with a decoder of its own runs the code of
+  the record run and the final code on numbers, for rows and boxes of each kind of size, and compares the memory
+  and the registers. It knows no emitter. After a no the function keeps its slots (`opt.dropped home NAME`).
+
+Tests: `testdata/native_rows/BOXES.tsv` (programs with the exit of a model) and `BOX_KERNELS.tsv` (the bytes of an
+assembler), family `boxes` of `native_lane_value_shapes_smoke.py`.
 Tests: `testdata/native_rows/` and family `rows` of `native_lane_value_shapes_smoke.py`.
 
 ## The parts for columns side by side (not imported yet)
@@ -895,6 +920,7 @@ its slot, the final form follows the plan. `nb_opt_home_check.mind` proves the p
   accesses to memory and the divisions are the same, in the same order. It writes nothing else.
 - `nb_opt_home_flow.mind`: every move of a loop, of the entry and of a return is there. The code between the
   operations reads no register that differs in the two forms.
+- `nb_opt_surf_proof.mind`: the kernel of a row and of a box of 3-byte records. Its two forms are run on numbers.
 
 A form that is not the same is refused, and an instruction that the proof does not know is no pass: the function
 keeps its slots, the program is built, and `mindc build --verbose` counts it (`home`, `slot`). With

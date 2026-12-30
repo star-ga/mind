@@ -121,7 +121,7 @@ EXIT_CASES += [(n, (FIXTURES / f"{n}.mind").read_text(), 42) for n in ("loop_cop
 # (fixture is a driver for the composed compiler unit; parts = more part files for it), mlir_expect, mark (a capability mark: a compiler
 # without it must refuse the fixture), pending_seed (no seed carries the mark yet: left out of the default
 # run), encoder_table + parts (the emitter's byte table, checked through the compiled parts; see below).
-from _value_shape_data import BANK_ACC8, BANK_CANARY, BANK_FORMS, BANK_FORMS_ASM, EPI_FORMS, EPI_FORMS_ASM  # noqa: E402
+from _value_shape_data import BANK_ACC8, BANK_CANARY, BANK_FORMS, BANK_FORMS_ASM, BOX_TEST, EPI_FORMS, EPI_FORMS_ASM, ROWS_IN_A_BOX, box_cases  # noqa: E402
 NATIVE_ONLY_CASES = ast.literal_eval((HERE / "testdata/native_libc_rows/ROWS.txt").read_text()) + ast.literal_eval((HERE / "testdata/guard_run_rows/ROWS.txt").read_text()) + ast.literal_eval((HERE / "testdata/native_cols/ROWS.txt").read_text()) + ast.literal_eval((HERE / "testdata/native_list_rows/ROWS.txt").read_text()) + ast.literal_eval((HERE / "testdata/native_small_forms/ROWS.txt").read_text()) + ast.literal_eval((HERE / "testdata/native_record_rows/ROWS.txt").read_text()) + ast.literal_eval((HERE / "testdata/native_lsra/ROWS.txt").read_text()) + ast.literal_eval((HERE / "testdata/native_sum_rows/ROWS.txt").read_text()) + ast.literal_eval((HERE / "testdata/native_index_door/ROWS.txt").read_text()) + extern_key_rows(capture_bundle(REPO)) + [
     {"id": "e1_direct_feed_control", "family": "control", "fixture": "fn main() -> i64 { 7 }",
      "direct_feed": True, "front_door": True, "expect_exit": 7,
@@ -228,16 +228,16 @@ NATIVE_ONLY_CASES = ast.literal_eval((HERE / "testdata/native_libc_rows/ROWS.txt
     {"id": "row_rule_kernels", "family": "rows", "compiler_driver": True, "expect_exit": 0, "fixture": "testdata/native_rows/kernels_driver.mind",
      "expect_stdout": b"".join(bytes([len(b)]) + b for b in (bytes.fromhex(ln.split("\t")[2]) for ln in (HERE / "testdata/native_rows/KERNELS.tsv").read_text().splitlines() if ln[0] != "#"))},
     *[{"id": f"row_{t[0]}_{tag}", "family": "rows", "direct_feed": True, "pending_seed": True, "expect_exit": int(t[3]), "fixture": pre + t[4],
-       "objdump_required" if pre and t[1] == "0" else "objdump_forbidden" if not pre else "note": [f"imul   $0x{t[2]},%rcx,%rcx"] if pre else ["sub    $0x1000000,%rax"]}
+       "objdump_required" if pre and t[1] == "0" else "objdump_forbidden" if not pre else "note": [BOX_TEST if t[0] in ROWS_IN_A_BOX else f"imul   $0x{t[2]},%rcx,%rcx"] if pre else ["sub    $0x1000000,%rax"]}
       for t in (ln.split("\t") for ln in (HERE / "testdata/native_rows/ROWS.tsv").read_text().splitlines() if ln[0] != "#")
       for tag, pre in (("off", ""), ("on", LICM_DIRECTIVE))],
     # The same for programs with `assert`, `as u64` and a record as a parameter: a family of its own, for a compiler that reads them.
     {"id": "row_rule_decisions_checks", "family": "rows_checks", "compiler_driver": True, "expect_exit": 0, "parts": ROW_RULE_PARTS, "show_stdout": True,
      "fixture": "testdata/native_rows/decisions_driver.mind", "args": [str(HERE / "testdata/native_rows/ROWS_CHECKS.tsv")]},
     *[{"id": f"row_{t[0]}_{tag}", "family": "rows_checks", "direct_feed": True, "pending_seed": True, "expect_exit": int(t[3]), "fixture": pre + t[4],
-       "objdump_required" if pre and t[1] == "0" else "objdump_forbidden" if not pre else "note": [f"imul   $0x{t[2]},%rcx,%rcx"] if pre else ["sub    $0x1000000,%rax"]}
+       "objdump_required" if pre and t[1] == "0" else "objdump_forbidden" if not pre else "note": [BOX_TEST if t[0] in ROWS_IN_A_BOX else f"imul   $0x{t[2]},%rcx,%rcx"] if pre else ["sub    $0x1000000,%rax"]}
       for t in (ln.split("\t") for ln in (HERE / "testdata/native_rows/ROWS_CHECKS.tsv").read_text().splitlines() if ln[0] != "#")
-      for tag, pre in (("off", ""), ("on", LICM_DIRECTIVE))],
+      for tag, pre in (("off", ""), ("on", LICM_DIRECTIVE))], *box_cases(LICM_DIRECTIVE),
     {"id": "narrow_wrap_edges", "family": "values", "direct_feed": True, "expect_exit": 63,
      "fixture": "testdata/native_lane_values/narrow_wrap_edges.mind"},  # one bit per W0 descriptor width
     {"id": "i32_param_range", "family": "values", "direct_feed": True, "expect_exit": 63,

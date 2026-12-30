@@ -22,6 +22,8 @@ import nb_opt_home_read;
 import nb_opt_home_step;
 import nb_opt_home_term;
 import nb_opt_home_told;
+import nb_opt_surf_bytes;
+import nb_opt_surf_proof;
 
 // The cell: +0 terms, +8 entry cell of the machines, +16 record machine, +24 final machine,
 // +32 registers that are not the same in both forms now, +40 registers that the record code
@@ -109,6 +111,10 @@ pub fn nbhp_op(hp: i64, s: i64, regs: i64, fin: i64, q: i64, end: i64, i: i64, e
     let b: i64 = __mind_load_i64(s + 24);
     if nbhp_log(hp, i + 1, 2) >= nbhp_left_out() {
         return nbhp_out(hp, s, i, e) * (q == end) as i64;
+    }
+    if nbsu_marked(hp, e) >= 0 {
+        // The kernel of a row or of a box: both forms run on numbers.
+        return nbsg_op(hp, s, regs, fin, q, end, i, e, nbsu_marked(hp, e));
     }
     if nbhp_reads(hp, s, regs, i + 1, e - 1) == 0 {
         return 1 + nbhp_unknown(s);

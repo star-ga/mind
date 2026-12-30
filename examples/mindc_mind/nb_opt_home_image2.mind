@@ -26,6 +26,7 @@ import nb_opt_home_told;
 import nb_opt_home_walk;
 import nb_opt_home_image;
 import nb_opt_home_check;
+import nb_opt_surf_bytes;
 import nb_opt_turn;
 
 // 1 = the final code of m bytes at `fin` does what the record code does, with the plan and nothing
@@ -117,8 +118,8 @@ pub fn nbhm_op(hp: i64, c: i64, q: i64, i: i64, e: i64) -> i64 {
         x = x + len;
     }
     // [reg + number]: the number that the record code adds in front of the access (nb_opt_disp.mind), and
-    // the one of the sums that nb_opt_addr.mind took in.
-    if far != __mind_load_i64(c + 96) + nbhv_added(hp, i, e - 1) + nbhv_more(hp, i) {
+    // the one of the sums that nb_opt_addr.mind took in. The kernel of a row or of a box is proven by its accesses.
+    if (nbsu_marked(hp, e) < 0) as i64 * (far - __mind_load_i64(c + 96) - nbhv_added(hp, i, e - 1) - nbhv_more(hp, i)) != 0 {
         return nbhm_bad(c);
     }
     if nbhp_op(hp, __mind_load_i64(c + 104), __mind_load_i64(c + 32), __mind_load_i64(c), q, end, i, e) == 0 {

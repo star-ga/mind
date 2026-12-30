@@ -1,0 +1,400 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The box rule (nb_opt_surf.mind), the second reading, part 3: the declared loops. The outer counter is Y0 + y and
+// the inner one LO + x, with two atoms x and y: an address or a side of a check is one sum for all points. To show:
+//   both loops count up by 1 from their begin to their bound, and the bounds stand still;
+//   the outer body is bindings, the begin of the inner counter, the inner loop; the inner body is bindings, stores
+//   and checks: no assignment, no call, no read of memory, and no expression that can stop, as a box runs none;
+//   store by store: address = P + WAY * y + 3 * x + 0, 1 or 2, inside of the record, each of the three bytes
+//   covered one time, and a value that is the same at each point (nb_opt_surf_value.mind);
+//   no check fires at any point (nbsc_shows); the block gets P, the bytes of a row, WAY and the rows of these loops;
+//   the box lies between the ends of the arena, and no product of its numbers wraps.
+// PART RULE: intrinsics and other parts only.
+
+import nb_ast;
+import nb_opt_licm_scan;
+import nb_opt_surf_eval;
+import nb_opt_surf_sums;
+import nb_opt_surf_value;
+
+pub fn nbsc_stmt(b: i64, i: i64) -> i64 {
+    __mind_load_i64(nblc_f(b, 3) + i * 8)
+}
+pub fn nbsc_text(cx: i64, a: i64, b: i64) -> i64 {
+    if nbsc_eq(nblc_f(a, 0), ast_ident()) * nbsc_eq(nblc_f(b, 0), ast_ident()) == 0 {
+        return 0;
+    }
+    nblc_hits(nbsc_w(cx, 0), a, nblc_f(b, 1), nblc_f(b, 2))
+}
+
+// 1 iff w is `while C < H { ..; C = C + 1; }` with a name C and a name or a number H.
+pub fn nbsc_counts(cx: i64, w: i64) -> i64 {
+    let cond: i64 = nblc_f(w, 3);
+    if nbsc_eq(nblc_f(cond, 0), ast_binop()) * nbsc_eq(nblc_f(cond, 6), op_lt()) == 0 {
+        return 0;
+    }
+    let c: i64 = nblc_f(cond, 3);
+    let h: i64 = nbsc_open(nblc_f(cond, 4));
+    if nbsc_eq(nblc_f(c, 0), ast_ident()) * (nbsc_eq(nblc_f(h, 0), ast_ident()) + nbsc_eq(nblc_f(h, 0), ast_int_lit())) == 0 {
+        return 0;
+    }
+    let b: i64 = nblc_f(w, 4);
+    if nblc_f(b, 0) != ast_block() {
+        return 0;
+    }
+    if nblc_f(b, 6) < 1 {
+        return 0;
+    }
+    let s: i64 = nbsc_stmt(b, nblc_f(b, 6) - 1);
+    if nblc_f(s, 0) != ast_assign() {
+        return 0;
+    }
+    let e: i64 = nblc_f(s, 5);
+    if nbsc_eq(nblc_f(e, 0), ast_binop()) * nbsc_eq(nblc_f(e, 6), op_add()) == 0 {
+        return 0;
+    }
+    nbsc_text(cx, nblc_f(s, 3), c) * nbsc_text(cx, nblc_f(e, 3), c) * nbsa_same(nbsc_eval(cx, nblc_f(e, 4), 0), nbsa_num(1))
+}
+
+// The binding s of the body on env; -1 when it takes the name of a counter or of a bound (`a`, `b`, `c`).
+pub fn nbsc_body_let(cx: i64, s: i64, env: i64, a: i64, b: i64, c: i64) -> i64 {
+    let name: i64 = nblc_f(s, 3);
+    if nbsc_text(cx, name, a) + nbsc_text(cx, name, b) + nbsc_text(cx, name, c) != 0 {
+        return 0 - 1;
+    }
+    let e: i64 = nblc_f(s, 5);
+    let sum: i64 = if nbsc_wide(cx, nblc_f(s, 4)) == 1 {
+        nbsc_eval(cx, e, env)
+    } else {
+        0
+    };
+    // An effect or a read of memory is not free, and it is no sum.
+    let free: i64 = nbsc_free(cx, e, env);
+    if (sum == 0) as i64 * (1 - free) == 1 {
+        return 0 - 1;
+    }
+    let wide: i64 = nbsc_wide(cx, nblc_f(s, 4));
+    nbsc_bind(env, name, sum, free * wide, e * wide)
+}
+
+// ---- stores ----
+// The bytes that the callee writes, read letter for letter: "__mind_store_i" and 8, 16, 32 or 64.
+pub fn nbsc_width(buf: i64, c: i64) -> i64 {
+    let lo: i64 = nblc_f(c, 1);
+    let n: i64 = nblc_f(c, 2) - lo;
+    if nbsc_eq(nblc_f(c, 0), ast_ident()) * (n >= 15) as i64 * (n <= 16) as i64 == 0 {
+        return 0;
+    }
+    let a: i64 = __mind_load_i64(buf + lo);
+    let b: i64 = __mind_load_i64(buf + lo + 8) & 281474976710655;
+    if nbsc_eq(a, 8313473862527180639) * nbsc_eq(b, 115858444808052) == 0 {
+        return 0;
+    }
+    if n == 15 {
+        return nbsc_eq(nblc_byte(buf, lo + 14), 56);
+    }
+    2 * nbsc_eq(nblc_byte(buf, lo + 14) * 256 + nblc_byte(buf, lo + 15), 12598)
+}
+// 1 iff store s writes bytes of the record, at each point.
+pub fn nbsc_store(cx: i64, s: i64, env: i64) -> i64 {
+    if nbsc_eq(nblc_f(s, 0), ast_call()) * nbsc_eq(nblc_f(s, 6), 2) == 0 {
+        return 0;
+    }
+    let bytes: i64 = nbsc_width(nbsc_w(cx, 0), nblc_f(s, 3));
+    if bytes == 0 {
+        return 0;
+    }
+    let args: i64 = nblc_f(s, 4);
+    if nbsc_free(cx, __mind_load_i64(args + 8), env) == 0 {
+        return 0;
+    }
+    let at: i64 = nbsc_eval(cx, __mind_load_i64(args), env);
+    // address - (P + WAY * y + 3 * x)
+    let moved: i64 = nbsa_add(nbsa_mul(nbsc_w(cx, 7), nbsa_atom(nbsa_y())), nbsa_atom(nbsa_x()), 3);
+    let rest: i64 = nbsa_add(at, nbsa_add(nbsc_w(cx, 8), moved, 1), 0 - 1);
+    let out: i64 = __mind_alloc(8);
+    if nbsa_number(rest, out) == 0 {
+        return 0;
+    }
+    let off: i64 = __mind_load_i64(out);
+    if (off < 0) as i64 + (off > 3 - bytes) as i64 != 0 {
+        return 0;
+    }
+    let bits: i64 = ((1 << bytes) - 1) << off;
+    if (nbsc_w(cx, 9) & bits) != 0 {
+        return 0;
+    }
+    if nbsc_piece(cx, nbsc_w(cx, 10), __mind_load_i64(args + 8), env, off, bytes, 0) != 1 {
+        return 0;
+    }
+    nbsc_set(cx, 9, nbsc_w(cx, 9) | bits) * nbsc_set(cx, 11, nbsc_w(cx, 11) + 1)
+}
+
+// ---- checks ----
+// The largest value of s in the box: s with the last point and the last row, when s grows by 3 and WAY
+// or by two small numbers of the source. 0 = not known. The smallest one is s at the first point.
+pub fn nbsc_far(cx: i64, s: i64) -> i64 {
+    let gx: i64 = nbsa_part(s, nbsa_x(), 1);
+    let gy: i64 = nbsa_part(s, nbsa_y(), 1);
+    let out: i64 = __mind_alloc(8);
+    if nbsa_number(gx, out) == 0 {
+        return 0;
+    }
+    let a: i64 = __mind_load_i64(out);
+    if (a < 0) as i64 + (a > 65536) as i64 != 0 {
+        return 0;
+    }
+    if nbsc_eq(a, 3) * nbsa_same(gy, nbsc_w(cx, 7)) == 0 {
+        if nbsa_number(gy, out) == 0 {
+            return 0;
+        }
+        if (__mind_load_i64(out) < 0) as i64 + (__mind_load_i64(out) > 65536) as i64 != 0 {
+            return 0;
+        }
+    }
+    nbsa_add(nbsa_add(nbsc_near(s), nbsa_mul(gx, nbsc_w(cx, 5)), 1), nbsa_mul(gy, nbsc_w(cx, 6)), 1)
+}
+pub fn nbsc_near(s: i64) -> i64 {
+    nbsa_part(nbsa_part(s, nbsa_x(), 0), nbsa_y(), 0)
+}
+pub fn nbsc_moves(cx: i64, s: i64) -> i64 {
+    let t: i64 = nbsc_w(cx, 1);
+    nbsa_has(t, s, nbsa_x()) + nbsa_has(t, s, nbsa_y())
+}
+// 1 iff `small OP large` (how: < <= == !=) holds at each point.
+pub fn nbsc_holds(cx: i64, how: i64, small: i64, large: i64) -> i64 {
+    let ms: i64 = nbsc_moves(cx, small);
+    let ml: i64 = nbsc_moves(cx, large);
+    if ms + ml == 0 {
+        return nbsc_said(cx, how, small, large);
+    }
+    if (ms * ml != 0) as i64 + (how > 1) as i64 != 0 {
+        return 0;
+    }
+    let s: i64 = if ms != 0 {
+        small
+    } else {
+        large
+    };
+    let near: i64 = nbsc_near(s);
+    let far: i64 = nbsc_far(cx, s);
+    if far == 0 {
+        return 0;
+    }
+    // near and far hold no counter, and s does not wrap between them.
+    if nbsc_moves(cx, near) + nbsc_moves(cx, far) + (nbsc_said(cx, 1, near, far) == 0) as i64 != 0 {
+        return 0;
+    }
+    if ms != 0 {
+        return nbsc_said(cx, how, far, large);
+    }
+    nbsc_said(cx, how, small, near)
+}
+// `X as u64`: X ; a number of the source that is not negative: itself ; else 0.
+pub fn nbsc_unsigned(cx: i64, e: i64) -> i64 {
+    let o: i64 = nbsc_open(e);
+    if nblc_f(o, 0) == ast_int_lit() {
+        let out: i64 = __mind_alloc(8);
+        if nbsa_number(nbsc_eval(cx, o, 0), out) * (__mind_load_i64(out) >= 0) as i64 == 1 {
+            return o;
+        }
+        return 0;
+    }
+    if nbsc_is_u64(cx, o) == 0 {
+        return 0;
+    }
+    nblc_f(o, 3)
+}
+pub fn nbsc_is_u64(cx: i64, e: i64) -> i64 {
+    if nbsc_eq(nblc_f(e, 0), ast_cast()) * nbsc_eq(nblc_f(e, 5) - nblc_f(e, 4), 3) == 0 {
+        return 0;
+    }
+    nbsc_eq(__mind_load_i64(nbsc_w(cx, 0) + nblc_f(e, 4)) & 16777215, 3421813)
+}
+// 1 iff the condition e is `want` at each point.
+pub fn nbsc_shows(cx: i64, e: i64, env: i64, want: i64, d: i64) -> i64 {
+    if d > 40 {
+        return 0;
+    }
+    let k: i64 = nblc_f(e, 0);
+    if k == ast_paren() {
+        return nbsc_shows(cx, nblc_f(e, 3), env, want, d + 1);
+    }
+    if k == ast_not() {
+        return nbsc_shows(cx, nblc_f(e, 3), env, 1 - want, d + 1);
+    }
+    if k == ast_if() {
+        // `A && B` is `if A { B } else { 0 }`, `A || B` is `if A { 1 } else { B }`.
+        let t: i64 = nbsc_only(nblc_f(e, 4));
+        let f: i64 = nbsc_only(nblc_f(e, 5));
+        if t * f == 0 {
+            return 0;
+        }
+        let one: i64 = nbsa_same(nbsc_eval(cx, t, 0), nbsa_num(1));
+        let zero: i64 = nbsa_same(nbsc_eval(cx, f, 0), nbsa_num(0));
+        if one * zero == 1 {
+            return nbsc_shows(cx, nblc_f(e, 3), env, want, d + 1);
+        }
+        // Both sides say it: `&&` that holds, `||` that does not.
+        if zero * want == 1 {
+            return nbsc_shows(cx, nblc_f(e, 3), env, 1, d + 1) * nbsc_shows(cx, t, env, 1, d + 1);
+        }
+        if one * (1 - want) == 1 {
+            return nbsc_shows(cx, nblc_f(e, 3), env, 0, d + 1) * nbsc_shows(cx, f, env, 0, d + 1);
+        }
+        return 0;
+    }
+    if nbsc_is_test(e) == 0 {
+        return 0;
+    }
+    let op: i64 = if want == 1 {
+        nblc_f(e, 6)
+    } else {
+        nbsc_not(nblc_f(e, 6))
+    };
+    let l: i64 = nbsc_open(nblc_f(e, 3));
+    let r: i64 = nbsc_open(nblc_f(e, 4));
+    let row: i64 = __mind_alloc(24);
+    if nbsc_is_u64(cx, l) + nbsc_is_u64(cx, r) == 0 {
+        if nbsc_turn(op, nbsc_eval(cx, l, env), nbsc_eval(cx, r, env), row) == 0 {
+            return 0;
+        }
+        return nbsc_holds(cx, __mind_load_i64(row), __mind_load_i64(row + 8), __mind_load_i64(row + 16));
+    }
+    // Without a sign: the same order when the smaller side is not negative.
+    let a: i64 = nbsc_unsigned(cx, l);
+    let b: i64 = nbsc_unsigned(cx, r);
+    if a * b == 0 {
+        return 0;
+    }
+    if nbsc_turn(op, nbsc_eval(cx, a, env), nbsc_eval(cx, b, env), row) == 0 {
+        return 0;
+    }
+    if __mind_load_i64(row) > 1 {
+        return 0;
+    }
+    nbsc_holds(cx, 1, nbsa_num(0), __mind_load_i64(row + 8)) * nbsc_holds(cx, __mind_load_i64(row), __mind_load_i64(row + 8), __mind_load_i64(row + 16))
+}
+// 1 iff the `if` s does nothing at any point: the arm that would run is empty.
+pub fn nbsc_quiet(cx: i64, s: i64, env: i64) -> i64 {
+    let none_then: i64 = nbsc_empty(nblc_f(s, 4));
+    let none_else: i64 = nbsc_empty(nblc_f(s, 5));
+    if none_then + none_else == 0 {
+        return 0;
+    }
+    nbsc_shows(cx, nblc_f(s, 3), env, none_then, 0)
+}
+pub fn nbsc_empty(b: i64) -> i64 {
+    if b == 0 {
+        return 1;
+    }
+    nbsc_eq(nblc_f(b, 0), ast_block()) * nbsc_eq(nblc_f(b, 6), 0)
+}
+
+// ---- one point ----
+// The statements 0..n of the inner body: 1 iff each is a binding, a store of the record or a check that does not fire.
+pub fn nbsc_point(cx: i64, b: i64, n: i64, env0: i64, y: i64, hy: i64, x: i64) -> i64 {
+    let mut env: i64 = env0;
+    let mut i: i64 = 0;
+    while i < n {
+        let s: i64 = nbsc_stmt(b, i);
+        let k: i64 = nblc_f(s, 0);
+        if k == ast_let() {
+            env = nbsc_body_let(cx, s, env, y, hy, x);
+            if env < 0 {
+                return 0;
+            }
+        } else {
+            let ok: i64 = if k == ast_if() {
+                nbsc_quiet(cx, s, env)
+            } else {
+                nbsc_store(cx, s, env)
+            };
+            if ok == 0 {
+                return 0;
+            }
+        }
+        i = i + 1;
+    }
+    // Each byte of the record has its store, and each part of the block's record is the value of one.
+    nbsc_eq(nbsc_w(cx, 9), 7) * nbsc_eq(nbsc_pieces(nbsc_w(cx, 10)), nbsc_w(cx, 11))
+}
+
+// The declared loop w against the counter behind the box (`end`) and the arguments of the block.
+pub fn nbsc_loops(cx: i64, w: i64, end: i64, p: i64, bytes: i64, way: i64, rows: i64) -> i64 {
+    if nbsc_counts(cx, w) == 0 {
+        return 0;
+    }
+    let y: i64 = nblc_f(nblc_f(w, 3), 3);
+    let hy: i64 = nbsc_open(nblc_f(nblc_f(w, 3), 4));
+    let body: i64 = nblc_f(w, 4);
+    let k: i64 = nblc_f(body, 6) - 2;
+    if k < 1 {
+        return 0;
+    }
+    let v: i64 = nbsc_stmt(body, k);
+    let start: i64 = nbsc_stmt(body, k - 1);
+    if nbsc_eq(nblc_f(v, 0), ast_while()) * nbsc_eq(nblc_f(start, 0), ast_let()) == 0 {
+        return 0;
+    }
+    if nbsc_counts(cx, v) == 0 {
+        return 0;
+    }
+    let x: i64 = nblc_f(nblc_f(v, 3), 3);
+    let hx: i64 = nbsc_open(nblc_f(nblc_f(v, 3), 4));
+    let inner: i64 = nblc_f(v, 4);
+    let m: i64 = nblc_f(inner, 6) - 1;
+    if nbsc_text(cx, nblc_f(start, 3), x) * nbsc_wide(cx, nblc_f(start, 4)) * (1 - nbsc_text(cx, x, y)) * (1 - nbsc_text(cx, x, hy)) * (1 - nbsc_text(cx, x, hx)) == 0 {
+        return 0;
+    }
+    let y0: i64 = nbsc_eval(cx, y, 0);
+    let top: i64 = nbsc_eval(cx, hy, 0);
+    if nbsc_eq(nblc_f(end, 0), ast_assign()) * nbsc_text(cx, nblc_f(end, 3), y) * nbsa_same(nbsc_eval(cx, nblc_f(end, 5), 0), top) == 0 {
+        return 0;
+    }
+    // Row y of the box: the bindings, then the begin and the bound of the inner loop.
+    let mut env: i64 = nbsc_bind(0, y, nbsa_add(y0, nbsa_atom(nbsa_y()), 1), 0, 0);
+    let mut j: i64 = 0;
+    while j < k - 1 {
+        let s: i64 = nbsc_stmt(body, j);
+        if nblc_f(s, 0) != ast_let() {
+            return 0;
+        }
+        env = nbsc_body_let(cx, s, env, y, hy, x);
+        if env < 0 {
+            return 0;
+        }
+        j = j + 1;
+    }
+    let lo: i64 = nbsc_eval(cx, nblc_f(start, 5), env);
+    let hi: i64 = nbsc_eval(cx, hx, env);
+    if (lo == 0) as i64 + (hi == 0) as i64 + (y0 == 0) as i64 + (top == 0) as i64 != 0 {
+        return 0;
+    }
+    if nbsc_moves(cx, lo) + nbsc_moves(cx, hi) != 0 {
+        return 0;
+    }
+    let one: i64 = nbsa_num(1);
+    let points: i64 = nbsa_add(nbsa_add(hi, lo, 0 - 1), one, 0 - 1);
+    let lines: i64 = nbsa_add(nbsa_add(top, y0, 0 - 1), one, 0 - 1);
+    let three: i64 = nbsa_num(3);
+    // From the first record to the last one.
+    let span: i64 = nbsa_add(nbsa_mul(way, lines), nbsa_mul(three, points), 1);
+    // "%arlo" and "%arhi"
+    let first: i64 = nbsc_edge(cx, 478560805157, 5);
+    let last: i64 = nbsa_add(nbsc_edge(cx, 452723892517, 5), span, 0 - 1);
+    if nbsc_small(cx, points) * nbsc_small(cx, lines) * nbsc_small(cx, way) == 0 {
+        return 0;
+    }
+    if nbsa_same(bytes, nbsa_mul(three, nbsa_add(points, one, 1))) * nbsa_same(rows, nbsa_add(lines, one, 1)) == 0 {
+        return 0;
+    }
+    if nbsc_said(cx, 1, first, p) * nbsc_said(cx, 1, p, last) == 0 {
+        return 0;
+    }
+    let _s: i64 = nbsc_set(cx, 5, points) + nbsc_set(cx, 6, lines) + nbsc_set(cx, 7, way) + nbsc_set(cx, 8, p);
+    env = nbsc_bind(env, x, nbsa_add(lo, nbsa_atom(nbsa_x()), 1), 0, 0);
+    nbsc_point(cx, inner, m, env, y, hy, x)
+}

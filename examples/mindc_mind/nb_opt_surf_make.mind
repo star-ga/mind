@@ -1,0 +1,262 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The box rule (nb_opt_surf.mind), part 3: the new tree, and the way through the statements of a
+// function. nbsu_fn stands in the place of nbrw_fn (nb_opt_rows_make.mind): boxes first, then the
+// rows of what is left. The loops behind a box stay as they are: they stand in an `if` with the mark
+// nbrw_row_if, which the row rule and the row test (nb_loop_test.mind) do not go into.
+// PART RULE: intrinsics and other parts only.
+
+import nb_ast;
+import nb_opt_drop;
+import nb_opt_level;
+import nb_opt_licm_facts;
+import nb_opt_private;
+import nb_opt_rows_env;
+import nb_opt_rows_make;
+import nb_opt_rows_test;
+import nb_opt_surf;
+import nb_opt_surf_ask;
+import nb_opt_surf_form;
+import nb_opt_surf_read;
+import nb_parse_node;
+
+// Boxes of one function: each has names of its own.
+pub fn nbsu_fn_cap() -> i64 {
+    8
+}
+// The statements that stand for a loop with a box: four bindings, the test, the `if` around the loop.
+pub fn nbsu_size() -> i64 {
+    6
+}
+
+// The leaf of name k of the record (nb_opt_surf_ask.mind), once more.
+pub fn nbsu_leaf(bx: i64, k: i64) -> i64 {
+    nbrw_again(nbsu_w(bx, k))
+}
+// A call of the kernel whose five letters are the number `name`.
+pub fn nbsu_call(buf: i64, at: i64, name: i64, args: i64, n: i64) -> i64 {
+    let t: i64 = __mind_alloc(16);
+    __mind_store_i64(t, name);
+    __mind_store_i64(t + 8, 0);
+    ast_new_call(at, at, nbrw_leaf(buf, t, 5), args, n)
+}
+
+// `%box3(%P, %C * 3 + 3, %S, %N + 1, RECORD); Y = HY;`
+pub fn nbsu_draw(buf: i64, bx: i64, at: i64) -> i64 {
+    let ry: i64 = nbsu_w(bx, 0);
+    let args: i64 = __mind_alloc(40);
+    __mind_store_i64(args, nbsu_leaf(bx, 12));
+    __mind_store_i64(args + 8, nbrw_op(op_add(), nbrw_op(op_mul(), nbsu_leaf(bx, 7), nbrw_int(3)), nbrw_int(3)));
+    __mind_store_i64(args + 16, nbsu_leaf(bx, 9));
+    __mind_store_i64(args + 24, nbrw_op(op_add(), nbsu_leaf(bx, 8), nbrw_int(1)));
+    __mind_store_i64(args + 32, nbsu_w(bx, 13));
+    let end: i64 = ast_new_leaf(ast_assign(), at, at);
+    __mind_store_i64(end + 24, nbrw_again(nbrw_w(ry, 4)));
+    __mind_store_i64(end + 40, nbrw_w(ry, 11));
+    let sa: i64 = __mind_alloc(16);
+    // "%box3"
+    __mind_store_i64(sa, nbsu_call(buf, at, 221063897637, args, 5));
+    __mind_store_i64(sa + 8, end);
+    sa
+}
+
+// `let %P = ADDRESS; if %P >= %arlo() { if %P <= %arhi() - %D { .. } }`, two statements, with the name
+// %A or %B where the address holds that side.
+pub fn nbsu_place(buf: i64, bx: i64, at: i64) -> i64 {
+    let mut p: i64 = nbsu_w(bx, 6);
+    let mut i: i64 = 0;
+    while i < nbsu_w(bx, 15) {
+        let side: i64 = nbsu_w(bx, 14) + i * 24;
+        p = nbsu_named(buf, p, __mind_load_i64(side), nbrw_again(__mind_load_i64(side + 8)));
+        i = i + 1;
+    }
+    // "%arhi" and "%arlo"
+    let last: i64 = nbrw_op(op_sub(), nbsu_call(buf, at, 452723892517, 0, 0), nbsu_leaf(bx, 11));
+    let up: i64 = nbrw_if(at, nbrw_op(op_le(), nbsu_leaf(bx, 12), last), nbsu_draw(buf, bx, at), 2);
+    let sa: i64 = __mind_alloc(16);
+    __mind_store_i64(sa, nbrw_let(at, nbsu_w(bx, 12), p));
+    __mind_store_i64(sa + 8, nbrw_under(at, nbrw_op(op_ge(), nbsu_leaf(bx, 12), nbsu_call(buf, at, 478560805157, 0, 0)), up));
+    sa
+}
+
+// The questions around the n statements of sa, the last one innermost.
+pub fn nbsu_asked(bx: i64, at: i64, i: i64, sa: i64, n: i64) -> i64 {
+    let ry: i64 = nbsu_w(bx, 0);
+    let s: i64 = nbrw_if(at, __mind_load_i64(nbrw_w(ry, 17) + i * 8), sa, n);
+    if i == 0 {
+        return s;
+    }
+    let one: i64 = __mind_alloc(8);
+    __mind_store_i64(one, s);
+    nbsu_asked(bx, at, i - 1, one, 1)
+}
+
+// `if %O >= 0 { if %O <= 2147483647 { let %D = ..; the sides; the questions } }`
+pub fn nbsu_test(buf: i64, bx: i64, w: i64) -> i64 {
+    let at: i64 = nbl_f(w, 1);
+    let ry: i64 = nbsu_w(bx, 0);
+    let sides: i64 = nbsu_w(bx, 15);
+    let asks: i64 = nbrw_w(ry, 18);
+    let sa: i64 = __mind_alloc((sides * 2 + 3) * 8);
+    let far: i64 = nbrw_op(op_add(), nbrw_op(op_mul(), nbsu_leaf(bx, 9), nbsu_leaf(bx, 8)), nbrw_op(op_mul(), nbsu_leaf(bx, 7), nbrw_int(3)));
+    __mind_store_i64(sa, nbrw_let(at, nbsu_w(bx, 11), far));
+    let mut n: i64 = 1;
+    let mut i: i64 = 0;
+    while i < sides {
+        let side: i64 = nbsu_w(bx, 14) + i * 24;
+        __mind_store_i64(sa + n * 8, nbrw_let(at, __mind_load_i64(side + 8), __mind_load_i64(side)));
+        let large: i64 = nbrw_op(op_add(), nbrw_again(__mind_load_i64(side + 8)), __mind_load_i64(nbsu_w(bx, 16) + i * 8));
+        __mind_store_i64(sa + n * 8 + 8, nbrw_let(at, __mind_load_i64(side + 16), large));
+        n = n + 2;
+        i = i + 1;
+    }
+    let place: i64 = nbsu_place(buf, bx, at);
+    let all: i64 = if asks > 0 {
+        __mind_store_i64(sa + n * 8, nbsu_asked(bx, at, asks - 1, place, 2));
+        n + 1
+    } else {
+        __mind_store_i64(sa + n * 8, __mind_load_i64(place));
+        __mind_store_i64(sa + n * 8 + 8, __mind_load_i64(place + 8));
+        n + 2
+    };
+    let small: i64 = nbrw_if(at, nbrw_op(op_le(), nbsu_leaf(bx, 10), nbrw_int(2147483647)), sa, all);
+    nbrw_under(at, nbrw_op(op_ge(), nbsu_leaf(bx, 10), nbrw_int(0)), small)
+}
+
+// HX - 1 - LO, with two numbers worked out.
+pub fn nbsu_less(buf: i64, hi: i64, lo: i64) -> i64 {
+    nbsu_op(buf, op_sub(), nbsu_op(buf, op_sub(), hi, nbrw_int(1)), lo)
+}
+
+// The group in the place of While w (kind -20 with its statements, as nbl_group makes it).
+pub fn nbsu_group(buf: i64, bx: i64, w: i64) -> i64 {
+    let at: i64 = nbl_f(w, 1);
+    let ry: i64 = nbsu_w(bx, 0);
+    let sa: i64 = __mind_alloc(nbsu_size() * 8);
+    __mind_store_i64(sa, nbrw_let(at, nbsu_w(bx, 7), nbsu_less(buf, nbsu_w(bx, 3), nbsu_w(bx, 4))));
+    __mind_store_i64(sa + 8, nbrw_let(at, nbsu_w(bx, 8), nbsu_less(buf, nbrw_w(ry, 11), nbrw_again(nbrw_w(ry, 4)))));
+    __mind_store_i64(sa + 16, nbrw_let(at, nbsu_w(bx, 9), nbsu_w(bx, 5)));
+    let all: i64 = nbrw_op(op_bitor(), nbrw_op(op_bitor(), nbsu_leaf(bx, 7), nbsu_leaf(bx, 8)), nbsu_leaf(bx, 9));
+    __mind_store_i64(sa + 24, nbrw_let(at, nbsu_w(bx, 10), all));
+    __mind_store_i64(sa + 32, nbsu_test(buf, bx, w));
+    // The loops as written, in an `if` of their own: what the hoist puts in front of them waits there too.
+    __mind_store_i64(sa + 40, nbrw_under(at, nbl_f(w, 3), w));
+    let g: i64 = nbl_with(w, 0, 0 - 20);
+    __mind_store_i64(g + 24, sa);
+    __mind_store_i64(g + 48, nbsu_size());
+    g
+}
+
+// ---- the statements of a function ----
+// The walk: 0 buf, 1 fn node, 2 facts of its body, 3 the emitted fns, 4 their count, 5 the boxes so far.
+pub fn nbsu_go(g: i64, s: i64, d: i64) -> i64 {
+    if s == 0 {
+        return s;
+    }
+    if d > 64 {
+        return s;
+    }
+    let k: i64 = nbl_f(s, 0);
+    if k == ast_block() {
+        return nbsu_go_block(g, s, d + 1);
+    }
+    if k == ast_while() {
+        let n: i64 = nbl_f(g, 5);
+        let bx: i64 = if n < nbsu_fn_cap() {
+            nbsu_pair(nbl_f(g, 0), nbl_f(g, 1), nbl_f(g, 2), s, nbl_f(g, 3), nbl_f(g, 4), n)
+        } else {
+            0
+        };
+        if bx != 0 {
+            __mind_store_i64(g + 40, n + 1);
+            return nbsu_group(nbl_f(g, 0), bx, s);
+        }
+        return nbl_rebody(s, nbl_f(s, 4), nbsu_go(g, nbl_f(s, 4), d + 1));
+    }
+    if k != ast_if() {
+        return s;
+    }
+    let t: i64 = nbsu_go(g, nbl_f(s, 4), d + 1);
+    let e: i64 = nbsu_go(g, nbl_f(s, 5), d + 1);
+    if (t == nbl_f(s, 4)) as i64 * (e == nbl_f(s, 5)) as i64 == 1 {
+        return s;
+    }
+    nbl_with(nbl_with(s, 4, t), 5, e)
+}
+pub fn nbsu_go_block(g: i64, blk: i64, d: i64) -> i64 {
+    let n: i64 = nbl_f(blk, 6);
+    let sa: i64 = nbl_f(blk, 3);
+    let outs: i64 = __mind_alloc(n * 8 + 8);
+    let mut total: i64 = 0;
+    let mut same: i64 = 1;
+    let mut i: i64 = 0;
+    while i < n {
+        let s: i64 = __mind_load_i64(sa + i * 8);
+        let r: i64 = nbsu_go(g, s, d);
+        __mind_store_i64(outs + i * 8, r);
+        same = same * nbrw_eq(r, s);
+        total = total + nbrw_count(r);
+        i = i + 1;
+    }
+    if same == 1 {
+        return blk;
+    }
+    let arr: i64 = __mind_alloc(total * 8 + 8);
+    let mut p: i64 = 0;
+    let mut j: i64 = 0;
+    while j < n {
+        p = p + nbrw_put(arr + p * 8, __mind_load_i64(outs + j * 8), 0);
+        j = j + 1;
+    }
+    nbl_with(nbl_with(blk, 3, arr), 6, total)
+}
+
+// The fn node with its boxes, or f itself.
+pub fn nbsu_boxes(buf: i64, f: i64, fns: i64, n_fns: i64, user_lo: i64) -> i64 {
+    let body: i64 = nbl_f(f, 5);
+    if body == 0 {
+        return f;
+    }
+    if nbl_f(body, 0) != ast_block() {
+        return f;
+    }
+    let fnf: i64 = nbl_facts(body);
+    if nbl_facts_unknown(fnf) == 1 {
+        return f;
+    }
+    let g: i64 = __mind_alloc(48);
+    __mind_store_i64(g, buf);
+    __mind_store_i64(g + 8, f);
+    __mind_store_i64(g + 16, fnf);
+    __mind_store_i64(g + 24, fns);
+    __mind_store_i64(g + 32, n_fns);
+    __mind_store_i64(g + 40, 0);
+    let nb: i64 = nbsu_go_block(g, body, 0);
+    if nb == body {
+        return f;
+    }
+    // A box is not written in the order of the loops: only in memory of this process.
+    if nbop_alone(buf, fns, n_fns, user_lo) == 0 {
+        return f;
+    }
+    if nbsc_ok(buf, f, nb) == 0 {
+        let _d: i64 = nbdr_tell(nbdr_rows(), nbl_f(body, 1));
+        return f;
+    }
+    nbl_with(f, 5, nb)
+}
+
+// ---- the call of the lowering ----
+// The fn node that the lowering compiles for f, as nbrw_fn says it: under OptLevel::Full, in a
+// function of the user, in an image whose memory no other part lays out.
+pub fn nbsu_fn(buf: i64, f: i64, flags: i64, fns: i64, n_fns: i64, ctx: i64, user_lo: i64) -> i64 {
+    let on: i64 = ((flags & nbo_flag_full()) != 0) as i64 * (ctx == 0) as i64 * (nbl_f(nbl_f(f, 3), 1) >= user_lo) as i64;
+    let g: i64 = if on == 1 {
+        nbsu_boxes(buf, f, fns, n_fns, user_lo)
+    } else {
+        f
+    };
+    nbrw_fn(buf, g, flags, fns, n_fns, ctx, user_lo)
+}

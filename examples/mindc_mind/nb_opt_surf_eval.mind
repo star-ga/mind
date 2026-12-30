@@ -1,0 +1,338 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The box rule (nb_opt_surf.mind), the second reading, part 2: what a name and an expression are, and
+// what the questions in front of a box say. Nothing here is taken from the rule.
+//
+// A frame of names: [parent, lo, hi, sum (0 = not known), 1 when the value is the same at each point
+// of the box, its expression (0 = the frame has none), the frames of that one]. A name that no frame holds comes from around the loops: an atom of its own, and the
+// same at each point, since the reading refuses every store to a name but the two counters'.
+//
+// A question that holds is kept as small OP large: [0 for <, 1 for <=, 2 for ==, 3 for !=, sum, sum].
+// PART RULE: intrinsics and other parts only.
+
+import nb_ast;
+import nb_float_lit;
+import nb_opt_licm_scan;
+import nb_opt_surf_sums;
+
+// The cell of the reading: 0 buf, 1 the atoms, 2 the questions (3 words each), 3 their count, 4 steps
+// left, 5 the points of a row less one, 6 the rows less one, 7 the way, 8 the first byte, 9 the bytes
+// of the record that the stores cover, 10 the record that the block gets, 11 the count of the stores.
+pub fn nbsc_w(cx: i64, k: i64) -> i64 {
+    __mind_load_i64(cx + k * 8)
+}
+pub fn nbsc_set(cx: i64, k: i64, v: i64) -> i64 {
+    __mind_store_i64(cx + k * 8, v);
+    1
+}
+pub fn nbsc_new(buf: i64) -> i64 {
+    let cx: i64 = __mind_alloc(12 * 8);
+    let mut i: i64 = 0;
+    while i < 12 {
+        __mind_store_i64(cx + i * 8, 0);
+        i = i + 1;
+    }
+    __mind_store_i64(cx, buf);
+    __mind_store_i64(cx + 8, nbsa_table(buf));
+    __mind_store_i64(cx + 16, __mind_alloc(32 * 24));
+    __mind_store_i64(cx + 32, 20000);
+    cx
+}
+pub fn nbsc_eq(a: i64, b: i64) -> i64 {
+    (a == b) as i64
+}
+
+pub fn nbsc_bind(env: i64, leaf: i64, sum: i64, free: i64, e: i64) -> i64 {
+    let f: i64 = __mind_alloc(56);
+    __mind_store_i64(f, env);
+    __mind_store_i64(f + 8, nblc_f(leaf, 1));
+    __mind_store_i64(f + 16, nblc_f(leaf, 2));
+    __mind_store_i64(f + 24, sum);
+    __mind_store_i64(f + 32, free);
+    __mind_store_i64(f + 40, e);
+    __mind_store_i64(f + 48, env);
+    f
+}
+pub fn nbsc_find(cx: i64, env: i64, leaf: i64) -> i64 {
+    let mut f: i64 = env;
+    while f != 0 {
+        if nblc_hits(nbsc_w(cx, 0), leaf, __mind_load_i64(f + 8), __mind_load_i64(f + 16)) == 1 {
+            return f;
+        }
+        f = __mind_load_i64(f);
+    }
+    0
+}
+// 1 iff a value of this type keeps its 64 bits: no type, the empty one of a range, or i64.
+pub fn nbsc_wide(cx: i64, t: i64) -> i64 {
+    if t == 0 {
+        return 1;
+    }
+    let n: i64 = nblc_f(t, 2) - nblc_f(t, 1);
+    if n == 0 {
+        return 1;
+    }
+    nbsc_eq(n, 3) * nbsc_eq(__mind_load_i64(nbsc_w(cx, 0) + nblc_f(t, 1)) & 16777215, 3421801)
+}
+
+pub fn nbsc_open(e: i64) -> i64 {
+    if nblc_f(e, 0) == ast_paren() {
+        return nbsc_open(nblc_f(e, 3));
+    }
+    e
+}
+
+// 1 iff the operation e can not stop the program: each one but `/` and `%`, and these by a number of
+// the source above 0.
+pub fn nbsc_total(cx: i64, e: i64) -> i64 {
+    if (nblc_f(e, 6) - op_div()) * (nblc_f(e, 6) - op_mod()) != 0 {
+        return 1;
+    }
+    let d: i64 = nblc_f(e, 4);
+    if nblc_f(d, 0) != ast_int_lit() {
+        return 0;
+    }
+    let out: i64 = __mind_alloc(8);
+    nbsa_number(nbsc_literal(cx, d), out) * (__mind_load_i64(out) > 0) as i64
+}
+pub fn nbsc_literal(cx: i64, e: i64) -> i64 {
+    if nblc_f(e, 4) == 1 {
+        return nbsa_num(nblc_f(e, 3));
+    }
+    nbsa_num(parse_int_span(nbsc_w(cx, 0), nblc_f(e, 1), nblc_f(e, 2), 0))
+}
+
+// ---- the value of an expression ----
+// Its sum, or 0: not known, not a number of 64 bits, a read of memory, or one that can stop. The two ends
+// of the arena, `%arlo()` and `%arhi()`, are atoms of their own.
+pub fn nbsc_eval(cx: i64, e: i64, env: i64) -> i64 {
+    let left: i64 = nbsc_w(cx, 4);
+    if (left <= 0) as i64 + (e == 0) as i64 != 0 {
+        return 0;
+    }
+    let _l: i64 = nbsc_set(cx, 4, left - 1);
+    // The type word: 64, or 0 for a node that has none (a literal, a node of the rule).
+    if nblc_f(e, 7) * (nblc_f(e, 7) - 64) != 0 {
+        return 0;
+    }
+    let k: i64 = nblc_f(e, 0);
+    if k == ast_int_lit() {
+        return nbsc_literal(cx, e);
+    }
+    if k == ast_call() {
+        if nblc_f(e, 6) != 0 {
+            return 0;
+        }
+        return nbsc_edge(cx, __mind_load_i64(nbsc_w(cx, 0) + nblc_f(nblc_f(e, 3), 1)) & 1099511627775, nblc_f(nblc_f(e, 3), 2) - nblc_f(nblc_f(e, 3), 1));
+    }
+    if k == ast_ident() {
+        let f: i64 = nbsc_find(cx, env, e);
+        if f != 0 {
+            return __mind_load_i64(f + 24);
+        }
+        return nbsa_name(nbsc_w(cx, 1), e);
+    }
+    if k == ast_paren() {
+        return nbsc_eval(cx, nblc_f(e, 3), env);
+    }
+    if k != ast_binop() {
+        return 0;
+    }
+    if nbsc_total(cx, e) == 0 {
+        return 0;
+    }
+    let a: i64 = nbsc_eval(cx, nblc_f(e, 3), env);
+    let b: i64 = nbsc_eval(cx, nblc_f(e, 4), env);
+    let op: i64 = nblc_f(e, 6);
+    if op == op_add() {
+        return nbsa_add(a, b, 1);
+    }
+    if op == op_sub() {
+        return nbsa_add(a, b, 0 - 1);
+    }
+    if op == op_mul() {
+        return nbsa_mul(a, b);
+    }
+    if (op >= op_lt()) as i64 * (op <= op_ne()) as i64 == 1 {
+        return 0;
+    }
+    nbsa_other(nbsc_w(cx, 1), op, a, b)
+}
+
+// The atom of an end of the arena, by the letters of the call; 0 for each other one. No name of a program
+// begins with `%`.
+pub fn nbsc_edge(cx: i64, word: i64, n: i64) -> i64 {
+    if n != 5 {
+        return 0;
+    }
+    // "%arlo" and "%arhi"
+    if word == 478560805157 {
+        return nbsa_other(nbsc_w(cx, 1), 100, nbsa_num(0), nbsa_num(0));
+    }
+    if word == 452723892517 {
+        return nbsa_other(nbsc_w(cx, 1), 101, nbsa_num(0), nbsa_num(0));
+    }
+    0
+}
+
+// 1 iff the value of e is the same at each point of the box, by its names alone, of any type, and it can not
+// stop. A call, a read of memory and every kind that is not named here: no.
+pub fn nbsc_free(cx: i64, e: i64, env: i64) -> i64 {
+    if e == 0 {
+        return 0;
+    }
+    let k: i64 = nblc_f(e, 0);
+    if (k == ast_int_lit()) as i64 + (k == ast_float_lit()) as i64 == 1 {
+        return 1;
+    }
+    if k == ast_ident() {
+        let f: i64 = nbsc_find(cx, env, e);
+        if f == 0 {
+            return 1;
+        }
+        return __mind_load_i64(f + 32);
+    }
+    if (k == ast_paren()) as i64 + (k == ast_neg()) as i64 + (k == ast_not()) as i64 + (k == ast_cast()) as i64 == 1 {
+        return nbsc_free(cx, nblc_f(e, 3), env);
+    }
+    if k == ast_binop() {
+        return nbsc_total(cx, e) * nbsc_free(cx, nblc_f(e, 3), env) * nbsc_free(cx, nblc_f(e, 4), env);
+    }
+    if k == ast_if() {
+        return nbsc_free(cx, nblc_f(e, 3), env) * nbsc_free(cx, nbsc_only(nblc_f(e, 4)), env) * nbsc_free(cx, nbsc_only(nblc_f(e, 5)), env);
+    }
+    0
+}
+// The one expression of a block, or 0.
+pub fn nbsc_only(b: i64) -> i64 {
+    if b == 0 {
+        return 0;
+    }
+    if nbsc_eq(nblc_f(b, 0), ast_block()) * nbsc_eq(nblc_f(b, 6), 1) == 0 {
+        return 0;
+    }
+    __mind_load_i64(nblc_f(b, 3))
+}
+
+// ---- questions ----
+// `a OP b` as [how, small, large] in `out`; 0 = no comparison of two known numbers.
+pub fn nbsc_turn(op: i64, a: i64, b: i64, out: i64) -> i64 {
+    if (a == 0) as i64 + (b == 0) as i64 != 0 {
+        return 0;
+    }
+    let down: i64 = nbsc_eq(op, op_gt()) + nbsc_eq(op, op_ge());
+    let how: i64 = if nbsc_eq(op, op_lt()) + nbsc_eq(op, op_gt()) == 1 {
+        0
+    } else {
+        if nbsc_eq(op, op_le()) + nbsc_eq(op, op_ge()) == 1 {
+            1
+        } else {
+            if op == op_eq() {
+                2
+            } else {
+                3
+            }
+        }
+    };
+    __mind_store_i64(out, how);
+    if down == 1 {
+        __mind_store_i64(out + 8, b);
+        __mind_store_i64(out + 16, a)
+    } else {
+        __mind_store_i64(out + 8, a);
+        __mind_store_i64(out + 16, b)
+    }
+    1
+}
+// The comparison that holds when op does not.
+pub fn nbsc_not(op: i64) -> i64 {
+    if op == op_lt() {
+        return op_ge();
+    }
+    if op == op_ge() {
+        return op_lt();
+    }
+    if op == op_gt() {
+        return op_le();
+    }
+    if op == op_le() {
+        return op_gt();
+    }
+    if op == op_eq() {
+        return op_ne();
+    }
+    op_eq()
+}
+pub fn nbsc_is_test(e: i64) -> i64 {
+    nbsc_eq(nblc_f(e, 0), ast_binop()) * (nblc_f(e, 6) >= op_lt()) as i64 * (nblc_f(e, 6) <= op_ne()) as i64
+}
+// The condition e holds from here on; 0 = it is none that the reading knows.
+pub fn nbsc_learn(cx: i64, e: i64, env: i64) -> i64 {
+    let n: i64 = nbsc_w(cx, 3);
+    if (n >= 32) as i64 + (nbsc_is_test(e) == 0) as i64 != 0 {
+        return 0;
+    }
+    let row: i64 = nbsc_w(cx, 2) + n * 24;
+    let l: i64 = nbsc_eval(cx, nblc_f(e, 3), env);
+    let r: i64 = nbsc_eval(cx, nblc_f(e, 4), env);
+    if nbsc_turn(nblc_f(e, 6), l, r, row) == 0 {
+        return 0;
+    }
+    nbsc_set(cx, 3, n + 1)
+}
+// 1 iff a question said it, in these sums.
+pub fn nbsc_said(cx: i64, how: i64, small: i64, large: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < nbsc_w(cx, 3) {
+        let row: i64 = nbsc_w(cx, 2) + i * 24;
+        if __mind_load_i64(row) == how {
+            if nbsa_same(__mind_load_i64(row + 8), small) * nbsa_same(__mind_load_i64(row + 16), large) == 1 {
+                return 1;
+            }
+        }
+        i = i + 1;
+    }
+    0
+}
+// 1 iff s lies between 0 and 2^31 - 1: a question said so of it, or of an `|` that it is a side of (no
+// bit of a side is missing in the `|`, the sign neither).
+pub fn nbsc_small(cx: i64, s: i64) -> i64 {
+    let mut i: i64 = 0;
+    let out: i64 = __mind_alloc(8);
+    while i < nbsc_w(cx, 3) {
+        let row: i64 = nbsc_w(cx, 2) + i * 24;
+        let q: i64 = __mind_load_i64(row + 8);
+        if nbsc_eq(__mind_load_i64(row), 1) * nbsa_number(__mind_load_i64(row + 16), out) == 1 {
+            if (__mind_load_i64(out) <= 2147483647) as i64 * nbsc_said(cx, 1, nbsa_num(0), q) * nbsc_side_of(cx, q, s, 0) == 1 {
+                return 1;
+            }
+        }
+        i = i + 1;
+    }
+    0
+}
+pub fn nbsc_side_of(cx: i64, q: i64, s: i64, d: i64) -> i64 {
+    if nbsa_same(q, s) == 1 {
+        return 1;
+    }
+    if d > 8 {
+        return 0;
+    }
+    // One atom alone, and it is an `|`.
+    if (nbsa_n(q) != 1) as i64 != 0 {
+        return 0;
+    }
+    if (nbsa_factor(q, 0) != 1) as i64 + (nbsa_product(q, 0) > 32767) as i64 + (nbsa_product(q, 0) < 3) as i64 != 0 {
+        return 0;
+    }
+    let r: i64 = nbsa_row(nbsc_w(cx, 1), nbsa_product(q, 0));
+    if __mind_load_i64(r) != 2 + op_bitor() {
+        return 0;
+    }
+    if nbsc_side_of(cx, __mind_load_i64(r + 8), s, d + 1) == 1 {
+        return 1;
+    }
+    nbsc_side_of(cx, __mind_load_i64(r + 16), s, d + 1)
+}

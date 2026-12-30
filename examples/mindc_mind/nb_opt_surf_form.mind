@@ -1,0 +1,191 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The box rule (nb_opt_surf.mind), part 1: expressions of a pair of loops. An address or a side of
+// a check is a tree in the names around the outer loop and in the two counters (nbrw_outer of
+// nb_opt_rows_form.mind). Here: how such a tree grows with one counter, as a tree of its own, and
+// the tree with another tree in the place of a name.
+//
+// Sums, differences and products of 64-bit numbers wrap at 2^64, and the growth is exact in that
+// arithmetic, as for a row.
+// PART RULE: intrinsics and other parts only.
+
+import nb_ast;
+import nb_opt_licm_facts;
+import nb_opt_rows_env;
+import nb_opt_rows_form;
+import nb_opt_rows_test;
+
+pub fn nbsu_is(e: i64, v: i64, buf: i64) -> i64 {
+    if nbl_f(e, 0) != ast_int_lit() {
+        return 0;
+    }
+    nbrw_equal(nbrw_lit(buf, e), v)
+}
+
+// a OP b for sums, differences and products, without the 0 and the 1 that say nothing, and with
+// two numbers worked out.
+pub fn nbsu_op(buf: i64, op: i64, a: i64, b: i64) -> i64 {
+    let na: i64 = nbrw_equal(nbl_f(a, 0), ast_int_lit());
+    let nb: i64 = nbrw_equal(nbl_f(b, 0), ast_int_lit());
+    if na * nb == 1 {
+        let x: i64 = nbrw_lit(buf, a);
+        let y: i64 = nbrw_lit(buf, b);
+        if op == op_add() {
+            return nbrw_int(x + y);
+        }
+        if op == op_sub() {
+            return nbrw_int(x - y);
+        }
+        return nbrw_int(x * y);
+    }
+    if nbsu_is(b, 0, buf) == 1 {
+        if op == op_mul() {
+            return b;
+        }
+        return a;
+    }
+    if op == op_mul() {
+        if nbsu_is(b, 1, buf) == 1 {
+            return a;
+        }
+        if nbsu_is(a, 1, buf) == 1 {
+            return b;
+        }
+        if nbsu_is(a, 0, buf) == 1 {
+            return a;
+        }
+    }
+    if op == op_add() {
+        if nbsu_is(a, 0, buf) == 1 {
+            return b;
+        }
+    }
+    nbrw_op(op, a, b)
+}
+
+// 1 iff e has one value in the whole box: no name in it is one that the outer loop changes. The
+// counters are such names. e comes from nbrw_outer, so all of its names are from around the loop.
+pub fn nbsu_fixed(ry: i64, e: i64) -> i64 {
+    nbrw_fixed(ry, e, 0)
+}
+
+// How e grows when counter c takes one step and the counter `other` stays, as a tree; 0 = not known,
+// or by another number at each place. `ry` = the record of the outer loop.
+pub fn nbsu_growth(ry: i64, e: i64, c: i64, other: i64) -> i64 {
+    let buf: i64 = nbrw_w(ry, 0);
+    let k: i64 = nbl_f(e, 0);
+    if nbsu_fixed(ry, e) == 1 {
+        return nbrw_int(0);
+    }
+    if nbrw_wide_node(e) == 0 {
+        return 0;
+    }
+    if k == ast_ident() {
+        let mine: i64 = nbl_named(buf, e, nbl_f(c, 1), nbl_f(c, 2));
+        if mine + nbl_named(buf, e, nbl_f(other, 1), nbl_f(other, 2)) == 0 {
+            return 0;
+        }
+        return nbrw_int(mine);
+    }
+    if k == ast_paren() {
+        return nbsu_growth(ry, nbl_f(e, 3), c, other);
+    }
+    if k != ast_binop() {
+        return 0;
+    }
+    let op: i64 = nbl_f(e, 6);
+    if op > op_mul() {
+        return 0;
+    }
+    let l: i64 = nbsu_growth(ry, nbl_f(e, 3), c, other);
+    if l == 0 {
+        return 0;
+    }
+    let r: i64 = nbsu_growth(ry, nbl_f(e, 4), c, other);
+    if r == 0 {
+        return 0;
+    }
+    if op != op_mul() {
+        return nbsu_op(buf, op, l, r);
+    }
+    // A product: one side is the same in the whole box.
+    if nbsu_fixed(ry, nbl_f(e, 4)) == 1 {
+        return nbsu_op(buf, op, l, nbl_f(e, 4));
+    }
+    if nbsu_fixed(ry, nbl_f(e, 3)) == 1 {
+        return nbsu_op(buf, op, r, nbl_f(e, 3));
+    }
+    0
+}
+
+// The growth as a number from 0 to 65536, or -1.
+pub fn nbsu_count(buf: i64, g: i64) -> i64 {
+    if nbl_f(g, 0) != ast_int_lit() {
+        return 0 - 1;
+    }
+    let v: i64 = nbrw_lit(buf, g);
+    if v < 0 {
+        return 0 - 1;
+    }
+    if v > 65536 {
+        return 0 - 1;
+    }
+    v
+}
+
+// e with the tree `by` in the place of the name of leaf c. Only names, numbers, parentheses and
+// operations (nbrw_plain).
+pub fn nbsu_with(buf: i64, e: i64, c: i64, by: i64) -> i64 {
+    let k: i64 = nbl_f(e, 0);
+    if k == ast_ident() {
+        if nbl_named(buf, e, nbl_f(c, 1), nbl_f(c, 2)) == 1 {
+            return by;
+        }
+        return e;
+    }
+    if k == ast_paren() {
+        return nbl_with(e, 3, nbsu_with(buf, nbl_f(e, 3), c, by));
+    }
+    if k == ast_binop() {
+        return nbl_with(nbl_with(e, 3, nbsu_with(buf, nbl_f(e, 3), c, by)), 4, nbsu_with(buf, nbl_f(e, 4), c, by));
+    }
+    e
+}
+
+// e with the name `by` in the place of each part that is the tree `part`.
+pub fn nbsu_named(buf: i64, e: i64, part: i64, by: i64) -> i64 {
+    if nbrw_same(buf, e, part) == 1 {
+        return by;
+    }
+    let k: i64 = nbl_f(e, 0);
+    if k == ast_paren() {
+        return nbl_with(e, 3, nbsu_named(buf, nbl_f(e, 3), part, by));
+    }
+    if k == ast_binop() {
+        return nbl_with(nbl_with(e, 3, nbsu_named(buf, nbl_f(e, 3), part, by)), 4, nbsu_named(buf, nbl_f(e, 4), part, by));
+    }
+    e
+}
+
+// 1 iff the name of leaf c stands in e, or a kind that this walk does not know.
+pub fn nbsu_says(buf: i64, e: i64, c: i64) -> i64 {
+    if e == 0 {
+        return 0;
+    }
+    let k: i64 = nbl_f(e, 0);
+    if k == ast_ident() {
+        return nbl_named(buf, e, nbl_f(c, 1), nbl_f(c, 2));
+    }
+    if (k == ast_int_lit()) as i64 + (k == ast_float_lit()) as i64 == 1 {
+        return 0;
+    }
+    if nbrw_wraps(k) == 1 {
+        return nbsu_says(buf, nbl_f(e, 3), c);
+    }
+    if k == ast_binop() {
+        return nbsu_says(buf, nbl_f(e, 3), c) | nbsu_says(buf, nbl_f(e, 4), c);
+    }
+    1
+}

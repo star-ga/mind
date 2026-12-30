@@ -1,0 +1,110 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The box rule (nb_opt_surf.mind), the second reading, part 4: the record that the block gets, against
+// the values that the program stores. It is `(V & mask) << 8 * place` for each store, side by side with
+// `|`, in any order; `& mask` may be missing where V is an `&` with a smaller number itself. V has to be
+// the value of the store, letter for letter, with the names that the loops bind in the place of their
+// values: here nothing is calculated, so a value of any type is the same one.
+// PART RULE: intrinsics and other parts only.
+
+import nb_ast;
+import nb_opt_licm_scan;
+import nb_opt_surf_eval;
+import nb_opt_surf_sums;
+
+// The parts of the record e.
+pub fn nbsc_pieces(e: i64) -> i64 {
+    let o: i64 = nbsc_open(e);
+    if nbsc_eq(nblc_f(o, 0), ast_binop()) * nbsc_eq(nblc_f(o, 6), op_bitor()) == 1 {
+        return nbsc_pieces(nblc_f(o, 3)) + nbsc_pieces(nblc_f(o, 4));
+    }
+    1
+}
+// How many parts of the record e are the value v (names of env) in the `bytes` bytes from `off` on.
+pub fn nbsc_piece(cx: i64, e: i64, v: i64, env: i64, off: i64, bytes: i64, d: i64) -> i64 {
+    if d > 8 {
+        return 0;
+    }
+    let o: i64 = nbsc_open(e);
+    if nblc_f(o, 0) == ast_binop() {
+        if nblc_f(o, 6) == op_bitor() {
+            return nbsc_piece(cx, nblc_f(o, 3), v, env, off, bytes, d + 1) + nbsc_piece(cx, nblc_f(o, 4), v, env, off, bytes, d + 1);
+        }
+        if nblc_f(o, 6) == op_shl() {
+            if nbsa_same(nbsc_eval(cx, nblc_f(o, 4), 0), nbsa_num(off * 8)) * (off > 0) as i64 == 0 {
+                return 0;
+            }
+            return nbsc_low(cx, nbsc_open(nblc_f(o, 3)), v, env, bytes);
+        }
+    }
+    if off != 0 {
+        return 0;
+    }
+    nbsc_low(cx, o, v, env, bytes)
+}
+// 1 iff o is `v & mask` for the mask of these bytes, or v itself when that is `X & number` within them.
+pub fn nbsc_low(cx: i64, o: i64, v: i64, env: i64, bytes: i64) -> i64 {
+    if nbsc_eq(nblc_f(o, 0), ast_binop()) * nbsc_eq(nblc_f(o, 6), op_bitand()) == 0 {
+        return 0;
+    }
+    let out: i64 = __mind_alloc(8);
+    if nbsa_number(nbsc_eval(cx, nblc_f(o, 4), 0), out) == 0 {
+        return 0;
+    }
+    let mask: i64 = (1 << (bytes * 8)) - 1;
+    let m: i64 = __mind_load_i64(out);
+    if m == mask {
+        if nbsc_twin(cx, v, env, nblc_f(o, 3), 0) == 1 {
+            return 1;
+        }
+    }
+    (m >= 0) as i64 * (m <= mask) as i64 * nbsc_twin(cx, v, env, o, 0)
+}
+
+// 1 iff a (names of env) and b (names from around the loops) are one expression.
+pub fn nbsc_twin(cx: i64, a0: i64, env: i64, b0: i64, d: i64) -> i64 {
+    if (d > 60) as i64 + (a0 == 0) as i64 + (b0 == 0) as i64 != 0 {
+        return 0;
+    }
+    let buf: i64 = nbsc_w(cx, 0);
+    let a: i64 = nbsc_open(a0);
+    let b: i64 = nbsc_open(b0);
+    let k: i64 = nblc_f(a, 0);
+    if k == ast_ident() {
+        let f: i64 = nbsc_find(cx, env, a);
+        if f != 0 {
+            // A counter, a binding of another width: no expression.
+            return nbsc_twin(cx, __mind_load_i64(f + 40), __mind_load_i64(f + 48), b, d + 1);
+        }
+        return nbsc_eq(nblc_f(b, 0), k) * nblc_hits(buf, a, nblc_f(b, 1), nblc_f(b, 2));
+    }
+    if nblc_f(b, 0) != k {
+        return 0;
+    }
+    if k == ast_int_lit() {
+        return nbsa_same(nbsc_literal(cx, a), nbsc_literal(cx, b));
+    }
+    if k == ast_float_lit() {
+        return nblc_hits(buf, a, nblc_f(b, 1), nblc_f(b, 2));
+    }
+    // The type of the node, and the operation.
+    if nbsc_eq(nblc_f(a, 7), nblc_f(b, 7)) == 0 {
+        return 0;
+    }
+    if (k == ast_neg()) as i64 + (k == ast_not()) as i64 == 1 {
+        return nbsc_twin(cx, nblc_f(a, 3), env, nblc_f(b, 3), d + 1);
+    }
+    if k == ast_cast() {
+        let n: i64 = nblc_f(a, 5) - nblc_f(a, 4);
+        if nbsc_eq(n, nblc_f(b, 5) - nblc_f(b, 4)) * nbsc_eq(nblc_f(a, 6), nblc_f(b, 6)) == 0 {
+            return 0;
+        }
+        return nblc_same(buf, nblc_f(a, 4), nblc_f(b, 4), n) * nbsc_twin(cx, nblc_f(a, 3), env, nblc_f(b, 3), d + 1);
+    }
+    if nbsc_eq(k, ast_binop()) * nbsc_eq(nblc_f(a, 6), nblc_f(b, 6)) == 0 {
+        return 0;
+    }
+    nbsc_twin(cx, nblc_f(a, 3), env, nblc_f(b, 3), d + 1) * nbsc_twin(cx, nblc_f(a, 4), env, nblc_f(b, 4), d + 1)
+}

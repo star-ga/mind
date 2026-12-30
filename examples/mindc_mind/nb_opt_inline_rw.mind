@@ -26,7 +26,7 @@ import nb_const_list;
 import nb_opt_level;
 import nb_opt_licm_facts;
 import nb_opt_licm;
-import nb_opt_rows_make;
+import nb_opt_surf_make;
 import nb_opt_text;
 import nb_opt_inline;
 import nb_opt_inline_sub;
@@ -328,7 +328,7 @@ pub fn nbi_inlined_new(buf: i64, node: i64, body: i64, ordered: i64, n_fns: i64)
 // The body the native lowering compiles for fn node: the declared body, or under OptLevel::Full the one with
 // its calls put in place (nbi_inlined), the row rule, the constant texts, the hoist. A callee is one of ordered[0..n_fns).
 pub fn nbi_rows(buf: i64, node: i64, flags: i64, ordered: i64, n_fns: i64) -> i64 {
-    nbl_fn_body(buf, nbtx_fn(buf, nbrw_fn(buf, node, flags, ordered, n_fns, 0, nbo_user_lo(flags)), flags, ordered, n_fns), flags)
+    nbl_fn_body(buf, nbtx_fn(buf, nbsu_fn(buf, node, flags, ordered, n_fns, 0, nbo_user_lo(flags)), flags, ordered, n_fns), flags)
 }
 
 pub fn nbi_fn_body(buf: i64, node: i64, flags: i64, ordered: i64, n_fns: i64) -> i64 {
@@ -371,7 +371,7 @@ pub fn nbi_ready(buf: i64, node: i64, flags: i64, ordered: i64, n_fns: i64) -> i
         return node;
     }
     let room: i64 = nbl_f(body, 5) * 4 + nbl_f(node, 2) - nbl_f(node, 1);
-    let rowed: i64 = nbl_f(nbrw_fn(buf, nbl_with(node, 5, body), flags, ordered, n_fns, 0, nbo_user_lo(flags)), 5);
+    let rowed: i64 = nbl_f(nbsu_fn(buf, nbl_with(node, 5, body), flags, ordered, n_fns, 0, nbo_user_lo(flags)), 5);
     nbl_with(node, 5, nbl_with(rowed, 5, nbi_done() + room * 2))
 }
 

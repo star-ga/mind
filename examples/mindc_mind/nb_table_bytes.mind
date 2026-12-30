@@ -25,11 +25,14 @@
 // nbtc_known knows other blocks too: the remainder of two f64 (nb_f64_rem.mind), which writes work registers that can
 // hold a name, a column of rows (nb_masked_copy_bytes.mind) and the two of `print` (nb_print_bytes.mind). Each reader says
 // which registers they write.
+// The block of a box (nb_opt_surf_bytes.mind) is known to the readers of the plan and of the lengths; the machine of
+// the proof does not run it (nbtc_table): it has a proof of its own.
 // PART RULE: std, intrinsics and other parts only.
 
 import std.string;
 import nb_emit_core;
 import nb_f64_rem;
+import nb_opt_surf_bytes;
 import nb_print_bytes;
 import nb_masked_copy_bytes;
 
@@ -156,7 +159,17 @@ pub fn nbtc_known(code: i64, n: i64, p: i64) -> i64 {
     if w == nbpb_number_first() {
         return nbtc_is(code, n, p, nbpb_number(string_new()));
     }
+    if w == nbsu_first() {
+        return nbtc_is(code, n, p, nbsu_block(string_new()));
+    }
     0
+}
+// The same for the machine of terms (nb_opt_home_exec.mind): 0 for the block of a box.
+pub fn nbtc_table(code: i64, n: i64, p: i64) -> i64 {
+    if __mind_load_i64(code + p) == nbsu_first() {
+        return 0;
+    }
+    nbtc_known(code, n, p)
 }
 pub fn nbtc_is(code: i64, n: i64, p: i64, block: String) -> i64 {
     let len: i64 = string_len(block);

@@ -1,0 +1,322 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The box rule: two range `for` loops, one in the other, that store the same record of 3 bytes at
+// each point, write the box with one block of code (`%box3`, nb_opt_surf_code.mind) behind one test.
+// The row rule (nb_opt_rows.mind) asks its test again for each row and leaves a short row as a loop.
+//
+// A rewrite of the tree, under OptLevel::Full, in front of the row rule. For
+//     while Y < HY { LETS; let X = LO; while X < HX { S; X = X + 1; } Y = Y + 1; }
+// it writes
+//     let %C = HX - 1 - LO; let %N = HY - 1 - Y;      // the points of a row and the rows, less one
+//     let %S = WAY; let %O = %C | %N | %S;
+//     if %O >= 0 { if %O <= 2147483647 {              // there is a point, and the numbers are small
+//         let %D = %S * %N + %C * 3;                  // from the first record to the last
+//         let %A = F; let %L = %A + %D;               // a side of a check: smallest and largest value
+//         if ASK1 { if ASK2 { ..                      // no check of the program fires in the box
+//             let %P = ADDRESS;
+//             if %P >= %arlo() { if %P <= %arhi() - %D {  // the box lies in the memory of the image
+//                 %box3(%P, %C * 3 + 3, %S, %N + 1, RECORD); Y = HY;
+//     }}}}}}
+//     if Y < HY { while Y < HY { .. } }               // the loops as written
+// Where a question says no nothing has changed, and the loops of today run: their bytes, their stop
+// and the stores before it. WAY is not negative, so the box begins at ADDRESS and its last record
+// stands %D behind it. The rows are written from top to bottom, as the loops do, so rows that lie on
+// top of each other come out the same.
+//
+// WHEN: each round of the inner loop is a round of a row (nbrw_walk): stores of values that are the
+// same in the whole box, and checks. The stores cover the 3 bytes, each byte one time, so RECORD is
+// their values side by side. The address grows by 3 with X and by one number WAY with Y. No other
+// expression of the loops can stop the program (a division by a name can), since a box runs none of
+// them. nb_opt_surf_read.mind reads the new tree again.
+// PART RULE: intrinsics and other parts only.
+
+import nb_ast;
+import nb_opt_licm_facts;
+import nb_opt_rows;
+import nb_opt_rows_cond;
+import nb_opt_rows_env;
+import nb_opt_rows_form;
+import nb_opt_rows_make;
+import nb_opt_rows_seek;
+import nb_opt_rows_test;
+import nb_opt_rows_walk;
+import nb_opt_surf_ask;
+import nb_opt_surf_form;
+
+// The record for the outer loop w; k = the place of the box in the function, in its names.
+pub fn nbsu_new(buf: i64, f: i64, fnf: i64, w: i64, fns: i64, n_fns: i64, k: i64) -> i64 {
+    let bx: i64 = __mind_alloc(24 * 8);
+    let mut i: i64 = 0;
+    while i < 24 {
+        __mind_store_i64(bx + i * 8, 0);
+        i = i + 1;
+    }
+    __mind_store_i64(bx, nbrw_new(buf, f, fnf, w, fns, n_fns));
+    // C N S O D P
+    let letters: i64 = 19510027711893059;
+    i = 0;
+    while i < 6 {
+        __mind_store_i64(bx + 56 + i * 8, nbrw_hidden(buf, (letters >> (i * 8)) & 255, k));
+        i = i + 1;
+    }
+    let sides: i64 = __mind_alloc(nbsu_side_cap() * 24);
+    __mind_store_i64(sides + 8, nbrw_hidden(buf, 65, k));
+    __mind_store_i64(sides + 16, nbrw_hidden(buf, 76, k));
+    __mind_store_i64(sides + 32, nbrw_hidden(buf, 66, k));
+    __mind_store_i64(sides + 40, nbrw_hidden(buf, 77, k));
+    __mind_store_i64(bx + 112, sides);
+    __mind_store_i64(bx + 128, __mind_alloc(nbsu_side_cap() * 8));
+    bx
+}
+
+// The bindings of the statements sa[i..n) in front of the inner loop, on env; -1 when one is no `let`
+// without an effect, or says the name of the inner counter, which means another value there.
+pub fn nbsu_lets(ry: i64, sa: i64, n: i64, i: i64, env: i64, x: i64) -> i64 {
+    if i >= n {
+        return env;
+    }
+    let s: i64 = __mind_load_i64(sa + i * 8);
+    if nbl_f(s, 0) != ast_let() {
+        return 0 - 1;
+    }
+    if nbl_named(nbrw_w(ry, 0), nbl_f(s, 3), nbl_f(x, 1), nbl_f(x, 2)) + nbsu_says(nbrw_w(ry, 0), nbl_f(s, 5), x) != 0 {
+        return 0 - 1;
+    }
+    let e2: i64 = nbrw_walk_let(ry, s, env);
+    if e2 == 0 {
+        return 0 - 1;
+    }
+    nbsu_lets(ry, sa, n, i + 1, e2, x)
+}
+
+// A number that is the same in the whole box, with the names around it, or 0.
+pub fn nbsu_edge(ry: i64, e: i64, env: i64, x: i64) -> i64 {
+    if nbsu_says(nbrw_w(ry, 0), e, x) != 0 {
+        return 0;
+    }
+    let o: i64 = nbrw_outer(ry, nbrw_inner(e), env);
+    if o == 0 {
+        return 0;
+    }
+    if nbrw_plain(o) * nbsu_fixed(ry, o) == 0 {
+        return 0;
+    }
+    o
+}
+
+// 1 iff e is made of names, numbers and operations on them: no call, no `if` with a value.
+pub fn nbsu_known(e: i64) -> i64 {
+    if e == 0 {
+        return 0;
+    }
+    let k: i64 = nbl_f(e, 0);
+    if (k == ast_ident()) as i64 + (k == ast_int_lit()) as i64 + (k == ast_float_lit()) as i64 == 1 {
+        return 1;
+    }
+    if nbrw_wraps(k) == 1 {
+        return nbsu_known(nbl_f(e, 3));
+    }
+    if k != ast_binop() {
+        return 0;
+    }
+    nbsu_known(nbl_f(e, 3)) * nbsu_known(nbl_f(e, 4))
+}
+// 1 iff the statements sa[i..n) are bindings, stores and checks, and no value of them can stop the program.
+pub fn nbsu_never_stops(ry: i64, sa: i64, n: i64, i: i64) -> i64 {
+    if i >= n {
+        return 1;
+    }
+    let s: i64 = __mind_load_i64(sa + i * 8);
+    let k: i64 = nbl_f(s, 0);
+    let ok: i64 = if k == ast_let() {
+        nbsu_known(nbl_f(s, 5)) * nbrw_clean(ry, nbl_f(s, 5), 2)
+    } else {
+        if k == ast_if() {
+            nbrw_clean(ry, nbl_f(s, 3), 2)
+        } else {
+            if k == ast_call() {
+                (nbrw_store_bytes(nbrw_w(ry, 0), nbl_f(s, 3)) > 0) as i64 * nbrw_clean_list(ry, nbl_f(s, 4), nbl_f(s, 6), 0, 2)
+            } else {
+                0
+            }
+        }
+    };
+    if ok == 0 {
+        return 0;
+    }
+    nbsu_never_stops(ry, sa, n, i + 1)
+}
+
+// The two loops: 1 iff w holds LETS, `let X = LO` and one range loop over X. The record of the outer
+// loop then holds the stores and the checks of one point.
+pub fn nbsu_loops(bx: i64, buf: i64, f: i64, fnf: i64, w: i64, fns: i64, n_fns: i64) -> i64 {
+    let ry: i64 = nbsu_w(bx, 0);
+    if nbrw_range(ry, w) == 0 {
+        return 0;
+    }
+    let sa: i64 = nbl_f(nbl_f(w, 4), 3);
+    let n: i64 = nbl_f(nbl_f(w, 4), 6);
+    if n < 3 {
+        return 0;
+    }
+    let v: i64 = __mind_load_i64(sa + (n - 2) * 8);
+    let start: i64 = __mind_load_i64(sa + (n - 3) * 8);
+    if (nbl_f(v, 0) != ast_while()) as i64 + (nbl_f(start, 0) != ast_let()) as i64 != 0 {
+        return 0;
+    }
+    let rx: i64 = nbrw_new(buf, f, fnf, v, fns, n_fns);
+    if nbrw_range(rx, v) == 0 {
+        return 0;
+    }
+    let x: i64 = nbrw_w(rx, 4);
+    if nbl_named(buf, nbl_f(start, 3), nbl_f(x, 1), nbl_f(x, 2)) * nbrw_wide_type(buf, nbl_f(start, 4)) == 0 {
+        return 0;
+    }
+    // One name for both counters, or a bound of the outer loop with the name of the inner counter.
+    if nbsu_says(buf, nbrw_w(ry, 4), x) + nbsu_says(buf, nbrw_w(ry, 11), x) != 0 {
+        return 0;
+    }
+    let body: i64 = nbl_f(v, 4);
+    if nbrw_jumps(body) == 1 {
+        return 0;
+    }
+    let env: i64 = nbsu_lets(ry, sa, n - 3, 0, 0, x);
+    if env < 0 {
+        return 0;
+    }
+    // LETS store nothing and check nothing.
+    if nbrw_w(ry, 8) + nbrw_w(ry, 16) != 0 {
+        return 0;
+    }
+    let lo: i64 = nbsu_edge(ry, nbl_f(start, 5), env, x);
+    let hi: i64 = nbsu_edge(ry, nbrw_w(rx, 11), env, x);
+    if lo * hi == 0 {
+        return 0;
+    }
+    if nbsu_never_stops(ry, sa, n - 2, 0) * nbsu_never_stops(ry, nbl_f(body, 3), nbl_f(body, 6) - 1, 0) == 0 {
+        return 0;
+    }
+    let _v: i64 = nbsu_set(bx, 1, v) + nbsu_set(bx, 2, x) + nbsu_set(bx, 3, hi) + nbsu_set(bx, 4, lo);
+    1 - nbrw_equal(nbrw_walk(ry, nbl_f(body, 3), nbl_f(body, 6) - 1, 0, env, 0), 0)
+}
+
+// Store i and all behind it: the address in the names around the box grows by 3 with X and by one
+// tree with Y, the same for all.
+pub fn nbsu_stores(bx: i64, i: i64) -> i64 {
+    let ry: i64 = nbsu_w(bx, 0);
+    if i >= nbrw_w(ry, 8) {
+        return 1;
+    }
+    let p: i64 = nbrw_store_at(ry, i);
+    let a: i64 = nbsu_side(bx, __mind_load_i64(p), __mind_load_i64(p + 8));
+    if a == 0 {
+        return 0;
+    }
+    let gx: i64 = nbsu_growth(ry, a, nbsu_w(bx, 2), nbrw_w(ry, 4));
+    let gy: i64 = nbsu_growth(ry, a, nbrw_w(ry, 4), nbsu_w(bx, 2));
+    if gx * gy == 0 {
+        return 0;
+    }
+    if nbsu_count(nbrw_w(ry, 0), gx) != 3 {
+        return 0;
+    }
+    if i == 0 {
+        let _s: i64 = nbsu_set(bx, 5, gy);
+    } else {
+        if nbrw_same(nbrw_w(ry, 0), gy, nbsu_w(bx, 5)) == 0 {
+            return 0;
+        }
+    }
+    __mind_store_i64(p, a);
+    nbsu_stores(bx, i + 1)
+}
+
+// The value of store i as the bytes of the record that it writes: (V & mask) << 8 * place. `& mask`
+// stays out where V itself says it. 0 = the value has no form with the names around the loops.
+pub fn nbsu_bytes(ry: i64, i: i64, low: i64) -> i64 {
+    let buf: i64 = nbrw_w(ry, 0);
+    let p: i64 = nbrw_store_at(ry, i);
+    let v: i64 = nbrw_outer(ry, nbrw_inner(__mind_load_i64(p + 16)), __mind_load_i64(p + 24));
+    if v == 0 {
+        return 0;
+    }
+    let mask: i64 = (1 << (__mind_load_i64(p + 32) * 8)) - 1;
+    let o: i64 = nbrw_inner(v);
+    let mut cut: i64 = 0;
+    if nbl_f(o, 0) == ast_binop() {
+        if nbl_f(o, 6) == op_bitand() {
+            if nbl_f(nbl_f(o, 4), 0) == ast_int_lit() {
+                let m: i64 = nbrw_lit(buf, nbl_f(o, 4));
+                cut = (m >= 0) as i64 * (m <= mask) as i64;
+            }
+        }
+    }
+    let small: i64 = if cut == 1 {
+        o
+    } else {
+        nbrw_op(op_bitand(), v, nbrw_int(mask))
+    };
+    let place: i64 = nbrw_apart(buf, __mind_load_i64(p), low);
+    if place == 0 {
+        return small;
+    }
+    nbrw_op(op_shl(), small, nbrw_int(place * 8))
+}
+// The values of all stores side by side, or 0. Two stores never write one byte: their bytes are 3 in all.
+pub fn nbsu_record(ry: i64, low: i64) -> i64 {
+    let mut e: i64 = 0;
+    let mut all: i64 = 0;
+    let mut i: i64 = 0;
+    while i < nbrw_w(ry, 8) {
+        let one: i64 = nbsu_bytes(ry, i, low);
+        if one == 0 {
+            return 0;
+        }
+        e = if i == 0 {
+            one
+        } else {
+            nbrw_op(op_bitor(), e, one)
+        };
+        all = all + __mind_load_i64(nbrw_store_at(ry, i) + 32);
+        i = i + 1;
+    }
+    if all != 3 {
+        return 0;
+    }
+    e
+}
+
+// The decision for the outer loop w: its record, or 0.
+pub fn nbsu_pair(buf: i64, f: i64, fnf: i64, w: i64, fns: i64, n_fns: i64, k: i64) -> i64 {
+    let bx: i64 = nbsu_new(buf, f, fnf, w, fns, n_fns, k);
+    let ry: i64 = nbsu_w(bx, 0);
+    if nbsu_loops(bx, buf, f, fnf, w, fns, n_fns) == 0 {
+        return 0;
+    }
+    if nbrw_w(ry, 8) == 0 {
+        return 0;
+    }
+    if nbsu_stores(bx, 0) == 0 {
+        return 0;
+    }
+    // The stores cover the record, and no byte beside it.
+    let _r: i64 = nbrw_set(ry, 14, 3);
+    let at: i64 = nbrw_lowest(ry, 0, 0);
+    if at < 0 {
+        return 0;
+    }
+    let low: i64 = __mind_load_i64(nbrw_store_at(ry, at));
+    if nbrw_cover(ry, 0, low, 0) != 7 {
+        return 0;
+    }
+    let _p: i64 = nbsu_set(bx, 6, nbsu_with(buf, low, nbsu_w(bx, 2), nbsu_w(bx, 4))) + nbsu_set(bx, 13, nbsu_record(ry, low));
+    if nbsu_w(bx, 13) == 0 {
+        return 0;
+    }
+    if nbsu_checks(bx, 0) == 0 {
+        return 0;
+    }
+    bx
+}

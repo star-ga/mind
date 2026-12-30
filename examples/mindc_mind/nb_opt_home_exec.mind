@@ -24,7 +24,7 @@ import nb_table_bytes;
 // (all from 90 on: nb_opt_home_blocks.mind), 110 the test of an index.
 pub fn nbhx_step(m: i64, code: i64, n: i64, p: i64) -> i64 {
     // No byte behind the end counts for a unit.
-    let block: i64 = nbtc_known(code, n, p);
+    let block: i64 = nbtc_table(code, n, p);
     if block > 0 {
         return p + block + nbhx_blocks(m, __mind_load_i64(code + p));
     }

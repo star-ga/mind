@@ -1,0 +1,24 @@
+// Copyright 2026 STARGA Inc.
+// The two forms of a box (nb_opt_surf_code.mind) as bytes, one behind the other, in the order of
+// BOX_KERNELS.tsv. The harness composes this file after the compiler and compiles the unit, so the
+// bytes come from the emitters themselves. The five values stand in the slots 20 to 24.
+
+fn slots(ids: i64, i: i64) -> i64 {
+    if i >= 5 {
+        return ids;
+    }
+    __mind_store_i64(ids + i * 8, 20 + i);
+    slots(ids, i + 1)
+}
+
+fn out(code: String) -> i64 {
+    __mind_write(1, string_addr(code), string_len(code), 0 - 1)
+}
+
+fn main() -> i64 {
+    let bytes: i64 = out(nbsu_block(string_new())) + out(nbsu_plain(string_new(), slots(__mind_alloc(40), 0)));
+    if bytes > 300 {
+        return 0;
+    }
+    1
+}

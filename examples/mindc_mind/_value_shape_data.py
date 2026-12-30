@@ -34,6 +34,29 @@ DIRTY = (
     "fn dirty(a: i64) -> i64 { let b: i64 = a + 1; let c: i64 = b * 3; let d: i64 = c + b; "
     "let e: i64 = d - 2; let f: i64 = e * e; let g: i64 = f + d; g }\n"
 )
+# The one test in front of a box (nb_opt_surf.mind): its numbers are at most 2^31 - 1. The block of nb_opt_surf_bytes.mind has the
+# second word; a function that lost its register homes has the scalar form. ROWS_IN_A_BOX: rows of ROWS.tsv, ROWS_CHECKS.tsv that are drawn as one box.
+BOX_TEST, BOX_BLOCK = "$0x7fffffff,%", "movabs $0x1000001000001,%rsi"
+ROWS_IN_A_BOX = {"boxes", "box_of_rows", "box_in_a_loop", "box_with_a_moved_let", "box_with_a_let_around", "box_that_leaves_the_function",
+                 "record_and_assert", "record_and_assert_fires"}
+
+
+def _box_rows(name: str) -> list[list[str]]:
+    text = (pathlib.Path(__file__).parent / "testdata/native_rows" / name).read_text(encoding="utf-8")
+    return [line.split("\t") for line in text.splitlines() if not line.startswith("#")]
+
+
+def box_cases(directive: str) -> list[dict]:
+    """The box rule: its two forms against the assembler, and each program of BOXES.tsv with `directive` absent and present.
+
+    A box that is taken asks if its numbers are small in one place; no other program of the table does."""
+    kernels = {"id": "box_rule_kernels", "family": "boxes", "compiler_driver": True, "expect_exit": 0, "fixture": "testdata/native_rows/box_kernels_driver.mind",
+               "expect_stdout": b"".join(bytes.fromhex(row[2]) for row in _box_rows("BOX_KERNELS.tsv"))}
+    return [kernels, *({"id": f"box_{row[0]}_{tag}", "family": "boxes", "direct_feed": True, "pending_seed": True, "expect_exit": int(row[2]), "fixture": pre + row[3],
+                        **({"objdump_required": [BOX_TEST, BOX_BLOCK]} if pre and row[1] == "1" else {"objdump_forbidden": [BOX_TEST]})}
+                       for row in _box_rows("BOXES.tsv") for tag, pre in (("off", ""), ("on", directive)))]
+
+
 ALLOC = "let p: i64 = __mind_alloc(8);"
 
 # (id, source, expected exit status). A store result is the defined value 0.

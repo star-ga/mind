@@ -1,0 +1,254 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The box rule (nb_opt_surf.mind), the reading of the finished code, part 3: the proof of one
+// operation. The code of the record run and the final code stand side by side, and the machine of
+// nb_opt_surf_run.mind runs both on numbers. They are the same when each of them, for rows of
+// every kind of size, one and more rows, rows apart and rows on top of each other,
+//   writes the record to each place of the box and changes no other byte of the memory,
+//   reads nothing but the slots that the operation names, the bytes below rsp and, for a row, the
+//   first record, which stands in the memory already (a box gets it as an argument),
+//   and leaves every register as it was but rax, rcx, rdx, r10, r11, xmm0 and xmm1.
+// The numbers of a trial are made here, not taken from the program: the code has no other input
+// than its arguments, and behind three blocks of 48 bytes a longer row only repeats a state.
+// Shared with the emitters: nothing. A no: the function keeps its slots (nb_opt_drop.mind).
+// PART RULE: intrinsics and other parts only.
+
+import nb_opt_home;
+import nb_opt_home_check;
+import nb_opt_home_read;
+import nb_opt_home_term;
+import nb_opt_surf_run;
+import nb_opt_surf_step;
+
+// rax, rcx, rdx, r10, r11, xmm0, xmm1: what a kernel may leave changed.
+pub fn nbsg_free() -> i64 {
+    7 | (3 << 10) | (3 << 16)
+}
+// The bytes of memory of a trial: the box with 64 bytes and more on each side, in words of 8. The
+// largest one is that of three rows of 480 bytes.
+pub fn nbsg_most() -> i64 {
+    2048
+}
+pub fn nbsg_room(tr: i64) -> i64 {
+    let box: i64 = __mind_load_i64(tr + 16) * (__mind_load_i64(tr + 24) - 1) + __mind_load_i64(tr + 8);
+    (box + 152) / 8 * 8
+}
+// The arguments of trial t to `out`: first byte, bytes of a row, way, rows, record, 1 = small numbers
+// in the registers. -1: no more.
+pub fn nbsg_trial(t: i64, box: i64, out: i64) -> i64 {
+    if t >= 72 {
+        return 0 - 1;
+    }
+    let k: i64 = t / 2;
+    // Rows of 3 to 102 bytes, then 147 and 480: up to nine blocks.
+    let bytes: i64 = if k < 34 {
+        3 * k + 3
+    } else {
+        147 + (k - 34) * 333
+    };
+    let apart: i64 = t % 2;
+    let way: i64 = if apart == 1 {
+        bytes + t % 11
+    } else {
+        (bytes * (k % 4)) / 4 + k % 2
+    };
+    let a: i64 = (k * 37 + 201) & 255;
+    let b: i64 = (k * 59 + 130) & 255;
+    let c: i64 = (k * 83 + 255) & 255;
+    __mind_store_i64(out, nbsx_points() + 64 + t % 16);
+    __mind_store_i64(out + 8, bytes);
+    __mind_store_i64(out + 16, way * box);
+    __mind_store_i64(out + 24, 1 + (1 + apart + (k + apart) % 2) * box);
+    // Every fifth record is a small number, and the registers hold small ones in half of the trials.
+    __mind_store_i64(out + 32, a % 5 + (a - a % 5 + b * 256 + c * 65536) * (k % 5 != 2) as i64);
+    __mind_store_i64(out + 40, (t / 4) % 2);
+    0
+}
+
+// ---- the memory of a trial ----
+// The memory as it is in front of the kernel; for a row the first record stands there already.
+pub fn nbsg_before(at: i64, tr: i64, box: i64) -> i64 {
+    let n: i64 = nbsg_room(tr);
+    let mut i: i64 = 0;
+    while i < n {
+        __mind_store_i64(at + i, 7378697629483820646 * (i + 3) + i);
+        i = i + 8;
+    }
+    if box == 1 {
+        return 0;
+    }
+    nbsg_record(at + __mind_load_i64(tr) - nbsx_points(), __mind_load_i64(tr + 32))
+}
+pub fn nbsg_record(p: i64, v: i64) -> i64 {
+    __mind_store_i8(p, v & 255);
+    __mind_store_i8(p + 1, (v >> 8) & 255);
+    __mind_store_i8(p + 2, (v >> 16) & 255);
+    0
+}
+// The memory as the loops of the program leave it: the records one by one, row by row.
+pub fn nbsg_wanted(at: i64, tr: i64) -> i64 {
+    let _b: i64 = nbsg_before(at, tr, 1);
+    let first: i64 = at + __mind_load_i64(tr) - nbsx_points();
+    let mut y: i64 = 0;
+    while y < __mind_load_i64(tr + 24) {
+        let mut x: i64 = 0;
+        while x < __mind_load_i64(tr + 8) {
+            let _r: i64 = nbsg_record(first + y * __mind_load_i64(tr + 16) + x, __mind_load_i64(tr + 32));
+            x = x + 3;
+        }
+        y = y + 1;
+    }
+    0
+}
+pub fn nbsg_same(a: i64, b: i64, n: i64) -> i64 {
+    let mut i: i64 = 0;
+    let mut other: i64 = 0;
+    while i < n {
+        other = other | (__mind_load_i64(a + i) ^ __mind_load_i64(b + i));
+        i = i + 8;
+    }
+    (other == 0) as i64
+}
+
+// ---- one form ----
+// The arguments of the operation: for a box its five numbers, for a row its begin and its end.
+pub fn nbsg_argument(tr: i64, box: i64, i: i64) -> i64 {
+    if box + i == 1 {
+        if box == 0 {
+            return __mind_load_i64(tr) + __mind_load_i64(tr + 8);
+        }
+    }
+    __mind_load_i64(tr + i * 8)
+}
+// Argument i goes where the form finds it: a register, or 64 + a slot.
+pub fn nbsg_give(m: i64, places: i64, tr: i64, box: i64, i: i64) -> i64 {
+    if i >= 2 + 3 * box {
+        return 0;
+    }
+    let p: i64 = __mind_load_i64(places + i * 8);
+    let v: i64 = nbsg_argument(tr, box, i);
+    if p >= 64 {
+        let _s: i64 = nbsx_slot(m, p - 64, v);
+    } else {
+        if p > 15 {
+            return nbsx_fault(m);
+        }
+        __mind_store_i64(m + p * 8, v)
+    }
+    nbsg_give(m, places, tr, box, i + 1)
+}
+// 1 iff every register that is not free holds what it held: its own content or an argument.
+pub fn nbsg_kept(m: i64, places: i64, tr: i64, box: i64) -> i64 {
+    let ref: i64 = nbsx_new(8);
+    let _c: i64 = nbsx_clear(ref, __mind_load_i64(tr + 40)) + nbsg_give(ref, places, tr, box, 0);
+    let mut r: i64 = 0;
+    let mut other: i64 = 0;
+    while r < 16 {
+        if ((nbsg_free() >> r) & 1) == 0 {
+            other = other | (nbsx_reg(m, r) ^ nbsx_reg(ref, r));
+        }
+        if ((nbsg_free() >> (r + 16)) & 1) == 0 {
+            other = other | (nbsx_x(m, r, 0) ^ nbsx_x(ref, r, 0)) | (nbsx_x(m, r, 1) ^ nbsx_x(ref, r, 1));
+        }
+        r = r + 1;
+    }
+    (other == 0) as i64
+}
+// 1 iff code[p, end) does what the loops do in trial tr. The mask of what it wrote goes to `wrote`.
+pub fn nbsg_form(m: i64, code: i64, p: i64, end: i64, places: i64, tr: i64, box: i64, want: i64, wrote: i64) -> i64 {
+    let _c: i64 = nbsx_clear(m, __mind_load_i64(tr + 40)) + nbsg_before(nbsx_w(m, 432), tr, box) + nbsg_give(m, places, tr, box, 0);
+    __mind_store_i64(m + 440, nbsg_room(tr));
+    let _r: i64 = nbsx_readable(m, __mind_load_i64(tr), __mind_load_i64(tr) + 3 - 3 * box);
+    if nbsx_run(m, code, p, end) == 0 {
+        return 0;
+    }
+    __mind_store_i64(wrote, __mind_load_i64(wrote) | nbsx_w(m, 448));
+    nbsg_same(nbsx_w(m, 432), want, nbsg_room(tr)) * nbsg_kept(m, places, tr, box)
+}
+
+// Both forms in every trial. rec and fin are (code, begin, end, places, written) of 5 words.
+pub fn nbsg_both(rec: i64, fin: i64, box: i64) -> i64 {
+    let m: i64 = nbsx_new(nbsg_most());
+    let want: i64 = __mind_alloc(nbsg_most());
+    let tr: i64 = __mind_alloc(48);
+    let mut t: i64 = 0;
+    // A row of the row rule has 8 bytes or more (%fit).
+    if box == 0 {
+        t = 4;
+    }
+    while nbsg_trial(t, box, tr) == 0 {
+        let _w: i64 = nbsg_wanted(want, tr);
+        if nbsg_one(m, rec, tr, box, want) * nbsg_one(m, fin, tr, box, want) == 0 {
+            return 0;
+        }
+        t = t + 1;
+    }
+    1
+}
+pub fn nbsg_one(m: i64, f: i64, tr: i64, box: i64, want: i64) -> i64 {
+    nbsg_form(m, __mind_load_i64(f), __mind_load_i64(f + 8), __mind_load_i64(f + 16), __mind_load_i64(f + 24), tr, box, want, f + 32)
+}
+
+// ---- the operation of the log ----
+pub fn nbsg_log(hp: i64, i: i64, w: i64) -> i64 {
+    __mind_load_i64(__mind_load_i64(hp + 24) + i * 24 + w * 8)
+}
+// The values that the operation reads, in the order of its arguments, each with its slot of the
+// record form and its place in the final form. Their count, or -1 for more than five.
+pub fn nbsg_spots(hp: i64, regs: i64, i: i64, e: i64, slots: i64, homes: i64) -> i64 {
+    let mut n: i64 = 0;
+    let mut x: i64 = i;
+    while x < e {
+        if nbsg_log(hp, x, 2) == nbh_k_use() {
+            if n >= 5 {
+                return 0 - 1;
+            }
+            let v: i64 = nbsg_log(hp, x, 1);
+            let root: i64 = nbhc_root(hp, v);
+            let c: i64 = __mind_load_i64(regs + root * 8);
+            __mind_store_i64(slots + n * 8, 64 + v);
+            let home: i64 = if c < 0 {
+                64 + root
+            } else {
+                nbhr_home(c)
+            };
+            __mind_store_i64(homes + n * 8, home);
+            n = n + 1;
+        }
+        x = x + 1;
+    }
+    n
+}
+// Operation [i, e) of the log, a row (box 0) or a box (1), its final code at [q, end) of `fin`:
+// 1 = the same. s is the cell of the proof (nb_opt_home_same.mind).
+pub fn nbsg_op(hp: i64, s: i64, regs: i64, fin: i64, q: i64, end: i64, i: i64, e: i64, box: i64) -> i64 {
+    let a: i64 = __mind_alloc(40);
+    let b: i64 = __mind_alloc(40);
+    __mind_store_i64(a, __mind_load_i64(hp + 144));
+    __mind_store_i64(a + 8, nbsg_log(hp, i, 0));
+    __mind_store_i64(a + 16, nbsg_log(hp, e - 1, 0));
+    __mind_store_i64(a + 24, __mind_alloc(40));
+    __mind_store_i64(a + 32, 0);
+    __mind_store_i64(b, fin);
+    __mind_store_i64(b + 8, q);
+    __mind_store_i64(b + 16, end);
+    __mind_store_i64(b + 24, __mind_alloc(40));
+    __mind_store_i64(b + 32, 0);
+    if nbsg_spots(hp, regs, i + 1, e - 1, __mind_load_i64(a + 24), __mind_load_i64(b + 24)) != 2 + 3 * box {
+        return 0;
+    }
+    if nbsg_both(a, b, box) == 0 {
+        return 0;
+    }
+    // What the walk over the function has to know: these registers are not the same behind it, and
+    // the record form wrote those of its mask.
+    let changed: i64 = nbsg_free() | nbhr_flags();
+    __mind_store_i64(s + 32, __mind_load_i64(s + 32) | changed);
+    __mind_store_i64(s + 40, 0);
+    __mind_store_i64(s + 48, 0);
+    __mind_store_i64(s + 112, 0);
+    __mind_store_i64(__mind_load_i64(s + 16) + 992, __mind_load_i64(a + 32));
+    1
+}

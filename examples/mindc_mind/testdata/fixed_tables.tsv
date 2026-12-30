@@ -189,6 +189,14 @@ nb_opt_home_image2.mind	nbh_start	bound	32768	1	sound	bytes of the text of one f
 nb_opt_home_same.mind	nbhp_new	block	416	1	fits	the 52 words of the cell of what an operation reads
 nb_opt_home_step.mind	nbhx_entry	bound	64	2	code	a place from 64 up is a slot, below it a register
 nb_opt_home_step.mind	nbhx_new	block	1040	1	fits	the 130 words of the machine of terms
+nb_opt_surf_ask.mind	nbsu_side_cap	cap	nbsu_side_cap	1	sound	the sides of a box that a name holds, two pairs of names: with more the loops stay as they are
+nb_opt_surf_eval.mind	nbsc_new	block	768	1	sound	the comparisons around the block, 32 of three words: with more the second reading says no, and the loops stay as they are
+nb_opt_surf_form.mind	nbsu_count	bound	65536	1	sound	the largest factor of a side: with a larger one the loops stay as they are
+nb_opt_surf_make.mind	nbsu_fn_cap	cap	nbsu_fn_cap	1	sound	boxes of one function: the loops behind the eighth stay as they are
+nb_opt_surf_make.mind	nbsu_go	bound	64	1	sound	nested statements: a box that stands deeper stays as it is
+nb_opt_surf_proof.mind	nbsg_give	bound	64	1	code	the places of an argument: below 16 a register, from 64 on a slot, as nbsg_op writes them
+nb_opt_surf_sums.mind	nbsa_add_row	bound	256	1	sound	the names and operations of one second reading: with more its value is unknown, and the loops stay as they are
+nb_opt_surf_sums.mind	nbsa_table	block	8192	1	sound	the names and operations of one second reading, 256 of four words: nbsa_add_row asks before it writes
 nb_masked_copy_read.mind	nbsq_steps	bound	4096	1	sound	the square of 64, the bytes of a cache line: with a smaller step the load does not show the key, and the loop stays
 nb_masked_copy_way.mind	nbsw_store	bound	64	1	sound	nodes of the address of a store: with more the loop stays as it is
 nb_table_find.mind	nbtf_beside	bound	64	1	sound	nodes of the address of a byte: with more the table is filled by the loop and not by the block

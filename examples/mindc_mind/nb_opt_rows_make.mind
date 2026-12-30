@@ -198,7 +198,8 @@ pub fn nbrw_go(g: i64, s: i64, d: i64) -> i64 {
     if k == ast_while() {
         return nbrw_go_loop(g, s, d + 1);
     }
-    if k != ast_if() {
+    // The loops behind a box (nb_opt_surf_make.mind) stand in an `if` of this kind: the way for a no.
+    if (k != ast_if()) as i64 + (nbl_f(s, 6) == nbrw_row_if()) as i64 != 0 {
         return s;
     }
     let t: i64 = nbrw_go(g, nbl_f(s, 4), d + 1);

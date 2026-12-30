@@ -1,0 +1,198 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The box rule (nb_opt_surf.mind), the second reading, part 5: the declared body and the new one side
+// by side. Outside of the boxes nothing has changed. In the place of a loop with a box stand
+//   four bindings, and an `if` in an `if` ..: what they ask is learned (nbsc_learn), what stands beside
+//   them is a binding of a name that no program can write (`%`), a sum;
+//   innermost `%box3` and `Y = HY`, nothing else;
+//   behind them `if Y < HY { the loop }`: the test of the loop itself, and the declared loop, the same
+//   node. Where the box was drawn it does nothing, else it is the loop as written.
+// nb_opt_surf_loop.mind reads the loops and says that the block writes what they write. A no: the
+// declared body is compiled.
+// PART RULE: intrinsics and other parts only.
+
+import nb_ast;
+import nb_opt_licm_scan;
+import nb_opt_surf_eval;
+import nb_opt_surf_loop;
+
+// 1 iff leaf is a name that begins with `%`.
+pub fn nbsc_marked(buf: i64, leaf: i64) -> i64 {
+    if leaf == 0 {
+        return 0;
+    }
+    nbsc_eq(nblc_f(leaf, 0), ast_ident()) * nbsc_eq(nblc_byte(buf, nblc_f(leaf, 1)), 37)
+}
+// 1 iff call has n arguments and the callee with these five letters.
+pub fn nbsc_calls(buf: i64, call: i64, name: i64, n: i64) -> i64 {
+    if nbsc_eq(nblc_f(call, 0), ast_call()) * nbsc_eq(nblc_f(call, 6), n) == 0 {
+        return 0;
+    }
+    let c: i64 = nblc_f(call, 3);
+    if nbsc_marked(buf, c) * nbsc_eq(nblc_f(c, 2) - nblc_f(c, 1), 5) == 0 {
+        return 0;
+    }
+    nbsc_eq(__mind_load_i64(buf + nblc_f(c, 1)) & 1099511627775, name)
+}
+pub fn nbsc_arg(call: i64, i: i64) -> i64 {
+    __mind_load_i64(nblc_f(call, 4) + i * 8)
+}
+
+// The binding s of the test, on env; -1 = it is none.
+pub fn nbsc_let(cx: i64, s: i64, env: i64) -> i64 {
+    if nbsc_eq(nblc_f(s, 0), ast_let()) * nbsc_eq(nblc_f(s, 4), 0) == 0 {
+        return 0 - 1;
+    }
+    let name: i64 = nblc_f(s, 3);
+    if nbsc_marked(nbsc_w(cx, 0), name) * nbsc_eq(nbsc_find(cx, env, name), 0) == 0 {
+        return 0 - 1;
+    }
+    let v: i64 = nbsc_eval(cx, nblc_f(s, 5), env);
+    if v == 0 {
+        return 0 - 1;
+    }
+    nbsc_bind(env, name, v, 1, 0)
+}
+
+// The `if` s of the test and all in it: 1 iff the innermost block draws the declared loop w.
+pub fn nbsc_test(cx: i64, s: i64, w: i64, env0: i64, d: i64) -> i64 {
+    if (d > 40) as i64 + (nblc_f(s, 0) != ast_if()) as i64 != 0 {
+        return 0;
+    }
+    if nblc_f(s, 5) != 0 {
+        return 0;
+    }
+    if nbsc_learn(cx, nblc_f(s, 3), env0) == 0 {
+        return 0;
+    }
+    let b: i64 = nblc_f(s, 4);
+    if nblc_f(b, 0) != ast_block() {
+        return 0;
+    }
+    let n: i64 = nblc_f(b, 6);
+    if n < 1 {
+        return 0;
+    }
+    let mut env: i64 = env0;
+    let mut i: i64 = 0;
+    while i < n - 1 {
+        let t: i64 = nbsc_stmt(b, i);
+        // "%box3" in front of the last statement: the innermost block.
+        if nbsc_calls(nbsc_w(cx, 0), t, 221063897637, 5) == 1 {
+            return nbsc_eq(n, 2) * nbsc_last(cx, t, nbsc_stmt(b, 1), w, env);
+        }
+        env = nbsc_let(cx, t, env);
+        if env < 0 {
+            return 0;
+        }
+        i = i + 1;
+    }
+    nbsc_test(cx, nbsc_stmt(b, n - 1), w, env, d + 1)
+}
+
+// The call of the block and the counter at its end.
+pub fn nbsc_last(cx: i64, call: i64, end: i64, w: i64, env: i64) -> i64 {
+    let p: i64 = nbsc_eval(cx, nbsc_arg(call, 0), env);
+    let bytes: i64 = nbsc_eval(cx, nbsc_arg(call, 1), env);
+    let way: i64 = nbsc_eval(cx, nbsc_arg(call, 2), env);
+    let rows: i64 = nbsc_eval(cx, nbsc_arg(call, 3), env);
+    if (p == 0) as i64 + (bytes == 0) as i64 + (way == 0) as i64 + (rows == 0) as i64 != 0 {
+        return 0;
+    }
+    let _r: i64 = nbsc_set(cx, 10, nbsc_arg(call, 4));
+    nbsc_loops(cx, w, end, p, bytes, way, rows)
+}
+
+// 1 iff the statements b[j..j + 6) stand for the declared loop s with a box of it.
+pub fn nbsc_box(buf: i64, b: i64, j: i64, s: i64) -> i64 {
+    let cx: i64 = nbsc_new(buf);
+    let mut env: i64 = 0;
+    let mut i: i64 = 0;
+    while i < 4 {
+        env = nbsc_let(cx, nbsc_stmt(b, j + i), env);
+        if env < 0 {
+            return 0;
+        }
+        i = i + 1;
+    }
+    // `if Y < HY { s }`
+    let rest: i64 = nbsc_stmt(b, j + 5);
+    if nbsc_eq(nblc_f(rest, 0), ast_if()) * nbsc_eq(nblc_f(rest, 3), nblc_f(s, 3)) * nbsc_eq(nblc_f(rest, 5), 0) == 0 {
+        return 0;
+    }
+    if nbsc_eq(nbsc_only(nblc_f(rest, 4)), s) == 0 {
+        return 0;
+    }
+    nbsc_test(cx, nbsc_stmt(b, j + 4), s, env, 0)
+}
+
+// ---- the two bodies ----
+// The words of a node that are no child on this way: all the same.
+pub fn nbsc_same_node(a: i64, b: i64, but: i64) -> i64 {
+    let mut other: i64 = 0;
+    let mut i: i64 = 0;
+    while i < 8 {
+        if ((but >> i) & 1) == 0 {
+            other = other | (nblc_f(a, i) ^ nblc_f(b, i));
+        }
+        i = i + 1;
+    }
+    nbsc_eq(other, 0)
+}
+// 1 iff the new tree b is the declared tree a with boxes in front of loops.
+pub fn nbsc_pair(buf: i64, a: i64, b: i64) -> i64 {
+    if a == b {
+        return 1;
+    }
+    if a * b == 0 {
+        return 0;
+    }
+    let k: i64 = nblc_f(a, 0);
+    if k == ast_block() {
+        return nbsc_same_node(a, b, 8 + 64) * nbsc_lists(buf, a, b);
+    }
+    if k == ast_while() {
+        return nbsc_same_node(a, b, 16) * nbsc_pair(buf, nblc_f(a, 4), nblc_f(b, 4));
+    }
+    if k == ast_if() {
+        return nbsc_same_node(a, b, 16 + 32) * nbsc_pair(buf, nblc_f(a, 4), nblc_f(b, 4)) * nbsc_pair(buf, nblc_f(a, 5), nblc_f(b, 5));
+    }
+    0
+}
+pub fn nbsc_lists(buf: i64, a: i64, b: i64) -> i64 {
+    let na: i64 = nblc_f(a, 6);
+    let nb: i64 = nblc_f(b, 6);
+    let mut i: i64 = 0;
+    let mut j: i64 = 0;
+    while i < na {
+        if j >= nb {
+            return 0;
+        }
+        let s: i64 = __mind_load_i64(nblc_f(a, 3) + i * 8);
+        let t: i64 = __mind_load_i64(nblc_f(b, 3) + j * 8);
+        let boxed: i64 = nbsc_eq(nblc_f(s, 0), ast_while()) * nbsc_eq(nblc_f(t, 0), ast_let());
+        if boxed == 1 {
+            if j + 5 >= nb {
+                return 0;
+            }
+            if nbsc_box(buf, b, j, s) == 0 {
+                return 0;
+            }
+            j = j + 6;
+        } else {
+            if nbsc_pair(buf, s, t) == 0 {
+                return 0;
+            }
+            j = j + 1;
+        }
+        i = i + 1;
+    }
+    nbsc_eq(j, nb)
+}
+
+// 1 iff the new body of fn f is right, and shown to be so.
+pub fn nbsc_ok(buf: i64, f: i64, body: i64) -> i64 {
+    nbsc_pair(buf, nblc_f(f, 5), body)
+}

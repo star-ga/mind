@@ -1,0 +1,108 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The box rule (nb_opt_surf.mind), the machine code, part 2: the two forms of a box and of a row.
+//
+// `%box3(p, bytes, way, rows, record)` writes the 3 low bytes of `record` (the others are 0) to `rows` rows
+// of `bytes` bytes, each `way` behind the one before. `%fil3(p, e)` of the row rule (nb_opt_rows_emit.mind) is
+// one such row, whose record stands at p already. `%arlo()` and `%arhi()` are the first place of the arena of
+// the image and the last one where a record fits: numbers.
+//   THE RECORD RUN, and a function without register homes, write the form of before: `%fil3` as the
+//   row rule spells it, a box record by record (nbsu_plain).
+//   THE FINAL RUN writes the arguments into rdx, rcx, r10 and r11, the record into rax and then the
+//   block of nb_opt_surf_bytes.mind.
+// Both are one operation of the register homes, with a mark of its own at the end of its entries, so
+// that the proof takes it (nb_opt_surf_proof.mind): that one runs both forms and compares the bytes.
+// PART RULE: std, intrinsics and other parts only.
+
+import std.string;
+import nb_emit_core;
+import nb_opt_home;
+import nb_opt_home_ops;
+import nb_opt_home_ops3;
+import nb_opt_rows_emit;
+import nb_opt_surf_bytes;
+import nb_table_code;
+
+// The kind of a callee name [lo, hi): 223 for "%box3", 224 for "%arlo", 225 for "%arhi", else `other`.
+pub fn nbsu_kind(buf: i64, lo: i64, hi: i64, other: i64) -> i64 {
+    if hi - lo != 5 {
+        return other;
+    }
+    let w: i64 = __mind_load_i64(buf + lo) & 1099511627775;
+    if w == 221063897637 {
+        return 223;
+    }
+    if w == 478560805157 {
+        return 224;
+    }
+    if w == 452723892517 {
+        return 225;
+    }
+    other
+}
+// 1 iff this part writes the kind: a box, the ends of the arena, and the row of records of 3 bytes.
+// A context image may hold rows and boxes: its arena is unknown, %fit and %arhi say "none" there (nbrw_arena).
+pub fn nbsu_takes(kind: i64) -> i64 {
+    if kind == 213 {
+        return 1;
+    }
+    (kind >= 223) as i64 * (kind <= 225) as i64
+}
+
+pub fn nbsu_marks(hp: i64, ids: i64, i: i64, n: i64) -> i64 {
+    if i >= n {
+        return 0;
+    }
+    let x: i64 = __mind_load_i64(ids + i * 8);
+    let _m: i64 = nbh_mark(hp, x, nbh_k_use()) + nbh_want(hp, x, nbh_k_int());
+    nbsu_marks(hp, ids, i + 1, n)
+}
+
+// The scalar form of a box; its five values stand in their slots. Two stores of 2 bytes write a record,
+// one on top of the other:
+//     mov rdx,[p] ; mov rax,[record] ; mov r11,rax ; shr r11,8 ; mov r10,[rows]
+//  1: mov rcx,[bytes]
+//  2: mov [rdx+rcx-3],ax ; mov [rdx+rcx-2],r11w ; sub rcx,3 ; jne 2
+//     add rdx,[way] ; sub r10,1 ; jne 1
+pub fn nbsu_plain(code: String, ids: i64) -> String {
+    let c0: String = nbh_rs(code, 0, 1, 139, 2, __mind_load_i64(ids));
+    let c1: String = nbh_rs(c0, 0, 1, 139, 0, __mind_load_i64(ids + 32));
+    let c2: String = nbh_rs(nb_le(c1, 2511015212452169, 7), 0, 1, 139, 10, __mind_load_i64(ids + 24));
+    let c3: String = nbh_rs(c2, 0, 1, 139, 1, __mind_load_i64(ids + 8));
+    let c4: String = nb_le(nb_le(c3, 0 - 8555600155112076954, 8), 8431839677442296412, 8);
+    let c5: String = nbh_rs(nb_push(c4, 239), 0, 1, 3, 2, __mind_load_i64(ids + 16));
+    nb_le(c5, 241295589802825, 6)
+}
+
+// The code of the kind at the end of `code`; dst = the value of a number, lo and hi the ends of the arena.
+pub fn nbsu_code(plan: i64, code: String, kind: i64, ids: i64, dst: i64, lo: i64, hi: i64) -> String {
+    if kind == 224 {
+        return nbh3_literal(plan, code, lo, dst);
+    }
+    if kind == 225 {
+        return nbh3_literal(plan, code, hi - 3, dst);
+    }
+    let hp: i64 = nbh_of(plan);
+    let box: i64 = (kind == 223) as i64;
+    if hp != 0 {
+        let _b: i64 = nbh_begin(hp, code) + nbsu_marks(hp, ids, 0, 2 + box * 3);
+        let _k: i64 = nbh_mark(hp, __mind_load_i64(ids), nbsu_mark() + box);
+    }
+    if nbh_final(plan) == 0 {
+        if box == 1 {
+            return nbh_end(plan, nbsu_plain(code, ids));
+        }
+        return nbh_end(plan, nbrw_emit_fil(code, ids, 3));
+    }
+    let c0: String = nbtc_int(hp, code, __mind_load_i64(ids), 2);
+    if box == 0 {
+        // rcx = e - p ; r11 = 1: sub rcx,rdx ; mov r11d,1. One row takes no way.
+        let c1: String = nbtc_int(hp, nbrw_read(c0, 3), __mind_load_i64(ids + 8), 1);
+        return nbh_end(plan, nbsu_block(nb_le(nb_le(c1, 13707592, 3), 113473, 6)));
+    }
+    let c2: String = nbtc_int(hp, nbtc_int(hp, c0, __mind_load_i64(ids + 32), 0), __mind_load_i64(ids + 8), 1);
+    let c3: String = nbtc_int(hp, c2, __mind_load_i64(ids + 16), 10);
+    nbh_end(plan, nbsu_block(nbtc_int(hp, c3, __mind_load_i64(ids + 24), 11)))
+}

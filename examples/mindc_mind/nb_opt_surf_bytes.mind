@@ -1,0 +1,97 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The box rule (nb_opt_surf.mind), the machine code, part 1: one block of constant bytes, SSE2 only,
+// that writes a box of records of 3 bytes: rows of whole records, from top to bottom.
+//
+// In: rdx the first byte of the box, rcx the bytes of a row (3 or more), r10 the way from row to row,
+// r11 the rows (1 or more), rax the record, zeros above. It writes rax, rcx, rdx, r10, r11, xmm0,
+// xmm1 and the flags; rsi, rdi and xmm2 come back from the bytes below rsp. No store leaves its row:
+// the last one ends where the row ends, on top of whole repeats of the same record.
+//   A B C = the 24 bytes of the pattern in words of 8; C stands in the last 8 bytes of each row,
+//   B C in the last 16. The size of a row is asked one time for the whole box:
+//     3 bytes            two stores of 2                  6 bytes            two stores of 4
+//     9 to 15 bytes      A, and C at the end              18 to 30 bytes     AB, and BC at the end
+//     from 33 bytes on   blocks of 48 (AB CA BC) while more than 48 are left, then the last 48
+//                        (a row of less than 48: AB CA from its begin, BC at the end)
+// Its source for an assembler and its bytes: testdata/native_rows/BOXES.tsv. The proof runs it on
+// numbers (nb_opt_surf_proof.mind), so a wrong byte is found in the compiler itself.
+// PART RULE: std, intrinsics and nb_emit_core only.
+
+import std.string;
+import nb_emit_core;
+
+// The first 8 bytes of the block.
+pub fn nbsu_first() -> i64 {
+    63756345823298376
+}
+pub fn nbsu_block(code: String) -> String {
+    nbsu_block_2(nbsu_block_1(nbsu_block_0(code)))
+}
+pub fn nbsu_block_0(code: String) -> String {
+    let mut c: String = code;
+    c = nb_le(c, 63756345823298376, 8);
+    c = nb_le(c, 5257992647893057536, 8);
+    c = nb_le(c, 490695452556425, 8);
+    c = nb_le(c, 1101130113187053824, 8);
+    c = nb_le(c, 0 - 1242632004633573713, 8);
+    c = nb_le(c, 1218154742556477448, 8);
+    c = nb_le(c, 8291401256249723208, 8);
+    c = nb_le(c, 753377980050917397, 8);
+    c = nb_le(c, 8488158615230827768, 8);
+    c = nb_le(c, 5216857218364926448, 8);
+    c = nb_le(c, 0 - 1719121024768774641, 8);
+    c = nb_le(c, 5192913983786944840, 8);
+    c = nb_le(c, 5217076061032472769, 8);
+    c
+}
+pub fn nbsu_block_1(code: String) -> String {
+    let mut c: String = code;
+    c = nb_le(c, 1135307394479255055, 8);
+    c = nb_le(c, 2376074627570224150, 8);
+    c = nb_le(c, 5481178723037155959, 8);
+    c = nb_le(c, 0 - 3747195198635184118, 8);
+    c = nb_le(c, 2617736040956031093, 8);
+    c = nb_le(c, 1109810126384555736, 8);
+    c = nb_le(c, 5246281561488347244, 8);
+    c = nb_le(c, 5255773398544477827, 8);
+    c = nb_le(c, 4127778346525408397, 8);
+    c = nb_le(c, 1229201296562877432, 8);
+    c = nb_le(c, 0 - 8986897562521890736, 8);
+    c = nb_le(c, 1147418415511122112, 8);
+    c = nb_le(c, 1229219189429831441, 8);
+    c
+}
+pub fn nbsu_block_2(code: String) -> String {
+    let mut c: String = code;
+    c = nb_le(c, 0 - 51279017710450100, 8);
+    c = nb_le(c, 0 - 2872078234394266165, 8);
+    c = nb_le(c, 8974346913066552136, 8);
+    c = nb_le(c, 286404397597716516, 8);
+    c = nb_le(c, 0 - 1602919996298094475, 8);
+    c = nb_le(c, 93037813536744968, 8);
+    c = nb_le(c, 0 - 1047707040978173620, 8);
+    c = nb_le(c, 0 - 2179380748601516309, 8);
+    c = nb_le(c, 5242622386922670104, 8);
+    c = nb_le(c, 165094980334971329, 8);
+    c = nb_le(c, 0 - 903591852902317748, 8);
+    c
+}
+
+// The mark of the operation, the last of its entries: +0 a row, +1 a box. No kind of the log is
+// that large (nb_opt_home.mind).
+pub fn nbsu_mark() -> i64 {
+    64
+}
+// The mark of the operation whose entries end in front of e, or -1.
+pub fn nbsu_marked(hp: i64, e: i64) -> i64 {
+    if e < 3 {
+        return 0 - 1;
+    }
+    let k: i64 = __mind_load_i64(__mind_load_i64(hp + 24) + (e - 2) * 24 + 16) - nbsu_mark();
+    if (k == 0) as i64 + (k == 1) as i64 == 0 {
+        return 0 - 1;
+    }
+    k
+}

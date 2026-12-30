@@ -551,4 +551,19 @@
      "old": "        return nbtq_fixed(buf, e) != 0;\n",
      "new": "        return k == 4;\n",
      "red": ["text_memory_full"], "value": "exit", "green": ["text_memory_off", "text_walk_full"]},
+    # A box one row short: the second reading of the tree says no, and the loops are compiled as written (right, without the test of a box).
+    # With that reading blind the output is another one. box_way: the final code takes the rows for the way from row to row; the proof of
+    # the two forms says no, and the function keeps its slots (right, without the block). With the proof blind the bytes are others.
+    {"id": "box_row_less", "file": "nb_opt_surf_make.mind", "family": "boxes",
+     "old": "nbrw_op(op_add(), nbsu_leaf(bx, 8), nbrw_int(1))", "new": "nbsu_leaf(bx, 8)",
+     "red": ["box_rows_3_on", "box_points_5_on"], "value": "objdump lacks", "green": ["box_rows_3_off", "box_no_load_on"]},
+    {"id": "box_row_less_blind", "with": "box_row_less", "file": "nb_opt_surf_make.mind", "family": "boxes",
+     "old": "    if nbsc_ok(buf, f, nb) == 0 {\n", "new": "    if nbsc_ok(buf, f, nb) < 0 {\n",
+     "red": ["box_rows_3_on"], "value": "123", "green": ["box_rows_3_off", "box_no_load_on"]},
+    {"id": "box_way", "file": "nb_opt_surf_code.mind", "family": "boxes",
+     "old": "nbtc_int(hp, c2, __mind_load_i64(ids + 16), 10)", "new": "nbtc_int(hp, c2, __mind_load_i64(ids + 24), 10)",
+     "red": ["box_rows_3_on", "box_points_5_on"], "value": "objdump lacks", "green": ["box_rows_3_off", "box_no_load_on"]},
+    {"id": "box_way_blind", "with": "box_way", "file": "nb_opt_surf_proof.mind", "family": "boxes",
+     "old": "    if nbsg_both(a, b, box) == 0 {\n", "new": "    if nbsg_both(a, b, box) < 0 {\n",
+     "red": ["box_rows_3_on"], "value": "26", "green": ["box_rows_3_off", "box_no_load_on"]},
 ]

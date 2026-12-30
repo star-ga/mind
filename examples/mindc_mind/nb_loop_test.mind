@@ -56,6 +56,7 @@ import nb_loop_test_tree;
 import nb_opt_inline_rw;
 import nb_opt_level;
 import nb_opt_licm_facts;
+import nb_opt_rows_env;
 import nb_table;
 
 // ---- what a check is worth ----
@@ -305,7 +306,7 @@ pub fn nbrt_stmt(fx: i64, s: i64, l: i64, d: i64) -> i64 {
     if k == ast_block() {
         return nbrt_add(l, nbrt_block(fx, s, d + 1));
     }
-    if k != ast_if() {
+    if (k != ast_if()) as i64 + (ast_aux(s) == nbrw_row_if()) as i64 != 0 {
         return nbrt_add(l, s);
     }
     let t: i64 = nbrt_child(s, 4, nbrt_block(fx, ast_child1(s), d + 1));

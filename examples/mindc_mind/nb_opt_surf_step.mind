@@ -1,0 +1,273 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The box rule (nb_opt_surf.mind), the reading of the finished code, part 2: one instruction of
+// the machine of nb_opt_surf_run.mind, and a run of a whole piece of code. An instruction that
+// no arm names sets the fault word: what the machine does not know is no proof.
+// PART RULE: intrinsics and other parts only.
+
+import nb_opt_surf_run;
+
+// The operation `sel` of the first group on two numbers of `size` bytes: 0 add, 1 or, 4 and,
+// 5 sub, 6 xor, 7 a comparison. What it leaves in the flags counts for `sub` and the comparison.
+pub fn nbsx_alu(m: i64, sel: i64, size: i64, a: i64, b: i64) -> i64 {
+    let _f: i64 = nbsx_compared(m, a, b, (size == 8) as i64 * (sel % 2) * (sel / 5));
+    if sel == 0 {
+        return nbsx_cut(a + b, size);
+    }
+    if sel == 1 {
+        return a | b;
+    }
+    if sel == 4 {
+        return a & b;
+    }
+    if sel == 6 {
+        return a ^ b;
+    }
+    if (sel - 5) * (sel - 7) != 0 {
+        return nbsx_fault(m);
+    }
+    nbsx_cut(a - b, size)
+}
+pub fn nbsx_size(m: i64) -> i64 {
+    if (nbsx_w(m, 464) & 8) != 0 {
+        return 8;
+    }
+    if nbsx_w(m, 456) == 102 {
+        return 2;
+    }
+    4
+}
+pub fn nbsx_go(m: i64, to: i64) -> i64 {
+    __mind_store_i64(m + 512, to);
+    1
+}
+// The instruction at the position of the machine: 1, and the position is that of the next one.
+pub fn nbsq_step(m: i64) -> i64 {
+    let mut p: i64 = nbsx_w(m, 512);
+    let first: i64 = nbsx_byte(m, p);
+    let has: i64 = ((first == 102) as i64) | ((first == 242) as i64) | ((first == 243) as i64);
+    __mind_store_i64(m + 456, first * has);
+    p = p + has;
+    let r: i64 = nbsx_byte(m, p);
+    let rex: i64 = ((r >> 4) == 4) as i64;
+    __mind_store_i64(m + 464, r * rex);
+    p = p + rex;
+    let op: i64 = nbsx_byte(m, p);
+    let low: i64 = (op & 7) | (((r * rex) & 1) << 3);
+    if op == 15 {
+        return nbsx_two(m, nbsx_byte(m, p + 1), p + 2);
+    }
+    if (op >> 4) == 7 {
+        let end: i64 = p + 2;
+        return nbsx_go(m, end + nbsx_int(m, p + 1, 1) * nbsx_holds(m, op & 15));
+    }
+    if op == 235 {
+        return nbsx_go(m, p + 2 + nbsx_int(m, p + 1, 1));
+    }
+    if op == 233 {
+        return nbsx_go(m, p + 5 + nbsx_int(m, p + 1, 4));
+    }
+    if (op >> 3) == 23 {
+        let k: i64 = 4 + (nbsx_w(m, 464) & 8) / 2;
+        let v: i64 = if k == 8 {
+            __mind_load_i64(nbsx_w(m, 504) + p + 1)
+        } else {
+            nbsx_int(m, p + 1, 4) & 4294967295
+        };
+        let _i: i64 = nbsx_put(m, low, 8, v);
+        return nbsx_go(m, p + 1 + k);
+    }
+    let _o: i64 = nbsx_operand(m, p + 1);
+    nbsx_one(m, op, nbsx_w(m, 496))
+}
+// An opcode of one byte with an operand that ends at q.
+pub fn nbsx_one(m: i64, op: i64, q: i64) -> i64 {
+    let size: i64 = nbsx_size(m);
+    let reg: i64 = nbsx_w(m, 472);
+    if op < 64 {
+        let form: i64 = op & 7;
+        let sel: i64 = op >> 3;
+        if (form - 1) * (form - 3) != 0 {
+            return nbsx_fault(m);
+        }
+        let x: i64 = nbsx_cut(nbsx_reg(m, reg), size);
+        let y: i64 = nbsx_read(m, size);
+        let v: i64 = if form == 1 {
+            nbsx_alu(m, sel, size, y, x)
+        } else {
+            nbsx_alu(m, sel, size, x, y)
+        };
+        if sel == 7 {
+            return nbsx_go(m, q);
+        }
+        let _w: i64 = if form == 1 {
+            nbsx_write(m, size, v)
+        } else {
+            nbsx_put(m, reg, size, v)
+        };
+        return nbsx_go(m, q);
+    }
+    if (op - 129) * (op - 131) == 0 {
+        let k: i64 = 4 - (op - 129) / 2 * 3;
+        let v: i64 = nbsx_alu(m, reg & 7, size, nbsx_read(m, size), nbsx_cut(nbsx_int(m, q, k), size));
+        if (reg & 7) != 7 {
+            let _w: i64 = nbsx_write(m, size, v);
+        }
+        return nbsx_go(m, q + k);
+    }
+    // A byte of ah, ch, dh or bh has no arm.
+    let high: i64 = (reg >= 4) as i64 * (nbsx_w(m, 464) == 0) as i64;
+    if op == 136 {
+        let _w: i64 = nbsx_write(m, 1, nbsx_reg(m, reg)) + high * nbsx_fault(m);
+        return nbsx_go(m, q) - high;
+    }
+    if op == 137 {
+        let _w: i64 = nbsx_write(m, size, nbsx_reg(m, reg));
+        return nbsx_go(m, q);
+    }
+    if op == 138 {
+        let _r: i64 = nbsx_put(m, reg, 1, nbsx_read(m, 1));
+        return nbsx_go(m, q) - high;
+    }
+    if op == 139 {
+        let _r: i64 = nbsx_put(m, reg, size, nbsx_read(m, size));
+        return nbsx_go(m, q);
+    }
+    if size != 8 {
+        return nbsx_fault(m);
+    }
+    if op == 141 {
+        if nbsx_w(m, 480) >= 0 {
+            return nbsx_fault(m);
+        }
+        let _a: i64 = nbsx_put(m, reg, 8, nbsx_w(m, 488));
+        return nbsx_go(m, q);
+    }
+    if op == 193 {
+        let k: i64 = nbsx_byte(m, q) & 63;
+        let a: i64 = nbsx_read(m, 8);
+        let v: i64 = if (reg & 7) == 4 {
+            a << k
+        } else {
+            nbsx_down(m, reg & 7, a, k)
+        };
+        let _w: i64 = nbsx_write(m, 8, v) + nbsx_compared(m, 0, 0, 0);
+        return nbsx_go(m, q + 1);
+    }
+    if op == 255 {
+        // dec: jne asks for the result, no other condition counts.
+        if (reg & 7) != 1 {
+            return nbsx_fault(m);
+        }
+        let v: i64 = nbsx_read(m, 8) - 1;
+        let _w: i64 = nbsx_write(m, 8, v) + nbsx_compared(m, v, 0, 2);
+        return nbsx_go(m, q);
+    }
+    nbsx_fault(m)
+}
+// shr by k: zeros come in from above.
+pub fn nbsx_down(m: i64, sel: i64, a: i64, k: i64) -> i64 {
+    if sel != 5 {
+        return nbsx_fault(m);
+    }
+    if k == 0 {
+        return a;
+    }
+    (a >> k) & ((1 << (64 - k)) - 1)
+}
+// An opcode 0F `op`, its operand at p.
+pub fn nbsx_two(m: i64, op: i64, p: i64) -> i64 {
+    if (op >> 4) == 8 {
+        let end: i64 = p + 4;
+        return nbsx_go(m, end + nbsx_int(m, p, 4) * nbsx_holds(m, op & 15));
+    }
+    let _o: i64 = nbsx_operand(m, p);
+    let q: i64 = nbsx_w(m, 496);
+    let reg: i64 = nbsx_w(m, 472);
+    let size: i64 = nbsx_size(m);
+    let pfx: i64 = nbsx_w(m, 456);
+    if (op >> 4) == 4 {
+        let v: i64 = nbsx_read(m, size);
+        if nbsx_holds(m, op & 15) == 1 {
+            let _c: i64 = nbsx_put(m, reg, size, v);
+        }
+        return nbsx_go(m, q) * (size == 8) as i64;
+    }
+    if (op - 182) * (op - 183) == 0 {
+        let _z: i64 = nbsx_put(m, reg, 8, nbsx_read(m, op - 181));
+        return nbsx_go(m, q);
+    }
+    if op == 175 {
+        if size != 8 {
+            return nbsx_fault(m);
+        }
+        let _p: i64 = nbsx_put(m, reg, 8, nbsx_reg(m, reg) * nbsx_read(m, 8)) + nbsx_compared(m, 0, 0, 0);
+        return nbsx_go(m, q);
+    }
+    nbsq_wide(m, op, q, reg, pfx)
+}
+// The moves of 8 and 16 bytes through an xmm register.
+pub fn nbsq_wide(m: i64, op: i64, q: i64, reg: i64, pfx: i64) -> i64 {
+    let r: i64 = nbsx_w(m, 480);
+    let a: i64 = nbsx_w(m, 488);
+    if pfx == 0 {
+        if r >= 0 {
+            return nbsx_fault(m);
+        }
+        if op == 16 {
+            // movups xmm,[a]
+            let _l: i64 = nbsx_put_x(m, reg, nbsx_load(m, a, 8), nbsx_load(m, a + 8, 8));
+            return nbsx_go(m, q);
+        }
+        if op == 17 {
+            let _s: i64 = nbsx_store(m, a, 8, nbsx_x(m, reg, 0)) + nbsx_store(m, a + 8, 8, nbsx_x(m, reg, 1));
+            return nbsx_go(m, q);
+        }
+        if op == 22 {
+            // movhps xmm,[a]: the low half stays.
+            let _h: i64 = nbsx_put_x(m, reg, nbsx_x(m, reg, 0), nbsx_load(m, a, 8));
+            return nbsx_go(m, q);
+        }
+        return nbsx_fault(m);
+    }
+    if (pfx != 102) as i64 + (r < 0) as i64 != 0 {
+        return nbsx_fault(m);
+    }
+    if op == 110 {
+        if (nbsx_w(m, 464) & 8) == 0 {
+            return nbsx_fault(m);
+        }
+        let _g: i64 = nbsx_put_x(m, reg, nbsx_reg(m, r), 0);
+        return nbsx_go(m, q);
+    }
+    if op == 108 {
+        // punpcklqdq: the low halves of both.
+        let _u: i64 = nbsx_put_x(m, reg, nbsx_x(m, reg, 0), nbsx_x(m, r, 0));
+        return nbsx_go(m, q);
+    }
+    nbsx_fault(m)
+}
+
+// Run code[p, end): 1 when it comes to `end`, each step known and each access in its place. No
+// step goes out of the piece.
+pub fn nbsx_run(m: i64, code: i64, p: i64, end: i64) -> i64 {
+    __mind_store_i64(m + 504, code);
+    __mind_store_i64(m + 512, p);
+    let mut left: i64 = 40000;
+    while left > 0 {
+        let at: i64 = nbsx_w(m, 512);
+        if at == end {
+            return (nbsx_w(m, 408) == 0) as i64;
+        }
+        if (at < p) as i64 + (at > end) as i64 + nbsx_w(m, 408) != 0 {
+            return 0;
+        }
+        if nbsq_step(m) == 0 {
+            return 0;
+        }
+        left = left - 1;
+    }
+    0
+}
