@@ -178,12 +178,12 @@ fn a_record_is_no_number_and_an_enum_only_with_a_warning() {
 
 #[test]
 fn a_written_number_is_in_the_range_of_its_place() {
-    judge("range", 9, 34);
+    judge("range", 11, 35);
 }
 
 #[test]
 fn a_call_on_the_name_of_a_type_judges_its_arguments() {
-    judge("type_call", 5, 2);
+    judge("type_call", 5, 4);
 }
 
 #[test]
@@ -351,10 +351,10 @@ fn the_name_that_a_closure_takes_hides_a_constant() {
 fn the_message_names_the_form_to_write() {
     let refused = [
         ("return (-true) as i64;", "as i64"),
-        ("A[0] = 5; return n;", "`let mut`"),
         ("let v: array<i64> = [4]; return v[1.5];", "a[i as i64]"),
     ];
     let warned = [
+        ("A[0] = 5; return n;", "`let mut`"),
         ("let a: i8 = 200; return a as i64;", "200 as i8"),
         ("let b: bool = n; if b { return 1; }", "n != 0"),
         ("let b: bool = 2; if b { return 1; }", "n != 0"),
