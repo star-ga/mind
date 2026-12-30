@@ -15,6 +15,7 @@ import nb_loop_fill_pure;
 import nb_loop_fill_ranges;
 import nb_opt_cols_check_facts;
 import nb_opt_cols_check_field;
+import nb_opt_cols_check_like;
 import nb_opt_cols_check_prove;
 import nb_opt_cols_check_table;
 import nb_opt_cols_check_tree;
@@ -173,7 +174,7 @@ pub fn nbcv_with(cv: i64, f: i64, args: i64, e: i64) -> i64 {
     }
     __mind_store_i64(n + 24, a);
     if k == 3 {
-        __mind_store_i64(n + 32, b);
+        __mind_store_i64(n + 32, b)
     }
     n
 }

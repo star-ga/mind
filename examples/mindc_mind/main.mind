@@ -188,8 +188,10 @@ import nb_std_trim;
 import nb_own_names;
 import nb_name_reach;
 import nb_fn_order;
+import nb_lastdef_kept;
 import nb_list_tok;
 import nb_list_rec;
+import nb_merge_ids;
 import nb_nest_units;
 import nb_opt_regs;
 import nb_opt_lsra;
@@ -210,8 +212,10 @@ import nb_opt_elem;
 import nb_opt_field;
 import nb_opt_drop;
 import nb_opt_home_image2;
+import nb_opt_home_start;
 import nb_opt_home_told;
 import nb_opt_text_use;
+import nb_opt_turn_cells;
 import nb_sum_type;
 
 // ===========================================================================
@@ -29202,7 +29206,7 @@ pub fn nb_expr(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
             ssize0 = srt_struct_native_size(ssrt, buf, ssk);
         }
         if ssize0 < 0 {
-            __mind_store_i64(lcell + 80, 1);
+            __mind_store_i64(lcell + 80, 1)
         }
         let mut ssize: i64 = ssize0;
         if ssize0 < 0 {
@@ -29400,7 +29404,7 @@ pub fn nb_expr(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
             // opposite view. Any other arity or operand dtype poisons the module (0B)
             // instead of reinterpreting a stale or wrong-register-file slot.
             if nb_intr_bits_args_ok(intr, args_len, arg_dts) == 0 {
-                __mind_store_i64(lcell + 80, 1);
+                __mind_store_i64(lcell + 80, 1)
             }
             let site_kind: i64 = nb_intrinsic_site_kind(intr, buf, args_addr, args_len);
             if site_kind < 0 {
@@ -29493,10 +29497,10 @@ pub fn nb_expr(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
         // record handles. Keep lowering for id lockstep, but poison the whole
         // artifact when owner provenance is missing, ambiguous, or mismatched.
         if nb_call_record_owner_args_ok(callee, args_addr, args_len, arg_dts, buf, lets, lcell, 0) == 0 {
-            __mind_store_i64(lcell + 80, 1);
+            __mind_store_i64(lcell + 80, 1)
         }
         if nb_origin_args_ok(callee, args_addr, ids, args_len, buf, lcell) == 0 {
-            __mind_store_i64(lcell + 80, 1);
+            __mind_store_i64(lcell + 80, 1)
         }
         // SysV call: pad, stack args, arg regs, call, cleanup, spill rax.
         // A linear-scan home uses the seam. A Basic plan keeps the slot bytes.
@@ -29670,7 +29674,7 @@ pub fn nb_expr(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
             }
             if is3 == 0 {
                 if nb_div_unsigned_fenced(vw_is_open(ast_child0(node)), lcell, ast_span_lo(node)) == 1 {
-                    __mind_store_i64(lcell + 80, 1);
+                    __mind_store_i64(lcell + 80, 1)
                 }
                 cvs = nbh_cast_int(__mind_load_i64(lcell + 96), cs1.code, cop, vw_holds_u64(ast_child0(node)), cid);
             }
@@ -29684,7 +29688,7 @@ pub fn nb_expr(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
         if cw == 64 {
             if cop_dt == nb_dtype_float() {
                 if is_ident_i64(buf, ast_child1(node), ast_child2(node)) == 0 {
-                    __mind_store_i64(lcell + 80, 1);
+                    __mind_store_i64(lcell + 80, 1)
                 }
                 if nbh_final(__mind_load_i64(lcell + 96)) == 1 {
                     return NbState { code: nbh_to_int(__mind_load_i64(lcell + 96), cs1.code, cop, cid), next_id: cid + 5, last_id: cid + 4, ncalls: cs1.ncalls };
@@ -29733,10 +29737,10 @@ pub fn nb_expr(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
         // 1 = the statement wants the jump and not the value of this comparison (nb_cond_jump.mind).
         let asked: i64 = nbcj_take(lcell, node);
         if nb_index_len(paren_inner(ast_child0(node)), buf, lets, lcell) >= 0 {
-            __mind_store_i64(lcell + 80, 1);
+            __mind_store_i64(lcell + 80, 1)
         }
         if nb_index_len(paren_inner(ast_child1(node)), buf, lets, lcell) >= 0 {
-            __mind_store_i64(lcell + 80, 1);
+            __mind_store_i64(lcell + 80, 1)
         }
         // A literal operand that goes into the instruction (nb_imm.mind) takes its numbers and emits nothing.
         let mixed: i64 = nbms_kind(node, ast_aux(node));
@@ -29812,10 +29816,10 @@ pub fn nb_expr(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
         // W2-trap unsigned fence: a `/` or `%` that is not known to be signed, in a fn that can
         // hold a u64 value, is refused (lane.binop.non_scalar), never a signed idiv.
         if nb_div_unsigned_fenced(vw_sign_open(node, op), lcell, nb_div_site_pos(node)) == 1 {
-            __mind_store_i64(lcell + 80, 1 + nb_lane_reason_put(nb_lane_pack(18, nb_div_site_pos(node))));
+            __mind_store_i64(lcell + 80, 1 + nb_lane_reason_put(nb_lane_pack(18, nb_div_site_pos(node))))
         }
         if nb_div_unsafe(op, node, buf, lets, lcell) == 1 {
-            __mind_store_i64(lcell + 80, 1);
+            __mind_store_i64(lcell + 80, 1)
         }
         let dplan: i64 = __mind_load_i64(lcell + 96);
         if mixed > 0 {
@@ -29877,16 +29881,16 @@ pub fn nb_expr(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
             return nb_emit_const0(st);
         }
         if nb_lets_lookup_width(lets, lcell, buf, a_lo, a_hi) < 64 {
-            __mind_store_i64(lcell + 80, 1);
+            __mind_store_i64(lcell + 80, 1)
         }
         if nb_lets_lookup_slit(lets, lcell, buf, a_lo, a_hi) != 0 {
-            __mind_store_i64(lcell + 80, 1);
+            __mind_store_i64(lcell + 80, 1)
         }
         let a_tbl: i64 = __mind_load_i64(lcell + 8);
         let _op: i64 = nb_origin_require_scalar(lcell, a_slot);
         if a_tbl != 0 {
             if nb_dtype_get(a_tbl, a_slot) == nb_dtype_float() {
-                __mind_store_i64(lcell + 80, 1);
+                __mind_store_i64(lcell + 80, 1)
             }
         }
         let a_id: i64 = st.next_id;
@@ -31473,13 +31477,13 @@ pub fn nb_const_list(st: NbState, buf: i64, node: i64, params_addr: i64, n_param
     let rod: i64 = __mind_load_i64(lcell + 104);
     let ctx: i64 = __mind_load_i64(lcell + 120);
     if rod == 0 {
-        __mind_store_i64(lcell + 80, 1);
+        __mind_store_i64(lcell + 80, 1)
     } else if ncl_is_new(node, rod) == 1 {
         let held: i64 = nbel_away(__mind_load_i64(lcell + 96), 0);
         let _t: i64 = nb_const_list_texts(st, buf, node, params_addr, n_params, calls, lets, lcell);
         let _b: i64 = nbel_away(__mind_load_i64(lcell + 96), held);
         if ncl_place(node, rod, nb_ctx_literal_base(ctx), nb_ctx_literal_capacity(ctx)) == 0 {
-            __mind_store_i64(lcell + 80, 1);
+            __mind_store_i64(lcell + 80, 1)
         }
     }
     let id: i64 = st.next_id;
@@ -32524,51 +32528,6 @@ pub fn nb_merge_ids_count(buf: i64, then_sa: i64, then_sl: i64, else_sa: i64, el
     let nmerged: i64 = nb_merged_names(buf, then_sa, then_sl, else_sa, else_sl, names, wm);
     nb_merge_ids_rest(buf, then_sa, then_sl, else_sa, else_sl, then_falls, else_falls, names, nmerged, 0, 0, clets, outer_n, wm)
 }
-// A side HAS the name (no placeholder) iff it is in the OUTER count-lets env (only
-// the first `outer_n` bindings — those that existed BEFORE the if, not branch-local
-// lets appended during the branch count) OR the side writes it — mirroring
-// nb_merge_fill_defs. The merge id is allocated unconditionally (lower.rs 4287).
-pub fn nb_merge_ids_rest(buf: i64, then_sa: i64, then_sl: i64, else_sa: i64, else_sl: i64, then_falls: i64, else_falls: i64, names: i64, nmerged: i64, i: i64, acc: i64, clets: i64, outer_n: i64, wm: i64) -> i64 {
-    if i >= nmerged {
-        return acc;
-    }
-    let lo: i64 = __mind_load_i64(names + (i * 2 + 0) * 8);
-    let hi: i64 = __mind_load_i64(names + (i * 2 + 1) * 8);
-    let in_outer: i64 = if nb_lets_lookup_rest(clets, outer_n, buf, lo, hi, 0, 0 - 1) >= 0 {
-        1
-    } else {
-        0
-    };
-    let then_has: i64 = if in_outer == 1 {
-        1
-    } else {
-        nb_branch_defines(buf, then_sa, then_sl, lo, hi, wm)
-    };
-    let else_has: i64 = if in_outer == 1 {
-        1
-    } else {
-        nb_branch_defines(buf, else_sa, else_sl, lo, hi, wm)
-    };
-    let tph: i64 = if then_falls == 1 {
-        if then_has == 1 {
-            0
-        } else {
-            1
-        }
-    } else {
-        0
-    };
-    let eph: i64 = if else_falls == 1 {
-        if else_has == 1 {
-            0
-        } else {
-            1
-        }
-    } else {
-        0
-    };
-    nb_merge_ids_rest(buf, then_sa, then_sl, else_sa, else_sl, then_falls, else_falls, names, nmerged, i + 1, acc + tph + eph + 1, clets, outer_n, wm)
-}
 
 // Lower a `let`'s INIT expression: a value if-expr through nb_if_value, anything
 // else through nb_expr. A plain tail-return helper (each arm `return`s the
@@ -32585,59 +32544,6 @@ pub fn nb_lower_let_init(st: NbState, buf: i64, init: i64, params_addr: i64, n_p
         return nb_if_value(st, buf, init, params_addr, n_params, calls, is_entry, jmps, jcell, lets, lcell, srt, loops, lpcell);
     }
     nb_expr(st, buf, init, params_addr, n_params, calls, lets, lcell)
-}
-
-// Lower a `while COND { BODY }` statement, mirroring src/native::emit_seq's While
-// arm + eval/lower.rs's Node::While lowering byte-for-byte.
-//
-// SSA-id order (== eval::lower Node::While + assign_slots): COND expr ids ; BODY
-// stmt ids ; one exit_id per distinct top-level carried var (each define()'d at
-// assign_slots mod.rs:621 BEFORE the union-coalesce, so each DOES add a frame
-// slot — counted by nb_count_carried) ; trailing unit.
-// Emission (mod.rs 1031-1083):
-//   for each carried var: copy init_slot -> post_slot (when slots differ) ;
-//   header = len(code) ; emit cond ; cmp/je-exit(cond) ; push loop frame ;
-//   emit body ; pop frame ; back-edge jmp (target = header) ; end = len(code) ;
-//   patch je -> end ; patch every break -> end. Then the trailing unit const0.
-// #308: length of a loop body up to and including the first UNCONDITIONAL top-level
-// `continue`; statements after it are UNREACHABLE (dead). Returns `sl` unchanged when
-// there is no non-final top-level continue (byte-neutral). parse_for gate-2 desugars
-// `for i in 0..N { continue; }` to `let i=0; while i<N { i=i+1; continue; i=i+1 }` — the
-// tail `i=i+1` is DEAD, but nb_while_carry's last-wins carry records the loop-carried `i`
-// against it, so the LIVE `i=i+1` writes a slot the cond never re-reads -> i never advances
-// -> INFINITE LOOP (verified: `for i in 0..3 { continue; }` hung). Truncating for BOTH the
-// carry pre-walk and the emit keeps count/emit in lockstep (no #229 desync) and drops the
-// dead tail so the existing carry selection is correct. Byte-neutral for main.mind (never
-// writes `continue; <stmt>`) -> keystone-identical. mic@3/emit_mic3 desugar untouched ->
-// oracle-parity unchanged. break/return dead-tails exit before the back-edge (no hang).
-pub fn nb_truncate_dead(sa: i64, sl: i64, i: i64) -> i64 {
-    if i >= sl {
-        return sl;
-    }
-    // continue: dead tail poisons nb_while_carry's carry -> INFINITE LOOP (the #308
-    // hang). break: dead tail poisons the loop-carried var's POST-LOOP value (last-wins
-    // records the never-run dead slot; verified 
-    // returned 0 not 1 — a wrong-value silent miscompile, audit Finding 2). return:
-    // dead code after a fn-terminating return is benign but is truly dead. All three are
-    // unconditional terminators -> everything after them in the same statement list is
-    // UNREACHABLE. EVERY native walker that threads SSA ids through a while body uses
-    // this same truncated length: the emit (nb_emit_while, body + carry pre-walk), an
-    // enclosing loop's nested-carry descent (nb_while_carry_wnest) and the count
-    // (nb_count_stmt's while arm, which also feeds nb_count_carried, if dst-id
-    // pre-walks and the frame size). Nested loops DO lower now, and the old raw-length
-    // nested descent desynced exactly as audit Finding 1 predicted: every nested
-    // range-for with an own `continue` hung (self_host_continue_smoke.py).
-    let k0: i64 = ast_kind(__mind_load_i64(sa + i * 8));
-    if k0 == ast_continue() {
-        return i + 1;
-    }
-    if k0 == ast_break() {
-        return i + 1;
-    }
-    if k0 == ast_return() {
-        return i + 1;
-    }
-    nb_truncate_dead(sa, sl, i + 1)
 }
 
 pub fn nb_emit_while(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64, calls: i64, is_entry: i64, jmps: i64, jcell: i64, lets: i64, lcell: i64, srt: i64, loops: i64, lpcell: i64) -> NbState {

@@ -185,15 +185,15 @@ pub fn nbcn_split(buf: i64, e0: i64) -> i64 {
     }
     __mind_store_i64(r + 8, v1);
     if tb == 0 {
-        __mind_store_i64(r, ta);
+        __mind_store_i64(r, ta)
     } else if ta == 0 {
         let mut v2: i64 = tb;
         if op != op_add() {
             v2 = nbsd_bin(op, nbsd_lit(0), tb);
         }
-        __mind_store_i64(r, v2);
+        __mind_store_i64(r, v2)
     } else {
-        __mind_store_i64(r, nbsd_bin(op, ta, tb));
+        __mind_store_i64(r, nbsd_bin(op, ta, tb))
     }
     r
 }

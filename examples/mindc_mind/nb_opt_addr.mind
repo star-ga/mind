@@ -24,14 +24,13 @@
 
 import std.string;
 import nb_emit_core;
-import nb_imm;
+import nb_opt_addr_put;
 import nb_opt_home;
 import nb_opt_home_facts;
 import nb_opt_home_ops;
 import nb_opt_home_ops2;
 import nb_opt_home_ops3;
 import nb_opt_regs;
-import nb_opt_turn;
 
 // Added to the kind of an entry that is out of the log.
 pub fn nbha_out() -> i64 {
@@ -335,105 +334,5 @@ pub fn nbha_open(hp: i64, tb: i64, i: i64, r: i64, w: i64) -> i64 {
         __mind_store_i64(nbh_at(hp, k) + 16, nbh_kind(hp, k) + nbha_out());
         k = k + 1;
     }
-    1
-}
-// The begin of the operation of entry d, or -1.
-pub fn nbha_begin(hp: i64, d: i64) -> i64 {
-    let mut out: i64 = 0;
-    let mut b: i64 = d;
-    let mut hit: i64 = 0;
-    while b >= 0 {
-        if nbh_kind(hp, b) == nbh_k_begin() {
-            out = b;
-            hit = 1;
-            b = 0 - 1;
-        } else {
-            if nbh_kind(hp, b) == nbh_k_end() {
-                out = 0 - 1;
-                hit = 1;
-                b = 0 - 1;
-            }
-            b = b - 1;
-        }
-    }
-    if hit == 1 {
-        return out;
-    }
-    b
-}
-// 1 when the entries [i, e) write neither x nor y, both live in no slot of their own, and no loop
-// begins or ends there. A long way counts as a no.
-pub fn nbha_quiet(hp: i64, i: i64, e: i64, x: i64, y: i64) -> i64 {
-    let bound: i64 = __mind_load_i64(hp + 160);
-    if __mind_load_i64(bound + x * 8) != 0 {
-        return 0;
-    }
-    if y >= 0 {
-        if __mind_load_i64(bound + y * 8) != 0 {
-            return 0;
-        }
-    }
-    if i > e {
-        return 0;
-    }
-    if e - i > 400 {
-        return 0;
-    }
-    let mut j: i64 = i;
-    let mut out: i64 = 1;
-    while j < e {
-        let k: i64 = nbh_kind(hp, j);
-        if (k - nbh_k_open()) * (k - nbh_k_close()) * (k - nbh_k_again()) == 0 {
-            out = 0;
-            j = e;
-        } else {
-            if (k - nbh_k_def()) * (k - nbh_k_copy()) * (k - nbh_k_own()) == 0 {
-                if (nbh_val(hp, j) - x) * (nbh_val(hp, j) - y) == 0 {
-                    out = 0;
-                    j = e;
-                }
-            }
-            j = j + 1;
-        }
-    }
-    out
-}
-// Part w of address r is x + y, x + n or x << k: 1 when an instruction holds the new address.
-pub fn nbha_put(r: i64, w: i64, x: i64, y: i64, k: i64, n: i64) -> i64 {
-    let index: i64 = __mind_load_i64(r + 8);
-    let scale: i64 = __mind_load_i64(r + 16) * w;
-    if y >= 0 {
-        // Two values need both places.
-        if index >= 0 {
-            return 0;
-        }
-        __mind_store_i64(r, x);
-        __mind_store_i64(r + 8, y);
-        return 1;
-    }
-    if k > 0 {
-        // A shifted value is the index, beside a base.
-        if index < 0 {
-            return 0;
-        }
-        if __mind_load_i64(r + 16) + k > 3 {
-            return 0;
-        }
-        if w == 0 {
-            if __mind_load_i64(r + 16) != 0 {
-                return 0;
-            }
-            __mind_store_i64(r, index)
-        }
-        __mind_store_i64(r + 8, x);
-        __mind_store_i64(r + 16, __mind_load_i64(r + 16) + k);
-        return 1;
-    }
-    let sum: i64 = __mind_load_i64(r + 24) + (n << scale);
-    if nbim_fits(sum) * nbim_fits(sum + __mind_load_i64(r + 40)) == 0 {
-        return 0;
-    }
-    __mind_store_i64(r + 24, sum);
-    __mind_store_i64(r + w * 8, x);
     1
 }

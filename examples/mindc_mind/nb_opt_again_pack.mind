@@ -100,12 +100,12 @@ pub fn nbsx_step(x: i64, at: i64, to: i64) -> i64 {
         if flags == 2 {
             return 0 - 1;
         }
-        __mind_store_i64(x + 72, 1 - flags);
+        __mind_store_i64(x + 72, 1 - flags)
     }
     let flow: i64 = nbrd_flow(d);
     let jumps: i64 = (flow == 1) as i64 + (flow == 2) as i64;
     if __mind_load_i64(d + 8) == 232 {
-        __mind_store_i64(x + 80, __mind_load_i64(x + 80) + 1);
+        __mind_store_i64(x + 80, __mind_load_i64(x + 80) + 1)
     }
     if jumps == 0 {
         if nbsc_equal(a, b, len) == 1 {

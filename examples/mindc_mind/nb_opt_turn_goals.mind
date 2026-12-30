@@ -270,10 +270,10 @@ pub fn nbtg_wrong(a: i64, b: i64, r: i64, n: i64, jump: i64) -> i64 {
     let other: i64 = nbtg_other(goal, r);
     let c: i64 = (goal < 0 - 1) as i64 * ((other <= r) as i64 + (other >= n) as i64);
     if c != 0 {
-        __mind_store_i64(b + 8, __mind_load_i64(a + 8));
+        __mind_store_i64(b + 8, __mind_load_i64(a + 8))
     }
     if jump == 0 {
-        __mind_store_i64(b, __mind_load_i64(a));
+        __mind_store_i64(b, __mind_load_i64(a))
     }
     0
 }

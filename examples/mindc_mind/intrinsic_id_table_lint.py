@@ -548,7 +548,7 @@ def term_plants(texts: dict, table: str) -> list[tuple]:
            ("a term without its code, the sum turned round", *put("nbhq_pair(t, 104, 0,", "nbhq_two(t, 98 + nbhq_op(),"), "nbhx_rem makes a term without nbhq_pair"),
            ("a term with the sum as a number", *put("nbhq_pair(t, 104, 0,", "nbhq_two(t, 114,"), "nbhx_rem makes a term without nbhq_pair"),
            ("a second function with the name of an owner", *put("pub fn nbhx_rem(", "fn nbhx_rem(m: i64) -> i64 {\n    m\n}\npub fn nbhx_rem("), "nbhx_rem stands 2 times"),
-           ("a calculated code whose limit is gone", *put(" * (sel >= 4) as i64;", ";"), "`* (sel >= 4) as i64;` is gone from nbhx_one_wide")]
+           ("a calculated code whose limit is gone", *put(" * is1;", ";"), "`* is1;` is gone from nbhx_one_wide")]
     for head in ("fn", "pub fn"):
         for text, want in (("98", "term 98 belongs to nbhx_column, but nbhx_mine gives it"), ("150", "term 150 has no row, used by nbhx_mine"),
                            ("m + 90", "the code `m + 90` of nbhx_mine is calculated and has no row")):
@@ -771,8 +771,8 @@ def words_rc() -> int:
         ("a word of another part", with_("nb_assert.mind", "(lcell + 184,", "(lcell + 168,"), table, "cell 168 belongs to nb_frame_array.mind"),
         ("a word past the cell", with_("nb_assert.mind", "(lcell + 184,", f"(lcell + {top['cell'] + 8},"), table, f"cell {top['cell'] + 8} has no row"),
         ("two rows for one word", texts, table + "| cell | 168 | nb_new.mind | x | nb_new 0/1 |\n", "cell 168 has two rows"),
-        ("a HOME word of another part", with_("main.mind", "(hc + 96, held)", "(hc + 88, held)"), table, "home 88 belongs to nb_opt_home_image2.mind"),
-        ("a word of the register homes with two owners", with_("nb_opt_home.mind", "(hp + 248, t)", "(hp + 256, t)"), table, "plan 256 belongs to nb_opt_home_image2.mind"),
+        ("a HOME word of another part", with_("main.mind", "(hc + 96, held)", "(hc + 88, held)"), table, "home 88 belongs to nb_opt_home_start.mind"),
+        ("a word of the register homes with two owners", with_("nb_opt_home.mind", "(hp + 248, t)", "(hp + 256, t)"), table, "plan 256 belongs to nb_opt_home_start.mind"),
         ("a record of the register homes that is too small", with_("nb_opt_home.mind", room(top["plan"] + 8, top["plan"] // 8 + 1), room(top["plan"], top["plan"] // 8)), table, f"its last word is +{top['plan']}"),
         ("the addresses at the word of the frame blocks", with_("nb_opt_addr.mind", "(hp + 280, nbh_fill", "(hp + 272, nbh_fill"), table, "plan 272 belongs to nb_opt_home.mind"),
         ("a second store of a word in the file of its owner", with_("nb_opt_home.mind", "    __mind_store_i64(hp + 8, n_params);\n", "    __mind_store_i64(hp + 8, n_params);\n    __mind_store_i64(hp + 248, 0);\n"), table, "plan 248: the row names"),

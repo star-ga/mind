@@ -61,9 +61,9 @@ that is new on both sides with other functions. Git joins such a pair without a 
 | cell | 80 | any part | not 0: the function is refused | hm_poison 0/1, nb_array_elems 0/2, nb_base_again 0/1, nb_cond_check 0/1, nb_const_list 0/2, nb_count_expr 0/1, nb_count_stmt 0/1, nb_expr 0/36, nb_fc_stage 0/2, nb_index_due 1/0, nb_index_refuse 0/1, nb_lets_bind 0/1, nb_loop_exit_ok 0/1, nb_lower_fn_ctx 1/6, nb_lower_fn_home_run 1/1, nb_mem_args 0/2, nb_mismatch 1/1, nb_origin_ann_ok 0/1, nb_origin_assignment 0/2, nb_origin_require_scalar 0/1, nb_place_read 0/1, nb_record_field_assign_stmt 0/2, nb_record_index_assign_stmt 0/5, nb_record_index_expr 0/7, nb_return_check 1/1, nb_slit_validate 0/1, nb_slit_validate_fields 0/2, nb_stmt 0/6, nb_store_stmt 0/1, nb_struct_fields 0/6, nb_u8_field_index_read 0/3, nb_val_arith_rax 0/1, nb_val_arith_shift_rax 0/1, nbb_call 1/2, nbb_fn_epilogue 1/2, nbcu_refuse 1/1, nbfb_sum 0/2, nbp_print 0/1, nbr_admit 0/1, nbx_call 0/2, selftest_native_elf_fp_binop 1/0, selftest_native_elf_fp_expr 1/0, selftest_native_elf_fp_field 1/1 |
 | cell | 88 | main.mind | names that are assigned | hm_assign 1/0, nb_call_record_owner_args_ok 1/0, nb_expr 1/0, nb_fc_call_i32 1/0, nb_fc_i32_actual 1/0, nb_fc_local_ok 1/0, nb_fc_shadowed 1/0, nb_lower_fn_ctx 0/3, nb_lower_fn_home_run 0/1, nb_origin_args_ok 1/0, nb_result_check 1/0, nb_return_check 1/0, nb_return_record_owner_ok 1/0, nb_stmt 1/0, nb_stream_ident_signed 1/0, nbbc_cur_fn 1/0, selftest_dtk_plan 0/1, selftest_native_elf_fp_binop 0/1, selftest_native_elf_fp_expr 0/1, selftest_native_elf_fp_field 0/1, selftest_native_elf_fp_let 0/1, selftest_native_elf_fp_param 0/1 |
 | cell | 96 | main.mind | the plan or the HOME context | hm_copy_slot 1/0, hm_ctx 1/0, hm_return 3/0, nb_bank_call 1/0, nb_const_list 3/0, nb_emit_merge_stores_s 2/0, nb_emit_while 2/0, nb_exit_flush_rest 2/0, nb_expr 44/0, nb_fc_stage 2/0, nb_if_merged_else_edge 2/0, nb_if_merged_then_edge 2/0, nb_if_stmt_merged 2/0, nb_if_stmt_simple 4/0, nb_if_value_simple 2/0, nb_leave_if_false 1/0, nb_lower_fn_ctx 0/3, nb_lower_fn_home_run 0/1, nb_mem_args 1/0, nb_nan_intrinsic 6/0, nb_place_read 1/0, nb_record_field_assign_stmt 2/0, nb_record_index_assign_stmt 5/0, nb_record_index_expr 3/0, nb_stmt 9/0, nb_store_stmt 1/0, nb_struct_fields 1/0, nb_table_block 1/0, nb_u8_field_index_read 3/0, nb_while_copyin 2/0, nb_wrap_bound_w 1/0, nbp_print 1/0, nbx_call 1/0, selftest_native_elf_fp_binop 0/1, selftest_native_elf_fp_expr 0/1, selftest_native_elf_fp_field 0/1, selftest_native_elf_fp_let 0/1, selftest_native_elf_fp_param 0/1 |
-| cell | 104 | main.mind | literal bytes | nb_const_list 1/0, nb_expr 1/0, nb_lower_fn_ctx 0/2, nb_lower_fn_home_run 0/1, nbx_table_of 1/0, nbzm_begin 1/0, nbzm_made 1/0 |
+| cell | 104 | main.mind | literal bytes | nb_const_list 1/0, nb_const_list_texts 1/0, nb_expr 1/0, nb_lower_fn_ctx 0/2, nb_lower_fn_home_run 0/1, nbx_table_of 1/0, nbzm_begin 1/0, nbzm_made 1/0 |
 | cell | 112 | main.mind | room for names | nb_lets_bind 1/0, nb_lower_fn_ctx 0/2, nb_lower_fn_home_run 0/1, selftest_dtk_plan 0/1, selftest_native_elf_fp_binop 0/1, selftest_native_elf_fp_expr 0/1, selftest_native_elf_fp_field 0/1, selftest_native_elf_fp_let 0/1, selftest_native_elf_fp_param 0/1 |
-| cell | 120 | main.mind | emission context | nb_const_list 1/0, nb_expr 7/0, nb_fc_call_i32 1/0, nb_lower_fn_ctx 0/2, nb_lower_fn_home_run 0/1, nb_nan_intrinsic 1/0, nb_own_text 1/0, nb_stream_site_ok 1/0, nbx_table_of 1/0 |
+| cell | 120 | main.mind | emission context | nb_const_list 1/0, nb_const_list_texts 1/0, nb_expr 7/0, nb_fc_call_i32 1/0, nb_lower_fn_ctx 0/2, nb_lower_fn_home_run 0/1, nb_nan_intrinsic 1/0, nb_own_text 1/0, nb_stream_site_ok 1/0, nbx_table_of 1/0 |
 | cell | 128 | nb_branch_memo.mind, main.mind | memo of the branches; the count gives its own to the emitter | nb_lower_fn_ctx 1/1, nbwm_of 1/1 |
 | cell | 136 | main.mind | allocator class (nb_alloc_select.mind) | nb_expr 3/0, nb_lower_fn_ctx 0/2, nb_lower_fn_home_run 0/1, nb_own_text 1/0, nbas_site_am 1/0 |
 | cell | 144 | main.mind | 1 at a user site of an allocation | nb_lower_fn_ctx 0/2, nb_lower_fn_home_run 0/1, nbas_site_am 1/0 |
@@ -83,11 +83,11 @@ that is new on both sides with other functions. Git joins such a pair without a 
 | home | 64 | main.mind, nb_walk_writes.mind | values | hm_new_ctx 0/1, nw_keep 1/1 |
 | home | 72 | main.mind | room for jumps | hm_je 1/0, hm_jmp 1/0, hm_new_ctx 0/1 |
 | home | 80 | main.mind | room for lets | hm_bind 1/0, hm_new_ctx 0/1 |
-| home | 88 | nb_opt_home_image2.mind | the register homes | hm_new_ctx 0/1, nbh_attach 0/1 |
+| home | 88 | nb_opt_home_start.mind | the register homes | hm_new_ctx 0/1, nbh_attach 0/1 |
 | home | 96 | main.mind | 1: the value is asked for as a `let` | hm_new_ctx 0/1, nb_use_base 1/2, nb_use_index 1/0 |
 | plan | 0 | nb_opt_home.mind | the run: 1 record, 2 final | nbh_new |
 | plan | 8 | nb_opt_home.mind | parameters | nbh_new 0/1, nbh_share_copy 2/0, nbh_whole 1/0, nbha_open 1/0, nbhl_find 1/0, nbtq_again 1/0 |
-| plan | 16 | nb_opt_home_image2.mind | values | nbcm_step 1/0, nbcv_ok 1/0, nbh3_reads 1/0, nbh_bind 1/0, nbh_enter 1/0, nbh_give 1/0, nbh_ids 1/0, nbh_index_takes 1/0, nbh_leave 1/0, nbh_plan 0/1, nbh_proof 1/0, nbh_read 1/0, nbh_read_raw 1/0, nbh_reg 1/0, nbh_root 1/0, nbh_share 1/0, nbha_step 1/0, nbha_tables 1/0, nbhc_verify 1/0, nbhl_new 2/0, nbhm_move_ok 1/0, nbhm_verify 1/0, nbhp_frame_ok 1/0, nbhp_moves 1/0, nbhp_new 1/0, nbhv_live 1/0, nbhv_more 1/0, nbhv_ok 1/0 |
+| plan | 16 | nb_opt_home_start.mind | values | nbcm_step 1/0, nbcv_ok 1/0, nbh3_reads 1/0, nbh_bind 1/0, nbh_enter 1/0, nbh_give 1/0, nbh_ids 1/0, nbh_index_takes 1/0, nbh_leave 1/0, nbh_plan 0/1, nbh_proof 1/0, nbh_read 1/0, nbh_read_raw 1/0, nbh_reg 1/0, nbh_root 1/0, nbh_share 1/0, nbha_step 1/0, nbha_tables 1/0, nbhc_verify 1/0, nbhl_new 2/0, nbhm_move_ok 1/0, nbhm_verify 1/0, nbhp_frame_ok 1/0, nbhp_moves 1/0, nbhp_new 1/0, nbhv_live 1/0, nbhv_more 1/0, nbhv_ok 1/0 |
 | plan | 24 | nb_opt_home.mind | the log | nbh3_reads 1/0, nbh_at 1/0, nbh_log 1/0, nbh_new 0/1, nbh_want 1/0, nbhc_round 1/0, nbhc_word 1/0, nbhp_log 1/0, nbhp_new 1/0, nbhv_word 1/0, nbsg_log 1/0, nbsu_marked 1/0 |
 | plan | 32 | nb_opt_home.mind | its count | nbcm_one 1/0, nbcm_step 1/0, nbh3_reads 1/0, nbh_index_takes 1/0, nbh_log 1/1, nbh_plan 1/0, nbh_read 1/0, nbh_share 1/0, nbh_want 1/0, nbha_open 1/0, nbha_step 1/0, nbha_tables 1/0, nbhc_round 1/0, nbhl_in_block 1/0, nbhl_new 1/0, nbhl_walk 1/0, nbhm_verify 1/0, nbhp_new 1/0, nbhv_live 1/0, nbhw_votes 1/0 |
 | plan | 40 | nb_opt_home.mind | its room | nbh_close 1/0, nbh_dense 1/0, nbh_log 1/0, nbh_new 0/1, nbtq_again 1/0 |
@@ -99,12 +99,12 @@ that is new on both sides with other functions. Git joins such a pair without a 
 | plan | 88 | nb_opt_home.mind | the innermost open loop | nbct_top 1/0, nbh_loop_in 1/2, nbh_loop_open 1/0, nbh_loop_out 1/1, nbh_new 0/1, nbh_plan 1/0 |
 | plan | 96 | nb_opt_home.mind | loops met by the final run | nbh_loop_in 1/1 |
 | plan | 104 | nb_opt_home_share.mind | root of each value | nbh_join 1/0, nbh_root 1/0, nbh_share 0/1, nbhc_root 1/0 |
-| plan | 112 | nb_opt_home_image2.mind | register of each root now | nbh_plan 0/1, nbh_reg 1/0, nbh_set_reg 1/0 |
+| plan | 112 | nb_opt_home_start.mind | register of each root now | nbh_plan 0/1, nbh_reg 1/0, nbh_set_reg 1/0 |
 | plan | 120 | nb_opt_home_plan.mind | units | nbh_give 0/1, nbh_unit 1/0 |
 | plan | 128 | nb_opt_home_plan.mind | their count | nbh_drain_units 1/0, nbh_fill_units 1/0, nbh_give 0/1, nbh_plan 2/0, nbh_try 1/1, nbhc_leave 1/0, nbhc_units 1/0, nbhl_taken 1/0, nbhm_home 1/0, nbhm_is_unit 1/0, nbhm_units 1/0, nbhp_moves 1/0 |
-| plan | 136 | nb_opt_home_image2.mind | type tags of the record run | nbh_attach 0/1, nbh_is_f64 1/0 |
-| plan | 144 | nb_opt_home_image2.mind | code of the record run | nbcm_one 1/0, nbcv_one 1/0, nbh_plan 0/1, nbh_read 1/0, nbha_open 1/0, nbha_step 1/0, nbhc_op_mask 1/0, nbhc_raw 1/0, nbhl_new 1/0, nbhm_same 1/0, nbhp_op 1/0, nbhp_out 1/0, nbhp_raw 1/0, nbhv_added 1/0, nbhv_more 1/0, nbhv_one 1/0, nbhv_run 1/0, nbhv_store 1/0, nbsg_op 1/0 |
-| plan | 152 | nb_opt_home_image2.mind | its length | nbh_plan 0/1, nbh_read 1/0, nbhc_op_mask 1/0, nbhc_verify 1/0, nbhc_way 1/0, nbhl_new 1/0, nbhm_verify 1/0, nbhp_new 1/0 |
+| plan | 136 | nb_opt_home_start.mind | type tags of the record run | nbh_attach 0/1, nbh_is_f64 1/0 |
+| plan | 144 | nb_opt_home_start.mind | code of the record run | nbcm_one 1/0, nbcv_one 1/0, nbh_plan 0/1, nbh_read 1/0, nbha_open 1/0, nbha_step 1/0, nbhc_op_mask 1/0, nbhc_raw 1/0, nbhl_new 1/0, nbhm_same 1/0, nbhp_op 1/0, nbhp_out 1/0, nbhp_raw 1/0, nbhv_added 1/0, nbhv_more 1/0, nbhv_one 1/0, nbhv_run 1/0, nbhv_store 1/0, nbsg_op 1/0 |
+| plan | 152 | nb_opt_home_start.mind | its length | nbh_plan 0/1, nbh_read 1/0, nbhc_op_mask 1/0, nbhc_verify 1/0, nbhc_way 1/0, nbhl_new 1/0, nbhm_verify 1/0, nbhp_new 1/0 |
 | plan | 160 | nb_opt_home_facts.mind | 1 for a value bound to its slot | nbcm_one 1/0, nbcv_ok 1/0, nbh3_dead 1/0, nbh_bind 1/0, nbh_bound 1/0, nbh_read 0/1, nbha_open 1/0, nbha_quiet 1/0, nbhv_still 1/0, nbhv_value 1/0 |
 | plan | 168 | nb_opt_home_plan.mind | kept registers in use | nbh_give 0/1, nbh_kept 1/0, nbh_try 2/1, nbhm_next 2/0, nbhp_frame_ok 1/0, nbhp_kept_ok 1/0, nbhp_moves 1/0, nbhp_raw 1/0 |
 | plan | 176 | nb_opt_home_fill.mind | position behind the parameters | nbh_enter 0/1, nbh_read_raw 1/0, nbh_whole 1/0, nbhm_same 1/0, nbhp_frame_ok 1/0 |
@@ -117,13 +117,13 @@ that is new on both sides with other functions. Git joins such a pair without a 
 | plan | 232 | nb_opt_home.mind | where the frame is made | nbh_frame_is 0/1, nbh_framed 1/0 |
 | plan | 240 | nb_opt_home.mind | the frame of the last run | nbh_frame_is 0/1, nbh_framed 1/0 |
 | plan | 248 | nb_opt_home.mind | how often each value is read | nbh3_dead 1/0, nbh3_reads 0/1 |
-| plan | 256 | nb_opt_home_image2.mind | the registers that each operation touches, and the numbers of its addresses | nbh_plan 0/1, nbhc_op_mask 1/0, nbhm_op 1/0, nbhm_op_mask 1/0 |
+| plan | 256 | nb_opt_home_start.mind | the registers that each operation touches, and the numbers of its addresses | nbh_plan 0/1, nbhc_op_mask 1/0, nbhm_op 1/0, nbhm_op_mask 1/0 |
 | plan | 264 | nb_opt_home.mind | where the jump back of each loop comes to | nbct_plain 1/0, nbct_top 1/0, nbh_loop_in 1/0, nbh_new 0/1, nbhc_loop_at 1/0 |
 | plan | 272 | nb_opt_home.mind | the blocks of the frame of the last run | nbh_frame_is 0/1, nbh_framed 1/0 |
 | plan | 280 | nb_opt_addr.mind | the address of each value that is one, in parts | nbh_index_takes 1/0, nbha_one 1/0, nbha_record 1/0, nbha_step 0/1, nbhv_more 1/0, nbhv_ok 1/0 |
 | plan | 288 | nb_opt_cast.mind | the conversion whose remainder is one operation with it | nbcm_one 1/0, nbcm_record 1/0, nbcm_step 0/1, nbcv_ok 1/0 |
 | plan | 296 | nb_opt_home_plan.mind | the operations that can take rdx for an index | nbh_index_takes 0/1, nbhc_op_mask 1/0, nbhp_only 1/0 |
-| plan | 304 | nb_opt_turn_check.mind | what the check of the turned loops notes in the record run | nbtg_notes 1/0, nbtq_cell 1/1, nbtq_loop 1/0, nbtq_ok 1/0 |
+| plan | 304 | nb_opt_turn_cells.mind | what the check of the turned loops notes in the record run | nbtg_notes 1/0, nbtq_cell 1/1, nbtq_loop 1/0, nbtq_ok 1/0 |
 | plan | 312 | nb_opt_turn_check.mind | the loops that stay as written after a refusal | nbtq_may 1/0, nbtq_refuse 1/1 |
 | walk | 0 | nb_opt_home_walk.mind | the places of each value now | nbhc_verify |
 | walk | 8 | nb_opt_home_walk.mind, nb_opt_home_ways.mind | 1: this place is reached | nbhc_arrive 1/1, nbhc_back 1/0, nbhc_fill 1/0, nbhc_join 1/1, nbhc_leap 1/0, nbhc_meet 1/0, nbhc_raw 0/2, nbhc_read 1/0, nbhc_round 0/1 |
@@ -218,8 +218,8 @@ keeps the other values away, with the function where it stands; without this tex
 |---|---|---|---|
 | `sel` | nbhx_alu | sel 1 4 6 | nbhx_alu `if sel == 7 {` `if sel == 0 {` `if sel == 5 {` `if (sel == 2) as i64 + (sel == 3) as i64 == 1 {` |
 | `26 - width / 64` | nbhx_alu | width 32 64 | nbhx_one `if w == 16 {` |
-| `28 + sel / 7` | nbhx_one_wide | sel 5 7 | nbhx_one_wide `if (sel != 5) as i64 * (sel != 7) as i64 != 0 {` |
-| `36 + sel` | nbhx_one_wide | sel 4 5 6 7 | nbhx_one_wide `* (sel >= 4) as i64;` |
+| `28 + sel / 7` | nbhx_one_wide | sel 5 7 | nbhx_one_wide `if sel != 5 {` `if sel != 7 {` |
+| `36 + sel` | nbhx_one_wide | sel 4 5 6 7 | nbhx_one_wide `if sel >= 4 {` `* is1;` |
 | `90 + rows` | nbhx_block | rows 0 1 | nbhx_blocks `nbhx_block(m, (nbtc_rows_first() == w) as i64)` |
 | `code` | nbhx_print | code 105 106 | nbhx_blocks `return nbhx_print(m, 105);` `return nbhx_print(m, 106);` |
-| `op - 38` | nbhx_f64 | op 88 89 92 94 | nbhx_f64 `if (op == 88) as i64 + (op == 89) as i64 + (op == 92) as i64 + (op == 94) as i64 == 1 {` |
+| `op - 38` | nbhx_f64 | op 88 89 92 94 | nbhx_f64 `(op == 88) as i64 + (op == 89) as i64 + (op == 92) as i64 + (op == 94) as i64;` `== 1 {` |

@@ -25,6 +25,7 @@ import nb_loop_fill_pure;
 import nb_loop_fill_ranges;
 import nb_opt_cols_check_facts;
 import nb_opt_cols_check_key;
+import nb_opt_cols_check_limits;
 import nb_opt_cols_check_prove;
 import nb_opt_cols_check_tree;
 import nb_opt_licm_scan;

@@ -38,12 +38,12 @@ from _selfhost_sources import core_limit_argv
 MARK = "cf-oracle-child-ok"
 # Headroom for the machine, no promise to a user. An oracle allocation failure is a failed
 # check, never a reason for a higher limit without a new measurement.
-# 2026-12-23, whole-compiler self-emit, source of 3,894,348 B, glibc.malloc.check=3, steps of
-# 128 MiB: 2048 MiB stops, 2176 MiB is the first green step (peak address space 2140 MiB, peak
-# resident 1228 MiB). The limit is that step plus 256 MiB. It was 1792 MiB for a smaller source.
-# No workflow and no script gives this smoke a memory cgroup; the resident peak fits in 2 GiB.
+# 2026-12-30, whole-compiler self-emit, 9,028 functions, glibc.malloc.check=3, steps of 128 MiB: 2432 MiB stops, 2560 MiB
+# is the first step above the peak (peak address space 2549 MiB, peak resident 2541 MiB). The limit is that step plus
+# 256 MiB. It was 2432 MiB as long as the front end refused some of the functions. No workflow and no script gives this
+# smoke a memory cgroup.
 # The contract of the bounded native compiler (768 MiB arena, 384 MiB stack, 2 GiB) is another one.
-ORACLE_AS_LIMIT = 2432 << 20
+ORACLE_AS_LIMIT = 2816 << 20
 
 
 def peak() -> str:

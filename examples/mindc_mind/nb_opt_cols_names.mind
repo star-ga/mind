@@ -247,7 +247,7 @@ pub fn nbcw_walk(cx: i64, env: i64, own: i64, e: i64) -> i64 {
         __mind_store_i64(env, mark);
         if k == ast_if() {
             let _b: i64 = nbcw_walk(cx, env, own, nbl_f(e, 5));
-            __mind_store_i64(env, mark);
+            __mind_store_i64(env, mark)
         }
         return 0;
     }
@@ -258,7 +258,7 @@ pub fn nbcw_walk(cx: i64, env: i64, own: i64, e: i64) -> i64 {
         __mind_store_i64(env, mark);
         if k == ast_if() {
             let _b: i64 = nbcw_walk(cx, env, own, nbl_f(e, 5));
-            __mind_store_i64(env, mark);
+            __mind_store_i64(env, mark)
         }
         return 0;
     }

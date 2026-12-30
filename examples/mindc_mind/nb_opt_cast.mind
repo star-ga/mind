@@ -29,6 +29,7 @@ import nb_ast;
 import nb_emit_core;
 import nb_imm;
 import nb_opt_addr;
+import nb_opt_addr_put;
 import nb_opt_home;
 import nb_opt_home_facts;
 import nb_opt_home_ops;

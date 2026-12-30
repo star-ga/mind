@@ -10,6 +10,7 @@
 // PART RULE: intrinsics and other parts only.
 
 import nb_opt_home_read;
+import nb_opt_home_roles;
 
 // x: the operand cell of nb_opt_home_read.mind.
 // 1 when the instruction names the frame in another way than as one whole slot.

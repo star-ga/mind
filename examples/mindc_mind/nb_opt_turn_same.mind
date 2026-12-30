@@ -28,12 +28,11 @@
 // PART RULE: intrinsics and other parts only.
 
 import std.string;
-import nb_measure;
 import nb_opt_home;
 import nb_opt_home_code;
-import nb_opt_home_code2;
 import nb_opt_home_read;
 import nb_opt_turn_slot;
+import nb_opt_turn_step;
 import nb_table_bytes;
 
 pub fn nbts_word(c: i64, w: i64) -> i64 {
@@ -216,11 +215,6 @@ pub fn nbts_ways(c: i64, w: i64, a: i64) -> i64 {
 pub fn nbts_jumps(op: i64) -> i64 {
     ((op & 4080) == 112) as i64 + ((op & 4080) == 3968) as i64 + (op == 233) as i64 + (op == 235) as i64
 }
-// 1 for the bytes 198 and 199 at q with another number than 0 in the operation field: no mov, but the begin of a
-// transaction, which holds the place of a jump, or its end.
-pub fn nbts_other_mov(code: i64, q: i64) -> i64 {
-    ((nbhr_byte(code, q) & 254) == 198) as i64 * ((nbhr_byte(code, q + 1) & 56) != 0) as i64
-}
 
 // ---- no jumps ----
 // nbhr_next, and andpd (66 0F 54) and maxsd (F2 0F 5F).
@@ -334,152 +328,4 @@ pub fn nbts_slot(x: i64, code: i64) -> i64 {
     }
     let mode: i64 = nbhr_byte(code, __mind_load_i64(x + 80)) >> 6;
     mode * mode
-}
-
-// ---- the instructions of a body ----
-// The length of the instruction at code[p], as nbhd_at, and also of those that a condition never has
-// and the reader of the register homes refuses: a VEX prefix, cpuid, a counter, a fence, a locked one,
-// a call through a table. None of them is a jump, and none may touch the frame. 0: not known, or a jump
-// behind a prefix or a REX byte, or 16 bytes of the frame.
-pub fn nbts_step(code: i64, n: i64, p: i64, ic: i64) -> i64 {
-    let guard: i64 = nbts_guard(code, n, p);
-    if guard != 0 {
-        let _g: i64 = nbhd_clear(ic);
-        return guard;
-    }
-    let len: i64 = nbhd_at(code, n, p, ic);
-    if len != 0 {
-        let b: i64 = nbhr_byte(code, p);
-        let has: i64 = nbhd_is_pfx(b);
-        let rex: i64 = nbhd_is_rex(nbhr_byte(code, p + has));
-        let q: i64 = p + has + rex;
-        let flow: i64 = __mind_load_i64(ic + 32);
-        let mut is: i64 = 0;
-        if flow == nbhd_jcc() {
-            is = 1;
-        }
-        let mut is1: i64 = 0;
-        if flow == nbhd_jmp() {
-            is1 = 1;
-        }
-        let jump: i64 = is + is1;
-        let mut is2: i64 = 0;
-        if __mind_load_i64(ic + 16) != 0 {
-            is2 = 1;
-        }
-        let wide: i64 = is2 * nbts_wide(code, q, b * has);
-        let mut is3: i64 = 0;
-        if jump * (has + rex) + wide + nbts_other_mov(code, q) == 0 {
-            is3 = 1;
-        }
-        return len * is3;
-    }
-    let _c: i64 = nbhd_clear(ic);
-    let end: i64 = nbts_more(code, p);
-    if end > n {
-        return 0;
-    }
-    let v: i64 = (end - p) * (end != 0) as i64;
-    v
-}
-// The start guard of the clock (nbm_entry_guard) holds the bytes of its message. It is one block, byte for
-// byte: it ends the process or goes on behind itself. Its length, or 0.
-pub fn nbts_guard(code: i64, n: i64, p: i64) -> i64 {
-    if p + 8 > n {
-        return 0;
-    }
-    if __mind_load_i64(code + p) != 1116892707599962707 {
-        return 0;
-    }
-    nbtc_is(code, n, p, nbm_entry_guard(string_new()))
-}
-// The end of such an instruction, or 0.
-pub fn nbts_more(code: i64, p: i64) -> i64 {
-    let b0: i64 = nbhr_byte(code, p);
-    let b1: i64 = nbhr_byte(code, p + 1);
-    if b0 == 197 {
-        return nbts_vex(code, p + 2, 1, ((b1 ^ 128) >> 7) * 4);
-    }
-    if b0 == 196 {
-        return nbts_vex(code, p + 3, b1 & 31, (b1 ^ 224) >> 5);
-    }
-    // The prefix 240 locks, 102 makes an operand short, 242 is the one of a scalar f64.
-    let q: i64 = p + ((b0 == 240) as i64 | (b0 == 102) as i64 | (b0 == 242) as i64);
-    let rex: i64 = nbhr_byte(code, q);
-    let has: i64 = (rex >> 4 == 4) as i64;
-    let op: i64 = nbhr_byte(code, q + has);
-    if op == 15 {
-        return nbts_two(code, q + has + 1, rex * has);
-    }
-    let kind: i64 = (nbhr_byte(code, q + has + 1) >> 3) & 7;
-    // test al, number
-    if op == 168 {
-        return q + has + 2;
-    }
-    // test of a byte with a number
-    if (op == 246) as i64 * (kind == 0) as i64 == 1 {
-        return nbts_plus(nbts_operand(code, q + has + 1, rex * has), 1);
-    }
-    // xchg, and a call through a table
-    if (op == 135) as i64 + (op == 255) as i64 * (kind == 2) as i64 == 1 {
-        return nbts_operand(code, q + has + 1, rex * has);
-    }
-    0
-}
-// Behind the byte 15: cpuid, rdtsc and rdpmc have no operand. xgetbv, the fences, cmpxchg, xadd have one.
-// 80 to 118 and 194 are operations of the xmm registers, with the lengths of VEX table 1.
-pub fn nbts_two(code: i64, q: i64, rex: i64) -> i64 {
-    let op: i64 = nbhr_byte(code, q);
-    if (op == 162) as i64 + (op == 49) as i64 + (op == 51) as i64 == 1 {
-        return q + 1;
-    }
-    if (op >= 80) as i64 * (op < 119) as i64 + (op == 194) as i64 == 1 {
-        return nbts_vex(code, q, 1, rex);
-    }
-    if (op == 1) as i64 + (op == 174) as i64 + (op == 176) as i64 + (op == 177) as i64 + (op == 192) as i64 + (op == 193) as i64 == 1 {
-        return nbts_operand(code, q + 1, rex);
-    }
-    0
-}
-// The end of a VEX instruction of opcode table `map` whose opcode stands at q.
-pub fn nbts_vex(code: i64, q: i64, map: i64, rex: i64) -> i64 {
-    if (map < 1) as i64 + (map > 3) as i64 != 0 {
-        return 0;
-    }
-    let op: i64 = nbhr_byte(code, q) + map * 256;
-    // vzeroupper has no operand.
-    if op == 375 {
-        return q + 1;
-    }
-    // Table 3, and in table 1 the shifts by a number, the compares and the shuffles, end with a number of one byte.
-    let shift: i64 = (op >= 368) as i64 * (op < 372) as i64;
-    let mix: i64 = (op >= 450) as i64 * (op < 455) as i64 * (op != 451) as i64;
-    nbts_plus(nbts_operand(code, q + 1, rex), (map == 3) as i64 + shift + mix)
-}
-pub fn nbts_plus(end: i64, k: i64) -> i64 {
-    if end == 0 {
-        return 0;
-    }
-    end + k
-}
-// The end of the operand whose first byte stands at q. 0: it names the frame, whose slots are 8 bytes.
-pub fn nbts_operand(code: i64, q: i64, rex: i64) -> i64 {
-    let m: i64 = nbhr_byte(code, q);
-    let mode: i64 = m >> 6;
-    if mode == 3 {
-        return q + 1;
-    }
-    let sib: i64 = ((m & 7) == 4) as i64;
-    let base: i64 = nbhr_byte(code, q + sib) & 7;
-    if base == 5 {
-        // Without a displacement of its own it is a place in the image or a number.
-        if mode == 0 {
-            return q + sib + 5;
-        }
-        if (rex & 1) == 0 {
-            return 0;
-        }
-    }
-    // A displacement of 1 byte or of 4.
-    q + sib + 1 + mode * mode
 }

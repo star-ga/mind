@@ -335,7 +335,7 @@ pub fn nbhp_flag(s: i64, x: i64, w: i64, j: i64) -> i64 {
     }
     if (j & w) != 0 {
         __mind_store_i64(s + 32, (j | w) ^ w);
-        __mind_store_i64(s + 112, __mind_load_i64(s + 112) | w);
+        __mind_store_i64(s + 112, __mind_load_i64(s + 112) | w)
     }
     __mind_store_i64(s + 40, __mind_load_i64(s + 40) | w);
     1

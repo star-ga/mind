@@ -259,7 +259,7 @@ pub fn nbsd_split(cx: i64, e0: i64, head: i64, d: i64) -> i64 {
     }
     let r: i64 = nbsd_split(cx, nbl_f(e, 4), head, d + 1);
     if r != 0 {
-        __mind_store_i64(r + 8, nbsd_math(nbsd_g(cx, 0), op, nbl_f(e, 3), __mind_load_i64(r + 8)));
+        __mind_store_i64(r + 8, nbsd_math(nbsd_g(cx, 0), op, nbl_f(e, 3), __mind_load_i64(r + 8)))
     }
     r
 }

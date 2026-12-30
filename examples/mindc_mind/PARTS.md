@@ -1245,3 +1245,34 @@ The first sentence of each part that has no section above. `intrinsic_id_table_l
 - `nb_opt_cols_check.mind`: Neighbour columns on their colour tables, the second reading of nb_opt_cols.mind.
 - `nb_opt_again_frame.mind`: What one instruction of the long code does with the frame of its function, for
   nb_opt_again_slots.mind.
+- `nb_opt_call_ends.mind`: The check of the calls put in place, the ends of a body: does a list of statements return,
+  and where? The tables are in nb_opt_call_list.mind.
+- `nb_lastdef_kept.mind`: The last-definition table of a fn array (nb_lastdef.mind), asked about one node: does the
+  prune keep it?
+- `nb_masked_copy_range.mind`: The second reading of the column rule (nb_masked_copy_read.mind), the ranges: what a comparison
+  says about a value that lies between two numbers.
+- `nb_opt_again_uses.mind`: The check of the shared slots (nb_opt_again_slots.mind), one instruction: is the new one the
+  old one with another slot, and which register holds the value of a slot behind it?
+- `nb_opt_home_two.mind`: Register homes of the HOME lowering, part 16b: the instructions with an opcode of two bytes
+  and those of f64, for nb_opt_home_exec.mind.
+- `nb_opt_home_start.mind`: Register homes of the HOME lowering, part 12b: from a record run to a plan.
+- `nb_opt_addr_put.mind`: The address of a load or a store in its instruction (nb_opt_addr.mind), the end of the step:
+  may the operations go, and the new entries of the log.
+- `nb_opt_surf_shows.mind`: The box rule (nb_opt_surf.mind), the second reading, part 3b: does a check hold at each
+  point of the box?
+- `nb_opt_cols_check_end.mind`: The second reading of the neighbour columns, part 8b: the smallest and the largest value
+  of an expression over all rows, as a sum.
+- `nb_opt_home_roles.mind`: Register homes of the HOME lowering, part 14b: what an opcode reads and what it writes, for
+  the second reader of the machine code (nb_opt_home_read.mind).
+- `nb_opt_rows_step.mind`: The row rule, part 9b: one instruction of a kernel on the machine of nb_opt_rows_ops.mind,
+  and a run of them, for nb_opt_rows_read.mind.
+- `nb_opt_base_walk.mind`: One base for several accesses (nb_opt_base.mind), the walk that puts the name of the base
+  into the addresses of a group.
+- `nb_opt_turn_cells.mind`: The check of the turned loop (nb_opt_turn_check.mind), the note of the loop as written.
+- `nb_opt_cols_check_like.mind`: The second reading of the neighbour columns, part 3b: are the value of a row and the
+  value of the table one tree?
+- `nb_opt_turn_step.mind`: Is a copy of a loop condition the condition as written (nb_opt_turn_same.mind)? The length of
+  one instruction.
+- `nb_opt_cols_check_limits.mind`: The second reading of the neighbour columns, part 6b: the limits of a name and the
+  size that a sum can reach.
+- `nb_merge_ids.mind`: The numbers of the values that an `if` merges, and the end of a list of statements that can run.

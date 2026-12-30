@@ -99,7 +99,7 @@ pub fn nbmv_store(p: i64, m: i64, e: i64, held: i64, s: i64, r: i64) -> i64 {
         q = q + 1;
     }
     if r >= 0 {
-        __mind_store_i64(held + r * 8, s);
+        __mind_store_i64(held + r * 8, s)
     }
     0
 }

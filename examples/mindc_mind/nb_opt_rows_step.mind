@@ -1,0 +1,202 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The row rule, part 9b: one instruction of a kernel on the machine of nb_opt_rows_ops.mind, and a run of them, for
+// nb_opt_rows_read.mind.
+// PART RULE: intrinsics and other parts only.
+
+import nb_opt_licm_scan;
+import nb_opt_rows_ops;
+
+// One instruction.
+pub fn nbrk_one(x: i64) -> i64 {
+    let b0: i64 = nbrk_next(x, 1);
+    let pack: i64 = (b0 == 102) as i64;
+    let b1: i64 = if pack == 1 {
+        nbrk_next(x, 1)
+    } else {
+        b0
+    };
+    let rex: i64 = if (b1 & 240) == 64 {
+        b1
+    } else {
+        0
+    };
+    let op: i64 = if rex != 0 {
+        nbrk_next(x, 1)
+    } else {
+        b1
+    };
+    let wide: i64 = (rex >> 3) & 1;
+    let more: i64 = (rex >> 2) & 1;
+    let far: i64 = rex & 1;
+    if (rex & 2) != 0 {
+        return nbrk_stop(x);
+    }
+    if op == 15 {
+        return nbrk_two(x, pack, wide, more, far);
+    }
+    if pack == 1 {
+        return nbrk_stop(x);
+    }
+    if (op & 240) == 112 {
+        let c: i64 = nbrk_taken(x, op & 15);
+        return nbrk_jump(x, c);
+    }
+    if op == 235 {
+        return nbrk_jump(x, 1);
+    }
+    if (op & 248) == 184 {
+        if wide == 1 {
+            return nbrk_set(x, 4 + (op & 7) + far * 8, nbrk_next(x, 8));
+        }
+    }
+    // BA: mov edx and 4 bytes, the upper half is 0
+    if op == 186 {
+        if rex == 0 {
+            return nbrk_set(x, 6, nbrk_next(x, 4));
+        }
+    }
+    // 05, 2D and 3D: rax and 4 bytes
+    let mut is1: i64 = 0;
+    let mut is2: i64 = 0;
+    if op == 5 {
+        is2 = 1;
+    } else if op == 45 {
+        is2 = 1;
+    }
+    if is2 == 1 {
+        is1 = 1;
+    } else if op == 61 {
+        is1 = 1;
+    }
+    if is1 == 1 {
+        let v: i64 = nbrk_signed(x, 4);
+        if wide == 0 {
+            return nbrk_stop(x);
+        }
+        if op == 5 {
+            return nbrk_put(x, 0, nbrk_reg(x, 0) + v, 0);
+        }
+        let mut is: i64 = 0;
+        if op == 61 {
+            is = 1;
+        }
+        return nbrk_minus(x, is, 0, nbrk_reg(x, 0), v);
+    }
+    let m: i64 = nbrk_next(x, 1);
+    let reg: i64 = ((m >> 3) & 7) + more * 8;
+    let rm: i64 = (m & 7) + far * 8;
+    let mut is3: i64 = 0;
+    let mut is4: i64 = 0;
+    let mut is5: i64 = 0;
+    if op == 1 {
+        is5 = 1;
+    } else if op == 9 {
+        is5 = 1;
+    }
+    if is5 == 1 {
+        is4 = 1;
+    } else if op == 41 {
+        is4 = 1;
+    }
+    if is4 == 1 {
+        is3 = 1;
+    } else if op == 49 {
+        is3 = 1;
+    }
+    if is3 == 1 {
+        return nbrk_alu(x, op, wide, m, reg, rm);
+    }
+    if op == 57 {
+        return nbrk_alu(x, op, wide, m, reg, rm);
+    }
+    if op == 139 {
+        return nbrk_set(x, 4 + reg, nbrk_value(x, m, far, 4 + wide * 4));
+    }
+    if op == 138 {
+        if rex == 0 {
+            if reg < 4 {
+                if m < 192 {
+                    return nbrk_set(x, 4 + reg, nbrk_reg(x, reg) - (nbrk_reg(x, reg) & 255) + nbrk_value(x, m, far, 1));
+                }
+            }
+        }
+    }
+    // 88: the low byte of rax, rcx, rdx or rbx goes to memory
+    if op == 136 {
+        if rex == 0 {
+            if reg < 4 {
+                if m < 192 {
+                    if nbrk_is_slot(m) == 0 {
+                        return nbrk_store(x, nbrk_address(x, m, far), nbrk_reg(x, reg) & 255, 1);
+                    }
+                }
+            }
+        }
+    }
+    if wide == 0 {
+        return nbrk_stop(x);
+    }
+    // FF /0: inc
+    if op == 255 {
+        if (m & 248) == 192 {
+            return nbrk_put(x, rm, nbrk_reg(x, rm) + 1, 0);
+        }
+    }
+    if op == 137 {
+        return nbrk_move(x, m, reg, rm, far);
+    }
+    if op == 131 {
+        return nbrk_short(x, m, rm);
+    }
+    if op == 193 {
+        return nbrk_shift(x, m, rm);
+    }
+    if op == 107 {
+        if m >= 192 {
+            // imul reg,rm,N: the flags say if the product fits
+            let a: i64 = nbrk_reg(x, rm);
+            let n: i64 = nbrk_signed(x, 1);
+            if n < 1 {
+                return nbrk_stop(x);
+            }
+            let mut is6: i64 = 0;
+            if a * n / n != a {
+                is6 = 1;
+            }
+            let _s: i64 = nbrk_set(x, 31, is6);
+            return nbrk_put(x, reg, a * n, 2);
+        }
+    }
+    nbrk_stop(x)
+}
+// The bytes [from, to) from the first one on: 1 iff the run ends exactly behind the last one.
+pub fn nbrk_run(x: i64, from: i64, to: i64) -> i64 {
+    let _s: i64 = nbrk_set(x, 0, from);
+    let _s1: i64 = nbrk_set(x, 1, to);
+    let _s2: i64 = nbrk_set(x, 2, 0);
+    let _s3: i64 = nbrk_set(x, 30, 0);
+    let _s4: i64 = nbrk_set(x, 38, 0);
+    let mut left: i64 = 4000;
+    let mut end: i64 = 0;
+    while left > end {
+        if nblc_f(x, 2) == 0 {
+            if nblc_f(x, 0) >= from {
+                if nblc_f(x, 0) < to {
+                    let _i: i64 = nbrk_one(x);
+                    left = left - 1;
+                } else {
+                    end = left;
+                }
+            } else {
+                end = left;
+            }
+        } else {
+            end = left;
+        }
+    }
+    let v: i64 = (nblc_f(x, 2) == 0) as i64 * (nblc_f(x, 0) == to) as i64;
+    v
+}

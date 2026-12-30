@@ -36,7 +36,7 @@ pub fn nbsu_ways(x: i64) -> i64 {
         run = run + 1;
     }
     if runs > 0 {
-        __mind_store_i64(nbsc_zero(st, wide), 1);
+        __mind_store_i64(nbsc_zero(st, wide), 1)
     }
     let mut again: i64 = 1;
     let mut out: i64 = 1;
