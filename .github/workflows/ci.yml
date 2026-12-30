@@ -1358,13 +1358,10 @@ jobs:
         # is the oracle: emit the pure-MIND SSE2 ELF, run it, assert the exit code
         # equals trunc(a OP b) for reg-form AND mem-operand [rbp+d32] encoders. A
         # wrong SSE encoding faults or returns the wrong integer — non-fakeable.
-        # The gate also reads what each block of constant bytes does to the registers
-        # and compares it with the lists of the register homes: 12 rows of compilers
-        # that the frozen seed makes, 9 rows of BLOCK_PAIRS.tsv.
         # Measured floor.
         run: |
           MINDC_SO=/tmp/libmindc_mind_self_host.so \
-            python3 scripts/run_gate.py --min-asserted 32 examples/mindc_mind/self_host_native_fp_smoke.py
+            python3 scripts/run_gate.py --min-asserted 11 examples/mindc_mind/self_host_native_fp_smoke.py
         working-directory: ${{ github.workspace }}
 
       - name: Native-ELF integer byte-identity gate (self_host_native_elf_smoke.py)

@@ -61,9 +61,15 @@ def run_elf(elf: bytes, tmp: pathlib.Path) -> int:
 # ------------------------------------------- what a block of constant bytes does to the registers
 _LIST_DRIVER = tuple(f"testdata/compiler_parts/{n}.mind" for n in ("block_reader", "block_lists_driver"))
 
+ROWS_AT_LEAST = {"BLOCK_LISTS": 52, "BLOCK_PAIRS": 9}
+
 
 def table_rows(table: str) -> list[list[str]]:
-    return [[c.replace("\\n", "\n") for c in row] for row in rows_of(table)]
+    """The rows of a table; a table that lost rows stops the run, so no check passes over nothing."""
+    rows = [[c.replace("\\n", "\n") for c in row] for row in rows_of(table)]
+    if len(rows) < ROWS_AT_LEAST.get(table, 1):
+        raise SystemExit(f"FAIL  testdata/{table}.tsv has {len(rows)} rows, want {ROWS_AT_LEAST[table]} or more")
+    return rows
 
 
 def check_block_lists(wd) -> int:
