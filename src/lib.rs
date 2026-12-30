@@ -57,13 +57,7 @@ pub mod ir;
 // `ir::evidence` and `type_checker` are its only consumers, and it must not
 // widen the Core v1 public surface.
 pub(crate) mod intrinsics;
-#[cfg(any(
-    feature = "cross-module-imports",
-    all(
-        feature = "std-surface",
-        any(feature = "mlir-lowering", feature = "mlir-build")
-    )
-))]
+#[cfg(any(feature = "cross-module-imports", feature = "std-surface"))]
 pub(crate) mod string_reads;
 // Note: the logos-based lexer module was removed as dead code.
 // The parser (parser/mod.rs) implements its own hand-rolled lexer.
