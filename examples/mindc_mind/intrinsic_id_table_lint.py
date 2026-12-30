@@ -631,7 +631,7 @@ def against_rc(ref: str, base: str | None) -> int:
     found = word_clashes(old, ours, theirs)
     for p in found:
         print(f"  FAIL  {WORDS}: {p}")
-    print(f"  {'FAIL' if found or not (ours and theirs) else 'PASS'}  against {ref} over {base[:9]}: ran={len(set(ours) | set(theirs))} fail={len(found)}")
+    print(f"  {'FAIL' if found or not (ours and theirs) else 'PASS'}  against {ref} over {base[:9]}: {len(set(ours) | set(theirs))} names, {len(found)} faults")
     return int(bool(found) or not (ours and theirs))
 
 

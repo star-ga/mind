@@ -1066,6 +1066,12 @@ The first sentence of each part that has no section above. `intrinsic_id_table_l
   new in the tree, and of the two names of N.
 - `nb_opt_clear_walk.mind`: The clear that nobody needs, part 2b: the walk of the first reading (nb_opt_clear.mind has
   the rule) over the statements from the request to the last round.
+- `nb_opt_clear_value.mind`: The clear that nobody needs, part 2c: the expressions of the first reading; a tree that does
+  more than calculate has no value.
+- `nb_opt_clear_fill.mind`: The clear that nobody needs, part 2d: the end of the first reading: is each byte of the block
+  written?
+- `nb_opt_clear_seen.mind`: The clear that nobody needs, part 4e: what the second reading (nb_opt_clear_run.mind) sees in
+  the tree and in a record without running anything.
 - `nb_nest_units.mind`: The deepest nesting path of a program in the units of nb_stack_budget.mind, which has their
   measurements.
 - `nb_group_guard.mind`: Kind 89 entry guard.

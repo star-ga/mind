@@ -208,7 +208,7 @@ nb_masked_copy_read.mind	nbsq_steps	bound	4096	1	sound	the square of 64, the byt
 nb_masked_copy_way.mind	nbsw_store	bound	64	1	sound	nodes of the address of a store: with more the loop stays as it is
 nb_table_find.mind	nbtf_beside	bound	64	1	sound	nodes of the address of a byte: with more the table is filled by the loop and not by the block
 nb_opt_clear.mind	nbcl_cap	cap	nbcl_cap	1	sound	requests of one function that lose their clear: each one behind them keeps it
-nb_opt_clear_form.mind	nbcl_filled	bound	4096	1	sound	the number of a product of names up to 2^24: with a larger one the memory keeps its clear
+nb_opt_clear_fill.mind	nbcl_filled	bound	4096	1	sound	the number of a product of names up to 2^24: with a larger one the memory keeps its clear
 nb_opt_clear_step.mind	nbcr_new	block	256	1	sound	stores of one round, 16 of 2 words: with more the second reading says no, and the memory keeps its clear
 nb_opt_clear_step.mind	nbcr_new	block	264	1	fits	the 33 words of the machine of the second reading
 nb_opt_again_frame.mind	nbse_access	bound	255	1	code	an opcode above 255 is one of two bytes
