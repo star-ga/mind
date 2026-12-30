@@ -301,7 +301,7 @@ fn missing_translate_and_timeout_match_serial() {
 /// A stand-in `mlir-opt` / `mlir-translate`, generated into `dir` at test time
 /// (never a tracked file). It appends `<name> <args>` to `dir/argv.log` and
 /// echoes its input; `--version` answers LLVM 20, so no old-toolchain note is
-/// added. Stage A (`--mlir-print-debuginfo <file>`) records its input path in
+/// added, or the text of `dir/version`. Stage A (`--mlir-print-debuginfo <file>`) records its input path in
 /// `dir/stage_a.path`. With `fail_last`, a run fed on stdin (the last stage)
 /// reads its input, then fails with a diagnostic citing stage A's input file,
 /// as a real stage B failure does.
@@ -315,7 +315,8 @@ fn fake_tool(dir: &Path, name: &str, fail_last: bool) -> String {
     };
     let script = format!(
         "#!/bin/sh\nD=$(dirname \"$0\")\n\
-         if [ \"$1\" = --version ]; then echo 'LLVM version 20.1.8'; exit 0; fi\n\
+         if [ \"$1\" = --version ]; then\n\
+         cat \"$D/version\" 2>/dev/null || echo 'LLVM version 20.1.8'; exit 0; fi\n\
          echo \"{name} $*\" >> \"$D/argv.log\"\n\
          for a in \"$@\"; do f=$a; done\n\
          case \"$*\" in\n\
@@ -404,6 +405,37 @@ fn staged_pipeline_streams_only_its_last_stage() {
     assert_eq!(serial_runs.len(), 2, "{serial_runs:?}");
     assert!(serial_runs[0].starts_with("--pass-pipeline=builtin.module(canonicalize,cse) "));
     assert_eq!(serial_runs[1], expected[1]);
+}
+
+/// An `mlir-opt` before 20 bufferizes no function with two returns at its boundaries: a map and
+/// `std.detmath` build on LLVM 18 without them. A tensor in a signature needs them, and so does an
+/// array that a loop carries.
+#[cfg(unix)]
+#[test]
+fn an_older_tool_leaves_the_boundaries_beside_two_returns_alone() {
+    let with = "one-shot-bufferize{bufferize-function-boundaries=true}";
+    let table = "%t = arith.constant dense<[1, 2]> : tensor<2xi64>";
+    let one = format!("func.func @f(%0: i64) -> i64 {{\n{table}\nreturn %0 : i64\n}}\n");
+    let two = one.replacen("return", "return %0 : i64\n^bb1:\nreturn", 1);
+    let single = format!("module {{\n{one}{one}}}\n");
+    let plain = format!("module {{\n{one}{two}}}\n");
+    let taken = plain.replace("%0: i64", "%0: tensor<2xi64>");
+    let given = plain.replace("-> i64", "-> tensor<2xi64>");
+    let last = |version: &str, input: &str| {
+        let dir = tempfile::tempdir().expect("tempdir");
+        std::fs::write(dir.path().join("version"), version).expect("version");
+        let tools = fake_tools(dir.path(), false);
+        run_mlir_opt_into_translate(input, STAGED_PIPELINE, &tools).expect("opt ok");
+        opt_runs(dir.path()).pop().expect("a last stage")
+    };
+    let stage = |pass: &str| format!("--pass-pipeline=builtin.module({pass},convert-to-llvm)");
+    for old in ["LLVM version 18.1.3", "LLVM version 19.1.1"] {
+        assert_eq!(last(old, &plain), stage("one-shot-bufferize"), "{old}");
+        assert_eq!(last(old, &single), stage(with), "{old}");
+        assert_eq!(last(old, &taken), stage(with), "{old}");
+        assert_eq!(last(old, &given), stage(with), "{old}");
+    }
+    assert_eq!(last("LLVM version 20.1.8", &plain), stage(with));
 }
 
 /// A failing last stage is reported by the concurrent leg exactly as by the

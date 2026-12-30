@@ -245,10 +245,7 @@ pub fn preset_for_mlir(mlir: &str) -> &'static str {
     // Option-C i64 ABI kernels pass opaque i64 handles, so no signature of theirs
     // matches and they stay on `core` — the keystone bootstrap and the
     // cross-substrate BLAS workloads select exactly the pipeline they did before.
-    let tensor_in_signature = mlir
-        .lines()
-        .any(|l| l.contains("func.func") && l.contains("tensor<"));
-    if value_tensor || tensor_in_signature {
+    if value_tensor || crate::mlir::staged_opt::tensor_in_signature(mlir) {
         "arith-linalg"
     } else {
         "core"
