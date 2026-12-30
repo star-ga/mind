@@ -20,8 +20,12 @@ mod common;
 mod native_bridge_support;
 #[path = "native_unchanged_build/place.rs"]
 mod place;
+#[path = "native_unchanged_build/quiet.rs"]
+mod quiet;
 #[path = "native_unchanged_build/records.rs"]
 mod records;
+#[path = "native_unchanged_build/said.rs"]
+mod said;
 #[path = "native_unchanged_build/users.rs"]
 mod users;
 use native_bridge_support::{MINDC, repo_path, run};

@@ -65,15 +65,8 @@ impl Place {
         self.dir.join("prog")
     }
 
-    /// One build: is the file of the build before kept? `Err`: the build is refused.
-    pub fn build(&self, options: &[&str]) -> Result<bool, String> {
-        self.says(options).map(|(kept, _)| kept)
-    }
-
-    /// The same, with all that the build says.
-    pub fn says(&self, options: &[&str]) -> Result<(bool, String), String> {
-        let inode = |path: &Path| fs::symlink_metadata(path).map(|m| m.ino()).ok();
-        let before = inode(&self.out());
+    /// The `mindc` that builds the program, with the variables of this place and no others.
+    pub fn command(&self, options: &[&str]) -> Command {
         let mut mindc = Command::new(&self.mindc);
         mindc.env_clear();
         mindc.envs(self.env.iter().map(|(name, value)| (name, value)));
@@ -84,7 +77,20 @@ impl Place {
             .env("HOME", &self.home)
             .env("XDG_CACHE_HOME", &self.home);
         mindc.args(["build", "main.mind", "--backend", "native", "--out", "prog"]);
-        let done = started(mindc.args(options).current_dir(&self.dir));
+        mindc.args(options).current_dir(&self.dir);
+        mindc
+    }
+
+    /// One build: is the file of the build before kept? `Err`: the build is refused.
+    pub fn build(&self, options: &[&str]) -> Result<bool, String> {
+        self.says(options).map(|(kept, _)| kept)
+    }
+
+    /// The same, with all that the build says.
+    pub fn says(&self, options: &[&str]) -> Result<(bool, String), String> {
+        let inode = |path: &Path| fs::symlink_metadata(path).map(|m| m.ino()).ok();
+        let before = inode(&self.out());
+        let done = started(&mut self.command(options));
         let text = String::from_utf8_lossy(&done.stderr).into_owned();
         if !done.status.success() {
             return Err(text);
