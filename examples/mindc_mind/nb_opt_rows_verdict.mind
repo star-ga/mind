@@ -8,6 +8,7 @@
 import nb_ast;
 import nb_opt_licm_scan;
 import nb_opt_rows_check;
+import nb_opt_rows_line;
 import nb_opt_rows_run;
 
 // 1 iff the new tree b is the declared tree a with rows in front of loops. A node that both

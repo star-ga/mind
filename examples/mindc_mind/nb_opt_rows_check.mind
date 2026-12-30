@@ -10,14 +10,14 @@
 //     one of them is the condition of the loop;
 //   - the first round is the body of the loop without its step, the step is `C = C + 1`, and
 //     behind the row the counter is the bound;
-//   - on sets of numbers where all questions hold, the rounds of the loop are the row
-//     (nb_opt_rows_trial.mind). Where the row lies is a question of %fit.
+//   - on sets of numbers where all questions hold, the rounds of the loop are the row, the first
+//     ones and all others (nb_opt_rows_trial.mind). Where the row lies is a question of %fit.
 // A row that this cannot show is no row: the declared body is compiled, in silence.
 // PART RULE: intrinsics and other parts only.
 
 import nb_ast;
 import nb_opt_licm_scan;
-import nb_opt_rows_run;
+import nb_opt_rows_line;
 import nb_opt_rows_trial;
 
 pub fn nbrz_stmt(b: i64, i: i64) -> i64 {

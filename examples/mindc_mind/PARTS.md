@@ -738,9 +738,12 @@ other, writes its row in words of 8 bytes. The rule is a rewrite of the tree und
 - `nb_opt_rows_seek.mind`: a `break` or a `continue` in the loop.
 - `nb_opt_rows_test.mind`, `_cond`: the checks of the program as questions before the row.
 - `nb_opt_rows.mind`, `_make`: the decision and the new tree.
-- `nb_opt_rows_run.mind`, `_trial`, `_check`, `_verdict`: the second reading. It shares no
-  form with the rule: it runs the rounds on numbers and compares the stores. A tree that it
-  cannot show is dropped in silence, and the declared loop is compiled.
+- `nb_opt_rows_line.mind`, `_run`, `_trial`, `_check`, `_verdict`: the second reading. It shares no
+  form with the rule: it runs the loop on numbers, once with the counter as a line, so that one
+  round stands for all of them, and then the first rounds one after the other. A comparison that changes
+  with the counter counts only when the questions in front of the row say it for each round, and a type of
+  fewer bits ends the line. A tree that it cannot show is dropped (`opt.dropped rows`), and the declared
+  loop is compiled. Faults of the rule that it must see: `rows_*` in `testdata/native_lsra/MUTANTS.txt`.
 - `nb_opt_rows_emit.mind`: the two kernels, with the registers that they write. The first
   one asks if the whole row lies in the arena of the image; no header of a block is read,
   and the base can come from anywhere.

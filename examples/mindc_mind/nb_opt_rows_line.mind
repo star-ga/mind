@@ -1,0 +1,319 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The row rule, the second reading, part 0: a value in all rounds of a row at once. In round r of
+// a row it is v + r * by, in the arithmetic of 64 bits that wraps: exact for `+`, `-` and `*`.
+// by = 0: the value stays. nbrz_moves(): it changes in a way that is no line, or a type of
+// fewer bits cuts it, so no round after the first one is known.
+// A comparison that changes with the counter is known in all rounds only when the questions in
+// front of the row say so: no side wraps on the way, and it holds in the round where it is nearest
+// to failing. The questions are compared as numbers. So it does not matter how far behind the first
+// rounds a limit stands, and a question that was left out is seen with each set of numbers.
+// PART RULE: intrinsics and other parts only.
+
+import nb_ast;
+import nb_float_lit;
+import nb_opt_licm_scan;
+
+pub fn nbrz_moves() -> i64 {
+    4611686018427387904
+}
+
+pub fn nbrz_less(a: i64, b: i64) -> i64 {
+    if a < b {
+        return 1;
+    }
+    0
+}
+
+pub fn nbrz_same(a: i64, b: i64) -> i64 {
+    if a == b {
+        return 1;
+    }
+    0
+}
+
+pub fn nbrz_mix(a: i64, b: i64) -> i64 {
+    let x: i64 = (a ^ (b + 2654435769)) * 6364136223846793005;
+    x ^ (x >> 29)
+}
+
+// A step above 2^31 is no line: with a row of less than 2^31 rounds the way stays below 2^62.
+pub fn nbrz_step(by: i64) -> i64 {
+    if by > 2147483648 {
+        return nbrz_moves();
+    }
+    if by < 0 - 2147483648 {
+        return nbrz_moves();
+    }
+    by
+}
+
+// The step of a + b (sign = 1) or a - b (sign = -1).
+pub fn nbrz_sum_by(a: i64, b: i64, sign: i64) -> i64 {
+    if a == nbrz_moves() {
+        return a;
+    }
+    if b == nbrz_moves() {
+        return b;
+    }
+    nbrz_step(a + sign * b)
+}
+
+// The step of a product of the values v and w with the steps a and b.
+pub fn nbrz_times_by(v: i64, a: i64, w: i64, b: i64) -> i64 {
+    if a == nbrz_moves() {
+        return a;
+    }
+    if b == nbrz_moves() {
+        return b;
+    }
+    if a == 0 {
+        return nbrz_step(v * b);
+    }
+    if b == 0 {
+        return nbrz_step(w * a);
+    }
+    nbrz_moves()
+}
+
+// The step of `a OP b`, one of them moves; an operation but `+`, `-` and `*` gives no line.
+pub fn nbrz_line(op: i64, a: i64, by: i64, b: i64, by2: i64) -> i64 {
+    if op == op_add() {
+        return nbrz_sum_by(by, by2, 1);
+    }
+    if op == op_sub() {
+        return nbrz_sum_by(by, by2, 0 - 1);
+    }
+    if op == op_mul() {
+        return nbrz_times_by(a, by, b, by2);
+    }
+    nbrz_moves()
+}
+
+// A comparison as 0 or 1: less = a < b, same = a == b.
+pub fn nbrz_order(op: i64, less: i64, same: i64) -> i64 {
+    if op == op_lt() {
+        return less;
+    }
+    if op == op_gt() {
+        return 1 - less - same;
+    }
+    if op == op_eq() {
+        return same;
+    }
+    if op == op_le() {
+        return less + same;
+    }
+    if op == op_ge() {
+        return 1 - less;
+    }
+    1 - same
+}
+
+// ---- what the questions say ----
+// The table of the questions that hold, word 14 of the machine (their count: word 15), 3 words each:
+// strict, s, t for `s < t` (strict = 1) or `s <= t`. 1 iff row i or one before it says this.
+pub fn nbrz_says(m: i64, strict: i64, s: i64, t: i64, i: i64) -> i64 {
+    if i < 0 {
+        return 0;
+    }
+    let q: i64 = nblc_f(m, 14) + i * 24;
+    if nbrz_same(nblc_f(q, 1), s) * nbrz_same(nblc_f(q, 2), t) == 1 {
+        if nblc_f(q, 0) >= strict {
+            return 1;
+        }
+    }
+    nbrz_says(m, strict, s, t, i - 1)
+}
+
+// The value of the line from v in the last round (word 11: the rounds of the row).
+pub fn nbrz_last(m: i64, v: i64, by: i64) -> i64 {
+    v + by * (nblc_f(m, 11) - 1)
+}
+
+// 1 iff the line from v does not wrap in the row: it stays, it is the counter (word 16), which is
+// below the bound in each round, or a question says that its last value lies on the right side.
+pub fn nbrz_even(m: i64, v: i64, by: i64) -> i64 {
+    if by == 0 {
+        return 1;
+    }
+    if nbrz_same(by, 1) * nbrz_same(v, nblc_f(m, 16)) == 1 {
+        return 1;
+    }
+    if by > 0 {
+        return nbrz_says(m, 0, v, nbrz_last(m, v, by), nblc_f(m, 15) - 1);
+    }
+    nbrz_says(m, 0, nbrz_last(m, v, by), v, nblc_f(m, 15) - 1)
+}
+
+// 1 iff `s < t` (strict = 1) or `s <= t` holds in each round.
+pub fn nbrz_always(m: i64, strict: i64, s: i64, by: i64, t: i64, by2: i64) -> i64 {
+    if nbrz_less(t, s) + strict * nbrz_same(s, t) != 0 {
+        return 0;
+    }
+    if nbrz_even(m, s, by) * nbrz_even(m, t, by2) == 0 {
+        return 0;
+    }
+    if by <= by2 {
+        return 1;
+    }
+    nbrz_says(m, strict, nbrz_last(m, s, by), nbrz_last(m, t, by2), nblc_f(m, 15) - 1)
+}
+
+// `a OP b` in all rounds of the row: 0 or 1, or -1 when it is not known. how: see nbrz_sign.
+pub fn nbrz_compare(m: i64, op: i64, a: i64, by: i64, b: i64, by2: i64, how: i64) -> i64 {
+    if nbrz_same(by, nbrz_moves()) + nbrz_same(by2, nbrz_moves()) != 0 {
+        return 0 - 1;
+    }
+    // The top bit turned in both sides: the order with a sign is the one without.
+    let half: i64 = (how & 1) << 63;
+    let first: i64 = nbrz_order(op, nbrz_less(a ^ half, b ^ half), nbrz_same(a, b));
+    let alike: i64 = nbrz_same(op, op_eq()) + nbrz_same(op, op_ne());
+    if by == by2 {
+        if nbrz_same(by, 0) + alike != 0 {
+            return first;
+        }
+    }
+    if alike + how / 2 != 0 {
+        return 0 - 1;
+    }
+    // What is true in the first round, as `s < t` or `s <= t`: a is s when up = 1.
+    let up: i64 = nbrz_same(nbrz_same(op, op_lt()) + nbrz_same(op, op_le()), first);
+    let strict: i64 = nbrz_same(nbrz_same(op, op_lt()) + nbrz_same(op, op_gt()), first);
+    let sure: i64 = if up == 1 {
+        nbrz_ordered(m, strict, a, by, b, by2, how)
+    } else {
+        nbrz_ordered(m, strict, b, by2, a, by, how)
+    };
+    if sure == 0 {
+        return 0 - 1;
+    }
+    first
+}
+
+// The same without a sign (how = 1): the smaller side is not negative in any round.
+pub fn nbrz_ordered(m: i64, strict: i64, s: i64, by: i64, t: i64, by2: i64, how: i64) -> i64 {
+    if how == 1 {
+        if nbrz_always(m, 0, 0, 0, s, by) == 0 {
+            return 0;
+        }
+    }
+    nbrz_always(m, strict, s, by, t, by2)
+}
+
+// ---- types ----
+// 1 iff the type word of node e says a number of 64 bits with a sign, or nothing (a literal or
+// a truth value).
+pub fn nbrz_full(e: i64) -> i64 {
+    let c: i64 = nblc_f(e, 7);
+    nbrz_same(c, 0) + nbrz_same(c, 64)
+}
+
+// 1 iff the written type t of a binding keeps a number as it is: none, the empty leaf of a
+// range `for`, or the letters i, 6, 4.
+pub fn nbrz_keeps(buf: i64, t: i64) -> i64 {
+    if t == 0 {
+        return 1;
+    }
+    let lo: i64 = nblc_f(t, 1);
+    let n: i64 = nblc_f(t, 2) - lo;
+    if n == 0 {
+        return 1;
+    }
+    if n != 3 {
+        return 0;
+    }
+    nbrz_same(nblc_byte(buf, lo), 105) * nbrz_same(nblc_byte(buf, lo + 1), 54) * nbrz_same(nblc_byte(buf, lo + 2), 52)
+}
+
+// A number that a type may have cut: 0 and 1 have a place in each type, each other one is a mix.
+pub fn nbrz_cut(v: i64) -> i64 {
+    if v == 0 {
+        return v;
+    }
+    if v == 1 {
+        return v;
+    }
+    nbrz_mix(v, 17)
+}
+
+// ---- what the tree says ----
+pub fn nbrz_literal(buf: i64, e: i64) -> i64 {
+    if nblc_f(e, 4) == 1 {
+        return nblc_f(e, 3);
+    }
+    parse_int_span(buf, nblc_f(e, 1), nblc_f(e, 2), 0)
+}
+
+// 1 iff e is a cast to the type with the three letters w ("i64" 3421801, "u64" 3421813).
+pub fn nbrz_cast_to(buf: i64, e: i64, w: i64) -> i64 {
+    if nblc_f(e, 0) != ast_cast() {
+        return 0;
+    }
+    if nblc_f(e, 5) - nblc_f(e, 4) != 3 {
+        return 0;
+    }
+    nbrz_same(__mind_load_i64(buf + nblc_f(e, 4)) & 16777215, w)
+}
+
+pub fn nbrz_open(e: i64) -> i64 {
+    if nblc_f(e, 0) == ast_paren() {
+        return nbrz_open(nblc_f(e, 3));
+    }
+    e
+}
+
+// 1 iff e has the type u64: a cast to it, or the type word (164, vw_u64 of nb_value_width.mind).
+pub fn nbrz_unsigned(buf: i64, e: i64) -> i64 {
+    if nbrz_cast_to(buf, e, 3421813) == 1 {
+        return 1;
+    }
+    nbrz_same(nblc_f(e, 7), 164)
+}
+
+// How the comparison e orders its sides: 0 with a sign, 1 without one, 2 one side of each kind.
+pub fn nbrz_sign(buf: i64, e: i64) -> i64 {
+    let l: i64 = nbrz_open(nblc_f(e, 3));
+    let r: i64 = nbrz_open(nblc_f(e, 4));
+    let n: i64 = nbrz_unsigned(buf, l) + nbrz_unsigned(buf, r);
+    if n != 1 {
+        return n / 2;
+    }
+    if nblc_f(l, 0) == ast_int_lit() {
+        return 1;
+    }
+    if nblc_f(r, 0) == ast_int_lit() {
+        return 1;
+    }
+    2
+}
+
+// The bytes that a store intrinsic writes, read letter for letter; 0 for another name.
+pub fn nbrz_width(buf: i64, lo: i64, hi: i64) -> i64 {
+    if hi - lo < 15 {
+        return 0;
+    }
+    if __mind_load_i64(buf + lo) != 8313473862527180639 {
+        return 0;
+    }
+    // "tore_i"
+    if (__mind_load_i64(buf + lo + 8) & 281474976710655) != 115858444808052 {
+        return 0;
+    }
+    let bits: i64 = parse_int_span(buf, lo + 14, hi, 0);
+    if bits == 8 {
+        return 1;
+    }
+    if bits == 16 {
+        return 2;
+    }
+    if bits == 32 {
+        return 4;
+    }
+    if bits == 64 {
+        return 8;
+    }
+    0
+}
