@@ -11,7 +11,7 @@
 # source std/*.mind files=113 sha256=ec1e6bf8cb45f992a25b959ba2778d03c93f4ec7d47ad0b0acd694a160e79339
 # source src/intrinsics.rs files=1 sha256=719b2788d3e853259dbb6ab50fc2f3a9c343aaa7eec1c8898ebf93aa139b8f66
 # source src/ast/mod.rs files=1 sha256=2f4fd99abe2b632f4fa7e800d1521e6e66a9d77329353dff9d3188452ab465ec
-# source src/types/value.rs files=1 sha256=0fc0d4d830ad2778110e8a715860deee7f21cbb440023eeb1d86ab90c698bd7e
+# source src/types/value.rs files=1 sha256=8c39edfc19bd9487016903068bf1e1333e04680d1ed43f7d70efc820f37e75fe
 # source src/ops/core_v1.rs files=1 sha256=99e70e477ab229ce52c240c5e5e7bb615a6a4137caaba0a8697c22a6ef495068
 # source src/ir/fp_mode.rs files=1 sha256=02c9700b165863bf1034ef6043bbba59913130954a1f182d48a7dee182c596fd
 # source examples/mindc_mind/lang_conformance_gate.py files=1 sha256=29c72f0bc7cd280474fad3553f0906e5267271def5c46197dcb94a69d4116905
