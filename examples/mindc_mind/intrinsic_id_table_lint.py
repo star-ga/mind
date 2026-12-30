@@ -521,12 +521,12 @@ def term_problems(texts: dict, table: str) -> list[str]:
 
 def term_plants(texts: dict, table: str) -> list[tuple]:
     """(name, sources, table, the text of its problem) for each planted fault of the codes."""
-    name = "nb_opt_home_exec.mind"
-
     def put(old: str, new: str, rows: str = table) -> tuple:
-        if old not in texts[name]:
-            raise SystemExit(f"FAIL  {name} has no text of a planted fault: {old}")
-        return {**texts, name: texts[name].replace(old, new)}, rows
+        # A function can move to another part: the one part that has the text takes the fault.
+        names = [n for n in texts if n.startswith("nb_opt_home_") and old in texts[n]]
+        if len(names) != 1:
+            raise SystemExit(f"FAIL  {len(names)} parts have the text of a planted fault: {old}")
+        return {**texts, names[0]: texts[names[0]].replace(old, new)}, rows
     out = [("two owners for a code", texts, table + "\n| term | 98 | nbhx_new | x |\n", "term 98 has two rows"),
            ("a code with no row", *put("nbhq_pair(t, 104,", "nbhq_pair(t, 105,"), "term 105 has no row"),
            ("the code of another calculation", *put("nbhq_pair(t, 100,", "nbhq_pair(t, 97,"), "term 97 belongs to nbhx_block, but nbhx_column gives it"),

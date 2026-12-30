@@ -152,7 +152,8 @@ number with two rows, a use without a row and a row without a use are red. A new
 | term | 15 | nbhx_two | the 0 or 1 of a condition |
 | term | 20-22 | nbhx_one_nan | the one NaN: rax, r10 and the flags |
 | term | 23 | nbhx_to_int, nbhx_to_rem, nbhh_term | f64 to i64 |
-| term | 25-26 | nbhx_alu | a comparison of 64 bits, of 32 bits |
+| term | 25 | nbhx_alu, nbhx_index | a comparison of 64 bits |
+| term | 26 | nbhx_alu | a comparison of 32 bits |
 | term | 27 | nbhx_two | a comparison of two f64 |
 | term | 28 | nbhx_one_wide, nbhx_to_rem | a shift to the right by a number, zeros come in |
 | term | 29 | nbhx_one_wide | the same, the sign comes in |
@@ -167,6 +168,8 @@ number with two rows, a use without a row and a row without a use are red. A new
 | term | 90-97 | nbhx_block | the blocks of nb_table_bytes.mind |
 | term | 98-103 | nbhx_column | the block of nb_masked_copy_bytes.mind |
 | term | 104 | nbhx_rem | the remainder of two f64 |
+| term | 105-106 | nbhx_print | the print of a text, of a number |
+| term | 110 | nbhx_index | the test of an index |
 
 A code of a term that is calculated. Each number that it can reach has to be a code of its function. The last word is the text that
 keeps the other values away, with the function where it stands; without this text the row is red.
@@ -177,5 +180,6 @@ keeps the other values away, with the function where it stands; without this tex
 | `26 - width / 64` | nbhx_alu | width 32 64 | nbhx_one `if w == 16 {` |
 | `28 + sel / 7` | nbhx_one_wide | sel 5 7 | nbhx_one_wide `if (sel != 5) as i64 * (sel != 7) as i64 != 0 {` |
 | `36 + sel` | nbhx_one_wide | sel 4 5 6 7 | nbhx_one_wide `* (sel >= 4) as i64;` |
-| `90 + rows` | nbhx_block | rows 0 1 | nbhx_step `nbhx_block(m, (nbtc_rows_first() == __mind_load_i64(code + p)) as i64)` |
+| `90 + rows` | nbhx_block | rows 0 1 | nbhx_blocks `nbhx_block(m, (nbtc_rows_first() == w) as i64)` |
+| `code` | nbhx_print | code 105 106 | nbhx_blocks `return nbhx_print(m, 105);` `return nbhx_print(m, 106);` |
 | `op - 38` | nbhx_f64 | op 88 89 92 94 | nbhx_f64 `if (op == 88) as i64 + (op == 89) as i64 + (op == 92) as i64 + (op == 94) as i64 == 1 {` |
