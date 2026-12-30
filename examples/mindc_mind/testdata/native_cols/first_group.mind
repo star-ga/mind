@@ -1,0 +1,78 @@
+// mind: native_opt = full
+// A first group of 1 to 16 neighbour columns, drawn over numbers that another function left in the frame: at some of the 32 places of
+// `leave` they look like columns that wait and have rows in common with the group. No byte beside the group may be written: the
+// second number is their count. The kernel goes side by side with 16 columns only (`cmp r11,16`): with 15 or 8 in there it fails here.
+fn leave(depth: i64, shift: i64) -> i64 {
+    let mut a: [i64; 32] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+    for i in 0..32 {
+        a[i] = if (i + shift) % 32 < 16 {
+            1
+        } else {
+            29
+        };
+    }
+    if depth == 0 {
+        return a[shift % 32];
+    }
+    return leave(depth - 1, shift) + a[depth % 32];
+}
+fn draw(at: i64, tex: i64, n: i64, w: i64, h: i64, cols: i64) -> i64 {
+    for x in 0..cols {
+        let y0: i64 = 1;
+        let y1: i64 = 21 + (x & 7);
+        let step: f64 = 0.37;
+        let mut p: f64 = (x as f64) * 0.01;
+        for y in y0..y1 {
+            let k = (p as i64) % 64;
+            p += step;
+            let i = k * 3;
+            assert ((i as u64) <= (189 as u64));
+            let s = tex + i;
+            let o = (y * w + x) * 3;
+            assert ((o as u64) <= ((n - 3) as u64));
+            __mind_store_i8(at + o, __mind_load_i8(s));
+            __mind_store_i8(at + o + 1, __mind_load_i8(s + 1));
+            __mind_store_i8(at + o + 2, __mind_load_i8(s + 2))
+        }
+    }
+    return 0;
+}
+// The bytes that are not 0 in the columns from `cols` on.
+fn beside(at: i64, w: i64, h: i64, cols: i64) -> i64 {
+    let mut s: i64 = 0;
+    for y in 0..h {
+        for x in cols * 3..w * 3 {
+            if __mind_load_i8(at + y * w * 3 + x) != 0 {
+                s = s + 1;
+            }
+        }
+    }
+    return s;
+}
+fn main() -> i64 {
+    let tex: i64 = __mind_alloc(256);
+    let at: i64 = __mind_alloc(4000);
+    for i in 0..256 {
+        __mind_store_i8(tex + i, i * 7 % 251 + 1)
+    }
+    let w = 40;
+    let h = 30;
+    let mut left: i64 = 0;
+    let mut bad: i64 = 0;
+    let mut sum: i64 = 0;
+    for cols in 1..17 {
+        for shift in 0..32 {
+            for i in 0..3600 {
+                __mind_store_i8(at + i, 0)
+            }
+            left = left + leave(24, shift);
+            let z = draw(at, tex, w * h * 3, w, h, cols);
+            bad = bad + beside(at, w, h, cols);
+            for i in 0..3600 {
+                sum = (sum * 31 + (__mind_load_i8(at + i) & 255)) % 1000003;
+            }
+        }
+    }
+    print(left, " ", bad, " ", sum, "\n");
+    return 0;
+}
