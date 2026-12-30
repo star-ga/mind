@@ -1,6 +1,7 @@
 # A `return` with no value, native back end: in the middle of a function with no result, as its last statement, in a branch, a loop and a
 # match, with a `;`, in front of a `}` and at the end of a line. The status is that of `--backend mlir`. The rows `result`: the function has
-# a result, so a `return` with no value is refused. The rows `value`: a value behind the word, also on the next line, is still the result.
+# a result, so a `return` with no value gives 0
+# there, and `false` for a bool (docs/errors.md, no_value); the rows `result.open` go that way. The rows `value`: a value behind the word, also on the next line, is still the result.
 # One row: id, exit status or key, program. Read by self_host_native_shadow_scope_smoke.py.
 middle	4	fn g(p: i64) { if p == 0 { return; } __mind_store_i64(p, 4); } fn main() -> i64 { let p = __mind_alloc(8); __mind_store_i64(p, 1); g(0); g(p); return __mind_load_i64(p); }
 last	4	fn g(p: i64) { __mind_store_i64(p, 4); return; } fn main() -> i64 { let p = __mind_alloc(8); g(p); return __mind_load_i64(p); }
@@ -15,13 +16,13 @@ alone	3	fn g() { return; } fn main() -> i64 { g(); return 3; }
 f64	17	fn g(p: i64, x: f64, y: f64) { let mut z = x; if x > y { z = y; } if z < 0.5 { return; } __mind_store_i64(p, (z * 10.0) as i64); } fn main() -> i64 { let p = __mind_alloc(8); __mind_store_i64(p, 2); g(p, 3.0, 0.1); let a = __mind_load_i64(p); g(p, 3.0, 1.5); return a + __mind_load_i64(p); }
 unit	4	fn g(p: i64) -> unit { if p == 0 { return; } __mind_store_i64(p, 4); } fn main() -> i64 { let p = __mind_alloc(8); g(p); return __mind_load_i64(p); }
 match	16	fn g(p: i64, k: i64) { match k { 0 => { return; }, 1 => { __mind_store_i64(p, 5); }, _ => { __mind_store_i64(p, 6); } } __mind_store_i64(p + 8, 1); } fn main() -> i64 { let p = __mind_alloc(16); __mind_store_i64(p, 1); __mind_store_i64(p + 8, 0); g(p, 0); let a = __mind_load_i64(p) + __mind_load_i64(p + 8); g(p, 1); return a * 10 + __mind_load_i64(p) + __mind_load_i64(p + 8); }
-result.i64	REFUSED:lane.type.mismatch	fn g(p: i64) -> i64 { if p == 0 { return; } return 4; } fn main() -> i64 { return g(1); }
-result.f64	REFUSED:lane.type.mismatch	fn g(p: i64) -> f64 { if p == 0 { return; } return 4.0; } fn main() -> i64 { return g(1) as i64; }
-result.entry	REFUSED:lane.type.mismatch	fn main() -> i64 { return; }
+result.i64	4	fn g(p: i64) -> i64 { if p == 0 { return; } return 4; } fn main() -> i64 { return g(1); }
+result.f64	4	fn g(p: i64) -> f64 { if p == 0 { return; } return 4.0; } fn main() -> i64 { return g(1) as i64; }
+result.entry	0	fn main() -> i64 { return; }
 result.text	REFUSED:lane.string.result	fn g(p: i64) -> String { if p == 0 { return; } return "a"; } fn main() -> i64 { let s = g(1); return s.len; }
 result.pair	REFUSED	fn g(p: i64) -> (i64, i64) { if p == 0 { return; } return (1, 2); } fn main() -> i64 { let (a, b) = g(1); return a + b; }
-result.narrow	REFUSED:lane.type.mismatch	fn g(p: i64) -> i32 { if p == 0 { return; } return 4; } fn main() -> i64 { return g(1) as i64; }
-result.bool	REFUSED:lane.type.mismatch	fn g(p: i64) -> bool { if p == 0 { return; } return p > 3; } fn main() -> i64 { if g(5) { return 1; } return 2; }
+result.narrow	4	fn g(p: i64) -> i32 { if p == 0 { return; } return 4; } fn main() -> i64 { return g(1) as i64; }
+result.bool	1	fn g(p: i64) -> bool { if p == 0 { return; } return p > 3; } fn main() -> i64 { if g(5) { return 1; } return 2; }
 value.next.line	7	fn g(p: i64) -> i64 {\n    return\n        p + 3;\n}\nfn main() -> i64 { return g(4); }
 value.zero	0	fn g(p: i64) -> i64 { if p == 0 { return 0; } return 4; } fn main() -> i64 { return g(0); }
 none.value	REFUSED:lane.type.mismatch	fn f(p: i64) { if p == 0 { return 0; } print(p); } fn main() -> i64 { f(0); f(2); return 4; }
@@ -29,3 +30,7 @@ none.value_last	REFUSED:lane.type.mismatch	fn f(p: i64) { print(p); return p; } 
 none.value_call	REFUSED:lane.type.mismatch	fn g() -> i64 { return 3; } fn f() { return g(); } fn main() -> i64 { f(); return 4; }
 none.call_of_none	4	fn g(p: i64) { let q = p; } fn f(p: i64) { if p == 0 { return g(p); } g(p); } fn main() -> i64 { f(0); f(1); return 4; }
 none.main	0	fn main() { return 5; }
+result.open.i64	7	fn g(p: i64) -> i64 { if p == 0 { return; } return 4; } fn main() -> i64 { return g(0) + 7; }
+result.open.f64	7	fn g(p: i64) -> f64 { if p == 0 { return; } return 4.0; } fn main() -> i64 { return g(0) as i64 + 7; }
+result.open.narrow	7	fn g(p: i64) -> i32 { if p == 0 { return; } return 4; } fn main() -> i64 { return g(0) as i64 + 7; }
+result.open.bool	2	fn g(p: i64) -> bool { if p == 0 { return; } return p > 3; } fn main() -> i64 { if g(0) { return 1; } return 2; }

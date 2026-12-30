@@ -5,6 +5,7 @@
 # lane.source.syntax: a file that ends in the middle of an item, or a bracket with no partner. lane.type.mismatch: a `while`, a
 # `for` or a `loop` that a `break` ends, in the place of a value (E2001). lane.string.escape: a refused literal is named, not the
 # text in it.
+# At the end of a function such a form is an end without a value, which gives 0 (docs/errors.md, no_value).
 # lane.source.index: a slot or an element of a number; the payload of an enum is the i64 of its variant.
 # attribute.*: `#[`, one name, perhaps words and numbers in parentheses, `]`, all on one line, as the front door reads it; in front of a
 # function no argument.
@@ -45,10 +46,10 @@ break.behind.loop	REFUSED:lane.source.loop_exit	fn main() -> i64 { let mut i: i6
 break.in.value.no.loop	REFUSED:lane.source.loop_exit	fn main() -> i64 { let x: i64 = if 1 == 2 { break; 0 } else { 1 }; return x; }
 break.in.head.no.loop	REFUSED:lane.source.loop_exit	fn main() -> i64 { let mut i: i64 = 0; while (if i == 9 { break; 0 } else { i }) < 2 { i = i + 1; } return i; }
 break.in.loop	2	fn main() -> i64 { let mut i: i64 = 0; while i < 5 { if i == 2 { break; } i = i + 1; } return i; }
-loop.end.break	REFUSED:lane.type.mismatch	fn main() -> i64 { loop { break; } }
-loop.end.break.call	REFUSED:lane.type.mismatch	fn f() -> i64 { loop { break; } } fn main() -> i64 { return f(); }
-loop.end.break.in.if	REFUSED:lane.type.mismatch	fn f(c: i64) -> i64 { let mut i: i64 = c; loop { i = i + 1; if i > 3 { break; } } } fn main() -> i64 { return f(1); }
-loop.end.branch	REFUSED:lane.type.mismatch	fn f(c: i64) -> i64 { if c == 1 { loop { break; } } else { return 2; } } fn main() -> i64 { return f(1); }
+loop.end.break	0	fn main() -> i64 { loop { break; } }
+loop.end.break.call	0	fn f() -> i64 { loop { break; } } fn main() -> i64 { return f(); }
+loop.end.break.in.if	0	fn f(c: i64) -> i64 { let mut i: i64 = c; loop { i = i + 1; if i > 3 { break; } } } fn main() -> i64 { return f(1); }
+loop.end.branch	0	fn f(c: i64) -> i64 { if c == 1 { loop { break; } } else { return 2; } } fn main() -> i64 { return f(1); }
 loop.value.branch	REFUSED:lane.type.mismatch	fn main() -> i64 { let v: i64 = if 1 == 1 { loop { break; } } else { 5 }; return v; }
 loop.value.arm	REFUSED:lane.type.mismatch	fn main() -> i64 { let n: i64 = 1; let v: i64 = match n { 1 => { loop { break; } }, _ => 5, }; return v; }
 loop.value.arm.bare	REFUSED:lane.type.mismatch	fn main() -> i64 { let n: i64 = 1; let v: i64 = match n { 1 => loop { break; }, _ => 5, }; return v; }
@@ -63,11 +64,11 @@ loop.value.return	REFUSED:lane.type.mismatch	fn main() -> i64 { return loop { br
 loop.value.argument	REFUSED:lane.type.mismatch	fn g(a: i64) -> i64 { return a; } fn main() -> i64 { return g(loop { break; }); }
 loop.value.empty	REFUSED	fn main() -> i64 { let v: i64 = loop { }; return 5; }
 loop.value.arm.return	1	fn f(n: i64) -> i64 { return match n { 1 => { loop { return 1; } }, _ => 5, }; } fn main() -> i64 { return f(1); }
-while.end	REFUSED:lane.type.mismatch	fn f() -> i64 { let mut i: i64 = 0; while i < 3 { i = i + 1; } } fn main() -> i64 { return f(); }
-while.end.return	REFUSED:lane.type.mismatch	fn f() -> i64 { while 1 == 1 { return 5; } } fn main() -> i64 { return f(); }
+while.end	0	fn f() -> i64 { let mut i: i64 = 0; while i < 3 { i = i + 1; } } fn main() -> i64 { return f(); }
+while.end.return	5	fn f() -> i64 { while 1 == 1 { return 5; } } fn main() -> i64 { return f(); }
 while.value.branch	REFUSED:lane.type.mismatch	fn main() -> i64 { let v: i64 = if 1 == 1 { while 1 == 2 { } } else { 5 }; return v; }
 while.value.let.call	REFUSED:lane.type.mismatch	fn f() -> i64 { return 1; } fn main() -> i64 { let v: i64 = match f() { 1 => { while 1 == 2 { } }, _ => 5, }; return v; }
-for.end	REFUSED:lane.type.mismatch	fn f() -> i64 { let mut s: i64 = 0; for i in 0..3 { s = s + i; } } fn main() -> i64 { return f(); }
+for.end	0	fn f() -> i64 { let mut s: i64 = 0; for i in 0..3 { s = s + i; } } fn main() -> i64 { return f(); }
 for.value.branch	REFUSED:lane.type.mismatch	fn main() -> i64 { let mut s: i64 = 0; let v: i64 = if s == 0 { for i in 0..3 { s = s + i; } } else { 5 }; return v; }
 loop.end.return	1	fn f() -> i64 { loop { return 1; } } fn main() -> i64 { return f(); }
 loop.end.inner.break	1	fn f() -> i64 { loop { loop { break; } return 1; } } fn main() -> i64 { return f(); }

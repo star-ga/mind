@@ -1,7 +1,7 @@
 # The range rule of the standard library on the native compiler: an index outside its container, a record that cannot be real, and a
 # length or count outside its range end the program with 77 before a load or a store. The other rows are right values beside them.
 # The row product of std.blas reads 8 bytes for each element and the dot products read packed elements; __mind_argv takes 0 to the count.
-# A read of the capacity of a String record is outside of the native lane, so the push and join rows are refused by name; the MLIR build runs them.
+# The push and join rows build a String record: one that can be real is copied, each other one ends the program.
 # The MLIR build runs the same calls in tests/array_oob_trap_run.rs. One row: name, exit, program.
 # Read by self_host_native_shadow_scope_smoke.py.
 vec.get.last	9	import std.vec; fn main() -> i64 { let v: Vec = vec_push(vec_push(vec_new(), 7), 9); return vec_get(v, 1); }
@@ -24,16 +24,16 @@ map.scan.len_above_cap	77	import std.map; fn main() -> i64 { let p: i64 = __mind
 map.scan.keys_at_0	77	import std.map; fn main() -> i64 { let p: i64 = __mind_alloc(64); let m: Map = Map { keys_addr: 0, vals_addr: p, len: 1, cap: 8 }; return map_get(m, 5); }
 string.byte.last	98	import std.string; fn main() -> i64 { let s: String = "ab"; return string_get_byte(s, 1); }
 string.byte.length	77	import std.string; fn main() -> i64 { let s: String = "ab"; return string_get_byte(s, 2); }
-string.push.view	REFUSED:lane.string.cap	import std.string; fn main() -> i64 { let p: i64 = __mind_alloc(64); let s: String = String { addr: p, len: 3, cap: 0 }; return string_len(string_push_byte(s, 1)); }
-string.push.len_above_cap	REFUSED:lane.string.cap	import std.string; fn main() -> i64 { let p: i64 = __mind_alloc(64); let s: String = String { addr: p, len: 9, cap: 8 }; return string_len(string_push_byte(s, 1)); }
-string.push.len_below_0	REFUSED:lane.string.cap	import std.string; fn main() -> i64 { let p: i64 = __mind_alloc(64); let s: String = String { addr: p, len: 0 - 1, cap: 0 }; return string_len(string_push_byte(s, 1)); }
-string.push.cap_at_0	REFUSED:lane.string.cap	import std.string; fn main() -> i64 { let p: i64 = __mind_alloc(64); let s: String = String { addr: 0, len: 0, cap: 8 }; return string_len(string_push_byte(s, 1)); }
-string.join.view	REFUSED:lane.string.cap	import std.string; fn main() -> i64 { let p: i64 = __mind_alloc(64); let s: String = String { addr: p, len: 3, cap: 0 }; return string_len(string_push_str("ab", s)); }
-string.join.empty_at_0	REFUSED:lane.string.cap	import std.string; fn main() -> i64 { let p: i64 = __mind_alloc(64); let s: String = String { addr: 0, len: 0, cap: 0 }; return string_len(string_push_str("ab", s)); }
-string.join.src_below_0	REFUSED:lane.string.cap	import std.string; fn main() -> i64 { let p: i64 = __mind_alloc(64); let s: String = String { addr: p, len: 0 - 1, cap: 0 }; return string_len(string_push_str("ab", s)); }
-string.join.sum_above_i64	REFUSED:lane.string.cap	import std.string; fn main() -> i64 { let p: i64 = __mind_alloc(64); let s: String = String { addr: p, len: 9223372036854775806, cap: 0 }; return string_len(string_push_str("ab", s)); }
-string.join.dst_at_0	REFUSED:lane.string.cap	import std.string; fn main() -> i64 { let p: i64 = __mind_alloc(64); let s: String = String { addr: 0, len: 3, cap: 0 }; return string_len(string_push_str(s, "ab")); }
-string.join.src_at_0	REFUSED:lane.string.cap	import std.string; fn main() -> i64 { let p: i64 = __mind_alloc(64); let s: String = String { addr: 0, len: 3, cap: 0 }; return string_len(string_push_str("ab", s)); }
+string.push.view	4	import std.string; fn main() -> i64 { let p: i64 = __mind_alloc(64); let s: String = String { addr: p, len: 3, cap: 0 }; return string_len(string_push_byte(s, 1)); }
+string.push.len_above_cap	77	import std.string; fn main() -> i64 { let p: i64 = __mind_alloc(64); let s: String = String { addr: p, len: 9, cap: 8 }; return string_len(string_push_byte(s, 1)); }
+string.push.len_below_0	77	import std.string; fn main() -> i64 { let p: i64 = __mind_alloc(64); let s: String = String { addr: p, len: 0 - 1, cap: 0 }; return string_len(string_push_byte(s, 1)); }
+string.push.cap_at_0	77	import std.string; fn main() -> i64 { let p: i64 = __mind_alloc(64); let s: String = String { addr: 0, len: 0, cap: 8 }; return string_len(string_push_byte(s, 1)); }
+string.join.view	5	import std.string; fn main() -> i64 { let p: i64 = __mind_alloc(64); let s: String = String { addr: p, len: 3, cap: 0 }; return string_len(string_push_str("ab", s)); }
+string.join.empty_at_0	2	import std.string; fn main() -> i64 { let p: i64 = __mind_alloc(64); let s: String = String { addr: 0, len: 0, cap: 0 }; return string_len(string_push_str("ab", s)); }
+string.join.src_below_0	77	import std.string; fn main() -> i64 { let p: i64 = __mind_alloc(64); let s: String = String { addr: p, len: 0 - 1, cap: 0 }; return string_len(string_push_str("ab", s)); }
+string.join.sum_above_i64	77	import std.string; fn main() -> i64 { let p: i64 = __mind_alloc(64); let s: String = String { addr: p, len: 9223372036854775806, cap: 0 }; return string_len(string_push_str("ab", s)); }
+string.join.dst_at_0	77	import std.string; fn main() -> i64 { let p: i64 = __mind_alloc(64); let s: String = String { addr: 0, len: 3, cap: 0 }; return string_len(string_push_str(s, "ab")); }
+string.join.src_at_0	77	import std.string; fn main() -> i64 { let p: i64 = __mind_alloc(64); let s: String = String { addr: 0, len: 3, cap: 0 }; return string_len(string_push_str("ab", s)); }
 ring.reap.across_2_32	42	import std.iouring; fn main() -> i64 { let p: i64 = __mind_alloc(64); let q: i64 = __mind_alloc(128); let e: i64 = __mind_alloc(256); __mind_store_i64(q + 8, e); __mind_store_i64(q + 64, 0); __mind_store_i64(q + 72, 8); __mind_store_i64(q + 80, 64); __mind_store_i64(q + 88, 3); __mind_store_i32(e, 0 - 1); __mind_store_i32(e + 8, 1); __mind_store_i32(e + 120, 20); __mind_store_i32(e + 72, 22); if io_ring_reap(q, p, p + 16, 8) != 2 { return 1; } return __mind_load_i64(p + 16) + __mind_load_i64(p + 24); }
 blas.dot_q16_v.right	42	import std.blas; fn main() -> i64 { let p: i64 = __mind_alloc(64); let q: i64 = __mind_alloc(64); __mind_store_i64(p, 393216); __mind_store_i64(q, 458752); return dot_q16_v(p, q, 1) / 65536; }
 blas.dot_q16_v.below_0	77	import std.blas; fn main() -> i64 { let p: i64 = __mind_alloc(64); let q: i64 = __mind_alloc(64); __mind_store_i64(p, 393216); __mind_store_i64(q, 458752); return dot_q16_v(p, q, 0 - 1); }
