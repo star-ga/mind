@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Faster and smaller native programs
+
+`mindc build --release` on the native back end (x86-64 Linux, no LLVM and no assembler) writes much faster and much smaller programs. The result of a program does not change: each rewrite below is read a second time inside the compiler, by code that shares no function with it, and a function that this reading does not accept keeps the plain form.
+
+- **Rows, columns and boxes of bytes** are written and read in steps of 16 bytes, with one test in front of the loop.
+- **A value that is calculated again has one name**, `x / c` and `x % c` share one quotient, and the values of a function stay in registers, also the fields of a record and the elements of an array.
+- **A block that the program fills before it reads it comes without zeros.**
+- **A program holds only what it calls**: functions of std that no call reaches are left out, `print` and the stop of an assertion stand one time, and the allocator has the form that the program needs.
+- **`sin`, `cos`, `tan`, `atan2`, `exp` and `log` of `std.detmath` are faster and their tables smaller.**
+- **Comments, blanks and the layout of a function do not change its code.**
+- **A build of a project with no change keeps its file.** It says `native: kept` and the warnings of the build again, and starts no compiler. `--no-cache` builds always.
+- **`optimize = "release"` in `Mind.toml` selects the same level as `--release`.**
+
 ### Added
 
 - **A static musl file for x86-64 Linux: `mindc-linux-x64-musl.tar.gz`.** It needs no shared library, so it runs on Alpine Linux, where the glibc file does not start. `scripts/install.sh` takes it on a musl system. `mindc` knows a musl host as `x86_64-unknown-linux-musl`; a `target` that names musl is refused as before. Before a tag, `ci.yml` builds the file and runs `--version`, `check` and a native build on Alpine, and `installers.yml` does it through the installer.
@@ -92,6 +105,9 @@ These forms keep the value that they have in 0.10.8. From 0.11 on they give anot
 
 ### Fixed
 
+- **A native program starts on a machine with little memory.** It reserves its addresses and takes memory in steps as it uses it. When the system refuses, it writes `error: cannot reserve N MiB of memory` and ends with the status 70.
+- **A program with the character `'"'` and a loop or an `if` that assigns more than 100 names builds.** It ended the native compiler.
+- **An attribute is read alike by every back end**: `#[`, one name, words and numbers in parentheses, `]`, on one line.
 - **A constant has one value in each file.** `pub const K: i64 = math.abs(0 - 5);` is 5 for each file that reads it, also beside an `abs` of the program or of a dependency.
 - **The fields of a record literal say which record it makes.** `T { r: 41 }` in a file with two imports that give a `T` is the one that has its fields, whatever the order of the imports is.
 - **An import of a folder module calls its own functions**, and an enum with one name in `main.mind` and in `lib.mind` has the numbers of its own file.
@@ -118,6 +134,9 @@ These forms keep the value that they have in 0.10.8. From 0.11 on they give anot
 ### Known limits
 
 - The native image has one function for a name. A program in which one file calls a function of std, such as `write_text` of `std.fs`, and another file has a function of that name without `pub`, is refused by the native build (`scope.private_function_name`). Give that function another name, or build with `--backend mlir`.
+- With `vm.overcommit_memory=2` a native program needs about 4,100 MiB that the system can still count. Build with `--native-profile bounded` for such a machine: about 390 MiB. A program with `extern "C"` has no bounded form.
+- With `--release`, a function of about 60,000 lines and a program whose texts need more than 8 MiB together are refused by name. Both build without `--release`.
+- In a function with more than 20,000 calls the loops stay as they are written.
 
 ## [0.10.8] - 2026-12-25
 
