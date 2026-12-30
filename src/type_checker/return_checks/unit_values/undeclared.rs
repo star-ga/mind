@@ -15,6 +15,8 @@
 mod names;
 mod read;
 mod values;
+#[cfg(feature = "cross-module-imports")]
+mod whole;
 
 use std::collections::BTreeMap;
 
@@ -26,6 +28,8 @@ use crate::eval::lower::collection_result::{functions, plain_reads};
 use crate::type_checker::{Pretty, diag_from_span};
 use read::Read;
 use values::Values;
+#[cfg(feature = "cross-module-imports")]
+pub(crate) use whole::whole_powers;
 
 /// Does `def` declare no result and give a value on one of its ways?
 fn is_undeclared(facts: &Facts<'_>, def: &FnDefData) -> bool {

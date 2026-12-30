@@ -89,13 +89,19 @@ impl<'f, 'a: 'f> Binder<'f, 'a> {
         });
     }
 
-    /// Note the names that `node` binds and those that it reads.
+    fn uses(&mut self, node: &'f Node, name: &str) {
+        let own = self.open.iter().rev().find(|(of, _)| *of == name);
+        let at = own.map(|(_, at)| *at);
+        self.names.uses.insert(std::ptr::from_ref(node), at);
+    }
+
+    /// Note the names that `node` binds and those that it reads or sets.
     fn node(&mut self, node: &'f Node) {
         match node {
-            Node::Lit(Literal::Ident(name), _) => {
-                let own = self.open.iter().rev().find(|(of, _)| of == name);
-                let at = own.map(|(_, at)| *at);
-                self.names.uses.insert(std::ptr::from_ref(node), at);
+            Node::Lit(Literal::Ident(name), _) => self.uses(node, name),
+            Node::Assign { name, value, .. } => {
+                self.node(value);
+                self.uses(node, name);
             }
             Node::Let {
                 name, ann, value, ..

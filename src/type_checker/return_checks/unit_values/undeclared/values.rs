@@ -136,6 +136,19 @@ impl<'f, 'a: 'f> Values<'f, 'a> {
         read
     }
 
+    /// The place of the name that `node` reads or sets, and what that name holds.
+    #[cfg(feature = "cross-module-imports")]
+    pub(super) fn held_by(&self, node: &'f Node) -> Option<(usize, Held<'f>)> {
+        let at = self.names.at(node)?;
+        Some((at, self.names.held(at)))
+    }
+
+    /// Are the elements of the list `node` integers whose type a line shows?
+    #[cfg(feature = "cross-module-imports")]
+    pub(super) fn holds_whole(&self, node: &'f Node) -> bool {
+        self.part(node, 0).int().is_some_and(|ty| ty != Ty::Lit)
+    }
+
     fn held(&self, held: Held<'f>) -> Read {
         match held {
             Held::Typed(ty) => self.typed(ty),

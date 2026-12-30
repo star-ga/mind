@@ -32,7 +32,7 @@
 
 pub(crate) use super::return_checks::unit_values::unbuilt;
 #[cfg(all(feature = "std-surface", feature = "cross-module-imports"))]
-pub(crate) use super::return_checks::unit_values::units;
+pub(crate) use super::return_checks::unit_values::{units, whole_powers};
 mod local_enum_refusal;
 mod loop_exit;
 mod number_warnings;

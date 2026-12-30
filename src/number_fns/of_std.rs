@@ -6,6 +6,8 @@
 //! module has no source, and the parser folds the call to `abs(x)`, which a function of the
 //! program could answer. [`named`] puts the module back into the name of the call.
 
+mod given;
+
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -91,9 +93,16 @@ fn written(module: &Module) -> Vec<(Span, &str)> {
         .collect()
 }
 
-/// `module` with the whole name in each such call; `None` without one. A name that an import of
-/// std gives and the file does not stays, as `pow` of std.detmath beside `import std.math;`.
+/// `module` with the whole name in each such call, and with the word of the module that gives the
+/// function in each call that another import of std gives; `None` without one.
 pub(crate) fn named(module: &Module) -> Option<Module> {
+    let worded = given::reworded(module);
+    whole_names(worded.as_ref().unwrap_or(module)).or(worded)
+}
+
+/// [`named`] for the number functions of the compiler. A name that an import of std gives and the
+/// file does not stays, as `pow` of std.detmath beside `import std.math;`.
+fn whole_names(module: &Module) -> Option<Module> {
     let places = written(module);
     if places.is_empty() {
         return None;
