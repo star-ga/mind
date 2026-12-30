@@ -67,7 +67,7 @@ EXPECTED_COMPILER_SHA256 = (
     "8d74cb53534e3015726f0a0b4d6a737ef4a6483e74c3a49d7bf91a3e06349d79"
 )
 EXPECTED_STD_SEED_SHA256 = (
-    "b8dfe0738aae71f9b6aeef4e60e652fb79dfb6263c278f01fe17d37dc9a4b949"
+    "a99b79ac4977bfc5f496265420f62808a89e1dc79415814a4ecf9e899b34dae9"
 )
 
 # Every subprocess this gate starts is bounded, so a hang is a reported failure
