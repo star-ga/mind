@@ -26,6 +26,8 @@
 // Appended to the check driver source only (never a compiler part).
 // ===========================================================================
 
+import nb_lex_kinds;
+
 pub fn ckr_max_tokens() -> i64 {
     4096
 }
