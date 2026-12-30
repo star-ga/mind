@@ -22,13 +22,15 @@
 // The last four entries can overlap the ones before them; fewer than four take the f64 way. Only the three
 // bytes of each entry are read. It keeps rsi, rdi and xmm2 to xmm7 below the frame.
 //
-// nbtc_known knows a third block, the remainder of two f64 (nb_f64_rem.mind). It writes work registers that can
-// hold a name, and each reader says so.
+// nbtc_known knows other blocks too: the remainder of two f64 (nb_f64_rem.mind), which writes work registers that can
+// hold a name, a column of rows (nb_masked_copy_bytes.mind) and the two of `print` (nb_print_bytes.mind). Each reader says
+// which registers they write.
 // PART RULE: std, intrinsics and other parts only.
 
 import std.string;
 import nb_emit_core;
 import nb_f64_rem;
+import nb_print_bytes;
 import nb_masked_copy_bytes;
 
 pub fn nbtc_rows(code: String) -> String {
@@ -147,6 +149,12 @@ pub fn nbtc_known(code: i64, n: i64, p: i64) -> i64 {
     }
     if w == nbcb_first() {
         return nbtc_is(code, n, p, nbcb_column(string_new()));
+    }
+    if w == nbpb_text_first() {
+        return nbtc_is(code, n, p, nbpb_text(string_new()));
+    }
+    if w == nbpb_number_first() {
+        return nbtc_is(code, n, p, nbpb_number(string_new()));
     }
     0
 }

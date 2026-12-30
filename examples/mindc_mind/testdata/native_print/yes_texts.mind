@@ -1,0 +1,10 @@
+// Texts and numbers in one image: both routines stand in it. The ends of i64, zero, an empty text and a text of one byte.
+fn main() -> i64 {
+    print("a\n");
+    print(1, 0 - 1);
+    print(9223372036854775807);
+    print(0 - 9223372036854775807 - 1);
+    print(0);
+    print("b", "!", "", "c\n");
+    0
+}

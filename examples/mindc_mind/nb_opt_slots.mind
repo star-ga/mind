@@ -107,10 +107,12 @@ pub fn nbsl_scan(base: i64, from: i64, n: i64, map: i64, slots: i64) -> i64 {
     nbpr_is(at, n)
 }
 
-// The word of the instruction at `at`, or of a piece of the bytes that stand as they are: it uses no slot.
+// The word of the instruction at `at`, or of a piece of the bytes that stand as they are: it uses no slot. Such a piece is
+// no instruction, so nobody can say which registers it writes: with the mark of a place that a jump goes to,
+// nb_opt_moves.mind knows nothing of a register behind it.
 pub fn nbsl_step(base: i64, at: i64, still: i64, slots: i64) -> i64 {
     if at < still {
-        return nbsl_far() * nbpk_piece(still - at);
+        return nbsl_far() * nbpk_piece(still - at) + 256;
     }
     if nbsb_opens(base + at) == 1 {
         return nbsb_entry(base + at, slots);

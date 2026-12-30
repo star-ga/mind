@@ -6,14 +6,22 @@
 //! executable and in `mindc test`. Every other number keeps its text. The build refuses a `print`
 //! of a value whose type it does not know (`lower.print_operand`), so no such row stands here.
 //!
+//! And all bytes of a `print` go out on both back ends: a pipe that takes a part of them, or that is
+//! full and does not block, loses none (`mind_write_all`, nb_print_bytes.mind).
+//!
 //! Mutants that turn this test red: `print_function` gives `printI64` for each number, or
-//! `printU64` for each number; `shown` gives the value back; `Typer::print` writes no cast.
+//! `printU64` for each number; `shown` gives the value back; `Typer::print` writes no cast;
+//! `mind_write_all` that writes one time; `mind_write_again` that is always 0.
 
 #![cfg(all(unix, feature = "mlir-build", feature = "std-surface"))]
 
 mod common;
 
-use std::process::Command;
+use std::io::Read;
+use std::os::fd::OwnedFd;
+use std::os::unix::net::UnixStream;
+use std::process::{Command, Stdio};
+use std::time::Duration;
 
 /// The operand of the `print` in `fn show(x: u64, n: i64)`, and its text for `x` = 2^64 - 1 and
 /// for `x` = 2^63, with `n` = -1.
@@ -115,4 +123,54 @@ fn a_u64_is_written_as_an_unsigned_number() {
     }
     let out = Command::new(&image).output().expect("run the program");
     assert_eq!(numbers(&String::from_utf8_lossy(&out.stdout)), want, "MLIR");
+}
+
+/// Texts of 700,000 bytes and numbers behind them, through a stream that does not block and whose
+/// reader begins late.
+#[test]
+fn all_bytes_of_a_print_go_out() {
+    let program = "import std.string;\nfn grow(n: i64) -> String {\n    let mut s: String = \"x\";\n    \
+         let mut i: i64 = 0;\n    while i < n {\n        s = string_push_str(s, \"0123456789abcdefg\");\n        \
+         i = i + 1;\n    }\n    return s;\n}\nfn main() -> i64 {\n    let s: String = grow(41177);\n    \
+         let mut k: i64 = 0;\n    while k < 3 {\n        print(s);\n        print(k - 1);\n        k = k + 1;\n    \
+         }\n    while k < 9000 {\n        print(k);\n        k = k + 1;\n    }\n    return 5;\n}\n";
+    let text = format!("x{}", "0123456789abcdefg".repeat(41177));
+    let mut want: String = (-1..2).map(|k| format!("{text}{k}\n")).collect();
+    want.extend((3..9000).map(|k| format!("{k}\n")));
+    let dir = common::scratch_dir("print_all_bytes");
+    let file = dir.join("main.mind");
+    std::fs::write(&file, program).expect("write the program");
+    for way in [
+        &["mlir"][..],
+        &["native", "--native-opt", "off"],
+        &["native", "--native-opt", "full"],
+    ] {
+        let image = dir.join(way.join("_"));
+        let out = Command::new(common::mindc_bin())
+            .args(["build", "--no-cache", "--backend"])
+            .args(way)
+            .arg(format!("--out={}", image.display()))
+            .arg(&file)
+            .output()
+            .expect("run mindc build");
+        if !common::gate::compiled("print_all_bytes", &out) {
+            continue;
+        }
+        let (mut here, there) = UnixStream::pair().expect("a pair of streams");
+        there.set_nonblocking(true).expect("no blocking there");
+        let mut child = Command::new(&image)
+            .stdout(Stdio::from(OwnedFd::from(there)))
+            .spawn()
+            .expect("run the program");
+        std::thread::sleep(Duration::from_millis(100));
+        let mut got = Vec::new();
+        here.read_to_end(&mut got).expect("read the output");
+        assert_eq!(
+            child.wait().expect("the end").code(),
+            Some(5),
+            "{way:?}: status"
+        );
+        assert_eq!(got.len(), want.len(), "{way:?}: bytes that arrived");
+        assert!(got == want.as_bytes(), "{way:?}: other bytes");
+    }
 }

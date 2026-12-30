@@ -92,6 +92,7 @@ import nb_stack_budget;
 import nbx_bind;
 import nbx_sys_rows;
 import nb_print;
+import nb_print_call;
 import nb_arr_fold;
 import nb_branch_memo;
 import nb_exit_carry;
@@ -14419,31 +14420,6 @@ pub fn binop_to_byte(op_tag: i64) -> i64 {
         return 4;
     }
     op_tag - 1
-}
-
-// Does the source span [lo,hi) spell exactly the 5-byte builtin name `print`?
-// Used to fail-closed on `print(..)` calls, whose oracle desugar (printI64 +
-// printNewline) the self-host does not model.
-pub fn span_is_print(src: i64, lo: i64, hi: i64) -> i64 {
-    if hi - lo != 5 {
-        return 0;
-    }
-    if load_byte(src, lo + 0) != 112 {
-        return 0;
-    }
-    if load_byte(src, lo + 1) != 114 {
-        return 0;
-    }
-    if load_byte(src, lo + 2) != 105 {
-        return 0;
-    }
-    if load_byte(src, lo + 3) != 110 {
-        return 0;
-    }
-    if load_byte(src, lo + 4) != 116 {
-        return 0;
-    }
-    1
 }
 
 // ===== print() STATEMENT desugar (printI64 + printNewline + unit const) =====
@@ -35391,7 +35367,7 @@ pub fn nb_ccount_expr(buf: i64, node: i64, ccell: i64) -> i64 {
         let args_addr: i64 = ast_child1(node);
         let args_len: i64 = ast_aux(node);
         let _a: i64 = nb_ccount_args(buf, args_addr, args_len, 0, ccell);
-        __mind_store_i64(ccell, __mind_load_i64(ccell) + 1);
+        __mind_store_i64(ccell, __mind_load_i64(ccell) + 1 + nbpc_rows(buf, ast_child0(node), args_len));
         return 0;
     }
     // FIX #170: unary minus — walk the operand for call sites (a negated call is a call).
@@ -41875,7 +41851,9 @@ pub fn nb_lower_all(acc: NbState, buf: i64, ordered: i64, n_fns: i64, k: i64, ca
 pub fn nb_lower_all_ctx(acc: NbState, buf: i64, ordered: i64, n_fns: i64, k: i64, calls: i64, starts: i64, call_owner: i64, entry_idx: i64, srt: i64, frt: i64, uses_argv: i64, rod: i64, route: i64, obs: i64, ctx: i64) -> NbState {
     let at: i64 = nbu_next(buf, ordered, n_fns, k, uses_argv, calls, acc.ncalls);
     if at < 0 {
-        return NbState { code: acc.code, next_id: nbis_end(buf, ordered, n_fns, uses_argv, acc.next_id), last_id: 0, ncalls: acc.ncalls };
+        let whole: String = nbpc_attach(acc.code, calls, acc.ncalls);
+        let rows: i64 = nbpc_link(whole, calls, acc.ncalls, call_owner, starts);
+        return NbState { code: whole, next_id: nbis_end(buf, ordered, n_fns, uses_argv, nb_poison_merge(rows, acc.next_id)), last_id: 0, ncalls: rows };
     }
     // Census X1 capacity: out of arena (nb_arena_low) -> the refused-module
     // sentinel, and no further function is lowered.
@@ -41917,7 +41895,8 @@ pub fn nb_packed(st: NbState, calls: i64, ncalls0: i64, ctx: i64) -> NbState {
     if st.next_id < 0 {
         return st;
     }
-    NbState { code: nbpk_pack(st.code, calls, ncalls0, st.ncalls), next_id: st.next_id, last_id: st.last_id, ncalls: st.ncalls }
+    let nc: i64 = nbpc_out(st.code, calls, st.ncalls);
+    NbState { code: nbpk_pack(st.code, calls, ncalls0, nc), next_id: st.next_id, last_id: st.last_id, ncalls: nc }
 }
 // The REFUSED-fn sentinel NbState (fail-closed): empty code + next_id == -1.
 // A single-expression helper (the es_new shape) so nb_lower_fn's poison gate

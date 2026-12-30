@@ -178,9 +178,21 @@ static int mind_open_rdonly_win(const char *p) { int fd = -1; return _sopen_s(&f
 #  define MIND_OPEN_RDONLY(p)      mind_open_rdonly_win((p))
 #  define MIND_LSEEK(fd, off, wh)  ((int64_t)_lseeki64((fd), (long long)(off), (wh)))
 #  define MIND_CLOSE(fd)           _close((fd))
+// A descriptor of the CRT blocks: a write that fails is no write to do again.
+static int mind_write_again(int fd) { (void)fd; return 0; }
 #else
 #  include <unistd.h>
 #  include <fcntl.h>
+#  include <poll.h>
+// After a write that failed: 1 when it is to be done again, for a signal cut it, or the pipe is
+// full and does not block; then this waits until it takes bytes.
+static int mind_write_again(int fd) {
+    if (errno == EINTR) return 1;
+    if (errno != EAGAIN && errno != EWOULDBLOCK) return 0;
+    struct pollfd to = {fd, POLLOUT, 0};
+    (void)poll(&to, 1, -1);
+    return 1;
+}
 #  define MIND_READ(fd, b, c)      read((fd), (b), (c))
 #  define MIND_WRITE(fd, b, c)     write((fd), (b), (c))
 #  define MIND_PREAD(fd, b, c, o)  pread((fd), (b), (c), (off_t)(o))
@@ -423,14 +435,32 @@ MIND_EXPORT MIND_LINK_ONLY int64_t __mind_read(int64_t fd, int64_t buf_addr, int
 }
 
 // __mind_write(fd, buf_addr, count, offset) — POSIX write/pwrite.
-// offset == -1 means "use current stream position" (plain write).
+// offset == -1 means "use current stream position" (plain write). A write that a signal cut is done
+// again, and one to stdout or stderr waits for a full pipe that does not block: -1 says nothing of
+// the cause, so a caller could only lose the bytes.
 MIND_EXPORT MIND_LINK_ONLY int64_t __mind_write(int64_t fd, int64_t buf_addr, int64_t count, int64_t offset) {
     if (buf_addr == 0 || count <= 0) return 0;
     void *buf = (void *)(uintptr_t)buf_addr;
     if (offset < 0) {
-        return (int64_t)MIND_WRITE((int)fd, buf, (size_t)count);
+        int64_t took;
+        do {
+            took = (int64_t)MIND_WRITE((int)fd, buf, (size_t)count);
+        } while (took < 0 && (errno == EINTR || fd == 1 || fd == 2) && mind_write_again((int)fd));
+        return took;
     }
     return (int64_t)MIND_PWRITE((int)fd, buf, (size_t)count, offset);
+}
+
+// All `count` bytes to `fd`: a pipe can take a part of them, and a `print` must not lose the rest.
+// The bytes that went out, or the answer of the first write when none did.
+static MIND_OUT_OF_LINE int64_t mind_write_all(int fd, const char *bytes, int64_t count) {
+    int64_t done = 0, took = 0;
+    while (done < count) {
+        took = (int64_t)MIND_WRITE(fd, bytes + done, (size_t)(count - done));
+        if (took > 0) done += took;
+        else if (took == 0 || !mind_write_again(fd)) break;
+    }
+    return done > 0 ? done : took;
 }
 
 // Raw Linux x86-64 twins. One guard: clang passes -DMIND_RAW_SYSCALLS.
@@ -592,10 +622,11 @@ MIND_EXPORT MIND_LINK_ONLY int64_t __mind_sys_exit_group(int64_t a0) {
 // print_bytes — convenience: write `count` bytes from `buf_addr` to stdout.
 // Corresponds to std/io.mind `print_bytes(buf_addr, count)`.
 // Weak: when a build links the std.io object, its definition (the same check and
-// write) is the one used, so std.io links on the MLIR path without a collision.
+// writes) is the one used, so std.io links on the MLIR path without a collision.
 MIND_EXPORT_WEAK int64_t print_bytes(int64_t buf_addr, int64_t count) {
     if (count < 0) __mind_oob_trap();
-    return __mind_write(1, buf_addr, count, -1);
+    if (buf_addr == 0) return 0;
+    return mind_write_all(1, (const char *)(uintptr_t)buf_addr, count);
 }
 
 // printI64 / printU64 / printNewline — MLIR executable-print helpers (#306).
@@ -622,17 +653,16 @@ static MIND_OUT_OF_LINE int mind_decimal(char *out, uint64_t mag, int negative) 
 // The sign and 20 digits go out in one write.
 MIND_EXPORT MIND_LINK_ONLY void printI64(int64_t value) {
     char out[24];
-    MIND_WRITE(1, out, (size_t)mind_decimal_i64(out, value));
+    mind_write_all(1, out, mind_decimal_i64(out, value));
 }
 
 MIND_EXPORT MIND_LINK_ONLY void printU64(uint64_t value) {
     char out[24];
-    MIND_WRITE(1, out, (size_t)mind_decimal(out, value, 0));
+    mind_write_all(1, out, mind_decimal(out, value, 0));
 }
 
 MIND_EXPORT MIND_LINK_ONLY void printNewline(void) {
-    char nl = '\n';
-    MIND_WRITE(1, &nl, 1);
+    mind_write_all(1, "\n", 1);
 }
 
 // ---------------------------------------------------------------------------

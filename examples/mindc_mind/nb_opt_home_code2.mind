@@ -8,6 +8,7 @@
 
 import nb_f64_rem;
 import nb_opt_home_code;
+import nb_print_bytes;
 import nb_table_bytes;
 
 // Decode the instruction at code[p] into `ic`; returns its length, or 0 (refused). `n` is
@@ -24,12 +25,7 @@ pub fn nbhd_at(code: i64, n: i64, p: i64, ic: i64) -> i64 {
     let block: i64 = nbtc_known(code, n, p);
     if block != 0 {
         __mind_store_i64(ic, block);
-        // Of the registers with a name each block takes rcx, rdx, r10 and r11; the remainder of two f64 takes r8 and r9 too.
-        let named: i64 = nbhd_gp(1) | nbhd_gp(2) | nbhd_gp(10) | nbhd_gp(11);
-        __mind_store_i64(ic + 8, named);
-        if __mind_load_i64(code + p) == nbfr_first() {
-            __mind_store_i64(ic + 8, named | nbhd_gp(8) | nbhd_gp(9))
-        }
+        __mind_store_i64(ic + 8, nbhd_block(__mind_load_i64(code + p)));
         return block;
     }
     let b0: i64 = __mind_load_i8(code + p) & 255;
@@ -54,6 +50,19 @@ pub fn nbhd_at(code: i64, n: i64, p: i64, ic: i64) -> i64 {
     __mind_store_i64(ic + 40, __mind_load_i64(ic + 40) + end);
     __mind_store_i64(ic, end - p);
     end - p
+}
+// The registers with a name that the block with the first word w writes: rcx and r11 for the two of `print`; rcx, rdx, r10
+// and r11 for each other one, and the remainder of two f64 takes r8 and r9 too.
+pub fn nbhd_block(w: i64) -> i64 {
+    let two: i64 = nbhd_gp(1) | nbhd_gp(11);
+    if (w == nbpb_text_first()) as i64 + (w == nbpb_number_first()) as i64 == 1 {
+        return two;
+    }
+    let named: i64 = two | nbhd_gp(2) | nbhd_gp(10);
+    if w == nbfr_first() {
+        return named | nbhd_gp(8) | nbhd_gp(9);
+    }
+    named
 }
 pub fn nbhd_clear(ic: i64) -> i64 {
     __mind_store_i64(ic, 0);

@@ -1,0 +1,13 @@
+// Nothing is printed: no routine in the image, and a function with the name `print2` is another one.
+fn print2(a: i64) -> i64 {
+    a * 2 + 1
+}
+fn main() -> i64 {
+    let mut s: i64 = 0;
+    let mut i: i64 = 0;
+    while i < 9 {
+        s = s + print2(i);
+        i = i + 1;
+    }
+    s
+}

@@ -1,0 +1,89 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The machine code of `print`: two blocks of constant bytes, one for a text and one for a number. Every register but
+// rax, rcx, r11 and the flags keeps its content, and no slot of the frame is used. So each reader of machine code takes a
+// block for one instruction (nbtc_known in nb_table_bytes.mind). An image holds each of them one time, with a `ret`
+// behind it, and a place that prints is a call (nb_print_call.mind).
+//
+// WRITE_ALL sends the rdx > 0 bytes at rsi to stdout, all of them: a pipe whose reader is slow or stopped takes a part, and
+// a signal cuts a write. A full pipe that does not block is waited for with poll. Each other error ends the text: a closed
+// stdout drops the bytes and the program goes on.
+//        mov edi,1
+//     W: mov eax,edi ; syscall ; test rax,rax ; jg A ; cmp eax,-4 (EINTR) ; je W ; cmp eax,-11 (EAGAIN) ; jne E
+//        push rsi ; push rdx ; push rdi ; mov byte [rsp+4],4 (POLLOUT) ; mov rdi,rsp ; mov esi,1 ; or edx,-1
+//        mov eax,7 ; syscall ; pop rdi ; pop rdx ; pop rsi ; jmp W
+//     A: add rsi,rax ; sub rdx,rax ; jg W
+//     E:
+// PART RULE: std, intrinsics and other parts only.
+
+import std.string;
+import nb_emit_core;
+
+// rax = String handle {addr, len, cap}: its bytes (print_bytes); no write for an empty text.
+//     push rsi ; push rdi ; push rdx ; mov rsi,[rax] ; mov rdx,[rax+8] ; test rdx,rdx ; jle E ; WRITE_ALL
+//     pop rdx ; pop rdi ; pop rsi
+pub fn nbpb_text_first() -> i64 {
+    0 - 8410418929342458026
+}
+pub fn nbpb_text(code: String) -> String {
+    let mut c: String = code;
+    c = nb_le(c, nbpb_text_first(), 8);
+    c = nb_le(c, 0 - 4665871246288222128, 8);
+    c = nb_le(c, 364783362134507521, 8);
+    c = nb_le(c, 0 - 218280367667247800, 8);
+    c = nb_le(c, 6208060310650352244, 8);
+    c = nb_le(c, 5189277224456836946, 8);
+    c = nb_le(c, 0 - 9007199254711703671, 8);
+    c = nb_le(c, 1080863910698483658, 8);
+    c = nb_le(c, 92551302656712453, 8);
+    c = nb_le(c, 6871022433527744710, 8);
+    c = nb_le(c, 94, 1);
+    c
+}
+
+// rax = i64: its signed decimal and a line end in one write (printI64, printNewline). A block of 32 bytes on the stack is
+// filled from its end. `div` has no sign, so the negation of the least i64 (itself) reads as 2^63.
+//     push rsi ; push rdi ; push rdx ; sub rsp,32 ; lea rsi,[rsp+31] ; mov byte [rsi],10
+//     mov r11,rax ; test rax,rax ; jns 1 ; neg rax
+//  1: mov ecx,10
+//  2: xor edx,edx ; div rcx ; add dl,'0' ; dec rsi ; mov [rsi],dl ; test rax,rax ; jne 2
+//     test r11,r11 ; jns 3 ; dec rsi ; mov byte [rsi],'-'
+//  3: lea rdx,[rsp+32] ; sub rdx,rsi ; WRITE_ALL ; add rsp,32 ; pop rdx ; pop rdi ; pop rsi
+pub fn nbpb_number_first() -> i64 {
+    5197414018583779158
+}
+pub fn nbpb_number(code: String) -> String {
+    let mut c: String = code;
+    c = nb_le(c, nbpb_number_first(), 8);
+    c = nb_le(c, 5263026562531619981, 8);
+    c = nb_le(c, 5189125063437763465, 8);
+    c = nb_le(c, 3530822108038420727, 8);
+    c = nb_le(c, 5201871428684040402, 8);
+    c = nb_le(c, 8484928242628218623, 8);
+    c = nb_le(c, 0 - 51784275271004690, 8);
+    c = nb_le(c, 2617872624541681358, 8);
+    c = nb_le(c, 1923913173024, 8);
+    nbpb_number_rest(c)
+}
+pub fn nbpb_number_rest(code: String) -> String {
+    let mut c: String = code;
+    c = nb_le(c, 0 - 4574170659944888064, 8);
+    c = nb_le(c, 0 - 8938953680527087233, 8);
+    c = nb_le(c, 0 - 4154761601243286024, 8);
+    c = nb_le(c, 0 - 4690629544485051324, 8);
+    c = nb_le(c, 0 - 5116147987680067583, 8);
+    c = nb_le(c, 6511929148183674887, 8);
+    c = nb_le(c, 2974845262696999774, 8);
+    c = nb_le(c, 6494406730808983490, 8);
+    c = nb_le(c, 24159, 2);
+    c
+}
+// The block of kind 0 (a text) or 1 (a number) behind `code`.
+pub fn nbpb_block(code: String, kind: i64) -> String {
+    if kind == 0 {
+        return nbpb_text(code);
+    }
+    nbpb_number(code)
+}
