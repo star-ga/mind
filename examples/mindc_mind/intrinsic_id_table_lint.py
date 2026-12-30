@@ -528,7 +528,7 @@ def term_plants(texts: dict, table: str) -> list[tuple]:
             raise SystemExit(f"FAIL  {len(names)} parts have the text of a planted fault: {old}")
         return {**texts, names[0]: texts[names[0]].replace(old, new)}, rows
     out = [("two owners for a code", texts, table + "\n| term | 98 | nbhx_new | x |\n", "term 98 has two rows"),
-           ("a code with no row", *put("nbhq_pair(t, 104,", "nbhq_pair(t, 105,"), "term 105 has no row"),
+           ("a code with no row", *put("nbhq_pair(t, 104,", "nbhq_pair(t, 199,"), "term 199 has no row"),
            ("the code of another calculation", *put("nbhq_pair(t, 100,", "nbhq_pair(t, 97,"), "term 97 belongs to nbhx_block, but nbhx_column gives it"),
            ("a calculated code with no row", *put("nbhq_pair(t, 34, 0, a,", "nbhq_pair(t, sel + 31, 0, a,"), "the code `sel + 31` of nbhx_group is calculated and has no row"),
            ("one term for two registers", *put("nbhq_pair(t, 100,", "nbhq_pair(t, 99,"), "nbhx_column gives one term to the registers 0, 1"),

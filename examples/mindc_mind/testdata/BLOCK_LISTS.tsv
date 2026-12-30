@@ -14,25 +14,25 @@ right			rem: 224 bytes, written rax rcx rdx r8 r9 r10 r11 flags, read rax r10, s
 1	nbhq_pair(t, 90 + rows, 0, nbhx_reg(m, 10), nbhx_reg(m, 11))	nbhq_pair(t, 90 + rows, 0, nbhx_reg(m, 11), nbhx_reg(m, 11))	fill model, read, without: r10; rows model, read, without: r10; fill model, some, without: r10
 1	nbhx_to_reg(m, 0, nbhq_pair(t, 99, 0, v, v))	0	column model, written, without: rax
 1	(1799 >> r)	(1798 >> r)	rem model, written, without: rax
-1	nbhd_gp(1) | nbhd_gp(2) | nbhd_gp(10) | nbhd_gp(11)	nbhd_gp(2) | nbhd_gp(10) | nbhd_gp(11)	fill plan without: rcx; rows plan without: rcx; column plan without: rcx; rem plan without: rcx
+1	two | nbhd_gp(2) | nbhd_gp(10)	nbhd_gp(2) | nbhd_gp(10) | nbhd_gp(11)	fill plan without: rcx; rows plan without: rcx; column plan without: rcx; rem plan without: rcx
 2	nbhx_to_reg(m, 1, nbhq_pair(t, 93, 0, v, v))	0	fill model, written, without: rcx; rows model, written, without: rcx
 2	nbhq_pair(t, 90 + rows, 0, nbhx_reg(m, 10), nbhx_reg(m, 11))	nbhq_pair(t, 90 + rows, 0, nbhx_reg(m, 10), nbhx_reg(m, 10))	fill model, read, without: r11; rows model, read, without: r11; fill model, some, without: r11
 2	nbhx_to_reg(m, 1, nbhq_pair(t, 100, 0, v, v))	0	column model, written, without: rcx
 2	nbhq_pair(t, 98, 0, nbhx_reg(m, 11), nbhx_reg(m, 11))	nbhq_pair(t, 98, 0, 0, 0)	column model, read, without: r11
 2	(1799 >> r)	(1797 >> r)	rem model, written, without: rcx
-2	nbhd_gp(1) | nbhd_gp(2) | nbhd_gp(10) | nbhd_gp(11)	nbhd_gp(1) | nbhd_gp(10) | nbhd_gp(11)	fill plan without: rdx; rows plan without: rdx; column plan without: rdx; rem plan without: rdx
+2	two | nbhd_gp(2) | nbhd_gp(10)	nbhd_gp(1) | nbhd_gp(10) | nbhd_gp(11)	fill plan without: rdx; rows plan without: rdx; column plan without: rdx; rem plan without: rdx
 3	nbhx_to_reg(m, 10, nbhq_pair(t, 94, 0, v, v))	0	fill model, written, without: r10; rows model, written, without: r10
 3	nbhq_pair(t, 90 + rows, 0, v, nbhx_reg(m, 2))	v	fill model, read, without: rdx; rows model, read, without: rdx
 3	nbhx_to_reg(m, 2, nbhq_pair(t, 101, 0, v, v))	0	column model, written, without: rdx
 3	(1799 >> r)	(1795 >> r)	rem model, written, without: rdx
 3	nbhq_pair(t, 104, 0, nbhx_reg(m, 0), nbhx_reg(m, 10))	nbhq_pair(t, 104, 0, nbhx_reg(m, 10), nbhx_reg(m, 10))	rem model, read, without: rax
-3	nbhd_gp(1) | nbhd_gp(2) | nbhd_gp(10) | nbhd_gp(11)	nbhd_gp(1) | nbhd_gp(2) | nbhd_gp(11)	fill plan without: r10; rows plan without: r10; column plan without: r10; rem plan without: r10
+3	two | nbhd_gp(2) | nbhd_gp(10)	nbhd_gp(1) | nbhd_gp(2) | nbhd_gp(11)	fill plan without: r10; rows plan without: r10; column plan without: r10; rem plan without: r10
 4	nbhx_to_reg(m, 11, nbhq_pair(t, 97, 0, v, v))	0	fill model, written, without: r11
 4	nbhq_pair(t, 90 + rows, 0, v, nbhx_reg(m, 1))	v	fill model, read, without: rcx; rows model, read, without: rcx; fill model, some, without: rcx
 4	nbhx_to_reg(m, 10, nbhq_pair(t, 102, 0, v, v))	0	column model, written, without: r10
 4	(1799 >> r)	(1543 >> r)	rem model, written, without: r8
 4	nbhq_pair(t, 104, 0, nbhx_reg(m, 0), nbhx_reg(m, 10))	nbhq_pair(t, 104, 0, nbhx_reg(m, 0), nbhx_reg(m, 0))	rem model, read, without: r10
-4	nbhd_gp(1) | nbhd_gp(2) | nbhd_gp(10) | nbhd_gp(11)	nbhd_gp(1) | nbhd_gp(2) | nbhd_gp(10)	fill plan without: r11; rows plan without: r11; column plan without: r11; rem plan without: r11
+4	two | nbhd_gp(2) | nbhd_gp(10)	nbhd_gp(1) | nbhd_gp(2) | nbhd_gp(10)	fill plan without: r11; rows plan without: r11; column plan without: r11; rem plan without: r11
 5	nbhx_to_reg(m, 16, nbhq_pair(t, 96, 0, v, v))	0	rows model, written, without: xmm0
 5	nbhq_pair(t, 90 + rows, 0, v, nbhx_reg(m, 16))	v	fill model, read, without: xmm0; rows model, read, without: xmm0
 5	nbhx_to_reg(m, 16, nbhq_pair(t, 103, 0, v, nbhx_reg(m, 16)))	0	column model, written, without: xmm0
@@ -44,7 +44,7 @@ right			rem: 224 bytes, written rax rcx rdx r8 r9 r10 r11 flags, read rax r10, s
 6	(1799 >> r)	(775 >> r)	rem model, written, without: r10
 6	named | nbhd_gp(8) | nbhd_gp(9)	named | nbhd_gp(8)	rem plan without: r9
 7	let _f: i64 = nbhx_no_flags(m);\n    0\n}\n\n// The block of nb_masked_copy_bytes.mind	let _f: i64 = 0;\n    0\n}\n\n// The block of nb_masked_copy_bytes.mind	fill model, written, without: flags; rows model, written, without: flags
-7	let _f: i64 = nbhx_no_flags(m);\n    0\n}\n\n// One-byte opcodes. 1 = known.	let _f: i64 = 0;\n    0\n}\n\n// One-byte opcodes. 1 = known.	column model, written, without: flags
+7	nbhx_to_reg(m, 16, nbhq_pair(t, 103, 0, v, nbhx_reg(m, 16)));\n    let _f: i64 = nbhx_no_flags(m);	nbhx_to_reg(m, 16, nbhq_pair(t, 103, 0, v, nbhx_reg(m, 16)));\n    let _f: i64 = 0;	column model, written, without: flags
 7	nbhx_to_reg(m, 11, v) + nbhx_no_flags(m)	nbhx_no_flags(m)	rem model, written, without: r11
 8	let _n: i64 = nbhx_note(m, v);\n    __mind_store_i64(m + 1024, __mind_load_i64(m + 1024) + 1);\n    let _a: i64 = nbhx_to_reg(m, 0, nbhq_pair(t, 92,	__mind_store_i64(m + 1024, __mind_load_i64(m + 1024) + 1);\n    let _a: i64 = nbhx_to_reg(m, 0, nbhq_pair(t, 92,	fill model, written, without: load; rows model, written, without: load
 8	let _n: i64 = nbhx_note(m, v);\n    __mind_store_i64(m + 1024, __mind_load_i64(m + 1024) + 1);\n    let _a: i64 = nbhx_to_reg(m, 0, nbhq_pair(t, 99,	__mind_store_i64(m + 1024, __mind_load_i64(m + 1024) + 1);\n    let _a: i64 = nbhx_to_reg(m, 0, nbhq_pair(t, 99,	column model, written, without: load

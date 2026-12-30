@@ -134,7 +134,7 @@ fn bl_model(m: i64, code: i64, len: i64, q: i64, o: i64) -> i64 {
         }
         r = r + 1;
     }
-    let n: i64 = nbhx_step(m, code, 0);
+    let n: i64 = nbhx_step(m, code, len, 0);
     r = 0;
     while r < 33 {
         let _t: i64 = bl_set(o, r, __mind_load_i64(m + r * 8));

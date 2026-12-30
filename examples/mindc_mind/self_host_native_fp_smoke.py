@@ -86,7 +86,9 @@ def check_block_lists(wd) -> int:
         return out + [f"status {r.returncode}"] * (r.returncode != sum(" without:" in ln for ln in out))
     with cf.ThreadPoolExecutor(3) as pool:
         got = dict(zip(plants, pool.map(lines_of, plants)))
-    blocks = (HERE / "nb_table_bytes.mind").read_text(encoding="utf-8").count("return nbtc_is(")
+    # The two blocks of `print` (nbpb_) call the system, which the reader of bytes does not know: native_print/ of LOOPS.tsv tests their registers.
+    known = (HERE / "nb_table_bytes.mind").read_text(encoding="utf-8")
+    blocks = known.count("return nbtc_is(") - known.count("return nbtc_is(code, n, p, nbpb_")
     fails = 0
     for who, lines in got.items():
         ok = lines == want[who] and sum(" bytes, written " in ln for ln in lines) == blocks if who == "right" else (
@@ -101,7 +103,7 @@ def check_block_pairs(wd) -> int:
     """testdata/BLOCK_PAIRS.tsv: without a register in the mask the proof alone is red, and without it in the model too the
     program is built and wrong. An EMPTY row: no image of its programs changes, so no value stands there over the block."""
     rows, fails = table_rows("BLOCK_PAIRS"), 0
-    blind = [(old, new) for _, who, old, new, _ in table_rows("LOOPS") if who == "blind"]
+    blind = [(old, new) for folder, who, old, new, _ in table_rows("LOOPS") if (folder, who) == ("native_masked_copy", "blind")]
     with cf.ThreadPoolExecutor(3) as pool:
         made = {}
 

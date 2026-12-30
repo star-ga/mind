@@ -5,12 +5,12 @@
 # EMPTY: no program puts a value into these registers over the block. Without them in the mask, and with a proof that always says yes, each image is
 # the one of this tree. Then the sixth word is the first bytes of the block, which stand in each image, and the last one is the reason.
 # rax, xmm0 and xmm1 are the home of no name, so no mask holds them, and no program can have a value there.
-column	r10	native_masked_copy/yes_plain:draw	nbhd_gp(1) | nbhd_gp(2) | nbhd_gp(10) | nbhd_gp(11)	nbhd_gp(1) | nbhd_gp(2) | nbhd_gp(11)	nbhx_to_reg(m, 10, nbhq_pair(t, 102, 0, v, v))	0
-rem	rcx	native_row_test/home_rem_held:mix	nbhd_gp(1) | nbhd_gp(2) | nbhd_gp(10) | nbhd_gp(11)	nbhd_gp(2) | nbhd_gp(10) | nbhd_gp(11)	(1799 >> r)	(1797 >> r)
-rem	rdx	native_row_test/home_rem_held:mix	nbhd_gp(1) | nbhd_gp(2) | nbhd_gp(10) | nbhd_gp(11)	nbhd_gp(1) | nbhd_gp(10) | nbhd_gp(11)	(1799 >> r)	(1795 >> r)
+column	r10	native_masked_copy/yes_plain:draw	two | nbhd_gp(2) | nbhd_gp(10)	nbhd_gp(1) | nbhd_gp(2) | nbhd_gp(11)	nbhx_to_reg(m, 10, nbhq_pair(t, 102, 0, v, v))	0
+rem	rcx	native_row_test/home_rem_held:mix	two | nbhd_gp(2) | nbhd_gp(10)	nbhd_gp(2) | nbhd_gp(10) | nbhd_gp(11)	(1799 >> r)	(1797 >> r)
+rem	rdx	native_row_test/home_rem_held:mix	two | nbhd_gp(2) | nbhd_gp(10)	nbhd_gp(1) | nbhd_gp(10) | nbhd_gp(11)	(1799 >> r)	(1795 >> r)
 rem	r8	native_row_test/home_rem_held:mix	named | nbhd_gp(8) | nbhd_gp(9)	named | nbhd_gp(9)	(1799 >> r)	(1543 >> r)
 rem	r9	native_row_test/home_rem_held:mix	named | nbhd_gp(8) | nbhd_gp(9)	named | nbhd_gp(8)	(1799 >> r)	(1287 >> r)
-column	rcx rdx r11	EMPTY native_masked_copy/yes_*	nbhd_gp(1) | nbhd_gp(2) | nbhd_gp(10) | nbhd_gp(11)	nbhd_gp(10)	56574983bb20010000007421660fefc0	in the loop round the block other values live in rcx and rdx, and the operation loads r11 in front of the block
-fill	rcx rdx r10 r11	EMPTY native_loop_ahead/yes_blocks_*	nbhd_gp(1) | nbhd_gp(2) | nbhd_gp(10) | nbhd_gp(11)	0	56574883ec600f1114240f115c24100f	the operation loads each of them in front of the block
-rows	rcx rdx r10 r11	EMPTY native_loop_ahead/yes_blocks_*	nbhd_gp(1) | nbhd_gp(2) | nbhd_gp(10) | nbhd_gp(11)	0	f20f2cc0f20f58c1418b0483	the operation loads each of them in front of the block
-rem	r10 r11	EMPTY native_row_test/home_rem_held	nbhd_gp(1) | nbhd_gp(2) | nbhd_gp(10) | nbhd_gp(11)	nbhd_gp(1) | nbhd_gp(2)	4989c34b8d0c1248	the operation loads r10 in front of the block and reads r11 behind it
+column	rcx rdx r11	EMPTY native_masked_copy/yes_*	two | nbhd_gp(2) | nbhd_gp(10)	nbhd_gp(10)	56574983bb20010000007421660fefc0	in the loop round the block other values live in rcx and rdx, and the operation loads r11 in front of the block
+fill	rcx rdx r10 r11	EMPTY native_loop_ahead/yes_blocks_*	two | nbhd_gp(2) | nbhd_gp(10)	0	56574883ec600f1114240f115c24100f	the operation loads each of them in front of the block
+rows	rcx rdx r10 r11	EMPTY native_loop_ahead/yes_blocks_*	two | nbhd_gp(2) | nbhd_gp(10)	0	f20f2cc0f20f58c1418b0483	the operation loads each of them in front of the block
+rem	r10 r11	EMPTY native_row_test/home_rem_held	two | nbhd_gp(2) | nbhd_gp(10)	nbhd_gp(1) | nbhd_gp(2)	4989c34b8d0c1248	the operation loads r10 in front of the block and reads r11 behind it
