@@ -100,7 +100,8 @@ fn shared_tables_are_the_ones_of_a_file_alone() {
     }
     // The same imports: only the tree tells.
     let mut changed = FILES;
-    changed[2].1 = "pub import e;\npub const STEP: i64 = 4;\npub fn more() -> i64 {\n    return 1;\n}\n";
+    changed[2].1 =
+        "pub import e;\npub const STEP: i64 = 4;\npub fn more() -> i64 {\n    return 1;\n}\n";
     let found = tables("b", &changed, Some(&kept));
     assert!(!Rc::ptr_eq(&found, &shared));
     assert_same(&found, &tables("b", &changed, None), "the changed package");
