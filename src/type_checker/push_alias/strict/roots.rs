@@ -14,7 +14,7 @@
 //! for this rule: no way through the program runs a later statement in front of an earlier one but
 //! a loop. What a function of the program does with a parameter is read from its body.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::bare;
 use super::table::{changes_first, gives_new, only_reads};
@@ -43,6 +43,62 @@ struct Var {
     kept: bool,
 }
 
+/// The names that a place sees. A function with thousands of names asks for each one that it reads,
+/// so a question looks at the variables of that name and not at all names.
+#[derive(Default)]
+struct Names {
+    /// The variables of each name with the number of their block, the innermost one last.
+    vars: BTreeMap<String, Vec<(usize, usize)>>,
+    /// The names of each block around the place, the innermost one last.
+    blocks: Vec<Vec<String>>,
+    /// The variables that the questions looked at.
+    #[cfg(test)]
+    looked: std::cell::Cell<usize>,
+}
+
+impl Names {
+    fn open(&mut self) {
+        self.blocks.push(Vec::new());
+    }
+
+    fn close(&mut self) {
+        for name in self.blocks.pop().unwrap_or_default() {
+            if let Some(vars) = self.vars.get_mut(&name) {
+                vars.pop();
+            }
+        }
+    }
+
+    fn declare(&mut self, name: &str, var: usize) {
+        let block = self.blocks.len();
+        if let Some(names) = self.blocks.last_mut() {
+            names.push(name.to_string());
+            let vars = self.vars.entry(name.to_string()).or_default();
+            vars.push((block, var));
+        }
+    }
+
+    /// The variable that `name` means here, with the number of its block.
+    fn meant(&self, name: &str) -> Option<(usize, usize)> {
+        let vars = self.vars.get(name).into_iter().flatten().rev();
+        #[cfg(test)]
+        let vars = vars.inspect(|_| self.looked.set(self.looked.get() + 1));
+        let mut vars = vars;
+        vars.next().copied()
+    }
+
+    fn var(&self, name: &str) -> Option<usize> {
+        self.meant(name).map(|(_, var)| var)
+    }
+
+    /// The variable `name` of the innermost block itself.
+    fn of_block(&self, name: &str) -> Option<usize> {
+        let meant = self.meant(name);
+        let here = meant.filter(|(block, _)| *block == self.blocks.len());
+        here.map(|(_, var)| var)
+    }
+}
+
 /// What the functions of the program do, for a call of one.
 struct Known<'a> {
     own: &'a BTreeSet<String>,
@@ -64,8 +120,7 @@ enum Use {
 struct Body<'a> {
     known: &'a Known<'a>,
     vars: Vec<Var>,
-    /// The names of each block around the place, the innermost one last.
-    scopes: Vec<Vec<(String, usize)>>,
+    names: Names,
     loops: Vec<usize>,
     refused: BTreeSet<usize>,
     /// The names that a result is, and whether a result is an old value of another form.
@@ -112,12 +167,13 @@ impl<'a> Body<'a> {
         let mut body = Body {
             known,
             vars: Vec::new(),
-            scopes: vec![Vec::new()],
+            names: Names::default(),
             loops: Vec::new(),
             refused: BTreeSet::new(),
             given: Vec::new(),
             gives_old: false,
         };
+        body.names.open();
         for param in &fd.params {
             body.declare(&param.name, false);
         }
@@ -148,19 +204,8 @@ impl<'a> Body<'a> {
             ..Var::default()
         });
         let var = self.vars.len() - 1;
-        if let Some(scope) = self.scopes.last_mut() {
-            scope.push((name.to_string(), var));
-        }
+        self.names.declare(name, var);
         var
-    }
-
-    fn var(&self, name: &str) -> Option<usize> {
-        let mut names = self
-            .scopes
-            .iter()
-            .rev()
-            .flat_map(|scope| scope.iter().rev());
-        names.find(|(of, _)| of == name).map(|(_, var)| *var)
     }
 
     fn at(&self, node: &Node) -> At {
@@ -225,7 +270,7 @@ impl<'a> Body<'a> {
     }
 
     fn block(&mut self, body: &[Node], last: Use) {
-        self.scopes.push(Vec::new());
+        self.names.open();
         for (at, node) in body.iter().enumerate() {
             let of = if at + 1 == body.len() {
                 last
@@ -234,7 +279,7 @@ impl<'a> Body<'a> {
             };
             self.node(node, of);
         }
-        self.scopes.pop();
+        self.names.close();
     }
 
     fn looped(&mut self, node: &Node, names: &[&str], body: &[Node]) {
@@ -242,12 +287,12 @@ impl<'a> Body<'a> {
         if let Node::While { cond, .. } = node {
             self.node(cond, Use::Read);
         }
-        self.scopes.push(Vec::new());
+        self.names.open();
         for name in names {
             self.declare(name, false);
         }
         self.block(body, Use::Read);
-        self.scopes.pop();
+        self.names.close();
         self.loops.pop();
     }
 
@@ -318,7 +363,7 @@ impl<'a> Body<'a> {
         }
         match node {
             Node::Lit(Literal::Ident(name), _) => {
-                let var = self.var(name).filter(|_| of != Use::Read);
+                let var = self.names.var(name).filter(|_| of != Use::Read);
                 if let Some(var) = var {
                     self.holder(var, node, of == Use::Give);
                 }
@@ -329,11 +374,13 @@ impl<'a> Body<'a> {
             }
             Node::Paren(inner, _) | Node::Ref { inner, .. } => self.node(inner, of),
             Node::Let { name, value, .. } => {
-                let here = self.scopes.last().into_iter().flatten().rev();
-                let hidden = here.clone().find(|(of, _)| of == name).map(|(_, var)| *var);
+                let hidden = self.names.of_block(name);
                 self.bind(name, value, hidden, node);
             }
-            Node::Assign { name, value, .. } => self.bind(name, value, self.var(name), node),
+            Node::Assign { name, value, .. } => {
+                let var = self.names.var(name);
+                self.bind(name, value, var, node);
+            }
             Node::LetTuple { names, value, .. } => {
                 self.node(value, Use::Keep);
                 for name in names {
@@ -381,7 +428,7 @@ impl<'a> Body<'a> {
             } => {
                 self.node(scrutinee, Use::Keep);
                 for arm in arms {
-                    self.scopes.push(Vec::new());
+                    self.names.open();
                     for name in bound(&arm.pattern) {
                         self.declare(name, false);
                     }
@@ -389,7 +436,7 @@ impl<'a> Body<'a> {
                         .iter()
                         .for_each(|guard| self.node(guard, Use::Read));
                     self.node(&arm.body, of);
-                    self.scopes.pop();
+                    self.names.close();
                 }
             }
             Node::Block { stmts, .. } => self.block(stmts, of),
@@ -457,4 +504,57 @@ pub(super) fn changed_parameters(module: &Module) -> std::collections::BTreeMap<
         Some((fd.name.clone(), at))
     });
     changed.collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// How many variables the questions for the names of a function with `n` names look at.
+    fn looked(n: usize) -> usize {
+        let lets = (0..n).map(|i| format!("    let a{i}: i64 = a{} + 1;\n", i.max(1) - 1));
+        let text = format!(
+            "fn f(a: i64) -> i64 {{\n{}    return a;\n}}\n",
+            lets.collect::<String>()
+        );
+        let module = crate::parser::parse(&text).expect("parses");
+        let Some(Node::FnDef(fd, _)) = module.items.first() else {
+            panic!("no function");
+        };
+        let (keeps, old, own) = (BTreeSet::new(), BTreeSet::new(), BTreeSet::new());
+        let known = Known {
+            own: &own,
+            keeps,
+            old,
+        };
+        let body = Body::of(fd, &known);
+        assert!(body.vars.len() > n);
+        body.names.looked.get()
+    }
+
+    /// A list of all names is looked through for each name: four times the work for twice the names.
+    #[test]
+    fn a_question_for_a_name_looks_at_that_name_alone() {
+        let (small, large) = (looked(200), looked(400));
+        assert!(small >= 200, "the count is empty: {small}");
+        assert!(large <= 2 * small + 2, "{small} {large}");
+    }
+
+    #[test]
+    fn a_name_means_the_innermost_one_and_comes_back_behind_its_block() {
+        let mut names = Names::default();
+        names.open();
+        names.declare("a", 1);
+        names.declare("b", 2);
+        names.declare("a", 3);
+        names.open();
+        assert_eq!((names.var("a"), names.of_block("a")), (Some(3), None));
+        names.declare("a", 4);
+        assert_eq!((names.var("a"), names.of_block("a")), (Some(4), Some(4)));
+        assert_eq!((names.var("b"), names.var("c")), (Some(2), None));
+        names.close();
+        assert_eq!((names.var("a"), names.of_block("a")), (Some(3), Some(3)));
+        names.close();
+        assert_eq!((names.var("a"), names.of_block("a")), (None, None));
+    }
 }
