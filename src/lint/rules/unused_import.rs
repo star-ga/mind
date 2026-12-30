@@ -67,6 +67,8 @@ impl LintRule for UnusedImport {
             }
         });
 
+        let words = Words::of(&code);
+
         for item in &ctx.module.items {
             let Node::Import {
                 path,
@@ -97,13 +99,13 @@ impl LintRule for UnusedImport {
             // The import declaration itself contributes exactly 1 occurrence
             // (the last path segment in `use std.vec`). If total non-comment
             // count is only 1, nothing outside the declaration references it.
-            let non_comment_count = count_word_occurrences(&code, local_name);
+            let non_comment_count = words.starting_with(local_name);
 
             if non_comment_count <= 1 {
                 #[cfg(feature = "cross-module-imports")]
                 if crate::type_checker::cm_imported_export_names(path)
                     .iter()
-                    .any(|name| count_word_occurrences(&code, name) > 0)
+                    .any(|name| words.starting_with(name) > 0)
                     || gives_on(ctx.module, &path.join("."))
                 {
                     continue;
@@ -142,47 +144,48 @@ fn gives_on(module: &crate::ast::Module, path: &str) -> bool {
     items.any(|item| crate::type_checker::nerve_walk::any(item, &given))
 }
 
-/// Count word-boundary occurrences of `needle` in `code`, the source with its comments blanked.
-///
-/// The import declaration itself contributes one occurrence (the last path
-/// segment in `use std.vec`), so callers compare the result against `<= 1`
-/// to detect truly unused imports.
-fn count_word_occurrences(code: &[u8], needle: &str) -> usize {
-    if needle.is_empty() {
-        return 0;
-    }
-    let bytes = code;
-    let needle_bytes = needle.as_bytes();
-    let needle_len = needle_bytes.len();
-    let len = bytes.len();
+/// The words of a source with its comments blanked, sorted: a file with many imports asks for
+/// every exported name of each of them, so the text is read one time.
+struct Words<'a>(Vec<&'a [u8]>);
 
-    // Count "prefix" matches.
-    //
-    // A match is counted when:
-    //  - The byte before the match is not an alphanumeric/underscore character
-    //    (i.e. the match starts at a word boundary), AND
-    //  - The match is not followed by a non-underscore alphanumeric character
-    //    that would make this a substring of a longer, unrelated identifier.
-    //    (Allow `vec_new` as a reference to `vec` — the `_` suffix is okay.)
-    //
-    // In practice: left-boundary required (don't match `xvec`), right-boundary
-    // flexible (match both `vec` alone and `vec_new`, `vec::new`, etc.).
-    let mut count = 0usize;
-    let mut i = 0usize;
-    while i + needle_len <= len {
-        if bytes[i..i + needle_len] == *needle_bytes {
-            // Left boundary: must not be preceded by a word char.
-            let left_ok = i == 0 || !is_word_char(bytes[i - 1]);
-            if left_ok {
-                count += 1;
-            }
-        }
-        i += 1;
+impl<'a> Words<'a> {
+    fn of(code: &'a [u8]) -> Self {
+        let words = code.split(|b| !is_word_char(*b));
+        let mut words: Vec<&[u8]> = words.filter(|word| !word.is_empty()).collect();
+        words.sort_unstable();
+        Self(words)
     }
-    count
+
+    /// How many words start with `name`: `vec_new` is a use of `vec`, `xvec` is none.
+    ///
+    /// The import declaration itself contributes one occurrence (the last path
+    /// segment in `use std.vec`), so callers compare the result against `<= 1`
+    /// to detect truly unused imports.
+    fn starting_with(&self, name: &str) -> usize {
+        let name = name.as_bytes();
+        if name.is_empty() {
+            return 0;
+        }
+        let from = self.0.partition_point(|word| *word < name);
+        self.0[from..].partition_point(|word| word.starts_with(name))
+    }
 }
 
 #[inline]
 fn is_word_char(b: u8) -> bool {
     b.is_ascii_alphanumeric() || b == b'_'
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Words;
+
+    #[test]
+    fn a_word_counts_for_each_name_that_it_starts_with() {
+        let words = Words::of(b"import std.vec;\nlet v = vec_new(xvec, vec.len, _vec2, vecs);\n");
+        let count = |name| words.starting_with(name);
+        assert_eq!([count("vec"), count("vec_new"), count("v")], [4, 1, 5]);
+        assert_eq!([count("xvec"), count("_vec"), count("std")], [1, 1, 1]);
+        assert_eq!([count("vec_newer"), count("z"), count("")], [0, 0, 0]);
+    }
 }
