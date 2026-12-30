@@ -444,6 +444,10 @@ refused.tuple.store.loop	REFUSED:lane.source.index	fn f(i: i64) -> i64 { let mut
 full.refused.tuple.store.loop	REFUSED:lane.source.index	// mind: native_opt = full\nfn f(i: i64) -> i64 { let mut t = ([1, 2, 3], [4, 5]); let r = [9]; for k in 0..2 { t[k] = r; } return t.0[i]; } fn main() -> i64 { return f(1); }
 refused.tuple.store.one.fits	REFUSED:lane.source.index	fn f(i: i64) -> i64 { let mut t = ([1, 2, 3], [4, 5]); let r = [8, 9]; t[i] = r; return t.0[i]; } fn main() -> i64 { return f(1); }
 full.refused.tuple.store.one.fits	REFUSED:lane.source.index	// mind: native_opt = full\nfn f(i: i64) -> i64 { let mut t = ([1, 2, 3], [4, 5]); let r = [8, 9]; t[i] = r; return t.0[i]; } fn main() -> i64 { return f(1); }
+refused.tuple.store.minus	REFUSED:lane.source.index	fn f(i: i64) -> i64 { let mut t = ([1, 2, 3], [4, 5]); let z = [9]; t[i - 2] = z; return t.0[i]; } fn main() -> i64 { return f(2); }
+full.refused.tuple.store.minus	REFUSED:lane.source.index	// mind: native_opt = full\nfn f(i: i64) -> i64 { let mut t = ([1, 2, 3], [4, 5]); let z = [9]; t[i - 2] = z; return t.0[i]; } fn main() -> i64 { return f(2); }
+refused.tuple.store.minus.write	REFUSED:lane.source.index	fn f(i: i64) -> i64 { let mut t = ([1, 2, 3], [4, 5]); let z = [9]; let c = [55, 56]; let m = [c, c]; t[i - 2] = z; t.0[i] = 42; return m[0][0]; } fn main() -> i64 { return f(2); }
+full.refused.tuple.store.minus.write	REFUSED:lane.source.index	// mind: native_opt = full\nfn f(i: i64) -> i64 { let mut t = ([1, 2, 3], [4, 5]); let z = [9]; let c = [55, 56]; let m = [c, c]; t[i - 2] = z; t.0[i] = 42; return m[0][0]; } fn main() -> i64 { return f(2); }
 tuple.store.same	9	fn f(i: i64) -> i64 { let mut t = ([1, 2], [4, 5]); let r = [8, 9]; t[i] = r; return t.1[i]; } fn main() -> i64 { return f(1); }
 full.tuple.store.same	9	// mind: native_opt = full\nfn f(i: i64) -> i64 { let mut t = ([1, 2], [4, 5]); let r = [8, 9]; t[i] = r; return t.1[i]; } fn main() -> i64 { return f(1); }
 tuple.first.long	3	fn f(i: i64) -> i64 { let t = ([1, 2, 3], [4]); return t.0[i]; } fn main() -> i64 { return f(2); }
