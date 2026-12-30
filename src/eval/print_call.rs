@@ -82,7 +82,7 @@ fn copied(text: &Node) -> Option<Node> {
     };
     let mut stmts = copy.body;
     if let Some(Node::Let { value, .. }) = stmts.first_mut() {
-        *value = Box::new(text.clone());
+        **value = text.clone();
     }
     Some(Node::Block { stmts, span })
 }

@@ -57,11 +57,11 @@ struct P { x: i64, y: i64 }
 fn f(c: i64) -> i64 { let t: (i64, i64) = if c > 0 { P { x: 1, y: 2 } } else { (3, 4) }; return t.1; }
 fn main() -> i64 { print(f(1)); return 0; }
 
-=== too_short | once narrowing | write each part, `(p.x, ..)`
+=== too_short | refused E2001 | write each part, `(p.x, ..)`
 struct P { x: i64 }
 fn main() -> i64 { let p = P { x: 1 }; let t: (i64, i64) = p; print(t.1); return 0; }
 
-=== widths | once narrowing | write each part, `(p.a, p.b, p.c)`
+=== widths | refused E2001 | write each part, `(p.a, p.b, p.c)`
 struct P { a: u8, b: f64, c: i64 }
 fn main() -> i64 { let p = P { a: 1, b: 2.5, c: 3 }; let t: (i64, i64, i64) = p; print(t.1); return 0; }
 

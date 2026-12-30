@@ -262,7 +262,7 @@ impl<'m> Known<'m> {
         }
         if home.is_empty() {
             let ends = |name: &str| name.strip_suffix(method).is_some_and(|t| t.ends_with('_'));
-            let named = self.of_file.keys().filter(|n| **n == method || ends(**n));
+            let named = self.of_file.keys().filter(|n| **n == method || ends(n));
             calls.extend(named.map(|name| (String::new(), name.to_string())));
         }
         for kind in ["string", "vec", "map"] {

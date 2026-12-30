@@ -82,7 +82,7 @@ impl Stores<'_> {
             .any(|n| super::super::calls::std_fn("std.map", n, callee, span));
         let text = self.class(&parts[0]) == Some(Class::Text);
         let stored = super::super::calls::std_fn("std.map", "map_insert", callee, span);
-        let sought = Some(arg).filter(|_| !stored);
+        let sought = (!stored).then_some(arg);
         if named && !self.no_key(of, span, sought) && text && self.other_class(&parts[0], found) {
             let of = render_type(of);
             let text = format!("`{callee}` of a `{of}` takes a text as the key");
