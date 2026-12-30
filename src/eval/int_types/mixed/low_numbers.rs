@@ -16,6 +16,7 @@ use std::collections::BTreeSet;
 
 use super::{State, noted, unsigned_name};
 use crate::ast::{BinOp, Literal, MatchArm, Module, Node, Pattern, Span};
+use crate::eval::int_types::LowRead;
 use crate::eval::int_types::lowering::constants;
 use crate::eval::int_types::ty::Ty;
 use crate::type_checker::nerve_walk::any;
@@ -37,13 +38,20 @@ pub(crate) struct LowNumber {
     pub(crate) ty: String,
     /// The number of a comparison; `None` for a pattern.
     pub(crate) number: Option<Span>,
+    /// What 0.10.8 did with it.
+    pub(crate) read: LowRead,
 }
 
 impl Low {
     /// `==` or `!=` at `span` compares an unsigned value with the number at `number`.
-    pub(super) fn equal(&mut self, span: Span, number: Span, ty: String) {
+    pub(super) fn equal(&mut self, span: Span, number: Span, ty: String, read: LowRead) {
         let number = Some(number);
-        self.equal.push(LowNumber { span, ty, number });
+        self.equal.push(LowNumber {
+            span,
+            ty,
+            number,
+            read,
+        });
     }
 }
 
@@ -89,6 +97,32 @@ fn may_be_low(node: &Node, own: &BTreeSet<&str>) -> bool {
             let upper = bare.starts_with(|first: char| first.is_ascii_uppercase());
             upper || own.contains(bare) || crate::ir::module_const_value(bare).is_some()
         }
+        _ => false,
+    }
+}
+
+/// Is `node` a number below 0 or a name that starts with a capital, on one side of a comparison, or a
+/// `match` on such a number? The function around it was checked in 0.10.8 too.
+fn is_seen(node: &Node) -> bool {
+    fn side(node: &Node) -> bool {
+        match node {
+            Node::Paren(inner, _) => side(inner),
+            Node::Neg { .. } => true,
+            Node::Lit(Literal::Ident(name), _) | Node::FieldAccess { field: name, .. } => {
+                let bare = name.rsplit('.').next().unwrap_or(name);
+                bare.starts_with(|first: char| first.is_ascii_uppercase())
+            }
+            _ => false,
+        }
+    }
+    match node {
+        Node::Match { arms, .. } => arms.iter().any(|arm| is_low(&arm.pattern)),
+        Node::Binary {
+            op: BinOp::Eq | BinOp::Ne,
+            left,
+            right,
+            ..
+        } => side(left) || side(right),
         _ => false,
     }
 }
@@ -174,9 +208,25 @@ pub(crate) fn low_numbers(module: &Module, code: &dyn Fn() -> String) -> Vec<Low
             let all = numbers(code.get(arm.start()..arm.end())?);
             let (start, end, minus) = *all.get(nth)?;
             let span = Span::new(arm.start() + start, arm.start() + end);
-            let number = None;
-            minus.then_some(LowNumber { span, ty, number })
+            minus.then_some(LowNumber {
+                span,
+                ty,
+                number: None,
+                read: LowRead::Refused,
+            })
         }));
+    }
+    for place in places.iter_mut().filter(|one| one.read == LowRead::Unseen) {
+        let holds = |item: &&Node| {
+            let at = item.span();
+            at.start() <= place.span.start() && place.span.end() <= at.end()
+        };
+        let seen = (module.items.iter().filter(holds)).any(|item| any(item, &is_seen));
+        place.read = if seen {
+            LowRead::Refused
+        } else {
+            LowRead::Number
+        };
     }
     places.sort_by_key(|place| (place.span.start(), place.span.end()));
     places.dedup();

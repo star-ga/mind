@@ -12,6 +12,7 @@
 
 mod kind;
 
+use std::collections::BTreeSet;
 use std::rc::Rc;
 
 use super::super::RefusedKind;
@@ -21,12 +22,16 @@ use super::super::facts::{Decls, Env, Fact};
 use crate::ast::{Literal, Node, Span};
 use crate::eval::int_types::above_i64;
 use crate::type_checker::nerve_walk::for_each_child;
-use kind::{Kind, Meeting, Reader, Way};
+use kind::{Kind, Meeting, Reader, Way, is_written};
 
 /// How the text of the refusal starts, after "expected ".
 const ONE: &str = "one type on each way that gives this value";
 const HELP: &str = "write one type: `2.0` beside a float, or a cast, as `n as f64`, `x as i64` or \
                     `u as i64`; for a variable write it at its `let`, as `let mut x = 1.0;`";
+
+/// The one switch: `true` turns the warning for two kinds that the build makes one into the refusal of
+/// release 0.11.
+const TWO_KINDS_ARE_REFUSED: bool = false;
 
 /// The help for a refusal of this file that says `what`.
 pub(in super::super) fn help(what: &str) -> Option<&'static str> {
@@ -97,6 +102,29 @@ fn is_payload(decls: &Decls, node: &Node, env: &Env) -> bool {
     }
 }
 
+/// Is `node` an `if` or a `match`?
+fn is_branch(node: &Node) -> bool {
+    match node {
+        Node::Paren(inner, _) => is_branch(inner),
+        node => matches!(node, Node::If { .. } | Node::Match { .. }),
+    }
+}
+
+/// What the check has seen of the numbers that stand beside a float.
+#[derive(Default)]
+pub(in super::super) struct BesideFloats {
+    /// The values of a branch or a `match` in the place of a float.
+    places: BTreeSet<(usize, usize)>,
+    /// The value, the number in it, and the warning.
+    numbers: Vec<(Span, Span, String)>,
+}
+
+/// The warning `what` about a form that a later release refuses.
+fn said_later(what: &str) -> (RefusedKind, String) {
+    let kind = RefusedKind::Said(crate::diagnostics::VALUE_CHANGE_CODE);
+    (kind, format!("{what}; from 0.11 on this is refused"))
+}
+
 impl Decls {
     /// Judge each value that the statement `node` reads. The lists in it are statements of their own.
     pub(in super::super) fn one_type(&self, node: &Node, env: &Env) {
@@ -114,15 +142,22 @@ impl Decls {
         if whole && Kind::of(&bound.fact) == Some(Kind::Float) {
             return;
         }
+        if Kind::of(&bound.fact) == Some(Kind::Float) {
+            self.note_float_place(value);
+            // The numbers on the ways of a branch are judged beside its floats (`read_in`).
+            if is_branch(value) {
+                ways.retain(|way| !way.kinds().all(Kind::is_whole));
+            }
+        }
         ways.insert(0, Way::of(&bound.fact, value.span()));
-        self.judge(&ways, Reader::Typed);
+        self.judge(&ways, Reader::Typed, value.span());
     }
 
     fn read_in(&self, node: &Node, env: &Env, read: bool, at: Reader) {
         if read && matches!(node, Node::If { .. } | Node::Match { .. }) {
             let mut ways = Vec::new();
             self.ways(node, env, &mut ways);
-            self.judge(&ways, at);
+            self.judge(&ways, at, node.span());
         }
         match node {
             Node::Paren(inner, _) => self.read_in(inner, env, read, at),
@@ -202,7 +237,14 @@ impl Decls {
             _ => {
                 let mut way = Way::of(&self.value_fact(node, env), node.span());
                 way.payload = is_payload(self, node, env);
-                way.sign = self.constant(node, env).map(|n| n >= 0);
+                let constant = self.constant(node, env);
+                way.sign = constant.map(|n| n >= 0);
+                way.written = is_written(node);
+                // The build writes a constant and a name that never changes as its number.
+                let named = matches!(node, Node::Lit(Literal::Ident(_), _));
+                let small = |kind| matches!(kind, Kind::Integer(name) if name != "i64");
+                let zero = constant == Some(0) && !way.kinds().any(small);
+                way.zero = zero && (way.written || named);
                 if self.is_answer(node, env) {
                     way.is(Kind::Answer);
                 } else if self.writes_bits(node) {
@@ -219,7 +261,8 @@ impl Decls {
         }
     }
 
-    fn judge(&self, ways: &[Way], reader: Reader) {
+    /// Judge the `ways` of the value at `whole`.
+    fn judge(&self, ways: &[Way], reader: Reader, whole: Span) {
         let first = |how: Meeting| {
             ways.iter().enumerate().find_map(|(at, way)| {
                 let mut before = ways[..at].iter();
@@ -229,7 +272,18 @@ impl Decls {
         };
         let text =
             |kind: &str, other: &str| format!("{ONE}, and this one gives {kind}, beside {other}");
-        if let Some((kind, other, span)) = first(Meeting::Never) {
+        let until = |kind: &str, other: &str| {
+            format!("this way gives {kind}, beside {other} on another one")
+        };
+        let later = first(Meeting::Later);
+        let refused_now = later.clone().filter(|_| TWO_KINDS_ARE_REFUSED);
+        let float = first(Meeting::InFloat);
+        let never = first(Meeting::Never).or(refused_now);
+        if let (None, Some((kind, other, span))) = (&never, &float) {
+            let one = (whole, *span, until(kind, other));
+            self.beside_floats.borrow_mut().numbers.push(one);
+        }
+        if let Some((kind, other, span)) = never.or(float) {
             self.misplace(Some((text(&kind, &other), false)), span);
         } else if let Some((kind, other, span)) = first(Meeting::Signs) {
             self.report(refused(
@@ -237,16 +291,40 @@ impl Decls {
                 span,
                 text(&kind, &other),
             ));
-        } else if let Some((kind, other, span)) = first(Meeting::Truth) {
-            let text = format!("this way gives {kind}, beside {other} on another one");
-            self.later(&text, span);
+        } else if let Some((kind, other, span)) = later.or_else(|| first(Meeting::Truth)) {
+            self.later(&until(&kind, &other), span);
+        }
+    }
+
+    /// `value` stands in the place of a float: a whole number that is written on a way of it is that float.
+    pub(super) fn note_float_place(&self, value: &Node) {
+        match value {
+            Node::Paren(inner, _) => self.note_float_place(inner),
+            Node::If { span, .. } | Node::Match { span, .. } | Node::Block { span, .. } => {
+                let mut found = self.beside_floats.borrow_mut();
+                found.places.insert((span.start(), span.end()));
+            }
+            _ => {}
+        }
+    }
+
+    /// Each place of the function is known: the numbers whose place is a float have a warning until 0.11.
+    pub(in super::super) fn settle_floats(&self) {
+        let BesideFloats { places, numbers } = self.beside_floats.take();
+        for (whole, at, text) in numbers {
+            let known = places.contains(&(whole.start(), whole.end())) && !TWO_KINDS_ARE_REFUSED;
+            let mut all = self.misplaced.borrow_mut();
+            let found = all.get_mut(&(at.start(), at.end()));
+            // Another rule may have refused the value at this place.
+            if let Some(found) = found.filter(|found| known && found.what.starts_with(ONE)) {
+                (found.kind, found.what) = said_later(&text);
+            }
         }
     }
 
     /// A form that a later release refuses: warn, and build it as before.
     pub(in super::super) fn later(&self, what: &str, span: Span) {
-        let text = format!("{what}; from 0.11 on this is refused");
-        let kind = RefusedKind::Said(crate::diagnostics::VALUE_CHANGE_CODE);
+        let (kind, text) = said_later(what);
         self.report(refused(kind, span, text));
     }
 }

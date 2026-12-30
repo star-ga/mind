@@ -102,6 +102,35 @@ pub(super) fn imported_below_zero(name: &str) -> bool {
     is_low(LOWERED.named(name, "", 64))
 }
 
+/// Is the constant `name` written as a number below 0: `-1`, `(-1)`, or the name of such a constant? With
+/// `named` the `-` may stand before a name too. `value_of` gives the value of a constant.
+pub(super) fn written_below_zero(
+    name: &str,
+    named: bool,
+    value_of: &dyn Fn(&str) -> Option<Node>,
+) -> bool {
+    let (mut next, mut below) = (value_of(name), false);
+    // A circle of constants is refused elsewhere: it ends here.
+    for _ in 0..64 {
+        next = match next {
+            Some(Node::Paren(inner, _)) => Some(*inner),
+            Some(Node::Neg { operand, .. }) => {
+                let number = matches!(*operand, Node::Lit(Literal::Int(_), _) | Node::Paren(..));
+                if !number && !named {
+                    return false;
+                }
+                below = !below;
+                Some(*operand)
+            }
+            Some(Node::Lit(Literal::Ident(name), _)) => value_of(&name),
+            // A negative word is a literal above `i64::MAX`.
+            Some(Node::Lit(Literal::Int(n), _)) => return below && n > 0,
+            _ => return false,
+        };
+    }
+    false
+}
+
 fn is_low(number: Option<Number>) -> bool {
     number.is_some_and(|(n, ty)| n < 0 && ty.int() != Some(Int::U64))
 }

@@ -200,4 +200,8 @@ rules!(
     width_of_a_later_payload,
     default_without_a_payload,
     type_of_a_variable,
+    no_float_of_a_calculation,
+    no_payload_of_two_kinds,
+    no_unsigned_value_below_zero,
+    no_loop_holds_the_exit,
 );

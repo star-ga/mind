@@ -24,6 +24,8 @@ pub(super) struct How {
     wide: bool,
     /// The value is one of several, and its type is that of them all: judge its numbers alone.
     one_way: bool,
+    /// The place is a part of a tuple, or of a sum in a payload.
+    pub(super) part: bool,
 }
 
 impl How {
@@ -33,6 +35,7 @@ impl How {
             origin,
             wide: false,
             one_way: false,
+            part: false,
         }
     }
 
@@ -175,6 +178,12 @@ fn misfit_type(from: &Ty, to: &Ty, wide: bool) -> Option<(Int, Int)> {
     parts.find_map(|(from, to)| misfit_type(&Ty::of(from), &Ty::of(to), wide))
 }
 
+/// Is each payload of the sum `ty` a value without parts?
+fn is_plain(ty: &Ty) -> bool {
+    let whole = |of: &TypeAnn| !matches!(of, TypeAnn::Tuple { .. } | TypeAnn::Generic { .. });
+    matches!(ty, Ty::Is(TypeAnn::Generic { args, .. }) if ty.is_sum() && args.iter().all(whole))
+}
+
 /// The parts of the type `ty` of a tuple.
 fn parts_of(ty: &Ty) -> &[TypeAnn] {
     match ty {
@@ -273,6 +282,10 @@ impl Typer<'_> {
         match value {
             Node::Paren(inner, _) => return self.unheld_into(inner, ty, place, how),
             Node::Tuple { elements, .. } if elements.len() == parts_of(place).len() => {
+                let how = &How {
+                    part: true,
+                    ..how.clone()
+                };
                 for (at, part) in elements.iter().enumerate() {
                     let own = parts_of(ty).get(at).map_or(Ty::No, Ty::of);
                     found |= self.unheld_into(part, &own, &Ty::of(&parts_of(place)[at]), how);
@@ -281,11 +294,13 @@ impl Typer<'_> {
             }
             Node::Call { callee, args, .. } if place.is_sum() && args.len() == 1 => {
                 if let Some(at) = payload_of(callee) {
+                    let place = payload(place, at);
                     let how = How {
                         form: Form::Payload,
+                        part: how.part || place.is_sum(),
                         ..how.clone()
                     };
-                    return self.unheld_into(&args[0], &payload(ty, at), &payload(place, at), &how);
+                    return self.unheld_into(&args[0], &payload(ty, at), &place, &how);
                 }
             }
             Node::ArrayLit { elements, .. } => {
@@ -313,7 +328,11 @@ impl Typer<'_> {
                 .map(|(from, to)| ((value.span(), What::Type(name_of(from))), to)),
         };
         if let Some((at, int)) = misfit {
-            self.refuse_unheld(at, int, how);
+            let how = How {
+                part: how.part || place.int().is_none() && !(is_plain(ty) && is_plain(place)),
+                ..how.clone()
+            };
+            self.refuse_unheld(at, int, &how);
             found = true;
         }
         found

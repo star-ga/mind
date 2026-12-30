@@ -9,6 +9,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::const_sign::Variants;
+use super::const_sign::written_below_zero;
 use super::decls::constant_types;
 use super::generics::{self, Given};
 use super::lowering::imported_constant;
@@ -37,6 +38,8 @@ struct Table {
     refused: Cell<bool>,
     /// The constants written above `i64::MAX`, without a type.
     high: BTreeSet<String>,
+    /// The constants without a type that calculate a number below 0.
+    bits: BTreeSet<String>,
 }
 
 fn high_constants(module: &Module) -> BTreeSet<String> {
@@ -50,6 +53,37 @@ fn high_constants(module: &Module) -> BTreeSet<String> {
         _ => None,
     });
     high.collect()
+}
+
+/// The constants of `module` that write no type and no number below 0, among those with a sign (`types`).
+fn calculated_below_zero(
+    module: &Module,
+    types: &BTreeMap<String, Option<TypeAnn>>,
+    key: &dyn Fn(&str, &str) -> String,
+) -> BTreeSet<String> {
+    let own = module.items.iter().filter_map(|item| match item {
+        Node::Const {
+            name,
+            ty: None,
+            value,
+            ..
+        } => Some((name, &**value)),
+        _ => None,
+    });
+    let own: BTreeMap<&String, &Node> = own.collect();
+    let low = own.keys().filter(|name| {
+        let signed = matches!(types.get(**name), Some(Some(TypeAnn::ScalarI64)));
+        let value = |of: &str| {
+            let at = if of == name.as_str() {
+                of.to_string()
+            } else {
+                key(name, of)
+            };
+            own.get(&at).map(|value| (*value).clone())
+        };
+        signed && !written_below_zero(name, true, &value)
+    });
+    low.map(|name| (*name).clone()).collect()
 }
 
 /// Register the functions of `module`, then the functions with their integer types written
@@ -71,8 +105,10 @@ pub(in crate::eval) fn install_fns(module: &Module) -> Result<Option<Module>, Ev
     let schemas = Schemas::new(module);
     let variants = Variants::of(&schemas.numbers);
     let constants = constants.chain(variants.constants());
+    let constants = constant_types(constants, &key, &sign);
     let mut table = Table {
-        constants: constant_types(constants, &key, &sign),
+        bits: calculated_below_zero(module, &constants, &key),
+        constants,
         schemas,
         foreign: callees::foreign_results(module, &LocalTypeAliases::new(&module.items))
             .into_iter()
@@ -203,6 +239,12 @@ fn instantiate(name: &str, found: &UserFn, at: &Given) -> Node {
 }
 
 impl Decls for Table {
+    fn compares_bits(&self, name: &str) -> bool {
+        let (keys, _) = module_bindings::const_lookup_keys(name);
+        let own = keys.iter().find(|key| self.constants.contains_key(*key));
+        own.is_some_and(|key| self.bits.contains(key))
+    }
+
     fn high_constant(&self, name: &str) -> bool {
         self.high.contains(name)
     }

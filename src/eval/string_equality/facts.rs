@@ -344,6 +344,8 @@ pub(super) struct Decls {
     closures: BTreeSet<String>,
     /// Values at a place of another type (see [`super::borders`]), by their span.
     pub(super) misplaced: std::cell::RefCell<BTreeMap<(usize, usize), super::Refused>>,
+    /// The numbers beside a float whose place may be a float (`kinds::two_kinds`).
+    pub(super) beside_floats: std::cell::RefCell<super::kinds::two_kinds::BesideFloats>,
     /// The nodes that are the address of a load, a store or a free (see [`super::borders`]).
     pub(super) addresses: std::cell::RefCell<BTreeSet<usize>>,
     /// The locals whose first value is an array of literals (see [`super::tables`]).
@@ -427,6 +429,7 @@ impl Decls {
             constants: constants::Constants::of(module),
             closures: closures::environments(module),
             misplaced: Default::default(),
+            beside_floats: Default::default(),
             unfit: Default::default(),
             sure_numbers: Default::default(),
             kept: Default::default(),

@@ -28,12 +28,10 @@ mod truth;
 use assigned::Of;
 use truth::branches;
 
-pub(super) type Names = BTreeSet<String>;
+pub(crate) type Names = BTreeSet<String>;
 
 /// The start of the name that this pass gives an operand.
 pub(super) const HIDDEN: &str = "__mind_operand_";
-/// The start of the name that says which exit left the condition of a `while`.
-const LEFT: &str = "__mind_left_";
 
 /// Is `name` the name of an operand? The operand keeps its own type, that of a literal too.
 pub(super) fn is_operand(name: &str) -> bool {
@@ -50,7 +48,7 @@ pub(super) fn stored_name(array: &Node) -> Option<&String> {
 }
 
 /// The names from outside `node` that it assigns, directly or as an indexed store.
-pub(super) fn effects(node: &Node) -> Names {
+pub(crate) fn effects(node: &Node) -> Names {
     assigned::in_node(node, Of::VariableOrElement)
         .into_iter()
         .collect()
@@ -94,8 +92,7 @@ fn needs(node: &Node) -> bool {
         }
     }
     let head = match node {
-        Node::While { cond, .. } => !effects(cond).is_empty() || exits::leaves(cond),
-        Node::If { cond, .. } => !effects(cond).is_empty(),
+        Node::If { cond, .. } | Node::While { cond, .. } => !effects(cond).is_empty(),
         Node::Match {
             scrutinee, arms, ..
         } => {
@@ -195,10 +192,6 @@ impl Order {
             } => self.root(value, out),
             Node::While { cond, body, span } => {
                 self.list(body);
-                let left = exits::leaves(cond).then(|| self.new_name(LEFT));
-                if let Some(name) = &left {
-                    exits::note(cond, name);
-                }
                 if !effects(cond).is_empty() {
                     // The condition runs before each iteration, so it moves into the body.
                     let mut again = Vec::new();
@@ -214,10 +207,6 @@ impl Order {
                     *body = again;
                 } else {
                     self.within(cond);
-                }
-                if let Some(name) = left {
-                    let inner = std::mem::replace(stmt, Node::Lit(Literal::Int(0), stmt.span()));
-                    *stmt = exits::handed_on(inner, &name);
                 }
             }
             Node::For {
@@ -378,15 +367,11 @@ impl Order {
         }
     }
 
-    fn new_name(&mut self, start: &str) -> String {
-        self.next += 1;
-        format!("{start}{}", self.next - 1)
-    }
-
     /// `let name = node;` in `out`, and the name in place of `node`.
     fn name(&mut self, node: &mut Node, out: &mut Vec<Node>) {
         let span = node.span();
-        let name = self.new_name(HIDDEN);
+        let name = format!("{HIDDEN}{}", self.next);
+        self.next += 1;
         let read = Node::Lit(Literal::Ident(name.clone()), span);
         let value = Box::new(std::mem::replace(node, read));
         out.push(Node::Let {
