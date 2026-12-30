@@ -108,7 +108,8 @@ pub(super) fn level_report(
 
 /// What the compiler dropped after its own second reading refused it, one number for each rule. The
 /// compiler writes `opt.dropped RULE PLACE`, and the columns write `opt.side.bad_rewrite`. A loop
-/// stays as written and a function of `home` or `slot`, which the line names, keeps its slots, so
+/// stays as written (`turn`: a turned loop goes back to its written form) and a function of `home`
+/// or `slot`, which the line names, keeps its slots, so
 /// there is a report only for `verbose`. A rule that is not known here counts under `other`.
 pub(super) fn dropped_report(
     stderr: Option<&child::BoundedCapture>,
@@ -132,7 +133,9 @@ pub(super) fn dropped_report(
             n => format!("{n} ({})", names.join(", ")),
         }
     };
-    let known = ["rows ", "fill ", "keep ", "test ", "home ", "slot "];
+    let known = [
+        "rows ", "fill ", "keep ", "test ", "turn ", "home ", "slot ",
+    ];
     let other = places.len() - known.map(of).iter().sum::<usize>();
     let columns = text
         .lines()
@@ -144,11 +147,12 @@ pub(super) fn dropped_report(
         ""
     };
     Some(format!(
-        "native: rewrites of loops dropped: {least}rows {}, fill {}, keep {}, test {}, columns {columns}, home {}, slot {}, other {other}",
+        "native: rewrites of loops dropped: {least}rows {}, fill {}, keep {}, test {}, turn {}, columns {columns}, home {}, slot {}, other {other}",
         of("rows "),
         of("fill "),
         of("keep "),
         of("test "),
+        of("turn "),
         named("home "),
         named("slot ")
     ))
@@ -298,41 +302,42 @@ mod tests {
     #[test]
     fn each_rule_that_drops_a_rewrite_has_its_number() {
         let text = "opt.dropped rows 40\nopt.dropped rows 40\nopt.dropped rows 910\n\
-                    opt.dropped keep 40\nopt.dropped test 7\nopt.side.bad_rewrite\n";
+                    opt.dropped keep 40\nopt.dropped test 7\nopt.side.bad_rewrite\n\
+                    opt.dropped turn 12\nopt.dropped turn 12\nopt.dropped turn 88\n";
         let seen = capture(text, 0);
         assert_eq!(dropped_report(Some(&seen), false), None);
         assert_eq!(
             dropped_report(Some(&seen), true).as_deref(),
             Some(
-                "native: rewrites of loops dropped: rows 2, fill 0, keep 1, test 1, columns 1, home 0, slot 0, other 0"
+                "native: rewrites of loops dropped: rows 2, fill 0, keep 1, test 1, turn 2, columns 1, home 0, slot 0, other 0"
             )
         );
         assert_eq!(
             dropped_report(Some(&capture(text, 3)), true).as_deref(),
             Some(
-                "native: rewrites of loops dropped: at least rows 2, fill 0, keep 1, test 1, columns 1, home 0, slot 0, other 0"
+                "native: rewrites of loops dropped: at least rows 2, fill 0, keep 1, test 1, turn 2, columns 1, home 0, slot 0, other 0"
             )
         );
     }
 
-    // Mutants: `home` or `slot` is no known rule; a rule that is not known has no number.
+    // Mutants: `home`, `slot` or `turn` is no known rule; a rule that is not known has no number.
     #[test]
     fn a_function_that_keeps_its_slots_is_named_and_a_new_rule_is_counted() {
         let report = |text: &str| dropped_report(Some(&capture(text, 0)), true);
         assert_eq!(
             report("opt.dropped newrule 7\n").as_deref(),
             Some(
-                "native: rewrites of loops dropped: rows 0, fill 0, keep 0, test 0, columns 0, \
-                 home 0, slot 0, other 1"
+                "native: rewrites of loops dropped: rows 0, fill 0, keep 0, test 0, turn 0, \
+                 columns 0, home 0, slot 0, other 1"
             )
         );
         let text = "opt.dropped home shift\nopt.dropped slot mix@40\nopt.dropped home blend\n\
-                    opt.dropped home shift\nopt.dropped fill 3\nopt.dropped homes 9\n";
+                    opt.dropped home shift\nopt.dropped fill 3\nopt.dropped homes 9\nopt.dropped turns 4\n";
         assert_eq!(
             report(text).as_deref(),
             Some(
-                "native: rewrites of loops dropped: rows 0, fill 1, keep 0, test 0, columns 0, \
-                 home 2 (blend, shift), slot 1 (mix@40), other 1"
+                "native: rewrites of loops dropped: rows 0, fill 1, keep 0, test 0, turn 0, \
+                 columns 0, home 2 (blend, shift), slot 1 (mix@40), other 2"
             )
         );
         assert_eq!(dropped_report(Some(&capture(text, 0)), false), None);
