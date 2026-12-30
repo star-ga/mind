@@ -3,7 +3,7 @@
 # Licensed under the Apache License, Version 2.0.
 """Rows of programs with their exit status (testdata/<table>.tsv: name, exit, program), run on the native image.
 Holds exec_run too, the start that waits for a busy program file, with its three controls.
-A helper of self_host_native_shadow_scope_smoke."""
+A helper of self_host_native_shadow_scope_smoke and self_host_native_fp_smoke."""
 from __future__ import annotations
 
 import concurrent.futures as cf

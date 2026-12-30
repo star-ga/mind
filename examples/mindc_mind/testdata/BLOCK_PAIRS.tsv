@@ -1,4 +1,4 @@
-# A register that a block of constant bytes writes, taken out of the lists (check_block_pairs of self_host_native_shadow_scope_smoke.py).
+# A register that a block of constant bytes writes, taken out of the lists (check_block_pairs of self_host_native_fp_smoke.py).
 # block	register	program	text of the mask	planted text	text of the model	planted text
 # Two compilers for each row. The mask of the plan (nbhd_at) without the register: the proof alone gives the function back, and the program is right.
 # The mask and the model of the proof (nbhx_column, nbhx_rem) without it: no check says a word, and the program gives another output.

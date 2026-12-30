@@ -453,6 +453,10 @@ HIGH_FLAGS = {"nb_opt_level.mind": 1, "nb_assert.mind": 1}
 CODE_ROW = re.compile(r"^\| `([^`]+)` \| (\w+) \| (\w+)((?: \d+)+) \| (\w+) ([^|]+) \|$", re.M)
 
 
+# The functions that take the kind of a term as a number; each other one names the kind, and reads nbhq_op only to compare.
+TERM_MAKERS = ("nbhq_op", "nbhq_term", "nbhq_two", "nbhq_pair")
+
+
 def call_words(text: str, start: int) -> list[str]:
     """The arguments of the call whose `(` stands at start - 1."""
     words, depth = [""], 1
@@ -481,13 +485,18 @@ def term_problems(texts: dict, table: str) -> list[str]:
     for space, lo, _, hi, owner in WORD_ROW.findall(table):
         own.update({n: owner.split(", ") for n in range(int(lo), int(hi or lo) + 1)} if space == "term" else {})
     code_rows = {(text, fn): (name, values.split(), keeper, re.findall(r"`([^`]+)`", keeps)) for text, fn, name, values, keeper, keeps in CODE_ROW.findall(table)}
-    code = re.sub(r"//.*", "", "\n".join(texts.values()))
-    fns = {m[1]: m[0] for m in re.finditer(r"^pub fn (\w+)\(.*?^\}", code, re.M | re.S)}
-    seen = set()
-    for fn, body in fns.items():
-        if fn != "nbhq_pair" and re.search(r"(?<!== )nbhq_op\(\) \+", body):
+    code = re.sub(r'"(?:\\.|[^"\\\n])*"|//.*', "", "\n".join(texts.values()))
+    # A function ends where the next one starts, with `pub` or without: no call stands outside of a body.
+    heads = [*re.finditer(r"\bfn\s+(\w+)", code)]
+    bodies = [(h[1], code[h.start():end]) for h, end in zip(heads, [*(h.start() for h in heads[1:]), len(code)])]
+    fns, seen = dict(bodies), set()
+    twice = collections.Counter(fn for fn, _ in bodies)
+    out += [f"{fn} stands {twice[fn]} times, so its codes have more than one owner" for fn in sorted({f for o in own.values() for f in o}) if twice[fn] > 1]
+    for fn, body in bodies:
+        kinds = [call_words(body, m.end())[1] for m in re.finditer(r"\bnbhq_(?:two|term)\s*\(", body)]
+        if fn not in TERM_MAKERS and (re.search(r"(?<!== )\bnbhq_op\b", body) or not all(re.fullmatch(r"nbhq_\w+\(\)", k) for k in kinds)):
             out.append(f"{fn} makes a term without nbhq_pair, so its code has no owner")
-        for m in re.finditer(r"\bnbhq_pair\(", body) if fn != "nbhq_pair" else ():
+        for m in re.finditer(r"\bnbhq_pair\s*\(", body) if fn != "nbhq_pair" else ():
             text = call_words(body, m.end())[1]
             values = [text]
             if not text.isdigit():
@@ -524,7 +533,15 @@ def term_plants(texts: dict, table: str) -> list[tuple]:
            ("a calculated code with no row", *put("nbhq_pair(t, 34, 0, a,", "nbhq_pair(t, sel + 31, 0, a,"), "the code `sel + 31` of nbhx_group is calculated and has no row"),
            ("one term for two registers", *put("nbhq_pair(t, 100,", "nbhq_pair(t, 99,"), "nbhx_column gives one term to the registers 0, 1"),
            ("a term without its code", *put("nbhq_pair(t, 104, 0,", "nbhq_two(t, nbhq_op() + 98,"), "nbhx_rem makes a term without nbhq_pair"),
+           ("a term without its code, the sum turned round", *put("nbhq_pair(t, 104, 0,", "nbhq_two(t, 98 + nbhq_op(),"), "nbhx_rem makes a term without nbhq_pair"),
+           ("a term with the sum as a number", *put("nbhq_pair(t, 104, 0,", "nbhq_two(t, 114,"), "nbhx_rem makes a term without nbhq_pair"),
+           ("a second function with the name of an owner", *put("pub fn nbhx_rem(", "fn nbhx_rem(m: i64) -> i64 {\n    m\n}\npub fn nbhx_rem("), "nbhx_rem stands 2 times"),
            ("a calculated code whose limit is gone", *put(" * (sel >= 4) as i64;", ";"), "`* (sel >= 4) as i64;` is gone from nbhx_one_wide")]
+    for head in ("fn", "pub fn"):
+        for text, want in (("98", "term 98 belongs to nbhx_column, but nbhx_mine gives it"), ("150", "term 150 has no row, used by nbhx_mine"),
+                           ("m + 90", "the code `m + 90` of nbhx_mine is calculated and has no row")):
+            mine = f"{head} nbhx_mine(m: i64, t: i64) -> i64 {{\n    nbhx_to_reg(m, 1, nbhq_pair(t, {text}, 0, nbhx_reg(m, 0), nbhx_reg(m, 0)))\n}}\n"
+            out.append((f"`{head}` that gives the code `{text}`", *put("// One-byte opcodes. 1 = known.\n", mine + "// One-byte opcodes. 1 = known.\n"), want))
     for old, new, want in (("sel", "sel + 8", "term 14 belongs to nbhx_two"), ("26 - width / 64", "28 - width / 64", "term 27 belongs to nbhx_two"),
                            ("28 + sel / 7", "34 + sel / 7", "term 35 belongs to nbhx_group"), ("36 + sel", "46 + sel", "term 50 belongs to nbhx_f64"),
                            ("90 + rows", "97 + rows", "term 98 belongs to nbhx_column"), ("op - 38", "op - 62", "term 26 belongs to nbhx_alu")):
@@ -585,6 +602,9 @@ def words_rc() -> int:
     """0 when WORDS.md is true and each planted fault is found."""
     texts = {pathlib.Path(f).name: (_REPO / f).read_text(encoding="utf-8") for f in (MAIN, *COMPILER_COMPONENTS)}
     table = (_HERE / WORDS).read_text(encoding="utf-8")
+    found = word_problems(texts, table)  # said first: a planted text that is gone stops the run
+    for p in found:
+        print(f"  FAIL  {WORDS}: {p}")
 
     def with_(name: str, old: str, new: str) -> dict:
         if texts[name].count(old) != 1:
@@ -610,9 +630,6 @@ def words_rc() -> int:
         caught = _names(word_problems(sources, rows), expect)
         print(f"  {'PASS' if caught else 'FAIL'}  {WORDS}: planted {name}")
         bad += not caught
-    found = word_problems(texts, table)
-    for p in found:
-        print(f"  FAIL  {WORDS}: {p}")
     if not found:
         print(f"  PASS  {WORDS}: {len(WORD_ROW.findall(table))} rows, each number and word with one owner")
     return bad + len(found)

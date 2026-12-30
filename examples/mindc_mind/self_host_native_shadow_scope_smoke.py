@@ -81,7 +81,7 @@ HERE = pathlib.Path(__file__).parent.resolve()
 sys.path.insert(0, str(HERE))
 import _cf_corpus  # noqa: E402
 from _frozen_native_oracle import check_trace_rows  # noqa: E402
-from _native_rows import _DATA, _FULL, block_compiler, check_exec_retry, check_frame_block, check_loops, check_paren_rows, check_value_rows, exec_run, loop_run, native_exit, proof_right, rows_of  # noqa: E402
+from _native_rows import check_exec_retry, check_frame_block, check_loops, check_paren_rows, check_value_rows, exec_run, native_exit  # noqa: E402
 from _stdlib_manifest import seed_blob  # noqa: E402
 from _selfhost_sources import compiler_library, self_mode_image  # noqa: E402
 from _shadow_scope_lang import (  # noqa: E402
@@ -512,68 +512,6 @@ def check_fixtures(st, wd, lib):
     return fails
 
 
-# ------------------------------------------- what a block of constant bytes does to the registers
-_LIST_DRIVER = tuple(f"testdata/compiler_parts/{n}.mind" for n in ("block_reader", "block_lists_driver"))
-
-
-def table_rows(table: str) -> list[list[str]]:
-    return [[c.replace("\\n", "\n") for c in row] for row in rows_of(table)]
-
-
-def check_block_lists(wd) -> int:
-    """block_lists_driver.mind reads the bytes of each block and finds no register that a list by hand misses; each planted
-    compiler of testdata/BLOCK_LISTS.tsv makes the lines of its rows, and no other one."""
-    rows, plants, want = table_rows("BLOCK_LISTS"), {"right": []}, {}
-    for who, old, new, lines in rows:
-        plants.setdefault(who, []).extend([(old, new)] if old else [])
-        want.setdefault(who, []).extend(lines.split("; "))
-
-    def lines_of(who: str) -> list[str]:
-        r = exec_run([str(block_compiler(wd, f"lists {who}", *plants[who], driver=_LIST_DRIVER))], capture_output=True, timeout=60)
-        out = r.stdout.decode().splitlines()
-        return out + [f"status {r.returncode}"] * (r.returncode != sum(" without:" in ln for ln in out))
-    with cf.ThreadPoolExecutor(3) as pool:
-        got = dict(zip(plants, pool.map(lines_of, plants)))
-    blocks = (HERE / "nb_table_bytes.mind").read_text(encoding="utf-8").count("return nbtc_is(")
-    fails = 0
-    for who, lines in got.items():
-        ok = lines == want[who] and sum(" bytes, written " in ln for ln in lines) == blocks if who == "right" else (
-            sorted(ln for ln in lines if " bytes, written " not in ln and " more:" not in ln) == sorted(want[who]))
-        fails += not ok
-        print(f"  {'PASS' if ok else 'FAIL'}  the registers of the {blocks} blocks of constant bytes, "
-              f"{'no list misses one' if who == 'right' else f'planted lists {who}: {len(want[who])} lines'}{'' if ok else f': {lines}'}")
-    return fails
-
-
-def check_block_pairs(wd) -> int:
-    """testdata/BLOCK_PAIRS.tsv: without a register in the mask the proof alone is red, and without it in the model too the
-    program is built and wrong. An EMPTY row: no image of its programs changes, so no value stands there over the block."""
-    rows, fails = table_rows("BLOCK_PAIRS"), 0
-    blind = [(old, new) for _, who, old, new, _ in table_rows("LOOPS") if who == "blind"]
-    with cf.ThreadPoolExecutor(3) as pool:
-        made = {}
-
-        def build(*changes):
-            return made.setdefault(changes, pool.submit(block_compiler, wd, f"pairs {len(made)}", *changes) if changes not in made else None)
-        clean = build()
-        plan = [(row, *([build(tuple(row[3:5]), *blind)] * 2 if row[2].startswith("EMPTY ") else
-                        [build(tuple(row[3:5])), build(tuple(row[3:5]), tuple(row[5:7]))])) for row in rows]
-        for (block, regs, where, _, _, mark, _), mask, both in plan:
-            if where.startswith("EMPTY "):
-                files = sorted(_DATA.glob(f"{where[6:]}.mind"))
-                base, free = ([im for im, _, _ in pool.map(lambda f, st=st: loop_run(st.result(), _FULL, wd, f), files)] for st in (clean, mask))
-                got = [f.stem for f, a, b in zip(files, base, free) if a != b or bytes.fromhex(mark) not in a]
-                ok, say = bool(files) and not got, f"EMPTY, {len(files)} programs, another image or no block: {got}"
-            else:
-                path, fn = where.split(":")
-                got = proof_right(clean.result(), mask.result(), both.result(), wd, _DATA / f"{path}.mind", fn)
-                said = loop_run(both.result(), _FULL, wd, _DATA / f"{path}.mind")[1]
-                ok, say = bool(got) and not said, f"red by the proof alone, without it in the model: {got} {said or ''}"
-            fails += not ok
-            print(f"  {'PASS' if ok else 'FAIL'}  {block} without {regs}: {say}")
-    return fails
-
-
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--count", type=int, default=200)
@@ -607,8 +545,6 @@ def main(argv=None) -> int:
     fails += check_value_rows(st, td)
     fails += check_frame_block(td)
     fails += check_loops(td)
-    fails += check_block_lists(td)
-    fails += check_block_pairs(td)
     has_mark = MARK in st.read_bytes()
     fails += not has_mark
     print(f"  {'PASS' if has_mark else 'FAIL'}  stage1 carries the scoped-nested-bindings mark "

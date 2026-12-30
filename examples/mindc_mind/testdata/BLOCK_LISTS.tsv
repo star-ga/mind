@@ -1,4 +1,4 @@
-# The lists of what a block of constant bytes does to the registers (check_block_lists of self_host_native_shadow_scope_smoke.py).
+# The lists of what a block of constant bytes does to the registers (check_block_lists of self_host_native_fp_smoke.py).
 # compiler	text of the source	planted text	the lines of block_lists_driver.mind
 # right: the whole output of this tree, one row for each line. A number: the rows with this number stand in one compiler, and the lines with
 # `without` that it writes are the ones of its rows, no other one. Each register of each list is taken out one time: from the model of the proof
