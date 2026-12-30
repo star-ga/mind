@@ -200,14 +200,9 @@ USER_MIND_EXIT_PROGRAM = (
 )
 
 
-# 64-bit unsigned division (W2-trap unsigned fence). The native emitter's only
-# division is the SIGNED trapping idiv, and its width lattice cannot tell u64 from
-# i64, so a `/` or `%` in a fn that can hold a u64 value -- the fn spells `u64` /
-# `usize`, or names a u64-returning fn, a struct whose declaration spells the
-# type (or one of its fields), an alias or a const of it -- must REFUSE natively
-# (empty image) instead of computing a signed result. Each program's MLIR build
-# is the value oracle: (name, program, MLIR exit).
-U64_REFUSED = [
+# 64-bit unsigned division (W2-trap unsigned fence). A `/` or `%` that can hold a u64 value divides without a
+# sign, and an operation of a u64 and an i64 takes the type of both sides. (name, program, exit), on both backends:
+U64_VALUES = [
     ("u64 2^63 / (2^64-1)",
      "fn dv(a: u64, b: u64) -> u64 {\n    return a / b;\n}\n"
      "fn main() -> i64 {\n    let a: u64 = 9223372036854775808;\n"
@@ -231,8 +226,6 @@ U64_REFUSED = [
     ("i64 plus u64",
      "fn f(a: i64, b: u64) -> i64 {\n    return ((a + b) / 2) as i64;\n}\n"
      "fn main() -> i64 {\n    return f(0 - 10, 2 as u64) + 10;\n}\n", 6),
-    ("two numbers of a u64 let",
-     "fn main() -> i64 {\n    let h: u64 = 18446744073709551615 / 2;\n    return h as i64;\n}\n", None),
     ("u64 from a call, divided in a fn that never spells u64",
      "fn g() -> u64 {\n    return 18446744073709551615;\n}\n"
      "fn main() -> i64 {\n    let q = g() / 2;\n"
@@ -241,15 +234,17 @@ U64_REFUSED = [
      "struct S {\n    v: u64,\n}\n"
      "fn mk() -> S {\n    return S { v: 18446744073709551615 };\n}\n"
      "fn main() -> i64 {\n    let s = mk();\n    let q = s.v / 2;\n"
-     "    if (q as i64) == 9223372036854775807 {\n        return 4;\n    }\n    return 6;\n}\n",
-     # MLIR is not a value oracle here: it divides the u64 field as SIGNED and
-     # exits 6 (a separate MLIR typing bug, reported). Only the native refusal
-     # is asserted for this shape.
-     None),
+     "    if (q as i64) == 9223372036854775807 {\n        return 4;\n    }\n    return 6;\n}\n", 4),
     ("u64 alias",
      "type W = u64;\n"
      "fn dv(a: W, b: W) -> W {\n    return a / b;\n}\n"
      "fn main() -> i64 {\n    return dv(18446744073709551615, 3) as i64;\n}\n", 0x5555555555555555 & 255),
+]
+
+# Two literals of a `u64` let have no type of their own: the native back end must REFUSE them (empty image).
+U64_REFUSED = [
+    ("two numbers of a u64 let",
+     "fn main() -> i64 {\n    let h: u64 = 18446744073709551615 / 2;\n    return h as i64;\n}\n", None),
 ]
 
 # Controls for the fence: `u64` only inside a comment or a string literal is not
@@ -470,13 +465,13 @@ NARROW_LEAVES = (
          "fn q(a: i32, b: i32) -> i64 {\n    let s: S = S { v: a / b };\n"
          "    if s.v == a {\n        return 9;\n    }\n    return 1;\n}\n"
          "fn main() -> i64 {\n    return q(0 - 2147483647 - 1, 0 - 1);\n}\n", 9),
-        ("u8 field from an out-of-range literal, then divided",
+        ("u8 field from the low bits of a larger number, then divided",
          "struct S {\n    v: u8,\n}\n"
-         "fn main() -> i64 {\n    let s: S = S { v: 300 };\n    let d: u8 = s.v / 3;\n    return d as i64;\n}\n",
+         "fn main() -> i64 {\n    let s: S = S { v: 300 as u8 };\n    let d: u8 = s.v / 3;\n    return d as i64;\n}\n",
          _wrapw(300, 8, False) // 3),
-        ("i8 field from an out-of-range literal, then divided",
+        ("i8 field from the low bits of a larger number, then divided",
          "struct S {\n    v: i8,\n}\n"
-         "fn main() -> i64 {\n    let s: S = S { v: 200 };\n    let d: i8 = s.v / 3;\n    return (d as i64) & 255;\n}\n",
+         "fn main() -> i64 {\n    let s: S = S { v: 200 as i8 };\n    let d: i8 = s.v / 3;\n    return (d as i64) & 255;\n}\n",
          _tdiv(_wrapw(200, 8, True), 3) & 255),
         ("i32 field divisor, quotient bound to an i32 let",
          "struct S {\n    v: i32,\n}\n"
@@ -529,7 +524,7 @@ NARROW_LEAVES_REFUSED = [
      "fn q(a: u32) -> i64 {\n    let r: u32 = a % 4294967296;\n    return (r as i64) & 255;\n}\n"
      "fn main() -> i64 {\n    return q(7);\n}\n", 7),
     ("u32 call result divided by 2^32",
-     "fn compute() -> u32 {\n    return 4294967297;\n}\n"
+     "fn compute() -> u32 {\n    return 4294967297 as u32;\n}\n"
      "fn main() -> i64 {\n    return compute() / 4294967296;\n}\n", 0),
 ]
 
@@ -782,7 +777,7 @@ def main() -> int:
             ok = ok and good
             check(good, f"{name}: native image {len(elf)}B (expected 0B refusal), "
                   f"mlir=(exit {gm[0]}) expected mlir=(exit {mlir_want})")
-        for name, prog, want_exit in (U64_NOT_FENCED + NARROW_UNSIGNED + NARROW_WRAP + NARROW_LEAVES
+        for name, prog, want_exit in (U64_VALUES + U64_NOT_FENCED + NARROW_UNSIGNED + NARROW_WRAP + NARROW_LEAVES
                                       + SHIFT_BITWISE):
             elf = sh.elf(prog)
             mbin, diag = mlir_binary(prog, d, "unsigned")
@@ -800,8 +795,8 @@ def main() -> int:
     if ok:
         print(f"\nALL PASS  (i64 / % trap with exit {TRAP_EXIT} on both backends; "
               "sign matrix and shift rule agree with the model; narrow wrap-then-divide agrees, "
-              "including call-result, struct-field, shift and bitwise operands; u64/usize, unbound i32/u32 "
-              "and mixed-type division refused natively; a trapping host-side constant fold "
+              "including call-result, struct-field, shift and bitwise operands; u64 and usize divide without a sign; unbound "
+              "i32/u32 and mixed-type division refused natively; a trapping host-side constant fold "
               "is refused, never run)")
         return 0
     print("\nFAIL  div-trap smoke")
