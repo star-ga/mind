@@ -11,15 +11,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Faster and smaller native programs
 
-`mindc build --release` on the native back end (x86-64 Linux, no LLVM and no assembler) writes much faster and much smaller programs. The result of a program does not change: each rewrite below is read a second time inside the compiler, by code that shares no function with it, and a function that this reading does not accept keeps the plain form.
+`mindc build --release` on the native back end (x86-64 Linux, no LLVM and no assembler) writes faster and smaller programs. `--release` does not change the result of a program. The compiler reads its rewrites of loops, blocks and registers a second time, with a check that is written apart from the rewrite. What this check does not accept keeps the plain form, or the build stops with a message. "Known limits" says what the check does not cover.
 
-- **Rows, columns and boxes of bytes** are written and read in steps of 16 bytes, with one test in front of the loop.
-- **A value that is calculated again has one name**, `x / c` and `x % c` share one quotient, and the values of a function stay in registers, also the fields of a record and the elements of an array.
-- **A block that the program fills before it reads it comes without zeros.**
-- **A program holds only what it calls**: functions of std that no call reaches are left out, `print` and the stop of an assertion stand one time, and the allocator has the form that the program needs.
-- **`sin`, `cos`, `tan`, `atan2`, `exp` and `log` of `std.detmath` are faster and their tables smaller.**
+- **Loops that draw a row, a box or neighbour columns of small records** run as block code that stores up to 16 bytes at a time, behind one test in front of the loop. A loop of another form stays as it is written.
+- **A value that is calculated again has one name**, `x / c` and `x % c` share one quotient, and more values of a function stay in registers, also fields of a record and elements of an array.
+- **A block that two nested loops fill completely before the program reads it comes without zeros.** Every other block comes with zeros, as before.
+- **A program holds fewer functions that it does not call**: functions of std that no call reaches are left out, `print` and the stop of an assertion stand one time, and the allocator has the form that the program needs.
 - **Comments, blanks and the layout of a function do not change its code.**
-- **A build of a project with no change keeps its file.** It says `native: kept` and the warnings of the build again, and starts no compiler. `--no-cache` builds always.
+- **A native build of a project with no change keeps its file.** It says `native: kept`, says again what the optimiser reported, and starts no compiler. A build that gave a warning about the program is not kept: the next one runs again and gives the warning again. `--no-cache` builds always.
 - **`optimize = "release"` in `Mind.toml` selects the same level as `--release`.**
 
 ### Added
@@ -37,24 +36,24 @@ Programs that build with 0.10.8 and give another value or another answer. Each l
 
 **Values**
 
-- **`sin`, `cos`, `exp`, `log` and `pow` of `std.detmath` give the `f64` nearest to the true value, for every argument.** The last bit of some results moves, and `sin(1.0e22)` is -0.8522008497671888 (it was no sine at all). `atan`, `atan2`, `asin`, `acos`, `tan`, `hypot`, `floor`, `ceil`, `trunc`, `round` and `fmod` are new.
+- **On x86-64 Linux, `sin`, `cos`, `exp`, `log` and `pow` of `std.detmath` give the `f64` nearest to the true value, for every argument.** The last bit of some results moves, and `sin(1.0e22)` is -0.8522008497671888 (it was no sine at all). `atan`, `atan2`, `asin`, `acos`, `tan`, `hypot`, `floor`, `ceil`, `trunc`, `round` and `fmod` are new.
 - **A result that does not exist is a NaN in `std.detmath`: `log(-1.0)`, `sin` and `cos` of an infinity, `pow(-2.0, 0.5)`.** Each gave 0.0. The NaN has the bits 7ff8000000000000 on every machine; ask with `x != x`. `pow(-inf, 0.5)` is an infinity, as IEEE 754 says; it gave 0.0.
-- **`fn main()` without a result type ends with the status 0.** It ended with the value of its last expression: `fn main() { 5 }` gave 5. Write `fn main() -> i64` to end with the value. A number, a `bool` or a plain enum at such an end has the warning `value_change`. Behind a `;` there is no warning: `fn main() { f(9); }` ended with the value of `f(9)`. A written `0` needs no change.
-- **A function that comes to its end without a value gives 0, or an empty value, in a build and in `mindc test`, in each file of a program.** It gave the value of the last `let`, store, loop or call. The warning `no_value` names the end: write `return <value>;` there. A last call of a function without a result type that stands in another file has no warning yet.
+- **`fn main()` without a result type ends with the status 0 when no `return` gives a value.** It ended with the value of its last expression: `fn main() { 5 }` gave 5. `fn main() { return 5; }` still ends with 5 in this release. Write `fn main() -> i64` to end with the value. A number, a `bool` or a plain enum at such an end has the warning `value_change`. Behind a `;` there is no warning: `fn main() { f(9); }` ended with the value of `f(9)`. A written `0` needs no change.
+- **A function that comes to its end without a value gives 0, or an empty value, in a build and in `mindc test`, in each file of a program.** It gave the value of the last `let`, store or loop, or of the last call of a function without a result type. An expression with a `;` behind it, as `2;`, still gives its value at such an end. The warning `no_value` names the end: write `return <value>;` there. A last call of a function without a result type that stands in another file has no warning yet.
 - **A number where a `bool` is declared is `n != 0`, on both back ends.** After `let b: bool = 4;` the comparison `b == true` is true and `b as i64` is 1; they were false and 4. The form has a warning: write `n != 0`.
 - **A fixed array holds elements of its own.** `let mut b: [i64; 2] = a;` with a list `a: array<i64>` copies the elements, and so does a second name of a fixed array, an argument, a field and an element. The program stops when the list has another length. To share the elements, give both names the type `array<i64>`.
 - **`self` and `Self` in the methods of a number type, a captured name, and a type parameter inside of a list or a map have the width and the sign of their type.** `self + 1` of the largest `i32` wraps to the smallest one. Write `(self as i64) + 1` for all bits.
 - **`&`, `|` and `^` of a `u8` and an `i8` give an `i64`, as the documentation says.** `(a | b) + a` was cut to 8 bits: write `((a | b) as u8) + a` for that.
 - **An `f32` literal is rounded one time, from its text.** It was rounded to an `f64` first.
-- **In `mindc test` a function of the program on a built-in name, such as `max` or `floor`, has its calls from another file, as in a build.** A test took the built-in function there: `max(9, 2)` was 9 beside a `fn max` that gives 1000. Without `pub` it has the warning `private_item`.
-- **`max(9, 2)`, `abs(x)` and `pow(a, b)` mean the built-in function where the file that has its own leaves it off its `export { .. }` list.** The MLIR build took the function of the other file, which that list hides. Put the name on the list, or write `side.max(9, 2)`.
-- **A name that the file imports from std is the one of std.** `floor(2.5)` after `import std.detmath;` was a function without `pub` of another file of the project on the MLIR route. Write `pub` before that function and call it with its module, `side.floor(2.5)`.
+- **In `mindc test` a function of the program on a built-in name, such as `max` or `floor`, has the calls of a file that imports its file, as in a build.** A test took the built-in function there: `max(9, 2)` was 9 beside a `fn max` that gives 1000. Without `pub` it has the warning `private_item`.
+- **A function `abs`, `max` or `pow` that the `export` list of its file does not name has no call from another file in an MLIR build.** The call means the built-in function there, with no warning: `max(9, 2)` is 9, and it was 1000 beside a `fn max` that gives 1000. The native build refuses such a program, for each built-in name (`scope.private_function_name`); 0.10.8 built it. Put the name in the list, or give the function another name.
+- **In a file that imports a module of std, a call of a name of that module means the function of std**, also when another file has a function of that name without `pub`. An MLIR build of 0.10.8 took the function of the program: with `import std.detmath;`, `floor(2.5)` gave the value of a `fn floor` of another file. The call has no warning. Give the function of the program another name.
 - **`std.core.max(4, 5)` is the function of std, also when another imported module has a `max`.** Write the path of the other module, as `geo.max(4, 5)`, for its function.
 
 **Names, projects and tools**
 
-- **A program may define each name of std that it does not import, on the native back end too.** `fn push`, `fn run`, `fn hash` and some 900 more were refused by a native build (`closure.std_symbol_collision`), and so was a constant with such a name. The name of the program wins and std keeps its own, as in an MLIR build. A name that the program imports and defines again stays refused. Open on native: `print_bytes` and `printI64` beside a `print`, the six `vec_` functions beside an `array<i64>`, and a struct, an enum, an alias or a trait called `String`.
-- **One module name of a project means one file.** Two files with one module path, and an import that fits two files, are refused with `E2046` and both names: write the whole path, `import net.codec;`, or rename one of the two. An import is accepted when the name that the program reads from it is in one of the files only, or has the same code in each.
+- **A program may define each name of std, also one that it imports, on the native back end too.** 0.10.8 refused such a name in a native build (`closure.std_symbol_collision`) when it was `pub`, or when the program also used a text, a struct, a method or a call of std, and so a constant with such a name. The name of the program wins and std keeps its own, as in an MLIR build. Open on native: a name that another file of the program calls as the function of std (see "Known limits"), `print_bytes` and `printI64` beside a `print`, the six `vec_` functions beside an `array<i64>`, and a struct, an enum, an alias or a trait called `String`.
+- **One module name of a project means one file.** Two files with one module path, and an import that fits two files, are refused with `E2046` and both names: write the whole path, `import net.codec;`, or rename one of the two. An import is accepted when the name that the program reads from it is in one of the files only, or has the same code in each and that code reads no other name.
 - **`lib.mind` or `mod.mind` beside `main.mind` is accepted by every command**, with and without a `sources` list, while no file imports their folder.
 - **A `.git` of another account, or in a folder that others can write, no longer stops a build.** It bounds no project, and the build names it in a note. A `Mind.toml` like that is still refused where it would govern.
 
@@ -93,9 +92,9 @@ Programs that build with 0.10.8 and give another value or another answer. Each l
 
 ### Changes in 0.11 (warning now)
 
-These forms keep the value that they have in 0.10.8. From 0.11 on they give another value or are refused, and the warning says so. Each line names a form with one answer in both releases.
+These forms keep the value that they have in 0.10.8, but for two that the part Changed names: a number where a `bool` is declared, and an end without a value. From 0.11 on they give another value or are refused, and the warning says so. Each line names a form with one answer in both releases.
 
-- **The bits of two small integers.** `&`, `|` and `^` of 8 or 16 bits give a value of no width: with `a: u8 = 250` and `b: u8 = 201`, `(a & b) + 127` is 327. From 0.11 on the result has the type of the operands. Write `((a & b) as i64) + 127`, or `let d: u8 = a & b; d + 127`.
+- **The bits of two small integers.** `&`, `|` and `^` of two types of 8 or 16 bits, of which one holds the other, give a value of no width: with `a: u8 = 250` and `b: u8 = 201`, `(a & b) + 127` is 327. From 0.11 on the result has the type of the operands. Write `((a & b) as i64) + 127`, or `let d: u8 = a & b; d + 127`.
 - **What std.vec and std.map read.** `vec_get`, `map_get` and the other functions give an `i64`, and a `u64` or `usize` where the collection declares it. From 0.11 on they give the type of the element, the key or the value. Write `(vec_get(v, 0) as i64) + 100`.
 - **A payload that gets its type later.** `let mut o = None; o = Some(u);` with a `u8` of 200 gives 200000 for `v * 1000`. From 0.11 on the payload is a `u8`. Write `Some(u as i64)`.
 - **The default of a sum without a payload.** `let o = None; o.unwrap_or(u) * 200` is 40000 with a `u8` of 200. From 0.11 on the default gives its type. Write `o.unwrap_or(u as i64)`.
@@ -110,7 +109,7 @@ These forms keep the value that they have in 0.10.8. From 0.11 on they give anot
 
 ### Fixed
 
-- **A native program starts on a machine with little memory.** It reserves its addresses and takes memory in steps as it uses it. When the system refuses, it writes `error: cannot reserve N MiB of memory` and ends with the status 70.
+- **A native program starts on a machine with less memory than its heap and its stack can reach.** It reserves its addresses and takes memory in steps as it uses it: the compiler and a small program run with 512 MB. "Known limits" names the machine with `vm.overcommit_memory=2`. When the system refuses the reservation, it writes `error: cannot reserve N MiB of memory` and ends with the status 70.
 - **A program with the character `'"'` and a loop or an `if` that assigns more than 100 names builds.** It ended the native compiler.
 - **An attribute is read alike by every back end**: `#[`, one name, words and numbers in parentheses, `]`, on one line.
 - **A constant has one value in each file.** `pub const K: i64 = math.abs(0 - 5);` is 5 for each file that reads it, also beside an `abs` of the program or of a dependency.
@@ -127,7 +126,7 @@ These forms keep the value that they have in 0.10.8. From 0.11 on they give anot
 - **A `while` whose condition is a `bool` that starts as a comparison builds.**
 - **`#[collapse]` keeps a loop as it is written when a bound is above the largest `i64`.**
 - **`vec_free` and `vec_zeroed` of std.vec link.** A function of the project with one of these names keeps it: a bare call or a method such as `a.free()` in a file that imports it means that function, with or without `pub`. Without `pub` it has the warning `private_item`.
-- **A call of `now_ns` of std.time, which no build has, is refused in the check (E2003).** Write `hio_now_unix()` of std.https_io for the seconds of the clock, or `hio_now_mono_ms()` for a duration.
+- **A call of `now_ns` of std.time is refused in `mindc check`, in `mindc test` and in an MLIR build (E2003): only the native back end has it.** For the other builds write `hio_now_unix()` of std.https_io for the seconds of the clock, or `hio_now_mono_ms()` for a duration.
 - **An index that is a float is refused by its name (E2005).** Write `a[x as i64]`.
 - **A map or a set takes a surplus argument of `len`, `get` and `contains_key` in each build**, with the warning `unread_argument`.
 - **An import of std gives no warning about the library's own text.**
@@ -138,11 +137,16 @@ These forms keep the value that they have in 0.10.8. From 0.11 on they give anot
 
 ### Known limits
 
-- The native image has one function for a name. A program in which one file calls a function of std, such as `write_text` of `std.fs`, and another file has a function of that name without `pub`, is refused by the native build (`scope.private_function_name`). Give that function another name, or build with `--backend mlir`.
+- The native image has one function for a name. A program in which one file calls a function of std or a built-in function, such as `write_text` of `std.fs` or `max`, and another file has a function of that name that the call does not mean, is refused by the native build (`scope.private_function_name`). Give that function another name, or build with `--backend mlir`.
 - With `vm.overcommit_memory=2` a native program needs about 4,100 MiB that the system can still count. Build with `--native-profile bounded` for such a machine: about 390 MiB. A program with `extern "C"` has no bounded form.
-- With `--release`, a function of about 60,000 lines and a program whose texts need more than 8 MiB together are refused by name. Both build without `--release`.
-- In a function with more than 20,000 calls the loops stay as they are written.
-- A file of the folder that no file imports: the MLIR build takes its function for a bare call, with the warning `private_item`, and the native build does not read the file. Import the file, or take it out of the folder. Release 0.11 takes none of them.
+- With `--release`, a function of about 60,000 lines is refused by name. It builds without `--release`.
+- A native program whose texts need more than 8 MiB together is refused by name, with and without `--release`.
+- When one function of a program has more than 20,000 calls, `--release` leaves some loops of the program as they are written. They are slower, and the result is the same.
+- A file of the project folder that no file imports, with a function on a built-in name such as `max`: an MLIR build gives the calls to that function, with the warning `private_item`. A native build does not read the file and takes the built-in function, so the two builds can give two numbers. Import the file, or give its function another name. Release 0.11 takes none of them.
+- A function on a built-in name other than `abs`, `max` and `pow` that the `export` list of its file does not name still has the calls of another file in an MLIR build.
+- A whole number in the place of a list, a text or a map in a call of std, as `vec_len(n)` with `let n: i64 = 3;`, can build with `--backend mlir`, and the program then stops with a memory fault, as with 0.10.8. `mindc check` has the warning `value_change` for most of these calls, and none where the number comes in through a parameter. Give the function the list, the text or the map.
+- The second reading of the optimized code compares it with the plain form of the function. It does not read the plain form itself, and it does not read the bytes of text and number literals. A function that goes back to the plain form is slower, not different.
+- A function of the program with the name `sqrt` is refused by `mindc check` and by the MLIR back end (`E2031`). The native back end builds it when the program is one file. Give the function another name.
 
 ## [0.10.8] - 2026-12-25
 
