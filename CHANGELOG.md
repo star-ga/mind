@@ -9,9 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.10.9] - 2026-12-30
 
-### Faster and smaller native programs
+### Faster native programs, and smaller ones from about 1 KB up
 
-`mindc build --release` on the native back end (x86-64 Linux, no LLVM and no assembler) writes faster and smaller programs. `--release` does not change the result of a program. The compiler reads its rewrites of loops, blocks and registers a second time, with a check that is written apart from the rewrite. What this check does not accept keeps the plain form, or the build stops with a message. "Known limits" says what the check does not cover.
+`mindc build --release` on the native back end (x86-64 Linux, no LLVM and no assembler) writes faster programs, and smaller ones from about 1 KB up. `--release` does not change the result of a program. The compiler reads its rewrites of loops, blocks and registers a second time, with a check that is written apart from the rewrite. What this check does not accept keeps the plain form, or the build stops with a message. "Known limits" says what the check does not cover.
 
 - **Loops that fill a row, a block or neighbouring columns of small records** run as block code that stores up to 16 bytes at a time, behind one test in front of the loop. A loop of another form stays as it is written.
 - **A value that is calculated again has one name**, `x / 7` and `x % 7`, with a written number from 2 up, share one quotient, and more values of a function stay in registers, also fields of a record and elements of an array.
@@ -85,6 +85,7 @@ Programs that build with 0.10.8 and give another value or another answer. Each l
 - **One module name of a project means one file.** Two files with one module path, and an import that fits two files, are refused with `E2046` and both names: write the whole path, `import net.codec;`, or rename one of the two. An import is accepted when the name that the program reads from it is in one of the files only, or has the same code in each and that code reads no other name.
 - **`lib.mind` or `mod.mind` beside `main.mind` is accepted by every command**, with and without a `sources` list, while no file imports their folder.
 - **A `.git` of another account, or in a folder that others can write, no longer stops a build.** It bounds no project, and the build names it in a note. A `Mind.toml` like that is still refused where it would govern.
+- **The smallest native programs are about 250 bytes larger than with 0.10.8.** `fn main() -> i64 { return 7; }` has 705 bytes; it had 453.
 
 **The standard library**
 
