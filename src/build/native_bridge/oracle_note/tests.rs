@@ -199,7 +199,7 @@ fn a_program_without_a_trace_hash_costs_none() {
 /// A name of std in the text of the program keeps the function and what it calls.
 #[test]
 fn a_function_stays_with_all_that_it_calls() {
-    let std = &b"#[protection]\npub fn a_top(n: i64) -> i64 {\n    low(n)\n}\n\nfn low(n: i64) -> i64 {\n    n\n}\n\n\
+    let std = &b"#[protection]\npub fn a_top(n: i64) -> i64 {\n    low(n)\n}\n\nfn low(n: i64) -> i64 {\n    n // far(n)\n}\n\n\
         // a_far\nfn far(n: i64) -> i64 {\n    n\n}\nconst K: i64 = 3;\n"[..];
     let short = |program: &str| {
         let short = super::reached::shorten(&[std.to_vec()], program.as_bytes()).expect("a text");
@@ -210,7 +210,28 @@ fn a_function_stays_with_all_that_it_calls() {
     let empty = "fn a_top(){}\nfn low(){}\nfn far(){}\nconst K: i64 = 3;\n";
     let gone = "0\n0\n0\nconst K: i64 = 3;\n";
     assert_eq!(none, (gone.to_string(), empty.to_string()));
-    for program in ["a_top(1)", "x.top()"] {
+    // A comment calls nothing, not in the program and not in std.
+    for said in [
+        "return 1; } // a_top(1)\n// x.top(), low, 0..far\n",
+        r#"let s = "a \\"; return 1; } // a_top(1)"#,
+    ] {
+        assert_eq!(
+            short(&format!("fn main() -> i64 {{ {said}")),
+            none,
+            "{said}"
+        );
+    }
+    for program in [
+        "a_top(1)",
+        "x.top()",
+        "// far\na_top(1) // far",
+        "1 // far\na_top(1)",
+        // Two strokes in a text start no comment, also behind a quote that does not end it.
+        r#"f("http://x", a_top(1))"#,
+        r#"f("a \" // b", a_top(1))"#,
+        "f(\"a\n// b\", a_top(1))",
+        "f('\"', a_top(1)) // far",
+    ] {
         let (kept, compiled) = short(program);
         for text in [&kept, &compiled] {
             let has = |part: &str| text.contains(part);
