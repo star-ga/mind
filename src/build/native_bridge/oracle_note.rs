@@ -67,7 +67,9 @@ pub(super) fn beside<R>(
         return hashed(short.as_ref(), user, || compile(std_sources));
     };
     let (run, hash) = hashed(short.as_ref(), user, || compile(&alone.compiled));
-    match hash.is_some() && note(&run) == hash.map(|hash| (1, hash)) {
+    let marked = super::seed::compiler_notes_level();
+    let due = hash.map(|hash| (1, at_level(hash, user_region, marked)));
+    match due.is_some() && note(&run) == due {
         true => (run, hash),
         false => (compile(std_sources), hash),
     }
