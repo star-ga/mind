@@ -137,6 +137,9 @@ def stack_mark_controls() -> list[str]:
 PROVEN = _DATA / "note_class" / "PROVEN.tsv"
 TRACE_CONTROLS = (("control_value", "fn main() -> i64 { return 7; }\n"),
                   ("control_call", "fn f(a: i64, b: i64) -> i64 { return a + b; } fn main() -> i64 { return f(3, 4); }\n"))
+# A comparison as a number behind an `if` that returns, or in a condition: the twin writes other trace bytes than the reference, so the image has to carry the hash of its source.
+SOURCE_CONTROLS = (("number_behind_an_if", "fn g(x: i64) -> i64 {\n    if x > 9 { return 1; }\n    return (x > 2) as i64;\n}\nfn main() -> i64 { return g(3); }\n"),
+                   ("number_in_a_condition", "fn g(x: i64) -> i64 {\n    if (x > 2) as i64 == 1 { return 7; }\n    return 1;\n}\nfn main() -> i64 { return g(3); }\n"))
 
 
 def note_of(elf: bytes) -> tuple[int, bytes]:
@@ -221,7 +224,7 @@ def check_trace_rows(st, wd: pathlib.Path, generated=(), jobs: int = 4) -> int:
     """No image of a program of the repository has a note that is not the hash it says it is."""
     root, blob = _DATA.parents[2], seed_blob()
     names = trace_programs(root, generated)
-    names.update({src: name for name, src in TRACE_CONTROLS})
+    names.update({src: name for name, src in TRACE_CONTROLS + SOURCE_CONTROLS})
     programs = [s.encode("utf-8", "surrogateescape") for s in names]
 
     def one(src: bytes):
@@ -251,6 +254,9 @@ def check_trace_rows(st, wd: pathlib.Path, generated=(), jobs: int = 4) -> int:
         elif v not in ("source_note", "refused"):
             fails += 1
             print(f"  FAIL  trace {name}: {v}: {programs[i][:300]!r}")
+        if (name, programs[i].decode("utf-8", "replace")) in SOURCE_CONTROLS:
+            fails += v != "source_note"
+            print(f"  {'PASS' if v == 'source_note' else 'FAIL'}  trace {name}: {v}")
         if (name, programs[i].decode("utf-8", "replace")) in TRACE_CONTROLS:
             image = trace_image(st, blob + programs[i], len(blob))
             at = image.rindex(notes[i][1]) if image else 0
