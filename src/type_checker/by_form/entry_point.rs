@@ -3,16 +3,21 @@
 // Part of the MIND project (Machine Intelligence Native Design).
 
 //! `fn main` gives the exit status of the program, so its result is a number or nothing. A text, a
-//! record, a list or another value with parts would leave its address there. It takes no parameter,
-//! or the two that the system fills: `fn main(argc: i64, argv: i64)`.
+//! record, a list or another value with parts leaves its address there. It takes no parameter, or
+//! the two that the system fills: `fn main(argc: i64, argv: i64)`. Release 0.10 builds each other
+//! form with a warning ([`MAIN_IS_REFUSED`]): the count of the arguments stands in the first
+//! parameter, and the status of a value with parts is a part of its address.
 //
 // Rust today; the MIND replacement is the declaration pass of the self-hosted checker.
 
-use super::super::{TYPE_ERR_CODE, diag_from_span, nerve_walk};
-use crate::ast::{FnDefData, Literal, Node, Span, TypeAnn};
+use super::super::{TYPE_ERR_CODE, diag_from_span};
+use crate::ast::{FnDefData, Node, Span, TypeAnn};
 use crate::diagnostics::{Diagnostic, NARROWING_CODE, severity_of};
-use crate::eval::string_equality::{LATER, LATER_IS_REFUSED};
+use crate::eval::string_equality::LATER;
 use crate::eval::type_aliases::LocalTypeAliases;
+
+/// The one switch of the other forms of `fn main`: `true` turns the warning into the refusal of 0.11.
+const MAIN_IS_REFUSED: bool = false;
 
 /// The number types of a result, by the names that the parser keeps as names.
 const NUMBERS: &[&str] = &[
@@ -20,7 +25,7 @@ const NUMBERS: &[&str] = &[
     "unit", "()",
 ];
 
-/// Refuse each other form of `fn main` among `items`.
+/// Report each other form of `fn main` among `items`.
 pub(super) fn check(items: &[Node], src: &str, file: Option<&str>, out: &mut Vec<Diagnostic>) {
     for item in items {
         let Node::FnDef(def, span) = item else {
@@ -31,41 +36,29 @@ pub(super) fn check(items: &[Node], src: &str, file: Option<&str>, out: &mut Vec
         }
         let aliases = LocalTypeAliases::new(items);
         let resolve = |ty: &TypeAnn| aliases.resolve_with_imports(ty);
-        let mut refuse = |at: Span, code: &'static str, text: String| {
+        let mut report = |at: Span, text: &str| {
+            let (text, code) = match MAIN_IS_REFUSED {
+                true => (text.to_string(), TYPE_ERR_CODE),
+                false => (format!("{text}{LATER}"), NARROWING_CODE),
+            };
             let mut found = diag_from_span(src, file, text, at, code);
             found.severity = severity_of(code);
             out.push(found);
         };
-        if let Some(param) = def
-            .params
-            .first()
-            .filter(|_| !takes_arguments(def, &resolve))
-        {
+        let param = def.params.first();
+        if let Some(param) = param.filter(|_| !takes_arguments(def, &resolve)) {
             let text = "`fn main` takes no parameter, for no caller fills one: write `fn main() -> \
                  i64`, or `fn main(argc: i64, argv: i64) -> i64` for the arguments of the program";
-            // A parameter that nobody reads changes no value of the program.
-            match LATER_IS_REFUSED || def.params.iter().any(|param| is_read(def, &param.name)) {
-                true => refuse(param.span, TYPE_ERR_CODE, text.to_string()),
-                false => refuse(param.span, NARROWING_CODE, format!("{text}{LATER}")),
-            }
+            report(param.span, text);
         }
-        if def
-            .ret_type
-            .as_ref()
-            .is_some_and(|ty| !is_status(&resolve(ty)))
-        {
+        let result = def.ret_type.as_ref();
+        if result.is_some_and(|ty| !is_status(&resolve(ty))) {
             let text = "the result of `fn main` is the exit status of the program, a number: write \
                  `fn main() -> i64` and return the status, or `fn main()` for the status 0, and \
                  give any other value out with `print`";
-            refuse(*span, TYPE_ERR_CODE, text.to_string());
+            report(*span, text);
         }
     }
-}
-
-/// Does the body of `def` read `name`?
-fn is_read(def: &FnDefData, name: &str) -> bool {
-    let reads = |node: &Node| matches!(node, Node::Lit(Literal::Ident(read), _) if read == name);
-    def.body.iter().any(|item| nerve_walk::any(item, &reads))
 }
 
 /// Are the parameters of `def` the count and the address of the arguments of the program?

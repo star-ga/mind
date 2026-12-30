@@ -112,7 +112,7 @@ pub(crate) use addresses::loads_memory;
 use facts::Class;
 #[cfg(feature = "cross-module-imports")]
 pub(crate) use project::ProjectModules;
-pub(crate) use refusals::{LATER, LATER_IS_REFUSED, refusal_code, refusal_help, refusal_message};
+pub(crate) use refusals::{LATER, refusal_code, refusal_help, refusal_message};
 pub(crate) use refused::{Refused, RefusedKind, Soon};
 pub(crate) use text_keys::{mark as mark_text_key, text_key};
 
