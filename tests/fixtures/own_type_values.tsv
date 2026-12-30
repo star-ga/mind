@@ -6,12 +6,12 @@ rule	name	want	program
 sign_of_a_constant	written_as_64_ones	-1 1	const ALL: i64 = 0xFFFFFFFFFFFFFFFF;\nfn five() -> u64 {\nreturn 5;\n}\nfn main() -> i64 {\nlet u: u64 = five();\nprint(ALL);\nprint(u > ALL);\nreturn 0;\n}
 sign_of_a_constant	sum_of_two_u64	18446744073709551614 1	const A: u64 = 18446744073709551615;\nconst B = A + A;\nfn main() -> i64 {\nprint(B);\nprint(B > 5);\nreturn 0;\n}
 sign_of_a_constant	difference_of_an_i64	-1 1	const N: i64 = 3;\nconst M = N - 4;\nfn five() -> u64 {\nreturn 5;\n}\nfn main() -> i64 {\nlet u: u64 = five();\nprint(M);\nprint(u > M);\nreturn 0;\n}
-sign_of_a_constant	lower_case_name	E2001	const none_mark = -1;\nfn five() -> u64 {\nreturn 5;\n}\nfn main() -> i64 {\nlet r: u64 = five();\nif r == none_mark {\nprint(1);\n} else {\nprint(2);\n}\nreturn 0;\n}
+sign_of_a_constant	lower_case_name	2	const none_mark = -1;\nfn five() -> u64 {\nreturn 5;\n}\nfn main() -> i64 {\nlet r: u64 = five();\nif r == none_mark {\nprint(1);\n} else {\nprint(2);\n}\nreturn 0;\n}
 sign_of_a_constant	declared_before_its_value	E2001	const MARK = END;\nconst END = -1;\nfn five() -> u64 {\nreturn 5;\n}\nfn main() -> i64 {\nlet r: u64 = five();\nif r == MARK {\nprint(1);\n} else {\nprint(2);\n}\nreturn 0;\n}
 sign_of_a_constant	difference_of_literals	1 0	fn five() -> u64 { return 5; }\nconst LOW = 3 - 4;\nfn main() -> i64 { let u: u64 = five(); print(u > LOW); print(u < LOW); return 0; }
 sign_of_a_constant	product_below_zero	1	fn five() -> u64 { return 5; }\nconst N: i64 = 3;\nconst LOW = N * -2;\nfn main() -> i64 { let u: u64 = five(); print(u >= LOW); return 0; }
 sign_of_a_constant	chain_in_any_order	1	fn five() -> u64 { return 5; }\nconst c = b;\nconst b = a - 9;\nconst a: i64 = 2;\nfn main() -> i64 { let u: u64 = five(); print(u > c); return 0; }
-sign_of_a_constant	equal_to_a_difference	E2001	fn five() -> u64 { return 5; }\nconst LOW = 3 - 4;\nfn main() -> i64 { let u: u64 = five(); print(u == LOW); return 0; }
+sign_of_a_constant	equal_to_a_difference	0	fn five() -> u64 { return 5; }\nconst LOW = 3 - 4;\nfn main() -> i64 { let u: u64 = five(); print(u == LOW); return 0; }
 sign_of_a_constant	above_zero_stays	0 1	fn five() -> u64 { return 5; }\nconst N: i64 = 9;\nconst HIGH = N - 2;\nfn main() -> i64 { let u: u64 = five(); print(u > HIGH); print(u < HIGH); return 0; }
 sign_of_a_constant	small_u64_beside_an_i64	-3	const T: u64 = 16;\nconst P = T / 4;\nfn main() -> i64 { let d: i64 = -12; print(d / P); return 0; }
 sign_of_a_constant	largest_u64_by_its_digits	1 0	const TOP = 18446744073709551615;\nfn five() -> u64 { return 5; }\nfn main() -> i64 { let u: u64 = five(); print(u < TOP); print(u == TOP); return 0; }
@@ -232,7 +232,7 @@ sign_of_a_constant	number_of_a_variant	-3 1	enum E { A = -3, B }\nconst K = E::A
 sign_of_a_constant	variant_as_u8	253 1	enum E { A = -3, B }\nconst K = E::A as u8;\nfn five() -> u64 { return 5; }\nfn main() -> i64 { print(K); let u: u64 = five(); print(u < K); return 0; }
 sign_of_a_constant	variant_positive	4 1	enum E { A = 4, B }\nconst K = E::A as i64;\nfn five() -> u64 { return 5; }\nfn main() -> i64 { print(K); let u: u64 = five(); print(u > K); return 0; }
 sign_of_a_constant	variant_itself	2	enum E { A = -3, B }\nconst K = E::A;\nfn main() -> i64 { let r = match K { E::A => 2, E::B => 3, }; print(r); return 0; }
-sign_of_a_constant	equal_to_a_field	E2001	struct P { x: i64 }\nconst O: P = P { x: -1 };\nconst Q = O.x;\nfn five() -> u64 { return 5; }\nfn main() -> i64 { let u: u64 = five(); print(u == Q); return 0; }
+sign_of_a_constant	equal_to_a_field	0	struct P { x: i64 }\nconst O: P = P { x: -1 };\nconst Q = O.x;\nfn five() -> u64 { return 5; }\nfn main() -> i64 { let u: u64 = five(); print(u == Q); return 0; }
 sign_of_a_constant	imported_difference	18446744073709551615 1	import util;\nfn main() -> i64 { print(util.B); print(util.B > 5); return 0; }\n//// util.mind\npub const A: u64 = 0;\npub const B = A - 1;
 sign_of_a_constant	imported_variant	1	import util;\nfn five() -> u64 { return 5; }\nfn main() -> i64 { let u: u64 = five(); print(u > util.K); return 0; }\n//// util.mind\npub enum E { A = -3, B }\npub const K = E::A as i64;
 sign_of_a_constant	imported_shift	1	import util;\nfn five() -> u64 { return 5; }\nfn main() -> i64 { let u: u64 = five(); print(u > util.K); return 0; }\n//// util.mind\npub const A: i64 = -1;\npub const K = A << 65;
@@ -266,8 +266,8 @@ function_under_a_local	closure_has_its_own_result	502	fn level(x: i64) -> u8 { r
 own_method_first	byte_of_a_written_number	77	trait R { fn byte(self) -> i64; }\nimpl R for i64 { fn byte(self) -> i64 { return 77; } }\nfn main() -> i64 { print((300).byte() + 0); return 0; }
 sign_of_a_constant	small_u64_goes_below_zero	-4 3 1	const T: u64 = 16;\nconst P = T / 4;\nconst Q = P - 8;\nfn five() -> u64 { return 5; }\nfn main() -> i64 { let d: i64 = -12; print(Q); print(d / Q); let u: u64 = five(); print(u > Q); return 0; }
 sign_of_a_constant	wrapped_u64_is_read_again	6 1	const A: u64 = 0;\nconst X = A - 1;\nconst Y = X + 7;\nfn main() -> i64 { print(Y); print(X > 5); return 0; }
-sign_of_a_constant	written_i64_beside_a_u64_on_two_ways	E2001	const M: i64 = 0x8000000080008081;\nfn f(c: bool, x: u64) -> u64 { let a = if c { M } else { x }; return a >> 8; }\nfn main() -> i64 { let u: u64 = 5; print(f(true, u)); return 0; }
-sign_of_a_constant	below_zero_beside_a_u64_on_two_ways	E2001	const M = -5;\nfn f(c: bool, x: u64) -> u64 { let a = if c { M } else { x }; return a >> 8; }\nfn main() -> i64 { let u: u64 = 5; print(f(true, u)); return 0; }
+sign_of_a_constant	written_i64_beside_a_u64_on_two_ways	36028797027352704	const M: i64 = 0x8000000080008081;\nfn f(c: bool, x: u64) -> u64 { let a = if c { M } else { x }; return a >> 8; }\nfn main() -> i64 { let u: u64 = 5; print(f(true, u)); return 0; }
+sign_of_a_constant	below_zero_beside_a_u64_on_two_ways	72057594037927935	const M = -5;\nfn f(c: bool, x: u64) -> u64 { let a = if c { M } else { x }; return a >> 8; }\nfn main() -> i64 { let u: u64 = 5; print(f(true, u)); return 0; }
 sign_of_a_constant	bits_beside_a_float_on_two_ways	E2001	const M = 0x8000000080008081;\nfn f(c: bool, x: f64) -> f64 { let a = if c { M } else { x }; return a; }\nfn main() -> i64 { print(f(true, 5.5)); return 0; }
 sign_of_a_constant	bits_beside_a_float_in_a_written_float	E2001	const M = 0x8000000080008081;\nfn f(c: bool, x: f64) -> f64 { let a: f64 = if c { M } else { x }; return a; }\nfn main() -> i64 { print(f(true, 5.5)); return 0; }
 numbers_alone	beside_an_i64	299	fn main() -> i64 { let k: i64 = 300; print((18446744073709551615 >> 1) + k); return 0; }

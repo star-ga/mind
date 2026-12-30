@@ -37,10 +37,10 @@ fn main() -> i64 { let a: u8 = 250; let b: u8 = 201; let d: u8 = 200; let c = a 
 === the_minus_has_one_warning | warned value_change | write `-((a & b) as i64)`
 fn main() -> i64 { let a: u8 = 250; let b: u8 = 201; print(-(a & b)); return 0; }
 
-=== a_typed_value_beside_a_number | refused E2001 | this one gives the number -1, beside a `u8`
+=== a_typed_value_beside_a_number | once value_change | this way gives the number -1, beside a `u8`
 fn main() -> i64 { let a: u8 = 250; let k = a > 251; let n = if k { a } else { -1 }; print(n); return 0; }
 
-=== beside_a_signed_type | refused E2001 | this one gives an `i8`, beside a `u8`
+=== beside_a_signed_type | once value_change | this way gives an `i8`, beside a `u8`
 fn main() -> i64 { let a: u8 = 250; let b: u8 = 201; let x: i8 = -5; let k = a > 1; let n = if k { a & b } else { x }; print(n); return 0; }
 
 === beside_a_float | refused E2001 | this one gives a float, beside a `u8`
@@ -59,7 +59,7 @@ const M = 0x8000000080008081;
 fn f(c: bool, x: u64) -> u64 { let a = if c { M } else { x }; return a >> 40; }
 fn main() -> i64 { print(f(true, 5)); return 0; }
 
-=== a_typed_constant_beside_a_u64 | refused E2001 | this one gives a `u64`, beside an `i64`
+=== a_typed_constant_beside_a_u64 | once value_change | this way gives a `u64`, beside an `i64`
 const M: i64 = 0x8000000080008081;
 fn f(c: bool, x: u64) -> u64 { let a = if c { M } else { x }; return a >> 40; }
 fn main() -> i64 { print(f(true, 5)); return 0; }
