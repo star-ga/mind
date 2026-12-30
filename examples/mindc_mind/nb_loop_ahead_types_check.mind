@@ -20,6 +20,7 @@ import nb_loop_fill_node;
 import nb_loop_fill_proof;
 import nb_loop_fill_pure;
 import nb_loop_fill_ranges;
+import nb_opt_call_val;
 import nb_opt_licm_scan;
 
 pub fn nbax_new(buf: i64, fnn: i64, fns: i64, n: i64, body: i64) -> i64 {
