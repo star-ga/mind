@@ -259,7 +259,7 @@ pub fn nbrw_least(size: i64) -> i64 {
     if size == 1 {
         return 16;
     }
-    if size == 2 || size == 8 {
+    if (size == 2) as i64 + (size == 8) as i64 != 0 {
         return 8;
     }
     7

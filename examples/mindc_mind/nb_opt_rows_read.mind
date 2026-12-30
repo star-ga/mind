@@ -52,11 +52,11 @@ pub fn nbrk_one(x: i64) -> i64 {
     if op == 235 {
         return nbrk_jump(x, 1);
     }
-    if (op & 248) == 184 && wide == 1 {
+    if ((op & 248) == 184) as i64 * (wide == 1) as i64 == 1 {
         return nbrk_set(x, 4 + (op & 7) + far * 8, nbrk_next(x, 8));
     }
     // 05, 2D and 3D: rax and 4 bytes
-    if op == 5 || op == 45 || op == 61 {
+    if (op == 5) as i64 + (op == 45) as i64 + (op == 61) as i64 != 0 {
         let v: i64 = nbrk_signed(x, 4);
         if wide == 0 {
             return nbrk_stop(x);
@@ -69,13 +69,13 @@ pub fn nbrk_one(x: i64) -> i64 {
     let m: i64 = nbrk_next(x, 1);
     let reg: i64 = ((m >> 3) & 7) + more * 8;
     let rm: i64 = (m & 7) + far * 8;
-    if op == 1 || op == 9 || op == 41 || op == 49 || op == 57 {
+    if (op == 1) as i64 + (op == 9) as i64 + (op == 41) as i64 + (op == 49) as i64 + (op == 57) as i64 != 0 {
         return nbrk_alu(x, op, wide, m, reg, rm);
     }
     if op == 139 {
         return nbrk_set(x, 4 + reg, nbrk_value(x, m, far, 4 + wide * 4));
     }
-    if op == 138 && rex == 0 && reg < 4 && m < 192 {
+    if (op == 138) as i64 * (rex == 0) as i64 * (reg < 4) as i64 * (m < 192) as i64 == 1 {
         return nbrk_set(x, 4 + reg, nbrk_reg(x, reg) - (nbrk_reg(x, reg) & 255) + nbrk_value(x, m, far, 1));
     }
     if wide == 0 {
@@ -90,7 +90,7 @@ pub fn nbrk_one(x: i64) -> i64 {
     if op == 193 {
         return nbrk_shift(x, m, rm);
     }
-    if op == 107 && m >= 192 {
+    if (op == 107) as i64 * (m >= 192) as i64 == 1 {
         // imul reg,rm,N: the flags say if the product fits
         let a: i64 = nbrk_reg(x, rm);
         let n: i64 = nbrk_signed(x, 1);
@@ -111,11 +111,11 @@ pub fn nbrk_run(x: i64, from: i64, to: i64) -> i64 {
     let _s: i64 = nbrk_set(x, 30, 0);
     let _s: i64 = nbrk_set(x, 38, 0);
     let mut left: i64 = 4000;
-    while left > 0 && nblc_f(x, 2) == 0 && nblc_f(x, 0) >= from && nblc_f(x, 0) < to {
+    while (left > 0) as i64 * (nblc_f(x, 2) == 0) as i64 * (nblc_f(x, 0) >= from) as i64 * (nblc_f(x, 0) < to) as i64 == 1 {
         let _i: i64 = nbrk_one(x);
         left = left - 1;
     }
-    (nblc_f(x, 2) == 0 && nblc_f(x, 0) == to) as i64
+    (nblc_f(x, 2) == 0) as i64 * (nblc_f(x, 0) == to) as i64
 }
 
 // ---- what a kernel has to do ----
@@ -126,7 +126,7 @@ pub fn nbrk_place(id: i64) -> i64 {
 
 // The fewest bytes of a row for its last store: 16, or 8 for a pattern of 5 or 7 words.
 pub fn nbrk_least(size: i64) -> i64 {
-    if size == 5 || size == 7 {
+    if (size == 5) as i64 + (size == 7) as i64 != 0 {
         return 8;
     }
     16
@@ -134,11 +134,11 @@ pub fn nbrk_least(size: i64) -> i64 {
 
 // The address behind the row of m records at p, or 0 when it does not lie in [base, base + arena).
 pub fn nbrk_behind(p: i64, m: i64, size: i64, base: i64, arena: i64) -> i64 {
-    if m < 1 || m > arena / size {
+    if (m < 1) as i64 + (m > arena / size) as i64 != 0 {
         return 0;
     }
     let n: i64 = m * size;
-    if n < nbrk_least(size) || p < base || p - base > arena - n {
+    if (n < nbrk_least(size)) as i64 + (p < base) as i64 + (p - base > arena - n) as i64 != 0 {
         return 0;
     }
     p + n
@@ -151,7 +151,7 @@ pub fn nbrk_fits(x: i64, from: i64, to: i64, p: i64, m: i64, size: i64, base: i6
     if nbrk_run(x, from, to) == 0 {
         return 0;
     }
-    (nblc_f(x, 38) == 1 && nblc_f(x, 37) == nbrk_behind(p, m, size, base, arena)) as i64
+    (nblc_f(x, 38) == 1) as i64 * (nblc_f(x, 37) == nbrk_behind(p, m, size, base, arena)) as i64
 }
 
 pub fn nbrk_fit(x: i64, from: i64, to: i64, size: i64, base: i64, arena: i64) -> i64 {
@@ -176,7 +176,7 @@ pub fn nbrk_fit(x: i64, from: i64, to: i64, size: i64, base: i64, arena: i64) ->
 
 // The byte at place i of a block before the run; the record stands at 64.
 pub fn nbrk_fill(i: i64, size: i64) -> i64 {
-    if i >= 64 && i < 64 + size {
+    if (i >= 64) as i64 * (i < 64 + size) as i64 == 1 {
         return (i * 29 + 7) & 255;
     }
     (i * 37 + 90) & 255
@@ -202,7 +202,7 @@ pub fn nbrk_fills(x: i64, from: i64, to: i64, b: i64, m: i64, size: i64) -> i64 
     let _s: i64 = nbrk_set(x, 29, p + size + (size == 7) as i64);
     let _s: i64 = nbrk_set(x, 34, p);
     let _s: i64 = nbrk_set(x, 35, p + n);
-    if nbrk_run(x, from, to) == 0 || nblc_f(x, 38) != 0 {
+    if (nbrk_run(x, from, to) == 0) as i64 + (nblc_f(x, 38) != 0) as i64 != 0 {
         return 0;
     }
     // rbx, rsp, rbp and r12 to r15; rsi, rdi, r8 and r9 too when the pattern is short
@@ -213,14 +213,14 @@ pub fn nbrk_fills(x: i64, from: i64, to: i64, b: i64, m: i64, size: i64) -> i64 
     let mut good: i64 = 1;
     r = 0;
     while r < 16 {
-        if ((kept >> r) & 1) == 1 && nbrk_reg(x, r) != 1000 + r {
+        if (((kept >> r) & 1) == 1) as i64 * (nbrk_reg(x, r) != 1000 + r) as i64 == 1 {
             good = 0;
         }
         r = r + 1;
     }
     i = 0;
     while i < 256 {
-        let want: i64 = if i >= 64 && i < 64 + n {
+        let want: i64 = if (i >= 64) as i64 * (i < 64 + n) as i64 == 1 {
             nbrk_fill(64 + (i - 64) % size, size)
         } else {
             nbrk_fill(i, size)
