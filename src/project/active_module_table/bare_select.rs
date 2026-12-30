@@ -9,7 +9,7 @@ use std::collections::BTreeSet;
 use super::{ResolvedImportMap, bare_module_visible, collision_targets, std_in_sight};
 use crate::project::link_names::{hides_private, meant};
 use crate::project::module_table::{ExportedFn, ModuleTable, members::functions_imported};
-use crate::project::program_names::is_variant;
+use crate::project::program_names::{is_variant, std_answers};
 use crate::test::std_import_fns::std_link_set::{AMBIENT_STD, LATE_RUNTIME_FNS};
 
 /// `Ok(x)` and the other variants of the language stay what they are beside a function of that name
@@ -84,7 +84,7 @@ pub(super) fn drop_private(
             && (AMBIENT_STD.contains(&module) || std_in_sight(module))
     };
     let of_std = || candidates.iter().any(|(module, _)| of_std(module));
-    if hides_private(name, std_in_sight) || given() || of_std() {
+    if hides_private(name, std_in_sight) || given() || of_std() || std_answers(name) {
         candidates.retain(|(module, _)| shown(module) || owner == Some(*module) || item(module));
     }
 }

@@ -138,7 +138,7 @@ fn admitted_import(module: &str) -> bool {
 }
 
 /// Does the file under check import the std module `module`, or one that gives it on?
-fn std_in_sight(module: &str) -> bool {
+pub(crate) fn std_in_sight(module: &str) -> bool {
     ADMITTED_IMPORTS.with(|cell| cell.borrow().1.contains(module))
 }
 

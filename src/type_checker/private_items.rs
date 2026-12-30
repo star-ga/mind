@@ -4,8 +4,11 @@
 
 //! An item without `pub` is an item of its own file. A program that uses one of another file, where
 //! nothing else has the name, gets the value of that item in this release, and the warning
-//! `private_item` at the first use of each name. Where several files have such a function, no call
-//! of another file means one of them (`E2003`).
+//! `private_item` at the first use of each name. Where std, the runtime or the compiler has the name
+//! too, a call means that one and never the private one, but for the names that came after 0.10.8
+//! (`LATE_RUNTIME_FNS`, `min`, `gcd`, `clamp`): there the function of the program keeps its calls, with
+//! the warning. Where several files have such a function, no call of another file means one of them
+//! (`E2003`).
 //
 // shortcut: the head of `F { .. }`, an alias of another file, is the struct behind it here, so only
 // a type annotation names that alias; upgrade when the tree keeps the written head. Rust today; the
@@ -18,8 +21,11 @@ use crate::ast::{Literal, Module, Node, Pattern, SourceSpelling, Span, TypeAnn};
 use crate::diagnostics::{Diagnostic, PRIVATE_ITEM_CODE, Severity};
 use crate::eval::callees::Callees;
 use crate::project::active_module_table::{self as table, QualifiedFn, owned_consts};
+use crate::project::link_names::hides_private;
 use crate::project::module_table::ModuleTable;
+use crate::project::program_names::std_answers;
 use crate::qualified_enums::canonical_module;
+use crate::test::std_import_fns::std_link_set::{AMBIENT_STD, LATE_RUNTIME_FNS};
 
 /// Is `name` an item without `pub` of `of`, a module of the program? A name that stands `as_type` is
 /// no function and no constant.
@@ -276,28 +282,36 @@ fn of_blocks(module: &Module) -> Vec<(&str, Span)> {
 /// The files of the program that have a function `name`, when each has it without `pub` and neither
 /// std nor the compiler answers the name.
 fn kept_by_all(name: &str) -> Vec<String> {
+    // A function of std counts where the file sees its module, and a late one of the runtime
+    // stands behind a function of the program.
+    let of_std = |module: &str| {
+        let sees = AMBIENT_STD.contains(&module) || table::std_in_sight(module);
+        module.starts_with("std.") && sees && !LATE_RUNTIME_FNS.contains(&name)
+    };
     let all = table::with(|t| {
         let t = t?;
         let all = t.exported_fn_candidate_refs(name);
-        let kept =
-            |(module, _): &(&str, _)| !module.starts_with("std.") && t.is_unshown(module, name);
+        let mut all: Vec<&str> = all.into_iter().map(|(module, _)| module).collect();
+        all.retain(|module| !module.starts_with("std.") || of_std(module));
+        let kept = |module: &&str| !module.starts_with("std.") && t.is_unshown(module, name);
         let kept = all.iter().all(kept);
-        kept.then(|| all.iter().map(|(module, _)| module.to_string()).collect())
+        kept.then(|| all.into_iter().map(str::to_string).collect())
     });
     let all: Vec<String> = all.unwrap_or_default();
-    match all.is_empty() || crate::project::link_names::hides_private(name, |_| false) {
+    match all.is_empty() || hides_private(name, |_| false) || std_answers(name) {
         true => Vec::new(),
         false => all,
     }
 }
 
 /// The method calls of `module` that take a function `<type>_<method>` without `pub` of another file,
-/// with its name and its module. `functions` are those of the file, and `own` are all of its names.
+/// with its name and the modules that have it: more than one where no single one is meant.
+/// `functions` are those of the file, and `own` are all of its names.
 fn of_methods(
     module: &Module,
     functions: &BTreeSet<String>,
     own: &BTreeSet<&str>,
-) -> Vec<(String, String, Span)> {
+) -> Vec<(String, Vec<String>, Span)> {
     let ends = |method: &str| {
         let end = format!("_{method}");
         table::with(|t| t.is_some_and(|t| t.any_unshown(|name| name.ends_with(&end))))
@@ -316,17 +330,33 @@ fn of_methods(
     let _types = super::MethodRecvGuard::install(module);
     let here = crate::qualified_enums::current_module_path();
     let calls = calls.into_iter().filter_map(|(method, span)| {
-        let of = super::method_receiver_type(span)?;
+        // A list has no record behind it: only the late names of std.vec can mean the program there.
+        let late = || LATE_RUNTIME_FNS.contains(&&*format!("vec_{method}"));
+        let of = super::method_receiver_type(span).or_else(|| late().then(|| "vec".to_string()))?;
         let name = format!("{}_{method}", of.to_lowercase());
-        let of_std = Callees::std_params_of(&of, method, |name| own.contains(name)).is_some();
+        // A function of the program stands before a late one of the runtime, also as a method.
+        let of_std = !LATE_RUNTIME_FNS.contains(&name.as_str())
+            && Callees::std_params_of(&of, method, |name| own.contains(name)).is_some();
         if functions.contains(&name) || of_std {
             return None;
         }
-        let (owner, _) = table::lookup_visible_fn_owned(here.as_deref(), &name)?;
-        let owner = owner.filter(|owner| kept(owner, &name, false))?;
-        Some((name, owner, span))
+        let owner = table::lookup_visible_fn_owned(here.as_deref(), &name);
+        let owners = match owner.and_then(|(owner, _)| owner) {
+            Some(owner) if kept(&owner, &name, false) => vec![owner],
+            Some(_) => Vec::new(),
+            None => kept_by_all(&name),
+        };
+        (!owners.is_empty()).then_some((name, owners, span))
     });
     calls.collect()
+}
+
+/// `a`, or "`a` and `b`": the files `of` as a message writes them.
+fn files(of: &[String]) -> String {
+    let names = of
+        .iter()
+        .map(|of| format!("`{}`", of.trim_start_matches("crate.")));
+    names.collect::<Vec<_>>().join(" and ")
 }
 
 /// Warn of each item without `pub` of another file or of a block that `module` uses, and refuse a
@@ -374,53 +404,53 @@ pub(super) fn check(
     // A parameter or a `let` in one function hides no call in another one.
     let (free, mut functions) = (crate::project::free_names(module), BTreeSet::new());
     crate::number_fns::declared(&module.items, &mut functions);
+    let of_many = |name: &str, all: &[String]| {
+        let all = files(all);
+        format!("`{name}` has no `pub` in {all}, so no other file calls it")
+    };
     for (name, of, span) in of_methods(module, &functions, &own) {
-        let of = of.trim_start_matches("crate.");
-        let text =
-            format!("`{name}` of `{of}` has no `pub`, so it is a function of that file only");
-        say(text, span, false);
+        let one = files(&of);
+        match of.len() {
+            1 => say(
+                format!("`{name}` of {one} has no `pub`, so it is a function of that file only"),
+                span,
+                false,
+            ),
+            _ => say(of_many(&name, &of), span, true),
+        }
     }
     let (mut asked, mut seen) = (BTreeSet::new(), BTreeSet::new());
     for item in &module.items {
         walk(item, &mut |node| {
             used(node, &mut |of| {
                 let (name, span) = (of.name, of.span);
-                let is_call = matches!(node, Node::Call { .. });
-                // `V::A(1)` is written as a call, and `V` in it is a type.
-                let own = match is_call && !of.as_type {
+                // `Shape::Dot(1)` stands as a call too: it is a use of the type.
+                let is_call = !of.as_type && matches!(node, Node::Call { .. });
+                let own = match is_call {
                     true => functions.contains(name) || !free.contains(&(None, name)),
                     false => own.contains(name),
                 };
                 let own = of.word.is_none() && own;
-                let owner = named_owner(span, name).or_else(|| {
-                    let first = !own && asked.insert((of.word, name, of.as_type, is_call));
-                    first.then(|| owner_of(&of, &imports))?
-                });
-                let as_type = of.as_type;
-                let Some(of) = owner.as_ref().filter(|owner| kept(owner, name, as_type)) else {
-                    let bare = of.word.is_none() && owner.is_none();
-                    let all = match bare && !own && is_call {
-                        true => kept_by_all(name),
-                        false => Vec::new(),
-                    };
-                    if !all.is_empty() && seen.insert((String::new(), name)) {
-                        let all = all
-                            .iter()
-                            .map(|of| format!("`{}`", of.trim_start_matches("crate.")));
-                        let all = all.collect::<Vec<_>>().join(" and ");
-                        let text =
-                            format!("`{name}` has no `pub` in {all}, so no other file calls it");
-                        say(text, span, true);
-                    }
-                    return;
-                };
-                if !seen.insert((of.clone(), name)) {
+                let owner = named_owner(span, name);
+                if owner.is_none() && (own || !asked.insert((of.word, name, of.as_type, is_call))) {
                     return;
                 }
-                let of = of.trim_start_matches("crate.");
-                let text =
-                    format!("`{name}` of `{of}` has no `pub`, so it is an item of that file only");
-                say(text, span, false);
+                let all = match owner.or_else(|| owner_of(&of, &imports)) {
+                    Some(owner) if kept(&owner, name, of.as_type) => vec![owner],
+                    None if of.word.is_none() && is_call => kept_by_all(name),
+                    _ => Vec::new(),
+                };
+                if all.is_empty() || !seen.insert((all.clone(), name)) {
+                    return;
+                }
+                let one = files(&all);
+                let text = match all.len() {
+                    1 => format!(
+                        "`{name}` of {one} has no `pub`, so it is an item of that file only"
+                    ),
+                    _ => of_many(name, &all),
+                };
+                say(text, span, all.len() > 1);
             });
         });
     }

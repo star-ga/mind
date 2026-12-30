@@ -54,7 +54,7 @@ impl Dependents {
             .as_ref()?;
         let file = path.canonicalize().ok()?;
         match package.member(&file, source) {
-            Some(own) => Some(package.scope(own).ok()?.install()),
+            Some(own) => Some(package.scope(own).ok()?.install_with_names()),
             None => install_for_check(&[(path.to_path_buf(), source.to_string())]).ok(),
         }
     }

@@ -10,9 +10,10 @@
 //! `__mind_rt_<name>` for the runtime. No source can write either: a `.` is no part of a name,
 //! and `__mind_` names are refused. A build without a contested name is the same byte for byte.
 //!
-//! The names live in the open linked unit (`link::LinkedUnitScope`), and only a build of objects
-//! sets them. The IR that `--emit-mic3`, `--emit-evidence` and `--emit-mlir` show is made without
-//! them and keeps the source names.
+//! The names live in the open linked unit (`link::LinkedUnitScope`). A build of objects sets them,
+//! and so do `mindc test`, `mindc check` and a native build, which ask what a call means there. The
+//! IR that `--emit-mic3`, `--emit-evidence` and `--emit-mlir` show is made without them and keeps
+//! the source names.
 //!
 //! Which function a written call means is decided in [`calls`]. A call that the compiler makes
 //! itself (`print`, `v[i]`, a for-each loop, a method of a string) always means the runtime.
@@ -95,6 +96,31 @@ pub(crate) fn open<'a>(
     super::link::set_names(contested.then(|| Rc::new(names)));
 }
 
+/// Open the contested names of the program `files`, its sources with their module paths, for a route
+/// that builds no object of this back end: a bare call means in `mindc check` and in a native build
+/// what it means here. Under the installed module table of the program. Nothing opens, and nothing
+/// is parsed, where a build has opened them already or where no function without `pub` has a name of
+/// std or of the runtime.
+pub(crate) fn open_for_check(files: &[(String, &str)]) -> Option<super::LinkedUnitScope> {
+    let contested = |t: &super::module_table::ModuleTable| {
+        t.any_unshown(|name| {
+            let of_std = |(module, _): &(&str, _)| module.starts_with("std.");
+            runtime_support_exports().contains(name)
+                || t.exported_fn_candidate_refs(name).iter().any(of_std)
+        })
+    };
+    if contested_unit() || !super::active_module_table::with(|t| t.is_some_and(contested)) {
+        return None;
+    }
+    let unit = super::LinkedUnitScope::open();
+    let sources = || files.iter().cloned();
+    let mut closure = super::substrate_link::closure_of(sources());
+    let own = files.iter().map(|(module, _)| module.as_str());
+    super::substrate_link::drop_project_supplied(&mut closure, own);
+    open(sources(), &closure);
+    Some(unit)
+}
+
 /// The contested names of the open unit, if it has any.
 fn active() -> Option<Rc<LinkNames>> {
     super::link::names()
@@ -123,16 +149,12 @@ pub(crate) fn contested_unit() -> bool {
 }
 
 /// [`LinkNames::hides_private`] for the open unit: the type check and the linkage plan ask it too.
-/// `imported`: a std module that the file imports, or that one of these gives on. Without a unit
-/// (`mindc check`) it is what std gives with no import.
+/// `imported`: a std module that the file imports, or that one of these gives on.
 /// `max(a, b)`, `Ok(x)` and the other calls that the compiler answers with no import mean no
 /// function without `pub` of another file either.
 pub(crate) fn hides_private(name: &str, imported: impl Fn(&str) -> bool) -> bool {
     super::program_names::of_compiler(name)
-        || match active() {
-            Some(names) => names.hides_private(name, imported),
-            None => given_without_import(name, runtime_support_exports().contains(name)),
-        }
+        || active().is_some_and(|names| names.hides_private(name, imported))
 }
 
 /// The functions of `items` by name: `module` blocks are transparent, and a method of an

@@ -105,14 +105,19 @@ These forms keep the value that they have in 0.10.8. From 0.11 on they give anot
 - **The name of a pattern hides a constant list, map or set of the same name.**
 - **A `while` whose condition is a `bool` that starts as a comparison builds.**
 - **`#[collapse]` keeps a loop as it is written when a bound is above the largest `i64`.**
-- **`vec_free` and `vec_zeroed` of std.vec link.** A function of the project with one of these names keeps it: a bare call or a method such as `a.free()` in a file that imports it means that function, with or without `pub`.
+- **`vec_free` and `vec_zeroed` of std.vec link.** A function of the project with one of these names keeps it: a bare call or a method such as `a.free()` in a file that imports it means that function, with or without `pub`. Without `pub` it has the warning `private_item`.
 - **A call of `now_ns` of std.time, which no build has, is refused in the check (E2003).** Write `hio_now_unix()` of std.https_io for the seconds of the clock, or `hio_now_mono_ms()` for a duration.
 - **An index that is a float is refused by its name (E2005).** Write `a[x as i64]`.
 - **A map or a set takes a surplus argument of `len`, `get` and `contains_key` in each build**, with the warning `unread_argument`.
 - **An import of std gives no warning about the library's own text.**
 - **The end of the worker pool leaves a running kernel alone.** It could wait without end.
 - **`fdopendir` of std.posix asks the kernel whether a descriptor is a folder**, and reads no status record.
+- **`a == b == c`, `!c == d` and `c == (x < 1.0)` with a `bool` parameter build with MLIR.** They ended in an error of the MLIR tools.
 - **`mindc fmt` ends at once with a message when a folder holds a pipe with the name of a source.** It waited without end.
+
+### Known limits
+
+- The native image has one function for a name. A program in which one file calls a function of std, such as `write_text` of `std.fs`, and another file has a function of that name without `pub`, is refused by the native build (`scope.private_function_name`). Give that function another name, or build with `--backend mlir`.
 
 ## [0.10.8] - 2026-12-25
 

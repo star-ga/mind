@@ -494,9 +494,16 @@ for the same method (`List` with `list_add`, twice), get the warning `two_record
 An item without `pub` is an item of its own file. A use in another
 file gets the warning `private_item`, which names the item and its module: write `pub`
 before it. Release 0.11 refuses it. Such an item hides no other one: the name is the `pub`
-item of another import, or what the compiler or std gives without an import. `min`, `gcd` and
-`clamp` came after 0.10.8: a function without `pub` of such a name keeps it in this release, with
-the warning.
+item of another import, what a std module of an import gives, also one that it gives on
+(`write_text` of `import std.fs;`), or what the compiler or std gives without an import. Two
+kinds of a call keep a function without `pub` in this release, with the warning: one of `min`,
+`gcd`, `clamp`, `vec_free` or `vec_zeroed`, which came after 0.10.8, and one that the function of
+std does not take, as `sha256(3)`. Where two files have the function and neither gives it out, a
+call of another file means none of them (`E2003`).
+
+The native image has one function for a name. Where a file calls a function of std or of the
+compiler, and another file of the program has one with its name that the call does not mean, the
+native build refuses the program (`scope.private_function_name`): give that function another name.
 
 `{ a }` in a `let` or a constant without a written type, an argument or a `return` is a
 set of one element where
@@ -835,11 +842,12 @@ with the status 77 for an `i` below 0 or from `__mind_argc()` on, on every
 backend. `__mind_argc` and `__mind_argv` lower on the MLIR backend. On the native backend only the self-host compiler
 lowers them today: `mindc build --backend native` does not admit them yet.
 
-`E2003` also refuses a call of a std function that no build has. A function without `pub` of
-`std.vec`, `std.map` or `std.string` is a part of that module alone. `now_ns` of `std.time` calls a
-symbol that no back end has: call `hio_now_unix()` of `std.https_io` for the seconds of the system
-clock, or `hio_now_mono_ms()` for the milliseconds of a duration. `mindc check` and each build
-refuse the call. `--emit-mic3` and `--emit-evidence` run nothing and keep a call of `now_ns`.
+`E2003` also refuses a call of a std function that the build does not have. A function without `pub` of
+`std.vec`, `std.map` or `std.string` is a part of that module alone. `now_ns` of `std.time` is built
+by the native back end alone (`mindc build --backend native`). `mindc check` and the MLIR build
+refuse the call: there, call `hio_now_unix()` of `std.https_io` for the seconds of the system
+clock, or `hio_now_mono_ms()` for the milliseconds of a duration. `--emit-mic3` and
+`--emit-evidence` run nothing and keep a call of `now_ns`.
 
 `E2042` refuses a file that imports a local, non-`std` module when no
 `Mind.toml` governs it (in its directory or a parent). `mindc build <file>`

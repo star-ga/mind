@@ -206,6 +206,14 @@ impl ProjectScope {
         );
         guard
     }
+
+    /// [`Self::install`] for a route that asks what a call means in the objects of a build
+    /// (`link_names::open_for_check`).
+    pub(crate) fn install_with_names(&self) -> ProjectTableGuard {
+        let linked = self.linked_sources();
+        let files = linked.map(|s| (s.module_path().to_string(), s.source()));
+        self.install().with_names(&files.collect::<Vec<_>>())
+    }
 }
 
 thread_local! {
@@ -241,7 +249,7 @@ impl Drop for ConstsGuard {
 pub fn install_for_check(files: &[(PathBuf, String)]) -> Result<ProjectTableGuard> {
     if files.len() == 1 {
         match discover_with_source(&files[0].0, DEFAULT_TARGET_BLOCK, &files[0].1)? {
-            Discovery::Project(scope) => return Ok(scope.install()),
+            Discovery::Project(scope) => return Ok(scope.install_with_names()),
             Discovery::MissingProject(imports) => anyhow::bail!("{}", missing_project(&imports)),
             Discovery::SingleTranslationUnit => {}
         }
@@ -251,14 +259,16 @@ pub fn install_for_check(files: &[(PathBuf, String)]) -> Result<ProjectTableGuar
         .map(|(path, _)| path.clone())
         .collect::<Vec<_>>();
     let source_root = common_ancestor_dir(&paths);
-    let parsed = files
+    let named = files.iter().map(|(path, source)| {
+        let name = folder::module_name(path, &paths, &source_root);
+        (name, source.as_str())
+    });
+    let named: Vec<(String, &str)> = named.collect();
+    let parsed = named
         .iter()
-        .filter_map(|(path, source)| {
-            let module = crate::parser::parse(source).ok()?;
-            Some((folder::module_name(path, &paths, &source_root), module))
-        })
+        .filter_map(|(name, source)| Some((name.clone(), crate::parser::parse(source).ok()?)))
         .collect();
-    Ok(install_parsed(parsed))
+    Ok(install_parsed(parsed).with_names(&named))
 }
 
 /// Gives a file of a check of several `files` its module name while the guard lives. The scope of
@@ -275,11 +285,7 @@ pub(crate) fn shared_names(
 }
 
 fn install_parsed(project_modules: Vec<(String, Module)>) -> ProjectTableGuard {
-    let files = project_modules
-        .iter()
-        .map(|(path, module)| (path.clone(), module));
-    let files: Vec<(String, &Module)> = files.collect();
-    let mut parsed = crate::project::stdlib::parsed_stdlib_modules_of(&files);
+    let mut parsed = crate::project::stdlib::parsed_stdlib_modules_of(&project_modules);
     parsed.extend(project_modules);
     let refs: Vec<(String, &Module)> = parsed
         .iter()
@@ -297,9 +303,15 @@ pub struct ProjectTableGuard {
     _collision_imports: Option<super::active_module_table::CollisionImportsGuard>,
     _module_path: Option<crate::qualified_enums::ModuleGuard>,
     _consts: Option<ConstsGuard>,
+    _names: Option<super::LinkedUnitScope>,
 }
 
 impl ProjectTableGuard {
+    fn with_names(mut self, files: &[(String, &str)]) -> Self {
+        self._names = super::link_names::open_for_check(files);
+        self
+    }
+
     pub(crate) fn install(table: super::module_table::ModuleTable) -> Self {
         Self {
             _guard: super::active_module_table::Guard::install_legacy(table),
@@ -308,6 +320,7 @@ impl ProjectTableGuard {
             _collision_imports: None,
             _module_path: None,
             _consts: None,
+            _names: None,
         }
     }
 
@@ -335,6 +348,7 @@ impl ProjectTableGuard {
             _collision_imports: None,
             _module_path: None,
             _consts: None,
+            _names: None,
         }
     }
 
@@ -351,6 +365,7 @@ impl ProjectTableGuard {
             _collision_imports: None,
             _module_path: Some(crate::qualified_enums::ModuleGuard::install(module_path)),
             _consts: None,
+            _names: None,
         }
     }
 }

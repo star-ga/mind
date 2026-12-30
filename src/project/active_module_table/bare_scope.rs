@@ -24,6 +24,14 @@ pub(super) fn functions<'a>(
     owner: Option<&str>,
     captured: &Option<BTreeSet<String>>,
 ) -> Vec<(&'a str, &'a ExportedFn)> {
+    // The export list of the file leaves its own function out of the table: no other one answers.
+    let own = owner.and_then(|owner| table.get(owner));
+    let of_file = |(_, f): &(&str, &ExportedFn)| {
+        own.is_some_and(|m| m.unexported_fns.iter().any(|kept| *kept == f.name))
+    };
+    if candidates.first().is_some_and(of_file) {
+        return Vec::new();
+    }
     let keep = |visible: &dyn Fn(&str) -> bool| -> Vec<_> {
         let kept = candidates.iter().filter(|(module, _)| visible(module));
         kept.copied().collect()

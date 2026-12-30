@@ -8,7 +8,9 @@
 //!
 //! Mutants, each one turns its test red: `SourceSpelling::is_pub` that is always true;
 //! `owned_consts::keep_given` that keeps all; `imported_alias` for each type;
-//! `resolve_typecheck_imports` without the item; `private_items::check` that returns at once.
+//! `resolve_typecheck_imports` without the item; `private_items::check` that returns at once;
+//! `asked` that is not kept (the second call); `open_for_check` that opens nothing; the enum of a
+//! variant that is asked for as a call; `kept_by_all` that gives one of several files.
 
 #![cfg(all(
     unix,
@@ -18,7 +20,7 @@
 ))]
 
 mod common;
-use common::name_rows::{Files, gives, refused, tested, warned};
+use common::name_rows::{Files, both, gives, refused, tested, warned};
 
 fn main_of(imports: &str, body: &str) -> String {
     format!("{imports}fn main() -> i64 {{ {body} return 0; }}\n")
@@ -361,4 +363,142 @@ fn a_use_of_a_type_is_no_use_of_a_function_with_its_name() {
         gives(row, &main, &[("a", own)], "3");
         warned(row, &main, &[("a", own)], "private_item", said);
     }
+}
+
+/// A call that only a function without `pub` of another file takes keeps the value that it had in
+/// 0.10.8, with the warning, in `mindc check`, `mindc test` and both builds: also the second call, a
+/// name that the runtime has since then, and a call that the function of std does not take.
+#[test]
+fn a_lone_function_without_pub_keeps_its_calls() {
+    let hid = "fn hid(n: i64) -> i64 { return n + 40; }\n";
+    let late = "fn vec_free(v: i64) -> i64 { return v - 6; }\n\
+                fn vec_zeroed(n: i64) -> i64 { return n + 1; }\n\
+                pub fn k() -> i64 { return vec_free(vec_zeroed(6)); }\n";
+    let list = "import std.vec;\nfn f() -> i64 { let v: Vec = vec_push(vec_new(), 4); return v.free(); }\n";
+    let descriptor = "fn f() -> i64 { let n: i64 = is_dir_fd(3, 4); return n; }\n";
+    let count = "fn vec_len(v: i64) -> i64 { return v + 40; }\n";
+    let rows = [
+        ("once", "", "hid(1)", "hid", hid, 41, true),
+        ("twice", "", "hid(1) + hid(2)", "hid", hid, 83, true),
+        (
+            "late",
+            "",
+            "vec_free(vec_zeroed(6))",
+            "vec_free",
+            late,
+            1,
+            true,
+        ),
+        (
+            "late_beside_std",
+            "import std.vec;\n",
+            "vec_free(vec_zeroed(6))",
+            "vec_zeroed",
+            late,
+            1,
+            true,
+        ),
+        (
+            "late_method",
+            list,
+            "f()",
+            "vec_free",
+            "fn vec_free(v: i64) -> i64 { return 77; }\n",
+            77,
+            false,
+        ),
+        (
+            "other_count_than_std",
+            "import std.sha256;\n",
+            "sha256(3)",
+            "sha256",
+            "fn sha256(v: i64) -> i64 { return v + 40; }\n",
+            43,
+            true,
+        ),
+        (
+            "other_count_than_the_runtime",
+            descriptor,
+            "f()",
+            "is_dir_fd",
+            "fn is_dir_fd(a: i64, b: i64) -> i64 { return a * 10 + b; }\n",
+            34,
+            true,
+        ),
+        (
+            "number_for_a_list",
+            "",
+            "vec_len(3)",
+            "vec_len",
+            count,
+            43,
+            true,
+        ),
+    ];
+    for (row, head, call, name, side, want, native) in rows {
+        let files: Files = &[("a", side)];
+        let main = main_of(&format!("import a;\n{head}"), &format!("print({call});"));
+        let row = format!("lone_{row}");
+        let check = if native { both } else { gives };
+        check(&row, &main, files, &want.to_string());
+        let said = format!("`{name}` of `a` has no `pub`");
+        warned(&row, &main, files, "private_item", &said);
+        let test = format!("import a;\n{head}#[test]\nfn t() {{ assert {call} == {want}; }}\n");
+        tested(&format!("{row}_test"), &test, files, 1);
+    }
+    // The call that std takes means std, and nothing is said.
+    let body = "let v: array<i64> = [1, 2, 3]; print(vec_len(v));";
+    let main = main_of("import a;\n", body);
+    gives("lone_not_meant", &main, &[("a", count)], "3");
+    warned("lone_not_meant", &main, &[("a", count)], "", "");
+}
+
+/// `Option::Some(3)` stands as a call, and `Option` in it is a type: a function without `pub` of
+/// another file with that name is not in its way, whether one file has it or two.
+#[test]
+fn a_function_with_the_name_of_an_enum_is_not_asked_for_a_variant() {
+    let side = |g: &str, n: i64| {
+        format!(
+            "fn Option(n: i64) -> i64 {{ return n + {n}; }}\npub fn {g}() -> i64 {{ return Option(1); }}\n"
+        )
+    };
+    let (a, b) = (side("g", 40), side("h", 50));
+    let made = "let o: Option<i64> = Option::Some(3); print(o.unwrap_or(9)); print(g());";
+    let files: Files = &[("a", &a)];
+    let one = main_of("import a;\n", made);
+    gives("enum_name_one", &one, files, "3 41");
+    warned("enum_name_one", &one, files, "", "");
+    let files: Files = &[("a", &a), ("b", &b)];
+    let two = main_of(BOTH, &format!("{made} print(h());"));
+    gives("enum_name_two", &two, files, "3 41 51");
+    warned("enum_name_two", &two, files, "", "");
+}
+
+/// Two files have the function and neither gives it out: no call of another file means one of them,
+/// also as a method, and the message names both.
+#[test]
+fn a_function_without_pub_in_two_files_takes_no_call() {
+    let hid = |n: i64| format!("fn hid(x: i64) -> i64 {{ return x + {n}; }}\n");
+    let (a, b) = (hid(1), hid(2));
+    let main = main_of(BOTH, "print(hid(1));");
+    let said = "`hid` has no `pub` in `a` and `b`";
+    refused(
+        "two_files_call",
+        &main,
+        &[("a", &a), ("b", &b)],
+        "E2003",
+        said,
+    );
+    let list = "pub struct List { n: i64 }\npub fn mk() -> List { return List { n: 4 }; }\n\
+                fn list_add(l: List, x: i64) -> i64 { return l.n + x; }\n";
+    let other = "fn list_add(l: i64, x: i64) -> i64 { return l - x; }\n";
+    let main = main_of(BOTH, "let l = a.mk(); print(l.add(3));");
+    let said = "`list_add` has no `pub` in `a` and `b`";
+    refused(
+        "two_files_method",
+        &main,
+        &[("a", list), ("b", other)],
+        "E2003",
+        said,
+    );
 }

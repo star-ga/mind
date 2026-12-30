@@ -70,14 +70,15 @@ declaration (typed by its ABI classes under a compiler carrying `nbextc01`; the
 compiler decides which symbols exist), std seed function, compiler intrinsic. A name
 that more than one tier defines refuses `lane.call.ambiguous`; the order never
 picks a winner. The seed tier of a user call holds only what the program imports
-(below), so a program is refused for a name of std only when it imports that name
-and defines it too.
+(below) and does not define itself.
 
 ## The names of a program beside those of std
 
-A program may define each name of std that it does not import: a function, a type or
+A program may define each name of std, also one that it imports: a function, a type or
 a constant. Its own calls mean its own definition, and a seed body keeps the one of
-std, as in the MLIR build:
+std, as in the MLIR build. So a new function of std stops no program that has one of its
+name. The image has one function for a name: where another file of the program calls the one
+of std, the build refuses the program (`scope.private_function_name`).
 
 ```mind
 import std.sha256;

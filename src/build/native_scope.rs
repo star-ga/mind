@@ -592,8 +592,8 @@ pub(crate) fn refuse_non_seed_std_imports(
 /// which the verdict followed. The checker and the wire image must see one snapshot, and the CLI
 /// cannot show it: there capture and validation happen in the same instant.
 ///
-/// Uses `scope.install()`, the guard the ProjectScope built at capture, carrying
-/// its table, enums and canonical module identities. Not `install_for_check`:
+/// Uses `scope.install_with_names()`, the guard the ProjectScope built at capture, carrying
+/// its table, enums and canonical module identities, and what a call means in an MLIR build. Not `install_for_check`:
 /// that rediscovers from disk for a single file and rebuilds module paths from
 /// `common_ancestor_dir` for several, so either branch can disagree with the
 /// capture this bridge emits.
@@ -602,7 +602,7 @@ pub(crate) fn validate_captured(
     sources: &[NativeSource],
     scope: &crate::project::single_file_scope::ProjectScope,
 ) -> Result<(), ScopeRefusal> {
-    let _guard = scope.install();
+    let _guard = scope.install_with_names();
     for src in sources {
         // Each captured source is checked AS ITSELF. Owner-qualified resolution
         // reads an ambient current module, so without this every module in the

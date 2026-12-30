@@ -11,7 +11,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::ast::{Module, Node};
 use crate::project::stdlib::{IMPLICIT_STD_MODULES, bundled_module_ast};
-use crate::test::std_import_fns::std_link_set::AMBIENT_STD;
+use crate::test::std_import_fns::std_link_set::{AMBIENT_STD, runtime_stands_first};
 use crate::type_checker::resolve::{BARE_BUILTINS, std_names::declares_fn_without_import};
 
 /// The functions of one module: name and `pub`, or listed by its `export { ... }`.
@@ -56,6 +56,12 @@ fn functions(module: &Module) -> Defs {
 /// runtime has. A MIND function of such a module (`std.io`) asks for the import.
 pub(crate) fn given_without_import(name: &str, runtime: bool) -> bool {
     runtime && declares_fn_without_import(name) && !asks_for_import(name)
+}
+
+/// [`given_without_import`], and before a function of the program without `pub`: what `mindc check`
+/// has, where no objects of a build answer.
+pub(crate) fn std_answers(name: &str) -> bool {
+    given_without_import(name, runtime_stands_first(name))
 }
 
 /// Is `name` a `pub` MIND function of a std module that a file has to import?

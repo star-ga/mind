@@ -13,6 +13,7 @@ use super::{NativeSource, ScopeRefusal, captured_text, refuse};
 use crate::ast::{Module, Node};
 use crate::project::active_module_table::{FileScopeGuard, lookup_visible_fn_owned};
 use crate::project::free_names;
+use crate::project::link_names::FileScope;
 use crate::qualified_enums::ModuleGuard;
 use crate::type_checker::nerve_walk::walk;
 use crate::type_checker::resolve::BARE_BUILTINS;
@@ -59,6 +60,7 @@ pub(super) fn check(sources: &[NativeSource]) -> Result<(), ScopeRefusal> {
     for (caller, own, module) in &all {
         let _owner = ModuleGuard::install(caller.to_string());
         let _file = FileScopeGuard::install(module);
+        let _calls = FileScope::install(module);
         for name in called(module) {
             let mut others = all.iter().filter(|(_, of, _)| of.contains_key(name));
             let Some((owner, of, _)) = others.next().filter(|_| !own.contains_key(name)) else {

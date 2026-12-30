@@ -1563,11 +1563,7 @@ fn compile_sources(
                 own.push((key, m));
             }
         }
-        let files: Vec<(String, &crate::ast::Module)> = own
-            .iter()
-            .map(|(path, module)| (path.clone(), module))
-            .collect();
-        let mut parsed = stdlib::parsed_stdlib_modules_of(&files);
+        let mut parsed = stdlib::parsed_stdlib_modules_of(&own);
         let std_count = parsed.len();
         parsed.extend(own);
         let refs: Vec<(String, &crate::ast::Module)> =

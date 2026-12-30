@@ -287,8 +287,11 @@ pub fn parsed_stdlib_modules_for(program: &Module) -> Vec<(String, Module)> {
 
 /// [`parsed_std_modules`] for the imports of `files`, each with its module path: the std modules a
 /// compile of that program loads.
-pub(crate) fn parsed_stdlib_modules_of(files: &[(String, &Module)]) -> Vec<(String, Module)> {
-    let given = given_on::joined(files, declared_std_module);
+pub(crate) fn parsed_stdlib_modules_of(
+    files: &[(String, impl std::borrow::Borrow<Module>)],
+) -> Vec<(String, Module)> {
+    let files: Vec<given_on::File> = files.iter().map(|(p, m)| (p.clone(), m.borrow())).collect();
+    let given = given_on::joined(&files, declared_std_module);
     let roots = files.iter().flat_map(|(_, file)| std_import_roots(file));
     parsed_std_modules(roots.chain(given))
 }

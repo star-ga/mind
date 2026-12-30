@@ -2,10 +2,10 @@
 // Licensed under the Apache License, Version 2.0.
 // Part of the MIND project (Machine Intelligence Native Design).
 
-//! The public functions of std that no build has: each one calls a runtime symbol that no back end
-//! registers.
+//! The public functions of std that no MLIR build has: each one calls a runtime symbol that only the
+//! native back end has.
 //!
-//! `mindc check` and each build of a runnable artifact refuse a call of one by its name (E2003).
+//! `mindc check` and each MLIR build of a runnable artifact refuse a call of one by its name (E2003).
 //! `--emit-mic3` and `--emit-evidence` run nothing and keep the call: a label of determinism is
 //! read from it. A module with nothing else gets no object, so an import of it alone builds.
 
@@ -49,8 +49,8 @@ pub(crate) fn calls(module: &Module, src: &str, file: Option<&str>) -> Vec<Diagn
                 return;
             }
             let text = format!(
-                "`{name}` of `{of}` is in no build: it calls `{symbol}`, which no back end has; \
-                 {instead}"
+                "`{name}` of `{of}` is in no build of the MLIR back end: it calls `{symbol}`, which \
+                 only the native one has; {instead}"
             );
             let code = resolve::UNKNOWN_CALL_CODE;
             found.push(diag_from_span(src, file, text, span, code));

@@ -23,6 +23,12 @@ impl Unit {
     }
 }
 
+/// Without the objects of a build no route has another answer than the module table.
+#[cfg(feature = "cross-module-imports")]
+pub(crate) fn open_for_check(_files: &[(String, &str)]) -> Option<super::LinkedUnitScope> {
+    None
+}
+
 pub(crate) struct FileScope;
 
 impl FileScope {
