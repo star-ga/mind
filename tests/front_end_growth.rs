@@ -15,6 +15,8 @@ use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
 use std::fmt::Write;
 
+use libmind::diagnostics::{Diagnostic, Severity};
+
 struct Counting;
 
 thread_local! {
@@ -47,15 +49,22 @@ fn counted<T>(work: impl FnOnce() -> T) -> (T, usize) {
     (value, COUNT.get() - before)
 }
 
-/// The allocations of the check and of the lowering of `source`.
-fn cost(source: &str) -> [usize; 2] {
+/// The allocations of the check and of the lowering of `source`, and whether both take it. A
+/// warning is no refusal.
+fn work(source: &str) -> ([usize; 2], bool) {
     let module = libmind::parser::parse(source).expect("the program parses");
     let (found, check) =
         counted(|| libmind::type_checker::check_module_types(&module, source, &Default::default()));
-    assert!(found.is_empty(), "{found:?}");
+    let refused = |one: &Diagnostic| one.severity == Severity::Error;
     let (ir, lower) = counted(|| libmind::eval::lower_to_ir(&module));
-    ir.expect("the program lowers");
-    [check, lower]
+    ([check, lower], !found.iter().any(refused) && ir.is_ok())
+}
+
+/// [`work`] of a program that both take.
+fn cost(source: &str) -> [usize; 2] {
+    let (cost, taken) = work(source);
+    assert!(taken, "refused: {source}");
+    cost
 }
 
 /// How many times the work of `n` parts the work of `4 * n` parts is, for the check and for the
@@ -136,6 +145,17 @@ fn branches(n: usize) -> String {
     format!("fn main() -> i64 {{\n    let mut s: i64 = 0;\n{locals}{ifs}    return s;\n}}\n")
 }
 
+/// Each line writes a record where another one of the same layout is declared: a build says so.
+fn records_of_another_type(n: usize) -> String {
+    let lines = repeated(n, |out, i| {
+        writeln!(out, "    let q{i} = B {{ x: s }};\n    s = s + of(q{i});").unwrap();
+    });
+    format!(
+        "struct A {{ x: i64 }}\nstruct B {{ x: i64 }}\nfn of(a: A) -> i64 {{\n    return a.x;\n}}\n\
+         fn main() -> i64 {{\n    let mut s: i64 = 0;\n{lines}    return s;\n}}\n"
+    )
+}
+
 /// The allocations of one compile of `source` when the tables of std are made.
 fn compiled(source: &str) -> usize {
     let compile = || libmind::compile_source(source, &Default::default());
@@ -181,6 +201,16 @@ fn four_times_the_constants_with_a_function_take_about_four_times_the_work() {
 #[test]
 fn four_times_the_locals_and_the_branches_take_about_four_times_the_work() {
     within("branches", branches, 100, [500, 500]);
+}
+
+#[test]
+fn four_times_the_records_of_another_type_take_about_four_times_the_work() {
+    within(
+        "records of another type",
+        records_of_another_type,
+        100,
+        [500, 500],
+    );
 }
 
 /// The work for a program of a few lines, in the build that a user has: the std surface is on.
