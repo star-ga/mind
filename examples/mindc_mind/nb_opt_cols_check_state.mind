@@ -37,7 +37,11 @@ pub fn nbcv_times_bound(cv: i64, leaf: i64) -> i64 {
     let mut n: i64 = 0;
     let mut r: i64 = nbcv_first(cv, 41, leaf);
     while r != 0 {
-        n = n + if nblc_f(r, 4) == 1 { 0 } else { 1 };
+        n = n + if nblc_f(r, 4) == 1 {
+            0
+        } else {
+            1
+        };
         r = nbcv_next(cv, 41, r);
     }
     n
@@ -310,7 +314,11 @@ pub fn nbcv_stays(e: i64, deep: i64) -> i64 {
     ok = ok * nbcv_stays(nblc_f(e, 4) * ((row >> 1) & 1), deep | nbfp_same_word(k, 20));
     ok = ok * nbcv_stays(nblc_f(e, 5) * ((row >> 2) & 1), deep);
     let a: i64 = nblc_f(e, 3 + (row >> 4));
-    let n: i64 = if (row & 24) != 0 { nblc_f(e, 6) } else { 0 };
+    let n: i64 = if (row & 24) != 0 {
+        nblc_f(e, 6)
+    } else {
+        0
+    };
     let mut i: i64 = 0;
     let mut q4: i64 = i < n && ok == 1;
     while q4 == 1 {

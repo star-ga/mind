@@ -27,8 +27,8 @@ fn programs(dir: &Path, all: &mut BTreeSet<String>) {
     }
 }
 
-/// The tool gets the files itself, in one start: `mindc fmt` would give a run with the form of
-/// `a_return_keeps_its_value_on_a_later_line` to the formatter in Rust.
+/// The tool gets the files itself, in one start: `mindc fmt` would give a run with a form that the
+/// parser in MIND does not read to the formatter in Rust.
 #[test]
 fn both_formatters_write_the_same_for_each_program_of_the_tables() {
     let _alone = alone();
@@ -71,11 +71,6 @@ fn compare_the_tables() {
         }
     }
     assert!(written > 3_000, "positive control: {written}");
-    // The one form that the parser in MIND does not read yet. Repair tools/front, do not raise the
-    // number.
-    let ends_a_line = |rest: &str| rest.trim_start_matches(' ').starts_with(['\n', '/']);
-    let is_known = |text: &&&String| text.split("return").skip(1).any(ends_a_line);
-    let new: Vec<_> = other.iter().filter(|text| !is_known(text)).collect();
-    assert_eq!(new, Vec::<&&String>::new());
-    assert!(other.len() <= 15, "{}: {other:?}", other.len());
+    // A form that the parser in MIND does not read: repair tools/front.
+    assert_eq!(other, Vec::<&String>::new(), "{}", other.len());
 }

@@ -49,12 +49,12 @@ fn deep(n: i64, a: i64, b: i64) -> i64 {
                 s = s + ((i * c2 + j) ^ (k * c3));
                 v = v + (s & 15) * c4;
                 if (v & 7) == 3 {
-                    continue;
+                    continue
                 }
                 w = w ^ (v + u);
             }
             if (w & 31) == 30 {
-                break;
+                break
             }
             t = t ^ (w - v);
         }

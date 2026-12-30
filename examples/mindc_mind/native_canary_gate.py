@@ -24,8 +24,8 @@ testdata/native_canaries/SOURCE_NOTES_CLASS.tsv and n_type 1 must not; the count
 the count of any committed version of it. SOURCE_NOTES_STRING.tsv is a second, closed list for the String
 programs that the native lane builds since the 0.10.5 seed (the IR twin has no String function), and
 SOURCE_NOTES_UNIT.tsv a third for the program with a written result `unit` (the twin has no function with no
-result), and SOURCE_NOTES_CONST.tsv a fourth for the constant with a calculation (the twin has no trace of it):
-each of their rows must be a row of every committed version of its list, so a row may only leave.
+result), and SOURCE_NOTES_CONST.tsv a fourth for the constant with a calculation (the twin has no trace of it), and
+SOURCE_NOTES_0109.tsv a fifth for the forms that the native path builds since the 0.10.9 seed: each of their rows must be a row of every committed version of its list, so a row may only leave.
 CONSTRUCTS.tsv names each construct that the native backend builds: a gated canary uses it, or the row has a reason.
 
 `--bless` writes the image and seed columns of gated rows whose only fault is the image or the seed, and

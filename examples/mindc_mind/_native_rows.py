@@ -139,7 +139,7 @@ VALUE_TABLES = {"native_names/ROWS": 365, "native_names/WIDTHS": 166, "native_na
                 "native_match_head/ROWS": 122, "native_match_head/WIDTHS": 349, "native_u64_f64/ROWS": 30, "native_f64_narrow/ROWS": 108, "native_const_list/ROWS": 48, "native_let_tuple/ROWS": 34, "native_crossed/ROWS": 61, "native_div/ROWS": 226, "native_div/NARROW": 204, "native_div/PLACE": 128,
                 "native_loop_const/ROWS": 216, "native_loop_const/MODULES": 124, "native_loop_const/PAIRS": 130, "native_loop_const/LET": 30,
                 "native_unary/ROWS": 58, "native_form_end/ROWS": 61, "native_std_trim/ROWS": 19,
-                "native_let_head/ROWS": 24, "native_array_count/ROWS": 22, "native_line_end/ROWS": 56, "native_type_store/ROWS": 54, "native_guards/ROWS": 6, "native_std_range/ROWS": 54,
+                "native_let_head/ROWS": 24, "native_array_count/ROWS": 22, "native_line_end/ROWS": 79, "native_type_store/ROWS": 54, "native_guards/ROWS": 6, "native_std_range/ROWS": 54,
                 "native_unfinished/ROWS": 79, "native_numbers/ROWS": 339, "native_numbers/PARTS": 91,
                 "native_forms/EXITS": 234, "native_forms/ORDER": 59, "native_forms/NAMES": 194,
                 "native_const_expr/ROWS": 77, "native_for_scope/ROWS": 10, "native_sys_rows/ROWS": 23, "native_return/ROWS": 31, "native_frame_array/ROWS": 49, "native_index_nested/ROWS": 500}
@@ -310,7 +310,7 @@ def check_frame_block(wd) -> int:
 # a callee, and a table that pays in a test build only.
 LOOP_FOLDERS, LOOP_OTHER = {"native_row_test": 58, "native_loop_fill": 42, "native_loop_keep": 48, "native_loop_ahead": 63, "native_masked_copy": 107, "native_loop_turn": 16, "native_print": 8, "native_stop": 4, "native_cols_once": 19}, ("yes_offset_", "yes_one_base", "call_assert", "no_light")
 # The first bytes of a block that reads a table (nb_table_bytes.mind, nb_masked_copy_bytes.mind), and the programs that have it: no other one has.
-LOOP_BLOCKS = {"f20f2cc0f20f58c1418b0483": ("native_loop_ahead/yes_blocks_", "native_masked_copy/yes_beside_fill"), "56574983bb20010000007421660fefc0": ("native_masked_copy/yes_",)}
+WHOLE, LOOP_BLOCKS = b"opt.level.off the whole program", {"f20f2cc0f20f58c1418b0483": ("native_loop_ahead/yes_blocks_", "native_masked_copy/yes_beside_fill"), "56574983bb20010000007421660fefc0": ("native_masked_copy/yes_",)}
 
 
 def loop_run(who, mark: bytes, wd: pathlib.Path, f: pathlib.Path):  # -> the image of program f, what the compiler says about functions that a check refused, and status, output and errors of each run, or "no image", or "time-out"
@@ -337,11 +337,11 @@ def loop_right(st, off, wd: pathlib.Path, f: pathlib.Path) -> bool:
 
 
 def proof_right(clean, st, blind, wd: pathlib.Path, f: pathlib.Path, fn: str) -> str:
-    """A fault in the final code: the proof alone gives fn back (fn `turn`: the check of the turned loop alone, each loop with the fault; `call`: the check of a place that prints or stops; `refused`: the one of its distance or its row, and there is no image; `kept`: a count, and all blocks stay) and that image is right. The answer is the other status or output that the fault gives without the proof (blind), or ""."""
+    """A fault in the final code: the proof alone gives fn back (fn `turn`: the check of the turned loop alone, each loop with the fault; `call`: the check of a place that prints or stops; `refused`: the one of its distance or its row, and the whole program goes back to the level Off; `kept`: a count, and all blocks stay) and that image is right. The answer is the other status or output that the fault gives without the proof (blind), or ""."""
     want, (_, said, back), free = loop_run(clean, _OFF, wd, f)[2], loop_run(st, _FULL, wd, f), loop_run(blind, _FULL, wd, f)[2]
     keys = {"turn": [b"opt.dropped turn"], "call": [b"opt.dropped call"], "kept": [b"opt.dropped call"], "refused": [b"opt.print.call", b"opt.stop.call", b"opt.refused call"]}.get(fn, [f"opt.dropped home {fn}".encode()])
-    said = [s for s in said if fn != "refused" or not s.startswith(b"opt.dropped ")]  # no image: that a check in front of it said no too is no matter
-    alone = {next((k for k in keys if s == k or s.startswith(k + b" ")), s) for s in said} in [{k} for k in keys] and type(want) is type(free) is list and back == ("no image" if fn == "refused" else want)
+    said = said if fn != "refused" else [s for s in said if s != WHOLE and not s.startswith(b"opt.dropped ")] if WHOLE in said else [b"no way back"]  # that a check in front of it said no too is no matter
+    alone = {next((k for k in keys if s == k or s.startswith(k + b" ")), s) for s in said} in [{k} for k in keys] and type(want) is type(free) is list and back == want
     if fn == "kept":
         return "right, with the word" if alone else ""
     return "; ".join(f"status {b[0]} for {a[0]}" if a[0] != b[0] else "other output" for a, b in zip(want, free) if alone and a != b)
@@ -375,13 +375,14 @@ def check_paren_rows(st, wd):
     changes no byte in front of the evidence note (whose hash follows the reference, which tells `-(5)` from `-5`)."""
     rows = rows_of("native_parens/ROWS")
     bad = 0
-    for k, want, src, bare in rows:
+    for k, want, src, bare, *other in rows:
         got = native_exit(st, src.replace("\\n", "\n") + "\n", wd, f"pr_{k}", std=False)
         ok = got[0] == "refused" if want == "REFUSED" else got == ("ok", int(want))
         if ok and bare != "-":
             twin = native_exit(st, bare.replace("\\n", "\n") + "\n", wd, f"pb_{k}", std=False)
-            ok = twin == got and code_bytes(wd / f"pr_{k}.nat") == code_bytes(wd / f"pb_{k}.nat")
-            got = got + ("" if ok else f"without parentheses: {twin}",)
+            same = twin == got and code_bytes(wd / f"pr_{k}.nat") == code_bytes(wd / f"pb_{k}.nat")
+            ok = twin == got and same != (other == ["other code"])
+            got = got + ("" if ok else f"without parentheses: {twin}, {'equal' if same else 'other'} code",)
         bad += not ok
         if not ok:
             print(f"  FAIL  paren row {k}: native={got} want={want}")

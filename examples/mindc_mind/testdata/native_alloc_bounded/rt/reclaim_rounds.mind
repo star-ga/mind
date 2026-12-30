@@ -97,12 +97,12 @@ fn walk(x: i64) -> i64 {
         let s: i64 = hd & (0 - 8);
         let fr: i64 = hd & 1;
         if ((hd / 2) & 1) != pf {
-            __mind_store_i64(x + 16, __mind_load_i64(x + 16) + 1);
+            __mind_store_i64(x + 16, __mind_load_i64(x + 16) + 1)
         }
         if fr == 1 {
             __mind_store_i64(x, __mind_load_i64(x) + 1);
             if __mind_load_i64(h + s) != s {
-                __mind_store_i64(x + 16, __mind_load_i64(x + 16) + 1000);
+                __mind_store_i64(x + 16, __mind_load_i64(x + 16) + 1000)
             }
         }
         pf = fr;
@@ -114,10 +114,10 @@ fn walk(x: i64) -> i64 {
         };
     }
     if h != top {
-        __mind_store_i64(x + 16, __mind_load_i64(x + 16) + 1000000);
+        __mind_store_i64(x + 16, __mind_load_i64(x + 16) + 1000000)
     }
     if pf == 1 {
-        __mind_store_i64(x + 16, __mind_load_i64(x + 16) + 100000);
+        __mind_store_i64(x + 16, __mind_load_i64(x + 16) + 100000)
     }
     __mind_load_i64(x + 16)
 }
@@ -151,8 +151,16 @@ fn lists(g: i64, x: i64) -> i64 {
     let top: i64 = nb_arena_addr() + 8 + __mind_load_i64(nb_arena_addr());
     let mut e: i64 = 0;
     let mut n: i64 = 0;
-    let mut k: i64 = if g == 1 { 80 } else { 0 };
-    let end: i64 = if g == 1 { 512 } else { 64 };
+    let mut k: i64 = if g == 1 {
+        80
+    } else {
+        0
+    };
+    let end: i64 = if g == 1 {
+        512
+    } else {
+        64
+    };
     while k < end {
         let mut d: i64 = __mind_load_i64(page() + k * 8);
         let mut pv: i64 = 0;
@@ -274,7 +282,11 @@ fn main() -> i64 {
     let z: i64 = __mind_alloc(504);
     let y: i64 = __mind_alloc(8);
     let _z: i64 = __mind_free(z);
-    let h: i64 = if __mind_load_i64(page() + 520) != 0 { 0 } else { 1 };
+    let h: i64 = if __mind_load_i64(page() + 520) != 0 {
+        0
+    } else {
+        1
+    };
     __mind_store_i64(s, 99);
     let mut e: i64 = 0;
     let mut k: i64 = 0;
@@ -288,7 +300,11 @@ fn main() -> i64 {
                 let _a: i64 = show(b);
             }
         }
-        k = if first != 0 { 20000 } else { k + 1 };
+        k = if first != 0 {
+            20000
+        } else {
+            k + 1
+        };
     }
     let _a: i64 = show(e);
     let _b: i64 = show(first);

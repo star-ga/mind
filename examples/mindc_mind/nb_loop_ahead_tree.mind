@@ -120,7 +120,11 @@ pub fn nbau_run(tx: i64, r: i64, ah: i64, tf: i64) -> i64 {
     let go: i64 = nbfn_list(5);
     let _n: i64 = nbfn_add(go, nbfn_let(tx, 6, nbah_cut(tx, ah, nbah_less())));
     let _k: i64 = nbfn_add(go, nbfn_let(tx, 2, __mind_load_i64(ah + 16)));
-    let more: i64 = if tf == 0 { nbau_loops(tx, r, ah, go) } else { nbau_blocks(tx, r, ah, tf, go) };
+    let more: i64 = if tf == 0 {
+        nbau_loops(tx, r, ah, go)
+    } else {
+        nbau_blocks(tx, r, ah, tf, go)
+    };
     let run: i64 = nbfn_list(2);
     let _e: i64 = nbfn_add(run, nbfn_let(tx, 5, nbah_end(tx, ah)));
     let _g: i64 = nbfn_add(run, nbfn_if(nbau_and(nbah_guard(tx, ah, nbff_w(r, 2), tf), more), nbfn_block(go), 0));
@@ -139,13 +143,21 @@ pub fn nbau_size(r: i64, ah: i64) -> i64 {
 // table, when the table does not pay, or when the ranges are too large to write out.
 pub fn nbfl_front(tx: i64, r: i64) -> i64 {
     let ah: i64 = nbah_find(tx, r);
-    let tf: i64 = if ah == 0 { 0 } else { nbtf_find(r, ah) };
+    let tf: i64 = if ah == 0 {
+        0
+    } else {
+        nbtf_find(r, ah)
+    };
     let bytes: i64 = (nbff_w(r, 2) + 1) * nbau_size(r, ah);
     if bytes > nbfb_max() {
         return 0;
     }
     let l: i64 = nbfn_list(56);
-    let least: i64 = if ah == 0 { nbfg_least(r) } else { nbah_least(tf) };
+    let least: i64 = if ah == 0 {
+        nbfg_least(r)
+    } else {
+        nbah_least(tf)
+    };
     if least == 0 {
         return 0;
     }
@@ -157,7 +169,11 @@ pub fn nbfl_front(tx: i64, r: i64) -> i64 {
     }
     let size: i64 = __mind_load_i64(tx + 32);
     __mind_store_i64(size + 24, nbfa_max(ast_child0(size), bytes));
-    let run: i64 = if ah == 0 { nbfl_run(tx, r) } else { nbau_run(tx, r, ah, tf) };
+    let run: i64 = if ah == 0 {
+        nbfl_run(tx, r)
+    } else {
+        nbau_run(tx, r, ah, tf)
+    };
     let _r: i64 = nbfn_add(l, nbfn_if(c, run, 0));
     nbfn_if(nbfl_enough(r, least), nbfn_block(l), 0)
 }

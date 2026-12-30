@@ -9,6 +9,7 @@
 
 import nb_ast;
 import nb_div;
+import nb_opt_call_index;
 import nb_opt_disp;
 import nb_opt_licm_facts;
 import nb_paren;
@@ -103,7 +104,7 @@ pub fn nbob_same(buf: i64, a: i64, b: i64) -> i64 {
     if ast_aux(a) != ast_aux(b) {
         return 0;
     }
-    nbob_same(buf, ast_child0(a), ast_child0(b)) * nbob_same(buf, ast_child1(a), ast_child1(b))
+    nbob_same(buf, ast_child1(a), ast_child1(b)) && nbob_same(buf, ast_child0(a), ast_child0(b))
 }
 
 // ---- a value that is calculated again ----
@@ -210,4 +211,93 @@ pub fn nbob_rest(buf: i64, e: i64, sum: i64) -> i64 {
 // Such a node with the hidden name h of its quotient: x - h * c.
 pub fn nbob_from(e: i64, h: i64) -> i64 {
     nbl_with(nbl_with(e, 6, op_sub()), 4, nbl_with(nbl_with(e, 6, op_mul()), 3, h))
+}
+
+// ---- how often a value stands in the function ----
+// A table: the number of its slots less 1, then the slots. Each operation of the function adds 1 and, 20 bits
+// higher, its key to the slot of the key. Two operations that are written the same way have one key: nbob_once
+// says 1 only when the value stands at one place at most, and then nobody has to look for a second one. The key
+// leaves the operator out: `x / c` and `x % c` count together.
+pub fn nbob_counts(body: i64) -> i64 {
+    // The bytes of the text and the nodes that came from callees: more than the operations.
+    let k: i64 = nbix_slots(ast_span_hi(body) - ast_span_lo(body) + ast_child2(body) % nbi_done(), 64);
+    let t: i64 = __mind_alloc(k * 8 + 8);
+    let mut i: i64 = 0;
+    while i < k {
+        __mind_store_i64(t + 8 + i * 8, 0);
+        i = i + 1;
+    }
+    __mind_store_i64(t, k - 1);
+    t
+}
+pub fn nbob_slot(tab: i64, key: i64) -> i64 {
+    tab + 8 + ((key ^ (key >> 15)) & __mind_load_i64(tab)) * 8
+}
+// 1 iff at most one operation of the function has the key of e: the slot holds none or one, or two whose keys
+// are not both this one. Keys in one slot that this cannot tell apart cost time and no answer.
+pub fn nbob_once(buf: i64, tab: i64, e: i64) -> i64 {
+    let key: i64 = nbob_key(buf, tab, e, 0);
+    let all: i64 = __mind_load_i64(nbob_slot(tab, key));
+    let n: i64 = all & 1048575;
+    if n < 2 {
+        return 1;
+    }
+    if n > 2 {
+        return 0;
+    }
+    (all != 2 * nbob_unit(key)) as i64
+}
+pub fn nbob_unit(key: i64) -> i64 {
+    1 + key * 1048576
+}
+// The key of e. Each operation in e goes into the table `by` times (1, -1 to take it out, 0 to ask); the walk
+// goes where nbob_x goes.
+pub fn nbob_key(buf: i64, tab: i64, e: i64, by: i64) -> i64 {
+    if e == 0 {
+        return 0;
+    }
+    let k: i64 = ast_kind(e);
+    if k == ast_ident() {
+        return nbix_hash(buf, ast_span_lo(e), ast_span_hi(e)) & 4294967295;
+    }
+    if k == ast_int_lit() {
+        return nb_div_lit(e, buf) & 4294967295;
+    }
+    if k == ast_call() {
+        return nbob_key_in(buf, tab, ast_child1(e), ast_aux(e), by);
+    }
+    if k == ast_block() {
+        return nbob_key_in(buf, tab, ast_child0(e), ast_aux(e), by);
+    }
+    if (k - ast_let()) * (k - ast_assign()) == 0 {
+        return nbob_key(buf, tab, ast_child2(e), by);
+    }
+    if (k - ast_return()) * (k - ast_paren()) * (k - ast_neg()) * (k - ast_not()) * (k - ast_cast()) == 0 {
+        return nbob_key(buf, tab, ast_child0(e), by);
+    }
+    if (k - ast_binop()) * (k - ast_while()) * (k - ast_if()) != 0 {
+        return 0;
+    }
+    let a: i64 = nbob_key(buf, tab, ast_child0(e), by);
+    let b: i64 = nbob_key(buf, tab, ast_child1(e), by);
+    if k == ast_if() {
+        return nbob_key(buf, tab, ast_child2(e), by);
+    }
+    let key: i64 = (a * 1000003 + b * 37 + 1) & 4294967295;
+    let slot: i64 = nbob_slot(tab, key);
+    __mind_store_i64(slot, __mind_load_i64(slot) + by * nbob_unit(key));
+    key
+}
+pub fn nbob_key_in(buf: i64, tab: i64, a: i64, n: i64, by: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < n {
+        let _k: i64 = nbob_key(buf, tab, __mind_load_i64(a + i * 8), by);
+        i = i + 1;
+    }
+    0
+}
+// The n statements at `old` become the ones at `new`, and a `let` of `sum` stands in front of them.
+pub fn nbob_recount(buf: i64, tab: i64, sum: i64, old: i64, new: i64, n: i64) -> i64 {
+    let _s: i64 = nbob_key(buf, tab, sum, 1);
+    nbob_key_in(buf, tab, old, n, 0 - 1) + nbob_key_in(buf, tab, new, n, 1)
 }

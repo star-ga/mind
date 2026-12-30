@@ -64,7 +64,11 @@ pub fn nbcv_state(cv: i64, go: i64) -> i64 {
         return nbcv_no(cv, 330);
     }
     let fill: i64 = nbfc_stmt(go, 2);
-    let right: i64 = if nbfc_is(fill, 16) == 1 { nbcy_fill(cv, fill) } else { nbcv_table(cv, fill) };
+    let right: i64 = if nbfc_is(fill, 16) == 1 {
+        nbcy_fill(cv, fill)
+    } else {
+        nbcv_table(cv, fill)
+    };
     if right == 0 {
         return 0;
     }
@@ -115,7 +119,11 @@ pub fn nbcv_draws_when(cv: i64, e0: i64, sum: i64, low: i64, high: i64) -> i64 {
 // (waits - 1). Any more of them only draw sooner.
 pub fn nbcv_one_draw(cv: i64, s: i64) -> i64 {
     let b: i64 = nbcv_then(s, 2);
-    let c: i64 = if b == 0 { 0 } else { nbfp_skip(nblc_f(s, 3)) };
+    let c: i64 = if b == 0 {
+        0
+    } else {
+        nbfp_skip(nblc_f(s, 3))
+    };
     if nbfc_is(c, 3) == 0 {
         return nbcv_no(cv, 340);
     }

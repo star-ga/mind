@@ -1,23 +1,32 @@
 // DOES NOT FIRE. The load with the step of 192 bytes runs only for some keys.
 fn sum(at: i64, n: i64) -> i64 {
     let mut s = 1469598103934665603;
-    for i in 0..n { s = (s ^ (__mind_load_i8(at + i) & 255)) * 1099511628211; }
+    for i in 0..n {
+        s = (s ^ (__mind_load_i8(at + i) & 255)) * 1099511628211;
+    }
     return s;
 }
 fn table(n: i64) -> i64 {
     let t = __mind_alloc(n);
-    for i in 0..n { __mind_store_i8(t + i, (i * 73 + i / 192 * 149) % 251); }
+    for i in 0..n {
+        __mind_store_i8(t + i, (i * 73 + i / 192 * 149) % 251)
+    }
     return t;
 }
 fn run(out: i64, n: i64, t: i64) {
     for i in 0..n {
         let k = (i / 3) & 31;
-        let v = if k > 9 { (__mind_load_i8(t + k * 192) & 255) * 9 } else { 4 };
-        __mind_store_i64(out + i * 8, v);
+        let v = if k > 9 {
+            (__mind_load_i8(t + k * 192) & 255) * 9
+        } else {
+            4
+        };
+        __mind_store_i64(out + i * 8, v)
     }
 }
 fn main() -> i64 {
-    let t = table(13000); let out = __mind_alloc(4000);
+    let t = table(13000);
+    let out = __mind_alloc(4000);
     run(out, 200, t);
     print(sum(out, 4000), "\n");
     return 0;

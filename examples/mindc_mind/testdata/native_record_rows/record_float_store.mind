@@ -1,7 +1,15 @@
 // A store in an f64 field, also with an operator and through a record in a record. Each line is
 // what the MLIR route prints.
-struct Point { x: f64, n: i64, y: f64 }
-struct Line { from: Point, to: Point, w: f64 }
+struct Point {
+    x: f64,
+    n: i64,
+    y: f64,
+}
+struct Line {
+    from: Point,
+    to: Point,
+    w: f64,
+}
 
 fn shift(p: Point, dx: f64) {
     p.x = p.x + dx;

@@ -1,5 +1,8 @@
 // `r.f op= x` on whole numbers. Each line is what the MLIR route prints.
-struct Tally { n: i64, seen: i64 }
+struct Tally {
+    n: i64,
+    seen: i64,
+}
 
 fn next(t: Tally) -> i64 {
     t.n += 1;

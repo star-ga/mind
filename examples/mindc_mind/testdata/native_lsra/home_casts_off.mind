@@ -1,18 +1,42 @@
 // f64 to i64 and back in a loop: cut toward zero, NaN gives 0, a value past an end of i64
 // gives that end. Each row folds one value of the table into the answer.
 fn pick(k: i64) -> i64 {
-    if k == 0 { return 9221120237041090560; }
-    if k == 1 { return 9218868437227405312; }
-    if k == 2 { return 0 - 4503599627370496; }
-    if k == 3 { return 0 - 4332462841530417152; }
-    if k == 4 { return 0 - 4332462841530417151; }
-    if k == 5 { return 4890909195324358655; }
-    if k == 6 { return 4890909195324358656; }
-    if k == 7 { return 0; }
-    if k == 8 { return 0 - 9223372036854775807 - 1; }
-    if k == 9 { return 4602678819172646912; }
-    if k == 10 { return 0 - 4620693217682128896; }
-    if k == 11 { return 4613937818241073152; }
+    if k == 0 {
+        return 9221120237041090560;
+    }
+    if k == 1 {
+        return 9218868437227405312;
+    }
+    if k == 2 {
+        return 0 - 4503599627370496;
+    }
+    if k == 3 {
+        return 0 - 4332462841530417152;
+    }
+    if k == 4 {
+        return 0 - 4332462841530417151;
+    }
+    if k == 5 {
+        return 4890909195324358655;
+    }
+    if k == 6 {
+        return 4890909195324358656;
+    }
+    if k == 7 {
+        return 0;
+    }
+    if k == 8 {
+        return 0 - 9223372036854775807 - 1;
+    }
+    if k == 9 {
+        return 4602678819172646912;
+    }
+    if k == 10 {
+        return 0 - 4620693217682128896;
+    }
+    if k == 11 {
+        return 4613937818241073152;
+    }
     4666722622711529472
 }
 fn fold(bits: i64, times: i64) -> i64 {
@@ -22,8 +46,16 @@ fn fold(bits: i64, times: i64) -> i64 {
     while i < times {
         let v: i64 = x as i64;
         let y: f64 = v as f64;
-        let g: i64 = if y < x { 1 } else { 0 };
-        let e: i64 = if x != x { 5 } else { 0 };
+        let g: i64 = if y < x {
+            1
+        } else {
+            0
+        };
+        let e: i64 = if x != x {
+            5
+        } else {
+            0
+        };
         h = (h * 31 + (v & 65535) + (v >> 48) + g + e) & 1048575;
         i = i + 1;
     }

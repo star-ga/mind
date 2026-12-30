@@ -1,32 +1,56 @@
 // mind: native_opt = full
-fn mix(p: i64, n: i64) -> i64 { let mut s: i64 = 7; let mut i: i64 = 0; while i < n { s = (s * 31 + __mind_load_i8(p + i)) % 1000003; i = i + 1; } return s; }
-struct Cam { px: f64, py: f64, n: i64, t: i32 }
+fn mix(p: i64, n: i64) -> i64 {
+    let mut s: i64 = 7;
+    let mut i: i64 = 0;
+    while i < n {
+        s = (s * 31 + __mind_load_i8(p + i)) % 1000003;
+        i = i + 1;
+    }
+    return s;
+}
+struct Cam {
+    px: f64,
+    py: f64,
+    n: i64,
+    t: i32,
+}
 fn draw(g: Cam, at: i64, tex: i64, n: i64, w: i64, h: i64, off: i64) -> i64 {
-    
+
     for x in 0..w {
-        let step: f64 = 0.37; let mut p: f64 = (x as f64) * 0.01 + g.px + ((g.t as i64) as f64);
-        
+        let step: f64 = 0.37;
+        let mut p: f64 = (x as f64) * 0.01 + g.px + ((g.t as i64) as f64);
+
         for y in 0..h {
-            
+
             let k = (p as i64) % 64;
             p += step;
             let i = k * 3;
-            assert((i as u64) <= (189 as u64));
+            assert ((i as u64) <= (189 as u64));
             let s = tex + i;
-            
-            let o = (y * w + x) * 3 ;
-            assert((o as u64) <= ((n - 3) as u64));
-            __mind_store_i8(at + o, __mind_load_i8(s) + k); __mind_store_i8(at + o + 1, __mind_load_i8(s + 1)); __mind_store_i8(at + o + 2, __mind_load_i8(s + 2));
+
+            let o = (y * w + x) * 3;
+            assert ((o as u64) <= ((n - 3) as u64));
+            __mind_store_i8(at + o, __mind_load_i8(s) + k);
+            __mind_store_i8(at + o + 1, __mind_load_i8(s + 1));
+            __mind_store_i8(at + o + 2, __mind_load_i8(s + 2))
         }
     }
     return 0;
 }
 fn main() -> i64 {
-    let tex: i64 = __mind_alloc(256); let at: i64 = __mind_alloc(40000);
-    for i in 0..256 { __mind_store_i8(tex + i, i * 7 % 251); }
-    for i in 0..40000 { __mind_store_i8(at + i, 0); }
-    let w = 40; let h = 30;
+    let tex: i64 = __mind_alloc(256);
+    let at: i64 = __mind_alloc(40000);
+    for i in 0..256 {
+        __mind_store_i8(tex + i, i * 7 % 251)
+    }
+    for i in 0..40000 {
+        __mind_store_i8(at + i, 0)
+    }
+    let w = 40;
+    let h = 30;
     let z = draw(Cam { px: 0.25, py: 1.0, n: 3, t: 5 }, at, tex, w * h * 3, w, h, 5);
-    let out: i64 = __mind_alloc(16); __mind_store_i64(out, mix(at, 40000)); let wr: i64 = __mind_write(1, out, 8, 0 - 1);
+    let out: i64 = __mind_alloc(16);
+    __mind_store_i64(out, mix(at, 40000));
+    let wr: i64 = __mind_write(1, out, 8, 0 - 1);
     return 0;
 }

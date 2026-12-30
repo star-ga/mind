@@ -29,7 +29,7 @@ pub fn nbr_tag_plan() -> i64 {
 pub fn nbr_tag_refused() -> i64 {
     0 - 9
 }
-// The final code of a function was not the code of its plan: the compile stops.
+// The final code of a function was not the code of its plan: the whole program goes back (nb_opt_back.mind).
 pub fn nbr_tag_stop() -> i64 {
     0 - 10
 }

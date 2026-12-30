@@ -2,102 +2,149 @@
 // the row by its written type and by its cast, a name in
 // front of the loop that a row reads for its sum, and one that it reads for nothing.
 fn counter(at: i64, src: i64, y0: i64, y1: i64, w: i64, x: i64, p: f64, g: f64, f: f64) -> i64 {
-    let mut pos = p; let mut last = 1;
+    let mut pos = p;
+    let mut last = 1;
     for y in (y0 as u8)..(y1 as u8) {
-        let i = (pos as i64) % 64 * 192; pos = pos + g;
+        let i = (pos as i64) % 64 * 192;
+        pos = pos + g;
         let v0 = ((__mind_load_i8(src + i) as f64) * f) as i64;
         let v1 = ((__mind_load_i8(src + i + 1) as f64) * f) as i64;
         let v2 = ((__mind_load_i8(src + i + 2) as f64) * f) as i64;
         let o = ((y as i64) * w + x) * 3;
-        __mind_store_i8(at + o, v0); __mind_store_i8(at + o + 1, v1); __mind_store_i8(at + o + 2, v2);
+        __mind_store_i8(at + o, v0);
+        __mind_store_i8(at + o + 1, v1);
+        __mind_store_i8(at + o + 2, v2);
         last = last * 3 + ((y + 100) as i64);
     }
     return last * 31 + __mind_f64_to_bits(pos);
 }
 fn upper(at: i64, src: i64, y0: i64, y1: i64, w: i64, x: i64, p: f64, g: f64, f: f64) -> i64 {
-    let mut pos = p; let mut last = 1;
+    let mut pos = p;
+    let mut last = 1;
     for y in 0..(y1 as u8) {
-        let i = (pos as i64) % 64 * 192; pos = pos + g;
+        let i = (pos as i64) % 64 * 192;
+        pos = pos + g;
         let v0 = ((__mind_load_i8(src + i) as f64) * f) as i64;
         let v1 = ((__mind_load_i8(src + i + 1) as f64) * f) as i64;
         let v2 = ((__mind_load_i8(src + i + 2) as f64) * f) as i64;
         let o = ((y as i64) * w + x) * 3;
-        __mind_store_i8(at + o, v0); __mind_store_i8(at + o + 1, v1); __mind_store_i8(at + o + 2, v2);
+        __mind_store_i8(at + o, v0);
+        __mind_store_i8(at + o + 1, v1);
+        __mind_store_i8(at + o + 2, v2);
         last = last * 3 + ((y + 100) as i64);
     }
     return last * 31 + __mind_f64_to_bits(pos);
 }
 fn row(at: i64, src: i64, y0: i64, y1: i64, w: i64, x: i64, p: f64, g: f64, f: f64) -> i64 {
-    let mut pos = p; let mut last = 1;
+    let mut pos = p;
+    let mut last = 1;
     for y in y0..y1 {
-        let z: u8 = (y * 3 + 90) as u8; let i = (pos as i64) % 64 * 192; pos = pos + g;
+        let z: u8 = (y * 3 + 90) as u8;
+        let i = (pos as i64) % 64 * 192;
+        pos = pos + g;
         let v0 = ((__mind_load_i8(src + i) as f64) * f) as i64;
         let v1 = ((__mind_load_i8(src + i + 1) as f64) * f) as i64;
         let v2 = ((__mind_load_i8(src + i + 2) as f64) * f) as i64;
         let o = (y * w + x) * 3;
-        __mind_store_i8(at + o, v0); __mind_store_i8(at + o + 1, v1); __mind_store_i8(at + o + 2, v2);
+        __mind_store_i8(at + o, v0);
+        __mind_store_i8(at + o + 1, v1);
+        __mind_store_i8(at + o + 2, v2);
         last = last * 3 + ((z + 90) as i64);
     }
     return last * 31 + __mind_f64_to_bits(pos);
 }
 fn rowcast(at: i64, src: i64, y0: i64, y1: i64, w: i64, x: i64, p: f64, g: f64, f: f64) -> i64 {
-    let mut pos = p; let mut last = 1;
+    let mut pos = p;
+    let mut last = 1;
     for y in y0..y1 {
-        let z = (y * 3 + 90) as u8; let i = (pos as i64) % 64 * 192; pos = pos + g;
+        let z = (y * 3 + 90) as u8;
+        let i = (pos as i64) % 64 * 192;
+        pos = pos + g;
         let v0 = ((__mind_load_i8(src + i) as f64) * f) as i64;
         let v1 = ((__mind_load_i8(src + i + 1) as f64) * f) as i64;
         let v2 = ((__mind_load_i8(src + i + 2) as f64) * f) as i64;
         let o = (y * w + x) * 3;
-        __mind_store_i8(at + o, v0); __mind_store_i8(at + o + 1, v1); __mind_store_i8(at + o + 2, v2);
+        __mind_store_i8(at + o, v0);
+        __mind_store_i8(at + o + 1, v1);
+        __mind_store_i8(at + o + 2, v2);
         let q = ((z + 90) as i64);
     }
     return last * 31 + __mind_f64_to_bits(pos);
 }
 fn front(at: i64, src: i64, y0: i64, y1: i64, w: i64, x: i64, p: f64, g: f64, f: f64) -> i64 {
-    let mut pos = p; let mut last = 1; let z: u8 = (w * 25 + 1) as u8;
+    let mut pos = p;
+    let mut last = 1;
+    let z: u8 = (w * 25 + 1) as u8;
     for y in y0..y1 {
-        let i = (pos as i64) % 64 * 192; pos = pos + g;
+        let i = (pos as i64) % 64 * 192;
+        pos = pos + g;
         let v0 = ((__mind_load_i8(src + i) as f64) * f) as i64;
         let v1 = ((__mind_load_i8(src + i + 1) as f64) * f) as i64;
         let v2 = ((__mind_load_i8(src + i + 2) as f64) * f) as i64;
         let o = (y * w + x) * 3;
-        __mind_store_i8(at + o, v0); __mind_store_i8(at + o + 1, v1); __mind_store_i8(at + o + 2, v2);
+        __mind_store_i8(at + o, v0);
+        __mind_store_i8(at + o + 1, v1);
+        __mind_store_i8(at + o + 2, v2);
         last = last * 3 + ((z + 90) as i64);
     }
     return last * 31 + __mind_f64_to_bits(pos);
 }
 fn dead(at: i64, src: i64, y0: i64, y1: i64, w: i64, x: i64, p: f64, g: f64, f: f64) -> i64 {
-    let mut pos = p; let mut last = 1; let z: u8 = (w * 25 + 1) as u8;
+    let mut pos = p;
+    let mut last = 1;
+    let z: u8 = (w * 25 + 1) as u8;
     for y in y0..y1 {
-        let q = z + 90; let i = (pos as i64) % 64 * 192; pos = pos + g;
+        let q = z + 90;
+        let i = (pos as i64) % 64 * 192;
+        pos = pos + g;
         let v0 = ((__mind_load_i8(src + i) as f64) * f) as i64;
         let v1 = ((__mind_load_i8(src + i + 1) as f64) * f) as i64;
         let v2 = ((__mind_load_i8(src + i + 2) as f64) * f) as i64;
         let o = (y * w + x) * 3;
-        __mind_store_i8(at + o, v0); __mind_store_i8(at + o + 1, v1); __mind_store_i8(at + o + 2, v2);
+        __mind_store_i8(at + o, v0);
+        __mind_store_i8(at + o + 1, v1);
+        __mind_store_i8(at + o + 2, v2)
 
     }
     return last * 31 + __mind_f64_to_bits(pos);
 }
-fn fill(t: i64) { for i in 0..60000 { __mind_store_i8(t + i, (i * 73 + i / 192 * 149) % 256); } }
+fn fill(t: i64) {
+    for i in 0..60000 {
+        __mind_store_i8(t + i, (i * 73 + i / 192 * 149) % 256)
+    }
+}
 fn sum(t: i64) -> i64 {
     let mut s = 7;
-    for i in 0..60000 { s = (s ^ (__mind_load_i8(t + i) & 255)) * 1099511628211; }
+    for i in 0..60000 {
+        s = (s ^ (__mind_load_i8(t + i) & 255)) * 1099511628211;
+    }
     return s;
 }
 fn main() -> i64 {
     let t = __mind_alloc(60000);
-    fill(t); let a0 = counter(t + 30000, t + 9000, 0, 100, 5, 2, 0.5, 0.3, 0.8); let b0 = counter(t + 30000, t + 9000, 0, 250, 9, 1, 0.0, 0.2, 0.6);
+    fill(t);
+    let a0 = counter(t + 30000, t + 9000, 0, 100, 5, 2, 0.5, 0.3, 0.8);
+    let b0 = counter(t + 30000, t + 9000, 0, 250, 9, 1, 0.0, 0.2, 0.6);
     print(a0, " ", b0, " ", sum(t), "\n");
-    fill(t); let a1 = upper(t + 30000, t + 9000, 0, 100, 5, 2, 0.5, 0.3, 0.8); let b1 = upper(t + 30000, t + 9000, 0, 250, 9, 1, 0.0, 0.2, 0.6);
+    fill(t);
+    let a1 = upper(t + 30000, t + 9000, 0, 100, 5, 2, 0.5, 0.3, 0.8);
+    let b1 = upper(t + 30000, t + 9000, 0, 250, 9, 1, 0.0, 0.2, 0.6);
     print(a1, " ", b1, " ", sum(t), "\n");
-    fill(t); let a2 = row(t + 30000, t + 9000, 0, 100, 5, 2, 0.5, 0.3, 0.8); let b2 = row(t + 30000, t + 9000, 0, 250, 9, 1, 0.0, 0.2, 0.6);
+    fill(t);
+    let a2 = row(t + 30000, t + 9000, 0, 100, 5, 2, 0.5, 0.3, 0.8);
+    let b2 = row(t + 30000, t + 9000, 0, 250, 9, 1, 0.0, 0.2, 0.6);
     print(a2, " ", b2, " ", sum(t), "\n");
-    fill(t); let a3 = rowcast(t + 30000, t + 9000, 0, 100, 5, 2, 0.5, 0.3, 0.8); let b3 = rowcast(t + 30000, t + 9000, 0, 250, 9, 1, 0.0, 0.2, 0.6);
+    fill(t);
+    let a3 = rowcast(t + 30000, t + 9000, 0, 100, 5, 2, 0.5, 0.3, 0.8);
+    let b3 = rowcast(t + 30000, t + 9000, 0, 250, 9, 1, 0.0, 0.2, 0.6);
     print(a3, " ", b3, " ", sum(t), "\n");
-    fill(t); let a4 = front(t + 30000, t + 9000, 0, 100, 5, 2, 0.5, 0.3, 0.8); let b4 = front(t + 30000, t + 9000, 0, 250, 9, 1, 0.0, 0.2, 0.6);
+    fill(t);
+    let a4 = front(t + 30000, t + 9000, 0, 100, 5, 2, 0.5, 0.3, 0.8);
+    let b4 = front(t + 30000, t + 9000, 0, 250, 9, 1, 0.0, 0.2, 0.6);
     print(a4, " ", b4, " ", sum(t), "\n");
-    fill(t); let a5 = dead(t + 30000, t + 9000, 0, 100, 5, 2, 0.5, 0.3, 0.8); let b5 = dead(t + 30000, t + 9000, 0, 250, 9, 1, 0.0, 0.2, 0.6);
+    fill(t);
+    let a5 = dead(t + 30000, t + 9000, 0, 100, 5, 2, 0.5, 0.3, 0.8);
+    let b5 = dead(t + 30000, t + 9000, 0, 250, 9, 1, 0.0, 0.2, 0.6);
     print(a5, " ", b5, " ", sum(t), "\n");
     return 0;
 }

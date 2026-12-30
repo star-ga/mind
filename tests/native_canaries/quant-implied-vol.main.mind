@@ -1,0 +1,14 @@
+// Native canary driver of fixture quant-implied-vol (see xsi_native_helpers.mind).
+// The 8-point grid of the MLIR gate (tests/xsi_quant/gates.rs): the f64 bits of each result of
+// implied_vol_call, 8 little-endian bytes each, in grid order.
+fn main() -> i64 {
+    xsi_out_i64(__mind_f64_to_bits(implied_vol_call(10.450583572185568, 100.0, 100.0, 0.05, 0.0, 1.0)));
+    xsi_out_i64(__mind_f64_to_bits(implied_vol_call(26.169043946847296, 120.0, 100.0, 0.05, 0.0, 1.0)));
+    xsi_out_i64(__mind_f64_to_bits(implied_vol_call(1.859419572812186, 80.0, 100.0, 0.05, 0.0, 1.0)));
+    xsi_out_i64(__mind_f64_to_bits(implied_vol_call(14.883718105064894, 100.0, 100.0, 0.05, 0.03, 2.0)));
+    xsi_out_i64(__mind_f64_to_bits(implied_vol_call(0.42448595543281803, 100.0, 100.0, 0.05, 0.0, 0.0027397260273972603)));
+    xsi_out_i64(__mind_f64_to_bits(implied_vol_call(5.0, 100.0, 100.0, 0.05, 0.0, 1.0)));
+    xsi_out_i64(__mind_f64_to_bits(implied_vol_call(20.0, 100.0, 100.0, 0.05, 0.0, 1.0)));
+    xsi_out_i64(__mind_f64_to_bits(implied_vol_call(2.5, 90.0, 100.0, 0.03, 0.0, 0.5)));
+    0
+}

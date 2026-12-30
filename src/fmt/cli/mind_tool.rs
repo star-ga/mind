@@ -22,8 +22,8 @@ use std::ffi::OsString;
 /// - The tool did not start or did not come to its end, and one line on stderr says why. A file
 ///   that the tool wrote stays as it is, because a second format changes nothing. When the user
 ///   stopped the tool, the command ends.
-/// - With no word: a source has one of the two valid forms that the parser in MIND does not read
-///   yet (`unread`, `value_below`).
+/// - With no word: a source has the one valid form that the parser in MIND does not read yet
+///   (`unread`).
 // deferred: goes away when tools/front reads the text as this parser does (`parse_source`).
 pub(super) fn run(
     paths: &[String],
@@ -133,34 +133,10 @@ pub(crate) fn refusal(src: &str, cfg: &MindcraftFormatConfig) -> Option<String> 
 /// The words of the tool for the form that it does not read yet (tools/fmt/fmt_unsure.mind).
 const UNREAD: &str = "`invariant` before a name and `{` opens a block; it is none here";
 
-/// Does only the formatter in MIND refuse `src`, for the form that it does not read yet? Or would
-/// it take the value of a `return` for a statement of its own?
+/// Does only the formatter in MIND refuse `src`, for the form that it does not read yet?
 #[cfg(feature = "std-surface")]
 fn unread(src: &str, cfg: &MindcraftFormatConfig) -> bool {
-    value_below(src)
-        || src.contains("invariant")
-            && tool_refusal(src, cfg).is_some_and(|why| is_unread(src, &why, cfg))
-}
-
-/// Does a `return` of `src` have a word behind the end of its line? The parser in Rust can take it
-/// for the value (`parser::line_forms`). The parser in MIND never does, and says nothing.
-#[cfg(feature = "std-surface")]
-fn value_below(src: &str) -> bool {
-    let ends_a_line = |rest: &str| {
-        let rest = rest.trim_start_matches([' ', '\t', '\r']);
-        rest.starts_with(['\n', '/'])
-    };
-    // Most files have no such line, and then their comments are not looked for.
-    if !src.split("return").skip(1).any(ends_a_line) {
-        return false;
-    }
-    let code = crate::parser::blank_comments(src);
-    code.match_indices("return").any(|(at, word)| {
-        let rest = &code[at + word.len()..];
-        let next = rest.trim_start();
-        let gap = &rest[..rest.len() - next.len()];
-        gap.contains('\n') && !next.is_empty() && !next.starts_with(['}', ';'])
-    })
+    src.contains("invariant") && tool_refusal(src, cfg).is_some_and(|why| is_unread(src, &why, cfg))
 }
 
 /// The same question for files. One start of the tool answers for 100 of them: a start for each
@@ -168,16 +144,8 @@ fn value_below(src: &str) -> bool {
 #[cfg(feature = "std-surface")]
 fn any_unread(files: &[std::path::PathBuf], cfg: &MindcraftFormatConfig) -> bool {
     let read = |path: &std::path::PathBuf| read_source(path).unwrap_or_default();
-    let mut with_word = Vec::new();
-    for path in files {
-        let src = read(path);
-        if value_below(&src) {
-            return true;
-        }
-        if src.contains("invariant") {
-            with_word.push(path);
-        }
-    }
+    let with_word = files.iter().filter(|path| read(path).contains("invariant"));
+    let with_word: Vec<_> = with_word.collect();
     let args = [width(cfg), "--check".into(), "--names-stdin".into()];
     with_word.chunks(100).any(|part| {
         let mut names = Vec::new();

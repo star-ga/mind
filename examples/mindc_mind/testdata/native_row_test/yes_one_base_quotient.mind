@@ -4,24 +4,43 @@ fn arg() -> i64 {
     return (__mind_load_i8(__mind_argv(1)) & 255) - 48;
 }
 fn clock(t: i64) -> i64 {
-    let m = t / 60; let s = t % 60;
+    let m = t / 60;
+    let s = t % 60;
     let mut h = m / 60 * 10000 + m % 60 * 100 + s;
-    if t % 60 == 7 { h = h + t / 60; }
+    if t % 60 == 7 {
+        h = h + t / 60;
+    }
     return h;
 }
 fn digits(x: i64) -> i64 {
-    let mut y = x; let mut n: i64 = 0;
-    while y != 0 { n = n * 10 + y % 10; y = y / 10; }
+    let mut y = x;
+    let mut n: i64 = 0;
+    while y != 0 {
+        n = n * 10 + y % 10;
+        y = y / 10;
+    }
     return n;
 }
 fn cells(at: i64, n: i64) -> i64 {
     let mut s: i64 = 0;
-    for i in 0..n { let v = i % 3 * 10 + i / 3; __mind_store_i8(at + i, v); s = s * 3 + v; }
+    for i in 0..n {
+        let v = i % 3 * 10 + i / 3;
+        __mind_store_i8(at + i, v);
+        s = s * 3 + v;
+    }
     return s;
 }
 fn main() -> i64 {
-    let v = arg(); let at = __mind_alloc(64);
-    print(clock(v * 3600 + 427), "\n"); print(clock(0 - v * 3600 - 427), "\n"); print(digits(v * 12345 + 9080706), "\n"); print(digits(0 - v * 12345 - 60), "\n"); print(cells(at, 20 + v), "\n");
-    for i in 0..20 { print(__mind_load_i8(at + i), " "); }
-    print("\n"); return 0;
+    let v = arg();
+    let at = __mind_alloc(64);
+    print(clock(v * 3600 + 427), "\n");
+    print(clock(0 - v * 3600 - 427), "\n");
+    print(digits(v * 12345 + 9080706), "\n");
+    print(digits(0 - v * 12345 - 60), "\n");
+    print(cells(at, 20 + v), "\n");
+    for i in 0..20 {
+        print(__mind_load_i8(at + i), " ");
+    }
+    print("\n");
+    return 0;
 }

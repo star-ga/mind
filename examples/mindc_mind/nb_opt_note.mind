@@ -3,8 +3,8 @@
 // Part of the MIND project (Machine Intelligence Native Design).
 //
 // The evidence note of a native_opt Full image (the level is read by
-// nb_opt_level.mind). The note of a Full image is SHA-256 over its base note
-// followed by the 26 directive bytes; the note of an Off image is the base note.
+// nb_opt_level.mind). The level is the one that the source declares, also when code went back (nb_opt_back.mind).
+// The note of Full is SHA-256 over its base note and the 26 directive bytes; the note of Off is the base note.
 // The part builds only the preimage. main.mind hashes it with nb_sha256 (a part
 // calls nothing in main.mind): nb_trace_hash for a type 1 note and the source
 // note of the stage entry for a type 2 note (SHA-256 of the compiled source).

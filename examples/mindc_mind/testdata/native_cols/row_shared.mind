@@ -1,9 +1,23 @@
 // mind: native_opt = full
 // One row of equal bytes. FORK: a function that no run calls starts a process.
-fn row(p: i64, n: i64, a: i64) -> i64 { for x in 0..n { __mind_store_i8(p + x, a); } return 0; }
+fn row(p: i64, n: i64, a: i64) -> i64 {
+    for x in 0..n {
+        __mind_store_i8(p + x, a)
+    }
+    return 0;
+}
 fn main() -> i64 {
-    let p: i64 = __mind_alloc(4096); for i in 0..512 { __mind_store_i64(p + i * 8, 0); }
-    let r = row(p + 3, 1000, 7); let mut h = 0; for i in 0..1010 { h = (h * 33 + __mind_load_i8(p + i) + 1) % 241; }
-    if h > 1000 { let f = __mind_sys_fork(); }
+    let p: i64 = __mind_alloc(4096);
+    for i in 0..512 {
+        __mind_store_i64(p + i * 8, 0)
+    }
+    let r = row(p + 3, 1000, 7);
+    let mut h = 0;
+    for i in 0..1010 {
+        h = (h * 33 + __mind_load_i8(p + i) + 1) % 241;
+    }
+    if h > 1000 {
+        let f = __mind_sys_fork();
+    }
     return h;
 }

@@ -24,7 +24,11 @@ pub fn nbcv_type(cv: i64, e: i64) -> i64 {
     if t > 3 {
         return t - 3;
     }
-    if t == 3 { 0 } else { t }
+    if t == 3 {
+        0
+    } else {
+        t
+    }
 }
 
 // A bare number takes the type of what stands beside it, and says nothing beside the unknown.
@@ -37,13 +41,21 @@ pub fn nbcv_ty_both(a: i64, b: i64) -> i64 {
     if q2 == 1 {
         let q3: i64 = a == b || b == 0;
         let q4: i64 = q3 == 1 || b == a + 3;
-        return if q4 == 1 { a } else { 3 };
+        return if q4 == 1 {
+            a
+        } else {
+            3
+        };
     }
     let q5: i64 = b == 1 || b == 2;
     if q5 == 1 {
         return nbcv_ty_both(b, a);
     }
-    if a == b { a } else { 0 }
+    if a == b {
+        a
+    } else {
+        0
+    }
 }
 
 pub fn nbcv_ty(cv: i64, e0: i64) -> i64 {
@@ -55,14 +67,22 @@ pub fn nbcv_ty(cv: i64, e0: i64) -> i64 {
     let k: i64 = nblc_f(e, 0);
     let q2: i64 = k == 1 || k == 24;
     if q2 == 1 {
-        return if k == 1 { 4 } else { 5 };
+        return if k == 1 {
+            4
+        } else {
+            5
+        };
     }
     if k == 2 {
         // The names 2 to 14 of the new tree are whole numbers.
         let h: i64 = nbcv_hidden(nbcv_g(cv, 1), e);
         if h >= 0 {
             let q3: i64 = h >= 2 && h <= 14;
-            return if q3 == 1 { 1 } else { 0 };
+            return if q3 == 1 {
+                1
+            } else {
+                0
+            };
         }
         if nbcv_narrow(e) == 1 {
             return 3;
@@ -76,14 +96,22 @@ pub fn nbcv_ty(cv: i64, e0: i64) -> i64 {
         return nbcv_ty(cv, nblc_f(e, 3));
     }
     if k == 25 {
-        return if nbcv_is_cast(cv, e, 1064) == 1 { 2 } else { 3 - 2 * nbcv_is_cast(cv, e, 64) };
+        return if nbcv_is_cast(cv, e, 1064) == 1 {
+            2
+        } else {
+            3 - 2 * nbcv_is_cast(cv, e, 64)
+        };
     }
     if k == 4 {
         let c: i64 = nbfn_call_class(nbcv_g(cv, 1), e);
         if c == 0 {
             return nbcv_ty_result(cv, nblc_f(e, 3));
         }
-        return if c == 33 { 2 } else { nbfp_same_word((c - 1) * (c - 2) * (c - 4) * (c - 8) * (c - 34), 0) };
+        return if c == 33 {
+            2
+        } else {
+            nbfp_same_word((c - 1) * (c - 2) * (c - 4) * (c - 8) * (c - 34), 0)
+        };
     }
     if k == 10 {
         return nbcv_ty(cv, nbfc_stmt(e, nblc_f(e, 6) - 1));
@@ -113,7 +141,11 @@ pub fn nbcv_ty_result(cv: i64, leaf: i64) -> i64 {
         return 0;
     }
     let t: i64 = nbj_ret(nbcv_g(cv, 1), f);
-    if t == 0 { 3 } else { t }
+    if t == 0 {
+        3
+    } else {
+        t
+    }
 }
 
 // The one function of the program or of std with this name, or 0.
@@ -145,7 +177,11 @@ pub fn nbcv_is_cast(cv: i64, e: i64, w: i64) -> i64 {
         return 1;
     }
     let t: i64 = __mind_load_i64(nbcv_g(cv, 1) + nblc_f(e, 4)) & 16777215;
-    nbfp_same_word(n, 3) * nbfp_same_word(t, if w == 64 { 3421801 } else { 3421798 })
+    nbfp_same_word(n, 3) * nbfp_same_word(t, if w == 64 {
+        3421801
+    } else {
+        3421798
+    })
 }
 
 // All that binds the name in the function has to give one type.
@@ -168,12 +204,24 @@ pub fn nbcv_ty_row(cv: i64, s: i64, place: i64) -> i64 {
         }
         return nbcv_ty(cv, nblc_f(nblc_f(s, 3), 4));
     }
-    let narrow: i64 = if place == 0 { nbcv_narrow(nblc_f(s, 4)) + nbcv_narrow(nblc_f(s, 3)) } else { 0 };
-    let w: i64 = if narrow > 0 { 3 } else { nbfn_type(nbcv_g(cv, 1), nblc_f(s, 4)) };
+    let narrow: i64 = if place == 0 {
+        nbcv_narrow(nblc_f(s, 4)) + nbcv_narrow(nblc_f(s, 3))
+    } else {
+        0
+    };
+    let w: i64 = if narrow > 0 {
+        3
+    } else {
+        nbfn_type(nbcv_g(cv, 1), nblc_f(s, 4))
+    };
     if w != 0 {
         return w;
     }
-    if place == 2 { 3 } else { nbcv_ty(cv, nblc_f(s, 5)) }
+    if place == 2 {
+        3
+    } else {
+        nbcv_ty(cv, nblc_f(s, 5))
+    }
 }
 
 // ---- the names of the function and of the module, asked by name ----
@@ -220,7 +268,11 @@ pub fn nbcv_names(cv: i64) -> i64 {
     i = 0;
     while i < nbcv_g(cv, 30) {
         let g: i64 = __mind_load_i64(nbcv_g(cv, 29) + i * 8);
-        let _d: i64 = if nbfc_is(g, 5) == 1 { nbcv_name_add(fns, nblc_f(g, 3), g, i) } else { 0 };
+        let _d: i64 = if nbfc_is(g, 5) == 1 {
+            nbcv_name_add(fns, nblc_f(g, 3), g, i)
+        } else {
+            0
+        };
         i = i + 1;
     }
     nbcv_s(cv, 41, cn_decl_index(h, nbcv_g(cv, 1))) + nbcv_s(cv, 42, cn_decl_index(fns, nbcv_g(cv, 1)))
@@ -250,13 +302,21 @@ pub fn nbcv_row(cv: i64, k: i64, v: i64) -> i64 {
 // t so far and the type of one more place: a bare number makes an i64 or an f64 name, and a
 // place that is not known makes the name not known (3).
 pub fn nbcv_ty_bind(t: i64, one0: i64) -> i64 {
-    let one: i64 = if one0 > 3 { one0 - 3 } else { one0 };
+    let one: i64 = if one0 > 3 {
+        one0 - 3
+    } else {
+        one0
+    };
     let q1: i64 = one == 0 || one == 3;
     if q1 == 1 {
         return 3;
     }
     let q2: i64 = t == 0 || t == one;
-    if q2 == 1 { one } else { 3 }
+    if q2 == 1 {
+        one
+    } else {
+        3
+    }
 }
 
 // ---- all names of the pair ----
@@ -289,7 +349,11 @@ pub fn nbcv_plain_names(cv: i64, e: i64) -> i64 {
         ok = ok * nbcv_plain_names(cv, nblc_f(e, 4) * ((row >> 1) & 1)) * nbcv_plain_names(cv, nblc_f(e, 5) * ((row >> 2) & 1));
     }
     let a: i64 = nblc_f(e, 3 + (row >> 4));
-    let n: i64 = if (row & 24) != 0 { nblc_f(e, 6) } else { 0 };
+    let n: i64 = if (row & 24) != 0 {
+        nblc_f(e, 6)
+    } else {
+        0
+    };
     let mut i: i64 = 0;
     while i < n {
         ok = ok * nbcv_plain_names(cv, __mind_load_i64(a + i * 8));

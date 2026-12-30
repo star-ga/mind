@@ -60,7 +60,7 @@ pub fn nbhp_new(hp: i64) -> i64 {
     while l < end {
         if __mind_load_i64(l + 16) == nbh_k_use() {
             let at: i64 = reads + __mind_load_i64(l + 8) * 8;
-            __mind_store_i64(at, __mind_load_i64(at) + 1);
+            __mind_store_i64(at, __mind_load_i64(at) + 1)
         }
         l = l + 24;
     }

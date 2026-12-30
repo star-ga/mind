@@ -54,7 +54,7 @@ pub fn ncl_use(toks: Vec, buf: i64, pos: i64, lo: i64, hi: i64) -> i64 {
     // Word 2 of the row keeps the answer: 0 = not asked yet, 1 = no list.
     if __mind_load_i64(row + 16) == 0 {
         __mind_store_i64(row + 16, 1);
-        __mind_store_i64(row + 16, ncl_read(toks, buf, lo, hi));
+        __mind_store_i64(row + 16, ncl_read(toks, buf, lo, hi))
     }
     let node: i64 = __mind_load_i64(row + 16);
     if node == 1 {
@@ -186,7 +186,7 @@ pub fn ncl_mark(buf: i64, lit: i64, class: i64) -> i64 {
     __mind_store_i64(lit + 24, rec);
     // Word 5 of an array literal is the type tag of its elements (nb_arr_leaf_dtype).
     if class == 2 {
-        __mind_store_i64(lit + 40, nb_dtype_float());
+        __mind_store_i64(lit + 40, nb_dtype_float())
     }
     lit
 }

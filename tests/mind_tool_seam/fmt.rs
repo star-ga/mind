@@ -218,8 +218,8 @@ fn a_form_that_the_tool_does_not_read_yet_is_formatted() {
     );
 }
 
-/// The value of a `return` can stand on a later line. The parser in Rust takes it, and the one in
-/// MIND reads a `return` with no value, so the formatter in Rust does a run with such a file.
+/// The value of a `return` can stand on a later line, and both formatters write it on the line of the
+/// `return`. In a function without a result the next line stays a statement of its own.
 #[test]
 fn a_return_keeps_its_value_on_a_later_line() {
     let _alone = alone();
@@ -246,8 +246,27 @@ fn a_return_keeps_its_value_on_a_later_line() {
         assert_eq!(out.status.code(), Some(0), "{}", row[0]);
         let both = (read(&below), read(&plain));
         assert_eq!(both, (want.clone(), NEW.to_string()), "{}", row[0]);
-        let out = fmt(dir.path(), &["--stdin"], None, &source);
-        assert_eq!(String::from_utf8_lossy(&out.stdout), want, "{}", row[0]);
+        // The second run compares the formatter in MIND with the one in Rust.
+        for mode in [None, Some("compare")] {
+            let out = fmt(dir.path(), &["--stdin"], mode, &source);
+            let err = String::from_utf8_lossy(&out.stderr).into_owned();
+            assert_eq!(out.status.code(), Some(0), "{}, {mode:?}: {err}", row[0]);
+            assert_eq!(String::from_utf8_lossy(&out.stdout), want, "{}", row[0]);
+        }
+    }
+    // No result, in each way to write that: the next line is no value.
+    for (result, alias) in [
+        ("", ""),
+        (" -> ()", ""),
+        (" -> unit", ""),
+        (" -> U", "type U = ()\n"),
+        (" -> U", "type U = unit\n"),
+    ] {
+        let source = format!("fn f(){result} {{\n    return\n    g()\n}}\n{alias}");
+        let out = fmt(dir.path(), &["--stdin"], Some("compare"), &source);
+        let text = String::from_utf8_lossy(&out.stdout).into_owned();
+        assert_eq!(out.status.code(), Some(0), "{source}");
+        assert!(text.contains("    return;\n    g()\n"), "{text}");
     }
 }
 

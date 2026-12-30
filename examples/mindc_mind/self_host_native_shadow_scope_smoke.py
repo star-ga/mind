@@ -80,7 +80,7 @@ import tempfile
 HERE = pathlib.Path(__file__).parent.resolve()
 sys.path.insert(0, str(HERE))
 import _cf_corpus  # noqa: E402
-from _frozen_native_oracle import check_trace_rows  # noqa: E402
+from _frozen_native_oracle import check_trace_rows, check_way_back  # noqa: E402
 from _native_rows import check_exec_retry, check_frame_block, check_loops, check_paren_rows, check_value_rows, exec_run, native_exit  # noqa: E402
 from _stdlib_manifest import seed_blob  # noqa: E402
 from _selfhost_sources import compiler_library, self_mode_image  # noqa: E402
@@ -542,7 +542,7 @@ def main(argv=None) -> int:
     fails = check_exec_retry(td)  # the busy-exec retry of every exec below works
     fails += check_paren_rows(st, td)
     fails += check_fixtures(st, td, lib)
-    fails += check_value_rows(st, td)
+    fails += check_value_rows(st, td) + check_way_back(st, td)
     fails += check_frame_block(td)
     fails += check_loops(td)
     has_mark = MARK in st.read_bytes()

@@ -315,7 +315,7 @@ cap_big_no_literal	admit				0	both	run	S1	a function over 49152 bytes without a 
 lim_lit_under	admit				54	both	run	S4	
 lim_lit_over	admit				54	both	run	S4	under S4 the handle is built once so the run ends with 54
 lim_alloc_under	admit				54	both	run	-	
-lim_alloc_over	admit				132	default	run	-	default profile only: the bump directive keeps the stop of its user call, so exit 132 is the arena-guard trap (signal 4, read as 128 + signal); on the bounded layout the frozen seed ends with 54 (2^25 allocations of 24 bytes are 805306368 bytes)
+lim_alloc_over	admit				70	default	run	-	default profile only: the bump directive keeps the stop of its user call: a request that does not fit ends the program with `native arena exhausted` and exit 70 (2^25 allocations of 24 bytes are 805306368 bytes); on the bounded layout the frozen seed ends with 54
 nul_in_write	admit					both	run	S4	escape \0 inside literals
 partial_write	admit					both	run	S3	suffix write and load at s.addr+s.len-1 are plain i64
 value_if_len	admit				74	both	run	S3	if-expression over .len
@@ -387,7 +387,7 @@ loop_44000000	admit				0	both	run	S4	44000000 % 256
 loop_45000000	admit				64	both	run	S4	45000000 % 256
 loop_50000000	admit				128	both	run	S4	50000000 % 256
 g0_lit_loop	admit				54	both	run	S4	same program as lim_lit_over
-g0_alloc_loop	admit				132	default	run	-	default profile only, no opt-in line: a user allocation call that does not fit keeps the 0.10.4 stop, signal 4, read as exit 132 = 128 + 4 (2^25 allocations of 24 bytes are 805306368 bytes, more than the arena)
+g0_alloc_loop	admit				70	default	run	-	default profile only, no opt-in line: a user allocation call that does not fit ends the program with `native arena exhausted` and exit 70 (2^25 allocations of 24 bytes are 805306368 bytes, more than the arena)
 raw_cr	admit				31	both	run	S2/S4	raw CR byte inside a literal: S2(a) admits a literal
 raw_tab	admit				31	both	run	S2/S4	raw TAB
 raw_ctl	admit				31	both	run	S2/S4	raw control byte 0x01
@@ -451,7 +451,7 @@ s5_cast_i64	refuse	lane.source.cast	4	12		both	run	S5	cast of the String value k
 s5_cast_ptr	refuse	lane.source.cast	5			both	run	S5	open(s as *const u8,..): a cast of the String value itself -> lane.source.cast
 s5_cond_if	refuse	lane.type.mismatch	4			both	run	S5	String as a condition
 s5_logic_and	refuse	lane.type.mismatch	4			both	run	S5	logical use
-s5_print	refuse	lane.source.print_argument	4	11		both	run	S5	print of a String value
+s5_print	admit				0	both	run	S5	print of a String value writes its bytes: ab (native = MLIR)
 s5_cap	refuse	lane.string.cap	4			both	run	S5	.cap
 s5_field_unknown	refuse	lane.source.struct	4			both	run	S5	unknown field
 s5_field_unknown_host	refuse	lower.materialization_refused				both	host	S5	unknown field Host check names lower.materialization_refused.
@@ -469,7 +469,7 @@ s6_equality	refuse	lane.string.equality	4			both	run	S6	same rule inside a helpe
 s6_equality_host	refuse	lane.call.unknown				both	host	S6	same rule inside a helper-only function: equality Host check names lane.call.unknown.
 s6_arith	refuse	lane.binop.non_scalar	4			both	run	S6	binary operator on String operands keeps today's key lane.binop.non_scalar
 s6_cond	refuse	lane.type.mismatch	4			both	run	S6	same rule inside a helper-only function: condition
-s6_print	refuse	lane.source.print_argument	4			both	run	S6	same rule inside a helper-only function: print of a String
+s6_print	admit				1	both	run	S6	print of a String inside a helper-only function: ab, then 1 + 0 (native = MLIR)
 s6_extern_arg	refuse	lane.string.use	5			both	run	S6	same rule inside a helper-only function: String as extern argument
 s6_extern_arg_host	refuse	lane.string.use	5	17		default	host	S6	same rule inside a helper-only function: String as extern argument The host passes the extern call through; the compiler names lane.string.use (the bounded profile refuses every user extern first: scope.bounded_extern).
 s6_extern_arg_host_bounded	refuse	scope.bounded_extern				bounded	host	S6	String value as an extern argument, bounded profile: the bounded profile refuses every user extern block in the host check before the compiler is fed (scope.bounded_extern, no line); the default profile is the row s6_extern_arg_host
@@ -515,9 +515,9 @@ fcast_shadow	refuse	lane.source.struct	5			both	run	S3/ptr_cast	a let shadows th
 fcast_shadow_host	refuse	lower.materialization_refused				both	host	S3/ptr_cast	a let shadows the String parameter with an i64 (resolved binding, not spelling): the same pointer cast keeps the key of the walk Host check names lower.materialization_refused.
 fcast_struct_recv	by_run					both	by_run	S3/ptr_cast	.addr of a parameter of another struct in the same pointer cast: the walk names no key and the cast refuses (exit status 3, no key); the same field read as a plain value compiles
 fcast_shadow_struct	refuse	lane.source.struct	8			both	run	S2/S3/ptr_cast	a let of another struct shadows the String parameter: the name is not a String parameter in the let's scope, the field read in the pointer cast is lane.source.struct
-fcast_shadow_struct_host	refuse	lane.source.struct	7	18		both	host	S2/S3/ptr_cast	a let of another struct shadows the String parameter: the name is not a String parameter in the let's scope, the field read in the pointer cast is lane.source.struct Host check names lane.source.struct.
+fcast_shadow_struct_host	refuse	lane.source.struct	8	13		both	host	S2/S3/ptr_cast	a let of another struct shadows the String parameter: the name is not a String parameter in the let's scope, the field read in the pointer cast is lane.source.struct Host check names lane.source.struct.
 shadow_struct_read	refuse	lane.source.struct	9			both	run	S2/S3	a let of another struct shadows the String parameter: the plain field read is lane.source.struct, not a String field and not the struct's field
-shadow_struct_read_host	refuse	lane.source.struct	8	18		both	host	S2/S3	a let of another struct shadows the String parameter: the plain field read is lane.source.struct, not a String field and not the struct's field Host check names lane.source.struct.
+shadow_struct_read_host	refuse	lane.source.struct	9	12		both	host	S2/S3	a let of another struct shadows the String parameter: the plain field read is lane.source.struct, not a String field and not the struct's field Host check names lane.source.struct.
 shadow_loop_read	refuse	lane.source.struct	6			both	run	S2/S3	a loop binder shadows the String parameter: a field read of the binder is lane.source.struct
 shadow_loop_read_host	refuse	lower.materialization_refused				both	host	S2/S3	a loop binder shadows the String parameter: a field read of the binder is lane.source.struct Host check names lower.materialization_refused.
 dead_user_eq	refuse	lane.string.equality	4			both	run	dead_fn	an uncalled USER function with == on Strings is refused
@@ -577,7 +577,7 @@ s1_local_plain_from_param	admit				5	both	run	S1	unannotated String local from a
 s1_local_std_byte	admit				101	both	run	S1	String local passed to string_get_byte
 s1_local_in_loop	admit				12	both	run	S1	String local bound in a loop body, string_len
 s1_local_pass_on	admit				33	both	run	S1	String locals from a literal and a local, passed to a String slot
-s1_print_local	refuse	lane.source.print_argument	3			both	run	S1	print of a String local stays refused (the emitter prints the handle)
+s1_print_local	admit				0	both	run	S1	print of a String local writes its bytes: hi (native = MLIR)
 s1_eq_local	refuse	lane.string.equality	4			both	run	S1	== on String locals
 s1_lt_local	refuse	lane.binop.non_scalar	4			both	run	S1	< on String locals
 s1_cap_local	refuse	lane.string.cap	3			both	run	S1	.cap of a String local (a literal record has cap 0 on native)
@@ -597,7 +597,7 @@ s2_result_through_local	admit				5	both	run	S2	a String local returned; the call
 s2_result_recursion	admit				1	both	run	S2	a String result returned from a recursive call
 s2_result_two_params	admit				3	both	run	S2	a String result from two String params, bound to an annotated String local
 s2_canary	admit				93	both	run	S2	the rung canary: results by a branch, locals from calls, results through locals, std read bodies
-s2_print_call	refuse	lane.source.print_argument	5			both	run	S2	print of a String-result call
+s2_print_call	admit				0	both	run	S2	print of a String-result call writes the bytes of the result: hi (native = MLIR)
 s2_eq_call	refuse	lane.string.equality	5			both	run	S2	== on two String-result calls
 s2_len_call	refuse	lane.string.use	5			both	run	S2	.len on a String-result call (a receiver that is not a name)
 s2_cast_call	refuse	lane.source.cast	5			both	run	S2	cast of a String-result call

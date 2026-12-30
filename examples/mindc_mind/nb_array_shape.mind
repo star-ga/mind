@@ -232,7 +232,7 @@ pub fn nbsh_put(tbl: i64, ptr: i64, lit: i64, i: i64, slot: i64) -> i64 {
         return 0;
     }
     if __mind_load_i64(s + 16) != 0 {
-        __mind_store_i64(__mind_load_i64(s + 16) + i * 8, own);
+        __mind_store_i64(__mind_load_i64(s + 16) + i * 8, own)
     }
     __mind_store_i64(s + 8, nbsh_meet(__mind_load_i64(s + 8), own));
     0

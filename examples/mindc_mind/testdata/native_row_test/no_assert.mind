@@ -24,8 +24,12 @@ fn main() -> i64 {
     __mind_store_i64(at, 0);
     let k = arg();
     print(run(at, 30, 40, 50), "\n");
-    if k == 1 { print(run(at, 30, 17, 16), "\n"); }
-    if k == 2 { print(run(at, 30, 12, 20), "\n"); }
+    if k == 1 {
+        print(run(at, 30, 17, 16), "\n");
+    }
+    if k == 2 {
+        print(run(at, 30, 12, 20), "\n");
+    }
     print(__mind_load_i64(at), "\n");
     return 0;
 }

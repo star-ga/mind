@@ -1,0 +1,14 @@
+// Native canary driver of fixture quant-american-binomial (see xsi_native_helpers.mind).
+// The 8-point grid of the MLIR gate (tests/xsi_quant/gates.rs): the f64 bits of each result of
+// bopm_american_put, 8 little-endian bytes each, in grid order.
+fn main() -> i64 {
+    xsi_out_i64(__mind_f64_to_bits(bopm_american_put(100.0, 100.0, 0.05, 0.0, 0.2, 1.0, 100)));
+    xsi_out_i64(__mind_f64_to_bits(bopm_american_put(90.0, 100.0, 0.05, 0.0, 0.2, 1.0, 100)));
+    xsi_out_i64(__mind_f64_to_bits(bopm_american_put(110.0, 100.0, 0.05, 0.0, 0.2, 1.0, 100)));
+    xsi_out_i64(__mind_f64_to_bits(bopm_american_put(100.0, 100.0, 0.1, 0.02, 0.3, 0.5, 50)));
+    xsi_out_i64(__mind_f64_to_bits(bopm_american_put(100.0, 100.0, 0.05, 0.0, 0.4, 2.0, 200)));
+    xsi_out_i64(__mind_f64_to_bits(bopm_american_put(80.0, 100.0, 0.08, 0.01, 0.25, 1.0, 100)));
+    xsi_out_i64(__mind_f64_to_bits(bopm_american_put(100.0, 100.0, 0.05, 0.0, 0.2, 0.1, 30)));
+    xsi_out_i64(__mind_f64_to_bits(bopm_american_put(120.0, 100.0, 0.06, 0.02, 0.35, 1.5, 150)));
+    0
+}

@@ -1,21 +1,27 @@
 // DOES NOT FIRE: the value stands behind a continue, and it would divide by zero in the row that the continue leaves out.
 fn sum(at: i64, n: i64) -> i64 {
     let mut s = 1469598103934665603;
-    for i in 0..n { s = (s ^ (__mind_load_i8(at + i) & 255)) * 1099511628211; }
+    for i in 0..n {
+        s = (s ^ (__mind_load_i8(at + i) & 255)) * 1099511628211;
+    }
     return s;
 }
 fn run(at: i64, w: i64, h: i64, d: i64) {
     for x in 0..w {
         for y in 0..h {
-            if y == 9 || (x + y) % 3 == 0 { continue; }
+            if y == 9 || (x + y) % 3 == 0 {
+                continue
+            }
             let v = 100000 / (y - 9) * 7 / (y + 1) + d;
-            __mind_store_i8(at + y * w + x, v);
+            __mind_store_i8(at + y * w + x, v)
         }
     }
 }
 fn main() -> i64 {
     let at = __mind_alloc(20 * 30);
-    for k in 0..600 { __mind_store_i8(at + k, 0); }
+    for k in 0..600 {
+        __mind_store_i8(at + k, 0)
+    }
     run(at, 20, 30, 37);
     print(sum(at, 600), "\n");
     return 0;

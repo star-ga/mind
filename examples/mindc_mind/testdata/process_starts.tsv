@@ -36,6 +36,7 @@ examples/mindc_mind/_selfhost_so.py	build_captured_so	mindc (the Rust host compi
 examples/mindc_mind/_selfhost_sources.py	mutant_selftest	the value-shape runner (a tracked Python script, no input); its own starts have their own rows
 examples/mindc_mind/_selfhost_sources.py	verdicts	the value-shape runner (a tracked Python script, no input); its own starts have their own rows
 examples/mindc_mind/_selfhost_string_rows.py	_selftest_mutants	exec of a one-line mutant of this tracked file's own source into a new module, for the self-test; it starts no process
+examples/mindc_mind/_selfhost_string_rows.py	std_at	git
 examples/mindc_mind/_selfhost_string_rows.py	observe_host	mindc (the Rust host compiler, not a seed or candidate)
 examples/mindc_mind/_w8_native.py	run_elf_bytes	a program the test built
 examples/mindc_mind/_w8_native.py	mlir_build_run	mindc (the Rust host compiler, not a seed or candidate); a program the test built

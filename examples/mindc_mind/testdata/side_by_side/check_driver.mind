@@ -20,7 +20,11 @@ pub fn chkd_line(buf: i64, f: i64, right: i64) -> i64 {
         i = i + 1;
     }
     // " right" or " wrong", and the line end
-    __mind_store_i64(o + n, if right == 1 { 2942741527491104 } else { 2928473780942624 });
+    __mind_store_i64(o + n, if right == 1 {
+        2942741527491104
+    } else {
+        2928473780942624
+    });
     __mind_write(1, o, n + 7, 0 - 1)
 }
 

@@ -37,9 +37,17 @@ pub fn nbcv_reach(cv: i64, e0: i64, up: i64) -> i64 {
     }
     if nbfc_is(e, 2) == 1 {
         if nbcv_name_is(cv, e, nbcv_g(cv, 4)) == 1 {
-            return if up == 0 { nbcv_sum_of(cv, e, 0) } else { nbcv_less(cv, nbcv_sum_of(cv, nbcv_g(cv, 5), 0), nbcv_number(cv, 1)) };
+            return if up == 0 {
+                nbcv_sum_of(cv, e, 0)
+            } else {
+                nbcv_less(cv, nbcv_sum_of(cv, nbcv_g(cv, 5), 0), nbcv_number(cv, 1))
+            };
         }
-        return if nbcv_fixed(cv, e) == 1 { nbcv_sum_of(cv, e, 0) } else { bad };
+        return if nbcv_fixed(cv, e) == 1 {
+            nbcv_sum_of(cv, e, 0)
+        } else {
+            bad
+        };
     }
     if nbfc_is(e, 3) == 0 {
         return bad;
@@ -57,12 +65,20 @@ pub fn nbcv_reach(cv: i64, e0: i64, up: i64) -> i64 {
         return nbcv_less(cv, nbcv_reach(cv, a, up), nbcv_reach(cv, b, 1 - up));
     }
     // One side of a product is a number of 0 or more.
-    let v: i64 = if nbcv_lit(cv, b) >= 0 { nbcv_lit(cv, b) } else { nbcv_lit(cv, a) };
+    let v: i64 = if nbcv_lit(cv, b) >= 0 {
+        nbcv_lit(cv, b)
+    } else {
+        nbcv_lit(cv, a)
+    };
     let q2: i64 = nblc_f(e, 6) != 3 || v < 0;
     if q2 == 1 {
         return bad;
     }
-    let o: i64 = if nbcv_lit(cv, b) >= 0 { a } else { b };
+    let o: i64 = if nbcv_lit(cv, b) >= 0 {
+        a
+    } else {
+        b
+    };
     nbcv_tame(nbfp_mul(buf, nbcv_tame(nbcv_reach(cv, o, up), 1 << 28), nbcv_tame(nbcv_number(cv, v), 1 << 28)), 1 << 50)
 }
 
@@ -130,14 +146,18 @@ pub fn nbcv_with(cv: i64, f: i64, args: i64, e: i64) -> i64 {
         return n;
     }
     let a: i64 = nbcv_with(cv, f, args, nblc_f(e, 3));
-    let b: i64 = if k == 3 { nbcv_with(cv, f, args, nblc_f(e, 4)) } else { 1 };
+    let b: i64 = if k == 3 {
+        nbcv_with(cv, f, args, nblc_f(e, 4))
+    } else {
+        1
+    };
     let q3: i64 = a == 0 || b == 0;
     if q3 == 1 {
         return 0;
     }
     __mind_store_i64(n + 24, a);
     if k == 3 {
-        __mind_store_i64(n + 32, b);
+        __mind_store_i64(n + 32, b)
     }
     n
 }
@@ -194,11 +214,19 @@ pub fn nbcv_head_fn(cv: i64, e: i64, d: i64) -> i64 {
     let mut i: i64 = 0;
     while i < n {
         let t: i64 = nbfn_type(nbcv_g(cv, 1), nblc_f(__mind_load_i64(nblc_f(f, 4) + i * 8), 4));
-        let whole: i64 = if nbcv_record(cv, nbfp_skip(__mind_load_i64(args + i * 8))) > 0 { 1 } else { 0 };
+        let whole: i64 = if nbcv_record(cv, nbfp_skip(__mind_load_i64(args + i * 8))) > 0 {
+            1
+        } else {
+            0
+        };
         ok = ok * (nbfp_same_word(t, 1) | nbfp_same_word(t, 2) | nbfp_same_word(t, 4) * whole) * nbcv_head_walk(cv, __mind_load_i64(args + i * 8), d + 1);
         i = i + 1;
     }
-    let b: i64 = if ok == 1 { nbcv_with(cv, f, args, nbcv_body_of(f)) } else { 0 };
+    let b: i64 = if ok == 1 {
+        nbcv_with(cv, f, args, nbcv_body_of(f))
+    } else {
+        0
+    };
     if b == 0 {
         return 0;
     }
@@ -223,12 +251,24 @@ pub fn nbcv_head_call(cv: i64, e: i64, d: i64) -> i64 {
     }
     // 1 to 8: a load of so many bytes; 17 to 24: a store of so many and 16.
     let a: i64 = nbfn_arg(e, 0);
-    let wide: i64 = if c > 16 { c - 16 } else { c };
+    let wide: i64 = if c > 16 {
+        c - 16
+    } else {
+        c
+    };
     let end: i64 = nbcv_less(cv, nbcv_reach(cv, a, 1), nbcv_number(cv, 0 - wide));
-    if nbcv_region(cv, nbcv_reach(cv, a, 0), end, if c > 16 { 1 } else { 4 }) == 0 {
+    if nbcv_region(cv, nbcv_reach(cv, a, 0), end, if c > 16 {
+        1
+    } else {
+        4
+    }) == 0 {
         return 0;
     }
-    nbcv_head_walk(cv, a, d) * if c > 16 { nbcv_head_walk(cv, nbfn_arg(e, 1), d) } else { 1 }
+    nbcv_head_walk(cv, a, d) * if c > 16 {
+        nbcv_head_walk(cv, nbfn_arg(e, 1), d)
+    } else {
+        1
+    }
 }
 
 // ---- the walk: 1 = each node below e is one that a head may have ----
@@ -288,7 +328,11 @@ pub fn nbcv_no_star(cv: i64, e: i64) -> i64 {
     if nblc_f(e, 5) <= nblc_f(e, 4) {
         return 1;
     }
-    if nblc_byte(nbcv_g(cv, 1), nblc_f(e, 4)) == 42 { 0 } else { 1 }
+    if nblc_byte(nbcv_g(cv, 1), nblc_f(e, 4)) == 42 {
+        0
+    } else {
+        1
+    }
 }
 
 pub fn nbcv_heads(cv: i64) -> i64 {

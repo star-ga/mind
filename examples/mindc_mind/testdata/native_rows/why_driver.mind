@@ -262,8 +262,16 @@ pub fn wy_put(b: i64) -> i64 {
 }
 pub fn wy_num(v: i64) -> i64 {
     let t: i64 = __mind_alloc(40);
-    let _m: i64 = if v < 0 { wy_put(45) } else { 0 };
-    let n: i64 = rd_digits(if v < 0 { 0 - v } else { v }, t);
+    let _m: i64 = if v < 0 {
+        wy_put(45)
+    } else {
+        0
+    };
+    let n: i64 = rd_digits(if v < 0 {
+        0 - v
+    } else {
+        v
+    }, t);
     __mind_write(1, t, n, 0 - 1)
 }
 pub fn wy_span(src: i64, lo: i64, hi: i64) -> i64 {

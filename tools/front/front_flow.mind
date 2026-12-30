@@ -17,6 +17,7 @@ import front_let;
 import front_call;
 import front_stmt;
 import front_brace;
+import front_below;
 import front_buf;
 
 pub fn flow_statement(st: i64, w: i64) -> i64 {
@@ -67,7 +68,13 @@ pub fn parse_return(st: i64) -> i64 {
     skip_blanks(st);
     let c: i64 = peek(st);
     let mut v: i64 = 0;
-    if at_end(st) == 0 && c != 125 && c != 59 && c != 10 {
+    let mut has_value: i64 = 0;
+    if c == 10 {
+        has_value = value_below(st);
+    } else if at_end(st) == 0 && c != 125 && c != 59 {
+        has_value = 1;
+    }
+    if has_value == 1 {
         v = parse_expr(st);
         if v < 0 {
             return 0 - 1;

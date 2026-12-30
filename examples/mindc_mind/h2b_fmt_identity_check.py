@@ -260,6 +260,7 @@ SEMANTIC_EDIT_EXCLUSIONS["examples/mindc_mind/testdata/native_cf/shadow_scopes_s
 SEMANTIC_EDIT_EXCLUSIONS.update({f"examples/{p}.mind": "23 Dec 2026: number types or first line written (text edit)" for p in (
     "cnn_classifier fft_signal policy tiny_edge_model compliance/auditable_model remizov_benchmark remizov_feynman remizov_gpu remizov_inverse remizov_solver "
     "remizov_verify zoo/conv_classifier zoo/linear_regression zoo/logistic_classifier zoo/mlp_mnist zoo/transformer_block").split()})
+SEMANTIC_EDIT_EXCLUSIONS["examples/mindc_mind/native_dynamic_allocator.mind"] = "aea25515: a list for each size below 1024 bytes too (semantic edit)"
 SEMANTIC_EDIT_EXCLUSIONS["std/process.mind"] = "23 Dec 2026: the signal, wait and capture-pipe rules (semantic edit)"
 SEMANTIC_EDIT_EXCLUSIONS.update({f"std/{m}.mind": "24 Dec 2026: the range checks (semantic edit)" for m in (
     "aes_gcm", "arena", "hkdf", "hpack", "http", "http2_frame", "io_canon", "json", "keccak", "map", "sha512", "string", "tls13_keyschedule", "vec")})

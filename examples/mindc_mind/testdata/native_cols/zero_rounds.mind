@@ -2,42 +2,57 @@
 // The columns with 0, 1, 2 and 3 rows and with no column: the table of a column without a row is not filled, by either way.
 fn sum(at: i64, n: i64) -> i64 {
     let mut s = 1469598103934665603;
-    for i in 0..n { s = (s ^ (__mind_load_i8(at + i) & 255)) * 1099511628211; }
+    for i in 0..n {
+        s = (s ^ (__mind_load_i8(at + i) & 255)) * 1099511628211;
+    }
     return s;
 }
 fn table(n: i64) -> i64 {
     let t = __mind_alloc(n);
-    for i in 0..n { __mind_store_i8(t + i, (i * 73 + i / 192 * 149) % 256); }
+    for i in 0..n {
+        __mind_store_i8(t + i, (i * 73 + i / 192 * 149) % 256)
+    }
     return t;
 }
 fn cols(at: i64, w: i64, h0: i64, h: i64, t: i64, start: f64, g: f64, f: f64) {
     for x in 0..w {
-        let mut pos = start + (x as f64) * 0.25; let s = g * 0.5; let col = (x & 63) * 3;
+        let mut pos = start + (x as f64) * 0.25;
+        let s = g * 0.5;
+        let col = (x & 63) * 3;
         for y in h0..h {
             let i = (pos as i64) % 64 * 192 + col;
             pos = pos + s;
-            assert((i as u64) <= (12285 as u64));
-            let o = (y * w + x) * 3; assert((o as u64) <= (7677 as u64));
+            assert ((i as u64) <= (12285 as u64));
+            let o = (y * w + x) * 3;
+            assert ((o as u64) <= (7677 as u64));
             let v0 = ((__mind_load_i8(t + i) as f64) * f) as i64;
             let v1 = ((__mind_load_i8(t + i + 1) as f64) * f) as i64;
             let v2 = ((__mind_load_i8(t + i + 2) as f64) * f) as i64;
             __mind_store_i8(at + o, v0);
             __mind_store_i8(at + o + 1, v1);
-            __mind_store_i8(at + o + 2, v2);
+            __mind_store_i8(at + o + 2, v2)
         }
     }
 }
 fn main() -> i64 {
-    let t = table(12288); let at = __mind_alloc(7680);
-    for i in 0..7680 { __mind_store_i8(at + i, i % 7); }
+    let t = table(12288);
+    let at = __mind_alloc(7680);
+    for i in 0..7680 {
+        __mind_store_i8(at + i, i % 7)
+    }
     let mut n = 0;
     for h in 0..4 {
-        cols(at, 64, 0, h, t, 0.0, 0.7, 0.8); print(h, " ", sum(at, 7680), " ", sum(t, 12288), "\n");
-        cols(at, 64, 5, 5 - h, t, 63.9, 0.7, 0.8); print(sum(at, 7680), " ", sum(t, 12288), "\n");
-        cols(at, 0, 0, 40, t, 1.0, 0.7, 0.8); print(sum(at, 7680), "\n");
+        cols(at, 64, 0, h, t, 0.0, 0.7, 0.8);
+        print(h, " ", sum(at, 7680), " ", sum(t, 12288), "\n");
+        cols(at, 64, 5, 5 - h, t, 63.9, 0.7, 0.8);
+        print(sum(at, 7680), " ", sum(t, 12288), "\n");
+        cols(at, 0, 0, 40, t, 1.0, 0.7, 0.8);
+        print(sum(at, 7680), "\n");
         n = n + 1;
     }
-    cols(at, 64, 0, 40, t, 0.0, 0.7, 0.8); print(sum(at, 7680), " ", sum(t, 12288), "\n");
-    cols(at, 64, 39, 40, t, 0.0, 0.7, 0.8); print(sum(at, 7680), "\n");
+    cols(at, 64, 0, 40, t, 0.0, 0.7, 0.8);
+    print(sum(at, 7680), " ", sum(t, 12288), "\n");
+    cols(at, 64, 39, 40, t, 0.0, 0.7, 0.8);
+    print(sum(at, 7680), "\n");
     return n;
 }

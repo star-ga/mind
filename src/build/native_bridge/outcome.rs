@@ -277,8 +277,8 @@ fn own_lines(text: &[u8], added: u64) -> Vec<u8> {
 /// Two kinds of failure, told apart because they mean different things:
 /// * the compiler read the whole image and exited nonzero -- it REJECTED the
 ///   PROGRAM; that verdict keeps its own uncoded wording and exit status;
-/// * anything else -- a pipe to the child failed, it ended by a signal, or it
-///   could not be reaped -- is a failure of the compiler PROCESS, coded
+/// * anything else -- a pipe to the child failed, it ended by a signal, it got
+///   no memory to start, or it could not be reaped -- is a failure of the compiler PROCESS, coded
 ///   [`child::CHILD_FAILURE_CODE`] and reported with the reaped outcome (exit
 ///   status, or signal name and number) and the head and tail of its stderr.
 pub(super) fn finish_compiler_run(
@@ -298,7 +298,11 @@ pub(super) fn finish_compiler_run(
         }
         child::Reaped::WaitFailed(_) => 2,
     };
+    // The first line of a compiler that got no memory (`nb_start.mind`): it read nothing then.
+    let line = b"error: cannot reserve ";
+    let no_memory = run.stderr.iter().any(|c| c.head.starts_with(line));
     let rejected_program = run.failure.is_none()
+        && !no_memory
         && matches!(&run.reaped, child::Reaped::Exited(s) if s.code().is_some());
     if rejected_program {
         let mut said = run.stderr;

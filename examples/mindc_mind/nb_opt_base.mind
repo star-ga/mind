@@ -48,7 +48,7 @@ import nb_table;
 
 // The record, in words: 0 source, 1 facts of the function, 2 names made, 3 places met by the last walk,
 // 4 the sum, 5 its hidden name, 6 = 1 for a value and 0 for the sum of addresses, 7 the rests `x % c` that the
-// last walk met beside the quotient `x / c`.
+// last walk met beside the quotient `x / c`, 8 the table of the operations (nbob_counts).
 pub fn nbob_g(cx: i64, k: i64) -> i64 {
     __mind_load_i64(cx + k * 8)
 }
@@ -67,10 +67,10 @@ pub fn nbob_sums() -> i64 {
     24
 }
 
-// The sums of the accesses and the values in the part of statement e that always runs, one time each: the
-// larger one before its parts. A row is the sum and word 6 of the record.
+// The sums of the accesses and the values in the part of statement e that always runs, one time each, the larger
+// one before its parts. A row is the sum and word 6 of the record. A full table is not read again for each part.
 pub fn nbob_find(cx: i64, e: i64, tab: i64) -> i64 {
-    if e == 0 {
+    if (e == 0) + (nbtb_count(tab) >= nbob_sums()) > 0 {
         return 0;
     }
     let k: i64 = ast_kind(e);
@@ -272,6 +272,9 @@ pub fn nbob_group(cx: i64, a: i64, facts: i64, n: i64, i: i64, sum: i64, value: 
     if nbob_g(cx, 2) >= nbob_most() {
         return 0;
     }
+    if nbob_once(nbob_g(cx, 0), nbob_g(cx, 8), sum) == 1 {
+        return 0;
+    }
     if nbob_stays(nbob_g(cx, 0), sum, nbob_g(cx, 1), 8) == 0 {
         return 0;
     }
@@ -307,6 +310,7 @@ pub fn nbob_tried(cx: i64, a: i64, i: i64, end: i64, sum: i64) -> i64 {
     new
 }
 pub fn nbob_made(cx: i64, a: i64, i: i64, end: i64, sum: i64, new: i64) -> i64 {
+    let _c: i64 = nbob_recount(nbob_g(cx, 0), nbob_g(cx, 8), sum, a + i * 8, new, end - i);
     let mut j: i64 = i;
     while j < end {
         __mind_store_i64(a + j * 8, __mind_load_i64(new + (j - i) * 8));
@@ -431,9 +435,10 @@ pub fn nbob_fn_body(buf: i64, node: i64, flags: i64, body: i64) -> i64 {
     if nbl_facts_unknown(fnf) == 1 {
         return body;
     }
-    let cx: i64 = __mind_alloc(64);
+    let cx: i64 = __mind_alloc(72);
     let _a: i64 = nbob_s(cx, 0, buf) + nbob_s(cx, 1, fnf) + nbob_s(cx, 2, 0) + nbob_s(cx, 3, 0);
     let _b: i64 = nbob_s(cx, 4, 0) + nbob_s(cx, 5, 0) + nbob_s(cx, 6, 0) + nbob_s(cx, 7, 0);
+    let _k: i64 = nbob_key(buf, nbob_s(cx, 8, nbob_counts(body)), body, 1);
     let rw: i64 = nbob_block(cx, body, 0);
     if rw == body {
         return body;

@@ -2,18 +2,30 @@
 fn run(out: i64, n: i64, t: i64, low: i64) {
     for i in 0..n {
         let k = (i / 5) & 15;
-        if k * 100 > low { __mind_sys_exit_group(41); }
+        if k * 100 > low {
+            __mind_sys_exit_group(41)
+        }
         let v = (__mind_load_i8(t + k * 64) & 63) + 32;
         __mind_store_i8(out + i, v);
-        if i == 39 { __mind_store_i8(out + 39, 10); }
+        if i == 39 {
+            __mind_store_i8(out + 39, 10)
+        }
     }
 }
-fn show(at: i64, n: i64) { let w = __mind_write(1, at, n, 0 - 1); }
+fn show(at: i64, n: i64) {
+    let w = __mind_write(1, at, n, 0 - 1);
+}
 fn main() -> i64 {
-    let t = __mind_alloc(1024); for i in 0..1024 { __mind_store_i8(t + i, i * 7); }
+    let t = __mind_alloc(1024);
+    for i in 0..1024 {
+        __mind_store_i8(t + i, i * 7)
+    }
     let out = __mind_alloc(200);
-    run(out, 60, t, 5000); show(out, 60);
-    run(out, 40, t, 750); show(out, 40);
-    run(out, 60, t, 750); show(out, 60);
+    run(out, 60, t, 5000);
+    show(out, 60);
+    run(out, 40, t, 750);
+    show(out, 40);
+    run(out, 60, t, 750);
+    show(out, 60);
     return 0;
 }

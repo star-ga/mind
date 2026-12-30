@@ -192,11 +192,11 @@ pub fn nbha_tables(hp: i64) -> i64 {
         let k: i64 = nbh_kind(hp, i);
         let v: i64 = nbh_val(hp, i) * 8;
         if k == nbh_k_use() {
-            __mind_store_i64(__mind_load_i64(tb + 8) + v, __mind_load_i64(__mind_load_i64(tb + 8) + v) + 1);
+            __mind_store_i64(__mind_load_i64(tb + 8) + v, __mind_load_i64(__mind_load_i64(tb + 8) + v) + 1)
         }
         if (k - nbh_k_def()) * (k - nbh_k_copy()) * (k - nbh_k_own()) == 0 {
             __mind_store_i64(__mind_load_i64(tb) + v, __mind_load_i64(__mind_load_i64(tb) + v) + 1);
-            __mind_store_i64(__mind_load_i64(tb + 16) + v, i);
+            __mind_store_i64(__mind_load_i64(tb + 16) + v, i)
         }
         i = i + 1;
     }
@@ -374,7 +374,7 @@ pub fn nbha_put(r: i64, w: i64, x: i64, y: i64, k: i64, n: i64) -> i64 {
             if __mind_load_i64(r + 16) != 0 {
                 return 0;
             }
-            __mind_store_i64(r, index);
+            __mind_store_i64(r, index)
         }
         __mind_store_i64(r + 8, x);
         __mind_store_i64(r + 16, __mind_load_i64(r + 16) + k);

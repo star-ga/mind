@@ -59,10 +59,26 @@ fn hf_write(hc: i64, w: i64, v: i64) -> String {
     }
     if w < 28 {
         // A shift: to the left, with the sign, of an unsigned value, of a narrow one.
-        return nbh3_bin(hc, c, 1, if w == 24 { op_shl() } else { op_shr() }, 0 - 1, 1 + (v & 31), if w == 26 { 64 } else { if w == 27 { 32 } else { 0 } }, 0, 1, 2);
+        return nbh3_bin(hc, c, 1, if w == 24 {
+            op_shl()
+        } else {
+            op_shr()
+        }, 0 - 1, 1 + (v & 31), if w == 26 {
+            64
+        } else {
+            if w == 27 {
+                32
+            } else {
+                0
+            }
+        }, 0, 1, 2);
     }
     if w < 30 {
-        return nbh3_bin(hc, c, 1, if w == 28 { op_div() } else { op_mod() }, 0 - 1, 1 + (v & 1048575), 0, 0, 1, 2);
+        return nbh3_bin(hc, c, 1, if w == 28 {
+            op_div()
+        } else {
+            op_mod()
+        }, 0 - 1, 1 + (v & 1048575), 0, 0, 1, 2);
     }
     if w == 30 {
         return nbh3_const(hc, c, v, 2);
@@ -135,7 +151,11 @@ fn hf_write(hc: i64, w: i64, v: i64) -> String {
     }
     if w == 96 {
         // The test of index a against a length.
-        return nbel_guard(hc, c, 0, if v < 0 { 0 } else { v & 2147483647 }, 60 + (v & 1) * 171, 77, 0 - 1);
+        return nbel_guard(hc, c, 0, if v < 0 {
+            0
+        } else {
+            v & 2147483647
+        }, 60 + (v & 1) * 171, 77, 0 - 1);
     }
     if w < 99 {
         // An f64 at the address v3 = a + b * 2^k + n, or a + n.
@@ -156,7 +176,15 @@ fn hf_last() -> i64 {
 }
 // The words of a number (nb_opt_disp.mind): the sum has slot 4, and one below 0 is a difference in the program.
 fn hf_words(far: i64) -> i64 {
-    nbad_words(__mind_alloc(32), far, 4, if far < 0 { op_sub() } else { op_add() }, if far < 0 { 0 - far } else { far })
+    nbad_words(__mind_alloc(32), far, 4, if far < 0 {
+        op_sub()
+    } else {
+        op_add()
+    }, if far < 0 {
+        0 - far
+    } else {
+        far
+    })
 }
 // k of a remainder by 2^k: 1 to 31.
 fn hf_power(v: i64) -> i64 {
@@ -183,7 +211,11 @@ fn hf_parts(hp: i64, s: i64, w: i64, v: i64) -> i64 {
         __mind_store_i64(__mind_load_i64(hp + 288) + 24, r);
         return nbha_set(hp, 1, 0, nbh_k_use()) + nbha_set(hp, 2, 0, nbh_k_f64());
     }
-    let n: i64 = if nbim_fits(v) * nbim_fits(v + 7) == 0 { 77 } else { v };
+    let n: i64 = if nbim_fits(v) * nbim_fits(v + 7) == 0 {
+        77
+    } else {
+        v
+    };
     __mind_store_i64(row + 16, 1);
     __mind_store_i64(row + 24, 1);
     __mind_store_i64(row + 56, n);

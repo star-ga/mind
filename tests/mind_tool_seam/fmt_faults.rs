@@ -32,6 +32,10 @@ fn limit(cmd: &mut Command, what: libc::__rlimit_resource_t, most: u64) {
     };
 }
 
+/// What the user reads of a tool that did not get its memory.
+const NO_MEMORY: &str = "it exited with status 70 (cannot reserve 1153 MiB of memory). Its memory can \
+                         have ended: it needs about 1.2 GiB of address space (`ulimit -v`)";
+
 /// The tool has no place to start from, or not the memory that it needs. The formatter in Rust
 /// does the run then, as each `mindc fmt` before 0.10.7 did.
 #[test]
@@ -44,15 +48,15 @@ fn a_tool_that_does_not_start_leaves_the_run_to_the_formatter_in_rust() {
     let mode = std::os::unix::fs::PermissionsExt::from_mode(0o777);
     std::fs::set_permissions(&open, mode).expect("chmod");
     let gone = dir.path().join("no such folder");
-    // The image needs 1 GiB for its arena.
+    // The image reserves 1,153 MiB for its heap and its stack. Without them it says so and ends.
     let little_memory = |cmd: &mut Command| limit(cmd, libc::RLIMIT_AS, 600 << 20);
     // The temporary folder, no memory file, little memory, and the words of the reason.
     let cases = [
         (gone.as_path(), true, false, "no such folder"),
         (Path::new("no/folder"), true, false, "no/folder"),
         (&open, true, false, "each user can write to it"),
-        (dir.path(), true, true, "terminated by signal"),
-        (dir.path(), false, true, "terminated by signal"),
+        (dir.path(), true, true, NO_MEMORY),
+        (dir.path(), false, true, NO_MEMORY),
     ];
     for form in [
         &["a.mind"][..],
@@ -94,7 +98,9 @@ fn a_tool_that_does_not_start_leaves_the_run_to_the_formatter_in_rust() {
     let out = child.wait_with_output().expect("wait");
     let err = String::from_utf8_lossy(&out.stderr).into_owned();
     assert!(
-        out.status.code() == Some(1) && err.contains("terminated by signal"),
+        out.status.code() == Some(1)
+            && err.contains("exited with status 70")
+            && err.contains("error: cannot reserve 1153 MiB of memory"),
         "{err}"
     );
     assert_eq!(

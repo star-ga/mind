@@ -81,6 +81,7 @@ g.H7n.end.call
 g.H7n.end.name
 g.H7n.end.name.twin
 g.H7n.end.sum
+g.H7n.float.const
 g.H7n.function.name
 g.H7n.function.name.twin
 g.H7n.if.cond
@@ -242,6 +243,7 @@ x.end.own
 x.end.own.body.write
 x.end.own.expr
 x.end.own.expr2
+x.f64
 x.function.after
 x.function.before
 x.group

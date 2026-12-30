@@ -9,7 +9,7 @@ fn count(a: i64, b: i64) -> i64 {
     while i < b {
         i = i + 1;
         if i == 4 {
-            continue;
+            continue
         }
         s = s + i;
     }
@@ -28,7 +28,7 @@ fn slow(n: i64) -> i64 {
         while j < i {
             j = j + 2;
             if j == 6 {
-                break;
+                break
             }
         }
         i = i + 1 + (j == 4) as i64;

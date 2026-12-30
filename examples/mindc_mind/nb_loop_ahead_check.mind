@@ -55,7 +55,11 @@ pub fn nbaz_value(vx: i64, s: i64, j: i64, bytes: i64, xs: i64, inits: i64) -> i
     }
     let v: i64 = nbfn_arg(s, 1);
     let dt: i64 = 1 + nbfc_is(v, 4);
-    let x: i64 = if dt == 2 { nbfn_arg(v, 0) } else { v };
+    let x: i64 = if dt == 2 {
+        nbfn_arg(v, 0)
+    } else {
+        v
+    };
     if nbfc_is(x, 2) == 0 {
         return 0;
     }

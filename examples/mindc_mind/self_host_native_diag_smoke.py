@@ -385,13 +385,13 @@ def string_fail_path(direct: pathlib.Path) -> int:
     check_image("extern block then raw const", BLOCK_RAW, "lane.string.raw_newline", BLOCK_WHERE)
     check_image("extern block then raw inside later", BLOCK_LATER, "lane.string.raw_newline", BLOCK_LATER_WHERE)
     # mindc build uses the same compiler. The brace-less declaration and an unknown escape
-    # stop in the host parser. A top-level raw const after an extern block is forwarded.
+    # stop in the host parser. A top-level raw const after an extern block is an i64 with a text: the host names the type.
     # A const nested in a function is the host's nested-item refusal, which names that function.
     saved_build = ENV.get("MINDC_NATIVE_ELF")
     ENV["MINDC_NATIVE_ELF"] = str(direct)
     try:
         rc, err, art = build_native(BLOCK_RAW)
-        want_line = HEAD + "lane.string.raw_newline)" + BLOCK_WHERE + TAIL
+        want_line = "is outside candidate native-lane-v1 (lane.type.mismatch) at line 4, column 1 of the composed user image."
         row("extern block then raw const: mindc build", rc == 3 and art is None and want_line in err
             and "in fn `" not in err and "in the std region" not in err, repr((rc, art is not None, err)))
         rc, err, art = build_native(BLOCK_LATER)

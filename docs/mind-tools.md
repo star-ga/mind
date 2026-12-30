@@ -101,20 +101,16 @@ written is an error with exit status 1.
 - **No text is lost**, also when the tool is killed or the disk is full. See "A write of a file".
 - **When `mindc` ends, the tool ends.** The kernel does this, so a killed `mindc fmt` writes nothing more.
 - It gets 600 s of processor time and 4 GiB of address space. At a limit the kernel ends the tool or gives it no more
-  memory, and then the formatter in Rust does the whole run.
+  memory, and then the formatter in Rust does the whole run. A tool that gets no memory ends with status 70, and the line
+  of `mindc` holds its reason: `cannot reserve 1153 MiB of memory`.
 - It can use only the system calls that `tests/mind_tool_seam/image.rs` names for it. No call starts a process or opens
   a connection.
 
 The formatter in Rust also runs on the other systems, in a `mindc` with no `std-surface` feature, and in the compare
-mode, where a tool that fails is an error. It does a whole run in which one source has a form that the parser in MIND
-does not read yet. There are two:
-
-- `invariant` as a name before a name and a `{`, as in `return invariant x { d: 1 }`. `mindc` asks the tool about the
-  sources with that word before the run, with one start for 100 files. No tracked file has the form, and a test holds
-  that number.
-- `return` with its value on a later line. `mindc` looks for the line itself.
-
-This goes away when the parser reads them.
+mode, where a tool that fails is an error. It does a whole run in which one source has the form that the parser in MIND
+does not read yet: `invariant` as a name before a name and a `{`, as in `return invariant x { d: 1 }`. `mindc` asks the
+tool about the sources with that word before the run, with one start for 100 files. No tracked file has the form, and a
+test holds that number. This goes away when the parser reads it.
 
 ## A write of a file
 

@@ -3,7 +3,10 @@ import std.string;
 
 // The functions of std that a program may call although a record of std stands behind them
 // (src/ir/native_lane_profile/std_open.rs). Each line is what the MLIR route prints.
-struct Run { n: i64, on: bool }
+struct Run {
+    n: i64,
+    on: bool,
+}
 
 fn count(a: Args) -> i64 {
     return args_len(a);
@@ -24,7 +27,11 @@ fn main() -> i64 {
     print(string_len(args_get(a, 1)));
     print(string_len(args_get(a, 0 - 1)));
     print(string_len(args_get(a, 0)) > 0);
-    let first: String = if args_len(a) > 1 { args_get(a, 1) } else { "none" };
+    let first: String = if args_len(a) > 1 {
+        args_get(a, 1)
+    } else {
+        "none"
+    };
     print(string_len(first));
     print(string_eq(first, "none"));
     let t: String = "shadow";

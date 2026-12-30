@@ -49,7 +49,7 @@
 # then red because of the line `opt.level.off NAME` on stderr, and its FAIL line holds the key of the check too.
 # home_two_in_one, home_over_call: the plan of the HOME lowering gives one register to two values, or leaves a value in
 # a register that a call destroys (opt.home.plan). home_other_register: the final code writes a register that the plan
-# does not name. That one has no way back: it stops the compile (opt.home.image).
+# does not name (opt.home.image). In a test compiler the level Off then writes the function.
 # unused_none: every function is written. unused_blind: the walk over the bodies with their calls in place sees no call.
 # The functions that the code still calls are then written behind the others: the values stay right, the order does not.
 # unused_jump: on top of that no function is written behind the others: the check of the places refuses the program by name.
@@ -512,6 +512,16 @@
      "old": "    if (nblc_f(b, 0) != k) + (nblc_f(a, 6) != nblc_f(b, 6)) > 0 {\n",
      "new": "    if nblc_f(b, 0) != k {\n",
      "red": ["home_again_full"], "value": "direct: exit=", "green": ["home_again_off", "home_frem_full"]},
+    # again_unasked: the table in front of the search says of a value with two places that it has one, so it gets no name. again_stale:
+    # the statements with the new name do not go into the table, so a value that they hold two times is not found.
+    {"id": "again_unasked", "file": "nb_opt_base_sum.mind", "family": "homes",
+     "old": "    if n > 2 {\n        return 0;\n    }\n    (all != 2 * nbob_unit(key)) as i64\n",
+     "new": "    if n > 2 {\n        return 0;\n    }\n    1\n",
+     "red": ["home_again_full"], "value": "objdump has", "right": True, "green": ["home_again_off", "home_frem_full"]},
+    {"id": "again_stale", "file": "nb_opt_base_sum.mind", "family": "homes",
+     "old": "    nbob_key_in(buf, tab, old, n, 0 - 1) + nbob_key_in(buf, tab, new, n, 1)\n",
+     "new": "    nbob_key_in(buf, tab, old, n, 0 - 1) + nbob_key_in(buf, tab, new, n, 0)\n",
+     "red": ["home_again_full"], "value": "objdump has", "right": True, "green": ["home_again_off", "home_frem_full"]},
     {"id": "quotient_late_said", "with": "quotient_late", "file": "nb_opt_base_check.mind", "family": "homes",
      "old": "pub fn nboc_test_mode() -> i64 {\n    0\n",
      "new": "pub fn nboc_test_mode() -> i64 {\n    1\n",

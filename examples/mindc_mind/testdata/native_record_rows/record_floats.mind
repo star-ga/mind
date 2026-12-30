@@ -1,6 +1,10 @@
 // Records with f64 fields: read, given to a function and made in one. Each line is what the MLIR
 // route prints.
-struct Spot { x: f64, n: i64, y: f64 }
+struct Spot {
+    x: f64,
+    n: i64,
+    y: f64,
+}
 
 fn scaled(s: Spot, by: f64) -> Spot {
     return Spot { x: s.x * by, n: s.n + 1, y: s.y * by };

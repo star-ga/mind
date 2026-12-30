@@ -136,6 +136,36 @@ const ARENA_FULL: &[&[u8]] = &[
     &[0xb8, 231, 0, 0, 0, 0xbf, 70, 0, 0, 0],
 ];
 
+/// The start of an image, whole (`nbgo_start` in examples/mindc_mind/nb_start.mind), up to each of
+/// its system calls; `..` is a byte of an address, a size or a distance. `mmap` reserves heap, gap
+/// and stack with no rights (`edx = 0`). `mprotect` then opens the stack, the first page of the heap
+/// and the page of the allocator for read and write (`dl = 3`), and `madvise` keeps the top of the
+/// stack out of a core file.
+const START: &str = "\
+    bf .. .. .. .. 48 be .. .. .. .. .. .. .. .. 31 d2 45 31 c9 41 ba 22 40 10 00 6a 09 58 0f 05 \
+    48 39 f8 75 .. bf .. .. .. .. 48 be .. .. .. .. .. .. .. .. b2 03 6a 0a 58 0f 05 \
+    85 c0 75 .. 48 81 ee .. .. .. .. b2 10 b0 1c 0f 05 \
+    bf .. .. .. .. be 00 10 00 00 b2 03 6a 0a 58 0f 05 \
+    85 c0 75 .. bf .. .. .. .. b0 0a 0f 05";
+
+/// The other calls of the runtime that load no number of a list, each whole: the start writes to
+/// stderr that it got no memory, and the two allocators open more of the heap for read and write.
+const RUNTIME: &[&str] = &[
+    "6a 02 5f 6a 01 58",
+    "6a 03 5a 6a 0a 58",
+    "ba 03 00 00 00 b8 0a 00 00 00",
+];
+
+/// Does `code` end with `bytes`? Each one is two hex digits, or `..` for any byte.
+fn ends_as(code: &[u8], bytes: &str) -> bool {
+    let mut code = code.iter().rev();
+    let mut bytes = bytes.split_ascii_whitespace().rev();
+    bytes.all(|want| {
+        let is = |byte: &u8| want == ".." || u8::from_str_radix(want, 16) == Ok(*byte);
+        code.next().is_some_and(is)
+    })
+}
+
 /// The system calls of the formatter besides those: close, fstat, mmap, munmap, fcntl, fsync,
 /// umask, getuid, getdents64, openat, newfstatat, unlinkat, renameat. None starts a process, runs
 /// another file or opens a connection.
@@ -145,8 +175,14 @@ const FILES: &[u16] = &[3, 5, 9, 11, 72, 74, 95, 102, 217, 257, 262, 263, 264];
 /// read and write. It passes by the second number, so the first one is checked too.
 const OFFSET_JUMP: &[u8] = &[0x4d, 0x85, 0xd2, 0x78, 0x05];
 
+/// `xor eax, eax`: the number 0, which is `read`.
+const ZERO: &[u8] = &[0x31, 0xc0];
+
 /// The number that the load at the end of `code` puts in `eax` or `rax`, and the code before it.
 fn loaded(code: &[u8]) -> Option<(u16, &[u8])> {
+    if let Some(before) = code.strip_suffix(ZERO) {
+        return Some((0, before));
+    }
     let loads: [(usize, &[u8]); 2] = [(5, &[0xb8]), (7, &[0x48, 0xc7, 0xc0])];
     loads.iter().find_map(|&(len, op)| {
         let (before, load) = code.split_at_checked(code.len().checked_sub(len)?)?;
@@ -162,6 +198,12 @@ fn allowed(code: &[u8], list: &[u16]) -> bool {
         return code.ends_with(&[ARENA_PROTECTION, ARENA_TAIL].concat());
     }
     if ARENA_FULL.iter().any(|stub| code.ends_with(stub)) {
+        return true;
+    }
+    let mut starts = START.match_indices("0f 05");
+    if starts.any(|(at, _)| ends_as(code, &START[..at]))
+        || RUNTIME.iter().any(|call| ends_as(code, call))
+    {
         return true;
     }
     let Some((number, before)) = loaded(code) else {
@@ -215,8 +257,8 @@ fn calls_only(image: &[u8], list: &[u16]) -> Result<(), String> {
 }
 
 /// Faults planted into the stored images, each at every place of its kind: `execve` (59) as the
-/// number that the jump of read and write keeps, a writable and executable arena, and a system
-/// call that looks like the distance of a `call`.
+/// number that the jump of read and write keeps or that a call of the start has, a writable and
+/// executable arena, heap or stack, and a system call that looks like the distance of a `call`.
 fn planted_faults_are_refused() {
     for file in [FMT.file, "trailing_whitespace.elf"] {
         let image = std::fs::read(Path::new(ROOT).join("tools/mind").join(file)).expect(file);
@@ -238,13 +280,52 @@ fn planted_faults_are_refused() {
         let jumps = places(OFFSET_JUMP);
         assert!(!jumps.is_empty(), "{file}");
         for at in jumps {
-            refused(at - 4, &[59]);
+            // The number stands in `mov eax`, or it is 0: `mov al, 59` in its place.
+            match image[..at].ends_with(ZERO) {
+                true => refused(at - 2, &[0xb0, 59]),
+                false => refused(at - 4, &[59]),
+            }
         }
         let arena = places(&[ARENA_PROTECTION, ARENA_TAIL].concat());
         assert_eq!(arena.len(), 1, "{file}");
         refused(arena[0] + 1, &[7]);
         // `call` over a system call: the bytes `0f 05` at the place of its distance.
         refused(arena[0], &[0xe8, 0, 0x0f, 0x05, 0, 0]);
+        // The start stands one time. Each of its calls as `execve`, and each of its rights with
+        // the right to execute.
+        let ends = |bytes: &str| -> Vec<usize> {
+            let mut found: Vec<usize> = (0..=image.len()).collect();
+            found.retain(|at| ends_as(&image[..*at], bytes));
+            found
+        };
+        let start = ends(START);
+        assert_eq!(start.len(), 1, "{file}");
+        let start = start[0] - START.split_ascii_whitespace().count();
+        let place = |bytes: &str| -> Vec<usize> {
+            let found = START.match_indices(bytes);
+            found.map(|(at, _)| start + at / 3).collect()
+        };
+        let (none, some) = (place("31 d2"), place("b2 03"));
+        assert_eq!((none.len(), some.len()), (1, 2), "{file}");
+        for at in none.into_iter().chain(some) {
+            refused(at, &[0xb2, 7]);
+        }
+        let numbers = [
+            place("6a 09"),
+            place("6a 0a"),
+            place("b0 1c"),
+            place("b0 0a"),
+        ];
+        assert_eq!(numbers.concat().len(), 5, "{file}");
+        for at in numbers.concat() {
+            refused(at + 1, &[59]);
+        }
+        // The line of the start, and the step of the allocator.
+        let (line, step) = (ends(RUNTIME[0]), ends(RUNTIME[2]));
+        assert_eq!((line.len(), step.len()), (1, 1), "{file}");
+        refused(line[0] - 2, &[59]);
+        refused(step[0] - 9, &[7]);
+        refused(step[0] - 4, &[59]);
         // A stack that may be executed, and no word about the stack.
         let mark = segments(&image).find(|s| s.1 == PT_GNU_STACK);
         let mark = mark.expect("the header of the stack").0;

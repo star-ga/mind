@@ -30,7 +30,7 @@ pub fn nb_float_lit_held(at: i64, buf: i64, lo: i64, hi: i64) -> i64 {
     }
     if __mind_load_i64(row) != lo + 1 {
         __mind_store_i64(row + 8, nb_float_lit_bits(buf, lo, hi));
-        __mind_store_i64(row, lo + 1);
+        __mind_store_i64(row, lo + 1)
     }
     __mind_load_i64(row + 8)
 }

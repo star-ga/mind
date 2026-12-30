@@ -7,6 +7,7 @@
 import std.vec;
 import nb_array_shape_type;
 import nb_ast;
+import nb_const_names;
 import nb_const_zero;
 import nb_lex_kinds;
 import nb_parse_node;
@@ -188,6 +189,7 @@ pub fn parse_fn_def(toks: Vec, pos: i64, buf: i64, is_pub: i64) -> ParseResult {
         after_rparen
     };
 
+    let _at: i64 = cn_fn_put(toks, after_rparen);
     let body_res: ParseResult = parse_fn_body_block(toks, after_ret, buf);
     let body_hi: i64 = ast_span_hi(pr_node(body_res));
 

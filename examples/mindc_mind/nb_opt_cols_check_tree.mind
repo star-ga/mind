@@ -82,7 +82,7 @@ pub fn nbcv_s(cv: i64, k: i64, v: i64) -> i64 {
 // The first no stays. The answer is always 0.
 pub fn nbcv_no(cv: i64, why: i64) -> i64 {
     if nbcv_g(cv, 21) == 0 {
-        __mind_store_i64(cv + 168, why);
+        __mind_store_i64(cv + 168, why)
     }
     0
 }
@@ -94,7 +94,11 @@ pub fn nbcv_h(cv: i64, i: i64) -> i64 {
 
 // `e as i64` (w = 64) or `e as f64` (w = 1064).
 pub fn nbcv_cast(cv: i64, e: i64, w: i64) -> i64 {
-    let at: i64 = nbcv_g(cv, 0) - nbcv_g(cv, 1) + if w == 64 { 936 } else { 944 };
+    let at: i64 = nbcv_g(cv, 0) - nbcv_g(cv, 1) + if w == 64 {
+        936
+    } else {
+        944
+    };
     nbfn_new(25, e, at, at + 3, w)
 }
 

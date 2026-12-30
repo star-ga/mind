@@ -23,7 +23,11 @@ import nb_table_check;
 import nb_table_code;
 
 pub fn nbcy_value(cv: i64, tx: i64, a: i64, f: i64, j: i64) -> i64 {
-    let at: i64 = if j == 0 { a } else { nbfn_bin(1, a, nbfn_int(j)) };
+    let at: i64 = if j == 0 {
+        a
+    } else {
+        nbfn_bin(1, a, nbfn_int(j))
+    };
     let b: i64 = nbcv_cast(cv, nbfn_call(tx, 4, 14, at, 0), 1064);
     let none: i64 = nbfn_list(1);
     let row: i64 = nbcv_g(cv, 32 + j);

@@ -144,6 +144,13 @@ fn the_compiler_reads_the_std_that_the_program_names() {
     let right = |hash| (1, hash);
     assert_eq!(runs(USER, USER, right), std::slice::from_ref(&short));
     let both = [short, whole.clone()];
+    // Under the line of the level the note covers the line too: that is still one run.
+    let full = format!("{}\n{USER}", crate::parser::directives::OPT_FULL);
+    let marked = super::super::seed::compiler_notes_level();
+    let level = |hash| (1, at_level(hash, full.as_bytes(), marked));
+    assert!(marked, "the shipped compiler binds the level");
+    assert_eq!(runs(&full, USER, level), std::slice::from_ref(&both[0]));
+    assert_eq!(runs(&full, USER, right), both, "the note without the level");
     assert_eq!(runs(USER, USER, |hash| (2, hash)), both, "a source note");
     assert_eq!(runs(USER, USER, |_| (1, [7; 32])), both, "another note");
     let calls = USER.replace('3', "helper()");

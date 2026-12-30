@@ -1,21 +1,58 @@
 // mind: native_opt = full
-struct Cell { row: i64, col: i64, w: i64 }
-struct Two { a: Cell, b: Cell, n: i64 }
-fn weight(c: Cell, k: i64) -> i64 { c.w * k + c.row }
-fn both(t: Two) -> i64 { t.a.w + t.b.col * t.n }
+struct Cell {
+    row: i64,
+    col: i64,
+    w: i64,
+}
+struct Two {
+    a: Cell,
+    b: Cell,
+    n: i64,
+}
+fn weight(c: Cell, k: i64) -> i64 {
+    c.w * k + c.row
+}
+fn both(t: Two) -> i64 {
+    t.a.w + t.b.col * t.n
+}
 fn run(rows: i64, cols: i64, mem: i64) -> i64 {
-    let mut sum = 0; let mut list: array<Cell> = []; let mut nums: array<i64> = [3, 5, 7, 9, 11, 13]; let mut keep = Cell { row: 1, col: 2, w: 3 };
+    let mut sum = 0;
+    let mut list: array<Cell> = [];
+    let mut nums: array<i64> = [3, 5, 7, 9, 11, 13];
+    let mut keep = Cell { row: 1, col: 2, w: 3 };
     for r in 0..rows {
-        let step = 0.5; let mut p = (r as f64) * 0.25; let c = r;
-        
+        let step = 0.5;
+        let mut p = (r as f64) * 0.25;
+        let c = r;
+
         for q in 0..cols {
-            let k = (p as i64) % 4; p += step;
-            match q % 3 { 0 => { let (u, v) = (Cell { row: r, col: q, w: r * 10 + q }, Cell { row: q, col: r, w: 5 }); sum = sum + u.w + v.row; } _ => { sum = sum + 1; } }
+            let k = (p as i64) % 4;
+            p += step;
+            match q % 3 {
+                0 => {
+                    let (u, v) = (Cell { row: r, col: q, w: r * 10 + q }, Cell { row: q, col: r, w: 5 });
+                    sum = sum + u.w + v.row;
+                },
+                _ => {
+                    sum = sum + 1;
+                },
+            }
             sum = sum + k + q * r;
         }
     }
-    for e in list { sum = sum * 3 + e.w * (e.row + 1) - e.col; }
-    for v in nums { sum = sum + v; }
+    for e in list {
+        sum = sum * 3 + e.w * (e.row + 1) - e.col;
+    }
+    for v in nums {
+        sum = sum + v;
+    }
     return sum + keep.w + keep.row;
 }
-fn main() -> i64 { let mem = __mind_alloc(4096); for i in 0..512 { __mind_store_i64(mem + i * 8, 0); } print("sum=", run(5, 6, mem), " mem=", __mind_load_i64(mem + 16), "\n"); return 0; }
+fn main() -> i64 {
+    let mem = __mind_alloc(4096);
+    for i in 0..512 {
+        __mind_store_i64(mem + i * 8, 0)
+    }
+    print("sum=", run(5, 6, mem), " mem=", __mind_load_i64(mem + 16), "\n");
+    return 0;
+}

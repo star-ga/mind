@@ -67,7 +67,9 @@ pub(super) fn beside<R>(
         return hashed(short.as_ref(), user, || compile(std_sources));
     };
     let (run, hash) = hashed(short.as_ref(), user, || compile(&alone.compiled));
-    match hash.is_some() && note(&run) == hash.map(|hash| (1, hash)) {
+    let marked = super::seed::compiler_notes_level();
+    let due = hash.map(|hash| (1, at_level(hash, user_region, marked)));
+    match due.is_some() && note(&run) == due {
         true => (run, hash),
         false => (compile(std_sources), hash),
     }
@@ -110,7 +112,8 @@ pub(super) fn source_note(std: &[Vec<u8>], user_region: &[u8]) -> [u8; 32] {
 /// module. Type 2 (written when the compiler cannot compute a trace hash) must equal the sha256 of
 /// `std_blob` ++ `user_region`, the source the compiler received. When `early`, the hash of
 /// [`beside`], is the note, the note is right; else the whole std decides. Only a `MINDC_NATIVE_ELF`
-/// substitute may write no note: the host-native transport fixtures write none.
+/// substitute may write no note: the host-native transport fixtures write none. A substitute without
+/// the mark of the level can be a script that starts a compiler with it, so its note may bind the level.
 pub(super) fn check_trace_note(
     elf: &[u8],
     (std_sources, early): (&[Vec<u8>], Option<[u8; 32]>),
@@ -131,12 +134,13 @@ pub(super) fn check_trace_note(
     };
     let marked = super::seed::compiler_notes_level();
     let level = |hash| at_level(hash, user_region, marked);
+    let is_note = |hash| note == level(hash) || note == at_level(hash, user_region, true);
     let (oracle, what) = if kind == 1 {
-        if early.map(level) == Some(note) {
+        if early.is_some_and(is_note) {
             return Ok(());
         }
         match oracle_trace_hash(std_sources, user) {
-            Ok(hash) => (level(hash), "trace note"),
+            Ok(hash) => (hash, "trace note"),
             Err(why) => {
                 crate::diagnostics::release_notice::warn(
                     "backend-native",
@@ -149,15 +153,14 @@ pub(super) fn check_trace_note(
             }
         }
     } else {
-        let hash = super::seed::sha256(&[std_blob, user_region]);
-        (level(hash), "source note")
+        (super::seed::sha256(&[std_blob, user_region]), "source note")
     };
-    if note != oracle {
+    if !is_note(oracle) {
         let hex = |d: &[u8; 32]| d.iter().map(|b| format!("{b:02x}")).collect::<String>();
         return Err(format!(
             "`{path}`: the artifact's {what} {} is not the oracle's {}: the compiler built another module than the admitted one. No artifact written. (native.trace_note_mismatch)",
             hex(&note),
-            hex(&oracle)
+            hex(&level(oracle))
         ));
     }
     Ok(())

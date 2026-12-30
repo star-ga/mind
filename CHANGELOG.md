@@ -129,6 +129,7 @@ These forms keep the value that they have in 0.10.8, but for two that the part C
 - **A call of `now_ns` of std.time is refused in `mindc check`, in `mindc test` and in an MLIR build (E2003): only the native back end has it.** For the other builds write `hio_now_unix()` of std.https_io for the seconds of the clock, or `hio_now_mono_ms()` for a duration.
 - **An index that is a float is refused by its name (E2005).** Write `a[x as i64]`.
 - **A map or a set takes a surplus argument of `len`, `get` and `contains_key` in each build**, with the warning `unread_argument`.
+- **`mindc check` in a git worktree or a submodule takes the rules of `info/exclude` that git takes there.** It took none.
 - **An import of std gives no warning about the library's own text.**
 - **The end of the worker pool leaves a running kernel alone.** It could wait without end.
 - **`fdopendir` of std.posix asks the kernel whether a descriptor is a folder**, and reads no status record.

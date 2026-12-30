@@ -1,9 +1,18 @@
 // A print in an `if`, in a loop in a loop, in the arm of a match, in both ways of a branch and behind an early return.
 fn sign(x: i64) -> i64 {
     match x % 3 {
-        0 => { print("zero ", x); 1 }
-        1 => { print("one ", x); 2 }
-        _ => { print("other ", x); 3 }
+        0 => {
+            print("zero ", x);
+            1
+        },
+        1 => {
+            print("one ", x);
+            2
+        },
+        _ => {
+            print("other ", x);
+            3
+        },
     }
 }
 fn walk(n: i64) -> i64 {

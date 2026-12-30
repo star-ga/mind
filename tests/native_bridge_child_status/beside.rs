@@ -198,7 +198,7 @@ fn processes(word: &str) -> usize {
     };
     let all = std::fs::read_dir("/proc").expect("/proc");
     all.flatten()
-        .filter(|e| has_number(e))
+        .filter(has_number)
         .filter_map(|e| has(e).then_some(()))
         .count()
 }

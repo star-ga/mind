@@ -4,10 +4,7 @@ import std.string;
 // memory, also in a program that changes another text. With 20 new records for each read this
 // program fills its memory and is stopped. One place reads the list: the records were made at the
 // first one that the compiler meets.
-const WORDS: [String; 20] = [
-    "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine",
-    "ten", "eleven", "twelve", "a", "b", "c", "d", "e", "", "last",
-];
+const WORDS: [String; 20] = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "a", "b", "c", "d", "e", "", "last"]
 
 fn main() -> i64 {
     let mut line: String = "";

@@ -2,35 +2,43 @@
 // first or its last byte (the test in front of the loop says no). Each store changes what a later row reads.
 fn sum(at: i64, n: i64) -> i64 {
     let mut s = 1469598103934665603;
-    for i in 0..n { s = (s ^ (__mind_load_i8(at + i) & 255)) * 1099511628211; }
+    for i in 0..n {
+        s = (s ^ (__mind_load_i8(at + i) & 255)) * 1099511628211;
+    }
     return s;
 }
 fn table(n: i64) -> i64 {
     let t = __mind_alloc(n);
-    for i in 0..n { __mind_store_i8(t + i, (i * 73 + i / 192 * 149) % 251); }
+    for i in 0..n {
+        __mind_store_i8(t + i, (i * 73 + i / 192 * 149) % 251)
+    }
     return t;
 }
 fn run(out: i64, n: i64, t: i64) {
     for i in 0..n {
         let v = (__mind_load_i8(t + (i * 5 & 3) * 64) & 255) + 1;
-        __mind_store_i8(out + i, v * 3);
+        __mind_store_i8(out + i, v * 3)
     }
 }
 fn down(out: i64, n: i64, t: i64) {
     for i in 0..n {
         let v = (__mind_load_i8(t + (i * 5 & 3) * 64) & 255) + 1;
-        __mind_store_i8(out - i, v * 3);
+        __mind_store_i8(out - i, v * 3)
     }
 }
 fn main() -> i64 {
     let at = __mind_alloc(2000);
     let mut all = 0;
     for d in 0..7 {
-        for i in 0..2000 { __mind_store_i8(at + i, (i * 73 + d) % 251); }
+        for i in 0..2000 {
+            __mind_store_i8(at + i, (i * 73 + d) % 251)
+        }
         // the source is 600 .. 600 + 193
         run(at + 600 - 200 + d - 3, 200, at + 600);
         all = all * 31 + sum(at, 2000);
-        for i in 0..2000 { __mind_store_i8(at + i, (i * 73 + d) % 251); }
+        for i in 0..2000 {
+            __mind_store_i8(at + i, (i * 73 + d) % 251)
+        }
         run(at + 793 + d - 3, 200, at + 600);
         all = all * 31 + sum(at, 2000);
         down(at + 792 + 200 + d - 3, 200, at + 600);

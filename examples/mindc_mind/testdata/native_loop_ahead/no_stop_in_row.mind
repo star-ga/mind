@@ -1,7 +1,8 @@
 // DOES NOT FIRE. A row divides by zero and ends the program: a table in front of the loop would read the source of the later
 // rows too, which lies in front of the image here.
 fn run(at: i64, t: i64, n: i64, p: f64, g: f64, f: f64, c: i64) -> i64 {
-    let mut pos = p; let mut last = 0;
+    let mut pos = p;
+    let mut last = 0;
     for y in 0..n {
         let i = 0 - (pos as i64) % 64 * 192;
         pos = pos + g;
@@ -9,12 +10,15 @@ fn run(at: i64, t: i64, n: i64, p: f64, g: f64, f: f64, c: i64) -> i64 {
         let v1 = ((__mind_load_i8(t + i + 1) as f64) * f) as i64;
         let v2 = ((__mind_load_i8(t + i + 2) as f64) * f) as i64;
         last = last + 100 / (c - y);
-        __mind_store_i8(at + y * 3, v0); __mind_store_i8(at + y * 3 + 1, v1); __mind_store_i8(at + y * 3 + 2, v2);
+        __mind_store_i8(at + y * 3, v0);
+        __mind_store_i8(at + y * 3 + 1, v1);
+        __mind_store_i8(at + y * 3 + 2, v2)
     }
     return last;
 }
 fn main() -> i64 {
-    let t = __mind_alloc(12288); let at = __mind_alloc(4000);
+    let t = __mind_alloc(12288);
+    let at = __mind_alloc(4000);
     print(run(at, t + 12096, 100, 0.0, 0.3, 0.7, 1000), "\n");
     let first = 4194304;
     print(run(at, first + 960, 100, 0.0, 0.3, 0.7, 5), "\n");

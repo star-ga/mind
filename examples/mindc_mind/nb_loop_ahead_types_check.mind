@@ -226,7 +226,11 @@ pub fn nbax_result(buf: i64, f: i64) -> i64 {
         return 3;
     }
     let t: i64 = nbj_ret(buf, f);
-    if t == 0 { 3 } else { t }
+    if t == 0 {
+        3
+    } else {
+        t
+    }
 }
 
 // ---- the loop ----
@@ -297,7 +301,11 @@ pub fn nbax_all(cx: i64, node: i64) -> i64 {
     }
     if k == 2 {
         let own: i64 = nbax_name(cx, node);
-        let ty: i64 = if own == 4 { nbax_factor(nblc_f(cx, 0), nblc_f(cx, 6), node) } else { own };
+        let ty: i64 = if own == 4 {
+            nbax_factor(nblc_f(cx, 0), nblc_f(cx, 6), node)
+        } else {
+            own
+        };
         if (ty - 1) * (ty - 2) + nblc_f(node, 7) * (nblc_f(node, 7) - 64) != 0 {
             return 0;
         }

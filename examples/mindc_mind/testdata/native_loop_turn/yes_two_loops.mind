@@ -11,16 +11,16 @@ fn both(n: i64, m: i64) -> i64 {
         while j < m {
             j = j + 1;
             if j == 3 {
-                break;
+                break
             }
             if j == 1 {
-                continue;
+                continue
             }
             s = s + j;
         }
         i = i + 1;
         if i == 2 {
-            continue;
+            continue
         }
         s = s * 2 + i;
         j = i;
@@ -37,13 +37,13 @@ fn deep(n: i64) -> i64 {
             while c < 9 {
                 c = c + 1;
                 if c > a + b {
-                    break;
+                    break
                 }
                 s = s + c;
             }
             b = b + 1;
             if b > a + 1 {
-                break;
+                break
             }
         }
         a = a + 1;

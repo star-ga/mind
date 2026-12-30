@@ -312,7 +312,11 @@ pub fn nbh_let(cx: i64, s: i64) -> i64 {
     }
     let a: i64 = nbh_alias(cx, v, n - 1);
     __mind_store_i64(nbh_g(cx, 10) + n * 16, nbl_f(s, 3));
-    __mind_store_i64(nbh_g(cx, 10) + n * 16 + 8, if a == 0 { v } else { a });
+    __mind_store_i64(nbh_g(cx, 10) + n * 16 + 8, if a == 0 {
+        v
+    } else {
+        a
+    });
     let _n: i64 = nbh_s(cx, 11, n + 1);
     s
 }

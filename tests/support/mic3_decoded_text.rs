@@ -74,9 +74,10 @@ fn other_modules(rel: &str) -> Option<Others> {
         .collect();
     assert!(parsed.len() < scope.sources().len(), "{rel}: not left out");
     let mut types = IRModule::new();
-    parsed
-        .iter()
-        .for_each(|(_, m)| add_types(&m.items, &mut types));
+    let mut seen = BTreeSet::new();
+    for (_, m) in &parsed {
+        add_types(&m.items, &mut types, &mut seen);
+    }
     let table = build_module_table(&parsed);
     Some((table, (*types.fn_signatures).clone()))
 }
@@ -135,17 +136,23 @@ fn known_rows(text: &str) -> BTreeMap<String, String> {
 
 /// Put the types of the functions of `src` into the module, those of its std imports first.
 fn add_source_types(src: &str, module: &mut IRModule) {
-    add_types(&libmind::parser::parse(src).expect("parse").items, module);
+    let items = libmind::parser::parse(src).expect("parse").items;
+    add_types(&items, module, &mut BTreeSet::new());
 }
 
-fn add_types(items: &[Node], module: &mut IRModule) {
+/// `seen`: the std modules that are in already, because two of them can import each other.
+fn add_types(items: &[Node], module: &mut IRModule, seen: &mut BTreeSet<String>) {
     for item in items {
         match item {
             Node::Import { path, .. } if path.len() == 2 && path[0] == "std" => {
-                let file = repo_root().join(format!("std/{}.mind", path[1]));
-                add_source_types(&std::fs::read_to_string(file).expect("std"), module);
+                if seen.insert(path[1].clone()) {
+                    let file = repo_root().join(format!("std/{}.mind", path[1]));
+                    let src = std::fs::read_to_string(file).expect("std");
+                    let std = libmind::parser::parse(&src).expect("parse");
+                    add_types(&std.items, module, seen);
+                }
             }
-            Node::Block { stmts, .. } => add_types(stmts, module),
+            Node::Block { stmts, .. } => add_types(stmts, module, seen),
             Node::FnDef(f, _) => {
                 let params = f.params.iter().map(|p| p.ty.clone()).collect();
                 let types = (params, f.ret_type.clone());

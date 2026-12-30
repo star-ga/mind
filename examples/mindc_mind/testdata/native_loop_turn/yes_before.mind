@@ -11,7 +11,7 @@ fn steps(n: i64) -> i64 {
         old = i;
         i = i + 1;
         if i == 100 {
-            break;
+            break
         }
         s = s * 3 + old + i;
     }

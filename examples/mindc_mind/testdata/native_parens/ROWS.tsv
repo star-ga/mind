@@ -1,6 +1,9 @@
 # Parentheses round an expression and the status of a `main` with no result type, native back end. One row: id, exit status by the
 # language rules (REFUSED: no image), program, the same program without the redundant parentheses (the image must have the same code)
 # or `-`. Read by self_host_native_shadow_scope_smoke.py.
+# A fifth field `other code`: the status is equal and the code is not. A minus before a group with an f64 literal is `-0.0 - 2.5` in
+# the trace of the reference, and `-2.5` is one constant; the twin does not write the first one, so its function takes the lowering with
+# home slots. Such a row is red when the code is equal again: then the field goes.
 i64.loop.let.name	10	fn main() -> i64 { let mut i: i64 = 0; let mut h: i64 = 0; let mut y: i64 = 0; while i < 3 { let t: i64 = (i); i = i + 1; h = h * 3 + t; } return h * 2 + y; }	fn main() -> i64 { let mut i: i64 = 0; let mut h: i64 = 0; let mut y: i64 = 0; while i < 3 { let t: i64 = i; i = i + 1; h = h * 3 + t; } return h * 2 + y; }
 i64.loop.let.dname	10	fn main() -> i64 { let mut i: i64 = 0; let mut h: i64 = 0; let mut y: i64 = 0; while i < 3 { let t: i64 = ((i)); i = i + 1; h = h * 3 + t; } return h * 2 + y; }	fn main() -> i64 { let mut i: i64 = 0; let mut h: i64 = 0; let mut y: i64 = 0; while i < 3 { let t: i64 = i; i = i + 1; h = h * 3 + t; } return h * 2 + y; }
 i64.loop.let.lit	104	fn main() -> i64 { let mut i: i64 = 0; let mut h: i64 = 0; let mut y: i64 = 0; while i < 3 { let t: i64 = (4); i = i + 1; h = h * 3 + t; } return h * 2 + y; }	fn main() -> i64 { let mut i: i64 = 0; let mut h: i64 = 0; let mut y: i64 = 0; while i < 3 { let t: i64 = 4; i = i + 1; h = h * 3 + t; } return h * 2 + y; }
@@ -129,8 +132,8 @@ i64.line.value_if.name	4	fn main() -> i64 { let mut i: i64 = 2; let mut h: i64 =
 const.int	5	const K: i64 = (5);\nfn main() -> i64 { return K; }	const K: i64 = 5;\nfn main() -> i64 { return K; }
 value_if.let	5	fn main() -> i64 { let i: i64 = 1; let t: i64 = (if i > 0 { 5 } else { 6 }); return t; }	fn main() -> i64 { let i: i64 = 1; let t: i64 = if i > 0 { 5 } else { 6 }; return t; }
 match.group	7	fn f(x: i64) -> i64 { return x + 1; }\nfn main() -> i64 { let y: i64 = (match f(1) { 1 => 5, 2 => 7, _ => 6 }); return y; }	fn f(x: i64) -> i64 { return x + 1; }\nfn main() -> i64 { let y: i64 = match f(1) { 1 => 5, 2 => 7, _ => 6 }; return y; }
-negative.zero	1	fn main() -> i64 { let y: f64 = -(0.0); if __mind_f64_to_bits(y) < 0 { return 1; } return 2; }	fn main() -> i64 { let y: f64 = -0.0; if __mind_f64_to_bits(y) < 0 { return 1; } return 2; }
-negative.argument	1	fn g(x: f64) -> f64 { return x + -(1.5); }\nfn main() -> i64 { if g(-(2.5)) < -(3.5) { return 1; } return 2; }	fn g(x: f64) -> f64 { return x + -1.5; }\nfn main() -> i64 { if g(-2.5) < -3.5 { return 1; } return 2; }
+negative.zero	1	fn main() -> i64 { let y: f64 = -(0.0); if __mind_f64_to_bits(y) < 0 { return 1; } return 2; }	fn main() -> i64 { let y: f64 = -0.0; if __mind_f64_to_bits(y) < 0 { return 1; } return 2; }	other code
+negative.argument	1	fn g(x: f64) -> f64 { return x + -(1.5); }\nfn main() -> i64 { if g(-(2.5)) < -(3.5) { return 1; } return 2; }	fn g(x: f64) -> f64 { return x + -1.5; }\nfn main() -> i64 { if g(-2.5) < -3.5 { return 1; } return 2; }	other code
 and.both	3	fn main() -> i64 { let mut i: i64 = 0; while (i < 5) && (i != 3) { i = i + 1; } return i; }	fn main() -> i64 { let mut i: i64 = 0; while i < 5 && i != 3 { i = i + 1; } return i; }
 or.left	1	fn main() -> i64 { let i: i64 = 1; if (i > 4) || i == 1 { return 1; } return 2; }	fn main() -> i64 { let i: i64 = 1; if i > 4 || i == 1 { return 1; } return 2; }
 value_if.tail	4	fn g(i: i64) -> i64 { (if i > 1 { 4 } else { 5 }) }\nfn main() -> i64 { return g(4); }	fn g(i: i64) -> i64 { if i > 1 { 4 } else { 5 } }\nfn main() -> i64 { return g(4); }

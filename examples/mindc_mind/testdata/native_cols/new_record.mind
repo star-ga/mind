@@ -21,16 +21,20 @@ fn main() -> i64 {
         for c in 0..cols {
             let cell = Cell { row: r, col: c, w: r * 10 + c };
             if ((r + c) % 2) == 0 {
-                evens.push(cell);
+                evens.push(cell)
             } else {
-                odds.push(cell);
+                odds.push(cell)
             }
         }
     }
     let mut esum = 0;
-    for e in evens { esum = esum + e.w * (e.row + 1); }
+    for e in evens {
+        esum = esum + e.w * (e.row + 1);
+    }
     let mut osum = 0;
-    for o in odds { osum = osum + o.w * (o.col + 1); }
+    for o in odds {
+        osum = osum + o.w * (o.col + 1);
+    }
     print("elen=", evens.len(), " esum=", esum, "\n");
     print("olen=", odds.len(), " osum=", osum, "\n");
     return 0;

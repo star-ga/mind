@@ -1,7 +1,15 @@
 // Records of whole numbers in a function, as parameters and as results. Each line is what the
 // MLIR route prints.
-struct Box { left: i64, top: i64, wide: i64, high: i64 }
-struct Pair { lo: i64, hi: i64 }
+struct Box {
+    left: i64,
+    top: i64,
+    wide: i64,
+    high: i64,
+}
+struct Pair {
+    lo: i64,
+    hi: i64,
+}
 
 fn area(b: Box) -> i64 {
     return b.wide * b.high;

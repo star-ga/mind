@@ -1,0 +1,14 @@
+# The programs of the conformance corpus that the native path builds since the 0.10.9 seed and that the IR twin refuses: a record,
+# `match`, Option and Result, a tuple `let`, a constant list, a `return` with no value, an import of std.core. The image of each
+# carries a MIND note of n_type 2 (nb_twin_refuse.mind).
+# The list is closed: a row may only leave. The gate compares it with every committed version of this file.
+id	class	key
+control/match_int_literal	source-note	n_type 2
+control/return_bare	source-note	n_type 2
+expressions/field_access	source-note	n_type 2
+items/struct_basic	source-note	n_type 2
+lexical/std_core	source-note	n_type 2
+types/const_array_ok	source-note	n_type 2
+types/option_none	source-note	n_type 2
+types/result_err	source-note	n_type 2
+types/tuple_destructure	source-note	n_type 2
