@@ -7,4 +7,4 @@ table=tests/three_way/conformance_2.tsv
 table=tests/three_way/base.tsv
 generated=1
 rows=1698
-content=90453405
+content=2035380820
