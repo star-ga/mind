@@ -49,6 +49,7 @@ Programs that build with 0.10.8 and give another value or another answer. Each l
 - **A function `abs`, `max` or `pow` that the `export` list of its file does not name has no call from another file in an MLIR build.** The call means the built-in function there, with no warning: `max(9, 2)` is 9, and it was 1000 beside a `fn max` that gives 1000. The native build refuses such a program, for each built-in name (`scope.private_function_name`); 0.10.8 built it. Put the name in the list, or give the function another name.
 - **In a file that imports a module of std, a call of a name of that module means the function of std**, also when another file has a function of that name without `pub`. An MLIR build of 0.10.8 took the function of the program: with `import std.detmath;`, `floor(2.5)` gave the value of a `fn floor` of another file. The call has no warning. Give the function of the program another name.
 - **`std.core.max(4, 5)` is the function of std, also when another imported module has a `max`.** Write the path of the other module, as `geo.max(4, 5)`, for its function.
+- **A `print` evaluates all its arguments before it writes its first byte.** `print("b ", f())` writes what `f` prints and then `b `, and a stop in a later argument leaves nothing of the `print`. An MLIR build of 0.10.8 wrote each argument before it evaluated the next one. A `print` whose bytes can differ for that gets the warning `print_order`: write what stands first in a `print` of its own.
 
 **Names, projects and tools**
 

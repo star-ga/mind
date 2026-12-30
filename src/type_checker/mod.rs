@@ -40,6 +40,7 @@ mod lost_change;
 mod match_arms;
 mod near_attribute;
 mod near_names;
+mod print_order;
 #[cfg(feature = "std-surface")]
 use intrinsic_call_arity::std_surface_intrinsic_arity;
 #[cfg(feature = "std-surface")]

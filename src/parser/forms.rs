@@ -42,6 +42,8 @@ pub(crate) struct Forms {
     pub(crate) floats: bool,
     pub(crate) gradients: bool,
     pub(crate) attributes: bool,
+    /// A `print` with more than one argument.
+    pub(crate) prints: bool,
 }
 
 /// Can `name`, as it is written, mean a variant of `Option` or `Result`? Every enum of the file
@@ -120,6 +122,7 @@ impl Forms {
                 (self.matches, self.variants, self.judged) = (true, true, true);
             }
             Node::If { .. } => (self.ifs, self.judged) = (true, true),
+            Node::Print { args, .. } => self.prints |= args.len() > 1,
             Node::FnDef(function, _) => {
                 self.own_names = true;
                 self.function(&function.attrs);

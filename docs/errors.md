@@ -489,6 +489,10 @@ A `print` writes the same bytes wherever it stands, also as the arm of a `match`
 number ends its line, a text does not. All its arguments are evaluated, from left to
 right, before it writes the first byte: `print("b=", f())` writes what `f` prints and
 then `b=`, and a stop in a later argument leaves nothing of this `print`.
+An MLIR build of 0.10.8 wrote each argument before it evaluated the next one. A `print` whose bytes can
+differ for that, as an argument behind the first one can write or can stop the program, gets the warning
+`print_order`. A call of a function in another file counts as one that writes. Write what stands first in
+a `print` of its own: `print("b="); print(f());`.
 
 A record of the file and one of an import with the same name, that both have a function
 for the same method (`List` with `list_add`, twice), get the warning `two_records`:

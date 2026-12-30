@@ -7,7 +7,9 @@
 use super::render;
 use super::site::item_at;
 use crate::ast::{Module, Node};
-use crate::diagnostics::{Diagnostic, HIGH_BITS, LOOP_BOUND, LOST_STATUS, Severity};
+use crate::diagnostics::{
+    Diagnostic, HIGH_BITS, LOOP_BOUND, LOST_STATUS, PRINT_ORDER_CODE, Severity,
+};
 use crate::eval::string_equality::refusals::is_way;
 use crate::project::toolchain_pin::MLIR_OR;
 use crate::type_checker::{is_number_outside, resolve};
@@ -26,10 +28,12 @@ const LITERAL_RANGE_CODE: &str = "E2408";
 const TYPE_CODE: &str = "E2001";
 
 /// A warning that a native build tells: a value that a `main` without a result type ends in, the
-/// bits of a number above the largest `i64`, and a number that its type does not hold.
+/// bits of a number above the largest `i64`, a number that its type does not hold, and a `print` that
+/// 0.10.8 wrote in another order.
 fn is_told(found: &Diagnostic) -> bool {
     found.message.starts_with(LOST_STATUS)
         || found.message.contains(HIGH_BITS)
+        || found.code == PRINT_ORDER_CODE
         || is_number_outside(found)
 }
 
