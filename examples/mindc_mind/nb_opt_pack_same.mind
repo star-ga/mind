@@ -10,7 +10,8 @@
 //   movabs r8..r15,v         49 B8 iq          mov r32,v       41 B8 id      0 <= v < 2^32, the high half is clear
 //   mov r32,0                B8 id             xor r32,r32     31 C0         only where nobody reads the flags:
 // `xor` writes them and `mov` does not. So the instructions behind it are read, in order, up to one that writes
-// all flags. A jump, a call, the end, or anything that reads the flags or is not in the list below keeps `mov`.
+// all flags. A jump, a call, the end, a block of constant code (nb_table_bytes.mind), or anything that reads the flags or
+// is not in the list below keeps `mov`, and so do nbps_far instructions with none of them.
 // In the first 48 bytes only the exit changes: the host reads the start of an entry.
 //
 // nbps_form says which row holds (0: none), nbps_size how long the new instruction is, nbps_write writes it.
@@ -18,6 +19,7 @@
 
 import nb_opt_pack;
 import nb_opt_pack_read;
+import nb_table_bytes;
 
 // The row for the instruction at p, of `len` bytes, at the place `at` of its function, `left` bytes before the end.
 pub fn nbps_form(p: i64, len: i64, at: i64, left: i64) -> i64 {
@@ -151,21 +153,31 @@ pub fn nbps_write(p: i64, dst: i64, len: i64, at: i64, left: i64) -> i64 {
     0
 }
 
+// So many instructions the look at the flags goes: a function with thousands of zeros and no flags would be read again for
+// each of them.
+pub fn nbps_far() -> i64 {
+    32
+}
+
 // 1 when the flags at p are written again before anybody can read them, `left` bytes before the end.
 pub fn nbps_flags_free(p: i64, left: i64) -> i64 {
     let mut at: i64 = 0;
     let mut use_of: i64 = 0;
+    let mut count: i64 = 0;
     while use_of == 0 {
         let len: i64 = if at < left {
-            nbpr_read(p + at) % 32
+            nbpr_read(p + at) % 32 * nbpr_is(nbtc_known(p, left, at), 0)
         } else {
             0
         };
         use_of = 2;
         if len > 0 {
-            use_of = nbps_flags(p + at);
+            if count < nbps_far() {
+                use_of = nbps_flags(p + at);
+            }
         }
         at = at + len;
+        count = count + 1;
     }
     nbpr_is(use_of, 1)
 }

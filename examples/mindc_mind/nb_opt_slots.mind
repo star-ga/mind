@@ -8,7 +8,8 @@
 //
 // Which values share: two slots are apart when no write of one stands where the other holds a value that is still
 // read (nb_opt_slots_live.mind). The slots take their places in the order of their uses, the most used one first:
-// the lowest place that no slot has which is not apart from it. An offset of 8 bits reaches 16 places.
+// the lowest place that no slot has which is not apart from it. An offset of 8 bits reaches 16 places. A function that is too
+// large for that table shares in another way (nb_opt_slots_short.mind).
 //
 // Only the offsets change, and the size of the frame. No instruction goes, comes or moves here. When one use of rbp
 // or rsp is not known (nb_opt_frame_use.mind), the function keeps its slots.
@@ -29,6 +30,7 @@ import nb_opt_moves;
 import nb_opt_pack;
 import nb_opt_pack_read;
 import nb_opt_slots_live;
+import nb_opt_slots_short;
 
 // The columns of the table of the slots, each `slots` words long: -2 for a slot of a block and 0 for a single one;
 // the number of a single slot that is in use (nb_opt_slots_live.mind); the new place, from 1 on.
@@ -69,16 +71,23 @@ pub fn nbsl_share(code: String, off: i64, frame: i64, blocks: i64, full: i64) ->
         let _m: i64 = nbmv_clean(base, from, n, map, t, slots);
     }
     let l: i64 = nblv_new(base, from, n, map, t, slots);
-    if l == 0 {
-        return frame;
-    }
-    let _f: i64 = nblv_flow(l);
-    let _a: i64 = nblv_apart(l, full);
-    let all: i64 = nbsb_lay(from, n, map, t, slots, blocks, nbsl_places(l, t, slots));
+    let single: i64 = if l == 0 {
+        nbsg_places(base, from, n, map, t, slots, full)
+    } else {
+        nbsl_long(l, t, slots, full)
+    };
+    let all: i64 = nbsb_lay(from, n, map, t, slots, blocks, single);
     let _w: i64 = nbsl_write(from, n, base, map, t, slots);
     let small: i64 = ((all * 8 + 15) / 16) * 16;
     __mind_store_i32(base + off + 3, small);
     small
+}
+
+// The places of the slots with a number, by their live ranges. Returns the last one.
+pub fn nbsl_long(l: i64, t: i64, slots: i64, full: i64) -> i64 {
+    let _f: i64 = nblv_flow(l);
+    let _a: i64 = nblv_apart(l, full);
+    nbsl_places(l, t, slots)
 }
 
 pub fn nbsl_zero(p: i64, words: i64) -> i64 {

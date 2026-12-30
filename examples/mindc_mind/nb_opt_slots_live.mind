@@ -30,7 +30,7 @@ pub fn nblv_get(l: i64, at: i64) -> i64 {
     __mind_load_i64(l + at)
 }
 
-// The most words of all tables of one function: with more its slots stay.
+// The most words of all tables of one function: with more its slots share by nb_opt_slots_short.mind.
 pub fn nblv_most() -> i64 {
     4194304
 }

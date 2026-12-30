@@ -36,8 +36,8 @@ pub fn nbag_framed(code: String, off: i64, frame: i64, ctx: i64, blocks: i64, fu
         return out;
     }
     let _t: i64 = nbdr_named(nbdr_move(), buf, node);
-    let _b: i64 = nbag_bytes(string_addr(code), old, n);
-    let back: String = nb_frame_probe(code, off, frame);
+    // a push changes the record of its text, so `code` can be longer by now: the way back has a record of its own
+    let back: String = nb_frame_probe(String { addr: nbag_copy(old, n), len: n, cap: n }, off, frame);
     if nbag_right(old, back, off, n, frame, frame, blocks) == 1 {
         return back;
     }
@@ -48,20 +48,16 @@ pub fn nbag_framed(code: String, off: i64, frame: i64, ctx: i64, blocks: i64, fu
 // The n bytes at p, copied.
 pub fn nbag_copy(p: i64, n: i64) -> i64 {
     let to: i64 = __mind_alloc(n + 16);
-    let _b: i64 = nbag_bytes(to, p, n);
-    to
-}
-pub fn nbag_bytes(to: i64, from: i64, n: i64) -> i64 {
     let mut i: i64 = 0;
     while i + 8 <= n {
-        __mind_store_i64(to + i, __mind_load_i64(from + i));
+        __mind_store_i64(to + i, __mind_load_i64(p + i));
         i = i + 8;
     }
     while i < n {
-        __mind_store_i8(to + i, __mind_load_i8(from + i));
+        __mind_store_i8(to + i, __mind_load_i8(p + i));
         i = i + 1;
     }
-    0
+    to
 }
 
 // 1 when `out` with a frame of `small` bytes does the work of the n bytes at `old` with a frame of `frame` bytes.

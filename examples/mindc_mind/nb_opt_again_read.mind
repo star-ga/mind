@@ -123,6 +123,9 @@ pub fn nbrd_rest(d: i64, p: i64, q: i64, op: i64, digit: i64) -> i64 {
         if end == 0 {
             return 0;
         }
+        if digit < 6 {
+            return end - p;
+        }
     }
     let size: i64 = nbrd_constant(op, digit, __mind_load_i64(d + 24), nbrd_field(d));
     if size == 0 {

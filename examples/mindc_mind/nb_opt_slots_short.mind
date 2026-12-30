@@ -1,0 +1,219 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The shared slots of a function that is too large for the table of nb_opt_slots_live.mind, such as one with thousands of `if`.
+// That table has a row for each slot, and most slots hold a value for a few instructions. So the slots go in two groups:
+//   SHORT  each use stands between the same two places that a jump goes to, and the first one writes the slot. From its first use
+//          to its last one it holds its value, and nobody reads it before or after. One pass over the code gives each the lowest
+//          unit that is free.
+//   LONG   each other one. They are few, so their live ranges have room, and they share by nblv_new. When even that table
+//          is too large, each long slot has a place of its own.
+// No place is in both groups. The 16 places next to rbp, where an offset has a short form, go to those with the most uses.
+//
+// The record h: +0 the code, +8 the table of nb_opt_slots.mind, +16 a row for each slot [0 not seen, the number of its piece of the code
+// for a short one, -1 for a long one; its uses that are left; its unit + 1; 1 while a read behind it is seen], +24 the places of the
+// uses, +32 how many, +40 the uses of each place and unit, +48 the units, +56 the last long place.
+// PART RULE: intrinsics and other parts only.
+
+import nb_opt_frame_blocks;
+import nb_opt_moves;
+import nb_opt_slots;
+import nb_opt_slots_live;
+
+// The mark of a short slot in the column nbsl_trace: no pass over the single slots takes it.
+pub fn nbsg_mark() -> i64 {
+    0 - 3
+}
+
+// Give each single slot its place, and return the last one. `full` = 1: a store into a short slot that nobody reads goes.
+pub fn nbsg_places(base: i64, from: i64, n: i64, map: i64, t: i64, slots: i64, full: i64) -> i64 {
+    let h: i64 = __mind_alloc(64);
+    __mind_store_i64(h, base);
+    __mind_store_i64(h + 8, map);
+    __mind_store_i64(h + 16, __mind_alloc(slots * 32));
+    __mind_store_i64(h + 24, __mind_alloc(n * 2 + 8));
+    __mind_store_i64(h + 40, __mind_alloc((slots * 2 + 2) * 8));
+    let _z: i64 = nbsl_zero(nblv_get(h, 16), slots * 4) + nbsl_zero(nblv_get(h, 40), slots * 2 + 2);
+    let _s: i64 = nbsg_seek(h, from, n, t, slots);
+    let _d: i64 = nbsg_last(h, full);
+    let _m: i64 = nbsg_apart(h, t, slots);
+    let l: i64 = nblv_new(base, from, n, map, t, slots);
+    let long: i64 = if l == 0 {
+        nbsg_alone(h, t, slots)
+    } else {
+        nbsl_long(l, t, slots, full)
+    };
+    __mind_store_i64(h + 56, long);
+    let _u: i64 = nbsg_units(h, t, slots);
+    nbsg_near(h, t, slots)
+}
+
+pub fn nbsg_row(h: i64, s: i64) -> i64 {
+    nblv_get(h, 16) + s * 32
+}
+// The word of the use number u, and its slot, or -1 when the instruction went.
+pub fn nbsg_word(h: i64, u: i64) -> i64 {
+    __mind_load_i64(nblv_get(h, 8) + __mind_load_i64(nblv_get(h, 24) + u * 8) * 8)
+}
+
+// List the uses of the single slots, and find the short ones.
+pub fn nbsg_seek(h: i64, from: i64, n: i64, t: i64, slots: i64) -> i64 {
+    let mut at: i64 = from;
+    let mut piece: i64 = 1;
+    let mut count: i64 = 0;
+    while at < n {
+        let e: i64 = __mind_load_i64(nblv_get(h, 8) + at * 8);
+        piece = piece + nbsl_starts(e);
+        let mut s: i64 = 0;
+        if nbsl_use(e) != nbsb_act() {
+            s = nbmv_single(t, slots, nbsl_slot(e));
+        }
+        if s > 0 {
+            __mind_store_i64(nblv_get(h, 24) + count * 8, at);
+            count = count + 1;
+            let row: i64 = nbsg_row(h, s - 1);
+            if (__mind_load_i64(row) == 0) as i64 * (nbsl_use(e) == 1) as i64 == 1 {
+                __mind_store_i64(row, piece)
+            } else {
+                if __mind_load_i64(row) != piece {
+                    __mind_store_i64(row, 0 - 1)
+                }
+            }
+        }
+        at = at + nbsl_len(e);
+    }
+    __mind_store_i64(h + 32, count);
+    0
+}
+
+// The uses, the last one first: a store into a short slot with no read behind it goes under full. Count what is left.
+pub fn nbsg_last(h: i64, full: i64) -> i64 {
+    let mut u: i64 = nblv_get(h, 32) - 1;
+    while u >= 0 {
+        let at: i64 = __mind_load_i64(nblv_get(h, 24) + u * 8);
+        let e: i64 = nbsg_word(h, u);
+        let row: i64 = nbsg_row(h, nbsl_slot(e));
+        let read: i64 = __mind_load_i64(row + 24);
+        if (__mind_load_i64(row) > 0) as i64 * (nbsl_use(e) == 1) as i64 * full > read {
+            let _g: i64 = nbmv_gone(nblv_get(h, 0) + at, nblv_get(h, 8) + at * 8, e);
+        } else {
+            __mind_store_i64(row + 8, __mind_load_i64(row + 8) + 1);
+            // 1 for a read, 0 for a store
+            __mind_store_i64(row + 24, nbsl_use(e) - 1)
+        }
+        u = u - 1;
+    }
+    0
+}
+
+// Mark the short slots, and take the numbers back that the first try gave.
+pub fn nbsg_apart(h: i64, t: i64, slots: i64) -> i64 {
+    let mut s: i64 = 0;
+    while s < slots {
+        __mind_store_i64(nbsl_at(t, slots, nbsl_number(), s), 0);
+        if __mind_load_i64(nbsg_row(h, s)) > 0 {
+            __mind_store_i64(nbsl_at(t, slots, nbsl_trace(), s), nbsg_mark())
+        }
+        s = s + 1;
+    }
+    0
+}
+
+// A place for each long slot alone.
+pub fn nbsg_alone(h: i64, t: i64, slots: i64) -> i64 {
+    let mut s: i64 = 0;
+    let mut place: i64 = 0;
+    while s < slots {
+        if __mind_load_i64(nbsg_row(h, s)) < 0 {
+            place = place + 1;
+            __mind_store_i64(nbsl_at(t, slots, nbsl_place(), s), place)
+        }
+        s = s + 1;
+    }
+    place
+}
+
+// Give the short slots their units: at its first use the lowest unit that is free, which is free again behind its last use.
+// And count the uses of each long place and each unit; the units stand behind the long places.
+pub fn nbsg_units(h: i64, t: i64, slots: i64) -> i64 {
+    let taken: i64 = __mind_alloc((slots + 1) * 8);
+    let _z: i64 = nbsl_zero(taken, slots + 1);
+    let mut u: i64 = 0;
+    let mut most: i64 = 0;
+    while u < nblv_get(h, 32) {
+        let s: i64 = nbsl_slot(nbsg_word(h, u));
+        if s >= 0 {
+            let row: i64 = nbsg_row(h, s);
+            let mut at: i64 = __mind_load_i64(nbsl_at(t, slots, nbsl_place(), s));
+            if __mind_load_i64(row) > 0 {
+                if __mind_load_i64(row + 16) == 0 {
+                    let mut free: i64 = 0;
+                    while __mind_load_i64(taken + free * 8) == 1 {
+                        free = free + 1;
+                    }
+                    __mind_store_i64(taken + free * 8, 1);
+                    __mind_store_i64(row + 16, free + 1);
+                    if free >= most {
+                        most = free + 1;
+                    }
+                }
+                let left: i64 = __mind_load_i64(row + 8) - 1;
+                __mind_store_i64(row + 8, left);
+                if left == 0 {
+                    __mind_store_i64(taken + (__mind_load_i64(row + 16) - 1) * 8, 0)
+                }
+                at = nblv_get(h, 56) + __mind_load_i64(row + 16);
+            }
+            let uses: i64 = nblv_get(h, 40) + at * 8;
+            __mind_store_i64(uses, __mind_load_i64(uses) + 1)
+        }
+        u = u + 1;
+    }
+    __mind_store_i64(h + 48, most);
+    0
+}
+
+// The places in the end: the 16 with the most uses first, then the others in their order. Returns how many there are.
+pub fn nbsg_near(h: i64, t: i64, slots: i64) -> i64 {
+    let all: i64 = nblv_get(h, 56) + nblv_get(h, 48);
+    let uses: i64 = nblv_get(h, 40);
+    let to: i64 = __mind_alloc((all + 1) * 8);
+    let _z: i64 = nbsl_zero(to, all + 1);
+    let mut place: i64 = 1;
+    while place <= all {
+        let mut best: i64 = 0;
+        let mut p: i64 = 1;
+        while p <= all {
+            if __mind_load_i64(to + p * 8) == 0 {
+                if best == 0 {
+                    best = p;
+                }
+                if place < 17 {
+                    if __mind_load_i64(uses + p * 8) > __mind_load_i64(uses + best * 8) {
+                        best = p;
+                    }
+                } else {
+                    __mind_store_i64(to + p * 8, place);
+                    place = place + 1;
+                }
+            }
+            p = p + 1;
+        }
+        if place < 17 {
+            __mind_store_i64(to + best * 8, place)
+        }
+        place = place + 1;
+    }
+    let mut s: i64 = 0;
+    while s < slots {
+        let unit: i64 = __mind_load_i64(nbsg_row(h, s) + 16);
+        let cell: i64 = nbsl_at(t, slots, nbsl_place(), s);
+        let old: i64 = __mind_load_i64(cell) + (unit > 0) as i64 * (nblv_get(h, 56) + unit);
+        if old > 0 {
+            __mind_store_i64(cell, __mind_load_i64(to + old * 8))
+        }
+        s = s + 1;
+    }
+    all
+}
