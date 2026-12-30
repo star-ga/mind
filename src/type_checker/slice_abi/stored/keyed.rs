@@ -11,14 +11,20 @@
 // Rust today; the MIND replacement is the type pass of the self-hosted checker.
 
 use super::super::call_signature;
+use super::lists::unparen;
 use super::types::{Ty, integer, is_float, is_handle};
 use super::{Stores, Want};
 use crate::ast::{Node, Span, TypeAnn};
-use crate::diagnostics::only_warns;
+use crate::diagnostics::{VALUE_CHANGE_CODE, only_warns};
 use crate::doc::render_type;
 use crate::eval::lower::map_methods::{self, Gives, Method, Part, keyed};
+use crate::eval::string_equality::LATER;
 use crate::eval::trait_signatures::one_name;
 use crate::type_checker::TYPE_ERR_CODE;
+
+/// The one switch of the keys that are a float, a record, a tuple or a list: `true` turns the warning
+/// into the refusal of 0.11. Release 0.10 finds such a key by its 64 bits.
+const KEY_IS_REFUSED: bool = false;
 
 /// What a word of a map can hold, as far as two types can be told apart.
 #[derive(PartialEq)]
@@ -130,7 +136,11 @@ impl Stores<'_> {
             let text = format!("`{method}` of a {kind} takes {takes} argument(s), not {given}");
             self.report(text, span, TYPE_ERR_CODE);
         }
-        if !args.is_empty() && self.no_key(ty, span) {
+        let sought = args
+            .first()
+            .filter(|_| found.takes.first() == Some(&Part::Key));
+        let sought = sought.filter(|_| !matches!(method, "insert" | "add"));
+        if !args.is_empty() && self.no_key(ty, span, sought) {
             return Some(Ty::Unknown);
         }
         for (at, arg) in args.iter().enumerate() {
@@ -178,13 +188,16 @@ impl Stores<'_> {
     }
 
     /// Report a map or a set of the type `of` whose keys are no numbers, no variants without a
-    /// value and no texts: two equal records are two addresses, so a key would not be found.
-    pub(super) fn no_key(&mut self, of: &TypeAnn, at: Span) -> bool {
+    /// value and no texts: two equal records are two addresses, so a key would not be found. It is
+    /// a warning ([`KEY_IS_REFUSED`]), but `true` where the key `sought` is a record that the
+    /// source makes new there: no map has it.
+    pub(super) fn no_key(&mut self, of: &TypeAnn, at: Span, sought: Option<&Node>) -> bool {
         let Some((kind, parts)) = keyed(of) else {
             return false;
         };
         let key = &parts[0];
-        let why = if is_float(key) {
+        let float = is_float(key);
+        let why = if float {
             "two floats that print alike can differ, and `NaN` equals no key"
         } else if self.class(key) != Some(Class::Text) && is_handle(key, false, self.fields) {
             "two equal values are two addresses, so an equal key is not found"
@@ -195,8 +208,18 @@ impl Stores<'_> {
             "a {kind} has no keys of type `{}`: {why}; use a whole number or a text as the key",
             render_type(key)
         );
-        self.report(text, at, TYPE_ERR_CODE);
-        true
+        let new = |node: &Node| {
+            matches!(
+                unparen(node),
+                Node::StructLit { .. } | Node::Tuple { .. } | Node::ArrayLit { .. }
+            )
+        };
+        let refused = KEY_IS_REFUSED || !float && sought.is_some_and(new);
+        match refused {
+            true => self.report(text, at, TYPE_ERR_CODE),
+            false => self.report(text + LATER, at, VALUE_CHANGE_CODE),
+        }
+        refused
     }
 
     /// Check the key `arg` that the function `callee` of std gets for the collection `of`: the
@@ -218,7 +241,9 @@ impl Stores<'_> {
             .iter()
             .any(|n| super::calls::std_fn("std.map", n, callee, span));
         let text = self.class(&parts[0]) == Some(Class::Text);
-        if named && !self.no_key(of, span) && text && self.other_class(&parts[0], found) {
+        let stored = super::calls::std_fn("std.map", "map_insert", callee, span);
+        let sought = Some(arg).filter(|_| !stored);
+        if named && !self.no_key(of, span, sought) && text && self.other_class(&parts[0], found) {
             let text = format!(
                 "`{callee}` of a `{}` takes a text as the key",
                 render_type(of)

@@ -51,7 +51,7 @@ fn listed(ty: &TypeAnn) -> Option<&TypeAnn> {
     }
 }
 
-fn unparen(mut node: &Node) -> &Node {
+pub(super) fn unparen(mut node: &Node) -> &Node {
     while let Node::Paren(inner, _) = node {
         node = inner;
     }

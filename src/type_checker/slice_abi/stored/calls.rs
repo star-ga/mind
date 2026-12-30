@@ -309,7 +309,7 @@ impl Stores<'_> {
         };
         let filled = matches!(node, Node::SetLit { .. }) || !entries.is_empty();
         if let (Ty::Is(ty), true) = (&want, filled) {
-            self.no_key(ty, node.span());
+            self.no_key(ty, node.span(), None);
         }
         for (key, value) in entries {
             for (at, part, place) in [(0, key, "a map key"), (1, value, "a map value")] {
