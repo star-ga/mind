@@ -511,7 +511,7 @@ register homes read it from word +256 of the cell.
 bytes of the condition before the step decides, and shares no code with the step. Both copies of the condition, the one in
 front of the body and the one behind it, must go the ways of that copy for each result of each compare
 (`nb_opt_turn_same.mind`): the same instructions and the same slots, but for the numbers of the slots that hold a value inside
-of the condition. Then the ways: no jump into the loop but to its begin, each `break` to the end of its own loop, each
+of the condition. A slot is touched as one whole word and in no other way (`nb_opt_turn_slot.mind`). Then the ways: no jump into the loop but to its begin, each `break` to the end of its own loop, each
 `continue` to the condition, and the value that the second copy reads is the one behind the body. Then the goals
 (`nb_opt_turn_goals.mind`): this part has a copy of the table of all jumps of the function, from the first one on, and reads the
 table against it behind the condition, behind the body and behind the loop. The end of a loop gives a goal to its own exits and to

@@ -7,7 +7,9 @@
 // ends: ENTER, the body, and LEAVE, the place behind the loop.
 //
 // Two instructions that are no jumps have to be equal, byte for byte. Only the slot of a temporary
-// has another number in the copy, always the same distance away. At a jump both codes go on for
+// has another number in the copy, always the same distance away. A slot is one whole word of the
+// frame, 8 bytes at [rbp - 8 * k], and nothing else in a condition names the frame: no part of a
+// slot, no two of them, no index, no address, no copy of rbp or rsp. At a jump both codes go on for
 // each of the 32 states of the flags, over all jumps that stand there, and the two places that they
 // come to are the next pair. So `jge OUT` and `jl TOP` are one test, and a NaN, which sets the
 // parity flag, has to go the same way. Each place of the condition as written has one place in the
@@ -28,6 +30,7 @@ import nb_opt_home;
 import nb_opt_home_code;
 import nb_opt_home_code2;
 import nb_opt_home_read;
+import nb_opt_turn_slot;
 
 pub fn nbts_word(c: i64, w: i64) -> i64 {
     __mind_load_i64(c + w * 8)
@@ -175,7 +178,7 @@ pub fn nbts_equal(c: i64, w: i64, a: i64) -> i64 {
     if (op == 232) as i64 + (op == 195) as i64 + (op == 3845) as i64 + nbhr_by_r11(x, one) != 0 {
         return 0;
     }
-    if nbts_jumps(op) + nbts_other_mov(one, __mind_load_i64(x + 80) - 1) != 0 {
+    if nbts_jumps(op) + nbts_other_mov(one, __mind_load_i64(x + 80) - 1) + nbts_frame(x, one) != 0 {
         return 0;
     }
     // The number of the slot stands in [from, from + far).
@@ -216,16 +219,18 @@ pub fn nbts_slot(x: i64, code: i64) -> i64 {
 // The length of the instruction at code[p], as nbhd_at, and also of those that a condition never has
 // and the reader of the register homes refuses: a VEX prefix, cpuid, a counter, a fence, a locked one,
 // a call through a table. None of them is a jump, and none may touch the frame. 0: not known, or a jump
-// behind a prefix or a REX byte.
+// behind a prefix or a REX byte, or 16 bytes of the frame.
 pub fn nbts_step(code: i64, n: i64, p: i64, ic: i64) -> i64 {
     let len: i64 = nbhd_at(code, n, p, ic);
     if len != 0 {
-        let has: i64 = nbhd_is_pfx(nbhr_byte(code, p));
+        let b: i64 = nbhr_byte(code, p);
+        let has: i64 = nbhd_is_pfx(b);
         let rex: i64 = nbhd_is_rex(nbhr_byte(code, p + has));
         let q: i64 = p + has + rex;
         let flow: i64 = __mind_load_i64(ic + 32);
         let jump: i64 = (flow == nbhd_jcc()) as i64 + (flow == nbhd_jmp()) as i64;
-        return len * (jump * (has + rex) + nbts_other_mov(code, q) == 0) as i64;
+        let wide: i64 = (__mind_load_i64(ic + 16) != 0) as i64 * nbts_wide(code, q, b * has);
+        return len * (jump * (has + rex) + wide + nbts_other_mov(code, q) == 0) as i64;
     }
     let _c: i64 = nbhd_clear(ic);
     let end: i64 = nbts_more(code, p);

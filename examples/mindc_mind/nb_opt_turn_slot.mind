@@ -1,0 +1,77 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// How an instruction touches the frame. For the check of the turned loop: the temporaries of the second
+// copy of a condition stand in other slots, so nb_opt_turn_same.mind has to see each way to a slot. It
+// knows one: the 8 bytes at [rbp + number], with the number on 8 bytes. All others are a "no": a part of
+// a slot, two slots at once, an index, an address of the frame (lea), and rbp or rsp as a value or as
+// another base.
+// PART RULE: intrinsics and other parts only.
+
+import nb_opt_home_read;
+
+// x: the operand cell of nb_opt_home_read.mind.
+// 1 when the instruction names the frame in another way than as one whole slot.
+pub fn nbts_frame(x: i64, code: i64) -> i64 {
+    let op: i64 = __mind_load_i64(x);
+    if nbhr_plain(op, __mind_load_i64(x + 16)) >= 0 {
+        // push, pop and mov of a number, of rsp or rbp
+        return (((op & 4086) == 84) as i64 + ((op & 4094) == 188) as i64) * (1 - (__mind_load_i64(x + 16) & 1));
+    }
+    let roles: i64 = nbhr_roles(x, code);
+    let a: i64 = ((roles / 10) % 10 != 0) as i64 * ((roles / 100) % 10 == 0) as i64 * nbts_holds(__mind_load_i64(x + 24));
+    let b: i64 = (roles % 10 != 0) as i64 * ((roles / 1000) % 10 == 0) as i64 * nbts_holds(__mind_load_i64(x + 32));
+    let base: i64 = __mind_load_i64(x + 40);
+    let index: i64 = __mind_load_i64(x + 48);
+    if a + b + (base == 4) as i64 + (index == 5) as i64 != 0 {
+        return 1;
+    }
+    if base != 5 {
+        return 0;
+    }
+    1 - nbts_eight(x) * (index < 0) as i64 * ((__mind_load_i64(x + 64) & 7) == 0) as i64
+}
+// 1 for rsp and rbp.
+pub fn nbts_holds(r: i64) -> i64 {
+    (r == 4) as i64 + (r == 5) as i64
+}
+// 1 when the operand in memory has 8 bytes.
+pub fn nbts_eight(x: i64) -> i64 {
+    let op: i64 = __mind_load_i64(x);
+    let pfx: i64 = __mind_load_i64(x + 8);
+    let big: i64 = (__mind_load_i64(x + 16) >> 3) & 1;
+    if op < 3840 {
+        // The odd ones below 64, imul, the group of a number, test, mov, the shifts, not to idiv, inc.
+        // Not here: movsxd, lea, and each one of a byte.
+        let sum: i64 = (op < 64) as i64 * (op & 1) + (op == 105) as i64 + (op == 107) as i64 + (op == 129) as i64 + (op == 131) as i64;
+        let move: i64 = (op == 133) as i64 + (op == 137) as i64 + (op == 139) as i64 + (op == 199) as i64 + (op == 255) as i64;
+        let shift: i64 = (op == 193) as i64 + (op == 209) as i64 + (op == 211) as i64 + (op == 247) as i64;
+        return big * (sum + move + shift);
+    }
+    let k: i64 = op - 3840;
+    if pfx == 242 {
+        // The operations of one f64; cvtsi2sd reads 8 bytes with a REX.W.
+        let sum: i64 = (k >= 88) as i64 * (k < 96) as i64 * (k != 91) as i64;
+        return sum + (k == 16) as i64 + (k == 17) as i64 + (k == 44) as i64 + (k == 81) as i64 + (k == 194) as i64 + (k == 42) as i64 * big;
+    }
+    if pfx == 102 {
+        // ucomisd, movq
+        return (k == 46) as i64 + big * ((k == 110) as i64 + (k == 126) as i64);
+    }
+    // cmov, imul, bt
+    big * (pfx == 0) as i64 * (((k & 240) == 64) as i64 + (k == 175) as i64 + (k == 186) as i64)
+}
+// 1 when the instruction whose opcode stands at q reads or writes 16 bytes: movups, movapd and the operations
+// of two f64.
+pub fn nbts_wide(code: i64, q: i64, pfx: i64) -> i64 {
+    if nbhr_byte(code, q) != 15 {
+        return 0;
+    }
+    let k: i64 = nbhr_byte(code, q + 1);
+    if (k == 40) as i64 + (k == 230) as i64 + (k == 239) as i64 != 0 {
+        return 1;
+    }
+    let two: i64 = (k == 16) as i64 + (k == 17) as i64 + (k == 81) as i64 + (k == 87) as i64 + (k == 194) as i64 + (k >= 88) as i64 * (k < 95) as i64;
+    two * (pfx != 242) as i64 * (pfx != 243) as i64
+}

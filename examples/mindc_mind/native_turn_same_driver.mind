@@ -98,6 +98,64 @@ fn tp_right(k: i64) -> i64 {
     let _a: i64 = yes(k, "483b45d80f8d01000000", "483b45c00f8cc6ffffff");
     // ud2 in both
     let _a: i64 = yes(k, "483b45d87c020f0b4885c00f8401000000", "483b45c07c020f0b4885c00f85bfffffff");
+    // push r13
+    let _a: i64 = yes(k, "4155483b85f0ffffff0f8d01000000", "4155483b85f0ffffff0f8cc1ffffff");
+    // mov rcx,r13
+    let _a: i64 = yes(k, "4c89e9483b85f0ffffff0f8d01000000", "4c89e9483b85f0ffffff0f8cc0ffffff");
+    // xmm5
+    let _a: i64 = yes(k, "660f28c5483b85f0ffffff0f8d01000000", "660f28c5483b85f0ffffff0f8cbfffffff");
+    // mov rax,[r13+8]
+    let _a: i64 = yes(k, "498b4508483b85f0ffffff0f8d01000000", "498b4508483b85f0ffffff0f8cbfffffff");
+    // mov rax,[r12]
+    let _a: i64 = yes(k, "498b0424483b85f0ffffff0f8d01000000", "498b0424483b85f0ffffff0f8cbfffffff");
+    // mov r13d,1
+    let _a: i64 = yes(k, "41bd01000000483b85f0ffffff0f8d01000000", "41bd01000000483b85f0ffffff0f8cbdffffff");
+    // movsd xmm4,xmm5
+    let _a: i64 = yes(k, "f20f10e5483b85f0ffffff0f8d01000000", "f20f10e5483b85f0ffffff0f8cbfffffff");
+    // mov [slot],rax
+    let _a: i64 = yes(k, "488985d8ffffff483b85f0ffffff0f8d01000000", "488985c0ffffff483b85f0ffffff0f8cbcffffff");
+    // add rax,[slot]
+    let _a: i64 = yes(k, "480385d8ffffff483b85f0ffffff0f8d01000000", "480385c0ffffff483b85f0ffffff0f8cbcffffff");
+    // sub rax,[slot]
+    let _a: i64 = yes(k, "482b85d8ffffff483b85f0ffffff0f8d01000000", "482b85c0ffffff483b85f0ffffff0f8cbcffffff");
+    // test [slot],rax
+    let _a: i64 = yes(k, "488585d8ffffff483b85f0ffffff0f8d01000000", "488585c0ffffff483b85f0ffffff0f8cbcffffff");
+    // imul rax,[slot]
+    let _a: i64 = yes(k, "480faf85d8ffffff483b85f0ffffff0f8d01000000", "480faf85c0ffffff483b85f0ffffff0f8cbbffffff");
+    // cmovl rax,[slot]
+    let _a: i64 = yes(k, "480f4c85d8ffffff483b85f0ffffff0f8d01000000", "480f4c85c0ffffff483b85f0ffffff0f8cbbffffff");
+    // movsd [slot],xmm0
+    let _a: i64 = yes(k, "f20f1185d8ffffff483b85f0ffffff0f8d01000000", "f20f1185c0ffffff483b85f0ffffff0f8cbbffffff");
+    // addsd
+    let _a: i64 = yes(k, "f20f5885d8ffffff483b85f0ffffff0f8d01000000", "f20f5885c0ffffff483b85f0ffffff0f8cbbffffff");
+    // sqrtsd
+    let _a: i64 = yes(k, "f20f5185d8ffffff483b85f0ffffff0f8d01000000", "f20f5185c0ffffff483b85f0ffffff0f8cbbffffff");
+    // minsd
+    let _a: i64 = yes(k, "f20f5d85d8ffffff483b85f0ffffff0f8d01000000", "f20f5d85c0ffffff483b85f0ffffff0f8cbbffffff");
+    // cvttsd2si rax,[slot]
+    let _a: i64 = yes(k, "f2480f2c85d8ffffff483b85f0ffffff0f8d01000000", "f2480f2c85c0ffffff483b85f0ffffff0f8cbaffffff");
+    // movq xmm0,[slot]
+    let _a: i64 = yes(k, "66480f6e85d8ffffff483b85f0ffffff0f8d01000000", "66480f6e85c0ffffff483b85f0ffffff0f8cbaffffff");
+    // movq [slot],xmm0
+    let _a: i64 = yes(k, "66480f7e85d8ffffff483b85f0ffffff0f8d01000000", "66480f7e85c0ffffff483b85f0ffffff0f8cbaffffff");
+    // neg [slot]
+    let _a: i64 = yes(k, "48f79dd8ffffff483b85f0ffffff0f8d01000000", "48f79dc0ffffff483b85f0ffffff0f8cbcffffff");
+    // idiv [slot]
+    let _a: i64 = yes(k, "48f7bdd8ffffff483b85f0ffffff0f8d01000000", "48f7bdc0ffffff483b85f0ffffff0f8cbcffffff");
+    // inc [slot]
+    let _a: i64 = yes(k, "48ff85d8ffffff483b85f0ffffff0f8d01000000", "48ff85c0ffffff483b85f0ffffff0f8cbcffffff");
+    // shl [slot],1
+    let _a: i64 = yes(k, "48d1a5d8ffffff483b85f0ffffff0f8d01000000", "48d1a5c0ffffff483b85f0ffffff0f8cbcffffff");
+    // sar [slot],cl
+    let _a: i64 = yes(k, "48d3bdd8ffffff483b85f0ffffff0f8d01000000", "48d3bdc0ffffff483b85f0ffffff0f8cbcffffff");
+    // add [slot],7
+    let _a: i64 = yes(k, "488385d8ffffff07483b85f0ffffff0f8d01000000", "488385c0ffffff07483b85f0ffffff0f8cbbffffff");
+    // cmp [slot],number
+    let _a: i64 = yes(k, "4881bdd8ffffff63000000483b85f0ffffff0f8d01000000", "4881bdc0ffffff63000000483b85f0ffffff0f8cb8ffffff");
+    // imul rax,[slot],9
+    let _a: i64 = yes(k, "486b85d8ffffff09483b85f0ffffff0f8d01000000", "486b85c0ffffff09483b85f0ffffff0f8cbbffffff");
+    // cmpsd
+    let _a: i64 = yes(k, "f20fc285d8ffffff01483b85f0ffffff0f8d01000000", "f20fc285c0ffffff01483b85f0ffffff0f8cbaffffff");
     0
 }
 fn tp_wrong(k: i64) -> i64 {
@@ -143,6 +201,86 @@ fn tp_wrong(k: i64) -> i64 {
     let _a: i64 = no(k, "483b85f0ffffff0f8c06000000f2e901000000", "483b85f0ffffff0f8cc3fffffff2e900000000");
     // f2 jl over a store
     let _a: i64 = no(k, "483b85f0fffffff27c044883c0010f8d01000000", "483b85f0fffffff27c044883c0010f8cbcffffff");
+    // movups xmm0,[slot]
+    let _a: i64 = no(k, "0f1085d8ffffff483b85f0ffffff0f8d01000000", "0f1085c0ffffff483b85f0ffffff0f8cbcffffff");
+    // movups [slot],xmm0
+    let _a: i64 = no(k, "0f1185d8ffffff483b85f0ffffff0f8d01000000", "0f1185c0ffffff483b85f0ffffff0f8cbcffffff");
+    // movupd xmm0,[slot]
+    let _a: i64 = no(k, "660f1085d8ffffff483b85f0ffffff0f8d01000000", "660f1085c0ffffff483b85f0ffffff0f8cbbffffff");
+    // movapd xmm0,[slot]
+    let _a: i64 = no(k, "660f2885d8ffffff483b85f0ffffff0f8d01000000", "660f2885c0ffffff483b85f0ffffff0f8cbbffffff");
+    // movaps xmm0,[slot]
+    let _a: i64 = no(k, "0f2885d8ffffff483b85f0ffffff0f8d01000000", "0f2885c0ffffff483b85f0ffffff0f8cbcffffff");
+    // addpd xmm0,[slot]
+    let _a: i64 = no(k, "660f5885d8ffffff483b85f0ffffff0f8d01000000", "660f5885c0ffffff483b85f0ffffff0f8cbbffffff");
+    // xorpd xmm0,[slot]
+    let _a: i64 = no(k, "660f5785d8ffffff483b85f0ffffff0f8d01000000", "660f5785c0ffffff483b85f0ffffff0f8cbbffffff");
+    // pxor xmm0,[slot]
+    let _a: i64 = no(k, "660fef85d8ffffff483b85f0ffffff0f8d01000000", "660fef85c0ffffff483b85f0ffffff0f8cbbffffff");
+    // sqrtpd xmm0,[slot]
+    let _a: i64 = no(k, "660f5185d8ffffff483b85f0ffffff0f8d01000000", "660f5185c0ffffff483b85f0ffffff0f8cbbffffff");
+    // cmppd xmm0,[slot],1
+    let _a: i64 = no(k, "660fc285d8ffffff01483b85f0ffffff0f8d01000000", "660fc285c0ffffff01483b85f0ffffff0f8cbaffffff");
+    // 8 bytes at slot + 4
+    let _a: i64 = no(k, "488b85dcffffff483b85f0ffffff0f8d01000000", "488b85c4ffffff483b85f0ffffff0f8cbcffffff");
+    // f64 at slot + 4
+    let _a: i64 = no(k, "f20f1085dcffffff483b85f0ffffff0f8d01000000", "f20f1085c4ffffff483b85f0ffffff0f8cbbffffff");
+    // 4 bytes of a slot
+    let _a: i64 = no(k, "8b85d8ffffff483b85f0ffffff0f8d01000000", "8b85c0ffffff483b85f0ffffff0f8cbdffffff");
+    // 4 bytes into a slot
+    let _a: i64 = no(k, "8985d8ffffff483b85f0ffffff0f8d01000000", "8985c0ffffff483b85f0ffffff0f8cbdffffff");
+    // 2 bytes into a slot
+    let _a: i64 = no(k, "668985d8ffffff483b85f0ffffff0f8d01000000", "668985c0ffffff483b85f0ffffff0f8cbcffffff");
+    // a byte of a slot
+    let _a: i64 = no(k, "8a85d8ffffff483b85f0ffffff0f8d01000000", "8a85c0ffffff483b85f0ffffff0f8cbdffffff");
+    // movzx of a byte of a slot
+    let _a: i64 = no(k, "480fb685d8ffffff483b85f0ffffff0f8d01000000", "480fb685c0ffffff483b85f0ffffff0f8cbbffffff");
+    // movsxd of a slot
+    let _a: i64 = no(k, "486385d8ffffff483b85f0ffffff0f8d01000000", "486385c0ffffff483b85f0ffffff0f8cbcffffff");
+    // f32 of a slot
+    let _a: i64 = no(k, "f30f1085d8ffffff483b85f0ffffff0f8d01000000", "f30f1085c0ffffff483b85f0ffffff0f8cbbffffff");
+    // setl [slot]
+    let _a: i64 = no(k, "0f9c85d8ffffff483b85f0ffffff0f8d01000000", "0f9c85c0ffffff483b85f0ffffff0f8cbcffffff");
+    // movd xmm0,[slot]
+    let _a: i64 = no(k, "660f6e85d8ffffff483b85f0ffffff0f8d01000000", "660f6e85c0ffffff483b85f0ffffff0f8cbbffffff");
+    // cvtsi2sd of 4 bytes
+    let _a: i64 = no(k, "f20f2a85d8ffffff483b85f0ffffff0f8d01000000", "f20f2a85c0ffffff483b85f0ffffff0f8cbbffffff");
+    // lea rax,[slot]
+    let _a: i64 = no(k, "488d85d8ffffff483b85f0ffffff0f8d01000000", "488d85c0ffffff483b85f0ffffff0f8cbcffffff");
+    // [rbp + rcx*8 + number]
+    let _a: i64 = no(k, "488b84cdd8ffffff483b85f0ffffff0f8d01000000", "488b84cdc0ffffff483b85f0ffffff0f8cbbffffff");
+    // [rcx + rbp*1 + number]
+    let _a: i64 = no(k, "488b8429d8ffffff483b85f0ffffff0f8d01000000", "488b8429c0ffffff483b85f0ffffff0f8cbbffffff");
+    // lea rax,[slot], equal bytes
+    let _a: i64 = no(k, "488d85d8ffffff483b85f0ffffff0f8d01000000", "488d85d8ffffff483b85f0ffffff0f8cbcffffff");
+    // [rbp + rcx*8 + number], equal bytes
+    let _a: i64 = no(k, "488b84cdd8ffffff483b85f0ffffff0f8d01000000", "488b84cdd8ffffff483b85f0ffffff0f8cbbffffff");
+    // [rcx + rbp + number], equal bytes
+    let _a: i64 = no(k, "488b8429d8ffffff483b85f0ffffff0f8d01000000", "488b8429d8ffffff483b85f0ffffff0f8cbbffffff");
+    // movups, equal bytes
+    let _a: i64 = no(k, "0f1085d8ffffff483b85f0ffffff0f8d01000000", "0f1085d8ffffff483b85f0ffffff0f8cbcffffff");
+    // mov rcx,rbp
+    let _a: i64 = no(k, "4889e9483b85f0ffffff0f8d01000000", "4889e9483b85f0ffffff0f8cc0ffffff");
+    // mov rcx,rsp
+    let _a: i64 = no(k, "4889e1483b85f0ffffff0f8d01000000", "4889e1483b85f0ffffff0f8cc0ffffff");
+    // add rcx,rbp
+    let _a: i64 = no(k, "4801e9483b85f0ffffff0f8d01000000", "4801e9483b85f0ffffff0f8cc0ffffff");
+    // mov rax,[rsp+16]
+    let _a: i64 = no(k, "488b442410483b85f0ffffff0f8d01000000", "488b442410483b85f0ffffff0f8cbeffffff");
+    // push rbp
+    let _a: i64 = no(k, "55483b85f0ffffff0f8d01000000", "55483b85f0ffffff0f8cc2ffffff");
+    // pop rbp
+    let _a: i64 = no(k, "5d483b85f0ffffff0f8d01000000", "5d483b85f0ffffff0f8cc2ffffff");
+    // mov rbp,rax
+    let _a: i64 = no(k, "4889c5483b85f0ffffff0f8d01000000", "4889c5483b85f0ffffff0f8cc0ffffff");
+    // add rsp,8
+    let _a: i64 = no(k, "4883c408483b85f0ffffff0f8d01000000", "4883c408483b85f0ffffff0f8cbfffffff");
+    // mov ebp,1
+    let _a: i64 = no(k, "bd01000000483b85f0ffffff0f8d01000000", "bd01000000483b85f0ffffff0f8cbeffffff");
+    // lea rcx,[rsp+8]
+    let _a: i64 = no(k, "488d4c2408483b85f0ffffff0f8d01000000", "488d4c2408483b85f0ffffff0f8cbeffffff");
+    // imul rcx,rbp
+    let _a: i64 = no(k, "480fafcd483b85f0ffffff0f8d01000000", "480fafcd483b85f0ffffff0f8cbfffffff");
     // xbegin
     let _a: i64 = no(k, "c7f80a000000483b85f0ffffff0f8d01000000", "c7f80a000000483b85f0ffffff0f8cbdffffff");
     // xabort
@@ -170,12 +308,44 @@ fn tp_steps(k: i64) -> i64 {
     // f2 jl rel8
     let _a: i64 = step(k, "407c02", 0);
     // 40 jl rel8
+    let _a: i64 = step(k, "488b85d8ffffff", 7);
+    // mov rax,[slot]
+    let _a: i64 = step(k, "f20f1085d8ffffff", 8);
+    // movsd
+    let _a: i64 = step(k, "0f1085d8ffffff", 0);
+    // movups
+    let _a: i64 = step(k, "0f1185d8ffffff", 0);
+    // movups store
+    let _a: i64 = step(k, "660f1085d8ffffff", 0);
+    // movupd
+    let _a: i64 = step(k, "660f2885d8ffffff", 0);
+    // movapd
+    let _a: i64 = step(k, "0f2845d8", 0);
+    // movaps short
+    let _a: i64 = step(k, "660f5885d8ffffff", 0);
+    // addpd
+    let _a: i64 = step(k, "660fef85d8ffffff", 0);
+    // pxor
+    let _a: i64 = step(k, "660f2e85d8ffffff", 8);
+    // ucomisd
+    let _a: i64 = step(k, "0f1000", 3);
+    // movups of a pointer
+    let _a: i64 = step(k, "660f28c1", 4);
+    // movapd registers
     let _a: i64 = step(k, "c7f80a000000", 0);
     // xbegin
+    let _a: i64 = step(k, "48c785d8ffffff07000000", 11);
+    // mov [slot],number
     let _a: i64 = step(k, "c7c007000000", 6);
     // mov eax,number
     let _a: i64 = step(k, "c3", 1);
     // ret
+    let _a: i64 = step(k, "e800000000", 5);
+    // call
+    let _a: i64 = step(k, "f2480f2a85d8ffffff", 9);
+    // cvtsi2sd
+    let _a: i64 = step(k, "f30f1085d8ffffff", 8);
+    // movss
     0
 }
 fn main() -> i64 {
