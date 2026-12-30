@@ -28,6 +28,7 @@ pub(crate) mod empty_ends;
 mod open_ends;
 mod undeclared;
 mod walk;
+pub(crate) use undeclared::unbuilt;
 
 use std::collections::{BTreeMap, BTreeSet};
 

@@ -148,7 +148,7 @@ fn judge(rule: &str, refused: usize, runs: usize) {
 
 #[test]
 fn a_function_without_a_declared_result_gives_what_an_i64_holds() {
-    judge("undeclared", 32, 26);
+    judge("undeclared", 3, 53);
 }
 
 #[test]
@@ -251,7 +251,7 @@ const OTHER_FILE: &[(&str, &str, &str, &str)] = &[
         "changed",
         "pub fn raw(x: u64) { x }\n",
         "print(util.raw(18446744073709551615) / 2);",
-        "refused E2001",
+        "warns 0",
     ),
     (
         "unseen",
@@ -353,8 +353,6 @@ fn the_message_names_the_form_to_write() {
         ("return (-true) as i64;", "as i64"),
         ("A[0] = 5; return n;", "`let mut`"),
         ("let v: array<i64> = [4]; return v[1.5];", "a[i as i64]"),
-        ("return g(n) as i64;", "fn g(..) -> u8"),
-        ("return k(1.5) as i64;", "fn k(..) -> f32"),
     ];
     let warned = [
         ("let a: i8 = 200; return a as i64;", "200 as i8"),
@@ -362,6 +360,8 @@ fn the_message_names_the_form_to_write() {
         ("let b: bool = 2; if b { return 1; }", "n != 0"),
         ("let b = n > 2; return -b;", "(b as i64)"),
         ("let t: (i64, i64) = (n, n > 2); return t.0;", "b as i64"),
+        ("return g(n) as i64;", "fn g(..) -> u8"),
+        ("return k(1.5) as i64;", "fn k(..) -> f32"),
         ("return h(n);", "fn h(..) -> i64"),
         ("let e: E = F::Y; return e as i64;", "match"),
         ("let k = n; k += 1; return k;", "let mut k"),

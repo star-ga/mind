@@ -465,6 +465,8 @@ fn compile_source_with_name_and_limits(
         source_name,
         &crate::type_checker::TypeEnv::default(),
     );
+    #[cfg(feature = "std-surface")]
+    let unbuilt = type_checker::lowering_refusals::unbuilt(&type_diags);
     let type_diags = crate::diagnostics::report_sign_changes(type_diags, source);
     let type_diags = eval::closures::one_report(closure_diags, type_diags);
     if !type_diags.is_empty() {
@@ -502,15 +504,11 @@ fn compile_source_with_name_and_limits(
     #[cfg(feature = "compile-timings")]
     _tm.mark("ir-lower");
 
-    // Single backend-prep choke point: verify -> canonicalize -> opt-in native
-    // optimizer (roadmap C6) -> re-verify. This was an inlined copy of
-    // `ir::prepare_ir_for_backend`'s body MINUS the `optimize_mic3` call, which left
-    // the C6 optimizer wired to no artifact-emitting path — `MIND_NATIVE_OPT=basic`
-    // changed zero bytes on `--emit-mic3`. Calling the shared helper puts the
-    // optimizer UPSTREAM of emitter divergence, where its contract says it lives:
-    // the `ir` prepared here becomes `CompileProducts::ir`, the single source for
-    // `--emit-mic3` / `--emit-mic` / `--emit-ir`, the MLIR lowering, and the
-    // evidence chain. With `MIND_NATIVE_OPT` unset the added call is
+    // Single backend-prep choke point: verify -> canonicalize -> opt-in native optimizer
+    // (roadmap C6) -> re-verify. The shared helper puts the optimizer UPSTREAM of emitter
+    // divergence, where its contract says it lives: the `ir` prepared here becomes
+    // `CompileProducts::ir`, the single source for `--emit-mic3` / `--emit-mic` / `--emit-ir`,
+    // the MLIR lowering, and the evidence chain. With `MIND_NATIVE_OPT` unset the added call is
     // `OptLevel::Off` -> a strict no-op, so this is byte-identical by default;
     // `tests/native_opt_wiring.rs` pins BOTH halves of that claim.
     // The gradient takes the operations of the source: the canonical IR has worked out
@@ -558,6 +556,8 @@ fn compile_source_with_name_and_limits(
         let gate = crate::eval::abi_gate::check_runnable_lowerable;
         runnable_blockers = gate(&module, &ir, source, source_name);
     }
+    #[cfg(feature = "std-surface")]
+    runnable_blockers.extend(unbuilt);
     // E2041: a native-only intrinsic is refused by name before MLIR lowering or
     // the link (one rule, read off the registry profiles). MLIR route only.
     #[cfg(all(feature = "std-surface", feature = "mlir-build"))]
