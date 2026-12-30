@@ -16,6 +16,10 @@ import nb_opt_note;
 pub fn nbdr_rows() -> i64 {
     1937207154
 }
+// The kernels of the row rule; PLACE is then a place in the code of the function (nbrw_emit).
+pub fn nbdr_kernel() -> i64 {
+    1852990827
+}
 pub fn nbdr_fill() -> i64 {
     1819044198
 }

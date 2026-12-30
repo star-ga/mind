@@ -1,0 +1,306 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The row rule, part 8: a small x86-64 machine that runs the bytes of a kernel on numbers: its state and
+// its operations (nb_opt_rows_read.mind decodes and says what a kernel has to do). It is
+// written from the instruction set and shares nothing with the writer of the bytes: it knows no
+// kernel, only single instructions, and one that it does not know stops it. Memory is a block of
+// the compiler: a store outside of [word 26, word 27) and a read outside of [word 28, word 29)
+// stop it too. Of the frame it knows three slots by their distance from rbp.
+//
+// The machine, 40 words: 0 the next byte of the code, 1 its end, 2 stopped (1), 3 steps left,
+// 4 to 19 the general registers, 20 and 21 xmm0, 22 and 23 xmm1, 24 and 25 the two sides of
+// the last comparison, 26 to 29 see above, 30 what the flags say: 1 a comparison, 2 a product,
+// 31 the product did not fit; 32 and 33 the slots that can be read, 34 and 35 their values,
+// 36 the slot that can be written, 37 its value, 38 how often it was written.
+// PART RULE: intrinsics and other parts only.
+
+import nb_opt_licm_scan;
+
+pub fn nbrk_set(x: i64, k: i64, v: i64) -> i64 {
+    __mind_store_i64(x + k * 8, v);
+    v
+}
+
+pub fn nbrk_stop(x: i64) -> i64 {
+    let _s: i64 = nbrk_set(x, 2, 1);
+    0
+}
+
+// The next n bytes of the code as a number without a sign, n = 1, 4 or 8.
+pub fn nbrk_next(x: i64, n: i64) -> i64 {
+    let p: i64 = nblc_f(x, 0);
+    if p + n > nblc_f(x, 1) {
+        return nbrk_stop(x);
+    }
+    __mind_store_i64(x, p + n);
+    if n == 8 {
+        return __mind_load_i64(p);
+    }
+    __mind_load_i64(p) & ((1 << (8 * n)) - 1)
+}
+
+// The same with its sign, n = 1 or 4.
+pub fn nbrk_signed(x: i64, n: i64) -> i64 {
+    let v: i64 = nbrk_next(x, n);
+    let top: i64 = 1 << (8 * n - 1);
+    (v ^ top) - top
+}
+
+pub fn nbrk_reg(x: i64, r: i64) -> i64 {
+    nblc_f(x, 4 + r)
+}
+
+// A result goes to register r; the flags are those of the operation (0: nobody may ask).
+pub fn nbrk_put(x: i64, r: i64, v: i64, flags: i64) -> i64 {
+    let _s: i64 = nbrk_set(x, 30, flags);
+    nbrk_set(x, 4 + r, v)
+}
+
+// ---- operands ----
+// The address of the memory operand of modrm byte m, or 0 for a slot: its value then stands in the
+// word that nbrk_slot gives. Bases: rbp with 4 bytes, rdx with 0 or 1, rdx + rcx with 0 or 1.
+pub fn nbrk_address(x: i64, m: i64, far: i64) -> i64 {
+    let mode: i64 = m >> 6;
+    let rm: i64 = m & 7;
+    if far != 0 {
+        return nbrk_stop(x);
+    }
+    let base: i64 = if rm == 2 {
+        nbrk_reg(x, 2)
+    } else {
+        if rm != 4 {
+            return nbrk_stop(x);
+        }
+        // SIB 0A: base rdx, index rcx, times 1
+        if nbrk_next(x, 1) != 10 {
+            return nbrk_stop(x);
+        }
+        nbrk_reg(x, 2) + nbrk_reg(x, 1)
+    };
+    if mode == 0 {
+        return base;
+    }
+    if mode == 1 {
+        return base + nbrk_signed(x, 1);
+    }
+    nbrk_stop(x)
+}
+
+// 1 iff modrm byte m names a slot: rbp and 4 bytes.
+pub fn nbrk_is_slot(m: i64) -> i64 {
+    ((m & 199) == 133) as i64
+}
+
+pub fn nbrk_load(x: i64, a: i64, n: i64) -> i64 {
+    if a < nblc_f(x, 28) || a + n > nblc_f(x, 29) {
+        return nbrk_stop(x);
+    }
+    let v: i64 = __mind_load_i64(a);
+    if n == 8 {
+        return v;
+    }
+    v & ((1 << (8 * n)) - 1)
+}
+
+pub fn nbrk_store(x: i64, a: i64, v: i64, n: i64) -> i64 {
+    if a < nblc_f(x, 26) || a + n > nblc_f(x, 27) {
+        return nbrk_stop(x);
+    }
+    if n == 1 {
+        __mind_store_i8(a, v);
+        return 0;
+    }
+    if n != 8 {
+        return nbrk_stop(x);
+    }
+    __mind_store_i64(a, v);
+    0
+}
+
+// The value of the operand of modrm byte m, n bytes wide (0 in the others).
+pub fn nbrk_value(x: i64, m: i64, far: i64, n: i64) -> i64 {
+    if m >= 192 {
+        if n == 8 {
+            return nbrk_reg(x, (m & 7) + far * 8);
+        }
+        return nbrk_stop(x);
+    }
+    if nbrk_is_slot(m) == 1 {
+        let d: i64 = nbrk_signed(x, 4);
+        if n + far != 8 {
+            return nbrk_stop(x);
+        }
+        if d == nblc_f(x, 32) {
+            return nblc_f(x, 34);
+        }
+        if d == nblc_f(x, 33) {
+            return nblc_f(x, 35);
+        }
+        return nbrk_stop(x);
+    }
+    nbrk_load(x, nbrk_address(x, m, far), n)
+}
+
+// ---- the operations ----
+// 01, 09, 29, 31, 39 with a register on the left side; 31 is taken for `xor r32,r32` alone.
+pub fn nbrk_alu(x: i64, op: i64, wide: i64, m: i64, reg: i64, rm: i64) -> i64 {
+    if m < 192 {
+        return nbrk_stop(x);
+    }
+    let a: i64 = nbrk_reg(x, rm);
+    let b: i64 = nbrk_reg(x, reg);
+    if op == 49 {
+        if reg != rm {
+            return nbrk_stop(x);
+        }
+        return nbrk_put(x, rm, 0, 0);
+    }
+    if wide == 0 {
+        return nbrk_stop(x);
+    }
+    if op == 1 {
+        return nbrk_put(x, rm, a + b, 0);
+    }
+    if op == 9 {
+        return nbrk_put(x, rm, a | b, 0);
+    }
+    nbrk_minus(x, (op == 57) as i64, rm, a, b)
+}
+
+// `sub` and `cmp`: the flags hold both sides.
+pub fn nbrk_minus(x: i64, only: i64, rm: i64, a: i64, b: i64) -> i64 {
+    let _s: i64 = nbrk_set(x, 24, a);
+    let _s: i64 = nbrk_set(x, 25, b);
+    if only == 1 {
+        return nbrk_set(x, 30, 1);
+    }
+    nbrk_put(x, rm, a - b, 1)
+}
+
+// 83 /0, /5 and /7 with one byte.
+pub fn nbrk_short(x: i64, m: i64, rm: i64) -> i64 {
+    let what: i64 = (m >> 3) & 7;
+    let b: i64 = nbrk_signed(x, 1);
+    if m < 192 {
+        return nbrk_stop(x);
+    }
+    let a: i64 = nbrk_reg(x, rm);
+    if what == 0 {
+        return nbrk_put(x, rm, a + b, 0);
+    }
+    if what == 5 {
+        return nbrk_minus(x, 0, rm, a, b);
+    }
+    if what == 7 {
+        return nbrk_minus(x, 1, rm, a, b);
+    }
+    nbrk_stop(x)
+}
+
+// C1 /4 and /5: the bits that go in are 0.
+pub fn nbrk_shift(x: i64, m: i64, rm: i64) -> i64 {
+    let what: i64 = (m >> 3) & 7;
+    let n: i64 = nbrk_next(x, 1) & 63;
+    let a: i64 = nbrk_reg(x, rm);
+    if m < 192 || n == 0 {
+        return nbrk_stop(x);
+    }
+    if what == 4 {
+        return nbrk_put(x, rm, a << n, 0);
+    }
+    if what == 5 {
+        return nbrk_put(x, rm, (a >> n) & ((1 << (64 - n)) - 1), 0);
+    }
+    nbrk_stop(x)
+}
+
+// 1 iff the jump with condition c (the low 4 bits of its byte) is taken.
+pub fn nbrk_taken(x: i64, c: i64) -> i64 {
+    let a: i64 = nblc_f(x, 24);
+    let b: i64 = nblc_f(x, 25);
+    if c == 0 {
+        if nblc_f(x, 30) != 2 {
+            return nbrk_stop(x);
+        }
+        return nblc_f(x, 31);
+    }
+    if nblc_f(x, 30) != 1 {
+        return nbrk_stop(x);
+    }
+    let top: i64 = 1 << 63;
+    if c == 2 {
+        return ((a ^ top) < (b ^ top)) as i64;
+    }
+    if c == 6 {
+        return ((a ^ top) <= (b ^ top)) as i64;
+    }
+    if c == 7 {
+        return ((a ^ top) > (b ^ top)) as i64;
+    }
+    if c == 12 {
+        return (a < b) as i64;
+    }
+    if c == 14 {
+        return (a <= b) as i64;
+    }
+    nbrk_stop(x)
+}
+
+pub fn nbrk_jump(x: i64, taken: i64) -> i64 {
+    let d: i64 = nbrk_signed(x, 1);
+    if taken == 1 {
+        nbrk_set(x, 0, nblc_f(x, 0) + d)
+    }
+    0
+}
+
+// 0F xx: imul, movzx, and with SSE2 movups to memory, movq from a register and punpcklqdq, on
+// xmm0 and xmm1 alone.
+pub fn nbrk_two(x: i64, pack: i64, wide: i64, more: i64, far: i64) -> i64 {
+    let op: i64 = nbrk_next(x, 1);
+    let m: i64 = nbrk_next(x, 1);
+    let reg: i64 = ((m >> 3) & 7) + more * 8;
+    if op == 182 || op == 183 {
+        if m >= 192 {
+            return nbrk_stop(x);
+        }
+        return nbrk_set(x, 4 + reg, nbrk_value(x, m, far, op - 181));
+    }
+    if op == 175 && wide == 1 {
+        return nbrk_put(x, reg, nbrk_reg(x, reg) * nbrk_value(x, m, far, 8), 0);
+    }
+    if reg > 1 {
+        return nbrk_stop(x);
+    }
+    let d: i64 = 20 + reg * 2;
+    if op == 17 && pack + wide == 0 && m < 192 && nbrk_is_slot(m) == 0 {
+        let a: i64 = nbrk_address(x, m, far);
+        let _l: i64 = nbrk_store(x, a, nblc_f(x, d), 8);
+        return nbrk_store(x, a + 8, nblc_f(x, d + 1), 8);
+    }
+    if op == 110 && pack * wide == 1 && m >= 192 {
+        let _s: i64 = nbrk_set(x, d + 1, 0);
+        return nbrk_set(x, d, nbrk_reg(x, (m & 7) + far * 8));
+    }
+    if op == 108 && pack == 1 && m >= 192 && (m & 7) < 2 && far == 0 {
+        return nbrk_set(x, d + 1, nblc_f(x, 20 + (m & 7) * 2));
+    }
+    nbrk_stop(x)
+}
+
+// 89: a register to a register, to the slot of the result or to memory.
+pub fn nbrk_move(x: i64, m: i64, reg: i64, rm: i64, far: i64) -> i64 {
+    if m >= 192 {
+        return nbrk_set(x, 4 + rm, nbrk_reg(x, reg));
+    }
+    if nbrk_is_slot(m) == 0 {
+        return nbrk_store(x, nbrk_address(x, m, far), nbrk_reg(x, reg), 8);
+    }
+    if nbrk_signed(x, 4) + far != nblc_f(x, 36) {
+        return nbrk_stop(x);
+    }
+    let _s: i64 = nbrk_set(x, 38, nblc_f(x, 38) + 1);
+    nbrk_set(x, 37, nbrk_reg(x, reg))
+}

@@ -250,12 +250,16 @@ pub fn nbrw_record(rx: i64) -> i64 {
 }
 
 // The fewest rounds that are worth the test: from here on the row with its test takes fewer
-// instructions than the loop, also when a round is only its stores. Counted for each size.
+// instructions than the loop, also when a round is only its stores. Counted for each size, and for
+// records of 1 and 2 bytes the first row that %fit lets through.
 pub fn nbrw_least(size: i64) -> i64 {
     if size == 3 {
         return 6;
     }
-    if size % 7 == 1 {
+    if size == 1 {
+        return 16;
+    }
+    if size == 2 || size == 8 {
         return 8;
     }
     7

@@ -210,6 +210,10 @@ pub fn nbhr_roles_two(op: i64, pfx: i64, other: i64, reg: i64) -> i64 {
     if op == 194 {
         return 1131;
     }
+    if op == 108 {
+        // punpcklqdq xmm, xmm (66)
+        return 1131 * (pfx == 102) as i64;
+    }
     if (op >= 88) as i64 * (op <= 94) as i64 == 1 {
         return 1131;
     }

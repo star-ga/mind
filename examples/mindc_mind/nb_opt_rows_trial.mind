@@ -103,13 +103,14 @@ pub fn nbrz_body(m: i64, r9: i64, env: i64, rounds: i64) -> i64 {
     nbrz_same(nblc_f(m, 4) + nblc_f(m, 8) + nblc_f(m, 13), 0)
 }
 
-// Round r of `rounds`: 1 when it does what the kernel writes. first = the stores of round 0.
-pub fn nbrz_rounds(m: i64, r9: i64, at: i64, r: i64, rounds: i64, first: i64, n0: i64, p: i64) -> i64 {
+// Round r of the first `rounds` of a row up to `end`: 1 when it does what the kernel writes. first = the
+// stores of round 0.
+pub fn nbrz_rounds(m: i64, r9: i64, at: i64, r: i64, rounds: i64, end: i64, first: i64, n0: i64, p: i64) -> i64 {
     if r >= rounds {
         return 1;
     }
     let size: i64 = nblc_f(r9, 3);
-    if nbrz_body(m, r9, nbrz_row_scope(r9, at + r, 0, at, at + rounds), 1) == 0 {
+    if nbrz_body(m, r9, nbrz_row_scope(r9, at + r, 0, at, end), 1) == 0 {
         return 0;
     }
     let n: i64 = nblc_f(m, 7);
@@ -118,7 +119,7 @@ pub fn nbrz_rounds(m: i64, r9: i64, at: i64, r: i64, rounds: i64, first: i64, n0
         if nbrz_round(m, first, 0, n, 0, p, size, 0, 0) == 0 {
             return 0;
         }
-        return nbrz_rounds(m, r9, at, 1, rounds, first, n, p);
+        return nbrz_rounds(m, r9, at, 1, rounds, end, first, n, p);
     }
     if n != n0 {
         return 0;
@@ -126,7 +127,7 @@ pub fn nbrz_rounds(m: i64, r9: i64, at: i64, r: i64, rounds: i64, first: i64, n0
     if nbrz_round(m, first, 0, n, r * size, p, size, 0, 0) == 0 {
         return 0;
     }
-    nbrz_rounds(m, r9, at, r + 1, rounds, first, n0, p)
+    nbrz_rounds(m, r9, at, r + 1, rounds, end, first, n0, p)
 }
 
 // The first value of the counter in a row of `rounds`.
@@ -143,14 +144,14 @@ pub fn nbrz_begin(m: i64, r9: i64, rounds: i64) -> i64 {
     nbrz_number(m, nblc_f(nblc_f(cond, 3), 1), nblc_f(nblc_f(cond, 3), 2))
 }
 
-// The rounds of trial t: 8 to 14, or those of the source between two numbers of it.
+// The rounds of trial t: 16 to 22, not less than nbrw_least of any size, or those of the source between two numbers of it.
 pub fn nbrz_count(m: i64, r9: i64, t: i64) -> i64 {
     let hi: i64 = nbrz_open(nblc_f(nblc_f(nblc_f(r9, 0), 3), 4));
     let lo: i64 = nblc_f(r9, 1);
     if nbrz_same(nblc_f(hi, 0), ast_int_lit()) * nbrz_same(nbrz_kind(lo), ast_int_lit()) == 1 {
         return nbrz_literal(nblc_f(m, 0), hi) - nbrz_literal(nblc_f(m, 0), lo);
     }
-    8 + t % 7
+    16 + t % 7
 }
 
 // Question i and those before it, in the scope env, into the table of the machine as `s < t` or
@@ -212,7 +213,7 @@ pub fn nbrz_trial(m: i64, r9: i64, t: i64) -> i64 {
     } else {
         rounds
     };
-    nbrz_rounds(m, r9, at, 0, few, __mind_alloc(256), 0, p)
+    nbrz_rounds(m, r9, at, 0, few, at + rounds, __mind_alloc(256), 0, p)
 }
 
 // The trials t.., until six of them ran: 1 when each one was right. At most 96 sets of numbers;

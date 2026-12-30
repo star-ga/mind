@@ -1,0 +1,271 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The row rule, part 7: the writer of its two kernels (nb_opt_rows_emit.mind says what they do), x86-64
+// with SSE2. nb_opt_rows_read.mind reads each kernel again; nothing of it stands here.
+//
+// `%fil`: the round in front of it has just stored the record, so it is read as it was stored:
+// with its whole width when one store can write it, else byte for byte. A read that goes over the
+// edge of a store waits until the store is in the memory, about 12 cycles for each row.
+// The pattern repeats after 1 or 3 words of 8 bytes, or after 5 or 7 for records of 5 and 7 bytes.
+//   1 and 3 words: a pass writes 32 or 48 bytes, 16 of them with one store. Of what is left, 16 bytes go
+//     with one store as long as more than 16 follow, and the last 16 bytes of the row are two words, on
+//     top of bytes that are there already: they begin 16 bytes before the end of a record.
+//   5 and 7 words: a pass writes one period in words, the rest goes word for word, and the last word ends
+//     at the end of the row.
+// PART RULE: std and other parts only.
+
+import std.string;
+import nb_emit_core;
+
+// The bytes a, b, c.
+pub fn nbrw_b3(code: String, a: i64, b: i64, c: i64) -> String {
+    nb_le(code, a + b * 256 + c * 65536, 3)
+}
+
+// The bytes a, b, c, d.
+pub fn nbrw_b4(code: String, a: i64, b: i64, c: i64, d: i64) -> String {
+    nb_le(code, a + b * 256 + c * 65536 + d * 16777216, 4)
+}
+
+// mov REG, [slot of argument i]: 48 8B modrm disp32
+pub fn nbrw_arg(code: String, modrm: i64, ids: i64, i: i64) -> String {
+    nb_i32le_signed(nbrw_b3(code, 72, 139, modrm), nb_slot_disp(__mind_load_i64(ids + i * 8)))
+}
+
+pub fn nbrw_emit_fit(code: String, ids: i64, size: i64, base: i64, arena: i64) -> String {
+    // mov rcx,[m] ; imul rcx,rcx,N ; jo no
+    let c3: String = nb_le(nbrw_b4(nbrw_arg(code, 141, ids, 1), 72, 107, 201, size), 11888, 2);
+    // cmp rcx,the shortest row ; jl no
+    let c4: String = nb_le(nbrw_b4(c3, 72, 131, 249, nbrw_shortest(size)), 10364, 2);
+    // mov rax,[p] ; sub rax,base ; cmp rax,arena ; ja no
+    let c5: String = nb_i32le_signed(nb_le(nbrw_arg(c4, 133, ids, 0), 11592, 2), base);
+    let c6: String = nb_le(nb_i32le_signed(nb_le(c5, 15688, 2), arena), 4983, 2);
+    // add rax,rcx ; cmp rax,arena ; ja no
+    let c7: String = nb_i32le_signed(nb_le(nbrw_b3(c6, 72, 1, 200), 15688, 2), arena);
+    // add rax,base ; jmp done ; no: xor eax,eax ; done:
+    let c8: String = nb_i32le_signed(nb_le(nb_le(c7, 2167, 2), 1352, 2), base);
+    nb_le(c8, 3224437483, 4)
+}
+
+// The fewest bytes of a row that `%fil` can write: its last store lies inside of the row.
+pub fn nbrw_shortest(size: i64) -> i64 {
+    if nbrw_period(size) > 3 {
+        return 8;
+    }
+    16
+}
+
+// ---- the pattern ----
+// The number that writes a record of `size` bytes, as often as it goes into 8 bytes, when the
+// record is multiplied by it.
+pub fn nbrw_times_word(size: i64, at: i64, acc: i64) -> i64 {
+    if at >= 64 {
+        return acc;
+    }
+    nbrw_times_word(size, at + 8 * size, acc | (1 << at))
+}
+
+// The words of 8 bytes after which the pattern repeats.
+pub fn nbrw_period(size: i64) -> i64 {
+    if 8 % size == 0 {
+        return 1;
+    }
+    if size == 6 {
+        return 3;
+    }
+    size
+}
+
+// The register number of word j: rax, r10, r11, rsi, rdi, r8, r9. The first three are the home of
+// no name (nb_opt_home.mind), so a row of 3 bytes for each point moves no name out of its register.
+pub fn nbrw_reg(j: i64) -> i64 {
+    if j == 0 {
+        return 0;
+    }
+    if j < 3 {
+        return j + 9;
+    }
+    j + 3
+}
+
+// REX.W with bit `ext` for a register from r8 on.
+pub fn nbrw_rex(reg: i64, ext: i64) -> i64 {
+    if reg >= 8 {
+        return 72 + ext;
+    }
+    72
+}
+
+// Word j of the pattern begins at byte o = 8 * j % N of a record: (rax >> 8 * o) holds its
+// first 8 - o bytes, (rax << 8 * (N - o)) the bytes from N - o on. rcx is free here.
+pub fn nbrw_words_of(code: String, size: i64, j: i64) -> String {
+    if j >= nbrw_period(size) {
+        return code;
+    }
+    let o: i64 = 8 * j % size;
+    let r: i64 = nbrw_reg(j);
+    let rex: i64 = nbrw_rex(r, 1);
+    // mov R,rax ; shr R,8*o
+    let c1: String = nbrw_b3(code, rex, 137, 192 + r % 8);
+    let c2: String = nbrw_b4(c1, rex, 193, 232 + r % 8, 8 * o);
+    // mov rcx,rax ; shl rcx,8*(N-o) ; or R,rcx
+    let c3: String = nbrw_b4(nbrw_b3(c2, 72, 137, 193), 72, 193, 225, 8 * (size - o));
+    nbrw_words_of(nbrw_b3(c3, rex, 9, 200 + r % 8), size, j + 1)
+}
+
+// mov [rdx+8*i], word i of the pattern, for the words i..n of one pass.
+pub fn nbrw_stores(code: String, period: i64, i: i64, n: i64) -> String {
+    if i >= n {
+        return code;
+    }
+    let r: i64 = nbrw_reg(i % period);
+    let c1: String = nbrw_b4(code, nbrw_rex(r, 4), 137, 66 + (r % 8) * 8, 8 * i);
+    nbrw_stores(c1, period, i + 1, n)
+}
+
+// The words i..n-2 of the rest, each when it begins before the last word, which stands rcx bytes
+// behind rdx: cmp rcx,8*i ; jle last ; mov [rdx+8*i],word
+pub fn nbrw_rest(code: String, period: i64, i: i64, n: i64) -> String {
+    if i >= n - 1 {
+        return code;
+    }
+    let c1: String = nb_le(nbrw_b4(code, 72, 131, 249, 8 * i), 126 + (10 * (n - 1 - i) - 6) * 256, 2);
+    nbrw_rest(nbrw_stores(c1, period, i, i + 1), period, i + 1, n)
+}
+
+// rax = the N bytes at rdx, the others 0.
+pub fn nbrw_read(code: String, size: i64) -> String {
+    if size == 8 {
+        // mov rax,[rdx]
+        return nbrw_b3(code, 72, 139, 2);
+    }
+    if size == 4 {
+        // mov eax,[rdx]
+        return nb_le(code, 651, 2);
+    }
+    if size == 2 {
+        // movzx eax,word [rdx]
+        return nbrw_b3(code, 15, 183, 2);
+    }
+    if size == 1 {
+        // movzx eax,byte [rdx]
+        return nbrw_b3(code, 15, 182, 2);
+    }
+    if size == 7 {
+        // mov rax,[rdx] ; shl rax,8 ; shr rax,8: seven reads would make the longest kernel longer
+        return nbrw_b4(nbrw_b4(nbrw_b3(code, 72, 139, 2), 72, 193, 224, 8), 72, 193, 232, 8);
+    }
+    // movzx eax,byte [rdx+N-1]
+    nbrw_read_down(nbrw_b4(code, 15, 182, 66, size - 1), size - 2)
+}
+
+// The bytes i, i-1 .. 0 under those that rax holds: shl rax,8 ; mov al,[rdx+i]
+pub fn nbrw_read_down(code: String, i: i64) -> String {
+    if i < 0 {
+        return code;
+    }
+    nbrw_read_down(nbrw_b3(nbrw_b4(code, 72, 193, 224, 8), 138, 66, i), i - 1)
+}
+
+// The first word of the pattern, from the record in rax.
+pub fn nbrw_first_word(code: String, size: i64) -> String {
+    if size == 8 {
+        return code;
+    }
+    if size >= 4 {
+        // two records in 8 bytes: mov r10,rax ; shl r10,8*N ; or rax,r10
+        let c3: String = nbrw_b4(nbrw_b3(code, 73, 137, 194), 73, 193, 226, 8 * size);
+        return nbrw_b3(c3, 76, 9, 208);
+    }
+    // movabs r10,times ; imul rax,r10
+    let c2: String = nb_le(nb_le(code, 47689, 2), nbrw_times_word(size, 0, 0), 8);
+    nbrw_b4(c2, 73, 15, 175, 194)
+}
+
+// xmm0 = the words 0 and 1 of the pattern, xmm1 = 2 and 3; all words are the same for a period of one.
+pub fn nbrw_pairs(code: String, period: i64) -> String {
+    // movq xmm0,rax
+    let c1: String = nb_le(code, 826480216166, 5);
+    if period == 1 {
+        // punpcklqdq xmm0,xmm0
+        return nb_le(c1, 3228307302, 4);
+    }
+    // movq xmm1,r10 ; punpcklqdq xmm0,xmm1 ; movq xmm1,r11 ; punpcklqdq xmm1,xmm0
+    let c2: String = nb_le(nb_le(c1, 869429889382, 5), 3245084518, 4);
+    nb_le(nb_le(c2, 873724856678, 5), 3362525030, 4)
+}
+
+// mov [rdx+rcx],a ; mov [rdx+rcx+8],b: the last 16 bytes, from the words a and b of the pattern.
+pub fn nbrw_last_words(code: String, a: i64, b: i64) -> String {
+    let c1: String = nbrw_b4(code, nbrw_rex(a, 4), 137, 4 + (a % 8) * 8, 10);
+    nb_push(nbrw_b4(c1, nbrw_rex(b, 4), 137, 68 + (b % 8) * 8, 10), 8)
+}
+
+// The pattern from the record in rax, then the passes and the rest, for a period of 1 or 3 words.
+pub fn nbrw_wide(code: String, ids: i64, size: i64) -> String {
+    let period: i64 = nbrw_period(size);
+    let c1: String = nbrw_pairs(nbrw_words_of(nbrw_first_word(code, size), size, 1), period);
+    let pass: i64 = if period == 1 {
+        32
+    } else {
+        48
+    };
+    // mov rcx,[e] ; sub rcx,pass: the last place where a pass fits ; cmp rdx,rcx ; ja rest
+    let c2: String = nbrw_b4(nbrw_arg(c1, 141, ids, 1), 72, 131, 233, pass);
+    // The bytes of the stores in a pass: 3 and 4, then two words of 4 bytes.
+    let n: i64 = 7 + (period / 2) * 8;
+    let c3: String = nb_le(nbrw_b3(c2, 72, 57, 202), 119 + (n + 9) * 256, 2);
+    // pass: movups [rdx],xmm0 ; movups [rdx+16],xmm0 or xmm1
+    let c4: String = nbrw_b4(nbrw_b3(c3, 15, 17, 2), 15, 17, 66 + (period / 2) * 8, 16);
+    let c5: String = if period == 1 {
+        c4
+    } else {
+        // mov [rdx+32],r10 ; mov [rdx+40],r11
+        nbrw_b4(nbrw_b4(c4, 76, 137, 82, 32), 76, 137, 90, 40)
+    };
+    // add rdx,pass ; cmp rdx,rcx ; jbe pass
+    let c6: String = nb_le(nbrw_b3(nbrw_b4(c5, 72, 131, 194, pass), 72, 57, 202), 118 + (247 - n) * 256, 2);
+    // rest: add rcx,pass-16 ; sub rcx,rdx: the way to the last 16 bytes ; jle last ; movups [rdx],xmm0
+    let c7: String = nbrw_b3(nbrw_b4(c6, 72, 131, 193, pass - 16), 72, 41, 209);
+    if period == 1 {
+        return nbrw_last_words(nbrw_b3(nb_le(c7, 894, 2), 15, 17, 2), 0, 0);
+    }
+    let c8: String = nbrw_b3(nb_le(c7, 3454, 2), 15, 17, 2);
+    // cmp rcx,16 ; jle last ; movups [rdx+16],xmm1
+    let c9: String = nbrw_b4(nb_le(nbrw_b4(c8, 72, 131, 249, 16), 1150, 2), 15, 17, 74, 16);
+    nbrw_last_words(c9, 10, 11)
+}
+
+pub fn nbrw_emit_fil(code: String, ids: i64, size: i64) -> String {
+    let n: i64 = nbrw_period(size);
+    // mov rdx,[p] ; rax = the N bytes of the record alone
+    let c1: String = nbrw_read(nbrw_arg(code, 149, ids, 0), size);
+    if n < 5 {
+        return nbrw_wide(c1, ids, size);
+    }
+    let c2: String = nbrw_words_of(nbrw_first_word(c1, size), size, 1);
+    // mov rcx,[e] ; sub rcx,8*n: the last place where a pass fits ; cmp rdx,rcx ; ja rest
+    let c3: String = nbrw_b4(nbrw_arg(c2, 141, ids, 1), 72, 131, 233, 8 * n);
+    let c4: String = nb_le(nbrw_b3(c3, 72, 57, 202), 119 + (4 * n + 9) * 256, 2);
+    // pass: the stores ; add rdx,8*n ; cmp rdx,rcx ; jbe pass
+    let c5: String = nbrw_b4(nbrw_stores(c4, n, 0, n), 72, 131, 194, 8 * n);
+    let c6: String = nb_le(nbrw_b3(c5, 72, 57, 202), 118 + (247 - 4 * n) * 256, 2);
+    // rest: add rcx,8*(n-1) ; sub rcx,rdx: the way to the last word
+    let c7: String = nbrw_b3(nbrw_b4(c6, 72, 131, 193, 8 * n - 8), 72, 41, 209);
+    // last: mov [rdx+rcx],the last word of the period
+    let l: i64 = nbrw_reg(n - 1);
+    nbrw_b4(nbrw_rest(c7, n, 0, n), nbrw_rex(l, 4), 137, 4 + (l % 8) * 8, 10)
+}
+
+// ---- without a pattern ----
+// The record byte after byte, each one N bytes on, up to e (nbrw_instead):
+// mov rdx,[p] ; mov rcx,[e] ; sub rcx,N ; jmp more ; next: mov al,[rdx] ; mov [rdx+N],al ; inc rdx ;
+// more: cmp rdx,rcx ; jb next
+pub fn nbrw_bytewise(code: String, ids: i64, size: i64) -> String {
+    let c1: String = nbrw_b4(nbrw_arg(nbrw_arg(code, 149, ids, 0), 141, ids, 1), 72, 131, 233, size);
+    let c2: String = nb_le(nb_le(c1, 2283, 2), 650, 2);
+    let c3: String = nbrw_b3(nbrw_b3(c2, 136, 66, size), 72, 255, 194);
+    nb_le(nbrw_b3(c3, 72, 57, 202), 62322, 2)
+}

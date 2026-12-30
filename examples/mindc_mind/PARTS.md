@@ -744,9 +744,15 @@ other, writes its row in words of 8 bytes. The rule is a rewrite of the tree und
   with the counter counts only when the questions in front of the row say it for each round, and a type of
   fewer bits ends the line. A tree that it cannot show is dropped (`opt.dropped rows`), and the declared
   loop is compiled. Faults of the rule that it must see: `rows_*` in `testdata/native_lsra/MUTANTS.txt`.
-- `nb_opt_rows_emit.mind`: the two kernels, with the registers that they write. The first
+- `nb_opt_rows_emit.mind`: the two kernels, what they do, and the registers that they write. The first
   one asks if the whole row lies in the arena of the image; no header of a block is read,
   and the base can come from anywhere.
+- `nb_opt_rows_code.mind`: the bytes of the kernels. Records of 1, 2, 3, 4, 6 and 8 bytes go in stores of
+  16 bytes (SSE2, whole numbers), the last bytes of a row in words.
+- `nb_opt_rows_ops.mind`, `_read`: the reader of the kernels. A small x86-64 machine runs the finished bytes,
+  with their slots and numbers, for rows at each edge of the arena and of each length up to two passes, and
+  compares the answers and the memory. Bytes that it cannot show are taken out (`opt.dropped kern`): `%fit`
+  then answers 0, so the loop runs as written, and `%fil` copies the record byte after byte.
 
 `main.mind` asks the rule between the inliner and the hoist (`nbi_rows` in `nb_opt_inline_rw.mind`).
 Tests: `testdata/native_rows/` and family `rows` of `native_lane_value_shapes_smoke.py`.
