@@ -36,6 +36,7 @@ fn metadata(material: &CacheKeyMaterial) -> ObjectMeta {
         compiler_fingerprint: "/mindc|1|2|0.10.2".to_string(),
         dep_hashes: vec!["src0000=src/main.mind|fixture".to_string()],
         input_inventory: material.input_inventory.clone(),
+        warnings: None,
     }
 }
 

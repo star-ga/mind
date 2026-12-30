@@ -7,7 +7,7 @@ use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 
 use super::cache_auth::{same_mac, sidecar_mac, user_key};
-use super::{KEY_FORMAT, ObjectMeta, sha256_hex};
+use super::{KEY_FORMAT, KeptWarnings, ObjectMeta, sha256_hex};
 
 /// Schema 2 adds `sidecar_mac`: an entry this user's compiler did not write is a miss. In schema 3
 /// it covers each field of the record.
@@ -64,6 +64,10 @@ pub(crate) struct StoredObjectMeta {
 }
 
 impl StoredObjectMeta {
+    pub(crate) fn into_warnings(self) -> Option<KeptWarnings> {
+        self.metadata.warnings
+    }
+
     /// The signature of the user over the whole record, with an empty text at its own place.
     fn mac(&self, user: &[u8; 32]) -> Option<String> {
         let bare = Self {

@@ -21,7 +21,6 @@
 //!  7. Compiler version bump (mock) — all misses.
 //!  8. `mindc clean --cache` — removes `.cache/` but leaves binary intact.
 //!  9. Determinism — two cold builds on the same source produce byte-identical artifacts.
-//!
 //! Concurrent project transactions have focused coverage in `mindc_project_lock.rs`.
 
 mod common;
@@ -453,6 +452,7 @@ fn phase_f_08_clean_cache_preserves_binary() {
         compiler_fingerprint: "/x|1|2|0.6.8".to_string(),
         dep_hashes: vec![],
         input_inventory: material.input_inventory().clone(),
+        warnings: None,
     };
     write_object(&c_root, &material, b"\x7fELF stub", &meta).unwrap();
     assert!(c_root.exists(), ".cache/ must exist after write");

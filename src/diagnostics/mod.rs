@@ -305,12 +305,6 @@ impl DiagnosticEmitter {
         }
     }
 
-    pub fn emit_all(&self, diags: &[Diagnostic], source: Option<&str>) {
-        for diag in diags {
-            self.emit(diag, source, std::io::stderr());
-        }
-    }
-
     fn render_prefix(&self, diag: &Diagnostic) -> String {
         let mut prefix = format!("{}[{}]", build_warnings::seen(diag.severity), diag.phase);
         if !diag.code.is_empty() {

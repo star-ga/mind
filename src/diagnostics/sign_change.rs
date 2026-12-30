@@ -213,23 +213,22 @@ pub(crate) fn report_sign_changes(found: Vec<Diagnostic>, source: &str) -> Vec<D
     if !found.iter().any(|d| only_warns(d.code)) {
         return found;
     }
-    let (mut warnings, rest): (Vec<_>, Vec<_>) =
-        found.into_iter().partition(|d| only_warns(d.code));
+    let (warnings, rest): (Vec<_>, Vec<_>) = found.into_iter().partition(|d| only_warns(d.code));
     if is_carried(&warnings, source) {
         return rest;
-    }
-    if !warnings.is_empty() {
-        super::build_warnings::note(); // before the drop: an earlier build of this run may have said it
     }
     let mut text = DefaultHasher::new();
     source.hash(&mut text);
     let mut seen = SEEN.lock().unwrap_or_else(|held| held.into_inner());
-    warnings.retain(|d| {
+    let (new, old): (Vec<_>, Vec<_>) = warnings.into_iter().partition(|d| {
         d.span
             .as_ref()
             .is_none_or(|at| seen.insert((text.finish(), at.line, at.column)))
     });
     let emitter = DiagnosticEmitter::new(DiagnosticFormat::Human, ColorChoice::Auto);
-    emitter.emit_all(&warnings, Some(source));
+    for d in &old {
+        super::build_warnings::again(&emitter.words(d, Some(source)));
+    }
+    emitter.emit_all(&new, Some(source));
     rest
 }
