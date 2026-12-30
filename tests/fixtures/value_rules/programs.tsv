@@ -234,3 +234,7 @@ undeclared	name_of_an_inner_scope	warns 0	fn g(x: i64) { { let x: u64 = 18446744
 undeclared	field_of_two_records	runs 7 7 7	struct P { w: u8 }\nstruct Q { w: i64 }\nfn p_get(p: P) -> u8 { return p.w; }\nfn q_get(q: Q) -> i64 { return q.w; }\nfn q_next(q: Q) -> Q { return q; }\nfn aa() { let q = Q { w: 7 }; q.w }\nfn bb() { let q = Q { w: 7 }; q.get() }\nfn cc(q: Q) { q.next().w }\nfn main() -> i64 { print(aa()); print(bb()); print(cc(Q { w: 7 })); return 0; }
 undeclared	changed_field_of_two_records	warns 0	struct P { w: u64 }\nstruct Q { w: i64 }\nfn g() { let p = P { w: 18446744073709551615 }; p.w }\nfn main() -> i64 { print(g() / 2); return 0; }
 undeclared	method_of_a_list	runs 6	struct P { x: i64 }\nfn p_get(p: P) -> u8 { return 3; }\nfn g(v: array<i64>) { v.get(1) }\nfn main() -> i64 { print(g([5, 6])); return 0; }
+place_root	const_elem_another_reader	refused E2009	const A: [i64; 2] = [1, 2];\nfn g() -> i64 { return A[1]; }\nfn main() -> i64 { A[1] = 9; print(g()); return 0; }
+place_root	const_elem_two_calls	refused E2009	const A: [i64; 2] = [1, 2];\nfn f() -> i64 { A[1] += 9; return A[1]; }\nfn main() -> i64 { print(f() + f()); return 0; }
+tuple_size	record_of_two_i32	refused E2001	struct A { x: i32, y: i32 }\nfn main() -> i64 { let (a, b) = A { x: 1, y: 2 }; print(a as i64 * 10 + b as i64); return 0; }
+tuple_size	longer_with_another_type	refused E2001	fn s(t: (i64, i64)) -> i64 { return t.0 + t.1; }\nfn main() -> i64 { print(s((1, "b", 3))); return 0; }
