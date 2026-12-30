@@ -520,11 +520,9 @@ def _check_elf(row: dict, exe: pathlib.Path, tmp: pathlib.Path) -> list[str]:
         (entry, phoff), phnum = struct.unpack_from("<QQ", b, 24), struct.unpack_from("<H", b, 56)[0]
         segs = [struct.unpack_from("<IIQQQQ", b, phoff + 56 * i) for i in range(phnum)]
         at = [o + entry - va for ty, _, o, va, _, fs in segs if ty == 1 and va <= entry < va + fs]
-        from self_host_native_alloc_bounded_smoke import start_shape  # the start code (nb_start.mind) stands in front, byte for byte
+        from self_host_native_alloc_bounded_smoke import behind_runtime, start_shape  # the start code (nb_start.mind) stands in front, byte for byte
         if shape := start_shape(b, tmp):
-            at = [shape[1]]
-        if at and b[at[0]:at[0] + 2] == b"\x49\xb9" and b[at[0] + 52:at[0] + 58] == bytes.fromhex("31c04531c9e9"):
-            at = [at[0] + 62 + struct.unpack_from("<i", b, at[0] + 58)[0]]  # bounded allocator prefix: its jmp
+            at = [behind_runtime(b, shape[1])]
         got = b[at[0]:at[0] + len(row["entry_prefix"]) // 2].hex() if at else "no entry"
         bad += [f"entry starts {got}"] if got != row["entry_prefix"] else []
     env = dict(os.environ, LC_ALL="C", **row.get("env", {}))

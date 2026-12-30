@@ -205,6 +205,17 @@ def start_shape(elf: bytes, td: pathlib.Path) -> tuple[str, int] | None:
     return None
 
 
+# The prefix of the runtime, as shapes: RT_OPEN, RT_ENTRY and RT_JUMP of src/build/native_bridge/entry.rs.
+RT_PREFIX = re.compile(rb"(?:\xbf.{4}|\x48\xbf.{8}\x48\x81\xc7\x18\x02\0\0)"
+                       rb"(?:\x48\x8d\x05.{4}|\x48\xab|\x48\x83\xc0.|\x48\x05.{4}|\x48\x89\x47.)+\xe9(.{4})", re.S)
+
+
+def behind_runtime(elf: bytes, at: int) -> int:
+    """The program behind the start: `at`, or the place where the jump of the runtime that stands there goes."""
+    m = RT_PREFIX.match(elf, at)
+    return m.end() + struct.unpack("<i", m[1])[0] if m else at
+
+
 def write_exec(d: pathlib.Path, name: str, data: bytes) -> pathlib.Path:
     p = d / name
     p.write_bytes(data)
