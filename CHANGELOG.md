@@ -283,6 +283,7 @@ These forms build with a warning. They keep the value that they have in 0.10.8 w
 
 - The native image has one function for a name. A program in which one file calls a function of std or a built-in function, such as `write_text` of `std.fs_text` or `max`, and another file has a function of that name that the call does not mean, is refused by the native build (`scope.private_function_name`). Give that function another name, or build with `--backend mlir`.
 - With `vm.overcommit_memory=2` a native program needs about 4,100 MiB that the system can still count. Build with `--native-profile bounded` for such a machine: about 390 MiB. A program with `extern "C"` has no bounded form.
+- A native build of one very large function takes longer than with 0.10.8: a function of 20,000 lines takes about 30 s where 0.10.8 took 12 s, with and without `--release`. Its program is about 8 times smaller, 326,366 bytes against 2,787,324.
 - With `--release`, a function of about 60,000 lines is refused by name. It builds without `--release`.
 - A native program whose texts need more than 8 MiB together is refused by name, with and without `--release`. Texts of 2 MiB together in one function are refused with a message about the memory of the compiler, as with 0.10.8; 1.5 MiB build.
 - When one function of a program has more than 20,000 calls, `--release` leaves some loops of the program as they are written. They are slower, and the result is the same.
