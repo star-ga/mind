@@ -1,0 +1,49 @@
+Programs that 0.10.8 took, with what they printed there: `=== name | MLIR image | native build | words of the warning`.
+`built`: the native image prints the same. `any`: it does, or the build refuses the program by a name. Another word is the name
+of that refusal. A program with no words of a warning gets none. `main.mind` comes first, and `--- a` starts `a.mind`.
+
+# A list and a number in the calls of one name.
+=== list_and_number | 3 43 | any | `vec_len` of `a` has no `pub`
+import a;
+fn main() -> i64 { let v: array<i64> = [1, 2, 3]; print(vec_len(v)); print(vec_len(3)); return 0; }
+--- a
+fn vec_len(v: i64) -> i64 { return v + 40; }
+pub fn g() -> i64 { return vec_len(1); }
+=== number_and_list | 43 3 | any | `vec_len` of `a` has no `pub`
+import a;
+fn main() -> i64 { let v: array<i64> = [1, 2, 3]; print(vec_len(3)); print(vec_len(v)); return 0; }
+--- a
+fn vec_len(v: i64) -> i64 { return v + 40; }
+pub fn g() -> i64 { return vec_len(1); }
+=== list_and_number_of_two_functions | 3 43 | any | `vec_len` of `a` has no `pub`
+import a;
+fn f() -> i64 { return vec_len(3); }
+fn main() -> i64 { let v: array<i64> = [1, 2, 3]; print(vec_len(v)); print(f()); return 0; }
+--- a
+fn vec_len(v: i64) -> i64 { return v + 40; }
+pub fn g() -> i64 { return vec_len(1); }
+=== list_and_number_beside_std | 1 43 | any | `vec_len` of `a` has no `pub`
+import a;
+import std.vec;
+fn main() -> i64 { let v = vec_push(vec_new(), 4); print(vec_len(v)); print(vec_len(3)); return 0; }
+--- a
+fn vec_len(v: i64) -> i64 { return v + 40; }
+pub fn g() -> i64 { return vec_len(1); }
+=== text_and_number | 3 43 | any | `string_len` of `a` has no `pub`
+import a;
+fn main() -> i64 { let s: String = "abc"; print(string_len(s)); print(string_len(3)); return 0; }
+--- a
+fn string_len(v: i64) -> i64 { return v + 40; }
+pub fn g() -> i64 { return string_len(1); }
+=== element_and_number | 1 34 | any | `vec_get` of `a` has no `pub`
+import a;
+fn main() -> i64 { let v: array<i64> = [1]; print(vec_get(v, 0)); print(vec_get(3, 4)); return 0; }
+--- a
+fn vec_get(v: i64, i: i64) -> i64 { return v * 10 + i; }
+pub fn g() -> i64 { return vec_get(1, 1); }
+=== list_alone | 3 | any |
+import a;
+fn main() -> i64 { let v: array<i64> = [1, 2, 3]; print(vec_len(v)); return 0; }
+--- a
+fn vec_len(v: i64) -> i64 { return v + 40; }
+pub fn g() -> i64 { return vec_len(1); }

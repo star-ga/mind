@@ -33,7 +33,8 @@ use crate::type_checker::cross_module_types::seen::Scope;
 mod calls;
 mod unit;
 pub(crate) use calls::{
-    FileScope, call, contested_calls, contested_fns, declared, meant, method_call, program_calls,
+    FileScope, call, contested_calls, contested_fns, declared, differing, meant, method_call,
+    program_calls,
 };
 
 /// The object symbol prefix of a std function whose name the program defines too.
@@ -98,9 +99,8 @@ pub(crate) fn open<'a>(
 
 /// Open the contested names of the program `files`, its sources with their module paths, for a route
 /// that builds no object of this back end: a bare call means in `mindc check` and in a native build
-/// what it means here. Under the installed module table of the program. Nothing opens, and nothing
-/// is parsed, where a build has opened them already or where no function without `pub` has a name of
-/// std or of the runtime.
+/// what it means here. Under the module table of the program. Nothing opens or is parsed where a build
+/// has opened them already, or where no function without `pub` has a name of std or of the runtime.
 pub(crate) fn open_for_check(files: &[(String, &str)]) -> Option<super::LinkedUnitScope> {
     let contested = |t: &super::module_table::ModuleTable| {
         t.any_unshown(|name| {

@@ -46,6 +46,14 @@ pub(crate) fn meant(_name: &str) -> Option<String> {
     None
 }
 
+#[cfg(feature = "cross-module-imports")]
+type Declared = (Vec<crate::ast::TypeAnn>, Option<crate::ast::TypeAnn>);
+
+#[cfg(feature = "cross-module-imports")]
+pub(crate) fn differing(_name: &str, _span: Span) -> Option<(String, Declared)> {
+    None
+}
+
 pub(crate) fn program_calls(
     _module: &Module,
     _source: &std::path::Path,

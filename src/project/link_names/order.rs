@@ -47,6 +47,18 @@ pub(crate) fn contested_calls() -> Vec<(Span, String, String)> {
     })
 }
 
+/// The module and the declared types of the function that the call of `name` at `span` means, where
+/// the calls of the open file mean two functions of this name.
+pub(crate) fn differing(name: &str, span: Span) -> Option<(String, Signature)> {
+    FILE.with(|file| {
+        let file = file.borrow();
+        let file = file.as_ref()?;
+        let two = matches!(file.meant.get(name), Some(None));
+        let at = (span.start(), span.end(), name.to_string());
+        file.written.get(&at).filter(|_| two)?.signature().cloned()
+    })
+}
+
 /// The program modules whose function a written call of the source `module` means, by contested
 /// name. `source` is its file: the linkage plan has no other name of the module.
 pub(crate) fn program_calls(module: &Module, source: &Path) -> BTreeMap<String, BTreeSet<String>> {

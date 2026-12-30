@@ -193,27 +193,24 @@ pub(crate) enum QualifiedFn {
 }
 
 /// Signature of a desugared `qualifier.name` call. A bare call stays
-/// [`QualifiedFn::Bare`] so the caller can use the ordinary name lookup.
+/// [`QualifiedFn::Bare`] so the caller can use the ordinary name lookup, but where the calls of the
+/// file mean two functions of the name: then the place says which.
 pub(crate) fn lookup_qualified_fn(span: crate::ast::Span, name: &str) -> QualifiedFn {
-    let Some(owner) = qualified_owner(span) else {
-        return QualifiedFn::Bare;
-    };
-    let Some(owner) = owner else {
-        return QualifiedFn::Missing;
+    let (owner, other) = match qualified_owner(span) {
+        Some(None) => return QualifiedFn::Missing,
+        Some(Some(owner)) => (Some(owner), QualifiedFn::Missing),
+        None => {
+            let meant = crate::project::link_names::differing(name, span);
+            (meant.map(|(owner, _)| owner), QualifiedFn::Bare)
+        }
     };
     let found = ACTIVE.with(|active| {
-        active.borrow().as_ref().and_then(|table| {
-            table.get(&owner).and_then(|module| {
-                module
-                    .exported_fns
-                    .iter()
-                    .find(|function| function.name == name)
-                    .cloned()
-            })
-        })
+        let table = active.borrow();
+        let module = table.as_ref()?.get(owner.as_ref()?)?;
+        module.exported_fns.iter().find(|f| f.name == name).cloned()
     });
-    match found {
-        Some(signature) => QualifiedFn::Found(owner, signature),
-        None => QualifiedFn::Missing,
+    match (owner, found) {
+        (Some(owner), Some(signature)) => QualifiedFn::Found(owner, signature),
+        _ => other,
     }
 }
