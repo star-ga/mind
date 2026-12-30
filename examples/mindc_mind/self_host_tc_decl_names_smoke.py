@@ -76,7 +76,7 @@ pub fn pub_fn() -> i64 {
 }
 struct Pt { fx: i64, fy: i64 }
 enum Col { Red, Green(i64), Blu { pw: i64 } }
-enum Col { Extra }
+enum More { Extra }
 let top_let = 3;
 let mut top_mut = 4;
 const TOP_CONST: i64 = 5;

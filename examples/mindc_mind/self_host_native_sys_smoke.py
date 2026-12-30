@@ -203,11 +203,13 @@ fn main() -> i64 {
 }
 """
 LEGACY_IO = {
-    nr: re.compile(rb"\x48\x8b\xbd.{4}\x48\x8b\xb5.{4}\x48\x8b\x95.{4}\x48\xc7\xc0"
+    # a slot near the frame pointer has an offset of one byte, a far one of four
+    nr: re.compile(rb"\x48\x8b(?:\xbd.{4}|\x7d.)\x48\x8b(?:\xb5.{4}|\x75.)\x48\x8b(?:\x95.{4}|\x55.)\x48\xc7\xc0"
                    + bytes([nr]) + rb"\x00\x00\x00\x0f\x05", re.DOTALL)
     for nr in (0, 1)
 }
-DISPATCH_IO = re.compile(rb"\x31\xc0\x48\x85\xf6\x74\x22\x48\x85\xd2\x7e\x1d\xb8")
+# number 1 is `mov eax, 1` (5 bytes) and number 0 is `xor eax, eax` (2 bytes), so the two jumps in front are 3 bytes shorter
+DISPATCH_IO = re.compile(rb"\x31\xc0\x48\x85\xf6\x74(?:\x22\x48\x85\xd2\x7e\x1d\xb8|\x1f\x48\x85\xd2\x7e\x1a\x31\xc0)")
 # Every main.mind function this lane adds or changes is reachable from these
 # roots. Their transitive closure, compiled by the frozen seed and by stage1,
 # must give identical ELFs: any shape the seed's emitters or trace-note builder

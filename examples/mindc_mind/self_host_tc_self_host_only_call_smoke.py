@@ -317,12 +317,17 @@ MARKED_SEED_MIN = 60
 TYPES_RS = os.path.join(ROOT, "src", "ir", "native_lane_profile", "types.rs")
 
 
-def bijection(marked):
-    """Registry seed id >= 60 <-> `kind == N` arm in nb_*.mind <-> types.rs arm."""
+# A C function that std declares and the native back end has inside: a number of this range, no row, and a name of the list of the outer world.
+SHARED_KINDS = {120: "__mind_now_ns"}
+
+
+def bijection(marked, source):
+    """Registry seed id >= 60 <-> `kind == N` arm in nb_*.mind <-> types.rs arm. The parts nb_opt_*.mind are left out: `kind` is
+    a shape of a loop there, and an intrinsic arm that moved into one of them is missed by the first list."""
     parts = {
         f: open(os.path.join(HERE, f), encoding="utf-8").read()
         for f in sorted(os.listdir(HERE))
-        if f.startswith("nb") and f.endswith(".mind") and f != "nb_part_dispatch.mind"
+        if f.startswith("nb") and f.endswith(".mind") and f != "nb_part_dispatch.mind" and not f.startswith("nb_opt_")
     }
     text = "\n".join(parts.values())
     with open(TYPES_RS, encoding="utf-8") as f:
@@ -336,7 +341,7 @@ def bijection(marked):
     bad += [f"{name}: no lane-v1 arm in {TYPES_RS}" for name in sorted(marked)
             if f'"{name}"' not in types_rs]
     for kind in sorted({int(k) for k in re.findall(r"\bkind == (\d+)\b", text)}):
-        if kind >= MARKED_SEED_MIN and kind not in seeds:
+        if kind >= MARKED_SEED_MIN and kind not in seeds and f'"{SHARED_KINDS.get(kind)}",' not in source:
             bad.append(f"kind {kind}: self-host arm has no registry row (seed id {kind})")
     ok = check(not bad, f"bijection over {len(marked)} seed>=60 rows: " + "; ".join(bad))
     if not ok:
@@ -413,7 +418,7 @@ def main():
             "FAIL: unexpected FrozenNative-only E2024 partition: "
             f"{sorted(native_only)!r}"
         )
-    bijection(marked)
+    bijection(marked, source)
     print(
         f"table: {len(table)} Rust/MLIR-selectable of {len(declared)} "
         "STD_SURFACE_INTRINSICS entries parsed from intrinsics.rs"

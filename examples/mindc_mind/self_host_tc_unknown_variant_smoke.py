@@ -59,9 +59,10 @@ ENV_SRC = """\
 enum Color { Red, Green, Blue }
 enum Shade { Red, Dark }
 enum Shape { Circle(i64), Rect { w: i64, h: i64 }, Point }
-enum Dup { A }
-enum Dup { B }
 """
+# Two enums of one name: the compiler refuses the second declaration (E2720) in front of each path, so the live leg asks for
+# that code, and the port is compared with the rule alone.
+TWO_DUP = "enum Dup { A }\nenum Dup { B }\n"
 
 # (path, usage-template or None, note). usage None -> value position
 # `let v = PATH;`; "call" -> call position `let v = PATH(1);`.
@@ -142,7 +143,8 @@ def rust_rule(path, enums):
 
 def case_source(path, usage):
     use = f"{path}(1)" if usage == "call" else path
-    return ENV_SRC + f"fn main() -> i64 {{\n    let v = {use};\n    return 0;\n}}\n"
+    two = TWO_DUP if path.startswith("Dup::") else ""
+    return ENV_SRC + two + f"fn main() -> i64 {{\n    let v = {use};\n    return 0;\n}}\n"
 
 
 def live_oracle(mindc, src, workdir):
@@ -150,7 +152,10 @@ def live_oracle(mindc, src, workdir):
     with open(p, "w") as f:
         f.write(src)
     r = subprocess.run([mindc, "check", p], capture_output=True, text=True)
-    return 1 if "E2008" in (r.stdout + r.stderr) else 0
+    said = r.stdout + r.stderr
+    if TWO_DUP in src:
+        return "E2720" if "E2720" in said and "E2008" not in said else f"no E2720: {said[-200:]}"
+    return 1 if "E2008" in said else 0
 
 
 def build_so():
@@ -199,7 +204,7 @@ def main():
             )
             live = live_oracle(mindc, src, workdir)
             total += 1
-            ok = got == exp == live
+            ok = got == exp and live == ("E2720" if TWO_DUP in src else exp)
             if exp == 1:
                 positives += 1
             else:
