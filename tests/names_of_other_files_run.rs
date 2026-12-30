@@ -141,7 +141,11 @@ fn a_function_of_std_that_a_module_gives_on_is_hidden_by_no_other_file() {
             &[],
             show,
         );
-        let module = if name == "write_text" { "fs_text" } else { "fs" };
+        let module = if name == "write_text" {
+            "fs_text"
+        } else {
+            "fs"
+        };
         let word = body.replacen(&format!("{name}("), &format!("{module}.{name}("), 1);
         let main = main_of(&own, &format!("{word} print({name}({args}));"));
         gives(
