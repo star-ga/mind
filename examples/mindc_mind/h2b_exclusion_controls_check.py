@@ -102,7 +102,7 @@ EXPECTED_CALLER_PATHS = frozenset(
         "examples/mindc_mind/testdata/native_source_driver/note_fixture_tail.mind",
     }
 )
-EXPECTED_EXCLUSION_FLOOR = 116
+EXPECTED_EXCLUSION_FLOOR = 126
 EXPECTED_CATALOGUE_SIZE = 18
 EXPECTED_CALLER_SIZE = 16
 

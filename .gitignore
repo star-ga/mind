@@ -138,6 +138,26 @@ examples/mindc_mind/mindfuzz_self_host_staged/
 /examples/mindc_mind/testdata/native_trap/assert_arity3.mind
 # syntax-under-test (the whole program on line 1: the test puts lines in front of it and reads the line in the message); gate: native_lane_value_shapes_smoke
 /examples/mindc_mind/testdata/native_small_forms/assert_places.mind
+# refusal-fixture (E2001: a branch without a value in an `if` that gives one, the lane must refuse it with lane.type.mismatch); gate: native_lane_value_shapes_smoke, ROWS.txt beside it
+/examples/mindc_mind/testdata/native_lsra/value_net_gap_else_full.mind
+# refusal-fixture (E2001: a branch without a value in an `if` that gives one, the lane must refuse it with lane.type.mismatch); gate: native_lane_value_shapes_smoke, ROWS.txt beside it
+/examples/mindc_mind/testdata/native_lsra/value_net_gap_else_off.mind
+# refusal-fixture (E2001: a `let` of a branch without a value, the lane must refuse it with lane.type.mismatch); gate: native_lane_value_shapes_smoke, ROWS.txt beside it
+/examples/mindc_mind/testdata/native_lsra/value_net_gap_let_full.mind
+# refusal-fixture (E2001: a `let` of a branch without a value, the lane must refuse it with lane.type.mismatch); gate: native_lane_value_shapes_smoke, ROWS.txt beside it
+/examples/mindc_mind/testdata/native_lsra/value_net_gap_let_off.mind
+# refusal-fixture (E2001: a store of a branch without a value, the lane must refuse it with lane.type.mismatch); gate: native_lane_value_shapes_smoke, ROWS.txt beside it
+/examples/mindc_mind/testdata/native_lsra/value_net_gap_set_full.mind
+# refusal-fixture (E2001: a store of a branch without a value, the lane must refuse it with lane.type.mismatch); gate: native_lane_value_shapes_smoke, ROWS.txt beside it
+/examples/mindc_mind/testdata/native_lsra/value_net_gap_set_off.mind
+# syntax-under-test (a part of a program: the gate puts nb_own_head.mind in front of it and changes one name); gate: native_lane_value_shapes_smoke
+/examples/mindc_mind/testdata/native_lane_values/own_head_cases.mind
+# refusal-fixture (E2001: a sum of 64 bits in a `u8`; the image is built from the text as it is, the rule for loops must not fire); gate: native_lane_value_shapes_smoke, LOOPS.tsv
+/examples/mindc_mind/testdata/native_loop_fill/no_narrow.mind
+# refusal-fixture (E2005: `==` of two records; the image is built from the text as it is, the rule for loops must not fire); gate: native_lane_value_shapes_smoke, LOOPS.tsv
+/examples/mindc_mind/testdata/native_loop_keep/no_record_name.mind
+# refusal-fixture (E2004: a number of 64 bits goes into an i32; the image is built from the text as it is); gate: native_lane_value_shapes_smoke, LOOPS.tsv
+/examples/mindc_mind/testdata/native_row_test/yes_first.mind
 #
 # -- digest-pinned-gate-input: pre-format sha256 pinned elsewhere --------
 # digest-pinned-gate-input (docs/compiler/NATIVE_C_CALL_EMISSION.md:106); gate: no-ci-gate-yet (owner: L2; native_c_call_emit_check, manual)
