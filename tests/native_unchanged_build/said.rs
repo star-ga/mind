@@ -115,6 +115,45 @@ fn a_kept_build_says_the_numbers_of_its_build() {
     }
 }
 
+/// The std modules outside of the seed, by the hash of their source: a kept build names those that
+/// stand in its file, one time each. Mutant: the lines stand outside of the record.
+#[test]
+fn a_kept_build_names_the_std_modules_of_its_build() {
+    let place = Place::new();
+    let main = "import std.string_edit;\n\nfn main() -> i64 { return 7; }\n";
+    place.write("main.mind", main);
+    let head = "native: std modules of this build, by the hash of their source:";
+    let named = |text: &str| -> Vec<String> {
+        let has_hash = |line: &str| {
+            line.split_once(' ')
+                .is_some_and(|(_, hash)| hash.len() == 64)
+        };
+        let lines = text.lines().filter(|line| *line == head || has_hash(line));
+        lines.map(String::from).collect()
+    };
+    for options in [&[][..], &["--verbose"]] {
+        let says = |more: &[&str]| {
+            let options = [options, more].concat();
+            place.says(&options).unwrap_or_else(|text| panic!("{text}"))
+        };
+        let (kept, built) = says(&["--no-cache"]);
+        let modules = named(&built);
+        assert!(!kept && modules[0] == head, "{built}");
+        assert!(modules[1].starts_with("program "), "{built}");
+        assert!(modules[2].starts_with("std.string_edit "), "{built}");
+        let note = format!("{}\n", modules[1..].join("\n"));
+        let image = fs::read(place.out()).expect("the image");
+        let holds = image.windows(note.len()).any(|w| w == note.as_bytes());
+        assert!(holds, "the note of the image: {note}");
+        for _ in 0..2 {
+            let (kept, text) = says(&[]);
+            assert!(kept, "{text}");
+            assert_eq!(named(&text), modules, "{options:?}: {text}");
+            assert_eq!(behind(&text), behind(&built), "{options:?}");
+        }
+    }
+}
+
 /// Mutant: a build that warned leaves a record.
 #[test]
 fn a_warning_about_the_program_is_said_by_each_build() {

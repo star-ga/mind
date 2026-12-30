@@ -13,8 +13,9 @@
 //! and the attributes that the build gave it. The record also remembers the hash of `mindc`.
 //!
 //! A build can report functions that a check sent back to the level off, and with `--verbose` each
-//! rewrite that was dropped. Both reports stand behind the record, under the same digest, and a build
-//! that keeps its file says again the one that it was asked for.
+//! rewrite that was dropped. It names each std module outside of the seed by the hash of its source, as
+//! the note of the image does. These reports stand behind the record, under the same digest, and a
+//! build that keeps its file says again the one that it was asked for.
 //!
 //! No record is read or written with no project, with an override of `key_env`, with a variable for
 //! evidence keys, and on a host with no `/proc`. A build that warned leaves none: the next one says

@@ -2,8 +2,9 @@
 // Licensed under the Apache License, Version 2.0.
 // Part of the MIND project (Machine Intelligence Native Design).
 
-//! What a build says of the optimiser behind the line that it wrote its file: without `--verbose`, and
-//! with it. The record of a build holds both, so a build that keeps its file says the same.
+//! What a build says of its std modules and of the optimiser behind the line that it wrote its file:
+//! without `--verbose`, and with it. The record of a build holds both, so a build that keeps its file
+//! says the same.
 
 #[derive(Debug, PartialEq)]
 pub(super) struct Reports([String; 2]);

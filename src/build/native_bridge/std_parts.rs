@@ -263,6 +263,12 @@ pub(super) fn evidence(parts: &[StdPart], program: &[u8]) -> String {
     out
 }
 
+/// What a build says of its std note `text`.
+pub(super) fn report(text: &str) -> String {
+    let lines = text.trim_end();
+    format!("native: std modules of this build, by the hash of their source:\n{lines}")
+}
+
 /// `elf` with `text` as one more note. The notes move to the end of the file, for behind the old
 /// ones can stand the literals or the loader path; the header gives them no place in memory.
 pub(super) fn with_note(mut elf: Vec<u8>, text: &str) -> Option<Vec<u8>> {

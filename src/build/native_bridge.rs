@@ -580,9 +580,12 @@ fn build_natively(paths: &[String], out_path: &str, req: &NativeRequest, governe
     let std_texts: &[Vec<u8>] = if omit_seed { &[] } else { &std_sources };
     let program = (&leveled[..], &merged_ast);
     let ((run, elf), early) = oracle_note::beside(std_texts, program, own, compile, outcome::note);
-    // Each line that a build says of the optimiser stands here, so that a kept build says it too.
+    // Each line that a build says behind its file stands here, so that a kept build says it too.
     let said = run.stderr.as_ref();
+    let std_note = (!parts.is_empty() && !omit_seed)
+        .then(|| std_parts::evidence(&parts, &source_set.ordered().join(&b'\n')));
     let reports = reports::Reports::of(&[
+        &|_| std_note.as_deref().map(std_parts::report),
         &|verbose| outcome::level_report(said, verbose),
         &|verbose| outcome::dropped_report(said, verbose),
         &|verbose| reach.report(verbose),
@@ -653,10 +656,8 @@ fn build_natively(paths: &[String], out_path: &str, req: &NativeRequest, governe
     {
         refuse_native(&msg);
     }
-    if !parts.is_empty() && !omit_seed {
-        let text = std_parts::evidence(&parts, &source_set.ordered().join(&b'\n'));
-        eprint!("native: std modules of this build, by the hash of their source:\n{text}");
-        elf_bytes = std_parts::with_note(elf_bytes, &text)
+    if let Some(text) = &std_note {
+        elf_bytes = std_parts::with_note(elf_bytes, text)
             .unwrap_or_else(|| refuse_native("the image has no note (native.trace_note_absent)"));
     }
     unchanged::publish(out_path, &elf_bytes, record.as_ref(), &reports);
