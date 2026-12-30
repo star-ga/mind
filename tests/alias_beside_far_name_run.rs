@@ -394,17 +394,17 @@ fn a_record_behind_an_alias_is_the_one_of_the_file_that_names_it() {
     tested("behind_alias_only", &main, &files, 1);
 }
 
-/// The twin: a record that is of another file has its warning, as without an alias.
+/// The twin: a value that is of another record is refused where its field is read, and has its warning
+/// where nobody reads it, as without an alias.
 #[test]
-fn a_record_of_another_file_keeps_its_warning() {
-    let body = "let s: la.S = lb.mk(); return if s.a > 5 { 1 } else { 42 };";
-    let main = reads("import la;\nimport lb;\n", body);
+fn a_record_of_another_file_is_no_record_of_this_one() {
+    let main = |rest: &str| {
+        let body = format!("let s: la.S = lb.mk(); return {rest};");
+        reads("import la;\nimport lb;\n", &body)
+    };
     let files = [("la", LA), ("lb", LB)];
-    warned(
-        "other_record",
-        &main,
-        &files,
-        "narrowing",
-        "refused from 0.11 on",
-    );
+    let said = "expected the type `la.S` here, and this is the type `lb.S`";
+    let read = main("if s.a > 5 { 1 } else { 42 }");
+    refused("other_record_read", &read, &files, "E2001", said);
+    warned("other_record", &main("42"), &files, "narrowing", said);
 }
