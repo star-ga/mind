@@ -114,7 +114,7 @@ multiple of pi/2 or pi/4 for each exponent: at most `0.34 * 2^-83`.
 ## `tan`
 
 Sine and cosine as above, each as a head and a tail, then one division with its rest. The sine is at
-least half of `f` in a row that is not 0, so the relative error is below `24 u z + 2^-70.9` and `er` over the cosine. The code takes `32 u z + 2^-70` and `er (1 + |q|) / |cos|`.
+least half of `f` in a row that is not 0, so the relative error is below `24 u z + 2^-70.9` and `er` over the cosine. The code takes `26 u z + 2^-70` and `er (1 + |q|) / |cos|`.
 
 From 2^-27 to 2^-9 `tan x = x + c`, `c = x z (1/3 + z (2/15 + z (17/315 + z 62/2835)))`. The next term is below `2^-96 x`.
 `c` is below `2^-19.5 x` and has five roundings, the sums with `m` one more: below `2^-69.9 x`. The code takes `2^-69 x`.
@@ -187,7 +187,7 @@ coefficients (Lindemann). `p cos a + q sin a + r = 0` with fractions `p`, `q`, `
 table of pi/2 in each call, and with 3 limbs as the first length, so that most calls double it, the same 0 wrong results
 came out of 13,774 arguments beside multiples of pi/2 and of 28,618 arguments beside a middle.
 
-**Measured**, against a reference of 400 bits: the largest `|true - (r + y)| / m` is 0.43 for `sin` and `cos`, 0.12 for `tan`,
+**Measured**, against a reference of 400 bits: the largest `|true - (r + y)| / m` is 0.43 for `sin` and `cos`, 0.15 for `tan`,
 0.16 for `hypot`.
 
 ## `exp`, `log`, `pow`

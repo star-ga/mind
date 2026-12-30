@@ -88,7 +88,12 @@ pub fn tan(x: f64) -> f64 {
         let h: f64 = __mind_load_i64(b + 8) as f64;
         let l: f64 = __mind_load_i64(b + 16) as f64;
         __mind_free(b);
-        return dm_signed(dm_tangent_kernel(u, k, h * 1.8286475979290007e-10, h * 1.154948933609459e-19 + l * 2.030206668428513e-26, 1.0339757656912846e-25), x < 0.0);
+        let y: f64 = dm_tangent_kernel(u, k, h * 1.8286475979290007e-10, h * 1.154948933609459e-19 + l * 2.030206668428513e-26, 1.0339757656912846e-25);
+        return if x < 0.0 {
+            -y
+        } else {
+            y
+        };
     }
     return canonical_qnan();
 }
@@ -221,9 +226,17 @@ fn dm_tangent_kernel(x: f64, k: i64, r1: f64, rl: f64, er: f64) -> f64 {
     let tc: f64 = ch * SINE_SPLIT;
     let cc: f64 = tc - (tc - ch);
     let c: f64 = (((sh - qh * cc) - qh * (ch - cc)) + (sl - qh * cl)) * n;
-    let qa: f64 = dm_signed(q, q < 0.0);
-    let na: f64 = dm_signed(n, n < 0.0);
-    let m: f64 = qa * (z * 3.552713678800501e-15 + 8.470329472543003e-22) + na * (1.0 + qa) * er;
+    let qa: f64 = if q < 0.0 {
+        -q
+    } else {
+        q
+    };
+    let na: f64 = if n < 0.0 {
+        -n
+    } else {
+        n
+    };
+    let m: f64 = qa * (z * 2.886579864025407e-15 + 8.470329472543003e-22) + na * (1.0 + qa) * er;
     let lo: f64 = qh + (c - m);
     if lo != qh + (c + m) {
         return dm_tangent_exact(x);
