@@ -1,6 +1,6 @@
 # What changed in the images of the native compiler up to release 0.10.9: the last run of the step "String identity" against the older seed.
 # From the seed of commit e52217f407d793a9afc4f2be10ffbab46579f6fb, sha256 00e9c2d9d5cab969b27afa3b936763949b2d211b50e965a406fd54cff05ec9cb
-# to the seed of release 0.10.9, sha256 2f4387a0699ffdc2cf65a1d926ab04ee168cfa50e8acc4ad4e169aa092ab0b1d. What changes after it is shown by the step itself (IDENTITY_REFERENCE.txt).
+# to the seed of release 0.10.9, sha256 8d74cb53534e3015726f0a0b4d6a737ef4a6483e74c3a49d7bf91a3e06349d79. What changes after it is shown by the step itself (IDENTITY_REFERENCE.txt).
 # Both compilers got the same text of each program. The older one cannot read `pub import`: in the text of std the word `pub` was blank there, for both.
 # Programs tried: 1366. Built by both: 929. Built now, refused before: 272. Built now, where the older compiler crashed: 2.
 # Refused now, built before: 32 (31 with the key of their row; corpus/w3_shadowed_callee is refused at an earlier place than its row names). Refused by both: 131, each with a text that names more.
