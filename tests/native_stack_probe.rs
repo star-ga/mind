@@ -140,16 +140,39 @@ fn frame_of(case: &Case, lay: &Layout, pad: usize) -> i64 {
     largest_frame(&std::fs::read(built(case, lay, pad, 10)).unwrap())
 }
 
+/// The line that gives a small frame no check, and the line that reads the opened frame again
+/// (`nbag_opens`), each with a text that skips the large frames too.
+const PROBE: [&str; 2] = ["    if frame < nbfr_page() {\n", "    if frame >= 0 {\n"];
+const AGAIN: [&str; 2] = ["    if small < 4096 {\n", "    if small >= 0 {\n"];
+
+/// The compiler from the text with the `faults` planted.
+fn compiler_with(faults: &[[&str; 2]]) -> PathBuf {
+    let mut library = compiler_library();
+    for [line, fault] in faults {
+        assert_eq!(library.matches(line).count(), 1, "the line {line}");
+        library = library.replace(line, fault);
+    }
+    mint_library(&library)
+}
+
 /// The compiler from the text without the check of large frames, made one time.
 fn case_without_the_check() -> Case {
     static MUTANT: OnceLock<PathBuf> = OnceLock::new();
-    let compiler = MUTANT.get_or_init(|| {
-        let library = compiler_library();
-        let check = "    if frame < nbfr_page() {\n";
-        assert_eq!(library.matches(check).count(), 1, "the line of the check");
-        mint_library(&library.replace(check, "    if frame >= 0 {\n"))
-    });
+    let compiler = MUTANT.get_or_init(|| compiler_with(&[PROBE, AGAIN]));
     Case::with_compiler(compiler.clone())
+}
+
+/// The compiler reads the opened frame again: where only the probe is missing it gives no image.
+#[test]
+fn a_large_frame_without_its_probe_is_refused() {
+    let case = Case::with_compiler(compiler_with(&[PROBE]));
+    let source = sentinel_program(&DEFAULT, 100, 10);
+    let (build, _) = case.build_in(case.dir.path(), &source, DEFAULT.profile);
+    assert_eq!(
+        build.status.code(),
+        Some(3),
+        "a frame without its probe is built"
+    );
 }
 
 /// Large frames of several sizes: the places that a frame writes differ, so one
