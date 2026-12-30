@@ -134,9 +134,9 @@ _WALK_AST = (
 _WALK_SEL = (
     "nbas_is_free", "nbas_enqueue", "nbas_call_at", "nbas_node", "nbas_list", "nbas_block",
     "nbas_if", "nbas_expr", "nbas_stmt", "nbas_fn", "nbas_step_a", "nbas_step_b",
-    "nbas_phase_a", "nbas_qlen", "nbas_phase_b", "nbas_zero", "nbas_walk", "nbas_phase_b_if",
+    "nbas_phase_a", "nbas_qlen", "nbas_phase_b", "nbas_walk", "nbas_phase_b_if",
 )
-_WALK_DEPTH = ("nbad_deeper", "nbad_is_realloc", "nbad_hit", "nbad_entry", "nbad_entry_fn", "nbad_entry_depth")
+_WALK_DEPTH = ("nbad_deeper", "nbad_is_realloc", "nbad_hit", "nbad_entry", "nbad_entry_fn", "nbad_entry_depth", "nbas_zero")
 # The driver's own image is BUMP: the free sits in the walked tree, not in a loop of this source.
 # Names in the buffer: main / step1 / __mind_free. Dirt of word 1 covers the mark nbas_walk allocates;
 # exit 33 means the walk zeroed that mark and found the free, 4 means the mark stayed queued, 1 means
