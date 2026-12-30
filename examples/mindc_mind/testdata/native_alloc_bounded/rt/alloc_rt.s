@@ -96,7 +96,7 @@
 .endif
 .endm
 
-prefix:
+prefix:                         # the host follows this shape to the program (RT_OPEN, RT_ENTRY of native_bridge/entry.rs)
 .ifdef CAP
     mov edi, STATE + 536
 .else
