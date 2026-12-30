@@ -8,6 +8,7 @@
 
 use super::Stores;
 use super::addresses::{is_number, is_word, known};
+use super::calls::bare;
 use super::kinds::{Kind, kind_of};
 use super::types::Ty;
 use super::uses::place;
@@ -89,6 +90,15 @@ impl Stores<'_> {
                 let fixed = self.constant(node, 0).map(|constant| constant.number());
                 fixed.is_some_and(|n| n == 0 || n >= LARGEST_LENGTH)
             });
+        // A name with `bytes[N]` holds its N elements: the operator takes them one by one.
+        let elements = |(node, ty): &(&Node, &Ty)| {
+            let fixed =
+                |ty: &TypeAnn| matches!(ty, TypeAnn::Named(name) if name.starts_with("bytes["));
+            known(ty).is_none_or(|ty| fixed(ty) && matches!(bare(node), Node::Lit(..)))
+        };
+        if !compares && sides.len() == 2 && sides.iter().all(elements) {
+            return;
+        }
         let is_bytes =
             |ty: &Ty| known(ty).and_then(|ty| kind_of(ty, self.fields)) == Some(Kind::Bytes);
         let bytes = sides.iter().find(|(_, ty)| is_bytes(ty));
