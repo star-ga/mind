@@ -76,6 +76,8 @@ mod clean;
 mod compiler_identity;
 mod key;
 mod manifest;
+#[cfg(feature = "std-surface")]
+mod own_record;
 mod sha;
 
 #[cfg(test)]

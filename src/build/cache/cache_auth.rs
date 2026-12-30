@@ -23,7 +23,7 @@ use anyhow::{Result, anyhow};
 
 use super::sha::{hex, hmac_sha256};
 
-const KEY_LEN: usize = 32;
+pub(super) const KEY_LEN: usize = 32;
 const KEY_FILE: &str = "build-cache.key";
 const MAC_DOMAIN: &[u8] = b"mindc-cache-sidecar-v2";
 
@@ -46,14 +46,14 @@ pub(crate) fn user_key(create: bool) -> Option<[u8; KEY_LEN]> {
 }
 
 #[cfg(not(test))]
-fn key_dir() -> Option<PathBuf> {
+pub(super) fn key_dir() -> Option<PathBuf> {
     dirs::cache_dir().map(|dir| dir.join("mind"))
 }
 
 /// Unit tests keep their key in a folder of their own: the gate host's user
 /// cache folder may be read-only, and a test never writes there.
 #[cfg(test)]
-fn key_dir() -> Option<PathBuf> {
+pub(super) fn key_dir() -> Option<PathBuf> {
     let name = format!("mindc-cache-key-test-{}", std::process::id());
     Some(std::env::temp_dir().join(name))
 }
@@ -103,7 +103,7 @@ pub(crate) fn load(path: &Path) -> Result<[u8; KEY_LEN]> {
         .map_err(|_| anyhow!("{} does not hold a {KEY_LEN}-byte key", path.display()))
 }
 
-fn open_no_follow(path: &Path) -> std::io::Result<fs::File> {
+pub(super) fn open_no_follow(path: &Path) -> std::io::Result<fs::File> {
     let mut options = OpenOptions::new();
     options.read(true);
     #[cfg(unix)]

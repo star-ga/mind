@@ -30,7 +30,7 @@ pub(crate) fn running_content(known: Option<(&str, &str)>) -> Option<(String, St
     static CONTENT: OnceLock<Option<String>> = OnceLock::new();
     let exe = running()?;
     let state = state(stat(&fs::metadata(&exe).ok()?), super::build_id::own());
-    let hashed = || CONTENT.get_or_init(|| content(&exe)).clone();
+    let hashed = || CONTENT.get_or_init(|| own_content(&exe, &state)).clone();
     Some((state.clone(), remembered(known, &state, hashed)?))
 }
 
@@ -42,6 +42,20 @@ fn remembered(
 ) -> Option<String> {
     let stands = known.filter(|(was, _)| !state.is_empty() && *was == state);
     stands.map_or_else(hashed, |(_, content)| Some(content.to_string()))
+}
+
+/// The content of the file `exe` of this process, whose state is `state`.
+fn own_content(exe: &Path, state: &str) -> Option<String> {
+    #[cfg(feature = "std-surface")]
+    if let Some(known) = super::own_record::recall(state) {
+        return Some(known);
+    }
+    let content = content(exe)?;
+    #[cfg(feature = "std-surface")]
+    super::own_record::remember(state, &content);
+    #[cfg(not(feature = "std-surface"))]
+    let _ = state;
+    Some(content)
 }
 
 fn state(stat: Option<String>, build_id: Option<String>) -> String {
