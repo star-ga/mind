@@ -27,6 +27,8 @@
 //   +80 the place in the copy for each place as written, -1 not read yet    +88, +96 operands
 // PART RULE: intrinsics and other parts only.
 
+import std.string;
+import nb_measure;
 import nb_opt_home;
 import nb_opt_home_code;
 import nb_opt_home_code2;
@@ -257,6 +259,11 @@ pub fn nbts_slot(x: i64, code: i64) -> i64 {
 // a call through a table. None of them is a jump, and none may touch the frame. 0: not known, or a jump
 // behind a prefix or a REX byte, or 16 bytes of the frame.
 pub fn nbts_step(code: i64, n: i64, p: i64, ic: i64) -> i64 {
+    let guard: i64 = nbts_guard(code, n, p);
+    if guard != 0 {
+        let _g: i64 = nbhd_clear(ic);
+        return guard;
+    }
     let len: i64 = nbhd_at(code, n, p, ic);
     if len != 0 {
         let b: i64 = nbhr_byte(code, p);
@@ -274,6 +281,17 @@ pub fn nbts_step(code: i64, n: i64, p: i64, ic: i64) -> i64 {
         return 0;
     }
     (end - p) * (end != 0) as i64
+}
+// The start guard of the clock (nbm_entry_guard) holds the bytes of its message. It is one block, byte for
+// byte: it ends the process or goes on behind itself. Its length, or 0.
+pub fn nbts_guard(code: i64, n: i64, p: i64) -> i64 {
+    if p + 8 > n {
+        return 0;
+    }
+    if __mind_load_i64(code + p) != 1116892707599962707 {
+        return 0;
+    }
+    nbtc_is(code, n, p, nbm_entry_guard(string_new()))
 }
 // The end of such an instruction, or 0.
 pub fn nbts_more(code: i64, p: i64) -> i64 {
