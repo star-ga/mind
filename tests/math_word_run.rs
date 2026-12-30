@@ -275,6 +275,44 @@ fn a_power_of_written_integers_is_an_integer_in_the_place_of_one() {
     });
 }
 
+/// The same under `mindc test`, where the function of the file answered: `(name, the function of
+/// the file, the body of the test)`.
+const TESTED: &[(&str, &str, &str)] = &[
+    (
+        "exp",
+        EXP,
+        "assert (math.exp(2.0) as i64) == 7; assert (exp(2.0) as i64) == 77;",
+    ),
+    (
+        "pow",
+        POW,
+        "assert (math.pow(2.0, 3.0) as i64) == 8; assert (pow(2.0, 3.0) as i64) == 77;",
+    ),
+    (
+        "numbers",
+        POW,
+        "let y: f64 = math.pow(2, 3); assert (y as i64) == 8;",
+    ),
+    (
+        "integers",
+        POW,
+        "let a: i64 = 2; assert math.pow(a, 3) == 8;",
+    ),
+    (
+        "written",
+        POW,
+        "let k: i64 = math.pow(2, 3); assert k == 8;",
+    ),
+];
+
+#[test]
+fn the_word_math_means_the_function_of_std_under_mindc_test() {
+    each(TESTED, |(name, own, body)| {
+        let main = format!("{MATH}\n{own}\n#[test]\nfn t() {{ {body} }}\n");
+        tested(&format!("math_word_test_{name}"), &main, &[], 1);
+    });
+}
+
 /// A name that each line reads two times is asked one time: 60 lines are no 2^60 questions.
 #[test]
 fn a_long_chain_of_names_behind_a_power_comes_to_an_end() {
