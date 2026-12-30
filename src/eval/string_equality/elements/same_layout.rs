@@ -84,6 +84,27 @@ impl Decls {
         }
     }
 
+    /// Have two modules a record of the one bare name that `a` and `b` have, so that a field is read
+    /// for another one? Release 0.10.8 refused the bare name of two imported ones, and read the word
+    /// of another field for a name that both have at two places.
+    pub(super) fn mixes_up(&self, a: &str, b: &str) -> bool {
+        if bare(a) != bare(b) {
+            return false;
+        }
+        let own = [a, b].iter().any(|name| self.structs.contains_key(*name));
+        let Some((x, y)) = self.layout(a).zip(self.layout(b)).filter(|_| own) else {
+            return true;
+        };
+        x.iter().enumerate().any(|(at, (name, ty))| {
+            let named = y.iter().position(|(other, _)| other == name);
+            named.is_some_and(|named| {
+                let [want, found] = [ty, &y[named].1].map(|ty| self.typed_fact(ty));
+                self.read_for(&x, &y, at) != Some(named)
+                    || !self.same_word(&want, &found, &Open::default())
+            })
+        })
+    }
+
     /// Judge `value`, stored into a collection whose element type `want` nobody writes: its first
     /// values say which record each read takes. Each way of an `if` or a `match` is judged.
     pub(super) fn refuses_other_record(&self, want: &Fact, value: &Node, env: &Env) -> bool {
