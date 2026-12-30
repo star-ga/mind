@@ -111,6 +111,7 @@ pub fn install_namespace(keep: BTreeSet<String>) -> NamespaceGuard {
 
 /// The names of [`install_namespace`] on this thread, for a thread that builds objects of the same
 /// executable: without them it would write plain names.
+#[cfg(feature = "cross-module-imports")]
 pub(crate) fn installed_namespace() -> Option<BTreeSet<String>> {
     NAMESPACE_KEEP.with(|k| k.borrow().clone())
 }

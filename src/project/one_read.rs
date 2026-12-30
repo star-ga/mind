@@ -65,7 +65,7 @@ struct Facts {
     exports: OnceLock<Arc<ModuleExports>>,
 }
 
-#[cfg(feature = "cross-module-imports")]
+#[cfg(any(test, feature = "cross-module-imports"))]
 impl Shared {
     /// Is this the same tree, and not only an equal one?
     pub(crate) fn is(&self, other: &Self) -> bool {

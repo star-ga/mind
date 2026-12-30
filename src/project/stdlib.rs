@@ -42,6 +42,7 @@ pub use load::{
     misplaced_std_imports, parsed_std_modules, parsed_stdlib_modules_for, std_import_roots,
     std_source, std_sources, stdlib_override_error,
 };
+#[cfg(feature = "cross-module-imports")]
 pub(crate) use load::{parsed_stdlib_modules_of, shared_stdlib_modules_of};
 
 /// Compile-time bundle of every std/*.mind file, laid out as

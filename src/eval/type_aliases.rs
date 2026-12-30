@@ -131,6 +131,7 @@ pub(crate) fn resolve_scalar(ty: &TypeAnn) -> Option<TypeAnn> {
 
 /// `read` of the type `ty`, in which each name that `open` takes is a type parameter of a function
 /// and no alias.
+#[cfg(feature = "cross-module-imports")]
 pub(crate) fn beside_params(
     ty: &TypeAnn,
     open: &dyn Fn(&str) -> bool,
