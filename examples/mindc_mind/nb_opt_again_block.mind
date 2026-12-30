@@ -1,0 +1,70 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The blocks of the frame (nb_frame_array_block.mind) for the check of the shared slots (nb_opt_again_slots.mind, which says
+// what stands in the record x). The code makes the address of a block and writes through it, so the check asks for each
+// address: do all slots of its block go the same way, and has each of them a place of its own in the new frame?
+// PART RULE: intrinsics and other parts only.
+
+import nb_opt_again_slots;
+
+// The way of a slot from its old place to the new one, as a word that is not 0. `last`: the address of its block is the one
+// of this slot.
+pub fn nbsc_way(old: i64, new: i64, last: i64) -> i64 {
+    (new - old + 1073741824) * 2 + last
+}
+
+// The address rbp - v of a block, rbp - w in the new code. Its slots must all go the same way, each to a place of its own.
+pub fn nbsc_block(x: i64, v: i64, w: i64) -> i64 {
+    if (v < 8) as i64 + (w < 8) as i64 + (v % 8 != 0) as i64 + (w % 8 != 0) as i64 > 0 {
+        return 0;
+    }
+    if (v / 8 > __mind_load_i64(x + 32)) as i64 + (w / 8 > __mind_load_i64(x + 40)) as i64 > 0 {
+        return 0;
+    }
+    let way: i64 = nbsc_way(v / 8, w / 8, 0);
+    let ways: i64 = __mind_load_i64(x + 80);
+    if __mind_load_i64(ways + v) == way + 1 {
+        return 1;
+    }
+    let count: i64 = nbsc_count(__mind_load_i64(x + 48), v / 8);
+    if (count == 0) as i64 + (count > v / 8) as i64 + (count > w / 8) as i64 > 0 {
+        return 0;
+    }
+    let mut j: i64 = 0;
+    while j < count {
+        let old: i64 = __mind_load_i64(ways + v - j * 8);
+        let there: i64 = __mind_load_i64(x + 96) + w - j * 8;
+        if old != 0 {
+            if old / 2 != way / 2 {
+                return 0;
+            }
+        }
+        if __mind_load_i64(there) * (__mind_load_i64(there) - (v / 8 - j)) != 0 {
+            return 0;
+        }
+        __mind_store_i64(ways + v - j * 8, old | way);
+        __mind_store_i64(there, v / 8 - j);
+        j = j + 1;
+    }
+    __mind_store_i64(ways + v, way + 1);
+    1
+}
+
+// The slots of the block whose last one is `last` (from 1 on), or 0: no block of the chain, or two of other sizes.
+pub fn nbsc_count(blocks: i64, last: i64) -> i64 {
+    let mut b: i64 = blocks;
+    let mut count: i64 = 0;
+    while b != 0 {
+        let size: i64 = __mind_load_i64(b + 8);
+        if __mind_load_i64(b) + size == last {
+            if count * (count - size) != 0 {
+                return 0;
+            }
+            count = size;
+        }
+        b = __mind_load_i64(b + 16);
+    }
+    count
+}

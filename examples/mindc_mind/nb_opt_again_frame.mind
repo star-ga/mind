@@ -1,0 +1,219 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// What one instruction of the long code does with the frame of its function, for nb_opt_again_slots.mind. The answer is one
+// word: its bytes + 2^24 * its kind + 2^28 * the general register that a store reads or a load writes + 2^32 * the place of
+// its offset + 2^40 * the general registers that it writes. The kinds:
+//   0 it uses no slot    1 a jump with a condition    2 a jump    3 ret, ud2
+//   4 a general register goes into a slot   5 an xmm register goes into a slot   6 a slot goes into a general register
+//   7 another read of a slot    8 the address of a block of the frame    9 bytes that stand as they are
+// The word 0 says that the use of rbp or rsp is not known: the address of a slot, a part of a slot, 16 bytes, a value made of
+// rsp. Then nobody can say which slots the code reads, and the check says no.
+// PART RULE: intrinsics and other parts only.
+
+import nb_opt_again_read;
+
+pub fn nbse_kind(k: i64) -> i64 {
+    k << 24
+}
+pub fn nbse_len(e: i64) -> i64 {
+    e & 16777215
+}
+pub fn nbse_kind_of(e: i64) -> i64 {
+    (e >> 24) & 15
+}
+pub fn nbse_reg(e: i64) -> i64 {
+    (e >> 28) & 15
+}
+pub fn nbse_field(e: i64) -> i64 {
+    (e >> 32) & 15
+}
+pub fn nbse_writes(e: i64) -> i64 {
+    (e >> 40) & 65535
+}
+
+// The word of the instruction that the reader d holds, `len` bytes at p. The frame has `slots` slots.
+pub fn nbse_word(d: i64, p: i64, len: i64, slots: i64) -> i64 {
+    let flow: i64 = nbrd_flow(d);
+    if flow > 0 {
+        return len + nbse_kind(flow);
+    }
+    let plain: i64 = len + (nbrd_writes(d) << 40);
+    if nbse_names(d) == 1 {
+        return nbse_exit_or_room(d, p, plain);
+    }
+    let memory: i64 = nbse_memory(d);
+    // a jump and a far call by an address, and push of memory
+    if (__mind_load_i64(d + 8) == 255) as i64 * (nbrd_field(d) > 2) as i64 + (memory == 4) as i64 > 0 {
+        return 0;
+    }
+    if memory == 0 {
+        return plain;
+    }
+    nbse_slot(d, plain, slots)
+}
+
+// mov rsp,rbp ; pop rbp in front of ret, read as one ; add and sub of a constant on rsp. Any other one: 0.
+pub fn nbse_exit_or_room(d: i64, p: i64, plain: i64) -> i64 {
+    if (__mind_load_i64(p) & 1099511627775) == 839094405448 {
+        return 4;
+    }
+    let op: i64 = __mind_load_i64(d + 8);
+    if (__mind_load_i64(d + 24) == 72) as i64 * ((op == 129) as i64 + (op == 131) as i64) == 1 {
+        if (__mind_load_i64(d + 40) == 196) as i64 + (__mind_load_i64(d + 40) == 236) as i64 == 1 {
+            return plain;
+        }
+    }
+    0
+}
+
+// 1 when a register that the instruction names is rsp or rbp.
+pub fn nbse_names(d: i64) -> i64 {
+    let op: i64 = __mind_load_i64(d + 8);
+    let digit: i64 = __mind_load_i64(d + 32);
+    if (digit > 9) as i64 * (digit < 13) as i64 == 1 {
+        if (op / 16 == 5) as i64 + (op / 8 == 18) as i64 + (op / 16 == 11) as i64 == 1 {
+            return nbse_is_frame(op % 8 + 8 * (__mind_load_i64(d + 24) % 2));
+        }
+        return (op == 201) as i64;
+    }
+    if __mind_load_i64(d + 40) < 0 {
+        return 0;
+    }
+    if nbse_general_reg(op, digit) * nbse_is_frame(nbrd_reg(d)) == 1 {
+        return 1;
+    }
+    nbrd_in_register(d) * nbse_general_rm(op, digit) * nbse_is_frame(nbrd_rm(d))
+}
+pub fn nbse_is_frame(r: i64) -> i64 {
+    (r / 2 == 2) as i64
+}
+// 1 when `reg` is a general register, and no part of the opcode and no xmm register.
+pub fn nbse_general_reg(op: i64, digit: i64) -> i64 {
+    if digit == 1 {
+        // not the shifts (D0 to D3) and setcc
+        return (op < 208) as i64 + (op / 16 == 26) as i64;
+    }
+    if digit == 3 {
+        return (op < 256) as i64;
+    }
+    if digit == 15 {
+        return (op / 2 == 67) as i64;
+    }
+    ((digit - 2) * (digit - 8) * (digit - 9) == 0) as i64
+}
+// 1 when `rm`, as a register, is a general one.
+pub fn nbse_general_rm(op: i64, digit: i64) -> i64 {
+    if op < 256 {
+        return 1;
+    }
+    if digit == 2 {
+        // not cvttsd2si, cvtsd2si and movmskpd
+        return 1 - (op / 2 == 150) as i64 - (op == 336) as i64;
+    }
+    if digit == 4 {
+        // cvtsi2sd, movd and movq
+        return (op == 298) as i64 + (op == 366) as i64;
+    }
+    if digit == 5 {
+        return (op == 382) as i64;
+    }
+    (digit < 9) as i64
+}
+
+// The address of the instruction: 0 without rbp and rsp, 1 [rbp + 32 bits], 4 another one with them.
+pub fn nbse_memory(d: i64) -> i64 {
+    let m: i64 = __mind_load_i64(d + 40);
+    if m < 0 {
+        return 0;
+    }
+    if nbrd_in_register(d) == 1 {
+        return 0;
+    }
+    let rex: i64 = __mind_load_i64(d + 24);
+    let sib: i64 = __mind_load_i64(d + 104);
+    if sib >= 0 {
+        if (sib / 8) % 8 + 8 * ((rex / 2) % 2) == 5 {
+            return 4;
+        }
+        // without ModRM bits for an offset the base 5 is no register
+        if (m / 64 == 0) as i64 * (sib % 8 == 5) as i64 == 1 {
+            return 0;
+        }
+        return 4 * nbse_is_frame(sib % 8 + 8 * (rex % 2));
+    }
+    if nbrd_rm(d) != 5 {
+        return 0;
+    }
+    if __mind_load_i64(d + 56) == 4 {
+        return 1;
+    }
+    4
+}
+
+// An instruction with the address [rbp + v].
+pub fn nbse_slot(d: i64, plain: i64, slots: i64) -> i64 {
+    let v: i64 = __mind_load_i64(d + 64);
+    let act: i64 = nbse_access(d);
+    if (act == 0) as i64 + (v % 8 != 0) as i64 > 0 {
+        return 0;
+    }
+    if v > 0 {
+        // an argument on the stack: the code only reads it
+        return (v > 15) as i64 * (act > 5) as i64 * plain;
+    }
+    if (v == 0) as i64 + (0 - v > slots * 8) as i64 > 0 {
+        return 0;
+    }
+    plain + nbse_kind(act) + (nbrd_reg(d) << 28) + (__mind_load_i64(d + 48) << 32)
+}
+
+// The kind (4 to 7) of an instruction that writes the 8 bytes of a slot or reads 8 bytes or less, or 0.
+pub fn nbse_access(d: i64) -> i64 {
+    let op: i64 = __mind_load_i64(d + 8);
+    let digit: i64 = __mind_load_i64(d + 32);
+    let prefix: i64 = __mind_load_i64(d + 16);
+    let wide: i64 = (__mind_load_i64(d + 24) / 8) % 2;
+    if op > 255 {
+        return nbse_access_two(op - 256, prefix, wide);
+    }
+    if (prefix != 0) as i64 + (wide == 0) as i64 + (op == 141) as i64 > 0 {
+        return 0;
+    }
+    if op == 137 {
+        return 4;
+    }
+    if op == 139 {
+        return 6;
+    }
+    if (digit - 2) * (digit - 3) == 0 {
+        // 03 0B 23 2B 33 3B, 39, 63, 85
+        return 7 * (op % 2);
+    }
+    if (digit - 8) * (digit - 9) == 0 {
+        return 7;
+    }
+    let field: i64 = nbrd_field(d);
+    // cmp with a constant ; mul, imul, div, idiv
+    if (op == 129) as i64 + (op == 131) as i64 == 1 {
+        return 7 * (field == 7) as i64;
+    }
+    7 * (op == 247) as i64 * (field > 3) as i64
+}
+// Behind 0F: F2 11 writes ; F2 10, 51, 58 to 5F, with REX.W 2A, 2C and 2D, 66 2E and 2F, and REX.W AF read.
+pub fn nbse_access_two(op: i64, prefix: i64, wide: i64) -> i64 {
+    if prefix == 242 {
+        if op == 17 {
+            return 5;
+        }
+        if (op == 16) as i64 + (op == 81) as i64 + (op / 8 == 11) as i64 == 1 {
+            return 7;
+        }
+        return 7 * wide * ((op == 42) as i64 + (op / 2 == 22) as i64);
+    }
+    if prefix == 102 {
+        return 7 * (op / 2 == 23) as i64;
+    }
+    7 * (prefix == 0) as i64 * wide * (op == 175) as i64
+}

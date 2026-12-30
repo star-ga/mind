@@ -1,0 +1,373 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The reader of the two checks that stand behind the proof of the final code: nb_opt_again_slots.mind reads the shared
+// slots and the moves that went, nb_opt_again_pack.mind the short forms. It shares no code with the steps that they
+// read. The steps ask for the forms that the emitters write, one `if` for each; this reader has the opcode map of the
+// processor as a table, with one digit for each opcode:
+//   0 not known                                     8 ModRM and 8 bits, writes `reg`
+//   1 ModRM, writes `rm`                            9 ModRM and 32 bits, writes `reg`
+//   2 ModRM, writes `reg`                           A 8 bits: AL with a constant, mov r8,v
+//   3 ModRM, writes no register                     B 32 bits (mov r64,v: 64): eAX with a constant, mov r,v
+//   4 ModRM, writes `reg`, an xmm register          C the opcode alone
+//   5 ModRM, an xmm register goes to `rm`           D as 4, and 8 bits
+//   6 ModRM and 8 bits, writes `rm`                 E a jump
+//   7 ModRM and 32 bits, writes `rm`                F each one by itself (nbrd_other)
+// An opcode with the digit 0, an address from the instruction pointer and a constant that a prefix makes shorter have
+// the length 0. Then the check says no, and the function keeps the code that the step was given.
+//
+// The record: +0 the length, +8 the opcode (+ 256 behind 0F), +16 the prefix 66, F2 or F3, +24 the REX byte, +32 the
+// digit, +40 the ModRM byte (-1: none), +48 the place of the offset, +56 its bytes (0, 1, 4), +64 the offset, +72 the
+// place of the constant, +80 its bytes, +88 the constant, +96 the place of the ModRM byte, +104 the SIB byte (-1:
+// none), +128 the table. A place counts from the first byte of the instruction.
+// PART RULE: intrinsics and other parts only.
+
+pub fn nbrd_new() -> i64 {
+    let d: i64 = __mind_alloc(128 + 64 * 8);
+    let t: i64 = d + 128;
+    let _a: i64 = nbrd_rows(t, 0, 0x1122AB00, 8);
+    // cmp writes no register
+    __mind_store_i64(t + 7 * 8, 0x3333AB00);
+    // 50 push, 58 pop ; 63 movsxd ; 69 and 6B imul ; 70 to 7F
+    let _b: i64 = nbrd_pair(t, 5, 0xCCCCCCCC, 0xCCCCCCCC) + nbrd_pair(t, 6, 0x00020000, 0x09080000) + nbrd_pair(t, 7, 0xEEEEEEEE, 0xEEEEEEEE);
+    // 80 to 83, test, xchg ; mov, lea ; nop, xchg, cqo ; B0 and B8 mov
+    let _c: i64 = nbrd_pair(t, 8, 0x670633FF, 0x11220200) + nbrd_pair(t, 9, 0xCCCCCCCC, 0x0C000000) + nbrd_pair(t, 11, 0xAAAAAAAA, 0xBBBBBBBB);
+    // the shifts, ret, mov, leave ; call, jmp ; F6, F7, FE, FF
+    let _d: i64 = nbrd_pair(t, 12, 0x660C0067, 0x0C000000) + nbrd_pair(t, 13, 0x11110000, 0) + nbrd_pair(t, 14, 0, 0xFE0E0000) + nbrd_pair(t, 15, 0x000000FF, 0x000000FF);
+    // behind 0F: syscall, ud2 ; the moves of xmm, nop ; the conversions ; rdtsc ; cmovcc
+    let _e: i64 = nbrd_pair(t, 16, 0x00000C00, 0x000C0000) + nbrd_pair(t, 17, 0x45454445, 0x00000003) + nbrd_pair(t, 18, 0, 0x45452244) + nbrd_pair(t, 19, 0x0C000000, 0) + nbrd_pair(t, 20, 0x22222222, 0x22222222);
+    // movmskpd and the arithmetic of xmm ; movd, movq ; jcc ; setcc
+    let _f: i64 = nbrd_pair(t, 21, 0x24444444, 0x44444444) + nbrd_pair(t, 22, 0x44444444, 0x44444444) + nbrd_pair(t, 23, 0, 0x00000055) + nbrd_pair(t, 24, 0xEEEEEEEE, 0xEEEEEEEE) + nbrd_pair(t, 25, 0x11111111, 0x11111111);
+    // shld, shrd, imul ; movzx, bt, bsf, bsr, movsx ; cmpsd ; movq ; cvttpd2dq, pxor
+    let _g: i64 = nbrd_pair(t, 26, 0x00000100, 0x00000102) + nbrd_pair(t, 27, 0x00000022, 0x00602222) + nbrd_pair(t, 28, 0x00D00000, 0) + nbrd_pair(t, 29, 0x00000050, 0) + nbrd_pair(t, 30, 0x00000040, 0x00000004);
+    let _h: i64 = nbrd_pair(t, 4, 0, 0) + nbrd_pair(t, 10, 0, 0) + nbrd_pair(t, 31, 0, 0);
+    d
+}
+
+// The digits of the opcodes 16 * row to 16 * row + 15, eight in each word, the first opcode in front.
+pub fn nbrd_pair(t: i64, row: i64, low: i64, high: i64) -> i64 {
+    __mind_store_i64(t + row * 16, low);
+    __mind_store_i64(t + row * 16 + 8, high);
+    0
+}
+pub fn nbrd_rows(t: i64, from: i64, digits: i64, end: i64) -> i64 {
+    let mut k: i64 = from;
+    while k < end {
+        __mind_store_i64(t + k * 8, digits);
+        k = k + 1;
+    }
+    0
+}
+
+pub fn nbrd_byte(p: i64) -> i64 {
+    __mind_load_i8(p) & 255
+}
+// The number of `size` bytes at p, with its sign.
+pub fn nbrd_number(p: i64, size: i64) -> i64 {
+    if size == 8 {
+        return __mind_load_i64(p);
+    }
+    let half: i64 = 1 << (size * 8 - 1);
+    let v: i64 = __mind_load_i64(p) & (half * 2 - 1);
+    if v >= half {
+        return v - half * 2;
+    }
+    v
+}
+
+// Read the instruction at the address p. Its length, or 0.
+pub fn nbrd_at(d: i64, p: i64) -> i64 {
+    let first: i64 = nbrd_byte(p);
+    let mut q: i64 = p;
+    let mut prefix: i64 = 0;
+    if (first - 102) * (first - 242) * (first - 243) == 0 {
+        prefix = first;
+        q = p + 1;
+    }
+    let mut op: i64 = nbrd_byte(q);
+    let mut rex: i64 = 0;
+    if op / 16 == 4 {
+        rex = op;
+        q = q + 1;
+        op = nbrd_byte(q);
+    }
+    if op == 15 {
+        q = q + 1;
+        op = 256 + nbrd_byte(q);
+    }
+    let digit: i64 = (__mind_load_i64(d + 128 + (op / 8) * 8) >> (28 - (op % 8) * 4)) & 15;
+    __mind_store_i64(d + 8, op);
+    __mind_store_i64(d + 16, prefix);
+    __mind_store_i64(d + 24, rex);
+    __mind_store_i64(d + 32, digit);
+    __mind_store_i64(d + 40, 0 - 1);
+    __mind_store_i64(d + 48, 0);
+    __mind_store_i64(d + 56, 0);
+    __mind_store_i64(d + 64, 0);
+    __mind_store_i64(d + 80, 0);
+    __mind_store_i64(d + 104, 0 - 1);
+    let len: i64 = nbrd_rest(d, p, q + 1, op, digit);
+    __mind_store_i64(d, len);
+    len
+}
+
+// What stands behind the opcode, from q on.
+pub fn nbrd_rest(d: i64, p: i64, q: i64, op: i64, digit: i64) -> i64 {
+    if digit == 0 {
+        return 0;
+    }
+    let mut end: i64 = q;
+    if nbrd_has_operand(op, digit) == 1 {
+        end = nbrd_operand(d, p, q);
+        if end == 0 {
+            return 0;
+        }
+    }
+    let size: i64 = nbrd_constant(op, digit, __mind_load_i64(d + 24), nbrd_field(d));
+    if size == 0 {
+        return end - p;
+    }
+    if size == 4 {
+        // the prefix 66 makes the constant shorter
+        if __mind_load_i64(d + 16) == 102 {
+            return 0;
+        }
+    }
+    __mind_store_i64(d + 72, end - p);
+    __mind_store_i64(d + 80, size);
+    __mind_store_i64(d + 88, nbrd_number(end, size));
+    end + size - p
+}
+
+pub fn nbrd_has_operand(op: i64, digit: i64) -> i64 {
+    if digit < 10 {
+        return 1;
+    }
+    if digit == 13 {
+        return 1;
+    }
+    // all of the digit F but call
+    if digit == 15 {
+        return (op != 232) as i64;
+    }
+    0
+}
+
+// The bytes of the constant or of the distance.
+pub fn nbrd_constant(op: i64, digit: i64, rex: i64, field: i64) -> i64 {
+    if digit < 6 {
+        return 0;
+    }
+    if (digit - 7) * (digit - 9) == 0 {
+        return 4;
+    }
+    if digit == 11 {
+        if op / 8 == 23 {
+            return 4 + 4 * ((rex / 8) % 2);
+        }
+        return 4;
+    }
+    if digit == 12 {
+        return 0;
+    }
+    if digit == 14 {
+        // 70 to 7F and EB have 8 bits, E9 and 0F 80 to 8F have 32
+        return 1 + 3 * ((op > 255) as i64 + (op == 233) as i64);
+    }
+    if digit == 15 {
+        if op == 232 {
+            return 4;
+        }
+        // test of F6 and F7
+        if op / 2 == 123 {
+            return (field < 2) as i64 * (1 + 3 * (op % 2));
+        }
+        return 0;
+    }
+    1
+}
+
+// The ModRM byte at q, the SIB byte and the offset. Returns the place behind them, or 0.
+pub fn nbrd_operand(d: i64, p: i64, q: i64) -> i64 {
+    let m: i64 = nbrd_byte(q);
+    __mind_store_i64(d + 40, m);
+    __mind_store_i64(d + 96, q - p);
+    let mode: i64 = m / 64;
+    if mode == 3 {
+        return q + 1;
+    }
+    let mut end: i64 = q + 1;
+    let mut base: i64 = m % 8;
+    if base == 4 {
+        __mind_store_i64(d + 104, nbrd_byte(end));
+        base = nbrd_byte(end) % 8;
+        end = end + 1;
+    }
+    let mut size: i64 = mode * mode;
+    if mode == 0 {
+        if base == 5 {
+            if m % 8 == 5 {
+                return 0;
+            }
+            size = 4;
+        }
+    }
+    __mind_store_i64(d + 48, end - p);
+    __mind_store_i64(d + 56, size);
+    if size > 0 {
+        __mind_store_i64(d + 64, nbrd_number(end, size))
+    }
+    end + size
+}
+
+// The three bits `reg` of the ModRM byte: a register, or a part of the opcode.
+pub fn nbrd_field(d: i64) -> i64 {
+    (__mind_load_i64(d + 40) / 8) % 8
+}
+// 1 when `rm` is a register and no memory.
+pub fn nbrd_in_register(d: i64) -> i64 {
+    (__mind_load_i64(d + 40) / 64 == 3) as i64
+}
+// The registers of `reg` and `rm` with their bits of the REX byte.
+pub fn nbrd_reg(d: i64) -> i64 {
+    nbrd_field(d) + 8 * ((__mind_load_i64(d + 24) / 4) % 2)
+}
+pub fn nbrd_rm(d: i64) -> i64 {
+    __mind_load_i64(d + 40) % 8 + 8 * (__mind_load_i64(d + 24) % 2)
+}
+
+// 0 the next instruction, 1 a jump with a condition, 2 a jump, 3 nothing comes behind it: ret, ud2.
+pub fn nbrd_flow(d: i64) -> i64 {
+    let op: i64 = __mind_load_i64(d + 8);
+    if __mind_load_i64(d + 32) == 14 {
+        return 1 + (op == 233) as i64 + (op == 235) as i64;
+    }
+    if (op - 195) * (op - 267) == 0 {
+        return 3;
+    }
+    0
+}
+
+// ---- the general registers that the instruction writes, one bit for each ----
+
+pub fn nbrd_every() -> i64 {
+    65535
+}
+
+pub fn nbrd_writes(d: i64) -> i64 {
+    let op: i64 = __mind_load_i64(d + 8);
+    let digit: i64 = __mind_load_i64(d + 32);
+    if (digit - 2) * (digit - 8) * (digit - 9) == 0 {
+        return nbrd_bit(d, nbrd_reg(d));
+    }
+    if (digit - 1) * (digit - 6) * (digit - 7) == 0 {
+        // cmp with a constant, and bt
+        if (op / 4 - 32) * 8 + nbrd_field(d) - 7 == 0 {
+            return 0;
+        }
+        if op * 8 + nbrd_field(d) == 3540 {
+            return 0;
+        }
+        return nbrd_written_rm(d);
+    }
+    if digit == 5 {
+        // 66 0F 7E: from an xmm register to a general one
+        if op * 256 + __mind_load_i64(d + 16) == 97894 {
+            return nbrd_written_rm(d);
+        }
+        return 0;
+    }
+    if digit == 10 {
+        if op < 64 {
+            return (op != 60) as i64;
+        }
+        return nbrd_bit(d, op % 8 + 8 * (__mind_load_i64(d + 24) % 2));
+    }
+    if digit == 11 {
+        if op < 64 {
+            return (op != 61) as i64;
+        }
+        return 1 << (op % 8 + 8 * (__mind_load_i64(d + 24) % 2));
+    }
+    if digit == 12 {
+        return nbrd_alone(op, op % 8 + 8 * (__mind_load_i64(d + 24) % 2));
+    }
+    if digit == 15 {
+        return nbrd_other(d, op);
+    }
+    0
+}
+
+// The register r as a bit. An opcode of one byte with an even number works on 8 bits, and so do B0 to B7 and setcc: without a
+// REX byte the numbers 4 to 7 are there the high bytes of 0 to 3.
+pub fn nbrd_bit(d: i64, r: i64) -> i64 {
+    if __mind_load_i64(d + 24) == 0 {
+        if nbrd_is_byte(__mind_load_i64(d + 8)) == 1 {
+            return 1 << (r % 4);
+        }
+    }
+    1 << r
+}
+pub fn nbrd_is_byte(op: i64) -> i64 {
+    if op > 255 {
+        return (op / 16 == 25) as i64;
+    }
+    if op / 8 == 22 {
+        return 1;
+    }
+    1 - op % 2
+}
+pub fn nbrd_written_rm(d: i64) -> i64 {
+    if nbrd_in_register(d) == 0 {
+        return 0;
+    }
+    nbrd_bit(d, nbrd_rm(d))
+}
+
+// push, pop, nop, xchg of rax, cqo, ret, leave, syscall, ud2, rdtsc; r is the register in the opcode.
+pub fn nbrd_alone(op: i64, r: i64) -> i64 {
+    if op / 8 == 11 {
+        return 1 << r;
+    }
+    if op / 8 == 18 {
+        return (r > 0) as i64 * (1 | (1 << r));
+    }
+    if op == 153 {
+        return 4;
+    }
+    if op == 305 {
+        return 5;
+    }
+    if op == 201 {
+        return 48;
+    }
+    if op == 261 {
+        return nbrd_every();
+    }
+    0
+}
+
+// xchg ; call ; test, not, neg, mul, imul, div, idiv ; inc, dec, and a call by an address
+pub fn nbrd_other(d: i64, op: i64) -> i64 {
+    let field: i64 = nbrd_field(d);
+    if op / 2 == 67 {
+        return nbrd_written_rm(d) | nbrd_bit(d, nbrd_reg(d));
+    }
+    if op == 232 {
+        return nbrd_every();
+    }
+    if op / 2 == 123 {
+        if field < 2 {
+            return 0;
+        }
+        if field < 4 {
+            return nbrd_written_rm(d);
+        }
+        return 5;
+    }
+    if field < 2 {
+        return nbrd_written_rm(d);
+    }
+    nbrd_every()
+}

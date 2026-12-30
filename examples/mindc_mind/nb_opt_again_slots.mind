@@ -1,0 +1,364 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The check of the shared slots and of the moves that go (nb_opt_slots.mind, nb_opt_moves.mind, nb_opt_slots_live.mind). They
+// work behind the proof of the final code, so this check reads each function again that they changed: the code as the proof
+// saw it against the code behind them. It shares no code with them. When it says no, the function keeps the code and the
+// frame that the proof saw (nb_opt_again.mind).
+//
+// No step moves an instruction, so both codes have the same places. At each place the new code has
+//   the same instruction, but for the number of its slot,
+//   or a `nop` for a store or a load that went,
+//   or a move between two registers for a load.
+// The questions: does each read of a slot get the value of the same store as before, on every way? Does nobody read a store
+// that went? Did the register hold the value of a load that went? For the first two see nb_opt_again_ways.mind. For the third
+// this part goes over the code in order and notes for each register which slot has its value, up to a place that a jump goes to.
+//
+// A slot that is read on a way without a store has no value in either code.
+//
+// The slots of a block of the frame have an address, so the code can reach them unseen. They must keep their order and lie
+// apart from all other slots. The code does not say how large a block is; the chain of the lowering does (nbfb_note).
+//
+// The record x: +0 the old code, +8 the new one, +16 the first place, +24 the end, +32 the slots of the old frame, +40 those of the
+// new one, +48 the chain of the blocks, +56 the reader, +64 a word for each place (nb_opt_again_frame.mind; + 2^36 where a jump
+// goes to; - run - 1 for one that has begun a run), +72 the places that jumps go to, +80 for each old slot of a block its way
+// (nbsc_way), +88 the new place of each other slot, +96 for each new place the slot of a block that is there, +104 the uses in order
+// (4 * slot + 1 a store, 2 a read, 3 a store that went), +112 how many, +120 the runs [first use, end, 1 when the next run follows,
+// the place that its jump goes to or -1], +128 how many, +136 the slot that each register has the value of, or 0.
+// PART RULE: intrinsics and other parts only.
+
+import nb_opt_again_block;
+import nb_opt_again_frame;
+import nb_opt_again_read;
+import nb_opt_again_ways;
+import nb_opt_home_code;
+import nb_table_bytes;
+
+pub fn nbsc_zero(p: i64, words: i64) -> i64 {
+    let end: i64 = p + words * 8;
+    let mut at: i64 = p;
+    while at + 32 <= end {
+        __mind_store_i64(at, 0);
+        __mind_store_i64(at + 8, 0);
+        __mind_store_i64(at + 16, 0);
+        __mind_store_i64(at + 24, 0);
+        at = at + 32;
+    }
+    while at < end {
+        __mind_store_i64(at, 0);
+        at = at + 8;
+    }
+    p
+}
+
+// 1 when the code [from, n) at `new` with `places` slots does the work of the one at `old` with `slots` slots.
+pub fn nbsc_right(old: i64, new: i64, from: i64, n: i64, slots: i64, places: i64, blocks: i64) -> i64 {
+    let x: i64 = __mind_alloc(144);
+    let tables: i64 = __mind_alloc((n + 1 + (slots + 1) * 2 + places + 1 + 16) * 8);
+    let _z: i64 = nbsc_zero(tables, n + 1 + (slots + 1) * 2 + places + 1 + 16);
+    __mind_store_i64(x, old);
+    __mind_store_i64(x + 8, new);
+    __mind_store_i64(x + 16, from);
+    __mind_store_i64(x + 24, n);
+    __mind_store_i64(x + 32, slots);
+    __mind_store_i64(x + 40, places);
+    __mind_store_i64(x + 48, blocks);
+    __mind_store_i64(x + 56, nbrd_new());
+    __mind_store_i64(x + 64, tables);
+    __mind_store_i64(x + 72, 0);
+    __mind_store_i64(x + 80, tables + (n + 1) * 8);
+    __mind_store_i64(x + 88, tables + (n + 1 + slots + 1) * 8);
+    __mind_store_i64(x + 96, tables + (n + 1 + (slots + 1) * 2) * 8);
+    __mind_store_i64(x + 136, tables + (n + 1 + (slots + 1) * 2 + places + 1) * 8);
+    __mind_store_i64(x + 112, 0);
+    __mind_store_i64(x + 128, 1);
+    if nbsc_read(x) == 0 {
+        return 0;
+    }
+    __mind_store_i64(x + 104, __mind_alloc(__mind_load_i64(x + 112) * 8 + 8));
+    __mind_store_i64(x + 120, __mind_alloc(__mind_load_i64(x + 128) * 32));
+    __mind_store_i64(x + 112, 0);
+    __mind_store_i64(x + 128, 0);
+    if nbsc_compare(x) == 0 {
+        return 0;
+    }
+    nbsu_ways(x)
+}
+
+// ---- the old code: a word for each instruction, the places that jumps go to, the blocks ----
+
+// 0 for a form that is not known, or a last instruction that does not end at the end.
+pub fn nbsc_read(x: i64) -> i64 {
+    let n: i64 = __mind_load_i64(x + 24);
+    let mut at: i64 = __mind_load_i64(x + 16);
+    while at < n {
+        let e: i64 = nbsc_word(x, __mind_load_i64(x) + at, at);
+        if e == 0 {
+            return 0;
+        }
+        let w: i64 = __mind_load_i64(x + 64) + at * 8;
+        __mind_store_i64(w, __mind_load_i64(w) | e);
+        let k: i64 = nbse_kind_of(e);
+        if (k > 0) as i64 * (k < 4) as i64 == 1 {
+            __mind_store_i64(x + 128, __mind_load_i64(x + 128) + 1)
+        }
+        if (k > 3) as i64 * (k < 8) as i64 == 1 {
+            __mind_store_i64(x + 112, __mind_load_i64(x + 112) + 1)
+        }
+        at = at + nbse_len(e);
+    }
+    (at == n) as i64
+}
+
+pub fn nbsc_word(x: i64, p: i64, at: i64) -> i64 {
+    let n: i64 = __mind_load_i64(x + 24);
+    let stands: i64 = nbsc_stands(__mind_load_i64(x), n, at);
+    if stands > 0 {
+        return stands + nbse_kind(9) + (nbrd_every() << 40);
+    }
+    // mov rax,rbp ; sub rax,8k = 48 89 E8 48 2D id
+    if (__mind_load_i64(p) & 1099511627775) == 194496727368 {
+        return nbsc_block(x, nbrd_number(p + 5, 4), nbrd_number(__mind_load_i64(x + 8) + at + 5, 4)) * (9 + nbse_kind(8) + (1 << 40));
+    }
+    let d: i64 = __mind_load_i64(x + 56);
+    let len: i64 = nbrd_at(d, p);
+    if len == 0 {
+        return 0;
+    }
+    let flow: i64 = nbrd_flow(d);
+    if (flow == 1) as i64 + (flow == 2) as i64 == 1 {
+        return nbsc_goes(x, at + len + __mind_load_i64(d + 88)) * (len + nbse_kind(flow));
+    }
+    nbse_word(d, p, len, __mind_load_i64(x + 32))
+}
+
+// The bytes that stand as they are at the place `at`: a block of constant code, or the stop of an `assert` with its line. Each of
+// them begins with F2, 49, 56 or 48 8D.
+pub fn nbsc_stands(code: i64, n: i64, at: i64) -> i64 {
+    let two: i64 = __mind_load_i64(code + at) & 65535;
+    if two % 256 == 72 {
+        if two != 36168 {
+            return 0;
+        }
+        return nbhd_trap(code, n, at);
+    }
+    let one: i64 = two % 256;
+    if (one == 242) as i64 + (one == 73) as i64 + (one == 86) as i64 == 0 {
+        return 0;
+    }
+    nbtc_known(code, n, at)
+}
+
+// Mark the place that a jump goes to. 0 when it lies outside.
+pub fn nbsc_goes(x: i64, to: i64) -> i64 {
+    if (to < __mind_load_i64(x + 16)) as i64 + (to >= __mind_load_i64(x + 24)) as i64 > 0 {
+        return 0;
+    }
+    let w: i64 = __mind_load_i64(x + 64) + to * 8;
+    let e: i64 = __mind_load_i64(w);
+    if nbsc_is_goal(e) == 0 {
+        __mind_store_i64(w, e | 68719476736);
+        __mind_store_i64(x + 72, __mind_load_i64(x + 72) + 1);
+        __mind_store_i64(x + 128, __mind_load_i64(x + 128) + 1)
+    }
+    1
+}
+pub fn nbsc_is_goal(e: i64) -> i64 {
+    (e >> 36) & 1
+}
+
+// ---- both codes, place by place ----
+
+pub fn nbsc_compare(x: i64) -> i64 {
+    let n: i64 = __mind_load_i64(x + 24);
+    let mut at: i64 = __mind_load_i64(x + 16);
+    let mut begins: i64 = 1;
+    let mut goals: i64 = 0;
+    while at < n {
+        let w: i64 = __mind_load_i64(x + 64) + at * 8;
+        let e: i64 = __mind_load_i64(w);
+        if nbsc_is_goal(e) == 1 {
+            goals = goals + 1;
+            begins = 1;
+            let _f: i64 = nbsc_zero(__mind_load_i64(x + 136), 16);
+        }
+        if begins == 1 {
+            __mind_store_i64(w, 0 - nbsc_begin(x) - 1)
+        }
+        if nbsc_same(x, at, e) == 0 {
+            return 0;
+        }
+        begins = nbsc_ends(x, at, e);
+        at = at + nbse_len(e);
+        __mind_store_i64(nbsc_run(x) + 8, __mind_load_i64(x + 112))
+    }
+    // behind the last instruction there is no next one
+    if at > __mind_load_i64(x + 16) {
+        __mind_store_i64(nbsc_run(x) + 16, 0)
+    }
+    // each jump goes to the begin of an instruction
+    (goals == __mind_load_i64(x + 72)) as i64
+}
+
+// The row of the last run, and a new one. Returns the number of the new one.
+pub fn nbsc_run(x: i64) -> i64 {
+    __mind_load_i64(x + 120) + (__mind_load_i64(x + 128) - 1) * 32
+}
+pub fn nbsc_begin(x: i64) -> i64 {
+    __mind_store_i64(x + 128, __mind_load_i64(x + 128) + 1);
+    let row: i64 = nbsc_run(x);
+    __mind_store_i64(row, __mind_load_i64(x + 112));
+    __mind_store_i64(row + 16, 1);
+    __mind_store_i64(row + 24, 0 - 1);
+    __mind_load_i64(x + 128) - 1
+}
+
+// 1 when the instruction of the word e ends its run; then the row says where the run goes.
+pub fn nbsc_ends(x: i64, at: i64, e: i64) -> i64 {
+    let k: i64 = nbse_kind_of(e);
+    if (k == 0) as i64 + (k > 3) as i64 > 0 {
+        return 0;
+    }
+    let row: i64 = nbsc_run(x);
+    if k < 3 {
+        let p: i64 = __mind_load_i64(x) + at + nbse_len(e);
+        let size: i64 = 1 + 3 * (nbse_len(e) > 2) as i64;
+        __mind_store_i64(row + 24, at + nbse_len(e) + nbrd_number(p - size, size))
+    }
+    if k > 1 {
+        __mind_store_i64(row + 16, 0);
+        let _f: i64 = nbsc_zero(__mind_load_i64(x + 136), 16);
+    }
+    1
+}
+
+// 1 when `len` bytes are equal. The last word can reach 7 bytes too far: they are read, and count nothing.
+pub fn nbsc_equal(a: i64, b: i64, len: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i + 8 <= len {
+        if __mind_load_i64(a + i) != __mind_load_i64(b + i) {
+            return 0;
+        }
+        i = i + 8;
+    }
+    if i == len {
+        return 1;
+    }
+    (((__mind_load_i64(a + i) ^ __mind_load_i64(b + i)) & ((1 << ((len - i) * 8)) - 1)) == 0) as i64
+}
+
+// The registers of `mask` have a new value.
+pub fn nbsc_drop(x: i64, mask: i64) -> i64 {
+    let mut m: i64 = mask;
+    let mut r: i64 = __mind_load_i64(x + 136);
+    while m > 0 {
+        if m % 2 == 1 {
+            __mind_store_i64(r, 0)
+        }
+        m = m / 2;
+        r = r + 8;
+    }
+    0
+}
+
+// The instruction of the word e at the place `at` of both codes.
+pub fn nbsc_same(x: i64, at: i64, e: i64) -> i64 {
+    let a: i64 = __mind_load_i64(x) + at;
+    let b: i64 = __mind_load_i64(x + 8) + at;
+    let k: i64 = nbse_kind_of(e);
+    if (k > 3) as i64 * (k < 8) as i64 == 1 {
+        return nbsc_use(x, a, b, e, k);
+    }
+    let _d: i64 = nbsc_drop(x, nbse_writes(e));
+    if k == 8 {
+        // the constant is the one of nbsc_block
+        return nbsc_equal(a, b, 5);
+    }
+    nbsc_equal(a, b, nbse_len(e))
+}
+
+// One that uses a slot, at a in the old code and at b in the new one. Then: whose value does each register have?
+pub fn nbsc_use(x: i64, a: i64, b: i64, e: i64, k: i64) -> i64 {
+    let f: i64 = nbse_field(e);
+    let s: i64 = (0 - nbrd_number(a + f, 4)) / 8;
+    let way: i64 = __mind_load_i64(__mind_load_i64(x + 80) + s * 8);
+    let held: i64 = __mind_load_i64(x + 136) + nbse_reg(e) * 8;
+    let stays: i64 = nbsc_equal(a, b, f) * nbsc_equal(a + f + 4, b + f + 4, nbse_len(e) - f - 4);
+    let ok: i64 = if stays == 1 {
+        nbsc_stays(x, s, way, 0 - nbrd_number(b + f, 4), 2 - (k < 6) as i64)
+    } else {
+        (way == 0) as i64 * nbsc_went(x, b, e, k, s, held)
+    };
+    if k > 5 {
+        let _d: i64 = nbsc_drop(x, nbse_writes(e));
+    } else {
+        let _g: i64 = nbsc_forget(__mind_load_i64(x + 136), s);
+    }
+    // a slot of a block can get another value through its address
+    if (k - 4) * (k - 6) == 0 {
+        __mind_store_i64(held, s * (way == 0) as i64)
+    }
+    ok
+}
+pub fn nbsc_forget(held: i64, s: i64) -> i64 {
+    let mut r: i64 = 0;
+    while r < 16 {
+        if __mind_load_i64(held + r * 8) == s {
+            __mind_store_i64(held + r * 8, 0)
+        }
+        r = r + 1;
+    }
+    0
+}
+
+// The use of the slot s that stays: act 1 a store, 2 a read. In the new code it is the slot v / 8.
+pub fn nbsc_stays(x: i64, s: i64, way: i64, v: i64, act: i64) -> i64 {
+    if (v < 8) as i64 + (v % 8 != 0) as i64 + (v / 8 > __mind_load_i64(x + 40)) as i64 > 0 {
+        return 0;
+    }
+    if way != 0 {
+        return (nbsc_way(s, v / 8, 0) / 2 == way / 2) as i64;
+    }
+    if __mind_load_i64(__mind_load_i64(x + 96) + v) != 0 {
+        return 0;
+    }
+    let place: i64 = __mind_load_i64(x + 88) + s * 8;
+    if __mind_load_i64(place) * (__mind_load_i64(place) - v / 8) != 0 {
+        return 0;
+    }
+    __mind_store_i64(place, v / 8);
+    nbsc_note(x, s, act)
+}
+pub fn nbsc_note(x: i64, s: i64, act: i64) -> i64 {
+    let count: i64 = __mind_load_i64(x + 112);
+    __mind_store_i64(__mind_load_i64(x + 104) + count * 8, s * 4 + act);
+    __mind_store_i64(x + 112, count + 1);
+    1
+}
+
+// The use of the slot s that went. `held` is the word of the register of the instruction.
+pub fn nbsc_went(x: i64, b: i64, e: i64, k: i64, s: i64, held: i64) -> i64 {
+    let d: i64 = __mind_load_i64(x + 56);
+    let len: i64 = nbrd_at(d, b);
+    // 0F 1F, with or without 66
+    if (__mind_load_i64(d + 8) == 287) as i64 * (len == nbse_len(e)) as i64 == 1 {
+        if k == 7 {
+            return 0;
+        }
+        if k != 5 {
+            if __mind_load_i64(held) == s {
+                return 1;
+            }
+        }
+        return (k < 6) as i64 * nbsc_note(x, s, 3);
+    }
+    // mov r,q = REX.W 89 /r, and a `nop` of 4 bytes
+    if (k == 6) as i64 * (len == 3) as i64 * (__mind_load_i64(d + 8) == 137) as i64 * (__mind_load_i64(d + 24) / 8 == 9) as i64 * nbrd_in_register(d) == 0 {
+        return 0;
+    }
+    let from: i64 = __mind_load_i64(__mind_load_i64(x + 136) + nbrd_reg(d) * 8);
+    let to: i64 = nbrd_rm(d);
+    let rest: i64 = nbrd_at(d, b + 3);
+    (from == s) as i64 * (to == nbse_reg(e)) as i64 * (rest == 4) as i64 * (__mind_load_i64(d + 8) == 287) as i64
+}

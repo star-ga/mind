@@ -1,0 +1,290 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The check of the short forms (nb_opt_pack.mind, nb_opt_pack_same.mind): the long code of a finished function against the short
+// one, instruction by instruction. It shares no code with them. On a no the function keeps its long code (nb_opt_again.mind).
+//
+// Each long instruction has the next short one as its twin. They are twins when they are
+//   equal in each byte, or in all but the bytes of the offset and of the constant, which are the same numbers,
+//   two jumps with the same condition, and the twin of the place that the long one goes to is the place that the short one goes to,
+//   mov rsp,rbp ; pop rbp and leave,
+//   cmp r,0 and test r,r,
+//   xor r,r with 64 and with 32 bits,
+//   mov r64,v and mov r32,v with 0 <= v < 2^32,
+//   mov r,0 and xor r32,r32, when no instruction reads the flags before one writes all of them (nbsx_flags); a jump, a call and
+//   the end count as a reader.
+// A `nop` with an operand (0F 1F) has no twin. The bytes that stand as they are must be equal. Each call must stand where the list
+// of the calls says it, and there is no call that the list does not have.
+//
+// The record x: +0 the long code, +8 its length, +16 the short code, +24 its length, +32 the reader of the long code, +40 of the
+// short one, +48 the place of each twin + 1, +56 for each jump the two places that it goes to, +64 how many, +72 1 while the
+// flags of the two codes are not the same, +80 the calls, +88 the bytes of the long instruction.
+// PART RULE: intrinsics and other parts only.
+
+import nb_opt_again_read;
+import nb_opt_again_slots;
+
+// 1 when the `len` bytes at `new` do the work of the n bytes at `old`. The calls are the rows c0 .. c1 of `calls`; `places` has
+// the place of each in the long code. A place in a row is the one behind the byte E8.
+pub fn nbsx_right(old: i64, n: i64, new: i64, len: i64, calls: i64, c0: i64, c1: i64, places: i64) -> i64 {
+    let x: i64 = nbsc_zero(__mind_alloc(96), 12);
+    __mind_store_i64(x, old);
+    __mind_store_i64(x + 8, n);
+    __mind_store_i64(x + 16, new);
+    __mind_store_i64(x + 24, len);
+    __mind_store_i64(x + 32, nbrd_new());
+    __mind_store_i64(x + 40, nbrd_new());
+    __mind_store_i64(x + 48, nbsc_zero(__mind_alloc(n * 8 + 8), n + 1));
+    // a jump has two bytes or more
+    __mind_store_i64(x + 56, __mind_alloc(n * 8 + 16));
+    let mut at: i64 = 0;
+    let mut to: i64 = 0;
+    while at < n {
+        __mind_store_i64(__mind_load_i64(x + 48) + at * 8, to + 1);
+        let size: i64 = nbsx_step(x, at, to);
+        if size < 0 {
+            return 0;
+        }
+        at = at + __mind_load_i64(x + 88);
+        to = to + size;
+        if to > len {
+            return 0;
+        }
+    }
+    if (at != n) as i64 + (to != len) as i64 + __mind_load_i64(x + 72) > 0 {
+        return 0;
+    }
+    if __mind_load_i64(x + 80) != c1 - c0 {
+        return 0;
+    }
+    nbsx_jumps(x) * nbsx_calls(x, calls + c0 * 24, c1 - c0, places)
+}
+
+// The instruction at the place `at` of the long code and its twin at the place `to`. Returns the bytes of the twin, or -1.
+pub fn nbsx_step(x: i64, at: i64, to: i64) -> i64 {
+    let a: i64 = __mind_load_i64(x) + at;
+    let b: i64 = __mind_load_i64(x + 16) + to;
+    let stands: i64 = nbsc_stands(__mind_load_i64(x), __mind_load_i64(x + 8), at);
+    if stands > 0 {
+        __mind_store_i64(x + 88, stands);
+        if (to + stands > __mind_load_i64(x + 24)) as i64 + __mind_load_i64(x + 72) > 0 {
+            return 0 - 1;
+        }
+        return stands * nbsc_equal(a, b, stands) - (1 - nbsc_equal(a, b, stands));
+    }
+    let d: i64 = __mind_load_i64(x + 32);
+    let e: i64 = __mind_load_i64(x + 40);
+    let len: i64 = nbrd_at(d, a);
+    if len == 0 {
+        return 0 - 1;
+    }
+    __mind_store_i64(x + 88, len);
+    if __mind_load_i64(d + 8) == 287 {
+        return 0;
+    }
+    if __mind_load_i64(x + 72) == 1 {
+        let flags: i64 = nbsx_flags(d);
+        if flags == 2 {
+            return 0 - 1;
+        }
+        __mind_store_i64(x + 72, 1 - flags)
+    }
+    let flow: i64 = nbrd_flow(d);
+    let jumps: i64 = (flow == 1) as i64 + (flow == 2) as i64;
+    if __mind_load_i64(d + 8) == 232 {
+        __mind_store_i64(x + 80, __mind_load_i64(x + 80) + 1)
+    }
+    if jumps == 0 {
+        if nbsc_equal(a, b, len) == 1 {
+            return len;
+        }
+    }
+    let size: i64 = nbrd_at(e, b);
+    if size == 0 {
+        return 0 - 1;
+    }
+    if jumps == 1 {
+        return nbsx_jump(x, d, e, at + len, to + size, flow) * (size + 1) - 1;
+    }
+    nbsx_twin(x, d, e, a) * (size + 1) - 1
+}
+
+// Two jumps with the same condition; `at` and `to` are the places behind them. The places they go to are compared at the end.
+pub fn nbsx_jump(x: i64, d: i64, e: i64, at: i64, to: i64, flow: i64) -> i64 {
+    if nbrd_flow(e) != flow {
+        return 0;
+    }
+    if flow == 1 {
+        if __mind_load_i64(d + 8) % 16 != __mind_load_i64(e + 8) % 16 {
+            return 0;
+        }
+    }
+    if __mind_load_i64(d + 16) + __mind_load_i64(e + 16) + __mind_load_i64(d + 24) + __mind_load_i64(e + 24) != 0 {
+        return 0;
+    }
+    let row: i64 = __mind_load_i64(x + 56) + __mind_load_i64(x + 64) * 16;
+    __mind_store_i64(row, at + __mind_load_i64(d + 88));
+    __mind_store_i64(row + 8, to + __mind_load_i64(e + 88));
+    __mind_store_i64(x + 64, __mind_load_i64(x + 64) + 1);
+    1
+}
+pub fn nbsx_jumps(x: i64) -> i64 {
+    let mut j: i64 = 0;
+    while j < __mind_load_i64(x + 64) {
+        let row: i64 = __mind_load_i64(x + 56) + j * 16;
+        let goal: i64 = __mind_load_i64(row);
+        if (goal < 0) as i64 + (goal >= __mind_load_i64(x + 8)) as i64 > 0 {
+            return 0;
+        }
+        // 0 stands in the middle of an instruction
+        let twin: i64 = __mind_load_i64(__mind_load_i64(x + 48) + goal * 8);
+        if (twin == 0) as i64 + (twin - 1 != __mind_load_i64(row + 8)) as i64 > 0 {
+            return 0;
+        }
+        j = j + 1;
+    }
+    1
+}
+// The rows from `row` on name the calls of the short code, `places` those of the long one.
+pub fn nbsx_calls(x: i64, row: i64, count: i64, places: i64) -> i64 {
+    let mut c: i64 = 0;
+    while c < count {
+        let at: i64 = __mind_load_i64(places + c * 8) - 1;
+        if (at < 0) as i64 + (at >= __mind_load_i64(x + 8)) as i64 > 0 {
+            return 0;
+        }
+        let twin: i64 = __mind_load_i64(__mind_load_i64(x + 48) + at * 8);
+        if (twin == 0) as i64 + (twin != __mind_load_i64(row + c * 24)) as i64 + (nbrd_byte(__mind_load_i64(x) + at) != 232) as i64 > 0 {
+            return 0;
+        }
+        c = c + 1;
+    }
+    1
+}
+
+// ---- two instructions that are not equal in each byte ----
+
+pub fn nbsx_twin(x: i64, d: i64, e: i64, a: i64) -> i64 {
+    let op: i64 = __mind_load_i64(d + 8);
+    let short: i64 = __mind_load_i64(e + 8);
+    if short == 201 {
+        // mov rsp,rbp ; pop rbp = 48 89 EC 5D
+        __mind_store_i64(x + 88, 4);
+        return ((__mind_load_i64(a) & 4294967295) == 1575782728) as i64 * (__mind_load_i64(e + 24) + __mind_load_i64(e + 16) == 0) as i64;
+    }
+    if __mind_load_i64(d + 16) != __mind_load_i64(e + 16) {
+        return 0;
+    }
+    if nbsx_numbers(d, e, op, short) == 1 {
+        return 1;
+    }
+    // no other row has a prefix or memory
+    if __mind_load_i64(d + 16) != 0 {
+        return 0;
+    }
+    if op / 8 == 23 {
+        return nbsx_constant(x, d, e, short);
+    }
+    // the short twin names one register two times
+    if nbsx_one_register(e, nbrd_rm(d)) * nbrd_in_register(d) == 0 {
+        return 0;
+    }
+    if (op == 129) as i64 + (op == 131) as i64 == 1 {
+        return (nbrd_field(d) == 7) as i64 * (__mind_load_i64(d + 88) == 0) as i64 * (short == 133) as i64 * (nbsx_wide(d) == nbsx_wide(e)) as i64;
+    }
+    (op == 49) as i64 * (short == 49) as i64 * nbsx_one_register(d, nbrd_rm(d)) * nbsx_wide(d) * (1 - nbsx_wide(e))
+}
+pub fn nbsx_wide(d: i64) -> i64 {
+    (__mind_load_i64(d + 24) / 8) % 2
+}
+// 1 when `reg` and `rm` are both the register r.
+pub fn nbsx_one_register(e: i64, r: i64) -> i64 {
+    nbrd_in_register(e) * (nbrd_reg(e) == r) as i64 * (nbrd_rm(e) == r) as i64
+}
+
+// The same instruction with the same numbers in fewer bytes: an offset of 8 bits, or 83 for 81.
+pub fn nbsx_numbers(d: i64, e: i64, op: i64, short: i64) -> i64 {
+    if (op != short) as i64 * (op * 256 + short != 33155) as i64 == 1 {
+        return 0;
+    }
+    if (__mind_load_i64(d + 40) < 0) as i64 + (__mind_load_i64(d + 24) != __mind_load_i64(e + 24)) as i64 + (__mind_load_i64(d + 104) != __mind_load_i64(e + 104)) as i64 > 0 {
+        return 0;
+    }
+    // the ModRM byte without its mode, and the mode: 2 can be 1
+    if __mind_load_i64(d + 40) % 64 != __mind_load_i64(e + 40) % 64 {
+        return 0;
+    }
+    let m: i64 = __mind_load_i64(d + 40) / 64;
+    if (__mind_load_i64(e + 40) / 64 != m) as i64 * (m * 4 + __mind_load_i64(e + 40) / 64 != 9) as i64 == 1 {
+        return 0;
+    }
+    if (__mind_load_i64(d + 64) != __mind_load_i64(e + 64)) as i64 + (__mind_load_i64(d + 80) == 0) as i64 * (__mind_load_i64(e + 80) != 0) as i64 > 0 {
+        return 0;
+    }
+    (__mind_load_i64(d + 80) == 0) as i64 | (__mind_load_i64(d + 88) == __mind_load_i64(e + 88)) as i64
+}
+
+// mov of a constant into the register r: with 32 bits, or for 0 an xor.
+pub fn nbsx_constant(x: i64, d: i64, e: i64, short: i64) -> i64 {
+    let r: i64 = __mind_load_i64(d + 8) % 8 + 8 * (__mind_load_i64(d + 24) % 2);
+    let v: i64 = __mind_load_i64(d + 88);
+    if short == __mind_load_i64(d + 8) {
+        return nbsx_wide(d) * (1 - nbsx_wide(e)) * (__mind_load_i64(e + 24) % 2 == __mind_load_i64(d + 24) % 2) as i64 * ((__mind_load_i64(e + 88) & 4294967295) == v) as i64;
+    }
+    if (short == 49) as i64 * (v == 0) as i64 * nbsx_one_register(e, r) * (1 - nbsx_wide(e)) == 0 {
+        return 0;
+    }
+    __mind_store_i64(x + 72, 1);
+    1
+}
+
+// What the long instruction does with the flags: 0 it reads none, and may write some; 1 it writes all of them and reads none;
+// 2 it reads some, or nobody can say.
+pub fn nbsx_flags(d: i64) -> i64 {
+    let op: i64 = __mind_load_i64(d + 8);
+    let digit: i64 = __mind_load_i64(d + 32);
+    let field: i64 = nbrd_field(d);
+    if digit == 14 {
+        return 2;
+    }
+    if op > 255 {
+        return nbsx_flags_two(op - 256);
+    }
+    // add, or, adc, sbb, and, sub, xor, cmp: adc and sbb read the carry
+    if op < 64 {
+        return 1 + (op / 16 == 1) as i64;
+    }
+    if op / 4 == 32 {
+        return 1 + (field / 2 == 1) as i64;
+    }
+    // test
+    if op / 2 == 66 {
+        return 1;
+    }
+    // the shifts keep the flags when they shift by 0; rcl and rcr read the carry
+    if (op / 2 == 96) as i64 + (op / 4 == 52) as i64 == 1 {
+        return 2 * (field / 2 == 1) as i64;
+    }
+    if op / 2 == 123 {
+        // test and neg write all, not writes none, mul and div leave some without a rule
+        return (field < 2) as i64 + (field == 3) as i64;
+    }
+    // inc and dec keep the carry ; the other calls and jumps
+    if op / 2 == 127 {
+        return 2 * (field > 1) as i64;
+    }
+    // ret, leave, call
+    2 * ((op == 195) as i64 + (op == 201) as i64 + (op == 232) as i64)
+}
+pub fn nbsx_flags_two(op: i64) -> i64 {
+    // ucomisd and comisd
+    if op / 2 == 23 {
+        return 1;
+    }
+    // cmovcc, setcc ; syscall, ud2, rdtsc
+    if (op / 16 == 4) as i64 + (op / 16 == 9) as i64 + (op == 5) as i64 + (op == 11) as i64 + (op == 49) as i64 > 0 {
+        return 2;
+    }
+    0
+}

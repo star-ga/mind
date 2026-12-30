@@ -46,7 +46,7 @@ import nb_cond_jump;
 import nb_opt_cond;
 import nb_opt_turn;
 import nb_opt_turn_check;
-import nb_opt_pack;
+import nb_opt_again;
 import nb_opt_slots;
 import nb_fp_to_int;
 import nb_part_dispatch;
@@ -37744,16 +37744,13 @@ pub fn hm_patch_frame(code: String, off: i64, frame: i64) -> i64 {
     0
 }
 
-// The finished fn `st`, whose `sub rsp` stands at `off`: its slots shared (nb_opt_slots.mind; a component build
-// keeps the places of its records), then the stack check of a large frame (nb_frame.mind). `blocks`: nbfb_note.
-// `full` = 1 at the level full.
-pub fn nb_framed(st: NbState, off: i64, frame: i64, ctx: i64, blocks: i64, full: i64) -> NbState {
-    let used: i64 = if ctx == 0 {
-        nbsl_share(st.code, off, frame, blocks, full)
-    } else {
-        frame
-    };
-    NbState { code: nb_frame_probe(st.code, off, used), next_id: st.next_id, last_id: st.last_id, ncalls: st.ncalls }
+// The finished fn `st`, whose `sub rsp` stands at `off`, through the last steps and their checks (nbag_framed).
+pub fn nb_framed(st: NbState, off: i64, frame: i64, ctx: i64, blocks: i64, full: i64, buf: i64, node: i64) -> NbState {
+    let code: String = nbag_framed(st.code, off, frame, ctx, blocks, full, buf, node);
+    if string_len(code) == 0 {
+        return nb_poison_state(st.ncalls);
+    }
+    NbState { code: code, next_id: st.next_id, last_id: st.last_id, ncalls: st.ncalls }
 }
 
 // HOME twin of nb_lower_fn: same entry prefix, prologue, parameter spill and
@@ -37777,14 +37774,14 @@ pub fn nb_lower_fn_home_ctx(buf: i64, node: i64, is_entry: i64, calls: i64, ncal
         if only == 1 {
             return nb_poison_state(ncalls0);
         }
-        return nbh_framed(hp, rec, ctx);
+        return nbh_framed(hp, rec, ctx, buf, node);
     }
     if plan == 1 {
         let _r: i64 = nbh_back_rod(rod, rod0) + nb_fc_rollback(ctx);
         let fin: NbState = nb_lower_fn_home_run(buf, node, is_entry, calls, ncalls0, srt, frt, uses_argv, ordered, n_fns, rod, ctx, hp);
         let proof: i64 = nbh_proof(hp, fin.code, fin.next_id);
         if proof == 1 {
-            return nbh_framed(hp, fin, ctx);
+            return nbh_framed(hp, fin, ctx, buf, node);
         }
         if proof + 2 * (1 - nbhp_test_mode()) >= 2 {
             // The slots of the record run, or nothing: the caller of `only` has a form of its own. A final
@@ -37948,13 +37945,13 @@ pub fn nb_lower_fn_home_run(buf: i64, node: i64, is_entry: i64, calls: i64, ncal
         let _fr: i64 = nbh_frame_is(hp, sub_off, final_frame, __mind_load_i64(lcell + 192));
         return st_body;
     }
-    nb_framed(st_body, sub_off, final_frame, ctx, __mind_load_i64(lcell + 192), nbr_full(uses_argv))
+    nb_framed(st_body, sub_off, final_frame, ctx, __mind_load_i64(lcell + 192), nbr_full(uses_argv), buf, node)
 }
 
 // The proven code with its slots shared and the check of a large frame, which the plan and its proofs never see:
 // the check takes the place of one instruction of the prologue and stands behind the function.
-pub fn nbh_framed(hp: i64, st: NbState, ctx: i64) -> NbState {
-    nb_framed(st, __mind_load_i64(hp + 232), __mind_load_i64(hp + 240), ctx, __mind_load_i64(hp + 272), 1)
+pub fn nbh_framed(hp: i64, st: NbState, ctx: i64, buf: i64, node: i64) -> NbState {
+    nb_framed(st, __mind_load_i64(hp + 232), __mind_load_i64(hp + 240), ctx, __mind_load_i64(hp + 272), 1, buf, node)
 }
 
 // ---- routing: which functions take the HOME lowering ----
@@ -38717,7 +38714,7 @@ pub fn nb_lower_fn_ctx(buf: i64, node: i64, is_entry: i64, calls: i64, ncalls0: 
     let fn_code_addr: i64 = string_addr(st_body.code);
     let _ff: i64 = nb_fc_frame(ctx, frame);
     let _pj: i64 = nb_patch_jmps(fn_code_addr, jmps, njmps, 0);
-    nb_framed(st_body, sub_off, frame, ctx, __mind_load_i64(lcell + 192), nbr_full(uses_argv))
+    nb_framed(st_body, sub_off, frame, ctx, __mind_load_i64(lcell + 192), nbr_full(uses_argv), buf, node)
 }
 
 // Count stack-passed params in [0,t) under the SysV two-pool rule (int gp>=6 or
@@ -41836,7 +41833,7 @@ pub fn nb_lower_all_ctx(acc: NbState, buf: i64, ordered: i64, n_fns: i64, k: i64
     let cell: i64 = __mind_alloc(24);
     let fn_ckpt: i64 = nb_arena_mark();
     let long: NbState = nb_lower_fn_routed_ctx(buf, node, is_entry, calls, ncalls0, srt, frt, uses_argv, ordered, n_fns, rod, route, nb_obs_flag(obs, at), ctx);
-    let fr: NbState = nb_packed(long, calls, ncalls0, ctx);
+    let fr: NbState = nb_packed(long, calls, ncalls0, ctx, buf, node);
     if nb_fc_rebase(ctx, string_len(image), string_len(fr.code)) == 0 {
         return nb_poison_state(ncalls0);
     }
@@ -41854,16 +41851,13 @@ pub fn nb_lower_all_ctx(acc: NbState, buf: i64, ordered: i64, n_fns: i64, k: i64
     let acc2: NbState = NbState { code: image3, next_id: pn, last_id: 0, ncalls: frc };
     nb_lower_all_ctx(acc2, buf, ordered, n_fns, k + 1, calls, starts, call_owner, entry_idx, srt, frt, uses_argv, rod, route, obs, ctx)
 }
-// The finished fn `st` in short forms (nb_opt_pack.mind). A component build (ctx) keeps the places of its records.
-pub fn nb_packed(st: NbState, calls: i64, ncalls0: i64, ctx: i64) -> NbState {
-    if ctx != 0 {
-        return st;
-    }
-    if st.next_id < 0 {
+// The finished fn `st` in short forms (nbag_packed). A component build (ctx) keeps the places of its records.
+pub fn nb_packed(st: NbState, calls: i64, ncalls0: i64, ctx: i64, buf: i64, node: i64) -> NbState {
+    if (ctx != 0) as i64 + (st.next_id < 0) as i64 > 0 {
         return st;
     }
     let nc: i64 = nbpc_out(st.code, calls, st.ncalls);
-    NbState { code: nbpk_pack(st.code, calls, ncalls0, nc), next_id: st.next_id, last_id: st.last_id, ncalls: nc }
+    NbState { code: nbag_packed(st.code, calls, ncalls0, nc, buf, node), next_id: st.next_id, last_id: st.last_id, ncalls: nc }
 }
 // The REFUSED-fn sentinel NbState (fail-closed): empty code + next_id == -1.
 // A single-expression helper (the es_new shape) so nb_lower_fn's poison gate

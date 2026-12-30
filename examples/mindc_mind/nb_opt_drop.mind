@@ -65,16 +65,43 @@ pub fn nbdr_tell(rule: i64, lo: i64) -> i64 {
     __mind_store_i8(e, 10);
     __mind_write(2, m, e + 1 - m, 0 - 1)
 }
-// `opt.dropped home NAME` or `opt.dropped slot NAME`: function node keeps its slots. The name is the
-// one of `opt.level.off NAME` (nbbk_tell).
+// The last steps of a function (nb_opt_again.mind): `move` when the check of the shared slots says no, `form` when the one of
+// the short forms does.
+pub fn nbdr_move() -> i64 {
+    1702260589
+}
+pub fn nbdr_form() -> i64 {
+    1836216166
+}
+// `opt.dropped home NAME` or `opt.dropped slot NAME`: function node keeps its slots.
 pub fn nbdr_kept(proof: i64, buf: i64, node: i64) -> i64 {
+    nbdr_named(nbdr_home(proof), buf, node)
+}
+// `opt.dropped RULE NAME`. The name is the one of `opt.level.off NAME` (nbbk_tell).
+pub fn nbdr_named(rule: i64, buf: i64, node: i64) -> i64 {
+    nbdr_line(543450480 + rule * 4294967296, buf, node)
+}
+// `opt.refused frame NAME`: the function has no code (nbag_framed).
+pub fn nbdr_refused(buf: i64, node: i64) -> i64 {
+    nbdr_line(0, buf, node)
+}
+// The line `opt.drop`, the 8 bytes of `rest`, a space and the name of function node; for rest 0 `opt.refused frame `.
+pub fn nbdr_line(rest: i64, buf: i64, node: i64) -> i64 {
     let name: i64 = ast_child0(node);
     let n: i64 = ast_span_hi(name) - ast_span_lo(name);
-    let m: i64 = __mind_alloc(n + 32);
-    __mind_store_i64(m, 8101820029264490607);
-    __mind_store_i64(m + 8, 543450480 + nbdr_home(proof) * 4294967296);
-    __mind_store_i8(m + 16, 32);
-    let _n: i64 = nbo_copy_bytes(m + 17, buf + ast_span_lo(name), n, 0);
-    __mind_store_i8(m + 17 + n, 10);
-    __mind_write(2, m, n + 18, 0 - 1)
+    let m: i64 = __mind_alloc(n + 40);
+    let mut at: i64 = 17;
+    if rest == 0 {
+        __mind_store_i64(m, 8459560491142115439);
+        __mind_store_i64(m + 8, 7881706605830759795);
+        __mind_store_i64(m + 16, 8293);
+        at = 18;
+    } else {
+        __mind_store_i64(m, 8101820029264490607);
+        __mind_store_i64(m + 8, rest);
+        __mind_store_i8(m + 16, 32);
+    }
+    let _n: i64 = nbo_copy_bytes(m + at, buf + ast_span_lo(name), n, 0);
+    __mind_store_i8(m + at + n, 10);
+    __mind_write(2, m, at + n + 1, 0 - 1)
 }

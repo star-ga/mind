@@ -1,0 +1,143 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Second part of the check of the shared slots (nb_opt_again_slots.mind): does each read get the value of the same store as in
+// the old code, on every way of the function?
+//
+// Several old slots have one place in the new frame. A state says for each place which old slot has its value there:
+//   0       no store went there yet on this way, so nobody wrote those old slots either
+//   s       the value of the old slot s
+//   -1      of none
+// A store that stays gives its place to its slot. A store that went leaves an old value there: the place has the value of its
+// slot no longer. A read of the slot s is right when the place says s, or 0. Where two ways meet, two answers that are not
+// equal are -1. The state goes over the runs until nothing changes; it changes in one direction only, so a read that is
+// wrong once is wrong at the end.
+// PART RULE: intrinsics and other parts only.
+
+import nb_opt_again_slots;
+
+// The most words of the states of one function: with more the answer is no.
+pub fn nbsu_most() -> i64 {
+    8388608
+}
+
+// 1 when each read is right. The row of a run in `st`: 0 no way comes to it, 1 to be read, 2 read; then its places.
+pub fn nbsu_ways(x: i64) -> i64 {
+    let runs: i64 = __mind_load_i64(x + 128);
+    let wide: i64 = __mind_load_i64(x + 40) + 1;
+    if (runs + 1) * wide > nbsu_most() {
+        return 0;
+    }
+    let st: i64 = __mind_alloc((runs + 1) * wide * 8);
+    let mut run: i64 = 0;
+    while run < runs {
+        __mind_store_i64(st + run * wide * 8, 0);
+        run = run + 1;
+    }
+    if runs > 0 {
+        __mind_store_i64(nbsc_zero(st, wide), 1)
+    }
+    let mut again: i64 = 1;
+    while again == 1 {
+        again = 0;
+        run = 0;
+        while run < runs {
+            if __mind_load_i64(st + run * wide * 8) == 1 {
+                __mind_store_i64(st + run * wide * 8, 2);
+                let back: i64 = nbsu_run(x, st, run, st + runs * wide * 8, wide);
+                if back < 0 {
+                    return 0;
+                }
+                again = again | back;
+            }
+            run = run + 1;
+        }
+    }
+    1
+}
+
+// Go through one run with a copy of its state, and give the state to the runs behind it. -1 for a wrong read, 1 when a run at
+// or before this one has to be read again.
+pub fn nbsu_run(x: i64, st: i64, run: i64, now: i64, wide: i64) -> i64 {
+    let row: i64 = __mind_load_i64(x + 120) + run * 32;
+    let mut p: i64 = 1;
+    while p < wide {
+        __mind_store_i64(now + p * 8, __mind_load_i64(st + (run * wide + p) * 8));
+        p = p + 1;
+    }
+    let mut u: i64 = __mind_load_i64(row);
+    while u < __mind_load_i64(row + 8) {
+        if nbsu_use(x, now, __mind_load_i64(__mind_load_i64(x + 104) + u * 8)) == 0 {
+            return 0 - 1;
+        }
+        u = u + 1;
+    }
+    let mut back: i64 = 0;
+    if __mind_load_i64(row + 16) == 1 {
+        let _n: i64 = nbsu_give(st + (run + 1) * wide * 8, now, wide);
+    }
+    let to: i64 = __mind_load_i64(row + 24);
+    if to >= 0 {
+        let goal: i64 = 0 - __mind_load_i64(__mind_load_i64(x + 64) + to * 8) - 1;
+        back = nbsu_give(st + goal * wide * 8, now, wide) * (goal <= run) as i64;
+    }
+    back
+}
+
+// One use of an old slot. 0 for a read that gets another value.
+pub fn nbsu_use(x: i64, now: i64, use_of: i64) -> i64 {
+    let s: i64 = use_of / 4;
+    let act: i64 = use_of % 4;
+    let place: i64 = now + __mind_load_i64(__mind_load_i64(x + 88) + s * 8) * 8;
+    if place == now {
+        // each store of the slot went, and nobody reads it
+        return 1;
+    }
+    let has: i64 = __mind_load_i64(place);
+    if act == 1 {
+        __mind_store_i64(place, s);
+        return 1;
+    }
+    if act == 2 {
+        return (has * (has - s) == 0) as i64;
+    }
+    if has * (has - s) == 0 {
+        __mind_store_i64(place, 0 - 1)
+    }
+    1
+}
+
+// The state `now` comes to the run whose row is `to`. 1 when that changes its state.
+pub fn nbsu_give(to: i64, now: i64, wide: i64) -> i64 {
+    let first: i64 = __mind_load_i64(to);
+    let mut changes: i64 = (first == 0) as i64;
+    let mut p: i64 = 1;
+    while p < wide {
+        let a: i64 = __mind_load_i64(to + p * 8);
+        let b: i64 = __mind_load_i64(now + p * 8);
+        if first == 0 {
+            __mind_store_i64(to + p * 8, b)
+        } else {
+            if a != b {
+                changes = changes | nbsu_meet(to + p * 8, a, b);
+            }
+        }
+        p = p + 1;
+    }
+    if changes == 1 {
+        __mind_store_i64(to, 1)
+    }
+    changes
+}
+pub fn nbsu_meet(at: i64, a: i64, b: i64) -> i64 {
+    if a == 0 {
+        __mind_store_i64(at, b);
+        return 1;
+    }
+    if (b == 0) as i64 + (a < 0) as i64 > 0 {
+        return 0;
+    }
+    __mind_store_i64(at, 0 - 1);
+    1
+}

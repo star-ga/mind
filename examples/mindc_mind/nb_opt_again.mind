@@ -1,0 +1,130 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The last steps of a function, each with its check. They stand behind the proof of the final code (nbh_proof), so the proof
+// does not see them:
+//   nbag_framed   the shared slots and the moves that go (nbsl_share), then the check of a large frame against the end of the
+//                 stack (nb_frame_probe). Read again by nb_opt_again_slots.mind and by nbag_opens here.
+//   nbag_packed   the short forms (nbpk_pack). Read again by nb_opt_again_pack.mind.
+// When a check says no, the function keeps the code from in front of its step, and `opt.dropped move NAME` or `opt.dropped
+// form NAME` stands on fd 2. The build goes on: that code is right, and slower or longer. The code in front of the shared slots
+// is the one that the proof read. There is no such way back for the check of a large frame, so a function whose first bytes are
+// not right has no code: the build stops with `opt.refused frame NAME`.
+// PART RULE: std.* and other parts only.
+
+import std.string;
+import nb_frame;
+import nb_opt_again_pack;
+import nb_opt_again_slots;
+import nb_opt_drop;
+import nb_opt_pack;
+import nb_opt_slots;
+
+// `code` with its slots shared and the check of a large frame, or no code. Its `sub rsp,frame` stands at `off`; `blocks`:
+// nbfb_note; `full` = 1 at the level full. A component build (ctx) keeps the places of its records.
+pub fn nbag_framed(code: String, off: i64, frame: i64, ctx: i64, blocks: i64, full: i64, buf: i64, node: i64) -> String {
+    let n: i64 = string_len(code);
+    let old: i64 = nbag_copy(string_addr(code), n);
+    let small: i64 = if ctx == 0 {
+        nbsl_share(code, off, frame, blocks, full)
+    } else {
+        frame
+    };
+    let out: String = nb_frame_probe(code, off, small);
+    if nbag_right(old, out, off, n, frame, small, blocks) == 1 {
+        return out;
+    }
+    let _t: i64 = nbdr_named(nbdr_move(), buf, node);
+    let _b: i64 = nbag_bytes(string_addr(code), old, n);
+    let back: String = nb_frame_probe(code, off, frame);
+    if nbag_right(old, back, off, n, frame, frame, blocks) == 1 {
+        return back;
+    }
+    let _r: i64 = nbdr_refused(buf, node);
+    string_new()
+}
+
+// The n bytes at p, copied.
+pub fn nbag_copy(p: i64, n: i64) -> i64 {
+    let to: i64 = __mind_alloc(n + 16);
+    let _b: i64 = nbag_bytes(to, p, n);
+    to
+}
+pub fn nbag_bytes(to: i64, from: i64, n: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i + 8 <= n {
+        __mind_store_i64(to + i, __mind_load_i64(from + i));
+        i = i + 8;
+    }
+    while i < n {
+        __mind_store_i8(to + i, __mind_load_i8(from + i));
+        i = i + 1;
+    }
+    0
+}
+
+// 1 when `out` with a frame of `small` bytes does the work of the n bytes at `old` with a frame of `frame` bytes.
+pub fn nbag_right(old: i64, out: String, off: i64, n: i64, frame: i64, small: i64, blocks: i64) -> i64 {
+    let new: i64 = string_addr(out);
+    if nbag_opens(new, string_len(out), off, n, small) * nbsc_equal(old, new, off) == 0 {
+        return 0;
+    }
+    if (small > frame) as i64 + (small % 16 != frame % 16) as i64 > 0 {
+        return 0;
+    }
+    if small == frame {
+        if nbsc_equal(old + off + 7, new + off + 7, n - off - 7) == 1 {
+            return 1;
+        }
+    }
+    nbsc_right(old, new, off + 7, n, frame / 8, small / 8, blocks)
+}
+
+// 1 when the frame is opened right: sub rsp,small = 48 81 EC id. From 4096 bytes on a jump stands there and goes to 45 bytes
+// behind the function:
+//   +0 mov r11d,small ; +6 sub rsp,4096 ; test [rsp],rsp ; +17 sub r11,4096 ; cmp r11,4096 ; ja +6 ; +33 sub rsp,r11 ;
+//   test [rsp],rsp ; +40 jmp back
+// So rsp goes down by 4096 until 4096 bytes or less are left, then by the rest, and each page is touched.
+pub fn nbag_opens(new: i64, len: i64, off: i64, n: i64, small: i64) -> i64 {
+    let at: i64 = new + off;
+    if small < 4096 {
+        return (len == n) as i64 * nbag_is(at, 15499592, 3) * nbag_is(at + 3, small, 4);
+    }
+    let t: i64 = new + n;
+    let goes: i64 = (len == n + 45) as i64 * nbag_is(at, 233, 1) * nbag_is(at + 1, n - off - 5, 4) * nbag_is(at + 5, 37008, 2);
+    let first: i64 = nbag_is(t, 47937, 2) * nbag_is(t + 2, small, 4) * nbag_is(t + 6, 68734976328, 7) * nbag_is(t + 13, 606373192, 4);
+    let round: i64 = nbag_is(t + 17, 68734910793, 7) * nbag_is(t + 24, 68735959369, 7) * nbag_is(t + 31, 58743, 2);
+    let last: i64 = nbag_is(t + 33, 14428492, 3) * nbag_is(t + 36, 606373192, 4) * nbag_is(t + 40, 233, 1) * nbag_is(t + 41, off + 7 - n - 45, 4);
+    goes * first * round * last
+}
+// 1 when the `size` bytes at p, up to 7, are the number v.
+pub fn nbag_is(p: i64, v: i64, size: i64) -> i64 {
+    let mask: i64 = (1 << (size * 8)) - 1;
+    ((__mind_load_i64(p) & mask) == (v & mask)) as i64
+}
+
+// `code` in its short forms. The rows c0 .. c1 of `calls` (3 words, the place of the rel32 first) are its calls. When the check
+// says no, the rows name the places of the long code again.
+pub fn nbag_packed(code: String, calls: i64, c0: i64, c1: i64, buf: i64, node: i64) -> String {
+    let places: i64 = __mind_alloc((c1 - c0) * 8 + 8);
+    let mut c: i64 = c0;
+    while c < c1 {
+        __mind_store_i64(places + (c - c0) * 8, __mind_load_i64(calls + c * 24));
+        c = c + 1;
+    }
+    let out: String = nbpk_pack(code, calls, c0, c1);
+    if string_addr(out) == string_addr(code) {
+        return code;
+    }
+    if nbsx_right(string_addr(code), string_len(code), string_addr(out), string_len(out), calls, c0, c1, places) == 1 {
+        return out;
+    }
+    c = c0;
+    while c < c1 {
+        __mind_store_i64(calls + c * 24, __mind_load_i64(places + (c - c0) * 8));
+        c = c + 1;
+    }
+    let _t: i64 = nbdr_named(nbdr_form(), buf, node);
+    code
+}

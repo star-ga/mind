@@ -79,7 +79,8 @@ COMPILER_COMPONENTS: tuple[str, ...] = tuple("examples/mindc_mind/" + name for n
     "nb_opt_cols_check_rows.mind", "nb_opt_cols_check_head.mind", "nb_opt_cols_check_field.mind", "nb_opt_cols_check_module.mind", "nb_opt_cols_check_state.mind", "nb_opt_cols_check_round.mind", "nb_opt_cols_check.mind",
     "nb_opt_addr.mind", "nb_opt_addr_mem.mind", "nb_opt_addr_check.mind", "nb_opt_cast.mind", "nb_opt_cast_check.mind", "nb_opt_home_term.mind", "nb_opt_home_read.mind", "nb_opt_home_held.mind", "nb_opt_home_step.mind",
     "nb_opt_home_cvt.mind", "nb_opt_home_exec.mind", "nb_opt_home_blocks.mind", "nb_opt_home_told.mind", "nb_opt_home_same.mind", "nb_opt_home_flow.mind", "nb_opt_pack_same.mind", "nb_opt_moves_regs.mind", "nb_opt_moves.mind", "nb_opt_slots_live.mind", "nb_print_call.mind", "nb_opt_home_exec2.mind",
-    "nb_value_gap.mind", "nb_open_way.mind", "nb_open_end.mind", "nb_array_shape.mind"))
+    "nb_value_gap.mind", "nb_open_way.mind", "nb_open_end.mind", "nb_array_shape.mind",
+    "nb_opt_again.mind", "nb_opt_again_block.mind", "nb_opt_again_frame.mind", "nb_opt_again_pack.mind", "nb_opt_again_read.mind", "nb_opt_again_slots.mind", "nb_opt_again_ways.mind"))
 # The row rule (nb_opt_rows.mind): its parts, for a driver row that names them in `parts`.
 ROW_RULE_PARTS: tuple[str, ...] = tuple("examples/mindc_mind/nb_opt_rows%s.mind" % name for name in (
     "_env", "_form", "_walk", "_seek", "_test", "_cond", "", "_line", "_run", "_trial", "_check", "_verdict", "_make", "_ops", "_read", "_code", "_emit"))
