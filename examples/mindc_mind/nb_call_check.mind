@@ -3,7 +3,7 @@
 // Part of the MIND project (Machine Intelligence Native Design).
 //
 // The rows of the calls of an image, held against what its functions wrote. Nothing here uses a function of the steps that move
-// them (nb_print_call.mind, nb_stop_call.mind).
+// them (nb_print_call.mind, nb_stop_call.mind). The distances of the finished image are read in nb_call_walk.mind.
 //
 // Between the lowering of a function and the last step, the 4 bytes of the distance of each call hold a mark: of a call of a
 // function the place of its name in the source, of a block of `print` its bytes 4 to 7, which tell a text from a number. So
@@ -99,6 +99,18 @@ pub fn nbzr_callee(names: i64, n_fns: i64, buf: i64, lo: i64, hi: i64) -> i64 {
         i = i + 1;
     }
     0 - 1
+}
+// The end of the last function has the place behind the ones of the functions.
+pub fn nbzr_end(starts: i64, n_fns: i64, end: i64) -> i64 {
+    __mind_store_i64(starts + n_fns * 8, end);
+    0
+}
+// The file, or nothing when its calls are not right.
+pub fn nbzr_file(file: String, right: i64) -> String {
+    if right == 1 {
+        return file;
+    }
+    string_new()
 }
 // The key of the refusal on fd 2: `opt.print.call`. The answer is 0.
 pub fn nbzr_say() -> i64 {

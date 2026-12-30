@@ -182,8 +182,9 @@ The calls of an image are counted and followed, at both levels. `nb_made.mind`: 
 stops that they make, and the steps count what became a call and what stands as it was; another sum is no image. Between the end of
 a function and the last step the distance of a call holds a mark: the place of the name of the function, or bytes of the block that
 stood there. `nb_call_check.mind` holds each row against its mark and follows each call of a routine of `print` from the mark
-(`opt.print.call`). None
-of the two uses a function of the steps that write or move the calls.
+(`opt.print.call`). `nb_call_walk.mind` reads the finished image by instructions: each call has a row and comes to the start of the
+function that the row names, or it has none and comes to a routine of `print`; as many calls as rows (`opt.refused call NAME`). None
+of the three uses a function of the steps that write or move the calls.
 
 `nb_stop_call.mind` does the same for code that runs only when a program stops, at the level full alone: the block of an
 `assert` that fails (38 bytes and its line) becomes the address and the length of the rest of its line and a jump. One
@@ -671,11 +672,12 @@ line every program builds to the same bytes as before the parts existed.
   through the checks of that level, and the build goes on. The compiler writes the key of the
   check and `opt.level.off NAME` on stderr. `mindc build` prints the number and the names,
   and with `--verbose` also the number 0. A row of the tests with such a line is red, so the
-  number is 0 for all programs that we hold. Five refusals have no way back:
+  number is 0 for all programs that we hold. Six refusals have no way back:
   `opt.home.image` (the final code is not proven; in a test compiler alone, else `opt.dropped home`), `opt.inline.source`
   (a rewrite changed the declared body, so the form of the level Off is lost too), `opt.print.call` (a call does not
   come to its routine, `nb_print_call.mind`), `opt.stop.call` (a place that stops does not lead to its routine and its line,
-  `nb_stop_call.mind`), and `opt.unused.call` (the code calls a function that was left out:
+  `nb_stop_call.mind`), `opt.refused call NAME` (a call of the finished image has no row, or not the target of its row,
+  `nb_call_walk.mind`), and `opt.unused.call` (the code calls a function that was left out:
   `nb_opt_unused.mind` writes such a function behind the others, so the line never comes).
 - `nb_opt_drop.mind`: the line `opt.dropped RULE PLACE` for a rule for loops (`rows`, `fill`, `keep`, `test`, `turn`)
   whose second reading says no: the function keeps the text as written. And for the register homes: `home` when

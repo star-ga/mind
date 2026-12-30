@@ -10,7 +10,7 @@
 # of the turned loop alone sees it: it says `opt.dropped turn PLACE` for each loop with the fault, which then stands as written.
 # native_print: such a fault stands in the mask of the registers that the blocks of `print` write (program:function), in the way of a finished place into a
 # call (program:call, its check says `opt.dropped call NAME PLACE` and the block stands there), in the distance of the call, in its row, in a place without a row or in
-# the owners of the rows (program:refused, `opt.print.call`).
+# the owners of the rows (program:refused, `opt.print.call`), or in the distances and the rows of the calls of functions (`opt.refused call NAME`).
 # native_stop: such a fault stands in the way of a finished place that stops into a jump (program:call, the block stands there), or in the address, the
 # length or the distance of the finished image (program:refused, `opt.stop.call`).
 # `blind` holds for the named faults of its own folder.
@@ -73,6 +73,7 @@ native_print	blind	        if proof == 1 {\n            return nbh_framed(hp, fi
 native_print	blind	    if nbpc_site_ok(base, n, p, len, behind) == 0 {	    if nbpc_site_ok(base, n, p, len, behind) == 2 {	
 native_print	blind	            ok = ok * nbzr_print(base, n, at, mark);	            ok = ok * (nbzr_print(base, n, at, mark) + 1);	
 native_print	blind	    if ok * nbzm_right(rod, nc - rows) * nbzr_calls(base, calls, rows, owner, starts) == 0 {	    if ok < 0 {	
+native_print	blind	buf: nbzr_file(elf, right)	buf: nbzr_file(elf, 1)	
 native_print	mask_rcx	    let two: i64 = nbhd_gp(1) | nbhd_gp(11);	    let two: i64 = nbhd_gp(11);	yes_registers:many
 native_print	mask_r11	    let two: i64 = nbhd_gp(1) | nbhd_gp(11);	    let two: i64 = nbhd_gp(1);	yes_registers:many
 native_print	fill_short	nbpc_fill(base + p + 5, len - 5)	nbpc_fill(base + p + 5, len - 13)	yes_texts:call yes_places:call
@@ -84,11 +85,18 @@ native_print	kind_row	    __mind_store_i64(row + 16, kind);\n	    __mind_store_i
 native_print	kind_zero	    __mind_store_i64(row + 16, kind);\n	    __mind_store_i64(row + 16, 0);\n	yes_texts:refused yes_number_only:refused
 native_print	no_row	    __mind_store_i64(row + 16, kind);\n    1\n	    __mind_store_i64(row + 16, kind);\n    1 - kind\n	yes_texts:refused yes_number_only:refused
 native_print	owners	            __mind_store_i64(owner + stay * 8, who);\n		yes_places:refused
+native_print	call_long	    let rel: i64 = callee_start - next;	    let rel: i64 = callee_start - next + 1;	yes_places:refused yes_registers:refused
+native_print	call_before	    let callee_start: i64 = __mind_load_i64(starts + callee_idx * 8);	    let callee_start: i64 = __mind_load_i64(starts + (callee_idx - (callee_idx > 1) as i64) * 8);	yes_places:refused
+native_print	call_middle	    let rel: i64 = callee_start - next;	    let rel: i64 = callee_start - next + 24;	yes_places:refused yes_registers:refused
+native_print	call_other	    let lo: i64 = __mind_load_i64(calls + (c * 3 + 1) * 8);\n    let hi: i64 = __mind_load_i64(calls + (c * 3 + 2) * 8);\n    if lo < 0 {\n        return 0;	    let other: i64 = (c / 2) * 2 + 1 - c % 2;\n    let lo: i64 = __mind_load_i64(calls + (other * 3 + 1) * 8);\n    let hi: i64 = __mind_load_i64(calls + (other * 3 + 2) * 8);\n    if lo < 0 {\n        return 0;	yes_places:refused
+native_print	call_left_out	    let mut c: i64 = c0;\n    while c < total_calls {	    let mut c: i64 = c0 + 1;\n    while c < total_calls {	yes_places:refused yes_registers:refused
+native_print	row_left_out	nb_poison_merge(rows, acc.next_id)), last_id: 0, ncalls: rows };	nb_poison_merge(rows, acc.next_id)), last_id: 0, ncalls: rows - 1 };	yes_places:refused yes_registers:refused
 native_stop	off	    if nbr_full(flags) == 0 {\n        return 0;\n    }\n    if ctx != 0 {\n        return 0;\n    }\n    if state < 0 {	    if nbr_full(flags) < 2 {\n        return 0;\n    }\n    if ctx != 0 {\n        return 0;\n    }\n    if state < 0 {	
 native_stop	blind	    if nbzc_site_ok(copy, n, p, old, number, behind) == 1 {	    if nbzc_site_ok(copy, n, p, old, number, behind) >= 0 {	
 native_stop	blind	    if nbzs_find(w) != nbzs_g(w, 14) {	    if nbzs_find(w) < 0 {	
 native_stop	blind	        if __mind_load_i64(place + 8) * nbpr_is(at, 0) == 1 {	        if __mind_load_i64(place + 8) * nbpr_is(at, 0) == 2 {	
 native_stop	blind	    if ok * nbzm_right(rod, nc - rows) * nbzr_calls(base, calls, rows, owner, starts) == 0 {	    if ok < 0 {	
+native_stop	blind	buf: nbzr_file(elf, right)	buf: nbzr_file(elf, 1)	
 native_stop	blind	            ok = ok * nbzc_meets(	            ok = ok * 0 + 1 + 0 * nbzc_meets(	
 native_stop	length	    __mind_store_i32(at + 8, len - 76);	    __mind_store_i32(at + 8, len - 76 - (number == 2) as i64);	yes_two:call yes_places:call
 native_stop	address	rest - at + 6)	rest - at + 7)	yes_two:refused yes_places:refused

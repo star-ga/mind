@@ -324,8 +324,9 @@ pub fn nbzs_move(w: i64) -> i64 {
         __mind_store_i64(nbzs_g(w, 2) + c * 24, __mind_load_i64(nbzs_g(w, 12) + c * 8));
         c = c + 1;
     }
+    // The word behind the last function holds its end (nbzr_end).
     let mut f: i64 = 0;
-    while f < nbzs_g(w, 6) {
+    while f <= nbzs_g(w, 6) {
         let start: i64 = nbzs_g(w, 5) + f * 8;
         if __mind_load_i64(start) >= 0 {
             __mind_store_i64(start, __mind_load_i32(nbzs_g(w, 7) + __mind_load_i64(start) * 4) - 1)
