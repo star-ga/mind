@@ -446,6 +446,21 @@ fn a_lone_function_without_pub_keeps_its_calls() {
         let test = format!("import a;\n{head}#[test]\nfn t() {{ assert {call} == {want}; }}\n");
         tested(&format!("{row}_test"), &test, files, 1);
     }
+    // The function of the file itself, without `pub` and with another count than the one of std.
+    let own = "import std.json;\nfn push(x: i64) -> i64 { return x + 3; }\n";
+    both(
+        "own_other_count",
+        &main_of(own, "print(push(4));"),
+        &[],
+        "7",
+    );
+    warned(
+        "own_other_count",
+        &main_of(own, "print(push(4));"),
+        &[],
+        "",
+        "",
+    );
     // The call that std takes means std, and nothing is said.
     let body = "let v: array<i64> = [1, 2, 3]; print(vec_len(v));";
     let main = main_of("import a;\n", body);

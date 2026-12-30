@@ -81,6 +81,12 @@ impl super::ModuleTable {
         self.modules.map.values().any(has)
     }
 
+    /// Is the program one file?
+    pub(crate) fn stands_alone(&self) -> bool {
+        let of_program = |path: &&String| !path.starts_with("std.");
+        self.modules.map.keys().filter(of_program).count() == 1
+    }
+
     /// Has one a function or a constant without `pub` whose name `is` takes?
     pub(crate) fn any_unshown(&self, is: impl Fn(&str) -> bool) -> bool {
         let program = |m: &&ModuleExports| !m.module_path.starts_with("std.");

@@ -62,6 +62,10 @@ pub(super) fn drop_private(
     {
         return;
     }
+    // A file that is checked alone has no name here: each function of the program is its own.
+    if owner.is_none() && table.stands_alone() {
+        return;
+    }
     let item = |module: &str| {
         let mut all = imports.into_iter().flatten();
         module.rsplit('.').next() != Some(name)
