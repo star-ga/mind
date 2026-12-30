@@ -30,6 +30,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The semantic profile has a version.** The head of `docs/semantic-profile.tsv` holds a number and the hash of the cells. `python3 scripts/semantic_profile.py --write` gives the next number when a cell changed, and `--check` is red when a cell changed and the number did not. `std.detmath` and `std.string` read `works` on MLIR x86-64 in it.
 - **Each system of a release compares the `trace_hash` of one table of programs.** It compiles each program with its own `mindc`; one changed byte in one body is red.
 
+**The standard library**
+
+- **`abs`, `min`, `max`, `clamp`, `pow` and `gcd` build without an import, on both back ends.** All six take `i64`; `abs`, `min`, `max` and `clamp` take `f64` too. 0.10.8 refused `min`, `gcd` and `clamp` (E2003), and a build with `abs`, `max` or `pow` ended in an error. The integers wrap, and `pow` with an exponent below 0 ends the program with the status 79. A function of the program with one of these names wins. docs/number-functions.md has the rules.
+- **`std.string` writes an `f64` as text.** `string_from_f64(x)` is the shortest text that reads back to the same bits: `0.1`, `-0.0`, `inf`, `NaN`. `string_from_f64_places(x, places)` has 0 to 17 digits behind the point, and a half goes to the even digit: `0.125` with 2 places is `0.12`.
+- **New modules for text: `std.string_edit` (trim, replace, repeat, case, pad, hex, split, join, lines), `std.string_text` (order, search, classes of bytes, integers), `std.string_utf8` (characters and lines as indexes) and `std.string_f64_parse` (`string_parse_f64`, a text to the nearest `f64`).**
+- **`write_text(path, text)` and `make_dirs(path)` of std.fs take a `String` and give a `bool`.** `write_text` creates or empties the file and is `true` when every byte is written. `make_dirs` makes the missing parents too and is `true` when a folder stands at the path.
+- **The native back end builds `exists`, `is_dir`, `is_file`, `fs_stat`, `write_string`, `append_string` and `fs_mkdir` of std.fs, and `string_slice_from` of std.string.** 0.10.8 refused them.
+- **`tcp_limit_wait(s, seconds)` of std.net limits the wait of each later read and write on a stream.** It gives 1, or 0 when `seconds` is below 1 or the system does not take the limit. A `tcp_read` that waits longer gives -1.
+- **`https_error_name(code)` and `https_error_text(code)` of std.https give the name of an error code and one sentence with a hint.** `https_error_name(0 - 5)` is "https_err_tls". `https_err_no_tls13()` is the new code -20.
+- **`std.p256_ecdh` is the key exchange on the curve NIST P-256.** `p256ct_pick_scalar` takes a private key from 64 random bytes, `p256ct_public` writes the public key (65 bytes) and `p256ct_shared` the shared secret (32 bytes). Each gives 1, or 0 when it refuses its input: a private key outside 1 to n-1, or a point of the other side that has a wrong form or is not on the curve. Compare the result with 1 before you read the output.
+- **The TLS 1.3 client offers secp256r1 and can put the hybrid group first.** `tls13c_init` takes the flag 4, which lists secp256r1 (its key share goes out when the server asks with a HelloRetryRequest), and the flag 16, which with 1 puts X25519MLKEM768 in front of X25519. 0.10.8 gave -1 for both. The ClientHello of the flags 0, 1, 8 and 9 has the same bytes as before. `tls13c_entropy_need(4)` is 160, 64 bytes more than without the flag.
+- **`std.tls13_client_kex` is new: the groups, the retry key and the traffic keys of the TLS 1.3 client.** It has `tls13c_group_secp256r1()`, `tls13c_err_version()`, `tls13c_hrr_group`, `tls13c_p256_share`, `tls13c_sh_pre13` and `tls13c_x25519_copy`. `tls13c_is_hrr`, `tls13c_apply_hrr_transcript`, `tls13c_derive_key_n`, `tls13c_handshake_secret`, `tls13c_derive_hs_keys` and `tls13c_derive_app_keys` stand there now; a program that imports `std.tls13_client_hello` calls them as before. std.tls13_record gives its rules as `tls13_rec_length_ok`, `tls13_rec_sendable` and `tls13_rec_inner`.
+
 ### Changed
 
 Programs that build with 0.10.8 and give another value or another answer. Each line: the rule, and the form to write.
@@ -69,6 +82,19 @@ Programs that build with 0.10.8 and give another value or another answer. Each l
 - **One module name of a project means one file.** Two files with one module path, and an import that fits two files, are refused with `E2046` and both names: write the whole path, `import net.codec;`, or rename one of the two. An import is accepted when the name that the program reads from it is in one of the files only, or has the same code in each and that code reads no other name.
 - **`lib.mind` or `mod.mind` beside `main.mind` is accepted by every command**, with and without a `sources` list, while no file imports their folder.
 - **A `.git` of another account, or in a folder that others can write, no longer stops a build.** It bounds no project, and the build names it in a note. A `Mind.toml` like that is still refused where it would govern.
+
+**The standard library**
+
+A right call of these functions gives another answer than in 0.10.8.
+
+- **`arena_remaining` of std.arena gives the largest size that `arena_alloc` takes.** After `arena_new(100)` and a request of 1 byte it is 88; 0.10.8 gave 92, the capacity less the used bytes. A new `arena_new(100)` gives 96, and it gave 100. For the free bytes write `arena_cap(a) - arena_used(a)`.
+- **`evd_load` and `evd_load_parent` of std.evidence_mic give `mrec_e_type()` (-16) for a count, dropped, records or digest field of another type.** 0.10.8 gave `mrec_e_not_found()` (-15), which now means only that the field is not there. The record is refused as before.
+- **`jv_dump_canonical` of std.json_canon writes a number with an exponent as its integer: `1e2` is `100`.** `jv_dump_pretty_py` gives 0 for such a number, and `jv_dump_canonical` gives 0 when the value is no integer, as `1.5e0`. In 0.10.8 `jv_parse` already refused each number with an exponent. Test the result for 0, or write the number without an exponent.
+- **A request of std.https to a server without TLS 1.3 gives the error -20, `https_err_no_tls13()`.** It is the code when the first answer is a ServerHello of TLS 1.2 or older, or the alert protocol_version. 0.10.8 gave -5, `https_err_tls()`. The TLS client below gives `tls13c_err_version()`, -21, for the same answer; 0.10.8 gave -6 or -7. A caller that compares with -5 must also compare with -20.
+- **The requests of std.https offer X25519MLKEM768, X25519 and secp256r1, in this order.** 0.10.8 offered X25519 only, and a server without it gave the error -5. The first message of the client is larger now, because it carries a key share for the first two groups.
+- **`tls13c_parse_server_hello` of std.tls13_client_hello gives -21, `tls13c_err_version()`, for a ServerHello of TLS 1.2 or older that shows nothing of TLS 1.3.** 0.10.8 gave -6 or -20 for it. A caller that compares the code with -6 or -20 must ask for -21 too.
+- **The error of a broken certificate behind the first one comes last in `x509_verify_server_chain`.** A chain with such a certificate and a wrong host name gives -8; 0.10.8 gave -1. The error of the broken certificate is the result only when no good path is left and that certificate can be the missing issuer. Test for `!= 0`, not for one code.
+- **`x509_path_search` of std.x509_path takes a `path` of 8 positions, 64 bytes, and a `depth` of 1 to 8.** Another depth gives -13. It reads and writes all 8 positions; 0.10.8 touched only the positions that it reached. Reserve 64 bytes.
 
 ### Refused now
 
@@ -122,6 +148,7 @@ Programs that build with 0.10.8 and give another value or another answer. Each l
 - In a shared library: a constant of another file whose value calls a function of the program named `abs`, `min`, `max`, `pow`, `gcd` or `clamp` that the reading file does not see (`lower::imported_constant_call`). Import the module of that function in the reading file too, or write the value in the constant.
 - A constant that means `vec_free` or `vec_zeroed` of std.vec where a function of another file has that name. Give the function another name.
 - A function without `pub` of std.vec, std.map or std.string (E2003). 0.10.8 built none. Call a public function of the module.
+- A call of the C functions `stat`, `lstat`, `opendir`, `readdir` or `closedir` in a file that only has `import std.fs;` (E2003). std.fs does not declare them any more. Call `fs_stat`, `exists` or `read_dir`, or declare the C function in your file: `extern "C" { fn stat(p: *const u8, b: *mut u8) -> i32; }`.
 - A record literal `T { .. }` in a file with two imports that give a `T` with the same field names in another order or with other types (E2002). Write `module.T { .. }`.
 - A read of a field, a `match` and a `print` of a value whose type name its module does not import, where the program has several types of that name (E2001). An operator on it is E2005, and a cast is E2016 where two types of the name give two numbers. Import the module of the type and write `geo.P`; a type of the main file moves into a module of its own that both files import.
 - An import of a folder module, `util/mod.mind`, beside `net/util.mind` with a function of the same name (E2046). Rename one of the two.
@@ -130,6 +157,35 @@ Programs that build with 0.10.8 and give another value or another answer. Each l
 - Two fields of one name in a struct: `struct S { x: i64, x: i64 }` (E2720). 0.10.8 took the first one. Give one of them another name.
 - Two functions of one name in one file (E2720). 0.10.8 built none. Give one of them another name.
 - A function with the name of an `extern` function of the same file: `extern "C" { fn labs(x: i64) -> i64; }` beside `fn labs(x: i64) -> i64 { .. }` (E2720). Give your function another name, or take the `extern` declaration away.
+
+**The standard library**
+
+These calls gave a value in 0.10.8. Each line names what the function gives now.
+
+- A count below 0 ends the program with the status 77 in `file_read`, `file_write`, `read_stdin_bytes`, `print_bytes` and `eprint_bytes` of std.io. `print_bytes(p, -1)` gave 0 and wrote nothing. Ask `count > 0` before the call.
+- A number below 0 ends the program with the status 77 in `tui_cursor_up`, `tui_cursor_down`, `tui_cursor_forward`, `tui_cursor_back`, `tui_scroll_up`, `tui_scroll_down` and as the length in `tui_text_render` of std.tui. `tui_cursor_up(s, -3)` wrote `-3` into the sequence. To move the other way, call the function of the other direction.
+- `std_wipe_free` of std.arena takes a size of 0 or more. A size below 0 ends the program with the status 77.
+- `fdopendir` of std.posix with a descriptor that cannot be listed: one that was opened with `O_PATH` gives -9, and one of a folder that was removed gives -2. 0.10.8 gave a handle, and `readdir` gave the error later. Test the result of `fdopendir` for a number below 0.
+- `hpack_decode` of std.hpack refuses a change of the table size behind the first field of a block: it gives -1. RFC 7541 allows the change only at the start of a block. A block length below 0 gives -1 too. A block that starts with such a change is read as before.
+- `http_get` and `http_post` of std.http check the request before they connect, and give 0 for a part that is not right. The path begins with `/`; the path and the host hold only visible ASCII bytes: write `%20` for a blank. The content type holds only ASCII bytes without control bytes. The extra headers are whole lines, `Name: value` and `\r\n`, the last line too. They do not name `Host`, `Connection`, `Content-Length`, `Transfer-Encoding`, `TE`, `Trailer`, `Upgrade` or `Expect`, and in a POST not `Content-Type`: take these lines out, the client writes the ones that it needs.
+- `http_get` and `http_post` of std.http give 0 for a response that has no single reading. The status line is `HTTP/1.0` or `HTTP/1.1`, a blank and a code from 100. Each header line has a name without blanks and a colon; a folded line is refused. One `Content-Length` of 1 to 18 digits stands in the response, and no `Transfer-Encoding` of any kind.
+- `http_get` and `http_post` of std.http have bounds: a header block of 32,768 bytes, a body of 256 MiB, and 120 seconds for each read or write. Past one of them the call gives 0. 0.10.8 had no bound. The bounds are fixed: for a larger body or a slower server, use `tcp_connect`, `tcp_write` and `tcp_read` of std.net.
+- The TLS client of std.https refuses a handshake record without content (RFC 8446, 5.1). The request gives the error -5, `https_err_tls()`.
+- `tls13_record_seal` of std.tls13_record writes only a record that a peer may send. The content type is 21 (alert), 22 (handshake) or 23 (application data), and only type 23 may have no content. Every other call ends the program with the exit status 77; 0.10.8 wrote the record. Ask `tls13_rec_sendable(content_len, inner_type)` first where the type comes from outside.
+- `tls13c_record_seal` of std.tls13_client_api gives -1 for a content type other than 21, 22 and 23, and for an alert or a handshake record with no content. 0.10.8 wrote the record and gave its length.
+- `tls13_record_open` and `tls13c_record_open` refuse an encrypted record that TLS 1.3 forbids: -1. The encrypted part is 17 to 16401 bytes with its padding, the content type is 21, 22 or 23, and an alert or a handshake record is not empty.
+- An RSA key with a public exponent above 2147483647: `rsa_pss_verify_sha256` and `tls13_hs_rsa_pss_verify` of std.rsa_pss, `rsa_pkcs1_sha256_verify` and `x509_verify_self_signed` give 0, and `x509_verify_cert_sig` gives -14. Use a key whose exponent is odd and from 3 to 2147483647, such as 65537.
+- A certificate that does not have the fields of RFC 5280 in their form (`x509_parse_full` gives -1): a written version 1, extensions without version 3, a serial number that is not in its shortest form, a Validity that is not two times, a name that is not a list of non-empty sets, a parameter behind an ECDSA signature algorithm, one other than NULL behind an RSA one, or a field behind the key that is not `[1]`, `[2]` or `[3]`, each once and in this order. A trust anchor like that is skipped, and a chain that needs it gives -7. Issue the certificate again.
+- An EC key with a field behind its curve or behind its key, or with a key that is not in whole bytes: `x509_parse_full` gives -14.
+- A certificate time that does not exist, as 30 February, and the second 60: `x509_time_unix` gives 1 and the certificate does not parse (-1). A leap second is refused too.
+- An extension that is not in its form (`x509_parse_extensions` gives -1, `x509_ext_basic_constraints`, `x509_ext_key_usage`, `x509_ext_eku` and `x509_ext_san` give 1): the same extension twice, a BOOLEAN other than 0x00 and 0xFF, bytes behind the value, a path length without `cA` TRUE or not in its shortest form, a key usage without a set bit or with a set unused bit, an empty extended key usage or one with an entry that is no OID, and an empty alternative name. Write a path length only in a CA certificate.
+- A certificate with more than 1000 extensions: `x509_parse_extensions`, `x509_parse_full` and the chain check give -18.
+- A server certificate whose key usage has `keyCertSign` and that is no CA: `x509_verify_server_chain` gives -11. Issue it with `digitalSignature` and without `keyCertSign`; the new `x509_leaf_key_usage` answers this for one record.
+- A wildcard with one label behind the star: `x509_dns_match` gives 0 for `*.test` and `a.test`, and 0.10.8 gave 1. Name the hosts in the certificate, or use two labels, `*.lab.test`.
+- A DNS name with a dot at its end, with more than 253 bytes, with a label of more than 63 bytes, or with a byte other than a letter, a digit, `-`, `_` and the dot: `x509_dns_match` and `x509_san_match` give 0 for it, in the certificate and as the host. Pass `example.com`, not `example.com.`.
+- A name constraint whose DNS base is not a DNS name (`x509_check_name_constraints` gives -1), and a certificate with a DNS name that is none below a CA with name constraints (-17). One dot in front of a base stays accepted.
+- A length that is not in its shortest form, as DER asks: `der_tlv` and `x509_sub_tlv` give 1, and `x509_parse`, `x509_parse_full` and `x509_verify_self_signed` refuse the certificate. `tls13c_parse_certificate` gives -17 for such a certificate of the server.
+- A chain whose RSA checks need more work than 64 checks with the exponent 65537: the chain check gives -13, as it does past 64 checks.
 
 ### Changes in 0.11 (warning now)
 
@@ -207,6 +263,15 @@ These forms build with a warning. They keep the value that they have in 0.10.8 w
 - **`a == b == c`, `!c == d` and `c == (x < 1.0)` with a `bool` parameter build with MLIR.** They ended in an error of the MLIR tools.
 - **`mindc fmt` ends at once with a message when a folder holds a pipe with the name of a source.** It waited without end.
 - **`mindc check` of a large package is faster.**
+- **`print_bytes` and `eprint_bytes` of std.io write all bytes.** When the system takes a part of them, the next write goes on behind it, and the result is the number of bytes written. 0.10.8 made one write and gave the part. When the first write fails, the result is its negative answer, as before.
+- **`jv_dump_canonical` and `jv_dump_pretty_py` of std.json_canon, and `jv_dump` of std.json, write the least `i64` as `-9223372036854775808`.** 0.10.8 wrote bytes that are no digits.
+- **`hpack_int_decode` of std.hpack reads each integer up to 9223372036854775807.** 0.10.8 gave the status 1, an error, for every integer with a ninth continuation byte. A larger integer and a tenth continuation byte still give 1.
+- **std.http reads a header line without a blank behind the colon, and a value has no blanks around it.** `A:1` is a field with the value `1`, for `http_header_count`, `http_header_name`, `http_header_value` and `http_header_get`; 0.10.8 left it out. `A:  1 ` has the value `1` too; 0.10.8 kept the other blanks. A response with `Content-Length:5` is taken now; 0.10.8 gave 0.
+- **`tls13c_pump` of std.https takes each whole record that waits in the buffer.** It stops only for application data that waits for `tls13c_read_app`. 0.10.8 took at most 64 records in one call and left the others for the next call.
+- **`read_dir` of std.fs gives an empty listing for the address 0**, as `exists`, `fs_stat` and `read_to_string` give their empty answer. 0.10.8 ended with a memory fault.
+- **`remove_recursive` of std.fs removes a tree of any depth that the stack of the program holds.** 0.10.8 gave 0 and left the tree when a path in it was longer than the system takes (4,096 bytes on Linux).
+- **`remove_recursive` of std.fs names each entry by its open folder, and it never opens a link in the tree.** A link in the tree is removed itself.
+- **`x509_verify_server_chain` of std.x509 finds the good path beside a broken certificate.** A certificate behind the first one that does not parse, or that has an algorithm the library does not know, is not used and does not stop the search. 0.10.8 gave its error, for example -1, -2 or -12, for the whole chain. The first certificate, the one of the server, must still parse.
 
 ### Known limits
 
