@@ -17,8 +17,9 @@
 // A tree that fails gives `opt.hoist.unproven` on fd 2 and a body that both ways of
 // the lowering refuse. PART RULE: intrinsics and parts only.
 
-import nb_opt_licm_scan;
 import nb_opt_licm_check;
+import nb_opt_licm_scan;
+import nb_opt_text_check;
 
 // The record: 0 buf, 1 the `(`, 2 new body, 3 lets of the names 0..n, 4 their
 // loops, 5 n, 6 see nbhc_addressed.
