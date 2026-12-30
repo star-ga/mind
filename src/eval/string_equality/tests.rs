@@ -519,3 +519,23 @@ fn integer_slots_given_integers_stay_integer_comparisons() {
     assert!(analysis.refused.is_empty());
     assert!(analysis.rewritten.is_none());
 }
+
+/// A long sum of numbers asks for no element type for each of its parts again: the count grows with
+/// the square of the terms, as one question for each operator reads the terms in front of it.
+// Mutant: `table_result` asks `two_types` before it knows that both sides are tables.
+#[test]
+fn a_long_sum_of_numbers_asks_little_for_element_types() {
+    let asked = |terms: usize| {
+        let sum = vec!["x"; terms].join(" + ");
+        let source = format!("fn f(x: i64) -> i64 {{ return {sum}; }}");
+        let module = crate::parser::parse(&source).expect("the sum");
+        super::tables::ASKED.with(|asked| asked.set(0));
+        assert!(analyze(&module).refused.is_empty());
+        super::tables::ASKED.with(|asked| asked.get())
+    };
+    let counts = [50, 100, 200].map(asked);
+    println!("{counts:?}");
+    assert!(counts[0] > 0, "the control: {counts:?}");
+    assert!(counts[2] <= 5 * counts[1], "{counts:?}");
+    assert!(counts[2] <= 200 * 200 * 4, "{counts:?}");
+}
