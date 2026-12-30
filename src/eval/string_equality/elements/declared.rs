@@ -9,6 +9,8 @@
 
 use crate::ast::{Node, Span, TypeAnn};
 
+use crate::eval::lower::fixed_array_struct::struct_field_width;
+
 use super::super::borders::refused;
 use super::super::facts::{Decls, Env, Fact};
 use super::super::kinds::SCALAR_NAMES;
@@ -217,6 +219,22 @@ impl Decls {
     /// in front when two modules use one name.
     pub(super) fn is_enum(&self, name: &str) -> bool {
         self.knows_enum(name) || self.knows_enum(bare(name))
+    }
+
+    /// Does the field `path` of the record `a`, read in a record `b`, hold a narrower field of `b`
+    /// and what stands behind that one?
+    pub(super) fn reads_two_fields(&self, a: &str, b: &str, path: &[&str]) -> bool {
+        let ([field], Some((x, y))) = (path, self.layout(a).zip(self.layout(b))) else {
+            return false;
+        };
+        let width = |ty: &TypeAnn| struct_field_width(&self.resolve(ty)).0.min(8);
+        let at = x.iter().position(|(name, _)| name == field);
+        at.is_some_and(|at| {
+            let there = self.read_for(&x, &y, at);
+            let next = there.and_then(|there| y.get(there + 1));
+            next.is_some_and(|(_, next)| width(next) < width(&x[at].1))
+                && there.is_some_and(|there| width(&y[there].1) < width(&x[at].1))
+        })
     }
 
     /// Is the chain of fields `path`, read of a record of the type `b` as of one of the type `a`,

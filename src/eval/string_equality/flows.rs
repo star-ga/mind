@@ -230,7 +230,6 @@ impl Decls {
             Some(Some(Ret::Ty(ty))) => {
                 let declared = self.typed_fact(&ty);
                 self.place_slot(&declared, fact, value, env);
-                self.note_handed((owner, None), &declared, value, env);
                 let given = kept_address(declared.clone(), fact);
                 if owner == "main" && given.num() == Num::Address {
                     let text = crate::certain_address::EXIT.to_string();
@@ -290,7 +289,6 @@ impl Decls {
                     let at = out.params.entry(callee.to_string()).or_default();
                     at.insert(index);
                 }
-                self.note_handed((callee, Some(index)), &declared, arg, env);
             }
         } else if let Some(name) = self.project_fn(callee) {
             // Its own module analyses its body and reads this store (see [`super::project`]).

@@ -173,7 +173,7 @@ impl<'a> Walk<'a> {
         }
         walk.flows.unfit = walk.decls.unfit.take();
         walk.flows.kept = walk.decls.kept.take();
-        walk.decls.settle_handed(runs);
+        walk.decls.settle_followed(runs);
         walk.decls.settle_unread(runs);
         let misplaced = walk.decls.misplaced.take();
         walk.refused.extend(misplaced.into_values());

@@ -14,7 +14,7 @@ pub(crate) const LATER_IS_REFUSED: bool = false;
 
 /// The switch of a record of another layout: `true` refuses it at each place, whatever is read of
 /// it. Release 0.10 warns, and refuses it where a line that surely runs uses a field that it
-/// misreads (`elements::certain`, `elements::handed`).
+/// misreads (`elements::followed`).
 pub(crate) const LAYOUT_IS_REFUSED: bool = false;
 
 /// What such a warning adds to the text of the refusal.
