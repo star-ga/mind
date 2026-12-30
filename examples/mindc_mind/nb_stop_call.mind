@@ -20,7 +20,7 @@
 // block, and the address and the length lead to the rest of the line that the block had. The emitter counts the stops that it
 // makes (nb_made.mind), and the step has to find as many: on a no the image stays
 // as it is, and `opt.dropped call NAME` says it with the name of its first function. For a finished jump, address or length that is
-// wrong there is no image: `opt.stop.call`.
+// wrong the program goes back to the level Off: `opt.stop.call`.
 //
 // The record w is in nb_stop_find.mind.
 // PART RULE: std, intrinsics and other parts only.

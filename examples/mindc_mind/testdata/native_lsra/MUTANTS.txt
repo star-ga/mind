@@ -49,7 +49,7 @@
 # then red because of the line `opt.level.off NAME` on stderr, and its FAIL line holds the key of the check too.
 # home_two_in_one, home_over_call: the plan of the HOME lowering gives one register to two values, or leaves a value in
 # a register that a call destroys (opt.home.plan). home_other_register: the final code writes a register that the plan
-# does not name. That one has no way back: it stops the compile (opt.home.image).
+# does not name (opt.home.image). In a test compiler the level Off then writes the function.
 # unused_none: every function is written. unused_blind: the walk over the bodies with their calls in place sees no call.
 # The functions that the code still calls are then written behind the others: the values stay right, the order does not.
 # unused_jump: on top of that no function is written behind the others: the check of the places refuses the program by name.

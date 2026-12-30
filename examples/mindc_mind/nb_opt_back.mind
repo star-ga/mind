@@ -2,7 +2,7 @@
 // Licensed under the Apache License, Version 2.0.
 // Part of the MIND project (Machine Intelligence Native Design).
 //
-// The way back of one function. Under OptLevel::Full each pass has a check that reads its
+// The way back of one function, and of the whole program. Under OptLevel::Full each pass has a check that reads its
 // result again. When a check says no, the word +56 of the function holds nbr_tag_refused(),
 // and nb_lower_fn_routed_ctx in main.mind writes this function in the form of the level Off,
 // through the checks of that level. The build goes on. The other functions keep the level.
@@ -11,12 +11,22 @@
 // is told on fd 2: the key of the check, and then `opt.level.off NAME`. The front end counts
 // these lines, and a row of the tests with such a line is red.
 //
-// One refusal has no way back and stops the compile: `opt.inline.source`, when a rewrite changed the
-// declared body (nb_opt_call_sum.mind). A final code that the proof refuses goes back to the slots
-// too (`opt.dropped home`, nb_lower_fn_home_ctx); only a test compiler (nbhp_test_mode) stops there,
-// with `opt.home.image` (nbr_tag_stop()).
+// A form of the level that is refused for another reason (no room for one more copy of a text) goes
+// the same way: the level Off answers for the function (nbbk_off_answers).
+//
+// THE WHOLE PROGRAM. No program is refused by the level alone. When a compile under the level gives no
+// image, the source is read again and compiled at the level Off (nb_hb_image in main.mind, level 0), and
+// `opt.level.off the whole program` stands on fd 2. What the level Off refuses too is refused with its
+// text. The cases: the memory of the compiler ends (one function of about 60,000 lines), the window of
+// the literals is full (the level puts 400 bytes in front of them), the window of the code is full, and
+// each stop of a check that reads the whole image or finds the declared body changed (`opt.inline.source`,
+// nb_opt_call_sum.mind): the tree is lost then, and the source is not.
+//
+// A final code that the proof refuses goes back to the slots (`opt.dropped home`, nb_lower_fn_home_ctx).
+// Only a test compiler (nbhp_test_mode) refuses it, with `opt.home.image` (nbr_tag_stop()).
 
 import nb_ast;
+import nb_opt_level;
 import nb_opt_regs;
 import nb_opt_note;
 import nb_opt_call_fn;
@@ -57,7 +67,7 @@ pub fn nbbk_body_refused(node: i64, body: i64) -> i64 {
     nbj_refused(body)
 }
 
-// 1 iff a check refused function node: it goes back to the level Off, or the compile stops.
+// 1 iff a check refused function node: it goes back to the level Off, or the whole program does.
 pub fn nbbk_no_code(node: i64) -> i64 {
     let word: i64 = __mind_load_i64(node + 56);
     word == nbr_tag_refused() || word == nbr_tag_stop()
@@ -84,4 +94,97 @@ pub fn nbbk_tell(buf: i64, node: i64, next_id: i64) -> i64 {
     let _n: i64 = nbo_copy_bytes(m + 14, buf + ast_span_lo(name), n, 0);
     __mind_store_i8(m + 14 + n, 10);
     __mind_write(2, m, n + 15, 0 - 1)
+}
+
+// 1 iff the level Off answers for a function that the form of the level refused: `flags` holds the level,
+// `next_id` is the result. A word 1 or 2 at `cell` says that the compiler itself has no room left (0 = there
+// is no such cell): one more try in the same memory ends the same way. Behind the word 4 the level Off still
+// answers for each function, because its answer can hold the key that names the place.
+pub fn nbbk_off_answers(next_id: i64, flags: i64, cell: i64) -> i64 {
+    if (flags & nbo_flag_full()) == 0 {
+        return 0;
+    }
+    if next_id >= 0 {
+        return 0;
+    }
+    if cell == 0 {
+        return 1;
+    }
+    let word: i64 = __mind_load_i64(cell);
+    ((word - 1) * (word - 2) != 0) as i64
+}
+
+// 1 iff no reason stands at `cell`: a key that comes behind the word 4 is the answer, and it is told.
+pub fn nbbk_open(cell: i64) -> i64 {
+    let word: i64 = __mind_load_i64(cell);
+    (word * (word - 4) == 0) as i64
+}
+
+// 1 iff the level Off refused a function (next_id < 0): it refuses the program too, so a second try would only
+// say the same again. Word 4 at `cell` keeps that for nbbk_again. The words 1 to 3 stay: there the room ended.
+pub fn nbbk_final(next_id: i64, cell: i64) -> i64 {
+    if next_id >= 0 {
+        return 0;
+    }
+    if cell != 0 {
+        if __mind_load_i64(cell) == 0 {
+            __mind_store_i64(cell, 4)
+        }
+    }
+    1
+}
+
+// 1 iff `left` bytes (nb_arena_left: what is free above the reserve for the finished file) do not hold the tables of
+// the short forms of a function of `n` bytes under the level: 16 bytes for each byte (nbpk_pack), 16 for the check
+// (nbsx_right), the code and the places of its calls. The compiler would stop there; so it is the refusal for the
+// memory (word 2 at `cell`), and the whole program goes to the level Off, which needs less.
+pub fn nbbk_room_ends(n: i64, flags: i64, left: i64, cell: i64) -> i64 {
+    if (cell == 0) as i64 + ((flags & nbo_flag_full()) == 0) as i64 + (left >= n * 36) as i64 > 0 {
+        return 0;
+    }
+    __mind_store_i64(cell, 2);
+    1
+}
+
+// The level of a module: `said` as the source says, or 0 when the word +200 of `parts` is 0. A component
+// build (ctx) has no second try and writes no such word.
+pub fn nbbk_level(ctx: i64, parts: i64, said: i64) -> i64 {
+    if ctx != 0 {
+        return said;
+    }
+    if __mind_load_i64(parts + 200) == 0 {
+        return 0;
+    }
+    said
+}
+
+// 1 iff the program is compiled again at the level Off: there is no image (`len` bytes), and the source
+// [user_lo, src_len) declares the level. The reason at `cell` goes: it was one of the level, or it is the word 4
+// of nbbk_final, and then there is no second try.
+pub fn nbbk_again(len: i64, buf: i64, user_lo: i64, src_len: i64, cell: i64) -> i64 {
+    if len > 0 {
+        return 0;
+    }
+    if nbo_opt_flags(buf, user_lo, src_len) == 0 {
+        return 0;
+    }
+    if cell == 0 {
+        return 1;
+    }
+    let word: i64 = __mind_load_i64(cell);
+    __mind_store_i64(cell, 0);
+    (word != 4) as i64
+}
+
+// `opt.level.off the whole program` on fd 2, when the level Off gave an image of `len` bytes.
+pub fn nbbk_tell_all(len: i64) -> i64 {
+    if len == 0 {
+        return 0;
+    }
+    let m: i64 = __mind_alloc(32);
+    __mind_store_i64(m, 7311142560392835183);
+    __mind_store_i64(m + 8, 7526676501420256876);
+    __mind_store_i64(m + 16, 2334391207611277413);
+    __mind_store_i64(m + 24, 751363856830263920);
+    __mind_write(2, m, 32, 0 - 1)
 }

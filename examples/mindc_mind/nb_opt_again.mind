@@ -10,7 +10,7 @@
 // When a check says no, the function keeps the code from in front of its step, and `opt.dropped move NAME` or `opt.dropped
 // form NAME` stands on fd 2. The build goes on: that code is right, and slower or longer. The code in front of the shared slots
 // is the one that the proof read. There is no such way back for the check of a large frame, so a function whose first bytes are
-// not right has no code: the build stops with `opt.refused frame NAME`.
+// not right has no code: `opt.refused frame NAME`, and the program goes back to the level Off (nb_opt_back.mind).
 // PART RULE: std.* and other parts only.
 
 import std.string;

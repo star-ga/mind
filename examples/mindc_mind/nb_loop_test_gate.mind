@@ -24,12 +24,12 @@ import nb_opt_licm_facts;
 // ---- the user part ----
 // 1 iff an attribute that says something to a rule for loops stands on the function at `lo`: a `#` behind the end of the
 // item in front (nbrt_says). Comments and texts are passed over. The reading begins at the last line that starts with
-// `}`: no comment and no text holds such a line.
+// `}`, or with the `fn` of a function in front, which ends before `lo`: no comment and no text holds such a line.
 pub fn nbrt_marked(buf: i64, user_lo: i64, lo: i64) -> i64 {
     let mut from: i64 = user_lo;
     let mut p: i64 = lo - 1;
     while p > from {
-        if (__mind_load_i64(buf + p - 1) & 65535) == 32010 {
+        if nbrt_item(__mind_load_i64(buf + p - 1), lo - p) == 1 {
             from = p;
         }
         p = p - 1;
@@ -51,6 +51,14 @@ pub fn nbrt_marked(buf: i64, user_lo: i64, lo: i64) -> i64 {
         p = nbls_gap(buf, nbrt_behind(buf, p, lo), lo);
     }
     hit
+}
+// 1 iff a line that opens with the bytes of `w` (its line feed comes first) is one to begin at: `}`, `fn ` or `pub fn `.
+// `left` bytes stand from there to the `fn` that is asked about, whose own `pub` is 4 in front of it.
+pub fn nbrt_item(w: i64, left: i64) -> i64 {
+    if (w & 255) != 10 {
+        return 0;
+    }
+    ((w & 65535) == 32010) | ((w & 4294967295) == 544105994) | ((w == 2336917545928716298) & (left > 4))
 }
 // 1 iff the attribute behind the `#` in front of p says something to a rule for loops. It has one name, or the parser refused
 // the program (attr_is_read, nb_parse_attr.mind). `inline`, `test`, `repr`,

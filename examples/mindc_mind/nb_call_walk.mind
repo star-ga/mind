@@ -5,8 +5,8 @@
 // Every call of the finished image, behind the last step that writes a distance (nb_patch_call in main.mind), at both levels.
 // Each function is read by instructions. A call (E8) stands where the next row of the table says, and comes to the start of the
 // function that this row names; or it has no row and comes to a routine of `print` behind the last function. As many calls as
-// rows: a call too much or too few, or another target, is a no, and there is no image: `opt.refused call NAME`, where NAME is
-// the function with the call.
+// rows: a call too much or too few, or another target, is a no: `opt.refused call NAME`, where NAME is
+// the function with the call, and the program goes back to the level Off (nb_opt_back.mind).
 //
 // A function that the reader does not know to its end is asked by its rows alone: a call stands in front of each place, and its
 // target is right. nbzw_test_mode names each such function.

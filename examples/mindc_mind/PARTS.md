@@ -635,7 +635,7 @@ steps: their reader (`nb_opt_again_read.mind`) is a table of the opcodes. **A ne
 too**, else each function that has it goes back.
 
 On a no the function keeps the code in front of the step, and the compiler says `opt.dropped move NAME` or `opt.dropped
-form NAME`. A wrong check of a large frame has no way back: `opt.refused frame NAME`, and no image. The rows are in
+form NAME`. A wrong check of a large frame sends the whole program back: `opt.refused frame NAME`. The rows are in
 `testdata/compiler_parts/again_check_driver.mind`: code that is right, each bit of it changed, and code that is wrong.
 
 ## The value of an `if` that something reads
@@ -694,9 +694,14 @@ line every program builds to the same bytes as before the parts existed.
   through the checks of that level, and the build goes on. The compiler writes the key of the
   check and `opt.level.off NAME` on stderr. `mindc build` prints the number and the names,
   and with `--verbose` also the number 0. A row of the tests with such a line is red, so the
-  number is 0 for all programs that we hold. Six refusals have no way back:
-  `opt.home.image` (the final code is not proven; in a test compiler alone, else `opt.dropped home`), `opt.inline.source`
-  (a rewrite changed the declared body, so the form of the level Off is lost too), `opt.print.call` (a call does not
+  number is 0 for all programs that we hold. The same way is taken when the form of the level is refused for
+  another reason and the level Off takes the function.
+  The whole program has a way back too, so the level alone refuses no program: when it gives no image, `nb_hb_image` of
+  `main.mind` reads the source again and compiles it at the level Off, with the line `opt.level.off the whole program`. What
+  the level Off refuses too is refused with its text. The cases: the memory of the compiler (one function of about
+  60,000 lines), the window of the literals (400 bytes stand in front of them under the level), the window of the code, and
+  the stops of the checks: `opt.home.image` (the final code is not proven; in a test compiler alone, else `opt.dropped home`),
+  `opt.inline.source` (a rewrite changed the declared body: the tree is lost, the source is not), `opt.print.call` (a call does not
   come to its routine, `nb_print_call.mind`), `opt.stop.call` (a place that stops does not lead to its routine and its line,
   `nb_stop_call.mind`), `opt.refused call NAME` (a call of the finished image has no row, or not the target of its row,
   `nb_call_walk.mind`), and `opt.unused.call` (the code calls a function that was left out:
@@ -764,8 +769,8 @@ line every program builds to the same bytes as before the parts existed.
   taken before the first rewrite. The inliner asks for the sum of a callee before it copies
   the body, the check asks for it when it runs the body, a function asks for its own before
   it is lowered, and the module asks for all sums behind the last function. So a rewrite that
-  writes into a declared body is never compared with its own damage. A wrong sum stops the
-  compile (`opt.inline.source`), since the level Off would read the same damaged body.
+  writes into a declared body is never compared with its own damage. A wrong sum sends the whole
+  program back (`opt.inline.source`): the level Off of the function would read the same damaged body.
   `nb_opt_call_kids.mind`: the table of the children of each kind of node, for that
   check alone. The check goes into every child of a form that it does not know, so an
   assignment in an index or in an argument of a builtin is seen; a kind with no row,

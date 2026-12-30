@@ -11,8 +11,8 @@
 //   * a callee, before its body is copied and when the check runs it (nbis_kept);
 //   * all functions, when the last one is lowered (nbis_end): a rewrite that wrote into a
 //     callee and then gave up has no check of its own.
-// Another tree has no way back, since the declared form is lost and the level Off would read
-// the damage: `opt.inline.source` on fd 2, and the compile stops.
+// Another tree is of no use to the level Off, which would read the damage: `opt.inline.source` on
+// fd 2, and the program is compiled again from its source (nb_opt_back.mind).
 // The lowering of a function notes types in the tree of that function. So the sum of a
 // function is taken again when the next one opens.
 // PART RULE: intrinsics and other parts only.
@@ -177,7 +177,7 @@ pub fn nbis_begin(buf: i64, ordered: i64, n_fns: i64, node: i64) -> i64 {
     0
 }
 // The rewrites of function node are done. `made` when no sum was wrong up to here, for this
-// function or for a callee that the check has read; else -1, and the compile stops.
+// function or for a callee that the check has read; else -1, and the whole program goes back.
 pub fn nbis_opens(buf: i64, ordered: i64, n_fns: i64, node: i64, made: i64) -> i64 {
     if n_fns < 2 {
         return made;

@@ -24146,7 +24146,7 @@ pub fn nb_arena_low() -> i64 {
     }
     let c: i64 = nb_xcell(5);
     if c != 0 {
-        if __mind_load_i64(c) == 0 {
+        if nbbk_open(c) == 1 {
             __mind_store_i64(c, 2)
         }
     }
@@ -24270,7 +24270,7 @@ pub fn nb_depth_short(src: i64, tokens: Vec) -> i64 {
 
 // ---- native-only scratch words after the layout cell (census X1 capacity) ----
 // The self-host driver allocates the layout cell as 120 bytes. Words 5..11 are
-// the stage scratch: 5 = the refusal reason (1: past the stack budget, 2: the arena budget, 3: the code window),
+// the stage scratch: 5 = the refusal reason (1: past the stack budget, 2: the arena budget, 3: the code window, 4: nbbk_final),
 // 6 = mic@3 twin value-if emission depth, 7 = value-if emissions of the current
 // function, 8 = the twin gave up on the current function, 9 = twin while
 // emission depth, 10 = 1 while emit_mic3_module_fndef emits a function,
@@ -24305,7 +24305,7 @@ pub fn nb_refuse_capacity() -> EmitState {
 pub fn nb_lane_reason_put(word: i64) -> i64 {
     let c: i64 = nb_xcell(5);
     if c != 0 {
-        if __mind_load_i64(c) == 0 {
+        if nbbk_open(c) == 1 {
             __mind_store_i64(c, word)
         }
     }
@@ -37806,7 +37806,7 @@ pub fn nb_lower_fn_routed_ctx(buf: i64, node: i64, is_entry: i64, calls: i64, nc
     if opens + gone > 0 {
         // The declared body first: what the level Off refuses is refused with the same text. Its code goes.
         let off: NbState = nb_lower_fn_way(buf, node, is_entry, calls, ncalls0, srt, frt, uses_argv - nbo_flag_full(), ordered, n_fns, rod, route, fobs, ctx);
-        if off.next_id < 0 {
+        if nbbk_final(off.next_id, nb_xcell(5)) == 1 {
             return off;
         }
         // No call reaches it any more (nb_opt_unused.mind): checked, and not written.
@@ -37820,23 +37820,23 @@ pub fn nb_lower_fn_routed_ctx(buf: i64, node: i64, is_entry: i64, calls: i64, nc
         }
         let _lt: i64 = nbi_literals_back(rod, held) + nb_fc_rollback(ctx);
     }
-    // As declared it is right, so a refusal below is one of a callee. That one says it with its own place.
-    let why: i64 = if opens == 1 {
+    // A refusal below is one of the form of the level: the level Off answers for the function, with its own place.
+    let why: i64 = if nbr_full(uses_argv) == 1 {
         nb_lane_reason_swap(0)
     } else {
         0
     };
     let full: NbState = nb_lower_fn_loops(buf, node, is_entry, calls, ncalls0, srt, frt, uses_argv, ordered, n_fns, rod, route, fobs, ctx);
-    if opens == 1 {
+    if nbr_full(uses_argv) == 1 {
         let _why: i64 = nb_lane_reason_swap(why);
     }
-    if nbbk_goes_back(node) == 0 {
+    if nbbk_goes_back(node) + nbbk_off_answers(full.next_id, uses_argv, nb_xcell(5)) == 0 {
         return full;
     }
     __mind_store_i64(node + 56, word);
     let _lb: i64 = nbi_literals_back(rod, held) + nb_fc_rollback(ctx);
     let back: NbState = nb_lower_fn_way(buf, node, is_entry, calls, ncalls0, srt, frt, uses_argv - nbo_flag_full(), ordered, n_fns, rod, route, fobs, ctx);
-    let _tl: i64 = nbbk_tell(buf, node, back.next_id);
+    let _tl: i64 = nbbk_tell(buf, node, back.next_id) + nbbk_final(back.next_id, nb_xcell(5));
     back
 }
 
@@ -40552,21 +40552,16 @@ pub fn nb_tokens_user_float(tokens: Vec, buf: i64, i: i64, n: i64, user_lo: i64)
     hit
 }
 
-// 4-arg form: `user_lo` is the offset in `src_addr` where the USER file begins
-// (the bundled std/*.mind sources are concatenated ahead of it). Fns whose name
-// starts at/after user_lo are the prune roots; reachable+last-def-per-name fns
-// are emitted. Mirrors bin/mind-native.rs (seed stdlib, lower union, prune to the
-// user call graph, last-write-wins dedup) so the two emitters lay the SAME fn set.
+// `user_lo` is the offset in `src_addr` where the USER file begins, behind the bundled std sources. Fns whose
+// name starts there or later are the prune roots; the last definition of each reachable name is emitted, as in
+// bin/mind-native.rs, so the two emitters lay the SAME fn set.
 pub fn selftest_native_elf_hb(src_addr: i64, src_len: i64, hash_addr: i64, user_lo: i64) -> EmitState {
     let tokens: Vec = lex(src_addr, src_len);
     selftest_native_elf_hb_from_tokens(tokens, src_addr, hash_addr, user_lo)
 }
 
-// Token-reuse variant of selftest_native_elf_hb (Rule-2c arena dedup): identical
-// body except the full-source lex is hoisted to the caller, so the u -> hb chain
-// lexes the whole source once instead of twice. Byte-exact: the token stream for
-// (src_addr, src_len) is deterministic, so every downstream registry/lowering/
-// patch step sees identical inputs and the emitted ELF is unchanged.
+// selftest_native_elf_hb with the tokens of the caller, so the u -> hb chain lexes the whole source once.
+// The tokens of one source are always the same, and so is the image.
 pub fn selftest_native_elf_hb_from_tokens(tokens: Vec, src_addr: i64, hash_addr: i64, user_lo: i64) -> EmitState {
     selftest_native_elf_hb_route(tokens, src_addr, hash_addr, user_lo, 0)
 }
@@ -40943,12 +40938,8 @@ pub fn nb_parts_patch_local(parts: i64) -> i64 {
 // Shared tail of nb_lower_parts_hb_route after lowering: validate the call
 // patch set, assemble the parts record, and return it (or 0 on refusal).
 pub fn nb_lower_parts_finish(lr: NbState, calls: i64, starts: i64, call_owner: i64, fn_names: i64, n_fns: i64, entry_idx: i64, src_addr: i64, hash_addr: i64, src_len: i64, rod: i64, ordered: i64, uses_stream: i64, ctx: i64, parts: i64) -> i64 {
-    // SYSTEMIC FAIL-CLOSED top gate: any fn refused during lowering (unsupported
-    // construct — arrays/tuples/refs/enums/closures/unbound names/unsupported
-    // struct shapes — poisons its lcell, nb_lower_fn returns the -1 sentinel,
-    // nb_lower_all propagates it stickily) refuses the WHOLE compile: return the
-    // EMPTY EmitState (0 bytes, not a valid ELF) so the boundary is explicit and
-    // machine-checkable. The loop/native smokes already FAIL on empty output.
+    // FAIL-CLOSED top gate: a fn that was refused (a construct that is not supported poisons its lcell, and
+    // nb_lower_all keeps the -1 to the end) refuses the WHOLE compile: no bytes, so no smoke can take it for an ELF.
     if lr.next_id < 0 {
         return 0;
     }
@@ -41173,7 +41164,7 @@ pub fn nb_lower_parts_hb_route(tokens: Vec, src_addr: i64, hash_addr: i64, user_
     // allocation calls return 0, stored in parts + 200 as bit 1; bits 6 and up = the record of nbat_places.
     // Bit 2 of parts + 200 = a block keeps its first bytes (nbcl_module, in front of every pass over the
     // functions); bits 3 and up = the bytes in front of the first literal (nbif_front).
-    let uses_argv: i64 = nb_fns_use_argv(src_addr, ordered, n_fns, 0) + nbp_fns_use_guard(src_addr, ordered, n_fns) + nbi_level(src_addr, ordered, n_fns, user_lo, src_len) + nbas_alloc_flag(src_addr, ordered, n_fns, user_lo, src_len, ctx) + nb_alloc_ret0_flag(tokens, src_addr, user_lo, src_len, ctx);
+    let uses_argv: i64 = nb_fns_use_argv(src_addr, ordered, n_fns, 0) + nbp_fns_use_guard(src_addr, ordered, n_fns) + nbbk_level(ctx, parts, nbi_level(src_addr, ordered, n_fns, user_lo, src_len)) + nbas_alloc_flag(src_addr, ordered, n_fns, user_lo, src_len, ctx) + nb_alloc_ret0_flag(tokens, src_addr, user_lo, src_len, ctx);
     __mind_store_i64(parts + 200, 0);
     if ctx == 0 {
         let keeps: i64 = nbcl_module(src_addr, ordered, n_fns, uses_argv, ctx);
@@ -41199,14 +41190,10 @@ pub fn nb_lower_parts_hb_route(tokens: Vec, src_addr: i64, hash_addr: i64, user_
     if nb_tokens_user_float(tokens, src_addr, 0, tok_count(tokens), user_lo) == 1 {
         return 0;
     }
-    // Module-level rodata accumulator: an 8-byte length header + a byte buffer that
-    // nb_expr's ast_str_lit arm appends string-literal bytes and handles to (in
-    // first-use walk order). Every literal's compile-time offset = the header
-    // length AT THE MOMENT it is emitted. Empty after self-compile (main.mind's
-    // native paths use no string literals) => the 5th rodata segment stays 0-length.
-    // Sized to EXACTLY the 8 MiB rodata VADDR window (nb_arena_addr-nb_rodata_addr)
-    // so the buffer cannot be scribbled past even if a caller skips the arm's
-    // fail-closed window bound.
+    // The literals of the module: an 8-byte length and the bytes and handles that nb_expr's ast_str_lit arm
+    // appends, in the order of their first use. The offset of a literal is the length when it is emitted.
+    // Exactly as large as the 8 MiB window (nb_arena_addr - nb_rodata_addr), so nothing is written behind it
+    // even if a caller skips the bound of the arm.
     let rod: i64 = ncl_buffer(16 + nb_ctx_literal_capacity(ctx));
     let _front: i64 = nbif_open(rod, __mind_load_i64(parts + 200) / 8);
     // The word after the literal window carries the foreign table (nbx_table_of).
@@ -41227,13 +41214,9 @@ pub fn nb_lower_parts_hb_route(tokens: Vec, src_addr: i64, hash_addr: i64, user_
     if called == 1 {
         __mind_store_i64(obs, 1)
     }
-    // The optional lower-ctx copy is made here, not through nb_ctx_without_stream,
-    // because free_lint requires that __mind_free(name) pair with a same-function
-    // __mind_alloc for name. The decision is the early-return helper, not a
-    // mutable flag set in a nested if/else: the mic@3 twin refuses that form
-    // here, nb_trace_hash returns 0 and the strict selftest_native_elf_u
-    // self-emit is empty. The foreign table lives one word past the helper's
-    // record, and only when the helper returns the record itself.
+    // The optional lower-ctx copy is made here, because free_lint wants __mind_free(name) in the function of its
+    // __mind_alloc. The helper decides, not a mutable flag in a nested if/else: the mic@3 twin refuses that form
+    // here, and the strict self-emit would be empty. The foreign table lives one word past the helper's record.
     let need_copy: i64 = nb_ctx_stream_prepare(ctx, uses_stream);
     if need_copy == 1 {
         let lower_ctx: i64 = __mind_alloc(416);
@@ -41264,10 +41247,27 @@ pub fn nb_lower_parts_hb_route(tokens: Vec, src_addr: i64, hash_addr: i64, user_
 }
 
 pub fn selftest_native_elf_hb_route(tokens: Vec, src_addr: i64, hash_addr: i64, user_lo: i64, route: i64) -> EmitState {
+    if tok_count(tokens) == 0 {
+        return es_new();
+    }
+    let at: i64 = nb_arena_mark();
+    let es: EmitState = nb_hb_image(tokens, src_addr, hash_addr, user_lo, route, 1);
+    if nbbk_again(string_len(es.buf), src_addr, user_lo, tok_lo(tokens, tok_count(tokens) - 1), nb_xcell(5)) == 0 {
+        return es;
+    }
+    // Only the level refused it: again from the source, in the form of the level Off (nb_opt_back.mind).
+    let _at: i64 = nb_arena_reclaim(at);
+    let off: EmitState = nb_hb_image(tokens, src_addr, hash_addr, user_lo, route, 0);
+    let _to: i64 = nbbk_tell_all(string_len(off.buf));
+    off
+}
+// `level` 0: the level Off, whatever the source says.
+pub fn nb_hb_image(tokens: Vec, src_addr: i64, hash_addr: i64, user_lo: i64, route: i64, level: i64) -> EmitState {
     let parts: i64 = __mind_alloc(208);
     if parts == 0 {
         return es_new();
     }
+    __mind_store_i64(parts + 200, level);
     let status: i64 = nb_lower_parts_hb_route(tokens, src_addr, hash_addr, user_lo, route, 0, parts);
     if status == 0 {
         __mind_free(parts);
@@ -41409,8 +41409,7 @@ pub fn nb_lower_all_ctx(acc: NbState, buf: i64, ordered: i64, n_fns: i64, k: i64
         let rows: i64 = nbzs_rows(stops, nbpc_link(whole, calls, acc.ncalls, call_owner, starts, acc.next_id));
         return NbState { code: whole, next_id: nbis_end(buf, ordered, n_fns, uses_argv, nb_poison_merge(rows, acc.next_id)), last_id: 0, ncalls: rows };
     }
-    // Census X1 capacity: out of arena (nb_arena_low) -> the refused-module
-    // sentinel, and no further function is lowered.
+    // Out of arena (nb_arena_low): the module is refused, and no further function is lowered.
     if nb_arena_low() == 1 {
         return NbState { code: acc.code, next_id: 0 - 1, last_id: 0, ncalls: acc.ncalls };
     }
@@ -41423,7 +41422,7 @@ pub fn nb_lower_all_ctx(acc: NbState, buf: i64, ordered: i64, n_fns: i64, k: i64
     let cell: i64 = __mind_alloc(24);
     let fn_ckpt: i64 = nb_arena_mark();
     let long: NbState = nb_lower_fn_routed_ctx(buf, node, is_entry, calls, ncalls0, srt, frt, uses_argv, ordered, n_fns, rod, route, nb_obs_flag(obs, at), ctx);
-    let fr: NbState = nb_packed(long, calls, ncalls0, ctx, buf, node, rod);
+    let fr: NbState = nb_packed(long, calls, ncalls0, ctx, buf, node, rod, uses_argv);
     if nb_fc_rebase(ctx, string_len(image), string_len(fr.code)) == 0 {
         return nb_poison_state(ncalls0);
     }
@@ -41442,16 +41441,17 @@ pub fn nb_lower_all_ctx(acc: NbState, buf: i64, ordered: i64, n_fns: i64, k: i64
     nb_lower_all_ctx(acc2, buf, ordered, n_fns, k + 1, calls, starts, call_owner, entry_idx, srt, frt, uses_argv, rod, route, obs, ctx)
 }
 // The finished fn `st` in short forms (nbag_packed). A component build (ctx) keeps the places of its records.
-pub fn nb_packed(st: NbState, calls: i64, ncalls0: i64, ctx: i64, buf: i64, node: i64, rod: i64) -> NbState {
+pub fn nb_packed(st: NbState, calls: i64, ncalls0: i64, ctx: i64, buf: i64, node: i64, rod: i64, flags: i64) -> NbState {
     if (ctx != 0) as i64 + (st.next_id < 0) as i64 > 0 {
         return st;
+    }
+    if nbbk_room_ends(string_len(st.code), flags, nb_arena_left(), nb_xcell(5)) == 1 {
+        return nb_poison_state(ncalls0);
     }
     let nc: i64 = nbpc_out(st.code, calls, ncalls0, st.ncalls, rod, buf, node);
     NbState { code: nbag_packed(st.code, calls, ncalls0, nc, buf, node), next_id: st.next_id, last_id: st.last_id, ncalls: nc }
 }
-// The REFUSED-fn sentinel NbState (fail-closed): empty code + next_id == -1.
-// A single-expression helper (the es_new shape) so nb_lower_fn's poison gate
-// stays a plain call-return inside the self-host nfn-emittable subset.
+// The state of a REFUSED fn (fail-closed): no code, and next_id is -1.
 pub fn nb_poison_state(ncalls0: i64) -> NbState {
     NbState { code: string_new(), next_id: 0 - 1, last_id: 0 - 1, ncalls: ncalls0 }
 }
@@ -54957,7 +54957,7 @@ pub fn nbx_find_step(found: i64, i: i64, src: i64, lo: i64, hi: i64, out: i64) -
 pub fn nbx_refused(w: i64) -> i64 {
     let c: i64 = nb_xcell(5);
     if c != 0 {
-        if __mind_load_i64(c) == 0 {
+        if nbbk_open(c) == 1 {
             __mind_store_i64(c, w)
         }
     }
