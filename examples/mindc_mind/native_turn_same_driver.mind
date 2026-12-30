@@ -132,6 +132,8 @@ fn tp_right(k: i64) -> i64 {
     let _a: i64 = yes(k, "f20f5185d8ffffff483b85f0ffffff0f8d01000000", "f20f5185c0ffffff483b85f0ffffff0f8cbbffffff");
     // minsd
     let _a: i64 = yes(k, "f20f5d85d8ffffff483b85f0ffffff0f8d01000000", "f20f5d85c0ffffff483b85f0ffffff0f8cbbffffff");
+    // maxsd
+    let _a: i64 = yes(k, "f20f5f85d8ffffff483b85f0ffffff0f8d01000000", "f20f5f85c0ffffff483b85f0ffffff0f8cbbffffff");
     // cvttsd2si rax,[slot]
     let _a: i64 = yes(k, "f2480f2c85d8ffffff483b85f0ffffff0f8d01000000", "f2480f2c85c0ffffff483b85f0ffffff0f8cbaffffff");
     // movq xmm0,[slot]
@@ -156,6 +158,8 @@ fn tp_right(k: i64) -> i64 {
     let _a: i64 = yes(k, "486b85d8ffffff09483b85f0ffffff0f8d01000000", "486b85c0ffffff09483b85f0ffffff0f8cbbffffff");
     // cmpsd
     let _a: i64 = yes(k, "f20fc285d8ffffff01483b85f0ffffff0f8d01000000", "f20fc285c0ffffff01483b85f0ffffff0f8cbaffffff");
+    // andpd, maxsd, minsd, cvttsd2si
+    let _a: i64 = yes(k, "660f54c1f20f5fc1f20f5dc2f2480f2cc0483b85f0ffffff0f8d01000000", "660f54c1f20f5fc1f20f5dc2f2480f2cc0483b85f0ffffff0f8cb2ffffff");
     0
 }
 fn tp_wrong(k: i64) -> i64 {
@@ -219,6 +223,8 @@ fn tp_wrong(k: i64) -> i64 {
     let _a: i64 = no(k, "660fef85d8ffffff483b85f0ffffff0f8d01000000", "660fef85c0ffffff483b85f0ffffff0f8cbbffffff");
     // sqrtpd xmm0,[slot]
     let _a: i64 = no(k, "660f5185d8ffffff483b85f0ffffff0f8d01000000", "660f5185c0ffffff483b85f0ffffff0f8cbbffffff");
+    // andpd xmm0,[slot]
+    let _a: i64 = no(k, "660f5485d8ffffff483b85f0ffffff0f8d01000000", "660f5485c0ffffff483b85f0ffffff0f8cbbffffff");
     // cmppd xmm0,[slot],1
     let _a: i64 = no(k, "660fc285d8ffffff01483b85f0ffffff0f8d01000000", "660fc285c0ffffff01483b85f0ffffff0f8cbaffffff");
     // 8 bytes at slot + 4
@@ -285,6 +291,12 @@ fn tp_wrong(k: i64) -> i64 {
     let _a: i64 = no(k, "c7f80a000000483b85f0ffffff0f8d01000000", "c7f80a000000483b85f0ffffff0f8cbdffffff");
     // xabort
     let _a: i64 = no(k, "c6f801483b85f0ffffff0f8d01000000", "c6f801483b85f0ffffff0f8cc0ffffff");
+    // andpd of another register
+    let _a: i64 = no(k, "660f54c1f20f5fc1f20f5dc2f2480f2cc0483b85f0ffffff0f8d01000000", "660f54c2f20f5fc1f20f5dc2f2480f2cc0483b85f0ffffff0f8cb2ffffff");
+    // maxsd of another register
+    let _a: i64 = no(k, "660f54c1f20f5fc1f20f5dc2f2480f2cc0483b85f0ffffff0f8d01000000", "660f54c1f20f5fc2f20f5dc2f2480f2cc0483b85f0ffffff0f8cb2ffffff");
+    // andpd of a place in the image
+    let _a: i64 = no(k, "660f540540000000483b85f0ffffff0f8d01000000", "660f540540000000483b85f0ffffff0f8cbbffffff");
     0
 }
 fn tp_steps(k: i64) -> i64 {
@@ -346,6 +358,10 @@ fn tp_steps(k: i64) -> i64 {
     // cvtsi2sd
     let _a: i64 = step(k, "f30f1085d8ffffff", 8);
     // movss
+    let _a: i64 = step(k, "660f54c1", 4);
+    // andpd registers
+    let _a: i64 = step(k, "f20f5fc1", 4);
+    // maxsd registers
     0
 }
 fn main() -> i64 {

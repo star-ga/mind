@@ -17,8 +17,9 @@
 //
 // NO: a call, a system call, a return, a jump back that is no ENTER, a jump behind a prefix or a REX
 // byte, and each instruction that the second reader of the machine code (nb_opt_home_read.mind) does
-// not know. A stop in both (ud2, or the end of the process with the same status) is equal: the copy
-// stops where the condition stops.
+// not know. Two more are known here: andpd and maxsd, of a cast. A stop in both (ud2, or the end of
+// the process with the same status) is equal: the copy stops where the condition stops. A block of
+// constant code (nb_table_bytes.mind), as the remainder of two f64, is one instruction.
 //
 // THE CELL: +0 the code as written, +8 its length n: place n is its ENTER, n + 1 its LEAVE
 //   +16 the finished code, +24 begin and +32 end of the copy, +40 its ENTER, +48 its LEAVE
@@ -31,6 +32,7 @@ import nb_opt_home_code;
 import nb_opt_home_code2;
 import nb_opt_home_read;
 import nb_opt_turn_slot;
+import nb_table_bytes;
 
 pub fn nbts_word(c: i64, w: i64) -> i64 {
     __mind_load_i64(c + w * 8)
@@ -159,6 +161,35 @@ pub fn nbts_other_mov(code: i64, q: i64) -> i64 {
 }
 
 // ---- no jumps ----
+// nbhr_next, and andpd (66 0F 54) and maxsd (F2 0F 5F).
+pub fn nbts_next(x: i64, code: i64, p: i64) -> i64 {
+    let end: i64 = nbhr_next(x, code, p);
+    if end != 0 {
+        return end;
+    }
+    let two: i64 = __mind_load_i64(x) * 256 + __mind_load_i64(x + 8);
+    if (two == 3924 * 256 + 102) as i64 + (two == 3935 * 256 + 242) as i64 == 0 {
+        return 0;
+    }
+    __mind_load_i64(x + 72) * (1 - nbhr_no_base(x, code))
+}
+// The length of the block of constant code that stands at both places, or 0.
+pub fn nbts_block(c: i64, w: i64, a: i64) -> i64 {
+    let one: i64 = nbts_word(c, 0);
+    let two: i64 = nbts_word(c, 2);
+    let len: i64 = nbtc_known(one, nbts_word(c, 1), w);
+    if (len == 0) as i64 + (nbtc_known(two, nbts_word(c, 4), a) != len) as i64 != 0 {
+        return 0;
+    }
+    let mut i: i64 = 0;
+    while i < len {
+        if nbhr_byte(one, w + i) != nbhr_byte(two, a + i) {
+            return 0;
+        }
+        i = i + 1;
+    }
+    len
+}
 // The length of the instruction that stands at both places, or 0 when they differ.
 pub fn nbts_equal(c: i64, w: i64, a: i64) -> i64 {
     let one: i64 = nbts_word(c, 0);
@@ -170,8 +201,13 @@ pub fn nbts_equal(c: i64, w: i64, a: i64) -> i64 {
         __mind_store_i64(x, 3851);
         return 12 * (nbhr_int(one, w + 1, 4) == nbhr_int(two, a + 1, 4)) as i64;
     }
-    let len: i64 = nbhr_next(x, one, w) - w;
-    if (len <= 0) as i64 + (w + len > nbts_word(c, 1)) as i64 + (nbhr_next(y, two, a) - a != len) as i64 != 0 {
+    let block: i64 = nbts_block(c, w, a);
+    if block != 0 {
+        __mind_store_i64(x, 0);
+        return block;
+    }
+    let len: i64 = nbts_next(x, one, w) - w;
+    if (len <= 0) as i64 + (w + len > nbts_word(c, 1)) as i64 + (nbts_next(y, two, a) - a != len) as i64 != 0 {
         return 0;
     }
     let op: i64 = __mind_load_i64(x);
