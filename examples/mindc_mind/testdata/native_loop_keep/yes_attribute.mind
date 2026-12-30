@@ -1,10 +1,10 @@
-// DOES NOT FIRE. A `#` in front of a function counts as an attribute. The same function without it fires (yes_plain).
+// FIRES. This attribute says nothing to the rule, and a `#` in a comment is none (yes_plain is the function without them).
 fn sum(at: i64, n: i64) -> i64 {
     let mut s = 1469598103934665603;
     for i in 0..n { s = (s ^ (__mind_load_i8(at + i) & 255)) * 1099511628211; }
     return s;
 }
-// # here
+#[raw_memory(sealed)] // # here
 fn run(at: i64, w: i64, h: i64, top: i64, size: i64) {
     for x in 0..w {
         for y in 0..h {

@@ -308,7 +308,7 @@ def check_frame_block(wd) -> int:
 
 # The rules for loops: testdata/<folder>/*.mind -> the least count of programs. A program yes_* has another image without the rule of its folder, each other one the same, and refused_* has none. A first line `// args: ..` names the runs. The programs of LOOP_OTHER only have to give equal output: numbers in an address, an assert in
 # a callee, and a table that pays in a test build only.
-LOOP_FOLDERS, LOOP_OTHER = {"native_row_test": 55, "native_loop_fill": 42, "native_loop_keep": 48, "native_loop_ahead": 63, "native_masked_copy": 106, "native_loop_turn": 15, "native_print": 8, "native_stop": 3, "native_cols_once": 16}, ("yes_offset_", "yes_one_base", "call_assert", "no_light")
+LOOP_FOLDERS, LOOP_OTHER = {"native_row_test": 55, "native_loop_fill": 42, "native_loop_keep": 48, "native_loop_ahead": 63, "native_masked_copy": 107, "native_loop_turn": 15, "native_print": 8, "native_stop": 3, "native_cols_once": 16}, ("yes_offset_", "yes_one_base", "call_assert", "no_light")
 # The first bytes of a block that reads a table (nb_table_bytes.mind, nb_masked_copy_bytes.mind), and the programs that have it: no other one has.
 LOOP_BLOCKS = {"f20f2cc0f20f58c1418b0483": ("native_loop_ahead/yes_blocks_", "native_masked_copy/yes_beside_fill"), "56574983bb20010000007421660fefc0": ("native_masked_copy/yes_",)}
 

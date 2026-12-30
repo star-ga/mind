@@ -12,8 +12,10 @@
 # long_head has a head with more than 1,024 passes: the second kernel draws the columns that wait there.
 # `notes`: a comment in every gap between two words says nothing. It holds a `#`, an arrow and a type: a `#` in front of a function had taken
 # the rule away, and in call_* the declared result of a function was read from the comment (call_store: from the one in front of the body).
+# attribute: `protection` and `raw_memory` say nothing to a rule for loops. attributes_driver asks for each name of an attribute, `constant_time` too.
 [
     {"id": "cols_plain", "family": "cols", "fixture": "testdata/native_cols/plain.mind", "expect_exit": 0, "expect_stdout": b'$\xef\x03\x00\x00\x00\x00\x00', "front_door": True, "pending_seed": True, "objdump_required": ["cvttpd2dq"], "notes": True},
+    {"id": "cols_attribute", "family": "cols", "fixture": "testdata/native_cols/attribute.mind", "expect_exit": 0, "expect_stdout": b'$\xef\x03\x00\x00\x00\x00\x00', "front_door": True, "pending_seed": True, "objdump_required": ["cvttpd2dq"], "notes": True},
     {"id": "cols_lets40", "family": "cols", "fixture": "testdata/native_cols/lets40.mind", "expect_exit": 0, "expect_stdout": b'\x18\xae\x01\x00\x00\x00\x00\x00', "front_door": True, "pending_seed": True, "objdump_required": ["cvttpd2dq"], "notes": True},
     {"id": "cols_lets57", "family": "cols", "fixture": "testdata/native_cols/lets57.mind", "expect_exit": 0, "expect_stdout": b'\x80l\x0b\x00\x00\x00\x00\x00', "front_door": True, "pending_seed": True, "objdump_required": ["cvttpd2dq"], "notes": True},
     {"id": "cols_i64_shift", "family": "cols", "fixture": "testdata/native_cols/i64_shift.mind", "expect_exit": 0, "expect_stdout": b'$\xef\x03\x00\x00\x00\x00\x00', "front_door": True, "pending_seed": True, "objdump_required": ["cvttpd2dq"], "notes": True},
@@ -70,6 +72,7 @@
     {"id": "cols_call_store", "family": "cols", "fixture": "testdata/native_cols/call_store.mind", "expect_exit": 0, "expect_stdout": b'\xb1\xdf\x0e\x00\x00\x00\x00\x00', "direct_feed": True, "pending_seed": True, "objdump_required": ["movabs $0x10000000000000,%r8"], "notes": True},
     {"id": "cols_long_head", "family": "cols", "fixture": "testdata/native_cols/long_head.mind", "expect_exit": 0, "expect_stdout": b'c\xc9w\xc3\xcd\x00\x00\x00', "direct_feed": True, "pending_seed": True, "objdump_required": ["cvttpd2dq"], "notes": True},
     {"id": "cols_walk_kinds", "family": "cols", "compiler_driver": True, "expect_exit": 35, "pending_seed": True, "fixture": "testdata/native_cols/walk_kinds_driver.mind"},
+    {"id": "cols_attributes_driver", "family": "cols", "compiler_driver": True, "expect_exit": 22, "pending_seed": True, "fixture": "testdata/native_cols/attributes_driver.mind"},
     {"id": "cols_new_record", "family": "cols", "fixture": "testdata/native_cols/new_record.mind", "expect_exit": 0, "expect_stdout": b'elen=6\n esum=176\n\nolen=6\n osum=194\n\n', "front_door": True, "pending_seed": True, "notes": True},
     {"id": "cols_rec_match", "family": "cols", "fixture": "testdata/native_cols/rec_match.mind", "expect_exit": 0, "expect_stdout": b'sum=444\n mem=0\n\n', "front_door": True, "pending_seed": True},
     {"id": "cols_rec_tuple", "family": "cols", "fixture": "testdata/native_cols/rec_tuple.mind", "expect_exit": 0, "expect_stdout": b'sum=494\n mem=0\n\n', "front_door": True, "pending_seed": True, "notes": True},

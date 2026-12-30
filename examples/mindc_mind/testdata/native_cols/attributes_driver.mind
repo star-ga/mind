@@ -1,0 +1,17 @@
+// Which attribute keeps the rules for loops away from a function (nbrt_marked, nb_loop_test_gate.mind)? Each program is the text in
+// front of a function, and the answer is 1 when the rules stay out. A name that says nothing to a rule: 0. Any other name: 1, a
+// longer name with a known start and a name that the compiler does not know too. The exit status is the count of right answers.
+import nb_loop_test_gate;
+
+fn asks(front: String, want: i64) -> i64 {
+    let s: String = string_push_str(string_push_str(string_new(), front), "fn f");
+    (nbrt_marked(string_addr(s), 0, string_len(front)) == want) as i64
+}
+
+fn main() -> i64 {
+    let quiet: i64 = asks("", 0) + asks("#[inline]\n", 0) + asks("#[test]\n", 0) + asks("#[repr(C)]\n", 0) + asks("#[protection]\n", 0) + asks("#[raw_memory]\n", 0) + asks("#[raw_memory(sealed)]\n", 0) + asks("# [ protection ] ", 0) + asks("#[protection] // a } ; #[constant_time]\n", 0) + asks("#[protection]\n#[raw_memory]\n#[inline] ", 0);
+    let loud: i64 = asks("#[constant_time]\n", 1) + asks("#[determinism(BitIdentical)]\n", 1) + asks("#[reduction_strategy(sequential)]\n", 1) + asks("#[invariant(no_float_ops)]\n", 1) + asks("#[inlined]\n", 1) + asks("#[protections]\n", 1) + asks("#[raw_memory_too]\n", 1) + asks("#[]\n", 1);
+    // A word for the rules counts in each place of the run, and only on the function that it stands in front of.
+    let run: i64 = asks("#[constant_time]\n#[inline]\n", 1) + asks("#[inline]\n#[constant_time] ", 1) + asks("#[constant_time] fn a() -> i64 { 1 }\n#[inline]\n", 0) + asks("#[inline] fn a() -> i64 { 1 }\n#[constant_time]\n", 1);
+    quiet + loud + run
+}

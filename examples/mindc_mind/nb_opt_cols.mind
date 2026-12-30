@@ -4,7 +4,7 @@
 //
 // Neighbour columns on their colour tables, part 6: the rule. It runs under
 // `// mind: native_opt = full` only, in functions of the program and not of the standard
-// library, and never in a function with an attribute.
+// library, and not in a function whose attribute says something to a rule (nbrt_says).
 //
 //     for x in 0..w { HEAD; for y in y0..y1 { rows } }
 //

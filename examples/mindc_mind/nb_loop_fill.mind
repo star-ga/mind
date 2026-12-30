@@ -35,8 +35,8 @@
 // literal |c| of 64 bytes or more. Each key touches its own cache line there. A value that
 // is only calculated from the key, and a table with a smaller step, stay as written, so code
 // that hides a key by its form keeps that. It never fires in a function of the standard
-// library (by position: such text stands in front of user_lo) or with an attribute, and not
-// in a loop of the program that holds a node with such a position: a step in front of this
+// library (by position: such text stands in front of user_lo) or with an attribute that says
+// something to a rule (nbrt_says, `constant_time` for one), and not in a loop of the program that holds a node with such a position: a step in front of this
 // one writes the bodies of small functions in place, those of the library too.
 //
 // FRAME. The table stands in the frame of the function. A function that can reach itself keeps

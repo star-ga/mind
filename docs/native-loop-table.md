@@ -85,8 +85,9 @@ answers for the row of `decisions.tsv`. `changed.tsv` has the rows that a later 
 ## The row test
 
 `nb_loop_test*.mind` make the checks of a range loop one time, in front of the loop. They run under
-`// mind: native_opt = full` only, in functions of the program and not of the standard library, and never in
-a function with an attribute.
+`// mind: native_opt = full` only, in functions of the program and not of the standard library. An attribute
+that says nothing to a rule for loops (`inline`, `test`, `repr`, `protection`, `raw_memory`) changes nothing.
+Each other name keeps the rules away from its function (`nbrt_says`), a new one too.
 
 ```
 if end - first >= 16 {

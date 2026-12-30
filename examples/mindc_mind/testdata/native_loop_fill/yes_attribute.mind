@@ -1,4 +1,4 @@
-// DOES NOT FIRE. The function has an attribute. The same function without one fires (yes_step_64).
+// FIRES. This attribute says nothing to the rule, and a comment does not either (yes_step_64 is the function without them).
 fn sum(at: i64, n: i64) -> i64 {
     let mut s = 1469598103934665603;
     for i in 0..n { s = (s ^ (__mind_load_i8(at + i) & 255)) * 1099511628211; }
@@ -9,7 +9,7 @@ fn table(n: i64) -> i64 {
     for i in 0..n { __mind_store_i8(t + i, (i * 73 + i / 192 * 149) % 251); }
     return t;
 }
-#[inline]
+#[raw_memory]
 // a comment }
 fn run(out: i64, n: i64, t: i64) {
     for i in 0..n {

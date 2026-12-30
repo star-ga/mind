@@ -38,7 +38,7 @@
 //
 // It stays out of a function that can call itself (its frame would grow), of the standard
 // library (by position: such text stands in front of user_lo), and of a function with an
-// attribute. Two tables never live at one time for one place: a loop with a pair below it is
+// attribute that says something to a rule (nbrt_says). Two tables never live at one time for one place: a loop with a pair below it is
 // no outer loop of another pair, so one or two blocks serve a whole function.
 //
 // nb_loop_keep_check.mind reads the new body again, with no function of this rule.

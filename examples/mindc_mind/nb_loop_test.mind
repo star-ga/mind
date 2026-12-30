@@ -36,7 +36,8 @@
 // stays as written, because the loop behind it would go on. So does a function that can call
 // itself, because its frame would grow, a loop whose body is large for the checks that leave
 // it (nbrt_worth), a function of the standard library (by position: that
-// text stands in front of user_lo) and one with an attribute.
+// text stands in front of user_lo) and one with an attribute that says something to a rule
+// (nbrt_says).
 //
 // nb_loop_test_check.mind reads the new body again, with no function of this rule.
 // PART RULE: intrinsics and other parts only.

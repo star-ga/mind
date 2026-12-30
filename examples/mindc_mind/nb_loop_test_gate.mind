@@ -7,7 +7,9 @@
 // PART RULE: intrinsics and other parts only.
 
 import nb_ast;
+import nb_attr_mark;
 import nb_lane_scan;
+import nb_list_rec;
 import nb_loop_find;
 import nb_loop_name;
 import nb_loop_rows;
@@ -20,8 +22,9 @@ import nb_opt_level;
 import nb_opt_licm_facts;
 
 // ---- the user part ----
-// 1 iff an attribute stands on the function at `lo`: a `#` behind the end of the item in front. Comments and texts are
-// passed over. The reading begins at the last line that starts with `}`: no comment and no text holds such a line.
+// 1 iff an attribute that says something to a rule for loops stands on the function at `lo`: a `#` behind the end of the
+// item in front (nbrt_says). Comments and texts are passed over. The reading begins at the last line that starts with
+// `}`: no comment and no text holds such a line.
 pub fn nbrt_marked(buf: i64, user_lo: i64, lo: i64) -> i64 {
     let mut from: i64 = user_lo;
     let mut p: i64 = lo - 1;
@@ -38,7 +41,7 @@ pub fn nbrt_marked(buf: i64, user_lo: i64, lo: i64) -> i64 {
         let c: i64 = __mind_load_i8(buf + p) & 255;
         open = open + (c == 91) - (c == 93);
         if c == 35 {
-            hit = 1;
+            hit = hit | nbrt_says(buf, p + 1, lo);
         }
         if open == 0 {
             if (c - 125) * (c - 59) == 0 {
@@ -48,6 +51,15 @@ pub fn nbrt_marked(buf: i64, user_lo: i64, lo: i64) -> i64 {
         p = nbls_gap(buf, nbrt_behind(buf, p, lo), lo);
     }
     hit
+}
+// 1 iff the attribute behind the `#` in front of p says something to a rule for loops. `inline`, `test`, `repr`,
+// `protection` and `raw_memory` do not: no lowering reads them, and each rule asks about every store itself. ANY OTHER NAME
+// DOES, a new one too: a numeric policy says how the numbers are made, and `constant_time`, which the parser refuses today,
+// that the time of a loop must not show its data.
+pub fn nbrt_says(buf: i64, p: i64, lo: i64) -> i64 {
+    let at: i64 = nbls_gap(buf, nbls_gap(buf, p, lo) + 1, lo);
+    let end: i64 = nbgr_word_end(buf, at);
+    1 - (attr_span_is_inline(buf, at, end) | attr_name_is_inert(buf, at, end - at) | nbam_is_raw_memory(buf, at, end))
 }
 // The place behind the byte at p, or behind the text or the letter in quotes that begins there.
 pub fn nbrt_behind(buf: i64, p: i64, end: i64) -> i64 {
