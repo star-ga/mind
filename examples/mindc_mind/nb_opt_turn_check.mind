@@ -26,8 +26,14 @@
 // does not know, the loop stands as written in the next record run, `opt.dropped turn PLACE` names
 // it, and that run is asked again.
 //
-// NOT ASKED HERE: whether a temporary of a condition is written before it is read (no expression
-// reads one that it did not write), and the form of the final run (nb_opt_home_same.mind).
+// NOT ASKED HERE:
+// - Whether a temporary of a condition is written before it is read (no expression reads one that it did
+//   not write), and the form of the final run (nb_opt_home_same.mind).
+// - The statements of the body, and what is wrong in a loop as written too, a condition or the goal of
+//   each `continue`. They come from the common lowering: the way back would heal nothing.
+// LIMITS: a `break` in a condition leaves the loop around it from a place in front of the body, so that
+// loop goes back. One loop goes back for each run, and no run gives its memory back: with a hundred
+// refused loops in one function the compiler refuses the program (status 3).
 //
 // Words of the cell of the homes: +304 the notes: +0 the loops, the last one first, +8 the open one,
 // +16 the exits, +24 to +48 for the goals. +312 the refused loops: (next, node).
@@ -105,6 +111,18 @@ pub fn nbtq_loop(hc: i64, node: i64, h: i64, code: String, jmps: i64, j0: i64, j
     } else {
         __mind_load_i64(around + 104)
     };
+    // The loops that stand in this condition were noted before it: they are in this loop.
+    let mut k: i64 = __mind_load_i64(all);
+    while k != 0 {
+        if __mind_load_i64(k + 24) < h {
+            k = 0;
+        } else {
+            if __mind_load_i64(k + 8) == around {
+                __mind_store_i64(k + 8, l)
+            }
+            k = __mind_load_i64(k);
+        }
+    }
     let _g: i64 = nbtg_say(l, nbtg_read(all, jmps, j1, code, free));
     __mind_store_i64(all, l);
     __mind_store_i64(all + 8, l);

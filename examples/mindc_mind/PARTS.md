@@ -518,7 +518,7 @@ table against it behind the condition, behind the body and behind the loop. The 
 the way out of its condition, and to no other jump, also to none in front of the loop. When a loop is not equal, or
 has a form that the check does not know, the compiler says `opt.dropped turn PLACE` and makes the function again with that
 loop as written. The check does not see: a condition that is wrong in the loop as written too, and a slot of the condition
-that is read before it is written. The final code is compared with the record run by the check of the register homes.
+that is read before it is written, and a statement that the body lost. The final code is compared with the record run by the check of the register homes.
 `native_turn_same_driver.mind` (test only, in place of `selfhost_driver.mind`) asks `nb_opt_turn_same.mind` about pairs of machine
 codes whose right answer follows from the manual of the processor: status 0 = all right.
 
