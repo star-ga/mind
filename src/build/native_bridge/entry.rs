@@ -80,20 +80,11 @@ pub(super) fn check_entry_binds_main_params(
     )
 }
 
-/// The allocator runtime prefix that a compiler emits in front of the program of an
-/// image that carries the runtime (`main.mind::nb_rt_blob_p1`, `nb_alloc_cap.mind`,
-/// assembly `testdata/native_alloc_bounded/rt/alloc_rt.s`, label `prefix`), as shapes
-/// like [`START`]:
-///
-/// ```text
-/// mov edi,ST+536 | movabs rdi,ST ; add rdi,536
-/// lea rax,[rip+d] ; stosq ; add rax,n ; stosq ; add rax,n ; stosq
-/// lea rax,[rip+d] ; mov [rdi+n],rax    (each entry more that the form has)
-/// jmp rt_end
-/// ```
-///
-/// It writes the addresses of the entries behind the layout's state page (ST) and
-/// touches no stack; `rt_end` is the program entry.
+/// The allocator runtime prefix in front of the program of an image that carries the
+/// runtime (`testdata/native_alloc_bounded/rt/alloc_rt.s`, label `prefix`), as shapes
+/// like [`START`]: rdi = the entry words of the layout's state page (ST) ; then
+/// `lea rax,[rip+d]` or `add rax,n`, and `stosq` or `mov [rdi+n],rax`, for each entry ;
+/// then `jmp rt_end`, the program entry. It touches no stack.
 const RT_OPEN: [&str; 2] = ["bf........", "48bf................ 4881c718020000"];
 const RT_ENTRY: [&str; 5] = [
     "488d05........",
