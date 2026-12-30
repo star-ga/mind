@@ -38,7 +38,7 @@ pub fn nbis_child(e: i64, n: i64, i: i64) -> i64 {
         return i == 5;
     }
     if (k - 32) * (k - 33) == 0 {
-        return i == 3 || i == 5;
+        return (i - 3) * (i - 5) == 0;
     }
     i > 2 && i < 3 + n
 }
@@ -188,7 +188,13 @@ pub fn nbis_opens(buf: i64, ordered: i64, n_fns: i64, node: i64, made: i64) -> i
 // All functions of the module are lowered: `state` when no sum is wrong, else -1. A state
 // below 0 is a refused module, and it stays.
 pub fn nbis_end(buf: i64, ordered: i64, n_fns: i64, flags: i64, state: i64) -> i64 {
-    if state < 0 || (flags & nbo_flag_full()) == 0 || n_fns < 2 {
+    if state < 0 {
+        return state;
+    }
+    if (flags & nbo_flag_full()) == 0 {
+        return state;
+    }
+    if n_fns < 2 {
         return state;
     }
     // The last function has the notes of its own lowering, so its sum is taken again.

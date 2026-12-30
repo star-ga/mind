@@ -318,7 +318,10 @@ pub fn nbi_inlined_new(buf: i64, node: i64, body: i64, ordered: i64, n_fns: i64)
         return body;
     }
     // One check, behind the last rewrite: the final body against the declared one.
-    if nb != body && nbiv_same(buf, node, nb, ordered, n_fns) == 0 {
+    if nb == body {
+        return body;
+    }
+    if nbiv_same(buf, node, nb, ordered, n_fns) == 0 {
         return nbiv_refused(body);
     }
     nb
@@ -344,16 +347,6 @@ pub fn nbi_fn_body(buf: i64, node: i64, flags: i64, ordered: i64, n_fns: i64) ->
         __mind_store_i64(memo, nbi_rows(buf, nbl_with(node, 5, nb), flags, ordered, n_fns))
     }
     __mind_load_i64(memo)
-}
-
-// The hoisted body of a node that a rule for loops made: the lowering asks for it at each step,
-// so it is made, and proven, one time and then held for that node.
-pub fn nbi_hoisted(buf: i64, node: i64, flags: i64, at: i64, ordered: i64, n_fns: i64) -> i64 {
-    if __mind_load_i64(at) != node {
-        __mind_store_i64(at + 8, nbl_fn_body(buf, nbtx_fn(buf, node, flags, ordered, n_fns), flags));
-        __mind_store_i64(at, node)
-    }
-    __mind_load_i64(at + 8)
 }
 
 // The fn node with its calls put in place once and for all, and with room for the loops that the

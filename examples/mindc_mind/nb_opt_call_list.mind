@@ -322,7 +322,8 @@ pub fn nbiv_memory(ck: i64, leaf: i64) -> i64 {
     if __mind_load_i64(at + 5) == 7592897866413924196 {
         return 1;
     }
-    (__mind_load_i64(at + 6) == 7592899038940525407 && len < 17) * 2
+    let store: i64 = __mind_load_i64(at + 6) == 7592899038940525407 && len < 17;
+    store * 2
 }
 // 1 for a hidden name: its text starts with `}`.
 pub fn nbiv_hidden(ck: i64, leaf: i64) -> i64 {

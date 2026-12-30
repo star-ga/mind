@@ -166,7 +166,10 @@ pub fn nbj_use(cx: i64, mp: i64, leaf: i64) -> i64 {
 // literal and a truth value have none and take the type of the other side: beside a u64 they
 // would lose the sign that the i64 of the call or of the name has.
 pub fn nbj_typed(v: i64, w: i64) -> i64 {
-    if (v == 0 || w != 64) == 1 {
+    if v == 0 {
+        return v;
+    }
+    if w != 64 {
         return v;
     }
     if nbl_f(v, 0) == 16 {
