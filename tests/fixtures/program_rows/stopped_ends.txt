@@ -1,0 +1,129 @@
+# A function whose result type has no empty value (a Result, a reference, an enum whose first variant has a
+# payload, a type with such a part) and that can come to its end without a value. A run that takes no such end
+# prints what it printed before the rule; one that comes to such an end, or to a `return;`, ends there with the
+# status 77. An Option and a number have an empty value and go on. Read by tests/empty_end_run.rs.
+
+=== no_run_reaches_it | prints 5 0 | lane.type.named
+enum C { B(i64), A }
+fn f(n: i64) -> C { if n > 5 { return C::B(5); } if n <= 5 { return C::A; } }
+fn main() -> i64 { match f(9) { C::B(v) => print(v), C::A => print(0), } match f(3) { C::B(v) => print(v), C::A => print(0), } return 0; }
+
+=== option | prints 7 0
+fn f(n: i64) -> Option<i64> { if n > 5 { return Some(7); } }
+fn main() -> i64 { match f(9) { Some(v) => print(v), None => print(0), } match f(3) { Some(v) => print(v), None => print(0), } return 0; }
+
+=== whole_number | both 3
+fn grade(p: i64) -> i64 { if p >= 90 { return 1; } if p >= 50 { return 2; } }
+fn main() -> i64 { print(grade(12) + 3); return 0; }
+
+=== result | ends 77 | 7
+fn f(n: i64) -> Result<i64, i64> { if n > 5 { return Ok(7); } }
+fn main() -> i64 { match f(9) { Ok(v) => print(v), Err(e) => print(e), } match f(3) { Ok(v) => print(v), Err(e) => print(e), } return 0; }
+
+=== enum_first | ends 77 | 5
+enum C { B(i64), A }
+fn f(n: i64) -> C { if n > 5 { return C::B(5); } if n == 4 { return C::A; } }
+fn main() -> i64 { match f(9) { C::B(v) => print(v), C::A => print(0), } match f(3) { C::B(v) => print(v), C::A => print(0), } return 0; }
+
+=== reference | ends 77 | 7
+struct Q { x: i64 }
+fn f(q: &Q, n: i64) -> &Q { if n > 5 { return q; } }
+fn main() -> i64 { let q: Q = Q { x: 7 }; let a: &Q = f(&q, 9); print(a.x); let b: &Q = f(&q, 3); print(b.x); return 0; }
+
+=== record_with_a_result | ends 77 | 7
+struct Q { x: i64, r: Result<i64, i64> }
+fn f(n: i64) -> Q { if n > 5 { return Q { x: 7, r: Ok(1) }; } }
+fn main() -> i64 { let a: Q = f(9); print(a.x); let b: Q = f(3); print(b.x); return 0; }
+
+=== tuple_with_a_result | ends 77 | 4
+fn f(n: i64) -> (i64, Result<i64, i64>) { if n > 5 { return (4, Ok(1)); } }
+fn main() -> i64 { let a = f(9); print(a.0); let b = f(3); print(b.0); return 0; }
+
+=== generic | ends 77 | 4
+fn f<T>(x: T, n: i64) -> Result<T, i64> { if n > 5 { return Ok(x); } }
+fn main() -> i64 { match f(4, 9) { Ok(v) => print(v), Err(e) => print(e), } match f(4, 3) { Ok(v) => print(v), Err(e) => print(e), } return 0; }
+
+=== method | ends 77 | 5
+trait T { fn f(self, n: i64) -> Result<i64, i64>; }
+struct S { k: i64 }
+impl T for S { fn f(self, n: i64) -> Result<i64, i64> { if n > self.k { return Ok(5); } } }
+fn main() -> i64 { let s: S = S { k: 5 }; match s.f(9) { Ok(v) => print(v), Err(e) => print(e), } match s.f(3) { Ok(v) => print(v), Err(e) => print(e), } return 0; }
+
+=== if_without_else | ends 77 | 5
+enum C { B(i64), A }
+fn f(n: i64) -> C { if n > 5 { C::B(5) } }
+fn main() -> i64 { match f(9) { C::B(v) => print(v), C::A => print(0), } match f(3) { C::B(v) => print(v), C::A => print(0), } return 0; }
+
+=== else_that_prints | ends 77 | 7 3
+fn f(n: i64) -> Result<i64, i64> { if n > 5 { Ok(7) } else { print(n); } }
+fn main() -> i64 { match f(9) { Ok(v) => print(v), Err(e) => print(e), } match f(3) { Ok(v) => print(v), Err(e) => print(e), } return 0; }
+
+=== arm_that_prints | ends 77 | 7 1
+fn f(n: i64) -> Result<i64, i64> { match n { 9 => Ok(7), 8 => Err(6), _ => { print(1); }, } }
+fn main() -> i64 { match f(9) { Ok(v) => print(v), Err(e) => print(e), } match f(3) { Ok(v) => print(v), Err(e) => print(e), } return 0; }
+
+=== if_in_an_if | ends 77 | 5 0
+enum C { B(i64), A }
+fn f(n: i64) -> C { if n > 5 { if n > 8 { C::B(5) } else { print(8); } } else { if n == 3 { C::A } } }
+fn main() -> i64 { match f(9) { C::B(v) => print(v), C::A => print(0), } match f(3) { C::B(v) => print(v), C::A => print(0), } match f(4) { C::B(v) => print(v), C::A => print(0), } return 0; }
+
+=== while_last | ends 77 | 4
+fn f(n: i64) -> Result<i64, i64> { let mut k: i64 = 0; while k < n { if k == 4 { return Ok(k); } k = k + 1; } }
+fn main() -> i64 { match f(9) { Ok(v) => print(v), Err(e) => print(e), } match f(3) { Ok(v) => print(v), Err(e) => print(e), } return 0; }
+
+=== let_last | ends 77 | 7
+fn f(n: i64) -> Result<i64, i64> { if n > 5 { return Ok(7); } let k: i64 = n + 1; }
+fn main() -> i64 { match f(9) { Ok(v) => print(v), Err(e) => print(e), } match f(3) { Ok(v) => print(v), Err(e) => print(e), } return 0; }
+
+=== region_last | ends 77 | 7 3
+fn f(n: i64) -> Result<i64, i64> { if n > 5 { return Ok(7); } region { let k = n; print(k); } }
+fn main() -> i64 { match f(9) { Ok(v) => print(v), Err(e) => print(e), } match f(3) { Ok(v) => print(v), Err(e) => print(e), } return 0; }
+
+=== return_in_a_branch | ends 77 | 7 1
+fn f(n: i64) -> Result<i64, i64> { if n < 5 { print(1); return; } return Ok(7); }
+fn main() -> i64 { match f(9) { Ok(v) => print(v), Err(e) => print(e), } match f(3) { Ok(v) => print(v), Err(e) => print(e), } return 0; }
+
+=== return_at_the_end | ends 77 | 5
+enum C { B(i64), A }
+fn f(n: i64) -> C { if n > 5 { return C::B(5); } n + 3; return; }
+fn main() -> i64 { match f(9) { C::B(v) => print(v), C::A => print(0), } match f(3) { C::B(v) => print(v), C::A => print(0), } return 0; }
+
+=== return_in_an_arm | ends 77 | 9
+fn g(n: i64) -> Option<i64> { if n > 5 { return Some(n); } return None; }
+fn f(n: i64) -> Result<i64, i64> { let v: i64 = match g(n) { Some(x) => x, None => { return; }, }; return Ok(v); }
+fn main() -> i64 { match f(9) { Ok(v) => print(v), Err(e) => print(e), } match f(3) { Ok(v) => print(v), Err(e) => print(e), } return 0; }
+
+=== return_in_the_last_arm | ends 77 | 9 1
+fn g(n: i64) -> Option<i64> { if n > 5 { return Some(n); } return None; }
+fn f(n: i64) -> Result<i64, i64> { match g(n) { Some(x) => { return Ok(x); }, None => { print(1); return; }, } }
+fn main() -> i64 { match f(9) { Ok(v) => print(v), Err(e) => print(e), } match f(3) { Ok(v) => print(v), Err(e) => print(e), } return 0; }
+
+=== result_nobody_reads | ends 77 | 1
+fn f(n: i64) -> Result<i64, i64> { if n > 5 { return Ok(7); } }
+fn main() -> i64 { print(1); f(3); print(9); return 0; }
+
+=== bodies_without_a_statement | ends 77 | 2 4
+fn a() -> i64 { }
+fn f(n: i64) -> Result<i64, i64> { }
+fn b(n: i64) -> Result<i64, i64> { if n > 5 { return Ok(4); } }
+fn main() -> i64 { a(); print(2); match b(9) { Ok(v) => print(v), Err(e) => print(e), } f(1); print(3); return 0; }
+
+=== three_functions | ends 77 | 5 1 6
+enum C { B(i64), A }
+fn f(n: i64) -> C { if n > 5 { return C::B(5); } }
+fn g(n: i64) -> Result<i64, i64> { if n > 5 { return Ok(6); } }
+fn h(n: i64) -> Option<i64> { if n > 5 { return Some(6); } }
+fn main() -> i64 { match f(9) { C::B(v) => print(v), C::A => print(0), } match h(3) { Some(v) => print(v), None => print(1), } match g(9) { Ok(v) => print(v), Err(e) => print(e), } match g(2) { Ok(v) => print(v), Err(e) => print(e), } return 0; }
+
+=== type_of_another_file | ends 77 | 5
+import m;
+fn f(n: i64) -> C { if n > 5 { return C::B(5); } }
+fn main() -> i64 { match f(9) { C::B(v) => print(v), C::A => print(0), } match f(3) { C::B(v) => print(v), C::A => print(0), } return 0; }
+--- m
+pub enum C { B(i64), A }
+
+=== function_of_another_file | ends 77 | 7
+import m;
+fn main() -> i64 { match m.f(9) { Ok(v) => print(v), Err(e) => print(e), } match m.f(3) { Ok(v) => print(v), Err(e) => print(e), } return 0; }
+--- m
+pub fn f(n: i64) -> Result<i64, i64> { if n > 5 { return Ok(7); } }
