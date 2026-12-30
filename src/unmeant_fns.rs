@@ -150,25 +150,18 @@ pub(super) fn may_mean(units: &[Unit], j: usize, name: &str) -> bool {
     let (calls, imports) = (&names.calls, || names.calls.imports.iter());
     let said = calls.written.contains_key(name) || imports().any(of_word);
     let shown = !said && imports().any(given);
-    let built_in = || !said && built_in_of_several(units, j, name);
+    let built_in = || !said && built_in_of_several(units, name);
     !is_std && !names.of_std.contains(name) && !shown && !built_in()
 }
 
 /// Do several program modules have the function `name`, each without `pub`, and the compiler too?
-/// The one that the module `j` imports alone keeps its calls.
-fn built_in_of_several(units: &[Unit], j: usize, name: &str) -> bool {
-    let of_name = |unit: &Unit| unit.names.defs.iter().find(|(of, _)| of == name).cloned();
+/// (The check refuses the call of a file that imports one of them alone.)
+fn built_in_of_several(units: &[Unit], name: &str) -> bool {
     let program = units.iter().filter(|unit| !unit.is_std);
-    let mut own = program.filter_map(of_name);
-    let imported = || {
-        let paths: BTreeSet<&String> = units[j].names.calls.imports.iter().collect();
-        let modules = paths.into_iter().filter_map(|path| unit_of(units, path));
-        modules.filter(|&k| of_name(&units[k]).is_some()).count()
-    };
+    let mut own = program.flat_map(|unit| unit.names.defs.iter().filter(|(of, _)| of == name));
     crate::type_checker::resolve::compiler_answers(name)
         && own.clone().nth(1).is_some()
-        && own.all(|(_, private)| private)
-        && imported() != 1
+        && own.all(|(_, private)| *private)
 }
 
 /// Does std, or a call of a name that the compiler answers, use the symbol `name` from outside,

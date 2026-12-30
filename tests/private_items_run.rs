@@ -21,7 +21,7 @@
 ))]
 
 mod common;
-use common::name_rows::{Files, both, gives, refused, tested, warned};
+use common::name_rows::{Files, both, gives, refused, said, tested, warned};
 
 fn main_of(imports: &str, body: &str) -> String {
     format!("{imports}fn main() -> i64 {{ {body} return 0; }}\n")
@@ -540,4 +540,24 @@ fn a_built_in_beside_two_equal_functions_without_pub_is_the_built_in() {
         let row = format!("built_in_{name}");
         gives(&row, &main, &[("a", &a), ("b", &b)], want);
     }
+}
+
+/// A file that imports one of the two files alone means the function of that one, as in 0.10.8: the
+/// check names it, and the native image has its value. The MLIR build refuses the call by name.
+#[test]
+fn an_import_of_one_file_alone_names_its_function() {
+    let own = |n: i64| format!("fn max(a: i64, b: i64) -> i64 {{ return {n}; }}\n");
+    let (a, b) = (own(1000), own(7));
+    let files: Files = &[("a", &a), ("b", &b)];
+    let main = main_of("import a;\n", "print(max(9, 2));");
+    let row = "built_in_import_of_one";
+    warned(row, &main, files, "private_item", "`max` of `a`");
+    let [_, (_, mlir), (_, native)] = said(row, &main, files);
+    assert!(mlir.contains("E2003"), "{mlir}");
+    let exe = common::scratch_dir("name_rows")
+        .join(row)
+        .join("native.bin");
+    let ran = std::process::Command::new(exe).output();
+    let ran = ran.unwrap_or_else(|e| panic!("{e}\n{native}"));
+    assert_eq!(String::from_utf8_lossy(&ran.stdout).trim(), "1000");
 }

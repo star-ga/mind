@@ -140,10 +140,10 @@ const IMPORT_SCOPED_MODULE: &str = "std.posix";
 type AdmittedStd = (BTreeSet<String>, BTreeSet<String>);
 
 thread_local! {
-    /// `std` modules that the file currently being checked imports by
-    /// path. Independent of the captured import map: std imports are dropped
-    /// from that map because the seed blob satisfies them. The second set has
-    /// also those that they give on.
+    /// The paths that the file currently being checked imports. Independent
+    /// of the captured import map: std imports are dropped from that map
+    /// because the seed blob satisfies them. The second set has the `std`
+    /// modules among them, and those that they give on.
     static ADMITTED_IMPORTS: RefCell<AdmittedStd> =
         const { RefCell::new((BTreeSet::new(), BTreeSet::new())) };
     /// `extern "C"` names declared in the file currently being checked.
@@ -162,7 +162,7 @@ pub(crate) fn is_import_scoped_module(module: &str) -> bool {
 }
 
 fn admitted_import(module: &str) -> bool {
-    ADMITTED_IMPORTS.with(|cell| cell.borrow().0.contains(module))
+    module.starts_with("std.") && ADMITTED_IMPORTS.with(|cell| cell.borrow().0.contains(module))
 }
 
 /// Does the file under check import the std module `module`, or one that gives it on?
@@ -215,9 +215,7 @@ fn collect_file_scope(
                         .or_default()
                         .insert(joined.clone());
                 }
-                if path.first().is_some_and(|root| root == "std") {
-                    admitted.insert(joined);
-                }
+                admitted.insert(joined);
             }
             crate::ast::Node::ExternBlock { fns, .. } => {
                 for function in fns {
