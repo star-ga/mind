@@ -6,7 +6,9 @@
 // nb_loop_test_find.mind the record lx, nb_loop_test_tree.mind the trees of the values.
 //
 // T asks for a value 0 or more at each corner of each comparison. Two checks with one text, one in
-// each arm of an `if`, give the same values: a value stands in T one time.
+// each arm of an `if`, give the same values: a value stands in T one time. T also holds each name
+// between two bounds. An `|` of numbers has a sign, or a bit from bit k on, exactly when one of them
+// has it, so one shift and one comparison ask all names.
 // PART RULE: intrinsics and other parts only.
 
 import nb_ast;
@@ -15,10 +17,37 @@ import nb_loop_test_find;
 import nb_loop_test_tree;
 import nb_table;
 
-// `x <= 2^b & x >= 0 - 2^b`
+// c | v, where 0 is "nothing yet".
+pub fn nbrt_or(c: i64, v: i64) -> i64 {
+    if c == 0 {
+        return v;
+    }
+    nbrt_bin(op_bitor(), c, v)
+}
+
+// ---- the bounds of the names ----
+// c | x + 2^b. The sum wraps, so it is in 0..2^(b+1)-1 only for an x in -2^b..2^b-1.
 pub fn nbrt_inside(c: i64, x: i64, b: i64) -> i64 {
-    let up: i64 = nbrt_and(c, nbrt_bin(op_le(), nbrt_again(x), nbrt_int(1 << b)));
-    nbrt_and(up, nbrt_bin(op_ge(), nbrt_again(x), nbrt_int(0 - (1 << b))))
+    nbrt_or(c, nbrt_bin(op_add(), nbrt_again(x), nbrt_int(1 << b)))
+}
+pub fn nbrt_bound(lx: i64, c: i64, nm: i64, b: i64) -> i64 {
+    if nbrt_same_name(nbrt_x(lx, 0), nm, nbrt_x(lx, 6)) == 1 {
+        return c;
+    }
+    nbrt_inside(c, nm, b)
+}
+// The sums of all names in one `|`.
+pub fn nbrt_name_sums(lx: i64, b: i64) -> i64 {
+    let mut c: i64 = nbrt_inside(0, nbrt_x(lx, 4), b);
+    if ast_kind(nbrt_x(lx, 6)) == ast_ident() {
+        c = nbrt_inside(c, nbrt_x(lx, 6), b);
+    }
+    let mut i: i64 = 0;
+    while i < nbtb_count(nbrt_x(lx, 10)) {
+        c = nbrt_bound(lx, c, nbrt_one(lx, 10, i), b);
+        i = i + 1;
+    }
+    c
 }
 
 // ---- the values that must be 0 or more ----
@@ -53,18 +82,10 @@ pub fn nbrt_values(lx: i64) -> i64 {
     vals
 }
 
-// T: the bounds of the names, then a part for each value.
+// T: `(x + 2^b | y + 2^b ..) >> (b + 1) == 0`, then `v >= 0` for each value.
 pub fn nbrt_all(lx: i64) -> i64 {
     let b: i64 = nbrt_x(lx, 14);
-    let mut c: i64 = nbrt_inside(0, nbrt_x(lx, 4), b);
-    if ast_kind(nbrt_x(lx, 6)) == ast_ident() {
-        c = nbrt_inside(c, nbrt_x(lx, 6), b);
-    }
-    let mut i: i64 = 0;
-    while i < nbtb_count(nbrt_x(lx, 10)) {
-        c = nbrt_bound(lx, c, nbrt_one(lx, 10, i), b);
-        i = i + 1;
-    }
+    let mut c: i64 = nbrt_bin(op_eq(), nbrt_bin(op_shr(), nbrt_name_sums(lx, b), nbrt_int(b + 1)), nbrt_int(0));
     let vals: i64 = nbrt_values(lx);
     let mut k: i64 = 0;
     while k < nbtb_count(vals) {
@@ -72,10 +93,4 @@ pub fn nbrt_all(lx: i64) -> i64 {
         k = k + 1;
     }
     c
-}
-pub fn nbrt_bound(lx: i64, c: i64, nm: i64, b: i64) -> i64 {
-    if nbrt_same_name(nbrt_x(lx, 0), nm, nbrt_x(lx, 6)) == 1 {
-        return c;
-    }
-    nbrt_inside(c, nm, b)
 }

@@ -196,7 +196,7 @@ pub fn nbrv_loop(cx: i64, w: i64, f: i64, now: i64) -> i64 {
     __mind_store_i64(ex + 40, ctr);
     __mind_store_i64(ex + 48, head);
     __mind_store_i64(ex + 56, nblc_f(c, 4));
-    __mind_store_i64(ex + 64, nbtb_new(2, 32, 0));
+    __mind_store_i64(ex + 64, nbtb_new(3, 32, 0));
     __mind_store_i64(ex + 72, nbtb_new(3, 4, 0));
     __mind_store_i64(ex + 80, nbtb_new(1, 8, 0));
     __mind_store_i64(ex + 88, 0);
@@ -205,7 +205,9 @@ pub fn nbrv_loop(cx: i64, w: i64, f: i64, now: i64) -> i64 {
     __mind_store_i64(ex + 112, nblc_f(cx, 3));
     __mind_store_i64(ex + 120, nblc_f(cx, 4));
     __mind_store_i64(ex + 128, 0);
-    let _t: i64 = nbrv_split(ex, nblc_f(go, 3));
+    if nbrv_facts(ex, nblc_f(go, 3)) == 0 {
+        return nbrv_no(cx, 5);
+    }
     if nbrv_counts(ex) == 0 {
         return nbrv_no(cx, 4);
     }

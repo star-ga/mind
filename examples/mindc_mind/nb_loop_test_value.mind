@@ -13,7 +13,7 @@
 //
 // The record ex, in words: 0 source, 1 the fn node, 2 its body, 3 the loop as written, 4 the
 // statements of that loop, 5 the counter, 6 1 when it goes up at the head of the round, 7 the
-// end, 8 the parts of the test (rows: node, its values or 0), 9 the least values (rows: hidden
+// end, 8 the sums of the test (rows: node, its values or 0, k), 9 the least values (rows: hidden
 // name, pos, n - 1), 10 the indexes of the check in work, 11 the corner in work, 12 its number, 13
 // names that were asked already, 14 the functions of the program, 15 their count, 16 1 when a
 // name was refused (point 6).
@@ -217,39 +217,100 @@ pub fn nbrv_points(buf: i64, leaf: i64, size: i64) -> i64 {
     nbrv_new(size, nbrv_point(buf, leaf, 1469598103934665603), nbrv_point(buf, leaf, 6620516959819538809), nbrv_point(buf, leaf, 2862933555777941757), nbrv_point(buf, leaf, 7809847782465536322))
 }
 
-// ---- names ----
-// The largest size of the name that two parts `x <= a` and `x >= b` of the test allow, or -1.
-pub fn nbrv_bound(ex: i64, leaf: i64) -> i64 {
-    let up: i64 = nbrv_limit(ex, leaf, 8, 0);
-    let low: i64 = nbrv_limit(ex, leaf, 9, 0);
-    if up <= 0 {
-        return 0 - 1;
-    }
-    if low >= 0 {
-        return 0 - 1;
-    }
-    if 0 - low > up {
-        return 0 - low;
-    }
-    up
-}
-// The number c of the first part `leaf op c` with c != 0 from row i on, or 0.
-pub fn nbrv_limit(ex: i64, leaf: i64, op: i64, i: i64) -> i64 {
-    if i >= nbtb_count(nbrv_x(ex, 8)) {
+// ---- the parts of the test ----
+// The test is an `&` of `Y >= 0` and `Y >> k == 0`, and Y an `|` of sums. The sign and the bits from k on
+// of Y are 0 only when they are 0 in each sum s: s is 0 or more, or in 0..2^k-1. A row for each
+// sum: s, its values, k (63 for `0 or more`). The answer is 0 for any other form.
+pub fn nbrv_facts(ex: i64, e: i64) -> i64 {
+    if nblc_f(e, 0) != 3 {
         return 0;
     }
-    let p: i64 = __mind_load_i64(nbtb_row(nbrv_x(ex, 8), i));
-    if nblc_f(p, 0) == 3 {
-        if nblc_f(p, 6) == op {
-            if nbrv_named(nbrv_x(ex, 0), nblc_f(p, 3), leaf) == 1 {
-                if nblc_f(nblc_f(p, 4), 0) == 1 {
-                    let c: i64 = nbrv_number(nbrv_x(ex, 0), nblc_f(p, 4));
-                    if c != 0 {
-                        return c;
-                    }
-                }
-            }
+    if nblc_f(e, 6) == 11 {
+        return nbrv_facts(ex, nblc_f(e, 3)) * nbrv_facts(ex, nblc_f(e, 4));
+    }
+    if nbrv_is(nbrv_x(ex, 0), nblc_f(e, 4), 0) == 0 {
+        return 0;
+    }
+    if nblc_f(e, 6) == 9 {
+        return nbrv_sums(ex, nblc_f(e, 3), 63);
+    }
+    if nblc_f(e, 6) != 7 {
+        return 0;
+    }
+    nbrv_shifted(ex, nblc_f(e, 3))
+}
+pub fn nbrv_shifted(ex: i64, e: i64) -> i64 {
+    if nblc_f(e, 0) != 3 {
+        return 0;
+    }
+    if nblc_f(e, 6) != 15 {
+        return 0;
+    }
+    if nblc_f(nblc_f(e, 4), 0) != 1 {
+        return 0;
+    }
+    let k: i64 = nbrv_number(nbrv_x(ex, 0), nblc_f(e, 4));
+    if k < 1 {
+        return 0;
+    }
+    if k > 63 {
+        return 0;
+    }
+    nbrv_sums(ex, nblc_f(e, 3), k)
+}
+pub fn nbrv_sums(ex: i64, e: i64, k: i64) -> i64 {
+    if nblc_f(e, 0) == 3 {
+        if nblc_f(e, 6) == 12 {
+            return nbrv_sums(ex, nblc_f(e, 3), k) * nbrv_sums(ex, nblc_f(e, 4), k);
         }
     }
-    nbrv_limit(ex, leaf, op, i + 1)
+    let r: i64 = nbtb_add(nbrv_x(ex, 8));
+    __mind_store_i64(r, e);
+    __mind_store_i64(r + 8, 0);
+    __mind_store_i64(r + 16, k);
+    1
+}
+
+// ---- names ----
+// The largest size of the name that the sums `x + c` of the test allow, or -1.
+pub fn nbrv_bound(ex: i64, leaf: i64, i: i64) -> i64 {
+    if i >= nbtb_count(nbrv_x(ex, 8)) {
+        return 0 - 1;
+    }
+    let r: i64 = nbtb_row(nbrv_x(ex, 8), i);
+    let size: i64 = nbrv_bound_of(ex, leaf, __mind_load_i64(r), __mind_load_i64(r + 16));
+    if size > 0 {
+        return size;
+    }
+    nbrv_bound(ex, leaf, i + 1)
+}
+// The sum `x + c` wraps. In 0..2^k-1, with k at most 61 and c in 0..2^61, it says that x is in -c..2^k-1-c.
+pub fn nbrv_bound_of(ex: i64, leaf: i64, s: i64, k: i64) -> i64 {
+    if k > 61 {
+        return 0;
+    }
+    if nblc_f(s, 0) != 3 {
+        return 0;
+    }
+    if nblc_f(s, 6) != 1 {
+        return 0;
+    }
+    if nbrv_named(nbrv_x(ex, 0), nblc_f(s, 3), leaf) == 0 {
+        return 0;
+    }
+    if nblc_f(nblc_f(s, 4), 0) != 1 {
+        return 0;
+    }
+    let c: i64 = nbrv_number(nbrv_x(ex, 0), nblc_f(s, 4));
+    if c < 0 {
+        return 0;
+    }
+    if c > (1 << 61) {
+        return 0;
+    }
+    let up: i64 = (1 << k) - 1 - c;
+    if up > c {
+        return up;
+    }
+    c
 }

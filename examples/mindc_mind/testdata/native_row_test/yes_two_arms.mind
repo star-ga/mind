@@ -1,0 +1,53 @@
+// args: 0 1 2 3 4 5 6
+// One check with one text in each arm of an `if`, and a third arm with another limit: each stop comes in its round.
+fn arg() -> i64 {
+    return (__mind_load_i8(__mind_argv(1)) & 255) - 48;
+}
+fn put(at: i64, y0: i64, y1: i64, w: i64, x: i64, size: i64, few: i64) -> i64 {
+    let mut s = 0;
+    for y in y0..y1 {
+        let i = (y * w + x) * 3;
+        if y % 3 == 0 {
+            assert ((i as u64) <= ((size - 3) as u64));
+            __mind_store_i8(at + i, y)
+        } else {
+            if y % 3 == 1 {
+                assert ((i as u64) <= ((size - 3) as u64));
+                __mind_store_i8(at + i, y * 3)
+            } else {
+                assert ((i as u64) <= ((few - 3) as u64));
+                s = s * 5 + i;
+            }
+        }
+        s = s + __mind_load_i8(at + 90);
+    }
+    return s;
+}
+fn main() -> i64 {
+    let k = arg();
+    let at = __mind_alloc(4000);
+    for i in 0..4000 {
+        __mind_store_i8(at + i, 0)
+    }
+    print(put(at, 0, 40, 20, 5, 3000, 3000), "\n");
+    print(put(at, 2, 31, 20, 0, 1803, 1803), "\n");
+    if k == 1 {
+        print(put(at, 2, 32, 20, 0, 1803, 3000), "\n");
+    }
+    if k == 2 {
+        print(put(at, 2, 32, 20, 0, 3000, 1743), "\n");
+    }
+    if k == 3 {
+        print(put(at, 0 - 1, 32, 20, 3, 3000, 3000), "\n");
+    }
+    if k == 4 {
+        print(put(at, 0, 32, 20, 0 - 1, 3000, 3000), "\n");
+    }
+    if k == 5 {
+        print(put(at, 0, 32, 20, 1, 3000, 1080), "\n");
+    }
+    if k == 6 {
+        print(put(at, 0, 32, 20, 1, 1080, 3000), "\n");
+    }
+    return 0;
+}

@@ -1,0 +1,76 @@
+// args: 0 1 2 3 4 5 6 7 8 9
+// Names at the ends of the range that the test allows and far outside of it, where `y * w` wraps: the last
+// round is right again, a round between stops.
+fn arg() -> i64 {
+    return (__mind_load_i8(__mind_argv(1)) & 255) - 48;
+}
+fn below(n: i64, w: i64, top: i64) -> i64 {
+    let mut s = 0;
+    for y in 0..n {
+        if y * w > top {
+            __mind_sys_exit_group(41)
+        }
+        s = s * 3 + y;
+    }
+    return s;
+}
+fn above(w: i64, low: i64) -> i64 {
+    let mut s = 0;
+    for y in 0..41 {
+        if y * w < low {
+            __mind_sys_exit_group(42)
+        }
+        s = s * 5 + y;
+    }
+    return s;
+}
+fn sum(n: i64, w: i64, t: i64, top: i64) -> i64 {
+    let mut s = 0;
+    for y in 0..n {
+        if y * w + t >= top {
+            __mind_sys_exit_group(43)
+        }
+        s = s * 7 + y;
+    }
+    return s;
+}
+fn main() -> i64 {
+    let k = arg();
+    let one = 1;
+    print(below(40, 3, 117), " ", above(0 - 2, 0 - 80), " ", sum(40, 3, 5, 123), "\n");
+    for b in 18..63 {
+        let far = one << b;
+        print(b, " ", sum(20, 0, far - 1, far), " ", sum(20, 0, 0 - far, 1), " ", sum(20, 0, 0 - far - 1, 1), "\n");
+    }
+    if k == 0 {
+        print(below(33, one << 59, one << 40), "\n");
+    }
+    if k == 1 {
+        print(below(41, one << 61, one << 40), "\n");
+    }
+    if k == 2 {
+        print(above(one << 63, 0), "\n");
+    }
+    if k == 3 {
+        print(above(one << 61, 0 - 5), "\n");
+    }
+    if k == 4 {
+        print(sum(40, 0, 9223372036854775807, 7), "\n");
+    }
+    if k == 5 {
+        print(sum(40, 1, 9223372036854775800, 9223372036854775807), "\n");
+    }
+    if k == 6 {
+        print(sum(40, 0 - 1, one << 63, 9223372036854775807), "\n");
+    }
+    if k == 7 {
+        print(below(41, one << 35, one << 40), "\n");
+    }
+    if k == 8 {
+        print(below(33, 0 - (one << 59), one << 40), "\n");
+    }
+    if k == 9 {
+        print(sum(40, one << 61, 0 - 9, 100), "\n");
+    }
+    return 0;
+}

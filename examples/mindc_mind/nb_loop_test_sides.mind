@@ -274,7 +274,7 @@ pub fn nbrv_front_name(ex: i64, e: i64, i: i64) -> i64 {
     }
     nbrv_front_name(ex, e, i + 1)
 }
-// Splits `a & b & ..` into rows of the parts table.
+// Splits `a & b & ..` of the test of a least value into rows.
 pub fn nbrv_split(ex: i64, e: i64) -> i64 {
     if nblc_f(e, 0) == 3 {
         if nblc_f(e, 6) == 11 {
@@ -287,36 +287,20 @@ pub fn nbrv_split(ex: i64, e: i64) -> i64 {
     __mind_store_i64(r + 8, 0);
     r
 }
-// 1 iff each part compares two trees of the test; the values of `X >= 0` are kept.
+// 1 iff each sum of the test has a value; the values are kept.
 pub fn nbrv_parts(ex: i64, i: i64) -> i64 {
     if i >= nbtb_count(nbrv_x(ex, 8)) {
         return 1;
     }
     let r: i64 = nbtb_row(nbrv_x(ex, 8), i);
-    let p: i64 = __mind_load_i64(r);
-    if nblc_f(p, 0) != 3 {
-        return 0;
-    }
-    if nblc_f(p, 6) != 8 {
-        if nblc_f(p, 6) != 9 {
-            return 0;
-        }
-    }
-    let x: i64 = nbrv_front(ex, nblc_f(p, 3));
+    let x: i64 = nbrv_front(ex, __mind_load_i64(r));
     if x == 0 {
         return 0;
     }
-    if nblc_f(nblc_f(p, 4), 0) != 1 {
-        return 0;
-    }
-    if nblc_f(p, 6) == 9 {
-        if nbrv_is(nbrv_x(ex, 0), nblc_f(p, 4), 0) == 1 {
-            __mind_store_i64(r + 8, x)
-        }
-    }
+    __mind_store_i64(r + 8, x);
     nbrv_parts(ex, i + 1)
 }
-// 1 iff a part says that a number with these four values is 0 or more.
+// 1 iff the test says that a number with these four values is 0 or more.
 pub fn nbrv_held(ex: i64, d: i64, i: i64) -> i64 {
     if i >= nbtb_count(nbrv_x(ex, 8)) {
         return 0;

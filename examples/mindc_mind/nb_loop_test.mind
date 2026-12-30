@@ -26,13 +26,13 @@
 // a `continue`: T holds for all values of the counter, so also for the rounds that come there.
 //
 // WHY T IS ENOUGH. Each side is linear in the counter and in the index, so a difference of two
-// sides has its least value at a corner of their ranges. T has one part for each corner. No
-// part can overflow, and no side of the program can: T holds each name of a check between
-// -2^b and 2^b, with b so small that the largest side stays below 2^61. A name outside of that
+// sides has its least value at a corner of their ranges. T asks for the value at each corner. No
+// value can overflow, and no side of the program can: T holds each name of a check in
+// -2^b..2^b-1, with b so small that the largest side stays below 2^61. A name outside of that
 // makes T false. The range of `e & m` is 0..m, of `e % n` it is -(n-1)..n-1, or 0..n-1 when a
 // test shows that e starts at 0 or above and only grows (nb_loop_test_tree.mind).
 //
-// T has only + - * and comparisons, so it cannot stop and has no effect. A loop with a `break`
+// T has only + - * | >> and comparisons, so it cannot stop and has no effect. A loop with a `break`
 // stays as written, because the loop behind it would go on. So does a function that can call
 // itself, because its frame would grow, a loop whose body is large for the checks that leave
 // it (nbrt_worth), a function of the standard library (by position: that
@@ -195,7 +195,11 @@ pub fn nbrt_read_all(lx: i64, i: i64) -> i64 {
 // of rows that the columns keep (nbfn_rows_kept) stays.
 pub fn nbrt_new_loop(lx: i64) -> i64 {
     let w: i64 = nbrt_x(lx, 1);
-    let mark: i64 = if ast_aux(w) == nbfn_rows_kept() { ast_aux(w) } else { 1 };
+    let mark: i64 = if ast_aux(w) == nbfn_rows_kept() {
+        ast_aux(w)
+    } else {
+        1
+    };
     nbl_with(nbl_with(nbl_with(w, 4, nbrt_cut(lx, ast_child1(w))), 5, 0), 6, mark)
 }
 // Block or `if` b without the checks that leave, or b itself.
