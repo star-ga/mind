@@ -114,7 +114,7 @@ that float, a `bool` is 0 or 1 where a number is expected, and 0 beside a text i
 the warning `value_change`, and from 0.11 on it is `E2001`. Two integer types of which neither holds
 each value of the other one, as `i64` and `u64` or `i8` and `u8`, have the warning `narrowing` where no
 type is written, and from 0.11 on they are `E2001`; an `i32` beside a `u32` gives a number of 64 bits. A
-number that the type beside it does not hold, as `-4` beside a `u64`, gives its 64 bits with the warning
+number that the type beside it does not hold, as `-4` beside a `u64`, gives the bits of that type with the warning
 `value_change`, and from 0.11 on it is `E2001`. A payload counts as each other value. A payload of
 `let mut o = None;` that gets an `i64` on one way and a `u64` on another one is an `i64` with the same
 warning, and so are `-v` and `~v` of a payload that is a `u64`; from 0.11 on they are `E2001` and `E2005`. The

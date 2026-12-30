@@ -51,7 +51,7 @@ number_on_one_way	a31	258	fn f(n: u8) -> i64 { let mut l: i64 = 0; for i in 0..n
 number_on_one_way	a32	4	fn f(n: u8) -> i64 { let mut l: i64 = 0; for i in 0..n { l = i + (i & 1); } return l; }\nfn main() -> i64 { print(f(4)); return 0; }
 number_on_one_way	a33	1003	fn f(n: u8) -> i64 { let mut l: i64 = 0; for i in 0..n { l = i + (0 | 1000); } return l; }\nfn main() -> i64 { print(f(4)); return 0; }
 number_on_one_way	a35	1000	fn f(n: u8) -> i64 { let mut l: i64 = 0; for i in 0..n { let j = if i > 1 { (i, 1000) } else { (i, i) }; l = j.1; } return l; }\nfn main() -> i64 { print(f(4)); return 0; }
-number_on_one_way	a36	E2001	fn f(n: u8) -> i64 { let mut l: i64 = 0; for i in 0..n { let j = if i > 1 { Some(1000) } else { Some(i) }; l = match j { Some(v) => v as i64, None => 0, }; } return l; }\nfn main() -> i64 { print(f(4)); return 0; }
+number_on_one_way	a36	value_change: 1000	fn f(n: u8) -> i64 { let mut l: i64 = 0; for i in 0..n { let j = if i > 1 { Some(1000) } else { Some(i) }; l = match j { Some(v) => v as i64, None => 0, }; } return l; }\nfn main() -> i64 { print(f(4)); return 0; }
 number_on_one_way	a37	1000	fn f(n: u8) -> i64 { let mut l: i64 = 0; for i in 0..n { let j = Some(i); l = j.unwrap_or(1) * 1000 / 3; } return l; }\nfn main() -> i64 { print(f(4)); return 0; }
 number_on_one_way	a38	1000	fn f(n: u8) -> i64 { let mut l: i64 = 0; for i in 0..n { let mut j = Some(i); if i > 1 { j = None; } l = j.unwrap_or(1000); } return l; }\nfn main() -> i64 { print(f(4)); return 0; }
 number_on_one_way	e4	1003	fn f(n: u8, u: u8) -> i64 { let mut l: i64 = 0; for i in 0..n { l = i + (if i > 1 { 1000 } else { u }); } return l; }\nfn main() -> i64 { print(f(4, 9)); return 0; }
@@ -196,7 +196,7 @@ width_of_a_later_payload	bit_above_the_type	value_change: 456	fn main() -> i64 {
 width_of_a_later_payload	difference	value_change: -55	fn main() -> i64 { let u: u8 = 200; let mut o = None; o = Some(u); match o { Some(v) => print(v - 255), None => print(9), } return 0; }
 width_of_a_later_payload	argument_of_a_u8	!value_change: 201	fn g(x: u8) -> u8 { return x + 1; }\nfn main() -> i64 { let u: u8 = 200; let mut o = None; o = Some(u); match o { Some(v) => print(g(v)), None => print(9), } return 0; }
 width_of_a_later_payload	number_below_0_on_another_way	value_change: -1 200	fn f(u: u8) -> i64 { let mut o = None; if u > 9 { o = Some(u); } let k = match o { Some(v) => v, None => -1, }; print(k + 0); return 0; }\nfn main() -> i64 { f(4); f(200); return 0; }
-width_of_a_later_payload	number_on_another_way_of_a_typed_payload	E2001	fn f(o: Option<u8>) -> i64 { let k = match o { Some(v) => v, None => -1, }; print(k + 0); return 0; }\nfn main() -> i64 { f(None); return 0; }
+width_of_a_later_payload	number_on_another_way_of_a_typed_payload	value_change: 255	fn f(o: Option<u8>) -> i64 { let k = match o { Some(v) => v, None => -1, }; print(k + 0); return 0; }\nfn main() -> i64 { f(None); return 0; }
 width_of_a_later_payload	product_of_a_matched_value	value_change: 40000	fn main() -> i64 { let u: u8 = 200; let mut o = None; o = Some(u); let k = match o { Some(v) => v, None => 0, }; print(k * k); return 0; }
 width_of_a_later_payload	default_of_a_u8	value_change: 40000	fn main() -> i64 { let u: u8 = 200; let mut o = None; o = Some(u); print(o.unwrap_or(u) * 200); return 0; }
 width_of_a_later_payload	default_of_a_u64	9223372036854775807	fn main() -> i64 { let u: u64 = 18446744073709551615; let o = None; let k = o.unwrap_or(u); print(k / 2); return 0; }
@@ -224,5 +224,5 @@ default_without_a_payload	cast	!value_change: 40000	fn main() -> i64 { let u: u8
 default_without_a_payload	declared	value_change: 64	fn main() -> i64 { let u: u8 = 200; let o: Option<u8> = None; print(o.unwrap_or(u) * u); return 0; }
 default_without_a_payload	arm_for_none	64 64	fn main() -> i64 { let u: u8 = 200; let o = None; let k = match o { Some(v) => v, None => u, }; print(k * u); print((match o { None => u, Some(v) => v, }) * u); return 0; }
 default_without_a_payload	number_on_another_way	value_change: 40000 -200	fn f(c: i64, u: u8) -> i64 { let o = None; let k = if c > 0 { o.unwrap_or(u) } else { -1 }; print(k * 200); return 0; }\nfn main() -> i64 { f(1, 200); f(0, 200); return 0; }
-default_without_a_payload	number_on_another_way_of_a_typed_sum	E2001	fn f(c: i64, u: u8) -> i64 { let o: Option<u8> = None; let k = if c > 0 { o.unwrap_or(u) } else { -1 }; print(k + 0); return 0; }\nfn main() -> i64 { f(1, 200); f(0, 200); return 0; }
+default_without_a_payload	number_on_another_way_of_a_typed_sum	value_change: 200 255	fn f(c: i64, u: u8) -> i64 { let o: Option<u8> = None; let k = if c > 0 { o.unwrap_or(u) } else { -1 }; print(k + 0); return 0; }\nfn main() -> i64 { f(1, 200); f(0, 200); return 0; }
 default_without_a_payload	tuple	value_change: 40000	fn main() -> i64 { let u: u8 = 200; let o = None; let (a, b) = o.unwrap_or((u, 1)); print(a * 200); return 0; }
