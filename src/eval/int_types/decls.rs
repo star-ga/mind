@@ -124,6 +124,20 @@ impl Declared {
     }
 }
 
+/// What 0.10.8 did with `u == LOW`, a constant below 0 beside an unsigned value.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum LowRead {
+    /// It refused the comparison.
+    Refused,
+    /// It compared the numbers: no unsigned value is equal.
+    Number,
+    /// The same, for its check took a name for a constant by the first letter: it refused the comparison
+    /// only in a function that another number below 0 brought to the check.
+    Unseen,
+    /// It compared the 64 bits: the largest `u64` is equal to -1.
+    Bits,
+}
+
 /// The names of one engine. A lookup that finds no single declaration gives `None`.
 pub(in crate::eval) trait Decls {
     fn callee(&self, name: &str, span: Span) -> Option<Declared>;
@@ -150,6 +164,14 @@ pub(in crate::eval) trait Decls {
     }
     /// Is the constant `name`, of this module or of an imported one, written below 0?
     fn low_constant(&self, _name: &str) -> bool {
+        false
+    }
+    /// How release 0.10.8 read the constant `name`, a number below 0, beside an unsigned value.
+    fn low_read(&self, _name: &str) -> LowRead {
+        LowRead::Refused
+    }
+    /// Is the constant `name` a calculated number below 0 without a type? `u == NONE` compares its bits.
+    fn compares_bits(&self, _name: &str) -> bool {
         false
     }
     /// Is `name` a constant of the module, with or without a declared type?

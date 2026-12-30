@@ -67,6 +67,8 @@ pub(crate) struct Unheld {
     pub(crate) ty: String,
     pub(crate) form: Form,
     pub(crate) origin: Origin,
+    /// The place is a part of a tuple or of a sum: 0.10.8 refused two types there.
+    pub(crate) part: bool,
 }
 
 /// The places of the functions that are typed, and of the pass that runs.
@@ -122,6 +124,7 @@ impl Places {
             ty: name_of(int),
             form: how.form.clone(),
             origin: how.origin,
+            part: how.part,
         };
         let at = (span.start(), span.end());
         self.pass.entry(at).or_insert(place);

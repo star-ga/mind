@@ -96,6 +96,9 @@ impl Decls {
         if let (Fact::Elems(of, Aside(false)), Some(parts)) = (declared, listed(value)) {
             return self.float_parts(of, parts, env);
         }
+        if Of::fact(declared) == Some(Of::Float) {
+            self.note_float_place(value);
+        }
         let Some((place, class)) = Of::fact(declared).zip(Of::fact(fact)) else {
             return;
         };

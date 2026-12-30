@@ -4,10 +4,11 @@
 
 //! The `break` and `continue` of one loop, and what runs in front of each of them.
 //!
-//! An exit belongs to the innermost loop whose body holds it. The condition of a `while` and the
-//! range of a `for` are no part of that body, so an exit there leaves the loop around it.
+//! An exit belongs to the innermost loop whose body holds it. The range of a `for` is no part of that
+//! body, so an exit there leaves the loop around it. One in the condition of a `while` ends or goes on
+//! with that `while` until 0.11, which refuses it (E2401): the condition runs in the body of the loop.
 
-use crate::ast::{BinOp, Literal, Node, Span, TypeAnn};
+use crate::ast::Node;
 use crate::eval::closures::{node_children_mut, node_children_ref};
 
 /// What takes the place of an exit; `None` leaves it.
@@ -33,11 +34,11 @@ pub(in crate::eval) fn leaves(node: &Node) -> bool {
     }
 }
 
-/// The parts of a loop that are no part of its body.
+/// The parts of a loop whose exits belong to the loop around it.
 fn heads(node: &Node) -> Option<Vec<&Node>> {
     Some(match node {
         #[cfg(feature = "std-surface")]
-        Node::While { cond, .. } => vec![&**cond],
+        Node::While { .. } => Vec::new(),
         Node::For { start, end, .. } => vec![&**start, &**end],
         Node::ForEach { collection, .. } => vec![&**collection],
         _ => return None,
@@ -92,7 +93,7 @@ fn in_node(node: &mut Node, to: &Rewrite) {
             }
         }
         #[cfg(feature = "std-surface")]
-        Node::While { cond, .. } => in_node(cond, to),
+        Node::While { .. } => {}
         Node::For { start, end, .. } => {
             in_node(start, to);
             in_node(end, to);
@@ -104,58 +105,4 @@ fn in_node(node: &mut Node, to: &Rewrite) {
             }
         }
     }
-}
-
-fn number(value: i64, span: Span) -> Box<Node> {
-    Box::new(Node::Lit(Literal::Int(value), span))
-}
-
-/// Write each exit in `cond`, the condition of a `while` that runs in the body of it now, as a
-/// `break` of that `while` behind a note in `name`: which exit it is.
-pub(super) fn note(cond: &mut Node, name: &str) {
-    let noted = |exit: &Node| {
-        let which = match exit {
-            Node::Break { .. } => 1,
-            Node::Continue { .. } => 2,
-            _ => return None,
-        };
-        let span = exit.span();
-        let note = Node::Assign {
-            name: name.to_string(),
-            value: number(which, span),
-            span,
-        };
-        Some(vec![note, Node::Break { span }])
-    };
-    // A bare exit is no condition, so the condition itself is none.
-    in_node(cond, &noted);
-}
-
-/// `inner`, a `while` with such a note in `name`, and behind it the exits of the loop around it.
-pub(super) fn handed_on(inner: Node, name: &str) -> Node {
-    let span = inner.span();
-    let exits = [Node::Break { span }, Node::Continue { span }];
-    let start = Node::Let {
-        name: name.to_string(),
-        mutable: true,
-        ann: Some(TypeAnn::ScalarI64),
-        value: number(0, span),
-        span,
-    };
-    let mut stmts = vec![start, inner];
-    for (which, exit) in (1..).zip(exits) {
-        let read = Node::Lit(Literal::Ident(name.to_string()), span);
-        stmts.push(Node::If {
-            cond: Box::new(Node::Binary {
-                op: BinOp::Eq,
-                left: Box::new(read),
-                right: number(which, span),
-                span,
-            }),
-            then_branch: vec![exit],
-            else_branch: None,
-            span,
-        });
-    }
-    Node::Block { stmts, span }
 }

@@ -8,8 +8,10 @@
 //! is an `i64` in 0.10, and a later `u64` is its type from 0.11 on (E2408).
 // Rust today; the MIND replacement is the type pass of the self-hosted checker.
 
+use super::asked::is_length;
 use super::counted::{Made, Origin};
 use super::held::{How, ends, exact, range};
+use super::is_signed;
 use super::unheld::{Form, What};
 use super::ways::payload_of;
 use crate::ast::{BitOp, Node, Span, TypeAnn};
@@ -39,6 +41,61 @@ impl Typer<'_> {
             }
         }
         new
+    }
+
+    /// `value`, whose payloads are typed (`ways`), goes into the sum of the `let` at `at`: note each payload
+    /// that gets a signed value, or one that nothing types. Beside a `u64` it is an `i64` until 0.11. Is
+    /// one of them new?
+    pub(in crate::eval::int_types) fn note_signed_payloads(
+        &mut self,
+        at: Span,
+        value: &Node,
+    ) -> bool {
+        let mut signed = Vec::new();
+        for end in ends(value) {
+            let written = match end {
+                Node::Call { callee, args, .. } => payload_of(callee).zip(args.first()),
+                _ => None,
+            };
+            match written {
+                Some((part, held)) => {
+                    let ty = self.mixed.unheld.ways.payload(held);
+                    let low = ty.is_some_and(|ty| is_signed(ty) || *ty == Ty::No);
+                    signed.extend((low && !is_length(held)).then_some(part));
+                }
+                // A sum that a name or a call gives says its payloads itself. It is typed already: a
+                // copy gives the type once more.
+                None => {
+                    let own = self.expr(&mut end.clone());
+                    if let (true, Ty::Is(TypeAnn::Generic { args, .. })) = (own.is_sum(), &own) {
+                        let parts = args.iter().enumerate();
+                        let low = parts.filter(|(_, of)| is_signed(&Ty::of(of)));
+                        signed.extend(low.map(|(part, _)| part));
+                    }
+                }
+            }
+        }
+        let mut new = false;
+        for part in signed {
+            new |= self.mixed.signed_payloads.insert((at, part));
+        }
+        new
+    }
+
+    /// The type `whole` of the sum of the `let` at `at` with an `i64` for each `u64` that stands beside a
+    /// signed value.
+    pub(in crate::eval::int_types) fn with_signed_payloads(&self, at: Span, whole: Ty) -> Ty {
+        let Ty::Is(TypeAnn::Generic { name, args }) = &whole else {
+            return whole;
+        };
+        let parts = args.iter().enumerate().map(|(part, of)| {
+            let signed = self.mixed.signed_payloads.contains(&(at, part));
+            match signed && Ty::of(of).int() == Some(Int::U64) {
+                true => TypeAnn::ScalarI64,
+                false => of.clone(),
+            }
+        });
+        generic(name, parts.collect())
     }
 
     /// The type `whole` that later values give to the sum of the `let` at `at`, where a payload with such a
@@ -112,11 +169,11 @@ impl Typer<'_> {
         }
     }
 
-    /// The minus (`minus`) or the `~` of a value of the type `ty`: no unsigned type holds a number below 0,
+    /// The minus at `minus` or the `~` of a value of the type `ty`: no unsigned type holds a number below 0,
     /// and the lowest number of a signed one has no positive number in it.
     pub(in crate::eval::int_types) fn unheld_minus(
         &mut self,
-        minus: bool,
+        minus: Option<Span>,
         operand: &Node,
         ty: &Ty,
         made: Made,
@@ -125,9 +182,13 @@ impl Typer<'_> {
             return;
         };
         if !int.holds(-1) {
-            let how = How::new(Form::Beside(operand.span()), origin);
-            self.refuse_unheld((operand.span(), What::Minus), int, &how);
-        } else if let (true, Some((int, _))) = (minus, later(ty, made)) {
+            let mut how = How::new(Form::Beside(operand.span()), origin);
+            how.part = matches!(operand, Node::FieldAccess { .. });
+            // The rule of `-` on a `u64` speaks at this place too: one of the two stands.
+            let whole = minus.filter(|_| int == Int::U64 && !how.part);
+            let at = whole.unwrap_or(operand.span());
+            self.refuse_unheld((at, What::Minus), int, &how);
+        } else if let (Some(_), Some((int, _))) = (minus, later(ty, made)) {
             let at = (operand.span().start(), operand.span().end());
             let how = How::new(Form::Payload, origin);
             self.mixed.unheld.grows(at, int, how);

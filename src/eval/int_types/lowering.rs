@@ -15,7 +15,7 @@ use super::imported_sums::{self, ImportedSum};
 use super::variants::Shared;
 #[cfg(feature = "cross-module-imports")]
 use super::variants::enum_of;
-use super::{Declared, Decls, Engine, NamesAt, Schemas, Typer, elaborate};
+use super::{Declared, Decls, Engine, LowRead, NamesAt, Schemas, Typer, elaborate};
 use super::{decls::constant_types, ty::int_of};
 use crate::ast::{Literal, Module, Node, Span, TypeAnn};
 use crate::eval::callees;
@@ -27,8 +27,8 @@ pub(in crate::eval) struct Table<'m> {
     numbers: BTreeMap<String, i64>,
     /// The lengths of the constants that are a literal of numbers.
     literals: BTreeMap<String, usize>,
-    /// The constants of the module with a number below 0.
-    low: BTreeSet<String>,
+    /// The constants of the module with a number below 0, and how 0.10.8 read each of them.
+    low: BTreeMap<String, LowRead>,
     /// Code that must not lower, and why.
     pub(in crate::eval) refused: Cell<Option<(Span, &'static str)>>,
     pub(super) names_at: Option<&'m RefCell<NamesAt>>,
@@ -65,6 +65,20 @@ fn literal_length(value: &Node) -> Option<usize> {
     }
 }
 
+/// How 0.10.8 read the constant `name` of `all`, a number below 0, beside an unsigned value.
+fn low_read(name: &str, all: &[Const<'_>]) -> LowRead {
+    let of = |name: &str| all.iter().find(|(own, ..)| *own == name);
+    let value = |name: &str| of(name).map(|(_, _, value)| (*value).clone());
+    if const_sign::written_below_zero(name, false, &value) {
+        return LowRead::Refused;
+    }
+    let typed = of(name).is_some_and(|(_, ty, _)| ty.is_some());
+    match typed || const_sign::written_below_zero(name, true, &value) {
+        true => LowRead::Number,
+        false => LowRead::Bits,
+    }
+}
+
 /// The table of `module`, whose callees are installed (`callees::install`).
 pub(in crate::eval) fn table<'m>(module: &Module) -> Table<'m> {
     let schemas = Schemas::new(module);
@@ -87,13 +101,14 @@ pub(in crate::eval) fn table<'m>(module: &Module) -> Table<'m> {
     let entries = all
         .iter()
         .map(|(name, ty, value)| ((*name).clone(), (*ty, *value)));
-    let low = const_sign::below_zero(&entries.collect(), &of_other);
+    let low = const_sign::below_zero(&entries.collect(), &of_other).into_iter();
+    let low = low.map(|name| (name.clone(), low_read(&name, &all)));
     let declared = declared(module, &schemas);
     Table {
         schemas,
         numbers: numbers.collect(),
         literals: literals.collect(),
-        low,
+        low: low.collect(),
         constants: constant_types(all.into_iter(), &|_, name| name.to_string(), &of_other),
         refused: Cell::new(None),
         names_at: None,
@@ -271,11 +286,32 @@ impl Decls for Table<'_> {
 
     fn high_constant(&self, name: &str) -> bool {
         // A signed type reads such a word as a number below 0.
-        self.numbers.get(name).is_some_and(|number| *number < 0) && !self.low.contains(name)
+        self.numbers.get(name).is_some_and(|number| *number < 0) && !self.low.contains_key(name)
     }
 
     fn low_constant(&self, name: &str) -> bool {
-        self.low.contains(name) || (!self.is_constant(name) && imported_below_zero(name))
+        self.low.contains_key(name) || (!self.is_constant(name) && imported_below_zero(name))
+    }
+
+    fn compares_bits(&self, name: &str) -> bool {
+        self.low_constant(name) && self.low_read(name) == LowRead::Bits
+    }
+
+    fn low_read(&self, name: &str) -> LowRead {
+        let bare = name.rsplit('.').next().unwrap_or(name);
+        let upper = bare.starts_with(|first: char| first.is_ascii_uppercase());
+        let read = self.low.get(name).copied().unwrap_or_else(|| {
+            let value = |name: &str| crate::ir::module_const_value(name);
+            match const_sign::written_below_zero(name, true, &value) {
+                true => LowRead::Refused,
+                false if crate::ir::module_const_type(name).is_some() => LowRead::Number,
+                false => LowRead::Bits,
+            }
+        });
+        match read {
+            LowRead::Refused if !upper => LowRead::Unseen,
+            read => read,
+        }
     }
 
     fn is_constant(&self, name: &str) -> bool {

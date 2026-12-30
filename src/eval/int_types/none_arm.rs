@@ -162,7 +162,7 @@ impl Typer<'_> {
     /// `first`. In 0.10 a later payload of 8, 16 or 32 bits has no width, so `v * 1000` is right. From 0.11
     /// on it has its type: the check reads it so and warns (`unheld`).
     pub(super) fn later_sum(&self, at: Span, first: &Ty) -> Option<Ty> {
-        let whole = Ty::of(self.widened.get(&at)?);
+        let whole = self.with_signed_payloads(at, Ty::of(self.widened.get(&at)?));
         Some(match self.mixed.unheld.asked() {
             true => whole,
             false => self.with_low_payloads(at, first, without_width(first, &whole)),
@@ -223,6 +223,7 @@ impl Typer<'_> {
         };
         self.again |= self.note_low_payloads(at, value);
         let own = self.unheld_payload(value, ty, &target.ty);
+        self.again |= self.note_signed_payloads(at, value);
         let before = self.widened.get(&at).map_or(first.clone(), Ty::of);
         let joined = join_payloads(&before, &own);
         if joined != before {

@@ -106,18 +106,26 @@ whole numbers, and each read of it is a float: `a[0] / a[1]` of 7 and 2 is 3.5.
 
 The branches of an `if`, the arms of a `match` and the assignments of a variable give one type.
 `E2001` refuses a float beside an integer and a text beside a number where no type is written:
-`let x = if c { 1.5 } else { 2 };`. Write `2.0` or a cast. A whole number that is assigned to a
-float variable becomes that float, a `bool` is 0 or 1 where a number is expected, and 0 beside a
-text is the null. A `bool` beside an integer in a `let` without a type has
+`let x = if c { 1.5 } else { 2 };`. Write `2.0` or a cast. In the place of a float a whole number that is
+written there is that float, and a 0 is 0.0 also without a type: `return if c { 1.5 } else { 4 };` in a
+function that gives an `f64` has the warning `value_change`, and from 0.11 on it is `E2001`. A calculation,
+a name or a call beside a float is `E2001`. A whole number that is assigned to a float variable becomes
+that float, a `bool` is 0 or 1 where a number is expected, and 0 beside a text is the null. A `bool` beside an integer in a `let` without a type has
 the warning `value_change`, and from 0.11 on it is `E2001`. Two integer types of which neither holds
 each value of the other one, as `i64` and `u64` or `i8` and `u8`, have the warning `narrowing` where no
 type is written, and from 0.11 on they are `E2001`; an `i32` beside a `u32` gives a number of 64 bits. A
-number that the type beside it does not hold, as `-4` beside a `u64`, is `E2001`. A payload counts as
-each other value. The functions of `std` that answer yes or no, as `string_contains`, give 1 or 0 and
-stand beside `true` and `false`, also in a pattern.
+number that the type beside it does not hold, as `-4` beside a `u64`, gives its 64 bits with the warning
+`value_change`, and from 0.11 on it is `E2001`. A payload counts as each other value. A payload of
+`let mut o = None;` that gets an `i64` on one way and a `u64` on another one is an `i64` with the same
+warning, and so are `-v` and `~v` of a payload that is a `u64`; from 0.11 on they are `E2001` and `E2005`. The
+functions of `std` that answer yes or no, as `string_contains`, give 1 or 0 and stand beside `true` and
+`false`, also in a pattern.
 
 `E2401` refuses a `break` or a `continue` that stands in the body of no loop. The condition of a
-`while` and the range of a `for` are no part of the body: an exit there belongs to the loop around.
+`while` and the range of a `for` are no part of the body. An exit in a range belongs to the loop around. An
+exit in the condition of a `while` that assigns a variable, as `while { i = i + 1; if i == 3 { break; }
+i < 9 } { }`, ends or goes on with that `while`, with the warning `value_change`; from 0.11 on it is `E2401`,
+as each other exit in a condition is now.
 
 An operator behind the closing brace of a form that begins a statement, on the same line, as in
 `while c { } - 3`, `{ 10 } - 3` or `match n { .. } + 1`, is built as before with the warning

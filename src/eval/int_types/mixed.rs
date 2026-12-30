@@ -27,7 +27,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use super::cut_numbers::{Constants, CutNumber};
 use super::ty::{Int, Ty};
-use super::{Engine, Typer, lowering};
+use super::{Engine, LowRead, Typer, lowering};
 use crate::ast::{BinOp, Literal, LogicalOp, MatchArm, Module, Node, Pattern, Span, TypeAnn};
 use crate::eval::callees;
 use crate::eval::declared_width::NarrowScalar;
@@ -54,6 +54,8 @@ pub(super) struct State {
     pub(super) unheld: unheld::Places,
     /// The payloads of a sum, by its `let`, that get a written number below 0 (`later_width`).
     pub(super) low_payloads: HashSet<(Span, usize)>,
+    /// The same for a signed value, or for one that nothing types.
+    pub(super) signed_payloads: HashSet<(Span, usize)>,
     /// The places that read the name of a literal of constants (`places::fixed_copy`), its length.
     pub(super) fixed: HashMap<Span, Option<usize>>,
     /// The copies of a name that holds its own list for a fixed array, each with the written type.
@@ -160,7 +162,8 @@ impl Typer<'_> {
             };
             let at = (node.span().start(), node.span().end());
             if matches!(op, BinOp::Eq | BinOp::Ne) && self.is_low(other) {
-                self.mixed.low.equal(node.span(), other.span(), ty);
+                let read = self.low_read(other);
+                (self.mixed.low).equal(node.span(), other.span(), ty, read);
             } else if let Some(below) = asks_below(op, side, other) {
                 self.mixed.below_zero.insert(at, (below, ty));
             }
@@ -207,7 +210,9 @@ impl Typer<'_> {
             }
             return;
         }
-        if is_signed(of) && !self.high_constant(other) {
+        // `u == NONE` with `const NONE = 0 - 1;` finds the largest `u64` until 0.11 refuses it.
+        let bits = matches!(op, BinOp::Eq | BinOp::Ne) && self.compares_bits(other);
+        if is_signed(of) && !self.high_constant(other) && !bits {
             self.compare_numbers(node, signed_right, truth);
         }
     }
@@ -220,6 +225,26 @@ impl Typer<'_> {
                 self.bound(name).is_none() && self.decls.low_constant(name)
             }
             _ => written(node) == Some(Ordering::Less),
+        }
+    }
+
+    /// How 0.10.8 read `node`, a number below 0, beside an unsigned value.
+    fn low_read(&self, node: &Node) -> LowRead {
+        match node {
+            Node::Paren(inner, _) => self.low_read(inner),
+            Node::Lit(Literal::Ident(name), _) => self.decls.low_read(name),
+            _ => LowRead::Refused,
+        }
+    }
+
+    /// Is `node` the name of a constant that is a calculated number below 0?
+    fn compares_bits(&self, node: &Node) -> bool {
+        match node {
+            Node::Paren(inner, _) => self.compares_bits(inner),
+            Node::Lit(Literal::Ident(name), _) => {
+                self.bound(name).is_none() && self.decls.compares_bits(name)
+            }
+            _ => false,
         }
     }
 

@@ -28,6 +28,7 @@ impl Typer<'_> {
         self.plain.clear();
         self.widened.clear();
         self.mixed.low_payloads.clear();
+        self.mixed.signed_payloads.clear();
         self.no_store = rebind::open_end(&fd.body);
         self.asked.clear();
         self.result = fd.ret_type.as_ref().map(|ty| self.decls.resolve(ty));

@@ -7,7 +7,7 @@
 //! width of `-x` and `~x` of an integer.
 
 use super::ty::{Int, Ty};
-use super::{Engine, Typer};
+use super::{Engine, Origin, Typer};
 use crate::ast::{BinOp, Literal, Node, TypeAnn};
 
 impl Typer<'_> {
@@ -42,14 +42,23 @@ impl Typer<'_> {
     }
 
     pub(super) fn unary(&mut self, node: &mut Node) -> Ty {
-        let minus = matches!(node, Node::Neg { .. });
+        let minus = matches!(node, Node::Neg { .. }).then(|| node.span());
         let (Node::Neg { operand, .. } | Node::BitNot { operand, .. }) = &mut *node else {
             return Ty::No;
         };
         let made = self.made(operand);
+        let later = self.counted(operand) == Some(Origin::Payload);
         let ty = self.expr(operand);
         self.unheld_minus(minus, operand, &ty, made);
         self.payload_negated(operand, &ty);
+        // `-v` and `~v` of a later payload that is a `u64` are an `i64` until 0.11 refuses them.
+        if later && ty.int() == Some(Int::U64) {
+            // The check asks for the minus as it is written.
+            if !self.mixed.unheld.asked() {
+                self.cast(operand, &TypeAnn::ScalarI64);
+            }
+            return Ty::Is(TypeAnn::ScalarI64);
+        }
         // `~a` of a `u8` has 8 bits, and `-a` of an `i8` wraps at 8 bits.
         let wraps = match ty.int() {
             Some(Int::Narrow(_)) => true,

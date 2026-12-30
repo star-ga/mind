@@ -142,6 +142,7 @@ impl<'a> Walk<'a> {
             walk.push_stmts(run, Env::default(), None);
         }
         walk.decls.misplaced.take();
+        walk.decls.beside_floats.take();
         walk.decls.unfit.take();
         walk.decls.kept.take();
         walk.decls.pattern_numbers.take();
@@ -174,6 +175,7 @@ impl<'a> Walk<'a> {
         walk.flows.unfit = walk.decls.unfit.take();
         walk.flows.kept = walk.decls.kept.take();
         walk.decls.settle_handed(runs);
+        walk.decls.settle_floats();
         let misplaced = walk.decls.misplaced.take();
         walk.refused.extend(misplaced.into_values());
         walk

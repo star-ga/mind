@@ -4,8 +4,8 @@
 
 //! A written number and a value that the type beside it does not hold, where no program wrote that type: it
 //! is the one of the bounds of a loop, or of the payload of another value. The number is cut with a warning
-//! until 0.11 (E2408), and the value is E2001. In a variable that has the type of its first value the value
-//! of another type is a warning until 0.11.
+//! until 0.11 (E2408), and the value is E2001. In a variable that has the type of its first value, and in the
+//! payload of one, the value of another type is a warning until 0.11.
 
 use super::Refusal;
 use crate::ast::{Module, Span};
@@ -38,6 +38,7 @@ fn refusal(place: Unheld, src: &str) -> Refusal {
         ty,
         form,
         origin,
+        part,
     } = place;
     // In 0.10 a later payload of fewer bits has no width: the type comes with 0.11.
     let waits = origin.waits() && !ty.ends_with("64");
@@ -72,8 +73,15 @@ fn refusal(place: Unheld, src: &str) -> Refusal {
             }
         },
     };
-    // A program can keep to the numbers that both types hold.
-    let undecided = matches!(what, What::Type(_)) && origin == Origin::First;
+    // A program can keep to the numbers that both types hold. A payload of two types is an `i64` until 0.11.
+    let undecided = match origin {
+        Origin::First => matches!(what, What::Type(_)),
+        Origin::Payload => {
+            matches!(what, What::Type(_) | What::Unknown | What::Minus) && !waits && !part
+        }
+        _ => false,
+    };
+    let minus = matches!(what, What::Minus);
     let why = match what {
         What::Number(n) => format!("which does not hold {n}"),
         What::Compared(n) => format!("which never comes to {n}"),
@@ -100,7 +108,11 @@ fn refusal(place: Unheld, src: &str) -> Refusal {
                 false => format!("`{here} {op} {wide}`"),
             }
         }
-        Form::Beside(at) if at.start() == span.start() => format!("`-{}`", cast(src, at)),
+        Form::Beside(at) if minus || at.start() == span.start() => {
+            let before = src.get(..at.start()).unwrap_or_default().trim_end();
+            let sign = if before.ends_with('~') { '~' } else { '-' };
+            format!("`{sign}{}`", cast(src, at))
+        }
         Form::Beside(at) => format!("`{}` beside it", cast(src, at)),
         Form::Let => {
             "the type at the `let` of the variable, as `let mut m: i64 = n as i64;`".into()

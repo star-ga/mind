@@ -6,7 +6,7 @@
 
 use super::super::super::facts::Fact;
 use super::super::Num;
-use crate::ast::{Node, Span};
+use crate::ast::{Literal, Node, Span};
 use crate::eval::int_types::is_float;
 
 /// How two ways of one value meet.
@@ -18,6 +18,12 @@ pub(super) enum Meeting {
     Truth,
     /// Two integer types of which none holds the other one: right for the numbers that both hold.
     Signs,
+    /// Two kinds that the build makes one, until 0.11: the bits of 0 are those of 0.0, and a number that the
+    /// integer type beside it does not hold gives its 64 bits.
+    Later,
+    /// The same for a written number beside a float, where the place is a float too. In the place of an
+    /// integer the build reads the bits of the float.
+    InFloat,
     /// No value has both kinds.
     Never,
 }
@@ -54,6 +60,12 @@ pub(super) enum Reader {
     Float,
     /// The place of a result, an argument or a field: it has a declared type.
     Placed,
+    /// A cast: it has a type, and the build makes no float of a number there. The bits of 0 are 0.0.
+    Bare,
+    /// A payload, or an argument of a method: the same, and a 0 is no float either.
+    Payload,
+    /// A part of a tuple or of a list, or an operand of `print`: no type, and no float of a 0 either.
+    Part,
     /// An element of an integer type: its own rule refuses a text there.
     Element,
     /// An operator, a condition or a `print` reads the value as it is.
@@ -67,19 +79,39 @@ impl Reader {
             Node::Let { ann: None, .. } => Reader::Name,
             Node::Let { ann: Some(ty), .. } if is_float(ty) => Reader::Float,
             Node::Let { .. } => Reader::Typed,
+            Node::Call { callee, .. } if is_variant(callee) => Reader::Payload,
+            Node::MethodCall { .. } => Reader::Payload,
             Node::Return { .. }
             | Node::Call { .. }
-            | Node::MethodCall { .. }
             | Node::StructLit { .. }
             | Node::FieldAssign { .. }
-            | Node::Assign { .. }
-            | Node::As { .. } => Reader::Placed,
+            | Node::Assign { .. } => Reader::Placed,
+            Node::As { .. } => Reader::Bare,
+            Node::Tuple { .. }
+            | Node::ArrayLit { .. }
+            | Node::IndexAssign { .. }
+            | Node::Print { .. } => Reader::Part,
             _ => Reader::Other,
         }
     }
 
     fn has_type(self) -> bool {
-        matches!(self, Reader::Typed | Reader::Float | Reader::Placed)
+        let placed = matches!(self, Reader::Placed | Reader::Bare | Reader::Payload);
+        placed || matches!(self, Reader::Typed | Reader::Float)
+    }
+}
+
+/// Is `callee` a variant of a built-in sum?
+fn is_variant(callee: &str) -> bool {
+    matches!(callee.rsplit("::").next(), Some("Some" | "Ok" | "Err"))
+}
+
+/// Is `node` a number as it is written, with its minus? `true` is 1 here, as in the build.
+pub(super) fn is_written(node: &Node) -> bool {
+    match node {
+        Node::Paren(inner, _) => is_written(inner),
+        Node::Neg { operand, .. } => matches!(**operand, Node::Lit(Literal::Int(_), _)),
+        node => matches!(node, Node::Lit(Literal::Int(_), _)),
     }
 }
 
@@ -154,7 +186,6 @@ impl Kind {
         };
         let one_way = |a: Kind, b: Kind| match (typed(a), typed(b)) {
             _ if matches!((a, b), (Kind::Bits(_), Kind::Written(_))) => Meeting::One,
-            (Kind::Float, Kind::Written(_) | Kind::Above) => never(at == Reader::Float),
             (Kind::Float, b) => never(b == Kind::Float),
             (Kind::Text, _) if at == Reader::Element => Meeting::One,
             (Kind::Text, b) => never(matches!(b, Kind::Text | Kind::Written(Some(0)))),
@@ -185,6 +216,9 @@ pub(super) struct Way {
     pub(super) payload: bool,
     /// For a constant: is it 0 or more?
     pub(super) sign: Option<bool>,
+    /// Is it a number as the program writes it, and an `i64` whose bits are those of 0.0?
+    pub(super) written: bool,
+    pub(super) zero: bool,
     pub(super) at: Span,
 }
 
@@ -204,6 +238,8 @@ impl Way {
             kinds: kinds.collect(),
             payload: false,
             sign: None,
+            written: false,
+            zero: false,
             at,
         }
     }
@@ -231,8 +267,30 @@ impl Way {
                 Meeting::Signs => self.signs((*kind, *beside), other, at),
                 met => met,
             };
+            let met = match met {
+                Meeting::Never => self.until_later((*kind, *beside), other, at),
+                met => met,
+            };
             (met == how).then_some((*kind, *beside))
         })
+    }
+
+    /// Does the build give two kinds that are never one the value of 0.10.8, where `at` reads it?
+    fn until_later(&self, (kind, beside): (Kind, Kind), other: &Way, at: Reader) -> Meeting {
+        let number = match (kind, beside) {
+            (Kind::Float, _) => other,
+            (_, Kind::Float) => self,
+            _ if kind.is_whole() && beside.is_whole() => return Meeting::Later,
+            _ => return Meeting::Never,
+        };
+        match at {
+            // A calculation is no such number: the build reads its bits.
+            Reader::Float if number.written => Meeting::One,
+            Reader::Float if number.zero => Meeting::Later,
+            Reader::Typed | Reader::Placed if number.written || number.zero => Meeting::InFloat,
+            Reader::Name | Reader::Other | Reader::Bare if number.zero => Meeting::Later,
+            _ => Meeting::Never,
+        }
     }
 
     /// A constant of 0 or more is right beside a `u64`, and one below 0 in a name without a type is not.

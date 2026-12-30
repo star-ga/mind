@@ -72,10 +72,10 @@ mod wide_counts;
 pub(crate) use bare_patterns::qualified as with_qualified_patterns;
 use bound::Bound;
 pub(crate) use cut_numbers::cut_numbers;
-pub(crate) use decls::Numbers;
 #[cfg(feature = "cross-module-imports")]
 pub(crate) use decls::numbers_in as numbers;
 pub(super) use decls::{Declared, Decls, Schemas};
+pub(crate) use decls::{LowRead, Numbers};
 #[cfg(feature = "cross-module-imports")]
 pub(crate) use decls::{numbers_of, variant_type};
 pub(super) use evaluator::install_fns;

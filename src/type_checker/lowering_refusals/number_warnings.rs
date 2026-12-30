@@ -7,8 +7,10 @@
 
 use super::Refusal;
 use crate::ast::{Module, Node};
-use crate::diagnostics::{BELOW_ZERO_CODE, ONE_VALUE_CODE, SIGN_CHANGE_CODE, VALUE_CHANGE_CODE};
-use crate::eval::int_types;
+use crate::diagnostics::{
+    BELOW_ZERO_CODE, ONE_VALUE_CODE, SIGN_CHANGE_CODE, VALUE_CHANGE_CODE, judged,
+};
+use crate::eval::int_types::{self, LowRead};
 use crate::eval::string_equality::refusals::TRUTH_WANTED;
 use crate::parser::blank_comments;
 use crate::type_checker::nerve_walk::for_each_child;
@@ -59,7 +61,8 @@ fn below_zero(module: &Module) -> Vec<Refusal> {
 }
 
 /// `u == -1`, `u != END` with `const END = -1` and the pattern `-1` of an unsigned value. The
-/// message holds the way for both programs: the mark with all bits set, and a value below 0.
+/// message holds the way for both programs: the mark with all bits set, and a value below 0. A constant
+/// that 0.10.8 did not see as such a number has a warning until 0.11.
 fn low_numbers(module: &Module, src: &str) -> Vec<Refusal> {
     let places = int_types::low_numbers(module, &|| blank_comments(src)).into_iter();
     places
@@ -67,19 +70,26 @@ fn low_numbers(module: &Module, src: &str) -> Vec<Refusal> {
             let ty = place.ty;
             let number = place.number.and_then(|at| src.get(at.start()..at.end()));
             let number = number.map(str::trim);
+            let bits = place.read == LowRead::Bits && ty == "u64";
+            let message = match number {
+                Some(number) if bits => format!(
+                    "a `{ty}` is never below 0, and this comparison finds the value with the same \
+                     64 bits: write `{number} as {ty}` for it"
+                ),
+                Some(number) => format!(
+                    "a `{ty}` is never below 0, so this comparison has one answer for each \
+                     value; for the largest number write `{number} as {ty}`, and keep a value \
+                     that can be below 0 in an `i64`"
+                ),
+                None => format!(
+                    "a `{ty}` is never below 0, so this pattern has one answer for each value; \
+                     write the number that you mean, as 18446744073709551615 for a `u64`"
+                ),
+            };
+            let (message, code) = judged(place.read == LowRead::Refused, message, "E2001");
             Refusal {
-                code: "E2001",
-                message: match number {
-                    Some(number) => format!(
-                        "a `{ty}` is never below 0, so this comparison has one answer for each \
-                         value; for the largest number write `{number} as {ty}`, and keep a value \
-                         that can be below 0 in an `i64`"
-                    ),
-                    None => format!(
-                        "a `{ty}` is never below 0, so this pattern has one answer for each value; \
-                         write the number that you mean, as 18446744073709551615 for a `u64`"
-                    ),
-                },
+                code,
+                message,
                 help: "the bits of a number below 0 are those of a large number: say which one is \
                        meant",
                 span: place.span,
