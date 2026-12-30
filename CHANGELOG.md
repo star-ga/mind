@@ -165,7 +165,7 @@ These forms build with a warning. They keep the value that they have in 0.10.8 w
 - **A longer tuple, or a record of `i64` fields, in the place of a tuple.** Write each part.
 - **A record whose fields are all `i64`, taken apart as a tuple:** `let (a, b) = A { x: 1, y: 2 };`. Read each field by its name.
 - **The arms `true` and `false` on an integer that is surely 0 or 1:** `match n { true => 5, false => 6, }`. Write `if n != 0 { 5 } else { 6 }`.
-- **An integer that a name of the type `f64` holds, where a `return` of an integer, an index, a `print` or a cast to an integer reads the name:** `let x: f64 = s.v; return x;` gives `s.v` (`narrowing`). Give the name the type of the value.
+- **An integer that a name of the type `f64` holds, where a `return` of an integer, an index, a `print` or a cast to an integer reads the name:** `let x: f64 = s.v; return x;` gives `s.v` (`narrowing`). Every other use of such a name as an integer is E2001: a second name, `let y = x; return y;`, a start with `0.0` and a later store, an alias as the type, a part of a tuple, the end of a range, one way of an `if`. Write the type of the integer.
 
 ### Fixed
 
@@ -216,6 +216,7 @@ These forms build with a warning. They keep the value that they have in 0.10.8 w
 - A function of the program with the name `sqrt` is refused by `mindc check` and by the MLIR back end (`E2031`). The native back end builds it when the program is one file. Give the function another name.
 - A function whose result type is an alias of another module, `fn mk() -> a.Q`, with a read of a field of its value in the same file: `mindc check` accepts it, and the build refuses it (E6009), as with 0.10.8. The same function builds in another module that the file imports.
 - A list as the result of a function that declares an `i64`, `fn f() -> i64 { return [1, 2, 3]; }`: `mindc check` accepts it with the warning `value_change`, and a build with `--backend mlir` ends in an error of the MLIR tools, as with 0.10.8. Write the result type `array<i64>`.
+- A list `array<f64>` or `array<f32>` that is written with fractions: `let v: array<f64> = [4.0, 5.0]; print((v[0] + v[1]) as i64);` ends in an error of the MLIR tools in a build with `--backend mlir`, as with 0.10.8. A list of a fixed length, `[f64; 2]`, builds.
 - A closure whose result type has no empty value needs a value at each end. Write `return <value>;` at each end of the closure.
 - The stop at an end without a value does not stand behind an expression of another type with a `;`, as `n + 3;` at the end of a function with a `Result`. The build has the warnings `no_value` and `value_change` there, and the run is as with 0.10.8. Write `return <value>;`.
 
