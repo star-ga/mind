@@ -81,18 +81,19 @@ impl Decls {
     ) -> Option<Option<Refused>> {
         let calculates = !matches!(symbol, "==" | "!=" | "<" | "<=" | ">" | ">=");
         let floats = |of: &[&str; 2]| of.iter().all(|name| name.starts_with('f'));
+        let table = self.table_result(node, env).is_some();
         let two = self
             .two_types(node, env)
             .filter(|of| calculates && !floats(of));
         let Some(of) = two else {
-            return self.table_result(node, env).map(|_| None);
+            return table.then_some(None);
         };
         let what = format!(
             "two types: an array of `{}` and an array of `{}`",
             of[0], of[1]
         );
         let kind = RefusedKind::Operator(symbol, false);
-        if !both_whole(&of) || self.divides_high(node, env) {
+        if !table || self.divides_high(node, env) {
             return Some(Some(refused(kind, span, what)));
         }
         let text = super::refusals::message(&refused(kind, span, what));
