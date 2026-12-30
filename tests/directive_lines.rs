@@ -278,3 +278,43 @@ fn a_write_never_changes_which_lines_have_an_effect() {
         );
     }
 }
+
+/// A release build is the level full, by a flag or by Mind.toml: the same bytes as with the line in
+/// the source. Two trees that meet can lose the switch with no conflict, and no other test sees it.
+#[cfg(all(
+    target_os = "linux",
+    target_arch = "x86_64",
+    feature = "cross-module-imports"
+))]
+#[test]
+fn a_release_build_has_the_bytes_of_the_full_level() {
+    let dir = common::scratch_dir("directive_release");
+    let project =
+        "[package]\nname = \"p\"\nversion = \"0.1.0\"\n\n[build]\nentry = \"main.mind\"\n";
+    let released = format!("{project}optimize = \"release\"\n");
+    let image = |name: &str, manifest: &str, source: &str, options: &[&str]| {
+        let root = dir.join(name);
+        std::fs::create_dir_all(&root).expect("a folder");
+        std::fs::write(root.join("Mind.toml"), manifest).expect("write");
+        let (file, out) = (root.join("main.mind"), root.join("p.elf"));
+        std::fs::write(&file, source).expect("write");
+        let out_flag = format!("--out={}", out.display());
+        let args = [&["build", "--backend=native", &out_flag], options].concat();
+        let (code, report) = mindc(&args, &file);
+        assert_eq!(code, Some(0), "{name}: {report}");
+        std::fs::read(out).expect("the image")
+    };
+    let off = image("off", project, PROGRAM, &[]);
+    let full = image("full", project, &format!("{FULL}\n{PROGRAM}"), &[]);
+    assert_ne!(off, full, "the level full changes the loop");
+    for (name, manifest, options, wanted) in [
+        ("release", project, &["--release"][..], &full),
+        ("optimize", project, &["--optimize", "release"], &full),
+        ("manifest", &*released, &[], &full),
+        ("debug_flag", &*released, &["--optimize", "debug"], &off),
+        ("off_flag", &*released, &["--native-opt", "off"], &off),
+    ] {
+        let found = image(name, manifest, PROGRAM, options);
+        assert!(found == *wanted, "{name}: not the image of its level");
+    }
+}

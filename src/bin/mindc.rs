@@ -79,7 +79,7 @@ enum Command {
         #[arg(value_name = "PATHS")]
         paths: Vec<String>,
         /// Build in release mode (equivalent to --optimize=release). Native: the
-        /// output directory only, never the bytes.
+        /// output directory and the full optimiser (see `--native-opt`).
         #[arg(long)]
         release: bool,
         /// Target backend (cpu|gpu|tpu|npu|lpu|dpu|fpga|cerebras). Native: cpu only.
@@ -110,7 +110,7 @@ enum Command {
         #[arg(long, value_name = "PROFILE", default_value = "default",
               value_parser = ["default", "bounded"])]
         native_profile: String,
-        /// Optimiser of the native backend: full | off. A `--release` build is `full`, each other
+        /// Optimiser of the native backend: full | off. A release build is `full`, each other
         /// build `off`, where the line `// mind: native_opt = full` of the source can still ask for it.
         #[arg(long, value_name = "LEVEL", value_parser = ["full", "off"])]
         native_opt: Option<String>,
@@ -120,7 +120,7 @@ enum Command {
         emit: Option<String>,
         /// Optimization level: debug | release | size.
         /// Overrides `[build].optimize` in Mind.toml. --release is shorthand.
-        /// Native: the output directory only, never the bytes.
+        /// Native: the output directory, and `release` is the full optimiser.
         #[arg(long, value_name = "LEVEL", conflicts_with = "release")]
         optimize: Option<String>,
         /// Custom output path.  Overrides the default `target/<profile>/<name>`.

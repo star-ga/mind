@@ -347,7 +347,7 @@ pub fn native_host_refusal(arch: &str, os: &str) -> Option<String> {
 /// (`backend.native_package`), a workspace root (`backend.native_workspace`)
 /// and emit `cdylib|object` (`backend.native_emit`). Target and emit are the
 /// flag, else the manifest's `[build]` value. `--release`,
-/// `--optimize` and `--no-cache` are accepted and do not change native bytes.
+/// `--optimize` and `--no-cache` are accepted; `--no-cache` never changes native bytes.
 pub fn native_request_refusal(
     target: Option<&str>,
     package: Option<&str>,

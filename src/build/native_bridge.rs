@@ -155,9 +155,9 @@ pub fn select_route(paths: &[String], flag: Option<&str>) -> Backend {
 /// One `mindc build` on the native backend, as the command line gave it: `out`
 /// (none: a governed build takes the MLIR path function), the `emit`, `target`,
 /// `package` and `workspace_root` requests (refused by name unless binary, cpu,
-/// absent, false), `optimize` (output directory; `release` selects the full optimiser of the native
-/// back end), `native_opt` (`off` or `full`, before that choice), `profile`, `verbose` (the report of the
-/// level also when each function kept it) and `no_cache` (`unchanged`).
+/// absent, false), `optimize` (else `[build] optimize`: the output directory, and `release` selects the
+/// full optimiser), `native_opt` (`off` or `full`, before that choice), `profile`, `verbose` (the report
+/// of the level also when each function kept it) and `no_cache` (`unchanged`).
 pub struct NativeRequest<'a> {
     pub paths: &'a [String],
     pub out: Option<&'a str>,
@@ -287,7 +287,8 @@ pub const BOUNDED_SEED_PATH: &str = "examples/mindc_mind/testdata/selfhost_loop_
 #[cfg(feature = "std-surface")]
 fn build_natively(paths: &[String], out_path: &str, req: &NativeRequest, governed: Governed) {
     let profile = req.profile;
-    let release = req.optimize == Some(crate::project::OptimizeLevel::Release);
+    let declared = governed.map(|(_, manifest)| manifest.build.optimize);
+    let release = req.optimize.or(declared) == Some(crate::project::OptimizeLevel::Release);
     let full = req.native_opt.map_or(release, |level| level == "full");
     let record = unchanged::Record::open(req, governed, out_path);
     let layout = match crate::build::native_image::NativeLayout::from_profile(profile) {
