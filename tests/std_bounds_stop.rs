@@ -3,8 +3,8 @@
 // Part of the MIND project (Machine Intelligence Native Design).
 
 //! The stop of the range checks of std (`std_bounds_stop`): exit status 77 and no output. It
-//! reads behind a table of one slot. LLVM 18 bufferizes no module with a function of two returns,
-//! so each function beside a table has one. The stop asks for no program argument: a native image
+//! reads behind a table of one slot. LLVM 18 bufferizes no function of two returns together with its
+//! boundaries, so each function beside such a table has one. The stop asks for no program argument: a native image
 //! that reaches such a call keeps words in front of its first allocation. The evidence label of a
 //! program that can reach the stop stays `deterministic`.
 
@@ -26,6 +26,16 @@ const WITH_AN_ARRAY: [&str; 7] = [
     "string",
     "vec",
     "x509_bignum",
+];
+/// The modules with a table of constants beside functions of two returns: no function takes or gives
+/// an array there, so the build leaves the boundaries out for an LLVM before 20 (`staged_opt`).
+const WITH_A_TABLE: [&str; 6] = [
+    "detmath_arc",
+    "detmath_circle",
+    "detmath_exp",
+    "detmath_power",
+    "detmath_power_rows",
+    "detmath_sine",
 ];
 #[cfg(any(feature = "mlir-lowering", feature = "mlir-build"))]
 const FROM_THE_RUNTIME: [&str; 3] = ["map", "string", "vec"];
@@ -89,7 +99,9 @@ fn no_other_module_has_a_fixed_array() {
             .skip(1)
             .any(|ty| ty.split(']').next().is_some_and(|ty| ty.contains(';')))
     });
-    assert_eq!(found, WITH_AN_ARRAY);
+    let mut known = [&WITH_AN_ARRAY[..], &WITH_A_TABLE[..]].concat();
+    known.sort_unstable();
+    assert_eq!(found, known);
 }
 
 /// The compiler reaches std.io and std.arena, and its first allocation has a fixed place.
@@ -133,6 +145,21 @@ fn each_function_beside_a_table_has_one_return() {
             "sha512" => assert_eq!(more, JOINED_BY_LLVM),
             _ => assert!(more.is_empty(), "{module}: two returns in {more:?}"),
         }
+    }
+}
+
+/// No function of these modules has an array in its signature, so its boundaries can stay out.
+#[test]
+#[cfg(any(feature = "mlir-lowering", feature = "mlir-build"))]
+fn no_function_beside_a_table_of_constants_takes_or_gives_an_array() {
+    for module in WITH_A_TABLE {
+        let text = mlir_text(module);
+        assert!(text.contains("tensor<"), "{module}: no table");
+        // The text of a module without a `main` has one that gives each constant: no program has it.
+        let heads = text.lines().filter(|line| line.contains("func.func @"));
+        let heads = heads.filter(|line| !line.contains("@main("));
+        let with = heads.filter(|line| line.contains("tensor<"));
+        assert_eq!(with.count(), 0, "{module}: an array in a signature");
     }
 }
 

@@ -81,7 +81,10 @@ range	V21_list_get_narrow	refused E2001	fn main() -> i64 { let a: array<i64> = [
 range	V21_map_get_narrow	warns 44	fn main() -> i64 { let mut m: map<i64, i64> = {}; m.insert(1, 300); let y: u8 = m.get(1); print(y as i64); return 0; }
 range	V21_ret_narrow	refused E2001	fn f(n: i64) -> u8 { return n; }\nfn main() -> i64 { print(f(300) as i64); return 0; }
 range	V21_var_narrow	refused E2001	fn f(n: i64) -> i64 { let y: u8 = n; return y as i64; }\nfn main() -> i64 { print(f(300)); return 0; }
-range	V30_payload_named_narrow	refused E2001	enum W { A { n: u8 }, B }\nfn main() -> i64 { let k: i64 = 300; let w = W::A { n: k }; print(match w { W::A { n } => n as i64, W::B => 0, }); return 0; }
+range	V30_payload_named_narrow	warns 44	enum W { A { n: u8 }, B }\nfn main() -> i64 { let k: i64 = 300; let w = W::A { n: k }; print(match w { W::A { n } => n as i64, W::B => 0, }); return 0; }
+range	payload_named_float	refused E2001	enum W { A { n: u8 }, B }\nfn main() -> i64 { let k: f64 = 2.5; let w = W::A { n: k }; print(match w { W::A { n } => n as i64, W::B => 0, }); return 0; }
+range	payload_named_text	refused E2001	enum W { A { n: u8 }, B }\nfn main() -> i64 { let w = W::A { n: "x" }; print(match w { W::A { n } => n as i64, W::B => 0, }); return 0; }
+range	payload_named_list	refused E2001	enum W { A { n: u8 }, B }\nfn main() -> i64 { let k: array<i64> = [3]; let w = W::A { n: k }; print(match w { W::A { n } => n as i64, W::B => 0, }); return 0; }
 range	W14_div_unsigned_neg	warns 0	fn f(a: u8) -> i64 { return (a / -1) as i64; }\nfn main() -> i64 { print(f(5)); return 0; }
 range	X10_const_arg	warns 44	const BIG = 300;\nfn f(a: u8) -> i64 { return a as i64; }\nfn main() -> i64 { print(f(BIG)); return 0; }
 range	X10_const_elem	warns 44	const BIG = 300;\nfn main() -> i64 { let p: [u8; 2] = [BIG, 1]; print(p[0] as i64); return 0; }
@@ -154,9 +157,11 @@ tuple_size	V11_tuple_size_let	refused E2001	fn two() -> (i64, i64) { return (11,
 tuple_size	V11_tuple_size_ret	refused E2001	fn two() -> (i64, i64, i64) { return (11, 22); }\nfn main() -> i64 { print(two().2 + 50); return 0; }
 tuple_size	V11_tuple_text	refused lower.print_operand	fn main() -> i64 { let t: (i64, i64) = ("ab", 2); print(t.0); return 0; }
 tuple_size	p_tuple	runs 33 3	fn two() -> (i64, i64) { return (11, 22); }\nfn main() -> i64 { let t: (i64, i64) = two(); let (a, b) = t; print(a + b); let u: (i64, bool) = (3, true); print(u.0); return 0; }
-type_call	N15_type_call_width	refused E2001	struct S { x: i64 }\nfn s_k(a: u8) -> i64 { return a as i64; }\nfn main() -> i64 { let x: i64 = 300; print(S.k(x)); return 0; }
+type_call	N15_type_call_width	warns 44	struct S { x: i64 }\nfn s_k(a: u8) -> i64 { return a as i64; }\nfn main() -> i64 { let x: i64 = 300; print(S.k(x)); return 0; }
 type_call	X10_method_arg_width	refused E2001	struct S { x: i64 }\ntrait T { fn k(p: S, a: u8) -> i64; }\nimpl T for S { fn k(p: S, a: u8) -> i64 { return a as i64; } }\nfn main() -> i64 { let s = S { x: 1 }; let x: i64 = 300; print(s.k(x)); return 0; }
-type_call	X10_static_call	refused E2001	struct S { x: i64 }\nfn s_k(a: u8) -> i64 { return a as i64; }\nfn f(x: i64) -> i64 { let r: i64 = S.k(x); return r; }\nfn main() -> i64 { print(f(300)); return 0; }
+type_call	X10_static_call	warns 44	struct S { x: i64 }\nfn s_k(a: u8) -> i64 { return a as i64; }\nfn f(x: i64) -> i64 { let r: i64 = S.k(x); return r; }\nfn main() -> i64 { print(f(300)); return 0; }
+type_call	static_call_list	refused E2001	struct S { x: i64 }\nfn s_k(a: u8) -> i64 { return a as i64; }\nfn main() -> i64 { let x: array<i64> = [1]; print(S.k(x)); return 0; }
+type_call	static_call_record	refused E2001	struct S { x: i64 }\nfn s_k(a: u8) -> i64 { return a as i64; }\nfn main() -> i64 { let x = S { x: 1 }; print(S.k(x)); return 0; }
 type_call	X10_static_call_f64	refused E2001	struct S { x: i64 }\nfn s_k(a: f64) -> i64 { return (a * 2.0) as i64; }\nfn main() -> i64 { let k: i64 = 5; print(S.k(k)); return 0; }
 type_call	X10_static_call_loop	warns 87	struct S { x: i64 }\nfn s_k(a: u8) -> i64 { return a as i64; }\nfn main() -> i64 { let mut s: i64 = 0; for i in 299..301 { s = s + S.k(i); } print(s); return 0; }
 type_call	X10_static_call_text	refused E2001	struct S { x: i64 }\nfn s_k(a: i64) -> i64 { return a; }\nfn main() -> i64 { print(S.k("abc")); return 0; }
