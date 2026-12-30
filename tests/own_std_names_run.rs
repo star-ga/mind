@@ -109,8 +109,9 @@ fn each_function_name_of_each_seed_module_is_free() {
             (module, own + &main)
         })
         .collect();
+    // 897 since the readers of a listing stand in std.fs_dir, which is no seed module.
     assert!(
-        programs.len() >= 29 && count >= 900,
+        programs.len() >= 29 && count >= 890,
         "{} modules, {count} names",
         programs.len()
     );
