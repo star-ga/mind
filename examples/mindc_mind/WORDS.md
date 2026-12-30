@@ -33,7 +33,7 @@ number with two rows, a use without a row and a row without a use are red. A new
 | kind | 94-99 | nb_x86_ymm_epi.mind | the epilogue rows of the bank |
 | kind | 120 | nb_measure.mind | `__mind_time_now_ns`, the clock of std.time |
 | kind | 121 | nb_assert.mind | the trap of an `assert` |
-| kind | 201-208 | nb_opt_rows_emit.mind | `%fit1` to `%fit8`: does a row lie in the arena |
+| kind | 201-208 | nb_opt_rows_emit.mind | `%fit1` to `%fit8`: does a row lie in the open part of the heap |
 | kind | 211-218 | nb_opt_rows_emit.mind | `%fil1` to `%fil8`: the row in words of 8 bytes |
 | kind | 223 | nb_opt_surf_code.mind | `%box3`: a box of records of 3 bytes |
 | kind | 224 | nb_opt_surf_code.mind | `%arlo`: the first place of the arena |

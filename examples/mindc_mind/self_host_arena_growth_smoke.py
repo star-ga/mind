@@ -107,8 +107,12 @@ START_BLOCKS = 90  # blocks of 8,000,000 bytes: they fill most of the smaller he
 
 
 def start_program(kind: str, body: str) -> bytes:
-    """fn main with `body`; kind ret0: calls that return 0; list, bounded: a free in a loop, so the free-list runtime."""
+    """fn main with `body` (what stands in front of a line `main:` are other functions); kind ret0: calls that return 0;
+    list, bounded: a free in a loop, so the free-list runtime."""
     line = "// mind: native_alloc = ret0\n" if kind == "ret0" else ""
+    if "main:\n" in body:
+        head, body = body.split("main:\n")
+        line = "// mind: native_opt = full\n" + line + head
     loop = ("    let mut j: i64 = 0;\n    while j < 1 {\n        let z: i64 = __mind_free(0);\n        j = j + 1;\n    }\n"
             if kind in ("list", "bounded") else "")
     return f"{line}fn main() -> i64 {{\n{loop}{body}}}\n".encode()
@@ -124,12 +128,70 @@ START_AHEAD = ("    let a: i64 = __mind_alloc(64);\n    let b: i64 = __mind_allo
 # The largest block of the bump heap, to its last word, and 8 bytes more than that.
 START_LAST = ("    let a: i64 = __mind_alloc(1073741808);\n    __mind_store_i64(a + 1073741800, 5);\n"
               "    return __mind_load_i64(a + 1073741800);\n")
+# The row kernels (nb_opt_rows_emit.mind) ask the word of the open end if a row lies in open memory. Blocks of 3,000,000 bytes, each
+# with a row at its first and one at its last bytes, and the bytes beside them; when a block is refused, the last rows once more.
+START_ROWS = """fn row(p: i64, n: i64, c: i64) -> i64 {
+    let mut x: i64 = 0;
+    while x < n {
+        __mind_store_i16(p + x * 3, c);
+        __mind_store_i8(p + x * 3 + 2, 7);
+        x = x + 1;
+    }
+    return 0;
+}
+fn sum(p: i64, n: i64) -> i64 {
+    let mut s: i64 = 0;
+    let mut x: i64 = 0;
+    while x < n {
+        s = s + __mind_load_i8(p + x);
+        x = x + 1;
+    }
+    return s;
+}
+main:
+    let mut b: i64 = __mind_alloc(3000000);
+    let mut i: i64 = 1;
+    let mut bad: i64 = 0;
+    while i < 9 {
+        let z: i64 = row(b, 100, i) + row(b + 2999700, 100, i);
+        if sum(b, 330) + sum(b + 2999670, 330) != 2 * (700 + 100 * i) {
+            bad = bad + 1;
+        }
+        let p: i64 = __mind_alloc(3000000);
+        if p == 0 {
+            let y: i64 = row(b, 100, 9) + row(b + 2999700, 100, 9);
+            if sum(b, 330) + sum(b + 2999670, 330) != 3200 {
+                bad = bad + 1;
+            }
+            return 20 + i + 100 * bad;
+        }
+        b = p;
+        i = i + 1;
+    }
+    return 5 + 100 * bad;
+"""
 START_OVER = "    let a: i64 = __mind_alloc(1073741816);\n    if a == 0 {\n        return 9;\n    }\n    return 1;\n"
 
 
-def system_calls(exe: pathlib.Path, td: pathlib.Path, answer: tuple[int, int, int] | None = None):
+def open_end(pid: int, word: int) -> tuple[int, int]:
+    """What the image believes and what is true: the end of the open part by the word at `word` (HEAP + 8 while nothing is open or the
+    word can not be read yet), and the end of the memory from HEAP on that can be read and written."""
+    end = HEAP
+    for line in pathlib.Path(f"/proc/{pid}/maps").read_text().splitlines():
+        lo, hi = (int(x, 16) for x in line.split()[0].split("-"))
+        if lo == end and line.split()[1].startswith("rw"):
+            end = hi
+    try:
+        with open(f"/proc/{pid}/mem", "rb", buffering=0) as mem:
+            mem.seek(word)
+            return HEAP + 8 + int.from_bytes(mem.read(8), "little"), end
+    except OSError:
+        return HEAP + 8, end
+
+
+def system_calls(exe: pathlib.Path, td: pathlib.Path, answer: tuple[int, int, int] | None = None, word: int = 0, ends: list | None = None):
     """Run `exe` as a ptrace tracee: (status, stderr, [(number, first four arguments)]). answer = (number, k, value): the
-    k-th call of that number, from 1, is not made and gives `value`."""
+    k-th call of that number, from 1, is not made and gives `value`. word: at each call open_end of it goes into `ends`."""
     import array
     import ctypes
     libc = ctypes.CDLL(None, use_errno=True)
@@ -156,6 +218,8 @@ def system_calls(exe: pathlib.Path, td: pathlib.Path, answer: tuple[int, int, in
         libc.ptrace(12, pid, None, ctypes.cast(regs, ctypes.c_void_p))  # PTRACE_GETREGS
         entry = not entry
         if entry:
+            if ends is not None:
+                ends.append(open_end(pid, word))
             calls.append((regs[15], regs[14], regs[13], regs[12], regs[7]))
             if len(calls) == 1000:  # a program that asks again and again: the status is -9
                 child.kill()
@@ -228,6 +292,20 @@ def start_rows(build, td: pathlib.Path, verdict) -> None:
             look("no_state", (_MPROTECT, 3, -12), 70, no, start)
         at = len(start) - 1 + 2  # the second step of the heap, counted in calls of mprotect
         look("no_step", (_MPROTECT, at - 1, -12), *((9, b"") if kind == "ret0" else (70, FULL_DIAG)), start + steps[:2])
+        # What the row kernels believe: at each call of the system the word of the open end names open memory alone, 4 KiB less than there is,
+        # and the rows are right, also when a step of the heap is refused and the program goes on.
+        word, plain = (stack + size if more else heap + arena - 4096 + 528), exe
+        exe = image("rows", START_ROWS)
+        for name, k in (("rows", 0), ("rows_no_step", at - 1)):
+            ends: list = []
+            rc, err, calls = system_calls(exe, td, (_MPROTECT, k, -12) if k else None, word, ends)
+            want = (5, b"") if not k else (21, b"") if kind == "ret0" else (70, FULL_DIAG)
+            wrong = [(hex(a), hex(b)) for a, b in ends[len(start):] if a + 4096 != b and a != HEAP + 8]
+            moved = len({a for a, _ in ends})
+            verdict((rc, err) == want and not wrong and moved > (1 if k else 2), f"start/{kind}/{name}",
+                    f"status {rc} {err[:60]!r} (want {want[0]} {want[1]!r}); the word says {wrong[:2]} for the open end" if wrong else
+                    f"status {rc} {err[:60]!r} (want {want[0]} {want[1]!r}), the word is right at each of {len(ends)} calls, {moved} places")
+        exe = plain
         runs = (("little", START_LITTLE, 5, b""), ("ahead", START_AHEAD, 5, b""), ("last", START_LAST, 5, b""),
                 ("over", START_OVER, *((9, b"") if kind == "ret0" else (70, FULL_DIAG))))
         for name, body, want_rc, want_err in runs if more else runs[:1]:  # alloc_rt_harness.c has the edges of the free-list runtime

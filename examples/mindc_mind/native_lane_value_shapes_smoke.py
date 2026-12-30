@@ -221,7 +221,7 @@ NATIVE_ONLY_CASES = ast.literal_eval((HERE / "testdata/native_libc_rows/ROWS.txt
        "fixture": pre + (FIXTURES / f"{nm}.mind").read_text()}
       for nm, want in LICM_NARROW for tag, pre in (("off", ""), ("on", LICM_DIRECTIVE))],
     # The row rule (nb_opt_rows.mind): its decisions, taken by the parts themselves, and each program of the table with the
-    # declaration absent and present: a loop that is taken has the kernel of its record size in the image, and without the line no image asks about the arena. No seed holds the rule yet, so the default run leaves them out.
+    # declaration absent and present: a loop that is taken has the kernel of its record size in the image, and without the line no image asks about the heap. No seed holds the rule yet, so the default run leaves them out.
     {"id": "row_rule_decisions", "family": "rows", "compiler_driver": True, "expect_exit": 0, "parts": ROW_RULE_PARTS, "show_stdout": True,
      "fixture": "testdata/native_rows/decisions_driver.mind", "args": [str(HERE / "testdata/native_rows/ROWS.tsv")]},
     # The kernels against the assembler (column 3 of KERNELS.tsv), one length byte in front of each. The emitter core calls more than sixty parts, so the driver stands in the whole compiler unit.
