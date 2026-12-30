@@ -12,9 +12,15 @@ oracle is EXECUTION CORRECTNESS: emit the ELF, run it, assert the exit code equa
 trunc(a OP b). The CPU is the reference. A wrong SSE encoding either faults or
 returns the wrong integer, so this is a genuine, non-fakeable proof.
 
+The second part reads the registers of the blocks of constant bytes (a table, its rows, the inner
+column, the remainder of two f64) and compares them with the lists that the proof of the register
+homes keeps by hand: testdata/BLOCK_LISTS.tsv and testdata/BLOCK_PAIRS.tsv. The frozen seed makes
+its compilers from this tree.
+
 Usage:
   MINDC_SO=/path/to.so python3 self_host_native_fp_smoke.py
 """
+import concurrent.futures as cf
 import ctypes
 import os
 import pathlib
@@ -24,7 +30,9 @@ import subprocess
 import sys
 import tempfile
 
-sys.path.insert(0, str(pathlib.Path(__file__).parent.resolve()))
+HERE = pathlib.Path(__file__).parent.resolve()
+sys.path.insert(0, str(HERE))
+from _native_rows import _DATA, _FULL, block_compiler, exec_run, loop_run, proof_right, rows_of  # noqa: E402
 from _selfhost_so import resolve_so  # noqa: E402
 from _selfhost_sources import core_limit_argv  # noqa: E402
 
@@ -48,6 +56,74 @@ def run_elf(elf: bytes, tmp: pathlib.Path) -> int:
     p.write_bytes(elf)
     p.chmod(p.stat().st_mode | stat.S_IEXEC | stat.S_IXGRP | stat.S_IXOTH)
     return subprocess.run(core_limit_argv([str(p)])).returncode
+
+
+# ------------------------------------------- what a block of constant bytes does to the registers
+_LIST_DRIVER = tuple(f"testdata/compiler_parts/{n}.mind" for n in ("block_reader", "block_lists_driver"))
+
+ROWS_AT_LEAST = {"BLOCK_LISTS": 52, "BLOCK_PAIRS": 9}
+
+
+def table_rows(table: str) -> list[list[str]]:
+    """The rows of a table; a table that lost rows stops the run, so no check passes over nothing."""
+    rows = [[c.replace("\\n", "\n") for c in row] for row in rows_of(table)]
+    if len(rows) < ROWS_AT_LEAST.get(table, 1):
+        raise SystemExit(f"FAIL  testdata/{table}.tsv has {len(rows)} rows, want {ROWS_AT_LEAST[table]} or more")
+    return rows
+
+
+def check_block_lists(wd) -> int:
+    """block_lists_driver.mind reads the bytes of each block and finds no register that a list by hand misses; each planted
+    compiler of testdata/BLOCK_LISTS.tsv makes the lines of its rows, and no other one."""
+    rows, plants, want = table_rows("BLOCK_LISTS"), {"right": []}, {}
+    for who, old, new, lines in rows:
+        plants.setdefault(who, []).extend([(old, new)] if old else [])
+        want.setdefault(who, []).extend(lines.split("; "))
+
+    def lines_of(who: str) -> list[str]:
+        r = exec_run([str(block_compiler(wd, f"lists {who}", *plants[who], driver=_LIST_DRIVER))], capture_output=True, timeout=60)
+        out = r.stdout.decode().splitlines()
+        return out + [f"status {r.returncode}"] * (r.returncode != sum(" without:" in ln for ln in out))
+    with cf.ThreadPoolExecutor(3) as pool:
+        got = dict(zip(plants, pool.map(lines_of, plants)))
+    blocks = (HERE / "nb_table_bytes.mind").read_text(encoding="utf-8").count("return nbtc_is(")
+    fails = 0
+    for who, lines in got.items():
+        ok = lines == want[who] and sum(" bytes, written " in ln for ln in lines) == blocks if who == "right" else (
+            sorted(ln for ln in lines if " bytes, written " not in ln and " more:" not in ln) == sorted(want[who]))
+        fails += not ok
+        print(f"  {'PASS' if ok else 'FAIL'}  the registers of the {blocks} blocks of constant bytes, "
+              f"{'no list misses one' if who == 'right' else f'planted lists {who}: {len(want[who])} lines'}{'' if ok else f': {lines}'}")
+    return fails
+
+
+def check_block_pairs(wd) -> int:
+    """testdata/BLOCK_PAIRS.tsv: without a register in the mask the proof alone is red, and without it in the model too the
+    program is built and wrong. An EMPTY row: no image of its programs changes, so no value stands there over the block."""
+    rows, fails = table_rows("BLOCK_PAIRS"), 0
+    blind = [(old, new) for _, who, old, new, _ in table_rows("LOOPS") if who == "blind"]
+    with cf.ThreadPoolExecutor(3) as pool:
+        made = {}
+
+        def build(*changes):
+            return made.setdefault(changes, pool.submit(block_compiler, wd, f"pairs {len(made)}", *changes) if changes not in made else None)
+        clean = build()
+        plan = [(row, *([build(tuple(row[3:5]), *blind)] * 2 if row[2].startswith("EMPTY ") else
+                        [build(tuple(row[3:5])), build(tuple(row[3:5]), tuple(row[5:7]))])) for row in rows]
+        for (block, regs, where, _, _, mark, _), mask, both in plan:
+            if where.startswith("EMPTY "):
+                files = sorted(_DATA.glob(f"{where[6:]}.mind"))
+                base, free = ([im for im, _, _ in pool.map(lambda f, st=st: loop_run(st.result(), _FULL, wd, f), files)] for st in (clean, mask))
+                got = [f.stem for f, a, b in zip(files, base, free) if a != b or bytes.fromhex(mark) not in a]
+                ok, say = bool(files) and not got, f"EMPTY, {len(files)} programs, another image or no block: {got}"
+            else:
+                path, fn = where.split(":")
+                got = proof_right(clean.result(), mask.result(), both.result(), wd, _DATA / f"{path}.mind", fn)
+                said = loop_run(both.result(), _FULL, wd, _DATA / f"{path}.mind")[1]
+                ok, say = bool(got) and not said, f"red by the proof alone, without it in the model: {got} {said or ''}"
+            fails += not ok
+            print(f"  {'PASS' if ok else 'FAIL'}  {block} without {regs}: {say}")
+    return fails
 
 
 def main() -> int:
@@ -103,6 +179,7 @@ def main() -> int:
                     f"trunc({a} op {b}) exit={got} expected={expected} "
                     f"(elf {len(elf)}B, SSE2 mem-operand [rbp+d32], zero MLIR/LLVM)"
                 )
+        all_ok = check_block_lists(tmp) + check_block_pairs(tmp) == 0 and all_ok
     if all_ok:
         print(
             "ALL PASS  native-ELF scalar-f64 "

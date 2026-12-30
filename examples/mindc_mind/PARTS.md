@@ -853,6 +853,12 @@ writer needs an arm in `nb_opt_home_read.mind` and in `nb_opt_home_exec.mind`. `
 (in place of `selfhost_driver.mind`) runs every writer over the places of its values, and each form has to be proven.
 Programs: `home_*.mind` in `testdata/native_row_test`. A unit at the end of the code: rows 100 on of `pack_check_driver.mind`.
 
+A block of constant bytes is one instruction for the homes. What it does to the registers stands in two lists by hand: the model
+of the proof (`nbhx_block`, `nbhx_column`, `nbhx_rem`) and the mask of the plan (`nbhd_at`). `block_lists_driver.mind` in
+`testdata/compiler_parts` reads the bytes of each block with a decoder of its own (`block_reader.mind`) and names each register that a
+list misses. A new block gets its line there, its rows in `testdata/BLOCK_LISTS.tsv` and `testdata/BLOCK_PAIRS.tsv`, and the codes of
+its terms a row in `WORDS.md`.
+
 ## The registers of a home
 
 `nbh_pick` (`nb_opt_home_plan.mind`) gives an integer one of rsi, rdi, r8 and r9 first, then one that a call keeps
