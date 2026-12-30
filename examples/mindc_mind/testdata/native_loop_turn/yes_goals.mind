@@ -1,5 +1,5 @@
 // args: 0 1 2 5
-// The other jumps around a turned loop: an `if`, `&&` and `||`, a loop and a `return` in the body, an `if` in front of the loop and one around it.
+// The other jumps around a turned loop (each function has an exit in a loop, or its loops have another lowering): an `if`, `&&` and `||`, a loop and a `return` in the body, an `if` in front of the loop and one around it.
 fn arg() -> i64 {
     return (__mind_load_i8(__mind_argv(1)) & 255) - 48;
 }
@@ -64,6 +64,9 @@ fn inner(n: i64, m: i64) -> i64 {
             }
         }
         s = s + j;
+        if s > 9000 {
+            break
+        }
     }
     return s;
 }
@@ -89,6 +92,9 @@ fn around(n: i64, m: i64) -> i64 {
                 s = s + 7;
             }
             s = s + 1;
+            if s > 9000 {
+                break
+            }
         }
     } else {
         s = s * 3;
