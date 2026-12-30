@@ -1,0 +1,186 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Test only, never linked: behind the compiler library in place of selfhost_driver.mind. Pairs of
+// machine codes for the check of the turned loop: a condition as written and its copy, whose
+// temporaries, the slots 4 to 7, stand three slots lower (nb_opt_turn_same.mind, nb_opt_turn_slot.mind).
+// The right answer of a pair follows from the manual of the processor: where each jump goes and which
+// bytes of memory each instruction touches. No emitter writes most of the wrong ones. Two lines go
+// out: `pairs N`, `bad N` and the numbers of the bad ones. Status 0 = all right.
+//
+// The condition as written enters at its end and leaves one byte behind it. The copy stands at place
+// 64, enters at place 16 and leaves at its end.
+
+fn tp_nibble(b: i64) -> i64 {
+    b - 48 - ((b > 57) as i64 * 39)
+}
+// The bytes of the hexadecimal text `s`, behind `gap` bytes of nop.
+fn tp_bytes(s: String, gap: i64) -> i64 {
+    let n: i64 = string_len(s) / 2;
+    let a: i64 = string_addr(s);
+    let p: i64 = __mind_alloc(n + gap + 64);
+    let mut i: i64 = 0;
+    while i < n + gap + 48 {
+        __mind_store_i8(p + i, 144);
+        i = i + 1;
+    }
+    i = 0;
+    while i < n {
+        __mind_store_i8(p + gap + i, tp_nibble(__mind_load_i8(a + i * 2) & 255) * 16 + tp_nibble(__mind_load_i8(a + i * 2 + 1) & 255));
+        i = i + 1;
+    }
+    p
+}
+fn tp_pair(one: String, two: String) -> i64 {
+    let n: i64 = string_len(one) / 2;
+    let e: i64 = 64 + string_len(two) / 2;
+    let c: i64 = __mind_alloc(104);
+    __mind_store_i64(c, tp_bytes(one, 0));
+    __mind_store_i64(c + 8, n);
+    __mind_store_i64(c + 16, tp_bytes(two, 64));
+    __mind_store_i64(c + 24, 64);
+    __mind_store_i64(c + 32, e);
+    __mind_store_i64(c + 40, 16);
+    __mind_store_i64(c + 48, e);
+    __mind_store_i64(c + 56, 4);
+    __mind_store_i64(c + 64, 8);
+    __mind_store_i64(c + 72, 3);
+    nbts_same(c)
+}
+// The cell k: +0 the count, +8 the bad ones.
+fn tp_say(k: i64, right: i64) -> i64 {
+    __mind_store_i64(k, __mind_load_i64(k) + 1);
+    if right == 0 {
+        __mind_store_i64(k + 8, __mind_load_i64(k + 8) + 1);
+        return tp_line("bad pair ", __mind_load_i64(k));
+    }
+    0
+}
+fn tp_line(word: String, n: i64) -> i64 {
+    let m: i64 = __mind_alloc(64);
+    let _w: i64 = nbo_copy_bytes(m, string_addr(word), string_len(word), 0);
+    let e: i64 = nbdr_digits(m + string_len(word), n);
+    __mind_store_i8(e, 10);
+    __mind_write(1, m, e + 1 - m, 0 - 1)
+}
+// The copy is the condition as written.
+fn yes(k: i64, one: String, two: String) -> i64 {
+    tp_say(k, tp_pair(one, two))
+}
+// It is not, or nobody can know it.
+fn no(k: i64, one: String, two: String) -> i64 {
+    tp_say(k, 1 - tp_pair(one, two))
+}
+// The length that nbts_step gives for one instruction, 0 for a refused one.
+fn step(k: i64, code: String, len: i64) -> i64 {
+    tp_say(k, (nbts_step(tp_bytes(code, 0), string_len(code) / 2 + 16, 0, nbhd_cell()) == len) as i64)
+}
+
+fn tp_right(k: i64) -> i64 {
+    // jge OUT and jl TOP
+    let _a: i64 = yes(k, "483b85d8ffffff0f8d01000000", "483b85c0ffffff0f8cc3ffffff");
+    // jge OUT and jge OUT, jmp TOP
+    let _a: i64 = yes(k, "483b85d8ffffff0f8d01000000", "483b85c0ffffff0f8d05000000e9beffffff");
+    // short jump
+    let _a: i64 = yes(k, "483b85d8ffffff0f8d01000000", "483b85c0ffffff7cc7");
+    // a name in its own slot
+    let _a: i64 = yes(k, "483b85f0ffffff0f8d01000000", "483b85f0ffffff0f8cc3ffffff");
+    // a load and an index of memory
+    let _a: i64 = yes(k, "488b85d8ffffff488b04c84885c00f8401000000", "488b85c0ffffff488b04c84885c00f85bcffffff");
+    // two f64: ja
+    let _a: i64 = yes(k, "f20f1085d8ffffff660f2e85d0ffffff0f8601000000", "f20f1085c0ffffff660f2e85b8ffffff0f87baffffff");
+    // cvtsi2sd of a slot
+    let _a: i64 = yes(k, "f2480f2a85d8ffffff0f8601000000", "f2480f2a85c0ffffff0f87c1ffffff");
+    // a number into a slot
+    let _a: i64 = yes(k, "48c785d8ffffff07000000483b85d8ffffff0f8d01000000", "48c785c0ffffff07000000483b85c0ffffff0f8cb8ffffff");
+    // short displacement
+    let _a: i64 = yes(k, "483b45d80f8d01000000", "483b45c00f8cc6ffffff");
+    // ud2 in both
+    let _a: i64 = yes(k, "483b45d87c020f0b4885c00f8401000000", "483b45c07c020f0b4885c00f85bfffffff");
+    0
+}
+fn tp_wrong(k: i64) -> i64 {
+    // jge OUT and jle TOP
+    let _a: i64 = no(k, "483b85d8ffffff0f8d01000000", "483b85c0ffffff0f8ec3ffffff");
+    // other slot
+    let _a: i64 = no(k, "483b85d8ffffff0f8d01000000", "483b85b8ffffff0f8cc3ffffff");
+    // a name in another slot
+    let _a: i64 = no(k, "483b85f0ffffff0f8d01000000", "483b85e8ffffff0f8cc3ffffff");
+    // other operation
+    let _a: i64 = no(k, "4801c8483b85d8ffffff0f8d01000000", "4829c8483b85c0ffffff0f8cc0ffffff");
+    // a call in both
+    let _a: i64 = no(k, "e800000000483b85d8ffffff0f8d01000000", "e800000000483b85c0ffffff0f8cbeffffff");
+    // a system call in both
+    let _a: i64 = no(k, "0f05483b85d8ffffff0f8d01000000", "0f05483b85c0ffffff0f8cc1ffffff");
+    // 48 jge rel32, ENTER for LEAVE
+    let _a: i64 = no(k, "483b85f0ffffff480f8d01000000", "483b85f0ffffff480f8dc2ffffff");
+    // 48 jge rel8, the same number
+    let _a: i64 = no(k, "483b85f0ffffff487d020f0b0f8c01000000", "483b85f0ffffff487d020f0b0f8d00000000");
+    // 48 jmp rel8 over ud2
+    let _a: i64 = no(k, "483b85f0ffffff48eb020f0b0f8d01000000", "483b85f0ffffff48eb020f0b0f8cbeffffff");
+    // 48 jmp rel32 in both, LEAVE
+    let _a: i64 = no(k, "483b85f0ffffff0f8c0600000048e901000000", "483b85f0ffffff0f8cc3ffffff48e900000000");
+    // 48 jl over a store
+    let _a: i64 = no(k, "483b85f0ffffff487c044883c0010f8d01000000", "483b85f0ffffff487c044883c0010f8cbcffffff");
+    // 66 jge rel32, ENTER for LEAVE
+    let _a: i64 = no(k, "483b85f0ffffff660f8d01000000", "483b85f0ffffff660f8dc2ffffff");
+    // 66 jge rel8, the same number
+    let _a: i64 = no(k, "483b85f0ffffff667d020f0b0f8c01000000", "483b85f0ffffff667d020f0b0f8d00000000");
+    // 66 jmp rel8 over ud2
+    let _a: i64 = no(k, "483b85f0ffffff66eb020f0b0f8d01000000", "483b85f0ffffff66eb020f0b0f8cbeffffff");
+    // 66 jmp rel32 in both, LEAVE
+    let _a: i64 = no(k, "483b85f0ffffff0f8c0600000066e901000000", "483b85f0ffffff0f8cc3ffffff66e900000000");
+    // 66 jl over a store
+    let _a: i64 = no(k, "483b85f0ffffff667c044883c0010f8d01000000", "483b85f0ffffff667c044883c0010f8cbcffffff");
+    // f2 jge rel32, ENTER for LEAVE
+    let _a: i64 = no(k, "483b85f0fffffff20f8d01000000", "483b85f0fffffff20f8dc2ffffff");
+    // f2 jge rel8, the same number
+    let _a: i64 = no(k, "483b85f0fffffff27d020f0b0f8c01000000", "483b85f0fffffff27d020f0b0f8d00000000");
+    // f2 jmp rel8 over ud2
+    let _a: i64 = no(k, "483b85f0fffffff2eb020f0b0f8d01000000", "483b85f0fffffff2eb020f0b0f8cbeffffff");
+    // f2 jmp rel32 in both, LEAVE
+    let _a: i64 = no(k, "483b85f0ffffff0f8c06000000f2e901000000", "483b85f0ffffff0f8cc3fffffff2e900000000");
+    // f2 jl over a store
+    let _a: i64 = no(k, "483b85f0fffffff27c044883c0010f8d01000000", "483b85f0fffffff27c044883c0010f8cbcffffff");
+    // xbegin
+    let _a: i64 = no(k, "c7f80a000000483b85f0ffffff0f8d01000000", "c7f80a000000483b85f0ffffff0f8cbdffffff");
+    // xabort
+    let _a: i64 = no(k, "c6f801483b85f0ffffff0f8d01000000", "c6f801483b85f0ffffff0f8cc0ffffff");
+    0
+}
+fn tp_steps(k: i64) -> i64 {
+    let _a: i64 = step(k, "0f8d00000000", 6);
+    // jge
+    let _a: i64 = step(k, "eb02", 2);
+    // jmp rel8
+    let _a: i64 = step(k, "480f8d00000000", 0);
+    // 48 jge
+    let _a: i64 = step(k, "660f8d00000000", 0);
+    // 66 jge
+    let _a: i64 = step(k, "f20f8d00000000", 0);
+    // f2 jge
+    let _a: i64 = step(k, "f30f8d00000000", 0);
+    // f3 jge
+    let _a: i64 = step(k, "48eb02", 0);
+    // 48 jmp
+    let _a: i64 = step(k, "48e900000000", 0);
+    // 48 jmp rel32
+    let _a: i64 = step(k, "f27c02", 0);
+    // f2 jl rel8
+    let _a: i64 = step(k, "407c02", 0);
+    // 40 jl rel8
+    let _a: i64 = step(k, "c7f80a000000", 0);
+    // xbegin
+    let _a: i64 = step(k, "c7c007000000", 6);
+    // mov eax,number
+    let _a: i64 = step(k, "c3", 1);
+    // ret
+    0
+}
+fn main() -> i64 {
+    let k: i64 = nbh_fill(__mind_alloc(16), 2, 0);
+    let _a: i64 = tp_right(k) + tp_wrong(k) + tp_steps(k);
+    let _n: i64 = tp_line("pairs ", __mind_load_i64(k)) + tp_line("bad ", __mind_load_i64(k + 8));
+    (__mind_load_i64(k + 8) != 0) as i64
+}
