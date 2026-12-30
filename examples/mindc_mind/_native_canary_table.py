@@ -25,7 +25,8 @@ NOTES = DATA / "SOURCE_NOTES_CLASS.tsv"
 STRING_NOTES = DATA / "SOURCE_NOTES_STRING.tsv"  # closed list, a sibling of the --notes file
 UNIT_NOTES = DATA / "SOURCE_NOTES_UNIT.tsv"  # a second closed list beside it
 CONST_NOTES = DATA / "SOURCE_NOTES_CONST.tsv"  # a third one
-CLOSED_LISTS = (("String", STRING_NOTES), ("unit", UNIT_NOTES), ("constant", CONST_NOTES))
+CLOSED_LISTS = (("String", STRING_NOTES), ("unit", UNIT_NOTES), ("constant", CONST_NOTES),
+                ("0.10.9", DATA / "SOURCE_NOTES_0109.tsv"))  # a fourth: the forms of that release
 BASELINE, REBLESS = "REFERENCE_BASELINE.tsv", "REFERENCE_REBLESS.tsv"  # native-only references, siblings of it too
 CONSTRUCTS = DATA / "CONSTRUCTS.tsv"
 CORPUS = REPO / "tests" / "lang_conformance"

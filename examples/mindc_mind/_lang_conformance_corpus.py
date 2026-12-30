@@ -114,6 +114,7 @@ class Program:
             at = m.end()
         self.toks.append("<end>")
         self.used, self.fns, self.consts, self.env, self.cond, todo, seen = set(), {}, {}, {}, False, ["main"], set()
+        self.records: dict[str, dict[str, str]] = {}  # struct name: the type of each field
         self.items()
         while todo:
             name = todo.pop()
@@ -149,6 +150,8 @@ class Program:
                 self.consts[name] = self.type() if self.got(":") else "no type"
             elif kind == "fn":
                 self.fns[self.toks[self.i]] = self.i + 1
+            elif kind == "struct":
+                self.records[self.toks[self.i]] = self.fields(self.i + 2)
             self.used |= {kind} & {"import", "export", "extern"}
             if kind in ("fn", "export", "extern", "struct", "enum"):
                 while self.take() != "{":
@@ -156,6 +159,21 @@ class Program:
                 depth = 1
                 while depth:
                     depth += {"{": 1, "}": -1}.get(self.take(), 0)
+
+    def fields(self, at: int) -> dict[str, str]:
+        """The fields of the struct whose first field stands at token `at`; the place of the reader does not move."""
+        back, self.i, out = self.i, at, {}
+        while not self.got("}"):
+            name = self.take()
+            self.take(":")
+            out[name] = self.type()
+            self.got(",")
+        self.i = back
+        return out
+
+    def kind(self, ty: str) -> str:
+        """A type as the table writes it: each struct is a `record`."""
+        return "record" if ty in self.records else ty
 
     def result(self, name: str) -> str:
         at = next(k for k in range(self.fns[name], len(self.toks)) if self.toks[k] in ("->", "{"))
@@ -168,11 +186,11 @@ class Program:
             arg = self.take()
             self.take(":")
             self.env[arg] = self.type()
-            self.used.add(f"parameter {self.env[arg]}")
+            self.used.add(f"parameter {self.kind(self.env[arg])}")
             self.got(",")
         if self.got("->"):
             self.type()
-        self.used.add(f"result {self.result(name)}")
+        self.used.add(f"result {self.kind(self.result(name))}")
         self.block(self.result(name) != "unit")
 
     def block(self, value: bool) -> str:
@@ -203,16 +221,19 @@ class Program:
         elif tok == "if":
             self.take()
             got = self.branches(value)
-            self.used.add(f"if last value {got}" if value and self.toks[self.i] == "}" and got != "unit" else "if")
+            self.used.add(f"if last value {self.kind(got)}" if value and self.toks[self.i] == "}" and got != "unit" else "if")
             return got
         elif form:
             if tok == "return" and self.toks[self.i] not in (";", "}"):
                 self.expr()
         elif nxt in ("=", "+=", "-=", "*=", "/=", "%="):
-            self.used.add(f"{self.env[self.take()]} {self.take()}")
+            self.used.add(f"{self.kind(self.env[self.take()])} {self.take()}")
             self.expr()
         else:
             got = self.expr()
+            if self.toks[self.i] in ("=", "+=", "-=", "*=", "/=", "%="):  # the place in front of it was a field
+                self.used.add(f"field of a record {self.take()}")
+                self.expr()
             return "unit" if self.got(";") else got
         self.got(";")
         return "unit"
@@ -224,7 +245,7 @@ class Program:
         ty = self.type() if self.got(":") else ""
         self.take("=")
         got = self.expr()
-        self.used.add("let _" if name == "_" else f"local {ty or got}" + ("" if ty else " with no type"))
+        self.used.add("let _" if name == "_" else f"local {self.kind(ty or got)}" + ("" if ty else " with no type"))
         self.used |= {"name bound again"} if name in self.env and name != "_" else set()
         self.env[name] = ty or got
 
@@ -271,9 +292,9 @@ class Program:
                 self.used.add("index")
                 got = "i64"
             else:
-                name = self.type()
-                self.used.add(f"cast {got} {name}" if how == "as" else f"field {name}")
-                got = name if how == "as" else "i64"
+                name, record = self.type(), self.records.get(got)
+                self.used.add(f"cast {got} {name}" if how == "as" else "field of a record" if record else f"field {name}")
+                got = name if how == "as" else record[name] if record else "i64"
         return got
 
     def primary(self) -> str:
@@ -291,7 +312,7 @@ class Program:
             outer, self.cond = self.cond, False
             got = self.branches(True)
             self.cond = outer
-            self.used.add(f"if value {got}")
+            self.used.add(f"if value {self.kind(got)}")
             return got
         if tok[0] == "'" or re.fullmatch(r"\d.*[eE].*", tok):
             got = "i64" if tok[0] == "'" else "f64"
@@ -303,6 +324,14 @@ class Program:
             return got
         if self.got("("):
             return self.call(tok)
+        if tok in self.records and self.got("{"):
+            while not self.got("}"):
+                self.take()
+                self.take(":")
+                self.expr()
+                self.got(",")
+            self.used.add("literal record")
+            return tok
         self.used |= {f"constant {self.consts[tok]}"} if tok in self.consts and tok not in self.env else set()
         return self.env.get(tok) or self.consts.get(tok) or tok
 

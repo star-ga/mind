@@ -27,6 +27,7 @@ call:__mind_load_i16	canary	native-mem-words	call __mind_load_i16	-
 call:__mind_load_i32	canary	native-mem-words	call __mind_load_i32	-
 call:__mind_load_i64	canary	native-forms	call __mind_load_i64	-
 call:__mind_load_i8	canary	native-strings	call __mind_load_i8	-
+call:__mind_now_ns	named	-	examples/mindc_mind/now_ns_smoke.py	the clock of std.time: its value changes from run to run; that smoke compares it with the clock of the machine
 call:__mind_open	named	-	tests/native_lane_open_parity.rs	it needs a file of the host; the tests of the drivers hold it
 call:__mind_rdtscp_v1	named	-	examples/mindc_mind/testdata/native_measure/measure_rdtscp.mind	a measurement of the CPU: its value changes from run to run
 call:__mind_read	named	-	examples/mindc_mind/check_driver.mind	it needs a file of the host; the tests of the drivers hold it
@@ -104,7 +105,9 @@ cast:ScalarF64	canary	native-forms	cast i64 f64	-
 cast:ScalarI32	canary	native-forms	cast i64 i32	-
 cast:ScalarI64	canary	native-f64-convert	cast f64 i64	-
 cast:ScalarU32	canary	native-forms	cast i64 u32	-
+cast:u64	named	-	examples/mindc_mind/self_host_native_div_trap_smoke.py	no canary has a u64 value; that smoke holds the quotients, remainders and traps of both back ends
 node:As	canary	native-f64-convert	cast i64 f64, cast f64 i64	-
+node:Assert	named	-	src/ir/native_lane_profile/admit.rs	it gives no value, and a false one ends the program; native_lane_value_shapes_smoke.py holds the line and the exit (family assert_trap)
 node:Assign	canary	native-control-flow	i64 =	-
 node:Binary	canary	native-int-wrap-shift	i64 +, i64 <	-
 node:BitNot	named	-	src/ir/native_lane_profile/admit.rs	the admission takes ~, the emitter has no node for it and refuses the program (unsupported construct)
@@ -117,6 +120,7 @@ node:EnumDef	named	-	tests/native_lane_declarations.rs	an enum declaration has n
 node:Export	canary	native-forms	export	-
 node:ExternBlock	named	-	src/ir/native_lane_profile/admit_extern.rs	the value of a C function comes from the C library; tests/native_lane_extern_fixed.rs holds the call form
 node:FieldAccess	canary	native-strings	field len, field addr	-
+node:FieldAssign	canary	native-struct-records	field of a record =	-
 node:Float	canary	native-f64-convert	literal f64	-
 node:FnDef	canary	native-calls	parameter i64, result i64	-
 node:For	canary	native-control-flow	for	-
@@ -129,6 +133,7 @@ node:IndexAssign	named	-	examples/mindc_mind/testdata/native_list_rows/list_form
 node:Int	canary	native-consts	literal i64	-
 node:Let	canary	native-control-flow	let, let mut	-
 node:Logical	canary	native-bool-logic	condition &&, condition ||	-
+node:Match	named	-	src/ir/native_lane_profile/admit.rs	both canaries with a match have another form that is refused; examples/mindc_mind/testdata/native_sum_rows holds the values of the admitted ones
 node:MethodCall	named	-	examples/mindc_mind/testdata/native_list_rows/list_forms.mind	a growing list: the committed seeds refuse it, so no gated canary can hold it; native_lane_value_shapes_smoke.py --only list runs the file on a stage1 of the tree, --only list_mlir with MLIR
 node:Neg	canary	native-forms	- i64	-
 node:Not	canary	native-bool-logic	! i64	-
@@ -137,7 +142,9 @@ node:Print	canary	native-forms	print i64, print String, print bool	-
 node:Return	canary	native-control-flow	return	-
 node:Str	canary	native-forms	literal String	-
 node:StructDef	named	-	tests/native_lane_declarations.rs	a struct declaration has no code and gives no value; tests/native_lane_declarations.rs holds the exit values
+node:StructLit	canary	native-struct-records	literal record	-
 node:TraitDef	named	-	tests/native_lane_declarations.rs	a trait with no method has no code and gives no value; tests/native_lane_declarations.rs holds the exit values
+node:Try	named	-	src/ir/native_lane_profile/admit.rs	no canary has a Result; examples/mindc_mind/testdata/native_sum_rows (sum_try, sum_try_order) holds the values
 node:While	canary	native-control-flow	while	-
 op:add	canary	native-int-wrap-shift	i64 +	-
 op:bitand	canary	native-int-wrap-shift	i64 &	-
@@ -215,7 +222,6 @@ tag:while	canary	native-control-flow	while	-
 type:ScalarBool	canary	native-bool-logic	parameter bool, result bool, local bool	-
 type:ScalarF64	canary	native-f64-convert	parameter f64, result f64, local f64	-
 type:ScalarI64	canary	native-calls	parameter i64, result i64, local i64	-
-type:String	canary	native-strings	parameter String, result String, local String	-
 type:unit	named	-	tests/native_lane_declarations.rs	a parameter or a result of type unit carries no value; tests/native_lane_declarations.rs holds the exit values
 form:else if	canary	native-value-if	else if	-
 form:if with a value	canary	native-value-if	if value i64, if value f64, if value bool	not covered: a value-if that writes
@@ -240,3 +246,10 @@ form:character literal	canary	native-literals	literal character	-
 form:f64 literal with an exponent	canary	native-literals	literal f64 with an exponent	-
 form:== and != on bool	canary	native-literals	bool ==, bool !=	a bool parameter or local as operand is refused (lane.bool.width)
 form:f64 with no type	canary	native-literals	local f64 with no type	-
+form:String as a type	canary	native-strings	parameter String, result String, local String	-
+form:record as a type	canary	native-struct-records	parameter record, result record, local record, record =, if value record	-
+form:field of a record	canary	native-struct-records	field of a record	-
+form:compound assignment of a field	canary	native-struct-records	field of a record +=, field of a record -=, field of a record *=	-
+form:f64 as a narrow integer	canary	scalar-cast-conv-narrow	cast f64 i8, cast f64 u8, cast f64 i16, cast f64 u16, cast f64 i32, cast f64 u32	-
+form:narrow integer as i64	canary	scalar-cast-conv-narrow	cast i8 i64, cast u8 i64, cast i16 i64, cast u16 i64	-
+form:square root	canary	native-f64-sqrt	call sqrt	-
