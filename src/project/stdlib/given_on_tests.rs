@@ -25,6 +25,18 @@ fn join(files: &[&str]) -> Vec<String> {
         ("std.c", "pub fn last() -> i64 { return 3; }"),
         ("std.d", "pub import std.e;"),
         ("std.e", "pub const SIZE: i64 = 4;"),
+        (
+            "std.f",
+            "pub import std.g;\nextern \"C\" { fn close(fd: i32) -> i32; }\npub fn both() -> i64 { return 1; }",
+        ),
+        (
+            "std.g",
+            "pub import std.h;\nextern \"C\" { fn close(fd: i32) -> i32; }\npub fn part() -> i64 { return 2; }",
+        ),
+        (
+            "std.h",
+            "pub fn both() -> i64 { return 3; }\npub fn deep() -> i64 { return 4; }",
+        ),
     ];
     let std: BTreeMap<&str, Module> = texts.iter().map(|(n, t)| (*n, parse(t))).collect();
     // `main`, `m1`, `m2`: the first file is the root.
@@ -55,6 +67,24 @@ fn a_module_joins_by_a_name_that_the_program_uses() {
     // The use of a constant is not looked for.
     let size = "import std.d;\nfn main() -> i64 { return 0; }";
     assert_eq!(join(&[size]), ["std.e"]);
+}
+
+/// A name that the giving module declares itself is its own: no part joins for it.
+#[test]
+fn a_part_does_not_give_what_the_module_has_itself() {
+    let main = |body: &str| format!("import std.f;\nfn main() -> i64 {{ {body} }}");
+    for own in [
+        "return close(1) as i64;",
+        "return f.close(1) as i64;",
+        "return both();",
+    ] {
+        assert!(join(&[&main(own)]).is_empty(), "{own}");
+    }
+    assert_eq!(join(&[&main("return part();")]), ["std.g"]);
+    assert_eq!(join(&[&main("return deep();")]), ["std.g", "std.h"]);
+    // The part alone has it.
+    let alone = "import std.g;\nfn main() -> i64 { return both(); }";
+    assert_eq!(join(&[alone]), ["std.h"]);
 }
 
 #[test]
@@ -147,13 +177,18 @@ fn a_binding_hides_a_name_from_its_place_on() {
 fn no_std_module_leans_on_a_name_that_is_given_on() {
     let mut given = BTreeMap::new();
     for (path, _) in STDLIB_MIND_SOURCES {
-        for behind in passes(bundled_module_ast(path).expect(path)) {
+        let giver = bundled_module_ast(path).expect(path);
+        let hidden = own(giver);
+        for behind in passes(giver) {
             let module = bundled_module_ast(&behind).expect(&behind);
             match functions(module) {
                 // The parts of std.detmath join as one: those with tables always do, and they
                 // import the one without.
                 _ if behind.starts_with("std.detmath_") => {}
-                Some(names) => given.extend(names.into_iter().map(|name| (name, behind.clone()))),
+                Some(names) => {
+                    let names = names.difference(&hidden);
+                    given.extend(names.map(|name| (*name, behind.clone())));
+                }
                 None => panic!("{behind} always joins"),
             }
         }
