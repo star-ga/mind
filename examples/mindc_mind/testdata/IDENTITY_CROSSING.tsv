@@ -1,11 +1,11 @@
 # What changed in the images of the native compiler up to release 0.10.9: the last run of the step "String identity" against the older seed.
 # From the seed of commit e52217f407d793a9afc4f2be10ffbab46579f6fb, sha256 00e9c2d9d5cab969b27afa3b936763949b2d211b50e965a406fd54cff05ec9cb
-# to the seed of release 0.10.9, sha256 aaedee314848e3e9bed51f5508627b952f8ef056dffcb0ae60c8261f8d5ad120. What changes after it is shown by the step itself (IDENTITY_REFERENCE.txt).
+# to the seed of release 0.10.9, sha256 2f4387a0699ffdc2cf65a1d926ab04ee168cfa50e8acc4ad4e169aa092ab0b1d. What changes after it is shown by the step itself (IDENTITY_REFERENCE.txt).
 # Both compilers got the same text of each program. The older one cannot read `pub import`: in the text of std the word `pub` was blank there, for both.
-# Programs tried: 1363. Built by both: 927. Built now, refused before: 271. Built now, where the older compiler crashed: 2.
+# Programs tried: 1366. Built by both: 929. Built now, refused before: 272. Built now, where the older compiler crashed: 2.
 # Refused now, built before: 32 (31 with the key of their row; corpus/w3_shadowed_callee is refused at an earlier place than its row names). Refused by both: 131, each with a text that names more.
-# Of the 927 built by both no image has the same bytes, for one reason: the code at the start of an image reserves its memory in another way.
-# 824 of them end the same way with the same output. The other 103 stand here, one line each.
+# Of the 929 built by both no image has the same bytes, for one reason: the code at the start of an image reserves its memory in another way.
+# 825 of them end the same way with the same output. The other 104 stand here, one line each.
 # Columns: program (corpus/ and smoke/ are the rows of the request corpus and of the value shapes, the others are files of testdata), end before, end now,
 # cause. `output` and eight digits: the exit is the same and the SHA-256 of the output starts with them.
 # The two rows `review-1` and `review-2` have no program name: their cause stands in the review of the release.
@@ -15,6 +15,7 @@ corpus/nw_u64_intr_ret_cmp	2	1	the largest u64 is larger than 5: the comparison 
 corpus/r3_free_loop	signal 4	33	freed memory is used again: the older image came to the end of its memory and stopped with a signal
 corpus/w1_alloc_f64	signal 4	70	a request without memory left stops with the exit 70; the older image stopped with a signal
 corpus/w3_alloc_f64_bounded	signal 4	70	a request without memory left stops with the exit 70; the older image stopped with a signal
+corpus/w3_shadowed_callee_text	signal 11	71	a function of std calls its own `string_push_byte`; the older image called the one of the program with the same name
 native_alloc_bounded/afl_inc	signal 4	12	freed memory is used again: the older image came to the end of its memory and stopped with a signal
 native_alloc_bounded/big_increasing	signal 4	15	freed memory is used again: the older image came to the end of its memory and stopped with a signal
 native_alloc_bounded/bin_fit_search	signal 4	70	a request without memory left stops with the exit 70; the older image stopped with a signal
