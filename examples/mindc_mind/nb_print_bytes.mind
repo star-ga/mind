@@ -11,10 +11,11 @@
 // a signal cuts a write. A full pipe that does not block is waited for with poll. Each other error ends the text: a closed
 // stdout drops the bytes and the program goes on.
 //        mov edi,1
-//     W: mov eax,edi ; syscall ; test rax,rax ; jg A ; cmp eax,-4 (EINTR) ; je W ; cmp eax,-11 (EAGAIN) ; jne E
-//        push rsi ; push rdx ; push rdi ; mov byte [rsp+4],4 (POLLOUT) ; mov rdi,rsp ; mov esi,1 ; or edx,-1
-//        mov eax,7 ; syscall ; pop rdi ; pop rdx ; pop rsi ; jmp W
-//     A: add rsi,rax ; sub rdx,rax ; jg W
+//     W: mov eax,edi ; syscall ; cmp rax,rdx ; je E (all of them went out)
+//        test rax,rax ; jg A ; cmp eax,-4 (EINTR) ; je W ; cmp eax,-11 (EAGAIN) ; jne E
+//        push rsi ; push rdx ; push rdi ; mov byte [rsp+4],4 (POLLOUT) ; push rsp ; pop rdi ; push 1 ; pop rsi
+//        or edx,-1 ; push 7 ; pop rax ; syscall ; pop rdi ; pop rdx ; pop rsi ; jmp W
+//     A: add rsi,rax ; sub rdx,rax ; jmp W
 //     E:
 // PART RULE: std, intrinsics and other parts only.
 
@@ -32,13 +33,13 @@ pub fn nbpb_text(code: String) -> String {
     c = nb_le(c, nbpb_text_first(), 8);
     c = nb_le(c, 0 - 4665871246288222128, 8);
     c = nb_le(c, 364783362134507521, 8);
-    c = nb_le(c, 0 - 218280367667247800, 8);
-    c = nb_le(c, 6208060310650352244, 8);
-    c = nb_le(c, 5189277224456836946, 8);
-    c = nb_le(c, 0 - 9007199254711703671, 8);
-    c = nb_le(c, 1080863910698483658, 8);
+    c = nb_le(c, 0 - 4574170469274470072, 8);
+    c = nb_le(c, 0 - 8940361055410641793, 8);
+    c = nb_le(c, 0 - 4154761601327172104, 8);
+    c = nb_le(c, 101998756018529348, 8);
+    c = nb_le(c, 1105641864658846558, 8);
     c = nb_le(c, 92551302656712453, 8);
-    c = nb_le(c, 6871022433527744710, 8);
+    c = nb_le(c, 6871022897384212678, 8);
     c = nb_le(c, 94, 1);
     c
 }
@@ -69,14 +70,14 @@ pub fn nbpb_number(code: String) -> String {
 }
 pub fn nbpb_number_rest(code: String) -> String {
     let mut c: String = code;
-    c = nb_le(c, 0 - 4574170659944888064, 8);
-    c = nb_le(c, 0 - 8938953680527087233, 8);
-    c = nb_le(c, 0 - 4154761601243286024, 8);
-    c = nb_le(c, 0 - 4690629544485051324, 8);
-    c = nb_le(c, 0 - 5116147987680067583, 8);
-    c = nb_le(c, 6511929148183674887, 8);
+    c = nb_le(c, 0 - 3442641253568050944, 8);
+    c = nb_le(c, 0 - 8996925690732859020, 8);
+    c = nb_le(c, 8499973117239950584, 8);
+    c = nb_le(c, 298439093972522530, 8);
+    c = nb_le(c, 0 - 3854133495926402044, 8);
+    c = nb_le(c, 6511929149660556031, 8);
     c = nb_le(c, 2974845262696999774, 8);
-    c = nb_le(c, 6494406730808983490, 8);
+    c = nb_le(c, 6494406730809011138, 8);
     c = nb_le(c, 24159, 2);
     c
 }

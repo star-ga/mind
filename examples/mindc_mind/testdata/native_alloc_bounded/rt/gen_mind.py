@@ -1,6 +1,8 @@
 """rt.bin -> MIND byte-emitter functions (nb_le 7-byte chunks; nb_i64le for
 the per-image constants). Each function takes the code String plus the six
-layout constants and returns the extended String; the chain is split into
+layout constants (none for a CAP blob, whose addresses are numbers in the
+code: assemble it with --defsym ARENA=0x40000000) and returns the extended
+String; the chain is split into
 parts of at most PER lets so no single fn grows large. A third argument `le8`
 writes the constants as nb_le(.., 8) (the same bytes) for a compiler part,
 which may call nb_emit_core only."""
@@ -36,9 +38,10 @@ def main(path: str, prefix: str, le8: bool = False) -> None:
     b = open(path, "rb").read()
     its = items(b)
     parts = [its[k:k + PER] for k in range(0, len(its), PER)]
+    args, call = (", " + ARGS, ", " + CALL) if any(it[0] == "ph" for it in its) else ("", "")
     fns = []
     for pi, part in enumerate(parts, 1):
-        lines = [f"pub fn {prefix}{pi}(code: String, {ARGS}) -> String {{"]
+        lines = [f"pub fn {prefix}{pi}(code: String{args}) -> String {{"]
         prev = "code"
         for j, it in enumerate(part, 1):
             name = f"k{j}"
@@ -48,7 +51,7 @@ def main(path: str, prefix: str, le8: bool = False) -> None:
                 lines.append(f"    let {name}: String = nb_le({prev}, {it[1]}, 8);" if le8 else f"    let {name}: String = nb_i64le({prev}, {it[1]});")
             prev = name
         if pi < len(parts):
-            lines.append(f"    {prefix}{pi + 1}({prev}, {CALL})")
+            lines.append(f"    {prefix}{pi + 1}({prev}{call})")
         else:
             lines.append(f"    {prev}")
         lines.append("}")
