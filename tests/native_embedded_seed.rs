@@ -259,6 +259,57 @@ fn the_consumer_command_line_builds_with_the_embedded_default_seed() {
     consumer_build("default");
 }
 
+/// A program of the std of this tree: functions that `std.fs` and `std.string` give on, an exact
+/// function, a comparison of two bytes beside them, a constant list of texts and a printed text.
+const STD_PROGRAM: &str = r#"import std.detmath;
+import std.fs;
+import std.string;
+const WORDS: [String; 2] = ["no", "yes "];
+fn place(s: String) -> i64 {
+    let mut n = 0;
+    while string_get_byte("0123", n) != string_get_byte(s, 0) { n += 1; }
+    return n;
+}
+fn main() -> i64 {
+    if !write_text("made.txt", "text") { return 90; }
+    print(WORDS[1], string_from_f64_places(4.0 * atan2(1.0, 1.0), 5), " ");
+    print(string_from_f64_places(hypot(3.0, 4.0), 1), "\n");
+    return place("2");
+}
+"#;
+
+/// A user sets no variable: the check, the embedded std and the embedded compiler are of one tree.
+/// The pin of the std blob and the compiler seed move in one step when a seed module changes.
+#[test]
+fn a_program_of_the_newest_std_builds_with_no_variable_set() {
+    for level in ["off", "full"] {
+        let dir = tempfile::tempdir().expect("tempdir");
+        std::fs::write(dir.path().join("main.mind"), STD_PROGRAM).expect("write program");
+        let built = Command::new(MINDC)
+            .env_clear()
+            .env("PATH", "/usr/bin:/bin")
+            .env("TMPDIR", dir.path())
+            .current_dir(dir.path())
+            .args(["build", "main.mind", "--backend", "native", "--no-cache"])
+            .args(["--native-opt", level, "--out", "program"])
+            .output()
+            .expect("spawn mindc");
+        let stderr = String::from_utf8_lossy(&built.stderr);
+        assert_eq!(built.status.code(), Some(0), "{level}: {stderr}");
+        assert!(!stderr.contains("replaces the pinned"), "{level}: {stderr}");
+        let ran = Command::new(dir.path().join("program"))
+            .current_dir(dir.path())
+            .output()
+            .expect("run");
+        let stdout = String::from_utf8_lossy(&ran.stdout);
+        assert_eq!(
+            (ran.status.code(), &stdout[..]),
+            (Some(2), "yes 3.14159 5.0\n")
+        );
+        assert_eq!(std::fs::read(dir.path().join("made.txt")).unwrap(), b"text");
+    }
+}
+
 /// The downstream consumer `w_set` shape (a store intrinsic's result returned and summed)
 /// plus a full-width `i64 as f64` / `f64 as i64` round trip. Only the
 /// native-lane-v1 admission path binds the intrinsics and admits these casts;
