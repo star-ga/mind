@@ -104,5 +104,4 @@ rules!(
     number_outside_of_its_place: 60,
     number_beside_a_smaller_type: 35,
     number_below_zero_and_a_later_u64: 10,
-    word_as_a_key_or_a_value: 17,
 );

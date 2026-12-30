@@ -1,0 +1,20 @@
+# Programs that 0.10.8 built and has right, where a number stands in the place of a text, a list, a
+# record or a float of a map, read by tests/map_words_run.rs.
+name	want	program
+key_in_a_typed_name	4	import std.map;\nimport std.vec;\nfn value() -> i64 { let m: map<String, i64> = {"x": 4, "y": 5}; let k: i64 = map_key_at(m, 0); return m.get(k); }
+key_in_a_name_that_began_at_zero	5	import std.map;\nimport std.vec;\nfn value() -> i64 { let m: map<String, i64> = {"x": 4, "y": 5}; let mut k = 0; for i in 0..m.len() { if map_value_at(m, i) == 5 { k = map_key_at(m, i); } } return m.get(k); }
+key_in_a_parameter	4	import std.map;\nimport std.vec;\nfn at(m: map<String, i64>, k: i64) -> i64 { return m.get(k); }\nfn value() -> i64 { let m: map<String, i64> = {"x": 4, "y": 5}; return at(m, map_key_at(m, 0)); }
+key_as_a_u64	4	import std.map;\nimport std.vec;\nfn value() -> i64 { let m: map<String, i64> = {"x": 4, "y": 5}; return m.get(map_key_at(m, 0) as u64); }
+key_in_a_field	4	import std.map;\nimport std.vec;\nstruct R { k: i64 }\nfn value() -> i64 { let m: map<String, i64> = {"x": 4, "y": 5}; let r = R { k: map_key_at(m, 0) }; return m.get(r.k); }
+list_out_of_a_list_of_words	9	import std.map;\nimport std.vec;\nfn value() -> i64 { let rows: array<array<i64>> = [[7, 9], [1, 2]]; let hs: array<i64> = [vec_get(rows, 0)]; let mut w: map<i64, array<i64>> = {}; w.insert(1, hs[0]); let r: array<i64> = w.get(1); return r[1]; }
+list_in_a_typed_name	9	import std.map;\nimport std.vec;\nfn value() -> i64 { let rows: array<array<i64>> = [[7, 9], [1, 2]]; let h: i64 = vec_get(rows, 0); let mut w: map<i64, array<i64>> = {}; w.insert(1, h); let r: array<i64> = w.get(1); return r[1]; }
+record_out_of_a_list_of_words	4	import std.map;\nimport std.vec;\nstruct P { a: i64, b: i64 }\nfn value() -> i64 { let ps: array<P> = [P { a: 3, b: 4 }]; let hs: array<i64> = [vec_get(ps, 0)]; let mut w: map<i64, P> = {}; w.insert(1, hs[0]); let r: P = w.get(1); return r.b; }
+name_in_a_map_of_f64	6	import std.map;\nimport std.vec;\nfn value() -> i64 { let mut m: map<i64, f64> = {}; let i: i64 = 3; m.insert(1, i); return (m.get(1) as f64 * 2.0) as i64; }
+length_in_a_map_of_f64	6	import std.map;\nimport std.vec;\nfn value() -> i64 { let mut m: map<i64, f64> = {}; let v: array<i64> = [1, 2, 3]; m.insert(1, v.len()); return (m.get(1) as f64 * 2.0) as i64; }
+calculation_in_a_map_of_f64	6	import std.map;\nimport std.vec;\nfn value() -> i64 { let mut m: map<i64, f64> = {}; let i: i64 = 2; m.insert(1, i + 1); return (m.get(1) as f64 * 2.0) as i64; }
+name_in_a_map_of_f32	6	import std.map;\nimport std.vec;\nfn value() -> i64 { let mut m: map<i64, f32> = {}; let i: i64 = 3; m.insert(1, i); return (m.get(1) as f64 * 2.0) as i64; }
+length_in_a_map_of_f32	6	import std.map;\nimport std.vec;\nfn value() -> i64 { let mut m: map<i64, f32> = {}; let v: array<i64> = [1, 2, 3]; m.insert(1, v.len()); return (m.get(1) as f64 * 2.0) as i64; }
+calculation_in_a_map_of_f32	6	import std.map;\nimport std.vec;\nfn value() -> i64 { let mut m: map<i64, f32> = {}; let i: i64 = 2; m.insert(1, i + 1); return (m.get(1) as f64 * 2.0) as i64; }
+key_of_an_own_function_named_as_a_length	4	import std.map;\nfn vec_len(m: map<String, i64>) -> i64 { return map_key_at(m, 0); }\nfn value() -> i64 { let m: map<String, i64> = {"x": 4, "y": 5}; return m.get(vec_len(m)); }
+name_in_a_literal_of_f64	6	import std.map;\nimport std.vec;\nfn value() -> i64 { let i: i64 = 3; let m: map<i64, f64> = {1: i}; return (m.get(1) as f64 * 2.0) as i64; }
+name_in_a_literal_of_f32	6	import std.map;\nimport std.vec;\nfn value() -> i64 { let i: i64 = 3; let m: map<i64, f32> = {1: i}; return (m.get(1) as f64 * 2.0) as i64; }
