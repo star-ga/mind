@@ -266,6 +266,7 @@ These forms build with a warning. They keep the value that they have in 0.10.8 w
 - **`a == b == c`, `!c == d` and `c == (x < 1.0)` with a `bool` parameter build with MLIR.** They ended in an error of the MLIR tools.
 - **`mindc fmt` ends at once with a message when a folder holds a pipe with the name of a source.** It waited without end.
 - **`mindc check` of a large package is faster.**
+- **`mindc test` runs a test with fewer instructions.** Six test programs took 5 to 36 % fewer than with 0.10.8.
 - **`print_bytes` and `eprint_bytes` of std.io write all bytes.** When the system takes a part of them, the next write goes on behind it, and the result is the number of bytes written. 0.10.8 made one write and gave the part. When the first write fails, the result is its negative answer, as before.
 - **`jv_dump_canonical` and `jv_dump_pretty_py` of std.json_canon, and `jv_dump` of std.json, write the least `i64` as `-9223372036854775808`.** 0.10.8 wrote bytes that are no digits.
 - **`hpack_int_decode` of std.hpack reads each integer up to 9223372036854775807.** 0.10.8 gave the status 1, an error, for every integer with a ninth continuation byte. A larger integer and a tenth continuation byte still give 1.
