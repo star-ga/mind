@@ -32,14 +32,21 @@ pub(super) struct Short {
     pub(super) kept: usize,
 }
 
-/// `std` without the bodies of the functions that the text `program` does not reach.
-pub(super) fn shorten(std: &[Vec<u8>], program: &[u8]) -> Option<Short> {
+/// `std` without the bodies of the functions that the text `program`, with the functions `own`, does
+/// not reach.
+pub(super) fn shorten(std: &[Vec<u8>], program: &[u8], own: &[String]) -> Option<Short> {
     let texts: Option<Vec<&str>> = std.iter().map(|t| std::str::from_utf8(t).ok()).collect();
     let texts = texts?;
     let functions: Vec<Vec<Function>> = texts.iter().map(|text| functions(text)).collect();
     let mut by_name: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
     for f in functions.iter().flatten() {
         by_name.entry(f.name).or_default().push(f.text);
+    }
+    // The program means its own function by such a name, so the body of the std one calls nothing.
+    for name in own {
+        if let Some(bodies) = by_name.get_mut(name.as_str()) {
+            bodies.clear();
+        }
     }
     let kept = reached(&by_name, std::str::from_utf8(program).ok()?);
     let gone = by_name.keys().filter(|name| !kept.contains(*name));
