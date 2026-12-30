@@ -14,6 +14,8 @@
 // a type annotation names that alias; upgrade when the tree keeps the written head. Rust today; the
 // MIND replacement is the name pass of the self-hosted front end.
 
+mod passed_over;
+
 use std::collections::BTreeSet;
 
 use super::nerve_walk::walk;
@@ -420,6 +422,7 @@ pub(super) fn check(
         }
     }
     let (mut asked, mut seen) = (BTreeSet::new(), BTreeSet::new());
+    let mut passed = Vec::new();
     for item in &module.items {
         walk(item, &mut |node| {
             used(node, &mut |of| {
@@ -440,6 +443,9 @@ pub(super) fn check(
                     None if of.word.is_none() && is_call => kept_by_all(name),
                     _ => Vec::new(),
                 };
+                if all.is_empty() && of.word.is_none() && is_call {
+                    passed.extend(passed_over::text(name).map(|text| (text, span)));
+                }
                 if all.is_empty() || !seen.insert((all.clone(), name)) {
                     return;
                 }
@@ -452,6 +458,12 @@ pub(super) fn check(
                 };
                 say(text, span, all.len() > 1);
             });
+        });
+    }
+    for (text, span) in passed {
+        errors.push(Diagnostic {
+            severity: Severity::Warning,
+            ..super::diag_from_span(src, file, text, span, PRIVATE_ITEM_CODE)
         });
     }
 }
