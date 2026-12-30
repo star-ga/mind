@@ -21,7 +21,7 @@
 mod common;
 use common::project_parity::{assert_build, assert_refused};
 
-const HEAD: &str = "import std.map;\nimport std.string;\nstruct P { x: i64 }\n\
+const HEAD: &str = "import std.map;\nimport std.string;\nstruct P { x: i64 }\nstruct Q { a: f64, x: i64 }\n\
     struct Bag { m: map<i64, f64>, ms: array<map<i64, f64>>, s: set<String> }\n\
     fn mk() -> map<i64, f64> { let mut m: map<i64, f64> = map_new(); m.insert(1, 2.5); return m; }\n\
     fn of(m: &map<i64, f64>) -> f64 { return m.get(1); }\n\
@@ -180,12 +180,6 @@ fn another_type_is_refused() {
             "E2001",
         ),
         (
-            "whole_variable",
-            "let mut m: map<i64, f64> = {};\n let i: i64 = 3;\n",
-            "m.insert(1, i);\n return 0;",
-            "as f64",
-        ),
-        (
             "remove_number",
             text,
             "m.remove(5);\n return 0;",
@@ -196,6 +190,24 @@ fn another_type_is_refused() {
             text,
             "return m.get(5);",
             "takes a key of type",
+        ),
+        (
+            "get_length",
+            text,
+            "let xs: array<i64> = [1];\n return m.get(xs.len());",
+            "takes a key of type",
+        ),
+        (
+            "get_calculation",
+            text,
+            "return m.get(2 * 3 + 1);",
+            "takes a key of type",
+        ),
+        (
+            "record_with_another_count_of_fields",
+            "let bs: array<Q> = [Q { a: 1.5, x: 9 }];\n let mut w: map<i64, P> = {};\n",
+            "w.insert(1, bs[0]);\n return w.len();",
+            "E2001",
         ),
         (
             "get_or_number",

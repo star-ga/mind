@@ -223,8 +223,7 @@ impl Stores<'_> {
         if named && !self.no_key(of, span) && text && self.other_class(&parts[0], found) {
             let of = render_type(of);
             let text = format!("`{callee}` of a `{of}` takes a text as the key");
-            let (text, code) = words::judge(arg, found, text);
-            self.report(text, arg.span(), code);
+            self.report_word((arg, found), None, text);
         }
     }
 
@@ -308,8 +307,7 @@ impl Stores<'_> {
                  type `{from}`{cast}",
                 render_type(same)
             );
-            let (text, code) = words::judge(arg, &found, text);
-            self.report(text, arg.span(), code);
+            self.report_word((arg, &found), Some(place), text);
         }
     }
 

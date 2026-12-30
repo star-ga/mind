@@ -177,8 +177,9 @@ impl Typer<'_> {
         if is_f32(place) {
             // The word of an `f32` is that of its value: a constant is rounded first.
             self.cast(value, place);
-            self.cast(value, &TypeAnn::ScalarF64);
         }
+        // Also a whole number that a name or a call gives goes in as that float.
+        self.cast(value, &TypeAnn::ScalarF64);
         call(value, TO_WORD);
         self.changed = true;
     }
