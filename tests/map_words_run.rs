@@ -30,7 +30,7 @@ fn a_word_of_a_map_builds_with_one_warning() {
     for few in rows.chunks(6) {
         std::thread::scope(|scope| {
             for row in few {
-                scope.spawn(|| {
+                scope.spawn(move || {
                     let [name, want, program] = row[..] else {
                         panic!("a row has three parts: {row:?}");
                     };
