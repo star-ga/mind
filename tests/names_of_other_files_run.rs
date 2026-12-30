@@ -7,7 +7,7 @@
 //! a map of std is the one of std.
 //!
 //! Mutants, each one turns its test red: `bare_select::drop_private` without `given`;
-//! `link_names::hides_private` without the built-in names; `import_paths` without the item;
+//! `link_names::hides_private` with the built-in names; `import_paths` without the item;
 //! `resolve_import` without the recorded targets; the call in `lower` without `by_type`;
 //! `names_apart::check` that returns at once; `Program::gives` in `given_on` that is always true;
 //! `with_given` that gives its argument back; `std_struct_schema::meant` without `own_type`;
@@ -220,36 +220,30 @@ fn a_binding_hides_a_function_of_std_only_behind_it() {
     gives("const_of_the_file", &main_of(&own, &call), &[], "0");
 }
 
-/// `max`, `abs` and `pow` are names of the compiler, which a function without `pub` of another file
-/// does not take. `min`, `gcd` and `clamp` came later: such a function has them here, as before,
-/// with a warning.
+/// A function without `pub` of another file on a built-in name has its calls here, as in 0.10.8, with
+/// a warning: another number for the same program has to be said.
 #[test]
-fn a_private_function_takes_no_name_that_the_compiler_had() {
-    for (name, params, args, right) in [
-        ("max", "a: i64, b: i64", "9, 2", "9"),
-        ("pow", "a: i64, b: i64", "9, 2", "81"),
-        ("abs", "a: i64", "0 - 9", "9"),
-        ("min", "a: i64, b: i64", "9, 2", "1000"),
-        ("gcd", "a: i64, b: i64", "9, 6", "1000"),
-        ("clamp", "a: i64, b: i64, c: i64", "9, 2, 4", "1000"),
+fn a_private_function_on_a_built_in_name_keeps_its_calls() {
+    for (name, params, args) in [
+        ("max", "a: i64, b: i64", "9, 2"),
+        ("pow", "a: i64, b: i64", "9, 2"),
+        ("abs", "a: i64", "0 - 9"),
+        ("min", "a: i64, b: i64", "9, 2"),
+        ("gcd", "a: i64, b: i64", "9, 6"),
+        ("clamp", "a: i64, b: i64, c: i64", "9, 2, 4"),
+        ("floor", "a: i64", "4"),
+        ("sum", "a: i64", "4"),
+        ("matmul", "a: i64, b: i64", "9, 2"),
     ] {
         let one = format!(
             "fn {name}({params}) -> i64 {{ return 1000; }}\npub fn g() -> i64 {{ return {name}({args}); }}\n"
         );
         let side: Files = &[("side", &one)];
         let call = format!("print({name}({args}));");
-        let ways = [("imported", "import side;\n"), ("alone", "")];
         // shortcut: only MLIR has the function of a file that nobody imports, release 0.11 none.
-        let (code, count) = if right == "1000" {
-            ("private_item", 1)
-        } else {
-            ("", 2)
-        };
-        for (way, import) in &ways[..count] {
-            let (row, main) = (format!("private_{name}_{way}"), main_of(import, &call));
-            gives(&row, &main, side, right);
-            warned(&row, &main, side, code, name);
-        }
+        let (row, main) = (format!("private_{name}"), main_of("import side;\n", &call));
+        gives(&row, &main, side, "1000");
+        warned(&row, &main, side, "private_item", name);
         let own = main_of("import side;\n", "print(side.g());");
         gives(&format!("private_{name}_in_its_file"), &own, side, "1000");
     }

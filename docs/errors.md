@@ -495,9 +495,9 @@ An item without `pub` is an item of its own file. A use in another
 file gets the warning `private_item`, which names the item and its module: write `pub`
 before it. Release 0.11 refuses it. Such an item hides no other one: the name is the `pub`
 item of another import, what a std module of an import gives, also one that it gives on
-(`write_text` of `import std.fs;`), or what the compiler or std gives without an import. Two
-kinds of a call keep a function without `pub` in this release, with the warning: one of `min`,
-`gcd`, `clamp`, `vec_free` or `vec_zeroed`, which came after 0.10.8, and one that the function of
+(`write_text` of `import std.fs;`), or what std gives without an import. Three kinds of a call
+keep a function without `pub` in this release, with the warning: one on a built-in name (`max`,
+`floor`), one of `vec_free` or `vec_zeroed`, which came after 0.10.8, and one that the function of
 std does not take, as `sha256(3)`. Where two files have the function and neither gives it out, a
 call of another file means none of them (`E2003`).
 

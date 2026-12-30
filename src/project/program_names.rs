@@ -12,7 +12,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::ast::{Module, Node};
 use crate::project::stdlib::{IMPLICIT_STD_MODULES, bundled_module_ast};
 use crate::test::std_import_fns::std_link_set::{AMBIENT_STD, runtime_stands_first};
-use crate::type_checker::resolve::{BARE_BUILTINS, std_names::declares_fn_without_import};
+use crate::type_checker::resolve::std_names::declares_fn_without_import;
 
 /// The functions of one module: name and `pub`, or listed by its `export { ... }`.
 type Defs = BTreeMap<String, bool>;
@@ -81,15 +81,10 @@ pub(crate) fn is_variant(name: &str) -> bool {
     matches!(name, "Some" | "None" | "Ok" | "Err")
 }
 
-/// Does the compiler answer a call of `name`: a built-in one, or a variant of `Option` or `Result`?
-pub(crate) fn of_compiler(name: &str) -> bool {
-    is_variant(name) || BARE_BUILTINS.binary_search(&name).is_ok()
-}
-
 /// The functions of `module` that a bare call in a module with the `imports` never means: they
-/// have no `pub`, and std gives their name, with no import or by one of these, or the compiler
-/// answers it (`max`). Of `std.vec`,
-/// `std.map` and `std.string` a build has the names of the runtime only.
+/// have no `pub`, and std gives their name, with no import or by one of these, or it is a variant.
+/// Of `std.vec`, `std.map` and `std.string` a build has the names of the runtime only. A function
+/// on a built-in name (`max`, `floor`) keeps its calls, as in 0.10.8.
 pub(crate) fn yielding(
     module: &Module,
     runtime: impl Fn(&str) -> bool,
@@ -102,7 +97,7 @@ pub(crate) fn yielding(
     };
     let private = functions(module).into_iter().filter(|(_, public)| !public);
     let given = private.filter(|(name, _)| {
-        given_without_import(name, runtime(name)) || imported(name) || of_compiler(name)
+        given_without_import(name, runtime(name)) || imported(name) || is_variant(name)
     });
     given.map(|(name, _)| name).collect()
 }

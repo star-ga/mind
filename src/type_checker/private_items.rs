@@ -4,10 +4,10 @@
 
 //! An item without `pub` is an item of its own file. A program that uses one of another file, where
 //! nothing else has the name, gets the value of that item in this release, and the warning
-//! `private_item` at the first use of each name. Where std, the runtime or the compiler has the name
-//! too, a call means that one and never the private one, but for the names that came after 0.10.8
-//! (`LATE_RUNTIME_FNS`, `min`, `gcd`, `clamp`): there the function of the program keeps its calls, with
-//! the warning. Where several files have such a function, no call of another file means one of them
+//! `private_item` at the first use of each name. Where std or the runtime has the name too, a call
+//! means that one and never the private one, but for the names that came after 0.10.8
+//! (`LATE_RUNTIME_FNS`). There, and on each built-in name (`max`, `min`, `floor`), the function of the
+//! program keeps its calls, as in 0.10.8, with the warning. Where several files have such a function, no call of another file means one of them
 //! (`E2003`).
 //
 // shortcut: the head of `F { .. }`, an alias of another file, is the struct behind it here, so only

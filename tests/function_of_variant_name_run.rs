@@ -8,7 +8,7 @@
 //! the variant of the language.
 //!
 //! Mutants, each one turns its test red: `own_variant::check` that returns at once; `of_variant`
-//! without `function`; `of_compiler` without the variants; `keep_variant` that returns at once,
+//! without `function`; `hides_private` without the variants; `keep_variant` that returns at once,
 //! that takes an import of an item for one of the module, or that forgets what a module gives on.
 
 #![cfg(all(

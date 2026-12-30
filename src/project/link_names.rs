@@ -150,10 +150,10 @@ pub(crate) fn contested_unit() -> bool {
 
 /// [`LinkNames::hides_private`] for the open unit: the type check and the linkage plan ask it too.
 /// `imported`: a std module that the file imports, or that one of these gives on.
-/// `max(a, b)`, `Ok(x)` and the other calls that the compiler answers with no import mean no
-/// function without `pub` of another file either.
+/// `Ok(x)` and the other variants of the language mean no function without `pub` of another file.
+/// A built-in name (`max`, `floor`) is no such name: the function of the program has the call.
 pub(crate) fn hides_private(name: &str, imported: impl Fn(&str) -> bool) -> bool {
-    super::program_names::of_compiler(name)
+    super::program_names::is_variant(name)
         || active().is_some_and(|names| names.hides_private(name, imported))
 }
 

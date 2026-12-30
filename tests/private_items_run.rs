@@ -315,8 +315,8 @@ fn a_use_of_an_item_without_pub_is_named() {
         "name_of_the_language",
         &of_language,
         &[("side", max)],
-        "",
-        "",
+        "private_item",
+        "`max` of `side`",
     );
     let local = main_of("import side;\n", "let hid: i64 = 3; print(hid + side.g());");
     warned("own_value", &local, &[("side", &side(""))], "", "");
@@ -419,7 +419,7 @@ fn a_lone_function_without_pub_keeps_its_calls() {
         (
             "other_count_than_the_runtime",
             descriptor,
-            "f()",
+            "(f() as i64)",
             "is_dir_fd",
             "fn is_dir_fd(a: i64, b: i64) -> i64 { return a * 10 + b; }\n",
             34,
