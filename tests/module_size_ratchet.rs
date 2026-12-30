@@ -122,7 +122,7 @@ const LEGACY_BUDGETS: &[(&str, usize)] = &[
     ),
     (
         "examples/mindc_mind/self_host_tc_undeclared_assign_smoke.py",
-        821,
+        820,
     ),
     (
         "examples/mindc_mind/self_host_tc_unknown_call_smoke.py",

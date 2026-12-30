@@ -117,7 +117,6 @@ import self_host_tc_fn_value_call_smoke as e2012  # noqa: E402
 # The compiler under test is resolved through the SHARED fail-closed resolver,
 # never a bare-name PATH lookup: a PATH `mindc` is another checkout's binary and
 # lets this gate report green about a tree that never built one.
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _selfhost_so import resolve_mindc  # noqa: E402
 from _diagnostic_project import assert_unscoped_import_refused, write_fixture  # noqa: E402
 
@@ -261,12 +260,7 @@ fn main() -> i64 {
 
 S_KW_RETURN = "fn main() -> i64 {\n    let z = return(1)\n    return 0\n}\n"
 
-S_KW_LOOP = """\
-fn main() -> i64 {
-    let z = loop(1)
-    return 0
-}
-"""
+S_KW_LOOP = "fn main() -> i64 {\n    let z = loop(1)\n    return 0\n}\n"
 
 S_KW_BREAK = """\
 fn main() -> i64 {
