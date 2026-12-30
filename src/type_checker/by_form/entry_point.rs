@@ -3,10 +3,9 @@
 // Part of the MIND project (Machine Intelligence Native Design).
 
 //! `fn main` gives the exit status of the program, so its result is a number or nothing. A text, a
-//! record, a list or another value with parts leaves its address there. It takes no parameter, or
-//! the two that the system fills: `fn main(argc: i64, argv: i64)`. Release 0.10 builds each other
-//! form with a warning ([`MAIN_IS_REFUSED`]): the count of the arguments stands in the first
-//! parameter, and the status of a value with parts is a part of its address.
+//! record, a list or another value with parts would leave its address there. It takes no parameter,
+//! or the two that the system fills: `fn main(argc: i64, argv: i64)`. Release 0.10 builds another
+//! parameter with a warning ([`PARAMETER_IS_REFUSED`]).
 //
 // Rust today; the MIND replacement is the declaration pass of the self-hosted checker.
 
@@ -16,8 +15,9 @@ use crate::diagnostics::{Diagnostic, NARROWING_CODE, severity_of};
 use crate::eval::string_equality::LATER;
 use crate::eval::type_aliases::LocalTypeAliases;
 
-/// The one switch of the other forms of `fn main`: `true` turns the warning into the refusal of 0.11.
-const MAIN_IS_REFUSED: bool = false;
+/// The one switch of another parameter of `fn main`: `true` turns the warning into the refusal of
+/// 0.11. The system fills the count of the arguments in, so 0.10.8 gave the first one its value.
+const PARAMETER_IS_REFUSED: bool = false;
 
 /// The number types of a result, by the names that the parser keeps as names.
 const NUMBERS: &[&str] = &[
@@ -36,8 +36,8 @@ pub(super) fn check(items: &[Node], src: &str, file: Option<&str>, out: &mut Vec
         }
         let aliases = LocalTypeAliases::new(items);
         let resolve = |ty: &TypeAnn| aliases.resolve_with_imports(ty);
-        let mut report = |at: Span, text: &str| {
-            let (text, code) = match MAIN_IS_REFUSED {
+        let mut report = |at: Span, text: &str, refused: bool| {
+            let (text, code) = match refused {
                 true => (text.to_string(), TYPE_ERR_CODE),
                 false => (format!("{text}{LATER}"), NARROWING_CODE),
             };
@@ -49,14 +49,14 @@ pub(super) fn check(items: &[Node], src: &str, file: Option<&str>, out: &mut Vec
         if let Some(param) = param.filter(|_| !takes_arguments(def, &resolve)) {
             let text = "`fn main` takes no parameter, for no caller fills one: write `fn main() -> \
                  i64`, or `fn main(argc: i64, argv: i64) -> i64` for the arguments of the program";
-            report(param.span, text);
+            report(param.span, text, PARAMETER_IS_REFUSED);
         }
         let result = def.ret_type.as_ref();
         if result.is_some_and(|ty| !is_status(&resolve(ty))) {
             let text = "the result of `fn main` is the exit status of the program, a number: write \
                  `fn main() -> i64` and return the status, or `fn main()` for the status 0, and \
                  give any other value out with `print`";
-            report(*span, text);
+            report(*span, text, true);
         }
     }
 }
