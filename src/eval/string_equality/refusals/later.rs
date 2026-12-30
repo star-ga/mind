@@ -8,9 +8,14 @@ use super::super::elements::unseen::with_way;
 use super::{Refused, RefusedKind, message};
 
 /// The one switch of the forms that release 0.10 builds and release 0.11 refuses: a value whose type
-/// has another name than the declared one and that may be read rightly, a type name that nothing
-/// declares, and a parameter of `fn main` that nobody reads.
+/// has another name than the declared one and that may be read rightly, and a type name that
+/// nothing declares.
 pub(crate) const LATER_IS_REFUSED: bool = false;
+
+/// The switch of a record of another layout: `true` refuses it at each place, whatever is read of
+/// it. Release 0.10 warns, and refuses it where a line that surely runs uses a field that it
+/// misreads (`elements::followed`).
+pub(crate) const LAYOUT_IS_REFUSED: bool = false;
 
 /// What such a warning adds to the text of the refusal.
 pub(crate) const LATER: &str = "; refused from 0.11 on";

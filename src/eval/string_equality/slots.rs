@@ -61,6 +61,9 @@ pub(super) struct Contradicted {
     pub(super) moved: BTreeSet<usize>,
     /// Sites of locals without a written type that start as a collection of one; as `locals`.
     pub(super) typed_starts: BTreeSet<usize>,
+    /// The stores into a local that starts as an enum value with parts: its site, the end of the
+    /// store in the source, and whether that one surely runs and gives a number; as `locals`.
+    pub(super) number_ways: BTreeSet<(usize, usize, bool)>,
     /// Sites of locals without a written type that start as the number 0; as `locals`.
     pub(super) zero_starts: BTreeSet<usize>,
     /// Sites whose type is written only for what they are a part of: a store there only warns.
@@ -112,6 +115,7 @@ impl Contradicted {
         grew |= absorb_set(&mut self.mixed, other.mixed);
         grew |= absorb_set(&mut self.moved, other.moved);
         grew |= absorb_set(&mut self.typed_starts, other.typed_starts);
+        grew |= absorb_set(&mut self.number_ways, other.number_ways);
         grew |= absorb_set(&mut self.zero_starts, other.zero_starts);
         grew |= absorb_set(&mut self.derived_starts, other.derived_starts);
         grew |= absorb_set(&mut self.escaped_records, other.escaped_records);
@@ -146,6 +150,7 @@ impl Contradicted {
             mixed: BTreeSet::new(),
             moved: BTreeSet::new(),
             typed_starts: BTreeSet::new(),
+            number_ways: BTreeSet::new(),
             zero_starts: BTreeSet::new(),
             derived_starts: BTreeSet::new(),
             globals: BTreeSet::new(),

@@ -344,14 +344,14 @@ pub(super) struct Decls {
     closures: BTreeSet<String>,
     /// Values at a place of another type (see [`super::borders`]), by their span.
     pub(super) misplaced: std::cell::RefCell<BTreeMap<(usize, usize), super::Refused>>,
-    /// The records of another layout at a call (see [`super::elements::handed`]).
-    pub(super) handed: std::cell::RefCell<Vec<super::elements::handed::Handed>>,
     /// The nodes that are the address of a load, a store or a free (see [`super::borders`]).
     pub(super) addresses: std::cell::RefCell<BTreeSet<usize>>,
     /// The locals whose first value is an array of literals (see [`super::tables`]).
     pub(super) tables: std::cell::RefCell<BTreeSet<usize>>,
     /// The parameters whose type has another name than its number (see [`super::members`]).
     pub(super) written: std::cell::RefCell<BTreeMap<usize, String>>,
+    /// The stores of a number into a local that starts as an enum value (`Contradicted::number_ways`).
+    pub(super) sure_numbers: std::cell::RefCell<BTreeSet<(usize, usize, bool)>>,
     /// What this walk finds for [`Contradicted::unfit`].
     pub(super) unfit: std::cell::RefCell<BTreeSet<String>>,
     /// What this walk finds for [`Contradicted::kept`].
@@ -427,8 +427,8 @@ impl Decls {
             constants: constants::Constants::of(module),
             closures: closures::environments(module),
             misplaced: Default::default(),
-            handed: Default::default(),
             unfit: Default::default(),
+            sure_numbers: Default::default(),
             kept: Default::default(),
             pattern_numbers: Default::default(),
             tables: Default::default(),

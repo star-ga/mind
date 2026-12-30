@@ -21,6 +21,9 @@ use crate::diagnostics::{Severity, judged, only_warns};
 use crate::opt::fold::const_int;
 
 const CODE: &str = "E2402";
+/// The one switch of such a call: `true` refuses it where all of that surely runs. Release 0.10
+/// builds it with a warning, and `k` has its old value, as `docs/errors.md` says.
+const LOST_IS_REFUSED: bool = false;
 /// An index that only the run knows: it can be each element.
 const ANY: &str = "[?]";
 
@@ -202,6 +205,7 @@ impl Later<'_> {
             let read = old.iter().any(|(at, sure)| **sure && at.len() >= of.len());
             let exact = !of.iter().any(|step| step == ANY);
             let sure = read && exact && lost.surely && !lost.given && self.depth == 0;
+            let sure = sure && LOST_IS_REFUSED;
             let name = self
                 .src
                 .get(written.start()..written.end())

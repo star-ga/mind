@@ -62,6 +62,8 @@ struct Want<'t> {
 const RESULT: &str = "the result";
 /// The one place that takes the handle of an aggregate for a number with no other report.
 const ELEMENT: &str = "an array element";
+/// A part of a tuple that the source writes out.
+const TUPLE_PART: &str = "a tuple part";
 /// The payload of an `Option` or a `Result` that is one.
 const PART: &str = "a part of an array element";
 
@@ -203,11 +205,11 @@ impl Stores<'_> {
                 };
                 let mut types = Vec::with_capacity(elements.len());
                 for (at, element) in elements.iter().enumerate() {
-                    let place = "a tuple part";
+                    let place = TUPLE_PART;
                     let inner = parts.get(at).map(|ty| Want { ty, place });
                     let ty = self.node(element, inner);
                     if inner.is_none() {
-                        self.wide_untyped(element, &ty, "a tuple part", true);
+                        self.wide_untyped(element, &ty, TUPLE_PART, true);
                     }
                     let high = types::above_i64(element);
                     let ty = if high { Ty::u64() } else { ty.fixed() };

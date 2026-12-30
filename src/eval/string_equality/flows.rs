@@ -129,6 +129,11 @@ impl Decls {
         env: &Env,
         out: &mut Contradicted,
     ) {
+        let bound = env.get(name);
+        let start = bound.filter(|bound| matches!(bound.fact, Fact::Boxed(_)));
+        if let Some((site, false)) = start.and_then(|bound| bound.site) {
+            out.number_ways.insert((site, value.span().end(), false));
+        }
         // A store into the name of a closure is refused (E2037): the name stays what it is.
         let Some(bound) = env.get(name).filter(|bound| !self.names_closure(bound)) else {
             return;
@@ -223,7 +228,6 @@ impl Decls {
             Some(Some(Ret::Ty(ty))) => {
                 let declared = self.typed_fact(&ty);
                 self.place_slot(&declared, fact, value, env);
-                self.note_handed((owner, None), &declared, value, env);
                 let given = kept_address(declared.clone(), fact);
                 if owner == "main" && given.num() == Num::Address {
                     let text = crate::certain_address::EXIT.to_string();
@@ -283,7 +287,6 @@ impl Decls {
                     let at = out.params.entry(callee.to_string()).or_default();
                     at.insert(index);
                 }
-                self.note_handed((callee, Some(index)), &declared, arg, env);
             }
         } else if let Some(name) = self.project_fn(callee) {
             // Its own module analyses its body and reads this store (see [`super::project`]).

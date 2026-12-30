@@ -237,6 +237,9 @@ impl Decls {
             if is_null(value) {
                 out.zero_starts.insert(site(name));
             }
+            if self.number_on_a_way(value, env) {
+                (out.number_ways).insert((site(name), value.span().end(), true));
+            }
         }
         self.note_table(name, value, env);
     }

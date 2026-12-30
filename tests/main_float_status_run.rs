@@ -3,7 +3,7 @@
 // Part of the MIND project (Machine Intelligence Native Design).
 
 //! The exit status of a program whose `main` gives an `f64` or an `f32` is 0. The status of a
-//! `main` with another number does not move. A `main` with any other result or parameter is refused.
+//! `main` with another number does not move. A `main` with any other result is refused.
 //!
 //! Gate: `cargo test --no-default-features --features
 //!        "mlir-build std-surface cross-module-imports" --test main_float_status_run`
@@ -122,7 +122,7 @@ fn another_result_keeps_its_status() {
 
 /// The one value of the status is a number. An address left the program as the status before.
 #[test]
-fn a_main_with_another_result_or_parameter_is_refused() {
+fn a_main_with_another_result_is_refused() {
     for (name, source) in [
         ("text", "fn main() -> String { return \"abc\"; }"),
         ("result", "fn main() -> Result<i64, i64> { return Ok(3); }"),
@@ -136,15 +136,6 @@ fn a_main_with_another_result_or_parameter_is_refused() {
         (
             "alias",
             "type Text = String;\nfn main() -> Text { return \"abc\"; }",
-        ),
-        ("one_parameter", "fn main(n: i64) -> i64 { return n; }"),
-        (
-            "text_parameter",
-            "fn main(argc: i64, argv: String) -> i64 { return argc; }",
-        ),
-        (
-            "three_parameters",
-            "fn main(a: i64, b: i64, c: i64) -> i64 { return a; }",
         ),
     ] {
         let dir = folder(&format!("refused_{name}"), false, &[("main", source)]);
@@ -171,6 +162,37 @@ fn a_main_with_another_result_or_parameter_is_refused() {
                 assert!(log.contains("E2001"), "{name}: {args:?}\n{log}");
                 assert!(log.contains("fn main() -> i64"), "{name}: {args:?}\n{log}");
             }
+        }
+    }
+}
+
+/// The system gives the first parameter the count of the arguments, as in 0.10.8: a warning.
+#[test]
+fn a_main_with_another_parameter_is_warned() {
+    for (name, source) in [
+        ("one_parameter", "fn main(n: i64) -> i64 { return n; }"),
+        (
+            "text_parameter",
+            "fn main(argc: i64, argv: String) -> i64 { return argc; }",
+        ),
+        (
+            "three_parameters",
+            "fn main(a: i64, b: i64, c: i64) -> i64 { return a; }",
+        ),
+    ] {
+        let dir = folder(&format!("warned_{name}"), false, &[("main", source)]);
+        let out = mindc(&dir, &["check", "--no-fmt", "main.mind"]);
+        let log = format!(
+            "{}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        );
+        assert!(out.status.success(), "{name}\n{log}");
+        for part in ["fn main() -> i64", "refused from 0.11 on"] {
+            assert!(log.contains(part), "{name}: {part}\n{log}");
+        }
+        if let Some((status, _)) = built(&format!("warned_{name}"), false, &[("main", source)]) {
+            assert_eq!(status, 1, "{source}");
         }
     }
 }

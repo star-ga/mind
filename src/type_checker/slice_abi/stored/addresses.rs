@@ -21,7 +21,7 @@ use super::generic::function;
 use super::kinds::{Kind, kind_of};
 use super::types::{Ty, integer, is_float, is_raw};
 use super::uses::place;
-use super::{ELEMENT, PART, Stores, Want};
+use super::{ELEMENT, PART, Stores, TUPLE_PART, Want};
 use crate::ast::{Literal, Node, Span, TypeAnn};
 use crate::diagnostics::{READ_AS_ADDRESS, judged};
 use crate::doc::render_type;
@@ -351,15 +351,18 @@ impl Stores<'_> {
             kind.value(&ty, fixed.is_some())
         );
         let code = match kind {
-            Kind::Record => SCALAR_INTO_STRUCT_CODE,
+            // The rule of the elements has this code for a part of an element.
+            Kind::Record if want.place != TUPLE_PART => SCALAR_INTO_STRUCT_CODE,
             _ => TYPE_ERR_CODE,
         };
-        let follows = self.captured.uses.follows.contains(&place(node.span()));
+        let at = place(node.span());
+        let follows = self.captured.uses.follows.contains(&at);
+        // No line reads the name, so no line follows the number.
+        let unread = self.captured.uses.unread.contains(&at);
+        let written = written && (follows || fixed != Some(-1) && is_literal(node));
         Some(Slip {
             // No build has a fixed array out of a number.
-            sure: narrow
-                || written && (follows || fixed != Some(-1) && is_literal(node))
-                || matches!(want.ty, TypeAnn::Array { .. }),
+            sure: narrow || written && !unread || matches!(want.ty, TypeAnn::Array { .. }),
             message,
             code,
         })

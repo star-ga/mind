@@ -25,14 +25,16 @@ use super::sums::Variant;
 mod certain;
 mod clash;
 mod declared;
-pub(super) mod handed;
+mod followed;
 mod layout_class;
 mod names;
+mod number_ways;
 mod other;
 mod printed;
 mod same_layout;
 pub(super) mod type_names;
 mod type_text;
+mod unread;
 pub(super) mod unseen;
 
 use clash::{A_NUMBER, A_STRING};

@@ -15,9 +15,7 @@
 
 mod common;
 
-use common::project_parity::{
-    assert_both, assert_build, assert_refused, assert_wrong_program, check,
-};
+use common::project_parity::{assert_both, assert_build, assert_refused, check};
 
 /// A module with two records of different layouts.
 const STORE: &[(&str, &str)] = &[(
@@ -28,7 +26,7 @@ pub fn mk(n: i64) -> P { return P { x: n }; }"#,
 )];
 
 #[test]
-fn a_record_of_another_module_and_layout_is_refused() {
+fn a_record_of_another_module_and_layout_gets_a_warning() {
     for (name, program) in [
         (
             "two_of_the_module",
@@ -52,7 +50,10 @@ fn score() -> i64 {
 }"#,
         ),
     ] {
-        assert_wrong_program(&format!("stored_{name}"), program, STORE, "E2001");
+        let (status, log) = check(&format!("stored_check_{name}"), program, STORE);
+        assert_eq!(status, 0, "{name}:\n{log}");
+        assert!(log.contains("and this is"), "{name}:\n{log}");
+        assert_build(&format!("stored_{name}"), program, STORE, 3);
     }
 }
 
@@ -71,6 +72,17 @@ fn score() -> i64 {
         ),
         (
             "other_field_name",
+            r#"import store;
+struct Own { u: i32 }
+fn score() -> i64 {
+    let mut v: array<P> = [];
+    v.push(Own { u: 7 });
+    let p: P = v[0];
+    return p.x;
+}"#,
+        ),
+        (
+            "other_field_name_of_64_bits",
             r#"import store;
 struct Own { u: i64 }
 fn score() -> i64 {

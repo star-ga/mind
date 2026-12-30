@@ -237,6 +237,11 @@ impl Decls {
     pub(super) fn fits_word(&self, declared: &Fact, fact: &Fact, value: &Node, env: &Env) {
         let built = self.wanted_variant(declared, value, env);
         let fact = built.as_ref().unwrap_or(fact);
+        if declared.is_number() && !is_unit(declared) {
+            if let Some(found) = self.number_way(value, "", env) {
+                return self.report(found);
+            }
+        }
         self.fits_each_way(declared, fact, value, env);
         let number = self.as_number(declared, fact, value, env);
         let fact = number.as_ref().unwrap_or(fact);
@@ -258,6 +263,7 @@ impl Decls {
             if let Some(found) = found {
                 let span = self.holder(value, fact, env).span();
                 self.misplace_address(found, (declared, fact), span);
+                self.note_other_enum((declared, fact), value, span);
             }
         }
     }
@@ -386,8 +392,18 @@ impl Decls {
         let facts = self.operand_facts(symbol, operands, env);
         let facts = self.meeting(operands, facts, env);
         let of = (symbol, span, operands);
+        let mut facts = facts;
+        let mut way = None;
+        for (operand, fact) in operands.iter().zip(&mut facts) {
+            let found = operand.and_then(|operand| self.number_way(operand, symbol, env));
+            if let Some(found) = found {
+                *fact = Some(Fact::NUMBER);
+                way = Some(Refused { span, ..found });
+            }
+        }
         let found = self.on_truths(of, &facts);
         let found = found.or_else(|| self.on_facts(node, of, &facts, env));
+        let found = found.or(way);
         found.or_else(|| self.soon(of, &facts))
     }
 

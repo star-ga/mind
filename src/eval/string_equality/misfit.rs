@@ -11,7 +11,7 @@ use super::facts::{Class, Decls, Fact, fact_class};
 use super::kinds::{Num, two_kinds};
 use super::parts::{is_unit, text};
 use super::{RefusedKind, Soon, truths};
-use crate::ast::{Literal, Node};
+use crate::ast::{Literal, Node, Span};
 
 /// The exact numbers of the standard library, by their full names.
 const EXACT: [&str; 2] = ["std.bignum.BigInt", "std.rational.Rat"];
@@ -38,7 +38,9 @@ pub(super) fn shown(name: &str) -> String {
 /// Does the enum `to` take a number or a value of an enum with `from`, at a place and in a cast? In
 /// 0.10 a plain one does. `Err` holds a constant that is the number of no variant.
 pub(super) fn takes(to: &Fact, from: &Fact, constant: Option<i64>) -> Result<bool, i64> {
-    let Some(count) = plain(to).filter(|_| !two_kinds::is_no_integer(from)) else {
+    // A `bool` runs as 0 or 1: it is taken with a warning, as the number that it is.
+    let kind = !two_kinds::is_no_integer(from) || truths::is_bool(from);
+    let Some(count) = plain(to).filter(|_| kind) else {
         return Ok(false);
     };
     // A type that is not known is no reason for a refusal.
@@ -115,6 +117,32 @@ impl Decls {
             .iter()
             .filter(|(name, ..)| shown.is_none_or(|shown| shown == name));
         !given.all(|one| wanted.contains(one) && payload(&to, &one.0) == payload(&from, &one.0))
+    }
+
+    /// Say of the refusal at `span` that a value of another enum stands there, in `value` or in a
+    /// part of it.
+    pub(super) fn note_other_enum(&self, facts: (&Fact, &Fact), value: &Node, span: Span) {
+        if !self.has_other_enum(facts, Some(value)) {
+            return;
+        }
+        let at = (span.start(), span.end());
+        let mut misplaced = self.misplaced.borrow_mut();
+        let found = misplaced.get_mut(&at);
+        if let Some(found) = found.filter(|found| found.kind == RefusedKind::Place(false)) {
+            found.kind = RefusedKind::OtherEnum;
+        }
+    }
+
+    fn has_other_enum(&self, (declared, fact): (&Fact, &Fact), value: Option<&Node>) -> bool {
+        let part = |a: &Fact, b: &Fact| self.has_other_enum((a, b), value.and_then(part_of));
+        match (declared, fact) {
+            _ if self.other_enum(declared, fact, value) => true,
+            (Fact::Elems(a, _), Fact::Elems(b, _))
+            | (Fact::Map(a, _), Fact::Map(b, _))
+            | (Fact::Vec(a), Fact::Vec(b)) => part(a, b),
+            (Fact::Sum(a, e, _), Fact::Sum(b, f, _)) => part(a, b) || part(e, f),
+            _ => false,
+        }
     }
 
     /// The first part of a value with `fact` that does not fit where `declared` is declared: an enum
@@ -199,7 +227,15 @@ impl Decls {
             (Fact::Enum(a, _), Fact::Enum(b, _)) if a == b => None,
             (Fact::Enum(..), _) => {
                 let found = match (takes(declared, fact, constant), fact) {
-                    (Ok(true), _) => return None,
+                    (Ok(true), _) => {
+                        if let Some(value) = value.filter(|_| truths::is_bool(fact)) {
+                            let text =
+                                format!("a value of {}, and this is a `bool`", named(declared)?);
+                            let kind = RefusedKind::Soon(Soon::Number);
+                            self.report(refused(kind, value.span(), text));
+                        }
+                        return None;
+                    }
                     (Err(value), _) => format!("{value} is the number of no variant"),
                     (_, Fact::NotStr(_) | Fact::Str(_)) => "this is none".to_string(),
                     _ => format!("this is one of {}", named(fact)?),

@@ -51,6 +51,8 @@ pub(crate) enum RefusedKind {
     Type,
     /// The same where the value may be read rightly: a warning until 0.11 (`LATER_IS_REFUSED`).
     TypeLater,
+    /// A value of another enum at a place of an enum, one of them with parts.
+    OtherEnum,
     /// A type name that nothing declares; a warning until 0.11 too.
     UnknownType,
     /// An address as a number where it does not surely leave (`certain_address`): a warning.
@@ -104,6 +106,9 @@ pub(crate) enum Soon {
     Minus,
     /// An index that is a `bool`.
     Index,
+    /// An enum value with parts on one way and a number on another one, as a number; at this
+    /// operator where it is not empty.
+    NumberWay(&'static str),
 }
 
 impl RefusedKind {

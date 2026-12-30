@@ -1,0 +1,182 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+
+//! A value of another type at a place that no line reads: a warning until release 0.11. No value
+//! of the program comes out of it. Where a line reads the place, it reads another word or follows
+//! a number as an address, so the refusal stays.
+//!
+//! The place is a variable, a list or a map that gets the value, or a parameter of a function of
+//! this module. Every other place counts as read.
+
+use crate::ast::{FnDefData, Literal, Node};
+use crate::type_checker::nerve_walk;
+
+use super::super::RefusedKind;
+use super::super::facts::{Decls, fn_key};
+use super::super::flows::STORE_METHODS;
+use super::super::refusals::LAYOUT_IS_REFUSED;
+use super::written;
+
+/// The start and the end of a value in the source.
+type At = (usize, usize);
+
+/// The name that gets the value; `true`: as a part of a list, a map or another value.
+type Holder<'a> = (&'a str, bool);
+
+/// Is `value` the value at `at` (`Some(false)`), or is that one written in it (`Some(true)`)?
+fn holds(value: &Node, at: At) -> Option<bool> {
+    if (value.span().start(), value.span().end()) == at {
+        return Some(false);
+    }
+    let parts: Vec<&Node> = match value {
+        Node::Paren(inner, _) => return holds(inner, at),
+        Node::ArrayLit { elements, .. }
+        | Node::SetLit { elements, .. }
+        | Node::Tuple { elements, .. } => elements.iter().collect(),
+        Node::MapLit { entries, .. } => entries.iter().flat_map(|(k, v)| [k, v]).collect(),
+        Node::StructLit { fields, .. } => fields.iter().map(|field| &field.value).collect(),
+        Node::Call { callee, args, .. } if matches!(callee.as_str(), "Some" | "Ok" | "Err") => {
+            args.iter().collect()
+        }
+        _ => return None,
+    };
+    let mut parts = parts.into_iter();
+    parts.any(|part| holds(part, at).is_some()).then_some(true)
+}
+
+fn name_of(node: &Node) -> Option<&str> {
+    match written(node) {
+        Node::Lit(Literal::Ident(name), _) => Some(name),
+        _ => None,
+    }
+}
+
+/// The list or the map that `node` puts something into, and what it puts there: `v.push(x)` and
+/// `vec_push(v, x)`.
+fn store(node: &Node) -> Option<(&str, &[Node])> {
+    match node {
+        Node::MethodCall {
+            receiver,
+            method,
+            args,
+            ..
+        } if STORE_METHODS.contains(&method.as_str()) => Some((name_of(receiver)?, args)),
+        Node::Call { callee, args, .. }
+            if matches!(callee.as_str(), "vec_push" | "vec_set" | "map_insert") =>
+        {
+            let (of, stored) = args.split_first()?;
+            Some((name_of(of)?, stored))
+        }
+        _ => None,
+    }
+}
+
+/// The name that `node` gives the value at `at`.
+fn holder(node: &Node, at: At) -> Option<Holder<'_>> {
+    match node {
+        Node::Let { name, value, .. } | Node::Assign { name, value, .. } => {
+            Some((name, holds(value, at)?))
+        }
+        Node::IndexAssign {
+            receiver, value, ..
+        } => {
+            holds(value, at)?;
+            Some((name_of(receiver)?, true))
+        }
+        node => {
+            let (name, stored) = store(node)?;
+            let stored = stored.iter().any(|part| holds(part, at).is_some());
+            stored.then_some((name, true))
+        }
+    }
+}
+
+/// How often `node` asks nothing but the length of the list `name`, or puts something into it.
+fn is_no_read(node: &Node, name: &str) -> bool {
+    match node {
+        Node::FieldAccess {
+            receiver, field, ..
+        } => matches!(field.as_str(), "length" | "len") && name_of(receiver) == Some(name),
+        Node::MethodCall {
+            receiver,
+            method,
+            args,
+            ..
+        } if args.is_empty() => {
+            matches!(method.as_str(), "length" | "len") && name_of(receiver) == Some(name)
+        }
+        node => store(node).is_some_and(|(of, _)| of == name),
+    }
+}
+
+/// Does a line of `body` read the value that `name` holds, or a part of the list `name`?
+fn is_read(body: &[Node], (name, part): Holder<'_>) -> bool {
+    let (mut reads, mut others) = (0usize, 0usize);
+    for stmt in body {
+        nerve_walk::walk(stmt, &mut |node| {
+            reads += match node {
+                Node::Lit(Literal::Ident(read), _) => usize::from(read == name),
+                Node::Call { callee, .. } => usize::from(callee == name),
+                _ => 0,
+            };
+            others += usize::from(part && is_no_read(node, name));
+        });
+    }
+    reads > others
+}
+
+impl Decls {
+    /// Make a refusal by the type of a value a warning where no line of `runs`, the statements of
+    /// the module, reads the place of the value.
+    pub(in super::super) fn settle_unread(&self, runs: &[&[Node]]) {
+        let judged = |kind| matches!(kind, RefusedKind::Type | RefusedKind::OtherEnum);
+        let mut misplaced = self.misplaced.borrow_mut();
+        if LAYOUT_IS_REFUSED || !misplaced.values().any(|found| judged(found.kind)) {
+            return;
+        }
+        let mut functions: Vec<&FnDefData> = Vec::new();
+        for item in runs.iter().flat_map(|run| run.iter()) {
+            nerve_walk::walk(item, &mut |node| {
+                if let Node::FnDef(fd, _) = node {
+                    functions.push(fd);
+                }
+            });
+        }
+        for (at, found) in misplaced.iter_mut().filter(|(_, r)| judged(r.kind)) {
+            if functions
+                .iter()
+                .any(|fd| self.is_unread(fd, *at, &functions))
+            {
+                found.kind = RefusedKind::TypeLater;
+            }
+        }
+    }
+
+    /// Does `fd` give the value at `at` to a place that nobody reads?
+    fn is_unread(&self, fd: &FnDefData, at: At, functions: &[&FnDefData]) -> bool {
+        let mut unread = false;
+        for stmt in &fd.body {
+            nerve_walk::walk(stmt, &mut |node| {
+                unread |= match (holder(node, at), node) {
+                    (Some(place), _) => !is_read(&fd.body, place),
+                    (None, Node::Call { callee, args, .. }) => {
+                        let index = args.iter().position(|arg| holds(arg, at) == Some(false));
+                        let of = functions
+                            .iter()
+                            .filter(|fd| fn_key(&fd.name) == fn_key(callee));
+                        let mut of = of.zip(index);
+                        let (first, second) = (of.next(), of.next());
+                        let param = first.filter(|_| second.is_none()).and_then(|(of, index)| {
+                            let param = of.params.get(index)?;
+                            Some(!is_read(&of.body, (&param.name, false)))
+                        });
+                        param == Some(true)
+                    }
+                    _ => false,
+                };
+            });
+        }
+        unread
+    }
+}

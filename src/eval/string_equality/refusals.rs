@@ -16,7 +16,7 @@ use super::{Refused, RefusedKind, truths};
 use crate::ast::BinOp;
 
 mod later;
-pub(crate) use later::{LATER, LATER_IS_REFUSED, refusal_message};
+pub(crate) use later::{LATER, LATER_IS_REFUSED, LAYOUT_IS_REFUSED, refusal_message};
 #[cfg(feature = "std-surface")]
 mod float_prints;
 #[cfg(feature = "std-surface")]
@@ -171,7 +171,10 @@ fn message(refused: &Refused) -> String {
         RefusedKind::NoValue(symbol) => {
             return format!("`{symbol}` compares the results of two functions without a value");
         }
-        RefusedKind::Place(_) | RefusedKind::Type | RefusedKind::TypeLater => {
+        RefusedKind::Place(_)
+        | RefusedKind::Type
+        | RefusedKind::TypeLater
+        | RefusedKind::OtherEnum => {
             let name = &refused.what;
             return format!("expected {name}");
         }
@@ -258,9 +261,11 @@ pub(crate) fn refusal_code(refused: &Refused) -> &'static str {
         RefusedKind::Callee(code) => code,
         RefusedKind::Compare(_) | RefusedKind::Parts(_) => "E2004",
         RefusedKind::OpenPayload(_) => "E2003",
-        RefusedKind::Place(_) | RefusedKind::Type | RefusedKind::TypeLater | RefusedKind::Truth => {
-            "E2001"
-        }
+        RefusedKind::Place(_)
+        | RefusedKind::Type
+        | RefusedKind::TypeLater
+        | RefusedKind::OtherEnum
+        | RefusedKind::Truth => "E2001",
         RefusedKind::UnknownType => "E2002",
         RefusedKind::ReadAs(_) | RefusedKind::Said(WARNED) => crate::diagnostics::NARROWING_CODE,
         RefusedKind::Said(code) => code,
@@ -323,7 +328,7 @@ pub(crate) fn refusal_help(refused: &Refused) -> &'static str {
         RefusedKind::Place(false) if two_kinds::help(&refused.what).is_some() => {
             two_kinds::help(&refused.what).unwrap_or_default()
         }
-        RefusedKind::Place(false) | RefusedKind::Index(false) => {
+        RefusedKind::Place(false) | RefusedKind::OtherEnum | RefusedKind::Index(false) => {
             "read the value that this place needs: a field, an element, or a `match`"
         }
         RefusedKind::ReadAs(false) => {

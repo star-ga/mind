@@ -18,6 +18,14 @@ use common::project_parity::{assert_build, assert_refused, check, eval_passes};
 /// `(name, program, score)`: each one is built with a warning and gives its score.
 const WARNED: &[(&str, &str, i64)] = &[
     (
+        "two_fields_in_another_order",
+        r#"struct A { b: i64, s: i64 }
+struct B { s: i64, b: i64 }
+fn seven(a: A) -> i64 { return 7; }
+fn score() -> i64 { return seven(B { s: 10, b: 3 }); }"#,
+        7,
+    ),
+    (
         "tuple_with_a_text_for_a_record",
         r#"struct P { x: i64, name: string }
 fn score() -> i64 { let mut v: array<P> = []; v.push((1, "abc")); let p: P = v[0]; return p.x + string_len(p.name); }"#,
@@ -35,6 +43,27 @@ fn score() -> i64 { let mut v: array<(i64, i64)> = []; v.push(P { x: 1, y: 2 });
 enum B { Dot, C(i64), Sq(i64) }
 fn score() -> i64 { let mut v: array<Option<A>> = []; v.push(Some(B::C(7))); let o: Option<A> = v[0]; return match o { Some(a) => match a { A::Dot => 1, A::C(r) => r }, None => 9 }; }"#,
         7,
+    ),
+    (
+        "field_read_by_its_tag",
+        r#"enum S { Dot, C(i64) }
+enum F { Dot, R(string) }
+struct A { s: S }
+struct B { s: F }
+fn score() -> i64 { let a: A = B { s: F::R("ab") }; return match a.s { S::Dot => 1, _ => 7 }; }"#,
+        7,
+    ),
+    (
+        "other_enum_with_values",
+        r#"enum A { X(i64), Y }
+enum B { Z, W(i64) }
+fn score() -> i64 { let mut v: array<A> = []; v.push(B::W(1)); return 0; }"#,
+        0,
+    ),
+    (
+        "shorter_enum_in_a_list_of_records",
+        r#"enum A { Dot, C(i64) } enum B { Dot } struct H { a: A } struct G { a: B } fn score() -> i64 { let mut v: array<H> = []; v.push(G { a: B::Dot }); return 3; }"#,
+        3,
     ),
     (
         "tuple_with_a_text_by_call",
@@ -256,6 +285,21 @@ const SLOTS: &[(&str, &str, i64)] = &[
     (
         "tuple_of_one_for_an_enum_with_values",
         r#"enum A { Dot, C(i64) } fn score() -> i64 { let a: A = (43,); return 3; }"#,
+        3,
+    ),
+    (
+        "shorter_enum_in_a_field",
+        r#"enum A { Dot, C(i64) } enum B { Dot } struct H { a: A } struct G { a: B } fn score() -> i64 { let h: H = G { a: B::Dot }; return 3; }"#,
+        3,
+    ),
+    (
+        "shorter_enum_in_a_nested_record",
+        r#"enum A { Dot, C(i64) } enum B { Dot } struct H { a: A } struct G { a: B } struct X { h: H } struct Y { h: G } fn score() -> i64 { let x: X = Y { h: G { a: B::Dot } }; return 3; }"#,
+        3,
+    ),
+    (
+        "shorter_enum_in_an_option_field",
+        r#"enum A { Dot, C(i64) } enum B { Dot } struct H { a: Option<A> } struct G { a: Option<B> } fn score() -> i64 { let h: H = G { a: Some(B::Dot) }; return 3; }"#,
         3,
     ),
 ];
