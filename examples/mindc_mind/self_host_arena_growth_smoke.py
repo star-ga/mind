@@ -31,10 +31,14 @@ FAIL (exit 1); a missing frozen fixture is BLOCKED (exit 2). No .so, no Rust,
 no LLVM anywhere in the chain.
 
 Run:  python3 examples/mindc_mind/self_host_arena_growth_smoke.py
+
+start_rows below (the allocator smoke runs them) is how an image starts and how its heap opens step by step.
 """
 
 import hashlib
+import os
 import pathlib
+import resource
 import stat
 import struct
 import subprocess
@@ -45,7 +49,7 @@ _HERE = pathlib.Path(__file__).parent.resolve()
 _REPO = _HERE.parents[1]
 _FROZEN = _HERE / "testdata" / "selfhost_loop" / "stage1.elf"
 sys.path.insert(0, str(_HERE))
-from _selfhost_sources import compiler_library, self_mode_image, start_child  # noqa: E402
+from _selfhost_sources import BOUNDED_LAYOUT, compiler_library, self_mode_image, start_child  # noqa: E402
 
 _STDLIB_MODULES = [
     "arena", "async", "blas", "cli", "fs", "io", "io_canon", "iouring",
@@ -91,6 +95,147 @@ def run_elf(elf_path: pathlib.Path, stdin_image: bytes, what: str) -> bytes:
     if len(r.stdout) < 4096 or r.stdout[:4] != b"\x7fELF":
         raise RuntimeError(f"{what} emitted a non-ELF/empty image ({len(r.stdout)}B)")
     return r.stdout
+
+
+# ---- the start of an image (start_rows; the allocator smoke runs them) ------
+# What nb_start.mind does, seen from the system: the calls of the start and of each step of the heap, and what the program does
+# when one of them is refused. The bytes are compared elsewhere (start_shape of the allocator smoke); a fault that stands in
+# the text start_rt.s too passes there and not here.
+_MMAP, _MPROTECT, _MADVISE, _WRITE, _EXIT = 9, 10, 28, 1, 60
+HEAP, FULL_DIAG = 0x100_0000, b"error: native arena exhausted\n"
+START_BLOCKS = 90  # blocks of 8,000,000 bytes: they fill most of the smaller heap
+
+
+def start_program(kind: str, body: str) -> bytes:
+    """fn main with `body`; kind ret0: calls that return 0; list, bounded: a free in a loop, so the free-list runtime."""
+    line = "// mind: native_alloc = ret0\n" if kind == "ret0" else ""
+    loop = ("    let mut j: i64 = 0;\n    while j < 1 {\n        let z: i64 = __mind_free(0);\n        j = j + 1;\n    }\n"
+            if kind in ("list", "bounded") else "")
+    return f"{line}fn main() -> i64 {{\n{loop}{body}}}\n".encode()
+
+
+START_FILL = (f"    let q: i64 = __mind_alloc(64);\n    let mut i: i64 = 0;\n    while i < {START_BLOCKS} {{\n        let p: i64 = __mind_alloc(8000000);\n"
+              "        if p == 0 {\n            return 9;\n        }\n        __mind_store_i64(p + 7999992, i);\n"
+              "        i = i + 1;\n    }\n    return 5;\n")
+START_LITTLE = "    let a: i64 = __mind_alloc(64);\n    __mind_store_i64(a, 5);\n    return __mind_load_i64(a);\n"
+# The second block ends 8 bytes in front of the first border of 2 MiB; the word behind that border is read.
+START_AHEAD = ("    let a: i64 = __mind_alloc(64);\n    let b: i64 = __mind_alloc(2097056);\n    __mind_store_i64(b + 2097048, 1);\n"
+               "    return 4 + __mind_load_i64(b + 2097048) + __mind_load_i64(b + 2097064) + (b - a - 72);\n")
+# The largest block of the bump heap, to its last word, and 8 bytes more than that.
+START_LAST = ("    let a: i64 = __mind_alloc(1073741808);\n    __mind_store_i64(a + 1073741800, 5);\n"
+              "    return __mind_load_i64(a + 1073741800);\n")
+START_OVER = "    let a: i64 = __mind_alloc(1073741816);\n    if a == 0 {\n        return 9;\n    }\n    return 1;\n"
+
+
+def system_calls(exe: pathlib.Path, td: pathlib.Path, answer: tuple[int, int, int] | None = None):
+    """Run `exe` as a ptrace tracee: (status, stderr, [(number, first four arguments)]). answer = (number, k, value): the
+    k-th call of that number, from 1, is not made and gives `value`."""
+    import array
+    import ctypes
+    libc = ctypes.CDLL(None, use_errno=True)
+    libc.ptrace.argtypes = [ctypes.c_long, ctypes.c_long, ctypes.c_void_p, ctypes.c_void_p]
+    libc.ptrace.restype = ctypes.c_long
+    regs = (ctypes.c_uint64 * 27)()  # user_regs_struct: 10 rax, 15 orig_rax, 14 rdi, 13 rsi, 12 rdx, 7 r10
+    err = td / "start.err"
+    with err.open("wb") as sink:
+        child = start_child([str(exe)], popen=True, stdout=subprocess.DEVNULL, stderr=sink, preexec_fn=lambda: libc.ptrace(0, 0, None, None))
+    pid, calls, entry, hit, seen = child.pid, [], False, False, 0
+    os.waitpid(pid, 0)
+    libc.ptrace(0x4200, pid, None, ctypes.c_void_p(0x100001))  # PTRACE_O_TRACESYSGOOD, PTRACE_O_EXITKILL
+    signal = 0
+    while True:
+        libc.ptrace(24, pid, None, ctypes.c_void_p(signal))  # PTRACE_SYSCALL
+        _, status = os.waitpid(pid, 0)
+        signal = 0
+        if os.WIFEXITED(status) or os.WIFSIGNALED(status):
+            child.returncode = os.waitstatus_to_exitcode(status)
+            return child.returncode, err.read_bytes(), calls
+        if os.WSTOPSIG(status) != 0x85:
+            signal = os.WSTOPSIG(status)
+            continue
+        libc.ptrace(12, pid, None, ctypes.cast(regs, ctypes.c_void_p))  # PTRACE_GETREGS
+        entry = not entry
+        if entry:
+            calls.append((regs[15], regs[14], regs[13], regs[12], regs[7]))
+            if len(calls) == 1000:  # a program that asks again and again: the status is -9
+                child.kill()
+            seen += answer is not None and regs[15] == answer[0]
+            hit = answer is not None and regs[15] == answer[0] and seen == answer[1]
+            if hit:
+                regs[15] = 2**64 - 1
+        elif hit:
+            regs[10] = answer[2] % 2**64
+        if hit:
+            libc.ptrace(13, pid, None, ctypes.cast(regs, ctypes.c_void_p))  # PTRACE_SETREGS
+            hit = entry
+
+
+def start_steps(kind: str, arena: int, sizes: list[int]) -> list[int]:
+    """The open part of the heap after each step while blocks of these sizes are taken: at least 4 KiB behind the cursor,
+    up to a border of 2^n bytes, n = the highest bit of an eighth of the cursor and at least 21."""
+    ends, cursor = [], 0
+    for size in sizes:
+        if kind in ("list", "bounded") and size > 1024:  # the free-list runtime rounds up to an eighth of the power of two
+            eighth = 1 << ((size - 1).bit_length() - 4)
+            size = -(-size // eighth) * eighth
+        cursor += size + 8
+        if not ends or cursor + 4104 > ends[-1]:
+            step = 1 << max(21, (cursor // 8).bit_length() - 1)
+            ends.append(min(-(-(cursor + 4104) // step) * step, arena))
+    return ends
+
+
+def start_rows(build, td: pathlib.Path, verdict) -> None:
+    """build(kind, source) -> image of kind bump, ret0, list (default layout) or bounded; verdict(ok, name, detail)."""
+    def image(name: str, body: str) -> pathlib.Path:
+        exe = td / f"start_{kind}_{name}.elf"
+        exe.write_bytes(build(kind, start_program(kind, body)))
+        exe.chmod(0o755)
+        return exe
+
+    for kind in ("bump", "ret0", "list", "bounded"):
+        arena, size, gap = BOUNDED_LAYOUT if kind == "bounded" else (1 << 30, 1 << 32, 4096)
+        heap, stack = HEAP, HEAP + arena + gap
+        more = 4096 * (kind in ("bump", "ret0"))  # the words of the bump allocator stand behind the stack
+        total = stack + size + more - heap
+        no = (f"error: cannot reserve {(total - more + 1048575) >> 20} MiB of memory" + ("" if kind == "bounded" else
+              "; build the program with --native-profile bounded to need 1153 MiB") + "\n").encode()
+        exe = image("", START_FILL)
+        start = [(_MMAP, heap, total, 0, 0x104022), (_MPROTECT, stack, size + more, 3), (_MADVISE, stack, size - (64 << 20), 16),
+                 (_MPROTECT, heap, 4096, 3)] + [(_MPROTECT, heap + arena - 4096, 4096, 3)] * (not more)
+        steps = [(_MPROTECT, heap, end, 3) for end in start_steps(kind, arena, [64] + START_BLOCKS * [8000000])]
+
+        def look(name: str, answer, want_rc: int, want_err: bytes, want_calls: list) -> None:
+            rc, err, calls = system_calls(exe, td, answer)
+            calls = [c[:len(w)] for c, w in zip(calls, want_calls + [(0,)] * len(calls))][:len(want_calls) + 1]
+            last = calls.pop() if len(calls) > len(want_calls) else None
+            at = next((k for k, w in enumerate(want_calls) if k >= len(calls) or calls[k] != w), None)
+            ends = last is not None and last[0] == (_WRITE if want_err else _EXIT)
+            detail = f"status {rc} {err[:60]!r} (want {want_rc} {want_err[:60]!r}), {len(want_calls)} calls of the system"
+            if at is not None:
+                detail += f"; call {at + 1} is {calls[at] if at < len(calls) else None}, want {want_calls[at]}"
+            elif not ends:
+                detail += f"; then call {last}, want the {'line' if want_err else 'end'}"
+            verdict((rc, err) == (want_rc, want_err) and at is None and ends, f"start/{kind}/{name}", detail)
+
+        look("calls", None, 5, b"", start + steps)
+        look("no_range", (_MMAP, 1, -12), 70, no, start[:1])
+        look("other_place", (_MMAP, 1, 0x7F00_0000_0000), 70, no, start[:1])
+        look("no_stack", (_MPROTECT, 1, -12), 70, no, start[:2])
+        look("no_core_mark", (_MADVISE, 1, -22), 5, b"", start + steps)
+        look("no_page", (_MPROTECT, 2, -12), 70, no, start[:4])
+        if not more:
+            look("no_state", (_MPROTECT, 3, -12), 70, no, start)
+        at = len(start) - 1 + 2  # the second step of the heap, counted in calls of mprotect
+        look("no_step", (_MPROTECT, at - 1, -12), *((9, b"") if kind == "ret0" else (70, FULL_DIAG)), start + steps[:2])
+        runs = (("little", START_LITTLE, 5, b""), ("ahead", START_AHEAD, 5, b""), ("last", START_LAST, 5, b""),
+                ("over", START_OVER, *((9, b"") if kind == "ret0" else (70, FULL_DIAG))))
+        for name, body, want_rc, want_err in runs if more else runs[:1]:  # alloc_rt_harness.c has the edges of the free-list runtime
+            exe = image(name, body)
+            # little: the system counts the stack and 16 MiB, as strict counting does; what is only reserved is free
+            limit = (lambda n=size + (16 << 20): resource.setrlimit(resource.RLIMIT_DATA, (n, n))) if name == "little" else None
+            r = start_child([str(exe)], stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=60, preexec_fn=limit)
+            verdict((r.returncode, r.stderr) == (want_rc, want_err), f"start/{kind}/{name}", f"status {r.returncode} {r.stderr[:60]!r} (want {want_rc} {want_err[:60]!r})")
 
 
 def main() -> int:

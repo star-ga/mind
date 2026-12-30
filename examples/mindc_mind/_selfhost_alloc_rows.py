@@ -94,9 +94,9 @@ BASE_ROWS = {n: (cls, int(rc), bytes.fromhex(so[4:]) if so[:4] == "hex:" else b"
 
 
 def optin_rows(ret0_rows: dict) -> dict:
-    """The twins of the ret0 rows without the line (the 0.10.4 result: the stop, exit 70 for RECLAIM, the ud2 trap for BUMP),
+    """The twins of the ret0 rows without the line (the 0.10.4 result: the stop, exit 70),
     the control rows of the line and the unit rows."""
-    twins = {NOLINE + n: (cls, 70 if cls == "RECLAIM" else -4) for n, (cls, _) in ret0_rows.items()}
+    twins = {NOLINE + n: (cls, 70) for n, (cls, _) in ret0_rows.items()}
     return {**twins, **FIXTURE_TWINS, **{n: row for n, (_, row) in CTL_SOURCES.items()}, **{n: u[0] for n, u in UNITS.items()}}
 
 
@@ -356,14 +356,14 @@ def generated_row(name: str, src_dir: pathlib.Path) -> bytes:
 # with the line `// mind: native_alloc = ret0`; a library body keeps its stop. name -> (class, exit status) ---
 RET0_ROWS = {
     "ret0_big": ("BUMP", 3), "ret0_eleven": ("BUMP", 20), "ret0_realloc": ("BUMP", 3),
-    "ret0_cursor": ("BUMP", 3), "ret0_ends": ("BUMP", 3), "ret0_lib": ("BUMP", -4),
+    "ret0_cursor": ("BUMP", 3), "ret0_ends": ("BUMP", 3), "ret0_lib": ("BUMP", 70),
     "ret0_big_r": ("RECLAIM", 3), "ret0_eleven_r": ("RECLAIM", 20), "ret0_realloc_r": ("RECLAIM", 3),
     "ret0_cursor_r": ("RECLAIM", 3), "ret0_lib_r": ("RECLAIM", 70),
     "ret0_reonly": ("BUMP", 3), "ret0_thenlib_r": ("RECLAIM", 70),
     # the failed call is in a TAIL std module (ring, sha256), far above the first seed module: the user-offset test of
     # the guard (nbas_user_site) is checked at a library body that sits near the end of the std blob
-    "ret0_ringlib": ("BUMP", -4), "ret0_ringlib_r": ("RECLAIM", 70),
-    "ret0_shalib": ("BUMP", -4), "ret0_shalib_r": ("RECLAIM", 70),
+    "ret0_ringlib": ("BUMP", 70), "ret0_ringlib_r": ("RECLAIM", 70),
+    "ret0_shalib": ("BUMP", 70), "ret0_shalib_r": ("RECLAIM", 70),
 }
 _RET0_BODY = {
     # one block of 1.1e9 does not fit the 1 GiB arena
@@ -598,11 +598,21 @@ def cycles_verdict(rows: list, floor: float, committed: float) -> tuple[list[str
     return bad, ratios, geo
 
 
-def _layout(elf: bytes) -> tuple:
-    """(vaddr, memsz) of each PT_LOAD after the first (the arena and the stack): the memory layout of a compiler."""
+def memory_ranges(elf: bytes) -> list[tuple[int, int]]:
+    """(address, size) of the heap and the stack of a native image. The start code reserves them; the header that marks the
+    stack names them (p_paddr = the end of the heap, p_vaddr and p_memsz = the stack). An image from before that has them as
+    its writable load segments."""
     phoff, n = struct.unpack_from("<Q", elf, 32)[0], struct.unpack_from("<H", elf, 56)[0]
     heads = [struct.unpack_from("<IIQQQQQQ", elf, phoff + 56 * i) for i in range(n)]
-    return tuple((h[3], h[6]) for h in heads if h[0] == 1)[1:]
+    for h in heads:
+        if h[0] == 0x6474E551 and h[6]:
+            return [(0x100_0000, h[4] - 0x100_0000), (h[3], h[6])]
+    return [(h[3], h[6]) for h in heads if h[0] == 1 and h[1] & 2]
+
+
+def _layout(elf: bytes) -> tuple:
+    """The memory layout of a compiler."""
+    return tuple(memory_ranges(elf))
 
 
 def self_compile_verdict(seed: tuple | None, cand: tuple | None) -> list[str]:

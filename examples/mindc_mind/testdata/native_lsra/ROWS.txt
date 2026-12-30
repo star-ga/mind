@@ -210,6 +210,11 @@
      "fixture": "testdata/native_lsra/home_frame_block_full.mind", "objdump_required": ["%r15"]},
     {"id": "home_frame_block_off", "family": "homes", "direct_feed": True, "expect_exit": 23,
      "fixture": "testdata/native_lsra/home_frame_block_off.mind", "objdump_forbidden": ["%r15"]},
+    # home_alloc_step: more values than the saved registers live over an allocation, whose step loses r11 (call [rcx+8] of nb_start.mind).
+    {"id": "home_alloc_step_full", "family": "homes", "pending_seed": True, "direct_feed": True, "expect_exit": 219,
+     "fixture": "testdata/native_lsra/home_alloc_step_full.mind", "objdump_required": ["%r15"]},
+    {"id": "home_alloc_step_off", "family": "homes", "direct_feed": True, "expect_exit": 219,
+     "fixture": "testdata/native_lsra/home_alloc_step_off.mind", "objdump_forbidden": ["%r15"]},
     {"id": "home_pressure_full", "family": "homes", "pending_seed": True, "direct_feed": True, "expect_exit": 196,
      "fixture": "testdata/native_lsra/home_pressure_full.mind", "objdump_required": ["%xmm15", "%r15", "(%rbp)"]},
     {"id": "home_pressure_off", "family": "homes", "direct_feed": True, "expect_exit": 196,

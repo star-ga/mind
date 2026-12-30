@@ -5,11 +5,11 @@
 # In a field \n \r \t \\ are escapes; @RET0@ and @BUMP@ are the two lines.
 macro	BIG	fn main() -> i64 {\n    let p: i64 = __mind_alloc(1100000000);\n    if p == 0 {\n        return 3;\n    }\n    return 1;\n}\n
 macro	HELPER	fn helper() -> i64 {\n    return 1;\n}\n
-src	ctl_ret0_near	BUMP	-4	// mind: native_alloc = ret1\n@BIG@
-src	ctl_ret0_long	BUMP	-4	// mind: native_alloc = ret0x\n@BIG@
-src	ctl_ret0_late	BUMP	-4	@HELPER@@RET0@@BIG@
-src	ctl_ret0_bump	BUMP	-4	@RET0@@BUMP@@BIG@
-src	ctl_bump_ret0	BUMP	-4	@BUMP@@RET0@@BIG@
+src	ctl_ret0_near	BUMP	70	// mind: native_alloc = ret1\n@BIG@
+src	ctl_ret0_long	BUMP	70	// mind: native_alloc = ret0x\n@BIG@
+src	ctl_ret0_late	BUMP	70	@HELPER@@RET0@@BIG@
+src	ctl_ret0_bump	BUMP	70	@RET0@@BUMP@@BIG@
+src	ctl_bump_ret0	BUMP	70	@BUMP@@RET0@@BIG@
 src	ctl_ret0_crlf	BUMP	3	// mind: native_alloc = ret0\r\n@BIG@
 src	ctl_ret0_block	BUMP	3	// a comment line\n@RET0@@BIG@
 # a std.net call that releases its blocks, in a loop, chooses RECLAIM (tcp_listen_port on descriptor -1 gives 0); one that takes no block does not (tcp_listener_fd gives -1)

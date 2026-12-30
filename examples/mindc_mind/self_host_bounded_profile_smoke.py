@@ -1,16 +1,16 @@
 """Bounded native memory profile gate: the compiler seed AND its programs load
 and run under RLIMIT_AS = 2 GiB.
 
-The default native layout reserves a 1 GiB arena and a 4 GiB stack (5,371,158,528
-page-rounded load bytes), so neither the frozen seed nor any image it emits can
-even be exec'd under a 2 GiB address-space limit. The bounded profile is the
+The default native layout reserves a 1 GiB arena and a 4 GiB stack, so under a
+2 GiB address-space limit neither the frozen seed nor any image it emits runs:
+the start of an image says so and ends with status 70 (an older image dies at exec). The bounded profile is the
 same compiler emitting a 768 MiB arena + 1 MiB unmapped guard + 384 MiB stack,
 selected by the v2 stdin header (selfhost_driver.mind / `nb_layout_check`) or by
 `mindc build --backend native --native-profile bounded`.
 
 Checks, in order (each prints PASS/FAIL; any FAIL exits 1):
   1. pin       testdata/selfhost_loop_bounded/{stage1.elf,MANIFEST.txt} agree
-  2. layout    the pinned seed's arena/stack PT_LOADs are exactly the bounded layout
+  2. layout    the pinned seed's arena and stack are exactly the bounded layout
   3. derive    the frozen DEFAULT seed, given the v2 header, emits the pinned
                bounded seed byte-identically (one source, one compiler)
   4. loop      under prlimit AS=2 GiB, in the layout in which the compiler builds itself
@@ -26,7 +26,7 @@ Checks, in order (each prints PASS/FAIL; any FAIL exits 1):
   6. refusals  address-space exhaustion -> exit 70 + diagnostic; the fill_0..fill_4
                arena-end boundary grows into the overflow region and returns 7;
                unbounded recursion -> stack guard SIGSEGV; malformed layout request -> exit 64+reason + diagnostic;
-               the DEFAULT seed under the cap still dies (the original blocker)
+               the DEFAULT seed under the cap does not run (the original blocker)
   7. bridge    (when MINDC_BIN is set) `mindc build --backend native
                --native-profile bounded` under AS=2 GiB builds a runnable artifact
 
@@ -60,6 +60,7 @@ _HERE = pathlib.Path(__file__).parent.resolve()
 _REPO = _HERE.parents[1]
 sys.path.insert(0, str(_HERE))
 from self_host_loop_smoke import build_seed, is_static_elf  # noqa: E402
+from _selfhost_alloc_rows import memory_ranges  # noqa: E402
 from _selfhost_sources import (BOUNDED_LAYOUT, DRIVER, SELF_BUILD_LAYOUT, compiler_feed, core_limit_argv, self_mode_image,  # noqa: E402
                                start_child)
 
@@ -163,18 +164,6 @@ def user_image(user: bytes, layout=BOUNDED) -> bytes:
     comb = std + user
     hdr = v2_header(layout) if layout else b""
     return hdr + struct.pack("<qq", len(std), len(comb)) + comb
-
-
-def rw_loads(elf: bytes) -> list[tuple[int, int]]:
-    phoff = struct.unpack_from("<Q", elf, 32)[0]
-    phentsize, phnum = struct.unpack_from("<HH", elf, 54)
-    out = []
-    for i in range(phnum):
-        ptype, flags, _, vaddr, _, _, memsz, _ = struct.unpack_from(
-            "<IIQQQQQQ", elf, phoff + i * phentsize)
-        if ptype == 1 and flags & 2:
-            out.append((vaddr, memsz))
-    return out
 
 
 def want_segments(layout=BOUNDED) -> list[tuple[int, int]]:
@@ -422,16 +411,12 @@ def budget_rows(builder: pathlib.Path, combined: bytes, user_lo: int, td: pathli
 def traced(compiler: pathlib.Path, image: bytes, td: pathlib.Path, name: str):
     """Run `compiler` on `image` as a ptrace tracee under the AS/CPU caps. Returns
     (rc, stdout, stderr, high_water): high_water = stack top - the lowest non-zero
-    word of the stack PT_LOAD (zero-fill, never unmapped), read at the exit stop
+    word of the stack (zero-fill, never unmapped), read at the exit stop
     or at a fatal signal stop."""
     import array
     import ctypes
     elf = compiler.read_bytes()[:4096]
-    phoff = struct.unpack_from("<Q", elf, 32)[0]
-    phnum = struct.unpack_from("<H", elf, 56)[0]
-    loads = [(struct.unpack_from("<Q", elf, phoff + i * 56 + 16)[0], struct.unpack_from("<Q", elf, phoff + i * 56 + 40)[0])
-             for i in range(phnum) if struct.unpack_from("<I", elf, phoff + i * 56)[0] == 1]
-    va, size = max(loads)
+    va, size = memory_ranges(elf)[1]
     top = va + size
     inp, out, err = td / f"{name}.in", td / f"{name}.out", td / f"{name}.err"
     inp.write_bytes(image)
@@ -651,8 +636,8 @@ def main(argv: list[str]) -> int:
            f"stage1.elf {len(seed)} B sha256={sha(seed)}")
 
     # 2. layout
-    got = rw_loads(seed)
-    report(got == want_segments(), "layout", f"rw PT_LOADs {got}")
+    got = memory_ranges(seed)
+    report(got == want_segments(), "layout", f"ranges {got}")
 
     # 3. derive
     derived = derive_from_default(stdin_v2)
@@ -679,7 +664,7 @@ def main(argv: list[str]) -> int:
 
         rc, exe, err, wall, rss = build_run("ret42", b"fn main() -> i64 { return 42; }\n")
         run = capped([str(exe)], b"") if exe else (None,) * 5
-        report(exe is not None and run[0] == 42 and rw_loads(exe.read_bytes()) == want_segments(),
+        report(exe is not None and run[0] == 42 and memory_ranges(exe.read_bytes()) == want_segments(),
                "consumer/minimal", f"compile rc={rc} wall={wall:.2f}s; run rc={run[0]}")
         for name, (cand, want_rc) in CANDIDATES.items():
             src = cand.encode() + b"\n" + CONSUMER_HARNESS.encode()
@@ -720,8 +705,9 @@ def main(argv: list[str]) -> int:
         report(rc == 64 + 7 and out == b"" and err.startswith(b"error[native-layout]"),
                "refusal/layout", f"exit={rc} stdout={len(out)} B stderr={err[:40]!r}")
         rc, out, err, wall, rss = capped([str(DEFAULT_SEED)], user_image(b"fn main() -> i64 { return 1; }\n", None))
-        report(rc < 0 and out == b"", "refusal/default-under-cap",
-               f"default seed exit={rc} (cannot load under the cap: the original blocker)")
+        said = (rc, err.startswith(b"error: cannot reserve 5121 MiB of memory;")) == (70, True)  # an older seed: a signal at exec
+        report((said or rc < 0) and out == b"", "refusal/default-under-cap",
+               f"default seed exit={rc} stderr={err[:60]!r} (does not run under the cap: the original blocker)")
 
         # 7. bridge
         mindc = os.environ.get("MINDC_BIN")
@@ -740,7 +726,7 @@ def main(argv: list[str]) -> int:
                                stderr=subprocess.PIPE, timeout=120, preexec_fn=limit)
             run = capped([str(art)], b"") if art.exists() else (None,) * 5
             report(r.returncode == 0 and run[0] == 0
-                   and rw_loads(art.read_bytes()) == want_segments(),
+                   and memory_ranges(art.read_bytes()) == want_segments(),
                    "bridge", f"mindc rc={r.returncode} artifact run rc={run[0]} "
                    f"stderr={r.stderr.decode(errors='replace').strip()[-160:]!r}")
         else:

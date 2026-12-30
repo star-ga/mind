@@ -70,7 +70,11 @@ ctl_crlf	BUMP	33			0
 mutrec_nofree	BUMP	33			0
 walk_mark	BUMP	33			0
 # the two ends of a full bump arena; doc_bump_ends() holds the doc to the signal of each
-bump_overshoot	BUMP	-4			0
-bump_exact_fill	BUMP	-11			0
+bump_overshoot	BUMP	70			0
+bump_exact_fill	BUMP	70			0
 # a free stored through a reference: the native lowering refuses the prefix `&`, so no image exists
 ref_store_free	REFUSED	3			0
+# free and realloc of addresses that no allocation gave, in the part of the heap that is not open: ignored, as in the open part
+closed_bump	BUMP	33			0
+closed_ret0	BUMP	33			0
+closed_list	RECLAIM	33			0

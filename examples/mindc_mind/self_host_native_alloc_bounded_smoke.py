@@ -31,6 +31,9 @@ start with exactly that blob, patched for the layout of each (the byte chunks
 in main.mind are generated from it by rt/gen_mind.py). Missing as/objcopy or a
 C compiler prints SKIP for those checks only.
 
+Start rows (start_rows of self_host_arena_growth_smoke.py): the calls of the system that the start code and each step
+of the heap make, in the four kinds of image, and the line and status 70 when the system refuses one of them.
+
 Default-profile rows (testdata/native_alloc_default/): each program is fed
 directly (v1 header) to the compiler under test and the image must have the class
 that nb_alloc_select.mind chooses: RECLAIM starts with the runtime blob (default
@@ -70,7 +73,6 @@ import os
 import pathlib
 import re
 import resource
-import signal
 import struct
 import subprocess
 import sys
@@ -82,7 +84,8 @@ _HERE = pathlib.Path(__file__).parent.resolve()
 _REPO = _HERE.parents[1]
 sys.path.insert(0, str(_HERE))
 from self_host_loop_smoke import build_seed, is_static_elf  # noqa: E402
-from _selfhost_alloc_rows import (BASE_ROWS, CASES, CTX_PROGRAM, LINE_PREFIX, LITERAL_USER_ROWS, MUTANT_ROWS, MUTANTS, parts_record_fits,  # noqa: E402
+from self_host_arena_growth_smoke import start_rows  # noqa: E402
+from _selfhost_alloc_rows import (memory_ranges, BASE_ROWS, CASES, CTX_PROGRAM, LINE_PREFIX, LITERAL_USER_ROWS, MUTANT_ROWS, MUTANTS, parts_record_fits,  # noqa: E402
                                 OPTIN_ROWS, RET0_LINE, RET0_ROWS, TWIN_STDOUT, generated_row, user_alloc)
 from _selfhost_alloc_rows import _extract_fns as extract_fns  # noqa: E402  (one copy of the extractor, shared with the generated rows)
 from _selfhost_sources import BOUNDED_LAYOUT, COMPILER_COMPONENTS, SELF_BUILD_LAYOUT, capture_bundle, self_mode_image, start_child  # noqa: E402
@@ -176,16 +179,30 @@ def _v2_frame(combined: bytes, user_lo: int, layout: tuple[int, int, int]) -> by
             + struct.pack("<qq", user_lo, len(combined)) + combined)
 
 
-def rw_loads(elf: bytes) -> list[tuple[int, int]]:
-    phoff = struct.unpack_from("<Q", elf, 32)[0]
-    phentsize, phnum = struct.unpack_from("<HH", elf, 54)
-    out = []
-    for i in range(phnum):
-        ptype, flags, _, vaddr, _, _, memsz, _ = struct.unpack_from(
-            "<IIQQQQQQ", elf, phoff + i * phentsize)
-        if ptype == 1 and flags & 2:
-            out.append((vaddr, memsz))
-    return out
+def start_shape(elf: bytes, td: pathlib.Path) -> tuple[str, int] | None:
+    """(class, bytes of the program behind it) of the start of an image: start_rt.s assembled for the layout that the header
+    names, once for each kind, has to stand there byte for byte with the ELF entry on its `start`. None: no kind fits."""
+    phnum, entry = struct.unpack_from("<H", elf, 56)[0], struct.unpack_from("<Q", elf, 24)[0]
+    heads = [struct.unpack_from("<IIQQQQQQ", elf, 64 + 56 * i) for i in range(phnum)]
+    code = next(h for h in heads if h[0] == 1 and h[1] == 5)
+    (_, arena), (stack, size) = memory_ranges(elf)
+    mib = (stack + size - ARENA_ADDR + 1048575) >> 20
+    more = b"; build the program with --native-profile bounded to need 1153 MiB" if (arena, size) == (1 << 30, 1 << 32) else b""
+    line, end = b"error: cannot reserve %d MiB of memory" % mib + more + b"\n", 64 + 56 * phnum
+    (td / "line.txt").write_bytes(line)
+    front = code[2] != 0  # the literals and the line stand in front of the code
+    begin, base = (code[2], code[3]) if front else (end, code[3] + end)
+    for cls, kind in (("RECLAIM", {}), ("BUMP", {"BUMP": 1}), ("BUMP", {"BUMP": 1, "RET0": 1})):
+        syms = {"ARENA": arena, "STACK": stack, "SLEN": size, "LINE": len(line), **kind, **({"TEXT": 0x80_0000 + end} if front else {})}
+        obj, binf = td / "start_rt.o", td / "start_rt.bin"
+        subprocess.run(["as", "--64", "-I", str(td), *(x for k, v in syms.items() for x in ("--defsym", f"{k}={v}")), "-o", str(obj),
+                        str(RT / "start_rt.s")], check=True, timeout=120)
+        subprocess.run(["objcopy", "-O", "binary", "-j", ".text", str(obj), str(binf)], check=True, timeout=120)
+        names = subprocess.run(["nm", str(obj)], capture_output=True, text=True, check=True, timeout=120).stdout.splitlines()
+        want, at = binf.read_bytes(), int(next(n for n in names if n.endswith(" start")).split()[0], 16)
+        if elf[begin:begin + len(want)] == want and entry == base + at and (not front or elf[end:end + len(line)] == line):
+            return cls, begin + len(want)
+    return None
 
 
 def write_exec(d: pathlib.Path, name: str, data: bytes) -> pathlib.Path:
@@ -223,7 +240,7 @@ def derive(td: pathlib.Path) -> pathlib.Path | None:
     want = [(0x100_0000, arena), (0x100_0000 + arena + guard, stack)]
     report(stages[0] == stages[1], "derive/fixed-point",
            f"B2 == B3 under RLIMIT_AS=2 GiB ({len(stages[0])} B sha256={sha(stages[0])[:16]})")
-    report(rw_loads(stages[0]) == want, "derive/layout", f"rw PT_LOADs {rw_loads(stages[0])}")
+    report(memory_ranges(stages[0]) == want, "derive/layout", f"ranges {memory_ranges(stages[0])}")
     # B2 is emitted by B1, whose image still runs the historical allocator; B3
     # is emitted by B2, which runs the bounded allocator. The self-compile must
     # not need more address space under the new allocator (it may not even
@@ -236,7 +253,6 @@ def derive(td: pathlib.Path) -> pathlib.Path | None:
 # ---- the allocator runtime blob (testdata/native_alloc_bounded/rt/) ----
 RT = FIX / "rt"
 ARENA_ADDR = 0x100_0000
-LOAD_ADDR = 0x40_0000
 
 
 def rt_layout(layout: tuple[int, int, int] = BOUNDED) -> dict[int, int]:
@@ -285,17 +301,21 @@ def rt_patch(raw: bytes, vals: dict[int, int] | None = None) -> bytes:
 
 
 def check_blob(tag: str, elf: bytes, raw: bytes | None, vals: dict[int, int] | None = None) -> None:
-    """The emitted image must start (at its ELF entry) with the assembled,
+    """Behind its start (start_rt.s) the emitted image must have the assembled,
     layout-patched runtime blob, byte-for-byte."""
     if raw is None:
         return
     want = rt_patch(raw, vals)
-    entry = struct.unpack_from("<Q", elf, 24)[0]
-    off = entry - LOAD_ADDR
+    with tempfile.TemporaryDirectory() as tdn:
+        shape = start_shape(elf, pathlib.Path(tdn))
+    if shape is None:
+        report(False, f"rt/blob/{tag}", "the start of the image is not start_rt.s")
+        return
+    off = shape[1]
     got = elf[off:off + len(want)]
     first = next((k for k in range(len(want)) if k >= len(got) or got[k] != want[k]), None)
     report(first is None, f"rt/blob/{tag}",
-           f"{len(want)} B at entry 0x{entry:x}" + ("" if first is None else
+           f"{len(want)} B at file offset 0x{off:x}" + ("" if first is None else
            f" first difference at blob offset {first}"))
 
 
@@ -338,137 +358,20 @@ def run_rt_harness(td: pathlib.Path, stop: bool = False) -> None:
 # runs natively over the runtime blob and checks the cursor after each reclaim
 # (exactly the mark's position: no stale word between blocks), the heap tiling
 # and that no listed block survives above the checkpoint.
-RECLAIM_FNS = ("nb_load_addr", "nb_arena_addr", "nb_running_arena_bytes",
-               "nb_running_arena_scan", "nb_arena_reclaim_free_list", "nb_rfl_lo",
+RECLAIM_FNS = ("nb_load_addr", "nb_rodata_addr", "nb_arena_addr", "nb_running_arena_bytes",
+               "nb_own_mark", "nb_running_arena_scan", "nb_arena_reclaim_free_list", "nb_rfl_lo",
                "nb_rfl_end", "nb_rfl_purge", "nb_rfl_purge_list", "nb_rfl_settle",
                "nb_rfl_find_list", "nb_rfl_unlink", "nb_rfl_set_prev")
-RECLAIM_DRIVER = """
-fn mark() -> i64 {
-    nb_arena_addr() + __mind_load_i64(nb_arena_addr()) + 16
-}
-fn cur() -> i64 {
-    __mind_load_i64(nb_arena_addr())
-}
-fn want(m: i64) -> i64 {
-    m - nb_arena_addr() - 16
-}
-fn bit(list: i64) -> i64 {
-    (__mind_load_i64(nb_arena_addr() + nb_running_arena_bytes() - 4096 + (list / 64) * 8) >> (list & 63)) & 1
-}
-fn walk(h: i64, top: i64, pf: i64) -> i64 {
-    if h == top {
-        if pf == 1 {
-            return 0;
-        }
-        return 1;
-    }
-    if h > top {
-        return 0;
-    }
-    let hd: i64 = __mind_load_i64(h);
-    let s: i64 = hd & (0 - 8);
-    if ((hd / 2) & 1) != pf {
-        return 0;
-    }
-    let fr: i64 = hd & 1;
-    if fr == 1 {
-        if __mind_load_i64(h + s) != s {
-            return 0;
-        }
-    }
-    walk(h + 8 + s, top, fr)
-}
-fn heap_ok() -> i64 {
-    walk(nb_arena_addr() + 8, nb_arena_addr() + 8 + cur(), 0)
-}
-fn main() -> i64 {
-    let k1: i64 = __mind_alloc(100);
-    let m1: i64 = mark();
-    let a: i64 = __mind_alloc(1000);
-    let b: i64 = __mind_alloc(64);
-    let fa: i64 = __mind_free(a);
-    if bit(80 + 125) != 1 {
-        return 13;
-    }
-    let r1: i64 = nb_arena_reclaim_free_list(m1);
-    if cur() != want(m1) {
-        return 1;
-    }
-    if heap_ok() != 1 {
-        return 2;
-    }
-    if bit(80 + 125) != 0 {
-        return 3;
-    }
-    let c: i64 = __mind_alloc(5000);
-    if c != m1 {
-        return 4;
-    }
-    let fc: i64 = __mind_free(c);
-    let p1: i64 = __mind_alloc(200);
-    let m2: i64 = mark();
-    let q: i64 = __mind_alloc(300);
-    let fp: i64 = __mind_free(p1);
-    let r2: i64 = nb_arena_reclaim_free_list(m2);
-    if cur() != want(p1) {
-        return 5;
-    }
-    if heap_ok() != 1 {
-        return 6;
-    }
-    let u: i64 = __mind_alloc(64);
-    let m3: i64 = mark();
-    let fu: i64 = __mind_free(u);
-    let w: i64 = __mind_alloc(500);
-    let z: i64 = __mind_alloc(64);
-    let fw: i64 = __mind_free(w);
-    let r3: i64 = nb_arena_reclaim_free_list(m3);
-    if cur() != want(w) {
-        return 7;
-    }
-    if heap_ok() != 1 {
-        return 8;
-    }
-    let m4: i64 = mark();
-    let v: i64 = __mind_alloc(64);
-    let fv: i64 = __mind_free(v);
-    let r4: i64 = nb_arena_reclaim_free_list(m4);
-    if cur() != want(m4) {
-        return 9;
-    }
-    let m5: i64 = mark();
-    let e1: i64 = __mind_alloc(2000);
-    let e2: i64 = __mind_alloc(64);
-    let e3: i64 = __mind_alloc(3000);
-    let e4: i64 = __mind_alloc(64);
-    let f1: i64 = __mind_free(e1);
-    let f3: i64 = __mind_free(e3);
-    if bit(216) + bit(220) != 2 {
-        return 14;
-    }
-    let r5: i64 = nb_arena_reclaim_free_list(m5);
-    if bit(216) + bit(220) != 0 {
-        return 10;
-    }
-    if cur() != want(m5) {
-        return 11;
-    }
-    if heap_ok() != 1 {
-        return 12;
-    }
-    __mind_store_i64(k1, 30);
-    __mind_load_i64(k1) + 12 + fa + fc + fp + fu + fw + fv + f1 + f3 + r1 + r2 + r3 + r4 + r5 + b * 0 + q * 0 + z * 0 + e2 * 0 + e4 * 0
-}
-"""
+RECLAIM_PARTS = {"main.mind": RECLAIM_FNS, "nb_own_head.mind": ("nboh_at",)}
 
 
 def reclaim_rows(comp: pathlib.Path, td: pathlib.Path, old: str = "", new: str = "") -> None:
     """The reclaim code of main.mind (old -> new: a planted change) under both drivers; the random rounds also over the bins of the frozen seed."""
-    fns = extract_fns((_HERE / "main.mind").read_text(), RECLAIM_FNS)
+    fns = "".join(extract_fns((_HERE / part).read_text(), names) for part, names in RECLAIM_PARTS.items())
     assert not old or fns.count(old) == 1, f"the planted text matches {fns.count(old)} times"
     fns = fns.replace(old, new) if old else fns
-    rounds = (fns + (RT / "reclaim_rounds.mind").read_text()).encode()
-    for tag, who, img, want in (("marks", comp, v2_image((fns + RECLAIM_DRIVER).encode()), 42), ("rounds", comp, program_image(rounds), 44),
+    marks, rounds = ((fns + (RT / f"reclaim_{n}.mind").read_text()).encode() for n in ("marks", "rounds"))
+    for tag, who, img, want in (("marks", comp, v2_image(marks), 42), ("rounds", comp, program_image(rounds), 44),
                                 ("rounds_bounded", comp, v2_image(rounds), 44), ("rounds_seed", DEFAULT_SEED, program_image(rounds), 44)):
         c = run([str(who)], self_mode_image(img, who) if tag == "marks" else img, cap=False)
         ok = c[0] == 0 and c[1].startswith(b"\x7fELF")
@@ -510,25 +413,18 @@ def program_image(source: bytes) -> bytes:
     return struct.pack("<qq", len(std), len(std) + len(source)) + std + source
 
 
-def entry_bytes(elf: bytes, n: int) -> bytes:
-    entry = struct.unpack_from("<Q", elf, 24)[0]
-    phoff = struct.unpack_from("<Q", elf, 32)[0]
-    for i in range(struct.unpack_from("<H", elf, 56)[0]):
-        ptype, _, off, vaddr, _, filesz, _, _ = struct.unpack_from("<IIQQQQQQ", elf, phoff + i * 56)
-        if ptype == 1 and vaddr <= entry < vaddr + filesz:
-            return elf[off + entry - vaddr:off + entry - vaddr + n]
-    return b""
-
-
 def default_rows(comp: pathlib.Path, base: pathlib.Path | None, td: pathlib.Path, raw: bytes | None,
-                 src_dir: pathlib.Path = _HERE) -> None:
+                 src_dir: pathlib.Path = _HERE, only: set[str] | None = None) -> None:
     prologue = b"\x49\xb9" + struct.pack("<Q", rt_layout_default()[3])
     names = sorted([p.stem for p in DEFAULT_FIX.glob("*.mind")] + list(GENERATED_ROWS) + list(STD_UNIT_ROWS))
     drivers = {_REPO / row[1] for row in STD_UNIT_ROWS.values()}  # a driver directory holds these drivers only
     if sorted(DEFAULT_ROWS) != names or {q for d in drivers for q in d.parent.glob("*.mind")} != drivers:
         report(False, "default/rows", f"fixtures {names} or drivers {sorted(map(str, drivers))} differ from the row table")
         return
+    forms: set[str] = set()
     for name, (cls, want_rc, want_out, args, portable) in DEFAULT_ROWS.items():
+        if only is not None and name not in only:
+            continue
         src = DEFAULT_FIX / f"{name}.mind"
         source = row_source(name, src_dir)
         c = run([str(comp)], program_image(source), cap=False, timeout=900)
@@ -540,11 +436,14 @@ def default_rows(comp: pathlib.Path, base: pathlib.Path | None, td: pathlib.Path
             report(False, f"default/{name}", describe("compile", c) + f" err={c[2][-160:]!r}")
             continue
         elf = c[1]
-        report((entry_bytes(elf, 10) == prologue) == (cls == "RECLAIM"), f"default/{name}/class",
-               f"{cls}: entry bytes {entry_bytes(elf, 10).hex()} (the runtime prologue is {prologue.hex()})")
-        if cls == "RECLAIM" and name == "arm_let":
-            form = "RET0" if user_alloc(source) else "CAP" if struct.pack("<I", rt_layout_default()[3] + 552) in elf else "NORE"  # a call of realloc names its word
-            check_blob("default-RECLAIM", elf, raw and rt_assemble(td, "CAP", form), rt_layout_default())
+        shape = start_shape(elf, td)
+        runtime = shape is not None and elf[shape[1]:shape[1] + 10] == prologue
+        report(shape is not None and shape[0] == cls and runtime == (cls == "RECLAIM"), f"default/{name}/class",
+               f"{cls}: start {shape and shape[0]}, the runtime follows: {runtime}")
+        form = "RET0" if user_alloc(source) else "CAP" if struct.pack("<I", rt_layout_default()[3] + 552) in elf else "NORE"  # a call of realloc names its word
+        if cls == "RECLAIM" and raw and form not in forms:  # the first row of each form
+            forms.add(form)
+            check_blob(f"default-{form}", elf, rt_assemble(td, "CAP", form), rt_layout_default())
         if (cls == "BUMP" or name in OPTIN_ROWS) and (base is None or user_alloc(source)):
             print(f"  NOTE  default/{name}/base-identity: no --base-compiler given, or a user allocation call (declared change); not asserted")
         if (cls == "BUMP" or name in OPTIN_ROWS) and base is not None and not user_alloc(source):
@@ -575,6 +474,16 @@ def default_rows(comp: pathlib.Path, base: pathlib.Path | None, td: pathlib.Path
                 report((m[0], m[1]) == (want_rc, want_out), f"default/{name}/mlir", describe("MLIR run", m) + f" stdout={m[1]!r}")
 
 
+def start_check(comp: pathlib.Path, td: pathlib.Path) -> None:
+    """start_rows over the images of `comp`: the calls of the start code, and what a refused one does."""
+    def build(kind: str, source: bytes) -> bytes:
+        c = run([str(comp)], v2_image(source) if kind == "bounded" else program_image(source), cap=False)
+        if c[0] != 0 or not c[1].startswith(b"\x7fELF"):
+            raise RuntimeError(f"start/{kind}: " + describe("compile", c) + f" err={c[2][-160:]!r}")
+        return c[1]
+    start_rows(build, td, report)
+
+
 def selfcompile_default(comp: pathlib.Path) -> None:
     """The compiler's own source carries the opt-out line: compiled with the default layout it is a
     BUMP image (no runtime prologue at its entry), so the compiler stays on the bump allocator."""
@@ -584,9 +493,10 @@ def selfcompile_default(comp: pathlib.Path) -> None:
     if c[0] != 0 or not c[1].startswith(b"\x7fELF"):
         report(False, "default/selfcompile", describe("compile", c) + f" err={c[2][-160:]!r}")
         return
-    head = entry_bytes(c[1], 2)
-    report(head != b"\x49\xb9", "default/selfcompile/class",
-           f"the compiler's own image ({len(c[1])} B, sha256={sha(c[1])[:16]}) starts with {head.hex()}; no runtime prologue (49b9) expected")
+    with tempfile.TemporaryDirectory() as tdn:
+        shape = start_shape(c[1], pathlib.Path(tdn))
+    report(shape is not None and shape[0] == "BUMP", "default/selfcompile/class",
+           f"the compiler's own image ({len(c[1])} B, sha256={sha(c[1])[:16]}): start {shape and shape[0]}, BUMP expected")
 
 
 CTX_PARTS = tuple(f"examples/mindc_mind/{n}.mind" for n in (
@@ -643,7 +553,7 @@ def mint_planted(name: str, td: pathlib.Path) -> tuple[pathlib.Path, pathlib.Pat
         raise SystemExit(2)
     target.write_text(text.replace(old, new))
     from _selfhost_sources import mint_stage2
-    mint_stage2(td / f"{name}.elf", repo=scratch)
+    mint_stage2(td / f"{name}.elf", repo=scratch, hops=1 if name.startswith("start_") else 2)
     return td / f"{name}.elf", scratch
 
 
@@ -675,7 +585,12 @@ def mutant_run(name: str) -> int:
     with tempfile.TemporaryDirectory() as tdn:
         td = pathlib.Path(tdn)
         comp, scratch = mint_planted(name, td)
-        default_rows(comp, None, td, None, scratch / "examples/mindc_mind")
+        if name.startswith("start_"):  # the start code: its rows judge what a program does, the byte check of its text stays out
+            start_check(comp, td)
+            left = sorted(MUTANT_ROWS[name] - set(FAILS))
+            print(f"MUTANT {name}: {'SURVIVED' if left else 'KILLED'} (each row of {sorted(MUTANT_ROWS[name])} must go red; still green: {left}; red: {', '.join(FAILS)})")
+            return 1 if left else 0
+        default_rows(comp, None, td, None, scratch / "examples/mindc_mind", MUTANT_ROWS[name])  # no other row can kill it
         if name in ("directive_ignored", "select_always"):
             selfcompile_default(comp)
         if name.startswith("ctx_"):
@@ -706,12 +621,11 @@ def mlir_oracle(src: pathlib.Path, td: pathlib.Path):
 
 
 def doc_bump_ends() -> bool:
-    """The BUMP bullet of docs/native-closure-lane.md names the signal that each bump end row wants."""
+    """The BUMP bullet of docs/native-closure-lane.md says how the two bump end rows end."""
     text = " ".join((_REPO / "docs" / "native-closure-lane.md").read_text().split())
     bullet = text.partition(" - BUMP: ")[2].partition(" - RECLAIM: ")[0]
-    sig = {n: signal.Signals(-DEFAULT_ROWS[n][1]).name for n in ("bump_overshoot", "bump_exact_fill")}
-    return (f"does not fit runs a trap instruction ({sig['bump_overshoot']})" in bullet
-            and f"one more allocation dies on the guard gap ({sig['bump_exact_fill']})" in bullet)
+    ends = {DEFAULT_ROWS[n][1] for n in ("bump_overshoot", "bump_exact_fill")}
+    return ends == {70} and "writes `error: native arena exhausted` on stderr and ends with status 70" in bullet
 
 
 def main(argv: list[str]) -> int:
@@ -719,7 +633,7 @@ def main(argv: list[str]) -> int:
         print("FAIL parts record: the route and both development drivers must allocate the largest offset + 8")
         return 1
     if not doc_bump_ends():
-        print("FAIL doc bump ends: the BUMP bullet must name the signal of bump_overshoot and bump_exact_fill")
+        print("FAIL doc bump ends: the BUMP bullet must say how bump_overshoot and bump_exact_fill end")
         return 1
     if "--mutant" in argv:
         return mutant_run(argv[argv.index("--mutant") + 1])
@@ -757,6 +671,7 @@ def main(argv: list[str]) -> int:
                     write_exec(keep, f"B{k}.elf", (td / f"B{k}.elf").read_bytes())
             # B2 was emitted by the tree's emitter: it starts with the blob.
             check_blob("B2", (td / "B2.elf").read_bytes(), raw, rt_layout(SELF_BUILD_LAYOUT))
+        seen: set[bool] = set()
         for name, (want_rc, want_out, portable) in CASES.items():
             src = FIX / f"{name.removeprefix(LINE_PREFIX)}.mind"
             text = (RET0_LINE.encode() if name.startswith(LINE_PREFIX) else b"") + src.read_bytes()
@@ -765,7 +680,8 @@ def main(argv: list[str]) -> int:
                 report(False, f"case/{name}", describe("compile", c) + f" err={c[2][-160:]!r}")
                 continue
             exe = write_exec(td, f"{name}.elf", c[1])
-            if name == next(iter(CASES)):
+            if user_alloc(text) not in seen:  # the first case of each form of the bounded runtime
+                seen.add(user_alloc(text))
                 check_blob(name, c[1], (raw, raw1)[user_alloc(text)])
             r = run([str(exe)], b"")
             want_err = OOM_DIAG if want_rc == 70 else b""
@@ -788,6 +704,7 @@ def main(argv: list[str]) -> int:
                     report((m[0], m[1]) == (want_rc, want_out), f"mlir/{name}",
                            describe("MLIR run", m) + f" stdout={m[1]!r}")
         reclaim_rows(comp, td)
+        start_check(comp, td)
         default_rows(comp, base, td, (raw, raw1))
         selfcompile_default(comp)
         ctx_rows(comp, td)
