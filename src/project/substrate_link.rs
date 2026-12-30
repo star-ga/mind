@@ -49,8 +49,10 @@ use std::path::{Path, PathBuf};
 use anyhow::{Result, anyhow};
 
 use super::private_linkage::LinkSurface;
-use crate::eval::mlir_build::{self, BuildTools};
+use crate::eval::mlir_build::BuildTools;
 use crate::runtime::types::BackendTarget;
+
+pub(crate) mod parts;
 
 /// Substrate modules whose `.o` is compiled and linked when imported.
 ///
@@ -481,10 +483,10 @@ pub(crate) fn compile_substrate_objects<'a>(
         ..Default::default()
     };
 
-    let mut objs: Vec<PathBuf> = Vec::new();
-    for modname in closure {
+    let mut parts = Vec::new();
+    let lowered = closure.into_iter().try_for_each(|modname| {
         let Some(src) = crate::project::stdlib::std_source(modname) else {
-            continue;
+            return Ok(());
         };
         let prod = compile_object_source(src, modname, &sub_opts, "substrate")?;
         #[cfg(feature = "autodiff")]
@@ -498,21 +500,20 @@ pub(crate) fn compile_substrate_objects<'a>(
             super::private_linkage::apply(&sub_mlir.primal_mlir)
         };
         let short = modname.rsplit('.').next().unwrap_or(modname);
-        let obj_path = dir.path().join(format!("__std_{short}.o"));
-        let sub_bo = mlir_build::BuildOptions {
-            preset: mlir_build::preset_for_mlir(&mlir),
-            emit_mlir_file: None,
-            emit_llvm_file: None,
-            emit_obj_file: Some(&obj_path),
-            emit_shared: None,
-            opt_pipeline: None,
-            target_triple: None,
-        };
-        mlir_build::build_all(&mlir, tools, &sub_bo)
-            .map_err(|e| anyhow!("substrate object build for {modname}: {e}"))?;
+        let object = dir.path().join(format!("__std_{short}.o"));
+        let module = modname;
+        parts.push(parts::Part {
+            module,
+            mlir,
+            object,
+        });
+        anyhow::Ok(())
+    });
+    let objs = parts::objects(parts, lowered, tools, None, |part| {
+        let modname = part.module;
         let st = super::child_env::command("objcopy")
             .arg("--localize-symbol=main")
-            .arg(&obj_path)
+            .arg(&part.object)
             .status()
             .map_err(|e| anyhow!("objcopy spawn failed for {modname}: {e}"))?;
         if !st.success() {
@@ -520,8 +521,8 @@ pub(crate) fn compile_substrate_objects<'a>(
                 "objcopy --localize-symbol=main failed for {modname}"
             ));
         }
-        objs.push(obj_path);
-    }
+        Ok(())
+    })?;
     let archive = dir.path().join("libmind_std_substrate.a");
     pack_archive(&objs, &archive, tools)?;
     Ok(SubstrateArchive {

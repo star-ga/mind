@@ -109,6 +109,12 @@ pub fn install_namespace(keep: BTreeSet<String>) -> NamespaceGuard {
     NamespaceGuard
 }
 
+/// The names of [`install_namespace`] on this thread, for a thread that builds objects of the same
+/// executable: without them it would write plain names.
+pub(crate) fn installed_namespace() -> Option<BTreeSet<String>> {
+    NAMESPACE_KEEP.with(|k| k.borrow().clone())
+}
+
 /// Lower `mlir` with `preset` for the native build, mark every MIND function
 /// `nobuiltin`, then apply the installed symbol namespace, if any (see the
 /// module docs for why the build driver, not the emitter, does this).
