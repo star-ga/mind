@@ -341,7 +341,7 @@ pub(super) struct Decls {
     /// The records of the closures (see [`closures::environments`]).
     closures: BTreeSet<String>,
     /// Values at a place of another type (see [`super::borders`]), by their span.
-    pub(super) misplaced: std::cell::RefCell<BTreeMap<(usize, usize), super::Refused>>,
+    pub(super) misplaced: std::cell::RefCell<super::misplaced::Misplaced>,
     /// Records of another layout (see `elements::element_reads`).
     pub(super) records: super::elements::element_reads::Records,
     /// The numbers beside a float whose place may be a float (`kinds::two_kinds`).

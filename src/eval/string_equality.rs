@@ -83,6 +83,7 @@ mod members;
 mod method_arity;
 mod methods;
 mod misfit;
+mod misplaced;
 mod null_test;
 mod opaque;
 mod parts;

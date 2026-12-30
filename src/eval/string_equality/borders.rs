@@ -334,9 +334,7 @@ impl Decls {
 
     /// The function that holds the values at a wrong place which were found last.
     pub(super) fn own_misplaced(&self, owner: Option<&str>) {
-        let mut found = self.misplaced.borrow_mut();
-        let new = found.values_mut().filter(|r| r.function.is_none());
-        new.for_each(|refused| refused.function = owner.map(str::to_string));
+        self.misplaced.borrow_mut().own(owner);
     }
 
     /// The refusal of `node` itself, when it is a border that its operand does not pass.
