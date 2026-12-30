@@ -85,6 +85,7 @@ Programs that build with 0.10.8 and give another value or another answer. Each l
 - **One module name of a project means one file.** Two files with one module path, and an import that fits two files, are refused with `E2046` and both names: write the whole path, `import net.codec;`, or rename one of the two. An import is accepted when the name that the program reads from it is in one of the files only, or has the same code in each and that code reads no other name.
 - **`lib.mind` or `mod.mind` beside `main.mind` is accepted by every command**, with and without a `sources` list, while no file imports their folder.
 - **A `.git` of another account, or in a folder that others can write, no longer stops a build.** It bounds no project, and the build names it in a note. A `Mind.toml` like that is still refused where it would govern.
+- **A build with `--backend mlir` of a project whose program gets a warning is kept too.** The next build gives the warning again and starts no compiler. 0.10.8 compiled such a program again each time. A native build with a warning is not kept, as the first part says.
 - **The smallest native programs are about 250 bytes larger than with 0.10.8.** `fn main() -> i64 { return 7; }` has 705 bytes; it had 453.
 
 **The standard library**
