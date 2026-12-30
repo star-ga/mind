@@ -93,6 +93,7 @@ tables!(
     constants_of_std_math,
     declared_twice,
     bytes_ends,
+    bytes_texts,
 );
 
 /// A pause of the test and its image together, longer than the limit, takes one short look from it.

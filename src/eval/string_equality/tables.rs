@@ -20,12 +20,12 @@ use crate::ast::{BinOp, Literal, Node, Span};
 
 /// Is it a value whose declared type is an `array<T>`, a set or a slice?
 fn is_list(fact: &Fact) -> bool {
-    matches!(fact, Fact::Elems(_, Aside(true)))
+    matches!(fact, Fact::Elems(of, Aside(true)) if **of != Fact::Never)
 }
 
 impl Decls {
     /// Is `node` an array of numbers that is made of literals?
-    fn is_table(&self, node: &Node, env: &Env) -> bool {
+    pub(super) fn is_table(&self, node: &Node, env: &Env) -> bool {
         match node {
             Node::Paren(inner, _) => self.is_table(inner, env),
             Node::ArrayLit { elements, .. } => {

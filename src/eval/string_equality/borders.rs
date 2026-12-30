@@ -422,11 +422,11 @@ impl Decls {
         if let Some((kind, what)) = taken_by_none(symbol, facts) {
             return Some(refused(kind, span, what));
         }
+        if self.joins_texts(symbol, operands, facts, env) {
+            return Some(refused(RefusedKind::Strings("+"), span, String::new()));
+        }
         // `c != 0` and `!c` ask for the null that ends a list; an address is no number else.
-        let null = operands
-            .iter()
-            .flatten()
-            .any(|node| super::slots::is_null(node));
+        let null = operands.iter().flatten().any(|n| super::slots::is_null(n));
         let record = |fact: &Fact| matches!(fact, Fact::Record(_) | Fact::Vec(_));
         let handle = |fact: &Fact| match fact {
             Fact::Sum(..) => fact.by() < By::Path,
