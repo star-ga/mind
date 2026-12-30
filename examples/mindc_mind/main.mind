@@ -31840,10 +31840,12 @@ pub fn nb_index_due(node: i64, base: i64, slot: i64, idx: i64, buf: i64, lets: i
     if named >= 0 {
         return named;
     }
+    let own: i64 = nbsh_len(nbsh_get(__mind_load_i64(lcell + 8), slot));
     let n: i64 = if nbsh_is_payload(node) == 1 {
-        2
+        // An enum value has no shape. An array in its place is refused.
+        2 - 3 * (own >= 0) as i64
     } else {
-        nbsh_len(nbsh_get(__mind_load_i64(lcell + 8), slot))
+        own
     };
     // A function that is refused already keeps the reason that it has.
     if __mind_load_i64(lcell + 80) != 0 {
@@ -31865,10 +31867,9 @@ pub fn nb_index_number(buf: i64, idx: i64) -> i64 {
     }
     nb_int_lit_value(buf, idx)
 }
-// A value of another shape in the place `old` is refused at `node` (nb_array_shape.mind).
-pub fn nb_shape_due(lcell: i64, old: i64, slot: i64, node: i64) -> i64 {
-    let tbl: i64 = __mind_load_i64(lcell + 8);
-    if nbsh_keeps(nbsh_get(tbl, old), nbsh_get(tbl, slot)) == 0 {
+// The place `old` had the shape `was` in front of the value `node`: another shape in `slot` is refused.
+pub fn nb_shape_due(lcell: i64, was: i64, old: i64, slot: i64, node: i64) -> i64 {
+    if nbsh_keeps(was, nbsh_now(__mind_load_i64(lcell + 8), was, old, slot, paren_inner(node))) == 0 {
         return nb_index_refuse(lcell, node);
     }
     0
@@ -33084,6 +33085,7 @@ pub fn nb_emit_while(st: NbState, buf: i64, node: i64, params_addr: i64, n_param
     // Copy-in each carried var (init_slot -> post_slot) + rebind its let-env to the
     // post_id slot for the cond+body emit (loop_remap).
     let c_copyin: String = nb_while_copyin(st.code, carry, ncarry, 0, buf, lets, lcell);
+    let shapes: i64 = nbsh_list_of(__mind_load_i64(lcell + 8), carry, ncarry);
     let s_copyin: NbState = NbState { code: c_copyin, next_id: st.next_id, last_id: st.last_id, ncalls: st.ncalls };
 
     // While-body let-env scoping (self-host Step 2). Snapshot the let-env count
@@ -33120,6 +33122,7 @@ pub fn nb_emit_while(st: NbState, buf: i64, node: i64, params_addr: i64, n_param
     let s_body: NbState = nb_block_stmts(s_je, buf, body_sa, nb_truncate_dead(body_sa, body_sl, 0), 0, params_addr, n_params, calls, is_entry, jmps, jcell, lets, lcell, srt, loops, lpcell);
     // Drop body-local let bindings (keep the copy-in rebinds below body_scope).
     __mind_store_i64(lcell, body_scope);
+    let _sh: i64 = nbsh_put_back(__mind_load_i64(lcell + 8), shapes, ncarry);
 
     // back-edge: jmp to header. Record + set its target immediately (backward, so
     // nb_patch_jmps computes a negative rel32 — nb_patch_rel32 handles the sign).
@@ -33216,7 +33219,7 @@ pub fn nb_record_index_assign_stmt(st: NbState, buf: i64, node: i64, params_addr
     let s_wv: NbState = nb_use(s_wa, buf, w_rhs, params_addr, n_params, calls, lets, lcell, 0);
     let _ov: i64 = nb_origin_require_scalar(lcell, s_wv.last_id);
     let wtbl: i64 = __mind_load_i64(lcell + 8);
-    if nbsh_keeps(nbsh_elem(nbsh_get(wtbl, wb_id), nb_index_number(buf, w_idx)), nbsh_get(wtbl, s_wv.last_id)) == 0 {
+    if nbsh_takes(nbsh_get(wtbl, wb_id), nb_index_number(buf, w_idx), nbsh_get(wtbl, s_wv.last_id)) == 0 {
         let _rw: i64 = nb_index_refuse(lcell, w_rhs);
     }
     let _tw: i64 = nb_mismatch(lcell, w_rhs, nb_tags_differ(nbn_elem_tag(nb_value_dtype(w_base, wb_id, lcell)), nb_value_dtype(w_rhs, s_wv.last_id, lcell)));
@@ -33759,10 +33762,11 @@ pub fn nb_stmt(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
         // the jmp table: the ast_if arm of nb_expr gives a silent const-0 (#171).
         let rhs_node: i64 = ast_child2(node);
         let origin_old: i64 = nb_name_slot(buf, name_leaf, params_addr, n_params, lets, lcell);
+        let shape_old: i64 = nbsh_open(__mind_load_i64(lcell + 8), origin_old);
         if is_any_value_if_expr(rhs_node) == 1 {
             let _mo: i64 = nb_if_read(lcell, rhs_node);
             let sv: NbState = nb_if_value(st, buf, rhs_node, params_addr, n_params, calls, is_entry, jmps, jcell, lets, lcell, srt, loops, lpcell);
-            let _oa: i64 = nb_origin_assignment(lcell, origin_old, sv.last_id) + nb_shape_due(lcell, origin_old, sv.last_id, rhs_node);
+            let _oa: i64 = nb_origin_assignment(lcell, origin_old, sv.last_id) + nb_shape_due(lcell, shape_old, origin_old, sv.last_id, rhs_node);
             let dtblv: i64 = __mind_load_i64(lcell + 8);
             let rhsdtv: i64 = nb_value_dtype(rhs_node, sv.last_id, lcell);
             let _tv: i64 = nb_mismatch(lcell, rhs_node, nb_tags_differ(nb_value_dtype(name_leaf, origin_old, lcell), rhsdtv));
@@ -33788,7 +33792,7 @@ pub fn nb_stmt(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
         }
         let _ab: i64 = nb_bless_bound_div(ast_child2(node), nb_lets_lookup_width(lets, lcell, buf, ast_span_lo(name_leaf), ast_span_hi(name_leaf)));
         let s1: NbState = nb_expr(st, buf, ast_child2(node), params_addr, n_params, calls, lets, lcell);
-        let _oa: i64 = nb_origin_assignment(lcell, origin_old, s1.last_id) + nb_shape_due(lcell, origin_old, s1.last_id, rhs_node);
+        let _oa: i64 = nb_origin_assignment(lcell, origin_old, s1.last_id) + nb_shape_due(lcell, shape_old, origin_old, s1.last_id, rhs_node);
         // The rebound slot gets the type of the value: the call marshals by it.
         let dtbl167: i64 = __mind_load_i64(lcell + 8);
         let rhs_dt167: i64 = nb_value_dtype(rhs_node, s1.last_id, lcell);
@@ -34595,6 +34599,8 @@ pub fn nb_rebind_merges(mt: i64, nmerged: i64, i: i64, lets: i64, lcell: i64, bu
     } else {
         0
     };
+    // No branch changes the shape of the name (nb_shape_due).
+    let _sh: i64 = nbsh_set(dtbl, merge_slot, nbsh_get(dtbl, prior));
     // C2 declared-width driver: inherit the merged var's DECLARED width onto the
     // merge_slot rebind (last-match-wins — a 64 here would disable narrow re-wrap
     // on any assign AFTER the if). All-i64 merges look up 64: heap-table only,
@@ -37560,7 +37566,7 @@ pub fn hm_assign(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i
     }
     let s1: NbState = nb_use(st, buf, ast_child2(node), params_addr, n_params, calls, lets, lcell, 0);
     let old_origin_slot: i64 = nb_name_slot(buf, name_leaf, params_addr, n_params, lets, lcell);
-    let _oa: i64 = nb_origin_assignment(lcell, old_origin_slot, s1.last_id) + nb_shape_due(lcell, old_origin_slot, s1.last_id, ast_child2(node));
+    let _oa: i64 = nb_origin_assignment(lcell, old_origin_slot, s1.last_id) + nb_shape_due(lcell, nbsh_get(__mind_load_i64(lcell + 8), old_origin_slot), old_origin_slot, s1.last_id, ast_child2(node));
     let home: i64 = old_origin_slot;
     if home < 0 {
         let _p2: i64 = hm_poison(lcell);
@@ -42232,9 +42238,13 @@ pub fn nb_origin_set(tbl: i64, id: i64, origin: i64) -> i64 {
     __mind_store_i64(tbl + (cap + id) * 8, origin);
     0
 }
-pub fn nb_origin_copy(tbl: i64, dst: i64, src: i64) -> i64 {
+// The origin of src and `shape`, which is read before the word of dst changes: src can be dst.
+pub fn nb_origin_place(tbl: i64, dst: i64, src: i64, shape: i64) -> i64 {
     let _o: i64 = nb_origin_set(tbl, dst, nb_origin_get(tbl, src));
-    nbsh_set(tbl, dst, nbsh_get(tbl, src))
+    nbsh_set(tbl, dst, shape)
+}
+pub fn nb_origin_copy(tbl: i64, dst: i64, src: i64) -> i64 {
+    nb_origin_place(tbl, dst, src, nbsh_get(tbl, src))
 }
 pub fn nb_origin_require_scalar(lcell: i64, slot: i64) -> i64 {
     if nb_origin_get(__mind_load_i64(lcell + 8), slot) != 0 {
@@ -42301,8 +42311,7 @@ pub fn nb_origin_args_rows(fnode: i64, args: i64, ids: i64, n: i64, buf: i64, lc
         return 0;
     }
     let slot: i64 = __mind_load_i64(ids + i * 8);
-    let due: i64 = nbsh_type(buf, ast_span_lo(ast_child1(p)), ast_span_hi(ast_child1(p)));
-    if nbsh_keeps(due, nbsh_get(__mind_load_i64(lcell + 8), slot)) == 0 {
+    if nbsh_keeps(ast_child2(p), nbsh_get(__mind_load_i64(lcell + 8), slot)) == 0 {
         let _r: i64 = nb_index_refuse(lcell, __mind_load_i64(args + i * 8));
     }
     nb_origin_args_rows(fnode, args, ids, n, buf, lcell, i + 1)
@@ -42388,7 +42397,8 @@ pub fn nb_origin_merge_init(tbl: i64, mt: i64, n: i64, i: i64) -> i64 {
         __mind_store_i64(tbl - 8, 1);
         return 0;
     }
-    __mind_store_i64(tbl + (cap + id) * 8, 2);
+    let kept: i64 = nbsh_get(tbl, id);
+    __mind_store_i64(tbl + (cap + id) * 8, 2 + kept * 256);
     nb_origin_merge_init(tbl, mt, n, i + 1)
 }
 pub fn nb_origin_merge_edge(lcell: i64, tbl: i64, dst: i64, src: i64) -> i64 {
@@ -42404,11 +42414,11 @@ pub fn nb_origin_merge_edge(lcell: i64, tbl: i64, dst: i64, src: i64) -> i64 {
         __mind_store_i64(tbl - 8, 1);
         return 0;
     }
-    if __mind_load_i64(tbl + (cap + dst) * 8) != 2 {
+    if (__mind_load_i64(tbl + (cap + dst) * 8) & 255) != 2 {
         let _same: i64 = nb_origin_assignment(lcell, dst, src);
-        return nbsh_set(tbl, dst, nbsh_meet(nbsh_get(tbl, dst), nbsh_get(tbl, src)));
     }
-    nb_origin_copy(tbl, dst, src)
+    // The other branch can still read the name in this slot, so its shape stays (nb_rebind_merges).
+    nb_origin_place(tbl, dst, src, nbsh_get(tbl, dst))
 }
 pub fn nb_origin_scalar_args(lcell: i64, ids: i64, n: i64, i: i64) -> i64 {
     if i >= n {
@@ -42472,7 +42482,7 @@ pub fn nb_tag_float_params(tbl: i64, buf: i64, params_addr: i64, n_params: i64, 
     let dt: i64 = nbn_type_tag(buf, ast_span_lo(ast_child1(pnode)), ast_span_hi(ast_child1(pnode)));
     let _s: i64 = nb_dtype_tag_slot(tbl, i, dt);
     let _o: i64 = nb_origin_set(tbl, i, nb_origin_type(buf, ast_child1(pnode)));
-    let _sh: i64 = nbsh_set(tbl, i, nbsh_type(buf, ast_span_lo(ast_child1(pnode)), ast_span_hi(ast_child1(pnode))));
+    let _sh: i64 = nbsh_set(tbl, i, ast_child2(pnode));
     nb_tag_float_params(tbl, buf, params_addr, n_params, i + 1)
 }
 

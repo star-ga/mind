@@ -1,0 +1,126 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The shape (nb_array_shape.mind) that a written type gives: `[T; N]`, also behind `&`, and a tuple `(T, U)`. Each
+// other type has the shape 0. The parser asks this for a parameter, whose node keeps the answer.
+// PART RULE: intrinsics and other parts only.
+
+import std.vec;
+import nb_array_shape;
+import nb_emit_core;
+import nb_lex_kinds;
+import nb_parse_node;
+
+// The shape of the type that starts at token p.
+pub fn nbst_shape(toks: Vec, buf: i64, p: i64) -> i64 {
+    let k: i64 = tok_kind(toks, p);
+    if k == tk_amp() {
+        return nbst_shape(toks, buf, p + 1);
+    }
+    if k == tk_lparen() {
+        return nbst_tuple(toks, buf, p);
+    }
+    if k != tk_lbracket() {
+        return 0;
+    }
+    let n: i64 = nbst_count(toks, buf, p);
+    if n < 0 {
+        return 0;
+    }
+    nbsh_new(n, nbst_shape(toks, buf, p + 1), 0)
+}
+
+// The length N of `[T; N]` whose `[` is token p: the language takes a decimal number there and nothing else. Else -1.
+pub fn nbst_count(toks: Vec, buf: i64, p: i64) -> i64 {
+    let at: i64 = nbst_next(toks, p + 1, tk_semi()) + 1;
+    if tok_kind(toks, at - 1) != tk_semi() {
+        return 0 - 1;
+    }
+    if tok_kind(toks, at + 1) != tk_rbracket() {
+        return 0 - 1;
+    }
+    nbst_number(buf, tok_lo(toks, at), tok_hi(toks, at), 0)
+}
+
+// The value of the digits in [lo, hi) behind the value n, or -1 for another text and for 10 digits or more.
+pub fn nbst_number(buf: i64, lo: i64, hi: i64, n: i64) -> i64 {
+    if lo >= hi {
+        return n;
+    }
+    let d: i64 = load_byte(buf, lo) - 48;
+    if (d < 0) as i64 + (d > 9) as i64 + (n > 99999999) as i64 > 0 {
+        return 0 - 1;
+    }
+    nbst_number(buf, lo + 1, hi, n * 10 + d)
+}
+
+// The first token from p on that has the kind `want`, or closes a bracket, outside of each inner bracket.
+pub fn nbst_next(toks: Vec, p0: i64, want: i64) -> i64 {
+    let mut p: i64 = p0;
+    let mut deep: i64 = 0;
+    let mut on: i64 = 1;
+    while on == 1 {
+        let k: i64 = tok_kind(toks, p);
+        let step: i64 = nbst_step(k);
+        if at_eof(toks, p) == 1 {
+            on = 0;
+        }
+        if deep == 0 {
+            if k == want {
+                on = 0;
+            }
+        }
+        if deep + step < 0 {
+            on = 0;
+        }
+        deep = deep + step;
+        p = p + on;
+    }
+    p
+}
+
+pub fn nbst_step(k: i64) -> i64 {
+    if (k == tk_lparen()) as i64 + (k == tk_lbracket()) as i64 + (k == tk_lt()) as i64 > 0 {
+        return 1;
+    }
+    if (k == tk_rparen()) as i64 + (k == tk_rbracket()) as i64 + (k == tk_gt()) as i64 > 0 {
+        return 0 - 1;
+    }
+    if k == tk_shr() {
+        return 0 - 2;
+    }
+    0
+}
+
+// The tuple type whose `(` is token p. `(T)` is T.
+pub fn nbst_tuple(toks: Vec, buf: i64, p: i64) -> i64 {
+    let n: i64 = nbst_parts(toks, p + 1, 1);
+    if n == 1 {
+        return nbst_shape(toks, buf, p + 1);
+    }
+    let list: i64 = __mind_alloc(n * 8);
+    let mut elem: i64 = 0;
+    let mut i: i64 = 0;
+    let mut q: i64 = p + 1;
+    while i < n {
+        let own: i64 = nbst_shape(toks, buf, q);
+        __mind_store_i64(list + i * 8, own);
+        if i == 0 {
+            elem = own;
+        }
+        elem = nbsh_meet(elem, own);
+        q = nbst_next(toks, q, tk_comma()) + 1;
+        i = i + 1;
+    }
+    nbsh_new(n, elem, list)
+}
+
+// How many types stand from token p on, `n` counts the one at p.
+pub fn nbst_parts(toks: Vec, p: i64, n: i64) -> i64 {
+    let e: i64 = nbst_next(toks, p, tk_comma());
+    if tok_kind(toks, e) != tk_comma() {
+        return n;
+    }
+    nbst_parts(toks, e + 1, n + 1)
+}

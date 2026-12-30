@@ -14,7 +14,12 @@
 //
 // The shape stands in the high part of the word that holds the origin of a slot (nb_origin_get).
 // A shape: word 0 the number of elements, word 1 the shape of each element or 0, word 2 for a tuple the list
-// of the shapes of its elements, else 0.
+// of the shapes of its elements, else 0. Word 3: a shape that is the same as this one, or 0 (nbsh_root).
+//
+// WHERE THE SHAPE OF A NAME CHANGES ITS SLOT. A loop gives a name the slot of its last value in the body, before the
+// body is lowered. So an assignment looks at the shape in front of its value (nbsh_open, nbsh_now), the end of the
+// loop puts back the shapes of its beginning (nbsh_list_of, nbsh_put_back), and the slot where two branches of an
+// `if` meet takes the shape that the name had in front of the `if` (nb_rebind_merges): no branch can change it.
 // PART RULE: intrinsics and other parts only.
 
 import nb_ast;
@@ -57,11 +62,21 @@ pub fn nbsh_place(tbl: i64, id: i64) -> i64 {
 }
 
 pub fn nbsh_new(n: i64, elem: i64, list: i64) -> i64 {
-    let s: i64 = __mind_alloc(24);
+    let s: i64 = __mind_alloc(32);
     __mind_store_i64(s, n);
     __mind_store_i64(s + 8, elem);
     __mind_store_i64(s + 16, list);
+    __mind_store_i64(s + 24, 0);
     s
+}
+
+// Shapes that were found the same have one root, so no pair is walked two times.
+pub fn nbsh_root(s: i64) -> i64 {
+    let mut r: i64 = s;
+    while __mind_load_i64(r + 24) != 0 {
+        r = __mind_load_i64(r + 24);
+    }
+    r
 }
 
 // 1 when two shapes are the same, also when both are not known.
@@ -75,29 +90,36 @@ pub fn nbsh_same(a: i64, b: i64) -> i64 {
     if b == 0 {
         return 0;
     }
-    if __mind_load_i64(a) != __mind_load_i64(b) {
-        return 0;
-    }
-    if nbsh_same(__mind_load_i64(a + 8), __mind_load_i64(b + 8)) == 0 {
-        return 0;
-    }
-    nbsh_same_list(__mind_load_i64(a + 16), __mind_load_i64(b + 16), __mind_load_i64(a))
-}
-
-pub fn nbsh_same_list(a: i64, b: i64, n: i64) -> i64 {
-    if a == b {
+    let ra: i64 = nbsh_root(a);
+    let rb: i64 = nbsh_root(b);
+    if ra == rb {
         return 1;
     }
-    if a == 0 {
+    if nbsh_same_parts(ra, rb) == 0 {
         return 0;
     }
-    if b == 0 {
+    __mind_store_i64(rb + 24, ra);
+    1
+}
+
+// Two tuples are compared element by element, two arrays by their one element, up to the first difference.
+pub fn nbsh_same_parts(a: i64, b: i64) -> i64 {
+    let n: i64 = __mind_load_i64(a);
+    if n != __mind_load_i64(b) {
         return 0;
+    }
+    let la: i64 = __mind_load_i64(a + 16);
+    let lb: i64 = __mind_load_i64(b + 16);
+    if la * lb == 0 {
+        if la + lb != 0 {
+            return 0;
+        }
+        return nbsh_same(__mind_load_i64(a + 8), __mind_load_i64(b + 8));
     }
     let mut i: i64 = 0;
     let mut ok: i64 = 1;
-    while i < n {
-        ok = ok * nbsh_same(__mind_load_i64(a + i * 8), __mind_load_i64(b + i * 8));
+    while i < n * ok {
+        ok = nbsh_same(__mind_load_i64(la + i * 8), __mind_load_i64(lb + i * 8));
         i = i + 1;
     }
     ok
@@ -117,6 +139,81 @@ pub fn nbsh_keeps(old: i64, now: i64) -> i64 {
         return 1;
     }
     nbsh_same(old, now)
+}
+
+// 1 when a value of the shape `now` can be stored into element k of an array of the shape `shape`. At an index
+// that only the run knows (-1) it has to fit each element of a tuple.
+pub fn nbsh_takes(shape: i64, k: i64, now: i64) -> i64 {
+    if shape == 0 {
+        return 1;
+    }
+    let list: i64 = __mind_load_i64(shape + 16);
+    if list == 0 {
+        return nbsh_keeps(__mind_load_i64(shape + 8), now);
+    }
+    if k >= 0 {
+        return nbsh_keeps(nbsh_elem(shape, k), now);
+    }
+    let mut i: i64 = 0;
+    let mut ok: i64 = 1;
+    while i < __mind_load_i64(shape) * ok {
+        ok = nbsh_keeps(__mind_load_i64(list + i * 8), now);
+        i = i + 1;
+    }
+    ok
+}
+
+// The shape of the slot `id` in front of a new value, or 0. The slot gets a twin of it: when the value takes the same
+// slot and the twin is still there, the value has set no shape.
+pub fn nbsh_open(tbl: i64, id: i64) -> i64 {
+    let s: i64 = nbsh_get(tbl, id);
+    if s == 0 {
+        return 0;
+    }
+    let twin: i64 = nbsh_new(__mind_load_i64(s), __mind_load_i64(s + 8), __mind_load_i64(s + 16));
+    __mind_store_i64(twin + 24, nbsh_root(s));
+    let _t: i64 = nbsh_set(tbl, id, twin);
+    twin
+}
+
+// The shape of the value `node` in `slot`, behind nbsh_open(tbl, old) = was. A name has the slot of its own value, and
+// an `if` sets the shape of its slot.
+pub fn nbsh_now(tbl: i64, was: i64, old: i64, slot: i64, node: i64) -> i64 {
+    let now: i64 = nbsh_get(tbl, slot);
+    if slot != old {
+        return now;
+    }
+    if now != was {
+        return now;
+    }
+    if ast_kind(node) == ast_ident() {
+        return now;
+    }
+    if ast_kind(node) == ast_if() {
+        return now;
+    }
+    0
+}
+
+// The slot (word 3) of each of the n rows of 4 words at `rows` (the names that a loop carries), and its shape.
+pub fn nbsh_list_of(tbl: i64, rows: i64, n: i64) -> i64 {
+    let l: i64 = __mind_alloc(n * 16 + 8);
+    let mut i: i64 = 0;
+    while i < n {
+        let id: i64 = __mind_load_i64(rows + i * 32 + 24);
+        __mind_store_i64(l + i * 16, id);
+        __mind_store_i64(l + i * 16 + 8, nbsh_get(tbl, id));
+        i = i + 1;
+    }
+    l
+}
+pub fn nbsh_put_back(tbl: i64, l: i64, n: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < n {
+        let _s: i64 = nbsh_set(tbl, __mind_load_i64(l + i * 16), __mind_load_i64(l + i * 16 + 8));
+        i = i + 1;
+    }
+    0
 }
 
 // Element i of the literal `lit` stands in `slot`: the shape of the array in `ptr`. Rows of two shapes give 0.
@@ -166,107 +263,6 @@ pub fn nbsh_elem(shape: i64, k: i64) -> i64 {
         return 0;
     }
     __mind_load_i64(list + k * 8)
-}
-
-// The shape of the written type in [lo, hi): `[T; N]` with a number N, else 0.
-pub fn nbsh_type(buf: i64, lo: i64, hi: i64) -> i64 {
-    let a: i64 = nbsh_word(buf, lo, hi);
-    if a >= hi {
-        return 0;
-    }
-    if load_byte(buf, a) != 91 {
-        return 0;
-    }
-    let semi: i64 = nbsh_semi(buf, a + 1, hi);
-    if semi >= hi {
-        return 0;
-    }
-    let n: i64 = nbsh_number(buf, nbsh_word(buf, semi + 1, hi), hi);
-    if n < 0 {
-        return 0;
-    }
-    nbsh_new(n, nbsh_type(buf, a + 1, semi), 0)
-}
-
-pub fn nbsh_word(buf: i64, lo: i64, hi: i64) -> i64 {
-    let mut p: i64 = lo;
-    while nbsh_blank(buf, p, hi) == 1 {
-        p = p + 1;
-    }
-    p
-}
-
-pub fn nbsh_blank(buf: i64, p: i64, hi: i64) -> i64 {
-    if p >= hi {
-        return 0;
-    }
-    if load_byte(buf, p) > 32 {
-        return 0;
-    }
-    1
-}
-
-// The place of the `;` that belongs to the bracket in front of lo, or hi.
-pub fn nbsh_semi(buf: i64, lo: i64, hi: i64) -> i64 {
-    let mut p: i64 = lo;
-    let mut deep: i64 = 0;
-    let mut at: i64 = hi;
-    while p < hi {
-        let c: i64 = load_byte(buf, p);
-        if c == 91 {
-            deep = deep + 1;
-        }
-        if c == 93 {
-            deep = deep - 1;
-        }
-        if c == 59 {
-            if deep == 0 {
-                if at == hi {
-                    at = p;
-                }
-            }
-        }
-        p = p + 1;
-    }
-    at
-}
-
-// The decimal number at p, up to a blank or `]`; -1 for each other text.
-pub fn nbsh_number(buf: i64, p0: i64, hi: i64) -> i64 {
-    let mut p: i64 = p0;
-    let mut n: i64 = 0;
-    while nbsh_digit(buf, p, hi) == 1 {
-        n = n * 10 + load_byte(buf, p) - 48;
-        p = p + 1;
-    }
-    let e: i64 = nbsh_word(buf, p, hi);
-    if p == p0 {
-        return 0 - 1;
-    }
-    if p - p0 > 9 {
-        return 0 - 1;
-    }
-    if e >= hi {
-        return 0 - 1;
-    }
-    if load_byte(buf, e) != 93 {
-        return 0 - 1;
-    }
-    n
-}
-
-pub fn nbsh_digit(buf: i64, p: i64, hi: i64) -> i64 {
-    if p >= hi {
-        return 0;
-    }
-    let c: i64 = load_byte(buf, p);
-    if c < 48 {
-        return 0;
-    }
-    if c > 57 {
-        return 0;
-    }
-    1
 }
 
 // The word of an enum value that a `match` reads (ast_new_payload_word): the compiler makes the index, and such a

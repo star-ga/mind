@@ -5,6 +5,7 @@
 // Item parsers: struct, const, type alias, extern block, fn, parameters and `use`.
 
 import std.vec;
+import nb_array_shape_type;
 import nb_ast;
 import nb_const_zero;
 import nb_lex_kinds;
@@ -243,6 +244,8 @@ pub fn parse_params_rest(toks: Vec, pos: i64, buf: i64, acc: Vec) -> ParseResult
     let t_hi: i64 = tok_hi(toks, t_end - 1);
     let n_ty: i64 = ast_new_leaf(ast_ident(), t_lo, t_hi);
     let p: i64 = ast_new_param(n_lo, t_hi, n_name, n_ty);
+    // Word 5: the lengths that the type tells (nb_array_shape.mind).
+    __mind_store_i64(p + 40, nbst_shape(toks, buf, pos + 2));
     let new_acc: Vec = vec_push(acc, p);
     // A generic param type (`xs: array<i64>`, `m: map<i64, Value>`) spans more than
     // one token: the base type is at pos+2 and, when the next token is `<`, the
