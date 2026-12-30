@@ -1,15 +1,19 @@
 // FIRES. No round reaches the inner loop, and the value would divide by zero: no value is made ahead.
 fn sum(at: i64, n: i64) -> i64 {
     let mut s = 1469598103934665603;
-    for i in 0..n { s = (s ^ (__mind_load_i8(at + i) & 255)) * 1099511628211; }
+    for i in 0..n {
+        s = (s ^ (__mind_load_i8(at + i) & 255)) * 1099511628211;
+    }
     return s;
 }
 fn run(at: i64, w: i64, h: i64, d: i64) {
     for x in 0..w {
-        if x >= 0 { continue; }
+        if x >= 0 {
+            continue
+        }
         for y in 0..h {
             let v = (y * 1000 + 7) / d % 251 + (y * 77) / (d + 5) % 3;
-            __mind_store_i8(at + y * w + x, v);
+            __mind_store_i8(at + y * w + x, v)
         }
     }
 }

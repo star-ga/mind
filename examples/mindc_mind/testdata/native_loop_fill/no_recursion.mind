@@ -2,12 +2,16 @@
 // through `back`, so a table in their frames would end the room for the stack.
 fn table(n: i64) -> i64 {
     let t = __mind_alloc(n);
-    for i in 0..n { __mind_store_i8(t + i, (i * 73 + i / 192 * 149) % 251); }
+    for i in 0..n {
+        __mind_store_i8(t + i, (i * 73 + i / 192 * 149) % 251)
+    }
     return t;
 }
 fn walk(t: i64, n: i64, d: i64) -> i64 {
     let mut s = d;
-    if d > 0 { s = walk(t, n, d - 1); }
+    if d > 0 {
+        s = walk(t, n, d - 1);
+    }
     for i in 0..n {
         let k = (i / 3 + d) & 63;
         let a = (((__mind_load_i8(t + k * 64) & 255) * 9 + 4) ^ 77) * 5 + k * 3 - ((k ^ 21) * 7 + 9);
@@ -17,7 +21,9 @@ fn walk(t: i64, n: i64, d: i64) -> i64 {
     return s;
 }
 fn back(t: i64, n: i64, d: i64) -> i64 {
-    if d == 0 { return 5; }
+    if d == 0 {
+        return 5;
+    }
     let s = down(t, n, d - 1);
     return s ^ d;
 }

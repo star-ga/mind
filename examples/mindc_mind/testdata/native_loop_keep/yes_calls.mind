@@ -1,13 +1,17 @@
 // FIRES. The rest of the inner loop calls a function that loads, stores and prints: no name of the value is in reach of it.
 fn sum(at: i64, n: i64) -> i64 {
     let mut s = 1469598103934665603;
-    for i in 0..n { s = (s ^ (__mind_load_i8(at + i) & 255)) * 1099511628211; }
+    for i in 0..n {
+        s = (s ^ (__mind_load_i8(at + i) & 255)) * 1099511628211;
+    }
     return s;
 }
 fn step(cell: i64, v: i64) -> i64 {
     let old = __mind_load_i64(cell);
     __mind_store_i64(cell, old * 31 + v);
-    if old % 1000 == 7 { print("cell ", old, "\n"); }
+    if old % 1000 == 7 {
+        print("cell ", old, "\n");
+    }
     return old;
 }
 fn run(cell: i64, w: i64, h: i64, size: i64) -> i64 {
@@ -22,7 +26,10 @@ fn run(cell: i64, w: i64, h: i64, size: i64) -> i64 {
     return n;
 }
 fn main() -> i64 {
-    let cell = __mind_alloc(8); __mind_store_i64(cell, 1);
-    let a = run(cell, 40, 30, 37); print(a, " "); print(__mind_load_i64(cell), "\n");
+    let cell = __mind_alloc(8);
+    __mind_store_i64(cell, 1);
+    let a = run(cell, 40, 30, 37);
+    print(a, " ");
+    print(__mind_load_i64(cell), "\n");
     return 0;
 }

@@ -1,27 +1,33 @@
 // FIRES with the loops of the tree: the value is an f64, with -0.0 and a NaN from the factor.
 fn sum(at: i64, n: i64) -> i64 {
     let mut s = 1469598103934665603;
-    for i in 0..n { s = (s ^ (__mind_load_i8(at + i) & 255)) * 1099511628211; }
+    for i in 0..n {
+        s = (s ^ (__mind_load_i8(at + i) & 255)) * 1099511628211;
+    }
     return s;
 }
 fn fill(t: i64) {
-    for i in 0..70000 { __mind_store_i8(t + i, (i * 73 + i / 192 * 149) % 256); }
+    for i in 0..70000 {
+        __mind_store_i8(t + i, (i * 73 + i / 192 * 149) % 256)
+    }
 }
 fn run(at: i64, src: i64, y0: i64, y1: i64, w: i64, x: i64, p: f64, g: f64, f: f64, h: f64) -> i64 {
-    let mut pos = p; let mut last = 1;
+    let mut pos = p;
+    let mut last = 1;
     for y in y0..y1 {
         let i = (pos as i64) % 64 * 192;
         pos = pos + g;
         let v0 = (__mind_load_i8(src + i) as f64) * (0.0 - f) + (__mind_load_i8(src + i + 1) as f64) * h;
-        __mind_store_i64(at + (y * w + x) * 8, __mind_f64_to_bits(v0));
+        __mind_store_i64(at + (y * w + x) * 8, __mind_f64_to_bits(v0))
     }
     return last * 31 + __mind_f64_to_bits(pos);
 }
 fn go(what: i64, off: i64, y0: i64, n: i64, w: i64, p: f64, g: f64, f: f64) {
-    let t = __mind_alloc(70000); fill(t);
+    let t = __mind_alloc(70000);
+    fill(t);
     let last = run(t + off, t + 13000, y0, y0 + n, w, 2, p, g, f, f * 0.5);
     print(what, " ", last, " ", sum(t, 70000), "\n");
-    __mind_free(t);
+    __mind_free(t)
 }
 fn main() -> i64 {
     let nan = __mind_bits_to_f64(9221120237041090560);

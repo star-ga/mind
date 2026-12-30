@@ -9,12 +9,17 @@ fn run(at: i64, t: i64, n: i64, p: f64, g: f64, f: f64, z: i64) {
         let v1 = ((__mind_load_i8(t + i + 1) as f64) * f) as i64;
         let v2 = ((__mind_load_i8(t + i + 2) as f64) * f) as i64;
         let dead = __mind_load_i64(z + i);
-        __mind_store_i8(at + y * 3, v0); __mind_store_i8(at + y * 3 + 1, v1); __mind_store_i8(at + y * 3 + 2, v2);
+        __mind_store_i8(at + y * 3, v0);
+        __mind_store_i8(at + y * 3 + 1, v1);
+        __mind_store_i8(at + y * 3 + 2, v2)
     }
 }
 fn main() -> i64 {
-    let t = __mind_alloc(12288); let at = __mind_alloc(4000);
-    run(at, t, 100, 0.0, 0.3, 0.7, t); print("a\n");
-    run(at, t, 100, 0.0, 0.3, 0.7, 8); print("b\n");
+    let t = __mind_alloc(12288);
+    let at = __mind_alloc(4000);
+    run(at, t, 100, 0.0, 0.3, 0.7, t);
+    print("a\n");
+    run(at, t, 100, 0.0, 0.3, 0.7, 8);
+    print("b\n");
     return 0;
 }

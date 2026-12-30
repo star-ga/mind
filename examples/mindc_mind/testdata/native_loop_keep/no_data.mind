@@ -1,7 +1,9 @@
 // DOES NOT FIRE: the value depends on data of the loop, not on the counter alone: such a value would make an address or a time from data.
 fn sum(at: i64, n: i64) -> i64 {
     let mut s = 1469598103934665603;
-    for i in 0..n { s = (s ^ (__mind_load_i8(at + i) & 255)) * 1099511628211; }
+    for i in 0..n {
+        s = (s ^ (__mind_load_i8(at + i) & 255)) * 1099511628211;
+    }
     return s;
 }
 fn run(at: i64, w: i64, h: i64, key: i64) {
@@ -9,13 +11,16 @@ fn run(at: i64, w: i64, h: i64, key: i64) {
         for y in 0..h {
             let c = __mind_load_i8(key + y) & 255;
             let v = (c * 1000 + y) / 17 % 251 + (c * 77 + y) / 13;
-            __mind_store_i8(at + y * w + x, v);
+            __mind_store_i8(at + y * w + x, v)
         }
     }
 }
 fn main() -> i64 {
-    let at = __mind_alloc(20 * 30); let key = __mind_alloc(30);
-    for k in 0..30 { __mind_store_i8(key + k, k * 37); }
+    let at = __mind_alloc(20 * 30);
+    let key = __mind_alloc(30);
+    for k in 0..30 {
+        __mind_store_i8(key + k, k * 37)
+    }
     run(at, 20, 30, key);
     print(sum(at, 600), "\n");
     return 0;

@@ -1,27 +1,40 @@
 // DOES NOT FIRE: a name is declared again inside of a loop, which the driver refuses (native.loop_body_shadow). the second loop counts with a name from in front of the rows, which gets another start behind them.
 fn draw(img: i64, tex: i64, h: i64) {
     for x in 0..12 + 0 {
-        if x == 11 { continue; }
+        if x == 11 {
+            continue
+        }
         let mut y = 0;
         for y in 0..h {
             let k = (y * 64) / h;
-            if k < 0 { continue; }
-            if k > 63 { continue; }
+            if k < 0 {
+                continue
+            }
+            if k > 63 {
+                continue
+            }
             let c = __mind_load_i64(tex + k * 64);
             let o = (y * 12 + x) * 3;
             __mind_store_i8(img + o, c);
             __mind_store_i8(img + o + 1, c >> 8);
-            __mind_store_i8(img + o + 2, c >> 16);
+            __mind_store_i8(img + o + 2, c >> 16)
         }
         y = 5;
-        while y < h { __mind_store_i8(tex + y * 64, x + 1); y = y + 1; }
+        while y < h {
+            __mind_store_i8(tex + y * 64, x + 1);
+            y = y + 1;
+        }
     }
 }
 fn main() -> i64 {
     let m = __mind_alloc(20000);
-    for i in 0..20000 { __mind_store_i8(m + i, 100); }
+    for i in 0..20000 {
+        __mind_store_i8(m + i, 100)
+    }
     draw(m, m + 10000, 64);
-    for x in 0..11 { print(__mind_load_i8(m + (8 * 12 + x) * 3), " "); }
+    for x in 0..11 {
+        print(__mind_load_i8(m + (8 * 12 + x) * 3), " ");
+    }
     print("\n");
     return 0;
 }

@@ -1,31 +1,77 @@
 // A value that stands again in a block has one name: a quotient, a rest, a product, a sum with one of them inside, also when an arm, a loop or a value of an `if` reads it.
 fn boxes(w: i64, h: i64, top: i64) -> i64 {
     let mut s: i64 = 7;
-    s = s * 31 + ((top - w / 77) ^ (top + w / 77)); s = s * 31 + (top + h * 2 / 1201) - (top - w / 77);
-    s = s * 31 + (top + h * 2 / 1201) * 3 + w / 77; s = s ^ (top - w / 77) ^ (top + h * 2 / 1201);
-    for i in 0..3 { s = s * 5 + w / 77 + i; if i % 2 == 0 { s = s - h * 2 / 1201; } }
+    s = s * 31 + ((top - w / 77) ^ (top + w / 77));
+    s = s * 31 + (top + h * 2 / 1201) - (top - w / 77);
+    s = s * 31 + (top + h * 2 / 1201) * 3 + w / 77;
+    s = s ^ (top - w / 77) ^ (top + h * 2 / 1201);
+    for i in 0..3 {
+        s = s * 5 + w / 77 + i;
+        if i % 2 == 0 {
+            s = s - h * 2 / 1201;
+        }
+    }
     return s;
 }
 fn rests(x: i64, y: i64) -> i64 {
-    let a = if x % 1301 == 3 || x % 1301 == 28 { y * x * 1401 } else { 1 - x % 1301 };
-    let b = if y > 0 { let c = y / 1501; c * 3 + y / 1501 * a } else { y % 1501 - y % 1501 * 7 + y / 1501 };
+    let a = if x % 1301 == 3 || x % 1301 == 28 {
+        y * x * 1401
+    } else {
+        1 - x % 1301
+    };
+    let b = if y > 0 {
+        let c = y / 1501;
+        c * 3 + y / 1501 * a
+    } else {
+        y % 1501 - y % 1501 * 7 + y / 1501
+    };
     return a * 7 + b + x % 1301 + (x + y * 1601) * 5 - (x + y * 1601) / 3 + (x + y * 1601) % 9;
 }
 // The product of two f64 has the bits of its first place, a NaN with a load too.
 fn floats(p: i64, a: f64, b: f64, c: f64) -> i64 {
-    __mind_store_i64(p, __mind_f64_to_bits(a * b + c)); __mind_store_i64(p + 8, __mind_f64_to_bits(a * b - c)); __mind_store_i64(p + 16, __mind_f64_to_bits(a * b * (a * b)));
+    __mind_store_i64(p, __mind_f64_to_bits(a * b + c));
+    __mind_store_i64(p + 8, __mind_f64_to_bits(a * b - c));
+    __mind_store_i64(p + 16, __mind_f64_to_bits(a * b * (a * b)));
     return __mind_load_i64(p) * 31 + __mind_load_i64(p + 8) * 7 + __mind_load_i64(p + 16);
 }
 // `x = VALUE` is the last statement that reads the old x. A value over a value: the larger one comes first.
 fn ends(n: i64, y: i64) -> i64 {
-    let mut x = n; let mut h: i64 = 3;
-    for i in 0..4 { h = h * 9 + x / 1701 + (y - x / 1701 * 5); x = x / 1701 * 3 + (y - x / 1701 * 5) + x % 1701; h = h ^ (x / 1701); }
+    let mut x = n;
+    let mut h: i64 = 3;
+    for i in 0..4 {
+        h = h * 9 + x / 1701 + (y - x / 1701 * 5);
+        x = x / 1701 * 3 + (y - x / 1701 * 5) + x % 1701;
+        h = h ^ (x / 1701);
+    }
     return h + x;
 }
 fn main() -> i64 {
-    let p = __mind_alloc(24); let nan = __mind_bits_to_f64(0 - 2251799813685231); let inf = 1.0 / 0.0; let big: i64 = 9223372036854775807;
-    let mut t = boxes(1234567, 0 - 98765, 40); print(t); t = t * 7 + boxes(0 - big - 1, big, big); print(t);
-    for k in 0..3 { let x = if k == 0 { 1304 } else if k == 1 { 0 - 98765432109 } else { big }; t = t * 31 + rests(x, 5 - x) + rests(0 - x, x / 2); print(t); t = t + ends(x, k * 1000 - 1); print(t); }
-    t = t ^ floats(p, nan, 2.0, 1.0); print(t); t = t * 5 + floats(p, 2.0, nan, nan); print(t); t = t * 5 + floats(p, inf, 0.0, 1.0) - floats(p, 1.5, 0.0 - 0.0, 0.0); print(t);
+    let p = __mind_alloc(24);
+    let nan = __mind_bits_to_f64(0 - 2251799813685231);
+    let inf = 1.0 / 0.0;
+    let big: i64 = 9223372036854775807;
+    let mut t = boxes(1234567, 0 - 98765, 40);
+    print(t);
+    t = t * 7 + boxes(0 - big - 1, big, big);
+    print(t);
+    for k in 0..3 {
+        let x = if k == 0 {
+            1304
+        } else if k == 1 {
+            0 - 98765432109
+        } else {
+            big
+        };
+        t = t * 31 + rests(x, 5 - x) + rests(0 - x, x / 2);
+        print(t);
+        t = t + ends(x, k * 1000 - 1);
+        print(t);
+    }
+    t = t ^ floats(p, nan, 2.0, 1.0);
+    print(t);
+    t = t * 5 + floats(p, 2.0, nan, nan);
+    print(t);
+    t = t * 5 + floats(p, inf, 0.0, 1.0) - floats(p, 1.5, 0.0 - 0.0, 0.0);
+    print(t);
     return ((t % 113) + 113) % 113;
 }

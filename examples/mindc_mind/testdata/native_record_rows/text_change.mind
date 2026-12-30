@@ -2,7 +2,10 @@ import std.string;
 
 // A change of a text whose result goes back to its own name, a local of the function. Each other
 // holder of the text stands behind the last change. Each line is what the MLIR route prints.
-struct Page { title: i64, body: i64 }
+struct Page {
+    title: i64,
+    body: i64,
+}
 
 fn count(n: i64) -> String {
     let mut s: String = string_push_i64("n=", n);
@@ -65,7 +68,11 @@ fn main() -> i64 {
     }
     print(shown(g) + shown(b));
     let p = Page { title: string_len(a), body: string_len(b) };
-    let e: String = if p.title > 4 { string_push_byte("ab", 99) } else { "bench" };
+    let e: String = if p.title > 4 {
+        string_push_byte("ab", 99)
+    } else {
+        "bench"
+    };
     print(shown(e));
     print(string_eq(e, "abc"));
     return string_get_byte(a, 0) + p.body;

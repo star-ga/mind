@@ -9,10 +9,10 @@ fn walk(start: i64) -> i64 {
         hops = hops + 1;
         if hops == 3 {
             seen = seen + n;
-            continue;
+            continue
         }
         if hops == 8 {
-            break;
+            break
         }
         n = next;
     }

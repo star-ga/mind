@@ -35,7 +35,11 @@ fn mix(n: i64, y: f64) -> i64 {
     (a + b * 3 + c * 5 + d * 7 + e * 11 + f * 13 + g * 17 + h * 19 + k * 23 + l * 29 + m * 31 + o * 37 + (x as i64)) & 127
 }
 fn main(argc: i64, argv: i64) -> i64 {
-    let s: i64 = if argc > 1 { __mind_load_i64(argv + 8) } else { 0 };
+    let s: i64 = if argc > 1 {
+        __mind_load_i64(argv + 8)
+    } else {
+        0
+    };
     let mut n: i64 = 0;
     let mut p: i64 = s;
     while (__mind_load_i8(p) & 255) > 47 {

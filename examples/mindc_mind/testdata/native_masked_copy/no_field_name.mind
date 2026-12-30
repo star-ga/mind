@@ -1,25 +1,65 @@
 // Stays as written. A `let` has the name of the parameter.
-struct Look { far: f64, n: i64, hit: f64, fall: f64 }
-fn look(a: i64) -> Look { return Look { far: 1.5, n: a, hit: 0.0, fall: 2.0 }; }
+struct Look {
+    far: f64,
+    n: i64,
+    hit: f64,
+    fall: f64,
+}
+fn look(a: i64) -> Look {
+    return Look { far: 1.5, n: a, hit: 0.0, fall: 2.0 };
+}
 fn draw(at: i64, w: i64, rgb: i64, mask: i64, e: Look, x0: i64, x1: i64, y0: i64, y1: i64, top: i64, size: i64, fog: f64, n: i64) {
-    for z in 0..1 { let e = Look { far: 0.0, n: n, hit: 1.0, fall: 0.0 }; __mind_store_i8(at, e.n); }
+    for z in 0..1 {
+        let e = Look { far: 0.0, n: n, hit: 1.0, fall: 0.0 };
+        __mind_store_i8(at, e.n)
+    }
     for x in x0..x1 {
         let sx = x / 3;
-        if sx < 0 || sx >= 64 { continue; }
+        if sx < 0 || sx >= 64 {
+            continue
+        }
         for y in y0..y1 {
             let k = (((y - top) as f64) * 64.0 / (size as f64)) as i64;
             let i = k * 64 + sx;
-            if k < 0 || k >= 64 || __mind_load_i8(mask + i) == 0 { continue; }
-            let s = rgb + i * 3; let d = (y * w + x) * 3;
-            if e.hit > 0.0 { __mind_store_i8(at + d + 0, 255); __mind_store_i8(at + d + 1, __mind_load_i8(s + 1) / 3); __mind_store_i8(at + d + 2, __mind_load_i8(s + 2) / 3); } else { __mind_store_i8(at + d + 0, ((__mind_load_i8(s + 0) as f64) * fog) as i64); __mind_store_i8(at + d + 1, ((__mind_load_i8(s + 1) as f64) * fog) as i64); __mind_store_i8(at + d + 2, ((__mind_load_i8(s + 2) as f64) * fog) as i64); }
+            if k < 0 || k >= 64 || __mind_load_i8(mask + i) == 0 {
+                continue
+            }
+            let s = rgb + i * 3;
+            let d = (y * w + x) * 3;
+            if e.hit > 0.0 {
+                __mind_store_i8(at + d + 0, 255);
+                __mind_store_i8(at + d + 1, __mind_load_i8(s + 1) / 3);
+                __mind_store_i8(at + d + 2, __mind_load_i8(s + 2) / 3)
+            } else {
+                __mind_store_i8(at + d + 0, ((__mind_load_i8(s + 0) as f64) * fog) as i64);
+                __mind_store_i8(at + d + 1, ((__mind_load_i8(s + 1) as f64) * fog) as i64);
+                __mind_store_i8(at + d + 2, ((__mind_load_i8(s + 2) as f64) * fog) as i64)
+            }
         }
     }
 }
-fn sum(at: i64, n: i64) -> i64 { let mut s = 1469598103934665603; for i in 0..n / 8 { s = (s ^ __mind_load_i64(at + i * 8)) * 1099511628211; } return s; }
+fn sum(at: i64, n: i64) -> i64 {
+    let mut s = 1469598103934665603;
+    for i in 0..n / 8 {
+        s = (s ^ __mind_load_i64(at + i * 8)) * 1099511628211;
+    }
+    return s;
+}
 fn main() -> i64 {
-    let m = __mind_alloc(300064); let z = 0.0; let b = look(3); let hot = Look { far: 0.5, n: 1, hit: 1.0, fall: 0.25 }; let mut r = 7;
-    for i in 0..300000 / 8 { r = r * 6364136223846793005 + 1442695040888963407; __mind_store_i64(m + i * 8, r ^ (r >> 29)); }
-    for i in 0..4096 { if i % 5 < 3 { __mind_store_i8(m + 20000 + i, 0); } }
+    let m = __mind_alloc(300064);
+    let z = 0.0;
+    let b = look(3);
+    let hot = Look { far: 0.5, n: 1, hit: 1.0, fall: 0.25 };
+    let mut r = 7;
+    for i in 0..300000 / 8 {
+        r = r * 6364136223846793005 + 1442695040888963407;
+        __mind_store_i64(m + i * 8, r ^ (r >> 29))
+    }
+    for i in 0..4096 {
+        if i % 5 < 3 {
+            __mind_store_i8(m + 20000 + i, 0)
+        }
+    }
     __mind_store_i64(m + 16000, 0);
     draw(m + 200000, 24, m + 90000, m + 20000, b, 0, 24, 0, 90, 3, 80, 0.7, 1);
     print(sum(m, 300000), "\n");

@@ -1,25 +1,43 @@
 // FIRES. A name of the colour changes at each column.
 fn draw(img: i64, tex: i64, w: i64, h: i64, size: i64, z: i64) {
-    
+
     for x in 0..w * 1 {
-        if x == 99 { continue; }
+        if x == 99 {
+            continue
+        }
         let t = x * 8;
         for y in 0..h {
-                let k = (y * 64) / size;
-                if k < 0 { continue; }
-                if k > 63 { continue; }
-                let o = (y * w + x) * 3; assert((o as u64) <= (573 as u64));
-                let c = __mind_load_i64(z + k * 64 + t);
-                __mind_store_i8(img + o, c); __mind_store_i8(img + o + 1, c); __mind_store_i8(img + o + 2, c);
+            let k = (y * 64) / size;
+            if k < 0 {
+                continue
             }
+            if k > 63 {
+                continue
+            }
+            let o = (y * w + x) * 3;
+            assert ((o as u64) <= (573 as u64));
+            let c = __mind_load_i64(z + k * 64 + t);
+            __mind_store_i8(img + o, c);
+            __mind_store_i8(img + o + 1, c);
+            __mind_store_i8(img + o + 2, c)
+        }
     }
 }
 fn main() -> i64 {
-    let img = __mind_alloc(576); let tex = __mind_alloc(4104); let z = __mind_alloc(4104);
-    for i in 0..576 { __mind_store_i8(img + i, 0); }
-    for i in 0..4104 { __mind_store_i8(tex + i, 0); __mind_store_i8(z + i, i / 8); }
+    let img = __mind_alloc(576);
+    let tex = __mind_alloc(4104);
+    let z = __mind_alloc(4104);
+    for i in 0..576 {
+        __mind_store_i8(img + i, 0)
+    }
+    for i in 0..4104 {
+        __mind_store_i8(tex + i, 0);
+        __mind_store_i8(z + i, i / 8)
+    }
     draw(img, tex, 12, 16, 16, z);
-    for x in 0..12 { print(__mind_load_i8(img + x * 3), " "); }
+    for x in 0..12 {
+        print(__mind_load_i8(img + x * 3), " ");
+    }
     print("\n");
     return 0;
 }

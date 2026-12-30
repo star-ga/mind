@@ -3,7 +3,9 @@
 fn up(a: i64, b: i64, w: i64, x: i64, t: i64) -> i64 {
     let mut s = 1;
     for y in a..b {
-        if y * w * x > t { __mind_sys_exit_group(41) }
+        if y * w * x > t {
+            __mind_sys_exit_group(41)
+        }
         s = s * 31 + y;
     }
     return s;
@@ -11,7 +13,9 @@ fn up(a: i64, b: i64, w: i64, x: i64, t: i64) -> i64 {
 fn down(a: i64, b: i64, w: i64, x: i64, t: i64) -> i64 {
     let mut s = 1;
     for y in a..b {
-        if y * w * x < t { __mind_sys_exit_group(42) }
+        if y * w * x < t {
+            __mind_sys_exit_group(42)
+        }
         s = s * 31 + y;
     }
     return s;
@@ -20,13 +24,29 @@ fn main() -> i64 {
     let k = (__mind_load_i8(__mind_argv(1)) & 255) - 48;
     let one = 1;
     print(k, "\n");
-    if k == 0 { print(up(0, (one << 26) + 1, one << 19, one << 19, 5), "\n"); }
-    if k == 1 { print(down(0 - (one << 26), 1, one << 19, one << 19, 0 - 5), "\n"); }
-    if k == 2 { print(up(0, (one << 24) + 1, one << 20, one << 20, 5), "\n"); }
-    if k == 3 { print(up(0, (one << 23) + 1, one << 20, one << 21, 5), "\n"); }
-    if k == 4 { print(up(0, 41, one << 31, one << 31, 5), "\n"); }
-    if k == 5 { print(up(0, 65, one << 29, one << 29, 5), "\n"); }
-    if k == 6 { print(up(0, 40, 3, 2, 234), "\n"); }
-    if k == 7 { print(down(0 - (one << 24), 1, one << 20, one << 20, 0 - 5), "\n"); }
+    if k == 0 {
+        print(up(0, (one << 26) + 1, one << 19, one << 19, 5), "\n");
+    }
+    if k == 1 {
+        print(down(0 - (one << 26), 1, one << 19, one << 19, 0 - 5), "\n");
+    }
+    if k == 2 {
+        print(up(0, (one << 24) + 1, one << 20, one << 20, 5), "\n");
+    }
+    if k == 3 {
+        print(up(0, (one << 23) + 1, one << 20, one << 21, 5), "\n");
+    }
+    if k == 4 {
+        print(up(0, 41, one << 31, one << 31, 5), "\n");
+    }
+    if k == 5 {
+        print(up(0, 65, one << 29, one << 29, 5), "\n");
+    }
+    if k == 6 {
+        print(up(0, 40, 3, 2, 234), "\n");
+    }
+    if k == 7 {
+        print(down(0 - (one << 24), 1, one << 20, one << 20, 0 - 5), "\n");
+    }
     return 0;
 }

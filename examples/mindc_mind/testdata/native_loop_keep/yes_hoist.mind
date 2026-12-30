@@ -1,7 +1,9 @@
 // FIRES. The inner loop has values that do not change in it: they leave the new loop as they leave the old one.
 fn sum(at: i64, n: i64) -> i64 {
     let mut s = 1469598103934665603;
-    for i in 0..n { s = (s ^ (__mind_load_i8(at + i) & 255)) * 1099511628211; }
+    for i in 0..n {
+        s = (s ^ (__mind_load_i8(at + i) & 255)) * 1099511628211;
+    }
     return s;
 }
 fn run(at: i64, w: i64, h: i64, size: i64, g: i64) {
@@ -10,7 +12,7 @@ fn run(at: i64, w: i64, h: i64, size: i64, g: i64) {
             let fixed_a: i64 = g * 5 + size * 3;
             let fixed_b: i64 = fixed_a * w + x * 7;
             let v = (((y - 3) as f64) * 640.0 / (size as f64)) as i64;
-            __mind_store_i8(at + y * w + x, v + x + fixed_b);
+            __mind_store_i8(at + y * w + x, v + x + fixed_b)
         }
     }
 }

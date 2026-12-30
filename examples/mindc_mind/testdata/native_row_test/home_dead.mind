@@ -9,13 +9,43 @@ fn first(x: i64, unused: i64) -> i64 {
 }
 fn dead(n: i64) -> i64 {
     let mut s: i64 = n;
-    let a: i64 = (if n > 3 { s = 5; s } else { 7 }) % 5;
-    let b: i64 = (if n > 2 { s = s + 5; s } else { 7 }) / 7;
-    let c: i64 = (if n > 1 { s = s * 3; s } else { 9 }) % 8;
-    let d: i64 = (if n > 1 { s = s - 1; s } else { 9 }) * 11;
-    let e: i64 = (if n > 0 { s = s ^ 3; s } else { 9 }) >> 2;
+    let a: i64 = (if n > 3 {
+        s = 5;
+        s
+    } else {
+        7
+    }) % 5;
+    let b: i64 = (if n > 2 {
+        s = s + 5;
+        s
+    } else {
+        7
+    }) / 7;
+    let c: i64 = (if n > 1 {
+        s = s * 3;
+        s
+    } else {
+        9
+    }) % 8;
+    let d: i64 = (if n > 1 {
+        s = s - 1;
+        s
+    } else {
+        9
+    }) * 11;
+    let e: i64 = (if n > 0 {
+        s = s ^ 3;
+        s
+    } else {
+        9
+    }) >> 2;
     for i in 0..n {
-        let f: i64 = (if i > 2 { s = s + i; s } else { i }) % 1000003;
+        let f: i64 = (if i > 2 {
+            s = s + i;
+            s
+        } else {
+            i
+        }) % 1000003;
         let g: i64 = (match i & 3 {
             0 => s,
             1 => i * 5,
@@ -23,7 +53,12 @@ fn dead(n: i64) -> i64 {
         }) / 9;
         let h: f64 = (s as f64) * 0.5;
         let k: i64 = (h as i64) % 7;
-        s = first(s & 65535, (if i > 1 { s = s + 2; s } else { 3 }) % 13);
+        s = first(s & 65535, (if i > 1 {
+            s = s + 2;
+            s
+        } else {
+            3
+        }) % 13);
     }
     s = s * 31 + 1;
     return s;

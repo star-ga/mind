@@ -2,22 +2,27 @@
 // loop cannot say that they stand apart. The rows store where the program says.
 fn sum(at: i64, n: i64) -> i64 {
     let mut s = 1469598103934665603;
-    for i in 0..n { s = (s ^ (__mind_load_i8(at + i) & 255)) * 1099511628211; }
+    for i in 0..n {
+        s = (s ^ (__mind_load_i8(at + i) & 255)) * 1099511628211;
+    }
     return s;
 }
 fn table(n: i64) -> i64 {
     let t = __mind_alloc(n);
-    for i in 0..n { __mind_store_i8(t + i, (i * 73 + i / 192 * 149) % 251); }
+    for i in 0..n {
+        __mind_store_i8(t + i, (i * 73 + i / 192 * 149) % 251)
+    }
     return t;
 }
 fn run(out: i64, n: i64, t: i64, y0: i64, w: i64, back: i64) {
     for i in y0..y0 + n {
         let v = (__mind_load_i8(t + (i & 7) * 64) & 255) + 9;
-        __mind_store_i8(out + i * w - back, v);
+        __mind_store_i8(out + i * w - back, v)
     }
 }
 fn main() -> i64 {
-    let t = table(512); let out = __mind_alloc(1000);
+    let t = table(512);
+    let out = __mind_alloc(1000);
     run(out, 100, t, 0, 1, 0);
     let far = 9223372036854775700;
     run(out, 100, t, far, 1, far - 100);

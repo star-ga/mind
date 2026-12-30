@@ -5,7 +5,7 @@ fn arg() -> i64 {
 }
 fn put(at: i64, size: i64, i: i64, v: i64) {
     assert (i as u64) <= ((size - 1) as u64), "outside of the block";
-    __mind_store_i8(at + i, v);
+    __mind_store_i8(at + i, v)
 }
 fn run(at: i64, size: i64, w: i64, n: i64, y: i64) -> i64 {
     let mut s = 0;
@@ -21,17 +21,29 @@ fn run(at: i64, size: i64, w: i64, n: i64, y: i64) -> i64 {
 }
 fn sum(at: i64, n: i64) -> i64 {
     let mut s = 7;
-    for i in 0..n { s = (s ^ (__mind_load_i8(at + i) & 255)) * 1099511628211; }
+    for i in 0..n {
+        s = (s ^ (__mind_load_i8(at + i) & 255)) * 1099511628211;
+    }
     return s;
 }
 fn main() -> i64 {
     let at = __mind_alloc(900);
-    for i in 0..900 { __mind_store_i8(at + i, 0); }
+    for i in 0..900 {
+        __mind_store_i8(at + i, 0)
+    }
     let k = arg();
-    for y in 0..20 { print(run(at, 600, 30, 20, y), " "); }
+    for y in 0..20 {
+        print(run(at, 600, 30, 20, y), " ");
+    }
     print(sum(at, 900), "\n");
-    if k == 1 { print(run(at, 599, 30, 20, 29), "\n"); }
-    if k == 2 { print(run(at, 600, 30, 21, 0), "\n"); }
-    if k == 3 { print(run(at, 600, 30, 20, 0 - 1), "\n"); }
+    if k == 1 {
+        print(run(at, 599, 30, 20, 29), "\n");
+    }
+    if k == 2 {
+        print(run(at, 600, 30, 21, 0), "\n");
+    }
+    if k == 3 {
+        print(run(at, 600, 30, 20, 0 - 1), "\n");
+    }
     return 0;
 }

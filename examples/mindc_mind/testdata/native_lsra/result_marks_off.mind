@@ -3,19 +3,16 @@
 fn quiet(n: i64) {
     let b: i64 = n;
 }
-fn silent(n: i64) -> unit
-// was -> i64
-{
+fn silent(n: i64) -> unit {
+    // was -> i64
     let b: i64 = n;
 }
-fn noted(n: i64) -> i64
-// gives the next number (as i64)
-{
+fn noted(n: i64) -> i64 {
+    // gives the next number (as i64)
     return n + 1;
 }
-fn note_end(n: i64) -> i64
-// ends in the word unit
-{
+fn note_end(n: i64) -> i64 {
+    // ends in the word unit
     if n > 5 {
         return 9;
     }
@@ -29,10 +26,10 @@ fn half_or_none(n: i64) -> f64 {
     if n > 5 {
         return 2.5;
     }
-    quiet(n);
+    quiet(n)
 }
-fn small(n: i64) -> i64 // not f64 (a note)
-{
+fn small(n: i64) -> i64 {
+    // not f64 (a note)
     n * 3 + 1
 }
 fn all(n: i64) -> i64 {

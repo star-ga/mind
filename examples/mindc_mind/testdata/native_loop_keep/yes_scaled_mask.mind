@@ -1,48 +1,113 @@
 // FIRES. A block of cells with a mask, scaled to a box: the start and the end of the box come from parts of a tuple.
 fn sum(at: i64, n: i64) -> i64 {
     let mut s = 1469598103934665603;
-    for i in 0..n { s = (s ^ (__mind_load_i8(at + i) & 255)) * 1099511628211; }
+    for i in 0..n {
+        s = (s ^ (__mind_load_i8(at + i) & 255)) * 1099511628211;
+    }
     return s;
 }
-struct Box { at: i64, size: i64, w: i64, h: i64 }
-struct Look { hit: f64, far: f64 }
-fn put(at: i64, size: i64, i: i64, r: i64, g: i64, b: i64) {
-    if i < 0 || i > size - 3 { __mind_sys_exit_group(77); }
-    __mind_store_i8(at + i, r); __mind_store_i8(at + i + 1, g); __mind_store_i8(at + i + 2, b);
+struct Box {
+    at: i64,
+    size: i64,
+    w: i64,
+    h: i64,
 }
-fn lit(at: i64, shade: f64) -> i64 { ((__mind_load_i8(at) as f64) * shade) as i64 }
+struct Look {
+    hit: f64,
+    far: f64,
+}
+fn put(at: i64, size: i64, i: i64, r: i64, g: i64, b: i64) {
+    if i < 0 || i > size - 3 {
+        __mind_sys_exit_group(77)
+    }
+    __mind_store_i8(at + i, r);
+    __mind_store_i8(at + i + 1, g);
+    __mind_store_i8(at + i + 2, b)
+}
+fn lit(at: i64, shade: f64) -> i64 {
+    ((__mind_load_i8(at) as f64) * shade) as i64
+}
 fn draw(pic: Box, rgb: i64, mask: i64, depth: i64, e: Look, mid: i64) {
     let (at, len, w, h) = (pic.at, pic.size, pic.w, pic.h);
     let half = h / 2;
     let size = ((h as f64) / e.far) as i64;
     let top = half - size / 2 + size / 8;
     let left = mid - size / 2;
-    let y0 = if top > 0 { top } else { 0 }; let end = half + size / 2 + size / 8;
-    let y1 = if end < h { end } else { h };
+    let y0 = if top > 0 {
+        top
+    } else {
+        0
+    };
+    let end = half + size / 2 + size / 8;
+    let y1 = if end < h {
+        end
+    } else {
+        h
+    };
     let fog = 1.0 / (1.0 + e.far * 0.14);
-    let x0 = if left > 0 { left } else { 0 }; let x1 = if mid + size / 2 < w { mid + size / 2 } else { w };
+    let x0 = if left > 0 {
+        left
+    } else {
+        0
+    };
+    let x1 = if mid + size / 2 < w {
+        mid + size / 2
+    } else {
+        w
+    };
     for x in x0..x1 {
         let sx = (((x - left) as f64) * 64.0 / (size as f64)) as i64;
         let near = __mind_bits_to_f64(__mind_load_i64(depth + x * 8));
-        if e.far >= near || sx < 0 || sx >= 64 { continue; }
+        if e.far >= near || sx < 0 || sx >= 64 {
+            continue
+        }
         for y in y0..y1 {
             let sy = (((y - top) as f64) * 64.0 / (size as f64)) as i64;
             let i = sy * 64 + sx;
-            if sy < 0 || sy >= 64 || __mind_load_i8(mask + i) == 0 { continue; }
-            let s = rgb + i * 3; let d = (y * w + x) * 3;
-            if e.hit > 0.0 { put(at, len, d, 255, __mind_load_i8(s + 1) / 3, __mind_load_i8(s + 2) / 3); }
-            else { put(at, len, d, lit(s, fog), lit(s + 1, fog), lit(s + 2, fog)); }
+            if sy < 0 || sy >= 64 || __mind_load_i8(mask + i) == 0 {
+                continue
+            }
+            let s = rgb + i * 3;
+            let d = (y * w + x) * 3;
+            if e.hit > 0.0 {
+                put(at, len, d, 255, __mind_load_i8(s + 1) / 3, __mind_load_i8(s + 2) / 3)
+            } else {
+                put(at, len, d, lit(s, fog), lit(s + 1, fog), lit(s + 2, fog))
+            }
         }
     }
 }
 fn main() -> i64 {
-    let w = 96; let h = 60; let at = __mind_alloc(w * h * 3); let rgb = __mind_alloc(12288); let mask = __mind_alloc(4096); let depth = __mind_alloc(w * 8);
-    for k in 0..w * h * 3 { __mind_store_i8(at + k, 0); }
-    for k in 0..12288 { __mind_store_i8(rgb + k, k * 37 & 127); }
-    for k in 0..4096 { __mind_store_i8(mask + k, if k % 5 < 3 { 1 } else { 0 }); }
-    for k in 0..w { __mind_store_i64(depth + k * 8, __mind_f64_to_bits(1.0 + (k % 9) as f64)); }
+    let w = 96;
+    let h = 60;
+    let at = __mind_alloc(w * h * 3);
+    let rgb = __mind_alloc(12288);
+    let mask = __mind_alloc(4096);
+    let depth = __mind_alloc(w * 8);
+    for k in 0..w * h * 3 {
+        __mind_store_i8(at + k, 0)
+    }
+    for k in 0..12288 {
+        __mind_store_i8(rgb + k, k * 37 & 127)
+    }
+    for k in 0..4096 {
+        __mind_store_i8(mask + k, if k % 5 < 3 {
+            1
+        } else {
+            0
+        })
+    }
+    for k in 0..w {
+        __mind_store_i64(depth + k * 8, __mind_f64_to_bits(1.0 + (k % 9) as f64))
+    }
     let pic = Box { at: at, size: w * h * 3, w: w, h: h };
-    for k in 0..12 { draw(pic, rgb, mask, depth, Look { hit: if k % 4 == 3 { 1.0 } else { 0.0 }, far: 0.4 + (k as f64) * 0.6 }, k * 9); }
+    for k in 0..12 {
+        draw(pic, rgb, mask, depth, Look { hit: if k % 4 == 3 {
+            1.0
+        } else {
+            0.0
+        }, far: 0.4 + (k as f64) * 0.6 }, k * 9)
+    }
     print(sum(at, w * h * 3), "\n");
     return 0;
 }

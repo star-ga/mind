@@ -17,7 +17,7 @@ fn calls(p: i64, n: i64) -> i64 {
     while next(p, n) == 1 {
         s = s + __mind_load_i64(p);
         if s > 500 {
-            break;
+            break
         }
     }
     return s * 100 + __mind_load_i64(p);
@@ -27,7 +27,7 @@ fn large(n: i64) -> i64 {
     while (i * 3 + n * 2 - i / 2) * 2 + (i ^ 1) * 5 < 200 + n * 7 - i {
         i = i + 1;
         if i == 77 {
-            break;
+            break
         }
     }
     return i;
@@ -37,7 +37,7 @@ fn ever(n: i64) -> i64 {
     while true {
         i = i + 2;
         if i > n {
-            break;
+            break
         }
     }
     return i;

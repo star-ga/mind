@@ -5,7 +5,10 @@ import std.vec;
 
 // The records of std in a program. A list, a map and the arguments change in place, so the old name
 // sees the new element. Each line is what the MLIR route prints.
-struct Bag { v: Vec, name: String }
+struct Bag {
+    v: Vec,
+    name: String,
+}
 
 fn add(b: Bag, x: i64) -> i64 {
     b.v = vec_push(b.v, x);

@@ -21,7 +21,7 @@ fn blocks(n: i64, a: i64) -> i64 {
         u = u ^ v;
         v = v + p;
         for k in 0..8 {
-            __mind_store_i64(at + k * 8, p + k * q - (r >> (k & 7)));
+            __mind_store_i64(at + k * 8, p + k * q - (r >> (k & 7)))
         }
         let to = __mind_realloc(at, 128);
         for k in 0..8 {

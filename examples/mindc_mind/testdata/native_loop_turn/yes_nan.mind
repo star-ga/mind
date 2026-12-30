@@ -10,7 +10,7 @@ fn less(a: f64, step: f64) -> i64 {
         x = x + step;
         k = k + 1;
         if k > 40 {
-            break;
+            break
         }
     }
     return k;
@@ -33,7 +33,7 @@ fn other(a: f64, b: f64) -> i64 {
         x = x + 0.5;
         k = k + 1;
         if k > 20 {
-            break;
+            break
         }
     }
     return k;

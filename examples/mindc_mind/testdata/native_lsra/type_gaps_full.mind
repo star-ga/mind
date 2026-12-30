@@ -1,31 +1,40 @@
 // mind: native_opt = full
 // A comment or a line end inside of a type in angle brackets. The formatter moves such a comment, so this
 // file has no fixed form.
-fn half(v: Option< // a > b
-f64>) -> i64 {
-    return match v { Some(x) => (x * 4.0) as i64, None => 1 };
+fn half(v: Option<f64>) -> i64 {
+    // a > b
+    return match v {
+        Some(x) => (x * 4.0) as i64,
+        None => 1,
+    };
 }
-fn either(v: Result<i64, // one, two
-f64 // a < b
->) -> i64 {
-    return match v { Ok(x) => x, Err(y) => (y * 4.0) as i64 };
+fn either(v: Result<i64, f64>) -> i64 {
+    // one, two
+    // a < b
+    return match v {
+        Ok(x) => x,
+        Err(y) => (y * 4.0) as i64,
+    };
 }
-fn first(v: Result< // -> i64, f64
-f64,
-i64>) -> i64 {
-    return match v { Ok(x) => (x * 4.0) as i64, Err(y) => y };
+fn first(v: Result<f64, i64>) -> i64 {
+    // -> i64, f64
+    return match v {
+        Ok(x) => (x * 4.0) as i64,
+        Err(y) => y,
+    };
 }
-fn deep(v: array<
-array< // a, b
-i64 // >
->
->) -> i64 {
+fn deep(v: array<array<i64>>) -> i64 {
+    // a, b
+    // >
     return v[1][1];
 }
-fn listed(v: Result<array<i64 // >
->, // Err: i64
-i64>) -> i64 {
-    return match v { Ok(x) => x[1], Err(y) => y };
+fn listed(v: Result<array<i64>, i64>) -> i64 {
+    // >
+    // Err: i64
+    return match v {
+        Ok(x) => x[1],
+        Err(y) => y,
+    };
 }
 fn main() -> i64 {
     let a: Option<f64> = Some(2.5);

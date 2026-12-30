@@ -24,7 +24,11 @@ fn chosen(k: i64) -> String {
     if k == 0 {
         return "zero";
     }
-    let m: String = if k > 1 { string_push_byte("ab", 99) } else { "bench" };
+    let m: String = if k > 1 {
+        string_push_byte("ab", 99)
+    } else {
+        "bench"
+    };
     return m;
 }
 

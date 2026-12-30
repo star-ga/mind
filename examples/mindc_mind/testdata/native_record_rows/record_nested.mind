@@ -1,7 +1,16 @@
 // A record that is a field: read, written and handed on. Each line is what the MLIR route prints.
-struct Tally { n: i64, seen: i64 }
-struct Desk { id: i64, t: Tally }
-struct Room { d: Desk, k: i64 }
+struct Tally {
+    n: i64,
+    seen: i64,
+}
+struct Desk {
+    id: i64,
+    t: Tally,
+}
+struct Room {
+    d: Desk,
+    k: i64,
+}
 
 fn deep(d: Desk, by: i64) -> i64 {
     d.t.n *= by;

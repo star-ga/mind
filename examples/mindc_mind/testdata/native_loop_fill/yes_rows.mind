@@ -1,24 +1,35 @@
 // FIRES when the rows are enough: 0, 1, 2 and more rows, and a range that runs backwards.
 fn sum(at: i64, n: i64) -> i64 {
     let mut s = 1469598103934665603;
-    for i in 0..n { s = (s ^ (__mind_load_i8(at + i) & 255)) * 1099511628211; }
+    for i in 0..n {
+        s = (s ^ (__mind_load_i8(at + i) & 255)) * 1099511628211;
+    }
     return s;
 }
 fn table(n: i64) -> i64 {
     let t = __mind_alloc(n);
-    for i in 0..n { __mind_store_i8(t + i, (i * 73 + i / 192 * 149) % 251); }
+    for i in 0..n {
+        __mind_store_i8(t + i, (i * 73 + i / 192 * 149) % 251)
+    }
     return t;
 }
 fn run(out: i64, a: i64, b: i64, t: i64) {
     for i in a..b {
         let v = (__mind_load_i8(t + (i & 3) * 64) & 255) * 5 + 2;
-        __mind_store_i8(out + i, v);
+        __mind_store_i8(out + i, v)
     }
 }
 fn main() -> i64 {
-    let t = table(300); let out = __mind_alloc(4000); let mut all = 0;
-    for n in 0..70 { run(out, 100, 100 + n, t); all = all * 31 + sum(out, 4000); }
-    run(out, 50, 20, t); run(out, 9223372036854775807, 0 - 9223372036854775800, t); run(out, 5, 5, t);
+    let t = table(300);
+    let out = __mind_alloc(4000);
+    let mut all = 0;
+    for n in 0..70 {
+        run(out, 100, 100 + n, t);
+        all = all * 31 + sum(out, 4000);
+    }
+    run(out, 50, 20, t);
+    run(out, 9223372036854775807, 0 - 9223372036854775800, t);
+    run(out, 5, 5, t);
     print(all * 31 + sum(out, 4000), "\n");
     return 0;
 }
