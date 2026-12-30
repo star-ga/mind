@@ -199,8 +199,8 @@ PLAIN_RE = re.compile(r"\d+|\w*(lo|hi|len|count|width|word|op|has_pay)")
 # How a list hangs on its node, by the constructor parameter that holds its address.
 LISTS = {(24, "stmts_addr"): 8, (24, "items_addr"): 8, (32, "args_vec_addr"): 16, (32, "elems_addr"): 16,
          (32, "fields_addr"): 32, (32, "params_addr"): 64}
-# Numbers of nb_ast.mind that are no node kind: the annotation word of a fn with no result type.
-NO_KIND = {"no_result"}
+# Numbers of nb_ast.mind that are no node kind: the annotation words of a fn without a written result type.
+NO_KIND = {"no_result", "unit_result", "read_result"}
 # Kinds with a literal value or no word at all, made by ast_new_leaf.
 LEAVES = {"int_lit", "ident", "float_lit", "str_lit", "break", "continue", "struct_def", "unsupported"}
 
