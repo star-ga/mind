@@ -107,6 +107,7 @@ fn tls13_rec_header(enc_len: i64, out: i64) -> i64 {
 // 1 when an encrypted_record of this length can be right: the 16-byte tag and a
 // TLSInnerPlaintext of 1 to 2^14 + 1 bytes, padding included (RFC 8446 5.4; the
 // bound 2^14 + 256 of 5.2 is above that).
+#[protection]
 pub fn tls13_rec_length_ok(enc_len: i64) -> i64 {
     if enc_len < 17 {
         return 0;
@@ -120,6 +121,7 @@ pub fn tls13_rec_length_ok(enc_len: i64) -> i64 {
 // 1 when a protected record may carry this content type with this much content:
 // alert (21), handshake (22) or application_data (23) (RFC 8446 5), and no
 // empty alert or handshake record (5.1, 5.4).
+#[protection]
 pub fn tls13_rec_sendable(content_len: i64, inner_type: i64) -> i64 {
     if inner_type < 21 {
         return 0;

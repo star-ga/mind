@@ -8,7 +8,7 @@
 # source tests/cross_substrate_identity/*/reference_hashes.toml files=41 sha256=4e85269cd02e668c06199e8924d425211c161993350636ff6130cce4c26b84b2
 # source tests/native_canaries/fixtures/*/reference_hashes.toml files=21 sha256=41abab01577e72c8d794690e55c3ed511c5a9836bc80e12e801d7fe8414276dc
 # source docs/identity_coverage.toml files=1 sha256=95923ab9554b7bf4b7c64a942e310e64fb8ba5bf31d12d80998f41fe6c6b5df4
-# source std/*.mind files=113 sha256=04c72588142a00abce8154e57867b71b2a56f375e7c4078696daddb3c3c1b02f
+# source std/*.mind files=113 sha256=ab6ec71523270ce1c204c34b891b294b9a5a50444a9a2b6cb3d9b470442fc6bf
 # source src/intrinsics.rs files=1 sha256=719b2788d3e853259dbb6ab50fc2f3a9c343aaa7eec1c8898ebf93aa139b8f66
 # source src/ast/mod.rs files=1 sha256=fc3ebbf6754d73a336aa070aa7540c713e66ce6b33771048562438d990eaa6e6
 # source src/types/value.rs files=1 sha256=8c39edfc19bd9487016903068bf1e1333e04680d1ed43f7d70efc820f37e75fe
