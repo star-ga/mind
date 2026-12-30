@@ -15,15 +15,16 @@
 // An image that would not be shorter stays as it was.
 //
 // TWO CHECKS OF ITS OWN, for no proof sees the jump. nbzc_site_ok reads the finished place again, before the function is
-// packed. On a no the block stands there as before, and `opt.dropped call PLACE` says it; PLACE is the first byte of the
+// packed. On a no the block stands there as before, and `opt.dropped call NAME PLACE` says it; PLACE is the first byte of the
 // block in the function. nbzc_meets reads the finished image: the jump of each place comes to all bytes of the routine of its
-// block, and the address and the length lead to the rest of the line that the block had. On a no there is no image:
-// `opt.stop.call`.
+// block, and the address and the length lead to the rest of the line that the block had. The emitter counts the stops that it
+// makes (nb_made.mind), and the step has to find as many. On a no there is no image: `opt.stop.call`.
 //
 // The record w is in nb_stop_find.mind.
 // PART RULE: std, intrinsics and other parts only.
 
 import std.string;
+import nb_made;
 import nb_opt_again;
 import nb_opt_drop;
 import nb_opt_lsra;
@@ -34,7 +35,7 @@ import nb_stop_check;
 import nb_stop_find;
 
 // The record of a module, or 0: another level, a component build, or a function that was refused.
-pub fn nbzs_open(flags: i64, ctx: i64, state: i64, n_fns: i64, buf: i64, ordered: i64) -> i64 {
+pub fn nbzs_open(flags: i64, ctx: i64, state: i64, n_fns: i64, buf: i64, ordered: i64, rod: i64) -> i64 {
     if nbr_full(flags) == 0 {
         return 0;
     }
@@ -46,7 +47,7 @@ pub fn nbzs_open(flags: i64, ctx: i64, state: i64, n_fns: i64, buf: i64, ordered
     }
     let w: i64 = __mind_alloc(144);
     let _n: i64 = nbzs_s(w, 6, n_fns) + nbzs_s(w, 16, buf) + nbzs_s(w, 17, ordered);
-    let _r: i64 = nbzs_s(w, 13, 0);
+    let _r: i64 = nbzs_s(w, 13, 0) + nbzs_s(w, 14, nbzm_get(rod, 2));
     w
 }
 // `rows`, or -1 when this step refused the image.
@@ -68,7 +69,9 @@ pub fn nbzs_image(w: i64, image: String, calls: i64, nc: i64, owner: i64, starts
     let n: i64 = string_len(image);
     let _a: i64 = nbzs_s(w, 0, string_addr(image)) + nbzs_s(w, 1, n) + nbzs_s(w, 2, calls);
     let _b: i64 = nbzs_s(w, 3, nc) + nbzs_s(w, 4, owner) + nbzs_s(w, 5, starts);
-    let _f: i64 = nbzs_find(w);
+    if nbzs_find(w) != nbzs_g(w, 14) {
+        return nbzs_refuse(w, image);
+    }
     if nbzs_choose(w) == 0 {
         return image;
     }
@@ -155,6 +158,10 @@ pub fn nbzs_copy(to: i64, from: i64, n: i64) -> i64 {
     }
     0
 }
+// The node of the function at `a`, as long as its mark is its number (nbzs_functions).
+pub fn nbzs_node(w: i64, a: i64) -> i64 {
+    __mind_load_i64(nbzs_g(w, 17) + (__mind_load_i32(nbzs_g(w, 7) + a * 4) - 1) * 8)
+}
 // The function of n bytes at `a` with the calls c0 to c1 and the places i0 to i1.
 pub fn nbzs_function(w: i64, a: i64, n: i64, c0: i64, c1: i64, i0: i64, i1: i64) -> i64 {
     let old: i64 = nbzs_g(w, 0) + a;
@@ -167,12 +174,13 @@ pub fn nbzs_function(w: i64, a: i64, n: i64, c0: i64, c1: i64, i0: i64, i1: i64)
         let copy: i64 = __mind_alloc(n + 32);
         let _c: i64 = nbzs_copy(copy, old, n);
         let all: i64 = nbzs_write(w, copy, n, a, i0, i1, rows, nc);
-        let node: i64 = __mind_load_i64(nbzs_g(w, 17) + (__mind_load_i32(nbzs_g(w, 7) + a * 4) - 1) * 8);
-        let short: String = nbag_packed(String { addr: copy, len: n, cap: n + 32 }, rows, 0, all, nbzs_g(w, 16), node);
+        let short: String = nbag_packed(String { addr: copy, len: n, cap: n + 32 }, rows, 0, all, nbzs_g(w, 16), nbzs_node(w, a));
         if string_addr(short) != copy {
             out = string_addr(short);
             len = string_len(short);
             let _g: i64 = nbzs_got(w, rows, nc, all);
+        } else {
+            let _k: i64 = nbzs_keep(w, i0, i1);
         }
     }
     let _p: i64 = nbzs_put(w, out, len);
@@ -192,6 +200,15 @@ pub fn nbzs_taken(w: i64, i0: i64, i1: i64) -> i64 {
         i = i + 1;
     }
     any
+}
+// The packer does not take the function: it stands as it was, and none of its places is taken.
+pub fn nbzs_keep(w: i64, i0: i64, i1: i64) -> i64 {
+    let mut i: i64 = i0;
+    while i < i1 {
+        __mind_store_i64(nbzs_g(w, 8) + i * 24 + 8, 0);
+        i = i + 1;
+    }
+    0
 }
 // The packed function goes behind the new image: the distances of its places, from the rows nc to `all`.
 pub fn nbzs_got(w: i64, rows: i64, nc: i64, all: i64) -> i64 {
@@ -215,6 +232,8 @@ pub fn nbzs_write(w: i64, copy: i64, n: i64, a: i64, i0: i64, i1: i64, rows: i64
                 __mind_store_i64(rows + c * 24, p + 13);
                 __mind_store_i64(rows + c * 24 + 8, place);
                 c = c + 1;
+            } else {
+                __mind_store_i64(place + 8, nbdr_place(nbdr_call(), nbzs_g(w, 16), nbzs_node(w, a), p) * 0)
             }
         }
         i = i + 1;
@@ -237,8 +256,7 @@ pub fn nbzs_place(copy: i64, n: i64, p: i64, old: i64, number: i64) -> i64 {
     if nbzc_site_ok(copy, n, p, old, number, behind) == 1 {
         return 1;
     }
-    let _b: i64 = nbpc_back(copy, n, p, old, len, behind);
-    nbdr_tell(nbdr_call(), p) * 0
+    nbpc_back(copy, n, p, old, len, behind)
 }
 // The routine and the rests behind the functions, and in each place the address of its rest and the distance.
 pub fn nbzs_ends(w: i64) -> i64 {
@@ -247,7 +265,7 @@ pub fn nbzs_ends(w: i64) -> i64 {
     }
     let out: i64 = nbzs_g(w, 10);
     let line: String = nbzb_line(string_new());
-    let _l: i64 = nbzs_s(w, 14, nbzs_put(w, string_addr(line), string_len(line)));
+    let to: i64 = nbzs_put(w, string_addr(line), string_len(line));
     let mut i: i64 = 0;
     while i < nbzs_g(w, 9) {
         let old: i64 = nbzs_g(w, 0) + __mind_load_i64(nbzs_g(w, 8) + i * 24);
@@ -258,7 +276,7 @@ pub fn nbzs_ends(w: i64) -> i64 {
             __mind_store_i8(out + at - 11, 53);
             __mind_store_i32(out + at - 10, rest - at + 6);
             __mind_store_i8(out + at - 1, 233);
-            __mind_store_i32(out + at, nbzs_g(w, 14) - at - 4);
+            __mind_store_i32(out + at, to - at - 4);
         }
         i = i + 1;
     }
@@ -288,6 +306,10 @@ pub fn nbzs_all_meet(w: i64) -> i64 {
     while i < nbzs_g(w, 9) {
         let place: i64 = nbzs_g(w, 8) + i * 24;
         let at: i64 = __mind_load_i64(place + 16);
+        // A taken place without a distance has no row: nobody gave it a way.
+        if __mind_load_i64(place + 8) * nbpr_is(at, 0) == 1 {
+            ok = 0;
+        }
         if at > 0 {
             ok = ok * nbzc_meets(nbzs_g(w, 10), nbzs_g(w, 11), at, nbzs_g(w, 0) + __mind_load_i64(place));
         }

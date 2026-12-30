@@ -9,7 +9,8 @@
 # native_loop_turn: such a fault stands in the step that turns a loop (nb_opt_turn.mind), in the record run and in the final run. program:turn. The check
 # of the turned loop alone sees it: it says `opt.dropped turn PLACE` for each loop with the fault, which then stands as written.
 # native_print: such a fault stands in the mask of the registers that the blocks of `print` write (program:function), in the way of a finished place into a
-# call (program:call, its check says `opt.dropped call PLACE` and the block stands there), or in the distance of the call (program:refused, `opt.print.call`).
+# call (program:call, its check says `opt.dropped call NAME PLACE` and the block stands there), in the distance of the call, in its row, in a place without a row or in
+# the owners of the rows (program:refused, `opt.print.call`).
 # native_stop: such a fault stands in the way of a finished place that stops into a jump (program:call, the block stands there), or in the address, the
 # length or the distance of the finished image (program:refused, `opt.stop.call`).
 # `blind` holds for the named faults of its own folder.
@@ -67,10 +68,11 @@ native_loop_turn	old_value	// ---- the place of the jump back, for the checks --
 native_loop_turn	break_outer	    __mind_store_i64(hc + 32, brk_mark);\n    __mind_store_i64(hc + 48, save_depth);\n	    if save_depth * turns == 0 {\n        __mind_store_i64(hc + 32, brk_mark)\n    }\n    __mind_store_i64(hc + 48, save_depth);\n	yes_two_loops:turn yes_callee:turn
 native_loop_turn	nan_flip	    let c: i64 = ast_child0(node);\n    ast_new_not(	    let c: i64 = ast_child0(node);\n    if ast_kind(c) == ast_binop() {\n        if ast_aux(c) == op_lt() {\n            return ast_new_binop(ast_span_lo(c), ast_span_hi(c), ast_child0(c), ast_child1(c), op_ge());\n        }\n    }\n    ast_new_not(	yes_nan:turn
 native_loop_turn	half_and	    let c: i64 = ast_child0(node);\n    ast_new_not(	    let c0: i64 = ast_child0(node);\n    let c: i64 = if ast_kind(c0) == ast_if() {\n        ast_child0(c0)\n    } else {\n        c0\n    };\n    ast_new_not(	yes_and_or:turn
-native_print	off	    let mut c: i64 = nc;\n    let mut p: i64 = 0;\n    while p + 8 < n {	    let mut c: i64 = nc;\n    let mut p: i64 = n;\n    while p + 8 < n {	
+native_print	off	        let mut p: i64 = nbpc_reads(base, n);	        let mut p: i64 = n;	
 native_print	blind	        if proof == 1 {\n            return nbh_framed(hp, fin, ctx, buf, node);\n	        if proof >= 0 {\n            return nbh_framed(hp, fin, ctx, buf, node);\n	
 native_print	blind	    if nbpc_site_ok(base, n, p, len, behind) == 0 {	    if nbpc_site_ok(base, n, p, len, behind) == 2 {	
-native_print	blind	            ok = ok * nbpc_meets(base, n, at, kind);	            ok = ok * (nbpc_meets(base, n, at, kind) + 1);	
+native_print	blind	            ok = ok * nbzr_print(base, n, at, mark);	            ok = ok * (nbzr_print(base, n, at, mark) + 1);	
+native_print	blind	    if ok * nbzm_right(rod, nc - rows) * nbzr_calls(base, calls, rows, owner, starts) == 0 {	    if ok < 0 {	
 native_print	mask_rcx	    let two: i64 = nbhd_gp(1) | nbhd_gp(11);	    let two: i64 = nbhd_gp(11);	yes_registers:many
 native_print	mask_r11	    let two: i64 = nbhd_gp(1) | nbhd_gp(11);	    let two: i64 = nbhd_gp(1);	yes_registers:many
 native_print	fill_short	nbpc_fill(base + p + 5, len - 5)	nbpc_fill(base + p + 5, len - 13)	yes_texts:call yes_places:call
@@ -78,14 +80,21 @@ native_print	fill_long	nbpc_fill(base + p + 5, len - 5)	nbpc_fill(base + p + 5, 
 native_print	jump_for_call	    __mind_store_i8(base + p, 232);	    __mind_store_i8(base + p, 233);	yes_places:call yes_text_only:call
 native_print	distance	nbpc_begin(n, used, kind) - at - 4)	nbpc_begin(n, used, kind) - at - 3)	yes_texts:refused yes_number_only:refused
 native_print	other_routine	nbpc_begin(n, used, kind) - at - 4)	nbpc_begin(n, used, 1 - kind) - at - 4)	yes_texts:refused yes_held:refused
+native_print	kind_row	    __mind_store_i64(row + 16, kind);\n	    __mind_store_i64(row + 16, 1 - kind);\n	yes_texts:refused yes_held:refused
+native_print	kind_zero	    __mind_store_i64(row + 16, kind);\n	    __mind_store_i64(row + 16, 0);\n	yes_texts:refused yes_number_only:refused
+native_print	no_row	    __mind_store_i64(row + 16, kind);\n    1\n	    __mind_store_i64(row + 16, kind);\n    1 - kind\n	yes_texts:refused yes_number_only:refused
+native_print	owners	            __mind_store_i64(owner + stay * 8, who);\n		yes_places:refused
 native_stop	off	    if nbr_full(flags) == 0 {\n        return 0;\n    }\n    if ctx != 0 {\n        return 0;\n    }\n    if state < 0 {	    if nbr_full(flags) < 2 {\n        return 0;\n    }\n    if ctx != 0 {\n        return 0;\n    }\n    if state < 0 {	
 native_stop	blind	    if nbzc_site_ok(copy, n, p, old, number, behind) == 1 {	    if nbzc_site_ok(copy, n, p, old, number, behind) >= 0 {	
+native_stop	blind	    if nbzs_find(w) != nbzs_g(w, 14) {	    if nbzs_find(w) < 0 {	
+native_stop	blind	        if __mind_load_i64(place + 8) * nbpr_is(at, 0) == 1 {	        if __mind_load_i64(place + 8) * nbpr_is(at, 0) == 2 {	
+native_stop	blind	    if ok * nbzm_right(rod, nc - rows) * nbzr_calls(base, calls, rows, owner, starts) == 0 {	    if ok < 0 {	
 native_stop	blind	            ok = ok * nbzc_meets(	            ok = ok * 0 + 1 + 0 * nbzc_meets(	
 native_stop	length	    __mind_store_i32(at + 8, len - 76);	    __mind_store_i32(at + 8, len - 76 - (number == 2) as i64);	yes_two:call yes_places:call
 native_stop	address	rest - at + 6)	rest - at + 7)	yes_two:refused yes_places:refused
 native_stop	other_rest	nbzs_rest(w, i, old + 76, nbpr_i32(old + 8) - 38)	nbzs_rest(w, i, nbzs_g(w, 0) + __mind_load_i64(nbzs_g(w, 8)) + 76, nbpr_i32(old + 8) - 38)	yes_two:refused yes_places:refused
 native_stop	equal_length	            if nbzc_equal(old + 76, from, len) == 1 {	            if nbzc_equal(old + 76, from, len) >= 0 {	yes_two:refused
-native_stop	stop_distance	nbzs_g(w, 14) - at - 4)	nbzs_g(w, 14) - at - 3)	yes_two:refused yes_places:refused
+native_stop	stop_distance	to - at - 4)	to - at - 3)	yes_two:refused yes_places:refused
 native_stop	1	    c = nb_le(c, 0 - 5710510117649069441, 8);	    c = nb_le(c, 0 - 5710510109059134849, 8);	yes_two yes_places
 native_cols_once	off	(flags & nbo_flag_full()) * (nbo_pass_mask() & 64) == 0	(flags & nbo_flag_full()) * 0 == 0	
 native_cols_once	1	return nbcz_ask(buf, out, nbsd_g(cx, 12)) + nbcz_ask(buf, nbsd_g(cx, 21), nbsd_g(cx, 6));	return nbcz_ask(buf, nbsd_g(cx, 21), nbsd_g(cx, 6));	yes_row_above_range
@@ -93,3 +102,6 @@ native_cols_once	1	    nbcv_verdict(buf, node, made, ordered, n_fns, nbo_user_lo
 native_cols_once	1	nbcz_tests(nbl_f(g, 2), at, nbfn_bin(op_ge(), t, nbfn_int(0)), real)	nbcz_tests(nbl_f(g, 2), at, nbfn_bin(op_ge(), t, nbfn_int(0)), nbsd_list())	yes_signs_that_draw
 native_cols_once	1	nbfn_bin(op_le(), f, nbcz_below_one(nbl_f(g, 2)))	nbfn_bin(op_le(), f, nbcz_literal(nbl_f(g, 2), 3485233, 0, 0, 3))	yes_bright
 native_cols_once	2	let mine: i64 = if nbl_f(r, 1) == 1 {\n        y\n    } else {\n        end\n    };	let mine: i64 = if nbl_f(r, 1) == 1 {\n        end\n    } else {\n        y\n    };	yes_plain
+native_stop	stop_no_row	                __mind_store_i64(rows + c * 24 + 8, place);\n                c = c + 1;\n	                __mind_store_i64(rows + c * 24 + 8, place);\n                c = c + (i > i0) as i64;\n	yes_two:refused yes_places:refused
+native_stop	stop_call_rows	        __mind_store_i64(nbzs_g(w, 2) + c * 24, __mind_load_i64(nbzs_g(w, 12) + c * 8));\n		yes_places:refused
+native_stop	stop_owners	            __mind_store_i64(owner + stay * 8, who);\n		yes_places:refused

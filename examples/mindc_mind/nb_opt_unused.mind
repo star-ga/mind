@@ -28,6 +28,7 @@
 // PART RULE: intrinsics and other parts only.
 
 import nb_ast;
+import nb_call_check;
 import nb_lastdef;
 import nb_lex_kinds;
 import nb_lex_words;
@@ -265,7 +266,7 @@ pub fn nbu_places(calls: i64, ncalls: i64, names: i64, n_fns: i64, starts: i64, 
         let lo: i64 = __mind_load_i64(calls + c * 24 + 8);
         if lo >= 0 {
             let hi: i64 = __mind_load_i64(calls + c * 24 + 16);
-            let k: i64 = nbnx_find(names, n_fns, buf, lo, hi);
+            let k: i64 = nbzr_callee(names, n_fns, buf, lo, hi);
             if k >= 0 {
                 if __mind_load_i64(starts + k * 8) < 0 {
                     return nbu_tell(buf + lo, hi - lo);

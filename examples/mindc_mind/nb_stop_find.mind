@@ -6,9 +6,9 @@
 // which kinds of them gain when their code stands one time.
 //
 // The record w: 0 the image, 1 its length, 2 the calls, 3 their count, 4 the owners, 5 the starts, 6 the count of the
-// functions, 7 a mark of 32 bits for each byte (its number + 1 where a function starts, then its place in the new image + 1), 8 the places,
-// 9 their count, 10 the new image, 11 its length, 12 the new places of the calls, 13 = 1 refused, 14 the
-// routine, 16 the source, 17 the functions in the order of the numbers.
+// functions, 7 a mark of 32 bits for each byte (its number + 1 where a function starts, then its place in the new image + 1), 8 the
+// places, 9 their count, 10 the new image, 11 its length, 12 the new places of the calls, 13 = 1 refused, 14 the count of the stops
+// that the emitter made, 16 the source, 17 the functions in the order of the numbers.
 // A place is 3 words: its first byte in the image, 1 when it is taken, and the distance of its jump in the new image.
 // PART RULE: std, intrinsics and other parts only.
 
@@ -29,7 +29,8 @@ pub fn nbzs_s(w: i64, i: i64, v: i64) -> i64 {
 }
 
 // ---- the places ----
-// Mark the first byte of each function and list the places. The bytes in front of the first function are not read.
+// Mark the first byte of each function and list the places. The bytes in front of the first function are not read. The answer
+// is the count of all stops of an `assert` that stand in the image, listed or not.
 pub fn nbzs_find(w: i64) -> i64 {
     let base: i64 = nbzs_g(w, 0);
     let n: i64 = nbzs_g(w, 1);
@@ -48,15 +49,16 @@ pub fn nbzs_find(w: i64) -> i64 {
         }
         f = f + 1;
     }
+    let mut all: i64 = 0;
     let mut a: i64 = nbzs_next(w, 0 - 1);
     while a < n {
         let b: i64 = nbzs_next(w, a);
         if nbzs_has_stop(base + a, b - a) == 1 {
-            let _w: i64 = nbzs_walk(w, a, b);
+            all = all + nbzs_walk(w, a, b);
         }
         a = b;
     }
-    0
+    all
 }
 // The first byte of the next function behind the byte `at`, or the end of the image.
 pub fn nbzs_next(w: i64, at: i64) -> i64 {
@@ -84,13 +86,16 @@ pub fn nbzs_has_stop(base: i64, n: i64) -> i64 {
     }
     0
 }
-// List the places of the function in the bytes a to b, or none when an instruction of it is not known.
+// List the places of the function in the bytes a to b, or none when an instruction of it is not known. The answer is the count
+// of its stops of an `assert`: the ones that the walk came to, and in a function that it cannot read the ones at any byte.
 pub fn nbzs_walk(w: i64, a: i64, b: i64) -> i64 {
     let base: i64 = nbzs_g(w, 0) + a;
     let n: i64 = b - a;
     let before: i64 = nbzs_g(w, 9);
     let mut at: i64 = 0;
+    let mut all: i64 = 0;
     while at < n {
+        all = all + (nbhd_trap(base, n, at) > 0) as i64;
         if nbzs_block(base, n, at) > 0 {
             let _p: i64 = nbzs_add(w, a + at);
         }
@@ -103,9 +108,19 @@ pub fn nbzs_walk(w: i64, a: i64, b: i64) -> i64 {
         at = nbpk_next(at, len, n);
     }
     if at != n {
-        return nbzs_s(w, 9, before);
+        return nbzs_s(w, 9, before) + nbzs_traps(base, n);
     }
-    0
+    all
+}
+pub fn nbzs_traps(base: i64, n: i64) -> i64 {
+    let mut p: i64 = 0;
+    let mut all: i64 = 0;
+    while p < n {
+        let len: i64 = nbhd_trap(base, n, p);
+        all = all + (len > 0) as i64;
+        p = p + len + nbpr_is(len, 0);
+    }
+    all
 }
 pub fn nbzs_add(w: i64, place: i64) -> i64 {
     let c: i64 = nbzs_g(w, 9);

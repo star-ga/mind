@@ -1,0 +1,109 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The rows of the calls of an image, held against what its functions wrote. Nothing here uses a function of the steps that move
+// them (nb_print_call.mind, nb_stop_call.mind).
+//
+// Between the lowering of a function and the last step, the 4 bytes of the distance of each call hold a mark: of a call of a
+// function the place of its name in the source, of a block of `print` its bytes 4 to 7, which tell a text from a number. So
+// the row that a step gives to a place can be compared with what the function wrote there.
+// PART RULE: std, intrinsics and other parts only.
+
+import std.string;
+import nb_lastdef;
+import nb_opt_pack_read;
+import nb_print_bytes;
+import nb_table_bytes;
+
+// The finished function: each call of a function, with a row from c0 to c1, gets its mark. A row that is not on a call gets
+// none, and nbzr_calls says no.
+pub fn nbzr_mark(code: i64, calls: i64, c0: i64, c1: i64) -> i64 {
+    let mut c: i64 = c0;
+    while c < c1 {
+        let at: i64 = code + __mind_load_i64(calls + c * 24);
+        let name: i64 = __mind_load_i64(calls + c * 24 + 8);
+        if name >= 0 {
+            if nbpr_byte(at - 1) == 232 {
+                __mind_store_i32(at, name)
+            }
+        }
+        c = c + 1;
+    }
+    0
+}
+// 1 when each row that names a function stands on a call that has the mark of this name.
+pub fn nbzr_calls(image: i64, calls: i64, nc: i64, owner: i64, starts: i64) -> i64 {
+    let mut c: i64 = 0;
+    while c < nc {
+        let name: i64 = __mind_load_i64(calls + c * 24 + 8);
+        if name >= 0 {
+            let at: i64 = __mind_load_i64(starts + __mind_load_i64(owner + c * 8) * 8) + __mind_load_i64(calls + c * 24);
+            if at < 1 {
+                return 0;
+            }
+            if nbpr_byte(image + at - 1) != 232 {
+                return 0;
+            }
+            if nbpr_i32(image + at) != name {
+                return 0;
+            }
+        }
+        c = c + 1;
+    }
+    1
+}
+// 1 when the call whose distance stands at `at` comes to the block with this mark, all of its bytes, and a `ret` behind it.
+pub fn nbzr_print(base: i64, n: i64, at: i64, mark: i64) -> i64 {
+    if at < 1 {
+        return 0;
+    }
+    if nbpr_byte(base + at - 1) != 232 {
+        return 0;
+    }
+    let to: i64 = at + 4 + nbpr_i32(base + at);
+    if to < 0 {
+        return 0;
+    }
+    let text: String = nbpb_text(string_new());
+    let block: String = if nbpr_i32(string_addr(text) + 4) == mark {
+        text
+    } else {
+        nbpb_number(string_new())
+    };
+    if nbpr_i32(string_addr(block) + 4) != mark {
+        return 0;
+    }
+    let len: i64 = nbtc_is(base, n, to, block);
+    if len == 0 {
+        return 0;
+    }
+    if to + len >= n {
+        return 0;
+    }
+    nbpr_is(nbpr_byte(base + to + len), 195)
+}
+
+// The function that a call of [lo, hi) names: the first one of the table, or -1.
+pub fn nbzr_callee(names: i64, n_fns: i64, buf: i64, lo: i64, hi: i64) -> i64 {
+    let k: i64 = nbnx_find(names, n_fns, buf, lo, hi);
+    if k != 0 - 2 {
+        return k;
+    }
+    // The index has no memory: read the table.
+    let mut i: i64 = 0;
+    while i < n_fns {
+        if span_bytes_equal(buf, __mind_load_i64(names + i * 16), __mind_load_i64(names + i * 16 + 8), lo, hi) == 1 {
+            return i;
+        }
+        i = i + 1;
+    }
+    0 - 1
+}
+// The key of the refusal on fd 2: `opt.print.call`. The answer is 0.
+pub fn nbzr_say() -> i64 {
+    let m: i64 = __mind_alloc(16);
+    __mind_store_i64(m, 7956016042867978351);
+    __mind_store_i64(m + 8, 2933962513264244);
+    __mind_write(2, m, 15, 0 - 1) * 0
+}

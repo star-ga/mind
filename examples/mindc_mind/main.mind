@@ -30297,7 +30297,7 @@ pub fn nb_nan_value(code: String, buf: i64, node: i64, slot: i64, lcell: i64) ->
 pub fn nb_nan_intrinsic(code: String, kind: i64, buf: i64, args_addr: i64, n: i64, ids: i64, dst_id: i64, lcell: i64) -> String {
     let ctx: i64 = __mind_load_i64(lcell + 120);
     if kind == 121 {
-        return nbat_trap(code, buf, args_addr, __mind_load_i64(lcell + 184));
+        return nbat_made(code, buf, args_addr, lcell);
     }
     if kind == 2 {
         if n == 2 {
@@ -41817,9 +41817,9 @@ pub fn nb_lower_all(acc: NbState, buf: i64, ordered: i64, n_fns: i64, k: i64, ca
 pub fn nb_lower_all_ctx(acc: NbState, buf: i64, ordered: i64, n_fns: i64, k: i64, calls: i64, starts: i64, call_owner: i64, entry_idx: i64, srt: i64, frt: i64, uses_argv: i64, rod: i64, route: i64, obs: i64, ctx: i64) -> NbState {
     let at: i64 = nbu_next(buf, ordered, n_fns, k, uses_argv, calls, acc.ncalls);
     if at < 0 {
-        let stops: i64 = nbzs_open(uses_argv, ctx, acc.next_id, n_fns, buf, ordered);
+        let stops: i64 = nbzs_open(uses_argv, ctx, acc.next_id, n_fns, buf, ordered, rod);
         let whole: String = nbpc_attach(nbzs_image(stops, acc.code, calls, acc.ncalls, call_owner, starts), calls, acc.ncalls);
-        let rows: i64 = nbzs_rows(stops, nbpc_link(whole, calls, acc.ncalls, call_owner, starts));
+        let rows: i64 = nbzs_rows(stops, nbpc_link(whole, calls, acc.ncalls, call_owner, starts, rod, acc.next_id));
         return NbState { code: whole, next_id: nbis_end(buf, ordered, n_fns, uses_argv, nb_poison_merge(rows, acc.next_id)), last_id: 0, ncalls: rows };
     }
     // Census X1 capacity: out of arena (nb_arena_low) -> the refused-module
@@ -41836,7 +41836,7 @@ pub fn nb_lower_all_ctx(acc: NbState, buf: i64, ordered: i64, n_fns: i64, k: i64
     let cell: i64 = __mind_alloc(24);
     let fn_ckpt: i64 = nb_arena_mark();
     let long: NbState = nb_lower_fn_routed_ctx(buf, node, is_entry, calls, ncalls0, srt, frt, uses_argv, ordered, n_fns, rod, route, nb_obs_flag(obs, at), ctx);
-    let fr: NbState = nb_packed(long, calls, ncalls0, ctx, buf, node);
+    let fr: NbState = nb_packed(long, calls, ncalls0, ctx, buf, node, rod);
     if nb_fc_rebase(ctx, string_len(image), string_len(fr.code)) == 0 {
         return nb_poison_state(ncalls0);
     }
@@ -41855,11 +41855,11 @@ pub fn nb_lower_all_ctx(acc: NbState, buf: i64, ordered: i64, n_fns: i64, k: i64
     nb_lower_all_ctx(acc2, buf, ordered, n_fns, k + 1, calls, starts, call_owner, entry_idx, srt, frt, uses_argv, rod, route, obs, ctx)
 }
 // The finished fn `st` in short forms (nbag_packed). A component build (ctx) keeps the places of its records.
-pub fn nb_packed(st: NbState, calls: i64, ncalls0: i64, ctx: i64, buf: i64, node: i64) -> NbState {
+pub fn nb_packed(st: NbState, calls: i64, ncalls0: i64, ctx: i64, buf: i64, node: i64, rod: i64) -> NbState {
     if (ctx != 0) as i64 + (st.next_id < 0) as i64 > 0 {
         return st;
     }
-    let nc: i64 = nbpc_out(st.code, calls, st.ncalls);
+    let nc: i64 = nbpc_out(st.code, calls, ncalls0, st.ncalls, rod, buf, node);
     NbState { code: nbag_packed(st.code, calls, ncalls0, nc, buf, node), next_id: st.next_id, last_id: st.last_id, ncalls: nc }
 }
 // The REFUSED-fn sentinel NbState (fail-closed): empty code + next_id == -1.

@@ -32,7 +32,8 @@ pub fn nbdr_test() -> i64 {
 pub fn nbdr_turn() -> i64 {
     1852994932
 }
-// A place that prints or stops and keeps its block (nb_print_call.mind, nb_stop_call.mind); PLACE is the first byte of it in the function.
+// A place that prints or stops and keeps its block (nb_print_call.mind, nb_stop_call.mind): `opt.dropped call NAME PLACE`, where
+// PLACE is the first byte of it in the function NAME.
 pub fn nbdr_call() -> i64 {
     1819042147
 }
@@ -62,6 +63,20 @@ pub fn nbdr_tell(rule: i64, lo: i64) -> i64 {
     __mind_store_i64(m + 8, 543450480 + rule * 4294967296);
     __mind_store_i8(m + 16, 32);
     let e: i64 = nbdr_digits(m + 17, lo);
+    __mind_store_i8(e, 10);
+    __mind_write(2, m, e + 1 - m, 0 - 1)
+}
+// `opt.dropped RULE NAME PLACE`: the place `at` inside of the function node.
+pub fn nbdr_place(rule: i64, buf: i64, node: i64, at: i64) -> i64 {
+    let name: i64 = ast_child0(node);
+    let n: i64 = ast_span_hi(name) - ast_span_lo(name);
+    let m: i64 = __mind_alloc(n + 64);
+    __mind_store_i64(m, 8101820029264490607);
+    __mind_store_i64(m + 8, 543450480 + rule * 4294967296);
+    __mind_store_i8(m + 16, 32);
+    let _n: i64 = nbo_copy_bytes(m + 17, buf + ast_span_lo(name), n, 0);
+    __mind_store_i8(m + 17 + n, 32);
+    let e: i64 = nbdr_digits(m + 18 + n, at);
     __mind_store_i8(e, 10);
     __mind_write(2, m, e + 1 - m, 0 - 1)
 }

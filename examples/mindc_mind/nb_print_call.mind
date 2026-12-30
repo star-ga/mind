@@ -13,16 +13,29 @@
 // When all functions stand, the routines that have a row go behind the last function, each call gets its distance, and
 // the rows go: nobody behind this part sees them. An image that prints nothing has no routine.
 //
-// TWO CHECKS OF ITS OWN, for no proof sees the call. nbpc_site_ok reads the finished place again: a call, then `nop` up to
-// the end of the block, and the bytes behind it as they were. On a no the block stands there as before, which prints the same,
-// and `opt.dropped call PLACE` says it. nbpc_meets follows each finished call: it has to come to all bytes of the block
-// of its kind and a `ret`. On a no there is no image: `opt.print.call`.
+// The function is read by instructions, so the line behind the trap of an `assert` is data and keeps its bytes. A function that
+// the reader does not know to its end keeps all its blocks.
+//
+// THE CHECKS, for no proof sees the call. nbpc_site_ok reads the finished place again: a call, then `nop` up to the end of the
+// block, and the bytes behind it as they were. On a no the block stands there as before, which prints the same, and
+// `opt.dropped call NAME PLACE` says it. The emitter counts the blocks that it makes (nb_made.mind): as many are calls or stand as
+// before, and as many calls get a distance. Each call holds 4 bytes of the block that stood there until its distance comes, and
+// nb_call_check.mind follows it from them, not from its row, to all bytes of a routine and a `ret`. Each call of a function
+// holds the place of the name in the same way, because its row moves here. On a no there is no image: `opt.print.call`.
+//
+// WHAT NO CHECK SEES: a wrong constant in nb_print_bytes.mind, for one source feeds the emitter and all readers. The rows of
+// testdata/native_print hold it, and one test for a slow pipe, a cut write and a full pipe.
+// A program with few prints can grow: one text 63 bytes, one number 28, both 85 (the most that was seen, no limit is proven). From
+// two numbers or five texts on it is smaller. A file at the end of a page can grow by a page of 4,096 bytes.
 // PART RULE: std, intrinsics and other parts only.
 
 import std.string;
 import nb_ast;
+import nb_call_check;
 import nb_emit_core;
+import nb_made;
 import nb_opt_drop;
+import nb_opt_home_code;
 import nb_opt_moves;
 import nb_opt_pack;
 import nb_opt_pack_read;
@@ -40,28 +53,87 @@ pub fn nbpc_rows(buf: i64, f: i64, args_len: i64) -> i64 {
     span_is_print(buf, ast_span_lo(f), ast_span_hi(f)) * args_len
 }
 
-// Each block of `print` in the finished function `code` becomes a call. Its rows go to `calls` from row `nc` on; returns the
-// count of the rows.
-pub fn nbpc_out(code: String, calls: i64, nc: i64) -> i64 {
+// Each block of `print` in the finished function `code` becomes a call. Its rows go to `calls` from row `nc` on, behind the ones
+// of the function from c0 on, which get their marks. Returns the count of the rows.
+pub fn nbpc_out(code: String, calls: i64, c0: i64, nc: i64, rod: i64, buf: i64, node: i64) -> i64 {
     let base: i64 = string_addr(code);
     let n: i64 = string_len(code);
+    let _m: i64 = nbzr_mark(base, calls, c0, nc);
+    let mut c: i64 = nc;
+    let mut left: i64 = 0;
+    if nbpc_first(base, n) == 1 {
+        let mut p: i64 = nbpc_reads(base, n);
+        left = nbpc_left(base, p);
+        while p < n {
+            let len: i64 = nbpc_step(base, n, p);
+            if nbpc_kind(base, p) >= 0 {
+                let one: i64 = nbpc_place(base, n, p, nbpc_kind(base, p), calls + c * 24);
+                if one == 0 {
+                    let _t: i64 = nbdr_place(nbdr_call(), buf, node, p);
+                }
+                c = c + one;
+                left = left + 1 - one;
+            }
+            p = nbpk_next(p, len, n);
+        }
+    }
+    let _c: i64 = nbzm_end(rod, n, c - nc, left);
+    c
+}
+// 0 a text, 1 a number, by the first 8 bytes of a block; -1 none.
+pub fn nbpc_kind(base: i64, p: i64) -> i64 {
+    let w: i64 = __mind_load_i64(base + p);
+    if w == nbpb_text_first() {
+        return 0;
+    }
+    nbpr_is(w, nbpb_number_first()) * 2 - 1
+}
+// 1 when a block can begin at any byte. Most functions have none, and are not read by instructions.
+pub fn nbpc_first(base: i64, n: i64) -> i64 {
     let text: i64 = nbpb_text_first();
     let number: i64 = nbpb_number_first();
-    let mut c: i64 = nc;
     let mut p: i64 = 0;
     while p + 8 < n {
         let w: i64 = __mind_load_i64(base + p);
         if w == text {
-            c = c + nbpc_place(base, n, p, 0, calls + c * 24);
+            return 1;
         }
         if w == number {
-            c = c + nbpc_place(base, n, p, 1, calls + c * 24);
+            return 1;
         }
         p = p + 1;
     }
+    0
+}
+// The length of the instruction at `at`, or of the bytes that stand as they are; 0 = not known.
+pub fn nbpc_step(base: i64, n: i64, at: i64) -> i64 {
+    let still: i64 = nbpk_still(base, n, at, 0) - at;
+    if still > 0 {
+        return still;
+    }
+    nbpr_read(base + at) % 32
+}
+// 0 when the function can be read to its end, else its length: no byte of it is changed.
+pub fn nbpc_reads(base: i64, n: i64) -> i64 {
+    let mut p: i64 = 0;
+    while p < n {
+        p = nbpk_next(p, nbpc_step(base, n, p), n);
+    }
+    n * (1 - nbpr_is(p, n))
+}
+// The count of the blocks in the first n bytes, without the lines behind the traps of an `assert`.
+pub fn nbpc_left(base: i64, n: i64) -> i64 {
+    let mut c: i64 = 0;
+    let mut p: i64 = 0;
+    while p + 8 < n {
+        if nbpc_kind(base, p) >= 0 {
+            c = c + 1;
+        }
+        let trap: i64 = nbhd_trap(base, n, p);
+        p = p + trap + nbpr_is(trap, 0);
+    }
     c
 }
-
 // 1 when the block of `kind` stood at p and is a call now, with its row at `row`.
 pub fn nbpc_place(base: i64, n: i64, p: i64, kind: i64, row: i64) -> i64 {
     let block: String = nbpb_block(string_new(), kind);
@@ -71,11 +143,11 @@ pub fn nbpc_place(base: i64, n: i64, p: i64, kind: i64, row: i64) -> i64 {
     }
     let behind: i64 = nbpc_word(base, n, p + len);
     __mind_store_i8(base + p, 232);
-    __mind_store_i32(base + p + 1, 0);
+    __mind_store_i32(base + p + 1, nbpr_i32(base + p + 4));
     let _f: i64 = nbpc_fill(base + p + 5, len - 5);
     if nbpc_site_ok(base, n, p, len, behind) == 0 {
         let _b: i64 = nbpc_back(base, n, p, string_addr(block), len, behind);
-        return nbdr_tell(nbdr_call(), p) * 0;
+        return 0;
     }
     __mind_store_i64(row, p + 1);
     __mind_store_i64(row + 8, nbpc_mark());
@@ -169,25 +241,26 @@ pub fn nbpc_begin(n: i64, used: i64, kind: i64) -> i64 {
     n - number * (used / 2) - string_len(nbpb_block(string_new(), 0)) - 1
 }
 // Give each call of a routine its distance and take its row out of the table; the rows behind it move up, with their owners.
-// Returns the count of the rows that stay, or -1 when a call does not come to its routine.
-pub fn nbpc_link(image: String, calls: i64, nc: i64, owner: i64, starts: i64) -> i64 {
-    let used: i64 = nbpc_used(calls, nc);
-    if used == 0 {
+// Returns the count of the rows that stay, or -1 when a call is not right. A refused module (state -1) keeps its rows.
+pub fn nbpc_link(image: String, calls: i64, nc: i64, owner: i64, starts: i64, rod: i64, state: i64) -> i64 {
+    if state < 0 {
         return nc;
     }
+    let used: i64 = nbpc_used(calls, nc);
     let base: i64 = string_addr(image);
     let n: i64 = string_len(image);
     let mut c: i64 = 0;
     let mut stay: i64 = 0;
     let mut ok: i64 = 1;
-    while c < nc {
+    while c < nc * nbpr_is(nbpr_is(used, 0), 0) {
         let row: i64 = calls + c * 24;
         let who: i64 = __mind_load_i64(owner + c * 8);
         if __mind_load_i64(row + 8) == nbpc_mark() {
             let at: i64 = __mind_load_i64(starts + who * 8) + __mind_load_i64(row);
             let kind: i64 = __mind_load_i64(row + 16);
+            let mark: i64 = nbpr_i32(base + at);
             __mind_store_i32(base + at, nbpc_begin(n, used, kind) - at - 4);
-            ok = ok * nbpc_meets(base, n, at, kind);
+            ok = ok * nbzr_print(base, n, at, mark);
         } else {
             let to: i64 = calls + stay * 24;
             __mind_store_i64(to, __mind_load_i64(row));
@@ -198,33 +271,13 @@ pub fn nbpc_link(image: String, calls: i64, nc: i64, owner: i64, starts: i64) ->
         }
         c = c + 1;
     }
-    if ok == 0 {
-        return nbpc_say() - 1;
+    let rows: i64 = if used == 0 {
+        nc
+    } else {
+        stay
+    };
+    if ok * nbzm_right(rod, nc - rows) * nbzr_calls(base, calls, rows, owner, starts) == 0 {
+        return nbzr_say() - 1;
     }
-    stay
-}
-// 1 when the call whose distance stands at `at` comes to the block of `kind` with a `ret` behind it.
-pub fn nbpc_meets(base: i64, n: i64, at: i64, kind: i64) -> i64 {
-    if nbpr_byte(base + at - 1) != 232 {
-        return 0;
-    }
-    let to: i64 = at + 4 + nbpr_i32(base + at);
-    if to < 0 {
-        return 0;
-    }
-    let len: i64 = nbtc_is(base, n, to, nbpb_block(string_new(), kind));
-    if len == 0 {
-        return 0;
-    }
-    if to + len >= n {
-        return 0;
-    }
-    nbpr_is(nbpr_byte(base + to + len), 195)
-}
-// The key of the refusal on fd 2: `opt.print.call`. The answer is 0.
-pub fn nbpc_say() -> i64 {
-    let m: i64 = __mind_alloc(16);
-    __mind_store_i64(m, 7956016042867978351);
-    __mind_store_i64(m + 8, 2933962513264244);
-    __mind_write(2, m, 15, 0 - 1) * 0
+    rows
 }

@@ -16,7 +16,9 @@
 // path then gives it to the HOME path, whose table is checked before each
 // push (hm_je, hm_jmp). A size rule that undercounts can cost a refusal, never
 // a wrong byte.
-// PART RULE: intrinsics only.
+// PART RULE: intrinsics and other parts only.
+
+import nb_made;
 
 // The count cell of a table of cap records: +0 count, +8 cap, +16 the address
 // of the owner's poison word (0: none), +24 1 after a refused push.
@@ -30,8 +32,10 @@ pub fn nbjt_cell(cap: i64) -> i64 {
 }
 
 // Publish jcell in the fn's let cell (word +48) and bind the cell's poison
-// word (+80, read after the body walk) to the table.
+// word (+80, read after the body walk) to the table. The function is written from its
+// start here, so the count of its blocks begins too (nb_made.mind).
 pub fn nbjt_bind(lcell: i64, jcell: i64) -> i64 {
+    let _b: i64 = nbzm_begin(lcell);
     __mind_store_i64(lcell + 48, jcell);
     __mind_store_i64(jcell + 16, lcell + 80);
     0
