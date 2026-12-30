@@ -63,7 +63,9 @@ impl GitignoreFilter {
         let text = match crate::fmt::replace::read_source(path) {
             Ok(text) => text,
             Err(e) => {
-                if e.kind() != io::ErrorKind::NotFound {
+                // A path below a file is not there either.
+                let gone = [io::ErrorKind::NotFound, io::ErrorKind::NotADirectory];
+                if !gone.contains(&e.kind()) {
                     eprintln!("note[check]: {} gives no rules: {e}", path.display());
                 }
                 return;
@@ -274,13 +276,25 @@ pub(super) fn should_include(
     !filter.is_ignored(&rel_str)
 }
 
+/// The file `info/exclude` that git reads for the tree at `root`. In a worktree and in a submodule
+/// `.git` is a file that names the folder of git, and the folder of a worktree names the common one.
+fn info_exclude(root: &Path) -> PathBuf {
+    let named = |base: &Path, file: &str, key: &str| {
+        let text = crate::fmt::replace::read_source(&base.join(file)).ok()?;
+        Some(base.join(text.strip_prefix(key)?.trim_end_matches(['\r', '\n'])))
+    };
+    let own = named(root, ".git", "gitdir: ").unwrap_or_else(|| root.join(".git"));
+    let common = named(&own, "commondir", "").unwrap_or(own);
+    common.join("info/exclude")
+}
+
 /// Build a [`GitignoreFilter`] from the repo's `.gitignore` and
-/// `.git/info/exclude` (if present), rooted at `root`.
+/// `info/exclude` (if present), rooted at `root`.
 pub(super) fn build_gitignore_filter_from(root: Option<&Path>) -> GitignoreFilter {
     let mut f = GitignoreFilter::default();
     if let Some(r) = root {
         f.load_file(&r.join(".gitignore"));
-        f.load_file(&r.join(".git/info/exclude"));
+        f.load_file(&info_exclude(r));
     } else {
         // Fallback: look in current directory.
         f.load_file(Path::new(".gitignore"));
