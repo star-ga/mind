@@ -50,7 +50,7 @@ mod order;
 use constants::written;
 pub(super) use constants::{Constants, in_constants};
 use kinds::Kind;
-pub(crate) use order::{contested_calls, program_calls};
+pub(crate) use order::{contested_calls, differing, program_calls};
 
 /// The callee of one written call.
 #[derive(Clone)]
