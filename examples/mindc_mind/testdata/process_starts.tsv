@@ -21,6 +21,7 @@ examples/mindc_mind/_diagnostic_project.py	assert_unscoped_import_refused	mindc 
 examples/mindc_mind/_frozen_native_oracle.py	trace_programs	git (the list of the tables)
 examples/mindc_mind/_frozen_native_oracle.py	seeded_digests	cargo (the reference notes of the Rust leg)
 examples/mindc_mind/_native_rows.py	_hold	a Python harness of this repository (its starts follow this rule)
+examples/mindc_mind/_selfhost_identity_selftest.py	release_identity	git (the seed of the last release)
 examples/mindc_mind/_mindfuzz_twin_emit.py	binary	cargo (the reference test of the Rust leg, compiled one time)
 examples/mindc_mind/_mindfuzz_twin_emit.py	seeded_note	the reference test of the Rust leg
 examples/mindc_mind/_mindfuzz_twin_emit.py	unseeded_mic3	mindc (the Rust host compiler, not a seed or candidate)
