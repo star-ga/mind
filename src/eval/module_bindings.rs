@@ -13,20 +13,28 @@
 
 //! Lexical module identity for the tree evaluator's linked test modules.
 
-use std::cell::RefCell;
+use std::borrow::Borrow;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 #[cfg(any(feature = "cross-module-imports", test))]
 use std::collections::HashSet;
+use std::hash::Hash;
 use std::rc::Rc;
 
 use crate::ast::Span;
 
+use super::interp_mem::is_memory_intrinsic;
 use super::{EvalError, UserFn, fn_table_lookup};
 
 const OWNER_PREFIX: &str = "\0mind-eval-owner\0";
 
 pub(crate) fn owned_symbol(owner: &str, name: &str) -> String {
-    format!("{OWNER_PREFIX}{owner}\0{name}")
+    // Written for each call of a test: `format!` costs more than the lookup behind it.
+    let mut symbol = String::with_capacity(OWNER_PREFIX.len() + owner.len() + 1 + name.len());
+    for part in [OWNER_PREFIX, owner, "\0", name] {
+        symbol.push_str(part);
+    }
+    symbol
 }
 
 pub(super) fn symbol_owner(name: &str) -> Option<&str> {
@@ -72,24 +80,30 @@ pub(crate) enum BindingKind {
     Value,
 }
 
+/// What each name of an owner means. The evaluator asks for every call and every name that it
+/// reads, so the owner is the key of its own table and no lookup copies it.
+type ByOwner<K, V> = HashMap<String, HashMap<K, V>>;
+
 #[derive(Clone, Default)]
 pub(crate) struct Bindings {
-    calls: HashMap<(String, Span), String>,
-    values: HashMap<(String, Span), String>,
+    calls: ByOwner<Span, String>,
+    values: ByOwner<Span, String>,
     /// Bare (unqualified) calls a module may make into the exported functions
-    /// of the sibling modules it imports, keyed by `(owner, name)`. `None`
+    /// of the sibling modules it imports, by owner and name. `None`
     /// records an ambiguity: two imported siblings export the same name.
-    imported_calls: HashMap<(String, String), Option<String>>,
+    imported_calls: ByOwner<String, Option<String>>,
     /// Bare (unqualified) constants a module may reference from the exported
-    /// constants of the sibling modules it imports, keyed by `(owner, name)`.
+    /// constants of the sibling modules it imports, by owner and name.
     /// `None` records an ambiguity: two imported siblings export the same name.
-    imported_values: HashMap<(String, String), Option<String>>,
+    imported_values: ByOwner<String, Option<String>>,
     /// Keys of `imported_calls` whose current binding came from a bundled
     /// `std` export. A later source-module export replaces such a binding
     /// instead of ambiguifying with it: a `std` export is lower priority than
     /// any project module, in either import order.
     #[cfg(any(feature = "cross-module-imports", test))]
     std_imported_calls: HashSet<(String, String)>,
+    /// Does `imported_calls` have the name of a memory intrinsic?
+    memory_names: bool,
 }
 
 impl Bindings {
@@ -102,12 +116,12 @@ impl Bindings {
         target_owner: &str,
         symbol: &str,
     ) {
-        let key = (owner.to_string(), span);
-        let target = owned_symbol(target_owner, symbol);
-        match kind {
-            BindingKind::Call => self.calls.insert(key, target),
-            BindingKind::Value => self.values.insert(key, target),
+        let bound = match kind {
+            BindingKind::Call => &mut self.calls,
+            BindingKind::Value => &mut self.values,
         };
+        let of_owner = bound.entry(owner.to_string()).or_default();
+        of_owner.insert(span, owned_symbol(target_owner, symbol));
     }
 
     /// Record that `owner` imports `target_owner`, which exports `symbol`, so
@@ -117,14 +131,16 @@ impl Bindings {
     /// ambiguified: `std` is lower priority than any project module.
     #[cfg(any(feature = "cross-module-imports", test))]
     pub(crate) fn insert_imported_call(&mut self, owner: &str, target_owner: &str, symbol: &str) {
+        self.memory_names |= is_memory_intrinsic(symbol);
         let target = owned_symbol(target_owner, symbol);
+        let of_owner = self.imported_calls.entry(owner.to_string()).or_default();
         let key = (owner.to_string(), symbol.to_string());
         if self.std_imported_calls.remove(&key) {
-            self.imported_calls.insert(key, Some(target));
+            of_owner.insert(key.1, Some(target));
             return;
         }
-        self.imported_calls
-            .entry(key)
+        of_owner
+            .entry(key.1)
             .and_modify(|slot| {
                 if slot.as_deref() != Some(target.as_str()) {
                     *slot = None;
@@ -139,8 +155,9 @@ impl Bindings {
     #[cfg(any(feature = "cross-module-imports", test))]
     pub(crate) fn insert_imported_value(&mut self, owner: &str, target_owner: &str, symbol: &str) {
         let target = owned_symbol(target_owner, symbol);
-        self.imported_values
-            .entry((owner.to_string(), symbol.to_string()))
+        let of_owner = self.imported_values.entry(owner.to_string()).or_default();
+        of_owner
+            .entry(symbol.to_string())
             .and_modify(|slot| {
                 if slot.as_deref() != Some(target.as_str()) {
                     *slot = None;
@@ -161,13 +178,14 @@ impl Bindings {
         target_owner: &str,
         symbol: &str,
     ) {
-        let key = (owner.to_string(), symbol.to_string());
-        if self.imported_calls.contains_key(&key) {
+        self.memory_names |= is_memory_intrinsic(symbol);
+        let of_owner = self.imported_calls.entry(owner.to_string()).or_default();
+        if of_owner.contains_key(symbol) {
             return;
         }
-        self.imported_calls
-            .insert(key.clone(), Some(owned_symbol(target_owner, symbol)));
-        self.std_imported_calls.insert(key);
+        of_owner.insert(symbol.to_string(), Some(owned_symbol(target_owner, symbol)));
+        self.std_imported_calls
+            .insert((owner.to_string(), symbol.to_string()));
     }
 }
 
@@ -181,39 +199,23 @@ pub(super) enum ImportedCall {
     Ambiguous,
 }
 
-pub(super) fn imported_call(name: &str) -> ImportedCall {
-    let Some(owner) = current_owner() else {
-        return ImportedCall::None;
-    };
-    BINDINGS.with(|bindings| {
-        match bindings
-            .borrow()
-            .imported_calls
-            .get(&(owner, name.to_string()))
-        {
+impl ImportedCall {
+    fn of(found: Option<Option<String>>) -> Self {
+        match found {
             None => ImportedCall::None,
-            Some(Some(target)) => ImportedCall::Unique(target.clone()),
+            Some(Some(target)) => ImportedCall::Unique(target),
             Some(None) => ImportedCall::Ambiguous,
         }
-    })
+    }
+}
+
+pub(super) fn imported_call(name: &str) -> ImportedCall {
+    ImportedCall::of(of_current_owner(|all| &all.imported_calls, name))
 }
 
 /// Resolution of a bare constant through the current owner's imports.
 pub(super) fn imported_value(name: &str) -> ImportedCall {
-    let Some(owner) = current_owner() else {
-        return ImportedCall::None;
-    };
-    BINDINGS.with(|bindings| {
-        match bindings
-            .borrow()
-            .imported_values
-            .get(&(owner, name.to_string()))
-        {
-            None => ImportedCall::None,
-            Some(Some(target)) => ImportedCall::Unique(target.clone()),
-            Some(None) => ImportedCall::Ambiguous,
-        }
-    })
+    ImportedCall::of(of_current_owner(|all| &all.imported_values, name))
 }
 
 /// Candidate `CONST_TABLE` keys for a bare constant, in the order the type
@@ -227,9 +229,7 @@ pub(super) fn imported_value(name: &str) -> ImportedCall {
 /// never resolved to either exporter, never falling through to the bare key.
 pub(super) fn const_lookup_keys(name: &str) -> (Vec<String>, Option<EvalError>) {
     let mut keys = Vec::with_capacity(3);
-    if let Some(owner) = current_owner() {
-        keys.push(owned_symbol(&owner, name));
-    }
+    keys.extend(symbol_of_current_owner(name));
     match imported_value(name) {
         ImportedCall::None => {
             keys.push(name.to_string());
@@ -254,10 +254,10 @@ pub(super) fn const_lookup_keys(name: &str) -> (Vec<String>, Option<EvalError>) 
 /// export of one of the owner's imports. A name exported by two imports is an
 /// ambiguity and is refused, never resolved to either exporter.
 pub(super) fn owner_scoped_fn(callee: &str) -> Result<Option<Rc<UserFn>>, EvalError> {
-    let Some(owner) = current_owner() else {
+    let Some(own) = symbol_of_current_owner(callee) else {
         return Ok(None);
     };
-    if let Some(local) = fn_table_lookup(&owned_symbol(&owner, callee)) {
+    if let Some(local) = fn_table_lookup(&own) {
         return Ok(Some(local));
     }
     match imported_call(callee) {
@@ -272,21 +272,59 @@ pub(super) fn owner_scoped_fn(callee: &str) -> Result<Option<Rc<UserFn>>, EvalEr
 thread_local! {
     static BINDINGS: RefCell<Bindings> = RefCell::new(Bindings::default());
     static OWNER: RefCell<Option<String>> = const { RefCell::new(None) };
+    /// Does a function of the installed table have the name of a memory intrinsic?
+    static MEMORY_FNS: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Another function table is installed, with these symbols.
+pub(super) fn installed<'a>(mut symbols: impl Iterator<Item = &'a String>) {
+    let found = symbols.any(|symbol| is_memory_intrinsic(symbol_display_name(symbol)));
+    MEMORY_FNS.with(|fns| fns.set(found));
+}
+
+/// Is `callee` a memory intrinsic that no module defines or imports as a function of its own? The
+/// check refuses such a function (E2023), and most calls of a hash or a cipher are loads and
+/// stores: they ask no table by name.
+pub(super) fn is_only_memory(callee: &str) -> bool {
+    is_memory_intrinsic(callee)
+        && !MEMORY_FNS.with(Cell::get)
+        && !BINDINGS.with(|bindings| bindings.borrow().memory_names)
 }
 
 pub(super) fn current_owner() -> Option<String> {
     OWNER.with(|owner| owner.borrow().clone())
 }
 
-pub(super) fn bound_symbol(span: Span, kind: BindingKind) -> Option<String> {
-    let owner = current_owner()?;
+/// `name` as a symbol of the current owner.
+fn symbol_of_current_owner(name: &str) -> Option<String> {
+    OWNER.with(|owner| Some(owned_symbol(owner.borrow().as_deref()?, name)))
+}
+
+/// What `table` has for `key` of the current owner.
+fn of_current_owner<K, Q, V>(table: fn(&Bindings) -> &ByOwner<K, V>, key: &Q) -> Option<V>
+where
+    K: Borrow<Q> + Eq + Hash,
+    Q: Eq + Hash + ?Sized,
+    V: Clone,
+{
     BINDINGS.with(|bindings| {
         let bindings = bindings.borrow();
-        match kind {
-            BindingKind::Call => bindings.calls.get(&(owner, span)).cloned(),
-            BindingKind::Value => bindings.values.get(&(owner, span)).cloned(),
+        let table = table(&bindings);
+        // Most programs have no qualified name, and then no owner is looked up.
+        if table.is_empty() {
+            return None;
         }
+        let of_owner = OWNER.with(|owner| table.get(owner.borrow().as_deref()?))?;
+        of_owner.get(key).cloned()
     })
+}
+
+pub(super) fn bound_symbol(span: Span, kind: BindingKind) -> Option<String> {
+    let table: fn(&Bindings) -> &ByOwner<Span, String> = match kind {
+        BindingKind::Call => |all| &all.calls,
+        BindingKind::Value => |all| &all.values,
+    };
+    of_current_owner(table, &span)
 }
 
 pub(crate) struct BindingsGuard {
@@ -429,6 +467,32 @@ mod tests {
         assert!(matches!(imported_call("value"), ImportedCall::Ambiguous));
         let _none = OwnerGuard::enter(None);
         assert!(matches!(imported_call("value"), ImportedCall::None));
+    }
+
+    /// Mutant: `is_only_memory` without one of its two questions, and a function of a module with
+    /// such a name is passed over.
+    #[test]
+    fn a_memory_intrinsic_asks_no_table_unless_a_module_has_its_name() {
+        let load = "__mind_load_i64".to_string();
+        installed([owned_symbol("crate.a", "load"), "f".to_string()].iter());
+        let free = BindingsGuard::install(Bindings::default(), Some("crate.a".into()));
+        assert!(is_only_memory(&load) && !is_only_memory("load"));
+
+        installed([owned_symbol("crate.a", &load)].iter());
+        assert!(!is_only_memory(&load), "a function of the table");
+        installed([].iter());
+        assert!(is_only_memory(&load));
+        drop(free);
+
+        for std in [false, true] {
+            let mut bindings = Bindings::default();
+            match std {
+                true => bindings.insert_std_imported_call("crate.a", "std.b", &load),
+                false => bindings.insert_imported_call("crate.a", "crate.b", &load),
+            }
+            let _bindings = BindingsGuard::install(bindings, Some("crate.a".into()));
+            assert!(!is_only_memory(&load), "an import, of std: {std}");
+        }
     }
 
     #[test]

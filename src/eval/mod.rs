@@ -831,7 +831,7 @@ pub fn eval_first_expr(m: &Module) -> Result<i64, EvalError> {
 /// constructors the interpreter recognizes by name. Tensor-stdlib callees never
 /// use `::` and are never named any of them, so this never shadows them.
 fn is_enum_variant_ctor(callee: &str) -> bool {
-    callee.contains("::") || callee == "Some" || result_variants::is_result_ctor(callee)
+    enum_cmp::is_path(callee) || callee == "Some" || result_variants::is_result_ctor(callee)
 }
 
 /// A method that the evaluator writes first, then a bound, an own and a bare or `Module::fn` name.
@@ -845,6 +845,9 @@ fn resolve_user_fn(callee: &str, span: Span) -> Result<Option<Rc<UserFn>>, EvalE
                 "imported function `{callee}` has no evaluator definition"
             ))
         });
+    }
+    if module_bindings::is_only_memory(callee) {
+        return Ok(None);
     }
     if let Some(scoped) = owner_scoped_fn(callee)? {
         return Ok(Some(scoped));
@@ -3356,6 +3359,7 @@ fn fn_table_install(m: &Module) -> HashMap<String, Rc<UserFn>> {
         }
     }
     string_record::std_method::installed();
+    module_bindings::installed(table.keys());
     FN_TABLE.with(|t| std::mem::replace(&mut *t.borrow_mut(), table))
 }
 
@@ -3363,6 +3367,7 @@ fn fn_table_install(m: &Module) -> HashMap<String, Rc<UserFn>> {
 #[allow(dead_code)]
 fn fn_table_restore(prev: HashMap<String, Rc<UserFn>>) {
     string_record::std_method::installed();
+    module_bindings::installed(prev.keys());
     FN_TABLE.with(|t| *t.borrow_mut() = prev);
 }
 

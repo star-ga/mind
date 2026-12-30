@@ -371,10 +371,14 @@ pub(in crate::eval) fn merged_records(items: &[Node]) -> BTreeSet<String> {
 pub(in crate::eval) fn resolve(callee: &str, span: Span) -> Option<Option<Rc<UserFn>>> {
     use crate::test::std_import_fns::std_link_set as std;
 
+    // Each call of a test comes here, and nearly all have a place: they are out before a name is read.
+    if span.start() != span.end() {
+        return None;
+    }
     // A name that the runtime does not have, or has behind the program, is the program's method.
     let of_std = std::runtime_stands_first(callee)
         || std::runtime_support_exports().contains(callee) && !program_defines(callee);
-    if span.start() != span.end() || !of_std {
+    if !of_std {
         return None;
     }
     let names = names(callee)?;
