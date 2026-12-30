@@ -502,6 +502,7 @@
     {"id": "type_gaps_off", "family": "lsra", "direct_feed": True, "expect_exit": 113,
      "fixture": "testdata/native_lsra/type_gaps_off.mind"},
     # Every writer of an operation with register homes, over the places of its values: each final form is proven against its record form.
+    {"id": "home_counts_driver", "family": "home_forms", "compiler_driver": True, "expect_exit": 16, "pending_seed": True, "fixture": "testdata/native_lsra/counts_driver.mind"},
     {"id": "home_forms_driver", "family": "home_forms", "compiler_driver": True, "expect_exit": 0, "expect_stdout": b"forms 145130\nbad 0\n",
      "fixture": "native_home_forms_driver.mind"},
     # home_power: a quotient and a remainder by 2^k end in the register of the result, not in rax (nbdv_final).

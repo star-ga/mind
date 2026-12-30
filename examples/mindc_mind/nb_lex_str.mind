@@ -196,6 +196,8 @@ pub fn hm_fn_span(node: i64) -> i64 {
 // cell block: +0 lets, +8 jump estimate, +16 non-whitespace bytes, +24
 // statement ends (`;` and `}` bytes: every statement of every block ends in one,
 // so +24 + 1 bounds the statement count of any block and of any nest of blocks).
+// A comment counts for nothing: it must not cost a function its registers. The bytes
+// of a text count, its words do not.
 pub fn hm_fn_counts(buf: i64, node: i64) -> i64 {
     let lo: i64 = ast_span_lo(node);
     let cells: i64 = __mind_alloc(32);
@@ -209,7 +211,7 @@ pub fn hm_fn_counts(buf: i64, node: i64) -> i64 {
 
 // cells+0 += lets; cells+8 += jump estimate (if/while/loop 2, break/continue 1,
 // && / || 4: the short-circuit desugar is two value-ifs); cells+16 += bytes
-// that are not whitespace (<= 32). The scan halves the span so the stack depth
+// that are neither whitespace (<= 32) nor in a comment. The scan halves the span so the stack depth
 // is log2(span / 256) + 256 frames: one frame per source byte overflowed the
 // bounded native compiler's stack on a giant function (census X1).
 pub fn hm_count_words(buf: i64, i: i64, hi: i64, cells: i64) -> i64 {
@@ -230,9 +232,9 @@ pub fn hm_count_span(buf: i64, i: i64, a: i64, b: i64, hi: i64, cells: i64) -> i
 }
 
 // A byte that opens no word and no mark of hm_count_one only counts: the two masks have a bit
-// for each byte below 128 that does (`&` `;` and `b` `c` `i` `l` `w` `|` `}`).
+// for each byte below 128 that does (`"` `&` `'` `/` `;` and `b` `c` `i` `l` `w` `|` `}`).
 pub fn hm_count_run(buf: i64, i: i64, b: i64, hi: i64, cells: i64) -> i64 {
-    let low: i64 = 576461027181330432;
+    let low: i64 = 576602331605368832;
     let high: i64 = 3494813153588412416;
     let mut p: i64 = i;
     let mut bytes: i64 = 0;
@@ -258,7 +260,58 @@ pub fn hm_count_run(buf: i64, i: i64, b: i64, hi: i64, cells: i64) -> i64 {
     __mind_store_i64(cells + 16, __mind_load_i64(cells + 16) + bytes);
     p
 }
+// The bytes from i to `end`, of which only `n` count: hm_count_run adds the step that this returns.
+pub fn hm_count_only(cells: i64, i: i64, end: i64, n: i64) -> i64 {
+    __mind_store_i64(cells + 16, __mind_load_i64(cells + 16) + n - (end - i));
+    end - i
+}
+// The text literal that begins at i, read as the lexer reads it: a backslash takes the next byte with it.
+pub fn hm_count_text(buf: i64, i: i64, hi: i64, cells: i64) -> i64 {
+    let mut p: i64 = i + 1;
+    let mut lim: i64 = hi;
+    let mut n: i64 = 1;
+    while p < lim {
+        let c: i64 = __mind_load_i8(buf + p) & 255;
+        n = n + (c > 32);
+        p = p + 1;
+        if c == 34 {
+            lim = p;
+        }
+        if c == 92 {
+            if p < hi {
+                n = n + ((__mind_load_i8(buf + p) & 255) > 32);
+                p = p + 1;
+            }
+        }
+    }
+    hm_count_only(cells, i, p, n)
+}
+// The bytes of the letter `'x'` or `'\x'` at i, or 1. A quote or a slash in it opens nothing.
+pub fn hm_letter_len(buf: i64, i: i64) -> i64 {
+    if load_byte(buf, i + 1) == 92 {
+        if load_byte(buf, i + 3) == 39 {
+            return 4;
+        }
+        return 1;
+    }
+    if load_byte(buf, i + 2) == 39 {
+        return 3;
+    }
+    1
+}
 pub fn hm_count_one(buf: i64, i: i64, hi: i64, c: i64, cells: i64) -> i64 {
+    if c == 47 {
+        if load_byte(buf, i + 1) == 47 {
+            return hm_count_only(cells, i, scan_comment_end(buf, i, hi), 0);
+        }
+        return 1;
+    }
+    if c == 34 {
+        return hm_count_text(buf, i, hi, cells);
+    }
+    if c == 39 {
+        return hm_letter_len(buf, i);
+    }
     if c == 59 {
         __mind_store_i64(cells + 24, __mind_load_i64(cells + 24) + 1);
         return 1;

@@ -37794,7 +37794,7 @@ pub fn hm_fn_pregate(buf: i64, node: i64) -> i64 {
 // entries in nb_lower_fn and its count pass) with no bound check, so a giant
 // function overran them and segfaulted stage1 (an 800-statement let/if-return
 // function, census X1 class). Estimate both from the function's source bytes
-// (an over-estimate: words in comments count too) and send any function that
+// (an over-estimate; a comment counts for nothing) and send any function that
 // could come near a table to the HOME path, whose tables are sized from the
 // function. The largest self-host function stays far below (lets ~251, jump
 // estimate ~214 at this commit), so the self-compile never takes this branch.
@@ -37828,7 +37828,7 @@ pub fn nb_fn_stmt_cap() -> i64 {
 }
 
 // 1 iff fn `node` may hold more than nb_fn_stmt_cap() statements (counted as
-// the `;` and `}` bytes of its source span, comments included: an
+// the `;` and `}` bytes of its source span, comments left out: an
 // over-estimate). A span that short cannot hold that many, so it is not scanned.
 pub fn hm_fn_over_stmt_cap(buf: i64, node: i64) -> i64 {
     if ast_child2(node) == 0 {

@@ -1,0 +1,33 @@
+// What does a text of a function count for (hm_count_words, nb_lex_str.mind)? The tables of its lowering, and with more than
+// 32,768 bytes the loss of its registers (nbh_start). Each case is a text and its four counts: lets, jumps, bytes, statement
+// ends. A comment counts for nothing. A quote or a slash in a text or in a letter opens nothing, so what stands behind it
+// counts: too few of them would make a table too small. The exit status is the count of right cases.
+import nb_lex_str;
+
+fn right(s: String, lets: i64, jumps: i64, bytes: i64, ends: i64) -> i64 {
+    let c: i64 = __mind_alloc(32);
+    for i in 0..4 {
+        __mind_store_i64(c + i * 8, 0)
+    }
+    let _s: i64 = hm_count_words(string_addr(s), 0, string_len(s), c);
+    let same: i64 = (__mind_load_i64(c) == lets) as i64 + (__mind_load_i64(c + 8) == jumps) as i64 + (__mind_load_i64(c + 16) == bytes) as i64 + (__mind_load_i64(c + 24) == ends) as i64;
+    (same == 4) as i64
+}
+// `n` times the line, between a `let` in front and one behind.
+fn many(line: String, n: i64) -> String {
+    let mut s: String = string_push_str(string_new(), "let a;\n");
+    for i in 0..n {
+        s = string_push_str(s, line);
+    }
+    string_push_str(s, "let b;\n")
+}
+
+fn main() -> i64 {
+    let code: i64 = right("let a = 1; }", 1, 0, 8, 2) + right("if a && b { loop { break; } } while c || d { continue; }", 0, 16, 40, 5) + right("a / b;", 0, 0, 4, 1);
+    let notes: i64 = right("let a; // let b; if while } && ||\nlet c;", 2, 0, 10, 2) + right("a; //", 0, 0, 2, 1) + right("a; // \" ' /* {\nlet b; //// }\nlet c;", 2, 0, 12, 3);
+    let texts: i64 = right("f(\"http://x\"); let a;", 1, 0, 19, 2) + right("f(\"a // \\\" // b\"); let a;", 1, 0, 19, 2) + right("f(\"let ; } if\"); let a;", 1, 0, 18, 2) + right("f(\"\\\\\"); let a; // let b;", 1, 0, 13, 2);
+    let letters: i64 = right("g('\"'); let a; // let b;", 1, 0, 12, 2) + right("g('/') // let b;\nlet a;", 1, 0, 11, 1) + right("g('\\''); let a; // \"\nlet b;", 2, 0, 18, 3) + right("g('\\\\', '\"', '\"'); let a; // }", 1, 0, 21, 2);
+    // A range of the scan has 256 bytes: a comment and a text go over its end.
+    let long: i64 = right(many("// { let b; } if while && loop, and some more words up to the end of this line\n", 200), 2, 0, 10, 2) + right(many("\"a text that is as long as a comment // ; with a word like let in it\"; // }\n", 200), 2, 0, 10610, 202);
+    code + notes + texts + letters + long
+}
