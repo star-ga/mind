@@ -6,7 +6,6 @@
 //
 // Write `import std.detmath;`: that module gives these names on, and its head has the rules of all of them.
 
-import std.detmath_circle;
 import std.detmath_limbs;
 
 // ---------------------------------------------------------------------------

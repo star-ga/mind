@@ -1,0 +1,110 @@
+// std.detmath_exp — exp of an f64.
+//
+// Copyright 2025-2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Write `import std.detmath;`: that module gives these names on, and its head has the rules of all of them.
+
+import std.detmath_limbs;
+import std.detmath_power_rows;
+
+// ---------------------------------------------------------------------------
+// exp
+//
+// Goal: the f64 nearest to the true value, for every f64, in the same form as sin and cos: a fast path with a bound of
+// its error, a rounding test, and whole-number work where the test fails.
+//
+// Method: x = (64 k + i) ln2/64 + r with |r| <= ln2/128, then 2^k * 2^(i/64) * e^r. 2^(i/64) is kept as a 27 bit head
+// and a tail.
+//
+// Domain: all f64. exp(+-0) = 1, exp(+inf) = +inf, exp(-inf) = +0, NaN gives canonical_qnan(). Results from
+// 2^1024 (1 - 2^-54) on are +inf, results up to 2^-1075 are +0.
+// ---------------------------------------------------------------------------
+const EXP_INFINITY: i64 = 9218868437227405312
+// 2^(i/64) for i = 0 .. 63 is about DM_EXP_HEAD[i] * 2^-26 + DM_EXP_TAIL[i] * 2^-80
+const DM_EXP_HEAD: [i64; 64] = [67108864, 67839632, 68578357, 69325126, 70080027, 70843149, 71614580, 72394412, 73182735, 73979643, 74785228, 75599586, 76422812, 77255001, 78096253, 78946666, 79806339, 80675373, 81553870, 82441933, 83339667, 84247176, 85164568, 86091949, 87029429, 87977118, 88935126, 89903566, 90882551, 91872197, 92872620, 93883937, 94906266, 95939727, 96984442, 98040534, 99108125, 100187342, 101278310, 102381159, 103496017, 104623014, 105762284, 106913960, 108078177, 109255071, 110444781, 111647445, 112863206, 114092206, 115334589, 116590500, 117860087, 119143500, 120440887, 121752403, 123078199, 124418433, 125773261, 127142842, 128527337, 129926908, 131341719, 132771936]
+const DM_EXP_TAIL: [i64; 64] = [0, -6904907002611765, -4124992829752235, 2068990982370802, 4389873023290259, -5280842140060626, 322934468951026, -6030967387713511, 2204622513895369, -2536885452052081, 6345945839065984, 1733712466734768, -6942163838689362, 8488014252058227, 5064273562852630, -4995971658247723, -8132600789037734, -7246400290437023, -3471584846068400, 4039603281575059, 320241944707362, 8852041942446684, 1715868697442036, 7903070557837883, 5456474391460219, -6242157646889589, -6239762345056196, -5820274894255360, 5776020557566721, 7549334999121484, 1026223566163872, -7509517162873442, -6768882265574661, 1778610098802221, 4158315358729999, -7838982981883478, -369330990788350, -5360230300528596, 5854766956345483, -3297234446827047, -8257273441125290, 4881227693261428, 3619997335486916, -592752853522143, -6123141570509717, -2851762534240855, -7913916257262519, 6649691508748868, 6101442719413069, 1391293174119694, -4585081890243832, 1332733222042127, 6849037280087217, -7462296487849088, 4214456277023933, -8874606218644945, 4426944969810011, -647439089876966, -2329083797664596, -2053890363895504, -6112126748264646, -7294561861632734, -2563700230391733, 7293118657923710]
+
+// 2^k 2^(i/64) e^(r + rl) for q = 64 k + i, rounded one time, or -1.0 when the rounding test fails.
+// |r| <= ln2/128 + 2^-40, |rl| <= 2^-53 |r| or both are tiny. more: a further error of the exponent.
+pub fn dm_exp_kernel(q: i64, r: f64, rl: f64, more: f64) -> f64 {
+    let i: i64 = q & 63;
+    let k: i64 = q >> 6;
+    let fh: f64 = DM_EXP_HEAD[i] as f64 * 1.4901161193847656e-8;
+    let fl: f64 = DM_EXP_TAIL[i] as f64 * 8.271806125530277e-25;
+    let f: f64 = fh + fl;
+    let rh: f64 = (r + 786432.0) - 786432.0;
+    let rs: f64 = (r - rh) + rl;
+    let x: f64 = rh * fh;
+    let t: f64 = fh + x;
+    let e: f64 = (fh - t) + x;
+    let z: f64 = r * r;
+    let p: f64 = (0.5 + r * 0.16666666666666666) + z * ((0.041666666666666664 + r * 0.008333333333333333) + z * (0.001388888888888889 + r * 0.0001984126984126984));
+    let w: f64 = ((e + fl) + (rs * f + rh * fl)) + f * (z * p);
+    let m: f64 = f * ((z * 6.661338147750939e-16 + 5.293955920339377e-23) + more);
+    let y: f64 = t + (w - m);
+    let u: f64 = t + (w + m);
+    if k > -1022 && k < 1024 {
+        return if y == u {
+            __mind_bits_to_f64(__mind_f64_to_bits(y) + (k << 52))
+        } else {
+            -1.0
+        };
+    }
+    return dm_exp_edge(k, t, w - m, w + m);
+}
+
+// The same beside the ends: 2^k times the number between t + a and t + b, where 0.99 < t < 2.
+fn dm_exp_edge(k: i64, t: f64, a: f64, b: f64) -> f64 {
+    let y: f64 = t + a;
+    if k >= 1024 || (k == -1022 && y >= 1.0) {
+        if y != t + b {
+            return -1.0;
+        }
+        return if k > 1024 || (k == 1024 && y >= 1.0) {
+            __mind_bits_to_f64(EXP_INFINITY)
+        } else {
+            __mind_bits_to_f64(__mind_f64_to_bits(y) + (k << 52))
+        };
+    }
+    if k < -1080 {
+        return 0.0;
+    }
+    // below 2^-1022: 1 + 2^(k + 1022) * (the number) has its last bit where the result has it
+    let s: f64 = __mind_bits_to_f64((k + 2045) << 52);
+    let c: f64 = t * s;
+    let h: f64 = 1.0 + c;
+    let l: f64 = (1.0 - h) + c;
+    // l can be as large as 2^-53 while (b - a) s is far below its last bit: 2^-105 covers the rounding of l + a s
+    let v: f64 = h + (l + (a * s - 2.465190328815662e-32));
+    if v != h + (l + (b * s + 2.465190328815662e-32)) {
+        return -1.0;
+    }
+    return __mind_bits_to_f64(__mind_f64_to_bits(v) - 4607182418800017408);
+}
+
+pub fn exp(x: f64) -> f64 {
+    if x > -746.0 && x < 710.0 {
+        let v: f64 = x * 92.33248261689366 + 6755399441055744.0;
+        let n: f64 = v - 6755399441055744.0;
+        let r0: f64 = x - n * 0.010830424696223417;
+        let w: f64 = n * 2.5728046221988077e-14;
+        let r1: f64 = r0 - w;
+        let rl: f64 = ((r0 - r1) - w) - n * 1.288612180329833e-24;
+        let r: f64 = r1 + rl;
+        let y: f64 = dm_exp_kernel(__mind_f64_to_bits(v) - 4843621399236968448, r, (r1 - r) + rl, 0.0);
+        return if y == -1.0 {
+            dm_exp_exact(x)
+        } else {
+            y
+        };
+    }
+    return if x != x {
+        canonical_qnan()
+    } else if x > 0.0 {
+        __mind_bits_to_f64(EXP_INFINITY)
+    } else {
+        0.0
+    };
+}

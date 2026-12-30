@@ -154,3 +154,28 @@ coefficients (Lindemann). `p cos a + q sin a + r = 0` with fractions `p`, `q`, `
 
 **Measured**, against a reference of 400 bits: the largest `|true - (r + y)| / m` is 0.43 for `sin` and `cos`, 0.12 for `tan`,
 0.16 for `hypot`.
+
+## `exp`, `log`, `pow`
+
+The first steps have the same form. Their bounds, added up from the code, against what the code takes (`z = r r`, `f` the
+result over a power of two):
+
+| function | bound | the code |
+|---|---|---|
+| `exp` | `5.1 u z f + 2^-78 f`, for a subnormal result `6.0 u z f` | `6 u z f + 2^-74 f` |
+| `log` with a row | `0.51 * 2^-71` | `2^-71` |
+| `log` beside 1 | `2.1 u r^3 + 2^-80 r` | `4 u r^3 + 2^-75 r` |
+| `pow` | the logarithm: `0.4 * 2^-79`, beside 1 `0.38 u r^3 / 2^7` | `2^-79`, `2^-60 r^3 + 2^-79 r` |
+
+**The second step** makes `e^rest`, or the logarithm, in rows and rounds it when all numbers within 2^28 units round alike.
+
+- ln2 is a table of 10 limbs, or `2/3 (1 + 1/27 (1 + 3/45 (1 + 5/63 (..))))`: each term is below a ninth of the one before,
+  `9 n + 9` terms, below 2 units.
+- `e^rest`, `0 <= rest < ln2`: a term has an error below `1.5 n + 4`, there are at most `28 n + 3`: below
+  `42 n^2 + 117 n + 12` units, and the rest itself is within `2 * 1077` units.
+- `log x = k ln2 +- 2 artanh c` with `c < 0.172`: the square and each power lose `2 n + 2` units, there are at most `5.5 n + 1`
+  terms: below `2,200 + 44 n + 26 n^2` units. `pow` takes three limbs more, so `|y| < 2^63` makes less than one unit of it.
+
+Both stay below 2^28 units for rows of up to 2,400 limbs, which is 67,000 bits. The start is 8 limbs. For `exp` and `log` the
+value is never a middle (Lindemann), so some length decides. `pow` first takes out the cases where the power is an `f64` or
+a middle (`dm_pow_dyadic`); for the others it is irrational or has more than 54 bits.

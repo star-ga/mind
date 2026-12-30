@@ -28,15 +28,17 @@
 //
 // Per-function accuracy contract and valid domain are stated at each function.
 //
-// The functions stand by family in std.detmath_power, _sine, _arc, _hypot and _whole, the whole-number step in std.detmath_circle
-// and std.detmath_limbs.
+// The functions stand by family in std.detmath_exp, _power, _sine, _arc, _hypot and _whole, the whole-number steps in
+// std.detmath_power_rows and std.detmath_circle, their rows of limbs in std.detmath_limbs.
 // This module gives their names on.
 
 pub import std.detmath_arc;
 pub import std.detmath_circle;
+pub import std.detmath_exp;
 pub import std.detmath_hypot;
 pub import std.detmath_limbs;
 pub import std.detmath_power;
+pub import std.detmath_power_rows;
 pub import std.detmath_sine;
 pub import std.detmath_whole;
 

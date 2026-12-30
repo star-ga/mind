@@ -80,10 +80,7 @@ fn dm_circle_add(d: i64, row: i64, f: f64, half: i64, turn: i64, n: i64) -> i64 
         return 0;
     }
     let w: i64 = d + 8 * n + 16;
-    let u: i64 = 2 * dm_mantissa(f) + half;
-    dm_row_mix(w, 0, row, u >> 27, 0, n);
-    dm_row_mix(w, 134217728, row, u & 134217727, 0, n);
-    dm_row_down(w, 3 - dm_exponent(f), n);
+    dm_row_scaled(w, row, 2 * dm_mantissa(f) + half, dm_exponent(f) - 3, n);
     return dm_row_mix(d, 1, w, if (f < 0.0) != ((turn & 2) != 0) {
         -1
     } else {

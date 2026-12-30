@@ -7,19 +7,6 @@
 // Write `import std.detmath;`: that module gives these names on, and its head has the rules of all of them.
 
 // ---------------------------------------------------------------------------
-// sin / cos
-//
-// Goal: the f64 nearest to the true value, for every finite x. A fast path gives the result and a bound of its error;
-// when the two ends of that interval round to different numbers, `trig_exact` decides in integer work.
-//
-// Method: x = n * pi/256 + r with |r| <= pi/512, then sin(a + r) = sin a + r cos a + (the rest, below 2^-15) with
-// a = n * pi/256. Sine and cosine of a are kept as a 27 bit head and a tail, so that head * head products are exact.
-// The bound of each step stands on the proof page.
-//
-// Domain: all finite f64. sin(+-0) = +-0. A NaN or an infinity gives canonical_qnan(), made from its bits.
-// ---------------------------------------------------------------------------
-const LIMBS_SPLIT: f64 = 134217729.0
-// ---------------------------------------------------------------------------
 // Value-oracle KATs.
 //
 // The runnable known-answer tests for this surface live in the self-contained
@@ -52,17 +39,6 @@ pub fn dm_signed(y: f64, minus: bool) -> f64 {
     } else {
         y
     };
-}
-
-// The error of the product p = a * b: p + dm_product_tail(a, b, p) is a * b exactly.
-pub fn dm_product_tail(a: f64, b: f64, p: f64) -> f64 {
-    let t: f64 = a * LIMBS_SPLIT;
-    let ah: f64 = t - (t - a);
-    let al: f64 = a - ah;
-    let u: f64 = b * LIMBS_SPLIT;
-    let bh: f64 = u - (u - b);
-    let bl: f64 = b - bh;
-    return (((ah * bh - p) + ah * bl) + al * bh) + al * bl;
 }
 
 // ---------------------------------------------------------------------------
@@ -162,38 +138,6 @@ pub fn dm_row_head(d: i64, i: i64) -> f64 {
     return m as f64 * __mind_bits_to_f64((e + 1023) << 52);
 }
 
-fn dm_row_clear(d: i64, n: i64) -> i64 {
-    let mut i: i64 = 0;
-    while i <= n {
-        dm_put(d, i, 0);
-        i = i + 1;
-    }
-    return 0;
-}
-
-pub fn dm_row_copy(d: i64, a: i64, n: i64) -> i64 {
-    let mut i: i64 = 0;
-    while i <= n {
-        dm_put(d, i, dm_get(a, i));
-        i = i + 1;
-    }
-    return 0;
-}
-
-// d = d + a * m for -2^28 < m < 2^28; the result is not negative. a may be d: then d = d * (m + 1).
-pub fn dm_row_add_times(d: i64, a: i64, m: i64, n: i64) -> i64 {
-    let mut c: i64 = 0;
-    let mut i: i64 = n;
-    while i > 0 {
-        let t: i64 = dm_get(d, i) + dm_get(a, i) * m + c;
-        dm_put(d, i, t & 268435455);
-        c = t >> 28;
-        i = i - 1;
-    }
-    dm_put(d, 0, dm_get(d, 0) + dm_get(a, 0) * m + c);
-    return 0;
-}
-
 // d = d / m for 0 < m < 2^28; less than one unit is lost. The result says whether d is not 0.
 pub fn dm_row_divide(d: i64, m: i64, n: i64) -> bool {
     let mut c: i64 = 0;
@@ -208,83 +152,6 @@ pub fn dm_row_divide(d: i64, m: i64, n: i64) -> bool {
         i = i + 1;
     }
     return any != 0;
-}
-
-// d = d / 2^b for b >= 0, cut one time: cutting after each part gives the same number as one cut at the end
-pub fn dm_row_shift(d: i64, b: i64, n: i64) -> i64 {
-    let mut left: i64 = b;
-    while left > 27 {
-        dm_row_divide(d, 134217728, n);
-        left = left - 27;
-    }
-    dm_row_divide(d, 1 << left, n);
-    return 0;
-}
-
-// 1, 0 or -1 for a > b, a == b, a < b
-pub fn dm_row_compare(a: i64, b: i64, n: i64) -> i64 {
-    let mut i: i64 = 0;
-    while i <= n {
-        let t: i64 = dm_get(a, i) - dm_get(b, i);
-        if t != 0 {
-            return if t > 0 {
-                1
-            } else {
-                -1
-            };
-        }
-        i = i + 1;
-    }
-    return 0;
-}
-
-// d = a * b for a, b < 2, less than two units are lost; w has room for 2 n + 2 limbs
-pub fn dm_row_product(d: i64, a: i64, b: i64, w: i64, n: i64) -> i64 {
-    dm_row_clear(w, 2 * n + 1);
-    let mut j: i64 = n;
-    while j >= 0 {
-        let m: i64 = dm_get(b, j);
-        let mut c: i64 = 0;
-        let mut i: i64 = n;
-        while i >= 0 {
-            let t: i64 = dm_get(w, i + j + 1) + dm_get(a, i) * m + c;
-            dm_put(w, i + j + 1, t & 268435455);
-            c = t >> 28;
-            i = i - 1;
-        }
-        dm_put(w, j, c);
-        j = j - 1;
-    }
-    dm_row_copy(d, w + 8, n);
-    dm_put(d, 0, dm_get(w, 0) * 268435456 + dm_get(w, 1));
-    return 0;
-}
-
-// d = m * 2^e cut to n limbs, for 0 <= m < 2^55 and e < 0
-pub fn dm_row_from(d: i64, m: i64, e: i64, n: i64) -> i64 {
-    dm_row_clear(d, n);
-    dm_put(d, 0, m);
-    return dm_row_shift(d, -e, n);
-}
-
-// d = atan(1 / k) with minus = 2, artanh(1 / k) with minus = 0; less than 3 units are lost for each term
-pub fn dm_row_atan_inverse(d: i64, t: i64, w: i64, k: i64, minus: i64, n: i64) -> i64 {
-    dm_row_clear(t, n);
-    dm_put(t, 0, 1);
-    dm_row_divide(t, k, n);
-    dm_row_copy(d, t, n);
-    let mut j: i64 = 3;
-    while dm_row_divide(t, k * k, n) {
-        dm_row_copy(w, t, n);
-        dm_row_divide(w, j, n);
-        if (j & minus) != 0 {
-            dm_row_add_times(d, w, -1, n)
-        } else {
-            dm_row_add_times(d, w, 1, n)
-        }
-        j = j + 2;
-    }
-    return 0;
 }
 
 // The f64 nearest to a, when all numbers within 2^28 units of a have the same one; else -1.
@@ -366,13 +233,11 @@ pub fn dm_unit(a: f64) -> f64 {
     return __mind_bits_to_f64((972 - dm_exponent(a)) << 52);
 }
 
-// d = a * v * 2^e for v < 2^54, e <= 0 and a * v below 2^63
+// d = a * v * 2^e for 0 <= v < 2^55, e <= 0 and a * v below 2^63
 pub fn dm_row_scaled(d: i64, a: i64, v: i64, e: i64, n: i64) -> i64 {
-    dm_row_clear(d, n);
-    dm_row_add_times(d, a, v >> 27, n);
-    dm_row_add_times(d, d, 134217727, n);
-    dm_row_add_times(d, a, v & 134217727, n);
-    return dm_row_shift(d, -e, n);
+    dm_row_mix(d, 0, a, v >> 27, 0, n);
+    dm_row_mix(d, 134217728, a, v & 134217727, 0, n);
+    return dm_row_down(d, -e, n);
 }
 
 pub fn dm_next(y: f64, by: i64) -> f64 {

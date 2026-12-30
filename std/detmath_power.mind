@@ -1,4 +1,4 @@
-// std.detmath_power — exp, log and pow of an f64.
+// std.detmath_power — log and pow of an f64.
 //
 // Copyright 2025-2026 STARGA Inc.
 // Licensed under the Apache License, Version 2.0.
@@ -6,25 +6,10 @@
 //
 // Write `import std.detmath;`: that module gives these names on, and its head has the rules of all of them.
 
+import std.detmath_exp;
 import std.detmath_limbs;
+import std.detmath_power_rows;
 
-// ---------------------------------------------------------------------------
-// exp
-//
-// Goal: the f64 nearest to the true value, for every f64, in the same form as sin and cos: a fast path with a bound of
-// its error, a rounding test, and whole-number work where the test fails.
-//
-// Method: x = (64 k + i) ln2/64 + r with |r| <= ln2/128, then 2^k * 2^(i/64) * e^r. 2^(i/64) is kept as a 27 bit head
-// and a tail.
-//
-// Domain: all f64. exp(+-0) = 1, exp(+inf) = +inf, exp(-inf) = +0, NaN gives canonical_qnan(). Results from
-// 2^1024 (1 - 2^-54) on are +inf, results up to 2^-1075 are +0.
-// ---------------------------------------------------------------------------
-const EXP_OPEN: f64 = -1.0
-const INFINITY_BITS: i64 = 9218868437227405312
-// 2^(i/64) for i = 0 .. 63 is about DM_EXP_HEAD[i] * 2^-26 + DM_EXP_TAIL[i] * 2^-80
-const DM_EXP_HEAD: [i64; 64] = [67108864, 67839632, 68578357, 69325126, 70080027, 70843149, 71614580, 72394412, 73182735, 73979643, 74785228, 75599586, 76422812, 77255001, 78096253, 78946666, 79806339, 80675373, 81553870, 82441933, 83339667, 84247176, 85164568, 86091949, 87029429, 87977118, 88935126, 89903566, 90882551, 91872197, 92872620, 93883937, 94906266, 95939727, 96984442, 98040534, 99108125, 100187342, 101278310, 102381159, 103496017, 104623014, 105762284, 106913960, 108078177, 109255071, 110444781, 111647445, 112863206, 114092206, 115334589, 116590500, 117860087, 119143500, 120440887, 121752403, 123078199, 124418433, 125773261, 127142842, 128527337, 129926908, 131341719, 132771936]
-const DM_EXP_TAIL: [i64; 64] = [0, -6904907002611765, -4124992829752235, 2068990982370802, 4389873023290259, -5280842140060626, 322934468951026, -6030967387713511, 2204622513895369, -2536885452052081, 6345945839065984, 1733712466734768, -6942163838689362, 8488014252058227, 5064273562852630, -4995971658247723, -8132600789037734, -7246400290437023, -3471584846068400, 4039603281575059, 320241944707362, 8852041942446684, 1715868697442036, 7903070557837883, 5456474391460219, -6242157646889589, -6239762345056196, -5820274894255360, 5776020557566721, 7549334999121484, 1026223566163872, -7509517162873442, -6768882265574661, 1778610098802221, 4158315358729999, -7838982981883478, -369330990788350, -5360230300528596, 5854766956345483, -3297234446827047, -8257273441125290, 4881227693261428, 3619997335486916, -592752853522143, -6123141570509717, -2851762534240855, -7913916257262519, 6649691508748868, 6101442719413069, 1391293174119694, -4585081890243832, 1332733222042127, 6849037280087217, -7462296487849088, 4214456277023933, -8874606218644945, 4426944969810011, -647439089876966, -2329083797664596, -2053890363895504, -6112126748264646, -7294561861632734, -2563700230391733, 7293118657923710]
 // ---------------------------------------------------------------------------
 // log (natural logarithm)
 //
@@ -39,106 +24,9 @@ const DM_EXP_TAIL: [i64; 64] = [0, -6904907002611765, -4124992829752235, 2068990
 // (DM_LOG_ROW[i] % 2^43 - 2^42) * 2^-42 + DM_LOG_TAIL[i] * 2^-96
 const DM_LOG_ROW: [i64; 128] = [6538257455188497, 6494306686655586, 6459146217052279, 6423985878064295, 6388825671126978, 6353665597699463, 6318505659265203, 6283345857332515, 6248186193435136, 6221816537035056, 6186657118468548, 6151497842290954, 6116338710136595, 6089969456535160, 6054810580439534, 6019651853009432, 5993282906046511, 5958124442995855, 5931755696366270, 5896597503203013, 5870228961102248, 5843860507973831, 5808702710265011, 5782334467891408, 5755966317219236, 5720808927095469, 5694440993692783, 5668073154848130, 5641705411444549, 5615337764377503, 5588970214555120, 5562602762898426, 5536235410341598, 5509868157832208, 5483501006331488, 5457133956814586, 5430767010270842, 5404400167704062, 5378033430132803, 5351666798590659, 5325300274126567, 5307722651163374, 5281356307536292, 5254990073861747, 5228623951247580, 5211046598426368, 5184680663420562, 5158314842512582, 5140737692539260, 5114372064406022, 5096795044054258, 5070429612033876, 5052852723557965, 5026487491076014, 5008910736789575, 4982545707362175, 4964969089640250, 4938604266877285, 4921027788158533, 4903451365738560, 4877086838556007, 4859510558664593, 4841934336508888, 4815570112451243, 4797994036485321, 4780418019747761, 4762842062675676, 4736478239908462, 4718902433944474, 4701326689214574, 4683751006178307, 4666175385300408, 4639812071560108, 4622236608146147, 4604661208559175, 4587085873288289, 4569510602828230, 4551935397679469, 4534360258348298, 4507997673881600, 4507997673881600, 4455272959726020, 4420123492951448, 4384974305422357, 4358612600735745, 4323463912790024, 4288315516742376, 4261954414156731, 4226806540588665, 4200445835571681, 4165298499882863, 4138938204239454, 4103791422520580, 4077431548589365, 4051071859308213, 4024712357093510, 3998353044409384, 3963207593340146, 3936848732754521, 3910490070274638, 3884131608586706, 3857773350431945, 3831415298608094, 3813843380094988, 3787485678531681, 3761128191048319, 3734770920663693, 3708413870460902, 3690842627534685, 3664485951333463, 3638129503864257, 3620558667602112, 3594202608800555, 3576632034821796, 3550276374296613, 3532706069125744, 3506350816846444, 3488780787254486, 3471210869847574, 3444856206586727, 3427286574676412, 3409717059025034, 3383363006174030, 3365793786482121, 3348224687349046, 3330655710047201, 3313086855869235, 3286733808338234]
 const DM_LOG_TAIL: [i64; 128] = [4019868139077319, 4720183737001903, -2488566760304964, -4774240458060392, -2192458065372095, -4309131284981789, 133653958483690, -2686378320334460, -2716606937589890, 7215222598358089, -5046934255236626, 774403087934978, -3521467094312528, 3004582663995465, 3163910422894060, -7473908048204784, -4521188359994541, -7592070507189408, -3867657729936973, 8231513562181923, 2654472663553025, -999996428025954, -285235387253464, -4390036823536740, 2693742557987199, 3166789990380416, -7422264798056505, 2495104843854862, -2819705307044810, 4079986725209376, -6884262185240800, 28923974897040, -7768912034634427, 2525940343572478, -6681091102408518, -5102971978384124, -1380570116637709, 4704177167108769, -6091261208237301, 6852633612250098, -7561980838037480, 8615717196705575, 1621987290865167, -1948256747082767, 98968247270188, 6114830641995260, -1553991580637476, -1505030696464852, -8077893672563842, 1524191941100439, 599444241448352, 3687856849027102, 3556515257101194, 6926342207512407, -1123999436179788, 3469114127169585, -7636063907752550, 541767231095383, -276606015732425, -7925620577315754, -1952989184992947, -5014402663413264, -5654758159918849, 7039023734893492, -2675780214678186, 4491656165412675, -4387490779611588, 3951925236268892, 4927860347678473, 3823799899805340, -8637576528105493, 5418524749629883, -4275969360035277, 4146175659991560, 3129051459273708, 1414309661848041, -1980736474146268, 3101589150945418, -819387289978689, 0, 0, 5723250395284704, 897369836144384, -5985315566167687, -5270554525395197, -6905542367016488, -4717103773178125, 7148764456941054, -1681665923638283, 5802728384153535, 8916244343450295, 5008811829064049, -7898772899233857, -7520387315500648, 7630473073403335, 5458197816000237, 4820034162318608, -3363331847276566, 4329229667815199, 1129511503853527, 8736233587279888, 4951185698776409, 1001890265186274, 7242103637182454, -7190931487913058, -8275650578220454, 2114871535126433, -1774050699785715, 5753719635231632, -3440516438626484, 2150756663113178, -3543757965114723, -854663305289436, 5207744557950950, 6167256877967926, -7791456984988510, 7392965775230382, -8574207739898647, 3250455058478452, 8457475691752181, 3352941874959626, -6806727853389406, -4985319138141733, 3745474098496122, -3502208298557020, 1226726080011762, 1705158614560599, -806127014135729]
-// ---------------------------------------------------------------------------
-// sin / cos
-//
-// Goal: the f64 nearest to the true value, for every finite x. A fast path gives the result and a bound of its error;
-// when the two ends of that interval round to different numbers, `trig_exact` decides in integer work.
-//
-// Method: x = n * pi/256 + r with |r| <= pi/512, then sin(a + r) = sin a + r cos a + (the rest, below 2^-15) with
-// a = n * pi/256. Sine and cosine of a are kept as a 27 bit head and a tail, so that head * head products are exact.
-// The bound of each step stands on the proof page.
-//
-// Domain: all finite f64. sin(+-0) = +-0. A NaN or an infinity gives canonical_qnan(), made from its bits.
-// ---------------------------------------------------------------------------
+const POWER_INFINITY: i64 = 9218868437227405312
 const POWER_MAGIC: f64 = 6755399441055744.0
 const POWER_SPLIT: f64 = 134217729.0
-// ln2 in limbs of 28 bits, as HALF_PI
-const LN2_LIMBS: i64 = 10
-const LN2: [i64; 10] = [0, 186065279, 131190649, 180133435, 60294130, 258667535, 54732402, 160129752, 168630107, 146452386]
-
-// 2^k 2^(i/64) e^(r + rl) for q = 64 k + i, rounded one time, or EXP_OPEN when the rounding test fails.
-// |r| <= ln2/128 + 2^-40, |rl| <= 2^-53 |r| or both are tiny. more: a further error of the exponent.
-fn dm_exp_kernel(q: i64, r: f64, rl: f64, more: f64) -> f64 {
-    let i: i64 = q & 63;
-    let k: i64 = q >> 6;
-    let fh: f64 = DM_EXP_HEAD[i] as f64 * 1.4901161193847656e-8;
-    let fl: f64 = DM_EXP_TAIL[i] as f64 * 8.271806125530277e-25;
-    let f: f64 = fh + fl;
-    let rh: f64 = (r + 786432.0) - 786432.0;
-    let rs: f64 = (r - rh) + rl;
-    let x: f64 = rh * fh;
-    let t: f64 = fh + x;
-    let e: f64 = (fh - t) + x;
-    let z: f64 = r * r;
-    let p: f64 = (0.5 + r * 0.16666666666666666) + z * ((0.041666666666666664 + r * 0.008333333333333333) + z * (0.001388888888888889 + r * 0.0001984126984126984));
-    let w: f64 = ((e + fl) + (rs * f + rh * fl)) + f * (z * p);
-    let m: f64 = f * ((z * 6.661338147750939e-16 + 5.293955920339377e-23) + more);
-    let y: f64 = t + (w - m);
-    let u: f64 = t + (w + m);
-    if k > -1022 && k < 1024 {
-        return if y == u {
-            __mind_bits_to_f64(__mind_f64_to_bits(y) + (k << 52))
-        } else {
-            EXP_OPEN
-        };
-    }
-    return dm_exp_edge(k, t, w - m, w + m);
-}
-
-// The same beside the ends: 2^k times the number between t + a and t + b, where 0.99 < t < 2.
-fn dm_exp_edge(k: i64, t: f64, a: f64, b: f64) -> f64 {
-    let y: f64 = t + a;
-    if k >= 1024 || (k == -1022 && y >= 1.0) {
-        if y != t + b {
-            return EXP_OPEN;
-        }
-        return if k > 1024 || (k == 1024 && y >= 1.0) {
-            __mind_bits_to_f64(INFINITY_BITS)
-        } else {
-            __mind_bits_to_f64(__mind_f64_to_bits(y) + (k << 52))
-        };
-    }
-    if k < -1080 {
-        return 0.0;
-    }
-    // below 2^-1022: 1 + 2^(k + 1022) * (the number) has its last bit where the result has it
-    let s: f64 = __mind_bits_to_f64((k + 2045) << 52);
-    let c: f64 = t * s;
-    let h: f64 = 1.0 + c;
-    let l: f64 = (1.0 - h) + c;
-    // l can be as large as 2^-53 while (b - a) s is far below its last bit: 2^-105 covers the rounding of l + a s
-    let v: f64 = h + (l + (a * s - 2.465190328815662e-32));
-    if v != h + (l + (b * s + 2.465190328815662e-32)) {
-        return EXP_OPEN;
-    }
-    return __mind_bits_to_f64(__mind_f64_to_bits(v) - 4607182418800017408);
-}
-
-pub fn exp(x: f64) -> f64 {
-    if x > -746.0 && x < 710.0 {
-        let v: f64 = x * 92.33248261689366 + POWER_MAGIC;
-        let n: f64 = v - POWER_MAGIC;
-        let r0: f64 = x - n * 0.010830424696223417;
-        let w: f64 = n * 2.5728046221988077e-14;
-        let r1: f64 = r0 - w;
-        let rl: f64 = ((r0 - r1) - w) - n * 1.288612180329833e-24;
-        let r: f64 = r1 + rl;
-        let y: f64 = dm_exp_kernel(__mind_f64_to_bits(v) - 4843621399236968448, r, (r1 - r) + rl, 0.0);
-        return if y == EXP_OPEN {
-            dm_exp_exact(x)
-        } else {
-            y
-        };
-    }
-    return if x != x {
-        canonical_qnan()
-    } else if x > 0.0 {
-        __mind_bits_to_f64(INFINITY_BITS)
-    } else {
-        0.0
-    };
-}
 
 // (log(1 + r) - r + r^2/2 - r^3/3) / r^4, the terms up to r^11; z = r^2
 fn dm_log_rest(r: f64, z: f64) -> f64 {
@@ -148,14 +36,14 @@ fn dm_log_rest(r: f64, z: f64) -> f64 {
 pub fn log(x: f64) -> f64 {
     let mut b: i64 = __mind_f64_to_bits(x);
     let mut k: i64 = 0;
-    if b < 4503599627370496 || b >= INFINITY_BITS {
+    if b < 4503599627370496 || b >= POWER_INFINITY {
         if x == 0.0 {
             return __mind_bits_to_f64(-4503599627370496);
         }
         if x < 0.0 || x != x {
             return canonical_qnan();
         }
-        if b == INFINITY_BITS {
+        if b == POWER_INFINITY {
             return x;
         }
         b = __mind_f64_to_bits(x * 4503599627370496.0);
@@ -253,7 +141,7 @@ fn dm_pow_special(x: f64, y: f64) -> f64 {
         return canonical_qnan();
     }
     let a: f64 = dm_signed(x, x < 0.0);
-    let big: f64 = __mind_bits_to_f64(INFINITY_BITS);
+    let big: f64 = __mind_bits_to_f64(POWER_INFINITY);
     if y == big || y == -big {
         return if a == 1.0 {
             1.0
@@ -275,12 +163,12 @@ pub fn pow(x: f64, y: f64) -> f64 {
     if x == 1.0 || y == 0.0 {
         return 1.0;
     }
-    let finite: bool = (__mind_f64_to_bits(y) & 9223372036854775807) < INFINITY_BITS;
+    let finite: bool = (__mind_f64_to_bits(y) & 9223372036854775807) < POWER_INFINITY;
     let mut b: i64 = __mind_f64_to_bits(x);
     let mut k: i64 = 0;
     let mut minus: bool = false;
-    if b < 4503599627370496 || b >= INFINITY_BITS {
-        if (b & 9223372036854775807) >= INFINITY_BITS || x == 0.0 {
+    if b < 4503599627370496 || b >= POWER_INFINITY {
+        if (b & 9223372036854775807) >= POWER_INFINITY || x == 0.0 {
             return dm_pow_special(x, y);
         }
         if x < 0.0 {
@@ -362,7 +250,7 @@ pub fn pow(x: f64, y: f64) -> f64 {
     let v: f64 = y * lh;
     if !(v > -746.0 && v < 710.0) {
         return dm_signed(if v > 0.0 {
-            __mind_bits_to_f64(INFINITY_BITS)
+            __mind_bits_to_f64(POWER_INFINITY)
         } else {
             0.0
         }, minus);
@@ -386,283 +274,9 @@ pub fn pow(x: f64, y: f64) -> f64 {
     let rl: f64 = (((r0 - r1) - wv) - n * 1.288612180329833e-24) + (vl + y * ll);
     let rr: f64 = r1 + rl;
     let u: f64 = dm_exp_kernel(__mind_f64_to_bits(nv) - 4843621399236968448, rr, (r1 - rr) + rl, dm_signed(y, y < 0.0) * d);
-    return dm_signed(if u == EXP_OPEN {
+    return dm_signed(if u == -1.0 {
         dm_pow_exact(dm_signed(x, x < 0.0), y)
     } else {
         u
     }, minus);
-}
-
-// d = ln2, less than two units away: from the table, or from ln2 = 2 artanh(1/3). m has room for 2 rows of n + 3 limbs.
-fn dm_row_ln2(d: i64, m: i64, n: i64) -> i64 {
-    let mut i: i64 = 0;
-    if n < LN2_LIMBS {
-        while i <= n {
-            dm_put(d, i, LN2[i]);
-            i = i + 1;
-        }
-        return 0;
-    }
-    let l: i64 = n + 2;
-    let a: i64 = __mind_alloc(8 * (l + 1));
-    dm_row_atan_inverse(a, m, m + 8 * (l + 1), 3, 0, l);
-    dm_row_add_times(a, a, 1, l);
-    dm_row_copy(d, a, n);
-    __mind_free(a);
-    return 0;
-}
-
-// e^r, or e^-r with minus, for the row r of n limbs below 746; r is lost. Rounded one time, or -1 when open.
-// m has room for 5 rows of n + 8 limbs.
-fn dm_row_exp_round(r: i64, minus: bool, m: i64, n: i64) -> f64 {
-    let z: i64 = 8 * (n + 8);
-    let p: i64 = m;
-    let d: i64 = p + z;
-    let t: i64 = d + z;
-    let w: i64 = t + z;
-    dm_row_ln2(p, d, n);
-    // r = k ln2 + the rest; the estimate of k is never too large
-    let mut k: i64 = (((dm_get(r, 0) << 20) + (dm_get(r, 1) >> 8)) * 3098164009) >> 51;
-    dm_row_add_times(r, p, -k, n);
-    while dm_row_compare(r, p, n) >= 0 {
-        dm_row_add_times(r, p, -1, n);
-        k = k + 1;
-    }
-    if minus {
-        dm_row_add_times(p, r, -1, n);
-        dm_row_copy(r, p, n);
-        k = -k - 1;
-    }
-    if k >= 1024 {
-        return __mind_bits_to_f64(INFINITY_BITS);
-    }
-    dm_row_copy(d, r, n);
-    dm_row_copy(t, r, n);
-    dm_put(d, 0, dm_get(d, 0) + 1);
-    let mut j: i64 = 2;
-    let mut more: bool = true;
-    while more {
-        dm_row_product(t, t, r, w, n);
-        more = dm_row_divide(t, j, n);
-        dm_row_add_times(d, t, 1, n);
-        j = j + 1;
-    }
-    // below 2^-1022 the last bit of 1 + d 2^(k + 1022) is the last bit of the result
-    let low: bool = k < -1022;
-    if low {
-        dm_row_shift(d, -1022 - k, n);
-        dm_put(d, 0, dm_get(d, 0) + 1)
-    }
-    let y: f64 = dm_row_round(d, n);
-    return if y < 0.0 {
-        y
-    } else if low {
-        __mind_bits_to_f64(__mind_f64_to_bits(y) - 4607182418800017408)
-    } else {
-        __mind_bits_to_f64(__mind_f64_to_bits(y) + (k << 52))
-    };
-}
-
-// e^x rounded one time; 2^-60 < |x| < 746
-fn dm_exp_exact(x: f64) -> f64 {
-    let mut n: i64 = 8;
-    let mut y: f64 = -1.0;
-    while y < 0.0 {
-        let z: i64 = 8 * (n + 8);
-        let r: i64 = __mind_alloc(6 * z);
-        dm_row_from(r, dm_mantissa(x), dm_exponent(x), n);
-        y = dm_row_exp_round(r, x < 0.0, r + z, n);
-        __mind_free(r);
-        n = 2 * n;
-    }
-    return y;
-}
-
-// d = the absolute value of log x, within 2,200 + 60 n units, for finite x > 0; says whether log x is below 0.
-// m has room for 6 rows of n + 8 limbs.
-fn dm_row_log(d: i64, x: f64, m: i64, n: i64) -> bool {
-    let z: i64 = 8 * (n + 8);
-    let mut v: i64 = dm_mantissa(x);
-    let mut k: i64 = dm_exponent(x) + 52;
-    while v < 4503599627370496 {
-        v = 2 * v;
-        k = k - 1;
-    }
-    let mut one: i64 = 4503599627370496;
-    if v > 6369051672525773 {
-        one = 9007199254740992;
-        k = k + 1;
-    }
-    // x = 2^k v / one, log(v / one) = +-2 artanh(|v - one| / (v + one))
-    let up: bool = v >= one;
-    let q: i64 = v + one;
-    let mut c: i64 = if up {
-        v - one
-    } else {
-        one - v
-    };
-    let s: i64 = m;
-    let t: i64 = s + z;
-    let u: i64 = t + z;
-    let w: i64 = u + z;
-    let mut i: i64 = 1;
-    dm_put(d, 0, 0);
-    while i <= n {
-        let mut limb: i64 = 0;
-        let mut j: i64 = 0;
-        while j < 4 {
-            c = c * 128;
-            limb = limb * 128 + c / q;
-            c = c % q;
-            j = j + 1;
-        }
-        dm_put(d, i, limb);
-        i = i + 1;
-    }
-    dm_row_copy(t, d, n);
-    dm_row_product(s, d, d, w, n);
-    i = 3;
-    let mut more: bool = true;
-    while more {
-        dm_row_product(t, t, s, w, n);
-        dm_row_copy(u, t, n);
-        more = dm_row_divide(u, i, n);
-        dm_row_add_times(d, u, 1, n);
-        i = i + 2;
-    }
-    dm_row_add_times(d, d, 1, n);
-    if k == 0 {
-        return !up;
-    }
-    dm_row_ln2(s, w, n);
-    dm_row_add_times(s, s, (if k > 0 {
-        k
-    } else {
-        -k
-    }) - 1, n);
-    if (k > 0) == up {
-        dm_row_add_times(d, s, 1, n)
-    } else {
-        dm_row_add_times(s, d, -1, n);
-        dm_row_copy(d, s, n)
-    }
-    return k < 0;
-}
-
-// log x rounded one time; x > 0, finite and not 1
-fn dm_log_exact(x: f64) -> f64 {
-    let mut n: i64 = 8;
-    let mut y: f64 = -1.0;
-    let mut minus: bool = false;
-    while y < 0.0 {
-        let z: i64 = 8 * (n + 8);
-        let d: i64 = __mind_alloc(7 * z);
-        minus = dm_row_log(d, x, d + z, n);
-        y = dm_row_round(d, n);
-        __mind_free(d);
-        n = 2 * n;
-    }
-    return if minus {
-        -y
-    } else {
-        y
-    };
-}
-
-// x^y for finite x > 0 and finite y != 0 when it is an f64, the middle of two or out of range by a power of two,
-// rounded one time; else EXP_OPEN. x = m 2^e and |y| = v 2^-j with odd m; x^y is a whole number times a power of two
-// only for m = 1, or for y > 0 when m is a 2^j-th power and 2^j divides e. A middle has 54 bits, so m^y < 2^54.
-fn dm_pow_dyadic(x: f64, y: f64) -> f64 {
-    let mut m: i64 = dm_mantissa(x);
-    let mut e: i64 = dm_exponent(x);
-    while (m & 1) == 0 {
-        m = m >> 1;
-        e = e + 1;
-    }
-    let mut v: i64 = dm_mantissa(y);
-    let mut j: i64 = -dm_exponent(y);
-    while (v & 1) == 0 {
-        v = v >> 1;
-        j = j - 1;
-    }
-    while j > 0 {
-        if (e & 1) != 0 {
-            return EXP_OPEN;
-        }
-        let s: i64 = sqrt(m as f64) as i64;
-        if s * s != m {
-            return EXP_OPEN;
-        }
-        m = s;
-        e = e / 2;
-        j = j - 1;
-    }
-    // now y = +-v 2^-j is whole; |e y| >= 2^12 is far outside, and the fast path has seen it
-    if j < -11 || v > 4096 {
-        return EXP_OPEN;
-    }
-    v = v << -j;
-    if m != 1 && (y < 0.0 || v > 34) {
-        return EXP_OPEN;
-    }
-    let mut p: i64 = 1;
-    let mut i: i64 = 0;
-    while i < v && m != 1 {
-        if p > 18014398509481984 / m {
-            return EXP_OPEN;
-        }
-        p = p * m;
-        i = i + 1;
-    }
-    e = if y < 0.0 {
-        -e * v
-    } else {
-        e * v
-    };
-    // p 2^e, p below 2^54 and odd, the result between 2^-1080 and 2^1025
-    let mut s: i64 = -1074 - e;
-    if s > 0 {
-        if s > 60 {
-            return 0.0;
-        }
-        let h: i64 = 1 << (s - 1);
-        let q: i64 = p >> s;
-        let rest: i64 = p - (q << s);
-        return __mind_bits_to_f64(q + (if rest > h || (rest == h && (q & 1) == 1) {
-            1
-        } else {
-            0
-        }));
-    }
-    // the conversion rounds a middle to the even one; two factors, so that each is an f64
-    s = e / 2;
-    return (p as f64) * __mind_bits_to_f64((s + 1023) << 52) * __mind_bits_to_f64((e - s + 1023) << 52);
-}
-
-// x^y rounded one time for finite x > 0 when the rounding test failed; 2^-60 < |y log x| < 746
-fn dm_pow_exact(x: f64, y: f64) -> f64 {
-    let mut r: f64 = dm_pow_dyadic(x, y);
-    let v: i64 = dm_mantissa(y);
-    let e: i64 = dm_exponent(y);
-    let mut n: i64 = 8;
-    while r < 0.0 {
-        // |y| < 2^63, so three more limbs for log x
-        let l: i64 = n + 3;
-        let z: i64 = 8 * (l + 8);
-        let d: i64 = __mind_alloc(8 * z);
-        let a: i64 = d + z;
-        let minus: bool = dm_row_log(a, x, a + z, l);
-        dm_row_scaled(d, a, v, if e < 0 {
-            e
-        } else {
-            0
-        }, l);
-        if e > 0 {
-            dm_row_add_times(d, d, (1 << e) - 1, l)
-        }
-        r = dm_row_exp_round(d, minus != (y < 0.0), a, n);
-        __mind_free(d);
-        n = 2 * n;
-    }
-    return r;
 }
