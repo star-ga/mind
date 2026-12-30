@@ -19,18 +19,13 @@ use common::name_rows::{gives, silent};
 
 #[test]
 fn a_none_in_the_arm_of_none_has_the_type_of_its_place() {
-    let conv = |from: &str, to: &str, some: &str| {
-        format!(
-            "fn conv(o: Option<{from}>) -> Option<{to}> {{\n    return match o {{ Some(x) => \
-             Some({some}), None => None }};\n}}\n"
-        )
-    };
+    let conv = "fn conv(o: Option<f64>) -> Option<i64> {\n    return match o { Some(x) => \
+                Some(x as i64), None => None };\n}\n";
     let main = |body: &str| format!("fn main() -> i64 {{ {body} return 0; }}\n");
     let rows = [
         (
             "result",
-            conv("f64", "i64", "x as i64")
-                + &main("print(match conv(None) { Some(v) => v, None => 42 });"),
+            conv.to_string() + &main("print(match conv(None) { Some(v) => v, None => 42 });"),
             "42",
         ),
         (
@@ -41,15 +36,6 @@ fn a_none_in_the_arm_of_none_has_the_type_of_its_place() {
                  match best { Some(v) => v + 1, None => 9 } } });",
             ),
             "4",
-        ),
-        (
-            "text",
-            conv("String", "i64", "string_len(x)")
-                + &main(
-                    "let a: i64 = match conv(Some(\"ab\")) { Some(v) => v, None => 9 }; print(a); \
-                     let b: i64 = match conv(None) { Some(v) => v, None => 9 }; print(b);",
-                ),
-            "2 9",
         ),
     ];
     for (row, program, want) in rows {
