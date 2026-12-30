@@ -72,6 +72,7 @@ pub const STDLIB_MIND_SOURCES: &[(&str, &str)] = &[
     ("std.cpu_affinity_sys", include_str!("../../std/cpu_affinity_sys.mind")),
     ("std.detmath", include_str!("../../std/detmath.mind")),
     ("std.detmath_arc", include_str!("../../std/detmath_arc.mind")),
+    ("std.detmath_circle", include_str!("../../std/detmath_circle.mind")),
     ("std.detmath_hypot", include_str!("../../std/detmath_hypot.mind")),
     ("std.detmath_limbs", include_str!("../../std/detmath_limbs.mind")),
     ("std.detmath_power", include_str!("../../std/detmath_power.mind")),

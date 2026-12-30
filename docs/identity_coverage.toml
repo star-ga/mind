@@ -49,6 +49,9 @@ source = "examples/quant/black_scholes/main.mind"
 name = "detmath_arc"
 reason = "no workload imports it"
 [[module]]
+name = "detmath_circle"
+reason = "no workload imports it"
+[[module]]
 name = "detmath_hypot"
 reason = "no workload imports it"
 [[module]]

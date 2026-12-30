@@ -1,0 +1,224 @@
+// std.detmath_circle — the whole-number step of the sine, the cosine, the tangent and their inverse functions.
+//
+// Copyright 2025-2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Write `import std.detmath;`: that module gives these names on, and its head has the rules of all of them.
+
+import std.detmath_limbs;
+
+// ---------------------------------------------------------------------------
+// One question decides the last bit of each function of this family: the sign of p cos a + q sin a + r. The rows of
+// limbs of std.detmath_limbs answer it, with twice the limbs when the sum is not far enough from 0. The sum is never 0
+// for the callers: a and p, q, r are fractions with a power of two below the line, a is not 0, and the sine, cosine
+// and tangent of such an angle are no such fractions. The bounds stand in docs/detmath-proof.md.
+// ---------------------------------------------------------------------------
+
+// pi/2 in limbs of 28 bits: the whole part, then the weights 2^-28, 2^-56, ...; limb 2 i in the low half of word i,
+// limb 2 i + 1 in the high half. 46 limbs are enough for the first precision of the largest f64.
+const HALF_PI_LIMBS: i64 = 46
+const HALF_PI: [i64; 23] = [41130209923039233, 29706110235758980, 16222546828919224, 58433442456277268, 33257161275964748, 68429652420629520, 14469136977223466, 24229782661510752, 44968285388548206, 39346072637318020, 71369199278933180, 31484335484162892, 65316968613198189, 69441938484130007, 20304649542917438, 22743002183093394, 37155768415860347, 3150876344764286, 47064398202419371, 20722216685490682, 52151327509887559, 48485210089113062, 23097308249275818]
+
+// d = pi/2, less than two units away: from the table, or 1 + 1/3 (1 + 2/5 (1 + 3/7 (1 + ..)))
+fn dm_circle_quarter(d: i64, n: i64) -> i64 {
+    dm_row_set(d, 0, n);
+    if n < HALF_PI_LIMBS {
+        let mut i: i64 = 0;
+        while i <= n {
+            dm_put(d, i, (HALF_PI[i >> 1] >> (28 * (i & 1))) & 268435455);
+            i = i + 1;
+        }
+        return 0;
+    }
+    let mut j: i64 = 28 * n + 28;
+    while j > 0 {
+        dm_row_mix(d, j, d, 0, 0, n);
+        dm_row_divide(d, 2 * j + 1, n);
+        dm_put(d, 0, dm_get(d, 0) + 1);
+        j = j - 1;
+    }
+    return 0;
+}
+
+// The first two limbs of r as a number
+fn dm_circle_first(r: i64) -> f64 {
+    return dm_get(r, 0) as f64 + dm_get(r, 1) as f64 * 3.725290298461914e-9;
+}
+
+// v * 2^e = (4 i + q) pi/2 + r for v < 2^55, k = l - n limbs with v * 2^(e - 28 k) < 1: the result is q when k > 0,
+// else 0. r is 0 to 1.573, less than 2 k + 2 units of limb n away. h takes pi/2.
+fn dm_circle_rest(h: i64, r: i64, v: i64, e: i64, n: i64, l: i64) -> i64 {
+    dm_circle_quarter(h, l);
+    dm_row_set(r, v, l);
+    dm_row_down(r, 28 * (l - n) - e, l);
+    let mut q: i64 = 0;
+    let mut j: i64 = l;
+    while j > n {
+        dm_row_mix(r, 268435456, r, 0, 0, j);
+        // a thousandth below the quotient, so that r stays above 0
+        q = (dm_circle_first(r) * 0.6366197723675814 - 0.001) as i64;
+        dm_row_mix(r, 1, h, -q, 0, j);
+        j = j - 1;
+    }
+    return q;
+}
+
+// Limbs that the reduction of v * 2^e needs in front: v * 2^(e - 28 k) < 1 for v < 2^55.
+fn dm_turn_limbs(e: i64) -> i64 {
+    return if e + 55 <= 0 {
+        0
+    } else {
+        (e + 55 + 27) / 28
+    };
+}
+
+// d = d + f / 4 * row for |f| < 4, or the middle of f and the next f64 away from 0 in place of f when half is 1; turn
+// 2 and 3 change the sign. Less than 1 unit is lost beside the error of the row. The room of one row behind d is used.
+fn dm_circle_add(d: i64, row: i64, f: f64, half: i64, turn: i64, n: i64) -> i64 {
+    if f == 0.0 {
+        return 0;
+    }
+    let w: i64 = d + 8 * n + 16;
+    let u: i64 = 2 * dm_mantissa(f) + half;
+    dm_row_mix(w, 0, row, u >> 27, 0, n);
+    dm_row_mix(w, 134217728, row, u & 134217727, 0, n);
+    dm_row_down(w, 3 - dm_exponent(f), n);
+    return dm_row_mix(d, 1, w, if (f < 0.0) != ((turn & 2) != 0) {
+        -1
+    } else {
+        1
+    }, 0, n);
+}
+
+// (p cos a + q sin a + r) / 4 for a > 0 and p, q, r below 4 in size, cut to 53 bits; the sign is certain. middle says
+// which number stands for the middle between itself and the next f64 away from 0: 0 is a, 1 is p, 2 is r, else none.
+pub fn dm_circle_sum(a: f64, p: f64, q: f64, r: f64, middle: i64) -> f64 {
+    let e: i64 = dm_exponent(a) - 1;
+    let mut n: i64 = 6;
+    let mut y: f64 = 0.0;
+    while y == 0.0 {
+        let l: i64 = n + dm_turn_limbs(e);
+        let z: i64 = 8 * l + 16;
+        // the rows: the rest of a, a term, the sine, the cosine, the sum and a product behind it; first pi/2 stands there
+        let b: i64 = __mind_alloc(6 * z);
+        let t: i64 = b + z;
+        let s: i64 = t + z;
+        let c: i64 = s + z;
+        let d: i64 = c + z;
+        let k: i64 = dm_circle_rest(d, b, 2 * dm_mantissa(a) + ((middle == 0) as i64), e, n, l);
+        // the powers of the rest over the factorials: + cosine, + sine, - cosine, - sine
+        dm_row_set(t, 1, n);
+        dm_row_set(c, 1, n);
+        dm_row_set(s, 0, n);
+        let mut j: i64 = 1;
+        let mut more: bool = true;
+        while more {
+            dm_row_times(t, b, n);
+            more = dm_row_divide(t, j, n);
+            dm_row_mix(if (j & 1) == 0 {
+                c
+            } else {
+                s
+            }, 1, t, 1 - (j & 2), 0, n);
+            j = j + 1;
+        }
+        // the sine and the cosine of the rest change places in quarters 1 and 3
+        dm_row_set(d, 0, n);
+        dm_circle_add(d, if (k & 1) == 0 {
+            s
+        } else {
+            c
+        }, q, 0, k, n);
+        dm_circle_add(d, if (k & 1) == 0 {
+            c
+        } else {
+            s
+        }, p, (middle == 1) as i64, k + 1, n);
+        dm_row_set(t, 1, n);
+        dm_circle_add(d, t, r, (middle == 2) as i64, 0, n);
+        let minus: bool = dm_get(d, 0) < 0;
+        if minus {
+            dm_row_mix(d, -1, d, 0, 0, n)
+        }
+        let mut i: i64 = 0;
+        while i < n && dm_get(d, i) == 0 {
+            i = i + 1;
+        }
+        // the error is below 100 n^2 units: 2^-56 of the sum when limb i is not 0
+        if i + 3 + (n >> 10) <= n {
+            y = dm_signed(dm_row_head(d, i), minus);
+        }
+        __mind_free(b);
+        n = 2 * n;
+    }
+    return y;
+}
+
+// |x| = k pi/128 + r with |r| < 0.0124 for |x| >= 2^20: gives a block of the caller with k, whole circles left out, then
+// r in whole numbers: r is word 1 / 2^56 + word 2 / 2^112, within 2^-108.
+pub fn dm_circle_far(x: f64) -> i64 {
+    let e: i64 = dm_exponent(x);
+    let l: i64 = 5 + dm_turn_limbs(e);
+    let b: i64 = __mind_alloc(16 * l + 32);
+    let h: i64 = b + 8 * l + 16;
+    let q: i64 = dm_circle_rest(h, b, dm_mantissa(x), e, 5, l);
+    let i: i64 = (dm_circle_first(b) * 40.743665431525205 + 0.5) as i64;
+    dm_row_down(h, 6, 5);
+    dm_row_mix(b, 1, h, -i, 0, 5);
+    dm_put(b, 1, (((dm_get(b, 0) << 28) + dm_get(b, 1)) << 28) + dm_get(b, 2));
+    dm_put(b, 2, (dm_get(b, 3) << 28) + dm_get(b, 4));
+    dm_put(b, 0, 64 * q + i);
+    return b;
+}
+
+// The sine (kind 0) or the cosine (1) of x, rounded one time. x is finite.
+pub fn trig_exact(kind: i64, x: f64) -> f64 {
+    let u: f64 = dm_signed(x, x < 0.0);
+    // x - x^3/6 rounds to x
+    if kind == 0 && u < 1.4901161193847656e-8 {
+        return x;
+    }
+    let p: f64 = kind as f64;
+    let q: f64 = 1.0 - p;
+    let y: f64 = 4.0 * dm_circle_sum(u, p, q, 0.0, -1);
+    // |y| or the next f64: the side of the sum against their middle, both with the sign of y
+    let g: f64 = dm_circle_sum(u, p, q, -y, 2);
+    let z: f64 = dm_next(y, ((g < 0.0) == (y < 0.0)) as i64);
+    return dm_signed(z, kind == 0 && x < 0.0);
+}
+
+// The tangent, as trig_exact; apart from it, so that a program without a tangent does not carry it. x is not 0.
+pub fn dm_tangent_exact(x: f64) -> f64 {
+    let u: f64 = dm_signed(x, x < 0.0);
+    let s: f64 = dm_circle_sum(u, 0.0, 1.0, 0.0, -1);
+    let c: f64 = dm_circle_sum(u, 1.0, 0.0, 0.0, -1);
+    // some last places away at most; the sign of sine - middle * cosine, seen in the direction of the sine, tells the side
+    let mut y: f64 = s / c;
+    let w: f64 = if y > 1.0 || y < -1.0 {
+        dm_unit(y)
+    } else {
+        1.0
+    };
+    while (dm_circle_sum(u, -(y * w), w, 0.0, 1) < 0.0) == (s < 0.0) {
+        y = dm_next(y, 1);
+    }
+    while (dm_circle_sum(u, -(dm_next(y, -1) * w), w, 0.0, 1) < 0.0) != (s < 0.0) {
+        y = dm_next(y, -1);
+    }
+    return dm_signed(y, x < 0.0);
+}
+
+// The result of an inverse function f > 0, when it is lo or the next f64 after lo: the side of f against the
+// middle M of the two decides. kind 0: the angle of the point (x, y) with y > 0, by the sign of y cos M - x sin M;
+// kind 1: arc sine of x > 0, by x - sin M; kind 2: arc cosine of x, by cos M - x. |x| and y are below 4.
+pub fn inverse_exact(kind: i64, y: f64, x: f64, lo: f64) -> f64 {
+    let g: f64 = if kind == 0 {
+        dm_circle_sum(lo, y, -x, 0.0, 0)
+    } else if kind == 1 {
+        dm_circle_sum(lo, 0.0, -1.0, x, 0)
+    } else {
+        dm_circle_sum(lo, 1.0, 0.0, -x, 0)
+    };
+    return dm_next(lo, (g > 0.0) as i64);
+}

@@ -9,9 +9,9 @@
 import std.detmath_limbs;
 
 const HYPOT_SPLIT: f64 = 134217729.0
-const DM_MAXF: f64 = 1.7976931348623157e308
 
-// sqrt(x^2 + y^2) without overflow in between; +inf if one argument is infinite, also beside a NaN.
+// sqrt(x^2 + y^2) without overflow in between, the f64 nearest to it; +inf if one argument is infinite, also beside a
+// NaN. The bound of the first step and the whole-number step stand in docs/detmath-proof.md.
 pub fn hypot(x: f64, y: f64) -> f64 {
     let u: f64 = if x < 0.0 {
         -x
@@ -50,8 +50,6 @@ fn dm_hypot_near(u: f64, v: f64) -> f64 {
     let z: f64 = h + (c - m);
     return if z == h + (c + m) {
         z
-    } else if u < v {
-        dm_hypot_exact(v, u, z)
     } else {
         dm_hypot_exact(u, v, z)
     };
@@ -59,98 +57,53 @@ fn dm_hypot_near(u: f64, v: f64) -> f64 {
 
 // The rest: infinities, NaN, two zeros, and sizes whose squares leave the range.
 fn dm_hypot_far(u: f64, v: f64) -> f64 {
-    if u > DM_MAXF || v > DM_MAXF {
-        return dm_infinity();
+    let s: f64 = u + v;
+    if u > 1.7976931348623157e308 || v > 1.7976931348623157e308 {
+        return __mind_bits_to_f64(9218868437227405312);
     }
-    if u != u || v != v {
+    if s != s {
         return canonical_qnan();
     }
-    if u > 1.0 || v > 1.0 {
-        return dm_hypot_near(u * 2.409919865102884e-181, v * 2.409919865102884e-181) * 4.149515568880993e180;
-    }
-    if u == 0.0 && v == 0.0 {
+    if s == 0.0 {
         return 0.0;
     }
-    let p: f64 = u * 4.149515568880993e180;
-    let q: f64 = v * 4.149515568880993e180;
-    let z: f64 = dm_hypot_near(p, q);
-    return if z < 9.232978617785736e-128 {
-        dm_hypot_small(z, if p < q {
-            q
-        } else {
-            p
-        }, if p < q {
-            p
-        } else {
-            q
-        })
+    let g: f64 = if s > 1.0 {
+        2.409919865102884e-181
     } else {
-        z * 2.409919865102884e-181
+        4.149515568880993e180
     };
+    let z: f64 = dm_hypot_near(u * g, v * g);
+    // 2^-422 stands for 2^-1022 here
+    if s > 1.0 || z >= 9.232978617785736e-128 {
+        return z / g;
+    }
+    // a subnormal result: z cut to the step 2^-1074, which is 2^-474 here
+    return dm_hypot_exact(u, v, __mind_bits_to_f64((dm_mantissa(z) - 1) >> (-474 - dm_exponent(z))));
 }
 
-// sqrt(a^2 + b^2) for a >= b > 0 when it is lo or the next f64 after lo. With the middle M of the two:
-// the side of b^2 against (M - a) (M + a), in whole numbers. A tie goes to the even one.
-fn dm_hypot_exact(a: f64, b: f64, lo: f64) -> f64 {
-    let bits: i64 = __mind_f64_to_bits(lo);
+// sqrt(u^2 + v^2) when it is lo or the next f64 after lo, by the sign of a^2 + b^2 - M^2 with the larger side a, the
+// other side b and the middle M of the two. In units of half a last place of lo the difference is below 2^58, so whole
+// numbers of 64 bits hold it although the squares run over. A tie goes to the even one.
+fn dm_hypot_exact(u: f64, v: f64, lo: f64) -> f64 {
+    let a: f64 = if u < v {
+        v
+    } else {
+        u
+    };
+    let b: f64 = if u < v {
+        u
+    } else {
+        v
+    };
     let e: i64 = dm_exponent(lo) - 1;
     let m: i64 = 2 * dm_mantissa(lo) + 1;
     let n: i64 = dm_mantissa(a) << (dm_exponent(a) - e);
-    let k: i64 = m - n;
-    let shift: i64 = 2 * (e - dm_exponent(b));
-    let mut g: i64 = -1;
-    if shift < 0 {
-        g = dm_square_side(dm_mantissa(b) * 2, k, m + n);
-    } else if shift < 62 && k < 4611686018427387904 >> shift {
-        g = dm_square_side(dm_mantissa(b), k << shift, m + n);
-    }
-    let up: bool = g > 0 || (g == 0 && (bits & 1) == 1);
-    return if up {
-        __mind_bits_to_f64(bits + 1)
-    } else {
-        lo
-    };
-}
-
-// The side of b^2 against k * j, for 0 <= b < 2^54, 0 <= k < 2^62, 0 <= j < 2^56
-fn dm_square_side(b: i64, k: i64, j: i64) -> i64 {
-    let bh: i64 = b >> 30;
-    let bl: i64 = b & 1073741823;
-    let kh: i64 = k >> 30;
-    let kl: i64 = k & 1073741823;
-    let jh: i64 = j >> 30;
-    let jl: i64 = j & 1073741823;
-    let b0: i64 = bl * bl;
-    let b1: i64 = 2 * bh * bl + (b0 >> 30);
-    let k0: i64 = kl * jl;
-    let k1: i64 = kh * jl + kl * jh + (k0 >> 30);
-    let high: i64 = (bh * bh + (b1 >> 30)) - (kh * jh + (k1 >> 30));
-    let low: i64 = (((b1 & 1073741823) << 30) | (b0 & 1073741823)) - (((k1 & 1073741823) << 30) | (k0 & 1073741823));
-    let d: i64 = if high != 0 {
-        high
-    } else {
-        low
-    };
-    return if d > 0 {
-        1
-    } else if d < 0 {
-        -1
-    } else {
-        0
-    };
-}
-
-// The same for a subnormal result: a, b and z are 2^600 times too large, whole numbers of the step 2^-1074 behind it.
-fn dm_hypot_small(z: f64, a: f64, b: f64) -> f64 {
-    let x: i64 = (a * 4.877732109868738e142) as i64;
-    let y: i64 = (b * 4.877732109868738e142) as i64;
-    let mut n: i64 = (z * 4.877732109868738e142) as i64;
-    while dm_square_side(2 * y, 2 * n + 1 - 2 * x, 2 * n + 1 + 2 * x) > 0 {
-        n = n + 1;
-    }
-    return __mind_bits_to_f64(n);
-}
-
-fn dm_infinity() -> f64 {
-    return __mind_bits_to_f64(9218868437227405312);
+    // b = (p 2^s + r) / 2^s units with r < 2^s; b^2 cut to whole units is below
+    let s: i64 = e + 1 - dm_exponent(b);
+    let w: i64 = 2 * dm_mantissa(b);
+    let p: i64 = w >> s;
+    let r: i64 = w - (p << s);
+    let d: i64 = p * p + ((2 * p * r + ((r * r) >> s)) >> s) - (m - n) * (m + n);
+    let up: bool = d > 0 || (d == 0 && (r != 0 || (m & 2) != 0));
+    return dm_next(lo, up as i64);
 }

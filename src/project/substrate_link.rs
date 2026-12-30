@@ -100,6 +100,7 @@ pub const SUBSTRATE_MODULES: &[&str] = &[
     "std.cpu_affinity_sys",
     "std.detmath",
     "std.detmath_arc",
+    "std.detmath_circle",
     "std.detmath_hypot",
     "std.detmath_limbs",
     "std.detmath_power",

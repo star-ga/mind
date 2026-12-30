@@ -59,3 +59,98 @@ is on the circle up to `3 u`, so the tail turns the angle by `al u` up to `5 u^2
 
 **Measured.** 32,000,000 random arguments: the largest `|true - (r + y)| / m` is 0.30. 500,046 arguments of `atan2`
 whose angle lies about 2^-53 units beside a middle (from the continued fraction of the tangent of the middle): 0 wrong.
+
+## `sin`, `cos`: `dm_sine_kernel`
+
+`x = k pi/128 + rho`, `a = k pi/128`, `f = |sin a|`, `g = +-|cos a|`, and `sin(a + rho) = f cos rho + g sin rho`. The rows
+hold `sin a` as a whole number of 2^-27 and a rest that is right to 2^-81.4. `|r| <= 0.01228`, `z = r r <= 1.51e-4`.
+
+**The reduction**, `|x| < 2^20`: `n` is below 2^25.4. `pi/128 = c0 + c1 + c2` up to 2^-115; `c0` has 25 bits, `c1` 24.
+`n c0`, `x - n c0` and `n c1` are exact, and so is the rest of `r0 - n c1`: when `r0` is the smaller of the two, both are
+whole numbers of 2^-55 below 2^-5. What stays is the rounding of `n c2`, of the rest, and the end of pi/128:
+`2 * 2^-107.5 |x| + 2^-109.7 |x|` and `u^2 r`, together below `2^-105 |x|`. The code takes `er = 2^-103 |x|`. For `n = 0`
+the rest is `x` itself.
+
+**The parts.** `rh` has 26 bits, `rh gh` is exact, and `fh + rh gh` has an exact error, for `fh` is 0 or above 0.024.
+
+| part | error |
+|---|---|
+| `f cp`, `cp = cos r - 1`: three roundings, `f`, the product | `2.51 u f z` |
+| the end of its series, `z^4 / 40320` | `0.77 u f z` |
+| `cos rho` for `cos r`: the tail of `rho` is below `u r` | `1.00 u f z` |
+| `r g sp`, `sp = sin r / r - 1`: 6 roundings, the end, the tail | `1.60 u z r` |
+| the four sums that hold these two | `1.50 u f z + 0.50 u z r` |
+| the products with tails below 2^-26, their sums, the rows | `2^-73 (f + r)` |
+
+Sum: `5.8 u z f + 2.1 u z r + 2^-73 (f + r) + er`. The code takes `8 u z (f + r) + 2^-70 (f + r) + er`.
+Below 2^-26 `sin x` is `x`: `x^3 / 6` is less than `2^-54 x`.
+
+**Far arguments.** `dm_circle_far` takes the quarters off in whole numbers (below) and gives `r` in two parts, right to
+2^-108. The code takes `er = 2^-100`.
+
+## `tan`
+
+Sine and cosine as above, each as a head and a tail, then one division with its rest. The sine is at
+least half of `f` in a row that is not 0, so the relative error is below `24 u z + 2^-70.9` and `er` over the cosine. The code takes `32 u z + 2^-70` and `er (1 + |q|) / |cos|`.
+
+## `hypot`
+
+`h = sqrt(sh + sl)` with the squares of the 26 bit heads exact and the sum of the two exact, then one correction
+`c = (u^2 + v^2 - h^2) / 2 h`. The tails are below `2^-26` of the squares, so the error is below `2^-76 h`; the code
+takes `2^-74 h`.
+
+**The second step.** `M` is the middle of `lo` and the next `f64`, and the unit is half a last place of `lo`, `2^e`.
+`M` is a whole number `m < 2^54`, the larger side `a` is a whole number `n`. The smaller side is `w / 2^s` with a whole
+`w < 2^54` and `s >= 0`. The sign of `D = a^2 + b^2 - M^2` decides. With `w = p 2^s + r`, `0 <= r < 2^s`:
+
+    b^2 = p^2 + (2 p r + r^2 / 2^s) / 2^s
+
+and cutting the inner and then the outer division gives the whole part of the second term. The rest is 0 only for
+`r = 0`: for `0 < r < 2^s` the number `w^2 / 2^(2 s)` could be whole only if `2^s` divided `w`. So `D > 0` when the whole
+number `d` is above 0, or 0 with `r > 0`; `D = 0` is a tie and goes to the even neighbour. The true value is at most 3
+units from `M`, so `|D| < 2^58`, and 64 bits that run over still hold it. The first step never fails for
+`b < 2^-26.5 a`, where the result is `a`, so `s <= 29` and `r^2`, `2 p r` are below 2^59.
+
+A result below 2^-1022 has fewer bits. The first step runs with both sides times 2^600 and gives `z` within half a last
+place. `z` less one unit, cut to a whole number of 2^-474, is `lo` or below it by less than one step, and the true value
+is below `lo` plus one and a half steps: again `lo` or the next one.
+
+## The second step of the circle: `dm_circle_sum`
+
+It gives the sign of `S = (p cos a + q sin a + r) / 4`. A row is a number in limbs of 28 bits: limb 0 is the whole part
+with its sign, limb `i` has the weight `2^(-28 i)`. One unit is `h = 2^(-28 n)`.
+
+- `dm_row_mix` is exact. `dm_row_divide` and `dm_row_down` cut less than 1 unit.
+- `dm_row_times(a, b)`: the limbs `i` of `a` and `j` of `b` meet at `i + j`. Pairs up to `n` are kept, the pair at
+  `n + 1` gives its carry, cut to a whole unit. A limb of `a` so loses less than 1 unit there and less than 1 unit in all
+  pairs behind it: `2 n + 2` units in the whole product.
+- pi/2: 46 limbs in a table, or the sum `1 + 1/3 (1 + 2/5 (1 + 3/7 (..)))` with `28 n + 28` terms. Each term is below half
+  of the one before, so the end and the cuts are below 2 units.
+
+**The quarters.** `a = v 2^e`, `k` limbs in front make `v 2^(e - 28 k) < 1`. Each of the `k` steps multiplies the rest by
+2^28 and takes `q` times pi/2 off. `q` is the whole part of the quotient less 0.001, computed with an error below 2^-22,
+so the rest stays from 0 to 1.573. A step works with one limb less than the one before: it drops less than one unit of
+the limb in front of its last one, twice, and the steps behind it make at most 1 unit of limb `n` of each. The rest is
+within `2 k + 2` units, and `k <= 38`.
+
+**The series.** The term `t_j = rest^j / j!`: its error is at most `(1.573 e + 2 n + 2) / j + 1` with `e` the error of the
+one before, so below `1.2 n + 3` for every `j`. `t_j <= 5.5 * 2^-j`, so a term is 0 after `28 n + 3` steps at the latest.
+Sine and cosine together are within `(28 n + 3) (1.2 n + 3) + 8` units and twice the error of the rest.
+
+**The sum.** `|p|, |q|, |r| < 4`, each product is cut one time. So `S` is within `49 n^2 + 160 < 100 n^2` units for
+`n >= 6`. The row counts only when a limb `i <= n - 3 - n / 1024` is not 0. Then the error is below `2^-56 |S|`: the sign is
+certain, and the first 53 bits are the number below `|S|` up to an eighth of a last place. Else `n` is doubled.
+
+**It ends**, because `S` is not 0. `a` is not 0 and a fraction, so `e^(i a)` is no root of a polynomial with whole
+coefficients (Lindemann). `p cos a + q sin a + r = 0` with fractions `p`, `q`, `r`, not all 0, would make it one.
+
+**What the callers ask.**
+
+- `atan2`: the angle is above the middle `M` of `lo` and the next one when `y cos M - x sin M > 0`; `asin`: when
+  `u - sin M > 0`; `acos`: when `cos M - x > 0`. The first step gave `lo` with the angle at `lo` or above.
+- `sin`, `cos`: a first sum gives the value cut to 53 bits, `y`, up to an eighth of a last place, so the result is `y` or
+  the next one; a second sum with `r` as the middle of the two tells which.
+- `tan`: the quotient of two sums is some last places away; `sin a - M cos a` tells the side of each middle.
+
+**Measured**, against a reference of 400 bits: the largest `|true - (r + y)| / m` is 0.43 for `sin` and `cos`, 0.12 for `tan`,
+0.16 for `hypot`.

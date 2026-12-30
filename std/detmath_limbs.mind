@@ -38,11 +38,6 @@ const LIMBS_SPLIT: f64 = 134217729.0
 // wrappers here and delete the duplicated bodies in the example driver (which
 // also unblocks once roadmap 17.1 lets the driver `import std.detmath`).
 
-// pi/2 in limbs of 28 bits: the whole part, then the weights 2^-28, 2^-56, ...; limb 2 i in the low half of word i,
-// limb 2 i + 1 in the high half. 46 limbs are enough for the first precision of the largest f64.
-const HALF_PI_LIMBS: i64 = 46
-const HALF_PI: [i64; 23] = [41130209923039233, 29706110235758980, 16222546828919224, 58433442456277268, 33257161275964748, 68429652420629520, 14469136977223466, 24229782661510752, 44968285388548206, 39346072637318020, 71369199278933180, 31484335484162892, 65316968613198189, 69441938484130007, 20304649542917438, 22743002183093394, 37155768415860347, 3150876344764286, 47064398202419371, 20722216685490682, 52151327509887559, 48485210089113062, 23097308249275818]
-
 pub fn canonical_qnan() -> f64 {
     // 0x7FF8000000000000 — the MIND-canonical quiet NaN, pinned so a NaN result
     // is byte-identical on every substrate (the default qNaN sign/payload
@@ -83,6 +78,88 @@ pub fn dm_get(a: i64, i: i64) -> i64 {
 pub fn dm_put(a: i64, i: i64, v: i64) -> i64 {
     __mind_store_i64(a + 8 * i, v);
     return 0;
+}
+
+// d = d * u + a * m + c units, for u, m below 2^29 in size; nothing is lost. A negative number has a negative limb 0.
+pub fn dm_row_mix(d: i64, u: i64, a: i64, m: i64, c: i64, n: i64) -> i64 {
+    let mut k: i64 = c;
+    let mut i: i64 = n;
+    while i > 0 {
+        let t: i64 = dm_get(d, i) * u + dm_get(a, i) * m + k;
+        dm_put(d, i, t & 268435455);
+        k = t >> 28;
+        i = i - 1;
+    }
+    dm_put(d, 0, dm_get(d, 0) * u + dm_get(a, 0) * m + k);
+    return 0;
+}
+
+// d = v
+pub fn dm_row_set(d: i64, v: i64, n: i64) -> i64 {
+    dm_row_mix(d, 0, d, 0, 0, n);
+    return dm_put(d, 0, v);
+}
+
+// a = a * b for 0 <= a, b < 2 with a below 1 or b's limb n + 1 readable; less than 2 n + 2 units are lost. a is not b.
+pub fn dm_row_times(a: i64, b: i64, n: i64) -> i64 {
+    let mut i: i64 = n;
+    while i >= 0 {
+        let t: i64 = dm_get(a, i);
+        dm_put(a, i, 0);
+        // the product of the limbs just behind the last one gives its carry
+        dm_row_mix(a + 8 * i, 1, b, t, if i > 0 {
+            (t * dm_get(b, n + 1 - i)) >> 28
+        } else {
+            0
+        }, n - i);
+        i = i - 1;
+    }
+    return 0;
+}
+
+// d = d / 2^b for b >= 0, cut downwards; d may be negative
+pub fn dm_row_down(d: i64, b: i64, n: i64) -> i64 {
+    let mut left: i64 = b;
+    while left > 0 {
+        let k: i64 = if left < 28 {
+            left
+        } else {
+            28
+        };
+        let mut c: i64 = dm_get(d, 0);
+        dm_put(d, 0, c >> k);
+        let mut i: i64 = 1;
+        while i <= n {
+            let t: i64 = dm_get(d, i);
+            dm_put(d, i, ((c << (28 - k)) | (t >> k)) & 268435455);
+            c = t;
+            i = i + 1;
+        }
+        left = left - k;
+    }
+    return 0;
+}
+
+// The first 53 bits of the row d, whose first limb that is not 0 is limb i. From limb 30 on only the sign is right.
+pub fn dm_row_head(d: i64, i: i64) -> f64 {
+    let mut m: i64 = (dm_get(d, i) << 28) | dm_get(d, i + 1);
+    let mut rest: i64 = dm_get(d, i + 2);
+    let mut e: i64 = -28 * (if i < 30 {
+        i
+    } else {
+        30
+    }) - 28;
+    while m < 4503599627370496 {
+        rest = rest * 2;
+        m = 2 * m + (rest >> 28);
+        rest = rest & 268435455;
+        e = e - 1;
+    }
+    while m >= 9007199254740992 {
+        m = m >> 1;
+        e = e + 1;
+    }
+    return m as f64 * __mind_bits_to_f64((e + 1023) << 52);
 }
 
 fn dm_row_clear(d: i64, n: i64) -> i64 {
@@ -210,133 +287,6 @@ pub fn dm_row_atan_inverse(d: i64, t: i64, w: i64, k: i64, minus: i64, n: i64) -
     return 0;
 }
 
-// d = pi/2, less than two units away: from the table, or from pi/4 = 4 atan(1/5) - atan(1/239)
-pub fn dm_row_half_pi(d: i64, n: i64) -> i64 {
-    let mut i: i64 = 0;
-    if n < HALF_PI_LIMBS {
-        while i <= n {
-            dm_put(d, i, (HALF_PI[i >> 1] >> (28 * (i & 1))) & 268435455);
-            i = i + 1;
-        }
-        return 0;
-    }
-    let m: i64 = n + 2;
-    let a: i64 = __mind_alloc(32 * (m + 1));
-    let b: i64 = a + 8 * (m + 1);
-    let t: i64 = b + 8 * (m + 1);
-    let w: i64 = t + 8 * (m + 1);
-    dm_row_atan_inverse(a, t, w, 5, 2, m);
-    dm_row_atan_inverse(b, t, w, 239, 2, m);
-    dm_row_add_times(a, a, 7, m);
-    dm_row_add_times(a, b, -2, m);
-    dm_row_copy(d, a, n);
-    __mind_free(a);
-    return 0;
-}
-
-// The absolute sine and cosine of v * 2^e (0 <= v < 2^55) in s and c, each within 2^28 units.
-// The result is the quarter of the circle, 0 to 3. m has room for 8 rows of n + k + 8 limbs, k = dm_turn_limbs(e).
-fn dm_row_sine_cosine(s: i64, c: i64, v: i64, e: i64, m: i64, n: i64) -> i64 {
-    let k: i64 = dm_turn_limbs(e);
-    let l: i64 = n + k;
-    let z: i64 = 8 * (l + 8);
-    let p: i64 = m;
-    let r: i64 = m + z;
-    dm_row_half_pi(p, l);
-    // v * 2^(e - 28 k) is below 1; each step multiplies by 2^28 and takes the whole quarters off
-    dm_row_from(r, v, e - 28 * k, l);
-    let mut q: i64 = 0;
-    let mut j: i64 = 0;
-    while j < k {
-        let h: i64 = dm_get(r, 0) * 268435456 + dm_get(r, 1);
-        let mut i: i64 = 1;
-        while i < l {
-            dm_put(r, i, dm_get(r, i + 1));
-            i = i + 1;
-        }
-        dm_put(r, l, 0);
-        dm_put(r, 0, h);
-        q = (h * 683565275) >> 30;
-        dm_row_add_times(r, p, -q, l);
-        while dm_row_compare(r, p, l) >= 0 {
-            dm_row_add_times(r, p, -1, l);
-            q = q + 1;
-        }
-        j = j + 1;
-    }
-    // above pi/4: take pi/2 - r and change sine and cosine
-    let g: i64 = r + z;
-    dm_row_copy(g, p, l);
-    dm_row_add_times(g, r, -1, l);
-    let flip: bool = dm_row_compare(g, r, n) < 0;
-    let a: i64 = if flip {
-        g
-    } else {
-        r
-    };
-    // powers of a over factorials: + cosine, + sine, - cosine, - sine
-    let t: i64 = g + z;
-    let sp: i64 = t + z;
-    let sm: i64 = sp + z;
-    let cm: i64 = sm + z;
-    let w: i64 = cm + z;
-    let odd: i64 = if flip {
-        c
-    } else {
-        s
-    };
-    let even: i64 = if flip {
-        s
-    } else {
-        c
-    };
-    dm_row_clear(sm, n);
-    dm_row_clear(cm, n);
-    dm_row_clear(even, n);
-    dm_put(even, 0, 1);
-    dm_row_copy(t, a, n);
-    dm_row_copy(odd, a, n);
-    j = 2;
-    let mut more: bool = true;
-    while more {
-        dm_row_product(t, t, a, w, n);
-        more = dm_row_divide(t, j, n);
-        let to: i64 = if (j & 1) == 0 {
-            if (j & 2) == 0 {
-                even
-            } else {
-                cm
-            }
-        } else {
-            if (j & 2) == 0 {
-                odd
-            } else {
-                sm
-            }
-        };
-        dm_row_add_times(to, t, 1, n);
-        j = j + 1;
-    }
-    dm_row_add_times(odd, sm, -1, n);
-    dm_row_add_times(even, cm, -1, n);
-    // in quarters 1 and 3 the sine of the whole angle is the cosine of the rest
-    if (q & 1) != 0 {
-        dm_row_copy(t, s, n);
-        dm_row_copy(s, c, n);
-        dm_row_copy(c, t, n)
-    }
-    return q & 3;
-}
-
-// Limbs that the reduction of v * 2^e needs in front: v * 2^(e - 28 k) < 1.
-fn dm_turn_limbs(e: i64) -> i64 {
-    return if e + 55 <= 0 {
-        0
-    } else {
-        (e + 55 + 27) / 28
-    };
-}
-
 // The f64 nearest to a, when all numbers within 2^28 units of a have the same one; else -1.
 pub fn dm_row_round(a: i64, n: i64) -> f64 {
     let mut i: i64 = 0;
@@ -393,21 +343,27 @@ pub fn dm_row_round(a: i64, n: i64) -> f64 {
 }
 
 pub fn dm_mantissa(x: f64) -> i64 {
-    let b: i64 = __mind_f64_to_bits(x) & 9223372036854775807;
-    return if b < 4503599627370496 {
-        b
+    let b: i64 = __mind_f64_to_bits(x);
+    let m: i64 = b & 4503599627370495;
+    return if ((b >> 52) & 2047) == 0 {
+        m
     } else {
-        (b & 4503599627370495) | 4503599627370496
+        m + 4503599627370496
     };
 }
 
 pub fn dm_exponent(x: f64) -> i64 {
-    let b: i64 = (__mind_f64_to_bits(x) & 9223372036854775807) >> 52;
-    return (if b == 0 {
-        1
+    let e: i64 = (__mind_f64_to_bits(x) >> 52) & 2047;
+    return if e == 0 {
+        -1074
     } else {
-        b
-    }) - 1075;
+        e - 1075
+    };
+}
+
+// The power of two that brings a > 0 to 2 .. 4, or a subnormal a below 4
+pub fn dm_unit(a: f64) -> f64 {
+    return __mind_bits_to_f64((972 - dm_exponent(a)) << 52);
 }
 
 // d = a * v * 2^e for v < 2^54, e <= 0 and a * v below 2^63
@@ -419,214 +375,6 @@ pub fn dm_row_scaled(d: i64, a: i64, v: i64, e: i64, n: i64) -> i64 {
     return dm_row_shift(d, -e, n);
 }
 
-// The side of a - b: 1 or -1, or 0 when the difference is below 2^30 units.
-fn dm_row_side(a: i64, b: i64, n: i64) -> i64 {
-    let s: i64 = dm_row_compare(a, b, n);
-    let hi: i64 = if s >= 0 {
-        a
-    } else {
-        b
-    };
-    let lo: i64 = if s >= 0 {
-        b
-    } else {
-        a
-    };
-    dm_row_add_times(hi, lo, -1, n);
-    let mut i: i64 = 0;
-    while i < n - 1 {
-        if dm_get(hi, i) != 0 {
-            return s;
-        }
-        i = i + 1;
-    }
-    return if dm_get(hi, n - 1) >= 4 {
-        s
-    } else {
-        0
-    };
-}
-
-// The f64 near a, some 2^-52 of it away at most, or 0 when a has too few limbs left.
-fn dm_row_near(a: i64, n: i64) -> f64 {
-    let mut i: i64 = 0;
-    while i <= n && dm_get(a, i) == 0 {
-        i = i + 1;
-    }
-    if i + 5 > n {
-        return 0.0;
-    }
-    let t: i64 = (dm_get(a, i) << 28) | dm_get(a, i + 1);
-    let r: f64 = t as f64 + (dm_get(a, i + 2) as f64) * 3.725290298461914e-9;
-    return r * __mind_bits_to_f64((1023 - 28 * (i + 1)) << 52);
-}
-
-// The side of s / c against the middle of y and the next f64: 1 or -1, 0 when open. t: room for two rows.
-fn dm_tangent_side(s: i64, c: i64, t: i64, y: f64, n: i64) -> i64 {
-    let e: i64 = dm_exponent(y) - 1;
-    let k: i64 = if e + 54 > 0 {
-        e + 54
-    } else {
-        0
-    };
-    let u: i64 = t + 8 * (n + 8);
-    dm_row_copy(t, s, n);
-    dm_row_shift(t, k, n);
-    dm_row_scaled(u, c, 2 * dm_mantissa(y) + 1, e - k, n);
-    return dm_row_side(t, u, n);
-}
-
-fn dm_next(y: f64, by: i64) -> f64 {
+pub fn dm_next(y: f64, by: i64) -> f64 {
     return __mind_bits_to_f64(__mind_f64_to_bits(y) + by);
-}
-
-// s / c rounded one time, or -1 when open
-fn dm_tangent_round(s: i64, c: i64, t: i64, n: i64) -> f64 {
-    let a: f64 = dm_row_near(s, n);
-    let b: f64 = dm_row_near(c, n);
-    if a == 0.0 || b == 0.0 {
-        return -1.0;
-    }
-    let mut y: f64 = a / b;
-    let mut g: i64 = dm_tangent_side(s, c, t, y, n);
-    while g > 0 {
-        y = dm_next(y, 1);
-        g = dm_tangent_side(s, c, t, y, n);
-    }
-    if g == 0 {
-        return -1.0;
-    }
-    g = dm_tangent_side(s, c, t, dm_next(y, -1), n);
-    while g < 0 {
-        y = dm_next(y, -1);
-        g = dm_tangent_side(s, c, t, dm_next(y, -1), n);
-    }
-    return if g == 0 {
-        -1.0
-    } else {
-        y
-    };
-}
-
-// sine (kind 0) or cosine (1) of x, rounded one time. x is finite and not 0.
-pub fn trig_exact(kind: i64, x: f64) -> f64 {
-    // below 2^-947 the sine is x, and dm_row_round makes no number that small
-    if kind == 0 && dm_exponent(x) < -1000 {
-        return x;
-    }
-    let v: i64 = dm_mantissa(x);
-    let e: i64 = dm_exponent(x);
-    let k: i64 = dm_turn_limbs(e);
-    let mut n: i64 = 8;
-    let mut r: f64 = -1.0;
-    let mut minus: bool = false;
-    while r < 0.0 {
-        let z: i64 = 8 * (n + k + 8);
-        let m: i64 = __mind_alloc(14 * z);
-        let s: i64 = m + 10 * z;
-        let c: i64 = s + z;
-        let q: i64 = dm_row_sine_cosine(s, c, v, e, m, n);
-        if kind == 1 {
-            r = dm_row_round(c, n);
-            minus = q == 1 || q == 2;
-        } else {
-            r = dm_row_round(s, n);
-            minus = (q >= 2) != (x < 0.0);
-        }
-        __mind_free(m);
-        n = 2 * n;
-    }
-    return if minus {
-        -r
-    } else {
-        r
-    };
-}
-
-// The tangent, as trig_exact; apart from it, so that a program without a tangent does not carry its rounding.
-pub fn dm_tangent_exact(x: f64) -> f64 {
-    let v: i64 = dm_mantissa(x);
-    let e: i64 = dm_exponent(x);
-    let k: i64 = dm_turn_limbs(e);
-    let mut n: i64 = 8;
-    let mut r: f64 = -1.0;
-    let mut minus: bool = false;
-    while r < 0.0 {
-        let z: i64 = 8 * (n + k + 8);
-        let m: i64 = __mind_alloc(14 * z);
-        let s: i64 = m + 10 * z;
-        let c: i64 = s + z;
-        let q: i64 = dm_row_sine_cosine(s, c, v, e, m, n);
-        r = dm_tangent_round(s, c, c + z, n);
-        minus = ((q & 1) != 0) != (x < 0.0);
-        __mind_free(m);
-        n = 2 * n;
-    }
-    return if minus {
-        -r
-    } else {
-        r
-    };
-}
-
-// The result of an inverse function f > 0, when it is lo or the next f64 after lo: the side of f against the
-// middle M of the two decides. kind 0: the angle of the point (x, y) with y > 0, by the sign of y cos M - x sin M;
-// kind 1: arc sine of x > 0, by x - sin M; kind 2: arc cosine of x, by cos M - x.
-pub fn inverse_exact(kind: i64, y: f64, x: f64, lo: f64) -> f64 {
-    let v: i64 = 2 * dm_mantissa(lo) + 1;
-    let e: i64 = dm_exponent(lo) - 1;
-    let k: i64 = dm_turn_limbs(e);
-    let mx: i64 = dm_mantissa(x);
-    let ex: i64 = dm_exponent(x);
-    let my: i64 = dm_mantissa(y);
-    let ey: i64 = dm_exponent(y);
-    let top: i64 = 53 + (if kind != 0 {
-        0 - 53
-    } else if ex > ey {
-        ex
-    } else {
-        ey
-    });
-    let mut n: i64 = 8;
-    let mut g: i64 = 0;
-    while g == 0 {
-        let z: i64 = 8 * (n + k + 8);
-        let m: i64 = __mind_alloc(14 * z);
-        let s: i64 = m + 10 * z;
-        let c: i64 = s + z;
-        let a: i64 = c + z;
-        let b: i64 = a + z;
-        let q: i64 = dm_row_sine_cosine(s, c, v, e, m, n);
-        // the sign of a - b with the signs of both
-        let mut am: bool = q == 1 || q == 2;
-        let mut bm: bool = x < 0.0;
-        if kind == 0 {
-            dm_row_scaled(a, c, my, ey - top, n);
-            dm_row_scaled(b, s, mx, ex - top, n);
-            bm = bm != (q >= 2);
-        } else if kind == 1 {
-            dm_row_from(a, mx, ex, n);
-            dm_row_copy(b, s, n);
-            am = false;
-        } else {
-            dm_row_copy(a, c, n);
-            dm_row_from(b, mx, ex, n)
-        }
-        if am != bm {
-            dm_row_add_times(a, b, 1, n);
-            dm_row_clear(b, n)
-        }
-        g = if am {
-            -dm_row_side(a, b, n)
-        } else {
-            dm_row_side(a, b, n)
-        };
-        __mind_free(m);
-        n = 2 * n;
-    }
-    return if g > 0 {
-        dm_next(lo, 1)
-    } else {
-        lo
-    };
 }

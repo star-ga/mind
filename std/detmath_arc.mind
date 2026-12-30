@@ -6,6 +6,7 @@
 //
 // Write `import std.detmath;`: that module gives these names on, and its head has the rules of all of them.
 
+import std.detmath_circle;
 import std.detmath_limbs;
 
 // ---------------------------------------------------------------------------
@@ -26,22 +27,23 @@ const DM_PIO2_H: f64 = 1.5707963267948966
 const DM_KNOT_HEAD: [f64; 17] = [0.0, 0.06241880999595735, 0.12435499454676144, 0.18534794999569476, 0.24497866312686414, 0.3028848683749714, 0.35877067027057225, 0.4124104415973873, 0.4636476090008061, 0.5123894603107377, 0.5585993153435624, 0.6022873461349642, 0.6435011087932844, 0.6823165548747481, 0.7188299996216245, 0.7531512809621944, 0.7853981633974483]
 const DM_KNOT_TAIL: [f64; 17] = [0.0, -1.5490756308295046e-18, -3.1253241424539383e-18, 4.180692268843079e-18, 1.0698755618734451e-17, -1.1010827903001369e-17, -2.4623815582638635e-17, -1.587652227770689e-17, 2.2698777452961687e-17, -2.5462781472855804e-17, -5.4556305485916264e-18, 2.950430737228402e-17, 1.5834785051444286e-17, 6.943223671560008e-18, -2.1478388444456983e-17, -2.4256934659182068e-17, 3.061616997868383e-17]
 
-// k * pi/2 + s * (atan(b / a) + more) for 0 <= b <= a, both far from the ends of the range. j stands for k and s:
-// 0 is atan, 1 is pi/2 - atan, 2 is pi - atan, 3 is pi/2 + atan. |more| <= 2^-52 * atan(b / a).
+// k * pi/2 + s * (atan(b / a) + more) for 0 <= b <= a, both far from the ends of the range, k = 0, 1, 2 and s = 1, -1,
+// k > 0 when s is -1. |more| <= 2^-52 * atan(b / a).
 // The result is positive when it is the rounded one. When the rounding test fails it is -lo: the rounded result is
 // then lo or the next f64 after lo.
 //
 // With the knot c = i / 16 beside b / a: atan(b / a) = atan(c) + atan(t), t = (b - c a) / (a + c b), |t| < 0.0313.
 // The products of heads are exact, so t comes with its rest d.
-fn dm_angle(b: f64, a: f64, more: f64, j: i64) -> f64 {
+fn dm_angle(b: f64, a: f64, more: f64, k: f64, s: f64) -> f64 {
     // 15.99 and not 16: b is then above c a / 2 for each c, and b - c ah is exact. 0 <= i <= 16: both rows are in range
     let v: f64 = b / a * 15.99 + ARC_MAGIC;
     let i: i64 = __mind_f64_to_bits(v) & 31;
     let c: f64 = (v - ARC_MAGIC) * 0.0625;
-    let ta: f64 = a * ARC_SPLIT;
+    let split: f64 = ARC_SPLIT;
+    let ta: f64 = a * split;
     let ah: f64 = ta - (ta - a);
     let al: f64 = a - ah;
-    let tb: f64 = b * ARC_SPLIT;
+    let tb: f64 = b * split;
     let bh: f64 = tb - (tb - b);
     // numerator nh - nl, denominator dh + dl
     let nh: f64 = b - c * ah;
@@ -51,7 +53,7 @@ fn dm_angle(b: f64, a: f64, more: f64, j: i64) -> f64 {
     let e: f64 = dh + dl;
     let w: f64 = 1.0 / e;
     let t: f64 = (nh - nl) * w;
-    let tt: f64 = t * ARC_SPLIT;
+    let tt: f64 = t * split;
     let th: f64 = tt - (tt - t);
     let d: f64 = (((nh - th * dh) - (nl + th * dl)) - (t - th) * e) * w;
     let z: f64 = t * t;
@@ -59,20 +61,11 @@ fn dm_angle(b: f64, a: f64, more: f64, j: i64) -> f64 {
     let h: f64 = DM_KNOT_HEAD[i];
     let x: f64 = h + t;
     let l: f64 = (((h - x) + t) + DM_KNOT_TAIL[i]) + ((d - z * d) + more);
-    // k = 0, 1, 2, 1 quarter turns: each product is exact
-    let k: f64 = if (j & 1) != 0 {
-        1.0
-    } else {
-        j as f64
-    };
-    let s: f64 = if j == 1 || j == 2 {
-        -1.0
-    } else {
-        1.0
-    };
+    // the products with k and s are exact
     let q: f64 = k * DM_PIO2_H;
-    let r: f64 = q + s * x;
-    let y: f64 = ((q - r) + s * x) + (k * 6.123233995736766e-17 + s * (l + g));
+    let p: f64 = s * x;
+    let r: f64 = q + p;
+    let y: f64 = ((q - r) + p) + (k * 6.123233995736766e-17 + s * (l + g));
     let m: f64 = r * 3.3881317890172014e-21 + z * 1.4e-17;
     let lo: f64 = r + (y - m);
     return if lo == r + (y + m) {
@@ -98,12 +91,18 @@ pub fn atan(x: f64) -> f64 {
     let mut r: f64 = DM_PIO2_H;
     if u < 1.152921504606847e18 {
         r = if u > 1.0 {
-            dm_angle(1.0, u, 0.0, 1)
+            dm_angle(1.0, u, 0.0, 1.0, -1.0)
         } else {
-            dm_angle(u, 1.0, 0.0, 0)
+            dm_angle(u, 1.0, 0.0, 0.0, 1.0)
         };
         if r < 0.0 {
-            r = inverse_exact(0, u, 1.0, -r);
+            // both sides of the point (1, u) below 4
+            let w: f64 = if u > 1.0 {
+                dm_unit(u)
+            } else {
+                1.0
+            };
+            r = inverse_exact(0, u * w, w, -r);
         }
     }
     return dm_signed(r, x < 0.0);
@@ -136,30 +135,25 @@ pub fn atan2(y: f64, x: f64) -> f64 {
         v
     };
     let left: bool = __mind_f64_to_bits(x) < 0;
-    let j: i64 = (if left {
-        2
+    let k: f64 = if up {
+        1.0
+    } else if left {
+        2.0
     } else {
-        0
-    }) + (if up {
-        1
-    } else {
-        0
-    });
-    // the angle when b is 0 or below a / 2^60, or a is infinite
-    let mut r: f64 = if up {
-        DM_PIO2_H
-    } else {
-        2.0 * DM_PIO2_H
+        0.0
     };
+    // the angle when b is 0 or below a / 2^60, or a is infinite
+    let mut r: f64 = k * DM_PIO2_H;
     if b * 1.152921504606847e18 > a {
-        let g: f64 = if a > 1.0 {
-            2.409919865102884e-181
+        // both times a power of two, so that a is 2 to 4, or small when it is subnormal
+        let g: f64 = dm_unit(a);
+        r = dm_angle(b * g, a * g, 0.0, k, if up == left {
+            1.0
         } else {
-            4.149515568880993e180
-        };
-        r = dm_angle(b * g, a * g, 0.0, j);
+            -1.0
+        });
         if r < 0.0 {
-            r = inverse_exact(0, v, x, -r);
+            r = inverse_exact(0, v * g, x * g, -r);
         }
     } else if u == v && v > 0.0 {
         // both are infinite: pi/4 or 3/4 pi
@@ -168,7 +162,7 @@ pub fn atan2(y: f64, x: f64) -> f64 {
         } else {
             0.7853981633974483
         };
-    } else if j == 0 {
+    } else if k == 0.0 {
         r = dm_quotient(v, u);
     }
     return dm_signed(r, __mind_f64_to_bits(y) < 0);
@@ -184,9 +178,11 @@ fn dm_quotient(v: f64, u: f64) -> f64 {
     let r: f64 = v / u;
     let n: i64 = __mind_f64_to_bits(r);
     if n > 0 && n <= 4503599627370496 {
-        let s: i64 = dm_exponent(v) - dm_exponent(u) + 1075;
-        let p: i64 = s >> 1;
-        if ((dm_mantissa(v) << p) << (s - p)) == (2 * n - 1) * dm_mantissa(u) {
+        // u is not subnormal, and v 2^54 is not
+        let a: i64 = __mind_f64_to_bits(v * 18014398509481984.0);
+        let b: i64 = __mind_f64_to_bits(u);
+        let p: i64 = ((a & 4503599627370495) + 4503599627370496) << ((a >> 52) - (b >> 52) + 1021);
+        if p == (2 * n - 1) * ((b & 4503599627370495) + 4503599627370496) {
             return __mind_bits_to_f64(n - 1);
         }
     }
@@ -194,8 +190,9 @@ fn dm_quotient(v: f64, u: f64) -> f64 {
 }
 
 // The angle of a right triangle with the long side 1 and the side u, 0 < u < 1, from the atan of the quotient of the
-// two short sides: j of dm_angle is steep for u > the other side, else flat. Result as in dm_angle.
-fn dm_arc(u: f64, steep: i64, flat: i64) -> f64 {
+// two short sides, the smaller one above: with k and s of dm_angle as steep and steep_s for u > the other side, else
+// flat and flat_s. Result as in dm_angle.
+fn dm_arc(u: f64, steep: f64, steep_s: f64, flat: f64, flat_s: f64) -> f64 {
     // the other side sqrt(1 - u^2) as a + al; 1 - u^2 = p - w^2 with p = 1, w = u, or from 1/2 on with w = 1 - u, p = 2 w
     let v: f64 = 1.0 - u;
     let near: bool = u >= 0.5;
@@ -220,9 +217,9 @@ fn dm_arc(u: f64, steep: i64, flat: i64) -> f64 {
     let al: f64 = ((sh - ah * ah) + (sl - (a - ah) * (a + ah))) / (a + a);
     // the point (a, u) lies on the circle, so al turns its angle by al * u
     return if u > a {
-        dm_angle(a, u, al * u, steep)
+        dm_angle(a, u, al * u, steep, steep_s)
     } else {
-        dm_angle(u, a, -(al * u), flat)
+        dm_angle(u, a, -(al * u), flat, flat_s)
     };
 }
 
@@ -238,7 +235,7 @@ pub fn asin(x: f64) -> f64 {
     }
     let mut r: f64 = DM_PIO2_H;
     if u < 1.0 {
-        r = dm_arc(u, 1, 0);
+        r = dm_arc(u, 1.0, -1.0, 0.0, 1.0);
         if r < 0.0 {
             r = inverse_exact(1, 0.0, u, -r);
         }
@@ -260,9 +257,9 @@ pub fn acos(x: f64) -> f64 {
     }
     if u < 1.0 {
         let r: f64 = if x < 0.0 {
-            dm_arc(u, 2, 3)
+            dm_arc(u, 2.0, -1.0, 1.0, 1.0)
         } else {
-            dm_arc(u, 0, 1)
+            dm_arc(u, 0.0, 1.0, 1.0, -1.0)
         };
         return if r < 0.0 {
             inverse_exact(2, 0.0, x, -r)
