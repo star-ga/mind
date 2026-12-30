@@ -89,10 +89,10 @@ and a fixed array have empty parts. A `Result`, a reference, an `enum` whose fir
 a part have no empty value. A function with such a result and an end without a value is built too, with the warning
 `no_value`. A run that comes to that end, or to a `return;`, stops the program as a false `assert` does: with the exit status
 77 and a line that ends in ``the function `f` came to its end without a value``. `mindc test` fails with that text; where a
-call that changes a list (`v.push(0);`) stands last on that way, the test goes on. A function that changes a map, a set or a
-list, as `fn put(o: Bag) -> Bag { o.ids.insert(1, 5) }`, may be called for the change alone: where no call of the program reads
-its value, that end gives a 0 that nothing sees, and the program goes on. Where a call may read it, the program stops there, and
-a warning `no_value` says so. `E6009` is left for an end where the
+call that changes a list (`v.push(0);`) stands last on that way, the test goes on. A function may be called for what it does
+alone, as `fn put(o: Bag) -> Bag { o.ids.insert(1, 5) }`, or one that ends in a `print`: where no call of the program reads its
+value, that end gives a 0 that nothing sees, and the program goes on. Where a call may read it, the program stops there, and a
+warning `no_value` says so. `E6009` is left for an end where the
 compiler can write no such stop. The native back end builds such an end where the result is `i64`, `bool` or `f64`, and
 refuses the rest by name: see [the native lane](native-closure-lane.md).
 

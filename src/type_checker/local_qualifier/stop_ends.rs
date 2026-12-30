@@ -10,8 +10,9 @@
 //! a function gets a result type that has one while the ends are written, and the stop takes the
 //! place of each value that was written for it.
 //!
-//! A function that changes a collection may be called for the change alone. Where no call reads its
-//! value (`unread_results`), such an end gives a 0 that nothing sees, and the program goes on.
+//! A function may be called for what it does alone, as for a change of a collection or a `print`. Where
+//! no call reads its value (`unread_results`), such an end gives a 0 that nothing sees, and the
+//! program goes on.
 
 use std::collections::BTreeMap;
 
@@ -95,8 +96,8 @@ fn with_stops(module: &Module, first: Span, shared: bool) -> Option<Module> {
     for (at, def) in functions(&mut written.items).into_iter().enumerate() {
         if let Some(ty) = own.remove(&at) {
             def.ret_type = ty;
-            let (name, text) = &defs[at];
-            let unread = !shared && may_drop(text) && !may_be_read(module, name);
+            let (name, _) = &defs[at];
+            let unread = !shared && !may_be_read(module, name);
             let why = (!unread).then(|| {
                 format!(
                     "the function `{}` came to its end without a value",
