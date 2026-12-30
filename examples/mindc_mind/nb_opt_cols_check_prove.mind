@@ -15,6 +15,7 @@
 import nb_loop_fill_node;
 import nb_loop_fill_ranges;
 import nb_opt_cols_check_facts;
+import nb_opt_cols_check_once;
 import nb_opt_cols_check_tree;
 import nb_opt_licm_scan;
 
@@ -56,6 +57,9 @@ pub fn nbcv_proves(cv: i64, g: i64, kind: i64) -> i64 {
         return if nbfp_number(g) < 0 { 0 } else { 1 };
     }
     if nbcv_one_fact(cv, g, kind) == 1 {
+        return 1;
+    }
+    if nbcp_no_minus(cv, g, kind) == 1 {
         return 1;
     }
     let l: i64 = nbcv_g(cv, 36);

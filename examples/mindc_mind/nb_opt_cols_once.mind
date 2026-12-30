@@ -1,0 +1,363 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Neighbour columns on their colour tables, part 8: what the tests of a column need not ask. Each name
+// of a test has its two limits, `name <= 2^28` and `name >= 0 - 2^28`, and each column asked all of them.
+//   1. THE COUNTER x of the columns only goes up, from its first value to END - 1. So its lower limit is
+//      asked one time, of the first value in front of the pair, and the upper one of END.
+//   2. THE ROWS y .. y1 - 1 of a column are 8 to 4,096, which is a test of its own. With y >= L and y1 <= U
+//      the two other limits hold: y <= U - 8 and y1 >= L + 8.
+//   3. THE FIRST CELL `a * y * w + b * x + c` with numbers a, b and c of 0 or more is not below 0 when y, w and x
+//      are not: `y >= 0` for each column, the first x in front of the pair, where w >= 0 stands already. A y below 0 has such a
+//      cell only right of the end of its row, so no such program loses the rule. A first value of x that is no number
+//      of the text keeps the test as it was.
+//   4. Of two limits of one name on one side the nearer one says both.
+// Each test that is left out follows from those that stay. nb_opt_cols_check_once.mind derives that again.
+// PART RULE: intrinsics, std and other parts only.
+
+import nb_ast;
+import nb_opt_cols_node;
+import nb_opt_licm_facts;
+import nb_opt_side_form;
+import nb_opt_side_form2;
+import nb_opt_side_need;
+import nb_opt_side_node;
+import nb_opt_side_node2;
+
+// ---- a limit: [name, 1 = its largest value or 0 = its smallest one, that number] ----
+// The limit that the test t says, or 0. `36861 >= base + 12096` is one, too.
+pub fn nbcz_limit(buf: i64, t: i64) -> i64 {
+    let op: i64 = nbl_f(t, 6);
+    if op != op_ge() {
+        if op != op_le() {
+            return 0;
+        }
+    }
+    let a: i64 = if op == op_ge() {
+        nbl_f(t, 3)
+    } else {
+        nbl_f(t, 4)
+    };
+    let b: i64 = if op == op_ge() {
+        nbl_f(t, 4)
+    } else {
+        nbl_f(t, 3)
+    };
+    // The test says D + N >= 0, and D is `name` or `0 - name`.
+    let d: i64 = nbcn_split(buf, nbsd_bin(op_sub(), a, b));
+    let e: i64 = nbsd_inner(nbl_f(d, 0));
+    if nbsd_is(e, ast_ident()) == 1 {
+        return nbcz_record(e, 0, 0 - nbl_f(d, 1));
+    }
+    if nbsd_is(e, ast_binop()) == 0 {
+        return 0;
+    }
+    let name: i64 = nbsd_inner(nbl_f(e, 4));
+    if (nbl_f(e, 6) - op_sub()) * (nbl_f(e, 6) - op_sub()) + 1 - nbsd_is(name, ast_ident()) != 0 {
+        return 0;
+    }
+    if nbsd_is(nbl_f(e, 3), ast_int_lit()) == 0 {
+        return 0;
+    }
+    if nbsd_val(buf, nbl_f(e, 3)) != 0 {
+        return 0;
+    }
+    nbcz_record(name, 1, nbl_f(d, 1))
+}
+
+pub fn nbcz_record(name: i64, upper: i64, n: i64) -> i64 {
+    let r: i64 = __mind_alloc(24);
+    __mind_store_i64(r, name);
+    __mind_store_i64(r + 8, upper);
+    __mind_store_i64(r + 16, n);
+    r
+}
+
+// The place in l of the nearest limit of the name on this side, or -1.
+pub fn nbcz_nearest(buf: i64, l: i64, name: i64, upper: i64) -> i64 {
+    let mut at: i64 = 0 - 1;
+    let mut o: i64 = 0;
+    let mut i: i64 = 0;
+    while i < nbsd_len(l) {
+        let r: i64 = nbcz_limit(buf, nbsd_at(l, i));
+        if r != 0 {
+            if nbsd_eq(buf, nbl_f(r, 0), name) * (1 - (nbl_f(r, 1) - upper) * (nbl_f(r, 1) - upper)) == 1 {
+                let v: i64 = nbl_f(r, 2);
+                if at < 0 {
+                    at = i;
+                    o = v;
+                } else {
+                    if upper == 1 {
+                        if v < o {
+                            at = i;
+                            o = v;
+                        }
+                    } else {
+                        if v > o {
+                            at = i;
+                            o = v;
+                        }
+                    }
+                }
+            }
+        }
+        i = i + 1;
+    }
+    at
+}
+
+// The list that holds a limit of the name on this side: of the columns, else of the pair, or 0.
+pub fn nbcz_where(cx: i64, name: i64, upper: i64) -> i64 {
+    let buf: i64 = nbsd_g(cx, 0);
+    if nbcz_nearest(buf, nbsd_g(cx, 22), name, upper) >= 0 {
+        return nbsd_g(cx, 22);
+    }
+    if nbcz_nearest(buf, nbsd_g(cx, 21), name, upper) >= 0 {
+        return nbsd_g(cx, 21);
+    }
+    0
+}
+
+// Put the test into the list, one time.
+pub fn nbcz_put(buf: i64, l: i64, t: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < nbsd_len(l) {
+        if nbsd_same(buf, nbsd_at(l, i), t) == 1 {
+            return 0;
+        }
+        i = i + 1;
+    }
+    nbsd_add(l, t) * 0
+}
+
+// ---- the first cell ----
+// 1 iff each `for` of the function with the counter of the columns begins at a number of 0 or more.
+pub fn nbcz_from_number(cx: i64) -> i64 {
+    let buf: i64 = nbsd_g(cx, 0);
+    let lets: i64 = nbsd_g(cx, 27);
+    let mut some: i64 = 0;
+    let mut i: i64 = 0;
+    while i < nbsd_len(lets) {
+        let s: i64 = nbsd_at(lets, i);
+        if nbsd_eq(buf, nbl_f(s, 3), nbsd_g(cx, 6)) == 1 {
+            let v: i64 = nbsd_inner(nbl_f(s, 5));
+            if nbsd_is(v, ast_int_lit()) == 0 {
+                return 0;
+            }
+            if nbsd_val(buf, v) < 0 {
+                return 0;
+            }
+            some = 1;
+        }
+        i = i + 1;
+    }
+    some
+}
+
+pub fn nbcz_not_minus(buf: i64, e: i64) -> i64 {
+    if nbsd_is(e, ast_int_lit()) == 0 {
+        return 0;
+    }
+    nbsd_val(buf, e) >= 0
+}
+
+// 1 iff e is a sum of numbers of 0 or more, the counter x, and y times a name that the pair leaves alone, each
+// one times such numbers. That name goes to the list ways.
+pub fn nbcz_cell(cx: i64, e0: i64, ways: i64) -> i64 {
+    let buf: i64 = nbsd_g(cx, 0);
+    let e: i64 = nbsd_inner(e0);
+    if nbcz_not_minus(buf, e) == 1 {
+        return 1;
+    }
+    if nbsd_is(e, ast_ident()) == 1 {
+        return nbsd_eq(buf, e, nbsd_g(cx, 6));
+    }
+    if nbsd_is(e, ast_binop()) == 0 {
+        return 0;
+    }
+    let a: i64 = nbsd_inner(nbl_f(e, 3));
+    let b: i64 = nbsd_inner(nbl_f(e, 4));
+    if nbl_f(e, 6) == op_add() {
+        return nbcz_cell(cx, a, ways) * nbcz_cell(cx, b, ways);
+    }
+    if nbl_f(e, 6) != op_mul() {
+        return 0;
+    }
+    if nbcz_not_minus(buf, a) == 1 {
+        return nbcz_cell(cx, b, ways);
+    }
+    if nbcz_not_minus(buf, b) == 1 {
+        return nbcz_cell(cx, a, ways);
+    }
+    if nbsd_is(a, ast_ident()) * nbsd_is(b, ast_ident()) == 0 {
+        return 0;
+    }
+    let way: i64 = if nbsd_eq(buf, a, nbsd_g(cx, 12)) == 1 {
+        b
+    } else {
+        a
+    };
+    let row: i64 = if way == b {
+        a
+    } else {
+        b
+    };
+    if nbsd_eq(buf, row, nbsd_g(cx, 12)) == 0 {
+        return 0;
+    }
+    if nbsd_fixed(cx, way) == 0 {
+        return 0;
+    }
+    nbsd_add(ways, way) >= 0
+}
+
+// `name >= 0` in the list l.
+pub fn nbcz_ask(buf: i64, l: i64, name: i64) -> i64 {
+    nbcz_put(buf, l, nbsd_bin(op_ge(), nbsd_use(name), nbsd_lit(0)))
+}
+
+// 1 iff t is `e >= 0` for an e that is more than a name.
+pub fn nbcz_floor(buf: i64, t: i64) -> i64 {
+    if nbl_f(t, 6) != op_ge() {
+        return 0;
+    }
+    if nbsd_is(nbl_f(t, 4), ast_int_lit()) == 0 {
+        return 0;
+    }
+    if nbsd_val(buf, nbl_f(t, 4)) != 0 {
+        return 0;
+    }
+    1 - nbsd_is(nbsd_inner(nbl_f(t, 3)), ast_ident())
+}
+
+// The test t of a column, or in its place the smaller ones when it is that of the first cell.
+pub fn nbcz_first(cx: i64, t: i64, out: i64) -> i64 {
+    let buf: i64 = nbsd_g(cx, 0);
+    let ways: i64 = nbsd_list();
+    if nbcz_floor(buf, t) == 1 {
+        if nbcz_cell(cx, nbl_f(t, 3), ways) == 1 {
+            if nbsd_len(ways) == 1 {
+                return nbcz_ask(buf, out, nbsd_g(cx, 12)) + nbcz_ask(buf, nbsd_g(cx, 21), nbsd_g(cx, 6));
+            }
+        }
+    }
+    nbcz_put(buf, out, t)
+}
+
+// ---- the limits ----
+// 1 iff the limit r of the counter x, the test t, is asked in front of the pair.
+pub fn nbcz_ahead(cx: i64, t: i64, r: i64) -> i64 {
+    let buf: i64 = nbsd_g(cx, 0);
+    if nbl_f(r, 1) == 0 {
+        if nbl_f(r, 2) > 0 {
+            return 0;
+        }
+        return 1 - nbcz_put(buf, nbsd_g(cx, 21), t);
+    }
+    if nbl_f(r, 2) < 0 {
+        return 0;
+    }
+    let end: i64 = nbsd_inner(nbsd_g(cx, 7));
+    if nbsd_is(end, ast_int_lit()) == 1 {
+        return nbsd_val(buf, end) <= nbl_f(r, 2);
+    }
+    let _n: i64 = nbsd_need(cx, nbsd_bin(op_le(), nbsd_copy(buf, 0, end), nbsd_lit(nbl_f(r, 2))));
+    1
+}
+
+// 1 iff the limit r of a name of the rows follows from the count of the rows and the two other limits. These
+// lie 4,096 apart at least: then the difference of the two names, as 64 bits, is the count.
+pub fn nbcz_by_count(cx: i64, r: i64) -> i64 {
+    let buf: i64 = nbsd_g(cx, 0);
+    let y: i64 = nbsd_g(cx, 12);
+    let end: i64 = nbsd_inner(nbsd_g(cx, 13));
+    if nbsd_is(end, ast_ident()) == 0 {
+        return 0;
+    }
+    let mine: i64 = if nbl_f(r, 1) == 1 {
+        y
+    } else {
+        end
+    };
+    if nbsd_eq(buf, nbl_f(r, 0), mine) == 0 {
+        return 0;
+    }
+    if nbsd_eq(buf, y, end) == 1 {
+        return 0;
+    }
+    let low: i64 = nbcz_where(cx, y, 0);
+    let high: i64 = nbcz_where(cx, end, 1);
+    if low * high == 0 {
+        return 0;
+    }
+    let least: i64 = nbl_f(nbcz_limit(buf, nbsd_at(low, nbcz_nearest(buf, low, y, 0))), 2);
+    let most: i64 = nbl_f(nbcz_limit(buf, nbsd_at(high, nbcz_nearest(buf, high, end, 1))), 2);
+    if least > 0 {
+        return 0;
+    }
+    most - least >= 4096
+}
+
+// The tests of a column (list 22) without those that the others say.
+pub fn nbcz_once(cx: i64) -> i64 {
+    let buf: i64 = nbsd_g(cx, 0);
+    let from: i64 = nbsd_g(cx, 22);
+    let whole: i64 = nbsd_list();
+    let plain: i64 = nbcz_from_number(cx);
+    let mut i: i64 = 0;
+    while i < nbsd_len(from) {
+        let _f: i64 = if plain == 1 {
+            nbcz_first(cx, nbsd_at(from, i), whole)
+        } else {
+            nbcz_put(buf, whole, nbsd_at(from, i))
+        };
+        i = i + 1;
+    }
+    let _w: i64 = nbsd_s(cx, 22, whole);
+    let out: i64 = nbsd_list();
+    i = 0;
+    while i < nbsd_len(whole) {
+        let t: i64 = nbsd_at(whole, i);
+        let r: i64 = nbcz_limit(buf, t);
+        let mut stays: i64 = 1;
+        if r != 0 {
+            if nbcz_nearest(buf, whole, nbl_f(r, 0), nbl_f(r, 1)) != i {
+                stays = 0;
+            } else {
+                if nbsd_eq(buf, nbl_f(r, 0), nbsd_g(cx, 6)) == 1 {
+                    stays = 1 - nbcz_ahead(cx, t, r);
+                } else {
+                    stays = 1 - nbcz_by_count(cx, r);
+                }
+            }
+        }
+        if stays == 1 {
+            let _a: i64 = nbsd_add(out, t);
+        }
+        i = i + 1;
+    }
+    nbsd_s(cx, 22, out) * 0
+}
+
+// `0 - X + N` as `N - X`: the same number, one operation less.
+pub fn nbcz_short(buf: i64, e: i64) -> i64 {
+    if nbsd_is(e, ast_binop()) == 0 {
+        return e;
+    }
+    let a: i64 = nbl_f(e, 3);
+    let n: i64 = nbl_f(e, 4);
+    if (nbl_f(e, 6) == op_add()) * nbsd_is(a, ast_binop()) * nbsd_is(n, ast_int_lit()) == 0 {
+        return e;
+    }
+    if nbl_f(a, 6) != op_sub() {
+        return e;
+    }
+    if nbsd_is(nbl_f(a, 3), ast_int_lit()) == 0 {
+        return e;
+    }
+    if nbsd_val(buf, nbl_f(a, 3)) != 0 {
+        return e;
+    }
+    nbsd_bin(op_sub(), n, nbl_f(a, 4))
+}

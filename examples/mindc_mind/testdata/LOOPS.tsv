@@ -87,3 +87,7 @@ native_stop	other_rest	nbzs_rest(w, i, old + 76, nbpr_i32(old + 8) - 38)	nbzs_re
 native_stop	equal_length	            if nbzc_equal(old + 76, from, len) == 1 {	            if nbzc_equal(old + 76, from, len) >= 0 {	yes_two:refused
 native_stop	stop_distance	nbzs_g(w, 14) - at - 4)	nbzs_g(w, 14) - at - 3)	yes_two:refused yes_places:refused
 native_stop	1	    c = nb_le(c, 0 - 5710510117649069441, 8);	    c = nb_le(c, 0 - 5710510109059134849, 8);	yes_two yes_places
+native_cols_once	off	(flags & nbo_flag_full()) * (nbo_pass_mask() & 64) == 0	(flags & nbo_flag_full()) * 0 == 0	
+native_cols_once	1	return nbcz_ask(buf, out, nbsd_g(cx, 12)) + nbcz_ask(buf, nbsd_g(cx, 21), nbsd_g(cx, 6));	return nbcz_ask(buf, nbsd_g(cx, 21), nbsd_g(cx, 6));	yes_row_above_range
+native_cols_once	1	    nbcv_verdict(buf, node, made, ordered, n_fns, nbo_user_lo(flags), first, end, srt)\n	    made\n	
+native_cols_once	2	let mine: i64 = if nbl_f(r, 1) == 1 {\n        y\n    } else {\n        end\n    };	let mine: i64 = if nbl_f(r, 1) == 1 {\n        end\n    } else {\n        y\n    };	yes_plain

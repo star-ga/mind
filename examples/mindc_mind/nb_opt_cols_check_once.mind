@@ -1,0 +1,161 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The second reading of the neighbour columns, part 13: facts that no test of a column says by itself. It reads
+// the facts of nb_opt_cols_check_facts.mind (a sum whose 64 bits are not below 0), and nothing of the rule.
+//
+// THE COUNTER. x goes up by 1 in each round, and a round runs only when x < END. In front of the pair stand
+//     U - END >= 0 with a number U >= 0:     so END <= U, and x <= U - 1 in each round;
+//     x + c >= 0 with a number c >= 0:       the first x is at most U - 1, so x + c does not wrap up, and x >= 0 - c.
+//   So `U - 1 - x` and `x + c` are facts at each column.
+// THE TWO ENDS OF THE ROWS. With numbers c, U >= 0 and 1 <= lo <= hi <= U + c, as 64 bits:
+//     y + c >= 0        y lies in -c .. M - c, M the largest i64
+//     U - end >= 0      end lies in U - M .. U
+//     end - y - lo >= 0 and hi - (end - y) >= 0:  the 64 bits of end - y are a number n in lo .. hi.
+//   The true end - y lies in U + c - 2 * M .. U + c, and n - 2^64 <= U + c - 2^64 is below that, so end - y = n.
+//   So y = end - n <= U - lo and end = y + n >= lo - c: `U - y` and `end + c` are facts, too.
+// NO MINUS. A sum of products of names, no name and no factor below 0, is not below 0.
+// PART RULE: intrinsics and other parts only.
+
+import nb_loop_fill_node;
+import nb_loop_fill_ranges;
+import nb_opt_cols_check_facts;
+import nb_opt_cols_check_tree;
+import nb_opt_licm_scan;
+
+// The number that is left of a + b * f, or a number below all limits.
+pub fn nbcp_left(cv: i64, a: i64, b: i64, f: i64) -> i64 {
+    let d: i64 = nbfp_sum(nbcv_g(cv, 1), a, b, f);
+    let q1: i64 = __mind_load_i64(d) == 0 || nbfp_is_number(d, 0) == 0;
+    if q1 == 1 {
+        return 0 - nbcv_far();
+    }
+    nbfp_number(d)
+}
+
+// The smallest number N >= least of a fact `N + sign * p >= 0`, or -1. Only facts of one sum.
+pub fn nbcp_number(cv: i64, p: i64, sign: i64, kind: i64, least: i64) -> i64 {
+    let l: i64 = nbcv_g(cv, 36);
+    let mut best: i64 = 0 - 1;
+    let mut i: i64 = 0;
+    while i < nbfn_len(l) {
+        let f: i64 = nbfn_at(l, i);
+        let q1: i64 = nblc_f(f, 2) == 0 && nbcv_counts(cv, f, kind) == 1;
+        if q1 == 1 {
+            let n: i64 = nbcp_left(cv, nblc_f(f, 1), p, 0 - sign);
+            let q2: i64 = best < 0 || n < best;
+            let q3: i64 = n >= least && q2 == 1;
+            best = if q3 == 1 { n } else { best };
+        }
+        i = i + 1;
+    }
+    best
+}
+
+// The smallest U >= least with p <= U: a number in the text, or a fact. least is 0 or more.
+pub fn nbcp_most(cv: i64, p: i64, kind: i64, least: i64) -> i64 {
+    if __mind_load_i64(p) == 0 {
+        return 0 - 1;
+    }
+    if nbfp_is_number(p, 0) == 1 {
+        return if nbfp_number(p) < least { 0 - 1 } else { nbfp_number(p) };
+    }
+    nbcp_number(cv, p, 0 - 1, kind, least)
+}
+
+// The fact `N + sign * p >= 0` of a column. 1 = the list had room.
+pub fn nbcp_add(cv: i64, n: i64, p: i64, sign: i64) -> i64 {
+    let l: i64 = nbcv_g(cv, 36);
+    if nbfn_len(l) >= __mind_load_i64(l) {
+        return 0;
+    }
+    let f: i64 = __mind_alloc(24);
+    __mind_store_i64(f, 2);
+    __mind_store_i64(f + 8, nbcv_tame(nbfp_sum(nbcv_g(cv, 1), nbcv_number(cv, n), p, sign), 1 << 51));
+    __mind_store_i64(f + 16, 0);
+    let _a: i64 = nbfn_add(l, f);
+    1
+}
+
+pub fn nbcp_counter(cv: i64) -> i64 {
+    let x: i64 = nbcv_of_name(cv, nbcv_g(cv, 4));
+    let c: i64 = nbcp_number(cv, x, 1, 1, 0);
+    let most: i64 = nbcp_most(cv, nbcv_sum_of(cv, nbcv_g(cv, 5), 0), 1, 0);
+    let q1: i64 = c < 0 || most < 0;
+    if q1 == 1 {
+        return 0;
+    }
+    nbcp_add(cv, c, x, 1) * nbcp_add(cv, most - 1, x, 0 - 1)
+}
+
+pub fn nbcp_rows(cv: i64) -> i64 {
+    let y: i64 = nbcv_of_name(cv, nbcv_g(cv, 9));
+    let end: i64 = nbcv_sum_of(cv, nbcv_g(cv, 10), 0);
+    if __mind_load_i64(end) == 0 {
+        return 0;
+    }
+    let n: i64 = nbcv_less(cv, end, y);
+    let c: i64 = nbcp_number(cv, y, 1, 2, 0);
+    let hi: i64 = nbcp_number(cv, n, 0 - 1, 2, 1);
+    let q1: i64 = c < 0 || hi < 1;
+    if q1 == 1 {
+        return 0;
+    }
+    // hi <= U + c
+    let most: i64 = nbcp_most(cv, end, 2, if hi > c { hi - c } else { 0 });
+    // A fact `n - lo >= 0` with 1 <= lo <= hi.
+    let l: i64 = nbcv_g(cv, 36);
+    let mut some: i64 = 0;
+    let mut i: i64 = 0;
+    while i < nbfn_len(l) {
+        let f: i64 = nbfn_at(l, i);
+        let q3: i64 = nblc_f(f, 2) == 0 && nbcv_counts(cv, f, 2) == 1;
+        if q3 == 1 {
+            let lo: i64 = 0 - nbcp_left(cv, nblc_f(f, 1), n, 0 - 1);
+            let q4: i64 = lo >= 1 && lo <= hi;
+            some = some | q4;
+        }
+        i = i + 1;
+    }
+    let q5: i64 = some == 0 || most < 0;
+    if q5 == 1 {
+        return 0;
+    }
+    nbcp_add(cv, most, y, 0 - 1) * nbcp_add(cv, c, end, 1)
+}
+
+// Behind the tests of a column: what follows from them and from those in front of the pair. A fact that is
+// missing makes a later question say no.
+pub fn nbcp_more(cv: i64) -> i64 {
+    let _x: i64 = nbcp_counter(cv);
+    let _y: i64 = nbcp_rows(cv);
+    0
+}
+
+// 1 iff a fact of this kind says `name >= 0`.
+pub fn nbcp_name_up(cv: i64, leaf: i64, kind: i64) -> i64 {
+    nbfp_same_word(nbcp_number(cv, nbcv_of_name(cv, leaf), 1, kind, 0), 0)
+}
+
+// 1 iff p is a sum of products of names, no name and no factor below 0.
+pub fn nbcp_no_minus(cv: i64, p: i64, kind: i64) -> i64 {
+    let mut ok: i64 = __mind_load_i64(p);
+    let mut i: i64 = 0;
+    let mut q1: i64 = i < nbfp_len(p) && ok == 1;
+    while q1 == 1 {
+        let t: i64 = nbfp_at(p, i);
+        let c: i64 = __mind_load_i64(t);
+        ok = if c < 0 { 0 } else { 1 };
+        let mut j: i64 = 0;
+        let mut q2: i64 = j < __mind_load_i64(t + 8) && ok == 1;
+        while q2 == 1 {
+            ok = nbcp_name_up(cv, __mind_load_i64(t + 16 + j * 8), kind);
+            j = j + 1;
+            q2 = j < __mind_load_i64(t + 8) && ok == 1;
+        }
+        i = i + 1;
+        q1 = i < nbfp_len(p) && ok == 1;
+    }
+    ok
+}

@@ -21,6 +21,7 @@ import nb_loop_fill_pure;
 import nb_loop_fill_ranges;
 import nb_opt_cols_check_facts;
 import nb_opt_cols_check_key;
+import nb_opt_cols_check_once;
 import nb_opt_cols_check_prove;
 import nb_opt_cols_check_tree;
 import nb_opt_licm_scan;
@@ -133,6 +134,7 @@ pub fn nbcv_guard(cv: i64, b: i64, i: i64) -> i64 {
     if nbcv_column_test(cv, nblc_f(nbfc_stmt(b, i + 5), 3)) == 0 {
         return 0;
     }
+    let _m: i64 = nbcp_more(cv);
     if nbcv_not_below(cv, nbcv_g(cv, 12)) * nbcv_not_below(cv, nbcv_g(cv, 13)) == 0 {
         return nbcv_no(cv, 114);
     }

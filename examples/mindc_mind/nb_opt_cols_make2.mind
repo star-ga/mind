@@ -11,6 +11,7 @@ import nb_loop_fill_node;
 import nb_opt_cols_kernel;
 import nb_opt_cols_make;
 import nb_opt_cols_node;
+import nb_opt_cols_once;
 import nb_opt_cols_rows;
 import nb_opt_cols_rows2;
 import nb_opt_cols_rows3;
@@ -51,9 +52,9 @@ pub fn nbcm_term(cx: i64, t: i64) -> i64 {
         }
     }
     if op == op_ge() {
-        return nbcn_tidy(nbsd_g(cx, 0), nbsd_bin(op_sub(), a, b));
+        return nbcz_short(nbsd_g(cx, 0), nbcn_tidy(nbsd_g(cx, 0), nbsd_bin(op_sub(), a, b)));
     }
-    nbcn_tidy(nbsd_g(cx, 0), nbsd_bin(op_sub(), b, a))
+    nbcz_short(nbsd_g(cx, 0), nbcn_tidy(nbsd_g(cx, 0), nbsd_bin(op_sub(), b, a)))
 }
 
 // 1 iff test t is `name >= v` and the list has the same with a larger number.
@@ -153,6 +154,7 @@ pub fn nbcm_wait(g: i64, l: i64, at: i64) -> i64 {
     let _p: i64 = nbcm_add(l, nbcn_let(g, 7, nbfn_int(0))) + nbcm_add(l, nbcn_let(g, 9, nbcm_places(g, nbsd_use(p)))) + nbcm_add(l, nbcn_let(g, 10, nbcm_places(g, nbcn_copy(g, nbl_f(g, 4)))));
     let _e: i64 = nbcm_add(l, nbcn_let(g, 14, nbcn_sum(nbcn_name(g, 9), nbfn_bin(op_mul(), nbcn_name(g, 10), more))));
     let _h: i64 = nbcm_add(l, nbcn_let(g, 12, nbfn_bin(op_shr(), nbcn_sum(nbcn_name(g, 14), nbfn_int(4160)), nbfn_int(40))));
+    let _o1: i64 = nbcz_once(cx);
     let real: i64 = nbsd_list();
     let mut t: i64 = nbcm_sign(cx, nbsd_g(cx, 22), nbcn_name(g, 3), real);
     // The tests of f64 on names from around the pair (a step that is a parameter) stand here, too.

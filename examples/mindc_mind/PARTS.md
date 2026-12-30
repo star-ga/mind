@@ -699,8 +699,13 @@ line every program builds to the same bytes as before the parts existed.
 - `nb_opt_cols_fill.mind`: the block of `nb_table_code.mind` fills the colour table of a waiting column when its colours have
   the form of `nb_table_find.mind` and the factor passes a test; else the loop fills it. `nb_opt_cols_check_fill.mind`: the
   second reading of both ways.
+- `nb_opt_cols_once.mind`: which tests of a waiting column follow from others, so that they are asked one time in front of
+  the pair or not at all: the limits of the counter of the columns, two of the four limits of the ends of the rows, the
+  first cell, and the farther one of two limits of a name. `nb_opt_cols_check_once.mind`: the second reading derives each of
+  these facts again from the tests that stand in the new tree, with no function of the rule.
 - The programs of the rules for loops stand in `testdata/native_row_test`, `native_loop_fill`,
   `native_loop_keep`, `native_loop_ahead`, `native_loop_turn` and `native_print`.
+  `native_loop_keep`, `native_loop_ahead` and `native_cols_once`.
   `check_loops` of `_native_rows.py` runs them, called by `self_host_native_shadow_scope_smoke.py`: equal output with and
   without the directive, and the image shows if the rule fired (`yes_*`, `no_*`). `testdata/LOOPS.tsv` has two planted
   faults for each folder. A new folder needs its least count in `LOOP_FOLDERS` and its rows in that file.
