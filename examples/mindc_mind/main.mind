@@ -29693,7 +29693,7 @@ pub fn nb_expr(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
             return nb_table_block(st, buf, node, params_addr, n_params, calls, lets, lcell, table);
         }
         // The slot and the type of each argument: nb_emit_argregs gives an f64 an xmm register.
-        let ids: i64 = __mind_alloc((args_len + 1) * 8);
+        let ids: i64 = __mind_alloc((args_len + 4) * 8);
         let arg_dts: i64 = __mind_alloc((args_len + 1) * 8);
         let sa: NbState = nb_mem_args(st, buf, node, args_addr, args_len, params_addr, n_params, calls, ids, arg_dts, lets, lcell);
         let id: i64 = sa.next_id;
@@ -30303,7 +30303,7 @@ pub fn nb_nan_intrinsic(code: String, kind: i64, buf: i64, args_addr: i64, n: i6
     if kind == 2 {
         if n == 2 {
             if nb_nan_needs(buf, __mind_load_i64(args_addr + 8), __mind_load_i64(ids + 8), lcell) == 1 {
-                return nbh_mem_nan(__mind_load_i64(lcell + 96), code, ids, __mind_load_i64(ids + 16));
+                return nbh_mem_nan(__mind_load_i64(lcell + 96), code, ids, ids + 16);
             }
         }
     }
@@ -30312,11 +30312,11 @@ pub fn nb_nan_intrinsic(code: String, kind: i64, buf: i64, args_addr: i64, n: i6
     } else {
         nb_nan_args(code, buf, args_addr, n, 0, ids, lcell)
     };
-    let far: i64 = __mind_load_i64(ids + n * 8);
-    if nbh_mem_open(__mind_load_i64(lcell + 96), c1, kind, ids, dst_id) + nbh_far(far) != 0 {
-        return nbh_mem(__mind_load_i64(lcell + 96), c1, kind, ids, dst_id, far);
+    let w: i64 = ids + n * 8;
+    if nbh_mem_open(__mind_load_i64(lcell + 96), c1, kind, ids, dst_id) == 1 {
+        return nbh_mem(__mind_load_i64(lcell + 96), c1, kind, ids, dst_id, __mind_load_i64(w));
     }
-    nbh_mem_end(__mind_load_i64(lcell + 96), nb_emit_intrinsic_ctx(c1, kind, ids, dst_id, ctx, nbas_site_am(lcell)))
+    nbh_mem_end(__mind_load_i64(lcell + 96), nb_emit_intrinsic_ctx(nbad_before(__mind_load_i64(lcell + 96), c1, ids, w), kind, nbad_ids(ids, w, n), dst_id, ctx, nbas_site_am(lcell)))
 }
 
 pub fn nb_nan_args(code: String, buf: i64, args_addr: i64, n: i64, i: i64, ids: i64, lcell: i64) -> String {
@@ -30359,9 +30359,9 @@ pub fn nb_use_arg(st: NbState, buf: i64, args_addr: i64, args_len: i64, i: i64, 
 }
 
 // The arguments of call `node`. With register homes the number of an address `base + number` goes into
-// the instruction (nb_opt_disp.mind): word n of ids holds it (0 = none), and the sum keeps its ids.
+// the instruction (nb_opt_disp.mind): its words stand behind the n words of ids, and the sum keeps its ids.
 pub fn nb_mem_args(st: NbState, buf: i64, node: i64, args_addr: i64, args_len: i64, params_addr: i64, n_params: i64, calls: i64, ids: i64, arg_dts: i64, lets: i64, lcell: i64) -> NbState {
-    __mind_store_i64(ids + args_len * 8, 0);
+    let _w: i64 = nbad_words(ids + args_len * 8, 0, 0, 0, 0);
     let callee: i64 = ast_child0(node);
     let side: i64 = if nbh_of(__mind_load_i64(lcell + 96)) == 0 {
         0
@@ -30389,7 +30389,7 @@ pub fn nb_mem_args(st: NbState, buf: i64, node: i64, args_addr: i64, args_len: i
     let _op: i64 = nb_origin_require_scalar(lcell, s1.last_id);
     __mind_store_i64(ids, s1.last_id);
     __mind_store_i64(arg_dts, nbn_scalar_tag(nb_value_dtype(base, s1.last_id, lcell)));
-    __mind_store_i64(ids + args_len * 8, nbad_value(buf, sum, side));
+    let _n: i64 = nbad_note(ids + args_len * 8, buf, sum, side, s1.next_id + nbim_ids(nbad_number(sum, side)));
     let s2: NbState = NbState { code: s1.code, next_id: s1.next_id + nbim_ids(nbad_number(sum, side)) + 1, last_id: s1.last_id, ncalls: s1.ncalls };
     nb_call_args(s2, buf, args_addr, args_len, 1, params_addr, n_params, calls, ids, arg_dts, lets, lcell)
 }
@@ -31379,7 +31379,7 @@ pub fn nb_struct_fields(st: NbState, buf: i64, snode: i64, fields_addr: i64, nfi
             nb_nan_needs(buf, value_node, val_id, lcell)
         };
         let d: i64 = nbrf_id(sv.next_id, off);
-        let s_plan: NbState = NbState { code: nbrf_store(vplan, sv.code, ptr_id, off, val_id, nan), next_id: d + 1, last_id: d, ncalls: val_nc };
+        let s_plan: NbState = NbState { code: nbrf_store(vplan, sv.code, ptr_id, off, val_id, nan, d - 1), next_id: d + 1, last_id: d, ncalls: val_nc };
         return nb_struct_fields(s_plan, buf, snode, fields_addr, nfields, i + 1, ptr_id, params_addr, n_params, calls, lets, lcell);
     }
     let vcode: String = if nb_field_tag(srt, buf, sk, di) == 1 {
@@ -33228,7 +33228,7 @@ pub fn nb_record_index_assign_stmt(st: NbState, buf: i64, node: i64, params_addr
     // __mind_store_i64(addr, val); the store's dst id is consumed unread.
     let wdst_id: i64 = s_wd.next_id;
     if nbh_of(__mind_load_i64(lcell + 96)) != 0 {
-        return NbState { code: nbrf_store(__mind_load_i64(lcell + 96), s_wd.code, s_wd.last_id, 0, s_wv.last_id, 0), next_id: wdst_id + 1, last_id: wdst_id, ncalls: s_wv.ncalls };
+        return NbState { code: nbrf_store(__mind_load_i64(lcell + 96), s_wd.code, s_wd.last_id, 0, s_wv.last_id, 0, 0), next_id: wdst_id + 1, last_id: wdst_id, ncalls: s_wv.ncalls };
     }
     let ws1: String = nb_emit_store_i64(s_wd.code, nb_slot_disp(s_wd.last_id), nb_slot_disp(s_wv.last_id));
     return NbState { code: ws1, next_id: wdst_id + 1, last_id: wdst_id, ncalls: s_wv.ncalls };
@@ -33284,7 +33284,7 @@ pub fn nb_record_field_assign_stmt(st: NbState, buf: i64, node: i64, params_addr
     let _td: i64 = nb_mismatch(lcell, fa_v, nb_tags_differ(fa_dt, nb_value_dtype(fa_v, s_fv0.last_id, lcell)));
     let fplan: i64 = __mind_load_i64(lcell + 96);
     if nbh_of(fplan) != 0 {
-        let fs: String = nbrf_store(fplan, s_fv.code, faddr_id, 0, s_fv.last_id, nb_nan_needs(buf, fa_v, s_fv.last_id, lcell));
+        let fs: String = nbrf_store(fplan, s_fv.code, faddr_id, 0, s_fv.last_id, nb_nan_needs(buf, fa_v, s_fv.last_id, lcell), 0);
         return NbState { code: fs, next_id: s_fv.next_id + 1, last_id: s_fv.next_id, ncalls: s_fv.ncalls };
     }
     let fs0: String = nb_nan_value(s_fv.code, buf, fa_v, s_fv.last_id, lcell);
@@ -33339,7 +33339,7 @@ pub fn nb_store_stmt(st: NbState, buf: i64, node: i64, params_addr: i64, n_param
     let callee: i64 = ast_child0(node);
     let args_addr: i64 = ast_child1(node);
     let args_len: i64 = ast_aux(node);
-    let ids: i64 = __mind_alloc((args_len + 1) * 8);
+    let ids: i64 = __mind_alloc((args_len + 4) * 8);
     let arg_dts: i64 = __mind_alloc((args_len + 1) * 8);
     let sa: NbState = nb_mem_args(st, buf, node, args_addr, args_len, params_addr, n_params, calls, ids, arg_dts, lets, lcell);
     let id: i64 = sa.next_id;

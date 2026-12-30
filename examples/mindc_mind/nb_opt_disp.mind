@@ -13,11 +13,19 @@
 // A narrow sum wraps at its own width, so it stays too. The checks of a program are not touched.
 //
 // The sum keeps its numbers (the literal, then the result), so the count of the slots does not change.
-// The image check compares the distances of the record code and of the final code (nbhm_op).
-// PART RULE: intrinsics and other parts only.
+//
+// ONLY THE FINAL RUN HAS THE NUMBER IN THE INSTRUCTION. The record run, whose code is also that of a function
+// without a plan, has the sum as the program has it, in the slot of its result, and then the access of the level Off:
+//   mov rax,[base] ; add rax,n ; mov [sum],rax ; mov rax,[sum] ; ..
+// So the two forms come from two places of the compiler, and the proof of the final code (nb_opt_home_same.mind)
+// finds a wrong number, size, sign or direction. The image check compares the numbers too (nbhm_op).
+// PART RULE: std, intrinsics and other parts only.
 
+import std.string;
 import nb_ast;
+import nb_emit_core;
 import nb_imm;
+import nb_opt_home;
 import nb_opt_home_ops2;
 import nb_paren;
 import nb_value_sign;
@@ -70,4 +78,48 @@ pub fn nbad_value(buf: i64, sum: i64, side: i64) -> i64 {
         return 0 - v;
     }
     v
+}
+
+// ---- the words of a number ----
+// +0 the number in the instruction (the final run), 0 = none; for the record run +8 the slot of the sum, +16 its
+// operator and +24 its literal as the program has them, 0 = none. They stand at address w: the answer.
+pub fn nbad_words(w: i64, far: i64, slot: i64, op: i64, lit: i64) -> i64 {
+    __mind_store_i64(w, far);
+    __mind_store_i64(w + 8, slot);
+    __mind_store_i64(w + 16, op);
+    __mind_store_i64(w + 24, lit);
+    w
+}
+// Those of the address `sum`, a sum that nbad_side knows.
+pub fn nbad_note(w: i64, buf: i64, sum: i64, side: i64, slot: i64) -> i64 {
+    nbad_words(w, nbad_value(buf, sum, side), slot, ast_aux(sum), nbim_value(nbad_number(sum, side), buf))
+}
+// Slot `to` = the value of slot a OP lit, as the level Off has it.
+pub fn nbad_sum_slot(code: String, a: i64, op: i64, lit: i64, to: i64) -> String {
+    nb_store_rax(nbim_arith_rax(nb_load_rax(code, nb_slot_disp(a)), op, lit, 64), nb_slot_disp(to))
+}
+// The record run, in the open operation of the access: the sum of the words w. ids[0] = its base.
+pub fn nbad_before(plan: i64, code: String, ids: i64, w: i64) -> String {
+    if __mind_load_i64(w + 24) == 0 {
+        return code;
+    }
+    let _o: i64 = nbh_mark(nbh_of(plan), __mind_load_i64(w + 8), nbh_k_own());
+    nbad_sum_slot(code, __mind_load_i64(ids), __mind_load_i64(w + 16), __mind_load_i64(w + 24), __mind_load_i64(w + 8))
+}
+// The slot of the address of that access.
+pub fn nbad_slot(ids: i64, w: i64) -> i64 {
+    if __mind_load_i64(w + 24) == 0 {
+        return __mind_load_i64(ids);
+    }
+    __mind_load_i64(w + 8)
+}
+// The operands of a load (1) or a store (2) with that slot in place of the base.
+pub fn nbad_ids(ids: i64, w: i64, n: i64) -> i64 {
+    if __mind_load_i64(w + 24) == 0 {
+        return ids;
+    }
+    let to: i64 = __mind_alloc(16);
+    __mind_store_i64(to, __mind_load_i64(w + 8));
+    __mind_store_i64(to + 8, __mind_load_i64(ids + 8 * n - 8));
+    to
 }

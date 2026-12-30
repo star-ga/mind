@@ -12,12 +12,21 @@
 # call (program:call, its check says `opt.dropped call PLACE` and the block stands there), or in the distance of the call (program:refused, `opt.print.call`).
 # native_stop: such a fault stands in the way of a finished place that stops into a jump (program:call, the block stands there), or in the address, the
 # length or the distance of the finished image (program:refused, `opt.stop.call`).
+# native_row_test: such a fault stands in the writer of a load or a store at [register + number] (nb_opt_disp.mind, nb_opt_field.mind, nb_opt_elem.mind), which
+# the final run alone calls: the record run writes the sum and the access of the level Off.
 # `blind` holds for the named faults of its own folder.
 # nbh_proof answers 0 (refused), 1 (proven) or 2 (an instruction that it does not know), nothing else: `proof >= 0` in `blind` takes each of them for yes.
 native_row_test	off	(flags & nbo_flag_full()) * (nbo_pass_mask() & 16) == 0	(flags & nbo_flag_full()) * 0 == 0	
 native_row_test	1	nbrt_bin(op_sub(), nbrt_x(lx, 6), nbrt_int(1))	nbrt_bin(op_sub(), nbrt_x(lx, 6), nbrt_int(2))	yes_stop_row
 native_row_test	1	let read: i64 = nbrv_verdict(buf, node, body, nb, ordered, n_fns, __mind_load_i64(fx + 16));	let read: i64 = nb;	
 native_row_test	2	nbrt_corners(lx, nbrt_and(c, part), d, movers, corner + 1)	nbrt_corners(lx, nbrt_and(c, part), d, movers, corner + 2)	yes_first
+native_row_test	blind	        if proof == 1 {\n            return nbh_framed(hp, fin, ctx);\n	        if proof >= 0 {\n            return nbh_framed(hp, fin, ctx);\n	
+native_row_test	reach_load_sign	    if kind == 5 {\n        return nbh_rd(code, 0, 1, 4022, reg, base, far);	    if kind == 5 {\n        return nbh_rd(code, 0, 1, 4030, reg, base, far);	home_reach_main:main
+native_row_test	reach_store_short	    if kind == 13 {\n        return nbh_rd(code, 102, 0, 137, reg, base, far);\n    }\n    nbh_rd(code, 0, 0, 137, reg, base, far)	    nbh_rd(code, 102, 0, 137, reg, base, far)	home_reach_main:main
+native_row_test	reach_byte	        return nb_push(c2, far & 255);\n	        return nb_push(c2, (far + 1) & 255);\n	home_reach_main:main
+native_row_test	reach_minus	    if ast_aux(sum) == op_sub() {\n        return 0 - v;\n    }\n    v\n	    v\n	home_reach_main:main
+native_row_test	reach_field	        return nbh_mem(plan, code, 3, ids, d, far);\n	        return nbh_mem(plan, code, 3, ids, d, far + 8 * (far != 0) as i64);\n	home_reach_main:main
+native_row_test	reach_element	        return nbim_value(idx, buf) << 3;\n    }\n    k * 8\n	        return nbim_value(idx, buf) << 3;\n    }\n    (k + (k > 0) as i64) * 8\n	home_reach_main:main
 native_loop_fill	all	pub fn nbfc_test_mode() -> i64 {\n    0\n	pub fn nbfc_test_mode() -> i64 {\n    1\n	
 native_loop_fill	off	(flags & nbo_flag_full()) * (nbo_pass_mask() & 8) == 0	(flags & nbo_flag_full()) * 0 == 0	
 native_loop_fill	1	let at: i64 = nbfn_bin(op_bitand(), nbfn_name(tx, 2), nbfn_int(m));	let at: i64 = nbfn_bin(op_bitand(), nbfn_name(tx, 2), nbfn_int(m / 2));	yes_group

@@ -107,10 +107,10 @@ fn hf_write(hc: i64, w: i64, v: i64) -> String {
         return hf_mem(hc, c, hf_kind(w - 53), ids, hf_far(v));
     }
     if w == 61 {
-        return nbh_mem_nan(hc, c, ids, 0);
+        return nbh_mem_nan(hc, c, ids, hf_words(0));
     }
     if w == 62 {
-        return nbh_mem_nan(hc, c, ids, hf_far(v));
+        return nbh_mem_nan(hc, c, ids, hf_words(hf_far(v)));
     }
     if w < 71 {
         return nbh_arg_f(hc, c, w - 63, 0);
@@ -142,10 +142,21 @@ fn hf_write(hc: i64, w: i64, v: i64) -> String {
         __mind_store_i64(ids, 3);
         return hf_mem(hc, c, 3, ids, v & 7);
     }
-    string_new()
+    // The fields of the record a: d = the field at a number, and b goes there, as it is or with the one NaN; its address.
+    if w == 99 {
+        return nbrf_load(hc, c, 0, hf_far(v) * (v != 0) as i64, 2);
+    }
+    if w < 102 {
+        return nbrf_store(hc, c, 0, hf_far(v) * (v != 0) as i64, 1, w - 100, 4);
+    }
+    nbrf_addr(hc, c, 0, hf_far(v), 2)
 }
 fn hf_last() -> i64 {
-    99
+    103
+}
+// The words of a number (nb_opt_disp.mind): the sum has slot 4, and one below 0 is a difference in the program.
+fn hf_words(far: i64) -> i64 {
+    nbad_words(__mind_alloc(32), far, 4, if far < 0 { op_sub() } else { op_add() }, if far < 0 { 0 - far } else { far })
 }
 // k of a remainder by 2^k: 1 to 31.
 fn hf_power(v: i64) -> i64 {
@@ -159,7 +170,7 @@ fn hf_parts(hp: i64, s: i64, w: i64, v: i64) -> i64 {
     __mind_store_i64(__mind_load_i64(hp + 280) + 24, 0);
     __mind_store_i64(__mind_load_i64(hp + 288) + 24, 0);
     __mind_store_i64(__mind_load_i64(hp + 296), 0);
-    if (w < 79) as i64 + (w == 96) as i64 != 0 {
+    if (w < 79) as i64 + (w == 96) as i64 + (w > 98) as i64 != 0 {
         return 0;
     }
     let r: i64 = nbh_fill(__mind_alloc(48), 6, 0);
@@ -217,36 +228,26 @@ fn hf_far(v: i64) -> i64 {
     v
 }
 fn hf_mem(hc: i64, c: String, kind: i64, ids: i64, far: i64) -> String {
-    if nbh_mem_open(hc, c, kind, ids, 2) + nbh_far(far) != 0 {
+    if nbh_mem_open(hc, c, kind, ids, 2) == 1 {
         return nbh_mem(hc, c, kind, ids, 2, far);
     }
-    nbh_mem_end(hc, nb_emit_intrinsic_ctx(c, kind, ids, 2, 0, 0))
+    nbh_mem_end(hc, nb_emit_intrinsic_ctx(nbad_before(hc, c, ids, hf_words(far)), kind, nbad_ids(ids, hf_words(far), 2), 2, 0, 0))
 }
 // The class of the values of form w: 1 = an f64 (a, b, d as bits 0, 1, 2).
 fn hf_f64(w: i64) -> i64 {
     if w == 95 {
         return 1;
     }
-    if w > 96 {
+    if (w == 97) as i64 + (w == 98) as i64 == 1 {
         return 4;
     }
-    if w >= 35 {
-        if w < 40 {
-            return 7;
-        }
-        if w <= 41 {
-            return 4;
-        }
-        if w == 42 {
-            return 1;
-        }
-        if w >= 63 {
-            if w < 71 {
-                return 1;
-            }
-        }
+    if (w >= 35) as i64 * (w < 40) as i64 == 1 {
+        return 7;
     }
-    0
+    if (w == 40) as i64 + (w == 41) as i64 == 1 {
+        return 4;
+    }
+    ((w == 42) as i64 + (w >= 63) as i64 * (w < 71) as i64)
 }
 // Place number i (0..7) of a value: its slot or a register. The value of a copy, of a store and of
 // the bits of an f64 can have one of the other class.
@@ -267,20 +268,8 @@ fn hf_literal(i: i64) -> i64 {
     if i < 9 {
         return 0 - (1 << (i * 9 - 47));
     }
-    if i == 9 {
-        return 2147483647;
-    }
-    if i == 10 {
-        return 4096;
-    }
-    if i == 11 {
-        return 9;
-    }
-    if i == 12 {
-        return 5;
-    }
-    if i == 13 {
-        return 3;
+    if i < 14 {
+        return 2147483647 * ((i == 9) as i64) + 4096 * ((i == 10) as i64) + 9 * ((i == 11) as i64) + 5 * ((i == 12) as i64) + 3 * ((i == 13) as i64);
     }
     4607182418800017409
 }

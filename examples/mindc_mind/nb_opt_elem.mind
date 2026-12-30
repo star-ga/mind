@@ -15,7 +15,7 @@
 // the stop nothing runs, so no register is lost there. The proof makes one term of each form from i, n, nr and the
 // status (nbhx_index in nb_opt_home_exec2.mind) and compares them.
 // An index that is written as a number is judged when the program is compiled (nb_index_oob): no test, and its distance
-// stands in the instruction, as for the field of a record.
+// stands in the instruction of the final run, as for the field of a record. Each run works the distance out for itself.
 // A length below 0 is not known: nb_index_due refused the function, and no test is written.
 // PART RULE: std, intrinsics and other parts only.
 
@@ -24,6 +24,7 @@ import nb_ast;
 import nb_const_list;
 import nb_emit_core;
 import nb_float_lit;
+import nb_imm;
 import nb_opt_field;
 import nb_opt_home;
 import nb_opt_home_code;
@@ -50,7 +51,7 @@ pub fn nbel_guard(plan: i64, code: String, i: i64, n: i64, nr: i64, status: i64,
         return code;
     }
     // A written index below the length.
-    if (k >= 0) as i64 * (k < n) as i64 == 1 {
+    if (k >= 0) as i64 * (k < n * 8) as i64 == 1 {
         return code;
     }
     let hp: i64 = nbh_of(plan);
@@ -100,7 +101,7 @@ pub fn nbel_said(code: i64, e: i64) -> i64 {
 }
 
 // ---- the address and the load ----
-// The number k of an index that is written as one, under the homes; -1 = the index is asked and calculated.
+// The distance k in bytes of an index that is written as a number, under the homes; -1 = the index is asked and calculated.
 pub fn nbel_number(plan: i64, buf: i64, idx: i64) -> i64 {
     if (nbh_of(plan) == 0) as i64 + (ast_kind(idx) != ast_int_lit()) as i64 != 0 {
         return 0 - 1;
@@ -114,12 +115,15 @@ pub fn nbel_number(plan: i64, buf: i64, idx: i64) -> i64 {
     if (k < 0) as i64 + (k > 65535) as i64 != 0 {
         return 0 - 1;
     }
-    k
+    if nbh_final(plan) == 0 {
+        return nbim_value(idx, buf) << 3;
+    }
+    k * 8
 }
 // Value id + 2 = the address of element i of the array p; id + 1 = its distance in bytes, id = the unused 8.
 pub fn nbel_addr(plan: i64, code: String, id: i64, p: i64, i: i64, k: i64) -> String {
     if k >= 0 {
-        return nbrf_addr(plan, nbh3_const(plan, code, k * 8, id + 1), p, k * 8, id + 2);
+        return nbrf_addr(plan, nbh3_const(plan, code, k, id + 1), p, k, id + 2);
     }
     let c1: String = nbh3_bin(plan, code, 1, op_mul(), 0 - 1, 8, 64, i, i, id + 1);
     nbh3_bin(plan, c1, 0, op_add(), 0 - 1, 0, 64, p, id + 1, id + 2)
@@ -127,7 +131,7 @@ pub fn nbel_addr(plan: i64, code: String, id: i64, p: i64, i: i64, k: i64) -> St
 // Value id + 3 = the element.
 pub fn nbel_read(plan: i64, code: String, id: i64, p: i64, i: i64, k: i64) -> String {
     if k >= 0 {
-        return nbrf_load(plan, code, p, k * 8, id + 3);
+        return nbrf_load(plan, code, p, k, id + 3);
     }
     nbrf_load(plan, nbel_addr(plan, code, id, p, i, k), id + 2, 0, id + 3)
 }

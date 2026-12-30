@@ -833,10 +833,10 @@ sized by the source text.
 `nb_opt_field.mind`: with register homes a read, a store and a literal of a record are the loads and stores of the
 plan, and the place of the field stands in the instruction. `nb_opt_elem.mind`: the element `a[i]` of an array or of a
 constant list likewise, `[base + 8 * i]`; its index is asked one time against the length, without a sign, and an index
-that is written as a number is asked when the program is compiled. `nb_opt_disp.mind`: with register homes the number of an address `base + number` goes into the instruction
-(`[reg + number]`), so neighbours need no sum of their own (`nb_mem_args` in `main.mind`, `nbh_mem` in
-`nb_opt_home_ops2.mind`). The number has to fit into the instruction; the processor adds in 64 bits, as the
-sum does, so the base needs no test. The image check adds up the numbers of both forms of an operation.
+that is written as a number is asked when the program is compiled. `nb_opt_disp.mind`: with register homes the number of an address `base + number` goes into
+the instruction of the final run (`[reg + number]`, `nb_mem_args` in `main.mind`, `nbh_mem` in `nb_opt_home_ops2.mind`), so neighbours need no sum of their own.
+It has to fit; the processor adds in 64 bits, as the sum does. The record run writes the sum in its slot (`nbad_before`) and the access of the level Off, so the
+proof compares the forms of two writers, and the image check the number that one adds (`nbhv_added`) with the one in the address of the other.
 
 `nb_opt_base.mind` (with `nb_opt_base_sum.mind`): one hidden name for the sum that several accesses of a block
 begin with, `p + i`, `p + i + 1`, `p + i + 2`. It runs behind the hoist, in a function of the user part. The group

@@ -116,9 +116,9 @@ pub fn nbhm_op(hp: i64, c: i64, q: i64, i: i64, e: i64) -> i64 {
         far = far + __mind_load_i64(ic + 64);
         x = x + len;
     }
-    // [reg + number]: the same number in both forms (nb_opt_disp.mind), and the one of the sums that
-    // nb_opt_addr.mind took in.
-    if far != __mind_load_i64(c + 96) + nbhv_more(hp, i) {
+    // [reg + number]: the number that the record code adds in front of the access (nb_opt_disp.mind), and
+    // the one of the sums that nb_opt_addr.mind took in.
+    if far != __mind_load_i64(c + 96) + nbhv_added(hp, i, e - 1) + nbhv_more(hp, i) {
         return nbhm_bad(c);
     }
     if nbhp_op(hp, __mind_load_i64(c + 104), __mind_load_i64(c + 32), __mind_load_i64(c), q, end, i, e) == 0 {

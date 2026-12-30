@@ -79,6 +79,42 @@ pub fn nbhv_more(hp: i64, i: i64) -> i64 {
     }
     __mind_load_i64(r + 24)
 }
+// The number that the record code of the operation of entry i, whose end is entry e, adds to an address in front of the
+// access (nb_opt_disp.mind): mov rax,[base] ; add or sub rax,n ; mov [s],rax, with s a slot of its own. 0 = no such sum.
+pub fn nbhv_added(hp: i64, i: i64, e: i64) -> i64 {
+    let code: i64 = __mind_load_i64(hp + 144);
+    let p: i64 = nbhv_word(hp, i, 0);
+    if nbhv_slot(code, p) < 0 {
+        return 0;
+    }
+    let b1: i64 = __mind_load_i8(code + p + 8) & 255;
+    let b2: i64 = __mind_load_i8(code + p + 9) & 255;
+    let wide: i64 = (b1 == 5) as i64 + (b1 == 45) as i64;
+    let small: i64 = (b1 == 131) as i64 * ((b2 == 192) as i64 + (b2 == 232) as i64);
+    let q: i64 = p + 11 + 2 * wide;
+    if ((__mind_load_i8(code + p + 7) & 255) != 72) as i64 + (wide + small == 0) as i64 + (q + 7 > nbhv_word(hp, e, 0)) as i64 != 0 {
+        return 0;
+    }
+    if (__mind_load_i8(code + q) & 255) * 65536 + (__mind_load_i8(code + q + 1) & 255) * 256 + (__mind_load_i8(code + q + 2) & 255) != 4753797 {
+        return 0;
+    }
+    let mut own: i64 = 0;
+    let mut x: i64 = i + 1;
+    while x < e {
+        own = own + (nbhv_word(hp, x, 2) == nbh_k_own()) as i64 * (nbhv_word(hp, x, 1) == nbhv_id(code, q + 3)) as i64;
+        x = x + 1;
+    }
+    let n: i64 = if small == 1 {
+        ((__mind_load_i8(code + p + 10) & 255) ^ 128) - 128
+    } else {
+        ((__mind_load_i32(code + p + 9) & 4294967295) ^ 2147483648) - 2147483648
+    };
+    // add 0, sub 5: 05 and 2D, C0 and E8.
+    if (b1 == 45) as i64 + small * (b2 == 232) as i64 == 1 {
+        return 0 - n * (own == 1) as i64;
+    }
+    n * (own == 1) as i64
+}
 pub fn nbhv_one(hp: i64, cell: i64, t: i64, r: i64) -> i64 {
     let i: i64 = __mind_load_i64(r + 32);
     let a: i64 = __mind_load_i64(r);

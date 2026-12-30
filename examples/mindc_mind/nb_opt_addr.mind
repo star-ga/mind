@@ -113,48 +113,49 @@ pub fn nbha_sum(code: i64, b: i64, e: i64, t: i64, out: i64) -> i64 {
     }
     0
 }
-// The value whose slot holds the address of the load or store at [b, e), or -1: mov rax,[t], for a
-// store mov rcx,[v], and one access of 1, 2, 4 or 8 bytes at [rax + number], for a load the store of
-// the result behind it. The number goes to `far`.
+// The value whose slot holds the address of the load or store at [b, e), or -1: mov rax,[t], for an
+// address with a number the sum (nbha_added), for a store mov rcx,[v], and one access of 1, 2, 4 or
+// 8 bytes at [rax], for a load the store of the result behind it. The number goes to `far`.
 pub fn nbha_access(code: i64, b: i64, e: i64, far: i64) -> i64 {
     let t: i64 = nbha_slot(code, b, nbha_load_rax());
     if t < 0 {
         return t;
     }
-    if e - b < 16 {
+    let a: i64 = nbha_added(code, b, e, far);
+    if e - a < 16 {
         return 0 - 1;
     }
-    let store: i64 = (nbha_slot(code, b + 7, 9276232) >= 0) as i64;
-    let p: i64 = b + 7 + store * 7;
+    let store: i64 = (nbha_slot(code, a + 7, 9276232) >= 0) as i64;
+    let p: i64 = a + 7 + store * 7;
     let q: i64 = nbha_opcode(__mind_load_i64(code + p), store);
     if q == 0 {
         return 0 - 1;
     }
-    // ModRM: rax is the base, and the other register rax for a load, rcx for a store.
-    let m: i64 = __mind_load_i8(code + p + q) & 255;
-    if (m & 63) != store * 8 {
+    // ModRM: [rax], and the other register rax for a load, rcx for a store.
+    if (__mind_load_i8(code + p + q) & 255) != store * 8 {
         return 0 - 1;
     }
-    let mode: i64 = m >> 6;
-    if mode == 3 {
+    if p + q + 1 + (1 - store) * 7 != e {
         return 0 - 1;
     }
-    let size: i64 = mode * mode;
-    if p + q + 1 + size + (1 - store) * 7 != e {
-        return 0 - 1;
-    }
-    let w: i64 = __mind_load_i64(code + p + q + 1);
-    let n: i64 = if mode == 2 {
-        ((w & 4294967295) ^ 2147483648) - 2147483648
-    } else {
-        if mode == 1 {
-            ((w & 255) ^ 128) - 128
-        } else {
-            0
-        }
-    };
-    __mind_store_i64(far, n);
     t
+}
+// Where `mov rax,[s]` stands behind a sum `mov rax,[t] ; add or sub rax,n ; mov [s],rax` at code[b], else b.
+// n goes to `far`, 0 for no sum; four words behind it are for nbha_sum.
+pub fn nbha_added(code: i64, b: i64, e: i64, far: i64) -> i64 {
+    __mind_store_i64(far, 0);
+    let mut a: i64 = b + 18;
+    while (a <= b + 20) as i64 * (a < e) as i64 == 1 {
+        let s: i64 = nbha_slot(code, a, nbha_load_rax());
+        if (s >= 0) as i64 * nbha_sum(code, b, a, s, far + 8) == 1 {
+            if (__mind_load_i64(far + 16) >= 0) as i64 + __mind_load_i64(far + 24) == 0 {
+                __mind_store_i64(far, __mind_load_i64(far + 32));
+                return a;
+            }
+        }
+        a = a + 2;
+    }
+    b
 }
 // The bytes in front of the ModRM byte of an access, 0 for another instruction: 48 8B, 8B, 48 0F B6 and
 // 48 0F B7 load, 48 89, 89, 88 and 66 89 store.
@@ -210,7 +211,7 @@ pub fn nbha_step(hp: i64) -> i64 {
     let nl: i64 = __mind_load_i64(hp + 32);
     __mind_store_i64(hp + 280, nbh_fill(__mind_alloc(ns * 8 + 8), ns, 0));
     let tb: i64 = nbha_tables(hp);
-    let far: i64 = __mind_alloc(8);
+    let far: i64 = __mind_alloc(40);
     let mut i: i64 = 0;
     while i < nl {
         if nbh_kind(hp, i) == nbh_k_begin() {
