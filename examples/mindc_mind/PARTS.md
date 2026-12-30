@@ -605,7 +605,8 @@ line every program builds to the same bytes as before the parts existed.
   through the checks of that level, and the build goes on. The compiler writes the key of the
   check and `opt.level.off NAME` on stderr. `mindc build` prints the number and the names,
   and with `--verbose` also the number 0. A row of the tests with such a line is red, so the
-  number is 0 for all programs that we hold. Two refusals have no way back:
+  number is 0 for all programs that we hold. Three refusals have no way back: `opt.unused.call` (the code calls a
+  function that was left out: `nb_opt_unused.mind` writes such a function behind the others, so the line never comes),
   `opt.home.image` (the final code is not proven; in a test compiler alone, else `opt.dropped home`) and `opt.inline.source`
   (a rewrite changed the declared body, so the form of the level Off is lost too).
 - `nb_opt_drop.mind`: the line `opt.dropped RULE PLACE` for a rule for loops (`rows`, `fill`, `keep`, `test`)
@@ -739,7 +740,9 @@ sized by the source text.
 ## The address of a load or a store
 
 `nb_opt_field.mind`: with register homes a read, a store and a literal of a record are the loads and stores of the
-plan, and the place of the field stands in the instruction. `nb_opt_disp.mind`: with register homes the number of an address `base + number` goes into the instruction
+plan, and the place of the field stands in the instruction. `nb_opt_elem.mind`: the element `a[i]` of an array or of a
+constant list likewise, `[base + 8 * i]`; its index is asked one time against the length, without a sign, and an index
+that is written as a number is asked when the program is compiled. `nb_opt_disp.mind`: with register homes the number of an address `base + number` goes into the instruction
 (`[reg + number]`), so neighbours need no sum of their own (`nb_mem_args` in `main.mind`, `nbh_mem` in
 `nb_opt_home_ops2.mind`). The number has to fit into the instruction; the processor adds in 64 bits, as the
 sum does, so the base needs no test. The image check adds up the numbers of both forms of an operation.
@@ -771,7 +774,7 @@ its slot, the final form follows the plan. `nb_opt_home_check.mind` proves the p
 
 - `nb_opt_home_read.mind`: a second reader of the machine code. It shares nothing with the emitters, the plan
   or the reader of the plan. For each instruction it says which registers and flags are read and which are written.
-- `nb_opt_home_term.mind`, `nb_opt_home_step.mind`, `nb_opt_home_exec.mind`: a machine that runs instructions on
+- `nb_opt_home_term.mind`, `nb_opt_home_step.mind`, `nb_opt_home_exec.mind`, `nb_opt_home_exec2.mind` (blocks): a machine that runs instructions on
   terms. Equal terms have equal numbers; the width and the order of the operands stand in the term.
 - `nb_opt_home_held.mind`: a value that stands in the instruction of its one reader (an address in parts, a
   conversion with its remainder) is held as a formula, made from the record code. `nb_opt_home_cvt.mind`: f64 to i64.

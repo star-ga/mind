@@ -187,6 +187,7 @@ import nb_opt_home_ops;
 import nb_opt_home_ops2;
 import nb_opt_home_ops3;
 import nb_opt_disp;
+import nb_opt_elem;
 import nb_opt_field;
 import nb_opt_drop;
 import nb_opt_home_image2;
@@ -28929,7 +28930,7 @@ pub fn nb_place_read(st: NbState, buf: i64, base: i64, params_addr: i64, n_param
         return st;
     }
     let row: NbState = nb_place_read(st, buf, ast_child0(base), params_addr, n_params, calls, lets, lcell);
-    nb_elem_read(row.code, row.next_id, row.last_id, at, row.ncalls)
+    nb_elem_read(__mind_load_i64(lcell + 96), row.code, row.next_id, row.last_id, at, row.ncalls, 0 - 1)
 }
 
 // Refuse the fn at `node`: an index or a store into an element that has no slot (lane.source.index).
@@ -28940,7 +28941,10 @@ pub fn nb_index_refuse(lcell: i64, node: i64) -> i64 {
 
 // The address of the element whose index is in slot `idx_id`, in the array of slot `ptr_id`: CONST 8 (in the
 // instruction) ; MUL(idx, 8) ; ADD(ptr, offset), three ids. The byte offset is in the slot in front of the address.
-pub fn nb_elem_addr(code: String, next_id: i64, ptr_id: i64, idx_id: i64, ncalls: i64) -> NbState {
+pub fn nb_elem_addr(plan: i64, code: String, next_id: i64, ptr_id: i64, idx_id: i64, ncalls: i64, k: i64) -> NbState {
+    if nbh_of(plan) != 0 {
+        return NbState { code: nbel_addr(plan, code, next_id, ptr_id, idx_id, k), next_id: next_id + 3, last_id: next_id + 2, ncalls: ncalls };
+    }
     let m1: String = nb_load_rax(code, nb_slot_disp(idx_id));
     let m2: String = nbim_mul_rax(m1, 8);
     let m3: String = nb_store_rax(m2, nb_slot_disp(next_id + 1));
@@ -28951,8 +28955,11 @@ pub fn nb_elem_addr(code: String, next_id: i64, ptr_id: i64, idx_id: i64, ncalls
 }
 
 // The same, then the load of the element: four ids.
-pub fn nb_elem_read(code: String, next_id: i64, ptr_id: i64, idx_id: i64, ncalls: i64) -> NbState {
-    let s_a: NbState = nb_elem_addr(code, next_id, ptr_id, idx_id, ncalls);
+pub fn nb_elem_read(plan: i64, code: String, next_id: i64, ptr_id: i64, idx_id: i64, ncalls: i64, k: i64) -> NbState {
+    if nbh_of(plan) != 0 {
+        return NbState { code: nbel_read(plan, code, next_id, ptr_id, idx_id, k), next_id: next_id + 4, last_id: next_id + 3, ncalls: ncalls };
+    }
+    let s_a: NbState = nb_elem_addr(0, code, next_id, ptr_id, idx_id, ncalls, k);
     let l1: String = nb_emit_load_i64(s_a.code, nb_slot_disp(s_a.last_id));
     let l2: String = nb_store_rax(l1, nb_slot_disp(s_a.next_id));
     NbState { code: l2, next_id: s_a.next_id + 1, last_id: s_a.next_id, ncalls: ncalls }
@@ -29053,8 +29060,9 @@ pub fn nb_record_index_expr(st: NbState, buf: i64, node: i64, params_addr: i64, 
     // The bounds guard of an array whose length is known: an index out of it that only the run
     // knows ends the program (nb_oob_trap_code) in front of the load. It takes no id. A length of
     // -1 (the array came through a call) has no guard.
-    let x_guard: String = nb_emit_bounds_guard(s_xr.code, nb_slot_disp(xi_id), nb_index_len(ix_base, buf, lets, lcell), nb_oob_trap_code(), lcell);
-    let s_xe: NbState = nb_elem_read(x_guard, s_xr.next_id, s_xr.last_id, xi_id, s_xr.ncalls);
+    let xk: i64 = nbel_number(__mind_load_i64(lcell + 96), buf, ix_idx);
+    let x_guard: String = nbel_guard(__mind_load_i64(lcell + 96), s_xr.code, xi_id, nb_index_len(ix_base, buf, lets, lcell), nbe_trap_nr(nbx_table_of(lcell)), nb_oob_trap_code(), xk);
+    let s_xe: NbState = nb_elem_read(__mind_load_i64(lcell + 96), x_guard, s_xr.next_id, s_xr.last_id, xi_id, s_xr.ncalls, xk);
     // f64-element array READ: tag the result slot FLOAT so a binop over it
     // (`a[i] + a[j]`) routes the SSE2 arm (the GP load already spilled the raw
     // 8-byte IEEE bits to xdst; a float consumer movsd-reads them, so no SSE
@@ -31550,8 +31558,8 @@ pub fn nb_u8_field_index_read(st: NbState, buf: i64, field_node: i64, idx: i64, 
     if nb_index_oob(field_node, idx, buf, lets, lcell) == 1 {
         __mind_store_i64(lcell + 80, 1)
     }
-    let guarded: String = nb_emit_bounds_guard(s_idx.code, nb_slot_disp(s_idx.last_id), n, nb_oob_trap_code(), lcell);
-    let s_at: NbState = nb_elem_addr(guarded, s_idx.next_id, s_field.last_id, s_idx.last_id, s_idx.ncalls);
+    let guarded: String = nbel_guard(__mind_load_i64(lcell + 96), s_idx.code, s_idx.last_id, n, nbe_trap_nr(nbx_table_of(lcell)), nb_oob_trap_code(), 0 - 1);
+    let s_at: NbState = nb_elem_addr(__mind_load_i64(lcell + 96), guarded, s_idx.next_id, s_field.last_id, s_idx.last_id, s_idx.ncalls, 0 - 1);
     let dst_id: i64 = s_at.next_id;
     let l1: String = nb_emit_load_i8(s_at.code, nb_slot_disp(s_at.last_id));
     let l2: String = nb_store_rax(l1, nb_slot_disp(dst_id));
@@ -31761,6 +31769,7 @@ pub fn nb_const_list(st: NbState, buf: i64, node: i64, params_addr: i64, n_param
         __mind_store_i64(lcell + 80, 1)
     } else {
         if ncl_is_new(node, rod) == 1 {
+            let held: i64 = nbel_away(__mind_load_i64(lcell + 96), 0);
             let mut i: i64 = 0;
             while i < ast_aux(node) * ncl_has_texts(node) {
                 let own: NbState = NbState { code: string_new(), next_id: st.next_id, last_id: st.last_id, ncalls: st.ncalls };
@@ -31768,6 +31777,7 @@ pub fn nb_const_list(st: NbState, buf: i64, node: i64, params_addr: i64, n_param
                 let _t: i64 = ncl_text_put(node, i, rod, nb_ctx_literal_base(ctx));
                 i = i + 1;
             }
+            let _b: i64 = nbel_away(__mind_load_i64(lcell + 96), held);
             if ncl_place(node, rod, nb_ctx_literal_base(ctx), nb_ctx_literal_capacity(ctx)) == 0 {
                 __mind_store_i64(lcell + 80, 1)
             }
@@ -31775,7 +31785,7 @@ pub fn nb_const_list(st: NbState, buf: i64, node: i64, params_addr: i64, n_param
     }
     let id: i64 = st.next_id;
     let _g: i64 = nb_dtype_tag_slot(__mind_load_i64(lcell + 8), id, ncl_tag(node));
-    NbState { code: nb_val_store_rax(__mind_load_i64(lcell + 96), id, ncl_load(st.code, node)), next_id: id + 1, last_id: id, ncalls: st.ncalls }
+    NbState { code: nbel_list(__mind_load_i64(lcell + 96), st.code, node, id), next_id: id + 1, last_id: id, ncalls: st.ncalls }
 }
 
 // Compile-time bounds refusal for `BASE[IDX]` (read AND write): 1 iff the index is a PROVEN
@@ -31836,7 +31846,7 @@ pub fn nb_index_oob(base: i64, idx: i64, buf: i64, lets: i64, lcell: i64) -> i64
 }
 
 // Statically-known element COUNT of an index BASE (resolved as in nb_index_oob), or -1: then the
-// runtime bounds guard is DEFERRED (see the deferred marker in nb_emit_bounds_guard).
+// runtime bounds guard is DEFERRED (see the deferred marker in nb_opt_elem.mind).
 pub fn nb_index_len(base: i64, buf: i64, lets: i64, lcell: i64) -> i64 {
     if ast_kind(base) == ast_array_lit() {
         return ast_aux(base);
@@ -31862,60 +31872,6 @@ pub fn nb_index_len(base: i64, buf: i64, lets: i64, lcell: i64) -> i64 {
         return 0 - 1;
     }
     ast_aux(desc)
-}
-
-// RUNTIME array-bounds guard for a DIRECT let-bound array of statically-known
-// length `n` (nb_index_len). Emitted BEFORE the element MUL/ADD/load|store of an
-// `ast_index` READ or `ast_index_assign` WRITE, closing the unchecked-OOB hole a
-// COMPUTED/VARIABLE index otherwise had (the compile-time nb_index_oob refusal
-// only covers CONSTANT indices). Byte sequence (idx already lowered to slot
-// `idx_disp`):
-//   mov rax,[rbp+idx] ; cmp rax,0 ; jl TRAP ; cmp rax,n ; jge TRAP ;
-//   jmp CONT ; TRAP: mov eax,nr ; mov edi,exit_code ; syscall ; CONT: ...
-// An out-of-range runtime index (idx<0 OR idx>=n) halts DETERMINISTICALLY via
-// exit(exit_code), exit_group on a driver-row image; an in-range index falls through (jmp CONT) and the
-// following MUL reloads rax, so the guard consumes NO SSA slot — next_id is
-// UNCHANGED and nb_count_expr / nb_count_stmt need no adjustment (exact
-// lockstep). All jump displacements are fixed rel8 (the trap block is a constant
-// 12 bytes). n<0 means the length is not statically known — a variable index on
-// an array that crossed a CALL BOUNDARY (no runtime length header): emit NOTHING
-// so that path stays byte-identical.
-// deferred: the LARGE call-boundary case — a fat-pointer (ptr,len) ABI carrying
-// the length across the call so a guard can be emitted there too. Upgrade path:
-// thread a runtime length header alongside the array pointer and load it here in
-// place of the compile-time `n`.
-pub fn nb_emit_bounds_guard(code: String, idx_disp: i64, n: i64, exit_code: i64, lcell: i64) -> String {
-    if n < 0 {
-        return code;
-    }
-    // mov rax,[rbp+idx] = 48 8B 85 <disp32>
-    let g1: String = nb_load_rax(code, idx_disp);
-    // cmp rax,0 = 48 3D 00 00 00 00
-    let g2: String = nb_push(g1, 72);
-    let g3: String = nb_push(g2, 61);
-    let g4: String = nb_u32(g3, 0);
-    // jl TRAP = 7C 0A  (skip cmp(6) + jge(2) + jmp(2) = 10 bytes)
-    let g5: String = nb_push(g4, 124);
-    let g6: String = nb_push(g5, 10);
-    // cmp rax,n = 48 3D <n32>
-    let g7: String = nb_push(g6, 72);
-    let g8: String = nb_push(g7, 61);
-    let g9: String = nb_u32(g8, n);
-    // jge TRAP = 7D 02  (skip jmp(2) = 2 bytes)
-    let g10: String = nb_push(g9, 125);
-    let g11: String = nb_push(g10, 2);
-    // jmp CONT = EB 0C  (skip trap block mov(5)+mov(5)+syscall(2) = 12 bytes)
-    let g12: String = nb_push(g11, 235);
-    let g13: String = nb_push(g12, 12);
-    // TRAP: mov eax,nr = B8 <nr32> (60 exit; 231 exit_group on a driver-row image)
-    let g14: String = nb_push(g13, 184);
-    let g15: String = nb_u32(g14, nbe_trap_nr(nbx_table_of(lcell)));
-    // mov edi,exit_code = BF <code32>
-    let g16: String = nb_push(g15, 191);
-    let g17: String = nb_u32(g16, exit_code);
-    // syscall = 0F 05
-    let g18: String = nb_push(g17, 15);
-    nb_push(g18, 5)
 }
 
 // Leaf SCALAR dtype of a (possibly nested) index chain: walk `node`'s ast_index
@@ -33270,8 +33226,9 @@ pub fn nb_record_index_assign_stmt(st: NbState, buf: i64, node: i64, params_addr
     // deterministically (_exit(nb_oob_trap_code)) instead of an unchecked
     // store. Consumes NO SSA id (raw rax compare + fixed rel8 jumps), so the
     // count mirror stays in lockstep. -1 length (call-boundary) => no guard.
-    let w_guard: String = nb_emit_bounds_guard(s_wi.code, nb_slot_disp(wi_id), nb_index_len(w_base, buf, lets, lcell), nb_oob_trap_code(), lcell);
-    let s_wa: NbState = nb_elem_addr(w_guard, s_wi.next_id, wb_id, wi_id, s_wi.ncalls);
+    let wk: i64 = nbel_number(__mind_load_i64(lcell + 96), buf, w_idx);
+    let w_guard: String = nbel_guard(__mind_load_i64(lcell + 96), s_wi.code, wi_id, nb_index_len(w_base, buf, lets, lcell), nbe_trap_nr(nbx_table_of(lcell)), nb_oob_trap_code(), wk);
+    let s_wa: NbState = nb_elem_addr(__mind_load_i64(lcell + 96), w_guard, s_wi.next_id, wb_id, wi_id, s_wi.ncalls, wk);
     // RHS -> value slot.
     let s_wv: NbState = nb_use(s_wa, buf, w_rhs, params_addr, n_params, calls, lets, lcell, 0);
     let _ov: i64 = nb_origin_require_scalar(lcell, s_wv.last_id);
@@ -33283,6 +33240,9 @@ pub fn nb_record_index_assign_stmt(st: NbState, buf: i64, node: i64, params_addr
     let s_wd: NbState = nb_place_addr(s_wr, wb_id, s_wa.last_id - 1, s_wa.last_id);
     // __mind_store_i64(addr, val); the store's dst id is consumed unread.
     let wdst_id: i64 = s_wd.next_id;
+    if nbh_of(__mind_load_i64(lcell + 96)) != 0 {
+        return NbState { code: nbrf_store(__mind_load_i64(lcell + 96), s_wd.code, s_wd.last_id, 0, s_wv.last_id, 0), next_id: wdst_id + 1, last_id: wdst_id, ncalls: s_wv.ncalls };
+    }
     let ws1: String = nb_emit_store_i64(s_wd.code, nb_slot_disp(s_wd.last_id), nb_slot_disp(s_wv.last_id));
     return NbState { code: ws1, next_id: wdst_id + 1, last_id: wdst_id, ncalls: s_wv.ncalls };
 }
@@ -41441,8 +41401,8 @@ pub fn nb_lower_parts_finish(lr: NbState, calls: i64, starts: i64, call_owner: i
     }
     let image0: String = lr.code;
     let total_calls: i64 = lr.ncalls;
-    // A call whose name is no function refuses the module: nb_patch_all would give it a wrong place.
-    if nb_calls_all_resolve(calls, total_calls, fn_names, n_fns, src_addr, 0) == 0 {
+    // A call whose name is no function, or a function without code, refuses the module: nb_patch_all would give it a wrong place.
+    if nb_calls_all_resolve(calls, total_calls, fn_names, n_fns, src_addr, 0) * nbu_places(calls, total_calls, fn_names, n_fns, starts, src_addr) == 0 {
         return 0;
     }
 
@@ -41909,7 +41869,7 @@ pub fn nb_lower_all_ctx(acc: NbState, buf: i64, ordered: i64, n_fns: i64, k: i64
         return nb_poison_state(ncalls0);
     }
     // Record owner for each newly-added call.
-    let _o: i64 = nb_set_owners(call_owner, ncalls0, fr.ncalls, at);
+    let _o: i64 = nb_set_owners(call_owner, ncalls0, fr.ncalls, at) + nbu_wrote(starts, at, ctx, string_len(fr.code));
     let _ph: i64 = nb_parts_put_string(cell, image);
     let image2: String = string_push_str(image, fr.code);
     // A refused fn (next_id -1) refuses the whole module, also when the fns behind it are right.

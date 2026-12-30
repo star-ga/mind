@@ -133,10 +133,19 @@ fn hf_write(hc: i64, w: i64, v: i64) -> String {
     if w == 95 {
         return nbh3_lit(hc, c, op_mod(), 0 - 1, 1 << hf_power(v), 0, 3, 2);
     }
+    if w == 96 {
+        // The test of index a against a length.
+        return nbel_guard(hc, c, 0, if v < 0 { 0 } else { v & 2147483647 }, 60 + (v & 1) * 171, 77, 0 - 1);
+    }
+    if w < 99 {
+        // An f64 at the address v3 = a + b * 2^k + n, or a + n.
+        __mind_store_i64(ids, 3);
+        return hf_mem(hc, c, 3, ids, v & 7);
+    }
     string_new()
 }
 fn hf_last() -> i64 {
-    96
+    99
 }
 // k of a remainder by 2^k: 1 to 31.
 fn hf_power(v: i64) -> i64 {
@@ -150,7 +159,7 @@ fn hf_parts(hp: i64, s: i64, w: i64, v: i64) -> i64 {
     __mind_store_i64(__mind_load_i64(hp + 280) + 24, 0);
     __mind_store_i64(__mind_load_i64(hp + 288) + 24, 0);
     __mind_store_i64(__mind_load_i64(hp + 296), 0);
-    if w < 79 {
+    if (w < 79) as i64 + (w == 96) as i64 != 0 {
         return 0;
     }
     let r: i64 = nbh_fill(__mind_alloc(48), 6, 0);
@@ -171,7 +180,7 @@ fn hf_parts(hp: i64, s: i64, w: i64, v: i64) -> i64 {
     __mind_store_i64(r + 40, v & 7);
     __mind_store_i64(__mind_load_i64(hp + 280) + 24, r);
     let _b: i64 = nbha_set(hp, 1, 0, nbh_k_use());
-    if w >= 87 {
+    if (w >= 87) as i64 * (w != 97) as i64 == 1 {
         __mind_store_i64(r + 8, 0 - 1);
         return nbha_set(hp, 2, 3, nbh_k_int() + nbha_out());
     }
@@ -217,6 +226,9 @@ fn hf_mem(hc: i64, c: String, kind: i64, ids: i64, far: i64) -> String {
 fn hf_f64(w: i64) -> i64 {
     if w == 95 {
         return 1;
+    }
+    if w > 96 {
+        return 4;
     }
     if w >= 35 {
         if w < 40 {
@@ -313,7 +325,7 @@ fn hf_takes(hp: i64, rec: String, w: i64) -> i64 {
         p = p + nbhd_at(string_addr(rec), n, p, ic);
         m = m | __mind_load_i64(ic + 8);
     }
-    if (w >= 79) as i64 * (w < 87) as i64 == 1 {
+    if (w >= 79) as i64 * (w < 87) as i64 + (w == 97) as i64 == 1 {
         // The index of an address in parts.
         m = m | nbhd_gp(2);
     }
@@ -328,7 +340,7 @@ fn hf_takes(hp: i64, rec: String, w: i64) -> i64 {
     }
     // A store reads its value from the place of d.
     let d: i64 = __mind_load_i64(regs + 16);
-    if (w >= 79) as i64 * (d >= 0) as i64 == 1 {
+    if (w >= 79) as i64 * (w < 95) as i64 * (d >= 0) as i64 == 1 {
         own = own | ((1 << d) * nbh_is_store(hf_kind((w - 79) & 7)));
     }
     ((own & m & nbh_scratch()) != 0) as i64
@@ -361,7 +373,9 @@ fn hf_one(hc: i64, hp: i64, s: i64, w: i64, v: i64) -> i64 {
         if len == 0 {
             return 3;
         }
-        if nbhr_next(x, string_addr(fin), p) != p + len {
+        // The repair behind a conversion and the test of an index are one step of the proof, with a reader of their own.
+        let one: i64 = (w == 42) as i64 + (nbel_known(string_addr(fin), n, p) != 0) as i64;
+        if one + (nbhr_next(x, string_addr(fin), p) == p + len) as i64 == 0 {
             return 3;
         }
         p = p + len;
@@ -396,6 +410,7 @@ pub fn main() -> i64 {
     __mind_store_i64(s + 64, __mind_load_i64(hp + 248));
     let mut forms: i64 = 0;
     let mut bad: i64 = 0;
+    let mut last: i64 = 0 - 1;
     let mut w: i64 = 0;
     while w < hf_last() {
         let f: i64 = hf_f64(w);
@@ -410,10 +425,11 @@ pub fn main() -> i64 {
                 let r: i64 = hf_one(hc, hp, s, w, hf_literal(l));
                 forms = forms + 1;
                 if r != 1 {
-                    if bad < 40 {
+                    if (bad < 40) as i64 * (w != last) as i64 == 1 {
                         let _b: i64 = hf_say(544501614, 4, w * 1000000 + k * 1000 + l * 10 + r);
                     }
                     bad = bad + 1;
+                    last = w;
                 }
                 l = l + 1;
             }

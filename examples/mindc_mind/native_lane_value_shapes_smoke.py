@@ -62,7 +62,7 @@ HERE = pathlib.Path(__file__).resolve().parent
 REPO = HERE.parents[1]
 sys.path.insert(0, str(HERE))
 from _selfhost_sources import ROW_RULE_PARTS, capture_bundle, core_limit_argv, core_limit_check, direct_compile, driver_compile, mutant_selftest  # noqa: E402
-from _selfhost_identity import SEAM_PARTS, add_selfhost_args, order_problems, run_image, selfhost_modes_main, without_hash  # noqa: E402
+from _selfhost_identity import SEAM_PARTS, add_selfhost_args, loop_problems, order_problems, run_image, selfhost_modes_main, without_hash  # noqa: E402
 from _w8_native import cast_edges_oracle, cast_exprs_oracle, cast_words, extern_key_rows, group_accrows_rows, group_probe_skip_rows, mint_stage1, no_signal, self_builder  # noqa: E402
 FIXTURES = HERE / "testdata" / "native_lane_values"
 MARK = b"\x48\xb8nblane02"
@@ -113,7 +113,7 @@ EXIT_CASES += [(f"{name}_{tag}", pre + (FIXTURES / f"{name}.mind").read_text(), 
 # Loop-carried copies (`b = a; a = n0;` in a while loop): the native images before 0.10.3 returned wrong values; each fixture exits 42 only on the exact value.
 EXIT_CASES += [(n, (FIXTURES / f"{n}.mind").read_text(), 42) for n in ("loop_copy_bare", "loop_copy_call", "loop_copy_mut_temp", "loop_copy_chain4", "loop_copy_round8")]
 # Native-only rows. Keys (all optional but fixture/family): fixture (path or source text), family,
-# expect_exit, expect_stdout (bytes), objdump_required / objdump_forbidden / readelf_required /
+# expect_exit, expect_stdout (bytes), objdump_loop (what a loop holds and what stands in front of it), objdump_required / objdump_forbidden / readelf_required /
 # readelf_forbidden (substrings of `objdump -D -b binary -m i386:x86-64` / `readelf -W -l -d` text),
 # runner_prefix (e.g. qemu-x86_64 -cpu Westmere), env, fake_driver (build the fake libcuda and export
 # LD_LIBRARY_PATH), timeout_s, stderr_required, stderr_forbidden (a direct refusal must not print it), show_stderr and show_stdout (the log gets what the image wrote there), refusal (named construct the compiler prints: rc 3, no
@@ -500,11 +500,11 @@ def _check_elf(row: dict, exe: pathlib.Path, tmp: pathlib.Path) -> list[str]:
     asm, asm_bad = _tool(["objdump", "-D", "-b", "binary", "-m", "i386:x86-64", str(without_hash(exe, tmp))],
                          ("file format", r"^\s+[0-9a-f]+:\t[0-9a-f]{2} "))
     elf, elf_bad = _tool(["readelf", "-W", "-l", "-d", str(exe)], ("Program Headers",))
-    bad = list(asm_bad) if {"objdump_required", "objdump_forbidden", "objdump_order"} & row.keys() else []
+    bad = list(asm_bad) if {"objdump_required", "objdump_forbidden", "objdump_order", "objdump_loop"} & row.keys() else []
     bad += elf_bad if {"readelf_required", "readelf_forbidden"} & row.keys() else []
     bad += [f"objdump lacks {t!r}" for t in row.get("objdump_required", []) if t not in asm]
     bad += [f"objdump has {t!r}" for t in row.get("objdump_forbidden", []) if t in asm]
-    bad += order_problems(row.get("objdump_order", []), asm)
+    bad += order_problems(row.get("objdump_order", []), asm) + loop_problems(row.get("objdump_loop", {}), asm)
     bad += [f"readelf lacks {t!r}" for t in row.get("readelf_required", []) if t not in elf]
     bad += [f"readelf has {t!r}" for t in row.get("readelf_forbidden", []) if t in elf]
     if "entry_prefix" in row:  # hex the code at e_entry must start with (the W4b bridge check reads it)
@@ -616,7 +616,7 @@ def run_native_only(rows: list[dict], compiler: str, mindc: str, env: dict, tmp:
             else:
                 seen += [f"direct: {b}" for b in (_check_elf(row, exe, tmp) if exe.exists()
                                                    else [f"no ELF rc={r.returncode} {r.stderr[-200:]!r}"])]
-                if exe.exists() and b"opt.level.off " in r.stderr:  # a check sent a function back (nb_opt_back.mind)
+                if exe.exists() and (b"opt.level.off " in r.stderr or b"opt.dropped home " in r.stderr):  # a check sent a function back (nb_opt_back.mind), or to its slots (nb_opt_drop.mind)
                     seen.append(f"direct: a function lost its level: {r.stderr[-200:]!r}")
         if row.get("front_door"):
             ran += 1

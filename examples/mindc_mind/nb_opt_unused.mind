@@ -22,6 +22,9 @@
 // stand, a function that was left out and that a call of the code still names is written
 // behind them (nbu_next). So no call can miss its function. That happens when a check sends
 // a function back to the level Off (nb_opt_back.mind): there it calls what it had in place.
+// And the image is asked again on its own (nbu_places): the table of the places says -1 for a function without code, and
+// a call of such a place refuses the program with `opt.unused.call NAME`. It asks the table and the index that give the
+// call its distance (nb_patch_call in main.mind), and nothing of the marks above.
 // PART RULE: intrinsics and other parts only.
 
 import std.vec;
@@ -246,4 +249,38 @@ pub fn nbu_left_out(buf: i64, ordered: i64, n_fns: i64, row: i64) -> i64 {
         return 0;
     }
     g * nbu_gone(__mind_load_i64(ordered + g * 8))
+}
+// Behind the lowering of function k with n bytes: no code has no place. A component build (ctx) keeps its table.
+pub fn nbu_wrote(starts: i64, k: i64, ctx: i64, n: i64) -> i64 {
+    if ctx + n == 0 {
+        __mind_store_i64(starts + k * 8, 0 - 1)
+    }
+    0
+}
+// 1 iff the function that each of the ncalls calls names has a place. names: the table of nb_callee_idx.
+pub fn nbu_places(calls: i64, ncalls: i64, names: i64, n_fns: i64, starts: i64, buf: i64) -> i64 {
+    let mut c: i64 = 0;
+    while c < ncalls {
+        let lo: i64 = __mind_load_i64(calls + c * 24 + 8);
+        if lo >= 0 {
+            let hi: i64 = __mind_load_i64(calls + c * 24 + 16);
+            let k: i64 = nbnx_find(names, n_fns, buf, lo, hi);
+            if k >= 0 {
+                if __mind_load_i64(starts + k * 8) < 0 {
+                    return nbu_tell(buf + lo, hi - lo);
+                }
+            }
+        }
+        c = c + 1;
+    }
+    1
+}
+// `opt.unused.call NAME` on fd 2; the answer is 0.
+pub fn nbu_tell(name: i64, n: i64) -> i64 {
+    let m: i64 = __mind_alloc(n + 24);
+    __mind_store_i64(m, 8319677336206471279);
+    __mind_store_i64(m + 8, 2336361472230057061);
+    let _n: i64 = nbo_copy_bytes(m + 16, name, n, 0);
+    __mind_store_i8(m + 16 + n, 10);
+    0 * __mind_write(2, m, n + 17, 0 - 1)
 }

@@ -1,0 +1,72 @@
+// The elements of an array and of a constant list: read and written with a name, a sum, a value of a call
+// and an index that writes the name of the array; whole numbers, f64 and texts; an array of arrays.
+const WAY: [i64; 5] = [3, -7, 11, 40000000000, 5];
+const HALF: [f64; 4] = [0.5, -1.25, 1.0e9, 3.0];
+const NAMES: [String; 3] = ["one", "", "three"];
+fn pick(i: i64) -> i64 {
+    return (i * 7 + 3) % 5;
+}
+fn ways(n: i64) -> i64 {
+    let mut s: i64 = 0;
+    for i in 0..n {
+        let w: i64 = i % 4;
+        s = s * 3 + WAY[w] - WAY[w + 1] * 2 + WAY[pick(i)];
+    }
+    return s;
+}
+fn halves(n: i64) -> f64 {
+    let mut s: f64 = 1.0;
+    for i in 0..n {
+        let x: f64 = HALF[i % 4] * 0.5;
+        s = s * 0.75 + x - HALF[(i + 1) % 4] / (1.0 + s * s);
+    }
+    return s;
+}
+fn letters(n: i64) -> i64 {
+    let mut s: i64 = 0;
+    for i in 0..n {
+        let t: String = NAMES[i % 3];
+        for j in 0..string_len(t) {
+            s = s * 5 + string_get_byte(t, j) - string_len(NAMES[(i + j) % 3]);
+        }
+    }
+    return s;
+}
+fn sorted(k: i64) -> i64 {
+    let mut a: [i64; 7] = [5, 3, 9, 1, 7, 2, 8];
+    a[k % 7] = a[(k + 2) % 7] - 4;
+    for i in 0..7 {
+        for j in 0..6 {
+            if a[j] > a[j + 1] {
+                let t: i64 = a[j];
+                a[j] = a[j + 1];
+                a[j + 1] = t;
+            }
+        }
+    }
+    let mut s: i64 = 0;
+    for i in 0..7 { s = s * 11 + a[i]; }
+    return s;
+}
+fn rows(n: i64) -> i64 {
+    let g = [[1, 2, 3], [40, 50, 60], [700, 800, 900]];
+    let mut s: i64 = 0;
+    for i in 0..n { s = s * 2 + g[i % 3][(i * i) % 3] - g[2 - i % 3][i % 3]; }
+    return s;
+}
+fn moved(n: i64) -> i64 {
+    let mut v = [4, 6, 8];
+    let mut x: i64 = n;
+    let r: i64 = v[if x > 1 { x = 2; 1 } else { x = x + 5; 0 }] * 10 + v[x % 3];
+    return r + x;
+}
+fn main() -> i64 {
+    print(ways(23));
+    print(ways(2));
+    print((halves(17) * 1000000.0) as i64);
+    print(letters(5));
+    for k in 0..8 { print(sorted(k)); }
+    print(rows(9));
+    print(moved(3) * 1000 + moved(0));
+    return (ways(9) + rows(5)) & 127;
+}
