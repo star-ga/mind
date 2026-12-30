@@ -254,7 +254,7 @@ def check_value_rows(st, wd) -> int:
 
 
 # The compiler of BLOCK.tsv: `frame_bl(N)` in a source is the node of a block of N bytes, made by the builder itself.
-_BLOCK_CALL = ("    let callee: i64 = ast_child0(call);\n    let lo: i64 = ast_span_lo(callee);\n", """
+_BLOCK_CALL = ("pub fn nbfb_slots(buf: i64, call: i64) -> i64 {\n    let callee: i64 = ast_child0(call);\n    let lo: i64 = ast_span_lo(callee);\n", """
     if ast_span_hi(callee) - lo == 8 {
         if __mind_load_i64(buf + lo) == 7809909593045299814 {
             let count: i64 = __mind_load_i64(ast_child1(call));
