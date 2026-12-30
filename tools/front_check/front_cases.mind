@@ -335,6 +335,19 @@ fn jump_cases(t: i64) -> i64 {
     same_tree(t, "while a { break; b }", "while a { break\n b }")
 }
 
+// The value of a `return` may stand on a later line. In a function without a result, and before a
+// word that begins a statement, the next line is a statement of its own.
+fn return_cases(t: i64) -> i64 {
+    same_tree(t, "fn f() -> i64 {\n return // c\n\n -g()\n}", "fn f() -> i64 { return -g() }");
+    same_tree(t, "fn f() -> i64 {\n return\n if a { 1 } else { 2 }\n}", "fn f() -> i64 { return if a { 1 } else { 2 } }");
+    same_tree(t, "fn f() -> i64 {\n return\n let a = 1\n}", "fn f() -> i64 { return; let a = 1 }");
+    same_tree(t, "fn f() {\n return\n g()\n}", "fn f() { return; g() }");
+    same_tree(t, "fn f() -> () {\n return\n g()\n}", "fn f() -> () { return; g() }");
+    same_tree(t, "fn f() -> U {\n return\n g()\n}\ntype U = unit", "fn f() -> U { return; g() }\ntype U = unit");
+    same_tree(t, "type U = units\nfn f() -> U {\n return\n g()\n}", "type U = units\nfn f() -> U { return g() }");
+    same_tree(t, "fn f() -> i64 { fn h() { } return\n 1 }", "fn f() -> i64 { fn h() { } return 1 }")
+}
+
 // The `;` after a signature of a trait. Once one signature has it, each of them needs it.
 fn trait_cases(t: i64) -> i64 {
     same_tree(t, "trait T { fn m(a: i64) -> i64; fn n(a: i64) // c\n ; }", "trait T { fn m(a: i64) -> i64 fn n(a: i64) }");
@@ -349,6 +362,7 @@ pub fn front_cases(t: i64) -> i64 {
     record_cases(t);
     end_of_if_cases(t);
     jump_cases(t);
+    return_cases(t);
     trait_cases(t);
     table_cases(t);
     quote_cases(t);

@@ -135,12 +135,15 @@ pub fn try_family(st: i64, t: i64) -> i64 {
 pub fn parse_fn_body(st: i64, result: i64) -> i64 {
     let family: i64 = try_family(st, result);
     let old: i64 = st_ret(st);
+    let outer: i64 = st_result(st);
     st_set_ret(st, family);
+    st_set_result(st, result);
     if expect_nested(st, 123) < 0 {
         return 0 - 1;
     }
     let l: i64 = statements(st);
     st_set_ret(st, old);
+    st_set_result(st, outer);
     if l < 0 {
         return 0 - 1;
     }

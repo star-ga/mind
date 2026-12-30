@@ -223,7 +223,7 @@ fn named_type(st: i64, start: i64) -> i64 {
     }
     take_word(st);
     // The builtin scalar types take no `.` and no `<`.
-    if first >= w_i32() && first <= w_f64() || first - w_u32() == 0 || first - w_f32() == 0 || first - w_bool() == 0 {
+    if w_scalar(first) == 1 {
         return node_to(st, tk_named(), start, first, 0, 0);
     }
     let mut name: i64 = first;
