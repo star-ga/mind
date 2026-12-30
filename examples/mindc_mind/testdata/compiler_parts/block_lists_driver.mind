@@ -1,0 +1,313 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Test only, never linked: behind the compiler library in place of selfhost_driver.mind. A block of constant bytes
+// (nbtc_known) is one instruction for the register homes, and what it does to the registers stands in two lists by
+// hand: the model of the proof (nbhx_step) and the mask of the plan (nbhd_at). This program reads the bytes of each
+// block with the decoder of block_reader.mind, which stands in front of this file, and compares. A register that push
+// and pop, or a store and a load below the frame, bring back on every path is not written.
+// For each block one line goes out: its length, the registers written, those read before they are written, and those
+// that keep their old content on some path only (`some`). Then a line for each difference: `without` names a register
+// that a list has to have, `more` one that it has and the bytes do not show. Status = the number of `without` lines.
+
+// ---- the flow ----
+fn bl_begin(s: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < bl_words() {
+        let mut v: i64 = bl_other();
+        if i < 16 {
+            v = 1 << i;
+        } else {
+            if i < 144 {
+                v = 1 << (16 + (i - 16) / 8);
+            }
+        }
+        let _v: i64 = bl_set(s, i, v);
+        i = i + 1;
+    }
+    bl_set(s, 144, bl_flags()) + bl_set(s, 145, 0) + bl_set(s, 210, 1)
+}
+// State s goes to place q too.
+fn bl_go(g: i64, s: i64, q: i64) -> i64 {
+    if (q < 0) as i64 + (q > bl_get(g, 1)) as i64 != 0 {
+        return bl_stop(g);
+    }
+    let to: i64 = bl_get(g, 2) + q * bl_words() * 8;
+    let first: i64 = (bl_get(to, 210) != 1) as i64;
+    if (first == 0) as i64 * (bl_get(to, 145) != bl_get(s, 145)) as i64 == 1 {
+        return bl_stop(g);
+    }
+    let mut i: i64 = 0;
+    while i < bl_words() {
+        let old: i64 = bl_get(to, i);
+        let now: i64 = if first + (i == 145) as i64 + (i == 210) as i64 > 0 {
+            bl_get(s, i)
+        } else {
+            old | bl_get(s, i)
+        };
+        if now != old {
+            let _n: i64 = bl_set(to, i, now) + bl_set(g, 3, 1);
+        }
+        i = i + 1;
+    }
+    0
+}
+// What the decoder found: +0 written, +8 read, +16 `some`; 0 = an instruction that it does not know,
+// its place in +0, or rsp does not come back.
+fn bl_bytes(code: i64, len: i64, out: i64) -> i64 {
+    let size: i64 = bl_words() * 8;
+    let g: i64 = __mind_alloc(256);
+    let all: i64 = __mind_alloc((len + 1) * size);
+    let s: i64 = __mind_alloc(size);
+    let mut i: i64 = 0;
+    while i < 32 {
+        let _g: i64 = bl_set(g, i, 0);
+        i = i + 1;
+    }
+    i = 0;
+    while i <= len {
+        let _r: i64 = bl_set(all + i * size, 210, 0);
+        i = i + 1;
+    }
+    let _b: i64 = bl_set(g, 0, code) + bl_set(g, 1, len) + bl_set(g, 2, all) + bl_set(g, 3, 1) + bl_begin(all);
+    while bl_get(g, 3) * (bl_get(g, 6) == 0) as i64 == 1 {
+        let _c: i64 = bl_set(g, 3, 0);
+        let mut p: i64 = 0;
+        while p < len {
+            if bl_get(all + p * size, 210) * (bl_get(g, 6) == 0) as i64 == 1 {
+                let _w: i64 = bl_copy(s, all + p * size);
+                let _p: i64 = bl_set(out, 0, p);
+                let q: i64 = bl_step(g, s, p);
+                if q > 0 {
+                    let _n: i64 = bl_go(g, s, q);
+                }
+            }
+            p = p + 1;
+        }
+    }
+    let end: i64 = all + len * size;
+    if (bl_get(g, 6) != 0) as i64 + (bl_get(end, 210) != 1) as i64 + (bl_get(end, 145) != 0) as i64 != 0 {
+        return 0;
+    }
+    bl_found(g, end, out)
+}
+fn bl_copy(to: i64, from: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < bl_words() {
+        let _w: i64 = bl_set(to, i, bl_get(from, i));
+        i = i + 1;
+    }
+    0
+}
+fn bl_found(g: i64, end: i64, out: i64) -> i64 {
+    let mut written: i64 = bl_get(g, 5);
+    let mut some: i64 = 0;
+    let mut r: i64 = 0;
+    while r < 33 {
+        let mut l: i64 = 0;
+        while l < bl_count(r, 8) {
+            let from: i64 = bl_get(end, bl_word(r) + l);
+            if (from != 1 << r) as i64 * (r != 4) as i64 == 1 {
+                written = written | (1 << r);
+                some = some | (from & (bl_flags() * 2 - 1));
+            }
+            l = l + 1;
+        }
+        r = r + 1;
+    }
+    bl_set(out, 0, written) + bl_set(out, 1, bl_get(g, 4)) + bl_set(out, 2, some) + 1
+}
+
+// ---- the model of the proof ----
+// The block on a machine whose registers hold a term each, register q another one: words 0 to 32 of o the terms behind
+// it, 33 the accesses to memory, 34 the term of the last one, 35 the writes. 0 = the model does not know the block.
+fn bl_model(m: i64, code: i64, len: i64, q: i64, o: i64) -> i64 {
+    let t: i64 = __mind_load_i64(m + 1000);
+    // The same numbers of junk in each run.
+    __mind_store_i64(t + 24, 0);
+    let _c: i64 = nbhx_clear(m);
+    let mut r: i64 = 0;
+    while r < 33 {
+        if (r != 4) as i64 * (r != 5) as i64 == 1 {
+            __mind_store_i64(m + r * 8, bl_term(t, r, q))
+        }
+        r = r + 1;
+    }
+    let n: i64 = nbhx_step(m, code, len, 0);
+    r = 0;
+    while r < 33 {
+        let _t: i64 = bl_set(o, r, __mind_load_i64(m + r * 8));
+        r = r + 1;
+    }
+    let count: i64 = __mind_load_i64(m + 792);
+    let _o: i64 = bl_set(o, 33, count) + bl_set(o, 35, __mind_load_i64(m + 1024));
+    let _l: i64 = bl_set(o, 34, if count > 0 {
+        __mind_load_i64(m + 792 + count * 8)
+    } else {
+        0
+    });
+    (n == len) as i64 * (__mind_load_i64(t + 16) == 0) as i64
+}
+fn bl_term(t: i64, r: i64, q: i64) -> i64 {
+    if (r == 4) as i64 + (r == 5) as i64 != 0 {
+        return 0;
+    }
+    nbhq_two(t, nbhq_first(), r + 64 * (r == q) as i64, 0)
+}
+fn bl_junk(t: i64, x: i64) -> i64 {
+    (nbhq_word(t, x, 0) == nbhq_junk()) as i64
+}
+// What the model says: +0 written, +8 the registers that every result holds, +16 those that some result holds, +24
+// those whose new content holds the old one or is not known at all. `base` and `o` have room for 36 words.
+fn bl_listed(m: i64, code: i64, len: i64, base: i64, o: i64, out: i64) -> i64 {
+    let t: i64 = __mind_load_i64(m + 1000);
+    let mut ok: i64 = bl_model(m, code, len, 0 - 1, base);
+    let mut written: i64 = bl_load() * (bl_get(base, 33) > 0) as i64 | bl_store() * (bl_get(base, 35) > 0) as i64;
+    let mut r: i64 = 0;
+    while r < 33 {
+        written = written | ((bl_get(base, r) != bl_term(t, r, 0 - 1)) as i64 << r);
+        r = r + 1;
+    }
+    let mut every: i64 = 0;
+    let mut any: i64 = 0;
+    let mut own: i64 = 0;
+    let mut q: i64 = 0;
+    while q < 33 {
+        ok = ok * bl_model(m, code, len, q, o);
+        let mut free: i64 = (bl_get(o, 34) == bl_get(base, 34)) as i64 * (bl_get(base, 33) > 0) as i64;
+        let mut held: i64 = (bl_get(o, 34) != bl_get(base, 34)) as i64;
+        r = 0;
+        while r < 33 {
+            if ((written >> r) & 1) * (bl_junk(t, bl_get(base, r)) == 0) as i64 == 1 {
+                let same: i64 = (bl_get(o, r) == bl_get(base, r)) as i64;
+                free = free + same;
+                held = held + 1 - same;
+            }
+            r = r + 1;
+        }
+        every = every | ((free == 0) as i64 << q);
+        any = any | ((held > 0) as i64 << q);
+        own = own | (((bl_get(o, q) != bl_get(base, q)) as i64 | bl_junk(t, bl_get(base, q))) << q);
+        q = q + 1;
+    }
+    bl_set(out, 0, written) + bl_set(out, 1, every) + bl_set(out, 2, any) + bl_set(out, 3, own) + ok
+}
+
+// ---- the mask of the plan ----
+// The bit of register r in the mask of the homes, or 0: it holds no name.
+fn bl_home(r: i64) -> i64 {
+    if (r >= 12) as i64 * (r < 16) as i64 == 1 {
+        return 1 << (r - 11);
+    }
+    if (r >= 6) as i64 * (r < 10) as i64 == 1 {
+        return 1 << (r - 1);
+    }
+    if (r >= 18) as i64 * (r < 32) as i64 == 1 {
+        return 1 << (r - 5);
+    }
+    (r == 3) as i64 + 512 * (r == 1) as i64 + 1024 * (r == 2) as i64 + 2048 * (r == 10) as i64 + 4096 * (r == 11) as i64
+}
+// The registers of the mask of nbhd_at, and in `named` those of the set that can hold a name.
+fn bl_plan(code: i64, len: i64, set: i64, out: i64) -> i64 {
+    let ic: i64 = nbhd_cell();
+    let n: i64 = nbhd_at(code, len, 0, ic);
+    let mask: i64 = __mind_load_i64(ic + 8);
+    let mut has: i64 = 0;
+    let mut named: i64 = 0;
+    let mut r: i64 = 0;
+    while r < 32 {
+        if bl_home(r) != 0 {
+            has = has | (((mask & bl_home(r)) != 0) as i64 << r);
+            named = named | (((set >> r) & 1) << r);
+        }
+        r = r + 1;
+    }
+    bl_set(out, 0, has) + bl_set(out, 1, named) + (n == len) as i64
+}
+
+// ---- the lines ----
+fn bl_name(o: String, r: i64) -> String {
+    if r == 32 {
+        return string_push_str(o, " flags");
+    }
+    if r == 33 {
+        return string_push_str(o, " load");
+    }
+    if r == 34 {
+        return string_push_str(o, " store");
+    }
+    if r >= 16 {
+        return string_push_i64(string_push_str(o, " xmm"), r - 16);
+    }
+    if r >= 8 {
+        return string_push_i64(string_push_str(o, " r"), r);
+    }
+    let three: String = " rax rcx rdx rbx rsp rbp rsi rdi";
+    string_push_str(o, string_slice(three, r * 4, r * 4 + 4))
+}
+fn bl_names(o: String, title: String, set: i64) -> String {
+    let mut c: String = string_push_str(o, title);
+    if set == 0 {
+        return string_push_str(c, " nothing");
+    }
+    let mut r: i64 = 0;
+    while r < 35 {
+        if ((set >> r) & 1) == 1 {
+            c = bl_name(c, r);
+        }
+        r = r + 1;
+    }
+    c
+}
+// One line for a set that is not empty; the answer is 1 when it went out.
+fn bl_line(name: String, title: String, set: i64) -> i64 {
+    if set == 0 {
+        return 0;
+    }
+    let o: String = string_push_byte(bl_names(string_push_str(string_new(), name), title, set), 10);
+    let _w: i64 = __mind_write(1, string_addr(o), string_len(o), 0 - 1);
+    1
+}
+fn bl_block(name: String, block: String, m: i64) -> i64 {
+    let len: i64 = string_len(block);
+    // Zeros stand behind the block, and every reader stops at its end.
+    let code: i64 = nbh_fill(__mind_alloc(4200), 525, 0);
+    let mut i: i64 = 0;
+    while i < len {
+        __mind_store_i8(code + i, string_get_byte(block, i));
+        i = i + 1;
+    }
+    let real: i64 = nbh_fill(__mind_alloc(24), 3, 0);
+    let says: i64 = nbh_fill(__mind_alloc(32), 4, 0);
+    let plan: i64 = nbh_fill(__mind_alloc(16), 2, 0);
+    if bl_bytes(code, len, real) == 0 {
+        let at: String = string_push_i64(string_push_str(name, ": no arm for the instruction at "), bl_get(real, 0));
+        return bl_line(at, ", or rsp does not come back:", 16);
+    }
+    let w: i64 = bl_get(real, 0);
+    let in: i64 = bl_get(real, 1);
+    let some: i64 = bl_get(real, 2);
+    let mut o: String = string_push_str(string_push_i64(string_push_str(string_push_str(string_new(), name), ": "), len), " bytes,");
+    o = bl_names(bl_names(bl_names(o, " written", w), ", read", in), ", some", some);
+    o = string_push_byte(o, 10);
+    let _o: i64 = __mind_write(1, string_addr(o), string_len(o), 0 - 1);
+    let ok: i64 = bl_listed(m, code, len, __mind_alloc(288), __mind_alloc(288), says) * bl_plan(code, len, w | in | some, plan);
+    let mut red: i64 = bl_line(name, ": a list does not know the block:", 16 * (ok == 0) as i64);
+    red = red + bl_line(name, " model, written, without:", w & (0 - 1 - bl_get(says, 0)));
+    red = red + bl_line(name, " model, read, without:", in & (0 - 1 - bl_get(says, 1)));
+    red = red + bl_line(name, " model, some, without:", some & (0 - 1 - bl_get(says, 3)));
+    red = red + bl_line(name, " plan without:", bl_get(plan, 1) & (0 - 1 - bl_get(plan, 0)));
+    let _a: i64 = bl_line(name, " model, written, more:", bl_get(says, 0) & (0 - 1 - w));
+    let _b: i64 = bl_line(name, " model, read, more:", bl_get(says, 2) & (0 - 1 - (in | some)));
+    let _c: i64 = bl_line(name, " plan more:", bl_get(plan, 0) & (0 - 1 - bl_get(plan, 1)));
+    red
+}
+pub fn main() -> i64 {
+    let e: i64 = nbh_fill(__mind_alloc(512), 64, 0);
+    let m: i64 = nbhx_new(nbhq_new(), e, 1);
+    let mut red: i64 = bl_block("fill", nbtc_fill(string_new()), m);
+    red = red + bl_block("rows", nbtc_rows(string_new()), m);
+    red = red + bl_block("column", nbcb_column(string_new()), m);
+    red + bl_block("rem", nbfr_block(string_new()), m)
+}

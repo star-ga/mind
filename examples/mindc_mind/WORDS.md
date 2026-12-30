@@ -15,6 +15,8 @@ number with two rows, a use without a row and a row without a use are red. A new
 - `if`: a word of an `if` node that is no child. Word 7 is the type of the value, as in each node, and holds no mark.
 - `loop`: word 6 of a While. The parser leaves it 0. The next free one is 6.
 - `callee`: the second byte of a callee that no source can spell: byte 5, this one, `3`, `0`.
+- `term`: the code of a term of the proof (`nbhq_pair`). Two calculations with one code are one term, and the proof takes one for the other. The
+  owner is a function; two functions in one row make the same calculation. The next free one is 105.
 
 | space | number | owner | meaning |
 |---|---|---|---|
@@ -142,3 +144,42 @@ number with two rows, a use without a row and a row without a use are red. A new
 | loop | 5 | nb_opt_cols_make.mind | the rows that the columns keep as written (`nbfn_rows_kept`); no table for them, and the row test keeps the mark |
 | callee | 70 | nb_table_code.mind | `F`: the block that fills a table |
 | callee | 82 | nb_table_code.mind | `R`: the block of the rows that read it |
+| term | 0 | nbhq_mul | a product |
+| term | 1 | nbhx_alu | or |
+| term | 4 | nbhx_alu, nbhx_to_rem | and |
+| term | 6 | nbhx_alu | xor |
+| term | 14 | nbhx_two | a byte in a register |
+| term | 15 | nbhx_two | the 0 or 1 of a condition |
+| term | 20-22 | nbhx_one_nan | the one NaN: rax, r10 and the flags |
+| term | 23 | nbhx_to_int, nbhx_to_rem, nbhh_term | f64 to i64 |
+| term | 25 | nbhx_alu, nbhx_index | a comparison of 64 bits |
+| term | 26 | nbhx_alu | a comparison of 32 bits |
+| term | 27 | nbhx_two | a comparison of two f64 |
+| term | 28 | nbhx_one_wide, nbhx_to_rem | a shift to the right by a number, zeros come in |
+| term | 29 | nbhx_one_wide | the same, the sign comes in |
+| term | 34 | nbhx_one_wide, nbhx_group, nbhx_to_rem | the sign for a division |
+| term | 35-36 | nbhx_group | the two answers of a division |
+| term | 40-43 | nbhx_one_wide | a shift by cl |
+| term | 50-51 | nbhx_f64 | the sum and the product of two f64 |
+| term | 54 | nbhx_f64 | their difference |
+| term | 56 | nbhx_f64 | their quotient |
+| term | 57 | nbhx_f64 | the square root |
+| term | 58 | nbhx_f64 | i64 to f64 |
+| term | 90-97 | nbhx_block | the blocks of nb_table_bytes.mind |
+| term | 98-103 | nbhx_column | the block of nb_masked_copy_bytes.mind |
+| term | 104 | nbhx_rem | the remainder of two f64 |
+| term | 105-106 | nbhx_print | the print of a text, of a number |
+| term | 110 | nbhx_index | the test of an index |
+
+A code of a term that is calculated. Each number that it can reach has to be a code of its function. The last word is the text that
+keeps the other values away, with the function where it stands; without this text the row is red.
+
+| code | function | values | kept by |
+|---|---|---|---|
+| `sel` | nbhx_alu | sel 1 4 6 | nbhx_alu `if sel == 7 {` `if sel == 0 {` `if sel == 5 {` `if (sel == 2) as i64 + (sel == 3) as i64 == 1 {` |
+| `26 - width / 64` | nbhx_alu | width 32 64 | nbhx_one `if w == 16 {` |
+| `28 + sel / 7` | nbhx_one_wide | sel 5 7 | nbhx_one_wide `if (sel != 5) as i64 * (sel != 7) as i64 != 0 {` |
+| `36 + sel` | nbhx_one_wide | sel 4 5 6 7 | nbhx_one_wide `* (sel >= 4) as i64;` |
+| `90 + rows` | nbhx_block | rows 0 1 | nbhx_blocks `nbhx_block(m, (nbtc_rows_first() == w) as i64)` |
+| `code` | nbhx_print | code 105 106 | nbhx_blocks `return nbhx_print(m, 105);` `return nbhx_print(m, 106);` |
+| `op - 38` | nbhx_f64 | op 88 89 92 94 | nbhx_f64 `if (op == 88) as i64 + (op == 89) as i64 + (op == 92) as i64 + (op == 94) as i64 == 1 {` |
