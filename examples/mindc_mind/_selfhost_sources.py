@@ -78,7 +78,7 @@ COMPILER_COMPONENTS: tuple[str, ...] = tuple("examples/mindc_mind/" + name for n
     "nb_opt_cols_check_tree.mind", "nb_opt_cols_check_type.mind", "nb_opt_cols_check_key.mind", "nb_opt_cols_check_table.mind", "nb_opt_cols_check_facts.mind", "nb_opt_cols_check_prove.mind", "nb_opt_cols_check_guard.mind",
     "nb_opt_cols_check_rows.mind", "nb_opt_cols_check_head.mind", "nb_opt_cols_check_field.mind", "nb_opt_cols_check_module.mind", "nb_opt_cols_check_state.mind", "nb_opt_cols_check_round.mind", "nb_opt_cols_check.mind",
     "nb_opt_addr.mind", "nb_opt_addr_mem.mind", "nb_opt_addr_check.mind", "nb_opt_cast.mind", "nb_opt_cast_check.mind", "nb_opt_home_term.mind", "nb_opt_home_read.mind", "nb_opt_home_held.mind", "nb_opt_home_step.mind",
-    "nb_opt_home_cvt.mind", "nb_opt_home_exec.mind", "nb_opt_home_blocks.mind", "nb_opt_home_told.mind", "nb_opt_home_same.mind", "nb_opt_home_flow.mind", "nb_opt_pack_same.mind", "nb_opt_moves_regs.mind", "nb_opt_moves.mind", "nb_opt_slots_live.mind", "nb_print_call.mind", "nb_opt_home_exec2.mind",
+    "nb_opt_home_cvt.mind", "nb_opt_home_exec.mind", "nb_opt_home_blocks.mind", "nb_opt_home_told.mind", "nb_opt_home_same.mind", "nb_opt_home_flow.mind", "nb_opt_pack_same.mind", "nb_opt_moves_regs.mind", "nb_opt_moves.mind", "nb_opt_slots_live.mind", "nb_print_call.mind", "nb_stop_bytes.mind", "nb_stop_find.mind", "nb_stop_check.mind", "nb_stop_call.mind", "nb_opt_home_exec2.mind",
     "nb_value_gap.mind", "nb_open_way.mind", "nb_open_end.mind", "nb_array_shape.mind",
     "nb_opt_again.mind", "nb_opt_again_block.mind", "nb_opt_again_frame.mind", "nb_opt_again_pack.mind", "nb_opt_again_read.mind", "nb_opt_again_slots.mind", "nb_opt_again_ways.mind",
     "nb_opt_slots_short.mind"))

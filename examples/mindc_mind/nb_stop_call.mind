@@ -1,0 +1,314 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Code that runs only when a program stops stands one time in the image (native_opt = full only). The emitters write a
+// block at each place, and all readers of a function and the proof of the register homes see it there. This step runs
+// behind them, on the image with all functions, where the count of the places is known:
+//   the stop of an `assert` (nbat_trap)     lea rsi,[rip+REST] ; mov edx,LENGTH ; jmp LINE       17 bytes
+// LINE is the routine of nb_stop_bytes.mind. It writes the words that all lines begin with, then the rest of the line, and
+// ends the program. The routines stand behind the last function, and the rests behind them. The way is a jump: nothing comes
+// back, and a stop needs no more stack at its place than before.
+//
+// A function with such a place is packed again and read again (nbag_packed), so its jumps get shorter and its calls move with
+// it. A function that the packer cannot read, or whose short form is not right, keeps its blocks, and so does each kind of place that gains nothing: one alone does.
+// An image that would not be shorter stays as it was.
+//
+// TWO CHECKS OF ITS OWN, for no proof sees the jump. nbzc_site_ok reads the finished place again, before the function is
+// packed. On a no the block stands there as before, and `opt.dropped call PLACE` says it; PLACE is the first byte of the
+// block in the function. nbzc_meets reads the finished image: the jump of each place comes to all bytes of the routine of its
+// block, and the address and the length lead to the rest of the line that the block had. On a no there is no image:
+// `opt.stop.call`.
+//
+// The record w is in nb_stop_find.mind.
+// PART RULE: std, intrinsics and other parts only.
+
+import std.string;
+import nb_opt_again;
+import nb_opt_drop;
+import nb_opt_lsra;
+import nb_opt_pack_read;
+import nb_print_call;
+import nb_stop_bytes;
+import nb_stop_check;
+import nb_stop_find;
+
+// The record of a module, or 0: another level, a component build, or a function that was refused.
+pub fn nbzs_open(flags: i64, ctx: i64, state: i64, n_fns: i64, buf: i64, ordered: i64) -> i64 {
+    if nbr_full(flags) == 0 {
+        return 0;
+    }
+    if ctx != 0 {
+        return 0;
+    }
+    if state < 0 {
+        return 0;
+    }
+    let w: i64 = __mind_alloc(144);
+    let _n: i64 = nbzs_s(w, 6, n_fns) + nbzs_s(w, 16, buf) + nbzs_s(w, 17, ordered);
+    let _r: i64 = nbzs_s(w, 13, 0);
+    w
+}
+// `rows`, or -1 when this step refused the image.
+pub fn nbzs_rows(w: i64, rows: i64) -> i64 {
+    if w == 0 {
+        return rows;
+    }
+    if nbzs_g(w, 13) == 1 {
+        return 0 - 1;
+    }
+    rows
+}
+
+// `image` with its stops one time. The rows of its calls and the starts of its functions move with it.
+pub fn nbzs_image(w: i64, image: String, calls: i64, nc: i64, owner: i64, starts: i64) -> String {
+    if w == 0 {
+        return image;
+    }
+    let n: i64 = string_len(image);
+    let _a: i64 = nbzs_s(w, 0, string_addr(image)) + nbzs_s(w, 1, n) + nbzs_s(w, 2, calls);
+    let _b: i64 = nbzs_s(w, 3, nc) + nbzs_s(w, 4, owner) + nbzs_s(w, 5, starts);
+    let _f: i64 = nbzs_find(w);
+    if nbzs_choose(w) == 0 {
+        return image;
+    }
+    let _o: i64 = nbzs_functions(w) + nbzs_ends(w);
+    if nbzs_g(w, 11) >= n {
+        return image;
+    }
+    if nbzs_all_meet(w) == 0 {
+        return nbzs_refuse(w, image);
+    }
+    let _m: i64 = nbzs_move(w);
+    String { addr: nbzs_g(w, 10), len: nbzs_g(w, 11), cap: n + 64 }
+}
+// The key of the refusal on fd 2: `opt.stop.call`.
+pub fn nbzs_refuse(w: i64, image: String) -> String {
+    let m: i64 = __mind_alloc(16);
+    __mind_store_i64(m, 8101822292712255599);
+    __mind_store_i64(m + 8, 11460791067438);
+    let _w: i64 = __mind_write(2, m, 14, 0 - 1) + nbzs_s(w, 13, 1);
+    image
+}
+
+// ---- the new image ----
+// All functions, the ones with a taken place in their new form.
+pub fn nbzs_functions(w: i64) -> i64 {
+    let n: i64 = nbzs_g(w, 1);
+    let _o: i64 = nbzs_s(w, 10, __mind_alloc(n + 64)) + nbzs_s(w, 11, 0);
+    let _c: i64 = nbzs_s(w, 12, __mind_alloc(nbzs_g(w, 3) * 8 + 8));
+    let mut a: i64 = nbzs_next(w, 0 - 1);
+    let _s: i64 = nbzs_put(w, nbzs_g(w, 0), a);
+    let mut c: i64 = 0;
+    let mut i: i64 = 0;
+    while a < n {
+        let b: i64 = nbzs_next(w, a);
+        let c1: i64 = nbzs_calls_of(w, c, a);
+        let i1: i64 = nbzs_places_of(w, i, b);
+        let to: i64 = nbzs_g(w, 11);
+        let _f: i64 = nbzs_function(w, a, b - a, c, c1, i, i1);
+        __mind_store_i32(nbzs_g(w, 7) + a * 4, to + 1);
+        a = b;
+        c = c1;
+        i = i1;
+    }
+    __mind_store_i32(nbzs_g(w, 7) + n * 4, nbzs_g(w, 11) + 1);
+    0
+}
+// The first row behind `c` that is no call of the function at `a`: the rows stand in the order of the image.
+pub fn nbzs_calls_of(w: i64, c: i64, a: i64) -> i64 {
+    let mut k: i64 = c;
+    while k < nbzs_g(w, 3) {
+        if __mind_load_i64(nbzs_g(w, 5) + __mind_load_i64(nbzs_g(w, 4) + k * 8) * 8) != a {
+            return k;
+        }
+        k = k + 1;
+    }
+    k
+}
+// The first place behind `i` that is not in front of byte b.
+pub fn nbzs_places_of(w: i64, i: i64, b: i64) -> i64 {
+    let mut k: i64 = i;
+    while k < nbzs_g(w, 9) {
+        if __mind_load_i64(nbzs_g(w, 8) + k * 24) >= b {
+            return k;
+        }
+        k = k + 1;
+    }
+    k
+}
+// n bytes at `from` behind the new image; the answer is their place there. More bytes than the old image has are not
+// written: the length says it, and the old image stays.
+pub fn nbzs_put(w: i64, from: i64, n: i64) -> i64 {
+    let at: i64 = nbzs_g(w, 11);
+    if at + n <= nbzs_g(w, 1) {
+        let _c: i64 = nbzs_copy(nbzs_g(w, 10) + at, from, n);
+    }
+    let _l: i64 = nbzs_s(w, 11, at + n);
+    at
+}
+pub fn nbzs_copy(to: i64, from: i64, n: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < n {
+        __mind_store_i8(to + i, __mind_load_i8(from + i));
+        i = i + 1;
+    }
+    0
+}
+// The function of n bytes at `a` with the calls c0 to c1 and the places i0 to i1.
+pub fn nbzs_function(w: i64, a: i64, n: i64, c0: i64, c1: i64, i0: i64, i1: i64) -> i64 {
+    let old: i64 = nbzs_g(w, 0) + a;
+    let rows: i64 = __mind_alloc((c1 - c0 + i1 - i0 + 1) * 24);
+    let _r: i64 = nbzs_copy(rows, nbzs_g(w, 2) + c0 * 24, (c1 - c0) * 24);
+    let nc: i64 = c1 - c0;
+    let mut out: i64 = old;
+    let mut len: i64 = n;
+    if nbzs_taken(w, i0, i1) == 1 {
+        let copy: i64 = __mind_alloc(n + 32);
+        let _c: i64 = nbzs_copy(copy, old, n);
+        let all: i64 = nbzs_write(w, copy, n, a, i0, i1, rows, nc);
+        let node: i64 = __mind_load_i64(nbzs_g(w, 17) + (__mind_load_i32(nbzs_g(w, 7) + a * 4) - 1) * 8);
+        let short: String = nbag_packed(String { addr: copy, len: n, cap: n + 32 }, rows, 0, all, nbzs_g(w, 16), node);
+        if string_addr(short) != copy {
+            out = string_addr(short);
+            len = string_len(short);
+            let _g: i64 = nbzs_got(w, rows, nc, all);
+        }
+    }
+    let _p: i64 = nbzs_put(w, out, len);
+    let mut c: i64 = c0;
+    while c < c1 {
+        __mind_store_i64(nbzs_g(w, 12) + c * 8, __mind_load_i64(rows + (c - c0) * 24));
+        c = c + 1;
+    }
+    0
+}
+// 1 when one of the places i0 to i1 is taken.
+pub fn nbzs_taken(w: i64, i0: i64, i1: i64) -> i64 {
+    let mut i: i64 = i0;
+    let mut any: i64 = 0;
+    while i < i1 {
+        any = any | __mind_load_i64(nbzs_g(w, 8) + i * 24 + 8);
+        i = i + 1;
+    }
+    any
+}
+// The packed function goes behind the new image: the distances of its places, from the rows nc to `all`.
+pub fn nbzs_got(w: i64, rows: i64, nc: i64, all: i64) -> i64 {
+    let mut c: i64 = nc;
+    while c < all {
+        __mind_store_i64(__mind_load_i64(rows + c * 24 + 8) + 16, nbzs_g(w, 11) + __mind_load_i64(rows + c * 24));
+        c = c + 1;
+    }
+    0
+}
+// The taken places i0 to i1 in the copy of the function of n bytes at `a`, each with a row behind the nc rows of its calls:
+// the place of its distance, and the address of its three words. The answer is the count of all rows.
+pub fn nbzs_write(w: i64, copy: i64, n: i64, a: i64, i0: i64, i1: i64, rows: i64, nc: i64) -> i64 {
+    let mut c: i64 = nc;
+    let mut i: i64 = i0;
+    while i < i1 {
+        let place: i64 = nbzs_g(w, 8) + i * 24;
+        if __mind_load_i64(place + 8) == 1 {
+            let p: i64 = __mind_load_i64(place) - a;
+            if nbzs_place(copy, n, p, nbzs_g(w, 0) + a + p, i + 1) == 1 {
+                __mind_store_i64(rows + c * 24, p + 13);
+                __mind_store_i64(rows + c * 24 + 8, place);
+                c = c + 1;
+            }
+        }
+        i = i + 1;
+    }
+    c
+}
+// 1 when the block at p, which stands at `old` in the image too, has its new form. The address comes when all is in its
+// place (nbzs_ends): until then `mov rsi,NUMBER`, as long as the `lea`, and a `call` for the jump, for the packer.
+pub fn nbzs_place(copy: i64, n: i64, p: i64, old: i64, number: i64) -> i64 {
+    let len: i64 = nbzs_block(copy, n, p);
+    let behind: i64 = nbpc_word(copy, n, p + len);
+    let at: i64 = copy + p;
+    __mind_store_i32(at, 13027144);
+    __mind_store_i32(at + 3, number);
+    __mind_store_i8(at + 7, 186);
+    __mind_store_i32(at + 8, len - 76);
+    __mind_store_i8(at + 12, 232);
+    __mind_store_i32(at + 13, 0);
+    let _f: i64 = nbpc_fill(at + 17, len - 17);
+    if nbzc_site_ok(copy, n, p, old, number, behind) == 1 {
+        return 1;
+    }
+    let _b: i64 = nbpc_back(copy, n, p, old, len, behind);
+    nbdr_tell(nbdr_call(), p) * 0
+}
+// The routine and the rests behind the functions, and in each place the address of its rest and the distance.
+pub fn nbzs_ends(w: i64) -> i64 {
+    if nbzs_g(w, 11) > nbzs_g(w, 1) {
+        return 0;
+    }
+    let out: i64 = nbzs_g(w, 10);
+    let line: String = nbzb_line(string_new());
+    let _l: i64 = nbzs_s(w, 14, nbzs_put(w, string_addr(line), string_len(line)));
+    let mut i: i64 = 0;
+    while i < nbzs_g(w, 9) {
+        let old: i64 = nbzs_g(w, 0) + __mind_load_i64(nbzs_g(w, 8) + i * 24);
+        let at: i64 = __mind_load_i64(nbzs_g(w, 8) + i * 24 + 16);
+        if at > 0 {
+            let rest: i64 = nbzs_rest(w, i, old + 76, nbpr_i32(old + 8) - 38);
+            __mind_store_i8(out + at - 12, 141);
+            __mind_store_i8(out + at - 11, 53);
+            __mind_store_i32(out + at - 10, rest - at + 6);
+            __mind_store_i8(out + at - 1, 233);
+            __mind_store_i32(out + at, nbzs_g(w, 14) - at - 4);
+        }
+        i = i + 1;
+    }
+    0
+}
+// The place of the rest of len bytes at `from`, for place i. An `assert` of a function that was written into its callers
+// stands at many places with one line: equal rests stand one time.
+pub fn nbzs_rest(w: i64, i: i64, from: i64, len: i64) -> i64 {
+    let mut j: i64 = 0;
+    while j < i {
+        let place: i64 = nbzs_g(w, 8) + j * 24;
+        let at: i64 = __mind_load_i64(place + 16);
+        let old: i64 = nbzs_g(w, 0) + __mind_load_i64(place);
+        if at * nbpr_is(nbpr_i32(old + 8) - 38, len) > 0 {
+            if nbzc_equal(old + 76, from, len) == 1 {
+                return at - 6 + nbpr_i32(nbzs_g(w, 10) + at - 10);
+            }
+        }
+        j = j + 1;
+    }
+    nbzs_put(w, from, len)
+}
+// 1 when each place of the new image meets its routine (nb_stop_check.mind).
+pub fn nbzs_all_meet(w: i64) -> i64 {
+    let mut ok: i64 = 1;
+    let mut i: i64 = 0;
+    while i < nbzs_g(w, 9) {
+        let place: i64 = nbzs_g(w, 8) + i * 24;
+        let at: i64 = __mind_load_i64(place + 16);
+        if at > 0 {
+            ok = ok * nbzc_meets(nbzs_g(w, 10), nbzs_g(w, 11), at, nbzs_g(w, 0) + __mind_load_i64(place));
+        }
+        i = i + 1;
+    }
+    ok
+}
+// The calls and the functions stand at their new places.
+pub fn nbzs_move(w: i64) -> i64 {
+    let mut c: i64 = 0;
+    while c < nbzs_g(w, 3) {
+        __mind_store_i64(nbzs_g(w, 2) + c * 24, __mind_load_i64(nbzs_g(w, 12) + c * 8));
+        c = c + 1;
+    }
+    let mut f: i64 = 0;
+    while f < nbzs_g(w, 6) {
+        let start: i64 = nbzs_g(w, 5) + f * 8;
+        if __mind_load_i64(start) >= 0 {
+            __mind_store_i64(start, __mind_load_i32(nbzs_g(w, 7) + __mind_load_i64(start) * 4) - 1)
+        }
+        f = f + 1;
+    }
+    0
+}

@@ -125,6 +125,7 @@ def check_exec_retry(wd: pathlib.Path) -> int:
 
 _DATA = pathlib.Path(__file__).resolve().parent / "testdata"
 _FULL = b"// mind: native_opt = full\n"
+_OFF = b"//".ljust(len(_FULL) - 1) + b"\n"  # as long as _FULL: a failed assert names bytes of the source
 # table -> the least count of rows: names declared again with the other type (i64, f64) in every kind of block; the integer type of a value (width and sign) in every form; the scrutinee of a
 # match, which runs one time, and the type of its value inside of an expression; the cast of a u64 to f64 and of an f64 to a narrow integer; programs that need two of these at once; `/` and
 # `%` at every signed width, native only, and of numbers that the parser makes; a constant whose name a loop, a let, a match arm or a parameter takes; the operand of a unary `-` or `!`; the
@@ -307,28 +308,28 @@ def check_frame_block(wd) -> int:
 
 # The rules for loops: testdata/<folder>/*.mind -> the least count of programs. A program yes_* has another image without the rule of its folder, each other one the same, and refused_* has none. A first line `// args: ..` names the runs. The programs of LOOP_OTHER only have to give equal output: numbers in an address, an assert in
 # a callee, and a table that pays in a test build only.
-LOOP_FOLDERS, LOOP_OTHER = {"native_row_test": 53, "native_loop_fill": 42, "native_loop_keep": 48, "native_loop_ahead": 63, "native_masked_copy": 106, "native_loop_turn": 13, "native_print": 8}, ("yes_offset_", "yes_one_base", "call_assert", "no_light")
+LOOP_FOLDERS, LOOP_OTHER = {"native_row_test": 53, "native_loop_fill": 42, "native_loop_keep": 48, "native_loop_ahead": 63, "native_masked_copy": 106, "native_loop_turn": 13, "native_print": 8, "native_stop": 3}, ("yes_offset_", "yes_one_base", "call_assert", "no_light")
 # The first bytes of a block that reads a table (nb_table_bytes.mind, nb_masked_copy_bytes.mind), and the programs that have it: no other one has.
 LOOP_BLOCKS = {"f20f2cc0f20f58c1418b0483": ("native_loop_ahead/yes_blocks_", "native_masked_copy/yes_beside_fill"), "56574983bb20010000007421660fefc0": ("native_masked_copy/yes_",)}
 
 
-def loop_run(who, mark: bytes, wd: pathlib.Path, f: pathlib.Path):  # -> the image of program f, what the compiler says about functions that a check refused, and status and output of each run, or "no image", or "time-out"
+def loop_run(who, mark: bytes, wd: pathlib.Path, f: pathlib.Path):  # -> the image of program f, what the compiler says about functions that a check refused, and status, output and errors of each run, or "no image", or "time-out"
     text, first = seed_blob() + mark + f.read_bytes(), f.read_bytes().split(b"\n", 1)[0].decode()
     r = exec_run([str(who)], struct.pack("<qq", len(seed_blob()), len(text)) + text, capture_output=True, timeout=600)
-    said = sorted(set(re.findall(rb"opt\.(?:home\.image|print\.call|level\.off|dropped (?:home|slot|turn|call|move|form)|refused frame)[^\n]*", r.stderr)))
+    said = sorted(set(re.findall(rb"opt\.(?:home\.image|print\.call|stop\.call|level\.off|dropped (?:home|slot|turn|call|move|form)|refused frame)[^\n]*", r.stderr)))
     image = r.stdout if r.returncode == 0 and r.stdout[:4] == b"\x7fELF" else b""
-    p = wd / f"{pathlib.Path(who).stem}_{f.stem}_{len(mark)}.nat"
+    p = wd / f"{pathlib.Path(who).stem}_{f.stem}_{mark == _FULL}.nat"
     p.write_bytes(image)
     p.chmod(0o755)  # wd is a temporary folder of the caller
     try:
-        return image, said, not image and "no image" or [(e.returncode, e.stdout) for e in (exec_run([str(p), a], capture_output=True, timeout=60) for a in (first[9:].split() if first.startswith("// args: ") else "0"))]
+        return image, said, not image and "no image" or [(e.returncode, e.stdout, e.stderr) for e in (exec_run([str(p), a], capture_output=True, timeout=60) for a in (first[9:].split() if first.startswith("// args: ") else "0"))]
     except subprocess.TimeoutExpired:
         return image, said, "time-out"
 
 
 def loop_right(st, off, wd: pathlib.Path, f: pathlib.Path) -> bool:
     """Equal output and status with and without the rules, and the rule stands in the image when the name says so. A pass that a check refused is red."""
-    all_three = [loop_run(who, mark, wd, f) for who, mark in ((st, b"//\n"), (st, _FULL), (off, _FULL))]
+    all_three = [loop_run(who, mark, wd, f) for who, mark in ((st, _OFF), (st, _FULL), (off, _FULL))]
     images = [b"" if said else image for image, said, _ in all_three]
     if f.name.startswith("refused_") or not all(images):
         return f.name.startswith("refused_") and not any(images)
@@ -336,9 +337,9 @@ def loop_right(st, off, wd: pathlib.Path, f: pathlib.Path) -> bool:
 
 
 def proof_right(clean, st, blind, wd: pathlib.Path, f: pathlib.Path, fn: str) -> str:
-    """A fault in the final code: the proof alone gives fn back (fn `turn`: the check of the turned loop alone, each loop with the fault; `call`: the check of a place that prints; `refused`: the one of its distance, and there is no image) and that image is right. The answer is the other status or output that the fault gives without the proof (blind), or ""."""
-    want, (_, said, back), free = loop_run(clean, b"//\n", wd, f)[2], loop_run(st, _FULL, wd, f), loop_run(blind, _FULL, wd, f)[2]
-    alone = {s.rsplit(b" ", fn in ("turn", "call"))[0] for s in said} == {{"turn": b"opt.dropped turn", "call": b"opt.dropped call", "refused": b"opt.print.call"}.get(fn, f"opt.dropped home {fn}".encode())} and type(want) is type(free) is list and back == ("no image" if fn == "refused" else want)
+    """A fault in the final code: the proof alone gives fn back (fn `turn`: the check of the turned loop alone, each loop with the fault; `call`: the check of a place that prints or stops; `refused`: the one of its distance, and there is no image) and that image is right. The answer is the other status or output that the fault gives without the proof (blind), or ""."""
+    want, (_, said, back), free = loop_run(clean, _OFF, wd, f)[2], loop_run(st, _FULL, wd, f), loop_run(blind, _FULL, wd, f)[2]
+    alone = {s.rsplit(b" ", fn in ("turn", "call"))[0] for s in said} == {{"turn": b"opt.dropped turn", "call": b"opt.dropped call", "refused": b"opt.stop.call" if f.parent.name == "native_stop" else b"opt.print.call"}.get(fn, f"opt.dropped home {fn}".encode())} and type(want) is type(free) is list and back == ("no image" if fn == "refused" else want)
     return "; ".join(f"status {b[0]} for {a[0]}" if a[0] != b[0] else "other output" for a, b in zip(want, free) if alone and a != b)
 
 

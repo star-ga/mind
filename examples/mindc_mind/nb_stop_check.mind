@@ -1,0 +1,65 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The two readings of nb_stop_call.mind. Both take the block of the emitter, as it stands in the image before the step, for
+// the truth, and read the bytes that the step wrote.
+// PART RULE: std, intrinsics and other parts only.
+
+import std.string;
+import nb_opt_pack_read;
+import nb_print_call;
+import nb_stop_bytes;
+import nb_table_bytes;
+
+// 1 when the place at p of the function of n bytes has the form for the packer, for the block at `old`: `mov rsi,number`,
+// `mov edx,` the length of the rest, a call, `nop` up to the end of the block, and behind it what stood there.
+pub fn nbzc_site_ok(base: i64, n: i64, p: i64, old: i64, number: i64, behind: i64) -> i64 {
+    let at: i64 = base + p;
+    let line: i64 = nbpr_i32(old + 8);
+    let first: i64 = nbpr_is(__mind_load_i32(at) & 16777215, 13027144) * nbpr_is(nbpr_i32(at + 3), number);
+    let second: i64 = nbpr_is(nbpr_byte(at + 7), 186) * nbpr_is(nbpr_i32(at + 8), line - 38);
+    first * second * nbpc_site_ok(base, n, p + 12, 26 + line, behind)
+}
+
+// 1 when the place whose distance stands at `at` of the finished image of n bytes does the work of the block at `old`.
+pub fn nbzc_meets(base: i64, n: i64, at: i64, old: i64) -> i64 {
+    if nbpr_byte(base + at - 1) != 233 {
+        return 0;
+    }
+    let to: i64 = at + 4 + nbpr_i32(base + at);
+    if to < 0 {
+        return 0;
+    }
+    if nbtc_is(base, n, to, nbzb_line(string_new())) == 0 {
+        return 0;
+    }
+    nbzc_rest(base, n, at, old)
+}
+// 1 when `lea rsi` and `mov edx` in front of the jump lead to the rest of the line of the block, all of its bytes.
+pub fn nbzc_rest(base: i64, n: i64, at: i64, old: i64) -> i64 {
+    let len: i64 = nbpr_i32(old + 8) - 38;
+    let form: i64 = nbpr_is(__mind_load_i32(base + at - 13) & 16777215, 3509576) * nbpr_is(nbpr_byte(base + at - 6), 186);
+    if form * nbpr_is(nbpr_i32(base + at - 5), len) == 0 {
+        return 0;
+    }
+    let rest: i64 = at - 6 + nbpr_i32(base + at - 10);
+    if rest < 0 {
+        return 0;
+    }
+    if rest + len > n {
+        return 0;
+    }
+    nbzc_equal(base + rest, old + 76, len)
+}
+// 1 when the len bytes at a and at b are equal.
+pub fn nbzc_equal(a: i64, b: i64, len: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < len {
+        if nbpr_byte(a + i) != nbpr_byte(b + i) {
+            return 0;
+        }
+        i = i + 1;
+    }
+    1
+}
