@@ -354,9 +354,12 @@ pub fn nbat_line(buf: i64, rec: i64, places: i64) -> String {
     nb_push(nbat_bytes(nb_le(a7, 8250, 2), buf, lo, __mind_load_i64(rec + 24)), 10)
 }
 
-// The stop at its place in the function of `lcell`, counted for the step that takes it out (nb_stop_call.mind).
+// The stop at its place in the function of `lcell`, counted for the step that takes it out (nb_stop_call.mind). A stop
+// with no line (a record that begins with -1) stays at its place, so it does not count.
 pub fn nbat_made(code: String, buf: i64, rec: i64, lcell: i64) -> String {
-    let _m: i64 = nbzm_made(lcell, 1);
+    if __mind_load_i64(rec) >= 0 {
+        let _m: i64 = nbzm_made(lcell, 1);
+    }
     nbat_trap(code, buf, rec, __mind_load_i64(lcell + 184))
 }
 // write(2, the line, its length), then exit_group(77). The line stands behind the code:
