@@ -1,0 +1,48 @@
+// How much does the search for a value that stands again cost (nbob_fn_body, nb_opt_base.mind)? A body of 64 statements
+// `t = x * c + y * d + ..`, 12 products each and no value two times: the pass has nothing to name. The memory that it takes
+// counts its work, because each search over the statements writes a copy of them. With one search for each value (23 in a
+// statement) it took 23,400 bytes for a statement, with the table in front of the search (nbob_once) 3,400. The limit is
+// 8,192. The exit status is 3: the body stays as it is, and the work is below the limit.
+import nb_opt_base;
+
+fn leaf(kind: i64, lo: i64, value: i64) -> i64 {
+    let e: i64 = nbl_with(nbl_ident(lo, lo + 1), 0, kind);
+    let v: i64 = nbl_with(nbl_with(e, 3, value), 4, (kind == ast_int_lit()) as i64);
+    nbl_with(v, 7, 64)
+}
+fn two(op: i64, a: i64, b: i64) -> i64 {
+    nbl_with(nbl_with(nbl_with(leaf(ast_binop(), 0, 0), 3, a), 4, b), 6, op)
+}
+// The statement `t = x * c + y * (c + 1) + ..`: the numbers from c on.
+fn line(c: i64) -> i64 {
+    let mut sum: i64 = two(op_mul(), leaf(ast_ident(), 1, 0), leaf(ast_int_lit(), 0, c));
+    for i in 1..12 {
+        sum = two(op_add(), sum, two(op_mul(), leaf(ast_ident(), 1 + i % 2, 0), leaf(ast_int_lit(), 0, c + i)));
+    }
+    let s: i64 = nbl_with(leaf(ast_assign(), 0, 0), 5, sum);
+    nbl_with(s, 3, leaf(ast_ident(), 0, 0))
+}
+// The bytes that the pass takes for n statements, or -1 when it changes the body.
+fn work(buf: i64, n: i64) -> i64 {
+    let list: i64 = __mind_alloc(n * 8);
+    for i in 0..n {
+        __mind_store_i64(list + i * 8, line(2 + i * 12))
+    }
+    let head: i64 = nbl_with(nbl_ident(0, n * 80), 0, ast_block());
+    let body: i64 = nbl_with(nbl_with(head, 3, list), 6, n);
+    let from: i64 = __mind_alloc(8);
+    let new: i64 = nbob_fn_body(buf, nbl_ident(0, 1), 0, body);
+    let to: i64 = __mind_alloc(8);
+    if new != body {
+        return 0 - 1;
+    }
+    to - from
+}
+
+fn main() -> i64 {
+    let buf: i64 = __mind_alloc(16);
+    __mind_store_i64(buf, 7960948);
+    let bytes: i64 = work(buf, 64);
+    print(bytes);
+    (bytes > 0) as i64 + 2 * (bytes < 64 * 8192) as i64
+}

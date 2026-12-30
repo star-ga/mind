@@ -512,6 +512,16 @@
      "old": "    if (nblc_f(b, 0) != k) + (nblc_f(a, 6) != nblc_f(b, 6)) > 0 {\n",
      "new": "    if nblc_f(b, 0) != k {\n",
      "red": ["home_again_full"], "value": "direct: exit=", "green": ["home_again_off", "home_frem_full"]},
+    # again_unasked: the table in front of the search says of a value with two places that it has one, so it gets no name. again_stale:
+    # the statements with the new name do not go into the table, so a value that they hold two times is not found.
+    {"id": "again_unasked", "file": "nb_opt_base_sum.mind", "family": "homes",
+     "old": "    if n > 2 {\n        return 0;\n    }\n    (all != 2 * nbob_unit(key)) as i64\n",
+     "new": "    if n > 2 {\n        return 0;\n    }\n    1\n",
+     "red": ["home_again_full"], "value": "objdump has", "right": True, "green": ["home_again_off", "home_frem_full"]},
+    {"id": "again_stale", "file": "nb_opt_base_sum.mind", "family": "homes",
+     "old": "    nbob_key_in(buf, tab, old, n, 0 - 1) + nbob_key_in(buf, tab, new, n, 1)\n",
+     "new": "    nbob_key_in(buf, tab, old, n, 0 - 1) + nbob_key_in(buf, tab, new, n, 0)\n",
+     "red": ["home_again_full"], "value": "objdump has", "right": True, "green": ["home_again_off", "home_frem_full"]},
     {"id": "quotient_late_said", "with": "quotient_late", "file": "nb_opt_base_check.mind", "family": "homes",
      "old": "pub fn nboc_test_mode() -> i64 {\n    0\n",
      "new": "pub fn nboc_test_mode() -> i64 {\n    1\n",
