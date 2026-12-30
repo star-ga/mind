@@ -10,10 +10,27 @@
 //! `m3r_operand_rules` in tools/mic3_reader/m3r_strict.mind.
 
 use super::IrVerifyError;
-use crate::ir::{Instr, instr_bodies};
+use crate::ir::{Instr, has_bodies, instr_bodies};
 
 /// Check the literal fields of `instr`, the record `instr_index` of its stream.
+#[inline]
 pub(crate) fn check_literals(instr_index: usize, instr: &Instr) -> Result<(), IrVerifyError> {
+    // Four kinds have a rule, and a walk asks for each record.
+    let has_rule = matches!(
+        instr,
+        Instr::Conv2d { .. }
+            | Instr::Conv2dGradInput { .. }
+            | Instr::Conv2dGradFilter { .. }
+            | Instr::Gather { .. }
+    );
+    if !has_rule {
+        debug_assert!(check_literals_of_kind(instr_index, instr).is_ok());
+        return Ok(());
+    }
+    check_literals_of_kind(instr_index, instr)
+}
+
+fn check_literals_of_kind(instr_index: usize, instr: &Instr) -> Result<(), IrVerifyError> {
     let zero = |h: &usize, w: &usize| *h == 0 || *w == 0;
     let message = match instr {
         #[rustfmt::skip]
@@ -40,7 +57,8 @@ pub(crate) fn check_literals(instr_index: usize, instr: &Instr) -> Result<(), Ir
 /// [`check_literals`] for each record of the streams inside `instrs`. The
 /// records of `instrs` itself are the caller's.
 pub(crate) fn check_nested_literals(instrs: &[Instr]) -> Result<(), IrVerifyError> {
-    for body in instrs.iter().flat_map(instr_bodies) {
+    let with_body = instrs.iter().filter(|instr| has_bodies(instr));
+    for body in with_body.flat_map(instr_bodies) {
         for (instr_index, instr) in body.iter().enumerate() {
             check_literals(instr_index, instr)?;
         }

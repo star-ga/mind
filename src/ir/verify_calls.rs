@@ -77,8 +77,10 @@ fn validate_intrinsic_arity(instrs: &[Instr]) -> Result<(), IrVerifyError> {
         }
         // `instr_bodies` is the one list of body-carrying variants (function
         // bodies, while, if, region), so a new variant cannot be missed here.
-        for body in super::instr_bodies(instr) {
-            validate_intrinsic_arity(body)?;
+        if super::has_bodies(instr) {
+            for body in super::instr_bodies(instr) {
+                validate_intrinsic_arity(body)?;
+            }
         }
     }
     Ok(())
