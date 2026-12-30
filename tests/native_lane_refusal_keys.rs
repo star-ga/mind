@@ -334,7 +334,7 @@ fn every_lane_key_has_a_fixture_row_or_an_unreachable_entry() {
 
 #[cfg(all(feature = "std-surface", target_os = "linux", target_arch = "x86_64"))]
 mod build {
-    use super::lane_build::{EXTERN_MARK, SUMS_MARK, build, lane_fault};
+    use super::lane_build::{build, lane_fault, mark_of};
     use super::{EARLIER, ROWS, fixture_path};
 
     /// The program of a key that the check of the source stops first is refused by that code.
@@ -366,11 +366,7 @@ mod build {
             let path = fixture_path(row.key);
             let source = std::fs::read_to_string(&path)
                 .unwrap_or_else(|e| panic!("read {}: {e}", path.display()));
-            let mark = match row.key {
-                "lane.extern.compiler_unmarked" => None,
-                "lane.source.sum_payload" => Some(SUMS_MARK),
-                key => key.starts_with("lane.extern.").then_some(EXTERN_MARK),
-            };
+            let mark = mark_of(row.key);
             let refused = build(&source, mark);
             errors.extend(lane_fault(row.key, &refused));
             let control = build(&source.replacen(row.refused, row.control, 1), mark);

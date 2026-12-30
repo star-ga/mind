@@ -8,7 +8,8 @@
 //! the closed-table admission; the row's control removes the block, so the
 //! committed seed (which cannot lower an extern) never sees one. The
 //! `lane.extern.compiler_unmarked` row keeps the lane marker alone. The row of the
-//! payload of an `Option` has `nbsums01` in the same way.
+//! payload of an `Option` has `nbsums01` in the same way, and the row of the ambiguous
+//! call, whose control builds an `array`, has `nblist01`.
 
 #![cfg(unix)]
 
@@ -17,8 +18,19 @@ use std::os::unix::fs::PermissionsExt;
 use std::process::Command;
 
 const MARK: &[u8] = b"\x48\xb8nblane02";
-pub const EXTERN_MARK: &[u8] = b"\x48\xb8nbextc01";
-pub const SUMS_MARK: &[u8] = b"\x48\xb8nbsums01";
+const EXTERN_MARK: &[u8] = b"\x48\xb8nbextc01";
+const LISTS_MARK: &[u8] = b"\x48\xb8nblist01";
+const SUMS_MARK: &[u8] = b"\x48\xb8nbsums01";
+
+/// The mark that the compiler of the row `key` has beside the lane marker.
+pub fn mark_of(key: &str) -> Option<&'static [u8]> {
+    match key {
+        "lane.call.ambiguous" => Some(LISTS_MARK),
+        "lane.extern.compiler_unmarked" => None,
+        "lane.source.sum_payload" => Some(SUMS_MARK),
+        _ => key.starts_with("lane.extern.").then_some(EXTERN_MARK),
+    }
+}
 
 pub struct Built {
     pub code: Option<i32>,
