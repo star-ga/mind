@@ -37,9 +37,9 @@ fn c_show(c: C) -> i64 { print(c.m); return c.n; }
 fn main() -> i64 { let c = C { n: 5, m: 2 }; print("v ", c.show()); return 0; }
 
 === function_of_another_file | once print_order | can write
-import lib;
-fn main() -> i64 { print("a ", lib.far(1)); return 0; }
---- lib
+import tools;
+fn main() -> i64 { print("a ", tools.far(1)); return 0; }
+--- tools
 pub fn far(x: i64) -> i64 { print(x); return x; }
 
 === function_of_a_file_in_a_folder | once print_order | can write
