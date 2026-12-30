@@ -40,8 +40,13 @@ impl Stores<'_> {
         };
         if is_float(place) && self.other_class(place, found) {
             let (of, to) = (render_type(of), render_type(place));
+            let from = match found {
+                Ty::Is(ty) | Ty::Free(ty) => render_type(ty),
+                _ => "i64".to_string(),
+            };
             let text = format!(
-                "a `{of}` takes a value of type `{to}`, and this value is none; write `(..) as {to}`"
+                "a `{of}` takes a value of type `{to}`, and this value has the type `{from}`; \
+                 write `(..) as {to}`"
             );
             self.report_word((value, found), Some(place), text);
         }
