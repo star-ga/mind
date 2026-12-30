@@ -309,7 +309,7 @@ pub fn nblv_apart(l: i64, full: i64) -> i64 {
         }
         run = run + 1;
     }
-    nblv_early(l)
+    nblv_early(l) + nblv_even(l)
 }
 
 // One use, whose row is `r`, with the slots that are live behind it in `now`.
@@ -359,7 +359,31 @@ pub fn nblv_early(l: i64) -> i64 {
     0
 }
 
-// 1 when the slots d and e hold values at the same time.
-pub fn nblv_meet(l: i64, d: i64, e: i64) -> i64 {
-    nblv_has(nblv_beside(l, d), e) | nblv_has(nblv_beside(l, e), d)
+// Two slots meet when one of them is live where the other is written. Say it for both.
+pub fn nblv_even(l: i64) -> i64 {
+    let m: i64 = nblv_get(l, 48);
+    let mut d: i64 = 1;
+    while d <= m {
+        let beside: i64 = nblv_beside(l, d);
+        let mut i: i64 = 0;
+        while i < nblv_get(l, 56) {
+            let mut v: i64 = __mind_load_i64(beside + i * 8);
+            let mut e: i64 = i * 60;
+            while v > 0 {
+                if v % 256 == 0 {
+                    v = v / 256;
+                    e = e + 8;
+                } else {
+                    if v % 2 == 1 {
+                        let _p: i64 = nblv_put(nblv_beside(l, e), d);
+                    }
+                    v = v / 2;
+                    e = e + 1;
+                }
+            }
+            i = i + 1;
+        }
+        d = d + 1;
+    }
+    0
 }

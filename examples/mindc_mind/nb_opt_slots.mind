@@ -213,7 +213,7 @@ pub fn nbsl_places(l: i64, t: i64, slots: i64) -> i64 {
     let mut most: i64 = 0;
     while i < count {
         let d: i64 = __mind_load_i64(order + i * 8);
-        let p: i64 = nbsl_lowest(l, order, i, place, taken, d);
+        let p: i64 = nbsl_lowest(l, place, taken, d);
         __mind_store_i64(place + d * 8, p);
         if p > most {
             most = p;
@@ -259,16 +259,28 @@ pub fn nbsl_order(l: i64, m: i64, order: i64) -> i64 {
     i
 }
 
-// The lowest place for the slot d that none of the first `count` slots of the order has which holds a value at the
-// same time.
-pub fn nbsl_lowest(l: i64, order: i64, count: i64, place: i64, taken: i64, d: i64) -> i64 {
-    let mut j: i64 = 0;
-    while j < count {
-        let e: i64 = __mind_load_i64(order + j * 8);
-        if nblv_meet(l, d, e) == 1 {
-            __mind_store_i64(taken + __mind_load_i64(place + e * 8) * 8, d)
+// The lowest place for the slot d that no slot has which holds a value at the same time. `place` is 0 for a slot that has none
+// yet. Only the slots that d meets are asked (nblv_even).
+pub fn nbsl_lowest(l: i64, place: i64, taken: i64, d: i64) -> i64 {
+    let beside: i64 = nblv_beside(l, d);
+    let words: i64 = nblv_get(l, 56);
+    let mut i: i64 = 0;
+    while i < words {
+        let mut v: i64 = __mind_load_i64(beside + i * 8);
+        let mut e: i64 = place + i * 60 * 8;
+        while v > 0 {
+            if v % 256 == 0 {
+                v = v / 256;
+                e = e + 64;
+            } else {
+                if v % 2 == 1 {
+                    __mind_store_i64(taken + __mind_load_i64(e) * 8, d)
+                }
+                v = v / 2;
+                e = e + 8;
+            }
         }
-        j = j + 1;
+        i = i + 1;
     }
     let mut p: i64 = 1;
     while __mind_load_i64(taken + p * 8) == d {
