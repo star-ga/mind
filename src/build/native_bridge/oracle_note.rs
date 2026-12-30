@@ -55,13 +55,13 @@ pub(super) fn beside<R>(
         // The note is the hash of the source, so the trace hash waits for a compiler that writes one.
         let run = compile(std_sources);
         let wrote = note(&run).is_some_and(|(kind, _)| kind == 1);
-        let short = wrote.then(|| reached::shorten(std_sources, user_region));
+        let short = wrote.then(|| reached::shorten(std_sources, user_region, &own_functions(user)));
         let hash = short
             .flatten()
             .and_then(|s| hashed(Some(&s), user, || ()).1);
         return (run, hash);
     }
-    let short = reached::shorten(std_sources, user_region);
+    let short = reached::shorten(std_sources, user_region, &own_functions(user));
     let alone = short.as_ref().filter(|short| own && short.kept == 0);
     let Some(alone) = alone else {
         return hashed(short.as_ref(), user, || compile(std_sources));
@@ -172,6 +172,15 @@ pub fn oracle_trace_hash(std_sources: &[Vec<u8>], user: &Module) -> Result<[u8; 
     trace_hash(std_sources, user, &BTreeSet::new())
 }
 
+/// The names of the functions of `user`: each takes the place of a std function with its name.
+fn own_functions(user: &Module) -> Vec<String> {
+    let name = |item: &Node| match item {
+        Node::FnDef(f, _) => Some(f.name.clone()),
+        _ => None,
+    };
+    user.items.iter().filter_map(name).collect()
+}
+
 /// [`oracle_trace_hash`] of std texts without the functions `gone`: no hash when the user functions
 /// reach one of them. A std function whose name the user takes leaves the value of a pruned one behind:
 /// a program with a trace hash calls no std function, so none of them means it.
@@ -180,14 +189,7 @@ fn trace_hash(
     user: &Module,
     gone: &BTreeSet<String>,
 ) -> Result<[u8; 32], String> {
-    let roots: Vec<String> = user
-        .items
-        .iter()
-        .filter_map(|item| match item {
-            Node::FnDef(fd, _) => Some(fd.name.clone()),
-            _ => None,
-        })
-        .collect();
+    let roots = own_functions(user);
     let mut combined = Module::default();
     for (i, src) in std_sources.iter().enumerate() {
         let text = std::str::from_utf8(src).map_err(|e| format!("std seed {i}: {e}"))?;

@@ -97,12 +97,41 @@ fn the_short_way_gives_the_hash_of_the_whole_std() {
     ] {
         let text = format!("fn main() -> i64 {{\n    {body}\n}}\n");
         let user = crate::parser::parse(&text).expect("the program parses");
-        let short = super::reached::shorten(&std, text.as_bytes()).expect("the short texts");
+        let short = super::reached::shorten(&std, text.as_bytes(), &[]).expect("the short texts");
         let size: usize = short.hashed.iter().map(Vec::len).sum();
         assert!(size < most, "{body}: {size} of {whole} bytes stay");
         let hash = oracle_trace_hash(&std, &user).expect("the whole std");
         assert_eq!(oracle_trace_hash(&short.hashed, &user), Ok(hash), "{body}");
         assert!(seen.insert(hash), "two programs with one hash: {body}");
+    }
+}
+
+/// The program has a function with the name of a std one: nothing that it reaches calls that name with
+/// other arguments, so there is a hash. It is the one beside a std that has another name there.
+// Mutant: the body of the std function counts as reached.
+#[test]
+fn an_own_function_with_a_name_of_std_reaches_no_std() {
+    let modules = super::super::frozen_std_seed_modules();
+    let std = super::super::seed::std_seed_sources(&modules).expect("std texts");
+    let renamed = |text: &Vec<u8>| {
+        let text = std::str::from_utf8(text).expect("a text");
+        text.replace("vec_len", "vec_lex").into_bytes()
+    };
+    let renamed: Vec<Vec<u8>> = std.iter().map(renamed).collect();
+    for (parameters, arguments, whole) in [
+        ("a: i64", "1", true),
+        ("a: i64, b: i64, c: i64", "1, 2, 3", false),
+    ] {
+        let text = format!(
+            "pub fn vec_len({parameters}) -> i64 {{\n    return a;\n}}\nfn main() -> i64 {{\n    return vec_len({arguments});\n}}\n"
+        );
+        let user = crate::parser::parse(&text).expect("the program parses");
+        let (_, early) = beside(&std, (text.as_bytes(), &user), false, |_| (), |()| None);
+        let right = oracle_trace_hash(&renamed, &user).expect("no function of that name");
+        assert_eq!(early, Some(right), "{arguments}");
+        // The control: beside the whole std a call with another count has no hash.
+        let reference = oracle_trace_hash(&std, &user);
+        assert_eq!(reference.is_ok(), whole, "{arguments}: {reference:?}");
     }
 }
 
@@ -202,7 +231,8 @@ fn a_function_stays_with_all_that_it_calls() {
     let std = &b"#[protection]\npub fn a_top(n: i64) -> i64 {\n    low(n)\n}\n\nfn low(n: i64) -> i64 {\n    n // far(n)\n}\n\n\
         // a_far\nfn far(n: i64) -> i64 {\n    n\n}\nconst K: i64 = 3;\n"[..];
     let short = |program: &str| {
-        let short = super::reached::shorten(&[std.to_vec()], program.as_bytes()).expect("a text");
+        let short =
+            super::reached::shorten(&[std.to_vec()], program.as_bytes(), &[]).expect("a text");
         let text = |texts: Vec<Vec<u8>>| String::from_utf8(texts.concat()).expect("text");
         (text(short.hashed), text(short.compiled))
     };
@@ -246,7 +276,7 @@ fn a_function_stays_with_all_that_it_calls() {
 #[test]
 fn a_call_of_what_went_gives_no_hash() {
     let std = [WHOLE.as_bytes().to_vec()];
-    let short = super::reached::shorten(&std, USER.as_bytes()).expect("the short texts");
+    let short = super::reached::shorten(&std, USER.as_bytes(), &[]).expect("the short texts");
     let hash = |text: &str| {
         let user = crate::parser::parse(text).expect("the program parses");
         super::trace_hash(&short.hashed, &user, &short.gone).is_ok()
