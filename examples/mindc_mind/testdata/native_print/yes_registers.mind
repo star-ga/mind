@@ -1,0 +1,40 @@
+// Fourteen numbers live over the prints of a loop, more than there are registers: a print writes rcx and r11, so none of them
+// may stand there. No other function prints, and no operation of the loop needs a register for itself. Behind the loop each
+// number is printed two times: one that lives in a slot is loaded again for the second time.
+fn many(n: i64, p: i64) -> i64 {
+    let mut a: i64 = p + 1;
+    let mut b: i64 = p + 2;
+    let mut c: i64 = p + 3;
+    let mut d: i64 = p + 4;
+    let mut e: i64 = p + 5;
+    let mut f: i64 = p + 6;
+    let mut g: i64 = p + 7;
+    let mut h: i64 = p + 8;
+    let mut j: i64 = p + 9;
+    let mut k: i64 = p + 10;
+    let mut l: i64 = p + 11;
+    let mut m: i64 = p + 12;
+    let mut i: i64 = 0;
+    while i < n {
+        a = a + b;
+        b = b ^ c;
+        c = c + d;
+        d = d ^ e;
+        print("t");
+        e = e + f;
+        f = f ^ g;
+        g = g + h;
+        h = h ^ j;
+        j = j + k;
+        k = k ^ l;
+        l = l + m;
+        m = m ^ a;
+        print(a);
+        i = i + 1;
+    }
+    print(a, a, b, b, c, c, d, d, e, e, f, f, g, g, h, h, j, j, k, k, l, l, m, m);
+    a + b + c + d + e + f + g + h + j + k + l + m
+}
+fn main() -> i64 {
+    many(9, 20) & 63
+}

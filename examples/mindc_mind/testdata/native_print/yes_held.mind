@@ -1,0 +1,46 @@
+// Values in registers over a print: integers and f64 that live on behind it, in a loop. A print writes rax, rcx and r11, so no
+// value may stand in rcx or r11 there.
+fn ints(a: i64, b: i64, c: i64, d: i64, n: i64) -> i64 {
+    let mut s: i64 = 0;
+    let mut t: i64 = 1;
+    let mut u: i64 = 2;
+    let mut v: i64 = 3;
+    let mut w: i64 = 4;
+    let mut x: i64 = a;
+    let mut y: i64 = b;
+    let mut z: i64 = c;
+    let mut i: i64 = 0;
+    while i < n {
+        x = x * 3 + i;
+        y = y ^ x;
+        z = z + y - d;
+        print("i=", i, "\n");
+        t = t + x;
+        u = u ^ y;
+        v = v + z;
+        w = w * 5 + t;
+        print(x + y);
+        s = s + x * y + z + t * u - v * w;
+        i = i + 1;
+    }
+    print(s, t, u, v, w, x, y, z);
+    s + t + u + v + w + x + y + z
+}
+fn floats(a: f64, b: f64, n: i64) -> i64 {
+    let mut s: f64 = a;
+    let mut t: f64 = b;
+    let mut i: i64 = 0;
+    while i < n {
+        s = s * 1.5 + t;
+        print("s");
+        t = t - 0.25;
+        print((s * 1000.0) as i64);
+        i = i + 1;
+    }
+    (s * 8.0 + t) as i64
+}
+fn main() -> i64 {
+    print(ints(3, 5, 7, 11, 7));
+    print(floats(1.0, 2.0, 9));
+    0
+}

@@ -1,0 +1,11 @@
+// More arguments than a call has rows of its own: 26 texts and numbers in one print, two times, and in a function that goes in place.
+fn line(a: i64) {
+    print("a", a, "b", a + 1, "c", a + 2, "d", a + 3, "e", a + 4, "f", a + 5, "g", a + 6, "h", a + 7, "i", a + 8, "j", a + 9, "k", a + 10, "l", a + 11, "m", a + 12);
+}
+fn main() -> i64 {
+    let k: i64 = 4;
+    print("n", k, "o", k + 1, "p", k + 2, "q", k + 3, "r", k + 4, "s", k + 5, "t", k + 6, "u", k + 7, "v", k + 8, "w", k + 9, "x", k + 10, "y", k + 11, "z", k + 12);
+    line(30);
+    line(50);
+    0
+}

@@ -1,0 +1,38 @@
+// A print in an `if`, in a loop in a loop, in the arm of a match, in both ways of a branch and behind an early return.
+fn sign(x: i64) -> i64 {
+    match x % 3 {
+        0 => { print("zero ", x); 1 }
+        1 => { print("one ", x); 2 }
+        _ => { print("other ", x); 3 }
+    }
+}
+fn walk(n: i64) -> i64 {
+    let mut s: i64 = 0;
+    let mut i: i64 = 0;
+    while i < n {
+        let mut j: i64 = 0;
+        while j < i {
+            if (i + j) % 2 == 0 {
+                print(i * 10 + j);
+                s = s + 1;
+            } else {
+                print("-");
+                s = s + 100;
+            }
+            j = j + 1;
+        }
+        if i == 5 {
+            print("\nout\n");
+            return s;
+        }
+        i = i + 1;
+    }
+    print("end\n");
+    s
+}
+fn main() -> i64 {
+    print(sign(3) * 100 + sign(4) * 10 + sign(5));
+    print(walk(4));
+    print(walk(9));
+    0
+}

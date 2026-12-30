@@ -1,0 +1,14 @@
+// One routine alone, the one for texts.
+fn say(n: i64) {
+    let mut i: i64 = 0;
+    while i < n {
+        print("text ");
+        i = i + 1;
+    }
+    print("end\n");
+}
+fn main() -> i64 {
+    say(3);
+    say(0);
+    7
+}

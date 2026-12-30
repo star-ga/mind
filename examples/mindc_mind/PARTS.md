@@ -157,16 +157,28 @@ buckets (`nbx_version_*`, `nbx_same_version`, `nbx_row_unversioned`,
 
 ## The print part (0.10.3)
 
-`nb_print.mind` lowers the builtin `print` statement on the native backend: one
-raw `write(1, ..)` per string literal, and per integer or bool argument one write
-of the signed decimal and one of `"\n"`, the bytes and writes of the MLIR
-route's runtime. `main.mind` keeps one hook in `nb_expr`'s call arm. Its mark
+`nb_print.mind` lowers the builtin `print` statement on the native backend: the
+bytes of each text, and per integer or bool argument the signed decimal and
+`"\n"`, as the MLIR route's runtime writes them. All bytes go out: where a write takes a
+part of them (a pipe with a slow reader) or a signal cuts it, the rest is written again.
+`main.mind` keeps one hook in `nb_expr`'s call arm. Its mark
 `nb_cap_native_print_v1` ("nbprint1") is what `src/build/native_bridge/seed.rs`
 reads before the lane admits `print`. The value-home helpers it needs
 (`nb_plan_reg`, `nb_val_load_rax`, `nb_val_store_rax`) moved to
 `nb_emit_core.mind`, and `ast_str_lit` moved to `nb_ast.mind`, unchanged.
 The stdout table is `testdata/native_lane_values/print_*.mind`, run by
 `native_lane_value_shapes_smoke.py` on both routes.
+
+`nb_print_bytes.mind` holds the machine code: a block of constant bytes for a text and one for
+a number. Each writes rax, rcx, r11 and the flags, and nothing else that a caller can hold. The
+emitter writes the block at each place that prints, and the readers of the machine code take it
+for one instruction (`nbtc_known`; its registers: `nbhd_block`, `nb_opt_home_blocks.mind`), so a
+function that prints keeps its register homes. `nb_print_call.mind` then makes a call of each
+block of the finished function, at both levels, and puts each routine that is called behind the
+last function, one time. Two checks read the result: a place that is not right keeps its block
+(`opt.dropped call PLACE`), and a call that does not come to its routine refuses the image
+(`opt.print.call`). The programs are in `testdata/native_print`, the planted faults in
+`testdata/LOOPS.tsv`.
 
 ## Constant array elements (0.10.4)
 
@@ -615,9 +627,10 @@ line every program builds to the same bytes as before the parts existed.
   through the checks of that level, and the build goes on. The compiler writes the key of the
   check and `opt.level.off NAME` on stderr. `mindc build` prints the number and the names,
   and with `--verbose` also the number 0. A row of the tests with such a line is red, so the
-  number is 0 for all programs that we hold. Two refusals have no way back:
-  `opt.home.image` (the final code is not proven; in a test compiler alone, else `opt.dropped home`) and `opt.inline.source`
-  (a rewrite changed the declared body, so the form of the level Off is lost too).
+  number is 0 for all programs that we hold. Three refusals have no way back:
+  `opt.home.image` (the final code is not proven; in a test compiler alone, else `opt.dropped home`), `opt.inline.source`
+  (a rewrite changed the declared body, so the form of the level Off is lost too) and `opt.print.call` (a call does not
+  come to its routine, `nb_print_call.mind`).
 - `nb_opt_drop.mind`: the line `opt.dropped RULE PLACE` for a rule for loops (`rows`, `fill`, `keep`, `test`, `turn`)
   whose second reading says no: the function keeps the text as written. And for the register homes: `home` when
   the proof refuses the final code, `slot` when it does not know an instruction of it: the function keeps its
@@ -645,7 +658,7 @@ line every program builds to the same bytes as before the parts existed.
   the form of `nb_table_find.mind` and the factor passes a test; else the loop fills it. `nb_opt_cols_check_fill.mind`: the
   second reading of both ways.
 - The programs of the rules for loops stand in `testdata/native_row_test`, `native_loop_fill`,
-  `native_loop_keep`, `native_loop_ahead` and `native_loop_turn`.
+  `native_loop_keep`, `native_loop_ahead`, `native_loop_turn` and `native_print`.
   `check_loops` of `_native_rows.py` runs them, called by `self_host_native_shadow_scope_smoke.py`: equal output with and
   without the directive, and the image shows if the rule fired (`yes_*`, `no_*`). `testdata/LOOPS.tsv` has two planted
   faults for each folder. A new folder needs its least count in `LOOP_FOLDERS` and its rows in that file.
@@ -781,7 +794,8 @@ its slot, the final form follows the plan. `nb_opt_home_check.mind` proves the p
 
 - `nb_opt_home_read.mind`: a second reader of the machine code. It shares nothing with the emitters, the plan
   or the reader of the plan. For each instruction it says which registers and flags are read and which are written.
-- `nb_opt_home_term.mind`, `nb_opt_home_step.mind`, `nb_opt_home_exec.mind`: a machine that runs instructions on
+- `nb_opt_home_term.mind`, `nb_opt_home_step.mind`, `nb_opt_home_exec.mind`, `nb_opt_home_blocks.mind` (blocks of constant
+  bytes): a machine that runs instructions on
   terms. Equal terms have equal numbers; the width and the order of the operands stand in the term.
 - `nb_opt_home_held.mind`: a value that stands in the instruction of its one reader (an address in parts, a
   conversion with its remainder) is held as a formula, made from the record code. `nb_opt_home_cvt.mind`: f64 to i64.

@@ -61,7 +61,7 @@ COMPILER_COMPONENTS: tuple[str, ...] = tuple("examples/mindc_mind/" + name for n
     "nb_list_rec.mind", "nb_list_walk.mind", "nb_list_pass.mind", "nb_sum_text.mind", "nb_sum_type.mind", "nb_sum_walk.mind", "nb_sum_match.mind", "nbx_sys_rows.mind", "nb_alloc_depth.mind", "nb_parse_place.mind",
     "nb_rec_type.mind", "nb_opt_regs.mind", "nb_opt_lsra_scan.mind", "nb_opt_lsra_check.mind", "nb_opt_lsra.mind", "nb_opt_inline.mind", "nb_opt_inline_check.mind", "nb_opt_call_index.mind", "nb_opt_inline_sub.mind",
     "nb_opt_call_body.mind", "nb_opt_call_val.mind", "nb_opt_call.mind", "nb_opt_call_kids.mind", "nb_opt_call_own.mind", "nb_opt_call_sum.mind", "nb_opt_call_list.mind", "nb_opt_call_check.mind", "nb_opt_call_rw.mind",
-    "nb_opt_call_fn.mind", "nb_opt_inline_rw.mind", "nb_opt_unused.mind", "nb_opt_note.mind", "nb_opt_back.mind", "nb_opt_drop.mind", "nb_opt_home_code.mind", "nb_masked_copy_bytes.mind", "nb_table_bytes.mind",
+    "nb_opt_call_fn.mind", "nb_opt_inline_rw.mind", "nb_opt_unused.mind", "nb_opt_note.mind", "nb_opt_back.mind", "nb_opt_drop.mind", "nb_opt_home_code.mind", "nb_masked_copy_bytes.mind", "nb_print_bytes.mind", "nb_table_bytes.mind",
     "nb_opt_home_code2.mind", "nb_opt_home_ops.mind", "nb_opt_home_ops2.mind", "nb_table_code.mind", "nb_opt_home_ops3.mind", "nb_opt_field.mind", "nb_opt_home_facts.mind", "nb_opt_turn_same.mind", "nb_opt_turn_check.mind", "nb_opt_home_share.mind", "nb_opt_home_plan.mind",
     "nb_opt_home_check.mind", "nb_opt_home_ways.mind", "nb_opt_home_walk.mind", "nb_opt_home_image.mind", "nb_opt_home_image2.mind", "nb_loop_rows.mind", "nb_loop_name.mind", "nb_loop_form.mind", "nb_loop_near.mind",
     "nb_loop_value.mind", "nb_loop_expr.mind", "nb_loop_scan.mind", "nb_loop_field.mind", "nb_loop_chain.mind", "nb_loop_stop.mind", "nb_loop_range.mind", "nb_loop_find.mind", "nb_loop_test_find.mind", "nb_loop_test_size.mind",
@@ -78,7 +78,7 @@ COMPILER_COMPONENTS: tuple[str, ...] = tuple("examples/mindc_mind/" + name for n
     "nb_opt_cols_check_tree.mind", "nb_opt_cols_check_type.mind", "nb_opt_cols_check_key.mind", "nb_opt_cols_check_table.mind", "nb_opt_cols_check_facts.mind", "nb_opt_cols_check_prove.mind", "nb_opt_cols_check_guard.mind",
     "nb_opt_cols_check_rows.mind", "nb_opt_cols_check_head.mind", "nb_opt_cols_check_field.mind", "nb_opt_cols_check_module.mind", "nb_opt_cols_check_state.mind", "nb_opt_cols_check_round.mind", "nb_opt_cols_check.mind",
     "nb_opt_addr.mind", "nb_opt_addr_mem.mind", "nb_opt_addr_check.mind", "nb_opt_cast.mind", "nb_opt_cast_check.mind", "nb_opt_home_term.mind", "nb_opt_home_read.mind", "nb_opt_home_held.mind", "nb_opt_home_step.mind",
-    "nb_opt_home_cvt.mind", "nb_opt_home_exec.mind", "nb_opt_home_told.mind", "nb_opt_home_same.mind", "nb_opt_home_flow.mind", "nb_opt_pack_same.mind", "nb_opt_moves_regs.mind", "nb_opt_moves.mind", "nb_opt_slots_live.mind",
+    "nb_opt_home_cvt.mind", "nb_opt_home_exec.mind", "nb_opt_home_blocks.mind", "nb_opt_home_told.mind", "nb_opt_home_same.mind", "nb_opt_home_flow.mind", "nb_opt_pack_same.mind", "nb_opt_moves_regs.mind", "nb_opt_moves.mind", "nb_opt_slots_live.mind", "nb_print_call.mind",
     "nb_value_gap.mind", "nb_open_way.mind", "nb_open_end.mind"))
 # The row rule (nb_opt_rows.mind): its parts, for a driver row that names them in `parts`.
 ROW_RULE_PARTS: tuple[str, ...] = tuple("examples/mindc_mind/nb_opt_rows%s.mind" % name for name in (
