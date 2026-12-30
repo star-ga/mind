@@ -500,14 +500,20 @@ impl<'a> Follow<'a> {
         let name = self.decls.project_fn(callee)?;
         let types = self.decls.project_fns.get(name).cloned().flatten()?;
         let types = types.iter().map(|ty| self.decls.typed_fact(ty)).collect();
-        let (module, function) = name.rsplit_once('.')?;
-        let mut named = (self.modules.iter()).filter(|(name, _)| variant(name) == variant(module));
-        let (_, items) = named.next().filter(|_| named.next().is_none())?;
-        let function = items.iter().find_map(|item| match item {
-            Node::FnDef(fd, _) if fn_key(&fd.name) == function => Some(fd),
-            _ => None,
-        });
-        Some((function?, types))
+        let module = callee.rsplit_once('.').map(|(path, _)| variant(path));
+        // Two modules with a function of this name: the one that the call names.
+        let of = |named: bool| {
+            let modules = self.modules.iter();
+            let modules = modules.filter(move |(path, _)| !named || Some(variant(path)) == module);
+            let mut all = modules.flat_map(|(_, items)| {
+                items.iter().filter_map(|item| match item {
+                    Node::FnDef(fd, _) if fn_key(&fd.name) == name => Some(&**fd),
+                    _ => None,
+                })
+            });
+            all.next().filter(|_| all.next().is_none())
+        };
+        Some((of(false).or_else(|| of(true))?, types))
     }
 
     /// Follow a call of `function`, whose parameters have the types `types`.
