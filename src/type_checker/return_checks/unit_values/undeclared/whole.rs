@@ -69,7 +69,7 @@ struct Power<'p, 'f, 'a> {
 impl Power<'_, '_, '_> {
     /// The arguments of `node`, a call of the power with the word of its module. The bare name may
     /// be a function of the file.
-    fn args<'n>(self, node: &'n Node) -> Option<(&'n [Node], At)> {
+    fn args(self, node: &Node) -> Option<(&[Node], At)> {
         match node {
             Node::Call { callee, args, span } if callee == self.name => {
                 let at = (span.start(), span.end());

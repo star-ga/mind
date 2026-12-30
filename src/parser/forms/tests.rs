@@ -24,6 +24,7 @@ const ALL: Forms = Forms {
     floats: true,
     gradients: true,
     attributes: true,
+    prints: true,
 };
 
 /// The module behind the passes and what they refuse; `None` for a text that does not parse.
