@@ -375,13 +375,14 @@ def check_paren_rows(st, wd):
     changes no byte in front of the evidence note (whose hash follows the reference, which tells `-(5)` from `-5`)."""
     rows = rows_of("native_parens/ROWS")
     bad = 0
-    for k, want, src, bare in rows:
+    for k, want, src, bare, *other in rows:
         got = native_exit(st, src.replace("\\n", "\n") + "\n", wd, f"pr_{k}", std=False)
         ok = got[0] == "refused" if want == "REFUSED" else got == ("ok", int(want))
         if ok and bare != "-":
             twin = native_exit(st, bare.replace("\\n", "\n") + "\n", wd, f"pb_{k}", std=False)
-            ok = twin == got and code_bytes(wd / f"pr_{k}.nat") == code_bytes(wd / f"pb_{k}.nat")
-            got = got + ("" if ok else f"without parentheses: {twin}",)
+            same = twin == got and code_bytes(wd / f"pr_{k}.nat") == code_bytes(wd / f"pb_{k}.nat")
+            ok = twin == got and same != (other == ["other code"])
+            got = got + ("" if ok else f"without parentheses: {twin}, {'equal' if same else 'other'} code",)
         bad += not ok
         if not ok:
             print(f"  FAIL  paren row {k}: native={got} want={want}")
