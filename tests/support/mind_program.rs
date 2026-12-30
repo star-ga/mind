@@ -29,6 +29,8 @@ pub fn build(name: &str, source: &str, extra: &[&str]) -> Option<PathBuf> {
 }
 
 /// Run a rules program: it writes `ran <cases> bad <first failing id>`.
+// Several test programs share this file, and not each one calls it.
+#[allow(dead_code)]
 pub fn rules(name: &str, source: &str, cases: usize) {
     let Some(exe) = build(name, source, &[]) else {
         return;

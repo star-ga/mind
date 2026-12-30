@@ -37,6 +37,7 @@ mod declared;
 pub(crate) mod given_on;
 mod load;
 pub(crate) use declared::{declarations_of, declared_std_module, std_is_bundled};
+#[cfg(feature = "cross-module-imports")]
 pub(crate) use load::parsed_stdlib_modules_of;
 pub use load::{
     IMPLICIT_STD_MODULES, bundled_module_ast, imported_std_extras, is_loaded, misplaced_std_import,

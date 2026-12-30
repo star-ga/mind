@@ -14,9 +14,9 @@
 mod case;
 mod common;
 
-use case::{
-    NO_BACKEND, assert_control, bounded_image, build_in, build_project, case_dir, manifest, mindc,
-};
+#[cfg(all(target_os = "linux", target_arch = "x86_64", feature = "std-surface"))]
+use case::bounded_image;
+use case::{NO_BACKEND, assert_control, build_in, build_project, case_dir, manifest, mindc};
 use std::process::Command;
 
 /// Reproducer 03, the text. A compiler with no native backend refuses a CPU executable with the
