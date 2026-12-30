@@ -11,6 +11,7 @@ use super::*;
 use std::path::Path;
 
 mod front_door;
+#[cfg(unix)]
 mod runs;
 mod table_rows;
 
@@ -84,18 +85,14 @@ const OF_THE_COMPILER: [&str; 2] = ["vec_push", "behind"];
 const OF_FIRST: [&str; 4] = ["low", "top", "far", "first_near"];
 const OF_SECOND: [&str; 4] = ["deep", "second", "vec_push", "behind"];
 
-/// Whole functions go, no other byte of std changes, and a function that stays is the old one at its
-/// old place: so each line and each column is the old one.
-// Mutants: the attribute stays in front of a gap; a gap is shorter than its function; a line end goes.
-#[test]
-fn whole_functions_go_and_no_other_byte_moves() {
-    let (modules, std) = shipped();
-    let left = left(&modules, &std, &gives("string_len(\"abc\")"));
+/// How many whole functions went and how many stayed in the texts `left` of `std`. No other byte is
+/// another one. A function has the attributes in front of it, and its gap has its line ends.
+fn gaps(std: &[Vec<u8>], left: &[String]) -> (usize, usize) {
     let (mut gone, mut kept) = (0, 0);
-    for (old, new) in std.iter().zip(&left) {
+    for (old, new) in std.iter().zip(left) {
         let old = std::str::from_utf8(old).expect("text");
         assert_eq!(old.len(), new.len());
-        // The std texts are formatted: a function begins at the left edge and ends at a lone brace.
+        // The texts are formatted: a function begins at the left edge and ends at a lone brace.
         let (mut at, mut open) = (0, None);
         for line in old.split_inclusive('\n') {
             let here = at..at + line.len();
@@ -105,14 +102,11 @@ fn whole_functions_go_and_no_other_byte_moves() {
                 open = Some(here.start);
             }
             let Some(start) = open else {
-                assert_eq!(
-                    &old[here.clone()],
-                    &new[here],
-                    "a line outside of a function"
-                );
+                assert_eq!(&old[here.clone()], &new[here], "outside of a function");
                 continue;
             };
-            if line.trim_end() != "}" && !(line.contains("fn ") && line.trim_end().ends_with('}')) {
+            let one_line = line.contains("fn ") && line.trim_end().ends_with('}');
+            if line.trim_end() != "}" && !one_line {
                 continue;
             }
             open = None;
@@ -123,11 +117,24 @@ fn whole_functions_go_and_no_other_byte_moves() {
             }
             gone += 1;
             assert!(new.trim().is_empty(), "a part of a function stays: {new:?}");
-            let ends =
-                |text: &str| -> Vec<usize> { text.match_indices('\n').map(|m| m.0).collect() };
-            assert_eq!(ends(old), ends(new), "the lines of {old:?}");
+            let same = |(a, b): (u8, u8)| (a == b'\n') == (b == b'\n');
+            assert!(old.bytes().zip(new.bytes()).all(same), "the lines: {old:?}");
         }
     }
+    (gone, kept)
+}
+
+/// Whole functions go, no other byte of std changes, and a function that stays is the old one at its
+/// old place: so each line and each column is the old one.
+// Mutants: the attribute stays in front of a gap; a gap is shorter than its function; a line end goes.
+#[test]
+fn whole_functions_go_and_no_other_byte_moves() {
+    let std = [FIRST, SECOND].map(|text| text.as_bytes().to_vec());
+    let texts = left(&["first", "second"], &std, &gives("a[0]"));
+    assert_eq!(gaps(&std, &texts), (6, 2));
+    let (modules, std) = shipped();
+    let texts = left(&modules, &std, &gives("string_len(\"abc\")"));
+    let (gone, kept) = gaps(&std, &texts);
     assert!(gone > 700 && kept > 50, "{gone} went, {kept} stayed");
 }
 
