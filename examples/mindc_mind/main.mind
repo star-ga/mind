@@ -24140,6 +24140,10 @@ pub fn nb_arena_low() -> i64 {
     if probe < nb_layout_cell() {
         return 0;
     }
+    // Every compiler arena has 768 MiB or more, so most answers need no look at its own header, a system call.
+    if nb_arena_addr() + 805306368 - probe >= nb_arena_reserve() {
+        return 0;
+    }
     if nb_own_arena_end() - probe >= nb_arena_reserve() {
         return 0;
     }
