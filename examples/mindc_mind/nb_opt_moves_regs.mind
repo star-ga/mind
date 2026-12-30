@@ -139,8 +139,12 @@ pub fn nbmr_one(q: i64, rex: i64, op: i64) -> i64 {
 
 // 0F `op`; q is the place behind it.
 pub fn nbmr_two(q: i64, rex: i64, op: i64) -> i64 {
-    // ud2, the jumps, nop
-    if nbpr_is(op, 11) + nbpr_is(op / 16, 8) + nbpr_is(op, 31) == 1 {
+    // ud2: no way leads from there to the next instruction, so nothing is known behind it
+    if op == 11 {
+        return nbmr_all();
+    }
+    // the jumps, nop
+    if nbpr_is(op / 16, 8) + nbpr_is(op, 31) == 1 {
         return 0;
     }
     // the moves of xmm ; movaps, cvtsi2sd, ucomisd ; cvttsd2si, cvtsd2si

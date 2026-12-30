@@ -37457,7 +37457,7 @@ pub fn nb_lower_fn_home_run(buf: i64, node: i64, is_entry: i64, calls: i64, ncal
         let _fr: i64 = nbh_frame_is(hp, sub_off, final_frame, __mind_load_i64(lcell + 192));
         return st_body;
     }
-    nb_framed(st_body, sub_off, final_frame, ctx, __mind_load_i64(lcell + 192), nbr_full(uses_argv), buf, node)
+    nb_framed(st_body, sub_off, final_frame, ctx, __mind_load_i64(lcell + 192), 1, buf, node)
 }
 
 // The proven code with its slots shared and the check of a large frame, which the plan and its proofs never see:
@@ -38226,7 +38226,7 @@ pub fn nb_lower_fn_ctx(buf: i64, node: i64, is_entry: i64, calls: i64, ncalls0: 
     let fn_code_addr: i64 = string_addr(st_body.code);
     let _ff: i64 = nb_fc_frame(ctx, frame);
     let _pj: i64 = nb_patch_jmps(fn_code_addr, jmps, njmps, 0);
-    nb_framed(st_body, sub_off, frame, ctx, __mind_load_i64(lcell + 192), nbr_full(uses_argv), buf, node)
+    nb_framed(st_body, sub_off, frame, ctx, __mind_load_i64(lcell + 192), 1, buf, node)
 }
 
 // Count stack-passed params in [0,t) under the SysV two-pool rule (int gp>=6 or

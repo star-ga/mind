@@ -2,7 +2,7 @@
 // Licensed under the Apache License, Version 2.0.
 // Part of the MIND project (Machine Intelligence Native Design).
 //
-// Moves between a register and the frame that do nothing, under native_opt = full. The emitters write each value
+// Moves between a register and the frame that do nothing, at both levels. The emitters write each value
 // into its slot and read it from there, also when the register holds it still:
 //   a load of what its register holds                      goes
 //   a store of what its slot holds already                 goes
