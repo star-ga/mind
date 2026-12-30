@@ -66,6 +66,14 @@ fn main() -> i64 { print("b ", at(2)); return 0; }
 === names_and_sums | silent print_order
 fn main() -> i64 { let a = 1; let b = 2; print("a ", a + b, "b ", b, a * 7, a / 2, 0 - a); return 0; }
 
+=== division_of_floats | silent print_order
+fn mean(sum: f64, n: i64) -> f64 { return sum / (n as f64); }
+fn main() -> i64 { let all = 7.5; let n = 3; print("mean ", mean(all, n), " ", all / (n as f64), "\n"); return 0; }
+
+=== name_of_a_float_and_of_a_number | once print_order | can stop
+fn half(x: f64) -> f64 { return x / 2.0; }
+fn main() -> i64 { let z = __mind_argc(); if z > 5 { let z = 1.5; print(half(z)); } print("a ", 10 / z); return 0; }
+
 === quiet_call | silent print_order
 fn id(x: i64) -> i64 { let mut n = x; while n > 100 { n = n - 1; } return n; }
 fn main() -> i64 { print("a ", id(3), "b "); return 0; }

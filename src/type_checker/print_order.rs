@@ -13,7 +13,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::resolve::{bare_variants::is_builtin_fn, io_calls::is_name};
 use super::{Pretty, diag_from_span, nerve_walk};
-use crate::ast::{BinOp, FnDefData, Literal, Module, Node};
+use crate::ast::{BinOp, FnDefData, Literal, Module, Node, Param, TypeAnn};
 use crate::diagnostics::{PRINT_ORDER_CODE, Severity};
 use crate::ir::is_write;
 
@@ -67,6 +67,53 @@ const LEAVE: [&str; 8] = [
     "__mind_sys_kill",
 ];
 
+type Floats<'n> = BTreeSet<&'n str>;
+
+fn is_float_type(ty: &TypeAnn) -> bool {
+    matches!(ty, TypeAnn::ScalarF32 | TypeAnn::ScalarF64)
+}
+
+/// Is `node` a float for sure? A division of floats stops no program.
+fn is_float(node: &Node, floats: &Floats) -> bool {
+    match node {
+        Node::Lit(Literal::Float(_), _) => true,
+        Node::Lit(Literal::Ident(name), _) => floats.contains(name.as_str()),
+        Node::As { ty, .. } => is_float_type(ty),
+        Node::Binary { left, right, .. } => is_float(left, floats) || is_float(right, floats),
+        Node::Paren(inner, _) | Node::Neg { operand: inner, .. } => is_float(inner, floats),
+        _ => false,
+    }
+}
+
+/// The names of `params` and below `nodes` that are floats each time they are declared.
+fn floats<'n>(params: &'n [Param], nodes: &'n [Node]) -> Floats<'n> {
+    fn note<'n>(name: &'n str, float: bool, [found, others]: &mut [Floats<'n>; 2]) {
+        _ = if float { found } else { others }.insert(name);
+    }
+    let mut names = [Floats::new(), Floats::new()];
+    for param in params {
+        note(&param.name, is_float_type(&param.ty), &mut names);
+    }
+    for node in nodes {
+        nerve_walk::walk(node, &mut |node| match node {
+            Node::FnDef(function, _) => {
+                for param in &function.params {
+                    note(&param.name, is_float_type(&param.ty), &mut names);
+                }
+            }
+            Node::Let {
+                name, ann, value, ..
+            } => {
+                let written = ann.as_ref().map(is_float_type);
+                let float = written.unwrap_or_else(|| is_float(value, &names[0]));
+                note(name, float, &mut names);
+            }
+            _ => {}
+        });
+    }
+    &names[0] - &names[1]
+}
+
 /// A function by its module (`""` for the file) and its name.
 type Key = (String, String);
 
@@ -101,9 +148,9 @@ impl<'m> Known<'m> {
     }
 
     /// What the evaluation of `value` does, with each function that it reaches.
-    fn acts(&mut self, value: &Node) -> Acts {
+    fn acts(&mut self, value: &Node, floats: &Floats) -> Acts {
         let mut open = Vec::new();
-        let mut found = self.direct(value, "", &mut open);
+        let mut found = self.direct(value, "", floats, &mut open);
         let mut seen = BTreeSet::new();
         while let Some(key) = open.pop() {
             if found.writes || !seen.insert(key.clone()) {
@@ -121,13 +168,16 @@ impl<'m> Known<'m> {
             return known.clone();
         }
         let (home, name) = (key.0.as_str(), key.1.as_str());
-        let body: &[Node] = match home {
-            "" => self.of_file.get(name).map_or(&[], |f| f.body.as_slice()),
-            _ => of_std::function(&self.std, name, home).map_or(&[], |(_, f)| f.body.as_slice()),
+        let function = match home {
+            "" => self.of_file.get(name).copied(),
+            _ => of_std::function(&self.std, name, home).map(|(_, function)| function),
         };
         let (mut own, mut calls) = (Acts::default(), Vec::new());
-        for node in body {
-            own = own.and(self.direct(node, home, &mut calls));
+        if let Some(function) = function {
+            let floats = floats(&function.params, &function.body);
+            for node in &function.body {
+                own = own.and(self.direct(node, home, &floats, &mut calls));
+            }
         }
         self.asked.insert(key.clone(), (own, calls.clone()));
         (own, calls)
@@ -135,7 +185,7 @@ impl<'m> Known<'m> {
 
     /// What `node` does by itself; the functions that it calls go into `calls`. A closure and a
     /// function inside of it do nothing where they stand.
-    fn direct(&self, node: &Node, home: &str, calls: &mut Vec<Key>) -> Acts {
+    fn direct(&self, node: &Node, home: &str, floats: &Floats, calls: &mut Vec<Key>) -> Acts {
         let divides = |right: &Node| match right {
             Node::Lit(Literal::Int(number), _) => *number == 0,
             Node::Lit(Literal::Float(_), _) => false,
@@ -152,7 +202,7 @@ impl<'m> Known<'m> {
                 op: BinOp::Div | BinOp::Mod,
                 right,
                 ..
-            } if divides(right) => Acts::STOPS,
+            } if !is_float(node, floats) && divides(right) => Acts::STOPS,
             Node::IndexAccess { .. }
             | Node::IndexAssign { .. }
             | Node::SliceRange { .. }
@@ -161,7 +211,7 @@ impl<'m> Known<'m> {
             _ => Acts::default(),
         };
         nerve_walk::for_each_child(node, &mut |child| {
-            found = found.and(self.direct(child, home, calls));
+            found = found.and(self.direct(child, home, floats, calls));
         });
         found
     }
@@ -286,6 +336,7 @@ const WAY_OUT: &str = "0.10.8 wrote the arguments in front of it first: write wh
 pub(super) fn check(module: &Module, src: &str, file: Option<&str>, errors: &mut Vec<Pretty>) {
     let mut known = None;
     for item in &module.items {
+        let mut names = None;
         nerve_walk::walk(item, &mut |node| {
             let Node::Print { args, span } = node else {
                 return;
@@ -297,7 +348,8 @@ pub(super) fn check(module: &Module, src: &str, file: Option<&str>, errors: &mut
             let mut acts = Acts::default();
             for arg in later {
                 let known = known.get_or_insert_with(|| Known::of(module));
-                acts = acts.and(known.acts(arg));
+                let names = names.get_or_insert_with(|| floats(&[], std::slice::from_ref(item)));
+                acts = acts.and(known.acts(arg, names));
             }
             let reason = match acts {
                 Acts { writes: true, .. } => "can write, and it runs",
