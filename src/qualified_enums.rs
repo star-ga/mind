@@ -285,20 +285,20 @@ impl Registry {
         self.imported_exported_source(qualifier, name, imports)
     }
 
-    fn resolve_alias_in(
+    /// The source key of the alias that `spelling` names in the module `current`.
+    fn alias_source_in(
         &self,
         spelling: &str,
         imports: &[String],
         current: Option<&str>,
-    ) -> Option<TypeAnn> {
+    ) -> Option<String> {
         if !self.alias_names.contains(last_part(spelling)) {
             return None;
         }
         if is_bare_name(spelling) {
-            return self.bare_alias_target(spelling, imports, current);
+            return self.bare_alias_source(spelling, imports, current);
         }
-        let source = self.type_source_in(spelling, imports, current)?;
-        self.alias_targets.get(&source).cloned()
+        self.type_source_in(spelling, imports, current)
     }
 
     pub(crate) fn is_canonical_variant(&self, name: &str) -> bool {
@@ -387,9 +387,9 @@ impl Registry {
 pub(crate) fn resolve_alias_target(name: &str, imports: &[String]) -> Option<TypeAnn> {
     let current = current_module_path();
     crate::ir::with_global_enums(|global| {
-        global
-            .qualified
-            .resolve_alias_in(name, imports, current.as_deref())
+        let (registry, reader) = (&global.qualified, current.as_deref());
+        let source = registry.alias_source_in(name, imports, reader)?;
+        registry.target_for(&source, reader, &global.owned_layouts)
     })
 }
 
