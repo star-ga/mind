@@ -149,13 +149,13 @@ fn no_std_module_leans_on_a_name_that_is_given_on() {
     for (path, _) in STDLIB_MIND_SOURCES {
         for behind in passes(bundled_module_ast(path).expect(path)) {
             let module = bundled_module_ast(&behind).expect(&behind);
-            // A program can leave a module of functions. The parts of std.detmath hold tables too.
-            let leaves = functions(module).is_some() || behind.starts_with("std.detmath_");
-            assert!(leaves, "{behind} always joins");
-            given.extend(module.items.iter().filter_map(|item| match item {
-                Node::FnDef(def, _) if def.is_pub => Some((def.name.as_str(), behind.clone())),
-                _ => None,
-            }));
+            match functions(module) {
+                Some(names) => {
+                    given.extend(names.into_iter().map(|name| (name, behind.clone())));
+                }
+                // The parts of std.detmath hold tables too, so they always join beside it.
+                None => assert!(behind.starts_with("std.detmath_"), "{behind} always joins"),
+            }
         }
     }
     for (path, _) in STDLIB_MIND_SOURCES {
