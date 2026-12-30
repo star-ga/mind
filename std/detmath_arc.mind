@@ -123,16 +123,21 @@ pub fn atan2(y: f64, x: f64) -> f64 {
         y
     };
     let up: bool = u < v;
-    let a: f64 = if up {
+    let mut a: f64 = if up {
         v
     } else {
         u
     };
-    let b: f64 = if up {
+    let mut b: f64 = if up {
         u
     } else {
         v
     };
+    // the diagonal, also with two infinities; the first step of dm_angle decides it
+    if u == v && v > 0.0 {
+        a = 1.0;
+        b = 1.0;
+    }
     let left: bool = __mind_f64_to_bits(x) < 0;
     let k: f64 = if up {
         1.0
@@ -154,13 +159,6 @@ pub fn atan2(y: f64, x: f64) -> f64 {
         if r < 0.0 {
             r = inverse_exact(0, v * g, x * g, -r);
         }
-    } else if u == v && v > 0.0 {
-        // both are infinite: pi/4 or 3/4 pi
-        r = if left {
-            2.356194490192345
-        } else {
-            0.7853981633974483
-        };
     } else if k == 0.0 {
         r = dm_quotient(v, u);
     }

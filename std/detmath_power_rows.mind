@@ -94,8 +94,8 @@ pub fn dm_exp_exact(x: f64) -> f64 {
     while y < 0.0 {
         let z: i64 = 8 * (n + 8);
         let r: i64 = __mind_alloc(4 * z);
-        dm_row_set(r, dm_mantissa(x), n);
-        dm_row_down(r, -dm_exponent(x), n);
+        dm_row_set(r, dm_mantissa(__mind_f64_to_bits(x)), n);
+        dm_row_down(r, -dm_exponent(__mind_f64_to_bits(x)), n);
         y = dm_row_exp_round(r, x < 0.0, r + z, n);
         __mind_free(r);
         n = 2 * n;
@@ -107,8 +107,8 @@ pub fn dm_exp_exact(x: f64) -> f64 {
 // m has room for 3 rows of n + 8 limbs.
 fn dm_row_log(d: i64, x: f64, m: i64, n: i64) -> bool {
     let z: i64 = 8 * (n + 8);
-    let mut v: i64 = dm_mantissa(x);
-    let mut k: i64 = dm_exponent(x) + 52;
+    let mut v: i64 = dm_mantissa(__mind_f64_to_bits(x));
+    let mut k: i64 = dm_exponent(__mind_f64_to_bits(x)) + 52;
     while v < 4503599627370496 {
         v = 2 * v;
         k = k - 1;
@@ -198,14 +198,14 @@ pub fn dm_log_exact(x: f64) -> f64 {
 // rounded one time; else -1.0. x = m 2^e and |y| = v 2^-j with odd m; x^y is a whole number times a power of two
 // only for m = 1, or for y > 0 when m is a 2^j-th power and 2^j divides e. A middle has 54 bits, so m^y < 2^54.
 fn dm_pow_dyadic(x: f64, y: f64) -> f64 {
-    let mut m: i64 = dm_mantissa(x);
-    let mut e: i64 = dm_exponent(x);
+    let mut m: i64 = dm_mantissa(__mind_f64_to_bits(x));
+    let mut e: i64 = dm_exponent(__mind_f64_to_bits(x));
     while (m & 1) == 0 {
         m = m >> 1;
         e = e + 1;
     }
-    let mut v: i64 = dm_mantissa(y);
-    let mut j: i64 = -dm_exponent(y);
+    let mut v: i64 = dm_mantissa(__mind_f64_to_bits(y));
+    let mut j: i64 = -dm_exponent(__mind_f64_to_bits(y));
     while (v & 1) == 0 {
         v = v >> 1;
         j = j - 1;
@@ -267,8 +267,8 @@ fn dm_pow_dyadic(x: f64, y: f64) -> f64 {
 // x^y rounded one time for finite x > 0 when the rounding test failed; 2^-60 < |y log x| < 746
 pub fn dm_pow_exact(x: f64, y: f64) -> f64 {
     let mut r: f64 = dm_pow_dyadic(x, y);
-    let v: i64 = dm_mantissa(y);
-    let e: i64 = dm_exponent(y);
+    let v: i64 = dm_mantissa(__mind_f64_to_bits(y));
+    let e: i64 = dm_exponent(__mind_f64_to_bits(y));
     let mut n: i64 = 8;
     while r < 0.0 {
         // |y| < 2^63, so three more limbs for log x

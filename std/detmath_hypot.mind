@@ -78,25 +78,27 @@ fn dm_hypot_far(u: f64, v: f64) -> f64 {
         return z / g;
     }
     // a subnormal result: z cut to the step 2^-1074, which is 2^-474 here
-    return dm_hypot_exact(u, v, __mind_bits_to_f64((dm_mantissa(z) - 1) >> (-474 - dm_exponent(z))));
+    let b: i64 = __mind_f64_to_bits(z);
+    return dm_hypot_exact(u, v, __mind_bits_to_f64((dm_mantissa(b) - 1) >> (-474 - dm_exponent(b))));
 }
 
 // sqrt(u^2 + v^2) when it is lo or the next f64 after lo, by the sign of a^2 + b^2 - M^2 with the larger side a, the
 // other side b and the middle M of the two. In units of half a last place of lo the difference is below 2^58, so whole
 // numbers of 64 bits hold it although the squares run over. A tie goes to the even one.
 fn dm_hypot_exact(u: f64, v: f64, lo: f64) -> f64 {
-    let a: f64 = if u < v {
+    let a: i64 = __mind_f64_to_bits(if u < v {
         v
     } else {
         u
-    };
-    let b: f64 = if u < v {
+    });
+    let b: i64 = __mind_f64_to_bits(if u < v {
         u
     } else {
         v
-    };
-    let e: i64 = dm_exponent(lo) - 1;
-    let m: i64 = 2 * dm_mantissa(lo) + 1;
+    });
+    let l: i64 = __mind_f64_to_bits(lo);
+    let e: i64 = dm_exponent(l) - 1;
+    let m: i64 = 2 * dm_mantissa(l) + 1;
     let n: i64 = dm_mantissa(a) << (dm_exponent(a) - e);
     // b = (p 2^s + r) / 2^s units with r < 2^s; b^2 cut to whole units is below
     let s: i64 = e + 1 - dm_exponent(b);
@@ -105,5 +107,5 @@ fn dm_hypot_exact(u: f64, v: f64, lo: f64) -> f64 {
     let r: i64 = w - (p << s);
     let d: i64 = p * p + ((2 * p * r + ((r * r) >> s)) >> s) - (m - n) * (m + n);
     let up: bool = d > 0 || (d == 0 && (r != 0 || (m & 2) != 0));
-    return dm_next(lo, up as i64);
+    return __mind_bits_to_f64(l + (up as i64));
 }

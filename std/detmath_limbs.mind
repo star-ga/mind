@@ -209,8 +209,8 @@ pub fn dm_row_round(a: i64, n: i64) -> f64 {
     return (m as f64) * __mind_bits_to_f64((e + 1023) << 52);
 }
 
-pub fn dm_mantissa(x: f64) -> i64 {
-    let b: i64 = __mind_f64_to_bits(x);
+// The parts of an f64 from its bits b: its size is dm_mantissa(b) * 2^dm_exponent(b).
+pub fn dm_mantissa(b: i64) -> i64 {
     let m: i64 = b & 4503599627370495;
     return if ((b >> 52) & 2047) == 0 {
         m
@@ -219,8 +219,8 @@ pub fn dm_mantissa(x: f64) -> i64 {
     };
 }
 
-pub fn dm_exponent(x: f64) -> i64 {
-    let e: i64 = (__mind_f64_to_bits(x) >> 52) & 2047;
+pub fn dm_exponent(b: i64) -> i64 {
+    let e: i64 = (b >> 52) & 2047;
     return if e == 0 {
         -1074
     } else {
@@ -230,7 +230,7 @@ pub fn dm_exponent(x: f64) -> i64 {
 
 // The power of two that brings a > 0 to 2 .. 4, or a subnormal a below 4
 pub fn dm_unit(a: f64) -> f64 {
-    return __mind_bits_to_f64((972 - dm_exponent(a)) << 52);
+    return __mind_bits_to_f64((972 - dm_exponent(__mind_f64_to_bits(a))) << 52);
 }
 
 // d = a * v * 2^e for 0 <= v < 2^55, e <= 0 and a * v below 2^63

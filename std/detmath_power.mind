@@ -112,8 +112,8 @@ pub fn log(x: f64) -> f64 {
 
 // 0 when y is not whole, 1 when it is odd, 2 when it is even; y is finite or infinite
 fn dm_parity(y: f64) -> i64 {
-    let v: i64 = dm_mantissa(y);
-    let e: i64 = dm_exponent(y);
+    let v: i64 = dm_mantissa(__mind_f64_to_bits(y));
+    let e: i64 = dm_exponent(__mind_f64_to_bits(y));
     if e >= 0 {
         return if e == 0 {
             2 - (v & 1)

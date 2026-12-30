@@ -46,7 +46,8 @@ add `4 u |g|`. Together with the quotient, and `c <= 2` times the angle:
 The code takes `m = 2^-68 r + 1.4e-17 z` and `1.4e-17` is `0.126 u`. `r` is at least 0.92 `atan(b / a)` for each `k` and
 `s`. `2 m` is below half a unit of the last place of `r`, so the two ends are one `f64` or two neighbours.
 
-**The callers.** `atan2` scales both numbers by one power of two, which changes no angle. For `b <= a / 2^60` the angle
+**The callers.** `atan2` scales both numbers by one power of two, which changes no angle. Equal numbers, also two
+infinities, count as 1 and 1, where the first step decides for both signs of `x`. For `b <= a / 2^60` the angle
 is `pi/2` or `pi` up to 2^-60, and the rounded constant is nearer than that, or it is `v / u - (v / u)^3 / 3`: no
 middle of two neighbours lies between this and `v / u`. A middle `M = J 2^f` with `J < 2^54` that is not `v / u` is
 further away than `2^-108 v / u`, and `(v / u)^2 / 3` is below 2^-121. For a normal quotient `J` has 54 bits and is odd,
