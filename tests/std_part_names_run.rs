@@ -81,3 +81,45 @@ fn a_function_of_a_part_keeps_the_name_of_its_module() {
         });
     }
 }
+
+/// The call stands in a module that the test imports. A function of the test file with the name does
+/// not answer there.
+#[test]
+fn a_module_of_the_program_reaches_a_part_too() {
+    for (name, args, params) in MOVED {
+        for (form, import, words) in FORMS {
+            for own in [false, true] {
+                let own_fn =
+                    format!("fn {name}({params}) -> f64 {{ assert 1 == 2; return 0.0; }}\n");
+                let main = format!(
+                    "import far;\n{}#[test]\nfn t() {{ let r: f64 = far.get(); }}\n",
+                    if own { &own_fn } else { "" },
+                );
+                let far = format!(
+                    "{import}\npub fn get() -> f64 {{ let r: f64 = {words}{name}({args}); return r; }}\n"
+                );
+                let stem = format!("std_part_far_{name}_{form}_{own}");
+                tested(&stem, &main, &[("far", &far)], 1);
+            }
+        }
+    }
+}
+
+/// A function of the program stands before a part of std: one of the module itself, and one that
+/// the module gets from another file.
+#[test]
+fn a_function_of_the_program_stands_before_a_part() {
+    for (name, args, params) in MOVED {
+        let of = format!("fn {name}({params}) -> f64 {{ return 7.0; }}\n");
+        let far = |imports: &str, own: &str| {
+            format!("{imports}\n{own}pub fn get() -> f64 {{ return {name}({args}); }}\n")
+        };
+        let main = "import far;\n#[test]\nfn t() { assert far.get() == 7.0; }\n";
+        let own = far("import std.detmath;", &of);
+        tested(&format!("std_part_own_{name}"), main, &[("far", &own)], 1);
+        let given = far("import std.detmath;\nimport mine;", "");
+        let mine = format!("pub {of}");
+        let files = [("far", &*given), ("mine", &*mine)];
+        tested(&format!("std_part_mine_{name}"), main, &files, 1);
+    }
+}

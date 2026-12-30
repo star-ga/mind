@@ -239,12 +239,11 @@ pub(super) fn bind_bare_imported_calls(
         }
     }
     // What a module gives on by `pub import` stands behind what an import declares itself.
+    // So does a part of std, as the one of `std.detmath` with `exp`.
     for path in imports.iter().map(|import| import.join(".")) {
-        if path.starts_with("std.") {
-            continue;
-        }
+        let own = std_exported_fn_names(&path).unwrap_or_default();
         for (name, kind) in of_import(&path) {
-            if kind != Member::Function || bound.contains(&name) {
+            if kind != Member::Function || bound.contains(&name) || own.contains(&name) {
                 continue;
             }
             let given = functions_given(&path, &name);
