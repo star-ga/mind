@@ -406,7 +406,6 @@
 - `LICENSE-COMMERCIAL` (~507 tok, large) — COMMERCIAL LICENSE NOTICE – MIND (Enterprise & SaaS)
 - `mindci.toml` (~255 tok, medium) — [pipeline]
 - `Mind.toml` (~108 tok, small) — [package]
-- `plugin.json` (~62 tok, small) — Keys: name, description, version, skills, agents
 - `README.md` (~7936 tok, huge) — MIND — Machine Intelligence Native Design
 - `RELEASING.md` (~219 tok, medium) — Release checklist (as of v0.2.1)
 - `rustfmt.toml` (~23 tok, tiny) — max_width = 100
