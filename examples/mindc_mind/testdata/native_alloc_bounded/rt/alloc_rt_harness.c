@@ -2,6 +2,7 @@
 // FLAGS: c = capped (default layout: OB = A, no overflow region, a full arena exits 70), r = the blob
 // is the return-0 form and its user entries are called too, l = the whole heap is walked now and then only,
 // k = the blob has the entry that keeps the first k bytes, and half of the requests go there.
+// n = the form without realloc: nothing calls it.
 // MODE: 0, 1, 6 random alloc / free / realloc with sizes of many kinds, 2 lists that grow in turn,
 // 3 a stack, 4 a queue, 5 the growth gate (a blob assembled with STEPS=1), 9 the edges of each size.
 // The model owns each word of each live block, knows which block the text of alloc_rt.s promises for a
@@ -12,12 +13,13 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
+#include <sys/resource.h>
 #include <sys/wait.h>
 #include <unistd.h>
 #include <time.h>
 #include <fcntl.h>
 typedef uint64_t u; typedef int64_t i;
-static u A, AB, ST, OB; static int cap, ret0, light; static long step;
+static u A, AB, ST, OB; static int cap, ret0, light, nore; static long step;
 static u fa, ff, fr, ua, ur, fk, stood; static uint32_t *ownP, *ownO;
 #define W(a) (*(volatile u *)(u)(a))
 #define FM 0xffffffffu
@@ -54,7 +56,9 @@ static void walk(u lo, u end, int t, long *fre, long *use) {
     if (h != end) die("walk end", h, end);
 }
 static void chk(void) {
-    long f = 0, us = 0, l = 0; u t = top();
+    long f = 0, us = 0, l = 0; u t = top(), e = W(ST + 528) + 4104;
+    if (e != 4104 && e != AB && (e > AB || e % 0x200000)) die("the open end stands at no step", e, AB);
+    if (t <= ST && W(A) && W(A) + 4104 > e) die("the cursor passed the open end", W(A), e);
     if (t <= ST) walk(A + 8, t, 1, &f, &us); else { walk(A + 8, ST, 0, &f, &us); walk(OB, t, 1, &f, &us); }
     if (us != nl) die("count of live blocks", us, nl);
     for (int k = L0(); k < LE(); k++) {
@@ -70,7 +74,7 @@ static void chk(void) {
     }
     if (l != f) die("free blocks in no list", l, f);
     for (int k = 8; k < 64; k++) if (W(ST + 8 * (u)k)) die("word of the state page", k, W(ST + 8 * (u)k));
-    for (int k = 65; k < 83; k++) if ((k < 67 || k > 74) && (k != 79 || !fk) && W(ST + 8 * (u)k)) die("word of the state page", k, W(ST + 8 * (u)k));
+    for (int k = 65; k < 83; k++) if (k != 66 && (k < 67 || k > 74) && (k != 79 || !fk) && W(ST + 8 * (u)k)) die("word of the state page", k, W(ST + 8 * (u)k));
 }
 #define ML 300000
 static u P[ML], N[ML], I[ML]; // address, size and number of each live block
@@ -87,9 +91,11 @@ static void drop(u p, u n, u id) { u r = rnd8(n); uint32_t *o = own(p - 8); for 
 // where the text says the block comes from: the first list from its own on; first fit inside a list with many sizes
 static u want(u r) { u h = up(r); for (int k = li(h); k < LE(); k++) if (hd(k)) return hd(k); u t = top();
     if (t > ST || t + 8 + h <= ST || t + 8 + r <= ST) return 0; for (u d = hd(li(r)); d; d = W(d)) if ((W(d - 8) & ~7ULL) >= r) return d; return 0; }
-static u snap[1 << 18]; static int small;
-static void sn(void) { if (small) memcpy(snap, (void *)A, AB); }
-static void same(const char *m) { if (small) for (u k = 0; k < AB / 8; k++) if (snap[k] != W(A + 8 * k) && A + 8 * k != ST + 592 && A + 8 * k != ST) die(m, A + 8 * k, W(A + 8 * k)); }
+static u snap[1 << 18], snl; static int small;
+// the bytes of the primary region that have rights: whole steps of 2 MiB at least, 4 KiB further than the cursor may go
+static u opened(void) { u e = W(ST + 528); return e ? e + 4104 : 4096; }
+static void sn(void) { if (small) { snl = opened() < AB - 4096 ? opened() : AB - 4096; memcpy(snap, (void *)A, snl); memcpy(snap + (ST - A) / 8, (void *)ST, 4096); } }
+static void same(const char *m) { if (small) for (u k = 0; k < AB / 8; k++) if ((A + 8 * k >= ST || 8 * k < snl) && snap[k] != W(A + 8 * k) && A + 8 * k != ST + 592 && A + 8 * k != ST) die(m, A + 8 * k, W(A + 8 * k)); }
 static u al(u n, int user) {
     u r = rnd8(n), w = want(r), t = top(); if (user) sn();
     // k: a part of the block, all of it, nothing, and numbers that are no part of it (the whole block is cleared then)
@@ -124,7 +130,9 @@ static u sz(int m) {
     return r < 45 ? R() % 128 + 1 : r < 80 ? R() % 1100 + 1 : r < 97 ? R() % 9000 + 1 : R() % 200000 + 1;
 }
 static void setup(const char *bin) {
-    if (mmap((void *)A, AB, 3, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE | MAP_FIXED_NOREPLACE, -1, 0) != (void *)A) die("map", A, AB);
+    // as start_rt.s leaves the heap: no rights but for its first page and the state page; `open` has to give the rest
+    if (mmap((void *)A, AB, 0, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE | MAP_FIXED_NOREPLACE, -1, 0) != (void *)A) die("map", A, AB);
+    if (mprotect((void *)A, 4096, 3) || mprotect((void *)ST, 4096, 3)) die("rights", A, AB);
     ownP = mmap(0, AB / 2, 3, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0); ownO = mmap(0, 1UL << 32, 3, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
     uint8_t *c = mmap(0, 16384, 7, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0); FILE *f = fopen(bin, "rb"); size_t n = fread(c, 1, 16000, f); fclose(f);
     u v[7] = {0, A, A + 8, ST, OB, A + 16, OB + 8};
@@ -135,18 +143,52 @@ static void setup(const char *bin) {
 static int status(void (*f)(void)) { fflush(stdout); pid_t p = fork(); if (!p) { dup2(open("/dev/null", 1), 2); f(); _exit(0); } int s; waitpid(p, &s, 0); return WIFEXITED(s) ? WEXITSTATUS(s) : 1000 + WTERMSIG(s); }
 
 static u gn; static void one(void) { u p = (u)rc(fa, 0, gn); _exit(p ? 1 : 2); }
+// An address that no allocation gave: a free is ignored, a realloc gives a zero block. No memory without rights is read.
+static u fp; static void ffree(void) { u t = top(); _exit(rc(ff, fp, 0) || top() != t); }
+static void freal(void) { u p = (u)rc(fr, fp, 48), k = 0; while (p && k < 48 && !W(p + k)) k += 8; _exit(k != 48); }
+static void foreign(void) {
+    u e = A + 8 + W(ST + 528), w[] = {e + 8, e + 16, e + 4096, e + 4104, A + 4096, A + 4104, A + AB / 2, A + AB / 2 + 8, ST - 4096, ST - 8, ST, ST + 7, ST + 8, ST + 4088, ST + 4096, ST + 4103};
+    for (int k = 0; k < 16; k++) { fp = w[k]; if (fp < top() + 8) continue; int s = status(ffree); // below the cursor stand the live blocks
+        if (s) die("free of an address that no allocation gave", fp, s);
+        if (!nore && (s = status(freal))) die("realloc of an address that no allocation gave", fp, s); }
+}
+// The system gives no rights for a step: the line and 70; a user entry gives 0 and changes nothing.
+static void deny(void) { struct rlimit l = {0, 0}; if (setrlimit(RLIMIT_DATA, &l)) _exit(9); }
+static void step70(void) { deny(); one(); }
+static void step0(void) { deny(); sn(); if (rc(ua, 0, gn)) _exit(1); same("a refused step changed the heap"); _exit(0); }
+static void grow70(void) { deny(); _exit(rc(fr, fp, gn) ? 1 : 2); }
+static void reads(void) { _exit(W(fp) != 0); }
+static void closed(void) {
+    foreign(); gn = 8; if (status(step70) != 70) die("a refused step must end with 70", 0, status(step70)); if (ret0 && status(step0)) die("ret0: a refused step", 0, status(step0));
+    if (AB < 0x1000000) return;
+    // four blocks end 4 KiB in front of the first step of 2 MiB: no second step yet, and a read behind the last one is no fault
+    u g[4] = {1966080, 114688, 11264, 984}, p = 0; for (int k = 0; k < 4; k++) p = al(g[k], 0);
+    if (opened() != 0x200000 || p + 984 != A + 0x1ff000) die("the first step", opened(), p); chk(); foreign();
+    fp = A + 0x1ffff8; if (status(reads)) die("a read behind the last block", fp, status(reads));
+    gn = 24; if (status(step70) != 70) die("a refused second step must end with 70", 0, status(step70));
+    if (!nore) { fp = p; gn = 5000; if (status(grow70) != 70) die("a refused step in a grow must end with 70", 0, status(grow70)); re(3, 5000, 0); if (P[3] != p) die("a grow at the end moved", P[3], p); chk(); }
+    while (nl) del(0); chk();
+}
+// A block of the whole size goes to the overflow region, and the rest of the heap, closed until then, becomes a free block.
+static void tail(void) {
+    al(24, 0); al(AB, 0); if (P[1] != OB + 8) die("a block of the whole size", P[1], OB); chk();
+    al(AB / 4, 0); if (P[2] > ST) die("the tail is no block", P[2], ST); chk(); while (nl) del(nl - 1); chk();
+}
 static void edge(void) {
+    closed();
     static const u zero[] = {0, 1ULL << 63, ~0ULL, ~0ULL - 7, (1ULL << 63) + 1, ~0ULL << 46};
     for (int k = 0; k < 6; k++) { gn = zero[k]; if (status(one) != 2) die("n <= 0 must give 0", gn, status(one)); }
     static const u big[] = {(1ULL << 46) + 1, ~0ULL >> 1, (~0ULL >> 1) - 7, 1ULL << 62, 1ULL << 46, (1ULL << 46) - 8};
     for (int k = 0; k < 6; k++) { gn = big[k]; int s = status(one); if (s != 70) die("a huge request must end with 70", gn, s); if (ret0) { sn(); if (rc(ua, 0, big[k])) die("ret0 huge", big[k], 0); same("ret0 huge changed the heap"); } }
     for (u n = 1; n < 5000; n += n < 1100 ? 1 : 13) { u p = al(n, 0); u s = W(p - 8) & ~7ULL; if (s != up(rnd8(n))) die("header", n, s); if (n % 3 == 0) del(nl - 1); chk(); }
     while (nl) { del(R() % nl); chk(); } if (W(A) && top() <= ST) die("not drained", W(A), 0);
+    if (nore) goto pairs;
     // realloc cases
     u z = (u)rc(fr, 0, 0); if (!z || (W(z - 8) & ~7ULL) != 24) die("realloc(0,0)", z, 0); if (rc(fr, z, 0) || W(A)) die("realloc(p,0)", 0, 0);
     if (rc(fr, 0, ~0ULL) || rc(fr, 0, 1ULL << 63)) die("realloc(0,neg)", 0, 0);
     for (u a = 1; a < 1100; a += 7) for (u b = 1; b < 1100; b += 61) { al(a, 0); if (R() & 1) al(R() % 100 + 1, 0); re(0, b, 0); chk(); if (nl > 1) del(1); chk(); re(0, a, 0); chk(); del(0); }
     chk();
+pairs:
     // a second free of a block that stands alone: ignored
     for (u n = 24; n < 3000; n += 200) { al(n, 0); al(8, 0); u p = P[0]; del(0); sn(); if (rc(ff, p, 0)) die("free ret", p, 0); same("a second free changed the heap"); chk(); del(0); }
     // the pair of neighbours: free sizes around the borders joined, split
@@ -156,8 +198,9 @@ static void edge(void) {
     if (cap) { // full to the last byte
         u room = ST - top() - 8; u p = al(room, 0); if (p + room != ST) die("last byte", p, room); chk(); gn = 1; if (status(one) != 70) die("a full arena must end with 70", 0, status(one)); if (ret0) { if (al(1, 1)) die("full", 0, 0); if (re(0, room + 8, 1)) die("grow in a full arena", 0, 0); }
         del(0); gn = room + 8; if (status(one) != 70) die("8 bytes too many", 0, 0);
-        al(1000, 0); for (u n = 1000; P[0] + rnd8(n) + 4096 < ST; n += 4096 * 5) re(0, n, 0); re(0, ST - P[0], 0); if (P[0] + N[0] != ST) die("grow to the end", P[0], N[0]); chk(); if (ret0 && re(0, N[0] + 1, 1)) die("grow over the end", 0, 0); del(0); chk();
+        if (!nore) { al(1000, 0); for (u n = 1000; P[0] + rnd8(n) + 4096 < ST; n += 4096 * 5) re(0, n, 0); re(0, ST - P[0], 0); if (P[0] + N[0] != ST) die("grow to the end", P[0], N[0]); chk(); if (ret0 && re(0, N[0] + 1, 1)) die("grow over the end", 0, 0); del(0); chk(); }
         al(504, 0); al(8, 0); al(ST - top() - 8, 0); del(0); chk(); { u q = al(497, 0); if (q != A + 16) die("reuse in a full arena", q, 0); } chk(); while (nl) del(0); chk(); }
+    if (!cap) tail();
     printf("edge ok\n");
 }
 struct lst { long k; u es, len, cp; };
@@ -190,19 +233,19 @@ static void growth(long n) {
 }
 int main(int c, char **v) {
     A = getenv("HA") ? strtoull(getenv("HA"), 0, 16) : 0x10000000; AB = strtoull(v[2], 0, 0); int mode = atoi(v[3]); x_ ^= strtoull(v[4], 0, 0) * 0x9E3779B97F4A7C15ULL; long steps = atol(v[5]);
-    cap = c > 6 && strchr(v[6], 'c'); ret0 = c > 6 && strchr(v[6], 'r'); light = c > 6 && strchr(v[6], 'l'); fk = c > 6 && strchr(v[6], 'k'); ST = A + AB - 4096; OB = cap ? A : getenv("HOB") ? strtoull(getenv("HOB"), 0, 16) : 0x200000000ULL; small = AB <= sizeof snap; setup(v[1]); chk();
+    cap = c > 6 && strchr(v[6], 'c'); ret0 = c > 6 && strchr(v[6], 'r'); light = c > 6 && strchr(v[6], 'l'); nore = c > 6 && strchr(v[6], 'n'); fk = c > 6 && strchr(v[6], 'k'); ST = A + AB - 4096; OB = cap ? A : getenv("HOB") ? strtoull(getenv("HOB"), 0, 16) : 0x200000000ULL; small = AB <= sizeof snap; setup(v[1]); chk();
     if (mode == 9) { edge(); }
     if (mode == 5) { growth(steps); return 0; }
     int ev = light ? 499 : 1;
     if (mode == 0 || mode == 1 || mode == 6) { u lim = mode ? 300 : 1500; for (step = 1; step <= steps; step++) { u o = R() % 100; int us = ret0 && ((cap && small) || R() % 2); if (step % 20000 == 0) lim = 20 + R() % 1500;
             if (cap && small) { if (!ret0) { if (nl > 60) o = 60; } }
-            if (nl == 0 || (o < 45 && (u)nl < lim)) al(sz(mode), us); else if (o < 75 || (u)nl > lim) del(R() % nl); else { long k = R() % nl; u n = R() % 3 ? N[k] + sz(mode) / (1 + R() % 8) + 1 : R() % N[k] + 1; re(k, n, us); }
+            if (nl == 0 || (o < 45 && (u)nl < lim)) al(sz(mode), us); else if (o < 75 || nore || (u)nl > lim) del(R() % nl); else { long k = R() % nl; u n = R() % 3 ? N[k] + sz(mode) / (1 + R() % 8) + 1 : R() % N[k] + 1; re(k, n, us); }
             if (step % ev == 0) chk(); } }
     if (mode == 2) { enum { K = 96 }; static struct lst L[K]; for (int k = 0; k < K; k++) { L[k].es = 8 * (1 + k % 8); L[k].k = -1; }
         for (step = 1; step <= steps; step++) { int k = R() % K; struct lst *l = L + k; if (l->k < 0) { l->cp = 1 + R() % 4; l->len = 0; l->k = nl; al(l->cp * l->es, 0); }
             else { l->len += l->cp / 2 + 1 + R() % 40; if (l->len > l->cp) { u nc = l->cp * 2; while (nc < l->len) nc *= 2; 
                     if (nc * l->es > 300000) { long g = l->k; del(g); l->k = -1; for (int j = 0; j < K; j++) if (L[j].k == nl) L[j].k = g; }
-                    else if (k & 1) { re(l->k, nc * l->es, 0); l->cp = nc; }
+                    else if ((k & 1) && !nore) { re(l->k, nc * l->es, 0); l->cp = nc; }
                     else { al(nc * l->es, 0); long g = l->k; fre(g); nl--; P[g] = P[nl]; N[g] = N[nl]; I[g] = I[nl]; l->cp = nc; } } }
             if (step % ev == 0) chk(); } }
     if (mode == 3) for (step = 1; step <= steps; step++) { if (nl == 0 || (nl < 3000 && R() % 100 < 52)) al(sz(R() % 2), 0); else fre(--nl); if (step % ev == 0) chk(); }

@@ -1,0 +1,118 @@
+// First driver of the row `reclaim` (self_host_native_alloc_bounded_smoke.py), behind the nb_rfl_ functions of main.mind:
+// after each reclaim the cursor stands at the mark, the heap is whole and no list holds a block above the mark.
+fn mark() -> i64 {
+    nb_arena_addr() + __mind_load_i64(nb_arena_addr()) + 16
+}
+fn cur() -> i64 {
+    __mind_load_i64(nb_arena_addr())
+}
+fn want(m: i64) -> i64 {
+    m - nb_arena_addr() - 16
+}
+fn bit(list: i64) -> i64 {
+    (__mind_load_i64(nb_arena_addr() + nb_running_arena_bytes() - 4096 + (list / 64) * 8) >> (list & 63)) & 1
+}
+fn walk(h: i64, top: i64, pf: i64) -> i64 {
+    if h == top {
+        if pf == 1 {
+            return 0;
+        }
+        return 1;
+    }
+    if h > top {
+        return 0;
+    }
+    let hd: i64 = __mind_load_i64(h);
+    let s: i64 = hd & (0 - 8);
+    if ((hd / 2) & 1) != pf {
+        return 0;
+    }
+    let fr: i64 = hd & 1;
+    if fr == 1 {
+        if __mind_load_i64(h + s) != s {
+            return 0;
+        }
+    }
+    walk(h + 8 + s, top, fr)
+}
+fn heap_ok() -> i64 {
+    walk(nb_arena_addr() + 8, nb_arena_addr() + 8 + cur(), 0)
+}
+fn main() -> i64 {
+    let k1: i64 = __mind_alloc(100);
+    let m1: i64 = mark();
+    let a: i64 = __mind_alloc(1000);
+    let b: i64 = __mind_alloc(64);
+    let fa: i64 = __mind_free(a);
+    if bit(80 + 125) != 1 {
+        return 13;
+    }
+    let r1: i64 = nb_arena_reclaim_free_list(m1);
+    if cur() != want(m1) {
+        return 1;
+    }
+    if heap_ok() != 1 {
+        return 2;
+    }
+    if bit(80 + 125) != 0 {
+        return 3;
+    }
+    let c: i64 = __mind_alloc(5000);
+    if c != m1 {
+        return 4;
+    }
+    let fc: i64 = __mind_free(c);
+    let p1: i64 = __mind_alloc(200);
+    let m2: i64 = mark();
+    let q: i64 = __mind_alloc(300);
+    let fp: i64 = __mind_free(p1);
+    let r2: i64 = nb_arena_reclaim_free_list(m2);
+    if cur() != want(p1) {
+        return 5;
+    }
+    if heap_ok() != 1 {
+        return 6;
+    }
+    let u: i64 = __mind_alloc(64);
+    let m3: i64 = mark();
+    let fu: i64 = __mind_free(u);
+    let w: i64 = __mind_alloc(500);
+    let z: i64 = __mind_alloc(64);
+    let fw: i64 = __mind_free(w);
+    let r3: i64 = nb_arena_reclaim_free_list(m3);
+    if cur() != want(w) {
+        return 7;
+    }
+    if heap_ok() != 1 {
+        return 8;
+    }
+    let m4: i64 = mark();
+    let v: i64 = __mind_alloc(64);
+    let fv: i64 = __mind_free(v);
+    let r4: i64 = nb_arena_reclaim_free_list(m4);
+    if cur() != want(m4) {
+        return 9;
+    }
+    let m5: i64 = mark();
+    let e1: i64 = __mind_alloc(2000);
+    let e2: i64 = __mind_alloc(64);
+    let e3: i64 = __mind_alloc(3000);
+    let e4: i64 = __mind_alloc(64);
+    let f1: i64 = __mind_free(e1);
+    let f3: i64 = __mind_free(e3);
+    if bit(216) + bit(220) != 2 {
+        return 14;
+    }
+    let r5: i64 = nb_arena_reclaim_free_list(m5);
+    if bit(216) + bit(220) != 0 {
+        return 10;
+    }
+    if cur() != want(m5) {
+        return 11;
+    }
+    if heap_ok() != 1 {
+        return 12;
+    }
+    __mind_store_i64(k1, 30);
+    __mind_load_i64(k1) + 12 + fa + fc + fp + fu + fw + fv + f1 + f3 + r1 + r2 + r3 + r4 + r5 + b * 0 + q * 0 + z * 0 + e2 * 0 + e4 * 0
+}

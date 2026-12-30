@@ -219,11 +219,11 @@ host refuses a compiler that lacks `nblane02` before any profile
 (`native.compiler_mark`) and writes no image. The published 0.10.3 compiler does
 not have this allocator.
 
-- BUMP: the inline bump core. `__mind_free` releases nothing. A full arena kills
-  the process by signal. An allocation that does not fit runs a trap instruction
-  (SIGILL). An exact fill of the 1 GiB arena followed by one more allocation dies
-  on the guard gap (SIGSEGV). Every default-profile image of a program that has
-  no free at a loop position is a BUMP image, byte for byte the same as before.
+- BUMP: the inline bump core. `__mind_free` releases nothing. An allocation that
+  does not fit writes `error: native arena exhausted` on stderr and ends with
+  status 70, also when the 1 GiB arena is full to its last byte. Every
+  default-profile image of a program that has no free at a loop position is a
+  BUMP image.
   These stops hold for every site of an image whose leading comment block has no
   `native_alloc = ret0` line (the `// mind: native_alloc = ret0` line, opt-in).
   With that line, and no bump line, an allocation call in user code returns 0
@@ -231,7 +231,7 @@ not have this allocator.
   cursor does not move; library bodies and struct and array literal sites keep
   the stops. The bump line wins over the ret0 line.
 - RECLAIM: the free-list runtime that explicit-layout images carry (a shared
-  blob at the entry of the image), on the default 1 GiB arena. Alloc, free and
+  blob behind the start code of the image), on the default 1 GiB arena. Alloc, free and
   realloc call into it; a freed block is reused and neighbours merge. The arena
   is the only region: a full arena ends the program with
   `error: native arena exhausted` on stderr and exit status 70, a stop that

@@ -110,19 +110,19 @@ pub const ARENA_ADDR: u64 = 0x100_0000;
 /// The memory layout of an emitted native image.
 ///
 /// One value decides every layout-dependent byte the frozen compiler emits: the
-/// arena PT_LOAD size, the stack PT_LOAD address and size, the entry stack
-/// pointer and the immediate of each inlined allocation guard. The default
+/// ranges that the start code reserves for the arena and the stack, the entry
+/// stack pointer and the state page of the allocator. The default
 /// profile is not represented here: when no layout is requested the bridge sends
 /// the v1 header, so default images are byte-identical to before this type
 /// existed. Field meaning and the validation rules mirror `nb_layout_check` in
 /// `examples/mindc_mind/main.mind`, which re-validates inside the compiler.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct NativeLayout {
-    /// Bump-arena PT_LOAD size (bytes, whole pages, >= 1 MiB).
+    /// Bump-arena size (bytes, whole pages, >= 1 MiB).
     pub arena_bytes: u64,
-    /// Call-stack PT_LOAD size (bytes, whole pages, >= 64 KiB).
+    /// Call-stack size (bytes, whole pages, >= 64 KiB).
     pub stack_bytes: u64,
-    /// Unmapped gap between the arena end and the stack bottom (bytes, >= 1 page).
+    /// Gap without rights between the arena end and the stack bottom (bytes, >= 1 page).
     pub guard_bytes: u64,
 }
 
@@ -133,15 +133,15 @@ const LAYOUT_TOP_MAX: u64 = 1 << 46;
 
 impl NativeLayout {
     /// The BOUNDED profile: every native image -- including the compiler seed --
-    /// loads and runs under `RLIMIT_AS` = 2 GiB.
+    /// starts and runs under `RLIMIT_AS` = 2 GiB.
     ///
     /// Sized from measured peaks of the self-host compile (the largest input
     /// the seed handles): the arena high-water mark is below 537 MiB (the
     /// self-compile succeeds under a 537 MiB arena cap) and the stack peak touch
     /// is 228,597,760 bytes, so 768 MiB arena and 384 MiB stack leave at least
-    /// 30% and 43% headroom. The 1 MiB guard is unmapped (no address-space cost);
-    /// a function touches each page of a large frame, so no frame steps over it.
-    /// Reserved load total is about 1.15 GiB (measured VmPeak 1,182,300 kB for the
+    /// 30% and 43% headroom. The 1 MiB guard has no rights and counts as address
+    /// space; a function touches each page of a large frame, so no frame steps over it.
+    /// The start reserves 1,153 MiB as one range (measured VmPeak 1,184,212 kB for the
     /// self-compile), so the kernel's initial stack and vDSO fit under the 2 GiB cap.
     pub const BOUNDED: NativeLayout = NativeLayout {
         arena_bytes: 768 << 20,
@@ -189,7 +189,7 @@ impl NativeLayout {
         Ok(())
     }
 
-    /// Stack PT_LOAD base: the arena end plus the unmapped guard gap.
+    /// Stack base: the arena end plus the unmapped guard gap.
     pub fn stack_addr(&self) -> u64 {
         ARENA_ADDR + self.arena_bytes + self.guard_bytes
     }
@@ -199,7 +199,7 @@ impl NativeLayout {
         self.stack_addr() + self.stack_bytes
     }
 
-    /// The (vaddr, memsz) of the arena and stack PT_LOADs an image built with
+    /// The (address, size) of the arena and the stack that an image built with
     /// this layout must carry.
     pub fn expected_bss_segments(&self) -> [(u64, u64); 2] {
         [
@@ -235,8 +235,11 @@ pub fn compose_image_with_layout(
     }
 }
 
-/// The (vaddr, memsz) of every RW PT_LOAD of a 64-bit little-endian ELF, in
-/// program-header order; `None` when the header table is malformed.
+/// The (address, size) of the heap and the stack of a native image; `None` when
+/// the header table is malformed. The start code reserves both, and the header
+/// that marks the stack (PT_GNU_STACK) names them: p_paddr is the end of the
+/// heap, p_vaddr and p_memsz are the stack. An image from before that has them as
+/// its RW PT_LOADs, in program-header order.
 pub fn rw_load_segments(elf: &[u8]) -> Option<Vec<(u64, u64)>> {
     let rd16 = |o: usize| -> Option<u64> {
         Some(u16::from_le_bytes(elf.get(o..o + 2)?.try_into().ok()?) as u64)
@@ -255,6 +258,11 @@ pub fn rw_load_segments(elf: &[u8]) -> Option<Vec<(u64, u64)>> {
     let mut out = Vec::new();
     for i in 0..phnum {
         let ph = phoff.checked_add(i.checked_mul(phentsize)?)?;
+        if rd32(ph)? == 0x6474_e551 && rd64(ph + 40)? != 0 {
+            let heap = rd64(ph + 24)?.checked_sub(ARENA_ADDR)?;
+            let stack = (rd64(ph + 16)?, rd64(ph + 40)?);
+            return Some(vec![(ARENA_ADDR, heap), stack]);
+        }
         // PT_LOAD with PF_W set.
         if rd32(ph)? == 1 && rd32(ph + 4)? & 2 != 0 {
             out.push((rd64(ph + 16)?, rd64(ph + 40)?));

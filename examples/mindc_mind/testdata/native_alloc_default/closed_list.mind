@@ -1,0 +1,68 @@
+// A free is ignored and a realloc gives a zero block for an address that no allocation gave: in the part of the heap that
+// has no rights yet, in its last page and at the 8 bytes behind its end.
+fn main() -> i64 {
+    let a: i64 = __mind_alloc(64);
+    __mind_store_i64(a, 33);
+    let mut s: i64 = 0;
+    s = s + drop_loop(0);
+    s = s + __mind_free(18874368);
+    let q0: i64 = __mind_realloc(18874368, 48);
+    s = s + __mind_load_i64(q0) + __mind_load_i64(q0 + 40);
+    let r0: i64 = __mind_realloc(18874368, 5000000);
+    s = s + __mind_load_i64(r0) + __mind_load_i64(r0 + 4999992);
+    s = s + __mind_free(20971520);
+    let q1: i64 = __mind_realloc(20971520, 48);
+    s = s + __mind_load_i64(q1) + __mind_load_i64(q1 + 40);
+    let r1: i64 = __mind_realloc(20971520, 5000000);
+    s = s + __mind_load_i64(r1) + __mind_load_i64(r1 + 4999992);
+    s = s + __mind_free(50331648);
+    let q2: i64 = __mind_realloc(50331648, 48);
+    s = s + __mind_load_i64(q2) + __mind_load_i64(q2 + 40);
+    let r2: i64 = __mind_realloc(50331648, 5000000);
+    s = s + __mind_load_i64(r2) + __mind_load_i64(r2 + 4999992);
+    s = s + __mind_free(50331656);
+    let q3: i64 = __mind_realloc(50331656, 48);
+    s = s + __mind_load_i64(q3) + __mind_load_i64(q3 + 40);
+    let r3: i64 = __mind_realloc(50331656, 5000000);
+    s = s + __mind_load_i64(r3) + __mind_load_i64(r3 + 4999992);
+    s = s + __mind_free(900000000);
+    let q4: i64 = __mind_realloc(900000000, 48);
+    s = s + __mind_load_i64(q4) + __mind_load_i64(q4 + 40);
+    let r4: i64 = __mind_realloc(900000000, 5000000);
+    s = s + __mind_load_i64(r4) + __mind_load_i64(r4 + 4999992);
+    s = s + __mind_free(1090510848);
+    let q5: i64 = __mind_realloc(1090510848, 48);
+    s = s + __mind_load_i64(q5) + __mind_load_i64(q5 + 40);
+    let r5: i64 = __mind_realloc(1090510848, 5000000);
+    s = s + __mind_load_i64(r5) + __mind_load_i64(r5 + 4999992);
+    s = s + __mind_free(1090514944);
+    let q6: i64 = __mind_realloc(1090514944, 48);
+    s = s + __mind_load_i64(q6) + __mind_load_i64(q6 + 40);
+    let r6: i64 = __mind_realloc(1090514944, 5000000);
+    s = s + __mind_load_i64(r6) + __mind_load_i64(r6 + 4999992);
+    s = s + __mind_free(1090514951);
+    let q7: i64 = __mind_realloc(1090514951, 48);
+    s = s + __mind_load_i64(q7) + __mind_load_i64(q7 + 40);
+    let r7: i64 = __mind_realloc(1090514951, 5000000);
+    s = s + __mind_load_i64(r7) + __mind_load_i64(r7 + 4999992);
+    s = s + __mind_free(1090519040);
+    let q8: i64 = __mind_realloc(1090519040, 48);
+    s = s + __mind_load_i64(q8) + __mind_load_i64(q8 + 40);
+    let r8: i64 = __mind_realloc(1090519040, 5000000);
+    s = s + __mind_load_i64(r8) + __mind_load_i64(r8 + 4999992);
+    s = s + __mind_free(1090519047);
+    let q9: i64 = __mind_realloc(1090519047, 48);
+    s = s + __mind_load_i64(q9) + __mind_load_i64(q9 + 40);
+    let r9: i64 = __mind_realloc(1090519047, 5000000);
+    s = s + __mind_load_i64(r9) + __mind_load_i64(r9 + 4999992);
+    return __mind_load_i64(a) + s;
+}
+
+fn drop_loop(x: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < x {
+        let z: i64 = __mind_free(0);
+        i = i + 1;
+    }
+    return 0;
+}

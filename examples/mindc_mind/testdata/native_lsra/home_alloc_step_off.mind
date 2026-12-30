@@ -1,0 +1,37 @@
+// Values that live over an allocation: the step that opens more of the heap (nb_start.mind) keeps every register but r11.
+fn many(n: i64) -> i64 {
+    let mut a: i64 = 3;
+    let mut b: i64 = 10;
+    let mut c: i64 = 17;
+    let mut d: i64 = 24;
+    let mut e: i64 = 31;
+    let mut f: i64 = 38;
+    let mut g: i64 = 45;
+    let mut h: i64 = 52;
+    let mut j: i64 = 59;
+    let mut k: i64 = 66;
+    let mut l: i64 = 73;
+    let mut i: i64 = 0;
+    let mut p: i64 = 0;
+    while i < n {
+        a = a + b;
+        b = b ^ c;
+        c = c + d;
+        d = d ^ e;
+        e = e + f;
+        f = f ^ g;
+        g = g + h;
+        h = h ^ j;
+        j = j + k;
+        k = k ^ l;
+        l = l + a;
+        p = __mind_alloc(600000);
+        __mind_store_i64(p + 599992, i);
+        i = i + 1;
+    }
+    a * 1 + b * 3 + c * 5 + d * 7 + e * 9 + f * 11 + g * 13 + h * 15 + j * 17 + k * 19 + l * 21 + __mind_load_i64(p + 599992)
+}
+fn main() -> i64 {
+    let r: i64 = many(40);
+    ((r % 251) + 251) % 251
+}

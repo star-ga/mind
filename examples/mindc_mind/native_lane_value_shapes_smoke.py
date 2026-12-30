@@ -221,7 +221,7 @@ NATIVE_ONLY_CASES = ast.literal_eval((HERE / "testdata/native_libc_rows/ROWS.txt
        "fixture": pre + (FIXTURES / f"{nm}.mind").read_text()}
       for nm, want in LICM_NARROW for tag, pre in (("off", ""), ("on", LICM_DIRECTIVE))],
     # The row rule (nb_opt_rows.mind): its decisions, taken by the parts themselves, and each program of the table with the
-    # declaration absent and present: a loop that is taken has the kernel of its record size in the image, and without the line no image asks about the arena. No seed holds the rule yet, so the default run leaves them out.
+    # declaration absent and present: a loop that is taken has the kernel of its record size in the image, and without the line no image asks about the heap. No seed holds the rule yet, so the default run leaves them out.
     {"id": "row_rule_decisions", "family": "rows", "compiler_driver": True, "expect_exit": 0, "parts": ROW_RULE_PARTS, "show_stdout": True,
      "fixture": "testdata/native_rows/decisions_driver.mind", "args": [str(HERE / "testdata/native_rows/ROWS.tsv")]},
     # The kernels against the assembler (column 3 of KERNELS.tsv), one length byte in front of each. The emitter core calls more than sixty parts, so the driver stands in the whole compiler unit.
@@ -313,7 +313,7 @@ NATIVE_ONLY_CASES += [
      "direct_feed": True, "expect_exit": 42, "objdump_forbidden": ["%ymm", "xgetbv", "cpuid"]},
 ] + [
     # fn main(argc, argv) + a ymm row: capture (34 B, when the program reads argv) and the
-    # W4b binding are the entry's first bytes, the ISA guard (push rbx ; xor eax,eax ;
+    # W4b binding are the first bytes behind the start, the ISA guard (push rbx ; xor eax,eax ;
     # cpuid) right after them; run as `prog mind-arg`, and on Westmere the guard exits 132.
     {"id": f"avx2_main_params{tag}{host}", "family": "avx2", "fixture": AVX2 + name, "mark": "nbymm001",
      "direct_feed": True, "args": ["mind-arg"], "entry_prefix": prefix + ISA_GUARD_HEAD, **extra}
@@ -521,6 +521,9 @@ def _check_elf(row: dict, exe: pathlib.Path, tmp: pathlib.Path) -> list[str]:
         (entry, phoff), phnum = struct.unpack_from("<QQ", b, 24), struct.unpack_from("<H", b, 56)[0]
         segs = [struct.unpack_from("<IIQQQQ", b, phoff + 56 * i) for i in range(phnum)]
         at = [o + entry - va for ty, _, o, va, _, fs in segs if ty == 1 and va <= entry < va + fs]
+        from self_host_native_alloc_bounded_smoke import start_shape  # the start code (nb_start.mind) stands in front, byte for byte
+        if shape := start_shape(b, tmp):
+            at = [shape[1]]
         if at and b[at[0]:at[0] + 2] == b"\x49\xb9" and b[at[0] + 52:at[0] + 58] == bytes.fromhex("31c04531c9e9"):
             at = [at[0] + 62 + struct.unpack_from("<i", b, at[0] + 58)[0]]  # bounded allocator prefix: its jmp
         got = b[at[0]:at[0] + len(row["entry_prefix"]) // 2].hex() if at else "no entry"

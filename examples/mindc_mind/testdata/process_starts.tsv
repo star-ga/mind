@@ -136,6 +136,7 @@ examples/mindc_mind/self_host_narrow_param_smoke.py	run_elf	a program the test b
 examples/mindc_mind/self_host_native_alloc_bounded_smoke.py	mlir_oracle	mindc (the Rust host compiler, not a seed or candidate)
 examples/mindc_mind/self_host_native_alloc_bounded_smoke.py	rt_assemble	a host tool (objdump, readelf, cc, as, objcopy, llvm-mc, patch, tar, time, prlimit, strace)
 examples/mindc_mind/self_host_native_alloc_bounded_smoke.py	run_rt_harness	a host tool (objdump, readelf, cc, as, objcopy, llvm-mc, patch, tar, time, prlimit, strace)
+examples/mindc_mind/self_host_native_alloc_bounded_smoke.py	start_shape	a host tool (objdump, readelf, cc, as, objcopy, llvm-mc, patch, tar, time, prlimit, strace)
 examples/mindc_mind/self_host_native_autowrap_smoke.py	run_elf	a program the test built
 examples/mindc_mind/self_host_native_avx2_dot_f32_smoke.py	run_elf_capture	a program the test built
 examples/mindc_mind/self_host_native_blas_dot_i16_smoke.py	run_elf	a program the test built

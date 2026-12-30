@@ -91,13 +91,15 @@ def nesting_ceiling(stack: int) -> int:
 
 
 def elf_stack(path: str) -> int:
-    """The stack of a compiler ELF as the compiler reads its own (nb_own_stack_bytes): the memsz of the PT_LOAD with the
-    highest vaddr; 0 for a file that is not ELF64."""
+    """The stack of a compiler ELF as the compiler reads its own (nb_own_stack_bytes): the memsz of the header that
+    marks the stack, in an older image of the PT_LOAD with the highest vaddr; 0 for a file that is not ELF64."""
     d = pathlib.Path(path).read_bytes()
     if d[:5] != b"\x7fELF\x02":
         return 0
     phoff, (phentsize, phnum) = struct.unpack_from("<Q", d, 32)[0], struct.unpack_from("<HH", d, 54)
     loads = [struct.unpack_from("<IIQQQQQ", d, phoff + k * phentsize) for k in range(phnum)]
+    if mark := next((p[6] for p in loads if p[0] == 0x6474E551), 0):  # the header that marks the stack names its size
+        return mark
     return max(((p[3], p[6]) for p in loads if p[0] == 1), default=(0, 0))[1]
 
 

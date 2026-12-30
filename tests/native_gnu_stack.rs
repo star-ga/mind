@@ -20,6 +20,7 @@ use std::path::PathBuf;
 
 const PT_LOAD: usize = 1;
 const PT_INTERP: usize = 3;
+const PT_NOTE: usize = 4;
 const PT_GNU_STACK: usize = 0x6474_e551;
 const PF_X: usize = 1;
 
@@ -70,16 +71,17 @@ const WITH_LITERAL: &str = "import std.string;\n\nfn main() -> i64 {\n    let s:
 /// The same with the level full: its literals stand in front of the code.
 const FULL_LITERAL: &str = "// mind: native_opt = full\nimport std.string;\n\nfn main() -> i64 {\n    let s: String = \"abc\";\n    return string_len(s) + 4;\n}\n";
 
-/// `(name, program, profile, loads, exit)`. The loads are the code, the arena
-/// and the stack, one more for literals, and two more for imports.
+/// `(name, program, profile, loads, exit)`. The loads are the code, one more for
+/// literals, and three more for imports (two tables, and an empty one that keeps
+/// the break of the process out of the range of the heap).
 const IMAGES: &[(&str, &str, &str, usize, i32)] = &[
-    ("plain", PLAIN, "default", 3, 7),
-    ("literal", WITH_LITERAL, "default", 4, 7),
-    ("plain, bounded", PLAIN, "bounded", 3, 7),
-    ("literal, bounded", WITH_LITERAL, "bounded", 4, 7),
-    ("literal, full", FULL_LITERAL, "default", 4, 7),
-    ("literal, full, bounded", FULL_LITERAL, "bounded", 4, 7),
-    ("imports", CLOSE_EXTERN, "default", 5, 9),
+    ("plain", PLAIN, "default", 1, 7),
+    ("literal", WITH_LITERAL, "default", 2, 7),
+    ("plain, bounded", PLAIN, "bounded", 1, 7),
+    ("literal, bounded", WITH_LITERAL, "bounded", 2, 7),
+    ("literal, full", FULL_LITERAL, "default", 2, 7),
+    ("literal, full, bounded", FULL_LITERAL, "bounded", 2, 7),
+    ("imports", CLOSE_EXTERN, "default", 4, 9),
 ];
 
 fn image(case: &Case, name: &str, source: &str, profile: &str) -> PathBuf {
@@ -126,16 +128,63 @@ fn a_planted_fault_of_the_mark_is_found() {
     assert_eq!(stack_marked(&good), Ok(()));
     let all = headers(&good);
     let mark = all.iter().find(|h| h.1 == PT_GNU_STACK).unwrap().0;
-    let arena = all.iter().find(|h| h.1 == PT_LOAD && h.2 == 6).unwrap().0;
+    let note = all.iter().find(|h| h.1 == PT_NOTE).unwrap().0;
     let faults: [(&str, usize, usize); 4] = [
         ("the mark permits execution", mark + 4, 7),
         ("no mark", mark, 0),
-        ("two marks", arena, PT_GNU_STACK),
-        ("an executable data segment", arena + 4, 7),
+        ("two marks", note, PT_GNU_STACK),
+        ("an executable data segment", note + 4, 5),
     ];
     for (name, at, value) in faults {
         let mut bad = good.clone();
         bad[at..at + 4].copy_from_slice(&(value as u32).to_le_bytes());
         assert!(stack_marked(&bad).is_err(), "{name}: not found");
+    }
+}
+
+/// The status and the error stream of an image that may use `kib` KiB of address
+/// space (`v`) or of writable memory (`d`).
+fn run_with_limit(binary: &std::path::Path, limit: char, kib: usize) -> (Option<i32>, String) {
+    let line = format!("ulimit -c 0; ulimit -{limit} {kib}; exec \"$0\"");
+    let shell = std::process::Command::new("bash")
+        .args(["-c", &line])
+        .arg(binary)
+        .output();
+    let out = shell.unwrap();
+    (
+        out.status.code(),
+        String::from_utf8_lossy(&out.stderr).into_owned(),
+    )
+}
+
+/// The header asks for no memory, so the system starts each image, and an image
+/// that does not get its ranges says so and ends with status 70, never a signal.
+#[test]
+fn a_refused_range_is_one_line_and_status_70() {
+    let case = Case::new(true);
+    let large = "error: cannot reserve 5121 MiB of memory; build the program with \
+                 --native-profile bounded to need 1153 MiB\n";
+    let small = "error: cannot reserve 1153 MiB of memory\n";
+    for &(name, source, profile, _, exit) in IMAGES {
+        let binary = image(&case, name, source, profile);
+        let (line, whole, stack) = match profile {
+            "default" => (large, 5121 << 10, 4096 << 10),
+            _ => (small, 1153 << 10, 384 << 10),
+        };
+        for (limit, kib) in [('v', whole - 4096), ('d', stack - 4096)] {
+            let got = run_with_limit(&binary, limit, kib);
+            assert_eq!(
+                got,
+                (Some(70), line.to_string()),
+                "{name}: ulimit -{limit} {kib}"
+            );
+        }
+        // Control: with room for the ranges and the files the same image runs.
+        let got = run_with_limit(&binary, 'v', whole + (64 << 10));
+        assert_eq!(
+            got,
+            (Some(exit), String::new()),
+            "{name}: the limit with room"
+        );
     }
 }

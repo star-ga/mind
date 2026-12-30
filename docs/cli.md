@@ -63,21 +63,21 @@ cargo build --release --no-default-features \
 native image. It is a build flag like `--backend`, and it is only accepted with
 `--backend native`.
 
-| Profile | Arena | Guard gap | Stack | Load reservation | Seed used |
+| Profile | Arena | Guard gap (no rights) | Stack | Address space that the start reserves | Seed used |
 |---------|-------|-----------|-------|------------------|-----------|
-| `default` | 1 GiB | 4 KiB | 4 GiB | 5,371,158,528 B page-rounded (whole compiler) | `testdata/selfhost_loop/stage1.elf` |
-| `bounded` | 768 MiB | 1 MiB (unmapped) | 384 MiB | about 1.15 GiB | `testdata/selfhost_loop_bounded/stage1.elf` |
+| `default` | 1 GiB | 4 KiB | 4 GiB | 5,121 MiB | `testdata/selfhost_loop/stage1.elf` |
+| `bounded` | 768 MiB | 1 MiB | 384 MiB | 1,153 MiB | `testdata/selfhost_loop_bounded/stage1.elf` |
 
 In both profiles the header `PT_GNU_STACK` marks the stack as not executable, and
-the code is the only executable segment. `bounded` images, and the bounded compiler seed itself, load and run under
-`RLIMIT_AS` = 2 GiB. No flag selects the layout in which the gates let the compiler
+the code is the only executable segment. `bounded` images, and the bounded compiler seed itself, start and run under
+`RLIMIT_AS` = 2 GiB; a `default` image does not and says so (status 70). No flag selects the layout in which the gates let the compiler
 build its own source (768 MiB arena, 512 MiB stack): the `bounded` stack does not hold
 that source. The arena and stack sizes come from one table in
 `examples/mindc_mind/main.mind` (`nb_arena_bytes`, `nb_stack_bytes`,
-`nb_guard_bytes`). The PT_LOAD headers, the stack address, the entry stack
-pointer and every allocation guard all read that table, so the layout is never
-patched into the headers after emission. The bridge checks that the artifact's
-segments match the requested layout before it writes the file.
+`nb_guard_bytes`). The code that reserves both, the header that names them, the stack address and
+the entry stack pointer all read that table, so the layout is never patched
+after emission. The bridge checks that the artifact's
+header names the requested layout before it writes the file.
 `MINDC_NATIVE_ELF` still overrides the seed. Each build that uses it prints one
 `warning[backend-native]` line with the path and the SHA-256 of that compiler,
 and the x86-64 Linux host check still applies.
@@ -90,12 +90,31 @@ At the level full (`--release`) the native compiler gets the std text without th
 can not reach: the program, its note and each message are those of the whole text, `--verbose` prints how many
 functions went, and `MINDC_NATIVE_REACH=off` hands over the whole text.
 
-How a bounded image fails:
+The program header names file parts only. The first code of an image reserves
+the arena, the guard gap and the stack at fixed addresses, the same on every
+machine, and opens the arena in steps as it is used, so an image starts on a
+machine with less memory than the two sizes. When the system refuses, the image
+writes `error: cannot reserve N MiB of memory` and ends with status 70, never
+with a signal.
+
+Memory of the arena that no allocation gave to the program has no promise: a plain
+load or store there may end the program with signal 11. `__mind_free` ignores such an
+address, and `__mind_realloc` gives a new zero block for it, also for the first
+address behind the arena.
+
+Known limit: with `vm.overcommit_memory=2` the system counts the stack as a
+whole. A `default` image then needs about 4,100 MiB that can still be counted;
+a `bounded` image needs about 390 MiB, so build with `--native-profile bounded`
+for such a machine.
+
+How an image fails:
 
 | Condition | Outcome |
 |-----------|---------|
-| allocation the image cannot satisfy | A bounded image keeps 768 MiB in its arena and maps more memory on demand in 1 MiB steps, so a request above 768 MiB can succeed (768 MiB + 8 bytes does, unless `RLIMIT_AS` forbids the mapping). A request above 2^46 bytes, or one the host cannot map, cannot be satisfied. An allocation call written in user code then returns 0 and the program goes on only when the leading comment block of the source holds the opt-in line `// mind: native_alloc = ret0` and no `// mind: native_alloc = bump` line (the bump line wins); the program must then test the result. Without the opt-in line every site stops, as described next. At a library site or a literal site (struct or array literal), with or without the opt-in line, the bounded image writes `error: native arena exhausted` on stderr and exits with status 70, including when the arena is full to its last 8 bytes: the bounded allocator checks that header and payload fit before it writes anything. A default image keeps its historical sequence at those sites (header written before the check), so it runs `ud2` (SIGILL) at the same point, or takes SIGSEGV in the guard gap when the cursor is already at the arena end. At those sites it stops and never returns a block. |
-| stack overflow | SIGSEGV on the unmapped guard gap, in both profiles. A function with a frame of 4096 bytes or more touches each page of the frame in order when it starts, so no frame steps over the gap. |
+| the system refuses the reservation or the stack | `error: cannot reserve N MiB of memory` on stderr and exit status 70 before the first instruction of the program; a `default` image names the bounded profile in the line |
+| the system refuses the next step of the arena | as a full arena: the next row |
+| allocation the image cannot satisfy | A bounded image keeps 768 MiB in its arena and maps more memory on demand in 1 MiB steps, so a request above 768 MiB can succeed (768 MiB + 8 bytes does, unless `RLIMIT_AS` forbids the mapping). A request above 2^46 bytes, or one the host cannot map, cannot be satisfied. An allocation call written in user code then returns 0 and the program goes on only when the leading comment block of the source holds the opt-in line `// mind: native_alloc = ret0` and no `// mind: native_alloc = bump` line (the bump line wins); the program must then test the result. Without the opt-in line every site stops, as described next. At a library site or a literal site (struct or array literal), with or without the opt-in line, the bounded image writes `error: native arena exhausted` on stderr and exits with status 70, including when the arena is full to its last 8 bytes: the bounded allocator checks that header and payload fit before it writes anything. A default image ends in the same way at those sites when its 1 GiB arena is full. |
+| stack overflow | SIGSEGV on the guard gap, which has no rights, in both profiles. A function with a frame of 4096 bytes or more touches each page of the frame in order when it starts, so no frame steps over the gap. |
 | malformed layout request (raw seed protocol) | `error[native-layout]: ...` on stderr, exit status 64 + reason, no image written |
 
 `examples/mindc_mind/self_host_bounded_profile_smoke.py` gates the profile, and

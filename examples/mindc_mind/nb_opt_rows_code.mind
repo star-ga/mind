@@ -34,19 +34,45 @@ pub fn nbrw_arg(code: String, modrm: i64, ids: i64, i: i64) -> String {
     nb_i32le_signed(nbrw_b3(code, 72, 139, modrm), nb_slot_disp(__mind_load_i64(ids + i * 8)))
 }
 
-pub fn nbrw_emit_fit(code: String, ids: i64, size: i64, base: i64, arena: i64) -> String {
+// `base` = the address where the cursor counts from, 8 bytes behind the start of the heap.
+pub fn nbrw_emit_fit(code: String, ids: i64, size: i64, base: i64, open: i64) -> String {
+    let far: i64 = nbrw_end_len(open) - 12;
     // mov rcx,[m] ; imul rcx,rcx,N ; jo no
-    let c3: String = nb_le(nbrw_b4(nbrw_arg(code, 141, ids, 1), 72, 107, 201, size), 11888, 2);
+    let c3: String = nb_le(nbrw_b4(nbrw_arg(code, 141, ids, 1), 72, 107, 201, size), 11888 + far * 256, 2);
     // cmp rcx,the shortest row ; jl no
-    let c4: String = nb_le(nbrw_b4(c3, 72, 131, 249, nbrw_shortest(size)), 10364, 2);
-    // mov rax,[p] ; sub rax,base ; cmp rax,arena ; ja no
+    let c4: String = nb_le(nbrw_b4(c3, 72, 131, 249, nbrw_shortest(size)), 10364 + far * 256, 2);
+    // mov rax,[p] ; sub rax,base ; rdx = the open end ; cmp rax,rdx ; ja no
     let c5: String = nb_i32le_signed(nb_le(nbrw_arg(c4, 133, ids, 0), 11592, 2), base);
-    let c6: String = nb_le(nb_i32le_signed(nb_le(c5, 15688, 2), arena), 4983, 2);
-    // add rax,rcx ; cmp rax,arena ; ja no
-    let c7: String = nb_i32le_signed(nb_le(nbrw_b3(c6, 72, 1, 200), 15688, 2), arena);
+    let c6: String = nb_le(nbrw_b3(nbrw_end(c5, open), 72, 57, 208), 4215, 2);
+    // add rax,rcx ; cmp rax,rdx ; ja no
+    let c7: String = nbrw_b3(nbrw_b3(c6, 72, 1, 200), 72, 57, 208);
     // add rax,base ; jmp done ; no: xor eax,eax ; done:
     let c8: String = nb_i32le_signed(nb_le(nb_le(c7, 2167, 2), 1352, 2), base);
     nb_le(c8, 3224437483, 4)
+}
+
+// rdx = the word at `open`: mov edx,open (or movabs) ; mov rdx,[rdx]. xor edx,edx for an image without the word.
+pub fn nbrw_end(code: String, open: i64) -> String {
+    if open == 0 {
+        return nb_le(code, 53809, 2);
+    }
+    let c1: String = if open < 4294967296 {
+        nb_le(nb_push(code, 186), open, 4)
+    } else {
+        nb_le(nb_le(code, 47688, 2), open, 8)
+    };
+    nbrw_b3(c1, 72, 139, 18)
+}
+
+// The length of nbrw_end and of the two comparisons.
+pub fn nbrw_end_len(open: i64) -> i64 {
+    if open == 0 {
+        return 8;
+    }
+    if open < 4294967296 {
+        return 14;
+    }
+    19
 }
 
 // The fewest bytes of a row that `%fil` can write: its last store lies inside of the row.

@@ -447,13 +447,32 @@ word at `parts + 200` when `ctx == 0`. An emission-context image is always BUMP.
 ## The return-0 part (0.10.5)
 
 `nb_alloc_ret0.mind` holds the return-0 form of an allocation call in user code
-(flags bit 5, `nb_alloc_select.mind`): the bound and commit halves of the checked
-bump core, the return-0 core, the realloc zero test, the user-token test of
-`nb_alloc_ret0_flag` and the first fn of the return-0 blob. The byte chunks of that blob
+(flags bit 5, `nb_alloc_select.mind`): the realloc zero test, the user-token test of
+`nb_alloc_ret0_flag` and the first fn of the return-0 blob. The bump core of such a call is in
+`nb_start.mind`. The byte chunks of that blob
 (`alloc_rt.s` assembled with `--defsym RET0=1`, `rt/gen_mind.py ... le8`) are the part
 `nb_alloc_ret0_rows.mind` (a pure move, 344 lines). It calls `nb_emit_core.mind`,
 `nb_alloc_select.mind` and that part only; `main.mind` passes the arena constants and the token fields.
 `MAIN_MIND_LINE_PIN` went down to 67848. The user-token scan runs back from the last token and stops at the first one below user_lo.
+
+## The runtime by need
+
+`nb_alloc_cap.mind` picks the allocator runtime of a default-layout image from its code: the form
+without the overflow region (`alloc_rt.s` with `CAP=1`), the one without realloc (`NORE=1`) when no
+call names that entry, and the return-0 form in `nb_alloc_cap_ret0.mind`. A block that keeps its first bytes
+(`KEEP=1`) has the first two forms once more: `nb_alloc_cap_keep_rows.mind` and, without realloc,
+`nb_alloc_cap_keep.mind`. It calls `nb_emit_core.mind` and the row parts only (`nb_alloc_cap_rows.mind` has the chunks of the first form);
+`main.mind` passes the arena and its state page.
+
+## The start
+
+`nb_start.mind` writes the first code of an image: it reserves the heap, the guard gap and the stack at
+their fixed addresses, opens the stack, and opens the heap in steps as the cursor passes the open end. It
+has the two lines of a refusal, the step (`grow`) and the allocation of the bump allocator, which calls it.
+The free-list runtime (`alloc_rt.s`) has its own step, `open`. `testdata/native_alloc_bounded/rt/start_rt.s`
+is the text of the code; `start_rows` of `self_host_arena_growth_smoke.py` judges what it does. The header
+that marks the stack names the ranges (`nb_image_head.mind`), and the reader of an own image asks it. It
+calls `nb_emit_core.mind` only; `main.mind` passes the layout as a record.
 
 ## The attribute names part (0.10.5)
 
@@ -803,12 +822,13 @@ other, writes its row in words of 8 bytes. The rule is a rewrite of the tree und
   fewer bits ends the line. A tree that it cannot show is dropped (`opt.dropped rows`), and the declared
   loop is compiled. Faults of the rule that it must see: `rows_*` in `testdata/native_lsra/MUTANTS.txt`.
 - `nb_opt_rows_emit.mind`: the two kernels, what they do, and the registers that they write. The first
-  one asks if the whole row lies in the arena of the image; no header of a block is read,
-  and the base can come from anywhere.
+  one asks if the whole row lies in the open part of the heap (the word of `nb_start.mind`); no header of a
+  block is read, and the base can come from anywhere.
 - `nb_opt_rows_code.mind`: the bytes of the kernels. Records of 1, 2, 3, 4, 6 and 8 bytes go in stores of
   16 bytes (SSE2, whole numbers), the last bytes of a row in words.
 - `nb_opt_rows_ops.mind`, `_read`: the reader of the kernels. A small x86-64 machine runs the finished bytes,
-  with their slots and numbers, for rows at each edge of the arena and of each length up to two passes, and
+  with their slots and numbers, for rows at each edge of the open part of the heap, with that edge at three
+  places, and of each length up to two passes, and
   compares the answers and the memory. Bytes that it cannot show are taken out (`opt.dropped kern`): `%fit`
   then answers 0, so the loop runs as written, and `%fil` copies the record byte after byte.
 
@@ -855,8 +875,8 @@ back). The head of `nb_opt_clear.mind` has the closed family of forms and the qu
   these decide all sizes. It reads the new tree against the declared one, too. When it says no, the block is cleared as written
   (`opt.dropped zero`).
 - `nb_opt_clear_code.mind`: the bytes of the call `%new(N, K)`, and their reader (`opt.dropped kern`: a plain request).
-- `nb_alloc_keep_rows.mind`: the runtime with the entry `rt_alloc_keep` (`alloc_rt.s` with `--defsym KEEP=1`,
-  `rt/gen_mind.py ... le8`). Only an image with such a request has it; every other image keeps its bytes.
+- `nb_alloc_keep_rows.mind`: the runtime of an explicit layout with the entry `rt_alloc_keep` (`alloc_rt.s` with
+  `--defsym KEEP=1`, `rt/gen_mind.py ... le8`); the default layout has the two forms of `nb_alloc_cap.mind`. Only an image with such a request has it; every other image keeps its bytes.
 
 Tests: `testdata/native_rows/CLEAR.tsv`, family `clear` of `native_lane_value_shapes_smoke.py`; faults `zero_*` in
 `testdata/native_lsra/MUTANTS.txt`, `rt_keep_*` in `testdata/native_alloc_mutants.tsv`.
