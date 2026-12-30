@@ -10,6 +10,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::parser::{Region, scan_regions};
+
 /// A function at the left edge of a std text, with the attributes in front of it.
 struct Function<'t> {
     name: &'t str,
@@ -74,7 +76,7 @@ fn reached<'t>(by_name: &BTreeMap<&'t str, Vec<&'t str>>, program: &'t str) -> B
     let mut kept = BTreeSet::new();
     let mut todo = vec![program];
     while let Some(text) = todo.pop() {
-        for (word, method) in words(text) {
+        for (word, method) in code(text).into_iter().flat_map(words) {
             let ends = |name: &str| {
                 let rest = name.strip_suffix(word);
                 rest.is_some_and(|rest| rest.ends_with('_'))
@@ -95,6 +97,19 @@ fn reached<'t>(by_name: &BTreeMap<&'t str, Vec<&'t str>>, program: &'t str) -> B
         }
     }
     kept
+}
+
+/// The parts of `text` between its comments, as the parser reads them: a comment calls nothing.
+fn code(text: &str) -> Vec<&str> {
+    let (mut parts, mut at) = (Vec::new(), 0);
+    scan_regions(text.as_bytes(), |region| {
+        if let Region::Comment(from, to) | Region::Range(from, to) = region {
+            parts.push(&text[at..from]);
+            at = to;
+        }
+    });
+    parts.push(&text[at..]);
+    parts
 }
 
 /// The words of `text`, and whether a `.` stands in front.
