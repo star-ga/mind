@@ -590,8 +590,12 @@ fn build_natively(paths: &[String], out_path: &str, req: &NativeRequest, governe
         &|verbose| outcome::dropped_report(said, verbose),
         &|verbose| reach.report(verbose),
     ]);
-    let mut elf_bytes =
-        outcome::finish_compiler_run(run).unwrap_or_else(|code| reach.leave(code, req.verbose));
+    let program = outcome::Program {
+        path: &paths[0],
+        added: u64::from(leveled_sources.first() != user_sources.first()),
+    };
+    let mut elf_bytes = outcome::finish_compiler_run(run, Some(program))
+        .unwrap_or_else(|code| reach.leave(code, req.verbose));
     // A real static ELF (magic + ET_EXEC), never an empty/garbage artifact.
     if elf_bytes.len() < 256 || &elf_bytes[0..4] != b"\x7fELF" {
         eprintln!(

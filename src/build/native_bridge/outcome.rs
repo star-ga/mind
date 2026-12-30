@@ -176,13 +176,36 @@ pub(super) fn mark_verdict(run: child::ChildRun) {
     let held = |b: &[u8]| b.windows(28).any(|w| w == b"error[backend-native]: E2502");
     let e2502 = run.stderr.iter().any(|c| held(&c.head) || held(&c.tail));
     if e2502 {
-        match finish_compiler_run(run) {
+        match finish_compiler_run(run, None) {
             Err(code) => std::process::exit(code),
             Ok(_) => refuse_native(
                 "the native compiler reported E2502 with status 0. No artifact written. (native.mark_verdict)",
             ),
         }
     }
+}
+
+/// The program as its user knows it: its first file, and the lines that the host put in front.
+pub(super) struct Program<'a> {
+    pub(super) path: &'a str,
+    pub(super) added: u64,
+}
+
+/// The refusals of the compiler with the line of the user's text: `added` lines stand in front of it.
+fn own_lines(text: &[u8], added: u64) -> Vec<u8> {
+    let text = String::from_utf8_lossy(text);
+    let moved = text.split_inclusive('\n').map(|line| {
+        let place = line
+            .split_once(" at line ")
+            .filter(|_| line.contains(" of the composed user image"))
+            .and_then(|(head, rest)| {
+                let (number, rest) = rest.split_once(',')?;
+                let number = number.parse::<u64>().ok()?.checked_sub(added)?;
+                Some(format!("{head} at line {number},{rest}"))
+            });
+        place.unwrap_or_else(|| line.to_string())
+    });
+    moved.collect::<String>().into_bytes()
 }
 
 /// Turn a supervised compiler run into the artifact bytes, or print the real
@@ -196,7 +219,10 @@ pub(super) fn mark_verdict(run: child::ChildRun) {
 ///   could not be reaped -- is a failure of the compiler PROCESS, coded
 ///   [`child::CHILD_FAILURE_CODE`] and reported with the reaped outcome (exit
 ///   status, or signal name and number) and the head and tail of its stderr.
-pub(super) fn finish_compiler_run(run: child::ChildRun) -> Result<Vec<u8>, i32> {
+pub(super) fn finish_compiler_run(
+    run: child::ChildRun,
+    program: Option<Program>,
+) -> Result<Vec<u8>, i32> {
     let ok_status = matches!(&run.reaped, child::Reaped::Exited(s) if s.success());
     if run.failure.is_none() && ok_status {
         // Both pipes reached EOF, so stdout is complete.
@@ -213,11 +239,21 @@ pub(super) fn finish_compiler_run(run: child::ChildRun) -> Result<Vec<u8>, i32> 
     let rejected_program = run.failure.is_none()
         && matches!(&run.reaped, child::Reaped::Exited(s) if s.code().is_some());
     if rejected_program {
-        print_compiler_stderr(run.stderr.as_ref(), false);
+        let said = run.stderr.map(|mut said| {
+            let added = program.as_ref().map_or(0, |program| program.added);
+            said.head = own_lines(&said.head, added);
+            said.tail = own_lines(&said.tail, added);
+            said
+        });
+        print_compiler_stderr(said.as_ref(), false);
         eprintln!(
             "error[backend-native]: pure-MIND compiler rejected the program (exit {code}); \
              no artifact written (native backend is fail-closed — no MLIR fallback)."
         );
+        if let Some(program) = program {
+            let hint = crate::project::toolchain_pin::MLIR_SELECTION_HINT;
+            eprintln!("  The program is `{}`. {hint}", program.path);
+        }
         return Err(code);
     }
     let coded = format!("error[backend-native][{}]", child::CHILD_FAILURE_CODE);
@@ -281,7 +317,7 @@ fn print_compiler_stderr(capture: Option<&child::BoundedCapture>, after_failure:
 
 #[cfg(test)]
 mod tests {
-    use super::{child::BoundedCapture, dropped_report, level_report};
+    use super::{child::BoundedCapture, dropped_report, level_report, own_lines};
 
     fn capture(text: &str, dropped: u64) -> BoundedCapture {
         BoundedCapture {
@@ -292,12 +328,22 @@ mod tests {
     }
 
     #[test]
+    fn a_refusal_names_the_line_of_the_text_of_the_user() {
+        let said = "error[native-lane]: (k) in fn `f` at line 10, column 12 of the composed user image.\n\
+                    error[native-lane]: (k) at line 10, column 12 in the std region.\n";
+        let own = "error[native-lane]: (k) in fn `f` at line 9, column 12 of the composed user image.\n\
+                   error[native-lane]: (k) at line 10, column 12 in the std region.\n";
+        assert_eq!(own_lines(said.as_bytes(), 1), own.as_bytes());
+        assert_eq!(own_lines(said.as_bytes(), 0), said.as_bytes());
+    }
+
+    #[test]
     fn a_function_that_lost_its_level_is_named_without_verbose() {
         let two = capture(
-            "opt.home.plan\nopt.level.off shift\nopt.inline.order\nopt.level.off mix\n",
+            "opt.home.plan\nopt.level.off left\nopt.inline.order\nopt.level.off right\n",
             0,
         );
-        let line = "native: functions back at level off: 2 (shift, mix)";
+        let line = "native: functions back at level off: 2 (left, right)";
         assert_eq!(level_report(Some(&two), false).as_deref(), Some(line));
         assert_eq!(level_report(Some(&two), true).as_deref(), Some(line));
     }
