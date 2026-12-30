@@ -98,7 +98,7 @@ impl Decls {
             of[0], of[1]
         );
         let kind = RefusedKind::Operator(symbol, false);
-        if !table || self.misreads_high(node, of[0], env) {
+        if !table || self.misreads_high(node, of[0], env) || self.is_cut(node, env) {
             return Some(Some(refused(kind, span, what)));
         }
         let text = super::refusals::message(&refused(kind, span, what));
@@ -127,6 +127,35 @@ impl Decls {
             || (divides || left_type != "u64") && self.is_high(right, env)
     }
 
+    /// Is `node` made of a sum, a difference, a product or a left shift in one type of less than 64
+    /// bits? Its result is cut to that type now, and release 0.10.8 calculated on with the whole one.
+    fn is_cut(&self, node: &Node, env: &Env) -> bool {
+        let (grows, left, right) = match node {
+            Node::Paren(inner, _) => return self.is_cut(inner, env),
+            Node::Lit(Literal::Ident(name), span) => {
+                let site = self.local(name, *span, env).and_then(|bound| bound.site);
+                let tables = self.tables.borrow();
+                return site.is_some_and(|(at, _)| tables.get(&at).is_some_and(|known| known.1));
+            }
+            Node::Binary {
+                op, left, right, ..
+            } => {
+                let grows = matches!(op, BinOp::Add | BinOp::Sub | BinOp::Mul);
+                (grows, left, right)
+            }
+            #[cfg(feature = "std-surface")]
+            Node::Bitwise {
+                op, left, right, ..
+            } => (matches!(op, BitOp::Shl), left, right),
+            _ => return false,
+        };
+        let narrow = |name: &str| !name.ends_with("64") && !name.ends_with("size");
+        let one = grows && self.two_types(node, env).is_none();
+        one && self.element_type(left, env).is_some_and(narrow)
+            || self.is_cut(left, env)
+            || self.is_cut(right, env)
+    }
+
     /// Can the source show such a number in the array `node`? The value of a constant is not at hand.
     fn is_high(&self, node: &Node, env: &Env) -> bool {
         match node {
@@ -138,7 +167,7 @@ impl Decls {
             Node::Lit(Literal::Ident(name), span) => match self.local(name, *span, env) {
                 Some(bound) => bound.site.is_some_and(|(at, _)| {
                     let tables = self.tables.borrow();
-                    tables.get(&at).is_some_and(|high| *high)
+                    tables.get(&at).is_some_and(|known| known.0)
                 }),
                 None => self.element_type(node, env) == Some("u64"),
             },
@@ -193,8 +222,8 @@ impl Decls {
     /// Note the local `name` when its first value is such an array.
     pub(super) fn note_table(&self, name: &String, value: &Node, env: &Env) {
         if self.is_table(value, env) {
-            let high = self.is_high(value, env);
-            self.tables.borrow_mut().insert(site(name), high);
+            let known = (self.is_high(value, env), self.is_cut(value, env));
+            self.tables.borrow_mut().insert(site(name), known);
         }
     }
 
