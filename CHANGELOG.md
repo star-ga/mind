@@ -13,7 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 `mindc build --release` on the native back end (x86-64 Linux, no LLVM and no assembler) writes faster and smaller programs. `--release` does not change the result of a program. The compiler reads its rewrites of loops, blocks and registers a second time, with a check that is written apart from the rewrite. What this check does not accept keeps the plain form, or the build stops with a message. "Known limits" says what the check does not cover.
 
-- **Loops that draw a row, a box or neighbour columns of small records** run as block code that stores up to 16 bytes at a time, behind one test in front of the loop. A loop of another form stays as it is written.
+- **Loops that fill a row, a block or neighbouring columns of small records** run as block code that stores up to 16 bytes at a time, behind one test in front of the loop. A loop of another form stays as it is written.
 - **A value that is calculated again has one name**, `x / c` and `x % c` share one quotient, and more values of a function stay in registers, also fields of a record and elements of an array.
 - **A block that two nested loops fill completely before the program reads it comes without zeros.** Every other block comes with zeros, as before.
 - **A program holds fewer functions that it does not call**: functions of std that no call reaches are left out, `print` and the stop of an assertion stand one time, and the allocator has the form that the program needs.
@@ -37,19 +37,20 @@ Programs that build with 0.10.8 and give another value or another answer. Each l
 **Values**
 
 - **On x86-64 Linux, `sin`, `cos`, `exp`, `log` and `pow` of `std.detmath` give the `f64` nearest to the true value, for every argument.** The last bit of some results moves, and `sin(1.0e22)` is -0.8522008497671888 (it was no sine at all). `atan`, `atan2`, `asin`, `acos`, `tan`, `hypot`, `floor`, `ceil`, `trunc`, `round` and `fmod` are new.
-- **A result that does not exist is a NaN in `std.detmath`: `log(-1.0)`, `sin` and `cos` of an infinity, `pow(-2.0, 0.5)`.** Each gave 0.0. The NaN has the bits 7ff8000000000000 on every machine; ask with `x != x`. `pow(-inf, 0.5)` is an infinity, as IEEE 754 says; it gave 0.0.
+- **A result that does not exist is a NaN in `std.detmath`: `log(-1.0)`, `sin` and `cos` of an infinity, `pow(-2.0, 0.5)`.** 0.10.8 gave 0.0 for each, as it documented. The NaN has the bits 7ff8000000000000; ask with `x != x`. `pow(-inf, 0.5)` is an infinity, as IEEE 754 says; it gave 0.0.
 - **`fn main()` without a result type ends with the status 0 when no `return` gives a value.** It ended with the value of its last expression: `fn main() { 5 }` gave 5. `fn main() { return 5; }` still ends with 5 in this release. Write `fn main() -> i64` to end with the value. A number, a `bool` or a plain enum at such an end has the warning `value_change`. Behind a `;` there is no warning: `fn main() { f(9); }` ended with the value of `f(9)`. A written `0` needs no change.
-- **A function that comes to its end without a value gives 0, or an empty value, in a build and in `mindc test`, in each file of a program.** It gave the value of the last `let`, store or loop, or of the last call of a function without a result type. An expression with a `;` behind it, as `2;`, still gives its value at such an end. The warning `no_value` names the end: write `return <value>;` there. A last call of a function without a result type that stands in another file has no warning yet. A type without an empty value (a `Result`, a reference, an enum whose first variant has a payload, a record with a map) stops the program there with the status 77, and the warning says so. A function that changes a map, a set or a list and whose value no call reads, as `fn put(o: Bag) -> Bag { o.ids.insert(1, 5) }`, goes on as before.
+- **A function that comes to its end without a value gives 0, or an empty value, in a build and in `mindc test`, in each file of a program.** It gave the value of the last `let`, store or loop, or of the last call of a function without a result type. An expression with a `;` behind it, as `2;`, still gives its value at such an end. A `return;` in a function with a result type gives 0, or the empty value, whatever stands before it: `n + 3; return;` gave the value of `n + 3` in an MLIR build of 0.10.8. The warning `no_value` names the end and the `return;`: write `return <value>;` there. A type without an empty value (a `Result`, a reference, an enum whose first variant has a payload, a record with a map) stops the program there with the status 77, and the warning says so. A last call of a function without a result type that stands in another file has no warning yet. A function that changes a map, a set or a list and whose value no call reads, as `fn put(o: Bag) -> Bag { o.ids.insert(1, 5) }`, goes on as before; where a call reads the value of such a function of another file, the program stops with the status 77.
 - **A number where a `bool` is declared is `n != 0`, on both back ends.** After `let b: bool = 4;` the comparison `b == true` is true and `b as i64` is 1; they were false and 4. The form has a warning: write `n != 0`.
 - **A fixed array holds elements of its own.** `let mut b: [i64; 2] = a;` with a list `a: array<i64>` copies the elements, and so does a second name of a fixed array, an argument, a field and an element. The program stops when the list has another length. To share the elements, give both names the type `array<i64>`.
 - **`self` and `Self` in the methods of a number type, a captured name, and a type parameter inside of a list or a map have the width and the sign of their type.** `self + 1` of the largest `i32` wraps to the smallest one. Write `(self as i64) + 1` for all bits.
 - **`&`, `|` and `^` of a `u8` and an `i8` give an `i64`, as the documentation says.** `(a | b) + a` was cut to 8 bits: write `((a | b) as u8) + a` for that.
 - **An `f32` literal is rounded one time, from its text.** It was rounded to an `f64` first.
 - **In `mindc test` a function of the program on a built-in name, such as `max` or `floor`, has the calls of a file that imports its file, as in a build.** A test took the built-in function there: `max(9, 2)` was 9 beside a `fn max` that gives 1000. Without `pub` it has the warning `private_item`.
-- **A function `abs`, `max` or `pow` that the `export` list of its file does not name has no call from another file in an MLIR build.** The call means the built-in function there, with no warning: `max(9, 2)` is 9, and it was 1000 beside a `fn max` that gives 1000. The native build refuses such a program, for each built-in name (`scope.private_function_name`); 0.10.8 built it. Put the name in the list, or give the function another name.
-- **In a file that imports a module of std, a call of a name of that module means the function of std**, also when another file has a function of that name without `pub`. An MLIR build of 0.10.8 took the function of the program: with `import std.detmath;`, `floor(2.5)` gave the value of a `fn floor` of another file. The call has no warning. Give the function of the program another name.
+- **A function `abs`, `max` or `pow` that the `export` list of its file does not name has no call from another file in an MLIR build.** The call means the built-in function there, and `mindc check` names both functions (`private_item`): `max(9, 2)` is 9, and it was 1000 beside a `fn max` that gives 1000. The native build refuses such a program, for each built-in name (`scope.private_function_name`); 0.10.8 built it. Put the name in the list, or give the function another name.
+- **In a file that imports a module of std, a call of a name of that module means the function of std**, also when another file has a function of that name without `pub`. An MLIR build of 0.10.8 took the function of the program: with `import std.detmath;`, `floor(2.5)` gave the value of a `fn floor` of another file. Where std gives the name since 0.10.8, `mindc check` names both functions (`private_item`). Give the function of the program another name.
 - **`std.core.max(4, 5)` is the function of std, also when another imported module has a `max`.** Write the path of the other module, as `geo.max(4, 5)`, for its function.
 - **A `print` evaluates all its arguments before it writes its first byte.** `print("b ", f())` writes what `f` prints and then `b `, and a stop in a later argument leaves nothing of the `print`. An MLIR build of 0.10.8 wrote each argument before it evaluated the next one. A `print` whose bytes can differ for that gets the warning `print_order`: write what stands first in a `print` of its own.
+- **A stop in a sum or in a record literal comes at its written place.** With a `z` of 0, `10 / z + { print(7); 2 }` stops before it prints 7, and `P { y: 10 / z, x: f() }` stops before the call of `f`.
 
 **Names, projects and tools**
 
@@ -57,71 +58,130 @@ Programs that build with 0.10.8 and give another value or another answer. Each l
 - **One module name of a project means one file.** Two files with one module path, and an import that fits two files, are refused with `E2046` and both names: write the whole path, `import net.codec;`, or rename one of the two. An import is accepted when the name that the program reads from it is in one of the files only, or has the same code in each and that code reads no other name.
 - **`lib.mind` or `mod.mind` beside `main.mind` is accepted by every command**, with and without a `sources` list, while no file imports their folder.
 - **A `.git` of another account, or in a folder that others can write, no longer stops a build.** It bounds no project, and the build names it in a note. A `Mind.toml` like that is still refused where it would govern.
+- **`mindc check` of a large package is faster.**
+- **A small integer out of a borrowed tuple, or out of a list with a written number, keeps its width in a sum.** `fn add(t: &(u8, u8)) -> i64 { let (a, b) = t; return (a + b) as i64; }` gives 144 for 200 and 200, and it gave 400; `let x: i8 = 100; let a = [x, -1];` makes `a[0] + a[0]` -56, and it was 200. Two names of the type `u8` gave 144 in 0.10.8 too. Write `(a as i64) + (b as i64)`.
+- **A list literal beside an array of small integers takes the type of that array.** With `let b: [u8; 2] = [100, 1];`, the first element of `[200, 1] + b` is 44, and it was 300. The same holds for two arrays of one small type: with `a` and `b` of the type `[u8; 1]`, `(a + b)[0]` is 44 for 200 and 100, and it was 300; `(a + b)[0] + 1` was 45 in 0.10.8 too. Write a cast for each element, or arrays of `i64`.
+- **A `print` of a number that is the whole arm of a `match` ends its line.** `match 1 { 1 => print(5), _ => print(6), } print(7);` writes 5 and 7 on two lines. An MLIR build of 0.10.8 wrote `57` on one line; in each other place it ended the line already. A text as the arm has no line end, as before.
+- **An own method `len` of a type answers `.length()` too.** With `impl Size for Vec { fn len(self) -> i64 { return 77; } }`, `p.length()` of a list gives 77; it gave the number of elements.
 
 ### Refused now
 
-0.10.8 built these programs. Each line: the form, the code, and what to write.
+0.10.8 built these programs, but for the four lines that say that it built none. Each line: the form, the code, and what to write.
 
 **Numbers and values**
 
 - A float where an integer is declared, through a name, an `if` or an element (E2001). Write `x as i64`.
+- A float beside an integer on two ways of one value without a written type: `let x = if c { 1 } else { 2.0 };`, also in a `match` (E2001). Write `1.0`, or a cast as `n as f64`.
+- A function without a result type that reads a float out of a list, an `Option` or a map (E2001 in an MLIR build). 0.10.8 built it where the values were whole numbers. Write the result type, `-> f64`.
 - `-true` and `~true` (E2005). Write `!b` for the other truth value, or `-(b as i64)`.
-- A value of an enum with values in the place of another enum, and an `Option` in the place of a `Result` or the other way (E2001). Write a `match` that gives the wanted variant.
-- A tuple with another number of parts than its place, and a number or a record in the place of a tuple (E2001). Write each part.
-- A constant without a written type whose value its place does not hold: `const BIG = 300; let a: u8 = BIG;` (E2001). Write `BIG as u8` for the low bits.
+- A value of an enum with values in the place of another enum where a line reads it, and an `Option` in the place of a `Result` or the other way (E2001). Write a `match` that gives the wanted variant.
+- A tuple with fewer parts than its place, and a number in the place of a tuple (E2001). Write each part.
+- A record taken apart as a tuple, `let (s, n) = t;`, where a field that gets a name is no `i64`: `struct T { s: u8, n: i64 }` (E2001). 0.10.8 gave the name no type of its field: `s + 100` was 300 for a `u8` of 200. Write `let s = t.s; let n = t.n;`.
 - An integer of 8, 16 or 32 bits beside a written number that its type does not hold, on two ways of a name without a type: `let n = if c { a } else { -1 };` with a `u8` (E2001). Write `a as i64`. The result of `&`, `|` or `^` of 8 or 16 bits stays accepted there.
-- The value of a function without a result type, where the function shows that it is no `i64`: `fn raw(x: u8) { x }` (E2001). Write `fn raw(x: u8) -> u8`.
-- An argument of `S.k(x)`, a call on the name of a type, that does not fit its parameter (E2001). Write the cast, `S.k(x as u8)`.
-- A written number in the place of a text or a record: `let s: String = 5;` (E2001). Write the text or the record; `0` stays, it is the null.
-- A struct compared with a written number other than 0: `p == 1` (E2004). Compare a field.
+- An argument of `S.k(x)`, a call on the name of a type, that is a text, or a constant that its parameter does not hold (E2001). Write a value of the type of the parameter.
+- A written number in the place of a text or a record where a line reads it: `let s: String = 5;` (E2001). Write the text or the record; `0` stays, it is the null.
+- A record of another type in the place of a record, where a line surely uses a field that it misreads: with `struct A { x: i64 }` and `struct B { y: f64, x: i64 }`, `let a: A = B { y: 7.5, x: 4 }; let n: i64 = a.x; return n;` (E2001). 0.10.8 gave another value there. Write `A { x: 4 }`.
+- A record that is written new at a lookup of a map, `m.get(P { x: 1 })` (E2001): no map holds it.
+- A `fn main` whose result is no number (E2001).
+- A struct compared with a written number other than 0 and -1: `p == 1` (E2004). Compare a field.
 - A change of a part of a constant: `A[0] = 5`, `A.x = 5` and `L.push(5)` (E2009). Write `let mut a = A;` and change `a`. A store into an element of a constant array that one function alone names, in no loop, keeps its value of 0.10.8 with a warning; release 0.11 refuses it.
-- A method that changes a list, with an argument that it does not take: `v.pop(0)` (E2005). Write `v.pop()`, or `v[0]` for the first element. A method that only reads keeps such an argument, with the warning `unread_argument`.
 - `tensor.rand` in a built program (`lower.random_tensor`): the interpreter alone draws the numbers. Write the elements as a literal, or calculate them from a seed in a loop.
 - A set in the place of a map, or the other way, with other keys, or with texts or floats as the values of the map (E2001). With the same keys and numbers as values the two stand for each other. Write a new set in a loop: `for k in m { s.add(k); }`.
+- A written number, a calculation, a length or a `u8` as a key or a value of a map whose keys or values are texts, lists or records: `m.insert(5, 9)` with a `map<String, i64>` (E2001). Write a value of the type that the map names.
+- A float as the key of a map or a set. 0.10.8 built none.
+- A constant below 0 with the name of a later constant, beside an unsigned value: `const MARK = END; const END = -1;` and `u == MARK` (E2001). Write the constant with the type of the value.
+- A text in the place of a number with a written type, in a variable, an argument, a result, a field, a constant or a cast: `let n: i32 = "12";` (E2001, E2016). 0.10.8 gave the address of the text. Write a number.
+- A text beside a number on two ways of one value: `if c > 0 { "ab" } else { 7 }` (E2001). Give both ways one type.
+- A map, a set or a list as a number, and a set of texts as a set of numbers: `let m: map<i64, i64> = {}; let x: i64 = m;` (E2001). Read the element or the length.
+- The number 0 in the place of a list: `let n: array<i64> = 0;` (E2001). Write `[]`.
+- A block or a function without a value where a value is read: `let a: i64 = { };` (E2001). Write the value.
+- An array as a whole in the place of one with a narrower or another element type, where an element is known not to fit: `let a = [1, 300]; let b: [u8; 2] = a;` (E2001). Write each element with a cast.
+- A number that is the number of no variant, as an enum: `let n: i64 = 7; let e: E = n as E;` with two variants (E2016, E2001). Write a `match` that gives the variant.
+- An operator between two values of the type `bytes`, `a ^ b`, and between two `bytes[N]` values that a call gives, as `bytes[3].zero()` (E2005). Read the elements, `b[i]`, and calculate with them. Two names of the type `bytes[N]` with a list from the source are added element by element, as in 0.10.8.
+- `&k` of an `i64` as an argument of the type `&f64` (E2001). Give the parameter the type of the variable.
+- A number, a text, an `Option` or a `Result` matched with the variants of another type: `match v { Ok(x) => x + 10, _ => 0, }` with an `Option<i64>` (E2001, E2008). Write the variants of the type of the value.
+- A variant without its parts, where an arm reads a part: `let s = S::B;` with `B(i64, i64)` and the arm `S::B(a, b) => a + b` (E2007). Write the parts, `S::B(1, 2)`.
+- A `match` without an arm where its value is read: `return match n { };` (`match::non_exhaustive`). Write an arm.
+- A `match` on numbers, or on an enum with numbers as patterns, without an arm for the rest, at the end of a function without a result type whose value a call reads: `fn pick(n: i64) { match n { 1 => 5, 2 => 6, } }` (`match::non_exhaustive`). Add a `_` arm, or write the result type.
+- A bare variant name as a pattern, which takes every value: `match c { 0 => 1, B => 2, }` with a variant `C::B` (E2301). Write `C::B`.
+- A guard that gives a new value to a name of its own pattern: `Pair { x, y: _ } if { x = x + 1; x } == 6 => x` (E2320). Use another name in the guard.
+- A carriage return without a line feed in a comment or in a text (E1001). Take the byte out of the source.
 
 **Names, types and modules**
 
 - A word that names two modules: after `import std.math; import geo.math;` the call `math.min(4, 5)`, when geo.math has a `min` (E2002). Write the whole path, `geo.math.min(4, 5)` or `std.math.min(4, 5)`, or `import geo.math as gm;` and `gm.min(4, 5)`.
 - In a shared library: a constant of another file whose value calls a function of the program named `abs`, `min`, `max`, `pow`, `gcd` or `clamp` that the reading file does not see (`lower::imported_constant_call`). Import the module of that function in the reading file too, or write the value in the constant.
 - A constant that means `vec_free` or `vec_zeroed` of std.vec where a function of another file has that name. Give the function another name.
-- A function without `pub` of std.vec, std.map or std.string (E2003). Call a public function of the module.
+- A function without `pub` of std.vec, std.map or std.string (E2003). 0.10.8 built none. Call a public function of the module.
 - A record literal `T { .. }` in a file with two imports that give a `T` with the same field names in another order or with other types (E2002). Write `module.T { .. }`.
 - A read of a field, a `match` and a `print` of a value whose type name its module does not import, where the program has several types of that name (E2001). An operator on it is E2005, and a cast is E2016 where two types of the name give two numbers. Import the module of the type and write `geo.P`; a type of the main file moves into a module of its own that both files import.
 - An import of a folder module, `util/mod.mind`, beside `net/util.mind` with a function of the same name (E2046). Rename one of the two.
 - A link in the path of a build folder, also one that stays inside of the project. Make the folder a plain one.
+- Two parameters of one function with one name: `fn f(a: i64, a: i64)` (E2720). 0.10.8 read the last one. Give one of them another name; `_` may stand more than one time.
+- Two fields of one name in a struct: `struct S { x: i64, x: i64 }` (E2720). 0.10.8 took the first one. Give one of them another name.
+- Two functions of one name in one file (E2720). 0.10.8 built none. Give one of them another name.
+- A function with the name of an `extern` function of the same file: `extern "C" { fn labs(x: i64) -> i64; }` beside `fn labs(x: i64) -> i64 { .. }` (E2720). Give your function another name, or take the `extern` declaration away.
+- A `break` with no loop around it (E2401). 0.10.8 built none. Take it out, or write it in the body of a loop.
+- A function with the result `bytes` that gives a list of numbers on one way and a text on another one, where the list stands in an early `return` or both stand in the last `if` or `match` (E2010). 0.10.8 built the second form only. Write the text on each way, or a list on each way.
+- `+` of a text and a `bytes` value, also through a `String` name (E2005). Give both sides one type.
 
 ### Changes in 0.11 (warning now)
 
-These forms keep the value that they have in 0.10.8, but for two that the part Changed names: a number where a `bool` is declared, and an end without a value. From 0.11 on they give another value or are refused, and the warning says so. Each line names a form with one answer in both releases.
+These forms build with a warning. They keep the value that they have in 0.10.8 where their line names no other one. From 0.11 on they give another value or are refused, and the warning says so.
 
 - **The bits of two small integers.** `&`, `|` and `^` of two types of 8 or 16 bits, of which one holds the other, give a value of no width: with `a: u8 = 250` and `b: u8 = 201`, `(a & b) + 127` is 327. From 0.11 on the result has the type of the operands. Write `((a & b) as i64) + 127`, or `let d: u8 = a & b; d + 127`.
 - **What std.vec and std.map read.** `vec_get`, `map_get` and the other functions give an `i64`, and a `u64` or `usize` where the collection declares it. From 0.11 on they give the type of the element, the key or the value. Write `(vec_get(v, 0) as i64) + 100`.
 - **A payload that gets its type later.** `let mut o = None; o = Some(u);` with a `u8` of 200 gives 200000 for `v * 1000`. From 0.11 on the payload is a `u8`. Write `Some(u as i64)`.
 - **The default of a sum without a payload.** `let o = None; o.unwrap_or(u) * 200` is 40000 with a `u8` of 200. From 0.11 on the default gives its type. Write `o.unwrap_or(u as i64)`.
-- **A number as a condition**, `if n`, also a written one, and **a number where a `bool` is declared**. Write `n != 0`.
+- **A number as a condition**, `if n`, also a written one, and **a number where a `bool` is declared**: after `let n: i64 = 6; let a: bool = n;` the number `a as i64` is 1 in this release, and it was 6 in 0.10.8. Write `n != 0`.
 - **A `bool` as a number**, in a calculation, a comparison or a place. Write `b as i64`.
 - **A plain enum as a number**, and a value of another plain enum. Write `e as i64`, or a `match` that gives the variant.
+- **A list, a map, an `Option`, a tuple or a record with values of another plain enum that has no more variants:** `let a: array<A> = [B::P, B::Q];`. Each value counts as its number, as in 0.10.8 (`value_change`). Write a `match` that gives the variant of `A`.
 - **`-x` of an unsigned value.** Write `0 - x` for the wrapped number, or `-(x as i64)` for the one below 0.
 - **An assignment to a name without `mut`.** Write `let mut`.
-- **An end without a value** in a function with a result type (`no_value`). Write `return <value>;`.
+- **An end without a value, or a `return;`,** in a function with a result type (`no_value`). The part Changed names its value. Write `return <value>;`.
+- **Such an end where the result type has no empty value:** a `Result`, a reference, an enum whose first variant has a payload, or a type with such a part. This release builds the function with the warning `no_value`. A program that reaches the end stops with the status 77 and a line that names the function. From 0.11 on the function is refused (E6009). Write `return <value>;`.
 - **An integer in an `Option` or a `Result` that goes as a whole into one with a float**: `let o = Some(4);` as an `Option<f64>`. Give the place the type `Option<i64>` and write `x as f64` where the value is read.
 - **A sum or a list as a whole in the place of a narrower one**: `Option<i64>` for `Option<u8>`. Write each part with a cast.
+- **A written number that its type does not hold.** `let a: u8 = 300;` is 44, and `u + 1000` is 237 with a `u8` of 5. From 0.11 on it is refused (E2408). Write `300 as u8` for the low bits, or `(u as i64) + 1000` for the whole number.
+- **A constant without a written type whose value its place does not hold.** `const BIG = 300; let a: u8 = BIG;` is 44. From 0.11 on it is refused (E2001). Write `BIG as u8` for the low bits.
+- **The value of a function without a result type, where the function shows that it is no `i64`:** `fn raw(x: u8) { x }`. A call reads an `i64`, with the warning `value_change`. From 0.11 on the call is refused (E2001). Write `fn raw(x: u8) -> u8`.
+- **A record of another layout, a record in the place of a tuple, and a number or a value of another enum at a place that no line reads.** They build with a warning. From 0.11 on they are refused (E2001). Write each field: `A { x: b.x }`.
+- **A map or a set with a record, a tuple or a list as its key, and a whole number as a key where the keys are floats.** It builds with a warning. From 0.11 on it is refused.
+- **`fn main` with another parameter.** It builds with a warning. From 0.11 on it is refused.
+- **A call that gives a lent variable a new value which the caller does not see.** It builds with a warning. From 0.11 on it is refused (E2402).
+- **An enum value with parts on one way and a number on another one, where the source shows that the number runs.** It has a warning until 0.11. In each other place such a value is no number (E2001, E2005).
+- **A key or a value that is an `i64` from a name, a read or a call, in a map whose keys or values are texts, lists or records,** builds with the warning `value_change`. From 0.11 on it is refused (E2001). Write the type that the word has.
+- **Two enums or two type aliases of one name in one file.** Each variant keeps its number and its parts, and the last alias counts. Give one of them another name.
+- **An argument of `pop`**: `v.pop(0)` works out its argument, drops it and gives the last element. Write `v.pop()`, or `v[0]` for the first element. A method that only reads keeps such an argument, with the warning `unread_argument`.
+- **A line above a `type` of its own block reads that `type`.** `let a: T = 300; type T = i64;` has the warning `value_change`. 0.10.8 did not apply a `type` of a function body at all, so the value of such a program can be another one. Write the `type` first.
+- **A push through a parameter of the type `bytes`** has the warning `push_alias`, as a push through a `String` has.
+- **A `break` or a `continue` in the condition of a `while`.** It ends or goes on with that `while`, as in 0.10.8. From 0.11 on it is refused. Write it in the body of the loop.
+- **A written whole number beside a float on two ways of a value in the place of a float:** `return if c { 1.5 } else { 4 };` in a function that gives an `f64`. The number is that float. Write `4.0`.
+- **The payload of `let mut o = None;` that gets an `i64` on one way and a `u64` on another one.** It is an `i64`. Write one type on both ways.
+- **An unsigned value compared with a constant below 0 that is calculated or has a name in small letters:** `u == low`. The 64 bits are compared, as in 0.10.8. Write the constant with the type of the value.
+- **An operator on two arrays of two integer types.** The sum has 64 bits: with a `[u8]` `a` and an `[i64]` `n`, `c = a + n` and then `c[0] + a[0]` gives the whole number, and 0.10.8 cut it to 8 bits.
+- **An integer of more bits as the argument of `S.make(x)`, a call on the name of a type, and as a field of a variant, `E::A { v: x }`.** Write the cast, `S.make(x as u8)`.
+- **A longer tuple, or a record of `i64` fields, in the place of a tuple.** Write each part.
+- **A record whose fields are all `i64`, taken apart as a tuple:** `let (a, b) = A { x: 1, y: 2 };`. Read each field by its name.
+- **The arms `true` and `false` on an integer that is surely 0 or 1:** `match n { true => 5, false => 6, }`. Write `if n != 0 { 5 } else { 6 }`.
+- **An integer that a name of the type `f64` holds, where a `return` of an integer, an index, a `print` or a cast to an integer reads the name:** `let x: f64 = s.v; return x;` gives `s.v` (`narrowing`). Give the name the type of the value.
 
 ### Fixed
 
 - **A native program starts on a machine with less memory than its heap and its stack can reach.** It reserves its addresses and takes memory in steps as it uses it: the compiler and a small program run with 512 MB. "Known limits" names the machine with `vm.overcommit_memory=2`. When the system refuses the reservation, it writes `error: cannot reserve N MiB of memory` and ends with the status 70.
-- **A program with the character `'"'` and a loop or an `if` that assigns more than 100 names builds.** It ended the native compiler.
+- **A program with the character `'"'` and an `if` inside an `if` that assigns more than 100 names builds.** It ended the native compiler.
 - **An attribute is read alike by every back end**: `#[`, one name, words and numbers in parentheses, `]`, on one line.
 - **A constant has one value in each file.** `pub const K: i64 = math.abs(0 - 5);` is 5 for each file that reads it, also beside an `abs` of the program or of a dependency.
 - **The fields of a record literal say which record it makes.** `T { r: 41 }` in a file with two imports that give a `T` is the one that has its fields, whatever the order of the imports is.
-- **An import of a folder module calls its own functions**, and an enum with one name in `main.mind` and in `lib.mind` has the numbers of its own file.
+- **An enum with one name in `main.mind` and in `lib.mind` has the numbers of its own file.** An import of a folder module that took the function of another file is refused by name, see "Refused now" (E2046).
 - **A type name that is an alias or an enum in another module is never read as the record or the enum of the reader.** A read is right, or it is refused with the line to write.
-- **A cast of an enum value to an integer type gives the number of its variant** also where the module that writes the type does not import it.
-- **The result type of a function that names an alias of another module is the record behind the alias**, and `pub import` gives the records and the aliases of a module on, as it does for functions and constants.
+- **A cast of an enum value to an integer type gives the number of its variant** also where the enum has its name by an alias, or where the file that reads it has an alias of that name.
+- **The result type of a function of another module that names an alias is the record behind the alias**, and `pub import` gives the records and the aliases of a module on, as it does for functions and constants.
 - **A method of a number has the type that it declares.** `match self.o() { Some(q) => .. }` in an `impl` for `u8` builds, also with `usize` or an alias, and a method that gives a text prints that text.
 - **A list `array<f64>` that is written with whole numbers divides as floats.**
 - **`(a | b) >> n` of a `u8` and an `i8` shifts the `i64` that the documentation names.** A count in a variable and a written one give the same value.
-- **`let n: i64 = (a & b) + 127` no longer has the warning that the result is cut to 8 bits.** It is not.
+- **`let n: i64 = (a & b) + 127` no longer has the warning that the result is cut to 8 bits.** It is not. Another warning about 0.11 stands there (`value_change`), see "Changes in 0.11".
 - **The name of a pattern hides a constant list, map or set of the same name.**
 - **A `while` whose condition is a `bool` that starts as a comparison builds.**
 - **`#[collapse]` keeps a loop as it is written when a bound is above the largest `i64`.**
@@ -133,8 +193,13 @@ These forms keep the value that they have in 0.10.8, but for two that the part C
 - **An import of std gives no warning about the library's own text.**
 - **The end of the worker pool leaves a running kernel alone.** It could wait without end.
 - **`fdopendir` of std.posix asks the kernel whether a descriptor is a folder**, and reads no status record.
+- **`std.toml` reads TOML 1.0.0, and a text that TOML forbids is refused: `toml_parse` gives 0.** 0.10.8 never refused a document. It read `n = 1.5` as the integer 1 and `d = 1990-12-31T23:59:60Z` as the integer 1990, and it left out a key whose value it did not know. A float, a date and a time now have kinds of their own (5 to 9). On such a value `tv_ival`, `tv_bval` and the other accessors of the kinds 0 to 4 stop the program with the status 77: ask `tv_kind` first, and read a float with `tv_float_value`. Texts that 0.10.8 took and that are refused now: a key or a `[table]` that is written twice, `n = 01`, `a 1` without `=`, `a = 1 2`, `[1 2]` without a comma, an unknown escape such as `"\x41"`, a text without its closing quote, and a number that an `i64` or an `f64` does not hold. Compare the result of `toml_parse` with 0 before you read it. `toml_read` gives the line, the column and the reason.
+- **`std.json` follows RFC 8259: `1e2` is read as 100, and a wrong text or a number that does not fit is refused.** 0.10.8 refused each number with an exponent. It also took wrong texts, and it read `10000000000000000000` as a wrapped number below 0. Texts that 0.10.8 took and that are refused now: a number with a zero in front (`01`), a comma behind the last value (`[0,1,]`, `{"a":1,}`), two commas in a row, values without a comma between them (`[1 1]`), a string whose bytes are not UTF-8, an integer outside `i64`, and a fraction with more digits than the record holds (`1.0000000000000000001`). For these `jv_parse` gives 0, and `decode` and `decode_string` give the error value. A number is held exactly or refused, so some large or long numbers that RFC 8259 allows are refused: docs/std-text.md names the limits. `jv_parse_error` tells a text that is nested too deep from a wrong one.
+- **`std.regex` reads the whole pattern, or refuses it: `rx_compile` gives 0.** 0.10.8 ignored the rest of a pattern behind a fault, so `a**` and `a)` were taken, and it read `\n`, `\t`, `\D`, `\W` and `\S` as plain letters. These five have their usual meaning now, `[]]` matches a `]`, `()` matches the empty text, and `.` matches a carriage return. Patterns that 0.10.8 took and that are refused now: a missing or a surplus parenthesis (`(a`, `a)`), two repeat signs in a row (`a**`, `a*?`), a range in the wrong order (`[z-a]`), a class name such as `[[:digit:]]`, and a backslash before any other letter or a digit (`\b`, `\r`, `\1`). `rx_capture` gives 0 for each group but group 0, where it gave an empty text: compare the result with 0 before you read it.
+- **`string_validate_utf8` checks the bytes.** 0.10.8 gave 0, the answer for right UTF-8, for every text. Now 0 means that the text is UTF-8 as RFC 3629 defines it. Each other text gives a number below 0: `-(i + 1)`, where `i` is the index of the byte at which the first wrong sequence starts. Texts that 0.10.8 took and that are refused now: a byte that starts no character (such as 255), a character that is cut off, a character written with more bytes than it needs, a surrogate, and a code point above U+10FFFF. A program that calls this function meets the refusal for the first time: give the case below 0 a branch of its own.
 - **`a == b == c`, `!c == d` and `c == (x < 1.0)` with a `bool` parameter build with MLIR.** They ended in an error of the MLIR tools.
 - **`mindc fmt` ends at once with a message when a folder holds a pipe with the name of a source.** It waited without end.
+- **One name for a list and for a number in one file keeps a function for each call.** With a `fn vec_len(v: i64)` in another file, `vec_len(v)` with a list means the function of std and `vec_len(3)` the function of the program: an MLIR build prints 3 43, as with 0.10.8. It was refused (E2026). The call of a function without `pub` has the warning `private_item`.
 
 ### Known limits
 
@@ -146,8 +211,13 @@ These forms keep the value that they have in 0.10.8, but for two that the part C
 - A file of the project folder that no file imports, with a function on a built-in name such as `max`: an MLIR build gives the calls to that function, with the warning `private_item`. A native build does not read the file and takes the built-in function, so the two builds can give two numbers. Import the file, or give its function another name. Release 0.11 takes none of them.
 - A function on a built-in name other than `abs`, `max` and `pow` that the `export` list of its file does not name still has the calls of another file in an MLIR build.
 - A whole number in the place of a list, a text or a map in a call of std, as `vec_len(n)` with `let n: i64 = 3;`, can build with `--backend mlir`, and the program then stops with a memory fault, as with 0.10.8. `mindc check` has the warning `value_change` for most of these calls, and none where the number comes in through a parameter. Give the function the list, the text or the map.
+- In a file that imports a module of std, a call that gives a plain number to a name of that module whose function reads the number as an address builds with `--backend mlir`, and the program then stops with a memory fault. 0.10.8 took a function of that name in another file of the program. The warning `private_item` names the call. Give the function of the program another name.
 - The second reading of the optimized code compares it with the plain form of the function. It does not read the plain form itself, and it does not read the bytes of text and number literals. A function that goes back to the plain form is slower, not different.
 - A function of the program with the name `sqrt` is refused by `mindc check` and by the MLIR back end (`E2031`). The native back end builds it when the program is one file. Give the function another name.
+- A function whose result type is an alias of another module, `fn mk() -> a.Q`, with a read of a field of its value in the same file: `mindc check` accepts it, and the build refuses it (E6009), as with 0.10.8. The same function builds in another module that the file imports.
+- A list as the result of a function that declares an `i64`, `fn f() -> i64 { return [1, 2, 3]; }`: `mindc check` accepts it with the warning `value_change`, and a build with `--backend mlir` ends in an error of the MLIR tools, as with 0.10.8. Write the result type `array<i64>`.
+- A closure whose result type has no empty value needs a value at each end. Write `return <value>;` at each end of the closure.
+- The stop at an end without a value does not stand behind an expression of another type with a `;`, as `n + 3;` at the end of a function with a `Result`. The build has the warnings `no_value` and `value_change` there, and the run is as with 0.10.8. Write `return <value>;`.
 
 ## [0.10.8] - 2026-12-25
 
