@@ -142,14 +142,15 @@ mod support;
 mod data {
     use super::*;
 
-    /// The most memory that the process had, in KB: read while it runs.
+    /// The most memory that the process had, in KB: read while it runs. The sum over its mappings is
+    /// exact; a newer kernel gives 0 in `status` for a small process.
     fn peak(image: &Path) -> u64 {
         let mut child = Command::new(image).spawn().expect("run the image");
-        let status = format!("/proc/{}/status", child.id());
+        let status = format!("/proc/{}/smaps_rollup", child.id());
         let mut most = 0;
         while child.try_wait().expect("wait").is_none() {
             let text = std::fs::read_to_string(&status).unwrap_or_default();
-            let line = text.lines().find_map(|l| l.strip_prefix("VmHWM:"));
+            let line = text.lines().find_map(|l| l.strip_prefix("Rss:"));
             let word = line.and_then(|l| l.split_whitespace().next());
             most = most.max(word.and_then(|w| w.parse().ok()).unwrap_or(0));
             std::thread::sleep(std::time::Duration::from_millis(2));
