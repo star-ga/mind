@@ -81,6 +81,18 @@ impl Binder<'_> {
     }
 }
 
+/// The std module `path` and those that it gives on.
+#[cfg(feature = "cross-module-imports")]
+fn given(path: &str) -> BTreeSet<String> {
+    crate::project::stdlib::given_on::with_given([path.to_string()])
+}
+
+/// Without the loader of other modules a std module gives only its own names.
+#[cfg(not(feature = "cross-module-imports"))]
+fn given(path: &str) -> BTreeSet<String> {
+    BTreeSet::from([path.to_string()])
+}
+
 fn bind(module: &mut Module, std_items: &[Node]) {
     let mut by_word: HashMap<String, BTreeSet<String>> = HashMap::new();
     let mut taken = BTreeSet::new();
@@ -89,8 +101,10 @@ fn bind(module: &mut Module, std_items: &[Node]) {
             Node::Import { path, alias, .. } if path.len() == 2 && path[0] == "std" => {
                 let dotted = path.join(".");
                 for word in [&dotted, &path[1]].into_iter().chain(alias.as_ref()) {
+                    // The word also names what the module gives on: `log` stands in a part of
+                    // std.detmath.
                     let named = by_word.entry(word.clone()).or_default();
-                    named.insert(dotted.clone());
+                    named.extend(given(&dotted));
                 }
             }
             Node::FnDef(function, _) => {
