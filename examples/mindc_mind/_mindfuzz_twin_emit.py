@@ -9,10 +9,12 @@ from __future__ import annotations
 
 import ctypes
 import hashlib
+import json
 import os
 import pathlib
 import re
 import subprocess
+import threading
 from _selfhost_sources import core_limit_argv  # noqa: E402
 from _mindfuzz_strlit import (  # noqa: E402
     MATCH, MISMATCH, SKIP_RUST, SKIP_SELFHOST, big_stack, oracle_end,
@@ -158,54 +160,71 @@ def note_of_elf(elf: bytes) -> bytes | None:
 # Rust oracle — A9b test-time derivation of the seeded+pruned note via the
 # committed tests/_ref_mic3_dump.rs, parameterized by MIND_REF_OUT_DIR so the
 # fuzz program stands in as `main.mind` (no existing file edited, no new Rust
-# code). One cargo invocation per derivation (~2 s warm).
+# code). Cargo compiles the test one time; each derivation runs its binary.
 # ---------------------------------------------------------------------------
 
 _REF_NOTE_RE = re.compile(r"REF main:.*note=([0-9a-f]{64})")
+_REFUSED = 101  # the exit of a Rust test binary with a failed test: dump_ref panicked
+
+
+class OracleUnavailable(Exception):
+    """The reference gave no answer: it does not build, its time is over, or it ended without a note. This says
+    nothing about the program, so it is never counted as a program that Rust refuses."""
 
 
 class RustRef:
     def __init__(self, repo: pathlib.Path):
         self.repo = repo
-        self.cmd = [
-            "cargo", "test", "--features", _RUST_REF_FEATURES,
-            "--test", _RUST_REF_TEST, "dump_ref", "--", "--ignored", "--nocapture",
-        ]
+        self.refusal = ""  # the text of the last refusal
+        self._binary = None
+        self._building = threading.Lock()
         self.mindc = pathlib.Path(
             os.environ.get("MINDC_BIN", str(repo / "target" / "release" / "mindc"))
         )
 
+    def binary(self) -> str:
+        """The compiled reference test. The first caller compiles it and the others wait. No limit of its own: a cold
+        build on a loaded machine took more than the 600 s of one question, and that read as "Rust refuses it"."""
+        with self._building:
+            if self._binary is None:
+                proc = subprocess.run(
+                    ["cargo", "test", "--features", _RUST_REF_FEATURES, "--test", _RUST_REF_TEST,
+                     "--no-run", "--message-format=json-render-diagnostics"],
+                    cwd=str(self.repo), capture_output=True, text=True)
+                built = [m["executable"] for m in map(json.loads, proc.stdout.splitlines())
+                         if m.get("executable") and m["target"]["name"] == _RUST_REF_TEST]
+                if proc.returncode != 0 or len(built) != 1:
+                    raise OracleUnavailable(f"the reference {_RUST_REF_TEST} does not build (cargo exit "
+                                            f"{proc.returncode}):\n{proc.stderr.strip()[-1500:]}")
+                self._binary = built[0]
+            return self._binary
+
     def seeded_note(self, prog_src: str, tmp: pathlib.Path) -> bytes | None:
-        """Derive the Rust emit_mic3 reference note for prog_src, or None if
-        Rust rejects the program (parse/lower failure panics dump_ref) or the
-        toolchain misbehaves."""
+        """Derive the Rust emit_mic3 reference note for prog_src, or None if Rust refuses the program (a parse or
+        lower failure panics dump_ref). A reference without an answer raises OracleUnavailable."""
         d = tmp / "ref"
         d.mkdir(exist_ok=True)
         (d / "main.mind").write_text(prog_src)
         env = dict(os.environ, MIND_REF_OUT_DIR=str(d), MIND_MIC3_BYTES_DIR=str(d), MIND_REF_ONLY="main")
         try:
             proc = subprocess.run(
-                self.cmd, cwd=str(self.repo), capture_output=True, text=True,
-                env=env, timeout=600,
+                [self.binary(), "--exact", "dump_ref", "--ignored", "--nocapture"], cwd=str(self.repo),
+                capture_output=True, text=True, env=env, timeout=600,
             )
-        except (subprocess.TimeoutExpired, OSError):
-            return None
-        if proc.returncode != 0:
+        except (subprocess.TimeoutExpired, OSError) as e:
+            raise OracleUnavailable(f"the reference did not answer: {e}") from e
+        if proc.returncode == _REFUSED:
+            self.refusal = (proc.stderr or proc.stdout).strip()[-600:]
             return None
         m = _REF_NOTE_RE.search(proc.stdout + proc.stderr)
-        if not m:
-            return None
+        if proc.returncode != 0 or not m:
+            raise OracleUnavailable(f"the reference ended with {proc.returncode} and without a note:\n"
+                                    f"{(proc.stderr or proc.stdout).strip()[-600:]}")
         note = bytes.fromhex(m.group(1))
         # Cross-check the parsed line against the written fixture (loud failure
         # over a silent parse of the wrong artifact).
-        f = d / "_ref_main.note"
-        if f.exists():
-            try:
-                disk = bytes.fromhex(f.read_text().strip())
-                if disk != note:
-                    return None
-            except ValueError:
-                return None
+        if (disk := (d / "_ref_main.note").read_text().strip()) != note.hex():
+            raise OracleUnavailable(f"the reference printed {note.hex()} and wrote {disk!r}")
         return note
 
     def unseeded_mic3(self, prog_src: str, tmp: pathlib.Path) -> bytes:

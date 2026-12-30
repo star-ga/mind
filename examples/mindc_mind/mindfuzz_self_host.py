@@ -98,9 +98,9 @@ Semantics of disagreement / refusal
   * both accept, notes agree  -> counted toward K.
   * K == 0 (nothing both accept) -> FAIL exit 1: a fuzzer that compared
     nothing proves nothing — never a silent green.
-  * .so unbuildable / cargo absent / the `add` sanity fixture does not match
-    -> FAIL exit 1, labelled BLOCKED (the oracle mechanism is unavailable; a
-    gate that cannot compare anything is a failed gate, never a skipped one).
+  * .so unbuildable / cargo absent / the reference does not build or answer /
+    the `add` sanity fixture does not match -> FAIL exit 1, labelled BLOCKED
+    (a gate that cannot compare anything is a failed gate, never a skipped one).
 
 Gate use (CI): the seed and count are pinned on the command line
 (`--seed 1234 --count 200`); an explicit `--count` always wins over the
@@ -108,12 +108,11 @@ $MINDFUZZ_SELFHOST_ITERS default override, so the gate is deterministic.
 Every compared batch / program prints one PASS or MISMATCH verdict line.
 
 Batching (speed): accepted programs are grouped (--batch, default 8) into ONE
-combined source (entries renamed fzN + one synthetic main calling fz0 — every
-fuzz fn stays a prune ROOT on both sides, exactly like the solo seam), so one
-cargo derivation covers the group. A batch that matches byte-for-byte passes
-all members (any single wrong byte in any member flips the batch SHA-256); a
-batch that fails closed or mismatches falls back to PER-PROGRAM derivations,
-which are the ground truth either way. `--batch 1` disables batching.
+combined source (entries renamed fzN + one synthetic main calling fz0: every
+fuzz fn stays a prune ROOT on both sides, like the solo seam). A batch that
+matches passes all members (one wrong byte flips its SHA-256); one that fails
+closed or mismatches falls back to PER-PROGRAM derivations, the ground truth.
+`--batch 1` disables batching.
 
 Run:
   python3 examples/mindc_mind/mindfuzz_self_host.py --count 50
@@ -138,6 +137,7 @@ from _mindfuzz_twin_emit import (  # noqa: E402
     SKIP_SELFHOST,
     Harness,
     MalformedElf,
+    OracleUnavailable,
     RuntimeCheck,
     RustRef,
     SelfHost,
@@ -811,7 +811,7 @@ def main() -> int:
         if st != MATCH:
             print(f"FAIL  BLOCKED: sanity fixture `add` did not MATCH across the twin "
                   f"emitters (status={st}) — the oracle mechanism itself is broken; "
-                  "refusing to fuzz on top of it")
+                  f"refusing to fuzz on top of it\n{rust.refusal}")
             return 1
 
         print(f"[mindfuzz_self_host] seed={args.seed} count={count} batch={batch} "
@@ -891,8 +891,7 @@ def main() -> int:
                 rust_note = rust.seeded_note(src, tmp)
                 if rust_note is None:
                     skipped_rust += 1
-                    print(f"  [{i:4}] REJECTED-BY-RUST (dump_ref failed/panicked) "
-                          f"after the self-host emitted a note")
+                    print(f"  [{i:4}] REJECTED-BY-RUST after the self-host emitted a note: {rust.refusal}")
                     continue
                 if rust_note == sh_note:
                     matched += 1
@@ -934,8 +933,7 @@ def main() -> int:
                 rust_note = rust.seeded_note(src, tmp)
                 if rust_note is None:
                     skipped_rust += 1
-                    print(f"  [{i:4}] REJECTED-BY-RUST (dump_ref failed/panicked) "
-                          f"after the self-host emitted a note")
+                    print(f"  [{i:4}] REJECTED-BY-RUST after the self-host emitted a note: {rust.refusal}")
                     continue
                 if rust_note == sh_note:
                     matched += 1
@@ -1014,7 +1012,9 @@ def main_guarded() -> int:
         return main()
     except MalformedElf as e:
         print(f"FAIL  malformed self-host artifact (not a refusal): {e}")
-        return 1
+    except OracleUnavailable as e:
+        print(f"FAIL  BLOCKED: {e}")
+    return 1
 
 
 if __name__ == "__main__":
