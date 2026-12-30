@@ -77,6 +77,10 @@ pub fn nbel_known(code: i64, n: i64, p: i64) -> i64 {
         if (__mind_load_i64(code + p + 14) & 1099511627775) != 790490710653 {
             return 0;
         }
+        // The second compare is `cmp rax,n` as the first one, and no other operation of rax with a number.
+        if (__mind_load_i64(code + p + 8) & 65535) != 15688 {
+            return 0;
+        }
         return 30 * nbel_is_stop(code, p + 18) * (nbhd_i32(code + p + 10) >= 0) as i64;
     }
     if (w & 16777215) != 12061810 {
