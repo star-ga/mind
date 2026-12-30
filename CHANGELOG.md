@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.10.9] - 2026-12-30
+
 ### Faster and smaller native programs
 
 `mindc build --release` on the native back end (x86-64 Linux, no LLVM and no assembler) writes much faster and much smaller programs. The result of a program does not change: each rewrite below is read a second time inside the compiler, by code that shares no function with it, and a function that this reading does not accept keeps the plain form.
