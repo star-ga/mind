@@ -190,6 +190,10 @@ came out of 13,774 arguments beside multiples of pi/2 and of 28,618 arguments be
 **Measured**, against a reference of 400 bits: the largest `|true - (r + y)| / m` is 0.43 for `sin` and `cos`, 0.15 for `tan`,
 0.16 for `hypot`.
 
+**The values** against MPFR, on the LLVM back end: 21,982,749 arguments of the eleven functions and `fmod`, then 10,240,755 more
+of `sin`, `cos` and `tan`: 0 wrong bits. On both back ends 206 classes with 592,942 arguments, among them 43,566
+beside a middle: 0 wrong bits.
+
 ## `exp`, `log`, `pow`
 
 The first steps have the same form. Their bounds, added up from the code, against what the code takes (`z = r r`, `f` the
@@ -214,3 +218,128 @@ result over a power of two):
 Both stay below 2^28 units for rows of up to 2,400 limbs, which is 67,000 bits. The start is 8 limbs. For `exp` and `log` the
 value is never a middle (Lindemann), so some length decides. `pow` first takes out the cases where the power is an `f64` or
 a middle (`dm_pow_dyadic`); for the others it is irrational or has more than 54 bits.
+
+## What a call costs
+
+Instructions of one call on the native back end, the measuring loop taken off, the mean of 3,840 arguments of the class (beside a
+middle: 24 to 1,440 arguments that lie within 2^-18 to 2^-24 of a last place of the middle of two `f64`, so the first step can not decide). *Published*:
+the text of one file that this one replaces. *Before*: this text in its first form, whose far step divided by pi/2. The limit
+for each class is 1.10 times the published cost.
+
+| `sin`, size of the argument | published | before | now | now / published |
+|---|---|---|---|---|
+| 2^12 | 306 | 370 | 292 | 0.95 |
+| 2^19 | 271 | 328 | 287 | 1.06 |
+| 2^20 | 991 | 2,159 | 968 | 0.98 |
+| 2^22 | 1,033 | 2,254 | 999 | 0.97 |
+| 2^26 | 993 | 2,573 | 969 | 0.98 |
+| 2^30 | 995 | 2,600 | 978 | 0.98 |
+| 2^40 | 990 | 2,542 | 961 | 0.97 |
+| 2^50 | 989 | 2,619 | 983 | 0.99 |
+| 2^60 | 974 | 3,010 | 972 | 1.00 |
+| 2^80 | 973 | 2,879 | 978 | 1.00 |
+| 2^100 | 973 | 3,485 | 970 | 1.00 |
+| 2^150 | 992 | 4,576 | 990 | 1.00 |
+| 2^200 | 998 | 5,607 | 964 | 0.97 |
+| 2^300 | 973 | 7,512 | 965 | 0.99 |
+| 2^400 | 995 | 10,509 | 982 | 0.99 |
+| 2^500 | 991 | 12,536 | 971 | 0.98 |
+| 2^600 | 1,001 | 16,645 | 966 | 0.96 |
+| 2^700 | 1,000 | 20,810 | 966 | 0.97 |
+| 2^800 | 1,003 | 24,350 | 999 | 1.00 |
+| 2^900 | 1,067 | 29,296 | 1,000 | 0.94 |
+| 2^1000 | 974 | 33,226 | 978 | 1.00 |
+| 2^1023 | 973 | 34,580 | 968 | 0.99 |
+
+| class | published | before | now | now / published |
+|---|---|---|---|---|
+| `sin` usual | 270 | 295 | 275 | 1.02 |
+| `sin` small | 162 | 281 | 148 | 0.92 |
+| `sin` the argument is the result | 77 | 43 | 34 | 0.44 |
+| `sin` 0, infinity, NaN | 65 | 47 | 48 | 0.74 |
+| `sin` beside a multiple of pi/2 | 7,131 | 159,591 | 4,289 | 0.60 |
+| `sin` beside a middle | 77,129 | 97,298 | 26,748 | 0.35 |
+| `sin` beside a middle, small | 35,497 | 107,976 | 13,695 | 0.39 |
+| `sin` beside a middle, 2^19 | 82,697 | 93,466 | 28,812 | 0.35 |
+| `sin` beside a middle, 2^60 | 81,279 | 97,895 | 29,232 | 0.36 |
+| `sin` beside a middle, 2^1000 | 123,994 | 184,048 | 46,877 | 0.38 |
+| `cos` usual | 267 | 330 | 275 | 1.03 |
+| `cos` 2^20 | 1,001 | 2,222 | 972 | 0.97 |
+| `cos` 2^200 | 1,004 | 5,658 | 967 | 0.96 |
+| `cos` 2^1000 | 997 | 33,261 | 981 | 0.98 |
+| `cos` beside a multiple of pi/2 | 7,034 | 157,803 | 4,227 | 0.60 |
+| `cos` beside a middle | 76,751 | 93,013 | 26,575 | 0.35 |
+| `cos` beside a middle, 2^60 | 79,015 | 94,305 | 28,490 | 0.36 |
+| `cos` beside a middle, 2^1000 | 123,009 | 293,871 | 46,397 | 0.38 |
+| `tan` usual | 428 | 692 | 384 | 0.90 |
+| `tan` small | 213 | 486 | 130 | 0.61 |
+| `tan` the argument is the result | 82 | 24 | 28 | 0.34 |
+| `tan` 2^20 | 1,165 | 2,751 | 1,085 | 0.93 |
+| `tan` 2^200 | 1,078 | 5,878 | 1,027 | 0.95 |
+| `tan` 2^1000 | 1,146 | 33,972 | 1,088 | 0.95 |
+| `tan` beside a multiple of pi/2 | 17,839 | 727,967 | 13,452 | 0.75 |
+| `tan` beside a middle | 80,685 | 205,899 | 31,690 | 0.39 |
+| `tan` beside a middle, small | 39,924 | 174,498 | 18,676 | 0.47 |
+| `tan` beside a middle, 2^60 | 85,777 | 208,712 | 34,149 | 0.40 |
+| `tan` beside a middle, 2^1000 | 128,684 | 386,407 | 52,075 | 0.40 |
+| `exp` usual | 391 | 249 | 249 | 0.64 |
+| `exp` small | 273 | 249 | 249 | 0.91 |
+| `exp` 16 to 500 | 390 | 249 | 249 | 0.64 |
+| `exp` result below 2^-1022 | 460 | 316 | 316 | 0.69 |
+| `exp` 0, infinity, NaN | 80 | 77 | 77 | 0.96 |
+| `exp` beside a middle | 36,878 | 29,051 | 18,416 | 0.50 |
+| `log` usual | 552 | 265 | 265 | 0.48 |
+| `log` beside 1 | 208 | 205 | 206 | 0.99 |
+| `log` below 2^-1022 | 572 | 289 | 289 | 0.51 |
+| `log` 0, infinity, NaN | 65 | 63 | 63 | 0.97 |
+| `log` beside a middle | 61,909 | 52,074 | 34,415 | 0.56 |
+| `log` beside a middle, beside 1 | 18,929 | 16,234 | 11,376 | 0.60 |
+| `pow` usual | 1,118 | 704 | 704 | 0.63 |
+| `pow` whole power | 1,121 | 702 | 702 | 0.63 |
+| `pow` exact result | 1,078 | 700 | 700 | 0.65 |
+| `pow` result on a middle | 1,573 | 1,139 | 1,139 | 0.72 |
+| `pow` result below 2^-1022 | 1,200 | 778 | 778 | 0.65 |
+| `pow` 0, infinity, NaN | 263 | 211 | 211 | 0.80 |
+| `pow` beside a middle | 301,649 | 208,375 | 147,460 | 0.49 |
+| `atan` usual | 279 | 281 | 256 | 0.92 |
+| `atan` small | 257 | 292 | 263 | 1.02 |
+| `atan` large | 258 | 284 | 259 | 1.01 |
+| `atan` above 2^60 | 40 | 52 | 32 | 0.81 |
+| `atan` 0, infinity, NaN | 98 | 104 | 92 | 0.95 |
+| `atan` beside a middle | 76,513 | 55,062 | 25,705 | 0.34 |
+| `atan` beside a middle, small | 42,200 | 94,089 | 14,764 | 0.35 |
+| `atan` beside a middle, large | 35,185 | 57,123 | 13,294 | 0.38 |
+| `atan2` usual | 302 | 349 | 297 | 0.98 |
+| `atan2` y = x | 300 | 357 | 296 | 0.99 |
+| `atan2` on an axis | 112 | 112 | 91 | 0.81 |
+| `atan2` y below x / 2^10 | 300 | 364 | 299 | 1.00 |
+| `atan2` y / x 2^-62 to 2^-57 | 244 | 277 | 121 | 0.50 |
+| `atan2` below 2^-1022 | 400 | 363 | 306 | 0.76 |
+| `atan2` quotient on a middle | 273 | 182 | 165 | 0.61 |
+| `atan2` 0, infinity, NaN | 110 | 130 | 103 | 0.94 |
+| `atan2` beside a middle | 74,430 | 49,069 | 25,054 | 0.34 |
+| `atan2` beside a middle, y below x / 2^20 | 21,643 | 52,915 | 8,874 | 0.41 |
+| `asin` usual | 392 | 384 | 361 | 0.92 |
+| `asin` small | 372 | 382 | 360 | 0.97 |
+| `asin` beside 1 | 378 | 441 | 357 | 0.94 |
+| `asin` 0, infinity, NaN | 32 | 39 | 35 | 1.08 |
+| `asin` beside a middle | 80,515 | 55,262 | 27,373 | 0.34 |
+| `asin` beside a middle, beside 1 | 58,029 | 156,410 | 20,656 | 0.36 |
+| `acos` usual | 372 | 355 | 344 | 0.92 |
+| `acos` beside 1 | 377 | 354 | 344 | 0.91 |
+| `acos` 0, infinity, NaN | 33 | 35 | 35 | 1.07 |
+| `acos` beside a middle | 40,805 | 30,592 | 14,138 | 0.35 |
+| `acos` beside a middle, beside 1 | 31,128 | 58,982 | 10,762 | 0.35 |
+| `hypot` usual | 171 | 154 | 154 | 0.90 |
+| `hypot` one side 2^20 times larger | 168 | 151 | 151 | 0.90 |
+| `hypot` 2^600 | 210 | 198 | 198 | 0.94 |
+| `hypot` below 2^-1022 | 411 | 394 | 394 | 0.96 |
+| `hypot` result on a middle | 407 | 300 | 300 | 0.74 |
+| `hypot` 0, infinity, NaN | 115 | 115 | 115 | 1.00 |
+| `hypot` beside a middle | 409 | 297 | 297 | 0.73 |
+
+The whole measurement has 206 classes on each back end, and 1,570 more on the native one: each binade of the functions of one
+argument, each ratio from 2^-70 to 2^70 for `atan2` and `hypot`. The largest quotient of the 206 is 1.08 there. On the LLVM back end `sin` and `cos`
+of usual size have 1.05 to 1.10 (98,304 arguments near 2^19: 1.08), each other class less. A class with few arguments moves by the rare one beside a middle,
+which costs about 27,000 instructions (77,000 in the published text): six of the 1,570 classes, with 24 arguments each, came out above 1.10 by one such argument,
+and with 8,192 arguments each of them has 0.92 to 1.05.
