@@ -3,7 +3,7 @@
 // nb_table_check.mind). The table of all kinds (nw_row, nb_walk.mind) says which words of a node are nodes or lists of nodes: these hold
 // some here. Each other word holds a number that is no address, as in the compiler: the place of a name in the source (a struct
 // literal, a field, a method), a count or a mark (a tuple). A walk that follows such a word ends with signal 11. A copy keeps
-// each such word, and gives a node of its own for each node. The exit status is the count of kinds.
+// each such word, and gives a node of its own for each node. The exit status is the count of kinds, or 2 when front says no.
 fn name() -> i64 {
     nbl_ident(0, 1)
 }
@@ -209,7 +209,7 @@ fn second(text: i64, e: i64) -> i64 {
     let b: i64 = nbcv_lit(cv, e) + nbcv_bits(cv, e) + nbcv_whole_f64(cv, e) + nbcv_one_sum(cv, e, e) + nbcv_each(e, ast_ident(), l) + nbcv_all_fixed(cv, e) + nbcv_narrow(e);
     let c: i64 = nbcv_type(cv, e) + nbcv_is_cast(cv, e, 64) + nbcv_plain_names(cv, e) + nbcv_ty_result(cv, e) + nbcv_first(cv, 41, e) + nbcv_fn_number(cv, e);
     let d: i64 = nbcv_calm(cv, e) + nbcv_yes_no(e) + nbcv_parts(cv, e, nbcv_g(cv, 17)) + nbcv_holds(cv, nbcv_g(cv, 17), e) + nbcv_not_below(cv, e) + nbcv_moves(cv);
-    let f: i64 = nbcv_sum_of(cv, e, 0) + nbcv_sum_of(cv, e, 1) + nbcv_atom(cv, 0, 0, 0, e) + nbcv_whole(cv, e) + nbcv_terms(cv, e, 1, 3) + nbcv_terms(cv, e, 2, 0 - 1);
+    let f: i64 = nbcv_sum_of(cv, e, 0) + nbcv_sum_of(cv, e, 1) + nbcv_atom(cv, 0, 0, 0, e) + nbcv_whole(cv, e) + nbcv_terms(cv, e, 1, 3) + nbcv_terms(cv, e, 2, 0 - 1) + nbcv_asks_front(cv, e);
     let g: i64 = nbcv_column_test(reading(text, e, 1), e) + nbcv_key_of_end(cv, e) + nbcv_guard(reading(text, e, 1), ten(e), 0) + nbcv_count_ok(cv);
     let h: i64 = nbcv_reach(cv, e, 0) + nbcv_reach(cv, e, 1) + nbcv_body_of(callee(nbfn_one(e))) + nbcv_text_of(cv, e) + nbcv_head_walk(cv, e, 0) + nbcv_heads(cv) + nbcv_record(cv, e);
     let i: i64 = nbcv_end(cv, e, 0) + nbcv_end(cv, e, 1) + nbcv_real_up(cv, e) + nbcv_steady(cv, e) + nbcv_u64(cv, e) + nbcv_value(cv, e, l) + nbcv_touch(cv, e, 2) + nbcv_rows(cv);
@@ -331,6 +331,18 @@ fn below(text: i64, k: i64, count: i64) -> i64 {
     n
 }
 
+// The test of a column has to ask the tests in front of the pair, the name 3, as a term of its own: 4 = two with it hold and
+// two without it do not (a term `A & B` says only that one of the two is not below 0).
+fn front(text: i64) -> i64 {
+    let five: i64 = nbfn_int(5);
+    let name: i64 = nbcv_h(reading(text, five, 1), 3);
+    column(text, nbfn_bin(12, name, five)) + column(text, nbfn_bin(12, five, name)) + (column(text, nbfn_bin(12, five, five)) == 0) as i64 + (column(text, nbfn_bin(12, nbfn_bin(11, five, name), five)) == 0) as i64
+}
+fn column(text: i64, terms: i64) -> i64 {
+    let test: i64 = nbfn_bin(9, terms, nbfn_int(0));
+    nbcv_column_test(reading(text, test, 1), test)
+}
+
 fn main() -> i64 {
     let text: i64 = __mind_alloc(16384);
     let mut i: i64 = 0;
@@ -366,6 +378,9 @@ fn main() -> i64 {
     while op < 17 {
         let _o: i64 = below(text, ast_binop(), op);
         op = op + 1;
+    }
+    if front(text) != 4 {
+        return 2;
     }
     seen
 }

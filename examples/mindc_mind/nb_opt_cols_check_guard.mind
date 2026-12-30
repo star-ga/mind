@@ -26,12 +26,25 @@ import nb_opt_cols_check_prove;
 import nb_opt_cols_check_tree;
 import nb_opt_licm_scan;
 
-// The test of a column: `T1 | T2 | .. >= 0` for whole numbers, and `name >= 0.0` parts, with `&`.
+// 1 iff the name 3 is a term of the `|` tree e: the tests in front of the pair as one number.
+pub fn nbcv_asks_front(cv: i64, e0: i64) -> i64 {
+    let e: i64 = nbfp_skip(e0);
+    if nbfc_is(e, 3) == 1 {
+        if nblc_f(e, 6) == 12 {
+            return nbcv_asks_front(cv, nblc_f(e, 3)) | nbcv_asks_front(cv, nblc_f(e, 4));
+        }
+    }
+    nbcv_is_h(cv, e, 3)
+}
+
+// The test of a column: `T1 | T2 | .. >= 0` for whole numbers, and `name >= 0.0` parts, with `&`. One of the terms has to
+// be the name 3: without it no column asks the tests in front of the pair, and all that they say counts for nothing.
 pub fn nbcv_column_test(cv: i64, c: i64) -> i64 {
     let l: i64 = nbcv_s(cv, 17, nbfn_list(20));
     if nbcv_parts(cv, c, l) == 0 {
         return nbcv_no(cv, 112);
     }
+    let mut front: i64 = 0;
     let mut i: i64 = 0;
     while i < nbfn_len(l) {
         let t: i64 = nbfn_at(l, i);
@@ -40,8 +53,12 @@ pub fn nbcv_column_test(cv: i64, c: i64) -> i64 {
             if nbcv_terms(cv, nblc_f(t, 3), 2, 3) == 0 {
                 return nbcv_no(cv, 113);
             }
+            front = front | nbcv_asks_front(cv, nblc_f(t, 3));
         }
         i = i + 1;
+    }
+    if front == 0 {
+        return nbcv_no(cv, 123);
     }
     1
 }
