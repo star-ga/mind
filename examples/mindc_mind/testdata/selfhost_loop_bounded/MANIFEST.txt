@@ -1,19 +1,20 @@
 # Frozen BOUNDED-profile self-host compiler seed: the pure-MIND compiler
 # emitted with an explicit layout (arena/stack/guard below), so it and every
 # image it emits load under RLIMIT_AS = 2 GiB. Derived from the frozen
-# default seed (testdata/selfhost_loop/stage1.elf) with the v2 header, and
-# reproduces itself (stage1==stage2==stage3) under the cap.
+# default seed (testdata/selfhost_loop/stage1.elf) with the v2 header. Under the
+# cap the compiler in its self-build layout builds itself (stage1==stage2) and
+# then emits this seed.
 # published-by	self_host_bounded_profile_smoke.py --bless
 #
-# derived_from_seed_sha256	2a9d454985aa0199a8ac5c57a5f62a5f6a1a403ddee3e94ee51b0cf006e4f397
-# combined_source_sha256	83eff79c2c6437f06eacb4a70dcec2154dda54cb323d3b9eef64bc4fa22a801e
-# combined_source_bytes	4696080
+# derived_from_seed_sha256	793fe107a6944074b137f20a633a5b75976a01f12f7e063587eea8191d03b7c5
+# combined_source_sha256	e8e2729e0c270e60808afd5b4d481fdebb1d85e47dca043f2e58dd50b4f8c36a
+# combined_source_bytes	7278995
 # layout_arena_bytes	805306368
 # layout_stack_bytes	402653184
 # layout_guard_bytes	1048576
-# stage1_sha256	55ed55490f5386f7f209c93bba21e9e49d2ce99aa86235a60a02a503413b240a
-# stage2_sha256	55ed55490f5386f7f209c93bba21e9e49d2ce99aa86235a60a02a503413b240a
-# stage3_sha256	55ed55490f5386f7f209c93bba21e9e49d2ce99aa86235a60a02a503413b240a
+# stage1_sha256	f786d18bcf5a6dd5f1668d80488380f1f9cadce9e836f1a4411c656a09800e32
+# self_build_stage1_sha256	94a11ad5980a2a94a6fc73458562840cb327be241cd1befaf52c5ee206e29a29
+# self_build_stage2_sha256	94a11ad5980a2a94a6fc73458562840cb327be241cd1befaf52c5ee206e29a29
 #
 # name	size_bytes	sha256
-stage1.elf	4273205	55ed55490f5386f7f209c93bba21e9e49d2ce99aa86235a60a02a503413b240a
+stage1.elf	3877743	f786d18bcf5a6dd5f1668d80488380f1f9cadce9e836f1a4411c656a09800e32

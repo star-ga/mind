@@ -12,7 +12,7 @@ id	status	source	fns	driver	key	image_sha256	seed_sha256
 array-store-branch	refused	tests/cross_substrate_identity.rs#ARRAY_STORE_BRANCH_SRC	*	array-store-branch.main.mind	lane.source.index_store in fn array_store_branch	-	-
 array-store-loop	refused	tests/cross_substrate_identity.rs#ARRAY_STORE_SRC	*	array-store-loop.main.mind	lane.source.index_store in fn array_store_loop	-	-
 bimap-phf	refused	examples/bimap_currency/main.mind	*	-	lane.source.function_contract in fn currency_count	-	-
-collatz	gated	examples/collatz.mind	*	collatz.main.mind	-	54511adc5c45143d701e67a014e3a6683198e0626af568c8eecb821730df9e42	2a9d454985aa0199a8ac5c57a5f62a5f6a1a403ddee3e94ee51b0cf006e4f397
+collatz	gated	examples/collatz.mind	*	collatz.main.mind	-	505e10c63ebba91940d3d58916ce09916dca03fd053fee1ad06aefcc62f84dcc	793fe107a6944074b137f20a633a5b75976a01f12f7e063587eea8191d03b7c5
 dot-f32-v-4093	refused	tests/cross_substrate_identity.rs#SRC	dotf32	dot-f32-v-4093.main.mind	lane.call.unknown in fn dotf32	-	-
 dot-f32-v-4096	refused	tests/cross_substrate_identity.rs#SRC	dotf32	dot-f32-v-4093.main.mind	lane.call.unknown in fn dotf32	-	-
 dot-f32-v-4097	refused	tests/cross_substrate_identity.rs#SRC	dotf32	dot-f32-v-4093.main.mind	lane.call.unknown in fn dotf32	-	-
@@ -22,7 +22,7 @@ dot-f32-v-12289	refused	tests/cross_substrate_identity.rs#SRC	dotf32	dot-f32-v-4
 dot-i16-4096	refused	tests/cross_substrate_identity.rs#SRC	doti16	dot-i16-4096.main.mind	lane.call.unknown in fn doti16	-	-
 dot-l1-q16	refused	tests/cross_substrate_identity.rs#SRC	dotl1q	dot-l1-q16.main.mind	lane.call.unknown in fn dotl1q	-	-
 dot-l2-q16	refused	tests/cross_substrate_identity.rs#SRC	dotq	dot-l2-q16.main.mind	lane.call.unknown in fn dotq	-	-
-galperin-pi	gated	examples/galperin_pi.mind	*	galperin-pi.main.mind	-	6457b287c413c046d290877235df88540c37a807de559f07f566265b64b20663	2a9d454985aa0199a8ac5c57a5f62a5f6a1a403ddee3e94ee51b0cf006e4f397
+galperin-pi	gated	examples/galperin_pi.mind	*	galperin-pi.main.mind	-	9e17e6fee7a09a751e2c4f5d6549d3d292e5dc6a44dbb1485b70e7791f8d4be7	793fe107a6944074b137f20a633a5b75976a01f12f7e063587eea8191d03b7c5
 gemm-i8-64x64x64	refused	tests/cross_substrate_identity.rs#SRC	gemmi8	gemm-i8-64x64x64.main.mind	lane.call.unknown in fn gemmi8	-	-
 gemm-i8-mt-64x64x64	refused	tests/cross_substrate_identity.rs#SRC	gemmi8mt	gemm-i8-mt-64x64x64.main.mind	lane.call.unknown in fn gemmi8mt	-	-
 gemm-i8-vnni-64x64x64	refused	tests/cross_substrate_identity.rs#SRC	gemmi8	gemm-i8-64x64x64.main.mind	lane.call.unknown in fn gemmi8	-	-
@@ -30,36 +30,36 @@ gemm-q16-64x64x64	refused	tests/cross_substrate_identity.rs#SRC	gemmq_row,gemmq	
 gemm-q16-fused-64x64x64	refused	tests/cross_substrate_identity.rs#SRC	gemmqmm	gemm-q16-fused-64x64x64.main.mind	lane.call.unknown in fn gemmqmm	-	-
 gemv-i16-256x256	refused	tests/cross_substrate_identity.rs#SRC	mmi16	gemv-i16-256x256.main.mind	lane.call.unknown in fn mmi16	-	-
 gemv-q16-256x256	refused	tests/cross_substrate_identity.rs#SRC	mmq	gemv-q16-256x256.main.mind	lane.call.unknown in fn mmq	-	-
-grammar-mask	gated	examples/grammar_mask/main.mind	num_tokens,fsm_num_states,fsm_next,fsm_legal_mask,pda_num_states,pda_num_stack_syms,pda_next,pda_legal_mask,emit_word_le,fsm_emit_table,pda_emit_table,fnv32,grammar_mask_fold	grammar-mask.main.mind	-	7e0194c140e9ed40d461747322d73a659b2838ad709d4272c78136808c4f777f	2a9d454985aa0199a8ac5c57a5f62a5f6a1a403ddee3e94ee51b0cf006e4f397
+grammar-mask	gated	examples/grammar_mask/main.mind	num_tokens,fsm_num_states,fsm_next,fsm_legal_mask,pda_num_states,pda_num_stack_syms,pda_next,pda_legal_mask,emit_word_le,fsm_emit_table,pda_emit_table,fnv32,grammar_mask_fold	grammar-mask.main.mind	-	f3e50eea5405001d9a86bcf2032e6e4c3f1c0256eee7a6e2da17294fb9afd3c0	793fe107a6944074b137f20a633a5b75976a01f12f7e063587eea8191d03b7c5
 json-canon-kat	refused	tests/common/json_canon_kat.rs#DRIVER_SRC	*	json-canon-kat.main.mind	error[backend-native]: `p.mind` imports `std.json_canon`, which ships with mindc	-	-
-lorenz-q16	gated	examples/lorenz_q16.mind	*	lorenz-q16.main.mind	-	6a7cd178b07260f9687f889c4a87ca644667fa4b5844a99fc69de1f1e6c2d0f0	2a9d454985aa0199a8ac5c57a5f62a5f6a1a403ddee3e94ee51b0cf006e4f397
+lorenz-q16	gated	examples/lorenz_q16.mind	*	lorenz-q16.main.mind	-	d1d03304f0b32079720e9b0b3067ef6da442b5978962f754818cbdfbcc64df38	793fe107a6944074b137f20a633a5b75976a01f12f7e063587eea8191d03b7c5
 matmul-f32-v-64x64	refused	tests/cross_substrate_identity.rs#SRC	mmf32	matmul-f32-v-64x64.main.mind	lane.call.unknown in fn mmf32	-	-
-native-arrays-mem	gated	tests/native_canaries/fixtures/native-arrays-mem/kernel.mind	*	native-arrays-mem.main.mind	-	ea62de5b4239b1b791c8060227003afdbbe2c81ea97c78bba702b4ee01434d52	2a9d454985aa0199a8ac5c57a5f62a5f6a1a403ddee3e94ee51b0cf006e4f397
+native-arrays-mem	gated	tests/native_canaries/fixtures/native-arrays-mem/kernel.mind	*	native-arrays-mem.main.mind	-	5cd910d7682d4a807aa450dfc8869c64a3b3be48d310ee151a996e32f03ccda1	793fe107a6944074b137f20a633a5b75976a01f12f7e063587eea8191d03b7c5
 native-block-value	refused	tests/native_canaries/fixtures/native-block-value/kernel.mind	*	native-block-value.main.mind	lane.source.block in fn early	-	-
-native-bool-logic	gated	tests/native_canaries/fixtures/native-bool-logic/kernel.mind	*	native-bool-logic.main.mind	-	45ec759d8dca78cfc249edc6c7629927a1ba0b3c0a6d91e1d624a2ad65b11c2d	2a9d454985aa0199a8ac5c57a5f62a5f6a1a403ddee3e94ee51b0cf006e4f397
-native-calls	gated	tests/native_canaries/fixtures/native-calls/kernel.mind	*	native-calls.main.mind	-	50a36ec1ffc82b8b90bd9f5143ba390413e96888ae27812709e24176bf576404	2a9d454985aa0199a8ac5c57a5f62a5f6a1a403ddee3e94ee51b0cf006e4f397
-native-compound-assign	gated	tests/native_canaries/fixtures/native-compound-assign/kernel.mind	*	native-compound-assign.main.mind	-	82f48b33dc6fbd9ac2c72df61db8fbeba5cce4a65302255491d9bb20ec2a1f1f	2a9d454985aa0199a8ac5c57a5f62a5f6a1a403ddee3e94ee51b0cf006e4f397
-native-consts	gated	tests/native_canaries/fixtures/native-consts/kernel.mind	*	native-consts.main.mind	-	d3acb323604443e649d9e374c19bb8a99158342f2e48ee940a332aba9ae8e763	2a9d454985aa0199a8ac5c57a5f62a5f6a1a403ddee3e94ee51b0cf006e4f397
-native-control-flow	gated	tests/native_canaries/fixtures/native-control-flow/kernel.mind	*	native-control-flow.main.mind	-	8e406df66c5d56e5f2c2666def48f4cc7bba6efb403041d018057c1a3728b3b8	2a9d454985aa0199a8ac5c57a5f62a5f6a1a403ddee3e94ee51b0cf006e4f397
+native-bool-logic	gated	tests/native_canaries/fixtures/native-bool-logic/kernel.mind	*	native-bool-logic.main.mind	-	e1a16e8edef3adea4ddb29777eaecc095a81c1d7a12a671ffb3ceef247c256a4	793fe107a6944074b137f20a633a5b75976a01f12f7e063587eea8191d03b7c5
+native-calls	gated	tests/native_canaries/fixtures/native-calls/kernel.mind	*	native-calls.main.mind	-	6f332bed1bb1274481269d6e358b6a2a442c3bc1a37b6390e1389c6b1a02e302	793fe107a6944074b137f20a633a5b75976a01f12f7e063587eea8191d03b7c5
+native-compound-assign	gated	tests/native_canaries/fixtures/native-compound-assign/kernel.mind	*	native-compound-assign.main.mind	-	d2d06b3a6e710e4ab2e8125163594d285643d15eec2d7a4334dcc14fafbdf330	793fe107a6944074b137f20a633a5b75976a01f12f7e063587eea8191d03b7c5
+native-consts	gated	tests/native_canaries/fixtures/native-consts/kernel.mind	*	native-consts.main.mind	-	545dffba3b76cb2d5b6fd722e57d6f42a4e8b2a656563a89c67a7e82295f7c3a	793fe107a6944074b137f20a633a5b75976a01f12f7e063587eea8191d03b7c5
+native-control-flow	gated	tests/native_canaries/fixtures/native-control-flow/kernel.mind	*	native-control-flow.main.mind	-	3099f5a9e02c2a86473a02fa0f3dab7d704e3003f975910ffd5c77db7874c0cf	793fe107a6944074b137f20a633a5b75976a01f12f7e063587eea8191d03b7c5
 native-enum-match	refused	tests/native_canaries/fixtures/native-enum-match/kernel.mind	*	native-enum-match.main.mind	lane.type.named in fn color_of	-	-
-native-f64-convert	gated	tests/native_canaries/fixtures/native-f64-convert/kernel.mind	*	native-f64-convert.main.mind	-	e4a54f04e7cde379b5d3aed500638f79369fd70904571589b5a3911df0a8a1ee	2a9d454985aa0199a8ac5c57a5f62a5f6a1a403ddee3e94ee51b0cf006e4f397
+native-f64-convert	gated	tests/native_canaries/fixtures/native-f64-convert/kernel.mind	*	native-f64-convert.main.mind	-	e0218c94019592efb3bff09305760023bd7033e5273bf47a4fa8bf4c3d5fccb3	793fe107a6944074b137f20a633a5b75976a01f12f7e063587eea8191d03b7c5
 native-f64-sqrt	refused	tests/native_canaries/fixtures/native-f64-sqrt/kernel.mind	*	native-f64-sqrt.main.mind	lane.call.unknown in fn root_bits	-	-
-native-forms	gated	tests/native_canaries/fixtures/native-forms/kernel.mind	*	native-forms.main.mind	-	c7adf9607066e0ff4c6126c36d0c5a001a6d5a7f0e873d93b666ecde98791e0d	2a9d454985aa0199a8ac5c57a5f62a5f6a1a403ddee3e94ee51b0cf006e4f397
-native-int-div-rem	gated	tests/native_canaries/fixtures/native-int-div-rem/kernel.mind	*	native-int-div-rem.main.mind	-	3f306c2118a239c7ec62552199618e82b4c0c743f217d7f4fc0c4ec18e5dde51	2a9d454985aa0199a8ac5c57a5f62a5f6a1a403ddee3e94ee51b0cf006e4f397
+native-forms	gated	tests/native_canaries/fixtures/native-forms/kernel.mind	*	native-forms.main.mind	-	51de46eac28f1d64856b1f6b41aa26259b29577e592a2efd12e3526c78e5a4e3	793fe107a6944074b137f20a633a5b75976a01f12f7e063587eea8191d03b7c5
+native-int-div-rem	gated	tests/native_canaries/fixtures/native-int-div-rem/kernel.mind	*	native-int-div-rem.main.mind	-	96d32133e9b4018ad937c5dce4dd358a6350b4de395808da7390a58a5e1daced	793fe107a6944074b137f20a633a5b75976a01f12f7e063587eea8191d03b7c5
 native-int-match-guard	refused	tests/native_canaries/fixtures/native-int-match-guard/kernel.mind	*	native-int-match-guard.main.mind	lane.source.match in fn lit	-	-
-native-int-wrap-shift	gated	tests/native_canaries/fixtures/native-int-wrap-shift/kernel.mind	*	native-int-wrap-shift.main.mind	-	90f302cd8e869377778aa140b7aab0e7c26a3714258cc8a06331f7b4ec04009a	2a9d454985aa0199a8ac5c57a5f62a5f6a1a403ddee3e94ee51b0cf006e4f397
-native-literals	gated	tests/native_canaries/fixtures/native-literals/kernel.mind	*	native-literals.main.mind	-	4d0ca3ab2d6868e820071feb4d67fa7529d0fa387424a242dd6c1a71800069ea	2a9d454985aa0199a8ac5c57a5f62a5f6a1a403ddee3e94ee51b0cf006e4f397
-native-mem-words	gated	tests/native_canaries/fixtures/native-mem-words/kernel.mind	*	native-mem-words.main.mind	-	20dd2bfad965ea14740f0f45fcafd7bb18dedc6457584f00583b3dfd9cdec0ce	2a9d454985aa0199a8ac5c57a5f62a5f6a1a403ddee3e94ee51b0cf006e4f397
-native-q16-stream	gated	tests/native_canaries/fixtures/native-q16-stream/kernel.mind	*	native-q16-stream.main.mind	-	7c4ba8c2e12fafc0ed21f73792e09f4a0bb23bceffb9cbd148bea44590821c89	2a9d454985aa0199a8ac5c57a5f62a5f6a1a403ddee3e94ee51b0cf006e4f397
-native-strings	gated	tests/native_canaries/fixtures/native-strings/kernel.mind	*	native-strings.main.mind	-	948487d16a894ed31d037e7aeba8c2661dac09b9be78bdce7b2363ef4d2f601b	2a9d454985aa0199a8ac5c57a5f62a5f6a1a403ddee3e94ee51b0cf006e4f397
+native-int-wrap-shift	gated	tests/native_canaries/fixtures/native-int-wrap-shift/kernel.mind	*	native-int-wrap-shift.main.mind	-	3e9e0881b68c773d3ad718fb9bb03f61c69e2de04e31205898c1ac4cd72da6f4	793fe107a6944074b137f20a633a5b75976a01f12f7e063587eea8191d03b7c5
+native-literals	gated	tests/native_canaries/fixtures/native-literals/kernel.mind	*	native-literals.main.mind	-	33a04556bdb3fe6d0d5d182b271d666b3a5483fb228abc1cdbde4992ea66c892	793fe107a6944074b137f20a633a5b75976a01f12f7e063587eea8191d03b7c5
+native-mem-words	gated	tests/native_canaries/fixtures/native-mem-words/kernel.mind	*	native-mem-words.main.mind	-	8afa083a8a310de3910b6e3e5da05c48e6870f6606cd80de2f2588221e6acdd5	793fe107a6944074b137f20a633a5b75976a01f12f7e063587eea8191d03b7c5
+native-q16-stream	gated	tests/native_canaries/fixtures/native-q16-stream/kernel.mind	*	native-q16-stream.main.mind	-	ff73ae352623fc3ad1df63c4cd1eb9be14b3e50290cfc6e363ddbbc44264611b	793fe107a6944074b137f20a633a5b75976a01f12f7e063587eea8191d03b7c5
+native-strings	gated	tests/native_canaries/fixtures/native-strings/kernel.mind	*	native-strings.main.mind	-	e767469a1e2261b264db650466c5fdbc0c5780af18f2d5add0fa95637fe3655e	793fe107a6944074b137f20a633a5b75976a01f12f7e063587eea8191d03b7c5
 native-struct-records	refused	tests/native_canaries/fixtures/native-struct-records/kernel.mind	*	native-struct-records.main.mind	lane.type.named in fn make	-	-
 native-unit-return	refused	tests/native_canaries/fixtures/native-unit-return/kernel.mind	*	native-unit-return.main.mind	lane.type.tuple in fn put_typed	-	-
-native-value-if	gated	tests/native_canaries/fixtures/native-value-if/kernel.mind	*	native-value-if.main.mind	-	cb634ac7c3a504fc91db6e2be4a0a2f46db0bcfc0a8975c89d18e291b09f0b99	2a9d454985aa0199a8ac5c57a5f62a5f6a1a403ddee3e94ee51b0cf006e4f397
-q16-arith-chain	gated	tests/cross_substrate_identity.rs#SRC	q16_mul,q16_arith_chain	q16-arith-chain.main.mind	-	023a5cbf8d89e488808741fa1d9403af900f2f8a9165e9bedca28ae6b973622b	2a9d454985aa0199a8ac5c57a5f62a5f6a1a403ddee3e94ee51b0cf006e4f397
+native-value-if	gated	tests/native_canaries/fixtures/native-value-if/kernel.mind	*	native-value-if.main.mind	-	5cb4c8815423fc116fb84d09d440550eeef957fe820229cd07c344edfe3319d6	793fe107a6944074b137f20a633a5b75976a01f12f7e063587eea8191d03b7c5
+q16-arith-chain	gated	tests/cross_substrate_identity.rs#SRC	q16_mul,q16_arith_chain	q16-arith-chain.main.mind	-	b2afa0785f85fdb18ebc895eea4d5fcad9ce737db923e4c12acceaf3387f0866	793fe107a6944074b137f20a633a5b75976a01f12f7e063587eea8191d03b7c5
 quant-american-binomial	refused	examples/quant/american_binomial/main.mind	*	-	lane.call.unknown in fn dm_sqrt	-	-
 quant-barrier-analytic	refused	examples/quant/barrier_analytic/main.mind	*	-	lane.call.unknown in fn dm_sqrt	-	-
 quant-black-scholes	refused	examples/quant/black_scholes/main.mind	*	-	lane.call.unknown in fn dm_sqrt	-	-
-quant-bond-curve	gated	examples/quant/bond_curve/main.mind	canonical_qnan,df_single,df_pow,bond_valid,bond_price	quant-bond-curve.main.mind	-	93a0cc26e58da28ea19d909d9020e80affd313eda5bddb23478b4f64e368f7bc	2a9d454985aa0199a8ac5c57a5f62a5f6a1a403ddee3e94ee51b0cf006e4f397
+quant-bond-curve	gated	examples/quant/bond_curve/main.mind	canonical_qnan,df_single,df_pow,bond_valid,bond_price	quant-bond-curve.main.mind	-	c2bc38f639826682d9a49aab86d54dc0611a0a2e28711530794b847e9204982c	793fe107a6944074b137f20a633a5b75976a01f12f7e063587eea8191d03b7c5
 quant-crr-binomial	refused	examples/quant/crr_binomial/main.mind	*	-	lane.call.unknown in fn dm_sqrt	-	-
 quant-greeks-higher-order	refused	examples/quant/greeks_higher_order/main.mind	*	-	lane.call.unknown in fn dm_sqrt	-	-
 quant-implied-vol	refused	examples/quant/implied_vol/main.mind	*	-	lane.call.unknown in fn dm_sqrt	-	-
@@ -68,6 +68,6 @@ quant-monte-carlo-gbm	refused	examples/quant/monte_carlo_gbm/main.mind	*	-	lane.
 quant-portfolio-risk	refused	examples/quant/portfolio_risk/main.mind	*	-	lane.call.unknown in fn dm_sqrt	-	-
 scalar-cast-conv	refused	tests/cross_substrate_identity.rs#SRC	scalar_cast_conv	scalar-cast-conv.main.mind	lane.source.cast in fn scalar_cast_conv	-	-
 scalar-cast-conv-narrow	refused	tests/cross_substrate_identity.rs#SRC	scalar_cast_conv_narrow	scalar-cast-conv-narrow.main.mind	lane.source.cast in fn scalar_cast_conv_narrow	-	-
-scalar-float-f64	gated	tests/cross_substrate_identity.rs#SRC	scalar_f64_chain	scalar-float-f64.main.mind	-	93c46e7bb0c2f7f19d6659139de0d49a6caf9a4403edcbfc5f2cc2258b244728	2a9d454985aa0199a8ac5c57a5f62a5f6a1a403ddee3e94ee51b0cf006e4f397
-struct-handle-roundtrip	gated	tests/cross_substrate_identity.rs#SRC	struct_handle_roundtrip	struct-handle-roundtrip.main.mind	-	b0e09edb71085ac48dbac073d34d02d692d3d6606cf0f4f0605d81c1e32e0d3d	2a9d454985aa0199a8ac5c57a5f62a5f6a1a403ddee3e94ee51b0cf006e4f397
+scalar-float-f64	gated	tests/cross_substrate_identity.rs#SRC	scalar_f64_chain	scalar-float-f64.main.mind	-	ff7909d462959dd202370b4b6cd8da455066b8fd45c5b647230aa9fcd2bc84d1	793fe107a6944074b137f20a633a5b75976a01f12f7e063587eea8191d03b7c5
+struct-handle-roundtrip	gated	tests/cross_substrate_identity.rs#SRC	struct_handle_roundtrip	struct-handle-roundtrip.main.mind	-	2157577ded81d3e22485fc153faaba9b0da03b9ce9a803bdface68ed82950f2a	793fe107a6944074b137f20a633a5b75976a01f12f7e063587eea8191d03b7c5
 u64-ops	refused	tests/cross_substrate_identity.rs#SRC	u64_ops	u64-ops.main.mind	lane.type.int_width in fn u64_ops	-	-

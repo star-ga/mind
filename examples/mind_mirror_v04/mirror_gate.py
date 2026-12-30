@@ -64,10 +64,10 @@ def seed_modules():
 # compiler or the seed blob silently changed underneath it. Re-blessing is a
 # deliberate edit of these two constants in the commit that changes them.
 EXPECTED_COMPILER_SHA256 = (
-    "2a9d454985aa0199a8ac5c57a5f62a5f6a1a403ddee3e94ee51b0cf006e4f397"
+    "793fe107a6944074b137f20a633a5b75976a01f12f7e063587eea8191d03b7c5"
 )
 EXPECTED_STD_SEED_SHA256 = (
-    "c4ac846e4ad85314dda6db1fc247d3d7f96de032a92b9128946bba9a67a63501"
+    "3becc6c01fa214cf2e2c31e3251fe1541564ad3ed54555db73b5197136053264"
 )
 
 # Every subprocess this gate starts is bounded, so a hang is a reported failure

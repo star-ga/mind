@@ -5,7 +5,7 @@
 # (gate: backend_native_bridge_smoke.py).
 #
 # compiler:  testdata/selfhost_loop/stage1.elf (frozen pure-MIND stage0)
-# std_blob:  29 modules, sha256 c4ac846e4ad85314dda6db1fc247d3d7f96de032a92b9128946bba9a67a63501 (464438 bytes)
+# std_blob:  29 modules, sha256 3becc6c01fa214cf2e2c31e3251fe1541564ad3ed54555db73b5197136053264 (457579 bytes)
 # programs:  each row's source is <name>.mind in this directory; the gate reads the
 #            manifest and iterates every row. Previously the gate hardcoded ONE
 #            program, so "byte anchor" meant a single 492-byte artifact and a
@@ -17,12 +17,11 @@
 # wire:      stdin [8B user_lo LE][8B src_len LE][std_blob ++ program]; ELF -> stdout
 #
 # name  size_bytes  sha256  expected_exit_code
-add           548  86492ff12ff6b47957210fbd799d051271b186c28abfbe70413310efa598e877  5
-const_return  453  7fef5ca33562d20b370e192207264698df0348270721447456e3637a660f8dcc  7
-local_call    530  817bc6fcbe6ff71fa8d9a4df69fe152f29d453fbf6e9bd3f8ae4c726f654f8a6  7
-while_sum     637  134dc9b12de1df3f657126a57d20fe735ce69e55bc782b401142fc3454bf9683  45
+add           765  642911c9b160fdec94ce88f18bbd33fefbdb46ffda5774aec9f9836b54ac9e16  5
+const_return  705  beb1f524d401fb8e491cbfe263f816c3427a2b4c97ec62ac67ae499e99370c53  7
+local_call    752  7cd33a0c9ecb2f85509f1283feef21f105bfe51fb05ebf9edac59ec3d8da2ed9  7
+while_sum     775  c1987414414d98c540c7345b9b7b0247d543c079ac393eba1b87e0e2c2a10c31  45
 #
-# Old-Rust divergence (native_elf_oracle/add.elf, sha b20651a5..., 492B, with the stack header of the present
-# layout 548B): 32 of 548 bytes differ, ALL in the tail (bytes 516-548), the digest of the note. ELF header, entry, program
-# headers, and the first 516 bytes are byte-identical. The two emitters are near-twins;
+# Old-Rust divergence: native_elf_oracle/add.elf (492 bytes) is the image of the removed Rust backend. The
+# present image has another layout and other code, so the two agree in their exit status, not in their bytes;
 # the pure-MIND output is deterministic run-to-run and is the canonical RI-D reference.
