@@ -11,7 +11,14 @@
 //   first record, which stands in the memory already (a box gets it as an argument),
 //   and leaves every register as it was but rax, rcx, rdx, r10, r11, xmm0 and xmm1.
 // The numbers of a trial are made here, not taken from the program: the code has no other input
-// than its arguments, and behind three blocks of 48 bytes a longer row only repeats a state.
+// than its arguments.
+// WHAT RUNNING ON NUMBERS PROVES: the arguments are the family W = the bytes of a row, 3, 6, 9 .., rows from 1 on,
+// any way and any record. Both forms ask only W, and only if it is 3, below 8, 16 and 48, above 32, and if 48 more
+// bytes are left (3 more in the record form of a box); and how many rows are left. Each W up to 102 is run, so each
+// answer and each rest of a block of 48; one more block or row begins with the same registers but for its place, so
+// 147 and 480 bytes and 1 to 4 rows stand for all others. The record is only moved, shifted and added up, never
+// asked. So the trials decide THESE two forms for all numbers. A code that asks for another number, say W = 3000,
+// they do not decide; no emitter writes one.
 // Shared with the emitters: nothing. A no: the function keeps its slots (nb_opt_drop.mind).
 // PART RULE: intrinsics and other parts only.
 
@@ -38,17 +45,19 @@ pub fn nbsg_room(tr: i64) -> i64 {
 // The arguments of trial t to `out`: first byte, bytes of a row, way, rows, record, 1 = small numbers
 // in the registers. -1: no more.
 pub fn nbsg_trial(t: i64, box: i64, out: i64) -> i64 {
-    if t >= 72 {
+    if t >= 108 {
         return 0 - 1;
     }
-    let k: i64 = t / 2;
+    let k: i64 = t / 3;
     // Rows of 3 to 102 bytes, then 147 and 480: up to nine blocks.
     let bytes: i64 = if k < 34 {
         3 * k + 3
     } else {
         147 + (k - 34) * 333
     };
-    let apart: i64 = t % 2;
+    // Rows on top of each other, rows apart, one row alone.
+    let alone: i64 = (t % 3) / 2;
+    let apart: i64 = t % 3 - alone;
     let way: i64 = if apart == 1 {
         bytes + t % 11
     } else {
@@ -60,7 +69,7 @@ pub fn nbsg_trial(t: i64, box: i64, out: i64) -> i64 {
     __mind_store_i64(out, nbsx_points() + 64 + t % 16);
     __mind_store_i64(out + 8, bytes);
     __mind_store_i64(out + 16, way * box);
-    __mind_store_i64(out + 24, 1 + (1 + apart + (k + apart) % 2) * box);
+    __mind_store_i64(out + 24, 1 + (1 + apart + (k + apart) % 2) * box * (1 - alone));
     // Every fifth record is a small number, and the registers hold small ones in half of the trials.
     __mind_store_i64(out + 32, a % 5 + (a - a % 5 + b * 256 + c * 65536) * (k % 5 != 2) as i64);
     __mind_store_i64(out + 40, (t / 4) % 2);
@@ -176,7 +185,7 @@ pub fn nbsg_both(rec: i64, fin: i64, box: i64) -> i64 {
     let mut t: i64 = 0;
     // A row of the row rule has 16 bytes or more (%fit3), and its record form is right for no shorter one: 18 bytes.
     if box == 0 {
-        t = 10;
+        t = 15;
     }
     while nbsg_trial(t, box, tr) == 0 {
         let _w: i64 = nbsg_wanted(want, tr);

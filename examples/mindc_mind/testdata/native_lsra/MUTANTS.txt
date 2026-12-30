@@ -607,4 +607,24 @@
     {"id": "zero_below_no_corners", "with": "zero_below", "file": "nb_opt_clear_run.mind", "family": "clear", "old": "    if nbcr_corners(m, body, k) == 0 {\n        return 0;\n    }\n", "new": "", "red": ["clear_bounds_that_end_at_a_hundred_on"], "green": ["clear_whole_block_on", "clear_record_and_loops_on", "clear_one_loop_on", "clear_whole_block_off"]},
     {"id": "zero_code", "file": "nb_opt_clear_code.mind", "family": "clear", "old": "nb_i32le_signed(nb_le(code, 12421960, 3), nb_slot_disp(k))", "new": "nb_i32le_signed(nb_le(code, 12421960, 3), nb_slot_disp(n))", "red": ["clear_both_sizes_negative_on"], "stderr": "opt.dropped kern", "green": ["clear_one_loop_on", "clear_whole_block_off"]},
     {"id": "zero_code_unread", "with": "zero_code", "file": "nb_opt_clear_code.mind", "family": "clear", "old": "nb_slot_disp(n), nb_slot_disp(k), nb_slot_disp(dst), st) == 1 {", "new": "nb_slot_disp(n), nb_slot_disp(k), nb_slot_disp(dst), st) < 2 {", "red": ["clear_both_sizes_negative_on"], "green": ["clear_whole_block_on", "clear_record_and_loops_on", "clear_one_loop_on", "clear_whole_block_off"]},
+    # An operation with the mark of a kernel leaves every other proof, so all rests on nbsg_op. box_mark: each plain store has the mark, and a store of
+    # a byte writes its address in the place of its value. box_byte: the kernel with one byte changed (a store of a short row begins one byte lower), a byte
+    # that the readers of the block take from the same place. box_count: the final code draws one row less. nbsg_op says no each time, and the function keeps
+    # its slots (right). With that proof blind the program gives another output, so no other check sees the fault.
+    {"id": "box_mark", "file": "nb_opt_home_ops2.mind", "family": "boxes",
+     "old": "        let _v: i64 = nbh_mark(hp, __mind_load_i64(ids + 8), nbh_k_use());\n",
+     "new": "        let _v: i64 = nbh_mark(hp, __mind_load_i64(ids + 8), nbh_k_use()) + nbh_mark(hp, __mind_load_i64(ids), 64);\n        if (kind == 4) as i64 * nbh_final(plan) == 1 {\n            __mind_store_i64(ids + 8, __mind_load_i64(ids));\n        }\n",
+     "red": ["box_no_load_on", "box_rows_3_on"], "value": "opt.dropped home", "green": ["box_no_load_off", "box_rows_3_off"]},
+    {"id": "box_mark_blind", "with": "box_mark", "file": "nb_opt_surf_proof.mind", "family": "boxes",
+     "red": ["box_no_load_on"], "value": "exit=39", "green": ["box_no_load_off", "box_rows_3_off"]},
+    {"id": "box_byte", "file": "nb_opt_surf_bytes.mind", "family": "boxes",
+     "old": "    c = nb_le(c, 8488158615230827768, 8);\n", "new": "    c = nb_le(c, 8488158615230827767, 8);\n",
+     "red": ["box_rows_3_on"], "value": "opt.dropped home", "green": ["box_rows_3_off", "box_no_load_off"]},
+    {"id": "box_byte_blind", "with": "box_byte", "file": "nb_opt_surf_proof.mind", "family": "boxes",
+     "red": ["box_rows_3_on"], "value": "exit=57", "green": ["box_rows_3_off", "box_no_load_off"]},
+    {"id": "box_count", "file": "nb_opt_surf_code.mind", "family": "boxes",
+     "old": "nbsu_block(nbtc_int(hp, c3, __mind_load_i64(ids + 24), 11))", "new": "nbsu_block(nb_le(nbtc_int(hp, c3, __mind_load_i64(ids + 24), 11), 32211785, 4))",
+     "red": ["box_rows_3_on"], "value": "opt.dropped home", "green": ["box_rows_3_off", "box_no_load_on"]},
+    {"id": "box_count_blind", "with": "box_count", "file": "nb_opt_surf_proof.mind", "family": "boxes",
+     "red": ["box_rows_3_on"], "value": "exit=123", "green": ["box_rows_3_off", "box_no_load_on"]},
 ]
