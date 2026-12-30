@@ -109,9 +109,10 @@ pub(super) fn level_report(
 /// What the compiler dropped after its own second reading refused it, one number for each rule. The
 /// compiler writes `opt.dropped RULE PLACE`, and the columns write `opt.side.bad_rewrite`. A loop
 /// stays as written (`turn`: a turned loop goes back to its written form; `kern`: a kernel of rows
-/// goes back to its loop). The line names a function of `home` or `slot`, which keeps its slots, one
+/// goes back to its loop; `zero`: a block keeps its clear). The line names a function of `home` or `slot`, which keeps its slots, one
 /// of `move`, which keeps the frame of before the shared slots, and one of `form`, which keeps its
-/// long code. `call` is a place that prints or stops and keeps its block. The program is right in each
+/// long code. `call` is a place that prints or stops and keeps its block, `text` a function whose
+/// constant texts are read as written, `once` a text that keeps a record of its own. The program is right in each
 /// case, so there is a report only for `verbose`. A rule that is not known here counts under `other`.
 /// `kern` and `call` name a place inside of a function, so two functions can write equal lines: the
 /// two numbers are the least ones.
@@ -138,8 +139,8 @@ pub(super) fn dropped_report(
         }
     };
     let known = [
-        "rows ", "fill ", "keep ", "test ", "turn ", "kern ", "home ", "slot ", "move ", "form ",
-        "call ",
+        "rows ", "fill ", "keep ", "test ", "turn ", "kern ", "zero ", "home ", "slot ", "move ",
+        "form ", "call ", "text ", "once ",
     ];
     let other = places.len() - known.map(of).iter().sum::<usize>();
     let columns = text
@@ -152,18 +153,21 @@ pub(super) fn dropped_report(
         ""
     };
     Some(format!(
-        "native: rewrites of loops dropped: {least}rows {}, fill {}, keep {}, test {}, turn {}, kern {}, columns {columns}, home {}, slot {}, move {}, form {}, call {}, other {other}",
+        "native: rewrites of loops dropped: {least}rows {}, fill {}, keep {}, test {}, turn {}, kern {}, zero {}, columns {columns}, home {}, slot {}, move {}, form {}, call {}, text {}, once {}, other {other}",
         of("rows "),
         of("fill "),
         of("keep "),
         of("test "),
         of("turn "),
         of("kern "),
+        of("zero "),
         named("home "),
         named("slot "),
         named("move "),
         named("form "),
-        of("call ")
+        of("call "),
+        of("text "),
+        of("once ")
     ))
 }
 
@@ -318,13 +322,13 @@ mod tests {
         assert_eq!(
             dropped_report(Some(&seen), true).as_deref(),
             Some(
-                "native: rewrites of loops dropped: rows 2, fill 0, keep 1, test 1, turn 2, kern 0, columns 1, home 0, slot 0, move 0, form 0, call 0, other 0"
+                "native: rewrites of loops dropped: rows 2, fill 0, keep 1, test 1, turn 2, kern 0, zero 0, columns 1, home 0, slot 0, move 0, form 0, call 0, text 0, once 0, other 0"
             )
         );
         assert_eq!(
             dropped_report(Some(&capture(text, 3)), true).as_deref(),
             Some(
-                "native: rewrites of loops dropped: at least rows 2, fill 0, keep 1, test 1, turn 2, kern 0, columns 1, home 0, slot 0, move 0, form 0, call 0, other 0"
+                "native: rewrites of loops dropped: at least rows 2, fill 0, keep 1, test 1, turn 2, kern 0, zero 0, columns 1, home 0, slot 0, move 0, form 0, call 0, text 0, once 0, other 0"
             )
         );
     }
@@ -336,8 +340,8 @@ mod tests {
         assert_eq!(
             report("opt.dropped newrule 7\n").as_deref(),
             Some(
-                "native: rewrites of loops dropped: rows 0, fill 0, keep 0, test 0, turn 0, kern 0, \
-                 columns 0, home 0, slot 0, move 0, form 0, call 0, other 1"
+                "native: rewrites of loops dropped: rows 0, fill 0, keep 0, test 0, turn 0, kern 0, zero 0, \
+                 columns 0, home 0, slot 0, move 0, form 0, call 0, text 0, once 0, other 1"
             )
         );
         let text = "opt.dropped home shift\nopt.dropped slot mix@40\nopt.dropped home blend\n\
@@ -345,8 +349,8 @@ mod tests {
         assert_eq!(
             report(text).as_deref(),
             Some(
-                "native: rewrites of loops dropped: rows 0, fill 1, keep 0, test 0, turn 0, kern 0, \
-                 columns 0, home 2 (blend, shift), slot 1 (mix@40), move 0, form 0, call 0, other 2"
+                "native: rewrites of loops dropped: rows 0, fill 1, keep 0, test 0, turn 0, kern 0, zero 0, \
+                 columns 0, home 2 (blend, shift), slot 1 (mix@40), move 0, form 0, call 0, text 0, once 0, other 2"
             )
         );
         assert_eq!(dropped_report(Some(&capture(text, 0)), false), None);
@@ -362,11 +366,26 @@ mod tests {
         assert_eq!(
             dropped_report(Some(&capture(text, 0)), true).as_deref(),
             Some(
-                "native: rewrites of loops dropped: rows 0, fill 0, keep 0, test 0, turn 0, kern 1, \
-                 columns 0, home 0, slot 0, move 1 (shift), form 2 (blend, mix), call 2, other 4"
+                "native: rewrites of loops dropped: rows 0, fill 0, keep 0, test 0, turn 0, kern 1, zero 0, \
+                 columns 0, home 0, slot 0, move 1 (shift), form 2 (blend, mix), call 2, text 0, once 0, other 4"
             )
         );
         assert_eq!(dropped_report(Some(&capture(text, 0)), false), None);
+    }
+
+    // Mutants: `zero`, `text` or `once` is no known rule; a word that begins like one counts.
+    #[test]
+    fn a_clear_that_stays_and_the_constant_texts_have_their_numbers() {
+        let text = "opt.dropped zero 310\nopt.dropped zero 310\nopt.dropped text 55\n\
+                    opt.dropped text 902\nopt.dropped once 71\nopt.dropped zeros 1\n\
+                    opt.dropped texts 2\nopt.dropped onces 3\n";
+        assert_eq!(
+            dropped_report(Some(&capture(text, 0)), true).as_deref(),
+            Some(
+                "native: rewrites of loops dropped: rows 0, fill 0, keep 0, test 0, turn 0, kern 0, \
+                 zero 1, columns 0, home 0, slot 0, move 0, form 0, call 0, text 2, once 1, other 3"
+            )
+        );
     }
 
     #[test]

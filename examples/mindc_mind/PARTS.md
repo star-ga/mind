@@ -681,7 +681,8 @@ line every program builds to the same bytes as before the parts existed.
   `home N (NAMES), slot N (NAMES), other N`. `turn N` stands behind `test N`: a turned loop that went back to
   its written form. Behind it `kern N`: a kernel of rows that went back to its loop. Behind `slot`: `move N (NAMES)`, a function
   that keeps the frame of before the shared slots; `form N (NAMES)`, one that keeps its long code; `call N`, a place that prints
-  or stops and keeps its block. `kern` and `call` name a place inside of a function: their numbers are the least ones.
+  or stops and keeps its block. `kern` and `call` name a place inside of a function: their numbers are the least ones. Behind `kern`: `zero N`, a block that keeps its clear.
+  Behind `call`: `text N`, a function whose constant texts are read as written, and `once N`, a text that keeps a record of its own.
 - `nb_loop_rows.mind`, `_name`, `_form`, `_near`, `_value`, `_expr`, `_scan`, `_field`, `_chain`, `_stop`, `_range`, `_find`: the
   loop table (docs/native-loop-table.md), facts about the loops of one function.
 - `nb_loop_test_gate.mind` (where the rule may look, and the one call from `nb_lower_fn_routed_ctx`),
