@@ -1,0 +1,14 @@
+// Native canary driver of fixture quant-greeks-higher-order (see xsi_native_helpers.mind).
+// The 8-point grid of the MLIR gate (tests/xsi_quant/gates.rs): the f64 bits of each result of
+// hog_vanna, 8 little-endian bytes each, in grid order.
+fn main() -> i64 {
+    xsi_out_i64(__mind_f64_to_bits(hog_vanna(100.0, 100.0, 0.05, 0.0, 0.2, 1.0)));
+    xsi_out_i64(__mind_f64_to_bits(hog_vanna(120.0, 100.0, 0.05, 0.0, 0.2, 1.0)));
+    xsi_out_i64(__mind_f64_to_bits(hog_vanna(80.0, 100.0, 0.05, 0.0, 0.2, 1.0)));
+    xsi_out_i64(__mind_f64_to_bits(hog_vanna(100.0, 100.0, 0.05, 0.03, 0.25, 2.0)));
+    xsi_out_i64(__mind_f64_to_bits(hog_vanna(50.0, 100.0, 0.05, 0.0, 0.2, 0.25)));
+    xsi_out_i64(__mind_f64_to_bits(hog_vanna(100.0, 100.0, 0.01, 0.0, 0.05, 0.5)));
+    xsi_out_i64(__mind_f64_to_bits(hog_vanna(100.0, 100.0, 0.05, 0.0, 0.2, 0.0027397260273972603)));
+    xsi_out_i64(__mind_f64_to_bits(hog_vanna(100.0, 80.0, 0.05, 0.0, 0.3, 1.5)));
+    0
+}
