@@ -1,0 +1,390 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Test only, the first half of block_lists_driver.mind: a decoder for the blocks of constant bytes that follows, on every
+// path, where the content of each register came from. It shares no code with the readers of the register homes
+// (nb_opt_home_code.mind, nb_opt_home_read.mind). An instruction that it does not know stops it.
+//
+// A set of registers is a mask: bit 0 to 15 general, 16 to 31 xmm, 32 the flags, 33 a read of memory, 34 a write.
+
+fn bl_flags() -> i64 {
+    1 << 32
+}
+fn bl_load() -> i64 {
+    1 << 33
+}
+fn bl_store() -> i64 {
+    1 << 34
+}
+// Where a content came from: bit r = what register r held at the begin, this bit = something else.
+fn bl_other() -> i64 {
+    1 << 40
+}
+
+// ---- the state at one place of the code ----
+// Words 0 to 15: the general registers. 16 + 8 * x + l: lane l (16 bits) of xmm x. 144 the flags. 145 rsp less rsp at
+// the begin. 146 to 209 the 128 bytes below the first rsp, 2 bytes each. 210: 1 = control comes here.
+fn bl_words() -> i64 {
+    211
+}
+fn bl_get(s: i64, i: i64) -> i64 {
+    __mind_load_i64(s + i * 8)
+}
+fn bl_set(s: i64, i: i64, v: i64) -> i64 {
+    __mind_store_i64(s + i * 8, v);
+    0
+}
+// The first word and the count of words of register r of the 33; `lanes` 4 = the low half of an xmm only.
+fn bl_word(r: i64) -> i64 {
+    if r == 32 {
+        return 144;
+    }
+    if r >= 16 {
+        return 16 + (r - 16) * 8;
+    }
+    r
+}
+fn bl_count(r: i64, lanes: i64) -> i64 {
+    if (r >= 16) as i64 * (r < 32) as i64 == 1 {
+        return lanes;
+    }
+    1
+}
+
+// ---- the run: +0 code, +8 its length, +16 the states, +24 1 = a state changed, +32 the registers read, +40 the
+// accesses to memory, +48 1 = not known. The instruction: +64 prefix, +72 REX, +80 reg field, +88 the register of the
+// other operand or -1, +96 base, +104 index or -1, +112 offset, +120 the place behind the operands.
+fn bl_byte(g: i64, p: i64) -> i64 {
+    __mind_load_i8(bl_get(g, 0) + p) & 255
+}
+fn bl_int(g: i64, p: i64, n: i64) -> i64 {
+    if n == 1 {
+        return (bl_byte(g, p) ^ 128) - 128;
+    }
+    let v: i64 = bl_byte(g, p) | (bl_byte(g, p + 1) << 8) | (bl_byte(g, p + 2) << 16) | (bl_byte(g, p + 3) << 24);
+    (v ^ 2147483648) - 2147483648
+}
+fn bl_stop(g: i64) -> i64 {
+    bl_set(g, 6, 1)
+}
+fn bl_read(g: i64, s: i64, r: i64, lanes: i64) -> i64 {
+    // rsp has arms of its own, no other instruction may name it.
+    if r == 4 {
+        return bl_stop(g);
+    }
+    let mut from: i64 = 0;
+    let mut l: i64 = 0;
+    while l < bl_count(r, lanes) {
+        from = from | bl_get(s, bl_word(r) + l);
+        l = l + 1;
+    }
+    bl_set(g, 4, bl_get(g, 4) | (from & (bl_flags() * 2 - 1)))
+}
+fn bl_write(g: i64, s: i64, r: i64, lanes: i64, v: i64) -> i64 {
+    if r == 4 {
+        return bl_stop(g);
+    }
+    let mut l: i64 = 0;
+    while l < bl_count(r, lanes) {
+        let _v: i64 = bl_set(s, bl_word(r) + l, v);
+        l = l + 1;
+    }
+    0
+}
+fn bl_modrm(g: i64, p: i64) -> i64 {
+    let b: i64 = bl_byte(g, p);
+    let rex: i64 = bl_get(g, 9);
+    let mode: i64 = b >> 6;
+    let low: i64 = b & 7;
+    let _a: i64 = bl_set(g, 10, ((b >> 3) & 7) + ((rex >> 2) & 1) * 8) + bl_set(g, 11, 0 - 1) + bl_set(g, 13, 0 - 1) + bl_set(g, 14, 0);
+    if mode == 3 {
+        return bl_set(g, 11, low + (rex & 1) * 8) + bl_set(g, 15, p + 1);
+    }
+    let mut q: i64 = p + 1;
+    let mut base: i64 = low;
+    if low == 4 {
+        let i: i64 = ((bl_byte(g, q) >> 3) & 7) + ((rex >> 1) & 1) * 8;
+        base = bl_byte(g, q) & 7;
+        q = q + 1;
+        if i != 4 {
+            let _i: i64 = bl_set(g, 13, i);
+        }
+    }
+    if (mode == 0) as i64 * (base == 5) as i64 == 1 {
+        return bl_stop(g);
+    }
+    let n: i64 = if mode == 1 { 1 } else { (mode == 2) as i64 * 4 };
+    if n > 0 {
+        let _d: i64 = bl_set(g, 14, bl_int(g, q, n));
+    }
+    bl_set(g, 12, base + (rex & 1) * 8) + bl_set(g, 15, q + n)
+}
+// The registers of an address.
+fn bl_address(g: i64, s: i64) -> i64 {
+    if bl_get(g, 13) >= 0 {
+        let _i: i64 = bl_read(g, s, bl_get(g, 13), 8);
+    }
+    bl_read(g, s, bl_get(g, 12), 8)
+}
+
+// ---- what an opcode does ----
+// 1 reads reg, 2 writes reg, 4 reads the other operand, 8 writes it, 16 reg is xmm, 32 the other operand is xmm, 64
+// writes each flag, 128 reads the flags, 256 a byte behind it, 512 four bytes, 1024 the low half of an xmm only, 2048
+// reads cl, 4096 may leave a flag, 8192 the operand is a byte or two, 16384 two equal xmm give a number, 32768 rax and
+// rdx are read and written. 0 = not known. An operand in memory that is not read and not written is an address (lea).
+fn bl_one(op: i64, sel: i64) -> i64 {
+    if op < 64 {
+        let to: i64 = ((op >> 3) != 7) as i64;
+        if (op & 7) == 1 {
+            return 69 + 8 * to + ((op >> 4) == 1) as i64 * 128;
+        }
+        if (op & 7) == 3 {
+            return 69 + 2 * to + ((op >> 4) == 1) as i64 * 128;
+        }
+        return 0;
+    }
+    if (op == 129) as i64 + (op == 131) as i64 == 1 {
+        return 68 + 8 * (sel != 7) as i64 + ((sel >> 1) == 1) as i64 * 128 + 256 * (1 + (op == 129) as i64);
+    }
+    if op == 193 {
+        return 4 + 8 + 64 + 256;
+    }
+    if op == 211 {
+        return 4 + 8 + 2048 + 4096;
+    }
+    if op == 247 {
+        return (4 + 64 + 32768) * (sel == 6) as i64;
+    }
+    if op == 255 {
+        return (4 + 8 + 4096) * (sel < 2) as i64;
+    }
+    69 * (op == 133) as i64 + 15 * (op == 135) as i64 + 8201 * (op == 136) as i64 + 9 * (op == 137) as i64 + 6 * (op == 139) as i64 + 2 * (op == 141) as i64 + 520 * (op == 199) as i64
+}
+fn bl_two(pfx: i64, op: i64, sel: i64) -> i64 {
+    if pfx == 0 {
+        if (op >> 4) == 4 {
+            return 1 + 2 + 4 + 128;
+        }
+        return 6157 * (op == 165) as i64 + 71 * (op == 175) as i64 + 8198 * ((op >> 1) == 91) as i64 + 4364 * ((op == 186) as i64 * (sel >= 5) as i64) + 71 * (op == 189) as i64;
+    }
+    if pfx == 102 {
+        if (op == 96) as i64 + (op == 103) as i64 + (op == 104) as i64 + (op == 108) as i64 + (op == 219) as i64 + (op == 228) as i64 + (op == 235) as i64 == 1 {
+            return 1 + 2 + 4 + 16 + 32;
+        }
+        if (op == 116) as i64 + (op == 118) as i64 + (op == 239) as i64 == 1 {
+            return 1 + 2 + 4 + 16 + 32 + 16384;
+        }
+        return 22 * (op == 110) as i64 + 54 * (op == 111) as i64 + 300 * (op == 113) as i64 + 1049 * (op == 126) as i64 + 38 * (op == 215) as i64;
+    }
+    if pfx == 242 {
+        if (op == 88) as i64 + (op == 89) as i64 == 1 {
+            return 1 + 2 + 4 + 16 + 32 + 1024;
+        }
+        return 1046 * (op == 42) as i64 + 1062 * (op == 44) as i64 + 310 * (op == 112) as i64;
+    }
+    1078 * (op == 90) as i64 + 25 * (op == 127) as i64
+}
+// One instruction whose form f says all.
+fn bl_plain(g: i64, s: i64, f: i64) -> i64 {
+    let reg: i64 = bl_get(g, 10) + (f & 16);
+    let rm: i64 = bl_get(g, 11);
+    let lanes: i64 = 8 - ((f >> 10) & 1) * 4;
+    let small: i64 = (f >> 13) & 1;
+    // A write to a part of a general register, and ah, ch, dh or bh, have no arm.
+    if small * (rm >= 0) as i64 + small * (f & 1) * (reg >= 4) as i64 * (bl_get(g, 9) == 0) as i64 != 0 {
+        return bl_stop(g);
+    }
+    if (bl_get(g, 8) == 102) as i64 * ((f & 48) == 0) as i64 * (rm >= 0) as i64 == 1 {
+        return bl_stop(g);
+    }
+    let other: i64 = rm + (f & 32) / 2;
+    let number: i64 = ((f >> 14) & 1) * (other == reg) as i64;
+    if rm < 0 {
+        let _m: i64 = bl_address(g, s) + bl_set(g, 5, bl_get(g, 5) | bl_load() * ((f >> 2) & 1) | bl_store() * ((f >> 3) & 1));
+    }
+    let mut r: i64 = 0;
+    if number == 0 {
+        if (f & 1) == 1 {
+            r = bl_read(g, s, reg, lanes);
+        }
+        if ((f >> 2) & 1) * (rm >= 0) as i64 == 1 {
+            r = bl_read(g, s, other, lanes);
+        }
+    }
+    bl_effect(g, s, f, reg, other * (rm >= 0) as i64 - (rm < 0) as i64)
+}
+fn bl_effect(g: i64, s: i64, f: i64, reg: i64, other: i64) -> i64 {
+    let lanes: i64 = 8 - ((f >> 10) & 1) * 4;
+    let mut r: i64 = 0;
+    if ((f >> 7) & 1) == 1 {
+        r = bl_read(g, s, 32, 8);
+    }
+    if ((f >> 11) & 1) == 1 {
+        r = bl_read(g, s, 1, 8);
+    }
+    if ((f >> 15) & 1) == 1 {
+        r = bl_read(g, s, 0, 8) + bl_read(g, s, 2, 8) + bl_write(g, s, 0, 8, bl_other()) + bl_write(g, s, 2, 8, bl_other());
+    }
+    if ((f >> 1) & 1) == 1 {
+        r = bl_write(g, s, reg, lanes, bl_other());
+    }
+    if ((f >> 3) & 1) * (other >= 0) as i64 == 1 {
+        r = bl_write(g, s, other, lanes, bl_other());
+    }
+    if ((f >> 6) & 1) == 1 {
+        r = bl_write(g, s, 32, 8, bl_other());
+    }
+    if ((f >> 12) & 1) == 1 {
+        r = bl_write(g, s, 32, 8, bl_get(s, 144) | bl_other());
+    }
+    r
+}
+
+// ---- the stack below the first rsp ----
+// The word of the state that holds the 2 bytes at rsp + d, or 0. An xmm has to stand on a multiple of 16, so a lane
+// comes back into its own place.
+fn bl_stack(g: i64, s: i64, d: i64, size: i64) -> i64 {
+    let at: i64 = bl_get(s, 145) + d;
+    if (at < 0 - 128) as i64 + (at + size > 0) as i64 + ((at & (size - 1)) != 0) as i64 != 0 {
+        return bl_stop(g);
+    }
+    146 + (at + 128) / 2
+}
+fn bl_push(g: i64, s: i64, r: i64) -> i64 {
+    let _a: i64 = bl_set(s, 145, bl_get(s, 145) - 8);
+    let w: i64 = bl_stack(g, s, 0, 8);
+    if (w == 0) as i64 + (r == 4) as i64 != 0 {
+        return bl_stop(g);
+    }
+    let v: i64 = bl_get(s, r);
+    bl_set(s, w, v) + bl_set(s, w + 1, v) + bl_set(s, w + 2, v) + bl_set(s, w + 3, v)
+}
+fn bl_pop(g: i64, s: i64, r: i64) -> i64 {
+    let w: i64 = bl_stack(g, s, 0, 8);
+    if w == 0 {
+        return 0;
+    }
+    let _a: i64 = bl_set(s, 145, bl_get(s, 145) + 8);
+    bl_write(g, s, r, 8, bl_get(s, w) | bl_get(s, w + 1) | bl_get(s, w + 2) | bl_get(s, w + 3))
+}
+// movups between an xmm and memory (op 16 a load, 17 a store): on the stack it moves the content, else it is a read or
+// a write.
+fn bl_movups(g: i64, s: i64, op: i64) -> i64 {
+    if bl_get(g, 11) >= 0 {
+        return bl_stop(g);
+    }
+    if bl_get(g, 12) != 4 {
+        return bl_plain(g, s, if op == 16 { 22 } else { 25 });
+    }
+    let w: i64 = bl_stack(g, s, bl_get(g, 14), 16);
+    if (w == 0) as i64 + (bl_get(g, 13) >= 0) as i64 != 0 {
+        return bl_stop(g);
+    }
+    let x: i64 = bl_word(16 + bl_get(g, 10));
+    let mut l: i64 = 0;
+    while l < 8 {
+        let _m: i64 = if op == 16 { bl_set(s, x + l, bl_get(s, w + l)) } else { bl_set(s, w + l, bl_get(s, x + l)) };
+        l = l + 1;
+    }
+    0
+}
+// pinsrw: one lane of an xmm.
+fn bl_lane(g: i64, s: i64) -> i64 {
+    let l: i64 = bl_byte(g, bl_get(g, 15)) & 7;
+    let _p: i64 = if bl_get(g, 11) >= 0 { bl_read(g, s, bl_get(g, 11), 8) } else { bl_address(g, s) + bl_set(g, 5, bl_get(g, 5) | bl_load()) };
+    bl_set(s, bl_word(16 + bl_get(g, 10)) + l, bl_other())
+}
+
+// ---- one instruction at p, and where control goes ----
+// The place behind the instruction, 0 when control does not go on there. The jumps go out from here.
+fn bl_step(g: i64, s: i64, p: i64) -> i64 {
+    let b0: i64 = bl_byte(g, p);
+    let has: i64 = ((b0 == 102) as i64 + (b0 == 242) as i64 + (b0 == 243) as i64 != 0) as i64;
+    let b1: i64 = bl_byte(g, p + has);
+    let rex: i64 = ((b1 >> 4) == 4) as i64;
+    let _r: i64 = bl_set(g, 8, b0 * has) + bl_set(g, 9, b1 * rex);
+    let q: i64 = p + has + rex;
+    let op: i64 = bl_byte(g, q);
+    if op == 15 {
+        return bl_step_two(g, s, q + 2, bl_byte(g, q + 1));
+    }
+    let low: i64 = (op & 7) + (b1 & 1) * rex * 8;
+    if (op >> 3) == 10 {
+        let _p: i64 = bl_push(g, s, low);
+        return q + 1;
+    }
+    if (op >> 3) == 11 {
+        let _p: i64 = bl_pop(g, s, low);
+        return q + 1;
+    }
+    if (op >> 3) == 18 {
+        // xchg with rax; 144 without REX is nop
+        if low == 0 {
+            return q + 1;
+        }
+        let _x: i64 = bl_read(g, s, 0, 8) + bl_read(g, s, low, 8) + bl_write(g, s, 0, 8, bl_other()) + bl_write(g, s, low, 8, bl_other());
+        return q + 1;
+    }
+    if (op >> 3) == 23 {
+        let _i: i64 = bl_write(g, s, low, 8, bl_other());
+        return q + 5 + ((b1 >> 3) & 1) * rex * 4;
+    }
+    if (op >> 4) == 7 {
+        let _f: i64 = bl_read(g, s, 32, 8) + bl_go(g, s, q + 2 + bl_int(g, q + 1, 1));
+        return q + 2;
+    }
+    if op == 235 {
+        return bl_go(g, s, q + 2 + bl_int(g, q + 1, 1));
+    }
+    if op == 233 {
+        return bl_go(g, s, q + 5 + bl_int(g, q + 1, 4));
+    }
+    bl_step_one(g, s, q + 1, op)
+}
+fn bl_step_one(g: i64, s: i64, q: i64, op: i64) -> i64 {
+    let _m: i64 = bl_modrm(g, q);
+    let sel: i64 = bl_get(g, 10) & 7;
+    let end: i64 = bl_get(g, 15);
+    // add or sub of a byte and rsp
+    if (op == 131) as i64 * (bl_get(g, 11) == 4) as i64 == 1 {
+        let n: i64 = bl_int(g, end, 1);
+        let by: i64 = n * (sel == 0) as i64 - n * (sel == 5) as i64;
+        let _s: i64 = bl_set(s, 145, bl_get(s, 145) + by) + bl_write(g, s, 32, 8, bl_other());
+        if (sel != 0) as i64 * (sel != 5) as i64 == 1 {
+            return bl_stop(g);
+        }
+        return end + 1;
+    }
+    let f: i64 = bl_one(op, sel);
+    if f == 0 {
+        return bl_stop(g);
+    }
+    // xor of a register and itself
+    let clear: i64 = (op == 49) as i64 * (bl_get(g, 11) == bl_get(g, 10)) as i64;
+    let _p: i64 = bl_plain(g, s, f - clear * 5);
+    end + ((f >> 8) & 1) + ((f >> 9) & 1) * 4
+}
+fn bl_step_two(g: i64, s: i64, q: i64, op: i64) -> i64 {
+    let pfx: i64 = bl_get(g, 8);
+    if ((op >> 4) == 8) as i64 * (pfx == 0) as i64 == 1 {
+        let _f: i64 = bl_read(g, s, 32, 8) + bl_go(g, s, q + 4 + bl_int(g, q, 4));
+        return q + 4;
+    }
+    let _m: i64 = bl_modrm(g, q);
+    let end: i64 = bl_get(g, 15);
+    if ((op >> 1) == 8) as i64 * (pfx == 0) as i64 == 1 {
+        let _u: i64 = bl_movups(g, s, op);
+        return end;
+    }
+    if (op == 196) as i64 * (pfx == 102) as i64 == 1 {
+        let _l: i64 = bl_lane(g, s);
+        return end + 1;
+    }
+    let f: i64 = bl_two(pfx, op, bl_get(g, 10) & 7);
+    if f == 0 {
+        return bl_stop(g);
+    }
+    let _p: i64 = bl_plain(g, s, f);
+    end + ((f >> 8) & 1)
+}

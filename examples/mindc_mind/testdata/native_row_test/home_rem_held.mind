@@ -1,0 +1,46 @@
+// args: 0 1 7 23
+// More integers live over the remainder of two f64 than there are registers, so each register that the block of the
+// remainder leaves alone holds one, and each that it writes must hold none.
+fn mix(n: i64, y: f64) -> i64 {
+    let mut a: i64 = 1;
+    let mut b: i64 = 2;
+    let mut c: i64 = 3;
+    let mut d: i64 = 4;
+    let mut e: i64 = 5;
+    let mut f: i64 = 6;
+    let mut g: i64 = 7;
+    let mut h: i64 = 8;
+    let mut k: i64 = 9;
+    let mut l: i64 = 10;
+    let mut m: i64 = 11;
+    let mut o: i64 = 12;
+    let mut x: f64 = 1000.5;
+    let mut i: i64 = 0;
+    while i < n {
+        x = x % y + 977.25;
+        a = a + i;
+        b = b ^ a;
+        c = c + b;
+        d = d ^ c;
+        e = e + d;
+        f = f ^ e;
+        g = g + f;
+        h = h ^ g;
+        k = k + h;
+        l = l ^ k;
+        m = m + l;
+        o = o ^ m;
+        i = i + 1;
+    }
+    (a + b * 3 + c * 5 + d * 7 + e * 11 + f * 13 + g * 17 + h * 19 + k * 23 + l * 29 + m * 31 + o * 37 + (x as i64)) & 127
+}
+fn main(argc: i64, argv: i64) -> i64 {
+    let s: i64 = if argc > 1 { __mind_load_i64(argv + 8) } else { 0 };
+    let mut n: i64 = 0;
+    let mut p: i64 = s;
+    while (__mind_load_i8(p) & 255) > 47 {
+        n = n * 10 + (__mind_load_i8(p) & 255) - 48;
+        p = p + 1;
+    }
+    mix(n, 3.75)
+}

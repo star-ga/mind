@@ -270,15 +270,15 @@ BLOCK_FAULTS = {"distance": ("nb_slot_disp(first + n - 1)", "nb_slot_disp(first 
                 "page touch": ("    if frame < nbfr_page() {\n", "    if frame > 0 {\n", {"deep.stop"})}
 
 
-def block_compiler(wd: pathlib.Path, name: str, *changes) -> pathlib.Path:
-    """A compiler that the committed seed makes from this tree with `changes`, each a text that stands one time and its new text."""
+def block_compiler(wd: pathlib.Path, name: str, *changes, driver: tuple = ("selfhost_driver.mind",)) -> pathlib.Path:
+    """A compiler that the committed seed makes from this tree with `changes`, each a text that stands one time and its new text; `driver`: the files with its main."""
     text = compiler_library().decode()
     for old, new in changes:
         if text.count(old) != 1:
             raise ValueError(f"{name}: a planted text stands {text.count(old)} times")
         text = text.replace(old, new)
     blob, here = seed_blob(), pathlib.Path(__file__).resolve().parent
-    source = blob + text.encode() + b"\n" + (here / "selfhost_driver.mind").read_bytes()
+    source = blob + text.encode() + b"\n" + b"".join((here / part).read_bytes() for part in driver)
     seed = here / "testdata/selfhost_loop/stage1.elf"
     image = self_mode_image(struct.pack("<qq", len(blob), len(source)) + source, seed)
     r = start_child([str(seed)], image, capture_output=True, timeout=1200)
