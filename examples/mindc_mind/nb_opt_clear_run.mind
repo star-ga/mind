@@ -6,7 +6,7 @@
 // form of an address. It RUNS the statements from the request to the end of the loops on numbers, with a
 // mark for each byte of the block, and nothing it does depends on what the first reading found.
 //
-// WHAT IS RUN. A and B, the two names of N, have the sizes 2 to 7 (36 runs) and then 61 and 67. A byte
+// WHAT IS RUN. A and B, the two names of N, have the sizes 2 to 7 (36 runs) and then 11 and 13. A byte
 // that is written two times, a store outside of [0, N) and a byte without a mark at the end are a no.
 // Beside its number each value carries (nb_opt_clear_step.mind): which of A, B, i, j stand in it, and the
 // largest it can be while the names are at most 2^24. Only literals, `+`, `-` and `*` keep a value
@@ -132,7 +132,7 @@ pub fn nbcr_ok(buf: i64, fns: i64, n_fns: i64, f: i64, body: i64, made: i64, k: 
     if nbcr_solid(m) == 0 {
         return 0;
     }
-    if nbcr_one(m, body, k, 61, 67, 0) == 0 {
+    if nbcr_one(m, body, k, 11, 13, 0) == 0 {
         return 0;
     }
     if nbcr_corners(m, body, k) == 0 {
