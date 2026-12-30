@@ -55,10 +55,13 @@ from __future__ import annotations
 
 import ast
 import collections
+import io
 import os
 import pathlib
 import re
+import subprocess
 import sys
+import tarfile
 
 _HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(_HERE))
@@ -438,11 +441,20 @@ def subset_selftest() -> int:
 
 # ===== WORDS.md: one owner for each number that parts share =====
 WORDS = "WORDS.md"
-WORD_ROW = re.compile(r"^\| (kind|cell|home|plan|flag|pass|literal|name|if|loop|callee|term) \| (\d+)(-?)(\d*) \| ([^|]+) \| [^|]+ \|$", re.M)
+WORD_ROW = re.compile(r"^\| (kind|cell|home|plan|walk|flag|pass|byte|literal|name|if|loop|callee|term) \| (\d+)(-?)(\d*) \| ([^|]+) \| [^|]+ \|(?: ([^|]*) \|)?$", re.M)
+KIND_DEF = re.compile(r"^pub fn nb\w*_kind(?:_(?!top)\w+)?\(\) -> i64 \{\n    (\d+)\n\}", re.M)
 KIND_FN = re.compile(r"^pub fn nb\w*_(?:id|kind)\(buf: i64, lo: i64[^)]*\) -> i64 \{\n(.*?)^\}", re.M | re.S)
 CELL_USE = re.compile(r"__mind_(store|load)_i64\((?:lcell|clcell0?|cell) \+ (\d+)")
 HOME_USE = re.compile(r"__mind_(store|load)_i64\(hc \+ (\d+)")
 PLAN_USE = re.compile(r"__mind_(store|load)_i64\(hp \+ (\d+)")
+WALK_USE = re.compile(r"__mind_(store|load)_i64\(w \+ (\d+)")  # in the functions nbhc_ and nbhv_ alone; elsewhere `w` is another table
+PASS_USE = re.compile(r"nbo_pass_mask\(\) & (\d+)\)")
+BYTE_USE = re.compile(r"(?:__mind_store_i64\(t(?: \+ i \* 8)?, |^    )(\d+) \+ (?:\(\d+ \+ |letter )")  # the text of a made name: its first byte, then more
+FN_HEAD = re.compile(r"(?:pub )?fn (\w+)\(")
+KIND_NAME = re.compile(r"nb\w*_(?:id|kind)(?:_(?!top)\w+)?$")
+CALLEE_USE = re.compile(r"\bnbtc_word\((\d+)\)|\b(\d{9})\b")
+CALLEE = 5 + 51 * 65536 + 48 * 16777216  # the bytes 5, the letter, `3`, `0`
+COUNTED = ("cell", "home", "plan", "walk", "pass", "byte", "callee")  # the sources give the functions of these rows; those of the others are written by hand
 # The parts that name the cell of a function `cell`; elsewhere that name is another table.
 CELL_PARTS = ("nb_branch_memo.mind", "nb_frame_array.mind", "nb_frame_array_block.mind")
 # The one reader of the bits 6 and up, and the writer of word +184.
@@ -482,7 +494,7 @@ def code_number(node, name: str, value: int) -> int:
 def term_problems(texts: dict, table: str) -> list[str]:
     """What WORDS.md says about the codes of nbhq_pair against the sources."""
     out, own, used = [], {}, set()
-    for space, lo, _, hi, owner in WORD_ROW.findall(table):
+    for space, lo, _, hi, owner, _ in WORD_ROW.findall(table):
         own.update({n: owner.split(", ") for n in range(int(lo), int(hi or lo) + 1)} if space == "term" else {})
     code_rows = {(text, fn): (name, values.split(), keeper, re.findall(r"`([^`]+)`", keeps)) for text, fn, name, values, keeper, keeps in CODE_ROW.findall(table)}
     code = re.sub(r'"(?:\\.|[^"\\\n])*"|//.*', "", "\n".join(texts.values()))
@@ -549,10 +561,84 @@ def term_plants(texts: dict, table: str) -> list[tuple]:
     return out
 
 
+def word_uses(texts: dict) -> dict:
+    """(space, number) to {function: [loads, stores]}, counted in the sources."""
+    uses = collections.defaultdict(lambda: collections.defaultdict(lambda: [0, 0]))
+    for f, text in texts.items():
+        fn = "?"
+        for line in text.split("\n"):
+            head = FN_HEAD.match(line)
+            fn = head[1] if head else fn
+            code = re.sub(r"//.*", "", line)
+            for space, use in (("cell", CELL_USE), ("home", HOME_USE), ("plan", PLAN_USE), ("walk", WALK_USE)):
+                if space == "walk" and not fn.startswith(("nbhc_", "nbhv_")):
+                    continue
+                for m in use.finditer(code):
+                    if space != "cell" or f in CELL_PARTS or "(cell +" not in m[0]:
+                        uses[space, int(m[2])][fn][m[1] == "store"] += 1
+            for space, use, at in (("pass", PASS_USE, 0), ("byte", BYTE_USE, 1)):
+                for n in use.findall(code):
+                    uses[space, int(n)][fn][at] += 1
+            for letter, word in CALLEE_USE.findall(code):
+                if letter or int(word) & 0xFFFF00FF == CALLEE:
+                    uses["callee", int(letter or int(word) >> 8 & 255)][fn]["__mind_store_i64(" in code] += 1
+            kind = re.match(r" +(?:return )?(\d+);?$", code.rstrip()) if KIND_NAME.match(fn) else None
+            if kind and int(kind[1]) >= PART_KINDS.start and f != "main.mind":
+                uses["kind", int(kind[1])][fn][1] += 1
+            made = re.match(r" +(?:return )?(\d+) \+ \w+;?$", code.rstrip()) if KIND_NAME.match(fn) else None
+            for n in range(int(made[1]) + 1, int(made[1]) + 9) if made and int(made[1]) >= PART_KINDS.start else ():
+                uses["kind", n][fn][1] += 1  # `return 200 + size;` gives 201 to 208
+    return {k: {fn: tuple(v) for fn, v in d.items()} for k, d in uses.items()}
+
+
+def words_of(fns: dict) -> str:
+    """The last column of a row: each function with its loads and stores."""
+    return ", ".join(f"{fn} {a}/{b}" for fn, (a, b) in sorted(fns.items()))
+
+
+def function_problems(uses: dict, table: str, names: set) -> list[str]:
+    """Each row names its functions. A second owner of a word shows as a function, or a store, that its row does not have."""
+    out, rows = [], {(space, int(lo)): fns.strip() for space, lo, _, _, _, fns in WORD_ROW.findall(table) if space != "term"}
+    for (space, n), fns in sorted(rows.items()):
+        if space in COUNTED and n and fns != words_of(uses.get((space, n), {})):
+            out.append(f"{space} {n}: the row names `{fns}`, the sources have `{words_of(uses.get((space, n), {}))}`")
+        gone = [x for x in re.findall(r"\b[a-z]\w+", fns) if x not in names]
+        if space == "kind":
+            out += [f"kind {n}: the row does not name {fn}, which gives it" for fn in uses.get((space, n), {}) if not re.search(rf"\b{fn}\b", fns)]
+        if gone or not fns:
+            out.append(f"{space} {n}: the row names {', '.join(gone) or 'no function'}, which no source has")
+    return out + [f"{space} {n} has no row, used by {words_of(fns)}" for (space, n), fns in sorted(uses.items()) if space in ("pass", "byte") and (space, n) not in rows]
+
+
+def word_clashes(base: dict, here: dict, there: dict) -> list[str]:
+    """A number that is new on both sides of a merge with other functions: git joins the two without a word."""
+    return [f"{space} {n} is new on both sides. Here: {words_of(here[space, n])}. There: {words_of(there[space, n])}"
+            for space, n in sorted(set(here) & set(there) - set(base)) if set(here[space, n]) != set(there[space, n])]
+
+
+def sources_at(ref: str) -> dict:
+    """The parts of the compiler as they stand at a commit."""
+    tar = subprocess.run(["git", "archive", ref, "examples/mindc_mind"], cwd=_REPO, capture_output=True, check=True).stdout
+    with tarfile.open(fileobj=io.BytesIO(tar)) as t:
+        return {pathlib.Path(m.name).name: t.extractfile(m).read().decode("utf-8") for m in t if re.fullmatch(r"examples/mindc_mind/(main|nb\w*|tc_\w+)\.mind", m.name)}
+
+
+def against_rc(ref: str, base: str | None) -> int:
+    """Before a merge of `ref`: 0 when no number is new on both sides with other functions."""
+    base = base or subprocess.run(["git", "merge-base", "HEAD", ref], cwd=_REPO, capture_output=True, text=True, check=True).stdout.strip()
+    here = {f.name: f.read_text(encoding="utf-8") for f in _HERE.glob("*.mind") if re.match(r"main\.|nb|tc_", f.name)}
+    old, ours, theirs = word_uses(sources_at(base)), word_uses(here), word_uses(sources_at(ref))
+    found = word_clashes(old, ours, theirs)
+    for p in found:
+        print(f"  FAIL  {WORDS}: {p}")
+    print(f"  {'FAIL' if found or not (ours and theirs) else 'PASS'}  against {ref} over {base[:9]}: ran={len(set(ours) | set(theirs))} fail={len(found)}")
+    return int(bool(found) or not (ours and theirs))
+
+
 def word_problems(texts: dict, table: str) -> list[str]:
     """What WORDS.md says against the sources. texts: file name to text."""
     out, own = [], {}
-    for space, lo, dash, hi, owner in WORD_ROW.findall(table):
+    for space, lo, dash, hi, owner, _ in WORD_ROW.findall(table):
         for n in range(int(lo), int(hi or lo) + 1):
             if (space, n) in own:
                 out.append(f"{space} {n} has two rows: {own[space, n]} and {owner}")
@@ -560,6 +646,8 @@ def word_problems(texts: dict, table: str) -> list[str]:
     seen = collections.defaultdict(set)
     for f, text in texts.items():
         code = re.sub(r"//.*", "", text)
+        for n in (n for n in KIND_DEF.findall(code) if int(n) >= PART_KINDS.start):
+            seen["kind", int(n)].add(f)
         for body in KIND_FN.findall(code) if f != "main.mind" else ():
             for a, b in re.findall(r"return (\d+);|^    (\d+)$", body, re.M):
                 if int(a or b) >= PART_KINDS.start:
@@ -573,6 +661,12 @@ def word_problems(texts: dict, table: str) -> list[str]:
             seen["home", int(n)] |= {f} if how == "store" else set()
         for how, n in PLAN_USE.findall(code):
             seen["plan", int(n)] |= {f} if how == "store" else set()
+        for part in re.split(r"(?m)^(?=(?:pub )?fn )", code):
+            for how, n in WALK_USE.findall(part) if re.match(r"(?:pub )?fn nbh[cv]_", part) else ():
+                seen["walk", int(n)] |= {f} if how == "store" else set()
+        for letter, word in CALLEE_USE.findall(code):
+            if letter or int(word) & 0xFFFF00FF == CALLEE:
+                seen["callee", int(letter or int(word) >> 8 & 255)] |= set()
         high = len(re.findall(r"\b(?:flags|uses_argv) (?:/ 64|>> 6)\b", code))
         if high != HIGH_FLAGS.get(f, 0):
             out.append(f"{f} reads the bits 6 and up of the flags word {high} times, want {HIGH_FLAGS.get(f, 0)} (nbo_user_lo)")
@@ -585,7 +679,7 @@ def word_problems(texts: dict, table: str) -> list[str]:
     # A bank kind (70 to 83, 94 to 99), a row kernel (200 or 210 + the record size) the two of the columns and `%new` are made from the name, so no `return` shows them.
     made = {"nb_x86_ymm_bank.mind", "nb_x86_ymm_epi.mind", "nb_group_sum_acc.mind, nb_group_sum_bank.mind", "nb_opt_rows_emit.mind", "nb_opt_cols_kernel.mind", "nb_opt_clear_code.mind"}
     out += [f"{space} {n} has a row and no use" for (space, n), owner in sorted(own.items())
-            if space in ("kind", "cell", "home", "plan") and (space, n) not in seen and owner not in made and n]
+            if space in ("kind", "cell", "home", "plan", "walk", "callee") and (space, n) not in seen and owner not in made and n]
     cell = re.search(r"pub fn nbwm_cell\(\) -> i64 \{\n    let c: i64 = __mind_alloc\((\d+)\);(.*?)^\}", texts["nb_branch_memo.mind"], re.M | re.S)
     top = max(n for space, n in own if space == "cell")
     if int(cell[1]) != top + 8:
@@ -594,6 +688,10 @@ def word_problems(texts: dict, table: str) -> list[str]:
     last = max(n for space, n in own if space == "plan")
     if (int(room[1]), int(room[2])) != (last + 8, last // 8 + 1):
         out.append(f"the record of the register homes has {room[1]} bytes, its last word is +{last}")
+    walk = re.search(r"let w: i64 = __mind_alloc\((\d+)\);", texts["nb_opt_home_walk.mind"])
+    if int(walk[1]) != max(n for space, n in own if space == "walk") + 8:
+        out.append(f"the record of the walk has {walk[1]} bytes, WORDS.md has another end")
+    out += function_problems(word_uses(texts), table, {fn for text in texts.values() for fn in FN_HEAD.findall(text)})
     out += [f"word +{n} of the cell of a function does not start as 0" for n in range(128, top + 8, 8) if f"(c + {n}, 0)" not in cell[2]]
     return out + term_problems(texts, table)
 
@@ -612,20 +710,32 @@ def words_rc() -> int:
         return {**texts, name: texts[name].replace(old, new)}
 
     trap = "        return 0 - 1;\n    }\n    121\n}"
+    top = {space: max(int(n) for s, n, *_ in WORD_ROW.findall(table) if s == space) for space in ("cell", "plan")}
+    room = "nbh_fill(__mind_alloc({}), {}, 0)".format
+    free = max(int(hi or lo) for s, lo, _, hi, *_ in WORD_ROW.findall(table) if s == "kind") + 1
     plants = [
         ("a kind of another part", with_("nb_assert.mind", trap, trap.replace("121", "94")), table, "kind 94 belongs to nb_x86_ymm_epi.mind"),
-        ("a kind with no row", with_("nb_assert.mind", trap, trap.replace("121", "122")), table, "kind 122 has no row"),
+        ("a kind with no row", with_("nb_assert.mind", trap, trap.replace("121", str(free))), table, f"kind {free} has no row"),
         ("a word of another part", with_("nb_assert.mind", "(lcell + 184,", "(lcell + 168,"), table, "cell 168 belongs to nb_frame_array.mind"),
-        ("a word past the cell", with_("nb_assert.mind", "(lcell + 184,", "(lcell + 200,"), table, "cell 200 has no row"),
-        ("two rows for one word", texts, table + "| cell | 168 | nb_new.mind | x |\n", "cell 168 has two rows"),
+        ("a word past the cell", with_("nb_assert.mind", "(lcell + 184,", f"(lcell + {top['cell'] + 8},"), table, f"cell {top['cell'] + 8} has no row"),
+        ("two rows for one word", texts, table + "| cell | 168 | nb_new.mind | x | nb_new 0/1 |\n", "cell 168 has two rows"),
         ("a HOME word of another part", with_("main.mind", "(hc + 96, held)", "(hc + 88, held)"), table, "home 88 belongs to nb_opt_home_image2.mind"),
         ("a word of the register homes with two owners", with_("nb_opt_home.mind", "(hp + 248, t)", "(hp + 256, t)"), table, "plan 256 belongs to nb_opt_home_image2.mind"),
-        ("a record of the register homes that is too small", with_("nb_opt_home.mind", "__mind_alloc(320), 40, 0", "__mind_alloc(312), 39, 0"), table, "its last word is +312"),
+        ("a record of the register homes that is too small", with_("nb_opt_home.mind", room(top["plan"] + 8, top["plan"] // 8 + 1), room(top["plan"], top["plan"] // 8)), table, f"its last word is +{top['plan']}"),
         ("the addresses at the word of the frame blocks", with_("nb_opt_addr.mind", "(hp + 280, nbh_fill", "(hp + 272, nbh_fill"), table, "plan 272 belongs to nb_opt_home.mind"),
+        ("a second store of a word in the file of its owner", with_("nb_opt_home.mind", "    __mind_store_i64(hp + 8, n_params);\n", "    __mind_store_i64(hp + 8, n_params);\n    __mind_store_i64(hp + 248, 0);\n"), table, "plan 248: the row names"),
+        ("a word of the walk that a second part takes", with_("nb_opt_home_check.mind", "    __mind_store_i64(w + 40, 1);\n", "    __mind_store_i64(w + 72, 1);\n"), table, "walk 72: the row names"),
+        ("a first byte of made names with two owners", with_("nb_loop_test_tree.mind", "4 + (48 + i) * 256", "2 + (48 + i) * 256"), table, "byte 2: the row names"),
+        ("a hidden callee with no row", with_("nb_masked_copy.mind", "nbtc_word(67)", "nbtc_word(68)"), table, "callee 68 has no row"),
         ("a second reader of the high bits", with_("nb_loop_keep.mind", "nbo_user_lo(flags)", "flags / 64"), table, "nb_loop_keep.mind reads the bits 6 and up"),
         *term_plants(texts, table),
     ]
+    one, two, same = {("plan", 280): {"nbh_a": (0, 1)}}, {("plan", 280): {"nbh_b": (1, 1)}}, {("plan", 280): {"nbh_a": (2, 1)}}
     bad = 0
+    for name, got, want in (("a word that is new on both sides", word_clashes({}, one, two), 1), ("the same step on both sides", word_clashes({}, one, same), 0),
+                            ("a word that the base has", word_clashes(one, one, two), 0), ("a word of one side", word_clashes({}, one, {}), 0)):
+        print(f"  {'PASS' if len(got) == want else 'FAIL'}  {WORDS}: before a merge, {name}: {len(got)} red")
+        bad += len(got) != want
     for name, sources, rows, expect in plants:
         caught = _names(word_problems(sources, rows), expect)
         print(f"  {'PASS' if caught else 'FAIL'}  {WORDS}: planted {name}")
@@ -685,6 +795,8 @@ def folders_rc() -> int:
 
 
 def main(argv: list[str]) -> int:
+    if argv[:1] == ["--against"] and len(argv) in (2, 3):
+        return against_rc(argv[1], argv[2] if len(argv) == 3 else None)
     files = (MAIN,) + COMPILER_COMPONENTS
     bad = subset_selftest()
     subset = [p for f in files for p in subset_problems(f, (_REPO / f).read_text(encoding="utf-8"))]

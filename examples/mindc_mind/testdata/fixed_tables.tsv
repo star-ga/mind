@@ -126,6 +126,7 @@ nb_imm.mind	nbim_byte	bound	127	1	code	the largest literal that the 8-bit form o
 nb_lane_keys.mind	nb_lane_dump	block	2048	1	code	a constant of an algorithm or of a fixed text
 nb_lane_report.mind	nblr_char	bound	128	1	code	a constant of an algorithm or of a fixed text
 nb_opt_call.mind	nbj_names_cap	cap	nbj_names_cap	1	sound	parameters and lets of one callee: with more it stays a call
+nb_opt_call_list.mind	nbiv_new	block	384	1	fits	the fixed rows of the record of one check, 48 words
 nb_opt_call_val.mind	nbj_depth_cap	cap	nbj_depth_cap	1	sound	how deep the calls of one callee nest: deeper ones stay calls
 nb_opt_call_val.mind	nbj_growth_cap	cap	nbj_growth_cap	1	sound	nodes that one function takes from its callees: past it the calls stay
 nb_opt_call_val.mind	nbj_once_cap	cap	nbj_once_cap	1	sound	nodes of a callee outside of a loop: a larger one stays a call
@@ -142,7 +143,7 @@ nb_opt_rows_form.mind	nbrw_small	bound	65536	1	sound	the largest factor of the c
 nb_opt_rows_form.mind	nbrw_sum_new	block	272	1	sound	the terms of one sum: with more the difference of two addresses is not known, and the loop stays as it is
 nb_opt_rows_make.mind	nbrw_fn_cap	cap	nbrw_fn_cap	1	sound	rows of one function: the loops behind the eighth stay as they are
 nb_opt_rows_make.mind	nbrw_go	bound	64	1	sound	nested statements: a loop that stands deeper stays as it is
-nb_opt_rows_read.mind	nbrk_new	block	320	1	fits	the 40 words of the machine that runs a kernel
+nb_opt_rows_read.mind	nbrk_new	block	328	1	fits	the 41 words of the machine that runs a kernel
 nb_opt_rows_read.mind	nbrk_rows	block	272	1	fits	a row of at most 176 bytes with 64 bytes in front of it, 16 or more behind it and 8 for the last read
 nb_opt_rows_run.mind	nbrz_new	block	256	1	sound	the stores of one round, 8 of 4 words: nbrz_store stops the reading at more, and the declared loop stays
 nb_opt_rows_run.mind	nbrz_new	block	576	1	sound	the questions in front of one row as numbers, 24 of 3 words: nbrz_asked says no to more, and the declared loop stays
@@ -181,14 +182,20 @@ nb_opt_cols_check_tree.mind	nbcv_new	block	384	1	code	a record of fixed fields
 nb_opt_cols_check_tree.mind	nbcv_text	block	952	1	code	96 names, seven callees and two type words, all of fixed size
 nb_opt_hoist.mind	nbh_cap	cap	nbh_cap	1	sound	values and names that move out of one loop: the rest stays in place
 nb_opt_hoist_loops.mind	nbh_tree	bound	64	1	sound	nested loops: deeper ones are not optimised
-nb_opt_home.mind	nbh_new	block	304	1	fits	the 38 words of the cell of the register homes
+nb_opt_home.mind	nbh_new	block	320	1	fits	the 40 words of the cell of the register homes
 nb_opt_cols_rows.mind	nbcr_key	bound	64	1	fits	a key with more values than a table has entries is no key: the loops stay as written
 nb_opt_side_node.mind	nbsd_new	block	384	1	fits	the 48 words of the record of a pair of loops
 nb_opt_home_code.mind	nbhd_i8	bound	128	1	code	the sign of a byte
+nb_opt_home_exec.mind	nbhx_one_wide	bound	63	1	code	the largest count of a shift of 64 bits: with a larger one the operation is not known
 nb_opt_home_image2.mind	nbh_start	bound	32768	1	sound	bytes of the text of one function: with more it gets no register homes
+nb_opt_home_ops.mind	nbh_short	bound	127	1	code	the largest number that one signed byte holds
 nb_opt_home_same.mind	nbhp_new	block	416	1	fits	the 52 words of the cell of what an operation reads
 nb_opt_home_step.mind	nbhx_entry	bound	64	2	code	a place from 64 up is a slot, below it a register
 nb_opt_home_step.mind	nbhx_new	block	1040	1	fits	the 130 words of the machine of terms
+nb_opt_pack.mind	nbpk_cut	bound	127	1	code	the largest number that one signed byte holds
+nb_opt_pack_read.mind	nbpr_i8	bound	127	1	code	the sign of a byte
+nb_opt_pack_read.mind	nbpr_two	bound	63	1	code	a range of opcodes, 64 to 111: cmovcc and the arithmetic of xmm
+nb_opt_side.mind	nbsd_short_enough	bound	1024	1	sound	nodes of the copies of a pair of loops: with more the loops stay as written
 nb_opt_surf_ask.mind	nbsu_side_cap	cap	nbsu_side_cap	1	sound	the sides of a box that a name holds, two pairs of names: with more the loops stay as they are
 nb_opt_surf_eval.mind	nbsc_new	block	768	1	sound	the comparisons around the block, 32 of three words: with more the second reading says no, and the loops stay as they are
 nb_opt_surf_form.mind	nbsu_count	bound	65536	1	sound	the largest factor of a side: with a larger one the loops stay as they are
@@ -200,3 +207,11 @@ nb_opt_surf_sums.mind	nbsa_table	block	8192	1	sound	the names and operations of 
 nb_masked_copy_read.mind	nbsq_steps	bound	4096	1	sound	the square of 64, the bytes of a cache line: with a smaller step the load does not show the key, and the loop stays
 nb_masked_copy_way.mind	nbsw_store	bound	64	1	sound	nodes of the address of a store: with more the loop stays as it is
 nb_table_find.mind	nbtf_beside	bound	64	1	sound	nodes of the address of a byte: with more the table is filled by the loop and not by the block
+nb_opt_clear.mind	nbcl_cap	cap	nbcl_cap	1	sound	requests of one function that lose their clear: each one behind them keeps it
+nb_opt_clear_form.mind	nbcl_filled	bound	4096	1	sound	the number of a product of names up to 2^24: with a larger one the memory keeps its clear
+nb_opt_clear_step.mind	nbcr_new	block	256	1	sound	stores of one round, 16 of 2 words: with more the second reading says no, and the memory keeps its clear
+nb_opt_clear_step.mind	nbcr_new	block	264	1	fits	the 33 words of the machine of the second reading
+nb_opt_again_frame.mind	nbse_access	bound	255	1	code	an opcode above 255 is one of two bytes
+nb_opt_again_pack.mind	nbsx_flags	bound	255	1	code	an opcode above 255 is one of two bytes
+nb_opt_again_read.mind	nbrd_is_byte	bound	255	1	code	an opcode above 255 is one of two bytes
+nb_opt_again_read.mind	nbrd_new	block	640	1	fits	the 16 words of the record of one instruction, and 64 words with 4 bits for each of 512 opcodes

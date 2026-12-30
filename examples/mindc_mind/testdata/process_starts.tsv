@@ -39,6 +39,8 @@ examples/mindc_mind/_selfhost_string_rows.py	_selftest_mutants	exec of a one-lin
 examples/mindc_mind/_selfhost_string_rows.py	observe_host	mindc (the Rust host compiler, not a seed or candidate)
 examples/mindc_mind/_w8_native.py	run_elf_bytes	a program the test built
 examples/mindc_mind/_w8_native.py	mlir_build_run	mindc (the Rust host compiler, not a seed or candidate); a program the test built
+examples/mindc_mind/_w8_native.py	release_answer	mindc (the Rust host compiler, not a seed or candidate)
+examples/mindc_mind/_w8_native.py	signal_programs	git
 examples/mindc_mind/backend_native_bridge_smoke.py	bridge_build	mindc (the Rust host compiler, not a seed or candidate), behind an optional wrapper
 examples/mindc_mind/backend_native_bridge_smoke.py	toolchain_absence_proof	bash or sh on a script
 examples/mindc_mind/backend_native_bridge_smoke.py	main	a program the test built
@@ -59,6 +61,8 @@ examples/mindc_mind/h2b_fmt_identity_check.py	emit_pair	mindc (the Rust host com
 examples/mindc_mind/h2b_fmt_identity_check.py	main	git
 examples/mindc_mind/_mindfuzz_strlit.py	oracle	mindc (the Rust host compiler, not a seed or candidate)
 examples/mindc_mind/_mindfuzz_strlit.py	twin_child	a forked child of this test (it calls the twin in the library under test)
+examples/mindc_mind/intrinsic_id_table_lint.py	against_rc	git
+examples/mindc_mind/intrinsic_id_table_lint.py	sources_at	git
 examples/mindc_mind/mic3_flip_smoke.py	oracle_mic3	mindc (the Rust host compiler, not a seed or candidate)
 examples/mindc_mind/mic3_oracle_smoke.py	emit_mic3	mindc (the Rust host compiler, not a seed or candidate)
 examples/mindc_mind/mic3_primitives_smoke.py	_live_oracle	mindc (the Rust host compiler, not a seed or candidate)
