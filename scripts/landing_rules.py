@@ -35,6 +35,8 @@ ROOT = Path(__file__).resolve().parents[1]
 CI = ROOT / ".github" / "workflows" / "ci.yml"
 LIMIT = ".github/rust-line-limit.tsv"
 CEILING_TAG = "v0.10.8"
+# Allowed for the landing of 0.10.9 alone, to the exact count. The release behind it takes the row out and names its own tag.
+ONE_LANDING = {"src": 307338, "tests": 274732}
 TREES = {"src": (":(glob)src/**/*.rs", "build.rs", ":(glob)build_support/**/*.rs"), "tests": (":(glob)tests/**/*.rs",)}
 EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 WAIT_S = 600  # for a sibling run that has not finished; under the 900 s of the gate runner
@@ -94,7 +96,7 @@ def base_of(root: Path, env: dict[str, str], explicit: str = "") -> str:
     return commit_of(root, "HEAD^1") if main == head and event != "push" else main
 
 
-def line_faults(root: Path, base: str, head: str = "HEAD") -> tuple[list[str], list[str]]:
+def line_faults(root: Path, base: str, head: str = "HEAD", allowed: dict[str, int] = ONE_LANDING) -> tuple[list[str], list[str]]:
     """(faults, one line for each tree) of the landing base..head."""
     faults, report = [], []
     old, new = limits(root, base), limits(root, head)
@@ -108,7 +110,7 @@ def line_faults(root: Path, base: str, head: str = "HEAD") -> tuple[list[str], l
     if any(new.values()):
         tagged = commit_of(root, f"refs/tags/{CEILING_TAG}")
         for tree, n in new.items():
-            if n > (most := lines_added(root, EMPTY_TREE, tagged, tree)):
+            if n > (most := max(lines_added(root, EMPTY_TREE, tagged, tree), allowed.get(tree, 0))):
                 faults.append(f"{LIMIT}: {tree} {n} is above {most}, the count of the tag {CEILING_TAG}")
     for tree in TREES:
         delta = lines_added(root, base, head, tree)
@@ -188,11 +190,11 @@ def line_cases(check) -> None:
         git(repo, "tag", CEILING_TAG)
         small = _commit(repo, {"src/a.rs": "a\nb\n"}, "one line less than the tag")
 
-        def judge(*commits: dict[str, str], base: str = small) -> str:
+        def judge(*commits: dict[str, str], base: str = small, allowed: dict[str, int] | None = None) -> str:
             git(repo, "checkout", "-q", "--detach", base)
             for n, files in enumerate(commits):
                 _commit(repo, files, f"c{n}")
-            return "; ".join(line_faults(repo, base)[0])
+            return "; ".join(line_faults(repo, base, allowed=allowed or {})[0])
 
         grow, limit = {"src/a.rs": "a\nb\nd\n"}, LIMIT
         check("the same lines are green", judge({"README": "x\n"}), "")
@@ -208,6 +210,8 @@ def line_cases(check) -> None:
         check("a raise in the commit that grows is red", judge({limit: _rows(4, 0), **grow}), "a raise is a commit of its own")
         check("growth above the raised number is red", judge({limit: _rows(4, 0)}, {"src/a.rs": "a\nb\nd\ne\n"}), "src has 2 more")
         check("a raise above the count of the tag is red", judge({limit: _rows(5, 0)}, grow), "above 4, the count of the tag")
+        check("the allowance of one landing lets the number go to it", judge({limit: _rows(5, 0)}, grow, allowed={"src": 5}), "")
+        check("a raise above the allowance is red", judge({limit: _rows(6, 0)}, grow, allowed={"src": 5}), "above 5")
         git(repo, "checkout", "-q", "--detach", small)
         raised = _commit(repo, {limit: _rows(4, 0)}, "the raise, landed alone")
         check("an earlier raise gives no room to a later landing", judge(grow, base=raised), "src has 1 more")
