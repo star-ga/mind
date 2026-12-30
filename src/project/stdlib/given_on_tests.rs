@@ -150,11 +150,11 @@ fn no_std_module_leans_on_a_name_that_is_given_on() {
         for behind in passes(bundled_module_ast(path).expect(path)) {
             let module = bundled_module_ast(&behind).expect(&behind);
             match functions(module) {
-                Some(names) => {
-                    given.extend(names.into_iter().map(|name| (name, behind.clone())));
-                }
-                // The parts of std.detmath hold tables too, so they always join beside it.
-                None => assert!(behind.starts_with("std.detmath_"), "{behind} always joins"),
+                // The parts of std.detmath join as one: those with tables always do, and they
+                // import the one without.
+                _ if behind.starts_with("std.detmath_") => {}
+                Some(names) => given.extend(names.into_iter().map(|name| (name, behind.clone()))),
+                None => panic!("{behind} always joins"),
             }
         }
     }
