@@ -27,7 +27,7 @@ fn dm_circle_limbs(d: i64, at: i64, b: i64, n: i64) -> i64 {
     let mut i: i64 = 0;
     while i <= n {
         let t: i64 = (CIRCLE[(at + i) >> 1] >> (28 * ((at + i) & 1))) & 268435455;
-        dm_put(d, i, ((c << (28 - b)) | (t >> b)) & 268435455);
+        detmath_part_put(d, i, ((c << (28 - b)) | (t >> b)) & 268435455);
         c = t;
         i = i + 1;
     }
@@ -39,12 +39,12 @@ fn dm_circle_quarter(d: i64, n: i64) -> i64 {
     if n < HALF_PI_LIMBS {
         return dm_circle_limbs(d, 0, 0, n);
     }
-    dm_row_set(d, 0, n);
+    detmath_part_row_set(d, 0, n);
     let mut j: i64 = 28 * n + 28;
     while j > 0 {
-        dm_row_mix(d, j, d, 0, 0, n);
-        dm_row_divide(d, 2 * j + 1, n);
-        dm_put(d, 0, dm_get(d, 0) + 1);
+        detmath_part_row_mix(d, j, d, 0, 0, n);
+        detmath_part_row_divide(d, 2 * j + 1, n);
+        detmath_part_put(d, 0, detmath_part_get(d, 0) + 1);
         j = j - 1;
     }
     return 0;
@@ -64,29 +64,29 @@ fn dm_circle_rows(v: i64, e: i64, n: i64) -> i64 {
     let r: i64 = h + 8 * l + 16;
     let t: i64 = r + 8 * l + 16;
     dm_circle_quarter(h, l);
-    dm_row_set(r, v, l);
-    dm_row_down(r, 28 * k - e, l);
+    detmath_part_row_set(r, v, l);
+    detmath_part_row_down(r, 28 * k - e, l);
     let mut q: i64 = 0;
     let mut j: i64 = l;
     while j > n {
         // r times 2^28, then the nearest whole number of quarters off
-        let f: f64 = (dm_get(r, 0) * 268435456 + dm_get(r, 1)) as f64 + dm_get(r, 2) as f64 * 3.725290298461914e-9;
+        let f: f64 = (detmath_part_get(r, 0) * 268435456 + detmath_part_get(r, 1)) as f64 + detmath_part_get(r, 2) as f64 * 3.725290298461914e-9;
         q = __mind_f64_to_bits(f * 0.6366197723675814 + 6755399441055744.0) - 4843621399236968448;
-        dm_row_mix(r, 268435456, h, -q, 0, j);
+        detmath_part_row_mix(r, 268435456, h, -q, 0, j);
         j = j - 1;
     }
     __mind_store_i64(b, q);
     // the powers of r over the factorials: + cosine, + sine, - cosine, - sine. The first call clears both rows
-    dm_row_set(s, 0, 2 * n + 3);
-    dm_row_set(s + 2 * z, 1, n);
-    dm_row_set(t, 1, n);
+    detmath_part_row_set(s, 0, 2 * n + 3);
+    detmath_part_row_set(s + 2 * z, 1, n);
+    detmath_part_row_set(t, 1, n);
     j = 0;
     let mut more: bool = true;
     while more {
-        dm_row_mix(s + z * (1 - (j & 1)), 1, t, 1 - (j & 2), 0, n);
-        dm_row_times(t, r, n);
+        detmath_part_row_mix(s + z * (1 - (j & 1)), 1, t, 1 - (j & 2), 0, n);
+        detmath_part_row_times(t, r, n);
         j = j + 1;
-        more = dm_row_divide(t, j, n);
+        more = detmath_part_row_divide(t, j, n);
     }
     return b;
 }
@@ -100,8 +100,8 @@ fn dm_circle_add(d: i64, s: i64, f: f64, half: i64, turn: i64, n: i64) -> i64 {
     }
     let z: i64 = 8 * n + 16;
     let b: i64 = __mind_f64_to_bits(f);
-    dm_row_scaled(d + z, s + z * (turn & 1), 2 * dm_mantissa(b) + half, dm_exponent(b) - 3, n);
-    return dm_row_mix(d, 1, d + z, if (f < 0.0) != ((turn & 2) != 0) {
+    detmath_part_row_scaled(d + z, s + z * (turn & 1), 2 * detmath_part_mantissa(b) + half, detmath_part_exponent(b) - 3, n);
+    return detmath_part_row_mix(d, 1, d + z, if (f < 0.0) != ((turn & 2) != 0) {
         -1
     } else {
         1
@@ -112,10 +112,10 @@ fn dm_circle_add(d: i64, s: i64, f: f64, half: i64, turn: i64, n: i64) -> i64 {
 fn dm_circle_first(d: i64, n: i64) -> i64 {
     let minus: bool = __mind_load_i64(d) < 0;
     if minus {
-        dm_row_mix(d, -1, d, 0, 0, n)
+        detmath_part_row_mix(d, -1, d, 0, 0, n)
     }
     let mut i: i64 = 0;
-    while i < n && dm_get(d, i) == 0 {
+    while i < n && detmath_part_get(d, i) == 0 {
         i = i + 1;
     }
     return if minus {
@@ -132,7 +132,7 @@ fn dm_circle_sum(b: i64, p: f64, half: i64, q: f64, r: f64, n: i64) -> i64 {
     let s: i64 = b + 8;
     let k: i64 = __mind_load_i64(b);
     let d: i64 = b + 24 * n + 56;
-    dm_row_set(d, 0, n);
+    detmath_part_row_set(d, 0, n);
     // the sine and the cosine of the rest change places in quarters 1 and 3
     dm_circle_add(d, s, q, 0, k, n);
     dm_circle_add(d, s, p, half, k + 1, n);
@@ -147,7 +147,7 @@ fn dm_circle_round(a: f64, half: i64, p: f64, q: f64, r: f64) -> f64 {
     let mut n: i64 = 6;
     let mut y: f64 = 0.0;
     while y == 0.0 {
-        let b: i64 = dm_circle_rows(2 * dm_mantissa(u) + half, dm_exponent(u) - 1, n);
+        let b: i64 = dm_circle_rows(2 * detmath_part_mantissa(u) + half, detmath_part_exponent(u) - 1, n);
         let m: i64 = n - (n >> 10);
         let i: i64 = dm_circle_sum(b, p, 0, q, r, n);
         let minus: bool = i < 0;
@@ -163,14 +163,14 @@ fn dm_circle_round(a: f64, half: i64, p: f64, q: f64, r: f64) -> f64 {
         } else if j + 2 < m {
             // cut to 53 bits; the side of the sum against the middle of this and the next f64 tells the result
             let d: i64 = b + 24 * n + 56;
-            let c: f64 = 4.0 * dm_row_head(d, j);
+            let c: f64 = 4.0 * detmath_part_row_head(d, j);
             dm_circle_add(d, b + 16 * n + 40, -c, 1, 0, n);
             let g: i64 = dm_circle_first(d, n);
             if g < m && -1 - g < m {
-                y = dm_next(c, (g >= 0) as i64);
+                y = detmath_part_next(c, (g >= 0) as i64);
             }
         }
-        y = dm_signed(y, minus);
+        y = detmath_part_signed(y, minus);
         __mind_free(b);
         n = 2 * n;
     }
@@ -180,16 +180,16 @@ fn dm_circle_round(a: f64, half: i64, p: f64, q: f64, r: f64) -> f64 {
 // |x| = k pi/128 + r for 2^20 <= |x| < 2^1024, whole circles left out of k: a block of the caller with k in word 0, and
 // r = (word 1 + word 2 / 2^53) pi 2^-34, |word 1| <= 2^26, word 2 of 53 bits with its sign. |x| / (2 pi) is a product of
 // whole numbers; the limbs of 1 / (2 pi) that give only whole circles are left out, so each size has the same cost.
-pub fn dm_circle_far(x: f64) -> i64 {
+pub fn detmath_part_circle_far(x: f64) -> i64 {
     let u: i64 = __mind_f64_to_bits(x);
-    let e: i64 = dm_exponent(u);
-    let m: i64 = dm_mantissa(u);
+    let e: i64 = detmath_part_exponent(u);
+    let m: i64 = detmath_part_mantissa(u);
     let j: i64 = (e + 55) / 28;
     let t: i64 = __mind_alloc(56);
     dm_circle_limbs(t, HALF_PI_LIMBS + j, 28 * j - 28 - e, 6);
     // d is the row t without its first limb, so it is 2^28 t up to whole circles: d = d (m / 2^28) + t (m % 2^28).
     // Limb i of d is written after its last use as limb i + 1 of t
-    dm_row_mix(t + 8, m >> 28, t, m & 268435455, 0, 5);
+    detmath_part_row_mix(t + 8, m >> 28, t, m & 268435455, 0, 5);
     let h: i64 = (__mind_load_i64(t + 16) << 28) | __mind_load_i64(t + 24);
     let k: i64 = (h + 140737488355328) >> 48;
     let g: i64 = h - (k << 48);
@@ -202,7 +202,7 @@ pub fn dm_circle_far(x: f64) -> i64 {
 
 // The sine (kind 0) or the cosine (1) of x, rounded one time. x is finite.
 pub fn trig_exact(kind: i64, x: f64) -> f64 {
-    let u: f64 = dm_signed(x, x < 0.0);
+    let u: f64 = detmath_part_signed(x, x < 0.0);
     // x - x^3/6 rounds to x, 1 - x^2/2 to 1
     if u < 7.450580596923828e-9 {
         return if kind == 0 {
@@ -212,21 +212,21 @@ pub fn trig_exact(kind: i64, x: f64) -> f64 {
         };
     }
     let p: f64 = kind as f64;
-    return dm_signed(dm_circle_round(u, 0, p, 1.0 - p, 0.0), kind == 0 && x < 0.0);
+    return detmath_part_signed(dm_circle_round(u, 0, p, 1.0 - p, 0.0), kind == 0 && x < 0.0);
 }
 
 // The tangent, as trig_exact, for |x| from 2^-27 on; apart from it, so that a program without a tangent does not carry it.
-pub fn dm_tangent_exact(x: f64) -> f64 {
+pub fn detmath_part_tangent_exact(x: f64) -> f64 {
     let u: i64 = __mind_f64_to_bits(x);
     let mut n: i64 = 6;
     let mut y: f64 = 0.0;
     while y == 0.0 {
-        let b: i64 = dm_circle_rows(2 * dm_mantissa(u), dm_exponent(u) - 1, n);
+        let b: i64 = dm_circle_rows(2 * detmath_part_mantissa(u), detmath_part_exponent(u) - 1, n);
         y = dm_tangent_rows(b, n);
         __mind_free(b);
         n = 2 * n;
     }
-    return dm_signed(y, x < 0.0);
+    return detmath_part_signed(y, x < 0.0);
 }
 
 // The sine over the cosine for the rows b, rounded one time, or 0 when a sum is too near to 0
@@ -243,7 +243,7 @@ fn dm_tangent_rows(b: i64, n: i64) -> f64 {
     if i1 + 2 >= m {
         return 0.0;
     }
-    let s: f64 = dm_row_head(d, i1);
+    let s: f64 = detmath_part_row_head(d, i1);
     let j: i64 = dm_circle_sum(b, 1.0, 0, 0.0, 0.0, n);
     let j1: i64 = if j < 0 {
         -1 - j
@@ -254,21 +254,21 @@ fn dm_tangent_rows(b: i64, n: i64) -> f64 {
         return 0.0;
     }
     // some last places away at most; the sign of sine - middle * cosine, seen in the direction of the sine, tells the side
-    let mut y: f64 = dm_signed(s / dm_row_head(d, j1), below != (j < 0));
+    let mut y: f64 = detmath_part_signed(s / detmath_part_row_head(d, j1), below != (j < 0));
     let w: f64 = if y > 1.0 || y < -1.0 {
-        dm_unit(y)
+        detmath_part_unit(y)
     } else {
         1.0
     };
     let mut g: i64 = dm_circle_sum(b, -(y * w), 1, w, 0.0, n);
     while (g < 0) == below && g < m && -1 - g < m {
-        y = dm_next(y, 1);
+        y = detmath_part_next(y, 1);
         g = dm_circle_sum(b, -(y * w), 1, w, 0.0, n);
     }
-    let mut f: i64 = dm_circle_sum(b, -(dm_next(y, -1) * w), 1, w, 0.0, n);
+    let mut f: i64 = dm_circle_sum(b, -(detmath_part_next(y, -1) * w), 1, w, 0.0, n);
     while (f < 0) != below && f < m && -1 - f < m {
-        y = dm_next(y, -1);
-        f = dm_circle_sum(b, -(dm_next(y, -1) * w), 1, w, 0.0, n);
+        y = detmath_part_next(y, -1);
+        f = dm_circle_sum(b, -(detmath_part_next(y, -1) * w), 1, w, 0.0, n);
     }
     return if g < m && -1 - g < m && f < m && -1 - f < m {
         y
@@ -289,5 +289,5 @@ pub fn inverse_exact(kind: i64, y: f64, x: f64, lo: f64) -> f64 {
     } else {
         dm_circle_round(lo, 1, 1.0, 0.0, -x)
     };
-    return dm_next(lo, (g > 0.0) as i64);
+    return detmath_part_next(lo, (g > 0.0) as i64);
 }

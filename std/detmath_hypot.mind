@@ -79,7 +79,7 @@ fn dm_hypot_far(u: f64, v: f64) -> f64 {
     }
     // a subnormal result: z cut to the step 2^-1074, which is 2^-474 here
     let b: i64 = __mind_f64_to_bits(z);
-    return dm_hypot_exact(u, v, __mind_bits_to_f64((dm_mantissa(b) - 1) >> (-474 - dm_exponent(b))));
+    return dm_hypot_exact(u, v, __mind_bits_to_f64((detmath_part_mantissa(b) - 1) >> (-474 - detmath_part_exponent(b))));
 }
 
 // sqrt(u^2 + v^2) when it is lo or the next f64 after lo, by the sign of a^2 + b^2 - M^2 with the larger side a, the
@@ -97,12 +97,12 @@ fn dm_hypot_exact(u: f64, v: f64, lo: f64) -> f64 {
         v
     });
     let l: i64 = __mind_f64_to_bits(lo);
-    let e: i64 = dm_exponent(l) - 1;
-    let m: i64 = 2 * dm_mantissa(l) + 1;
-    let n: i64 = dm_mantissa(a) << (dm_exponent(a) - e);
+    let e: i64 = detmath_part_exponent(l) - 1;
+    let m: i64 = 2 * detmath_part_mantissa(l) + 1;
+    let n: i64 = detmath_part_mantissa(a) << (detmath_part_exponent(a) - e);
     // b = (p 2^s + r) / 2^s units with r < 2^s; b^2 cut to whole units is below
-    let s: i64 = e + 1 - dm_exponent(b);
-    let w: i64 = 2 * dm_mantissa(b);
+    let s: i64 = e + 1 - detmath_part_exponent(b);
+    let w: i64 = 2 * detmath_part_mantissa(b);
     let p: i64 = w >> s;
     let r: i64 = w - (p << s);
     let d: i64 = p * p + ((2 * p * r + ((r * r) >> s)) >> s) - (m - n) * (m + n);

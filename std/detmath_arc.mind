@@ -105,7 +105,7 @@ fn dm_atan_near(x: f64, u: f64) -> f64 {
     if r < 0.0 {
         // both sides of the point (1, u) below 4
         let w: f64 = if u > 1.0 {
-            dm_unit(u)
+            detmath_part_unit(u)
         } else {
             1.0
         };
@@ -152,7 +152,7 @@ pub fn atan2(y: f64, x: f64) -> f64 {
     };
     if b * 36028797018963968.0 > a {
         // both times a power of two, so that a is 2 to 4, or small when it is subnormal
-        let g: f64 = dm_unit(a);
+        let g: f64 = detmath_part_unit(a);
         let mut r: f64 = dm_angle(b * g, a * g, 0.0, q, if up == left {
             1.0
         } else {

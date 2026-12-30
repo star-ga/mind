@@ -28,7 +28,7 @@ const DM_EXP_TAIL: [i64; 64] = [0, -6904907002611765, -4124992829752235, 2068990
 
 // 2^k 2^(i/64) e^(r + rl) for q = 64 k + i, rounded one time, or -1.0 when the rounding test fails.
 // |r| <= ln2/128 + 2^-40, |rl| <= 2^-53 |r| or both are tiny. more: a further error of the exponent.
-pub fn dm_exp_kernel(q: i64, r: f64, rl: f64, more: f64) -> f64 {
+pub fn detmath_part_exp_kernel(q: i64, r: f64, rl: f64, more: f64) -> f64 {
     let i: i64 = q & 63;
     let k: i64 = q >> 6;
     let fh: f64 = DM_EXP_HEAD[i] as f64 * 1.4901161193847656e-8;
@@ -93,9 +93,9 @@ pub fn exp(x: f64) -> f64 {
         let r1: f64 = r0 - w;
         let rl: f64 = ((r0 - r1) - w) - n * 1.288612180329833e-24;
         let r: f64 = r1 + rl;
-        let y: f64 = dm_exp_kernel(__mind_f64_to_bits(v) - 4843621399236968448, r, (r1 - r) + rl, 0.0);
+        let y: f64 = detmath_part_exp_kernel(__mind_f64_to_bits(v) - 4843621399236968448, r, (r1 - r) + rl, 0.0);
         return if y == -1.0 {
-            dm_exp_exact(x)
+            detmath_part_exp_exact(x)
         } else {
             y
         };

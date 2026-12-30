@@ -91,7 +91,7 @@ Below 2^-26 `sin x` is `x`: `x^3 / 6` is less than `2^-54 x`.
 `2^-96 x`. `c` is below `2^-30.5 x` and has five roundings, the sums with `m` one more: below `2^-80.7 x`. The code takes
 `m = 2^-70 x`.
 
-**Far arguments**, `|x| >= 2^20`: `dm_circle_far`. `|x| = m 2^e` with `m < 2^53`, and a circle is `|x| / (2 pi)`. The table has
+**Far arguments**, `|x| >= 2^20`: `detmath_part_circle_far`. `|x| = m 2^e` with `m < 2^53`, and a circle is `|x| / (2 pi)`. The table has
 the limbs `T_i` of `1 / (2 pi)`, `T_i` with the weight `2^(-28 i)`, and two limbs of 0 in front of `T_1`.
 
 - With `a = ceil(e / 28)` and `b = 28 a - e`, `0 <= b < 28`: the limbs in front of `T_a` have a weight that makes
@@ -148,8 +148,8 @@ It gives the sign of `S = (p cos a + q sin a + r) / 4`. A row is a number in lim
 with its sign, limb `i` has the weight `2^(-28 i)`. One unit is `h = 2^(-28 n)`. The rows of the sine and the cosine are made
 one time for a call; each question about them costs a sum of three products.
 
-- `dm_row_mix` is exact. `dm_row_divide` and `dm_row_down` cut less than 1 unit.
-- `dm_row_times(a, b)`: the limbs `i` of `a` and `j` of `b` meet at `i + j`. Pairs up to `n` are kept, the pair at
+- `detmath_part_row_mix` is exact. `detmath_part_row_divide` and `detmath_part_row_down` cut less than 1 unit.
+- `detmath_part_row_times(a, b)`: the limbs `i` of `a` and `j` of `b` meet at `i + j`. Pairs up to `n` are kept, the pair at
   `n + 1` gives its carry, cut to a whole unit. A limb of `a` so loses less than 1 unit there and less than 1 unit in all
   pairs behind it: `2 n + 2` units in the whole product. A limb that is 0 is left out. The same holds for numbers below
   0: a row has its sign in limb 0, and after a division all its limbs have it.

@@ -69,7 +69,7 @@ pub fn tan(x: f64) -> f64 {
             let m: f64 = x * 1.6940658945086007e-21;
             let y: f64 = x + (c - m);
             if y != x + (c + m) {
-                return dm_tangent_exact(x);
+                return detmath_part_tangent_exact(x);
             }
             return y;
         }
@@ -83,7 +83,7 @@ pub fn tan(x: f64) -> f64 {
         return dm_tangent_kernel(x, __mind_f64_to_bits(v), r1, rl, u * 9.860761315262648e-32);
     }
     if u <= 1.7976931348623157e308 {
-        let b: i64 = dm_circle_far(x);
+        let b: i64 = detmath_part_circle_far(x);
         let k: i64 = __mind_load_i64(b);
         let h: f64 = __mind_load_i64(b + 8) as f64;
         let l: f64 = __mind_load_i64(b + 16) as f64;
@@ -117,7 +117,7 @@ fn dm_sine(x: f64, shift: i64) -> f64 {
     }
     // false for an infinity and a NaN
     if u <= 1.7976931348623157e308 {
-        let b: i64 = dm_circle_far(x);
+        let b: i64 = detmath_part_circle_far(x);
         let k: i64 = __mind_load_i64(b);
         let h: f64 = __mind_load_i64(b + 8) as f64;
         let l: f64 = __mind_load_i64(b + 16) as f64;
@@ -239,7 +239,7 @@ fn dm_tangent_kernel(x: f64, k: i64, r1: f64, rl: f64, er: f64) -> f64 {
     let m: f64 = qa * (z * 2.886579864025407e-15 + 8.470329472543003e-22) + na * (1.0 + qa) * er;
     let lo: f64 = qh + (c - m);
     if lo != qh + (c + m) {
-        return dm_tangent_exact(x);
+        return detmath_part_tangent_exact(x);
     }
     return lo;
 }

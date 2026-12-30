@@ -18,21 +18,21 @@ fn dm_row_ln2(d: i64, n: i64) -> i64 {
     let mut i: i64 = 0;
     if n < LN2_LIMBS {
         while i <= n {
-            dm_put(d, i, LN2[i]);
+            detmath_part_put(d, i, LN2[i]);
             i = i + 1;
         }
         return 0;
     }
-    dm_row_set(d, 0, n);
+    detmath_part_row_set(d, 0, n);
     i = 9 * n + 9;
     while i > 0 {
-        dm_row_mix(d, 2 * i - 1, d, 0, 0, n);
-        dm_row_divide(d, 18 * i + 9, n);
-        dm_put(d, 0, dm_get(d, 0) + 1);
+        detmath_part_row_mix(d, 2 * i - 1, d, 0, 0, n);
+        detmath_part_row_divide(d, 18 * i + 9, n);
+        detmath_part_put(d, 0, detmath_part_get(d, 0) + 1);
         i = i - 1;
     }
-    dm_row_mix(d, 2, d, 0, 0, n);
-    dm_row_divide(d, 3, n);
+    detmath_part_row_mix(d, 2, d, 0, 0, n);
+    detmath_part_row_divide(d, 3, n);
     return 0;
 }
 
@@ -45,39 +45,39 @@ fn dm_row_exp_round(r: i64, minus: bool, m: i64, n: i64) -> f64 {
     let t: i64 = d + z;
     dm_row_ln2(p, n);
     // r = k ln2 + the rest; the estimate of k is never too large
-    let mut k: i64 = (((dm_get(r, 0) << 20) + (dm_get(r, 1) >> 8)) * 3098164009) >> 51;
-    dm_row_mix(r, 1, p, -k - 1, 0, n);
-    while dm_get(r, 0) >= 0 {
-        dm_row_mix(r, 1, p, -1, 0, n);
+    let mut k: i64 = (((detmath_part_get(r, 0) << 20) + (detmath_part_get(r, 1) >> 8)) * 3098164009) >> 51;
+    detmath_part_row_mix(r, 1, p, -k - 1, 0, n);
+    while detmath_part_get(r, 0) >= 0 {
+        detmath_part_row_mix(r, 1, p, -1, 0, n);
         k = k + 1;
     }
-    dm_row_mix(r, 1, p, 1, 0, n);
+    detmath_part_row_mix(r, 1, p, 1, 0, n);
     if minus {
-        dm_row_mix(p, 1, r, -1, 0, n);
-        dm_row_mix(r, 0, p, 1, 0, n);
+        detmath_part_row_mix(p, 1, r, -1, 0, n);
+        detmath_part_row_mix(r, 0, p, 1, 0, n);
         k = -k - 1;
     }
     if k >= 1024 {
         return __mind_bits_to_f64(ROWS_INFINITY);
     }
-    dm_row_mix(d, 0, r, 1, 0, n);
-    dm_row_mix(t, 0, r, 1, 0, n);
-    dm_put(d, 0, dm_get(d, 0) + 1);
+    detmath_part_row_mix(d, 0, r, 1, 0, n);
+    detmath_part_row_mix(t, 0, r, 1, 0, n);
+    detmath_part_put(d, 0, detmath_part_get(d, 0) + 1);
     let mut j: i64 = 2;
     let mut more: bool = true;
     while more {
-        dm_row_times(t, r, n);
-        more = dm_row_divide(t, j, n);
-        dm_row_mix(d, 1, t, 1, 0, n);
+        detmath_part_row_times(t, r, n);
+        more = detmath_part_row_divide(t, j, n);
+        detmath_part_row_mix(d, 1, t, 1, 0, n);
         j = j + 1;
     }
     // below 2^-1022 the last bit of 1 + d 2^(k + 1022) is the last bit of the result
     let low: bool = k < -1022;
     if low {
-        dm_row_down(d, -1022 - k, n);
-        dm_put(d, 0, dm_get(d, 0) + 1)
+        detmath_part_row_down(d, -1022 - k, n);
+        detmath_part_put(d, 0, detmath_part_get(d, 0) + 1)
     }
-    let y: f64 = dm_row_round(d, n);
+    let y: f64 = detmath_part_row_round(d, n);
     return if y < 0.0 {
         y
     } else if low {
@@ -88,14 +88,14 @@ fn dm_row_exp_round(r: i64, minus: bool, m: i64, n: i64) -> f64 {
 }
 
 // e^x rounded one time; 2^-60 < |x| < 746
-pub fn dm_exp_exact(x: f64) -> f64 {
+pub fn detmath_part_exp_exact(x: f64) -> f64 {
     let mut n: i64 = 8;
     let mut y: f64 = -1.0;
     while y < 0.0 {
         let z: i64 = 8 * (n + 8);
         let r: i64 = __mind_alloc(4 * z);
-        dm_row_set(r, dm_mantissa(__mind_f64_to_bits(x)), n);
-        dm_row_down(r, -dm_exponent(__mind_f64_to_bits(x)), n);
+        detmath_part_row_set(r, detmath_part_mantissa(__mind_f64_to_bits(x)), n);
+        detmath_part_row_down(r, -detmath_part_exponent(__mind_f64_to_bits(x)), n);
         y = dm_row_exp_round(r, x < 0.0, r + z, n);
         __mind_free(r);
         n = 2 * n;
@@ -107,8 +107,8 @@ pub fn dm_exp_exact(x: f64) -> f64 {
 // m has room for 3 rows of n + 8 limbs.
 fn dm_row_log(d: i64, x: f64, m: i64, n: i64) -> bool {
     let z: i64 = 8 * (n + 8);
-    let mut v: i64 = dm_mantissa(__mind_f64_to_bits(x));
-    let mut k: i64 = dm_exponent(__mind_f64_to_bits(x)) + 52;
+    let mut v: i64 = detmath_part_mantissa(__mind_f64_to_bits(x));
+    let mut k: i64 = detmath_part_exponent(__mind_f64_to_bits(x)) + 52;
     while v < 4503599627370496 {
         v = 2 * v;
         k = k - 1;
@@ -130,7 +130,7 @@ fn dm_row_log(d: i64, x: f64, m: i64, n: i64) -> bool {
     let t: i64 = s + z;
     let u: i64 = t + z;
     let mut i: i64 = 1;
-    dm_put(d, 0, 0);
+    detmath_part_put(d, 0, 0);
     while i <= n {
         let mut limb: i64 = 0;
         let mut j: i64 = 0;
@@ -140,42 +140,42 @@ fn dm_row_log(d: i64, x: f64, m: i64, n: i64) -> bool {
             c = c % q;
             j = j + 1;
         }
-        dm_put(d, i, limb);
+        detmath_part_put(d, i, limb);
         i = i + 1;
     }
-    dm_row_mix(t, 0, d, 1, 0, n);
-    dm_row_mix(s, 0, d, 1, 0, n);
-    dm_row_times(s, d, n);
+    detmath_part_row_mix(t, 0, d, 1, 0, n);
+    detmath_part_row_mix(s, 0, d, 1, 0, n);
+    detmath_part_row_times(s, d, n);
     i = 3;
     let mut more: bool = true;
     while more {
-        dm_row_times(t, s, n);
-        dm_row_mix(u, 0, t, 1, 0, n);
-        more = dm_row_divide(u, i, n);
-        dm_row_mix(d, 1, u, 1, 0, n);
+        detmath_part_row_times(t, s, n);
+        detmath_part_row_mix(u, 0, t, 1, 0, n);
+        more = detmath_part_row_divide(u, i, n);
+        detmath_part_row_mix(d, 1, u, 1, 0, n);
         i = i + 2;
     }
-    dm_row_mix(d, 1, d, 1, 0, n);
+    detmath_part_row_mix(d, 1, d, 1, 0, n);
     if k == 0 {
         return !up;
     }
     dm_row_ln2(s, n);
-    dm_row_mix(s, if k > 0 {
+    detmath_part_row_mix(s, if k > 0 {
         k
     } else {
         -k
     }, s, 0, 0, n);
     if (k > 0) == up {
-        dm_row_mix(d, 1, s, 1, 0, n)
+        detmath_part_row_mix(d, 1, s, 1, 0, n)
     } else {
-        dm_row_mix(s, 1, d, -1, 0, n);
-        dm_row_mix(d, 0, s, 1, 0, n)
+        detmath_part_row_mix(s, 1, d, -1, 0, n);
+        detmath_part_row_mix(d, 0, s, 1, 0, n)
     }
     return k < 0;
 }
 
 // log x rounded one time; x > 0, finite and not 1
-pub fn dm_log_exact(x: f64) -> f64 {
+pub fn detmath_part_log_exact(x: f64) -> f64 {
     let mut n: i64 = 8;
     let mut y: f64 = -1.0;
     let mut minus: bool = false;
@@ -183,7 +183,7 @@ pub fn dm_log_exact(x: f64) -> f64 {
         let z: i64 = 8 * (n + 8);
         let d: i64 = __mind_alloc(4 * z);
         minus = dm_row_log(d, x, d + z, n);
-        y = dm_row_round(d, n);
+        y = detmath_part_row_round(d, n);
         __mind_free(d);
         n = 2 * n;
     }
@@ -198,14 +198,14 @@ pub fn dm_log_exact(x: f64) -> f64 {
 // rounded one time; else -1.0. x = m 2^e and |y| = v 2^-j with odd m; x^y is a whole number times a power of two
 // only for m = 1, or for y > 0 when m is a 2^j-th power and 2^j divides e. A middle has 54 bits, so m^y < 2^54.
 fn dm_pow_dyadic(x: f64, y: f64) -> f64 {
-    let mut m: i64 = dm_mantissa(__mind_f64_to_bits(x));
-    let mut e: i64 = dm_exponent(__mind_f64_to_bits(x));
+    let mut m: i64 = detmath_part_mantissa(__mind_f64_to_bits(x));
+    let mut e: i64 = detmath_part_exponent(__mind_f64_to_bits(x));
     while (m & 1) == 0 {
         m = m >> 1;
         e = e + 1;
     }
-    let mut v: i64 = dm_mantissa(__mind_f64_to_bits(y));
-    let mut j: i64 = -dm_exponent(__mind_f64_to_bits(y));
+    let mut v: i64 = detmath_part_mantissa(__mind_f64_to_bits(y));
+    let mut j: i64 = -detmath_part_exponent(__mind_f64_to_bits(y));
     while (v & 1) == 0 {
         v = v >> 1;
         j = j - 1;
@@ -265,10 +265,10 @@ fn dm_pow_dyadic(x: f64, y: f64) -> f64 {
 }
 
 // x^y rounded one time for finite x > 0 when the rounding test failed; 2^-60 < |y log x| < 746
-pub fn dm_pow_exact(x: f64, y: f64) -> f64 {
+pub fn detmath_part_pow_exact(x: f64, y: f64) -> f64 {
     let mut r: f64 = dm_pow_dyadic(x, y);
-    let v: i64 = dm_mantissa(__mind_f64_to_bits(y));
-    let e: i64 = dm_exponent(__mind_f64_to_bits(y));
+    let v: i64 = detmath_part_mantissa(__mind_f64_to_bits(y));
+    let e: i64 = detmath_part_exponent(__mind_f64_to_bits(y));
     let mut n: i64 = 8;
     while r < 0.0 {
         // |y| < 2^63, so three more limbs for log x
@@ -277,13 +277,13 @@ pub fn dm_pow_exact(x: f64, y: f64) -> f64 {
         let d: i64 = __mind_alloc(5 * z);
         let a: i64 = d + z;
         let minus: bool = dm_row_log(a, x, a + z, l);
-        dm_row_scaled(d, a, v, if e < 0 {
+        detmath_part_row_scaled(d, a, v, if e < 0 {
             e
         } else {
             0
         }, l);
         if e > 0 {
-            dm_row_mix(d, 1 << e, d, 0, 0, l)
+            detmath_part_row_mix(d, 1 << e, d, 0, 0, l)
         }
         r = dm_row_exp_round(d, minus != (y < 0.0), a, n);
         __mind_free(d);

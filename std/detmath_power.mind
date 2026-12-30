@@ -90,7 +90,7 @@ pub fn log(x: f64) -> f64 {
     return if y == t + (a + m) {
         y
     } else {
-        dm_log_exact(x)
+        detmath_part_log_exact(x)
     };
 }
 
@@ -112,8 +112,8 @@ pub fn log(x: f64) -> f64 {
 
 // 0 when y is not whole, 1 when it is odd, 2 when it is even; y is finite or infinite
 fn dm_parity(y: f64) -> i64 {
-    let v: i64 = dm_mantissa(__mind_f64_to_bits(y));
-    let e: i64 = dm_exponent(__mind_f64_to_bits(y));
+    let v: i64 = detmath_part_mantissa(__mind_f64_to_bits(y));
+    let e: i64 = detmath_part_exponent(__mind_f64_to_bits(y));
     if e >= 0 {
         return if e == 0 {
             2 - (v & 1)
@@ -140,7 +140,7 @@ fn dm_pow_special(x: f64, y: f64) -> f64 {
     if x != x || y != y {
         return canonical_qnan();
     }
-    let a: f64 = dm_signed(x, x < 0.0);
+    let a: f64 = detmath_part_signed(x, x < 0.0);
     let big: f64 = __mind_bits_to_f64(POWER_INFINITY);
     if y == big || y == -big {
         return if a == 1.0 {
@@ -156,7 +156,7 @@ fn dm_pow_special(x: f64, y: f64) -> f64 {
     } else {
         big
     };
-    return dm_signed(r, __mind_f64_to_bits(x) < 0 && dm_parity(y) == 1);
+    return detmath_part_signed(r, __mind_f64_to_bits(x) < 0 && dm_parity(y) == 1);
 }
 
 pub fn pow(x: f64, y: f64) -> f64 {
@@ -202,7 +202,7 @@ pub fn pow(x: f64, y: f64) -> f64 {
         let t: f64 = f * POWER_SPLIT;
         rh = t - (t - f);
         rm = f - rh;
-        d = dm_signed(f, f < 0.0) * (f * f * 8.673617379884035e-19 + 1.6543612251060553e-24);
+        d = detmath_part_signed(f, f < 0.0) * (f * f * 8.673617379884035e-19 + 1.6543612251060553e-24);
     } else {
         let q: i64 = b - 4604367669032910848;
         let i: i64 = (q >> 45) & 127;
@@ -249,14 +249,14 @@ pub fn pow(x: f64, y: f64) -> f64 {
     let ll: f64 = (t4 - lh) + lo;
     let v: f64 = y * lh;
     if !(v > -746.0 && v < 710.0) {
-        return dm_signed(if v > 0.0 {
+        return detmath_part_signed(if v > 0.0 {
             __mind_bits_to_f64(POWER_INFINITY)
         } else {
             0.0
         }, minus);
     }
     if v < 8.673617379884035e-19 && v > -8.673617379884035e-19 {
-        return dm_signed(1.0, minus);
+        return detmath_part_signed(1.0, minus);
     }
     // y lh = v + vl exactly
     let ty: f64 = y * POWER_SPLIT;
@@ -273,9 +273,9 @@ pub fn pow(x: f64, y: f64) -> f64 {
     let r1: f64 = r0 - wv;
     let rl: f64 = (((r0 - r1) - wv) - n * 1.288612180329833e-24) + (vl + y * ll);
     let rr: f64 = r1 + rl;
-    let u: f64 = dm_exp_kernel(__mind_f64_to_bits(nv) - 4843621399236968448, rr, (r1 - rr) + rl, dm_signed(y, y < 0.0) * d);
-    return dm_signed(if u == -1.0 {
-        dm_pow_exact(dm_signed(x, x < 0.0), y)
+    let u: f64 = detmath_part_exp_kernel(__mind_f64_to_bits(nv) - 4843621399236968448, rr, (r1 - rr) + rl, detmath_part_signed(y, y < 0.0) * d);
+    return detmath_part_signed(if u == -1.0 {
+        detmath_part_pow_exact(detmath_part_signed(x, x < 0.0), y)
     } else {
         u
     }, minus);

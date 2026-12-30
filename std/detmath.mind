@@ -30,7 +30,8 @@
 //
 // The functions stand by family in std.detmath_exp, _power, _sine, _arc, _hypot and _whole, the whole-number steps in
 // std.detmath_power_rows and std.detmath_circle, their rows of limbs in std.detmath_limbs.
-// This module gives their names on.
+// This module gives their names on. The functions that one part gives to another one are called detmath_part_..: a program
+// has no use for them, and its own names stay free.
 
 pub import std.detmath_arc;
 pub import std.detmath_circle;

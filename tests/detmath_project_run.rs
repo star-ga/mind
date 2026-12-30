@@ -117,6 +117,23 @@ fn last_line(name: &str, wanted: &str) {
     }
 }
 
+/// The parts of `std.detmath` give functions to each other. A program that has functions of the short
+/// names gets its own ones, beside the import.
+#[test]
+fn a_program_keeps_its_own_dm_get_beside_std_detmath() {
+    let source = "import std.detmath;\n\nfn dm_get(a: i64) -> i64 {\n    return a + 40;\n}\n\n\
+                  fn dm_row_set(a: i64, b: i64) -> i64 {\n    return a * b;\n}\n\n\
+                  fn main() -> i64 {\n    let y: f64 = sin(1.5) + atan2(1.0, 2.0);\n    \
+                  if y < 1.4 || y > 1.5 {\n        return 1;\n    }\n    \
+                  return dm_get(1) + dm_row_set(1, 1);\n}\n";
+    for backend in BACKENDS {
+        let status = Command::new(image("own_dm_get", source, backend))
+            .status()
+            .expect("run the image");
+        assert_eq!(status.code(), Some(42), "{backend}");
+    }
+}
+
 #[test]
 fn each_end_of_a_table_has_the_bits_of_its_row() {
     last_line("ends", "57");

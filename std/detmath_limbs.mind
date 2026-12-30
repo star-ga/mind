@@ -33,7 +33,7 @@ pub fn canonical_qnan() -> f64 {
     return __mind_bits_to_f64(9221120237041090560);
 }
 
-pub fn dm_signed(y: f64, minus: bool) -> f64 {
+pub fn detmath_part_signed(y: f64, minus: bool) -> f64 {
     return if minus {
         -y
     } else {
@@ -47,45 +47,45 @@ pub fn dm_signed(y: f64, minus: bool) -> f64 {
 // A number is a row of n + 1 limbs in memory: limb 0 is the whole part, limb i has the weight 2^(-28 i) and is below
 // 2^28. One unit is 2^(-28 n). All rows are cut toward zero.
 // ---------------------------------------------------------------------------
-pub fn dm_get(a: i64, i: i64) -> i64 {
+pub fn detmath_part_get(a: i64, i: i64) -> i64 {
     return __mind_load_i64(a + 8 * i);
 }
 
-pub fn dm_put(a: i64, i: i64, v: i64) -> i64 {
+pub fn detmath_part_put(a: i64, i: i64, v: i64) -> i64 {
     __mind_store_i64(a + 8 * i, v);
     return 0;
 }
 
 // d = d * u + a * m + c units, for u, m below 2^29 in size; nothing is lost. A negative number has a negative limb 0.
-pub fn dm_row_mix(d: i64, u: i64, a: i64, m: i64, c: i64, n: i64) -> i64 {
+pub fn detmath_part_row_mix(d: i64, u: i64, a: i64, m: i64, c: i64, n: i64) -> i64 {
     let mut k: i64 = c;
     let mut i: i64 = n;
     while i > 0 {
-        let t: i64 = dm_get(d, i) * u + dm_get(a, i) * m + k;
-        dm_put(d, i, t & 268435455);
+        let t: i64 = detmath_part_get(d, i) * u + detmath_part_get(a, i) * m + k;
+        detmath_part_put(d, i, t & 268435455);
         k = t >> 28;
         i = i - 1;
     }
-    dm_put(d, 0, dm_get(d, 0) * u + dm_get(a, 0) * m + k);
+    detmath_part_put(d, 0, detmath_part_get(d, 0) * u + detmath_part_get(a, 0) * m + k);
     return 0;
 }
 
 // d = v
-pub fn dm_row_set(d: i64, v: i64, n: i64) -> i64 {
-    dm_row_mix(d, 0, d, 0, 0, n);
-    return dm_put(d, 0, v);
+pub fn detmath_part_row_set(d: i64, v: i64, n: i64) -> i64 {
+    detmath_part_row_mix(d, 0, d, 0, 0, n);
+    return detmath_part_put(d, 0, v);
 }
 
 // a = a * b for 0 <= a, b < 2 with a below 1 or b's limb n + 1 readable; less than 2 n + 2 units are lost. a is not b.
-pub fn dm_row_times(a: i64, b: i64, n: i64) -> i64 {
+pub fn detmath_part_row_times(a: i64, b: i64, n: i64) -> i64 {
     let mut i: i64 = n;
     while i >= 0 {
-        let t: i64 = dm_get(a, i);
+        let t: i64 = detmath_part_get(a, i);
         if t != 0 {
-            dm_put(a, i, 0);
+            detmath_part_put(a, i, 0);
             // the product of the limbs just behind the last one gives its carry
-            dm_row_mix(a + 8 * i, 1, b, t, if i > 0 {
-                (t * dm_get(b, n + 1 - i)) >> 28
+            detmath_part_row_mix(a + 8 * i, 1, b, t, if i > 0 {
+                (t * detmath_part_get(b, n + 1 - i)) >> 28
             } else {
                 0
             }, n - i)
@@ -96,7 +96,7 @@ pub fn dm_row_times(a: i64, b: i64, n: i64) -> i64 {
 }
 
 // d = d / 2^b for b >= 0, cut downwards; d may be negative
-pub fn dm_row_down(d: i64, b: i64, n: i64) -> i64 {
+pub fn detmath_part_row_down(d: i64, b: i64, n: i64) -> i64 {
     let mut left: i64 = b;
     while left > 0 {
         let k: i64 = if left < 28 {
@@ -104,12 +104,12 @@ pub fn dm_row_down(d: i64, b: i64, n: i64) -> i64 {
         } else {
             28
         };
-        let mut c: i64 = dm_get(d, 0);
-        dm_put(d, 0, c >> k);
+        let mut c: i64 = detmath_part_get(d, 0);
+        detmath_part_put(d, 0, c >> k);
         let mut i: i64 = 1;
         while i <= n {
-            let t: i64 = dm_get(d, i);
-            dm_put(d, i, ((c << (28 - k)) | (t >> k)) & 268435455);
+            let t: i64 = detmath_part_get(d, i);
+            detmath_part_put(d, i, ((c << (28 - k)) | (t >> k)) & 268435455);
             c = t;
             i = i + 1;
         }
@@ -119,9 +119,9 @@ pub fn dm_row_down(d: i64, b: i64, n: i64) -> i64 {
 }
 
 // The first 53 bits of the row d, whose first limb that is not 0 is limb i. From limb 30 on only the sign is right.
-pub fn dm_row_head(d: i64, i: i64) -> f64 {
-    let mut m: i64 = (dm_get(d, i) << 28) | dm_get(d, i + 1);
-    let mut rest: i64 = dm_get(d, i + 2);
+pub fn detmath_part_row_head(d: i64, i: i64) -> f64 {
+    let mut m: i64 = (detmath_part_get(d, i) << 28) | detmath_part_get(d, i + 1);
+    let mut rest: i64 = detmath_part_get(d, i + 2);
     let mut e: i64 = -28 * (if i < 30 {
         i
     } else {
@@ -141,32 +141,32 @@ pub fn dm_row_head(d: i64, i: i64) -> f64 {
 }
 
 // d = d / m for 0 < m < 2^28; less than one unit is lost. The result says whether d is not 0.
-pub fn dm_row_divide(d: i64, m: i64, n: i64) -> bool {
+pub fn detmath_part_row_divide(d: i64, m: i64, n: i64) -> bool {
     let mut c: i64 = 0;
     let mut any: i64 = 0;
     let mut i: i64 = 0;
     while i <= n {
-        let t: i64 = (c << 28) + dm_get(d, i);
+        let t: i64 = (c << 28) + detmath_part_get(d, i);
         let q: i64 = t / m;
         c = t - q * m;
         any = any | q;
-        dm_put(d, i, q);
+        detmath_part_put(d, i, q);
         i = i + 1;
     }
     return any != 0;
 }
 
 // The f64 nearest to a, when all numbers within 2^28 units of a have the same one; else -1.
-pub fn dm_row_round(a: i64, n: i64) -> f64 {
+pub fn detmath_part_row_round(a: i64, n: i64) -> f64 {
     let mut i: i64 = 0;
-    while i <= n && dm_get(a, i) == 0 {
+    while i <= n && detmath_part_get(a, i) == 0 {
         i = i + 1;
     }
     if i + 5 > n {
         return -1.0;
     }
-    let hi: i64 = (dm_get(a, i) << 28) | dm_get(a, i + 1);
-    let lo: i64 = (dm_get(a, i + 2) << 28) | dm_get(a, i + 3);
+    let hi: i64 = (detmath_part_get(a, i) << 28) | detmath_part_get(a, i + 1);
+    let lo: i64 = (detmath_part_get(a, i + 2) << 28) | detmath_part_get(a, i + 3);
     let mut b: i64 = 28;
     while (hi >> b) != 0 {
         b = b + 1;
@@ -178,7 +178,7 @@ pub fn dm_row_round(a: i64, n: i64) -> f64 {
     if b >= 53 {
         j = i + 3;
         m = hi >> (b - 53);
-        rest = ((hi & ((1 << (b - 53)) - 1)) << 28) | dm_get(a, i + 2);
+        rest = ((hi & ((1 << (b - 53)) - 1)) << 28) | detmath_part_get(a, i + 2);
         wide = b - 25;
     } else {
         m = (hi << (53 - b)) | (lo >> (b + 3));
@@ -194,10 +194,10 @@ pub fn dm_row_round(a: i64, n: i64) -> f64 {
         } else {
             268435455
         };
-        while j < n - 1 && dm_get(a, j) == same {
+        while j < n - 1 && detmath_part_get(a, j) == same {
             j = j + 1;
         }
-        let far: i64 = dm_get(a, j) - same;
+        let far: i64 = detmath_part_get(a, j) - same;
         if j >= n - 1 && far < 2 && far > -2 {
             return -1.0;
         }
@@ -211,8 +211,8 @@ pub fn dm_row_round(a: i64, n: i64) -> f64 {
     return (m as f64) * __mind_bits_to_f64((e + 1023) << 52);
 }
 
-// The parts of an f64 from its bits b: its size is dm_mantissa(b) * 2^dm_exponent(b).
-pub fn dm_mantissa(b: i64) -> i64 {
+// The parts of an f64 from its bits b: its size is detmath_part_mantissa(b) * 2^detmath_part_exponent(b).
+pub fn detmath_part_mantissa(b: i64) -> i64 {
     let m: i64 = b & 4503599627370495;
     return if ((b >> 52) & 2047) == 0 {
         m
@@ -221,7 +221,7 @@ pub fn dm_mantissa(b: i64) -> i64 {
     };
 }
 
-pub fn dm_exponent(b: i64) -> i64 {
+pub fn detmath_part_exponent(b: i64) -> i64 {
     let e: i64 = (b >> 52) & 2047;
     return if e == 0 {
         -1074
@@ -231,17 +231,17 @@ pub fn dm_exponent(b: i64) -> i64 {
 }
 
 // The power of two that brings a > 0 to 2 .. 4, or a subnormal a below 4
-pub fn dm_unit(a: f64) -> f64 {
-    return __mind_bits_to_f64((972 - dm_exponent(__mind_f64_to_bits(a))) << 52);
+pub fn detmath_part_unit(a: f64) -> f64 {
+    return __mind_bits_to_f64((972 - detmath_part_exponent(__mind_f64_to_bits(a))) << 52);
 }
 
 // d = a * v * 2^e for 0 <= v < 2^55, e <= 0 and a * v below 2^63
-pub fn dm_row_scaled(d: i64, a: i64, v: i64, e: i64, n: i64) -> i64 {
-    dm_row_mix(d, 0, a, v >> 27, 0, n);
-    dm_row_mix(d, 134217728, a, v & 134217727, 0, n);
-    return dm_row_down(d, -e, n);
+pub fn detmath_part_row_scaled(d: i64, a: i64, v: i64, e: i64, n: i64) -> i64 {
+    detmath_part_row_mix(d, 0, a, v >> 27, 0, n);
+    detmath_part_row_mix(d, 134217728, a, v & 134217727, 0, n);
+    return detmath_part_row_down(d, -e, n);
 }
 
-pub fn dm_next(y: f64, by: i64) -> f64 {
+pub fn detmath_part_next(y: f64, by: i64) -> f64 {
     return __mind_bits_to_f64(__mind_f64_to_bits(y) + by);
 }
