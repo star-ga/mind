@@ -651,9 +651,12 @@ argument, as in `m.get(k, 0)`, and the warning `unread_argument` names it. The a
 call on the name of a type, are judged as those of `s_k(x)`.
 
 A function that declares no result tells its caller no type, and the call reads an `i64`. A call
-whose value is read is `E2001` where the type of the value is seen and such a read changes it, as in
-`fn raw(x: u64) { x }`: write `fn raw(x: u64) -> u64`. Where no line shows the type, the call gets
-the warning `value_change`: write the type, release 0.11 refuses the call. An `i64`, a `bool`, a
+whose value is read has the warning `value_change` where the type of the value is seen and such a
+read changes it, as in `fn raw(x: u8) { x }`: `raw(255) + 1` is 256, and the largest `u64` is read as
+-1. From 0.11 on the call is `E2001`. Write `fn raw(x: u8) -> u8`. A float there is `E2001` in an MLIR
+build of this release too, which has no place for it, and the native back end refuses it by name:
+write `-> f64`. `mindc test` runs it. Where no line shows the type, the call has the same warning, and
+release 0.11 refuses it: write the type. An `i64`, a `bool`, a
 text, a record and an enum are read rightly and stay. An operation of an `i64` and a narrower integer
 is an `i64` and stays: `fn g(a: i64, b: u8) { a + b }`. A function that gives an `i64` on one way and
 a narrower integer on another one gets the warning. The counter of a range with a narrower bound, the

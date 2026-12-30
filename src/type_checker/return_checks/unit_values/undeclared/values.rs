@@ -12,8 +12,6 @@ use std::cell::RefCell;
 use std::collections::BTreeMap;
 
 use super::super::Facts;
-#[cfg(feature = "cross-module-imports")]
-use super::super::{UNDECLARED, UNSEEN};
 use super::names::{Held, Names, names};
 use super::read::{Read, mentions, part_of, typed};
 use crate::ast::{BinOp, BitOp, FnDefData, Literal, Node, TypeAnn};
@@ -338,15 +336,12 @@ impl<'f, 'a: 'f> Values<'f, 'a> {
     /// The same for a function that no line of this file declares.
     #[cfg(feature = "cross-module-imports")]
     fn far(&self, callee: &str, args: &'f [Node]) -> Read {
-        use crate::project::active_module_table::function_says;
         let Some(found) = crate::type_checker::cm_lookup_fn(callee) else {
             return Read::Unseen;
         };
         let read = match &found.ret_type {
             Some(ty) => typed(self.facts, ty, &found.type_params),
-            None if function_says(callee, None, UNDECLARED) => Read::Changed(None),
-            None if function_says(callee, None, UNSEEN) => Read::Unseen,
-            None => Read::Right,
+            None => super::far(callee, None),
         };
         self.given(read, found.param_types.iter(), Some(args))
     }

@@ -4,10 +4,11 @@
 
 //! The result of a function that declares none. `fn raw(x: u64) { x }` is built, but no type of its
 //! last value reaches the call, which reads it as an `i64`: a large `u64` was below 0, and a `u8` had
-//! 64 bits. A call whose value is read is refused (E2001) where the type of the value is seen and
-//! such a read changes it. Where no line shows the type, the call gets a warning and release 0.11
-//! refuses it. An `i64`, a `bool`, a text, an enum and a record of them are read rightly and stay. A
-//! call that is a statement stays, and so does one in a place whose type is unit.
+//! 64 bits. A call whose value is read keeps the value of 0.10.8 and gets a warning, and release 0.11
+//! refuses it, where such a read changes the value or where no line shows its type. No build has a
+//! place for a float there: `unbuilt` refuses it (E2001) in front of an artifact. An `i64`, a `bool`,
+//! a text, an enum and a record of them are read rightly and stay. A call that is a statement stays,
+//! and so does one in a place whose type is unit.
 //
 // Rust today; the MIND replacement is the type pass of the self-hosted checker.
 
@@ -130,8 +131,8 @@ impl<'f> Found<'f> {
     }
 }
 
-/// Refuse each read of a function that declares no result and gives a value of another type than an
-/// `i64`, and warn where the type is not seen.
+/// Warn of each read of a function that declares no result and gives a value of another type than an
+/// `i64`, or one whose type is not seen.
 pub(super) fn check(
     facts: &Facts<'_>,
     module: &Module,
@@ -162,33 +163,51 @@ pub(super) fn check(
     }
 }
 
-/// The report of a call of `name` at `span` that gives a value with `read`.
+/// What the warning says of a float: a function that declares no result gives an `i64` in a build.
+const NO_BUILD: &str = ", which no build has a place for";
+
+/// The warning for a call of `name` at `span` that gives a value with `read`.
 fn report(name: &str, read: &Read, src: &str, file: Option<&str>, span: Span) -> Option<Pretty> {
-    let gives = "type mismatch: this call reads an `i64`, and the function";
-    Some(match read {
+    let says = match read {
         Read::Right | Read::Open => return None,
         Read::Changed(ty) => {
-            let (of, ty) = match ty {
-                Some(ty) => (format!("the type `{ty}`"), &**ty),
-                None => ("another type".to_string(), "TYPE"),
+            let of = ty.as_ref().map(|ty| format!("the type `{ty}`"));
+            let (of, ty) = (of.as_deref(), ty.as_deref());
+            let float = if ty.is_some_and(is_float) {
+                NO_BUILD
+            } else {
+                ""
             };
-            let text = format!(
-                "{gives} `{name}`, which declares no result, gives a value of {of}; write the type \
-                 of its result, `fn {name}(..) -> {ty}`, or drop the value that ends it"
-            );
-            diag_from_span(src, file, text, span, TYPE_ERR_CODE)
+            format!(
+                "`{name}`, which declares no result, gives a value of {}{float}: write the type of \
+                 its result, `fn {name}(..) -> {}`, or drop the value that ends it",
+                of.unwrap_or("another type"),
+                ty.unwrap_or("TYPE")
+            )
         }
-        Read::Unseen | Read::Generic(..) => {
-            let text = format!(
-                "this call reads an `i64`, and the function `{name}` declares no result: no line \
-                 shows the type of its value; write it, as in `fn {name}(..) -> i64`; release 0.11 \
-                 refuses it ({TYPE_ERR_CODE})"
-            );
-            let mut warning = diag_from_span(src, file, text, span, VALUE_CHANGE_CODE);
-            warning.severity = Severity::Warning;
-            warning
-        }
-    })
+        Read::Unseen | Read::Generic(..) => format!(
+            "`{name}` declares no result: no line shows the type of its value; write it, as in \
+             `fn {name}(..) -> i64`"
+        ),
+    };
+    let text = format!(
+        "this call reads an `i64`, and the function {says}; release 0.11 refuses it ({TYPE_ERR_CODE})"
+    );
+    let mut warning = diag_from_span(src, file, text, span, VALUE_CHANGE_CODE);
+    warning.severity = Severity::Warning;
+    Some(warning)
+}
+
+/// The refusals (E2001) for a built program among the reports of the type check: a float has no
+/// place in the result of a function that declares none.
+pub(crate) fn unbuilt(found: &[Pretty]) -> Vec<Pretty> {
+    let floats = found.iter().filter(|d| d.message.contains(NO_BUILD));
+    let refuse = |warning: &Pretty| Pretty {
+        code: TYPE_ERR_CODE,
+        severity: Severity::Error,
+        ..warning.clone()
+    };
+    floats.map(refuse).collect()
 }
 
 /// The module that is written before the name of the call at `span`.
@@ -198,14 +217,23 @@ fn qualifier(module: &Module, span: Span) -> Option<&str> {
     written.map(|(_, of)| of.as_str())
 }
 
+/// Is `ty` a float?
+fn is_float(ty: &str) -> bool {
+    matches!(ty, "f32" | "f64")
+}
+
 /// What a read does to the value of the function `name` of another file, written with the module `of`.
 #[cfg(feature = "cross-module-imports")]
 fn far(name: &str, of: Option<&str>) -> Read {
-    let says = |mark| crate::project::active_module_table::function_says(name, of, mark);
+    let says = |mark: &str| crate::project::active_module_table::function_says(name, of, mark);
+    let float = |ty: &&str| says(&format!("{}{ty}", super::UNDECLARED));
     match () {
         () if says(super::UNDECLARED) => Read::Changed(None),
         () if says(super::UNSEEN) => Read::Unseen,
-        () => Read::Right,
+        () => match ["f32", "f64"].into_iter().find(float) {
+            Some(ty) => Read::Changed(Some(ty.to_string())),
+            None => Read::Right,
+        },
     }
 }
 
@@ -215,18 +243,17 @@ fn far(_: &str, _: Option<&str>) -> Read {
 }
 
 /// What the importers have to know of the functions of `items`: `(f, "=")` for one that declares no
-/// result and gives a value that is misread, `(f, "~")` for one whose value has a type that is not
-/// seen, `(f, ".")` for one that gives none and surely comes back.
+/// result and gives a value that is misread, with the type behind it for a float, `(f, "~")` for one
+/// whose value has a type that is not seen, `(f, ".")` for one that gives none and surely comes back.
 #[cfg(feature = "cross-module-imports")]
 pub(super) fn marks(facts: &Facts<'_>, items: &[Node]) -> Vec<(String, String)> {
     let mark = |read: &Read| match read {
-        Read::Changed(_) => super::UNDECLARED,
-        _ => super::UNSEEN,
+        Read::Changed(Some(ty)) if is_float(ty) => format!("{}{ty}", super::UNDECLARED),
+        Read::Changed(_) => super::UNDECLARED.to_string(),
+        _ => super::UNSEEN.to_string(),
     };
     let undeclared = find(facts, items).reads.into_iter();
-    let mut marks: Vec<_> = undeclared
-        .map(|(name, read)| (name, mark(&read).to_string()))
-        .collect();
+    let mut marks: Vec<_> = undeclared.map(|(name, read)| (name, mark(&read))).collect();
     for ((owner, name), defs) in &facts.fns {
         let unit = facts.unit.contains(&(*owner, *name));
         if owner.is_empty() && unit && defs.iter().all(|def| comes_back(def)) {

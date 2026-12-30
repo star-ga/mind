@@ -13,16 +13,14 @@
 //!
 //! # Why the rules live here and not in a second copy
 //!
-//! This module does NOT re-derive "is this receiver a tracked collection" or "is
-//! this bare name a variant". Two copies of a refusal rule are two answers, and
-//! a drifted gate is worse than no gate: it either refuses a program that builds
-//! (a regression) or admits one straight into the panic it was meant to replace.
-//! So the predicates and the expression walk are DEFINED here and CALLED by
-//! `eval::lower`; where a rule cannot be lifted out of lowering (the match
-//! desugar), the gate runs the real lowering code with a thread-local refusal
-//! SINK armed. The two report sites consult the sink: armed, they record and the
-//! walk continues; absent — every real lowering — they panic exactly as before,
-//! which keeps the fail-closed backstop for a gate/lowering drift.
+//! This module does NOT re-derive "is this receiver a tracked collection" or "is this bare name a
+//! variant". Two copies of a refusal rule are two answers, and a drifted gate is worse than no gate:
+//! it either refuses a program that builds (a regression) or admits one straight into the panic it
+//! was meant to replace. So the predicates and the expression walk are DEFINED here and CALLED by
+//! `eval::lower`; where a rule cannot be lifted out of lowering (the match desugar), the gate runs
+//! the real lowering code with a thread-local refusal SINK armed. The two report sites consult the
+//! sink: armed, they record and the walk continues; absent — every real lowering — they panic exactly
+//! as before, which keeps the fail-closed backstop for a gate/lowering drift.
 //!
 //! # Why one call site is enough to make check and build agree
 //!
@@ -32,6 +30,7 @@
 //! `mindc check` and `mindc build` reach this gate through one function — they
 //! cannot disagree — and a refused build exits 1 having written no artifact.
 
+pub(crate) use super::return_checks::unit_values::unbuilt;
 #[cfg(all(feature = "std-surface", feature = "cross-module-imports"))]
 pub(crate) use super::return_checks::unit_values::units;
 mod local_enum_refusal;
