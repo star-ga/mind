@@ -13,7 +13,7 @@ import tempfile
 import time
 
 from _lang_conformance_corpus import (
-    BUILD_REFUSAL, CHECK_STATUS, CLASSES, GAP_FIELDS, TIMEOUTS, load_gaps, load_rows)
+    BUILD_REFUSAL, CHECK_STATUS, CLASSES, GAP_FIELDS, LATER, LATER_MOST, LATER_TEXT, TIMEOUTS, load_gaps, load_rows)
 from _selfhost_sources import core_limit_argv, start_child
 
 def _git(repo: pathlib.Path, *args: str) -> tuple[int, str]:
@@ -21,20 +21,32 @@ def _git(repo: pathlib.Path, *args: str) -> tuple[int, str]:
     return p.returncode, (p.stdout or b"").decode("utf-8", "replace")
 
 
-def ratchet_error(repo: pathlib.Path, rel: str, count: int) -> str:
-    """'' when `count` is not above the gap count of any committed version of `rel`, else why not."""
+def ratchet_error(repo: pathlib.Path, rel: str, count: int, later: bool = False) -> str:
+    """'' when `count` is not above the gap count of any committed version of `rel`, else why not. The rows of the class
+    LATER are counted apart (`later`): at most LATER_MOST, and not above a version that has one or that follows it. A
+    version from before the class, or of a branch without it, has none and says nothing."""
     rc, shallow = _git(repo, "rev-parse", "--is-shallow-repository")
     if rc != 0 or shallow.strip() != "false":
         return "the gap ratchet needs the full git history of this tree (no git checkout, or a shallow one)"
     rc, log = _git(repo, "log", "--format=%H", "--", rel)  # `rel` is relative to `repo`
     if rc != 0:
         return f"git log of {rel} gave exit {rc}"
-    counts = []
+    counts, behind = [], set()
     for rev in log.split():
         rc, text = _git(repo, "show", f"{rev}:./{rel}")
         if rc == 0:  # a commit that deleted the file has no version
-            counts.append((sum(1 for ln in text.splitlines() if ln and not ln.startswith("#")
-                               and ln != "\t".join(GAP_FIELDS)), rev[:12]))
+            rows = [ln.split("\t") for ln in text.splitlines() if ln and not ln.startswith("#")
+                    and ln != "\t".join(GAP_FIELDS)]
+            counts.append((sum((row[1:2] == [LATER]) == later for row in rows), rev[:12]))
+            if later and counts[-1][0]:
+                rc, after = _git(repo, "rev-list", "--ancestry-path", f"{rev}..HEAD")
+                if rc != 0:
+                    return f"git rev-list of {rev[:12]} gave exit {rc}"
+                behind |= {of[:12] for of in after.split()}
+    if later:
+        counts = [(n, rev) for n, rev in counts if n or rev in behind]
+        if count > LATER_MOST:
+            return f"{count} gaps of the class {LATER} listed, at most {LATER_MOST}: the count may never grow"
     if counts and count > min(counts)[0]:
         low, rev = min(counts)
         return f"{count} gaps listed, commit {rev} listed {low}: the count may never grow"
@@ -126,7 +138,7 @@ def measure(mindc: pathlib.Path, program: pathlib.Path, work: pathlib.Path, time
     rc, text, _ = _start([str(mindc), "check", "--no-fmt", src.name], work, timeouts["check"])
     if rc in CHECK_STATUS:
         key, code = check_key(text) if rc else ("", "-")
-        m = {"check": CHECK_STATUS[rc], "check_key": key, "code": code}
+        m = {"check": CHECK_STATUS[rc], "check_key": key, "code": code, "later": LATER_TEXT in text}
     else:
         m = {"check": "crash", "check_key": _crash("check", rc), "code": "-"}
     rc, text, _ = _start([str(mindc), "build", src.name, "--backend", "native", "--out", "image"], work,
@@ -173,7 +185,7 @@ def difference(row: dict, m: dict) -> tuple[str, str] | None:
             return "native-only-gap", "run: stdout differs"
         return None
     if m["check"] == "accept":
-        return "loose", "check accepts"
+        return (LATER, "check warns") if m.get("later") else ("loose", "check accepts")
     if row["code"] != "-" and m["code"] != row["code"]:
         return "conformance-gap", f"{m['check_key']} for {row['code']}"
     if m["build"] == "crash":

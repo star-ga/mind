@@ -1154,7 +1154,7 @@ jobs:
           MINDC_BIN=$MINDC_REL/mindc \
             python3 scripts/run_gate.py --min-asserted 297 examples/mindc_mind/lang_conformance_gate.py || fail=1
           MINDC_BIN=$MINDC_REL/mindc \
-            python3 scripts/run_gate.py --min-asserted 85 examples/mindc_mind/lang_conformance_gate.py --self-test || fail=1
+            python3 scripts/run_gate.py --min-asserted 91 examples/mindc_mind/lang_conformance_gate.py --self-test || fail=1
           exit $fail
         working-directory: ${{ github.workspace }}
 

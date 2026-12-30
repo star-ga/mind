@@ -10,9 +10,9 @@ import sys
 import tempfile
 
 from _lang_conformance_aux import (
-    FAKES, IMAGE, IMAGES, LIMITS, PLANTS, WORK, _exit_path_cases, _ratchet_cases, _safe)
+    FAKES, IMAGE, IMAGES, LIMITS, PLANTS, WORK, _exit_path_cases, _later_cases, _ratchet_cases, _safe)
 from _lang_conformance_corpus import (
-    BUILD_REFUSAL, CHECK_STATUS, GAP_FIELDS, REPO, ROW_FIELDS, TIMEOUTS, CorpusError, _tsv, load_gaps, load_rows,
+    BUILD_REFUSAL, CHECK_STATUS, GAP_FIELDS, LATER, REPO, ROW_FIELDS, TIMEOUTS, CorpusError, _tsv, load_gaps, load_rows,
     resolve_mindc)
 from _lang_conformance_judge import (
     check_key, difference, judge, measure, measure_all, refusal_key, render_status, status_fresh)
@@ -206,6 +206,11 @@ def self_test(mindc: pathlib.Path, workers: int) -> int:
              judged(run_row, measured["plant/accept"]), None),
             ("a reject row whose check accepts differs (loose)", judged(rej, measured["plant/accept"]),
              ("loose", "check accepts")),
+            ("a reject row whose check accepts with the warning of release 0.11 is of the class later, and without it loose",
+             [crashed("warns"), crashed("silent")], [(LATER, "check warns"), ("loose", "check accepts")]),
+            ("a listed row of the class later is green with its warning, red without it and red when check refuses it",
+             [_safe(lambda m=m: judge([rej], {rej["id"]: (LATER, "check warns")}, {rej["id"]: m})[0][0][0])
+              for m in (got_m["warns"], got_m["silent"], measured["plant/reject"])], [True, False, False]),
             ("a reject row with its measured code gives no difference",
              (bool(re.fullmatch(r"E\d{4}", code)), judged(dict(rej, code=code), measured["plant/reject"])),
              (True, None)),
@@ -222,7 +227,7 @@ def self_test(mindc: pathlib.Path, workers: int) -> int:
         ]
         for label, got, want in cases:
             results.append((got == want, label))
-        results += _ratchet_cases(root)
+        results += _ratchet_cases(root) + _later_cases(root)
         try:  # a crash of a planted gate run or of the loader is a red case, not a traceback
             results += _exit_path_cases(root, mindc, workers, plain, gap_line)
             status = root / "status.md"
