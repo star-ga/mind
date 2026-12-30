@@ -86,8 +86,25 @@ the rest is `x` itself.
 Sum: `5.8 u z f + 2.1 u z r + 2^-73 (f + r) + er`. The code takes `8 u z (f + r) + 2^-70 (f + r) + er`.
 Below 2^-26 `sin x` is `x`: `x^3 / 6` is less than `2^-54 x`.
 
-**Far arguments.** `dm_circle_far` takes the quarters off in whole numbers (below) and gives `r` in two parts, right to
-2^-108. The code takes `er = 2^-100`.
+**Far arguments**, `|x| >= 2^20`: `dm_circle_far`. `|x| = m 2^e` with `m < 2^53`, and a circle is `|x| / (2 pi)`. The table has
+the limbs `T_i` of `1 / (2 pi)`, `T_i` with the weight `2^(-28 i)`, and two limbs of 0 in front of `T_1`.
+
+- With `a = ceil(e / 28)` and `b = 28 a - e`, `0 <= b < 28`: the limbs in front of `T_a` have a weight that makes
+  `m 2^e T_i 2^(-28 i)` whole, so they give only whole circles and stay out. This is why the cost has nothing to do with
+  the size. The largest `e` is 971, so the last limb that is read is `T_41`.
+- The row `t` is `2^(28 a) / (2 pi) * 2^-b` from `T_a` on, seven limbs, cut: less than one unit `2^-168` is lost.
+- `m = m1 2^28 + m0`. The row `t` without its first limb is `2^28 t` less a whole number, so `d = d m1 + t m0` is `m t` up
+  to whole circles. The one part that is left out, limb 6 of `t` times `m0`, is below `2^(56 - 168)`. No product
+  leaves 64 bits: `2^28 2^25 + 2^28 2^28 + 2^29`.
+- 56 bits of the fraction give `k`, the nearest whole number of steps of pi/128, and `g`, `|g| <= 2^47`, the rest in units
+  of 2^-56 of a circle. `g = i 2^21 + g'` with `|i| <= 2^26`, and `g'` goes with the next 32 bits into one whole number `w`
+  of 53 bits: `r = 2 pi (i 2^-35 + w 2^-88)`. The cut is below `2 pi 2^-88 = 2^-85.3`.
+- `2 pi 2^-35` is kept as a head of 27 bits and a tail, so `r1 = i * head` is exact. `rl = i * tail + w * (2 pi 2^-88)` is
+  below 2^-33 and has three roundings and the constant: below `2^-84.9`.
+
+Together `r1 + rl` is within `0.45 * 2^-83`. The code takes `er = 2^-83`. `r1` is 0 or larger than `rl`, so the kernel
+splits the sum without an error. **Measured** against whole numbers of 2,600 bits: 25,523 arguments, 13,523 of them beside a
+multiple of pi/2 or pi/4 for each exponent: at most `0.34 * 2^-83`.
 
 ## `tan`
 

@@ -56,11 +56,11 @@ pub fn tan(x: f64) -> f64 {
     }
     if u <= 1.7976931348623157e308 {
         let b: i64 = dm_circle_far(x);
-        let k: i64 = dm_get(b, 0);
-        let r1: f64 = dm_get(b, 1) as f64 * 1.3877787807814457e-17;
-        let rl: f64 = dm_get(b, 2) as f64 * 1.925929944387236e-34;
+        let k: i64 = __mind_load_i64(b);
+        let h: f64 = __mind_load_i64(b + 8) as f64;
+        let l: f64 = __mind_load_i64(b + 16) as f64;
         __mind_free(b);
-        return dm_signed(dm_tangent_kernel(u, k, r1, rl, 7.888609052210118e-31), x < 0.0);
+        return dm_signed(dm_tangent_kernel(u, k, h * 1.8286475979290007e-10, h * 1.154948933609459e-19 + l * 2.030206668428513e-26, 1.0339757656912846e-25), x < 0.0);
     }
     return canonical_qnan();
 }
@@ -88,21 +88,22 @@ fn dm_sine(x: f64, shift: i64) -> f64 {
     // false for an infinity and a NaN
     if u <= 1.7976931348623157e308 {
         let b: i64 = dm_circle_far(x);
-        let k: i64 = dm_get(b, 0);
-        let r1: f64 = dm_signed(dm_get(b, 1) as f64 * 1.3877787807814457e-17, x < 0.0);
-        let rl: f64 = dm_signed(dm_get(b, 2) as f64 * 1.925929944387236e-34, x < 0.0);
+        let k: i64 = __mind_load_i64(b);
+        let h: f64 = __mind_load_i64(b + 8) as f64;
+        let l: f64 = __mind_load_i64(b + 16) as f64;
         __mind_free(b);
-        return dm_sine_kernel(x, shift, (if x < 0.0 {
-            -k
+        // the head of 27 bits has an exact product with h; half a circle more for the sine of a number below 0
+        return dm_sine_kernel(x, shift, k + shift + (if x < 0.0 && shift == 0 {
+            128
         } else {
-            k
-        }) + shift, r1, rl, 7.888609052210118e-31);
+            0
+        }), h * 1.8286475979290007e-10, h * 1.154948933609459e-19 + l * 2.030206668428513e-26, 1.0339757656912846e-25);
     }
     return canonical_qnan();
 }
 
 // sin(k pi/128 + r1 + rl), which is sin(x + shift pi/128), for |r1| <= pi/256 + 2^-20. r1 + rl is within er of the true
-// rest, |rl| is below 2^-36.
+// rest, |rl| is below 2^-33 and below |r1|, or r1 is 0.
 fn dm_sine_kernel(x: f64, shift: i64, k: i64, r1: f64, rl: f64, er: f64) -> f64 {
     let r: f64 = r1 + rl;
     let i: i64 = k & 127;

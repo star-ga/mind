@@ -166,11 +166,11 @@ mod data {
         }
     }
 
-    /// SHA-256 of the 187 rows: the sine of n pi/128 and the angles of the knots n / 16, each as a
-    /// head and a tail, and the limbs of pi/2, compared with whole numbers of 1,400 bits when they
+    /// SHA-256 of the 209 rows: the sine of n pi/128 and the angles of the knots n / 16, each as a
+    /// head and a tail, and the limbs of pi/2 and of 1 / (2 pi), compared with whole numbers of 1,400 bits when they
     /// were written. A low bit of a tail changes no result of the other tests, so the rows are
     /// compared too.
-    const ROWS: &str = "74b0d39c13bfde3a3e2a290a426114f128f8bb19ee0345e73c1a719c78a247d5";
+    const ROWS: &str = "5bcd0f0827434132ce80dc3b7a7db42085dc504dc9b94eb7454fac424986be3f";
 
     fn digest(bytes: &[u8]) -> String {
         use sha2::Digest as _;
@@ -223,12 +223,12 @@ mod data {
     fn a_table_is_data_of_the_programs_that_read_it() {
         let tables = tables();
         let bytes: usize = tables.iter().map(|(_, bytes)| bytes.len()).sum();
-        assert_eq!((tables.len(), bytes), (5, 187 * 8));
+        assert_eq!((tables.len(), bytes), (5, 209 * 8));
         let rows: Vec<u8> = tables.iter().flat_map(|(_, bytes)| bytes.clone()).collect();
         assert_eq!(digest(&rows), ROWS);
         for (call, prefixes) in [
-            ("sin(x)", &["DM_SINE", "HALF_PI"][..]),
-            ("atan2(x, x)", &["DM_KNOT", "HALF_PI"]),
+            ("sin(x)", &["DM_SINE", "CIRCLE"][..]),
+            ("atan2(x, x)", &["DM_KNOT", "CIRCLE"]),
             ("floor(x)", &[]),
         ] {
             let source = format!(

@@ -15,22 +15,31 @@ import std.detmath_limbs;
 // and tangent of such an angle are no such fractions. The bounds stand in docs/detmath-proof.md.
 // ---------------------------------------------------------------------------
 
-// pi/2 in limbs of 28 bits: the whole part, then the weights 2^-28, 2^-56, ...; limb 2 i in the low half of word i,
-// limb 2 i + 1 in the high half. 46 limbs are enough for the first precision of the largest f64.
+// Two rows of limbs of 28 bits; limb 2 i is in the low half of word i, limb 2 i + 1 in the high half. From limb 0 on
+// pi/2: the whole part, then the weights 2^-28, 2^-56, ..; 46 limbs are enough for the first precision of the largest
+// f64. From limb 46 on 1 / (2 pi): two limbs of 0, then the same weights; 41 limbs are enough for the largest f64.
 const HALF_PI_LIMBS: i64 = 46
-const HALF_PI: [i64; 23] = [41130209923039233, 29706110235758980, 16222546828919224, 58433442456277268, 33257161275964748, 68429652420629520, 14469136977223466, 24229782661510752, 44968285388548206, 39346072637318020, 71369199278933180, 31484335484162892, 65316968613198189, 69441938484130007, 20304649542917438, 22743002183093394, 37155768415860347, 3150876344764286, 47064398202419371, 20722216685490682, 52151327509887559, 48485210089113062, 23097308249275818]
+const CIRCLE: [i64; 45] = [41130209923039233, 29706110235758980, 16222546828919224, 58433442456277268, 33257161275964748, 68429652420629520, 14469136977223466, 24229782661510752, 44968285388548206, 39346072637318020, 71369199278933180, 31484335484162892, 65316968613198189, 69441938484130007, 20304649542917438, 22743002183093394, 37155768415860347, 3150876344764286, 47064398202419371, 20722216685490682, 52151327509887559, 48485210089113062, 23097308249275818, 0, 52135612958631437, 26819102213927069, 38938538367452013, 70163748090691847, 37960165420101397, 21251468802197815, 19782911234123815, 55352288548990066, 59878222596278487, 54213419881178737, 20082468446602470, 32107380968581074, 66568704736355488, 27091677671815190, 11738926167764328, 44803066588429116, 43480735687710973, 66181458568795294, 8136240683937012, 49519249723116457, 9385486090909044]
+
+// d = the limbs at .. at + n of the table as a row, divided by 2^b and cut, for 0 <= b < 28 and at + n < 90
+fn dm_circle_limbs(d: i64, at: i64, b: i64, n: i64) -> i64 {
+    let mut c: i64 = 0;
+    let mut i: i64 = 0;
+    while i <= n {
+        let t: i64 = (CIRCLE[(at + i) >> 1] >> (28 * ((at + i) & 1))) & 268435455;
+        dm_put(d, i, ((c << (28 - b)) | (t >> b)) & 268435455);
+        c = t;
+        i = i + 1;
+    }
+    return 0;
+}
 
 // d = pi/2, less than two units away: from the table, or 1 + 1/3 (1 + 2/5 (1 + 3/7 (1 + ..)))
 fn dm_circle_quarter(d: i64, n: i64) -> i64 {
-    dm_row_set(d, 0, n);
     if n < HALF_PI_LIMBS {
-        let mut i: i64 = 0;
-        while i <= n {
-            dm_put(d, i, (HALF_PI[i >> 1] >> (28 * (i & 1))) & 268435455);
-            i = i + 1;
-        }
-        return 0;
+        return dm_circle_limbs(d, 0, 0, n);
     }
+    dm_row_set(d, 0, n);
     let mut j: i64 = 28 * n + 28;
     while j > 0 {
         dm_row_mix(d, j, d, 0, 0, n);
@@ -155,22 +164,27 @@ pub fn dm_circle_sum(a: f64, p: f64, q: f64, r: f64, middle: i64) -> f64 {
     return y;
 }
 
-// |x| = k pi/128 + r with |r| < 0.0124 for |x| >= 2^20: gives a block of the caller with k, whole circles left out, then
-// r in whole numbers: r is word 1 / 2^56 + word 2 / 2^112, within 2^-108.
+// |x| = k pi/128 + r for 2^20 <= |x| < 2^1024, whole circles left out of k: a block of the caller with k in word 0, and
+// r = (word 1 + word 2 / 2^53) pi 2^-34, |word 1| <= 2^26, word 2 of 53 bits with its sign. |x| / (2 pi) is a product of
+// whole numbers; the limbs of 1 / (2 pi) that give only whole circles are left out, so each size has the same cost.
 pub fn dm_circle_far(x: f64) -> i64 {
     let u: i64 = __mind_f64_to_bits(x);
     let e: i64 = dm_exponent(u);
-    let l: i64 = 5 + dm_turn_limbs(e);
-    let b: i64 = __mind_alloc(16 * l + 32);
-    let h: i64 = b + 8 * l + 16;
-    let q: i64 = dm_circle_rest(h, b, dm_mantissa(u), e, 5, l);
-    let i: i64 = (dm_circle_first(b) * 40.743665431525205 + 0.5) as i64;
-    dm_row_down(h, 6, 5);
-    dm_row_mix(b, 1, h, -i, 0, 5);
-    dm_put(b, 1, (((dm_get(b, 0) << 28) + dm_get(b, 1)) << 28) + dm_get(b, 2));
-    dm_put(b, 2, (dm_get(b, 3) << 28) + dm_get(b, 4));
-    dm_put(b, 0, 64 * q + i);
-    return b;
+    let m: i64 = dm_mantissa(u);
+    let j: i64 = (e + 55) / 28;
+    let t: i64 = __mind_alloc(56);
+    dm_circle_limbs(t, HALF_PI_LIMBS + j, 28 * j - 28 - e, 6);
+    // d is the row t without its first limb, so it is 2^28 t up to whole circles: d = d (m / 2^28) + t (m % 2^28).
+    // Limb i of d is written after its last use as limb i + 1 of t
+    dm_row_mix(t + 8, m >> 28, t, m & 268435455, 0, 5);
+    let h: i64 = (__mind_load_i64(t + 16) << 28) | __mind_load_i64(t + 24);
+    let k: i64 = (h + 140737488355328) >> 48;
+    let g: i64 = h - (k << 48);
+    let i: i64 = (g + 1048576) >> 21;
+    __mind_store_i64(t, k);
+    __mind_store_i64(t + 8, i);
+    __mind_store_i64(t + 16, ((g - (i << 21)) << 32) | (__mind_load_i64(t + 32) << 4) | (__mind_load_i64(t + 40) >> 24));
+    return t;
 }
 
 // The sine (kind 0) or the cosine (1) of x, rounded one time. x is finite.
