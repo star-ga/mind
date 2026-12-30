@@ -49,7 +49,7 @@ HERE = pathlib.Path(__file__).parent.resolve()
 sys.path.insert(0, str(HERE))
 from _stdlib_manifest import seed_blob  # noqa: E402
 from _selfhost_sources import compiler_library, self_mode_image, start_child  # noqa: E402
-from mindfuzz_self_host import RustRef, SelfHost, note_of_elf  # noqa: E402
+from mindfuzz_self_host import OracleUnavailable, RustRef, SelfHost, note_of_elf  # noqa: E402
 from _selfhost_sources import core_limit_argv  # noqa: E402
 
 FROZEN_SEED = HERE / "testdata" / "selfhost_loop" / "stage1.elf"
@@ -300,4 +300,7 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except OracleUnavailable as e:
+        sys.exit(f"[FAIL] BLOCKED: {e}")
