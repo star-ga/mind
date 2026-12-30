@@ -391,7 +391,7 @@ def string_fail_path(direct: pathlib.Path) -> int:
     ENV["MINDC_NATIVE_ELF"] = str(direct)
     try:
         rc, err, art = build_native(BLOCK_RAW)
-        want_line = "is outside candidate native-lane-v1 (lane.type.mismatch) at line 4, column 1 of the composed user image."
+        want_line = "is outside candidate native-lane-v1 (lane.type.mismatch) in const `T` at line 4, column 1 of the composed user image."
         row("extern block then raw const: mindc build", rc == 3 and art is None and want_line in err
             and "in fn `" not in err and "in the std region" not in err, repr((rc, art is not None, err)))
         rc, err, art = build_native(BLOCK_LATER)
