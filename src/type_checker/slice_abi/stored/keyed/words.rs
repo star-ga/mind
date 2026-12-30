@@ -12,6 +12,7 @@ use super::Stores;
 use crate::ast::{Literal, Node, TypeAnn};
 use crate::diagnostics::judged;
 use crate::doc::render_type;
+use crate::eval::lower::map_methods::keyed;
 use crate::type_checker::TYPE_ERR_CODE;
 
 impl Stores<'_> {
@@ -29,6 +30,21 @@ impl Stores<'_> {
         let sure = other || !holds_a_word(found) || is_a_number(arg) && !converted;
         let (text, code) = judged(sure, text, TYPE_ERR_CODE);
         self.report(text, arg.span(), code);
+    }
+
+    /// The value of a map literal of the type `of`, where that holds floats: the same words as for
+    /// `insert`.
+    pub(in super::super) fn float_entry(&mut self, of: &TypeAnn, value: &Node, found: &Ty) {
+        let Some((_, [_, place])) = keyed(of) else {
+            return;
+        };
+        if is_float(place) && self.other_class(place, found) {
+            let (of, to) = (render_type(of), render_type(place));
+            let text = format!(
+                "a `{of}` takes a value of type `{to}`, and this value is none; write `(..) as {to}`"
+            );
+            self.report_word((value, found), Some(place), text);
+        }
     }
 
     /// Whether `arg` reads a list or a map of records with another count of fields than the record
