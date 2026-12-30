@@ -40,7 +40,7 @@ fn no_value(env: &Env) -> Fact {
     }
 }
 
-mod tail;
+pub(super) mod tail;
 
 impl Decls {
     pub(super) fn classify(&self, node: &Node, env: &Env) -> Class {
@@ -255,7 +255,7 @@ impl Decls {
                         self.bind_pattern(&arm.pattern, scrutinee.clone(), &mut arm_env);
                         match &arm.body {
                             Node::Block { stmts, .. } => self.block_fact(stmts, &arm_env, d),
-                            body => self.fact_at(body, &arm_env, d),
+                            body => self.end_fact(body, &arm_env, d),
                         }
                     })
                     .reduce(join)

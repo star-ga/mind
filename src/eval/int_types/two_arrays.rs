@@ -36,7 +36,7 @@ fn shifts(node: &Node) -> bool {
 }
 
 /// Has the value of `node` the type of its sides?
-fn calculates(node: &Node) -> bool {
+pub(super) fn calculates(node: &Node) -> bool {
     use BinOp as B;
     match node {
         Node::Binary { op, .. } => matches!(op, B::Add | B::Sub | B::Mul | B::Div | B::Mod),
@@ -52,7 +52,7 @@ pub(super) fn bare(node: &Node) -> &Node {
 }
 
 /// The two operands of `node`.
-fn operands(node: &mut Node) -> Option<[&mut Node; 2]> {
+pub(super) fn operands(node: &mut Node) -> Option<[&mut Node; 2]> {
     match node {
         Node::Binary { left, right, .. } | Node::Bitwise { left, right, .. } => {
             Some([&mut **left, &mut **right])

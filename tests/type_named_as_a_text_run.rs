@@ -183,10 +183,15 @@ fn a_list_without_a_type_is_the_one_of_std() {
     // A function of the `impl` without `self` is no method of a value.
     let without = score(sum, "vec", list).replace("len(self)", "len(k: i64)");
     assert_build("bare_without_self", &without, &[], 1);
-    // The call itself has the name of the own type: the build can not tell them apart.
-    let call =
-        score(sum, "Vec", "").replace("return r.len()", "return vec_push(vec_new(), 1).len()");
-    assert_refused("bare_call", &call, &[], &["E6009", "with its type written"]);
+    // The call itself, also in parentheses, gives the list of std: the last release refused the
+    // one and gave the method of the own type for the other.
+    for (stem, call) in [
+        ("bare_call", "vec_push(vec_new(), 1)"),
+        ("bare_parens", "(vec_push(vec_new(), 1))"),
+    ] {
+        let main = score(sum, "Vec", "").replace("return r.len()", &format!("return {call}.len()"));
+        assert_build(stem, &main, &[], 1);
+    }
 }
 
 /// `T` of an imported `pick<T>` is the type of the call: `mindc test` cut 300 to 44 where the

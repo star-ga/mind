@@ -23,8 +23,18 @@ fn text(out: &Output) -> String {
     )
 }
 
+/// The folder of the program. The tests of a binary run beside each other, so two programs of one
+/// `stem` in two tests have two folders.
+pub fn folder(stem: &str, expected: i64) -> PathBuf {
+    let test = std::thread::current();
+    let test = test.name().unwrap_or("").replace("::", "-");
+    scratch_dir("project_parity")
+        .join(test)
+        .join(format!("{stem}-{expected}"))
+}
+
 fn write(stem: &str, main: &str, modules: Modules, expected: i64) -> PathBuf {
-    let dir = scratch_dir("project_parity").join(format!("{stem}-{expected}"));
+    let dir = folder(stem, expected);
     std::fs::create_dir_all(dir.join(".git")).expect("project boundary");
     let put = |name: &str, text: &str| {
         let path = dir.join(name);

@@ -35,7 +35,7 @@ mod order;
 #[path = "compound_store_place_run/plain.rs"]
 mod plain;
 
-use common::project_parity::{assert_both, assert_build};
+use common::project_parity::{assert_both, assert_build, check};
 
 const PRELUDE: &str = "struct C { n: i64 }
 struct P { x: i64, y: i64 }
@@ -267,4 +267,51 @@ fn score() -> i64 {{ let c = C {{ n: 0 }}; let p = P {{ x: 1, y: 2 }}; p.me(c).x
          return c.n * 10 + p.x; }}"
     );
     assert_build("method", &main, &[], 123);
+}
+
+/// The warning names the variable that the program writes at the start of the place, and a place
+/// that starts with a call has none. A warning fails no test of a project.
+// Mutants: `By::Part` as a `let`; no `severity_of` in `module_lets::of_entry`.
+#[test]
+fn a_warning_names_the_variable_of_the_program() {
+    let one = [("one", "pub fn at() -> i64 { return 1; }\n")];
+    let list = "struct V { xs: array<i64> }\nfn give(v: V) -> V { return v; }\n";
+    let score = |body: &str| format!("import one;\n{list}fn score() -> i64 {{ {body} }}\n");
+    let start = "let v = V { xs: [1, 2] };";
+    for (stem, body, warns) in [
+        (
+            "named_field",
+            format!("{start} v.xs[one.at()] += 5; return v.xs[1];"),
+            true,
+        ),
+        (
+            "named_plain",
+            format!("{start} v.xs[one.at()] = 7; return v.xs[1];"),
+            true,
+        ),
+        (
+            "named_call",
+            format!("{start} give(v).xs[one.at()] += 5; return v.xs[1];"),
+            false,
+        ),
+        (
+            "named_mut",
+            format!(
+                "let mut {} v.xs[one.at()] += 5; return v.xs[1];",
+                &start[4..]
+            ),
+            false,
+        ),
+    ] {
+        let main = score(&body);
+        assert_both(stem, &main, &one, 7);
+        let (status, log) = check(stem, &main, &one);
+        assert_eq!(status, 0, "{stem}\n{log}");
+        assert!(
+            !log.contains("__mind"),
+            "{stem}: a name of the compiler\n{log}"
+        );
+        assert_eq!(log.contains("a part of `v`"), warns, "{stem}\n{log}");
+        assert_eq!(log.contains("not_mutable"), warns, "{stem}\n{log}");
+    }
 }

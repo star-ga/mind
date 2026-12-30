@@ -162,7 +162,8 @@ pub fn warned(row: &str, main: &str, files: Files, code: &str, said: &str) {
     let log = text(&check);
     assert!(check.status.success(), "{row}: check\n{log}");
     if code.is_empty() {
-        let named = ["private_item", "hidden_call"].iter();
+        // With its brackets: the folder of the program can have a name with the word.
+        let named = ["::private_item]", "::hidden_call]"].iter();
         assert!(
             !named.clone().any(|w| log.contains(w)),
             "{row}: a warning\n{log}"

@@ -6,7 +6,8 @@
 //! It has to be of the type of the result: read as another one it gives lengths and entries that
 //! are parts of addresses.
 
-use super::{Stores, Want};
+use super::addresses::is_number;
+use super::{RESULT, Stores, Want};
 use crate::ast::{Node, TypeAnn};
 use crate::doc::render_type;
 use crate::eval::int_types::generics::HOLE;
@@ -52,31 +53,41 @@ fn admits(want: &TypeAnn, found: &TypeAnn, open: &[String]) -> bool {
 impl Stores<'_> {
     /// Refuse `node`, the line that ends a way of a function, when it is a mutator of a
     /// collection that is not of the type of `want`. A receiver without a known type, and one
-    /// that is no collection, is admitted: its method is the program's own.
-    pub(super) fn check_end(&mut self, node: &Node, want: Option<Want>) {
-        let (
-            Some(want),
-            Node::MethodCall {
-                receiver, method, ..
-            },
-        ) = (want, node)
+    /// that is no collection, is admitted: its method is the program's own. Gives the place that
+    /// is still to judge: a mutator is no value of a result that is a number, and the warning
+    /// `no_value` names that way where the result is read.
+    pub(super) fn check_end<'w>(
+        &mut self,
+        node: &Node,
+        want: Option<Want<'w>>,
+    ) -> Option<Want<'w>> {
+        let place = want?;
+        let number = place.place == RESULT && is_number(place.ty);
+        let Node::MethodCall {
+            receiver, method, ..
+        } = node
         else {
-            return;
+            return want;
         };
-        if shape(want.ty).is_none() || !COLLECTION_MUTATORS.contains(&method.as_str()) {
-            return;
+        let judged = number || shape(place.ty).is_some();
+        if !judged || !COLLECTION_MUTATORS.contains(&method.as_str()) {
+            return want;
         }
-        let of = self.node(receiver, None).ann();
-        if shape(&of).is_none() || admits(want.ty, &of, &self.open) {
-            return;
+        let of = self.quiet(receiver).ann();
+        if shape(&of).is_none() || !number && admits(place.ty, &of, &self.open) {
+            return want;
+        }
+        if number {
+            return None;
         }
         let message = format!(
             "{} of type `{}` cannot hold this `{}`: the line gives the collection that takes the \
              entry; write the result on a line of its own after it",
-            want.place,
-            render_type(want.ty),
+            place.place,
+            render_type(place.ty),
             render_type(&of)
         );
         self.report(message, node.span(), TYPE_ERR_CODE);
+        want
     }
 }

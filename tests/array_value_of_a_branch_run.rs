@@ -40,6 +40,77 @@ fn two_literals_of_one_length_give_an_array() {
     }
 }
 
+/// The value of a block, of an operator on two literals and of a branch beside a name is an array
+/// too, in each place of a fixed array: the build took the name of one for a list and stopped. The
+/// rows of `lists` hold a list on one way, which is a list on the other one then: the program ended
+/// with a memory fault.
+// Mutants: `literal_length` knows no operator; it knows the ends of no branch; `names` reads the
+// name of a block by the outer name; `heap_list` leaves the name of a literal as it is.
+#[test]
+fn a_value_of_literals_is_an_array_in_each_place() {
+    let arrays = [
+        "{ [1, 2, 3] }",
+        "{ let p = [1, 2, 3]; p }",
+        "[0, 1, 2] + [1, 1, 1]",
+        "[2, 3, 4] - o",
+        "p * o",
+        "(p & [7, 7, 7]) | z",
+        "p + z + z",
+        "if k == 1 { p } else { [4, 5, 6] }",
+        "if k == 1 { let q = [1, 2, 3]; q } else { p }",
+        "if k == 1 { p + z } else { o }",
+        "if k == 1 { ABC } else { [4, 5, 6] }",
+        "b",
+    ];
+    let lists = [
+        "if k == 1 { let p: array<i64> = [1, 2, 3]; p } else { [4, 5, 6] }",
+        "if k == 1 { p } else { xs }",
+        "if k == 1 { xs } else { p }",
+        "if k == 1 { p } else { [4, 5] }",
+    ];
+    let of_array = [
+        "sum3({v})",
+        "let v = {v}; sum3(v)",
+        "let v = {v}; let w: [i64; 3] = v; sum3(w)",
+        "let v: [i64; 3] = {v}; sum3(v)",
+        "let mut v = {v}; v[1] = 2; sum3(v)",
+        "let mut v: [i64; 3] = [0, 0, 0]; v = {v}; sum3(v)",
+        "let r = R { a: {v} }; sum3(r.a)",
+    ];
+    let of_list = [
+        "sum3({v})",
+        "let v = {v}; sum3(v)",
+        "let v = {v}; let w: [i64; 3] = v; sum3(w)",
+        "let v = {v}; total(v)",
+        "let v: array<i64> = {v}; total(v)",
+        "let v = {v}; let mut t = 0; for x in v { t = t + x; } t",
+    ];
+    for (stem, values, places) in [
+        ("value_array", &arrays[..], &of_array[..]),
+        ("value_list", &lists[..], &of_list[..]),
+    ] {
+        let mut main = format!(
+            "const ABC: [i64; 3] = [1, 2, 3];\nstruct R {{ a: [i64; 3] }}\n{SUM}\
+             fn total(a: array<i64>) -> i64 {{ let mut t = 0; for x in a {{ t = t + x; }} t }}\n"
+        );
+        let mut calls = String::new();
+        for (at, value) in values.iter().enumerate() {
+            for (to, place) in places.iter().enumerate() {
+                let body = place.replace("{v}", value);
+                main += &format!(
+                    "fn r{at}_{to}(k: i64) -> i64 {{ let p = [1, 2, 3]; let o = [1, 1, 1]; \
+                     let z = [0, 0, 0]; let xs: array<i64> = [1, 2, 3]; \
+                     let b = if k == 1 {{ [1, 2, 3] }} else {{ [4, 5, 6] }}; {body} }}\n"
+                );
+                calls += &format!("if r{at}_{to}(1) != 6 {{ return {}; }}\n", at * 10 + to + 1);
+            }
+        }
+        main += &format!("fn score() -> i64 {{\n{calls}return 0;\n}}\n");
+        // `mindc test` has no operator on arrays.
+        assert_build(stem, &main, &[], 0);
+    }
+}
+
 #[test]
 fn it_is_an_argument_a_result_and_a_store() {
     let argument = format!("{SUM}fn score() -> i64 {{ let k = 2; sum3({IF}) }}\n");

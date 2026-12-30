@@ -38,7 +38,7 @@ use std::rc::Rc;
 use crate::ast::{ClosureData, FnDefData, Node, StructLitField};
 
 use super::borders::{is_struct, kept_address};
-use super::classify::{OPEN_END, lowered_args};
+use super::classify::{OPEN_END, lowered_args, tail::open_end};
 use super::facts::typed::{result_key, tail_value};
 use super::facts::{Bound, CLOSURE_RECORD, Decls, Env, Fact, Ret, join};
 use super::kinds::{By, Num};
@@ -197,17 +197,12 @@ impl Decls {
             let key = result_key(&self.keyed(name));
             out.learn(key, Fact::UNIT.marked(By::Elsewhere));
         }
-        let valued = matches!(&ret, Some(Ret::Ty(ty)) if !is_unit(&self.typed_fact(ty)));
-        if !valued || tail_value(&fd.body) {
-            let mut judged = env.clone();
-            if valued {
-                let none = Bound {
-                    fact: Fact::Never,
-                    site: None,
-                    shape: None,
-                };
-                Rc::make_mut(&mut judged).insert(OPEN_END.to_string(), none);
-            }
+        let valued = match &ret {
+            Some(Ret::Ty(ty)) => Some(self.typed_fact(ty)).filter(|of| !is_unit(of)),
+            _ => None,
+        };
+        if valued.is_none() || tail_value(&fd.body) {
+            let judged = valued.map_or_else(|| env.clone(), |of| open_end(env, of));
             if let Some((last, tail, mut at)) = self.tail_of(&fd.body, &judged) {
                 Rc::make_mut(&mut at).remove(OPEN_END);
                 self.tail_flow(name, (last, &tail), [env, &at], out);

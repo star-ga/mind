@@ -15,6 +15,7 @@
 
 use super::super::cut_numbers::named;
 use super::super::rebind::Read;
+use super::super::two_arrays::{calculates, operands};
 use super::super::ty::{HOLE, Ty, generic, is_float};
 use super::super::{Engine, Typer};
 use crate::ast::{BinOp, Literal, Node, Span, TypeAnn};
@@ -65,9 +66,9 @@ impl Typer<'_> {
         let lent = self.mixed.lent.take() == Some(*span) || kept != Read::Value;
         let ty = self.literal(literal, *span);
         let literal = matches!(ty, Ty::Is(TypeAnn::Generic { .. })) && self.fixed_value(node);
-        if literal || self.literal_of(node).is_some() || matches!(ty, Ty::Is(TypeAnn::Array { .. }))
-        {
-            self.mixed.fixed.insert(*span);
+        let length = self.literal_of(node);
+        if literal || length.is_some() || matches!(ty, Ty::Is(TypeAnn::Array { .. })) {
+            self.mixed.fixed.insert(*span, length);
         } else {
             self.mixed.fixed.remove(span);
         }
@@ -162,13 +163,44 @@ impl Typer<'_> {
         }
     }
 
-    /// The length of the literal of numbers that a new name of `value` stands for.
-    pub(in super::super) fn literal_length(&self, value: &Node) -> Option<usize> {
-        let written = || self.fixed_value(value).then(|| self.table(value)).flatten();
-        self.literal_of(value).or_else(written)
+    /// The length of the value on the stack that a new name of `value` stands for: a literal of
+    /// numbers, a name of one, an `if` or a `match` with such a value of one length on each way (the
+    /// build keeps it so, `heap_ends`), and an operator on two of them, which works by elements.
+    pub(in super::super) fn literal_length(&self, value: &mut Node) -> Option<usize> {
+        let parts = match value {
+            Node::Lit(_, span) => return self.mixed.fixed.get(span).copied().flatten(),
+            Node::ArrayLit { .. } => {
+                return self.fixed_value(value).then(|| self.table(value)).flatten();
+            }
+            value if calculates(value) => operands(value)?.into(),
+            value => Self::ends(value),
+        };
+        let mut lengths = parts.into_iter().map(|part| self.literal_length(part));
+        let first = lengths.next()??;
+        lengths.all(|length| length == Some(first)).then_some(first)
     }
 
-    /// The same for a name `value`.
+    /// Write `value`, `length` numbers on the stack, as a new list of the type `own`.
+    pub(in super::super) fn list_of_fixed(
+        &mut self,
+        value: &mut Node,
+        own: &TypeAnn,
+        length: usize,
+    ) {
+        let of = match own {
+            TypeAnn::Generic { args, .. } if !matches!(&args[..], [TypeAnn::Named(part)] if part == HOLE) => {
+                args[0].clone()
+            }
+            _ => TypeAnn::ScalarI64,
+        };
+        let length = u32::try_from(length).unwrap_or(u32::MAX);
+        let element = Box::new(of);
+        let from = TypeAnn::Array { element, length };
+        *value = self.copy_of(value, from, (own, Vec::new()), length);
+        self.changed = true;
+    }
+
+    /// The length of the literal of numbers that a name `value` stands for.
     fn literal_of(&self, value: &Node) -> Option<usize> {
         match value {
             Node::Paren(inner, _) => self.literal_of(inner),
@@ -234,9 +266,12 @@ impl Typer<'_> {
         let mut found = false;
         while let Some(end) = pending.pop() {
             match end {
-                Node::Lit(_, span) if self.mixed.fixed.contains(span) => return false,
+                Node::Lit(_, span) if self.mixed.fixed.contains_key(span) => return false,
                 Node::ArrayLit { .. } => continue,
                 _ => {}
+            }
+            if calculates(end) && self.literal_length(end).is_some() {
+                return false;
             }
             if Self::ends(end).is_empty() {
                 let known = one || matches!(end, Node::Lit(..));

@@ -236,3 +236,21 @@ fn nested_discovery_preserves_depth_first_source_order_and_lines() {
         [3, 6, 9]
     );
 }
+
+/// A `let` without `mut` whose element changes has a warning, which refuses nothing: in a project
+/// each test of the file failed by it. A wrong value still fails.
+// Mutant: no `severity_of` in `module_lets::of_entry`.
+#[test]
+fn a_warning_fails_no_test_of_a_project() {
+    for (name, wanted) in [("warned_right", 5), ("warned_wrong", 6)] {
+        let source = format!(
+            "fn first() -> i64 {{ let a: array<i64> = [1, 2]; a[0] = 5; return a[0]; }}\n\
+             #[test]\nfn stored() {{ let got: i64 = first(); assert got == {wanted}, \"stored\"; }}\n"
+        );
+        let output = run(&project(name, &source), 1);
+        let rendered = text(&output);
+        assert_eq!(output.status.success(), wanted == 5, "{rendered}");
+        assert!(rendered.contains("[not_mutable]"), "{rendered}");
+        assert!(rendered.contains("running 1 test"), "{rendered}");
+    }
+}

@@ -7,10 +7,11 @@
 //! The tree holds the place two times, so a part of it that runs code would run two times, and a
 //! nested one would double the tree at each level. Such a part gets a `let` of its own before the
 //! statement: `a[f()] += v` is `let t = f(); a[t] = a[t] + v`. The parts keep the order of the
-//! source, from left to right, and all of them run before the value. A base that `f` can change is
-//! read before it: `c.xs[f(c)] += v` stores in the list that `c.xs` was. A fixed array is no list
-//! but a part of its place, so the typer writes the place again (`int_types`). A place of names, literals
-//! and operators gets no `let`.
+//! source, from left to right, and all of them run before the value. A field or an element that `f`
+//! can change is read before it: `c.xs[f(c)] += v` stores in the list that `c.xs` was. A variable is
+//! read behind the index, and the store goes to the array that it has then. A fixed array is no list
+//! but a part of its place, so the typer writes the place again (`int_types`). A place of names,
+//! literals and operators gets no `let`.
 
 use super::{BitToken, P, ParseError};
 use crate::ast::{BinOp, Literal, Node, Span};
@@ -100,77 +101,61 @@ fn is_plain(node: &Node) -> bool {
     }
 }
 
-/// The variable at the root of `place`.
-#[cfg(feature = "std-surface")]
-fn root(place: &Node) -> Option<&String> {
-    match place {
-        Node::Lit(Literal::Ident(name), _) => Some(name),
-        Node::Paren(inner, _)
-        | Node::FieldAccess {
-            receiver: inner, ..
-        }
-        | Node::IndexAccess {
-            receiver: inner, ..
-        } => root(inner),
-        _ => None,
-    }
-}
-
-/// Does `later` assign the variable at the root of `base`?
-#[cfg(feature = "std-surface")]
-fn assigns_root(later: &Node, base: &Node) -> bool {
-    use crate::eval::operand_order::assigned::{Of, in_node};
-    root(base).is_some_and(|name| in_node(later, Of::Variable).contains(name))
-}
-
-/// The low-level profile has no block in value position.
-#[cfg(not(feature = "std-surface"))]
-fn assigns_root(_later: &Node, _base: &Node) -> bool {
-    false
-}
-
-/// Can `later`, which runs behind the place `base`, make another list or record of it? A variable
-/// changes by an assignment only, a field or an element also by a call.
-fn moves(base: &Node, later: &Node) -> bool {
-    let held = match base {
-        Node::Paren(inner, _) => return moves(inner, later),
-        Node::FieldAccess { .. } | Node::IndexAccess { .. } => !is_plain(later),
-        _ => false,
-    };
-    held || assigns_root(later, base)
-}
-
 impl Places {
-    /// Give each part of `place` that runs code a name, and the base of an index before it: the
-    /// base is read before the index, and the index before the value `right`.
-    fn name_parts(&mut self, place: &mut Node, right: &Node) {
-        self.name_in(place);
-        if let Node::IndexAccess { receiver, .. } = place {
-            if assigns_root(right, receiver) {
-                self.name(receiver);
-            }
-        }
-    }
-
-    fn name_in(&mut self, place: &mut Node) {
+    /// Give each part of `place` that runs code a name, and the base of an index before it.
+    fn name_parts(&mut self, place: &mut Node) {
         match place {
             Node::Paren(inner, _)
             | Node::Ref { inner, .. }
             | Node::FieldAccess {
                 receiver: inner, ..
-            } => self.name_in(inner),
+            } => self.name_parts(inner),
             Node::IndexAccess {
                 receiver, index, ..
             } => {
-                self.name_in(receiver);
+                self.name_parts(receiver);
                 if !is_plain(index) {
-                    if moves(receiver, index) {
-                        self.name(receiver);
-                    }
+                    self.hold(receiver);
                     self.name(index);
                 }
             }
             _ if !is_plain(place) => self.name(place),
+            _ => {}
+        }
+    }
+
+    /// Read `base`, a field or an element, before the index behind it, which can make another list
+    /// or record of it. Its own indices are read first: the place of a fixed array is written again
+    /// behind the index.
+    fn hold(&mut self, base: &mut Node) {
+        match base {
+            Node::Paren(inner, _) => self.hold(inner),
+            Node::FieldAccess { .. } | Node::IndexAccess { .. } => {
+                self.name_indices(base);
+                self.name(base);
+            }
+            _ => {}
+        }
+    }
+
+    fn name_indices(&mut self, place: &mut Node) {
+        match place {
+            Node::Paren(inner, _)
+            | Node::FieldAccess {
+                receiver: inner, ..
+            } => self.name_indices(inner),
+            Node::IndexAccess {
+                receiver, index, ..
+            } => {
+                self.name_indices(receiver);
+                let fixed = match &**index {
+                    Node::Lit(Literal::Ident(name), _) => is_part_name(name),
+                    index => matches!(index, Node::Lit(..)),
+                };
+                if !fixed {
+                    self.name(index);
+                }
+            }
             _ => {}
         }
     }
@@ -257,7 +242,7 @@ impl P<'_> {
                     .to_string(),
             ));
         }
-        self.places.name_parts(&mut place, &right);
+        self.places.name_parts(&mut place);
         let value = Box::new(op.node(place.clone(), right, span));
         Ok(match place {
             Node::IndexAccess {
