@@ -67,6 +67,8 @@ pub fn probe_sin_param(x: f64) -> i64 {
 "#;
 
 const BITS_0_0: i64 = 0; // 0.0
+/// The one NaN of `std.detmath`.
+const BITS_NAN: i64 = 0x7ff8_0000_0000_0000;
 const BITS_0_125: i64 = 0x3FC0_0000_0000_0000; // 0.125
 const BITS_0_25: i64 = 0x3FD0_0000_0000_0000; // 0.25
 
@@ -174,8 +176,9 @@ fn main() -> i64 {
     let l: i64 = same(log(10.0), log(opaque(10.0)));
     let p: i64 = same(pow(0.0 - 2.0, 0.5), pow(opaque(0.0 - 2.0), opaque(0.5)));
     let q: i64 = same(pow(2.0, 0.5), pow(opaque(2.0), opaque(0.5)));
-    let z: i64 = if pow(0.0 - 2.0, 0.5) == 0.0 { 1 } else { 0 };
-    let y: i64 = if pow(opaque(0.0 - 2.0), opaque(0.5)) == 0.0 { 1 } else { 0 };
+    let nan: f64 = canonical_qnan();
+    let z: i64 = same(pow(0.0 - 2.0, 0.5), nan);
+    let y: i64 = same(pow(opaque(0.0 - 2.0), opaque(0.5)), nan);
     return s + c * 2 + e * 4 + l * 8 + p * 16 + q * 32 + z * 64 + y * 128;
 }
 "#;
@@ -233,15 +236,16 @@ fn std_detmath_literal_calls_run_the_std_body_across_modules() {
     let Some(ran) = build_and_run("libm_name_capture_cross_module", CROSS_MODULE_SRC) else {
         return;
     };
-    // Bit 128 is the positive control (the std body returns 0.0 for
-    // `pow(-2, 0.5)` at run time). Bits 1..64: each literal-argument call has
-    // the bits of the run-time call, and `pow(-2, 0.5)` is 0.0, not a NaN.
+    // Bit 128 is the positive control (the std body returns its one NaN,
+    // 7ff8000000000000, for `pow(-2, 0.5)` at run time). Bits 1..64: each
+    // literal-argument call has the bits of the run-time call; a C library
+    // gives another NaN (fff8000000000000 on x86).
     assert_eq!(
         ran.status.code(),
         Some(255),
         "a cross-module literal call to std.detmath did not run the std body \
          (bits: sin 1, cos 2, exp 4, log 8, pow(-2,.5) 16, pow(2,.5) 32, \
-         pow(-2,.5)==0.0 64, control 128)"
+         pow(-2,.5) is the NaN of std 64, control 128)"
     );
 }
 
@@ -319,12 +323,12 @@ fn std_detmath_literal_calls_run_the_std_body_in_a_shared_library() {
         // Positive control: the std body, reached with run-time arguments.
         assert_eq!(
             pow_param(-2.0, 0.5),
-            BITS_0_0,
+            BITS_NAN,
             "std pow body (run-time arg)"
         );
         assert_eq!(
             noarg(b"probe_pow_literal"),
-            BITS_0_0,
+            BITS_NAN,
             "cross-module pow(-2, 0.5) literal call was folded to a host-libm value"
         );
         assert_eq!(

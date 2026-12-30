@@ -260,16 +260,27 @@ fn the_order_of_the_imports_changes_no_code() {
         .iter()
         .filter_map(|l| l.split(' ').next())
         .collect();
-    assert_eq!(
-        names,
-        [
-            "std.detmath",
-            "std.keccak",
-            "std.string_edit",
-            "std.string_text",
-            "std.string_utf8"
-        ]
+    let mut wanted: Vec<String> = detmath().iter().map(|(name, _)| name.clone()).collect();
+    wanted.extend(
+        ["keccak", "string_edit", "string_text", "string_utf8"].map(|m| format!("std.{m}")),
     );
+    assert_eq!(names, wanted);
+}
+
+/// std.detmath and the modules that it gives on, one file for each family: name and hash.
+fn detmath() -> Vec<(String, String)> {
+    let mut parts: Vec<(String, String)> = std::fs::read_dir(std_dir())
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter_map(|path| {
+            let name = path.file_stem()?.to_str()?.to_string();
+            let text = std::fs::read(&path).ok()?;
+            name.starts_with("detmath")
+                .then(|| (format!("std.{name}"), sha256(&text)))
+        })
+        .collect();
+    parts.sort();
+    parts
 }
 
 /// The std folder with `text` as its std.detmath.
@@ -288,10 +299,12 @@ fn the_artifact_names_the_program_and_each_module_by_its_hash() {
     let program = format!("import std.detmath;\n{PLAIN}");
     let shipped = std::fs::read(std_dir().join("detmath.mind")).unwrap();
     let built = native(&program);
-    let lines = [
-        format!("program {}", sha256(program.as_bytes())),
-        format!("std.detmath {}", sha256(&shipped)),
-    ];
+    let mut lines = vec![format!("program {}", sha256(program.as_bytes()))];
+    lines.extend(
+        detmath()
+            .iter()
+            .map(|(name, hash)| format!("{name} {hash}")),
+    );
     assert_eq!(sources(&built), lines);
     for line in &lines {
         assert!(built.stderr().contains(line), "{}", built.stderr());

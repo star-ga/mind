@@ -25,7 +25,21 @@ fn names(programs: &[&str]) -> Vec<&'static str> {
 
 #[test]
 fn a_module_comes_one_time_in_the_order_of_the_names() {
-    let expected = ["detmath", "string_edit", "string_text", "string_utf8"];
+    let expected = [
+        "detmath",
+        "detmath_arc",
+        "detmath_circle",
+        "detmath_exp",
+        "detmath_hypot",
+        "detmath_limbs",
+        "detmath_power",
+        "detmath_power_rows",
+        "detmath_sine",
+        "detmath_whole",
+        "string_edit",
+        "string_text",
+        "string_utf8",
+    ];
     for programs in [
         [
             "import std.string_edit;\nimport std.detmath;",

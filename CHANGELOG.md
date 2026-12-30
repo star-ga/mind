@@ -22,6 +22,8 @@ Programs that build with 0.10.8 and give another value or another answer. Each l
 
 **Values**
 
+- **`sin`, `cos`, `exp`, `log` and `pow` of `std.detmath` give the `f64` nearest to the true value, for every argument.** The last bit of some results moves, and `sin(1.0e22)` is -0.8522008497671888 (it was no sine at all). `atan`, `atan2`, `asin`, `acos`, `tan`, `hypot`, `floor`, `ceil`, `trunc`, `round` and `fmod` are new.
+- **A result that does not exist is a NaN in `std.detmath`: `log(-1.0)`, `sin` and `cos` of an infinity, `pow(-2.0, 0.5)`.** Each gave 0.0. The NaN has the bits 7ff8000000000000 on every machine; ask with `x != x`. `pow(-inf, 0.5)` is an infinity, as IEEE 754 says; it gave 0.0.
 - **`fn main()` without a result type ends with the status 0.** It ended with the value of its last expression: `fn main() { 5 }` gave 5. Write `fn main() -> i64` to end with the value. A number, a `bool` or a plain enum at such an end has the warning `value_change`. Behind a `;` there is no warning: `fn main() { f(9); }` ended with the value of `f(9)`. A written `0` needs no change.
 - **A function that comes to its end without a value gives 0, or an empty value, in a build and in `mindc test`, in each file of a program.** It gave the value of the last `let`, store, loop or call. The warning `no_value` names the end: write `return <value>;` there. A last call of a function without a result type that stands in another file has no warning yet.
 - **A number where a `bool` is declared is `n != 0`, on both back ends.** After `let b: bool = 4;` the comparison `b == true` is true and `b as i64` is 1; they were false and 4. The form has a warning: write `n != 0`.

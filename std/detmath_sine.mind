@@ -1,0 +1,204 @@
+// std.detmath_sine — sin, cos and tan of an f64.
+//
+// Copyright 2025-2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Write `import std.detmath;`: that module gives these names on, and its head has the rules of all of them.
+
+import std.detmath_circle;
+import std.detmath_limbs;
+
+// ---------------------------------------------------------------------------
+// Goal: the f64 nearest to the true value, for every finite x. A fast path gives the result and a bound of its error;
+// when the two ends of that interval round to different numbers, `trig_exact` decides in integer work.
+//
+// Method: x = k * pi/128 + r with |r| <= pi/256, then sin(a + r) = sin a + r cos a + (the rest, below 2^-13) with
+// a = k * pi/128. Sine and cosine of a are kept as a 27 bit head and a tail, so that head * head products are exact.
+// The bound of each step stands in docs/detmath-proof.md.
+//
+// Domain: all finite f64. sin(+-0) = +-0. A NaN or an infinity gives canonical_qnan(), made from its bits.
+// ---------------------------------------------------------------------------
+const SINE_MAGIC: f64 = 6755399441055744.0
+const SINE_SPLIT: f64 = 134217729.0
+// Row n is the sine of n pi/128, n = 0 .. 64, as a head of 27 bits and a tail; row 64 - n is the cosine. A row that is
+// out of range stops the program, so each reader says why its index is in range.
+const DM_SINE_HEAD: [f64; 65] = [0.0, 0.024541229009628296, 0.049067676067352295, 0.0735645666718483, 0.0980171412229538, 0.12241067737340927, 0.146730475127697, 0.1709618866443634, 0.19509032368659973, 0.21910124272108078, 0.24298018217086792, 0.2667127549648285, 0.2902846783399582, 0.3136817440390587, 0.3368898555636406, 0.3598950356245041, 0.3826834335923195, 0.40524131059646606, 0.4275550916790962, 0.4496113285422325, 0.4713967368006706, 0.4928981885313988, 0.5141027420759201, 0.5349976196885109, 0.5555702298879623, 0.5758081898093224, 0.5956993028521538, 0.6152315884828568, 0.6343932822346687, 0.6531728431582451, 0.6715589538216591, 0.6895405426621437, 0.7071067839860916, 0.724247083067894, 0.7409511283040047, 0.7572088465094566, 0.7730104550719261, 0.7883464246988297, 0.8032075315713882, 0.8175848126411438, 0.8314696103334427, 0.8448535650968552, 0.8577286079525948, 0.8700869902968407, 0.881921261548996, 0.89322429895401, 0.9039892926812172, 0.9142097532749176, 0.9238795340061188, 0.9329928010702133, 0.9415440633893013, 0.9495281800627708, 0.9569403380155563, 0.9637760668992996, 0.9700312539935112, 0.975702129304409, 0.9807852804660797, 0.9852776452898979, 0.9891765117645264, 0.992479532957077, 0.9951847270131111, 0.9972904548048973, 0.9987954571843147, 0.99969881772995, 1.0]
+const DM_SINE_TAIL: [f64; 65] = [0.0, -4.86716007866703e-10, -1.73993428066692e-09, -3.0721808735896747e-09, -8.933931943925231e-10, -2.17419307274153e-09, -6.723352393079466e-10, 2.11593782304333e-09, -1.6704714635970276e-09, -2.5642109828015594e-09, -2.267604029973601e-09, 2.5100698951143493e-09, -1.0854958232817764e-09, -3.6401672086462553e-09, -2.1714205437931685e-09, 9.104840594196358e-10, -1.2272297167969305e-09, 3.408523806455356e-09, 1.7511858723971386e-09, 1.1123740866185603e-09, 2.5327024777090787e-11, 3.698385263679667e-09, 2.117301621613225e-09, 1.9858631588768625e-10, 3.1316398834342372e-09, 1.6085229435682382e-09, 1.6402795653908646e-09, 2.097770094996632e-09, 1.9289767665257186e-09, -2.044683225857188e-10, 1.0253593124906111e-09, 2.07492321734134e-09, -2.799544089368687e-09, -1.1642706099252442e-10, -2.9490455780138364e-09, -2.972086946020274e-12, -1.7091891561324527e-09, 2.9277766111302583e-09, -9.074333482222969e-11, 5.10439897676796e-10, 1.969102549090507e-09, 1.5285190968535246e-10, 2.047677312822192e-09, 8.118707509276831e-10, 2.7993590580330696e-09, 2.2415053105767914e-09, 4.4222613798268475e-10, 2.428613052095952e-09, -1.4948320182858793e-09, -2.2354744301594333e-09, 1.7937194783636813e-09, 5.302658236900768e-10, -2.283347470513421e-09, -1.103859754895567e-09, -7.989672073471877e-10, 7.341195173607864e-10, -6.284926278788017e-11, -2.9009566739271534e-09, -1.7997453937358263e-09, 1.6416329717895797e-09, -3.409142282571162e-10, 1.8737929077859877e-09, -9.791423350684316e-10, 9.662542689438906e-10, 0.0]
+
+pub fn sin(x: f64) -> f64 {
+    return dm_sine(x, 0);
+}
+
+pub fn cos(x: f64) -> f64 {
+    return dm_sine(x, 64);
+}
+
+// NaN for infinities; tan(+-0) = +-0.
+pub fn tan(x: f64) -> f64 {
+    let u: f64 = if x < 0.0 {
+        -x
+    } else {
+        x
+    };
+    if u < 1048576.0 {
+        // x + x^3/3 rounds to x
+        if u < 7.450580596923828e-9 {
+            return x;
+        }
+        let v: f64 = x * 40.74366543152521 + SINE_MAGIC;
+        let n: f64 = v - SINE_MAGIC;
+        let r0: f64 = x - n * 0.024543692357838154;
+        let w: f64 = n * 2.4833210487962276e-10;
+        let r1: f64 = r0 - w;
+        let rl: f64 = ((r0 - r1) - w) - n * 9.567553118338696e-19;
+        return dm_tangent_kernel(x, __mind_f64_to_bits(v), r1, rl, u * 9.860761315262648e-32);
+    }
+    if u <= 1.7976931348623157e308 {
+        let b: i64 = dm_circle_far(x);
+        let k: i64 = dm_get(b, 0);
+        let r1: f64 = dm_get(b, 1) as f64 * 1.3877787807814457e-17;
+        let rl: f64 = dm_get(b, 2) as f64 * 1.925929944387236e-34;
+        __mind_free(b);
+        return dm_signed(dm_tangent_kernel(u, k, r1, rl, 7.888609052210118e-31), x < 0.0);
+    }
+    return canonical_qnan();
+}
+
+// sin(x + shift pi/128) for shift 0 and 64.
+fn dm_sine(x: f64, shift: i64) -> f64 {
+    let u: f64 = if x < 0.0 {
+        -x
+    } else {
+        x
+    };
+    if u < 1048576.0 {
+        // x - x^3/6 rounds to x
+        if u < 1.4901161193847656e-8 && shift == 0 {
+            return x;
+        }
+        let v: f64 = x * 40.74366543152521 + SINE_MAGIC;
+        let n: f64 = v - SINE_MAGIC;
+        let r0: f64 = x - n * 0.024543692357838154;
+        let w: f64 = n * 2.4833210487962276e-10;
+        let r1: f64 = r0 - w;
+        let rl: f64 = ((r0 - r1) - w) - n * 9.567553118338696e-19;
+        return dm_sine_kernel(x, shift, __mind_f64_to_bits(v) + shift, r1, rl, u * 9.860761315262648e-32);
+    }
+    // false for an infinity and a NaN
+    if u <= 1.7976931348623157e308 {
+        let b: i64 = dm_circle_far(x);
+        let k: i64 = dm_get(b, 0);
+        let r1: f64 = dm_signed(dm_get(b, 1) as f64 * 1.3877787807814457e-17, x < 0.0);
+        let rl: f64 = dm_signed(dm_get(b, 2) as f64 * 1.925929944387236e-34, x < 0.0);
+        __mind_free(b);
+        return dm_sine_kernel(x, shift, (if x < 0.0 {
+            -k
+        } else {
+            k
+        }) + shift, r1, rl, 7.888609052210118e-31);
+    }
+    return canonical_qnan();
+}
+
+// sin(k pi/128 + r1 + rl), which is sin(x + shift pi/128), for |r1| <= pi/256 + 2^-20. r1 + rl is within er of the true
+// rest, |rl| is below 2^-36.
+fn dm_sine_kernel(x: f64, shift: i64, k: i64, r1: f64, rl: f64, er: f64) -> f64 {
+    let r: f64 = r1 + rl;
+    let i: i64 = k & 127;
+    let sg: f64 = if i >= 64 {
+        -1.0
+    } else {
+        1.0
+    };
+    // the sine of pi - a is the sine of a
+    let ia: i64 = if i > 64 {
+        128 - i
+    } else {
+        i
+    };
+    // 0 <= ia <= 64: both rows are in range
+    let fh: f64 = DM_SINE_HEAD[ia];
+    let fl: f64 = DM_SINE_TAIL[ia];
+    let gh: f64 = sg * DM_SINE_HEAD[64 - ia];
+    let gl: f64 = sg * DM_SINE_TAIL[64 - ia];
+    let tr: f64 = r * SINE_SPLIT;
+    let rh: f64 = tr - (tr - r);
+    let rm: f64 = (r - rh) + ((r1 - r) + rl);
+    let a: f64 = rh * gh;
+    let t: f64 = fh + a;
+    let e: f64 = (fh - t) + a;
+    let z: f64 = r * r;
+    let cp: f64 = z * (-0.5 + z * (0.041666666666666664 - z * 0.001388888888888889));
+    let sp: f64 = z * (-0.16666666666666666 + z * (0.008333333333333333 - z * 0.0001984126984126984));
+    let f: f64 = fh + fl;
+    let g: f64 = gh + gl;
+    let w: f64 = ((e + fl) + (rh * gl + rm * g)) + (f * cp + (r * g) * sp);
+    let u: f64 = if r < 0.0 {
+        -r
+    } else {
+        r
+    };
+    let m: f64 = (fh + u) * (z * 8.881784197001252e-16 + 8.470329472543003e-22) + er;
+    let y: f64 = t + (w - m);
+    if y != t + (w + m) {
+        return trig_exact(shift >> 6, x);
+    }
+    return if (k & 128) != 0 {
+        -y
+    } else {
+        y
+    };
+}
+
+// tan(k pi/128 + r1 + rl), which is tan(x): sine over cosine, both as a head and a tail, with one division. k, r1, rl
+// and er as in dm_sine_kernel.
+fn dm_tangent_kernel(x: f64, k: i64, r1: f64, rl: f64, er: f64) -> f64 {
+    let r: f64 = r1 + rl;
+    let i: i64 = k & 127;
+    let sg: f64 = if i >= 64 {
+        -1.0
+    } else {
+        1.0
+    };
+    let ia: i64 = if i > 64 {
+        128 - i
+    } else {
+        i
+    };
+    // 0 <= ia <= 64: both rows are in range
+    let fh: f64 = DM_SINE_HEAD[ia];
+    let fl: f64 = DM_SINE_TAIL[ia];
+    let gh: f64 = sg * DM_SINE_HEAD[64 - ia];
+    let gl: f64 = sg * DM_SINE_TAIL[64 - ia];
+    let tr: f64 = r * SINE_SPLIT;
+    let rh: f64 = tr - (tr - r);
+    let rm: f64 = (r - rh) + ((r1 - r) + rl);
+    let z: f64 = r * r;
+    let cp: f64 = z * (-0.5 + z * (0.041666666666666664 - z * 0.001388888888888889));
+    let sp: f64 = z * (-0.16666666666666666 + z * (0.008333333333333333 - z * 0.0001984126984126984));
+    let f: f64 = fh + fl;
+    let g: f64 = gh + gl;
+    // sine = sh + sl, cosine = ch + cl
+    let a: f64 = rh * gh;
+    let sh: f64 = fh + a;
+    let sl: f64 = ((((fh - sh) + a) + fl) + (rh * gl + rm * g)) + (f * cp + (r * g) * sp);
+    let b: f64 = rh * fh;
+    let ch: f64 = gh - b;
+    let cl: f64 = ((((gh - ch) - b) + gl) - (rh * fl + rm * f)) + (g * cp - (r * f) * sp);
+    let n: f64 = 1.0 / (ch + cl);
+    let q: f64 = (sh + sl) * n;
+    let tq: f64 = q * SINE_SPLIT;
+    let qh: f64 = tq - (tq - q);
+    let tc: f64 = ch * SINE_SPLIT;
+    let cc: f64 = tc - (tc - ch);
+    let c: f64 = (((sh - qh * cc) - qh * (ch - cc)) + (sl - qh * cl)) * n;
+    let qa: f64 = dm_signed(q, q < 0.0);
+    let na: f64 = dm_signed(n, n < 0.0);
+    let m: f64 = qa * (z * 3.552713678800501e-15 + 8.470329472543003e-22) + na * (1.0 + qa) * er;
+    let lo: f64 = qh + (c - m);
+    if lo != qh + (c + m) {
+        return dm_tangent_exact(x);
+    }
+    return lo;
+}

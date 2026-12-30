@@ -1,0 +1,111 @@
+// std.detmath_hypot — sqrt(x^2 + y^2) of two f64.
+//
+// Copyright 2025-2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Write `import std.detmath;`: that module gives these names on, and its head has the rules of all of them.
+
+import std.detmath_limbs;
+
+const HYPOT_SPLIT: f64 = 134217729.0
+
+// sqrt(x^2 + y^2) without overflow in between, the f64 nearest to it; +inf if one argument is infinite, also beside a
+// NaN. The bound of the first step and the whole-number step stand in docs/detmath-proof.md.
+pub fn hypot(x: f64, y: f64) -> f64 {
+    let u: f64 = if x < 0.0 {
+        -x
+    } else {
+        x
+    };
+    let v: f64 = if y < 0.0 {
+        -y
+    } else {
+        y
+    };
+    // false for a NaN and an infinity on either side
+    if u < 3.273390607896142e150 && v < 3.273390607896142e150 && (u > 3.4395525670743494e-136 || v > 3.4395525670743494e-136) {
+        return dm_hypot_near(u, v);
+    }
+    return dm_hypot_far(u, v);
+}
+
+// sqrt(u^2 + v^2) with 53 bits for u, v >= 0, the larger one between 2^-474 and 2^500. No order of the two is needed.
+fn dm_hypot_near(u: f64, v: f64) -> f64 {
+    let tu: f64 = u * HYPOT_SPLIT;
+    let uh: f64 = tu - (tu - u);
+    let tv: f64 = v * HYPOT_SPLIT;
+    let vh: f64 = tv - (tv - v);
+    let uu: f64 = uh * uh;
+    let vv: f64 = vh * vh;
+    let sh: f64 = uu + vv;
+    let t: f64 = sh - uu;
+    let sl: f64 = ((uu - (sh - t)) + (vv - t)) + ((u - uh) * (u + uh) + (v - vh) * (v + vh));
+    let h: f64 = sqrt(sh + sl);
+    let th: f64 = h * HYPOT_SPLIT;
+    let hh: f64 = th - (th - h);
+    let r: f64 = (sh - hh * hh) + (sl - (h - hh) * (h + hh));
+    let c: f64 = r / (h + h);
+    let m: f64 = h * 5.293955920339377e-23;
+    let z: f64 = h + (c - m);
+    return if z == h + (c + m) {
+        z
+    } else {
+        dm_hypot_exact(u, v, z)
+    };
+}
+
+// The rest: infinities, NaN, two zeros, and sizes whose squares leave the range.
+fn dm_hypot_far(u: f64, v: f64) -> f64 {
+    let s: f64 = u + v;
+    if u > 1.7976931348623157e308 || v > 1.7976931348623157e308 {
+        return __mind_bits_to_f64(9218868437227405312);
+    }
+    if s != s {
+        return canonical_qnan();
+    }
+    if s == 0.0 {
+        return 0.0;
+    }
+    let g: f64 = if s > 1.0 {
+        2.409919865102884e-181
+    } else {
+        4.149515568880993e180
+    };
+    let z: f64 = dm_hypot_near(u * g, v * g);
+    // 2^-422 stands for 2^-1022 here
+    if s > 1.0 || z >= 9.232978617785736e-128 {
+        return z / g;
+    }
+    // a subnormal result: z cut to the step 2^-1074, which is 2^-474 here
+    let b: i64 = __mind_f64_to_bits(z);
+    return dm_hypot_exact(u, v, __mind_bits_to_f64((dm_mantissa(b) - 1) >> (-474 - dm_exponent(b))));
+}
+
+// sqrt(u^2 + v^2) when it is lo or the next f64 after lo, by the sign of a^2 + b^2 - M^2 with the larger side a, the
+// other side b and the middle M of the two. In units of half a last place of lo the difference is below 2^58, so whole
+// numbers of 64 bits hold it although the squares run over. A tie goes to the even one.
+fn dm_hypot_exact(u: f64, v: f64, lo: f64) -> f64 {
+    let a: i64 = __mind_f64_to_bits(if u < v {
+        v
+    } else {
+        u
+    });
+    let b: i64 = __mind_f64_to_bits(if u < v {
+        u
+    } else {
+        v
+    });
+    let l: i64 = __mind_f64_to_bits(lo);
+    let e: i64 = dm_exponent(l) - 1;
+    let m: i64 = 2 * dm_mantissa(l) + 1;
+    let n: i64 = dm_mantissa(a) << (dm_exponent(a) - e);
+    // b = (p 2^s + r) / 2^s units with r < 2^s; b^2 cut to whole units is below
+    let s: i64 = e + 1 - dm_exponent(b);
+    let w: i64 = 2 * dm_mantissa(b);
+    let p: i64 = w >> s;
+    let r: i64 = w - (p << s);
+    let d: i64 = p * p + ((2 * p * r + ((r * r) >> s)) >> s) - (m - n) * (m + n);
+    let up: bool = d > 0 || (d == 0 && (r != 0 || (m & 2) != 0));
+    return __mind_bits_to_f64(l + (up as i64));
+}

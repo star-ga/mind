@@ -1,0 +1,245 @@
+// std.detmath_limbs — The whole-number step of the functions of std.detmath: rows of limbs of 28 bits, and the roundings that they decide.
+//
+// Copyright 2025-2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Write `import std.detmath;`: that module gives these names on, and its head has the rules of all of them.
+
+// ---------------------------------------------------------------------------
+// Value-oracle KATs.
+//
+// The runnable known-answer tests for this surface live in the self-contained
+// native driver `examples/detmath_kat/main.mind` (built and run with
+// `mindc run`), which asserts each function against CPython-`math`-verified
+// reference values within the per-function ulp bound documented above.
+//
+// They are NOT written as in-module `[test]` functions: the `mindc 0.10.2`
+// `[test]` interpreter mis-evaluates an f64 comparison inside a function body
+// (it takes the then-branch unconditionally), so every function here would
+// return via its leading `if x != x { return x; }` guard and a `[test]` check
+// would pass vacuously — a false green.  The native backend evaluates the same
+// f64 branches correctly, so the KAT gate is build-and-run, not interpreted.
+// deferred: fold the KATs back in as `[test]` functions once the Phase-B
+// interpreter evaluates f64 branch conditions — upgrade path: add `[test]`
+// wrappers here and delete the duplicated bodies in the example driver (which
+// also unblocks once roadmap 17.1 lets the driver `import std.detmath`).
+
+pub fn canonical_qnan() -> f64 {
+    // 0x7FF8000000000000 — the MIND-canonical quiet NaN, pinned so a NaN result
+    // is byte-identical on every substrate (the default qNaN sign/payload
+    // differs: x86 sets the sign bit, ARM does not). Built from its exact bit
+    // pattern via the same-width `__mind_bits_to_f64` reinterpret.
+    return __mind_bits_to_f64(9221120237041090560);
+}
+
+pub fn dm_signed(y: f64, minus: bool) -> f64 {
+    return if minus {
+        -y
+    } else {
+        y
+    };
+}
+
+// ---------------------------------------------------------------------------
+// The accurate path: integer work whose precision grows until the result is decided.
+//
+// A number is a row of n + 1 limbs in memory: limb 0 is the whole part, limb i has the weight 2^(-28 i) and is below
+// 2^28. One unit is 2^(-28 n). All rows are cut toward zero.
+// ---------------------------------------------------------------------------
+pub fn dm_get(a: i64, i: i64) -> i64 {
+    return __mind_load_i64(a + 8 * i);
+}
+
+pub fn dm_put(a: i64, i: i64, v: i64) -> i64 {
+    __mind_store_i64(a + 8 * i, v);
+    return 0;
+}
+
+// d = d * u + a * m + c units, for u, m below 2^29 in size; nothing is lost. A negative number has a negative limb 0.
+pub fn dm_row_mix(d: i64, u: i64, a: i64, m: i64, c: i64, n: i64) -> i64 {
+    let mut k: i64 = c;
+    let mut i: i64 = n;
+    while i > 0 {
+        let t: i64 = dm_get(d, i) * u + dm_get(a, i) * m + k;
+        dm_put(d, i, t & 268435455);
+        k = t >> 28;
+        i = i - 1;
+    }
+    dm_put(d, 0, dm_get(d, 0) * u + dm_get(a, 0) * m + k);
+    return 0;
+}
+
+// d = v
+pub fn dm_row_set(d: i64, v: i64, n: i64) -> i64 {
+    dm_row_mix(d, 0, d, 0, 0, n);
+    return dm_put(d, 0, v);
+}
+
+// a = a * b for 0 <= a, b < 2 with a below 1 or b's limb n + 1 readable; less than 2 n + 2 units are lost. a is not b.
+pub fn dm_row_times(a: i64, b: i64, n: i64) -> i64 {
+    let mut i: i64 = n;
+    while i >= 0 {
+        let t: i64 = dm_get(a, i);
+        dm_put(a, i, 0);
+        // the product of the limbs just behind the last one gives its carry
+        dm_row_mix(a + 8 * i, 1, b, t, if i > 0 {
+            (t * dm_get(b, n + 1 - i)) >> 28
+        } else {
+            0
+        }, n - i);
+        i = i - 1;
+    }
+    return 0;
+}
+
+// d = d / 2^b for b >= 0, cut downwards; d may be negative
+pub fn dm_row_down(d: i64, b: i64, n: i64) -> i64 {
+    let mut left: i64 = b;
+    while left > 0 {
+        let k: i64 = if left < 28 {
+            left
+        } else {
+            28
+        };
+        let mut c: i64 = dm_get(d, 0);
+        dm_put(d, 0, c >> k);
+        let mut i: i64 = 1;
+        while i <= n {
+            let t: i64 = dm_get(d, i);
+            dm_put(d, i, ((c << (28 - k)) | (t >> k)) & 268435455);
+            c = t;
+            i = i + 1;
+        }
+        left = left - k;
+    }
+    return 0;
+}
+
+// The first 53 bits of the row d, whose first limb that is not 0 is limb i. From limb 30 on only the sign is right.
+pub fn dm_row_head(d: i64, i: i64) -> f64 {
+    let mut m: i64 = (dm_get(d, i) << 28) | dm_get(d, i + 1);
+    let mut rest: i64 = dm_get(d, i + 2);
+    let mut e: i64 = -28 * (if i < 30 {
+        i
+    } else {
+        30
+    }) - 28;
+    while m < 4503599627370496 {
+        rest = rest * 2;
+        m = 2 * m + (rest >> 28);
+        rest = rest & 268435455;
+        e = e - 1;
+    }
+    while m >= 9007199254740992 {
+        m = m >> 1;
+        e = e + 1;
+    }
+    return m as f64 * __mind_bits_to_f64((e + 1023) << 52);
+}
+
+// d = d / m for 0 < m < 2^28; less than one unit is lost. The result says whether d is not 0.
+pub fn dm_row_divide(d: i64, m: i64, n: i64) -> bool {
+    let mut c: i64 = 0;
+    let mut any: i64 = 0;
+    let mut i: i64 = 0;
+    while i <= n {
+        let t: i64 = (c << 28) + dm_get(d, i);
+        let q: i64 = t / m;
+        c = t - q * m;
+        any = any | q;
+        dm_put(d, i, q);
+        i = i + 1;
+    }
+    return any != 0;
+}
+
+// The f64 nearest to a, when all numbers within 2^28 units of a have the same one; else -1.
+pub fn dm_row_round(a: i64, n: i64) -> f64 {
+    let mut i: i64 = 0;
+    while i <= n && dm_get(a, i) == 0 {
+        i = i + 1;
+    }
+    if i + 5 > n {
+        return -1.0;
+    }
+    let hi: i64 = (dm_get(a, i) << 28) | dm_get(a, i + 1);
+    let lo: i64 = (dm_get(a, i + 2) << 28) | dm_get(a, i + 3);
+    let mut b: i64 = 28;
+    while (hi >> b) != 0 {
+        b = b + 1;
+    }
+    let mut m: i64 = 0;
+    let mut rest: i64 = 0;
+    let mut wide: i64 = 0;
+    let mut j: i64 = i + 4;
+    if b >= 53 {
+        j = i + 3;
+        m = hi >> (b - 53);
+        rest = ((hi & ((1 << (b - 53)) - 1)) << 28) | dm_get(a, i + 2);
+        wide = b - 25;
+    } else {
+        m = (hi << (53 - b)) | (lo >> (b + 3));
+        rest = lo & ((1 << (b + 3)) - 1);
+        wide = b + 3;
+    }
+    let half: i64 = 1 << (wide - 1);
+    let mut above: bool = rest > half;
+    if rest == half || rest == half - 1 {
+        // beside the middle: the next limb that is not all 0 (not all 1) decides, if it is above the error
+        let same: i64 = if rest == half {
+            0
+        } else {
+            268435455
+        };
+        while j < n - 1 && dm_get(a, j) == same {
+            j = j + 1;
+        }
+        let far: i64 = dm_get(a, j) - same;
+        if j >= n - 1 && far < 2 && far > -2 {
+            return -1.0;
+        }
+        above = rest == half;
+    }
+    if above {
+        m = m + 1;
+    }
+    // the first bit of m has the weight 2^(b - 1 - 28 (i + 1))
+    let e: i64 = b - 1 - 28 * (i + 1) - 52;
+    return (m as f64) * __mind_bits_to_f64((e + 1023) << 52);
+}
+
+// The parts of an f64 from its bits b: its size is dm_mantissa(b) * 2^dm_exponent(b).
+pub fn dm_mantissa(b: i64) -> i64 {
+    let m: i64 = b & 4503599627370495;
+    return if ((b >> 52) & 2047) == 0 {
+        m
+    } else {
+        m + 4503599627370496
+    };
+}
+
+pub fn dm_exponent(b: i64) -> i64 {
+    let e: i64 = (b >> 52) & 2047;
+    return if e == 0 {
+        -1074
+    } else {
+        e - 1075
+    };
+}
+
+// The power of two that brings a > 0 to 2 .. 4, or a subnormal a below 4
+pub fn dm_unit(a: f64) -> f64 {
+    return __mind_bits_to_f64((972 - dm_exponent(__mind_f64_to_bits(a))) << 52);
+}
+
+// d = a * v * 2^e for 0 <= v < 2^55, e <= 0 and a * v below 2^63
+pub fn dm_row_scaled(d: i64, a: i64, v: i64, e: i64, n: i64) -> i64 {
+    dm_row_mix(d, 0, a, v >> 27, 0, n);
+    dm_row_mix(d, 134217728, a, v & 134217727, 0, n);
+    return dm_row_down(d, -e, n);
+}
+
+pub fn dm_next(y: f64, by: i64) -> f64 {
+    return __mind_bits_to_f64(__mind_f64_to_bits(y) + by);
+}

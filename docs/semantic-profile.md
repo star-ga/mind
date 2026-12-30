@@ -63,21 +63,21 @@ An operator or a tensor operation has one row for each operand class, thus it ca
 
 | target | works | refused | not supported | no test | all |
 |---|---|---|---|---|---|
-| check | 212 | 85 | 39 | 281 | 617 |
-| check-mind | 195 | 65 | 76 | 281 | 617 |
-| native-x86-64 | 157 | 127 | 58 | 275 | 617 |
-| mlir-x86-64 | 68 | 0 | 141 | 408 | 617 |
-| mlir-arm64 | 65 | 0 | 141 | 411 | 617 |
-| interpreter | 17 | 0 | 101 | 499 | 617 |
-| all | 714 | 277 | 556 | 2155 | 3702 |
+| check | 212 | 85 | 39 | 292 | 628 |
+| check-mind | 195 | 65 | 76 | 292 | 628 |
+| native-x86-64 | 158 | 126 | 58 | 286 | 628 |
+| mlir-x86-64 | 68 | 0 | 141 | 419 | 628 |
+| mlir-arm64 | 65 | 0 | 141 | 422 | 628 |
+| interpreter | 17 | 0 | 101 | 510 | 628 |
+| all | 715 | 276 | 556 | 2221 | 3768 |
 
 ## Totals by profile
 
 | profile | works | refused | not supported | no test | all |
 |---|---|---|---|---|---|
-| strict-int | 628 | 214 | 480 | 1732 | 3054 |
+| strict-int | 625 | 213 | 480 | 1742 | 3060 |
 | q16 | 8 | 4 | 0 | 90 | 102 |
-| float-strict | 78 | 56 | 67 | 303 | 504 |
+| float-strict | 82 | 56 | 67 | 359 | 564 |
 | relaxed | 0 | 3 | 9 | 30 | 42 |
 
 ## control/
@@ -332,7 +332,7 @@ No cell works and none is refused: mlir-x86-64, mlir-arm64, interpreter.
 | `lex_ws_crlf` | strict-int | lex_ws_crlf | works | works | works |
 | `lex_ws_many_spaces` | strict-int | lex_ws_many_spaces | works | works | works |
 | `lex_ws_tabs` | strict-int | lex_ws_tabs | works | works | works |
-| `std_core` | strict-int | core `assert` without an import | works | works | `lane.source.assert`* |
+| `std_core` | strict-int | core `assert` without an import | works | works | works |
 | `std_io_import` | strict-int | import of the std.io module | works | works | works |
 | `std_map` | strict-int | import of the std.map module | works | works | works |
 | `std_math` | strict-int | math `abs` without an import | works | refused* | works |
@@ -478,12 +478,12 @@ No test on any target: `isize`, `usize`.
 | `json` | strict-int | import of `std.json` | no test | no test | no test | works | works |
 | `json_canon` | strict-int | import of `std.json_canon` | no test | no test | refused | works | works |
 | `map` | strict-int | import of `std.map` | works | works | works | no test | no test |
-| `string` | strict-int | import of `std.string` | works | works | works | works | no test |
+| `string` | float-strict | import of `std.string` | works | works | works | works | no test |
 | `vec` | strict-int | import of `std.vec` | works | works | works | no test | no test |
 
 No cell works and none is refused: interpreter.
 
-No test on any target: `aes_gcm`, `arena`, `async`, `bignum`, `bignum_text`, `blas`, `chacha20_poly1305`, `cli`, `cpu_affinity`, `cpu_affinity_sys`, `dns`, `ecdsa_p256`, `entropy`, `evidence`, `evidence_mic`, `fs`, `fs_checked`, `hkdf`, `hpack`, `http`, `http2_frame`, `https`, `https_errors`, `https_http1`, `https_io`, `https_probe`, `https_record`, `https_url`, `io_canon`, `iouring`, `keccak`, `llvm`, `mic_record`, `mic_record_table`, `mic_record_wire`, `mic_results`, `mlir`, `mlkem768`, `net`, `num`, `os_evidence`, `p256_ecdh`, `p256_field`, `posix`, `posix_sys`, `process`, `procgroup`, `procgroup_sys`, `procgroup_text`, `rational`, `reactor`, `regex`, `ring`, `rsa_pss`, `sha256`, `sha512`, `string_edit`, `string_f64`, `string_f64_core`, `string_f64_parse`, `string_text`, `string_utf8`, `time`, `tls13_client_api`, `tls13_client_core`, `tls13_client_hello`, `tls13_client_kex`, `tls13_finished`, `tls13_handshake`, `tls13_keyschedule`, `tls13_record`, `toml`, `toml_date`, `toml_dump`, `toml_float`, `toml_number`, `toml_scan`, `toml_string`, `toml_table`, `toml_value`, `tui`, `x25519`, `x25519mlkem768`, `x509`, `x509_bignum`, `x509_bundle`, `x509_der`, `x509_evidence`, `x509_ext`, `x509_name`, `x509_nc`, `x509_p384`, `x509_path`, `x509_record`, `x509_sig`.
+No test on any target: `aes_gcm`, `arena`, `async`, `bignum`, `bignum_text`, `blas`, `chacha20_poly1305`, `cli`, `cpu_affinity`, `cpu_affinity_sys`, `detmath_arc`, `detmath_circle`, `detmath_exp`, `detmath_hypot`, `detmath_limbs`, `detmath_power`, `detmath_power_rows`, `detmath_sine`, `detmath_whole`, `dns`, `ecdsa_p256`, `entropy`, `evidence`, `evidence_mic`, `fs`, `fs_checked`, `fs_dir`, `fs_text`, `hkdf`, `hpack`, `http`, `http2_frame`, `https`, `https_errors`, `https_http1`, `https_io`, `https_probe`, `https_record`, `https_url`, `io_canon`, `iouring`, `keccak`, `llvm`, `mic_record`, `mic_record_table`, `mic_record_wire`, `mic_results`, `mlir`, `mlkem768`, `net`, `num`, `os_evidence`, `p256_ecdh`, `p256_field`, `posix`, `posix_sys`, `process`, `procgroup`, `procgroup_sys`, `procgroup_text`, `rational`, `reactor`, `regex`, `ring`, `rsa_pss`, `sha256`, `sha512`, `string_edit`, `string_f64`, `string_f64_core`, `string_f64_parse`, `string_text`, `string_utf8`, `time`, `tls13_client_api`, `tls13_client_core`, `tls13_client_hello`, `tls13_client_kex`, `tls13_finished`, `tls13_handshake`, `tls13_keyschedule`, `tls13_record`, `toml`, `toml_date`, `toml_dump`, `toml_float`, `toml_number`, `toml_scan`, `toml_string`, `toml_table`, `toml_value`, `tui`, `x25519`, `x25519mlkem768`, `x509`, `x509_bignum`, `x509_bundle`, `x509_der`, `x509_evidence`, `x509_ext`, `x509_name`, `x509_nc`, `x509_p384`, `x509_path`, `x509_record`, `x509_sig`.
 
 ## kernel/
 

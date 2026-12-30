@@ -147,13 +147,7 @@ def conv_cases(rng: random.Random):
     return cases
 
 
-# ---- detmath: extract exp/log (+ deps) from std/detmath.mind ----
-def detmath_fns() -> dict[str, str]:
-    src = DETMATH.read_text()
-    return {m.group(1): m.group(0) for m in
-            re.finditer(r"^(?:pub )?fn (\w+)\(.*?^}\n", src, re.S | re.M)}
-
-
+# ---- detmath: exp and log from std/detmath.mind, the whole module as the text of the program ----
 def py_exp(x: float) -> float:
     if x != x:
         return x
@@ -161,9 +155,8 @@ def py_exp(x: float) -> float:
         return math.inf
     if x <= 0.0 - 745.1332191019412:
         return 0.0
-    # exp of std.detmath is correctly rounded on every case below (measured with 70
-    # digits), so the reference is that value: no copy of a constant or of the
-    # method stands here, and a change of the module that loses a bit is red.
+    # exp and log of std.detmath give the nearest f64, so the reference is that value: no copy of a
+    # constant or of the method stands here, and a change of the module that loses a bit is red.
     return float(decimal.Decimal(x).exp(decimal.Context(prec=60)))
 
 
@@ -171,28 +164,16 @@ def py_log(x: float) -> float:
     if x != x:
         return x
     if x < 0.0:
-        return 0.0
+        return math.nan
     if x == 0.0:
         return -math.inf
-    if x >= math.inf:
+    if x == math.inf:
         return math.inf
-    m, k = x * 1.0, 0
-    while m >= 1.4142135623730951:
-        m, k = m / 2.0, k + 1
-    while m < 0.7071067811865476:
-        m, k = m * 2.0, k - 1
-    s = (m - 1.0) / (m + 1.0)
-    s2 = s * s
-    acc = 0.0
-    for n in range(29, 0, -2):
-        acc = 1.0 / float(n) + s2 * acc
-    return float(k) * 0.6931471805599453 + 2.0 * s * acc
+    return float(decimal.Decimal(x).ln(decimal.Context(prec=60)))
 
 
 def detmath_prelude() -> str:
-    f = detmath_fns()
-    return "".join(f[n] + "\n" for n in ("inf", "rnd_to_i64", "mul_err", "scale2", "exp_round", "exp_series",
-                                        "det_exp", "exp", "det_log_core", "log"))
+    return DETMATH.read_text() + "\n"
 
 
 def detmath_cases(rng: random.Random):
@@ -203,7 +184,7 @@ def detmath_cases(rng: random.Random):
           1.4142135623730951, 1.4142135623730950, 3.0]
     lg += [f_of(rng.randrange(1, 0x7FF0000000000000)) for _ in range(25)]
     cases = [(f"exp({x!r})", f"__mind_f64_to_bits(exp({fx(B(x))}))", B(py_exp(x)), "exact") for x in ex]
-    cases += [(f"log({x!r})", f"__mind_f64_to_bits(log({fx(B(x))}))", B(py_log(x)), "exact") for x in lg]
+    cases += [(f"log({x!r})", f"__mind_f64_to_bits(log({fx(B(x))}))", CANONICAL_NAN if x < 0.0 else B(py_log(x)), "exact") for x in lg]
     nan = bits_from_u(0x7FF8000000000123)
     cases.append(("exp(NaN payload)", f"__mind_f64_to_bits(exp({fx(nan)}))", CANONICAL_NAN, "exact"))
     cases.append(("log(NaN payload)", f"__mind_f64_to_bits(log({fx(nan)}))", CANONICAL_NAN, "exact"))
