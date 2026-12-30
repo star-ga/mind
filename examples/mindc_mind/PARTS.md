@@ -925,6 +925,8 @@ from 2 up), and a sum with one of them inside, of names and literals. Such a val
 in front. The larger value comes first, and its `let` is read again as a statement, so its parts can be shared too.
 `x / c` and `x % c` have one quotient H, and the rest is `x - H * c`. A name has to pay: `nbob_pays` in
 `nb_opt_base_sum.mind` counts the bytes. A statement `x = VALUE` can end the group: VALUE is read before x is written.
+A search goes over up to 128 statements, so a table of the operations of the function stands in front of it (`nbob_once`):
+a value that stands at one place at most has no search. The table only saves time, and no answer comes from it.
 The check reads each hidden name as its value, and `x - H * c` as `x % c` only when H is the quotient of the same x by
 the same c.
 

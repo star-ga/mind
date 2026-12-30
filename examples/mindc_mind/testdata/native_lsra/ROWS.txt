@@ -503,6 +503,8 @@
      "fixture": "testdata/native_lsra/type_gaps_off.mind"},
     # Every writer of an operation with register homes, over the places of its values: each final form is proven against its record form.
     {"id": "home_counts_driver", "family": "home_forms", "compiler_driver": True, "expect_exit": 16, "pending_seed": True, "fixture": "testdata/native_lsra/counts_driver.mind"},
+    # home_values_driver: the search for a value that stands again asks a table first (nbob_once): its work has a limit for each statement.
+    {"id": "home_values_driver", "family": "home_forms", "compiler_driver": True, "expect_exit": 3, "pending_seed": True, "fixture": "testdata/native_lsra/values_driver.mind"},
     {"id": "home_forms_driver", "family": "home_forms", "compiler_driver": True, "expect_exit": 0, "expect_stdout": b"forms 154706\nbad 0\n",
      "fixture": "native_home_forms_driver.mind"},
     # home_power: a quotient and a remainder by 2^k end in the register of the result, not in rax (nbdv_final).
