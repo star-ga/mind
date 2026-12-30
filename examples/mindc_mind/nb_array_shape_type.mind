@@ -44,6 +44,8 @@ pub fn nbst_count(toks: Vec, buf: i64, p: i64) -> i64 {
 }
 
 // The value of the digits in [lo, hi) behind the value n, or -1 for another text and for 10 digits or more.
+// No program shows the limit of the digits: a number that wraps to a small one is refused by the lexer, and no array has
+// 10^9 elements. It stands because the test of an index takes a length of 32 bits.
 pub fn nbst_number(buf: i64, lo: i64, hi: i64, n: i64) -> i64 {
     if lo >= hi {
         return n;
