@@ -99,7 +99,7 @@ pub fn nbdr_line(rest: i64, buf: i64, node: i64) -> i64 {
     } else {
         __mind_store_i64(m, 8101820029264490607);
         __mind_store_i64(m + 8, rest);
-        __mind_store_i8(m + 16, 32);
+        __mind_store_i8(m + 16, 32)
     }
     let _n: i64 = nbo_copy_bytes(m + at, buf + ast_span_lo(name), n, 0);
     __mind_store_i8(m + at + n, 10);

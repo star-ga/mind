@@ -315,7 +315,7 @@ LOOP_BLOCKS = {"f20f2cc0f20f58c1418b0483": ("native_loop_ahead/yes_blocks_", "na
 def loop_run(who, mark: bytes, wd: pathlib.Path, f: pathlib.Path):  # -> the image of program f, what the compiler says about functions that a check refused, and status and output of each run, or "no image", or "time-out"
     text, first = seed_blob() + mark + f.read_bytes(), f.read_bytes().split(b"\n", 1)[0].decode()
     r = exec_run([str(who)], struct.pack("<qq", len(seed_blob()), len(text)) + text, capture_output=True, timeout=600)
-    said = sorted(set(re.findall(rb"opt\.(?:home\.image|print\.call|level\.off|dropped (?:home|slot|turn|call))[^\n]*", r.stderr)))
+    said = sorted(set(re.findall(rb"opt\.(?:home\.image|print\.call|level\.off|dropped (?:home|slot|turn|call|move|form)|refused frame)[^\n]*", r.stderr)))
     image = r.stdout if r.returncode == 0 and r.stdout[:4] == b"\x7fELF" else b""
     p = wd / f"{pathlib.Path(who).stem}_{f.stem}_{len(mark)}.nat"
     p.write_bytes(image)
