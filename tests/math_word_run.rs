@@ -274,3 +274,23 @@ fn a_power_of_written_integers_is_an_integer_in_the_place_of_one() {
         gives(&format!("integer_place_{name}"), &main, &[], prints);
     });
 }
+
+/// A name that each line reads two times is asked one time: 60 lines are no 2^60 questions.
+#[test]
+fn a_long_chain_of_names_behind_a_power_comes_to_an_end() {
+    for (first, last, prints) in [
+        ("math.pow(2, 0)", "a60", "1152921504606846976"),
+        ("math.pow(2.0, 0.0)", "a60 as i64", "1152921504606846976"),
+    ] {
+        let step = |at: usize| format!("let a{} = a{at} + a{at};", at + 1);
+        let steps: String = (0..60).map(step).collect();
+        let body = format!("let a0 = {first}; {steps} print({last});");
+        let main = main_of(&format!("{MATH}\n{POW}"), &body);
+        gives(
+            &format!("chain_{}", prints.len() + last.len()),
+            &main,
+            &[],
+            prints,
+        );
+    }
+}

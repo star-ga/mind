@@ -10,7 +10,7 @@
 // Rust today; the MIND replacement is the type pass of the self-hosted checker.
 
 use std::cell::RefCell;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::names::Held;
 use super::read::{part_of, typed};
@@ -39,6 +39,8 @@ pub(crate) fn whole_powers(module: &Module, name: &str) -> BTreeSet<At> {
             power,
             calls: &calls,
             names: RefCell::default(),
+            powers: RefCell::default(),
+            whole: RefCell::default(),
         };
         places.function(def);
     }
@@ -108,6 +110,24 @@ struct Places<'p, 'f, 'a> {
     calls: &'p RefCell<BTreeSet<At>>,
     /// The names that the place of an integer reads.
     names: RefCell<BTreeSet<usize>>,
+    /// The answers of `has_power` and of `is_whole`, one for each node: a name has many uses.
+    powers: Answers,
+    whole: Answers,
+}
+
+/// What a question said of a node.
+type Answers = RefCell<BTreeMap<*const Node, bool>>;
+
+/// The kept answer for `node`, else the one that `ask` gives.
+fn once(answers: &Answers, node: &Node, ask: impl FnOnce() -> bool) -> bool {
+    let place = std::ptr::from_ref(node);
+    if let Some(known) = answers.borrow().get(&place) {
+        return *known;
+    }
+    answers.borrow_mut().insert(place, false);
+    let answer = ask();
+    answers.borrow_mut().insert(place, answer);
+    answer
 }
 
 impl<'f, 'a: 'f> Places<'_, 'f, 'a> {
@@ -130,18 +150,24 @@ impl<'f, 'a: 'f> Places<'_, 'f, 'a> {
 
     /// Does the value of `node` come from a power?
     fn has_power(&self, node: &'f Node) -> bool {
-        let mut has = false;
-        nerve_walk::walk(node, &mut |node| {
-            has = has
-                || self.power.args(node).is_some()
-                || matches!(self.values.held_by(node), Some((_, Held::Value(of))) if self.has_power(of));
-        });
-        has
+        once(&self.powers, node, || {
+            let of_name = match self.values.held_by(node) {
+                Some((_, Held::Value(of))) => self.has_power(of),
+                _ => false,
+            };
+            let mut has = of_name || self.power.args(node).is_some();
+            nerve_walk::for_each_child(node, &mut |child| has = self.has_power(child) || has);
+            has
+        })
     }
 
     /// Is the value of `node` an integer whose type a line shows? A power of written integers is
     /// none: its own place decides.
     fn is_whole(&self, node: &'f Node) -> bool {
+        once(&self.whole, node, || self.reads_whole(node))
+    }
+
+    fn reads_whole(&self, node: &'f Node) -> bool {
         if !self.has_power(node) {
             return self.values.read(node).int().is_some_and(|ty| ty != Ty::Lit);
         }
