@@ -997,3 +997,236 @@ Among the registers that are free, the one with the most votes wins (`nb_opt_hom
 a vote for the register at its other end, so a parameter stays where it comes in, an argument is made where it goes, and
 a copy is no move. A vote never takes a register that is lost, and no new one that a call keeps. An argument that stands
 in its register already is no instruction in the final form (`nb_lsra_arg`).
+
+## The other parts, one line each
+
+The first sentence of each part that has no section above. `intrinsic_id_table_lint.py` is red for a part that is named in neither file.
+
+- `nb_part_dispatch.mind`: Part dispatch: the fixed chains main.mind's hooks call into the compiler parts.
+- `nb_x86_vex.mind`: x86 VEX ymm rows: kinds 60 to 66, the ISA-guard trigger, and a general VEX.256 encoder over
+  ymm0..15 (served to the register-bank part).
+- `nb_cpu_features.mind`: __mind_cpu_features_v1 (kind 67) and the ISA entry guard: the CPUID / XGETBV readers.
+- `nb_measure.mind`: Measurement rows: rdtscp 68, lfence 69, sys perf_event_open 93, RDTSCP guard; the clock of
+  std.time 120.
+- `nbx_cuda_rows2.mind`: GPU driver extern rows past the frozen nbx_row table (rows 54 to 86).
+- `nbx_libc_rows.mind`: libc extern rows past the frozen nbx_row table (rows 89 to 98): path and environment reads,
+  the creat call, poll, and the socket-address family.
+- `nb_x86_ymm_bank_checks.mind`: The bank operand fences and refusals.
+- `nb_x86_ymm_bank_walk.mind`: The vector-leaf walker: which fns are bank fns, and whether each is a leaf.
+- `nb_x86_ymm_epi.mind`: Epilogue register rows of the resident ymm bank (kinds 94 to 99): six register-form (d, a, b)
+  ops on literal ymm0..14, discard-only, each ONE call into the shared verified encoder (nb_x86_vex.mind nbv_op_rrr):
+  no prefix byte is pushed here.
+- `nb_group_sum_enc.mind`: Exact i64 group-sum rows (kinds 87, 88): shared encoder helpers.
+- `nb_group_bankw.mind`: Kind 87 vector steps: channel loads and row stores through running pointers.
+- `nb_group_tail32.mind`: Kind 89 u32 tail (desc[7] bit 8, value 256).
+- `nb_group_fuse.mind`: Kind 89 fused tail.
+- `nb_group_fuse32.mind`: Row ends of the kind 89 i32 walks (bit 2, W = 64).
+- `nb_group_i32w.mind`: i32 modes of kinds 87 and 89.
+- `nb_group_terms.mind`: Kind 89 term-loop modes.
+- `nb_group_epi.mind`: Kind 89 epilogue tail (nbf_tail).
+- `nb_group_sum_bank.mind`: Kind 87: __mind_group_bank_i64(ptrs, bank, plane, pixels, group) -> 0.
+- `nb_group_sum_acc.mind`: Kind 88: __mind_group_acc32_i64(out, bank, off, pos, neg, init) -> 0, and the emit entry
+  for kinds 87 / 88.
+- `nb_opt_licm_facts.mind`: AST access, name facts and the Pure predicate for the LICM pass (nb_opt_licm.mind).
+- `nb_prim_desc.mind`: The primitive scalar type table, shared by main.mind and the LICM self-check part.
+- `nb_narrow_rebind.mind`: Width rebinds for the mic@3 note twin.
+- `nb_opt_licm_scan.mind`: Direct tree searches for the LICM legality self-check (nb_opt_licm_check.mind), written
+  apart from the pass's name-fact tables (nb_opt_licm_facts.mind): a search counts the occurrences of one name in one
+  role under one node, and a node kind it does not know counts as a huge number, so every query on an unfamiliar tree
+  fails.
+- `nb_opt_licm_check.mind`: The LICM legality self-check, a second formulation of the rule nb_opt_licm.mind applies.
+- `nb_opt_private.mind`: One question about the whole module: does the arena belong to this process alone? The rule
+  for rows (nb_opt_rows_make.mind) and the rule for neighbour columns (nb_opt_cols.mind) write memory in another
+  order, or in larger pieces, than the loops do.
+- `nb_opt_rows_form.mind`: The row rule, part 2: addresses.
+- `nb_opt_rows_walk.mind`: The row rule, part 3: what one round of the loop does.
+- `nb_opt_rows_cond.mind`: The row rule, part 6: the checks of the program as conditions of the test in front of the
+  row.
+- `nb_opt_rows_run.mind`: The row rule, the second reading, part 1: a small machine that runs one round of a loop on
+  numbers.
+- `nb_opt_rows_trial.mind`: The row rule, the second reading, part 2: the trials.
+- `nb_opt_rows_check.mind`: The row rule, the second reading, part 3.
+- `nb_opt_rows_verdict.mind`: The row rule, the second reading, part 4: the two bodies side by side, and the verdict.
+- `nb_opt_rows_make.mind`: The row rule, part 6: the new tree.
+- `nb_opt_rows_read.mind`: The row rule, part 9: the reader of its two kernels.
+- `nb_opt_surf_eval.mind`: The box rule (nb_opt_surf.mind), the second reading, part 2: what a name and an expression
+  are, and what the questions in front of a box say.
+- `nb_opt_surf_value.mind`: The box rule (nb_opt_surf.mind), the second reading, part 4: the record that the block
+  gets, against the values that the program stores.
+- `nb_opt_surf_loop.mind`: The box rule (nb_opt_surf.mind), the second reading, part 3: the declared loops.
+- `nb_opt_surf_read.mind`: The box rule (nb_opt_surf.mind), the second reading, part 5: the declared body and the new
+  one side by side.
+- `nb_opt_surf_step.mind`: The box rule (nb_opt_surf.mind), the reading of the finished code, part 2: one instruction
+  of the machine of nb_opt_surf_run.mind, and a run of a whole piece of code.
+- `nb_opt_clear_step.mind`: The clear that nobody needs, part 4b: the machine of the second reading
+  (nb_opt_clear_run.mind).
+- `nb_opt_clear_list.mind`: The clear that nobody needs, part 4c: the statements and expressions of the second reading
+  (nb_opt_clear_run.mind), on the machine of nb_opt_clear_step.mind.
+- `nb_opt_clear_ask.mind`: The clear that nobody needs, part 4d: the second reading (nb_opt_clear_run.mind) of what is
+  new in the tree, and of the two names of N.
+- `nb_opt_clear_walk.mind`: The clear that nobody needs, part 2b: the walk of the first reading (nb_opt_clear.mind has
+  the rule) over the statements from the request to the last round.
+- `nb_nest_units.mind`: The deepest nesting path of a program in the units of nb_stack_budget.mind, which has their
+  measurements.
+- `nb_group_guard.mind`: Kind 89 entry guard.
+- `nb_group_walk.mind`: Kind 89: __mind_group_accrows_i64(desc) -> 0.
+- `nb_strlit.mind`: STRLIT-RODATA, the mic@3 twin: a String literal is ONE `const.str` (opcode 0x2D, dst, string-table
+  index of the decoded bytes) under wire version 0x05 (src/ir/compact/v3: the 0x03 layout plus 0x2D, so an empty
+  value_types table follows every FnDef body and the module registries).
+- `nb_strlit_gate.mind`: STRLIT-RODATA, the mic@3 twin, admission gate (the part under nb_strlit.mind).
+- `nb_strlit_cover.mind`: STRLIT-RODATA, the mic@3 twin, admission by allow list (the part under nb_strlit_gate.mind).
+- `nb_strlit_pre.mind`: STRLIT-RODATA, the mic@3 twin: the token rules of a module with a String-literal token (the
+  part under nb_strlit_cover.mind).
+- `nb_f64_rem.mind`: `x % y` of two f64: x - y * n, where n is the quotient cut toward zero.
+- `nb_own_head.mind`: Where the running image has its own ELF header in memory.
+- `nb_image_front.mind`: The static image without filling, under `native_opt = full`: headers, literals, code, note.
+- `nb_value_named.mind`: The integer type that the text of a declared type names, as a code of nb_value_width.mind:
+  the way through the aliases of the module, then the word of the language.
+- `nbx_sys_rows.mind`: The C functions of std that a native image does itself: system calls of Linux x86-64 in the
+  place of a C library.
+- `nb_opt_lsra_verdict.mind`: Linear-scan register allocation for the native emitter: why a function gets no plan, the
+  verdict behind the record pass, and the lines on fd 2 for a plan that the re-check refuses.
+- `nb_opt_home_code2.mind`: Register homes of the HOME lowering, part 2: the opcode tables of the code reader
+  (nb_opt_home_code.mind) and its entry nbhd_at.
+- `nb_opt_home_ops.mind`: Register homes of the HOME lowering, part 4: the operations.
+- `nb_opt_home_fill.mind`: Register homes of the HOME lowering, part 20: the points where registers are filled and
+  written back: behind the parameters, before a return, before a loop and behind it.
+- `nb_opt_home_ops3.mind`: Register homes of the HOME lowering, part 18: the operations on integers.
+- `nb_opt_home_ops4.mind`: Register homes of the HOME lowering, part 19: the operations on an integer and a literal,
+  and a literal as a value.
+- `nb_opt_home_facts.mind`: Register homes of the HOME lowering, part 6: the facts of a record run.
+- `nb_opt_home_share.mind`: Register homes of the HOME lowering, part 7: which values share one place.
+- `nb_opt_home_heap.mind`: Register homes of the HOME lowering, part 21: the order of the candidates, and a heap that
+  gives the first one.
+- `nb_opt_home_ways.mind`: Register homes of the HOME lowering, part 10a: where the ways of the check walk meet.
+- `nb_opt_home_walk.mind`: Register homes of the HOME lowering, part 10: the steps of the check walk.
+- `nb_opt_home_image2.mind`: Register homes of the HOME lowering, part 12: the steps of the image check
+  (nb_opt_home_image.mind) for one operation, one instruction and one jump, and the driver: from a record run to a
+  plan, and from a final run to its proof.
+- `nb_loop_name.mind`: The loop table of one function, part 2: names, their types, and the calls that are known.
+- `nb_loop_form.mind`: The loop table of one function, part 3: the form of a whole number, mostly of an address.
+- `nb_loop_near.mind`: The loop table of one function, part 4: do two ranges of memory meet?
+- `nb_loop_value.mind`: The loop table of one function, part 5: what an expression depends on, and the values that a
+  table could keep.
+- `nb_loop_expr.mind`: The loop table of one function, part 6: the facts of each kind of expression.
+- `nb_loop_scan.mind`: The loop table of one function, part 7: what a tree does, at any depth.
+- `nb_loop_field.mind`: The loop table of one function, part 13: the type and the place of `p.x`, when p is a
+  parameter with a struct as its written type and no `let` has its name.
+- `nb_loop_chain.mind`: The loop table of one function, part 9: chains.
+- `nb_loop_stop.mind`: The loop table of one function, part 12: checks.
+- `nb_loop_range.mind`: The loop table of one function, part 10: which loop is a range.
+- `nb_loop_find.mind`: The loop table of one function, part 11: nlt_fill walks the body once, in its order, and writes
+  every row.
+- `nb_loop_test_find.mind`: The row test, part 2: which checks of a loop leave it, and what the test in front must
+  hold.
+- `nb_loop_test_size.mind`: The row test, part 3: the names and the indexes of a check, and how large its sides can
+  be.
+- `nb_loop_test_tree.mind`: The row test, part 4: the trees.
+- `nb_loop_test_join.mind`: The row test, part 5: T, the condition in front of the new loop.
+- `nb_loop_test_value.mind`: The second reading of the row test, part 1: numbers.
+- `nb_loop_test_names.mind`: The second reading of the row test, part 5: a name of a check that comes from outside of
+  the loop.
+- `nb_loop_test_sides.mind`: The second reading of the row test, part 2: the sides of a check, read in the loop as
+  written, and the parts of the test.
+- `nb_loop_test_loop.mind`: The second reading of the row test, part 3: the loop as written, its checks and its
+  counter.
+- `nb_loop_test_start.mind`: The second reading of the row test, part 4: an index that starts at 0.
+- `nb_loop_fill_node.mind`: Nodes, hidden names and callee classes of the loop fill rule (nb_loop_fill.mind).
+- `nb_loop_fill_forms.mind`: Names and address forms for the finder of the loop fill rule (nb_loop_fill_find.mind).
+- `nb_loop_fill_value.mind`: Values, statements and types for the finder of the loop fill rule
+  (nb_loop_fill_find.mind): which value depends on the key and on fixed names only, which statements a loop may hold,
+  where its loads and stores stand, and what type a value has.
+- `nb_loop_fill_body.mind`: The memory and the types of a loop body for the finder of the loop fill rule
+  (nb_loop_fill_find.mind): the walk over all statements with the list of the stores, the list of the loads of S with
+  the guard on the key, and the type of a value.
+- `nb_loop_fill_find.mind`: The finder of the loop fill rule (nb_loop_fill.mind): it reads one innermost range loop
+  and fills the record that the rewrite takes.
+- `nb_loop_apart.mind`: The test in front of a loop that the loop fill rule rewrites (nb_loop_fill.mind): no store of
+  the loop can meet a byte that a member of S loads.
+- `nb_loop_fill_ranges.mind`: The range half of the second reading of the loop fill rule (nb_loop_fill_check.mind).
+- `nb_loop_fill_proof.mind`: Each store and each load of a filled loop against the test in front of it: the walk of
+  the second reading (nb_loop_fill_check.mind) that asks nb_loop_fill_ranges.mind.
+- `nb_loop_fill_pure.mind`: The front and the members of S for the second reading of the loop fill rule
+  (nb_loop_fill_check.mind, points 1 and 3): the names that the test may use, and the statements that the table may
+  skip.
+- `nb_loop_fill_check.mind`: The second reading of the loop fill rule (nb_loop_fill.mind).
+- `nb_loop_fill_weight.mind`: When the table of the loop fill rule pays (nb_loop_fill.mind).
+- `nb_loop_fill_tree.mind`: The trees that the loop fill rule builds from one record of nb_loop_fill_find.mind: the
+  new loop and the tests in front of it.
+- `nb_loop_fill_twin.mind`: The second reading of the loop fill rule, the body of a new loop against the body as
+  written.
+- `nb_loop_fill_reread.mind`: The second reading of the loop fill rule, the way in: it finds each new loop in the
+  finished tree and reads the tests in front of it.
+- `nb_loop_fill.mind`: The loop fill rule for the native lowering: in an innermost range loop, the pure values that
+  depend on one masked key K = `e & m` or `e % (m + 1)` (m = 2^n - 1, at most 63) and on names that the loop leaves
+  alone are calculated at the FIRST use of each key and taken from a table after that.
+- `nb_loop_keep_find.mind`: The finder of the counter table rule (nb_loop_keep.mind): it reads one pair of range loops
+  and fills the record that the rewrite takes.
+- `nb_loop_keep_value.mind`: The values of the counter table rule (nb_loop_keep.mind).
+- `nb_loop_keep_tree.mind`: The trees that the counter table rule builds from one record of nb_loop_keep_find.mind.
+- `nb_loop_keep_scope.mind`: Two questions of the counter table rule (nb_loop_keep.mind) about a whole function: how
+  many bytes its blocks of the frame have, and whether it can call itself.
+- `nb_loop_keep_types.mind`: The second reading of the counter table rule, the type of a name and of a value.
+- `nb_loop_keep_proof.mind`: The second reading of the counter table rule, the facts of one pair of loops
+  (nb_loop_keep_check.mind has the points).
+- `nb_loop_keep_check.mind`: The second reading of the counter table rule (nb_loop_keep.mind).
+- `nb_loop_keep_verdict.mind`: The second reading of the counter table rule, the way in: the tables in front of the
+  body and the answer.
+- `nb_masked_copy_inside.mind`: A condition on the key alone, for each key of 0 to 63, for the finder of the column rule
+  (nb_masked_copy_form.mind): a load counts as made in each round only when every condition in front of it goes the same
+  way for all of these keys.
+- `nb_masked_copy_field_check.mind`: The second reading of nb_masked_copy_field.mind: the tree with loads in the place of fields
+  beside the tree as written.
+- `nb_masked_copy_types.mind`: The types of the names for the second reading of the column rule (nb_masked_copy_check.mind),
+  found from the text of the function and not from the table that the rule asks.
+- `nb_masked_copy_field.mind`: The field of a record as the load that it is, for the column rule (nb_masked_copy.mind).
+- `nb_opt_side_node2.mind`: Goes on from nb_opt_side_node.mind, which says what these functions are for.
+- `nb_opt_side_form2.mind`: Goes on from nb_opt_side_form.mind, which says what these functions are for.
+- `nb_opt_side_read2.mind`: Goes on from nb_opt_side_read.mind, which says what these functions are for.
+- `nb_opt_side_read3.mind`: Goes on from nb_opt_side_read.mind, which says what these functions are for.
+- `nb_opt_side_base2.mind`: Goes on from nb_opt_side_base.mind, which says what these functions are for.
+- `nb_opt_side_base3.mind`: Goes on from nb_opt_side_base.mind, which says what these functions are for.
+- `nb_opt_side_need2.mind`: Goes on from nb_opt_side_need.mind, which says what these functions are for.
+- `nb_opt_side_need3.mind`: Goes on from nb_opt_side_need.mind, which says what these functions are for.
+- `nb_opt_cols_node.mind`: Neighbour columns on their colour tables, part 2: the record of one pair of loops, the
+  hidden names and the regions of memory.
+- `nb_opt_cols_names.mind`: Neighbour columns on their colour tables, part 7: the names of a pair of loops.
+- `nb_opt_cols_kernel.mind`: Neighbour columns on their colour tables, part 1: the machine code of the kernel `%cols`
+  (x86-64, SSE2 only), which draws the columns that wait.
+- `nb_opt_cols_head.mind`: Neighbour columns on their colour tables, part 3: the head of the outer loop.
+- `nb_opt_cols_head2.mind`: Goes on from nb_opt_cols_head.mind, which says what these functions are for.
+- `nb_opt_cols_head3.mind`: Goes on from nb_opt_cols_head.mind, which says what these functions are for.
+- `nb_opt_cols_rows.mind`: Neighbour columns on their colour tables, part 4: the rows of one column.
+- `nb_opt_cols_rows2.mind`: Goes on from nb_opt_cols_rows.mind, which says what these functions are for.
+- `nb_opt_cols_rows3.mind`: Goes on from nb_opt_cols_rows.mind, which says what these functions are for.
+- `nb_opt_cols_rows4.mind`: Goes on from nb_opt_cols_rows.mind, which says what these functions are for.
+- `nb_opt_cols_make.mind`: Neighbour columns on their colour tables, part 5: the new loops.
+- `nb_opt_cols_make2.mind`: Goes on from nb_opt_cols_make.mind, which says what these functions are for.
+- `nb_opt_cols.mind`: Neighbour columns on their colour tables, part 6: the rule.
+- `nb_opt_cols_check_tree.mind`: The second reading of the neighbour columns, part 1: the record of one pair, hidden
+  names, and small questions.
+- `nb_opt_cols_check_type.mind`: The second reading of the neighbour columns, part 1b: the type of a value.
+- `nb_opt_cols_check_key.mind`: The second reading of the neighbour columns, part 2: a test as a list of parts, and
+  the position as the rows as written move it.
+- `nb_opt_cols_check_table.mind`: The second reading of the neighbour columns, part 3: the table of a column (point
+  2), and where the cells of the rows as written lie.
+- `nb_opt_cols_check_facts.mind`: The second reading of the neighbour columns, part 6: whole numbers as sums of
+  products of names, and what the tests of the new tree prove about them.
+- `nb_opt_cols_check_prove.mind`: The second reading of the neighbour columns, part 7: questions to the facts, and the
+  bytes of the arena that the pair touches (point 4).
+- `nb_opt_cols_check_guard.mind`: The second reading of the neighbour columns, part 10: the guard of the keys (point
+  1).
+- `nb_opt_cols_check_rows.mind`: The second reading of the neighbour columns, part 8: the rows of a waiting column
+  cannot stop (point 5), and which bytes they touch.
+- `nb_opt_cols_check_head.mind`: The second reading of the neighbour columns, part 9: the bytes that a head touches,
+  over all rounds of the outer loop (point 4).
+- `nb_opt_cols_check_field.mind`: The second reading of the neighbour columns, part 12: a field `p.f` in a head.
+- `nb_opt_cols_check_module.mind`: The second reading of the neighbour columns, part 11: nobody else can look at the
+  output while columns wait.
+- `nb_opt_cols_check_state.mind`: The second reading of the neighbour columns, part 4: the new loops as one tree, held
+  against the pair as written (points 3 and 7).
+- `nb_opt_cols_check_round.mind`: The second reading of the neighbour columns, part 5: one round of the new outer
+  loop, and the state of a column that waits.
+- `nb_opt_cols_check.mind`: Neighbour columns on their colour tables, the second reading of nb_opt_cols.mind.
+- `nb_opt_again_frame.mind`: What one instruction of the long code does with the frame of its function, for
+  nb_opt_again_slots.mind.

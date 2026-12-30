@@ -26,7 +26,7 @@ import nb_ast;
 import nb_emit_core;
 import nb_opt_cond;
 import nb_opt_home;
-import nb_opt_home_ops3;
+import nb_opt_home_ops4;
 import nb_parse_node;
 import nbt_jump_table;
 

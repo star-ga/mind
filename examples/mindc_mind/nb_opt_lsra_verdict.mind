@@ -1,0 +1,169 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Linear-scan register allocation for the native emitter: why a function gets no plan, the
+// verdict behind the record pass, and the lines on fd 2 for a plan that the re-check refuses.
+// The record pass and the words of its cell are in nb_opt_lsra.mind.
+// PART RULE: intrinsics and other parts only.
+
+import nb_opt_lsra;
+import nb_opt_lsra_check;
+import nb_opt_lsra_scan;
+import nb_opt_regs;
+
+// Why linear scan leaves a function to Basic (DTK / frame slots); the most
+// specific reason wins (nbr_why_join keeps the smallest code):
+//   1 lsra.scope.f64     an f64 param, annotation, literal or return
+//   2 lsra.scope.extern  a call to a user extern fn
+//   3 lsra.scope.ymm     a ymm row (kinds 60..83)
+//   4 lsra.scope.call    an intrinsic, or a callee that is not a known user fn
+//   5 lsra.scope.shape   a DTK gate (entry, emission context, address-taken
+//                        name, narrow param or annotation) or a construct whose
+//                        lowering does not reach its slots through the seam
+//   6 lsra.capacity      past nbr_slot_cap, the log or the region table
+//   7 lsra.record        the record pass refused the function
+pub fn nbr_why_f64() -> i64 {
+    1
+}
+
+pub fn nbr_why_extern() -> i64 {
+    2
+}
+
+pub fn nbr_why_ymm() -> i64 {
+    3
+}
+
+pub fn nbr_why_call() -> i64 {
+    4
+}
+
+pub fn nbr_why_shape() -> i64 {
+    5
+}
+
+pub fn nbr_why_capacity() -> i64 {
+    6
+}
+
+pub fn nbr_why_record() -> i64 {
+    7
+}
+
+// 8 lsra.order: a logged code position went down (the assert of nbr_log:
+// the scan reads the log in code order).
+pub fn nbr_why_order() -> i64 {
+    8
+}
+
+pub fn nbr_why_join(a: i64, b: i64) -> i64 {
+    if a == 0 {
+        return b;
+    }
+    if b == 0 {
+        return a;
+    }
+    if b < a {
+        return b;
+    }
+    a
+}
+// Builds the plan in place and returns the FnDef +56 word the final pass runs
+// under: 0, or nbr_tag_refused() when a seam position went down (the log-order
+// assert) or the independent re-check rejects the plan (the function then goes
+// back to the level Off, nb_opt_back.mind, and is never lowered with the plan).
+pub fn nbr_verdict(lc: i64, rec_next: i64) -> i64 {
+    if __mind_load_i64(lc + 80) == nbr_why_order() {
+        __mind_store_i64(lc, nbr_tag_refused());
+        let _o: i64 = nbr_report_order();
+        return nbr_tag_refused();
+    }
+    if rec_next < 0 {
+        __mind_store_i64(lc + 80, nbr_why_record())
+    }
+    if nbr_open_region(lc, __mind_load_i64(lc + 56) - 1) >= 0 {
+        __mind_store_i64(lc + 80, nbr_why_shape())
+    }
+    if __mind_load_i64(lc + 80) != 0 {
+        return 0;
+    }
+    let ns: i64 = __mind_load_i64(lc + 16);
+    let iv: i64 = nbr_intervals(lc, ns);
+    let order: i64 = __mind_alloc(ns * 8 + 8);
+    let nc: i64 = nbr_collect(iv, ns, order, 0, 0);
+    let _s: i64 = nbr_sort(iv, order, nc, 1);
+    let regs: i64 = nbr_fill(__mind_alloc(ns * 8 + 8), ns, 0 - 1);
+    __mind_store_i64(lc + 88, regs);
+    __mind_store_i64(lc + 96, nbr_scan(iv, order, nc, regs));
+    let ok: i64 = nbrc_verify(lc, regs);
+    if ok != 1 {
+        __mind_store_i64(lc, nbr_tag_refused());
+        let _d: i64 = nbr_report_check(ok);
+        return nbr_tag_refused();
+    }
+    if __mind_load_i64(lc + 96) != 0 {
+        __mind_store_i64(lc, nbr_tag_plan())
+    }
+    0
+}
+// The plan the final pass lowers with: the cell once it holds a plan (or the
+// refusal), else the Basic plan.
+pub fn nbr_finish(lc: i64, basic: i64) -> i64 {
+    if __mind_load_i64(lc) == nbr_tag_record() {
+        return basic;
+    }
+    lc
+}
+// The lcell +96 word: a refused plan poisons the function (lcell +80).
+pub fn nbr_admit(plan: i64, lcell: i64) -> i64 {
+    if plan == 0 {
+        return 0;
+    }
+    if __mind_load_i64(plan) == nbr_tag_refused() {
+        __mind_store_i64(lcell + 80, 1);
+        return 0;
+    }
+    if __mind_load_i64(plan) == nbr_tag_record() {
+        __mind_store_i64(plan + 112, __mind_load_i64(lcell + 8))
+    }
+    plan
+}
+// The key of a re-check refusal: -2 the type leg, -1 the call leg, else the
+// interference leg.
+pub fn nbr_report_check(ok: i64) -> i64 {
+    if ok == 0 - 2 {
+        return nbr_report_value_type();
+    }
+    if ok < 0 {
+        return nbr_report_call_clobber();
+    }
+    nbr_report_interference()
+}
+pub fn nbr_report_call_clobber() -> i64 {
+    let m: i64 = __mind_alloc(24);
+    __mind_store_i64(m, 7021801677497069679);
+    __mind_store_i64(m + 8, 7810191098070000430);
+    __mind_store_i64(m + 16, 11486443496047);
+    __mind_write(2, m, 22, 0 - 1)
+}
+pub fn nbr_report_interference() -> i64 {
+    let m: i64 = __mind_alloc(24);
+    __mind_store_i64(m, 7021801677497069679);
+    __mind_store_i64(m + 8, 7306653225525864750);
+    __mind_store_i64(m + 16, 11430576153970);
+    __mind_write(2, m, 22, 0 - 1)
+}
+pub fn nbr_report_value_type() -> i64 {
+    let m: i64 = __mind_alloc(24);
+    __mind_store_i64(m, 7021801677497069679);
+    __mind_store_i64(m + 8, 8385532586191058478);
+    __mind_store_i64(m + 16, 174420089);
+    __mind_write(2, m, 20, 0 - 1)
+}
+pub fn nbr_report_order() -> i64 {
+    let m: i64 = __mind_alloc(16);
+    __mind_store_i64(m, 7021801677497069679);
+    __mind_store_i64(m + 8, 2940529569591086);
+    __mind_write(2, m, 15, 0 - 1)
+}

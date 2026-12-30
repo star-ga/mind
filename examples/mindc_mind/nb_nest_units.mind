@@ -1,0 +1,240 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The deepest nesting path of a program in the units of nb_stack_budget.mind, which has their
+// measurements. nb_depth_short (main.mind) refuses a program whose path does not fit the stack of
+// the compiler.
+// PART RULE: std, intrinsics and other parts only.
+
+import nb_emit_core;
+import nb_lex_kinds;
+import nb_stack_budget;
+
+// The deepest nesting path of the token stream, in nb_depth_short's units. A
+// linear scan (halving recursion, so its own depth is log2(n) + 64) over a
+// table of bracket levels: per level [base units, chain units, chain mark at the
+// level's latest `if`].
+pub fn nb_nest_units(src: i64, tokens: Vec) -> i64 {
+    let n: i64 = tok_count(tokens);
+    let st: i64 = __mind_alloc(24);
+    let lv: i64 = __mind_alloc((n + 2) * 24);
+    __mind_store_i64(st, 0);
+    __mind_store_i64(st + 8, 0);
+    __mind_store_i64(st + 16, lv);
+    __mind_store_i64(lv, 0);
+    __mind_store_i64(lv + 8, 0);
+    __mind_store_i64(lv + 16, 0);
+    let _s: i64 = nb_nest_span(src, tokens, n, 0, n, st);
+    __mind_load_i64(st + 8)
+}
+
+pub fn nb_nest_span(src: i64, tokens: Vec, n: i64, a: i64, b: i64, st: i64) -> i64 {
+    if b - a <= 64 {
+        return nb_nest_run(src, tokens, n, a, b, st);
+    }
+    let mid: i64 = a + (b - a) / 2;
+    let _l: i64 = nb_nest_span(src, tokens, n, a, mid, st);
+    nb_nest_span(src, tokens, n, mid, b, st)
+}
+
+pub fn nb_nest_run(src: i64, tokens: Vec, n: i64, i: i64, b: i64, st: i64) -> i64 {
+    if i >= b {
+        return 0;
+    }
+    let _t: i64 = nb_nest_tok(src, tokens, n, i, st);
+    nb_nest_run(src, tokens, n, i + 1, b, st)
+}
+
+pub fn nb_nest_max(st: i64, v: i64) -> i64 {
+    if v > __mind_load_i64(st + 8) {
+        __mind_store_i64(st + 8, v)
+    }
+    0
+}
+
+// Units an operator token adds to its level's chain (0: not an operator).
+pub fn nb_nest_op_units(src: i64, tokens: Vec, i: i64, k: i64) -> i64 {
+    if k == 11 {
+        return 16;
+    }
+    if k >= 12 {
+        if k <= 17 {
+            return 16;
+        }
+    }
+    if k >= 22 {
+        if k <= 27 {
+            return 16;
+        }
+    }
+    if k >= 30 {
+        if k <= 35 {
+            return 16;
+        }
+    }
+    if k == 37 {
+        return 16;
+    }
+    if k == 38 {
+        return 16;
+    }
+    if k == 1 {
+        let lo: i64 = tok_lo_of(tokens, i);
+        if tok_hi_of(tokens, i) - lo == 2 {
+            if load_byte(src, lo) == 97 {
+                if load_byte(src, lo + 1) == 115 {
+                    return 16;
+                }
+            }
+        }
+    }
+    0
+}
+
+// 1 iff the token after a `}` starts a new statement or item (the `}` ended a
+// statement, so its level's chain restarts): an identifier other than `as`,
+// `let`, `if`, `}`, `;`, `fn`, `pub`, `use`, or the end of the stream.
+pub fn nb_nest_stmt_after(src: i64, tokens: Vec, n: i64, j: i64) -> i64 {
+    if j >= n {
+        return 1;
+    }
+    let k: i64 = tok_kind(tokens, j);
+    if k == 1 {
+        if nb_nest_op_units(src, tokens, j, k) == 0 {
+            return 1;
+        }
+        return 0;
+    }
+    if k == 19 {
+        return 1;
+    }
+    if k == 28 {
+        return 1;
+    }
+    if k == 6 {
+        return 1;
+    }
+    if k == 8 {
+        return 1;
+    }
+    if k == 18 {
+        return 1;
+    }
+    if k == 21 {
+        return 1;
+    }
+    if k == 20 {
+        return 1;
+    }
+    if k == 0 {
+        return 1;
+    }
+    0
+}
+
+pub fn nb_nest_tok(src: i64, tokens: Vec, n: i64, i: i64, st: i64) -> i64 {
+    let k: i64 = tok_kind_of(tokens, i);
+    let sp: i64 = __mind_load_i64(st);
+    let lv: i64 = __mind_load_i64(st + 16) + sp * 24;
+    let base: i64 = __mind_load_i64(lv);
+    let ops: i64 = __mind_load_i64(lv + 8);
+    if k == 3 {
+        return nb_nest_open(st, lv, sp, base + ops + 16);
+    }
+    if k == 40 {
+        return nb_nest_open(st, lv, sp, base + ops + 16);
+    }
+    if k == 5 {
+        return nb_nest_open(st, lv, sp, base + ops + 4);
+    }
+    if k == 4 {
+        return nb_nest_close(st, sp);
+    }
+    if k == 41 {
+        return nb_nest_close(st, sp);
+    }
+    if k == 6 {
+        let _c: i64 = nb_nest_close(st, sp);
+        if sp > 0 {
+            if nb_nest_stmt_after(src, tokens, n, i + 1) == 1 {
+                __mind_store_i64(lv - 16, 0);
+                __mind_store_i64(lv - 8, 0)
+            }
+        }
+        return 0;
+    }
+    if k == 8 {
+        __mind_store_i64(lv + 8, 0);
+        __mind_store_i64(lv + 16, 0);
+        return 0;
+    }
+    if k == 7 {
+        __mind_store_i64(lv + 8, 0);
+        __mind_store_i64(lv + 16, 0);
+        return 0;
+    }
+    if k == 28 {
+        let w: i64 = nb_nest_if_units(tokens, i);
+        __mind_store_i64(lv + 16, ops);
+        __mind_store_i64(lv + 8, ops + w);
+        return nb_nest_max(st, base + ops + w);
+    }
+    if k == 29 {
+        let e: i64 = __mind_load_i64(lv + 16) + 8;
+        __mind_store_i64(lv + 8, e);
+        __mind_store_i64(lv + 16, e);
+        return nb_nest_max(st, base + e);
+    }
+    let arm: i64 = if i > 0 {
+        nb_stack_arm_units(tok_kind_of(tokens, i - 1), k)
+    } else {
+        0
+    };
+    __mind_store_i64(lv, base + arm);
+    let u: i64 = nb_nest_op_units(src, tokens, i, k);
+    if u == 0 {
+        return 0;
+    }
+    __mind_store_i64(lv + 8, ops + u);
+    nb_nest_max(st, base + arm + ops + u)
+}
+
+// Units of an `if`: 2 where it starts a statement (after `;`, `{`, `}` or
+// `else`, or first), 24 where it is a value inside an expression (an if
+// expression nested in a condition costs ~39 KiB of stack per level).
+pub fn nb_nest_if_units(tokens: Vec, i: i64) -> i64 {
+    if i == 0 {
+        return 2;
+    }
+    let p: i64 = tok_kind(tokens, i - 1);
+    if p == 8 {
+        return 2;
+    }
+    if p == 5 {
+        return 2;
+    }
+    if p == 6 {
+        return 2;
+    }
+    if p == 29 {
+        return 2;
+    }
+    24
+}
+
+pub fn nb_nest_open(st: i64, lv: i64, sp: i64, nb: i64) -> i64 {
+    let nl: i64 = lv + 24;
+    __mind_store_i64(nl, nb);
+    __mind_store_i64(nl + 8, 0);
+    __mind_store_i64(nl + 16, 0);
+    __mind_store_i64(st, sp + 1);
+    nb_nest_max(st, nb)
+}
+
+pub fn nb_nest_close(st: i64, sp: i64) -> i64 {
+    if sp > 0 {
+        __mind_store_i64(st, sp - 1)
+    }
+    0
+}

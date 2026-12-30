@@ -1,0 +1,69 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The integer type that the text of a declared type names, as a code of nb_value_width.mind: the
+// way through the aliases of the module, then the word of the language.
+// PART RULE: intrinsics and other parts only.
+
+import nb_narrow_code;
+import nb_prim_desc;
+import nb_type_alias;
+import nb_value_width;
+
+// The last alias on the way from the name src[lo..hi) to its type, or -1 when the name
+// is no alias. A name that the module declares stands before the built-in word. The
+// count of the aliases ends a circle.
+pub fn vw_alias_end(src: i64, aliases: i64, lo: i64, hi: i64) -> i64 {
+    let mut k: i64 = alias_find_latest(aliases, src, lo, hi);
+    let mut last: i64 = k;
+    let mut left: i64 = alias_count(aliases);
+    while k >= 0 {
+        last = k;
+        left = left - 1;
+        k = vw_alias_next(src, aliases, k, left);
+    }
+    last
+}
+
+pub fn vw_alias_next(src: i64, aliases: i64, k: i64, left: i64) -> i64 {
+    if left <= 0 {
+        return 0 - 1;
+    }
+    alias_find_latest(aliases, src, alias_target_lo(aliases, k), alias_target_hi(aliases, k))
+}
+
+// The code of the type that the text src[lo..hi) names.
+pub fn vw_span_code(src: i64, aliases: i64, lo: i64, hi: i64) -> i64 {
+    let e: i64 = vw_alias_end(src, aliases, lo, hi);
+    if e >= 0 {
+        return vw_prim_code(src, alias_target_lo(aliases, e), alias_target_hi(aliases, e));
+    }
+    vw_prim_code(src, lo, hi)
+}
+
+pub fn vw_prim_code(src: i64, lo: i64, hi: i64) -> i64 {
+    let c: i64 = prim_code_of(src, lo, hi);
+    let w: i64 = prim_code_width(c);
+    if alias_is_narrow_code(w) == 1 {
+        return w;
+    }
+    if vw_is_u64(c, w) == 1 {
+        return vw_u64();
+    }
+    64
+}
+
+// 1 when the primitive c of width w is an unsigned integer of 64 bits.
+pub fn vw_is_u64(c: i64, w: i64) -> i64 {
+    if w != 64 {
+        return 0;
+    }
+    if c < 0 {
+        return 0;
+    }
+    if prim_code_is_float(c) + prim_code_is_bool(c) + prim_code_signed(c) == 0 {
+        return 1;
+    }
+    0
+}

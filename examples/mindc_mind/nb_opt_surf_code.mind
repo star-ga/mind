@@ -19,7 +19,7 @@
 import std.string;
 import nb_emit_core;
 import nb_opt_home;
-import nb_opt_home_ops3;
+import nb_opt_home_ops4;
 import nb_opt_home_ops;
 import nb_opt_rows_code;
 import nb_opt_rows_emit;

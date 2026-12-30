@@ -16,6 +16,7 @@ import nb_parse_words;
 import nb_type_alias;
 import nb_value_elem;
 import nb_value_width;
+import nb_value_named;
 
 // The Rust narrow-arithmetic pass classifies identifiers from the current
 // function's local binding table: a declared narrow local is Narrow, every

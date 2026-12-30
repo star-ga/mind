@@ -18,6 +18,7 @@ import nb_twin_refuse;
 import nb_type_alias;
 import nb_value_elem;
 import nb_value_width;
+import nb_value_named;
 import nb_width_env;
 
 // An i64, a truth value, a value without a number, or one whose type this file does not know.

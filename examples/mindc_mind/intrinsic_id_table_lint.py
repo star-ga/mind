@@ -696,6 +696,58 @@ def word_problems(texts: dict, table: str) -> list[str]:
     return out + term_problems(texts, table)
 
 
+# ===== the parts: a line in the docs, an import for each call, a text for each planted fault =====
+PART_DOCS = ("PARTS.md", "PARTS_FRONT.md")
+
+
+def call_problems(texts: dict) -> list[str]:
+    """Each call names a function of its own file or of a part that the file imports. The native build joins all parts and does not
+    see a missing import; the build of each part as a module does. texts: main.mind and the parts of the list."""
+    code = {f: re.sub(r"//[^\n]*", "", re.sub(r'"(?:\\.|[^"\\\n])*"', '""', t)) for f, t in texts.items()}
+    home, out = {}, []
+    for f, text in texts.items():
+        for fn in re.findall(r"^(?:pub )?fn (\w+)\(", text, re.M):
+            home.setdefault(fn, set()).add(f)
+    for f, text in sorted(code.items()):
+        near = {f, *(f"{m}.mind" for m in re.findall(r"^(?:pub )?import (\w+);", text, re.M))}
+        out += [f"{f} calls {fn} and does not import {min(home[fn])[:-5]}" for fn in sorted(set(re.findall(r"\b([a-z_]\w*)\s*\(", text)))
+                if fn in home and not home[fn] & near]
+    return out
+
+
+def part_problems(texts: dict, docs: str, faults: list, rows: set) -> list[str]:
+    """Each part has a line in the docs. The old text of each planted fault (testdata/native_lsra/MUTANTS.txt) stands one time in its file
+    and one time in the compiler, and its rows exist; a fault that finds no text is never planted."""
+    out = [f"{f} has a line in neither {' nor '.join(PART_DOCS)}" for f in sorted(texts) if f != "main.mind" and f"`{f}`" not in docs]
+    whole = "\0".join(texts.values())
+    for m in faults:
+        here, all_ = texts.get(m["file"], "").count(m["old"]), whole.count(m["old"])
+        out += [f"planted fault {m['id']}: its text stands {here} times in {m['file']} and {all_} times in the compiler"] if (here, all_) != (1, 1) else []
+        out += [f"planted fault {m['id']}: no row {r}" for r in m["red"] + m["green"] if r not in rows]
+    return out
+
+
+def parts_rc(files: tuple) -> int:
+    """The three questions above on this tree, and one planted fault for each."""
+    texts = {pathlib.PurePath(f).name: (_REPO / f).read_text(encoding="utf-8") for f in files}
+    docs = "".join((_HERE / d).read_text(encoding="utf-8") for d in PART_DOCS)
+    lsra = _HERE / "testdata/native_lsra"
+    faults = ast.literal_eval((lsra / "MUTANTS.txt").read_text(encoding="utf-8"))
+    from native_lane_value_shapes_smoke import NATIVE_ONLY_CASES  # the runner knows each row; its import starts nothing
+    rows = {row["id"] for row in NATIVE_ONLY_CASES}
+    cut = {**texts, "nb_opt_home_exec.mind": texts["nb_opt_home_exec.mind"].replace("import nb_opt_home_blocks;\n", "")}
+    plants = [("an import that is gone", call_problems(cut), "nb_opt_home_exec.mind calls nbhx_blocks and does not import nb_opt_home_blocks"),
+              ("a part with no line", part_problems(texts, docs.replace("`nb_opt_home_blocks.mind`", ""), [], rows), "nb_opt_home_blocks.mind has a line in neither"),
+              ("a planted fault with an old text", part_problems(texts, docs, [{**faults[0], "old": "no such text"}], rows), "its text stands 0 times")]
+    problems = call_problems(texts) + part_problems(texts, docs, faults, rows)
+    for name, got, expect in plants:
+        problems += [] if _names(got, expect) else [f"the planted case is not seen: {name}"]
+    for p in problems:
+        print(f"  FAIL  parts: {p}")
+    print(f"  {'FAIL' if problems else 'PASS'}  parts: {len(texts)} files, each call has its import, each part its line, each of {len(faults)} planted faults its text")
+    return int(bool(problems))
+
+
 def words_rc() -> int:
     """0 when WORDS.md is true and each planted fault is found."""
     texts = {pathlib.Path(f).name: (_REPO / f).read_text(encoding="utf-8") for f in (MAIN, *COMPILER_COMPONENTS)}
@@ -815,7 +867,7 @@ def main(argv: list[str]) -> int:
         parts = len(PART_MAP.findall(src))
         print(f"  PASS  {n} intrinsic ids unique, each with exactly one emit arm (fall-through id {FALLTHROUGH_ID});"
               f" {len(returned_ids(src, PART_MAP.findall(src)))} part ids over {parts} part maps")
-    bad += words_rc()
+    bad += words_rc() + parts_rc(files)
     bad += folders_rc()
     return 1 if (found or bad) else 0
 

@@ -134,6 +134,7 @@ import nb_type_alias;
 import nb_narrow_code;
 import nb_width_env;
 import nb_value_width;
+import nb_value_named;
 import nb_value_sign;
 import nb_own_lets;
 import nb_value_elem;
@@ -189,8 +190,10 @@ import nb_name_reach;
 import nb_fn_order;
 import nb_list_tok;
 import nb_list_rec;
+import nb_nest_units;
 import nb_opt_regs;
 import nb_opt_lsra;
+import nb_opt_lsra_verdict;
 import nb_opt_call_index;
 import nb_opt_inline_rw;
 import nb_opt_unused;
@@ -199,7 +202,9 @@ import nb_opt_back;
 import nb_opt_home;
 import nb_opt_home_ops;
 import nb_opt_home_ops2;
+import nb_opt_home_fill;
 import nb_opt_home_ops3;
+import nb_opt_home_ops4;
 import nb_opt_disp;
 import nb_opt_elem;
 import nb_opt_field;
@@ -543,13 +548,6 @@ pub fn tc_scalar_class_of_tag(ty: i64) -> i64 {
     }
     0
 }
-
-
-
-
-
-
-
 
 // 1 iff the byte range spells `mut` (109,117,116) — an optional binding
 // modifier between `let` and the name; lexes as tk_ident (not folded).
@@ -16752,7 +16750,6 @@ pub fn emit_mic3_ifret_chain_instr(s: EmitState, if_node: i64, buf: i64, params_
     s15
 }
 
-
 // #311: lv-env clone of emit_mic3_ifret_chain_instr for a return-terminated
 // diverging if-ELSE chain (scalar-int / fieldless-enum match desugar) whose
 // cond/branches reference SEQUENCE lets; swaps flatten_branch/count_nonparam
@@ -24267,234 +24264,6 @@ pub fn nb_depth_short(src: i64, tokens: Vec) -> i64 {
     let _rs: i64 = nb_arena_reclaim(ckpt);
     if units * 1280 + 33554432 > nb_own_stack_bytes() {
         return 1;
-    }
-    0
-}
-
-// The deepest nesting path of the token stream, in nb_depth_short's units. A
-// linear scan (halving recursion, so its own depth is log2(n) + 64) over a
-// table of bracket levels: per level [base units, chain units, chain mark at the
-// level's latest `if`].
-pub fn nb_nest_units(src: i64, tokens: Vec) -> i64 {
-    let n: i64 = tok_count(tokens);
-    let st: i64 = __mind_alloc(24);
-    let lv: i64 = __mind_alloc((n + 2) * 24);
-    __mind_store_i64(st, 0);
-    __mind_store_i64(st + 8, 0);
-    __mind_store_i64(st + 16, lv);
-    __mind_store_i64(lv, 0);
-    __mind_store_i64(lv + 8, 0);
-    __mind_store_i64(lv + 16, 0);
-    let _s: i64 = nb_nest_span(src, tokens, n, 0, n, st);
-    __mind_load_i64(st + 8)
-}
-
-pub fn nb_nest_span(src: i64, tokens: Vec, n: i64, a: i64, b: i64, st: i64) -> i64 {
-    if b - a <= 64 {
-        return nb_nest_run(src, tokens, n, a, b, st);
-    }
-    let mid: i64 = a + (b - a) / 2;
-    let _l: i64 = nb_nest_span(src, tokens, n, a, mid, st);
-    nb_nest_span(src, tokens, n, mid, b, st)
-}
-
-pub fn nb_nest_run(src: i64, tokens: Vec, n: i64, i: i64, b: i64, st: i64) -> i64 {
-    if i >= b {
-        return 0;
-    }
-    let _t: i64 = nb_nest_tok(src, tokens, n, i, st);
-    nb_nest_run(src, tokens, n, i + 1, b, st)
-}
-
-pub fn nb_nest_max(st: i64, v: i64) -> i64 {
-    if v > __mind_load_i64(st + 8) {
-        __mind_store_i64(st + 8, v)
-    }
-    0
-}
-
-// Units an operator token adds to its level's chain (0: not an operator).
-pub fn nb_nest_op_units(src: i64, tokens: Vec, i: i64, k: i64) -> i64 {
-    if k == 11 {
-        return 16;
-    }
-    if k >= 12 {
-        if k <= 17 {
-            return 16;
-        }
-    }
-    if k >= 22 {
-        if k <= 27 {
-            return 16;
-        }
-    }
-    if k >= 30 {
-        if k <= 35 {
-            return 16;
-        }
-    }
-    if k == 37 {
-        return 16;
-    }
-    if k == 38 {
-        return 16;
-    }
-    if k == 1 {
-        let lo: i64 = tok_lo_of(tokens, i);
-        if tok_hi_of(tokens, i) - lo == 2 {
-            if load_byte(src, lo) == 97 {
-                if load_byte(src, lo + 1) == 115 {
-                    return 16;
-                }
-            }
-        }
-    }
-    0
-}
-
-// 1 iff the token after a `}` starts a new statement or item (the `}` ended a
-// statement, so its level's chain restarts): an identifier other than `as`,
-// `let`, `if`, `}`, `;`, `fn`, `pub`, `use`, or the end of the stream.
-pub fn nb_nest_stmt_after(src: i64, tokens: Vec, n: i64, j: i64) -> i64 {
-    if j >= n {
-        return 1;
-    }
-    let k: i64 = tok_kind(tokens, j);
-    if k == 1 {
-        if nb_nest_op_units(src, tokens, j, k) == 0 {
-            return 1;
-        }
-        return 0;
-    }
-    if k == 19 {
-        return 1;
-    }
-    if k == 28 {
-        return 1;
-    }
-    if k == 6 {
-        return 1;
-    }
-    if k == 8 {
-        return 1;
-    }
-    if k == 18 {
-        return 1;
-    }
-    if k == 21 {
-        return 1;
-    }
-    if k == 20 {
-        return 1;
-    }
-    if k == 0 {
-        return 1;
-    }
-    0
-}
-
-pub fn nb_nest_tok(src: i64, tokens: Vec, n: i64, i: i64, st: i64) -> i64 {
-    let k: i64 = tok_kind_of(tokens, i);
-    let sp: i64 = __mind_load_i64(st);
-    let lv: i64 = __mind_load_i64(st + 16) + sp * 24;
-    let base: i64 = __mind_load_i64(lv);
-    let ops: i64 = __mind_load_i64(lv + 8);
-    if k == 3 {
-        return nb_nest_open(st, lv, sp, base + ops + 16);
-    }
-    if k == 40 {
-        return nb_nest_open(st, lv, sp, base + ops + 16);
-    }
-    if k == 5 {
-        return nb_nest_open(st, lv, sp, base + ops + 4);
-    }
-    if k == 4 {
-        return nb_nest_close(st, sp);
-    }
-    if k == 41 {
-        return nb_nest_close(st, sp);
-    }
-    if k == 6 {
-        let _c: i64 = nb_nest_close(st, sp);
-        if sp > 0 {
-            if nb_nest_stmt_after(src, tokens, n, i + 1) == 1 {
-                __mind_store_i64(lv - 16, 0);
-                __mind_store_i64(lv - 8, 0)
-            }
-        }
-        return 0;
-    }
-    if k == 8 {
-        __mind_store_i64(lv + 8, 0);
-        __mind_store_i64(lv + 16, 0);
-        return 0;
-    }
-    if k == 7 {
-        __mind_store_i64(lv + 8, 0);
-        __mind_store_i64(lv + 16, 0);
-        return 0;
-    }
-    if k == 28 {
-        let w: i64 = nb_nest_if_units(tokens, i);
-        __mind_store_i64(lv + 16, ops);
-        __mind_store_i64(lv + 8, ops + w);
-        return nb_nest_max(st, base + ops + w);
-    }
-    if k == 29 {
-        let e: i64 = __mind_load_i64(lv + 16) + 8;
-        __mind_store_i64(lv + 8, e);
-        __mind_store_i64(lv + 16, e);
-        return nb_nest_max(st, base + e);
-    }
-    let arm: i64 = if i > 0 {
-        nb_stack_arm_units(tok_kind_of(tokens, i - 1), k)
-    } else {
-        0
-    };
-    __mind_store_i64(lv, base + arm);
-    let u: i64 = nb_nest_op_units(src, tokens, i, k);
-    if u == 0 {
-        return 0;
-    }
-    __mind_store_i64(lv + 8, ops + u);
-    nb_nest_max(st, base + arm + ops + u)
-}
-
-// Units of an `if`: 2 where it starts a statement (after `;`, `{`, `}` or
-// `else`, or first), 24 where it is a value inside an expression (an if
-// expression nested in a condition costs ~39 KiB of stack per level).
-pub fn nb_nest_if_units(tokens: Vec, i: i64) -> i64 {
-    if i == 0 {
-        return 2;
-    }
-    let p: i64 = tok_kind(tokens, i - 1);
-    if p == 8 {
-        return 2;
-    }
-    if p == 5 {
-        return 2;
-    }
-    if p == 6 {
-        return 2;
-    }
-    if p == 29 {
-        return 2;
-    }
-    24
-}
-
-pub fn nb_nest_open(st: i64, lv: i64, sp: i64, nb: i64) -> i64 {
-    let nl: i64 = lv + 24;
-    __mind_store_i64(nl, nb);
-    __mind_store_i64(nl + 8, 0);
-    __mind_store_i64(nl + 16, 0);
-    __mind_store_i64(st, sp + 1);
-    nb_nest_max(st, nb)
-}
-
-pub fn nb_nest_close(st: i64, sp: i64) -> i64 {
-    if sp > 0 {
-        __mind_store_i64(st, sp - 1)
     }
     0
 }
@@ -48289,7 +48058,6 @@ pub fn selftest_native_elf_tensor_matmul_i64(m: i64, k: i64, n: i64) -> EmitStat
     EmitState { buf: elf, next_id: 0, last_id: 0, lets: env_new() }
 }
 
-
 // ===== Batch-ported type-checker rules (E2015/E2006/shape-annot/classify) — additive selftest exports =====
 
 // ---- E2015_LET_CLASS_MISMATCH ----
@@ -51617,8 +51385,6 @@ pub fn selftest_native_elf_tensor_transpose_i64(m: i64, n: i64) -> EmitState {
     EmitState { buf: elf, next_id: 0, last_id: 0, lets: env_new() }
 }
 
-
-
 // ============================================================================
 // C4-T5 — native-ELF TENSOR ELEMENT-WISE MULTIPLY (i64), the 1-D Hadamard rung.
 // `selftest_native_elf_tensor_ewmul_i64(n)` emits a runnable ET_EXEC that
@@ -51840,7 +51606,6 @@ pub fn selftest_native_elf_tensor_ewmul_i64(n: i64) -> EmitState {
     let elf: String = nb_write_elf(code, 0, note);
     EmitState { buf: elf, next_id: 0, last_id: 0, lets: env_new() }
 }
-
 
 // ============================================================================
 // C4-T5 — native-ELF i64 tensor COLUMN REDUCTION (colsum), zero MLIR/LLVM.
@@ -52088,7 +51853,6 @@ pub fn selftest_native_elf_tensor_colsum_i64(m: i64, n: i64) -> EmitState {
     let elf: String = nb_write_elf(code, 0, note);
     EmitState { buf: elf, next_id: 0, last_id: 0, lets: env_new() }
 }
-
 
 // ============================================================================
 // C4-T5 — native-ELF TENSOR ROW-VECTOR BROADCAST ADD (i64), the stride-0
@@ -52393,8 +52157,6 @@ pub fn selftest_native_elf_tensor_bcastadd_i64(m: i64, n: i64) -> EmitState {
     let elf: String = nb_write_elf(code, 0, note);
     EmitState { buf: elf, next_id: 0, last_id: 0, lets: env_new() }
 }
-
-
 
 // ============================================================================
 // C4-T6 — native-ELF TENSOR ROW MAX-REDUCTION (i64), the argmax-reduction rung.
@@ -52704,9 +52466,6 @@ pub fn selftest_native_elf_tensor_maxrowmax_i64(m: i64, n: i64) -> EmitState {
     EmitState { buf: elf, next_id: 0, last_id: 0, lets: env_new() }
 }
 
-
-
-
 // ============================================================================
 // C4-T6 — native-ELF i64 tensor ELEMENTWISE RELU (max(x,0)), zero MLIR/LLVM.
 // `selftest_native_elf_tensor_relu_i64(n)` emits a runnable ET_EXEC that
@@ -52936,9 +52695,6 @@ pub fn selftest_native_elf_tensor_relu_i64(n: i64) -> EmitState {
     EmitState { buf: elf, next_id: 0, last_id: 0, lets: env_new() }
 }
 
-
-
-
 // ============================================================================
 // C2 — native-ELF NARROW-INT (i8) WRAP ARITHMETIC, zero MLIR/LLVM.
 // `selftest_native_elf_narrow_add_i8(a, b)` emits a runnable x86-64 ET_EXEC that
@@ -53071,9 +52827,6 @@ pub fn selftest_native_elf_narrow_add_i8(a: i64, b: i64) -> EmitState {
     let elf: String = nb_write_elf(code, 0, note);
     EmitState { buf: elf, next_id: 0, last_id: 0, lets: env_new() }
 }
-
-
-
 
 // ============================================================================
 // C4-T6 — native-ELF 3-D BATCHED SUM (i64), the FIRST N-D indexing rung.
@@ -53380,8 +53133,6 @@ pub fn selftest_native_elf_tensor_batchsum_i64(b: i64, m: i64, n: i64) -> EmitSt
     EmitState { buf: elf, next_id: 0, last_id: 0, lets: env_new() }
 }
 
-
-
 // ============================================================================
 // C4-T6 — native-ELF 2-D ROW MIN-REDUCTION (i64), zero MLIR/LLVM.
 //
@@ -53680,8 +53431,6 @@ pub fn selftest_native_elf_tensor_rowmin_i64(m: i64, n: i64) -> EmitState {
     let elf: String = nb_write_elf(code, 0, note);
     EmitState { buf: elf, next_id: 0, last_id: 0, lets: env_new() }
 }
-
-
 
 // ============================================================================
 // C2 — native-ELF NARROW-INT WRAP ARITHMETIC, generalized: {add,sub,mul} x {i8,i16}.
@@ -54577,7 +54326,6 @@ pub fn nb_cabi_add_item(r: i64, t: Vec, node: i64) -> i64 {
             return 1;
         }
     }
-
 
     0
 }

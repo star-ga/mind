@@ -13,7 +13,7 @@
 // passes the layout constants and the token fields.
 
 import nb_emit_core;
-import nb_alloc_select;
+import nb_alloc_depth;
 import nb_alloc_ret0_rows;
 
 // The token [lo, hi) of kind tk_ident() + kind_delta, for the backward scan of

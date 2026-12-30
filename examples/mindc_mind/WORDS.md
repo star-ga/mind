@@ -107,7 +107,7 @@ that is new on both sides with other functions. Git joins such a pair without a 
 | plan | 152 | nb_opt_home_image2.mind | its length | nbh_plan 0/1, nbh_read 1/0, nbhc_op_mask 1/0, nbhc_verify 1/0, nbhc_way 1/0, nbhl_new 1/0, nbhm_verify 1/0, nbhp_new 1/0 |
 | plan | 160 | nb_opt_home_facts.mind | 1 for a value bound to its slot | nbcm_one 1/0, nbcv_ok 1/0, nbh3_dead 1/0, nbh_bind 1/0, nbh_bound 1/0, nbh_read 0/1, nbha_open 1/0, nbha_quiet 1/0, nbhv_still 1/0, nbhv_value 1/0 |
 | plan | 168 | nb_opt_home_plan.mind | kept registers in use | nbh_give 0/1, nbh_kept 1/0, nbh_try 2/1, nbhm_next 2/0, nbhp_frame_ok 1/0, nbhp_kept_ok 1/0, nbhp_moves 1/0, nbhp_raw 1/0 |
-| plan | 176 | nb_opt_home_ops2.mind | position behind the parameters | nbh_enter 0/1, nbh_read_raw 1/0, nbh_whole 1/0, nbhm_same 1/0, nbhp_frame_ok 1/0 |
+| plan | 176 | nb_opt_home_fill.mind | position behind the parameters | nbh_enter 0/1, nbh_read_raw 1/0, nbh_whole 1/0, nbhm_same 1/0, nbhp_frame_ok 1/0 |
 | plan | 184 | nb_opt_home_facts.mind | register events | nbh_event 1/0, nbh_event_at 1/0, nbh_events_in 1/0, nbh_read 0/1 |
 | plan | 192 | nb_opt_home_facts.mind | their count | nbh_event 1/1, nbh_event_at 1/1, nbh_events_in 1/0, nbh_read 0/1 |
 | plan | 200 | nb_opt_home.mind | begin of the open operation | nbh_begin 1/1, nbh_close 1/1, nbh_mark 1/0, nbh_mem_end 1/0, nbh_new 0/1 |

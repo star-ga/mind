@@ -29,6 +29,7 @@ import nb_opt_field;
 import nb_opt_home;
 import nb_opt_home_code;
 import nb_opt_home_ops3;
+import nb_opt_home_ops4;
 
 // ---- the test ----
 // The test of the slot form behind `mov rax,[i]`: 30 bytes, the last 12 the stop. It takes no value number.

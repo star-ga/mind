@@ -3,9 +3,9 @@
 // Part of the MIND project (Machine Intelligence Native Design).
 //
 // Register homes of the HOME lowering, part 5: the operations that are more than moves and
-// arithmetic (f64 to integer, loads and stores, arguments and results), and the places
-// where registers are filled and written back: behind the parameters, before a return,
-// before a loop and behind it. The rules of nb_opt_home_ops.mind hold here too.
+// arithmetic (f64 to integer, loads and stores, arguments and results). The places where
+// registers are filled and written back are in nb_opt_home_fill.mind. The rules of
+// nb_opt_home_ops.mind hold here too.
 // PART RULE: std, intrinsics and other parts only.
 
 import std.string;
@@ -345,97 +345,4 @@ pub fn nbh_res_f(plan: i64, code: String, id: i64) -> String {
         return nbh_end(plan, nbh_rs(code, 242, 0, 3857, 0, id));
     }
     nbh_end(plan, nbh_put_x0(hp, code, id))
-}
-
-// ---- the points where registers are filled and written back ----
-pub fn nbh_enter(plan: i64, code: String) -> String {
-    let hp: i64 = nbh_of(plan);
-    if hp == 0 {
-        return code;
-    }
-    if __mind_load_i64(hp) == 1 {
-        __mind_store_i64(hp + 176, string_len(code));
-        let _l: i64 = nbh_log(hp, string_len(code), 0, nbh_k_enter());
-        return code;
-    }
-    let _b: i64 = nbh_begin(hp, code);
-    nbh_end(plan, nbh_fill_units(hp, nbh_kept(hp, code, 137, 0, __mind_load_i64(hp + 16)), 0 - 2, 0))
-}
-// `plan` 0 or a plan of the other lowering: nothing to restore here.
-pub fn nbh_leave(plan: i64, code: String) -> String {
-    let hp: i64 = nbh_of(plan);
-    if hp == 0 {
-        return code;
-    }
-    if __mind_load_i64(hp) == 1 {
-        let _l: i64 = nbh_log(hp, string_len(code), 0, nbh_k_leave());
-        return code;
-    }
-    let _b: i64 = nbh_begin(hp, code);
-    nbh_end(plan, nbh_kept(hp, code, 139, 0, __mind_load_i64(hp + 16)))
-}
-// Save (137) or restore (139) the kept registers c..4 in use, slots from `slot` on.
-pub fn nbh_kept(hp: i64, code: String, op: i64, c: i64, slot: i64) -> String {
-    if c > 4 {
-        return code;
-    }
-    if ((__mind_load_i64(hp + 168) >> c) & 1) == 0 {
-        return nbh_kept(hp, code, op, c + 1, slot);
-    }
-    nbh_kept(hp, nbh_rs(code, 0, 1, op, nbr_hw(c), slot), op, c + 1, slot + 1)
-}
-// Load the units of loop k, and note that their values are in registers from here on.
-pub fn nbh_fill_units(hp: i64, code: String, k: i64, u: i64) -> String {
-    if u >= __mind_load_i64(hp + 128) {
-        return code;
-    }
-    let e: i64 = nbh_unit(hp, u);
-    if __mind_load_i64(e + 32) != k {
-        return nbh_fill_units(hp, code, k, u + 1);
-    }
-    let root: i64 = __mind_load_i64(e);
-    let c: i64 = __mind_load_i64(e + 24);
-    let c1: String = nbh_get(hp, code, root, c);
-    let _s: i64 = nbh_set_reg(hp, root, c);
-    nbh_fill_units(hp, c1, k, u + 1)
-}
-// The units of loop k go back to their slots; a changed one is stored.
-pub fn nbh_drain_units(hp: i64, code: String, k: i64, u: i64) -> String {
-    if u >= __mind_load_i64(hp + 128) {
-        return code;
-    }
-    let e: i64 = nbh_unit(hp, u);
-    if __mind_load_i64(e + 32) != k {
-        return nbh_drain_units(hp, code, k, u + 1);
-    }
-    let root: i64 = __mind_load_i64(e);
-    let _s: i64 = nbh_set_reg(hp, root, 0 - 1);
-    if __mind_load_i64(e + 40) == 0 {
-        return nbh_drain_units(hp, code, k, u + 1);
-    }
-    nbh_drain_units(hp, nbh_put(hp, code, root, __mind_load_i64(e + 24)), k, u + 1)
-}
-pub fn nbh_loop_open(plan: i64, code: String) -> String {
-    let hp: i64 = nbh_of(plan);
-    if hp == 0 {
-        return code;
-    }
-    let _i: i64 = nbh_loop_in(hp, string_len(code));
-    if __mind_load_i64(hp) == 1 {
-        return code;
-    }
-    let _b: i64 = nbh_begin(hp, code);
-    nbh_end(plan, nbh_fill_units(hp, code, __mind_load_i64(hp + 88), 0))
-}
-pub fn nbh_loop_close(plan: i64, code: String) -> String {
-    let hp: i64 = nbh_of(plan);
-    if hp == 0 {
-        return code;
-    }
-    let k: i64 = nbh_loop_out(hp, string_len(code));
-    if __mind_load_i64(hp) == 1 {
-        return code;
-    }
-    let _b: i64 = nbh_begin(hp, code);
-    nbh_end(plan, nbh_drain_units(hp, code, k, 0))
 }

@@ -23,6 +23,7 @@ import nb_prim_desc;
 import nb_struct_reg;
 import nb_type_alias;
 import nb_value_width;
+import nb_value_named;
 import nb_width_env;
 
 // The type that the leaf `ty` names; the reference lattice of the trace knows fewer types.

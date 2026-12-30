@@ -77,26 +77,6 @@ pub fn nbas_site_am(lcell: i64) -> i64 {
     __mind_load_i64(lcell + 136) + 2 * __mind_load_i64(lcell + 144)
 }
 
-// 1 iff buf[lo, hi) spells `__mind_alloc` or `__mind_realloc` (the last load
-// may read past hi, as in nbas_dir_eq).
-pub fn nbas_is_alloc(buf: i64, lo: i64, hi: i64) -> i64 {
-    if hi - lo == 12 {
-        if __mind_load_i64(buf + lo) == 7016437169844477791 {
-            if (__mind_load_i64(buf + lo + 8) & 4294967295) == 1668246636 {
-                return 1;
-            }
-        }
-    }
-    if hi - lo == 14 {
-        if __mind_load_i64(buf + lo) == 8241416268489252703 {
-            if (__mind_load_i64(buf + lo + 8) & 281474976710655) == 109330211561829 {
-                return 1;
-            }
-        }
-    }
-    0
-}
-
 // Bit 4 of the per-compile flags word: allocator class RECLAIM.
 pub fn nbas_flag_reclaim() -> i64 {
     16
@@ -439,15 +419,6 @@ pub fn nbas_phase_b(cell: i64) -> i64 {
         q = q + 1;
     }
     r
-}
-
-pub fn nbas_zero(addr: i64, n: i64) -> i64 {
-    let mut i: i64 = 0;
-    while i < n {
-        __mind_store_i64(addr + i * 8, 0);
-        i = i + 1;
-    }
-    0
 }
 
 // The two walk phases over the emitted fns `ordered[0, n_fns)`; their table

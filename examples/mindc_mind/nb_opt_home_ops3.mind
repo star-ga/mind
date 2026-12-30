@@ -18,12 +18,8 @@ import std.string;
 import nb_ast;
 import nb_emit_core;
 import nb_imm;
-import nb_imm_div;
-import nb_opt_cast;
 import nb_opt_home;
-import nb_opt_home_divide;
 import nb_opt_home_ops;
-import nb_opt_home_ops2;
 import nb_opt_lsra;
 import nb_opt_regs;
 
@@ -151,15 +147,6 @@ pub fn nbh3_mode(base: i64, disp: i64) -> i64 {
     ((base & 7) == 5) as i64
 }
 
-// Binop `op` with the literal v on side `side` (0: two values), a and b its operands. The
-// callers ask nbh3_takes first.
-pub fn nbh3_bin(plan: i64, code: String, side: i64, op: i64, setcc: i64, v: i64, cw: i64, a: i64, b: i64, d: i64) -> String {
-    if side > 0 {
-        return nbh3_lit(plan, code, op, setcc, v, cw, a, d);
-    }
-    nbh3_two(plan, code, op, setcc, a, b, d)
-}
-
 // ---- d = a OP b ----
 pub fn nbh3_two(plan: i64, code: String, op: i64, setcc: i64, a: i64, b: i64, d: i64) -> String {
     let hp: i64 = nbh_of(plan);
@@ -285,180 +272,4 @@ pub fn nbh3_jump(plan: i64, code: String, side: i64, v: i64, a: i64, b: i64) -> 
         return nbh_end(plan, nbh3_compare_lit(hp, code, a, v));
     }
     nbh_end(plan, nbh3_compare(hp, code, a, b))
-}
-
-// ---- d = a OP literal ----
-pub fn nbh3_lit(plan: i64, code: String, op: i64, setcc: i64, v: i64, cw: i64, a: i64, d: i64) -> String {
-    let hp: i64 = nbh_of(plan);
-    let _b: i64 = nbh_begin(hp, code);
-    if nbh_final(plan) == 0 {
-        let _m: i64 = nbh3_use(hp, a) + nbh3_def(hp, d);
-        return nbh_end(plan, nb_store_rax(nbid_op_rax(nb_load_rax(code, nb_slot_disp(a)), op, setcc, v, cw), nb_slot_disp(d)));
-    }
-    if nbh3_dead(hp, d) == 1 {
-        return nbh_end(plan, code);
-    }
-    if setcc >= 0 {
-        return nbh_end(plan, nbh3_answer(hp, nbh3_compare_lit(hp, code, a, v), setcc, d));
-    }
-    let made: i64 = nbcm_record(hp, op, a);
-    if made != 0 {
-        return nbh_end(plan, nbcm_code(hp, code, made, v, d));
-    }
-    if nbdv_is(op) == 1 {
-        return nbh_end(plan, nbdv_final(hp, code, op, v, a, d));
-    }
-    let rd: i64 = nbh_reg(hp, d);
-    if rd >= 0 {
-        return nbh_end(plan, nbh3_lit_into(hp, code, op, v, cw, a, rd));
-    }
-    nbh_end(plan, nbh_put_rax(hp, nbid_op_rax(nbh_get_rax(hp, code, a), op, setcc, v, cw), d))
-}
-// Register rd (a home) = a OP v.
-pub fn nbh3_lit_into(hp: i64, code: String, op: i64, v: i64, cw: i64, a: i64, rd: i64) -> String {
-    let ra: i64 = nbh_reg(hp, a);
-    let d: i64 = nbr_hw(rd);
-    if op == op_mul() {
-        return nbh3_mul(hp, code, v, a, rd);
-    }
-    if nbim_shift(op) == 1 {
-        return nbh3_shift(nbh_get(hp, code, a, rd), op, v, cw, d);
-    }
-    if ra >= 0 {
-        if ra != rd {
-            if op == op_add() {
-                return nbh3_at(code, 0, 1, 141, d, nbr_hw(ra), 0 - 1, 0, v);
-            }
-            if op == op_sub() {
-                if nbim_fits(0 - v) == 1 {
-                    return nbh3_at(code, 0, 1, 141, d, nbr_hw(ra), 0 - 1, 0, 0 - v);
-                }
-            }
-        }
-    }
-    nbh3_group(nbh_get(hp, code, a, rd), nbim_group(op), d, v)
-}
-pub fn nbh3_mul(hp: i64, code: String, v: i64, a: i64, rd: i64) -> String {
-    let ra: i64 = nbh_reg(hp, a);
-    let d: i64 = nbr_hw(rd);
-    let k: i64 = nbim_log2(v, 0);
-    if k == 0 {
-        return nbh_get(hp, code, a, rd);
-    }
-    if k > 0 {
-        return nb_push(nbh_rr(nbh_get(hp, code, a, rd), 0, 1, 193, 4, d), k);
-    }
-    if ra >= 0 {
-        let s: i64 = nbh3_scale(v);
-        if s > 0 {
-            if (nbr_hw(ra) & 7) != 5 {
-                return nbh3_at(code, 0, 1, 141, d, nbr_hw(ra), nbr_hw(ra), s, 0);
-            }
-        }
-    }
-    let opc: i64 = if nbim_byte(v) == 1 {
-        107
-    } else {
-        105
-    };
-    let c1: String = if ra >= 0 {
-        nbh_rr(code, 0, 1, opc, d, nbr_hw(ra))
-    } else {
-        nbh_rs(code, 0, 1, opc, d, nbh_root(hp, a))
-    };
-    if opc == 107 {
-        return nb_push(c1, v & 255);
-    }
-    nb_i32le_signed(c1, v)
-}
-// s for v = 2^s + 1 with s from 1 to 3, else 0.
-pub fn nbh3_scale(v: i64) -> i64 {
-    if v == 3 {
-        return 1;
-    }
-    if v == 5 {
-        return 2;
-    }
-    if v == 9 {
-        return 3;
-    }
-    0
-}
-// The shift of nbim_shift_rax on another register.
-pub fn nbh3_shift(code: String, op: i64, v: i64, cw: i64, reg: i64) -> String {
-    let mask: i64 = if cw == 0 {
-        63
-    } else {
-        cw - 1
-    };
-    let sel: i64 = if op == op_shl() {
-        4
-    } else {
-        if cw == 64 {
-            5
-        } else {
-            7
-        }
-    };
-    nb_push(nbh_rr(code, 0, 1, 193, sel, reg), v & mask)
-}
-
-// ---- d = literal ----
-pub fn nbh3_literal(plan: i64, code: String, v: i64, d: i64) -> String {
-    if nbh_of(plan) == 0 {
-        return nb_val_store_rax(plan, d, nbim_load_rax(code, v));
-    }
-    nbh3_const(plan, code, v, d)
-}
-pub fn nbh3_const(plan: i64, code: String, v: i64, d: i64) -> String {
-    let hp: i64 = nbh_of(plan);
-    let _b: i64 = nbh_begin(hp, code);
-    if nbh_final(plan) == 0 {
-        let _m: i64 = nbh3_def(hp, d);
-        return nbh_end(plan, nb_store_rax(nbim_load_rax(code, v), nb_slot_disp(d)));
-    }
-    if nbh3_dead(hp, d) == 1 {
-        return nbh_end(plan, code);
-    }
-    let rd: i64 = nbh_reg(hp, d);
-    if rd < 0 {
-        return nbh_end(plan, nbh_rs(nbim_load_rax(code, v), 0, 1, 137, 0, nbh_root(hp, d)));
-    }
-    nbh_end(plan, nbh3_number(code, v, nbr_hw(rd)))
-}
-// xor r32,r32 | mov r32,v (the high half is 0) | mov r64,v with its sign | movabs r64,v
-pub fn nbh3_number(code: String, v: i64, reg: i64) -> String {
-    if v == 0 {
-        return nbh_rr(code, 0, 0, 51, reg, reg);
-    }
-    if nbim_fits(v) == 1 {
-        if v < 0 {
-            return nb_i32le_signed(nbh_rr(code, 0, 1, 199, 0, reg), v);
-        }
-        if reg >= 8 {
-            return nb_le(nb_push(nb_push(code, 65), 184 + (reg & 7)), v, 4);
-        }
-        return nb_le(nb_push(code, 184 + reg), v, 4);
-    }
-    nb_le(nb_push(nb_push(code, 72 + reg / 8), 184 + (reg & 7)), v, 8)
-}
-// The 0 that a store gives as its value: xor rax,rax ; mov [d],rax.
-pub fn nbh3_zero(plan: i64, code: String, d: i64) -> String {
-    let hp: i64 = nbh_of(plan);
-    if hp == 0 {
-        return nb_store_rax(nb_emit_free_xor(code), nb_slot_disp(d));
-    }
-    let _b: i64 = nbh_begin(hp, code);
-    if nbh_final(plan) == 0 {
-        let _m: i64 = nbh3_def(hp, d);
-        return nbh_end(plan, nb_store_rax(nb_emit_free_xor(code), nb_slot_disp(d)));
-    }
-    if nbh3_dead(hp, d) == 1 {
-        return nbh_end(plan, code);
-    }
-    let rd: i64 = nbh_reg(hp, d);
-    if rd < 0 {
-        return nbh_end(plan, nbh_rs(nb_emit_free_xor(code), 0, 1, 137, 0, nbh_root(hp, d)));
-    }
-    nbh_end(plan, nbh3_number(code, 0, nbr_hw(rd)))
 }

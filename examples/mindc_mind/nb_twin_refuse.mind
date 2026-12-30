@@ -32,6 +32,7 @@ import nb_twin_param;
 import nb_type_alias;
 import nb_value_elem;
 import nb_value_width;
+import nb_value_named;
 
 pub fn twr_poison(node: i64) -> i64 {
     __mind_store_i64(node, ast_unsupported());
