@@ -4848,3 +4848,7 @@ Priority P1. Existing priorities, holds and approval requirements remain in forc
 Owned work: Extend the bounded traversal study if a consumer demonstrates a gap. Exercise a shared parent, two dependents and an independent branch. Compare a changed parent with a changed leaf. Measure retained memory and recomputation under different worker schedules.
 
 Acceptance: Require the same canonical result as a clean traversal on each supported backend. Reject stale cache entries after changes to the input or execution format. Retain a minimal failing fixture before proposing a compiler change. Proof acceptance remains with the consumer.
+
+## Measure memory retained across streaming graph batches (2026-12-30)
+
+Status: Proposed. Implementation and validation pending.\n\nPriority P1. Existing priorities, holds and approval requirements remain in force.\n\nOwned work: If profiling identifies a compiler gap, extend the existing traversal fixture with one high-fanout declaration reused after many batch boundaries. Compare steady-state memory with increasing input length under a fixed live set. Count index, worker, buffer and spill costs separately.\n\nAcceptance: Compare canonical output with a full traversal across worker counts. Require bounded failure for an oversized record and deterministic handling of a reference after eviction. Report measured limits and isolate runtime versus consumer costs before proposing compiler changes.
