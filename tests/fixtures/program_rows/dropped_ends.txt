@@ -131,6 +131,25 @@ pub struct Bag { ids: map<i64, i64>, xs: array<i64> }
 pub fn bag() -> Bag { let m: map<i64, i64> = {}; return Bag { ids: m, xs: [] }; }
 pub fn put(o: Bag) -> Bag { o.ids.insert(1, 5) }
 
+=== other_file_hands_it_on | ends 77
+import m;
+fn main() -> i64 { let b = m.bag(); let c = m.three(b); print(c.ids.length); return 0; }
+--- m
+pub struct Bag { ids: map<i64, i64>, xs: array<i64> }
+pub fn bag() -> Bag { let m: map<i64, i64> = {}; return Bag { ids: m, xs: [] }; }
+pub fn three(o: Bag) -> Bag { if o.xs.length > 5 { o } else { two(o) } }
+pub fn two(o: Bag) -> Bag { put(o) }
+fn put(o: Bag) -> Bag { o.ids.insert(1, 5) }
+
+=== other_file_hands_it_on_and_nobody_reads | prints 1
+import m;
+fn main() -> i64 { let b = m.bag(); m.two(b); print(b.ids.length); return 0; }
+--- m
+pub struct Bag { ids: map<i64, i64>, xs: array<i64> }
+pub fn bag() -> Bag { let m: map<i64, i64> = {}; return Bag { ids: m, xs: [] }; }
+pub fn two(o: Bag) -> Bag { put(o) }
+fn put(o: Bag) -> Bag { o.ids.insert(1, 5) }
+
 === third_file_reads | ends 77 | 1
 import m;
 import k;
