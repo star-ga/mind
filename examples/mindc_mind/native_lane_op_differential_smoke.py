@@ -478,7 +478,6 @@ def build_corpus(seed: int = SEED) -> list[Case]:
                 follows_d1=True,
                 expect_eval="narrow_z" if ty == "u32" else "zero",
             ))
-
     ids = [c.cid for c in cases]
     if len(ids) != len(set(ids)):
         raise RuntimeError("duplicate case id")
@@ -493,7 +492,6 @@ class Obs:
     exit_code: int | None
     stdout: bytes
     note: str
-
     def brief(self) -> str:
         note = " ".join(self.note.split())[:120]
         if self.kind == "ran":
@@ -666,8 +664,7 @@ def self_test() -> int:
     checks.append(("unrelated_type_error", not _match(Obs("abort", 1, b"", "Evaluation error: type error\n[E2003] unsupported call"), row, "eval")))
     said = "implicit narrowing Scalar[i64] -> Scalar[i32] loses data for `q`; use an explicit `as Scalar[i32]` cast"
     narrow = Obs("abort", 1, b"", f"Evaluation error: type error\n[E2004] {said}\nerror[type-check][E2004]: {said}")
-    checks.append(("narrow_eval_pin", _match(narrow, row, "eval")))
-    checks.append(("narrow_with_status_0", not _match(replace(narrow, kind="eval_error", exit_code=0), row, "eval")))
+    checks += [("narrow_eval_pin", _match(narrow, row, "eval")), ("narrow_with_status_0", not _match(replace(narrow, kind="eval_error", exit_code=0), row, "eval"))]
     row = cases["reachable_div_in_import"]
     checks.append((row.cid, "a / b" in row.modules.get("helper.mind", "")
                    and "import helper;" in row.source and "imported_div(21, 3)" in row.source
