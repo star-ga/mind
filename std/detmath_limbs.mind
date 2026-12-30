@@ -81,13 +81,15 @@ pub fn dm_row_times(a: i64, b: i64, n: i64) -> i64 {
     let mut i: i64 = n;
     while i >= 0 {
         let t: i64 = dm_get(a, i);
-        dm_put(a, i, 0);
-        // the product of the limbs just behind the last one gives its carry
-        dm_row_mix(a + 8 * i, 1, b, t, if i > 0 {
-            (t * dm_get(b, n + 1 - i)) >> 28
-        } else {
-            0
-        }, n - i);
+        if t != 0 {
+            dm_put(a, i, 0);
+            // the product of the limbs just behind the last one gives its carry
+            dm_row_mix(a + 8 * i, 1, b, t, if i > 0 {
+                (t * dm_get(b, n + 1 - i)) >> 28
+            } else {
+                0
+            }, n - i)
+        }
         i = i - 1;
     }
     return 0;

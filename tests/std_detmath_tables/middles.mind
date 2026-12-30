@@ -7,8 +7,8 @@
 //
 // 22 rows of atan2: 16 points whose angle lies about 2^-53 of a last place beside the middle of two f64, quotients on a
 // middle of the smallest numbers, where the angle is just below, and the diagonal. 48 rows of far arguments, 12 of them
-// the f64 of their size that is nearest to a multiple of pi/2: they read the limbs of pi/2 and the series behind the last
-// one. 30 rows that go wrong when the bound of a first step is a million times too small.
+// the f64 of their size that is nearest to a multiple of pi/2: they read the limbs of pi/2 and of 1 / (2 pi).
+// 30 rows that go wrong when the bound of a first step is a million times too small.
 
 import std.detmath;
 

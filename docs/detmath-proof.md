@@ -134,31 +134,35 @@ A result below 2^-1022 has fewer bits. The first step runs with both sides times
 place. `z` less one unit, cut to a whole number of 2^-474, is `lo` or below it by less than one step, and the true value
 is below `lo` plus one and a half steps: again `lo` or the next one.
 
-## The second step of the circle: `dm_circle_sum`
+## The second step of the circle: `dm_circle_rows`, `dm_circle_sum`, `dm_circle_round`
 
 It gives the sign of `S = (p cos a + q sin a + r) / 4`. A row is a number in limbs of 28 bits: limb 0 is the whole part
-with its sign, limb `i` has the weight `2^(-28 i)`. One unit is `h = 2^(-28 n)`.
+with its sign, limb `i` has the weight `2^(-28 i)`. One unit is `h = 2^(-28 n)`. The rows of the sine and the cosine are made
+one time for a call; each question about them costs a sum of three products.
 
 - `dm_row_mix` is exact. `dm_row_divide` and `dm_row_down` cut less than 1 unit.
 - `dm_row_times(a, b)`: the limbs `i` of `a` and `j` of `b` meet at `i + j`. Pairs up to `n` are kept, the pair at
   `n + 1` gives its carry, cut to a whole unit. A limb of `a` so loses less than 1 unit there and less than 1 unit in all
-  pairs behind it: `2 n + 2` units in the whole product.
+  pairs behind it: `2 n + 2` units in the whole product. A limb that is 0 is left out. The same holds for numbers below
+  0: a row has its sign in limb 0, and after a division all its limbs have it.
 - pi/2: 46 limbs in a table, or the sum `1 + 1/3 (1 + 2/5 (1 + 3/7 (..)))` with `28 n + 28` terms. Each term is below half
   of the one before, so the end and the cuts are below 2 units.
 
-**The quarters.** `a = v 2^e`, `k` limbs in front make `v 2^(e - 28 k) < 1`. Each of the `k` steps multiplies the rest by
-2^28 and takes `q` times pi/2 off. `q` is the whole part of the quotient less 0.001, computed with an error below 2^-22,
-so the rest stays from 0 to 1.573. A step works with one limb less than the one before: it drops less than one unit of
-the limb in front of its last one, twice, and the steps behind it make at most 1 unit of limb `n` of each. The rest is
-within `2 k + 2` units, and `k <= 38`.
+**The quarters.** `a = v 2^e`, `k` limbs in front make `v 2^(e - 28 k) < 1`, `k <= 37`. Each of the `k` steps takes `2^28` times
+the rest less `q` times pi/2 in one pass. `q` is the whole number nearest to the quotient, computed from three limbs with an
+error below 2^-22, so the rest stays within `pi/2 (1/2 + 2^-22) < 0.7855`; `a` itself is the rest when it is below 1. A step
+works with one limb less than the one before. In units of its last limb but one it adds 1 for the limb that it drops, and
+`q` times 3 units of its last limb, which is below 1.93. So the rest is within `3 k + 2 <= 113` units of limb `n`.
 
-**The series.** The term `t_j = rest^j / j!`: its error is at most `(1.573 e + 2 n + 2) / j + 1` with `e` the error of the
-one before, so below `1.2 n + 3` for every `j`. `t_j <= 5.5 * 2^-j`, so a term is 0 after `28 n + 3` steps at the latest.
-Sine and cosine together are within `(28 n + 3) (1.2 n + 3) + 8` units and twice the error of the rest.
+**The series.** The term `t_j = rest^j / j!`, `|rest| < 1`: with `e_j` its error, `e_j <= (e_(j-1) + 2 n + 2) / j + 1` and the
+share of the error of the rest. So `e_j <= 2 n + 3.5` without that share. A term is 0 after `28 n + 3` steps at the latest.
+Sine and cosine together are within `(28 n + 3) (2 n + 3.5)` units and 2.8 times the error of the rest.
 
-**The sum.** `|p|, |q|, |r| < 4`, each product is cut one time. So `S` is within `49 n^2 + 160 < 100 n^2` units for
-`n >= 6`. The row counts only when a limb `i <= n - 3 - n / 1024` is not 0. Then the error is below `2^-56 |S|`: the sign is
-certain, and the first 53 bits are the number below `|S|` up to an eighth of a last place. Else `n` is doubled.
+**The sum.** `|p|, |q|, |r| < 4`, each product is cut one time. So `S` is within `56 n^2 + 104 n + 330 < 100 n^2` units for
+`n >= 6`. When a limb `i < n - n / 1024` is not 0, `|S|` is at least 2^28 units, and more for `n >= 1024`: the sign is certain.
+When that limb is two further in front, the error is below `2^-56 |S|`: the first 53 bits are the number below `|S|` up to an
+eighth of a last place. Else `n` is doubled. With `n = 6` the sign of every `|S| >= 2^-140` is certain, and a result of usual
+size with its middle leaves `2^-55` times the distance in last places: no argument of the tests needs more limbs.
 
 **It ends**, because `S` is not 0. `a` is not 0 and a fraction, so `e^(i a)` is no root of a polynomial with whole
 coefficients (Lindemann). `p cos a + q sin a + r = 0` with fractions `p`, `q`, `r`, not all 0, would make it one.
@@ -167,9 +171,13 @@ coefficients (Lindemann). `p cos a + q sin a + r = 0` with fractions `p`, `q`, `
 
 - `atan2`: the angle is above the middle `M` of `lo` and the next one when `y cos M - x sin M > 0`; `asin`: when
   `u - sin M > 0`; `acos`: when `cos M - x > 0`. The first step gave `lo` with the angle at `lo` or above.
-- `sin`, `cos`: a first sum gives the value cut to 53 bits, `y`, up to an eighth of a last place, so the result is `y` or
-  the next one; a second sum with `r` as the middle of the two tells which.
+- `sin`, `cos`: the sum gives the value cut to 53 bits, `y`, up to an eighth of a last place, so the result is `y` or
+  the next one; the sum less the middle of the two tells which.
 - `tan`: the quotient of two sums is some last places away; `sin a - M cos a` tells the side of each middle.
+
+**The rare parts** have a check of their own, for no argument of the tests reaches them: with the series in place of the
+table of pi/2 in each call, and with 3 limbs as the first length, so that most calls double it, the same 0 wrong results
+came out of 13,774 arguments beside multiples of pi/2 and of 28,618 arguments beside a middle.
 
 **Measured**, against a reference of 400 bits: the largest `|true - (r + y)| / m` is 0.43 for `sin` and `cos`, 0.12 for `tan`,
 0.16 for `hypot`.
