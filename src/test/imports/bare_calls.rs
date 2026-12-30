@@ -13,6 +13,7 @@ use crate::parser::{EvalImportRef, EvalImportRefKind};
 use crate::project::module_table::members::{behind, constant_given, functions_given, of_import};
 use crate::project::program_names;
 use crate::project::single_file_scope::ProjectScope;
+use crate::project::stdlib::declared_std_module;
 use crate::test::std_import_fns::std_link_set::{AMBIENT_STD, runtime_stands_first};
 use crate::test::top_level;
 use crate::type_checker::qualified_imports::Member;
@@ -34,7 +35,10 @@ pub(super) fn declaring<'s>(
     let items = |module: &str| {
         let mut sources = scope.sources().iter();
         let source = sources.find(|source| source.module_path() == module);
-        source.map_or_else(Vec::new, |s| top_level::refs(&s.module().items))
+        // A module of std is no source of the program.
+        let of_std = || declared_std_module(module);
+        let module = source.map(|source| source.module()).or_else(of_std);
+        module.map_or_else(Vec::new, |module| top_level::refs(&module.items))
     };
     let constant = |item: &&Node| match item {
         Node::Const { name, .. } | Node::ExternConst { name, .. } => name == symbol,

@@ -26,6 +26,11 @@ pub(super) fn resolve(
     program: &str,
     support: Option<&EvalSupport>,
 ) -> Result<Vec<Node>, String> {
+    // `math.exp` is the function of the std module that gives it, before a name is bound.
+    #[cfg(feature = "cross-module-imports")]
+    if let Some(named) = crate::number_fns::of_std::named(module) {
+        *module = named;
+    }
     let std_items = resolve_std_import_fns(module, program, support.map(|s| &s.project_std))?;
     if support.is_none_or(|s| s.entry_owner.is_none()) {
         bind(module, &std_items);
@@ -44,17 +49,21 @@ struct Binder<'a> {
 }
 
 impl Binder<'_> {
-    /// The owned name of `name` as written at `span`, when one std module of its qualifier
-    /// defines it.
+    /// The owned name of `name` as written at `span`: of the std module that its qualifier names,
+    /// else of one that this module gives on, as `log` stands in a part of std.detmath.
     fn target(&self, span: Span, name: &str) -> Option<String> {
-        let mut found = self
-            .written
-            .get(&span)?
-            .iter()
-            .map(|module| eval_owned_symbol(module, name))
-            .filter(|symbol| self.owned.contains(symbol.as_str()));
-        let first = found.next()?;
-        found.next().is_none().then_some(first)
+        let written = self.written.get(&span)?;
+        let only = |modules: &mut dyn Iterator<Item = &String>| {
+            let symbols = modules.map(|module| eval_owned_symbol(module, name));
+            let mut found = symbols.filter(|symbol| self.owned.contains(symbol.as_str()));
+            let first = found.next();
+            first.map(|first| found.next().is_none().then_some(first))
+        };
+        let given = || {
+            let given: BTreeSet<String> = written.iter().flat_map(|path| given(path)).collect();
+            only(&mut given.iter())
+        };
+        only(&mut written.iter()).or_else(given).flatten()
     }
 
     fn walk(&self, node: &mut Node) {
@@ -101,10 +110,8 @@ fn bind(module: &mut Module, std_items: &[Node]) {
             Node::Import { path, alias, .. } if path.len() == 2 && path[0] == "std" => {
                 let dotted = path.join(".");
                 for word in [&dotted, &path[1]].into_iter().chain(alias.as_ref()) {
-                    // The word also names what the module gives on: `log` stands in a part of
-                    // std.detmath.
                     let named = by_word.entry(word.clone()).or_default();
-                    named.extend(given(&dotted));
+                    named.insert(dotted.clone());
                 }
             }
             Node::FnDef(function, _) => {
