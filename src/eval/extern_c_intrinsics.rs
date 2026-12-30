@@ -28,6 +28,24 @@ pub(crate) fn is_extern_c_intrinsic(name: &str) -> bool {
     )
 }
 
+/// The runtime functions that remove a file or a folder, each with the function of `std.fs` that
+/// calls it. A test run removes no file, so the evaluator has none of them.
+const REMOVES: [(&str, &str); 3] = [
+    ("mind_fs_walk_remove", "remove_recursive"),
+    ("rmdir", "fs_rmdir"),
+    ("unlink", "remove_file"),
+];
+
+/// The refusal of a call that would remove a file, with the name that a program writes.
+fn removes(callee: &str) -> Option<super::EvalError> {
+    let (_, of_std) = REMOVES.iter().find(|(name, _)| *name == callee)?;
+    let text = format!(
+        "`{of_std}` of std.fs removes files (`{callee}`), and `mindc test` removes none: call it in \
+         a program that `mindc build` makes"
+    );
+    Some(super::EvalError::UnsupportedMsg(text))
+}
+
 /// Is `name` a runtime support library string function the evaluator runs
 /// itself, as the build links it? `string_trim` (std.string defines none)
 /// and `string_eq`, which compares like `__mind_string_eq`: bytes, with the
@@ -464,6 +482,9 @@ pub(crate) fn dispatch(
         return Some(super::string_record::eval_string_trim(
             arg, env, tensor_env, mode,
         ));
+    }
+    if let Some(refused) = removes(callee) {
+        return Some(Err(refused));
     }
     if !is_extern_c_intrinsic(callee) {
         return None;

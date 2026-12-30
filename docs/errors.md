@@ -505,6 +505,9 @@ The native image has one function for a name. Where a file calls a function of s
 compiler, and another file of the program has one with its name that the call does not mean, the
 native build refuses the program (`scope.private_function_name`): give that function another name.
 
+`mindc test` removes no file. A test that comes to `remove_recursive`, `remove_file` or `fs_rmdir` of
+`std.fs` fails with the name of the function; call it in a program that `mindc build` makes.
+
 `{ a }` in a `let` or a constant without a written type, an argument or a `return` is a
 set of one element where
 its type or its uses say so, else the value `a`. There it gets the warning `one_value`:
