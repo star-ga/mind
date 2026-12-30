@@ -23,7 +23,7 @@
 // behind them (nbu_next). So no call can miss its function. That happens when a check sends
 // a function back to the level Off (nb_opt_back.mind): there it calls what it had in place.
 // And the image is asked again on its own (nbu_places): the table of the places says -1 for a function without code, and
-// a call of such a place refuses the program with `opt.unused.call NAME`. It asks the table and the index that give the
+// a call of such a place gives no image: `opt.unused.call NAME` (nb_opt_back.mind). It asks the table and the index that give the
 // call its distance (nb_patch_call in main.mind), and nothing of the marks above.
 // PART RULE: intrinsics and other parts only.
 

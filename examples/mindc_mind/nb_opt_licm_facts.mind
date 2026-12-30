@@ -93,10 +93,11 @@ pub fn nbl_hidden(buf: i64, leaf: i64) -> i64 {
     0
 }
 
-// acc = [cap, n, unknown, (bit, lo, hi) * cap]; bit 1 assigned, 2 let-bound,
+// acc = [cap, n, unknown, (bit, lo, hi) * cap, all bits of all entries]; bit 1 assigned, 2 let-bound,
 // 8 address taken. Entries past cap are only counted (the sizing pass).
 pub fn nbl_acc_new(cap: i64) -> i64 {
-    let acc: i64 = __mind_alloc(24 + cap * 24);
+    let acc: i64 = __mind_alloc(32 + cap * 24);
+    __mind_store_i64(acc + 24 + cap * 24, 0);
     __mind_store_i64(acc, cap);
     __mind_store_i64(acc + 8, 0);
     __mind_store_i64(acc + 16, 0);
@@ -109,6 +110,8 @@ pub fn nbl_acc_add(acc: i64, bit: i64, leaf: i64) -> i64 {
         return 0;
     }
     let n: i64 = __mind_load_i64(acc + 8);
+    let all: i64 = acc + 24 + __mind_load_i64(acc) * 24;
+    __mind_store_i64(all, __mind_load_i64(all) | bit);
     let _e: i64 = nbl_acc_put(acc, n, bit, leaf);
     __mind_store_i64(acc + 8, n + 1);
     0
@@ -270,6 +273,10 @@ pub fn nbl_facts_unknown(acc: i64) -> i64 {
 pub fn nbl_acc_has(buf: i64, acc: i64, bits: i64, lo: i64, hi: i64) -> i64 {
     if __mind_load_i64(acc + 16) != 0 {
         return 1;
+    }
+    // A long body has thousands of entries, and most questions are about a bit that none of them has.
+    if (__mind_load_i64(acc + 24 + __mind_load_i64(acc) * 24) & bits) == 0 {
+        return 0;
     }
     nbl_acc_has_from(buf, acc, bits, lo, hi, 0)
 }

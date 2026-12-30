@@ -21,7 +21,7 @@
 // `opt.dropped call NAME PLACE` says it. The emitter counts the blocks that it makes (nb_made.mind): when the walk
 // comes to another number, the function keeps all its blocks, and `opt.dropped call NAME` says it. Each call holds 4 bytes of the block that stood there until its distance comes, and
 // nb_call_check.mind follows it from them, not from its row, to all bytes of a routine and a `ret`. Each call of a function
-// holds the place of the name in the same way, because its row moves here. On a no there is no image: `opt.print.call`.
+// holds the place of the name in the same way, because its row moves here. On a no the program goes back to the level Off: `opt.print.call`.
 //
 // WHAT NO CHECK SEES: a wrong constant in nb_print_bytes.mind, for one source feeds the emitter and all readers. The rows of
 // testdata/native_print hold it, and one test for a slow pipe, a cut write and a full pipe.

@@ -1,6 +1,7 @@
 """References for a native image: the frozen images of the native ELF smoke, checked for integrity, the hash in the trace
-note of an image against the reference (check_trace_rows, a part of self_host_native_shadow_scope_smoke), and the trace
-hashes of the loop forms (check_forms, a part of self_host_native_record_trace_smoke)."""
+note of an image against the reference (check_trace_rows, a part of self_host_native_shadow_scope_smoke), the trace
+hashes of the loop forms (check_forms, a part of self_host_native_record_trace_smoke), and the level Off as the
+reference of a program that the level full gives back (check_way_back, a part of the shadow scope smoke)."""
 from __future__ import annotations
 
 import collections
@@ -8,12 +9,13 @@ import concurrent.futures as cf
 import hashlib
 import os
 import pathlib
+import re
 import struct
 import subprocess
 import tempfile
 import time
 
-from _native_rows import VALUE_TABLES, exec_run, rows_of
+from _native_rows import _FULL, _OFF, VALUE_TABLES, WHOLE, exec_run, loop_run, rows_of
 from _selfhost_identity import corpus_programs
 from _selfhost_sources import RawCompilerSourceError, self_mode_image
 from _stdlib_manifest import seed_blob
@@ -340,3 +342,63 @@ def check_forms(image_of, trace_of) -> None:
         raise AssertionError(f"forms: {len(problems)} rows are not as in {_SAME_TRACE.name}")
     print(f"  PASS forms: {len(equal)} of {len(programs)} programs have the trace hash of the reference, as in the list "
           f"({len(programs) - len(wanted)} have no reference)")
+
+
+# Programs that both levels refuse, with the reason and its place.
+_REFUSED = {b"(lane.type.mismatch) in fn `t`": b"""enum C { A, B }
+fn t(n: i64) -> C { if n > 5 { return C::B; } return; }
+fn main() -> i64 { let r: C = t(3); return match r { C::A => 0, C::B => 5 } + 40; }
+""", b"(lane.source.method_call) in fn `b`": b"""fn c(y: i64) -> i64 { if y > 3 { return y * 3; } return y + 1; }
+fn a(x: i64) -> i64 { let mut s = c(x); for i in 0..9 { s = s + c(i); } return zz + x; }
+fn b(x: i64) -> i64 { let mut s = c(x); for i in 0..9 { s = s + c(i); } return x.foo(3); }
+fn main() -> i64 { return a(1) + b(2) + c(2); }
+"""}
+
+
+def way_back_programs() -> dict[str, tuple[str, list[bytes]]]:
+    """Large programs -> what the compiler says under the level: no program is refused by the level alone (nb_opt_back.mind)."""
+
+    def text(n, size):
+        return "".join(f'const T{i}: String = "{"abcdefgh"[i] * size}";\n' for i in range(n))
+    long = "fn f(a: i64, b: i64) -> i64 {\n    let mut s: i64 = a;\n%s    return s;\n}\nfn main() -> i64 {\n    return f(3, 5) & 127;\n}\n"
+
+    def line(i):
+        return f"    s = s * {i % 7 + 1} + b - {i % 13};\n" if i % 3 else f"    if s > {1000000 + i} {{\n        s = s - {i};\n    }}\n"
+
+    short = "".join(f"fn h{i}(a: i64) -> i64 {{ let mut s = a; for j in 0..{i % 5 + 2} {{ s = (s * 3 + j) % 1009; }} return s; }}\n" for i in range(1500))
+    return {
+        "a text behind a small function": ("import std.string;\n" + text(1, 4300000) + "fn at(i: i64) -> i64 { string_get_byte(T0, i) }\n" + long % "    for i in 0..40 {\n        s = s + at(i);\n    }\n", [b"opt.level.off f"]),
+        "a text behind a large function": ("import std.string;\n" + text(1, 4300000) + "fn at(i: i64) -> i64 { string_get_byte(T0, i) }\n" + long % ("".join(map(line, range(36000))) + "    for i in 0..40 {\n        s = s + at(i);\n    }\n"), [b"opt.level.off f"]),
+        "texts that fill the window": ("import std.string;\n" + text(4, 2097112) + "fn main() -> i64 { let mut s = 0; " + "".join(f"for i in 0..9 {{ s = s + string_get_byte(T{k}, i); }} " for k in range(4)) + "return s % 251; }\n", [WHOLE]),
+        "a function of 90,000 lines": (long % "".join(map(line, range(90000))), [WHOLE]),
+        "55,000 divisions": (long % "".join(f"    s = s / (b + {i % 50}) + {i};\n" for i in range(55000)), []),
+        "60,000 prints": (long % "".join(f'    print("t{i % 9}");\n' for i in range(60000)), []),
+        "a function of 20,000 lines": (long % "".join(map(line, range(20000))), []),
+        "a sum of 2,000 products": (long % ("    s = " + " + ".join(f"(s * {i + 3} - b)" for i in range(2000)) + ";\n"), []),
+        "1,500 functions of one line": (short + "fn main() -> i64 {\n    let mut s = 1;\n" + "".join(f"    s = h{i}(s);\n" for i in range(1500)) + "    return s & 127;\n}\n", []),
+    }
+
+
+def check_way_back(st, wd) -> int:
+    """Each program of way_back_programs builds under the level, says what stands there, runs as without the level, and
+    takes at most 8 times its compile time: a pass whose time grows with the square of the program took 20 to 40 times."""
+    fails = 0
+    for name, (src, want) in way_back_programs().items():
+        f = wd / f"way_{re.sub('[^a-z0-9]', '_', name)}.mind"
+        f.write_text(src, encoding="utf-8")
+        at = [time.time()]
+        off, full = [(loop_run(st, mark, wd, f), at.append(time.time()))[0] for mark in (_OFF, _FULL)]
+        times = [b - a for a, b in zip(at, at[1:])]
+        ok = type(off[2]) is list and off[2] == full[2] and full[1] == want and times[1] < 8 * times[0] + 1
+        print(f"  {'PASS' if ok else 'FAIL'}  {name}: {str(off[2])[:90]} {str(full[2])[:90]} {full[1]}, {times[0]:.1f} s and {times[1]:.1f} s under the level")
+        fails += not ok
+    for key, src in _REFUSED.items():
+        said = []
+        for mark in (_OFF, _FULL):
+            text = seed_blob() + mark + src
+            r = exec_run([str(st)], struct.pack("<qq", len(seed_blob()), len(text)) + text, capture_output=True, timeout=60)
+            said.append((r.returncode, r.stdout, r.stderr))
+        ok = said[0] == said[1] and said[0][:2] == (3, b"") and key in said[0][2]
+        print(f"  {'PASS' if ok else 'FAIL'}  a refused program has the same reason under the level: {said[1][2][-160:]}")
+        fails += not ok
+    return fails

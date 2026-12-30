@@ -67,10 +67,10 @@ pub fn nbob_sums() -> i64 {
     24
 }
 
-// The sums of the accesses and the values in the part of statement e that always runs, one time each: the
-// larger one before its parts. A row is the sum and word 6 of the record.
+// The sums of the accesses and the values in the part of statement e that always runs, one time each, the larger
+// one before its parts. A row is the sum and word 6 of the record. A full table is not read again for each part.
 pub fn nbob_find(cx: i64, e: i64, tab: i64) -> i64 {
-    if e == 0 {
+    if (e == 0) + (nbtb_count(tab) >= nbob_sums()) > 0 {
         return 0;
     }
     let k: i64 = ast_kind(e);

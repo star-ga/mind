@@ -188,7 +188,11 @@ pub fn nbcl_body(cx: i64, f: i64, body: i64, facts: i64, k: i64, which: i64) -> 
     if which >= nbcl_cap() {
         return body;
     }
-    if nbcl_covers(cx, body, k, call) * nbcl_names_stay(cx, facts, 0) * nbcl_names_stay(cx, facts, 1) == 0 {
+    // Both names stand in the cell only when it covers: before that answer nothing reads them.
+    if nbcl_covers(cx, body, k, call) == 0 {
+        return nbcl_body(cx, f, body, facts, k + 1, which);
+    }
+    if nbcl_names_stay(cx, facts, 0) * nbcl_names_stay(cx, facts, 1) == 0 {
         return nbcl_body(cx, f, body, facts, k + 1, which);
     }
     let made: i64 = nbcl_made(cx, body, k, call, which);

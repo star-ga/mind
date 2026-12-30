@@ -10,7 +10,7 @@
 # of the turned loop alone sees it: it says `opt.dropped turn PLACE` for each loop with the fault, which then stands as written.
 # native_print: such a fault stands in the mask of the registers that the blocks of `print` write (program:function), in the way of a finished place into a
 # call (program:call, its check says `opt.dropped call NAME PLACE` and the block stands there), in the distance of the call, in its row, in a place without a row or in
-# the owners of the rows (program:refused, `opt.print.call`), or in the distances and the rows of the calls of functions (`opt.refused call NAME`).
+# the owners of the rows (program:refused, `opt.print.call`, and the whole program goes back to the level Off), or in the distances and the rows of the calls of functions (`opt.refused call NAME`).
 # native_stop: such a fault stands in the way of a finished place that stops into a jump (program:call, the block stands there), or in the address, the
 # length or the distance of the finished image (program:refused, `opt.stop.call`).
 # native_row_test: such a fault stands in the writer of a load or a store at [register + number] (nb_opt_disp.mind, nb_opt_field.mind, nb_opt_elem.mind), which
