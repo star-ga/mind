@@ -41,6 +41,8 @@ pub(super) struct Bound {
     pub(super) changes: bool,
     /// The length of an array of literals (`two_arrays`).
     pub(super) table: Option<usize>,
+    /// A loop over the elements of two arrays gave the value (`two_arrays`).
+    pub(super) looped: bool,
     /// The length of the literal of numbers that the name stands for: no list (`fixed_copy`).
     pub(super) literal: Option<usize>,
     /// A branch or a block gave such a name its value: the build knows no length of it (`kept_array`).
@@ -77,6 +79,7 @@ impl Bound {
             given: false,
             fixed: None,
             table: None,
+            looped: false,
             payload: false,
             converted: None,
         }

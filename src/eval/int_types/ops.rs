@@ -120,12 +120,13 @@ impl Typer<'_> {
         let seen = ann.is_some() || !self.unread_list(value);
         self.bind(name, ty, seen);
         let constant = self.held_constant(value);
+        let looped = self.is_loop(value);
         self.mark(name, |bound| {
             (bound.half, bound.single, bound.constant) = (half, single, constant);
             bound.may_be_half = may_be_half;
             bound.open = open;
             bound.from = (!written).then_some(from);
-            (bound.vec, bound.table) = (vec, table);
+            (bound.vec, bound.table, bound.looped) = (vec, table, looped);
             (bound.later, bound.changes) = (later, *mutable);
             bound.unwritten = kept(unwritten, &bound.ty);
             (bound.literal, bound.fixed) = (literal, fixed);
@@ -147,6 +148,9 @@ impl Typer<'_> {
             return Ty::No;
         };
         let given = self.new_length(name, &target, value, keeps);
+        if self.is_loop(value) {
+            self.mark(name, |bound| bound.looped = true);
+        }
         self.give_later(&target, value, &ty, made);
         self.keep_marks(name, &target, value);
         self.payload_written(name, &target.ty, &mut ty, value);

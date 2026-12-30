@@ -7,7 +7,8 @@
 //! The back end holds each whole number of an array in 64 bits and applies one operation to the
 //! whole array: it knows no sign, no width and no count of a shift, and it does not stop at a
 //! division by 0. Where one of these matters the operator is written as a loop over the elements:
-//! `{ let l = a; let r = b; let mut o = l; for i in 0..N { o[i] = l[i] / r[i]; } o }`.
+//! `{ let l = a; let r = b; let mut o = l; for i in 0..N { o[i] = l[i] / r[i]; } o }`. So is each
+//! operator on the result of such a loop, whose numbers the build does not know.
 //!
 //! An array of literals has the type of the array beside it, else of the place, else `[i64; N]`.
 //! The count of a shift has a type of its own.
@@ -122,6 +123,7 @@ impl Typer<'_> {
         let (Some(l), Some(r)) = (self.fixed(left, &types[0]), self.fixed(right, &types[1])) else {
             return ty;
         };
+        let looped = self.is_loop(left) || self.is_loop(right);
         let (shift, length, literals) = (shifts(node), l.1, l.0.is_none() && r.0.is_none());
         let open = [l.0.is_none(), r.0.is_none()];
         let beside = r.0.clone().filter(|_| !shift);
@@ -139,20 +141,38 @@ impl Typer<'_> {
         let Some(int) = int_of(&of).filter(|_| length == r.1 && (shift || of_right == of)) else {
             // Two integer types: the back end calculates in 64 bits, and nothing cuts the result.
             let both = int_of(&of).zip(int_of(&of_right));
-            return match both.filter(|_| length == r.1) {
-                Some((Int::U64, _)) => Ty::Is(array(of, length)),
-                Some(_) => Ty::Is(array(TypeAnn::ScalarI64, length)),
-                None => ty,
+            let Some((left_int, _)) = both.filter(|_| length == r.1) else {
+                return ty;
             };
+            let whole = array(TypeAnn::ScalarI64, length);
+            if looped {
+                *node = self.loop_over(node, [whole.clone(), whole.clone()], open);
+                self.changed = true;
+            }
+            return Ty::Is(match left_int {
+                Int::U64 => array(of, length),
+                _ => whole,
+            });
         };
         let whole = array(of, length);
-        if by_element(node, int.bits()) {
+        if looped || by_element(node, int.bits()) {
             *node = self.loop_over(node, [whole.clone(), array(of_right, length)], open);
             self.changed = true;
         } else if literals {
             return ty;
         }
         Ty::Is(whole)
+    }
+
+    /// Is `node` such a loop, or a name that holds its result? The back end applies one operation to
+    /// a whole array only where it knows both arrays while it builds.
+    pub(super) fn is_loop(&self, node: &Node) -> bool {
+        match bare(node) {
+            Node::Block { stmts, .. } => matches!(stmts.last(),
+                Some(Node::Lit(Literal::Ident(name), _)) if name.starts_with(NAMES)),
+            Node::Lit(Literal::Ident(name), _) => self.bound(name).is_some_and(|of| of.looped),
+            _ => false,
+        }
     }
 
     /// `let name = value;` where `name` is the base of a compound assignment (`parser::compound`)
