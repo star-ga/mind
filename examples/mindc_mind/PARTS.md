@@ -706,8 +706,7 @@ line every program builds to the same bytes as before the parts existed.
 - `nb_opt_cols_jump.mind`: the tests of a column and of its table as `if A { B } else { 0 }`, the form of `&&`, so that each one
   is a jump of its own, and their constants as literals. The second reading of both: `nbcp_both`, `nbcp_real`.
 - The programs of the rules for loops stand in `testdata/native_row_test`, `native_loop_fill`,
-  `native_loop_keep`, `native_loop_ahead`, `native_loop_turn` and `native_print`.
-  `native_loop_keep`, `native_loop_ahead` and `native_cols_once`.
+  `native_loop_keep`, `native_loop_ahead`, `native_loop_turn`, `native_print`, `native_stop` and `native_cols_once`.
   `check_loops` of `_native_rows.py` runs them, called by `self_host_native_shadow_scope_smoke.py`: equal output with and
   without the directive, and the image shows if the rule fired (`yes_*`, `no_*`). `testdata/LOOPS.tsv` has two planted
   faults for each folder. A new folder needs its least count in `LOOP_FOLDERS` and its rows in that file.
