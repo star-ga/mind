@@ -18,12 +18,67 @@ use crate::ir::{IRModule, Instr, ValueId};
 use crate::types::DType;
 use std::collections::{BTreeMap, BTreeSet};
 
-fn get(env: &Values, id: &ValueId) -> Check<Ty> {
-    env.get(id)
-        .copied()
-        .ok_or(LaneProfileRejection::new("lane.ir.untyped_value"))
+/// The types of the values in scope, with the way back to an earlier state. A branch and a loop see
+/// what stands in front of them: with a copy for each, a long function takes the square of its length.
+#[derive(Default)]
+struct Scope {
+    types: Values,
+    /// Each write, with what stood there.
+    undo: Vec<(ValueId, Option<Ty>)>,
+    /// The control of the tests: a copy of all types at each mark.
+    #[cfg(test)]
+    copies: Option<Vec<Values>>,
 }
-fn put(env: &mut Values, id: ValueId, ty: Ty) -> Check<()> {
+
+impl Scope {
+    fn insert(&mut self, id: ValueId, ty: Ty) -> Option<Ty> {
+        let old = self.types.insert(id, ty);
+        self.undo.push((id, old));
+        old
+    }
+
+    /// The state of now, for [`Self::leave`].
+    fn mark(&mut self) -> usize {
+        #[cfg(test)]
+        if let Some(copies) = &mut self.copies {
+            copies.push(self.types.clone());
+            return copies.len() - 1;
+        }
+        self.undo.len()
+    }
+
+    /// Go back to the state of `mark`, and give what was written since.
+    fn leave(&mut self, mark: usize) -> Values {
+        #[cfg(test)]
+        if let Some(copies) = &mut self.copies {
+            copies.truncate(mark + 1);
+            return std::mem::replace(&mut self.types, copies[mark].clone());
+        }
+        let mut written = Values::new();
+        for (id, old) in self.undo.drain(mark..).rev() {
+            let last = match old {
+                Some(ty) => self.types.insert(id, ty),
+                None => self.types.remove(&id),
+            };
+            if let Some(ty) = last {
+                written.entry(id).or_insert(ty);
+            }
+        }
+        written
+    }
+
+    /// The type of `id` at the end of a part that began here and wrote `part`.
+    fn behind(&self, part: &Values, id: &ValueId) -> Option<Ty> {
+        part.get(id).or_else(|| self.types.get(id)).copied()
+    }
+}
+
+const UNTYPED: LaneProfileRejection = LaneProfileRejection::new("lane.ir.untyped_value");
+
+fn get(env: &Scope, id: &ValueId) -> Check<Ty> {
+    env.types.get(id).copied().ok_or(UNTYPED)
+}
+fn put(env: &mut Scope, id: ValueId, ty: Ty) -> Check<()> {
     let ty = match ty {
         Ty::Bool => Ty::I64,
         _ => word(ty),
@@ -49,7 +104,7 @@ struct Ir<'a> {
     arrays: arrays::Arrays,
 }
 impl Ir<'_> {
-    fn walk(&mut self, body: &[Instr], env: &mut Values) -> Check<()> {
+    fn walk(&mut self, body: &[Instr], env: &mut Scope) -> Check<()> {
         for instr in body {
             match instr {
                 Instr::ConstI64(id, _) => put(env, *id, Ty::I64)?,
@@ -122,13 +177,14 @@ impl Ir<'_> {
                     branch_bindings,
                     merges,
                 } => {
-                    let mut cond = env.clone();
-                    self.walk(cond_instrs, &mut cond)?;
-                    equal(get(&cond, cond_id)?, Ty::I64)?;
-                    let mut a = cond.clone();
-                    self.walk(then_instrs, &mut a)?;
-                    let mut b = cond;
-                    self.walk(else_instrs, &mut b)?;
+                    let start = env.mark();
+                    self.walk(cond_instrs, env)?;
+                    equal(get(env, cond_id)?, Ty::I64)?;
+                    let branch = env.mark();
+                    self.walk(then_instrs, env)?;
+                    let a = env.leave(branch);
+                    self.walk(else_instrs, env)?;
+                    let b = env.leave(branch);
                     // A branch that surely leaves (return/break/continue)
                     // never reaches the merge, so its side is not typed there:
                     // lowering forwards the other branch's value in its place
@@ -138,31 +194,39 @@ impl Ir<'_> {
                     // When BOTH leave, the merge is unreachable: every use of its
                     // ids is dead code (after this `if`, or on an enclosing
                     // branch that `diverges` therefore also marks as leaving).
+                    let then_type = |id: &ValueId| env.behind(&a, id);
+                    let else_type = |id: &ValueId| env.behind(&b, id);
                     let merged = |left: &ValueId, right: &ValueId| -> Check<Ty> {
+                        let (left, right) = (then_type(left), else_type(right));
                         match (then_live, else_live) {
-                            (true, true) => unify(get(&a, left)?, get(&b, right)?),
-                            (true, false) => get(&a, left),
-                            (false, true) => get(&b, right),
+                            (true, true) => unify(left.ok_or(UNTYPED)?, right.ok_or(UNTYPED)?),
+                            (true, false) => left.ok_or(UNTYPED),
+                            (false, true) => right.ok_or(UNTYPED),
                             (false, false) => Ok(Ty::Never),
                         }
                     };
                     // No value in one branch, or writes of two types: the `if` has no value.
-                    let value = match (a.get(then_result), b.get(else_result)) {
+                    let value = match (then_type(then_result), else_type(else_result)) {
                         (Some(Ty::Unit), _) | (_, Some(Ty::Unit)) => Ty::Unit,
                         (Some(x), Some(y)) if then_live && else_live => {
-                            unify(*x, *y).unwrap_or(Ty::Unit)
+                            unify(x, y).unwrap_or(Ty::Unit)
                         }
                         _ => merged(then_result, else_result)?,
                     };
+                    let merges = merges.iter().map(|(id, l, r)| (*id, merged(l, r)));
+                    let merges: Vec<_> = merges.collect();
+                    let bindings = branch_bindings.iter().map(|(_, id)| (*id, merged(id, id)));
+                    let bindings: Vec<_> = bindings.collect();
+                    env.leave(start);
                     put(env, *dst, value)?;
-                    for (id, left, right) in merges {
-                        put(env, *id, merged(left, right)?)?;
+                    for (id, ty) in merges {
+                        put(env, id, ty?)?;
                     }
-                    for (_, id) in branch_bindings {
+                    for (id, ty) in bindings {
                         // A binding escaping a branch must be defined on both
                         // reaching paths or be an explicit validated merge/dst.
-                        if !env.contains_key(id) {
-                            put(env, *id, merged(id, id)?)?;
+                        if !env.types.contains_key(&id) {
+                            put(env, id, ty?)?;
                         }
                     }
                 }
@@ -177,23 +241,25 @@ impl Ir<'_> {
                     if live_vars.len() != init_ids.len() || live_vars.len() != exit_ids.len() {
                         return reject("lane.ir.loop_arity");
                     }
-                    let mut inside = env.clone();
+                    let start = env.mark();
                     let mut carried = BTreeMap::new();
-                    for ((name, post), init) in live_vars.iter().zip(init_ids) {
-                        let ty = get(env, init)?;
-                        put(&mut inside, *post, ty)?;
+                    let inits: Vec<_> = init_ids.iter().map(|init| get(env, init)).collect();
+                    for ((name, post), ty) in live_vars.iter().zip(inits) {
+                        let ty = ty?;
+                        put(env, *post, ty)?;
                         if carried.insert(name.clone(), ty).is_some() {
                             return reject("lane.ir.loop_binding");
                         }
                     }
                     self.loops.push(carried);
-                    self.walk(cond_instrs, &mut inside)?;
-                    equal(get(&inside, cond_id)?, Ty::I64)?;
-                    self.walk(body, &mut inside)?;
+                    self.walk(cond_instrs, env)?;
+                    equal(get(env, cond_id)?, Ty::I64)?;
+                    self.walk(body, env)?;
                     self.loops.pop();
+                    let inside = env.leave(start);
                     for (((_, post), init), exit) in live_vars.iter().zip(init_ids).zip(exit_ids) {
                         let ty = get(env, init)?;
-                        equal(get(&inside, post)?, ty)?;
+                        equal(env.behind(&inside, post).ok_or(UNTYPED)?, ty)?;
                         put(env, *exit, ty)?;
                     }
                 }
@@ -286,12 +352,25 @@ pub fn profile_lane_admits(source: &ast::Module, ir: &IRModule, extern_fixed: bo
 /// The IR leg for one lowering: every `FnDef` binds exactly one of
 /// `functions` and is walked under `callees`.
 pub(super) fn check_ir(ir: &IRModule, functions: &Functions, callees: Callees) -> Check<()> {
+    let said = check_in(ir, functions, callees, Scope::default);
+    // Each test of the crate that comes here asks the walk with copies too.
+    #[cfg(test)]
+    assert_eq!(said, check_in(ir, functions, callees, tests::of_copies));
+    said
+}
+
+fn check_in(
+    ir: &IRModule,
+    functions: &Functions,
+    callees: Callees,
+    scope: fn() -> Scope,
+) -> Check<()> {
     if !ir.value_types.is_empty() {
         return reject("lane.ir.aggregate_metadata");
     }
     crate::ir::check_ssa_well_formed(ir).map_err(|_| LaneProfileRejection::new("lane.ir.ssa"))?;
     let mut seen = BTreeSet::new();
-    let mut globals = Values::new();
+    let mut globals = scope();
     let mut tables = arrays::Arrays::new();
     for instr in &ir.instrs {
         if let Instr::FnDef {
@@ -321,7 +400,7 @@ pub(super) fn check_ir(ir: &IRModule, functions: &Functions, callees: Callees) -
                     Ty::Unit => Ty::Never,
                     ty => word(ty),
                 };
-                let mut env = Values::new();
+                let mut env = scope();
                 for ((_, id), ty) in params.iter().zip(&sig.params) {
                     put(&mut env, *id, word(*ty))?;
                 }
@@ -369,3 +448,7 @@ pub(super) fn check_ir(ir: &IRModule, functions: &Functions, callees: Callees) -
     }
     Ok(())
 }
+
+#[cfg(test)]
+#[path = "walk_tests.rs"]
+mod tests;
