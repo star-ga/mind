@@ -82,6 +82,8 @@ pub(crate) use decls::{numbers_of, variant_type};
 pub(super) use evaluator::install_fns;
 pub(super) use lowering::{elaborate_instance, table as lowering_table};
 pub(crate) use mixed::unheld::{Form, Unheld, What};
+#[cfg_attr(not(feature = "std-surface"), allow(unused_imports))]
+pub(crate) use mixed::unsigned_reads::unsigned_read;
 pub(crate) use mixed::{asked::unheld_places, below_zero, counted::Origin, first_sign::kept_signs};
 pub(crate) use mixed::{low_numbers::low_numbers, next_types::NextValue, next_types::next_values};
 pub(crate) use names_at::{NamesAt, names_at};

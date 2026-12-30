@@ -47,6 +47,14 @@ pub(in crate::eval::int_types) struct Types {
 }
 
 impl Types {
+    /// The types of each node by the rules that hold now.
+    pub(super) fn asking() -> Self {
+        Self {
+            asked: true,
+            ..Self::default()
+        }
+    }
+
     /// What holds `now`, or from release 0.11 on: `then`.
     pub(in crate::eval::int_types) fn by_release<T>(&self, now: T, then: T) -> T {
         self.differs.set(true);
@@ -70,7 +78,7 @@ impl Types {
         }
     }
 
-    fn of(&self, node: &Node) -> Ty {
+    pub(super) fn of(&self, node: &Node) -> Ty {
         let found = self.types.get(&place(node));
         found.map_or(Ty::No, |(_, ty)| ty.clone())
     }
@@ -145,9 +153,8 @@ pub(crate) fn next_values(module: &Module, src: &str) -> Vec<NextValue> {
     }
     let typed = |next: bool| {
         let types = Types {
-            asked: true,
             next,
-            ..Types::default()
+            ..Types::asking()
         };
         let state = State {
             types,
