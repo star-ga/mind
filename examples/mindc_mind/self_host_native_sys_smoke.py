@@ -203,8 +203,9 @@ fn main() -> i64 {
 }
 """
 LEGACY_IO = {
-    # a slot near the frame pointer has an offset of one byte, a far one of four
-    nr: re.compile(rb"\x48\x8b(?:\xbd.{4}|\x7d.)\x48\x8b(?:\xb5.{4}|\x75.)\x48\x8b(?:\x95.{4}|\x55.)\x48\xc7\xc0"
+    # a slot near the frame pointer has an offset of one byte, a far one of four; the last argument is in rax and goes to rdx at
+    # once (48 89 c2). The group holds the load of an image that keeps it in a slot of its own: each such move is an idle one
+    nr: re.compile(rb"\x48\x8b(?:\xbd.{4}|\x7d.)\x48\x8b(?:\xb5.{4}|\x75.)(?:\x48\x89\xc2|(\x48\x8b(?:\x95.{4}|\x55.)))\x48\xc7\xc0"
                    + bytes([nr]) + rb"\x00\x00\x00\x0f\x05", re.DOTALL)
     for nr in (0, 1)
 }
@@ -305,6 +306,8 @@ def seed_neutral(stage1: pathlib.Path, tmp: pathlib.Path, mindc) -> list[str]:
         fails.append("legacy_three_arg: stage1 bytes != frozen seed bytes")
     counts = (len(LEGACY_IO[1].findall(three)), len(LEGACY_IO[0].findall(three)),
               len(DISPATCH_IO.findall(three)))
+    if idle := [m.hex() for nr in (1, 0) for m in LEGACY_IO[nr].findall(three) if m]:
+        fails.append(f"legacy_three_arg: the last argument goes through a slot of its own: {idle}")
     exe = tmp / "legacy_three_arg.elf"
     exe.write_bytes(three)
     exe.chmod(0o755)
