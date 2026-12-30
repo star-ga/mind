@@ -287,6 +287,49 @@ fn vcs_filtering_skips_gitignored_file() {
     );
 }
 
+/// In a worktree and in a submodule `.git` is a file that names the folder of git. `mindc check`
+/// takes the rules of `info/exclude` that git takes there, and says nothing about a missing one.
+#[test]
+fn a_git_file_names_the_folder_with_the_exclude_rules() {
+    let dir = tempdir().expect("tempdir");
+    let at = |path: &str| dir.path().join(path);
+    let write = |path: &str, text: &str| {
+        fs::create_dir_all(at(path).parent().unwrap()).expect("a folder");
+        fs::write(at(path), text).expect("write");
+    };
+    let own = at("repo/.git/worktrees/w");
+    write("repo/.git/info/exclude", "ignored.mind\n");
+    write("repo/.git/worktrees/w/commondir", "../..\n");
+    // Git asks the common folder of a worktree, never this one.
+    write("repo/.git/worktrees/w/info/exclude", "visible.mind\n");
+    write("repo/.git/modules/s/info/exclude", "ignored.mind\n");
+    write("repo/.git/modules/bare/HEAD", "");
+    for (git, drifted, status) in [
+        (format!("gitdir: {}\n", own.display()), "ignored.mind", 0),
+        (format!("gitdir: {}\n", own.display()), "visible.mind", 1),
+        ("gitdir: ../repo/.git/modules/s\n".into(), "ignored.mind", 0),
+        ("gitdir: ../repo/.git/modules/s".into(), "ignored.mind", 0),
+        // Folders with no such file, and a file that names none: no rule and no word.
+        (
+            "gitdir: ../repo/.git/modules/bare\n".into(),
+            "ignored.mind",
+            1,
+        ),
+        ("gitdir: ../gone\n".into(), "ignored.mind", 1),
+        ("no folder\n".into(), "ignored.mind", 1),
+    ] {
+        let _ = fs::remove_dir_all(at("tree"));
+        write("tree/.git", &git);
+        write("tree/ignored.mind", CLEAN);
+        write("tree/visible.mind", CLEAN);
+        write(&format!("tree/{drifted}"), DRIFTED);
+        let out = run_check(&[at("tree").to_str().unwrap()]);
+        let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
+        assert_eq!(out.status.code(), Some(status), "{git}{drifted}: {stderr}");
+        assert!(!stderr.contains("gives no rules"), "{git}: {stderr}");
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Test 8: Multi-file directory walk produces sorted diagnostic stream
 // ---------------------------------------------------------------------------

@@ -1012,9 +1012,11 @@ The E6xxx assignments distinguish host capability from compiler lowering:
   could not be started (the OS error is named, for example `Permission denied`
   or `Cannot allocate memory`), when a pipe to it failed (for example
   `Broken pipe` because the child died before reading its input), when it was
-  terminated by a signal, or when it could not be reaped. A loader failure
-  under an address-space cap (`RLIMIT_AS`) usually appears as termination by
-  `SIGSEGV` after a broken pipe. The bridge always reaps the child first. The
+  terminated by a signal, when it got no memory to start, or when it could not
+  be reaped. Under an address-space cap (`RLIMIT_AS`, 5,121 MiB or less) the
+  child exits with status 70 after a broken pipe and says `error: cannot reserve
+  5121 MiB of memory`; with `--native-profile bounded` it needs 1,153 MiB. The
+  bridge always reaps the child first. The
   report then names the outcome on a `compiler process:` line: the exit
   status, or the signal number and name. A child that keeps running after a
   stream failure is killed with `SIGKILL` after 5 seconds and reported as

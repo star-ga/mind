@@ -328,6 +328,14 @@ pub fn w_not_a_type(w: i64) -> i64 {
     1
 }
 
+// The builtin scalar types that are no names in the tree of the host.
+pub fn w_scalar(w: i64) -> i64 {
+    if w >= w_i32() && w <= w_f64() || w - w_u32() == 0 || w - w_f32() == 0 || w - w_bool() == 0 {
+        return 1;
+    }
+    0
+}
+
 // `u8(x)` with one argument is a cast for these names.
 pub fn w_cast_name(w: i64) -> i64 {
     if w >= w_u32() && w <= w_f32() {

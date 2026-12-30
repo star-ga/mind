@@ -17,6 +17,14 @@ pub struct NoAnswer {
     pub is_stopped: bool,
 }
 
+/// Why the runtime of an image ended it with status 70: its line is the last one on stderr.
+fn reason(run: &std::process::Output) -> String {
+    let said = String::from_utf8_lossy(&run.stderr);
+    let line = said.lines().last().and_then(|l| l.strip_prefix("error: "));
+    let line = line.filter(|_| run.status.code() == Some(70));
+    line.map_or(String::new(), |line| format!(" ({line})"))
+}
+
 /// Did a signal end the tool that a user sends to stop a command?
 fn is_stop(status: std::process::ExitStatus) -> bool {
     #[cfg(unix)]
@@ -73,14 +81,15 @@ impl Tool<'_> {
             hand_on(&run, 1);
         }
         let how = child::describe_reaped(&child::Reaped::Exited(run.status));
-        // A tool that cannot get its memory ends by a signal, or with status 70. SIGXCPU is the end
-        // of its processor time.
+        // A tool that cannot get its memory ends with status 70 and says so. SIGXCPU is the end of its
+        // processor time.
         Err(NoAnswer {
             why: format!(
-                "the MIND tool `{}` did not come to its end: it {how}. Its memory can have ended: \
+                "the MIND tool `{}` did not come to its end: it {how}{}. Its memory can have ended: \
                  it needs about 1.2 GiB of address space (`ulimit -v`) and gets at most {} GiB. It \
                  gets {COMMAND_SECONDS} s of processor time",
                 self.file,
+                reason(&run),
                 COMMAND_SPACE >> 30
             ),
             is_stopped,

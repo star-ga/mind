@@ -36,10 +36,11 @@ pub fn build(source: &str) -> Vec<u8> {
     build_with(source, "")
 }
 
-/// The same with the memory layout of a stored image, as docs/mind-tools.md says.
+/// The same with the memory layout and the level of a stored image, as docs/mind-tools.md says: the
+/// `Mind.toml` of this repository asks for `optimize = "release"`.
 #[cfg(feature = "cross-module-imports")]
 pub fn build_stored(source: &str) -> Vec<u8> {
-    build_with(source, " --native-profile bounded")
+    build_with(source, " --native-profile bounded --release")
 }
 
 fn build_with(source: &str, profile: &str) -> Vec<u8> {
