@@ -14,6 +14,11 @@ use crate::ast::{Literal, Node, Span, TypeAnn};
 use crate::doc::render_type;
 use crate::type_checker::{TYPE_ERR_CODE, enum_variants_of};
 
+/// The argument of such a call. Release 0.10.8 did not look at it and kept the low bits of an integer.
+pub(super) const STATIC_ARGUMENT: &str = "the argument";
+/// The same for the field of a variant, `E::A { v: x }`.
+pub(super) const VARIANT_FIELD: &str = "the field";
+
 impl Stores<'_> {
     /// The result of `receiver.method(args)` when `receiver` names a type; `None` for a value.
     pub(super) fn static_call(
@@ -36,7 +41,7 @@ impl Stores<'_> {
             return None;
         }
         for (param, arg) in params.iter().zip(args) {
-            let found = self.store(arg, Some(Ty::Is(param.clone())), "an argument");
+            let found = self.store(arg, Some(Ty::Is(param.clone())), STATIC_ARGUMENT);
             // A `Vec` or a `Map` of std keeps a text as its address, as `vec_push(v, "a")` does.
             let keeps = matches!(name.as_str(), "Vec" | "Map");
             self.refuse_class(param, &found, arg, keeps);

@@ -12,7 +12,7 @@
 //! An array of literals has the type of the array beside it, else of the place, else `[i64; N]`.
 //! The count of a shift has a type of its own.
 
-use super::ty::{OPEN, Ty, arith, int_of};
+use super::ty::{Int, OPEN, Ty, arith, int_of};
 use super::{Engine, Typer, above_i64};
 use crate::ast::{BinOp, BitOp, Literal, Node, Span, TypeAnn};
 
@@ -137,7 +137,13 @@ impl Typer<'_> {
         };
         let of_right = r.0.unwrap_or_else(|| of.clone());
         let Some(int) = int_of(&of).filter(|_| length == r.1 && (shift || of_right == of)) else {
-            return ty;
+            // Two integer types: the back end calculates in 64 bits, and nothing cuts the result.
+            let both = int_of(&of).zip(int_of(&of_right));
+            return match both.filter(|_| length == r.1) {
+                Some((Int::U64, _)) => Ty::Is(array(of, length)),
+                Some(_) => Ty::Is(array(TypeAnn::ScalarI64, length)),
+                None => ty,
+            };
         };
         let whole = array(of, length);
         if by_element(node, int.bits()) {

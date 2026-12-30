@@ -281,6 +281,9 @@ impl Integer {
     }
 }
 
+/// Why an integer does not fit a place that does not hold each value of its type.
+pub(super) const COULD_CHANGE: &str = "a value could change; write the cast";
+
 /// Why a value does not fit.
 pub(super) struct Fault {
     pub(super) code: &'static str,
@@ -311,7 +314,7 @@ pub(super) fn fault(
             NARROWING_CODE,
             "no `let` wrote this type, and a value that does not fit is cut",
         ),
-        Some(_) => (TYPE_ERR_CODE, "a value could change; write the cast"),
+        Some(_) => (TYPE_ERR_CODE, COULD_CHANGE),
         None if element && (is_float(ty) || is_handle(ty, narrow, fields)) => {
             let code = if narrow {
                 NARROW_ELEMENT_ASSIGN_CODE

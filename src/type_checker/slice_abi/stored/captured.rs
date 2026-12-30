@@ -7,9 +7,11 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use super::static_call::VARIANT_FIELD;
 use super::uses::{self, Uses};
 use super::{Stores, canonical, status, types::Ty};
 use crate::ast::{ClosureData, Module, Span, StructLitField, TypeAnn};
+use crate::type_checker::split_enum_variant_path;
 
 /// The type of each captured name, by the record of its closure. The function that holds a
 /// closure is checked before the function that the closure became.
@@ -68,9 +70,11 @@ impl Stores<'_> {
         // The environment of a closure: the name of a closure has a rule of its own (E2037).
         let key = name.strip_prefix("__clenv_");
         let closure = key.is_some_and(|key| key == span.start().to_string());
+        let variant = split_enum_variant_path(name).is_some();
+        let place = if variant { VARIANT_FIELD } else { "a field" };
         for field in fields {
             let ty = owner.field(&field.name, self.fields);
-            let found = self.store(&field.value, Some(ty), "a field");
+            let found = self.store(&field.value, Some(ty), place);
             if closure {
                 let at = (name.to_string(), field.name.clone());
                 self.captured.types.insert(at, found);

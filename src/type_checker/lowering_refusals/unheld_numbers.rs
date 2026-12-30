@@ -79,6 +79,8 @@ fn refusal(place: Unheld, src: &str) -> Refusal {
         Origin::Payload => {
             matches!(what, What::Type(_) | What::Unknown | What::Minus) && !waits && !part
         }
+        // The minus of a counter gives the bits of the number below 0, as release 0.10.8 did.
+        Origin::Counter => matches!(what, What::Minus),
         _ => false,
     };
     let minus = matches!(what, What::Minus);
