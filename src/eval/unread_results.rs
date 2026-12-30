@@ -100,7 +100,7 @@ fn unseen_methods(module: &Module) -> impl Iterator<Item = String> {
                 node => drops_in(node, false, &mut unread),
             }
             if let Node::MethodCall { method, span, .. } = node
-                && types.get(span).is_none()
+                && !types.contains_key(span)
             {
                 found.push((method.clone(), (span.start(), span.end())));
             }
