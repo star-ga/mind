@@ -190,8 +190,13 @@ pub fn tw_refusal(log: i64) -> i64 {
     if log == 0 {
         return tw_lit("refused without a word");
     }
-    let a: i64 = tw_w(log, 0);
-    let n: i64 = tw_w(log, 1);
+    // A warning in front of the refusal can name the rule of a later release: (E2408).
+    let mut first: i64 = tw_find_lit(tw_w(log, 0), tw_w(log, 1), 0, "error");
+    if first < 0 {
+        first = 0;
+    }
+    let a: i64 = tw_w(log, 0) + first;
+    let n: i64 = tw_w(log, 1) - first;
     // `build` writes [E2003], `check` writes [type_check::E2003].
     let mut k: i64 = tw_code_at(a, n, "[");
     if k < 0 {
