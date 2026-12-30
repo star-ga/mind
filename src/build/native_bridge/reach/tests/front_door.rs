@@ -8,7 +8,6 @@
 //! These tests go with the repair: the reader of reach in the self-hosted front end replaces it (`examples/mindc_mind/nb_std_trim.mind`).
 
 use super::*;
-use std::process::Command;
 
 const SOURCE: &str = "REACH_TEST_SOURCE";
 const OUT: &str = "REACH_TEST_OUT";
@@ -42,7 +41,8 @@ fn build(folder: &Path, source: &str, cut: bool) -> (Option<i32>, String, Option
     let (path, out) = (folder.join("main.mind"), folder.join("program"));
     std::fs::write(&path, source).expect("write the source");
     let _ = std::fs::remove_file(&out);
-    let mut command = Command::new(std::env::current_exe().expect("this program"));
+    let mut command =
+        crate::project::child_env::command(std::env::current_exe().expect("this program"));
     let name = format!("{}::one_build", module_path!());
     let name = name.split_once("::").expect("a path").1;
     command

@@ -231,31 +231,26 @@ mod table_tests {
         out
     }
 
-    /// The self-host primitive table (nb_prim_desc.mind): the names text from
-    /// `prim_names_byte` / `prim_names_byte_hi` and one `prim_row(f, bits,
-    /// signed, is_bool, class, ctag)` per code in `prim_code_field`. Returns the
-    /// names text, the rows and the C ABI registry tag column.
+    /// The self-host primitive table (nb_prim_desc.mind): the names from the
+    /// words of `prim_word_code` (the bytes of a name, first byte lowest) and one
+    /// `prim_row(f, bits, signed, is_bool, class, ctag)` per code in
+    /// `prim_code_field`. Returns the names text, the rows and the C ABI
+    /// registry tag column.
     #[cfg(feature = "std-surface")]
     fn self_host_rows() -> (String, Vec<Row>, Vec<u8>) {
         let text = read("examples/mindc_mind/nb_prim_desc.mind");
-        let len: usize = self_host_fn(&text, "prim_names_len")
-            .lines()
-            .nth(1)
-            .expect("prim_names_len body")
-            .trim()
-            .parse()
-            .expect("prim_names_len literal");
-        let mut bytes = vec![0u8; len];
-        let mut seen = vec![false; len];
-        for name in ["prim_names_byte", "prim_names_byte_hi"] {
-            for (i, b) in if_chain(&self_host_fn(&text, name), "i") {
-                assert!(i < len && !seen[i], "names byte {i} twice or out of range");
-                seen[i] = true;
-                bytes[i] = b.parse().expect("names byte literal");
-            }
+        let mut by_code = std::collections::BTreeMap::new();
+        for (word, code) in if_chain(&self_host_fn(&text, "prim_word_code"), "w") {
+            let bytes: Vec<u8> = word.to_le_bytes().into_iter().filter(|&b| b != 0).collect();
+            let name = String::from_utf8(bytes).expect("a name is ASCII");
+            let code: usize = code.parse().expect("code literal");
+            assert!(by_code.insert(code, name).is_none(), "code {code} twice");
         }
-        assert!(seen.iter().all(|&s| s), "every names byte is defined");
-        let names = String::from_utf8(bytes).expect("names text is ASCII");
+        assert!(
+            by_code.keys().copied().eq(0..by_code.len()),
+            "a code is missing"
+        );
+        let names = by_code.into_values().collect::<Vec<_>>().join(" ");
         let mut rows = Vec::new();
         let mut tags = Vec::new();
         for (code, expr) in if_chain(&self_host_fn(&text, "prim_code_field"), "c") {

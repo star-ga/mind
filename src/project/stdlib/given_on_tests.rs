@@ -148,9 +148,14 @@ fn no_std_module_leans_on_a_name_that_is_given_on() {
     let mut given = BTreeMap::new();
     for (path, _) in STDLIB_MIND_SOURCES {
         for behind in passes(bundled_module_ast(path).expect(path)) {
-            let names = functions(bundled_module_ast(&behind).expect(&behind));
-            let names = names.expect("std gives functions on, so that a program can leave them");
-            given.extend(names.into_iter().map(|name| (name, behind.clone())));
+            let module = bundled_module_ast(&behind).expect(&behind);
+            // A program can leave a module of functions. The parts of std.detmath hold tables too.
+            let leaves = functions(module).is_some() || behind.starts_with("std.detmath_");
+            assert!(leaves, "{behind} always joins");
+            given.extend(module.items.iter().filter_map(|item| match item {
+                Node::FnDef(def, _) if def.is_pub => Some((def.name.as_str(), behind.clone())),
+                _ => None,
+            }));
         }
     }
     for (path, _) in STDLIB_MIND_SOURCES {
