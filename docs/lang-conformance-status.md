@@ -12,16 +12,16 @@ verdict that the specification demands.
 | control | 38 | 27 | 11 | 16 | 9 | 33.3 % |
 | expressions | 68 | 61 | 7 | 47 | 46 | 75.4 % |
 | items | 49 | 34 | 15 | 29 | 18 | 52.9 % |
-| lexical | 79 | 37 | 42 | 37 | 28 | 75.7 % |
+| lexical | 79 | 37 | 42 | 38 | 29 | 78.4 % |
 | types | 63 | 37 | 26 | 25 | 10 | 27.0 % |
-| all | 297 | 196 | 101 | 154 | 111 | 56.6 % |
+| all | 297 | 196 | 101 | 155 | 112 | 57.1 % |
 
 ## Gaps by class
 
 | class | rows |
 |---|---|
 | conformance-gap | 42 |
-| native-only-gap | 55 |
+| native-only-gap | 54 |
 | loose | 39 |
 | unkeyed-refusal | 7 |
 
@@ -104,7 +104,6 @@ verdict that the specification demands.
 | `items/trait_signature` | `lane.source.top_level` | grammar-syntax.ebnf:54-57 (TraitDeclaration, FunctionSignature) |
 | `items/type_alias` | `lane.source.top_level` | grammar-syntax.ebnf:39 (TypeDeclaration) |
 | `items/type_alias_tuple` | `lane.source.top_level` | grammar-syntax.ebnf:39,90 |
-| `lexical/std_core` | `lane.source.assert` | stdlib.md:23 (no import needed), 59 (assert) |
 | `types/array_f64` | `lane.source.array_element` | types.md:29 (arrays [T; n]); grammar-syntax.ebnf:93 ArrayType, 194-195 ArrayExpression |
 | `types/array_if_branch` | `lane.source.array_literal` | grammar-syntax.ebnf:201 IfExpression; types.md:29 (arrays [T; n]), 69-70 |
 | `types/array_nested_ok` | `lane.source.array_element` | types.md:72-73 (each nested array literal satisfies its extent) |
