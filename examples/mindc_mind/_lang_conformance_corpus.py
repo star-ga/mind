@@ -13,6 +13,7 @@ REPO = HERE.parents[1]
 CORPUS = REPO / "tests" / "lang_conformance"
 STATUS = REPO / "docs" / "lang-conformance-status.md"
 LATER = "later"  # check accepts a form of 0.10.8 with the warning LATER_TEXT; its rows have a count of their own
+LATER_GAP = (LATER, "check warns")
 LATER_TEXT = "release 0.11 refuses it"
 LATER_MOST = 1  # the rows of this class: lower it with each row that goes, never raise it
 CLASSES = ("conformance-gap", "native-only-gap", "loose", "unkeyed-refusal", LATER)

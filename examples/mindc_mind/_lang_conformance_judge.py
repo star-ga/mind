@@ -13,7 +13,8 @@ import tempfile
 import time
 
 from _lang_conformance_corpus import (
-    BUILD_REFUSAL, CHECK_STATUS, CLASSES, GAP_FIELDS, LATER, LATER_MOST, LATER_TEXT, TIMEOUTS, load_gaps, load_rows)
+    BUILD_REFUSAL, CHECK_STATUS, CLASSES, GAP_FIELDS, LATER, LATER_GAP, LATER_MOST, LATER_TEXT, TIMEOUTS, load_gaps,
+    load_rows)
 from _selfhost_sources import core_limit_argv, start_child
 
 def _git(repo: pathlib.Path, *args: str) -> tuple[int, str]:
@@ -185,7 +186,7 @@ def difference(row: dict, m: dict) -> tuple[str, str] | None:
             return "native-only-gap", "run: stdout differs"
         return None
     if m["check"] == "accept":
-        return (LATER, "check warns") if m.get("later") else ("loose", "check accepts")
+        return "loose", "check accepts"
     if row["code"] != "-" and m["code"] != row["code"]:
         return "conformance-gap", f"{m['check_key']} for {row['code']}"
     if m["build"] == "crash":
@@ -209,10 +210,11 @@ def judge(rows: list[dict], gaps: dict, measured: dict[str, dict]) -> tuple[list
     found = {}
     lines = []
     for r in sorted(rows, key=lambda r: r["id"]):
-        got = difference(r, measured[r["id"]])
+        got, want = difference(r, measured[r["id"]]), gaps.get(r["id"])
+        if want == LATER_GAP and got == ("loose", "check accepts") and measured[r["id"]].get("later"):
+            got = LATER_GAP  # a row that is listed as `loose` stays there, also with the warning
         if got:
             found[r["id"]] = got
-        want = gaps.get(r["id"])
         if got == want:
             lines.append((True, f"{r['id']}: " + ("expected verdict" if got is None else f"listed {got[0]} ({got[1]})")))
         elif want is None:
