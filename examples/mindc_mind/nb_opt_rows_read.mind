@@ -144,14 +144,41 @@ pub fn nbrk_behind(p: i64, m: i64, size: i64, base: i64, arena: i64) -> i64 {
     p + n
 }
 
-// `%fit` gives the right answer for p and m, and writes nothing else.
+// `%fit` gives the right answer for p and m, and writes nothing else: no slot but the one of the answer, and of the
+// registers rax and rcx alone.
 pub fn nbrk_fits(x: i64, from: i64, to: i64, p: i64, m: i64, size: i64, base: i64, arena: i64) -> i64 {
     let _s: i64 = nbrk_set(x, 34, p);
     let _s: i64 = nbrk_set(x, 35, m);
+    let _r: i64 = nbrk_marks(x);
     if nbrk_run(x, from, to) == 0 {
         return 0;
     }
-    (nblc_f(x, 38) == 1) as i64 * (nblc_f(x, 37) == nbrk_behind(p, m, size, base, arena)) as i64
+    // every register but rax (bit 0) and rcx (bit 1)
+    let good: i64 = nbrk_kept(x, 65532);
+    good * (nblc_f(x, 38) == 1) as i64 * (nblc_f(x, 37) == nbrk_behind(p, m, size, base, arena)) as i64
+}
+
+// A number of its own in each register, before a run.
+pub fn nbrk_marks(x: i64) -> i64 {
+    let mut r: i64 = 0;
+    while r < 16 {
+        let _s: i64 = nbrk_set(x, 4 + r, 1000 + r);
+        r = r + 1;
+    }
+    0
+}
+
+// 1 iff each register of the mask still has its number after the run.
+pub fn nbrk_kept(x: i64, mask: i64) -> i64 {
+    let mut good: i64 = 1;
+    let mut r: i64 = 0;
+    while r < 16 {
+        if (((mask >> r) & 1) == 1) as i64 * (nbrk_reg(x, r) != 1000 + r) as i64 == 1 {
+            good = 0;
+        }
+        r = r + 1;
+    }
+    good
 }
 
 pub fn nbrk_fit(x: i64, from: i64, to: i64, size: i64, base: i64, arena: i64) -> i64 {
@@ -169,6 +196,7 @@ pub fn nbrk_fit(x: i64, from: i64, to: i64, size: i64, base: i64, arena: i64) ->
         good = good * nbrk_fits(x, from, to, base + 8, most - 9 + i * 4, size, base, arena);
         good = good * nbrk_fits(x, from, to, base + 64, huge + i * 8, size, base, arena);
         good = good * nbrk_fits(x, from, to, 0 - 8 - i * 512, 100, size, base, arena);
+        good = good * nbrk_fits(x, from, to, base + 4096, 0 - 1 - i * 7, size, base, arena);
         i = i + 1;
     }
     good
@@ -190,11 +218,7 @@ pub fn nbrk_fills(x: i64, from: i64, to: i64, b: i64, m: i64, size: i64) -> i64 
         __mind_store_i8(b + i, nbrk_fill(i, size));
         i = i + 1;
     }
-    let mut r: i64 = 0;
-    while r < 16 {
-        let _s: i64 = nbrk_set(x, 4 + r, 1000 + r);
-        r = r + 1;
-    }
+    let _r: i64 = nbrk_marks(x);
     let p: i64 = b + 64;
     let _s: i64 = nbrk_set(x, 26, p);
     let _s: i64 = nbrk_set(x, 27, p + n);
@@ -210,14 +234,7 @@ pub fn nbrk_fills(x: i64, from: i64, to: i64, b: i64, m: i64, size: i64) -> i64 
     if nbrk_least(size) == 16 {
         kept = kept + 960;
     }
-    let mut good: i64 = 1;
-    r = 0;
-    while r < 16 {
-        if (((kept >> r) & 1) == 1) as i64 * (nbrk_reg(x, r) != 1000 + r) as i64 == 1 {
-            good = 0;
-        }
-        r = r + 1;
-    }
+    let mut good: i64 = nbrk_kept(x, kept);
     i = 0;
     while i < 256 {
         let want: i64 = if (i >= 64) as i64 * (i < 64 + n) as i64 == 1 {
@@ -261,5 +278,6 @@ pub fn nbrk_shown(from: i64, to: i64, kind: i64, ids: i64, dst_id: i64, base: i6
         }
         m = m + 1;
     }
-    1
+    // One long row: the passes behind the third one too.
+    nbrk_fills(x, from, to, b, 176 / size, size)
 }

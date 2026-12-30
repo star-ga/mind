@@ -78,8 +78,8 @@ pub fn nbrw_period(size: i64) -> i64 {
     size
 }
 
-// The register number of word j: rax, r10, r11, rsi, rdi, r8, r9. The first three are the home of
-// no name (nb_opt_home.mind), so a row of 3 bytes for each point moves no name out of its register.
+// The register number of word j: rax, r10, r11, rsi, rdi, r8, r9. A row of 3 bytes for each
+// point takes the first three alone. The plan reads the registers from the bytes, so a name in r10 or r11 moves out.
 pub fn nbrw_reg(j: i64) -> i64 {
     if j == 0 {
         return 0;

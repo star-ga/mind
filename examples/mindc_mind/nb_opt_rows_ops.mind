@@ -263,12 +263,13 @@ pub fn nbrk_two(x: i64, pack: i64, wide: i64, more: i64, far: i64) -> i64 {
     let m: i64 = nbrk_next(x, 1);
     let reg: i64 = ((m >> 3) & 7) + more * 8;
     if (op == 182) as i64 + (op == 183) as i64 != 0 {
-        if m >= 192 {
+        // With 66 in front the processor writes the low 16 bits alone.
+        if (m >= 192) as i64 + pack != 0 {
             return nbrk_stop(x);
         }
         return nbrk_set(x, 4 + reg, nbrk_value(x, m, far, op - 181));
     }
-    if (op == 175) as i64 * (wide == 1) as i64 == 1 {
+    if (op == 175) as i64 * (wide == 1) as i64 * (pack == 0) as i64 == 1 {
         return nbrk_put(x, reg, nbrk_reg(x, reg) * nbrk_value(x, m, far, 8), 0);
     }
     if reg > 1 {
@@ -298,7 +299,8 @@ pub fn nbrk_move(x: i64, m: i64, reg: i64, rm: i64, far: i64) -> i64 {
     if nbrk_is_slot(m) == 0 {
         return nbrk_store(x, nbrk_address(x, m, far), nbrk_reg(x, reg), 8);
     }
-    if nbrk_signed(x, 4) + far != nblc_f(x, 36) {
+    // With REX.B the base is r13 and not rbp.
+    if (nbrk_signed(x, 4) != nblc_f(x, 36)) as i64 + far != 0 {
         return nbrk_stop(x);
     }
     let _s: i64 = nbrk_set(x, 38, nblc_f(x, 38) + 1);
