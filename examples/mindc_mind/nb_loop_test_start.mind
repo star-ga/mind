@@ -124,7 +124,7 @@ pub fn nbrv_least_of(ex: i64, s: i64) -> i64 {
     if nblc_f(s, 4) != 0 {
         return 0;
     }
-    if nblc_byte(buf, nblc_f(nblc_f(s, 3), 1)) != 2 {
+    if nblc_byte(buf, nblc_f(nblc_f(s, 3), 1)) != 4 {
         return 0;
     }
     let m: i64 = nblc_f(s, 5);
