@@ -143,7 +143,7 @@ impl P<'_> {
             self.mix((from, end), (from, left_end), other, names);
         }
         if let Some(inner) = right {
-            let other = (from, inner.left_end);
+            let other = (from, src[..inner.left_end].trim_end().len());
             let names = [symbol(&this), symbol(&inner)];
             self.mix((from, end), (right_start, end), other, names);
         }
