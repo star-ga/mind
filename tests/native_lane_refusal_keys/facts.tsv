@@ -19,5 +19,5 @@ tests/fixtures/native_lane_refusals/lane_source_nested_function.mind	(lane.sourc
 tests/fixtures/native_lane_refusals/lane_source_loop_exit_scope.mind	[E2401]	.mind:2:20	in fn `main`
 examples/mindc_mind/testdata/native_lane_values/inline_narrow.mind	(lane.type.int_width) in fn `lo8` at line 4, column 1
 tests/lang_conformance/types/neg_struct_to_scalar.mind	(lane.type.mismatch) in fn `f` at line 6, column 5
-tests/lang_conformance/types/neg_tuple_arity.mind	[E2001]	.mind:2:25	in fn `main`
+tests/lang_conformance/types/neg_tuple_arity.mind	(lane.source.tuple) in fn `main` at line 2, column 25
 tests/lang_conformance/types/neg_tuple_elem_type.mind	[E2001]	.mind:2:25	in fn `main`
