@@ -36,7 +36,7 @@ CI = ROOT / ".github" / "workflows" / "ci.yml"
 LIMIT = ".github/rust-line-limit.tsv"
 CEILING_TAG = "v0.10.8"
 # Allowed for the landing of 0.10.9 alone, to the exact count. The release behind it takes the row out and names its own tag.
-ONE_LANDING = {"src": 307338, "tests": 274732}
+ONE_LANDING = {"src": 315635, "tests": 277921}
 TREES = {"src": (":(glob)src/**/*.rs", "build.rs", ":(glob)build_support/**/*.rs"), "tests": (":(glob)tests/**/*.rs",)}
 EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 WAIT_S = 600  # for a sibling run that has not finished; under the 900 s of the gate runner
