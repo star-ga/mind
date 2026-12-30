@@ -11,7 +11,7 @@
 
 use super::borders::refused;
 use super::facts::{Decls, Env, Fact, site};
-use super::kinds::{Aside, Num};
+use super::kinds::{Aside, By, Num};
 use super::slots::Contradicted;
 use super::{Refused, RefusedKind};
 #[cfg(feature = "std-surface")]
@@ -69,7 +69,12 @@ impl Decls {
         let both = self.is_table(left, env) && self.is_table(right, env);
         let two = self.two_types(node, env);
         let both = both && two.is_none_or(|of| both_whole(&of));
-        both.then(|| Fact::Elems(Box::new(Fact::NUMBER), Aside(false)))
+        // The result of two types is a `u64` where the left one is, as the build calculates it.
+        let of = match two {
+            Some(["u64", _]) => Fact::NotStr(Aside((Num::Is("u64"), By::Itself))),
+            _ => Fact::NUMBER,
+        };
+        both.then(|| Fact::Elems(Box::new(of), Aside(false)))
     }
 
     /// What an operator on two arrays of numbers is: taken, or refused for its two types.
@@ -93,7 +98,7 @@ impl Decls {
             of[0], of[1]
         );
         let kind = RefusedKind::Operator(symbol, false);
-        if !table || self.divides_high(node, env) {
+        if !table || self.misreads_high(node, of[0], env) {
             return Some(Some(refused(kind, span, what)));
         }
         let text = super::refusals::message(&refused(kind, span, what));
@@ -101,19 +106,25 @@ impl Decls {
         Some(Some(refused(RefusedKind::Said(code), span, text)))
     }
 
-    /// Does `/` or `%` read a number above the largest `i64` as one below 0? The build divides two
-    /// arrays of two types as numbers with a sign.
-    fn divides_high(&self, node: &Node, env: &Env) -> bool {
-        match node {
-            Node::Paren(inner, _) => self.divides_high(inner, env),
+    /// Does the build surely read a number above the largest `i64` as one below 0? It divides two arrays
+    /// of two types as numbers with a sign, and the result has a sign where the `left` type has one.
+    fn misreads_high(&self, node: &Node, left_type: &str, env: &Env) -> bool {
+        let (divides, left, right) = match node {
+            Node::Paren(inner, _) => return self.misreads_high(inner, left_type, env),
             Node::Binary {
-                op: BinOp::Div | BinOp::Mod,
+                op, left, right, ..
+            } => (matches!(op, BinOp::Div | BinOp::Mod), left, right),
+            #[cfg(feature = "std-surface")]
+            Node::Bitwise {
+                op: BitOp::Or | BitOp::Xor,
                 left,
                 right,
                 ..
-            } => self.is_high(left, env) || self.is_high(right, env),
-            _ => false,
-        }
+            } => (false, left, right),
+            _ => return false,
+        };
+        divides && self.is_high(left, env)
+            || (divides || left_type != "u64") && self.is_high(right, env)
     }
 
     /// Can the source show such a number in the array `node`? The value of a constant is not at hand.
