@@ -1,0 +1,38 @@
+// args: 0 1 2 3
+// The texts of a constant list are put down where the list is read first; the function that reads them has its
+// registers all the same, in one loop, in a loop in a loop, and in an arm.
+const ROWS: [String; 4] = ["10110", "01011", "11100", "00111"]
+const WORDS: [String; 3] = ["ab", "cde", "f"]
+fn arg() -> i64 {
+    return (__mind_load_i8(__mind_argv(1)) & 255) - 48;
+}
+fn count(n: i64, step: i64) -> i64 {
+    let mut s = 0;
+    for i in 0..n + 1 {
+        let row: String = ROWS[i];
+        for j in 0..5 {
+            if string_get_byte(row, j) == '1' {
+                s = s + (i + 1) * step + j;
+            }
+        }
+        s = s * 3 % 100003;
+    }
+    return s;
+}
+fn word(k: i64, m: i64) -> i64 {
+    let mut s = m;
+    if k < 3 {
+        let w: String = WORDS[k];
+        for i in 0..string_len(w) {
+            s = s * 7 + string_get_byte(w, i);
+        }
+    }
+    return s;
+}
+fn main() -> i64 {
+    let n = arg();
+    let a = count(n, 5);
+    let b = word(n, 3);
+    print(a * 100000 + b);
+    return (a + b) % 251;
+}
