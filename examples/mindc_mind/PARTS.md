@@ -175,10 +175,16 @@ emitter writes the block at each place that prints, and the readers of the machi
 for one instruction (`nbtc_known`; its registers: `nbhd_block`, `nb_opt_home_blocks.mind`), so a
 function that prints keeps its register homes. `nb_print_call.mind` then makes a call of each
 block of the finished function, at both levels, and puts each routine that is called behind the
-last function, one time. Two checks read the result: a place that is not right keeps its block
-(`opt.dropped call PLACE`), and a call that does not come to its routine refuses the image
-(`opt.print.call`). The programs are in `testdata/native_print`, the planted faults in
-`testdata/LOOPS.tsv`.
+last function, one time. A place that is not right keeps its block (`opt.dropped call NAME PLACE`). The
+programs are in `testdata/native_print`, the planted faults in `testdata/LOOPS.tsv`.
+
+The calls of an image are counted and followed, at both levels. `nb_made.mind`: the emitters count the blocks of `print` and the
+stops that they make, and the steps count what became a call and what stands as it was; another sum is no image. Between the end of
+a function and the last step the distance of a call holds a mark: the place of the name of the function, or bytes of the block that
+stood there. `nb_call_check.mind` holds each row against its mark and follows each call of a routine of `print` from the mark
+(`opt.print.call`). `nb_call_walk.mind` reads the finished image by instructions: each call has a row and comes to the start of the
+function that the row names, or it has none and comes to a routine of `print`; as many calls as rows (`opt.refused call NAME`). None
+of the three uses a function of the steps that write or move the calls.
 
 `nb_stop_call.mind` does the same for code that runs only when a program stops, at the level full alone: the block of an
 `assert` that fails (38 bytes and its line) becomes the address and the length of the rest of its line and a jump. One
@@ -186,7 +192,7 @@ routine (`nb_stop_bytes.mind`) writes the words that all lines begin with and th
 program with 77. It works on the image with all functions, behind the proof of each of them, where the count of the places is
 known: `nb_stop_find.mind` finds them, and a kind of place that gains nothing (one `assert` alone) keeps its bytes, so no image
 gets longer. Routines and rests stand behind the last function, equal rests one time. Two checks (`nb_stop_check.mind`) compare
-with the block of the emitter: a place that is not right keeps its block (`opt.dropped call PLACE`), and a jump, an address or a
+with the block of the emitter: a place that is not right keeps its block (`opt.dropped call NAME PLACE`), and a jump, an address or a
 length of the finished image that is not right refuses it (`opt.stop.call`). The programs are in `testdata/native_stop`, the
 planted faults in `testdata/LOOPS.tsv`.
 
@@ -667,11 +673,12 @@ line every program builds to the same bytes as before the parts existed.
   through the checks of that level, and the build goes on. The compiler writes the key of the
   check and `opt.level.off NAME` on stderr. `mindc build` prints the number and the names,
   and with `--verbose` also the number 0. A row of the tests with such a line is red, so the
-  number is 0 for all programs that we hold. Five refusals have no way back:
+  number is 0 for all programs that we hold. Six refusals have no way back:
   `opt.home.image` (the final code is not proven; in a test compiler alone, else `opt.dropped home`), `opt.inline.source`
   (a rewrite changed the declared body, so the form of the level Off is lost too), `opt.print.call` (a call does not
   come to its routine, `nb_print_call.mind`), `opt.stop.call` (a place that stops does not lead to its routine and its line,
-  `nb_stop_call.mind`), and `opt.unused.call` (the code calls a function that was left out:
+  `nb_stop_call.mind`), `opt.refused call NAME` (a call of the finished image has no row, or not the target of its row,
+  `nb_call_walk.mind`), and `opt.unused.call` (the code calls a function that was left out:
   `nb_opt_unused.mind` writes such a function behind the others, so the line never comes).
 - `nb_opt_drop.mind`: the line `opt.dropped RULE PLACE` for a rule for loops (`rows`, `fill`, `keep`, `test`, `turn`)
   whose second reading says no: the function keeps the text as written. And for the register homes: `home` when

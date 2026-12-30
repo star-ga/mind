@@ -24,6 +24,7 @@ import nb_emit_core;
 import nb_exit;
 import nb_extern_abi;
 import nb_lex_kinds;
+import nb_made;
 import nb_parse_expr;
 import nb_parse_node;
 import nb_parse_result;
@@ -353,6 +354,11 @@ pub fn nbat_line(buf: i64, rec: i64, places: i64) -> String {
     nb_push(nbat_bytes(nb_le(a7, 8250, 2), buf, lo, __mind_load_i64(rec + 24)), 10)
 }
 
+// The stop at its place in the function of `lcell`, counted for the step that takes it out (nb_stop_call.mind).
+pub fn nbat_made(code: String, buf: i64, rec: i64, lcell: i64) -> String {
+    let _m: i64 = nbzm_made(lcell, 1);
+    nbat_trap(code, buf, rec, __mind_load_i64(lcell + 184))
+}
 // write(2, the line, its length), then exit_group(77). The line stands behind the code:
 //   48 8D 35 1F 00 00 00  lea rsi,[rip+31]     BA <len>  mov edx    BF 02  mov edi
 //   B8 01  mov eax   0F 05  syscall   BF 4D  mov edi    B8 E7  mov eax   0F 05  syscall   0F 0B  ud2

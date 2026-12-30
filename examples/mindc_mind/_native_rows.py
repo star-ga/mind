@@ -316,7 +316,7 @@ LOOP_BLOCKS = {"f20f2cc0f20f58c1418b0483": ("native_loop_ahead/yes_blocks_", "na
 def loop_run(who, mark: bytes, wd: pathlib.Path, f: pathlib.Path):  # -> the image of program f, what the compiler says about functions that a check refused, and status, output and errors of each run, or "no image", or "time-out"
     text, first = seed_blob() + mark + f.read_bytes(), f.read_bytes().split(b"\n", 1)[0].decode()
     r = exec_run([str(who)], struct.pack("<qq", len(seed_blob()), len(text)) + text, capture_output=True, timeout=600)
-    said = sorted(set(re.findall(rb"opt\.(?:home\.image|print\.call|stop\.call|level\.off|dropped (?:home|slot|turn|call|move|form)|refused frame)[^\n]*", r.stderr)))
+    said = sorted(set(re.findall(rb"opt\.(?:home\.image|print\.call|stop\.call|level\.off|dropped (?:home|slot|turn|call|move|form)|refused (?:frame|call))[^\n]*", r.stderr)))
     image = r.stdout if r.returncode == 0 and r.stdout[:4] == b"\x7fELF" else b""
     p = wd / f"{pathlib.Path(who).stem}_{f.stem}_{mark == _FULL}.nat"
     p.write_bytes(image)
@@ -337,9 +337,10 @@ def loop_right(st, off, wd: pathlib.Path, f: pathlib.Path) -> bool:
 
 
 def proof_right(clean, st, blind, wd: pathlib.Path, f: pathlib.Path, fn: str) -> str:
-    """A fault in the final code: the proof alone gives fn back (fn `turn`: the check of the turned loop alone, each loop with the fault; `call`: the check of a place that prints or stops; `refused`: the one of its distance, and there is no image) and that image is right. The answer is the other status or output that the fault gives without the proof (blind), or ""."""
+    """A fault in the final code: the proof alone gives fn back (fn `turn`: the check of the turned loop alone, each loop with the fault; `call`: the check of a place that prints or stops; `refused`: the one of its distance or its row, and there is no image) and that image is right. The answer is the other status or output that the fault gives without the proof (blind), or ""."""
     want, (_, said, back), free = loop_run(clean, _OFF, wd, f)[2], loop_run(st, _FULL, wd, f), loop_run(blind, _FULL, wd, f)[2]
-    alone = {s.rsplit(b" ", fn in ("turn", "call"))[0] for s in said} == {{"turn": b"opt.dropped turn", "call": b"opt.dropped call", "refused": b"opt.stop.call" if f.parent.name == "native_stop" else b"opt.print.call"}.get(fn, f"opt.dropped home {fn}".encode())} and type(want) is type(free) is list and back == ("no image" if fn == "refused" else want)
+    keys = {"turn": [b"opt.dropped turn"], "call": [b"opt.dropped call"], "refused": [b"opt.print.call", b"opt.stop.call", b"opt.refused call"]}.get(fn, [f"opt.dropped home {fn}".encode()])
+    alone = {next((k for k in keys if s == k or s.startswith(k + b" ")), s) for s in said} in [{k} for k in keys] and type(want) is type(free) is list and back == ("no image" if fn == "refused" else want)
     return "; ".join(f"status {b[0]} for {a[0]}" if a[0] != b[0] else "other output" for a, b in zip(want, free) if alone and a != b)
 
 

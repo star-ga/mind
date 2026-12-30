@@ -1,0 +1,59 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// How many blocks the emitters made that become calls in the finished image. A step that turns blocks into calls
+// (nb_print_call.mind, nb_stop_call.mind) counts what it turned and what it left; the two counts have to be equal, else there
+// is no image. So a block that the step does not see is found.
+//
+// A function can be written many times, and the last one is the one that stands: each time begins at 0 (nbjt_bind). The
+// words stand in front of the literal buffer `rod` (ncl_buffer), which each lowering of a module holds:
+//   0 texts and numbers of `print`, 1 stops of an `assert`: made in the function that is written now
+//   2 stops of an `assert` in all finished functions, 3 calls of a routine of `print` in all finished functions
+//   4 = 1 when a count was not right
+// A driver without the buffer (rod 0) counts nothing.
+// PART RULE: intrinsics only.
+
+pub fn nbzm_words() -> i64 {
+    5
+}
+pub fn nbzm_get(rod: i64, i: i64) -> i64 {
+    if rod == 0 {
+        return 0;
+    }
+    __mind_load_i64(rod - 16 - i * 8)
+}
+pub fn nbzm_put(rod: i64, i: i64, v: i64) -> i64 {
+    if rod != 0 {
+        __mind_store_i64(rod - 16 - i * 8, v)
+    }
+    0
+}
+// An emitter made a block of the kind i in the function of `lcell`.
+pub fn nbzm_made(lcell: i64, i: i64) -> i64 {
+    let rod: i64 = __mind_load_i64(lcell + 104);
+    nbzm_put(rod, i, nbzm_get(rod, i) + 1)
+}
+// The function of `lcell` is written from its start.
+pub fn nbzm_begin(lcell: i64) -> i64 {
+    let rod: i64 = __mind_load_i64(lcell + 104);
+    nbzm_put(rod, 0, 0) + nbzm_put(rod, 1, 0)
+}
+// The function stands: `called` of its blocks of `print` are calls and `left` are blocks. A function without code has none.
+pub fn nbzm_end(rod: i64, size: i64, called: i64, left: i64) -> i64 {
+    let there: i64 = (size > 0) as i64;
+    let _s: i64 = nbzm_put(rod, 2, nbzm_get(rod, 2) + there * nbzm_get(rod, 1)) + nbzm_put(rod, 3, nbzm_get(rod, 3) + called);
+    if rod != 0 {
+        if nbzm_get(rod, 0) * there != called + left {
+            return nbzm_put(rod, 4, 1);
+        }
+    }
+    0
+}
+// 1 when all counts were right and `linked` calls of a routine of `print` got their distance.
+pub fn nbzm_right(rod: i64, linked: i64) -> i64 {
+    if rod == 0 {
+        return 1;
+    }
+    (nbzm_get(rod, 4) == 0) as i64 * (nbzm_get(rod, 3) == linked) as i64
+}

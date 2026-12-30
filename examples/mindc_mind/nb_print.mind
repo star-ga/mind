@@ -17,6 +17,7 @@
 import std.string;
 import nb_emit_core;
 import nb_ast;
+import nb_made;
 import nb_opt_home;
 import nb_print_bytes;
 
@@ -87,13 +88,14 @@ pub fn nbp_block(plan: i64, code: String, kind: i64) -> String {
     nbh_end(plan, nbpb_block(code, kind))
 }
 
-pub fn nbp_args(code: String, args_addr: i64, args_len: i64, texts: i64, ids: i64, plan: i64, i: i64) -> String {
+pub fn nbp_args(code: String, args_addr: i64, args_len: i64, texts: i64, ids: i64, plan: i64, lcell: i64, i: i64) -> String {
     if i >= args_len {
         return code;
     }
     let c1: String = nb_val_load_rax(plan, __mind_load_i64(ids + i * 8), code);
     let c2: String = nbp_block(plan, c1, 1 - nbp_is_text(args_addr, texts, i));
-    nbp_args(c2, args_addr, args_len, texts, ids, plan, i + 1)
+    let _m: i64 = nbzm_made(lcell, 0);
+    nbp_args(c2, args_addr, args_len, texts, ids, plan, lcell, i + 1)
 }
 
 // The print call node (main.mind nb_expr, call arm), with its row of texts. The arguments are already
@@ -106,6 +108,6 @@ pub fn nbp_print(code: String, args_addr: i64, args_len: i64, texts: i64, ids: i
         return code;
     }
     let plan: i64 = __mind_load_i64(lcell + 96);
-    let c1: String = nbp_args(code, args_addr, args_len, texts, ids, plan, 0);
+    let c1: String = nbp_args(code, args_addr, args_len, texts, ids, plan, lcell, 0);
     nb_val_store_rax(plan, id, nb_emit_free_xor(c1))
 }

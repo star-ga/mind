@@ -1,0 +1,203 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Every call of the finished image, behind the last step that writes a distance (nb_patch_call in main.mind), at both levels.
+// Each function is read by instructions. A call (E8) stands where the next row of the table says, and comes to the start of the
+// function that this row names; or it has no row and comes to a routine of `print` behind the last function. As many calls as
+// rows: a call too much or too few, or another target, is a no, and there is no image: `opt.refused call NAME`, where NAME is
+// the function with the call.
+//
+// A function that the reader does not know to its end is asked by its rows alone: a call stands in front of each place, and its
+// target is right. nbzw_test_mode names each such function.
+// PART RULE: std, intrinsics and other parts only.
+
+import std.string;
+import nb_call_check;
+import nb_opt_note;
+import nb_opt_pack;
+import nb_opt_pack_read;
+import nb_print_bytes;
+import nb_table_bytes;
+
+// 1 when all calls of the image are right. `patched` is there for the order only. starts[n_fns] is the end of the last function.
+pub fn nbzw_right(patched: i64, image: String, calls: i64, nc: i64, owner: i64, starts: i64, names: i64, n_fns: i64, buf: i64) -> i64 {
+    let order: i64 = __mind_alloc(n_fns * 8 + 8);
+    let count: i64 = nbzw_order(starts, n_fns, order);
+    let base: i64 = string_addr(image);
+    let mut c: i64 = patched * 0;
+    let mut i: i64 = 0;
+    while i < count {
+        let k: i64 = __mind_load_i64(order + i * 8);
+        let mut c1: i64 = c;
+        while c1 < nc * nbzw_owns(owner, c1, nc, k) {
+            c1 = c1 + 1;
+        }
+        let a: i64 = __mind_load_i64(starts + k * 8);
+        let b: i64 = __mind_load_i64(starts + __mind_load_i64(order + i * 8 + 8) * 8);
+        let there: i64 = nbzw_rows(base, a, b, calls, c, c1, starts, names, n_fns, buf);
+        if there == 0 {
+            return nbzw_say(buf, names, k, 8459560491142115439, 7812726531954074995);
+        }
+        let read: i64 = nbzw_walk(image, a, b, calls, c, c1, __mind_load_i64(starts + n_fns * 8));
+        if read == 0 {
+            return nbzw_say(buf, names, k, 8459560491142115439, 7812726531954074995);
+        }
+        if (read - 1) * nbzw_test_mode() != 0 {
+            let _s: i64 = nbzw_say(buf, names, k, 7310026594745348207, 7812726531949618273);
+        }
+        c = c1;
+        i = i + 1;
+    }
+    if c < nc {
+        return nbzw_say(buf, names, __mind_load_i64(owner + c * 8), 8459560491142115439, 7812726531954074995);
+    }
+    1
+}
+// 1 when row c belongs to function k.
+pub fn nbzw_owns(owner: i64, c: i64, nc: i64, k: i64) -> i64 {
+    if c >= nc {
+        return 0;
+    }
+    nbpr_is(__mind_load_i64(owner + c * 8), k)
+}
+// The functions with code in the order of the image, and n_fns behind them. A function without code has a place in front of the
+// first one (nbu_wrote). The table is in order but for the few functions that were written again at the end.
+pub fn nbzw_order(starts: i64, n_fns: i64, order: i64) -> i64 {
+    let first: i64 = __mind_load_i64(starts);
+    let mut count: i64 = 0;
+    let mut k: i64 = 0;
+    while k < n_fns {
+        let at: i64 = __mind_load_i64(starts + k * 8);
+        if at >= first {
+            let mut j: i64 = count;
+            while nbzw_behind(starts, order, j, at) == 1 {
+                __mind_store_i64(order + j * 8, __mind_load_i64(order + j * 8 - 8));
+                j = j - 1;
+            }
+            __mind_store_i64(order + j * 8, k);
+            count = count + 1;
+        }
+        k = k + 1;
+    }
+    __mind_store_i64(order + count * 8, n_fns);
+    count
+}
+// 1 when the function in front of place j of the order starts behind `at`.
+pub fn nbzw_behind(starts: i64, order: i64, j: i64, at: i64) -> i64 {
+    if j == 0 {
+        return 0;
+    }
+    (__mind_load_i64(starts + __mind_load_i64(order + j * 8 - 8) * 8) > at) as i64
+}
+
+// 1 when each row c to c1 that names a function stands on a call of the function in the bytes a to b, and the call comes to the
+// start of the named one.
+pub fn nbzw_rows(base: i64, a: i64, b: i64, calls: i64, c: i64, c1: i64, starts: i64, names: i64, n_fns: i64, buf: i64) -> i64 {
+    let mut r: i64 = c;
+    while r < c1 {
+        let lo: i64 = __mind_load_i64(calls + r * 24 + 8);
+        let at: i64 = a + __mind_load_i64(calls + r * 24);
+        if lo >= 0 {
+            if (at <= a) as i64 + (at + 4 > b) as i64 > 0 {
+                return 0;
+            }
+            if nbpr_byte(base + at - 1) != 232 {
+                return 0;
+            }
+            let k: i64 = nbzr_callee(names, n_fns, buf, lo, __mind_load_i64(calls + r * 24 + 16));
+            if k < 0 {
+                return 0;
+            }
+            if at + 4 + nbpr_i32(base + at) != __mind_load_i64(starts + k * 8) {
+                return 0;
+            }
+        }
+        r = r + 1;
+    }
+    1
+}
+// 1 when the calls of the function are its rows and calls of a routine of `print`, 0 when not, 2 when an instruction is not
+// known. `end` is the end of the last function.
+pub fn nbzw_walk(image: String, a: i64, b: i64, calls: i64, c: i64, c1: i64, end: i64) -> i64 {
+    let base: i64 = string_addr(image) + a;
+    let n: i64 = b - a;
+    let mut right: i64 = 1;
+    let mut r: i64 = nbzw_next(calls, c, c1);
+    let mut p: i64 = 0;
+    while p < n {
+        let mut len: i64 = nbpk_still(base, n, p, 0) - p;
+        if len == 0 {
+            len = nbpr_read(base + p) % 32 + nbzw_stop(base + p);
+            if nbpr_byte(base + p) == 232 {
+                if nbzw_place(calls, r, c1) == p + 1 {
+                    r = nbzw_next(calls, r + 1, c1);
+                } else {
+                    right = right * nbzw_routine(image, a + p, end);
+                }
+            }
+        }
+        p = nbpk_next(p, len, n);
+    }
+    if p != n {
+        return 2;
+    }
+    right * nbpr_is(r, c1)
+}
+// 17 for the place of an `assert` in its short form, lea rsi,[rip+REST] ; mov edx,LENGTH ; jmp LINE (nb_stop_call.mind): the
+// reader knows no address of rip. Else 0.
+pub fn nbzw_stop(p: i64) -> i64 {
+    let first: i64 = nbpr_is(__mind_load_i32(p) & 16777215, 3509576);
+    17 * first * nbpr_is(nbpr_byte(p + 7), 186) * nbpr_is(nbpr_byte(p + 12), 233)
+}
+// The next row from r on that names a function, or c1.
+pub fn nbzw_next(calls: i64, r: i64, c1: i64) -> i64 {
+    let mut k: i64 = r;
+    while k < c1 {
+        if __mind_load_i64(calls + k * 24 + 8) >= 0 {
+            return k;
+        }
+        k = k + 1;
+    }
+    c1
+}
+pub fn nbzw_place(calls: i64, r: i64, c1: i64) -> i64 {
+    if r >= c1 {
+        return 0 - 1;
+    }
+    __mind_load_i64(calls + r * 24)
+}
+// 1 when the call at p comes to a routine of `print` behind the last function: all bytes of a block, and a `ret`.
+pub fn nbzw_routine(image: String, p: i64, end: i64) -> i64 {
+    let base: i64 = string_addr(image);
+    let n: i64 = string_len(image);
+    let to: i64 = p + 5 + nbpr_i32(base + p + 1);
+    if to < end {
+        return 0;
+    }
+    let len: i64 = nbtc_is(base, n, to, nbpb_text(string_new())) + nbtc_is(base, n, to, nbpb_number(string_new()));
+    if len == 0 {
+        return 0;
+    }
+    if to + len >= n {
+        return 0;
+    }
+    nbpr_is(nbpr_byte(base + to + len), 195)
+}
+
+// Test only: 1 = a function that the reader does not know to its end is named on fd 2, `opt.unread call NAME`. Shipped: silence.
+pub fn nbzw_test_mode() -> i64 {
+    0
+}
+// Two words, a blank and the name of function k on fd 2. The answer is 0.
+pub fn nbzw_say(buf: i64, names: i64, k: i64, first: i64, second: i64) -> i64 {
+    let lo: i64 = __mind_load_i64(names + k * 16);
+    let n: i64 = __mind_load_i64(names + k * 16 + 8) - lo;
+    let m: i64 = __mind_alloc(n + 24);
+    __mind_store_i64(m, first);
+    __mind_store_i64(m + 8, second);
+    let _n: i64 = nbo_copy_bytes(m + 17, buf + lo, n, 0);
+    __mind_store_i8(m + 16, 32);
+    __mind_store_i8(m + 17 + n, 10);
+    __mind_write(2, m, n + 18, 0 - 1) * 0
+}

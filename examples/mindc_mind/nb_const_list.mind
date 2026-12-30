@@ -28,6 +28,7 @@ import nb_lane_rules;
 import nb_lex_kinds;
 import nb_lex_words;
 import nb_line_end;
+import nb_made;
 import nb_number;
 import nb_paren;
 import nb_parse_const;
@@ -285,12 +286,16 @@ pub fn ncl_place(node: i64, rod: i64, base: i64, cap: i64) -> i64 {
 }
 
 // The literal buffer, `bytes` long and empty. The word in front of it is the record of the list that was
-// placed last, and word 4 of a record is the one before it.
+// placed last, and word 4 of a record is the one before it. In front of that word stand the counts of nb_made.mind.
 pub fn ncl_buffer(bytes: i64) -> i64 {
-    let b: i64 = __mind_alloc(bytes + 8);
-    __mind_store_i64(b, 0);
-    __mind_store_i64(b + 8, 0);
-    b + 8
+    let front: i64 = nbzm_words() * 8 + 8;
+    let b: i64 = __mind_alloc(bytes + front);
+    let mut i: i64 = 0;
+    while i <= front {
+        __mind_store_i64(b + i, 0);
+        i = i + 8;
+    }
+    b + front
 }
 
 // The buffer `rod` (0 = there is none) cut back to `len` bytes, for a function that is lowered again: a
