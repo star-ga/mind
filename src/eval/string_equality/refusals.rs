@@ -72,7 +72,7 @@ impl Refused {
 }
 
 /// The `E2038` message for `refused`, naming the byte-wise std function.
-fn message(refused: &Refused) -> String {
+pub(super) fn message(refused: &Refused) -> String {
     let symbol = if refused.op == BinOp::Eq { "==" } else { "!=" };
     let operands = match refused.kind {
         RefusedKind::Mixed => "a string with an operand not known to be a string",

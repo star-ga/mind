@@ -13,6 +13,7 @@
 use super::super::{COLLECTION_OWNER_ASSIGN_CODE, SLICE_ARG_ABI_CODE, SLICE_CAPABILITY_CODE};
 use super::foreign::Constant;
 use super::shared::{self, Report};
+use super::static_call::{STATIC_ARGUMENT, VARIANT_FIELD};
 use super::types::{self, Ty, integer, is_float, is_list, is_raw};
 use super::{ELEMENT, Stores, Want};
 use crate::ast::{Literal, Node, Pattern, Span, TypeAnn};
@@ -186,7 +187,13 @@ impl Stores<'_> {
                 self.report_list(message.clone(), node.span());
                 let place = matches!(
                     want.place,
-                    "an argument" | "a variable" | "the result" | "a field" | "an array element"
+                    "an argument"
+                        | "a variable"
+                        | "the result"
+                        | "a field"
+                        | "an array element"
+                        | STATIC_ARGUMENT
+                        | VARIANT_FIELD
                 );
                 if place && widens(to, from) {
                     shared::note(Report::Wider, node.span(), &message);

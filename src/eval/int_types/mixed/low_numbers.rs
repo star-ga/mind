@@ -12,11 +12,12 @@
 //! are read here.
 // deferred: the text is not asked any more when a pattern keeps its sign.
 
+use std::cmp::Ordering;
 use std::collections::BTreeSet;
 
-use super::{State, noted, unsigned_name};
+use super::{State, noted, unsigned_name, written};
 use crate::ast::{BinOp, Literal, MatchArm, Module, Node, Pattern, Span};
-use crate::eval::int_types::lowering::constants;
+use crate::eval::int_types::lowering::{Const, constants};
 use crate::eval::int_types::ty::Ty;
 use crate::type_checker::nerve_walk::any;
 
@@ -28,6 +29,8 @@ pub(crate) struct Low {
     /// The arm, which of its numbers it is, and the type of the matched value.
     patterns: Vec<(Span, usize, String)>,
     equal: Vec<LowNumber>,
+    /// The constant that is the number of each of `equal`; `None` for a written one.
+    names: Vec<Option<String>>,
 }
 
 /// A refused place, with the type of the unsigned value.
@@ -37,13 +40,21 @@ pub(crate) struct LowNumber {
     pub(crate) ty: String,
     /// The number of a comparison; `None` for a pattern.
     pub(crate) number: Option<Span>,
+    /// Release 0.10.8 refused this place too. It compared the 64 bits where it did not know the number.
+    pub(crate) sure: bool,
 }
 
 impl Low {
     /// `==` or `!=` at `span` compares an unsigned value with the number at `number`.
-    pub(super) fn equal(&mut self, span: Span, number: Span, ty: String) {
-        let number = Some(number);
-        self.equal.push(LowNumber { span, ty, number });
+    pub(super) fn equal(&mut self, span: Span, other: &Node, ty: String) {
+        let (number, sure) = (Some(other.span()), true);
+        self.names.push(name_of(other).map(str::to_string));
+        self.equal.push(LowNumber {
+            span,
+            ty,
+            number,
+            sure,
+        });
     }
 }
 
@@ -64,6 +75,67 @@ impl State {
             self.low.patterns.push((*arm, *at, ty));
         }
         *at += 1;
+    }
+}
+
+/// The name that `node` is.
+fn name_of(node: &Node) -> Option<&str> {
+    match node {
+        Node::Paren(inner, _) => name_of(inner),
+        Node::Lit(Literal::Ident(name), _) => Some(name),
+        _ => None,
+    }
+}
+
+/// The constants of `own` that release 0.10.8 knew below 0: written so, or the name of one above it.
+fn written_low<'a>(own: &[Const<'a>]) -> BTreeSet<&'a str> {
+    let mut low = BTreeSet::new();
+    for (name, _, value) in own {
+        let other = matches!(value, Node::Lit(Literal::Ident(of), _) if low.contains(of.as_str()));
+        if other || written(value) == Some(Ordering::Less) {
+            low.insert(name.as_str());
+        }
+    }
+    low
+}
+
+/// The same for the constant `name` of another module.
+fn imported_written_low(name: &str) -> bool {
+    let mut next = crate::ir::module_const_value(name);
+    let mut below = false;
+    // A circle of constants is refused elsewhere: it ends here.
+    for _ in 0..64 {
+        next = match next {
+            Some(Node::Paren(inner, _)) => Some(*inner),
+            Some(Node::Neg { operand, .. }) => {
+                below = !below;
+                Some(*operand)
+            }
+            Some(Node::Lit(Literal::Ident(name), _)) => crate::ir::module_const_value(&name),
+            other => {
+                let sign = other.as_ref().and_then(written);
+                let low = if below {
+                    Ordering::Greater
+                } else {
+                    Ordering::Less
+                };
+                return sign == Some(low);
+            }
+        }
+    }
+    false
+}
+
+/// Did release 0.10.8 look at `node` for a number below 0? It asked for a name with a capital.
+fn was_asked(node: &Node) -> bool {
+    match node {
+        Node::Paren(inner, _) => was_asked(inner),
+        Node::Neg { .. } => true,
+        Node::Lit(Literal::Ident(name), _) | Node::FieldAccess { field: name, .. } => {
+            let bare = name.rsplit('.').next().unwrap_or(name);
+            bare.starts_with(|first: char| first.is_ascii_uppercase())
+        }
+        _ => false,
     }
 }
 
@@ -145,9 +217,9 @@ fn numbers(text: &str) -> Vec<(usize, usize, bool)> {
 /// Each number of `module` that is known to be below 0 beside an unsigned value, in a comparison
 /// for equality or in a pattern. `code` is the source without its comments.
 pub(crate) fn low_numbers(module: &Module, code: &dyn Fn() -> String) -> Vec<LowNumber> {
-    let mut own = Vec::new();
-    constants(&module.items, &mut own);
-    let own = own.iter().map(|(name, ..)| name.as_str()).collect();
+    let mut all = Vec::new();
+    constants(&module.items, &mut all);
+    let own = all.iter().map(|(name, ..)| name.as_str()).collect();
     let asks = |node: &Node| match node {
         Node::Match { arms, .. } => arms.iter().any(|arm| is_low(&arm.pattern)),
         Node::Binary {
@@ -166,16 +238,46 @@ pub(crate) fn low_numbers(module: &Module, code: &dyn Fn() -> String) -> Vec<Low
     let Low {
         patterns,
         equal: mut places,
+        names,
         ..
     } = noted(module, &asked, State::default()).low;
+    if names.iter().any(Option::is_some) {
+        let old = |node: &Node| match node {
+            Node::Match { arms, .. } => arms.iter().any(|arm| is_low(&arm.pattern)),
+            Node::Binary {
+                op: BinOp::Eq | BinOp::Ne,
+                left,
+                right,
+                ..
+            } => was_asked(left) || was_asked(right),
+            _ => false,
+        };
+        let low = written_low(&all);
+        let known = |name: &str| match own.contains(name) {
+            true => low.contains(name),
+            false => imported_written_low(name),
+        };
+        for (place, name) in places.iter_mut().zip(&names) {
+            let Some(name) = name else { continue };
+            let (from, to) = (place.span.start(), place.span.end());
+            let around = |item: &&Node| item.span().start() <= from && to <= item.span().end();
+            let item = module.items.iter().find(around);
+            place.sure = known(name) && item.is_none_or(|item| any(item, &old));
+        }
+    }
     if !patterns.is_empty() {
         let code = code();
         places.extend(patterns.into_iter().filter_map(|(arm, nth, ty)| {
             let all = numbers(code.get(arm.start()..arm.end())?);
             let (start, end, minus) = *all.get(nth)?;
             let span = Span::new(arm.start() + start, arm.start() + end);
-            let number = None;
-            minus.then_some(LowNumber { span, ty, number })
+            let (number, sure) = (None, true);
+            minus.then_some(LowNumber {
+                span,
+                ty,
+                number,
+                sure,
+            })
         }));
     }
     places.sort_by_key(|place| (place.span.start(), place.span.end()));

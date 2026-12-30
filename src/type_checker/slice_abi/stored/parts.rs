@@ -12,6 +12,7 @@ use super::super::StructFieldTypes;
 use super::addresses::{Held, Slip};
 use super::foreign::Constant;
 use super::kinds::{Kind, kind_of};
+use super::static_call::STATIC_ARGUMENT;
 use super::types::{Ty, integer, is_float};
 use super::uses::plain as unparen;
 use super::{Stores, Want};
@@ -217,7 +218,7 @@ impl Stores<'_> {
             // The function that gets the list here can change it, and so can another one before.
             Some(bound) => {
                 let given = self.captured.uses.given.get(name).copied().unwrap_or(0);
-                let here = usize::from(want.place == "an argument");
+                let here = usize::from(matches!(want.place, "an argument" | STATIC_ARGUMENT));
                 bound.literal.clone().filter(|_| given <= here)
             }
             None => self.module_value(name, *span),

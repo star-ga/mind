@@ -73,7 +73,9 @@ fn refusal(place: Unheld, src: &str) -> Refusal {
         },
     };
     // A program can keep to the numbers that both types hold.
-    let undecided = matches!(what, What::Type(_)) && origin == Origin::First;
+    let undecided = matches!(what, What::Type(_)) && origin == Origin::First
+        // The minus of a counter gives the bits of the number below 0, as release 0.10.8 did.
+        || matches!(what, What::Minus) && origin == Origin::Counter;
     let why = match what {
         What::Number(n) => format!("which does not hold {n}"),
         What::Compared(n) => format!("which never comes to {n}"),

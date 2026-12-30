@@ -8,12 +8,13 @@ use super::super::{canonical, struct_field_types};
 use super::addresses::Slip;
 use super::foreign::C_ARGUMENT;
 use super::shared::Report;
-use super::types::{self, Ty, fault, integer, is_list, is_raw};
+use super::static_call::{STATIC_ARGUMENT, VARIANT_FIELD};
+use super::types::{self, COULD_CHANGE, Ty, fault, integer, is_list, is_raw};
 use super::{ELEMENT, Stores, Want, shared};
 use crate::ast::{Literal, MatchArm, Node, Pattern, Span, TypeAnn};
 use crate::diagnostics::{
     Diagnostic, NARROWING_CODE, SIGN_CHANGE_CODE, Severity, Span as Place, VALUE_CHANGE_CODE,
-    only_warns,
+    judged, only_warns,
 };
 use crate::doc::render_type;
 use crate::type_checker::nerve_walk::any;
@@ -184,8 +185,8 @@ impl Stores<'_> {
             return found;
         }
         if let Some(mut words) = fault(want.ty, &found, want.place == ELEMENT, self.fields) {
-            let judged = matches!(words.code, SIGN_CHANGE_CODE | TYPE_ERR_CODE);
-            if judged && self.fits_as_known(node, want.ty) {
+            let by_type = matches!(words.code, SIGN_CHANGE_CODE | TYPE_ERR_CODE);
+            if by_type && self.fits_as_known(node, want.ty) {
                 return found;
             }
             // A C parameter gets the low bits of a value of any integer type: a warning for now.
@@ -200,10 +201,15 @@ impl Stores<'_> {
                     words.reason
                 )
             } else {
-                format!(
+                let text = format!(
                     "{at} of type `{to}` cannot hold this value of type `{from}`: {}",
                     words.reason
-                )
+                );
+                let waits =
+                    words.reason == COULD_CHANGE && matches!(at, STATIC_ARGUMENT | VARIANT_FIELD);
+                let (text, code) = judged(!waits, text, words.code);
+                words.code = code;
+                text
             };
             let text = at == ELEMENT && matches!(from.as_str(), "string" | "String");
             let reported = self.errs.len();

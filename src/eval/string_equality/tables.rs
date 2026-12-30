@@ -17,10 +17,16 @@ use super::{Refused, RefusedKind};
 #[cfg(feature = "std-surface")]
 use crate::ast::BitOp;
 use crate::ast::{BinOp, Literal, Node, Span};
+use crate::diagnostics::judged;
 
 /// Is it a value whose declared type is an `array<T>`, a set or a slice?
 fn is_list(fact: &Fact) -> bool {
     matches!(fact, Fact::Elems(_, Aside(true)))
+}
+
+/// Are the two elements integers? A float beside one has other bits.
+fn both_whole(of: &[&str; 2]) -> bool {
+    of.iter().all(|name| name.starts_with(['i', 'u']))
 }
 
 impl Decls {
@@ -36,7 +42,7 @@ impl Decls {
                 Some(bound) => {
                     !is_list(&bound.fact)
                         && bound.site.is_some_and(|(at, _)| {
-                            self.tables.borrow().contains(&at)
+                            self.tables.borrow().contains_key(&at)
                                 && !self.contradicted.moved.contains(&at)
                         })
                 }
@@ -61,7 +67,8 @@ impl Decls {
             _ => return None,
         };
         let both = self.is_table(left, env) && self.is_table(right, env);
-        let both = both && self.two_types(node, env).is_none();
+        let two = self.two_types(node, env);
+        let both = both && two.is_none_or(|of| both_whole(&of));
         both.then(|| Fact::Elems(Box::new(Fact::NUMBER), Aside(false)))
     }
 
@@ -72,18 +79,60 @@ impl Decls {
         (symbol, span): (&'static str, Span),
         env: &Env,
     ) -> Option<Option<Refused>> {
-        if self.table_result(node, env).is_some() {
-            return Some(None);
-        }
         let calculates = !matches!(symbol, "==" | "!=" | "<" | "<=" | ">" | ">=");
         let floats = |of: &[&str; 2]| of.iter().all(|name| name.starts_with('f'));
         let two = self
             .two_types(node, env)
             .filter(|of| calculates && !floats(of));
-        two.map(|[a, b]| {
-            let what = format!("two types: an array of `{a}` and an array of `{b}`");
-            Some(refused(RefusedKind::Operator(symbol, false), span, what))
-        })
+        let Some(of) = two else {
+            return self.table_result(node, env).map(|_| None);
+        };
+        let what = format!(
+            "two types: an array of `{}` and an array of `{}`",
+            of[0], of[1]
+        );
+        let kind = RefusedKind::Operator(symbol, false);
+        if !both_whole(&of) || self.divides_high(node, env) {
+            return Some(Some(refused(kind, span, what)));
+        }
+        let text = super::refusals::message(&refused(kind, span, what));
+        let (text, code) = judged(false, text, "E2005");
+        Some(Some(refused(RefusedKind::Said(code), span, text)))
+    }
+
+    /// Does `/` or `%` read a number above the largest `i64` as one below 0? The build divides two
+    /// arrays of two types as numbers with a sign.
+    fn divides_high(&self, node: &Node, env: &Env) -> bool {
+        match node {
+            Node::Paren(inner, _) => self.divides_high(inner, env),
+            Node::Binary {
+                op: BinOp::Div | BinOp::Mod,
+                left,
+                right,
+                ..
+            } => self.is_high(left, env) || self.is_high(right, env),
+            _ => false,
+        }
+    }
+
+    /// Can the source show such a number in the array `node`? The value of a constant is not at hand.
+    fn is_high(&self, node: &Node, env: &Env) -> bool {
+        match node {
+            Node::Paren(inner, _) => self.is_high(inner, env),
+            // A negative word is a literal above `i64::MAX`.
+            Node::ArrayLit { elements, .. } => elements
+                .iter()
+                .any(|part| matches!(part, Node::Lit(Literal::Int(n), _) if *n < 0)),
+            Node::Lit(Literal::Ident(name), span) => match self.local(name, *span, env) {
+                Some(bound) => bound.site.is_some_and(|(at, _)| {
+                    let tables = self.tables.borrow();
+                    tables.get(&at).is_some_and(|high| *high)
+                }),
+                None => self.element_type(node, env) == Some("u64"),
+            },
+            Node::Binary { left, right, .. } => self.is_high(left, env) || self.is_high(right, env),
+            _ => false,
+        }
     }
 
     /// The two element types of an operator on two arrays: no operator takes them. The count of a
@@ -132,7 +181,8 @@ impl Decls {
     /// Note the local `name` when its first value is such an array.
     pub(super) fn note_table(&self, name: &String, value: &Node, env: &Env) {
         if self.is_table(value, env) {
-            self.tables.borrow_mut().insert(site(name));
+            let high = self.is_high(value, env);
+            self.tables.borrow_mut().insert(site(name), high);
         }
     }
 

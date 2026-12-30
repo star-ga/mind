@@ -41,12 +41,10 @@ pub(crate) const HIDDEN_CALL_CODE: &str = "hidden_call";
 
 /// Is a form refused where the check cannot decide whether its value is right? This release
 /// refuses what is surely wrong and warns of the rest; release 0.11 refuses both.
-#[cfg(feature = "std-surface")]
 const REFUSES_UNDECIDED: bool = false;
 
 /// The report `message` with the code `code` for a value that is surely wrong (`sure`), or that
 /// the check cannot decide.
-#[cfg(feature = "std-surface")]
 pub(crate) fn judged(sure: bool, message: String, code: &'static str) -> (String, &'static str) {
     if sure || REFUSES_UNDECIDED {
         (message, code)

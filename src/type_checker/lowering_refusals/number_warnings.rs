@@ -7,7 +7,9 @@
 
 use super::Refusal;
 use crate::ast::{Module, Node};
-use crate::diagnostics::{BELOW_ZERO_CODE, ONE_VALUE_CODE, SIGN_CHANGE_CODE, VALUE_CHANGE_CODE};
+use crate::diagnostics::{
+    BELOW_ZERO_CODE, ONE_VALUE_CODE, SIGN_CHANGE_CODE, VALUE_CHANGE_CODE, judged,
+};
 use crate::eval::int_types;
 use crate::eval::string_equality::refusals::TRUTH_WANTED;
 use crate::parser::blank_comments;
@@ -67,19 +69,21 @@ fn low_numbers(module: &Module, src: &str) -> Vec<Refusal> {
             let ty = place.ty;
             let number = place.number.and_then(|at| src.get(at.start()..at.end()));
             let number = number.map(str::trim);
-            Refusal {
-                code: "E2001",
-                message: match number {
-                    Some(number) => format!(
-                        "a `{ty}` is never below 0, so this comparison has one answer for each \
+            let message = match number {
+                Some(number) => format!(
+                    "a `{ty}` is never below 0, so this comparison has one answer for each \
                          value; for the largest number write `{number} as {ty}`, and keep a value \
                          that can be below 0 in an `i64`"
-                    ),
-                    None => format!(
-                        "a `{ty}` is never below 0, so this pattern has one answer for each value; \
+                ),
+                None => format!(
+                    "a `{ty}` is never below 0, so this pattern has one answer for each value; \
                          write the number that you mean, as 18446744073709551615 for a `u64`"
-                    ),
-                },
+                ),
+            };
+            let (message, code) = judged(place.sure, message, "E2001");
+            Refusal {
+                code,
+                message,
                 help: "the bits of a number below 0 are those of a large number: say which one is \
                        meant",
                 span: place.span,

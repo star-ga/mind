@@ -160,7 +160,7 @@ impl Typer<'_> {
             };
             let at = (node.span().start(), node.span().end());
             if matches!(op, BinOp::Eq | BinOp::Ne) && self.is_low(other) {
-                self.mixed.low.equal(node.span(), other.span(), ty);
+                self.mixed.low.equal(node.span(), other, ty);
             } else if let Some(below) = asks_below(op, side, other) {
                 self.mixed.below_zero.insert(at, (below, ty));
             }
