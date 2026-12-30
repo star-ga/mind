@@ -5,7 +5,7 @@
 //! What a pattern binds, a `print` of such a name, and a pattern of a type that the value does
 //! not have.
 
-use crate::ast::{Literal, MatchArm, Node, Pattern, Span};
+use crate::ast::{Literal, MatchArm, Node, Pattern, Span, TypeAnn};
 
 use super::borders::{named, plain, refused};
 use super::facts::typed::Args;
@@ -258,6 +258,10 @@ impl Decls {
         span: Span,
         env: &Env,
     ) {
+        if self.has_plain_parts(fact, names) {
+            let what = format!("a tuple of {names} parts, and this is {}", text(fact));
+            return self.right_today(&what, span);
+        }
         if !fact.is_read_back() {
             return self.count_names(fact, names, span);
         }
@@ -276,6 +280,17 @@ impl Decls {
             Some(of) => self.count_names(of, names, span),
             None => {}
         }
+    }
+
+    /// Has the record `fact` an `i64` in each of its first `names` fields? A record keeps an `i64`
+    /// where a tuple does, so each name gets its own field; a narrower field stands elsewhere.
+    fn has_plain_parts(&self, fact: &Fact, names: usize) -> bool {
+        let Fact::Record(owner) = fact else {
+            return false;
+        };
+        let types = self.field_types(owner).unwrap_or_default();
+        let mut parts = types.iter().take(names);
+        types.len() >= names && parts.all(|ty| *ty == TypeAnn::ScalarI64)
     }
 
     /// Record a value with `fact` that `span` takes apart into more `names` than it has parts: the
@@ -315,6 +330,14 @@ impl Decls {
         let truth = written.is_some_and(|(at, _)| *at == arm.span.start());
         let truth = truth && !self.is_answer(of, env);
         match no_literal_of(pattern, truth, &fact) {
+            // Of a number that is 0 or 1 the arm of 1 tells it for both.
+            Some((text, true))
+                if !takes_the_rest(arms) && self.bits.contains(&arm.span.start()) =>
+            {
+                if matches!(pattern, Pattern::Literal(Literal::Int(1))) {
+                    self.right_today(&text, arm.span);
+                }
+            }
             // Without an arm for the rest, a `true` on a number leaves values without one.
             Some((text, true)) if !takes_the_rest(arms) => {
                 self.misplace(Some((text, false)), arm.span);

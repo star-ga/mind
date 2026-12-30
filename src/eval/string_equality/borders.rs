@@ -252,6 +252,10 @@ impl Decls {
         if !(self.is_address(value) && is_record(fact)) {
             let constant = plain(declared).and_then(|_| self.constant(value, env));
             let found = self.misfit(declared, fact, constant, Some(value));
+            if found.is_some() && self.is_longer_tuple(declared, fact) {
+                let what = found.map(|(what, _)| what).unwrap_or_default();
+                return self.right_today(&what, self.holder(value, fact, env).span());
+            }
             let to_bool = declared.is_number() && declared.num().most() == 1;
             if found.is_some()
                 && !self.other_enum(declared, fact, Some(value))

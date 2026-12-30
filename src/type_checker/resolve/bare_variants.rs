@@ -212,7 +212,11 @@ fn imported_fn(name: &str) -> bool {
 }
 
 /// Name the module `let` or the enums in the report of an unresolved name that they have.
-pub(in crate::type_checker) fn explain(report: Diagnostic, name: &str) -> Diagnostic {
+pub(in crate::type_checker) fn explain(
+    report: Diagnostic,
+    name: &str,
+    module: &Module,
+) -> Diagnostic {
     let mut report = super::module_lets::help(report, name);
     if report.code == UNKNOWN_IDENT_CODE {
         if let Some(message) = current().message(name) {
@@ -220,7 +224,7 @@ pub(in crate::type_checker) fn explain(report: Diagnostic, name: &str) -> Diagno
             return report;
         }
     }
-    super::name_rules::explain(report, name)
+    super::name_rules::explain(report, name, module)
 }
 
 fn is_predeclared(name: &str) -> bool {

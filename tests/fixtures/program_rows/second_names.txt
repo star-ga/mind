@@ -264,3 +264,14 @@ fn main() -> i64 {
 }
 --- shared
 pub const K: array<i64> = [1, 2];
+
+# 0.10.8 called the function of C there: this one gave 255 and not 5, and `abs` gave 4 and not 104.
+=== own_beside_an_external | refused E2720 | is declared two times
+extern "C" { unsafe fn close(fd: i32) -> i32; }
+fn close(fd: i32) -> i32 { fd + 1 }
+fn main() -> i64 { close(4 as i32) as i64 }
+
+=== own_abs_beside_an_external | refused E2720 | is declared two times
+extern "C" { fn abs(x: i32) -> i32; }
+fn abs(x: i32) -> i32 { x + 100 }
+fn main() -> i64 { print(abs(4 as i32) as i64); return 0; }

@@ -50,6 +50,8 @@
 //! reported even then — imports bring functions/types, never loose variables.
 
 mod codes;
+#[cfg(feature = "std-surface")]
+mod constant_stores;
 mod file_names;
 pub(super) mod float_args;
 mod module_syms;

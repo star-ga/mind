@@ -1,5 +1,6 @@
 # `let (a, b) = (x, y);`: each value is there, from left to right, before the first name binds. The
 # verbs are those of tests/common/name_rows.rs: `both` means that our own back end has to build it.
+# `right_..`: right in 0.10.8, so the value stays; `told_..`: its one warning.
 
 === two_three_and_four | both 7 6 1 2 3 4
 fn main() -> i64 { let i = 10; let (x, y) = (i % 8, i / 2); let (a, b, c) = (1, 2, 3); let (p, q, r, s) = (a, b, c, 4); print(x + y, a + b + c, p, q, r, s); return 0; }
@@ -37,3 +38,127 @@ fn main() -> i64 { let (a, b) = (1, 2, 3); return a + b; }
 
 === no_tuple | refused E2001 | expected a tuple of 2 parts
 fn main() -> i64 { let (a, b) = 5; return a + b; }
+
+=== two_values_for_three | refused E2001 | expected a tuple of 3 parts, and this is one of 2
+fn s(t: (i64, i64, i64)) -> i64 { return t.0 * 100 + t.1 * 10 + t.2; }
+fn main() -> i64 { print(s((1, 2))); return 0; }
+
+=== other_part_of_three | refused E2001 | expected a tuple of 2 parts, and this is one of 3
+fn s(t: (i64, i64)) -> i64 { return t.0 * 10 + t.1; }
+fn main() -> i64 { print(s((1, "b", 3))); return 0; }
+
+=== cut_part_of_three | refused E2001 | expected a tuple of 2 parts, and this is one of 3
+fn s(t: (u8, i64)) -> i64 { return t.0 as i64 * 1000 + t.1; }
+fn main() -> i64 { print(s((300, 2, 3))); return 0; }
+
+=== float_behind | refused E2001 | expected a tuple of 2 parts, and this is one of 3
+fn s(t: (i64, i64)) -> i64 { return t.0 * 10 + t.1; }
+fn main() -> i64 { print(s((1, 2, 3.5))); return 0; }
+
+=== back_to_three | refused E2001 | expected a tuple of 3 parts, and this is one of 2
+fn s(t: (i64, i64)) -> i64 { let w: (i64, i64, i64) = t; return w.2; }
+fn main() -> i64 { print(s((1, 2, 3))); return 0; }
+
+=== three_names_of_two_fields | refused E2001 | expected a tuple of 3 parts, and this is the type `A`
+struct A { x: i64, y: i64 }
+fn main() -> i64 { let (a, b, c) = A { x: 1, y: 2 }; print(a * 10 + b + c); return 0; }
+
+=== small_fields | refused E2001 | expected a tuple of 2 parts, and this is the type `A`
+struct A { x: i32, y: i32 }
+fn main() -> i64 { let (a, b) = A { x: 1, y: 2 }; print(a as i64 * 10 + b as i64); return 0; }
+
+=== byte_fields | refused E2001 | expected a tuple of 2 parts, and this is the type `A`
+struct A { x: u8, y: u8 }
+fn main() -> i64 { let (a, b) = A { x: 1, y: 200 }; print(a as i64 * 1000 + b as i64); return 0; }
+
+=== text_field | refused E2001 | expected a tuple of 2 parts, and this is the type `A`
+struct A { x: i64, y: String }
+fn main() -> i64 { let (a, b) = A { x: 1, y: "q" }; print(a); return 0; }
+
+=== variant | refused E2001 | expected a tuple of 2 parts
+enum E { P(i64, i64), Q }
+fn main() -> i64 { let (a, b) = E::P(1, 2); print(a * 10 + b); return 0; }
+
+=== right_tuple_taken_apart | prints 12
+fn s(t: (i64, i64)) -> i64 { let (a, b) = t; return a * 10 + b; }
+fn value() -> i64 { return s((1, 2, 3)); }
+fn main() -> i64 { print(value()); return 0; }
+
+=== told_tuple_taken_apart | once value_change | expected a tuple of 2 parts, and this is one of 3
+fn s(t: (i64, i64)) -> i64 { let (a, b) = t; return a * 10 + b; }
+fn value() -> i64 { return s((1, 2, 3)); }
+fn main() -> i64 { print(value()); return 0; }
+
+=== right_record_literal | prints 12
+struct A { x: i64, y: i64 }
+fn value() -> i64 { let (a, b) = A { x: 1, y: 2 }; return a * 10 + b; }
+fn main() -> i64 { print(value()); return 0; }
+
+=== told_record_literal | once value_change | expected a tuple of 2 parts, and this is the type `A`
+struct A { x: i64, y: i64 }
+fn value() -> i64 { let (a, b) = A { x: 1, y: 2 }; return a * 10 + b; }
+fn main() -> i64 { print(value()); return 0; }
+
+=== right_record_other_order | prints 12
+struct A { x: i64, y: i64 }
+fn value() -> i64 { let (a, b) = A { y: 2, x: 1 }; return a * 10 + b; }
+fn main() -> i64 { print(value()); return 0; }
+
+=== told_record_other_order | once value_change | expected a tuple of 2 parts, and this is the type `A`
+struct A { x: i64, y: i64 }
+fn value() -> i64 { let (a, b) = A { y: 2, x: 1 }; return a * 10 + b; }
+fn main() -> i64 { print(value()); return 0; }
+
+=== right_record_name | prints 17
+struct A { x: i64, y: i64 }
+fn value() -> i64 { let mut r = A { x: 1, y: 2 }; r.y = 7; let (a, b) = r; return a * 10 + b; }
+fn main() -> i64 { print(value()); return 0; }
+
+=== told_record_name | once value_change | expected a tuple of 2 parts, and this is the type `A`
+struct A { x: i64, y: i64 }
+fn value() -> i64 { let mut r = A { x: 1, y: 2 }; r.y = 7; let (a, b) = r; return a * 10 + b; }
+fn main() -> i64 { print(value()); return 0; }
+
+=== right_record_parameter | prints 12
+struct A { x: i64, y: i64 }
+fn f(r: A) -> i64 { let (a, b) = r; return a * 10 + b; }
+fn value() -> i64 { return f(A { x: 1, y: 2 }); }
+fn main() -> i64 { print(value()); return 0; }
+
+=== told_record_parameter | once value_change | expected a tuple of 2 parts, and this is the type `A`
+struct A { x: i64, y: i64 }
+fn f(r: A) -> i64 { let (a, b) = r; return a * 10 + b; }
+fn value() -> i64 { return f(A { x: 1, y: 2 }); }
+fn main() -> i64 { print(value()); return 0; }
+
+=== right_record_result | prints 12
+struct A { x: i64, y: i64 }
+fn f() -> A { return A { x: 1, y: 2 }; }
+fn value() -> i64 { let (a, b) = f(); return a * 10 + b; }
+fn main() -> i64 { print(value()); return 0; }
+
+=== told_record_result | once value_change | expected a tuple of 2 parts, and this is the type `A`
+struct A { x: i64, y: i64 }
+fn f() -> A { return A { x: 1, y: 2 }; }
+fn value() -> i64 { let (a, b) = f(); return a * 10 + b; }
+fn main() -> i64 { print(value()); return 0; }
+
+=== right_record_element | prints 12
+struct A { x: i64, y: i64 }
+fn value() -> i64 { let v: array<A> = [A { x: 1, y: 2 }]; let (a, b) = v[0]; return a * 10 + b; }
+fn main() -> i64 { print(value()); return 0; }
+
+=== told_record_element | once value_change | expected a tuple of 2 parts, and this is the type `A`
+struct A { x: i64, y: i64 }
+fn value() -> i64 { let v: array<A> = [A { x: 1, y: 2 }]; let (a, b) = v[0]; return a * 10 + b; }
+fn main() -> i64 { print(value()); return 0; }
+
+=== right_record_first_two_of_three | prints 12
+struct A { x: i64, y: i64, z: i64 }
+fn value() -> i64 { let (a, b) = A { x: 1, y: 2, z: 3 }; return a * 10 + b; }
+fn main() -> i64 { print(value()); return 0; }
+
+=== told_record_first_two_of_three | once value_change | expected a tuple of 2 parts, and this is the type `A`
+struct A { x: i64, y: i64, z: i64 }
+fn value() -> i64 { let (a, b) = A { x: 1, y: 2, z: 3 }; return a * 10 + b; }
+fn main() -> i64 { print(value()); return 0; }

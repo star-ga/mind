@@ -276,7 +276,7 @@ pub(crate) fn constant_changes(name: &str) -> String {
 }
 
 /// Say what is wrong and what to write, in the place of the general text of the name pass.
-pub(super) fn explain(mut report: Diagnostic, name: &str) -> Diagnostic {
+pub(super) fn explain(mut report: Diagnostic, name: &str, module: &Module) -> Diagnostic {
     let Some(file) = file_names::current() else {
         return report;
     };
@@ -284,6 +284,15 @@ pub(super) fn explain(mut report: Diagnostic, name: &str) -> Diagnostic {
         && (file.constant(name) || imported(name, Member::Constant))
     {
         report.message = constant_changes(name);
+        #[cfg(feature = "std-surface")]
+        {
+            let kept = super::constant_stores::are_seen(module, name);
+            (report.message, report.code) =
+                crate::diagnostics::judged(!kept, report.message, report.code);
+            report.severity = crate::diagnostics::severity_of(report.code);
+        }
+        #[cfg(not(feature = "std-surface"))]
+        let _ = module;
     } else if matches!(report.code, UNKNOWN_IDENT_CODE | UNKNOWN_CALL_CODE) {
         if let Some((head, _)) = name.split_once("::") {
             report.message = match empty_form(head) {

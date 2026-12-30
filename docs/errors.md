@@ -129,7 +129,8 @@ Begin that statement on a new line. `-` behind an `if` whose branches give a val
 A `match` without an arm is refused (`match::non_exhaustive`). A number beside the variants of an
 enum takes the variant at that place, and the arms together have to take each variant.
 A pattern has the type of the matched value (`E2001`): no variant of an enum for a text or an
-`Option`, and no `true` for an integer or a float in a `match` without an arm for every other value.
+`Option`, and no `true` for an integer or a float in a `match` without an arm for every other value,
+but for an integer that is surely 0 or 1 (see the warnings below).
 A number for a `bool`, and `true` for a number with such an arm, have the warning `value_change`, and
 from 0.11 on they are `E2001`. A plain enum is a number, as
 below, and a whole number fits a float (`2` fits 2.0). An integer that `vec_get` gives may be the
@@ -294,7 +295,10 @@ The build stops at a `print` of such a value (`lower.print_operand`) and at an e
 
 A constant does not change. `E2009` refuses a store in it, in a part of it and by a method (`A[0] =
 9`, `P.x += 9`, `L.push(9)`), and an assignment to a name that no `let` declares. Write the value in
-a `let mut` with another name and change that one.
+a `let mut` with another name and change that one. A store into an element of a constant array
+(`[T; N]`) has the warning `value_change` in 0.10, and release 0.11 refuses it, where the program has
+the value that its text says: one function alone names the array, the store stands in no loop, and no
+second call of the function reads what the first one stored.
 
 A function inside a function sees the functions, the types and the constants of the file and the
 functions of its block, and no variable or constant of the function around (`E2001`): give it an
@@ -651,7 +655,16 @@ These forms get the warning `value_change`, and release 0.11 refuses them:
 - a plain enum under an operator that calculates or orders: it is its number. Write `e as i64`;
 - a plain enum in a place of a number type, as a part of a tuple too: it is its number. Write the cast
   to the type of the place, `e as i64`;
-- a prefix `-` on a value of an unsigned type: it wraps. Write `0 - x`.
+- a prefix `-` on a value of an unsigned type: it wraps. Write `0 - x`;
+- a longer tuple in the place of a shorter one, where each part of the place fits, as `(1, 2, 3)` for
+  an `(i64, i64)`: nobody reads the parts behind. Write a tuple of the parts that the place has. A
+  tuple with a float, and one inside of another value, is `E2001`;
+- a record whose first fields are `i64` in `let (a, b) = r`. Write `r.x` and `r.y`. A record with a
+  field of another type there is `E2001`;
+- `true` and `false` as the only arms of a `match` on an integer that is surely 0 or 1: a written
+  number, `n & 1`, a comparison with a cast, `if c { 1 } else { 0 }`, a counter of `0..2`, or a
+  parameter that each call gives one of these. Write `match n != 0 { .. }`. On each other integer it
+  is `E2001`.
 
 An index that is a float is `E2005`, and so is a method of a list (`array<T>` or `Vec<T>`) or a map
 with another number of arguments, as `v.pop(0)`. A method that only reads (`len`, `get`, `contains_key`) leaves a surplus

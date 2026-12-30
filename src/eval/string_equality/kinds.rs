@@ -10,6 +10,7 @@
 //! alone are equal for every other decision of the pass, so an [`Aside`] is equal to each other
 //! one.
 
+pub(super) mod bits;
 pub(super) mod fixed_numbers;
 mod num;
 pub(crate) mod number_class;

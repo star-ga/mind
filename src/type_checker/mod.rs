@@ -4875,7 +4875,7 @@ fn check_module_types_in_file_impl(
                     };
                     let mut d = diag_from_span(src, file, msg, u.span, code);
                     d.severity = crate::diagnostics::severity_of(code);
-                    errs.push(resolve::bare_variants::explain(d, &u.name));
+                    errs.push(resolve::bare_variants::explain(d, &u.name, module));
                 }
                 #[cfg(feature = "std-surface")]
                 io_calls::check(fd, &_io_calls, src, file, &mut errs);

@@ -73,7 +73,7 @@ Programs that build with 0.10.8 and give another value or another answer. Each l
 - An argument of `S.k(x)`, a call on the name of a type, that does not fit its parameter (E2001). Write the cast, `S.k(x as u8)`.
 - A written number in the place of a text or a record: `let s: String = 5;` (E2001). Write the text or the record; `0` stays, it is the null.
 - A struct compared with a written number other than 0: `p == 1` (E2004). Compare a field.
-- A change of a part of a constant: `A[0] = 5`, `A.x = 5` and `L.push(5)` (E2009). Write `let mut a = A;` and change `a`.
+- A change of a part of a constant: `A[0] = 5`, `A.x = 5` and `L.push(5)` (E2009). Write `let mut a = A;` and change `a`. A store into an element of a constant array that one function alone names, in no loop, keeps its value of 0.10.8 with a warning; release 0.11 refuses it.
 - A method that changes a list, with an argument that it does not take: `v.pop(0)` (E2005). Write `v.pop()`, or `v[0]` for the first element. A method that only reads keeps such an argument, with the warning `unread_argument`.
 - `tensor.rand` in a built program (`lower.random_tensor`): the interpreter alone draws the numbers. Write the elements as a literal, or calculate them from a seed in a loop.
 - A set in the place of a map, or the other way, with other keys, or with texts or floats as the values of the map (E2001). With the same keys and numbers as values the two stand for each other. Write a new set in a loop: `for k in m { s.add(k); }`.

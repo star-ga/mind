@@ -104,4 +104,6 @@ rules!(
     number_outside_of_its_place: 60,
     number_beside_a_smaller_type: 35,
     number_below_zero_and_a_later_u64: 10,
+    tuple_with_more_parts: 9,
+    truth_arms_on_zero_or_one: 11,
 );
