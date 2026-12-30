@@ -1993,7 +1993,7 @@ fn lower_tensor_binding(
             _ => {}
         }
     }
-
+    let value = &super::const_width::elements_at_width(value, dtype);
     lower_expr(value, ir, env, struct_env, receiver_types, context)
 }
 

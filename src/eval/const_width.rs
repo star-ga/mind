@@ -10,7 +10,7 @@
 
 use std::borrow::Cow;
 
-use crate::ast::{Node, TypeAnn};
+use crate::ast::{Literal, Node, TypeAnn};
 
 /// `value` as the constant declared with `ty` holds it. Only a narrow scalar and
 /// an `f32` change it, and a literal that fits stays the literal it is. One without a
@@ -37,6 +37,28 @@ pub(crate) fn at_declared_width<'a>(value: &'a Node, ty: Option<&TypeAnn>) -> Co
         return Cow::Borrowed(value);
     }
     Cow::Owned(cast(value, ty.clone()))
+}
+
+/// The list `value` of a tensor with elements of the type `dtype`. A back end holds an element of 8 or 16
+/// bits, and a `u32`, in 64 bits: each constant is written as the number that its type holds.
+pub(crate) fn elements_at_width<'a>(value: &'a Node, dtype: &str) -> Cow<'a, Node> {
+    let kind = super::declared_width::narrow_scalar_kind(&TypeAnn::Named(dtype.to_string()));
+    let (Node::ArrayLit { elements, span }, Some(kind)) = (value, kind) else {
+        return Cow::Borrowed(value);
+    };
+    let cut = |element: &Node| {
+        let n = crate::opt::fold::const_int(element)?;
+        let held = super::declared_width::apply_narrow_kind(n, kind);
+        (held != n).then(|| Node::Lit(Literal::Int(held), element.span()))
+    };
+    if !elements.iter().any(|element| cut(element).is_some()) {
+        return Cow::Borrowed(value);
+    }
+    let held = |element: &Node| cut(element).unwrap_or_else(|| element.clone());
+    Cow::Owned(Node::ArrayLit {
+        elements: elements.iter().map(held).collect(),
+        span: *span,
+    })
 }
 
 /// Is the constant expression `value` an `f32` by itself?
