@@ -56,10 +56,13 @@ What runs:
      seed may run no fixture to a wrong value, and every fixture the scoping
      compiler built must be refused by the shadow guard (native.block_shadow /
      native.loop_body_shadow).
+  7. Two more parts are steps of their own in ci.yml, on other machines: --notes checks
+     the notes of the images (check_trace_rows), --shard K/3 a share of the rules for
+     loops (check_loops; 1/1 is all of them). Neither runs the rows above.
 
 Flags: --count N (generated programs, default 200), --seed S (default 1234),
        --min-compared M (default 60: natively-built-and-compared floor),
-       --mlir, --jobs J.
+       --mlir, --bridge, --notes, --shard K/3, --jobs J.
 Env:   SHADOW_MAIN_MIND (main.mind to build stage1 from; used to show RED on a base
        copy), MINDC_BIN (MLIR leg).
 """
@@ -525,7 +528,8 @@ def main(argv=None) -> int:
     ap.add_argument("--dump", default="")
     ap.add_argument("--bridge", action="store_true",
                     default=os.environ.get("SHADOW_BRIDGE") == "1")
-    ap.add_argument("--notes", action="store_true", help="only the notes of the images (check_trace_rows), a part of --bridge")
+    ap.add_argument("--notes", action="store_true", help="only the notes of the images (check_trace_rows)")
+    ap.add_argument("--shard", metavar="K/3", help="only the rules for loops (check_loops): the share K of 3, 1/1 is all of them")
     a = ap.parse_args(argv)
     # --bridge and --mlir both compile with mindc. Fail closed before the
     # frozen-seed stage1 build, which does not need a compiler and would
@@ -533,6 +537,8 @@ def main(argv=None) -> int:
     if a.bridge or a.mlir:
         mindc_bin()
     td = pathlib.Path(tempfile.mkdtemp(prefix="shadow_scope_"))
+    if a.shard:
+        return 1 if check_loops(td, a.shard, a.jobs) else 0
     st = build_stage1(pathlib.Path(tempfile.gettempdir()) / "shadow_scope_stage1_cache")
     print(f"stage1: {st.name}")
     generated = [(f"fixture {k}", src) for k, (src, _) in FIXTURES.items()] + [c[:2] for c in _cf_corpus.corpus(11, 400)]
@@ -544,7 +550,6 @@ def main(argv=None) -> int:
     fails += check_fixtures(st, td, lib)
     fails += check_value_rows(st, td) + check_way_back(st, td)
     fails += check_frame_block(td)
-    fails += check_loops(td)
     has_mark = MARK in st.read_bytes()
     fails += not has_mark
     print(f"  {'PASS' if has_mark else 'FAIL'}  stage1 carries the scoped-nested-bindings mark "
@@ -557,7 +562,6 @@ def main(argv=None) -> int:
             fails += not ok
             print(f"  {'PASS' if ok else 'FAIL'}  mlir fixture {k}: {ml} want={want}")
     if a.bridge:
-        fails += check_trace_rows(st, td, generated, a.jobs)
         # which contract the embedded leg is held to is decided by the seed's own
         # bytes (the mark the Rust bridge reads), never assumed
         embedded_scopes = MARK in FROZEN_SEED.read_bytes()

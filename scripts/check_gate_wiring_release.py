@@ -50,7 +50,7 @@ FLOOR_PINS = {("lang_conformance_gate.py", ""): 297, ("lang_conformance_gate.py"
 
 # A sharded gate runs each shard 1/N to N/N once, and the floors of the shards sum to the count of the whole run (measured):
 # script -> (N, whole-run count). A floor that drops, or a shard that is dropped or run twice, shows as a refusal.
-SHARD_WHOLE = {"native_lane_value_shapes_smoke.py": (3, 592), "pqc_hybrid_ci.sh": (2, 2)}
+SHARD_WHOLE = {"native_lane_value_shapes_smoke.py": (3, 592), "self_host_native_shadow_scope_smoke.py": (3, 81), "pqc_hybrid_ci.sh": (2, 2)}
 _SHARD_CALL = re.compile(r"run_gate\.py((?:\s+--(?:min-asserted|timeout|jobs)\s+\d+)*)\s+(\S+)(?:\s+--shard)?\s+(\d+)/(\d+)(?!\d)")
 # The seconds that the ci.yml comments of a sharded gate may state: the measured shard times of the record (s1) and the run_gate
 # limit. A comment names no quiet host and no load figure: the record has none.
