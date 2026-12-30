@@ -19,6 +19,11 @@ const RET0: &str = "// mind: native_alloc = ret0";
 const FULL: &str = "// mind: native_opt = full";
 
 /// Each of the three lines changes the native image of this program.
+#[cfg(all(
+    target_os = "linux",
+    target_arch = "x86_64",
+    feature = "cross-module-imports"
+))]
 const PROGRAM: &str = "fn work(n: i64, a: i64, b: i64) -> i64 {
     let mut i: i64 = 0;
     let mut acc: i64 = 0;
@@ -111,6 +116,11 @@ fn code_of(path: &Path) -> Vec<u8> {
 }
 
 /// A directive with one letter more. No compiler knows it.
+#[cfg(all(
+    target_os = "linux",
+    target_arch = "x86_64",
+    feature = "cross-module-imports"
+))]
 fn twin(line: &str) -> String {
     format!("{line}x")
 }

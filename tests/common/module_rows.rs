@@ -147,6 +147,8 @@ pub fn gives(files: Files, links: Files, expected: i32) {
 }
 
 /// The manifest of `app` with the source files `list`.
+// Several test programs share this file, and not each one calls it.
+#[allow(dead_code)]
 pub fn listed(list: &[&str]) -> String {
     let list: Vec<String> = list.iter().map(|file| format!("\"{file}\"")).collect();
     format!(

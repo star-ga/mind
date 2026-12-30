@@ -15,6 +15,7 @@
 //
 // Rust today; the MIND replacement is the module table of the self-hosted checker.
 
+#[cfg(feature = "cross-module-imports")]
 use std::cell::OnceCell;
 use std::collections::BTreeSet;
 
@@ -143,6 +144,7 @@ fn constants<'p>(items: &'p [Node], out: &mut BTreeSet<&'p str>) {
 
 /// The files of one program, with the words of each.
 struct Program<'p> {
+    #[cfg(feature = "cross-module-imports")]
     files: &'p [File<'p>],
     words: Vec<Words<'p>>,
     #[cfg(feature = "cross-module-imports")]
@@ -152,6 +154,7 @@ struct Program<'p> {
 impl<'p> Program<'p> {
     fn of(files: &'p [File<'p>]) -> Self {
         Self {
+            #[cfg(feature = "cross-module-imports")]
             files,
             words: files.iter().map(|(_, file)| Words::of(file)).collect(),
             #[cfg(feature = "cross-module-imports")]

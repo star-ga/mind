@@ -52,6 +52,8 @@ fn listen(env: &Env, dir: &Path, port: u16, extra: &[&str]) -> Option<Server> {
 
 /// Whether this openssl has the TLS group. When it has not, the case is NOT
 /// RUN under its name: the marker of tests/common/gate.rs, never a pass.
+// Several test programs share this file, and not each one calls it.
+#[allow(dead_code)]
 pub fn has_group(env: &Env, dir: &Path, group: &str) -> bool {
     if listen(env, dir, server_port(), &["-groups", group]).is_some() {
         return true;
