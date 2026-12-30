@@ -605,6 +605,12 @@ bits, or `as u64` for the number. A loop counts to such a literal as the number,
 a signed type it has the same warning: write `(n as u64)..0xF000000000000000`. The native back end
 counts with signed numbers and refuses this bound (`native.loop_bound`).
 
+`let t = 18446744073709551615;` writes no type, and the name is a `u64`. The native back end has no
+`u64` under a name: it refuses the place that reads the number of such a name with the words
+`lane.call.unknown` (an order, `==` beside a signed value, `/`, `%`, `>>`, `as f64`, the bound of a
+loop), and builds the one that reads its bits (`t & 255`, `t as i64`). Write `as i64` behind the
+number for these bits, or take the MLIR back end.
+
 A number below zero beside a `u64` is read as the large number with the same bits under `/` and `%`, with
 the warning `narrowing`; release 0.11 refuses it with `E2408`. Under
 `<`, `<=`, `>` and `>=` the answer is right and is the same for each value: it gets the warning

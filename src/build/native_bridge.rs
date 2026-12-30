@@ -793,5 +793,8 @@ fn admit_merged_program(
             .collect::<Vec<_>>()
             .join("\n")
     })?;
-    admission::refuse_types(types, &ast, text, path).map(|()| (ast, omit_seed))
+    admission::refuse_types(types, &ast, text, path)?;
+    // The last one: a program with another refusal keeps that one.
+    admission::refuse_unsigned_reads(&ast).map_err(|r| lane_error(r) + admission::UNSIGNED_READ)?;
+    Ok((ast, omit_seed))
 }

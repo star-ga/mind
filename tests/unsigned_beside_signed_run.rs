@@ -397,3 +397,124 @@ fn the_native_back_end_is_right_or_refuses() {
         }
     }
 }
+
+/// `t` has the word -1 and the number 18446744073709551615, `h` the word -16, and no type is
+/// written for either. A body that reads the number, the text that reads it, and the exit value.
+const READ_AS_U64: [(&str, &str, i32); 25] = [
+    ("if t > -1 { return 1; } return 2;", "t > -1", 1),
+    ("if t <= 0 { return 1; } return 2;", "t <= 0", 2),
+    ("if 5 >= h { return 1; } return 2;", "5 >= h", 2),
+    ("if t < k { return 1; } return 2;", "t < k", 2),
+    ("if t == k { return 1; } return 2;", "t == k", 2),
+    ("if k != t { return 1; } return 2;", "k != t", 1),
+    ("return (t / 1000000000000000000) as i64;", "t / 1", 18),
+    ("return t % 10;", "t % 10", 5),
+    ("let n: i64 = 100; return n % t;", "n % t", 100),
+    ("return (h >> 60) & 127;", "h >> 60", 15),
+    (
+        "let f = t as f64; if f > 0.0 { return 1; } return 2;",
+        "t as f64",
+        1,
+    ),
+    (
+        "for i in 0..t { if i > 3 { return 4; } } return 2;",
+        "for i",
+        4,
+    ),
+    (
+        "for i in 0..18446744073709551615 { if i > 3 { return 4; } } return 2;",
+        "for i",
+        4,
+    ),
+    (
+        "for i in 0xFFFFFFFFFFFFFFF0..5 { return 1; } return 2;",
+        "for i",
+        2,
+    ),
+    ("let s = t; if s > 0 { return 1; } return 2;", "s > 0", 1),
+    (
+        "let s = t - 1; if s > 0 { return 1; } return 2;",
+        "s > 0",
+        1,
+    ),
+    ("if t - 1 > 0 { return 1; } return 2;", "t - 1 > 0", 1),
+    ("if (h ^ 5) > 0 { return 1; } return 2;", "(h ^ 5) > 0", 1),
+    ("let b = t > 0; if b { return 1; } return 2;", "t > 0", 1),
+    ("if k < 0 && h > 0 { return 1; } return 2;", "h > 0", 1),
+    ("assert h > 0; return 1;", "h > 0", 1),
+    (
+        "let mut s = 5; s = t; if s > 6 { return 1; } return 2;",
+        "s > 6",
+        1,
+    ),
+    (
+        "let mut s = t; let mut n = 0; while s != 0 { s = s >> 1; n = n + 1; } return n;",
+        "s >> 1",
+        64,
+    ),
+    (
+        "let (a, b) = (18446744073709551615, 1); if a > b { return 1; } return 2;",
+        "a > b",
+        1,
+    ),
+    (
+        "if k < 0 { let s = 9223372036854775808; if s > 0 { return 1; } } return 2;",
+        "s > 0",
+        1,
+    ),
+];
+
+/// A body that has the same value for the number and for its word.
+const READ_AS_BITS: [(&str, i32); 12] = [
+    ("if t == 5 { return 1; } return 2;", 2),
+    ("if t != 0 { return 1; } return 2;", 1),
+    ("if t == 18446744073709551615 { return 1; } return 2;", 1),
+    ("return t & 255;", 255),
+    ("return (h ^ 5) & 127;", 117),
+    ("return (t * 3) & 127;", 125),
+    ("if (t as i64) > 0 { return 1; } return 2;", 2),
+    ("if (t as u64) > (k as u64) { return 1; } return 2;", 2),
+    ("if (h as u64) > (7 as u64) { return 1; } return 2;", 1),
+    ("return above(t);", 2),
+    ("let n: i64 = 77; return n & h;", 64),
+    ("let s: i64 = h; if s > 0 { return 1; } return 2;", 2),
+];
+
+/// The native compiler has the 64 bits of such a name and no type. Where the program reads the number
+/// it is refused, with the key that 0.10.8 gave and the place, and it is built where the bits do.
+// Mutant: no `refuse_unsigned_reads` in `src/build/native_bridge.rs` builds each row of the first
+// table; a rule that refuses each `let` of such a number loses the rows of the second one.
+#[test]
+fn a_number_above_i64_without_a_type_is_right_or_refused_on_the_native_back_end() {
+    let program = |body: &str| {
+        format!(
+            "fn above(n: i64) -> i64 {{\n    if n > 0 {{ return 1; }}\n    \
+             return 2;\n}}\n\nfn main() -> i64 {{\n    let t = 18446744073709551615;\n    \
+             let h = 0xFFFFFFFFFFFFFFF0;\n    let k: i64 = -1;\n    {body}\n}}\n"
+        )
+    };
+    let exit = |bin: &Path| Command::new(bin).status().expect("run the program").code();
+    for (i, (body, read, value)) in READ_AS_U64.iter().enumerate() {
+        let source = program(body);
+        let path = write(&format!("above_{i}"), &source);
+        let (done, bin) = build("mlir", &path);
+        assert!(done.status.success(), "{body}: {}", said(&done));
+        assert_eq!(exit(&bin), Some(*value), "{body}");
+        let (done, bin) = build("native", &path);
+        let text = said(&done);
+        let line = source.lines().position(|line| line.contains(body)).unwrap() + 1;
+        let column = 5 + body.find(read).expect("the body has the text");
+        let place = format!("(lane.call.unknown) in fn `main` at line {line}, column {column} ");
+        assert!(!done.status.success() && !bin.exists(), "{body}: {text}");
+        assert!(text.contains(&place), "{body}: {place}: {text}");
+        assert!(text.contains("write `as i64` behind"), "{body}: {text}");
+    }
+    for (i, (body, value)) in READ_AS_BITS.iter().enumerate() {
+        let path = write(&format!("bits_{i}"), &program(body));
+        for back in ["mlir", "native"] {
+            let (done, bin) = build(back, &path);
+            assert!(done.status.success(), "{back}: {body}: {}", said(&done));
+            assert_eq!(exit(&bin), Some(*value), "{back}: {body}");
+        }
+    }
+}
