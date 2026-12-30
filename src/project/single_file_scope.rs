@@ -437,7 +437,7 @@ fn resolve_link_import(
 /// Discover project context without rereading an entry the caller captured.
 ///
 /// A `std.<name>` import that no bundled or builtin module has can only name
-/// a module the project supplies (spec/v1.0/stdlib.md, "use std.<name>
+/// a module the project supplies (spec/v1.0/stdlib.md, "use `std.<name>`
 /// resolution", rule 2), so it selects the project scope too. Without a
 /// usable project the entry stays a single translation unit, where the type
 /// checker refuses that import (E2002).

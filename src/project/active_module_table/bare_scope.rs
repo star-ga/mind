@@ -26,9 +26,8 @@ pub(super) fn functions<'a>(
 ) -> Vec<(&'a str, &'a ExportedFn)> {
     // The export list of the file leaves its own function out of the table: no other one answers.
     let own = owner.and_then(|owner| table.get(owner));
-    let of_file = |(_, f): &(&str, &ExportedFn)| {
-        own.is_some_and(|m| m.unexported_fns.iter().any(|kept| *kept == f.name))
-    };
+    let of_file =
+        |(_, f): &(&str, &ExportedFn)| own.is_some_and(|m| m.unexported_fns.contains(&f.name));
     if candidates.first().is_some_and(of_file) {
         return Vec::new();
     }

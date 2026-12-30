@@ -90,8 +90,7 @@ pub(super) fn refused(module: &Module, own: &BTreeSet<String>) -> BTreeSet<usize
         let (mut keeps, mut old, mut refused) = (BTreeSet::new(), BTreeSet::new(), BTreeSet::new());
         for fd in &functions {
             let body = Body::of(fd, &known);
-            for at in 0..fd.params.len() {
-                let var = &body.vars[at];
+            for (at, var) in body.vars.iter().enumerate().take(fd.params.len()) {
                 if !(var.changes.is_empty() && var.holders.is_empty()) {
                     keeps.insert((fd.name.clone(), at));
                 }
