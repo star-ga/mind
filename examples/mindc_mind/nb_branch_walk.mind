@@ -16,8 +16,11 @@
 // PART RULE: intrinsics and other parts only.
 
 import nb_ast;
+import nb_code_back;
 import nb_emit_core;
 import nb_exit_scope;
+import nb_lane_scan;
+import nb_lex_scan;
 import nb_prim_desc;
 import nb_strtab_index;
 import nb_twin_binds;
@@ -306,7 +309,7 @@ pub fn nbbw_float_name(b: i64, buf: i64, name: i64, other: i64) -> i64 {
     let mark: i64 = nbbw_gap(buf, __mind_load_i64(row + 8));
     let lo: i64 = nbbw_gap(buf, mark + 1);
     let mut hi: i64 = lo;
-    while nbtw_name_byte(load_byte(buf, hi)) == 1 {
+    while is_alnum(load_byte(buf, hi)) == 1 {
         hi = hi + 1;
     }
     if load_byte(buf, mark) == 58 {
@@ -343,30 +346,14 @@ pub fn nbbw_declared(buf: i64, name: i64, env: i64, n: i64) -> i64 {
 
 // 1 iff the word `let` or `mut` stands in front of the name at `lo`.
 pub fn nbbw_is_declared(buf: i64, lo: i64) -> i64 {
-    let mut at: i64 = lo;
-    while nbbw_is_gap(load_byte(buf, at - 1)) == 1 {
-        at = at - 1;
-    }
-    if nbtw_word(buf, 0, at - 3, lo, 7628140, 3) == 1 {
+    let p: i64 = nb_code_back(buf, lo - 1);
+    if nb_kw3_ends_at(buf, p, 108, 101, 116) == 1 {
         return 1;
     }
-    nbtw_word(buf, 0, at - 3, lo, 7632237, 3)
+    nb_kw3_ends_at(buf, p, 109, 117, 116)
 }
 
+// The next code at or behind `at`. The place is behind a name of an accepted program, so code follows.
 pub fn nbbw_gap(buf: i64, at: i64) -> i64 {
-    let mut i: i64 = at;
-    while nbbw_is_gap(load_byte(buf, i)) == 1 {
-        i = i + 1;
-    }
-    i
-}
-
-pub fn nbbw_is_gap(c: i64) -> i64 {
-    if c == 32 {
-        return 1;
-    }
-    if c == 10 {
-        return 1;
-    }
-    0
+    nbls_gap(buf, at, at + 4294967296)
 }

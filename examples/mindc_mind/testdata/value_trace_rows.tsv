@@ -409,3 +409,17 @@ rows_rd__i64_2	none	fn f(xs: [[i64; 2]]) -> i64 { return xs[1][0]; }\nfn main() 
 rows_rdg__i64_2	4d1177fd9234a773e997bbde4fe47b6937dded2b5cab02795f0c5d710b04f027	fn f(xs: [[i64; 2]]) -> i64 { return (xs)[1][0]; }\nfn main() -> i64 { return 7; }
 rows_rd__i64_2_2	1d9821138c29a6cef2a5dc3e913d8d875ed0438b62ebc04afd6e66ca6298716d	fn f(xs: [[i64; 2]; 2]) -> i64 { return xs[1][0]; }\nfn main() -> i64 { return 7; }
 rows_rdr__i64_2	none	fn f(xs: [[i64; 2]]) -> i64 { let r = xs[1]; return r[0]; }\nfn main() -> i64 { return 7; }
+loop_fl_plain_set	none	fn main() -> i64 { let mut s: f64 = 0.5; let mut i = 0; while i < 3 { if i > 1 { s = s + 1.5; } i = i + 1; } return s as i64; }
+loop_fl_note_type_set	none	fn main() -> i64 { let mut s: // of 3, 4\n f64 = 0.5; let mut i = 0; while i < 3 { if i > 1 { s = s + 1.5; } i = i + 1; } return s as i64; }
+loop_fl_note_type_note_let	none	fn main() -> i64 { let mut s: // of 3, 4\n f64 = 0.5; let mut i = 0; while i < 3 { s = 1.5;\n // keep let\n s = s + 1.5; if i > 1 { s = s + 1.5; } i = i + 1; } return s as i64; }
+loop_fl_note_type_else	none	fn main() -> i64 { let mut s: // of 3, 4\n f64 = 0.5; let mut i = 0; while i < 3 { if i > 1 { } else { s = 1.5; } i = i + 1; } return s as i64; }
+loop_fl_note_mut_set	none	fn main() -> i64 { let mut // x = 1\n s: f64 = 0.5; let mut i = 0; while i < 3 { if i > 1 { s = s + 1.5; } i = i + 1; } return s as i64; }
+loop_fl_note_mut_note_let	none	fn main() -> i64 { let mut // x = 1\n s: f64 = 0.5; let mut i = 0; while i < 3 { s = 1.5;\n // keep let\n s = s + 1.5; if i > 1 { s = s + 1.5; } i = i + 1; } return s as i64; }
+loop_fl_note_mut_else	none	fn main() -> i64 { let mut // x = 1\n s: f64 = 0.5; let mut i = 0; while i < 3 { if i > 1 { } else { s = 1.5; } i = i + 1; } return s as i64; }
+loop_fl_infer_mut_set	none	fn main() -> i64 { let mut // 3\n s = 0.5; let mut i = 0; while i < 3 { if i > 1 { s = s + 1.5; } i = i + 1; } return s as i64; }
+loop_fl_infer_mut_else	none	fn main() -> i64 { let mut // 3\n s = 0.5; let mut i = 0; while i < 3 { if i > 1 { } else { s = 1.5; } i = i + 1; } return s as i64; }
+loop_fl_text_line_set	none	fn main() -> i64 { let u = "a//b"; let mut\n s = 0.5; let mut i = 0; while i < 3 { if i > 1 { s = s + 1.5; } i = i + 1; } return s as i64; }
+loop_fl_i64_note_set	10d73740d9a507ef20191977f2d576d35da0036fc92375f3db851840673c29cd	fn main() -> i64 { let mut s: // f64\n i64 = 5; let mut i = 0; while i < 3 { if i > 1 { s = s + 2; } i = i + 1; } return s; }
+loop_fl_i64_infer_note_set	10d73740d9a507ef20191977f2d576d35da0036fc92375f3db851840673c29cd	fn main() -> i64 { let mut s = // f\n 5; let mut i = 0; while i < 3 { if i > 1 { s = s + 2; } i = i + 1; } return s; }
+loop_fl_i64_infer_note_else	fdad1a59302ed7bc694df6ccf6bc716a7a8c25471ee31ca7b731244c097eeba2	fn main() -> i64 { let mut s = // f\n 5; let mut i = 0; while i < 3 { if i > 1 { } else { s = 2; } i = i + 1; } return s; }
+loop_fl_i64_line_else	fdad1a59302ed7bc694df6ccf6bc716a7a8c25471ee31ca7b731244c097eeba2	fn main() -> i64 { let mut\n s = 5; let mut i = 0; while i < 3 { if i > 1 { } else { s = 2; } i = i + 1; } return s; }

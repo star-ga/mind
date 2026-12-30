@@ -173,6 +173,7 @@ import nb_inner_fns;
 import nb_note_words;
 import nb_note_class;
 import nb_region_tables;
+import nb_code_back;
 import nb_code_window;
 import nb_image_front;
 import nb_start;
@@ -32614,124 +32615,6 @@ pub fn nb_lets_lookup_carried(lets: i64, n: i64, buf: i64, lo: i64, hi: i64, bod
         }
     }
     nb_lets_lookup_carried(lets, n, buf, lo, hi, body_scope, i + 1, __mind_load_i64(lets + (i * 5 + 2) * 8))
-}
-// 1 iff the identifier starting at byte `lo` is a binding DECLARATION: the token
-// before it is `let`, `let mut` or `for`. An assignment target follows `;`, `{`
-// or `}` instead. Whitespace and `//` comments between the tokens are skipped
-// (nb_code_back), so a comment ending in one of those words before an assignment
-// is not read as a declaration, and one between `let` and the name hides nothing.
-pub fn nb_decl_site(buf: i64, lo: i64) -> i64 {
-    let p: i64 = nb_code_back(buf, lo - 1);
-    if nb_kw3_ends_at(buf, p, 108, 101, 116) == 1 {
-        return 1;
-    }
-    if nb_kw3_ends_at(buf, p, 102, 111, 114) == 1 {
-        return 1;
-    }
-    if nb_kw3_ends_at(buf, p, 109, 117, 116) == 1 {
-        return nb_kw3_ends_at(buf, nb_code_back(buf, p - 3), 108, 101, 116);
-    }
-    0
-}
-// Index of the last code byte at or before i (-1 when none): whitespace and `//`
-// line comments are skipped.
-pub fn nb_code_back(buf: i64, i: i64) -> i64 {
-    let p: i64 = nb_ws_back(buf, i);
-    if p < 0 {
-        return p;
-    }
-    let c: i64 = nb_line_comment_start(buf, nb_line_start(buf, p), p, 0);
-    if c >= 0 {
-        return nb_code_back(buf, c - 1);
-    }
-    p
-}
-// Index of the first byte of the line holding byte p.
-pub fn nb_line_start(buf: i64, p: i64) -> i64 {
-    if p <= 0 {
-        return 0;
-    }
-    if load_byte(buf, p - 1) == 10 {
-        return p;
-    }
-    nb_line_start(buf, p - 1)
-}
-// Index of the `//` opening a line comment at or before byte p, scanning the line
-// forward from j (string and char literals skipped), or -1 when byte p is code.
-pub fn nb_line_comment_start(buf: i64, j: i64, p: i64, in_str: i64) -> i64 {
-    if j > p {
-        return 0 - 1;
-    }
-    let c: i64 = load_byte(buf, j);
-    if in_str == 1 {
-        if c == 92 {
-            return nb_line_comment_start(buf, j + 2, p, 1);
-        }
-        if c == 34 {
-            return nb_line_comment_start(buf, j + 1, p, 0);
-        }
-        return nb_line_comment_start(buf, j + 1, p, 1);
-    }
-    if c == 34 {
-        return nb_line_comment_start(buf, j + 1, p, 1);
-    }
-    if c == 39 {
-        // a char literal ('x', '\x', a multi-byte scalar): resume after its close
-        if load_byte(buf, j + 1) == 92 {
-            return nb_line_comment_start(buf, nb_quote_at(buf, j + 3, p) + 1, p, 0);
-        }
-        return nb_line_comment_start(buf, nb_quote_at(buf, j + 2, p) + 1, p, 0);
-    }
-    if c == 47 {
-        if j < p {
-            if load_byte(buf, j + 1) == 47 {
-                return j;
-            }
-        }
-    }
-    nb_line_comment_start(buf, j + 1, p, 0)
-}
-// Index of the first `'` in [j, p], or p when there is none.
-pub fn nb_quote_at(buf: i64, j: i64, p: i64) -> i64 {
-    if j >= p {
-        return p;
-    }
-    if load_byte(buf, j) == 39 {
-        return j;
-    }
-    nb_quote_at(buf, j + 1, p)
-}
-// Index of the last non-whitespace byte at or before i (-1 when none).
-pub fn nb_ws_back(buf: i64, i: i64) -> i64 {
-    if i < 0 {
-        return 0 - 1;
-    }
-    if is_space(load_byte(buf, i)) == 1 {
-        return nb_ws_back(buf, i - 1);
-    }
-    i
-}
-// 1 iff the 3-byte keyword (c0 c1 c2) ends at byte p as a whole word.
-pub fn nb_kw3_ends_at(buf: i64, p: i64, c0: i64, c1: i64, c2: i64) -> i64 {
-    if p < 2 {
-        return 0;
-    }
-    if load_byte(buf, p - 2) != c0 {
-        return 0;
-    }
-    if load_byte(buf, p - 1) != c1 {
-        return 0;
-    }
-    if load_byte(buf, p) != c2 {
-        return 0;
-    }
-    if p == 2 {
-        return 1;
-    }
-    if is_alnum(load_byte(buf, p - 3)) == 1 {
-        return 0;
-    }
-    1
 }
 // Record a break jmp index (`which`) into the innermost loop's break list.
 pub fn nb_loops_push_break(loops: i64, lpcell: i64, which: i64) -> i64 {

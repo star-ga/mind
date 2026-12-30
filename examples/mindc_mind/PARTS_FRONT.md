@@ -233,6 +233,7 @@ writes that leave a region, and the writes and exits that leave an expression.
   the result type of a fn in the return table.
 - `nb_route.mind`: The route: the functions that the mic@3 twin refused, for the HOME path.
 - `nb_struct_order.mind`: The order of the structs by name, made one time after the scan.
+- `nb_code_back.mind`: The code in front of a place in the source, blanks and comments left out, and the word that ends there.
 - `nb_twin_binds.mind`: The binding tables of the mic@3 twin, sized from the source of their region.
 - `nb_region_tables.mind`: The name, carry, merge and break tables of the SSA path, sized from their function.
 - `nb_seen_tags.mind`: The variants that the arms of a `match` named: a list with no last variant.
