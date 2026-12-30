@@ -225,6 +225,7 @@ fn a_function_stays_with_all_that_it_calls() {
         "a_top(1)",
         "x.top()",
         "// far\na_top(1) // far",
+        "1 // far\na_top(1)",
         // Two strokes in a text start no comment, also behind a quote that does not end it.
         r#"f("http://x", a_top(1))"#,
         r#"f("a \" // b", a_top(1))"#,
