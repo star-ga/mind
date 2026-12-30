@@ -15,7 +15,8 @@ use crate::ast::{Literal, Node, TypeAnn};
 use crate::scope_map::ScopeMap;
 
 use super::inference::{
-    NON_AGGREGATE_BINDING, call_type, copied, fixed_array_element_key, infer_struct, method_type,
+    NON_AGGREGATE_BINDING, call_type, copied, fixed_array_element_key, infer_array_element_struct,
+    infer_struct, method_type,
 };
 use super::{Callees, FieldTypes, pattern_names, release_0108};
 
@@ -139,10 +140,19 @@ fn desc_of(
         }
         Node::FieldAccess {
             receiver, field, ..
-        } => infer_struct(receiver, vars, returns, field_types)
-            .and_then(|owner| field_types.get(&(owner, field_desc_key(field))).cloned()),
+        } => {
+            // The receiver is asked for once, here and for an index: at the end of this function
+            // `infer_struct` would ask for it again, and each step of a long chain would double.
+            let owner = infer_struct(receiver, vars, returns, field_types)?;
+            let desc = field_types.get(&(owner.clone(), field_desc_key(field)));
+            let record = || known(field_types.get(&(owner, field.clone())));
+            return desc.cloned().or_else(record);
+        }
         Node::IndexAccess { receiver, .. } => {
-            desc(receiver).and_then(|all| all.strip_prefix(['[', '{']).map(str::to_string))
+            let all = desc(receiver);
+            let part = all.and_then(|all| all.strip_prefix(['[', '{']).map(str::to_string));
+            let record = || infer_array_element_struct(receiver, vars, returns, field_types);
+            return part.or_else(|| known(record().as_ref()));
         }
         // The type that the integer pass writes beside a collection.
         Node::As { ty, .. } if !returns.before && matches!(ty, TypeAnn::Generic { .. }) => {

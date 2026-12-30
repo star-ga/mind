@@ -121,7 +121,7 @@ pub(super) fn update_binding(
     binders::install(name, facts, out);
 }
 
-fn infer_array_element_struct(
+pub(super) fn infer_array_element_struct(
     expr: &Node,
     vars: &ScopeMap<String>,
     returns: &Callees,

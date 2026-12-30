@@ -156,6 +156,14 @@ fn records_of_another_type(n: usize) -> String {
     )
 }
 
+/// A field behind `n` steps into lists, which no declaration names.
+fn steps(n: usize, step: &str) -> String {
+    format!(
+        "struct P {{ x: i64, y: i64 }}\nfn of(v: array<P>) -> i64 {{\n    return v{}.y;\n}}\n",
+        step.repeat(n)
+    )
+}
+
 /// The allocations of one compile of `source` when the tables of std are made.
 fn compiled(source: &str) -> usize {
     let compile = || libmind::compile_source(source, &Default::default());
@@ -211,6 +219,28 @@ fn four_times_the_records_of_another_type_take_about_four_times_the_work() {
         100,
         [500, 500],
     );
+}
+
+/// No declaration names the types on these ways, so both phases refuse them. The work may grow with
+/// the square of the steps. Where each step asks two times, it grows 64 times and more.
+#[test]
+fn a_longer_way_to_a_field_does_not_double_with_each_step() {
+    let ways = [
+        "[0]",
+        "[0].a",
+        ".a[0]",
+        ".get(0)",
+        ".get(0)[0]",
+        ".a.get(0)[0]",
+    ];
+    // The tables of std are made once for the process.
+    work(&steps(1, "[0]"));
+    for step in ways {
+        let [small, large] = [2, 8].map(|n| work(&steps(n, step)).0);
+        println!("{step}: 2 steps {small:?}, 8 steps {large:?}");
+        let ok = (0..2).all(|phase| large[phase] <= 16 * small[phase]);
+        assert!(ok, "{step}: 2 steps {small:?}, 8 steps {large:?}");
+    }
 }
 
 /// The work for a program of a few lines, in the build that a user has: the std surface is on.
