@@ -316,7 +316,7 @@ LOOP_BLOCKS = {"f20f2cc0f20f58c1418b0483": ("native_loop_ahead/yes_blocks_", "na
 def loop_run(who, mark: bytes, wd: pathlib.Path, f: pathlib.Path):  # -> the image of program f, what the compiler says about functions that a check refused, and status, output and errors of each run, or "no image", or "time-out"
     text, first = seed_blob() + mark + f.read_bytes(), f.read_bytes().split(b"\n", 1)[0].decode()
     r = exec_run([str(who)], struct.pack("<qq", len(seed_blob()), len(text)) + text, capture_output=True, timeout=600)
-    said = sorted(set(re.findall(rb"opt\.(?:home\.image|print\.call|stop\.call|level\.off|dropped (?:home|slot|turn|call|move|form)|refused (?:frame|call))[^\n]*", r.stderr)))
+    said = sorted(set(re.findall(rb"opt\.(?:home\.image|print\.call|stop\.call|level\.off|dropped [a-z]+|refused (?:frame|call))[^\n]*", r.stderr)))
     image = r.stdout if r.returncode == 0 and r.stdout[:4] == b"\x7fELF" else b""
     p = wd / f"{pathlib.Path(who).stem}_{f.stem}_{mark == _FULL}.nat"
     p.write_bytes(image)
@@ -328,7 +328,7 @@ def loop_run(who, mark: bytes, wd: pathlib.Path, f: pathlib.Path):  # -> the ima
 
 
 def loop_right(st, off, wd: pathlib.Path, f: pathlib.Path) -> bool:
-    """Equal output and status with and without the rules, and the rule stands in the image when the name says so. A pass that a check refused is red."""
+    """Equal output and status with and without the rules, and the rule stands in the image when the name says so. A pass that a check refused is red: a step that the clean compiler drops is lost, though the output is right."""
     all_three = [loop_run(who, mark, wd, f) for who, mark in ((st, _OFF), (st, _FULL), (off, _FULL))]
     images = [b"" if said else image for image, said, _ in all_three]
     if f.name.startswith("refused_") or not all(images):
