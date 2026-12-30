@@ -251,6 +251,8 @@ NATIVE_ONLY_CASES = ast.literal_eval((HERE / "testdata/native_libc_rows/ROWS.txt
      "fixture": "testdata/compiler_parts/pack_check_driver.mind", "mlir_expect": "skip"},
     {"id": "slots_check", "family": "parts", "compiler_driver": True, "expect_exit": 0,
      "fixture": "testdata/compiler_parts/slots_check_driver.mind", "mlir_expect": "skip"},
+    {"id": "again_check", "family": "parts", "compiler_driver": True, "expect_exit": 0,
+     "fixture": "testdata/compiler_parts/again_check_driver.mind", "mlir_expect": "skip"},
     *[{"id": f"gs_{n}{'_westmere' if w else ''}", "family": "avx2_groupsum", "direct_feed": True,
        "fixture": f"{GROUP_SUM}{n}.mind", "expect_stdout": _gs_hex(n), "runner_prefix": GS_WESTMERE if w else [],
        "objdump_required": ["vpaddq", "vpsubq", "%ymm", "cpuid", "vzeroupper"]}

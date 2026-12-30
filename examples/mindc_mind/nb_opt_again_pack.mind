@@ -191,12 +191,22 @@ pub fn nbsx_twin(x: i64, d: i64, e: i64, a: i64) -> i64 {
         return 0;
     }
     if (op == 129) as i64 + (op == 131) as i64 == 1 {
-        return (nbrd_field(d) == 7) as i64 * (__mind_load_i64(d + 88) == 0) as i64 * (short == 133) as i64 * (nbsx_wide(d) == nbsx_wide(e)) as i64;
+        // the register stands in both fields, its high bit in REX.B and REX.R
+        return (nbrd_field(d) == 7) as i64 * (__mind_load_i64(d + 88) == 0) as i64 * (short == 133) as i64 * (__mind_load_i64(e + 24) == nbsx_twice(__mind_load_i64(d + 24))) as i64;
     }
-    (op == 49) as i64 * (short == 49) as i64 * nbsx_one_register(d, nbrd_rm(d)) * nbsx_wide(d) * (1 - nbsx_wide(e))
+    (op == 49) as i64 * (short == 49) as i64 * nbsx_one_register(d, nbrd_rm(d)) * nbsx_wide(d) * nbsx_half(d, e, 4)
 }
 pub fn nbsx_wide(d: i64) -> i64 {
     (__mind_load_i64(d + 24) / 8) % 2
+}
+// The REX byte with the bit of `rm` in the place of the one of `reg` too.
+pub fn nbsx_twice(rex: i64) -> i64 {
+    rex + 4 * (rex % 2)
+}
+// 1 when the short instruction works on 32 bits of the register of the long one: without a REX byte for rax to rdi, else with 41,
+// and with 45 when the register stands in both fields (`more` = 4).
+pub fn nbsx_half(d: i64, e: i64, more: i64) -> i64 {
+    (__mind_load_i64(e + 24) == (__mind_load_i64(d + 24) % 2) * (65 + more)) as i64
 }
 // 1 when `reg` and `rm` are both the register r.
 pub fn nbsx_one_register(e: i64, r: i64) -> i64 {
@@ -230,9 +240,9 @@ pub fn nbsx_constant(x: i64, d: i64, e: i64, short: i64) -> i64 {
     let r: i64 = __mind_load_i64(d + 8) % 8 + 8 * (__mind_load_i64(d + 24) % 2);
     let v: i64 = __mind_load_i64(d + 88);
     if short == __mind_load_i64(d + 8) {
-        return nbsx_wide(d) * (1 - nbsx_wide(e)) * (__mind_load_i64(e + 24) % 2 == __mind_load_i64(d + 24) % 2) as i64 * ((__mind_load_i64(e + 88) & 4294967295) == v) as i64;
+        return nbsx_wide(d) * nbsx_half(d, e, 0) * ((__mind_load_i64(e + 88) & 4294967295) == v) as i64;
     }
-    if (short == 49) as i64 * (v == 0) as i64 * nbsx_one_register(e, r) * (1 - nbsx_wide(e)) == 0 {
+    if (short == 49) as i64 * (v == 0) as i64 * nbsx_one_register(e, r) * nbsx_half(d, e, 4) == 0 {
         return 0;
     }
     __mind_store_i64(x + 72, 1);

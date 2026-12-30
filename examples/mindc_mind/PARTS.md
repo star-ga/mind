@@ -577,7 +577,23 @@ known. With another one, such as the address of a slot, the function keeps its s
 the frame in a new way needs no change here, only a line when the function shall share**. A block of the
 frame goes below the single slots as one piece (`nb_opt_frame_blocks.mind`); the lowering says which slots
 it has (`nbfb_note`), and a block that it does not name keeps all slots. The check is
-`testdata/compiler_parts/slots_check_driver.mind` (family `parts`).
+`testdata/compiler_parts/slots_check_driver.mind` (family `parts`). A function that is too large for the table of the
+live ranges shares in two groups, the short values by one pass over the code (`nb_opt_slots_short.mind`).
+
+## The last steps are read again
+
+The shared slots, the moves that go and the short forms stand behind the proof of the final code, which does not see
+them. So `nb_opt_again.mind` calls each of these steps and reads its result again, for each function of each build, at
+both levels. `nb_opt_again_slots.mind` has the code in front of the shared slots and the code behind them: each read gets the
+value of the same store on every way (`nb_opt_again_ways.mind`), nobody reads a store that went, and a register held the
+value of each load that went. `nb_opt_again_block.mind` does the blocks of the frame, `nbag_opens` the check of a large frame.
+`nb_opt_again_pack.mind` has the long and the short code, instruction by instruction. The checks share no code with the
+steps: their reader (`nb_opt_again_read.mind`) is a table of the opcodes. **A new form of an emitter needs its digit there
+too**, else each function that has it goes back.
+
+On a no the function keeps the code in front of the step, and the compiler says `opt.dropped move NAME` or `opt.dropped
+form NAME`. A wrong check of a large frame has no way back: `opt.refused frame NAME`, and no image. The rows are in
+`testdata/compiler_parts/again_check_driver.mind`: code that is right, each bit of it changed, and code that is wrong.
 
 ## The value of an `if` that something reads
 

@@ -66,7 +66,7 @@ pub fn nbag_right(old: i64, out: String, off: i64, n: i64, frame: i64, small: i6
     if nbag_opens(new, string_len(out), off, n, small) * nbsc_equal(old, new, off) == 0 {
         return 0;
     }
-    if (small > frame) as i64 + (small % 16 != frame % 16) as i64 > 0 {
+    if (small < 0) as i64 + (small > frame) as i64 + (small % 16 != frame % 16) as i64 > 0 {
         return 0;
     }
     if small == frame {

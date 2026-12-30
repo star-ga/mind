@@ -1,0 +1,490 @@
+// Copyright 2026 STARGA Inc.
+// Check of the two checks that stand behind the proof (nb_opt_again.mind and its parts): composed after main.mind and
+// COMPILER_COMPONENTS, so it calls them on code that is written here. Exit 0 = every row holds; else the status is the
+// number of the first row that fails, modulo 251, + 1. Each row has the code in front of a step, the code behind it, and the answer: 0 no,
+// 1 right, and no with any one bit of it changed, 2 right (a `nop` in it can have other bits). The bytes come from an assembler. Slot k is [rbp-8k].
+
+// A block of `size` slots whose first one is number `first`, in front of `before`.
+pub fn agc_block(first: i64, size: i64, before: i64) -> i64 {
+    let cell: i64 = nbwm_cell();
+    __mind_store_i64(cell + 192, before);
+    let _n: i64 = nbfb_note(cell, first, size);
+    __mind_load_i64(cell + 192)
+}
+pub fn agc_say(k: i64) -> i64 {
+    k % 251 + 1
+}
+// The shared slots: `old` with a frame of `frame` bytes, `new` with one of `small`; both begin with sub rsp,id.
+pub fn agc_slots(bad: i64, k: i64, old: String, new: String, frame: i64, small: i64, blocks: i64, want: i64) -> i64 {
+    if bad != 0 {
+        return bad;
+    }
+    if nbag_right(string_addr(old), new, 0, string_len(old), frame, small, blocks) != (want > 0) as i64 {
+        return agc_say(k);
+    }
+    if want != 1 {
+        return 0;
+    }
+    agc_flips(k, string_addr(new), string_len(new), string_addr(old), string_len(old), frame, small, blocks)
+}
+// A right code with one bit changed is wrong: each bit of it, one after the other. frame 0: the short forms.
+pub fn agc_flips(k: i64, new: i64, len: i64, old: i64, n: i64, frame: i64, small: i64, blocks: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < len * 8 {
+        let at: i64 = new + i / 8;
+        let byte: i64 = __mind_load_i8(at) & 255;
+        __mind_store_i8(at, byte ^ (1 << (i % 8)));
+        let says: i64 = if frame > 0 {
+            nbag_right(old, String { addr: new, len: len, cap: len }, 0, n, frame, small, blocks)
+        } else {
+            nbsx_right(old, n, new, len, 0, 0, 0, 0)
+        };
+        __mind_store_i8(at, byte);
+        if says != 0 {
+            return agc_say(k);
+        }
+        i = i + 1;
+    }
+    0
+}
+// The short forms.
+pub fn agc_pack(bad: i64, k: i64, old: String, new: String, want: i64) -> i64 {
+    if bad != 0 {
+        return bad;
+    }
+    if nbsx_right(string_addr(old), string_len(old), string_addr(new), string_len(new), 0, 0, 0, 0) != want {
+        return agc_say(k);
+    }
+    if want == 0 {
+        return 0;
+    }
+    agc_flips(k, string_addr(new), string_len(new), string_addr(old), string_len(old), 0, 0, 0)
+}
+
+// mov [slot 3],rax ; the instruction w of `size` bytes ; mov rax,[slot 3], which went ; mov rdx,[slot 3] ; the exit.
+pub fn agc_write(bad: i64, k: i64, w: i64, size: i64, want: i64) -> i64 {
+    if bad != 0 {
+        return bad;
+    }
+    let a1: String = nb_le(nb_le(nb_le(string_new(), 1089241416, 7), 72057593644026184, 7), w, size);
+    let b1: String = nb_le(nb_le(nb_le(string_new(), 283935048, 7), 72057593912461640, 7), w, size);
+    let a2: String = nb_le(nb_le(nb_le(a1, 72057593644026696, 7), 72057593645075272, 7), 839094405448, 5);
+    let b2: String = nb_le(nb_le(nb_le(b1, 8396559, 7), 72057593913510728, 7), 839094405448, 5);
+    if nbag_right(string_addr(a2), b2, 0, string_len(a2), 64, 16, 0) != want {
+        return agc_say(k);
+    }
+    0
+}
+
+pub fn agc_shared_0(bad: i64) -> i64 {
+    // two values one behind the other share a place
+    let b1: i64 = agc_slots(bad, 1, nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 1089241416, 7), 72057593644026184, 7), 72057593644026696, 7), 72057593376115016, 7), 72057593376115528, 7), 839094405448, 5), nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 283935048, 7), 72057593912461640, 7), 72057593912462152, 7), 72057593912985928, 7), 72057593912986440, 7), 839094405448, 5), 64, 16, 0, 1);
+    // two values at the same time do not
+    let b2: i64 = agc_slots(b1, 2, nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 1089241416, 7), 72057593644026184, 7), 72057593376115016, 7), 72057593644026696, 7), 72057593376115528, 7), 839094405448, 5), nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 283935048, 7), 72057593912461640, 7), 72057593912985928, 7), 72057593912462152, 7), 72057593912986440, 7), 839094405448, 5), 64, 16, 0, 0);
+    // two places are right for them
+    let b3: i64 = agc_slots(b2, 3, nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 1089241416, 7), 72057593644026184, 7), 72057593376115016, 7), 72057593644026696, 7), 72057593376115528, 7), 839094405448, 5), nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 283935048, 7), 72057593778243912, 7), 72057593912985928, 7), 72057593778244424, 7), 72057593912986440, 7), 839094405448, 5), 64, 16, 0, 1);
+    // one of the uses has another place
+    let b4: i64 = agc_slots(b3, 4, nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 1089241416, 7), 72057593644026184, 7), 72057593376115016, 7), 72057593644026696, 7), 72057593376115528, 7), 839094405448, 5), nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 283935048, 7), 72057593778243912, 7), 72057593912985928, 7), 72057593912462152, 7), 72057593912986440, 7), 839094405448, 5), 64, 16, 0, 0);
+    // a place below the frame
+    let b5: i64 = agc_slots(b4, 5, nb_le(nb_le(nb_le(nb_le(string_new(), 1089241416, 7), 72057593644026184, 7), 72057593644550984, 7), 839094405448, 5), nb_le(nb_le(nb_le(nb_le(string_new(), 283935048, 7), 72057593644026184, 7), 72057593644550984, 7), 839094405448, 5), 64, 16, 0, 0);
+    // the load of what the register holds went, and the store that nobody reads
+    let b6: i64 = agc_slots(b5, 6, nb_le(nb_le(nb_le(nb_le(string_new(), 1089241416, 7), 72057593644026184, 7), 72057593644026696, 7), 839094405448, 5), nb_le(nb_le(nb_le(nb_le(string_new(), 283935048, 7), 8396559, 7), 8396559, 7), 839094405448, 5), 64, 16, 0, 2);
+    // the store went, and the load reads it
+    let b7: i64 = agc_slots(b6, 7, nb_le(nb_le(nb_le(nb_le(string_new(), 1089241416, 7), 72057593644026184, 7), 72057593644550984, 7), 839094405448, 5), nb_le(nb_le(nb_le(nb_le(string_new(), 283935048, 7), 8396559, 7), 72057593912986440, 7), 839094405448, 5), 64, 16, 0, 0);
+    // a store of what the slot holds already went
+    let b8: i64 = agc_slots(b7, 8, nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 1089241416, 7), 72057593644026184, 7), 72057593644026184, 7), 72057593644550984, 7), 839094405448, 5), nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 283935048, 7), 72057593912461640, 7), 8396559, 7), 72057593912986440, 7), 839094405448, 5), 64, 16, 0, 2);
+    // another store went
+    let b9: i64 = agc_slots(b8, 9, nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 1089241416, 7), 72057593644026184, 7), 72057593644550472, 7), 72057593645075272, 7), 839094405448, 5), nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 283935048, 7), 72057593912461640, 7), 8396559, 7), 72057593913510728, 7), 839094405448, 5), 64, 16, 0, 0);
+    // a load of what another register holds is a move
+    let b10: i64 = agc_slots(b9, 10, nb_le(nb_le(nb_le(nb_le(string_new(), 1089241416, 7), 72057593644026184, 7), 72057593644550988, 7), 839094405448, 5), nb_le(nb_le(nb_le(nb_le(string_new(), 283935048, 7), 8396559, 7), 70502152505673, 7), 839094405448, 5), 64, 16, 0, 2);
+    // the move goes into another register
+    let b11: i64 = agc_slots(b10, 11, nb_le(nb_le(nb_le(nb_le(string_new(), 1089241416, 7), 72057593644026184, 7), 72057593644550988, 7), 839094405448, 5), nb_le(nb_le(nb_le(nb_le(string_new(), 283935048, 7), 8396559, 7), 70502152505672, 7), 839094405448, 5), 64, 16, 0, 0);
+    // the move comes from another register
+    let b12: i64 = agc_slots(b11, 12, nb_le(nb_le(nb_le(nb_le(string_new(), 1089241416, 7), 72057593644026184, 7), 72057593644550988, 7), 839094405448, 5), nb_le(nb_le(nb_le(nb_le(string_new(), 283935048, 7), 8396559, 7), 70502153029961, 7), 839094405448, 5), 64, 16, 0, 0);
+    b12
+}
+
+pub fn agc_shared_1(bad: i64) -> i64 {
+    // a store into the slot leaves the register that was loaded from it
+    let b13: i64 = agc_slots(bad, 13, nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 1089241416, 7), 72057593644026696, 7), 72057593644550472, 7), 72057593645075272, 7), 839094405448, 5), nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 283935048, 7), 72057593912462152, 7), 72057593912985928, 7), 70502152571208, 7), 839094405448, 5), 64, 16, 0, 0);
+    // the same with the register that was stored
+    let b14: i64 = agc_slots(b13, 14, nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 1089241416, 7), 72057593644026696, 7), 72057593644550472, 7), 72057593645075272, 7), 839094405448, 5), nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 283935048, 7), 72057593912462152, 7), 72057593912985928, 7), 70502153095496, 7), 839094405448, 5), 64, 16, 0, 2);
+    // an f64 goes into the slot, and the register has the old value
+    let b15: i64 = agc_slots(b14, 15, nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 1089241416, 7), 72057593644026184, 7), 72057493191200754, 7), 72057493199210751, 7), 214808167794943, 6), nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 283935048, 7), 72057593912461640, 7), 72057561910677490, 7), 2149519359, 7), 214808167794688, 6), 64, 16, 0, 0);
+    // behind a jump that is not taken all is known
+    let b16: i64 = agc_slots(b15, 16, nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 1089241416, 7), 72057593644026184, 7), 20266198323659791, 7), 20547673298339211, 7), 20547673298341259, 7), 3277712521, 4), nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 283935048, 7), 72057593912461640, 7), 4222124651152399, 7), 20266198323200031, 7), 20547673299389835, 7), 3277712521, 4), 64, 16, 0, 2);
+    // at a place that a jump goes to nothing is
+    let b17: i64 = agc_slots(b16, 17, nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 1089241416, 7), 72057593644550472, 7), 20266198323659791, 7), 20547673298339211, 7), 20547673298339211, 7), 3277712521, 4), nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 283935048, 7), 72057593912985928, 7), 20266198323659791, 7), 4503599626880395, 7), 20266198323200031, 7), 3277712521, 4), 64, 16, 0, 0);
+    // a value that the next round reads keeps its place
+    let b18: i64 = agc_slots(b17, 18, nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 1089241416, 7), 72057593644026184, 7), 72057593644550984, 7), 72057593376639304, 7), 72057593376639816, 7), 20547673298142223, 7), 3277712521, 4), nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 283935048, 7), 72057593912461640, 7), 72057593912986440, 7), 72057593913510216, 7), 72057593913510728, 7), 20547673298142223, 7), 3277712521, 4), 64, 16, 0, 0);
+    // with two places the loop is right
+    let b19: i64 = agc_slots(b18, 19, nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 1089241416, 7), 72057593644026184, 7), 72057593644550984, 7), 72057593376639304, 7), 72057593376639816, 7), 20547673298142223, 7), 3277712521, 4), nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 283935048, 7), 72057593912461640, 7), 72057593912986440, 7), 72057593779292488, 7), 72057593779293000, 7), 20547673298142223, 7), 3277712521, 4), 64, 16, 0, 1);
+    // a store in one arm takes the place of a value that is read behind the arms
+    let b20: i64 = agc_slots(b19, 20, nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 1089241416, 7), 72057593644026184, 7), 20266198324118543, 7), 20547673297292681, 7), 20547673297292683, 7), 20547673298343307, 7), 3277712521, 4), nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 283935048, 7), 72057593912461640, 7), 20266198324118543, 7), 20547673299389833, 7), 20547673299389835, 7), 20547673299391883, 7), 3277712521, 4), 64, 16, 0, 0);
+    // a store in one arm went, and the load behind the arms reads it
+    let b21: i64 = agc_slots(b20, 21, nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 1089241416, 7), 72057593644026184, 7), 20266198323659791, 7), 20547673298341257, 7), 20547673298343307, 7), 3277712521, 4), nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 283935048, 7), 72057593912461640, 7), 4222124651152399, 7), 20266198323200031, 7), 20547673299391883, 7), 3277712521, 4), 64, 16, 0, 0);
+    // both arms store again: the first store went
+    let b22: i64 = agc_slots(b21, 22, nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 1089241416, 7), 72057593644026184, 7), 20266198323987471, 7), 65865144548756873, 7), 42090713860538375, 7), 37589317551390696, 7), 66579041129332712, 7), 50013, 2), nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 283935048, 7), 8396559, 7), 20266198323987471, 7), 65865144549805449, 7), 42090713860538375, 7), 37589317551390712, 7), 66579041129332728, 7), 50013, 2), 64, 16, 0, 2);
+    // a slot that no way wrote has no value in either code
+    let b23: i64 = agc_slots(b22, 23, nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 1089241416, 7), 20266198323659791, 7), 20547673298339209, 7), 20547673298341259, 7), 3277712521, 4), nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 283935048, 7), 20266198323659791, 7), 20547673299387785, 7), 20547673299389835, 7), 3277712521, 4), 64, 16, 0, 1);
+    // a value goes over it on the way without the store
+    let b24: i64 = agc_slots(b23, 24, nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 1089241416, 7), 20266198323659791, 7), 20547673298339209, 7), 20547673297294729, 7), 20547673298341259, 7), 20547673297294731, 7), 3277712521, 4), nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 283935048, 7), 20266198323659791, 7), 20547673299387785, 7), 20547673299391881, 7), 20547673299389835, 7), 20547673299391883, 7), 3277712521, 4), 64, 16, 0, 0);
+    b24
+}
+
+pub fn agc_shared_2(bad: i64) -> i64 {
+    // another instruction
+    let b25: i64 = agc_slots(bad, 25, nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 1089241416, 7), 72057593644026184, 7), 65449027864428872, 7), 26437247213502463, 7), 195, 1), nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 283935048, 7), 72057593912461640, 7), 69952627491809608, 7), 26437247213502463, 7), 195, 1), 64, 16, 0, 0);
+    // a frame that is no multiple of 16
+    let b26: i64 = agc_slots(b25, 26, nb_le(nb_le(nb_le(nb_le(string_new(), 1089241416, 7), 72057593644026184, 7), 72057593644550984, 7), 839094405448, 5), nb_le(nb_le(nb_le(nb_le(string_new(), 149717320, 7), 72057593912461640, 7), 72057593912986440, 7), 839094405448, 5), 64, 8, 0, 0);
+    // a frame that is larger than the old one
+    let b27: i64 = agc_slots(b26, 27, nb_le(nb_le(nb_le(nb_le(string_new(), 1089241416, 7), 72057593644026184, 7), 72057593644550984, 7), 839094405448, 5), nb_le(nb_le(nb_le(nb_le(string_new(), 1357676872, 7), 72057593912461640, 7), 72057593912986440, 7), 839094405448, 5), 64, 80, 0, 0);
+    // no slot is left, and the frame is less than none
+    let b60: i64 = agc_slots(b27, 60, nb_le(nb_le(nb_le(nb_le(string_new(), 1089241416, 7), 72057593644026184, 7), 72057593644026696, 7), 839094405448, 5), nb_le(nb_le(nb_le(nb_le(string_new(), 72057593784992072, 7), 8396559, 7), 8396559, 7), 839094405448, 5), 64, -16, 0, 0);
+    // no slot is left, and no frame
+    let b61: i64 = agc_slots(b60, 61, nb_le(nb_le(nb_le(nb_le(string_new(), 1089241416, 7), 72057593644026184, 7), 72057593644026696, 7), 839094405448, 5), nb_le(nb_le(nb_le(nb_le(string_new(), 15499592, 7), 8396559, 7), 8396559, 7), 839094405448, 5), 64, 0, 0, 2);
+    // a jump into an instruction
+    let b28: i64 = agc_slots(b61, 28, nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 1089241416, 7), 20266198323266575, 7), 20547673298339209, 7), 20547673298341259, 7), 3277712521, 4), nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 283935048, 7), 20266198323266575, 7), 20547673299387785, 7), 20547673299389835, 7), 3277712521, 4), 64, 16, 0, 0);
+    // a jump out of the function
+    let b29: i64 = agc_slots(b28, 29, nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 1089241416, 7), 20266198382183439, 7), 20547673298339209, 7), 20547673298341259, 7), 3277712521, 4), nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 283935048, 7), 20266198382183439, 7), 20547673299387785, 7), 20547673299389835, 7), 3277712521, 4), 64, 16, 0, 0);
+    // the address of a slot
+    let b30: i64 = agc_slots(b29, 30, nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 1089241416, 7), 72057593644026184, 7), 72057593644026696, 7), 39838917944249672, 7), 39841117365075928, 7), 66579041129332696, 7), 50013, 2), nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 283935048, 7), 72057593912461640, 7), 72057593912462152, 7), 39838917944249672, 7), 39841117365075960, 7), 66579041129332728, 7), 50013, 2), 64, 16, 0, 0);
+    // a part of a slot is written
+    let b31: i64 = agc_slots(b30, 31, nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 1089241416, 7), 72057593644026184, 7), 72057593644026696, 7), 60954215742719368, 7), 60954224334209023, 7), 26437247213502463, 7), 195, 1), nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 283935048, 7), 72057593912461640, 7), 72057593912462152, 7), 69961414997460360, 7), 69961423588950015, 7), 26437247213502463, 7), 195, 1), 64, 16, 0, 0);
+    // 16 bytes are read
+    let b32: i64 = agc_slots(b31, 32, nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 1089241416, 7), 72057593644026184, 7), 72057593644026696, 7), 72057493192707942, 7), 72057424613820671, 7), 72057424613951743, 7), 214808167794943, 6), nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 283935048, 7), 72057593912461640, 7), 72057593912462152, 7), 72057493192707942, 7), 72057562052774143, 7), 72057562052905215, 7), 214808167794943, 6), 64, 16, 0, 0);
+    // a slot is added to
+    let b33: i64 = agc_slots(b32, 33, nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 1089241416, 7), 72057593644026184, 7), 72057593644026696, 7), 72057593643991368, 7), 72057593376115016, 7), 72057593376115528, 7), 839094405448, 5), nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 283935048, 7), 72057593912461640, 7), 72057593912462152, 7), 72057593643991368, 7), 72057593912985928, 7), 72057593912986440, 7), 839094405448, 5), 64, 16, 0, 0);
+    // a number goes into a slot
+    let b34: i64 = agc_slots(b33, 34, nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 1089241416, 7), 72057593644026184, 7), 72057593644026696, 7), 72057593644042056, 7), 39838914046853127, 7), 39841117365075928, 7), 66579041129332696, 7), 50013, 2), nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 283935048, 7), 72057593912461640, 7), 72057593912462152, 7), 72057593644042056, 7), 39838914046853127, 7), 39841117365075960, 7), 66579041129332728, 7), 50013, 2), 64, 16, 0, 0);
+    b34
+}
+
+pub fn agc_shared_3(bad: i64) -> i64 {
+    // rbp as a value
+    let b35: i64 = agc_slots(bad, 35, nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 1089241416, 7), 72057593644026184, 7), 72057593644026696, 7), 60954215742802248, 7), 60954224334209023, 7), 26437247213502463, 7), 195, 1), nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 283935048, 7), 72057593912461640, 7), 72057593912462152, 7), 69961414997543240, 7), 69961423588950015, 7), 26437247213502463, 7), 195, 1), 64, 16, 0, 0);
+    // rsp as a value
+    let b36: i64 = agc_slots(b35, 36, nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 1089241416, 7), 72057593644026184, 7), 72057593644026696, 7), 60954215742277960, 7), 60954224334209023, 7), 26437247213502463, 7), 195, 1), nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 283935048, 7), 72057593912461640, 7), 72057593912462152, 7), 69961414997018952, 7), 69961423588950015, 7), 26437247213502463, 7), 195, 1), 64, 16, 0, 0);
+    // memory from rsp
+    let b37: i64 = agc_slots(b36, 37, nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 1089241416, 7), 72057593644026184, 7), 72057593644026696, 7), 39838914651130696, 7), 39841117365075928, 7), 66579041129332696, 7), 50013, 2), nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 283935048, 7), 72057593912461640, 7), 72057593912462152, 7), 39838914651130696, 7), 39841117365075960, 7), 66579041129332728, 7), 50013, 2), 64, 16, 0, 0);
+    // a slot with an index
+    let b38: i64 = agc_slots(b37, 38, nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 1089241416, 7), 72057593644026184, 7), 72057593644026696, 7), 38642236522793800, 7), 39205286111598733, 7), 38642336158177421, 7), 12803564, 3), nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 283935048, 7), 72057593912461640, 7), 72057593912462152, 7), 38642236522793800, 7), 39205286111606925, 7), 38642336158185613, 7), 12803564, 3), 64, 16, 0, 0);
+    // rbp gets a value
+    let b39: i64 = agc_slots(b38, 39, nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 1089241416, 7), 72057593644026184, 7), 72057593644026696, 7), 60954215740442952, 7), 60954224334209023, 7), 26437247213502463, 7), 195, 1), nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 283935048, 7), 72057593912461640, 7), 72057593912462152, 7), 69961414995183944, 7), 69961423588950015, 7), 26437247213502463, 7), 195, 1), 64, 16, 0, 0);
+    // push of rbp
+    let b40: i64 = agc_slots(b39, 40, nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 1089241416, 7), 72057593644026184, 7), 72057593644026696, 7), 72057424613820501, 7), 72057424613951743, 7), 214808167794943, 6), nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 283935048, 7), 72057593912461640, 7), 72057593912462152, 7), 72057562052773973, 7), 72057562052905215, 7), 214808167794943, 6), 64, 16, 0, 0);
+    // a jump by a register
+    let b41: i64 = agc_slots(b40, 41, nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 1089241416, 7), 72057593644026184, 7), 72057593644026696, 7), 72014221466460415, 7), 72014221500022783, 7), 54990890955505663, 7), nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 283935048, 7), 72057593912461640, 7), 72057593912462152, 7), 72049405838549247, 7), 72049405872111615, 7), 54990890955505663, 7), 64, 16, 0, 0);
+    // an instruction that nobody knows
+    let b42: i64 = agc_slots(b41, 42, nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 1089241416, 7), 72057593644026184, 7), 72057593644026696, 7), 72057424613820660, 7), 72057424613951743, 7), 214808167794943, 6), nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 283935048, 7), 72057593912461640, 7), 72057593912462152, 7), 72057562052774132, 7), 72057562052905215, 7), 214808167794943, 6), 64, 16, 0, 0);
+    // a slot that is not on 8 bytes
+    let b43: i64 = agc_slots(b42, 43, nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 1089241416, 7), 72057593644026184, 7), 72057593644026696, 7), 72057593711135560, 7), 72057593376115016, 7), 72057593376115528, 7), 839094405448, 5), nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 283935048, 7), 72057593912461640, 7), 72057593912462152, 7), 72057593711135560, 7), 72057593912985928, 7), 72057593912986440, 7), 839094405448, 5), 64, 16, 0, 0);
+    // the caller of the caller
+    let b44: i64 = agc_slots(b43, 44, nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 1089241416, 7), 72057593644026184, 7), 72057593644026696, 7), 277186888, 7), 72057593376115016, 7), 72057593376115528, 7), 839094405448, 5), nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 283935048, 7), 72057593912461640, 7), 72057593912462152, 7), 277186888, 7), 72057593912985928, 7), 72057593912986440, 7), 839094405448, 5), 64, 16, 0, 0);
+    // leave in front of the end
+    let b45: i64 = agc_slots(b44, 45, nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 1089241416, 7), 72057593644026184, 7), 72057593644026696, 7), 72057424613820617, 7), 72057424613951743, 7), 214808167794943, 6), nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 283935048, 7), 72057593912461640, 7), 72057593912462152, 7), 72057562052774089, 7), 72057562052905215, 7), 214808167794943, 6), 64, 16, 0, 0);
+    // a block goes below the values
+    let b50: i64 = agc_slots(b45, 50, nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 1089241416, 7), 72057593912461640, 7), 44174961838408, 7), 72005391013642240, 7), 72023017559490559, 7), 72049440231849983, 7), 54990890955505663, 7), nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 552370504, 7), 72057593912461640, 7), 35378868816200, 7), 72040575385731072, 7), 72031813652512767, 7), 72049440231849983, 7), 54990890955505663, 7), 64, 32, agc_block(3, 2, 0), 1);
+    b50
+}
+
+pub fn agc_shared_4(bad: i64) -> i64 {
+    // its first word goes another way
+    let b51: i64 = agc_slots(bad, 51, nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 1089241416, 7), 72057593912461640, 7), 44174961838408, 7), 72005391013642240, 7), 72023017559490559, 7), 72049440231849983, 7), 54990890955505663, 7), nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 552370504, 7), 72057593912461640, 7), 35378868816200, 7), 72040575385731072, 7), 72023017559490559, 7), 72049440231849983, 7), 54990890955505663, 7), 64, 32, agc_block(3, 2, 0), 0);
+    // its first word is the place of a value
+    let b52: i64 = agc_slots(b51, 52, nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 1089241416, 7), 72057593912461640, 7), 44174961838408, 7), 72005391013642240, 7), 72023017559490559, 7), 72049440231849983, 7), 54990890955505663, 7), nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 552370504, 7), 72057593778243912, 7), 26582775793992, 7), 72049371478753280, 7), 72040609745534975, 7), 72040644138827775, 7), 54990890955505663, 7), 64, 32, agc_block(3, 2, 0), 0);
+    // the lowering names no block
+    let b53: i64 = agc_slots(b52, 53, nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 1089241416, 7), 72057593912461640, 7), 44174961838408, 7), 72005391013642240, 7), 72023017559490559, 7), 72049440231849983, 7), 54990890955505663, 7), nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 552370504, 7), 72057593912461640, 7), 35378868816200, 7), 72040575385731072, 7), 72031813652512767, 7), 72049440231849983, 7), 54990890955505663, 7), 64, 32, 0, 0);
+    // the lowering names two sizes
+    let b54: i64 = agc_slots(b53, 54, nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 1089241416, 7), 72057593912461640, 7), 44174961838408, 7), 72005391013642240, 7), 72023017559490559, 7), 72049440231849983, 7), 54990890955505663, 7), nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 552370504, 7), 72057593912461640, 7), 35378868816200, 7), 72040575385731072, 7), 72031813652512767, 7), 72049440231849983, 7), 54990890955505663, 7), 64, 32, agc_block(3, 2, agc_block(2, 3, 0)), 0);
+    // two blocks with places of their own
+    let b55: i64 = agc_slots(b54, 55, nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 1357676872, 7), 26582775793992, 7), 72022983199686656, 7), 12746537524854783, 7), 37587114233167920, 7), 39841117365075912, 7), 39841117365075936, 7), 66579041129332680, 7), 50013, 2), nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 820805960, 7), 35378868816200, 7), 72049371478753280, 7), 12746537524854783, 7), 37587114233167920, 7), 39841117365075952, 7), 39841117365075960, 7), 66579041129332720, 7), 50013, 2), 80, 48, agc_block(4, 2, agc_block(1, 2, 0)), 1);
+    // two blocks with one place in common
+    let b56: i64 = agc_slots(b55, 56, nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 1357676872, 7), 26582775793992, 7), 72022983199686656, 7), 12746537524854783, 7), 37587114233167920, 7), 39841117365075912, 7), 39841117365075936, 7), 66579041129332680, 7), 50013, 2), nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 820805960, 7), 35378868816200, 7), 72049371478753280, 7), 12746537524854783, 7), 37587114233167912, 7), 39841117365075952, 7), 39841117365075960, 7), 66579041129332720, 7), 50013, 2), 80, 48, agc_block(4, 2, agc_block(1, 2, 0)), 0);
+    // the store into a word of a block went
+    let b57: i64 = agc_slots(b56, 57, nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 1089241416, 7), 72057593510332744, 7), 44174961838408, 7), 72005391013642240, 7), 72005459766738943, 7), 54990890955505663, 7), nb_le(nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 552370504, 7), 8396559, 7), 26582775793992, 7), 72049371478753280, 7), 72049440231849983, 7), 54990890955505663, 7), 64, 32, agc_block(3, 2, 0), 0);
+    b57
+}
+
+pub fn agc_written_0(bad: i64) -> i64 {
+    // cvttsd2si rax,xmm0
+    let b100: i64 = agc_write(bad, 100, 825372920050, 5, 0);
+    // mul rcx
+    let b101: i64 = agc_write(b100, 101, 14808904, 3, 0);
+    // idiv rcx
+    let b102: i64 = agc_write(b101, 102, 16381768, 3, 0);
+    // shl rax,3
+    let b103: i64 = agc_write(b102, 103, 65061192, 4, 0);
+    // sar rax,cl
+    let b104: i64 = agc_write(b103, 104, 16307016, 3, 0);
+    // imul rax,rcx
+    let b105: i64 = agc_write(b104, 105, 3249475400, 4, 0);
+    // imul rax,rcx,24
+    let b106: i64 = agc_write(b105, 106, 415329096, 4, 0);
+    // movzx eax,cl
+    let b107: i64 = agc_write(b106, 107, 12695055, 3, 0);
+    // movsx rax,cl
+    let b108: i64 = agc_write(b107, 108, 3250458440, 4, 0);
+    // movsxd rax,ecx
+    let b109: i64 = agc_write(b108, 109, 12673864, 3, 0);
+    // add rax,rcx
+    let b110: i64 = agc_write(b109, 110, 13107528, 3, 0);
+    // add rax,[rcx]
+    let b111: i64 = agc_write(b110, 111, 66376, 3, 0);
+    b111
+}
+
+pub fn agc_written_1(bad: i64) -> i64 {
+    // add rax,5
+    let b112: i64 = agc_write(bad, 112, 96502600, 4, 0);
+    // and rax,0x12345
+    let b113: i64 = agc_write(b112, 113, 4886701384, 6, 0);
+    // sete al
+    let b114: i64 = agc_write(b113, 114, 12620815, 3, 0);
+    // sete ah
+    let b115: i64 = agc_write(b114, 115, 12882959, 3, 0);
+    // movq rax,xmm0
+    let b116: i64 = agc_write(b115, 116, 826748651622, 5, 0);
+    // pop rax
+    let b117: i64 = agc_write(b116, 117, 88, 1, 0);
+    // cmovne rax,rcx
+    let b118: i64 = agc_write(b117, 118, 3242528584, 4, 0);
+    // mov eax,5
+    let b119: i64 = agc_write(b118, 119, 1464, 5, 0);
+    // mov rax,[rcx]
+    let b121: i64 = agc_write(b119, 121, 101192, 3, 0);
+    // mov al,cl
+    let b122: i64 = agc_write(b121, 122, 51336, 2, 0);
+    // lea rax,[rcx+8]
+    let b123: i64 = agc_write(b122, 123, 138513736, 4, 0);
+    // call .+5
+    let b124: i64 = agc_write(b123, 124, 232, 5, 0);
+    b124
+}
+
+pub fn agc_written_2(bad: i64) -> i64 {
+    // call [r11]
+    let b125: i64 = agc_write(bad, 125, 1310529, 3, 0);
+    // xchg rcx,rax
+    let b126: i64 = agc_write(b125, 126, 37192, 2, 0);
+    // xchg rax,rdx
+    let b127: i64 = agc_write(b126, 127, 37448, 2, 0);
+    // neg rax
+    let b128: i64 = agc_write(b127, 128, 14219080, 3, 0);
+    // not rax
+    let b129: i64 = agc_write(b128, 129, 13694792, 3, 0);
+    // inc rax
+    let b130: i64 = agc_write(b129, 130, 12648264, 3, 0);
+    // dec eax
+    let b131: i64 = agc_write(b130, 131, 51455, 2, 0);
+    // xor eax,eax
+    let b132: i64 = agc_write(b131, 132, 49201, 2, 0);
+    // syscall
+    let b133: i64 = agc_write(b132, 133, 1295, 2, 0);
+    // rdtsc
+    let b134: i64 = agc_write(b133, 134, 12559, 2, 0);
+    // bsr rax,rcx
+    let b135: i64 = agc_write(b134, 135, 3250392904, 4, 0);
+    // btc rax,3
+    let b136: i64 = agc_write(b135, 136, 17057845064, 5, 0);
+    b136
+}
+
+pub fn agc_written_3(bad: i64) -> i64 {
+    // shld rax,rcx,cl
+    let b137: i64 = agc_write(bad, 137, 3366260552, 4, 0);
+    // movmskpd eax,xmm0
+    let b138: i64 = agc_write(b137, 138, 3226472294, 4, 0);
+    // mov rax,rcx
+    let b139: i64 = agc_write(b138, 139, 13142344, 3, 0);
+    // cmp rax,rcx
+    let b140: i64 = agc_write(b139, 140, 13121864, 3, 1);
+    // cmp rax,5
+    let b141: i64 = agc_write(b140, 141, 100172616, 4, 1);
+    // test rax,rax
+    let b142: i64 = agc_write(b141, 142, 12617032, 3, 1);
+    // mov [rcx],rax
+    let b143: i64 = agc_write(b142, 143, 100680, 3, 1);
+    // mov [rcx],al
+    let b144: i64 = agc_write(b143, 144, 392, 2, 1);
+    // add rcx,rax
+    let b145: i64 = agc_write(b144, 145, 12648776, 3, 1);
+    // add [rcx],rax
+    let b146: i64 = agc_write(b145, 146, 65864, 3, 1);
+    // ucomisd xmm0,xmm1
+    let b147: i64 = agc_write(b146, 147, 3241021286, 4, 1);
+    // movq xmm0,rax
+    let b148: i64 = agc_write(b147, 148, 826480216166, 5, 1);
+    b148
+}
+
+pub fn agc_written_4(bad: i64) -> i64 {
+    // cvtsi2sd xmm0,rax
+    let b149: i64 = agc_write(bad, 149, 825339365618, 5, 1);
+    // push rax
+    let b150: i64 = agc_write(b149, 150, 80, 1, 1);
+    // nop
+    let b151: i64 = agc_write(b150, 151, 144, 1, 1);
+    // bt rax,3
+    let b152: i64 = agc_write(b151, 152, 16655191880, 5, 1);
+    // sete [rcx]
+    let b153: i64 = agc_write(b152, 153, 103439, 3, 1);
+    // movsd [rcx],xmm0
+    let b154: i64 = agc_write(b153, 154, 17895410, 4, 1);
+    // xchg r8,rcx
+    let b155: i64 = agc_write(b154, 155, 13141833, 3, 1);
+    // cqo
+    let b156: i64 = agc_write(b155, 156, 39240, 2, 1);
+    // mov cl,al
+    let b157: i64 = agc_write(b156, 157, 49544, 2, 1);
+    // mov ah,cl
+    let b158: i64 = agc_write(b157, 158, 52360, 2, 0);
+    // ud2
+    let b159: i64 = agc_write(b158, 159, 2831, 2, 0);
+    b159
+}
+
+pub fn agc_short_0(bad: i64) -> i64 {
+    // an offset and a constant of 8 bits
+    let b200: i64 = agc_pack(bad, 200, nb_le(nb_le(nb_le(string_new(), 72057593912462152, 7), 96567624, 7), 195, 1), nb_le(nb_le(string_new(), 54469019931347784, 7), 49925, 2), 1);
+    // another offset
+    let b201: i64 = agc_pack(b200, 201, nb_le(nb_le(string_new(), 72057593912462152, 7), 195, 1), nb_le(string_new(), 841549712200, 5), 0);
+    // 128 as 8 bits is -128
+    let b202: i64 = agc_pack(b201, 202, nb_le(nb_le(string_new(), 2160165192, 7), 195, 1), nb_le(string_new(), 839678788424, 5), 0);
+    // -136 as 8 bits is 120
+    let b203: i64 = agc_pack(b202, 203, nb_le(nb_le(string_new(), 72057591764978504, 7), 195, 1), nb_le(string_new(), 839536446280, 5), 0);
+    // the exit of a function
+    let b204: i64 = agc_pack(b203, 204, nb_le(string_new(), 839094405448, 5), nb_le(string_new(), 50121, 2), 1);
+    // a compare with 0
+    let b205: i64 = agc_pack(b204, 205, nb_le(string_new(), 837534909257, 5), nb_le(string_new(), 3284174157, 4), 1);
+    // test has another register
+    let b206: i64 = agc_pack(b205, 206, nb_le(string_new(), 837534909257, 5), nb_le(string_new(), 3284763981, 4), 0);
+    // test has two registers
+    let b207: i64 = agc_pack(b206, 207, nb_le(string_new(), 837534909257, 5), nb_le(string_new(), 3284174153, 4), 0);
+    // test has 32 bits
+    let b208: i64 = agc_pack(b207, 208, nb_le(string_new(), 837534909257, 5), nb_le(string_new(), 3284174149, 4), 0);
+    // an or with 0 is no compare
+    let b209: i64 = agc_pack(b208, 209, nb_le(string_new(), 837531829064, 5), nb_le(string_new(), 3284763976, 4), 0);
+    // a compare with 1 is none with 0
+    let b210: i64 = agc_pack(b209, 210, nb_le(string_new(), 837551752008, 5), nb_le(string_new(), 3284763976, 4), 0);
+    // zero by xor
+    let b211: i64 = agc_pack(b210, 211, nb_le(string_new(), 3284742472, 4), nb_le(string_new(), 12831025, 3), 1);
+    b211
+}
+
+pub fn agc_short_1(bad: i64) -> i64 {
+    // an xor of two registers
+    let b212: i64 = agc_pack(bad, 212, nb_le(string_new(), 3284218184, 4), nb_le(string_new(), 12831025, 3), 0);
+    // a constant of 32 bits
+    let b213: i64 = agc_pack(b212, 213, nb_le(nb_le(string_new(), 20015998351433, 7), 3271557120, 4), nb_le(string_new(), 54907636456929345, 7), 1);
+    // a constant below 0
+    let b214: i64 = agc_pack(b213, 214, nb_le(nb_le(string_new(), 72057594037909576, 7), 3288334335, 4), nb_le(string_new(), 215504279044024, 6), 0);
+    // a constant in another register
+    let b215: i64 = agc_pack(b214, 215, nb_le(nb_le(string_new(), 20015998351433, 7), 3271557120, 4), nb_le(string_new(), 214482954909880, 6), 0);
+    // cqo went
+    let b216: i64 = agc_pack(b215, 216, nb_le(string_new(), 215063118514504, 6), nb_le(string_new(), 3284699464, 4), 0);
+    // a nop with an operand went
+    let b217: i64 = agc_pack(b216, 217, nb_le(nb_le(string_new(), 8396559, 7), 3284699464, 4), nb_le(string_new(), 3284699464, 4), 1);
+    // an instruction more
+    let b218: i64 = agc_pack(b217, 218, nb_le(string_new(), 3284699464, 4), nb_le(string_new(), 55108112415754568, 7), 0);
+    // the last instruction is missing
+    let b219: i64 = agc_pack(b218, 219, nb_le(string_new(), 3284699464, 4), nb_le(string_new(), 13142344, 3), 0);
+    // a jump over one instruction
+    let b220: i64 = agc_pack(b219, 220, nb_le(nb_le(string_new(), 20266198323397647, 7), 12830857, 3), nb_le(string_new(), 215266064073588, 6), 1);
+    // the opposite condition
+    let b221: i64 = agc_pack(b220, 221, nb_le(nb_le(string_new(), 20266198323397647, 7), 12830857, 3), nb_le(string_new(), 215266064073589, 6), 0);
+    // a jump to another place
+    let b222: i64 = agc_pack(b221, 222, nb_le(nb_le(string_new(), 20266198323397647, 7), 12830857, 3), nb_le(string_new(), 215266064072820, 6), 0);
+    // a jump without a condition
+    let b223: i64 = agc_pack(b222, 223, nb_le(nb_le(string_new(), 20266198323397647, 7), 12830857, 3), nb_le(string_new(), 215266064073707, 6), 0);
+    b223
+}
+
+pub fn agc_short_2(bad: i64) -> i64 {
+    // a call that the list does not have
+    let b224: i64 = agc_pack(bad, 224, nb_le(string_new(), 214404767416552, 6), nb_le(string_new(), 214404767416552, 6), 0);
+    // the flags behind a zero by xor: add rax,rdx
+    let b230: i64 = agc_pack(b224, 230, nb_le(nb_le(string_new(), 47432, 7), 55116324380082176, 7), nb_le(string_new(), 215298142161201, 6), 1);
+    // the flags behind a zero by xor: test rax,rax
+    let b231: i64 = agc_pack(b230, 231, nb_le(nb_le(string_new(), 47432, 7), 55099299129720832, 7), nb_le(string_new(), 215231637276977, 6), 1);
+    // the flags behind a zero by xor: neg rax
+    let b232: i64 = agc_pack(b231, 232, nb_le(nb_le(string_new(), 47432, 7), 55126177035059200, 7), nb_le(string_new(), 215336629094705, 6), 1);
+    // the flags behind a zero by xor: ucomisd xmm0,xmm1
+    let b233: i64 = agc_pack(b232, 233, nb_le(nb_le(nb_le(string_new(), 47432, 7), 54375314175819776, 7), 195, 1), nb_le(string_new(), 55100024029628721, 7), 1);
+    // the flags behind a zero by xor: mov rax,rdx; cmp rax,5
+    let b234: i64 = agc_pack(b233, 234, nb_le(nb_le(nb_le(string_new(), 47432, 7), 20495486360223744, 7), 3271948419, 4), nb_le(nb_le(string_new(), 36953282442742065, 7), 12781048, 3), 1);
+    // the flags behind a zero by xor: imul rax,rdx; shl rax,3; sub rax,rdx
+    let b235: i64 = agc_pack(b234, 235, nb_le(nb_le(nb_le(nb_le(string_new(), 47432, 7), 54798625649197056, 7), 58592184435261768, 7), 195, 1), nb_le(nb_le(string_new(), 20480255454660913, 7), 55116496179028161, 7), 1);
+    // the flags behind a zero by xor: adc rax,rdx
+    let b236: i64 = agc_pack(b235, 236, nb_le(nb_le(string_new(), 47432, 7), 55116393099558912, 7), nb_le(string_new(), 215298410596657, 6), 0);
+    // the flags behind a zero by xor: sbb rax,5
+    let b237: i64 = agc_pack(b236, 237, nb_le(nb_le(nb_le(string_new(), 47432, 7), 1645433243828224, 7), 195, 1), nb_le(string_new(), 54894047932238129, 7), 0);
+    // the flags behind a zero by xor: sete al
+    let b238: i64 = agc_pack(b237, 238, nb_le(nb_le(string_new(), 47432, 7), 55099362597928960, 7), nb_le(string_new(), 215231885199665, 6), 0);
+    // the flags behind a zero by xor: cmove rax,rdx
+    let b239: i64 = agc_pack(b238, 239, nb_le(nb_le(nb_le(string_new(), 47432, 7), 54680977905025024, 7), 195, 1), nb_le(string_new(), 55101218028570929, 7), 0);
+    // the flags behind a zero by xor: je .+2; add rax,rdx
+    let b240: i64 = agc_pack(b239, 240, nb_le(nb_le(nb_le(string_new(), 47432, 7), 360641760067584, 7), 50128, 2), nb_le(nb_le(string_new(), 58548203912743217, 7), 195, 1), 0);
+    b240
+}
+
+pub fn agc_short_3(bad: i64) -> i64 {
+    // the flags behind a zero by xor: jmp .+2; add rax,rdx
+    let b241: i64 = agc_pack(bad, 241, nb_le(nb_le(nb_le(string_new(), 47432, 7), 360643756556288, 7), 50128, 2), nb_le(nb_le(string_new(), 58548203920542001, 7), 195, 1), 0);
+    // the flags behind a zero by xor: rcl rax,1
+    let b242: i64 = agc_pack(b241, 242, nb_le(nb_le(string_new(), 47432, 7), 55117217733279744, 7), nb_le(string_new(), 215301631822129, 6), 0);
+    // the flags behind a zero by xor: inc rax
+    let b243: i64 = agc_pack(b242, 243, nb_le(nb_le(string_new(), 47432, 7), 55099823115730944, 7), nb_le(string_new(), 215233684097329, 6), 0);
+    // the flags behind a zero by xor: shl rax,cl
+    let b244: i64 = agc_pack(b243, 244, nb_le(nb_le(string_new(), 47432, 7), 55134818509258752, 7), nb_le(string_new(), 215370384853297, 6), 0);
+    // the flags behind a zero by xor: not rax
+    let b245: i64 = agc_pack(b244, 245, nb_le(nb_le(string_new(), 47432, 7), 55117380942036992, 7), nb_le(string_new(), 215302269356337, 6), 0);
+    // the flags behind a zero by xor: mov rax,rdx
+    let b246: i64 = agc_pack(b245, 246, nb_le(nb_le(string_new(), 47432, 7), 55116908495634432, 7), nb_le(string_new(), 215300423862577, 6), 0);
+    // the flags behind a zero by xor: ud2
+    let b247: i64 = agc_pack(b246, 247, nb_le(nb_le(string_new(), 47432, 7), 214452263714816, 6), nb_le(string_new(), 837704206641, 5), 0);
+    // the flags behind a zero by xor: syscall; add rax,rdx
+    let b248: i64 = agc_pack(b247, 248, nb_le(nb_le(nb_le(string_new(), 47432, 7), 360661540405248, 7), 50128, 2), nb_le(nb_le(string_new(), 58548203990010161, 7), 195, 1), 0);
+    // the flags behind a zero by xor: bt rax,3; add rax,rdx
+    let b249: i64 = agc_pack(b248, 249, nb_le(nb_le(nb_le(string_new(), 47432, 7), 63254969578422272, 7), 841008367619, 5), nb_le(nb_le(string_new(), 1091514655099185, 7), 3285188936, 4), 1);
+    b249
+}
+
+// The frame of a page and more: a jump to the 45 bytes behind the function. Each bit of them counts.
+pub fn agc_large(bad: i64) -> i64 {
+    if bad != 0 {
+        return bad;
+    }
+    let old: String = nb_le(nb_le(nb_le(nb_le(string_new(), 137454453064, 7), 72057457144596808, 7), 72057457145121608, 7), 839094405448, 5);
+    let same: String = nb_le(nb_le(nb_le(nb_le(string_new(), 137454453064, 7), 72057457144596808, 7), 72057457145121608, 7), 839094405448, 5);
+    let n: i64 = string_len(old);
+    let new: String = nb_frame_probe(same, 0, 8192);
+    if nbag_right(string_addr(old), new, 0, n, 8192, 8192, 0) != 1 {
+        return agc_say(240);
+    }
+    agc_flips(241, string_addr(new), string_len(new), string_addr(old), n, 8192, 8192, 0)
+}
+// The list of the calls: the short code has its call at the place that the row names, and one byte beside it is wrong.
+pub fn agc_called(bad: i64) -> i64 {
+    if bad != 0 {
+        return bad;
+    }
+    let old: String = nb_le(nb_le(string_new(), 72057593912462152, 7), 214404767416552, 6);
+    let new: String = nb_le(nb_le(string_new(), 1000597719880, 7), 12779520, 3);
+    let rows: i64 = __mind_alloc(24);
+    let place: i64 = __mind_alloc(8);
+    __mind_store_i64(place, 8);
+    __mind_store_i64(rows, 5);
+    if nbsx_right(string_addr(old), string_len(old), string_addr(new), string_len(new), rows, 0, 1, place) != 1 {
+        return agc_say(242);
+    }
+    __mind_store_i64(rows, 6);
+    if nbsx_right(string_addr(old), string_len(old), string_addr(new), string_len(new), rows, 0, 1, place) != 0 {
+        return agc_say(243);
+    }
+    0
+}
+
+pub fn main() -> i64 {
+    agc_called(agc_large(agc_short_3(agc_short_2(agc_short_1(agc_short_0(agc_written_4(agc_written_3(agc_written_2(agc_written_1(agc_written_0(agc_shared_4(agc_shared_3(agc_shared_2(agc_shared_1(agc_shared_0(0))))))))))))))))
+}
