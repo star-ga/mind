@@ -55,6 +55,18 @@ fn functions<'m>(items: &'m [Node], out: &mut BTreeMap<&'m str, &'m FnDefData>) 
     }
 }
 
+/// The built-in calls beside those of `is_write` that write, end the process or start one.
+const LEAVE: [&str; 8] = [
+    "__mind_nerve_rt_exit",
+    "__mind_nerve_rt_write_stderr",
+    "__mind_nerve_rt_write_stdout",
+    "__mind_sys_dup2",
+    "__mind_sys_execveat",
+    "__mind_sys_exit_group",
+    "__mind_sys_fork",
+    "__mind_sys_kill",
+];
+
 /// A function by its module (`""` for the file) and its name.
 type Key = (String, String);
 
@@ -110,8 +122,8 @@ impl<'m> Known<'m> {
         }
         let (home, name) = (key.0.as_str(), key.1.as_str());
         let body: &[Node] = match home {
-            "" => self.of_file.get(name).map_or(&[], |f| &f.body),
-            _ => of_std::function(&self.std, name, home).map_or(&[], |(_, f)| &f.body),
+            "" => self.of_file.get(name).map_or(&[], |f| f.body.as_slice()),
+            _ => of_std::function(&self.std, name, home).map_or(&[], |(_, f)| f.body.as_slice()),
         };
         let (mut own, mut calls) = (Acts::default(), Vec::new());
         for node in body {
@@ -165,7 +177,7 @@ impl<'m> Known<'m> {
 
     fn call(&self, callee: &str, home: &str, calls: &mut Vec<Key>) -> Acts {
         let (of, name) = callee.rsplit_once(['.', ':']).unwrap_or(("", callee));
-        let other = self.modules.contains(&of);
+        let other = self.modules.contains(&of.rsplit('.').next().unwrap_or(of));
         let found = (!other).then(|| self.declared(name, home)).flatten();
         if let Some(key) = found {
             calls.push(key);
@@ -174,7 +186,7 @@ impl<'m> Known<'m> {
         // A variant with a value: `Some(x)`, `E::V(x)`. No function has the name.
         let variant = !other && name.starts_with(char::is_uppercase);
         let quiet = variant || is_builtin_fn(name) || crate::number_fns::find(callee).is_some();
-        if other || is_name(name) || is_write(name) || !quiet {
+        if other || is_name(name) || is_write(name) || !quiet || LEAVE.contains(&name) {
             Acts::WRITES
         } else if name == "__mind_argv" {
             Acts::STOPS
@@ -189,10 +201,18 @@ impl<'m> Known<'m> {
             if self.modules.contains(&name.as_str()) {
                 return Acts::WRITES;
             }
+            // `io.print_bytes(..)`: a function of std behind the name of its module.
+            if self
+                .std
+                .iter()
+                .any(|m| m.strip_prefix("std.") == Some(name))
+            {
+                calls.extend(self.declared(method, home));
+            }
         }
         if home.is_empty() {
             let ends = |name: &str| name.strip_suffix(method).is_some_and(|t| t.ends_with('_'));
-            let named = self.of_file.keys().filter(|n| **n == method || ends(n));
+            let named = self.of_file.keys().filter(|n| **n == method || ends(**n));
             calls.extend(named.map(|name| (String::new(), name.to_string())));
         }
         for kind in ["string", "vec", "map"] {
@@ -200,6 +220,7 @@ impl<'m> Known<'m> {
         }
         match method {
             "unwrap" | "unwrap_err" | "expect" => Acts::STOPS,
+            _ if is_write(method) => Acts::WRITES,
             _ => Acts::default(),
         }
     }
