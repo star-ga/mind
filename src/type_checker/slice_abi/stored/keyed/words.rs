@@ -6,6 +6,7 @@
 //! collection as a word (`map_key_at`, `vec_get`), and release 0.10.8 built a program that hands
 //! such a word back to a map. That program builds with a warning until release 0.11.
 
+use super::super::calls::std_fn;
 use super::super::types::{Ty, is_float};
 use super::Stores;
 use crate::ast::{Literal, Node, TypeAnn};
@@ -68,9 +69,15 @@ fn holds_a_word(found: &Ty) -> bool {
     }
 }
 
+/// The functions of std that give a length.
+const LENGTHS: [(&str, &str); 3] = [
+    ("std.vec", "vec_len"),
+    ("std.map", "map_len"),
+    ("std.string", "string_len"),
+];
+
 /// Whether the text of `arg` alone shows a number: a literal, a length, or a calculation of them.
 fn is_a_number(arg: &Node) -> bool {
-    let is_length = |name: &str| name == "len" || name.ends_with("_len");
     match arg {
         // A name is a literal of this tree, and it can hold a word.
         Node::Lit(Literal::Ident(_), _) => false,
@@ -78,8 +85,11 @@ fn is_a_number(arg: &Node) -> bool {
         Node::Paren(inner, _) => is_a_number(inner),
         Node::Neg { operand, .. } | Node::Not { operand, .. } => is_a_number(operand),
         Node::Binary { left, right, .. } => is_a_number(left) && is_a_number(right),
-        Node::MethodCall { method, .. } => is_length(method),
-        Node::Call { callee, .. } => is_length(callee),
+        Node::MethodCall { method, .. } => method == "len",
+        // A function of the program with such a name can give a word.
+        Node::Call { callee, span, .. } => LENGTHS
+            .iter()
+            .any(|(module, name)| std_fn(module, name, callee, *span)),
         _ => false,
     }
 }
