@@ -47,7 +47,7 @@ if [ "${1:-}" = "--self-test" ]; then
   # E holds evidence calls, the first one in F; S holds none. add FILE LINE: at the top of its first function. check FILE: two branch
   # words there, so the first two looks are red. gone NAME: a check in S, the first evidence call has another name. MANY: for a tenth call.
   add() { sed -i '0,/^pub fn .* -> i64 {$/s//&\n    '"$2"'/' "$1"; }; check() { add "$1" 'if 1 > 2 { return 0; }'; }
-  gone() { check "$S"; sed -i '0,/\bevidence_record(/s//'"$1"'(/' "$E"; }; MANY="$(printf 'if a > %d { return 0; } ' $(seq 400))"
+  gone() { check "$S"; sed -i '0,/\bevidence_record(/s//'"$1"'(/' "$E"; }; MANY="$(printf 'if a > %d { return 0; } ' $(seq 1000))"
   git clone -q --shared --no-hardlinks . "$T/tree" && g checkout -q --detach "$(git rev-parse HEAD)" && g rm -rq . ':!std' ':!scripts' ':!.arch-mind' || exit 1
   g for-each-ref --format='delete %(refname)' refs/heads | g update-ref --stdin || exit 1  # a run on main has a local main, a pull request has none
   commit "std alone, for speed"; START="$(g rev-parse HEAD)"; g update-ref refs/remotes/origin/main "$START"; release "$START"
