@@ -17,6 +17,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 #[cfg(any(feature = "cross-module-imports", test))]
 use std::collections::HashSet;
+use std::rc::Rc;
 
 use crate::ast::Span;
 
@@ -252,7 +253,7 @@ pub(super) fn const_lookup_keys(name: &str) -> (Vec<String>, Option<EvalError>) 
 /// checker resolves it: the owner's own definition first, then the unique
 /// export of one of the owner's imports. A name exported by two imports is an
 /// ambiguity and is refused, never resolved to either exporter.
-pub(super) fn owner_scoped_fn(callee: &str) -> Result<Option<UserFn>, EvalError> {
+pub(super) fn owner_scoped_fn(callee: &str) -> Result<Option<Rc<UserFn>>, EvalError> {
     let Some(owner) = current_owner() else {
         return Ok(None);
     };
