@@ -62,7 +62,7 @@ pub fn nbst_next(toks: Vec, p0: i64, want: i64) -> i64 {
     let mut on: i64 = 1;
     while on == 1 {
         let k: i64 = tok_kind(toks, p);
-        let step: i64 = nbst_step(k);
+        let step: i64 = nbst_bracket_step(k);
         if at_eof(toks, p) == 1 {
             on = 0;
         }
@@ -80,7 +80,7 @@ pub fn nbst_next(toks: Vec, p0: i64, want: i64) -> i64 {
     p
 }
 
-pub fn nbst_step(k: i64) -> i64 {
+pub fn nbst_bracket_step(k: i64) -> i64 {
     if (k == tk_lparen()) as i64 + (k == tk_lbracket()) as i64 + (k == tk_lt()) as i64 > 0 {
         return 1;
     }
