@@ -1401,7 +1401,7 @@ jobs:
       - name: Notes of the images of all programs (self_host_native_shadow_scope_smoke.py --notes)
         if: ${{ !cancelled() && matrix.part == 11 }}
         # The hash in each note is the one it says. The Rust reference is built one time for this step and the next.
-        run: python3 scripts/run_gate.py --min-asserted 6 examples/mindc_mind/self_host_native_shadow_scope_smoke.py --notes
+        run: python3 scripts/run_gate.py --min-asserted 7 examples/mindc_mind/self_host_native_shadow_scope_smoke.py --notes
 
       - name: Twin-emitter mic@3 differential fuzzer (mindfuzz_self_host.py)
         if: ${{ !cancelled() && matrix.part == 11 }}

@@ -16,6 +16,7 @@ import tempfile
 import time
 
 from _native_rows import _FULL, _OFF, VALUE_TABLES, WHOLE, exec_run, loop_run, rows_of
+from _selfhost_alloc_rows import FULL_LINE, is_full_source
 from _selfhost_identity import corpus_programs
 from _selfhost_sources import RawCompilerSourceError, self_mode_image
 from _stdlib_manifest import seed_blob
@@ -138,7 +139,8 @@ def stack_mark_controls() -> list[str]:
 # PROVEN.tsv holds the programs with a proven note by name. The list only grows: a name of it that is not proven now is red.
 PROVEN = _DATA / "note_class" / "PROVEN.tsv"
 TRACE_CONTROLS = (("control_value", "fn main() -> i64 { return 7; }\n"),
-                  ("control_call", "fn f(a: i64, b: i64) -> i64 { return a + b; } fn main() -> i64 { return f(3, 4); }\n"))
+                  ("control_call", "fn f(a: i64, b: i64) -> i64 { return a + b; } fn main() -> i64 { return f(3, 4); }\n"),
+                  ("control_full", FULL_LINE.decode() + "\nfn f(a: i64, b: i64) -> i64 { return a + b; } fn main() -> i64 { return f(5, 4); }\n"))
 # A comparison as a number behind an `if` that returns, or in a condition: the twin writes other trace bytes than the reference, so the image has to carry the hash of its source.
 SOURCE_CONTROLS = (("number_behind_an_if", "fn g(x: i64) -> i64 {\n    if x > 9 { return 1; }\n    return (x > 2) as i64;\n}\nfn main() -> i64 { return g(3); }\n"),
                    ("number_in_a_condition", "fn g(x: i64) -> i64 {\n    if (x > 2) as i64 == 1 { return 7; }\n    return 1;\n}\nfn main() -> i64 { return g(3); }\n"))
@@ -166,15 +168,17 @@ def equal_but_note(a: bytes, b: bytes) -> bool:
     return a[:at] + a[at + size:] == b[:at] + b[at + size:]
 
 
-def trace_verdict(note: tuple[int, bytes] | None, source: bytes, want: bytes | None) -> str:
-    """`source` is the text that the compiler read, `want` the digest of the reference, None when it gives none for the text."""
+def trace_verdict(note: tuple[int, bytes] | None, source: bytes, want: bytes | None, full: bool = False) -> str:
+    """`source` is the text that the compiler read, `want` the digest of the reference, None when it gives none for the text.
+    `full`: the note of a program with the line of level full is the SHA-256 of that digest and the line (nb_opt_note.mind)."""
+    holds = lambda digest: note[1] == (hashlib.sha256(digest + FULL_LINE).digest() if full else digest)  # noqa: E731
     if note is None:
         return "refused"
     if note[0] == 2:
-        return "source_note" if note[1] == hashlib.sha256(source).digest() else "OTHER_SOURCE"
+        return "source_note" if holds(hashlib.sha256(source).digest()) else "OTHER_SOURCE"
     if note[0] != 1 or want is None:
         return "NOT_COMPARED"
-    return "equal" if note[1] == want else "FALSE"
+    return "equal" if holds(want) else "FALSE"
 
 
 def trace_programs(root: pathlib.Path, generated) -> dict[str, str]:
@@ -247,7 +251,8 @@ def check_trace_rows(st, wd: pathlib.Path, generated=(), jobs: int = 4) -> int:
     traced = [i for i, n in enumerate(notes) if n and n[0] == 1]
     want = dict(zip(traced, seeded_digests(root, wd, [programs[i] for i in traced], jobs)))
     t2 = time.monotonic()
-    got = [trace_verdict(n, source, want.get(i)) for i, (source, n) in enumerate(read)]
+    full = [is_full_source(s) for s in names]
+    got = [trace_verdict(n, source, want.get(i), full[i]) for i, (source, n) in enumerate(read)]
     alone = sum(source[:len(blob)] != blob for source, _ in read)
     count, fails, proven = collections.Counter(got), 0, set()
     for i, (name, v) in enumerate(zip(names.values(), got)):
@@ -263,8 +268,8 @@ def check_trace_rows(st, wd: pathlib.Path, generated=(), jobs: int = 4) -> int:
             image = trace_image(st, blob + programs[i], len(blob))
             at = image.rindex(notes[i][1]) if image else 0
             planted = image[:at] + bytes([image[at] ^ 1]) + image[at + 1:] if image else b""
-            red = trace_verdict(note_of(planted), blob + programs[i], want.get(i)) if image else "no image"
-            ok = v == "equal" and red == "FALSE"
+            red = trace_verdict(note_of(planted), blob + programs[i], want.get(i), full[i]) if image else "no image"
+            ok = v == "equal" and red == "FALSE" and trace_verdict(notes[i], blob + programs[i], want.get(i), not full[i]) == "FALSE"
             fails += not ok
             print(f"  {'PASS' if ok else 'FAIL'}  trace {name}: {v}, with one bit of the note changed: {red}")
     floor = {ln for ln in PROVEN.read_text(encoding="utf-8").splitlines() if ln and ln[0] != "#"}
