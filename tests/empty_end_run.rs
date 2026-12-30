@@ -7,7 +7,7 @@
 //!
 //! Each row has two ways: `t(3)` reaches the open end and `t(9)` takes the `return`. The score of
 //! the open way is 40, which no 0, no wrong text and no wrong record gives. A type without an empty
-//! value is refused by its name. A `return;` gives the same value, whatever stands before it.
+//! value stops the program there. A `return;` gives the same value, whatever stands before it.
 //!
 //! Gate: `cargo test --no-default-features --features
 //!        "mlir-build std-surface cross-module-imports" --test empty_end_run`
@@ -20,7 +20,7 @@
 ))]
 
 mod common;
-use common::project_parity::{Modules, assert_both, assert_refused};
+use common::project_parity::{Modules, assert_both, assert_stopped, check};
 
 struct Row {
     name: &'static str,
@@ -59,7 +59,6 @@ const INNER: &str = "struct I { a: i64 }\nstruct Q { x: i64, i: I }";
 const WITH_TEXT: &str = "import std.string;\nstruct Q { x: i64, s: String }";
 const OF_C: &str = "match r { C::A => 0, C::B(v) => v }";
 const OF_OPTION: &str = "match r { Some(v) => v, None => 0 }";
-const OF_RESULT: &str = "match r { Ok(v) => v, Err(e) => e }";
 const NESTED: &str = "Q { x: 7, i: I { a: 2 } }";
 
 const ROWS: &[Row] = &[
@@ -124,15 +123,25 @@ const FAR: &[Row] = &[
     ),
 ];
 
-const NONE: &[Row] = &[
-    row("result", "", "Result<i64, i64>", "Ok(7)", OF_RESULT, 47),
-    row(
+/// Types without an empty value: the declarations, with `t` and `score`, and the value of `t(9)`.
+const NONE: &[(&str, &str, i64)] = &[
+    (
+        "result",
+        "fn t(n: i64) -> Result<i64, i64> { if n > 5 { return Ok(7); } }\n\
+         fn score() -> i64 { return match t(WAY) { Ok(v) => v, Err(e) => e }; }",
+        7,
+    ),
+    (
         "enum_first",
-        "enum C { B(i64), A }",
-        "C",
-        "C::B(5)",
-        OF_C,
-        45,
+        "enum C { B(i64), A }\nfn t(n: i64) -> C { if n > 5 { return C::B(5); } }\n\
+         fn score() -> i64 { return match t(WAY) { C::A => 0, C::B(v) => v }; }",
+        5,
+    ),
+    (
+        "reference",
+        "struct Q { x: i64 }\nfn t(q: &Q, n: i64) -> &Q { if n > 5 { return q; } }\n\
+         fn score() -> i64 { let q: Q = Q { x: 6 }; let r: &Q = t(&q, WAY); return r.x; }",
+        6,
     ),
 ];
 
@@ -212,16 +221,22 @@ fn a_type_of_another_file_has_its_empty_value() {
 }
 
 #[test]
-fn a_type_without_an_empty_value_is_refused_by_name() {
-    for row in NONE {
-        let stem = format!("empty_end_{}", row.name);
-        let open = program(row, row.decls, 3);
-        let needles = ["E6009", "has no empty value"];
-        assert_refused(&stem, &open, &[], &needles);
-        // The twin with a value at its end is built.
-        let end = format!("; }} return {}; }}\n", row.value);
-        let closed = open.replacen("; } }\n", &end, 1);
-        assert_ne!(open, closed, "{stem}: the twin has a value at its end");
-        assert_both(&format!("{stem}_closed"), &closed, &[], row.taken);
+fn a_type_without_an_empty_value_stops_at_an_open_end() {
+    for (name, text, value) in NONE {
+        let stem = format!("empty_end_{name}");
+        let taken = text.replace("WAY", "9");
+        assert_both(&format!("{stem}_taken"), &taken, &[], *value);
+        let (status, said) = check(&stem, &taken, &[]);
+        assert!(status == 0 && said.contains("no_value"), "{stem}: {said}");
+        let line = "the function `t` came to its end without a value";
+        assert_stopped(&stem, &text.replace("WAY", "3"), &[], line);
     }
+}
+
+/// Each program prints what it printed before an end without a value had a rule, and one that
+/// comes to such an end stops there.
+#[test]
+fn the_ways_of_a_type_without_an_empty_value() {
+    let programs = include_str!("fixtures/program_rows/stopped_ends.txt");
+    common::name_rows::table("stopped_ends", programs);
 }

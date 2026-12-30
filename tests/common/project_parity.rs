@@ -141,6 +141,21 @@ pub fn assert_refused(stem: &str, main: &str, modules: Modules, needles: &[&str]
     }
 }
 
+/// Both engines stop the program with `line`, and the executable has the exit status 77.
+pub fn assert_stopped(stem: &str, main: &str, modules: Modules, line: &str) {
+    let (ok, log) = eval_passes(stem, main, modules, 0);
+    assert!(!ok, "{stem}: mindc test must stop\n{log}");
+    assert!(log.contains(line), "{stem}: mindc test: {line:?}\n{log}");
+    let (out, exe) = build(stem, main, modules, 0);
+    if !gate::compiled(&format!("project_parity::{stem}"), &out) {
+        return;
+    }
+    let ran = Command::new(&exe).output().expect("run the executable");
+    let log = text(&ran);
+    assert_eq!(ran.status.code(), Some(77), "{stem}: exit status\n{log}");
+    assert!(log.contains(line), "{stem}: {line:?} is absent\n{log}");
+}
+
 /// The native back end refuses the program and names `key`: no image, no panic.
 pub fn assert_native_refused(stem: &str, main: &str, key: &str) {
     let dir = write(stem, main, &[], 0);

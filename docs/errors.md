@@ -78,9 +78,9 @@ A function with a result type gives a value at each end. One that can come to it
 value is built, with the warning `no_value` at its closing brace, and a later release, from 0.11 on,
 refuses it. The text alone decides: `return`, `break`, an endless loop and a call that never comes
 back end a way. An `if` without `else`, a `while`, a `for`, a store and an expression with `;`
-behind it give no value. Such an end gives 0, or an empty value; behind a `;` the function still
-gives the value of that expression. `return;` in such a function has the same warning at the
-`return`. A call of a function in which no line gives a value is `E2001` in a place with a type: a
+behind it give no value. Such an end gives 0, or an empty value, or stops the program; behind a `;`
+the function still gives the value of that expression. `return;` in such a function has the same warning
+at the `return`. A call of a function in which no line gives a value is `E2001` in a place with a type: a
 `let` with a type, a result, an operand. A `let` without a type is built, gets 0, and the function
 that reads it has the warning `no_value`. Write `return <value>;` at the end. A function without a
 result type may give a value on one way only: a read of it has the warning `no_value`.
@@ -88,10 +88,13 @@ result type may give a value on one way only: a read of it has the warning `no_v
 A `return;` in a function with a result type gives that value too, whatever stands before it.
 The empty value of a `String` is `""`, of a list or a map one without elements, of an `Option` `None`,
 and of an `enum` its first variant. A record, a tuple and a fixed array have empty parts. A `Result`, a
-reference, an `enum` whose first variant has a payload and a type with such a part have no empty value:
-a function with such a result and an end without a value is refused in the build (`E6009`) and in
-`mindc test`. The native back end builds such an end where the result is `i64`, `bool` or `f64`, and
-refuses the rest by name: see [the native lane](native-closure-lane.md).
+reference, an `enum` whose first variant has a payload and a type with such a part have no empty value.
+A function with such a result and an end without a value is built too, with the warning `no_value`. A run
+that comes to that end, or to a `return;`, stops the program as a false `assert` does: with the exit
+status 77 and a line that ends in ``the function `f` came to its end without a value``. `mindc test`
+fails with the same text. `E6009` is left for an end where the compiler can write no such stop. The
+native back end builds such an end where the result is `i64`, `bool` or `f64`, and refuses the rest by
+name: see [the native lane](native-closure-lane.md).
 
 The class of a number is the class of its place: a variable, an argument, a result, a field, an
 element or a payload. `E2001` refuses a float where an integer or a `bool` is declared, whatever
@@ -1081,7 +1084,7 @@ with a fixed exit status. Where both backends (`--backend native` and
 | Exit | Event |
 |------|-------|
 | 70 | Allocation trap. Native backend, explicit layout: arena exhausted at a library site or a literal site; the program writes `error: native arena exhausted` to stderr first. MLIR backend and `--emit-shared` library: the runtime gets 0 from the allocator in a vec, map, string, region or file-reader caller, `__mind_vec_zeroed` gets a count whose byte size overflows, or a matrix kernel gets no scratch memory; the process writes the fixed line `error: runtime allocation trap` and one newline (31 bytes) to stderr in one write call, then exits at once with status 70. The line is the same bytes on every run, and the trap writes nothing to stdout. A matrix kernel in an `--emit-obj` object that is linked without the runtime writes no line. An allocation call written in user code (`__mind_alloc`, `__mind_calloc`) returns 0 instead on the MLIR backend and in a shared library. On the native backend the allocation calls of user code are `__mind_alloc` and `__mind_realloc`: each returns 0 only in a source whose leading comment block holds the opt-in line `// mind: native_alloc = ret0` (and no `// mind: native_alloc = bump` line); without that line it stops like a library site. |
-| 77 | Array index out of bounds (see [array semantics](ARRAY_SEMANTICS.md)). In the standard library: an index outside its container, a vec, map or string record that cannot be real (a length below 0 or above the capacity, bytes or a capacity at the address 0), or a length or count outside its range where the description of the function names no result. The process exits at once. MLIR backend: an index outside its container writes the line `error[E6001]: index out of bounds` to stderr first, every other stop named so far writes nothing. Also a list of another length than `N` at a place of the type `[T; N]`, a false `assert`, `unwrap()` on `None` or `Err`, and `__mind_assert_fail`; the program writes one line to stderr first. |
+| 77 | Array index out of bounds (see [array semantics](ARRAY_SEMANTICS.md)). In the standard library: an index outside its container, a vec, map or string record that cannot be real (a length below 0 or above the capacity, bytes or a capacity at the address 0), or a length or count outside its range where the description of the function names no result. The process exits at once. MLIR backend: an index outside its container writes the line `error[E6001]: index out of bounds` to stderr first, every other stop named so far writes nothing. Also a list of another length than `N` at a place of the type `[T; N]`, a false `assert`, `unwrap()` on `None` or `Err`, the end without a value of a function whose result type has no empty value, and `__mind_assert_fail`; the program writes one line to stderr first. |
 | 78 | C call through a null address (`bind(.address)`, MLIR backend). The process exits at once and writes nothing. |
 | 79 | Integer division trap (below). |
 | 132 | Signal 4. Native backend. A program that needs a processor feature that the machine does not have writes its name to stderr first (`isa.avx2_missing`). An allocation that does not fit in the default layout, and the end of a branch that gives no value, write nothing. The compiler has proved that no run comes to the end of such a branch. A program that stops there shows a fault of the compiler: report it. |
