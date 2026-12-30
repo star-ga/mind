@@ -4,7 +4,7 @@
 
 //! The std modules that another std module gives on with `pub import`, joined by use.
 //!
-//! `std.fs` gives `std.fs_text` on, so a program with `import std.fs;` calls `write_text`, and the
+//! `std.fs` gives `std.fs_dir` on, so a program with `import std.fs;` calls `read_dir`, and the
 //! module joins the compile of that program. The question is asked for each file: a name is its own
 //! where the file defines it, or where an import of the file gives a function of the program. Then
 //! nothing joins for it. A function without `pub` of another file hides none, and neither does one

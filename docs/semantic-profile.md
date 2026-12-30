@@ -75,9 +75,9 @@ An operator or a tensor operation has one row for each operand class, thus it ca
 
 | profile | works | refused | not supported | no test | all |
 |---|---|---|---|---|---|
-| strict-int | 629 | 201 | 482 | 1748 | 3060 |
+| strict-int | 633 | 201 | 482 | 1750 | 3066 |
 | q16 | 8 | 4 | 0 | 90 | 102 |
-| float-strict | 84 | 54 | 67 | 359 | 564 |
+| float-strict | 80 | 54 | 67 | 357 | 558 |
 | relaxed | 0 | 3 | 9 | 30 | 42 |
 
 ## control/
@@ -478,7 +478,7 @@ No test on any target: `isize`, `usize`.
 | `json` | strict-int | import of `std.json` | no test | no test | no test | works | works |
 | `json_canon` | strict-int | import of `std.json_canon` | no test | no test | no test | works | works |
 | `map` | strict-int | import of `std.map` | works | works | works | no test | no test |
-| `string` | float-strict | import of `std.string` | works | works | works | works | no test |
+| `string` | strict-int | import of `std.string` | works | works | works | works | no test |
 | `vec` | strict-int | import of `std.vec` | works | works | works | no test | no test |
 
 No cell works and none is refused: interpreter.

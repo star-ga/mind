@@ -368,7 +368,7 @@ fn a_string_names_a_file_and_a_folder() {
 #[test]
 fn a_std_function_that_stops_names_its_own_place() {
     let std = include_str!("../std/string_f64.mind");
-    let own = "import std.string;\nfn main() -> i64 {\n    let n = 18;\n    assert n > LIMIT, \"low\";\n    \
+    let own = "import std.string_f64;\nfn main() -> i64 {\n    let n = 18;\n    assert n > LIMIT, \"low\";\n    \
                print(string_from_f64_places(1.5, n));\n    return 0;\n}\n";
     let own = |limit: &str| own.replace("LIMIT", limit);
     let line = |text: &str, message: &str| {

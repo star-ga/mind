@@ -55,7 +55,7 @@ fn an_item_without_pub_hides_none() {
 /// was written, nothing was removed, and a wrong number came back.
 #[test]
 fn a_function_of_std_that_a_module_gives_on_is_hidden_by_no_other_file() {
-    let std = "import std.fs;\nimport std.string;\n";
+    let std = "import std.fs;\nimport std.fs_text;\nimport std.string;\n";
     let path = "let p: String = \"/no/such/path\\0\";";
     let remove = format!("{path} print(remove_recursive(string_addr(p)));");
     let read = format!("{path} print(dir_vec_len(read_dir(string_addr(p))));");
@@ -104,17 +104,12 @@ fn a_function_of_std_that_a_module_gives_on_is_hidden_by_no_other_file() {
             &[("a", &private)],
             "0 41",
         );
-        // Std gives `write_text` since 0.10.9, so 0.10.8 took the function of `a`: the check says so.
-        let (code, said) = match name {
-            "write_text" => ("private_item", "is the function of `std.fs` here"),
-            _ => ("", ""),
-        };
         warned(
             &format!("std_{name}_beside_private"),
             &main,
             &[("a", &private)],
-            code,
-            said,
+            "",
+            "",
         );
         let alone = main_of(std, body);
         for (row, word) in [("private", ""), ("pub", "pub ")] {
@@ -193,7 +188,7 @@ fn a_binding_hides_a_function_of_std_only_behind_it() {
     let places = "let string_from_f64_places = string_from_f64_places(1.5, 1); print(string_from_f64_places);";
     both(
         "let_of_a_text",
-        &main_of("import std.string;\n", places),
+        &main_of("import std.string_f64;\n", places),
         &[],
         "1.5",
     );
