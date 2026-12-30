@@ -46,6 +46,9 @@ Programs that build with 0.10.8 and give another value or another answer. Each l
 - **`self` and `Self` in the methods of a number type, a captured name, and a type parameter inside of a list or a map have the width and the sign of their type.** `self + 1` of the largest `i32` wraps to the smallest one. Write `(self as i64) + 1` for all bits.
 - **`&`, `|` and `^` of a `u8` and an `i8` give an `i64`, as the documentation says.** `(a | b) + a` was cut to 8 bits: write `((a | b) as u8) + a` for that.
 - **An `f32` literal is rounded one time, from its text.** It was rounded to an `f64` first.
+- **In `mindc test` a function of the program on a built-in name, such as `max` or `floor`, has its calls from another file, as in a build.** A test took the built-in function there: `max(9, 2)` was 9 beside a `fn max` that gives 1000. Without `pub` it has the warning `private_item`.
+- **`max(9, 2)`, `abs(x)` and `pow(a, b)` mean the built-in function where the file that has its own leaves it off its `export { .. }` list.** The MLIR build took the function of the other file, which that list hides. Put the name on the list, or write `side.max(9, 2)`.
+- **A name that the file imports from std is the one of std.** `floor(2.5)` after `import std.detmath;` was a function without `pub` of another file of the project on the MLIR route. Write `pub` before that function and call it with its module, `side.floor(2.5)`.
 - **`std.core.max(4, 5)` is the function of std, also when another imported module has a `max`.** Write the path of the other module, as `geo.max(4, 5)`, for its function.
 
 **Names, projects and tools**
@@ -139,6 +142,7 @@ These forms keep the value that they have in 0.10.8. From 0.11 on they give anot
 - With `vm.overcommit_memory=2` a native program needs about 4,100 MiB that the system can still count. Build with `--native-profile bounded` for such a machine: about 390 MiB. A program with `extern "C"` has no bounded form.
 - With `--release`, a function of about 60,000 lines and a program whose texts need more than 8 MiB together are refused by name. Both build without `--release`.
 - In a function with more than 20,000 calls the loops stay as they are written.
+- A file of the folder that no file imports: the MLIR build takes its function for a bare call, with the warning `private_item`, and the native build does not read the file. Import the file, or take it out of the folder. Release 0.11 takes none of them.
 
 ## [0.10.8] - 2026-12-25
 
