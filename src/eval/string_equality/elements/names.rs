@@ -7,7 +7,6 @@
 //! pattern, a row of a loop) has it too, but what is stored there only gets a warning.
 
 use std::collections::BTreeSet;
-use std::rc::Rc;
 
 use crate::ast::{Literal, Node, Param, Pattern, TypeAnn};
 
@@ -45,7 +44,7 @@ impl Decls {
             let record = |fact: &Fact| matches!(fact, Fact::Record(_) | Fact::Boxed(_));
             let bound = env.get(&param.name).filter(|b| record(&b.fact)).cloned();
             if let Some(bound) = bound {
-                Rc::make_mut(&mut env).insert(mixed_key(&param.name), bound);
+                env.insert(mixed_key(&param.name), bound);
             }
         }
         env

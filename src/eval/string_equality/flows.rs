@@ -31,8 +31,6 @@
 //! only `__mind_load_i64` gives one back, from raw memory or from a collection's storage
 //! (`vec_addr(v)`).
 
-use std::rc::Rc;
-
 use crate::ast::{ClosureData, FnDefData, Node, StructLitField};
 
 use super::borders::{is_struct, kept_address};
@@ -264,7 +262,7 @@ impl Decls {
             let (site, shape) = (None, None);
             Some((name.clone(), Bound { fact, site, shape }))
         });
-        self.param_env(Rc::new(captured.collect()), &data.params, None, &[])
+        self.param_env(captured.collect(), &data.params, None, &[])
     }
 
     /// Record the arguments of a call to a local function, a variant

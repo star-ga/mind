@@ -13,7 +13,6 @@
 mod kind;
 
 use std::collections::BTreeSet;
-use std::rc::Rc;
 
 use super::super::RefusedKind;
 use super::super::addresses::held;
@@ -94,7 +93,7 @@ fn is_marked(key: &str, name: &str, env: &Env) -> bool {
 /// such a value a float where it stands beside one.
 pub(in super::super) fn note_payload(env: &mut Env, name: &str) {
     if let Some(bound) = env.get(name).cloned() {
-        Rc::make_mut(env).insert(payload_key(name), bound);
+        env.insert(payload_key(name), bound);
     }
 }
 
@@ -187,7 +186,7 @@ impl Decls {
             site: Some((site(name), ann.is_some())),
             shape: None,
         };
-        Rc::make_mut(env).insert(key, bound);
+        env.insert(key, bound);
     }
 
     /// Judge each value that the statement `node` reads. The lists in it are statements of their own.

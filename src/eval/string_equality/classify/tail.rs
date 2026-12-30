@@ -6,7 +6,6 @@
 //! of the value that a function body ends in.
 
 use std::cell::OnceCell;
-use std::rc::Rc;
 
 use crate::ast::{FnDefData, Module, Node};
 
@@ -26,7 +25,7 @@ fn open_end(env: &Env, of: Fact, none: Fact) -> Env {
         shape: Some(of),
     };
     let mut judged = env.clone();
-    Rc::make_mut(&mut judged).insert(OPEN_END.to_string(), end);
+    judged.insert(OPEN_END.to_string(), end);
     judged
 }
 
@@ -179,7 +178,7 @@ impl Decls {
         [outer, inner]: [&Env; 2],
         out: &mut Contradicted,
     ) {
-        if Rc::ptr_eq(outer, inner) {
+        if outer.is_same(inner) {
             return self.return_flow(owner, value, fact, inner, out);
         }
         self.warns_beyond(
@@ -213,7 +212,7 @@ impl Decls {
     ) -> Option<(&'a Node, Fact, Env)> {
         let judged = |env: &Env| {
             let (last, fact, mut at) = self.tail_of(body, env)?;
-            Rc::make_mut(&mut at).remove(OPEN_END);
+            at.remove(OPEN_END);
             Some((last, fact, at))
         };
         if let Some(of) = result {

@@ -6,9 +6,6 @@
 //! at its fields, and an arm or the body of a loop starts with them. None of these takes the whole
 //! scope: a function with many names and many such places would copy each name for each place.
 
-use std::collections::BTreeMap;
-use std::rc::Rc;
-
 use crate::ast::{Literal, Node};
 use crate::type_checker::nerve_walk;
 
@@ -32,13 +29,13 @@ pub(super) fn read_names(literal: &Node, scope: &Scope<'_>) -> Env {
         site: None,
         shape: None,
     };
-    let mut names = BTreeMap::new();
+    let mut names = Env::default();
     each_name(literal, &mut |name| {
         if let Some((_, fact)) = scope.get(name) {
             names.insert(name.to_string(), bound(fact));
         }
     });
-    Rc::new(names)
+    names
 }
 
 /// A scope of its own for `body`: the names of `scope` that stand in it.

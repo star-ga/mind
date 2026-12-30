@@ -156,6 +156,22 @@ fn records_of_another_type(n: usize) -> String {
     )
 }
 
+/// One such line, and a `match` and a loop for each part.
+fn arms_beside_a_record_of_another_type(n: usize) -> String {
+    let lines = repeated(n, |out, i| {
+        writeln!(
+            out,
+            "    let o{i} = Some({i});\n    s = s + match o{i} {{\n        Some(e) => e,\n        \
+             None => 0,\n    }};\n    for e in [s, 1] {{\n        s = s + e;\n    }}"
+        )
+        .unwrap();
+    });
+    format!(
+        "struct A {{ x: i64 }}\nstruct B {{ x: i64 }}\nfn of(a: A) -> i64 {{\n    return a.x;\n}}\n\
+         fn main() -> i64 {{\n    let mut s: i64 = of(B {{ x: 1 }});\n{lines}    return s;\n}}\n"
+    )
+}
+
 /// A field behind `n` steps into lists, which no declaration names.
 fn steps(n: usize, step: &str) -> String {
     format!(
@@ -217,6 +233,16 @@ fn four_times_the_records_of_another_type_take_about_four_times_the_work() {
         "records of another type",
         records_of_another_type,
         100,
+        [500, 500],
+    );
+}
+
+#[test]
+fn four_times_the_arms_beside_such_a_record_take_about_four_times_the_work() {
+    within(
+        "arms beside a record of another type",
+        arms_beside_a_record_of_another_type,
+        50,
         [500, 500],
     );
 }

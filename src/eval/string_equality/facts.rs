@@ -17,6 +17,7 @@ use std::rc::Rc;
 
 use crate::ast::{EnumVariant, FnDefData, Module, Node, Param, TypeAnn};
 use crate::eval::type_aliases::LocalTypeAliases;
+use crate::scope_map::ScopeMap;
 
 use super::borders::plain;
 use super::kinds::{Aside, By, Family, Num};
@@ -221,9 +222,8 @@ pub(super) struct Bound {
     pub(super) shape: Option<Fact>,
 }
 
-/// Facts in scope, shared copy-on-write: a statement's sub-walks clone the
-/// pointer, and only a binding that changes a fact copies the map.
-pub(super) type Env = Rc<BTreeMap<String, Bound>>;
+/// Facts in scope: a clone is one step, and a binding in it copies the way to one name only.
+pub(super) type Env = ScopeMap<Bound>;
 
 /// The identity of the binding whose name is `name`: the address of the
 /// name in the analysed AST (a `let`, a tuple `let` position, a parameter, a
@@ -670,7 +670,7 @@ impl Decls {
     /// entry is never a local of unknown type mistaken for a constant.
     fn bind_bound(&self, env: &mut Env, name: &str, bound: Bound) {
         if env.get(name) != Some(&bound) {
-            Rc::make_mut(env).insert(name.to_string(), bound);
+            env.insert(name.to_string(), bound);
         }
     }
 
