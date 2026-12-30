@@ -9,6 +9,7 @@
 # of a waiting column (the rule draws, its tests in front of the loops say no), and calls that share memory. walk_kinds runs every walk of the
 # rule on one node of every kind. new_record and rec_* make records in a pair of loops: a walk took the place of a record's name for a
 # node there, and the compiler ended with signal 11.
+# long_head has a head with more than 1,024 passes: the second kernel draws the columns that wait there.
 # `notes`: a comment in every gap between two words says nothing. It holds a `#`, an arrow and a type: a `#` in front of a function had taken
 # the rule away, and in call_* the declared result of a function was read from the comment (call_store: from the one in front of the body).
 [
@@ -67,6 +68,7 @@
     {"id": "cols_call_step", "family": "cols", "fixture": "testdata/native_cols/call_step.mind", "expect_exit": 0, "expect_stdout": b'\x9at\r\x00\x00\x00\x00\x00', "direct_feed": True, "pending_seed": True, "objdump_required": ["cvttpd2dq"], "notes": True},
     {"id": "cols_call_blue", "family": "cols", "fixture": "testdata/native_cols/call_blue.mind", "expect_exit": 0, "expect_stdout": b'\x8b\xac\x03\x00\x00\x00\x00\x00', "direct_feed": True, "pending_seed": True, "objdump_required": ["cvttpd2dq"], "notes": True},
     {"id": "cols_call_store", "family": "cols", "fixture": "testdata/native_cols/call_store.mind", "expect_exit": 0, "expect_stdout": b'\xb1\xdf\x0e\x00\x00\x00\x00\x00', "direct_feed": True, "pending_seed": True, "objdump_required": ["movabs $0x10000000000000,%r8"], "notes": True},
+    {"id": "cols_long_head", "family": "cols", "fixture": "testdata/native_cols/long_head.mind", "expect_exit": 0, "expect_stdout": b'c\xc9w\xc3\xcd\x00\x00\x00', "direct_feed": True, "pending_seed": True, "objdump_required": ["cvttpd2dq"], "notes": True},
     {"id": "cols_walk_kinds", "family": "cols", "compiler_driver": True, "expect_exit": 35, "pending_seed": True, "fixture": "testdata/native_cols/walk_kinds_driver.mind"},
     {"id": "cols_new_record", "family": "cols", "fixture": "testdata/native_cols/new_record.mind", "expect_exit": 0, "expect_stdout": b'elen=6\n esum=176\n\nolen=6\n osum=194\n\n', "front_door": True, "pending_seed": True, "notes": True},
     {"id": "cols_rec_match", "family": "cols", "fixture": "testdata/native_cols/rec_match.mind", "expect_exit": 0, "expect_stdout": b'sum=444\n mem=0\n\n', "front_door": True, "pending_seed": True},
