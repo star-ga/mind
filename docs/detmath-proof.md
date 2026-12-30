@@ -37,8 +37,8 @@ coefficients give `atan t` with a relative error below 2^-65.6, which is below `
 `g` has a relative error of `4.52 u`: `z = t t`, `t z`, the polynomial (its last sum has almost all of its error) and
 the last product, and the coefficients. `|g| <= 0.01043 z`.
 
-**The sums.** `x = h + t` and `r = k pi/2 + s x` have exact errors: the row `h` is 0 or above 0.062, and `k pi/2` is 0
-or above 1.57. All parts of `y` but `g` are below `8 u`, so their roundings are below `20 u^2`; the four sums with `g`
+**The sums.** `x = h + t` and `r = q + s x` have exact errors: the row `h` is 0 or above 0.062, and `q`, the `f64` for 0,
+pi/2 or pi, is 0 or above 1.57. The rest of pi/2 is `q * 3.9e-17` up to 2^-104. All parts of `y` but `g` are below `8 u`, so their roundings are below `20 u^2`; the four sums with `g`
 add `4 u |g|`. Together with the quotient, and `c <= 2` times the angle:
 
     |true - (r + y)| <= 8.6 u |g| + 2^-69.1 atan(b / a) <= 0.0897 u z + 2^-69.1 atan(b / a)
@@ -46,11 +46,12 @@ add `4 u |g|`. Together with the quotient, and `c <= 2` times the angle:
 The code takes `m = 2^-68 r + 1.4e-17 z` and `1.4e-17` is `0.126 u`. `r` is at least 0.92 `atan(b / a)` for each `k` and
 `s`. `2 m` is below half a unit of the last place of `r`, so the two ends are one `f64` or two neighbours.
 
-**The callers.** `atan2` scales both numbers by one power of two, which changes no angle. Equal numbers, also two
-infinities, count as 1 and 1, where the first step decides for both signs of `x`. For `b <= a / 2^60` the angle
-is `pi/2` or `pi` up to 2^-60, and the rounded constant is nearer than that, or it is `v / u - (v / u)^3 / 3`: no
+**The callers.** `atan2` scales both numbers by one power of two, which changes no angle. Two infinities have the angles
+of 1 and 1. For `b <= a / 2^55` the angle is `pi/2` or `pi` up to `2^-55 = 2.8e-17`. `pi/2` is 6.1e-17 and `pi` 1.2e-16 above
+its `f64`, so the angle is less than 1.3e-16 from it: for `pi/2` below 9e-17 where half a last place is 1.1e-16, for `pi`
+below 1.3e-16 where it is 2.2e-16. Or the angle is `v / u - (v / u)^3 / 3`: no
 middle of two neighbours lies between this and `v / u`. A middle `M = J 2^f` with `J < 2^54` that is not `v / u` is
-further away than `2^-108 v / u`, and `(v / u)^2 / 3` is below 2^-121. For a normal quotient `J` has 54 bits and is odd,
+further away than `2^-108 v / u`, and `(v / u)^2 / 3` is below 2^-111. For a normal quotient `J` has 54 bits and is odd,
 so `J b = a 2^k` with 53 bit numbers has no solution. Only a subnormal quotient can lie on a middle, and the true value
 is just below it: `dm_quotient` takes the lower neighbour there. It compares two products whose difference is a whole
 number below 2^54, so their low 64 bits are enough.
