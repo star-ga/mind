@@ -391,6 +391,7 @@ fn admitted<'s>(
     source: &ast::Module,
     seed: &'s LaneSeed,
     extern_fixed: bool,
+    behind_refusal: bool,
 ) -> Check<(Reached<'s>, Admitted)> {
     extern_gate(source, extern_fixed)?;
     let reached = reach(source, seed)?;
@@ -399,6 +400,7 @@ fn admitted<'s>(
         records.declare(&source.items);
     }
     records.sums &= !super::sums::own_names(&source.items);
+    records.behind_refusal = behind_refusal;
     let facts = source_facts(source, &reached.visible, seed.print, &records)?;
     Ok((reached, facts))
 }
@@ -409,9 +411,19 @@ pub fn profile_lane_admits_source_seeded(
     seed: &LaneSeed,
     extern_fixed: bool,
 ) -> Check<()> {
-    let (reached, facts) = admitted(source, seed, extern_fixed)?;
+    let (reached, facts) = admitted(source, seed, extern_fixed, false)?;
     let shadow = reached.shadow(&facts, seed.own_names);
     reached.walk(shadow.callees(&reached.tier), seed)
+}
+
+/// The first form of a program of the lane that the compiler refuses without a reason, when the lane
+/// can tell it (`pointer_casts`). Only for the words of a refusal: nothing is refused here.
+pub fn refused_form(
+    source: &ast::Module,
+    seed: &LaneSeed,
+    extern_fixed: bool,
+) -> Option<LaneProfileRejection> {
+    admitted(source, seed, extern_fixed, true).err()
 }
 
 /// Source and IR admission with the std seed tier. Returns the image's terminal edges.
@@ -421,7 +433,7 @@ pub fn profile_lane_admits_seeded(
     seed: &LaneSeed,
     extern_fixed: bool,
 ) -> Check<LaneEdges> {
-    let (reached, facts) = admitted(source, seed, extern_fixed)?;
+    let (reached, facts) = admitted(source, seed, extern_fixed, false)?;
     let shadow = reached.shadow(&facts, seed.own_names);
     let seed_callees = shadow.callees(&reached.tier);
     reached.walk(seed_callees, seed)?;

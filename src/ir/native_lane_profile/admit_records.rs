@@ -86,7 +86,7 @@ impl Source<'_> {
 
     /// Is the value of `node` 0 or 1? The comparison and the logic of the lane have the type of a
     /// word (`types::binary`), so their form says it.
-    fn is_truth(&mut self, node: &Node, env: &mut BTreeMap<String, Ty>) -> bool {
+    pub(super) fn is_truth(&mut self, node: &Node, env: &mut BTreeMap<String, Ty>) -> bool {
         match node {
             Node::Paren(inner, _) => self.is_truth(inner, env),
             Node::Lit(Literal::Int(n), _) => matches!(n, 0 | 1),

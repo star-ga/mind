@@ -6,7 +6,7 @@
 //! printed outcome and the exit code. Split out of `native_bridge.rs` so the bridge stays
 //! under the module-size ceiling; the wording is unchanged.
 
-use super::{child, refuse_native, seed};
+use super::{child, refuse_native, refused::Program, seed};
 use std::env::consts::{ARCH, OS};
 use std::io;
 use std::process::Command;
@@ -185,29 +185,6 @@ pub(super) fn mark_verdict(run: child::ChildRun) {
     }
 }
 
-/// The program as its user knows it: its first file, and the lines that the host put in front.
-pub(super) struct Program<'a> {
-    pub(super) path: &'a str,
-    pub(super) added: u64,
-}
-
-/// The refusals of the compiler with the line of the user's text: `added` lines stand in front of it.
-fn own_lines(text: &[u8], added: u64) -> Vec<u8> {
-    let text = String::from_utf8_lossy(text);
-    let moved = text.split_inclusive('\n').map(|line| {
-        let place = line
-            .split_once(" at line ")
-            .filter(|_| line.contains(" of the composed user image"))
-            .and_then(|(head, rest)| {
-                let (number, rest) = rest.split_once(',')?;
-                let number = number.parse::<u64>().ok()?.checked_sub(added)?;
-                Some(format!("{head} at line {number},{rest}"))
-            });
-        place.unwrap_or_else(|| line.to_string())
-    });
-    moved.collect::<String>().into_bytes()
-}
-
 /// Turn a supervised compiler run into the artifact bytes, or print the real
 /// outcome and return the exit code. Fail-closed: no artifact on any failure,
 /// and never an MLIR fallback.
@@ -239,20 +216,19 @@ pub(super) fn finish_compiler_run(
     let rejected_program = run.failure.is_none()
         && matches!(&run.reaped, child::Reaped::Exited(s) if s.code().is_some());
     if rejected_program {
-        let said = run.stderr.map(|mut said| {
-            let added = program.as_ref().map_or(0, |program| program.added);
-            said.head = own_lines(&said.head, added);
-            said.tail = own_lines(&said.tail, added);
-            said
-        });
+        let mut said = run.stderr;
+        if let (Some(said), Some(program)) = (&mut said, &program) {
+            said.head = program.own_lines(&said.head);
+            said.tail = program.own_lines(&said.tail);
+        }
         print_compiler_stderr(said.as_ref(), false);
         eprintln!(
             "error[backend-native]: pure-MIND compiler rejected the program (exit {code}); \
              no artifact written (native backend is fail-closed — no MLIR fallback)."
         );
         if let Some(program) = program {
-            let hint = crate::project::toolchain_pin::MLIR_SELECTION_HINT;
-            eprintln!("  The program is `{}`. {hint}", program.path);
+            let words = said.map(|c| [c.head, c.tail].concat()).unwrap_or_default();
+            eprintln!("{}", program.lines(&String::from_utf8_lossy(&words)));
         }
         return Err(code);
     }
@@ -317,7 +293,7 @@ fn print_compiler_stderr(capture: Option<&child::BoundedCapture>, after_failure:
 
 #[cfg(test)]
 mod tests {
-    use super::{child::BoundedCapture, dropped_report, level_report, own_lines};
+    use super::{child::BoundedCapture, dropped_report, level_report};
 
     fn capture(text: &str, dropped: u64) -> BoundedCapture {
         BoundedCapture {
@@ -325,16 +301,6 @@ mod tests {
             tail: Vec::new(),
             dropped,
         }
-    }
-
-    #[test]
-    fn a_refusal_names_the_line_of_the_text_of_the_user() {
-        let said = "error[native-lane]: (k) in fn `f` at line 10, column 12 of the composed user image.\n\
-                    error[native-lane]: (k) at line 10, column 12 in the std region.\n";
-        let own = "error[native-lane]: (k) in fn `f` at line 9, column 12 of the composed user image.\n\
-                   error[native-lane]: (k) at line 10, column 12 in the std region.\n";
-        assert_eq!(own_lines(said.as_bytes(), 1), own.as_bytes());
-        assert_eq!(own_lines(said.as_bytes(), 0), said.as_bytes());
     }
 
     #[test]

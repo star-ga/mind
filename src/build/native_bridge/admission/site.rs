@@ -4,43 +4,87 @@
 
 //! The place of a refusal of the native lane, and what to write instead.
 
+use super::closure::definition;
+use crate::ast::{Module, Node};
 use crate::ir::native_lane_profile::{CHANGED_ARGUMENT, LaneProfileRejection};
+
+/// ` at line L, column C` for the byte `at` of `text`.
+pub(super) fn place(text: &str, at: usize) -> Option<String> {
+    let before = text.get(..at)?;
+    let line = before.matches('\n').count() + 1;
+    let column = before.rsplit('\n').next().map_or(0, |l| l.chars().count()) + 1;
+    Some(format!(" at line {line}, column {column}"))
+}
+
+/// The item of `ast` that holds the byte `at`, as a refusal names it. A function in another one is an
+/// item too, so the first item that holds the byte is the one that the text shows.
+pub(super) fn item_at(ast: &Module, at: usize) -> Option<String> {
+    let holds = |item: &&Node| (item.span().start()..item.span().end()).contains(&at);
+    let first = |item: &&Node| item.span().start();
+    Some(match ast.items.iter().filter(holds).min_by_key(first)? {
+        Node::FnDef(f, _) => format!("fn `{}`", f.name),
+        Node::StructDef { name, .. } => format!("struct `{name}`"),
+        Node::EnumDef { name, .. } => format!("enum `{name}`"),
+        Node::TraitDef { name, .. } => format!("trait `{name}`"),
+        Node::Const { name, .. } => format!("const `{name}`"),
+        _ => return None,
+    })
+}
+
+/// The item that holds the byte `at` of `text`, and the line and the column of the byte.
+pub(in super::super) fn function_and_place(ast: &Module, text: &str, at: usize) -> String {
+    let item = item_at(ast, at).map_or(String::new(), |item| format!(" in {item}"));
+    item + &place(text, at).unwrap_or_default()
+}
+
+/// The words of the refusal `r` of the program in the file `path`.
+pub(in super::super) fn lane_refusal(
+    r: &LaneProfileRejection,
+    path: &str,
+    ast: &Module,
+    text: &str,
+    seed_text: Option<&str>,
+) -> String {
+    format!(
+        "`{path}` is outside candidate native-lane-v1 ({}){}. No artifact written.",
+        r.construct,
+        lane_rejection_site(r, ast, text, seed_text)
+    )
+}
 
 /// Where a candidate-lane refusal happened, as text for its diagnostic: the
 /// function and the 1-based line/column of the refused node in `text`, the
 /// composed user image the profile checked (for a single-file program, that
-/// is the file itself). A refusal inside a reached std seed function names
+/// is the file itself), with its tree `ast`. A refusal of the lowered module knows its function and
+/// no node: it stands at the start of the function. One outside of a function names its item. A
+/// refusal inside a reached std seed function names
 /// `std/<m>.mind` instead and is located in `seed_text`, that module's text
-/// (no line when it is unavailable). Empty when the refusal carries neither. A name that two
+/// (no line when it is unavailable). A name that two
 /// functions have gets the way out behind it ([`way_out`]).
-pub(in super::super) fn lane_rejection_site(
+fn lane_rejection_site(
     r: &LaneProfileRejection,
+    ast: &Module,
     text: &str,
     seed_text: Option<&str>,
 ) -> String {
-    let mut site = String::new();
     let module = r.seed_module.as_deref();
-    if module.is_some() || r.function.is_some() {
-        site.push_str(" in");
-    }
-    if let Some(module) = module {
-        site.push_str(&format!(" {module}"));
-    }
-    if let Some(name) = &r.function {
-        site.push_str(&format!(" fn `{name}`"));
-    }
-    let (text, place) = match module {
-        Some(module) => (seed_text, module),
-        None => (Some(text), "the composed user image"),
+    let (function, at) = (r.function.as_deref(), r.at);
+    let item = function.map(|name| format!("fn `{name}`"));
+    let (text, of, item, at) = match module {
+        Some(module) => (seed_text, module, item, at),
+        None => {
+            let item = item.or_else(|| item_at(ast, at?));
+            let at = at.or_else(|| definition(ast, function?));
+            (Some(text), "the composed user image", item, at)
+        }
     };
-    if let Some((text, at)) = text
-        .zip(r.at)
-        .filter(|&(text, at)| at <= text.len() && text.is_char_boundary(at))
-    {
-        let before = &text[..at];
-        let line = before.matches('\n').count() + 1;
-        let column = before.rsplit('\n').next().map_or(0, |l| l.chars().count()) + 1;
-        site.push_str(&format!(" at line {line}, column {column} of {place}"));
+    let words: Vec<&str> = module.into_iter().chain(item.as_deref()).collect();
+    let mut site = match words.is_empty() {
+        true => String::new(),
+        false => format!(" in {}", words.join(" ")),
+    };
+    if let Some(place) = text.zip(at).and_then(|(text, at)| place(text, at)) {
+        site.push_str(&format!("{place} of {of}"));
     }
     site.push_str(&way_out(r, text).unwrap_or_default());
     site
@@ -89,7 +133,8 @@ mod tests {
             function: Some(function.to_string()),
             seed_module: seed.map(str::to_string),
         };
-        lane_rejection_site(&r, text, Some(text))
+        let ast = crate::parser::parse(text).expect(text);
+        lane_rejection_site(&r, &ast, text, Some(text))
     }
 
     #[test]
@@ -113,5 +158,39 @@ mod tests {
             other,
             " in fn `main` at line 2, column 13 of the composed user image"
         );
+    }
+
+    // Mutants: the item of the byte is not asked; a place of the function in place of the node.
+    #[test]
+    fn a_refusal_without_a_node_or_a_function_has_its_item_and_its_place() {
+        let text = "const N: i64 = 4;\nstruct P { a: i64 }\n  fn f(p: P) -> i64 { return p.a; }\n";
+        let ast = crate::parser::parse(text).expect(text);
+        let said = |at, function: Option<&str>, seed: Option<&str>| {
+            let r = LaneProfileRejection {
+                construct: "lane.type.mismatch",
+                at,
+                function: function.map(str::to_string),
+                seed_module: seed.map(str::to_string),
+            };
+            lane_rejection_site(&r, &ast, text, seed.map(|_| text))
+        };
+        let image = "of the composed user image";
+        assert_eq!(
+            said(None, Some("f"), None),
+            format!(" in fn `f` at line 3, column 3 {image}")
+        );
+        assert_eq!(
+            said(Some(18), None, None),
+            format!(" in struct `P` at line 2, column 1 {image}")
+        );
+        assert_eq!(
+            said(Some(0), None, None),
+            format!(" in const `N` at line 1, column 1 {image}")
+        );
+        assert_eq!(
+            said(None, Some("f"), Some("std/a.mind")),
+            " in std/a.mind fn `f`"
+        );
+        assert_eq!(said(None, None, None), "");
     }
 }

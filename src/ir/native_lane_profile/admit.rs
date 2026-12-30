@@ -346,7 +346,11 @@ impl Source<'_> {
                 }
             }
             Node::As { expr, ty, .. } => {
-                let from = value(self.node(expr, env)?);
+                let from = self.node(expr, env)?;
+                if let Some(key) = self.refused_cast(expr, from, ty, env) {
+                    return reject(key);
+                }
+                let from = value(from);
                 // Narrow source casts retain width semantics in subsequent expressions, but legacy
                 // scalar IR erases that information. Both back ends convert i64 -> f64 with IEEE
                 // round-to-nearest-even and f64 -> an integer by SATURATING truncation (NaN -> 0,

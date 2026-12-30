@@ -44,6 +44,8 @@ pub(super) struct Records {
     /// The compiler makes a `match` on a number a chain of compares (`nb_parse_match.mind`): the one
     /// that lowers a sum does.
     pub(super) numbers: bool,
+    /// The compiler has refused the program without a reason: the walk looks for it (`pointer_casts`).
+    pub(super) behind_refusal: bool,
 }
 
 pub(super) static NO_RECORDS: Records = Records {
@@ -51,6 +53,7 @@ pub(super) static NO_RECORDS: Records = Records {
     words: None,
     sums: false,
     numbers: false,
+    behind_refusal: false,
 };
 
 impl Records {
@@ -70,6 +73,7 @@ impl Records {
             words: Some(names),
             sums,
             numbers: sums,
+            behind_refusal: false,
         }
     }
 

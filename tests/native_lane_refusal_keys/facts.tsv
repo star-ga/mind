@@ -1,0 +1,21 @@
+# A program of the repository that both back ends of 0.10.8 and the native one of today refuse, and what
+# the refusal has to tell beside the name of its file: the key, the function (or the item) and the place.
+# In 0.10.9 the first reason of each of them became another one, and the file, the function or the
+# place got lost with it. A tab between the parts.
+tests/selfhost_gaps/struct-lit_2.mind	(closure.missing_entry_root)	fn `f` at line 2, column 5
+tests/selfhost_gaps/matchcall-scrutinee_0arg.mind	(closure.missing_entry_root)	fn `
+std/https_io.mind	(closure.missing_entry_root)	fn `hio_io_timeout_s` at line 
+tests/ir_verification/undefined_operand.mind	(closure.missing_entry_root)	has no function and ends at line 
+examples/mindc_mind/testdata/native_scoped_fixed/sources/R10-extra-argument.mind	(closure.intrinsic_arity)	in fn `main` at line 2, column 1
+tests/loop_rules/right/jam_14_stop_lane3.mind	(lane.extern.unknown_symbol) at line 4, column 8	`open` is called in fn `shared` at line 11, column 14
+tests/std_process_own_child.mind	(lane.extern.signature_mismatch) at line 18, column 15	`signal` is called in fn `
+tests/fixtures/native_lane_refusals/lane_extern_unknown_symbol.mind	(lane.extern.unknown_symbol) at line	No function of the program calls `
+examples/mindc_mind/testdata/native_misc/a2_refuse_ptr_to_i32.mind	(lane.type.int_width) in fn `main` at line 5, column 18
+examples/mindc_mind/testdata/native_misc/a2_refuse_src_narrowparam.mind	(lane.type.int_width) in fn `g` at line 3, column 6
+examples/mindc_mind/testdata/native_misc/a2_refuse_src_cmp.mind	(lane.bool.width) in fn `main` at line 6, column 19
+examples/mindc_mind/testdata/native_loop_turn/yes_nan.mind	(lane.type.mismatch) in fn `same` at line 18, column 1
+examples/mindc_mind/testdata/native_masked_copy/no_field_array.mind	(lane.type.array) in struct `Look` at line 2, column 1
+tests/fixtures/native_lane_refusals/lane_source_nested_function.mind	(lane.source.nested_function) in fn `main` at line 2, column 20
+tests/fixtures/native_lane_refusals/lane_source_loop_exit_scope.mind	[E2401]	.mind:2:20	in fn `main`
+examples/mindc_mind/testdata/native_lane_values/inline_narrow.mind	[E2408]	.mind:11:9	in fn `
+tests/lang_conformance/types/neg_struct_to_scalar.mind	[E2001]	.mind:6:9	in fn `f`

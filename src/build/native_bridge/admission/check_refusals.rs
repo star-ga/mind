@@ -5,6 +5,7 @@
 //! The diagnostics of the type checker that the native backend refuses on.
 
 use super::render;
+use super::site::item_at;
 use crate::ast::{Module, Node};
 use crate::diagnostics::{Diagnostic, HIGH_BITS, LOOP_BOUND, LOST_STATUS, Severity};
 use crate::eval::string_equality::refusals::is_way;
@@ -50,6 +51,21 @@ pub(in crate::build::native_bridge) fn declared_twice(
     ))
 }
 
+/// `found` at their places, and the functions that they stand in. The names go behind the last
+/// place, each one time, in the order of the refusals.
+fn shown(found: &[Diagnostic], ast: &Module, text: &str) -> String {
+    let mut items = Vec::new();
+    for span in found.iter().filter_map(|d| d.span.as_ref()) {
+        let item = item_at(ast, span.start_in(text));
+        items.extend(item.filter(|item| !items.contains(item)));
+    }
+    let shown = render(found, text);
+    match items.is_empty() {
+        true => shown,
+        false => format!("{shown}\n  in {}", items.join(", ")),
+    }
+}
+
 /// A value that the parameter of a C function cannot hold: the call would pass its low bits.
 fn is_c_argument(diag: &Diagnostic) -> bool {
     diag.message.starts_with("a C argument of type")
@@ -64,6 +80,7 @@ pub(in crate::build::native_bridge) fn refuse_check_time_lowering(
     text: &str,
     path: &str,
 ) -> Result<Vec<Diagnostic>, String> {
+    let written = ast;
     // As in the type check a method is a function of the program: the one of a `struct vec` has the
     // name of a function of std. The lane refuses a trait by its own key.
     let has_methods = |item: &Node| matches!(item, Node::ImplBlock { .. });
@@ -82,7 +99,7 @@ pub(in crate::build::native_bridge) fn refuse_check_time_lowering(
     if refusals.is_empty() {
         return Ok(class);
     }
-    Err(render(&refusals, text))
+    Err(shown(&refusals, written, text))
 }
 
 /// Refuse unresolved names and literals out of range, using the type checker's own diagnostics.
@@ -113,13 +130,34 @@ pub(in crate::build::native_bridge) fn refuse_checked(
         return Ok(others);
     }
     if (fatal.iter()).all(|d| d.code == LITERAL_RANGE_CODE || is_c_argument(d)) {
-        return Err(format!("{}\nNo artifact written.", render(&fatal, text)));
+        return Err(format!(
+            "{}\nNo artifact written.",
+            shown(&fatal, &ast, text)
+        ));
     }
     Err(format!(
         "{}\n`{path}`: unresolved name(s) above; the native backend refuses a program it \
          cannot lower. No artifact written. (native.unresolved_name)",
-        render(&fatal, text)
+        shown(&fatal, &ast, text)
     ))
+}
+
+/// The refusal of the type errors of `found`, when it has one.
+pub(in crate::build::native_bridge) fn type_errors(
+    found: &[Diagnostic],
+    ast: &Module,
+    text: &str,
+    path: &str,
+) -> Option<String> {
+    let of_type = |d: &&Diagnostic| !is_told(d) && d.code == TYPE_CODE;
+    let types: Vec<_> = found.iter().filter(of_type).cloned().collect();
+    (!types.is_empty()).then(|| {
+        format!(
+            "{}\n`{path}`: a value of another type stands where a type is declared. No artifact \
+             written. (native.type_mismatch)",
+            shown(&types, ast, text)
+        )
+    })
 }
 
 /// Refuse a program that the lane takes and that has one of the type errors `found`: the check and
@@ -132,33 +170,28 @@ pub(in crate::build::native_bridge) fn refuse_types(
     path: &str,
 ) -> Result<(), String> {
     super::refuse_entry_main_with_params(ast, path)?;
-    let (told, found): (Vec<_>, Vec<_>) = found.into_iter().partition(is_told);
-    let types: Vec<_> = found.into_iter().filter(|d| d.code == TYPE_CODE).collect();
-    if types.is_empty() {
-        let bound = |d: &&Diagnostic| d.message.contains(LOOP_BOUND);
-        let bounds = told.iter().filter(bound).cloned();
-        let bounds: Vec<_> = bounds
-            .map(|d| Diagnostic {
-                severity: Severity::Error,
-                ..d
-            })
-            .collect();
-        if !bounds.is_empty() {
-            return Err(format!(
-                "{}\n`{path}`: a native loop counts with signed numbers and does not reach this \
-                 one: write a bound of the type `i64`{MLIR_OR}. No artifact written. \
-                 (native.loop_bound)",
-                render(&bounds, text)
-            ));
-        }
-        if !told.is_empty() {
-            eprintln!("{}", render(&told, text));
-        }
-        return Ok(());
+    if let Some(refusal) = type_errors(&found, ast, text, path) {
+        return Err(refusal);
     }
-    Err(format!(
-        "{}\n`{path}`: a value of another type stands where a type is declared. No artifact \
-         written. (native.type_mismatch)",
-        render(&types, text)
-    ))
+    let told: Vec<_> = found.into_iter().filter(is_told).collect();
+    let bound = |d: &&Diagnostic| d.message.contains(LOOP_BOUND);
+    let bounds = told.iter().filter(bound).cloned();
+    let bounds: Vec<_> = bounds
+        .map(|d| Diagnostic {
+            severity: Severity::Error,
+            ..d
+        })
+        .collect();
+    if !bounds.is_empty() {
+        return Err(format!(
+            "{}\n`{path}`: a native loop counts with signed numbers and does not reach this \
+             one: write a bound of the type `i64`{MLIR_OR}. No artifact written. \
+             (native.loop_bound)",
+            shown(&bounds, ast, text)
+        ));
+    }
+    if !told.is_empty() {
+        eprintln!("{}", render(&told, text));
+    }
+    Ok(())
 }
