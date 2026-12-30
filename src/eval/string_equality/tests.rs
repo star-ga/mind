@@ -525,17 +525,34 @@ fn integer_slots_given_integers_stay_integer_comparisons() {
 // Mutant: `table_result` asks `two_types` before it knows that both sides are tables.
 #[test]
 fn a_long_sum_of_numbers_asks_little_for_element_types() {
-    let asked = |terms: usize| {
-        let sum = vec!["x"; terms].join(" + ");
-        let source = format!("fn f(x: i64) -> i64 {{ return {sum}; }}");
+    let asked = |(head, term): (&str, &str), terms: usize| {
+        let sum = vec![term; terms].join(" + ");
+        let source = format!("struct P {{ a: i64 }}\n{head} return {sum}; }}");
         let module = crate::parser::parse(&source).expect("the sum");
         super::tables::ASKED.with(|asked| asked.set(0));
-        assert!(analyze(&module).refused.is_empty());
+        assert!(analyze(&module).refused.is_empty(), "{term}");
         super::tables::ASKED.with(|asked| asked.get())
     };
-    let counts = [50, 100, 200].map(asked);
-    println!("{counts:?}");
-    assert!(counts[0] > 0, "the control: {counts:?}");
-    assert!(counts[2] <= 5 * counts[1], "{counts:?}");
-    assert!(counts[2] <= 200 * 200 * 4, "{counts:?}");
+    let cells = "fn f() -> i64 { let a = [1, 2, 3, 4];";
+    let shapes = [
+        ("fn f(x: i64) -> i64 {", "x"),
+        ("fn f(p: P) -> i64 {", "p.a"),
+        (cells, "a.len()"),
+        (cells, "a[1]"),
+    ];
+    let mut grows = Vec::new();
+    for shape in shapes {
+        let mut last = asked(shape, 50);
+        assert!(last > 0, "the control: {}", shape.1);
+        for terms in [100, 200] {
+            let count = asked(shape, terms);
+            println!("{} x {terms}: {count}", shape.1);
+            if count > 5 * last || count > 4 * terms * terms {
+                grows.push((shape.1, terms, last, count));
+                break;
+            }
+            last = count;
+        }
+    }
+    assert!(grows.is_empty(), "{grows:?}");
 }
