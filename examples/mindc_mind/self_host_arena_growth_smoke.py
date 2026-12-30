@@ -128,14 +128,23 @@ START_AHEAD = ("    let a: i64 = __mind_alloc(64);\n    let b: i64 = __mind_allo
 # The largest block of the bump heap, to its last word, and 8 bytes more than that.
 START_LAST = ("    let a: i64 = __mind_alloc(1073741808);\n    __mind_store_i64(a + 1073741800, 5);\n"
               "    return __mind_load_i64(a + 1073741800);\n")
-# The row kernels (nb_opt_rows_emit.mind) ask the word of the open end if a row lies in open memory. Blocks of 3,000,000 bytes, each
-# with a row at its first and one at its last bytes, and the bytes beside them; when a block is refused, the last rows once more.
+# The row kernels (nb_opt_rows_emit.mind) ask the word of the open end if a row lies in open memory, the box (nb_opt_surf_code.mind)
+# writes what its loops write. Blocks of 3,000,000 bytes: `draw` puts a row at the first bytes, a box and a row at the last ones, and counts
+# all bytes there; when a block is refused, it draws in the last one once more. KERNELS: `%fit3` and the box stand in the image.
 START_ROWS = """fn row(p: i64, n: i64, c: i64) -> i64 {
-    let mut x: i64 = 0;
-    while x < n {
+    for x in 0..n {
         __mind_store_i16(p + x * 3, c);
         __mind_store_i8(p + x * 3 + 2, 7);
-        x = x + 1;
+    }
+    return 0;
+}
+fn box(p: i64, w: i64, x0: i64, y0: i64, x1: i64, y1: i64, c: i64) -> i64 {
+    for y in y0..y1 {
+        for x in x0..x1 {
+            let i: i64 = p + (y * w + x) * 3;
+            __mind_store_i16(i, c);
+            __mind_store_i8(i + 2, 7);
+        }
     }
     return 0;
 }
@@ -148,28 +157,29 @@ fn sum(p: i64, n: i64) -> i64 {
     }
     return s;
 }
+fn draw(b: i64, c: i64) -> i64 {
+    let z: i64 = row(b, 100, c) + box(b + 2996400, 100, 1, 2, 100, 12, c) + row(b + 2999700, 100, c);
+    if sum(b, 330) + sum(b + 2996370, 3630) != 1091 * (c + 7) {
+        return 100;
+    }
+    return 0;
+}
 main:
     let mut b: i64 = __mind_alloc(3000000);
     let mut i: i64 = 1;
     let mut bad: i64 = 0;
     while i < 9 {
-        let z: i64 = row(b, 100, i) + row(b + 2999700, 100, i);
-        if sum(b, 330) + sum(b + 2999670, 330) != 2 * (700 + 100 * i) {
-            bad = bad + 1;
-        }
+        bad = bad + draw(b, i);
         let p: i64 = __mind_alloc(3000000);
         if p == 0 {
-            let y: i64 = row(b, 100, 9) + row(b + 2999700, 100, 9);
-            if sum(b, 330) + sum(b + 2999670, 330) != 3200 {
-                bad = bad + 1;
-            }
-            return 20 + i + 100 * bad;
+            return 20 + i + bad + draw(b, 9);
         }
         b = p;
         i = i + 1;
     }
-    return 5 + 100 * bad;
+    return 5 + bad;
 """
+KERNELS = (bytes.fromhex("486bc903"), bytes.fromhex("48be0100000100000100"))
 START_OVER = "    let a: i64 = __mind_alloc(1073741816);\n    if a == 0 {\n        return 9;\n    }\n    return 1;\n"
 
 
@@ -296,15 +306,16 @@ def start_rows(build, td: pathlib.Path, verdict) -> None:
         # and the rows are right, also when a step of the heap is refused and the program goes on.
         word, plain = (stack + size if more else heap + arena - 4096 + 528), exe
         exe = image("rows", START_ROWS)
+        there = all(k in exe.read_bytes() for k in KERNELS)
         for name, k in (("rows", 0), ("rows_no_step", at - 1)):
             ends: list = []
             rc, err, calls = system_calls(exe, td, (_MPROTECT, k, -12) if k else None, word, ends)
             want = (5, b"") if not k else (21, b"") if kind == "ret0" else (70, FULL_DIAG)
             wrong = [(hex(a), hex(b)) for a, b in ends[len(start):] if a + 4096 != b and a != HEAP + 8]
             moved = len({a for a, _ in ends})
-            verdict((rc, err) == want and not wrong and moved > (1 if k else 2), f"start/{kind}/{name}",
+            verdict((rc, err) == want and not wrong and there and moved > (1 if k else 2), f"start/{kind}/{name}",
                     f"status {rc} {err[:60]!r} (want {want[0]} {want[1]!r}); the word says {wrong[:2]} for the open end" if wrong else
-                    f"status {rc} {err[:60]!r} (want {want[0]} {want[1]!r}), the word is right at each of {len(ends)} calls, {moved} places")
+                    f"status {rc} {err[:60]!r} (want {want[0]} {want[1]!r}), the word is right at each of {len(ends)} calls, {moved} places, {'both kernels' if there else 'NO KERNEL'}")
         exe = plain
         runs = (("little", START_LITTLE, 5, b""), ("ahead", START_AHEAD, 5, b""), ("last", START_LAST, 5, b""),
                 ("over", START_OVER, *((9, b"") if kind == "ret0" else (70, FULL_DIAG))))
