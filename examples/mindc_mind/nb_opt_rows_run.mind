@@ -11,6 +11,8 @@
 // row: word 10 is the step of the value that was calculated last. An `if` whose condition is
 // not the same in all rounds runs both arms. What stands in them, and behind a `return` in one of
 // them, runs in some rounds only (word 13): it may not store, and it may not stop.
+// A comparison of numbers from around the loop that is the same in all rounds, and that no question
+// answers, has no answer here either: the trials take 1 and 0 for it in turn, so the row is right with both.
 // PART RULE: intrinsics and other parts only.
 
 import nb_ast;
@@ -22,9 +24,12 @@ import nb_opt_rows_line;
 // 6 the stores (address, bytes, value, step of the address), 7 their count, 8 a `return` ran,
 // 9 its value, 10 the step of the last value, 11 the rounds of the row, 12 the step of word 9,
 // 13 how many ways lead around the node that runs now (0 = it runs in each round), 14 the
-// questions as numbers (nbrz_says), 15 their count, 16 the counter in the first round.
+// questions as numbers (nbrz_says), 15 their count, 16 the counter in the first round, 17 what runs:
+// 0 the questions, 1 all rounds in one, 2 one round; 18 the trials that ran, 19 and 20 the count and the
+// table of the comparisons with no answer (node, 1 or 0), 21 is 1 when a number from around the loop is
+// in the last value, and not alone behind a comparison.
 pub fn nbrz_new(buf: i64, fns: i64, n_fns: i64) -> i64 {
-    let m: i64 = __mind_alloc(136);
+    let m: i64 = __mind_alloc(176);
     __mind_store_i64(m, buf);
     __mind_store_i64(m + 8, 0);
     __mind_store_i64(m + 16, fns);
@@ -42,6 +47,11 @@ pub fn nbrz_new(buf: i64, fns: i64, n_fns: i64) -> i64 {
     __mind_store_i64(m + 112, __mind_alloc(24 * 24));
     __mind_store_i64(m + 120, 0);
     __mind_store_i64(m + 128, 0);
+    __mind_store_i64(m + 136, 0);
+    __mind_store_i64(m + 144, 0);
+    __mind_store_i64(m + 152, 0);
+    __mind_store_i64(m + 160, __mind_alloc(15 * 16));
+    __mind_store_i64(m + 168, 1);
     m
 }
 
@@ -74,13 +84,13 @@ pub fn nbrz_text(buf: i64, lo: i64, hi: i64, h: i64) -> i64 {
     nbrz_text(buf, lo + 1, hi, nbrz_mix(h, nblc_byte(buf, lo)))
 }
 
-// The number of a name from around the loop. Odd seeds: all 64 bits. Even seeds: small
+// The number of a name from around the loop. Odd seeds: all 64 bits, with both signs. Even seeds: small
 // numbers of four sizes, so the checks of a program hold in one trial and not in another.
 pub fn nbrz_number(m: i64, lo: i64, hi: i64) -> i64 {
     let seed: i64 = nblc_f(m, 1);
     let h: i64 = nbrz_text(nblc_f(m, 0), lo, hi, seed);
     if seed % 2 == 1 {
-        return h;
+        return h ^ ((h & 256) << 55);
     }
     let v: i64 = (h >> 8) & 1048575;
     let size: i64 = h & 3;
@@ -96,25 +106,35 @@ pub fn nbrz_number(m: i64, lo: i64, hi: i64) -> i64 {
     v % 100000
 }
 
-// A frame [parent, lo, hi, number, step]; lo = -1 is the start of a called function.
+// A frame [parent, lo, hi, number, step, word 21]; lo = -1 is the start of a called function.
 pub fn nbrz_bind(env: i64, lo: i64, hi: i64, v: i64, by: i64) -> i64 {
-    let f: i64 = __mind_alloc(40);
+    let f: i64 = __mind_alloc(48);
     __mind_store_i64(f, env);
     __mind_store_i64(f + 8, lo);
     __mind_store_i64(f + 16, hi);
     __mind_store_i64(f + 24, v);
     __mind_store_i64(f + 32, by);
+    __mind_store_i64(f + 40, 1);
+    f
+}
+
+// The name nm with the last value v of the machine.
+pub fn nbrz_bind_last(m: i64, env: i64, nm: i64, v: i64) -> i64 {
+    let f: i64 = nbrz_bind(env, nblc_f(nm, 1), nblc_f(nm, 2), v, nblc_f(m, 10));
+    __mind_store_i64(f + 40, nblc_f(m, 21));
     f
 }
 
 pub fn nbrz_name(m: i64, env: i64, leaf: i64) -> i64 {
     if env == 0 {
+        __mind_store_i64(m + 168, 1);
         return nbrz_put(m, nbrz_number(m, nblc_f(leaf, 1), nblc_f(leaf, 2)), 0);
     }
     if nblc_f(env, 1) < 0 {
         return nbrz_fault(m);
     }
     if nblc_hits(nblc_f(m, 0), leaf, nblc_f(env, 1), nblc_f(env, 2)) == 1 {
+        __mind_store_i64(m + 168, nblc_f(env, 5));
         return nbrz_put(m, nblc_f(env, 3), nblc_f(env, 4));
     }
     nbrz_name(m, nblc_f(env, 0), leaf)
@@ -137,13 +157,19 @@ pub fn nbrz_binop(op: i64, a: i64, b: i64) -> i64 {
     nbrz_mix(nbrz_mix(op, a), b)
 }
 
-// `a OP b` in all rounds, a and b with their steps.
-pub fn nbrz_two(m: i64, e: i64, a: i64, by: i64, b: i64, by2: i64) -> i64 {
+// `a OP b` in all rounds, a and b with their steps. outer = 1: a number from around the loop is in one of them.
+pub fn nbrz_two(m: i64, e: i64, a: i64, by: i64, b: i64, by2: i64, outer: i64) -> i64 {
     let op: i64 = nblc_f(e, 6);
     let still: i64 = nbrz_same(by, 0) * nbrz_same(by2, 0);
+    __mind_store_i64(m + 168, outer);
     if op >= op_lt() {
         if op <= op_ne() {
-            let c: i64 = nbrz_compare(m, op, a, by, b, by2, nbrz_sign(nblc_f(m, 0), e));
+            __mind_store_i64(m + 168, 0);
+            let how: i64 = nbrz_sign(nblc_f(m, 0), e);
+            let c: i64 = nbrz_compare(m, op, a, by, b, by2, how);
+            if still == 1 {
+                return nbrz_put(m, nbrz_still(m, e, a, b, how, c, outer), 0);
+            }
             if c < 0 {
                 return nbrz_put(m, 0, nbrz_moves());
             }
@@ -203,6 +229,7 @@ pub fn nbrz_eval(m: i64, e: i64, env: i64) -> i64 {
     }
     let k: i64 = nblc_f(e, 0);
     if k == ast_int_lit() {
+        __mind_store_i64(m + 168, 0);
         return nbrz_put(m, nbrz_literal(nblc_f(m, 0), e), 0);
     }
     if k == ast_ident() {
@@ -214,8 +241,9 @@ pub fn nbrz_eval(m: i64, e: i64, env: i64) -> i64 {
     if k == ast_binop() {
         let a: i64 = nbrz_eval(m, nblc_f(e, 3), env);
         let by: i64 = nblc_f(m, 10);
+        let outer: i64 = nblc_f(m, 21);
         let b: i64 = nbrz_eval(m, nblc_f(e, 4), env);
-        return nbrz_two(m, e, a, by, b, nblc_f(m, 10));
+        return nbrz_two(m, e, a, by, b, nblc_f(m, 10), outer | nblc_f(m, 21));
     }
     if k == ast_neg() {
         let v: i64 = nbrz_eval(m, nblc_f(e, 3), env);
@@ -277,8 +305,7 @@ pub fn nbrz_list(m: i64, sa: i64, n: i64, i: i64, env: i64, last: i64) -> i64 {
     let k: i64 = nblc_f(s, 0);
     if k == ast_let() {
         let v: i64 = nbrz_through(m, nbrz_eval(m, nblc_f(s, 5), env), nbrz_keeps(nblc_f(m, 0), nblc_f(s, 4)));
-        let nm: i64 = nblc_f(s, 3);
-        return nbrz_list(m, sa, n, i + 1, nbrz_bind(env, nblc_f(nm, 1), nblc_f(nm, 2), v, nblc_f(m, 10)), nbrz_put(m, 0, 0));
+        return nbrz_list(m, sa, n, i + 1, nbrz_bind_last(m, env, nblc_f(s, 3), v), nbrz_put(m, 0, 0));
     }
     if k == ast_return() {
         let v: i64 = nbrz_eval(m, nblc_f(s, 3), env);
@@ -295,9 +322,8 @@ pub fn nbrz_args(m: i64, params: i64, args: i64, n: i64, i: i64, env: i64, acc: 
         return acc;
     }
     let q: i64 = __mind_load_i64(params + i * 8);
-    let nm: i64 = nblc_f(q, 3);
     let v: i64 = nbrz_through(m, nbrz_eval(m, __mind_load_i64(args + i * 8), env), nbrz_keeps(nblc_f(m, 0), nblc_f(q, 4)));
-    nbrz_args(m, params, args, n, i + 1, env, nbrz_bind(acc, nblc_f(nm, 1), nblc_f(nm, 2), v, nblc_f(m, 10)))
+    nbrz_args(m, params, args, n, i + 1, env, nbrz_bind_last(m, acc, nblc_f(q, 3), v))
 }
 
 pub fn nbrz_store(m: i64, args: i64, env: i64, bytes: i64) -> i64 {

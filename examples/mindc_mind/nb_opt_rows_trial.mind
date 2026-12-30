@@ -6,8 +6,8 @@
 // front of a row hold, the rounds of the loop store the same values, each round N bytes behind
 // the one before, from the address %p on, and no byte beside the record, and no round leaves
 // the row. Each set runs two times: all rounds in one, with the counter as a line
-// (nb_opt_rows_line.mind), and then the first 14 of them, one after the other. The record of the row, r9: 0 the declared loop, 1 the name or the number that its
-// counter begins with (0 = not known), 2 the count of the questions, 3 N, 4 the address, 8.. the
+// (nb_opt_rows_line.mind), and then the first 14 of them, one after the other. The record of the row,
+// r9: 0 the declared loop, 1 the name or the number that its counter begins with (0 = not known), 2 the count of the questions, 3 N, 4 the address, 8.. the
 // questions.
 // PART RULE: intrinsics and other parts only.
 
@@ -154,8 +154,8 @@ pub fn nbrz_count(m: i64, r9: i64, t: i64) -> i64 {
     16 + t % 7
 }
 
-// Question i and those before it, in the scope env, into the table of the machine as `s < t` or
-// `s <= t`: 1 iff each of them holds. A question that is no order stands in no row of it.
+// Question i and those before it, in the scope env, into the table of the machine (nbrz_says): 1 iff each of
+// them holds. A question that is no comparison stands in no row of it.
 pub fn nbrz_all_hold(m: i64, r9: i64, env: i64, i: i64) -> i64 {
     if i < 0 {
         return 1;
@@ -167,9 +167,10 @@ pub fn nbrz_all_hold(m: i64, r9: i64, env: i64, i: i64) -> i64 {
     if nblc_f(e, 0) == ast_binop() {
         let op: i64 = nblc_f(e, 6);
         let down: i64 = nbrz_same(op, op_gt()) + nbrz_same(op, op_ge());
-        if nbrz_same(op, op_lt()) + nbrz_same(op, op_le()) + down == 1 {
+        let alike: i64 = nbrz_same(op, op_eq()) * 2 + nbrz_same(op, op_ne()) * 3;
+        if nbrz_same(op, op_lt()) + nbrz_same(op, op_le()) + down + alike != 0 {
             let q: i64 = nblc_f(m, 14) + nblc_f(m, 15) * 24;
-            __mind_store_i64(q, nbrz_same(op, op_lt()) + nbrz_same(op, op_gt()));
+            __mind_store_i64(q, nbrz_same(op, op_lt()) + nbrz_same(op, op_gt()) + alike);
             __mind_store_i64(q + 8 + down * 8, nbrz_eval(m, nblc_f(e, 3), env));
             __mind_store_i64(q + 16 - down * 8, nbrz_eval(m, nblc_f(e, 4), env));
             __mind_store_i64(m + 120, nblc_f(m, 15) + 1)
@@ -181,6 +182,7 @@ pub fn nbrz_all_hold(m: i64, r9: i64, env: i64, i: i64) -> i64 {
 // All rounds in one: 1 iff each store goes N bytes on with each round and its value stays.
 pub fn nbrz_whole(m: i64, r9: i64, at: i64, rounds: i64, p: i64) -> i64 {
     __mind_store_i64(m + 128, at);
+    __mind_store_i64(m + 136, 1);
     if nbrz_body(m, r9, nbrz_row_scope(r9, at, 1, at, at + rounds), rounds) == 0 {
         return 0;
     }
@@ -195,6 +197,8 @@ pub fn nbrz_trial(m: i64, r9: i64, t: i64) -> i64 {
     __mind_store_i64(m + 32, 0);
     __mind_store_i64(m + 40, 20000);
     __mind_store_i64(m + 120, 0);
+    __mind_store_i64(m + 136, 0);
+    __mind_store_i64(m + 152, 0);
     let at: i64 = nbrz_begin(m, r9, rounds);
     let env: i64 = nbrz_row_scope(r9, at, 0, at, at + rounds);
     let holds: i64 = nbrz_all_hold(m, r9, env, nblc_f(r9, 2) - 1);
@@ -208,6 +212,7 @@ pub fn nbrz_trial(m: i64, r9: i64, t: i64) -> i64 {
     if nbrz_whole(m, r9, at, rounds, p) == 0 {
         return 0;
     }
+    __mind_store_i64(m + 136, 2);
     let few: i64 = if rounds > 14 {
         14
     } else {
@@ -217,14 +222,15 @@ pub fn nbrz_trial(m: i64, r9: i64, t: i64) -> i64 {
 }
 
 // The trials t.., until six of them ran: 1 when each one was right. At most 96 sets of numbers;
-// a row for which none of them holds is not shown.
+// a row for which none of them holds is not shown, and one with a comparison that has no answer needs four.
 pub fn nbrz_trials(m: i64, r9: i64, t: i64, ran: i64) -> i64 {
     if ran >= 6 {
         return 1;
     }
     if t >= 96 {
-        return nbrz_less(0, ran);
+        return nbrz_less(3 * nbrz_less(0, nblc_f(m, 19)), ran);
     }
+    __mind_store_i64(m + 144, ran);
     let r: i64 = nbrz_trial(m, r9, t);
     if r == 0 {
         return 0;

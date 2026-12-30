@@ -9,7 +9,8 @@
 // A comparison that changes with the counter is known in all rounds only when the questions in
 // front of the row say so: no side wraps on the way, and it holds in the round where it is nearest
 // to failing. The questions are compared as numbers. So it does not matter how far behind the first
-// rounds a limit stands, and a question that was left out is seen with each set of numbers.
+// rounds a limit stands, and a question that was left out is seen with each set of numbers. That holds for
+// the first round too, and for a comparison that is the same in all rounds (nbrz_told).
 // PART RULE: intrinsics and other parts only.
 
 import nb_ast;
@@ -114,14 +115,15 @@ pub fn nbrz_order(op: i64, less: i64, same: i64) -> i64 {
 
 // ---- what the questions say ----
 // The table of the questions that hold, word 14 of the machine (their count: word 15), 3 words each:
-// strict, s, t for `s < t` (strict = 1) or `s <= t`. 1 iff row i or one before it says this.
+// what it says, s, t: 0 `s <= t`, 1 `s < t`, 2 `s == t`, 3 `s != t`. 1 iff row i or one before it says this.
 pub fn nbrz_says(m: i64, strict: i64, s: i64, t: i64, i: i64) -> i64 {
     if i < 0 {
         return 0;
     }
     let q: i64 = nblc_f(m, 14) + i * 24;
     if nbrz_same(nblc_f(q, 1), s) * nbrz_same(nblc_f(q, 2), t) == 1 {
-        if nblc_f(q, 0) >= strict {
+        let what: i64 = nblc_f(q, 0);
+        if nbrz_same(what, strict) + nbrz_same(what, 1) * nbrz_same(strict, 0) != 0 {
             return 1;
         }
     }
@@ -148,7 +150,7 @@ pub fn nbrz_even(m: i64, v: i64, by: i64) -> i64 {
     nbrz_says(m, 0, nbrz_last(m, v, by), v, nblc_f(m, 15) - 1)
 }
 
-// 1 iff `s < t` (strict = 1) or `s <= t` holds in each round.
+// 1 iff `s < t` (strict = 1) or `s <= t` holds in each round: a question says it for the round nearest to failing.
 pub fn nbrz_always(m: i64, strict: i64, s: i64, by: i64, t: i64, by2: i64) -> i64 {
     if nbrz_less(t, s) + strict * nbrz_same(s, t) != 0 {
         return 0;
@@ -157,7 +159,7 @@ pub fn nbrz_always(m: i64, strict: i64, s: i64, by: i64, t: i64, by2: i64) -> i6
         return 0;
     }
     if by <= by2 {
-        return 1;
+        return nbrz_says(m, strict, s, t, nblc_f(m, 15) - 1);
     }
     nbrz_says(m, strict, nbrz_last(m, s, by), nbrz_last(m, t, by2), nblc_f(m, 15) - 1)
 }
@@ -171,10 +173,8 @@ pub fn nbrz_compare(m: i64, op: i64, a: i64, by: i64, b: i64, by2: i64, how: i64
     let half: i64 = (how & 1) << 63;
     let first: i64 = nbrz_order(op, nbrz_less(a ^ half, b ^ half), nbrz_same(a, b));
     let alike: i64 = nbrz_same(op, op_eq()) + nbrz_same(op, op_ne());
-    if by == by2 {
-        if nbrz_same(by, 0) + alike != 0 {
-            return first;
-        }
+    if nbrz_same(by, 0) * nbrz_same(by2, 0) == 1 {
+        return first;
     }
     if alike + how / 2 != 0 {
         return 0 - 1;
@@ -193,6 +193,30 @@ pub fn nbrz_compare(m: i64, op: i64, a: i64, by: i64, b: i64, by2: i64, how: i64
     first
 }
 
+// 1 iff a question says that `a OP b`, two numbers that stay the same in the row, is `first`.
+pub fn nbrz_told(m: i64, op: i64, a: i64, b: i64, how: i64, first: i64) -> i64 {
+    let n: i64 = nblc_f(m, 15) - 1;
+    if nbrz_same(op, op_eq()) + nbrz_same(op, op_ne()) != 0 {
+        return nbrz_says(m, 3 - nbrz_same(nbrz_same(op, op_eq()), first), a, b, n);
+    }
+    if how > 1 {
+        return 0;
+    }
+    let up: i64 = nbrz_same(nbrz_same(op, op_lt()) + nbrz_same(op, op_le()), first);
+    let strict: i64 = nbrz_same(nbrz_same(op, op_lt()) + nbrz_same(op, op_gt()), first);
+    let s: i64 = if up == 1 {
+        a
+    } else {
+        b
+    };
+    if how == 1 {
+        if nbrz_says(m, 0, 0, s, n) == 0 {
+            return 0;
+        }
+    }
+    nbrz_says(m, strict, s, a + b - s, n)
+}
+
 // The same without a sign (how = 1): the smaller side is not negative in any round.
 pub fn nbrz_ordered(m: i64, strict: i64, s: i64, by: i64, t: i64, by2: i64, how: i64) -> i64 {
     if how == 1 {
@@ -201,6 +225,57 @@ pub fn nbrz_ordered(m: i64, strict: i64, s: i64, by: i64, t: i64, by2: i64, how:
         }
     }
     nbrz_always(m, strict, s, by, t, by2)
+}
+
+// The answer of the trial for the comparison e with no answer: the one that stands in the table, or the next one.
+// Three of them take their eight forms, as far as the trials reach.
+pub fn nbrz_open_answer(m: i64, e: i64, i: i64) -> i64 {
+    let row: i64 = nblc_f(m, 20) + i * 16;
+    if i >= nblc_f(m, 19) {
+        if i >= 15 {
+            // the fault word
+            __mind_store_i64(m + 32, 1);
+            return 0;
+        }
+        let v: i64 = ((nblc_f(m, 18) >> (i % 3)) ^ (i / 3)) & 1;
+        __mind_store_i64(row, e);
+        __mind_store_i64(row + 8, v);
+        __mind_store_i64(m + 152, i + 1);
+        return v;
+    }
+    if nblc_f(row, 0) == e {
+        return nblc_f(row, 1);
+    }
+    nbrz_open_answer(m, e, i + 1)
+}
+
+pub fn nbrz_is_open(m: i64, e: i64, i: i64) -> i64 {
+    if i >= nblc_f(m, 19) {
+        return 0;
+    }
+    if __mind_load_i64(nblc_f(m, 20) + i * 16) == e {
+        return 1;
+    }
+    nbrz_is_open(m, e, i + 1)
+}
+
+// The comparison e of two numbers that stay the same: `first`, when a question or the text says so.
+pub fn nbrz_still(m: i64, e: i64, a: i64, b: i64, how: i64, first: i64, outer: i64) -> i64 {
+    let what: i64 = nblc_f(m, 17);
+    if nbrz_same(what, 0) + nbrz_same(outer, 0) != 0 {
+        return first;
+    }
+    // In one round the counter stays the same too: only what is open in the row is open here.
+    if what == 2 {
+        if nbrz_is_open(m, e, 0) == 0 {
+            return first;
+        }
+        return nbrz_open_answer(m, e, 0);
+    }
+    if nbrz_told(m, nblc_f(e, 6), a, b, how, first) == 1 {
+        return first;
+    }
+    nbrz_open_answer(m, e, 0)
 }
 
 // ---- types ----
