@@ -62,7 +62,7 @@ HERE = pathlib.Path(__file__).resolve().parent
 REPO = HERE.parents[1]
 sys.path.insert(0, str(HERE))
 from _selfhost_sources import ROW_RULE_PARTS, capture_bundle, core_limit_argv, core_limit_check, direct_compile, driver_compile, mutant_selftest  # noqa: E402
-from _selfhost_identity import SEAM_PARTS, add_selfhost_args, loop_problems, order_problems, run_image, selfhost_modes_main, without_hash  # noqa: E402
+from _selfhost_identity import add_selfhost_args, loop_problems, order_problems, run_image, selfhost_modes_main, without_hash  # noqa: E402
 from _w8_native import cast_edges_oracle, cast_exprs_oracle, cast_words, extern_key_rows, group_accrows_rows, group_probe_skip_rows, mint_stage1, no_signal, self_builder  # noqa: E402
 FIXTURES = HERE / "testdata" / "native_lane_values"
 MARK = b"\x48\xb8nblane02"
@@ -120,7 +120,7 @@ EXIT_CASES += [(n, (FIXTURES / f"{n}.mind").read_text(), 42) for n in ("loop_cop
 # ELF), direct_feed, notes (True: built again with comments in every gap, _noted), front_door (True: native front door; "mlir": `--backend mlir`), front_rc (the exit status a refused front door must give), compiler_driver
 # (fixture is a driver for the composed compiler unit; parts = more part files for it), mlir_expect, mark (a capability mark: a compiler
 # without it must refuse the fixture), pending_seed (no seed carries the mark yet: left out of the default
-# run), encoder_table + parts (the emitter's byte table, checked through the compiled parts; see below).
+# run), encoder_table (the emitter's byte table, checked through these parts, or through the whole compiler unit; see below).
 from _value_shape_data import BANK_ACC8, BANK_CANARY, BANK_FORMS, BANK_FORMS_ASM, BOX_TEST, EPI_FORMS, EPI_FORMS_ASM, ROWS_IN_A_BOX, box_cases  # noqa: E402
 NATIVE_ONLY_CASES = ast.literal_eval((HERE / "testdata/native_libc_rows/ROWS.txt").read_text()) + ast.literal_eval((HERE / "testdata/guard_run_rows/ROWS.txt").read_text()) + ast.literal_eval((HERE / "testdata/native_cols/ROWS.txt").read_text()) + ast.literal_eval((HERE / "testdata/native_list_rows/ROWS.txt").read_text()) + ast.literal_eval((HERE / "testdata/native_small_forms/ROWS.txt").read_text()) + ast.literal_eval((HERE / "testdata/native_record_rows/ROWS.txt").read_text()) + ast.literal_eval((HERE / "testdata/native_lsra/ROWS.txt").read_text()) + ast.literal_eval((HERE / "testdata/native_sum_rows/ROWS.txt").read_text()) + ast.literal_eval((HERE / "testdata/native_index_door/ROWS.txt").read_text()) + extern_key_rows(capture_bundle(REPO)) + [
     {"id": "e1_direct_feed_control", "family": "control", "fixture": "fn main() -> i64 { 7 }",
@@ -283,8 +283,7 @@ ARGV_CAPTURE = "488b042448b9" + (1 << 24).to_bytes(8, "little").hex() + "4889410
 ISA_GUARD_HEAD = "5331c00fa2"
 NATIVE_ONLY_CASES += [
     {"id": "avx2_encoder_table", "family": "avx2", "fixture": AVX2 + "encoder_table_driver.mind",
-     "encoder_table": AVX2 + "native_avx2_encoder_table.tsv",
-     "parts": ["nb_emit_core.mind", "nb_cpu_features.mind", "nb_x86_vex.mind", "nb_x86_ymm_epi.mind", *SEAM_PARTS]},
+     "encoder_table": AVX2 + "native_avx2_encoder_table.tsv"},
 ] + [
     {"id": f"avx2_repro_{name.split('_')[0]}", "family": "avx2", "fixture": f"{AVX2}{name}.mind",
      "mark": "nbymm001", "direct_feed": True, "front_door": True, **ISA_FAIL,
@@ -550,18 +549,19 @@ def _check_elf(row: dict, exe: pathlib.Path, tmp: pathlib.Path) -> list[str]:
 
 
 def _encoder_table(row: dict, compiler: str, case_dir: pathlib.Path) -> list[str]:
-    """Row kind `encoder_table`. Stage A: the driver, composed after the emitter parts
+    """Row kind `encoder_table`. Stage A: the driver, composed after the compiler parts
     and compiled by `compiler`, writes [len][bytes] per table row, in file order, and
     each record must equal the row. Stage B: llvm-mc assembles every llvm-mc row to its
     bytes, and objdump decodes every encoder/objdump row back to its instruction."""
     rows = [ln.split("\t") for ln in (HERE / row["encoder_table"]).read_text().splitlines()
             if ln and not ln.startswith("#")]
-    prog = case_dir / "table.mind"
-    prog.write_bytes(b"\n".join((HERE / p).read_bytes() for p in (*row["parts"], row["fixture"])))
     exe = case_dir / "table.elf"
-    # The unit is compiler source (four parts of the compiler and a driver that calls their fns): direct_compile sends
-    # it in self mode (compiler_feed), like every other compiler source. The lane rules judge user programs.
-    r = direct_compile(prog, pathlib.Path(compiler), exe)
+    # Compiler source goes in self mode: the driver behind the parts of the row, or else in the whole compiler unit.
+    if row.get("parts"):
+        (prog := case_dir / "table.mind").write_bytes(b"\n".join((HERE / p).read_bytes() for p in (*row["parts"], row["fixture"])))
+        r = direct_compile(prog, pathlib.Path(compiler), exe)
+    else:
+        r = driver_compile("examples/mindc_mind/" + row["fixture"], self_builder(pathlib.Path(compiler)), exe)
     if not exe.exists():
         return [f"table driver: no ELF rc={r.returncode}"]
     out, recs = subprocess.run(core_limit_argv([str(exe)]), capture_output=True, timeout=120).stdout, []

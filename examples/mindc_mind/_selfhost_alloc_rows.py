@@ -28,8 +28,6 @@ from _selfhost_sources import (_REPO, COMPILER_COMPONENTS, FROZEN_SEED, capture_
 # keeps the 0.10.4 stop at every site. NOLINE: prefix of the twin of a ret0 row read without the line; LINE_PREFIX: prefix of
 # a bounded case that is a fixture with the line added (no fixture file holds the line).
 RET0_LINE = "// mind: native_alloc = ret0\n"
-# The parts behind the register seam of nb_emit_core.mind: an encoder table unit that takes the seam takes them too.
-SEAM_PARTS = ("nb_opt_level.mind", "nb_opt_home.mind", "nb_opt_regs.mind", "nb_opt_lsra_scan.mind", "nb_opt_lsra_check.mind", "nb_opt_lsra.mind")
 BUMP_LINE = "// mind: native_alloc = bump\n"
 NOLINE, LINE_PREFIX = "nol_", "line_"
 _DATA = pathlib.Path(__file__).resolve().parent / "testdata"

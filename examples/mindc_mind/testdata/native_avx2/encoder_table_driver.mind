@@ -1,6 +1,6 @@
 // Copyright 2026 STARGA Inc.
-// Encoder-table driver. The harness composes this file after
-// nb_emit_core.mind, nb_cpu_features.mind, nb_x86_vex.mind and nb_x86_ymm_epi.mind and compiles the
+// Encoder-table driver. The harness puts this file into the whole compiler unit,
+// in the place of selfhost_driver.mind, and compiles the
 // unit with the compiler under test, so the bytes below are produced by the
 // compiler's own emitter code. It writes one record per row of
 // native_avx2_encoder_table.tsv, in file order: [length byte][instruction bytes].
