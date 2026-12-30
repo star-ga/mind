@@ -450,6 +450,17 @@ pub fn agc_short_3(bad: i64) -> i64 {
     b249
 }
 
+// The block of a box (nb_opt_surf_bytes.mind) between a store and a load of one slot.
+pub fn agc_box(bad: i64) -> i64 {
+    // it is one instruction with all of its bytes
+    let b80: i64 = agc_slots(bad, 80, nb_le(nb_le(nbsu_block(nb_le(nb_le(string_new(), 1089241416, 7), 72057593778243912, 7)), 72057593778768712, 7), 839094405448, 5), nb_le(nb_le(nbsu_block(nb_le(nb_le(string_new(), 283935048, 7), 72057593912461640, 7)), 72057593912986440, 7), 839094405448, 5), 64, 16, 0, 1);
+    // no register has its value behind it
+    let b81: i64 = agc_slots(b80, 81, nb_le(nb_le(nbsu_block(nb_le(nb_le(string_new(), 1089241416, 7), 72057593778243912, 7)), 72057593778768712, 7), 839094405448, 5), nb_le(nb_le(nb_le(nbsu_block(nb_le(nb_le(string_new(), 283935048, 7), 72057593912461640, 7)), 12683592, 3), 4202255, 4), 839094405448, 5), 64, 16, 0, 0);
+    // the same without the block
+    let b82: i64 = agc_slots(b81, 82, nb_le(nb_le(nb_le(nb_le(string_new(), 1089241416, 7), 72057593778243912, 7), 72057593778768712, 7), 839094405448, 5), nb_le(nb_le(nb_le(nb_le(nb_le(string_new(), 283935048, 7), 72057593912461640, 7), 12683592, 3), 4202255, 4), 839094405448, 5), 64, 16, 0, 2);
+    b82
+}
+
 // The frame of a page and more: a jump to the 45 bytes behind the function. Each bit of them counts.
 pub fn agc_large(bad: i64) -> i64 {
     if bad != 0 {
@@ -486,5 +497,5 @@ pub fn agc_called(bad: i64) -> i64 {
 }
 
 pub fn main() -> i64 {
-    agc_called(agc_large(agc_short_3(agc_short_2(agc_short_1(agc_short_0(agc_written_4(agc_written_3(agc_written_2(agc_written_1(agc_written_0(agc_shared_4(agc_shared_3(agc_shared_2(agc_shared_1(agc_shared_0(0))))))))))))))))
+    agc_box(agc_called(agc_large(agc_short_3(agc_short_2(agc_short_1(agc_short_0(agc_written_4(agc_written_3(agc_written_2(agc_written_1(agc_written_0(agc_shared_4(agc_shared_3(agc_shared_2(agc_shared_1(agc_shared_0(0)))))))))))))))))
 }

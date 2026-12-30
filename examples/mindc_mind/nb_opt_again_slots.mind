@@ -33,6 +33,7 @@ import nb_opt_again_frame;
 import nb_opt_again_read;
 import nb_opt_again_ways;
 import nb_opt_home_code;
+import nb_opt_surf_bytes;
 import nb_table_bytes;
 
 pub fn nbsc_zero(p: i64, words: i64) -> i64 {
@@ -134,14 +135,17 @@ pub fn nbsc_word(x: i64, p: i64, at: i64) -> i64 {
 }
 
 // The bytes that stand as they are at the place `at`: a block of constant code, or the stop of an `assert` with its line. Each of
-// them begins with F2, 49, 56 or 48 8D.
+// them begins with F2, 49, 56 or 48 8D; the block of a box (nb_opt_surf_bytes.mind) with a word of its own.
 pub fn nbsc_stands(code: i64, n: i64, at: i64) -> i64 {
     let two: i64 = __mind_load_i64(code + at) & 65535;
     if two % 256 == 72 {
-        if two != 36168 {
+        if two == 36168 {
+            return nbhd_trap(code, n, at);
+        }
+        if __mind_load_i64(code + at) != nbsu_first() {
             return 0;
         }
-        return nbhd_trap(code, n, at);
+        return nbtc_known(code, n, at);
     }
     let one: i64 = two % 256;
     if (one == 242) as i64 + (one == 73) as i64 + (one == 86) as i64 == 0 {

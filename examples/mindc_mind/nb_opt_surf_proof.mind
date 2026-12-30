@@ -174,9 +174,9 @@ pub fn nbsg_both(rec: i64, fin: i64, box: i64) -> i64 {
     let want: i64 = __mind_alloc(nbsg_most());
     let tr: i64 = __mind_alloc(48);
     let mut t: i64 = 0;
-    // A row of the row rule has 8 bytes or more (%fit).
+    // A row of the row rule has 16 bytes or more (%fit3), and its record form is right for no shorter one: 18 bytes.
     if box == 0 {
-        t = 4;
+        t = 10;
     }
     while nbsg_trial(t, box, tr) == 0 {
         let _w: i64 = nbsg_wanted(want, tr);
