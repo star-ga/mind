@@ -1,14 +1,14 @@
 # Made by scripts/semantic_profile.py --write. Do not edit by hand. How to read it: docs/semantic-profile.md.
-# version 6 cells=ffe491ef914b95682afe2b3827427a6ad0e905ec85e89d58176a4c5f9eb1fad0
+# version 7 cells=95187cb4426fd29bff3cdecfdced8870ac945706411c89f6fa2a04101ce91eaa
 # source tests/lang_conformance/ROWS.tsv files=1 sha256=02cc8a87e3a5d14a1b9920f17c7e8c8fa22d88e9a5311b0fe02ed6f7325d87e2
 # source tests/lang_conformance/KNOWN_GAPS.tsv files=1 sha256=c13f08e255eb72deccc769eb5c8453c0f41a767ef4acaa10dbb40945142a6d55
 # source tests/lang_conformance/CD_KNOWN_GAPS.tsv files=1 sha256=039586c029f4bad1b2b41530b0aee6883661fe9448bb00da8025cfb0b4be7976
 # source tests/lang_conformance/*/*.mind files=297 sha256=505de49fdf1d1c04f506357af0e6f46541d00ec310b3a8f8b58015fbe61a83f9
-# source examples/mindc_mind/testdata/native_canaries/NATIVE_CANARIES.tsv files=1 sha256=5bc740ff3b410af78fe30e82a96f6547bfb638a1fb5a0fa59329a16daa7f226d
+# source examples/mindc_mind/testdata/native_canaries/NATIVE_CANARIES.tsv files=1 sha256=4d8b79308b60ab01c1bbc1cfa7074fb9a73074768573c3fea73f9b7b67407996
 # source tests/cross_substrate_identity/*/reference_hashes.toml files=41 sha256=4e85269cd02e668c06199e8924d425211c161993350636ff6130cce4c26b84b2
 # source tests/native_canaries/fixtures/*/reference_hashes.toml files=21 sha256=41abab01577e72c8d794690e55c3ed511c5a9836bc80e12e801d7fe8414276dc
 # source docs/identity_coverage.toml files=1 sha256=95923ab9554b7bf4b7c64a942e310e64fb8ba5bf31d12d80998f41fe6c6b5df4
-# source std/*.mind files=113 sha256=ec1e6bf8cb45f992a25b959ba2778d03c93f4ec7d47ad0b0acd694a160e79339
+# source std/*.mind files=113 sha256=19bdf629481d3078705928e228b92c69970b9f03856ad80f66be059ce0706c76
 # source src/intrinsics.rs files=1 sha256=719b2788d3e853259dbb6ab50fc2f3a9c343aaa7eec1c8898ebf93aa139b8f66
 # source src/ast/mod.rs files=1 sha256=2f4fd99abe2b632f4fa7e800d1521e6e66a9d77329353dff9d3188452ab465ec
 # source src/types/value.rs files=1 sha256=8c39edfc19bd9487016903068bf1e1333e04680d1ed43f7d70efc820f37e75fe
@@ -16,16 +16,16 @@
 # source src/ir/fp_mode.rs files=1 sha256=02c9700b165863bf1034ef6043bbba59913130954a1f182d48a7dee182c596fd
 # source examples/mindc_mind/lang_conformance_gate.py files=1 sha256=29c72f0bc7cd280474fad3553f0906e5267271def5c46197dcb94a69d4116905
 # source examples/mindc_mind/lang_conformance_cd_gate.py files=1 sha256=057ad029704bf7da759eb12a56946b24a1c7d40a5dd95eec571641d070ea1d94
-# source examples/mindc_mind/native_lane_op_differential_smoke.py files=1 sha256=92f79dec0b97c3656b3b4aa25361690dd289692c13e523f62cce68f64d1574eb
-# source examples/mindc_mind/native_lane_value_shapes_smoke.py files=1 sha256=47c19210e2e38ffe463755280d573dfa5c42a65c04f65e1e5a3a61584d941142
-# source examples/mindc_mind/native_canary_gate.py files=1 sha256=b27f71f7cf3c5a11583ec3d1ecbeb4c8182c6be3dc80ddbe9e88ca81a98dc8f7
+# source examples/mindc_mind/native_lane_op_differential_smoke.py files=1 sha256=16f744165e5a4ca28b1eaabbbf3e009d51202148c60ba68bbee78f96f4f61427
+# source examples/mindc_mind/native_lane_value_shapes_smoke.py files=1 sha256=aaee64e6e1a7631e3f6020ce21f3bdc93e559297c1e751134c674f1bd8aea138
+# source examples/mindc_mind/native_canary_gate.py files=1 sha256=aea94f7cb5f515efa51e30d0c9f87604a4537249fa712c7264efff40ab5f622c
 # source tests/cross_substrate_identity.rs files=1 sha256=1e4ebb310577f4a30116f715ad845082b2c36f1d9fbbe90364fd8de0445ac536
 # source .github/actions/std-example-programs/action.yml files=1 sha256=66e63ba83ac3235ff611fb292f51c4198dc1c26316b212f0afdde8816cde4fa9
 # source examples/mindc_mind/_value_shape_data.py files=1 sha256=956c9faf5e59053043d26b86a2b4baa7ff2dfe9b50d47ed56bb45d3878b656d8
 # source examples/mindc_mind/testdata/native_libc_rows/ROWS.txt files=1 sha256=8d86b85b3ee0bcce4d888226057d836d52d6369bf8346c4c6dec301ebc4a8bf9
 # source examples/mindc_mind/testdata/guard_run_rows/ROWS.txt files=1 sha256=236539e718dab53e2279b82af28c4fa681f34cb6a425ee83f6f0a25b6e1681c6
 # source tests/xsi_quant/*.rs files=3 sha256=5b23a76c7f35b6fe750e3bb9bd83c634eefa195428092421cae475f06e1686e1
-# source tests/native_canaries/*.mind files=47 sha256=3ad742403100cdc7e80c1c5ab70539bde6d65176084496e7adc45e6f707fcfc4
+# source tests/native_canaries/*.mind files=56 sha256=ed4aba8307124c8d0cc97401df5cd9d36d24b6f7f6a261d003be834e79bd9d8c
 # source tests/native_lane_refusal_keys.rs files=1 sha256=b3b2654acfcfa79ba8325e26e7f7ee08dd75e8ea1b6b59ee596b97bec618fdbe
 # source examples/mindc_mind/testdata/lane_keys.txt files=1 sha256=38c4a0e61641c772b407add2b5f242c1c79b678c8b28a4fbee5c087723f3ca4d
 construct	profile	what	check	check-mind	native-x86-64	mlir-x86-64	mlir-arm64	interpreter
@@ -327,7 +327,7 @@ types/tuple_return	strict-int	tuple return type	works LC:types/tuple_return	refu
 types/tuple_type	float-strict	tuple type with elements of two types (parameter)	works LC:types/tuple_type	works CD:types/tuple_type	refused lane.type.tuple LC:types/tuple_type ; gap native-only-gap: lane.type.tuple	no test	no test	no test
 types/unit_param	strict-int	unit as a parameter type	works LC:types/unit_param	works CD:types/unit_param	no test	no test	no test	no test
 op/add	strict-int	`+` on scalars	works LC:expressions/op_add	works CD:expressions/op_add	works LC:expressions/op_add	works OD:arith_add_0	works OD:arith_add_0	works OD:arith_add_0
-op/add	float-strict	`+` on scalars	no test	no test	works NC:scalar-float-f64	works XS:quant-portfolio-risk	works XS:quant-portfolio-risk	no test
+op/add	float-strict	`+` on scalars	no test	no test	works NC:quant-portfolio-risk	works XS:quant-portfolio-risk	works XS:quant-portfolio-risk	no test
 op/bit_and	strict-int	`&` on scalars	works LC:expressions/bit_and	works CD:expressions/bit_and	works LC:expressions/bit_and	works OD:arith_and_0	works OD:arith_and_0	works OD:arith_and_0
 op/bit_not	strict-int	unary `~` on integers	no test	no test	no test	no test	no test	no test
 op/bit_or	strict-int	`|` on scalars	works LC:expressions/bit_or	works CD:expressions/bit_or	works LC:expressions/bit_or	works OD:arith_or_0	works OD:arith_or_0	works OD:arith_or_0
@@ -353,24 +353,24 @@ op/ew_sub	float-strict	`.-` on tensor elements	works LC:expressions/ew_sub	refus
 op/ge	strict-int	`>=` on scalars	works LC:expressions/cmp_ge	works CD:expressions/cmp_ge	works LC:expressions/cmp_ge	works OD:cmp_ge_0	works OD:cmp_ge_0	works OD:cmp_ge_0
 op/ge	float-strict	`>=` on scalars	no test	no test	no test	no test	no test	no test
 op/gt	strict-int	`>` on scalars	works LC:expressions/cmp_gt	works CD:expressions/cmp_gt	works LC:expressions/cmp_gt	works OD:cmp_gt_0	works OD:cmp_gt_0	works OD:cmp_gt_0
-op/gt	float-strict	`>` on scalars	no test	no test	no test	works XS:quant-portfolio-risk	works XS:quant-portfolio-risk	no test
+op/gt	float-strict	`>` on scalars	no test	no test	works NC:quant-portfolio-risk	works XS:quant-portfolio-risk	works XS:quant-portfolio-risk	no test
 op/le	strict-int	`<=` on scalars	works LC:expressions/cmp_le	works CD:expressions/cmp_le	works LC:expressions/cmp_le	works OD:cmp_le_0	works OD:cmp_le_0	works OD:cmp_le_0
 op/le	float-strict	`<=` on scalars	no test	no test	no test	no test	no test	no test
 op/logic_and	strict-int	`&&` on bool	works LC:expressions/logic_and	works CD:expressions/logic_and	works LC:expressions/logic_and	works VS:logic_and_bits	works NM:native-bool-logic	no test
 op/logic_or	strict-int	`||` on bool	works LC:expressions/logic_or	works CD:expressions/logic_or	works LC:expressions/logic_or	works NM:native-bool-logic	works NM:native-bool-logic	no test
 op/lt	strict-int	`<` on scalars	works LC:expressions/cmp_lt	works CD:expressions/cmp_lt	works LC:expressions/cmp_lt	works OD:cmp_lt_0	works OD:cmp_lt_0	works OD:cmp_lt_0
-op/lt	float-strict	`<` on scalars	no test	no test	no test	works XS:quant-portfolio-risk	works XS:quant-portfolio-risk	no test
+op/lt	float-strict	`<` on scalars	no test	no test	works NC:quant-portfolio-risk	works XS:quant-portfolio-risk	works XS:quant-portfolio-risk	no test
 op/mod	strict-int	`%` on scalars	works LC:expressions/op_mod	works CD:expressions/op_mod	works LC:expressions/op_mod	works OD:arith_mod_0	works OD:arith_mod_0	works OD:arith_mod_0
 op/mod	float-strict	`%` on scalars	works LC:expressions/op_float_mod	works CD:expressions/op_float_mod	no test	no test	no test	no test
 op/mul	strict-int	`*` on scalars	works LC:expressions/op_mul	works CD:expressions/op_mul	works LC:expressions/op_mul	works OD:arith_mul_0	works OD:arith_mul_0	works OD:arith_mul_0
-op/mul	float-strict	`*` on scalars	no test	no test	works NC:scalar-float-f64	works XS:quant-portfolio-risk	works XS:quant-portfolio-risk	no test
+op/mul	float-strict	`*` on scalars	no test	no test	works NC:quant-portfolio-risk	works XS:quant-portfolio-risk	works XS:quant-portfolio-risk	no test
 op/ne	strict-int	`!=` on scalars	works LC:expressions/cmp_ne	works CD:expressions/cmp_ne	works LC:expressions/cmp_ne	works OD:cmp_ne_0	works OD:cmp_ne_0	works OD:cmp_ne_0
 op/ne	float-strict	`!=` on scalars	works LC:expressions/nan_ne	works CD:expressions/nan_ne	works LC:expressions/nan_ne	works XS:quant-portfolio-risk	works XS:quant-portfolio-risk	no test
 op/neg	strict-int	unary `-` on scalars	works LC:expressions/op_unary_neg	works CD:expressions/op_unary_neg	works LC:expressions/op_unary_neg	works VS:gr_semi_run_mlir	no test	no test
 op/neg	float-strict	unary `-` on scalars	no test	no test	no test	no test	no test	no test
 op/not	strict-int	unary `!` on bool	works LC:expressions/op_unary_not	works CD:expressions/op_unary_not	works LC:expressions/op_unary_not	works NM:native-bool-logic	works NM:native-bool-logic	no test
 op/sub	strict-int	`-` on scalars	works LC:expressions/op_sub	works CD:expressions/op_sub	works LC:expressions/op_sub	works OD:arith_sub_0	works OD:arith_sub_0	works OD:arith_sub_0
-op/sub	float-strict	`-` on scalars	no test	no test	works NC:scalar-float-f64	works XS:quant-portfolio-risk	works XS:quant-portfolio-risk	no test
+op/sub	float-strict	`-` on scalars	no test	no test	works NC:quant-portfolio-risk	works XS:quant-portfolio-risk	works XS:quant-portfolio-risk	no test
 type/bool	strict-int	scalar type `bool`	works LC:types/prim_bool	works CD:types/prim_bool	works LC:types/prim_bool	works NM:native-block-value	works NM:native-block-value	no test
 type/f32	float-strict	scalar type `f32`	works LC:types/prim_f32	works CD:types/prim_f32	refused lane.type.non_f64_float LC:types/prim_f32 ; gap native-only-gap: lane.type.non_f64_float	works XS:scalar-cast-conv	works XS:scalar-cast-conv	no test
 type/f64	float-strict	scalar type `f64`	works LC:types/c_f64_inner	works CD:types/array_f64	works LC:expressions/nan_ne	works VS:if_writes_two_types	works XS:quant-american-binomial	no test
@@ -380,7 +380,7 @@ type/i64	strict-int	scalar type `i64`	works LC:types/array_i64	works CD:items/us
 type/i8	strict-int	scalar type `i8`	works LC:types/prim_i8_ext	works CD:types/prim_i8_ext	refused lane.type.int_width LC:types/prim_i8_ext ; gap native-only-gap: lane.type.int_width	works OD:edge_i8_div_min	works OD:edge_i8_div_min	no test
 type/isize	strict-int	scalar type `isize`	no test	no test	no test	no test	no test	no test
 type/u16	strict-int	scalar type `u16`	works LC:types/prim_u16_ext	works CD:types/prim_u16_ext	refused lane.type.int_width LC:types/prim_u16_ext ; gap native-only-gap: lane.type.int_width	works XS:scalar-cast-conv-narrow	works XS:scalar-cast-conv-narrow	no test
-type/u32	strict-int	scalar type `u32`	no test	no test	works NC:native-forms	works XS:scalar-cast-conv-narrow	works XS:scalar-cast-conv-narrow	no test
+type/u32	strict-int	scalar type `u32`	no test	no test	works NC:scalar-cast-conv-narrow	works XS:scalar-cast-conv-narrow	works XS:scalar-cast-conv-narrow	no test
 type/u64	strict-int	scalar type `u64`	no test	no test	refused lane.type.int_width NC:u64-ops	works XS:u64-ops	works XS:u64-ops	no test
 type/u8	strict-int	scalar type `u8`	works LC:types/prim_u8_ext	works CD:types/prim_u8_ext	refused lane.type.int_width LC:types/prim_u8_ext ; gap native-only-gap: lane.type.int_width	works XS:scalar-cast-conv-narrow	works XS:scalar-cast-conv-narrow	no test
 type/usize	strict-int	scalar type `usize`	no test	no test	no test	no test	no test	no test
@@ -428,7 +428,7 @@ std/io	strict-int	import of `std.io`	works LC:lexical/std_io_import	works CD:lex
 std/io_canon	strict-int	import of `std.io_canon`	no test	no test	no test	no test	no test	no test
 std/iouring	strict-int	import of `std.iouring`	no test	no test	no test	no test	no test	no test
 std/json	strict-int	import of `std.json`	no test	no test	no test	works XS:json-canon-kat	works XS:json-canon-kat	no test
-std/json_canon	strict-int	import of `std.json_canon`	no test	no test	refused no-code NC:json-canon-kat	works XS:json-canon-kat	works XS:json-canon-kat	no test
+std/json_canon	strict-int	import of `std.json_canon`	no test	no test	no test	works XS:json-canon-kat	works XS:json-canon-kat	no test
 std/keccak	strict-int	import of `std.keccak`	no test	no test	no test	no test	no test	no test
 std/llvm	float-strict	import of `std.llvm`	no test	no test	no test	no test	no test	no test
 std/map	strict-int	import of `std.map`	works LC:lexical/std_map	works CD:lexical/std_map	works LC:lexical/std_map	no test	no test	no test
@@ -524,11 +524,11 @@ intrinsic/__mind_argv	strict-int	call of `__mind_argv`	no test	no test	works NC:
 intrinsic/__mind_assert_fail	strict-int	call of `__mind_assert_fail`	no test	no test	no test	no test	no test	no test
 intrinsic/__mind_atomic_load_acquire_i64	strict-int	call of `__mind_atomic_load_acquire_i64`	no test	no test	works VS:a5_fork_rounds	not supported RG:__mind_atomic_load_acquire_i64	not supported RG:__mind_atomic_load_acquire_i64	no test
 intrinsic/__mind_atomic_store_release_i64	strict-int	call of `__mind_atomic_store_release_i64`	no test	no test	works VS:a5_fork_rounds	not supported RG:__mind_atomic_store_release_i64	not supported RG:__mind_atomic_store_release_i64	no test
-intrinsic/__mind_bits_to_f64	float-strict	call of `__mind_bits_to_f64`	no test	no test	works NC:quant-bond-curve	works XS:quant-american-binomial	works XS:quant-american-binomial	no test
+intrinsic/__mind_bits_to_f64	float-strict	call of `__mind_bits_to_f64`	no test	no test	works NC:quant-american-binomial	works XS:quant-american-binomial	works XS:quant-american-binomial	no test
 intrinsic/__mind_conv_f64	float-strict	call of `__mind_conv_f64`	no test	no test	no test	no test	no test	no test
 intrinsic/__mind_cpu_features_v1	strict-int	call of `__mind_cpu_features_v1`	no test	no test	no test	not supported RG:__mind_cpu_features_v1	not supported RG:__mind_cpu_features_v1	no test
 intrinsic/__mind_cpu_relax	strict-int	call of `__mind_cpu_relax`	no test	no test	no test	not supported RG:__mind_cpu_relax	not supported RG:__mind_cpu_relax	no test
-intrinsic/__mind_f64_to_bits	float-strict	call of `__mind_f64_to_bits`	no test	no test	works NC:native-calls	works XS:quant-american-binomial	works XS:quant-american-binomial	no test
+intrinsic/__mind_f64_to_bits	float-strict	call of `__mind_f64_to_bits`	no test	no test	works NC:quant-american-binomial	works XS:quant-american-binomial	works XS:quant-american-binomial	no test
 intrinsic/__mind_free	strict-int	call of `__mind_free`	no test	no test	no test	no test	no test	no test
 intrinsic/__mind_group_acc32_i64	strict-int	call of `__mind_group_acc32_i64`	no test	no test	no test	not supported RG:__mind_group_acc32_i64	not supported RG:__mind_group_acc32_i64	no test
 intrinsic/__mind_group_accrows_i64	strict-int	call of `__mind_group_accrows_i64`	no test	no test	no test	not supported RG:__mind_group_accrows_i64	not supported RG:__mind_group_accrows_i64	no test

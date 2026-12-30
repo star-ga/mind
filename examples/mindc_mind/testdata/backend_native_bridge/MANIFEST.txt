@@ -5,7 +5,7 @@
 # (gate: backend_native_bridge_smoke.py).
 #
 # compiler:  testdata/selfhost_loop/stage1.elf (frozen pure-MIND stage0)
-# std_blob:  29 modules, sha256 3becc6c01fa214cf2e2c31e3251fe1541564ad3ed54555db73b5197136053264 (457579 bytes)
+# std_blob:  29 modules, sha256 b8dfe0738aae71f9b6aeef4e60e652fb79dfb6263c278f01fe17d37dc9a4b949 (457569 bytes)
 # programs:  each row's source is <name>.mind in this directory; the gate reads the
 #            manifest and iterates every row. Previously the gate hardcoded ONE
 #            program, so "byte anchor" meant a single 492-byte artifact and a
@@ -17,10 +17,10 @@
 # wire:      stdin [8B user_lo LE][8B src_len LE][std_blob ++ program]; ELF -> stdout
 #
 # name  size_bytes  sha256  expected_exit_code
-add           765  642911c9b160fdec94ce88f18bbd33fefbdb46ffda5774aec9f9836b54ac9e16  5
+add           747  4ea46da9c7a14bfadd8b8d818b63683b219abfdfe967c62ec231733a1f93c466  5
 const_return  705  beb1f524d401fb8e491cbfe263f816c3427a2b4c97ec62ac67ae499e99370c53  7
-local_call    752  7cd33a0c9ecb2f85509f1283feef21f105bfe51fb05ebf9edac59ec3d8da2ed9  7
-while_sum     775  c1987414414d98c540c7345b9b7b0247d543c079ac393eba1b87e0e2c2a10c31  45
+local_call    747  85321dc56623678ab737e5686c0877bbe3b4558f97a8df9b2a0a865d61945303  7
+while_sum     771  86245ed92c4914fea0dddb1d1909e000ffe3be48a071a9b5e03000a89872c1b0  45
 #
 # Old-Rust divergence: native_elf_oracle/add.elf (492 bytes) is the image of the removed Rust backend. The
 # present image has another layout and other code, so the two agree in their exit status, not in their bytes;

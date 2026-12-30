@@ -1522,3 +1522,13 @@ examples/mindc_mind/testdata/native_rows/why_driver.mind	err:1	err:1
 examples/mindc_mind/testdata/side_by_side/check_driver.mind	err:1	err:1
 examples/mindc_mind/testdata/side_by_side/say_driver.mind	err:1	err:1
 tests/native_loop_table/table_text.mind	err:1	err:1
+examples/mindc_mind/testdata/native_lsra/values_driver.mind	err:1	err:1
+tests/native_canaries/quant-american-binomial.main.mind	err:1	err:1
+tests/native_canaries/quant-barrier-analytic.main.mind	err:1	err:1
+tests/native_canaries/quant-black-scholes.main.mind	err:1	err:1
+tests/native_canaries/quant-crr-binomial.main.mind	err:1	err:1
+tests/native_canaries/quant-greeks-higher-order.main.mind	err:1	err:1
+tests/native_canaries/quant-implied-vol-surface.main.mind	err:1	err:1
+tests/native_canaries/quant-implied-vol.main.mind	err:1	err:1
+tests/native_canaries/quant-monte-carlo-gbm.main.mind	err:1	err:1
+tests/native_canaries/quant-portfolio-risk.main.mind	err:1	err:1

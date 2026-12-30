@@ -65,19 +65,19 @@ An operator or a tensor operation has one row for each operand class, thus it ca
 |---|---|---|---|---|---|
 | check | 212 | 85 | 39 | 292 | 628 |
 | check-mind | 197 | 63 | 76 | 292 | 628 |
-| native-x86-64 | 160 | 117 | 58 | 293 | 628 |
+| native-x86-64 | 162 | 116 | 58 | 292 | 628 |
 | mlir-x86-64 | 68 | 0 | 141 | 419 | 628 |
 | mlir-arm64 | 65 | 0 | 141 | 422 | 628 |
 | interpreter | 17 | 0 | 101 | 510 | 628 |
-| all | 719 | 265 | 556 | 2228 | 3768 |
+| all | 721 | 264 | 556 | 2227 | 3768 |
 
 ## Totals by profile
 
 | profile | works | refused | not supported | no test | all |
 |---|---|---|---|---|---|
-| strict-int | 629 | 204 | 480 | 1747 | 3060 |
+| strict-int | 629 | 203 | 480 | 1748 | 3060 |
 | q16 | 8 | 4 | 0 | 90 | 102 |
-| float-strict | 82 | 54 | 67 | 361 | 564 |
+| float-strict | 84 | 54 | 67 | 359 | 564 |
 | relaxed | 0 | 3 | 9 | 30 | 42 |
 
 ## control/
@@ -432,12 +432,12 @@ No cell works and none is refused: mlir-x86-64, mlir-arm64, interpreter.
 | `ew_sub` | float-strict | `.-` on tensor elements | works | refused* | refused* | no test | no test | no test |
 | `ge` | strict-int | `>=` on scalars | works | works | works | works | works | works |
 | `gt` | strict-int | `>` on scalars | works | works | works | works | works | works |
-| `gt` | float-strict | `>` on scalars | no test | no test | no test | works | works | no test |
+| `gt` | float-strict | `>` on scalars | no test | no test | works | works | works | no test |
 | `le` | strict-int | `<=` on scalars | works | works | works | works | works | works |
 | `logic_and` | strict-int | `&&` on bool | works | works | works | works | works | no test |
 | `logic_or` | strict-int | `\|\|` on bool | works | works | works | works | works | no test |
 | `lt` | strict-int | `<` on scalars | works | works | works | works | works | works |
-| `lt` | float-strict | `<` on scalars | no test | no test | no test | works | works | no test |
+| `lt` | float-strict | `<` on scalars | no test | no test | works | works | works | no test |
 | `mod` | strict-int | `%` on scalars | works | works | works | works | works | works |
 | `mod` | float-strict | `%` on scalars | works | works | no test | no test | no test | no test |
 | `mul` | strict-int | `*` on scalars | works | works | works | works | works | works |
@@ -476,7 +476,7 @@ No test on any target: `isize`, `usize`.
 | `detmath` | float-strict | import of `std.detmath` | no test | no test | no test | works | no test |
 | `io` | strict-int | import of `std.io` | works | works | works | works | works |
 | `json` | strict-int | import of `std.json` | no test | no test | no test | works | works |
-| `json_canon` | strict-int | import of `std.json_canon` | no test | no test | refused | works | works |
+| `json_canon` | strict-int | import of `std.json_canon` | no test | no test | no test | works | works |
 | `map` | strict-int | import of `std.map` | works | works | works | no test | no test |
 | `string` | float-strict | import of `std.string` | works | works | works | works | no test |
 | `vec` | strict-int | import of `std.vec` | works | works | works | no test | no test |
