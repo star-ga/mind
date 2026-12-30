@@ -8,7 +8,7 @@
 
 use std::collections::BTreeSet;
 
-use super::{Member, ModuleExports, active, functions_given, modules};
+use super::{Member, ModuleExports, ModuleTable, active, functions_given, modules};
 
 /// The modules whose function `name` the import `path` gives to the module that is read: the
 /// module of `path`, else those whose function it gives on. Only an import of the item
@@ -45,4 +45,13 @@ pub(crate) fn in_program(name: &str) -> bool {
         let mut all = table.into_iter().flat_map(|table| table.modules.iter());
         all.any(|(path, module)| !path.starts_with("std.") && module.names.defined.contains(&asked))
     })
+}
+
+/// The files of the program that declare the function `name` and leave it out of their export list.
+pub(crate) fn unexported(table: &ModuleTable, name: &str) -> Vec<String> {
+    let of = |(path, module): (&String, &ModuleExports)| {
+        let left = module.unexported_fns.iter().any(|own| own == name);
+        (left && !path.starts_with("std.")).then(|| path.clone())
+    };
+    table.modules.iter().filter_map(of).collect()
 }

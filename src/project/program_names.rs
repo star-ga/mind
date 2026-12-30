@@ -7,6 +7,8 @@
 //! The objects of a build decide the same question in `link_names::hides_private`: a function
 //! without `pub` of another file does not answer a name that std gives with no import.
 
+pub(crate) mod late_std;
+
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::ast::{Module, Node};

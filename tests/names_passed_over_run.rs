@@ -54,6 +54,10 @@ fn a_function_of_the_language_that_a_call_means_is_named() {
 
 #[test]
 fn a_call_with_one_meaning_has_no_word() {
+    // Std has `exists` in 0.10.8 too, so the call always meant that one.
+    let main = "import a;\nimport std.fs;\nfn main() -> i64 { print(exists(\"x\")); return 0; }\n";
+    let own = "fn exists(n: i64) -> i64 { return n + 40; }\npub fn g() -> i64 { return 1; }\n";
+    silent("passed_old", main, &[("a", own)], CODE);
     let alone: Files = &[("a", "pub fn g() -> i64 { return 1; }\n")];
     silent("passed_none", FLOOR, alone, CODE);
     let shown = floor("pub ");

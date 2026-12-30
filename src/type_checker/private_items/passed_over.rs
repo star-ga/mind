@@ -11,37 +11,49 @@
 
 use super::files;
 use crate::project::active_module_table as table;
-use crate::project::module_table::ModuleTable;
-use crate::project::program_names::is_variant;
+use crate::project::module_table::{ModuleTable, members::unexported};
+use crate::project::program_names::late_std::giver;
 
-/// The words for a call of `name` that passes over a function of another file; `None` where no file
-/// of the program has one, or where one of them has it with `pub`.
-pub(super) fn text(name: &str) -> Option<String> {
-    if is_variant(name) {
-        return None;
-    }
-    let (std, own) = table::with(|t| candidates(t?, name))?;
-    let meant = match std {
-        Some(module) => format!("the function of `{module}`"),
-        None => "the function of the language".to_string(),
-    };
-    Some(format!(
-        "`{name}` is {meant} here, and not the one of {}, which has no `pub`: release 0.10.8 could \
-         take that one; give it another name",
-        files(&own)
-    ))
+/// The names of the language that an MLIR build of 0.10.8 gave to a function which its file leaves
+/// out of an export list.
+const OF_LANGUAGE: [&str; 3] = ["abs", "max", "pow"];
+
+/// Can a call of the open program pass over such a function?
+pub(super) fn is_possible(t: &ModuleTable) -> bool {
+    OF_LANGUAGE
+        .iter()
+        .any(|name| !unexported(t, name).is_empty())
 }
 
-/// The std module in sight that has the function `name`, and the files of the program that have
-/// one, each without `pub`.
-fn candidates(t: &ModuleTable, name: &str) -> Option<(Option<String>, Vec<String>)> {
-    let all = t.exported_fn_candidate_refs(name);
-    let modules = all.into_iter().map(|(module, _)| module);
-    let (std, own): (Vec<&str>, Vec<&str>) = modules.partition(|m| m.starts_with("std."));
-    if own.is_empty() || !own.iter().all(|module| t.is_unshown(module, name)) {
-        return None;
-    }
-    let std = std.into_iter().find(|module| table::std_in_sight(module));
-    let owned = |module: &str| module.to_string();
-    Some((std.map(owned), own.into_iter().map(owned).collect()))
+/// The words for a call of `name` that passes over a function of another file; `None` where it
+/// means what it meant in 0.10.8.
+pub(super) fn text(name: &str) -> Option<String> {
+    let (meant, own, why) = match giver(name).filter(|module| table::std_in_sight(module)) {
+        Some(module) => {
+            let own = table::with(|t| without_pub(t?, name))?;
+            (format!("the function of `{module}`"), own, "has no `pub`")
+        }
+        None if OF_LANGUAGE.contains(&name) => {
+            let own = table::with(|t| t.map(|t| unexported(t, name)))?;
+            let why = "is not in its `export` list";
+            ("the function of the language".to_string(), own, why)
+        }
+        None => return None,
+    };
+    (!own.is_empty()).then(|| {
+        let of = files(&own);
+        format!(
+            "`{name}` is {meant} here, and not the one of {of}, which {why}: release 0.10.8 took \
+             that one in an MLIR build; give it another name"
+        )
+    })
+}
+
+/// The files of the program that have the function `name`, when each has it without `pub`.
+fn without_pub(t: &ModuleTable, name: &str) -> Option<Vec<String>> {
+    let all = t.exported_fn_candidate_refs(name).into_iter();
+    let own = all.map(|(module, _)| module.to_string());
+    let own: Vec<String> = own.filter(|module| !module.starts_with("std.")).collect();
+    let kept = own.iter().all(|module| t.is_unshown(module, name));
+    kept.then_some(own)
 }

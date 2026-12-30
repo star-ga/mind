@@ -17,7 +17,7 @@ mod given;
 mod imported;
 #[path = "members/root.rs"]
 mod root;
-pub(crate) use given::{given_by, in_program};
+pub(crate) use given::{given_by, in_program, unexported};
 pub(crate) use imported::{functions_imported, imports_function};
 
 use super::index::last_part;

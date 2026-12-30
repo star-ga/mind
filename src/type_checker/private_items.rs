@@ -396,7 +396,7 @@ pub(super) fn check(
     let imports: Vec<String> = of_program
         .filter(|p| !p.starts_with("crate.std."))
         .collect();
-    let of_table = |t: &ModuleTable| t.has_unshown();
+    let of_table = |t: &ModuleTable| t.has_unshown() || passed_over::is_possible(t);
     if !table::with(|t| t.is_some_and(of_table))
         && !crate::ir::with_global_enums(|g| g.qualified.has_private())
     {
