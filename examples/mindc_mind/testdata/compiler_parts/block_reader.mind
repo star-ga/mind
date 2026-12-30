@@ -53,8 +53,8 @@ fn bl_count(r: i64, lanes: i64) -> i64 {
 }
 
 // ---- the run: +0 code, +8 its length, +16 the states, +24 1 = a state changed, +32 the registers read, +40 the
-// accesses to memory, +48 1 = not known. The instruction: +64 prefix, +72 REX, +80 reg field, +88 the register of the
-// other operand or -1, +96 base, +104 index or -1, +112 offset, +120 the place behind the operands.
+// accesses to memory, +48 1 = not known, +56 the rest of its xmm places + 1. The instruction: +64 prefix, +72 REX, +80 reg
+// field, +88 the register of the other operand or -1, +96 base, +104 index or -1, +112 offset, +120 the place behind it.
 fn bl_byte(g: i64, p: i64) -> i64 {
     __mind_load_i8(bl_get(g, 0) + p) & 255
 }
@@ -242,13 +242,15 @@ fn bl_effect(g: i64, s: i64, f: i64, reg: i64, other: i64) -> i64 {
 }
 
 // ---- the stack below the first rsp ----
-// The word of the state that holds the 2 bytes at rsp + d, or 0. An xmm has to stand on a multiple of 16, so a lane
-// comes back into its own place.
+// The word of the state that holds the 2 bytes at rsp + d, or 0. All xmm of a block stand on one rest by 16 (word 7 of g:
+// the rest + 1), so a lane comes back into its own place.
 fn bl_stack(g: i64, s: i64, d: i64, size: i64) -> i64 {
     let at: i64 = bl_get(s, 145) + d;
-    if (at < 0 - 128) as i64 + (at + size > 0) as i64 + ((at & (size - 1)) != 0) as i64 != 0 {
+    let rest: i64 = ((at & 15) + 1) * (size == 16) as i64;
+    if (at < 0 - 128) as i64 + (at + size > 0) as i64 + ((at & 7) != 0) as i64 + bl_get(g, 7) * rest * (bl_get(g, 7) != rest) as i64 != 0 {
         return bl_stop(g);
     }
+    let _r: i64 = bl_set(g, 7, bl_get(g, 7) | rest);
     146 + (at + 128) / 2
 }
 fn bl_push(g: i64, s: i64, r: i64) -> i64 {
@@ -293,17 +295,6 @@ fn bl_movups(g: i64, s: i64, op: i64) -> i64 {
     }
     0
 }
-// pinsrw: one lane of an xmm.
-fn bl_lane(g: i64, s: i64) -> i64 {
-    let l: i64 = bl_byte(g, bl_get(g, 15)) & 7;
-    let _p: i64 = if bl_get(g, 11) >= 0 {
-        bl_read(g, s, bl_get(g, 11), 8)
-    } else {
-        bl_address(g, s) + bl_set(g, 5, bl_get(g, 5) | bl_load())
-    };
-    bl_set(s, bl_word(16 + bl_get(g, 10)) + l, bl_other())
-}
-
 // ---- one instruction at p, and where control goes ----
 // The place behind the instruction, 0 when control does not go on there. The jumps go out from here.
 fn bl_step(g: i64, s: i64, p: i64) -> i64 {
@@ -364,6 +355,10 @@ fn bl_step_one(g: i64, s: i64, q: i64, op: i64) -> i64 {
         }
         return end + 1;
     }
+    if ((op | 2) == 139) as i64 * (bl_get(g, 11) < 0) as i64 * (bl_get(g, 12) == 4) as i64 == 1 {
+        let _k: i64 = bl_keep(g, s, op);
+        return end;
+    }
     let f: i64 = bl_one(op, sel);
     if f == 0 {
         return bl_stop(g);
@@ -383,6 +378,10 @@ fn bl_step_two(g: i64, s: i64, q: i64, op: i64) -> i64 {
     let end: i64 = bl_get(g, 15);
     if ((op >> 1) == 8) as i64 * (pfx == 0) as i64 == 1 {
         let _u: i64 = bl_movups(g, s, op);
+        return end;
+    }
+    if (op == 22) as i64 * (pfx == 0) as i64 == 1 {
+        let _h: i64 = bl_high(g, s);
         return end;
     }
     if (op == 196) as i64 * (pfx == 102) as i64 == 1 {

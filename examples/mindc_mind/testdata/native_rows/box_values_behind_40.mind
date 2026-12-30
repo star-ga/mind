@@ -1,0 +1,37 @@
+// Forty values live over the box.
+fn sum(at: i64, n: i64) -> i64 {
+    let mut h = 7;
+    for i in 0..n {
+        h = h * 31 + (__mind_load_i8(at + i) & 255);
+    }
+    return h;
+}
+fn box(p: i64, size: i64, w: i64, x0: i64, y0: i64, x1: i64, y1: i64, r: i64, g: i64, b: i64) -> i64 {
+    let a = r * 3 + g;
+    let c = g * 5 - x0;
+    let d = b / 7 + y1;
+    let e = x1 * 11 + size;
+    let f = (r as f64) * 0.5;
+    let h = (g as f64) + 2.25;
+    let k = (x1 as f64) * 3.0;
+    for y in y0..y1 {
+        for x in x0..x1 {
+            let i = p + (y * w + x) * 3;
+            __mind_store_i8(i, r);
+            __mind_store_i8(i + 1, g);
+            __mind_store_i8(i + 2, b);
+        }
+    }
+    let s = (a + c * 3 + d * 5 + e * 7 + ((f + h * 3.0 + k * 5.0) * 4.0) as i64);
+    __mind_store_i64(p + 2992, s);
+    return s;
+}
+fn main() -> i64 {
+    let p = __mind_alloc(3000);
+    for i in 0..3000 {
+        __mind_store_i8(p + i, i * 7 % 251);
+    }
+    let r = box(p, 3000, 50, 1, 2, 41, 5, 200, -3, 1234605616436508552);
+    let h = sum(p, 3000);
+    return (h ^ (h >> 17)) & 127;
+}

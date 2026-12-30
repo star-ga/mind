@@ -61,7 +61,7 @@ def run_elf(elf: bytes, tmp: pathlib.Path) -> int:
 # ------------------------------------------- what a block of constant bytes does to the registers
 _LIST_DRIVER = tuple(f"testdata/compiler_parts/{n}.mind" for n in ("block_reader", "block_lists_driver"))
 
-ROWS_AT_LEAST = {"BLOCK_LISTS": 52, "BLOCK_PAIRS": 9}
+ROWS_AT_LEAST = {"BLOCK_LISTS": 56, "BLOCK_PAIRS": 10}
 
 
 def table_rows(table: str) -> list[list[str]]:

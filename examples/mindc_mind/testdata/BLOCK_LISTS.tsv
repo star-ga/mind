@@ -4,35 +4,38 @@
 # `without` that it writes are the ones of its rows, no other one. Each register of each list is taken out one time: from the model of the proof
 # (nbhx_block for `fill` and `rows`, nbhx_column, nbhx_rem) as written, as read and as kept on some path, and from the mask of the plan (nbhd_at).
 # 10: one byte of each block changes, so the block writes rbx too.
-# 11: two bytes of what brings a register back change: the column pops rsi twice, the fill loads xmm2 from the place of xmm3.
+# 11: two bytes of what brings a register back change: the column pops rsi twice, the fill loads xmm2 from the place of xmm3. The box
+# loads rsi from the place of rdi; 12: and xmm2 from two other places.
+# box: the machine of terms does not run it, it has a proof of its own (nb_opt_surf_proof.mind). So it has no line of the model, only one of the plan.
 right			fill: 450 bytes, written rax rcx r10 r11 xmm1 flags load store, read rcx rdx r10 r11 xmm0, some rcx r10 r11
 right			rows: 36 bytes, written rax rcx r10 xmm0 flags load store, read rcx rdx r10 r11 xmm0 xmm1, some nothing
 right			rows model, written, more: r11
 right			column: 147 bytes, written rax rcx rdx r10 xmm0 flags load store, read r11, some xmm0
 right			rem: 224 bytes, written rax rcx rdx r8 r9 r10 r11 flags, read rax r10, some rdx r9 r10
+right			box: 296 bytes, written rax rcx rdx r11 xmm0 xmm1 flags store, read rax rcx rdx r10 r11, some rax rcx xmm0 xmm1
 1	nbhx_to_reg(m, 0, nbhq_pair(t, 92, 0, v, v))	0	fill model, written, without: rax; rows model, written, without: rax
 1	nbhq_pair(t, 90 + rows, 0, nbhx_reg(m, 10), nbhx_reg(m, 11))	nbhq_pair(t, 90 + rows, 0, nbhx_reg(m, 11), nbhx_reg(m, 11))	fill model, read, without: r10; rows model, read, without: r10; fill model, some, without: r10
 1	nbhx_to_reg(m, 0, nbhq_pair(t, 99, 0, v, v))	0	column model, written, without: rax
 1	(1799 >> r)	(1798 >> r)	rem model, written, without: rax
-1	two | nbhd_gp(2) | nbhd_gp(10)	nbhd_gp(2) | nbhd_gp(10) | nbhd_gp(11)	fill plan without: rcx; rows plan without: rcx; column plan without: rcx; rem plan without: rcx
+1	two | nbhd_gp(2) | nbhd_gp(10)	nbhd_gp(2) | nbhd_gp(10) | nbhd_gp(11)	fill plan without: rcx; rows plan without: rcx; column plan without: rcx; rem plan without: rcx; box plan without: rcx
 2	nbhx_to_reg(m, 1, nbhq_pair(t, 93, 0, v, v))	0	fill model, written, without: rcx; rows model, written, without: rcx
 2	nbhq_pair(t, 90 + rows, 0, nbhx_reg(m, 10), nbhx_reg(m, 11))	nbhq_pair(t, 90 + rows, 0, nbhx_reg(m, 10), nbhx_reg(m, 10))	fill model, read, without: r11; rows model, read, without: r11; fill model, some, without: r11
 2	nbhx_to_reg(m, 1, nbhq_pair(t, 100, 0, v, v))	0	column model, written, without: rcx
 2	nbhq_pair(t, 98, 0, nbhx_reg(m, 11), nbhx_reg(m, 11))	nbhq_pair(t, 98, 0, 0, 0)	column model, read, without: r11
 2	(1799 >> r)	(1797 >> r)	rem model, written, without: rcx
-2	two | nbhd_gp(2) | nbhd_gp(10)	nbhd_gp(1) | nbhd_gp(10) | nbhd_gp(11)	fill plan without: rdx; rows plan without: rdx; column plan without: rdx; rem plan without: rdx
+2	two | nbhd_gp(2) | nbhd_gp(10)	nbhd_gp(1) | nbhd_gp(10) | nbhd_gp(11)	fill plan without: rdx; rows plan without: rdx; column plan without: rdx; rem plan without: rdx; box plan without: rdx
 3	nbhx_to_reg(m, 10, nbhq_pair(t, 94, 0, v, v))	0	fill model, written, without: r10; rows model, written, without: r10
 3	nbhq_pair(t, 90 + rows, 0, v, nbhx_reg(m, 2))	v	fill model, read, without: rdx; rows model, read, without: rdx
 3	nbhx_to_reg(m, 2, nbhq_pair(t, 101, 0, v, v))	0	column model, written, without: rdx
 3	(1799 >> r)	(1795 >> r)	rem model, written, without: rdx
 3	nbhq_pair(t, 104, 0, nbhx_reg(m, 0), nbhx_reg(m, 10))	nbhq_pair(t, 104, 0, nbhx_reg(m, 10), nbhx_reg(m, 10))	rem model, read, without: rax
-3	two | nbhd_gp(2) | nbhd_gp(10)	nbhd_gp(1) | nbhd_gp(2) | nbhd_gp(11)	fill plan without: r10; rows plan without: r10; column plan without: r10; rem plan without: r10
+3	two | nbhd_gp(2) | nbhd_gp(10)	nbhd_gp(1) | nbhd_gp(2) | nbhd_gp(11)	fill plan without: r10; rows plan without: r10; column plan without: r10; rem plan without: r10; box plan without: r10
 4	nbhx_to_reg(m, 11, nbhq_pair(t, 97, 0, v, v))	0	fill model, written, without: r11
 4	nbhq_pair(t, 90 + rows, 0, v, nbhx_reg(m, 1))	v	fill model, read, without: rcx; rows model, read, without: rcx; fill model, some, without: rcx
 4	nbhx_to_reg(m, 10, nbhq_pair(t, 102, 0, v, v))	0	column model, written, without: r10
 4	(1799 >> r)	(1543 >> r)	rem model, written, without: r8
 4	nbhq_pair(t, 104, 0, nbhx_reg(m, 0), nbhx_reg(m, 10))	nbhq_pair(t, 104, 0, nbhx_reg(m, 0), nbhx_reg(m, 0))	rem model, read, without: r10
-4	two | nbhd_gp(2) | nbhd_gp(10)	nbhd_gp(1) | nbhd_gp(2) | nbhd_gp(10)	fill plan without: r11; rows plan without: r11; column plan without: r11; rem plan without: r11
+4	two | nbhd_gp(2) | nbhd_gp(10)	nbhd_gp(1) | nbhd_gp(2) | nbhd_gp(10)	fill plan without: r11; rows plan without: r11; column plan without: r11; rem plan without: r11; box plan without: r11
 5	nbhx_to_reg(m, 16, nbhq_pair(t, 96, 0, v, v))	0	rows model, written, without: xmm0
 5	nbhq_pair(t, 90 + rows, 0, v, nbhx_reg(m, 16))	v	fill model, read, without: xmm0; rows model, read, without: xmm0
 5	nbhx_to_reg(m, 16, nbhq_pair(t, 103, 0, v, nbhx_reg(m, 16)))	0	column model, written, without: xmm0
@@ -57,3 +60,6 @@ right			rem: 224 bytes, written rax rcx rdx r8 r9 r10 r11 flags, read rax r10, s
 10	5316544440087622840	5316544440087622843	rem model, written, without: rbx; rem plan without: rbx
 11	nb_le(c, 6184704, 3)	nb_le(c, 6184448, 3)	column model, written, without: rdi; column plan without: rdi
 11	1163155827811685392	1163147031718663184	fill model, written, without: xmm2 xmm3; fill plan without: xmm2 xmm3
+10	0 - 1602919996298094475	0 - 1602919987708159883	box plan without: rbx
+11	8974346913066552136	8974346878706813768	box plan without: rsi rdi
+12	0 - 2872078234394266165	0 - 1719156729787419189	box plan without: rdi xmm2

@@ -11,6 +11,43 @@
 // that keep their old content on some path only (`some`). Then a line for each difference: `without` names a register
 // that a list has to have, `more` one that it has and the bytes do not show. Status = the number of `without` lines.
 
+// ---- more moves of the first half ----
+// pinsrw: one lane of an xmm.
+fn bl_lane(g: i64, s: i64) -> i64 {
+    let l: i64 = bl_byte(g, bl_get(g, 15)) & 7;
+    let _p: i64 = if bl_get(g, 11) >= 0 {
+        bl_read(g, s, bl_get(g, 11), 8)
+    } else {
+        bl_address(g, s) + bl_set(g, 5, bl_get(g, 5) | bl_load())
+    };
+    bl_set(s, bl_word(16 + bl_get(g, 10)) + l, bl_other())
+}
+// mov of 64 bits between a register and rsp + d (op 137 a store, 139 a load): the content goes with it.
+fn bl_keep(g: i64, s: i64, op: i64) -> i64 {
+    let w: i64 = bl_stack(g, s, bl_get(g, 14), 8);
+    let r: i64 = bl_get(g, 10);
+    if (w == 0) as i64 + (r == 4) as i64 + (bl_get(g, 13) >= 0) as i64 + (bl_get(g, 9) < 72) as i64 + (bl_get(g, 8) != 0) as i64 != 0 {
+        return bl_stop(g);
+    }
+    if op == 139 {
+        return bl_write(g, s, r, 8, bl_get(s, w) | bl_get(s, w + 1) | bl_get(s, w + 2) | bl_get(s, w + 3));
+    }
+    let v: i64 = bl_get(s, r);
+    bl_set(s, w, v) + bl_set(s, w + 1, v) + bl_set(s, w + 2, v) + bl_set(s, w + 3, v)
+}
+// movhps from rsp + d: the high half of the xmm gets the content, the low half stays.
+fn bl_high(g: i64, s: i64) -> i64 {
+    if (bl_get(g, 11) >= 0) as i64 + (bl_get(g, 12) != 4) as i64 + (bl_get(g, 13) >= 0) as i64 != 0 {
+        return bl_stop(g);
+    }
+    let w: i64 = bl_stack(g, s, bl_get(g, 14), 8);
+    if w == 0 {
+        return 0;
+    }
+    let x: i64 = bl_word(16 + bl_get(g, 10)) + 4;
+    bl_set(s, x, bl_get(s, w)) + bl_set(s, x + 1, bl_get(s, w + 1)) + bl_set(s, x + 2, bl_get(s, w + 2)) + bl_set(s, x + 3, bl_get(s, w + 3))
+}
+
 // ---- the flow ----
 fn bl_begin(s: i64) -> i64 {
     let mut i: i64 = 0;
@@ -269,7 +306,17 @@ fn bl_line(name: String, title: String, set: i64) -> i64 {
     let _w: i64 = __mind_write(1, string_addr(o), string_len(o), 0 - 1);
     1
 }
-fn bl_block(name: String, block: String, m: i64) -> i64 {
+// A block that the machine of terms does not run, because it has a proof of its own: the machine has to stop in it, and no
+// list of the model says a thing.
+fn bl_alone(m: i64, code: i64, len: i64, real: i64, says: i64) -> i64 {
+    let w: i64 = bl_get(real, 0);
+    let in: i64 = bl_get(real, 1);
+    let some: i64 = bl_get(real, 2);
+    let _s: i64 = bl_set(says, 0, w) + bl_set(says, 1, in) + bl_set(says, 2, in | some) + bl_set(says, 3, some) + nbhx_clear(m);
+    (nbhx_step(m, code, len, 0) != len) as i64
+}
+// `terms`: 1 = the machine of terms runs the block.
+fn bl_block(name: String, block: String, m: i64, terms: i64) -> i64 {
     let len: i64 = string_len(block);
     // Zeros stand behind the block, and every reader stops at its end.
     let code: i64 = nbh_fill(__mind_alloc(4200), 525, 0);
@@ -292,7 +339,12 @@ fn bl_block(name: String, block: String, m: i64) -> i64 {
     o = bl_names(bl_names(bl_names(o, " written", w), ", read", in), ", some", some);
     o = string_push_byte(o, 10);
     let _o: i64 = __mind_write(1, string_addr(o), string_len(o), 0 - 1);
-    let ok: i64 = bl_listed(m, code, len, __mind_alloc(288), __mind_alloc(288), says) * bl_plan(code, len, w | in | some, plan);
+    let model: i64 = if terms == 1 {
+        bl_listed(m, code, len, __mind_alloc(288), __mind_alloc(288), says)
+    } else {
+        bl_alone(m, code, len, real, says)
+    };
+    let ok: i64 = model * bl_plan(code, len, w | in | some, plan);
     let mut red: i64 = bl_line(name, ": a list does not know the block:", 16 * (ok == 0) as i64);
     red = red + bl_line(name, " model, written, without:", w & (0 - 1 - bl_get(says, 0)));
     red = red + bl_line(name, " model, read, without:", in & (0 - 1 - bl_get(says, 1)));
@@ -306,8 +358,9 @@ fn bl_block(name: String, block: String, m: i64) -> i64 {
 pub fn main() -> i64 {
     let e: i64 = nbh_fill(__mind_alloc(512), 64, 0);
     let m: i64 = nbhx_new(nbhq_new(), e, 1);
-    let mut red: i64 = bl_block("fill", nbtc_fill(string_new()), m);
-    red = red + bl_block("rows", nbtc_rows(string_new()), m);
-    red = red + bl_block("column", nbcb_column(string_new()), m);
-    red + bl_block("rem", nbfr_block(string_new()), m)
+    let mut red: i64 = bl_block("fill", nbtc_fill(string_new()), m, 1);
+    red = red + bl_block("rows", nbtc_rows(string_new()), m, 1);
+    red = red + bl_block("column", nbcb_column(string_new()), m, 1);
+    red = red + bl_block("rem", nbfr_block(string_new()), m, 1);
+    red + bl_block("box", nbsu_block(string_new()), m, 0)
 }
