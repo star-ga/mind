@@ -18,7 +18,7 @@
 ))]
 
 mod common;
-use common::name_rows::{Files, gives, refused, silent, tested};
+use common::name_rows::{Files, gives, refused, silent, tested, warned};
 
 /// The targets that an alias `T` has here; the last program has no alias.
 const TARGETS: [&str; 7] = ["bool", "u8", "i32", "u64", "f64", "String", ""];
@@ -346,4 +346,65 @@ fn the_alias_keeps_its_meaning_in_its_file() {
     let main = "import a;\ntype T = bool;\nfn yes(x: T) -> i64 { if x { return 1; } return 0; }\n\
                 fn main() -> i64 { let b: T = true; print(yes(b)); print(yes(false)); return 0; }\n";
     gives("own_bool", main, &[("a", a)], "1 0");
+}
+
+/// `lb` has a record `S` whose number is a `u64`, and the largest one is above 5; a record `S` of
+/// another file has an `i64`, and the same bits are -1 there.
+const LB: &str = "pub struct S { a: u64 }\npub type A = S;\n\
+                  pub fn mk() -> S { return S { a: 0 - 1 }; }\n";
+const LA: &str = "import lb;\npub struct S { a: i64 }\npub type H = lb.A;\npub type D = lb.S;\n";
+
+/// A program whose `main` and test have the value 42 where `body` reads the record of `lb`.
+fn reads(items: &str, body: &str) -> String {
+    format!(
+        "{items}fn f() -> i64 {{ {body} }}\nfn main() -> i64 {{ print(f()); return 0; }}\n\
+         #[test]\nfn t_value() {{ assert f() == 42; }}\n"
+    )
+}
+
+/// The name behind an alias is one of the file that writes the alias, however long the chain is: the
+/// build and `mindc test` read that record, and neither says a word about another layout.
+///
+/// Mutants: `Registry::target_for` that gives the target as it is written, or none for `lb.S`, and
+/// `Registry::far_end` that finds nothing.
+#[test]
+fn a_record_behind_an_alias_is_the_one_of_the_file_that_names_it() {
+    let read = "return if s.a > 5 { 42 } else { 1 };";
+    let two = [("la", LA), ("lb", LB)];
+    let both = "import la;\nimport lb;\n";
+    let own = "import lb;\nstruct S { a: i64 }\n";
+    let rows = [
+        ("chain", both, "la.H"),
+        ("record", both, "la.D"),
+        ("one", both, "lb.A"),
+        ("own", own, "lb.A"),
+    ];
+    for (name, items, ty) in rows {
+        let row = format!("behind_alias_{name}");
+        let main = reads(items, &format!("let s: {ty} = lb.mk(); {read}"));
+        gives(&row, &main, &two, "42");
+        silent(&row, &main, &two, "[type_check::");
+        tested(&row, &main, &two, 1);
+    }
+    // The only `S` of the program, behind an alias of a second file.
+    let la = "import lb;\npub type D = lb.S;\n";
+    let main = reads(both, &format!("let s: la.D = lb.mk(); {read}"));
+    let files = [("la", la), ("lb", LB)];
+    gives("behind_alias_only", &main, &files, "42");
+    tested("behind_alias_only", &main, &files, 1);
+}
+
+/// The twin: a record that is of another file has its warning, as without an alias.
+#[test]
+fn a_record_of_another_file_keeps_its_warning() {
+    let body = "let s: la.S = lb.mk(); return if s.a > 5 { 1 } else { 42 };";
+    let main = reads("import la;\nimport lb;\n", body);
+    let files = [("la", LA), ("lb", LB)];
+    warned(
+        "other_record",
+        &main,
+        &files,
+        "narrowing",
+        "refused from 0.11 on",
+    );
 }

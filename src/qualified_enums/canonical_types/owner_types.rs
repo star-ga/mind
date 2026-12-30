@@ -59,6 +59,9 @@ pub(crate) fn resolve_owner_types<M: Tree>(
         let owner = source.rsplit_once('.').map(|(owner, _)| owner);
         if let Some(owner) = owner.filter(|owner| !owner.starts_with("std.")) {
             *target = registry.owner_meaning(target, owner);
+            if let Some(end) = registry.far_end(source, owner) {
+                *target = TypeAnn::Named(end);
+            }
         }
     }
     let registry = std::sync::Arc::make_mut(&mut enums.qualified);
@@ -110,6 +113,18 @@ impl Registry {
             }
         }
         payloads
+    }
+
+    /// The struct or the enum of another module at the end of the alias `source`, where the module
+    /// `owner` of the alias means another type by its bare name.
+    fn far_end(&self, source: &str, owner: &str) -> Option<String> {
+        let end = self.behind_alias(source);
+        let (of, bare) = end.rsplit_once('.')?;
+        if of == owner || end.starts_with("std.") || self.alias_written.contains_key(&end) {
+            return None;
+        }
+        let here = self.declared_source(bare, Some(owner), self.imports_of(owner));
+        here.is_some_and(|here| here != end).then_some(end)
     }
 
     /// `ty`, written in module `owner`, with each alias in it replaced by its target.

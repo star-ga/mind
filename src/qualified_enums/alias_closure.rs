@@ -205,12 +205,12 @@ impl super::Registry {
     /// Byte = u8` of an imported module. A declaration of the writing module wins, and a
     /// name that two imports give stays as written. One that an import passes on (`pub import`)
     /// stands behind what the imports declare themselves.
-    pub(super) fn bare_alias_target(
+    pub(super) fn bare_alias_source(
         &self,
         name: &str,
         imports: &[String],
         current: Option<&str>,
-    ) -> Option<TypeAnn> {
+    ) -> Option<String> {
         let own = current.map(|module| format!("{module}.{name}"));
         if own.is_some_and(|own| self.declared_types.contains(&own) && !full_names::has(&own)) {
             return None;
@@ -219,12 +219,46 @@ impl super::Registry {
             return None;
         }
         let denoted = self.bare_denotations(name, imports);
-        let source = match denoted.first() {
-            None => self.denotation(&self.passed_alias(name, imports)?),
-            Some(source) if denoted.len() == 1 => source.clone(),
-            _ => return None,
+        match denoted.first() {
+            None => Some(self.denotation(&self.passed_alias(name, imports)?)),
+            Some(source) if denoted.len() == 1 => Some(source.clone()),
+            _ => None,
+        }
+    }
+
+    /// The target of the alias `source` for the module `reader`. A name in it is one of the module
+    /// that declares the alias: where the program has several structs of that name (`layouts`), the
+    /// reader gets the full name, `crate.lb.S`. An alias of a struct of another module, `lb.S`, is
+    /// that struct.
+    pub(super) fn target_for(
+        &self,
+        source: &str,
+        reader: Option<&str>,
+        layouts: &BTreeSet<String>,
+    ) -> Option<TypeAnn> {
+        let target = self.alias_targets.get(source);
+        if layouts.is_empty() && target.is_some() {
+            return target.cloned();
+        }
+        let end = self.behind_alias(source);
+        let (owner, bare) = end.rsplit_once('.')?;
+        let full = |key: &str| {
+            let (of, bare) = key.rsplit_once('.')?;
+            let several = layouts.contains(key) && !key.starts_with("std.");
+            let name = if reader == Some(of) { bare } else { key };
+            several.then(|| TypeAnn::Named(name.to_string()))
         };
-        self.alias_targets.get(&source).cloned()
+        if let Some(meant) = full(&end) {
+            return Some(meant);
+        }
+        let Some(target) = self.alias_targets.get(&end).or(target) else {
+            let declared = end != source && self.is_declared(&end);
+            return declared.then(|| TypeAnn::Named(bare.to_string()));
+        };
+        Some(crate::eval::type_aliases::each_name(
+            target.clone(),
+            &|name| full(&self.behind_alias(&self.meaning_of(name, owner)?)),
+        ))
     }
 
     /// Is `name` a type parameter of a function of the module `scope`, or of one that it
