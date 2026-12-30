@@ -30,25 +30,25 @@ fn project(root: &Path, files: &[(&str, &str)]) {
     }
 }
 
+/// The lines of `mindc check` with `args` in the folder `dir`.
+fn lines_of(dir: &Path, args: &[&str]) -> Vec<String> {
+    let mindc = env!("CARGO_BIN_EXE_mindc");
+    let all = [&["check", "--no-fmt", "--no-lint"], args].concat();
+    let out = Command::new(mindc).args(all).current_dir(dir).output();
+    let out = out.expect("mindc runs");
+    let text = String::from_utf8_lossy(&out.stdout).into_owned();
+    let lines: Vec<String> = text.lines().map(str::to_string).collect();
+    assert_eq!(out.status.success(), lines.is_empty(), "{lines:?}");
+    lines
+}
+
 /// The lines of the check of a project with `files`, by the folder and by the manifest.
 fn check(files: &[(&str, &str)]) -> Vec<String> {
     let dir = tempfile::tempdir().expect("a folder");
     project(dir.path(), files);
-    let run = |args: &[&str]| {
-        let mindc = env!("CARGO_BIN_EXE_mindc");
-        let all = [&["check", "--no-fmt", "--no-lint"], args].concat();
-        let out = Command::new(mindc)
-            .args(all)
-            .current_dir(dir.path())
-            .output();
-        let out = out.expect("mindc runs");
-        let text = String::from_utf8_lossy(&out.stdout).into_owned();
-        let lines: Vec<String> = text.lines().map(str::to_string).collect();
-        assert_eq!(out.status.success(), lines.is_empty(), "{lines:?}");
-        lines
-    };
-    let folder = run(&["src"]);
-    assert_eq!(folder.len(), run(&[]).len(), "the project form differs");
+    let folder = lines_of(dir.path(), &["src"]);
+    let whole = lines_of(dir.path(), &[]);
+    assert_eq!(folder.len(), whole.len(), "the project form differs");
     folder
 }
 
@@ -170,4 +170,77 @@ fn the_build_of_the_entry_runs() {
     );
     let ran = Command::new(&program).status().expect("the program runs");
     assert_eq!(ran.code(), Some(11));
+}
+
+/// The built-in names that the files `one` and `two` give to a function without `pub`, each with a
+/// good call and the name that is no built-in for the control.
+const BUILT_IN: [(&str, &str); 5] = [
+    ("max", "let t: i64 = max(3, 5);"),
+    ("min", "let t: i64 = min(3, 5);"),
+    ("print", "let t = print(1);"),
+    (
+        "sum",
+        "let x: tensor<f32[3]> = [1.0, 2.0, 3.0];\n    let t = sum(x);",
+    ),
+    ("abs", "let t: i64 = abs(0 - 4);"),
+];
+
+/// Each of `one.mind` and `two.mind` has a function `name` without `pub`, with other parameters.
+fn twins(name: &str) -> [(&'static str, String); 2] {
+    let one = format!("fn {name}(a: i64, b: i64, c: i64, d: i64) -> i64 {{\n    return a;\n}}\n");
+    let two = format!("fn {name}(a: String, b: i64, c: i64) -> i64 {{\n    return b;\n}}\n");
+    [("one.mind", one), ("two.mind", two)]
+}
+
+/// A call of a built-in means the built-in, where several files have a function of that name without
+/// `pub`: 0.10.8 took it, and one release refused the call as one of these functions. The second
+/// check of the file alone hid that in a project, but for a file that calls a neighbour or imports.
+#[test]
+fn a_built_in_beside_two_functions_without_pub_is_the_built_in() {
+    for (name, call) in BUILT_IN {
+        let [one, two] = twins(name);
+        for (before, more) in [
+            ("", ""),
+            ("", "help(4) + "),
+            ("import help;\n\n", "help(4) + "),
+            ("import one;\nimport two;\n\n", ""),
+        ] {
+            let main =
+                format!("{before}fn main() -> i64 {{\n    {call}\n    return {more}0;\n}}\n");
+            let files = [
+                (one.0, one.1.as_str()),
+                (two.0, &two.1),
+                ("help.mind", HELP),
+                ("main.mind", &main),
+            ];
+            assert_eq!(check(&files), Vec::<String>::new(), "{main}");
+            // A folder with no Mind.toml has no second check.
+            let dir = tempfile::tempdir().expect("a folder");
+            for (name, text) in files {
+                fs::write(dir.path().join(name), text).expect("a source");
+            }
+            assert_eq!(lines_of(dir.path(), &["."]), Vec::<String>::new(), "{main}");
+        }
+    }
+}
+
+/// The controls: a name that the compiler does not answer stays refused, and so does a real error
+/// beside the call of a built-in.
+#[test]
+fn a_name_that_is_no_built_in_keeps_its_refusal_beside_two_functions_without_pub() {
+    for (name, body, wanted) in [
+        ("other", "return other(3, 5);", "`other` has no `pub` in"),
+        ("max", "return max(3, 5) + nowhere(1);", "`nowhere`"),
+    ] {
+        let [one, two] = twins(name);
+        let main = format!("fn main() -> i64 {{\n    {body}\n}}\n");
+        let dir = tempfile::tempdir().expect("a folder");
+        for (name, text) in [(one.0, &one.1), (two.0, &two.1), ("main.mind", &main)] {
+            fs::write(dir.path().join(name), text).expect("a source");
+        }
+        let lines = lines_of(dir.path(), &["."]);
+        let places: BTreeSet<_> = lines.iter().map(|l| l.split(": error").next()).collect();
+        assert_eq!(places.len(), 1, "{lines:?}");
+        assert!(lines.iter().any(|line| line.contains(wanted)), "{lines:?}");
+    }
 }

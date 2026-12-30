@@ -7,8 +7,8 @@
 //! `private_item` at the first use of each name. Where std or the runtime has the name too, a call
 //! means that one and never the private one, but for the names that came after 0.10.8
 //! (`LATE_RUNTIME_FNS`). There, and on each built-in name (`max`, `min`, `floor`), the function of the
-//! program keeps its calls, as in 0.10.8, with the warning. Where several files have such a function, no call of another file means one of them
-//! (`E2003`).
+//! program keeps its calls, as in 0.10.8, with the warning. Where several files have such a function,
+//! no call of another file means one of them (`E2003`): on a built-in name it means the built-in.
 //
 // shortcut: the head of `F { .. }`, an alias of another file, is the struct behind it here, so only
 // a type annotation names that alias; upgrade when the tree keeps the written head. Rust today; the
@@ -19,9 +19,11 @@ mod passed_over;
 use std::collections::BTreeSet;
 
 use super::nerve_walk::walk;
+use super::resolve::{io_calls, is_builtin_fn};
 use crate::ast::{Literal, Module, Node, Pattern, SourceSpelling, Span, TypeAnn};
 use crate::diagnostics::{Diagnostic, PRIVATE_ITEM_CODE, Severity};
 use crate::eval::callees::Callees;
+use crate::number_fns;
 use crate::project::active_module_table::{self as table, QualifiedFn, owned_consts};
 use crate::project::link_names::hides_private;
 use crate::project::module_table::ModuleTable;
@@ -281,8 +283,13 @@ fn of_blocks(module: &Module) -> Vec<(&str, Span)> {
     found
 }
 
+/// Does the compiler answer a call of `name` that no function of the program takes?
+fn of_compiler(name: &str) -> bool {
+    is_builtin_fn(name) || number_fns::find(name).is_some() || io_calls::is_name(name)
+}
+
 /// The files of the program that have a function `name`, when each has it without `pub` and neither
-/// std nor the compiler answers the name.
+/// std nor the compiler answers the name. One function alone keeps its calls on a built-in name.
 fn kept_by_all(name: &str) -> Vec<String> {
     // A function of std counts where the file sees its module, and a late one of the runtime
     // stands behind a function of the program.
@@ -300,7 +307,8 @@ fn kept_by_all(name: &str) -> Vec<String> {
         kept.then(|| all.into_iter().map(str::to_string).collect())
     });
     let all: Vec<String> = all.unwrap_or_default();
-    match all.is_empty() || hides_private(name, |_| false) || std_answers(name) {
+    let built_in = all.len() > 1 && of_compiler(name);
+    match all.is_empty() || built_in || hides_private(name, |_| false) || std_answers(name) {
         true => Vec::new(),
         false => all,
     }
@@ -405,7 +413,7 @@ pub(super) fn check(
     let own = own_names(&module.items);
     // A parameter or a `let` in one function hides no call in another one.
     let (free, mut functions) = (crate::project::free_names(module), BTreeSet::new());
-    crate::number_fns::declared(&module.items, &mut functions);
+    number_fns::declared(&module.items, &mut functions);
     let of_many = |name: &str, all: &[String]| {
         let all = files(all);
         format!("`{name}` has no `pub` in {all}, so no other file calls it")
