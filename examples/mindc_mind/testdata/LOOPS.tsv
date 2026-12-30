@@ -20,7 +20,7 @@ native_row_test	off	(flags & nbo_flag_full()) * (nbo_pass_mask() & 16) == 0	(fla
 native_row_test	1	nbrt_bin(op_sub(), nbrt_x(lx, 6), nbrt_int(1))	nbrt_bin(op_sub(), nbrt_x(lx, 6), nbrt_int(2))	yes_stop_row
 native_row_test	1	let read: i64 = nbrv_verdict(buf, node, body, nb, ordered, n_fns, __mind_load_i64(fx + 16));	let read: i64 = nb;	
 native_row_test	2	nbrt_corners(lx, nbrt_and(c, part), d, movers, corner + 1)	nbrt_corners(lx, nbrt_and(c, part), d, movers, corner + 2)	yes_first
-native_row_test	blind	        if proof == 1 {\n            return nbh_framed(hp, fin, ctx);\n	        if proof >= 0 {\n            return nbh_framed(hp, fin, ctx);\n	
+native_row_test	blind	        if proof == 1 {\n            return nbh_framed(hp, fin, ctx, buf, node);\n	        if proof >= 0 {\n            return nbh_framed(hp, fin, ctx, buf, node);\n	
 native_row_test	reach_load_sign	    if kind == 5 {\n        return nbh_rd(code, 0, 1, 4022, reg, base, far);	    if kind == 5 {\n        return nbh_rd(code, 0, 1, 4030, reg, base, far);	home_reach_main:main
 native_row_test	reach_store_short	    if kind == 13 {\n        return nbh_rd(code, 102, 0, 137, reg, base, far);\n    }\n    nbh_rd(code, 0, 0, 137, reg, base, far)	    nbh_rd(code, 102, 0, 137, reg, base, far)	home_reach_main:main
 native_row_test	reach_byte	        return nb_push(c2, far & 255);\n	        return nb_push(c2, (far + 1) & 255);\n	home_reach_main:main
