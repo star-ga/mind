@@ -6,7 +6,7 @@
 // and value has a slot. Under the register homes (nb_opt_home.mind) the address and the load are the operations that a
 // program gets for `__mind_load_i64(a + i * 8)`, with the numbers of the slot form, so the count of the slots stays.
 //
-// THE TEST of an index i against a length n that is known (nb_index_len): out of [0, n) the program ends with the
+// THE TEST of an index i against the length n (nb_index_due): out of [0, n) the program ends with the
 // status of nb_oob_trap_code. The slot form asks two times, below 0 and from n on. The final code of the homes asks one
 // time: as a number without a sign, an i below 0 is above every n.
 //   slot   mov rax,[i] ; cmp rax,0 ; jl STOP ; cmp rax,n ; jge STOP ; jmp ON ; STOP: mov eax,nr ; mov edi,status ; syscall ; ON:
@@ -16,8 +16,7 @@
 // status (nbhx_index in nb_opt_home_exec2.mind) and compares them.
 // An index that is written as a number is judged when the program is compiled (nb_index_oob): no test, and its distance
 // stands in the instruction, as for the field of a record.
-// A length below 0 is not known (the array came through a call): there is no test.
-// deferred: a test there too. Upgrade path: a pointer goes through a call with its length beside it.
+// A length below 0 is not known: nb_index_due refused the function, and no test is written.
 // PART RULE: std, intrinsics and other parts only.
 
 import std.string;

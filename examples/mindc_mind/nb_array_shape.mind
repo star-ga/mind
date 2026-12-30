@@ -1,0 +1,323 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The length of an array value, for the check of an index (nb_index_check.mind). Each value stands in a slot, and
+// the slot has a shape: how many elements the array has and which shape each element has. A shape comes from a
+// literal, from a written type `[T; N]` of a parameter and from the array field of a record. It goes with the value:
+// a copy, a `let`, an element of an array and a join of two branches keep it (nb_origin_copy and its callers).
+//
+// THE RULE: a name and an element of an array keep their shape. An assignment with another shape is refused
+// (nbsh_keeps), and so is an argument with another shape than the parameter. So a read in a loop, in front of
+// the assignment, has the right length too. Where two shapes meet at a join, or two rows have two lengths, the
+// shape is not known (0), and an index into such a value is refused: no access goes without a check.
+//
+// The shape stands in the high part of the word that holds the origin of a slot (nb_origin_get).
+// A shape: word 0 the number of elements, word 1 the shape of each element or 0, word 2 for a tuple the list
+// of the shapes of its elements, else 0.
+// PART RULE: intrinsics and other parts only.
+
+import nb_ast;
+import nb_emit_core;
+
+// The shape of the slot `id`, or 0.
+pub fn nbsh_get(tbl: i64, id: i64) -> i64 {
+    if nbsh_has(tbl, id) == 0 {
+        return 0;
+    }
+    __mind_load_i64(nbsh_place(tbl, id)) / 256
+}
+
+pub fn nbsh_set(tbl: i64, id: i64, shape: i64) -> i64 {
+    if nbsh_has(tbl, id) == 0 {
+        return 0;
+    }
+    let p: i64 = nbsh_place(tbl, id);
+    __mind_store_i64(p, (__mind_load_i64(p) & 255) + shape * 256);
+    0
+}
+
+pub fn nbsh_has(tbl: i64, id: i64) -> i64 {
+    if tbl == 0 {
+        return 0;
+    }
+    if id < 0 {
+        return 0;
+    }
+    if id >= __mind_load_i64(tbl - 16) {
+        return 0;
+    }
+    1
+}
+
+// The second half of the table of a function (nb_dtype_table_new).
+pub fn nbsh_place(tbl: i64, id: i64) -> i64 {
+    tbl + (__mind_load_i64(tbl - 16) + id) * 8
+}
+
+pub fn nbsh_new(n: i64, elem: i64, list: i64) -> i64 {
+    let s: i64 = __mind_alloc(24);
+    __mind_store_i64(s, n);
+    __mind_store_i64(s + 8, elem);
+    __mind_store_i64(s + 16, list);
+    s
+}
+
+// 1 when two shapes are the same, also when both are not known.
+pub fn nbsh_same(a: i64, b: i64) -> i64 {
+    if a == b {
+        return 1;
+    }
+    if a == 0 {
+        return 0;
+    }
+    if b == 0 {
+        return 0;
+    }
+    if __mind_load_i64(a) != __mind_load_i64(b) {
+        return 0;
+    }
+    if nbsh_same(__mind_load_i64(a + 8), __mind_load_i64(b + 8)) == 0 {
+        return 0;
+    }
+    nbsh_same_list(__mind_load_i64(a + 16), __mind_load_i64(b + 16), __mind_load_i64(a))
+}
+
+pub fn nbsh_same_list(a: i64, b: i64, n: i64) -> i64 {
+    if a == b {
+        return 1;
+    }
+    if a == 0 {
+        return 0;
+    }
+    if b == 0 {
+        return 0;
+    }
+    let mut i: i64 = 0;
+    let mut ok: i64 = 1;
+    while i < n {
+        ok = ok * nbsh_same(__mind_load_i64(a + i * 8), __mind_load_i64(b + i * 8));
+        i = i + 1;
+    }
+    ok
+}
+
+// The shape where two values meet: the one that both have, or 0.
+pub fn nbsh_meet(a: i64, b: i64) -> i64 {
+    if nbsh_same(a, b) == 1 {
+        return a;
+    }
+    0
+}
+
+// 1 when a value of the shape `now` can stand in the place of one of the shape `old`.
+pub fn nbsh_keeps(old: i64, now: i64) -> i64 {
+    if old == 0 {
+        return 1;
+    }
+    nbsh_same(old, now)
+}
+
+// Element i of the literal `lit` stands in `slot`: the shape of the array in `ptr`. Rows of two shapes give 0.
+pub fn nbsh_put(tbl: i64, ptr: i64, lit: i64, i: i64, slot: i64) -> i64 {
+    let own: i64 = nbsh_get(tbl, slot);
+    if i == 0 {
+        let list: i64 = if ast_child0(lit) == 1 {
+            __mind_alloc(ast_aux(lit) * 8)
+        } else {
+            0
+        };
+        let _n: i64 = nbsh_set(tbl, ptr, nbsh_new(ast_aux(lit), own, list));
+    }
+    let s: i64 = nbsh_get(tbl, ptr);
+    if s == 0 {
+        return 0;
+    }
+    if __mind_load_i64(s + 16) != 0 {
+        __mind_store_i64(__mind_load_i64(s + 16) + i * 8, own);
+    }
+    __mind_store_i64(s + 8, nbsh_meet(__mind_load_i64(s + 8), own));
+    0
+}
+
+// The number of elements, or -1.
+pub fn nbsh_len(shape: i64) -> i64 {
+    if shape == 0 {
+        return 0 - 1;
+    }
+    __mind_load_i64(shape)
+}
+
+// The shape of the element at the index `k`, or at one that only the run knows (-1). In a tuple each element has
+// its own shape.
+pub fn nbsh_elem(shape: i64, k: i64) -> i64 {
+    if shape == 0 {
+        return 0;
+    }
+    let list: i64 = __mind_load_i64(shape + 16);
+    if list == 0 {
+        return __mind_load_i64(shape + 8);
+    }
+    if k < 0 {
+        return __mind_load_i64(shape + 8);
+    }
+    if k >= __mind_load_i64(shape) {
+        return 0;
+    }
+    __mind_load_i64(list + k * 8)
+}
+
+// The shape of the written type in [lo, hi): `[T; N]` with a number N, else 0.
+pub fn nbsh_type(buf: i64, lo: i64, hi: i64) -> i64 {
+    let a: i64 = nbsh_word(buf, lo, hi);
+    if a >= hi {
+        return 0;
+    }
+    if load_byte(buf, a) != 91 {
+        return 0;
+    }
+    let semi: i64 = nbsh_semi(buf, a + 1, hi);
+    if semi >= hi {
+        return 0;
+    }
+    let n: i64 = nbsh_number(buf, nbsh_word(buf, semi + 1, hi), hi);
+    if n < 0 {
+        return 0;
+    }
+    nbsh_new(n, nbsh_type(buf, a + 1, semi), 0)
+}
+
+pub fn nbsh_word(buf: i64, lo: i64, hi: i64) -> i64 {
+    let mut p: i64 = lo;
+    while nbsh_blank(buf, p, hi) == 1 {
+        p = p + 1;
+    }
+    p
+}
+
+pub fn nbsh_blank(buf: i64, p: i64, hi: i64) -> i64 {
+    if p >= hi {
+        return 0;
+    }
+    if load_byte(buf, p) > 32 {
+        return 0;
+    }
+    1
+}
+
+// The place of the `;` that belongs to the bracket in front of lo, or hi.
+pub fn nbsh_semi(buf: i64, lo: i64, hi: i64) -> i64 {
+    let mut p: i64 = lo;
+    let mut deep: i64 = 0;
+    let mut at: i64 = hi;
+    while p < hi {
+        let c: i64 = load_byte(buf, p);
+        if c == 91 {
+            deep = deep + 1;
+        }
+        if c == 93 {
+            deep = deep - 1;
+        }
+        if c == 59 {
+            if deep == 0 {
+                if at == hi {
+                    at = p;
+                }
+            }
+        }
+        p = p + 1;
+    }
+    at
+}
+
+// The decimal number at p, up to a blank or `]`; -1 for each other text.
+pub fn nbsh_number(buf: i64, p0: i64, hi: i64) -> i64 {
+    let mut p: i64 = p0;
+    let mut n: i64 = 0;
+    while nbsh_digit(buf, p, hi) == 1 {
+        n = n * 10 + load_byte(buf, p) - 48;
+        p = p + 1;
+    }
+    let e: i64 = nbsh_word(buf, p, hi);
+    if p == p0 {
+        return 0 - 1;
+    }
+    if p - p0 > 9 {
+        return 0 - 1;
+    }
+    if e >= hi {
+        return 0 - 1;
+    }
+    if load_byte(buf, e) != 93 {
+        return 0 - 1;
+    }
+    n
+}
+
+pub fn nbsh_digit(buf: i64, p: i64, hi: i64) -> i64 {
+    if p >= hi {
+        return 0;
+    }
+    let c: i64 = load_byte(buf, p);
+    if c < 48 {
+        return 0;
+    }
+    if c > 57 {
+        return 0;
+    }
+    1
+}
+
+// The word of an enum value that a `match` reads (ast_new_payload_word): the compiler makes the index, and such a
+// value has two words, the tag and the payload.
+pub fn nbsh_is_payload(node: i64) -> i64 {
+    if ast_kind(node) != ast_index() {
+        return 0;
+    }
+    if ast_child2(node) != 1 {
+        return 0;
+    }
+    1
+}
+
+// Index-chain depth rooted at `node` (0 when `node` is not an ast_index), plus an
+// `acc` seed the caller supplies for implicit outer levels. Recursion + if-chain
+// (the self-host subset idiom — cf. nb_lets_lookup_slit_rest); no while / no mut,
+// so it self-compiles native-ELF unchanged.
+pub fn nb_index_chain_depth(node: i64, acc: i64) -> i64 {
+    if ast_kind(node) == ast_index() {
+        return nb_index_chain_depth(ast_child0(node), acc + 1);
+    }
+    acc
+}
+
+// Root (non-index) base of an ast_index chain.
+pub fn nb_index_chain_root(node: i64) -> i64 {
+    if ast_kind(node) == ast_index() {
+        return nb_index_chain_root(ast_child0(node));
+    }
+    node
+}
+
+// Descend `depth` array dimensions from array-lit descriptor `desc` via element 0
+// (homogeneity-gated), returning the leaf scalar dtype: nb_dtype_float() /
+// nb_dtype_int() when PROVABLE, or -1 (UNKNOWN) when the nest can't be resolved to
+// a concrete homogeneous array-lit of matching depth. A TUPLE dimension (child0==1
+// marker, shared ast_array_lit node) is i64-only by construction — a float tuple
+// element is refused at a separate gate — so it PROVES INT (as in
+// nb_array_elems), keeping nested-tuple `.N.M` reads running.
+pub fn nb_arr_leaf_dtype(desc: i64, depth: i64) -> i64 {
+    if ast_kind(desc) != ast_array_lit() {
+        return 0 - 1;
+    }
+    if ast_child0(desc) == 1 {
+        return nb_dtype_int();
+    }
+    if ast_aux(desc) < 1 {
+        return 0 - 1;
+    }
+    if depth <= 1 {
+        return ast_child2(desc);
+    }
+    nb_arr_leaf_dtype(__mind_load_i64(ast_child1(desc)), depth - 1)
+}

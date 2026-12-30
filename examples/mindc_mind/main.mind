@@ -41,6 +41,7 @@ import nb_name_read;
 import nb_opt_call_sum;
 import nb_value_gap;
 import nb_open_end;
+import nb_array_shape;
 import nb_cond_jump;
 import nb_opt_cond;
 import nb_opt_turn;
@@ -29034,11 +29035,10 @@ pub fn nb_record_index_expr(st: NbState, buf: i64, node: i64, params_addr: i64, 
             __mind_store_i64(lcell + 80, 1)
         }
     }
-    // The bounds guard of an array whose length is known: an index out of it that only the run
-    // knows ends the program (nb_oob_trap_code) in front of the load. It takes no id. A length of
-    // -1 (the array came through a call) has no guard.
+    // The check of the index in front of the load: outside of the array the program ends (nb_oob_trap_code). It
+    // takes no id. An array whose length is not known is refused (nb_index_due).
     let xk: i64 = nbel_number(__mind_load_i64(lcell + 96), buf, ix_idx);
-    let x_guard: String = nbel_guard(__mind_load_i64(lcell + 96), s_xr.code, xi_id, nb_index_len(ix_base, buf, lets, lcell), nbe_trap_nr(nbx_table_of(lcell)), nb_oob_trap_code(), xk);
+    let x_guard: String = nbel_guard(__mind_load_i64(lcell + 96), s_xr.code, xi_id, nb_index_due(node, ix_base, xb_id, ix_idx, buf, lets, lcell), nbe_trap_nr(nbx_table_of(lcell)), nb_oob_trap_code(), xk);
     let s_xe: NbState = nb_elem_read(__mind_load_i64(lcell + 96), x_guard, s_xr.next_id, s_xr.last_id, xi_id, s_xr.ncalls, xk);
     // f64-element array READ: tag the result slot FLOAT so a binop over it
     // (`a[i] + a[j]`) routes the SSE2 arm (the GP load already spilled the raw
@@ -29046,6 +29046,7 @@ pub fn nb_record_index_expr(st: NbState, buf: i64, node: i64, params_addr: i64, 
     // load is needed). The base slot carries the tag of the array. Tagging allocates NO slot, so count
     // lockstep is preserved. main.mind has no index node -> byte-identical.
     let _xtg: i64 = nb_dtype_tag_slot(xdtbl, s_xe.last_id, nb_index_mark(node, nb_index_leaf_dtype(ix_base, 1, buf, lets, lcell), nbn_elem_tag(nb_value_dtype(ix_base, xb_id, lcell))));
+    let _sh: i64 = nbsh_set(xdtbl, s_xe.last_id, nbsh_elem(nbsh_get(xdtbl, xb_id), nb_index_number(buf, ix_idx)));
     s_xe
 }
 
@@ -29620,7 +29621,10 @@ pub fn nb_expr(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
         __mind_store_i64(eelems + 0, ast_child0(node));
         __mind_store_i64(eelems + 8, epay);
         let earr: i64 = ast_new_array_lit(ast_span_lo(node), ast_span_hi(node), eelems, 2);
-        return nb_expr(st, buf, earr, params_addr, n_params, calls, lets, lcell);
+        let s_en: NbState = nb_expr(st, buf, earr, params_addr, n_params, calls, lets, lcell);
+        // An enum value is no array: each value of the type has the two words.
+        let _sh: i64 = nbsh_set(__mind_load_i64(lcell + 8), s_en.last_id, 0);
+        return s_en;
     }
     if k == ast_index() {
         return nb_record_index_expr(st, buf, node, params_addr, n_params, calls, lets, lcell);
@@ -29655,7 +29659,9 @@ pub fn nb_expr(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
         if array_status == 1 {
             let n: i64 = nb_field_array_len_r(recv, node, buf, lets, lcell);
             let rep: i64 = nb_field_array_rep_r(recv, node, buf, lets, lcell);
-            return nb_materialize_field_array_ctx(s_recv, ptr_id, off, n, rep, __mind_load_i64(lcell + 120), __mind_load_i64(lcell + 136));
+            let s_fa: NbState = nb_materialize_field_array_ctx(s_recv, ptr_id, off, n, rep, __mind_load_i64(lcell + 120), __mind_load_i64(lcell + 136));
+            let _sh: i64 = nbsh_set(__mind_load_i64(lcell + 8), s_fa.last_id, nbsh_new(n, 0, 0));
+            return s_fa;
         }
         // An f64 field gives a value with the tag of an f64.
         let fdt: i64 = nb_field_dtype(recv, node, buf, lets, lcell);
@@ -29796,7 +29802,7 @@ pub fn nb_expr(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
         if nb_call_record_owner_args_ok(callee, args_addr, args_len, arg_dts, buf, lets, lcell, 0) == 0 {
             __mind_store_i64(lcell + 80, 1)
         }
-        if nb_origin_args_ok(callee, ids, args_len, buf, lcell) == 0 {
+        if nb_origin_args_ok(callee, args_addr, ids, args_len, buf, lcell) == 0 {
             __mind_store_i64(lcell + 80, 1)
         }
         // SysV call: pad, stack args, arg regs, call, cleanup, spill rax.
@@ -31701,7 +31707,7 @@ pub fn nb_array_elems(st: NbState, buf: i64, elems_addr: i64, nelems: i64, i: i6
     }
     let value_node: i64 = __mind_load_i64(elems_addr + i * 8);
     let sv: NbState = nb_use(st, buf, value_node, params_addr, n_params, calls, lets, lcell, 0);
-    let _oa: i64 = nb_origin_require_scalar(lcell, sv.last_id);
+    let _oa: i64 = nb_origin_require_scalar(lcell, sv.last_id) + nbsh_put(__mind_load_i64(lcell + 8), ptr_id, anode, i, sv.last_id);
     // Each element has the type of element 0: a mixed array (`[1.0, 2]`) poisons the compile.
     // An f32 is refused in front of this (nb_user_float_tok). The store is a copy of 8 bytes for
     // an i64 and for an f64, after the NaN step: the slot of the element has its bits. A poison
@@ -31762,6 +31768,7 @@ pub fn nb_const_list(st: NbState, buf: i64, node: i64, params_addr: i64, n_param
     }
     let id: i64 = st.next_id;
     let _g: i64 = nb_dtype_tag_slot(__mind_load_i64(lcell + 8), id, ncl_tag(node));
+    let _sh: i64 = nbsh_set(__mind_load_i64(lcell + 8), id, nbsh_new(ast_aux(node), 0, 0));
     NbState { code: nbel_list(__mind_load_i64(lcell + 96), st.code, node, id), next_id: id + 1, last_id: id, ncalls: st.ncalls }
 }
 
@@ -31777,11 +31784,7 @@ pub fn nb_index_oob(base: i64, idx: i64, buf: i64, lets: i64, lcell: i64) -> i64
     if ast_kind(idx) != ast_int_lit() {
         return 0;
     }
-    let iv: i64 = if ast_child1(idx) == 1 {
-        ast_child0(idx)
-    } else {
-        parse_int_span(buf, ast_span_lo(idx), ast_span_hi(idx), 0)
-    };
+    let iv: i64 = nb_int_lit_value(buf, idx);
     if iv < 0 {
         return 1;
     }
@@ -31822,8 +31825,49 @@ pub fn nb_index_oob(base: i64, idx: i64, buf: i64, lets: i64, lcell: i64) -> i64
     0
 }
 
-// Statically-known element COUNT of an index BASE (resolved as in nb_index_oob), or -1: then the
-// runtime bounds guard is DEFERRED (see the deferred marker in nb_opt_elem.mind).
+// The length for the check of `base[idx]` at `node`, whose array stands in `slot`: from the name or the literal
+// (nb_index_len), from the value (nb_array_shape.mind), or the two words of an enum value. A length that is not
+// known is refused, and so is a number that is not below it.
+pub fn nb_index_due(node: i64, base: i64, slot: i64, idx: i64, buf: i64, lets: i64, lcell: i64) -> i64 {
+    let named: i64 = nb_index_len(base, buf, lets, lcell);
+    if named >= 0 {
+        return named;
+    }
+    let n: i64 = if nbsh_is_payload(node) == 1 {
+        2
+    } else {
+        nbsh_len(nbsh_get(__mind_load_i64(lcell + 8), slot))
+    };
+    // A function that is refused already keeps the reason that it has.
+    if __mind_load_i64(lcell + 80) != 0 {
+        return n;
+    }
+    if n < 0 {
+        let _r: i64 = nb_index_refuse(lcell, base);
+        return n;
+    }
+    if nb_index_number(buf, idx) >= n {
+        let _c: i64 = nb_index_refuse(lcell, idx);
+    }
+    n
+}
+// The number that stands as the index, or -1.
+pub fn nb_index_number(buf: i64, idx: i64) -> i64 {
+    if ast_kind(idx) != ast_int_lit() {
+        return 0 - 1;
+    }
+    nb_int_lit_value(buf, idx)
+}
+// A value of another shape in the place `old` is refused at `node` (nb_array_shape.mind).
+pub fn nb_shape_due(lcell: i64, old: i64, slot: i64, node: i64) -> i64 {
+    let tbl: i64 = __mind_load_i64(lcell + 8);
+    if nbsh_keeps(nbsh_get(tbl, old), nbsh_get(tbl, slot)) == 0 {
+        return nb_index_refuse(lcell, node);
+    }
+    0
+}
+
+// The number of elements of an index base that its name or its literal tells (as in nb_index_oob), or -1.
 pub fn nb_index_len(base: i64, buf: i64, lets: i64, lcell: i64) -> i64 {
     if ast_kind(base) == ast_array_lit() {
         return ast_aux(base);
@@ -31869,48 +31913,7 @@ pub fn nb_index_len(base: i64, buf: i64, lets: i64, lcell: i64) -> i64 {
 // deferred: correct nested-FLOAT support (movsd the leaf through the inner row
 // pointer) is a FEATURE, not this safety fix — upgrade path: tag the inner index's
 // result slot with the row's element dtype and movsd-read a float leaf.
-// Index-chain depth rooted at `node` (0 when `node` is not an ast_index), plus an
-// `acc` seed the caller supplies for implicit outer levels. Recursion + if-chain
-// (the self-host subset idiom — cf. nb_lets_lookup_slit_rest); no while / no mut,
-// so it self-compiles native-ELF unchanged.
-pub fn nb_index_chain_depth(node: i64, acc: i64) -> i64 {
-    if ast_kind(node) == ast_index() {
-        return nb_index_chain_depth(ast_child0(node), acc + 1);
-    }
-    acc
-}
-
-// Root (non-index) base of an ast_index chain.
-pub fn nb_index_chain_root(node: i64) -> i64 {
-    if ast_kind(node) == ast_index() {
-        return nb_index_chain_root(ast_child0(node));
-    }
-    node
-}
-
-// Descend `depth` array dimensions from array-lit descriptor `desc` via element 0
-// (homogeneity-gated), returning the leaf scalar dtype: nb_dtype_float() /
-// nb_dtype_int() when PROVABLE, or -1 (UNKNOWN) when the nest can't be resolved to
-// a concrete homogeneous array-lit of matching depth. A TUPLE dimension (child0==1
-// marker, shared ast_array_lit node) is i64-only by construction — a float tuple
-// element is refused at a separate gate — so it PROVES INT (as in
-// nb_array_elems), keeping nested-tuple `.N.M` reads running.
-pub fn nb_arr_leaf_dtype(desc: i64, depth: i64) -> i64 {
-    if ast_kind(desc) != ast_array_lit() {
-        return 0 - 1;
-    }
-    if ast_child0(desc) == 1 {
-        return nb_dtype_int();
-    }
-    if ast_aux(desc) < 1 {
-        return 0 - 1;
-    }
-    if depth <= 1 {
-        return ast_child2(desc);
-    }
-    nb_arr_leaf_dtype(__mind_load_i64(ast_child1(desc)), depth - 1)
-}
-
+// The walks to the root and down to the leaf are in nb_array_shape.mind.
 pub fn nb_index_leaf_dtype(node: i64, extra: i64, buf: i64, lets: i64, lcell: i64) -> i64 {
     let depth: i64 = nb_index_chain_depth(node, extra);
     let root: i64 = nb_index_chain_root(node);
@@ -33173,7 +33176,7 @@ pub fn nb_record_index_assign_stmt(st: NbState, buf: i64, node: i64, params_addr
     if ast_kind(w_base) == ast_ident() {
         let w_desc: i64 = nb_lets_lookup_slit(lets, lcell, buf, ast_span_lo(w_base), ast_span_hi(w_base));
         if w_desc == 0 {
-            __mind_store_i64(lcell + 80, 1)
+            let _rn: i64 = nb_index_refuse(lcell, w_base);
         } else {
             if ast_kind(w_desc) != ast_array_lit() {
                 __mind_store_i64(lcell + 80, 1)
@@ -33198,17 +33201,17 @@ pub fn nb_record_index_assign_stmt(st: NbState, buf: i64, node: i64, params_addr
             __mind_store_i64(lcell + 80, 1)
         }
     }
-    // RUNTIME bounds guard (direct let-bound known-length arrays only): a
-    // variable/computed index that would write OUT OF BOUNDS halts
-    // deterministically (_exit(nb_oob_trap_code)) instead of an unchecked
-    // store. Consumes NO SSA id (raw rax compare + fixed rel8 jumps), so the
-    // count mirror stays in lockstep. -1 length (call-boundary) => no guard.
+    // The check of the index, as in the read.
     let wk: i64 = nbel_number(__mind_load_i64(lcell + 96), buf, w_idx);
-    let w_guard: String = nbel_guard(__mind_load_i64(lcell + 96), s_wi.code, wi_id, nb_index_len(w_base, buf, lets, lcell), nbe_trap_nr(nbx_table_of(lcell)), nb_oob_trap_code(), wk);
+    let w_guard: String = nbel_guard(__mind_load_i64(lcell + 96), s_wi.code, wi_id, nb_index_due(node, w_base, wb_id, w_idx, buf, lets, lcell), nbe_trap_nr(nbx_table_of(lcell)), nb_oob_trap_code(), wk);
     let s_wa: NbState = nb_elem_addr(__mind_load_i64(lcell + 96), w_guard, s_wi.next_id, wb_id, wi_id, s_wi.ncalls, wk);
     // RHS -> value slot.
     let s_wv: NbState = nb_use(s_wa, buf, w_rhs, params_addr, n_params, calls, lets, lcell, 0);
     let _ov: i64 = nb_origin_require_scalar(lcell, s_wv.last_id);
+    let wtbl: i64 = __mind_load_i64(lcell + 8);
+    if nbsh_keeps(nbsh_elem(nbsh_get(wtbl, wb_id), nb_index_number(buf, w_idx)), nbsh_get(wtbl, s_wv.last_id)) == 0 {
+        let _rw: i64 = nb_index_refuse(lcell, w_rhs);
+    }
     let _tw: i64 = nb_mismatch(lcell, w_rhs, nb_tags_differ(nbn_elem_tag(nb_value_dtype(w_base, wb_id, lcell)), nb_value_dtype(w_rhs, s_wv.last_id, lcell)));
     if nb_value_dtype(w_rhs, s_wv.last_id, lcell) == nb_dtype_float() {
         __mind_store_i64(lcell + 80, 1)
@@ -33752,7 +33755,7 @@ pub fn nb_stmt(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
         if is_any_value_if_expr(rhs_node) == 1 {
             let _mo: i64 = nb_if_read(lcell, rhs_node);
             let sv: NbState = nb_if_value(st, buf, rhs_node, params_addr, n_params, calls, is_entry, jmps, jcell, lets, lcell, srt, loops, lpcell);
-            let _oa: i64 = nb_origin_assignment(lcell, origin_old, sv.last_id);
+            let _oa: i64 = nb_origin_assignment(lcell, origin_old, sv.last_id) + nb_shape_due(lcell, origin_old, sv.last_id, rhs_node);
             let dtblv: i64 = __mind_load_i64(lcell + 8);
             let rhsdtv: i64 = nb_value_dtype(rhs_node, sv.last_id, lcell);
             let _tv: i64 = nb_mismatch(lcell, rhs_node, nb_tags_differ(nb_value_dtype(name_leaf, origin_old, lcell), rhsdtv));
@@ -33778,7 +33781,7 @@ pub fn nb_stmt(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
         }
         let _ab: i64 = nb_bless_bound_div(ast_child2(node), nb_lets_lookup_width(lets, lcell, buf, ast_span_lo(name_leaf), ast_span_hi(name_leaf)));
         let s1: NbState = nb_expr(st, buf, ast_child2(node), params_addr, n_params, calls, lets, lcell);
-        let _oa: i64 = nb_origin_assignment(lcell, origin_old, s1.last_id);
+        let _oa: i64 = nb_origin_assignment(lcell, origin_old, s1.last_id) + nb_shape_due(lcell, origin_old, s1.last_id, rhs_node);
         // The rebound slot gets the type of the value: the call marshals by it.
         let dtbl167: i64 = __mind_load_i64(lcell + 8);
         let rhs_dt167: i64 = nb_value_dtype(rhs_node, s1.last_id, lcell);
@@ -37548,7 +37551,7 @@ pub fn hm_assign(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i
     }
     let s1: NbState = nb_use(st, buf, ast_child2(node), params_addr, n_params, calls, lets, lcell, 0);
     let old_origin_slot: i64 = nb_name_slot(buf, name_leaf, params_addr, n_params, lets, lcell);
-    let _oa: i64 = nb_origin_assignment(lcell, old_origin_slot, s1.last_id);
+    let _oa: i64 = nb_origin_assignment(lcell, old_origin_slot, s1.last_id) + nb_shape_due(lcell, old_origin_slot, s1.last_id, ast_child2(node));
     let home: i64 = old_origin_slot;
     if home < 0 {
         let _p2: i64 = hm_poison(lcell);
@@ -42192,7 +42195,7 @@ pub fn nb_origin_get(tbl: i64, id: i64) -> i64 {
         __mind_store_i64(tbl - 8, 1);
         return 1;
     }
-    let origin: i64 = __mind_load_i64(tbl + (cap + id) * 8);
+    let origin: i64 = __mind_load_i64(tbl + (cap + id) * 8) & 255;
     if origin < 0 {
         __mind_store_i64(tbl - 8, 1);
         return 1;
@@ -42227,7 +42230,8 @@ pub fn nb_origin_set(tbl: i64, id: i64, origin: i64) -> i64 {
     0
 }
 pub fn nb_origin_copy(tbl: i64, dst: i64, src: i64) -> i64 {
-    nb_origin_set(tbl, dst, nb_origin_get(tbl, src))
+    let _o: i64 = nb_origin_set(tbl, dst, nb_origin_get(tbl, src));
+    nbsh_set(tbl, dst, nbsh_get(tbl, src))
 }
 pub fn nb_origin_require_scalar(lcell: i64, slot: i64) -> i64 {
     if nb_origin_get(__mind_load_i64(lcell + 8), slot) != 0 {
@@ -42275,6 +42279,7 @@ pub fn nb_origin_join(lcell: i64, dst: i64, left: i64, right: i64, left_live: i6
         let _c: i64 = nb_origin_copy(tbl, dst, left);
         if right_live == 1 {
             let _a: i64 = nb_origin_assignment(lcell, left, right);
+            return nbsh_set(tbl, dst, nbsh_meet(nbsh_get(tbl, left), nbsh_get(tbl, right)));
         }
         return 0;
     }
@@ -42283,7 +42288,7 @@ pub fn nb_origin_join(lcell: i64, dst: i64, left: i64, right: i64, left_live: i6
     }
     0
 }
-pub fn nb_origin_args_rows(fnode: i64, ids: i64, n: i64, buf: i64, lcell: i64, i: i64) -> i64 {
+pub fn nb_origin_args_rows(fnode: i64, args: i64, ids: i64, n: i64, buf: i64, lcell: i64, i: i64) -> i64 {
     if i >= n {
         return 1;
     }
@@ -42292,9 +42297,14 @@ pub fn nb_origin_args_rows(fnode: i64, ids: i64, n: i64, buf: i64, lcell: i64, i
     if nb_origin_type(buf, ast_child1(p)) != actual {
         return 0;
     }
-    nb_origin_args_rows(fnode, ids, n, buf, lcell, i + 1)
+    let slot: i64 = __mind_load_i64(ids + i * 8);
+    let due: i64 = nbsh_type(buf, ast_span_lo(ast_child1(p)), ast_span_hi(ast_child1(p)));
+    if nbsh_keeps(due, nbsh_get(__mind_load_i64(lcell + 8), slot)) == 0 {
+        let _r: i64 = nb_index_refuse(lcell, __mind_load_i64(args + i * 8));
+    }
+    nb_origin_args_rows(fnode, args, ids, n, buf, lcell, i + 1)
 }
-pub fn nb_origin_args_ok(callee: i64, ids: i64, n: i64, buf: i64, lcell: i64) -> i64 {
+pub fn nb_origin_args_ok(callee: i64, args: i64, ids: i64, n: i64, buf: i64, lcell: i64) -> i64 {
     let at: i64 = __mind_load_i64(lcell + 88);
     if at == 0 {
         return 1;
@@ -42309,7 +42319,7 @@ pub fn nb_origin_args_ok(callee: i64, ids: i64, n: i64, buf: i64, lcell: i64) ->
     if ast_aux(f) / 2 != n {
         return 0;
     }
-    nb_origin_args_rows(f, ids, n, buf, lcell, 0)
+    nb_origin_args_rows(f, args, ids, n, buf, lcell, 0)
 }
 pub fn nb_origin_return_shape_ok(buf: i64, node: i64, frt: i64) -> i64 {
     if frt == 0 {
@@ -42393,6 +42403,7 @@ pub fn nb_origin_merge_edge(lcell: i64, tbl: i64, dst: i64, src: i64) -> i64 {
     }
     if __mind_load_i64(tbl + (cap + dst) * 8) != 2 {
         let _same: i64 = nb_origin_assignment(lcell, dst, src);
+        return nbsh_set(tbl, dst, nbsh_meet(nbsh_get(tbl, dst), nbsh_get(tbl, src)));
     }
     nb_origin_copy(tbl, dst, src)
 }
@@ -42458,6 +42469,7 @@ pub fn nb_tag_float_params(tbl: i64, buf: i64, params_addr: i64, n_params: i64, 
     let dt: i64 = nbn_type_tag(buf, ast_span_lo(ast_child1(pnode)), ast_span_hi(ast_child1(pnode)));
     let _s: i64 = nb_dtype_tag_slot(tbl, i, dt);
     let _o: i64 = nb_origin_set(tbl, i, nb_origin_type(buf, ast_child1(pnode)));
+    let _sh: i64 = nbsh_set(tbl, i, nbsh_type(buf, ast_span_lo(ast_child1(pnode)), ast_span_hi(ast_child1(pnode))));
     nb_tag_float_params(tbl, buf, params_addr, n_params, i + 1)
 }
 

@@ -1,0 +1,416 @@
+# The check of an index for an array value: from a literal, a row of a nested array, a name, a parameter, an `if`.
+# Columns: name, exit status or refusal, program. 77 is the stop of an index outside. `refused.*`: the length is not known.
+write.inner.least	77	fn f(i: i64) -> i64 { let mut a = [[1, 2], [3, 4]]; a[0][i] = 9; return a[0][0] * 10 + a[0][1] + a[1][0] + a[1][1] - 7; } fn main() -> i64 { return f(0 - 9223372036854775807 - 1); }
+write.inner.neg	77	fn f(i: i64) -> i64 { let mut a = [[1, 2], [3, 4]]; a[0][i] = 9; return a[0][0] * 10 + a[0][1] + a[1][0] + a[1][1] - 7; } fn main() -> i64 { return f(0 - 1); }
+write.inner.n	77	fn f(i: i64) -> i64 { let mut a = [[1, 2], [3, 4]]; a[0][i] = 9; return a[0][0] * 10 + a[0][1] + a[1][0] + a[1][1] - 7; } fn main() -> i64 { return f(2); }
+write.inner.big	77	fn f(i: i64) -> i64 { let mut a = [[1, 2], [3, 4]]; a[0][i] = 9; return a[0][0] * 10 + a[0][1] + a[1][0] + a[1][1] - 7; } fn main() -> i64 { return f(4611686018427387904); }
+write.inner.wrap	77	fn f(i: i64) -> i64 { let mut a = [[1, 2], [3, 4]]; a[0][i] = 9; return a[0][0] * 10 + a[0][1] + a[1][0] + a[1][1] - 7; } fn main() -> i64 { return f(2305843009213693952); }
+write.inner.in0	92	fn f(i: i64) -> i64 { let mut a = [[1, 2], [3, 4]]; a[0][i] = 9; return a[0][0] * 10 + a[0][1] + a[1][0] + a[1][1] - 7; } fn main() -> i64 { return f(0); }
+write.inner.in1	19	fn f(i: i64) -> i64 { let mut a = [[1, 2], [3, 4]]; a[0][i] = 9; return a[0][0] * 10 + a[0][1] + a[1][0] + a[1][1] - 7; } fn main() -> i64 { return f(1); }
+full.write.inner.least	77	// mind: native_opt = full\nfn f(i: i64) -> i64 { let mut a = [[1, 2], [3, 4]]; a[0][i] = 9; return a[0][0] * 10 + a[0][1] + a[1][0] + a[1][1] - 7; } fn main() -> i64 { return f(0 - 9223372036854775807 - 1); }
+full.write.inner.neg	77	// mind: native_opt = full\nfn f(i: i64) -> i64 { let mut a = [[1, 2], [3, 4]]; a[0][i] = 9; return a[0][0] * 10 + a[0][1] + a[1][0] + a[1][1] - 7; } fn main() -> i64 { return f(0 - 1); }
+full.write.inner.n	77	// mind: native_opt = full\nfn f(i: i64) -> i64 { let mut a = [[1, 2], [3, 4]]; a[0][i] = 9; return a[0][0] * 10 + a[0][1] + a[1][0] + a[1][1] - 7; } fn main() -> i64 { return f(2); }
+full.write.inner.big	77	// mind: native_opt = full\nfn f(i: i64) -> i64 { let mut a = [[1, 2], [3, 4]]; a[0][i] = 9; return a[0][0] * 10 + a[0][1] + a[1][0] + a[1][1] - 7; } fn main() -> i64 { return f(4611686018427387904); }
+full.write.inner.wrap	77	// mind: native_opt = full\nfn f(i: i64) -> i64 { let mut a = [[1, 2], [3, 4]]; a[0][i] = 9; return a[0][0] * 10 + a[0][1] + a[1][0] + a[1][1] - 7; } fn main() -> i64 { return f(2305843009213693952); }
+full.write.inner.in0	92	// mind: native_opt = full\nfn f(i: i64) -> i64 { let mut a = [[1, 2], [3, 4]]; a[0][i] = 9; return a[0][0] * 10 + a[0][1] + a[1][0] + a[1][1] - 7; } fn main() -> i64 { return f(0); }
+full.write.inner.in1	19	// mind: native_opt = full\nfn f(i: i64) -> i64 { let mut a = [[1, 2], [3, 4]]; a[0][i] = 9; return a[0][0] * 10 + a[0][1] + a[1][0] + a[1][1] - 7; } fn main() -> i64 { return f(1); }
+read.inner.least	77	fn f(i: i64) -> i64 { let a = [[1, 2], [3, 4]]; return a[1][i]; } fn main() -> i64 { return f(0 - 9223372036854775807 - 1); }
+read.inner.neg	77	fn f(i: i64) -> i64 { let a = [[1, 2], [3, 4]]; return a[1][i]; } fn main() -> i64 { return f(0 - 1); }
+read.inner.n	77	fn f(i: i64) -> i64 { let a = [[1, 2], [3, 4]]; return a[1][i]; } fn main() -> i64 { return f(2); }
+read.inner.big	77	fn f(i: i64) -> i64 { let a = [[1, 2], [3, 4]]; return a[1][i]; } fn main() -> i64 { return f(4611686018427387904); }
+read.inner.wrap	77	fn f(i: i64) -> i64 { let a = [[1, 2], [3, 4]]; return a[1][i]; } fn main() -> i64 { return f(2305843009213693952); }
+read.inner.in0	3	fn f(i: i64) -> i64 { let a = [[1, 2], [3, 4]]; return a[1][i]; } fn main() -> i64 { return f(0); }
+read.inner.in1	4	fn f(i: i64) -> i64 { let a = [[1, 2], [3, 4]]; return a[1][i]; } fn main() -> i64 { return f(1); }
+full.read.inner.least	77	// mind: native_opt = full\nfn f(i: i64) -> i64 { let a = [[1, 2], [3, 4]]; return a[1][i]; } fn main() -> i64 { return f(0 - 9223372036854775807 - 1); }
+full.read.inner.neg	77	// mind: native_opt = full\nfn f(i: i64) -> i64 { let a = [[1, 2], [3, 4]]; return a[1][i]; } fn main() -> i64 { return f(0 - 1); }
+full.read.inner.n	77	// mind: native_opt = full\nfn f(i: i64) -> i64 { let a = [[1, 2], [3, 4]]; return a[1][i]; } fn main() -> i64 { return f(2); }
+full.read.inner.big	77	// mind: native_opt = full\nfn f(i: i64) -> i64 { let a = [[1, 2], [3, 4]]; return a[1][i]; } fn main() -> i64 { return f(4611686018427387904); }
+full.read.inner.wrap	77	// mind: native_opt = full\nfn f(i: i64) -> i64 { let a = [[1, 2], [3, 4]]; return a[1][i]; } fn main() -> i64 { return f(2305843009213693952); }
+full.read.inner.in0	3	// mind: native_opt = full\nfn f(i: i64) -> i64 { let a = [[1, 2], [3, 4]]; return a[1][i]; } fn main() -> i64 { return f(0); }
+full.read.inner.in1	4	// mind: native_opt = full\nfn f(i: i64) -> i64 { let a = [[1, 2], [3, 4]]; return a[1][i]; } fn main() -> i64 { return f(1); }
+read.outer.least	77	fn f(i: i64) -> i64 { let a = [[1, 2], [3, 4]]; return a[i][1]; } fn main() -> i64 { return f(0 - 9223372036854775807 - 1); }
+read.outer.neg	77	fn f(i: i64) -> i64 { let a = [[1, 2], [3, 4]]; return a[i][1]; } fn main() -> i64 { return f(0 - 1); }
+read.outer.n	77	fn f(i: i64) -> i64 { let a = [[1, 2], [3, 4]]; return a[i][1]; } fn main() -> i64 { return f(2); }
+read.outer.big	77	fn f(i: i64) -> i64 { let a = [[1, 2], [3, 4]]; return a[i][1]; } fn main() -> i64 { return f(4611686018427387904); }
+read.outer.wrap	77	fn f(i: i64) -> i64 { let a = [[1, 2], [3, 4]]; return a[i][1]; } fn main() -> i64 { return f(2305843009213693952); }
+read.outer.in0	2	fn f(i: i64) -> i64 { let a = [[1, 2], [3, 4]]; return a[i][1]; } fn main() -> i64 { return f(0); }
+read.outer.in1	4	fn f(i: i64) -> i64 { let a = [[1, 2], [3, 4]]; return a[i][1]; } fn main() -> i64 { return f(1); }
+full.read.outer.least	77	// mind: native_opt = full\nfn f(i: i64) -> i64 { let a = [[1, 2], [3, 4]]; return a[i][1]; } fn main() -> i64 { return f(0 - 9223372036854775807 - 1); }
+full.read.outer.neg	77	// mind: native_opt = full\nfn f(i: i64) -> i64 { let a = [[1, 2], [3, 4]]; return a[i][1]; } fn main() -> i64 { return f(0 - 1); }
+full.read.outer.n	77	// mind: native_opt = full\nfn f(i: i64) -> i64 { let a = [[1, 2], [3, 4]]; return a[i][1]; } fn main() -> i64 { return f(2); }
+full.read.outer.big	77	// mind: native_opt = full\nfn f(i: i64) -> i64 { let a = [[1, 2], [3, 4]]; return a[i][1]; } fn main() -> i64 { return f(4611686018427387904); }
+full.read.outer.wrap	77	// mind: native_opt = full\nfn f(i: i64) -> i64 { let a = [[1, 2], [3, 4]]; return a[i][1]; } fn main() -> i64 { return f(2305843009213693952); }
+full.read.outer.in0	2	// mind: native_opt = full\nfn f(i: i64) -> i64 { let a = [[1, 2], [3, 4]]; return a[i][1]; } fn main() -> i64 { return f(0); }
+full.read.outer.in1	4	// mind: native_opt = full\nfn f(i: i64) -> i64 { let a = [[1, 2], [3, 4]]; return a[i][1]; } fn main() -> i64 { return f(1); }
+write.outer.least	77	fn f(i: i64) -> i64 { let mut a = [[1, 2], [3, 4]]; a[i][1] = 9; return a[0][1] * 10 + a[1][1]; } fn main() -> i64 { return f(0 - 9223372036854775807 - 1); }
+write.outer.neg	77	fn f(i: i64) -> i64 { let mut a = [[1, 2], [3, 4]]; a[i][1] = 9; return a[0][1] * 10 + a[1][1]; } fn main() -> i64 { return f(0 - 1); }
+write.outer.n	77	fn f(i: i64) -> i64 { let mut a = [[1, 2], [3, 4]]; a[i][1] = 9; return a[0][1] * 10 + a[1][1]; } fn main() -> i64 { return f(2); }
+write.outer.big	77	fn f(i: i64) -> i64 { let mut a = [[1, 2], [3, 4]]; a[i][1] = 9; return a[0][1] * 10 + a[1][1]; } fn main() -> i64 { return f(4611686018427387904); }
+write.outer.wrap	77	fn f(i: i64) -> i64 { let mut a = [[1, 2], [3, 4]]; a[i][1] = 9; return a[0][1] * 10 + a[1][1]; } fn main() -> i64 { return f(2305843009213693952); }
+write.outer.in0	94	fn f(i: i64) -> i64 { let mut a = [[1, 2], [3, 4]]; a[i][1] = 9; return a[0][1] * 10 + a[1][1]; } fn main() -> i64 { return f(0); }
+write.outer.in1	29	fn f(i: i64) -> i64 { let mut a = [[1, 2], [3, 4]]; a[i][1] = 9; return a[0][1] * 10 + a[1][1]; } fn main() -> i64 { return f(1); }
+full.write.outer.least	77	// mind: native_opt = full\nfn f(i: i64) -> i64 { let mut a = [[1, 2], [3, 4]]; a[i][1] = 9; return a[0][1] * 10 + a[1][1]; } fn main() -> i64 { return f(0 - 9223372036854775807 - 1); }
+full.write.outer.neg	77	// mind: native_opt = full\nfn f(i: i64) -> i64 { let mut a = [[1, 2], [3, 4]]; a[i][1] = 9; return a[0][1] * 10 + a[1][1]; } fn main() -> i64 { return f(0 - 1); }
+full.write.outer.n	77	// mind: native_opt = full\nfn f(i: i64) -> i64 { let mut a = [[1, 2], [3, 4]]; a[i][1] = 9; return a[0][1] * 10 + a[1][1]; } fn main() -> i64 { return f(2); }
+full.write.outer.big	77	// mind: native_opt = full\nfn f(i: i64) -> i64 { let mut a = [[1, 2], [3, 4]]; a[i][1] = 9; return a[0][1] * 10 + a[1][1]; } fn main() -> i64 { return f(4611686018427387904); }
+full.write.outer.wrap	77	// mind: native_opt = full\nfn f(i: i64) -> i64 { let mut a = [[1, 2], [3, 4]]; a[i][1] = 9; return a[0][1] * 10 + a[1][1]; } fn main() -> i64 { return f(2305843009213693952); }
+full.write.outer.in0	94	// mind: native_opt = full\nfn f(i: i64) -> i64 { let mut a = [[1, 2], [3, 4]]; a[i][1] = 9; return a[0][1] * 10 + a[1][1]; } fn main() -> i64 { return f(0); }
+full.write.outer.in1	29	// mind: native_opt = full\nfn f(i: i64) -> i64 { let mut a = [[1, 2], [3, 4]]; a[i][1] = 9; return a[0][1] * 10 + a[1][1]; } fn main() -> i64 { return f(1); }
+rows.three.least	77	fn f(i: i64) -> i64 { let a = [[1, 2], [3, 4], [5, 6]]; return a[2][i]; } fn main() -> i64 { return f(0 - 9223372036854775807 - 1); }
+rows.three.neg	77	fn f(i: i64) -> i64 { let a = [[1, 2], [3, 4], [5, 6]]; return a[2][i]; } fn main() -> i64 { return f(0 - 1); }
+rows.three.n	77	fn f(i: i64) -> i64 { let a = [[1, 2], [3, 4], [5, 6]]; return a[2][i]; } fn main() -> i64 { return f(2); }
+rows.three.big	77	fn f(i: i64) -> i64 { let a = [[1, 2], [3, 4], [5, 6]]; return a[2][i]; } fn main() -> i64 { return f(4611686018427387904); }
+rows.three.wrap	77	fn f(i: i64) -> i64 { let a = [[1, 2], [3, 4], [5, 6]]; return a[2][i]; } fn main() -> i64 { return f(2305843009213693952); }
+rows.three.in0	5	fn f(i: i64) -> i64 { let a = [[1, 2], [3, 4], [5, 6]]; return a[2][i]; } fn main() -> i64 { return f(0); }
+rows.three.in1	6	fn f(i: i64) -> i64 { let a = [[1, 2], [3, 4], [5, 6]]; return a[2][i]; } fn main() -> i64 { return f(1); }
+full.rows.three.least	77	// mind: native_opt = full\nfn f(i: i64) -> i64 { let a = [[1, 2], [3, 4], [5, 6]]; return a[2][i]; } fn main() -> i64 { return f(0 - 9223372036854775807 - 1); }
+full.rows.three.neg	77	// mind: native_opt = full\nfn f(i: i64) -> i64 { let a = [[1, 2], [3, 4], [5, 6]]; return a[2][i]; } fn main() -> i64 { return f(0 - 1); }
+full.rows.three.n	77	// mind: native_opt = full\nfn f(i: i64) -> i64 { let a = [[1, 2], [3, 4], [5, 6]]; return a[2][i]; } fn main() -> i64 { return f(2); }
+full.rows.three.big	77	// mind: native_opt = full\nfn f(i: i64) -> i64 { let a = [[1, 2], [3, 4], [5, 6]]; return a[2][i]; } fn main() -> i64 { return f(4611686018427387904); }
+full.rows.three.wrap	77	// mind: native_opt = full\nfn f(i: i64) -> i64 { let a = [[1, 2], [3, 4], [5, 6]]; return a[2][i]; } fn main() -> i64 { return f(2305843009213693952); }
+full.rows.three.in0	5	// mind: native_opt = full\nfn f(i: i64) -> i64 { let a = [[1, 2], [3, 4], [5, 6]]; return a[2][i]; } fn main() -> i64 { return f(0); }
+full.rows.three.in1	6	// mind: native_opt = full\nfn f(i: i64) -> i64 { let a = [[1, 2], [3, 4], [5, 6]]; return a[2][i]; } fn main() -> i64 { return f(1); }
+rows.three.write.least	77	fn f(i: i64) -> i64 { let mut a = [[1, 2], [3, 4], [5, 6]]; a[2][i] = 9; return a[2][0] * 10 + a[2][1]; } fn main() -> i64 { return f(0 - 9223372036854775807 - 1); }
+rows.three.write.neg	77	fn f(i: i64) -> i64 { let mut a = [[1, 2], [3, 4], [5, 6]]; a[2][i] = 9; return a[2][0] * 10 + a[2][1]; } fn main() -> i64 { return f(0 - 1); }
+rows.three.write.n	77	fn f(i: i64) -> i64 { let mut a = [[1, 2], [3, 4], [5, 6]]; a[2][i] = 9; return a[2][0] * 10 + a[2][1]; } fn main() -> i64 { return f(2); }
+rows.three.write.big	77	fn f(i: i64) -> i64 { let mut a = [[1, 2], [3, 4], [5, 6]]; a[2][i] = 9; return a[2][0] * 10 + a[2][1]; } fn main() -> i64 { return f(4611686018427387904); }
+rows.three.write.wrap	77	fn f(i: i64) -> i64 { let mut a = [[1, 2], [3, 4], [5, 6]]; a[2][i] = 9; return a[2][0] * 10 + a[2][1]; } fn main() -> i64 { return f(2305843009213693952); }
+rows.three.write.in0	96	fn f(i: i64) -> i64 { let mut a = [[1, 2], [3, 4], [5, 6]]; a[2][i] = 9; return a[2][0] * 10 + a[2][1]; } fn main() -> i64 { return f(0); }
+rows.three.write.in1	59	fn f(i: i64) -> i64 { let mut a = [[1, 2], [3, 4], [5, 6]]; a[2][i] = 9; return a[2][0] * 10 + a[2][1]; } fn main() -> i64 { return f(1); }
+full.rows.three.write.least	77	// mind: native_opt = full\nfn f(i: i64) -> i64 { let mut a = [[1, 2], [3, 4], [5, 6]]; a[2][i] = 9; return a[2][0] * 10 + a[2][1]; } fn main() -> i64 { return f(0 - 9223372036854775807 - 1); }
+full.rows.three.write.neg	77	// mind: native_opt = full\nfn f(i: i64) -> i64 { let mut a = [[1, 2], [3, 4], [5, 6]]; a[2][i] = 9; return a[2][0] * 10 + a[2][1]; } fn main() -> i64 { return f(0 - 1); }
+full.rows.three.write.n	77	// mind: native_opt = full\nfn f(i: i64) -> i64 { let mut a = [[1, 2], [3, 4], [5, 6]]; a[2][i] = 9; return a[2][0] * 10 + a[2][1]; } fn main() -> i64 { return f(2); }
+full.rows.three.write.big	77	// mind: native_opt = full\nfn f(i: i64) -> i64 { let mut a = [[1, 2], [3, 4], [5, 6]]; a[2][i] = 9; return a[2][0] * 10 + a[2][1]; } fn main() -> i64 { return f(4611686018427387904); }
+full.rows.three.write.wrap	77	// mind: native_opt = full\nfn f(i: i64) -> i64 { let mut a = [[1, 2], [3, 4], [5, 6]]; a[2][i] = 9; return a[2][0] * 10 + a[2][1]; } fn main() -> i64 { return f(2305843009213693952); }
+full.rows.three.write.in0	96	// mind: native_opt = full\nfn f(i: i64) -> i64 { let mut a = [[1, 2], [3, 4], [5, 6]]; a[2][i] = 9; return a[2][0] * 10 + a[2][1]; } fn main() -> i64 { return f(0); }
+full.rows.three.write.in1	59	// mind: native_opt = full\nfn f(i: i64) -> i64 { let mut a = [[1, 2], [3, 4], [5, 6]]; a[2][i] = 9; return a[2][0] * 10 + a[2][1]; } fn main() -> i64 { return f(1); }
+rows.long	6	fn f(i: i64) -> i64 { let a = [[1, 2, 3], [4, 5, 6]]; return a[1][i]; } fn main() -> i64 { return f(2); }
+full.rows.long	6	// mind: native_opt = full\nfn f(i: i64) -> i64 { let a = [[1, 2, 3], [4, 5, 6]]; return a[1][i]; } fn main() -> i64 { return f(2); }
+rows.outer.outside	77	fn f(i: i64) -> i64 { let a = [[1, 2, 3], [4, 5, 6]]; return a[i][1]; } fn main() -> i64 { return f(2); }
+full.rows.outer.outside	77	// mind: native_opt = full\nfn f(i: i64) -> i64 { let a = [[1, 2, 3], [4, 5, 6]]; return a[i][1]; } fn main() -> i64 { return f(2); }
+row.let.least	77	fn f(i: i64) -> i64 { let a = [[1, 2], [3, 4]]; let r = a[1]; return r[i]; } fn main() -> i64 { return f(0 - 9223372036854775807 - 1); }
+row.let.neg	77	fn f(i: i64) -> i64 { let a = [[1, 2], [3, 4]]; let r = a[1]; return r[i]; } fn main() -> i64 { return f(0 - 1); }
+row.let.n	77	fn f(i: i64) -> i64 { let a = [[1, 2], [3, 4]]; let r = a[1]; return r[i]; } fn main() -> i64 { return f(2); }
+row.let.big	77	fn f(i: i64) -> i64 { let a = [[1, 2], [3, 4]]; let r = a[1]; return r[i]; } fn main() -> i64 { return f(4611686018427387904); }
+row.let.wrap	77	fn f(i: i64) -> i64 { let a = [[1, 2], [3, 4]]; let r = a[1]; return r[i]; } fn main() -> i64 { return f(2305843009213693952); }
+row.let.in0	3	fn f(i: i64) -> i64 { let a = [[1, 2], [3, 4]]; let r = a[1]; return r[i]; } fn main() -> i64 { return f(0); }
+row.let.in1	4	fn f(i: i64) -> i64 { let a = [[1, 2], [3, 4]]; let r = a[1]; return r[i]; } fn main() -> i64 { return f(1); }
+full.row.let.least	77	// mind: native_opt = full\nfn f(i: i64) -> i64 { let a = [[1, 2], [3, 4]]; let r = a[1]; return r[i]; } fn main() -> i64 { return f(0 - 9223372036854775807 - 1); }
+full.row.let.neg	77	// mind: native_opt = full\nfn f(i: i64) -> i64 { let a = [[1, 2], [3, 4]]; let r = a[1]; return r[i]; } fn main() -> i64 { return f(0 - 1); }
+full.row.let.n	77	// mind: native_opt = full\nfn f(i: i64) -> i64 { let a = [[1, 2], [3, 4]]; let r = a[1]; return r[i]; } fn main() -> i64 { return f(2); }
+full.row.let.big	77	// mind: native_opt = full\nfn f(i: i64) -> i64 { let a = [[1, 2], [3, 4]]; let r = a[1]; return r[i]; } fn main() -> i64 { return f(4611686018427387904); }
+full.row.let.wrap	77	// mind: native_opt = full\nfn f(i: i64) -> i64 { let a = [[1, 2], [3, 4]]; let r = a[1]; return r[i]; } fn main() -> i64 { return f(2305843009213693952); }
+full.row.let.in0	3	// mind: native_opt = full\nfn f(i: i64) -> i64 { let a = [[1, 2], [3, 4]]; let r = a[1]; return r[i]; } fn main() -> i64 { return f(0); }
+full.row.let.in1	4	// mind: native_opt = full\nfn f(i: i64) -> i64 { let a = [[1, 2], [3, 4]]; let r = a[1]; return r[i]; } fn main() -> i64 { return f(1); }
+row.names.least	77	fn f(i: i64) -> i64 { let r = [1, 2]; let s = [3, 4]; let a = [r, s]; return a[1][i]; } fn main() -> i64 { return f(0 - 9223372036854775807 - 1); }
+row.names.neg	77	fn f(i: i64) -> i64 { let r = [1, 2]; let s = [3, 4]; let a = [r, s]; return a[1][i]; } fn main() -> i64 { return f(0 - 1); }
+row.names.n	77	fn f(i: i64) -> i64 { let r = [1, 2]; let s = [3, 4]; let a = [r, s]; return a[1][i]; } fn main() -> i64 { return f(2); }
+row.names.big	77	fn f(i: i64) -> i64 { let r = [1, 2]; let s = [3, 4]; let a = [r, s]; return a[1][i]; } fn main() -> i64 { return f(4611686018427387904); }
+row.names.wrap	77	fn f(i: i64) -> i64 { let r = [1, 2]; let s = [3, 4]; let a = [r, s]; return a[1][i]; } fn main() -> i64 { return f(2305843009213693952); }
+row.names.in0	3	fn f(i: i64) -> i64 { let r = [1, 2]; let s = [3, 4]; let a = [r, s]; return a[1][i]; } fn main() -> i64 { return f(0); }
+row.names.in1	4	fn f(i: i64) -> i64 { let r = [1, 2]; let s = [3, 4]; let a = [r, s]; return a[1][i]; } fn main() -> i64 { return f(1); }
+full.row.names.least	77	// mind: native_opt = full\nfn f(i: i64) -> i64 { let r = [1, 2]; let s = [3, 4]; let a = [r, s]; return a[1][i]; } fn main() -> i64 { return f(0 - 9223372036854775807 - 1); }
+full.row.names.neg	77	// mind: native_opt = full\nfn f(i: i64) -> i64 { let r = [1, 2]; let s = [3, 4]; let a = [r, s]; return a[1][i]; } fn main() -> i64 { return f(0 - 1); }
+full.row.names.n	77	// mind: native_opt = full\nfn f(i: i64) -> i64 { let r = [1, 2]; let s = [3, 4]; let a = [r, s]; return a[1][i]; } fn main() -> i64 { return f(2); }
+full.row.names.big	77	// mind: native_opt = full\nfn f(i: i64) -> i64 { let r = [1, 2]; let s = [3, 4]; let a = [r, s]; return a[1][i]; } fn main() -> i64 { return f(4611686018427387904); }
+full.row.names.wrap	77	// mind: native_opt = full\nfn f(i: i64) -> i64 { let r = [1, 2]; let s = [3, 4]; let a = [r, s]; return a[1][i]; } fn main() -> i64 { return f(2305843009213693952); }
+full.row.names.in0	3	// mind: native_opt = full\nfn f(i: i64) -> i64 { let r = [1, 2]; let s = [3, 4]; let a = [r, s]; return a[1][i]; } fn main() -> i64 { return f(0); }
+full.row.names.in1	4	// mind: native_opt = full\nfn f(i: i64) -> i64 { let r = [1, 2]; let s = [3, 4]; let a = [r, s]; return a[1][i]; } fn main() -> i64 { return f(1); }
+row.same.length.least	77	fn f(i: i64) -> i64 { let mut a = [[1, 2], [3, 4]]; a[1] = [7, 8]; return a[1][i]; } fn main() -> i64 { return f(0 - 9223372036854775807 - 1); }
+row.same.length.neg	77	fn f(i: i64) -> i64 { let mut a = [[1, 2], [3, 4]]; a[1] = [7, 8]; return a[1][i]; } fn main() -> i64 { return f(0 - 1); }
+row.same.length.n	77	fn f(i: i64) -> i64 { let mut a = [[1, 2], [3, 4]]; a[1] = [7, 8]; return a[1][i]; } fn main() -> i64 { return f(2); }
+row.same.length.big	77	fn f(i: i64) -> i64 { let mut a = [[1, 2], [3, 4]]; a[1] = [7, 8]; return a[1][i]; } fn main() -> i64 { return f(4611686018427387904); }
+row.same.length.wrap	77	fn f(i: i64) -> i64 { let mut a = [[1, 2], [3, 4]]; a[1] = [7, 8]; return a[1][i]; } fn main() -> i64 { return f(2305843009213693952); }
+row.same.length.in0	7	fn f(i: i64) -> i64 { let mut a = [[1, 2], [3, 4]]; a[1] = [7, 8]; return a[1][i]; } fn main() -> i64 { return f(0); }
+row.same.length.in1	8	fn f(i: i64) -> i64 { let mut a = [[1, 2], [3, 4]]; a[1] = [7, 8]; return a[1][i]; } fn main() -> i64 { return f(1); }
+full.row.same.length.least	77	// mind: native_opt = full\nfn f(i: i64) -> i64 { let mut a = [[1, 2], [3, 4]]; a[1] = [7, 8]; return a[1][i]; } fn main() -> i64 { return f(0 - 9223372036854775807 - 1); }
+full.row.same.length.neg	77	// mind: native_opt = full\nfn f(i: i64) -> i64 { let mut a = [[1, 2], [3, 4]]; a[1] = [7, 8]; return a[1][i]; } fn main() -> i64 { return f(0 - 1); }
+full.row.same.length.n	77	// mind: native_opt = full\nfn f(i: i64) -> i64 { let mut a = [[1, 2], [3, 4]]; a[1] = [7, 8]; return a[1][i]; } fn main() -> i64 { return f(2); }
+full.row.same.length.big	77	// mind: native_opt = full\nfn f(i: i64) -> i64 { let mut a = [[1, 2], [3, 4]]; a[1] = [7, 8]; return a[1][i]; } fn main() -> i64 { return f(4611686018427387904); }
+full.row.same.length.wrap	77	// mind: native_opt = full\nfn f(i: i64) -> i64 { let mut a = [[1, 2], [3, 4]]; a[1] = [7, 8]; return a[1][i]; } fn main() -> i64 { return f(2305843009213693952); }
+full.row.same.length.in0	7	// mind: native_opt = full\nfn f(i: i64) -> i64 { let mut a = [[1, 2], [3, 4]]; a[1] = [7, 8]; return a[1][i]; } fn main() -> i64 { return f(0); }
+full.row.same.length.in1	8	// mind: native_opt = full\nfn f(i: i64) -> i64 { let mut a = [[1, 2], [3, 4]]; a[1] = [7, 8]; return a[1][i]; } fn main() -> i64 { return f(1); }
+row.replaced.name.least	77	fn f(i: i64) -> i64 { let mut a = [[1, 2], [3, 4]]; let r = [7, 8]; a[1] = r; return a[1][i]; } fn main() -> i64 { return f(0 - 9223372036854775807 - 1); }
+row.replaced.name.neg	77	fn f(i: i64) -> i64 { let mut a = [[1, 2], [3, 4]]; let r = [7, 8]; a[1] = r; return a[1][i]; } fn main() -> i64 { return f(0 - 1); }
+row.replaced.name.n	77	fn f(i: i64) -> i64 { let mut a = [[1, 2], [3, 4]]; let r = [7, 8]; a[1] = r; return a[1][i]; } fn main() -> i64 { return f(2); }
+row.replaced.name.big	77	fn f(i: i64) -> i64 { let mut a = [[1, 2], [3, 4]]; let r = [7, 8]; a[1] = r; return a[1][i]; } fn main() -> i64 { return f(4611686018427387904); }
+row.replaced.name.wrap	77	fn f(i: i64) -> i64 { let mut a = [[1, 2], [3, 4]]; let r = [7, 8]; a[1] = r; return a[1][i]; } fn main() -> i64 { return f(2305843009213693952); }
+row.replaced.name.in0	7	fn f(i: i64) -> i64 { let mut a = [[1, 2], [3, 4]]; let r = [7, 8]; a[1] = r; return a[1][i]; } fn main() -> i64 { return f(0); }
+row.replaced.name.in1	8	fn f(i: i64) -> i64 { let mut a = [[1, 2], [3, 4]]; let r = [7, 8]; a[1] = r; return a[1][i]; } fn main() -> i64 { return f(1); }
+full.row.replaced.name.least	77	// mind: native_opt = full\nfn f(i: i64) -> i64 { let mut a = [[1, 2], [3, 4]]; let r = [7, 8]; a[1] = r; return a[1][i]; } fn main() -> i64 { return f(0 - 9223372036854775807 - 1); }
+full.row.replaced.name.neg	77	// mind: native_opt = full\nfn f(i: i64) -> i64 { let mut a = [[1, 2], [3, 4]]; let r = [7, 8]; a[1] = r; return a[1][i]; } fn main() -> i64 { return f(0 - 1); }
+full.row.replaced.name.n	77	// mind: native_opt = full\nfn f(i: i64) -> i64 { let mut a = [[1, 2], [3, 4]]; let r = [7, 8]; a[1] = r; return a[1][i]; } fn main() -> i64 { return f(2); }
+full.row.replaced.name.big	77	// mind: native_opt = full\nfn f(i: i64) -> i64 { let mut a = [[1, 2], [3, 4]]; let r = [7, 8]; a[1] = r; return a[1][i]; } fn main() -> i64 { return f(4611686018427387904); }
+full.row.replaced.name.wrap	77	// mind: native_opt = full\nfn f(i: i64) -> i64 { let mut a = [[1, 2], [3, 4]]; let r = [7, 8]; a[1] = r; return a[1][i]; } fn main() -> i64 { return f(2305843009213693952); }
+full.row.replaced.name.in0	7	// mind: native_opt = full\nfn f(i: i64) -> i64 { let mut a = [[1, 2], [3, 4]]; let r = [7, 8]; a[1] = r; return a[1][i]; } fn main() -> i64 { return f(0); }
+full.row.replaced.name.in1	8	// mind: native_opt = full\nfn f(i: i64) -> i64 { let mut a = [[1, 2], [3, 4]]; let r = [7, 8]; a[1] = r; return a[1][i]; } fn main() -> i64 { return f(1); }
+three.least	77	fn f(i: i64) -> i64 { let a = [[[1, 2], [3, 4]], [[5, 6], [7, 8]]]; return a[1][0][i]; } fn main() -> i64 { return f(0 - 9223372036854775807 - 1); }
+three.neg	77	fn f(i: i64) -> i64 { let a = [[[1, 2], [3, 4]], [[5, 6], [7, 8]]]; return a[1][0][i]; } fn main() -> i64 { return f(0 - 1); }
+three.n	77	fn f(i: i64) -> i64 { let a = [[[1, 2], [3, 4]], [[5, 6], [7, 8]]]; return a[1][0][i]; } fn main() -> i64 { return f(2); }
+three.big	77	fn f(i: i64) -> i64 { let a = [[[1, 2], [3, 4]], [[5, 6], [7, 8]]]; return a[1][0][i]; } fn main() -> i64 { return f(4611686018427387904); }
+three.wrap	77	fn f(i: i64) -> i64 { let a = [[[1, 2], [3, 4]], [[5, 6], [7, 8]]]; return a[1][0][i]; } fn main() -> i64 { return f(2305843009213693952); }
+three.in0	5	fn f(i: i64) -> i64 { let a = [[[1, 2], [3, 4]], [[5, 6], [7, 8]]]; return a[1][0][i]; } fn main() -> i64 { return f(0); }
+three.in1	6	fn f(i: i64) -> i64 { let a = [[[1, 2], [3, 4]], [[5, 6], [7, 8]]]; return a[1][0][i]; } fn main() -> i64 { return f(1); }
+full.three.least	77	// mind: native_opt = full\nfn f(i: i64) -> i64 { let a = [[[1, 2], [3, 4]], [[5, 6], [7, 8]]]; return a[1][0][i]; } fn main() -> i64 { return f(0 - 9223372036854775807 - 1); }
+full.three.neg	77	// mind: native_opt = full\nfn f(i: i64) -> i64 { let a = [[[1, 2], [3, 4]], [[5, 6], [7, 8]]]; return a[1][0][i]; } fn main() -> i64 { return f(0 - 1); }
+full.three.n	77	// mind: native_opt = full\nfn f(i: i64) -> i64 { let a = [[[1, 2], [3, 4]], [[5, 6], [7, 8]]]; return a[1][0][i]; } fn main() -> i64 { return f(2); }
+full.three.big	77	// mind: native_opt = full\nfn f(i: i64) -> i64 { let a = [[[1, 2], [3, 4]], [[5, 6], [7, 8]]]; return a[1][0][i]; } fn main() -> i64 { return f(4611686018427387904); }
+full.three.wrap	77	// mind: native_opt = full\nfn f(i: i64) -> i64 { let a = [[[1, 2], [3, 4]], [[5, 6], [7, 8]]]; return a[1][0][i]; } fn main() -> i64 { return f(2305843009213693952); }
+full.three.in0	5	// mind: native_opt = full\nfn f(i: i64) -> i64 { let a = [[[1, 2], [3, 4]], [[5, 6], [7, 8]]]; return a[1][0][i]; } fn main() -> i64 { return f(0); }
+full.three.in1	6	// mind: native_opt = full\nfn f(i: i64) -> i64 { let a = [[[1, 2], [3, 4]], [[5, 6], [7, 8]]]; return a[1][0][i]; } fn main() -> i64 { return f(1); }
+three.middle.least	77	fn f(i: i64) -> i64 { let a = [[[1, 2], [3, 4]], [[5, 6], [7, 8]]]; return a[1][i][0]; } fn main() -> i64 { return f(0 - 9223372036854775807 - 1); }
+three.middle.neg	77	fn f(i: i64) -> i64 { let a = [[[1, 2], [3, 4]], [[5, 6], [7, 8]]]; return a[1][i][0]; } fn main() -> i64 { return f(0 - 1); }
+three.middle.n	77	fn f(i: i64) -> i64 { let a = [[[1, 2], [3, 4]], [[5, 6], [7, 8]]]; return a[1][i][0]; } fn main() -> i64 { return f(2); }
+three.middle.big	77	fn f(i: i64) -> i64 { let a = [[[1, 2], [3, 4]], [[5, 6], [7, 8]]]; return a[1][i][0]; } fn main() -> i64 { return f(4611686018427387904); }
+three.middle.wrap	77	fn f(i: i64) -> i64 { let a = [[[1, 2], [3, 4]], [[5, 6], [7, 8]]]; return a[1][i][0]; } fn main() -> i64 { return f(2305843009213693952); }
+three.middle.in0	5	fn f(i: i64) -> i64 { let a = [[[1, 2], [3, 4]], [[5, 6], [7, 8]]]; return a[1][i][0]; } fn main() -> i64 { return f(0); }
+three.middle.in1	7	fn f(i: i64) -> i64 { let a = [[[1, 2], [3, 4]], [[5, 6], [7, 8]]]; return a[1][i][0]; } fn main() -> i64 { return f(1); }
+full.three.middle.least	77	// mind: native_opt = full\nfn f(i: i64) -> i64 { let a = [[[1, 2], [3, 4]], [[5, 6], [7, 8]]]; return a[1][i][0]; } fn main() -> i64 { return f(0 - 9223372036854775807 - 1); }
+full.three.middle.neg	77	// mind: native_opt = full\nfn f(i: i64) -> i64 { let a = [[[1, 2], [3, 4]], [[5, 6], [7, 8]]]; return a[1][i][0]; } fn main() -> i64 { return f(0 - 1); }
+full.three.middle.n	77	// mind: native_opt = full\nfn f(i: i64) -> i64 { let a = [[[1, 2], [3, 4]], [[5, 6], [7, 8]]]; return a[1][i][0]; } fn main() -> i64 { return f(2); }
+full.three.middle.big	77	// mind: native_opt = full\nfn f(i: i64) -> i64 { let a = [[[1, 2], [3, 4]], [[5, 6], [7, 8]]]; return a[1][i][0]; } fn main() -> i64 { return f(4611686018427387904); }
+full.three.middle.wrap	77	// mind: native_opt = full\nfn f(i: i64) -> i64 { let a = [[[1, 2], [3, 4]], [[5, 6], [7, 8]]]; return a[1][i][0]; } fn main() -> i64 { return f(2305843009213693952); }
+full.three.middle.in0	5	// mind: native_opt = full\nfn f(i: i64) -> i64 { let a = [[[1, 2], [3, 4]], [[5, 6], [7, 8]]]; return a[1][i][0]; } fn main() -> i64 { return f(0); }
+full.three.middle.in1	7	// mind: native_opt = full\nfn f(i: i64) -> i64 { let a = [[[1, 2], [3, 4]], [[5, 6], [7, 8]]]; return a[1][i][0]; } fn main() -> i64 { return f(1); }
+parameter.least	77	fn g(a: [i64; 2], i: i64) -> i64 { let mut s: i64 = 0; for k in 0..2 { s = s + a[i]; } return s; } fn f(i: i64) -> i64 { let a = [1, 2]; return g(a, i); } fn main() -> i64 { return f(0 - 9223372036854775807 - 1); }
+parameter.neg	77	fn g(a: [i64; 2], i: i64) -> i64 { let mut s: i64 = 0; for k in 0..2 { s = s + a[i]; } return s; } fn f(i: i64) -> i64 { let a = [1, 2]; return g(a, i); } fn main() -> i64 { return f(0 - 1); }
+parameter.n	77	fn g(a: [i64; 2], i: i64) -> i64 { let mut s: i64 = 0; for k in 0..2 { s = s + a[i]; } return s; } fn f(i: i64) -> i64 { let a = [1, 2]; return g(a, i); } fn main() -> i64 { return f(2); }
+parameter.big	77	fn g(a: [i64; 2], i: i64) -> i64 { let mut s: i64 = 0; for k in 0..2 { s = s + a[i]; } return s; } fn f(i: i64) -> i64 { let a = [1, 2]; return g(a, i); } fn main() -> i64 { return f(4611686018427387904); }
+parameter.wrap	77	fn g(a: [i64; 2], i: i64) -> i64 { let mut s: i64 = 0; for k in 0..2 { s = s + a[i]; } return s; } fn f(i: i64) -> i64 { let a = [1, 2]; return g(a, i); } fn main() -> i64 { return f(2305843009213693952); }
+parameter.in0	2	fn g(a: [i64; 2], i: i64) -> i64 { let mut s: i64 = 0; for k in 0..2 { s = s + a[i]; } return s; } fn f(i: i64) -> i64 { let a = [1, 2]; return g(a, i); } fn main() -> i64 { return f(0); }
+parameter.in1	4	fn g(a: [i64; 2], i: i64) -> i64 { let mut s: i64 = 0; for k in 0..2 { s = s + a[i]; } return s; } fn f(i: i64) -> i64 { let a = [1, 2]; return g(a, i); } fn main() -> i64 { return f(1); }
+full.parameter.least	77	// mind: native_opt = full\nfn g(a: [i64; 2], i: i64) -> i64 { let mut s: i64 = 0; for k in 0..2 { s = s + a[i]; } return s; } fn f(i: i64) -> i64 { let a = [1, 2]; return g(a, i); } fn main() -> i64 { return f(0 - 9223372036854775807 - 1); }
+full.parameter.neg	77	// mind: native_opt = full\nfn g(a: [i64; 2], i: i64) -> i64 { let mut s: i64 = 0; for k in 0..2 { s = s + a[i]; } return s; } fn f(i: i64) -> i64 { let a = [1, 2]; return g(a, i); } fn main() -> i64 { return f(0 - 1); }
+full.parameter.n	77	// mind: native_opt = full\nfn g(a: [i64; 2], i: i64) -> i64 { let mut s: i64 = 0; for k in 0..2 { s = s + a[i]; } return s; } fn f(i: i64) -> i64 { let a = [1, 2]; return g(a, i); } fn main() -> i64 { return f(2); }
+full.parameter.big	77	// mind: native_opt = full\nfn g(a: [i64; 2], i: i64) -> i64 { let mut s: i64 = 0; for k in 0..2 { s = s + a[i]; } return s; } fn f(i: i64) -> i64 { let a = [1, 2]; return g(a, i); } fn main() -> i64 { return f(4611686018427387904); }
+full.parameter.wrap	77	// mind: native_opt = full\nfn g(a: [i64; 2], i: i64) -> i64 { let mut s: i64 = 0; for k in 0..2 { s = s + a[i]; } return s; } fn f(i: i64) -> i64 { let a = [1, 2]; return g(a, i); } fn main() -> i64 { return f(2305843009213693952); }
+full.parameter.in0	2	// mind: native_opt = full\nfn g(a: [i64; 2], i: i64) -> i64 { let mut s: i64 = 0; for k in 0..2 { s = s + a[i]; } return s; } fn f(i: i64) -> i64 { let a = [1, 2]; return g(a, i); } fn main() -> i64 { return f(0); }
+full.parameter.in1	4	// mind: native_opt = full\nfn g(a: [i64; 2], i: i64) -> i64 { let mut s: i64 = 0; for k in 0..2 { s = s + a[i]; } return s; } fn f(i: i64) -> i64 { let a = [1, 2]; return g(a, i); } fn main() -> i64 { return f(1); }
+parameter.nested.least	77	fn g(a: [[i64; 2]; 2], i: i64) -> i64 { return a[1][i]; } fn f(i: i64) -> i64 { return g([[1, 2], [3, 4]], i); } fn main() -> i64 { return f(0 - 9223372036854775807 - 1); }
+parameter.nested.neg	77	fn g(a: [[i64; 2]; 2], i: i64) -> i64 { return a[1][i]; } fn f(i: i64) -> i64 { return g([[1, 2], [3, 4]], i); } fn main() -> i64 { return f(0 - 1); }
+parameter.nested.n	77	fn g(a: [[i64; 2]; 2], i: i64) -> i64 { return a[1][i]; } fn f(i: i64) -> i64 { return g([[1, 2], [3, 4]], i); } fn main() -> i64 { return f(2); }
+parameter.nested.big	77	fn g(a: [[i64; 2]; 2], i: i64) -> i64 { return a[1][i]; } fn f(i: i64) -> i64 { return g([[1, 2], [3, 4]], i); } fn main() -> i64 { return f(4611686018427387904); }
+parameter.nested.wrap	77	fn g(a: [[i64; 2]; 2], i: i64) -> i64 { return a[1][i]; } fn f(i: i64) -> i64 { return g([[1, 2], [3, 4]], i); } fn main() -> i64 { return f(2305843009213693952); }
+parameter.nested.in0	3	fn g(a: [[i64; 2]; 2], i: i64) -> i64 { return a[1][i]; } fn f(i: i64) -> i64 { return g([[1, 2], [3, 4]], i); } fn main() -> i64 { return f(0); }
+parameter.nested.in1	4	fn g(a: [[i64; 2]; 2], i: i64) -> i64 { return a[1][i]; } fn f(i: i64) -> i64 { return g([[1, 2], [3, 4]], i); } fn main() -> i64 { return f(1); }
+full.parameter.nested.least	77	// mind: native_opt = full\nfn g(a: [[i64; 2]; 2], i: i64) -> i64 { return a[1][i]; } fn f(i: i64) -> i64 { return g([[1, 2], [3, 4]], i); } fn main() -> i64 { return f(0 - 9223372036854775807 - 1); }
+full.parameter.nested.neg	77	// mind: native_opt = full\nfn g(a: [[i64; 2]; 2], i: i64) -> i64 { return a[1][i]; } fn f(i: i64) -> i64 { return g([[1, 2], [3, 4]], i); } fn main() -> i64 { return f(0 - 1); }
+full.parameter.nested.n	77	// mind: native_opt = full\nfn g(a: [[i64; 2]; 2], i: i64) -> i64 { return a[1][i]; } fn f(i: i64) -> i64 { return g([[1, 2], [3, 4]], i); } fn main() -> i64 { return f(2); }
+full.parameter.nested.big	77	// mind: native_opt = full\nfn g(a: [[i64; 2]; 2], i: i64) -> i64 { return a[1][i]; } fn f(i: i64) -> i64 { return g([[1, 2], [3, 4]], i); } fn main() -> i64 { return f(4611686018427387904); }
+full.parameter.nested.wrap	77	// mind: native_opt = full\nfn g(a: [[i64; 2]; 2], i: i64) -> i64 { return a[1][i]; } fn f(i: i64) -> i64 { return g([[1, 2], [3, 4]], i); } fn main() -> i64 { return f(2305843009213693952); }
+full.parameter.nested.in0	3	// mind: native_opt = full\nfn g(a: [[i64; 2]; 2], i: i64) -> i64 { return a[1][i]; } fn f(i: i64) -> i64 { return g([[1, 2], [3, 4]], i); } fn main() -> i64 { return f(0); }
+full.parameter.nested.in1	4	// mind: native_opt = full\nfn g(a: [[i64; 2]; 2], i: i64) -> i64 { return a[1][i]; } fn f(i: i64) -> i64 { return g([[1, 2], [3, 4]], i); } fn main() -> i64 { return f(1); }
+parameter.row.least	77	fn g(a: [i64; 2], i: i64) -> i64 { return a[i]; } fn f(i: i64) -> i64 { let a = [[1, 2], [3, 4]]; return g(a[1], i); } fn main() -> i64 { return f(0 - 9223372036854775807 - 1); }
+parameter.row.neg	77	fn g(a: [i64; 2], i: i64) -> i64 { return a[i]; } fn f(i: i64) -> i64 { let a = [[1, 2], [3, 4]]; return g(a[1], i); } fn main() -> i64 { return f(0 - 1); }
+parameter.row.n	77	fn g(a: [i64; 2], i: i64) -> i64 { return a[i]; } fn f(i: i64) -> i64 { let a = [[1, 2], [3, 4]]; return g(a[1], i); } fn main() -> i64 { return f(2); }
+parameter.row.big	77	fn g(a: [i64; 2], i: i64) -> i64 { return a[i]; } fn f(i: i64) -> i64 { let a = [[1, 2], [3, 4]]; return g(a[1], i); } fn main() -> i64 { return f(4611686018427387904); }
+parameter.row.wrap	77	fn g(a: [i64; 2], i: i64) -> i64 { return a[i]; } fn f(i: i64) -> i64 { let a = [[1, 2], [3, 4]]; return g(a[1], i); } fn main() -> i64 { return f(2305843009213693952); }
+parameter.row.in0	3	fn g(a: [i64; 2], i: i64) -> i64 { return a[i]; } fn f(i: i64) -> i64 { let a = [[1, 2], [3, 4]]; return g(a[1], i); } fn main() -> i64 { return f(0); }
+parameter.row.in1	4	fn g(a: [i64; 2], i: i64) -> i64 { return a[i]; } fn f(i: i64) -> i64 { let a = [[1, 2], [3, 4]]; return g(a[1], i); } fn main() -> i64 { return f(1); }
+full.parameter.row.least	77	// mind: native_opt = full\nfn g(a: [i64; 2], i: i64) -> i64 { return a[i]; } fn f(i: i64) -> i64 { let a = [[1, 2], [3, 4]]; return g(a[1], i); } fn main() -> i64 { return f(0 - 9223372036854775807 - 1); }
+full.parameter.row.neg	77	// mind: native_opt = full\nfn g(a: [i64; 2], i: i64) -> i64 { return a[i]; } fn f(i: i64) -> i64 { let a = [[1, 2], [3, 4]]; return g(a[1], i); } fn main() -> i64 { return f(0 - 1); }
+full.parameter.row.n	77	// mind: native_opt = full\nfn g(a: [i64; 2], i: i64) -> i64 { return a[i]; } fn f(i: i64) -> i64 { let a = [[1, 2], [3, 4]]; return g(a[1], i); } fn main() -> i64 { return f(2); }
+full.parameter.row.big	77	// mind: native_opt = full\nfn g(a: [i64; 2], i: i64) -> i64 { return a[i]; } fn f(i: i64) -> i64 { let a = [[1, 2], [3, 4]]; return g(a[1], i); } fn main() -> i64 { return f(4611686018427387904); }
+full.parameter.row.wrap	77	// mind: native_opt = full\nfn g(a: [i64; 2], i: i64) -> i64 { return a[i]; } fn f(i: i64) -> i64 { let a = [[1, 2], [3, 4]]; return g(a[1], i); } fn main() -> i64 { return f(2305843009213693952); }
+full.parameter.row.in0	3	// mind: native_opt = full\nfn g(a: [i64; 2], i: i64) -> i64 { return a[i]; } fn f(i: i64) -> i64 { let a = [[1, 2], [3, 4]]; return g(a[1], i); } fn main() -> i64 { return f(0); }
+full.parameter.row.in1	4	// mind: native_opt = full\nfn g(a: [i64; 2], i: i64) -> i64 { return a[i]; } fn f(i: i64) -> i64 { let a = [[1, 2], [3, 4]]; return g(a[1], i); } fn main() -> i64 { return f(1); }
+parameter.f64.least	77	fn g(a: [f64; 2], i: i64) -> f64 { return a[i]; } fn f(i: i64) -> i64 { return g([1.5, 2.5], i) as i64; } fn main() -> i64 { return f(0 - 9223372036854775807 - 1); }
+parameter.f64.neg	77	fn g(a: [f64; 2], i: i64) -> f64 { return a[i]; } fn f(i: i64) -> i64 { return g([1.5, 2.5], i) as i64; } fn main() -> i64 { return f(0 - 1); }
+parameter.f64.n	77	fn g(a: [f64; 2], i: i64) -> f64 { return a[i]; } fn f(i: i64) -> i64 { return g([1.5, 2.5], i) as i64; } fn main() -> i64 { return f(2); }
+parameter.f64.big	77	fn g(a: [f64; 2], i: i64) -> f64 { return a[i]; } fn f(i: i64) -> i64 { return g([1.5, 2.5], i) as i64; } fn main() -> i64 { return f(4611686018427387904); }
+parameter.f64.wrap	77	fn g(a: [f64; 2], i: i64) -> f64 { return a[i]; } fn f(i: i64) -> i64 { return g([1.5, 2.5], i) as i64; } fn main() -> i64 { return f(2305843009213693952); }
+parameter.f64.in0	1	fn g(a: [f64; 2], i: i64) -> f64 { return a[i]; } fn f(i: i64) -> i64 { return g([1.5, 2.5], i) as i64; } fn main() -> i64 { return f(0); }
+parameter.f64.in1	2	fn g(a: [f64; 2], i: i64) -> f64 { return a[i]; } fn f(i: i64) -> i64 { return g([1.5, 2.5], i) as i64; } fn main() -> i64 { return f(1); }
+full.parameter.f64.least	77	// mind: native_opt = full\nfn g(a: [f64; 2], i: i64) -> f64 { return a[i]; } fn f(i: i64) -> i64 { return g([1.5, 2.5], i) as i64; } fn main() -> i64 { return f(0 - 9223372036854775807 - 1); }
+full.parameter.f64.neg	77	// mind: native_opt = full\nfn g(a: [f64; 2], i: i64) -> f64 { return a[i]; } fn f(i: i64) -> i64 { return g([1.5, 2.5], i) as i64; } fn main() -> i64 { return f(0 - 1); }
+full.parameter.f64.n	77	// mind: native_opt = full\nfn g(a: [f64; 2], i: i64) -> f64 { return a[i]; } fn f(i: i64) -> i64 { return g([1.5, 2.5], i) as i64; } fn main() -> i64 { return f(2); }
+full.parameter.f64.big	77	// mind: native_opt = full\nfn g(a: [f64; 2], i: i64) -> f64 { return a[i]; } fn f(i: i64) -> i64 { return g([1.5, 2.5], i) as i64; } fn main() -> i64 { return f(4611686018427387904); }
+full.parameter.f64.wrap	77	// mind: native_opt = full\nfn g(a: [f64; 2], i: i64) -> f64 { return a[i]; } fn f(i: i64) -> i64 { return g([1.5, 2.5], i) as i64; } fn main() -> i64 { return f(2305843009213693952); }
+full.parameter.f64.in0	1	// mind: native_opt = full\nfn g(a: [f64; 2], i: i64) -> f64 { return a[i]; } fn f(i: i64) -> i64 { return g([1.5, 2.5], i) as i64; } fn main() -> i64 { return f(0); }
+full.parameter.f64.in1	2	// mind: native_opt = full\nfn g(a: [f64; 2], i: i64) -> f64 { return a[i]; } fn f(i: i64) -> i64 { return g([1.5, 2.5], i) as i64; } fn main() -> i64 { return f(1); }
+from.if.least	77	fn f(i: i64) -> i64 { let a = if i < 9 { [1, 2] } else { [3, 4] }; return a[i]; } fn main() -> i64 { return f(0 - 9223372036854775807 - 1); }
+from.if.neg	77	fn f(i: i64) -> i64 { let a = if i < 9 { [1, 2] } else { [3, 4] }; return a[i]; } fn main() -> i64 { return f(0 - 1); }
+from.if.n	77	fn f(i: i64) -> i64 { let a = if i < 9 { [1, 2] } else { [3, 4] }; return a[i]; } fn main() -> i64 { return f(2); }
+from.if.big	77	fn f(i: i64) -> i64 { let a = if i < 9 { [1, 2] } else { [3, 4] }; return a[i]; } fn main() -> i64 { return f(4611686018427387904); }
+from.if.wrap	77	fn f(i: i64) -> i64 { let a = if i < 9 { [1, 2] } else { [3, 4] }; return a[i]; } fn main() -> i64 { return f(2305843009213693952); }
+from.if.in0	1	fn f(i: i64) -> i64 { let a = if i < 9 { [1, 2] } else { [3, 4] }; return a[i]; } fn main() -> i64 { return f(0); }
+from.if.in1	2	fn f(i: i64) -> i64 { let a = if i < 9 { [1, 2] } else { [3, 4] }; return a[i]; } fn main() -> i64 { return f(1); }
+full.from.if.least	77	// mind: native_opt = full\nfn f(i: i64) -> i64 { let a = if i < 9 { [1, 2] } else { [3, 4] }; return a[i]; } fn main() -> i64 { return f(0 - 9223372036854775807 - 1); }
+full.from.if.neg	77	// mind: native_opt = full\nfn f(i: i64) -> i64 { let a = if i < 9 { [1, 2] } else { [3, 4] }; return a[i]; } fn main() -> i64 { return f(0 - 1); }
+full.from.if.n	77	// mind: native_opt = full\nfn f(i: i64) -> i64 { let a = if i < 9 { [1, 2] } else { [3, 4] }; return a[i]; } fn main() -> i64 { return f(2); }
+full.from.if.big	77	// mind: native_opt = full\nfn f(i: i64) -> i64 { let a = if i < 9 { [1, 2] } else { [3, 4] }; return a[i]; } fn main() -> i64 { return f(4611686018427387904); }
+full.from.if.wrap	77	// mind: native_opt = full\nfn f(i: i64) -> i64 { let a = if i < 9 { [1, 2] } else { [3, 4] }; return a[i]; } fn main() -> i64 { return f(2305843009213693952); }
+full.from.if.in0	1	// mind: native_opt = full\nfn f(i: i64) -> i64 { let a = if i < 9 { [1, 2] } else { [3, 4] }; return a[i]; } fn main() -> i64 { return f(0); }
+full.from.if.in1	2	// mind: native_opt = full\nfn f(i: i64) -> i64 { let a = if i < 9 { [1, 2] } else { [3, 4] }; return a[i]; } fn main() -> i64 { return f(1); }
+from.match.least	77	fn f(i: i64) -> i64 { let k: i64 = 1; let a = match k { 1 => [1, 2], _ => [3, 4], }; return a[i]; } fn main() -> i64 { return f(0 - 9223372036854775807 - 1); }
+from.match.neg	77	fn f(i: i64) -> i64 { let k: i64 = 1; let a = match k { 1 => [1, 2], _ => [3, 4], }; return a[i]; } fn main() -> i64 { return f(0 - 1); }
+from.match.n	77	fn f(i: i64) -> i64 { let k: i64 = 1; let a = match k { 1 => [1, 2], _ => [3, 4], }; return a[i]; } fn main() -> i64 { return f(2); }
+from.match.big	77	fn f(i: i64) -> i64 { let k: i64 = 1; let a = match k { 1 => [1, 2], _ => [3, 4], }; return a[i]; } fn main() -> i64 { return f(4611686018427387904); }
+from.match.wrap	77	fn f(i: i64) -> i64 { let k: i64 = 1; let a = match k { 1 => [1, 2], _ => [3, 4], }; return a[i]; } fn main() -> i64 { return f(2305843009213693952); }
+from.match.in0	1	fn f(i: i64) -> i64 { let k: i64 = 1; let a = match k { 1 => [1, 2], _ => [3, 4], }; return a[i]; } fn main() -> i64 { return f(0); }
+from.match.in1	2	fn f(i: i64) -> i64 { let k: i64 = 1; let a = match k { 1 => [1, 2], _ => [3, 4], }; return a[i]; } fn main() -> i64 { return f(1); }
+full.from.match.least	77	// mind: native_opt = full\nfn f(i: i64) -> i64 { let k: i64 = 1; let a = match k { 1 => [1, 2], _ => [3, 4], }; return a[i]; } fn main() -> i64 { return f(0 - 9223372036854775807 - 1); }
+full.from.match.neg	77	// mind: native_opt = full\nfn f(i: i64) -> i64 { let k: i64 = 1; let a = match k { 1 => [1, 2], _ => [3, 4], }; return a[i]; } fn main() -> i64 { return f(0 - 1); }
+full.from.match.n	77	// mind: native_opt = full\nfn f(i: i64) -> i64 { let k: i64 = 1; let a = match k { 1 => [1, 2], _ => [3, 4], }; return a[i]; } fn main() -> i64 { return f(2); }
+full.from.match.big	77	// mind: native_opt = full\nfn f(i: i64) -> i64 { let k: i64 = 1; let a = match k { 1 => [1, 2], _ => [3, 4], }; return a[i]; } fn main() -> i64 { return f(4611686018427387904); }
+full.from.match.wrap	77	// mind: native_opt = full\nfn f(i: i64) -> i64 { let k: i64 = 1; let a = match k { 1 => [1, 2], _ => [3, 4], }; return a[i]; } fn main() -> i64 { return f(2305843009213693952); }
+full.from.match.in0	1	// mind: native_opt = full\nfn f(i: i64) -> i64 { let k: i64 = 1; let a = match k { 1 => [1, 2], _ => [3, 4], }; return a[i]; } fn main() -> i64 { return f(0); }
+full.from.match.in1	2	// mind: native_opt = full\nfn f(i: i64) -> i64 { let k: i64 = 1; let a = match k { 1 => [1, 2], _ => [3, 4], }; return a[i]; } fn main() -> i64 { return f(1); }
+again.least	77	fn f(i: i64) -> i64 { let mut a = [1, 2]; a = [3, 4]; return a[i]; } fn main() -> i64 { return f(0 - 9223372036854775807 - 1); }
+again.neg	77	fn f(i: i64) -> i64 { let mut a = [1, 2]; a = [3, 4]; return a[i]; } fn main() -> i64 { return f(0 - 1); }
+again.n	77	fn f(i: i64) -> i64 { let mut a = [1, 2]; a = [3, 4]; return a[i]; } fn main() -> i64 { return f(2); }
+again.big	77	fn f(i: i64) -> i64 { let mut a = [1, 2]; a = [3, 4]; return a[i]; } fn main() -> i64 { return f(4611686018427387904); }
+again.wrap	77	fn f(i: i64) -> i64 { let mut a = [1, 2]; a = [3, 4]; return a[i]; } fn main() -> i64 { return f(2305843009213693952); }
+again.in0	3	fn f(i: i64) -> i64 { let mut a = [1, 2]; a = [3, 4]; return a[i]; } fn main() -> i64 { return f(0); }
+again.in1	4	fn f(i: i64) -> i64 { let mut a = [1, 2]; a = [3, 4]; return a[i]; } fn main() -> i64 { return f(1); }
+full.again.least	77	// mind: native_opt = full\nfn f(i: i64) -> i64 { let mut a = [1, 2]; a = [3, 4]; return a[i]; } fn main() -> i64 { return f(0 - 9223372036854775807 - 1); }
+full.again.neg	77	// mind: native_opt = full\nfn f(i: i64) -> i64 { let mut a = [1, 2]; a = [3, 4]; return a[i]; } fn main() -> i64 { return f(0 - 1); }
+full.again.n	77	// mind: native_opt = full\nfn f(i: i64) -> i64 { let mut a = [1, 2]; a = [3, 4]; return a[i]; } fn main() -> i64 { return f(2); }
+full.again.big	77	// mind: native_opt = full\nfn f(i: i64) -> i64 { let mut a = [1, 2]; a = [3, 4]; return a[i]; } fn main() -> i64 { return f(4611686018427387904); }
+full.again.wrap	77	// mind: native_opt = full\nfn f(i: i64) -> i64 { let mut a = [1, 2]; a = [3, 4]; return a[i]; } fn main() -> i64 { return f(2305843009213693952); }
+full.again.in0	3	// mind: native_opt = full\nfn f(i: i64) -> i64 { let mut a = [1, 2]; a = [3, 4]; return a[i]; } fn main() -> i64 { return f(0); }
+full.again.in1	4	// mind: native_opt = full\nfn f(i: i64) -> i64 { let mut a = [1, 2]; a = [3, 4]; return a[i]; } fn main() -> i64 { return f(1); }
+again.name.least	77	fn f(i: i64) -> i64 { let mut a = [1, 2]; let b = [3, 4]; a = b; return a[i]; } fn main() -> i64 { return f(0 - 9223372036854775807 - 1); }
+again.name.neg	77	fn f(i: i64) -> i64 { let mut a = [1, 2]; let b = [3, 4]; a = b; return a[i]; } fn main() -> i64 { return f(0 - 1); }
+again.name.n	77	fn f(i: i64) -> i64 { let mut a = [1, 2]; let b = [3, 4]; a = b; return a[i]; } fn main() -> i64 { return f(2); }
+again.name.big	77	fn f(i: i64) -> i64 { let mut a = [1, 2]; let b = [3, 4]; a = b; return a[i]; } fn main() -> i64 { return f(4611686018427387904); }
+again.name.wrap	77	fn f(i: i64) -> i64 { let mut a = [1, 2]; let b = [3, 4]; a = b; return a[i]; } fn main() -> i64 { return f(2305843009213693952); }
+again.name.in0	3	fn f(i: i64) -> i64 { let mut a = [1, 2]; let b = [3, 4]; a = b; return a[i]; } fn main() -> i64 { return f(0); }
+again.name.in1	4	fn f(i: i64) -> i64 { let mut a = [1, 2]; let b = [3, 4]; a = b; return a[i]; } fn main() -> i64 { return f(1); }
+full.again.name.least	77	// mind: native_opt = full\nfn f(i: i64) -> i64 { let mut a = [1, 2]; let b = [3, 4]; a = b; return a[i]; } fn main() -> i64 { return f(0 - 9223372036854775807 - 1); }
+full.again.name.neg	77	// mind: native_opt = full\nfn f(i: i64) -> i64 { let mut a = [1, 2]; let b = [3, 4]; a = b; return a[i]; } fn main() -> i64 { return f(0 - 1); }
+full.again.name.n	77	// mind: native_opt = full\nfn f(i: i64) -> i64 { let mut a = [1, 2]; let b = [3, 4]; a = b; return a[i]; } fn main() -> i64 { return f(2); }
+full.again.name.big	77	// mind: native_opt = full\nfn f(i: i64) -> i64 { let mut a = [1, 2]; let b = [3, 4]; a = b; return a[i]; } fn main() -> i64 { return f(4611686018427387904); }
+full.again.name.wrap	77	// mind: native_opt = full\nfn f(i: i64) -> i64 { let mut a = [1, 2]; let b = [3, 4]; a = b; return a[i]; } fn main() -> i64 { return f(2305843009213693952); }
+full.again.name.in0	3	// mind: native_opt = full\nfn f(i: i64) -> i64 { let mut a = [1, 2]; let b = [3, 4]; a = b; return a[i]; } fn main() -> i64 { return f(0); }
+full.again.name.in1	4	// mind: native_opt = full\nfn f(i: i64) -> i64 { let mut a = [1, 2]; let b = [3, 4]; a = b; return a[i]; } fn main() -> i64 { return f(1); }
+again.loop.least	77	fn f(i: i64) -> i64 { let mut a = [1, 2]; let mut s: i64 = 0; let mut k: i64 = 0; while k < 3 { s = s + a[i]; a = [3, 4]; k = k + 1; } return s; } fn main() -> i64 { return f(0 - 9223372036854775807 - 1); }
+again.loop.neg	77	fn f(i: i64) -> i64 { let mut a = [1, 2]; let mut s: i64 = 0; let mut k: i64 = 0; while k < 3 { s = s + a[i]; a = [3, 4]; k = k + 1; } return s; } fn main() -> i64 { return f(0 - 1); }
+again.loop.n	77	fn f(i: i64) -> i64 { let mut a = [1, 2]; let mut s: i64 = 0; let mut k: i64 = 0; while k < 3 { s = s + a[i]; a = [3, 4]; k = k + 1; } return s; } fn main() -> i64 { return f(2); }
+again.loop.big	77	fn f(i: i64) -> i64 { let mut a = [1, 2]; let mut s: i64 = 0; let mut k: i64 = 0; while k < 3 { s = s + a[i]; a = [3, 4]; k = k + 1; } return s; } fn main() -> i64 { return f(4611686018427387904); }
+again.loop.wrap	77	fn f(i: i64) -> i64 { let mut a = [1, 2]; let mut s: i64 = 0; let mut k: i64 = 0; while k < 3 { s = s + a[i]; a = [3, 4]; k = k + 1; } return s; } fn main() -> i64 { return f(2305843009213693952); }
+again.loop.in0	7	fn f(i: i64) -> i64 { let mut a = [1, 2]; let mut s: i64 = 0; let mut k: i64 = 0; while k < 3 { s = s + a[i]; a = [3, 4]; k = k + 1; } return s; } fn main() -> i64 { return f(0); }
+again.loop.in1	10	fn f(i: i64) -> i64 { let mut a = [1, 2]; let mut s: i64 = 0; let mut k: i64 = 0; while k < 3 { s = s + a[i]; a = [3, 4]; k = k + 1; } return s; } fn main() -> i64 { return f(1); }
+full.again.loop.least	77	// mind: native_opt = full\nfn f(i: i64) -> i64 { let mut a = [1, 2]; let mut s: i64 = 0; let mut k: i64 = 0; while k < 3 { s = s + a[i]; a = [3, 4]; k = k + 1; } return s; } fn main() -> i64 { return f(0 - 9223372036854775807 - 1); }
+full.again.loop.neg	77	// mind: native_opt = full\nfn f(i: i64) -> i64 { let mut a = [1, 2]; let mut s: i64 = 0; let mut k: i64 = 0; while k < 3 { s = s + a[i]; a = [3, 4]; k = k + 1; } return s; } fn main() -> i64 { return f(0 - 1); }
+full.again.loop.n	77	// mind: native_opt = full\nfn f(i: i64) -> i64 { let mut a = [1, 2]; let mut s: i64 = 0; let mut k: i64 = 0; while k < 3 { s = s + a[i]; a = [3, 4]; k = k + 1; } return s; } fn main() -> i64 { return f(2); }
+full.again.loop.big	77	// mind: native_opt = full\nfn f(i: i64) -> i64 { let mut a = [1, 2]; let mut s: i64 = 0; let mut k: i64 = 0; while k < 3 { s = s + a[i]; a = [3, 4]; k = k + 1; } return s; } fn main() -> i64 { return f(4611686018427387904); }
+full.again.loop.wrap	77	// mind: native_opt = full\nfn f(i: i64) -> i64 { let mut a = [1, 2]; let mut s: i64 = 0; let mut k: i64 = 0; while k < 3 { s = s + a[i]; a = [3, 4]; k = k + 1; } return s; } fn main() -> i64 { return f(2305843009213693952); }
+full.again.loop.in0	7	// mind: native_opt = full\nfn f(i: i64) -> i64 { let mut a = [1, 2]; let mut s: i64 = 0; let mut k: i64 = 0; while k < 3 { s = s + a[i]; a = [3, 4]; k = k + 1; } return s; } fn main() -> i64 { return f(0); }
+full.again.loop.in1	10	// mind: native_opt = full\nfn f(i: i64) -> i64 { let mut a = [1, 2]; let mut s: i64 = 0; let mut k: i64 = 0; while k < 3 { s = s + a[i]; a = [3, 4]; k = k + 1; } return s; } fn main() -> i64 { return f(1); }
+again.nested.least	77	fn f(i: i64) -> i64 { let mut a = [[1, 2], [3, 4]]; if i < 9 { a = [[5, 6], [7, 8]]; } return a[1][i]; } fn main() -> i64 { return f(0 - 9223372036854775807 - 1); }
+again.nested.neg	77	fn f(i: i64) -> i64 { let mut a = [[1, 2], [3, 4]]; if i < 9 { a = [[5, 6], [7, 8]]; } return a[1][i]; } fn main() -> i64 { return f(0 - 1); }
+again.nested.n	77	fn f(i: i64) -> i64 { let mut a = [[1, 2], [3, 4]]; if i < 9 { a = [[5, 6], [7, 8]]; } return a[1][i]; } fn main() -> i64 { return f(2); }
+again.nested.big	77	fn f(i: i64) -> i64 { let mut a = [[1, 2], [3, 4]]; if i < 9 { a = [[5, 6], [7, 8]]; } return a[1][i]; } fn main() -> i64 { return f(4611686018427387904); }
+again.nested.wrap	77	fn f(i: i64) -> i64 { let mut a = [[1, 2], [3, 4]]; if i < 9 { a = [[5, 6], [7, 8]]; } return a[1][i]; } fn main() -> i64 { return f(2305843009213693952); }
+again.nested.in0	7	fn f(i: i64) -> i64 { let mut a = [[1, 2], [3, 4]]; if i < 9 { a = [[5, 6], [7, 8]]; } return a[1][i]; } fn main() -> i64 { return f(0); }
+again.nested.in1	8	fn f(i: i64) -> i64 { let mut a = [[1, 2], [3, 4]]; if i < 9 { a = [[5, 6], [7, 8]]; } return a[1][i]; } fn main() -> i64 { return f(1); }
+full.again.nested.least	77	// mind: native_opt = full\nfn f(i: i64) -> i64 { let mut a = [[1, 2], [3, 4]]; if i < 9 { a = [[5, 6], [7, 8]]; } return a[1][i]; } fn main() -> i64 { return f(0 - 9223372036854775807 - 1); }
+full.again.nested.neg	77	// mind: native_opt = full\nfn f(i: i64) -> i64 { let mut a = [[1, 2], [3, 4]]; if i < 9 { a = [[5, 6], [7, 8]]; } return a[1][i]; } fn main() -> i64 { return f(0 - 1); }
+full.again.nested.n	77	// mind: native_opt = full\nfn f(i: i64) -> i64 { let mut a = [[1, 2], [3, 4]]; if i < 9 { a = [[5, 6], [7, 8]]; } return a[1][i]; } fn main() -> i64 { return f(2); }
+full.again.nested.big	77	// mind: native_opt = full\nfn f(i: i64) -> i64 { let mut a = [[1, 2], [3, 4]]; if i < 9 { a = [[5, 6], [7, 8]]; } return a[1][i]; } fn main() -> i64 { return f(4611686018427387904); }
+full.again.nested.wrap	77	// mind: native_opt = full\nfn f(i: i64) -> i64 { let mut a = [[1, 2], [3, 4]]; if i < 9 { a = [[5, 6], [7, 8]]; } return a[1][i]; } fn main() -> i64 { return f(2305843009213693952); }
+full.again.nested.in0	7	// mind: native_opt = full\nfn f(i: i64) -> i64 { let mut a = [[1, 2], [3, 4]]; if i < 9 { a = [[5, 6], [7, 8]]; } return a[1][i]; } fn main() -> i64 { return f(0); }
+full.again.nested.in1	8	// mind: native_opt = full\nfn f(i: i64) -> i64 { let mut a = [[1, 2], [3, 4]]; if i < 9 { a = [[5, 6], [7, 8]]; } return a[1][i]; } fn main() -> i64 { return f(1); }
+tuple.row.least	77	fn f(i: i64) -> i64 { let w = (1, (3, 4)); return w.1[i]; } fn main() -> i64 { return f(0 - 9223372036854775807 - 1); }
+tuple.row.neg	77	fn f(i: i64) -> i64 { let w = (1, (3, 4)); return w.1[i]; } fn main() -> i64 { return f(0 - 1); }
+tuple.row.n	77	fn f(i: i64) -> i64 { let w = (1, (3, 4)); return w.1[i]; } fn main() -> i64 { return f(2); }
+tuple.row.big	77	fn f(i: i64) -> i64 { let w = (1, (3, 4)); return w.1[i]; } fn main() -> i64 { return f(4611686018427387904); }
+tuple.row.wrap	77	fn f(i: i64) -> i64 { let w = (1, (3, 4)); return w.1[i]; } fn main() -> i64 { return f(2305843009213693952); }
+tuple.row.in0	3	fn f(i: i64) -> i64 { let w = (1, (3, 4)); return w.1[i]; } fn main() -> i64 { return f(0); }
+tuple.row.in1	4	fn f(i: i64) -> i64 { let w = (1, (3, 4)); return w.1[i]; } fn main() -> i64 { return f(1); }
+full.tuple.row.least	77	// mind: native_opt = full\nfn f(i: i64) -> i64 { let w = (1, (3, 4)); return w.1[i]; } fn main() -> i64 { return f(0 - 9223372036854775807 - 1); }
+full.tuple.row.neg	77	// mind: native_opt = full\nfn f(i: i64) -> i64 { let w = (1, (3, 4)); return w.1[i]; } fn main() -> i64 { return f(0 - 1); }
+full.tuple.row.n	77	// mind: native_opt = full\nfn f(i: i64) -> i64 { let w = (1, (3, 4)); return w.1[i]; } fn main() -> i64 { return f(2); }
+full.tuple.row.big	77	// mind: native_opt = full\nfn f(i: i64) -> i64 { let w = (1, (3, 4)); return w.1[i]; } fn main() -> i64 { return f(4611686018427387904); }
+full.tuple.row.wrap	77	// mind: native_opt = full\nfn f(i: i64) -> i64 { let w = (1, (3, 4)); return w.1[i]; } fn main() -> i64 { return f(2305843009213693952); }
+full.tuple.row.in0	3	// mind: native_opt = full\nfn f(i: i64) -> i64 { let w = (1, (3, 4)); return w.1[i]; } fn main() -> i64 { return f(0); }
+full.tuple.row.in1	4	// mind: native_opt = full\nfn f(i: i64) -> i64 { let w = (1, (3, 4)); return w.1[i]; } fn main() -> i64 { return f(1); }
+payload	9	enum E { A(i64), B } fn g(e: E) -> i64 { return match e { E::A(v) => v, E::B => 1, }; } fn main() -> i64 { return g(E::A(9)); }
+full.payload	9	// mind: native_opt = full\nenum E { A(i64), B } fn g(e: E) -> i64 { return match e { E::A(v) => v, E::B => 1, }; } fn main() -> i64 { return g(E::A(9)); }
+payload.result	4	enum E { A(i64), B } fn h(x: i64) -> E { if x == 1 { return E::A(3); } return E::B; } fn main() -> i64 { let r: i64 = match h(1) { E::A(v) => v, E::B => 9, }; return r + match h(2) { E::A(v) => v, E::B => 1, }; }
+full.payload.result	4	// mind: native_opt = full\nenum E { A(i64), B } fn h(x: i64) -> E { if x == 1 { return E::A(3); } return E::B; } fn main() -> i64 { let r: i64 = match h(1) { E::A(v) => v, E::B => 9, }; return r + match h(2) { E::A(v) => v, E::B => 1, }; }
+payload.list	REFUSED	enum E { A(i64), B } fn f(i: i64) -> i64 { let e: E = E::A([1, 2]); return match e { E::A(v) => v[i], E::B => 1, }; } fn main() -> i64 { return f(1); }
+full.payload.list	REFUSED	// mind: native_opt = full\nenum E { A(i64), B } fn f(i: i64) -> i64 { let e: E = E::A([1, 2]); return match e { E::A(v) => v[i], E::B => 1, }; } fn main() -> i64 { return f(1); }
+refused.two.lengths	REFUSED:lane.source.index	fn f(i: i64) -> i64 { let a = [[1, 2, 3], [4]]; return a[1][i]; } fn main() -> i64 { return f(1); }
+full.refused.two.lengths	REFUSED:lane.source.index	// mind: native_opt = full\nfn f(i: i64) -> i64 { let a = [[1, 2, 3], [4]]; return a[1][i]; } fn main() -> i64 { return f(1); }
+refused.two.lengths.names	REFUSED:lane.source.index	fn f(i: i64) -> i64 { let r = [1, 2, 3]; let s = [4]; let a = [r, s]; return a[1][i]; } fn main() -> i64 { return f(1); }
+full.refused.two.lengths.names	REFUSED:lane.source.index	// mind: native_opt = full\nfn f(i: i64) -> i64 { let r = [1, 2, 3]; let s = [4]; let a = [r, s]; return a[1][i]; } fn main() -> i64 { return f(1); }
+refused.two.lengths.let	REFUSED:lane.source.index	fn f(i: i64) -> i64 { let a = [[1, 2, 3], [4]]; let r = a[1]; return r[i]; } fn main() -> i64 { return f(1); }
+full.refused.two.lengths.let	REFUSED:lane.source.index	// mind: native_opt = full\nfn f(i: i64) -> i64 { let a = [[1, 2, 3], [4]]; let r = a[1]; return r[i]; } fn main() -> i64 { return f(1); }
+refused.row.shorter	REFUSED:lane.source.index	fn f(i: i64) -> i64 { let mut a = [[1, 2], [3, 4]]; a[0] = [9]; return a[0][i]; } fn main() -> i64 { return f(1); }
+full.refused.row.shorter	REFUSED:lane.source.index	// mind: native_opt = full\nfn f(i: i64) -> i64 { let mut a = [[1, 2], [3, 4]]; a[0] = [9]; return a[0][i]; } fn main() -> i64 { return f(1); }
+refused.row.longer	REFUSED:lane.source.index	fn f(i: i64) -> i64 { let mut a = [[1, 2], [3, 4]]; a[0] = [7, 8, 9]; return a[0][i]; } fn main() -> i64 { return f(1); }
+full.refused.row.longer	REFUSED:lane.source.index	// mind: native_opt = full\nfn f(i: i64) -> i64 { let mut a = [[1, 2], [3, 4]]; a[0] = [7, 8, 9]; return a[0][i]; } fn main() -> i64 { return f(1); }
+refused.row.shorter.name	REFUSED:lane.source.index	fn f(i: i64) -> i64 { let mut a = [[1, 2], [3, 4]]; let r = [9]; a[0] = r; return a[0][i]; } fn main() -> i64 { return f(1); }
+full.refused.row.shorter.name	REFUSED:lane.source.index	// mind: native_opt = full\nfn f(i: i64) -> i64 { let mut a = [[1, 2], [3, 4]]; let r = [9]; a[0] = r; return a[0][i]; } fn main() -> i64 { return f(1); }
+refused.row.shorter.loop	REFUSED:lane.source.index	fn f(i: i64) -> i64 { let mut a = [[1, 2], [3, 4]]; let mut s: i64 = 0; let mut k: i64 = 0; while k < 2 { s = s + a[0][i]; a[0] = [9]; k = k + 1; } return s; } fn main() -> i64 { return f(1); }
+full.refused.row.shorter.loop	REFUSED:lane.source.index	// mind: native_opt = full\nfn f(i: i64) -> i64 { let mut a = [[1, 2], [3, 4]]; let mut s: i64 = 0; let mut k: i64 = 0; while k < 2 { s = s + a[0][i]; a[0] = [9]; k = k + 1; } return s; } fn main() -> i64 { return f(1); }
+refused.again.shorter	REFUSED:lane.source.index	fn f(i: i64) -> i64 { let mut a = [1, 2]; a = [3]; return a[i]; } fn main() -> i64 { return f(1); }
+full.refused.again.shorter	REFUSED:lane.source.index	// mind: native_opt = full\nfn f(i: i64) -> i64 { let mut a = [1, 2]; a = [3]; return a[i]; } fn main() -> i64 { return f(1); }
+refused.again.shorter.loop	REFUSED:lane.source.index	fn f(i: i64) -> i64 { let mut a = [1, 2]; let mut s: i64 = 0; let mut k: i64 = 0; while k < 2 { s = s + a[i]; a = [3]; k = k + 1; } return s; } fn main() -> i64 { return f(1); }
+full.refused.again.shorter.loop	REFUSED:lane.source.index	// mind: native_opt = full\nfn f(i: i64) -> i64 { let mut a = [1, 2]; let mut s: i64 = 0; let mut k: i64 = 0; while k < 2 { s = s + a[i]; a = [3]; k = k + 1; } return s; } fn main() -> i64 { return f(1); }
+refused.again.shorter.rows	REFUSED:lane.source.index	fn f(i: i64) -> i64 { let mut a = [[1, 2], [3, 4]]; a = [[9], [8]]; return a[0][i]; } fn main() -> i64 { return f(1); }
+full.refused.again.shorter.rows	REFUSED:lane.source.index	// mind: native_opt = full\nfn f(i: i64) -> i64 { let mut a = [[1, 2], [3, 4]]; a = [[9], [8]]; return a[0][i]; } fn main() -> i64 { return f(1); }
+refused.if.two.lengths	REFUSED:lane.source.index	fn f(i: i64) -> i64 { let a = if i > 5 { [1, 2] } else { [3] }; return a[i]; } fn main() -> i64 { return f(1); }
+full.refused.if.two.lengths	REFUSED:lane.source.index	// mind: native_opt = full\nfn f(i: i64) -> i64 { let a = if i > 5 { [1, 2] } else { [3] }; return a[i]; } fn main() -> i64 { return f(1); }
+refused.constant.outside	REFUSED:lane.source.index	fn f(i: i64) -> i64 { let a = [[1, 2], [3, 4]]; return a[0][5] + i; } fn main() -> i64 { return f(1); }
+full.refused.constant.outside	REFUSED:lane.source.index	// mind: native_opt = full\nfn f(i: i64) -> i64 { let a = [[1, 2], [3, 4]]; return a[0][5] + i; } fn main() -> i64 { return f(1); }
+refused.constant.outside.write	REFUSED:lane.source.index	fn f(i: i64) -> i64 { let mut a = [[1, 2], [3, 4]]; a[0][5] = i; return a[0][0]; } fn main() -> i64 { return f(1); }
+full.refused.constant.outside.write	REFUSED:lane.source.index	// mind: native_opt = full\nfn f(i: i64) -> i64 { let mut a = [[1, 2], [3, 4]]; a[0][5] = i; return a[0][0]; } fn main() -> i64 { return f(1); }
+refused.argument.shorter	REFUSED:lane.source.index	fn g(a: [i64; 2], i: i64) -> i64 { let mut s: i64 = 0; for k in 0..3 { s = s + a[i]; } return s; } fn f(i: i64) -> i64 { return g([1], i); } fn main() -> i64 { return f(1); }
+full.refused.argument.shorter	REFUSED:lane.source.index	// mind: native_opt = full\nfn g(a: [i64; 2], i: i64) -> i64 { let mut s: i64 = 0; for k in 0..3 { s = s + a[i]; } return s; } fn f(i: i64) -> i64 { return g([1], i); } fn main() -> i64 { return f(1); }
+refused.argument.row	REFUSED:lane.source.index	fn g(a: [i64; 3], i: i64) -> i64 { let mut s: i64 = 0; for k in 0..3 { s = s + a[i]; } return s; } fn f(i: i64) -> i64 { let a = [[1, 2], [3, 4]]; return g(a[0], i); } fn main() -> i64 { return f(1); }
+full.refused.argument.row	REFUSED:lane.source.index	// mind: native_opt = full\nfn g(a: [i64; 3], i: i64) -> i64 { let mut s: i64 = 0; for k in 0..3 { s = s + a[i]; } return s; } fn f(i: i64) -> i64 { let a = [[1, 2], [3, 4]]; return g(a[0], i); } fn main() -> i64 { return f(1); }
+refused.row.let.write	REFUSED:lane.source.index	fn f(i: i64) -> i64 { let mut a = [[1, 2], [3, 4]]; let mut r = a[1]; r[i] = 9; return a[1][0]; } fn main() -> i64 { return f(1); }
+full.refused.row.let.write	REFUSED:lane.source.index	// mind: native_opt = full\nfn f(i: i64) -> i64 { let mut a = [[1, 2], [3, 4]]; let mut r = a[1]; r[i] = 9; return a[1][0]; } fn main() -> i64 { return f(1); }
+refused.parameter.write	REFUSED:lane.source.index	fn g(a: [i64; 2], i: i64) -> i64 { let mut b = a; b[i] = 9; return b[0]; } fn main() -> i64 { return g([1, 2], 1); }
+full.refused.parameter.write	REFUSED:lane.source.index	// mind: native_opt = full\nfn g(a: [i64; 2], i: i64) -> i64 { let mut b = a; b[i] = 9; return b[0]; } fn main() -> i64 { return g([1, 2], 1); }
+refused.slice	REFUSED:lane.source.index	fn g(a: &[f64], i: i64) -> f64 { return a[i]; } fn main() -> i64 { let a: [f64; 2] = [1.0, 2.0]; return g(a, 1) as i64; }
+full.refused.slice	REFUSED:lane.source.index	// mind: native_opt = full\nfn g(a: &[f64], i: i64) -> f64 { return a[i]; } fn main() -> i64 { let a: [f64; 2] = [1.0, 2.0]; return g(a, 1) as i64; }
+argument.field.least	77	struct R { d: [i64; 2] } fn g(a: [i64; 2], i: i64) -> i64 { let mut s: i64 = 0; for k in 0..2 { s = s + a[i]; } return s; } fn f(i: i64) -> i64 { let r: R = R { d: [5, 6] }; return g(r.d, i); } fn main() -> i64 { return f(0 - 9223372036854775807 - 1); }
+argument.field.neg	77	struct R { d: [i64; 2] } fn g(a: [i64; 2], i: i64) -> i64 { let mut s: i64 = 0; for k in 0..2 { s = s + a[i]; } return s; } fn f(i: i64) -> i64 { let r: R = R { d: [5, 6] }; return g(r.d, i); } fn main() -> i64 { return f(0 - 1); }
+argument.field.n	77	struct R { d: [i64; 2] } fn g(a: [i64; 2], i: i64) -> i64 { let mut s: i64 = 0; for k in 0..2 { s = s + a[i]; } return s; } fn f(i: i64) -> i64 { let r: R = R { d: [5, 6] }; return g(r.d, i); } fn main() -> i64 { return f(2); }
+argument.field.big	77	struct R { d: [i64; 2] } fn g(a: [i64; 2], i: i64) -> i64 { let mut s: i64 = 0; for k in 0..2 { s = s + a[i]; } return s; } fn f(i: i64) -> i64 { let r: R = R { d: [5, 6] }; return g(r.d, i); } fn main() -> i64 { return f(4611686018427387904); }
+argument.field.wrap	77	struct R { d: [i64; 2] } fn g(a: [i64; 2], i: i64) -> i64 { let mut s: i64 = 0; for k in 0..2 { s = s + a[i]; } return s; } fn f(i: i64) -> i64 { let r: R = R { d: [5, 6] }; return g(r.d, i); } fn main() -> i64 { return f(2305843009213693952); }
+argument.field.in0	10	struct R { d: [i64; 2] } fn g(a: [i64; 2], i: i64) -> i64 { let mut s: i64 = 0; for k in 0..2 { s = s + a[i]; } return s; } fn f(i: i64) -> i64 { let r: R = R { d: [5, 6] }; return g(r.d, i); } fn main() -> i64 { return f(0); }
+argument.field.in1	12	struct R { d: [i64; 2] } fn g(a: [i64; 2], i: i64) -> i64 { let mut s: i64 = 0; for k in 0..2 { s = s + a[i]; } return s; } fn f(i: i64) -> i64 { let r: R = R { d: [5, 6] }; return g(r.d, i); } fn main() -> i64 { return f(1); }
+full.argument.field.least	77	// mind: native_opt = full\nstruct R { d: [i64; 2] } fn g(a: [i64; 2], i: i64) -> i64 { let mut s: i64 = 0; for k in 0..2 { s = s + a[i]; } return s; } fn f(i: i64) -> i64 { let r: R = R { d: [5, 6] }; return g(r.d, i); } fn main() -> i64 { return f(0 - 9223372036854775807 - 1); }
+full.argument.field.neg	77	// mind: native_opt = full\nstruct R { d: [i64; 2] } fn g(a: [i64; 2], i: i64) -> i64 { let mut s: i64 = 0; for k in 0..2 { s = s + a[i]; } return s; } fn f(i: i64) -> i64 { let r: R = R { d: [5, 6] }; return g(r.d, i); } fn main() -> i64 { return f(0 - 1); }
+full.argument.field.n	77	// mind: native_opt = full\nstruct R { d: [i64; 2] } fn g(a: [i64; 2], i: i64) -> i64 { let mut s: i64 = 0; for k in 0..2 { s = s + a[i]; } return s; } fn f(i: i64) -> i64 { let r: R = R { d: [5, 6] }; return g(r.d, i); } fn main() -> i64 { return f(2); }
+full.argument.field.big	77	// mind: native_opt = full\nstruct R { d: [i64; 2] } fn g(a: [i64; 2], i: i64) -> i64 { let mut s: i64 = 0; for k in 0..2 { s = s + a[i]; } return s; } fn f(i: i64) -> i64 { let r: R = R { d: [5, 6] }; return g(r.d, i); } fn main() -> i64 { return f(4611686018427387904); }
+full.argument.field.wrap	77	// mind: native_opt = full\nstruct R { d: [i64; 2] } fn g(a: [i64; 2], i: i64) -> i64 { let mut s: i64 = 0; for k in 0..2 { s = s + a[i]; } return s; } fn f(i: i64) -> i64 { let r: R = R { d: [5, 6] }; return g(r.d, i); } fn main() -> i64 { return f(2305843009213693952); }
+full.argument.field.in0	10	// mind: native_opt = full\nstruct R { d: [i64; 2] } fn g(a: [i64; 2], i: i64) -> i64 { let mut s: i64 = 0; for k in 0..2 { s = s + a[i]; } return s; } fn f(i: i64) -> i64 { let r: R = R { d: [5, 6] }; return g(r.d, i); } fn main() -> i64 { return f(0); }
+full.argument.field.in1	12	// mind: native_opt = full\nstruct R { d: [i64; 2] } fn g(a: [i64; 2], i: i64) -> i64 { let mut s: i64 = 0; for k in 0..2 { s = s + a[i]; } return s; } fn f(i: i64) -> i64 { let r: R = R { d: [5, 6] }; return g(r.d, i); } fn main() -> i64 { return f(1); }
+field.by.let.least	77	struct R { d: [i64; 2] } fn f(i: i64) -> i64 { let r: R = R { d: [5, 6] }; let v = r.d; return v[i]; } fn main() -> i64 { return f(0 - 9223372036854775807 - 1); }
+field.by.let.neg	77	struct R { d: [i64; 2] } fn f(i: i64) -> i64 { let r: R = R { d: [5, 6] }; let v = r.d; return v[i]; } fn main() -> i64 { return f(0 - 1); }
+field.by.let.n	77	struct R { d: [i64; 2] } fn f(i: i64) -> i64 { let r: R = R { d: [5, 6] }; let v = r.d; return v[i]; } fn main() -> i64 { return f(2); }
+field.by.let.big	77	struct R { d: [i64; 2] } fn f(i: i64) -> i64 { let r: R = R { d: [5, 6] }; let v = r.d; return v[i]; } fn main() -> i64 { return f(4611686018427387904); }
+field.by.let.wrap	77	struct R { d: [i64; 2] } fn f(i: i64) -> i64 { let r: R = R { d: [5, 6] }; let v = r.d; return v[i]; } fn main() -> i64 { return f(2305843009213693952); }
+field.by.let.in0	5	struct R { d: [i64; 2] } fn f(i: i64) -> i64 { let r: R = R { d: [5, 6] }; let v = r.d; return v[i]; } fn main() -> i64 { return f(0); }
+field.by.let.in1	6	struct R { d: [i64; 2] } fn f(i: i64) -> i64 { let r: R = R { d: [5, 6] }; let v = r.d; return v[i]; } fn main() -> i64 { return f(1); }
+full.field.by.let.least	77	// mind: native_opt = full\nstruct R { d: [i64; 2] } fn f(i: i64) -> i64 { let r: R = R { d: [5, 6] }; let v = r.d; return v[i]; } fn main() -> i64 { return f(0 - 9223372036854775807 - 1); }
+full.field.by.let.neg	77	// mind: native_opt = full\nstruct R { d: [i64; 2] } fn f(i: i64) -> i64 { let r: R = R { d: [5, 6] }; let v = r.d; return v[i]; } fn main() -> i64 { return f(0 - 1); }
+full.field.by.let.n	77	// mind: native_opt = full\nstruct R { d: [i64; 2] } fn f(i: i64) -> i64 { let r: R = R { d: [5, 6] }; let v = r.d; return v[i]; } fn main() -> i64 { return f(2); }
+full.field.by.let.big	77	// mind: native_opt = full\nstruct R { d: [i64; 2] } fn f(i: i64) -> i64 { let r: R = R { d: [5, 6] }; let v = r.d; return v[i]; } fn main() -> i64 { return f(4611686018427387904); }
+full.field.by.let.wrap	77	// mind: native_opt = full\nstruct R { d: [i64; 2] } fn f(i: i64) -> i64 { let r: R = R { d: [5, 6] }; let v = r.d; return v[i]; } fn main() -> i64 { return f(2305843009213693952); }
+full.field.by.let.in0	5	// mind: native_opt = full\nstruct R { d: [i64; 2] } fn f(i: i64) -> i64 { let r: R = R { d: [5, 6] }; let v = r.d; return v[i]; } fn main() -> i64 { return f(0); }
+full.field.by.let.in1	6	// mind: native_opt = full\nstruct R { d: [i64; 2] } fn f(i: i64) -> i64 { let r: R = R { d: [5, 6] }; let v = r.d; return v[i]; } fn main() -> i64 { return f(1); }
+others.argument.constant	REFUSED	const T: [i64; 2] = [5, 6]; fn g(a: [i64; 2], i: i64) -> i64 { return a[i]; } fn main() -> i64 { return g(T, 1); }
+full.others.argument.constant	REFUSED	// mind: native_opt = full\nconst T: [i64; 2] = [5, 6]; fn g(a: [i64; 2], i: i64) -> i64 { return a[i]; } fn main() -> i64 { return g(T, 1); }
+others.for.rows	REFUSED	fn main() -> i64 { let mut s: i64 = 0; for r in [[1, 2], [3, 4]] { s = s + r[1]; } return s; }
+full.others.for.rows	REFUSED	// mind: native_opt = full\nfn main() -> i64 { let mut s: i64 = 0; for r in [[1, 2], [3, 4]] { s = s + r[1]; } return s; }
+others.text.parameter	REFUSED	fn g(a: [String; 2], i: i64) -> i64 { return a[i].len; } fn main() -> i64 { return g(["a", "bcd"], 1); }
+full.others.text.parameter	REFUSED	// mind: native_opt = full\nfn g(a: [String; 2], i: i64) -> i64 { return a[i].len; } fn main() -> i64 { return g(["a", "bcd"], 1); }
+others.field.shorter	REFUSED	struct R { d: [i64; 2] } fn f(i: i64) -> i64 { let a = [5]; let r: R = R { d: a }; return r.d[i]; } fn main() -> i64 { return f(1); }
+full.others.field.shorter	REFUSED	// mind: native_opt = full\nstruct R { d: [i64; 2] } fn f(i: i64) -> i64 { let a = [5]; let r: R = R { d: a }; return r.d[i]; } fn main() -> i64 { return f(1); }
+enum.again	3	enum E { A(i64), B } fn h(x: i64) -> E { if x == 1 { return E::A(3); } return E::B; } fn r(e: E) -> i64 { return match e { E::A(v) => v, E::B => 1, }; } fn main() -> i64 { let mut e: E = E::A(9); e = h(1); return r(e); }
+full.enum.again	3	// mind: native_opt = full\nenum E { A(i64), B } fn h(x: i64) -> E { if x == 1 { return E::A(3); } return E::B; } fn r(e: E) -> i64 { return match e { E::A(v) => v, E::B => 1, }; } fn main() -> i64 { let mut e: E = E::A(9); e = h(1); return r(e); }
+enum.again.loop	7	enum E { A(i64), B } fn h(x: i64) -> E { if x == 1 { return E::A(3); } return E::B; } fn r(e: E) -> i64 { return match e { E::A(v) => v, E::B => 1, }; } fn main() -> i64 { let mut e: E = E::B; let mut s: i64 = 0; for i in 0..3 { s = s + r(e); e = h(1); } return s; }
+full.enum.again.loop	7	// mind: native_opt = full\nenum E { A(i64), B } fn h(x: i64) -> E { if x == 1 { return E::A(3); } return E::B; } fn r(e: E) -> i64 { return match e { E::A(v) => v, E::B => 1, }; } fn main() -> i64 { let mut e: E = E::B; let mut s: i64 = 0; for i in 0..3 { s = s + r(e); e = h(1); } return s; }
+enum.in.array	4	enum E { A(i64), B } fn h(x: i64) -> E { if x == 1 { return E::A(3); } return E::B; } fn r(e: E) -> i64 { return match e { E::A(v) => v, E::B => 1, }; } fn main() -> i64 { let mut a = [E::A(9), E::B]; a[0] = h(1); return r(a[0]) + r(a[1]); }
+full.enum.in.array	4	// mind: native_opt = full\nenum E { A(i64), B } fn h(x: i64) -> E { if x == 1 { return E::A(3); } return E::B; } fn r(e: E) -> i64 { return match e { E::A(v) => v, E::B => 1, }; } fn main() -> i64 { let mut a = [E::A(9), E::B]; a[0] = h(1); return r(a[0]) + r(a[1]); }
+refused.again.if	REFUSED:lane.source.index	fn f(i: i64) -> i64 { let mut a = [1, 2]; if i > 0 { a = [3]; } return a[i]; } fn main() -> i64 { return f(1); }
+full.refused.again.if	REFUSED:lane.source.index	// mind: native_opt = full\nfn f(i: i64) -> i64 { let mut a = [1, 2]; if i > 0 { a = [3]; } return a[i]; } fn main() -> i64 { return f(1); }
+refused.argument.field	REFUSED:lane.source.index	struct R { d: [i64; 2] } fn g(a: [i64; 3], i: i64) -> i64 { let mut s: i64 = 0; for k in 0..2 { s = s + a[i]; } return s; } fn f(i: i64) -> i64 { let r: R = R { d: [5, 6] }; return g(r.d, i); } fn main() -> i64 { return f(2); }
+full.refused.argument.field	REFUSED:lane.source.index	// mind: native_opt = full\nstruct R { d: [i64; 2] } fn g(a: [i64; 3], i: i64) -> i64 { let mut s: i64 = 0; for k in 0..2 { s = s + a[i]; } return s; } fn f(i: i64) -> i64 { let r: R = R { d: [5, 6] }; return g(r.d, i); } fn main() -> i64 { return f(2); }

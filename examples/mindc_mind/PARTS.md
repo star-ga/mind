@@ -595,6 +595,14 @@ node that is refused. The image of such a program has the hash of its source (`n
 A function without a result type gives a value where a line reads it: `nb_open_way.mind` finds which
 functions give one on some way and which are read, and the pass closes the read ones with 0 too.
 
+## The length of an array value
+
+`nb_array_shape.mind` keeps the length of each array value beside its slot: from a literal, from `[T; N]` of a
+parameter, from an array field. It goes with the value through a name, a row, an element and an `if`.
+`nb_index_due` in `main.mind` asks it for each access. A name and a row keep their length: another one is refused
+(`lane.source.index`), and so is an access whose length is not known, such as a slice or rows of two lengths.
+Programs: `testdata/native_index_nested`.
+
 ## The lexer and the parser
 
 Their parts, with `nb_lex_scan.mind`, and the trim of the std text are in
