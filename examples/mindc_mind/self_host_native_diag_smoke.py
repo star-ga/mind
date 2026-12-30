@@ -328,7 +328,7 @@ def string_fail_path(direct: pathlib.Path) -> int:
                 and "in the std region" not in err, repr((rc, art is not None, err)))
         rc, err, art = build_native(TILDE)
         row("tilde: generic text, not a string key", rc == 3 and art is None and GENERIC in err
-            and "lane.string" not in err and "--backend" not in err, repr((rc, err)))
+            and "lane.string" not in err and "Select the MLIR backend with `--backend mlir`" in err, repr((rc, err)))
         rc, err, art = build_native(LEAD_CAP)
         want = HEAD + "lane.string.cap)" + CAP_WHERE + TAIL
         row("leading newline: mindc build counts the blank line", rc == 3 and art is None and want in err,
