@@ -41,7 +41,11 @@ fn bl_go(g: i64, s: i64, q: i64) -> i64 {
     let mut i: i64 = 0;
     while i < bl_words() {
         let old: i64 = bl_get(to, i);
-        let now: i64 = if first + (i == 145) as i64 + (i == 210) as i64 > 0 { bl_get(s, i) } else { old | bl_get(s, i) };
+        let now: i64 = if first + (i == 145) as i64 + (i == 210) as i64 > 0 {
+            bl_get(s, i)
+        } else {
+            old | bl_get(s, i)
+        };
         if now != old {
             let _n: i64 = bl_set(to, i, now) + bl_set(g, 3, 1);
         }
@@ -126,7 +130,7 @@ fn bl_model(m: i64, code: i64, len: i64, q: i64, o: i64) -> i64 {
     let mut r: i64 = 0;
     while r < 33 {
         if (r != 4) as i64 * (r != 5) as i64 == 1 {
-            __mind_store_i64(m + r * 8, bl_term(t, r, q));
+            __mind_store_i64(m + r * 8, bl_term(t, r, q))
         }
         r = r + 1;
     }
@@ -138,7 +142,11 @@ fn bl_model(m: i64, code: i64, len: i64, q: i64, o: i64) -> i64 {
     }
     let count: i64 = __mind_load_i64(m + 792);
     let _o: i64 = bl_set(o, 33, count) + bl_set(o, 35, __mind_load_i64(m + 1024));
-    let _l: i64 = bl_set(o, 34, if count > 0 { __mind_load_i64(m + 792 + count * 8) } else { 0 });
+    let _l: i64 = bl_set(o, 34, if count > 0 {
+        __mind_load_i64(m + 792 + count * 8)
+    } else {
+        0
+    });
     (n == len) as i64 * (__mind_load_i64(t + 16) == 0) as i64
 }
 fn bl_term(t: i64, r: i64, q: i64) -> i64 {

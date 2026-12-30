@@ -114,7 +114,7 @@ fn bl_modrm(g: i64, p: i64) -> i64 {
     if (mode == 0) as i64 * (base == 5) as i64 == 1 {
         return bl_stop(g);
     }
-    let n: i64 = if mode == 1 { 1 } else { (mode == 2) as i64 * 4 };
+    let n: i64 = (mode == 1) as i64 + (mode == 2) as i64 * 4;
     if n > 0 {
         let _d: i64 = bl_set(g, 14, bl_int(g, q, n));
     }
@@ -275,7 +275,7 @@ fn bl_movups(g: i64, s: i64, op: i64) -> i64 {
         return bl_stop(g);
     }
     if bl_get(g, 12) != 4 {
-        return bl_plain(g, s, if op == 16 { 22 } else { 25 });
+        return bl_plain(g, s, 22 + 3 * (op - 16));
     }
     let w: i64 = bl_stack(g, s, bl_get(g, 14), 16);
     if (w == 0) as i64 + (bl_get(g, 13) >= 0) as i64 != 0 {
@@ -284,7 +284,11 @@ fn bl_movups(g: i64, s: i64, op: i64) -> i64 {
     let x: i64 = bl_word(16 + bl_get(g, 10));
     let mut l: i64 = 0;
     while l < 8 {
-        let _m: i64 = if op == 16 { bl_set(s, x + l, bl_get(s, w + l)) } else { bl_set(s, w + l, bl_get(s, x + l)) };
+        let _m: i64 = if op == 16 {
+            bl_set(s, x + l, bl_get(s, w + l))
+        } else {
+            bl_set(s, w + l, bl_get(s, x + l))
+        };
         l = l + 1;
     }
     0
@@ -292,7 +296,11 @@ fn bl_movups(g: i64, s: i64, op: i64) -> i64 {
 // pinsrw: one lane of an xmm.
 fn bl_lane(g: i64, s: i64) -> i64 {
     let l: i64 = bl_byte(g, bl_get(g, 15)) & 7;
-    let _p: i64 = if bl_get(g, 11) >= 0 { bl_read(g, s, bl_get(g, 11), 8) } else { bl_address(g, s) + bl_set(g, 5, bl_get(g, 5) | bl_load()) };
+    let _p: i64 = if bl_get(g, 11) >= 0 {
+        bl_read(g, s, bl_get(g, 11), 8)
+    } else {
+        bl_address(g, s) + bl_set(g, 5, bl_get(g, 5) | bl_load())
+    };
     bl_set(s, bl_word(16 + bl_get(g, 10)) + l, bl_other())
 }
 
