@@ -1,4 +1,5 @@
 # name	class	row	source (\n = newline), as strlit_twin_pins.tsv
+# w10_main_param, n28_let_string_int: byte rows as in 0.10.8, since a parameter of `fn main` and a number in a `String` that nothing reads are warnings; release 0.11 refuses them.
 # r10_i_let_13_ctl, r10_i_ret_13_ctl, r10_v_let_7_ctl, r10_v_ret_7_ctl: byte rows as in 0.10.8, since E2408 is a warning again; release 0.11 refuses them.
 s01_const_ident_value	byte	TWIN-STRLIT-TY	const N: i64 = 3;\nconst K: i64 = N;\nfn main() -> i64 { let s = "a"; return K; }\n
 s02_const_string_from_const	refuse	TWIN-STRLIT-TY	const A: String = "a";\nconst B: String = A;\nfn main() -> i64 { let t: String = B; return 0; }\n
@@ -78,7 +79,7 @@ w06_const_float_val	reject	TWIN-TC-REJECT	const K: i64 = 1.5;\nfn main() -> i64 
 w07_const_name_is_fn	byte	BYTE	const f: i64 = 1;\nfn f() -> i64 { return 2; }\nfn main() -> i64 { let s = "a"; return f(); }\n
 w08_dup_fn	emitrej	TWIN-TC-REJECT	fn f() -> i64 { return 1; }\nfn f() -> i64 { return 2; }\nfn main() -> i64 { let s = "a"; return f(); }\n
 w09_recursion	byte	BYTE	fn f(n: i64) -> i64 { if n < 1 { return 0; } return f(n - 1); }\nfn main() -> i64 { let s = "a"; return f(3); }\n
-w10_main_param	emitrej	TWIN-TC-REJECT	fn main(a: i64) -> i64 { let s = "a"; return a; }\n
+w10_main_param	byte	BYTE	fn main(a: i64) -> i64 { let s = "a"; return a; }\n
 w10_main_args	byte	BYTE	fn main(argc: i64, argv: i64) -> i64 { let s = "a"; return argc; }\n
 w11_two_main	emitrej	TWIN-TC-REJECT	fn main() -> i64 { return 1; }\nfn main() -> i64 { let s = "a"; return 2; }\n
 w12_unit_fn_empty	refuse	TWIN-STRLIT-FORM	fn p() { }\nfn main() -> i64 { let s = "a"; p(); return 0; }\n
@@ -330,7 +331,7 @@ n23_param_tab_type	byte	BYTE	fn f(x:\x09i64\x09) -> i64 { return x; }\nfn main()
 n24_param_string_lc	refuse	TWIN-STRLIT-TY	fn f(x: string) -> i64 { return 0; }\nfn main() -> i64 { return f("a"); }\n
 n25_param_ref_str	refuse	TWIN-STRLIT-TY	fn f(x: &str) -> i64 { return 0; }\nfn main() -> i64 { return f("a"); }\n
 n26_param_str	refuse	TWIN-STRLIT-TY	fn f(x: str) -> i64 { return 0; }\nfn main() -> i64 { return f("a"); }\n
-n28_let_string_int	emitrej	TWIN-TC-REJECT	fn main() -> i64 { let s: String = 5; return 0; }\nfn g() -> i64 { let t = "a"; return 0; }\n
+n28_let_string_int	byte	BYTE	fn main() -> i64 { let s: String = 5; return 0; }\nfn g() -> i64 { let t = "a"; return 0; }\n
 n28_let_string_zero	byte	BYTE	fn main() -> i64 { let s: String = 0; return 0; }\nfn g() -> i64 { let t = "a"; return 0; }\n
 n29_let_i64_lit	emitrej	TWIN-TC-REJECT	fn main() -> i64 { let s: i64 = "a"; return s; }\n
 n30_arg_lit_to_i64	byte	BYTE	fn g(x: i64) -> i64 { return x; }\nfn main() -> i64 { return g("a"); }\n
