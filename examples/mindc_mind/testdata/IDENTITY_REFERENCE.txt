@@ -1,6 +1,6 @@
 # The reference of the step "String identity" (native_lane_value_shapes_smoke.py --identity-vs release): the native seed of
 # release 0.10.9. This step shows what changed since release 0.10.9; what changed up to it stands in IDENTITY_CROSSING.tsv.
 # The next line is set in the last commit before the tag: the commit, and the SHA-256 of testdata/selfhost_loop/stage1.elf in it.
-edee7e37da1433e2f253fa202e7e94bbf2d33b99 2f4387a0699ffdc2cf65a1d926ab04ee168cfa50e8acc4ad4e169aa092ab0b1d
+d4973eafe0983fc6e59cc5d977ca06a4799f9014 8d74cb53534e3015726f0a0b4d6a737ef4a6483e74c3a49d7bf91a3e06349d79
 # The floors: programs tried, programs that both compilers built and that were compared. They only go up.
 1365 928
