@@ -7,7 +7,7 @@
 // alone, and b the byte at A, A + 1 and A + 2, where A goes up by a literal C with the key. The questions are those of
 // nb_table_find.mind. The table then has two ways:
 //
-//     if f >= 0.0 & f <= 1 - 2^-20 & k <= H { the block (A with k, C, the entry k, H - k + 1, f) }
+//     if f >= 0.0 && f <= 1 - 2^-20 && k <= H { the block (A with k, C, the entry k, H - k + 1, f) }
 //     else { the loop as before }
 //
 // A NaN, a factor of 1 and one below 0 take the loop. Both ways write the same four bytes for each key from k to H, the
@@ -20,6 +20,7 @@ import nb_loop_apart;
 import nb_loop_fill_forms;
 import nb_loop_fill_node;
 import nb_loop_fill_value;
+import nb_opt_cols_jump;
 import nb_opt_cols_node;
 import nb_opt_cols_rows;
 import nb_opt_licm_facts;
@@ -82,7 +83,7 @@ pub fn nbcx_address(g: i64, lx: i64, v: i64, k: i64) -> i64 {
 }
 
 // The block for the table, or 0 when the colours have another form. Names: 11 k, 12 H, 13 the table.
-pub fn nbcx_block(g: i64, test: i64) -> i64 {
+pub fn nbcx_block(g: i64, test: i64, at: i64) -> i64 {
     let lx: i64 = nbcx_rows(g);
     if lx == 0 {
         return 0;
@@ -110,10 +111,10 @@ pub fn nbcx_block(g: i64, test: i64) -> i64 {
         j = j + 1;
     }
     let f: i64 = nbcn_copy(g, __mind_load_i64(first + 16));
-    let low: i64 = nbfn_bin(op_ge(), f, nbfn_call(nbcn_tx(g), 2, 18, nbfn_int(0), 0));
-    let high: i64 = nbfn_bin(op_le(), f, nbfn_call(nbcn_tx(g), 2, 18, nbfn_int(4607182410210082816), 0));
+    let low: i64 = nbfn_bin(op_ge(), f, nbcz_zero(nbl_f(g, 2)));
+    let high: i64 = nbfn_bin(op_le(), f, nbcz_below_one(nbl_f(g, 2)));
     let some: i64 = nbfn_bin(op_le(), k, nbcn_name(g, 12));
-    __mind_store_i64(test, nbfn_bin(op_bitand(), nbfn_bin(op_bitand(), low, high), some));
+    __mind_store_i64(test, nbcz_both(at, nbcz_both(at, low, high), some));
     let l: i64 = nbfn_list(5);
     let _a: i64 = nbfn_add(l, nbcn_copy(g, from)) + nbfn_add(l, nbfn_int(step));
     let _e: i64 = nbfn_add(l, nbcn_sum(nbcn_name(g, 13), nbfn_bin(op_mul(), k, nbfn_int(4))));
@@ -128,7 +129,7 @@ pub fn nbcx_block(g: i64, test: i64) -> i64 {
 // The statement that fills the table: the loop w, or both ways.
 pub fn nbcx_ways(g: i64, w: i64, at: i64) -> i64 {
     let test: i64 = __mind_alloc(8);
-    let block: i64 = nbcx_block(g, test);
+    let block: i64 = nbcx_block(g, test, at);
     if block == 0 {
         return w;
     }

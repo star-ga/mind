@@ -9,6 +9,7 @@
 import nb_loop_fill_node;
 import nb_loop_fill_pure;
 import nb_loop_fill_ranges;
+import nb_opt_cols_check_once;
 import nb_opt_cols_check_tree;
 import nb_opt_cols_check_type;
 import nb_opt_licm_scan;
@@ -77,6 +78,9 @@ pub fn nbcv_parts(cv: i64, c0: i64, l: i64) -> i64 {
     if nbcv_lit(cv, c) == 1 {
         return 1;
     }
+    if nbfc_is(c, 16) == 1 {
+        return nbcp_both(cv, c, l);
+    }
     let q1: i64 = nbfn_len(l) >= __mind_load_i64(l) || nbcv_yes_no(c) == 0;
     if q1 == 1 {
         return 0;
@@ -126,7 +130,7 @@ pub fn nbcv_not_below(cv: i64, x: i64) -> i64 {
     if nbfc_is(x, 24) == 1 {
         return 1;
     }
-    nbfp_same_word(nbcv_whole_f64(cv, nbcv_right(cv, nbcv_g(cv, 17), 9, x)), 0)
+    nbfp_same_word(nbcp_real(cv, nbcv_right(cv, nbcv_g(cv, 17), 9, x)), 0)
 }
 
 // ---- the position, as the rows as written move it ----

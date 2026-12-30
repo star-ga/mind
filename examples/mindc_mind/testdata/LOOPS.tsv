@@ -90,4 +90,6 @@ native_stop	1	    c = nb_le(c, 0 - 5710510117649069441, 8);	    c = nb_le(c, 0 -
 native_cols_once	off	(flags & nbo_flag_full()) * (nbo_pass_mask() & 64) == 0	(flags & nbo_flag_full()) * 0 == 0	
 native_cols_once	1	return nbcz_ask(buf, out, nbsd_g(cx, 12)) + nbcz_ask(buf, nbsd_g(cx, 21), nbsd_g(cx, 6));	return nbcz_ask(buf, nbsd_g(cx, 21), nbsd_g(cx, 6));	yes_row_above_range
 native_cols_once	1	    nbcv_verdict(buf, node, made, ordered, n_fns, nbo_user_lo(flags), first, end, srt)\n	    made\n	
+native_cols_once	1	nbcz_tests(nbl_f(g, 2), at, nbfn_bin(op_ge(), t, nbfn_int(0)), real)	nbcz_tests(nbl_f(g, 2), at, nbfn_bin(op_ge(), t, nbfn_int(0)), nbsd_list())	yes_signs_that_draw
+native_cols_once	1	nbfn_bin(op_le(), f, nbcz_below_one(nbl_f(g, 2)))	nbfn_bin(op_le(), f, nbcz_literal(nbl_f(g, 2), 3485233, 0, 0, 3))	yes_bright
 native_cols_once	2	let mine: i64 = if nbl_f(r, 1) == 1 {\n        y\n    } else {\n        end\n    };	let mine: i64 = if nbl_f(r, 1) == 1 {\n        end\n    } else {\n        y\n    };	yes_plain

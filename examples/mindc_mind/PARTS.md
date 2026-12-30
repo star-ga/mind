@@ -703,6 +703,8 @@ line every program builds to the same bytes as before the parts existed.
   the pair or not at all: the limits of the counter of the columns, two of the four limits of the ends of the rows, the
   first cell, and the farther one of two limits of a name. `nb_opt_cols_check_once.mind`: the second reading derives each of
   these facts again from the tests that stand in the new tree, with no function of the rule.
+- `nb_opt_cols_jump.mind`: the tests of a column and of its table as `if A { B } else { 0 }`, the form of `&&`, so that each one
+  is a jump of its own, and their constants as literals. The second reading of both: `nbcp_both`, `nbcp_real`.
 - The programs of the rules for loops stand in `testdata/native_row_test`, `native_loop_fill`,
   `native_loop_keep`, `native_loop_ahead`, `native_loop_turn` and `native_print`.
   `native_loop_keep`, `native_loop_ahead` and `native_cols_once`.

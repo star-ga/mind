@@ -8,6 +8,7 @@
 import nb_ast;
 import nb_frame_array_block;
 import nb_loop_fill_node;
+import nb_opt_cols_jump;
 import nb_opt_cols_kernel;
 import nb_opt_cols_make;
 import nb_opt_cols_node;
@@ -163,7 +164,7 @@ pub fn nbcm_wait(g: i64, l: i64, at: i64) -> i64 {
     t = nbfn_bin(op_bitor(), t, nbfn_bin(op_sub(), nbfn_int(one - 1048577), nbcn_name(g, 10)));
     t = nbfn_bin(op_bitor(), t, nbfn_bin(op_sub(), nbfn_bin(op_shr(), nbfn_bin(op_sub(), nbcn_name(g, 14), nbfn_int(64)), nbfn_int(40)), nbcn_name(g, 12)));
     t = nbfn_bin(op_bitor(), t, nbfn_bin(op_sub(), nbfn_int(nbl_f(g, 5) - 1), nbcn_name(g, 12)));
-    nbcm_add(l, nbsd_if(at, nbfn_bin(op_bitand(), nbfn_bin(op_ge(), t, nbfn_int(0)), nbsd_all_of(real)), go, 0))
+    nbcm_add(l, nbsd_if(at, nbcz_tests(nbl_f(g, 2), at, nbfn_bin(op_ge(), t, nbfn_int(0)), real), go, 0))
 }
 
 // ---- the pair ----

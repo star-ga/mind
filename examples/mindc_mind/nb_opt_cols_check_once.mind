@@ -15,12 +15,16 @@
 //     end - y - lo >= 0 and hi - (end - y) >= 0:  the 64 bits of end - y are a number n in lo .. hi.
 //   The true end - y lies in U + c - 2 * M .. U + c, and n - 2^64 <= U + c - 2^64 is below that, so end - y = n.
 //   So y = end - n <= U - lo and end = y + n >= lo - c: `U - y` and `end + c` are facts, too.
+// TWO TESTS. `if A { B } else { 0 }` with tests A and B that cannot stop says A and B.
 // NO MINUS. A sum of products of names, no name and no factor below 0, is not below 0.
 // PART RULE: intrinsics and other parts only.
 
+import nb_float_lit2;
 import nb_loop_fill_node;
+import nb_loop_fill_pure;
 import nb_loop_fill_ranges;
 import nb_opt_cols_check_facts;
+import nb_opt_cols_check_key;
 import nb_opt_cols_check_tree;
 import nb_opt_licm_scan;
 
@@ -158,4 +162,55 @@ pub fn nbcp_no_minus(cv: i64, p: i64, kind: i64) -> i64 {
         q1 = i < nbfp_len(p) && ok == 1;
     }
     ok
+}
+
+// ---- the form of the tests ----
+// The one node of the block b, or 0.
+pub fn nbcp_only(b: i64) -> i64 {
+    if nbfc_is(b, 10) == 0 {
+        return 0;
+    }
+    if nblc_f(b, 6) != 1 {
+        return 0;
+    }
+    nbfc_stmt(b, 0)
+}
+
+// The parts of A and of B in `if A { B } else { 0 }` go to l. 1 = each one is a calm yes or no.
+pub fn nbcp_both(cv: i64, c: i64, l: i64) -> i64 {
+    let b: i64 = nbcp_only(nblc_f(c, 4));
+    let none: i64 = nbcp_only(nblc_f(c, 5));
+    let q1: i64 = b == 0 || none == 0;
+    if q1 == 1 {
+        return 0;
+    }
+    if nbcv_lit(cv, none) != 0 {
+        return 0;
+    }
+    nbcv_parts(cv, nblc_f(c, 3), l) * nbcv_parts(cv, b, l)
+}
+
+// The bits of an f64 literal as the lowering reads its text, 0 for `0 as f64`, else -1.
+pub fn nbcp_real(cv: i64, e0: i64) -> i64 {
+    let e: i64 = nbfp_skip(e0);
+    if nbfc_is(e, 24) == 0 {
+        return if nbcv_whole_f64(cv, e) == 0 { 0 } else { 0 - 1 };
+    }
+    let buf: i64 = nbcv_g(cv, 1);
+    if nb_float_lit_ok(buf, nblc_f(e, 1), nblc_f(e, 2)) == 0 {
+        return 0 - 1;
+    }
+    nb_float_lit_bits(buf, nblc_f(e, 1), nblc_f(e, 2))
+}
+
+// 1 iff the test of the table says `f >= 0.0`, `f <= 1 - 2^-20` and the test `some`, and nothing else.
+pub fn nbcp_fills(cv: i64, c: i64, f: i64, some: i64) -> i64 {
+    let l: i64 = nbfn_list(8);
+    let q1: i64 = nbcv_parts(cv, c, l) == 0 || nbfn_len(l) != 3;
+    if q1 == 1 {
+        return 0;
+    }
+    let low: i64 = nbfp_same_word(nbcp_real(cv, nbcv_right(cv, l, 9, f)), 0);
+    let high: i64 = nbfp_same_word(nbcp_real(cv, nbcv_right(cv, l, 8, f)), 4607182410210082816);
+    low * high * nbcv_holds(cv, l, some)
 }

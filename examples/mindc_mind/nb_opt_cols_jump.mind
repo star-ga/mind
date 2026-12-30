@@ -1,0 +1,73 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Neighbour columns on their colour tables, part 9: the form of the tests of a column.
+//   `A & B` of two comparisons writes both answers as numbers, joins them and compares the result. The parser writes
+//   `A && B` as `if A { B } else { 0 }`, and the condition of an `if` in that form has one jump for each test
+//   (nb_opt_cond.mind). No test of a column can stop or change anything, so both say the same.
+//   `0 as f64` calculates its number in each column, and so does the call that reads an f64 from its bits. A
+//   literal is a constant. Its text stands outside of the source, as that of a hidden name.
+// The second reading is in nb_opt_cols_check_once.mind (nbcp_both, nbcp_real).
+// PART RULE: intrinsics, std and other parts only.
+
+import nb_ast;
+import nb_loop_fill_node;
+import nb_opt_licm_facts;
+import nb_opt_side_node;
+import nb_opt_side_node2;
+
+// A literal whose text is the `len` bytes of the words a, b and c.
+pub fn nbcz_literal(buf: i64, a: i64, b: i64, c: i64, len: i64) -> i64 {
+    let t: i64 = __mind_alloc(32);
+    let _w: i64 = nbfn_word3(t, a, b, c);
+    __mind_store_i64(t + 24, 0);
+    let n: i64 = nbfn_new(ast_float_lit(), 0, 0, 0, 0);
+    __mind_store_i64(n + 8, t - buf);
+    __mind_store_i64(n + 16, t - buf + len);
+    n
+}
+
+// `0.0`
+pub fn nbcz_zero(buf: i64) -> i64 {
+    nbcz_literal(buf, 3157552, 0, 0, 3)
+}
+
+// `0.99999904632568359375`, all digits of 1 - 2^-20
+pub fn nbcz_below_one(buf: i64) -> i64 {
+    nbcz_literal(buf, 4123389851770367536, 4050483404590167088, 58511198860595, 22)
+}
+
+// `if a { b } else { 0 }`: a and b, tests that cannot stop.
+pub fn nbcz_both(at: i64, a: i64, b: i64) -> i64 {
+    let yes: i64 = nbsd_list();
+    let no: i64 = nbsd_list();
+    let _l: i64 = nbsd_add(yes, b) + nbsd_add(no, nbfn_int(0));
+    nbsd_if(at, a, yes, no)
+}
+
+// The test t of an f64, `x >= 0 as f64` with the literal.
+pub fn nbcz_plain(buf: i64, t: i64) -> i64 {
+    let z: i64 = nbl_f(t, 4);
+    if nbsd_is(z, ast_cast()) == 0 {
+        return t;
+    }
+    if nbsd_is(nbl_f(z, 3), ast_int_lit()) == 0 {
+        return t;
+    }
+    if nbsd_val(buf, nbl_f(z, 3)) != 0 {
+        return t;
+    }
+    nbl_with(t, 4, nbcz_zero(buf))
+}
+
+// The test `whole` of the numbers, and behind it each test of an f64 of the list.
+pub fn nbcz_tests(buf: i64, at: i64, whole: i64, real: i64) -> i64 {
+    let mut t: i64 = whole;
+    let mut i: i64 = 0;
+    while i < nbsd_len(real) {
+        t = nbcz_both(at, t, nbcz_plain(buf, nbsd_at(real, i)));
+        i = i + 1;
+    }
+    t
+}
