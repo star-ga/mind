@@ -39,19 +39,13 @@
 //!
 //! The `mindc-cache-v4\n` prefix is the **cache format version**. Bumping it
 //! globally invalidates all on-disk cache entries (intentional for breaking
-//! changes to lowering or codegen output format). It was bumped v1->v2 when the
-//! compiler key gained the binary-identity fingerprint (issue #96): a version
-//! string alone (`CARGO_PKG_VERSION`) does not change between dev rebuilds of
-//! `mindc` at the same version, so a cache keyed only on it silently served a
-//! stale `.so` after a compiler change.
+//! changes to lowering or codegen output format).
 //!
 //! `compiler=<version>+<binary-identity>` invalidates per mindc release AND per
 //! rebuilt `mindc` binary: the fingerprint is the content of the running
 //! compiler -- see [`compiler_identity_string`] -- so the key changes with each
-//! byte even when `CARGO_PKG_VERSION` is unchanged. The toolchain binaries
-//! (`clang` / `mlir-opt` / `mlir-translate`) contribute their own identity via
-//! labelled `toolchain=...` dep-hash entries, so a toolchain swap also
-//! invalidates the cache.
+//! byte even when `CARGO_PKG_VERSION` is unchanged. The tools (`clang`, `mlir-opt`,
+//! `mlir-translate`) are in it by labelled `toolchain=...` dep-hash entries.
 //!
 //! ## Concurrency
 //!
@@ -74,6 +68,7 @@ mod cache_auth;
 mod cache_integrity;
 mod clean;
 mod compiler_identity;
+mod kept_warnings;
 mod key;
 mod manifest;
 #[cfg(feature = "std-surface")]
@@ -97,6 +92,7 @@ pub use clean::{clean_all_caches, clean_cache};
 pub use compiler_identity::compiler_identity_string;
 #[cfg(feature = "std-surface")]
 pub(crate) use compiler_identity::running_content;
+pub use kept_warnings::KeptWarnings;
 pub use key::{module_cache_key, module_cache_key_material};
 pub(super) use manifest::update_manifest;
 pub use manifest::{BuildManifest, manifest_path};
@@ -141,7 +137,6 @@ pub fn meta_path(cache_root: &Path, key: &str) -> PathBuf {
 // ---------------------------------------------------------------------------
 
 /// JSON sidecar written next to each cached object.
-///
 /// Contains enough context to explain a cache hit in `--verbose` mode and to
 /// let `mindc clean --cache` reason about what it is removing.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -166,6 +161,9 @@ pub struct ObjectMeta {
     pub dep_hashes: Vec<String>,
     /// Exact canonical inventory produced while deriving `cache_key`.
     pub input_inventory: CacheInputInventory,
+    /// What the build warned of. A build without a warning writes no such field.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub warnings: Option<KeptWarnings>,
 }
 
 // ---------------------------------------------------------------------------
@@ -176,16 +174,19 @@ pub struct ObjectMeta {
 #[derive(Debug)]
 pub enum CacheProbe {
     /// Cache hit: these bytes were read once and verified against the sidecar.
-    Hit { key: String, object_bytes: Vec<u8> },
+    Hit {
+        key: String,
+        object_bytes: Vec<u8>,
+        warnings: Option<KeptWarnings>,
+    },
     /// Cache miss: nothing in cache for this key.
     Miss { key: String },
 }
 
 /// Probe the object cache for a module.
 ///
-/// Returns `Hit` only after parsing the sidecar and verifying its key, input inventory against
-/// freshly derived `material`, artifact length, and artifact digest. The returned bytes are the
-/// bytes that were verified, closing a check-then-reopen race at restore time.
+/// Returns `Hit` only after verifying the key, the input inventory against freshly derived
+/// `material`, and length and digest of the artifact. The returned bytes are the verified ones.
 pub fn probe(cache_root: &Path, material: &CacheKeyMaterial) -> CacheProbe {
     let key = material.key();
     let miss = || CacheProbe::Miss {
@@ -212,11 +213,11 @@ pub fn probe(cache_root: &Path, material: &CacheKeyMaterial) -> CacheProbe {
     CacheProbe::Hit {
         key: key.to_string(),
         object_bytes,
+        warnings: stored.into_warnings(),
     }
 }
 
 /// Write a compiled object and its sidecar metadata into the cache.
-///
 /// Uses atomic rename to avoid partial writes observed by concurrent processes.
 pub fn write_object(
     cache_root: &Path,
@@ -258,9 +259,7 @@ pub(crate) fn restore_object(dest: &Path, object_bytes: &[u8]) -> Result<()> {
     atomic_write(dest, object_bytes)
 }
 
-// ---------------------------------------------------------------------------
 // Cache invalidation result (per-module build decision)
-// ---------------------------------------------------------------------------
 
 /// The decision made for one module during a build.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -509,6 +508,7 @@ mod tests {
             compiler_fingerprint: "/x|1|2|0.6.8".to_string(),
             dep_hashes: vec![],
             input_inventory: material.input_inventory.clone(),
+            warnings: None,
         };
         write_object(tmp.path(), &material, b"\x7fELF", &meta).unwrap();
         assert!(matches!(

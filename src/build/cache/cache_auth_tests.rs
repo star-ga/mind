@@ -31,6 +31,7 @@ fn populated() -> (tempfile::TempDir, super::CacheKeyMaterial) {
         compiler_fingerprint: "/mindc|1|2|0.10.6".to_string(),
         dep_hashes: vec![],
         input_inventory: material.input_inventory.clone(),
+        warnings: None,
     };
     write_object(tmp.path(), &material, b"\x7fELF honest", &meta).unwrap();
     (tmp, material)

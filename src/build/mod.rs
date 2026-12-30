@@ -55,6 +55,7 @@ use project_transaction::{
 };
 use source_key::compile_cache_material_from_snapshots as cache_material_from;
 
+use crate::diagnostics::build_warnings;
 use crate::project::{
     BuildTarget, EmitKind, OptimizeLevel, build_input_snapshot::BuildInputSnapshot,
     build_project_locked_with_snapshot as build_snapshot,
@@ -367,7 +368,8 @@ pub fn run_build(opts: &BuildOpts) -> Result<BuildOutput, BuildError> {
             CacheProbe::Hit {
                 ref key,
                 ref object_bytes,
-            } => {
+                ref warnings,
+            } if warnings.as_ref().is_none_or(|w| w.fits(&project_root)) => {
                 // Every hit is named: the artifact did not come from a compile.
                 eprintln!("   [CACHE HIT] {} ({})", entry_path.display(), &key[..8]);
                 // Restore the bytes that probe already verified.
@@ -378,7 +380,7 @@ pub fn run_build(opts: &BuildOpts) -> Result<BuildOutput, BuildError> {
                     }
                     BuildDecision::CacheMiss
                 } else {
-                    // Update manifest.
+                    warnings.iter().for_each(cache::KeptWarnings::say);
                     update_manifest(&c_root, &entry_rel, key, opts.verbose);
 
                     let final_path = match eff_emit {
@@ -386,10 +388,7 @@ pub fn run_build(opts: &BuildOpts) -> Result<BuildOutput, BuildError> {
                         EmitKind::Object => ensure_object_extension(artifact_path),
                         EmitKind::Binary => artifact_path,
                     };
-                    // A cached artifact is restored by copying bytes out of the
-                    // cache store (0644); a `binary` must be executable to run,
-                    // so re-assert the executable bit on the warm-cache path.
-                    // The cold link path already yields a `+x` file from `cc`.
+                    // The bytes come out of the cache store (0644), and a program must run.
                     ensure_executable_if_binary(&final_path, eff_emit);
                     let byte_count = fs::metadata(&final_path).map(|m| m.len()).unwrap_or(0);
                     return Ok(BuildOutput {
@@ -401,7 +400,7 @@ pub fn run_build(opts: &BuildOpts) -> Result<BuildOutput, BuildError> {
                     });
                 }
             }
-            CacheProbe::Miss { .. } => BuildDecision::CacheMiss,
+            _ => BuildDecision::CacheMiss,
         },
         _ => BuildDecision::CacheMiss,
     };
@@ -461,7 +460,7 @@ pub fn run_build(opts: &BuildOpts) -> Result<BuildOutput, BuildError> {
         None
     };
 
-    let warned = crate::diagnostics::build_warnings::given();
+    let before = build_warnings::mark();
     let build_result = build_snapshot(
         &legacy_opts,
         &build_lock,
@@ -504,10 +503,10 @@ pub fn run_build(opts: &BuildOpts) -> Result<BuildOutput, BuildError> {
     // re-assert it for `binary` so the fresh artifact is directly runnable.
     ensure_executable_if_binary(&final_path, eff_emit);
 
-    // Phase F — write compiled artifact to cache (also with --no-cache), but never after a warning
-    // about the program: with no object the next build compiles again and says it again.
-    let quiet = crate::diagnostics::build_warnings::given() == warned;
-    if let Some(cache_material) = cache_material.as_ref().filter(|_| quiet) {
+    // Write the artifact to the cache, also with --no-cache, with the words of each warning. Where
+    // those of one are missing the next build compiles again and says it again.
+    let said = build_warnings::said_since(&before);
+    if let Some((cache_material, said)) = cache_material.as_ref().zip(said) {
         if final_path.exists() {
             if let Ok(artifact_bytes) = fs::read(&final_path) {
                 // Cache material exists only when the compiler identity probed
@@ -522,6 +521,7 @@ pub fn run_build(opts: &BuildOpts) -> Result<BuildOutput, BuildError> {
                     compiler_fingerprint: identity,
                     dep_hashes: cache_material.input_inventory.dependencies.clone(),
                     input_inventory: cache_material.input_inventory.clone(),
+                    warnings: cache::KeptWarnings::of(said, &project_root),
                 };
                 // Best-effort: cache write failure does not fail the build.
                 let _ = write_object(&c_root, cache_material, &artifact_bytes, &meta);

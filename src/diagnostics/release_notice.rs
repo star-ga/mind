@@ -15,7 +15,10 @@ pub(crate) fn warn(area: &str, code: &str, what: &str) {
     static SEEN: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
     let text = line(area, code, what);
     let mut seen = SEEN.lock().unwrap_or_else(|e| e.into_inner());
-    if !seen.contains(&text) {
+    if seen.contains(&text) {
+        super::build_warnings::note();
+        super::build_warnings::again(&format!("{text}\n"));
+    } else {
         super::build_warnings::say(&text);
         seen.insert(text);
     }
