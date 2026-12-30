@@ -576,7 +576,7 @@ fn build_natively(paths: &[String], out_path: &str, req: &NativeRequest, governe
         let ran = early.take().and_then(|early| early.take(&image));
         ran.unwrap_or_else(|| outcome::run_compiler(&image, layout.is_some()))
     };
-    let compile = |std: &[Vec<u8>]| reach.compile(std, &run);
+    let compile = |std: &[Vec<u8>]| reach.compile(std, run);
     let std_texts: &[Vec<u8>] = if omit_seed { &[] } else { &std_sources };
     let program = (&leveled[..], &merged_ast);
     let ((run, elf), early) = oracle_note::beside(std_texts, program, own, compile, outcome::note);
