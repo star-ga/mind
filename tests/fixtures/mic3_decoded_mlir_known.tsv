@@ -1,4 +1,19 @@
 # Modules whose MLIR text from the decoded bytes differs from the text of the live module: path, tab, reason. With the function types of the source the texts are equal. A new program with such a type needs a row, and the test proves the reason of each row.
 examples/detmath_kat/main.mind	the type f64 of a parameter or a result is not in the bytes
+examples/mindc_mind/testdata/native_record_rows/std_open_places.mind	the type f64 of a parameter of an imported function (`string_from_f64_places`) is not in the bytes
+std/detmath.mind	the type f64 of the result of an imported function (`canonical_qnan`) is not in the bytes
+std/detmath_arc.mind	the type f64 of the result of an imported function (`canonical_qnan`) is not in the bytes
+std/detmath_circle.mind	the type f64 of a parameter and of the result of an imported function (`detmath_part_next`) is not in the bytes
+std/detmath_exp.mind	the type f64 of the result of an imported function (`canonical_qnan`) is not in the bytes
+std/detmath_hypot.mind	the type f64 of the result of an imported function (`canonical_qnan`) is not in the bytes
+std/detmath_power.mind	the type f64 of the result of an imported function (`canonical_qnan`) is not in the bytes
+std/detmath_power_rows.mind	the type f64 of the result of an imported function (`detmath_part_row_round`) is not in the bytes
+std/detmath_sine.mind	the type f64 of the result of an imported function (`canonical_qnan`) is not in the bytes
+std/detmath_whole.mind	the type f64 of the result of an imported function (`canonical_qnan`) is not in the bytes
+tests/fixtures/string_f64_places.mind	the type f64 of a parameter of an imported function (`string_from_f64_places`) is not in the bytes
 tests/fixtures/string_text_limits.mind	the type f64 of a parameter of an imported function (`string_from_f64`) is not in the bytes
+tests/std_detmath_tables/ends.mind	the type f64 of a parameter and of the result of an imported function (`acos`) is not in the bytes
+tests/std_detmath_tables/hash.mind	the type f64 of a parameter and of the result of an imported function (`acos`) is not in the bytes
+tests/std_detmath_tables/memory.mind	the type f64 of a parameter and of the result of an imported function (`atan2`) is not in the bytes
+tests/std_detmath_tables/middles.mind	the type f64 of a parameter and of the result of an imported function (`acos`) is not in the bytes
 tests/std_format/toml_float_value.mind	the type f64 of the result of an imported function (`tv_float_value`) is not in the bytes

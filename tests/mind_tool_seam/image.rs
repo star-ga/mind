@@ -118,24 +118,6 @@ const STREAMS: &[u16] = &[0, 1, 17, 18, 60, 231];
 /// The one call that the bounded allocator adds: madvise, which gives arena pages back.
 const ARENA: &[u16] = &[28];
 
-/// The end of the reservation of the arena: `r8 = -1`, `r9 = 0`, then `mmap`. A call of the
-/// intrinsic loads its arguments in another way.
-const ARENA_TAIL: &[u8] = &[
-    0x49, 0xc7, 0xc0, 0xff, 0xff, 0xff, 0xff, 0x45, 0x31, 0xc9, 0xb8, 9, 0, 0, 0,
-];
-
-/// What stands before it: `edx = 3` (read and write), `r10d = 0x100022` (private memory).
-const ARENA_PROTECTION: &[u8] = &[0xba, 3, 0, 0, 0, 0x41, 0xba, 0x22, 0, 0x10, 0];
-
-/// The two ends of the bounded runtime when the arena is full, byte for byte: `write(2, rsp, 30)`
-/// and `exit_group(70)`.
-const ARENA_FULL: &[&[u8]] = &[
-    &[
-        0xb8, 1, 0, 0, 0, 0xbf, 2, 0, 0, 0, 0x48, 0x89, 0xe6, 0xba, 30, 0, 0, 0,
-    ],
-    &[0xb8, 231, 0, 0, 0, 0xbf, 70, 0, 0, 0],
-];
-
 /// The start of an image, whole (`nbgo_start` in examples/mindc_mind/nb_start.mind), up to each of
 /// its system calls; `..` is a byte of an address, a size or a distance. `mmap` reserves heap, gap
 /// and stack with no rights (`edx = 0`). `mprotect` then opens the stack, the first page of the heap
@@ -149,11 +131,15 @@ const START: &str = "\
     85 c0 75 .. bf .. .. .. .. b0 0a 0f 05";
 
 /// The other calls of the runtime that load no number of a list, each whole: the start writes to
-/// stderr that it got no memory, and the two allocators open more of the heap for read and write.
+/// stderr that it got no memory, the allocator opens more of the heap for read and write, and the
+/// bounded one gives whole pages back with `madvise(MADV_DONTNEED)` and reserves its arena: `mmap`
+/// for read and write, private, of no file. A call of the intrinsic loads its arguments in another
+/// way.
 const RUNTIME: &[&str] = &[
     "6a 02 5f 6a 01 58",
     "6a 03 5a 6a 0a 58",
-    "ba 03 00 00 00 b8 0a 00 00 00",
+    "6a 04 5a 6a 1c 58",
+    "6a 03 5a 41 ba 22 00 10 00 49 83 c8 ff 45 31 c9 6a 09 58",
 ];
 
 /// Does `code` end with `bytes`? Each one is two hex digits, or `..` for any byte.
@@ -193,13 +179,6 @@ fn loaded(code: &[u8]) -> Option<(u16, &[u8])> {
 
 /// May the `syscall` behind `code` be made with the numbers of `list`?
 fn allowed(code: &[u8], list: &[u16]) -> bool {
-    // The arena: its `mmap` passes only as the whole sequence, with protection read and write.
-    if code.ends_with(ARENA_TAIL) {
-        return code.ends_with(&[ARENA_PROTECTION, ARENA_TAIL].concat());
-    }
-    if ARENA_FULL.iter().any(|stub| code.ends_with(stub)) {
-        return true;
-    }
     let mut starts = START.match_indices("0f 05");
     if starts.any(|(at, _)| ends_as(code, &START[..at]))
         || RUNTIME.iter().any(|call| ends_as(code, call))
@@ -286,11 +265,6 @@ fn planted_faults_are_refused() {
                 false => refused(at - 4, &[59]),
             }
         }
-        let arena = places(&[ARENA_PROTECTION, ARENA_TAIL].concat());
-        assert_eq!(arena.len(), 1, "{file}");
-        refused(arena[0] + 1, &[7]);
-        // `call` over a system call: the bytes `0f 05` at the place of its distance.
-        refused(arena[0], &[0xe8, 0, 0x0f, 0x05, 0, 0]);
         // The start stands one time. Each of its calls as `execve`, and each of its rights with
         // the right to execute.
         let ends = |bytes: &str| -> Vec<usize> {
@@ -321,11 +295,28 @@ fn planted_faults_are_refused() {
             refused(at + 1, &[59]);
         }
         // The line of the start, and the step of the allocator.
-        let (line, step) = (ends(RUNTIME[0]), ends(RUNTIME[2]));
-        assert_eq!((line.len(), step.len()), (1, 1), "{file}");
-        refused(line[0] - 2, &[59]);
-        refused(step[0] - 9, &[7]);
-        refused(step[0] - 4, &[59]);
+        let (line, step) = (ends(RUNTIME[0]), ends(RUNTIME[1]));
+        assert!(!line.is_empty() && !step.is_empty(), "{file}");
+        for at in line {
+            refused(at - 2, &[59]);
+        }
+        for at in step {
+            refused(at - 5, &[7]);
+            refused(at - 2, &[59]);
+        }
+        // The pages that go back: another number, and another advice.
+        let back = ends(RUNTIME[2]);
+        assert_eq!(back.len(), 1, "{file}");
+        refused(back[0] - 2, &[59]);
+        refused(back[0] - 5, &[7]);
+        // The arena: another number, the right to execute, and shared memory.
+        let arena = ends(RUNTIME[3]);
+        assert_eq!(arena.len(), 1, "{file}");
+        refused(arena[0] - 2, &[59]);
+        refused(arena[0] - 18, &[7]);
+        refused(arena[0] - 14, &[0x21]);
+        // `call` over a system call: the bytes `0f 05` at the place of its distance.
+        refused(arena[0] - 19, &[0xe8, 0, 0x0f, 0x05, 0, 0]);
         // A stack that may be executed, and no word about the stack.
         let mark = segments(&image).find(|s| s.1 == PT_GNU_STACK);
         let mark = mark.expect("the header of the stack").0;
