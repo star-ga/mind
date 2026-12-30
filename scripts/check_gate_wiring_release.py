@@ -34,7 +34,7 @@ PART_GLOBS = ("examples/mindc_mind/*lang_conformance*.py", "examples/mindc_mind/
 LONG_TIMEOUT_CALLS = {("native_lane_op_differential_smoke.py", "--paths"), ("native_lane_op_differential_smoke.py", "--compiler"),
                       ("native_lane_value_shapes_smoke.py", "--string-rows"), ("native_lane_value_shapes_smoke.py", "--identity-vs"),
                       ("native_lane_value_shapes_smoke.py", "--string-rows-selftest"), ("mindfuzz_self_host.py", "--seed"),
-                      ("self_host_native_alloc_bounded_smoke.py", "--base-compiler"), ("self_host_native_shadow_scope_smoke.py", "--bridge")}
+                      ("self_host_native_alloc_bounded_smoke.py", "--base-compiler")}
 _GATE_CALL = re.compile(r"run_gate\.py((?:\s+--(?:min-asserted|timeout|jobs)\s+\d+)*)\s+(\S+)(?:\s+(--[\w-]+))?")
 _MINDC_BUILD = re.compile(r'cargo build\b[^\n]*--bin mindc\b[^\n]*--features "([^"]*)"')
 _COMPILER_NAME = re.compile(r'\bMINDC(?:_BIN)?="?([^"\s\\]+)')
