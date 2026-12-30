@@ -40,12 +40,20 @@ pub fn nbcv_covers(cv: i64, a: i64, b: i64) -> i64 {
     if nbfp_is_number(d, 0) == 0 {
         return 0;
     }
-    if nbfp_number(d) < 0 { 0 } else { 1 }
+    if nbfp_number(d) < 0 {
+        0
+    } else {
+        1
+    }
 }
 
 // 1 iff the sum f of a fact is its value: it cannot wrap.
 pub fn nbcv_true(cv: i64, f: i64, kind: i64) -> i64 {
-    if nbcv_size(cv, f, kind) < nbcv_far() { 1 } else { 0 }
+    if nbcv_size(cv, f, kind) < nbcv_far() {
+        1
+    } else {
+        0
+    }
 }
 
 // 1 iff g >= 0 for whole numbers: g is a number of 0 or more, or a fact plus one, or two facts plus one.
@@ -54,7 +62,11 @@ pub fn nbcv_proves(cv: i64, g: i64, kind: i64) -> i64 {
         return 0;
     }
     if nbfp_is_number(g, 0) == 1 {
-        return if nbfp_number(g) < 0 { 0 } else { 1 };
+        return if nbfp_number(g) < 0 {
+            0
+        } else {
+            1
+        };
     }
     if nbcv_one_fact(cv, g, kind) == 1 {
         return 1;

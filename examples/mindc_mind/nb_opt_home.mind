@@ -335,7 +335,7 @@ pub fn nbh3_reads(hp: i64) -> i64 {
     while i < n {
         if __mind_load_i64(l + i * 24 + 16) == nbh_k_use() {
             let at: i64 = t + __mind_load_i64(l + i * 24 + 8) * 8;
-            __mind_store_i64(at, __mind_load_i64(at) + 1);
+            __mind_store_i64(at, __mind_load_i64(at) + 1)
         }
         i = i + 1;
     }

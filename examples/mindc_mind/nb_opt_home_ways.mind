@@ -112,7 +112,7 @@ pub fn nbhc_arrive(w: i64, at: i64) -> i64 {
     if __mind_load_i64(w + 8) == 1 {
         let held: i64 = __mind_load_i64(w + 32);
         let _k: i64 = nbhc_meet(w, at);
-        __mind_store_i64(w + 32, held);
+        __mind_store_i64(w + 32, held)
     }
     let by: i64 = __mind_load_i64(w) - t;
     let end: i64 = t + __mind_load_i64(w + 56) * 8;
@@ -157,7 +157,7 @@ pub fn nbhc_meet(w: i64, at: i64) -> i64 {
         let b: i64 = a & __mind_load_i64(at + by);
         if a != b {
             __mind_store_i64(at, b);
-            __mind_store_i64(w + 32, 1);
+            __mind_store_i64(w + 32, 1)
         }
         at = at + 8;
     }

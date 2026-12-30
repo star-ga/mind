@@ -125,7 +125,7 @@ pub fn nbhm_home(hp: i64, c: i64, k: i64, e: i64) -> i64 {
     while u < n {
         let x: i64 = nbh_unit(hp, u);
         if __mind_load_i64(x + 32) == k {
-            __mind_store_i64(__mind_load_i64(c + 32) + __mind_load_i64(x) * 8, 0 - 1);
+            __mind_store_i64(__mind_load_i64(c + 32) + __mind_load_i64(x) * 8, 0 - 1)
         }
         u = u + 1;
     }

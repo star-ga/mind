@@ -179,7 +179,7 @@ pub fn nbhc_units(hp: i64, w: i64, k: i64) -> i64 {
             if k != 0 - 1 {
                 let _f: i64 = nbhc_fill(hp, w, r, __mind_load_i64(e + 24));
             }
-            __mind_store_i64(at, __mind_load_i64(e + 24));
+            __mind_store_i64(at, __mind_load_i64(e + 24))
         }
         u = u + 1;
     }
@@ -196,7 +196,7 @@ pub fn nbhc_leave(hp: i64, w: i64, k: i64) -> i64 {
             if __mind_load_i64(e + 40) == 1 {
                 let _b: i64 = nbhc_back(hp, w, r, __mind_load_i64(e + 24));
             }
-            __mind_store_i64(__mind_load_i64(w + 48) + r * 8, 0 - 1);
+            __mind_store_i64(__mind_load_i64(w + 48) + r * 8, 0 - 1)
         }
         u = u + 1;
     }
@@ -222,10 +222,10 @@ pub fn nbhc_raw(hp: i64, w: i64, n: i64, p: i64, i: i64) -> i64 {
     }
     if f == nbhd_jmp() {
         let _j: i64 = nbhc_way(hp, w, p, __mind_load_i64(ic + 40), i);
-        __mind_store_i64(w + 8, 0);
+        __mind_store_i64(w + 8, 0)
     }
     if f == nbhd_stop() {
-        __mind_store_i64(w + 8, 0);
+        __mind_store_i64(w + 8, 0)
     }
     len
 }

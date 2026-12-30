@@ -23,7 +23,7 @@ pub fn nbaw_table(fx: i64) -> i64 {
     if __mind_load_i64(fx + 88) == 0 {
         let buf: i64 = __mind_load_i64(fx + 8);
         let fns: i64 = nlt_functions(buf, __mind_load_i64(fx + 64), __mind_load_i64(fx + 72));
-        __mind_store_i64(fx + 88, nlt_fill(buf, nbl_with(__mind_load_i64(fx + 16), 5, __mind_load_i64(fx + 80)), fns, 0));
+        __mind_store_i64(fx + 88, nlt_fill(buf, nbl_with(__mind_load_i64(fx + 16), 5, __mind_load_i64(fx + 80)), fns, 0))
     }
     __mind_load_i64(fx + 88)
 }

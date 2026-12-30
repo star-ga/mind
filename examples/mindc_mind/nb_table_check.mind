@@ -119,8 +119,16 @@ pub fn nbty_loads(buf: i64, node: i64) -> i64 {
     if (k - 4) * (k - 10) != 0 {
         return 4;
     }
-    let c: i64 = if k == 4 { nbfn_call_class(buf, node) } else { 0 };
-    let at: i64 = if k == 4 { nblc_f(node, 4) } else { nblc_f(node, 3) };
+    let c: i64 = if k == 4 {
+        nbfn_call_class(buf, node)
+    } else {
+        0
+    };
+    let at: i64 = if k == 4 {
+        nblc_f(node, 4)
+    } else {
+        nblc_f(node, 3)
+    };
     let mut n: i64 = nbty_of_load(c);
     let mut i: i64 = 0;
     while i < nblc_f(node, 6) {

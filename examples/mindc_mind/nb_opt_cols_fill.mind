@@ -71,7 +71,11 @@ pub fn nbcx_value(g: i64, lx: i64, j: i64, first: i64) -> i64 {
     if v == 0 {
         return 0;
     }
-    if nbtf_beside(lx, v, if first == 0 { v } else { first }, j) == 0 {
+    if nbtf_beside(lx, v, if first == 0 {
+        v
+    } else {
+        first
+    }, j) == 0 {
         return 0;
     }
     v

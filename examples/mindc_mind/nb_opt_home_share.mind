@@ -83,7 +83,7 @@ pub fn nbh_share_lists(hp: i64, sc: i64, ns: i64, nl: i64) -> i64 {
         if nbh_is_event(nbh_kind(hp, j)) == 1 {
             let f: i64 = first + nbh_root(hp, nbh_val(hp, j)) * 8;
             __mind_store_i64(next + j * 8, __mind_load_i64(f));
-            __mind_store_i64(f, j);
+            __mind_store_i64(f, j)
         }
     }
     sc
@@ -117,21 +117,21 @@ pub fn nbh_share_count(hp: i64, sc: i64, i: i64) -> i64 {
     let k: i64 = nbh_kind(hp, i);
     let v: i64 = nbh_val(hp, i);
     if k == nbh_k_open() {
-        __mind_store_i64(__mind_load_i64(sc + 32) + v * 8, i);
+        __mind_store_i64(__mind_load_i64(sc + 32) + v * 8, i)
     }
     if k == nbh_k_close() {
-        __mind_store_i64(__mind_load_i64(sc + 24) + v * 8, i);
+        __mind_store_i64(__mind_load_i64(sc + 24) + v * 8, i)
     }
     if nbh_is_event(k) == 0 {
         return 0;
     }
     if __mind_load_i64(__mind_load_i64(sc) + v * 8) < 0 {
-        __mind_store_i64(__mind_load_i64(sc) + v * 8, i);
+        __mind_store_i64(__mind_load_i64(sc) + v * 8, i)
     }
     __mind_store_i64(__mind_load_i64(sc + 8) + v * 8, i);
     if k != nbh_k_use() {
         let w: i64 = __mind_load_i64(sc + 16) + v * 8;
-        __mind_store_i64(w, __mind_load_i64(w) + 1);
+        __mind_store_i64(w, __mind_load_i64(w) + 1)
     }
     0
 }
@@ -186,10 +186,10 @@ pub fn nbh_join(hp: i64, sc: i64, a: i64, b: i64) -> i64 {
     let f: i64 = __mind_load_i64(sc);
     let l: i64 = __mind_load_i64(sc + 8);
     if __mind_load_i64(f + a * 8) < __mind_load_i64(f + b * 8) {
-        __mind_store_i64(f + b * 8, __mind_load_i64(f + a * 8));
+        __mind_store_i64(f + b * 8, __mind_load_i64(f + a * 8))
     }
     if __mind_load_i64(l + a * 8) > __mind_load_i64(l + b * 8) {
-        __mind_store_i64(l + b * 8, __mind_load_i64(l + a * 8));
+        __mind_store_i64(l + b * 8, __mind_load_i64(l + a * 8))
     }
     1
 }

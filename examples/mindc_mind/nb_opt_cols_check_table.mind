@@ -32,7 +32,11 @@ pub fn nbcv_one_let(cv: i64, b: i64, i: i64) -> i64 {
         return 0;
     }
     let in_rows: i64 = nbfp_same_word(b, nbcv_g(cv, 11));
-    nbcv_none_before(cv, body, if in_rows == 1 { nbcv_g(cv, 7) } else { i }, x) * nbcv_none_before(cv, b, i, x)
+    nbcv_none_before(cv, body, if in_rows == 1 {
+        nbcv_g(cv, 7)
+    } else {
+        i
+    }, x) * nbcv_none_before(cv, b, i, x)
 }
 
 pub fn nbcv_none_before(cv: i64, b: i64, i: i64, x: i64) -> i64 {
@@ -59,7 +63,11 @@ pub fn nbcv_lets(cv: i64) -> i64 {
             if nbcv_one_let(cv, rows, i) == 0 {
                 return nbcv_no(cv, 201);
             }
-            let _a: i64 = nbfn_add(l, s) + if nbcv_type(cv, nblc_f(s, 3)) == 1 { nbfn_add(whole, s) } else { 0 };
+            let _a: i64 = nbfn_add(l, s) + if nbcv_type(cv, nblc_f(s, 3)) == 1 {
+                nbfn_add(whole, s)
+            } else {
+                0
+            };
         }
         i = i + 1;
     }
@@ -146,7 +154,11 @@ pub fn nbcv_like(cv: i64, o: i64, l: i64, n: i64, lim: i64) -> i64 {
     }
     let m: i64 = nbcv_key(cv, a);
     if m != 0 {
-        return nbcv_is_h(cv, b, 11) * if m >= nbcv_g(cv, 15) { 1 } else { 0 };
+        return nbcv_is_h(cv, b, 11) * if m >= nbcv_g(cv, 15) {
+            1
+        } else {
+            0
+        };
     }
     let rows: i64 = nbcv_g(cv, 22);
     if nbfc_is(a, 2) == 1 {

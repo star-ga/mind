@@ -163,7 +163,7 @@ pub fn nbhp_jump(hp: i64, s: i64, p: i64, t: i64, differ: i64) -> i64 {
         __mind_store_i64(at, __mind_load_i64(at) | differ | 1099511627776);
         let first: i64 = __mind_load_i64(s + 128) + t * 8;
         if __mind_load_i64(first) > p {
-            __mind_store_i64(first, p);
+            __mind_store_i64(first, p)
         }
         return 1;
     }
@@ -305,7 +305,7 @@ pub fn nbhp_flag(s: i64, x: i64, w: i64, j: i64) -> i64 {
     }
     if (j & w) != 0 {
         __mind_store_i64(s + 32, (j | w) ^ w);
-        __mind_store_i64(s + 112, __mind_load_i64(s + 112) | w);
+        __mind_store_i64(s + 112, __mind_load_i64(s + 112) | w)
     }
     __mind_store_i64(s + 40, __mind_load_i64(s + 40) | w);
     1

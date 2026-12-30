@@ -280,7 +280,7 @@ pub fn nbzs_ends(w: i64) -> i64 {
             __mind_store_i8(out + at - 11, 53);
             __mind_store_i32(out + at - 10, rest - at + 6);
             __mind_store_i8(out + at - 1, 233);
-            __mind_store_i32(out + at, to - at - 4);
+            __mind_store_i32(out + at, to - at - 4)
         }
         i = i + 1;
     }

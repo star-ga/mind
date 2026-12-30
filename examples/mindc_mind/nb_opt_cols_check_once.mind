@@ -51,7 +51,11 @@ pub fn nbcp_number(cv: i64, p: i64, sign: i64, kind: i64, least: i64) -> i64 {
             let n: i64 = nbcp_left(cv, nblc_f(f, 1), p, 0 - sign);
             let q2: i64 = best < 0 || n < best;
             let q3: i64 = n >= least && q2 == 1;
-            best = if q3 == 1 { n } else { best };
+            best = if q3 == 1 {
+                n
+            } else {
+                best
+            };
         }
         i = i + 1;
     }
@@ -64,7 +68,11 @@ pub fn nbcp_most(cv: i64, p: i64, kind: i64, least: i64) -> i64 {
         return 0 - 1;
     }
     if nbfp_is_number(p, 0) == 1 {
-        return if nbfp_number(p) < least { 0 - 1 } else { nbfp_number(p) };
+        return if nbfp_number(p) < least {
+            0 - 1
+        } else {
+            nbfp_number(p)
+        };
     }
     nbcp_number(cv, p, 0 - 1, kind, least)
 }
@@ -108,7 +116,11 @@ pub fn nbcp_rows(cv: i64) -> i64 {
         return 0;
     }
     // hi <= U + c
-    let most: i64 = nbcp_most(cv, end, 2, if hi > c { hi - c } else { 0 });
+    let most: i64 = nbcp_most(cv, end, 2, if hi > c {
+        hi - c
+    } else {
+        0
+    });
     // A fact `n - lo >= 0` with 1 <= lo <= hi.
     let l: i64 = nbcv_g(cv, 36);
     let mut some: i64 = 0;
@@ -151,7 +163,11 @@ pub fn nbcp_no_minus(cv: i64, p: i64, kind: i64) -> i64 {
     while q1 == 1 {
         let t: i64 = nbfp_at(p, i);
         let c: i64 = __mind_load_i64(t);
-        ok = if c < 0 { 0 } else { 1 };
+        ok = if c < 0 {
+            0
+        } else {
+            1
+        };
         let mut j: i64 = 0;
         let mut q2: i64 = j < __mind_load_i64(t + 8) && ok == 1;
         while q2 == 1 {
@@ -195,7 +211,11 @@ pub fn nbcp_both(cv: i64, c: i64, l: i64) -> i64 {
 pub fn nbcp_real(cv: i64, e0: i64) -> i64 {
     let e: i64 = nbfp_skip(e0);
     if nbfc_is(e, 24) == 0 {
-        return if nbcv_whole_f64(cv, e) == 0 { 0 } else { 0 - 1 };
+        return if nbcv_whole_f64(cv, e) == 0 {
+            0
+        } else {
+            0 - 1
+        };
     }
     let buf: i64 = nbcv_g(cv, 1);
     if nb_float_lit_ok(buf, nblc_f(e, 1), nblc_f(e, 2)) == 0 {
