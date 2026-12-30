@@ -566,4 +566,12 @@
     {"id": "box_way_blind", "with": "box_way", "file": "nb_opt_surf_proof.mind", "family": "boxes",
      "old": "    if nbsg_both(a, b, box) == 0 {\n", "new": "    if nbsg_both(a, b, box) < 0 {\n",
      "red": ["box_rows_3_on"], "value": "26", "green": ["box_rows_3_off", "box_no_load_on"]},
+    # A box whose rule does not ask if its loops have a round: the second reading says no (right, without the test of a box).
+    # With that reading blind, rows are drawn that the program never draws.
+    {"id": "box_round", "file": "nb_opt_surf.mind", "family": "boxes",
+     "old": "    if nbsu_round(ry, nbsu_w(bx, 4), nbsu_w(bx, 3)) * nbsu_round(ry, nbrw_again(nbrw_w(ry, 4)), nbrw_w(ry, 11)) == 0 {\n", "new": "    if bx == 0 {\n",
+     "red": ["box_rows_3_on", "box_wrap_x_2_on", "box_wrap_y_2_on"], "value": "objdump lacks", "green": ["box_rows_3_off", "box_wrap_x_2_off", "box_no_load_on"]},
+    {"id": "box_round_blind", "with": "box_round", "file": "nb_opt_surf_loop.mind", "family": "boxes",
+     "old": "nbsc_below(cx, lo, hi) * nbsc_below(cx, y0, top) * ", "new": "",
+     "red": ["box_wrap_x_2_on"], "value": "27", "green": ["box_rows_3_on", "box_wrap_x_2_off", "box_no_load_on"]},
 ]

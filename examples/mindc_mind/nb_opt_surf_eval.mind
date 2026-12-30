@@ -296,6 +296,15 @@ pub fn nbsc_said(cx: i64, how: i64, small: i64, large: i64) -> i64 {
     }
     0
 }
+// 1 iff small < large, with their signs: a question said it, or both are numbers of the source.
+pub fn nbsc_below(cx: i64, small: i64, large: i64) -> i64 {
+    let a: i64 = __mind_alloc(8);
+    let b: i64 = __mind_alloc(8);
+    if nbsa_number(small, a) * nbsa_number(large, b) == 1 {
+        return (__mind_load_i64(a) < __mind_load_i64(b)) as i64;
+    }
+    nbsc_said(cx, 0, small, large)
+}
 // 1 iff s lies between 0 and 2^31 - 1: a question said so of it, or of an `|` that it is a side of (no
 // bit of a side is missing in the `|`, the sign neither).
 pub fn nbsc_small(cx: i64, s: i64) -> i64 {

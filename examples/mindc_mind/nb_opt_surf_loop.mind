@@ -4,7 +4,7 @@
 //
 // The box rule (nb_opt_surf.mind), the second reading, part 3: the declared loops. The outer counter is Y0 + y and
 // the inner one LO + x, with two atoms x and y: an address or a side of a check is one sum for all points. To show:
-//   both loops count up by 1 from their begin to their bound, and the bounds stand still;
+//   both loops count up by 1 from their begin to their bound, which stands still and is larger: a count may wrap;
 //   the outer body is bindings, the begin of the inner counter, the inner loop; the inner body is bindings, stores
 //   and checks: no assignment, no call, no read of memory, and no expression that can stop, as a box runs none;
 //   store by store: address = P + WAY * y + 3 * x + 0, 1 or 2, inside of the record, each of the three bytes
@@ -385,7 +385,7 @@ pub fn nbsc_loops(cx: i64, w: i64, end: i64, p: i64, bytes: i64, way: i64, rows:
     // "%arlo" and "%arhi"
     let first: i64 = nbsc_edge(cx, 478560805157, 5);
     let last: i64 = nbsa_add(nbsc_edge(cx, 452723892517, 5), span, 0 - 1);
-    if nbsc_small(cx, points) * nbsc_small(cx, lines) * nbsc_small(cx, way) == 0 {
+    if nbsc_below(cx, lo, hi) * nbsc_below(cx, y0, top) * nbsc_small(cx, points) * nbsc_small(cx, lines) * nbsc_small(cx, way) == 0 {
         return 0;
     }
     if nbsa_same(bytes, nbsa_mul(three, nbsa_add(points, one, 1))) * nbsa_same(rows, nbsa_add(lines, one, 1)) == 0 {

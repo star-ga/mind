@@ -11,10 +11,10 @@
 // it writes
 //     let %C = HX - 1 - LO; let %N = HY - 1 - Y;      // the points of a row and the rows, less one
 //     let %S = WAY; let %O = %C | %N | %S;
-//     if %O >= 0 { if %O <= 2147483647 {              // there is a point, and the numbers are small
+//     if %O >= 0 { if %O <= 2147483647 {              // the numbers are small
 //         let %D = %S * %N + %C * 3;                  // from the first record to the last
 //         let %A = F; let %L = %A + %D;               // a side of a check: smallest and largest value
-//         if ASK1 { if ASK2 { ..                      // no check of the program fires in the box
+//         if ASK1 { if ASK2 { ..                      // no check of the program fires in the box; LO < HX, Y < HY
 //             let %P = ADDRESS;
 //             if %P >= %arlo() { if %P <= %arhi() - %D {  // the box lies in the memory of the image
 //                 %box3(%P, %C * 3 + 3, %S, %N + 1, RECORD); Y = HY;
@@ -288,6 +288,16 @@ pub fn nbsu_record(ry: i64, low: i64) -> i64 {
     e
 }
 
+// `lo < hi` is a question in front of the box: the count hi - 1 - lo wraps, so it can be small where the loop
+// has no round. Two numbers of the source say it here; 0 = the loop has no round, or there are too many questions.
+pub fn nbsu_round(ry: i64, lo: i64, hi: i64) -> i64 {
+    let buf: i64 = nbrw_w(ry, 0);
+    if nbrw_equal(nbl_f(lo, 0), ast_int_lit()) * nbrw_equal(nbl_f(hi, 0), ast_int_lit()) == 1 {
+        return (nbrw_lit(buf, lo) < nbrw_lit(buf, hi)) as i64;
+    }
+    nbrw_ask(ry, op_lt(), lo, hi)
+}
+
 // The decision for the outer loop w: its record, or 0.
 pub fn nbsu_pair(buf: i64, f: i64, fnf: i64, w: i64, fns: i64, n_fns: i64, k: i64) -> i64 {
     let bx: i64 = nbsu_new(buf, f, fnf, w, fns, n_fns, k);
@@ -316,6 +326,9 @@ pub fn nbsu_pair(buf: i64, f: i64, fnf: i64, w: i64, fns: i64, n_fns: i64, k: i6
         return 0;
     }
     if nbsu_checks(bx, 0) == 0 {
+        return 0;
+    }
+    if nbsu_round(ry, nbsu_w(bx, 4), nbsu_w(bx, 3)) * nbsu_round(ry, nbrw_again(nbrw_w(ry, 4)), nbrw_w(ry, 11)) == 0 {
         return 0;
     }
     bx

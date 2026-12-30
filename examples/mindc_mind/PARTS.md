@@ -817,9 +817,9 @@ other, writes its row in words of 8 bytes. The rule is a rewrite of the tree und
 ## The box rule parts
 
 Two range `for` loops, one in the other, that store the same record of 3 bytes at each point draw a box. One
-test in front of both loops asks that no check of the program fires at any point and that the box lies in the
-arena, then one block of code writes all rows. It runs in front of the row rule (`nbsu_fn` calls `nbrw_fn`),
-and builds on its walks. Its head, `nb_opt_surf.mind`, has the form.
+test in front of both loops asks that each loop has a round (a count of rounds wraps, so a small one alone says
+nothing), that no check of the program fires at any point and that the box lies in the arena, then one block of
+code writes all rows. It runs in front of the row rule (`nbsu_fn` calls `nbrw_fn`), and builds on its walks. Its head, `nb_opt_surf.mind`, has the form.
 
 - `nb_opt_surf_form.mind`: how an address grows with one counter, as a tree. `nb_opt_surf_ask.mind`: the checks of
   the program as questions about the first and the last point of the box. `nb_opt_surf.mind`: the decision.
