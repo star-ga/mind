@@ -1,6 +1,8 @@
 # A name of the type `[T; N]` that took a list is a value: each second name, stored value and new
 # list takes a copy of it. One section is one program, read by tests/program_rows_run.rs. `prints`:
 # the text that the program writes. `ends`: its exit status, and the text before the stop.
+# `own_..`: 0.10.8 called the function of C there. The first one gave 255 and not 5, `abs` gave 4
+# and not 104.
 
 === inferred | prints 1 9 1
 fn main() -> i64 {
@@ -265,7 +267,6 @@ fn main() -> i64 {
 --- shared
 pub const K: array<i64> = [1, 2];
 
-# 0.10.8 called the function of C there: this one gave 255 and not 5, and `abs` gave 4 and not 104.
 === own_beside_an_external | refused E2720 | is declared two times
 extern "C" { unsafe fn close(fd: i32) -> i32; }
 fn close(fd: i32) -> i32 { fd + 1 }
