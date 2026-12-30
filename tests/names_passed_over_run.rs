@@ -65,6 +65,15 @@ fn a_call_with_one_meaning_has_no_word() {
         "import a;\nfn main() -> i64 { let r: f64 = a.floor(2.5); print(r as i64); return 0; }\n";
     gives("passed_pub", main, &[("a", &shown)], "1000");
     silent("passed_pub", main, &[("a", &shown)], CODE);
+    // Another file gives the function with `pub`, and the call means that one.
+    let main =
+        "import a;\nimport b;\nfn main() -> i64 { print(max(9, 2)); print(k()); return 0; }\n";
+    let left = "export { k }\nfn max(a: i64, b: i64) -> i64 { return 1000; }\n\
+                fn k() -> i64 { return max(1, 2); }\n";
+    let given = "pub fn max(a: i64, b: i64) -> i64 { return 2000; }\n";
+    let files: Files = &[("a", left), ("b", given)];
+    gives("passed_given", main, files, "2000 1000");
+    silent("passed_given", main, files, CODE);
     // The file has the function itself.
     let own = floor("");
     let near = format!("fn floor(p0: f64) -> f64 {{ return 7.0; }}\n{FLOOR}");

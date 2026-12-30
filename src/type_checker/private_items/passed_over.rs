@@ -34,7 +34,9 @@ pub(super) fn text(name: &str) -> Option<String> {
             (format!("the function of `{module}`"), own, "has no `pub`")
         }
         None if OF_LANGUAGE.contains(&name) => {
-            let own = table::with(|t| t.map(|t| unexported(t, name)))?;
+            // Where another file gives one with `pub`, the call means that one.
+            let alone = |t: &&ModuleTable| without_pub(t, name).is_some();
+            let own = table::with(|t| t.filter(alone).map(|t| unexported(t, name)))?;
             let why = "is not in its `export` list";
             ("the function of the language".to_string(), own, why)
         }
