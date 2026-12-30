@@ -87,3 +87,18 @@ fn main() -> i64 { let v: array<i64> = [3]; let y: map<i64, i64> = v; print(y.le
 
 === a_list_for_a_set | refused E2001 | write `{}` and `add` each entry
 fn main() -> i64 { let v: array<i64> = [3]; let y: set<i64> = v; print(y.length); return 0; }
+
+=== another_record_is_counted | prints 1
+struct P { x: i64 }
+struct Q { a: f64, x: i64 }
+fn main() -> i64 { let bs: array<Q> = [Q { a: 1.5, x: 9 }]; let mut w: map<i64, P> = {}; w.insert(1, bs[0]); print(w.len()); return 0; }
+
+=== another_record_has_a_warning | warned narrowing | refused from 0.11 on
+struct P { x: i64 }
+struct Q { a: f64, x: i64 }
+fn main() -> i64 { let bs: array<Q> = [Q { a: 1.5, x: 9 }]; let mut w: map<i64, P> = {}; w.insert(1, bs[0]); print(w.len()); return 0; }
+
+=== another_record_is_read | refused E2001 | is not at its place with its type there
+struct P { x: i64 }
+struct Q { a: f64, x: i64 }
+fn main() -> i64 { let bs: array<Q> = [Q { a: 1.5, x: 9 }]; let mut w: map<i64, P> = {}; w.insert(1, bs[0]); print(w.get(1).x); return 0; }

@@ -158,7 +158,7 @@ fn a_number_is_rounded_once_for_an_f32() {
 
 #[test]
 fn a_place_of_an_enum_takes_another_enum_only_by_its_number() {
-    judge("other_enum", 16, 8);
+    judge("other_enum", 18, 11);
 }
 
 #[test]
@@ -193,7 +193,7 @@ fn only_a_let_mut_name_is_the_root_of_an_assignment() {
 
 #[test]
 fn a_method_of_a_list_gets_its_number_of_arguments() {
-    judge("arity", 1, 1);
+    judge("arity", 2, 2);
 }
 
 #[test]
