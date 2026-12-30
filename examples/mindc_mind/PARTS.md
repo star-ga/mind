@@ -630,7 +630,8 @@ them. So `nb_opt_again.mind` calls each of these steps and reads its result agai
 both levels. `nb_opt_again_slots.mind` has the code in front of the shared slots and the code behind them: each read gets the
 value of the same store on every way (`nb_opt_again_ways.mind`), nobody reads a store that went, and a register held the
 value of each load that went. `nb_opt_again_block.mind` does the blocks of the frame, `nbag_opens` the check of a large frame.
-`nb_opt_again_pack.mind` has the long and the short code, instruction by instruction. The checks share no code with the
+`nb_opt_again_pack.mind` has the long and the short code, instruction by instruction. The short code then takes the place of
+the long one (`nbag_short`), and the tables of both steps go back at once (`nb_packed` of `main.mind`). The checks share no code with the
 steps: their reader (`nb_opt_again_read.mind`) is a table of the opcodes. **A new form of an emitter needs its digit there
 too**, else each function that has it goes back.
 

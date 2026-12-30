@@ -338,10 +338,15 @@ def check_forms(image_of, trace_of) -> None:
           f"({len(programs) - len(wanted)} have no reference)")
 
 
-_REFUSED = b"""enum C { A, B }
+# Programs that both levels refuse, with the reason and its place.
+_REFUSED = {b"(lane.type.mismatch) in fn `t`": b"""enum C { A, B }
 fn t(n: i64) -> C { if n > 5 { return C::B; } return; }
 fn main() -> i64 { let r: C = t(3); return match r { C::A => 0, C::B => 5 } + 40; }
-"""
+""", b"(lane.source.method_call) in fn `b`": b"""fn c(y: i64) -> i64 { if y > 3 { return y * 3; } return y + 1; }
+fn a(x: i64) -> i64 { let mut s = c(x); for i in 0..9 { s = s + c(i); } return zz + x; }
+fn b(x: i64) -> i64 { let mut s = c(x); for i in 0..9 { s = s + c(i); } return x.foo(3); }
+fn main() -> i64 { return a(1) + b(2) + c(2); }
+"""}
 
 
 def way_back_programs() -> dict[str, tuple[str, list[bytes]]]:
@@ -357,9 +362,11 @@ def way_back_programs() -> dict[str, tuple[str, list[bytes]]]:
     short = "".join(f"fn h{i}(a: i64) -> i64 {{ let mut s = a; for j in 0..{i % 5 + 2} {{ s = (s * 3 + j) % 1009; }} return s; }}\n" for i in range(1500))
     return {
         "a text behind a small function": ("import std.string;\n" + text(1, 4300000) + "fn at(i: i64) -> i64 { string_get_byte(T0, i) }\n" + long % "    for i in 0..40 {\n        s = s + at(i);\n    }\n", [b"opt.level.off f"]),
-        "a text behind a large function": ("import std.string;\n" + text(1, 4300000) + "fn at(i: i64) -> i64 { string_get_byte(T0, i) }\n" + long % ("".join(map(line, range(36000))) + "    for i in 0..40 {\n        s = s + at(i);\n    }\n"), [b"opt.level.off f", WHOLE]),
+        "a text behind a large function": ("import std.string;\n" + text(1, 4300000) + "fn at(i: i64) -> i64 { string_get_byte(T0, i) }\n" + long % ("".join(map(line, range(36000))) + "    for i in 0..40 {\n        s = s + at(i);\n    }\n"), [b"opt.level.off f"]),
         "texts that fill the window": ("import std.string;\n" + text(4, 2097112) + "fn main() -> i64 { let mut s = 0; " + "".join(f"for i in 0..9 {{ s = s + string_get_byte(T{k}, i); }} " for k in range(4)) + "return s % 251; }\n", [WHOLE]),
         "a function of 90,000 lines": (long % "".join(map(line, range(90000))), [WHOLE]),
+        "55,000 divisions": (long % "".join(f"    s = s / (b + {i % 50}) + {i};\n" for i in range(55000)), []),
+        "60,000 prints": (long % "".join(f'    print("t{i % 9}");\n' for i in range(60000)), []),
         "a function of 20,000 lines": (long % "".join(map(line, range(20000))), []),
         "a sum of 2,000 products": (long % ("    s = " + " + ".join(f"(s * {i + 3} - b)" for i in range(2000)) + ";\n"), []),
         "1,500 functions of one line": (short + "fn main() -> i64 {\n    let mut s = 1;\n" + "".join(f"    s = h{i}(s);\n" for i in range(1500)) + "    return s & 127;\n}\n", []),
@@ -377,13 +384,15 @@ def check_way_back(st, wd) -> int:
         off, full = [(loop_run(st, mark, wd, f), at.append(time.time()))[0] for mark in (_OFF, _FULL)]
         times = [b - a for a, b in zip(at, at[1:])]
         ok = type(off[2]) is list and off[2] == full[2] and full[1] == want and times[1] < 8 * times[0] + 1
-        print(f"  {'PASS' if ok else 'FAIL'}  {name}: {off[2]} {full[2]} {full[1]}, {times[0]:.1f} s and {times[1]:.1f} s under the level")
+        print(f"  {'PASS' if ok else 'FAIL'}  {name}: {str(off[2])[:90]} {str(full[2])[:90]} {full[1]}, {times[0]:.1f} s and {times[1]:.1f} s under the level")
         fails += not ok
-    said = []
-    for mark in (_OFF, _FULL):  # a program that both refuse: the level keeps the reason and its place
-        text = seed_blob() + mark + _REFUSED
-        r = exec_run([str(st)], struct.pack("<qq", len(seed_blob()), len(text)) + text, capture_output=True, timeout=60)
-        said.append((r.returncode, r.stdout, r.stderr))
-    ok = said[0] == said[1] and said[0][:2] == (3, b"") and b"(lane.type.mismatch) in fn `t`" in said[0][2]
-    print(f"  {'PASS' if ok else 'FAIL'}  a refused program has the same reason under the level: {said[1][2][-160:]}")
-    return fails + (not ok)
+    for key, src in _REFUSED.items():
+        said = []
+        for mark in (_OFF, _FULL):
+            text = seed_blob() + mark + src
+            r = exec_run([str(st)], struct.pack("<qq", len(seed_blob()), len(text)) + text, capture_output=True, timeout=60)
+            said.append((r.returncode, r.stdout, r.stderr))
+        ok = said[0] == said[1] and said[0][:2] == (3, b"") and key in said[0][2]
+        print(f"  {'PASS' if ok else 'FAIL'}  a refused program has the same reason under the level: {said[1][2][-160:]}")
+        fails += not ok
+    return fails

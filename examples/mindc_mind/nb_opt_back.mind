@@ -134,10 +134,10 @@ pub fn nbbk_final(next_id: i64, cell: i64) -> i64 {
     1
 }
 
-// 1 iff `left` bytes (nb_arena_left: what is free above the reserve for the finished file) do not hold the tables of
-// the short forms of a function of `n` bytes under the level: 16 bytes for each byte (nbpk_pack), 16 for the check
-// (nbsx_right), the code and the places of its calls. The compiler would stop there; so it is the refusal for the
-// memory (word 2 at `cell`), and the whole program goes to the level Off, which needs less.
+// 1 iff the `left` free bytes do not hold the tables of the short forms of a function of `n` bytes under the level: 16
+// bytes for each byte (nbpk_pack), 16 for the check (nbsx_right), the code and the places of its calls. They go back
+// behind the step (nb_packed), so nothing more is asked for. The compiler would stop there; so it is the refusal for the
+// memory (word 2 at `cell`), and the whole program is compiled at the level Off in the memory that this try gives back.
 pub fn nbbk_room_ends(n: i64, flags: i64, left: i64, cell: i64) -> i64 {
     if (cell == 0) as i64 + ((flags & nbo_flag_full()) == 0) as i64 + (left >= n * 36) as i64 > 0 {
         return 0;

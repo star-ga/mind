@@ -24121,15 +24121,10 @@ pub fn nb_arena_short(need: i64) -> i64 {
 }
 // Census X1 capacity (arena): 1 iff the RUNNING native compiler has less than
 // nb_arena_reserve() bytes of its OWN arena left (nb_own_arena_end). The
-// per-table estimate nb_arena_short sees one allocation; the HOME and SSA
-// lowerings and the mic@3 twin also allocate per node with no free (a
-// three-term `&&` condition costs the HOME lowering ~26 KB, a small function
-// ~105 KB of SSA tables), so 25000 such conditions in one function, or 8100
-// small functions, ran the bounded compiler's 768 MiB arena out (exit 70,
-// neither a compile nor a refusal). Every walk that allocates per item checks
+// per-table estimate nb_arena_short sees one allocation; the HOME and SSA lowerings and the mic@3
+// twin also allocate per node with no free. Every walk that allocates per item checks
 // this first (hm_stmt, nb_expr, nb_lower_all, the twin's item walks): once it
-// fires the function is poisoned, each later check short-circuits (the arena
-// only grows during a compile), and the stage refuses with refusal reason 2
+// fires the function is poisoned, and the stage refuses with refusal reason 2
 // (the driver's memory-budget diagnostic, rc 3). The reserve covers the work
 // between two checks and the image assembly after the last one. The
 // malloc-backed .so has no arena (probe 0) and never refuses here.
@@ -41440,16 +41435,21 @@ pub fn nb_lower_all_ctx(acc: NbState, buf: i64, ordered: i64, n_fns: i64, k: i64
     let acc2: NbState = NbState { code: image3, next_id: pn, last_id: 0, ncalls: frc };
     nb_lower_all_ctx(acc2, buf, ordered, n_fns, k + 1, calls, starts, call_owner, entry_idx, srt, frt, uses_argv, rod, route, obs, ctx)
 }
-// The finished fn `st` in short forms (nbag_packed). A component build (ctx) keeps the places of its records.
+// The finished fn `st` in short forms, in the place of the long ones. The tables of both steps go back at once: when the
+// image grows behind this function, nothing of it goes back later. A component build (ctx) keeps the places of its records.
 pub fn nb_packed(st: NbState, calls: i64, ncalls0: i64, ctx: i64, buf: i64, node: i64, rod: i64, flags: i64) -> NbState {
     if (ctx != 0) as i64 + (st.next_id < 0) as i64 > 0 {
         return st;
     }
-    if nbbk_room_ends(string_len(st.code), flags, nb_arena_left(), nb_xcell(5)) == 1 {
+    if nbbk_room_ends(string_len(st.code), flags, nb_arena_left() + nb_arena_reserve(), nb_xcell(5)) == 1 {
         return nb_poison_state(ncalls0);
     }
+    let mark: i64 = nb_arena_mark();
     let nc: i64 = nbpc_out(st.code, calls, ncalls0, st.ncalls, rod, buf, node);
-    NbState { code: nbag_packed(st.code, calls, ncalls0, nc, buf, node), next_id: st.next_id, last_id: st.last_id, ncalls: nc }
+    let _p: i64 = nb_arena_reclaim(mark);
+    let len: i64 = nbag_short(st.code, calls, ncalls0, nc, buf, node);
+    let _s: i64 = nb_arena_reclaim(mark);
+    NbState { code: String { addr: string_addr(st.code), len: len, cap: string_cap(st.code) }, next_id: st.next_id, last_id: st.last_id, ncalls: nc }
 }
 // The state of a REFUSED fn (fail-closed): no code, and next_id is -1.
 pub fn nb_poison_state(ncalls0: i64) -> NbState {
