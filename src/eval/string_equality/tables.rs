@@ -30,6 +30,12 @@ pub(super) struct Known {
     of: Option<&'static str>,
 }
 
+#[cfg(test)]
+thread_local! {
+    /// How often a test asked for the type of the elements of a value.
+    pub(super) static ASKED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 /// Is it a value whose declared type is an `array<T>`, a set or a slice?
 fn is_list(fact: &Fact) -> bool {
     matches!(fact, Fact::Elems(of, Aside(true)) if **of != Fact::Never)
@@ -77,15 +83,19 @@ impl Decls {
             Node::Bitwise { left, right, .. } => (left, right),
             _ => return None,
         };
-        let both = self.is_table(left, env) && self.is_table(right, env);
+        // The types behind the tables: that question walks each side to its end, and a sum of numbers
+        // asks here for each of its parts again and again.
+        if !(self.is_table(left, env) && self.is_table(right, env)) {
+            return None;
+        }
         let two = self.two_types(node, env);
-        let both = both && two.is_none_or(|of| both_whole(&of));
+        let whole = two.is_none_or(|of| both_whole(&of));
         // The result of two types is a `u64` where the left one is, as the build calculates it.
         let of = match two {
             Some(["u64", _]) => Fact::NotStr(Aside((Num::Is("u64"), By::Itself))),
             _ => Fact::NUMBER,
         };
-        both.then(|| Fact::Elems(Box::new(of), Aside(false)))
+        whole.then(|| Fact::Elems(Box::new(of), Aside(false)))
     }
 
     /// What an operator on two arrays of numbers is: taken, or refused for its two types.
@@ -206,6 +216,8 @@ impl Decls {
 
     /// The written type of the elements of the array `node`.
     fn element_type(&self, node: &Node, env: &Env) -> Option<&'static str> {
+        #[cfg(test)]
+        ASKED.with(|asked| asked.set(asked.get() + 1));
         match node {
             Node::Paren(inner, _) => self.element_type(inner, env),
             Node::Binary { left, right, .. } => {
