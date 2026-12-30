@@ -482,7 +482,8 @@ compares: the packed name words (`tc_dn_pack8`, `tc_fvc_word`), the inert
 attribute names (`attr_span_is_inline`, `attr_name_is_inert`), `attr_span_is_bimap`,
 the NERVE policy name sets, and the raw_memory capability mark: the constant
 `nb_cap_rawmem_v1` ("nbrawm01"), the names `raw_memory` and `sealed`,
-the run-mark step `nbam_mark_step` and the E2502 line. The token walks are in `nb_parse_attr.mind` (`attr_is_known_inert`,
+the run-mark step `nbam_mark_step` and the E2502 line. `nb_parse_attr.mind` reads the text of an attribute
+as the front door does (`attr_is_read`: one name, one line) and has the token walks (`attr_is_known_inert`,
 `attr_raw_memory_kind`, `rawmem_run_mark`, `rawmem_bad_at`, `rawmem_report`) and pass spans to
 the part. It imports `nb_emit_core` and `nbt_fvc_names` only.
 

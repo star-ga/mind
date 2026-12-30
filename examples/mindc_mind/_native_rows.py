@@ -141,7 +141,7 @@ VALUE_TABLES = {"native_names/ROWS": 365, "native_names/WIDTHS": 166, "native_na
                 "native_unary/ROWS": 58, "native_form_end/ROWS": 61, "native_std_trim/ROWS": 19,
                 "native_let_head/ROWS": 24, "native_array_count/ROWS": 22, "native_line_end/ROWS": 56, "native_type_store/ROWS": 54, "native_guards/ROWS": 6, "native_std_range/ROWS": 54,
                 "native_unfinished/ROWS": 79, "native_numbers/ROWS": 339, "native_numbers/PARTS": 91,
-                "native_forms/EXITS": 234, "native_forms/ORDER": 59, "native_forms/NAMES": 165,
+                "native_forms/EXITS": 234, "native_forms/ORDER": 59, "native_forms/NAMES": 194,
                 "native_const_expr/ROWS": 77, "native_for_scope/ROWS": 10, "native_sys_rows/ROWS": 23, "native_return/ROWS": 27, "native_frame_array/ROWS": 49, "native_index_nested/ROWS": 500}
 # The parts that hold MIND text in words -> the prefix of their functions.
 _LIST_TEXT = {pathlib.Path(__file__).with_name("nb_list_text.mind"): "nbgl", pathlib.Path(__file__).with_name("nb_sum_text.mind"): "nbsm"}

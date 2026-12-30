@@ -93,7 +93,7 @@ pub fn attr_span_is_bimap(buf: i64, lo: i64, hi: i64) -> i64 {
 }
 
 // 1 iff buf[lo..lo+n) names `test`, `repr` or `protection`, the inert
-// attributes that attr_is_known_inert (nb_parse_attr.mind) admits with any tail.
+// attributes that may have arguments (attr_is_read, nb_parse_attr.mind).
 pub fn attr_name_is_inert(buf: i64, lo: i64, n: i64) -> i64 {
     if n == 4 {
         // "test"

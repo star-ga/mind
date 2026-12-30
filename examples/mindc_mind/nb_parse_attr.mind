@@ -2,14 +2,15 @@
 // Licensed under the Apache License, Version 2.0.
 // Part of the MIND project (Machine Intelligence Native Design).
 //
-// Attributes in front of an item: the inert names, the raw_memory mark and its
-// report, and the skip to the item.
+// Attributes in front of an item: the text that the front door reads, the inert
+// names, the raw_memory mark and its report, and the skip to the item.
 
 import std.vec;
 import nb_emit_core;
 import nb_ast;
 import nb_attr_mark;
 import nb_lex_kinds;
+import nb_lex_scan;
 import nb_lex_words;
 import nb_parse_result;
 import nb_parse_skip;
@@ -17,6 +18,102 @@ import nb_parse_bimap;
 import nb_parse_policy;
 import nb_parse_item;
 import nb_std_trim_scan;
+
+// ===== The text of an attribute =====
+
+// 1 iff the front door reads the attribute whose `#` is the token at `pos` (parse_attribute_list, src/parser/mod.rs): `#[`,
+// ONE name, perhaps words and numbers between parentheses with a comma between two of them, and `]`. It takes no second name,
+// no line end and no comment in there. The bytes are read, not the tokens: `0x10` is one token and no number of an attribute.
+pub fn attr_is_read(buf: i64, toks: Vec, pos: i64) -> i64 {
+    let end: i64 = tok_lo(toks, skip_balanced_bracket(toks, pos + 2, 1) - 1);
+    if tok_lo(toks, pos + 1) != tok_lo(toks, pos) + 1 {
+        return 0;
+    }
+    let lo: i64 = attr_blanks(buf, tok_lo(toks, pos) + 2);
+    let hi: i64 = attr_word_end(buf, lo, end);
+    if hi == lo {
+        return 0;
+    }
+    if attr_args_end(buf, attr_blanks(buf, hi), end) != end {
+        return 0;
+    }
+    load_byte(buf, end) == 93
+}
+// The place behind the `( .. )` at p and its blanks, or p when none stands there, or -1.
+pub fn attr_args_end(buf: i64, p0: i64, end: i64) -> i64 {
+    if load_byte(buf, p0) != 40 {
+        return p0;
+    }
+    let mut p: i64 = attr_blanks(buf, p0 + 1);
+    let mut q: i64 = attr_arg_end(buf, p, end);
+    while q > p {
+        p = attr_blanks(buf, q);
+        q = p;
+        if load_byte(buf, p) == 44 {
+            p = attr_blanks(buf, p + 1);
+            q = attr_arg_end(buf, p, end);
+        }
+    }
+    if load_byte(buf, p) != 41 {
+        return 0 - 1;
+    }
+    attr_blanks(buf, p + 1)
+}
+// The place behind the word or the number (`8`, `-1`, `0.5`) at p, or p.
+pub fn attr_arg_end(buf: i64, p: i64, end: i64) -> i64 {
+    let w: i64 = attr_word_end(buf, p, end);
+    if w > p {
+        return w;
+    }
+    let lo: i64 = if load_byte(buf, p) == 45 {
+        p + 1
+    } else {
+        p
+    };
+    let q: i64 = scan_int_end(buf, lo, end);
+    if q == lo {
+        return p;
+    }
+    if load_byte(buf, q) == 46 {
+        return scan_int_end(buf, q + 1, end);
+    }
+    q
+}
+// The place behind the word at p, or p.
+pub fn attr_word_end(buf: i64, p: i64, end: i64) -> i64 {
+    if is_alpha(load_byte(buf, p)) == 0 {
+        return p;
+    }
+    scan_ident_end(buf, p, end)
+}
+// The place behind the blanks at p; a line end is none.
+pub fn attr_blanks(buf: i64, p0: i64) -> i64 {
+    let mut p: i64 = p0;
+    let mut c: i64 = load_byte(buf, p);
+    while (c == 32) | (c == 9) | (c == 13) {
+        p = p + 1;
+        c = load_byte(buf, p);
+    }
+    p
+}
+// 1 iff the attribute at `pos` (a `#` token) is an inert one with an argument.
+// The front door takes it in front of a record and of no function (codegen_inert_attr).
+pub fn attr_inert_given(buf: i64, toks: Vec, pos: i64) -> i64 {
+    if attr_is_known_inert(buf, toks, pos + 2) == 0 {
+        return 0;
+    }
+    if tok_kind(toks, pos + 3) == tk_rbracket() {
+        return 0;
+    }
+    tok_kind(toks, pos + 4) != tk_rparen()
+}
+// 1 iff the item at `pos`, behind its attributes, is `fn` or `pub fn`.
+pub fn attr_on_fn(toks: Vec, pos: i64) -> i64 {
+    if tok_kind(toks, pos) == tk_kw_pub() {
+        return tok_kind(toks, pos + 1) == tk_kw_fn();
+    }
+    tok_kind(toks, pos) == tk_kw_fn()
+}
 
 pub fn attr_is_known_inert(buf: i64, toks: Vec, pos: i64) -> i64 {
     if tok_kind(toks, pos) != tk_ident() {
@@ -34,7 +131,7 @@ pub fn attr_is_known_inert(buf: i64, toks: Vec, pos: i64) -> i64 {
 }
 
 pub fn parse_bimap_attr(toks: Vec, pos: i64, buf: i64) -> ParseResult {
-    if tok_kind(toks, pos + 3) == tk_rbracket() {
+    if (tok_kind(toks, pos + 3) == tk_rbracket()) & (attr_is_read(buf, toks, pos) == 1) {
         let item_pos: i64 = pos + 4;
         if tok_kind(toks, item_pos) == tk_ident() {
             let ilo: i64 = tok_lo(toks, item_pos);
@@ -124,13 +221,8 @@ pub fn rawmem_run_mark(buf: i64, toks: Vec, pos: i64) -> i64 {
     if mark == 0 {
         return 0;
     }
-    if tok_kind(toks, p) == tk_kw_fn() {
+    if attr_on_fn(toks, p) == 1 {
         return mark;
-    }
-    if tok_kind(toks, p) == tk_kw_pub() {
-        if tok_kind(toks, p + 1) == tk_kw_fn() {
-            return mark;
-        }
     }
     3
 }
@@ -164,7 +256,7 @@ pub fn rawmem_report(src: i64, user_lo: i64, toks: Vec) -> i64 {
     nbam_report_if(rawmem_scan(src, user_lo, toks))
 }
 
-// 1 iff the item at `pos` opens with an attribute that parse_item skips: a
+// 1 iff the item at `pos` opens with an attribute that parse_item skips, written as the front door reads it (attr_is_read): a
 // known inert or a policy attribute, or a raw_memory mark that rawmem_run_mark
 // accepts (a wrong use stays poison). A bimap attribute is an item of its own.
 pub fn parse_item_attr_skips(toks: Vec, pos: i64, buf: i64) -> i64 {
@@ -178,6 +270,9 @@ pub fn parse_item_attr_skips(toks: Vec, pos: i64, buf: i64) -> i64 {
         if attr_span_is_bimap(buf, tok_lo(toks, pos + 2), tok_hi(toks, pos + 2)) == 1 {
             return 0;
         }
+    }
+    if attr_is_read(buf, toks, pos) == 0 {
+        return 0;
     }
     if attr_raw_memory_kind(buf, toks, pos + 2) > 0 {
         if rawmem_run_mark(buf, toks, pos) < 3 {

@@ -6,6 +6,8 @@
 # `for` or a `loop` that a `break` ends, in the place of a value (E2001). lane.string.escape: a refused literal is named, not the
 # text in it.
 # lane.source.index: a slot or an element of a number; the payload of an enum is the i64 of its variant.
+# attribute.*: `#[`, one name, perhaps words and numbers in parentheses, `]`, all on one line, as the front door reads it; in front of a
+# function no argument.
 # lane.type.mismatch too: an argument of a variant that no i64 holds (E2001, Implicit change of a number type).
 # One row: id, exit status or REFUSED and the key, program. Read by self_host_native_shadow_scope_smoke.py.
 call.const	REFUSED:lane.call.unknown	const k: i64 = 5; fn main() -> i64 { return k(1); }
@@ -173,3 +175,32 @@ whole.last.type	5	fn main() -> i64 { return 5; } type T = i64;
 whole.last.struct	5	fn main() -> i64 { return 5; } struct S { x: i64 }
 whole.last.const.if	5	fn main() -> i64 { return 5; } const K: i64 = 7; fn g() -> i64 { return if K == 7 { 4 } else { 6 }; }
 whole.attribute	5	#[inline] fn main() -> i64 { return 5; }
+attribute.second	REFUSED	#[protection, constant_time] fn f(a: i64) -> i64 { return a + 1; } fn main() -> i64 { return f(3) + 1; }
+attribute.second.bare	REFUSED	#[protection constant_time] fn f(a: i64) -> i64 { return a + 1; } fn main() -> i64 { return f(3) + 1; }
+attribute.second.semi	REFUSED	#[test; constant_time] fn f(a: i64) -> i64 { return a + 1; } fn main() -> i64 { return f(3) + 1; }
+attribute.second.behind.args	REFUSED	#[repr(C), constant_time] fn f(a: i64) -> i64 { return a + 1; } fn main() -> i64 { return f(3) + 1; }
+attribute.second.in.brackets	REFUSED	#[protection[constant_time]] fn f(a: i64) -> i64 { return a + 1; } fn main() -> i64 { return f(3) + 1; }
+attribute.second.record	REFUSED	#[repr(C), constant_time] struct P { a: i64 } fn main() -> i64 { let p: P = P { a: 5 }; return p.a; }
+attribute.policy.second	REFUSED	#[protection, determinism(BitIdentical)] fn f(a: i64) -> i64 { return a + 1; } fn main() -> i64 { return f(3) + 1; }
+attribute.path	REFUSED	#[protection::x] fn f(a: i64) -> i64 { return a + 1; } fn main() -> i64 { return f(3) + 1; }
+attribute.value	REFUSED	#[protection = 1] fn f(a: i64) -> i64 { return a + 1; } fn main() -> i64 { return f(3) + 1; }
+attribute.args.no.comma	REFUSED	#[repr(C packed)] struct P { a: i64 } fn main() -> i64 { let p: P = P { a: 5 }; return p.a; }
+attribute.args.two.commas	REFUSED	#[repr(C,,C)] struct P { a: i64 } fn main() -> i64 { let p: P = P { a: 5 }; return p.a; }
+attribute.args.nested	REFUSED	#[repr(align(32))] struct P { a: i64 } fn main() -> i64 { let p: P = P { a: 5 }; return p.a; }
+attribute.args.text	REFUSED	#[repr("C")] struct P { a: i64 } fn main() -> i64 { let p: P = P { a: 5 }; return p.a; }
+attribute.args.hex	REFUSED	#[repr(0x10)] struct P { a: i64 } fn main() -> i64 { let p: P = P { a: 5 }; return p.a; }
+attribute.args.power	REFUSED	#[repr(1e5)] struct P { a: i64 } fn main() -> i64 { let p: P = P { a: 5 }; return p.a; }
+attribute.line.end	REFUSED	#[protection\n] fn f(a: i64) -> i64 { return a + 1; } fn main() -> i64 { return f(3) + 1; }
+attribute.note.inside	REFUSED	#[protection // x\n] fn f(a: i64) -> i64 { return a + 1; } fn main() -> i64 { return f(3) + 1; }
+attribute.mark.line.end	REFUSED	#[raw_memory\n] fn f(a: i64) -> i64 { return a + 1; } fn main() -> i64 { return f(3) + 1; }
+attribute.inline.line.end	REFUSED	#[inline\n] fn f(a: i64) -> i64 { return a + 1; } fn main() -> i64 { return f(3) + 1; }
+attribute.bracket.apart	REFUSED	# [protection] fn f(a: i64) -> i64 { return a + 1; } fn main() -> i64 { return f(3) + 1; }
+attribute.args.on.function	REFUSED	#[protection(constant_time)] fn f(a: i64) -> i64 { return a + 1; } fn main() -> i64 { return f(3) + 1; }
+attribute.args.on.pub	REFUSED	#[repr(C)] pub fn f(a: i64) -> i64 { return a + 1; } fn main() -> i64 { return f(3) + 1; }
+attribute.plain	5	#[protection] fn f(a: i64) -> i64 { return a + 1; } fn main() -> i64 { return f(3) + 1; }
+attribute.blanks	5	#[ protection ( ) ] fn f(a: i64) -> i64 { return a + 1; } fn main() -> i64 { return f(3) + 1; }
+attribute.two	5	#[protection] #[inline]\n#[raw_memory(sealed)] pub fn f(a: i64) -> i64 { return a + 1; } fn main() -> i64 { return f(3) + 1; }
+attribute.note.behind	5	#[protection] // a, b ]\n fn f(a: i64) -> i64 { return a + 1; } fn main() -> i64 { return f(3) + 1; }
+attribute.args.record	5	#[repr(C, packed,)] struct P { a: i64 } fn main() -> i64 { let p: P = P { a: 5 }; return p.a; }
+attribute.args.numbers	5	#[repr(8, -1, 0.5)] struct P { a: i64 } fn main() -> i64 { let p: P = P { a: 5 }; return p.a; }
+attribute.args.words	5	#[test(true, fn)] struct P { a: i64 } fn main() -> i64 { let p: P = P { a: 5 }; return p.a; }

@@ -27,8 +27,13 @@ pub fn parse_item(toks: Vec, pos0: i64, buf: i64) -> ParseResult {
     // Stacked inert and policy attributes are skipped in one loop (each one
     // held a native frame: 247000 `#[inline]` lines overflowed the stack).
     let mut pos: i64 = pos0;
+    let mut given: i64 = 0;
     while parse_item_attr_skips(toks, pos, buf) == 1 {
+        given = given | attr_inert_given(buf, toks, pos);
         pos = skip_balanced_bracket(toks, pos + 2, 1);
+    }
+    if given * attr_on_fn(toks, pos) == 1 {
+        return parse_unknown_item(toks, pos0);
     }
     let k: i64 = tok_kind(toks, pos);
     // Item-level attribute (hash + bracketed list, RFC 0012 §5). The `#` lexes to

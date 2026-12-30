@@ -52,7 +52,8 @@ pub fn nbrt_marked(buf: i64, user_lo: i64, lo: i64) -> i64 {
     }
     hit
 }
-// 1 iff the attribute behind the `#` in front of p says something to a rule for loops. `inline`, `test`, `repr`,
+// 1 iff the attribute behind the `#` in front of p says something to a rule for loops. It has one name, or the parser refused
+// the program (attr_is_read, nb_parse_attr.mind). `inline`, `test`, `repr`,
 // `protection` and `raw_memory` do not: no lowering reads them, and each rule asks about every store itself. ANY OTHER NAME
 // DOES, a new one too: a numeric policy says how the numbers are made, and `constant_time`, which the parser refuses today,
 // that the time of a loop must not show its data.
