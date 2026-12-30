@@ -277,7 +277,7 @@ impl Stores<'_> {
 
     /// What is known of the value of the name that was just bound.
     pub(super) fn fix(&mut self, constant: Option<Constant>, held: Held, literal: Option<Node>) {
-        let bound = self.names.last_mut().expect("the name just bound");
+        let bound = self.names.newest();
         (bound.constant, bound.held, bound.literal) = (constant, held, literal);
     }
 
@@ -285,8 +285,7 @@ impl Stores<'_> {
     /// `None`, without a written type, gets the type of what comes later.
     pub(super) fn taken(&mut self, name: &str, value: &Node, found: &Ty) {
         let held = self.held(value);
-        let mut names = self.names.iter_mut().rev();
-        let Some(bound) = names.find(|bound| bound.name == name) else {
+        let Some(bound) = self.names.get_mut(name) else {
             return;
         };
         if bound.held != Held::Address {

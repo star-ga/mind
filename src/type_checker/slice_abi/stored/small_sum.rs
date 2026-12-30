@@ -75,7 +75,7 @@ impl Stores<'_> {
     pub(super) fn counts(&self, node: &Node) -> bool {
         match node {
             Node::Lit(Literal::Ident(name), _) => {
-                let at = self.names.iter().rposition(|bound| bound.name == *name);
+                let at = self.names.place(name);
                 at.is_some_and(|at| self.counters.contains(&at))
             }
             Node::Paren(inner, _) | Node::Neg { operand: inner, .. } => self.counts(inner),

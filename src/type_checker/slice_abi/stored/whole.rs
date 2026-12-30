@@ -44,16 +44,16 @@ impl Stores<'_> {
     /// The type of `node` with each counter as the `i64` that it is, and each result of `&`, `|` or `^`
     /// without a width, when it is another one than `found`.
     pub(super) fn whole(&mut self, node: &Node, found: &Ty) -> Option<Ty> {
-        let names = self.names.iter().any(|bound| bound.whole.is_some());
+        let names = self.names.has_whole();
         let bits = matches!(found, Ty::Is(ty) | Ty::Free(ty) if has_narrow(ty));
         // Inside of such a walk each name has that type already.
         if self.counted || !names && !bits {
             return None;
         }
         let reads = |node: &Node| match node {
-            Node::Lit(Literal::Ident(name), _) => {
-                self.bound(name).is_some_and(|bound| bound.whole.is_some())
-            }
+            Node::Lit(Literal::Ident(name), _) => self
+                .bound(name)
+                .is_some_and(|bound| bound.whole().is_some()),
             Node::Bitwise { op, .. } => bits && joins(op),
             _ => false,
         };
@@ -89,9 +89,8 @@ impl Stores<'_> {
 
     /// The name `name` that was bound last has 64 bits, as `whole` says.
     pub(super) fn mark_whole(&mut self, name: &str, whole: Option<Ty>) {
-        let bound = self.names.iter_mut().rev().find(|bound| bound.name == name);
-        if let (Some(bound), Some(whole)) = (bound, whole) {
-            bound.whole = (bound.ty != whole).then_some(whole);
+        if let Some(whole) = whole {
+            self.names.mark(name, whole);
         }
     }
 

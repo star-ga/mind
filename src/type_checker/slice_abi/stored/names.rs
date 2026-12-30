@@ -7,50 +7,19 @@
 // Rust today; the MIND replacement is the type pass of the self-hosted checker.
 
 use super::operators::has_length;
+use super::scope::Bound;
 use super::types::{self, Ty, const_value};
-use super::{Stores, Want, addresses, canonical, foreign};
+use super::{Stores, Want, canonical};
 use crate::ast::{BinOp, BitOp, Literal, Node};
 use crate::opt::fold::const_int;
 
-pub(super) struct Bound {
-    pub(super) name: String,
-    pub(super) ty: Ty,
-    /// The type stands in the source, so an assignment has to fit it.
-    pub(super) written: bool,
-    /// The value, when the source fixes it: an immutable `let` that nothing assigns.
-    pub(super) constant: Option<foreign::Constant>,
-    /// What a number holds.
-    pub(super) held: addresses::Held,
-    /// The value, when it is a list, a `Some`, an `Ok` or an `Err` of written numbers (`parts`).
-    pub(super) literal: Option<Node>,
-    /// The value has 64 bits, although its parts have fewer: see [`Stores::widthless`].
-    pub(super) widthless: bool,
-    /// The type with 64 bits of a value that is made of a counter: see `whole`.
-    pub(super) whole: Option<Ty>,
-    /// A map or a set gives the value: see [`Stores::of_map`].
-    pub(super) of_map: bool,
-    /// A list in the source gives the value, so the name holds its elements: see [`Stores::is_table`].
-    pub(super) table: bool,
-}
-
 impl Stores<'_> {
     pub(super) fn bind(&mut self, name: &str, ty: Ty, written: bool) {
-        self.names.push(Bound {
-            name: name.to_string(),
-            ty,
-            written,
-            constant: None,
-            held: addresses::Held::Number,
-            literal: None,
-            widthless: false,
-            whole: None,
-            of_map: false,
-            table: false,
-        });
+        self.names.bind(name, ty, written);
     }
 
     pub(super) fn bound(&self, name: &str) -> Option<&Bound> {
-        self.names.iter().rev().find(|bound| bound.name == name)
+        self.names.get(name)
     }
 
     /// The type of an `if` or a `match` on `head` that gives a `left` or a `right`.
@@ -162,7 +131,7 @@ impl Stores<'_> {
                 self.bind(name, ann.map_or(found, Ty::Is), written);
                 let literal = self.literal_of(name, value, *mutable);
                 self.fix(constant, held, literal);
-                let bound = self.names.last_mut().expect("the name just bound");
+                let bound = self.names.newest();
                 (bound.widthless, bound.of_map, bound.table) = (widthless, of_map, table);
                 self.mark_whole(name, whole.map(|ty| ty.fixed().free()));
             }
@@ -178,7 +147,8 @@ impl Stores<'_> {
             Node::Assign { name, value, .. } => {
                 let bound = self.bound(name);
                 let target = bound.map(|bound| (bound.written, bound.ty.clone()));
-                let widthless = bound.is_some_and(|bound| bound.widthless || bound.whole.is_some());
+                let widthless =
+                    bound.is_some_and(|bound| bound.widthless || bound.whole().is_some());
                 let written = target.as_ref().filter(|(written, _)| *written);
                 let found = self.store(value, written.map(|(_, ty)| ty.clone()), "a variable");
                 self.taken(name, value, &found);

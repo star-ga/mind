@@ -34,6 +34,7 @@ mod names;
 mod operators;
 mod parts;
 pub(crate) mod range;
+mod scope;
 mod shared;
 mod small_sum;
 mod static_call;
@@ -48,7 +49,7 @@ mod width;
 mod words;
 pub(crate) use captured::Captured;
 pub(crate) use fit::check_stored_consts;
-use names::Bound;
+use scope::{Bound, Names};
 use types::Ty;
 
 /// The written type that a value goes to, and the words for the place.
@@ -70,7 +71,7 @@ const PART: &str = "a part of an array element";
 struct Stores<'a> {
     fields: &'a StructFieldTypes,
     captured: &'a mut Captured,
-    names: Vec<Bound>,
+    names: Names,
     /// The names that some statement of the function assigns.
     assigned: BTreeSet<String>,
     result: Option<TypeAnn>,
@@ -110,7 +111,7 @@ pub(crate) fn check_stored(
     let mut stores = Stores {
         fields,
         captured,
-        names: Vec::new(),
+        names: Names::default(),
         assigned: foreign::assigned(&fd.body),
         result: fd.ret_type.as_ref().map(canonical),
         open: fd.type_params.clone(),
@@ -350,7 +351,7 @@ impl Stores<'_> {
             Node::Print { args, .. } => self.printed(args),
             Node::Lit(literal, span) => {
                 return types::literal(literal, *span, |name| {
-                    let whole = |bound: &Bound| bound.whole.clone().filter(|_| self.counted);
+                    let whole = |bound: &Bound| bound.whole().filter(|_| self.counted).cloned();
                     self.bound(name)
                         .map(|bound| whole(bound).unwrap_or_else(|| bound.ty.clone()))
                 });
