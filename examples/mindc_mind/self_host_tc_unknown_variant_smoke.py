@@ -60,8 +60,8 @@ enum Color { Red, Green, Blue }
 enum Shade { Red, Dark }
 enum Shape { Circle(i64), Rect { w: i64, h: i64 }, Point }
 """
-# Two enums of one name: the compiler refuses the second declaration (E2720) in front of each path, so the live leg asks for
-# that code, and the port is compared with the rule alone.
+# Two enums of one name: the compiler warns of the second declaration and joins the variants of both, as the rule does. The live
+# leg asks for that warning here, and for none in the other cases.
 TWO_DUP = "enum Dup { A }\nenum Dup { B }\n"
 
 # (path, usage-template or None, note). usage None -> value position
@@ -153,8 +153,8 @@ def live_oracle(mindc, src, workdir):
         f.write(src)
     r = subprocess.run([mindc, "check", p], capture_output=True, text=True)
     said = r.stdout + r.stderr
-    if TWO_DUP in src:
-        return "E2720" if "E2720" in said and "E2008" not in said else f"no E2720: {said[-200:]}"
+    if (TWO_DUP in src) != ("is declared two times" in said):
+        return f"the word on two declarations is not as due: {said[-200:]}"
     return 1 if "E2008" in said else 0
 
 
@@ -204,7 +204,7 @@ def main():
             )
             live = live_oracle(mindc, src, workdir)
             total += 1
-            ok = got == exp and live == ("E2720" if TWO_DUP in src else exp)
+            ok = got == exp and live == exp
             if exp == 1:
                 positives += 1
             else:
