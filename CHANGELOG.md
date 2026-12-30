@@ -81,7 +81,6 @@ Programs that build with 0.10.8 and give another value or another answer. Each l
 **Names, types and modules**
 
 - A word that names two modules: after `import std.math; import geo.math;` the call `math.min(4, 5)`, when geo.math has a `min` (E2002). Write the whole path, `geo.math.min(4, 5)` or `std.math.min(4, 5)`, or `import geo.math as gm;` and `gm.min(4, 5)`.
-- `math.exp` and `math.pow` for floats beside an own function of that name, with `import std.math; import std.detmath;` (E2002, E2027). Write `detmath.exp(2.0)` and `detmath.pow(2.0, 3.0)`, or give the own function another name.
 - In a shared library: a constant of another file whose value calls a function of the program named `abs`, `min`, `max`, `pow`, `gcd` or `clamp` that the reading file does not see (`lower::imported_constant_call`). Import the module of that function in the reading file too, or write the value in the constant.
 - A constant that means `vec_free` or `vec_zeroed` of std.vec where a function of another file has that name. Give the function another name.
 - A function without `pub` of std.vec, std.map or std.string (E2003). Call a public function of the module.

@@ -29,6 +29,8 @@ mod open_ends;
 mod undeclared;
 mod walk;
 pub(crate) use undeclared::unbuilt;
+#[cfg(feature = "cross-module-imports")]
+pub(crate) use undeclared::whole_powers;
 
 use std::collections::{BTreeMap, BTreeSet};
 
