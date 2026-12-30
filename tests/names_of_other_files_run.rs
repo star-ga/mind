@@ -132,7 +132,7 @@ fn a_function_of_std_that_a_module_gives_on_is_hidden_by_no_other_file() {
             files,
             "0 41 51",
         );
-        // The file that defines the name means its own, and `fs.f()` beside it means std.
+        // The file that defines the name means its own, and `fs.f()` beside it means std (`fs_text.f()` for `write_text`).
         let own = format!("{std}fn {name}({params}) -> {result} {{ return {value}; }}\n");
         let show = if result == "bool" { "1" } else { "41" };
         both(
@@ -141,7 +141,8 @@ fn a_function_of_std_that_a_module_gives_on_is_hidden_by_no_other_file() {
             &[],
             show,
         );
-        let word = body.replacen(&format!("{name}("), &format!("fs.{name}("), 1);
+        let module = if name == "write_text" { "fs_text" } else { "fs" };
+        let word = body.replacen(&format!("{name}("), &format!("{module}.{name}("), 1);
         let main = main_of(&own, &format!("{word} print({name}({args}));"));
         gives(
             &format!("own_{name}_beside_word"),
