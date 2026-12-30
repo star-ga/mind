@@ -20,6 +20,7 @@ mod common;
 use std::io::Read;
 use std::os::fd::OwnedFd;
 use std::os::unix::net::UnixStream;
+use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
@@ -125,6 +126,69 @@ fn a_u64_is_written_as_an_unsigned_number() {
     assert_eq!(numbers(&String::from_utf8_lossy(&out.stdout)), want, "MLIR");
 }
 
+/// The image of `program` of the MLIR back end and of the native one at both levels, each with its name.
+fn images(name: &str, program: &str) -> Vec<(String, PathBuf)> {
+    let dir = common::scratch_dir(name);
+    let file = dir.join("main.mind");
+    std::fs::write(&file, program).expect("write the program");
+    let ways = [
+        &["mlir"][..],
+        &["native", "--native-opt", "off"],
+        &["native", "--native-opt", "full"],
+    ];
+    let built = ways.iter().filter_map(|way| {
+        let image = dir.join(way.join("_"));
+        let out = Command::new(common::mindc_bin())
+            .args(["build", "--no-cache", "--backend"])
+            .args(*way)
+            .arg(format!("--out={}", image.display()))
+            .arg(&file)
+            .output()
+            .expect("run mindc build");
+        common::gate::compiled(name, &out).then(|| (way.join(" "), image))
+    });
+    built.collect()
+}
+
+/// The numbers at the edges, and numbers and texts from 70 calls deep: the digits stand at another
+/// place of the stack in each call. 42949672960 has a tenth part whose low 32 bits are 0. A stdout
+/// that is closed or full takes nothing, and the program ends with its own status.
+#[test]
+fn a_number_is_whole_at_each_edge_and_each_depth() {
+    let program = "fn down(n: i64) -> i64 {\n    if n < 1 { return 0; }\n    \
+         print(1234567890123456789 + n);\n    print(0 - n);\n    print(\"t\", n, \"\\n\");\n    \
+         return down(n - 1) + 1;\n}\nfn main() -> i64 {\n    let m: i64 = 0 - 9223372036854775807;\n    \
+         print(m - 1);\n    print(m);\n    print(9223372036854775807);\n    print(0);\n    print(0 - 7);\n    \
+         print(10);\n    print(42949672960);\n    print(0 - 42949672960);\n    print(\"\", \"a\", 1000000007, \"z\\n\");\n    \
+         return down(70) - 66;\n}\n";
+    let tenth: i64 = 42_949_672_960;
+    let edges = [i64::MIN, -i64::MAX, i64::MAX, 0, -7, 10, tenth, -tenth];
+    let mut want: String = edges.iter().map(|n| format!("{n}\n")).collect();
+    want.push_str("a1000000007\nz\n");
+    let deep = (1..=70).rev().map(|n: i64| {
+        let long = 1_234_567_890_123_456_789 + n;
+        format!("{long}\n-{n}\nt{n}\n\n")
+    });
+    want.extend(deep);
+    for (way, image) in images("print_edges", program) {
+        let out = Command::new(&image).output().expect("run the program");
+        let said = String::from_utf8_lossy(&out.stdout);
+        assert_eq!(
+            (said.as_ref(), out.status.code()),
+            (&*want, Some(4)),
+            "{way}"
+        );
+        let full = std::fs::File::options().write(true).open("/dev/full");
+        if let Ok(full) = full {
+            let ends = Command::new(&image).stdout(Stdio::from(full)).status();
+            assert_eq!(ends.expect("run").code(), Some(4), "{way}: a full disk");
+        }
+        let closed = format!("exec '{}' >&-", image.display());
+        let ends = Command::new("sh").args(["-c", &closed]).status();
+        assert_eq!(ends.expect("run").code(), Some(4), "{way}: no stdout");
+    }
+}
+
 /// Texts of 700,000 bytes and numbers behind them, through a stream that does not block and whose
 /// reader begins late.
 #[test]
@@ -137,25 +201,7 @@ fn all_bytes_of_a_print_go_out() {
     let text = format!("x{}", "0123456789abcdefg".repeat(41177));
     let mut want: String = (-1..2).map(|k| format!("{text}{k}\n")).collect();
     want.extend((3..9000).map(|k| format!("{k}\n")));
-    let dir = common::scratch_dir("print_all_bytes");
-    let file = dir.join("main.mind");
-    std::fs::write(&file, program).expect("write the program");
-    for way in [
-        &["mlir"][..],
-        &["native", "--native-opt", "off"],
-        &["native", "--native-opt", "full"],
-    ] {
-        let image = dir.join(way.join("_"));
-        let out = Command::new(common::mindc_bin())
-            .args(["build", "--no-cache", "--backend"])
-            .args(way)
-            .arg(format!("--out={}", image.display()))
-            .arg(&file)
-            .output()
-            .expect("run mindc build");
-        if !common::gate::compiled("print_all_bytes", &out) {
-            continue;
-        }
+    for (way, image) in images("print_all_bytes", program) {
         let (mut here, there) = UnixStream::pair().expect("a pair of streams");
         there.set_nonblocking(true).expect("no blocking there");
         let mut child = Command::new(&image)
@@ -168,9 +214,9 @@ fn all_bytes_of_a_print_go_out() {
         assert_eq!(
             child.wait().expect("the end").code(),
             Some(5),
-            "{way:?}: status"
+            "{way}: status"
         );
-        assert_eq!(got.len(), want.len(), "{way:?}: bytes that arrived");
-        assert!(got == want.as_bytes(), "{way:?}: other bytes");
+        assert_eq!(got.len(), want.len(), "{way}: bytes that arrived");
+        assert!(got == want.as_bytes(), "{way}: other bytes");
     }
 }
