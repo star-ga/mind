@@ -340,6 +340,6 @@ for each class is 1.10 times the published cost.
 
 The whole measurement has 206 classes on each back end, and 1,570 more on the native one: each binade of the functions of one
 argument, each ratio from 2^-70 to 2^70 for `atan2` and `hypot`. The largest quotient of the 206 is 1.08 there. On the LLVM back end `sin` and `cos`
-of usual size have 1.05 to 1.10 (98,304 arguments near 2^19: 1.08), each other class less. A class with few arguments moves by the rare one beside a middle,
+of usual size have 1.05 to 1.10 (98,304 arguments near 2^19: 1.08), and no other class is above 1.08. A class with few arguments moves by the rare one beside a middle,
 which costs about 27,000 instructions (77,000 in the published text): six of the 1,570 classes, with 24 arguments each, came out above 1.10 by one such argument,
 and with 8,192 arguments each of them has 0.92 to 1.05.

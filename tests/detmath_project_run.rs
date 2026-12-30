@@ -137,7 +137,7 @@ fn a_program_keeps_its_own_dm_get_beside_std_detmath() {
 #[test]
 fn each_end_of_a_table_has_the_bits_of_its_row() {
     last_line("ends", "57");
-    last_line("middles", "100");
+    last_line("middles", "141");
     let dir = scratch_dir("detmath_tables_tested");
     std::fs::write(dir.join("main.mind"), program("ends", true)).expect("write source");
     let mut mindc = Command::new(require_mindc());
