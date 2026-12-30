@@ -120,9 +120,17 @@ pub(in crate::eval) fn one_number(path: &str, number: i64) -> bool {
     agreed(&path[start.map_or(0, |(at, _)| at + 2)..], number)
 }
 
+/// Is `name` written with `::`? Each call asks, and the search for one character says no first.
+pub(super) fn is_path(name: &str) -> bool {
+    name.contains(':') && name.contains("::")
+}
+
 /// Whether the call `path(..)` builds a declared variant. A function that has the bare name of
 /// the variant is another callee.
 pub(super) fn is_declared_variant(path: &str) -> bool {
+    if !is_path(path) {
+        return false;
+    }
     let Some((owner, variant)) = path.rsplit_once("::") else {
         return false;
     };

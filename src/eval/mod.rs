@@ -831,11 +831,11 @@ pub fn eval_first_expr(m: &Module) -> Result<i64, EvalError> {
 /// constructors the interpreter recognizes by name. Tensor-stdlib callees never
 /// use `::` and are never named any of them, so this never shadows them.
 fn is_enum_variant_ctor(callee: &str) -> bool {
-    callee.contains("::") || callee == "Some" || result_variants::is_result_ctor(callee)
+    enum_cmp::is_path(callee) || callee == "Some" || result_variants::is_result_ctor(callee)
 }
 
 /// A method that the evaluator writes first, then a bound, an own and a bare or `Module::fn` name.
-fn resolve_user_fn(callee: &str, span: Span) -> Result<Option<UserFn>, EvalError> {
+fn resolve_user_fn(callee: &str, span: Span) -> Result<Option<Rc<UserFn>>, EvalError> {
     if let Some(found) = string_record::std_method::resolve(callee, span) {
         return Ok(found);
     }
@@ -845,6 +845,9 @@ fn resolve_user_fn(callee: &str, span: Span) -> Result<Option<UserFn>, EvalError
                 "imported function `{callee}` has no evaluator definition"
             ))
         });
+    }
+    if module_bindings::is_only_memory(callee) {
+        return Ok(None);
     }
     if let Some(scoped) = owner_scoped_fn(callee)? {
         return Ok(Some(scoped));
@@ -3309,9 +3312,10 @@ mod tests {
 
 // GPU runtime dispatch — set by the runtime before eval
 use std::cell::RefCell;
+use std::rc::Rc;
 
-// A generic function runs at the integer types of its call (`int_types`).
-#[derive(Clone)]
+// A generic function runs at the integer types of its call (`int_types`). Each call shares the one in
+// the table: a copy of its body for each call cost more than the call.
 struct UserFn {
     owner: Option<String>,
     #[cfg_attr(not(feature = "std-surface"), allow(dead_code))]
@@ -3326,12 +3330,12 @@ struct UserFn {
 }
 
 thread_local! {
-    static FN_TABLE: RefCell<HashMap<String, UserFn>> = RefCell::new(HashMap::new());
+    static FN_TABLE: RefCell<HashMap<String, Rc<UserFn>>> = RefCell::new(HashMap::new());
 }
 
 /// Register top-level functions and return the previous scoped table.
-fn fn_table_install(m: &Module) -> HashMap<String, UserFn> {
-    let mut table: HashMap<String, UserFn> = HashMap::new();
+fn fn_table_install(m: &Module) -> HashMap<String, Rc<UserFn>> {
+    let mut table: HashMap<String, Rc<UserFn>> = HashMap::new();
     for item in &m.items {
         if let Node::FnDef(fd, _) = item {
             let (name, params, body) = (&fd.name, &fd.params, &fd.body);
@@ -3343,30 +3347,32 @@ fn fn_table_install(m: &Module) -> HashMap<String, UserFn> {
             }
             table.insert(
                 name.clone(),
-                UserFn {
+                Rc::new(UserFn {
                     owner: symbol_owner(name).map(str::to_string),
                     type_params: fd.type_params.clone(),
                     params: params.iter().map(|p| p.name.clone()).collect(),
                     param_types: params.iter().map(|p| p.ty.clone()).collect(),
                     ret_type: fd.ret_type.clone(),
                     body: body.clone(),
-                },
+                }),
             );
         }
     }
     string_record::std_method::installed();
+    module_bindings::installed(table.keys());
     FN_TABLE.with(|t| std::mem::replace(&mut *t.borrow_mut(), table))
 }
 
 /// Restore the table that `fn_table_install` returned; the install site discards it today.
 #[allow(dead_code)]
-fn fn_table_restore(prev: HashMap<String, UserFn>) {
+fn fn_table_restore(prev: HashMap<String, Rc<UserFn>>) {
     string_record::std_method::installed();
+    module_bindings::installed(prev.keys());
     FN_TABLE.with(|t| *t.borrow_mut() = prev);
 }
 
 /// Look up a user-defined function by callee name.
-fn fn_table_lookup(name: &str) -> Option<UserFn> {
+fn fn_table_lookup(name: &str) -> Option<Rc<UserFn>> {
     FN_TABLE.with(|t| t.borrow().get(name).cloned())
 }
 
