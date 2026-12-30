@@ -261,14 +261,14 @@ variant_parts	tag_only	runs 2	enum S { A, B(i64) }\nfn main() -> i64 { let s = S
 variant_parts	tag_beside_parts	runs 2	enum S { A, B(i64) }\nfn read(s: S) -> i64 { return match s { S::A => 1, S::B(x) => x, }; }\nfn tag(s: S) -> i64 { return match s { S::A => 1, S::B(_) => 2, }; }\nfn main() -> i64 { let k = read(S::B(3)); print(tag(S::B)); return 0; }
 lent_parameter	mut_param_read	warned value_change	fn bump(n: &mut i64) -> bool { n = n + 1; return n > 3; }\nfn main() -> i64 { let mut k: i64 = 3; let over: bool = bump(&mut k); if over { print(k); } else { print(0); } return 0; }
 lent_parameter	mut_param	warned value_change	fn inc(p: &mut i64) -> i64 { p = p + 1; return p; }\nfn main() -> i64 { let mut x: i64 = 5; print(inc(&mut x)); print(x); return 0; }
-lent_parameter	mut_param_stmt	refused E2402	fn inc(p: &mut i64) { p = p + 1; }\nfn main() -> i64 { let mut x: i64 = 5; inc(&mut x); print(x); return 0; }
+lent_parameter	mut_param_stmt	warned value_change	fn inc(p: &mut i64) { p = p + 1; }\nfn main() -> i64 { let mut x: i64 = 5; inc(&mut x); print(x); return 0; }
 lent_parameter	mut_param_loop	warned value_change	fn inc(p: &mut i64) -> bool { p = p + 1; return true; }\nfn main() -> i64 { let mut x: i64 = 5; for i in 0..3 { if inc(&mut x) { } } print(x); return 0; }
-lent_parameter	mut_param_text	refused E2402	fn inc(p: &mut string) -> i64 { p = "xy"; return 0; }\nfn main() -> i64 { let mut x: string = "ab"; let r: i64 = inc(&mut x); print(x); return 0; }
+lent_parameter	mut_param_text	warned value_change	fn inc(p: &mut string) -> i64 { p = "xy"; return 0; }\nfn main() -> i64 { let mut x: string = "ab"; let r: i64 = inc(&mut x); print(x); return 0; }
 lent_parameter	mut_param_ret	warned value_change	fn bump(n: &mut i64) -> i64 { n = n + 1; return n; }\nfn main() -> i64 { let mut k: i64 = 5; let r: i64 = bump(&mut k); print(k); return 0; }
 lent_parameter	mut_param_if	warned value_change	fn bump(n: &mut i64) -> i64 { if n > 0 { n = n + 1; } return n * 2; }\nfn main() -> i64 { let mut k: i64 = 5; let r: i64 = bump(&mut k); print(k); return 0; }
 lent_parameter	mut_param_record	warned value_change	struct P { x: i64 }\nfn bump(p: &mut P) -> i64 { p = P { x: 6 }; return p.x; }\nfn main() -> i64 { let mut k = P { x: 5 }; let r: i64 = bump(&mut k); print(k.x); return 0; }
 lent_parameter	mut_param_deref	refused E1001	fn inc(p: &mut i64) { *p = *p + 1; }\nfn main() -> i64 { let mut x: i64 = 5; inc(&mut x); print(x); return 0; }
-lent_parameter	mut_param_f64	refused E2402	fn inc(p: &mut f64) -> i64 { p = p + 1.0; return 0; }\nfn main() -> i64 { let mut x: f64 = 5.0; let r: i64 = inc(&mut x); print(x as i64); return 0; }
+lent_parameter	mut_param_f64	warned value_change	fn inc(p: &mut f64) -> i64 { p = p + 1.0; return 0; }\nfn main() -> i64 { let mut x: f64 = 5.0; let r: i64 = inc(&mut x); print(x as i64); return 0; }
 lent_parameter	mut_param_array	refused E1001	fn inc(p: &mut [i64; 2]) -> i64 { p[0] = 9; return 0; }\nfn main() -> i64 { let mut x: [i64; 2] = [5, 6]; let r: i64 = inc(&mut x); print(x[0]); return 0; }
 lent_parameter	taken	runs 6	fn inc(p: &mut i64) -> i64 { p = p + 1; return p; }\nfn main() -> i64 { let mut x: i64 = 5; x = inc(&mut x); print(x); return 0; }
 lent_parameter	end	runs 6	fn inc(p: &mut i64) -> i64 { p = p + 1; return p; }\nfn main() -> i64 { let mut x: i64 = 5; print(inc(&mut x)); return 0; }

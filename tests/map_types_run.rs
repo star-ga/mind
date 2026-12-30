@@ -230,58 +230,66 @@ fn a_text_or_a_record_that_a_map_gives_is_no_number() {
 #[test]
 fn a_record_of_another_name_is_another_type() {
     refused(
-        &[
-            (
-                "other_default",
-                "let m: map<i64, B> = {};\n let b: B = m.get_or(1, A { x: 7 });\n return b.z;",
-            ),
-            (
-                "other_literal",
-                "let m: map<i64, B> = {1: A { x: 7 }};\n return m.len();",
-            ),
-            (
-                "other_insert",
-                "let mut m: map<i64, B> = {};\n m.insert(1, A { x: 7 });\n return m.len();",
-            ),
-            ("other_map", "let m: map<i64, A> = {};\n return of_b(m);"),
-        ],
+        &[(
+            "other_default",
+            "let m: map<i64, B> = {};\n let b: B = m.get_or(1, A { x: 7 });\n return b.z;",
+        )],
         "type",
     );
-    holds(&[(
-        "own_record",
-        "let mut m: map<i64, B> = {};\n m.insert(1, B { y: 1, z: 2 });\n \
-         let b: B = m.get_or(1, B { y: 7, z: 8 });\n return of_b(m) * b.y;",
-    )]);
+    // No line reads a field of the record: the value of 0.10.8, with a warning.
+    holds(&[
+        (
+            "other_literal",
+            "let m: map<i64, B> = {1: A { x: 7 }};\n return m.len();",
+        ),
+        (
+            "other_insert",
+            "let mut m: map<i64, B> = {};\n m.insert(1, A { x: 7 });\n return m.len();",
+        ),
+        (
+            "other_map",
+            "let m: map<i64, A> = {1: A { x: 7 }};\n return of_b(m);",
+        ),
+        (
+            "own_record",
+            "let mut m: map<i64, B> = {};\n m.insert(1, B { y: 1, z: 2 });\n \
+             let b: B = m.get_or(1, B { y: 7, z: 8 });\n return of_b(m) * b.y;",
+        ),
+    ]);
 }
 
 #[test]
-fn a_record_or_a_list_is_no_key() {
+fn a_record_or_a_list_is_a_key_by_its_address() {
     refused(
         &[
             (
+                "new_record_at_a_lookup",
+                "let mut m: map<A, i64> = {};\n m.insert(A { x: 1 }, 5);\n return m.get(A { x: 1 });",
+            ),
+            (
                 "number_by_name",
                 "let m: map<String, i64> = {};\n return map_get(m, 5000);",
-            ),
-            (
-                "record_key",
-                "let mut m: map<A, i64> = {};\n m.insert(A { x: 1 }, 5);\n return m.len();",
-            ),
-            (
-                "record_in_a_set",
-                "let mut s: set<A> = {};\n s.add(A { x: 1 });\n return s.len();",
-            ),
-            (
-                "list_key",
-                "let k: array<i64> = [1];\n let mut m: map<array<i64>, i64> = {};\n m.insert(k, 5);\n return m.len();",
-            ),
-            (
-                "key_in_a_literal",
-                "let k: A = A { x: 1 };\n let m: map<A, i64> = {k: 5};\n return m.len();",
             ),
         ],
         "key",
     );
     holds(&[
+        (
+            "record_key",
+            "let mut m: map<A, i64> = {};\n m.insert(A { x: 1 }, 5);\n return m.len();",
+        ),
+        (
+            "record_in_a_set",
+            "let mut s: set<A> = {};\n s.add(A { x: 1 });\n return s.len();",
+        ),
+        (
+            "list_key",
+            "let k: array<i64> = [1];\n let mut m: map<array<i64>, i64> = {};\n m.insert(k, 5);\n return m.len();",
+        ),
+        (
+            "key_in_a_literal",
+            "let k: A = A { x: 1 };\n let m: map<A, i64> = {k: 5};\n return m.len();",
+        ),
         (
             "variant_key",
             "let mut m: map<Color, i64> = {};\n m.insert(Color.Blue, 1);\n m.insert(Color.Blue, 1);\n \

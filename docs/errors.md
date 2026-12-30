@@ -289,8 +289,8 @@ number, also where only one path of an `if` or a `match` gives one: `E2001` at a
 number (a result, an argument, a `let`, a field, an element) and `E2005` at an operator. Read a part
 (`match r { E::V(x) => x, E::Empty => 0 }`, `l[0]`, `string_len(s)`), or write a cast, `s as i64`;
 the enum has none. In a file that calls `__mind_load_*` or `__mind_store_*` itself a text, a list
-and `bytes` get a warning. The build stops at a `print` of such a value (`lower.print_operand`) and
-at an enum as a scalar result (`lower::enum_handle_in_scalar_return`).
+and `bytes` get a warning, and so does an enum value whose way the source shows to be a number (`e = 0`).
+The build stops at a `print` of such a value (`lower.print_operand`) and at an enum as a scalar result (`lower::enum_handle_in_scalar_return`).
 
 A constant does not change. `E2009` refuses a store in it, in a part of it and by a method (`A[0] =
 9`, `P.x += 9`, `L.push(9)`), and an assignment to a name that no `let` declares. Write the value in
@@ -345,9 +345,9 @@ and the values of the map are numbers: a set is stored as a map that holds 1 for
 element. An assignment to a field or an element is `E2034`.
 
 A key of a map or a set is a whole number, a `bool`, a text or a value of an enum whose
-variants hold no value. `E2001` refuses each other type of key: two equal records, lists,
-tuples or variants with a value are two addresses, so an equal key would not be found, and
-two floats that print alike can differ.
+variants hold no value. Each other type of key has the warning `value_change`, and release 0.11 refuses it
+(`E2001`): two equal records, lists, tuples or variants with a value are two addresses, so an equal key is
+not found (`m.get(P { x: 1 })` is `E2001` now), and two floats that print alike can differ.
 
 A value of the same width and the other sign is not refused in this release: a `u64` into an `i64`,
 an `i64` into a `u64` or a `usize`, an `i32` into a `u32`, and so on for 16 and 8 bits. It gets the
@@ -380,18 +380,18 @@ another one, a tuple or a record for an `Option`, a `Result` or such an enum, an
 an `Option` or such an enum for a tuple. `E2001` refuses a value of another kind,
 such as a number for a tuple or a list for a text.
 
-A record in the place of a tuple is `E2001` in each place, also as an element, a
-payload and in a list of tuples: a tuple has 8 bytes for each part, and a record keeps
-each field in its own width. Write the fields as the parts, `(p.x, p.y)`.
+A record in the place of a tuple is read rightly where each field that a part reads has 8
+bytes: it has the warning `narrowing`, and release 0.11 refuses it. With a field of another
+width it is `E2001`. Write the fields as the parts, `(p.x, p.y)`.
 
 A place of a record type takes only a value of that record: an argument, a field, a
 result, an element, a payload, a `let` with a written type and an assignment. The
 name of the type decides, also in a list, a map, an `Option` and a list of lists.
-Another layout is `E2001`, whatever the program reads: a field of `A` with another
-kind, width or sign, at another place, or missing. So is a text, a list or a float.
+Another layout, a field of `A` with another kind, width or sign, at another place or missing, is
+`E2001` where a line that surely runs uses it, and else the warning `narrowing` until 0.11.
 With `struct A { a: i64, b: i64 }` and `struct B { b: i64, a: i64 }` a `B` is no `A`,
-and an `array<B>` is no `array<A>`: write `A { a: b.a, b: b.b }`.
-
+and an `array<B>` is no `array<A>`: write `A { a: b.a, b: b.b }`. A text, a list, a float or a
+value of another enum is `E2001` there, and that warning where no line reads the place.
 A type names a record, an enum or an alias that its module declares or imports; a `pub import`
 of an imported module gives the types of that one too, a plain `import` does not. Where a
 field, a payload or a result names a type that its module does not see, and the program has
@@ -460,12 +460,12 @@ nothing of it. The first such assignment of each parameter gets the warning
 A function that returns the parameter gets none, but for a `pub fn`. A store into a field or an
 element reaches the caller and gets none.
 
-`E2402` refuses the call `f(&mut k)` of such a function of the same file where `k` is read
-afterwards: `k` has its old value there. Take the new value at the call, `k = f(&mut k)`, or
-`p.x = f(&mut p.x)` for a field. A read of another field or element is right. Where the call, the
-change or the read stands in a branch or a loop, and where the function gives the new value back
-itself, it is the warning `value_change`, and release 0.11 refuses it. A call in another file is not
-seen.
+The call `f(&mut k)` of such a function of the same file, where `k` is read afterwards, has the
+warning `value_change`: `k` has its old value there, and release 0.11 refuses it (`E2402`). Take
+the new value at the call, `k = f(&mut k)`, or `p.x = f(&mut p.x)` for a field. A read of another
+field or element is right, and so is the call where the caller assigns `k` before it reads it.
+It is the same where the function gives the new value back itself and the call drops it. A call
+in another file is not seen.
 
 A form of which the check cannot decide whether its value is right is not refused in this release:
 it gets the warning `value_change`, which says that release 0.11 refuses it. These are: the address
@@ -1243,9 +1243,9 @@ A written `0` there is the status itself and has no warning.
 The value of a `return` in such a `main` is the status in this release, so `fn main() { return 5; }`
 ends with 5. It has the warning `value_change`, and release 0.11 refuses it: write
 `fn main() -> i64`. `return;` and `return 0;` have no warning.
-`main` has no parameter, or the two that the system fills (below). `E2001` refuses
-each other list of parameters where the body reads one of them. Where nobody reads
-them it is a warning, and release 0.11 refuses it.
+`main` has no parameter, or the two that the system fills (below). Each other list of
+parameters has the warning `narrowing`, and release 0.11 refuses it with `E2001`: the first
+one holds the count of the arguments.
 
 ## Native backend: `main` parameters
 

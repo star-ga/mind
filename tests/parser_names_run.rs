@@ -187,13 +187,6 @@ fn a_function_with_the_name_of_a_statement_word() {
     );
 }
 
-/// The check refuses the text with `E2402`.
-fn loses(stem: &str, src: &str) {
-    let (code, said) = legs::check(T, stem, src);
-    assert_eq!(code, 1, "{stem}: {said}");
-    assert!(said.contains("E2402"), "{stem}: {said}");
-}
-
 /// The check takes the text with the warning `value_change`.
 fn keeps(stem: &str, src: &str) {
     let (code, said) = legs::check(T, stem, src);
@@ -203,8 +196,7 @@ fn keeps(stem: &str, src: &str) {
 }
 
 /// A new value for a `&mut` parameter is a value of the function: the program reads it there. The
-/// variable of the caller keeps its own, so a caller that reads it afterwards is refused, and is
-/// warned when the function gives the new value back.
+/// variable of the caller keeps its own, so a caller that reads it afterwards is warned.
 #[test]
 fn a_new_value_for_a_mut_parameter_stays_in_the_function() {
     for (stem, src, want) in [
@@ -258,7 +250,8 @@ fn a_new_value_for_a_mut_parameter_stays_in_the_function() {
     }
     let src = "struct S { a: i64 }\nfn set(p: &mut S) { p = S { a: 2 } }\n\
                pub fn main() -> i64 { let mut s = S { a: 1 }; set(&mut s); return s.a; }\n";
-    loses("caller_keeps_record", src);
+    keeps("caller_keeps_record_check", src);
+    gives("caller_keeps_record", src, 1);
     let src = "struct S { a: i64 }\nfn set(p: &mut S) { p.a = 6 }\n\
                fn own(p: i64) -> i64 { p = p + 1; p }\n\
                pub fn main() -> i64 { let mut s = S { a: 1 }; set(&mut s); return s.a + own(1); }\n";
