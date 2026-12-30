@@ -4,7 +4,8 @@
 // k = the blob has the entry that keeps the first k bytes, and half of the requests go there.
 // n = the form without realloc: nothing calls it.
 // MODE: 0, 1, 6 random alloc / free / realloc with sizes of many kinds, 2 lists that grow in turn,
-// 3 a stack, 4 a queue, 5 the growth gate (a blob assembled with STEPS=1), 9 the edges of each size.
+// 3 a stack, 4 a queue, 5 the growth gate (a blob assembled with STEPS=1), 7 what a realloc in place leaves behind the
+// request, 9 the edges of each size.
 // The model owns each word of each live block, knows which block the text of alloc_rt.s promises for a
 // request, and checks every register, every zero and every byte of the contents.
 #define _GNU_SOURCE
@@ -80,6 +81,8 @@ static void chk(void) {
 }
 #define ML 300000
 static u P[ML], N[ML], I[ML]; // address, size and number of each live block
+static uint32_t *HI; // by the number of a block: the largest size asked for so far. Behind it the program never wrote: zero
+static void slack(u p, u id, const char *m) { u hs = W(p - 8) & ~7ULL; for (u z = HI[id]; z < hs; z += z & 7 || z + 8 > hs ? 1 : 8) if (z & 7 ? *(uint8_t *)(p + z) != 0 : W(p + z) != 0) die(m, p, z); }
  static u nid = 1, x_ = 88172645463325252ULL; static u ops[4];
 static u R(void) { x_ ^= x_ << 13; x_ ^= x_ >> 7; x_ ^= x_ << 17; return x_ * 2685821657736338717ULL >> 11; }
 static u pat(u id, u k) { return (id * 0x9E3779B97F4A7C15ULL) ^ (k * 0xC2B2AE3D27D4EB4FULL) ^ 0x5bd1e995; }
@@ -109,7 +112,7 @@ static u al(u n, int user) {
     u hs = W(p - 8) & ~7ULL; if (hs < r) die("size of the block", hs, r); if (!w && hs != up(r) && !(t <= ST && t + 8 + up(r) > ST && hs == r)) die("size at the cursor", hs, up(r)); if (w && hs >= up(r) + 32) die("rest not split off", hs, up(r));
     for (u k = 0; k < z0; k += 8) stood += W(p + k) != 0;
     for (u k = z0; k < hs; k += 8) if (W(p + k)) die("alloc not zero", p, k);
-    P[nl] = p; N[nl] = n; I[nl] = nid++; take(p, n, I[nl]); fil(p, n, I[nl], 0); nl++; return p;
+    if (nid >> 26) die("more blocks than HI has room for", nid, 0); HI[nid] = n; P[nl] = p; N[nl] = n; I[nl] = nid++; take(p, n, I[nl]); fil(p, n, I[nl], 0); nl++; return p;
 }
 static void fre(long k) { ver(P[k], N[k], I[k], "DAMAGED before free"); drop(P[k], N[k], I[k]); if (rc(ff, P[k], 0x77)) die("free ret", 0, 0); ops[1]++; }
 static void del(long k) { fre(k); nl--; P[k] = P[nl]; N[k] = N[nl]; I[k] = I[nl]; }
@@ -125,7 +128,8 @@ static int re(long k, u n, int user) {
     u hs = W(q - 8) & ~7ULL; if (hs < r || hs >= up(r) + 32) die("realloc: size of the block", hs, r);
     if (!inpl && ws >= up(r) && hs < up(r)) die("realloc: the block is cut below the bound of its list", hs, up(r));
     drop(p, N[k], I[k]); u keep = n < N[k] ? n : N[k]; ver(q, keep, I[k], "DAMAGED by realloc"); take(q, n, I[k]);
-    for (u z = s; z < r; z += 8) if (W(q + z)) die("realloc not zero", q, z);
+    if (n > HI[I[k]]) for (u z = HI[I[k]]; z < n; z++) if (*(uint8_t *)(q + z)) die("realloc not zero", q, z);
+    if (HI[I[k]] < n) HI[I[k]] = n; if (HI[I[k]] > hs) HI[I[k]] = hs; slack(q, I[k], "realloc: the rest behind the request is not zero");
     P[k] = q; N[k] = n; fil(q, n, I[k], 0); return 1;
 }
 static u sz(int m) {
@@ -138,7 +142,7 @@ static void setup(const char *bin) {
     // as start_rt.s leaves the heap: no rights but for its first page and the state page; `open` has to give the rest
     if (mmap((void *)A, AB, 0, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE | MAP_FIXED_NOREPLACE, -1, 0) != (void *)A) die("map", A, AB);
     if (mprotect((void *)A, 4096, 3) || mprotect((void *)ST, 4096, 3)) die("rights", A, AB);
-    ownP = mmap(0, AB / 2, 3, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0); ownO = mmap(0, 1UL << 32, 3, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
+    ownP = mmap(0, AB / 2, 3, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0); ownO = mmap(0, 1UL << 32, 3, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0); HI = mmap(0, 4UL << 26, 3, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
     uint8_t *c = mmap(0, 16384, 7, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0); FILE *f = fopen(bin, "rb"); size_t n = fread(c, 1, 16000, f); fclose(f);
     u v[7] = {0, A, A + 8, ST, OB, A + 16, OB + 8};
     for (size_t k = 0; k + 8 <= n; k++) if (c[k] >= 1 && c[k] <= 6 && !memcmp(c + k + 1, "\x11\x11\x11\x11\x11\x11\x11", 7)) { memcpy(c + k, v + c[k], 8); k += 7; }
@@ -210,6 +214,18 @@ pairs:
     if (!cap) tail();
     printf("edge ok\n");
 }
+// A block grows into its free neighbour, and `left` bytes of that stay with it behind the request. The next realloc in
+// place gives them out: zero, although the neighbour was full of data. The words are read here, without the model.
+static void behind(void) {
+    for (u b = 24; b <= 1000; b += 8) for (u left = 0; left <= 40 && left <= b; left += 8) {
+        u a = (u)rc(fa, 0, 24), v = (u)rc(fa, 0, b), c = (u)rc(fa, 0, 24), all = 24 + 8 + b; for (u k = 0; k < b; k += 8) W(v + k) = 0x5EC2E7;
+        rc(ff, v, 0); if ((u)rc(fr, a, all - left) != a) die("not in place", a, all - left);
+        u hs = W(a - 8) & ~7ULL; if (hs != (left < 32 ? all : all - left)) die("size of the grown block", hs, all - left);
+        if ((u)rc(fr, a, hs) != a) die("not in place", a, hs);
+        for (u k = 24; k < hs; k += 8) if (W(a + k)) die("a realloc in place gives bytes that are not zero", k, W(a + k));
+        rc(ff, a, 0); rc(ff, c, 0); if (W(A)) die("not drained", W(A), 0); }
+    printf("GREEN mode 7: a realloc in place gives zeros\n");
+}
 struct lst { long k; u es, len, cp; };
 // The growth gate. Tables of records grow in turn by push, twice the room each time, and one of four stays,
 // as in a program that loads data: joined blocks of odd sizes pile up. A runtime that walks over them looks at
@@ -243,6 +259,7 @@ int main(int c, char **v) {
     cap = c > 6 && strchr(v[6], 'c'); ret0 = c > 6 && strchr(v[6], 'r'); light = c > 6 && strchr(v[6], 'l'); nore = c > 6 && strchr(v[6], 'n'); fk = c > 6 && strchr(v[6], 'k'); ST = A + AB - 4096; OB = cap ? A : getenv("HOB") ? strtoull(getenv("HOB"), 0, 16) : 0x200000000ULL; small = AB <= sizeof snap; setup(v[1]); chk();
     if (mode == 9) { edge(); }
     if (mode == 5) { growth(steps); return 0; }
+    if (mode == 7) { behind(); return 0; }
     int ev = light ? 499 : 1;
     if (mode == 0 || mode == 1 || mode == 6) { u lim = mode ? 300 : 1500; for (step = 1; step <= steps; step++) { u o = R() % 100; int us = ret0 && ((cap && small) || R() % 2); if (step % 20000 == 0) lim = 20 + R() % 1500;
             if (cap && small) { if (!ret0) { if (nl > 60) o = 60; } }

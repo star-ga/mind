@@ -338,8 +338,9 @@ def check_blob(tag: str, elf: bytes, raw: bytes | None, vals: dict[int, int] | N
 
 # (blob, arena bytes, mode, seed, steps, flags) of alloc_rt_harness.c. RET0 = the return-0 blob, its user entries called too. CAP = the forms of the default
 # layout, NORE without realloc. KEEP = the blob whose entry keeps the first k bytes, half of the requests go there. Mode 9 in 2 MiB: a block that ends with
-# the region and keeps all.
-RT_RUNS = (("", 0x100_0000, 9, 1, 0, ""), ("RET0", 0x20_0000, 9, 1, 0, "cr"), ("", 0x20_0000, 9, 2, 0, "c"), ("STEPS", 0x4000_0000, 5, 1, 50000, ""),
+# the region and keeps all. Mode 7: what a realloc in place leaves behind the request, in each form that has a realloc.
+RT_RUNS = (*((b, 0x20_0000, 7, 1, 0, f) for b, f in (("", ""), ("RET0", "r"), ("KEEP", "k"), ("CAP", "c"), ("CAP_RET0", "cr"), ("CAP_KEEP", "ck"))),
+           ("", 0x100_0000, 9, 1, 0, ""), ("RET0", 0x20_0000, 9, 1, 0, "cr"), ("", 0x20_0000, 9, 2, 0, "c"), ("STEPS", 0x4000_0000, 5, 1, 50000, ""),
            ("", 0x100_0000, 1, 5, 20000, ""), ("", 0x100_0000, 0, 6, 20000, ""), ("", 0x100_0000, 2, 7, 20000, ""), ("RET0", 0x2_0000, 1, 8, 20000, "cr"),
            ("CAP", 0x20_0000, 9, 3, 0, "c"), ("CAP", 0x100_0000, 0, 5, 20000, "c"), ("CAP", 0x100_0000, 2, 5, 20000, "c"), ("CAP_STEPS", 0x4000_0000, 5, 1, 20000, "c"),
            ("CAP_NORE", 0x20_0000, 9, 3, 0, "cn"), ("CAP_NORE", 0x100_0000, 0, 5, 20000, "cn"), ("CAP_RET0", 0x20_0000, 9, 3, 0, "cr"), ("CAP_RET0", 0x2_0000, 1, 8, 20000, "cr"),

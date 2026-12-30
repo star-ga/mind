@@ -279,12 +279,14 @@ ra_next:                        # the block behind p: free and large enough?
     je ra_own
 .endif
     and byte ptr [rdi + rcx], -3 # the block behind: the one in front of it is in use
-ra_own:                         # p has rcx bytes now, and those from rdx on are new: they read zero as far as r'
+ra_own:                         # p has rcx bytes now, and those from rdx on are new: they read zero. All of them, or as far
+                                # as r' when ra_fits gives back what stands behind it (32 bytes or more)
     and qword ptr [rdi - 8], 2
     or [rdi - 8], rcx
     push rcx
-    cmp rcx, rsi
-    cmovg rcx, rsi
+    lea rax, [rsi + 31]
+    cmp rcx, rax
+    cmova rcx, rsi
     mov rax, rdi
     add rcx, rdi
     add rdi, rdx
@@ -336,6 +338,7 @@ ra_f0:
     cmovg rcx, rdx
     add rcx, 7
     sar rcx, 3
+    test rcx, rcx               # a shift by 3 leaves the overflow flag open
     jle ra_out
     rep movsq
 ra_out:

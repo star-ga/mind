@@ -103,6 +103,7 @@ rt_cursor_grow	testdata/native_alloc_bounded/rt/alloc_rt.s	    put mov, rax\n   
 rt_cursor_free	testdata/native_alloc_bounded/rt/alloc_rt.s	    count rcx, rdi - 8\n    put mov, rcx\n	    count rcx, rdi\n    put mov, rcx\n	rt/	the runtime: the cursor is 8 too high after a free
 rt_high_water	testdata/native_alloc_bounded/rt/alloc_rt.s	    mov [r8], rdi\n	    mov [r8], rsi\n	rt/	the runtime: the high water after madvise is the length
 rt_grow_no_zero	testdata/native_alloc_bounded/rt/alloc_rt.s	    call zero_mark\n    mov rdi, rax\n	    mov rdi, rax\n	rt/	the runtime: a grow at the end does not clear
+rt_grow_slack	testdata/native_alloc_bounded/rt/alloc_rt.s	    lea rax, [rsi + 31]\n    cmp rcx, rax\n    cmova rcx, rsi\n	    cmp rcx, rsi\n    cmova rcx, rsi\n	rt/	the runtime: a block that grows into its neighbour keeps 8 to 24 bytes of the data of that one behind the request
 rt_keep_region	testdata/native_alloc_bounded/rt/alloc_rt.s	    cmp rax, rbx\n    jb zm_low\n	    cmp rdi, rbx\n    jb zm_low\n	rt/harness/mode=	the runtime: the high water of a block that keeps all its bytes is taken from the byte behind it
 rt_keep_more	testdata/native_alloc_bounded/rt/alloc_rt.s	    ja ab_body                  # k < 0 or k > n: nothing stays\n		rt/harness/mode=	the runtime: more bytes than the block has stay (the clear begins behind its end, or in front of it)
 rt_keep_odd	testdata/native_alloc_bounded/rt/alloc_rt.s	    and rdi, -8\n    jmp ak_body\n	    and rdi, -4\n    jmp ak_body\n	rt/harness/mode=	the runtime: the clear begins 4 bytes late

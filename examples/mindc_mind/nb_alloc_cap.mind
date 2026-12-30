@@ -4,9 +4,9 @@
 //
 // The allocator runtime of a default-layout image (class RECLAIM), by what the image needs.
 // The default layout has no overflow region and one size, so its forms are alloc_rt.s assembled with
-// --defsym CAP=1 --defsym ARENA=0x40000000, the addresses in the code as numbers: 1246 bytes (nb_alloc_cap_rows.mind);
+// --defsym CAP=1 --defsym ARENA=0x40000000, the addresses in the code as numbers: 1253 bytes (nb_alloc_cap_rows.mind);
 // without realloc (NORE=1) 884 bytes for an image that never calls it; the return-0 form (RET0=1,
-// nb_alloc_cap_ret0.mind) for the ret0 line; for a block that keeps its first bytes (KEEP=1) both once more: 1286
+// nb_alloc_cap_ret0.mind) for the ret0 line; for a block that keeps its first bytes (KEEP=1) both once more: 1293
 // (nb_alloc_cap_keep_rows.mind) and 920 bytes (nb_alloc_cap_keep.mind). The allocator smoke compares each with an image.
 // PART RULE: nb_emit_core and the four row parts only; main.mind passes the address of the state page.
 
