@@ -96,6 +96,14 @@ fn at_level(hash: [u8; 32], user_region: &[u8], marked: bool) -> [u8; 32] {
     crate::deps::mini_sha256(&[&hash[..], line.unwrap_or_default()].concat())
 }
 
+/// The source note of an image whose compiler got the texts `std` and the program `user_region`.
+pub(super) fn source_note(std: &[Vec<u8>], user_region: &[u8]) -> [u8; 32] {
+    let mut parts: Vec<&[u8]> = std.iter().flat_map(|text| [&text[..], b"\n"]).collect();
+    parts.push(user_region);
+    let marked = super::seed::compiler_notes_level();
+    at_level(super::seed::sha256(&parts), user_region, marked)
+}
+
 /// Compare the provenance note of `elf` with its oracle. Type 1 (the trace hash) must equal the
 /// Rust oracle over `std_sources` (the std texts the compiler received) and the admitted `user`
 /// module. Type 2 (written when the compiler cannot compute a trace hash) must equal the sha256 of

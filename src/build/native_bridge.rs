@@ -69,6 +69,8 @@ mod outcome;
 #[cfg(feature = "std-surface")]
 mod own_names;
 #[cfg(feature = "std-surface")]
+mod reach;
+#[cfg(feature = "std-surface")]
 mod seed;
 #[cfg(feature = "std-surface")]
 mod shadow;
@@ -481,9 +483,7 @@ fn run_native_backend_bridge_profile(
             ));
         }
     }
-    // The text for the compiler stands: with a second processor it starts here, beside the checks.
-    // Only this copy has the line of the level. Each check reads `user_sources` without it, so each
-    // place in a message stays right.
+    // The text for the compiler. It alone has the line of the level, so the places of a check stay right.
     let leveled_sources = at_full_level(user_sources.clone(), full, &places);
     let leveled = crate::build::native_image::compose_user_region(&leveled_sources);
     let own = std::env::var_os(seed::OVERRIDE).is_none();
@@ -493,8 +493,9 @@ fn run_native_backend_bridge_profile(
         crate::build::native_image::compose_image_with_layout(&std, user, layout).bytes
     };
     let whole_std = !own || oracle_note::never_has_trace_hash(&leveled);
+    let reach = reach::Reach::of(&std_modules, &std_sources, &others, &leveled);
     let early = whole_std
-        .then(|| early::start(|| compose(&std_sources), layout.is_some()))
+        .then(|| early::start(|| compose(reach.texts()), layout.is_some()))
         .flatten();
     let early = std::cell::Cell::new(early);
     let seed = crate::ir::native_lane_profile::LaneSeed::new(&std_modules, &std_sources)
@@ -562,20 +563,19 @@ fn run_native_backend_bridge_profile(
     } else {
         std_blob
     };
-    let compile = |std: &[Vec<u8>]| {
+    let run = |std: &[Vec<u8>]| {
         let image = compose(std);
         let ran = early.take().and_then(|early| early.take(&image));
         ran.unwrap_or_else(|| outcome::run_compiler(&image, layout.is_some()))
     };
+    let compile = |std: &[Vec<u8>]| reach.compile(std, &run);
     let std_texts: &[Vec<u8>] = if omit_seed { &[] } else { &std_sources };
     let program = (&leveled[..], &merged_ast);
     let ((run, elf), early) = oracle_note::beside(std_texts, program, own, compile, outcome::note);
     let level = outcome::level_report(run.stderr.as_ref(), verbose);
     let dropped = outcome::dropped_report(run.stderr.as_ref(), verbose);
-    let mut elf_bytes = match outcome::finish_compiler_run(run) {
-        Ok(bytes) => bytes,
-        Err(code) => process::exit(code),
-    };
+    let mut elf_bytes =
+        outcome::finish_compiler_run(run).unwrap_or_else(|code| reach.leave(code, verbose));
     // A real static ELF (magic + ET_EXEC), never an empty/garbage artifact.
     if elf_bytes.len() < 256 || &elf_bytes[0..4] != b"\x7fELF" {
         eprintln!(
@@ -665,7 +665,7 @@ fn run_native_backend_bridge_profile(
         out_path,
         elf_bytes.len()
     );
-    for line in [level, dropped].into_iter().flatten() {
+    for line in [level, dropped, reach.report(verbose)].iter().flatten() {
         eprintln!("{line}");
     }
 }

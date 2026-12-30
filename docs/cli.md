@@ -86,6 +86,10 @@ On Linux with two processors or more, the native compiler starts as soon as its 
 the checks of the host. The program is written only after both agree. Messages, status and bytes are those of
 the order of one processor. `MINDC_NATIVE_BESIDE=off` gives that order.
 
+At the level full (`--release`) the native compiler gets the std text without the functions that the program
+can not reach: the program, its note and each message are those of the whole text, `--verbose` prints how many
+functions went, and `MINDC_NATIVE_REACH=off` hands over the whole text.
+
 How a bounded image fails:
 
 | Condition | Outcome |
