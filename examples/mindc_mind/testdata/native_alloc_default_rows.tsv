@@ -45,7 +45,7 @@ argv_free_loop	RECLAIM	33		a,b	0
 interleaved_free	RECLAIM	235			1
 exhaust_live	RECLAIM	44			0
 # a libc call that allocates (getaddrinfo) first: the arena still stops at the same count, one byte per block
-libc_first_exhaust	RECLAIM	44	.*1073		0
+libc_first_exhaust	RECLAIM	44	.*1024		0
 # RFC 7748 section 5.2: k after 1000 iterations (STD_UNIT_ROWS: std/x25519.mind in the user unit)
 x25519_chain	RECLAIM	0	hex:684cf59ba83309552800ef566f2f4d3c1c3887c49360e3875f2eb94d99532c51		0
 ctl_no_free	BUMP	33			1

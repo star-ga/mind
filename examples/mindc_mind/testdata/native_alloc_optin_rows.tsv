@@ -16,7 +16,7 @@ src	ctl_ret0_block	BUMP	3	// a comment line\n@RET0@@BIG@
 src	std_net_loop	RECLAIM	33	import std.net;\n\nfn main() -> i64 {\n    let h: i64 = __mind_alloc(8);\n    __mind_store_i64(h, 0 - 1);\n    let mut sum: i64 = 0;\n    let mut i: i64 = 0;\n    while i < 3 {\n        sum = sum + tcp_listen_port(h);\n        i = i + 1;\n    }\n    return sum + 33;\n}\n
 src	std_net_loop_no_block	BUMP	33	import std.net;\n\nfn main() -> i64 {\n    let h: i64 = __mind_alloc(8);\n    __mind_store_i64(h, 0 - 1);\n    let mut sum: i64 = 0;\n    let mut i: i64 = 0;\n    while i < 3 {\n        sum = sum + tcp_listener_fd(h);\n        i = i + 1;\n    }\n    return sum + 36;\n}\n
 twin	nol_exhaust_live	RECLAIM	70	0
-twin	nol_libc_first_exhaust	RECLAIM	70	1073
+twin	nol_libc_first_exhaust	RECLAIM	70	1024
 # the guard of nbas_ret0_ok on its own: the line is in the buffer; ctx 0 gives 1 and ctx 1 gives 0, so the exit status is 10
 unit	ctx_guard	BUMP	10	nbas_dir_eq,nbas_eol,nbas_line_kind,nbas_next_line,nbas_directive,nbas_ret0_ok	fn main() -> i64 {\n    let s: String = "// mind: native_alloc = ret0\\nfn main() {}\\n";\n    let b: i64 = string_addr(s);\n    let n: i64 = string_len(s);\n    return nbas_ret0_ok(b, 0, n, 0) * 10 + nbas_ret0_ok(b, 0, n, 1);\n}\n
 # the program of the emission-context image rows (ctx_rows of the smoke): one user call that does not fit
