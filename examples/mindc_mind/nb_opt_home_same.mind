@@ -91,7 +91,7 @@ pub fn nbhp_run(m: i64, code: i64, p: i64, end: i64) -> i64 {
     let _c: i64 = nbhx_clear(m);
     let mut x: i64 = p;
     while x < end {
-        let n: i64 = nbhx_step(m, code, x);
+        let n: i64 = nbhx_step(m, code, end, x);
         if n == 0 {
             return 0;
         }

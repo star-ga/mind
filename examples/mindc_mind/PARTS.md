@@ -848,7 +848,7 @@ keeps its slots, the program is built, and `mindc build --verbose` counts it (`h
 `nbhp_test_mode` = 1 a refused one ends the compile (`opt.home.image`), the other is named (`opt.home.unknown`). A new form in a
 writer needs an arm in `nb_opt_home_read.mind` and in `nb_opt_home_exec.mind`. `native_home_forms_driver.mind`
 (in place of `selfhost_driver.mind`) runs every writer over the places of its values, and each form has to be proven.
-Programs: `home_*.mind` in `testdata/native_row_test`.
+Programs: `home_*.mind` in `testdata/native_row_test`. A unit at the end of the code: rows 100 on of `pack_check_driver.mind`.
 
 ## The registers of a home
 

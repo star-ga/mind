@@ -2,6 +2,8 @@
 // Check of nb_opt_pack.mind: composed after main.mind and COMPILER_COMPONENTS (the minted unit), so it calls
 // the pass on bytes that are written here. Exit 0 = every row holds; else the status is the first row that
 // fails. The bytes are little-endian words: 0x..8548 is 48 85 ..
+// The last rows are the units of nb_table_bytes.mind and nb_opt_elem.mind at the very end of the code, for the machine of
+// nb_opt_home_step.mind.
 
 pub fn pkc_nops(code: String, n: i64) -> String {
     if n <= 0 {
@@ -289,6 +291,42 @@ pub fn pkc_nop_goes(bad0: i64) -> i64 {
     pkc_row(b2, 91, to, nb_push(nb_le(pkc_new(), 235, 2), 195))
 }
 
+// A machine that has run nothing.
+pub fn pkc_machine() -> i64 {
+    nbhx_new(nbhq_new(), nbh_fill(__mind_alloc(416), 52, 0), 1)
+}
+// A unit of `len` bytes is one step of the machine when the code ends behind it. When the code ends one byte earlier the
+// step is not taken, though the last byte stands behind the end: a test notes no access, and a block does not write r11
+// (its first instructions are read one by one then, and they have accesses).
+pub fn pkc_unit(bad: i64, k: i64, unit: String, len: i64) -> i64 {
+    if bad != 0 {
+        return bad;
+    }
+    let m: i64 = pkc_machine();
+    let at: i64 = string_addr(unit);
+    if (string_len(unit) == len) as i64 * nbhp_run(m, at, 0, len) != 1 {
+        return k;
+    }
+    if __mind_load_i64(m + 792) + ((__mind_load_i64(m + 992) >> 11) & 1) == 0 {
+        return k + 1;
+    }
+    let cut: i64 = pkc_machine();
+    if nbhp_run(cut, at, 0, len - 1) != 0 {
+        return k + 2;
+    }
+    if __mind_load_i64(cut + 792) * (len < 81) as i64 + ((__mind_load_i64(cut + 992) >> 11) & 1) != 0 {
+        return k + 3;
+    }
+    0
+}
+// The test of an index in its two forms, and the block that prints a text.
+pub fn pkc_units(bad0: i64) -> i64 {
+    let last: String = nbel_stop(nb_le(pkc_new(), 3186, 2), 60, 77);
+    let b1: i64 = pkc_unit(bad0, 100, last, 14);
+    let b2: i64 = pkc_unit(b1, 110, nbel_test(pkc_new(), 5, 60, 77), 30);
+    pkc_unit(b2, 120, nbpb_text(pkc_new()), 81)
+}
+
 pub fn main() -> i64 {
-    pkc_nop_goes(pkc_zeros(pkc_wide_high(pkc_clears(pkc_zero_cmp(pkc_same_work(pkc_stops(pkc_calls(pkc_kept(pkc_jumps(pkc_wides(pkc_fields(0))))))))))))
+    pkc_units(pkc_nop_goes(pkc_zeros(pkc_wide_high(pkc_clears(pkc_zero_cmp(pkc_same_work(pkc_stops(pkc_calls(pkc_kept(pkc_jumps(pkc_wides(pkc_fields(0)))))))))))))
 }

@@ -4,7 +4,7 @@
 //
 // Register homes of the HOME lowering, part 16: what each instruction does to the machine of
 // nb_opt_home_step.mind. The answer of nbhx_step is the position behind the instruction, or 0
-// for a form that has no arm here: the check then does not know the operation.
+// for a form that has no arm here: the check then does not know the operation. The code ends at n.
 // PART RULE: intrinsics and other parts only.
 
 import nb_opt_elem;
@@ -22,13 +22,13 @@ import nb_table_bytes;
 // two answers, 40..43 a shift by cl, 50..57 the arithmetic of f64, 58 i64 to f64, 90 to 97 a block of
 // nb_table_bytes.mind, 98 to 103 the one of nb_masked_copy_bytes.mind, 104 the remainder of two f64, 105 and 106 a text and a number that are printed
 // (all from 90 on: nb_opt_home_blocks.mind), 110 the test of an index.
-pub fn nbhx_step(m: i64, code: i64, p: i64) -> i64 {
-    // A block compares all of its bytes, so the length of the code is no question.
-    let block: i64 = nbtc_known(code, p + 4096, p);
+pub fn nbhx_step(m: i64, code: i64, n: i64, p: i64) -> i64 {
+    // No byte behind the end counts for a unit.
+    let block: i64 = nbtc_known(code, n, p);
     if block > 0 {
         return p + block + nbhx_blocks(m, __mind_load_i64(code + p));
     }
-    let test: i64 = nbel_known(code, p + 4096, p);
+    let test: i64 = nbel_known(code, n, p);
     if test > 0 {
         return p + test + nbhx_index(m, code, p, test);
     }
@@ -37,13 +37,13 @@ pub fn nbhx_step(m: i64, code: i64, p: i64) -> i64 {
         return p + nan;
     }
     let x: i64 = __mind_load_i64(m + 1016);
-    let n: i64 = nbhr_next(x, code, p);
-    if n == 0 {
+    let next: i64 = nbhr_next(x, code, p);
+    if next == 0 {
         return 0;
     }
     let op: i64 = __mind_load_i64(x);
     if op < 3840 {
-        return n * nbhx_one(m, x, code, op);
+        return next * nbhx_one(m, x, code, op);
     }
     if op == 3884 {
         // cvttsd2si, and the repair behind it.
@@ -52,7 +52,7 @@ pub fn nbhx_step(m: i64, code: i64, p: i64) -> i64 {
         }
         return nbhx_to_int(m, x, code, nbhx_read(m, x, 64, 16));
     }
-    n * nbhx_two(m, x, op - 3840, __mind_load_i64(x + 8))
+    next * nbhx_two(m, x, op - 3840, __mind_load_i64(x + 8))
 }
 pub fn nbhx_wide(x: i64) -> i64 {
     if ((__mind_load_i64(x + 16) >> 3) & 1) == 1 {
