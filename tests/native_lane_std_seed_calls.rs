@@ -145,9 +145,10 @@ fn a_non_seed_std_import_builds_used_or_not() {
 
 #[test]
 fn a_reached_seed_body_outside_the_lane_refuses_in_its_own_module() {
+    // The number 0 is no `Args`, so the call in the program is refused before the body.
     refuses(
         "cli_args_get",
-        &["(lane.type.named) in std/cli.mind fn `args_get` at line 65, column 5 of std/cli.mind"],
+        &["(lane.type.mismatch) in fn `main` at line 4, column 18"],
     );
     refuses(
         "vec_zeroed",

@@ -1,5 +1,5 @@
 # A method that only reads leaves a surplus argument, which still runs, and a warning names it. A method that
-# changes its value and a missing argument are refused.
+# changes its value and a missing argument are refused; `pop` drops an argument with a warning until release 0.11.
 # One section is one program, read by tests/program_rows_run.rs.
 
 === of_a_list | prints 8 2
@@ -25,8 +25,12 @@ fn main() -> i64 { let mut s: set<i64> = {}; s.add(4); print(s.len(41)); return 
 === the_warning | warned unread_argument | the second argument of `get` is not read
 fn main() -> i64 { let m: map<i64, i64> = { 1: 7 }; print(m.get(1, 0)); return 0; }
 
-=== a_method_that_changes | refused E2005 | `pop` takes no argument, and this call gives 1
-fn main() -> i64 { let mut a: array<i64> = [7, 8]; print(a.pop(0)); return 0; }
+=== a_method_that_changes | refused E2005 | `push` takes 1 argument, and this call gives 2
+fn main() -> i64 { let mut a: array<i64> = [7, 8]; a.push(9, 0); print(a.len()); return 0; }
+
+=== pop | prints 44 45 8 1
+fn e(x: i64) -> i64 { print(x); return x; }
+fn main() -> i64 { let mut a: array<i64> = [7, 8]; let p = a.pop(e(44), e(45)); print(p); print(a.len()); return 0; }
 
 === a_missing_argument | refused E2005 | `get` takes 1 argument, and this call gives 0
 fn main() -> i64 { let a: array<i64> = [7, 8]; print(a.get()); return 0; }

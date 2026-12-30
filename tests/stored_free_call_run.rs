@@ -17,7 +17,7 @@ mod common;
 use common::project_parity::{assert_build, check};
 
 /// What the message says of a value of another kind.
-const KIND: &str = "in this collection, and this is";
+const KIND: &str = "a value of another type is stored here";
 
 /// `(name, program, score)`: each one is built with a warning and gives its score.
 const WARNED: &[(&str, &str, i64)] = &[

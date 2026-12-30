@@ -122,7 +122,7 @@ fn is_name(node: &Node) -> bool {
 }
 
 /// The name of a type without its module or owner.
-fn bare(name: &str) -> &str {
+pub(super) fn bare(name: &str) -> &str {
     name.rsplit(['.', ':']).next().unwrap_or(name)
 }
 

@@ -45,8 +45,8 @@ pub(super) enum Fact {
     /// A value of the named enum with a value in a variant: the address of a record, also
     /// where another path gives a number.
     Boxed(String),
-    /// An `array<T>`, `[T; N]`, `&[T]`, `set<T>` or tensor; the fact is what one element is, and
-    /// beside it whether the declared type has no length: an operator would add two addresses.
+    /// An `array<T>`, `[T; N]`, `&[T]`, `set<T>` or tensor; the fact is what one element is (`Never`
+    /// for a tensor and `bytes`), beside it whether the type has no length: `+` adds two addresses.
     Elems(Box<Fact>, Aside<bool>),
     /// A `map<K, V>`; the fact is what one value is, and beside it what one key is.
     Map(Box<Fact>, Aside<Box<Fact>>),
@@ -477,7 +477,7 @@ impl Decls {
                     merge(&mut decls.structs, name, Some(fields.collect()));
                 }
                 Node::EnumDef { name, variants, .. } => {
-                    decls.enums.insert(name.clone(), variants.clone());
+                    payloads::also(decls.enums.entry(name.clone()).or_default(), variants);
                 }
                 Node::Const { .. } | Node::Let { .. } | Node::ExternConst { .. } => {
                     globals.push(item);

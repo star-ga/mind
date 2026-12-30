@@ -92,6 +92,9 @@ tables!(
     passed_on_aliases,
     exits_in_a_test,
     constants_of_std_math,
+    declared_twice,
+    bytes_ends,
+    bytes_texts,
 );
 
 /// The warning of a `print` that 0.10.8 wrote in another order stands one time in the check, in both

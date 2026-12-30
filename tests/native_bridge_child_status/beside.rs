@@ -8,6 +8,8 @@
 //!
 //! The programs are long, so that a small stand-in for the compiler ends before the host refuses.
 
+#![cfg(unix)]
+
 use super::{MINDC, Project, Run, fixture_compiler, repo_path};
 use std::os::unix::process::{CommandExt as _, ExitStatusExt as _};
 use std::path::Path;

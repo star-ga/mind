@@ -16,6 +16,7 @@ use std::slice::from_ref;
 use crate::ast::{Node, TypeAnn};
 
 use super::super::RefusedKind;
+pub(super) use super::super::addresses::may_be_text;
 use super::super::borders::refused;
 use super::super::facts::{CLOSURE_RECORD, Decls, Env, Fact};
 use super::super::kinds::{Family, Num, SCALAR_NAMES};
@@ -131,13 +132,6 @@ fn is_list(fact: &Fact) -> bool {
 /// A text or a collection.
 fn is_whole_value(fact: &Fact) -> bool {
     matches!(fact, Fact::Str(_)) || is_list(fact)
-}
-
-/// A text and a record with the name of the text type: which of the two the name means is not
-/// decided here.
-pub(super) fn may_be_text(a: &Fact, b: &Fact) -> bool {
-    let named = |fact: &Fact| matches!(fact, Fact::Record(name) if matches!(bare(name), "String" | "string"));
-    matches!(a, Fact::Str(_)) && named(b) || matches!(b, Fact::Str(_)) && named(a)
 }
 
 pub(super) fn is_collection(name: &str) -> bool {

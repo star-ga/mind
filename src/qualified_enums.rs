@@ -724,9 +724,9 @@ pub(crate) fn rebuild<M: crate::project::one_read::Tree>(
                 }
             }
             let arities = decl.variants.iter().map(|variant| variant.payload.len());
-            let max_arity = arities.max().unwrap_or(0);
-            if max_arity > 0 {
-                registry.slots.insert(enum_key.clone(), 1 + max_arity);
+            if let Some(max_arity) = arities.max().filter(|most| *most > 0) {
+                let slots = registry.slots.entry(enum_key.clone()).or_default();
+                *slots = (*slots).max(1 + max_arity);
                 registry.boxed.insert(enum_key.clone());
             }
         }

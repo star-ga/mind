@@ -51,7 +51,7 @@ pub(crate) enum RefusedKind {
     Type,
     /// The same where the value may be read rightly: a warning until 0.11 (`LATER_IS_REFUSED`).
     TypeLater,
-    /// A value of another enum at a place of an enum, one of them with parts.
+    /// A value of another enum at a place of an enum with parts.
     OtherEnum,
     /// A type name that nothing declares; a warning until 0.11 too.
     UnknownType,

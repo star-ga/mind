@@ -8,12 +8,19 @@
 //! every kind. The parameters of a function, the fields of a struct and of a variant, and the
 //! functions of an `impl` have a list each. `true` and `false` are literals wherever they are read,
 //! so neither is a name.
+//!
+//! Two enums and two aliases of one name in a file are built, as in release 0.10.8: a variant is
+//! told by its declaration, and the last alias stands in each place. They have a warning (`later`).
 
 use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::{Node, Refusal, Span};
 use crate::ast::Param;
+#[cfg(feature = "std-surface")]
+use crate::diagnostics::judged;
+#[cfg(feature = "std-surface")]
+use crate::type_checker::nerve_walk::walk;
 
 const TWICE: &str = "E2720";
 const KEYWORD: &str = "E1007";
@@ -32,6 +39,7 @@ pub(crate) fn of_joined_files() {
 
 /// What an item declares: a word for the message, and the text that a second declaration of the
 /// same kind may repeat.
+#[derive(Clone, Copy)]
 struct Item<'a> {
     kind: &'static str,
     span: Span,
@@ -48,32 +56,83 @@ pub(super) fn check(items: &[Node], src: &str, found: &mut Vec<Refusal>) {
             check(stmts, src, found);
         }
     }
-    list_of(items, src, found);
+    list_of(items, src, false, found);
 }
 
-/// The declarations of one list: of a file, or of the statements of one block of a function.
-pub(super) fn list_of(items: &[Node], src: &str, found: &mut Vec<Refusal>) {
-    let mut names: BTreeMap<&str, Item<'_>> = BTreeMap::new();
+/// The second enums and aliases that this release builds, each with its warning. A function has no
+/// enum of its own.
+#[cfg(feature = "std-surface")]
+pub(crate) fn later(items: &[Node], src: &str) -> Vec<(Span, String)> {
+    let mut found = Vec::new();
+    let mut list = |statements: &[Node]| {
+        let two = seconds(statements).into_iter();
+        found.extend(two.filter(|(_, a, b)| built(a, b)).map(|(name, a, b)| {
+            let message = message(name, &a, &b, src);
+            (b.span, judged(false, message, TWICE).0)
+        }));
+    };
+    list(items);
+    let words = |word: &str| src.matches(word).nth(1).is_some();
+    if words("type ") || words("enum ") {
+        for item in items {
+            walk(item, &mut |node| match node {
+                Node::FnDef(function, _) => list(&function.body),
+                Node::Closure(closure, _) => list(&closure.body),
+                _ => super::lists(node).into_iter().for_each(&mut list),
+            });
+        }
+    }
+    found
+}
+
+/// Does this release build both declarations? Release 0.10.8 did.
+fn built(first: &Item<'_>, second: &Item<'_>) -> bool {
+    let two = (first.node, second.node);
+    let of_types = matches!(two, (Node::EnumDef { .. }, Node::EnumDef { .. }))
+        || matches!(two, (Node::TypeAlias { .. }, Node::TypeAlias { .. }));
+    cfg!(feature = "std-surface") && of_types
+}
+
+fn message(name: &str, first: &Item<'_>, second: &Item<'_>, src: &str) -> String {
+    let line = src[..first.span.start()].matches('\n').count() + 1;
+    format!(
+        "`{name}` is declared two times: as {} here and as {} in line {line}; give one of them \
+         another name",
+        second.kind, first.kind
+    )
+}
+
+/// The declarations of one list: of a file, or of the statements of one block of a function (`inner`).
+pub(super) fn list_of(items: &[Node], src: &str, inner: bool, found: &mut Vec<Refusal>) {
     for node in items {
         fields(node, found);
-        for (name, kind, span) in declared(node) {
+        for (name, _, span) in declared(node) {
             keyword(name, span, found);
+        }
+    }
+    for (name, first, second) in seconds(items) {
+        let of_enums = matches!(second.node, Node::EnumDef { .. });
+        if !built(&first, &second) || inner && of_enums {
+            found.push((second.span, TWICE, message(name, &first, &second, src)));
+        }
+    }
+}
+
+/// Each declaration of a name that the list has already, with the first one of that name.
+fn seconds(items: &[Node]) -> Vec<(&str, Item<'_>, Item<'_>)> {
+    let mut names: BTreeMap<&str, Item<'_>> = BTreeMap::new();
+    let mut found = Vec::new();
+    for node in items {
+        for (name, kind, span) in declared(node) {
             let item = Item { kind, span, node };
-            let Some(first) = names.get(name) else {
-                names.insert(name, item);
-                continue;
-            };
-            if !allowed(first, &item) {
-                let line = src[..first.span.start()].matches('\n').count() + 1;
-                let message = format!(
-                    "`{name}` is declared two times: as {} here and as {} in line {line}; give one \
-                     of them another name",
-                    item.kind, first.kind
-                );
-                found.push((span, TWICE, message));
+            match names.get(name) {
+                None => drop(names.insert(name, item)),
+                Some(first) if !allowed(first, &item) => found.push((name, *first, item)),
+                Some(_) => {}
             }
         }
     }
+    found
 }
 
 /// The names that an item gives to its file.

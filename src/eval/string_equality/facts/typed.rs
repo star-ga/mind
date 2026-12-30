@@ -108,7 +108,8 @@ impl Decls {
         match self.resolve(ty) {
             // `String` resolves to its owner-qualified name under `import std.string`.
             TypeAnn::Named(n) if self.names_string(&n) => Fact::STR,
-            TypeAnn::Named(n) if n == "bytes" || n.starts_with("bytes[") => elems(Fact::Never),
+            TypeAnn::Named(n) if n == "bytes" => list(Fact::Never),
+            TypeAnn::Named(n) if n.starts_with("bytes[") => elems(Fact::Never),
             TypeAnn::Named(n) => {
                 // A struct or an enum of the program with the name of a number type is that type.
                 let scalar = SCALAR_NAMES.iter().find(|name| **name == n);

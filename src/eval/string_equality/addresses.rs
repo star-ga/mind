@@ -6,11 +6,23 @@
 
 use super::RefusedKind;
 use super::borders::{is_text, refused};
+use super::elements::bare;
 use super::facts::{Class, Decls, Env, Fact, fact_class};
-use super::kinds::Num;
-use crate::ast::{Module, Node, Span};
+use super::kinds::{Aside, Num};
+use crate::ast::{Literal, Module, Node, Span};
 use crate::eval::string_record::std_method;
 use crate::type_checker::nerve_walk;
+
+/// A text and a record with the name of the text type: which of the two the name means is not
+/// decided here. A text and a value of the type `bytes` are one record of std.
+pub(super) fn may_be_text(a: &Fact, b: &Fact) -> bool {
+    let named = |fact: &Fact| match fact {
+        Fact::Record(name) => matches!(bare(name), "String" | "string"),
+        Fact::Elems(of, Aside(true)) => **of == Fact::Never,
+        _ => false,
+    };
+    matches!(a, Fact::Str(_)) && named(b) || matches!(b, Fact::Str(_)) && named(a)
+}
 
 /// How a message names a value with `fact` that no number is, `None` where that is not known.
 pub(super) fn held(fact: &Fact) -> Option<&'static str> {
@@ -121,6 +133,31 @@ impl Decls {
             let what = "a number, and this is a text".to_string();
             self.misplace(Some((what, false)), text.span());
         }
+    }
+
+    /// Does `symbol` add a text to a `bytes` value, or to a name with a type that may hold one?
+    pub(super) fn joins_texts(
+        &self,
+        symbol: &str,
+        operands: [Option<&Node>; 2],
+        facts: &[Option<Fact>; 2],
+        env: &Env,
+    ) -> bool {
+        let named = |node: &Node| match node {
+            Node::Lit(Literal::Ident(name), span) => self
+                .local(name, *span, env)
+                .and_then(|bound| bound.site)
+                .is_some_and(|(_, declared)| declared),
+            _ => false,
+        };
+        let text = |(node, fact): (&Option<&Node>, &Option<Fact>)| match fact {
+            Some(Fact::Str(_)) => true,
+            Some(Fact::Elems(of, Aside(true))) => **of == Fact::Never,
+            Some(Fact::MaybeStr) => node.is_some_and(named),
+            _ => false,
+        };
+        let known = facts.iter().flatten().any(|fact| *fact == Fact::STR);
+        symbol == "+" && known && operands.iter().zip(facts).all(text)
     }
 
     /// Does `symbol` calculate with an operand that is a text on one way and a number on another?

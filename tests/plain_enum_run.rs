@@ -237,6 +237,13 @@ fn every_other_enum_is_refused_as_a_number() {
         ),
         ("n_number", "E2001", "let e: N = 5; return 1;"),
         ("more_variants", "E2001", "let t: T = mk(1); return 1;"),
+        // No line reads the place of the value: it is refused all the same.
+        ("parts_unread", "E2001", "let e: E = W::V(3); return 1;"),
+        (
+            "list_unread",
+            "E2001",
+            "let l: array<T> = [mk(1)]; return 1;",
+        ),
         (
             "pattern_other",
             "E2001",

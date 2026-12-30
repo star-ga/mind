@@ -133,10 +133,11 @@ impl Decls {
         }
     }
 
+    /// An enum without parts takes no value of another one, also where no line reads the place.
     fn has_other_enum(&self, (declared, fact): (&Fact, &Fact), value: Option<&Node>) -> bool {
         let part = |a: &Fact, b: &Fact| self.has_other_enum((a, b), value.and_then(part_of));
         match (declared, fact) {
-            _ if self.other_enum(declared, fact, value) => true,
+            _ if self.other_enum(declared, fact, value) => !matches!(declared, Fact::Enum(..)),
             (Fact::Elems(a, _), Fact::Elems(b, _))
             | (Fact::Map(a, _), Fact::Map(b, _))
             | (Fact::Vec(a), Fact::Vec(b)) => part(a, b),

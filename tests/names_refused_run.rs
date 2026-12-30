@@ -31,6 +31,13 @@ type Refused = (
 
 const PATHS: &[Refused] = &[
     (
+        "no_function_of_vec",
+        "fn main() -> i64 {\n    let mut v: array<i64> = Vec::new();\n    v.push(3);\n    v.len()\n}\n",
+        "E2003",
+        "2:29",
+        "`Vec::new` names nothing",
+    ),
+    (
         "no_enum",
         "fn main() -> i64 {\n    let x: i64 = Nope::Thing;\n    print(x);\n    0\n}\n",
         "E2002",
@@ -271,7 +278,7 @@ fn the_check_keeps_the_other_forms() {
     let rows = [
         (
             "associated",
-            "struct T { a: i64 }\nfn f() {\n    let a = T::mk();\n    let v = Vec::new();\n}\n",
+            "struct T { a: i64 }\nfn f() {\n    let a = T::mk();\n}\n",
         ),
         (
             "alias",

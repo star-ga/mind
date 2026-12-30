@@ -297,6 +297,7 @@ fn shared(ty: &TypeAnn, strict: bool) -> Option<&'static str> {
     match ty {
         TypeAnn::Named(name) if strict && matches!(name.as_str(), "Vec" | "Args") => Some("list"),
         TypeAnn::Named(name) if matches!(name.as_str(), "String" | "string") => Some("text"),
+        TypeAnn::Named(name) if !strict && name == "bytes" => Some("text"),
         TypeAnn::Named(name) if name == "Map" => Some("map"),
         TypeAnn::Generic { name, .. } if name == "map" => Some("map"),
         _ => None,

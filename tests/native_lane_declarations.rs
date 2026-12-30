@@ -59,7 +59,7 @@ fn rows(refused: bool) -> Vec<(&'static str, &'static str, String)> {
         .map(|line| line.splitn(3, '\t').collect::<Vec<_>>())
         .filter(|row| {
             let code = row[1].starts_with("E2");
-            (row[1] == "REFUSED" || row[1].starts_with("lane.") || code) == refused
+            (row[1].starts_with("lane.") || code) == refused
         })
         .map(|row| (row[0], row[1], row[2].replace("\\n", "\n")))
         .collect();
@@ -70,11 +70,10 @@ fn rows(refused: bool) -> Vec<(&'static str, &'static str, String)> {
 /// The text that a refusal with `key` holds. A key that is an error code is a refusal of the
 /// type check, which stops the program before the lane reads it.
 fn named(key: &str) -> String {
-    match key {
-        "REFUSED" => "unsupported construct".to_string(),
-        code if code.starts_with("E2") => format!("error[type-check][{code}]"),
-        _ => format!("outside candidate native-lane-v1 ({key})"),
+    if key.starts_with("E2") {
+        return format!("error[type-check][{key}]");
     }
+    format!("outside candidate native-lane-v1 ({key})")
 }
 
 #[test]
@@ -97,11 +96,9 @@ fn a_near_shape_is_refused_by_its_key() {
     for (name, key, source) in rows(true) {
         let (code, stderr, exit) = build(&source);
         let exact = named(key);
-        // A name that is declared two times stops the reader of the source, before a back end.
-        let status = if key == "E2720" { 1 } else { 3 };
-        if code != Some(status) || exit.is_some() || !stderr.contains(&exact) {
+        if code != Some(3) || exit.is_some() || !stderr.contains(&exact) {
             errors.push(format!(
-                "`{name}`: want exit {status} with `{exact}`, got build {code:?}, image {exit:?}: \
+                "`{name}`: want exit 3 with `{exact}`, got build {code:?}, image {exit:?}: \
                  {stderr}"
             ));
         }

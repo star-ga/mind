@@ -20,6 +20,24 @@ use crate::eval::int_types::owners_types;
 
 use super::{Decls, Fact, Payload};
 
+/// Add the variants of an enum to `known`, those of the enums of its name that stand below it. A
+/// variant that both have is the one below, with the parts of the first one that has any: release
+/// 0.10.8 read each part by the first enum of the name.
+pub(super) fn also(known: &mut Vec<EnumVariant>, above: &[EnumVariant]) {
+    let mut new = Vec::new();
+    for variant in above {
+        match known.iter_mut().find(|below| below.name == variant.name) {
+            Some(below) if !variant.payload.is_empty() => {
+                below.payload.clone_from(&variant.payload);
+                below.field_names.clone_from(&variant.field_names);
+            }
+            Some(_) => {}
+            None => new.push(variant.clone()),
+        }
+    }
+    known.splice(0..0, new);
+}
+
 /// The registry key of the enum the module being analysed declares as
 /// `name`: in a project build a colliding enum is keyed by its owner.
 fn local_enum_key(name: &str) -> String {

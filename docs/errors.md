@@ -308,6 +308,8 @@ A function inside a function sees the functions, the types and the constants of 
 functions of its block, and no variable or constant of the function around (`E2001`): give it an
 argument. It reads a `type` of the function around with a warning now, and release 0.11 refuses
 that: declare the `type` in the function inside or in the file. A `type` of a block holds from its line to the end of the block.
+A line above it reads a `type` of that name above it, else the one of the file, else the one below, and has the warning
+`value_change`; 0.11 refuses it.
 
 `E2035` rejects duplicate struct declarations in one source module. Inline `module { ... }` blocks
 are transparent declaration lists and share that namespace. Separate project files may declare
@@ -666,7 +668,8 @@ These forms get the warning `value_change`, and release 0.11 refuses them:
 - a prefix `-` on a value of an unsigned type: it wraps. Write `0 - x`.
 
 An index that is a float is `E2005`, and so is a method of a list (`array<T>` or `Vec<T>`) or a map
-with another number of arguments, as `v.pop(0)`. A method that only reads (`len`, `get`, `contains_key`) leaves a surplus
+with another number of arguments, as `v.push(1, 2)`. `v.pop(0)` drops its argument and gives the last
+element, with the warning `value_change`: write `v.pop()`; 0.11 refuses it. A method that only reads (`len`, `get`, `contains_key`) leaves a surplus
 argument, as in `m.get(k, 0)`, and the warning `unread_argument` names it. The arguments of `S.k(x)`, a
 call on the name of a type, are judged as those of `s_k(x)`.
 
@@ -770,12 +773,17 @@ number made from it:
 a name, `1 + 2` and `(5)`. `E2408` refuses a number outside of the range of `i64`:
 `enum E { A = 18446744073709551615 }`, and the variant after one with the largest `i64`.
 `E2720` refuses a second declaration of a name: two functions, a function and an external
-function, two different aliases or enums, two parameters of one function, and two fields of one
-struct. The message gives the line of the first one. The items of a file, of each `module` block and
-of each block of a function are a list of their own. Two items of two kinds, such as a struct and a
+function, two parameters of one function, and two fields of one struct. The message gives the line of
+the first one. The items of a file, of each `module` block and of each block of a function are a list
+of their own. Two different aliases or enums of one list have the warning `value_change`, and 0.11
+refuses them: each variant keeps its number, a variant of both has the number of the last enum and the
+parts of the first one, and the last alias counts. Two enums inside of a function are refused now. Two items of two kinds, such as a struct and a
 function, may have one name in this release; 0.11 refuses them. Two structs and two constants are
 `E2035`, and so are two functions, two different aliases that a block writes, and two enums whose
-parts a block would read in another way, in two blocks of one file.
+parts or numbers a block would read in another way, in two blocks of one file.
+
+`E2010` refuses a function with the result `bytes` that gives a list of numbers by an early `return`
+and a text on another way, and one whose last `if` or `match` gives both.
 
 A call of a name that a value has, beside a function of that name (`let a = 6; a(2)`), calls the
 function and gets the warning `hidden_call`; 0.11 refuses it. Without such a function it is `E2012`.

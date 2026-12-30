@@ -27,7 +27,8 @@ const SENTINEL: i64 = 6_510_615_555_426_900_570;
 
 /// The memory of an image, from the top: the stack, the gap, the arena. `block` is
 /// an allocation of nearly the whole arena, so its end stands at the end of it.
-/// `terms`: the additions in one statement of `rec`, two values of the frame each.
+/// `terms`: the `&&` in one statement of `rec`, nine values of the frame each.
+/// A `rec` with fewer than about 2,000 of them keeps its values in the registers and has no frame.
 struct Layout {
     profile: &'static str,
     stack: i64,
@@ -41,7 +42,7 @@ const DEFAULT: Layout = Layout {
     stack: 4 << 30,
     gap: 4096,
     block: 1_073_741_000,
-    terms: 1,
+    terms: 32,
 };
 /// The arena has 805,306,368 bytes; its last page is the state of the allocator.
 const BOUNDED: Layout = Layout {
@@ -59,12 +60,12 @@ const BOUNDED: Layout = Layout {
 fn sentinel_program(lay: &Layout, pad: usize, depth: i64) -> String {
     let block = lay.block;
     let mut s = String::from(
-        "fn rec(n: i64, sel: i64) -> i64 {\n    if sel == 1 {\n        let mut s: i64 = 0;\n",
+        "fn rec(n: i64, sel: i64) -> i64 {\n    if sel == 1 {\n        let mut s: bool = true;\n",
     );
-    let line = format!("        s = s{};\n", " + 1".repeat(lay.terms));
+    let line = format!("        s = s{};\n", " && n > 1".repeat(lay.terms));
     s.push_str(&line.repeat(pad));
     s.push_str(&format!(
-        "        return s;\n    }}\n    if n == 0 {{\n        return 0;\n    }}\n    let r: i64 = rec(n - 1, sel);\n    return r + 1;\n}}\n\
+        "        if s {{\n            return 1;\n        }}\n        return 0;\n    }}\n    if n == 0 {{\n        return 0;\n    }}\n    let r: i64 = rec(n - 1, sel);\n    return r + 1;\n}}\n\
 fn fill(p: i64, words: i64) -> i64 {{\n    let mut i: i64 = 0;\n    while i < words {{\n        __mind_store_i64(p + i * 8, {SENTINEL});\n        i = i + 1;\n    }}\n    return 0;\n}}\n\
 fn check(p: i64, words: i64) -> i64 {{\n    let mut i: i64 = 0;\n    let mut bad: i64 = 0;\n    while i < words {{\n        if __mind_load_i64(p + i * 8) != {SENTINEL} {{\n            bad = bad + 1;\n        }}\n        i = i + 1;\n    }}\n    return bad;\n}}\n\
 fn main() -> i64 {{\n    let big: i64 = __mind_alloc({block});\n    if big > 16842752 {{\n        return 6;\n    }}\n    let tail: i64 = big + {block} - 8388608 - 200;\n    let _f: i64 = fill(tail, 1048576);\n    if check(tail, 1048576) != 0 {{\n        return 5;\n    }}\n    let d: i64 = rec({depth}, 0);\n    if d != {depth} {{\n        return 3;\n    }}\n    if check(tail, 1048576) > 0 {{\n        return 42;\n    }}\n    return 0;\n}}\n"
@@ -109,7 +110,7 @@ fn a_page_sized_frame_is_probed_and_a_small_one_is_not() {
         !small.windows(PROBE_LOOP.len()).any(|w| w == PROBE_LOOP),
         "a program with no page-sized frame carries a probe thunk"
     );
-    let big = built(&case, &DEFAULT, 1500, 10);
+    let big = built(&case, &DEFAULT, 100, 10);
     let bytes = std::fs::read(&big).unwrap();
     assert!(
         largest_frame(&bytes) >= 4096,
@@ -153,7 +154,7 @@ fn case_without_the_check() -> Case {
 
 /// Large frames of several sizes: the places that a frame writes differ, so one
 /// size alone could meet the gap by chance.
-const PADS: [usize; 5] = [1500, 2000, 2600, 4000, 12000];
+const PADS: [usize; 5] = [80, 100, 130, 170, 250];
 
 #[test]
 fn deep_recursion_over_large_frames_faults_and_never_writes_the_arena() {
@@ -193,7 +194,7 @@ fn pad_over_the_gap(case: &Case, lay: &Layout) -> usize {
         let past = (lay.stack + lay.gap / 2) % step;
         past.min(step - past) - lay.gap / 2
     };
-    let pad = (2400..3200).step_by(10).max_by_key(distance).unwrap();
+    let pad = (530..710).step_by(2).max_by_key(distance).unwrap();
     assert!(distance(&pad) > 64 * 1024, "no frame steps over the gap");
     pad
 }

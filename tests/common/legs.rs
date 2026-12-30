@@ -21,7 +21,7 @@ use super::{gate, mindc_bin, scratch_dir};
 pub enum Native {
     /// An image was written and ran; the value is its exit status.
     Ran(i32),
-    /// The candidate native lane refused the program with this `lane.` key.
+    /// The native back end refused the program with this `lane.` or `native.` key.
     Refused(String),
     /// Any other end (a compile error, a crash): the first line that says `error`.
     Failed(String),
@@ -158,9 +158,11 @@ pub fn native(target: &str, stem: &str, src: &str) -> Native {
             .expect("run the native image");
         return Native::Ran(run.status.code().expect("exit status"));
     }
-    let key = msg
-        .find("(lane.")
-        .and_then(|at| msg[at + 1..].split_once(')').map(|(k, _)| k.to_string()));
+    let named = |open: &str, close: char| {
+        let at = msg.find(open)? + 1;
+        msg[at..].split_once(close).map(|(key, _)| key.to_string())
+    };
+    let key = named("(lane.", ')').or_else(|| named("[native.", ']'));
     match key {
         Some(k) => Native::Refused(k),
         None => Native::Failed(

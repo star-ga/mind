@@ -11,6 +11,8 @@ use crate::ast::{Node, Span, TypeAnn};
 use crate::project::link_names;
 use crate::test::std_import_fns::std_link_set::AMBIENT_STD;
 
+use super::RefusedKind;
+use super::borders::refused;
 use super::elements::type_names::Judge;
 use super::elements::{is_element, stores_element};
 use super::facts::{Decls, Env, Fact, Ret};
@@ -25,6 +27,11 @@ pub(super) const INTRINSIC_PREFIX: &str = "__mind_";
 /// The intrinsic that stores a 64-bit value, and the one that loads it back.
 const RAW_STORE: &str = "__mind_store_i64";
 pub(super) const RAW_LOAD: &str = "__mind_load_i64";
+
+/// The function of std that reads one byte of a text, and what is said of a list there.
+const BYTE_READ: &str = "string_get_byte";
+const LIST_AS_TEXT: &str = "a text here, and this is a list of numbers with eight bytes for each \
+                            one: read an element of it, `b[i]`";
 
 /// The entry of the function `symbol` of `owner`. No source writes it, and it has no `.`, so no
 /// reader of the part behind a module name takes it for a function of the program.
@@ -192,6 +199,11 @@ impl Decls {
                         && self.keeps_any(callee, at, args, facts, env)
                     || is_element(callee, at, &facts[0], fact));
             if self.refuses_other_type(&declared, (arg, fact), env, Judge::Kinds) {
+                continue;
+            }
+            // An element of a list has eight bytes, and this function reads one.
+            if at == 0 && tail(callee) == BYTE_READ && self.is_table(arg, env) {
+                self.report(refused(RefusedKind::Type, arg.span(), LIST_AS_TEXT.into()));
                 continue;
             }
             if !stored && !kept {
