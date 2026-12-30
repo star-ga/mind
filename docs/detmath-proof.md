@@ -87,6 +87,10 @@ the rest is `x` itself.
 Sum: `5.8 u z f + 2.1 u z r + 2^-73 (f + r) + er`. The code takes `8 u z (f + r) + 2^-70 (f + r) + er`.
 Below 2^-26 `sin x` is `x`: `x^3 / 6` is less than `2^-54 x`.
 
+**Small arguments.** From 2^-26 to 2^-14 `sin x = x - c`, `c = x z (1/6 - z / 120)`, `z = x x`. The next term is below
+`2^-96 x`. `c` is below `2^-30.5 x` and has five roundings, the sums with `m` one more: below `2^-80.7 x`. The code takes
+`m = 2^-70 x`.
+
 **Far arguments**, `|x| >= 2^20`: `dm_circle_far`. `|x| = m 2^e` with `m < 2^53`, and a circle is `|x| / (2 pi)`. The table has
 the limbs `T_i` of `1 / (2 pi)`, `T_i` with the weight `2^(-28 i)`, and two limbs of 0 in front of `T_1`.
 
@@ -111,6 +115,10 @@ multiple of pi/2 or pi/4 for each exponent: at most `0.34 * 2^-83`.
 
 Sine and cosine as above, each as a head and a tail, then one division with its rest. The sine is at
 least half of `f` in a row that is not 0, so the relative error is below `24 u z + 2^-70.9` and `er` over the cosine. The code takes `32 u z + 2^-70` and `er (1 + |q|) / |cos|`.
+
+From 2^-27 to 2^-9 `tan x = x + c`, `c = x z (1/3 + z (2/15 + z (17/315 + z 62/2835)))`. The next term is below `2^-96 x`.
+`c` is below `2^-19.5 x` and has five roundings, the sums with `m` one more: below `2^-69.9 x`. The code takes `2^-69 x`.
+Below 2^-27 `x^3 / 3` is less than `2^-54 x`.
 
 ## `hypot`
 
