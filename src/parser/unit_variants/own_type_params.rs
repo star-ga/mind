@@ -11,7 +11,7 @@
 use std::collections::BTreeSet;
 
 use super::{alias_heads::imports_alias, walk};
-use crate::ast::{Node, TypeAnn};
+use crate::ast::{FnDefData, Node, Span, TypeAnn};
 use crate::eval::lower::generic_instance::substitute;
 use crate::eval::type_names::each_type;
 use crate::parser::P;
@@ -40,6 +40,20 @@ fn collect(items: &[Node], aliases: &mut BTreeSet<String>) {
             Node::Block { stmts, .. } => collect(stmts, aliases),
             _ => {}
         }
+    }
+}
+
+/// `function` with a name of its own for each type parameter that `is_type` knows as a type, in the
+/// signature and in the body; `None` when it has no such parameter.
+pub(crate) fn renamed(function: &FnDefData, is_type: &dyn Fn(&str) -> bool) -> Option<FnDefData> {
+    if !function.type_params.iter().any(|param| is_type(param)) {
+        return None;
+    }
+    let mut node = Node::FnDef(Box::new(function.clone()), Span::new(0, 0));
+    rename(&mut node, is_type);
+    match node {
+        Node::FnDef(function, _) => Some(*function),
+        _ => None,
     }
 }
 

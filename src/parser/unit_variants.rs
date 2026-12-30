@@ -29,7 +29,7 @@ mod imported_sums;
 mod one_element;
 mod own_lets;
 #[cfg(feature = "std-surface")]
-mod own_type_params;
+pub(crate) mod own_type_params;
 mod patterns;
 pub(crate) mod place;
 mod record_let;
