@@ -187,6 +187,12 @@ operator_on_two_arrays	two_types_by_a_name	301	fn main() -> i64 { let a: [u8; 1]
 operator_on_two_arrays	two_types_divide_a_large_number	E2005	fn main() -> i64 { let a: [u64; 1] = [18446744073709551610]; let n: [i64; 1] = [2]; let c = a / n; print(c[0]); return 0; }
 operator_on_two_arrays	two_types_divide_a_large_sum	E2005	fn main() -> i64 { let a: [u64; 1] = [18446744073709551610]; let n: [i64; 1] = [2]; let b = a + n; let c = b / n; print(c[0]); return 0; }
 operator_on_two_arrays	two_types_with_a_float	E2005	fn main() -> i64 { let a: [i64; 1] = [5]; let n: [f64; 1] = [2.5]; let c = a + n; print(c[0]); return 0; }
+operator_on_two_arrays	one_type_after_a_loop	28	fn main() -> i64 { let a: [i64; 1] = [150]; let n: [i64; 1] = [7]; let c = (a / n) + n; print(c[0]); return 0; }
+operator_on_two_arrays	one_type_after_a_name_of_a_loop	28	fn main() -> i64 { let a: [i64; 1] = [150]; let n: [i64; 1] = [7]; let s = a / n; let c = s + n; print(c[0]); return 0; }
+operator_on_two_arrays	one_type_after_a_store_of_a_loop	5	fn main() -> i64 { let a: [i64; 1] = [150]; let n: [i64; 1] = [7]; let mut s = a; s = a / n; let c = n & s; print(c[0]); return 0; }
+operator_on_two_arrays	two_types_after_a_loop	2	fn main() -> i64 { let a: [u8; 1] = [150]; let n: [i64; 1] = [1]; let c = (a / a) + n; print(c[0]); return 0; }
+operator_on_two_arrays	two_types_after_a_name_of_a_loop	2	fn main() -> i64 { let a: [u8; 1] = [150]; let n: [i64; 1] = [1]; let s = a / a; let c = n + s; print(c[0]); return 0; }
+operator_on_two_arrays	two_types_after_a_name_of_a_cut_sum	E2005	fn main() -> i64 { let a: [u8; 1] = [150]; let n: [i64; 1] = [1]; let s = a + a; let c = s + n; print(c[0]); return 0; }
 function_under_a_local	local_of_a_record	144	struct P { x: i64 }\nfn level() -> u8 { return 200; }\nfn main() -> i64 { let level = P { x: 1 }; let a = level(); print(a + a); return 0; }
 function_under_a_local	local_of_an_enum	144	enum E { A, B }\nfn level() -> u8 { return 200; }\nfn main() -> i64 { let level = E::A; let a = level(); print(a + a); return 0; }
 function_under_a_local	parameter_of_a_record	144	struct P { x: i64 }\nfn level() -> u8 { return 200; }\nfn f(level: P) -> i64 { let a = level(); print(a + a); return 0; }\nfn main() -> i64 { return f(P { x: 1 }); }
