@@ -63,19 +63,19 @@ An operator or a tensor operation has one row for each operand class, thus it ca
 
 | target | works | refused | not supported | no test | all |
 |---|---|---|---|---|---|
-| check | 212 | 85 | 39 | 292 | 628 |
+| check | 212 | 84 | 40 | 292 | 628 |
 | check-mind | 197 | 63 | 76 | 292 | 628 |
-| native-x86-64 | 162 | 116 | 58 | 292 | 628 |
+| native-x86-64 | 162 | 115 | 59 | 292 | 628 |
 | mlir-x86-64 | 68 | 0 | 141 | 419 | 628 |
 | mlir-arm64 | 65 | 0 | 141 | 422 | 628 |
 | interpreter | 17 | 0 | 101 | 510 | 628 |
-| all | 721 | 264 | 556 | 2227 | 3768 |
+| all | 721 | 262 | 558 | 2227 | 3768 |
 
 ## Totals by profile
 
 | profile | works | refused | not supported | no test | all |
 |---|---|---|---|---|---|
-| strict-int | 629 | 203 | 480 | 1748 | 3060 |
+| strict-int | 629 | 201 | 482 | 1748 | 3060 |
 | q16 | 8 | 4 | 0 | 90 | 102 |
 | float-strict | 84 | 54 | 67 | 359 | 564 |
 | relaxed | 0 | 3 | 9 | 30 | 42 |
@@ -385,7 +385,7 @@ No cell works and none is refused: mlir-x86-64, mlir-arm64, interpreter.
 | `neg_tensor_matmul_rank1` | relaxed | matmul requires rank-2 or greater; rank 1 must be a shape error | not supported* | refused* | not supported |
 | `neg_tensor_negative_dim` | float-strict | a shape is a sequence of positive integers | `E1001`* | not supported* | not supported |
 | `neg_tensor_zero_dim` | float-strict | the verifier rejects tensors with a zero extent | not supported* | not supported* | not supported |
-| `neg_tuple_arity` | strict-int | a (i64,i64) annotation requires a two-element tuple | `E2001` | not supported* | refused |
+| `neg_tuple_arity` | strict-int | a (i64,i64) annotation requires a two-element tuple | not supported* | not supported* | not supported |
 | `neg_tuple_elem_type` | float-strict | tuple element types must agree with the annotation | `E2001` | not supported* | refused |
 | `option_none` | strict-int | Option<T> None and unwrap_or | works | refused* | no test |
 | `option_some` | strict-int | Option<T> with Some(T) | works | works | `lane.source.method_call`* |
