@@ -71,10 +71,12 @@ fn write_executable(path: &Path, body: &[u8]) {
     reader.lock_exclusive().expect("lock readable fixture");
 }
 
+const RETURN_42: &str = "fn main() -> i64 {\n    return 42;\n}\n";
+
 /// A project whose entry is the minimal scalar program the consumer used.
 fn return42_project(name: &str) -> Project {
     let p = Project::new(name);
-    p.write("src/main.mind", "fn main() -> i64 {\n    return 42;\n}\n");
+    p.write("src/main.mind", RETURN_42);
     p
 }
 
@@ -290,11 +292,16 @@ fn signal_death_reports_signal_name_and_number() {
     assert_says_no_artifact(&run, "SIGSEGV child");
 }
 
+/// The line of a default-profile compiler that did not get its memory.
+const NO_MEMORY: &str = "error: cannot reserve 5121 MiB of memory; build the program with \
+                         --native-profile bounded to need 1153 MiB\n";
+
 /// THE CONSUMER CASE: mindc under RLIMIT_AS = 2 GiB with the real committed
-/// seed. The seed's load segments exceed the cap, the kernel fails execve with
-/// ENOMEM past the point of no return and delivers SIGSEGV. Before the
-/// supervisor the only report was "Broken pipe (os error 32)". The cap is set
-/// by this harness with setrlimit(2) on mindc and inherited by the child.
+/// seed. The seed reserves its heap and its stack itself, so the kernel starts
+/// it; under the cap it says what it needs and exits with status 70 before it
+/// reads anything. Before the supervisor the only report was "Broken pipe (os
+/// error 32)". The cap is set by this harness with setrlimit(2) on mindc and
+/// inherited by the child.
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 #[test]
 fn address_space_cap_reports_loader_signal_not_broken_pipe() {
@@ -307,19 +314,56 @@ fn address_space_cap_reports_loader_signal_not_broken_pipe() {
     assert_eq!(free.code, 0, "uncapped control must build: {}", free.stderr);
     let run = build_capped(&p, &seed, Some(TWO_GIB));
     assert_refused_without_artifact(&run, "seed under a 2 GiB address-space cap");
+    let outcome = format!("  compiler process: exited with status 70\n{NO_MEMORY}");
     assert!(
-        run.stderr
-            .contains("compiler process: terminated by signal 11 (SIGSEGV)"),
-        "the loader's real outcome must be reported, not only the broken pipe: {}",
+        run.stderr.contains(&outcome),
+        "the compiler's real outcome must be reported, not only the broken pipe: {}",
         run.stderr
     );
-    assert_eq!(run.code, 128 + 11);
+    assert_eq!(run.code, 70);
     assert_coded(
         &run,
         "failed to stream source image to compiler",
         "seed under a 2 GiB address-space cap",
     );
     assert_says_no_artifact(&run, "seed under a 2 GiB address-space cap");
+    // The way out that the line names is one: the bounded profile builds under the same cap.
+    let mut bounded = Command::new(MINDC);
+    bounded
+        .args(["build", "src/main.mind", "--backend", "native"])
+        .args(["--native-profile", "bounded", "--out", "bounded.elf"])
+        .current_dir(p.root())
+        .env_remove("MINDC_STD_DIR")
+        .env_remove("MINDC_NATIVE_ELF");
+    as_cap::apply(&mut bounded, TWO_GIB);
+    let bounded = bounded.output().expect("run mindc");
+    let said = String::from_utf8_lossy(&bounded.stderr);
+    assert_eq!(bounded.status.code(), Some(0), "{said}");
+}
+
+/// A compiler that got no memory has judged no program, also when the pipe took the whole text.
+#[test]
+fn a_compiler_without_memory_does_not_reject_the_program() {
+    let p = return42_project("no_memory");
+    let end =
+        |line: &str| format!("#!/bin/sh\ncat >/dev/null\nprintf '%s\\n' '{line}' >&2\nexit 70\n");
+    let cc = fixture_compiler(&p, "no_memory.sh", &end(NO_MEMORY.trim_end()));
+    let run = build_with(&p, &cc);
+    assert_refused_without_artifact(&run, "no memory");
+    assert_eq!(run.code, 70, "{}", run.stderr);
+    assert_coded(
+        &run,
+        "pure-MIND compiler exited with status 70",
+        "no memory",
+    );
+    assert!(run.stderr.contains(NO_MEMORY), "{}", run.stderr);
+    assert!(!run.stderr.contains("rejected"), "{}", run.stderr);
+    assert_says_no_artifact(&run, "no memory");
+    // Control: another line with this status is a verdict of the compiler.
+    let cc = fixture_compiler(&p, "full.sh", &end("error: native arena exhausted"));
+    let run = build_with(&p, &cc);
+    let verdict = "pure-MIND compiler rejected the program (exit 70)";
+    assert!(run.stderr.contains(verdict), "{}", run.stderr);
 }
 
 /// A child that closes stdin and then never exits. The bridge must not wait
@@ -634,6 +678,18 @@ fn real_seed_artifact_is_the_compilers_stdout_byte_for_byte() {
         bridged == direct.stdout,
         "the bridge altered the compiler's output bytes"
     );
+    // A program with a text has the other kind of note. The script has no mark of the level, and
+    // the compiler behind it binds the level into both notes.
+    let text = "import std.string;\n\nfn main() -> i64 {\n    let s: String = \"abc\";\n    \
+                return string_len(s) + 39;\n}\n";
+    p.write("src/main.mind", text);
+    let (of_shim, of_seed) = (build_with(&p, &shim), build_with(&p, &seed));
+    assert_eq!((of_shim.code, of_seed.code), (0, 0), "{}", of_shim.stderr);
+    assert!(
+        of_shim.artifact.is_some() && of_shim.artifact == of_seed.artifact,
+        "the note of a program with a text"
+    );
+    p.write("src/main.mind", RETURN_42);
     // And the shim changes nothing: the plain seed run writes the same bytes.
     let plain = build_with(&p, &seed);
     assert_eq!(plain.code, 0, "{}", plain.stderr);
