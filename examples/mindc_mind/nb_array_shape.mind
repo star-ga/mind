@@ -19,6 +19,7 @@
 
 import nb_ast;
 import nb_emit_core;
+import nb_value_type;
 
 // The shape of the slot `id`, or 0.
 pub fn nbsh_get(tbl: i64, id: i64) -> i64 {
