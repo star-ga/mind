@@ -128,6 +128,7 @@ impl Typer<'_> {
                 let fixed = matches!(list, Ty::Is(TypeAnn::Array { .. }));
                 let of = element(list.clone());
                 self.expr(index);
+                self.whole_part(value, &list);
                 let ty = self.at(value, variants::written(&of));
                 self.unheld_element(value, &ty, &list, made);
                 if let Ty::Is(place) = of {
@@ -148,6 +149,9 @@ impl Typer<'_> {
                 self.lend(receiver);
                 let owner = self.expr(receiver);
                 let of = self.field(&owner, field);
+                if of.int().is_some() {
+                    self.whole_place(value);
+                }
                 self.at(value, variants::written(&of));
                 if let Ty::Is(place) = of {
                     self.fill(value, &place);
@@ -233,6 +237,10 @@ impl Typer<'_> {
                 Ty::Is(TypeAnn::Tuple { elements })
             }
             Node::ArrayLit { elements, span } => {
+                // No build stores a float in a list that grows.
+                if !matches!(want, Some(TypeAnn::Array { .. })) {
+                    elements.iter().for_each(|part| self.whole_place(part));
+                }
                 let made: Vec<_> = elements.iter().map(|e| self.made(e)).collect();
                 let types = elements.iter_mut().map(|e| self.at(e, part.as_ref()));
                 let types: Vec<Ty> = types.collect();

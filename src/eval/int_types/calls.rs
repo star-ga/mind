@@ -283,6 +283,9 @@ impl Typer<'_> {
             return self.own_call(node, owner, function);
         }
         let wants = self.method_types(&owner, method, args.len());
+        if let ("push" | "set", Some(last)) = (method.as_str(), args.last_mut()) {
+            self.whole_part(last, &owner);
+        }
         let types = args.iter_mut().enumerate();
         let types: Vec<Ty> = types.map(|(i, arg)| self.at(arg, wants.get(i))).collect();
         if let ("push" | "set" | "add" | "insert", Some(last), Some(ty)) =

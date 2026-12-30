@@ -105,7 +105,8 @@ of a literal of the type `[f64; N]` (write `n as f64`), a `bool` there, and a nu
 `bool` or in a cast to it, which is read as `n != 0`. The native back end gives a number in the place
 of a `bool` the same value and the same warning; `native.number_in_bool` refuses it, with the file and
 the line, where that back end cannot write the comparison. A list `array<f64>` that can grow keeps
-whole numbers, and each read of it is a float: `a[0] / a[1]` of 7 and 2 is 3.5.
+whole numbers, and each read of it is a float: `a[0] / a[1]` of 7 and 2 is 3.5. A `print`, a variable of
+an integer type and an element of such a list take the whole number: `print(a[0] / a[1])` writes 3.
 
 A name of a float type whose value is an integer out of a record or a list holds that integer as it is
 where it is only returned as an integer, an index, printed or cast to an integer:
@@ -114,7 +115,8 @@ release 0.11 refuses it. Where anything else reads the name it is a float, and t
 
 The branches of an `if`, the arms of a `match` and the assignments of a variable give one type.
 `E2001` refuses a float beside an integer and a text beside a number where no type is written:
-`let x = if c { 1.5 } else { 2 };`. Write `2.0` or a cast. In the place of a float a whole number that is
+`let x = if c { 1.5 } else { 2 };`. Write `2.0` or a cast. An element of a list of floats that can grow is a
+whole number and stands beside an integer: `if v[0] > n { v[0] } else { n }`. In the place of a float a whole number that is
 written there is that float, and a 0 is 0.0 also without a type: `return if c { 1.5 } else { 4 };` in a
 function that gives an `f64` has the warning `value_change`, and from 0.11 on it is `E2001`. A calculation,
 a name or a call beside a float is `E2001`. A whole number that is assigned to a float variable becomes

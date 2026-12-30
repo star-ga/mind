@@ -1,0 +1,107 @@
+# A list of floats that grows holds whole numbers. A place of a whole number (a `print`, an integer
+# name, an element of such a list) takes them as integers, with the value of 0.10.8, and beside a
+# float or at a float place each one is that float.
+
+=== print_operators | prints 14 4 45 1 4 10
+fn main() -> i64 { let v: array<f64> = [9, 5]; print(v[0] + v[1]); print(v[0] - v[1]); print(v[0] * v[1]); print(v[0] / v[1]); print(v[0] % v[1]); print(v[0] + 1); return 0; }
+
+=== print_after_a_division | prints 5 10
+fn main() -> i64 { let v: array<f64> = [9, 5]; print(v[0] / v[1] * v[1]); print(v[0] / v[1] * 10); return 0; }
+
+=== print_minus | prints -9 -4 -14 14 -9
+fn main() -> i64 { let v: array<f64> = [9, 5]; print(-v[0]); print(-v[0] + v[1]); print(-(v[0] + v[1])); print(v[1] - -v[0]); let a = -v[0]; print(a); return 0; }
+
+=== cast_minus | prints -9 -9
+fn main() -> i64 { let v: array<f64> = [9, 5]; print((-v[0]) as i64); let a: f64 = -v[0]; print(a as i64); return 0; }
+
+=== print_a_name | prints 14 15 9 10 1
+fn main() -> i64 { let v: array<f64> = [9, 5]; let a = v[0] + v[1]; print(a); print(a + 1); let b: f64 = v[0]; print(b); print(b + 1); let q: f64 = v[0] / v[1]; print(q); return 0; }
+
+=== a_name_stays_a_float | prints 18 45
+fn main() -> i64 { let v: array<f64> = [9, 5]; let a = v[0]; let b = v[1]; print(((a / b) * 10.0) as i64); let mut c = v[0]; c = c * 0.5; print((c * 10.0) as i64); return 0; }
+
+=== whole_number_beside | prints 10 27 12 27 11 10
+fn main() -> i64 { let v: array<f64> = [9, 5]; let n: i64 = 3; let k: u8 = 3; let i: i32 = 3; print((v[0] + 1) as i64); print((v[0] * n) as i64); print((v[0] + k) as i64); print((v[0] * i) as i64); print(v[0] + v.len()); let a: f64 = v[0] + 1; print(a as i64); return 0; }
+
+=== comparison | prints 1 1 2 1 1
+fn main() -> i64 { let v: array<f64> = [9, 5]; let n: i64 = 5; print(if v[0] + 1 > v[1] { 1 } else { 2 }); print(if v[0] > n { 1 } else { 2 }); print(if v[1] > n { 1 } else { 2 }); if v[0] + 1 == 10 && v[1] == 5 { print(1); } let mut i = 0; while v[1] - i > 4 { i = i + 1; } print(i); return 0; }
+
+=== value_of_an_if | prints 10 9 7 9 9 14
+fn main() -> i64 { let v: array<f64> = [9, 5]; let n: i64 = 7; print(if v[0] > v[1] { v[0] + 1 } else { v[1] }); print(if v[0] > n { v[0] } else { n }); print(if v[1] > n { v[1] } else { n }); let a = if v[0] > v[1] { v[0] } else { v[1] }; print(a); let b = if v[0] > v[1] { v[0] } else { 0 }; print(b); let c = if v[0] > v[1] { v[0] + v[1] } else { 0 }; print(c); return 0; }
+
+=== value_of_a_match | prints 10
+fn main() -> i64 { let v: array<f64> = [9, 5]; print(match v[0] > v[1] { true => v[0] + 1, false => v[1] }); return 0; }
+
+=== sum_from_an_integer | prints 14 14 14
+fn f(v: array<f64>) -> i64 { let mut s = 0; for x in v { s = s + x; } return s; }
+fn main() -> i64 { let v: array<f64> = [9, 5]; print(f(v)); let mut s = 0; for i in 0..2 { s = s + v[i]; } print(s); let mut t: i64 = 0; for x in v { t += x; } print(t); return 0; }
+
+=== sum_from_a_float | prints 14 7
+fn main() -> i64 { let v: array<f64> = [9, 5]; let mut s: f64 = 0.0; for x in v { s = s + x; } print(s as i64); print((s / 2.0) as i64); return 0; }
+
+=== rows_of_a_loop | prints 9 10 -9 5 6 -5
+fn main() -> i64 { let v: array<f64> = [9, 5]; for x in v { print(x); print(x + 1); print(-x); } return 0; }
+
+=== largest_and_smallest | prints 9 5
+fn main() -> i64 { let v: array<f64> = [9, 5]; let mut a = v[0]; let mut b = v[0]; for x in v { if x > a { a = x; } if x < b { b = x; } } print(a); print(b); return 0; }
+
+=== a_changed_name | prints 14 15
+fn main() -> i64 { let v: array<f64> = [9, 5]; let mut s = v[0]; s = s + v[1]; print(s); s += 1; print(s); return 0; }
+
+=== stored_in_a_list | prints 10 19 1 14
+fn main() -> i64 { let mut v: array<f64> = [9, 5]; v[0] = v[0] + 1; print(v[0]); v[0] += 9; print(v[0]); v[0] = v[1] / 4; print(v[0]); v.push(v[1] + 9); print(v[2]); return 0; }
+
+=== part_of_a_record | prints 14
+struct P { v: array<f64>, }
+fn main() -> i64 { let p = P { v: [9, 5] }; print(p.v[0] + p.v[1]); return 0; }
+
+=== parameter | prints 14 27
+fn f(v: array<f64>, n: i64) { print(v[0] + v[1]); print(v[0] * n); }
+fn main() -> i64 { let v: array<f64> = [9, 5]; f(v, 3); return 0; }
+
+=== argument_and_result | prints 9 10 10
+fn g(x: f64) -> i64 { return x as i64; }
+fn h(v: array<f64>) -> f64 { return v[0] + 1; }
+fn main() -> i64 { let v: array<f64> = [9, 5]; print(g(v[0])); print(g(v[0] + 1)); print(h(v) as i64); return 0; }
+
+=== single_width | prints 14 10 -9 14
+fn main() -> i64 { let v: array<f32> = [9, 5]; print(v[0] + v[1]); print(v[0] + 1); print(-v[0]); let a = v[0] + v[1]; print(a); return 0; }
+
+=== list_of_lists | prints 11
+fn main() -> i64 { let v: array<array<f64>> = [[9, 5], [1, 2]]; print(v[0][0] + v[1][1]); return 0; }
+
+=== integer_result_stays_refused | refused E2001 | an integer, and this is a float
+fn f(v: array<f64>) -> i64 { return v[0] + v[1]; }
+fn main() -> i64 { let v: array<f64> = [9, 5]; print(f(v)); return 0; }
+
+=== number_of_the_list_or_an_integer | prints 9 7 7 8 9
+fn f(v: array<f64>, n: i64) -> i64 { let m = if v[1] > n { v[1] } else { n }; return m as i64; }
+fn main() -> i64 { let v: array<f64> = [9, 5]; let n: i64 = 7; print(match v[0] > n { true => v[0], false => n }); print(f(v, n)); let a = v[1]; print(if a > n { a } else { n }); let m = if a > n { a } else { n }; print(m + 1); let mut k = 0; for x in v { if x > k { k = x; } } print(k); return 0; }
+
+=== float_of_a_number_or_an_integer | prints 70 90
+fn g(x: f64) -> i64 { return (x * 10.0) as i64; }
+fn main() -> i64 { let v: array<f64> = [9, 5]; let n: i64 = 7; let a: f64 = if v[1] > n { v[1] } else { n }; print((a * 10.0) as i64); print(g(if v[0] > n { v[0] } else { n })); return 0; }
+
+=== fraction_or_an_integer | refused E2001 | one type on each way that gives this value
+fn main() -> i64 { let v: [f64; 2] = [1.5, 2.5]; let n: i64 = 7; print(if v[0] > 1.0 { v[0] } else { n }); return 0; }
+
+=== hidden_list_or_an_integer | refused E2001 | one type on each way that gives this value
+fn main() -> i64 { let v: array<f64> = [9, 5]; let n: i64 = 7; { let v: [f64; 2] = [1.5, 2.5]; print(if v[0] > 1.0 { v[0] } else { n }); } return 0; }
+
+=== other_float_or_an_integer | refused E2001 | one type on each way that gives this value
+fn main() -> i64 { let v: array<f64> = [9, 5]; let n: i64 = 7; let mut a = v[0]; a = 2.5; print((if a > 1.0 { a } else { n }) as i64); return 0; }
+
+=== literal_of_a_list | prints 15 10 5 -9 10 1
+struct P { v: array<f64>, }
+fn f(v: array<f64>) -> i64 { return (v[0] + v[1]) as i64; }
+fn main() -> i64 { let v: array<f64> = [9, 5]; print(f([v[0] + 1, v[1]])); let w = [v[0] + 1, v[1]]; for x in w { print(x); } let u: array<f64> = [-v[0], v[1] * 2]; print(u[0]); print(u[1]); let p = P { v: [v[0] / v[1], v[1]] }; print(p.v[0]); return 0; }
+
+=== pushed_by_name | prints 14
+import std.vec;
+fn main() -> i64 { let mut v: array<f64> = [9, 5]; v = vec_push(v, v[0] + v[1]); print(v[2]); return 0; }
+
+=== sorted | prints 5 7 9
+fn main() -> i64 { let mut v: array<f64> = [9, 5, 7]; let mut i = 0; while i < 3 { let mut j = i + 1; while j < 3 { if v[j] < v[i] { let t = v[i]; v[i] = v[j]; v[j] = t; } j = j + 1; } i = i + 1; } for x in v { print(x); } return 0; }
+
+=== running_sum | prints 9 14 21
+fn main() -> i64 { let mut v: array<f64> = [9, 5, 7]; for i in 1..3 { v[i] = v[i] + v[i - 1]; } for x in v { print(x); } return 0; }

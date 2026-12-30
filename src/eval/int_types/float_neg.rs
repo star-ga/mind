@@ -47,6 +47,9 @@ impl Typer<'_> {
             return Ty::No;
         };
         let made = self.made(operand);
+        if minus.is_some() {
+            self.held_float(operand);
+        }
         let later = self.counted(operand) == Some(Origin::Payload);
         let ty = self.expr(operand);
         self.unheld_minus(minus, operand, &ty, made);
