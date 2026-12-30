@@ -133,6 +133,12 @@ pub(super) fn scratch_guard(p: &str) -> String {
     )
 }
 
+/// Is the line `call` in `mlir`? The library takes many bytes of a text in one step only for a
+/// pattern of at most 32 bytes, so a short part of the line is looked for first.
+fn has_call(mlir: &str, call: &str) -> bool {
+    mlir.contains(call.get(..32).unwrap_or(call)) && mlir.contains(call)
+}
+
 /// Define the internal `@__mind_div_trap` trampoline once iff a division trap
 /// guard was emitted (authoritative buffer scan, like `@malloc`). It calls libc
 /// `_exit(MIND_DIV_TRAP_EXIT_CODE)`. A module with no integer division emits
@@ -143,10 +149,12 @@ pub(super) fn append_trampoline(
 ) -> Result<(), MlirLowerError> {
     #[cfg(feature = "std-surface")]
     let references = |call: &str| {
-        ctx.body.contains(call) || ctx.user_fns.contains(call) || ctx.mt_workers.contains(call)
+        has_call(&ctx.body, call)
+            || has_call(&ctx.user_fns, call)
+            || has_call(&ctx.mt_workers, call)
     };
     #[cfg(not(feature = "std-surface"))]
-    let references = |call: &str| ctx.body.contains(call);
+    let references = |call: &str| has_call(&ctx.body, call);
     let mut decl_done = false;
     for (call, code) in [
         (DIV_TRAP_CALL, MIND_DIV_TRAP_EXIT_CODE),
