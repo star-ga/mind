@@ -7,24 +7,26 @@
 // The older image (nb_write_elf_rod of main.mind) has the literals behind the code and the note. Their address is
 // written into the code before the length of the code is known, so it is the start of a page, and the file is filled
 // up to a page in front of them: 0 to 4095 bytes that say nothing. Here the literals stand behind the headers, whose
-// length is known (nb_hdrs(1) = 400), and nothing is filled.
+// length is known. The first literal has the address `rodata` + 400: the headers take 288 bytes (nb_hdrs(1)), and
+// the line of the start code (nb_start.mind) stand in the rest.
 //
 // WHICH PROGRAM HAS IT: one with the level full, with a literal, and with no import: each C function that it can call
 // is a system call of its own (nbsy_only). An image with imports has a writer of its own, nbx_write_elf, which refuses
 // room in front of the literals. Each other program has the older image, byte for byte.
 //
 // THE FILE, L = 400 + the bytes of the literals (8 divides L), N = the bytes of the code:
-//   0 .. 64      the ELF header            64 .. 400   6 program headers, in the order of the older image
+//   0 .. 64      the ELF header            64 .. 288   4 program headers, in the order of the older image
+//   288 .. 400   the line of the start code
 //   400 .. L     the literals              L .. L + N  the code             L + N ..  the note, the last thing
 // THE MEMORY:
 //   R    file 0 .. L       at `rodata` (0x800000), so literal byte k has the address 0x800000 + 400 + k
 //   R+X  file L .. L + N   at `load` (0x400000) + L, less whole pages when the code would pass 0x800000 (nbif_code_at)
-//   RW   the arena and the stack, no byte of the file, as before
+//   the arena and the stack: no part of the file, the start code reserves them
 // The address and the place in the file are equal modulo 4096 in both, which the loader asks for.
 // WHY EACH ADDRESS IS RIGHT: the literal buffer starts with 400 bytes of room (nbif_open), so a place in the buffer is
 // the place in the file, and each use of a place (the text, its handle, a constant list, a cut back of the buffer, the
 // check of the window) is the one of the older image. The code holds no address of itself: its jumps and calls are
-// distances, and the entry is the first byte of the code.
+// distances, and the entry is the start, behind its own first part (nbgo_front).
 //
 // WHAT STANDS AROUND: a mapping is whole pages. In front of the first literal stand the headers of this file (the
 // older image had no memory there). Behind the last literal stands the code up to the end of its page (the older image
@@ -38,10 +40,24 @@
 import std.string;
 import nb_emit_core;
 import nb_image_head;
+import nb_start;
+
+// The room in front of the first literal.
+pub fn nbif_room() -> i64 {
+    400
+}
 
 // The bytes in front of the first literal: `full` 1 = the level, `alone` 1 = the image imports nothing. 0 = the older image.
 pub fn nbif_front(full: i64, alone: i64) -> i64 {
-    full * alone * nb_hdrs(1)
+    full * alone * nbif_room()
+}
+
+// The address of the line of the start code: behind the headers, when the image has this form (`front` and a literal), else 0.
+pub fn nbif_lines(front: i64, lit: i64, rodata: i64, hdrs: i64) -> i64 {
+    if front * lit == 0 {
+        return 0;
+    }
+    rodata + hdrs
 }
 
 // The literal buffer `rod` (a length, then the bytes) starts with `front` bytes 0.
@@ -74,19 +90,19 @@ pub fn nbif_code_at(off: i64, len: i64, load: i64, end: i64) -> i64 {
     load + off - (over + 4095) / 4096 * 4096
 }
 
-// The image. `ehdr` = the ELF header with the entry at `at`, `front` = the literal bytes with room for the headers in
-// front of them. The order of the headers is the one of the older image.
-pub fn nbif_image(ehdr: String, front: String, code: String, note: String, at: i64, rodata: i64, arena: i64, arena_len: i64, stack: i64, stack_len: i64) -> String {
+// The image. `ehdr` = the ELF header, `at` = the address of the code, `front` = the literal bytes with room for the
+// headers and the line of the start code (m, nb_start.mind) in front of them. The order of the headers is the one of
+// the older image.
+pub fn nbif_image(ehdr: String, front: String, code: String, note: String, at: i64, rodata: i64, m: i64) -> String {
     let lit: i64 = string_len(front);
     let n: i64 = string_len(code);
     let nn: i64 = string_len(note);
     let h1: String = nbx_ph(ehdr, 1, 5, lit, at, n, n, 4096);
     let h2: String = nbx_ph(h1, 4, 4, lit + n, at + n, nn, nn, 4);
-    let h3: String = nbx_ph(h2, 1, 6, 0, arena, 0, arena_len, 4096);
-    let h4: String = nbx_ph(h3, 1, 6, 0, stack, 0, stack_len, 4096);
-    let h5: String = nbih_stack(nbx_ph(h4, 1, 4, 0, rodata, lit, lit, 4096));
-    let mut out: String = h5;
-    let mut i: i64 = string_len(h5);
+    let h3: String = nbx_ph(h2, 1, 4, 0, rodata, lit, lit, 4096);
+    let h4: String = nbih_stack(h3, nbgo_f(m, 0) + nbgo_f(m, 1), nbgo_f(m, 2), nbgo_f(m, 3));
+    let mut out: String = string_push_str(h4, nbgo_no_line(string_new(), m));
+    let mut i: i64 = string_len(out);
     while i < lit {
         out = nb_push(out, __mind_load_i8(string_addr(front) + i));
         i = i + 1;

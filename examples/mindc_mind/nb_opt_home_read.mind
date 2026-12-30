@@ -165,9 +165,16 @@ pub fn nbhr_roles(x: i64, code: i64) -> i64 {
         return 20001;
     }
     if op == 255 {
-        return 20003 * (ext < 2) as i64;
+        return 20003 * ((ext < 2) as i64 + nbhr_by_step(x, code));
     }
     0
+}
+// 1 for call [rcx+8] = FF 51 08 and call [rcx+16] = FF 51 10: the step that opens more of the heap (start_rt.s: grow). It
+// reads rcx, rdx and rdi and keeps every register but r11; one of the two answers in the carry flag.
+pub fn nbhr_by_step(x: i64, code: i64) -> i64 {
+    let at: i64 = __mind_load_i64(x + 80);
+    let d: i64 = nbhr_byte(code, at + 1);
+    (__mind_load_i64(x) == 255) as i64 * (__mind_load_i64(x + 16) == 0) as i64 * (nbhr_byte(code, at) == 81) as i64 * ((d == 8) as i64 + (d == 16) as i64)
 }
 // The upper half of an xmm register does not count: no home holds more than one f64.
 pub fn nbhr_roles_two(op: i64, pfx: i64, other: i64, reg: i64) -> i64 {
@@ -298,6 +305,11 @@ pub fn nbhr_masks(x: i64, code: i64, op: i64, roles: i64, out: i64) -> i64 {
     }
     if op == 211 {
         r = r | 2;
+    }
+    if op == 255 {
+        let step: i64 = ((nbhr_byte(code, __mind_load_i64(x + 80)) >> 3) & 7) >> 1;
+        r = r | 132 * step;
+        w = w | 2048 * step;
     }
     if op == 247 {
         if ((nbhr_byte(code, __mind_load_i64(x + 80)) >> 3) & 7) >= 4 {

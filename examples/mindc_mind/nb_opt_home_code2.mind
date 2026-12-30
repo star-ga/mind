@@ -11,6 +11,7 @@ import nb_opt_elem;
 import nb_opt_home_code;
 import nb_print_bytes;
 import nb_table_bytes;
+import nb_start;
 
 // Decode the instruction at code[p] into `ic`; returns its length, or 0 (refused). `n` is
 // the length of the code. A jump target is an offset in the code.
@@ -241,6 +242,11 @@ pub fn nbhd_one_last(code: i64, q: i64, op: i64, ic: i64) -> i64 {
         }
         // /0 inc, /1 dec; an indirect call or jump and push of memory are refused.
         if ((__mind_load_i8(code + q) >> 3) & 7) < 2 {
+            return nbhd_modrm(code, q, 0, 1, 0, ic);
+        }
+        // But the step that opens more of the heap (nb_start.mind) reads rcx, rdx and rdi and loses r11.
+        if nbgo_is_call(code + q) == 1 {
+            let _s: i64 = nbhd_touch(ic, nbhd_gp(2) | nbhd_gp(7) | nbhd_gp(11));
             return nbhd_modrm(code, q, 0, 1, 0, ic);
         }
     }

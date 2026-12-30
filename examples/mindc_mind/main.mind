@@ -171,6 +171,7 @@ import nb_note_class;
 import nb_region_tables;
 import nb_code_window;
 import nb_image_front;
+import nb_start;
 import nb_image_head;
 import nb_own_head;
 import nb_frame;
@@ -23195,7 +23196,7 @@ pub fn selftest_match_has_wildcard(src_addr: i64, src_len: i64) -> i64 {
 // patched) + result spill, Return -> `mov rax,[v]; epilogue/ret` (or, in `main`,
 // `mov rdi,rax; mov rax,60; syscall`). The entry function (`main`) gets the
 // STACK_TOP rsp-switch prologue; a library with no `main` gets the synth
-// exit(0) stub. The PT_LOAD/PT_NOTE phdrs (code, note, arena, stack) and the
+// exit(0) stub. The headers (code, note, literals, the mark of the stack) and the
 // trace-hash note are reproduced exactly. Anything outside this subset
 // (control flow, division/shift/compare, tensors, narrow ints, floats) is OUT OF
 // SCOPE for this increment and not emitted.
@@ -23867,6 +23868,7 @@ pub fn nb_ctx_intrinsic_ok(ctx: i64, kind: i64) -> i64 {
             return 1;
         }
     }
+    // The row kernels: %fit says "no row" in a context image (nbrw_end); a box says so too (nbsu_code).
     if nbrw_is_kind(kind) + nbsu_takes(kind) != 0 {
         return 1;
     }
@@ -23971,9 +23973,9 @@ pub fn nb_arena_addr() -> i64 {
 }
 // ---- per-image memory layout: ONE source of truth ----
 // Every layout-dependent byte of an emitted image derives from nb_arena_bytes(),
-// nb_stack_bytes() and nb_guard_bytes(): the arena PT_LOAD memsz, the stack
-// PT_LOAD vaddr+memsz, the entry rsp (nb_stack_top) and the immediate of every
-// inlined allocation guard (nb_emit_alloc_core). Nothing else hard-codes them.
+// nb_stack_bytes() and nb_guard_bytes(): the ranges that the start code reserves
+// (nb_start.mind), the same numbers in the header that marks the stack, the entry
+// rsp (nb_stack_top) and the state page of the heap. Nothing else hard-codes them.
 //
 // DEFAULT (no layout requested): 1 GiB arena, 4 KiB unmapped guard gap, 4 GiB
 // stack — exactly the historical constants. A default-profile image that does not
@@ -23986,9 +23988,8 @@ pub fn nb_arena_addr() -> i64 {
 // with nb_layout_magic(). The emitter reads the cell only when it is running as
 // a native image (`__mind_alloc(0)` is an arena address there; the malloc-backed
 // .so returns 0 and never has a cell, so it always emits the default layout).
-// An explicit layout also turns the allocation-guard trap into a diagnostic
-// exit (nb_emit_arena_check), so a bounded image that exhausts its arena says
-// so on stderr instead of dying on a bare ud2.
+// In every layout an image that exhausts its arena says so on stderr and ends
+// with status 70.
 pub fn nb_arena_bytes_default() -> i64 {
     // ARENA_BYTES = 1024*1024*1024 = 1 GiB
     1073741824
@@ -24056,9 +24057,9 @@ pub fn nb_layout_explicit() -> i64 {
     nb_layout_word(4, 0)
 }
 // Validate a requested layout: 0 = accepted, else a nonzero refusal reason.
-// Sizes are whole pages (the PT_LOAD p_align is 4096); the arena must hold the
+// Sizes are whole pages (the start reserves pages, nb_start.mind); the arena must hold the
 // 16 reserved header bytes and real work (>= 1 MiB); the stack must hold the
-// entry frames (>= 64 KiB); the guard gap must be at least one unmapped page.
+// entry frames (>= 64 KiB); the guard gap must be at least one page without rights.
 // Each size is capped at 1 TiB so the sums below cannot overflow i64, and the
 // stack top must stay far below the 47-bit user address limit. The arena starts
 // above the code and rodata windows (nb_arena_addr) and the stack starts after
@@ -24160,37 +24161,19 @@ pub fn nb_arena_refused() -> i64 {
     }
     0
 }
-// End of the RUNNING compiler's own arena: the memsz of its own arena PT_LOAD
-// (vaddr nb_arena_addr()), read from its own program headers (nb_own_head.mind),
-// as nb_own_stack_bytes does for the stack. The published
-// layout is the one requested for the image being EMITTED (a bounded compiler
-// fed a default-layout image would budget 1 GiB of a 768 MiB arena). Without
+// End of the RUNNING compiler's own arena, read from its program headers (nb_running_arena_bytes), which
+// nboh_at finds (nb_own_head.mind). The published layout is the one requested for the image being EMITTED (a bounded
+// compiler fed a default-layout image would budget 1 GiB of a 768 MiB arena). Without
 // readable headers: the smallest compiler arena (the bounded profile's 768 MiB).
 pub fn nb_own_arena_end() -> i64 {
-    let base: i64 = nboh_at(nb_load_addr(), nb_rodata_addr());
-    if (__mind_load_i64(base) & 4294967295) != 1179403647 {
+    if (__mind_load_i64(nboh_at(nb_load_addr(), nb_rodata_addr())) & 4294967295) != 1179403647 {
         return nb_arena_addr() + 805306368;
     }
-    let phoff: i64 = __mind_load_i64(base + 32);
-    let phnum: i64 = __mind_load_i64(base + 56) & 65535;
-    let sz: i64 = nb_own_arena_ph(base + phoff, phnum, 0);
+    let sz: i64 = nb_running_arena_bytes();
     if sz <= 0 {
         return nb_arena_addr() + 805306368;
     }
     nb_arena_addr() + sz
-}
-// memsz of the PT_LOAD at vaddr nb_arena_addr() among program headers [i, n), or 0.
-pub fn nb_own_arena_ph(ph: i64, n: i64, i: i64) -> i64 {
-    if i >= n {
-        return 0;
-    }
-    let p: i64 = ph + i * 56;
-    if (__mind_load_i64(p) & 4294967295) == 1 {
-        if __mind_load_i64(p + 16) == nb_arena_addr() {
-            return __mind_load_i64(p + 40);
-        }
-    }
-    nb_own_arena_ph(ph, n, i + 1)
 }
 // Arena bytes that the RUNNING compiler's token stream and AST may take: what is left above
 // nb_arena_reserve(). The .so has no arena: no limit.
@@ -24213,9 +24196,9 @@ pub fn nb_refuse_arena() -> EmitState {
     }
     es_new()
 }
-// Stack of the RUNNING native compiler itself: the memsz of its own stack
-// PT_LOAD (the PT_LOAD with the highest vaddr), read from its own program
-// headers (nb_own_head.mind). The published
+// Stack of the RUNNING native compiler itself: the size in the header that marks its
+// stack (nbih_stack; in an older image the memsz of the PT_LOAD with the highest vaddr),
+// read from its own program headers (nb_own_head.mind). The published
 // layout (nb_stack_bytes) is the layout requested for the image being EMITTED,
 // not the compiler's own: a bounded compiler (384 MiB stack) fed a default-
 // layout image request budgeted for a 4 GiB stack and could overflow its own
@@ -24238,6 +24221,10 @@ pub fn nb_own_stack_bytes() -> i64 {
     }
     let phoff: i64 = __mind_load_i64(base + 32);
     let phnum: i64 = __mind_load_i64(base + 56) & 65535;
+    let mark: i64 = nb_own_mark(base + phoff, phnum, 0, 5);
+    if mark > 0 {
+        return mark;
+    }
     let got: i64 = nb_own_stack_ph(base + phoff, phnum, 0, 0 - 1, 0);
     if got <= 0 {
         return floor;
@@ -25672,112 +25659,20 @@ pub fn nb_cmp_rax_mem(code: String, setcc: i64, rhs_disp: i64) -> String {
 // stores and loads through the handle. Ported byte-for-byte from emit_alloc /
 // emit_alloc_core / emit_store_i64 / emit_load_i64.
 
-// emit_alloc_core: header + data bump over the fixed-vaddr BSS arena. Leaves the
-// returned DATA pointer in rax. Expects the rounded data size already in rsi.
-//   mov rdi,rsi ; add rdi,8 ; movabs rax,ARENA_ADDR ; mov rcx,[rax] ;
-//   movabs rdx,ARENA_DATA ; mov rax,rcx ; add rax,rdx ; mov [rax],rsi ;
-//   add rax,8 ; mov rdx,rcx ; add rdx,rdi ; movabs r8,ARENA_DATA_BYTES ;
-//   cmp r8,rdx ; jae +2 ; ud2 ; movabs r9,ARENA_ADDR ; mov [r9],rdx
-pub fn nb_emit_alloc_core(code: String) -> String {
-    if nb_layout_explicit() == 1 {
-        return nb_emit_alloc_core_checked(code);
-    }
-    // mov rdi,rsi = 48 89 F7 ; add rdi,8 = 48 83 C7 08
-    let c1: String = nb_push(code, 72);
-    let c2: String = nb_push(c1, 137);
-    let c3: String = nb_push(c2, 247);
-    let c4: String = nb_push(c3, 72);
-    let c5: String = nb_push(c4, 131);
-    let c6: String = nb_push(c5, 199);
-    let c7: String = nb_push(c6, 8);
-    // movabs rax,ARENA_ADDR = 48 B8 <imm64> ; mov rcx,[rax] = 48 8B 08
-    let c8: String = nb_push(c7, 72);
-    let c9: String = nb_push(c8, 184);
-    let c10: String = nb_i64le(c9, nb_arena_addr());
-    let c11: String = nb_push(c10, 72);
-    let c12: String = nb_push(c11, 139);
-    let c13: String = nb_push(c12, 8);
-    // movabs rdx,ARENA_DATA = 48 BA <imm64> (ARENA_DATA = ARENA_ADDR + 8)
-    let c14: String = nb_push(c13, 72);
-    let c15: String = nb_push(c14, 186);
-    let c16: String = nb_i64le(c15, nb_arena_addr() + 8);
-    // mov rax,rcx = 48 89 C8 ; add rax,rdx = 48 01 D0
-    let c17: String = nb_push(c16, 72);
-    let c18: String = nb_push(c17, 137);
-    let c19: String = nb_push(c18, 200);
-    let c20: String = nb_push(c19, 72);
-    let c21: String = nb_push(c20, 1);
-    let c22: String = nb_push(c21, 208);
-    // mov [rax],rsi = 48 89 30 ; add rax,8 = 48 83 C0 08
-    let c23: String = nb_push(c22, 72);
-    let c24: String = nb_push(c23, 137);
-    let c25: String = nb_push(c24, 48);
-    let c26: String = nb_push(c25, 72);
-    let c27: String = nb_push(c26, 131);
-    let c28: String = nb_push(c27, 192);
-    let c29: String = nb_push(c28, 8);
-    // mov rdx,rcx = 48 89 CA ; add rdx,rdi = 48 01 FA
-    let c30: String = nb_push(c29, 72);
-    let c31: String = nb_push(c30, 137);
-    let c32: String = nb_push(c31, 202);
-    let c33: String = nb_push(c32, 72);
-    let c34: String = nb_push(c33, 1);
-    let c35: String = nb_push(c34, 250);
-    // movabs r8,ARENA_DATA_BYTES = 49 B8 <imm64> (ARENA_BYTES - 8)
-    let c36: String = nb_push(c35, 73);
-    let c37: String = nb_push(c36, 184);
-    let c38: String = nb_i64le(c37, nb_arena_bytes() - 8);
-    // cmp r8,rdx = 49 39 D0 ; then the over-cap path (nb_emit_arena_check)
-    let c39: String = nb_push(c38, 73);
-    let c40: String = nb_push(c39, 57);
-    let c41: String = nb_push(c40, 208);
-    let c49: String = nb_emit_arena_check(c41);
-    // movabs r9,ARENA_ADDR = 49 B9 <imm64> ; mov [r9],rdx = 49 89 11
-    let c50: String = nb_push(c49, 73);
-    let c51: String = nb_push(c50, 185);
-    let c52: String = nb_i64le(c51, nb_arena_addr());
-    let c53: String = nb_push(c52, 73);
-    let c54: String = nb_push(c53, 137);
-    nb_push(c54, 17)
-}
-
-// EXPLICIT-layout alloc core: the bounds check runs BEFORE any write. The default
-// sequence above stores the block header first, so with the cursor at the arena
-// end the header lands in the unmapped guard gap and the image dies on SIGSEGV
-// before reaching the over-cap check. Here the new cursor (old + header + data)
-// is compared against ARENA_DATA_BYTES first; only a block that fits entirely is
-// written. Same inputs (rsi = rounded data size), same result (rax = DATA ptr)
-// and the same clobbers (rax rcx rdx rdi r8 r9) as the default sequence.
-// deferred: the default layout keeps the historical write-then-check order so
-// every default-profile image (and the frozen native oracles) stays
-// byte-identical; it still fails closed (SIGSEGV in the guard gap, or ud2) but
-// without the diagnostic — upgrade path: switch the default to this order in a
-// deliberate oracle re-bless.
-//   mov rdi,rsi ; add rdi,8 ; movabs rax,ARENA_ADDR ; mov rcx,[rax] ;
-//   mov rdx,rcx ; add rdx,rdi ; movabs r8,ARENA_DATA_BYTES ; cmp r8,rdx ;
-//   <nb_emit_arena_check> ; movabs rax,ARENA_DATA ; add rax,rcx ;
-//   mov [rax],rsi ; add rax,8 ; movabs r9,ARENA_ADDR ; mov [r9],rdx
-pub fn nb_emit_alloc_core_checked(code: String) -> String {
-    let bound: String = nb_emit_alloc_bound(code, nb_arena_addr(), nb_arena_bytes());
-    nb_emit_alloc_commit(nb_emit_arena_check(bound), nb_arena_addr())
-}
-
-// The bump core of one site: the return-0 form for a USER site (user = 1).
+// The block of an allocation of the bump class (rsi = its rounded size; nbgo_site of nb_start.mind): the data pointer in
+// rax. user = 1 is a USER site of an image with the return-0 line.
 pub fn nb_emit_alloc_core_u(code: String, user: i64) -> String {
-    if user == 1 {
-        return nb_emit_alloc_core_ret0(code, nb_arena_addr(), nb_arena_bytes());
-    }
-    nb_emit_alloc_core(code)
+    nbgo_site(code, nb_arena_addr(), nb_stack_top(), user)
 }
 
 // ---- bounded-profile (explicit layout) allocator runtime ----
 // Images with an explicitly requested layout use this allocator, and so does a
 // default-profile image whose source frees at a loop position (RECLAIM, chosen
-// by nb_alloc_select.mind); every other default-profile image keeps the
-// historical bump sequence byte-for-byte.
+// by nb_alloc_select.mind); every other default-profile image has the bump site
+// of nb_start.mind.
 //
-// The allocator is ONE shared runtime blob, emitted once at code offset 0 of
-// every explicit-layout image (nb_rt_prefix / nb_rt_attach). Its first bytes run
+// The allocator is ONE shared runtime blob, emitted once behind the start of every
+// explicit-layout image (nb_rt_prefix). Its first bytes run
 // at process entry: they store the alloc/free/realloc entry addresses (taken
 // rip-relative, so the blob is position-independent) into the state page and
 // jump over the blob to the program's own entry code. A call site loads its
@@ -25874,25 +25769,40 @@ pub fn nb_rt_blob_v(code: String, ret0: i64) -> String {
     nb_rt_blob(code)
 }
 
-// The code prefix of the image of `code`: the runtime blob for an explicit layout, the form
-// that the code needs (nb_alloc_cap.mind) for class RECLAIM, empty (no bytes, no shift) for BUMP.
+// The code prefix of the image being emitted: the start (nb_start.mind), then the runtime
+// blob for an explicit layout, or for class RECLAIM the form that `code` needs (nb_alloc_cap.mind).
 // am (parts + 200): bit 0 = class RECLAIM, bit 1 = a user allocation call (return-0 blob).
-pub fn nb_rt_prefix(am: i64, code: String) -> String {
+pub fn nb_rt_prefix(am: i64, m: i64, code: String) -> String {
+    let start: String = nbgo_start(nb_rt_kind(am), m);
     if nb_layout_explicit() == 1 {
-        return nb_rt_blob_v(string_new(), am / 2);
+        return nb_rt_blob_v(start, am / 2);
     }
     if am % 2 == 1 {
-        return nbac_blob(am / 2, code, nb_arena_addr(), nb_alloc_state_addr());
+        return string_push_str(start, nbac_blob(am / 2, code, nb_arena_addr(), nb_alloc_state_addr()));
     }
-    string_new()
+    start
 }
 
-// prefix ++ image, without copying the image when the prefix is empty.
-pub fn nb_rt_attach(rt: String, image: String) -> String {
-    if string_len(rt) == 0 {
-        return image;
+// The address of the word with the open end of the heap, in an image of class RECLAIM (reclaim = 1) or bump.
+pub fn nb_open_at(reclaim: i64) -> i64 {
+    if nb_alloc_freelist(reclaim) == 1 {
+        return nb_alloc_state_addr() + nbgo_open_word();
     }
-    string_push_str(rt, image)
+    nb_stack_top()
+}
+
+// The kind of the start of an image of class am: 0 bump, 1 bump with calls that return 0, 2 the runtime.
+pub fn nb_rt_kind(am: i64) -> i64 {
+    if nb_alloc_freelist(am % 2) == 1 {
+        return 2;
+    }
+    am / 2
+}
+
+// The layout of the image being emitted, for its start. lines = the address of its lines in front of the literals, 0 when
+// they stand in the code.
+pub fn nb_rt_layout(lines: i64) -> i64 {
+    nbgo_record(nb_arena_addr(), nb_arena_bytes(), nb_stack_addr(), nb_stack_bytes(), lines, 1 - nb_layout_explicit())
 }
 
 // Byte chunks of testdata/native_alloc_bounded/rt/alloc_rt.s (generated by
@@ -25907,328 +25817,307 @@ pub fn nb_rt_blob_p1(code: String, a: i64, a8: i64, st: i64, ob: i64, a16: i64, 
     let k6: String = nb_le(k5, 9135294793, 7);
     let k7: String = nb_le(k6, 1728417096, 7);
     let k8: String = nb_le(k7, 9269512521, 7);
-    let k9: String = nb_le(k8, 54018770876088369, 7);
-    let k10: String = nb_le(k9, 24583234520088582, 7);
+    let k9: String = nb_le(k8, 34878472459763761, 7);
+    let k10: String = nb_le(k9, 24583234520088583, 7);
     let k11: String = nb_le(k10, 18386313975779393, 7);
     let k12: String = nb_le(k11, 12142931, 3);
     let k13: String = nb_i64le(k12, st);
-    let k14: String = nb_le(k13, 2788586956424520, 7);
-    let k15: String = nb_le(k14, 4230140133378, 7);
-    let k16: String = nb_le(k15, 22799473146259712, 7);
+    let k14: String = nb_le(k13, 18269710675510600, 7);
+    let k15: String = nb_le(k14, 4973169475586, 7);
+    let k16: String = nb_le(k15, 22799473149864192, 7);
     let k17: String = nb_le(k16, 22871286062995026, 7);
     let k18: String = nb_le(k17, 203724580540993, 6);
     let k19: String = nb_i64le(k18, st);
-    let k20: String = nb_le(k19, 37515336739860200, 7);
-    let k21: String = nb_le(k20, 5724789109952, 7);
-    let k22: String = nb_le(k21, 1953836839168, 7);
+    let k20: String = nb_le(k19, 37515336739874280, 7);
+    let k21: String = nb_le(k20, 6532242961600, 7);
+    let k22: String = nb_le(k21, 2190060040448, 7);
     let k23: String = nb_le(k22, 22589841503047936, 7);
     let k24: String = nb_le(k23, 20639213317869889, 7);
     let k25: String = nb_le(k24, 185, 1);
     let k26: String = nb_i64le(k25, st);
     let k27: String = nb_le(k26, 37516292251878728, 7);
     let k28: String = nb_le(k27, 32922149608322303, 7);
-    let k29: String = nb_le(k28, 65302194624784581, 7);
-    let k30: String = nb_le(k29, 538657618395598, 7);
+    let k29: String = nb_le(k28, 65302194628389061, 7);
+    let k30: String = nb_le(k29, 599130757923333, 7);
     let k31: String = nb_le(k30, 37172016470032384, 7);
-    let k32: String = nb_le(k31, 4850259322732896, 7);
+    let k32: String = nb_le(k31, 4850259322732909, 7);
     let k33: String = nb_le(k32, 11620538833712242, 7);
     let k34: String = nb_le(k33, 39423131038992625, 7);
-    let k35: String = nb_le(k34, 36952730383679860, 7);
+    let k35: String = nb_le(k34, 36952730383679915, 7);
     let k36: String = nb_le(k35, 69928979389413472, 7);
     let k37: String = nb_le(k36, 22954814299999560, 7);
     let k38: String = nb_le(k37, 20140064118491384, 7);
-    let k39: String = nb_le(k38, 24769798030092296, 7);
-    let k40: String = nb_le(k39, 39767136553488617, 7);
+    let k39: String = nb_le(k38, 24769798042413064, 7);
+    let k40: String = nb_le(k39, 39767136553502697, 7);
     nb_rt_blob_p2(k40, a, a8, st, ob, a16, ob8)
 }
 pub fn nb_rt_blob_p2(code: String, a: i64, a8: i64, st: i64, ob: i64, a16: i64, ob8: i64) -> String {
     let k1: String = nb_le(code, 3125350412, 4);
     let k2: String = nb_i64le(k1, a);
     let k3: String = nb_le(k2, 5449786544786253, 7);
-    let k4: String = nb_le(k3, 20371158083390472, 7);
+    let k4: String = nb_le(k3, 20385451734551560, 7);
     let k5: String = nb_le(k4, 69938342421073037, 7);
-    let k6: String = nb_le(k5, 16127737283426636, 7);
-    let k7: String = nb_le(k6, 20320672620967625, 7);
+    let k6: String = nb_le(k5, 16127793118001484, 7);
+    let k7: String = nb_le(k6, 20320672619198153, 7);
     let k8: String = nb_le(k7, 4443372579196045, 7);
-    let k9: String = nb_le(k8, 7295259650345607, 7);
-    let k10: String = nb_le(k9, 8602094409, 7);
-    let k11: String = nb_le(k10, 20356416107264328, 7);
-    let k12: String = nb_le(k11, 10937223817, 7);
-    let k13: String = nb_le(k12, 204824219060552, 6);
-    let k14: String = nb_i64le(k13, a);
-    let k15: String = nb_le(k14, 59436634941787468, 7);
-    let k16: String = nb_le(k15, 69911911190923597, 7);
-    let k17: String = nb_le(k16, 36849000213202946, 7);
-    let k18: String = nb_le(k17, 4434576483024896, 7);
-    let k19: String = nb_le(k18, 39208584646526083, 7);
-    let k20: String = nb_le(k19, 34748973050118417, 7);
-    let k21: String = nb_le(k20, 26051068179940169, 7);
-    let k22: String = nb_le(k21, 30806225156114450, 7);
-    let k23: String = nb_le(k22, 18451215260144208, 7);
-    let k24: String = nb_le(k23, 18295873512204296, 7);
-    let k25: String = nb_le(k24, 20505382037772891, 7);
-    let k26: String = nb_le(k25, 34939153133662505, 7);
-    let k27: String = nb_le(k26, 20269464117528623, 7);
-    let k28: String = nb_le(k27, 13577376394407945, 7);
-    let k29: String = nb_le(k28, 22954830820115272, 7);
-    let k30: String = nb_le(k29, 3528642446052353, 7);
-    let k31: String = nb_le(k30, 2330471943000079, 7);
-    let k32: String = nb_le(k31, 24868753997137384, 7);
-    let k33: String = nb_le(k32, 20291397702421832, 7);
-    let k34: String = nb_le(k33, 24780020022534275, 7);
-    let k35: String = nb_le(k34, 16127739846019832, 7);
-    let k36: String = nb_le(k35, 71250016840479681, 7);
-    let k37: String = nb_le(k36, 463891100110152, 7);
-    let k38: String = nb_le(k37, 65392699387871232, 7);
-    let k39: String = nb_le(k38, 22621734481953315, 7);
-    let k40: String = nb_le(k39, 54404184690624840, 7);
+    let k9: String = nb_le(k8, 20356358276700039, 7);
+    let k10: String = nb_le(k9, 12312955529, 7);
+    let k11: String = nb_le(k10, 20576171931568456, 7);
+    let k12: String = nb_le(k11, 20266198356769163, 7);
+    let k13: String = nb_le(k12, 38641589059778873, 7);
+    let k14: String = nb_le(k13, 20266198376376522, 7);
+    let k15: String = nb_le(k14, 800094605705, 5);
+    let k16: String = nb_i64le(k15, a);
+    let k17: String = nb_le(k16, 59436634941787468, 7);
+    let k18: String = nb_le(k17, 69911911190923597, 7);
+    let k19: String = nb_le(k18, 36849000213202946, 7);
+    let k20: String = nb_le(k19, 4434576483024896, 7);
+    let k21: String = nb_le(k20, 39208584646526083, 7);
+    let k22: String = nb_le(k21, 34748973050118417, 7);
+    let k23: String = nb_le(k22, 26051068179940169, 7);
+    let k24: String = nb_le(k23, 30806225156114450, 7);
+    let k25: String = nb_le(k24, 18451215260144208, 7);
+    let k26: String = nb_le(k25, 18295873515808776, 7);
+    let k27: String = nb_le(k26, 20505382037772891, 7);
+    let k28: String = nb_le(k27, 34939153133662505, 7);
+    let k29: String = nb_le(k28, 20269464117528623, 7);
+    let k30: String = nb_le(k29, 13577376394407945, 7);
+    let k31: String = nb_le(k30, 22954830820115272, 7);
+    let k32: String = nb_le(k31, 3528642446052353, 7);
+    let k33: String = nb_le(k32, 2330471943000079, 7);
+    let k34: String = nb_le(k33, 24868753997151464, 7);
+    let k35: String = nb_le(k34, 20291397702421832, 7);
+    let k36: String = nb_le(k35, 24780020022534275, 7);
+    let k37: String = nb_le(k36, 16127739846019832, 7);
+    let k38: String = nb_le(k37, 71250016840479681, 7);
+    let k39: String = nb_le(k38, 524364239637832, 7);
+    let k40: String = nb_le(k39, 65392700092514304, 7);
     nb_rt_blob_p3(k40, a, a8, st, ob, a16, ob8)
 }
 pub fn nb_rt_blob_p3(code: String, a: i64, a8: i64, st: i64, ob: i64, a16: i64, ob8: i64) -> String {
-    let k1: String = nb_le(code, 24869463890527209, 7);
-    let k2: String = nb_le(k1, 66243376550482920, 7);
-    let k3: String = nb_le(k2, 8672270121, 7);
-    let k4: String = nb_le(k3, 22108191114496845, 7);
-    let k5: String = nb_le(k4, 21395941172530424, 7);
-    let k6: String = nb_le(k5, 4080053663613321, 7);
-    let k7: String = nb_le(k6, 65796184685511496, 7);
-    let k8: String = nb_le(k7, 46523583019173891, 7);
-    let k9: String = nb_le(k8, 18394010708171585, 7);
-    let k10: String = nb_le(k9, 20480986858807128, 7);
-    let k11: String = nb_le(k10, 18014398509482168, 7);
-    let k12: String = nb_le(k11, 38016465894899712, 7);
-    let k13: String = nb_le(k12, 55876390649594933, 7);
-    let k14: String = nb_le(k13, 36953455805548551, 7);
-    let k15: String = nb_le(k14, 27204414281982, 7);
-    let k16: String = nb_le(k15, 20762290823954432, 7);
-    let k17: String = nb_le(k16, 1126992997527947, 7);
-    let k18: String = nb_le(k17, 58264530231623680, 7);
-    let k19: String = nb_le(k18, 1101177248616264, 7);
-    let k20: String = nb_le(k19, 20484998065738568, 7);
-    let k21: String = nb_le(k20, 69314038483642067, 7);
-    let k22: String = nb_le(k21, 203720171521991, 6);
-    let k23: String = nb_i64le(k22, a16);
-    let k24: String = nb_le(k23, 16127900475406664, 7);
-    let k25: String = nb_le(k24, 795778511567, 5);
-    let k26: String = nb_i64le(k25, ob8);
-    let k27: String = nb_le(k26, 16687465994598728, 7);
-    let k28: String = nb_le(k27, 9133643092066489, 7);
-    let k29: String = nb_le(k28, 495840960940872, 7);
-    let k30: String = nb_le(k29, 20539850072004469, 7);
-    let k31: String = nb_le(k30, 216594569, 7);
-    let k32: String = nb_le(k31, 54387669354712392, 7);
-    let k33: String = nb_le(k32, 52435450760069750, 7);
-    let k34: String = nb_i64le(k33, a);
-    let k35: String = nb_le(k34, 4578973334014797, 7);
-    let k36: String = nb_le(k35, 16129802571172872, 7);
-    let k37: String = nb_le(k36, 33434195683013578, 7);
-    let k38: String = nb_le(k37, 52435450900073731, 7);
-    let k39: String = nb_i64le(k38, ob);
-    let k40: String = nb_le(k39, 38647766939875661, 7);
+    let k1: String = nb_le(code, 22621734481953475, 7);
+    let k2: String = nb_le(k1, 54404184690624840, 7);
+    let k3: String = nb_le(k2, 24869463890527209, 7);
+    let k4: String = nb_le(k3, 66243376550527720, 7);
+    let k5: String = nb_le(k4, 11356624723, 7);
+    let k6: String = nb_le(k5, 38717418058648397, 7);
+    let k7: String = nb_le(k6, 58046826602827784, 7);
+    let k8: String = nb_le(k7, 3108511347, 4);
+    let k9: String = nb_i64le(k8, a8);
+    let k10: String = nb_le(k9, 4654246845819208, 7);
+    let k11: String = nb_le(k10, 16127806173872130, 7);
+    let k12: String = nb_le(k11, 20486690284207553, 7);
+    let k13: String = nb_le(k12, 35678298914180747, 7);
+    let k14: String = nb_le(k13, 56723017849981955, 7);
+    let k15: String = nb_le(k14, 20274726035787390, 7);
+    let k16: String = nb_le(k15, 68617811773352385, 7);
+    let k17: String = nb_le(k16, 18395110236595528, 7);
+    let k18: String = nb_le(k17, 25150634300293465, 7);
+    let k19: String = nb_le(k18, 12077251, 7);
+    let k20: String = nb_le(k19, 55795026789154816, 7);
+    let k21: String = nb_le(k20, 20266198402500367, 7);
+    let k22: String = nb_le(k21, 70059245747816067, 7);
+    let k23: String = nb_le(k22, 53486237473735496, 7);
+    let k24: String = nb_le(k23, 13943220484440088, 7);
+    let k25: String = nb_le(k24, 71636791153347011, 7);
+    let k26: String = nb_le(k25, 20287595850236928, 7);
+    let k27: String = nb_le(k26, 37100533349666559, 7);
+    let k28: String = nb_le(k27, 71856309645345769, 7);
+    let k29: String = nb_le(k28, 54097912989436102, 7);
+    let k30: String = nb_le(k29, 20364557499758144, 7);
+    let k31: String = nb_le(k30, 185, 1);
+    let k32: String = nb_i64le(k31, a16);
+    let k33: String = nb_le(k32, 16127956309981512, 7);
+    let k34: String = nb_le(k33, 20821628997694415, 7);
+    let k35: String = nb_le(k34, 34058472216627459, 7);
+    let k36: String = nb_le(k35, 3108553497, 4);
+    let k37: String = nb_i64le(k36, ob8);
+    let k38: String = nb_le(k37, 16687465994598728, 7);
+    let k39: String = nb_le(k38, 9133643092066489, 7);
+    let k40: String = nb_le(k39, 495840960940872, 7);
     nb_rt_blob_p4(k40, a, a8, st, ob, a16, ob8)
 }
 pub fn nb_rt_blob_p4(code: String, a: i64, a8: i64, st: i64, ob: i64, a16: i64, ob8: i64) -> String {
-    let k1: String = nb_le(code, 39208655703032784, 7);
-    let k2: String = nb_le(k1, 1535861066631256, 7);
-    let k3: String = nb_le(k2, 17425154415233357, 7);
-    let k4: String = nb_le(k3, 21914577864228864, 7);
-    let k5: String = nb_le(k4, 33164042252653705, 7);
-    let k6: String = nb_le(k5, 37520875956685060, 7);
-    let k7: String = nb_le(k6, 2351345562842322, 7);
-    let k8: String = nb_le(k7, 21673573208746179, 7);
-    let k9: String = nb_le(k8, 20284380207977611, 7);
-    let k10: String = nb_le(k9, 59256310868762755, 7);
-    let k11: String = nb_le(k10, 20556755164005492, 7);
-    let k12: String = nb_le(k11, 2721356941165705, 7);
-    let k13: String = nb_le(k12, 54404901711333571, 7);
-    let k14: String = nb_le(k13, 33354756877976553, 7);
-    let k15: String = nb_le(k14, 53215575925147922, 7);
-    let k16: String = nb_le(k15, 66378930078712777, 7);
-    let k17: String = nb_le(k16, 54469087896309057, 7);
-    let k18: String = nb_le(k17, 616351652496208, 7);
-    let k19: String = nb_le(k18, 2096559182053376, 7);
-    let k20: String = nb_le(k19, 9538997581, 7);
-    let k21: String = nb_le(k20, 33452887365028685, 7);
-    let k22: String = nb_le(k21, 61231029633501446, 7);
-    let k23: String = nb_le(k22, 11619700954839368, 7);
-    let k24: String = nb_le(k23, 13880251595704569, 7);
-    let k25: String = nb_le(k24, 20762458898101184, 7);
-    let k26: String = nb_le(k25, 72057321329119369, 7);
-    let k27: String = nb_le(k26, 964241719311, 7);
-    let k28: String = nb_le(k27, 22871312117596144, 7);
-    let k29: String = nb_le(k28, 11620491589341249, 7);
-    let k30: String = nb_le(k29, 18295873486437118, 7);
-    let k31: String = nb_le(k30, 56093784982692538, 7);
-    let k32: String = nb_le(k31, 13869239672766400, 7);
-    let k33: String = nb_le(k32, 4222124651296969, 7);
-    let k34: String = nb_le(k33, 25436485345362181, 7);
-    let k35: String = nb_le(k34, 35049198075787592, 7);
-    let k36: String = nb_le(k35, 142426702348290, 7);
-    let k37: String = nb_le(k36, 71584704230326274, 7);
-    let k38: String = nb_le(k37, 21648222318034943, 7);
-    let k39: String = nb_le(k38, 66078220193103871, 7);
-    let k40: String = nb_le(k39, 59471282915985670, 7);
+    let k1: String = nb_le(code, 20539850072004469, 7);
+    let k2: String = nb_le(k1, 216594569, 7);
+    let k3: String = nb_le(k2, 54387669354712392, 7);
+    let k4: String = nb_le(k3, 52435450760069750, 7);
+    let k5: String = nb_i64le(k4, a);
+    let k6: String = nb_le(k5, 4578973334014797, 7);
+    let k7: String = nb_le(k6, 16129802571172872, 7);
+    let k8: String = nb_le(k7, 33434195683013578, 7);
+    let k9: String = nb_le(k8, 52435450900073731, 7);
+    let k10: String = nb_i64le(k9, ob);
+    let k11: String = nb_le(k10, 38647766939875661, 7);
+    let k12: String = nb_le(k11, 39208655703032784, 7);
+    let k13: String = nb_le(k12, 1535861066631256, 7);
+    let k14: String = nb_le(k13, 17425154415233357, 7);
+    let k15: String = nb_le(k14, 21914577864228864, 7);
+    let k16: String = nb_le(k15, 33164042252653705, 7);
+    let k17: String = nb_le(k16, 37520875956685060, 7);
+    let k18: String = nb_le(k17, 2351345562842322, 7);
+    let k19: String = nb_le(k18, 21673573208746179, 7);
+    let k20: String = nb_le(k19, 20284380207977611, 7);
+    let k21: String = nb_le(k20, 59256310868762755, 7);
+    let k22: String = nb_le(k21, 20556755164005492, 7);
+    let k23: String = nb_le(k22, 2721356941165705, 7);
+    let k24: String = nb_le(k23, 54404901711333571, 7);
+    let k25: String = nb_le(k24, 33354756877976553, 7);
+    let k26: String = nb_le(k25, 53215575925147922, 7);
+    let k27: String = nb_le(k26, 66378930078712777, 7);
+    let k28: String = nb_le(k27, 54469087896309057, 7);
+    let k29: String = nb_le(k28, 616351652496208, 7);
+    let k30: String = nb_le(k29, 2096559182053376, 7);
+    let k31: String = nb_le(k30, 9538997581, 7);
+    let k32: String = nb_le(k31, 33452887365028685, 7);
+    let k33: String = nb_le(k32, 61231029633501446, 7);
+    let k34: String = nb_le(k33, 11619700954839368, 7);
+    let k35: String = nb_le(k34, 13880251595704569, 7);
+    let k36: String = nb_le(k35, 20762458898101184, 7);
+    let k37: String = nb_le(k36, 186, 1);
+    let k38: String = nb_i64le(k37, a);
+    let k39: String = nb_le(k38, 58873680692415816, 7);
+    let k40: String = nb_le(k39, 8867363657, 7);
     nb_rt_blob_p5(k40, a, a8, st, ob, a16, ob8)
 }
 pub fn nb_rt_blob_p5(code: String, a: i64, a8: i64, st: i64, ob: i64, a16: i64, ob8: i64) -> String {
-    let k1: String = nb_le(code, 3507247679228138, 7);
-    let k2: String = nb_le(k1, 55721883483490691, 7);
-    let k3: String = nb_le(k2, 58829846048175106, 7);
-    let k4: String = nb_le(k3, 22671142863276873, 7);
-    let k5: String = nb_le(k4, 55425251085076728, 7);
-    let k6: String = nb_le(k5, 20776961370488830, 7);
-    let k7: String = nb_le(k6, 32124399071653929, 7);
-    let k8: String = nb_le(k7, 20269464117528620, 7);
-    let k9: String = nb_le(k8, 13577376394407945, 7);
-    let k10: String = nb_le(k9, 22673360138306377, 7);
-    let k11: String = nb_le(k10, 1276868402170881, 7);
-    let k12: String = nb_le(k11, 65311298002898951, 7);
-    let k13: String = nb_le(k12, 38641618898648770, 7);
-    let k14: String = nb_le(k13, 69911911190752242, 7);
-    let k15: String = nb_le(k14, 20239879779469566, 7);
-    let k16: String = nb_le(k15, 32588671240634366, 7);
-    let k17: String = nb_le(k16, 38642323936200708, 7);
-    let k18: String = nb_le(k17, 63306649922521287, 7);
-    let k19: String = nb_le(k18, 800105431038, 5);
-    let k20: String = nb_i64le(k19, a);
-    let k21: String = nb_le(k20, 2890123373611849, 7);
-    let k22: String = nb_le(k21, 21401101900007432, 7);
-    let k23: String = nb_le(k22, 659395954745, 7);
-    let k24: String = nb_le(k23, 45464873625799680, 7);
-    let k25: String = nb_le(k24, 20320672618119168, 7);
-    let k26: String = nb_le(k25, 56920944013235341, 7);
-    let k27: String = nb_le(k26, 20547673309349391, 7);
-    let k28: String = nb_le(k27, 34877546223419529, 7);
-    let k29: String = nb_le(k28, 56581466607321086, 7);
-    let k30: String = nb_le(k29, 39204283048035656, 7);
-    let k31: String = nb_le(k30, 20539850072062032, 7);
-    let k32: String = nb_le(k31, 72056775898034745, 7);
-    let k33: String = nb_le(k32, 21644895719213311, 7);
-    let k34: String = nb_le(k33, 11620530244075657, 7);
-    let k35: String = nb_le(k34, 13662021680264391, 7);
-    let k36: String = nb_le(k35, 2515146941399042, 7);
-    let k37: String = nb_le(k36, 21416777531491144, 7);
-    let k38: String = nb_le(k37, 20284380194887565, 7);
-    let k39: String = nb_le(k38, 2463469898579081, 7);
-    let k40: String = nb_le(k39, 1103909674157544, 7);
+    let k1: String = nb_le(code, 11621599690968694, 7);
+    let k2: String = nb_le(k1, 65796187970161104, 7);
+    let k3: String = nb_le(k2, 9007202635433987, 7);
+    let k4: String = nb_le(k3, 61352515778594816, 7);
+    let k5: String = nb_le(k4, 21929567381934921, 7);
+    let k6: String = nb_le(k5, 38646005441288193, 7);
+    let k7: String = nb_le(k6, 17629507832279, 7);
+    let k8: String = nb_le(k7, 51791395715004928, 7);
+    let k9: String = nb_le(k8, 37441733885165578, 7);
+    let k10: String = nb_le(k9, 62352270806376128, 7);
+    let k11: String = nb_le(k10, 4646026329718786, 7);
+    let k12: String = nb_le(k11, 58697745052991490, 7);
+    let k13: String = nb_le(k12, 17592181883209, 7);
+    let k14: String = nb_le(k13, 72040001866596681, 7);
+    let k15: String = nb_le(k14, 22589815381185104, 7);
+    let k16: String = nb_le(k15, 52633798936267084, 7);
+    let k17: String = nb_le(k16, 9774937543802883, 7);
+    let k18: String = nb_le(k17, 71988081216983040, 7);
+    let k19: String = nb_le(k18, 52012609179746303, 7);
+    let k20: String = nb_le(k19, 18301435468840969, 7);
+    let k21: String = nb_le(k20, 16123626639671640, 7);
+    let k22: String = nb_le(k21, 2798256085240, 7);
+    let k23: String = nb_le(k22, 2201196514560, 7);
+    let k24: String = nb_le(k23, 72057584842490624, 7);
+    let k25: String = nb_le(k24, 72056373880392008, 7);
+    let k26: String = nb_le(k25, 20555278643268095, 7);
+    let k27: String = nb_le(k26, 20524391503828107, 7);
+    let k28: String = nb_le(k27, 56720559858433039, 7);
+    let k29: String = nb_le(k28, 32654146570157887, 7);
+    let k30: String = nb_le(k29, 39206183783820260, 7);
+    let k31: String = nb_le(k30, 20539223141042436, 7);
+    let k32: String = nb_le(k31, 72055789765321347, 7);
+    let k33: String = nb_le(k32, 67599391418567167, 7);
+    let k34: String = nb_le(k33, 20315067014218569, 7);
+    let k35: String = nb_le(k34, 31535402283720835, 7);
+    let k36: String = nb_le(k35, 36953693472246008, 7);
+    let k37: String = nb_le(k36, 21393543709657320, 7);
+    let k38: String = nb_le(k37, 22525714201712521, 7);
+    let k39: String = nb_le(k38, 71593497190698312, 7);
+    let k40: String = nb_le(k39, 66413290965237759, 7);
     nb_rt_blob_p6(k40, a, a8, st, ob, a16, ob8)
 }
 pub fn nb_rt_blob_p6(code: String, a: i64, a8: i64, st: i64, ob: i64, a16: i64, ob8: i64) -> String {
-    let k1: String = nb_le(code, 791485647176, 5);
-    let k2: String = nb_i64le(k1, ob);
-    let k3: String = nb_le(k2, 8602092361, 7);
-    let k4: String = nb_le(k3, 142426635728128, 7);
-    let k5: String = nb_le(k4, 13603764657192962, 7);
-    let k6: String = nb_le(k5, 2202136168712, 7);
-    let k7: String = nb_le(k6, 65308203159209984, 7);
-    let k8: String = nb_le(k7, 204826990345803, 6);
-    let k9: String = nb_i64le(k8, a);
-    let k10: String = nb_le(k9, 58873680692415816, 7);
-    let k11: String = nb_le(k10, 20319564500470089, 7);
-    let k12: String = nb_le(k11, 65850341006557315, 7);
-    let k13: String = nb_le(k12, 33932341877407495, 7);
-    let k14: String = nb_le(k13, 20547673253538040, 7);
-    let k15: String = nb_le(k14, 20269387391448971, 7);
-    let k16: String = nb_le(k15, 54106194244486285, 7);
-    let k17: String = nb_le(k16, 54595187062086259, 7);
-    let k18: String = nb_le(k17, 70053748190376961, 7);
-    let k19: String = nb_le(k18, 36952421319347528, 7);
-    let k20: String = nb_le(k19, 72057582376192192, 7);
-    let k21: String = nb_le(k20, 39204347476084040, 7);
-    let k22: String = nb_le(k21, 20539184519903311, 7);
-    let k23: String = nb_le(k22, 36952595281528873, 7);
-    let k24: String = nb_le(k23, 2263158077522662, 7);
-    let k25: String = nb_le(k24, 2463469907970376, 7);
-    let k26: String = nb_le(k25, 60495129760047336, 7);
-    let k27: String = nb_le(k26, 52434644767116616, 7);
-    let k28: String = nb_i64le(k27, a);
-    let k29: String = nb_le(k28, 4869244320385865, 7);
-    let k30: String = nb_le(k29, 20298585735776264, 7);
-    let k31: String = nb_le(k30, 20283280616147597, 7);
-    let k32: String = nb_le(k31, 32580974643975305, 7);
-    let k33: String = nb_le(k32, 39767145286158340, 7);
-    let k34: String = nb_le(k33, 72057581520619591, 7);
-    let k35: String = nb_le(k34, 58873680692743496, 7);
-    let k36: String = nb_le(k35, 13670834951063881, 7);
-    let k37: String = nb_le(k36, 32315992340168706, 7);
-    let k38: String = nb_le(k37, 2441983380743, 7);
-    let k39: String = nb_le(k38, 38154462678437120, 7);
-    let k40: String = nb_le(k39, 40991167877119, 7);
+    let k1: String = nb_le(code, 20546541047728151, 7);
+    let k2: String = nb_le(k1, 72055252879162509, 7);
+    let k3: String = nb_le(k2, 20271093633338623, 7);
+    let k4: String = nb_le(k3, 20485590772164483, 7);
+    let k5: String = nb_le(k4, 72055910025923725, 7);
+    let k6: String = nb_le(k5, 12208639, 3);
+    let k7: String = nb_i64le(k6, a);
+    let k8: String = nb_le(k7, 2890123373611849, 7);
+    let k9: String = nb_le(k8, 21401101900007432, 7);
+    let k10: String = nb_le(k9, 693755693113, 7);
+    let k11: String = nb_le(k10, 57568297624357888, 7);
+    let k12: String = nb_le(k11, 20320672618119168, 7);
+    let k13: String = nb_le(k12, 56920944013235341, 7);
+    let k14: String = nb_le(k13, 20547673312167439, 7);
+    let k15: String = nb_le(k14, 5322673668800649, 7);
+    let k16: String = nb_le(k15, 56581466607321086, 7);
+    let k17: String = nb_le(k16, 39204283048035656, 7);
+    let k18: String = nb_le(k17, 20539850072062032, 7);
+    let k19: String = nb_le(k18, 72056775898034745, 7);
+    let k20: String = nb_le(k19, 21644895719213311, 7);
+    let k21: String = nb_le(k20, 17425930163896457, 7);
+    let k22: String = nb_le(k21, 20494386932482046, 7);
+    let k23: String = nb_le(k22, 38713036327143209, 7);
+    let k24: String = nb_le(k23, 67416864694731312, 7);
+    let k25: String = nb_le(k24, 6317901179209736, 7);
+    let k26: String = nb_le(k25, 4654559160405324, 7);
+    let k27: String = nb_le(k26, 54187541732821320, 7);
+    let k28: String = nb_le(k27, 66428094463141896, 7);
+    let k29: String = nb_le(k28, 202620325677059, 6);
+    let k30: String = nb_i64le(k29, ob);
+    let k31: String = nb_le(k30, 8602092361, 7);
+    let k32: String = nb_le(k31, 142426635728128, 7);
+    let k33: String = nb_le(k32, 13603764657192962, 7);
+    let k34: String = nb_le(k33, 2202136168712, 7);
+    let k35: String = nb_le(k34, 65308203159209984, 7);
+    let k36: String = nb_le(k35, 204826990345795, 6);
+    let k37: String = nb_i64le(k36, a);
+    let k38: String = nb_le(k37, 58873680692415816, 7);
+    let k39: String = nb_le(k38, 20319564500470089, 7);
+    let k40: String = nb_le(k39, 65850341006557315, 7);
     nb_rt_blob_p7(k40, a, a8, st, ob, a16, ob8)
 }
 pub fn nb_rt_blob_p7(code: String, a: i64, a8: i64, st: i64, ob: i64, a16: i64, ob8: i64) -> String {
-    let k1: String = nb_le(code, 20505382048759792, 7);
-    let k2: String = nb_le(k1, 1071615885609, 7);
-    let k3: String = nb_le(k2, 56164463140405264, 7);
-    let k4: String = nb_le(k3, 20313966920, 7);
-    let k5: String = nb_le(k4, 4222124652541952, 7);
-    let k6: String = nb_le(k5, 20551477575895045, 7);
-    let k7: String = nb_le(k6, 32499056676911753, 7);
-    let k8: String = nb_le(k7, 22517998311204212, 7);
-    let k9: String = nb_le(k8, 28464575483852872, 7);
-    let k10: String = nb_le(k9, 27505693466650744, 7);
-    let k11: String = nb_le(k10, 32194939114121588, 7);
-    let k12: String = nb_le(k11, 31369558073296976, 7);
-    let k13: String = nb_le(k12, 484130561210994, 7);
-    let k14: String = nb_le(k13, 11794382848, 7);
-    let k15: String = nb_le(k14, 33788080506880, 7);
-    let k16: String = nb_le(k15, 254777544867840, 7);
-    let k17: String = nb_le(k16, 1186922496, 7);
-    let k18: String = nb_le(k17, 185533711, 4);
-    k18
+    let k1: String = nb_le(code, 71409882904919807, 7);
+    let k2: String = nb_le(k1, 33932341188231167, 7);
+    let k3: String = nb_le(k2, 20547673245673720, 7);
+    let k4: String = nb_le(k3, 20269387391448971, 7);
+    let k5: String = nb_le(k4, 54106194244486285, 7);
+    let k6: String = nb_le(k5, 54595187062086259, 7);
+    let k7: String = nb_le(k6, 70053748190376961, 7);
+    let k8: String = nb_le(k7, 36952421319347528, 7);
+    let k9: String = nb_le(k8, 72057580362926272, 7);
+    let k10: String = nb_le(k9, 39204347476084040, 7);
+    let k11: String = nb_le(k10, 20539184519903311, 7);
+    let k12: String = nb_le(k11, 36952595281528873, 7);
+    let k13: String = nb_le(k12, 2263158077522662, 7);
+    let k14: String = nb_le(k13, 2463469907970376, 7);
+    let k15: String = nb_le(k14, 60495129760016616, 7);
+    let k16: String = nb_le(k15, 52434644767116616, 7);
+    let k17: String = nb_i64le(k16, a);
+    let k18: String = nb_le(k17, 4869244320385865, 7);
+    let k19: String = nb_le(k18, 20298585735776264, 7);
+    let k20: String = nb_le(k19, 20283280616147597, 7);
+    let k21: String = nb_le(k20, 32580974643975305, 7);
+    let k22: String = nb_le(k21, 39767145286158340, 7);
+    let k23: String = nb_le(k22, 72057579507353671, 7);
+    let k24: String = nb_le(k23, 58873680692743496, 7);
+    let k25: String = nb_le(k24, 13670834951063881, 7);
+    let k26: String = nb_le(k25, 32315992340168706, 7);
+    let k27: String = nb_le(k26, 2441983380743, 7);
+    let k28: String = nb_le(k27, 38154462678437120, 7);
+    let k29: String = nb_le(k28, 40991167877119, 7);
+    let k30: String = nb_le(k29, 20505382048759792, 7);
+    let k31: String = nb_le(k30, 1071615885609, 7);
+    let k32: String = nb_le(k31, 56164463140405264, 7);
+    let k33: String = nb_le(k32, 20313966920, 7);
+    let k34: String = nb_le(k33, 4222124652541952, 7);
+    let k35: String = nb_le(k34, 20551477575895045, 7);
+    let k36: String = nb_le(k35, 32499056676911753, 7);
+    let k37: String = nb_le(k36, 22517998311204212, 7);
+    let k38: String = nb_le(k37, 28464575483852872, 7);
+    let k39: String = nb_le(k38, 27505693466650744, 7);
+    let k40: String = nb_le(k39, 32194939114121588, 7);
+    nb_rt_blob_p8(k40, a, a8, st, ob, a16, ob8)
 }
-
-// The over-cap branch after `cmp r8,rdx` in nb_emit_alloc_core.
-// DEFAULT layout: jae +2 = 0F 83 02 00 00 00 ; ud2 = 0F 0B (unchanged bytes).
-// EXPLICIT layout: jae over a diagnostic block that writes
-// "error: native arena exhausted\n" to fd 2 and exit_group(70) — a clear,
-// fail-closed refusal instead of a bare SIGILL. The message is pushed as four
-// imm64 words (no rodata), so the block is position-independent (jae rel32 over
-// a 78-byte block):
-//   4 x (movabs rax,imm64 = 48 B8 <8> ; push rax = 50)
-//   mov eax,1 = B8 01 00 00 00 ; mov edi,2 = BF 02 00 00 00 ; mov rsi,rsp = 48 89 E6
-//   mov edx,30 = BA 1E 00 00 00 ; syscall = 0F 05
-//   mov eax,231 = B8 E7 00 00 00 ; mov edi,70 = BF 46 00 00 00 ; syscall = 0F 05
-//   ud2 = 0F 0B (unreachable)
-pub fn nb_emit_arena_check(code: String) -> String {
-    let c1: String = nb_push(code, 15);
-    let c2: String = nb_push(c1, 131);
-    if nb_layout_explicit() == 0 {
-        let d3: String = nb_u32(c2, 2);
-        let d4: String = nb_push(d3, 15);
-        return nb_push(d4, 11);
-    }
-    let c3: String = nb_u32(c2, 78);
-    let w1: String = nb_emit_push_imm64(c3, 11426315137909);
-    let w2: String = nb_emit_push_imm64(w1, 7018992394987204197);
-    let w3: String = nb_emit_push_imm64(w2, 8241904413215126625);
-    let w4: String = nb_emit_push_imm64(w3, 7935406806597268069);
-    let s1: String = nb_push(w4, 184);
-    let s2: String = nb_u32(s1, 1);
-    let s3: String = nb_push(s2, 191);
-    let s4: String = nb_u32(s3, 2);
-    let s5: String = nb_push(s4, 72);
-    let s6: String = nb_push(s5, 137);
-    let s7: String = nb_push(s6, 230);
-    let s8: String = nb_push(s7, 186);
-    let s9: String = nb_u32(s8, 30);
-    let s10: String = nb_push(s9, 15);
-    let s11: String = nb_push(s10, 5);
-    let e1: String = nb_push(s11, 184);
-    let e2: String = nb_u32(e1, 231);
-    let e3: String = nb_push(e2, 191);
-    let e4: String = nb_u32(e3, 70);
-    let e5: String = nb_push(e4, 15);
-    let e6: String = nb_push(e5, 5);
-    let e7: String = nb_push(e6, 15);
-    nb_push(e7, 11)
-}
-// movabs rax,imm64 = 48 B8 <imm64> ; push rax = 50
-pub fn nb_emit_push_imm64(code: String, v: i64) -> String {
-    let c1: String = nb_push(code, 72);
-    let c2: String = nb_push(c1, 184);
-    let c3: String = nb_i64le(c2, v);
-    nb_push(c3, 80)
+pub fn nb_rt_blob_p8(code: String, a: i64, a8: i64, st: i64, ob: i64, a16: i64, ob8: i64) -> String {
+    let k1: String = nb_le(code, 31369558073296976, 7);
+    let k2: String = nb_le(k1, 484130561210994, 7);
+    let k3: String = nb_le(k2, 11794382848, 7);
+    let k4: String = nb_le(k3, 33788080506880, 7);
+    let k5: String = nb_le(k4, 254777544867840, 7);
+    let k6: String = nb_le(k5, 1186922496, 7);
+    let k7: String = nb_le(k6, 185533711, 4);
+    k7
 }
 
 // Capability mark: SCOPED NESTED BINDINGS. This compiler gives a `let` inside an
@@ -26750,7 +26639,10 @@ pub fn nb_emit_realloc(code: String, addr_disp: i64, bytes_disp: i64, user: i64)
     let c21: String = nb_push(c20, 15);
     let c22: String = nb_push(c21, 132);
     let je_site: i64 = string_len(c22);
-    let c23: String = nb_u32(c22, 0);
+    let c23a: String = nb_u32(c22, 0);
+    // an address in the part of the heap that is not open: no copy
+    let c23: String = nbgo_old(c23a, nb_arena_bytes());
+    let old_site: i64 = string_len(c23) - 4;
     // r10 = [r8-8]  (old_size) = 4D 8B 50 F8
     let c24: String = nb_push(c23, 77);
     let c25: String = nb_push(c24, 139);
@@ -26818,6 +26710,7 @@ pub fn nb_emit_realloc(code: String, addr_disp: i64, bytes_disp: i64, user: i64)
     // Patch the three rel32s in place. rel = target - (site + 4).
     let addr: i64 = string_addr(c69);
     let _p1: i64 = nb_patch_rel32(addr, je_site, done_at - (je_site + 4));
+    let _p5: i64 = nb_patch_rel32(addr, old_site, done_at - (old_site + 4));
     let _p2: i64 = nb_patch_rel32(addr, jge_site, after_loop - (jge_site + 4));
     let _p3: i64 = nb_patch_rel32(addr, jmp_site, loop_top - (jmp_site + 4));
     if user == 1 {
@@ -27599,7 +27492,7 @@ pub fn nb_emit_intrinsic_ctx(code: String, kind: i64, ids: i64, dst_id: i64, ctx
         return string_new();
     }
     if nbrw_is_kind(kind) == 1 {
-        return nbrw_emit(code, kind, ids, dst_id, nb_arena_addr(), nbrw_arena(nb_arena_bytes(), ctx));
+        return nbrw_emit(code, kind, ids, dst_id, nb_arena_addr() + 8, if ctx == 0 { nb_open_at(am % 2) } else { 0 });
     }
     if kind == 54 {
         return nbe_assert_trap(code);
@@ -30308,7 +30201,7 @@ pub fn nb_nan_intrinsic(code: String, kind: i64, buf: i64, args_addr: i64, n: i6
     };
     let w: i64 = ids + n * 8;
     if nbsu_takes(kind) == 1 {
-        return nbsu_code(__mind_load_i64(lcell + 96), c1, kind, ids, dst_id, nb_arena_addr(), nb_arena_addr() + nbrw_arena(nb_arena_bytes(), ctx));
+        return nbsu_code(__mind_load_i64(lcell + 96), c1, kind, ids, dst_id, nb_arena_addr(), nb_arena_addr() + nbsu_arena(nb_arena_bytes(), ctx));
     }
     if nbh_mem_open(__mind_load_i64(lcell + 96), c1, kind, ids, dst_id) == 1 {
         return nbh_mem(__mind_load_i64(lcell + 96), c1, kind, ids, dst_id, __mind_load_i64(w));
@@ -38897,9 +38790,10 @@ pub fn nb_note_hash_bytes(note: String, hash_addr: i64, i: i64) -> String {
 }
 
 // ---- write_elf: ehdr + the headers of nb_image_head.mind + code + note ----
-// The thin wrapper of an image with no literal: the fp/tensor/scalar selftest drivers call it.
+// The thin wrapper of an image with no literal: the fp/tensor/scalar selftest drivers call it. Their code gets the start.
 pub fn nb_write_elf(code: String, entry_off: i64, note: String) -> String {
-    nb_write_elf_rod(code, entry_off, note, string_new())
+    let m: i64 = nb_rt_layout(0);
+    nb_write_elf_rod(string_push_str(nbgo_start(0, m), code), string_len(nbgo_front(0, m)) + entry_off, note, string_new())
 }
 
 // The rodata-carrying core. `rodata` = the string-literal bytes accumulated in
@@ -38939,31 +38833,28 @@ pub fn nb_write_elf_rod(code: String, entry_off: i64, note: String, rodata: Stri
 
     // e_phnum derives from hdrs (NOT a second predicate copy).
     let h0: String = nbx_ehdr(load_addr + hdrs + entry_off, (hdrs - 64) / 56);
-    // PT_LOAD (R+X) over headers + code, PT_NOTE (R, trace-hash provenance), then the
-    // bump arena and the call stack: PT_LOAD (RW) with no byte in the file.
+    // PT_LOAD (R+X) over headers + code, PT_NOTE (R, trace-hash provenance).
     let h1: String = nbx_ph(h0, 1, 5, 0, load_addr, load_sz, load_sz, 4096);
     let h2: String = nbx_ph(h1, 4, 4, note_off, load_addr + note_off, note_len, note_len, 4);
-    let h3: String = nbx_ph(h2, 1, 6, 0, nb_arena_addr(), 0, nb_arena_bytes(), 4096);
-    let h4: String = nbx_ph(h3, 1, 6, 0, nb_stack_addr(), 0, nb_stack_bytes(), 4096);
     // PT_LOAD (R): the string literals, at a page-aligned file offset.
-    let h5: String = if rod_len > 0 {
-        nbx_ph(h4, 1, 4, rod_off, nb_rodata_addr(), rod_len, rod_len, 4096)
+    let h3: String = if rod_len > 0 {
+        nbx_ph(h2, 1, 4, rod_off, nb_rodata_addr(), rod_len, rod_len, 4096)
     } else {
-        h4
+        h2
     };
 
     // --- code, then the (unmapped) note, then page-pad + rodata bytes ---
-    let j1: String = string_push_str(nbih_stack(h5), code);
+    let j1: String = string_push_str(nbih_stack(h3, nb_arena_addr() + nb_arena_bytes(), nb_stack_addr(), nb_stack_bytes()), code);
     let j2: String = string_push_str(j1, note);
     let j3: String = nb_zeros(j2, rod_pad);
     string_push_str(j3, rodata)
 }
 
 // The image without filling (nb_image_front.mind); `front` = the literals behind room for the headers. The ceiling of
-// the code is the one of nb_write_elf_rod, which also writes the image when `room` is 0 or no literal is there.
-pub fn nb_write_elf_front(code: String, note: String, front: String, room: i64) -> String {
-    if room * string_len(front) == 0 {
-        return nb_write_elf_rod(code, 0, note, front);
+// the code is the one of nb_write_elf_rod, which also writes the image when the lines of the layout m stand in the code.
+pub fn nb_write_elf_front(code: String, entry_off: i64, note: String, front: String, m: i64) -> String {
+    if nbgo_f(m, 4) == 0 {
+        return nb_write_elf_rod(code, entry_off, note, front);
     }
     let need: i64 = nb_hdrs(1) + string_len(code);
     let window: i64 = nb_rodata_addr() - nb_load_addr();
@@ -38972,7 +38863,7 @@ pub fn nb_write_elf_front(code: String, note: String, front: String, room: i64) 
         return string_new();
     }
     let at: i64 = nbif_code_at(string_len(front), string_len(code), nb_load_addr(), nb_rodata_addr());
-    nbif_image(nbx_ehdr(at, (nb_hdrs(1) - 64) / 56), front, code, note, at, nb_rodata_addr(), nb_arena_addr(), nb_arena_bytes(), nb_stack_addr(), nb_stack_bytes())
+    nbif_image(nbx_ehdr(at + entry_off, (nb_hdrs(1) - 64) / 56), front, code, note, at, nb_rodata_addr(), m)
 }
 
 // Round `off` up to the next 4096 multiple (page size). off >= 0.
@@ -40350,7 +40241,22 @@ pub fn nb_running_arena_bytes() -> i64 {
     let base: i64 = nboh_at(nb_load_addr(), nb_rodata_addr());
     let phoff: i64 = __mind_load_i64(base + 32);
     let phnum: i64 = __mind_load_i64(base + 56) & 65535;
+    let end: i64 = nb_own_mark(base + phoff, phnum, 0, 3);
+    if end > nb_arena_addr() {
+        return end - nb_arena_addr();
+    }
     nb_running_arena_scan(base + phoff, phnum, 0)
+}
+// Word w (2 = p_vaddr, 3 = p_paddr, 5 = p_memsz) of the header that marks the stack (PT_GNU_STACK) among the program
+// headers [i, n), or 0.
+pub fn nb_own_mark(ph: i64, n: i64, i: i64, w: i64) -> i64 {
+    if i >= n {
+        return 0;
+    }
+    if (__mind_load_i64(ph + i * 56) & 4294967295) == 1685382481 {
+        return __mind_load_i64(ph + i * 56 + w * 8);
+    }
+    nb_own_mark(ph, n, i + 1, w)
 }
 pub fn nb_running_arena_scan(ph: i64, n: i64, i: i64) -> i64 {
     if i >= n {
@@ -41710,29 +41616,32 @@ pub fn selftest_native_elf_hb_route(tokens: Vec, src_addr: i64, hash_addr: i64, 
     } else {
         0
     };
-    // Explicit-layout and RECLAIM images start with the allocator runtime blob (it
-    // is the ELF entry and jumps to the stub / `main` that follows), so every fn
-    // start also shifts by its length. BUMP images get no prefix.
-    let rt: String = nb_rt_prefix(__mind_load_i64(parts + 200), image0);
+    // Every image begins with its start (the ELF entry is behind its first part), and an
+    // explicit-layout or RECLAIM image then has the allocator runtime blob (it jumps to the
+    // stub / `main` that follows), so every fn start also shifts by their length.
+    let am: i64 = __mind_load_i64(parts + 200) % 4;
+    let rodata: String = nb_parts_string(parts + 32);
+    let m: i64 = nb_rt_layout(nbif_lines(__mind_load_i64(parts + 200) / 4, string_len(rodata), nb_rodata_addr(), nb_hdrs(1)));
+    let entry_off: i64 = string_len(nbgo_front(nb_rt_kind(am), m));
+    let rt: String = nb_rt_prefix(am, m, image0);
     let _ss: i64 = nb_shift_starts(starts, n_fns + 1, stub_len + string_len(rt), 0);
     let image1: String = if entry_idx < 0 {
         string_push_str(nb_synth_entry(), image0)
     } else {
         image0
     };
-    let image: String = nb_rt_attach(rt, image1);
+    let image: String = string_push_str(rt, image1);
 
     // Patch each call's rel32. call k: owner fn = call_owner[k]; rel_off recorded
     // relative to that fn => abs_off = starts[owner] + rel_off. Resolve callee.
     let right: i64 = nbzw_right(nb_patch_all(string_addr(image), calls, total_calls, call_owner, starts, fn_names, n_fns, src_addr, 0), image, calls, total_calls, call_owner, starts, fn_names, n_fns, src_addr);
 
     let note: String = nb_parts_string(parts + 56);
-    let rodata: String = nb_parts_string(parts + 32);
     let xt: i64 = __mind_load_i64(parts + 192);
     let elf: String = if xt != 0 {
-        nbx_write_elf(image, note, rodata, calls, total_calls, call_owner, starts, xt, __mind_load_i64(parts + 200) / 4)
+        nbx_write_elf(image, entry_off, note, rodata, calls, total_calls, call_owner, starts, xt, m)
     } else {
-        nb_write_elf_front(image, note, rodata, __mind_load_i64(parts + 200) / 4)
+        nb_write_elf_front(image, entry_off, note, rodata, m)
     };
     let _f: i64 = nb_parts_free(parts);
     __mind_free(parts);
@@ -55978,15 +55887,18 @@ pub fn nbx_meta(rows: i64, ni: i64, vidx: i64, vrep: i64, nv: i64, gv: i64, w: i
 }
 // The image: PHDR, INTERP, RX headers+code+note+interpreter at the static
 // LOAD_ADDR (entry and code offsets as the static writer lays them), NOTE,
-// R metadata, RW GOT+dynamic (RELRO), DYNAMIC, [R rodata at 0x800000], RW
-// arena, RW stack, GNU_STACK (no execute), GNU_RELRO. LOADs ascend by vaddr.
-pub fn nbx_write_elf(code: String, note: String, rodata: String, calls: i64, ncalls: i64, owner: i64, starts: i64, t: i64, room: i64) -> String {
+// R metadata, RW GOT+dynamic (RELRO), DYNAMIC, [R rodata at 0x800000], an empty
+// LOAD behind the stack and the words of the allocator, GNU_STACK (no execute), GNU_RELRO. LOADs ascend by
+// vaddr. The system lets the break of a process begin behind its last LOAD: without the
+// empty one the C library, which runs before the start of the program, would put its
+// first blocks into the range of the heap, and the start could not reserve it.
+pub fn nbx_write_elf(code: String, entry_off: i64, note: String, rodata: String, calls: i64, ncalls: i64, owner: i64, starts: i64, t: i64, m: i64) -> String {
     let np: i64 = nbx_imports(t, calls, ncalls);
     let ni: i64 = __mind_load_i64(t + 24);
     if ni < 1 {
-        return nb_write_elf_front(code, note, rodata, room);
+        return nb_write_elf_front(code, entry_off, note, rodata, m);
     }
-    if room != 0 {
+    if nbgo_f(m, 4) != 0 {
         return string_new();
     }
     if ni > 256 {
@@ -56020,9 +55932,9 @@ pub fn nbx_write_elf(code: String, note: String, rodata: String, calls: i64, nca
     }
     let rod_len: i64 = string_len(rodata);
     let nph: i64 = if rod_len > 0 {
-        12
-    } else {
         11
+    } else {
+        10
     };
     let hdrs: i64 = 64 + nph * 56;
     let code_len: i64 = string_len(code);
@@ -56051,7 +55963,7 @@ pub fn nbx_write_elf(code: String, note: String, rodata: String, calls: i64, nca
     }
     let meta: String = nbx_meta(rows, ni, vidx, vrep, nv, gv, w);
     let mv: i64 = base + metaoff;
-    let mut out: String = nbx_ehdr(base + hdrs, nph);
+    let mut out: String = nbx_ehdr(base + hdrs + entry_off, nph);
     out = nbx_ph(out, 6, 4, 64, base + 64, nph * 56, nph * 56, 8);
     out = nbx_ph(out, 3, 4, interp_off, base + interp_off, 28, 28, 1);
     out = nbx_ph(out, 1, 5, 0, base, rx_end, rx_end, 4096);
@@ -56062,9 +55974,8 @@ pub fn nbx_write_elf(code: String, note: String, rodata: String, calls: i64, nca
     if rod_len > 0 {
         out = nbx_ph(out, 1, 4, rw_end, nb_rodata_addr(), rod_len, rod_len, 4096);
     }
-    out = nbx_ph(out, 1, 6, 0, nb_arena_addr(), 0, nb_arena_bytes(), 4096);
-    out = nbx_ph(out, 1, 6, 0, nb_stack_addr(), 0, nb_stack_bytes(), 4096);
-    out = nbih_stack(out);
+    out = nbx_ph(out, 1, 6, 0, nb_stack_top() + 4096, 0, 0, 4096);
+    out = nbih_stack(out, nb_arena_addr() + nb_arena_bytes(), nb_stack_addr(), nb_stack_bytes());
     out = nbx_ph(out, 1685382482, 4, rwoff, gv, rw_end - rwoff, rw_end - rwoff, 1);
     if string_len(out) != hdrs {
         return string_new();

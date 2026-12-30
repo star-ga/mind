@@ -447,9 +447,9 @@ word at `parts + 200` when `ctx == 0`. An emission-context image is always BUMP.
 ## The return-0 part (0.10.5)
 
 `nb_alloc_ret0.mind` holds the return-0 form of an allocation call in user code
-(flags bit 5, `nb_alloc_select.mind`): the bound and commit halves of the checked
-bump core, the return-0 core, the realloc zero test, the user-token test of
-`nb_alloc_ret0_flag` and the first fn of the return-0 blob. The byte chunks of that blob
+(flags bit 5, `nb_alloc_select.mind`): the realloc zero test, the user-token test of
+`nb_alloc_ret0_flag` and the first fn of the return-0 blob. The bump core of such a call is in
+`nb_start.mind`. The byte chunks of that blob
 (`alloc_rt.s` assembled with `--defsym RET0=1`, `rt/gen_mind.py ... le8`) are the part
 `nb_alloc_ret0_rows.mind` (a pure move, 344 lines). It calls `nb_emit_core.mind`,
 `nb_alloc_select.mind` and that part only; `main.mind` passes the arena constants and the token fields.
@@ -462,6 +462,16 @@ without the overflow region (`alloc_rt.s` with `CAP=1`), the one without realloc
 call names that entry, and the return-0 form in `nb_alloc_cap_ret0.mind`. It calls
 `nb_emit_core.mind` and the row parts only (`nb_alloc_cap_rows.mind` has the chunks of the first form);
 `main.mind` passes the arena and its state page.
+
+## The start
+
+`nb_start.mind` writes the first code of an image: it reserves the heap, the guard gap and the stack at
+their fixed addresses, opens the stack, and opens the heap in steps as the cursor passes the open end. It
+has the two lines of a refusal, the step (`grow`) and the allocation of the bump allocator, which calls it.
+The free-list runtime (`alloc_rt.s`) has its own step, `open`. `testdata/native_alloc_bounded/rt/start_rt.s`
+is the text of the code; `start_rows` of `self_host_arena_growth_smoke.py` judges what it does. The header
+that marks the stack names the ranges (`nb_image_head.mind`), and the reader of an own image asks it. It
+calls `nb_emit_core.mind` only; `main.mind` passes the layout as a record.
 
 ## The attribute names part (0.10.5)
 

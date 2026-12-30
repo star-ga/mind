@@ -4,11 +4,11 @@
 //
 // The row rule, part 9: the reader of its two kernels. It runs the finished bytes, with their slots
 // and numbers, on the machine of nb_opt_rows_ops.mind, and compares what they do with what the loop
-// does. `%fit`: its answer for rows at each edge of the arena, for rows that are too short and
-// for products that do not fit. `%fil`: the memory behind rows of each length up to two passes and
-// more: the record again and again, no other byte written, no byte read but those of the record
-// (of a record of 7 bytes: 8), and no register changed that a name could live in. Bytes that it
-// cannot show do not stay in the image (nbrw_emit), and it reads the bytes that stand there instead of
+// does. `%fit`: its answer for rows at each edge of the open part of the heap, for rows that are too
+// short and for products that do not fit, with the end of that part at three places. `%fil`: the
+// memory behind rows of each length up to two passes and more: the record again and again, no other
+// byte written, no byte read but those of the record (of a record of 7 bytes: 8), and no register
+// changed that a name could live in. Bytes that it cannot show do not stay in the image (nbrw_emit), and it reads the bytes that stand there instead of
 // them too (nbrk_instead). Each length runs two times, with other numbers in the registers and another
 // record: a kernel that reads a register before it writes it gives a wrong byte in one of the two.
 // PART RULE: intrinsics and other parts only.
@@ -56,6 +56,10 @@ pub fn nbrk_one(x: i64) -> i64 {
     }
     if ((op & 248) == 184) as i64 * (wide == 1) as i64 == 1 {
         return nbrk_set(x, 4 + (op & 7) + far * 8, nbrk_next(x, 8));
+    }
+    // BA: mov edx and 4 bytes, the upper half is 0
+    if (op == 186) as i64 * (rex == 0) as i64 == 1 {
+        return nbrk_set(x, 6, nbrk_next(x, 4));
     }
     // 05, 2D and 3D: rax and 4 bytes
     if (op == 5) as i64 + (op == 45) as i64 + (op == 61) as i64 != 0 {
@@ -142,26 +146,26 @@ pub fn nbrk_least(size: i64) -> i64 {
     16
 }
 
-// The address behind the row of m records at p, or 0 when it does not lie in [base, base + arena).
-pub fn nbrk_behind(p: i64, m: i64, size: i64, base: i64, arena: i64) -> i64 {
-    if (m < 1) as i64 + (m > arena / size) as i64 != 0 {
+// The address behind the row of m records at p, or 0 when it does not lie in [base, base + len).
+pub fn nbrk_behind(p: i64, m: i64, size: i64, base: i64, len: i64) -> i64 {
+    if (m < 1) as i64 + (m > len / size) as i64 != 0 {
         return 0;
     }
     let n: i64 = m * size;
-    if (n < nbrk_least(size)) as i64 + (p < base) as i64 + (p - base > arena - n) as i64 != 0 {
+    if (n < nbrk_least(size)) as i64 + (p < base) as i64 + (p - base > len - n) as i64 != 0 {
         return 0;
     }
     p + n
 }
 
 // `%fit` gives the right answer for p and m, and writes nothing else: no slot but the one of the answer, and of the
-// registers rax and rcx alone.
-pub fn nbrk_fits(x: i64, from: i64, to: i64, p: i64, m: i64, size: i64, base: i64, arena: i64) -> i64 {
-    nbrk_answer(x, from, to, p, m, nbrk_behind(p, m, size, base, arena))
+// registers rax, rcx and rdx alone (bits 0, 1 and 2).
+pub fn nbrk_fits(x: i64, from: i64, to: i64, p: i64, m: i64, size: i64, base: i64, len: i64) -> i64 {
+    nbrk_answer(x, from, to, p, m, nbrk_behind(p, m, size, base, len), 65528)
 }
 
-// 1 iff the bytes write `want` into the slot of the answer one time, for p and m, and nothing else but rax and rcx.
-pub fn nbrk_answer(x: i64, from: i64, to: i64, p: i64, m: i64, want: i64) -> i64 {
+// 1 iff the bytes write `want` into the slot of the answer one time, for p and m, and change no register of `kept`.
+pub fn nbrk_answer(x: i64, from: i64, to: i64, p: i64, m: i64, want: i64, kept: i64) -> i64 {
     let _s: i64 = nbrk_set(x, 34, p);
     let _s: i64 = nbrk_set(x, 35, m);
     let turn: i64 = m & 1;
@@ -169,8 +173,7 @@ pub fn nbrk_answer(x: i64, from: i64, to: i64, p: i64, m: i64, want: i64) -> i64
     if nbrk_run(x, from, to) == 0 {
         return 0;
     }
-    // every register but rax (bit 0) and rcx (bit 1)
-    let good: i64 = nbrk_kept(x, 65532, turn);
+    let good: i64 = nbrk_kept(x, kept, turn);
     good * (nblc_f(x, 38) == 1) as i64 * (nblc_f(x, 37) == want) as i64
 }
 
@@ -202,23 +205,36 @@ pub fn nbrk_kept(x: i64, mask: i64, turn: i64) -> i64 {
     good
 }
 
-pub fn nbrk_fit(x: i64, from: i64, to: i64, size: i64, base: i64, arena: i64) -> i64 {
-    let most: i64 = arena / size;
+// `%fit` for the end of the open part at three places: the word moves while the program runs, so a kernel that
+// knows one of them by itself is wrong at the others. 0: nothing is open yet. open = 0: no word, always "no row".
+pub fn nbrk_fit(x: i64, from: i64, to: i64, size: i64, base: i64, open: i64) -> i64 {
+    let _w: i64 = nbrk_set(x, 39, open);
+    let none: i64 = nbrk_fit_end(x, from, to, size, base, 0);
+    if open == 0 {
+        return none;
+    }
+    none * nbrk_fit_end(x, from, to, size, base, 2093048) * nbrk_fit_end(x, from, to, size, base, 5368705016)
+}
+
+// The same for the end `len` bytes behind base.
+pub fn nbrk_fit_end(x: i64, from: i64, to: i64, size: i64, base: i64, len: i64) -> i64 {
+    let _v: i64 = nbrk_set(x, 40, len);
+    let most: i64 = len / size;
     let short: i64 = (nbrk_least(size) - 1) / size;
     // 2^64 / N, a little below and above: the product of 64 bits is a small number.
     let huge: i64 = 4611686018427387904 / size * 4;
     let mut good: i64 = 1;
     let mut i: i64 = 0;
     while i < 4 {
-        let end: i64 = base + arena - (short + 1 + i) * size;
-        good = good * nbrk_fits(x, from, to, base + i * 40, short + i, size, base, arena);
-        good = good * nbrk_fits(x, from, to, base - 1 + i, short + 60, size, base, arena);
-        good = good * nbrk_fits(x, from, to, end + i % 2, short + 1 + i, size, base, arena);
-        good = good * nbrk_fits(x, from, to, base + 8, most - 9 + i * 4, size, base, arena);
-        good = good * nbrk_fits(x, from, to, base + 64, huge + i * 8, size, base, arena);
-        good = good * nbrk_fits(x, from, to, 0 - 8 - i * 512, 100, size, base, arena);
-        good = good * nbrk_fits(x, from, to, base + 4096, 0 - 1 - i * 7, size, base, arena);
-        good = good * nbrk_fits(x, from, to, base + arena - 8 + i * 8, 99 + i, size, base, arena);
+        let end: i64 = base + len - (short + 1 + i) * size;
+        good = good * nbrk_fits(x, from, to, base + i * 40, short + i, size, base, len);
+        good = good * nbrk_fits(x, from, to, base - 1 + i, short + 60, size, base, len);
+        good = good * nbrk_fits(x, from, to, end + i % 2, short + 1 + i, size, base, len);
+        good = good * nbrk_fits(x, from, to, base + 8, most - 9 + i * 4, size, base, len);
+        good = good * nbrk_fits(x, from, to, base + 64, huge + i * 8, size, base, len);
+        good = good * nbrk_fits(x, from, to, 0 - 8 - i * 512, 100, size, base, len);
+        good = good * nbrk_fits(x, from, to, base + 4096, 0 - 1 - i * 7, size, base, len);
+        good = good * nbrk_fits(x, from, to, base + len - 8 + i * 8, 99 + i, size, base, len);
         i = i + 1;
     }
     good
@@ -286,10 +302,10 @@ pub fn nbrk_fills_turn(x: i64, from: i64, to: i64, b: i64, m: i64, size: i64, co
 }
 
 // 1 iff the bytes [from, to) are the kernel of this kind, with these slots and numbers.
-pub fn nbrk_shown(from: i64, to: i64, kind: i64, ids: i64, dst_id: i64, base: i64, arena: i64) -> i64 {
+pub fn nbrk_shown(from: i64, to: i64, kind: i64, ids: i64, dst_id: i64, base: i64, open: i64) -> i64 {
     let x: i64 = nbrk_new(ids, dst_id);
     if kind < 210 {
-        return nbrk_fit(x, from, to, kind - 200, base, arena);
+        return nbrk_fit(x, from, to, kind - 200, base, open);
     }
     nbrk_rows(x, from, to, kind - 210, 0)
 }
@@ -298,16 +314,16 @@ pub fn nbrk_shown(from: i64, to: i64, kind: i64, ids: i64, dst_id: i64, base: i6
 pub fn nbrk_instead(from: i64, to: i64, kind: i64, ids: i64, dst_id: i64) -> i64 {
     let x: i64 = nbrk_new(ids, dst_id);
     if kind < 210 {
-        return nbrk_answer(x, from, to, 16777216, 100, 0) * nbrk_answer(x, from, to, 16777224, 101, 0);
+        return nbrk_answer(x, from, to, 16777216, 100, 0, 65532) * nbrk_answer(x, from, to, 16777224, 101, 0, 65532);
     }
     nbrk_rows(x, from, to, kind - 210, 1)
 }
 
 // A machine that knows the slots of the two arguments and of the answer.
 pub fn nbrk_new(ids: i64, dst_id: i64) -> i64 {
-    let x: i64 = __mind_alloc(40 * 8);
+    let x: i64 = __mind_alloc(41 * 8);
     let mut k: i64 = 0;
-    while k < 40 {
+    while k < 41 {
         let _s: i64 = nbrk_set(x, k, 0);
         k = k + 1;
     }

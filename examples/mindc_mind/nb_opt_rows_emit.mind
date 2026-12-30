@@ -9,14 +9,15 @@
 //
 // `%fitN(p, m)`, kind 200 + N: the address behind the row of m records, p + N * m, when
 //   - the row has 16 bytes or more (8 for records of 5 and 7 bytes) and N * m fits, and
-//   - the whole row, from its first to its last byte, lies in the arena of the image.
-// Else 0. No header of a block is read. The arena is a load segment of the image, readable and
-// writable, with its full size in the program header (nb_write_elf_rod, nbx_write_elf): the
-// system maps all of it before the first instruction or it does not start the program, and no
-// part of an image gives a page of it back or makes it read-only. So `arena` = nbrw_arena is
-// the mapped end from the start to the end, also when the free-list runtime maps more memory
-// behind the stack: a row there is no row. The two comparisons are without a sign, so an
-// address in front of the arena is a large number.
+//   - the whole row, from its first to its last byte, lies in the open part of the heap.
+// Else 0. No header of a block is read. The start code reserves the heap without rights and opens it
+// in steps (nb_start.mind); the word at `open` says how far: every byte from `base`, 8 bytes behind the
+// start of the heap, up to that end can be read and written. It moves only when the system has given the
+// rights, and no part of an image closes a page again, so what `%fit` lets through stays open. A block
+// lies in front of that end, but for the last 4 KiB of the heap of the bump allocator, and memory that the
+// free-list runtime maps lies behind the stack: a row there is no row, and the loop runs as written.
+// open = 0: another part lays out the memory, no row at all. The two comparisons are without a
+// sign, so an address in front of the heap is a large number.
 //
 // `%filN(p, e)`, kind 210 + N: the record of N bytes at p goes to the whole row [p, e) that %fitN
 // let through. No byte outside of the row is written, and none is read but those of the record (of a
@@ -67,23 +68,11 @@ pub fn nbrw_is_kind(kind: i64) -> i64 {
     1
 }
 
-// The bytes of the arena that a row can lie in, of `bytes` in all: a number of 31 bits, so it
-// stands in one instruction. ctx != 0 is an image whose memory another part lays out: none.
-pub fn nbrw_arena(bytes: i64, ctx: i64) -> i64 {
-    if ctx != 0 {
-        return 0;
-    }
-    if bytes > 2147479552 {
-        return 2147479552;
-    }
-    bytes
-}
-
-pub fn nbrw_emit(code: String, kind: i64, ids: i64, dst_id: i64, base: i64, arena: i64) -> String {
+pub fn nbrw_emit(code: String, kind: i64, ids: i64, dst_id: i64, base: i64, open: i64) -> String {
     let from: i64 = string_len(code);
-    let made: String = nbrw_write(code, kind, ids, dst_id, base, arena);
+    let made: String = nbrw_write(code, kind, ids, dst_id, base, open);
     let at: i64 = string_addr(made);
-    if nbrk_shown(at + from, at + string_len(made), kind, ids, dst_id, base, arena) == 1 {
+    if nbrk_shown(at + from, at + string_len(made), kind, ids, dst_id, base, open) == 1 {
         return made;
     }
     let _d: i64 = nbdr_tell(nbdr_kernel(), from);
@@ -98,9 +87,9 @@ pub fn nbrw_emit(code: String, kind: i64, ids: i64, dst_id: i64, base: i64, aren
     nb_le(other, 2831, 2)
 }
 
-pub fn nbrw_write(code: String, kind: i64, ids: i64, dst_id: i64, base: i64, arena: i64) -> String {
+pub fn nbrw_write(code: String, kind: i64, ids: i64, dst_id: i64, base: i64, open: i64) -> String {
     if kind < 210 {
-        return nb_store_rax(nbrw_emit_fit(code, ids, kind - 200, base, arena), nb_slot_disp(dst_id));
+        return nb_store_rax(nbrw_emit_fit(code, ids, kind - 200, base, open), nb_slot_disp(dst_id));
     }
     nbrw_emit_fil(code, ids, kind - 210)
 }

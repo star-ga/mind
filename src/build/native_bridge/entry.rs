@@ -6,10 +6,11 @@
 //! no-`main` library stub is refused, and `fn main(argc, argv)` is admitted only
 //! when the entry binds both parameters to the process arguments (W4b).
 //!
-//! Both checks inspect the PROGRAM entry. A compiler may place its allocator
-//! runtime at the ELF entry (an explicit layout or the default layout); that
-//! prefix only records the allocator entry points and jumps to the program
-//! entry, so the checks follow exactly that recognised jump (`program_entry_va`).
+//! Both checks inspect the PROGRAM entry. In front of it a compiler places the
+//! start, which reserves the heap and the stack, and may place its allocator
+//! runtime (an explicit layout or the default layout), which records the allocator
+//! entry points and jumps to the program entry. The checks step over exactly these
+//! two recognised pieces (`program_entry_va`).
 
 use crate::build::native_image::{ARENA_ADDR, NativeLayout};
 
@@ -113,6 +114,27 @@ const RT_PREFIX: [Option<u8>; 62] = {
     p
 };
 
+/// The start (`main.mind::nb_rt_prefix`, part `nb_start.mind`, assembly
+/// `testdata/native_alloc_bounded/rt/start_rt.s`) in hex, `..` for an operand. It
+/// falls into the code behind it and leaves rsp as the system gave it.
+const START: &str = "bf00000001 48be................ 31d2 4531c9 41ba22401000 6a0958 0f05 4839f8 75.. \
+     bf........ 48be................ b203 6a0a58 0f05 85c0 75.. 4881ee........ b210 b01c 0f05 \
+     bf00000001 be00100000 b203 6a0a58 0f05 85c0 75..";
+/// Behind it: the state page is opened (the free-list runtime), or one or two words
+/// of the bump allocator are written.
+const START_MORE: [&str; 2] = [
+    "bf........ b00a 0f05 85c0 75..",
+    "488d05........ 48a3................",
+];
+
+/// The length of `shape` when `code` begins with it.
+fn begins_with(code: &[u8], shape: &str) -> Option<usize> {
+    let hex: Vec<u8> = shape.bytes().filter(|b| *b != b' ').collect();
+    let fits = |(want, got): (&[u8], &u8)| want == b".." || want == format!("{got:02x}").as_bytes();
+    let len = hex.len() / 2;
+    (code.len() >= len && hex.chunks(2).zip(code).all(fits)).then_some(len)
+}
+
 /// The x86-64 executable's ELF entry address and its loaded segments.
 struct Image<'a> {
     elf: &'a [u8],
@@ -171,14 +193,36 @@ impl<'a> Image<'a> {
         Err(malformed())
     }
 
-    /// The address the program's own entry code starts at. An ELF entry that is
+    /// The address behind the start; the ELF entry when no start stands there.
+    fn behind_start(&self) -> u64 {
+        let rest = |va: u64| {
+            let load = self.loads.iter().find(|l| va >= l.1 && va - l.1 < l.2);
+            load.and_then(|&(off, vaddr, size)| {
+                self.elf
+                    .get((off + va - vaddr) as usize..(off + size) as usize)
+            })
+            .unwrap_or_default()
+        };
+        let Some(len) = begins_with(rest(self.entry), START) else {
+            return self.entry;
+        };
+        let mut va = self.entry + len as u64;
+        let more = |va| START_MORE.iter().find_map(|m| begins_with(rest(va), m));
+        while let Some(len) = more(va) {
+            va += len as u64;
+        }
+        va
+    }
+
+    /// The address the program's own entry code starts at. Behind the start (if any),
     /// the allocator runtime prefix for THIS layout's state page (`None` is the
     /// default layout) is followed through its final `jmp`; any other entry is
     /// checked as is, so a seed that predates the runtime, or a prefix built
     /// for a different state page, is never skipped over.
     fn program_entry_va(&self, layout: Option<&NativeLayout>) -> Result<u64, String> {
-        let Ok(code) = self.code_at(self.entry, RT_PREFIX.len()) else {
-            return Ok(self.entry);
+        let entry = self.behind_start();
+        let Ok(code) = self.code_at(entry, RT_PREFIX.len()) else {
+            return Ok(entry);
         };
         // The default layout's arena is 1 GiB (`main.mind::nb_arena_bytes_default`).
         let arena = layout.map_or(1 << 30, |l| l.arena_bytes);
@@ -188,10 +232,10 @@ impl<'a> Image<'a> {
             .zip(code)
             .all(|(want, got)| want.is_none_or(|w| w == *got));
         if !shape || code[2..10] != state_page.to_le_bytes() {
-            return Ok(self.entry);
+            return Ok(entry);
         }
         let rel = i32::from_le_bytes(code[58..62].try_into().expect("4-byte slice"));
-        let next = self.entry + RT_PREFIX.len() as u64;
+        let next = entry + RT_PREFIX.len() as u64;
         // The runtime jumps FORWARD over itself; anything else is not the
         // recognised prefix and is refused rather than followed.
         if rel < 0 {
@@ -226,7 +270,7 @@ fn entry_code<'a>(
 #[cfg(test)]
 mod entry_stub_tests {
     use super::{
-        MAIN_PARAMS_BINDING, NO_MAIN_ENTRY_STUB, check_entry_binds_main_params,
+        MAIN_PARAMS_BINDING, NO_MAIN_ENTRY_STUB, START, START_MORE, check_entry_binds_main_params,
         check_entry_is_not_no_main_stub,
     };
 
@@ -406,6 +450,40 @@ mod entry_stub_tests {
         let elf = elf_with_entry_code(62, &code);
         assert!(check_entry_binds_main_params(&elf, Some(&layout)).is_err());
         assert!(check_entry_is_not_no_main_stub(&elf, Some(&layout)).is_err());
+    }
+
+    /// The bytes of a start or of what may stand behind it, each operand 0.
+    fn emitted(shape: &str) -> Vec<u8> {
+        let hex: Vec<u8> = shape.bytes().filter(|b| *b != b' ').collect();
+        let byte = |two: &[u8]| std::str::from_utf8(two).unwrap().replace("..", "00");
+        let read = |two: &[u8]| u8::from_str_radix(&byte(two), 16).unwrap();
+        hex.chunks(2).map(read).collect()
+    }
+
+    #[test]
+    fn the_start_is_stepped_over_to_the_program_entry() {
+        let mut bound = MAIN_PARAMS_BINDING.to_vec();
+        bound.extend_from_slice(&STACK_SWITCH);
+        let mut runtime = rt_prefix(DEFAULT_STATE_PAGE, 0);
+        runtime.extend_from_slice(&bound);
+        let words = emitted(START_MORE[1]);
+        let behind = [
+            [words.clone(), bound.clone()].concat(),
+            [words.clone(), words, bound].concat(),
+            [emitted(START_MORE[0]), runtime].concat(),
+        ];
+        for code in behind {
+            let good = [emitted(START), code].concat();
+            let check =
+                |code: &[u8]| check_entry_binds_main_params(&elf_with_entry_code(62, code), None);
+            assert_eq!(check(&good), Ok(()));
+            // An altered instruction of the start is not stepped over.
+            let mut bad = good.clone();
+            bad[30] ^= 1;
+            assert!(check(&bad).is_err());
+        }
+        let stub = [emitted(START), NO_MAIN_ENTRY_STUB.to_vec()].concat();
+        assert!(check_entry_is_not_no_main_stub(&elf_with_entry_code(62, &stub), None).is_err());
     }
 
     /// The default layout's state page: arena base 16 MiB + 1 GiB - 4 KiB.

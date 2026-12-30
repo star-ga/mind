@@ -1,0 +1,292 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The start of a native image, and the step that opens more of its heap. The header names file parts only: a header
+// that asks for heap and stack makes the system refuse the program before its first instruction when they are larger
+// than the memory of the machine. So the first instructions reserve heap, gap and stack, at the same fixed addresses
+// on every machine, with one mapping without rights: the system counts no page of it, in no mode. Then
+//   - the stack gets its rights as a whole. No function tests the stack pointer, so there is no place for a step. It is
+//     not counted (MAP_NORESERVE) unless the system counts strictly; then it may say no, and the program says so;
+//   - the first page of the heap and the words of the allocator are opened. The rest is opened in steps
+//     when the cursor passes the open end: 2 MiB, and from 32 MiB on an eighth of the cursor or less. It is open 4 KiB
+//     ahead, so a read behind a block meets no closed page. Strict counting takes the open part only.
+// No step may end in a signal: one line on the error stream, then exit status 70. That needs no heap and no stack but
+// the one that the system gave. The addresses are never tried in another size: what a program can do would depend on
+// the machine.
+//
+// testdata/native_alloc_bounded/rt/start_rt.s is the text of this code; the allocator smoke compares the bytes. The
+// free-list runtime (alloc_rt.s) follows it in its images and opens its pages itself (`open` there).
+//
+// kind: 0 = the bump allocator, 1 = the bump allocator with calls that return 0, 2 = the free-list runtime.
+// The record m of the layout: 0 heap, 1 its bytes, 2 stack, 3 its bytes, 4 address of the second line in front of
+// the literals (0: it stands in the code), 5 = 1 when a smaller profile exists.
+// PART RULE: std, intrinsics and other parts only.
+
+import std.string;
+import nb_emit_core;
+
+// The words of the allocator. The state page of the free-list runtime is the last page of the heap; 528 is a free word in
+// the list of alloc_rt.s (not 520: nb_rfl_lo of main.mind takes that word as the mark of an older image). The bump
+// allocator hands out the heap to its last byte: its words stand in one page more, behind the top of the stack: the open
+// end, then grow (+8) and grow for a call that returns 0 (+16). The open end is counted as the cursor, from 8 bytes behind
+// the start of the heap; the rights go 4 KiB further, or to the end of the heap.
+pub fn nbgo_open_word() -> i64 {
+    528
+}
+
+// The bytes of that page: kind 2 has none.
+pub fn nbgo_more(kind: i64) -> i64 {
+    if kind == 2 {
+        return 0;
+    }
+    4096
+}
+
+pub fn nbgo_f(m: i64, k: i64) -> i64 {
+    __mind_load_i64(m + k * 8)
+}
+
+pub fn nbgo_record(heap: i64, bytes: i64, stack: i64, len: i64, lines: i64, smaller: i64) -> i64 {
+    let m: i64 = __mind_alloc(48);
+    __mind_store_i64(m, heap);
+    __mind_store_i64(m + 8, bytes);
+    __mind_store_i64(m + 16, stack);
+    __mind_store_i64(m + 24, len);
+    __mind_store_i64(m + 32, lines);
+    __mind_store_i64(m + 40, smaller);
+    m
+}
+
+// ---- the two lines ----
+// "error: native arena exhausted\n", 30 bytes: the heap is full, or the system gave no rights for the next step.
+pub fn nbgo_full_line(c: String) -> String {
+    let c1: String = nb_le(c, 9071462425195109, 7);
+    let c2: String = nb_le(c1, 9118758504522094, 7);
+    let c3: String = nb_le(c2, 28464575483834977, 7);
+    let c4: String = nb_le(c3, 28557011887155320, 7);
+    let c5: String = nb_le(c4, 2660, 2);
+    c5
+}
+
+pub fn nbgo_dec(c: String, v: i64) -> String {
+    if v < 10 {
+        return nb_push(c, 48 + v);
+    }
+    nb_push(nbgo_dec(c, v / 10), 48 + v % 10)
+}
+
+// "error: cannot reserve N MiB of memory", then "; build the program with --native-profile bounded to need 1153 MiB" when m
+// says so. N is the whole range in MiB, rounded up. 107 bytes for the default layout: it fits into the room in front of
+// the literals (nb_image_front.mind).
+pub fn nbgo_no_line(c: String, m: i64) -> String {
+    let a1: String = nb_le(nb_le(nb_le(c, 9071462425195109, 7), 9135221197660515, 7), 28559206348186994, 7);
+    let a2: String = nb_le(a1, 32, 1);
+    let n: String = nbgo_dec(a2, (nbgo_total(m) + 1048575) / 1048576);
+    let b1: String = nb_le(nb_le(n, 28832631968320800, 7), 34184295084289312, 7);
+    if nbgo_f(m, 5) == 0 {
+        return nb_push(b1, 10);
+    }
+    let h1: String = nb_le(nb_le(nb_le(b1, 28266697867796539, 7), 32211431787623456, 7), 33531176386979695, 7);
+    let h2: String = nb_le(nb_le(nb_le(h1, 31011919278666857, 7), 31575111193162849, 7), 9118715553935218, 7);
+    let h3: String = nb_le(nb_le(nb_le(h2, 28258979695390562, 7), 28540496312759328, 7), 9063502806327396, 7);
+    let h4: String = nb_le(h3, 172124493, 4);
+    h4
+}
+
+// The lines in the code of an image of this kind: the first one, but the free-list runtime has a line of its own, and
+// the second one, when it does not stand in front of the literals.
+pub fn nbgo_lines(kind: i64, m: i64) -> String {
+    let c: String = if kind == 2 {
+        string_new()
+    } else {
+        nbgo_full_line(string_new())
+    };
+    if nbgo_f(m, 4) != 0 {
+        return c;
+    }
+    nbgo_no_line(c, m)
+}
+
+// ---- the code ----
+// heap + gap + stack: one range.
+pub fn nbgo_total(m: i64) -> i64 {
+    nbgo_f(m, 2) + nbgo_f(m, 3) - nbgo_f(m, 0)
+}
+
+// mov edi,v (5 bytes), or movabs rdi,v when v needs more than 32 bits.
+pub fn nbgo_rdi(c: String, v: i64) -> String {
+    if v < 4294967296 {
+        return nb_le(nb_push(c, 191), v, 4);
+    }
+    nb_le(nb_le(c, 48968, 2), v, 8)
+}
+
+// grow, for the heap of the bump allocator. rdi = the heap, rcx = the page of the words, rdx = the new cursor above the
+// open end: it opens whole steps to at least 4 KiB behind the cursor, or to the end of the heap, and keeps all registers
+// but r11. A step is 2^n bytes, n = the highest bit of an eighth of that place and at least 21. It jumps to its own end
+// when the cursor is above the largest one or the system says no. 88 bytes.
+//   push rax, rcx, rsi, rdx ; mov eax,BYTES-8 ; cmp rdx,rax ; ja end ; lea rsi,[rdx+4096] ; cmp rsi,rax ; cmova rsi,rax ;
+//   sub rax,rsi ; mov ecx,esi ; shr ecx,3 ; or ecx,0x200000 ; bsr ecx,ecx ; neg ecx ; shl rax,cl ; shr rax,cl ;
+//   add rsi,rax ; push rsi ; add rsi,8 ; push 3 ; pop rdx ; push 10 ; pop rax ; syscall ; test eax,eax ; pop rax ; jnz end ;
+//   sub rax,4096 ; pop rdx, rsi, rcx ; mov [rcx],rax ; pop rax ; ret ; end:
+pub fn nbgo_grow(c: String, bytes: i64) -> String {
+    let c1: String = nb_le(nb_le(c, 791655371088, 5), bytes - 8, 4);
+    let c2: String = nb_le(nb_le(c1, 319836797256, 5), 68731178312, 7);
+    let c3: String = nb_le(nb_le(c2, 67632125381589320, 7), 65796912719079752, 7);
+    let c4: String = nb_le(nb_le(c3, 35184385294595, 7), 936165096719, 5);
+    let c5: String = nb_le(nb_le(c4, 255994158437192, 6), 55876392105410888, 7);
+    let c6: String = nb_le(nb_le(c5, 24781249843522056, 7), 4069673721464079, 7);
+    let c7: String = nb_le(nb_le(c6, 268447048, 6), 1689135963738, 6);
+    nb_le(c7, 50008, 2)
+}
+
+// What stands in front of the start: the lines, grow, and the two ways to the end of the process. The start follows
+// `refuse` and jumps back to it.
+pub fn nbgo_front(kind: i64, m: i64) -> String {
+    let at: i64 = nbgo_f(m, 4);
+    let c0: String = nbgo_lines(kind, m);
+    if kind == 2 {
+        return nbgo_say(c0, 0, m);
+    }
+    let c1: String = nbgo_grow(c0, nbgo_f(m, 1));
+    let c2: String = if kind == 1 {
+        // end: pop rdx, rsi, rcx, rax ; stc ; ret. Then the entry that ends the process: call grow ; jb full ; ret
+        nb_le(nb_le(nb_le(c1, 215475696524890, 6), 1099511602664, 5), 12779890, 3)
+    } else {
+        c1
+    };
+    // full: rsi = the first line ; push 30 ; pop rdx ; jmp say (over 10 bytes, or 8 with a fixed address)
+    let c3: String = nb_le(nbgo_rsi(c2, 0, 0), 5906026, 3);
+    let c4: String = if at == 0 {
+        nb_le(c3, 2795, 2)
+    } else {
+        nb_le(c3, 2283, 2)
+    };
+    if at == 0 {
+        return nbgo_say(c4, 30, m);
+    }
+    nbgo_say(c4, 0, m)
+}
+
+// rsi = the line at `off`: lea rsi,[rip+rel] into the code, whose first bytes are the lines, or mov esi,at+off.
+pub fn nbgo_rsi(c: String, at: i64, off: i64) -> String {
+    if at == 0 {
+        let d: String = nb_le(c, 3509576, 3);
+        return nb_i32le_signed(d, off - string_len(d) - 4);
+    }
+    nb_le(nb_push(c, 190), at + off, 4)
+}
+
+// refuse: rsi, rdx = the second line. say: push 2 ; pop rdi ; push 1 ; pop rax ; syscall ; push 70 ; pop rdi ;
+// mov eax,231 ; syscall
+pub fn nbgo_say(c: String, off: i64, m: i64) -> String {
+    let len: i64 = string_len(nbgo_no_line(string_new(), m));
+    let c1: String = nb_push(nb_le(nb_push(nbgo_rsi(c, nbgo_f(m, 4), off), 106), len, 1), 90);
+    let c2: String = nb_le(nb_le(c1, 4318887753482858, 7), 254779058448901, 7);
+    nb_le(c2, 84869120, 4)
+}
+
+// The whole start. Each check jumps to the one before it, which jumps on with the same flags: the first one is 28 bytes
+// (26 with a fixed address) behind `refuse`.
+pub fn nbgo_start(kind: i64, m: i64) -> String {
+    let f: String = nbgo_front(kind, m);
+    let f0: i64 = string_len(f);
+    let back: i64 = if nbgo_f(m, 4) == 0 {
+        28
+    } else {
+        26
+    };
+    // mov edi,HEAP ; movabs rsi,TOTAL ; xor edx,edx ; xor r9d,r9d ; mov r10d,0x104022 (private, anonymous, no
+    // reserve, no replace) ; push 9 ; pop rax ; syscall ; cmp rax,rdi ; jne refuse. A system that does not know "no
+    // replace" may answer with another address: the comparison finds it.
+    let a1: String = nb_le(nb_le(nbgo_rdi(f, nbgo_f(m, 0)), 48712, 2), nbgo_total(m) + nbgo_more(kind), 8);
+    let a2: String = nb_le(nb_le(a1, 52426678039073329, 7), 24780148822786082, 7);
+    let a3: String = nb_le(nb_le(a2, 1066112910607, 5), 117 + (256 - 36 - back) * 256, 2);
+    // the stack, and the page of the words behind it: mov edi,STACK ; movabs rsi,BYTES ; mov dl,3 ; push 10 ; pop rax ; syscall ; test eax,eax ; jnz
+    let s1: String = nb_le(nb_le(nbgo_rdi(a3, nbgo_f(m, 2)), 48712, 2), nbgo_f(m, 3) + nbgo_more(kind), 8);
+    let s2: String = nb_le(nb_le(s1, 1424245689811890, 7), 49285, 2);
+    let s3: String = nbgo_back(s2, f0 + 34);
+    let j3: i64 = string_len(s3) - 2;
+    // A core file holds the top 64 MiB of the stack: sub rsi,64 MiB ; mov dl,16 ; mov al,28 ; syscall. "No" is no fault.
+    let s4: String = if nbgo_f(m, 3) > 67108864 {
+        nb_le(nb_le(nb_le(s3, 15630664, 3), 67108864 + nbgo_more(kind), 4), 5562463948978, 6)
+    } else {
+        s3
+    };
+    // the first page of the heap: mov edi,HEAP ; mov esi,4096 ; mov dl,3 ; push 10 ; pop rax ; syscall ; test ; jnz
+    let h1: String = nb_le(nbgo_rdi(s4, nbgo_f(m, 0)), 1040138000924862, 7);
+    let h2: String = nbgo_back(nb_le(h1, 54189452307204714, 7), j3);
+    let j4: i64 = string_len(h2) - 2;
+    if kind == 2 {
+        // the state page: mov edi,STATE ; mov al,10 ; syscall ; test ; jnz
+        let p1: String = nbgo_rdi(h2, nbgo_f(m, 0) + nbgo_f(m, 1) - 4096);
+        return nbgo_back(nb_le(p1, 211677548055216, 6), j4);
+    }
+    let g: i64 = nbgo_grow_at(kind, m);
+    let words: i64 = nbgo_f(m, 2) + nbgo_f(m, 3);
+    if kind == 1 {
+        return nbgo_slot(nbgo_slot(h2, g + 94, words + 8), g, words + 16);
+    }
+    nbgo_slot(h2, g, words + 8)
+}
+
+// jnz to byte `to` of the code.
+pub fn nbgo_back(c: String, to: i64) -> String {
+    nb_le(c, 117 + (256 + to - string_len(c) - 2) * 256, 2)
+}
+
+// lea rax,[rip+rel] ; movabs [at],rax: the address of byte `to` of the code into the word at `at`.
+pub fn nbgo_slot(c: String, to: i64, at: i64) -> String {
+    let d: String = nb_le(c, 363848, 3);
+    let e: String = nb_i32le_signed(d, to - string_len(d) - 4);
+    nb_le(nb_le(e, 41800, 2), at, 8)
+}
+
+// Where grow stands: behind the lines.
+pub fn nbgo_grow_at(kind: i64, m: i64) -> i64 {
+    string_len(nbgo_lines(kind, m))
+}
+
+// ---- an allocation of the bump allocator ----
+// rsi = the bytes, a multiple of 8. The address of the block goes into rax; rcx = words, rdi = the heap; rdx is written.
+//   mov edi,HEAP ; mov rax,[rdi] ; movabs rcx,WORDS ; lea rdx,[rax+rsi+8] ; cmp rdx,[rcx] ; jbe in ; call [rcx+8] ;
+//   in: mov [rdi],rdx ; mov [rdi+rax+8],rsi ; lea rax,[rdi+rax+16]
+// user = 1, a call that returns 0 when the block does not fit: call [rcx+16] ; jb no .. jmp +2 ; no: xor eax,eax
+pub fn nbgo_site(c: String, heap: i64, words: i64, user: i64) -> String {
+    let c1: String = nb_le(nb_le(nbgo_rdi(c, heap), 795777403720, 5), words, 8);
+    let c2: String = nb_le(nb_le(c1, 35170585928, 5), 1129288, 3);
+    if user == 1 {
+        return nb_le(nbgo_put(nb_le(c2, 4347539071370614, 7)), 3224437483, 4);
+    }
+    nbgo_put(nb_le(c2, 35735405430, 5))
+}
+
+// Behind such an allocation, r8 = an address whose block is to be copied: the jump over the copy when no memory is open
+// there, which only an address that no allocation gave can be. Such memory reads zero, as the new block does. The caller
+// puts the distance into the last 4 bytes.
+//   lea r10,[r8-4096] ; sub r10,rdi ; cmp r10,[rcx] ; jbe read ; cmp r10,BYTES-4088 ; jb over (the word in front of the
+// first address behind the heap is in the heap too) ; read:
+pub fn nbgo_old(c: String, bytes: i64) -> String {
+    let c1: String = nb_le(nb_le(c, 72057525327924557, 7), 18946392205641, 6);
+    let c2: String = nb_le(nb_le(c1, 1075910872438, 5), bytes - 4088, 4);
+    nb_le(nb_le(c2, 33295, 2), 0, 4)
+}
+
+pub fn nbgo_put(c: String) -> String {
+    let c1: String = nb_le(c, 1542472, 3);
+    nb_le(nb_le(c1, 34484816200, 5), 68841409864, 5)
+}
+
+// 1 iff the bytes at `at` (behind an opcode FF) are the operand of such a call, [rcx+8] or [rcx+16]: no other emitter
+// writes one.
+pub fn nbgo_is_call(at: i64) -> i64 {
+    let w: i64 = __mind_load_i64(at) & 65535;
+    if w == 81 + 8 * 256 {
+        return 1;
+    }
+    if w == 81 + 16 * 256 {
+        return 1;
+    }
+    0
+}

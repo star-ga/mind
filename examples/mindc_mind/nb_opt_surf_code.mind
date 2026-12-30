@@ -44,12 +44,26 @@ pub fn nbsu_kind(buf: i64, lo: i64, hi: i64, other: i64) -> i64 {
     other
 }
 // 1 iff this part writes the kind: a box, the ends of the arena, and the row of records of 3 bytes.
-// A context image may hold rows and boxes: its arena is unknown, %fit and %arhi say "none" there (nbrw_arena).
+// A context image may hold rows and boxes: its arena is unknown, %fit and %arhi say "none" there (nbsu_arena).
 pub fn nbsu_takes(kind: i64) -> i64 {
     if kind == 213 {
         return 1;
     }
     (kind >= 223) as i64 * (kind <= 225) as i64
+}
+
+// The bytes of the arena that a box can lie in, of `bytes` in all: a number of 31 bits, so it stands in one
+// instruction. ctx != 0 is an image whose memory another part lays out: none. The arena is reserved to its end but
+// opened in steps (nb_start.mind). A box writes the bytes that the loops write and no other one, from the top row down:
+// where it reaches closed memory, which no allocation gave, it ends as they do.
+pub fn nbsu_arena(bytes: i64, ctx: i64) -> i64 {
+    if ctx != 0 {
+        return 0;
+    }
+    if bytes > 2147479552 {
+        return 2147479552;
+    }
+    bytes
 }
 
 pub fn nbsu_marks(hp: i64, ids: i64, i: i64, n: i64) -> i64 {

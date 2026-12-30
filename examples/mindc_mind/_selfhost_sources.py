@@ -52,7 +52,7 @@ COMPILER_COMPONENTS: tuple[str, ...] = tuple("examples/mindc_mind/" + name for n
     "nb_parse_let.mind", "nb_parse_loop.mind", "nb_parse_block.mind", "nb_parse_match.mind", "nb_enum_ctor.mind", "nb_f64_bits.mind", "nb_f64_rem.mind", "nb_f64_narrow.mind", "nb_const_list.mind", "nb_const_use.mind",
     "nb_parse_bimap.mind", "nb_parse_policy_body.mind", "nb_parse_policy.mind", "nb_parse_item.mind", "nb_parse_attr.mind", "nb_parse_top.mind", "nb_names.mind", "nb_type_tag.mind", "nb_value_type.mind", "nb_div.mind",
     "nbt_extern_decl.mind", "nb_sig_alias.mind", "nb_sig_form.mind", "nb_sig_record.mind", "nb_entry_stub.mind", "nb_paren.mind", "nb_table.mind", "nb_struct_reg.mind", "nb_name_tables.mind", "nb_route.mind",
-    "nb_struct_order.mind", "nbx_result_type.mind", "nb_twin_binds.mind", "nb_region_tables.mind", "nb_seen_tags.mind", "nb_code_window.mind", "nb_image_head.mind", "nb_own_head.mind", "nb_image_front.mind", "nb_frame.mind",
+    "nb_struct_order.mind", "nbx_result_type.mind", "nb_twin_binds.mind", "nb_region_tables.mind", "nb_seen_tags.mind", "nb_code_window.mind", "nb_image_head.mind", "nb_start.mind", "nb_own_head.mind", "nb_image_front.mind", "nb_frame.mind",
     "nb_frame_array_block.mind", "nb_frame_array.mind", "nb_width_env.mind", "nb_value_width.mind", "nb_value_sign.mind", "nb_mixed_sign.mind", "nb_value_elem.mind", "nb_twin_refuse.mind", "nb_twin_types.mind",
     "nb_twin_convert.mind", "nb_inner_fns.mind", "nb_const_names.mind", "nb_parse_form.mind", "nb_assert.mind", "nb_std_trim_scan.mind", "nb_std_trim.mind", "nb_own_names.mind", "nb_line_end.mind", "nb_number.mind", "nb_imm.mind",
     "nb_imm_div.mind", "nb_name_read.mind", "nb_cond_jump.mind", "nb_opt_pack_read.mind", "nb_opt_pack.mind", "nb_opt_frame_use.mind", "nb_opt_frame_blocks.mind", "nb_opt_slots.mind", "nb_opt_cond.mind", "nb_opt_turn.mind",
@@ -666,9 +666,10 @@ def _magic_control_selftest() -> bool:
 
 
 def mint_stage2(out: pathlib.Path, *, assert_fixed_point: bool = False, repo: pathlib.Path = _REPO,
-                layout: tuple[int, int, int] = SELF_BUILD_LAYOUT, switches: tuple = ()) -> str:
+                layout: tuple[int, int, int] = SELF_BUILD_LAYOUT, switches: tuple = (), hops: int = 2) -> str:
     """Rehearsal compiler: frozen seed -> stage1 -> stage2 over the bundle WITH the
-    parts (-> stage3 == stage2 when asserted). Never publishes: refuses testdata/."""
+    parts (-> stage3 == stage2 when asserted). Never publishes: refuses testdata/. hops=1: stage1, whose own image the
+    seed wrote: the images that it writes carry a planted fault of the start code, and it runs."""
     out = pathlib.Path(out).resolve()
     if (pathlib.Path(repo).resolve() / "examples/mindc_mind/testdata") in out.parents:
         raise ValueError("refusing to write a rehearsal compiler under testdata/ (no seed moves)")
@@ -683,7 +684,7 @@ def mint_stage2(out: pathlib.Path, *, assert_fixed_point: bool = False, repo: pa
         image = image[:at + len(head)] + value.encode() + image[at + len(head) + 1:]
     with tempfile.TemporaryDirectory() as work:
         stages, compiler = [], pathlib.Path(repo) / FROZEN_SEED
-        for k in (1, 2, 3) if assert_fixed_point else (1, 2):
+        for k in (1, 2, 3) if assert_fixed_point else (1, 2)[:hops]:
             stages.append(_run_compiler(compiler, self_mode_image(image, compiler)))
             compiler = pathlib.Path(work) / f"stage{k}.elf"
             compiler.write_bytes(stages[-1])
@@ -698,9 +699,10 @@ def mint_stage2(out: pathlib.Path, *, assert_fixed_point: bool = False, repo: pa
             # image == stages[1]); WITHOUT it the lane rules refuse it, by a `lane.` key.
             _magic_control(lambda data: _run_compiler(pathlib.Path(work) / "stage1.elf", data, refusal_control=data is image),
                            self_mode_image(image, pathlib.Path(work) / "stage1.elf"), image, stages[1])
-    out.write_bytes(stages[1])
+    image = stages[:2][-1]
+    out.write_bytes(image)
     out.chmod(0o755)
-    return hashlib.sha256(stages[1]).hexdigest()
+    return hashlib.sha256(image).hexdigest()
 
 
 def mint_mutant(data: bytes, mutant: str | None, repo: pathlib.Path = _REPO) -> bytes:

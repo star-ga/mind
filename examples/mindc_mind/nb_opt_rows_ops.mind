@@ -7,13 +7,15 @@
 // written from the instruction set and shares nothing with the writer of the bytes: it knows no
 // kernel, only single instructions, and one that it does not know stops it. Memory is a block of
 // the compiler: a store outside of [word 26, word 27) and a read outside of [word 28, word 29)
-// stop it too. Of the frame it knows three slots by their distance from rbp.
+// stop it too. Of the frame it knows three slots by their distance from rbp. One word more can be read:
+// the one of the image that says how far its heap is open.
 //
-// The machine, 40 words: 0 the next byte of the code, 1 its end, 2 stopped (1), 3 steps left,
+// The machine, 41 words: 0 the next byte of the code, 1 its end, 2 stopped (1), 3 steps left,
 // 4 to 19 the general registers, 20 and 21 xmm0, 22 and 23 xmm1, 24 and 25 the two sides of
 // the last comparison, 26 to 29 see above, 30 what the flags say: 1 a comparison, 2 a product,
 // 31 the product did not fit; 32 and 33 the slots that can be read, 34 and 35 their values,
-// 36 the slot that can be written, 37 its value, 38 how often it was written.
+// 36 the slot that can be written, 37 its value, 38 how often it was written, 39 the address of the word of
+// the open end (0: there is none), 40 its value.
 // PART RULE: intrinsics and other parts only.
 
 import nb_opt_licm_scan;
@@ -94,6 +96,9 @@ pub fn nbrk_is_slot(m: i64) -> i64 {
 }
 
 pub fn nbrk_load(x: i64, a: i64, n: i64) -> i64 {
+    if (nblc_f(x, 39) != 0) as i64 * (a == nblc_f(x, 39)) as i64 * (n == 8) as i64 == 1 {
+        return nblc_f(x, 40);
+    }
     if (a < nblc_f(x, 28)) as i64 + (a > nblc_f(x, 29) - n) as i64 != 0 {
         return nbrk_stop(x);
     }
