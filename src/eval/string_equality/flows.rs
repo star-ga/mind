@@ -129,6 +129,11 @@ impl Decls {
         env: &Env,
         out: &mut Contradicted,
     ) {
+        let bound = env.get(name);
+        let start = bound.filter(|bound| matches!(bound.fact, Fact::Boxed(_)));
+        if let Some((site, false)) = start.and_then(|bound| bound.site) {
+            out.number_ways.insert((site, value.span().end(), false));
+        }
         // A store into the name of a closure is refused (E2037): the name stays what it is.
         let Some(bound) = env.get(name).filter(|bound| !self.names_closure(bound)) else {
             return;

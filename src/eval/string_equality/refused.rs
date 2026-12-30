@@ -106,6 +106,9 @@ pub(crate) enum Soon {
     Minus,
     /// An index that is a `bool`.
     Index,
+    /// An enum value with parts on one way and a number on another one, as a number; at this
+    /// operator where it is not empty.
+    NumberWay(&'static str),
 }
 
 impl RefusedKind {

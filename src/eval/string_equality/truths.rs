@@ -346,6 +346,17 @@ pub(super) fn message(refused: &Refused) -> String {
             ),
             "E2005",
         ),
+        Soon::NumberWay(symbol) => {
+            let wanted = match symbol {
+                "" => "a number is expected".to_string(),
+                symbol => format!("the operator `{symbol}` takes a number"),
+            };
+            let text = format!(
+                "{wanted}, and on one way this is a value of {what}, whose address is no number \
+                 of the program; read it with a `match`"
+            );
+            (text, if symbol.is_empty() { "E2001" } else { "E2005" })
+        }
         Soon::Minus => (
             format!("the operator `-` wraps a value of {what} here; write `0 - x`"),
             "E2005",

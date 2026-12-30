@@ -102,6 +102,7 @@ impl Decls {
     /// that a line prints as a number.
     pub(in super::super) fn judge_reads(&self, stmts: &[Node], at: usize, env: &Env) {
         self.one_type(&stmts[at], env);
+        self.note_number(stmts, at, env);
         let Node::Let {
             name,
             ann: Some(ty),

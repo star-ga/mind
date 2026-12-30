@@ -350,6 +350,8 @@ pub(super) struct Decls {
     pub(super) tables: std::cell::RefCell<BTreeSet<usize>>,
     /// The parameters whose type has another name than its number (see [`super::members`]).
     pub(super) written: std::cell::RefCell<BTreeMap<usize, String>>,
+    /// The stores of a number into a local that starts as an enum value (`Contradicted::number_ways`).
+    pub(super) sure_numbers: std::cell::RefCell<BTreeSet<(usize, usize, bool)>>,
     /// What this walk finds for [`Contradicted::unfit`].
     pub(super) unfit: std::cell::RefCell<BTreeSet<String>>,
     /// What this walk finds for [`Contradicted::kept`].
@@ -426,6 +428,7 @@ impl Decls {
             closures: closures::environments(module),
             misplaced: Default::default(),
             unfit: Default::default(),
+            sure_numbers: Default::default(),
             kept: Default::default(),
             pattern_numbers: Default::default(),
             tables: Default::default(),

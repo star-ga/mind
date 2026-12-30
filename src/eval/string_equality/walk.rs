@@ -172,6 +172,9 @@ impl<'a> Walk<'a> {
             }
         }
         walk.flows.unfit = walk.decls.unfit.take();
+        walk.flows
+            .number_ways
+            .extend(walk.decls.sure_numbers.take());
         walk.flows.kept = walk.decls.kept.take();
         walk.decls.settle_followed(runs);
         walk.decls.settle_unread(runs);
@@ -412,6 +415,11 @@ impl<'a> Walk<'a> {
                     let Some(&ordinal) = self.ordinals.print_args.get(&at) else {
                         continue;
                     };
+                    if let Some(found) = self.decls.number_way(arg, "", &env) {
+                        let function = scope.owner.map(str::to_string);
+                        self.refused.push(Refused { function, ..found });
+                        continue;
+                    }
                     match decide_print(self.decls.value_fact(arg, &env)) {
                         Ok(true) => {
                             self.targets.insert(ordinal, None);

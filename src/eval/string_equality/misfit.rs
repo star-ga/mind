@@ -38,7 +38,9 @@ pub(super) fn shown(name: &str) -> String {
 /// Does the enum `to` take a number or a value of an enum with `from`, at a place and in a cast? In
 /// 0.10 a plain one does. `Err` holds a constant that is the number of no variant.
 pub(super) fn takes(to: &Fact, from: &Fact, constant: Option<i64>) -> Result<bool, i64> {
-    let Some(count) = plain(to).filter(|_| !two_kinds::is_no_integer(from)) else {
+    // A `bool` runs as 0 or 1: it is taken with a warning, as the number that it is.
+    let kind = !two_kinds::is_no_integer(from) || truths::is_bool(from);
+    let Some(count) = plain(to).filter(|_| kind) else {
         return Ok(false);
     };
     // A type that is not known is no reason for a refusal.
@@ -225,7 +227,15 @@ impl Decls {
             (Fact::Enum(a, _), Fact::Enum(b, _)) if a == b => None,
             (Fact::Enum(..), _) => {
                 let found = match (takes(declared, fact, constant), fact) {
-                    (Ok(true), _) => return None,
+                    (Ok(true), _) => {
+                        if let Some(value) = value.filter(|_| truths::is_bool(fact)) {
+                            let text =
+                                format!("a value of {}, and this is a `bool`", named(declared)?);
+                            let kind = RefusedKind::Soon(Soon::Number);
+                            self.report(refused(kind, value.span(), text));
+                        }
+                        return None;
+                    }
                     (Err(value), _) => format!("{value} is the number of no variant"),
                     (_, Fact::NotStr(_) | Fact::Str(_)) => "this is none".to_string(),
                     _ => format!("this is one of {}", named(fact)?),

@@ -15,6 +15,7 @@
 //! is left alone: a module with no enum of this kind is not walked, and a fieldless enum is a plain
 //! number. The type check refuses these programs before (`E2001`); this gate stands behind it.
 
+use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::{PHASE, declarations};
@@ -48,6 +49,9 @@ struct Gate<'a> {
     structs: BTreeMap<&'a str, &'a [Field]>,
     /// The declared result of each function; `None` when two of one name differ.
     results: BTreeMap<&'a str, Option<TypeAnn>>,
+    /// The names of the function that a number reaches on one way: the type pass warns of their
+    /// `print` (`string_equality::elements::number_ways`).
+    numbers: RefCell<BTreeSet<String>>,
     src: &'a str,
     file: Option<&'a str>,
     out: Vec<Diagnostic>,
@@ -67,6 +71,7 @@ pub fn check_enum_handle_scalar_return(
         variants: BTreeMap::new(),
         structs: BTreeMap::new(),
         results: BTreeMap::new(),
+        numbers: RefCell::default(),
         src,
         file,
         out: Vec::new(),
@@ -149,6 +154,7 @@ impl<'a> Gate<'a> {
                 .into_iter()
                 .for_each(|(node, _)| self.flag(node, false));
         }
+        self.numbers.borrow_mut().clear();
         self.stmts(&function.body, &mut names, scalar);
     }
 
@@ -158,6 +164,7 @@ impl<'a> Gate<'a> {
             Node::Let {
                 name, ann, value, ..
             } => {
+                self.note_number(name, value, names);
                 // A name holds the enum value that it gets, whatever its declared type says.
                 let written = ann.as_ref().map(|ty| self.aliases.resolve(ty));
                 let ty = self.held(value, names).or(written);
@@ -174,6 +181,7 @@ impl<'a> Gate<'a> {
                 self.pattern(&Pattern::Tuple(parts.collect()), of, names);
             }
             Node::Assign { name, value, .. } => {
+                self.note_number(name, value, names);
                 if let Some(ty) = self.held(value, names) {
                     names.insert(name.clone(), ty);
                 }
@@ -189,6 +197,32 @@ impl<'a> Gate<'a> {
                     names.extend(assigned);
                 }
             }
+        }
+    }
+
+    /// Note `name` when a way of `value` gives it a number.
+    fn note_number(&self, name: &str, value: &Node, names: &Names) {
+        if self.has_number(value, names) {
+            self.numbers.borrow_mut().insert(name.to_string());
+        }
+    }
+
+    /// Gives a way of `value` a number?
+    fn has_number(&self, value: &Node, names: &Names) -> bool {
+        let last = |list: &[Node]| list.last().is_some_and(|end| self.has_number(end, names));
+        match value {
+            Node::Paren(inner, _) => self.has_number(inner, names),
+            Node::Block { stmts, .. } => last(stmts),
+            Node::If {
+                then_branch,
+                else_branch,
+                ..
+            } => last(then_branch) || else_branch.as_deref().is_some_and(last),
+            Node::Match { arms, .. } => arms.iter().any(|arm| self.has_number(&arm.body, names)),
+            Node::Lit(Literal::Int(_), _) => true,
+            value => self
+                .type_of(value, names)
+                .is_some_and(|ty| is_bare_scalar(&ty)),
         }
     }
 
@@ -212,6 +246,12 @@ impl<'a> Gate<'a> {
             self.leaves(value, names, &mut found);
         }
         let printed = matches!(node, Node::Print { .. });
+        if printed && values.iter().any(|value| self.has_number(value, names)) {
+            found.clear();
+        }
+        let numbers = self.numbers.borrow().clone();
+        let number = |node: &Node| matches!(node, Node::Lit(Literal::Ident(name), _) if numbers.contains(name));
+        found.retain(|(node, _)| !(printed && number(node)));
         found
             .into_iter()
             .for_each(|(node, _)| self.flag(node, printed));
