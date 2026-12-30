@@ -1,0 +1,34 @@
+// args: 0 1 5 9
+// A write of x between the two (in an arm of a loop in an arm too), a second x, a name as divisor and a divisor of 0 or 1 share nothing.
+fn arg() -> i64 {
+    return (__mind_load_i8(__mind_argv(1)) & 255) - 48;
+}
+fn written(a: i64) -> i64 {
+    let mut x = a * 100 + 37; let q = x / 10; x = x + 5; let r = x % 10;
+    let mut n = q * 10 + r; let e = x / 7;
+    while n > 50 { n = n - x % 7 - 1; x = x + 1; }
+    return n * 1000 + e + x;
+}
+fn second(a: i64) -> i64 {
+    let x = a * 31 + 11; let q = x / 6; let x = x + 4; let r = x % 6;
+    if a > 2 { return q * 100 + r + a % 6; }
+    return q * 100 + r;
+}
+fn nested(a: i64) -> i64 {
+    let mut x = a + 90; let mut n = 0;
+    for i in 0..3 {
+        n = n * 7 + x / 8;
+        if i == 1 { for j in 0..2 { if j == 1 { x = x + 13; } } }
+        n = n * 7 + x % 8;
+    }
+    return n;
+}
+fn by_name(a: i64, c: i64) -> i64 {
+    let q = a / c; let r = a % c; let one = a / 1 + a % 1;
+    return q * 1000 + r * 10 + one;
+}
+fn main() -> i64 {
+    let v = arg();
+    print(written(v), "\n"); print(second(v), "\n"); print(nested(v), "\n"); print(by_name(v + 50, v + 3), "\n");
+    return 0;
+}

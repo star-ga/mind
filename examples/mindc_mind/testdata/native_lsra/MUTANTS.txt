@@ -430,4 +430,23 @@
      "old": "        let proof: i64 = nbh_proof(hp, fin.code, fin.next_id);\n",
      "new": "        let proof: i64 = 1 + nbh_proof(hp, fin.code, fin.next_id) * 0;\n",
      "red": ["home_power_full"], "value": "direct: exit=", "green": ["home_power_off", "home_frem_full"]},
+    # quotient_late: a group of one quotient goes on over a write of x; quotient_form: x % c is written as x - (q + c). The second
+    # reading says no, and the function keeps its tree, with right values. quotient_unread, quotient_misread: the same without the
+    # question of that reading that saw it; the value must show it.
+    {"id": "quotient_late", "file": "nb_opt_base.mind", "family": "homes",
+     "old": "    if nbob_stays(nbob_g(cx, 0), nbob_g(cx, 4), __mind_load_i64(facts + j * 8), 3) == 0 {\n",
+     "new": "    if nbob_stays(nbob_g(cx, 0), nbob_g(cx, 4), __mind_load_i64(facts + j * 8), 3) == 2 {\n",
+     "red": ["home_quotient_full"], "value": "objdump has", "green": ["home_quotient_off", "home_quotient_walks_full"]},
+    {"id": "quotient_unread", "with": "quotient_late", "file": "nb_opt_base_check.mind", "family": "homes",
+     "old": "        return nboc_until(cx, nblc_f(e, 3), a + (p + 1) * 8, last - p);\n",
+     "new": "        return 1;\n",
+     "red": ["home_quotient_full", "home_quotient_walks_full"], "value": "direct: exit=", "green": ["home_quotient_off", "home_frem_full"]},
+    {"id": "quotient_form", "file": "nb_opt_base_sum.mind", "family": "homes",
+     "old": "nbl_with(nbl_with(e, 6, op_mul()), 3, h))\n",
+     "new": "nbl_with(nbl_with(e, 6, op_add()), 3, h))\n",
+     "red": ["home_quotient_full"], "value": "objdump has", "green": ["home_quotient_off", "home_quotient_walks_full"]},
+    {"id": "quotient_misread", "with": "quotient_form", "file": "nb_opt_base_check.mind", "family": "homes",
+     "old": "        if nboc_same(cx, old, new) == 1 {\n",
+     "new": "        if nboc_same(cx, old, new) >= 0 {\n",
+     "red": ["home_quotient_full"], "value": "direct: exit=", "green": ["home_quotient_off", "home_frem_full"]},
 ]

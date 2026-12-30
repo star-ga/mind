@@ -504,4 +504,15 @@
      "fixture": "testdata/native_lsra/home_power_full.mind", "objdump_forbidden": ["idiv ", "sub    %rdx,%rax", "sar    $0x5,%rax"]},
     {"id": "home_power_off", "family": "homes", "direct_feed": True, "expect_exit": 12,
      "fixture": "testdata/native_lsra/home_power_off.mind", "objdump_required": ["sub    %rdx,%rax", "sar    $0x5,%rax"]},
+    # home_quotient: x / c and x % c beside each other have one quotient (nb_opt_base.mind). Without the rule, and in a function
+    # that the check gave back, x % 64 is a mask. home_quotient_walks: a write of x inside of an arm, a loop, a loop in a loop and a
+    # match ends the group.
+    {"id": "home_quotient_full", "family": "homes", "pending_seed": True, "direct_feed": True, "front_door": True, "expect_exit": 117,
+     "fixture": "testdata/native_lsra/home_quotient_full.mind", "objdump_forbidden": ["and    $0x3f"]},
+    {"id": "home_quotient_off", "family": "homes", "direct_feed": True, "expect_exit": 117,
+     "fixture": "testdata/native_lsra/home_quotient_off.mind", "objdump_required": ["idiv ", "and    $0x3f"]},
+    {"id": "home_quotient_walks_full", "family": "homes", "pending_seed": True, "direct_feed": True, "front_door": True, "expect_exit": 110,
+     "fixture": "testdata/native_lsra/home_quotient_walks_full.mind"},
+    {"id": "home_quotient_walks_off", "family": "homes", "direct_feed": True, "expect_exit": 110,
+     "fixture": "testdata/native_lsra/home_quotient_walks_off.mind"},
 ]

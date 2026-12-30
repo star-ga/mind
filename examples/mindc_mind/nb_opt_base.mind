@@ -20,6 +20,10 @@
 //     accesses or more, so nothing is calculated that was not calculated before.
 // The numbers can be of any size: a sum of i64 keeps its low 64 bits, for H + n as for (p + i) + n.
 //
+// ONE QUOTIENT works the same way: `x / c` and `x % c` with a literal c from 2 up become H and x - H * c, with
+// `let H = x / c;` in front of the group. Two of them make a group, and `x = x / c` can end it: the value is
+// read before x is written.
+//
 // H is a hidden name in a text block outside of the source: the byte 3 and two more, which no name of a
 // program can spell. nb_opt_base_check.mind reads the new tree again. PART RULE: intrinsics and other
 // parts only.
@@ -73,6 +77,9 @@ pub fn nbob_find(cx: i64, e: i64, tab: i64) -> i64 {
         return 0;
     }
     if k == ast_binop() {
+        if nbob_part(nbob_g(cx, 0), e) == 1 {
+            return nbob_note(cx, nbob_quotient(e), tab);
+        }
         return nbob_find(cx, ast_child0(e), tab) + nbob_find(cx, ast_child1(e), tab);
     }
     if (k - ast_let()) * (k - ast_assign()) == 0 {
@@ -87,6 +94,9 @@ pub fn nbob_take(cx: i64, sum: i64, tab: i64) -> i64 {
     if nbob_ok(sum) == 0 {
         return 0;
     }
+    nbob_note(cx, sum, tab)
+}
+pub fn nbob_note(cx: i64, sum: i64, tab: i64) -> i64 {
     let mut i: i64 = 0;
     while i < nbtb_count(tab) {
         if nbob_same(nbob_g(cx, 0), __mind_load_i64(nbtb_row(tab, i)), sum) == 1 {
@@ -124,7 +134,7 @@ pub fn nbob_end(cx: i64, a: i64, facts: i64, n: i64, i: i64, j: i64) -> i64 {
         __mind_store_i64(facts + j * 8, nbl_facts(__mind_load_i64(a + j * 8)))
     }
     if nbob_stays(nbob_g(cx, 0), nbob_g(cx, 4), __mind_load_i64(facts + j * 8), 3) == 0 {
-        return j;
+        return j + nbob_ends(nbob_g(cx, 0), nbob_g(cx, 4), __mind_load_i64(a + j * 8));
     }
     nbob_end(cx, a, facts, n, i, j + 1)
 }
@@ -149,6 +159,12 @@ pub fn nbob_x(cx: i64, e: i64) -> i64 {
     }
     if k == ast_block() {
         return nbob_list(cx, e, 3, 0);
+    }
+    if nbob_part(nbob_g(cx, 0), e) == 1 {
+        if nbob_same(nbob_g(cx, 0), nbob_quotient(e), nbob_g(cx, 4)) == 1 {
+            let _h: i64 = nbob_s(cx, 3, nbob_g(cx, 3) + 1);
+            return nbob_from(e, nbob_g(cx, 5));
+        }
     }
     if (k - ast_binop()) * (k - ast_while()) == 0 {
         return nbob_kid(cx, nbob_kid(cx, e, 3), 4);

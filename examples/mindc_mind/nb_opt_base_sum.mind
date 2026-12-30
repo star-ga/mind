@@ -3,7 +3,8 @@
 // Part of the MIND project (Machine Intelligence Native Design).
 //
 // The sum under the address of a load or a store, for nb_opt_base.mind: which call is an access, what its
-// address is without the last number, and which sum can stand in front of its statement.
+// address is without the last number, and which sum can stand in front of its statement. And the quotient
+// that `x / c` and `x % c` have together.
 // PART RULE: intrinsics and other parts only.
 
 import nb_ast;
@@ -99,4 +100,46 @@ pub fn nbob_same(buf: i64, a: i64, b: i64) -> i64 {
         return 0;
     }
     nbob_same(buf, ast_child0(a), ast_child0(b)) * nbob_same(buf, ast_child1(a), ast_child1(b))
+}
+
+// ---- one quotient for `x / c` and `x % c` ----
+// 1 iff e is one of the two: x a name, c a literal from 2 up, all whole i64. It never stops, so it can
+// stand in front of its statement as a sum does.
+pub fn nbob_part(buf: i64, e: i64) -> i64 {
+    if ast_kind(e) != ast_binop() {
+        return 0;
+    }
+    if (ast_aux(e) - op_div()) * (ast_aux(e) - op_mod()) != 0 {
+        return 0;
+    }
+    if __mind_load_i64(e + 56) != 64 {
+        return 0;
+    }
+    if (ast_kind(ast_child0(e)) != ast_ident()) + (ast_kind(ast_child1(e)) != ast_int_lit()) > 0 {
+        return 0;
+    }
+    nb_div_lit(ast_child1(e), buf) > 1
+}
+// The quotient of such a node.
+pub fn nbob_quotient(e: i64) -> i64 {
+    if ast_aux(e) == op_div() {
+        return e;
+    }
+    nbl_with(e, 6, op_div())
+}
+// The node e with the hidden name h of its quotient: h, or x - h * c.
+pub fn nbob_from(e: i64, h: i64) -> i64 {
+    if ast_aux(e) == op_div() {
+        return h;
+    }
+    nbl_with(nbl_with(e, 6, op_sub()), 4, nbl_with(nbl_with(e, 6, op_mul()), 3, h))
+}
+// 1 iff statement s gives a name of the quotient `sum` a new value and only reads it before that
+// (`x = x / c`): it is the last one of the group.
+pub fn nbob_ends(buf: i64, sum: i64, s: i64) -> i64 {
+    if (ast_aux(sum) != op_div()) + (ast_kind(s) != ast_assign()) > 0 {
+        return 0;
+    }
+    let x: i64 = ast_child0(sum);
+    1 - nbl_acc_has(buf, nbl_facts(ast_child2(s)), 3, ast_span_lo(x), ast_span_hi(x))
 }
