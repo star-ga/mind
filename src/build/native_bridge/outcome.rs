@@ -6,7 +6,11 @@
 //! printed outcome and the exit code. Split out of `native_bridge.rs` so the bridge stays
 //! under the module-size ceiling; the wording is unchanged.
 
+use super::admission::{item_and_place, lane_refusal};
 use super::{child, refuse_native, seed};
+use crate::ast::{Module, Node};
+use crate::ir::native_lane_profile::LaneProfileRejection;
+use crate::project::toolchain_pin::MLIR_SELECTION_HINT;
 use std::env::consts::{ARCH, OS};
 use std::io;
 use std::process::Command;
@@ -185,10 +189,68 @@ pub(super) fn mark_verdict(run: child::ChildRun) {
     }
 }
 
-/// The program as its user knows it: its first file, and the lines that the host put in front.
+const NO_REASON: &str = "error[backend-native]: unsupported construct";
+
+/// The program as its user knows it, for the words that the host adds to a refusal of the compiler. The
+/// compiler reads one text without the names of its files, and for a form that it has no name for it
+/// says `unsupported construct` and no more.
 pub(super) struct Program<'a> {
+    /// Its first file.
     pub(super) path: &'a str,
+    /// Its text and its tree, as the admission took them.
+    pub(super) text: &'a str,
+    pub(super) ast: &'a Module,
+    /// The lines that the host put in front of `text`.
     pub(super) added: u64,
+    /// The form that the compiler has no name for, when the types of the program show it.
+    pub(super) form: &'a dyn Fn() -> Option<LaneProfileRejection>,
+}
+
+impl Program<'_> {
+    /// The words of the compiler with the line of the user's text.
+    pub(super) fn own_lines(&self, said: &[u8]) -> Vec<u8> {
+        own_lines(said, self.added)
+    }
+
+    /// The lines behind the words `said` of the compiler.
+    pub(super) fn lines(&self, said: &str) -> String {
+        let no_reason = said.lines().any(|line| line == NO_REASON);
+        let form = no_reason.then(self.form).flatten();
+        let form = form.map(|r| {
+            let refusal = lane_refusal(&r, self.path, self.ast, self.text, None);
+            format!("error[backend-native]: {refusal}\n")
+        });
+        let calls: String = said.lines().filter_map(|line| self.call(line)).collect();
+        format!(
+            "{}{calls}  The program is `{}`. {MLIR_SELECTION_HINT}",
+            form.unwrap_or_default(),
+            self.path
+        )
+    }
+
+    /// Where the program calls the C function whose declaration the compiler refused in `line`: the
+    /// declaration stands in no function.
+    fn call(&self, line: &str) -> Option<String> {
+        line.contains(" (lane.extern.").then_some(())?;
+        let (_, name) = line.split_once(". Symbol `")?;
+        let (name, _) = name.split_once('`')?;
+        let mut found = None;
+        for item in &self.ast.items {
+            crate::type_checker::nerve_walk::walk(item, &mut |node| match node {
+                Node::Call { callee, span, .. } if callee == name => {
+                    found.get_or_insert(span.start());
+                }
+                _ => {}
+            });
+        }
+        Some(match found {
+            Some(at) => format!(
+                "  `{name}` is called{}.\n",
+                item_and_place(self.ast, self.text, at)
+            ),
+            None => format!("  No function of the program calls `{name}`.\n"),
+        })
+    }
 }
 
 /// The refusals of the compiler with the line of the user's text: `added` lines stand in front of it.
@@ -243,20 +305,19 @@ pub(super) fn finish_compiler_run(
         && !no_memory
         && matches!(&run.reaped, child::Reaped::Exited(s) if s.code().is_some());
     if rejected_program {
-        let said = run.stderr.map(|mut said| {
-            let added = program.as_ref().map_or(0, |program| program.added);
-            said.head = own_lines(&said.head, added);
-            said.tail = own_lines(&said.tail, added);
-            said
-        });
+        let mut said = run.stderr;
+        if let (Some(said), Some(program)) = (&mut said, &program) {
+            said.head = program.own_lines(&said.head);
+            said.tail = program.own_lines(&said.tail);
+        }
         print_compiler_stderr(said.as_ref(), false);
         eprintln!(
             "error[backend-native]: pure-MIND compiler rejected the program (exit {code}); \
              no artifact written (native backend is fail-closed — no MLIR fallback)."
         );
         if let Some(program) = program {
-            let hint = crate::project::toolchain_pin::MLIR_SELECTION_HINT;
-            eprintln!("  The program is `{}`. {hint}", program.path);
+            let words = said.map(|c| [c.head, c.tail].concat()).unwrap_or_default();
+            eprintln!("{}", program.lines(&String::from_utf8_lossy(&words)));
         }
         return Err(code);
     }

@@ -590,9 +590,13 @@ fn build_natively(paths: &[String], out_path: &str, req: &NativeRequest, governe
         &|verbose| outcome::dropped_report(said, verbose),
         &|verbose| reach.report(verbose),
     ]);
+    let form = || crate::ir::native_lane_profile::refused_form(&merged_ast, &seed, extern_fixed);
     let program = outcome::Program {
         path: &paths[0],
+        text: &fence_text,
+        ast: &merged_ast,
         added: u64::from(leveled_sources.first() != user_sources.first()),
+        form: &form,
     };
     let mut elf_bytes = outcome::finish_compiler_run(run, Some(program))
         .unwrap_or_else(|code| reach.leave(code, req.verbose));
@@ -728,11 +732,7 @@ fn admit_merged_program(
     };
     let lane_error = |r: crate::ir::native_lane_profile::LaneProfileRejection| {
         let seed_text = r.seed_module.as_deref().and_then(|m| seed.text(m));
-        format!(
-            "`{path}` is outside candidate native-lane-v1 ({}){}. No artifact written.",
-            r.construct,
-            admission::lane_rejection_site(&r, text, seed_text)
-        )
+        admission::lane_refusal(&r, path, &ast, text, seed_text)
     };
     let refused = own_names::refused(seed, reserved);
     // Specific guards own their pinned kinds: a whole-array binop, for one. The lane fence follows.
@@ -770,7 +770,7 @@ fn admit_merged_program(
     bindings.extend(edges.print);
     // Omission sees the intrinsic and extern bindings only: a seed call keeps the seed.
     let omit_seed = own_names::omit_seed(&ast, seed, [reserved, &refused], &bindings)
-        .map_err(|r| format!("{} ({})", r.detail, r.kind))?;
+        .map_err(|r| admission::closure_refusal(&r, &ast, text, path))?;
     let empty = std::collections::BTreeSet::new();
     // Admitted seed functions are terminal edges, like intrinsics.
     let terminal: std::collections::BTreeMap<_, _> =
@@ -782,6 +782,16 @@ fn admit_merged_program(
         if omit_seed { &empty } else { &refused },
         &terminal,
     )
-    .map_err(|r| format!("{} ({})", r.detail, r.kind))?;
+    .map_err(|r| {
+        // A program without `main` is told of its type errors too.
+        let closure = admission::closure_refusal(&r, &ast, text, path);
+        let types = admission::type_errors(&types, &ast, text, path);
+        let types = types.filter(|_| r.kind == "closure.missing_entry_root");
+        [Some(closure), types]
+            .into_iter()
+            .flatten()
+            .collect::<Vec<_>>()
+            .join("\n")
+    })?;
     admission::refuse_types(types, &ast, text, path).map(|()| (ast, omit_seed))
 }

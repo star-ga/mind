@@ -38,7 +38,7 @@ use crate::type_checker::resolve;
 
 mod check_refusals;
 pub(super) use check_refusals::{
-    declared_twice, refuse_check_time_lowering, refuse_checked, refuse_types,
+    declared_twice, refuse_check_time_lowering, refuse_checked, refuse_types, type_errors,
 };
 
 mod lists;
@@ -48,7 +48,7 @@ mod second_names;
 pub(super) use second_names::refuse_second_names;
 
 mod site;
-pub(super) use site::lane_rejection_site;
+pub(super) use site::{closure_refusal, item_and_place, lane_refusal};
 
 pub(super) mod tuple_lets;
 
@@ -327,14 +327,18 @@ pub(super) fn lane_guards_before_fence(
     // seed-name collision is not a duplicate, and the lane still omits a
     // closed one, with or without identical copies beside it.
     if let Err(refusal) = crate::ir::native_closure::reject_ambiguous_ast(ast, &BTreeSet::new()) {
-        return Err(format!("{} ({})", refusal.detail, refusal.kind));
+        return Err(closure_refusal(&refusal, ast, text, path));
     }
     let copies = super::namespace::identical_private_seed_copies(ast, text, std_sources, refused);
     let divergent = (!copies.is_empty())
         .then(|| crate::ir::native_closure::ast_definition_counts(ast).into_keys())
         .and_then(|mut names| names.find(|n| refused.contains(n) && !copies.contains(n)));
     let collision = |name: &str| {
-        format!("`{name}` collides with a std seed-blob symbol (closure.std_symbol_collision)")
+        let refusal = crate::ir::native_closure::ClosureRejection {
+            kind: "closure.std_symbol_collision",
+            detail: format!("`{name}` collides with a std seed-blob symbol"),
+        };
+        closure_refusal(&refusal, ast, text, path)
     };
     let ir = match (lower_without_panicking(ast, path), &divergent) {
         // Omission cannot be proven without the lowering: the collision refuses.
@@ -359,7 +363,7 @@ pub(super) fn lane_guards_before_fence(
             ast, &ir, "main", &guarded, &bindings,
         ) {
             if refusal.kind == "closure.unresolved_edge" {
-                return Err(format!("{} ({})", refusal.detail, refusal.kind));
+                return Err(closure_refusal(&refusal, ast, text, path));
             }
         }
     }

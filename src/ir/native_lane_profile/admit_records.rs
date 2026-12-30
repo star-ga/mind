@@ -7,7 +7,7 @@
 use super::admit::Source;
 use super::records::TEXT;
 use super::types::{Cell, Check, Ty, equal, reject};
-use crate::ast::{BinOp, Literal, Node, StructLitField};
+use crate::ast::{BinOp, Literal, Node, StructLitField, TypeAnn};
 use std::collections::BTreeMap;
 
 const NO_FIELD: &str = "lane.source.struct";
@@ -109,6 +109,38 @@ impl Source<'_> {
                 })
             }),
             _ => self.node(node, env) == Ok(Ty::Bool),
+        }
+    }
+
+    /// The key of the cast of `value`, which has the type `from`, to `to`, when the compiler has
+    /// refused the program and takes no such cast. It makes a pointer only from a value that it proves
+    /// to be a word of 64 bits (`nb_ptrc_src_w64` in `examples/mindc_mind/main.mind`), and gives one
+    /// back only as such a word. It says `unsupported construct` to each other cast, with no reason. The
+    /// lane has no such proof and takes these programs; this names a cast that is surely none of a word.
+    pub(super) fn refused_cast(
+        &mut self,
+        value: &Node,
+        from: Ty,
+        to: &TypeAnn,
+        env: &mut BTreeMap<String, Ty>,
+    ) -> Option<&'static str> {
+        self.callees.records.behind_refusal.then_some(())?;
+        let mut bare = value;
+        while let Node::Paren(inner, _) = bare {
+            bare = inner;
+        }
+        match (to, from) {
+            // A number that is written out is a word to the compiler, `true` too.
+            _ if matches!(bare, Node::Lit(Literal::Int(_), _)) => None,
+            (TypeAnn::RawPtr { .. }, Ty::I32 | Ty::U32 | Ty::Small(_))
+            | (TypeAnn::ScalarI32 | TypeAnn::ScalarU32, Ty::Ptr) => Some("lane.type.int_width"),
+            (TypeAnn::RawPtr { .. }, _) if from == Ty::Bool || self.is_truth(bare, env) => {
+                Some("lane.bool.width")
+            }
+            (TypeAnn::RawPtr { .. }, _) if matches!(bare, Node::FieldAccess { .. }) => {
+                Some("lane.source.cast")
+            }
+            _ => None,
         }
     }
 

@@ -393,4 +393,47 @@ mod build {
         );
         assert!(errors.is_empty(), "{}", errors.join("\n"));
     }
+
+    /// Mutant: the type error of a program without `main` is not told.
+    #[test]
+    fn a_program_without_main_is_told_its_type_error_too() {
+        let source = "const A: [i64; 3] = [1, 2];\nfn f() -> i64 { return A[0]; }\n";
+        let told = build(source, None).stderr;
+        for part in [
+            "(closure.missing_entry_root)",
+            "fn `f` at line 2",
+            "[E2001]",
+        ] {
+            assert!(told.contains(part), "{part}: {told}");
+        }
+    }
+
+    /// Each row of `facts.tsv` at both levels: the refusal names the file and tells each part of the row.
+    #[test]
+    fn a_refusal_tells_its_file_its_function_its_place_and_its_key() {
+        let rows = include_str!("native_lane_refusal_keys/facts.tsv").lines();
+        let out = tempfile::tempdir().unwrap();
+        let artifact = out.path().join("program");
+        let (mut seen, mut errors) = (0, Vec::new());
+        for row in rows.filter(|row| !row.starts_with('#')) {
+            let parts: Vec<&str> = row.split('\t').collect();
+            for level in ["--optimize=debug", "--release"] {
+                let built = std::process::Command::new(env!("CARGO_BIN_EXE_mindc"))
+                    .args(["build", parts[0], level, "--backend", "native"])
+                    .args(["--emit", "binary", "--out"])
+                    .arg(&artifact)
+                    .current_dir(super::repo())
+                    .output()
+                    .unwrap();
+                let told = String::from_utf8_lossy(&built.stderr);
+                let missing: Vec<_> = parts.iter().filter(|part| !told.contains(**part)).collect();
+                if !missing.is_empty() || built.status.success() || artifact.exists() {
+                    errors.push(format!("{level}: {missing:?} missing in {told}"));
+                }
+                seen += 1;
+            }
+        }
+        assert!(errors.is_empty(), "{}", errors.join("\n"));
+        assert!(seen > 30, "only {seen} builds");
+    }
 }

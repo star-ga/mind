@@ -36,6 +36,7 @@ pub use admit_ir::profile_lane_admits;
 pub(crate) use seed::imported_std_modules;
 pub use seed::{
     LaneEdges, LaneSeed, profile_lane_admits_seeded, profile_lane_admits_source_seeded,
+    refused_form,
 };
 pub use signature::profile_lane_admits_source;
 pub use types::LaneProfileRejection;
