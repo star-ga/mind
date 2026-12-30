@@ -337,11 +337,11 @@ def loop_right(st, off, wd: pathlib.Path, f: pathlib.Path) -> bool:
 
 
 def proof_right(clean, st, blind, wd: pathlib.Path, f: pathlib.Path, fn: str) -> str:
-    """A fault in the final code: the proof alone gives fn back (fn `turn`: the check of the turned loop alone, each loop with the fault; `call`: the check of a place that prints or stops; `refused`: the one of its distance or its row, and the whole program goes back to the level Off; `kept`: a count, and all blocks stay) and that image is right. The answer is the other status or output that the fault gives without the proof (blind), or ""."""
+    """A fault in the final code: the proof alone gives fn back (fn `turn`: the check of the turned loop alone, each loop with the fault; `call`: the check of a place that prints or stops; `refused`: the one of its distance or its row, and the whole program goes back to the level Off: right, or refused there too when the fault stands at both levels; `kept`: a count, and all blocks stay) and that image is right. The answer is the other status or output that the fault gives without the proof (blind), or ""."""
     want, (_, said, back), free = loop_run(clean, _OFF, wd, f)[2], loop_run(st, _FULL, wd, f), loop_run(blind, _FULL, wd, f)[2]
-    keys = {"turn": [b"opt.dropped turn"], "call": [b"opt.dropped call"], "kept": [b"opt.dropped call"], "refused": [b"opt.print.call", b"opt.stop.call", b"opt.refused call"]}.get(fn, [f"opt.dropped home {fn}".encode()])
-    said = said if fn != "refused" else [s for s in said if s != WHOLE and not s.startswith(b"opt.dropped ")] if WHOLE in said else [b"no way back"]  # that a check in front of it said no too is no matter
-    alone = {next((k for k in keys if s == k or s.startswith(k + b" ")), s) for s in said} in [{k} for k in keys] and type(want) is type(free) is list and back == want
+    same, keys = want if fn != "refused" else loop_run(st, _OFF, wd, f)[2], {"turn": [b"opt.dropped turn"], "call": [b"opt.dropped call"], "kept": [b"opt.dropped call"], "refused": [b"opt.print.call", b"opt.stop.call", b"opt.refused call"]}.get(fn, [f"opt.dropped home {fn}".encode()])
+    said = said if fn != "refused" else [s for s in said if s != WHOLE and not s.startswith(b"opt.dropped ")] if (WHOLE in said) == (back != "no image") else [b"no way back"]  # the level alone refuses nothing, and a program that comes back is told; that a check in front of it said no too is no matter
+    alone = {next((k for k in keys if s == k or s.startswith(k + b" ")), s) for s in said} in [{k} for k in keys] and type(want) is type(free) is list and back == same and same in (want, "no image")
     if fn == "kept":
         return "right, with the word" if alone else ""
     return "; ".join(f"status {b[0]} for {a[0]}" if a[0] != b[0] else "other output" for a, b in zip(want, free) if alone and a != b)
