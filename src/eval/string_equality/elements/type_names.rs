@@ -185,6 +185,9 @@ impl Decls {
             (Fact::Record(a), Fact::Record(b)) => {
                 let known = self.knows_struct(b) || b.starts_with(CLOSURE_RECORD);
                 match known && !self.one_record(a, b) {
+                    // Two records of one name in two modules: 0.10.8 refused the bare name, or
+                    // read another field.
+                    true if self.other_field(a, b).is_some() && bare(a) == bare(b) => Read::Wrong,
                     true if self.other_field(a, b).is_some() => OTHER_LAYOUT,
                     true => Read::Warned,
                     false => Read::Right,
