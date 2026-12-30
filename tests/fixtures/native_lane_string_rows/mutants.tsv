@@ -2,7 +2,6 @@ arm	clause	off	rows
 m_slot_check	S2	slot check off: any argument is accepted in a String slot	s2_if_no_else,edge_19,s2_int_literal,s2_i64_param,s2_shadow_let,s2_call_result,s2_len_value,s2_addr_value,s2_spelling_not_binding,s6_argument,paren_int_refused
 m_binding_resolution	S2/S3	binding resolution off (spelling only, or shadow ignored): a name is a String parameter by spelling	s2_shadow_let,s2_spelling_not_binding,s3_shadow_addr,edge_30
 m_receiver_check	S3/S5	receiver check off: .len/.addr accepted on any receiver	edge_31,s3_nonstring_addr,s3_shadow_addr,s3_call_receiver,s6_receiver,edge_30
-m_print_check	S5	print check off: print(String) accepted	s5_print,s6_print
 m_const_check	S5	const check off: const of type String with any value accepted	s5_const
 m_s5_result	S5	result value arm off: a returned value that is not a String value is accepted in a String result	seed_result,ret_trailing_comma,ret_head_comment,s2_return_i64_call,s2_if_value_mixed,s2_concat_tail,s2_tail_i64,s2_dead_result_i64
 m_s5_binding	S5	let-String arm off	seed_binding_std,s1_annot_from_i64_call
@@ -36,7 +35,7 @@ m_r2_exact_name	exact_name	Named(_) typed as the word in place of the exact name
 m_uncalled_user_walked_off	S6/dead_fn	uncalled user function walked: arm off (a user function nothing calls is not judged)	s2_dead_result_i64,s6_dead_admitted_shape,dead_user_eq
 m_std_unreached_judged	S6/dead_fn	walk extended to std functions the image does not emit (a new refusal for an unreached std function; needs the std carriers)	s6_std_unreached_module,s6_std_unreached_fn
 m_parens_transparent	parens	parentheses transparent arm off: (s) and ("hi") are opaque nodes in a String slot (and in return)	argument,edge_04,edge_11,s2_paren_name,paren_literal,paren_name_double,return_paren,cast_paren
-m_let_infer	let_infer	an unannotated let of a String value does not bind a String local (class 2 off): its name escapes the String boundaries	s1_print_local,s1_eq_local,s1_lt_local,s1_cap_local,s1_mismatch_local,s1_index_local,s1_return_local_i64
+m_let_infer	let_infer	an unannotated let of a String value does not bind a String local (class 2 off): its name escapes the String boundaries	s1_eq_local,s1_lt_local,s1_cap_local,s1_mismatch_local,s1_index_local,s1_return_local_i64
 m_intrinsic_arg	operand	String as intrinsic argument accepted	edge_21,str_to_free,intrinsic_store
 m_index_base	operand	String as index base accepted	str_index,index_var
 m_method_receiver	operand	String as method receiver accepted	method_len,method_addr
@@ -50,7 +49,7 @@ m_s1_local_admit	S1	String local admission off: a let with a String value init i
 m_s1_local_annot_class	S1	an annotated String let does not bind a String local (class 2 off)	s1_cast_local,s1_assign_local
 m_s2_result_admit	S2	String result admission off: a String result is refused at the String word as before rung 1	result,str_refused_result,edge_05,s5_result,s6_result,s6_dead_refused,s2_result_param,s2_result_literal,s2_result_nested,s2_result_tail,s2_result_branch,s2_result_through_local,s2_result_recursion,s2_result_two_params,s2_canary
 m_s2_strval_call	S2	a String-result call is not a String value (String slot, String let, returned value)	s2_result_nested,s2_result_through_local,s2_result_recursion,s2_result_two_params,s2_canary
-m_s2_call_value	S2	a String-result call outside an admitted place is not noted	s2_print_call,s2_eq_call,s2_len_call,s2_cast_call,s2_mismatch_call,s2_return_call_i64,s2_i64_arg_call,s2_stmt_call
+m_s2_call_value	S2	a String-result call outside an admitted place is not noted	s2_eq_call,s2_len_call,s2_cast_call,s2_mismatch_call,s2_return_call_i64,s2_i64_arg_call,s2_stmt_call
 m_s2_tail	S2	the last statement of a String-result body is not judged as a returned value	s2_result_tail,s2_if_value_mixed,s2_concat_tail,s2_tail_i64
 m_s2_strval_args	S2	the arguments of a String-result call in an admitted String place (String slot, String let init, returned value) are not judged	s2_strval_let_cap,s2_strval_slot_cap,s2_strval_return_cap,s2_strval_tail_cap,s2_strval_let_eq,s2_strval_slot_mismatch
 m_s2_strval_annot_let	S2	the arguments of a String-result call that inits a local with a String annotation are not judged	s2_strval_annot_let_cap,s2_strval_annot_let_eq,s2_strval_annot_let_nested

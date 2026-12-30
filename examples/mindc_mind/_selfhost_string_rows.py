@@ -22,6 +22,7 @@ STRING_ROWS_DIR = "tests/fixtures/native_lane_string_rows"
 ROW_COLUMNS = ("id", "verdict", "key", "line", "col", "exit", "profile", "status", "clause", "note")
 ROW_STATUS_VERDICTS = {"run": ("admit", "refuse"), "carrier": ("admit", "refuse"), "by_run": ("by_run",), "capacity": ("pending",), "outside": ("admit",), "host": ("refuse",)}
 PROFILES = ("default", "bounded")
+SELFTEST_REV = "e52217f407d793a9afc4f2be10ffbab46579f6fb"  # the last seed with no string rule (ci.yml, step "String rows")
 ROW_PROFILES = {"both": PROFILES, "default": ("default",), "bounded": ("bounded",)}  # the profile column: the profiles a row runs on
 
 
@@ -275,12 +276,19 @@ def _row_feed(std: bytes, program: bytes, profile: str) -> bytes:
     return (struct.pack("<qqqq", LAYOUT_MAGIC, *BOUNDED_LAYOUT) if profile == "bounded" else b"") + head + source
 
 
+def std_at(rev: str, repo: pathlib.Path = _REPO) -> bytes:
+    """The std text in front of a program as commit `rev` has it: the seed of that commit cannot read a newer one."""
+    show = lambda path: subprocess.run(["git", "-C", str(repo), "show", f"{rev}:{path}"], capture_output=True, check=True).stdout  # noqa: E731
+    rows = [ln.split("\t") for ln in show("examples/mindc_mind/testdata/stdlib_manifest.txt").decode().splitlines() if ln and ln[0] != "#"]
+    return b"".join(show(f"std/{r[0]}.mind") + b"\n" for r in rows if r[1] == "seed")
+
+
 def observe_rows(compiler: str, srows: StringRows, ids: list[str], profiles=PROFILES, run_images: bool = True,
-                 jobs: int = 4, repo: pathlib.Path = _REPO, timeout: int = 600) -> dict:
+                 jobs: int = 4, repo: pathlib.Path = _REPO, timeout: int = 600, std0: bytes = b"") -> dict:
     """{(id, profile): Observation}: each program to `compiler` on stdin; an admit row with an `exit` also runs its image."""
     from concurrent.futures import ThreadPoolExecutor
     from _native_rows import exec_run
-    std0 = capture_bundle(repo).std_prefix
+    std0 = std0 or capture_bundle(repo).std_prefix
     by_id = {r["id"]: r for r in srows.rows}
     work = [(i, p) for i in ids for p in profiles if p in ROW_PROFILES[by_id[i]["profile"]]]
     with tempfile.TemporaryDirectory() as td:
@@ -438,14 +446,14 @@ def string_rows_baseline(compiler: str, srows: StringRows, out: str | None) -> i
     return 0 if obs else 2
 
 
-def string_rows_mutant(compiler: str, srows: StringRows, arm: str) -> tuple[int, list]:
+def string_rows_mutant(compiler: str, srows: StringRows, arm: str, std0: bytes = b"") -> tuple[int, list]:
     """A compiler built with rule arm `arm` switched off must fail every runnable row of that arm."""
     mut = next((m for m in srows.mutants if m["arm"] == arm), None)
     if mut is None:
         print(f"BLOCKED: no mutant arm {arm!r}; arms: {' '.join(m['arm'] for m in srows.mutants)}")
         return 2, []
     ids, skipped = _run_rows(srows, set(mut["rows"]))
-    bad = _failures(srows, ids, observe_rows(compiler, srows, ids))
+    bad = _failures(srows, ids, observe_rows(compiler, srows, ids, std0=std0))
     alive = [i for i in ids if i not in bad]
     print(f"STRING-ROWS-MUTANT arm={arm} compiler={_label(compiler)} rows={len(mut['rows'])} run={len(ids)} {_skipped_text(skipped)} "
           f"red={len(ids) - len(alive)} not_red={len(alive)}" + (": " + " ".join(alive) if alive else ""))
@@ -539,12 +547,14 @@ def _selftest_pure(check) -> StringRows:
                 check(f"rejects {pl['name']}", False, "loaded without error" if f.read_bytes().decode() != text else "the plant did not change the file")
             except ValueError as e:
                 check(f"rejects {pl['name']}", pl["want"] in str(e), str(e)[:100])
-    clo_row = next(r for r in srows.rows if closure_symbol(r))
-    clo_head = f"{clo_row['id']}\trefuse\t{clo_row['key']}\t"
-    for name, edit in (
-            ("closure host row with a line", lambda t: t.replace(clo_head, clo_head + "1", 1)),
-            ("closure host row without its symbol", lambda t: t.replace(f"\tsymbol `{closure_symbol(clo_row)}`: ", "\t", 1)),
-    ):
+    # no row of the table has a closure key now (a program may define each name of std that it does not import): one row
+    # takes that form in the copy, and each plant changes it
+    host = next(r for r in srows.rows if r["status"] == "host")
+    was = "\t".join(host[k] for k in ROW_COLUMNS)
+    row = {**host, "key": "closure.std_symbol_collision", "line": "", "col": "", "note": "symbol `f_x`: a planted row"}
+    for name, change in (("closure host row with a line", {"line": "1"}), ("closure host row without its symbol", {"note": "a planted row"}),
+                         ("control: closure host row in its form", {})):
+        edit = lambda t, row={**row, **change}: t.replace(was, "\t".join(row[k] for k in ROW_COLUMNS), 1)  # noqa: E731
         with tempfile.TemporaryDirectory() as td:
             shutil.copytree(base, pathlib.Path(td) / "d")
             f = pathlib.Path(td) / "d" / "rows.tsv"
@@ -554,7 +564,7 @@ def _selftest_pure(check) -> StringRows:
                 load_string_rows(root=pathlib.Path(td), rows_dir="d")
                 check(f"rejects {name}", False, "loaded without error" if f.read_bytes().decode() != text else "the plant did not change the file")
             except ValueError as e:
-                check(f"rejects {name}", "states the symbol" in str(e), str(e)[:100])
+                check(f"rejects {name}", ("states the symbol" in str(e)) == bool(change), str(e)[:100])
     # four stand-ins: a compiler that refuses and reports whether the feed began with the bounded layout header, one that
     # accepts (its image does not start), one that never finishes; and a host binary that names no key
     with tempfile.TemporaryDirectory() as td, contextlib.redirect_stdout(io.StringIO()):
@@ -693,15 +703,18 @@ def string_rows_selftest(compiler: str) -> int:
 
     srows = _selftest_pure(check)
     _selftest_mutants(check)
-    # against the compiler: red on a refuse row, a planted wrong exit reported, a mutant that is not red is reported
+    # against the compiler: red on a refuse row, a planted wrong exit reported, a mutant that is not red is reported. The
+    # compiler is the seed of SELFTEST_REV (ci.yml takes it from history), so it gets the std text of that commit
+    std0 = std_at(SELFTEST_REV)
     ids = [r["id"] for r in srows.rows if r["status"] == "run"]
     rr = next(r["id"] for r in srows.rows if r["id"] in ids and r["verdict"] == "refuse")
-    bad = _failures(srows, [rr], observe_rows(compiler, srows, [rr]))
+    bad = _failures(srows, [rr], observe_rows(compiler, srows, [rr], std0=std0))
     check("rule absent: a refuse row is red", bool(bad), "; ".join(sum(bad.values(), [])))
-    sig = _failures(srows, ["lim_alloc_over"], observe_rows(compiler, srows, ["lim_alloc_over"]))
-    check("an image killed by a signal reads as 128 + signal", not sig, str(sig)[:100])
+    # this seed still ended an arena that is full by signal 4; the row asks for the exit 70 of today
+    sig = [o.image_exit for o in observe_rows(compiler, srows, ["lim_alloc_over"], std0=std0).values()]
+    check("an image killed by a signal reads as 128 + signal", sig == [132], str(sig))
     exits = [r for r in srows.rows if r["id"] in ids and r["verdict"] == "admit" and r["exit"]][:12]
-    obs = observe_rows(compiler, srows, [r["id"] for r in exits])
+    obs = observe_rows(compiler, srows, [r["id"] for r in exits], std0=std0)
     good = [r for r in exits if not _failures(srows, [r["id"]], {k: v for k, v in obs.items() if k[0] == r["id"]})]
     check("control: an admit row with an exit passes", bool(good), f"{len(good)} of {len(exits)}")
     if good:
@@ -714,8 +727,8 @@ def string_rows_selftest(compiler: str) -> int:
     alive = next((m for m in srows.mutants if any(by_id[i]["status"] == "run" and by_id[i]["verdict"] == "admit" for i in m["rows"])), None)
     check("mutant arms exist for both checks", bool(killed and alive), "needs an arm of refuse rows only and one with an admit row")
     if killed and alive:
-        check("mutant of refuse rows is red", string_rows_mutant(compiler, srows, killed["arm"])[0] == 0, killed["arm"])
-        check("mutant with a green admit row is reported", string_rows_mutant(compiler, srows, alive["arm"])[0] == 1, alive["arm"])
+        check("mutant of refuse rows is red", string_rows_mutant(compiler, srows, killed["arm"], std0)[0] == 0, killed["arm"])
+        check("mutant with a green admit row is reported", string_rows_mutant(compiler, srows, alive["arm"], std0)[0] == 1, alive["arm"])
     for name, ok, detail in results:
         print(f"  {'PASS' if ok else 'FAIL'}  {name}" + ("" if ok or not detail else f": {detail}"))
     failed = [n for n, ok, _ in results if not ok]

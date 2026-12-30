@@ -92,15 +92,15 @@ lines, the program is the concatenation of each string repeated `count` times.
 | | rows |
 |---|---|
 | all | 632 |
-| `admit` | 407 (396 `run`, 9 `outside`, 2 `carrier`) |
-| `refuse` | 206 (168 `run`, 38 `host`) |
+| `admit` | 411 (400 `run`, 9 `outside`, 2 `carrier`) |
+| `refuse` | 202 (164 `run`, 38 `host`) |
 | `by_run` | 14 |
 | `pending` (`capacity`) | 5 |
 | asserted directly (`run`) | 564 |
 | host path, not run without a mindc binary (`host`) | 38 |
 | skipped | 30: `by_run` 14, `outside` 9, `capacity` 5, `carrier` 2 |
 
-`refuse` rows by key: lane.source.struct 21, lane.type.mismatch 21, lane.string.use 19, lane.string.cap 18, lane.string.equality 17, lower.materialization_refused 13, lane.call.unknown 12, lane.source.string 11, lane.string.argument 11, lane.string.result 10, lane.binop.non_scalar 9, lane.source.cast 7, lane.string.assign 5, lane.source.print_argument 4, lane.string.escape 4, lane.string.raw_newline 4, lane.source.index 3, lane.source.module_call 3, lane.type.named 3, lane.source.method_call 2, lane.source.neg_type 2, lane.string.binding 2, scope.bounded_extern 2, lane.extern.unknown_symbol 1, lane.source.binding_type 1, lane.string.const 1.
+`refuse` rows by key: lane.source.struct 21, lane.type.mismatch 21, lane.string.use 19, lane.string.cap 18, lane.string.equality 17, lower.materialization_refused 13, lane.call.unknown 12, lane.source.string 11, lane.string.argument 11, lane.string.result 10, lane.binop.non_scalar 9, lane.source.cast 7, lane.string.assign 5, lane.string.escape 4, lane.string.raw_newline 4, lane.source.index 3, lane.source.module_call 3, lane.type.named 3, lane.source.method_call 2, lane.source.neg_type 2, lane.string.binding 2, scope.bounded_extern 2, lane.extern.unknown_symbol 1, lane.source.binding_type 1, lane.string.const 1.
 
 The nine `outside` rows hold a construct that is not a string construct, and the frozen seed refuses
 each program (the baseline table shows exit status 3 and no key): four hold a unary `~`
@@ -157,10 +157,9 @@ read of that name is `lane.source.struct` (`fcast_shadow_struct` in the pointer 
 as a plain read of another struct's field, `shadow_loop_read` on a loop binder).
 
 The two rows `lim_alloc_over` and `g0_alloc_loop` run on the default profile only. `lim_alloc_over`
-carries the bump directive, which keeps the stop of its user allocation call: its exit status 132 is the
-arena-guard trap (the image is killed by signal 4, which the runner reads as 128 plus the signal). In
-`g0_alloc_loop` the user call that does not fit returns 0, so the loop counts on and ends with 54 (2^25
-allocations of 24 bytes are 805306368 bytes); on the bounded layout the frozen seed ends both with 54.
+carries the bump directive, which keeps the stop of its user allocation call; `g0_alloc_loop` has no directive. The
+call that does not fit (2^25 allocations of 24 bytes are 805306368 bytes) ends both with the line `native arena
+exhausted` and exit status 70; on the bounded layout the frozen seed ends both with 54.
 
 ## Baseline of the frozen seed
 
