@@ -18,7 +18,7 @@ _DATA = _HERE / "testdata" / "native_record_array"
 sys.path.insert(0, str(_HERE))
 from _selfhost_so import resolve_so  # noqa: E402
 from _selfhost_sources import core_limit_argv  # noqa: E402
-from _frozen_native_oracle import with_gnu_stack  # noqa: E402
+from backend_native_bridge_smoke import stage1_direct  # noqa: E402  (the one start of the committed seed)
 
 
 def _compile(lib: ctypes.CDLL, source: bytes, trace_hash: bytes = bytes(32)) -> bytes:
@@ -90,14 +90,14 @@ def _scalar_identity(lib: ctypes.CDLL) -> None:
         b"    return add(2, 3);\n"
         b"}\n"
     )
-    oracle = with_gnu_stack((_HERE / "testdata/native_elf_oracle/add.elf").read_bytes())
+    status, oracle = stage1_direct(source)
     note = oracle[-52:]
-    if note[12:16] != b"MIND":
-        raise AssertionError("frozen scalar oracle has no MIND note")
+    if status != 0 or note[12:16] != b"MIND":
+        raise AssertionError(f"the committed seed gives no image with a MIND note: status {status}")
     got = _compile(lib, source, note[20:52])
     if got != oracle:
         raise AssertionError(
-            "scalar native bytes changed: "
+            "scalar native bytes are not those of the committed seed: "
             f"got={hashlib.sha256(got).hexdigest()} "
             f"want={hashlib.sha256(oracle).hexdigest()}"
         )
