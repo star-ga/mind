@@ -1,5 +1,5 @@
 # name	class	row	source (\n = newline), as strlit_twin_pins.tsv
-# r10_i_let_13_ctl, r10_i_ret_13_ctl, r10_v_let_7_ctl, r10_v_ret_7_ctl: byte rows as in 0.10.8, since dcdf556a1 made E2408 a warning again; release 0.11 refuses them.
+# r10_i_let_13_ctl, r10_i_ret_13_ctl, r10_v_let_7_ctl, r10_v_ret_7_ctl: byte rows as in 0.10.8, since E2408 is a warning again; release 0.11 refuses them.
 s01_const_ident_value	byte	TWIN-STRLIT-TY	const N: i64 = 3;\nconst K: i64 = N;\nfn main() -> i64 { let s = "a"; return K; }\n
 s02_const_string_from_const	refuse	TWIN-STRLIT-TY	const A: String = "a";\nconst B: String = A;\nfn main() -> i64 { let t: String = B; return 0; }\n
 s03_let_u8_in_if	refuse	TWIN-STRLIT-TY	fn main() -> i64 { let s = "a"; if 1 == 1 { let x: u8 = 3; return x; } return 0; }\n

@@ -132,37 +132,37 @@ SEMANTIC_EDIT_EXCLUSIONS = {
     ),
     # 0.10.9: edits of data programs and of two std modules (none is layout-only).
     "examples/mindc_mind/testdata/native_record_array/reference_u8.mind": (
-        "51d4187b: the number 300 of a u8 element is written `300 as u8` (semantic edit)"
+        "0.10.9: the number 300 of a u8 element is written `300 as u8` (semantic edit)"
     ),
     "examples/mindc_mind/testdata/native_record_array/u8_copy_out.mind": (
-        "51d4187b: the number 300 of a u8 element is written `300 as u8` (semantic edit)"
+        "0.10.9: the number 300 of a u8 element is written `300 as u8` (semantic edit)"
     ),
     "examples/mindc_mind/testdata/native_record_array/u8_direct_loop.mind": (
-        "51d4187b: the number 300 of a u8 element is written `300 as u8` (semantic edit)"
+        "0.10.9: the number 300 of a u8 element is written `300 as u8` (semantic edit)"
     ),
     "tests/selfhost_gaps/prec-add-bitand.mind": (
-        "d1a457f7: the grouping of the two operators is written with parentheses (a token edit)"
+        "0.10.9: the grouping of the two operators is written with parentheses (a token edit)"
     ),
     "tests/selfhost_gaps/prec-add-bitor.mind": (
-        "d1a457f7: the grouping of the two operators is written with parentheses (a token edit)"
+        "0.10.9: the grouping of the two operators is written with parentheses (a token edit)"
     ),
     "tests/selfhost_gaps/prec-add-shift.mind": (
-        "d1a457f7: the grouping of the two operators is written with parentheses (a token edit)"
+        "0.10.9: the grouping of the two operators is written with parentheses (a token edit)"
     ),
     "tests/selfhost_gaps/prec-mul-bitand.mind": (
-        "d1a457f7: the grouping of the two operators is written with parentheses (a token edit)"
+        "0.10.9: the grouping of the two operators is written with parentheses (a token edit)"
     ),
     "tests/selfhost_gaps/prec-samebit-or-and.mind": (
-        "d1a457f7: the grouping of the two operators is written with parentheses (a token edit)"
+        "0.10.9: the grouping of the two operators is written with parentheses (a token edit)"
     ),
     "tests/selfhost_gaps/prec-shift-mul.mind": (
-        "d1a457f7: the grouping of the two operators is written with parentheses (a token edit)"
+        "0.10.9: the grouping of the two operators is written with parentheses (a token edit)"
     ),
     "std/io.mind": (
-        "b72eaed8: a count below 0 ends the program, by std_bounds_count of std.arena (semantic edit)"
+        "0.10.9: a count below 0 ends the program, by std_bounds_count of std.arena (semantic edit)"
     ),
     "std/ring.mind": (
-        "0f1fd023, bf29d520: ring_write asks for room before it reads a byte (semantic edit)"
+        "0.10.9: ring_write asks for room before it reads a byte (semantic edit)"
     ),
     "examples/detmath_kat/main.mind": (
         "675db451: the private detmath kernel copies are removed for `import std.detmath`, "
@@ -260,7 +260,7 @@ SEMANTIC_EDIT_EXCLUSIONS["examples/mindc_mind/testdata/native_cf/shadow_scopes_s
 SEMANTIC_EDIT_EXCLUSIONS.update({f"examples/{p}.mind": "23 Dec 2026: number types or first line written (text edit)" for p in (
     "cnn_classifier fft_signal policy tiny_edge_model compliance/auditable_model remizov_benchmark remizov_feynman remizov_gpu remizov_inverse remizov_solver "
     "remizov_verify zoo/conv_classifier zoo/linear_regression zoo/logistic_classifier zoo/mlp_mnist zoo/transformer_block").split()})
-SEMANTIC_EDIT_EXCLUSIONS["examples/mindc_mind/native_dynamic_allocator.mind"] = "aea25515: a list for each size below 1024 bytes too (semantic edit)"
+SEMANTIC_EDIT_EXCLUSIONS["examples/mindc_mind/native_dynamic_allocator.mind"] = "0.10.9: a list for each size below 1024 bytes too (semantic edit)"
 SEMANTIC_EDIT_EXCLUSIONS["std/process.mind"] = "23 Dec 2026: the signal, wait and capture-pipe rules (semantic edit)"
 SEMANTIC_EDIT_EXCLUSIONS.update({f"std/{m}.mind": "24 Dec 2026: the range checks (semantic edit)" for m in (
     "aes_gcm", "arena", "hkdf", "hpack", "http", "http2_frame", "io_canon", "json", "keccak", "map", "sha512", "string", "tls13_keyschedule", "vec")})
