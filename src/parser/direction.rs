@@ -25,17 +25,19 @@ fn lone_return_at(b: &[u8], i: usize) -> bool {
     b[i] == b'\r' && b.get(i + 1).is_some_and(|&next| next != b'\n')
 }
 
+const BLOCK: usize = 64;
+
 /// Refuse the first character of `src` that shows another text than the one the compiler reads.
 pub(super) fn refuse_controls(src: &str) -> Result<(), ParseError> {
     let b = src.as_bytes();
-    // Every control character starts with this byte, and few sources have one. One pass over all
-    // bytes with no early end is the form that takes many of them in one step.
+    // Every control character starts with this byte, and few sources have one. A look at a whole
+    // block with no early end is the form that takes many bytes in one step.
     let seen = |any: u8, &byte: &u8| any | u8::from(byte == 0xE2) | u8::from(byte == b'\r');
-    if b.iter().fold(0, seen) == 0 {
-        return Ok(());
-    }
+    let blocks = b.chunks(BLOCK).enumerate();
+    let some = blocks.filter(|(_, block)| block.iter().fold(0, seen) != 0);
+    let places = some.flat_map(|(n, block)| n * BLOCK..n * BLOCK + block.len());
     let odd = |&i: &usize| b[i] == 0xE2 && control_at(b, i) || lone_return_at(b, i);
-    let mut found = (0..b.len()).filter(odd);
+    let mut found = places.filter(odd);
     let Some(first) = found.next() else {
         return Ok(());
     };
@@ -92,6 +94,20 @@ mod tests {
         // A quote in a comment hides no later character.
         assert!(refuse_controls("// \"\nx \u{202E}\n\"").is_err());
         assert!(refuse_controls("\"\u{202E}\" x \u{202E}").is_err());
+    }
+
+    /// Around the end of a block, and in a short last one.
+    #[test]
+    fn a_control_character_is_found_at_each_place() {
+        for at in 2..3 * BLOCK {
+            for (odd, end) in [("\u{202E}", ""), ("\r", "x"), ("\u{2069}", "\u{2500}")] {
+                let source = format!("//{}{odd}{end}", "\u{e9}".repeat(at / 2 - 1));
+                let place = source.len() - odd.len() - end.len();
+                let found = refuse_controls(&source).err().map(|e| e.offset);
+                assert_eq!(found, Some(place), "{at}");
+            }
+        }
+        assert!(refuse_controls(&"// \u{2500}\r\n".repeat(100)).is_ok());
     }
 
     #[test]
