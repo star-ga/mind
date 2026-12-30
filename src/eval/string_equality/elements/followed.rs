@@ -17,8 +17,9 @@ use crate::type_checker::nerve_walk::{self, any};
 
 use super::super::RefusedKind;
 use super::super::facts::{Bound, Decls, Env, Fact, fn_key};
-use super::super::written_numbers::tail;
 use super::written;
+
+mod other_file;
 
 /// The start and the end of a value in the source.
 type At = (usize, usize);
@@ -88,9 +89,9 @@ struct Follow<'a> {
     functions: BTreeMap<&'a str, Option<&'a FnDefData>>,
     /// The other modules of the project, with their names.
     modules: Vec<(&'a str, &'a [Node])>,
-    /// The lines are those of another module: its types have other names here, and its places are no
-    /// places of this file.
-    far: bool,
+    /// The lines are those of this one of `modules`: its types have other names here, and its places
+    /// are no places of this file.
+    far: Option<usize>,
     lost: BTreeSet<At>,
     calls: usize,
     steps: usize,
@@ -230,7 +231,7 @@ impl<'a> Follow<'a> {
             return OPEN;
         }
         let (value, fact) = self.value(node, scope);
-        match !self.far && self.warned.contains(&at(node)) {
+        match self.far.is_none() && self.warned.contains(&at(node)) {
             true => (value.through(at(node)), fact),
             false => (value, fact),
         }
@@ -264,7 +265,10 @@ impl<'a> Follow<'a> {
                     self.used(value.clone());
                     all.push((field.name.as_str(), value.0));
                 }
-                let name = self.decls.literal_struct(name).filter(|_| !self.far);
+                let name = self
+                    .decls
+                    .literal_struct(name)
+                    .filter(|_| self.far.is_none());
                 let Some(name) = name else {
                     return OPEN;
                 };
@@ -349,7 +353,7 @@ impl<'a> Follow<'a> {
                     if let Some(arm) = arm.filter(|arm| arm.guard.is_none()) {
                         if let Pattern::EnumVariant { path, args } = &arm.pattern {
                             let mut inner = scope.clone();
-                            let known = !self.far || matches!(fact, Fact::Sum(..));
+                            let known = self.far.is_none() || matches!(fact, Fact::Sum(..));
                             let facts = known.then(|| self.decls.parts_of(path, &fact));
                             let facts = facts.unwrap_or_default();
                             for (index, (part, value)) in args.iter().zip(parts).enumerate() {
@@ -433,7 +437,7 @@ impl<'a> Follow<'a> {
             (_, name) => name,
         };
         let own = owner.map(|owner| format!("{}_{method}", variant(owner).to_lowercase()));
-        let own = own.filter(|_| !self.far);
+        let own = own.filter(|_| self.far.is_none());
         let own = own.and_then(|own| self.functions.get(own.as_str()).copied().flatten());
         if let Some(function) = own {
             if written_type.is_none() {
@@ -443,7 +447,7 @@ impl<'a> Follow<'a> {
             let types = types
                 .map(|param| self.decls.typed_fact(&param.ty))
                 .collect();
-            return self.enter((function, types, false), given, scope);
+            return self.enter((function, types, None), given, scope);
         }
         match (method, args, of.0) {
             ("get", [key], list) => return self.element((list, of.1), const_int(key)),
@@ -484,20 +488,20 @@ impl<'a> Follow<'a> {
             let values = given.into_iter().map(|(value, _)| value).collect();
             return (Value::Variant(variant(callee), values), Fact::Unknown);
         }
-        // A name of another module means what it means there.
-        if self.far {
-            Self::forget(scope);
-            return OPEN;
+        if let Some(module) = self.far {
+            return self.call_there(module, callee, given, scope);
         }
         if let Some(function) = self.functions.get(fn_key(callee)).copied().flatten() {
             let types = function.params.iter();
             let types = types
                 .map(|param| self.decls.typed_fact(&param.ty))
                 .collect();
-            return self.enter((function, types, false), given, scope);
+            return self.enter((function, types, None), given, scope);
         }
         match self.elsewhere(callee) {
-            Some((function, types)) => self.enter((function, types, true), given, scope),
+            Some((module, function, types)) => {
+                self.enter((function, types, Some(module)), given, scope)
+            }
             None => {
                 Self::forget(scope);
                 OPEN
@@ -505,40 +509,10 @@ impl<'a> Follow<'a> {
         }
     }
 
-    /// The function `callee` of another module, with the types of its parameters as they are here.
-    fn elsewhere(&self, callee: &str) -> Option<(&'a FnDefData, Vec<Fact>)> {
-        let name = tail(callee);
-        let known = self.decls.project_fns.get(name).cloned().flatten();
-        // A check of a folder has no list of the functions of its files.
-        let types = known.or_else(|| self.decls.opaque_types(callee))?;
-        let types = types.iter().map(|ty| self.decls.typed_fact(ty)).collect();
-        let written = callee.strip_suffix(name)?.strip_suffix('.');
-        #[cfg(feature = "cross-module-imports")]
-        let owner = crate::project::active_module_table::lookup_visible_fn_owned(
-            super::super::segments::entry_owner().as_deref(),
-            name,
-        )
-        .and_then(|(module, _)| module);
-        #[cfg(not(feature = "cross-module-imports"))]
-        let owner: Option<String> = None;
-        let modules = self.modules.iter().filter(|(path, _)| match written {
-            Some(module) => variant(path) == variant(module),
-            None => owner.as_deref() == Some(*path),
-        });
-        let mut all = modules.flat_map(|(_, items)| {
-            items.iter().filter_map(|item| match item {
-                Node::FnDef(fd, _) if fn_key(&fd.name) == name => Some(&**fd),
-                _ => None,
-            })
-        });
-        let function = all.next().filter(|_| all.next().is_none())?;
-        Some((function, types))
-    }
-
     /// Follow a call of `function`, whose parameters have the types `types`.
     fn enter(
         &mut self,
-        (function, types, far): (&'a FnDefData, Vec<Fact>, bool),
+        (function, types, far): (&'a FnDefData, Vec<Fact>, Option<usize>),
         given: Vec<Typed<'a>>,
         scope: &mut Scope<'a>,
     ) -> Typed<'a> {
@@ -561,7 +535,7 @@ impl<'a> Follow<'a> {
         if function.body.iter().any(stores) {
             Self::forget(scope);
         }
-        let ty = function.ret_type.as_ref().filter(|_| !far);
+        let ty = function.ret_type.as_ref().filter(|_| far.is_none());
         let ty = ty.map_or(Fact::Unknown, |ty| self.decls.typed_fact(ty));
         (found.map_or(Value::Open, |(value, _)| value), ty)
     }
@@ -574,7 +548,7 @@ impl<'a> Follow<'a> {
                     name, ann, value, ..
                 } => {
                     let (value, fact) = self.eval(value, scope);
-                    let ty = ann.as_ref().filter(|_| !self.far);
+                    let ty = ann.as_ref().filter(|_| self.far.is_none());
                     let ty = ty.map(|ty| self.decls.typed_fact(ty));
                     scope.insert(name, (value, ty.unwrap_or(fact)));
                 }
@@ -757,7 +731,7 @@ impl Decls {
             warned: &warned,
             functions,
             modules,
-            far: false,
+            far: None,
             lost: BTreeSet::new(),
             calls: 0,
             steps: 0,

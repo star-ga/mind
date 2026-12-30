@@ -185,7 +185,8 @@ fn a_result_and_a_store_take_only_that_record() {
 const BASE: &[(&str, &str)] = &[(
     "base",
     "pub struct Foo { pub a: i64, pub b: i64 }\npub type Held = Foo;\n\
-     pub fn read(v: array<Foo>) -> i64 { let r: Foo = v[0]; return r.a; }\n",
+     pub fn read(v: array<Foo>) -> i64 { let r: Foo = v[0]; return r.a; }\n\
+     pub fn hand_on(v: array<Foo>) -> i64 { return read(v); }\n",
 )];
 
 #[test]
@@ -195,6 +196,7 @@ fn a_holder_of_another_record_is_refused_through_a_module() {
     let right = "let v: array<base.Foo> = [base.Foo { a: 3, b: 4 }];";
     for (name, call) in [
         ("call", "return base.read(v);"),
+        ("call_of_a_call", "return base.hand_on(v);"),
         ("alias", "let w: array<base.Held> = v; return base.read(w);"),
     ] {
         let program = |v: &str| format!("import base;\n{bar}fn score() -> i64 {{ {v} {call} }}\n");
