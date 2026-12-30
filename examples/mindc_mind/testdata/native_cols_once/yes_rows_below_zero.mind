@@ -1,0 +1,72 @@
+// Rows -20 to -3 of a output that begins 25 rows further on.
+// The answer (372354) was calculated apart from the compiler.
+fn mix(p: i64, n: i64) -> i64 { let mut s: i64 = 7; let mut i: i64 = 0; while i < n { s = (s * 31 + __mind_load_i8(p + i)) % 1000003; i = i + 1; } return s; }
+fn draw(at: i64, tex: i64, tab: i64, n: i64, w: i64, v: i64, lim: i64, x0: i64, end: i64, cx: i64) -> i64 {
+    for x in 0..w {
+        let step: f64 = __mind_bits_to_f64(__mind_load_i64(tab + (x - x0) * 32 + 16)); let mut p: f64 = __mind_bits_to_f64(__mind_load_i64(tab + (x - x0) * 32 + 24));
+        let shade: f64 = 1.0 / (1.0 + (x as f64) * (0.05));
+        let y0: i64 = __mind_load_i64(tab + (x - x0) * 32); let y1: i64 = __mind_load_i64(tab + (x - x0) * 32 + 8); let base: i64 = (x & 3) * 3;
+        for y in (0 - 20)..(0 - 2) {
+            let k = (p as i64) % 64;
+            p += step;
+            let i = base + k * 12;
+            assert((i as u64) <= (765 as u64));
+            let s = tex + i;
+            
+            let o = ((y + 25) * w + x) * 3;
+            assert((o as u64) <= ((n - 3) as u64));
+            __mind_store_i8(at + o, ((__mind_load_i8(s) as f64) * shade) as i64); __mind_store_i8(at + o + 1, ((__mind_load_i8(s + 1) as f64) * shade) as i64); __mind_store_i8(at + o + 2, ((__mind_load_i8(s + 2) as f64) * shade) as i64);
+        }
+    }
+    return 0;
+}
+fn main() -> i64 {
+    let mem: i64 = __mind_alloc(5100); for i in 0..5100 { __mind_store_i8(mem + i, 0); }
+    let tex: i64 = __mind_alloc(1024); let tab: i64 = __mind_alloc(1280);
+    for i in 0..1024 { __mind_store_i8(tex + i, i * 7 % 251); }
+    for i in 0..40 { __mind_store_i64(tab + i * 32, i % 4); __mind_store_i64(tab + i * 32 + 8, 30 - i % 5); __mind_store_i64(tab + i * 32 + 16, __mind_f64_to_bits(0.37)); __mind_store_i64(tab + i * 32 + 24, __mind_f64_to_bits((i as f64) * 0.13)); }
+    __mind_store_i64(tab + 0, (0 - 20)); __mind_store_i64(tab + 8, (0 - 2)); __mind_store_i64(tab + 16, 4600336947366414254); __mind_store_i64(tab + 24, 0);
+    __mind_store_i64(tab + 32, (0 - 20)); __mind_store_i64(tab + 40, (0 - 2)); __mind_store_i64(tab + 48, 4600336947366414254); __mind_store_i64(tab + 56, 4593851763903000740);
+    __mind_store_i64(tab + 64, (0 - 20)); __mind_store_i64(tab + 72, (0 - 2)); __mind_store_i64(tab + 80, 4600336947366414254); __mind_store_i64(tab + 88, 4598355363530371236);
+    __mind_store_i64(tab + 96, (0 - 20)); __mind_store_i64(tab + 104, (0 - 2)); __mind_store_i64(tab + 112, 4600336947366414254); __mind_store_i64(tab + 120, 4600697235336603894);
+    __mind_store_i64(tab + 128, (0 - 20)); __mind_store_i64(tab + 136, (0 - 2)); __mind_store_i64(tab + 144, 4600336947366414254); __mind_store_i64(tab + 152, 4602858963157741732);
+    __mind_store_i64(tab + 160, (0 - 20)); __mind_store_i64(tab + 168, (0 - 2)); __mind_store_i64(tab + 176, 4600336947366414254); __mind_store_i64(tab + 184, 4604029899060858061);
+    __mind_store_i64(tab + 192, (0 - 20)); __mind_store_i64(tab + 200, (0 - 2)); __mind_store_i64(tab + 208, 4600336947366414254); __mind_store_i64(tab + 216, 4605200834963974390);
+    __mind_store_i64(tab + 224, (0 - 20)); __mind_store_i64(tab + 232, (0 - 2)); __mind_store_i64(tab + 240, 4600336947366414254); __mind_store_i64(tab + 248, 4606371770867090719);
+    __mind_store_i64(tab + 256, (0 - 20)); __mind_store_i64(tab + 264, (0 - 2)); __mind_store_i64(tab + 272, 4600336947366414254); __mind_store_i64(tab + 280, 4607362562785112228);
+    __mind_store_i64(tab + 288, (0 - 20)); __mind_store_i64(tab + 296, (0 - 2)); __mind_store_i64(tab + 304, 4600336947366414254); __mind_store_i64(tab + 312, 4607948030736670392);
+    __mind_store_i64(tab + 320, (0 - 20)); __mind_store_i64(tab + 328, (0 - 2)); __mind_store_i64(tab + 336, 4600336947366414254); __mind_store_i64(tab + 344, 4608533498688228557);
+    __mind_store_i64(tab + 352, (0 - 20)); __mind_store_i64(tab + 360, (0 - 2)); __mind_store_i64(tab + 368, 4600336947366414254); __mind_store_i64(tab + 376, 4609118966639786722);
+    __mind_store_i64(tab + 384, (0 - 20)); __mind_store_i64(tab + 392, (0 - 2)); __mind_store_i64(tab + 400, 4600336947366414254); __mind_store_i64(tab + 408, 4609704434591344886);
+    __mind_store_i64(tab + 416, (0 - 20)); __mind_store_i64(tab + 424, (0 - 2)); __mind_store_i64(tab + 432, 4600336947366414254); __mind_store_i64(tab + 440, 4610289902542903050);
+    __mind_store_i64(tab + 448, (0 - 20)); __mind_store_i64(tab + 456, (0 - 2)); __mind_store_i64(tab + 464, 4600336947366414254); __mind_store_i64(tab + 472, 4610875370494461215);
+    __mind_store_i64(tab + 480, (0 - 20)); __mind_store_i64(tab + 488, (0 - 2)); __mind_store_i64(tab + 496, 4600336947366414254); __mind_store_i64(tab + 504, 4611460838446019380);
+    __mind_store_i64(tab + 512, (0 - 20)); __mind_store_i64(tab + 520, (0 - 2)); __mind_store_i64(tab + 528, 4600336947366414254); __mind_store_i64(tab + 536, 4611866162412482724);
+    __mind_store_i64(tab + 544, (0 - 20)); __mind_store_i64(tab + 552, (0 - 2)); __mind_store_i64(tab + 560, 4600336947366414254); __mind_store_i64(tab + 568, 4612158896388261806);
+    __mind_store_i64(tab + 576, (0 - 20)); __mind_store_i64(tab + 584, (0 - 2)); __mind_store_i64(tab + 592, 4600336947366414254); __mind_store_i64(tab + 600, 4612451630364040888);
+    __mind_store_i64(tab + 608, (0 - 20)); __mind_store_i64(tab + 616, (0 - 2)); __mind_store_i64(tab + 624, 4600336947366414254); __mind_store_i64(tab + 632, 4612744364339819971);
+    __mind_store_i64(tab + 640, (0 - 20)); __mind_store_i64(tab + 648, (0 - 2)); __mind_store_i64(tab + 656, 4600336947366414254); __mind_store_i64(tab + 664, 4613037098315599053);
+    __mind_store_i64(tab + 672, (0 - 20)); __mind_store_i64(tab + 680, (0 - 2)); __mind_store_i64(tab + 688, 4600336947366414254); __mind_store_i64(tab + 696, 4613329832291378135);
+    __mind_store_i64(tab + 704, (0 - 20)); __mind_store_i64(tab + 712, (0 - 2)); __mind_store_i64(tab + 720, 4600336947366414254); __mind_store_i64(tab + 728, 4613622566267157218);
+    __mind_store_i64(tab + 736, (0 - 20)); __mind_store_i64(tab + 744, (0 - 2)); __mind_store_i64(tab + 752, 4600336947366414254); __mind_store_i64(tab + 760, 4613915300242936300);
+    __mind_store_i64(tab + 768, (0 - 20)); __mind_store_i64(tab + 776, (0 - 2)); __mind_store_i64(tab + 784, 4600336947366414254); __mind_store_i64(tab + 792, 4614208034218715382);
+    __mind_store_i64(tab + 800, (0 - 20)); __mind_store_i64(tab + 808, (0 - 2)); __mind_store_i64(tab + 816, 4600336947366414254); __mind_store_i64(tab + 824, 4614500768194494464);
+    __mind_store_i64(tab + 832, (0 - 20)); __mind_store_i64(tab + 840, (0 - 2)); __mind_store_i64(tab + 848, 4600336947366414254); __mind_store_i64(tab + 856, 4614793502170273546);
+    __mind_store_i64(tab + 864, (0 - 20)); __mind_store_i64(tab + 872, (0 - 2)); __mind_store_i64(tab + 880, 4600336947366414254); __mind_store_i64(tab + 888, 4615086236146052629);
+    __mind_store_i64(tab + 896, (0 - 20)); __mind_store_i64(tab + 904, (0 - 2)); __mind_store_i64(tab + 912, 4600336947366414254); __mind_store_i64(tab + 920, 4615378970121831711);
+    __mind_store_i64(tab + 928, (0 - 20)); __mind_store_i64(tab + 936, (0 - 2)); __mind_store_i64(tab + 944, 4600336947366414254); __mind_store_i64(tab + 952, 4615671704097610793);
+    __mind_store_i64(tab + 960, (0 - 20)); __mind_store_i64(tab + 968, (0 - 2)); __mind_store_i64(tab + 976, 4600336947366414254); __mind_store_i64(tab + 984, 4615964438073389876);
+    __mind_store_i64(tab + 992, (0 - 20)); __mind_store_i64(tab + 1000, (0 - 2)); __mind_store_i64(tab + 1008, 4600336947366414254); __mind_store_i64(tab + 1016, 4616223395051963679);
+    __mind_store_i64(tab + 1024, (0 - 20)); __mind_store_i64(tab + 1032, (0 - 2)); __mind_store_i64(tab + 1040, 4600336947366414254); __mind_store_i64(tab + 1048, 4616369762039853220);
+    __mind_store_i64(tab + 1056, (0 - 20)); __mind_store_i64(tab + 1064, (0 - 2)); __mind_store_i64(tab + 1072, 4600336947366414254); __mind_store_i64(tab + 1080, 4616516129027742761);
+    __mind_store_i64(tab + 1088, (0 - 20)); __mind_store_i64(tab + 1096, (0 - 2)); __mind_store_i64(tab + 1104, 4600336947366414254); __mind_store_i64(tab + 1112, 4616662496015632302);
+    __mind_store_i64(tab + 1120, (0 - 20)); __mind_store_i64(tab + 1128, (0 - 2)); __mind_store_i64(tab + 1136, 4600336947366414254); __mind_store_i64(tab + 1144, 4616808863003521843);
+    __mind_store_i64(tab + 1152, (0 - 20)); __mind_store_i64(tab + 1160, (0 - 2)); __mind_store_i64(tab + 1168, 4600336947366414254); __mind_store_i64(tab + 1176, 4616955229991411384);
+    __mind_store_i64(tab + 1184, (0 - 20)); __mind_store_i64(tab + 1192, (0 - 2)); __mind_store_i64(tab + 1200, 4600336947366414254); __mind_store_i64(tab + 1208, 4617101596979300926);
+    __mind_store_i64(tab + 1216, (0 - 20)); __mind_store_i64(tab + 1224, (0 - 2)); __mind_store_i64(tab + 1232, 4600336947366414254); __mind_store_i64(tab + 1240, 4617247963967190467);
+    __mind_store_i64(tab + 1248, (0 - 20)); __mind_store_i64(tab + 1256, (0 - 2)); __mind_store_i64(tab + 1264, 4600336947366414254); __mind_store_i64(tab + 1272, 4617394330955080008);
+    let z = draw(mem + 600, tex, tab, 3600, 40, 0, 0, 0, 40, 0);
+    let got = mix(mem, 5100); print(got);
+    if got != 372354 { return 1; }
+    return 0;
+}

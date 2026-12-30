@@ -12,7 +12,8 @@
 //      are not: `y >= 0` for each column, the first x in front of the pair, where w >= 0 stands already. A y below 0 has such a
 //      cell only right of the end of its row, so no such program loses the rule. A first value of x that is no number
 //      of the text keeps the test as it was.
-//   4. Of two limits of one name on one side the nearer one says both.
+//   4. Of two limits of one name on one side the nearer one says both. Only a largest value of 0 or more and a smallest one
+//      of 0 or less count here: the second reading takes the size of a name from these. Another limit stays.
 // Each test that is left out follows from those that stay. nb_opt_cols_check_once.mind derives that again.
 // PART RULE: intrinsics, std and other parts only.
 
@@ -74,7 +75,15 @@ pub fn nbcz_record(name: i64, upper: i64, n: i64) -> i64 {
     r
 }
 
-// The place in l of the nearest limit of the name on this side, or -1.
+// 1 iff the limit r is a largest value of 0 or more, or a smallest one of 0 or less.
+pub fn nbcz_holds_zero(r: i64) -> i64 {
+    if nbl_f(r, 1) == 1 {
+        return nbl_f(r, 2) >= 0;
+    }
+    nbl_f(r, 2) <= 0
+}
+
+// The place in l of the nearest limit of the name on this side that holds 0, or -1.
 pub fn nbcz_nearest(buf: i64, l: i64, name: i64, upper: i64) -> i64 {
     let mut at: i64 = 0 - 1;
     let mut o: i64 = 0;
@@ -82,7 +91,7 @@ pub fn nbcz_nearest(buf: i64, l: i64, name: i64, upper: i64) -> i64 {
     while i < nbsd_len(l) {
         let r: i64 = nbcz_limit(buf, nbsd_at(l, i));
         if r != 0 {
-            if nbsd_eq(buf, nbl_f(r, 0), name) * (1 - (nbl_f(r, 1) - upper) * (nbl_f(r, 1) - upper)) == 1 {
+            if nbsd_eq(buf, nbl_f(r, 0), name) * nbcz_holds_zero(r) * (1 - (nbl_f(r, 1) - upper) * (nbl_f(r, 1) - upper)) == 1 {
                 let v: i64 = nbl_f(r, 2);
                 if at < 0 {
                     at = i;
@@ -250,13 +259,7 @@ pub fn nbcz_first(cx: i64, t: i64, out: i64) -> i64 {
 pub fn nbcz_ahead(cx: i64, t: i64, r: i64) -> i64 {
     let buf: i64 = nbsd_g(cx, 0);
     if nbl_f(r, 1) == 0 {
-        if nbl_f(r, 2) > 0 {
-            return 0;
-        }
         return 1 - nbcz_put(buf, nbsd_g(cx, 21), t);
-    }
-    if nbl_f(r, 2) < 0 {
-        return 0;
     }
     let end: i64 = nbsd_inner(nbsd_g(cx, 7));
     if nbsd_is(end, ast_int_lit()) == 1 {
@@ -293,9 +296,6 @@ pub fn nbcz_by_count(cx: i64, r: i64) -> i64 {
     }
     let least: i64 = nbl_f(nbcz_limit(buf, nbsd_at(low, nbcz_nearest(buf, low, y, 0))), 2);
     let most: i64 = nbl_f(nbcz_limit(buf, nbsd_at(high, nbcz_nearest(buf, high, end, 1))), 2);
-    if least > 0 {
-        return 0;
-    }
     most - least >= 4096
 }
 
@@ -319,7 +319,12 @@ pub fn nbcz_once(cx: i64) -> i64 {
     i = 0;
     while i < nbsd_len(whole) {
         let t: i64 = nbsd_at(whole, i);
-        let r: i64 = nbcz_limit(buf, t);
+        let limit: i64 = nbcz_limit(buf, t);
+        let r: i64 = if limit == 0 {
+            0
+        } else {
+            limit * nbcz_holds_zero(limit)
+        };
         let mut stays: i64 = 1;
         if r != 0 {
             if nbcz_nearest(buf, whole, nbl_f(r, 0), nbl_f(r, 1)) != i {
