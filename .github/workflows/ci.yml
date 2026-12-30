@@ -1382,30 +1382,26 @@ jobs:
 
       - name: Native nested-binding scoping gate (self_host_native_shadow_scope_smoke.py)
         if: ${{ !cancelled() && matrix.part == 3 }}
-        # A `let` in an if/else block or while body that re-declares an outer `let`
-        # or parameter must get its own storage for that block, a break/continue
-        # must carry the outer binding (not a body shadow) out of the loop, and a
-        # range-for variable must stay scoped to its loop. stage1 is built from
-        # main.mind by the frozen pure-MIND seed; hand fixtures plus 200 generated
-        # programs (seed 1234, block depths 1-4, break/continue/return) are compiled
-        # by stage1, run, and compared with a lexically scoped Python model. A
-        # refusal passes only when the shadow-free twin is refused too, or when
-        # the self-host library shows the code generator alone builds it to the model's value
-        # (only the mic@3 note builder refused). stage1 must carry the
-        # scoped-nested-bindings mark the Rust bridge checks; --bridge also runs
-        # `mindc build --backend native` with that stage1 (the proven shadows are
-        # admitted and exit with the model's value) and with the embedded seed
-        # (unmarked: still refused, native.block_shadow / loop_body_shadow).
-        # A stage1 build plus ~400 compiles and ~180 bridge builds measured 635 s on
-        # a loaded 12-core host, so run_gate gets 1800 s instead of its 900 s default
-        # and the step's timeout-minutes is the binding limit.
-        timeout-minutes: 35
+        # A `let` that declares an outer name again has its own storage in its block: hand fixtures and 200 generated programs give the
+        # value of a lexically scoped model, by a stage1 of this tree and by `mindc build --backend native`; with the value rows.
         run: |
-          MINDC_SO=/tmp/libmindc_mind_self_host.so \
-          MINDC_BIN="$MINDC_REL/mindc" \
-            python3 scripts/run_gate.py --min-asserted 20 --timeout 1800 \
-              examples/mindc_mind/self_host_native_shadow_scope_smoke.py --bridge
-        working-directory: ${{ github.workspace }}
+          MINDC_SO=/tmp/libmindc_mind_self_host.so MINDC_BIN="$MINDC_REL/mindc" \
+            python3 scripts/run_gate.py --min-asserted 20 --timeout 1800 examples/mindc_mind/self_host_native_shadow_scope_smoke.py --bridge
+
+      - name: Rules for loops, 124 compilers in three shares (self_host_native_shadow_scope_smoke.py --shard)
+        if: ${{ !cancelled() && matrix.part == 1 }}
+        # Each program is right with and without the rules, and each planted fault turns its programs red.
+        run: |
+          fail=0
+          python3 scripts/run_gate.py --min-asserted 29 examples/mindc_mind/self_host_native_shadow_scope_smoke.py --shard 1/3 || fail=1
+          python3 scripts/run_gate.py --min-asserted 20 examples/mindc_mind/self_host_native_shadow_scope_smoke.py --shard 2/3 || fail=1
+          python3 scripts/run_gate.py --min-asserted 32 examples/mindc_mind/self_host_native_shadow_scope_smoke.py --shard 3/3 || fail=1
+          exit $fail
+
+      - name: Notes of the images of all programs (self_host_native_shadow_scope_smoke.py --notes)
+        if: ${{ !cancelled() && matrix.part == 11 }}
+        # The hash in each note is the one it says. The Rust reference is built one time for this step and the next.
+        run: python3 scripts/run_gate.py --min-asserted 6 examples/mindc_mind/self_host_native_shadow_scope_smoke.py --notes
 
       - name: Twin-emitter mic@3 differential fuzzer (mindfuzz_self_host.py)
         if: ${{ !cancelled() && matrix.part == 11 }}

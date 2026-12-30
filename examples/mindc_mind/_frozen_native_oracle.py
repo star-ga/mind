@@ -208,12 +208,12 @@ def trace_image(st, source: bytes, user_lo: int) -> bytes:
 
 def seeded_digests(root: pathlib.Path, wd: pathlib.Path, programs: list[bytes], jobs: int) -> list[bytes | None]:
     """The digests of the seeded reference, all programs in one process. A run that ends before each program has its answer raises."""
-    from _mindfuzz_twin_emit import _RUST_REF_FEATURES, _RUST_REF_TEST
+    from _mindfuzz_twin_emit import _RUST_REF_ENV, _RUST_REF_FEATURES, _RUST_REF_TEST
     with tempfile.TemporaryDirectory(dir=wd) as td:
         for i, src in enumerate(programs):
             pathlib.Path(td, f"{i}.mind").write_bytes(src)
         subprocess.run(["cargo", "test", "--features", _RUST_REF_FEATURES, "--test", _RUST_REF_TEST, "ref_notes_of_folder", "--", "--ignored"],
-                       cwd=root, env=dict(os.environ, MIND_REF_LIST_DIR=td, MIND_REF_LIST_JOBS=str(jobs)), capture_output=True, check=True)
+                       cwd=root, env=dict(_RUST_REF_ENV, MIND_REF_LIST_DIR=td, MIND_REF_LIST_JOBS=str(jobs)), capture_output=True, check=True)
         notes = [pathlib.Path(td, f"{i}.note").read_text() for i in range(len(programs))]
     return [None if n == "none" else bytes.fromhex(n) for n in notes]
 

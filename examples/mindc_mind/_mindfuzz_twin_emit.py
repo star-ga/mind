@@ -22,6 +22,8 @@ from _mindfuzz_strlit import (  # noqa: E402
 
 _RUST_REF_TEST = "_ref_mic3_dump"
 _RUST_REF_FEATURES = "std-surface cross-module-imports"
+# The reference answers 5.5 times faster so (eight programs: 42.7 s and 7.7 s), and the notes are the same. One value for all callers: they share the build.
+_RUST_REF_ENV = {"CARGO_PROFILE_DEV_OPT_LEVEL": "1", **os.environ}
 
 
 # ---------------------------------------------------------------------------
@@ -190,7 +192,7 @@ class RustRef:
                 proc = subprocess.run(
                     ["cargo", "test", "--features", _RUST_REF_FEATURES, "--test", _RUST_REF_TEST,
                      "--no-run", "--message-format=json-render-diagnostics"],
-                    cwd=str(self.repo), capture_output=True, text=True)
+                    cwd=str(self.repo), env=_RUST_REF_ENV, capture_output=True, text=True)
                 built = [m["executable"] for m in map(json.loads, proc.stdout.splitlines())
                          if m.get("executable") and m["target"]["name"] == _RUST_REF_TEST]
                 if proc.returncode != 0 or len(built) != 1:
