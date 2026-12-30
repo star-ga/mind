@@ -347,16 +347,31 @@ def proof_right(clean, st, blind, wd: pathlib.Path, f: pathlib.Path, fn: str) ->
     return "; ".join(f"status {b[0]} for {a[0]}" if a[0] != b[0] else "other output" for a, b in zip(want, free) if alone and a != b)
 
 
-def check_loops(wd) -> int:
-    """Each program of LOOP_FOLDERS is right, each planted fault of testdata/LOOPS.tsv turns its programs red, and the proof alone sees each fault in the final code."""
-    fails, plants, made = 0, [[c.replace("\\n", "\n") for c in row] for row in rows_of("LOOPS")], {}
+# The folders in shares of about equal work, each folder in one share. A share makes the compilers that its folders need: the ones for all folders (`on`, `1`, `2`) stand in more than one.
+LOOP_SHARES = (("native_row_test", "native_loop_turn", "native_cols_once"), ("native_loop_fill", "native_loop_ahead", "native_masked_copy"), ("native_loop_keep", "native_print", "native_stop"))
+
+
+def loop_share(shard: str) -> tuple:
+    """The folders of share K/N of LOOP_SHARES; 1/1 is all of them. ValueError for another share, or when a folder is not in exactly one."""
+    k, n = map(int, shard.split("/"))
+    shares = (tuple(LOOP_FOLDERS),) if n == 1 else LOOP_SHARES
+    if n != len(shares) or not 1 <= k <= n or sorted(f for s in shares for f in s) != sorted(LOOP_FOLDERS):
+        raise ValueError(f"no share {shard} of the loop folders: {len(LOOP_SHARES)} shares, each folder in one")
+    return shares[k - 1]
+
+
+def check_loops(wd, shard: str = "1/1", jobs: int = 4) -> int:
+    """Each program of LOOP_FOLDERS is right, each planted fault of testdata/LOOPS.tsv turns its programs red, and the proof alone sees each fault in the final code. `shard`: loop_share."""
+    folders, fails, plants, made = loop_share(shard), 0, [[c.replace("\\n", "\n") for c in row] for row in rows_of("LOOPS")], {}
     faults, proofs = ({r[1] for r in plants} - {"all", "off", "blind", *w} for w in ((), ("1", "2")))
     for folder, who, old, new, _ in plants:
         for name in {"all": ["on", *faults, *(f"{w} blind" for w in proofs), *(f"{d} off" for d in LOOP_FOLDERS)], "off": [f"{folder} off"], "blind": [f"{w} blind" for w in proofs if any(r[:2] == [folder, w] for r in plants)]}.get(who, [who, f"{who} blind"] if who in proofs else [who]):
             made.setdefault(name, []).append((old, new))
-    with cf.ThreadPoolExecutor(3) as pool:
+    used = {r[1] for r in plants if r[0] in folders}
+    made = {who: c for who, c in made.items() if who == "on" or who.removesuffix(" off") in folders or who.removesuffix(" blind") in used}
+    with cf.ThreadPoolExecutor(jobs) as pool:
         made = {who: pool.submit(block_compiler, wd, f"loops {who}", *changes) for who, changes in made.items()}
-        for folder, least in LOOP_FOLDERS.items():
+        for folder, least in ((f, LOOP_FOLDERS[f]) for f in folders):
             files, off = sorted((_DATA / folder).glob("*.mind")), made[f"{folder} off"].result()
             for who in ["on", *dict.fromkeys(r[1] for r in plants if r[0] == folder and r[1] in faults)]:
                 red = [n for r in plants if r[:2] == [folder, who] for n in r[4].split()]
