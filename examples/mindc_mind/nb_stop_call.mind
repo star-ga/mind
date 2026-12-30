@@ -18,7 +18,9 @@
 // packed. On a no the block stands there as before, and `opt.dropped call NAME PLACE` says it; PLACE is the first byte of the
 // block in the function. nbzc_meets reads the finished image: the jump of each place comes to all bytes of the routine of its
 // block, and the address and the length lead to the rest of the line that the block had. The emitter counts the stops that it
-// makes (nb_made.mind), and the step has to find as many. On a no there is no image: `opt.stop.call`.
+// makes (nb_made.mind), and the step has to find as many: on a no the image stays
+// as it is, and `opt.dropped call NAME` says it with the name of its first function. For a finished jump, address or length that is
+// wrong there is no image: `opt.stop.call`.
 //
 // The record w is in nb_stop_find.mind.
 // PART RULE: std, intrinsics and other parts only.
@@ -70,7 +72,9 @@ pub fn nbzs_image(w: i64, image: String, calls: i64, nc: i64, owner: i64, starts
     let _a: i64 = nbzs_s(w, 0, string_addr(image)) + nbzs_s(w, 1, n) + nbzs_s(w, 2, calls);
     let _b: i64 = nbzs_s(w, 3, nc) + nbzs_s(w, 4, owner) + nbzs_s(w, 5, starts);
     if nbzs_find(w) != nbzs_g(w, 14) {
-        return nbzs_refuse(w, image);
+        // Nothing is rewritten yet: the image stays as it is, and is right. The word names its first function.
+        let _t: i64 = nbdr_named(nbdr_call(), nbzs_g(w, 16), __mind_load_i64(nbzs_g(w, 17)));
+        return image;
     }
     if nbzs_choose(w) == 0 {
         return image;

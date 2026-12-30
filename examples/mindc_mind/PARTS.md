@@ -179,7 +179,8 @@ last function, one time. A place that is not right keeps its block (`opt.dropped
 programs are in `testdata/native_print`, the planted faults in `testdata/LOOPS.tsv`.
 
 The calls of an image are counted and followed, at both levels. `nb_made.mind`: the emitters count the blocks of `print` and the
-stops that they make, and the steps count what became a call and what stands as it was; another sum is no image. Between the end of
+stops that they make, and a step counts what it sees before it turns the first one: for another number all blocks stay as they are
+(`opt.dropped call NAME`). Between the end of
 a function and the last step the distance of a call holds a mark: the place of the name of the function, or bytes of the block that
 stood there. `nb_call_check.mind` holds each row against its mark and follows each call of a routine of `print` from the mark
 (`opt.print.call`). `nb_call_walk.mind` reads the finished image by instructions: each call has a row and comes to the start of the

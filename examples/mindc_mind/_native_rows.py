@@ -308,7 +308,7 @@ def check_frame_block(wd) -> int:
 
 # The rules for loops: testdata/<folder>/*.mind -> the least count of programs. A program yes_* has another image without the rule of its folder, each other one the same, and refused_* has none. A first line `// args: ..` names the runs. The programs of LOOP_OTHER only have to give equal output: numbers in an address, an assert in
 # a callee, and a table that pays in a test build only.
-LOOP_FOLDERS, LOOP_OTHER = {"native_row_test": 58, "native_loop_fill": 42, "native_loop_keep": 48, "native_loop_ahead": 63, "native_masked_copy": 107, "native_loop_turn": 16, "native_print": 8, "native_stop": 3, "native_cols_once": 19}, ("yes_offset_", "yes_one_base", "call_assert", "no_light")
+LOOP_FOLDERS, LOOP_OTHER = {"native_row_test": 58, "native_loop_fill": 42, "native_loop_keep": 48, "native_loop_ahead": 63, "native_masked_copy": 107, "native_loop_turn": 16, "native_print": 8, "native_stop": 4, "native_cols_once": 19}, ("yes_offset_", "yes_one_base", "call_assert", "no_light")
 # The first bytes of a block that reads a table (nb_table_bytes.mind, nb_masked_copy_bytes.mind), and the programs that have it: no other one has.
 LOOP_BLOCKS = {"f20f2cc0f20f58c1418b0483": ("native_loop_ahead/yes_blocks_", "native_masked_copy/yes_beside_fill"), "56574983bb20010000007421660fefc0": ("native_masked_copy/yes_",)}
 
@@ -337,10 +337,13 @@ def loop_right(st, off, wd: pathlib.Path, f: pathlib.Path) -> bool:
 
 
 def proof_right(clean, st, blind, wd: pathlib.Path, f: pathlib.Path, fn: str) -> str:
-    """A fault in the final code: the proof alone gives fn back (fn `turn`: the check of the turned loop alone, each loop with the fault; `call`: the check of a place that prints or stops; `refused`: the one of its distance or its row, and there is no image) and that image is right. The answer is the other status or output that the fault gives without the proof (blind), or ""."""
+    """A fault in the final code: the proof alone gives fn back (fn `turn`: the check of the turned loop alone, each loop with the fault; `call`: the check of a place that prints or stops; `refused`: the one of its distance or its row, and there is no image; `kept`: a count, and all blocks stay) and that image is right. The answer is the other status or output that the fault gives without the proof (blind), or ""."""
     want, (_, said, back), free = loop_run(clean, _OFF, wd, f)[2], loop_run(st, _FULL, wd, f), loop_run(blind, _FULL, wd, f)[2]
-    keys = {"turn": [b"opt.dropped turn"], "call": [b"opt.dropped call"], "refused": [b"opt.print.call", b"opt.stop.call", b"opt.refused call"]}.get(fn, [f"opt.dropped home {fn}".encode()])
+    keys = {"turn": [b"opt.dropped turn"], "call": [b"opt.dropped call"], "kept": [b"opt.dropped call"], "refused": [b"opt.print.call", b"opt.stop.call", b"opt.refused call"]}.get(fn, [f"opt.dropped home {fn}".encode()])
+    said = [s for s in said if fn != "refused" or not s.startswith(b"opt.dropped ")]  # no image: that a check in front of it said no too is no matter
     alone = {next((k for k in keys if s == k or s.startswith(k + b" ")), s) for s in said} in [{k} for k in keys] and type(want) is type(free) is list and back == ("no image" if fn == "refused" else want)
+    if fn == "kept":
+        return "right, with the word" if alone else ""
     return "; ".join(f"status {b[0]} for {a[0]}" if a[0] != b[0] else "other output" for a, b in zip(want, free) if alone and a != b)
 
 

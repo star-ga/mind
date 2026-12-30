@@ -18,8 +18,8 @@
 //
 // THE CHECKS, for no proof sees the call. nbpc_site_ok reads the finished place again: a call, then `nop` up to the end of the
 // block, and the bytes behind it as they were. On a no the block stands there as before, which prints the same, and
-// `opt.dropped call NAME PLACE` says it. The emitter counts the blocks that it makes (nb_made.mind): as many are calls or stand as
-// before, and as many calls get a distance. Each call holds 4 bytes of the block that stood there until its distance comes, and
+// `opt.dropped call NAME PLACE` says it. The emitter counts the blocks that it makes (nb_made.mind): when the walk
+// comes to another number, the function keeps all its blocks, and `opt.dropped call NAME` says it. Each call holds 4 bytes of the block that stood there until its distance comes, and
 // nb_call_check.mind follows it from them, not from its row, to all bytes of a routine and a `ret`. Each call of a function
 // holds the place of the name in the same way, because its row moves here. On a no there is no image: `opt.print.call`.
 //
@@ -35,7 +35,6 @@ import nb_call_check;
 import nb_emit_core;
 import nb_made;
 import nb_opt_drop;
-import nb_opt_home_code;
 import nb_opt_moves;
 import nb_opt_pack;
 import nb_opt_pack_read;
@@ -60,24 +59,25 @@ pub fn nbpc_out(code: String, calls: i64, c0: i64, nc: i64, rod: i64, buf: i64, 
     let n: i64 = string_len(code);
     let _m: i64 = nbzr_mark(base, calls, c0, nc);
     let mut c: i64 = nc;
-    let mut left: i64 = 0;
     if nbpc_first(base, n) == 1 {
         let mut p: i64 = nbpc_reads(base, n);
-        left = nbpc_left(base, p);
+        if (rod != 0) as i64 * nbpr_is(p, 0) * (nbzm_get(rod, 0) != nbpc_seen(base, n)) as i64 == 1 {
+            let _t: i64 = nbdr_named(nbdr_call(), buf, node);
+            p = n;
+        }
         while p < n {
             let len: i64 = nbpc_step(base, n, p);
             if nbpc_kind(base, p) >= 0 {
                 let one: i64 = nbpc_place(base, n, p, nbpc_kind(base, p), calls + c * 24);
                 if one == 0 {
-                    let _t: i64 = nbdr_place(nbdr_call(), buf, node, p);
+                    let _d: i64 = nbdr_place(nbdr_call(), buf, node, p);
                 }
                 c = c + one;
-                left = left + 1 - one;
             }
             p = nbpk_next(p, len, n);
         }
     }
-    let _c: i64 = nbzm_end(rod, n, c - nc, left);
+    let _e: i64 = nbzm_end(rod, n);
     c
 }
 // 0 a text, 1 a number, by the first 8 bytes of a block; -1 none.
@@ -121,16 +121,13 @@ pub fn nbpc_reads(base: i64, n: i64) -> i64 {
     }
     n * (1 - nbpr_is(p, n))
 }
-// The count of the blocks in the first n bytes, without the lines behind the traps of an `assert`.
-pub fn nbpc_left(base: i64, n: i64) -> i64 {
+// The count of the blocks that the walk by instructions comes to, in a function that can be read to its end.
+pub fn nbpc_seen(base: i64, n: i64) -> i64 {
     let mut c: i64 = 0;
     let mut p: i64 = 0;
-    while p + 8 < n {
-        if nbpc_kind(base, p) >= 0 {
-            c = c + 1;
-        }
-        let trap: i64 = nbhd_trap(base, n, p);
-        p = p + trap + nbpr_is(trap, 0);
+    while p < n {
+        c = c + (nbpc_kind(base, p) >= 0) as i64;
+        p = nbpk_next(p, nbpc_step(base, n, p), n);
     }
     c
 }
@@ -242,7 +239,7 @@ pub fn nbpc_begin(n: i64, used: i64, kind: i64) -> i64 {
 }
 // Give each call of a routine its distance and take its row out of the table; the rows behind it move up, with their owners.
 // Returns the count of the rows that stay, or -1 when a call is not right. A refused module (state -1) keeps its rows.
-pub fn nbpc_link(image: String, calls: i64, nc: i64, owner: i64, starts: i64, rod: i64, state: i64) -> i64 {
+pub fn nbpc_link(image: String, calls: i64, nc: i64, owner: i64, starts: i64, state: i64) -> i64 {
     if state < 0 {
         return nc;
     }
@@ -276,7 +273,7 @@ pub fn nbpc_link(image: String, calls: i64, nc: i64, owner: i64, starts: i64, ro
     } else {
         stay
     };
-    if ok * nbzm_right(rod, nc - rows) * nbzr_calls(base, calls, rows, owner, starts) == 0 {
+    if ok * nbzr_calls(base, calls, rows, owner, starts) == 0 {
         return nbzr_say() - 1;
     }
     rows
