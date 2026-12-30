@@ -168,7 +168,9 @@ pub(super) fn refusals(
     file: Option<&str>,
 ) -> Vec<Diagnostic> {
     let mut found = Vec::new();
-    twice::check(&module.items, src, &mut found);
+    if forms.declares {
+        twice::check(&module.items, src, &mut found);
+    }
     // The file itself is a list of statements: a value there does nothing.
     let judged = forms.judged || module.items.iter().skip(1).any(only_a_value);
     if !judged && found.is_empty() {
