@@ -598,7 +598,7 @@ def _match(obs: Obs, case: Case, path: str) -> bool:
             message = ("implicit narrowing Scalar[i64] -> Scalar[i32] loses data "
                        f"for `{var}`; use an explicit `as Scalar[i32]` cast")
             lines = obs.note.splitlines()
-            return (obs.kind == "eval_error" and obs.exit_code == 0
+            return (obs.kind == "abort" and obs.exit_code == 1
                     and lines[:3] == ["Evaluation error: type error",
                          "[E2004] " + message, "error[type-check][E2004]: " + message])
         return False
@@ -659,11 +659,15 @@ def self_test() -> int:
         ("edge_i8_div_min", Obs("ran", 2, b"", "")),
     ]:
         checks.append((cid + "_eval_pin", _match(good_obs, cases[cid], "eval")))
-        checks.append((cid + "_wrong_eval", not _match(Obs("eval_error", 0, b"", "unrelated error"), cases[cid], "eval")))
+        checks.append((cid + "_wrong_eval", not _match(Obs("abort", 1, b"", "unrelated error"), cases[cid], "eval")))
     old_zero = Obs("eval_error", 0, b"", "Evaluation error: division by zero")
     checks.append(("old_zero_form", not _match(old_zero, cases["edge_i64_div_zero_helper"], "eval")))
     row = cases["edge_i32_div_min"]
-    checks.append(("unrelated_type_error", not _match(Obs("eval_error", 0, b"", "Evaluation error: type error\n[E2003] unsupported call"), row, "eval")))
+    checks.append(("unrelated_type_error", not _match(Obs("abort", 1, b"", "Evaluation error: type error\n[E2003] unsupported call"), row, "eval")))
+    said = "implicit narrowing Scalar[i64] -> Scalar[i32] loses data for `q`; use an explicit `as Scalar[i32]` cast"
+    narrow = Obs("abort", 1, b"", f"Evaluation error: type error\n[E2004] {said}\nerror[type-check][E2004]: {said}")
+    checks.append(("narrow_eval_pin", _match(narrow, row, "eval")))
+    checks.append(("narrow_with_status_0", not _match(replace(narrow, kind="eval_error", exit_code=0), row, "eval")))
     row = cases["reachable_div_in_import"]
     checks.append((row.cid, "a / b" in row.modules.get("helper.mind", "")
                    and "import helper;" in row.source and "imported_div(21, 3)" in row.source
