@@ -74,27 +74,24 @@ both parenthesised forms, and `mindc check --fix` writes the one that keeps the 
 word takes a value. Before, the literal was a statement of its own that no program reaches, so its value was lost
 without a word. Put `;` or a new line behind the word.
 
-A function with a result type gives a value at each end. One that can come to its end without a
-value is built, with the warning `no_value` at its closing brace, and a later release, from 0.11 on,
-refuses it. The text alone decides: `return`, `break`, an endless loop and a call that never comes
-back end a way. An `if` without `else`, a `while`, a `for`, a store and an expression with `;`
-behind it give no value. Such an end gives 0, or an empty value, or stops the program; behind a `;`
-the function still gives the value of that expression. `return;` in such a function has the same warning
-at the `return`. A call of a function in which no line gives a value is `E2001` in a place with a type: a
-`let` with a type, a result, an operand. A `let` without a type is built, gets 0, and the function
-that reads it has the warning `no_value`. Write `return <value>;` at the end. A function without a
-result type may give a value on one way only: a read of it has the warning `no_value`.
+A function with a result type gives a value at each end. One that can come to its end without a value is built, with the
+warning `no_value` at its closing brace, and a later release, from 0.11 on, refuses it. The text alone decides: `return`,
+`break`, an endless loop and a call that never comes back end a way. An `if` without `else`, a `while`, a `for`, a store and
+an expression with `;` behind it give no value. Such an end gives 0, or an empty value, or stops the program; behind a `;` the
+function still gives the value of that expression. `return;` in such a function has the same warning at the `return`. A call
+of a function in which no line gives a value is `E2001` in a place with a type: a `let` with a type, a result, an operand. A
+`let` without a type is built, gets 0, and the function that reads it has the warning `no_value`. Write `return <value>;` at
+the end. A function without a result type may give a value on one way only: a read of it has the warning `no_value`.
 
-A `return;` in a function with a result type gives that value too, whatever stands before it.
-The empty value of a `String` is `""`, of a list or a map one without elements, of an `Option` `None`,
-and of an `enum` its first variant. A record, a tuple and a fixed array have empty parts. A `Result`, a
-reference, an `enum` whose first variant has a payload and a type with such a part have no empty value.
-A function with such a result and an end without a value is built too, with the warning `no_value`. A run
-that comes to that end, or to a `return;`, stops the program as a false `assert` does: with the exit
-status 77 and a line that ends in ``the function `f` came to its end without a value``. `mindc test`
-fails with the same text. `E6009` is left for an end where the compiler can write no such stop. The
-native back end builds such an end where the result is `i64`, `bool` or `f64`, and refuses the rest by
-name: see [the native lane](native-closure-lane.md).
+A `return;` in a function with a result type gives that value too, whatever stands before it. The empty value of a `String` is
+`""`, of a list or a map one without elements, of an `Option` `None`, and of an `enum` its first variant. A record, a tuple
+and a fixed array have empty parts. A `Result`, a reference, an `enum` whose first variant has a payload and a type with such
+a part have no empty value. A function with such a result and an end without a value is built too, with the warning
+`no_value`. A run that comes to that end, or to a `return;`, stops the program as a false `assert` does: with the exit status
+77 and a line that ends in ``the function `f` came to its end without a value``. `mindc test` fails with that text; where a
+call that changes a list (`v.push(0);`) stands last on that way, the test goes on. `E6009` is left for an end where the
+compiler can write no such stop. The native back end builds such an end where the result is `i64`, `bool` or `f64`, and
+refuses the rest by name: see [the native lane](native-closure-lane.md).
 
 The class of a number is the class of its place: a variable, an argument, a result, a field, an
 element or a payload. `E2001` refuses a float where an integer or a `bool` is declared, whatever
