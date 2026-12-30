@@ -371,12 +371,15 @@ UNSUPPORTED_ALIAS_FIXTURES = [
     ("local_fixed_array_alias_refusal", "type Bytes = [i64; 2];\nfn main() -> i64 { return 0; }\n", None),
     ("local_malformed_alias_refusal", "type Broken = [i64;\nfn main() -> i64 { return 0; }\n", None),
     ("local_wide_integer_alias", "type Wide = i64;\nfn main() -> Wide { return 7; }\n", 7),
+    ("local_one_return_abi", "fn compute() -> i64 { return 7; }\nfn main() -> i64 { return compute(); }\n", 7),
+    # Two functions of one name with other types have no type record in the trace (sigr_record in
+    # nb_sig_record.mind), so there is no image. The host refuses each such pair before (E2720).
     (
         "local_duplicate_last_return_abi",
         "fn compute() -> f64 { return 1.5; }\n"
         "fn compute() -> i64 { return 7; }\n"
         "fn main() -> i64 { return compute(); }\n",
-        7,
+        None,
     ),
 ]
 
