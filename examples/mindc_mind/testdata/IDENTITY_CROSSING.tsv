@@ -1,0 +1,114 @@
+# What changed in the images of the native compiler up to release 0.10.9: the last run of the step "String identity" against the older seed.
+# From the seed of commit e52217f407d793a9afc4f2be10ffbab46579f6fb, sha256 00e9c2d9d5cab969b27afa3b936763949b2d211b50e965a406fd54cff05ec9cb
+# to the seed of release 0.10.9, sha256 aaedee314848e3e9bed51f5508627b952f8ef056dffcb0ae60c8261f8d5ad120. What changes after it is shown by the step itself (IDENTITY_REFERENCE.txt).
+# Both compilers got the same text of each program. The older one cannot read `pub import`: in the text of std the word `pub` was blank there, for both.
+# Programs tried: 1363. Built by both: 927. Built now, refused before: 271. Built now, where the older compiler crashed: 2.
+# Refused now, built before: 32 (31 with the key of their row; corpus/w3_shadowed_callee is refused at an earlier place than its row names). Refused by both: 131, each with a text that names more.
+# Of the 927 built by both no image has the same bytes, for one reason: the code at the start of an image reserves its memory in another way.
+# 824 of them end the same way with the same output. The other 103 stand here, one line each.
+# Columns: program (corpus/ and smoke/ are the rows of the request corpus and of the value shapes, the others are files of testdata), end before, end now,
+# cause. `output` and eight digits: the exit is the same and the SHA-256 of the output starts with them.
+# The two rows `review-1` and `review-2` have no program name: their cause stands in the review of the release.
+corpus/dyn_alloc_nonpositive	signal 4	70	a request without memory left stops with the exit 70; the older image stopped with a signal
+corpus/nw_u64_intr_param_cmp	2	1	the largest u64 is larger than 5: the comparison has no sign
+corpus/nw_u64_intr_ret_cmp	2	1	the largest u64 is larger than 5: the comparison has no sign
+corpus/r3_free_loop	signal 4	33	freed memory is used again: the older image came to the end of its memory and stopped with a signal
+corpus/w1_alloc_f64	signal 4	70	a request without memory left stops with the exit 70; the older image stopped with a signal
+corpus/w3_alloc_f64_bounded	signal 4	70	a request without memory left stops with the exit 70; the older image stopped with a signal
+native_alloc_bounded/afl_inc	signal 4	12	freed memory is used again: the older image came to the end of its memory and stopped with a signal
+native_alloc_bounded/big_increasing	signal 4	15	freed memory is used again: the older image came to the end of its memory and stopped with a signal
+native_alloc_bounded/bin_fit_search	signal 4	70	a request without memory left stops with the exit 70; the older image stopped with a signal
+native_alloc_bounded/grow8	signal 4	70	a request without memory left stops with the exit 70; the older image stopped with a signal
+native_alloc_bounded/interleaved_growth	signal 4	70	a request without memory left stops with the exit 70; the older image stopped with a signal
+native_alloc_bounded/oom_exit	signal 4	70	a request without memory left stops with the exit 70; the older image stopped with a signal
+native_alloc_bounded/r18_free_loop	signal 4	33	freed memory is used again: the older image came to the end of its memory and stopped with a signal
+native_alloc_bounded/realloc_free_neighbour	signal 4	70	a request without memory left stops with the exit 70; the older image stopped with a signal
+native_alloc_bounded/ret0_b_array	signal 4	70	a request without memory left stops with the exit 70; the older image stopped with a signal
+native_alloc_bounded/ret0_b_big	signal 4	70	a request without memory left stops with the exit 70; the older image stopped with a signal
+native_alloc_bounded/ret0_b_field	signal 4	70	a request without memory left stops with the exit 70; the older image stopped with a signal
+native_alloc_bounded/ret0_b_struct	signal 4	70	a request without memory left stops with the exit 70; the older image stopped with a signal
+native_alloc_bounded/vec_grow	signal 4	7	freed memory is used again: the older image came to the end of its memory and stopped with a signal
+native_alloc_default/after_early_return	signal 4	33	freed memory is used again: the older image came to the end of its memory and stopped with a signal
+native_alloc_default/argv_free_loop	signal 4	31	freed memory is used again: the older image came to the end of its memory and stopped with a signal
+native_alloc_default/arm_array_lit	signal 4	33	freed memory is used again: the older image came to the end of its memory and stopped with a signal
+native_alloc_default/arm_assign	signal 4	33	freed memory is used again: the older image came to the end of its memory and stopped with a signal
+native_alloc_default/arm_binop	signal 4	33	freed memory is used again: the older image came to the end of its memory and stopped with a signal
+native_alloc_default/arm_call_arg	signal 4	33	freed memory is used again: the older image came to the end of its memory and stopped with a signal
+native_alloc_default/arm_cast	signal 4	33	freed memory is used again: the older image came to the end of its memory and stopped with a signal
+native_alloc_default/arm_enum_ctor	signal 4	33	freed memory is used again: the older image came to the end of its memory and stopped with a signal
+native_alloc_default/arm_expr_stmt	signal 4	33	freed memory is used again: the older image came to the end of its memory and stopped with a signal
+native_alloc_default/arm_field	signal 4	33	freed memory is used again: the older image came to the end of its memory and stopped with a signal
+native_alloc_default/arm_field_assign	signal 4	33	freed memory is used again: the older image came to the end of its memory and stopped with a signal
+native_alloc_default/arm_for_body	signal 4	33	freed memory is used again: the older image came to the end of its memory and stopped with a signal
+native_alloc_default/arm_if_cond	signal 4	33	freed memory is used again: the older image came to the end of its memory and stopped with a signal
+native_alloc_default/arm_if_else	signal 4	33	freed memory is used again: the older image came to the end of its memory and stopped with a signal
+native_alloc_default/arm_if_then	signal 4	33	freed memory is used again: the older image came to the end of its memory and stopped with a signal
+native_alloc_default/arm_index	signal 4	33	freed memory is used again: the older image came to the end of its memory and stopped with a signal
+native_alloc_default/arm_index_assign	signal 4	33	freed memory is used again: the older image came to the end of its memory and stopped with a signal
+native_alloc_default/arm_let	signal 4	33	freed memory is used again: the older image came to the end of its memory and stopped with a signal
+native_alloc_default/arm_neg	signal 4	33	freed memory is used again: the older image came to the end of its memory and stopped with a signal
+native_alloc_default/arm_not	signal 4	33	freed memory is used again: the older image came to the end of its memory and stopped with a signal
+native_alloc_default/arm_paren	signal 4	33	freed memory is used again: the older image came to the end of its memory and stopped with a signal
+native_alloc_default/arm_return	signal 4	33	freed memory is used again: the older image came to the end of its memory and stopped with a signal
+native_alloc_default/arm_struct_lit	signal 4	33	freed memory is used again: the older image came to the end of its memory and stopped with a signal
+native_alloc_default/arm_value_if	signal 4	33	freed memory is used again: the older image came to the end of its memory and stopped with a signal
+native_alloc_default/arm_while_body	signal 4	33	freed memory is used again: the older image came to the end of its memory and stopped with a signal
+native_alloc_default/arm_while_cond	signal 4	33	freed memory is used again: the older image came to the end of its memory and stopped with a signal
+native_alloc_default/arm_while_cond_only	signal 4	33	freed memory is used again: the older image came to the end of its memory and stopped with a signal
+native_alloc_default/both_ways	signal 4	33	freed memory is used again: the older image came to the end of its memory and stopped with a signal
+native_alloc_default/calls1	signal 4	33	freed memory is used again: the older image came to the end of its memory and stopped with a signal
+native_alloc_default/calls2	signal 4	33	freed memory is used again: the older image came to the end of its memory and stopped with a signal
+native_alloc_default/calls3	signal 4	33	freed memory is used again: the older image came to the end of its memory and stopped with a signal
+native_alloc_default/closed_bump	signal 11	33	a free or a new size of an address that no allocation gave is ignored; the older image read memory without rights
+native_alloc_default/closed_list	signal 11	33	a free or a new size of an address that no allocation gave is ignored; the older image read memory without rights
+native_alloc_default/closed_ret0	signal 11	33	a free or a new size of an address that no allocation gave is ignored; the older image read memory without rights
+native_alloc_default/ctl_directive_late	signal 4	33	freed memory is used again: the older image came to the end of its memory and stopped with a signal
+native_alloc_default/dyn_free_loop	signal 4	33	freed memory is used again: the older image came to the end of its memory and stopped with a signal
+native_alloc_default/exhaust_live	signal 4	44	a user request without memory left gives 0 and the program goes on; the older image stopped with a signal
+native_alloc_default/grow_two_loops	signal 4	33	freed memory is used again: the older image came to the end of its memory and stopped with a signal
+native_alloc_default/grow_two_loops_calls	signal 4	33	freed memory is used again: the older image came to the end of its memory and stopped with a signal
+native_alloc_default/libc_first_exhaust	signal 4	44	a user request without memory left gives 0 and the program goes on; the older image stopped with a signal
+native_alloc_default/mutual_recursion	signal 4	33	freed memory is used again: the older image came to the end of its memory and stopped with a signal
+native_alloc_default/realloc_free_loop	signal 4	33	freed memory is used again: the older image came to the end of its memory and stopped with a signal
+native_alloc_default/realloc_growth	signal 4	33	freed memory is used again: the older image came to the end of its memory and stopped with a signal
+native_alloc_default/std_sha256_loop	signal 4	33	freed memory is used again: the older image came to the end of its memory and stopped with a signal
+native_avx2/group_acc88_neg	0	signal 4	a reserved bit in the start value of the group kernel stops the program; the older image ran it
+native_avx2/group_sum_k87only	0 output 80b67b11	0 output e360125c	the group kernel gives the bytes that the row of the program states; the older image gave others
+native_avx2/group_sum_k88only	0 output 14cbdc57	0 output 10b65e10	the group kernel gives the bytes that the row of the program states; the older image gave others
+native_avx2/group_sum_noprobe	0 output 5adf78f3	0 output 062c5cd3	the group kernel gives the bytes that the row of the program states; the older image gave others
+native_avx2/k3_bank	1	0	a bank with rows of four bytes: the older compiler does not know this mode and stores other numbers
+native_avx2/k3_bank_tight	1	0	a bank with rows of four bytes: the older compiler does not know this mode and stores other numbers
+native_libc_rows/c_result_width	1	42	the result of a foreign function has its declared 32 bits in the operation around the call
+native_loop_fill/no_narrow	0 output f5617474	0 output 492abd5f	a product of 8 bits wraps at 8 bits before it is widened
+native_loop_fill/yes_float_bits	0 output 2ccaf723	0 output ffbe3be0	an f64 keeps its bits, also a NaN with a payload and a load as its first operand
+native_loop_keep/yes_float_bits	0 output a8f1a05c	0 output 21e7cf80	an f64 keeps its bits, also a NaN with a payload and a load as its first operand
+native_lsra/home_again_full	102	43	a value that is written on more than one way, or read again in its block, has the value of the source; the older image read another register or slot
+native_lsra/home_again_off	102	43	a value that is written on more than one way, or read again in its block, has the value of the source; the older image read another register or slot
+native_lsra/result_marks_full	187	166	the mark of a function without a result type comes from its words, not from a comment beside the type
+native_lsra/result_marks_off	187	166	the mark of a function without a result type comes from its words, not from a comment beside the type
+native_lsra/value_net_sum_full	200	250	a value that is written on more than one way, or read again in its block, has the value of the source; the older image read another register or slot
+native_lsra/value_net_sum_off	200	250	a value that is written on more than one way, or read again in its block, has the value of the source; the older image read another register or slot
+native_record_rows/std_records	77	0	a list, a map and an argument change in place, so the old name sees the new element
+native_record_rows/text_read	signal 4	0	a text that is only read needs no memory of its own; the older image came to the end of its memory
+native_masked_copy/call_f64_bits	0 output 4ec53fa9	0 output 09ef96d9	an f64 keeps its bits, also a NaN with a payload and a load as its first operand
+native_masked_copy/no_counter_u16	0 output 6c4cec99	0 output 087f51e4	a counter with a written narrow type stays in its type
+native_masked_copy/no_counter_u8	0 output 6c4cec99	0 output 087f51e4	a counter with a written narrow type stays in its type
+smoke/a1_for_write_in_value_if	6	10	a loop in a value of an `if` keeps what its body writes, and `continue` in it goes to the next round; the older image lost the write or did not end
+smoke/a2_continue_in_value_if	99	9	a loop in a value of an `if` keeps what its body writes, and `continue` in it goes to the next round; the older image lost the write or did not end
+smoke/a3_nested_shadow	61	5	a loop in a value of an `if` keeps what its body writes, and `continue` in it goes to the next round; the older image lost the write or did not end
+smoke/for_both_continues	no end in 30 s	7	a loop in a value of an `if` keeps what its body writes, and `continue` in it goes to the next round; the older image lost the write or did not end
+smoke/for_compound_in_value	4	10	a loop in a value of an `if` keeps what its body writes, and `continue` in it goes to the next round; the older image lost the write or did not end
+smoke/for_continue_3deep	no end in 30 s	7	a loop in a value of an `if` keeps what its body writes, and `continue` in it goes to the next round; the older image lost the write or did not end
+smoke/for_continue_assign_else	no end in 30 s	1	a loop in a value of an `if` keeps what its body writes, and `continue` in it goes to the next round; the older image lost the write or did not end
+smoke/for_continue_in_arg	no end in 30 s	7	a loop in a value of an `if` keeps what its body writes, and `continue` in it goes to the next round; the older image lost the write or did not end
+smoke/for_continue_let_then	no end in 30 s	1	a loop in a value of an `if` keeps what its body writes, and `continue` in it goes to the next round; the older image lost the write or did not end
+smoke/for_continue_value_in_stmt_if	no end in 30 s	7	a loop in a value of an `if` keeps what its body writes, and `continue` in it goes to the next round; the older image lost the write or did not end
+smoke/for_end_written_in_value	99	6	a loop in a value of an `if` keeps what its body writes, and `continue` in it goes to the next round; the older image lost the write or did not end
+smoke/for_write_3deep	8	10	a loop in a value of an `if` keeps what its body writes, and `continue` in it goes to the next round; the older image lost the write or did not end
+smoke/for_writevar_addto_then	2	1	a loop in a value of an `if` keeps what its body writes, and `continue` in it goes to the next round; the older image lost the write or did not end
+smoke/forfor_continue_arg_else	no end in 30 s	1	a loop in a value of an `if` keeps what its body writes, and `continue` in it goes to the next round; the older image lost the write or did not end
+smoke/forfor_writevar_arg_else	2	1	a loop in a value of an `if` keeps what its body writes, and `continue` in it goes to the next round; the older image lost the write or did not end
+smoke/whilefor_continue_nest3_else	no end in 30 s	1	a loop in a value of an `if` keeps what its body writes, and `continue` in it goes to the next round; the older image lost the write or did not end
+smoke/whilefor_writevar_nest3_else	2	1	a loop in a value of an `if` keeps what its body writes, and `continue` in it goes to the next round; the older image lost the write or did not end
+review-1	output 28084abd	output b25c55a7	in the review of the release
+review-2	output ff6ce6c7	output 56dd8802	in the review of the release

@@ -1,10 +1,16 @@
 """Self-tests of the identity partition rules (`--identity-vs`): the merged partition and the allocator
 partition. The rules and their helpers stay in _selfhost_identity.py; these plants prove that each guard
-of a rule catches its break."""
+of a rule catches its break. At the end: the identity against the seed of the last release (`--identity-vs release`),
+its rule, and its controls on the programs of each run."""
 import ast
 import collections
 import hashlib
+import os
+import pathlib
+import re
 import struct
+import subprocess
+import tempfile
 
 
 def _prologue_elf() -> bytes:
@@ -289,3 +295,106 @@ def _literal_partition_selftest() -> bool:
     with contextlib.redirect_stdout(io.StringIO()):
         return (_partition_compare(free, [("p", a, a)], 0, 1, 0) == 2 and _partition_compare(free, [("p", a, b)], 0, 1, 0) == 1
                 and _partition_compare(lit, [("p", a, a)], 0, 1, 0) == 1)
+
+
+SEED_FILE = "examples/mindc_mind/testdata/selfhost_loop/stage1.elf"
+REFERENCE_FILE = "examples/mindc_mind/testdata/IDENTITY_REFERENCE.txt"
+CROSSING_FILE = "examples/mindc_mind/testdata/IDENTITY_CROSSING.tsv"
+RELEASE_FLOOR = (1362, 926)  # programs tried, programs that both compilers built and that were compared: the crossing. Only up.
+
+
+def _reference_rows(text: str) -> tuple[str, str, tuple[int, int]]:
+    """(commit, SHA-256 of its seed, the floors) of REFERENCE_FILE. A floor under RELEASE_FLOOR is an error."""
+    rows = [ln for ln in text.splitlines() if ln and not ln.startswith("#")]
+    named, floors = (re.fullmatch(p, r) for p, r in zip((r"([0-9a-f]{40}) ([0-9a-f]{64})", r"(\d+) (\d+)"), rows + ["", ""]))
+    if len(rows) != 2 or not named or not floors:
+        raise ValueError(f"{REFERENCE_FILE}: it holds one line `commit sha256` and one line `tried compared`")
+    floor = (int(floors[1]), int(floors[2]))
+    if floor[0] < RELEASE_FLOOR[0] or floor[1] < RELEASE_FLOOR[1]:
+        raise ValueError(f"{REFERENCE_FILE}: the floors {floor} are under {RELEASE_FLOOR}; a floor only goes up")
+    return named[1], named[2], floor
+
+
+def _is_image(got: tuple) -> bool:
+    return got[0] == 0 and got[1][:4] == b"\x7fELF"
+
+
+def _release_class_of(name: str, _text: str, ref: tuple, cand: tuple, facts: dict) -> tuple[str | None, str]:
+    """(class, why); None is a violation. The reference is the seed of the last release: each program is equal, or a row names
+    it. A row of testdata/native_lane_values/CODE_ROWS.tsv states the SHA-256 of another code, a row of a refusal its key, and a
+    row of a program that is built now its exit. An image at level full may have other bytes: its note is checked, and it runs equal."""
+    from _selfhost_identity import _KEY_NAME, _accepts_key, _no_note
+    if ref[0] < 0 or cand[0] < 0:
+        return None, f"crash ref={ref[0]} cand={cand[0]}"
+    if ref == cand and not _is_image(cand):
+        return "refusal equal", ""
+    if not _is_image(cand):
+        key = (_KEY_NAME.findall(cand[2].decode(errors="replace")) or [""])[0]
+        if cand[0] == 3 and cand[1] == b"" and _accepts_key(name, key, cand[2], facts["keys"].get(name, frozenset()), facts):
+            return ("refused by its row" if _is_image(ref) else "named refusal"), cand[2].decode(errors="replace").strip()
+        return None, f"{'an image' if _is_image(ref) else 'a refusal'} in the release, now rc={cand[0]} {key or cand[2][:60]!r}, and no row names it"
+    if not _is_image(ref):
+        return ("newly admitted", f"candidate image {len(cand[1])} B") if name in facts["admit"] else (None, "refused in the release, built now, and no row states its exit")
+    if name in facts["full"]:
+        why = facts["full"][name]
+        return (None, f"native_opt full note: {why}") if why else ("identical" if ref[1] == cand[1] else "native_opt full", "")
+    if ref[1] == cand[1]:
+        return "identical", ""
+    code, row = hashlib.sha256(_no_note(cand[1])).hexdigest(), facts["code_rows"].get(name)
+    return ("code by its row", code[:16]) if row and row[0] == code else (None, f"{len(ref[1])} -> {len(cand[1])} B, its code {code} has no row")
+
+
+def _release_partition(source: dict[str, str], pairs: list, facts: dict, floor: tuple[int, int], jobs: int, quiet: bool = False, runner=None) -> int:
+    """_merged_partition with the rule of the release. Red too: a program without a pair, or a count under its floor."""
+    from _selfhost_identity import _merged_partition
+    missing = sorted(set(source) - {name for name, *_ in pairs})
+    built = sum(_is_image(ref) and _is_image(cand) for _, ref, cand in pairs)
+    if not quiet:
+        print(f"RELEASE programs tried={len(pairs)} (floor {floor[0]}) built by both={built} (floor {floor[1]}) missing={missing}")
+    judged = _merged_partition(source, pairs, {**facts, "class_of": _release_class_of}, jobs, floor[1], quiet, runner)
+    return 1 if missing or len(pairs) < floor[0] or built < floor[1] else judged
+
+
+def _release_controls(source: dict[str, str], pairs: list, facts: dict, floor: tuple[int, int], seed: bytes, named) -> list[str]:
+    """The planted cases that did not end as they must, on the programs of this run. Nothing that differs ends 0; one changed byte, one
+    missing program and one new refusal end 1; and `named`, the check that the reference of this run passed, is red for one other byte."""
+    same = [(name, ref, ref) for name, ref, _ in pairs]
+    judge = lambda plant: _release_partition(source, plant, facts, floor, 1, True, lambda *_: (0, b""))  # noqa: E731
+    at = next(i for i, (name, ref, _) in enumerate(same) if _is_image(ref) and name not in facts["full"])
+    ref = same[at][1]
+    put = lambda cand: same[:at] + [(same[at][0], ref, cand)] + same[at + 1:]  # noqa: E731
+    byte = lambda data: data[:len(data) // 2] + bytes([data[len(data) // 2] ^ 1]) + data[len(data) // 2 + 1:]  # noqa: E731
+    refusal = b"error[native-lane]: the program is outside candidate native-lane-v1 (lane.planted.refusal) at line 1, column 1 of the composed user image.\n"
+    got = {"nothing differs": judge(same) == 0, "one changed byte": judge(put((0, byte(ref[1]), b""))) == 1,
+           "one missing program": judge(same[:at] + same[at + 1:]) == 1, "one new refusal": judge(put((3, b"", refusal))) == 1,
+           "a reference with one other byte": named(seed) and not named(byte(seed))}
+    print("\n".join(f"  {'PASS' if right else 'FAIL'}  control: {case}" for case, right in got.items()))
+    return [case for case, right in got.items() if not right]
+
+
+def release_identity(candidate: str | None, extra: list[tuple[str, str]]) -> int:
+    """The identity of `candidate` with the seed of the last release: what changed since that release. What changed up to it stands
+    in CROSSING_FILE. 0 = each program is equal or named by a row, 1 = a violation or a reference that is not the named seed."""
+    from _selfhost_identity import _REPO, _identity_pairs, _row_facts, core_limit_check, full_note_facts, full_note_selftest, run_image
+    jobs, (commit, digest, floor) = len(os.sched_getaffinity(0)), _reference_rows((_REPO / REFERENCE_FILE).read_text())
+    shown = subprocess.run(["git", "show", f"{commit}:{SEED_FILE}"], cwd=_REPO, capture_output=True)
+    named = lambda data: hashlib.sha256(data).hexdigest() == digest  # noqa: E731
+    if shown.returncode or not named(shown.stdout):
+        print(f"FAIL  the reference: the seed of {commit} is not in this checkout or is not {digest}: {shown.stderr.decode(errors='replace').strip()[:200]}")
+        return 1
+    print(f"REFERENCE seed of {commit}, sha256={digest}. This step shows what changed since release 0.10.9; what changed up to it stands in {CROSSING_FILE}")
+    if not candidate or not core_limit_check(run_image):
+        return print("FAIL  --identity-vs release needs --compiler ELF and a core limit") or 1
+    with tempfile.TemporaryDirectory() as td:
+        reference = pathlib.Path(td, "release_seed.elf")
+        reference.write_bytes(shown.stdout)
+        reference.chmod(0o755)
+        programs, std, pairs, compile_cand = _identity_pairs(str(reference), candidate, extra, _REPO, jobs, False)
+    source, facts = dict(programs), _row_facts(_REPO, dict(programs))
+    notes, types = full_note_facts(source, pairs, std, compile_cand, jobs)
+    stated = {name: [(want, None, args, None)] for name, (want, args) in facts["alloc"].items()}
+    facts |= {"full": notes, "admit": {**stated, **facts["admit"]}}
+    if not full_note_selftest() or not types[1] or not types[2] or not _merged_selftest():
+        print("FAIL  the note rule or the partition missed a planted break, or no image at level full was compared")
+        return 1
+    return 1 if _release_controls(source, pairs, facts, floor, shown.stdout, named) else _release_partition(source, pairs, facts, floor, jobs)
