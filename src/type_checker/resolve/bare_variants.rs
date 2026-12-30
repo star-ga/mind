@@ -224,7 +224,10 @@ pub(in crate::type_checker) fn explain(
             return report;
         }
     }
-    super::name_rules::explain(report, name, module)
+    let report = super::name_rules::explain(report, name, module);
+    #[cfg(feature = "cross-module-imports")]
+    let report = super::std_names::home::explain(report, name, module);
+    report
 }
 
 fn is_predeclared(name: &str) -> bool {
