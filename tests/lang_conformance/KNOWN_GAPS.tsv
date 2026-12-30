@@ -16,13 +16,12 @@ control/match_enum_unit	native-only-gap	lane.source.unbound
 control/match_int_literal	loose	check accepts
 control/match_nested_tuple	native-only-gap	lane.source.tuple
 control/match_payload_wild	native-only-gap	lane.call.unknown
-control/match_struct	native-only-gap	lane.type.named
+control/match_struct	native-only-gap	lane.source.block
 control/match_tuple	native-only-gap	lane.source.tuple
 control/match_wildcard	native-only-gap	lane.source.match
 control/neg_expr_no_semi	loose	check accepts
-control/neg_let_struct_pat	native-only-gap	lane.type.named
+control/neg_let_struct_pat	native-only-gap	lane.source.block
 control/neg_match_missing_comma	loose	check accepts
-control/return_bare	unkeyed-refusal	error[backend-native]: unsupported construct
 expressions/array_empty	native-only-gap	lane.source.array_element
 expressions/array_slice_range	loose	check accepts
 expressions/array_slice_step	conformance-gap	E1001
@@ -30,12 +29,10 @@ expressions/char_literal	loose	check accepts
 expressions/ew_add	unkeyed-refusal	error[backend-native]: `ew_add.mind` is not in the frozen native profile (out-of
 expressions/ew_mul	unkeyed-refusal	error[backend-native]: `ew_mul.mind` is not in the frozen native profile (out-of
 expressions/ew_sub	unkeyed-refusal	error[backend-native]: `ew_sub.mind` is not in the frozen native profile (out-of
-expressions/field_access	native-only-gap	lane.type.named
 expressions/float_plus	conformance-gap	E1001
 expressions/int_bad_empty_hex	conformance-gap	E1001 for E1005
 expressions/int_suffix_i64	loose	check accepts
 expressions/lambda_expr	conformance-gap	E1001
-expressions/op_float_mod	native-only-gap	lane.type.mismatch
 expressions/slice_ref	native-only-gap	lane.type.slice
 expressions/tensor_ctor_dtype	conformance-gap	E1001
 expressions/tensor_index	native-only-gap	lane.type.tensor
@@ -52,7 +49,6 @@ items/fn_function_type_param	conformance-gap	E1001
 items/fn_function_type_return	conformance-gap	E1001
 items/fn_keyword_ident	loose	check accepts
 items/module_block	native-only-gap	lane.source.top_level
-items/struct_basic	native-only-gap	lane.type.named
 items/struct_generic	conformance-gap	E1001
 items/trait_generic	conformance-gap	E1001
 items/trait_signature	native-only-gap	lane.source.top_level
@@ -111,7 +107,6 @@ types/array_nested_ok	native-only-gap	lane.source.array_element
 types/array_type_alias	native-only-gap	lane.source.top_level
 types/c_narrow_let	conformance-gap	E2004 for E2001
 types/cast_i64_i32	native-only-gap	lane.type.int_width
-types/const_array_ok	native-only-gap	lane.source.array_literal
 types/dyn_array	native-only-gap	lane.type.slice
 types/gap_generic_alias	conformance-gap	E1001
 types/neg_infer_conflict	conformance-gap	E2015 for E2001
@@ -124,22 +119,19 @@ types/neg_tensor_add_result	loose	check accepts
 types/neg_tensor_matmul_rank1	loose	check accepts
 types/neg_tensor_negative_dim	conformance-gap	E1001 for E3006
 types/neg_tensor_zero_dim	loose	check accepts
-types/option_none	native-only-gap	lane.source.unbound
-types/option_some	native-only-gap	lane.call.unknown
+types/option_some	native-only-gap	lane.source.method_call
 types/prim_f32	native-only-gap	lane.type.non_f64_float
 types/prim_i16_ext	native-only-gap	lane.type.int_width
 types/prim_i32	native-only-gap	lane.type.int_width
 types/prim_i8_ext	native-only-gap	lane.type.int_width
 types/prim_u16_ext	native-only-gap	lane.type.int_width
 types/prim_u8_ext	native-only-gap	lane.type.int_width
-types/result_err	native-only-gap	lane.call.unknown
-types/result_ok	native-only-gap	lane.call.unknown
+types/result_ok	native-only-gap	lane.source.method_call
 types/slice_mut	native-only-gap	lane.type.slice
 types/slice_read_literal	native-only-gap	lane.type.slice
 types/slice_return	native-only-gap	lane.type.slice
 types/tensor_canonical	native-only-gap	lane.type.tensor
 types/tensor_dtype_i64	native-only-gap	lane.type.tensor
 types/tensor_rank0_canon	native-only-gap	lane.type.tensor
-types/tuple_destructure	native-only-gap	lane.source.tuple
 types/tuple_return	native-only-gap	lane.type.tuple
 types/tuple_type	native-only-gap	lane.type.tuple

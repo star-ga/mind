@@ -9,21 +9,21 @@ verdict that the specification demands.
 
 | family | rows | valid rows | reject rows | rows as expected | valid rows accepted end to end | share |
 |---|---|---|---|---|---|---|
-| control | 38 | 27 | 11 | 16 | 9 | 33.3 % |
-| expressions | 68 | 61 | 7 | 47 | 46 | 75.4 % |
-| items | 49 | 34 | 15 | 29 | 18 | 52.9 % |
+| control | 38 | 27 | 11 | 17 | 10 | 37.0 % |
+| expressions | 68 | 61 | 7 | 49 | 48 | 78.7 % |
+| items | 49 | 34 | 15 | 30 | 19 | 55.9 % |
 | lexical | 79 | 37 | 42 | 38 | 29 | 78.4 % |
-| types | 63 | 37 | 26 | 25 | 10 | 27.0 % |
-| all | 297 | 196 | 101 | 155 | 112 | 57.1 % |
+| types | 63 | 37 | 26 | 29 | 14 | 37.8 % |
+| all | 297 | 196 | 101 | 163 | 120 | 61.2 % |
 
 ## Gaps by class
 
 | class | rows |
 |---|---|
 | conformance-gap | 42 |
-| native-only-gap | 54 |
+| native-only-gap | 47 |
 | loose | 39 |
-| unkeyed-refusal | 7 |
+| unkeyed-refusal | 6 |
 
 ### conformance-gap
 
@@ -87,20 +87,17 @@ verdict that the specification demands.
 | `control/match_enum_unit` | `lane.source.unbound` | grammar-syntax.ebnf:203-204 MatchExpression, 227-229 EnumDeclaration; types.md:279-281 (variant spellings) |
 | `control/match_nested_tuple` | `lane.source.tuple` | grammar-syntax.ebnf:120-121 (PatternList of Pattern) |
 | `control/match_payload_wild` | `lane.call.unknown` | grammar-syntax.ebnf:122 WildcardPattern, 203-204 MatchExpression; types.md:279-281 (variant pattern spellings) |
-| `control/match_struct` | `lane.type.named` | language.md Patterns and match (RecordPattern) |
+| `control/match_struct` | `lane.source.block` | language.md Patterns and match (RecordPattern) |
 | `control/match_tuple` | `lane.source.tuple` | grammar-syntax.ebnf:120 TuplePattern |
 | `control/match_wildcard` | `lane.source.match` | grammar-syntax.ebnf:122 WildcardPattern; errors.md:276 (first-match semantics) |
-| `control/neg_let_struct_pat` | `lane.type.named` | language.md Patterns and match (RecordPattern) |
+| `control/neg_let_struct_pat` | `lane.source.block` | language.md Patterns and match (RecordPattern) |
 | `expressions/array_empty` | `lane.source.array_element` | grammar-syntax.ebnf:194-195 (ArrayExpression may be empty); types.md:69-70 (exactly n elements, here none) |
-| `expressions/field_access` | `lane.type.named` | grammar-syntax.ebnf:48-51 (StructDeclaration), 170 (FieldAccessOperator) |
-| `expressions/op_float_mod` | `lane.type.mismatch` | language.md:43 (multiplicative `%`) |
 | `expressions/slice_ref` | `lane.type.slice` | types.md:339-344 (`&[T]` slice parameter) |
 | `expressions/tensor_index` | `lane.type.tensor` | grammar-syntax.ebnf:163 (IndexOperator); language.md:221 (index lowers to Index); ir.md:226-227 (scalar result, input dtype) |
 | `expressions/tuple_pair` | `lane.source.tuple` | grammar-syntax.ebnf:191 (TupleExpression) |
 | `expressions/tuple_single` | `lane.source.tuple` | grammar-syntax.ebnf:191 (TupleExpression comma required) |
 | `items/export_struct` | `lane.source.top_level` | grammar-syntax.ebnf:61 (Identifier) |
 | `items/module_block` | `lane.source.top_level` | grammar-syntax.ebnf:233 ModuleBlock; types.md:318-322 (transparent inline module blocks) |
-| `items/struct_basic` | `lane.type.named` | grammar-syntax.ebnf:48-51 (StructDeclaration, FieldList, Field) |
 | `items/trait_signature` | `lane.source.top_level` | grammar-syntax.ebnf:54-57 (TraitDeclaration, FunctionSignature) |
 | `items/type_alias` | `lane.source.top_level` | grammar-syntax.ebnf:39 (TypeDeclaration) |
 | `items/type_alias_tuple` | `lane.source.top_level` | grammar-syntax.ebnf:39,90 |
@@ -109,25 +106,21 @@ verdict that the specification demands.
 | `types/array_nested_ok` | `lane.source.array_element` | types.md:72-73 (each nested array literal satisfies its extent) |
 | `types/array_type_alias` | `lane.source.top_level` | grammar-syntax.ebnf:39 |
 | `types/cast_i64_i32` | `lane.type.int_width` | grammar-syntax.ebnf:257 AsCast (the value of the cast is not defined); types.md:210 (a literal takes its expected type) |
-| `types/const_array_ok` | `lane.source.array_literal` | types.md:67-70; grammar-syntax.ebnf:224 |
 | `types/dyn_array` | `lane.type.slice` | types.md:339-341 (an `array<T>` value MAY be passed to `&[T]`) |
-| `types/option_none` | `lane.source.unbound` | stdlib.md:50-51,121-124 |
-| `types/option_some` | `lane.call.unknown` | stdlib.md:50-51 (Option, Some), 121 (is_some), 123 (unwrap) |
+| `types/option_some` | `lane.source.method_call` | stdlib.md:50-51 (Option, Some), 121 (is_some), 123 (unwrap) |
 | `types/prim_f32` | `lane.type.non_f64_float` | grammar-syntax.ebnf:82; stdlib.md:49; types.md:210 (a literal takes its expected type) |
 | `types/prim_i16_ext` | `lane.type.int_width` | types.md:36 (MAY extend); errors.md:193-194 E2036 (names the narrow integer element types); types.md:210 (a literal takes its expected type) |
 | `types/prim_i32` | `lane.type.int_width` | grammar-syntax.ebnf:82 PrimitiveType; stdlib.md:48 (the signed integer types); types.md:210 (a literal takes its expected type) |
 | `types/prim_i8_ext` | `lane.type.int_width` | types.md:36 (MAY extend); errors.md:193-194 E2036 (names the narrow integer element types); types.md:210 (a literal takes its expected type) |
 | `types/prim_u16_ext` | `lane.type.int_width` | types.md:36 (MAY extend); errors.md:193-194 E2036 (names the narrow integer element types); types.md:210 (a literal takes its expected type) |
 | `types/prim_u8_ext` | `lane.type.int_width` | types.md:36 (MAY extend); errors.md:193-194 E2036 (names the narrow integer element types); types.md:210 (a literal takes its expected type) |
-| `types/result_err` | `lane.call.unknown` | stdlib.md:53-54,125-128 |
-| `types/result_ok` | `lane.call.unknown` | stdlib.md:53-54,125-128 |
+| `types/result_ok` | `lane.source.method_call` | stdlib.md:53-54,125-128 |
 | `types/slice_mut` | `lane.type.slice` | types.md:339-348,374-377 (`&mut [T]` takes an `array<T>` value or an array literal; `set`) |
 | `types/slice_read_literal` | `lane.type.slice` | types.md:339-344 (array literal to &[T], indexing) |
 | `types/slice_return` | `lane.type.slice` | types.md:339-344,360-361 (indexing, declared slice return) |
 | `types/tensor_canonical` | `lane.type.tensor` | grammar-syntax.ebnf:84-88 |
 | `types/tensor_dtype_i64` | `lane.type.tensor` | grammar-syntax.ebnf:85 DType |
 | `types/tensor_rank0_canon` | `lane.type.tensor` | grammar-syntax.ebnf:84-86 (TensorType with empty Shape); types.md:243-244 (a scalar has the empty shape) |
-| `types/tuple_destructure` | `lane.source.tuple` | grammar-syntax.ebnf:114-121 |
 | `types/tuple_return` | `lane.type.tuple` | types.md:29 (tuples); grammar-syntax.ebnf:90 TupleType |
 | `types/tuple_type` | `lane.type.tuple` | types.md:29 (tuples); grammar-syntax.ebnf:90 TupleType |
 
@@ -179,7 +172,6 @@ verdict that the specification demands.
 
 | row | measured key | specification reference |
 |---|---|---|
-| `control/return_bare` | `error[backend-native]: unsupported construct` | grammar-syntax.ebnf:126 [Expression] optional |
 | `expressions/ew_add` | `error[backend-native]: `ew_add.mind` is not in the frozen native profile (out-of` | language.md:45 (`.+`), 214-218 (tensor arithmetic: operands share a dtype, broadcast shape) |
 | `expressions/ew_mul` | `error[backend-native]: `ew_mul.mind` is not in the frozen native profile (out-of` | language.md:43 (`.*`), 214-218 (tensor arithmetic: operands share a dtype, broadcast shape) |
 | `expressions/ew_sub` | `error[backend-native]: `ew_sub.mind` is not in the frozen native profile (out-of` | language.md:45 (`.-`), 214-218 (tensor arithmetic: operands share a dtype, broadcast shape) |

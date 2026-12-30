@@ -9,19 +9,19 @@ no compile path uses yet. A row is as expected when it is not in the gap list.
 
 | family | rows | valid rows | reject rows | expected check verdict | expected verdict and code |
 |---|---|---|---|---|---|
-| control | 38 | 27 | 11 | 18 | 18 |
+| control | 38 | 27 | 11 | 19 | 19 |
 | expressions | 68 | 61 | 7 | 56 | 55 |
 | items | 49 | 34 | 15 | 34 | 34 |
 | lexical | 79 | 37 | 42 | 40 | 36 |
-| types | 63 | 37 | 26 | 36 | 23 |
-| all | 297 | 196 | 101 | 184 | 166 |
+| types | 63 | 37 | 26 | 37 | 24 |
+| all | 297 | 196 | 101 | 186 | 168 |
 
 ## Gaps by class
 
 | class | rows |
 |---|---|
 | accepts-forbidden | 76 |
-| refuses-defined | 37 |
+| refuses-defined | 35 |
 | other-code | 18 |
 | crash | 0 |
 
@@ -117,7 +117,6 @@ no compile path uses yet. A row is as expected when it is not in the gap list.
 | `control/match_enum_unit` | `ERROR: return type mismatch at span [204, 212)` |
 | `control/match_wildcard` | `ERROR: return type mismatch at span [83, 91)` |
 | `control/neg_let_struct_pat` | `ERROR: E2002 at span [79, 80)` |
-| `control/return_bare` | `ERROR: return type mismatch at span [13, 20)` |
 | `control/return_early` | `ERROR: return type mismatch at span [103, 114)` |
 | `control/return_value` | `ERROR: return type mismatch at span [60, 70)` |
 | `expressions/array_slice_step` | `ERROR: return type mismatch at span [52, 63)` |
@@ -145,7 +144,6 @@ no compile path uses yet. A row is as expected when it is not in the gap list.
 | `types/tensor_canonical` | `ERROR: return type mismatch at span [58, 66)` |
 | `types/tensor_dtype_i64` | `ERROR: return type mismatch at span [52, 60)` |
 | `types/tensor_rank0_canon` | `ERROR: return type mismatch at span [50, 58)` |
-| `types/tuple_destructure` | `ERROR: return type mismatch at span [48, 60)` |
 | `types/tuple_return` | `ERROR: return type mismatch at span [27, 40)` |
 
 ### other-code

@@ -18,7 +18,6 @@ control/neg_let_no_init	accepts-forbidden	check accepts
 control/neg_let_struct_pat	refuses-defined	ERROR: E2002 at span [79, 80)
 control/neg_match_missing_comma	accepts-forbidden	check accepts
 control/neg_while_no_block	accepts-forbidden	check accepts
-control/return_bare	refuses-defined	ERROR: return type mismatch at span [13, 20)
 control/return_early	refuses-defined	ERROR: return type mismatch at span [103, 114)
 control/return_value	refuses-defined	ERROR: return type mismatch at span [60, 70)
 expressions/array_card_mismatch	accepts-forbidden	check accepts
@@ -130,5 +129,4 @@ types/slice_return	refuses-defined	ERROR: return type mismatch at span [40, 49)
 types/tensor_canonical	refuses-defined	ERROR: return type mismatch at span [58, 66)
 types/tensor_dtype_i64	refuses-defined	ERROR: return type mismatch at span [52, 60)
 types/tensor_rank0_canon	refuses-defined	ERROR: return type mismatch at span [50, 58)
-types/tuple_destructure	refuses-defined	ERROR: return type mismatch at span [48, 60)
 types/tuple_return	refuses-defined	ERROR: return type mismatch at span [27, 40)
