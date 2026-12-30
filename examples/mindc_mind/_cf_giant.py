@@ -336,10 +336,9 @@ FLAT_CPU = 240  # CPU seconds per compile; every other case takes < 30 s
 
 def flat_budget_tokens() -> int:
     """User tokens the bounded compiler admits: the user budget while the std text of this tree fits its own
-    budget, else what the std text leaves of the whole-program budget (self_host_bounded_profile_smoke reads
-    the constants of nb_stack_budget.mind)."""
-    from _cf_harness import BLOB
-    from self_host_bounded_profile_smoke import stack_token_limit, std_token_budget
+    budget, else what the std text leaves of the whole-program budget (_cf_harness reads the
+    constants of nb_stack_budget.mind)."""
+    from _cf_harness import BLOB, stack_token_limit, std_token_budget
     std, most = std_token_budget(BLOB)
     if std <= most:
         return stack_token_limit()
@@ -355,7 +354,7 @@ def border_program(tokens: int) -> str:
 def border_cases():
     """(label, (source, expected), may_refuse, seeded): the last program that the token budget admits, and
     the same program with one token more, with the std text in front and without it."""
-    from self_host_bounded_profile_smoke import stack_token_limit
+    from _cf_harness import stack_token_limit
     out = []
     for seeded, name in ((True, "std text in front"), (False, "no std text in front")):
         top = stack_token_limit(6, seeded)  # `return` is the longest token

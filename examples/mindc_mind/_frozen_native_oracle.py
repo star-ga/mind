@@ -151,6 +151,16 @@ def note_of(elf: bytes) -> tuple[int, bytes]:
     raise ValueError("the image has no PT_NOTE")
 
 
+def equal_but_note(a: bytes, b: bytes) -> bool:
+    """Two images of one source by two entries of the compiler: each byte outside of the evidence note is equal."""
+    if len(a) != len(b) or a[:4] != b"\x7fELF":
+        return False
+    phoff, phnum = struct.unpack_from("<Q", b, 32)[0], struct.unpack_from("<H", b, 56)[0]
+    segments = [struct.unpack_from("<IIQQQQ", b, phoff + 56 * i) for i in range(phnum)]
+    (at, size), = [(s[2], s[5]) for s in segments if s[0] == 4]
+    return a[:at] + a[at + size:] == b[:at] + b[at + size:]
+
+
 def trace_verdict(note: tuple[int, bytes] | None, source: bytes, want: bytes | None) -> str:
     """`source` is the text that the compiler read, `want` the digest of the reference, None when it gives none for the text."""
     if note is None:

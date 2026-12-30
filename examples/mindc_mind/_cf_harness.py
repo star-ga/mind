@@ -1,7 +1,8 @@
 """Low-level helpers of self_host_native_cf_smoke.py: the stdin image, the
 frozen-seed compiler derivations, the native/MLIR runners, the exec retry, the
-verdict counter and the fixture header reader. Importing this module runs
-nothing; the gate script owns the sections and the rows."""
+verdict counter, the fixture header reader and the token budget of the bounded
+layouts, which self_host_bounded_profile_smoke.py reads too. Importing this
+module runs nothing; the gate script owns the sections and the rows."""
 
 import errno
 import hashlib
@@ -326,3 +327,63 @@ def case_rows() -> list[str]:
         rows += [f"{k}\t{label}" for label in labels]
     assert all(r.count("\t") == 1 and "\n" not in r for r in rows), "a case label holds a tab or a newline"
     return rows
+
+
+# ---- the token budget of the bounded layouts ----
+# The budget constants are read from the part that owns them (one source).
+STACK_PART = _HERE / "nb_stack_budget.mind"
+# The lexer's token rules (nb_lex_main.mind scan_one): blanks and `//` comments are
+# no token; an identifier, a number, a two-byte operator, a char literal and a
+# string literal are one token each; any other byte is one token.
+_TOKEN = re.compile(
+    rb"[ \t\r\n]+|//[^\n]*|([A-Za-z_][A-Za-z0-9_]*|0[xXoObB][0-9A-Fa-f_]+|[0-9][0-9_]*(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?"
+    rb"|->|==|<=|>=|!=|<<|>>|&&|\|\||'\\.'|'[^'\\]'|\"(?:\\.|[^\"\\])*\"|.)", re.S)
+
+
+def stack_consts() -> dict[str, int]:
+    """The constants of the token budget (nb_stack_budget.mind, the arena reserve of main.mind) by name."""
+    text = STACK_PART.read_text() + (_HERE / "main.mind").read_text()
+    return {name: int(re.search(rf"pub fn nb_{name}\(\) -> i64 \{{\n +(\d+)\n\}}", text).group(1))
+            for name in ("stack_tok_bytes", "stack_len_bytes", "stack_base", "user_tok_bytes", "std_tok_bytes",
+                         "arena_tok_bytes", "arena_reserve")}
+
+
+def token_stats(src: bytes) -> tuple[int, int]:
+    """(tokens incl. EOF, longest token in budget units: bytes, a string literal's / 8)."""
+    count, longest = 1, 0
+    for m in _TOKEN.finditer(src):
+        tok = m.group(1)
+        if tok is not None:
+            count += 1
+            longest = max(longest, len(tok) // 8 if tok[:1] == b'"' and len(tok) > 1 else len(tok))
+    return count, longest
+
+
+def std_share(layout=BOUNDED_LAYOUT) -> int:
+    """Stack bytes that a compiler of `layout` keeps for the std text in front (nb_std_stack_share)."""
+    return (layout[1] - stack_consts()["stack_base"]) // 20
+
+
+def std_token_budget(std: bytes) -> tuple[int, int]:
+    """(tokens of the std text, the most tokens that its own part of the bounded stack holds)."""
+    c = stack_consts()
+    count, longest = token_stats(std)
+    return count - 1, (std_share() - longest * c["stack_len_bytes"]) // c["std_tok_bytes"]
+
+
+def stack_budget(src: bytes, lo: int, layout=BOUNDED_LAYOUT) -> tuple[int, int]:
+    """(tokens, stack bytes nb_stack_short budgets for the std text src[:lo] and the user text src[lo:]):
+    the bound a row measures against."""
+    c = stack_consts()
+    count, longest = token_stats(src[lo:])
+    return token_stats(src)[0], (c["stack_base"] + std_share(layout) + count * c["user_tok_bytes"]
+                                 + longest * c["stack_len_bytes"])
+
+
+def stack_token_limit(longest: int = 8, std: bool = True, layout=BOUNDED_LAYOUT) -> int:
+    """Most user tokens (incl. EOF) that the stack of `layout` admits; std False: with no std text in front."""
+    c = stack_consts()
+    room = layout[1] - c["stack_base"] - longest * c["stack_len_bytes"]
+    if std:
+        return (room - std_share(layout)) // c["user_tok_bytes"]
+    return room // c["stack_tok_bytes"]

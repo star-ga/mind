@@ -118,9 +118,8 @@ _REPO = _HERE.parents[1]
 sys.path.insert(0, str(_HERE))
 import _cf_corpus as C  # noqa: E402
 import _cf_oracle as O  # noqa: E402
-from _native_rows import equal_but_note  # noqa: E402
+from _frozen_native_oracle import equal_but_note  # noqa: E402
 from _selfhost_sources import compiler_library  # noqa: E402
-from self_host_bounded_profile_smoke import std_token_budget  # noqa: E402
 from _cf_giant import (  # noqa: E402
     FLAT_CPU,
     REFUSE_ADDR,
@@ -153,6 +152,7 @@ from _cf_harness import (  # noqa: E402
     nice,
     run_bin,
     std_blob,
+    std_token_budget,
     v2_header,
     write_manifest,
     right,

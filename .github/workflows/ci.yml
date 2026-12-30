@@ -1188,16 +1188,16 @@ jobs:
 
       - name: Bounded native profile gate — seed + programs under RLIMIT_AS=2GiB (self_host_bounded_profile_smoke.py)
         if: ${{ !cancelled() && matrix.part == 6 }}
-        # The pinned bounded seed must (a) be what the frozen default seed emits
-        # for the v2 layout header, (b) reproduce itself stage1==stage2==stage3
-        # under a 2 GiB address-space cap, (c) compile and run the scalar
-        # evaluator harness under the cap, and (d) refuse over-cap allocation,
-        # stack overflow and malformed layouts fail-closed (incl. the fill_0..fill_4
-        # arena-cap boundary). 21 verdicts; the
-        # bridge leg needs $MINDC_BIN, so a missing binary is a red SKIP.
+        # The pinned bounded seed must (a) be what the frozen default seed emits for the v2
+        # layout header. Under a 2 GiB address-space cap (b) the compiler in its self-build layout
+        # builds itself two times to equal bytes and then emits the pinned bounded seed; (c) each limit
+        # of the self-build ends with the refusal that names it, and arena and stack have 10 percent
+        # free; the seed (d) compiles and runs the scalar evaluator harness, and (e) refuses over-cap
+        # allocation, stack overflow and malformed layouts fail-closed (incl. the fill_0..fill_4 arena-cap
+        # boundary). 32 verdicts; the bridge leg needs $MINDC_BIN: a missing binary is a red SKIP.
         run: |
           MINDC_BIN=$MINDC_REL/mindc \
-            python3 scripts/run_gate.py --min-asserted 21 examples/mindc_mind/self_host_bounded_profile_smoke.py
+            python3 scripts/run_gate.py --min-asserted 32 examples/mindc_mind/self_host_bounded_profile_smoke.py
         working-directory: ${{ github.workspace }}
 
       - name: Install qemu-user (the value-shape gate's Westmere / Haswell runner)

@@ -19,8 +19,9 @@ Checks, in order (each prints PASS/FAIL; any FAIL exits 1):
                stage2 with the user's layout header -> the pinned bounded seed
      budget    in both layouts a program at the end of the token budget builds and one
                behind it is refused by name (the stack rule: to the token); the count of
-               the compiler's own tokens is its lexer's, to the token; the gauge is red when
-               that source leaves less than 10 percent of the self-build budget free
+               the compiler's own tokens is its lexer's, to the token; the refusal of the self-build's
+               stack is seen in a test layout with more arena. The gauges print arena and stack, as tokens and
+               as bytes in use: red when one has less than 10 percent free, a warning line under 20
   5. consumer  under AS=2 GiB + CPU cap: minimal `return 42` and the 8-case
                scalar harness over 4 candidates (3 pass, 1 wrong answer refuses)
   6. refusals  address-space exhaustion -> exit 70 + diagnostic; the fill_0..fill_4
@@ -60,6 +61,7 @@ _HERE = pathlib.Path(__file__).parent.resolve()
 _REPO = _HERE.parents[1]
 sys.path.insert(0, str(_HERE))
 from self_host_loop_smoke import build_seed, is_static_elf  # noqa: E402
+from _cf_harness import stack_budget, stack_consts, stack_token_limit, std_token_budget, token_stats  # noqa: E402
 from _selfhost_alloc_rows import memory_ranges  # noqa: E402
 from _selfhost_sources import (BOUNDED_LAYOUT, DRIVER, SELF_BUILD_LAYOUT, compiler_feed, core_limit_argv, self_mode_image,  # noqa: E402
                                start_child)
@@ -206,11 +208,18 @@ def derive_from_default(stdin_v2: bytes) -> bytes:
 def loop(stdin_v1: bytes, td: pathlib.Path) -> tuple[bool, list[bytes], pathlib.Path]:
     """(the first three images are equal, [the default seed's image, stage1, stage2, the bounded compiler], stage2's file).
     The frozen default seed emits the compiler in the self-build layout; under the cap it builds itself two times,
-    then stage2 emits the compiler in the user's layout."""
+    then stage2 emits the compiler in the user's layout. The second self-build runs traced: the memory that it used has a gauge of its own."""
     stages = [derive_from_default(v2_header(SELF_BUILD_LAYOUT) + stdin_v1)]
     exe = write_exec(td, "self0.elf", stages[0])
     for k, layout in ((1, SELF_BUILD_LAYOUT), (2, SELF_BUILD_LAYOUT), (3, BOUNDED)):
-        rc, out, err, wall, rss = capped([str(exe)], self_mode_image(v2_header(layout) + stdin_v1, exe), cpu=SELF_CPU_CAP_S)
+        image, t0 = self_mode_image(v2_header(layout) + stdin_v1, exe), time.monotonic()
+        if k == 2:
+            used: dict[str, int] = {}
+            rc, out, err, _ = traced(exe, image, td, "self_build", used)
+            wall, rss = time.monotonic() - t0, resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss
+            gauge_row("gauge/used", "bytes that this self-build used", [(used.get(w) or size, size, w) for w, size in zip(("arena", "stack"), layout)])
+        else:
+            rc, out, err, wall, rss = capped([str(exe)], image, cpu=SELF_CPU_CAP_S)
         print(f"        stage{k}: rc={rc} {len(out)} B wall={wall:.1f}s "
               f"peak_child_rss={rss} KiB sha256={sha(out)[:16]}")
         if rc != 0 or not is_static_elf(out):
@@ -266,14 +275,6 @@ def bless(stdin_v1: bytes, combined: bytes) -> int:
     return 0
 
 # ---- stack-budget rows (--stack-rows) --------------------------------------
-# The budget constants are read from the part that owns them (one source).
-STACK_PART = _HERE / "nb_stack_budget.mind"
-# The lexer's token rules (nb_lex_main.mind scan_one): blanks and `//` comments are
-# no token; an identifier, a number, a two-byte operator, a char literal and a
-# string literal are one token each; any other byte is one token.
-_TOKEN = re.compile(
-    rb"[ \t\r\n]+|//[^\n]*|([A-Za-z_][A-Za-z0-9_]*|[0-9][0-9_]*(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?"
-    rb"|->|==|<=|>=|!=|<<|>>|&&|\|\||'\\.'|'[^'\\]'|\"(?:\\.|[^\"\\])*\"|.)", re.S)
 STACK_SLACK = 2000  # tokens kept between a row and the limit (the Python count is a model of the lexer)
 RECURSIVE_WALK = """\
 pub fn const_find_from(toks: Vec, buf: i64, pos: i64, nlo: i64, nhi: i64) -> i64 {
@@ -296,72 +297,37 @@ pub fn const_find_from(toks: Vec, buf: i64, pos: i64, nlo: i64, nhi: i64) -> i64
 """
 
 
-def stack_consts() -> dict[str, int]:
-    """The constants of the token budget (nb_stack_budget.mind, the arena reserve of main.mind) by name."""
-    text = STACK_PART.read_text() + (_HERE / "main.mind").read_text()
-    return {name: int(re.search(rf"pub fn nb_{name}\(\) -> i64 \{{\n +(\d+)\n\}}", text).group(1))
-            for name in ("stack_tok_bytes", "stack_len_bytes", "stack_base", "user_tok_bytes", "std_tok_bytes",
-                         "arena_tok_bytes", "arena_reserve")}
-
-
-def token_stats(src: bytes) -> tuple[int, int]:
-    """(tokens incl. EOF, longest token in budget units: bytes, a string literal's / 8)."""
-    count, longest = 1, 0
-    for m in _TOKEN.finditer(src):
-        tok = m.group(1)
-        if tok is not None:
-            count += 1
-            longest = max(longest, len(tok) // 8 if tok[:1] == b'"' and len(tok) > 1 else len(tok))
-    return count, longest
-
-
-def std_share(layout=BOUNDED) -> int:
-    """Stack bytes that a compiler of `layout` keeps for the std text in front (nb_std_stack_share)."""
-    return (layout[1] - stack_consts()["stack_base"]) // 20
-
-
-def std_token_budget(std: bytes) -> tuple[int, int]:
-    """(tokens of the std text, the most tokens that its own part of the bounded stack holds)."""
-    c = stack_consts()
-    count, longest = token_stats(std)
-    return count - 1, (std_share() - longest * c["stack_len_bytes"]) // c["std_tok_bytes"]
-
-
-def stack_budget(src: bytes, lo: int, layout=BOUNDED) -> tuple[int, int]:
-    """(tokens, stack bytes nb_stack_short budgets for the std text src[:lo] and the user text src[lo:]):
-    the bound a row measures against."""
-    c = stack_consts()
-    count, longest = token_stats(src[lo:])
-    return token_stats(src)[0], (c["stack_base"] + std_share(layout) + count * c["user_tok_bytes"]
-                                 + longest * c["stack_len_bytes"])
-
-
-def stack_token_limit(longest: int = 8, std: bool = True, layout=BOUNDED) -> int:
-    """Most user tokens (incl. EOF) that the stack of `layout` admits; std False: with no std text in front."""
-    c = stack_consts()
-    room = layout[1] - c["stack_base"] - longest * c["stack_len_bytes"]
-    if std:
-        return (room - std_share(layout)) // c["user_tok_bytes"]
-    return room // c["stack_tok_bytes"]
-
-
 ARENA_HEAD = 1 << 20  # above the arena bytes that the driver takes before the lexer, beside the source (measured: 240 to 270,352)
-GAUGE_FREE = 10  # percent of the token budget that the compiler's own source leaves free, at the least
+GAUGE_FREE, GAUGE_WARN = 10, 20  # percent of a limit that the self-build leaves free: less than the first is red, less than the second a warning line
+STACK_FIRST = (960 << 20, *SELF_BUILD_LAYOUT[1:])  # a test layout: the self-build's stack ends before this arena, so its refusal can be seen
+
+
+def token_limits(layout, src_bytes: int, longest: int, head: int = ARENA_HEAD) -> list[tuple[int, str]]:
+    """(most user tokens that a compiler of `layout` admits for a text of src_bytes, std text included, and the words of the
+    refusal behind it), of the stack rule, exact, and of the arena rule (nb_tokens_short; the text lies in the arena), which is
+    exact but for `head`: one token for each 512 bytes. Computed from the constants of this tree, so no number here has a date."""
+    c = stack_consts()
+    return [(stack_token_limit(longest, True, layout), "stack budget"),
+            ((layout[0] - c["arena_reserve"] - head - src_bytes) // c["arena_tok_bytes"], "memory (arena) budget")]
 
 
 def token_limit(layout, src_bytes: int, longest: int, head: int = ARENA_HEAD) -> tuple[int, str]:
-    """(most user tokens that a compiler of `layout` admits for a text of src_bytes, std text included, and the words of the
-    refusal behind it): the smaller of the stack rule, exact, and of the arena rule (nb_tokens_short; the text lies in the
-    arena), which is exact but for `head`: one token for each 512 bytes."""
-    c = stack_consts()
-    stack = stack_token_limit(longest, True, layout)
-    arena = (layout[0] - c["arena_reserve"] - head - src_bytes) // c["arena_tok_bytes"]
-    return (arena, "memory (arena) budget") if arena < stack else (stack, "stack budget")
+    """The limit that comes first."""
+    return min(token_limits(layout, src_bytes, longest, head), key=lambda limit: limit[0])
 
 
-def gauge(count: int, limit: int) -> bool:
-    """True while `count` tokens leave at least GAUGE_FREE percent of `limit` free."""
-    return count * 100 <= limit * (100 - GAUGE_FREE)
+def gauge(count: int, limit: int, free: int = GAUGE_FREE) -> bool:
+    """True while `count` leaves at least `free` percent of `limit` free."""
+    return count * 100 <= limit * (100 - free)
+
+
+def gauge_row(name: str, what: str, uses: list[tuple[int, int, str]]) -> None:
+    """One verdict for all uses (count, limit, words) of the self-build, each with its number, and a warning line for each that is near its end."""
+    said = "; ".join(f"{words}: {count} of {limit}, {100 - 100 * count / limit:.1f} percent free" for count, limit, words in uses)
+    report(all(gauge(count, limit) for count, limit, _ in uses), name, f"{what}: {said} (red under {GAUGE_FREE})")
+    for count, limit, words in uses:
+        if not gauge(count, limit, GAUGE_WARN):
+            print(f"  WARN  {name}: the {words} has less than {GAUGE_WARN} percent free")
 
 
 def budget_rows(builder: pathlib.Path, combined: bytes, user_lo: int, td: pathlib.Path) -> None:
@@ -383,6 +349,13 @@ def budget_rows(builder: pathlib.Path, combined: bytes, user_lo: int, td: pathli
         edge(f"budget/{name}/last", exe, last, "")
         first, words = token_limit(layout, user_lo + len(border_program(last)), 6, 0)
         edge(f"budget/{name}/refused", exe, first + 1, words)
+    # The arena ends the self-build first, so the refusal of its stack needs a layout with more arena.
+    rc, out, err, _, _ = capped([str(builder)], self_mode_image(v2_header(STACK_FIRST) + build_seed()[1], builder), cpu=SELF_CPU_CAP_S)
+    if rc != 0 or not is_static_elf(out):
+        raise RuntimeError(f"the compiler for the test layout: exit {rc}, {err[:200]!r}")
+    exe, last = write_exec(td, "stack_first.elf", out), stack_token_limit(6, True, SELF_BUILD_LAYOUT)
+    edge("budget/self-build-stack/last", exe, last, "")
+    edge("budget/self-build-stack/refused", exe, last + 1, "stack budget")
 
     # The count of token_stats is the lexer's: each half of the compiler's own source, filled with `;` items up to the exact
     # edge of the user's stack rule, stops behind the budget (at a bracket with no partner), and one item more at the budget.
@@ -401,22 +374,22 @@ def budget_rows(builder: pathlib.Path, combined: bytes, user_lo: int, td: pathli
         report(fill > 0 and said == [(3, 0, False), (3, 0, True)], f"budget/count/{name}-half",
                f"{have - 2} tokens of the source + {fill} `;`, then one more: (rc, bytes, a budget is named) {said}")
 
-    limit, words = token_limit(SELF_BUILD_LAYOUT, len(combined), longest)
-    report(gauge(count, limit), "gauge", f"the compiler's own source has {count} user tokens, the {words} of the self-build "
-           f"layout holds {limit}: {100 - 100 * count / limit:.1f} percent free (red under {GAUGE_FREE})")
+    gauge_row("gauge", "user tokens of the compiler's own source in the self-build layout",
+              [(count, limit, words) for limit, words in token_limits(SELF_BUILD_LAYOUT, len(combined), longest)])
     small, _ = token_limit(BOUNDED, len(combined), longest)
-    report(not gauge(count, small), "gauge/planted", f"the smaller stack of the user's layout ({small} tokens) turns the gauge red")
+    report([gauge(count, small), gauge(85, 100), gauge(85, 100, GAUGE_WARN)] == [False, True, False], "gauge/planted",
+           f"the smaller stack of the user's layout ({small} tokens) turns the gauge red, and 15 percent free gives the warning line alone")
 
 
-def traced(compiler: pathlib.Path, image: bytes, td: pathlib.Path, name: str):
+def traced(compiler: pathlib.Path, image: bytes, td: pathlib.Path, name: str, used: dict[str, int] | None = None):
     """Run `compiler` on `image` as a ptrace tracee under the AS/CPU caps. Returns
     (rc, stdout, stderr, high_water): high_water = stack top - the lowest non-zero
     word of the stack (zero-fill, never unmapped), read at the exit stop
-    or at a fatal signal stop."""
+    or at a fatal signal stop. `used` takes that as "stack", and as "arena" the end of the highest page of the arena that
+    the run touched (its last page, the allocator's own, left out)."""
     import array
     import ctypes
-    elf = compiler.read_bytes()[:4096]
-    va, size = memory_ranges(elf)[1]
+    (arena_at, arena), (va, size) = memory_ranges(compiler.read_bytes()[:4096])
     top = va + size
     inp, out, err = td / f"{name}.in", td / f"{name}.out", td / f"{name}.err"
     inp.write_bytes(image)
@@ -459,6 +432,12 @@ def traced(compiler: pathlib.Path, image: bytes, td: pathlib.Path, name: str):
             os.close(pm)
             os.close(mem)
 
+    def arena_end() -> int:
+        with open(f"/proc/{pid}/pagemap", "rb") as pm:
+            pm.seek((arena_at >> 12) * 8)
+            entries = array.array("Q", pm.read(((arena >> 12) - 1) * 8))
+        return next((k + 1 for k in range(len(entries) - 1, -1, -1) if entries[k] >> 62), 0) << 12
+
     hw, rc = None, None
     libc.ptrace(7, pid, None, None)  # PTRACE_CONT
     while True:
@@ -473,6 +452,8 @@ def traced(compiler: pathlib.Path, image: bytes, td: pathlib.Path, name: str):
         exit_stop = (status >> 16) == 6
         if (exit_stop or sig != 5) and hw is None:
             hw = high_water()
+            if used is not None:
+                used.update(arena=arena_end(), stack=hw)
         libc.ptrace(7, pid, None, ctypes.c_void_p(0 if exit_stop or sig == 5 else sig))
     child.returncode = rc  # reaped above: Popen's cleanup must not poll the pid again
     return rc, out.read_bytes(), err.read_bytes(), hw or 0
