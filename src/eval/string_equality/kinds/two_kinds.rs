@@ -327,4 +327,11 @@ impl Decls {
         let (kind, text) = said_later(what);
         self.report(refused(kind, span, text));
     }
+
+    /// A value `what` at a place of another type that 0.10.8 read rightly: this release warns, and
+    /// release 0.11 refuses it.
+    pub(in super::super) fn right_today(&self, what: &str, span: Span) {
+        let (text, code) = crate::diagnostics::judged(false, format!("expected {what}"), "E2001");
+        self.report(refused(RefusedKind::Said(code), span, text));
+    }
 }

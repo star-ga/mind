@@ -1,12 +1,14 @@
-# A constant does not change: each store in it, or in a part of it, is refused.
+# A constant does not change: a store in it, or in a part of it, is refused. A store into an element
+# of an array that 0.10.8 built with the value of the text has a warning and prints that value.
 # One section is one program, read by tests/program_rows_run.rs. `prints`: the numbers that the
 # program writes. `refused`: the code, and a part of the message that `mindc check` gives.
+# `right_..`: right in 0.10.8, so the value stays; `told_..`: its one warning.
 
-=== store | refused E2009 | is a constant, and a constant does not change
+=== store | prints 9
 const A: [i64; 3] = [1, 2, 3];
 fn main() -> i64 { A[0] = 9; print(A[0]); return 0; }
 
-=== compound | refused E2009 | is a constant, and a constant does not change
+=== compound | prints 2
 const A: [i64; 3] = [1, 2, 3];
 fn main() -> i64 { A[0] += 1; print(A[0]); return 0; }
 
@@ -14,7 +16,7 @@ fn main() -> i64 { A[0] += 1; print(A[0]); return 0; }
 const B: [[i64; 2]; 2] = [[1, 2], [3, 4]];
 fn main() -> i64 { B[0][1] = 9; print(B[0][1]); return 0; }
 
-=== float | refused E2009 | is a constant, and a constant does not change
+=== float | prints 9
 const F: [f64; 2] = [1.0, 2.0];
 fn main() -> i64 { F[0] = 9.0; print(F[0] as i64); return 0; }
 
@@ -53,7 +55,7 @@ fn main() -> i64 { M.insert(1, 9); print(M.get(1)); return 0; }
 const A: [i64; 3] = [1, 2, 3];
 fn main() -> i64 { fn h() -> i64 { A[0] = 9; return A[0]; } print(h()); return 0; }
 
-=== closure | refused E2009 | is a constant, and a constant does not change
+=== closure | prints 4
 const A: [i64; 3] = [1, 2, 3];
 fn main() -> i64 { let k: i64 = 0; let g = |k; x: i64| -> i64 { A[0] = x; A[0] + k }; print(g(4)); return 0; }
 
@@ -225,3 +227,211 @@ import b;
 fn main() -> i64 { b.M.insert(1, 4); print(b.M.get(1)); return 0; }
 --- b
 pub const M: map<i64, i64> = {1: 2};
+
+=== other_function | refused E2009 | is a constant, and a constant does not change
+const A: [i64; 3] = [1, 2, 3];
+fn g() -> i64 { return A[0]; }
+fn main() -> i64 { A[0] = 5; print(g()); return 0; }
+
+=== called_two_times | refused E2009 | is a constant, and a constant does not change
+const A: [i64; 3] = [1, 2, 3];
+fn f() -> i64 { A[0] += 5; return A[0]; }
+fn main() -> i64 { print(f()); print(f()); return 0; }
+
+=== called_in_a_loop | refused E2009 | is a constant, and a constant does not change
+const A: [i64; 3] = [1, 2, 3];
+fn f() -> i64 { A[0] = A[0] + 1; return A[0]; }
+fn main() -> i64 { for i in 0..3 { print(f()); } return 0; }
+
+=== calls_itself | refused E2009 | is a constant, and a constant does not change
+const A: [i64; 3] = [1, 2, 3];
+fn f(n: i64) -> i64 { A[0] += 1; if n > 0 { return f(n - 1); } return A[0]; }
+fn main() -> i64 { print(f(2)); return 0; }
+
+=== closure_behind_the_store | refused E2009 | is a constant, and a constant does not change
+const A: [i64; 3] = [1, 2, 3];
+fn main() -> i64 { A[0] = 5; let k: i64 = 1; let g = |k; x: i64| -> i64 { A[0] + x + k }; print(g(4)); return 0; }
+
+=== closure_called_two_times | refused E2009 | is a constant, and a constant does not change
+const A: [i64; 3] = [1, 2, 3];
+fn main() -> i64 { let k: i64 = 0; let g = |k; x: i64| -> i64 { A[0] += x; A[0] + k }; print(g(4)); print(g(4)); return 0; }
+
+=== store_before_the_read_in_a_loop | refused E2009 | is a constant, and a constant does not change
+const A: [i64; 3] = [1, 2, 3];
+fn main() -> i64 { for i in 0..2 { print(A[0]); A[0] = 7; } return 0; }
+
+=== one_branch | refused E2009 | is a constant, and a constant does not change
+const A: [i64; 3] = [1, 2, 3];
+fn main() -> i64 { if A[1] == 2 { A[0] = 5; } print(A[0]); return 0; }
+
+=== while_loop | refused E2009 | is a constant, and a constant does not change
+const A: [i64; 3] = [1, 2, 3];
+fn main() -> i64 { let mut i: i64 = 0; while i < 3 { A[i] += i; i = i + 1; } print(A[2]); return 0; }
+
+=== of_another_file | refused E2009 | is a constant, and a constant does not change
+import b;
+fn main() -> i64 { A[0] = 5; print(A[0]); return 0; }
+--- b
+pub const A: [i64; 3] = [1, 2, 3];
+
+=== right_store_store | prints 5
+const A: [i64; 3] = [1, 2, 3];
+fn value() -> i64 { A[0] = 5; return A[0]; }
+fn main() -> i64 { print(value()); return 0; }
+
+=== told_store_store | once value_change | is a constant, and a constant does not change
+const A: [i64; 3] = [1, 2, 3];
+fn value() -> i64 { A[0] = 5; return A[0]; }
+fn main() -> i64 { print(value()); return 0; }
+
+=== right_store_compound | prints 6
+const A: [i64; 3] = [1, 2, 3];
+fn value() -> i64 { A[0] += 5; return A[0]; }
+fn main() -> i64 { print(value()); return 0; }
+
+=== told_store_compound | once value_change | is a constant, and a constant does not change
+const A: [i64; 3] = [1, 2, 3];
+fn value() -> i64 { A[0] += 5; return A[0]; }
+fn main() -> i64 { print(value()); return 0; }
+
+=== right_store_in_a_called_function | prints 9
+const A: [i64; 2] = [1, 2];
+fn f() -> i64 { A[1] = 9; return A[1]; }
+fn value() -> i64 { return f(); }
+fn main() -> i64 { print(value()); return 0; }
+
+=== told_store_in_a_called_function | once value_change | is a constant, and a constant does not change
+const A: [i64; 2] = [1, 2];
+fn f() -> i64 { A[1] = 9; return A[1]; }
+fn value() -> i64 { return f(); }
+fn main() -> i64 { print(value()); return 0; }
+
+=== right_store_compound_two_calls_deep | prints 6
+const A: [i64; 3] = [1, 2, 3];
+fn f() -> i64 { A[0] += 5; return A[0]; }
+fn g() -> i64 { return f(); }
+fn value() -> i64 { return g(); }
+fn main() -> i64 { print(value()); return 0; }
+
+=== told_store_compound_two_calls_deep | once value_change | is a constant, and a constant does not change
+const A: [i64; 3] = [1, 2, 3];
+fn f() -> i64 { A[0] += 5; return A[0]; }
+fn g() -> i64 { return f(); }
+fn value() -> i64 { return g(); }
+fn main() -> i64 { print(value()); return 0; }
+
+=== right_store_called_two_times | prints 52
+const A: [i64; 3] = [1, 2, 3];
+fn f(c: i64) -> i64 { A[0] = 5; if c > 0 { return A[0]; } return A[1]; }
+fn value() -> i64 { return f(1) * 10 + f(0); }
+fn main() -> i64 { print(value()); return 0; }
+
+=== told_store_called_two_times | once value_change | is a constant, and a constant does not change
+const A: [i64; 3] = [1, 2, 3];
+fn f(c: i64) -> i64 { A[0] = 5; if c > 0 { return A[0]; } return A[1]; }
+fn value() -> i64 { return f(1) * 10 + f(0); }
+fn main() -> i64 { print(value()); return 0; }
+
+=== right_store_read_beside_the_store | prints 26
+const A: [i64; 3] = [1, 2, 3];
+fn f(c: i64) -> i64 { if c > 0 { return A[1]; } A[0] = 6; return A[0]; }
+fn value() -> i64 { return f(1) * 10 + f(0); }
+fn main() -> i64 { print(value()); return 0; }
+
+=== told_store_read_beside_the_store | once value_change | is a constant, and a constant does not change
+const A: [i64; 3] = [1, 2, 3];
+fn f(c: i64) -> i64 { if c > 0 { return A[1]; } A[0] = 6; return A[0]; }
+fn value() -> i64 { return f(1) * 10 + f(0); }
+fn main() -> i64 { print(value()); return 0; }
+
+=== right_store_before_and_after | prints 15
+const A: [i64; 3] = [1, 2, 3];
+fn value() -> i64 { let a = A[0]; A[0] = 5; return a * 10 + A[0]; }
+fn main() -> i64 { print(value()); return 0; }
+
+=== told_store_before_and_after | once value_change | is a constant, and a constant does not change
+const A: [i64; 3] = [1, 2, 3];
+fn value() -> i64 { let a = A[0]; A[0] = 5; return a * 10 + A[0]; }
+fn main() -> i64 { print(value()); return 0; }
+
+=== right_store_index_by_a_name | prints 127
+const A: [i64; 3] = [1, 2, 3];
+fn value() -> i64 { let k: i64 = 2; A[k] = 7; return A[0] * 100 + A[1] * 10 + A[2]; }
+fn main() -> i64 { print(value()); return 0; }
+
+=== told_store_index_by_a_name | once value_change | is a constant, and a constant does not change
+const A: [i64; 3] = [1, 2, 3];
+fn value() -> i64 { let k: i64 = 2; A[k] = 7; return A[0] * 100 + A[1] * 10 + A[2]; }
+fn main() -> i64 { print(value()); return 0; }
+
+=== right_store_read_in_a_loop | prints 10
+const A: [i64; 3] = [1, 2, 3];
+fn value() -> i64 { A[0] = 5; let mut i: i64 = 0; let mut t: i64 = 0; while i < 3 { t = t + A[i]; i = i + 1; } return t; }
+fn main() -> i64 { print(value()); return 0; }
+
+=== told_store_read_in_a_loop | once value_change | is a constant, and a constant does not change
+const A: [i64; 3] = [1, 2, 3];
+fn value() -> i64 { A[0] = 5; let mut i: i64 = 0; let mut t: i64 = 0; while i < 3 { t = t + A[i]; i = i + 1; } return t; }
+fn main() -> i64 { print(value()); return 0; }
+
+=== right_store_copy_before_the_store | prints 15
+const A: [i64; 3] = [1, 2, 3];
+fn value() -> i64 { let b = A; A[0] = 5; return b[0] * 10 + A[0]; }
+fn main() -> i64 { print(value()); return 0; }
+
+=== told_store_copy_before_the_store | once value_change | is a constant, and a constant does not change
+const A: [i64; 3] = [1, 2, 3];
+fn value() -> i64 { let b = A; A[0] = 5; return b[0] * 10 + A[0]; }
+fn main() -> i64 { print(value()); return 0; }
+
+=== right_store_given_to_a_function | prints 5
+const A: [i64; 3] = [1, 2, 3];
+fn g(v: [i64; 3]) -> i64 { return v[0]; }
+fn value() -> i64 { A[0] = 5; return g(A); }
+fn main() -> i64 { print(value()); return 0; }
+
+=== told_store_given_to_a_function | once value_change | is a constant, and a constant does not change
+const A: [i64; 3] = [1, 2, 3];
+fn g(v: [i64; 3]) -> i64 { return v[0]; }
+fn value() -> i64 { A[0] = 5; return g(A); }
+fn main() -> i64 { print(value()); return 0; }
+
+=== right_store_float | prints 9
+const A: [f64; 2] = [1.0, 2.0];
+fn value() -> i64 { A[0] = 9.0; return A[0] as i64; }
+fn main() -> i64 { print(value()); return 0; }
+
+=== told_store_float | once value_change | is a constant, and a constant does not change
+const A: [f64; 2] = [1.0, 2.0];
+fn value() -> i64 { A[0] = 9.0; return A[0] as i64; }
+fn main() -> i64 { print(value()); return 0; }
+
+=== right_store_small_integer | prints 202
+const A: [u8; 2] = [1, 2];
+fn value() -> i64 { A[0] = 200; return A[0] as i64 + A[1] as i64; }
+fn main() -> i64 { print(value()); return 0; }
+
+=== told_store_small_integer | once value_change | is a constant, and a constant does not change
+const A: [u8; 2] = [1, 2];
+fn value() -> i64 { A[0] = 200; return A[0] as i64 + A[1] as i64; }
+fn main() -> i64 { print(value()); return 0; }
+
+=== right_store_text | prints 2
+const A: [String; 2] = ["a", "b"];
+fn value() -> i64 { A[1] = "cd"; return string_len(A[1]); }
+fn main() -> i64 { print(value()); return 0; }
+
+=== told_store_text | once value_change | is a constant, and a constant does not change
+const A: [String; 2] = ["a", "b"];
+fn value() -> i64 { A[1] = "cd"; return string_len(A[1]); }
+fn main() -> i64 { print(value()); return 0; }
+
+=== right_store_without_a_type | prints 5
+const A = [1, 2, 3];
+fn value() -> i64 { A[0] = 5; return A[0]; }
+fn main() -> i64 { print(value()); return 0; }
+
+=== told_store_without_a_type | once value_change | is a constant, and a constant does not change
+const A = [1, 2, 3];
+fn value() -> i64 { A[0] = 5; return A[0]; }
+fn main() -> i64 { print(value()); return 0; }

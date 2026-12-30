@@ -72,3 +72,30 @@ fn main() -> i64 { let n: i64 = 4; let m: i64 = 2; let b: bool = both(n, m) & bo
 
 === warned | warned narrowing | read as `n != 0`
 fn main() -> i64 { let n: i64 = 4; let b: bool = n; if b { print(1); } return 0; }
+
+=== arms_on_two | refused E2001 | expected a pattern for an integer, and this is a `bool`
+fn f(n: i64) -> i64 { return match n { true => 5, false => 6 }; }
+fn main() -> i64 { print(f(2)); return 0; }
+
+=== arms_on_one_and_two | refused E2001 | expected a pattern for an integer, and this is a `bool`
+fn f(n: i64) -> i64 { return match n { true => 5, false => 6 }; }
+fn main() -> i64 { print(f(1)); print(f(2)); return 0; }
+
+=== arms_on_a_changed_name | refused E2001 | expected a pattern for an integer, and this is a `bool`
+fn f(n: i64) -> i64 { return match n { true => 5, false => 6 }; }
+fn main() -> i64 { let mut k: i64 = 1; k = 2; print(f(k)); return 0; }
+
+=== arms_on_a_second_name | refused E2001 | expected a pattern for an integer, and this is a `bool`
+fn f(n: i64) -> i64 { return match n { true => 5, false => 6 }; }
+fn main() -> i64 { let k: i64 = 1; if k > 0 { let k: i64 = 3; print(f(k)); } return 0; }
+
+=== arms_on_a_remainder | refused E2001 | expected a pattern for an integer, and this is a `bool`
+fn f(a: i64) -> i64 { return match a % 2 { true => 5, false => 6 }; }
+fn main() -> i64 { print(f(0 - 3)); return 0; }
+
+=== arms_on_three_numbers | refused E2001 | expected a pattern for an integer, and this is a `bool`
+fn main() -> i64 { for i in 0..=2 { print(match i { true => 5, false => 6 }); } return 0; }
+
+=== arms_in_a_public_function | refused E2001 | expected a pattern for an integer, and this is a `bool`
+pub fn f(n: i64) -> i64 { return match n { true => 5, false => 6 }; }
+fn main() -> i64 { print(f(1)); return 0; }

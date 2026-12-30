@@ -338,6 +338,8 @@ pub(super) struct Decls {
     /// The span of each `true` and `false` (1 and 0 in the tree), and `kinds::fixed_numbers`.
     pub(super) bools: BTreeSet<(usize, usize)>,
     pub(super) fixed: super::kinds::fixed_numbers::Fixed,
+    /// The arms of a `match` on 0 or 1 (see `kinds::bits`).
+    pub(super) bits: BTreeSet<usize>,
     /// The constants of the module and of its functions (see [`constants`]).
     constants: constants::Constants,
     /// The records of the closures (see [`closures::environments`]).
@@ -426,6 +428,7 @@ impl Decls {
             qualifiers: enums::qualifiers(module),
             bools: enums::bools(module),
             fixed: super::kinds::fixed_numbers::of(module),
+            bits: super::kinds::bits::arms(module),
             constants: constants::Constants::of(module),
             closures: closures::environments(module),
             misplaced: Default::default(),
@@ -523,6 +526,23 @@ impl Decls {
                 })?;
                 Some(self.type_from(&ty, owner))
             }
+        }
+    }
+
+    /// The type of each field of the struct `owner`, in their order.
+    pub(super) fn field_types(&self, owner: &str) -> Option<Vec<TypeAnn>> {
+        match self.structs.get(owner) {
+            Some(local) => {
+                let types = |fields: &Vec<(String, TypeAnn)>| {
+                    fields.iter().map(|(_, ty)| ty.clone()).collect()
+                };
+                local.as_ref().map(types)
+            }
+            None => crate::ir::with_global_enums(|g| {
+                let known = g.structs.get(owner);
+                let known = known.or_else(|| g.qualified_structs.get(owner));
+                known.map(|(_, types)| types.clone())
+            }),
         }
     }
 

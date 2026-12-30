@@ -146,6 +146,31 @@ impl Decls {
         }
     }
 
+    /// Has the tuple `fact` the parts of the shorter tuple `declared`, and others behind them? Its
+    /// place names none of those, so nobody reads them. A float in a tuple has no such place.
+    pub(super) fn is_longer_tuple(&self, declared: &Fact, fact: &Fact) -> bool {
+        let (Fact::Tuple(want, _), Fact::Tuple(have, _)) = (declared, fact) else {
+            return false;
+        };
+        // A narrower part holds its number: 0.10.8 cut each other one.
+        let holds = |want: &Fact, have: &Fact| match (want.num(), have.num()) {
+            _ if matches!((want, have), (Fact::Str(_), Fact::Str(_))) => true,
+            _ if !(want.is_number() && have.is_number()) => false,
+            (Num::Is("f32" | "f64" | "bool"), _) => {
+                want.num() == have.num() && truths::is_bool(want)
+            }
+            (Num::Is("i64"), _) => true,
+            (of, Num::Literal(low, high)) => of.holds(low, high),
+            (a, b) => a == b,
+        };
+        let float = |of: &Fact| of.is_number() && of.num().is_float();
+        want.len() > 1
+            && have.len() > want.len()
+            && want.iter().zip(have).all(|(want, have)| holds(want, have))
+            && !have.iter().any(float)
+            && two_kinds::in_tuple(want, have, &|_, d, f| self.misfit(d, f, None, None)).is_none()
+    }
+
     /// The first part of a value with `fact` that does not fit where `declared` is declared: an enum
     /// or a record where a number is, and a number or another enum where an enum is. `value` is the
     /// value itself, where the source shows it.

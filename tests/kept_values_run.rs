@@ -110,4 +110,6 @@ rules!(
     minus_of_a_later_payload: 20,
     constant_below_zero_beside_an_unsigned_value: 22,
     exit_in_the_condition_of_a_loop: 25,
+    tuple_with_more_parts: 9,
+    truth_arms_on_zero_or_one: 11,
 );
