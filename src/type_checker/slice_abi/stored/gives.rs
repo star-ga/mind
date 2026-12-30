@@ -117,9 +117,7 @@ impl Stores<'_> {
         let mark = self.names.len();
         self.bind(var, ty, false);
         self.mark_whole(var, whole);
-        if let Some(bound) = self.names.last_mut() {
-            bound.of_map = given;
-        }
+        self.names.newest().of_map = given;
         self.stmts(body, None);
         self.names.truncate(mark);
     }

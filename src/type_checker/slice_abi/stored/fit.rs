@@ -53,7 +53,7 @@ fn consts(items: &[Node], src: &str, file: Option<&str>, errs: &mut Vec<Diagnost
                 let mut stores = Stores {
                     fields: fields.get_or_insert_with(|| struct_field_types(items, None)),
                     captured: &mut Default::default(),
-                    names: Vec::new(),
+                    names: Default::default(),
                     assigned: Default::default(),
                     result: None,
                     open: Vec::new(),
