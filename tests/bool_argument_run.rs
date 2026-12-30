@@ -217,3 +217,50 @@ fn a_nonzero_integer_given_to_a_bool_stays_true() {
         }
     }
 }
+
+/// The value of a comparison stands beside a `bool` parameter: one is a bit, the other one a word.
+/// Before, the MLIR route ended in an error of mlir-opt.
+#[test]
+fn a_comparison_beside_a_bool_parameter_is_a_comparison() {
+    let two = |f: &str, args: [&str; 2]| {
+        format!(
+            "{f}\nfn main() -> i64 {{ print(f({}) as i64); print(f({}) as i64); return 0; }}\n",
+            args[0], args[1]
+        )
+    };
+    let rows = [
+        (
+            "chain",
+            "fn f(a: i64, b: i64, c: bool) -> bool { return a == b == c; }",
+            ["3, 3, true", "3, 4, true"],
+        ),
+        (
+            "not_equal",
+            "fn f(a: i64, b: i64, c: bool) -> bool { return a != b != c; }",
+            ["1, 2, false", "1, 2, true"],
+        ),
+        (
+            "not",
+            "fn f(c: bool, d: bool) -> bool { return !c == d; }",
+            ["false, true", "true, true"],
+        ),
+        (
+            "not_below",
+            "fn f(c: bool, a: i64) -> bool { return c == !(a < 2); }",
+            ["true, 3", "true, 1"],
+        ),
+        (
+            "float",
+            "fn f(c: bool, x: f64) -> bool { return c == (x < 1.0); }",
+            ["true, 0.5", "true, 1.5"],
+        ),
+    ];
+    for (row, function, args) in rows {
+        common::name_rows::both(
+            &format!("bool_beside_{row}"),
+            &two(function, args),
+            &[],
+            "1 0",
+        );
+    }
+}

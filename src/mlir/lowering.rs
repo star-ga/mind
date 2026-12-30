@@ -1881,7 +1881,6 @@ impl LoweringContext {
                          -> Result<String, MlirLowerError> {
                             if widen_mode {
                                 return match k {
-                                    ValueKind::ScalarI64 => Ok(format!("%{}", id.0)),
                                     ValueKind::ScalarI32 => {
                                         this.emit_line(&format!(
                                             "    %{tmp}{0} = arith.extsi %{1} : i32 to i64",
@@ -1896,7 +1895,9 @@ impl LoweringContext {
                                         ));
                                         Ok(format!("%{tmp}{}", dst.0))
                                     }
-                                    ValueKind::ScalarBool => {
+                                    // A comparison is tracked as i64 and is physically i1 too:
+                                    // `a == b == c` with a bool parameter `c`.
+                                    ValueKind::ScalarI64 | ValueKind::ScalarBool => {
                                         // A `bool` operand may be physically i1
                                         // (in `i1_values`, e.g. a prior compare /
                                         // bitwise-bool result) OR i64-backed (a
