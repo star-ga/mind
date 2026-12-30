@@ -57,17 +57,11 @@ impl F32Sum {
     }
 }
 
-/// Does `mlir` have `name` behind an `@`? The texts are long and an `@` is rare in them, so this
-/// costs far less than a search for the whole name.
-pub(super) fn names(mlir: &str, name: &str) -> bool {
-    mlir.split('@').skip(1).any(|text| text.starts_with(name))
-}
-
 /// Append the functions of each sum that one of `bodies` calls.
 pub(super) fn append_functions(bodies: &[&str], out: &mut String) {
     for sum in [F32Sum::Dot, F32Sum::L1] {
-        let callee = format!("__mind_f32_{}_sum(", sum.name());
-        if bodies.iter().any(|body| names(body, &callee)) {
+        let callee = format!("@__mind_f32_{}_sum(", sum.name());
+        if bodies.iter().any(|body| body.contains(&callee)) {
             let lanes = sum.element("vector<8xf32>", "vector<8xi32>", "dense<2147483647>");
             let text = FUNCTIONS
                 .replace("SUM", sum.name())
@@ -183,16 +177,7 @@ const FUNCTIONS: &str = r#"  llvm.func internal @__mind_f32_SUM_block(%a: !llvm.
 
 #[cfg(test)]
 mod tests {
-    use super::{F32Sum, append_functions, names};
-
-    #[test]
-    fn a_name_is_found_only_behind_an_at() {
-        let is = |mlir| names(mlir, "malloc(");
-        assert!(is("%p = llvm.call @malloc(%n)") && is("@malloc(") && is("@a @@malloc(%n)"));
-        assert!(
-            !is("") && !is("malloc(") && !is("@xmalloc(") && !is("@malloc") && !is("@ malloc(")
-        );
-    }
+    use super::{F32Sum, append_functions};
 
     /// LLVM 18 left an `unrealized_conversion_cast` for each loop variable of the type `index`.
     #[test]

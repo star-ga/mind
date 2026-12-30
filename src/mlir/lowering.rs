@@ -10625,9 +10625,9 @@ pub fn lower_ir_to_mlir_with_entry(
     #[cfg(feature = "std-surface")]
     {
         let references_malloc = ctx.needs_malloc
-            || f32_sum::names(&ctx.body, "malloc(")
-            || f32_sum::names(&ctx.user_fns, "malloc(")
-            || f32_sum::names(&ctx.mt_workers, "malloc(");
+            || ctx.body.contains("@malloc(")
+            || ctx.user_fns.contains("@malloc(")
+            || ctx.mt_workers.contains("@malloc(");
         if references_malloc {
             out.push_str("  llvm.func @malloc(i64) -> !llvm.ptr\n");
             out.push_str("  llvm.func @free(!llvm.ptr)\n");
