@@ -322,7 +322,7 @@ x28_f64_eq_lit	refuse	TWIN-STRLIT-TY	fn f(a: f64, b: f64) -> i64 { if a == b { r
 x29_static_lit	reject	TWIN-STRLIT-ITEM	static S: String = "a";\nfn main() -> i64 { return 0; }\n
 x30_pub_const_lit	refuse	TWIN-STRLIT-ITEM	pub const S: String = "a";\nfn main() -> i64 { let t = S; return 0; }\n
 x31_strty_Str	reject	TWIN-STRLIT-TY	fn f(x: Str, y: Str) -> i64 { if x == y { return 1; } return 0; }\nfn main() -> i64 { return f("a", "b"); }\n
-x32_opt_string	reject	TWIN-TC-REJECT	fn f(x: Option<String>) -> i64 { return 0; }\nfn main() -> i64 { return f("a"); }\n
+x32_opt_string	refuse	TWIN-STRLIT-TY	fn f(x: Option<String>) -> i64 { return 0; }\nfn main() -> i64 { return f("a"); }\n
 x33_print_ret_i64_call	byte	BYTE	fn n(s: String) -> i64 { return string_len(s); }\nfn main() -> i64 { print(n("abc")); return 0; }\n
 x34_fn_named_like_param	byte	BYTE	fn s(x: String) -> i64 { return 1; }\nfn main() -> i64 { let t = "a"; return s(t); }\n
 x35_lit_in_tail_binop_i64	byte	BYTE	fn n(s: String) -> i64 { return string_len(s); }\nfn main() -> i64 { n("a") * 2 }\n
