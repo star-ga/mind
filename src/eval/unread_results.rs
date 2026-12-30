@@ -11,8 +11,8 @@
 
 use std::collections::BTreeSet;
 
-use super::reads::{drops, drops_in};
-use super::{functions, value_reads};
+use super::reads::{drops, drops_in, target};
+use super::{ends_with, functions, value_reads};
 use crate::ast::{FnDefData, Module, Node};
 use crate::eval::struct_resolver::build_field_access_types;
 use crate::type_checker::lowering_refusals::COLLECTION_MUTATORS;
@@ -56,8 +56,31 @@ pub(crate) fn may_be_read(module: &Module, name: &str) -> bool {
     !value_reads(module, BTreeSet::new(), of(), &|_, _, _| false)
         .1
         .is_empty()
-        || unseen_methods(module).any(|method| is_method(name, &method))
-        || read_far(name)
+        || handing_on(module, name)
+            .iter()
+            .any(|name| read_far(name) || unseen_methods(module).any(|m| is_method(name, &m)))
+}
+
+/// `name` and the functions of `module` that end in a call of one of them: the call of another file
+/// that reads their value reads that of `name`.
+fn handing_on(module: &Module, name: &str) -> BTreeSet<String> {
+    let types = build_field_access_types(module);
+    let mut defs = Vec::new();
+    functions(&module.items, &mut defs);
+    let mut names = BTreeSet::from([name.to_string()]);
+    let mut known = 0;
+    while known != names.len() {
+        known = names.len();
+        for (of, def) in &defs {
+            let hands_on = |node: &Node| {
+                target(node, &types).is_some_and(|(callee, _)| names.contains(&callee))
+            };
+            if ends_with(def.body.last(), &hands_on, false) {
+                names.insert(of.clone());
+            }
+        }
+    }
+    names
 }
 
 /// Does a mutator end `def` on one of its ways? The check of the types takes what it gives for the

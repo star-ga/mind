@@ -28,7 +28,7 @@ use super::{
 mod rebound;
 
 /// The function that `node` calls: by its name, or as a method of the record of its receiver.
-fn target(node: &ast::Node, types: &FieldAccessTypes) -> Option<(String, Span)> {
+pub(super) fn target(node: &ast::Node, types: &FieldAccessTypes) -> Option<(String, Span)> {
     match node {
         ast::Node::Call { callee, span, .. } => Some((callee.clone(), *span)),
         ast::Node::MethodCall { method, span, .. } => {
