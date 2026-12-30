@@ -63,29 +63,29 @@ pub fn nbss_quiet_list(lx: i64, sa: i64, n: i64, i: i64) -> i64 {
 // a second loop over the same range again. Then the cell gets 0, also for the blocks around this one, and each loop is a store.
 pub fn nbss_behind(lx: i64, at: i64, sa: i64, n: i64, i: i64) -> i64 {
     let mut j: i64 = i;
+    let mut out: i64 = 1;
     while j < n {
         let s: i64 = __mind_load_i64(sa + j * 8);
         let w: i64 = __mind_load_i64(at);
         if ast_kind(s) == ast_while() {
             if w == 0 {
-                return 0;
+                out = 0;
+                j = n;
+            } else if nbfm_same(nbfm_buf(lx), ast_child0(s), ast_child0(w)) == 0 {
+                out = 0;
+                j = n;
             }
-            if nbfm_same(nbfm_buf(lx), ast_child0(s), ast_child0(w)) == 0 {
-                return 0;
-            }
-        } else {
-            if nbss_quiet(lx, s) == 0 {
-                return 0;
-            }
-            if w != 0 {
-                if nbss_starts(lx, s, ast_child0(w)) != 0 {
-                    __mind_store_i64(at, 0)
-                }
+        } else if nbss_quiet(lx, s) == 0 {
+            out = 0;
+            j = n;
+        } else if w != 0 {
+            if nbss_starts(lx, s, ast_child0(w)) != 0 {
+                let _s: i64 = __mind_store_i64(at, 0);
             }
         }
         j = j + 1;
     }
-    1
+    out
 }
 // The way out of a block: a `let` of the block in front of statement p that binds a name of the test makes this name another one outside,
 // also when a loop there has the same text. Then the cell gets 0.
@@ -97,7 +97,7 @@ pub fn nbss_leave(lx: i64, at: i64, sa: i64, p: i64) -> i64 {
         if w != 0 {
             if ast_kind(s) == ast_let() {
                 if nbfm_reads(lx, ast_child0(w), ast_child0(s)) != 0 {
-                    __mind_store_i64(at, 0)
+                    let _s: i64 = __mind_store_i64(at, 0);
                 }
             }
         }
@@ -133,17 +133,17 @@ pub fn nbss_keep(fx: i64, ok: i64) -> i64 {
 // ---- the way to the inner loop ----
 // Statement s of the outer loop wo with the new way in front of an inner loop in it, or s. The loop goes to the cell `at`.
 pub fn nbss_in(fx: i64, wo: i64, s: i64, at: i64) -> i64 {
+    let mut out: i64 = 0;
     if s == 0 {
         return s;
     }
     let k: i64 = ast_kind(s);
     if k == ast_if() {
         let t: i64 = nbfl_child(s, 4, nbss_in(fx, wo, ast_child1(s), at));
-        let u: i64 = if t != s {
-            t
-        } else {
-            nbfl_child(s, 5, nbss_in(fx, wo, ast_child2(s), at))
-        };
+        let mut u: i64 = t;
+        if t == s {
+            u = nbfl_child(s, 5, nbss_in(fx, wo, ast_child2(s), at));
+        }
         if u != s {
             let _c: i64 = nbss_keep(fx, nbfq_total(nbss_names(fx, wo), ast_child0(s), 1));
         }
@@ -155,12 +155,18 @@ pub fn nbss_in(fx: i64, wo: i64, s: i64, at: i64) -> i64 {
     let sa: i64 = ast_child0(s);
     let n: i64 = ast_aux(s);
     let mut p: i64 = 0;
+    let mut hit: i64 = 0;
     while p < n {
         let u: i64 = nbss_one(fx, wo, s, p, at);
         if u != s {
-            return u;
+            out = u;
+            hit = 1;
+            p = n;
         }
         p = p + 1;
+    }
+    if hit == 1 {
+        return out;
     }
     s
 }
@@ -214,6 +220,7 @@ pub fn nbss_round(fx: i64, b: i64, p: i64, t: i64) -> i64 {
 // two draws is free of stores: the test of wo, the statements of its body in front of statement p and behind it, and on the way in
 // (nbss_in, nbss_one) the statements beside it and the conditions. A way that does not come to the block leaves valid = 0.
 pub fn nbss_outer(fx: i64, wo: i64) -> i64 {
+    let mut out: i64 = 0;
     let b: i64 = ast_child1(wo);
     if ast_kind(b) != ast_block() {
         return wo;
@@ -221,15 +228,21 @@ pub fn nbss_outer(fx: i64, wo: i64) -> i64 {
     let cell: i64 = __mind_alloc(8);
     __mind_store_i64(cell, 0);
     let mut p: i64 = 0;
+    let mut hit: i64 = 0;
     while p < ast_aux(b) {
         let s: i64 = __mind_load_i64(ast_child0(b) + p * 8);
         if ast_kind(s) != ast_while() {
             let t: i64 = nbss_in(fx, wo, s, cell);
             if t != s {
-                return nbss_drawn(fx, wo, p, t, cell);
+                out = nbss_drawn(fx, wo, p, t, cell);
+                hit = 1;
+                p = ast_aux(b);
             }
         }
         p = p + 1;
+    }
+    if hit == 1 {
+        return out;
     }
     wo
 }

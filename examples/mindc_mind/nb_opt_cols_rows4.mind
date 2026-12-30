@@ -29,6 +29,7 @@ import nb_opt_side_tree;
 // The three stores are the bytes 0, 1 and 2 of the cell at c0 + 3 * x + cy * y; they are put
 // in this order. 16 cells fit into the way from one row to the next.
 pub fn nbcr_stores(g: i64) -> i64 {
+    let mut out: i64 = 0;
     let cx: i64 = nbl_f(g, 0);
     let l: i64 = nbl_f(g, 8);
     if nbsd_len(l) != 3 {
@@ -37,33 +38,42 @@ pub fn nbcr_stores(g: i64) -> i64 {
     let a: i64 = nbl_f(nbsd_at(l, 0), 1);
     let mut low: i64 = 0;
     let mut i: i64 = 0;
+    let mut hit: i64 = 0;
     while i < 3 {
         let f: i64 = nbl_f(nbsd_at(l, i), 1);
         if f == 0 {
-            return nbcn_no(g, nbsd_why_form());
-        }
-        if a == 0 {
-            return nbcn_no(g, nbsd_why_form());
-        }
-        if nbsd_one_form(nbl_f(g, 2), a, f) == 0 {
-            return nbcn_no(g, nbsd_why_form());
-        }
-        if nbl_f(f, 0) != 0 {
-            return nbcn_no(g, nbsd_why_form());
-        }
-        if nbl_f(f, 1) != 3 {
-            return nbcn_no(g, nbsd_why_form());
-        }
-        low = if i == 0 {
-            nbl_f(f, 5)
+            out = nbcn_no(g, nbsd_why_form());
+            hit = 1;
+            i = 3;
+        } else if a == 0 {
+            out = nbcn_no(g, nbsd_why_form());
+            hit = 1;
+            i = 3;
+        } else if nbsd_one_form(nbl_f(g, 2), a, f) == 0 {
+            out = nbcn_no(g, nbsd_why_form());
+            hit = 1;
+            i = 3;
+        } else if nbl_f(f, 0) != 0 {
+            out = nbcn_no(g, nbsd_why_form());
+            hit = 1;
+            i = 3;
+        } else if nbl_f(f, 1) != 3 {
+            out = nbcn_no(g, nbsd_why_form());
+            hit = 1;
+            i = 3;
         } else {
-            if nbl_f(f, 5) < low {
-                nbl_f(f, 5)
+            if i == 0 {
+                low = nbl_f(f, 5);
+            } else if nbl_f(f, 5) < low {
+                low = nbl_f(f, 5);
             } else {
-                low
+                low = low;
             }
-        };
-        i = i + 1;
+            i = i + 1;
+        }
+    }
+    if hit == 1 {
+        return out;
     }
     let by: i64 = nbsd_list();
     let mut c: i64 = 0;
@@ -96,17 +106,25 @@ pub fn nbcr_stores(g: i64) -> i64 {
 
 // ---- all rows ----
 pub fn nbcr_rows(g: i64) -> i64 {
+    let mut out: i64 = 0;
     let cx: i64 = nbl_f(g, 0);
     let mut i: i64 = 0;
+    let mut hit: i64 = 0;
     while i < nbsd_g(cx, 15) {
         let s: i64 = __mind_load_i64(nbsd_g(cx, 14) + i * 8);
         if nbsd_is(s, ast_let()) == 1 {
             if nbsd_find_let(nbl_f(g, 2), nbsd_g(cx, 18), nbl_f(s, 3)) >= 0 {
-                return nbcn_no(g, nbsd_why_names());
+                out = nbcn_no(g, nbsd_why_names());
+                hit = 1;
+                i = nbsd_g(cx, 15);
+            } else {
+                let _a: i64 = nbsd_add(nbsd_g(cx, 18), s);
             }
-            let _a: i64 = nbsd_add(nbsd_g(cx, 18), s);
         }
         i = i + 1;
+    }
+    if hit == 1 {
+        return out;
     }
     if nbsd_len(nbsd_g(cx, 18)) > nbcw_most_rows() {
         return nbcn_no(g, nbsd_why_size());
@@ -170,10 +188,12 @@ pub fn nbcr_rows(g: i64) -> i64 {
 
 // The tests of a column: each check holds in all of its rows.
 pub fn nbcr_hold(g: i64) -> i64 {
+    let mut out: i64 = 0;
     let cx: i64 = nbl_f(g, 0);
     let l: i64 = nbl_f(g, 7);
     let mut i: i64 = 0;
     let mut go1: i64 = 1;
+    let mut hit: i64 = 0;
     while go1 == 1 {
         if i < nbsd_len(l) {
             if nbsd_g(cx, 4) == 0 {
@@ -181,19 +201,26 @@ pub fn nbcr_hold(g: i64) -> i64 {
                 let lo: i64 = nbsd_rng(cx, nbl_f(c, 0), 0, 0);
                 let hi: i64 = nbsd_rng(cx, nbl_f(c, 0), 1, 0);
                 if lo == 0 {
-                    return nbcn_no(g, nbsd_why_range());
+                    out = nbcn_no(g, nbsd_why_range());
+                    hit = 1;
+                    go1 = 0;
+                } else if hi == 0 {
+                    out = nbcn_no(g, nbsd_why_range());
+                    hit = 1;
+                    go1 = 0;
+                } else {
+                    let _a: i64 = nbsd_need_ge(cx, lo, nbsd_lit(0)) + nbsd_need_ge(cx, nbsd_copy(nbl_f(g, 2), 0, nbl_f(c, 1)), hi);
+                    i = i + 1;
                 }
-                if hi == 0 {
-                    return nbcn_no(g, nbsd_why_range());
-                }
-                let _a: i64 = nbsd_need_ge(cx, lo, nbsd_lit(0)) + nbsd_need_ge(cx, nbsd_copy(nbl_f(g, 2), 0, nbl_f(c, 1)), hi);
-                i = i + 1;
             } else {
                 go1 = 0;
             }
         } else {
             go1 = 0;
         }
+    }
+    if hit == 1 {
+        return out;
     }
     0
 }

@@ -233,7 +233,7 @@ pub fn nbsl_places(l: i64, t: i64, slots: i64) -> i64 {
     while s < slots {
         let d: i64 = __mind_load_i64(nbsl_at(t, slots, nbsl_number(), s));
         if d > 0 {
-            __mind_store_i64(nbsl_at(t, slots, nbsl_place(), s), __mind_load_i64(place + d * 8))
+            let _s: i64 = __mind_store_i64(nbsl_at(t, slots, nbsl_place(), s), __mind_load_i64(place + d * 8));
         }
         s = s + 1;
     }
@@ -283,7 +283,7 @@ pub fn nbsl_lowest(l: i64, place: i64, taken: i64, d: i64) -> i64 {
                 e = e + 64;
             } else {
                 if v % 2 == 1 {
-                    __mind_store_i64(taken + __mind_load_i64(e) * 8, d)
+                    let _s: i64 = __mind_store_i64(taken + __mind_load_i64(e) * 8, d);
                 }
                 v = v / 2;
                 e = e + 8;

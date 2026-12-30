@@ -68,20 +68,22 @@ pub fn nbcm_weaker(cx: i64, l: i64, t: i64) -> i64 {
         return 0;
     }
     let mut i: i64 = 0;
+    let mut out: i64 = 0;
     while i < nbsd_len(l) {
         let o: i64 = nbsd_at(l, i);
         if nbl_f(o, 6) == op_ge() {
             if nbsd_is(nbl_f(o, 4), ast_int_lit()) == 1 {
                 if nbsd_same(buf, nbl_f(o, 3), nbl_f(t, 3)) == 1 {
                     if nbsd_val(buf, nbl_f(o, 4)) > nbsd_val(buf, nbl_f(t, 4)) {
-                        return 1;
+                        out = 1;
+                        i = nbsd_len(l);
                     }
                 }
             }
         }
         i = i + 1;
     }
-    0
+    out
 }
 
 // The terms of the whole numbers of list l joined by `|` to t (0 = none yet): at least 0 iff all hold.
@@ -94,13 +96,11 @@ pub fn nbcm_sign(cx: i64, l: i64, t0: i64, rest: i64) -> i64 {
         let e: i64 = nbcm_term(cx, c);
         if e == 0 {
             let _r: i64 = nbsd_add(rest, c);
-        } else {
-            if nbcm_weaker(cx, l, c) == 0 {
-                t = if t == 0 {
-                    e
-                } else {
-                    nbfn_bin(op_bitor(), t, e)
-                };
+        } else if nbcm_weaker(cx, l, c) == 0 {
+            if t == 0 {
+                t = e;
+            } else {
+                t = nbfn_bin(op_bitor(), t, e);
             }
         }
         i = i + 1;

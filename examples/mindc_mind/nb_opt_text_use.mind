@@ -38,37 +38,65 @@ pub fn nbtx_fixed(buf: i64, e: i64) -> i64 {
 // with the same bytes that stands in front, and the new one goes: a text has one place in the
 // image, however many loops read it. nbtq_record reads that record again; when it says no, the new one stays.
 pub fn nbtx_settle(node: i64, rod: i64, off: i64, at: i64, base: i64, buf: i64) -> i64 {
+    let mut out: i64 = 0;
     if nbl_f(node, 6) != 2 {
         return at;
     }
     let bytes: i64 = rod + 8;
     let n: i64 = __mind_load_i64(bytes + at - base + 8);
     let mut h: i64 = (8 - base % 8) % 8;
+    let mut hit: i64 = 0;
     while h + 24 <= off {
         let from: i64 = __mind_load_i64(bytes + h) - base;
         // Three words that are a record: the length, no capacity, and an address in front of them.
-        let record: i64 = (__mind_load_i64(bytes + h + 8) == n) as i64 * (__mind_load_i64(bytes + h + 16) == 0) as i64;
-        if record * (from >= 0) as i64 * (from <= h - n) as i64 == 1 {
+        let mut is: i64 = 0;
+        if __mind_load_i64(bytes + h + 8) == n {
+            is = 1;
+        }
+        let mut is1: i64 = 0;
+        if __mind_load_i64(bytes + h + 16) == 0 {
+            is1 = 1;
+        }
+        let record: i64 = is * is1;
+        let mut is2: i64 = 0;
+        if from >= 0 {
+            is2 = 1;
+        }
+        let mut is3: i64 = 0;
+        if from <= h - n {
+            is3 = 1;
+        }
+        if record * is2 * is3 == 1 {
             if nbtx_equal(bytes + from, bytes + off, n) == 1 {
                 if nbtq_record(rod, base, base + h, buf, node) == 0 {
                     let _t: i64 = nbdr_tell(nbdr_once(), nbl_f(node, 1));
-                    return at;
+                    out = at;
+                    hit = 1;
+                    h = off;
+                } else {
+                    __mind_store_i64(rod, off);
+                    out = base + h;
+                    hit = 1;
+                    h = off;
                 }
-                __mind_store_i64(rod, off);
-                return base + h;
             }
         }
         h = h + 8;
+    }
+    if hit == 1 {
+        return out;
     }
     at
 }
 pub fn nbtx_equal(a: i64, b: i64, n: i64) -> i64 {
     let mut i: i64 = 0;
+    let mut out: i64 = 1;
     while i < n {
         if __mind_load_i8(a + i) != __mind_load_i8(b + i) {
-            return 0;
+            out = 0;
+            i = n;
         }
         i = i + 1;
     }
-    1
+    out
 }

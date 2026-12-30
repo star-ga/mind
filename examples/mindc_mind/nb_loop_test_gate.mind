@@ -72,6 +72,7 @@ pub fn nbrt_says(buf: i64, p: i64, lo: i64) -> i64 {
 }
 // The place behind the byte at p, or behind the text or the letter in quotes that begins there.
 pub fn nbrt_behind(buf: i64, p: i64, end: i64) -> i64 {
+    let mut out: i64 = 0;
     let w: i64 = __mind_load_i64(buf + p);
     let mut q: i64 = p + 1;
     if (w & 255) == 39 {
@@ -82,12 +83,18 @@ pub fn nbrt_behind(buf: i64, p: i64, end: i64) -> i64 {
         return q;
     }
     let mut c: i64 = 0;
+    let mut hit: i64 = 0;
     while q < end {
         c = __mind_load_i8(buf + q) & 255;
         q = q + 1 + (c == 92);
         if c == 34 {
-            return q;
+            out = q;
+            hit = 1;
+            q = end;
         }
+    }
+    if hit == 1 {
+        return out;
     }
     end
 }

@@ -46,15 +46,15 @@ pub fn nbch_call(g: i64, e: i64, deep: i64, d: i64) -> i64 {
                     return nbcn_no(g, nbsd_why_call());
                 }
             }
-            let _a: i64 = nbch_access(g, __mind_load_i64(nbl_f(e, 4)), if m < 0 {
-                0 - m
-            } else {
-                m
-            }, if m < 0 {
-                1
-            } else {
-                0
-            });
+            let mut v: i64 = m;
+            if m < 0 {
+                v = 0 - m;
+            }
+            let mut v1: i64 = 0;
+            if m < 0 {
+                v1 = 1;
+            }
+            let _a: i64 = nbch_access(g, __mind_load_i64(nbl_f(e, 4)), v, v1);
             return nbch_walk_all(g, nbl_f(e, 4), n, deep, d);
         }
     }

@@ -89,13 +89,13 @@ pub fn nbsd_rows_blocks(cx: i64) -> i64 {
             let _n: i64 = nbsd_no(cx, nbsd_why_base());
         } else {
             let _a: i64 = nbsd_add(nbsd_g(cx, 42), s);
-            let _i: i64 = nbsd_inside(cx, nbl_f(s, 0), nbl_f(s, 1), if m < 0 {
-                0 - m
-            } else {
-                m
-            });
+            let mut v: i64 = m;
             if m < 0 {
-                __mind_store_i64(nbl_f(s, 0) + 24, 1)
+                v = 0 - m;
+            }
+            let _i: i64 = nbsd_inside(cx, nbl_f(s, 0), nbl_f(s, 1), v);
+            if m < 0 {
+                let _s: i64 = __mind_store_i64(nbl_f(s, 0) + 24, 1);
             }
         }
         i = i + 1;
@@ -113,42 +113,58 @@ pub fn nbsd_low(a: i64, b: i64) -> i64 {
 
 // All accesses of one stored block have one form; the lanes of a group do not meet in it.
 pub fn nbsd_lanes_apart(cx: i64, block: i64) -> i64 {
+    let mut out: i64 = 0;
     let buf: i64 = nbsd_g(cx, 0);
     let l: i64 = nbsd_g(cx, 42);
     let mut one: i64 = 0;
     let mut lo: i64 = 0;
     let mut hi: i64 = 0;
     let mut i: i64 = 0;
-    while nbsd_goes_on(cx, l, i) == 1 {
-        if nbl_f(nbsd_at(l, i), 0) == block {
-            let f: i64 = nbsd_lin(cx, nbl_f(nbsd_at(l, i), 1), 0);
-            let m: i64 = nbsd_mem(buf, nbl_f(nbsd_at(nbsd_g(cx, 20), i), 3));
-            if f == 0 {
-                return nbsd_no(cx, nbsd_why_form());
-            }
-            if one != 0 {
-                if nbsd_one_form(buf, one, f) == 0 {
-                    return nbsd_no(cx, nbsd_why_form());
+    let mut go: i64 = 1;
+    while go == 1 {
+        if nbsd_goes_on(cx, l, i) == 1 {
+            if nbl_f(nbsd_at(l, i), 0) == block {
+                let f: i64 = nbsd_lin(cx, nbl_f(nbsd_at(l, i), 1), 0);
+                let m: i64 = nbsd_mem(buf, nbl_f(nbsd_at(nbsd_g(cx, 20), i), 3));
+                if f == 0 {
+                    out = nbsd_no(cx, nbsd_why_form());
+                    go = 2;
+                } else {
+                    if one != 0 {
+                        if nbsd_one_form(buf, one, f) == 0 {
+                            out = nbsd_no(cx, nbsd_why_form());
+                            go = 2;
+                        }
+                    }
+                    if go == 1 {
+                        let mut v: i64 = m;
+                        if m < 0 {
+                            v = 0 - m;
+                        }
+                        let end: i64 = nbl_f(f, 5) + v;
+                        if one == 0 {
+                            lo = nbl_f(f, 5);
+                        } else {
+                            lo = nbsd_low(lo, nbl_f(f, 5));
+                        }
+                        if one == 0 {
+                            hi = end;
+                        } else {
+                            hi = 0 - nbsd_low(0 - hi, 0 - end);
+                        }
+                        one = f;
+                    }
                 }
             }
-            let end: i64 = nbl_f(f, 5) + if m < 0 {
-                0 - m
-            } else {
-                m
-            };
-            lo = if one == 0 {
-                nbl_f(f, 5)
-            } else {
-                nbsd_low(lo, nbl_f(f, 5))
-            };
-            hi = if one == 0 {
-                end
-            } else {
-                0 - nbsd_low(0 - hi, 0 - end)
-            };
-            one = f;
+            if go == 1 {
+                i = i + 1;
+            }
+        } else {
+            go = 0;
         }
-        i = i + 1;
+    }
+    if go == 2 {
+        return out;
     }
     if one == 0 {
         return 0;
@@ -184,48 +200,76 @@ pub fn nbsd_lanes_far(cx: i64, f: i64, cell: i64) -> i64 {
 
 // ---- the loads of the head ----
 pub fn nbsd_head_blocks(cx: i64) -> i64 {
+    let mut out: i64 = 0;
     let l: i64 = nbsd_g(cx, 38);
     let mut i: i64 = 0;
-    while nbsd_goes_on(cx, l, i) == 1 {
-        let c: i64 = nbsd_at(l, i);
-        let s: i64 = nbsd_split(cx, __mind_load_i64(nbl_f(c, 4)), 1, 0);
-        if s == 0 {
-            return nbsd_no(cx, nbsd_why_base());
+    let mut go: i64 = 1;
+    while go == 1 {
+        if nbsd_goes_on(cx, l, i) == 1 {
+            let c: i64 = nbsd_at(l, i);
+            let s: i64 = nbsd_split(cx, __mind_load_i64(nbl_f(c, 4)), 1, 0);
+            if s == 0 {
+                out = nbsd_no(cx, nbsd_why_base());
+                go = 2;
+            } else {
+                let b: i64 = nbl_f(s, 0);
+                if nbl_f(b, 3) == 1 {
+                    out = nbsd_no(cx, nbsd_why_block());
+                    go = 2;
+                } else {
+                    let _s: i64 = nbsd_need(cx, nbsd_bin(op_ge(), nbl_f(b, 2), nbsd_lit(nbsd_mem(nbsd_g(cx, 0), nbl_f(c, 3)))));
+                    let _z: i64 = nbsd_need(cx, nbsd_bin(op_ne(), nbl_f(b, 0), nbsd_lit(0)));
+                    i = i + 1;
+                }
+            }
+        } else {
+            go = 0;
         }
-        let b: i64 = nbl_f(s, 0);
-        if nbl_f(b, 3) == 1 {
-            return nbsd_no(cx, nbsd_why_block());
-        }
-        let _s: i64 = nbsd_need(cx, nbsd_bin(op_ge(), nbl_f(b, 2), nbsd_lit(nbsd_mem(nbsd_g(cx, 0), nbl_f(c, 3)))));
-        let _z: i64 = nbsd_need(cx, nbsd_bin(op_ne(), nbl_f(b, 0), nbsd_lit(0)));
-        i = i + 1;
+    }
+    if go == 2 {
+        return out;
     }
     0
 }
 
 pub fn nbsd_states(cx: i64) -> i64 {
+    let mut out: i64 = 0;
     let mut i: i64 = 0;
+    let mut hit: i64 = 0;
     while i < nbsd_len(nbsd_g(cx, 23)) {
         let t: i64 = nbsd_ty(cx, nbsd_at(nbsd_g(cx, 23), i), 0);
         let _a: i64 = nbsd_add(nbsd_g(cx, 24), t);
         if t == 0 {
-            return nbsd_no(cx, nbsd_why_type());
+            out = nbsd_no(cx, nbsd_why_type());
+            hit = 1;
+            i = nbsd_len(nbsd_g(cx, 23));
         }
         i = i + 1;
+    }
+    if hit == 1 {
+        return out;
     }
     0
 }
 
 // The nodes of n statements, each while the count is not over `most`.
 pub fn nbsd_weight(a: i64, n: i64, most: i64) -> i64 {
+    let mut out: i64 = 0;
     let mut t: i64 = 0;
     let mut i: i64 = 0;
+    let mut hit: i64 = 0;
     while i < n {
         if t > most {
-            return t;
+            out = t;
+            hit = 1;
+            i = n;
+        } else {
+            t = t + nbsd_count(__mind_load_i64(a + i * 8));
+            i = i + 1;
         }
-        t = t + nbsd_count(__mind_load_i64(a + i * 8));
-        i = i + 1;
+    }
+    if hit == 1 {
+        return out;
     }
     t
 }
@@ -236,11 +280,13 @@ pub fn nbsd_short_enough(cx: i64) -> i64 {
     if nbsd_weight(nbsd_g(cx, 8), nbsd_g(cx, 10), 1024) + 2 * rows > 1024 {
         return nbsd_no(cx, nbsd_why_size());
     }
-    let _l: i64 = nbsd_s(cx, 45, if rows <= nbsd_row_short() {
-        nbsd_lanes_many()
+    let mut v: i64 = 0;
+    if rows <= nbsd_row_short() {
+        v = nbsd_lanes_many();
     } else {
-        nbsd_lanes_few()
-    });
+        v = nbsd_lanes_few();
+    }
+    let _l: i64 = nbsd_s(cx, 45, v);
     0
 }
 
@@ -255,11 +301,14 @@ pub fn nbsd_pair(cx: i64, sa: i64, i: i64) -> i64 {
     let body: i64 = nbl_f(w, 4);
     let at: i64 = nbsd_inner_at(nbl_f(body, 3), nbl_f(body, 6));
     if at < 0 {
-        return nbsd_no(cx, if at == 0 - 1 {
-            nbsd_why_tail()
-        } else {
-            nbsd_why_pair()
-        });
+        let mut v1: i64 = 0;
+        if at == 0 - 1 {
+            v1 = nbsd_why_tail();
+        }
+        if at != 0 - 1 {
+            v1 = nbsd_why_pair();
+        }
+        return nbsd_no(cx, v1);
     }
     let y: i64 = nbsd_range(buf, nbl_f(body, 3), at);
     if y == 0 {

@@ -54,28 +54,35 @@ pub fn nbpc_rows(buf: i64, f: i64, args_len: i64) -> i64 {
 
 // Each block of `print` in the finished function `code` becomes a call. Its rows go to `calls` from row `nc` on, behind the ones
 // of the function from c0 on, which get their marks. Returns the count of the rows.
+// Where the walk over the finished code begins: its end when the marks of the function are not those of its code.
+pub fn nbpc_from(base: i64, n: i64, rod: i64, buf: i64, node: i64) -> i64 {
+    let p: i64 = nbpc_reads(base, n);
+    let c: i64 = (rod != 0) as i64 * nbpr_is(p, 0) * (nbzm_get(rod, 0) != nbpc_seen(base, n)) as i64;
+    if c == 1 {
+        let _t: i64 = nbdr_named(nbdr_call(), buf, node);
+        return n;
+    }
+    p
+}
 pub fn nbpc_out(code: String, calls: i64, c0: i64, nc: i64, rod: i64, buf: i64, node: i64) -> i64 {
     let base: i64 = string_addr(code);
     let n: i64 = string_len(code);
     let _m: i64 = nbzr_mark(base, calls, c0, nc);
     let mut c: i64 = nc;
+    let mut p: i64 = n;
     if nbpc_first(base, n) == 1 {
-        let mut p: i64 = nbpc_reads(base, n);
-        if (rod != 0) as i64 * nbpr_is(p, 0) * (nbzm_get(rod, 0) != nbpc_seen(base, n)) as i64 == 1 {
-            let _t: i64 = nbdr_named(nbdr_call(), buf, node);
-            p = n;
-        }
-        while p < n {
-            let len: i64 = nbpc_step(base, n, p);
-            if nbpc_kind(base, p) >= 0 {
-                let one: i64 = nbpc_place(base, n, p, nbpc_kind(base, p), calls + c * 24);
-                if one == 0 {
-                    let _d: i64 = nbdr_place(nbdr_call(), buf, node, p);
-                }
-                c = c + one;
+        p = nbpc_from(base, n, rod, buf, node);
+    }
+    while p < n {
+        let len: i64 = nbpc_step(base, n, p);
+        if nbpc_kind(base, p) >= 0 {
+            let one: i64 = nbpc_place(base, n, p, nbpc_kind(base, p), calls + c * 24);
+            if one == 0 {
+                let _d: i64 = nbdr_place(nbdr_call(), buf, node, p);
             }
-            p = nbpk_next(p, len, n);
+            c = c + one;
         }
+        p = nbpk_next(p, len, n);
     }
     let _e: i64 = nbzm_end(rod, n);
     c
@@ -93,17 +100,21 @@ pub fn nbpc_first(base: i64, n: i64) -> i64 {
     let text: i64 = nbpb_text_first();
     let number: i64 = nbpb_number_first();
     let mut p: i64 = 0;
+    let mut out: i64 = 0;
     while p + 8 < n {
         let w: i64 = __mind_load_i64(base + p);
         if w == text {
-            return 1;
+            out = 1;
+            p = n;
+        } else {
+            if w == number {
+                out = 1;
+                p = n;
+            }
+            p = p + 1;
         }
-        if w == number {
-            return 1;
-        }
-        p = p + 1;
     }
-    0
+    out
 }
 // The length of the instruction at `at`, or of the bytes that stand as they are; 0 = not known.
 pub fn nbpc_step(base: i64, n: i64, at: i64) -> i64 {
@@ -126,7 +137,11 @@ pub fn nbpc_seen(base: i64, n: i64) -> i64 {
     let mut c: i64 = 0;
     let mut p: i64 = 0;
     while p < n {
-        c = c + (nbpc_kind(base, p) >= 0) as i64;
+        let mut is: i64 = 0;
+        if nbpc_kind(base, p) >= 0 {
+            is = 1;
+        }
+        c = c + is;
         p = nbpk_next(p, nbpc_step(base, n, p), n);
     }
     c
@@ -164,11 +179,10 @@ pub fn nbpc_word(base: i64, n: i64, p: i64) -> i64 {
 pub fn nbpc_fill(p: i64, left: i64) -> i64 {
     let mut at: i64 = 0;
     while at < left {
-        let k: i64 = if (left - at) % 8 == 0 {
-            8
-        } else {
-            7
-        };
+        let mut k: i64 = 7;
+        if (left - at) % 8 == 0 {
+            k = 8;
+        }
         let _n: i64 = nbmv_nop(p + at, k);
         at = at + k;
     }

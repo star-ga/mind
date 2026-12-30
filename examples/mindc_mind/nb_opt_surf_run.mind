@@ -54,7 +54,7 @@ pub fn nbsx_clear(m: i64, small: i64) -> i64 {
     }
     while i < 520 {
         if (i - 424) * (i - 432) * (i - 440) != 0 {
-            __mind_store_i64(m + i, 0)
+            let _s: i64 = __mind_store_i64(m + i, 0);
         }
         i = i + 8;
     }
@@ -96,24 +96,43 @@ pub fn nbsx_slot(m: i64, id: i64, v: i64) -> i64 {
 // The place of `size` bytes at address a in this process, or 0 with the fault word set. A slot has
 // one only for a read of all its 8 bytes.
 pub fn nbsx_place(m: i64, a: i64, size: i64, reads: i64) -> i64 {
+    let mut out: i64 = 0;
     let d: i64 = a - nbsx_points();
-    if (d >= 0) as i64 * (d <= nbsx_w(m, 440) - size) as i64 == 1 {
-        if reads * ((a < nbsx_w(m, 648)) as i64 + (a + size > nbsx_w(m, 656)) as i64) != 0 {
-            return nbsx_fault(m);
+    if d >= 0 {
+        if d <= nbsx_w(m, 440) - size {
+            let mut is: i64 = 0;
+            if a < nbsx_w(m, 648) {
+                is = 1;
+            }
+            let mut is1: i64 = 0;
+            if a + size > nbsx_w(m, 656) {
+                is1 = 1;
+            }
+            if reads * (is + is1) != 0 {
+                return nbsx_fault(m);
+            }
+            return nbsx_w(m, 432) + d;
         }
-        return nbsx_w(m, 432) + d;
     }
     let f: i64 = a - nbsx_reg(m, 4) + 128;
-    if (f >= 0) as i64 * (f <= 128 - size) as i64 == 1 {
-        return nbsx_w(m, 424) + f;
+    if f >= 0 {
+        if f <= 128 - size {
+            return nbsx_w(m, 424) + f;
+        }
     }
     let n: i64 = nbsx_w(m, 416) * reads * (size / 8);
     let mut i: i64 = 0;
+    let mut hit: i64 = 0;
     while i < n {
         if nbsx_w(m, 520 + i * 16) == a {
-            return m + 528 + i * 16;
+            out = m + 528 + i * 16;
+            hit = 1;
+            i = n;
         }
         i = i + 1;
+    }
+    if hit == 1 {
+        return out;
     }
     nbsx_fault(m)
 }

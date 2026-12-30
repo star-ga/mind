@@ -141,9 +141,14 @@ pub fn nbcr_value(g: i64, e: i64) -> i64 {
     }
     if k == ast_binop() {
         let op: i64 = nbl_f(e, 6);
+        let mut is: i64 = 0;
         if op == op_div() {
+            is = 1;
+        }
+        if is == 1 {
             let _o: i64 = nbsd_op_ok(cx, e);
-        } else {
+        }
+        if is == 0 {
             if op == op_mod() {
                 let _o: i64 = nbsd_op_ok(cx, e);
             }
@@ -154,7 +159,8 @@ pub fn nbcr_value(g: i64, e: i64) -> i64 {
         let c: i64 = nbfn_call_class(nbl_f(g, 2), e);
         if c == 1 {
             let _a: i64 = nbsd_add(nbl_f(g, 10), e);
-        } else {
+        }
+        if c != 1 {
             if c != 33 {
                 if c != 34 {
                     return nbcn_no(g, nbsd_why_call());

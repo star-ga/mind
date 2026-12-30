@@ -193,7 +193,11 @@ pub fn nbsx_two(m: i64, op: i64, p: i64) -> i64 {
         if nbsx_holds(m, op & 15) == 1 {
             let _c: i64 = nbsx_put(m, reg, size, v);
         }
-        return nbsx_go(m, q) * (size == 8) as i64;
+        let mut is: i64 = 0;
+        if size == 8 {
+            is = 1;
+        }
+        return nbsx_go(m, q) * is;
     }
     if (op - 182) * (op - 183) == 0 {
         let _z: i64 = nbsx_put(m, reg, 8, nbsx_read(m, op - 181));
@@ -253,21 +257,46 @@ pub fn nbsq_wide(m: i64, op: i64, q: i64, reg: i64, pfx: i64) -> i64 {
 // Run code[p, end): 1 when it comes to `end`, each step known and each access in its place. No
 // step goes out of the piece.
 pub fn nbsx_run(m: i64, code: i64, p: i64, end: i64) -> i64 {
+    let mut out: i64 = 0;
     __mind_store_i64(m + 504, code);
     __mind_store_i64(m + 512, p);
     let mut left: i64 = 40000;
+    let mut hit: i64 = 0;
     while left > 0 {
         let at: i64 = nbsx_w(m, 512);
         if at == end {
-            return (nbsx_w(m, 408) == 0) as i64;
+            let mut is: i64 = 0;
+            if nbsx_w(m, 408) == 0 {
+                is = 1;
+            }
+            out = is;
+            hit = 1;
+            left = 0;
+        } else {
+            let mut is1: i64 = 0;
+            if at < p {
+                is1 = 1;
+            }
+            let mut is2: i64 = 0;
+            if at > end {
+                is2 = 1;
+            }
+            if is1 + is2 + nbsx_w(m, 408) != 0 {
+                out = 0;
+                hit = 1;
+                left = 0;
+            } else {
+                if nbsq_step(m) == 0 {
+                    out = 0;
+                    hit = 1;
+                    left = 0;
+                }
+                left = left - 1;
+            }
         }
-        if (at < p) as i64 + (at > end) as i64 + nbsx_w(m, 408) != 0 {
-            return 0;
-        }
-        if nbsq_step(m) == 0 {
-            return 0;
-        }
-        left = left - 1;
+    }
+    if hit == 1 {
+        return out;
     }
     0
 }

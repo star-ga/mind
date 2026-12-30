@@ -157,7 +157,11 @@ pub fn nbu_exports(w: i64, tokens: Vec, user_lo: i64) -> i64 {
             }
             if lo >= user_lo {
                 if is_export_kw(nbu_g(w, 0), lo, tok_hi(tokens, i)) == 1 {
-                    open = (tok_kind(tokens, i + 1) == tk_lbrace()) as i64;
+                    if tok_kind(tokens, i + 1) == tk_lbrace() {
+                        open = 1;
+                    } else {
+                        open = 0;
+                    }
                 }
             }
         }
@@ -211,7 +215,7 @@ pub fn nbu_end(w: i64) -> i64 {
     while k < nbu_g(w, 2) {
         let word: i64 = nbl_f(__mind_load_i64(nbu_g(w, 1) + k * 8), 3) + 40;
         if __mind_load_i64(nbu_g(w, 3) + k * 8) + __mind_load_i64(word) == 0 {
-            __mind_store_i64(word, 1)
+            let _s: i64 = __mind_store_i64(word, 1);
         }
         k = k + 1;
     }
@@ -224,6 +228,7 @@ pub fn nbu_gone(f: i64) -> i64 {
 // The function to write next: k as long as there is one, then a function that was left out and that
 // one of the ncalls calls names, else -1. Such a function is no longer marked.
 pub fn nbu_next(buf: i64, ordered: i64, n_fns: i64, k: i64, flags: i64, calls: i64, ncalls: i64) -> i64 {
+    let mut out: i64 = 0;
     if k < n_fns {
         return k;
     }
@@ -231,13 +236,19 @@ pub fn nbu_next(buf: i64, ordered: i64, n_fns: i64, k: i64, flags: i64, calls: i
         return 0 - 1;
     }
     let mut c: i64 = 0;
+    let mut hit: i64 = 0;
     while c < ncalls {
         let g: i64 = nbu_left_out(buf, ordered, n_fns, calls + c * 24);
         if g > 0 {
             __mind_store_i64(nbl_f(__mind_load_i64(ordered + g * 8), 3) + 40, 0);
-            return g;
+            out = g;
+            hit = 1;
+            c = ncalls;
         }
         c = c + 1;
+    }
+    if hit == 1 {
+        return out;
     }
     0 - 1
 }
@@ -261,7 +272,9 @@ pub fn nbu_wrote(starts: i64, k: i64, ctx: i64, n: i64) -> i64 {
 }
 // 1 iff the function that each of the ncalls calls names has a place. names: the table of nb_callee_idx.
 pub fn nbu_places(calls: i64, ncalls: i64, names: i64, n_fns: i64, starts: i64, buf: i64) -> i64 {
+    let mut out: i64 = 0;
     let mut c: i64 = 0;
+    let mut hit: i64 = 0;
     while c < ncalls {
         let lo: i64 = __mind_load_i64(calls + c * 24 + 8);
         if lo >= 0 {
@@ -269,11 +282,16 @@ pub fn nbu_places(calls: i64, ncalls: i64, names: i64, n_fns: i64, starts: i64, 
             let k: i64 = nbzr_callee(names, n_fns, buf, lo, hi);
             if k >= 0 {
                 if __mind_load_i64(starts + k * 8) < 0 {
-                    return nbu_tell(buf + lo, hi - lo);
+                    out = nbu_tell(buf + lo, hi - lo);
+                    hit = 1;
+                    c = ncalls;
                 }
             }
         }
         c = c + 1;
+    }
+    if hit == 1 {
+        return out;
     }
     1
 }

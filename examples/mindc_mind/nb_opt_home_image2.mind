@@ -32,6 +32,7 @@ import nb_opt_turn;
 // 1 = the final code of m bytes at `fin` does what the record code does, with the plan and nothing
 // else; 2 = it holds an instruction that the proof does not know.
 pub fn nbhm_verify(hp: i64, fin: i64, m: i64) -> i64 {
+    let mut out: i64 = 0;
     let n: i64 = __mind_load_i64(hp + 152);
     let ns: i64 = __mind_load_i64(hp + 16);
     let c: i64 = nbh_fill(__mind_alloc(112), 14, 0);
@@ -50,6 +51,7 @@ pub fn nbhm_verify(hp: i64, fin: i64, m: i64) -> i64 {
     let mut p: i64 = 0;
     let mut q: i64 = 0;
     let mut i: i64 = 0;
+    let mut hit: i64 = 0;
     while p < n {
         __mind_store_i64(__mind_load_i64(c + 16) + p * 8, q);
         let _a: i64 = nbhp_at(s, p);
@@ -70,11 +72,17 @@ pub fn nbhm_verify(hp: i64, fin: i64, m: i64) -> i64 {
             q = q + len;
         }
         if __mind_load_i64(c + 88) == 1 {
-            return 0;
+            out = 0;
+            hit = 1;
+            p = n;
+        } else if __mind_load_i64(s + 96) == 1 {
+            out = 2;
+            hit = 1;
+            p = n;
         }
-        if __mind_load_i64(s + 96) == 1 {
-            return 2;
-        }
+    }
+    if hit == 1 {
+        return out;
     }
     __mind_store_i64(__mind_load_i64(c + 16) + n * 8, q);
     if q != m {
@@ -91,35 +99,54 @@ pub fn nbhm_verify(hp: i64, fin: i64, m: i64) -> i64 {
 
 // Operation [i, e) of the log at final position q; returns its end.
 pub fn nbhm_op(hp: i64, c: i64, q: i64, i: i64, e: i64) -> i64 {
+    let mut out: i64 = 0;
     let end: i64 = nbhm_take(hp, c, q);
     let m: i64 = nbhm_op_mask(hp, c, i, e);
     let ic: i64 = __mind_load_i64(c + 56);
     let mut far: i64 = 0;
     let mut x: i64 = q;
+    let mut hit: i64 = 0;
     while x < end {
         let len: i64 = nbhd_at(__mind_load_i64(c), __mind_load_i64(c + 8), x, ic);
         if len == 0 {
-            return nbhm_bad(c);
-        }
-        let t: i64 = __mind_load_i64(ic + 8);
-        if (t & m) != t {
-            return nbhm_bad(c);
-        }
-        let d: i64 = __mind_load_i64(ic + 16);
-        if d != 0 {
-            if nbhm_slot_ok(hp, c, nbh_id_of(d), i, e) == 0 {
-                return nbhm_bad(c);
+            out = nbhm_bad(c);
+            hit = 1;
+            x = end;
+        } else {
+            let t: i64 = __mind_load_i64(ic + 8);
+            if (t & m) != t {
+                out = nbhm_bad(c);
+                hit = 1;
+                x = end;
+            } else {
+                let d: i64 = __mind_load_i64(ic + 16);
+                if d != 0 {
+                    if nbhm_slot_ok(hp, c, nbh_id_of(d), i, e) == 0 {
+                        out = nbhm_bad(c);
+                        hit = 1;
+                        x = end;
+                    }
+                }
+                if hit == 0 {
+                    if nbhm_flow_ok(ic, q, end) == 0 {
+                        out = nbhm_bad(c);
+                        hit = 1;
+                        x = end;
+                    } else {
+                        far = far + __mind_load_i64(ic + 64);
+                        x = x + len;
+                    }
+                }
             }
         }
-        if nbhm_flow_ok(ic, q, end) == 0 {
-            return nbhm_bad(c);
-        }
-        far = far + __mind_load_i64(ic + 64);
-        x = x + len;
+    }
+    if hit == 1 {
+        return out;
     }
     // [reg + number]: the number that the record code adds in front of the access (nb_opt_disp.mind), and
     // the one of the sums that nb_opt_addr.mind took in. The kernel of a row or of a box is proven by its accesses.
-    if (nbsu_marked(hp, e) < 0) as i64 * (far - __mind_load_i64(c + 96) - nbhv_added(hp, i, e - 1) - nbhv_more(hp, i)) != 0 {
+    let c1: i64 = (nbsu_marked(hp, e) < 0) as i64 * (far - __mind_load_i64(c + 96) - nbhv_added(hp, i, e - 1) - nbhv_more(hp, i));
+    if c1 != 0 {
         return nbhm_bad(c);
     }
     if nbhp_op(hp, __mind_load_i64(c + 104), __mind_load_i64(c + 32), __mind_load_i64(c), q, end, i, e) == 0 {
@@ -175,18 +202,20 @@ pub fn nbhm_op_mask(hp: i64, c: i64, i: i64, e: i64) -> i64 {
 // 1 when slot `id` is the present place of a value of the operation.
 pub fn nbhm_slot_ok(hp: i64, c: i64, id: i64, i: i64, e: i64) -> i64 {
     let mut x: i64 = i + 1;
+    let mut out: i64 = 0;
     while x < e - 1 {
         if nbhc_word(hp, x, 2) <= nbh_k_own() {
             let v: i64 = nbhc_word(hp, x, 1);
             if nbhc_root(hp, v) == id {
                 if nbhm_reg(hp, c, v) < 0 {
-                    return 1;
+                    out = 1;
+                    x = e - 1;
                 }
             }
         }
         x = x + 1;
     }
-    0
+    out
 }
 
 // The instruction at record position p and final position q; returns its length.
@@ -257,26 +286,30 @@ pub fn nbhm_bytes(a: i64, b: i64, k: i64) -> i64 {
 pub fn nbhm_jumps(hp: i64, c: i64) -> i64 {
     let n: i64 = __mind_load_i64(c + 80);
     let mut i: i64 = 0;
+    let mut out: i64 = 1;
     while i < n {
         let e: i64 = __mind_load_i64(c + 72) + i * 24;
         let t: i64 = __mind_load_i64(e);
         let p: i64 = __mind_load_i64(e + 16);
-        let k: i64 = if t > p {
-            0 - 1
+        let mut k: i64 = 0;
+        if t > p {
+            k = 0 - 1;
         } else {
-            nbhc_loop_at(hp, t, p)
-        };
-        let want: i64 = if k >= 0 {
-            __mind_load_i64(__mind_load_i64(c + 24) + k * 8)
+            k = nbhc_loop_at(hp, t, p);
+        }
+        let mut want: i64 = 0;
+        if k >= 0 {
+            want = __mind_load_i64(__mind_load_i64(c + 24) + k * 8);
         } else {
-            __mind_load_i64(__mind_load_i64(c + 16) + t * 8)
-        };
+            want = __mind_load_i64(__mind_load_i64(c + 16) + t * 8);
+        }
         if want != __mind_load_i64(e + 8) {
-            return 0;
+            out = 0;
+            i = n;
         }
         i = i + 1;
     }
-    1
+    out
 }
 
 // ---- the driver ----

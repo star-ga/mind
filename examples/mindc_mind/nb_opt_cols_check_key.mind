@@ -119,7 +119,13 @@ pub fn nbcv_holds(cv: i64, l: i64, want: i64) -> i64 {
     while q1 == 1 {
         hit = nbcv_eq(cv, nbfn_at(l, i), want);
         i = i + 1;
-        q1 = i < nbfn_len(l) && hit == 0;
+        let mut is: i64 = 0;
+        if i < nbfn_len(l) {
+            if hit == 0 {
+                is = 1;
+            }
+        }
+        q1 = is == 1;
     }
     hit
 }
@@ -137,17 +143,24 @@ pub fn nbcv_not_below(cv: i64, x: i64) -> i64 {
 // The one statement of the rows, but for the last, that assigns: `p = p + s` for an f64 name p, and s is an
 // f64 name or a number.
 pub fn nbcv_moves(cv: i64) -> i64 {
+    let mut out: i64 = 0;
     let rows: i64 = nbcv_g(cv, 11);
     let mut at: i64 = 0 - 1;
     let mut i: i64 = 0;
+    let mut hit: i64 = 0;
     while i < nblc_f(rows, 6) - 1 {
         if nbfc_is(nbfc_stmt(rows, i), 21) == 1 {
             if at >= 0 {
-                return nbcv_no(cv, 101);
+                out = nbcv_no(cv, 101);
+                hit = 1;
+                i = nblc_f(rows, 6) - 1;
             }
             at = i;
         }
         i = i + 1;
+    }
+    if hit == 1 {
+        return out;
     }
     if at < 0 {
         return nbcv_no(cv, 101);
@@ -176,11 +189,17 @@ pub fn nbcv_moves(cv: i64) -> i64 {
         return nbcv_no(cv, 102);
     }
     i = at + 1;
+    let mut hit1: i64 = 0;
     while i < nblc_f(rows, 6) {
         if nbcv_seen(cv, nbfc_stmt(rows, i), 4, p) != 0 {
-            return nbcv_no(cv, 103);
+            out = nbcv_no(cv, 103);
+            hit1 = 1;
+            i = nblc_f(rows, 6);
         }
         i = i + 1;
+    }
+    if hit1 == 1 {
+        return out;
     }
     1
 }

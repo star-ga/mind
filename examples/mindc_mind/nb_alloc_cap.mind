@@ -20,13 +20,15 @@ import nb_alloc_cap_keep_rows;
 // bytes that only look like it keep the entry, which is always right.
 pub fn nbac_names(p: i64, n: i64, word: i64) -> i64 {
     let mut i: i64 = 0;
+    let mut out: i64 = 0;
     while i + 4 <= n {
         if __mind_load_i32(p + i) == word {
-            return 1;
+            out = 1;
+            i = n;
         }
         i = i + 1;
     }
-    0
+    out
 }
 
 // The runtime for the image with the code of `code`: a = the arena, st = its state page. user = 1: calls that return 0,

@@ -125,7 +125,7 @@ pub fn nbhm_home(hp: i64, c: i64, k: i64, e: i64) -> i64 {
     while u < n {
         let x: i64 = nbh_unit(hp, u);
         if __mind_load_i64(x + 32) == k {
-            __mind_store_i64(__mind_load_i64(c + 32) + __mind_load_i64(x) * 8, 0 - 1)
+            let _s: i64 = __mind_store_i64(__mind_load_i64(c + 32) + __mind_load_i64(x) * 8, 0 - 1);
         }
         u = u + 1;
     }
@@ -134,16 +134,24 @@ pub fn nbhm_home(hp: i64, c: i64, k: i64, e: i64) -> i64 {
 // Final code [q, e) holds only moves between the registers of the mask and the slots of the
 // units of loop k or the save slots. `wr` 0 = slots are read, 1 = written, 2 = both.
 pub fn nbhm_moves(hp: i64, c: i64, q: i64, e: i64, k: i64, wr: i64) -> i64 {
+    let mut out: i64 = 0;
     let ic: i64 = __mind_load_i64(c + 56);
     let mut x: i64 = q;
+    let mut hit: i64 = 0;
     while x < e {
         let len: i64 = nbhd_at(__mind_load_i64(c), __mind_load_i64(c + 8), x, ic);
         let d: i64 = __mind_load_i64(ic + 16);
         if nbhm_move_ok(hp, c, len, d, k, wr, ic) == 0 {
             let _b: i64 = nbhm_bad(c);
-            return e;
+            out = e;
+            hit = 1;
+            x = e;
+        } else {
+            x = x + len;
         }
-        x = x + len;
+    }
+    if hit == 1 {
+        return out;
     }
     e
 }

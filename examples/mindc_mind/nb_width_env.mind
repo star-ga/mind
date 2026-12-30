@@ -239,7 +239,8 @@ pub fn vw_i64_let(src: i64, aliases: i64, stmt: i64, code: i64) -> i64 {
     if vw_let_typed(ty) == 1 {
         mark = vw_i64_text(src, aliases, ast_span_lo(ty), ast_span_hi(ty));
     }
-    if (arr_let_colon(src, stmt) != 0) as i64 > vw_let_typed(ty) {
+    let c: i64 = (arr_let_colon(src, stmt) != 0) as i64;
+    if c > vw_let_typed(ty) {
         // `[T; N]` has no type leaf: word 6 of the `let` is 1 for elements of i64.
         mark = 0;
         if ast_aux(stmt) == 1 {

@@ -165,11 +165,10 @@ pub fn nbps_flags_free(p: i64, left: i64) -> i64 {
     let mut use_of: i64 = 0;
     let mut count: i64 = 0;
     while use_of == 0 {
-        let len: i64 = if at < left {
-            nbpr_read(p + at) % 32 * nbpr_is(nbtc_known(p, left, at), 0)
-        } else {
-            0
-        };
+        let mut len: i64 = 0;
+        if at < left {
+            len = nbpr_read(p + at) % 32 * nbpr_is(nbtc_known(p, left, at), 0);
+        }
         use_of = 2;
         if len > 0 {
             if count < nbps_far() {

@@ -39,13 +39,28 @@ pub fn nbcv_ty_both(a: i64, b: i64) -> i64 {
     }
     let q2: i64 = a == 1 || a == 2;
     if q2 == 1 {
-        let q3: i64 = a == b || b == 0;
-        let q4: i64 = q3 == 1 || b == a + 3;
-        return if q4 == 1 {
-            a
-        } else {
-            3
-        };
+        let mut q3: i64 = 0;
+        if a == b {
+            q3 = 1;
+        }
+        if a != b {
+            if b == 0 {
+                q3 = 1;
+            }
+        }
+        let mut q4: i64 = 0;
+        if q3 == 1 {
+            q4 = 1;
+        }
+        if q3 != 1 {
+            if b == a + 3 {
+                q4 = 1;
+            }
+        }
+        if q4 == 1 {
+            return a;
+        }
+        return 3;
     }
     let q5: i64 = b == 1 || b == 2;
     if q5 == 1 {
@@ -67,22 +82,25 @@ pub fn nbcv_ty(cv: i64, e0: i64) -> i64 {
     let k: i64 = nblc_f(e, 0);
     let q2: i64 = k == 1 || k == 24;
     if q2 == 1 {
-        return if k == 1 {
-            4
-        } else {
-            5
-        };
+        if k == 1 {
+            return 4;
+        }
+        return 5;
     }
     if k == 2 {
         // The names 2 to 14 of the new tree are whole numbers.
         let h: i64 = nbcv_hidden(nbcv_g(cv, 1), e);
         if h >= 0 {
-            let q3: i64 = h >= 2 && h <= 14;
-            return if q3 == 1 {
-                1
-            } else {
-                0
-            };
+            let mut q3: i64 = 0;
+            if h >= 2 {
+                if h <= 14 {
+                    q3 = 1;
+                }
+            }
+            if q3 == 1 {
+                return 1;
+            }
+            return 0;
         }
         if nbcv_narrow(e) == 1 {
             return 3;
@@ -96,22 +114,20 @@ pub fn nbcv_ty(cv: i64, e0: i64) -> i64 {
         return nbcv_ty(cv, nblc_f(e, 3));
     }
     if k == 25 {
-        return if nbcv_is_cast(cv, e, 1064) == 1 {
-            2
-        } else {
-            3 - 2 * nbcv_is_cast(cv, e, 64)
-        };
+        if nbcv_is_cast(cv, e, 1064) == 1 {
+            return 2;
+        }
+        return 3 - 2 * nbcv_is_cast(cv, e, 64);
     }
     if k == 4 {
         let c: i64 = nbfn_call_class(nbcv_g(cv, 1), e);
         if c == 0 {
             return nbcv_ty_result(cv, nblc_f(e, 3));
         }
-        return if c == 33 {
-            2
-        } else {
-            nbfp_same_word((c - 1) * (c - 2) * (c - 4) * (c - 8) * (c - 34), 0)
-        };
+        if c == 33 {
+            return 2;
+        }
+        return nbfp_same_word((c - 1) * (c - 2) * (c - 4) * (c - 8) * (c - 34), 0);
     }
     if k == 10 {
         return nbcv_ty(cv, nbfc_stmt(e, nblc_f(e, 6) - 1));
@@ -177,11 +193,11 @@ pub fn nbcv_is_cast(cv: i64, e: i64, w: i64) -> i64 {
         return 1;
     }
     let t: i64 = __mind_load_i64(nbcv_g(cv, 1) + nblc_f(e, 4)) & 16777215;
-    nbfp_same_word(n, 3) * nbfp_same_word(t, if w == 64 {
-        3421801
-    } else {
-        3421798
-    })
+    let mut v: i64 = 3421798;
+    if w == 64 {
+        v = 3421801;
+    }
+    nbfp_same_word(n, 3) * nbfp_same_word(t, v)
 }
 
 // All that binds the name in the function has to give one type.
@@ -268,11 +284,10 @@ pub fn nbcv_names(cv: i64) -> i64 {
     i = 0;
     while i < nbcv_g(cv, 30) {
         let g: i64 = __mind_load_i64(nbcv_g(cv, 29) + i * 8);
-        let _d: i64 = if nbfc_is(g, 5) == 1 {
-            nbcv_name_add(fns, nblc_f(g, 3), g, i)
-        } else {
-            0
-        };
+        let mut _d: i64 = 0;
+        if nbfc_is(g, 5) == 1 {
+            _d = nbcv_name_add(fns, nblc_f(g, 3), g, i);
+        }
         i = i + 1;
     }
     nbcv_s(cv, 41, cn_decl_index(h, nbcv_g(cv, 1))) + nbcv_s(cv, 42, cn_decl_index(fns, nbcv_g(cv, 1)))

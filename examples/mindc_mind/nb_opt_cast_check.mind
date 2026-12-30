@@ -17,19 +17,21 @@ pub fn nbcv_ok(hp: i64) -> i64 {
     let ns: i64 = __mind_load_i64(hp + 16);
     let live: i64 = nbhv_live(hp);
     let mut v: i64 = 0;
+    let mut out: i64 = 1;
     while v < ns {
         let r: i64 = __mind_load_i64(__mind_load_i64(hp + 288) + v * 8);
         if r != 0 {
             if __mind_load_i64(live + v * 8) + __mind_load_i64(__mind_load_i64(hp + 160) + v * 8) != 0 {
-                return 0;
-            }
-            if nbcv_one(hp, v, __mind_load_i64(r), __mind_load_i64(r + 8)) == 0 {
-                return 0;
+                out = 0;
+                v = ns;
+            } else if nbcv_one(hp, v, __mind_load_i64(r), __mind_load_i64(r + 8)) == 0 {
+                out = 0;
+                v = ns;
             }
         }
         v = v + 1;
     }
-    1
+    out
 }
 pub fn nbcv_one(hp: i64, v: i64, x: i64, i: i64) -> i64 {
     let code: i64 = __mind_load_i64(hp + 144);
@@ -47,11 +49,20 @@ pub fn nbcv_one(hp: i64, v: i64, x: i64, i: i64) -> i64 {
     }
     // The conversion: the last write of v that is out of the log.
     let mut j: i64 = i - 1;
-    while (nbhv_word(hp, j, 2) - 32 - nbh_k_def()) * (nbhv_word(hp, j, 2) - 32 - nbh_k_def()) + (nbhv_word(hp, j, 1) - v) * (nbhv_word(hp, j, 1) - v) != 0 {
-        if j == 0 {
-            return 0;
+    let mut go: i64 = 1;
+    while go == 1 {
+        if (nbhv_word(hp, j, 2) - 32 - nbh_k_def()) * (nbhv_word(hp, j, 2) - 32 - nbh_k_def()) + (nbhv_word(hp, j, 1) - v) * (nbhv_word(hp, j, 1) - v) != 0 {
+            if j == 0 {
+                go = 2;
+            } else {
+                j = j - 1;
+            }
+        } else {
+            go = 0;
         }
-        j = j - 1;
+    }
+    if go == 2 {
+        return 0;
     }
     let mut b: i64 = j;
     while nbhv_word(hp, b, 2) != nbh_k_begin() {
@@ -87,18 +98,19 @@ pub fn nbcv_runs(code: i64, p: i64) -> i64 {
         __mind_load_i32(code + p + 11) & 4294967295
     };
     let mut t: i64 = 0;
+    let mut out: i64 = 1;
     while t < 6 {
         let a: i64 = (t - 3) * 1311768467463790321 + t;
         // cqo ; shr rdx,sh ; add rax,rdx ; and rax,mask ; sub rax,rdx
-        let rdx: i64 = if a < 0 {
-            (1 << (64 - sh)) - 1
-        } else {
-            0
-        };
+        let mut rdx: i64 = 0;
+        if a < 0 {
+            rdx = (1 << (64 - sh)) - 1;
+        }
         if ((a + rdx) & mask) - rdx != a - a / n * n {
-            return 0;
+            out = 0;
+            t = 6;
         }
         t = t + 1;
     }
-    1
+    out
 }

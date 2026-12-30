@@ -176,7 +176,15 @@ pub fn nbrd_constant(op: i64, digit: i64, rex: i64, field: i64) -> i64 {
     }
     if digit == 14 {
         // 70 to 7F and EB have 8 bits, E9 and 0F 80 to 8F have 32
-        return 1 + 3 * ((op > 255) as i64 + (op == 233) as i64);
+        let mut is: i64 = 0;
+        if op > 255 {
+            is = 1;
+        }
+        let mut is1: i64 = 0;
+        if op == 233 {
+            is1 = 1;
+        }
+        return 1 + 3 * (is + is1);
     }
     if digit == 15 {
         if op == 232 {
@@ -184,7 +192,11 @@ pub fn nbrd_constant(op: i64, digit: i64, rex: i64, field: i64) -> i64 {
         }
         // test of F6 and F7
         if op / 2 == 123 {
-            return (field < 2) as i64 * (1 + 3 * (op % 2));
+            let mut is2: i64 = 0;
+            if field < 2 {
+                is2 = 1;
+            }
+            return is2 * (1 + 3 * (op % 2));
         }
         return 0;
     }
@@ -283,13 +295,19 @@ pub fn nbrd_writes(d: i64) -> i64 {
     }
     if digit == 10 {
         if op < 64 {
-            return (op != 60) as i64;
+            if op != 60 {
+                return 1;
+            }
+            return 0;
         }
         return nbrd_bit(d, op % 8 + 8 * (__mind_load_i64(d + 24) % 2));
     }
     if digit == 11 {
         if op < 64 {
-            return (op != 61) as i64;
+            if op != 61 {
+                return 1;
+            }
+            return 0;
         }
         return 1 << (op % 8 + 8 * (__mind_load_i64(d + 24) % 2));
     }

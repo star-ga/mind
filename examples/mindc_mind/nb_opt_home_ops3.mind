@@ -56,17 +56,24 @@ pub fn nbh3_takes(plan: i64, side: i64, op: i64, setcc: i64, v: i64, wrap: i64) 
     }
     if side > 0 {
         if op == op_div() {
-            return (v > 0) as i64;
+            if v > 0 {
+                return 1;
+            }
+            return 0;
         }
         if op == op_mod() {
-            return (v > 0) as i64;
+            if v > 0 {
+                return 1;
+            }
+            return 0;
         }
         return 1;
     }
     if setcc >= 0 {
         return 1;
     }
-    (nbh3_opcode(op) != 0) as i64
+    let v1: i64 = (nbh3_opcode(op) != 0) as i64;
+    v1
 }
 pub fn nbh3_use(hp: i64, id: i64) -> i64 {
     nbh_mark(hp, id, nbh_k_use()) + nbh_want(hp, id, nbh_k_int())

@@ -241,16 +241,14 @@ pub fn hm_count_run(buf: i64, i: i64, b: i64, hi: i64, cells: i64) -> i64 {
     while p < b {
         let c: i64 = __mind_load_i8(buf + p);
         if c > 32 {
-            let mask: i64 = if c < 64 {
-                low
-            } else {
-                high >> ((c >> 7) * 62)
-            };
-            let step: i64 = if ((mask >> (c & 63)) & 1) == 0 {
-                1
-            } else {
-                hm_count_one(buf, p, hi, c, cells)
-            };
+            let mut mask: i64 = low;
+            if c >= 64 {
+                mask = high >> ((c >> 7) * 62);
+            }
+            let mut step: i64 = 1;
+            if ((mask >> (c & 63)) & 1) != 0 {
+                step = hm_count_one(buf, p, hi, c, cells);
+            }
             bytes = bytes + step;
             p = p + step;
         } else {

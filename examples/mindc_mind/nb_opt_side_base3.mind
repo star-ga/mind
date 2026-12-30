@@ -80,11 +80,10 @@ pub fn nbsd_size_both(buf: i64, a: i64, b: i64, i: i64) -> i64 {
         return b;
     }
     if nbsd_is(a, ast_ident()) * nbsd_is(b, ast_ident()) == 1 {
-        return if nbsd_eq(buf, a, b) == 1 {
-            a
-        } else {
-            0
-        };
+        if nbsd_eq(buf, a, b) == 1 {
+            return a;
+        }
+        return 0;
     }
     if nbsd_is(a, ast_int_lit()) * nbsd_is(b, ast_int_lit()) == 0 {
         return 0;

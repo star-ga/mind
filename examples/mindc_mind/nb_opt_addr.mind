@@ -77,7 +77,10 @@ pub fn nbha_sum(code: i64, b: i64, e: i64, t: i64, out: i64) -> i64 {
     if len == 7 {
         // add rax,[y]
         __mind_store_i64(out + 8, nbha_slot(code, p, 8717128));
-        return (__mind_load_i64(out + 8) >= 0) as i64;
+        if __mind_load_i64(out + 8) >= 0 {
+            return 1;
+        }
+        return 0;
     }
     if len == 4 {
         let n: i64 = (((w >> 24) & 255) ^ 128) - 128;
@@ -94,7 +97,10 @@ pub fn nbha_sum(code: i64, b: i64, e: i64, t: i64, out: i64) -> i64 {
         if (w & 16777215) == 14729544 {
             // shl rax,ib
             __mind_store_i64(out + 16, n);
-            return ((n - 1) * (n - 2) * (n - 3) == 0) as i64;
+            if (n - 1) * (n - 2) * (n - 3) == 0 {
+                return 1;
+            }
+            return 0;
         }
         return 0;
     }
@@ -143,17 +149,37 @@ pub fn nbha_access(code: i64, b: i64, e: i64, far: i64) -> i64 {
 // Where `mov rax,[s]` stands behind a sum `mov rax,[t] ; add or sub rax,n ; mov [s],rax` at code[b], else b.
 // n goes to `far`, 0 for no sum; four words behind it are for nbha_sum.
 pub fn nbha_added(code: i64, b: i64, e: i64, far: i64) -> i64 {
+    let mut out: i64 = 0;
     __mind_store_i64(far, 0);
     let mut a: i64 = b + 18;
-    while (a <= b + 20) as i64 * (a < e) as i64 == 1 {
-        let s: i64 = nbha_slot(code, a, nbha_load_rax());
-        if (s >= 0) as i64 * nbha_sum(code, b, a, s, far + 8) == 1 {
-            if (__mind_load_i64(far + 16) >= 0) as i64 + __mind_load_i64(far + 24) == 0 {
-                __mind_store_i64(far, __mind_load_i64(far + 32));
-                return a;
+    let mut end: i64 = b + 20;
+    let mut hit: i64 = 0;
+    while a <= end {
+        if a < e {
+            let s: i64 = nbha_slot(code, a, nbha_load_rax());
+            let mut is1: i64 = 0;
+            if s >= 0 {
+                is1 = 1;
             }
+            if is1 * nbha_sum(code, b, a, s, far + 8) == 1 {
+                let mut is: i64 = 0;
+                if __mind_load_i64(far + 16) >= 0 {
+                    is = 1;
+                }
+                if is + __mind_load_i64(far + 24) == 0 {
+                    __mind_store_i64(far, __mind_load_i64(far + 32));
+                    out = a;
+                    hit = 1;
+                    a = end + 1;
+                }
+            }
+            a = a + 2;
+        } else {
+            end = a - 1;
         }
-        a = a + 2;
+    }
+    if hit == 1 {
+        return out;
     }
     b
 }
@@ -170,12 +196,21 @@ pub fn nbha_opcode(w: i64, store: i64) -> i64 {
         if w2 == 35656 {
             return 2;
         }
-        return 3 * ((w3 == 11931464) as i64 + (w3 == 11997000) as i64);
+        let mut is: i64 = 0;
+        if w3 == 11931464 {
+            is = 1;
+        }
+        let mut is1: i64 = 0;
+        if w3 == 11997000 {
+            is1 = 1;
+        }
+        return 3 * (is + is1);
     }
     if (w1 - 136) * (w1 - 137) == 0 {
         return 1;
     }
-    2 * ((w2 == 35144) as i64 + (w2 == 35174) as i64)
+    let v: i64 = 2 * ((w2 == 35144) as i64 + (w2 == 35174) as i64);
+    v
 }
 
 // ---- the step ----
@@ -192,11 +227,11 @@ pub fn nbha_tables(hp: i64) -> i64 {
         let k: i64 = nbh_kind(hp, i);
         let v: i64 = nbh_val(hp, i) * 8;
         if k == nbh_k_use() {
-            __mind_store_i64(__mind_load_i64(tb + 8) + v, __mind_load_i64(__mind_load_i64(tb + 8) + v) + 1)
+            let _s: i64 = __mind_store_i64(__mind_load_i64(tb + 8) + v, __mind_load_i64(__mind_load_i64(tb + 8) + v) + 1);
         }
         if (k - nbh_k_def()) * (k - nbh_k_copy()) * (k - nbh_k_own()) == 0 {
             __mind_store_i64(__mind_load_i64(tb) + v, __mind_load_i64(__mind_load_i64(tb) + v) + 1);
-            __mind_store_i64(__mind_load_i64(tb + 16) + v, i)
+            let _s1: i64 = __mind_store_i64(__mind_load_i64(tb + 16) + v, i);
         }
         i = i + 1;
     }
@@ -304,15 +339,25 @@ pub fn nbha_open(hp: i64, tb: i64, i: i64, r: i64, w: i64) -> i64 {
 }
 // The begin of the operation of entry d, or -1.
 pub fn nbha_begin(hp: i64, d: i64) -> i64 {
+    let mut out: i64 = 0;
     let mut b: i64 = d;
+    let mut hit: i64 = 0;
     while b >= 0 {
         if nbh_kind(hp, b) == nbh_k_begin() {
-            return b;
+            out = b;
+            hit = 1;
+            b = 0 - 1;
+        } else {
+            if nbh_kind(hp, b) == nbh_k_end() {
+                out = 0 - 1;
+                hit = 1;
+                b = 0 - 1;
+            }
+            b = b - 1;
         }
-        if nbh_kind(hp, b) == nbh_k_end() {
-            return 0 - 1;
-        }
-        b = b - 1;
+    }
+    if hit == 1 {
+        return out;
     }
     b
 }
@@ -335,19 +380,23 @@ pub fn nbha_quiet(hp: i64, i: i64, e: i64, x: i64, y: i64) -> i64 {
         return 0;
     }
     let mut j: i64 = i;
+    let mut out: i64 = 1;
     while j < e {
         let k: i64 = nbh_kind(hp, j);
         if (k - nbh_k_open()) * (k - nbh_k_close()) * (k - nbh_k_again()) == 0 {
-            return 0;
-        }
-        if (k - nbh_k_def()) * (k - nbh_k_copy()) * (k - nbh_k_own()) == 0 {
-            if (nbh_val(hp, j) - x) * (nbh_val(hp, j) - y) == 0 {
-                return 0;
+            out = 0;
+            j = e;
+        } else {
+            if (k - nbh_k_def()) * (k - nbh_k_copy()) * (k - nbh_k_own()) == 0 {
+                if (nbh_val(hp, j) - x) * (nbh_val(hp, j) - y) == 0 {
+                    out = 0;
+                    j = e;
+                }
             }
+            j = j + 1;
         }
-        j = j + 1;
     }
-    1
+    out
 }
 // Part w of address r is x + y, x + n or x << k: 1 when an instruction holds the new address.
 pub fn nbha_put(r: i64, w: i64, x: i64, y: i64, k: i64, n: i64) -> i64 {

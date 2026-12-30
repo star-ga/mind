@@ -288,21 +288,32 @@ pub fn nbh_jump(hp: i64, p: i64, t: i64) -> i64 {
 // 1 when a jump that stands in [s, e) leaves [s, e]. A return leaves the function: no value
 // is read behind it.
 pub fn nbh_leaves(hp: i64, s: i64, e: i64) -> i64 {
+    let mut out: i64 = 0;
     let t: i64 = __mind_load_i64(hp + 216);
     let n: i64 = __mind_load_i64(hp + 224);
     let mut i: i64 = nbh_event_from(t, n, s);
+    let mut hit: i64 = 0;
     while i < n {
         let q: i64 = t + i * 16;
         if __mind_load_i64(q) >= e {
-            return 0;
+            out = 0;
+            hit = 1;
+            i = n;
+        } else if __mind_load_i64(q + 8) < s {
+            out = 1;
+            hit = 1;
+            i = n;
+        } else {
+            if __mind_load_i64(q + 8) > e {
+                out = 1;
+                hit = 1;
+                i = n;
+            }
+            i = i + 1;
         }
-        if __mind_load_i64(q + 8) < s {
-            return 1;
-        }
-        if __mind_load_i64(q + 8) > e {
-            return 1;
-        }
-        i = i + 1;
+    }
+    if hit == 1 {
+        return out;
     }
     0
 }

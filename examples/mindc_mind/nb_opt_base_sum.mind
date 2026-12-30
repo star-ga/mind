@@ -183,11 +183,14 @@ pub fn nbob_work(e: i64) -> i64 {
     if k == ast_paren() {
         return nbob_work(ast_child0(e));
     }
-    let own: i64 = if nbob_divides(e) == 1 {
-        14
-    } else {
-        3 + (ast_aux(e) == op_mul()) as i64
-    };
+    let mut own: i64 = 14;
+    if nbob_divides(e) != 1 {
+        let mut is: i64 = 0;
+        if ast_aux(e) == op_mul() {
+            is = 1;
+        }
+        own = 3 + is;
+    }
     own + nbob_work(ast_child0(e)) + nbob_work(ast_child1(e))
 }
 // 1 iff a name for e pays when e stands at n places: 4 bytes write it and 4 read it.

@@ -93,13 +93,15 @@ pub fn nbsi_holds(op: i64, a: i64, b: i64) -> i64 {
 // 1 iff the condition e is `want` for each key of 0 to 63.
 pub fn nbsi_all(buf: i64, key: i64, e: i64, want: i64) -> i64 {
     let mut at: i64 = 0;
+    let mut out: i64 = 1;
     while at < 64 {
         if nbsi_one(buf, key, e, at) != want {
-            return 0;
+            out = 0;
+            at = 64;
         }
         at = at + 1;
     }
-    1
+    out
 }
 
 // ---- the value that a name has ----

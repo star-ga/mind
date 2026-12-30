@@ -36,9 +36,10 @@ pub fn nbsu_ways(x: i64) -> i64 {
         run = run + 1;
     }
     if runs > 0 {
-        __mind_store_i64(nbsc_zero(st, wide), 1)
+        __mind_store_i64(nbsc_zero(st, wide), 1);
     }
     let mut again: i64 = 1;
+    let mut out: i64 = 1;
     while again == 1 {
         again = 0;
         run = 0;
@@ -47,14 +48,18 @@ pub fn nbsu_ways(x: i64) -> i64 {
                 __mind_store_i64(st + run * wide * 8, 2);
                 let back: i64 = nbsu_run(x, st, run, st + runs * wide * 8, wide);
                 if back < 0 {
-                    return 0;
+                    out = 0;
+                    run = runs;
                 }
                 again = again | back;
             }
             run = run + 1;
         }
+        if out == 0 {
+            again = 0;
+        }
     }
-    1
+    out
 }
 
 // Go through one run with a copy of its state, and give the state to the runs behind it. -1 for a wrong read, 1 when a run at
@@ -67,11 +72,16 @@ pub fn nbsu_run(x: i64, st: i64, run: i64, now: i64, wide: i64) -> i64 {
         p = p + 1;
     }
     let mut u: i64 = __mind_load_i64(row);
+    let mut hit: i64 = 0;
     while u < __mind_load_i64(row + 8) {
         if nbsu_use(x, now, __mind_load_i64(__mind_load_i64(x + 104) + u * 8)) == 0 {
-            return 0 - 1;
+            hit = 1;
+            u = __mind_load_i64(row + 8);
         }
         u = u + 1;
+    }
+    if hit == 1 {
+        return 0 - 1;
     }
     let mut back: i64 = 0;
     if __mind_load_i64(row + 16) == 1 {
@@ -80,7 +90,11 @@ pub fn nbsu_run(x: i64, st: i64, run: i64, now: i64, wide: i64) -> i64 {
     let to: i64 = __mind_load_i64(row + 24);
     if to >= 0 {
         let goal: i64 = 0 - __mind_load_i64(__mind_load_i64(x + 64) + to * 8) - 1;
-        back = nbsu_give(st + goal * wide * 8, now, wide) * (goal <= run) as i64;
+        let mut is: i64 = 0;
+        if goal <= run {
+            is = 1;
+        }
+        back = nbsu_give(st + goal * wide * 8, now, wide) * is;
     }
     back
 }

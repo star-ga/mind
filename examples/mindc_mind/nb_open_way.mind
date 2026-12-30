@@ -177,13 +177,15 @@ pub fn nboe_returns_value(buf: i64, node: i64) -> i64 {
         return 1 - nboe_is_bare_return(buf, node);
     }
     let mut j: i64 = nboe_kids(node);
+    let mut out: i64 = 0;
     while j > 0 {
         j = j - 1;
         if nboe_returns_value(buf, nboe_kid(node, j)) == 1 {
-            return 1;
+            out = 1;
+            j = 0;
         }
     }
-    0
+    out
 }
 
 // `return;`: the parser gives it the number 0 at the place of the word (return_none).

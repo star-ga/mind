@@ -40,22 +40,35 @@ pub fn nbcv_asks_front(cv: i64, e0: i64) -> i64 {
 // The test of a column: `T1 | T2 | .. >= 0` for whole numbers, and `name >= 0.0` parts, with `&`. One of the terms has to
 // be the name 3: without it no column asks the tests in front of the pair, and all that they say counts for nothing.
 pub fn nbcv_column_test(cv: i64, c: i64) -> i64 {
+    let mut out: i64 = 0;
     let l: i64 = nbcv_s(cv, 17, nbfn_list(20));
     if nbcv_parts(cv, c, l) == 0 {
         return nbcv_no(cv, 112);
     }
     let mut front: i64 = 0;
     let mut i: i64 = 0;
+    let mut hit: i64 = 0;
     while i < nbfn_len(l) {
         let t: i64 = nbfn_at(l, i);
-        let q1: i64 = nblc_f(t, 6) == 9 && nbcv_lit(cv, nblc_f(t, 4)) == 0;
+        let mut q1: i64 = 0;
+        if nblc_f(t, 6) == 9 {
+            if nbcv_lit(cv, nblc_f(t, 4)) == 0 {
+                q1 = 1;
+            }
+        }
         if q1 == 1 {
             if nbcv_terms(cv, nblc_f(t, 3), 2, 3) == 0 {
-                return nbcv_no(cv, 113);
+                out = nbcv_no(cv, 113);
+                hit = 1;
+                i = nbfn_len(l);
+            } else {
+                front = front | nbcv_asks_front(cv, nblc_f(t, 3));
             }
-            front = front | nbcv_asks_front(cv, nblc_f(t, 3));
         }
         i = i + 1;
+    }
+    if hit == 1 {
+        return out;
     }
     if front == 0 {
         return nbcv_no(cv, 123);
@@ -92,31 +105,69 @@ pub fn nbcv_ends_meet(cv: i64) -> i64 {
     let atoms: i64 = nbcv_g(cv, 38);
     let l: i64 = nbcv_g(cv, 36);
     let mut i: i64 = 0;
+    let mut out: i64 = 0;
     while i < nbfn_len(atoms) {
         let a: i64 = nbfn_at(atoms, i);
-        let q1: i64 = nblc_f(a, 0) == 15 && nblc_f(a, 1) == 40;
+        let mut q1: i64 = 0;
+        if nblc_f(a, 0) == 15 {
+            if nblc_f(a, 1) == 40 {
+                q1 = 1;
+            }
+        }
         if q1 == 1 {
             let b: i64 = 0 - nbcv_alone(cv, nblc_f(a, 2), nbcv_h(cv, 14), 1);
             let want: i64 = nbcv_less(cv, nbcv_of_name(cv, nblc_f(a, 4)), nbcv_of_name(cv, nbcv_h(cv, 12)));
             let mut j: i64 = 0;
-            let q2: i64 = j < nbfn_len(l) && b >= 16;
-            let mut q3: i64 = q2 == 1 && b < 1099511627776;
+            let mut q2: i64 = 0;
+            if j < nbfn_len(l) {
+                if b >= 16 {
+                    q2 = 1;
+                }
+            }
+            let mut q3: i64 = 0;
+            if q2 == 1 {
+                if b < 1099511627776 {
+                    q3 = 1;
+                }
+            }
             while q3 == 1 {
                 let f: i64 = nbfn_at(l, j);
-                let q4: i64 = nblc_f(f, 0) == 2 && nblc_f(f, 2) == 0;
-                if q4 == 1 {
-                    if nbcv_zero_sum(nbcv_less(cv, nblc_f(f, 1), want)) == 1 {
-                        return 1;
+                let mut q4: i64 = 0;
+                if nblc_f(f, 0) == 2 {
+                    if nblc_f(f, 2) == 0 {
+                        q4 = 1;
                     }
                 }
-                j = j + 1;
-                let q2n: i64 = j < nbfn_len(l) && b >= 16;
-                q3 = q2n == 1 && b < 1099511627776;
+                if q4 == 1 {
+                    if nbcv_zero_sum(nbcv_less(cv, nblc_f(f, 1), want)) == 1 {
+                        out = 1;
+                        q3 = 0;
+                    }
+                }
+                if out == 0 {
+                    j = j + 1;
+                    let mut q2n: i64 = 0;
+                    if j < nbfn_len(l) {
+                        if b >= 16 {
+                            q2n = 1;
+                        }
+                    }
+                    let mut is: i64 = 0;
+                    if q2n == 1 {
+                        if b < 1099511627776 {
+                            is = 1;
+                        }
+                    }
+                    q3 = is == 1;
+                }
+            }
+            if out == 1 {
+                i = nbfn_len(atoms);
             }
         }
         i = i + 1;
     }
-    0
+    out
 }
 
 // The statements from number i of the block b on: `waits = 0`, P, S, E, H, `if TEST { .. }`. The answer is the

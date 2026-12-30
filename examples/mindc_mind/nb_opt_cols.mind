@@ -91,11 +91,14 @@ pub fn nbcg_pair(g: i64, sa: i64, i: i64) -> i64 {
     let body: i64 = nbl_f(w, 4);
     let at: i64 = nbsd_inner_at(nbl_f(body, 3), nbl_f(body, 6));
     if at < 0 {
-        return nbsd_no(cx, if at == 0 - 1 {
-            nbsd_why_tail()
-        } else {
-            nbsd_why_pair()
-        });
+        let mut v1: i64 = 0;
+        if at == 0 - 1 {
+            v1 = nbsd_why_tail();
+        }
+        if at != 0 - 1 {
+            v1 = nbsd_why_pair();
+        }
+        return nbsd_no(cx, v1);
     }
     let y: i64 = nbsd_range(buf, nbl_f(body, 3), at);
     if y == 0 {
@@ -227,11 +230,10 @@ pub fn nbcg_hopes(e: i64, deep: i64) -> i64 {
     }
     let k: i64 = nbl_f(e, 0);
     if k == ast_while() {
-        return if deep == 1 {
-            1
-        } else {
-            nbcg_hopes(nbl_f(e, 4), 1)
-        };
+        if deep == 1 {
+            return 1;
+        }
+        return nbcg_hopes(nbl_f(e, 4), 1);
     }
     if k == ast_if() {
         return nbcg_hopes(nbl_f(e, 4), deep) | nbcg_hopes(nbl_f(e, 5), deep);

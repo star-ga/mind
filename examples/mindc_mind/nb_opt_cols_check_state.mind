@@ -37,11 +37,11 @@ pub fn nbcv_times_bound(cv: i64, leaf: i64) -> i64 {
     let mut n: i64 = 0;
     let mut r: i64 = nbcv_first(cv, 41, leaf);
     while r != 0 {
-        n = n + if nblc_f(r, 4) == 1 {
-            0
-        } else {
-            1
-        };
+        let mut v: i64 = 1;
+        if nblc_f(r, 4) == 1 {
+            v = 0;
+        }
+        n = n + v;
         r = nbcv_next(cv, 41, r);
     }
     n
@@ -55,7 +55,13 @@ pub fn nbcv_of_head(cv: i64, leaf: i64) -> i64 {
     let mut q1: i64 = i < nbcv_g(cv, 7) && nbfc_is(nbfc_stmt(body, i), 6) * nbcv_name_is(cv, leaf, nblc_f(nbfc_stmt(body, i), 3)) == 0;
     while q1 == 1 {
         i = i + 1;
-        q1 = i < nbcv_g(cv, 7) && nbfc_is(nbfc_stmt(body, i), 6) * nbcv_name_is(cv, leaf, nblc_f(nbfc_stmt(body, i), 3)) == 0;
+        let mut is: i64 = 0;
+        if i < nbcv_g(cv, 7) {
+            if nbfc_is(nbfc_stmt(body, i), 6) * nbcv_name_is(cv, leaf, nblc_f(nbfc_stmt(body, i), 3)) == 0 {
+                is = 1;
+            }
+        }
+        q1 = is == 1;
     }
     let q2: i64 = nbcv_times_bound(cv, leaf) != 1 || i >= nbcv_g(cv, 7);
     if q2 == 1 {
@@ -127,7 +133,13 @@ pub fn nbcv_as_written(cv: i64, w: i64) -> i64 {
     let mut q1: i64 = v >= 0 && nbfc_is(nbfc_stmt(body, v), 2) == 1;
     while q1 == 1 {
         v = v - 1;
-        q1 = v >= 0 && nbfc_is(nbfc_stmt(body, v), 2) == 1;
+        let mut is: i64 = 0;
+        if v >= 0 {
+            if nbfc_is(nbfc_stmt(body, v), 2) == 1 {
+                is = 1;
+            }
+        }
+        q1 = is == 1;
     }
     let r: i64 = nbfc_stmt(body, v);
     if nbcv_range(cv, r) == 0 {
@@ -202,7 +214,13 @@ pub fn nbcv_front(cv: i64, b: i64, j: i64) -> i64 {
         let e: i64 = nbfn_at(names, i);
         ok = (nbcv_name_is(cv, e, nbcv_g(cv, 4)) | nbcv_fixed(cv, e)) * nbfp_same_word(nbcv_hidden(buf, e), 0 - 1);
         i = i + 1;
-        q3 = i < nbfn_len(names) && ok == 1;
+        let mut is: i64 = 0;
+        if i < nbfn_len(names) {
+            if ok == 1 {
+                is = 1;
+            }
+        }
+        q3 = is == 1;
     }
     if ok == 0 {
         return nbcv_no(cv, 315);
@@ -324,7 +342,13 @@ pub fn nbcv_stays(e: i64, deep: i64) -> i64 {
     while q4 == 1 {
         ok = nbcv_stays(__mind_load_i64(a + i * 8), deep);
         i = i + 1;
-        q4 = i < n && ok == 1;
+        let mut is: i64 = 0;
+        if i < n {
+            if ok == 1 {
+                is = 1;
+            }
+        }
+        q4 = is == 1;
     }
     ok
 }
@@ -337,7 +361,13 @@ pub fn nbcv_head_list(cv: i64, o: i64, n: i64, more: i64, passes: i64) -> i64 {
     while q1 == 1 {
         ok = nbcv_head_same(cv, nbfc_stmt(o, i), nbfc_stmt(n, i + more), passes);
         i = i + 1;
-        q1 = i < nblc_f(o, 6) && ok == 1;
+        let mut is: i64 = 0;
+        if i < nblc_f(o, 6) {
+            if ok == 1 {
+                is = 1;
+            }
+        }
+        q1 = is == 1;
     }
     ok
 }

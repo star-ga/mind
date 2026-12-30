@@ -141,14 +141,22 @@ pub fn cn_decl_index(d: i64, buf: i64) -> i64 {
 // The token of the name in the first declaration `const buf[lo..hi) :` that starts at token `pos`
 // or behind it, or -1. Only for a stream with its table.
 pub fn cn_decl_from(toks: Vec, buf: i64, pos: i64, lo: i64, hi: i64) -> i64 {
+    let mut out: i64 = 0;
     let d: i64 = __mind_load_i64(cn_table(toks) + nbtb_head() + 32);
     let mut v: i64 = __mind_load_i64(cn_slot(d, buf, lo, hi));
+    let mut hit: i64 = 0;
     while v != 0 {
         let r: i64 = nbtb_row(d, v - 1);
         if __mind_load_i64(r + 16) > pos {
-            return __mind_load_i64(r + 16);
+            out = __mind_load_i64(r + 16);
+            hit = 1;
+            v = 0;
+        } else {
+            v = __mind_load_i64(r + 24);
         }
-        v = __mind_load_i64(r + 24);
+    }
+    if hit == 1 {
+        return out;
     }
     0 - 1
 }

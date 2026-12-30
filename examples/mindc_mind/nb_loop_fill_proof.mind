@@ -205,16 +205,16 @@ pub fn nbfv_load_row(vx: i64, r: i64, c: i64, bytes: i64, j: i64) -> i64 {
         return more;
     }
     let far: i64 = c * nbfv_at(vx, 5);
-    let lo: i64 = nbfp_number(d) + if far < 0 {
-        far
-    } else {
-        0
-    };
-    let hi: i64 = nbfp_number(d) + bytes + if far > 0 {
-        far
-    } else {
-        0
-    };
+    let mut v: i64 = 0;
+    if far < 0 {
+        v = far;
+    }
+    let lo: i64 = nbfp_number(d) + v;
+    let mut v1: i64 = 0;
+    if far > 0 {
+        v1 = far;
+    }
+    let hi: i64 = nbfp_number(d) + bytes + v1;
     nbfv_fit(j, lo, hi, more)
 }
 

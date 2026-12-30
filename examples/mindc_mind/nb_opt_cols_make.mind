@@ -110,11 +110,10 @@ pub fn nbcm_colour(g: i64, e: i64) -> i64 {
     }
     if k == ast_ident() {
         let i: i64 = nbsd_find_let(nbl_f(g, 2), nbsd_g(nbl_f(g, 0), 18), e);
-        return if i < 0 {
-            nbcn_copy(g, e)
-        } else {
-            nbcn_name(g, 20 + i)
-        };
+        if i < 0 {
+            return nbcn_copy(g, e);
+        }
+        return nbcn_name(g, 20 + i);
     }
     if k == ast_int_lit() {
         return nbcn_copy(g, e);

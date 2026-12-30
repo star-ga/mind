@@ -105,13 +105,20 @@ pub fn nbax_lets(cx: i64, node: i64, leaf: i64) -> i64 {
     ty
 }
 pub fn nbax_name(cx: i64, leaf: i64) -> i64 {
+    let mut out: i64 = 0;
     let l: i64 = nblc_f(cx, 5);
     let mut i: i64 = 0;
+    let mut hit: i64 = 0;
     while i < nbfn_len(l) {
         if nblc_hits(nblc_f(cx, 0), nbfn_at(l, i), nblc_f(leaf, 1), nblc_f(leaf, 2)) == 1 {
-            return nbfn_at(l, i + 1);
+            out = nbfn_at(l, i + 1);
+            hit = 1;
+            i = nbfn_len(l);
         }
         i = i + 2;
+    }
+    if hit == 1 {
+        return out;
     }
     if nbfn_len(l) >= 254 {
         return 3;
@@ -195,18 +202,25 @@ pub fn nbax_word(p: i64, n: i64) -> i64 {
     3
 }
 pub fn nbax_call(cx: i64, e: i64) -> i64 {
+    let mut out: i64 = 0;
     let buf: i64 = nblc_f(cx, 0);
     let leaf: i64 = nblc_f(e, 3);
     if nbfc_is(leaf, 2) == 0 {
         return 4;
     }
     let mut i: i64 = 0;
+    let mut hit: i64 = 0;
     while i < nblc_f(cx, 3) {
         let f: i64 = __mind_load_i64(nblc_f(cx, 2) + i * 8);
         if nblc_hits(buf, nblc_f(f, 3), nblc_f(leaf, 1), nblc_f(leaf, 2)) == 1 {
-            return nbax_result(buf, f);
+            out = nbax_result(buf, f);
+            hit = 1;
+            i = nblc_f(cx, 3);
         }
         i = i + 1;
+    }
+    if hit == 1 {
+        return out;
     }
     let c: i64 = nbfn_call_class(buf, e);
     if c == 33 {

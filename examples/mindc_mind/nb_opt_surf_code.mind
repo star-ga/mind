@@ -49,7 +49,8 @@ pub fn nbsu_takes(kind: i64) -> i64 {
     if kind == 213 {
         return 1;
     }
-    (kind >= 223) as i64 * (kind <= 225) as i64
+    let v: i64 = (kind >= 223) as i64 * (kind <= 225) as i64;
+    v
 }
 
 // The bytes of the arena that a box can lie in, of `bytes` in all: a number of 31 bits, so it stands in one

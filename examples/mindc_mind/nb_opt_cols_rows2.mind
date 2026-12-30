@@ -69,24 +69,33 @@ pub fn nbcr_stmt(g: i64, s: i64) -> i64 {
 
 // The one assignment of the rows is known before they are read: words 3 and 4.
 pub fn nbcr_position(g: i64) -> i64 {
+    let mut out: i64 = 0;
     let cx: i64 = nbl_f(g, 0);
     let mut at: i64 = 0 - 1;
     let mut i: i64 = 0;
+    let mut hit: i64 = 0;
     while i < nbsd_g(cx, 15) {
         let s: i64 = __mind_load_i64(nbsd_g(cx, 14) + i * 8);
         if nbsd_is(s, ast_assign()) == 1 {
             if at >= 0 {
-                return nbcn_no(g, nbsd_why_form());
+                out = nbcn_no(g, nbsd_why_form());
+                hit = 1;
+                i = nbsd_g(cx, 15);
+            } else if nbcr_step(g, s) == 0 {
+                out = nbcn_no(g, nbsd_why_form());
+                hit = 1;
+                i = nbsd_g(cx, 15);
+            } else {
+                at = i;
+                __mind_store_i64(g + 24, nbl_f(s, 3));
+                __mind_store_i64(g + 32, nbcr_step(g, s));
+                let _a: i64 = nbsd_add(nbsd_g(cx, 19), s);
             }
-            if nbcr_step(g, s) == 0 {
-                return nbcn_no(g, nbsd_why_form());
-            }
-            at = i;
-            __mind_store_i64(g + 24, nbl_f(s, 3));
-            __mind_store_i64(g + 32, nbcr_step(g, s));
-            let _a: i64 = nbsd_add(nbsd_g(cx, 19), s);
         }
         i = i + 1;
+    }
+    if hit == 1 {
+        return out;
     }
     if at < 0 {
         return nbcn_no(g, nbsd_why_form());

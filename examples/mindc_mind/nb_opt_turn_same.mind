@@ -49,34 +49,61 @@ pub fn nbts_same(c: i64) -> i64 {
 }
 // The pair of places (w as written, a in the copy) and all behind it.
 pub fn nbts_from(c: i64, w0: i64, a0: i64) -> i64 {
+    let mut out: i64 = 0;
     let n: i64 = nbts_word(c, 1);
     let mut w: i64 = w0;
     let mut a: i64 = a0;
+    let mut hit: i64 = 0;
     while w < n + 2 {
         let at: i64 = nbts_word(c, 10) + w * 8;
         if __mind_load_i64(at) >= 0 {
-            return __mind_load_i64(at) == a;
+            out = __mind_load_i64(at) == a;
+            hit = 1;
+            w = n + 2;
+        } else {
+            __mind_store_i64(at, a);
+            if w >= n {
+                out = nbts_word(c, 5 + w - n) == a;
+                hit = 1;
+                w = n + 2;
+            } else {
+                let mut is: i64 = 0;
+                if a < nbts_word(c, 3) {
+                    is = 1;
+                } else if a >= nbts_word(c, 4) {
+                    is = 1;
+                }
+                if is == 1 {
+                    out = 0;
+                    hit = 1;
+                    w = n + 2;
+                } else if nbts_leap(nbts_word(c, 0), w) + nbts_leap(nbts_word(c, 2), a) != 0 {
+                    out = nbts_ways(c, w, a);
+                    hit = 1;
+                    w = n + 2;
+                } else {
+                    let len: i64 = nbts_equal(c, w, a);
+                    if len == 0 {
+                        out = 0;
+                        hit = 1;
+                        w = n + 2;
+                    } else {
+                        // ud2, or the end of the process: nothing runs behind it.
+                        if __mind_load_i64(nbts_word(c, 11)) == 3851 {
+                            out = 1;
+                            hit = 1;
+                            w = n + 2;
+                        } else {
+                            w = w + len;
+                            a = a + len;
+                        }
+                    }
+                }
+            }
         }
-        __mind_store_i64(at, a);
-        if w >= n {
-            return nbts_word(c, 5 + w - n) == a;
-        }
-        if (a < nbts_word(c, 3)) as i64 + (a >= nbts_word(c, 4)) as i64 != 0 {
-            return 0;
-        }
-        if nbts_leap(nbts_word(c, 0), w) + nbts_leap(nbts_word(c, 2), a) != 0 {
-            return nbts_ways(c, w, a);
-        }
-        let len: i64 = nbts_equal(c, w, a);
-        if len == 0 {
-            return 0;
-        }
-        // ud2, or the end of the process: nothing runs behind it.
-        if __mind_load_i64(nbts_word(c, 11)) == 3851 {
-            return 1;
-        }
-        w = w + len;
-        a = a + len;
+    }
+    if hit == 1 {
+        return out;
     }
     0
 }
@@ -113,24 +140,47 @@ pub fn nbts_taken(code: i64, p: i64, len: i64, f: i64) -> i64 {
 // Where the code between lo and hi comes to from p with the flags f, over each jump that stands there.
 // -1 for a jump back that does not go to `enter`.
 pub fn nbts_follow(code: i64, lo: i64, hi: i64, enter: i64, p0: i64, f: i64) -> i64 {
+    let mut out: i64 = 0;
     let mut p: i64 = p0;
-    while (p >= lo) as i64 * (p < hi) as i64 == 1 {
-        let len: i64 = nbts_leap(code, p);
-        if len == 0 {
-            return p;
-        }
-        let mut q: i64 = p + len;
-        if nbts_taken(code, p, len, f) == 1 {
-            let k: i64 = 4 - 3 * (len == 2) as i64;
-            q = q + nbhr_int(code, q - k, k);
-        }
-        if q <= p {
-            if q != enter {
-                return 0 - 1;
+    let mut end: i64 = lo;
+    let mut hit: i64 = 0;
+    while p >= end {
+        if p < hi {
+            let len: i64 = nbts_leap(code, p);
+            if len == 0 {
+                out = p;
+                hit = 1;
+                p = end - 1;
+            } else {
+                let mut q: i64 = p + len;
+                if nbts_taken(code, p, len, f) == 1 {
+                    let mut is: i64 = 0;
+                    if len == 2 {
+                        is = 1;
+                    }
+                    let k: i64 = 4 - 3 * is;
+                    q = q + nbhr_int(code, q - k, k);
+                }
+                if q <= p {
+                    if q != enter {
+                        out = 0 - 1;
+                        hit = 1;
+                        p = end - 1;
+                    } else {
+                        out = q;
+                        hit = 1;
+                        p = end - 1;
+                    }
+                } else {
+                    p = q;
+                }
             }
-            return q;
+        } else {
+            end = p + 1;
         }
-        p = q;
+    }
+    if hit == 1 {
+        return out;
     }
     p
 }
@@ -138,18 +188,28 @@ pub fn nbts_follow(code: i64, lo: i64, hi: i64, enter: i64, p0: i64, f: i64) -> 
 pub fn nbts_ways(c: i64, w: i64, a: i64) -> i64 {
     let n: i64 = nbts_word(c, 1);
     let mut f: i64 = 0;
+    let mut out: i64 = 1;
     while f < 32 {
         let one: i64 = nbts_follow(nbts_word(c, 0), 0, n, n, w, f);
         let two: i64 = nbts_follow(nbts_word(c, 2), nbts_word(c, 3), nbts_word(c, 4), nbts_word(c, 5), a, f);
-        if (one < 0) as i64 + (two < 0) as i64 != 0 {
-            return 0;
+        let mut is: i64 = 0;
+        if one < 0 {
+            is = 1;
+        } else if two < 0 {
+            is = 1;
         }
-        if nbts_from(c, one, two) == 0 {
-            return 0;
+        if is == 1 {
+            out = 0;
+            f = 32;
+        } else {
+            if nbts_from(c, one, two) == 0 {
+                out = 0;
+                f = 32;
+            }
+            f = f + 1;
         }
-        f = f + 1;
     }
-    1
+    out
 }
 
 // 1 for the opcode of a jump. nbts_leap takes each one that stands alone.
@@ -180,15 +240,21 @@ pub fn nbts_block(c: i64, w: i64, a: i64) -> i64 {
     let one: i64 = nbts_word(c, 0);
     let two: i64 = nbts_word(c, 2);
     let len: i64 = nbtc_known(one, nbts_word(c, 1), w);
-    if (len == 0) as i64 + (nbtc_known(two, nbts_word(c, 4), a) != len) as i64 != 0 {
+    let c1: i64 = (len == 0) as i64 + (nbtc_known(two, nbts_word(c, 4), a) != len) as i64;
+    if c1 != 0 {
         return 0;
     }
     let mut i: i64 = 0;
+    let mut hit: i64 = 0;
     while i < len {
         if nbhr_byte(one, w + i) != nbhr_byte(two, a + i) {
-            return 0;
+            hit = 1;
+            i = len;
         }
         i = i + 1;
+    }
+    if hit == 1 {
+        return 0;
     }
     len
 }
@@ -201,7 +267,11 @@ pub fn nbts_equal(c: i64, w: i64, a: i64) -> i64 {
     // The end of the process with a status is one instruction, a stop as ud2 is.
     if nbhd_exit(one, nbts_word(c, 1), w) * nbhd_exit(two, nbts_word(c, 4), a) == 1 {
         __mind_store_i64(x, 3851);
-        return 12 * (nbhr_int(one, w + 1, 4) == nbhr_int(two, a + 1, 4)) as i64;
+        let mut is: i64 = 0;
+        if nbhr_int(one, w + 1, 4) == nbhr_int(two, a + 1, 4) {
+            is = 1;
+        }
+        return 12 * is;
     }
     let block: i64 = nbts_block(c, w, a);
     if block != 0 {
@@ -209,11 +279,13 @@ pub fn nbts_equal(c: i64, w: i64, a: i64) -> i64 {
         return block;
     }
     let len: i64 = nbts_next(x, one, w) - w;
-    if (len <= 0) as i64 + (w + len > nbts_word(c, 1)) as i64 + (nbts_next(y, two, a) - a != len) as i64 != 0 {
+    let c1: i64 = (len <= 0) as i64 + (w + len > nbts_word(c, 1)) as i64 + (nbts_next(y, two, a) - a != len) as i64;
+    if c1 != 0 {
         return 0;
     }
     let op: i64 = __mind_load_i64(x);
-    if (op == 232) as i64 + (op == 195) as i64 + (op == 3845) as i64 + nbhr_by_r11(x, one) != 0 {
+    let c2: i64 = (op == 232) as i64 + (op == 195) as i64 + (op == 3845) as i64 + nbhr_by_r11(x, one);
+    if c2 != 0 {
         return 0;
     }
     if nbts_jumps(op) + nbts_other_mov(one, __mind_load_i64(x + 80) - 1) + nbts_frame(x, one) != 0 {
@@ -223,13 +295,24 @@ pub fn nbts_equal(c: i64, w: i64, a: i64) -> i64 {
     let far: i64 = nbts_slot(x, one);
     let from: i64 = __mind_load_i64(x + 72) - w - far;
     let mut i: i64 = 0;
+    let mut hit: i64 = 0;
     while i < len {
-        if (i >= from) as i64 * (i < from + far) as i64 == 0 {
+        let mut is1: i64 = 0;
+        if i < from {
+            is1 = 1;
+        } else if i >= from + far {
+            is1 = 1;
+        }
+        if is1 == 1 {
             if nbhr_byte(one, w + i) != nbhr_byte(two, a + i) {
-                return 0;
+                hit = 1;
+                i = len;
             }
         }
         i = i + 1;
+    }
+    if hit == 1 {
+        return 0;
     }
     if far == 0 {
         return len;
@@ -271,16 +354,33 @@ pub fn nbts_step(code: i64, n: i64, p: i64, ic: i64) -> i64 {
         let rex: i64 = nbhd_is_rex(nbhr_byte(code, p + has));
         let q: i64 = p + has + rex;
         let flow: i64 = __mind_load_i64(ic + 32);
-        let jump: i64 = (flow == nbhd_jcc()) as i64 + (flow == nbhd_jmp()) as i64;
-        let wide: i64 = (__mind_load_i64(ic + 16) != 0) as i64 * nbts_wide(code, q, b * has);
-        return len * (jump * (has + rex) + wide + nbts_other_mov(code, q) == 0) as i64;
+        let mut is: i64 = 0;
+        if flow == nbhd_jcc() {
+            is = 1;
+        }
+        let mut is1: i64 = 0;
+        if flow == nbhd_jmp() {
+            is1 = 1;
+        }
+        let jump: i64 = is + is1;
+        let mut is2: i64 = 0;
+        if __mind_load_i64(ic + 16) != 0 {
+            is2 = 1;
+        }
+        let wide: i64 = is2 * nbts_wide(code, q, b * has);
+        let mut is3: i64 = 0;
+        if jump * (has + rex) + wide + nbts_other_mov(code, q) == 0 {
+            is3 = 1;
+        }
+        return len * is3;
     }
     let _c: i64 = nbhd_clear(ic);
     let end: i64 = nbts_more(code, p);
     if end > n {
         return 0;
     }
-    (end - p) * (end != 0) as i64
+    let v: i64 = (end - p) * (end != 0) as i64;
+    v
 }
 // The start guard of the clock (nbm_entry_guard) holds the bytes of its message. It is one block, byte for
 // byte: it ends the process or goes on behind itself. Its length, or 0.

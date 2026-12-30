@@ -219,19 +219,16 @@ pub fn nbsd_walk_list(cx: i64, a: i64, n: i64) -> i64 {
             if nbsd_g(cx, 4) == 0 {
                 let e: i64 = __mind_load_i64(a + i * 8);
                 let k: i64 = nbl_f(e, 0);
-                let _w: i64 = if k == ast_binop() {
-                    nbsd_walk_value(cx, e)
+                let mut _w: i64 = 0;
+                if k == ast_binop() {
+                    _w = nbsd_walk_value(cx, e);
+                } else if k == ast_call() {
+                    _w = nbsd_walk_value(cx, e);
+                } else if k == ast_cast() {
+                    _w = nbsd_walk_value(cx, e);
                 } else {
-                    if k == ast_call() {
-                        nbsd_walk_value(cx, e)
-                    } else {
-                        if k == ast_cast() {
-                            nbsd_walk_value(cx, e)
-                        } else {
-                            nbsd_walk(cx, e)
-                        }
-                    }
-                };
+                    _w = nbsd_walk(cx, e);
+                }
                 i = i + 1;
             } else {
                 go1 = 0;

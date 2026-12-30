@@ -191,40 +191,40 @@ pub fn tok_kind(toks: Vec, i: i64) -> i64 {
     if i < 0 {
         return 0;
     }
-    if i * 3 + 2 >= toks.len {
+    if i * 3 + 2 >= __mind_load_i64(toks + 8) {
         return 0;
     }
-    __mind_load_i64(toks.addr + i * 24)
+    __mind_load_i64(__mind_load_i64(toks) + i * 24)
 }
 pub fn tok_lo(toks: Vec, i: i64) -> i64 {
     if i < 0 {
         return 0;
     }
-    if i * 3 + 2 >= toks.len {
+    if i * 3 + 2 >= __mind_load_i64(toks + 8) {
         return tok_last(toks, 1);
     }
-    __mind_load_i64(toks.addr + i * 24 + 8)
+    __mind_load_i64(__mind_load_i64(toks) + i * 24 + 8)
 }
 pub fn tok_hi(toks: Vec, i: i64) -> i64 {
     if i < 0 {
         return 0;
     }
-    if i * 3 + 2 >= toks.len {
+    if i * 3 + 2 >= __mind_load_i64(toks + 8) {
         return tok_last(toks, 2);
     }
-    __mind_load_i64(toks.addr + i * 24 + 16)
+    __mind_load_i64(__mind_load_i64(toks) + i * 24 + 16)
 }
 
 // The same words of a token that is known to be there: its kind was asked and is not tk_eof(), or
 // at_eof(toks, i) is 0, or i stands below the count of the tokens. No test, so one load each.
 pub fn tok_kind_of(toks: Vec, i: i64) -> i64 {
-    __mind_load_i64(toks.addr + i * 24)
+    __mind_load_i64(__mind_load_i64(toks) + i * 24)
 }
 pub fn tok_lo_of(toks: Vec, i: i64) -> i64 {
-    __mind_load_i64(toks.addr + i * 24 + 8)
+    __mind_load_i64(__mind_load_i64(toks) + i * 24 + 8)
 }
 pub fn tok_hi_of(toks: Vec, i: i64) -> i64 {
-    __mind_load_i64(toks.addr + i * 24 + 16)
+    __mind_load_i64(__mind_load_i64(toks) + i * 24 + 16)
 }
 
 // The first place with at_eof(toks, i) == 1, for a walk that asks for its end once and not at each token.
@@ -260,10 +260,10 @@ pub fn at_eof(toks: Vec, pos: i64) -> i64 {
     if pos < 0 {
         return 1;
     }
-    if pos * 3 + 2 >= toks.len {
+    if pos * 3 + 2 >= __mind_load_i64(toks + 8) {
         return 1;
     }
-    if __mind_load_i64(toks.addr + pos * 24) == 0 {
+    if __mind_load_i64(__mind_load_i64(toks) + pos * 24) == 0 {
         return 1;
     }
     0

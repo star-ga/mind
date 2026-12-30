@@ -33,7 +33,11 @@ pub fn nbsc_piece(cx: i64, e: i64, v: i64, env: i64, off: i64, bytes: i64, d: i6
             return nbsc_piece(cx, nblc_f(o, 3), v, env, off, bytes, d + 1) + nbsc_piece(cx, nblc_f(o, 4), v, env, off, bytes, d + 1);
         }
         if nblc_f(o, 6) == op_shl() {
-            if nbsa_same(nbsc_eval(cx, nblc_f(o, 4), 0), nbsa_num(off * 8)) * (off > 0) as i64 == 0 {
+            let mut is: i64 = 0;
+            if off > 0 {
+                is = 1;
+            }
+            if nbsa_same(nbsc_eval(cx, nblc_f(o, 4), 0), nbsa_num(off * 8)) * is == 0 {
                 return 0;
             }
             return nbsc_low(cx, nbsc_open(nblc_f(o, 3)), v, env, bytes);

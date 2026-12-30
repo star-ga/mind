@@ -29,11 +29,10 @@ pub fn nbsd_mag(buf: i64, e: i64) -> i64 {
         if v > top {
             return top;
         }
-        return if v < 0 {
-            0 - v
-        } else {
-            v
-        };
+        if v < 0 {
+            return 0 - v;
+        }
+        return v;
     }
     if k == ast_paren() {
         return nbsd_mag(buf, nbl_f(e, 3));
@@ -143,11 +142,10 @@ pub fn nbsd_lin(cx: i64, e0: i64, d: i64) -> i64 {
     let buf: i64 = nbsd_g(cx, 0);
     let k: i64 = nbl_f(e, 0);
     if k == ast_int_lit() {
-        return if nbsd_small(nbsd_val(buf, e)) == 1 {
-            nbsd_parts(0, 0, 0, 0, 0, nbsd_val(buf, e))
-        } else {
-            0
-        };
+        if nbsd_small(nbsd_val(buf, e)) == 1 {
+            return nbsd_parts(0, 0, 0, 0, 0, nbsd_val(buf, e));
+        }
+        return 0;
     }
     if k == ast_ident() {
         if nbsd_eq(buf, e, nbsd_g(cx, 6)) == 1 {
@@ -207,27 +205,36 @@ pub fn nbsd_lin_flat(a: i64) -> i64 {
 pub fn nbsd_lin_sum(buf: i64, a: i64, b: i64, op: i64) -> i64 {
     let r: i64 = nbsd_parts(0, 0, 0, 0, 0, 0);
     let mut i: i64 = 0;
+    let mut hit: i64 = 0;
     while i < 6 {
-        let s: i64 = if nbl_f(b, i) == 0 {
-            nbl_f(a, i)
+        let mut s: i64 = 0;
+        if nbl_f(b, i) == 0 {
+            s = nbl_f(a, i);
         } else {
-            nbsd_math(buf, op, if nbl_f(a, i) == 0 {
-                nbsd_lit(0)
+            let mut v: i64 = 0;
+            if nbl_f(a, i) == 0 {
+                v = nbsd_lit(0);
             } else {
-                nbl_f(a, i)
-            }, nbl_f(b, i))
-        };
-        let n: i64 = if op == op_add() {
-            nbl_f(a, i + 1) + nbl_f(b, i + 1)
+                v = nbl_f(a, i);
+            }
+            s = nbsd_math(buf, op, v, nbl_f(b, i));
+        }
+        let mut n: i64 = 0;
+        if op == op_add() {
+            n = nbl_f(a, i + 1) + nbl_f(b, i + 1);
         } else {
-            nbl_f(a, i + 1) - nbl_f(b, i + 1)
-        };
+            n = nbl_f(a, i + 1) - nbl_f(b, i + 1);
+        }
         __mind_store_i64(r + i * 8, s);
         __mind_store_i64(r + i * 8 + 8, n);
         if nbsd_small(n) == 0 {
-            return 0;
+            hit = 1;
+            i = 6;
         }
         i = i + 2;
+    }
+    if hit == 1 {
+        return 0;
     }
     r
 }
@@ -237,29 +244,30 @@ pub fn nbsd_lin_times(buf: i64, a: i64, f: i64) -> i64 {
     let by: i64 = nbsd_whole(buf, nbl_f(f, 4), nbl_f(f, 5));
     let plain: i64 = nbsd_is(by, ast_int_lit());
     let mut i: i64 = 0;
+    let mut hit: i64 = 0;
     while i < 6 {
         let t: i64 = nbl_f(a, i);
         let n: i64 = nbl_f(a, i + 1);
         if plain == 1 {
-            __mind_store_i64(r + i * 8, if t == 0 {
-                0
-            } else {
-                nbsd_math(buf, op_mul(), t, by)
-            });
+            let mut v: i64 = 0;
+            if t != 0 {
+                v = nbsd_math(buf, op_mul(), t, by);
+            }
+            __mind_store_i64(r + i * 8, v);
             __mind_store_i64(r + i * 8 + 8, n * nbl_f(f, 5));
             if nbsd_small(n * nbl_f(f, 5)) == 0 {
-                return 0;
+                hit = 1;
+                i = 6;
             }
-        } else {
-            if t != 0 {
-                __mind_store_i64(r + i * 8, nbsd_math(buf, op_mul(), nbsd_whole(buf, t, n), by))
-            } else {
-                if n != 0 {
-                    __mind_store_i64(r + i * 8, nbsd_math(buf, op_mul(), nbsd_whole(buf, t, n), by))
-                }
-            }
+        } else if t != 0 {
+            let _s: i64 = __mind_store_i64(r + i * 8, nbsd_math(buf, op_mul(), nbsd_whole(buf, t, n), by));
+        } else if n != 0 {
+            let _s1: i64 = __mind_store_i64(r + i * 8, nbsd_math(buf, op_mul(), nbsd_whole(buf, t, n), by));
         }
         i = i + 2;
+    }
+    if hit == 1 {
+        return 0;
     }
     r
 }

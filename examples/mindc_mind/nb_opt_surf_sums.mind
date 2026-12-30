@@ -82,7 +82,10 @@ pub fn nbsa_factor(s: i64, i: i64) -> i64 {
 }
 // a + k * b.
 pub fn nbsa_add(a: i64, b: i64, k: i64) -> i64 {
-    if (a == 0) as i64 + (b == 0) as i64 != 0 {
+    if a == 0 {
+        return 0;
+    }
+    if b == 0 {
         return 0;
     }
     let na: i64 = nbsa_n(a);
@@ -95,29 +98,36 @@ pub fn nbsa_add(a: i64, b: i64, k: i64) -> i64 {
     let mut j: i64 = 0;
     let mut n: i64 = 0;
     while i + j < na + nb {
-        let from_a: i64 = if i >= na {
-            0
-        } else {
+        let mut from_a: i64 = 0;
+        if i < na {
             if j >= nb {
-                1
+                from_a = 1;
             } else {
-                (nbsa_product(a, i) <= nbsa_product(b, j)) as i64
+                let mut is: i64 = 0;
+                if nbsa_product(a, i) <= nbsa_product(b, j) {
+                    is = 1;
+                }
+                from_a = is;
             }
-        };
-        let from_b: i64 = if j >= nb {
-            0
-        } else {
+        }
+        let mut from_b: i64 = 0;
+        if j < nb {
             if i >= na {
-                1
+                from_b = 1;
             } else {
-                (nbsa_product(b, j) <= nbsa_product(a, i)) as i64
+                let mut is1: i64 = 0;
+                if nbsa_product(b, j) <= nbsa_product(a, i) {
+                    is1 = 1;
+                }
+                from_b = is1;
             }
-        };
-        let p: i64 = if from_a == 1 {
-            nbsa_product(a, i)
+        }
+        let mut p: i64 = 0;
+        if from_a == 1 {
+            p = nbsa_product(a, i);
         } else {
-            nbsa_product(b, j)
-        };
+            p = nbsa_product(b, j);
+        }
         let mut v: i64 = 0;
         if from_a == 1 {
             v = nbsa_factor(a, i);
@@ -142,40 +152,61 @@ pub fn nbsa_join(p: i64, q: i64) -> i64 {
     let mut b: i64 = q;
     let mut out: i64 = 0;
     let mut n: i64 = 0;
-    while a + b != 0 {
-        let x: i64 = a & 32767;
-        let y: i64 = b & 32767;
-        if n >= 4 {
-            return 0 - 1;
-        }
-        if x >= y {
-            out = out | (x << (n * 15));
-            a = a >> 15;
+    let mut go: i64 = 1;
+    while go == 1 {
+        if a + b != 0 {
+            let x: i64 = a & 32767;
+            let y: i64 = b & 32767;
+            if n >= 4 {
+                go = 2;
+            } else {
+                if x >= y {
+                    out = out | (x << (n * 15));
+                    a = a >> 15;
+                } else {
+                    out = out | (y << (n * 15));
+                    b = b >> 15;
+                }
+                n = n + 1;
+            }
         } else {
-            out = out | (y << (n * 15));
-            b = b >> 15;
+            go = 0;
         }
-        n = n + 1;
+    }
+    if go == 2 {
+        return 0 - 1;
     }
     out
 }
 pub fn nbsa_mul(a: i64, b: i64) -> i64 {
-    if (a == 0) as i64 + (b == 0) as i64 != 0 {
+    if a == 0 {
+        return 0;
+    }
+    if b == 0 {
         return 0;
     }
     let mut s: i64 = nbsa_num(0);
     let mut i: i64 = 0;
+    let mut hit: i64 = 0;
     while i < nbsa_n(a) {
         let mut j: i64 = 0;
         while j < nbsa_n(b) {
             let p: i64 = nbsa_join(nbsa_product(a, i), nbsa_product(b, j));
             if p < 0 {
-                return 0;
+                hit = 1;
+                j = nbsa_n(b);
+            } else {
+                s = nbsa_add(s, nbsa_one(p, nbsa_factor(a, i) * nbsa_factor(b, j)), 1);
+                j = j + 1;
             }
-            s = nbsa_add(s, nbsa_one(p, nbsa_factor(a, i) * nbsa_factor(b, j)), 1);
-            j = j + 1;
+        }
+        if hit == 1 {
+            i = nbsa_n(a);
         }
         i = i + 1;
+    }
+    if hit == 1 {
+        return 0;
     }
     s
 }
@@ -215,58 +246,84 @@ pub fn nbsa_number(s: i64, out: i64) -> i64 {
 // ---- atoms ----
 // The atom of the name [lo, hi).
 pub fn nbsa_name(t: i64, leaf: i64) -> i64 {
+    let mut out: i64 = 0;
     let n: i64 = __mind_load_i64(t + 8);
     let mut i: i64 = 3;
+    let mut hit: i64 = 0;
     while i < n {
         let r: i64 = nbsa_row(t, i);
         if __mind_load_i64(r) == 1 {
             if nblc_hits(__mind_load_i64(t), leaf, __mind_load_i64(r + 8), __mind_load_i64(r + 16)) == 1 {
-                return nbsa_atom(i);
+                out = nbsa_atom(i);
+                hit = 1;
+                i = n;
             }
         }
         i = i + 1;
+    }
+    if hit == 1 {
+        return out;
     }
     nbsa_atom(nbsa_add_row(t, 1, nblc_f(leaf, 1), nblc_f(leaf, 2)))
 }
 // The atom of operation `op` on two sums.
 pub fn nbsa_other(t: i64, op: i64, a: i64, b: i64) -> i64 {
-    if (a == 0) as i64 + (b == 0) as i64 != 0 {
+    let mut out: i64 = 0;
+    if a == 0 {
+        return 0;
+    }
+    if b == 0 {
         return 0;
     }
     let n: i64 = __mind_load_i64(t + 8);
     let mut i: i64 = 3;
+    let mut hit: i64 = 0;
     while i < n {
         let r: i64 = nbsa_row(t, i);
         if __mind_load_i64(r) == 2 + op {
             if nbsa_same(a, __mind_load_i64(r + 8)) * nbsa_same(b, __mind_load_i64(r + 16)) == 1 {
-                return nbsa_atom(i);
+                out = nbsa_atom(i);
+                hit = 1;
+                i = n;
             }
         }
         i = i + 1;
+    }
+    if hit == 1 {
+        return out;
     }
     nbsa_atom(nbsa_add_row(t, 2 + op, a, b))
 }
 // 1 iff atom `id` stands in s, or in a side of an operation that stands in it.
 pub fn nbsa_has(t: i64, s: i64, id: i64) -> i64 {
     let mut i: i64 = 0;
+    let mut out: i64 = 0;
     while i < nbsa_n(s) {
         let mut p: i64 = nbsa_product(s, i);
         while p != 0 {
             let a: i64 = p & 32767;
             if a == id {
-                return 1;
-            }
-            let r: i64 = nbsa_row(t, a);
-            if __mind_load_i64(r) >= 2 {
-                if nbsa_has(t, __mind_load_i64(r + 8), id) + nbsa_has(t, __mind_load_i64(r + 16), id) != 0 {
-                    return 1;
+                out = 1;
+                p = 0;
+            } else {
+                let r: i64 = nbsa_row(t, a);
+                if __mind_load_i64(r) >= 2 {
+                    if nbsa_has(t, __mind_load_i64(r + 8), id) + nbsa_has(t, __mind_load_i64(r + 16), id) != 0 {
+                        out = 1;
+                        p = 0;
+                    }
+                }
+                if out == 0 {
+                    p = p >> 15;
                 }
             }
-            p = p >> 15;
+        }
+        if out == 1 {
+            i = nbsa_n(s);
         }
         i = i + 1;
     }
-    0
+    out
 }
 // s without its products that hold atom `id`, or (take = 1) these, each without one `id`.
 pub fn nbsa_part(s: i64, id: i64, take: i64) -> i64 {
@@ -275,12 +332,15 @@ pub fn nbsa_part(s: i64, id: i64, take: i64) -> i64 {
     while i < nbsa_n(s) {
         let p: i64 = nbsa_product(s, i);
         let rest: i64 = nbsa_without(p, id);
-        if (rest >= 0) as i64 == take {
-            let q: i64 = if take == 1 {
-                rest
-            } else {
-                p
-            };
+        let mut is: i64 = 0;
+        if rest >= 0 {
+            is = 1;
+        }
+        if is == take {
+            let mut q: i64 = p;
+            if take == 1 {
+                q = rest;
+            }
             out = nbsa_add(out, nbsa_one(q, nbsa_factor(s, i)), 1);
         }
         i = i + 1;
@@ -289,13 +349,20 @@ pub fn nbsa_part(s: i64, id: i64, take: i64) -> i64 {
 }
 // Product p without one atom `id`, -1 when it holds none.
 pub fn nbsa_without(p: i64, id: i64) -> i64 {
+    let mut out: i64 = 0;
     let mut k: i64 = 0;
+    let mut hit: i64 = 0;
     while k < 60 {
         if ((p >> k) & 32767) == id {
             let low: i64 = p & ((1 << k) - 1);
-            return low | ((p >> (k + 15)) << k);
+            out = low | ((p >> (k + 15)) << k);
+            hit = 1;
+            k = 60;
         }
         k = k + 15;
+    }
+    if hit == 1 {
+        return out;
     }
     0 - 1
 }

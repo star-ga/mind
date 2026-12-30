@@ -40,19 +40,27 @@ pub fn nbsx_right(old: i64, n: i64, new: i64, len: i64, calls: i64, c0: i64, c1:
     __mind_store_i64(x + 56, __mind_alloc(n * 8 + 16));
     let mut at: i64 = 0;
     let mut to: i64 = 0;
+    let mut hit: i64 = 0;
     while at < n {
         __mind_store_i64(__mind_load_i64(x + 48) + at * 8, to + 1);
         let size: i64 = nbsx_step(x, at, to);
         if size < 0 {
-            return 0;
-        }
-        at = at + __mind_load_i64(x + 88);
-        to = to + size;
-        if to > len {
-            return 0;
+            hit = 1;
+            at = n;
+        } else {
+            at = at + __mind_load_i64(x + 88);
+            to = to + size;
+            if to > len {
+                hit = 1;
+                at = n;
+            }
         }
     }
-    if (at != n) as i64 + (to != len) as i64 + __mind_load_i64(x + 72) > 0 {
+    if hit == 1 {
+        return 0;
+    }
+    let c: i64 = (at != n) as i64 + (to != len) as i64 + __mind_load_i64(x + 72);
+    if c > 0 {
         return 0;
     }
     if __mind_load_i64(x + 80) != c1 - c0 {
@@ -68,7 +76,11 @@ pub fn nbsx_step(x: i64, at: i64, to: i64) -> i64 {
     let stands: i64 = nbsc_stands(__mind_load_i64(x), __mind_load_i64(x + 8), at);
     if stands > 0 {
         __mind_store_i64(x + 88, stands);
-        if (to + stands > __mind_load_i64(x + 24)) as i64 + __mind_load_i64(x + 72) > 0 {
+        let mut is: i64 = 0;
+        if to + stands > __mind_load_i64(x + 24) {
+            is = 1;
+        }
+        if is + __mind_load_i64(x + 72) > 0 {
             return 0 - 1;
         }
         return stands * nbsc_equal(a, b, stands) - (1 - nbsc_equal(a, b, stands));
@@ -88,12 +100,12 @@ pub fn nbsx_step(x: i64, at: i64, to: i64) -> i64 {
         if flags == 2 {
             return 0 - 1;
         }
-        __mind_store_i64(x + 72, 1 - flags)
+        __mind_store_i64(x + 72, 1 - flags);
     }
     let flow: i64 = nbrd_flow(d);
     let jumps: i64 = (flow == 1) as i64 + (flow == 2) as i64;
     if __mind_load_i64(d + 8) == 232 {
-        __mind_store_i64(x + 80, __mind_load_i64(x + 80) + 1)
+        __mind_store_i64(x + 80, __mind_load_i64(x + 80) + 1);
     }
     if jumps == 0 {
         if nbsc_equal(a, b, len) == 1 {
@@ -131,36 +143,71 @@ pub fn nbsx_jump(x: i64, d: i64, e: i64, at: i64, to: i64, flow: i64) -> i64 {
 }
 pub fn nbsx_jumps(x: i64) -> i64 {
     let mut j: i64 = 0;
+    let mut out: i64 = 1;
     while j < __mind_load_i64(x + 64) {
         let row: i64 = __mind_load_i64(x + 56) + j * 16;
         let goal: i64 = __mind_load_i64(row);
-        if (goal < 0) as i64 + (goal >= __mind_load_i64(x + 8)) as i64 > 0 {
-            return 0;
+        let mut is1: i64 = 0;
+        if goal < 0 {
+            is1 = 1;
+        } else if goal >= __mind_load_i64(x + 8) {
+            is1 = 1;
         }
-        // 0 stands in the middle of an instruction
-        let twin: i64 = __mind_load_i64(__mind_load_i64(x + 48) + goal * 8);
-        if (twin == 0) as i64 + (twin - 1 != __mind_load_i64(row + 8)) as i64 > 0 {
-            return 0;
+        if is1 == 1 {
+            out = 0;
+            j = __mind_load_i64(x + 64);
+        } else {
+            // 0 stands in the middle of an instruction
+            let twin: i64 = __mind_load_i64(__mind_load_i64(x + 48) + goal * 8);
+            let mut is: i64 = 0;
+            if twin == 0 {
+                is = 1;
+            } else if twin - 1 != __mind_load_i64(row + 8) {
+                is = 1;
+            }
+            if is == 1 {
+                out = 0;
+                j = __mind_load_i64(x + 64);
+            }
+            j = j + 1;
         }
-        j = j + 1;
     }
-    1
+    out
 }
 // The rows from `row` on name the calls of the short code, `places` those of the long one.
 pub fn nbsx_calls(x: i64, row: i64, count: i64, places: i64) -> i64 {
     let mut c: i64 = 0;
+    let mut out: i64 = 1;
     while c < count {
         let at: i64 = __mind_load_i64(places + c * 8) - 1;
-        if (at < 0) as i64 + (at >= __mind_load_i64(x + 8)) as i64 > 0 {
-            return 0;
+        let mut is1: i64 = 0;
+        if at < 0 {
+            is1 = 1;
+        } else if at >= __mind_load_i64(x + 8) {
+            is1 = 1;
         }
-        let twin: i64 = __mind_load_i64(__mind_load_i64(x + 48) + at * 8);
-        if (twin == 0) as i64 + (twin != __mind_load_i64(row + c * 24)) as i64 + (nbrd_byte(__mind_load_i64(x) + at) != 232) as i64 > 0 {
-            return 0;
+        if is1 == 1 {
+            out = 0;
+            c = count;
+        } else {
+            let twin: i64 = __mind_load_i64(__mind_load_i64(x + 48) + at * 8);
+            let mut is: i64 = 0;
+            if twin == 0 {
+                is = 1;
+            } else if twin != __mind_load_i64(row + c * 24) {
+                is = 1;
+            }
+            if is == 1 {
+                out = 0;
+                c = count;
+            } else if nbrd_byte(__mind_load_i64(x) + at) != 232 {
+                out = 0;
+                c = count;
+            }
+            c = c + 1;
         }
-        c = c + 1;
     }
-    1
+    out
 }
 
 // ---- two instructions that are not equal in each byte ----
@@ -171,7 +218,15 @@ pub fn nbsx_twin(x: i64, d: i64, e: i64, a: i64) -> i64 {
     if short == 201 {
         // mov rsp,rbp ; pop rbp = 48 89 EC 5D
         __mind_store_i64(x + 88, 4);
-        return ((__mind_load_i64(a) & 4294967295) == 1575782728) as i64 * (__mind_load_i64(e + 24) + __mind_load_i64(e + 16) == 0) as i64;
+        let mut is: i64 = 0;
+        if (__mind_load_i64(a) & 4294967295) == 1575782728 {
+            is = 1;
+        }
+        let mut is1: i64 = 0;
+        if __mind_load_i64(e + 24) + __mind_load_i64(e + 16) == 0 {
+            is1 = 1;
+        }
+        return is * is1;
     }
     if __mind_load_i64(d + 16) != __mind_load_i64(e + 16) {
         return 0;
@@ -190,11 +245,29 @@ pub fn nbsx_twin(x: i64, d: i64, e: i64, a: i64) -> i64 {
     if nbsx_one_register(e, nbrd_rm(d)) * nbrd_in_register(d) == 0 {
         return 0;
     }
-    if (op == 129) as i64 + (op == 131) as i64 == 1 {
+    let c: i64 = (op == 129) as i64 + (op == 131) as i64;
+    if c == 1 {
         // the register stands in both fields, its high bit in REX.B and REX.R
-        return (nbrd_field(d) == 7) as i64 * (__mind_load_i64(d + 88) == 0) as i64 * (short == 133) as i64 * (__mind_load_i64(e + 24) == nbsx_twice(__mind_load_i64(d + 24))) as i64;
+        let mut is2: i64 = 0;
+        if nbrd_field(d) == 7 {
+            is2 = 1;
+        }
+        let mut is3: i64 = 0;
+        if __mind_load_i64(d + 88) == 0 {
+            is3 = 1;
+        }
+        let mut is4: i64 = 0;
+        if short == 133 {
+            is4 = 1;
+        }
+        let mut is5: i64 = 0;
+        if __mind_load_i64(e + 24) == nbsx_twice(__mind_load_i64(d + 24)) {
+            is5 = 1;
+        }
+        return is2 * is3 * is4 * is5;
     }
-    (op == 49) as i64 * (short == 49) as i64 * nbsx_one_register(d, nbrd_rm(d)) * nbsx_wide(d) * nbsx_half(d, e, 4)
+    let v: i64 = (op == 49) as i64 * (short == 49) as i64 * nbsx_one_register(d, nbrd_rm(d)) * nbsx_wide(d) * nbsx_half(d, e, 4);
+    v
 }
 pub fn nbsx_wide(d: i64) -> i64 {
     (__mind_load_i64(d + 24) / 8) % 2

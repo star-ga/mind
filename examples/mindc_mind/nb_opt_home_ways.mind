@@ -151,15 +151,15 @@ pub fn nbhc_meet(w: i64, at: i64) -> i64 {
     }
     let by: i64 = c - t;
     let end: i64 = t + ns * 8;
-    let mut at: i64 = t;
-    while at < end {
-        let a: i64 = __mind_load_i64(at);
-        let b: i64 = a & __mind_load_i64(at + by);
+    let mut at1: i64 = t;
+    while at1 < end {
+        let a: i64 = __mind_load_i64(at1);
+        let b: i64 = a & __mind_load_i64(at1 + by);
         if a != b {
-            __mind_store_i64(at, b);
-            __mind_store_i64(w + 32, 1)
+            __mind_store_i64(at1, b);
+            let _s: i64 = __mind_store_i64(w + 32, 1);
         }
-        at = at + 8;
+        at1 = at1 + 8;
     }
     0
 }

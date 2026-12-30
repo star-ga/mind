@@ -213,7 +213,8 @@ pub fn nbrv_check(ex: i64, s: i64, scope: i64) -> i64 {
         if nbrv_stops(ex, yes) == 0 {
             return 0;
         }
-    } else {
+    }
+    if no != 0 {
         if nblc_f(yes, 0) != 10 {
             return 0;
         }
