@@ -1,0 +1,157 @@
+# A function that changes a collection, whose result type has no empty value, and whose end gives no value of that
+# type. Where no call reads its value, the program goes on and prints what the release before this rule printed.
+# Where a call may read it, in this file or in another one, a run that comes to the end stops there with the
+# status 77, and a warning says so. Read by tests/empty_end_run.rs.
+
+=== insert | prints 5
+struct Bag { ids: map<i64, i64>, xs: array<i64>, tags: set<i64> }
+fn five() -> i64 { return 5; }
+fn bag() -> Bag { let m: map<i64, i64> = {}; let s: set<i64> = {}; return Bag { ids: m, xs: [], tags: s }; }
+fn put(o: Bag) -> Bag { o.ids.insert(1, five()) }
+fn main() -> i64 { let b = bag(); put(b); print(b.ids.get(1)); return 0; }
+
+=== insert_with_a_semicolon | prints 5
+struct Bag { ids: map<i64, i64>, xs: array<i64>, tags: set<i64> }
+fn five() -> i64 { return 5; }
+fn bag() -> Bag { let m: map<i64, i64> = {}; let s: set<i64> = {}; return Bag { ids: m, xs: [], tags: s }; }
+fn put(o: Bag) -> Bag { o.ids.insert(1, five()); }
+fn main() -> i64 { let b = bag(); put(b); print(b.ids.get(1)); return 0; }
+
+=== add | prints 1
+struct Bag { ids: map<i64, i64>, tags: set<i64> }
+fn bag() -> Bag { let m: map<i64, i64> = {}; let s: set<i64> = {}; return Bag { ids: m, tags: s }; }
+fn put(o: Bag) -> Bag { o.tags.add(5) }
+fn main() -> i64 { let b = bag(); put(b); print(b.tags.length); return 0; }
+
+=== push | prints 1
+struct Bag { ids: map<i64, i64>, xs: array<i64> }
+fn bag() -> Bag { let m: map<i64, i64> = {}; return Bag { ids: m, xs: [] }; }
+fn put(o: Bag) -> Bag { o.xs.push(5); }
+fn main() -> i64 { let b = bag(); put(b); print(b.xs.length); return 0; }
+
+=== a_let_that_nobody_reads | prints 1
+struct Bag { ids: map<i64, i64>, xs: array<i64> }
+fn bag() -> Bag { let m: map<i64, i64> = {}; return Bag { ids: m, xs: [] }; }
+fn put(o: Bag) -> Bag { o.ids.insert(1, 5) }
+fn main() -> i64 { let b = bag(); let c = put(b); print(b.ids.length); return 0; }
+
+=== the_end_of_another_function | prints 1
+struct Bag { ids: map<i64, i64>, xs: array<i64> }
+fn bag() -> Bag { let m: map<i64, i64> = {}; return Bag { ids: m, xs: [] }; }
+fn put(o: Bag) -> Bag { o.ids.insert(1, 5) }
+fn two(o: Bag) -> Bag { put(o) }
+fn main() -> i64 { let b = bag(); two(b); print(b.ids.length); return 0; }
+
+=== result | prints 1
+struct Bag { ids: map<i64, i64>, xs: array<i64> }
+fn bag() -> Bag { let m: map<i64, i64> = {}; return Bag { ids: m, xs: [] }; }
+fn put(o: Bag) -> Result<i64, i64> { o.ids.insert(1, 5) }
+fn main() -> i64 { let b = bag(); put(b); print(b.ids.length); return 0; }
+
+=== reference | prints 1
+struct Bag { ids: map<i64, i64>, xs: array<i64> }
+fn bag() -> Bag { let m: map<i64, i64> = {}; return Bag { ids: m, xs: [] }; }
+fn put(o: Bag) -> &Bag { o.ids.insert(1, 5) }
+fn main() -> i64 { let b = bag(); put(b); print(b.ids.length); return 0; }
+
+=== method | prints 1
+trait P { fn put(self) -> Bag; }
+struct Bag { ids: map<i64, i64>, xs: array<i64> }
+fn bag() -> Bag { let m: map<i64, i64> = {}; return Bag { ids: m, xs: [] }; }
+impl P for Bag { fn put(self) -> Bag { self.ids.insert(1, 5) } }
+fn main() -> i64 { let b = bag(); b.put(); print(b.ids.length); return 0; }
+
+=== generic | prints 1
+struct Bag { ids: map<i64, i64>, xs: array<i64> }
+fn bag() -> Bag { let m: map<i64, i64> = {}; return Bag { ids: m, xs: [] }; }
+fn put<T>(o: Bag, x: T) -> Bag { o.ids.insert(1, 5) }
+fn main() -> i64 { let b = bag(); put(b, 7); print(b.ids.length); return 0; }
+
+=== loop | prints 3
+struct Bag { ids: map<i64, i64>, xs: array<i64> }
+fn bag() -> Bag { let m: map<i64, i64> = {}; return Bag { ids: m, xs: [] }; }
+fn fill(o: Bag) -> Bag { for i in 0..3 { o.ids.insert(i, 5); } }
+fn main() -> i64 { let b = bag(); fill(b); print(b.ids.length); return 0; }
+
+=== if_without_else | prints 1
+struct Bag { ids: map<i64, i64>, xs: array<i64> }
+fn bag() -> Bag { let m: map<i64, i64> = {}; return Bag { ids: m, xs: [] }; }
+fn put(o: Bag, n: i64) -> Bag { if n > 5 { o.ids.insert(n, 5); } }
+fn main() -> i64 { let b = bag(); put(b, 9); put(b, 3); print(b.ids.length); return 0; }
+
+=== if_without_else_read | refused E2001 | expected the type `Bag` here
+struct Bag { ids: map<i64, i64>, xs: array<i64> }
+fn bag() -> Bag { let m: map<i64, i64> = {}; return Bag { ids: m, xs: [] }; }
+fn put(o: Bag, n: i64) -> Bag { if n > 5 { o.ids.insert(n, 5); } }
+fn main() -> i64 { let b = bag(); let c = put(b, 9); print(c.ids.length); return 0; }
+
+=== return_beside | prints 1
+struct Bag { ids: map<i64, i64>, xs: array<i64> }
+fn bag() -> Bag { let m: map<i64, i64> = {}; return Bag { ids: m, xs: [] }; }
+fn put(o: Bag, n: i64) -> Bag { if n > 5 { return; } if n > 4 { return o; } o.ids.insert(n, 5) }
+fn main() -> i64 { let b = bag(); put(b, 9); put(b, 3); print(b.ids.length); return 0; }
+
+=== read | refused E2300 | `put(...)` ends with one
+struct Bag { ids: map<i64, i64>, xs: array<i64> }
+fn bag() -> Bag { let m: map<i64, i64> = {}; return Bag { ids: m, xs: [] }; }
+fn put(o: Bag) -> Bag { o.ids.insert(1, 5) }
+fn main() -> i64 { let b = bag(); let c = put(b); print(c.ids.length); return 0; }
+
+=== read_beside_a_value | ends 77
+struct Bag { ids: map<i64, i64>, xs: array<i64> }
+fn bag() -> Bag { let m: map<i64, i64> = {}; return Bag { ids: m, xs: [] }; }
+fn put(o: Bag, n: i64) -> Bag { if n > 5 { return o; } o.ids.insert(1, 5) }
+fn main() -> i64 { let b = bag(); let c = put(b, 3); print(c.ids.length); return 0; }
+
+=== read_beside_a_value_told | warned no_value | stops the program with the status 77
+struct Bag { ids: map<i64, i64>, xs: array<i64> }
+fn bag() -> Bag { let m: map<i64, i64> = {}; return Bag { ids: m, xs: [] }; }
+fn put(o: Bag, n: i64) -> Bag { if n > 5 { return o; } o.ids.insert(1, 5) }
+fn main() -> i64 { let b = bag(); let c = put(b, 3); print(c.ids.length); return 0; }
+
+=== dropped_is_not_told | silent stops the program
+struct Bag { ids: map<i64, i64>, xs: array<i64> }
+fn bag() -> Bag { let m: map<i64, i64> = {}; return Bag { ids: m, xs: [] }; }
+fn put(o: Bag, n: i64) -> Bag { if n > 5 { return o; } o.ids.insert(1, 5) }
+fn main() -> i64 { let b = bag(); put(b, 3); print(b.ids.length); return 0; }
+
+=== other_file | prints 1
+import m;
+fn main() -> i64 { let b = m.bag(); m.put(b); print(b.ids.length); return 0; }
+--- m
+pub struct Bag { ids: map<i64, i64>, xs: array<i64> }
+pub fn bag() -> Bag { let m: map<i64, i64> = {}; return Bag { ids: m, xs: [] }; }
+pub fn put(o: Bag) -> Bag { o.ids.insert(1, 5) }
+
+=== other_file_read | ends 77
+import m;
+fn main() -> i64 { let b = m.bag(); let c = m.put(b); print(c.ids.length); return 0; }
+--- m
+pub struct Bag { ids: map<i64, i64>, xs: array<i64> }
+pub fn bag() -> Bag { let m: map<i64, i64> = {}; return Bag { ids: m, xs: [] }; }
+pub fn put(o: Bag) -> Bag { o.ids.insert(1, 5) }
+
+=== third_file_reads | ends 77 | 1
+import m;
+import k;
+fn main() -> i64 { let b = m.bag(); print(1); m.put(b); print(k.see(b)); return 0; }
+--- m
+pub struct Bag { ids: map<i64, i64>, xs: array<i64> }
+pub fn bag() -> Bag { let m: map<i64, i64> = {}; return Bag { ids: m, xs: [] }; }
+pub fn put(o: Bag) -> Bag { o.ids.insert(1, 5) }
+--- k
+import m;
+pub fn see(b: Bag) -> i64 { let c = m.put(b); return c.ids.length; }
+
+=== method_of_another_file_read | ends 77
+import m;
+fn main() -> i64 { let b = m.bag(); let c = b.put(); print(c.ids.length); return 0; }
+--- m
+pub trait P { fn put(self) -> Bag; }
+pub struct Bag { ids: map<i64, i64>, xs: array<i64> }
+pub fn bag() -> Bag { let m: map<i64, i64> = {}; return Bag { ids: m, xs: [] }; }
+impl P for Bag { fn put(self) -> Bag { self.ids.insert(1, 5) } }
+
+=== an_end_without_a_change_told | warned no_value | a run that comes there stops the program with the status 77
+fn f(n: i64) -> Result<i64, i64> { if n > 5 { return Ok(7); } }
+fn main() -> i64 { match f(9) { Ok(v) => print(v), Err(e) => print(e), } return 0; }

@@ -240,3 +240,10 @@ fn the_ways_of_a_type_without_an_empty_value() {
     let programs = include_str!("fixtures/program_rows/stopped_ends.txt");
     common::name_rows::table("stopped_ends", programs);
 }
+
+/// The value of a function that changes a collection: dropped by each call, or read by one.
+#[test]
+fn a_function_called_for_its_change_goes_on() {
+    let programs = include_str!("fixtures/program_rows/dropped_ends.txt");
+    common::name_rows::table("dropped_ends", programs);
+}

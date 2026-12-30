@@ -7,9 +7,13 @@
 //! a number as an address, so the refusal stays.
 //!
 //! The place is a variable, a list or a map that gets the value, or a parameter of a function of
-//! this module. Every other place counts as read.
+//! this module. A branch of a last `if` without `else` gives its function no value: a change of a
+//! collection there has no place, where no call may read the function. Every other place counts as
+//! read.
 
-use crate::ast::{FnDefData, Literal, Node};
+use crate::ast::{FnDefData, Literal, Module, Node};
+use crate::eval::lower::collection_result::functions as named;
+use crate::eval::lower::collection_result::unread_results::{may_be_read, may_drop};
 use crate::type_checker::nerve_walk;
 
 use super::super::RefusedKind;
@@ -131,6 +135,46 @@ fn is_read(body: &[Node], (name, part): Holder<'_>) -> bool {
     reads > others
 }
 
+/// Is `at` an `if` without `else` that ends `last`, or the value of a branch of one? `half`: `last`
+/// stands in such a branch.
+fn ends_half_an_if(last: Option<&Node>, at: At, half: bool) -> bool {
+    let list = |stmts: &[Node], half| ends_half_an_if(stmts.last(), at, half);
+    match last {
+        None => false,
+        Some(Node::Paren(inner, _)) => ends_half_an_if(Some(&**inner), at, half),
+        Some(Node::Block { stmts, .. } | Node::Region { body: stmts, .. }) => list(stmts, half),
+        Some(Node::If {
+            then_branch,
+            else_branch,
+            span,
+            ..
+        }) => {
+            let half = half || else_branch.is_none();
+            half && (span.start(), span.end()) == at
+                || list(then_branch, half)
+                || else_branch.as_ref().is_some_and(|other| list(other, half))
+        }
+        Some(Node::Match { arms, .. }) => {
+            (arms.iter()).any(|arm| ends_half_an_if(Some(&arm.body), at, half))
+        }
+        Some(node) => half && holds(node, at) == Some(false),
+    }
+}
+
+/// Is `fd`, a function of `runs`, called for its changes alone?
+fn called_for_a_change(fd: &FnDefData, runs: &[&[Node]]) -> bool {
+    let module = Module {
+        items: runs.concat(),
+        ..Module::default()
+    };
+    let end = |def: &FnDefData| def.body.last().map(Node::span);
+    let mut defs = Vec::new();
+    named(&module.items, &mut defs);
+    let mut own = defs.iter().filter(|(_, def)| end(def) == end(fd));
+    let unread = |(name, _): &(String, &FnDefData)| !may_be_read(&module, name);
+    may_drop(fd) && own.next().is_some_and(unread)
+}
+
 impl Decls {
     /// Refuse the default `value` of a map whose values are `of` where it is a record of another
     /// layout. 0.10.8 has no such method, so no program loses its value.
@@ -168,10 +212,10 @@ impl Decls {
             });
         }
         for (at, found) in misplaced.iter_mut().filter(|(_, r)| judged(r.kind)) {
-            if functions
-                .iter()
-                .any(|fd| self.is_unread(fd, *at, &functions))
-            {
+            let half = |fd: &FnDefData| ends_half_an_if(fd.body.last(), *at, false);
+            if functions.iter().any(|fd| {
+                self.is_unread(fd, *at, &functions) || half(fd) && called_for_a_change(fd, runs)
+            }) {
                 found.kind = RefusedKind::TypeLater;
             }
         }

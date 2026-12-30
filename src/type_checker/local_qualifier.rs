@@ -38,21 +38,27 @@ type Heads = BTreeMap<At, (String, String)>;
 pub(crate) fn for_eval(module: &Module) -> Option<Module> {
     let read = unfold(module);
     #[cfg(feature = "std-surface")]
-    let read = with_ends(read.as_ref().unwrap_or(module)).or(read);
+    let read = ends(read.as_ref().unwrap_or(module), false).or(read);
     read
 }
 
-/// `module` with a value or a stop at each end of a function that gives none, for the evaluator.
+/// `module`, a file that others import, with a value or a stop at each end of a function that gives
+/// none, for the evaluator.
 #[cfg(feature = "std-surface")]
 pub(crate) fn with_ends(module: &Module) -> Option<Module> {
-    let written = stop_ends::close(module).module;
+    ends(module, true)
+}
+
+#[cfg(feature = "std-surface")]
+fn ends(module: &Module, shared: bool) -> Option<Module> {
+    let written = stop_ends::close(module, shared).module;
     close_open_ends(written.as_ref().unwrap_or(module), false).or(written)
 }
 
 /// The same for the lowering, or why it is refused: an end without a value and without a stop.
 #[cfg(feature = "std-surface")]
 pub(crate) fn for_lowering(module: &Module) -> Result<Option<Module>, (&'static str, Span)> {
-    let ends = stop_ends::close(module);
+    let ends = stop_ends::close(module, false);
     if let Some(span) = ends.refused {
         return Err((empty_ends::NO_EMPTY_VALUE, span));
     }
@@ -126,6 +132,8 @@ fn module_lacks(_path: Span, _member: &str) -> bool {
 mod literal_owner;
 #[cfg(feature = "std-surface")]
 mod stop_ends;
+#[cfg(feature = "std-surface")]
+pub(crate) use stop_ends::tell as tell_stops;
 
 /// `module` with each path that a local wins read from the local, with the whole name in a call of
 /// a number function that is written with its std module, and with the module written on each record
