@@ -239,7 +239,8 @@ fn tw_plain(t: i64, op: i64, x: i64, y: i64) -> i64 {
     return 0;
 }
 
-// The native lane holds only i64 of the integer types: it has to refuse every other row by name.
+// The native lane holds only i64 of the integer types, and i32 as the type of a parameter that is
+// cast to i64: it has to refuse every other row by name.
 fn tw_outside(b: i64) -> i64 {
     return tw_put(b, ";native=refused lane.type.int_width");
 }
@@ -311,8 +312,12 @@ fn tw_gen_op(g: i64, t: i64, op: i64, edge: i64) -> i64 {
     }
     tw_put(b, "\t");
     tw_put_result(b, t, op, x, y);
-    if t != 3 {
-        tw_outside(b)
+    if t == 2 && op >= 10 {
+        tw_put(b, ";native=refused lane.binop.non_scalar")
+    } else {
+        if t != 3 {
+            tw_outside(b)
+        }
     }
     return tw_op_source(b, op);
 }
@@ -336,7 +341,9 @@ fn tw_gen_cast(g: i64, t: i64, u: i64, edge: i64) -> i64 {
     tw_put_type(b, u);
     tw_put(b, "\t");
     tw_putbits(b, tw_kept(x, tw_width(u), tw_sign(u)), tw_sign(u));
-    tw_outside(b);
+    if t != 2 || u != 3 {
+        tw_outside(b)
+    }
     return tw_put(b, "\tmind-spec spec/v1.0/language.md: Casts\n");
 }
 
