@@ -239,7 +239,7 @@ c07_param_i16	refuse	TWIN-STRLIT-TY	fn f(a: i16) -> i64 { return a; }\nfn main()
 c08_ret_u8	reject	TWIN-STRLIT-TY	fn f(a: i64) -> u8 { return a; }\nfn main() -> i64 { let s = "x"; return 0; }\n
 c09_ret_i8	reject	TWIN-STRLIT-TY	fn f(a: i64) -> i8 { return a; }\nfn main() -> i64 { let s = "x"; return 0; }\n
 c0_control_let	byte	BYTE	fn main() -> i64 { let s = "a"; return 0; }\n
-c10_let_u8_300	reject	TWIN-TC-REJECT	fn main() -> i64 { let s = "x"; let a: u8 = 300; return a; }\n
+c10_let_u8_300	refuse	TWIN-STRLIT-TY	fn main() -> i64 { let s = "x"; let a: u8 = 300; return a; }\n
 c11_let_i8_add	refuse	TWIN-STRLIT-TY	fn main() -> i64 { let s = "x"; let a: i8 = 1; let b: i8 = a + a; return b; }\n
 c13_nested_fn	refuse	TWIN-TC-REJECT	fn main() -> i64 { fn g() -> i64 { return 1; } let s = "a"; return g(); }\n
 c15_while_nolit_body	byte	BYTE	fn main() -> i64 { let s = "a"; let mut i: i64 = 0; while i < 3 { i = i + 1; } return i; }\n
