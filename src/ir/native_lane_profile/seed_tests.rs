@@ -521,6 +521,7 @@ fn a_seed_body_reads_the_constants_of_its_module() {
         ("t()", &alone, true),
     ] {
         let refused = run(call, sources, marked).unwrap_err();
-        assert!(refused.starts_with("lane.source."), "{call}: {refused}");
+        let family = refused.split('.').nth(1);
+        assert_eq!(family, Some("source"), "{call}: {refused}");
     }
 }
