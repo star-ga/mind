@@ -263,11 +263,13 @@ def rt_layout(layout: tuple[int, int, int] = BOUNDED) -> dict[int, int]:
     return {1: ARENA_ADDR, 2: ARENA_ADDR + 8, 3: st, 4: ob, 5: ARENA_ADDR + 16, 6: ob + 8}
 
 
-def rt_assemble(td: pathlib.Path, *defs: str) -> bytes | None:
-    """Assemble alloc_rt.s (RET0: the return-0 blob, KEEP: the one with the entry that keeps the first bytes, STEPS: the copy that counts) with the system assembler; None when unavailable."""
+def rt_assemble(td: pathlib.Path, *defs: str, heap: tuple[int, int] = (ARENA_ADDR, 1 << 30)) -> bytes | None:
+    """Assemble alloc_rt.s (RET0: the return-0 blob, KEEP: the one with the entry that keeps the first bytes, STEPS: the copy that counts) with the system assembler; None when unavailable.
+    A CAP blob has the addresses of its heap (start, bytes) in the code: the default layout, or the arena of a harness run."""
     obj, binf = td / f"alloc_rt{'_'.join(defs)}.o", td / f"alloc_rt{'_'.join(defs)}.bin"
+    syms = [d + "=1" for d in defs] + ([f"A={heap[0]:#x}", f"ARENA={heap[1]:#x}"] if "CAP" in defs else [])
     try:
-        a = subprocess.run(["as", "--64", *(x for d in defs for x in ("--defsym", d + "=1")), "-o", str(obj), str(RT / "alloc_rt.s")],
+        a = subprocess.run(["as", "--64", *(x for d in syms for x in ("--defsym", d)), "-o", str(obj), str(RT / "alloc_rt.s")],
                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=120)
         if a.returncode != 0:
             report(False, "rt/assemble", a.stderr.decode(errors="replace")[-300:])
@@ -352,7 +354,7 @@ def run_rt_harness(td: pathlib.Path, stop: bool = False) -> None:
     that owns each word, with a walk over the whole heap after every operation, full arenas, and the growth gate: no request looks
     at a free block, however long the program ran. stop: end at the first red run (a planted fault)."""
     exe, cc = td / "alloc_rt_harness", os.environ.get("CC", "cc")
-    if None in [rt_assemble(td, *(d.split("_") if d else ())) for d in dict.fromkeys(x[0] for x in RT_RUNS)]:
+    if rt_assemble(td) is None:
         return
     try:
         c = subprocess.run([cc, "-O2", "-w", "-o", str(exe), str(RT / "alloc_rt_harness.c")],
@@ -363,6 +365,8 @@ def run_rt_harness(td: pathlib.Path, stop: bool = False) -> None:
     if c.returncode != 0:
         return report(False, "rt/harness-build", c.stderr.decode(errors="replace")[-300:])
     for blob, arena, mode, seed, steps, flags in RT_RUNS:
+        if rt_assemble(td, *(blob.split("_") if blob else ()), heap=(0x1000_0000, arena)) is None:
+            return
         try:
             r = run([str(exe), str(td / f"alloc_rt{blob}.bin"), hex(arena), str(mode), str(seed), str(steps), flags], b"", cap=False, timeout=60 if stop else 600)
         except subprocess.TimeoutExpired:

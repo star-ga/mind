@@ -122,7 +122,7 @@ static int re(long k, u n, int user) {
     if (!q) { if (!user) die("realloc gave 0", n, 0); if (inpl || w) die("realloc gave 0 with a block that fits", n, w); same("realloc 0 but the heap changed"); ver(p, N[k], I[k], "DAMAGED after a failed realloc"); ops[3]++; return 0; }
     if ((q == p) != inpl) die("in place or not", q, p);
     if (!inpl && (w ? q != w : q != t + 8 && q != OB + 8)) die("realloc: not the block of the first list", q, w);
-    u hs = W(q - 8) & ~7ULL; if (hs < r || (!inpl && hs >= up(r) + 32)) die("realloc: size of the block", hs, r);
+    u hs = W(q - 8) & ~7ULL; if (hs < r || hs >= up(r) + 32) die("realloc: size of the block", hs, r);
     if (!inpl && ws >= up(r) && hs < up(r)) die("realloc: the block is cut below the bound of its list", hs, up(r));
     drop(p, N[k], I[k]); u keep = n < N[k] ? n : N[k]; ver(q, keep, I[k], "DAMAGED by realloc"); take(q, n, I[k]);
     for (u z = s; z < r; z += 8) if (W(q + z)) die("realloc not zero", q, z);
@@ -177,6 +177,8 @@ static void closed(void) {
 // A block of the whole size goes to the overflow region, and the rest of the heap, closed until then, becomes a free block.
 static void tail(void) {
     al(24, 0); al(AB, 0); if (P[1] != OB + 8) die("a block of the whole size", P[1], OB); chk();
+    // The cursor stands in the overflow region now: an address between the two regions is no block, and no memory is read for it.
+    { u w[] = {ST, ST + 8, ST + 4088, ST + 4096, ST + 4104, (ST + OB) / 2 & ~7ULL, OB - 4096, OB - 8, OB}; for (int k = 0; k < 9; k++) { fp = w[k]; int s = status(ffree); if (s) die("free of an address between the regions", fp, s); } }
     al(AB / 4, 0); if (P[2] > ST) die("the tail is no block", P[2], ST); chk(); while (nl) del(nl - 1); chk();
 }
 static void edge(void) {
