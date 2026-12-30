@@ -1,0 +1,141 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The places that stop a program, in the image with all functions, for nb_stop_call.mind: which blocks stand where, and
+// which kinds of them gain when their code stands one time.
+//
+// The record w: 0 the image, 1 its length, 2 the calls, 3 their count, 4 the owners, 5 the starts, 6 the count of the
+// functions, 7 a mark of 32 bits for each byte (its number + 1 where a function starts, then its place in the new image + 1), 8 the places,
+// 9 their count, 10 the new image, 11 its length, 12 the new places of the calls, 13 = 1 refused, 14 the
+// routine, 16 the source, 17 the functions in the order of the numbers.
+// A place is 3 words: its first byte in the image, 1 when it is taken, and the distance of its jump in the new image.
+// PART RULE: std, intrinsics and other parts only.
+
+import std.string;
+import nb_assert;
+import nb_opt_home_code;
+import nb_opt_pack;
+import nb_opt_pack_read;
+import nb_stop_bytes;
+import nb_table_bytes;
+
+pub fn nbzs_g(w: i64, i: i64) -> i64 {
+    __mind_load_i64(w + i * 8)
+}
+pub fn nbzs_s(w: i64, i: i64, v: i64) -> i64 {
+    __mind_store_i64(w + i * 8, v);
+    0
+}
+
+// ---- the places ----
+// Mark the first byte of each function and list the places. The bytes in front of the first function are not read.
+pub fn nbzs_find(w: i64) -> i64 {
+    let base: i64 = nbzs_g(w, 0);
+    let n: i64 = nbzs_g(w, 1);
+    let mark: i64 = __mind_alloc(n * 4 + 8);
+    let _k: i64 = nbzs_s(w, 7, mark) + nbzs_s(w, 8, __mind_alloc((n / 38 + 1) * 24)) + nbzs_s(w, 9, 0);
+    let mut i: i64 = 0;
+    while i <= n {
+        __mind_store_i32(mark + i * 4, 0);
+        i = i + 1;
+    }
+    let mut f: i64 = 0;
+    while f < nbzs_g(w, 6) {
+        // A function without code has the place -1 (nbu_wrote), and keeps it.
+        if __mind_load_i64(nbzs_g(w, 5) + f * 8) >= 0 {
+            __mind_store_i32(mark + __mind_load_i64(nbzs_g(w, 5) + f * 8) * 4, f + 1)
+        }
+        f = f + 1;
+    }
+    let mut a: i64 = nbzs_next(w, 0 - 1);
+    while a < n {
+        let b: i64 = nbzs_next(w, a);
+        if nbzs_has_stop(base + a, b - a) == 1 {
+            let _w: i64 = nbzs_walk(w, a, b);
+        }
+        a = b;
+    }
+    0
+}
+// The first byte of the next function behind the byte `at`, or the end of the image.
+pub fn nbzs_next(w: i64, at: i64) -> i64 {
+    let mark: i64 = nbzs_g(w, 7);
+    let n: i64 = nbzs_g(w, 1);
+    let mut p: i64 = at + 1;
+    while p < n {
+        if __mind_load_i32(mark + p * 4) != 0 {
+            return p;
+        }
+        p = p + 1;
+    }
+    n
+}
+// 1 when the function has a system call (0F 05), as each stop has: only then its instructions are read.
+pub fn nbzs_has_stop(base: i64, n: i64) -> i64 {
+    let mut p: i64 = 0;
+    while p + 1 < n {
+        if nbpr_byte(base + p) == 15 {
+            if nbpr_byte(base + p + 1) == 5 {
+                return 1;
+            }
+        }
+        p = p + 1;
+    }
+    0
+}
+// List the places of the function in the bytes a to b, or none when an instruction of it is not known.
+pub fn nbzs_walk(w: i64, a: i64, b: i64) -> i64 {
+    let base: i64 = nbzs_g(w, 0) + a;
+    let n: i64 = b - a;
+    let before: i64 = nbzs_g(w, 9);
+    let mut at: i64 = 0;
+    while at < n {
+        if nbzs_block(base, n, at) > 0 {
+            let _p: i64 = nbzs_add(w, a + at);
+        }
+        let still: i64 = nbpk_still(base, n, at, 0) - at;
+        let len: i64 = if still > 0 {
+            still
+        } else {
+            nbpr_read(base + at) % 32
+        };
+        at = nbpk_next(at, len, n);
+    }
+    if at != n {
+        return nbzs_s(w, 9, before);
+    }
+    0
+}
+pub fn nbzs_add(w: i64, place: i64) -> i64 {
+    let c: i64 = nbzs_g(w, 9);
+    let row: i64 = nbzs_g(w, 8) + c * 24;
+    __mind_store_i64(row, place);
+    __mind_store_i64(row + 8, 0);
+    __mind_store_i64(row + 16, 0);
+    nbzs_s(w, 9, c + 1)
+}
+// The length of the block at `at`, or 0: the stop of an `assert` whose line begins with the words of all lines.
+pub fn nbzs_block(base: i64, n: i64, at: i64) -> i64 {
+    let len: i64 = nbhd_trap(base, n, at);
+    if len < 77 {
+        return 0;
+    }
+    if nbtc_is(base, n, at + 38, nbat_words(string_new())) == 0 {
+        return 0;
+    }
+    len
+}
+// Take the places when the image gets shorter. The answer is their count.
+pub fn nbzs_choose(w: i64) -> i64 {
+    let c: i64 = nbzs_g(w, 9);
+    if nbzb_gain(c) <= 0 {
+        return 0;
+    }
+    let mut i: i64 = 0;
+    while i < c {
+        __mind_store_i64(nbzs_g(w, 8) + i * 24 + 8, 1);
+        i = i + 1;
+    }
+    c
+}

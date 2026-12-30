@@ -95,6 +95,7 @@ import nbx_bind;
 import nbx_sys_rows;
 import nb_print;
 import nb_print_call;
+import nb_stop_call;
 import nb_arr_fold;
 import nb_branch_memo;
 import nb_exit_carry;
@@ -41809,7 +41810,6 @@ pub fn nb_is_entry(k: i64, entry_idx: i64) -> i64 {
     1
 }
 
-// `acc` holds the image so far and the running call count.
 pub fn nb_lower_all(acc: NbState, buf: i64, ordered: i64, n_fns: i64, k: i64, calls: i64, starts: i64, call_owner: i64, entry_idx: i64, srt: i64, frt: i64, uses_argv: i64, rod: i64, route: i64, obs: i64) -> NbState {
     nb_lower_all_ctx(acc, buf, ordered, n_fns, k, calls, starts, call_owner, entry_idx, srt, frt, uses_argv, rod, route, obs, 0)
 }
@@ -41817,8 +41817,9 @@ pub fn nb_lower_all(acc: NbState, buf: i64, ordered: i64, n_fns: i64, k: i64, ca
 pub fn nb_lower_all_ctx(acc: NbState, buf: i64, ordered: i64, n_fns: i64, k: i64, calls: i64, starts: i64, call_owner: i64, entry_idx: i64, srt: i64, frt: i64, uses_argv: i64, rod: i64, route: i64, obs: i64, ctx: i64) -> NbState {
     let at: i64 = nbu_next(buf, ordered, n_fns, k, uses_argv, calls, acc.ncalls);
     if at < 0 {
-        let whole: String = nbpc_attach(acc.code, calls, acc.ncalls);
-        let rows: i64 = nbpc_link(whole, calls, acc.ncalls, call_owner, starts);
+        let stops: i64 = nbzs_open(uses_argv, ctx, acc.next_id, n_fns, buf, ordered);
+        let whole: String = nbpc_attach(nbzs_image(stops, acc.code, calls, acc.ncalls, call_owner, starts), calls, acc.ncalls);
+        let rows: i64 = nbzs_rows(stops, nbpc_link(whole, calls, acc.ncalls, call_owner, starts));
         return NbState { code: whole, next_id: nbis_end(buf, ordered, n_fns, uses_argv, nb_poison_merge(rows, acc.next_id)), last_id: 0, ncalls: rows };
     }
     // Census X1 capacity: out of arena (nb_arena_low) -> the refused-module
@@ -41869,7 +41870,6 @@ pub fn nb_poison_state(ncalls0: i64) -> NbState {
 }
 
 // nb_poison_merge and nb_set_owners are in nb_lower_loop.mind.
-// Patch every call's rel32.
 pub fn nb_patch_all(code_addr: i64, calls: i64, total_calls: i64, call_owner: i64, starts: i64, fn_names: i64, n_fns: i64, buf: i64, c0: i64) -> i64 {
     let mut c: i64 = c0;
     while c < total_calls {

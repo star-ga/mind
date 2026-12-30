@@ -1,0 +1,42 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The routine that ends a program behind a failed `assert`, and what a place that jumps to it gains
+// (nb_stop_call.mind). It stands one time in the image.
+// PART RULE: std, intrinsics and other parts only.
+
+import std.string;
+import nb_assert;
+import nb_emit_core;
+
+// rsi = the rest of the line, edx = its length: the words that all lines begin with and the rest go to fd 2, all of their
+// bytes (a pipe with a slow reader takes a part, a signal cuts a write, a full pipe that does not block is waited for as
+// long as the text has bytes, in ms, and asked again). Another error ends the text, so a closed fd 2 changes no status.
+//        push 0 ; push rsi ; push rdx ; call L ; the words ; L: pop rsi ; push 38 ; pop rdx
+//     W: push 2 ; pop rdi ; push 1 ; pop rax ; syscall ; test eax,eax ; jg A
+//        cmp al,-4 (EINTR) ; je W ; cmp al,-11 (EAGAIN) ; jne E
+//        push rsi ; push rdi ; mov byte [rsp+4],4 (POLLOUT) ; push rsp ; pop rdi ; push 1 ; pop rsi ; push 7 ; pop rax
+//        syscall ; pop rdi ; pop rsi ; jmp W
+//     A: add rsi,rax ; sub edx,eax ; jg W
+//     E: pop rdx ; pop rsi ; test edx,edx ; jg W          the rest, and behind it the 0: no text any more
+//        mov dil,77 ; xor eax,eax ; mov al,231 ; syscall  exit_group: the status is the low 8 bits
+pub fn nbzb_line(code: String) -> String {
+    let mut c: String = code;
+    c = nb_push(nb_le(c, 42779255636074, 8), 0);
+    c = nbat_words(c);
+    c = nb_le(c, 7664847746610129502, 8);
+    c = nb_le(c, 2125629226690238465, 8);
+    c = nb_le(c, 2050814847418170428, 8);
+    c = nb_le(c, 6053968352911972182, 8);
+    c = nb_le(c, 1105641861944535647, 8);
+    c = nb_le(c, 0 - 4178978887019110651, 8);
+    c = nb_le(c, 0 - 3277109409704066519, 8);
+    c = nb_le(c, 0 - 5710510117649069441, 8);
+    nb_le(c, 331751, 3)
+}
+
+// The bytes that `count` places gain when their blocks go and the routine comes. The rest of each line stands in both.
+pub fn nbzb_gain(count: i64) -> i64 {
+    count * (76 - 17) - string_len(nbzb_line(string_new()))
+}

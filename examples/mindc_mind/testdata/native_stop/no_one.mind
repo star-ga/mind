@@ -1,0 +1,11 @@
+// args: 0 5
+// One assertion alone keeps its bytes: a routine would make the file larger. The two forms of the image are equal.
+fn half(x: i64) -> i64 {
+    assert x > 0, "x is above 0";
+    x / 2
+}
+fn main() -> i64 {
+    print("before\n");
+    print(half((__mind_load_i8(__mind_argv(1)) & 255) - 48));
+    0
+}

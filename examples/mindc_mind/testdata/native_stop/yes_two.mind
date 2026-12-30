@@ -1,0 +1,19 @@
+// args: 0 1 2 5
+// Two assertions are the least count with a routine. A print stands before each stop, and both have the same message.
+fn above(x: i64) -> i64 {
+    assert x > 0, "wrong";
+    x * 3
+}
+fn below(x: i64) -> i64 {
+    assert x < 5, "wrong";
+    x + 1
+}
+fn main() -> i64 {
+    let x: i64 = (__mind_load_i8(__mind_argv(1)) & 255) - 48;
+    print("a", x);
+    let a: i64 = above(x);
+    print("b", a);
+    let b: i64 = below(x);
+    print("c", b);
+    a + b
+}
