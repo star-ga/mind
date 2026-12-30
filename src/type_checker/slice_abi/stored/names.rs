@@ -6,6 +6,7 @@
 //
 // Rust today; the MIND replacement is the type pass of the self-hosted checker.
 
+use super::operators::has_length;
 use super::types::{self, Ty, const_value};
 use super::{Stores, Want, addresses, canonical, foreign};
 use crate::ast::{BinOp, BitOp, Literal, Node};
@@ -28,6 +29,8 @@ pub(super) struct Bound {
     pub(super) whole: Option<Ty>,
     /// A map or a set gives the value: see [`Stores::of_map`].
     pub(super) of_map: bool,
+    /// A list in the source gives the value, so the name holds its elements: see [`Stores::is_table`].
+    pub(super) table: bool,
 }
 
 impl Stores<'_> {
@@ -42,6 +45,7 @@ impl Stores<'_> {
             widthless: false,
             whole: None,
             of_map: false,
+            table: false,
         });
     }
 
@@ -148,6 +152,7 @@ impl Stores<'_> {
                 let written = ann.is_some();
                 let widthless = !written && self.widthless(value);
                 let of_map = !written && self.of_map(value);
+                let table = ann.as_ref().is_none_or(has_length) && self.is_table(value);
                 // Two types of its arms say the type as a written one does.
                 let found = if self.widens(value) {
                     found
@@ -158,7 +163,7 @@ impl Stores<'_> {
                 let literal = self.literal_of(name, value, *mutable);
                 self.fix(constant, held, literal);
                 let bound = self.names.last_mut().expect("the name just bound");
-                (bound.widthless, bound.of_map) = (widthless, of_map);
+                (bound.widthless, bound.of_map, bound.table) = (widthless, of_map, table);
                 self.mark_whole(name, whole.map(|ty| ty.fixed().free()));
             }
             Node::LetTuple { names, value, .. } => {

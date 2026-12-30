@@ -43,6 +43,21 @@ enum A { X, Y }
 enum B { P, Q }
 fn main() -> i64 { let b: array<array<B>> = [[B::P, B::Q], [B::Q, B::P]]; let a: array<array<A>> = b; print(a.len()); return 0; }
 
+=== smaller | prints 2
+enum A { X, Y, Z }
+enum B { P, Q }
+fn main() -> i64 { let a: array<A> = [B::P, B::Q]; match a[1] { A::X => { print(1); } A::Y => { print(2); } A::Z => { print(3); } } return 0; }
+
+=== map | prints 2
+enum A { X, Y }
+enum B { P, Q }
+fn main() -> i64 { let b: map<i64, B> = {1: B::Q}; let a: map<i64, A> = b; match a.get(1) { A::X => { print(1); } A::Y => { print(2); } } return 0; }
+
+=== tuple | prints 2
+enum A { X, Y }
+enum B { P, Q }
+fn main() -> i64 { let b: (i64, B) = (1, B::Q); let a: (i64, A) = b; match a.1 { A::X => { print(1); } A::Y => { print(2); } } return 0; }
+
 === larger | refused E2001 | expected a value of the type `A`, and this is one of the type `B`
 enum A { X, Y }
 enum B { P, Q, R }
