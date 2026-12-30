@@ -46,7 +46,7 @@ mod wire_version;
 pub use crate::opt::ir_canonical::canonicalize_module;
 pub(crate) use bodies::{has_bodies, instr_bodies};
 pub use canonical_verify::{CanonicalMetadataError, verify_canonical_metadata};
-pub(crate) use evidence::is_write;
+pub(crate) use evidence::extern_classify::is_write;
 pub use evidence::{
     ir_declares_deterministic, ir_first_hard_nondeterministic_call, ir_first_nondeterministic_call,
     ir_trace_hash, origin, reach,

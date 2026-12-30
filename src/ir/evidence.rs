@@ -54,9 +54,8 @@ use crate::ir::compact::{Mic3EncodeError, emit_mic3, emit_mic3_checked};
 pub mod origin;
 pub mod reach;
 use reach::collect_extern_symbols;
-mod extern_classify;
-use extern_classify::call_is_unclassified;
-pub(crate) use extern_classify::is_write;
+pub(crate) mod extern_classify;
+use extern_classify::{call_is_unclassified, is_write};
 
 /// The RFC 0016 §3.2/§3.3 `trace_hash` for a compiled artifact's **IR link**:
 /// SHA-256 of the canonical mic@3 bytes of `ir`.
