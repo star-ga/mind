@@ -2,11 +2,11 @@
 // Licensed under the Apache License, Version 2.0.
 
 //! A build of a program that gets a warning is kept, and the next build gives the warning again,
-//! byte for byte, without a compile. No warning is lost: another folder, another program or a
+//! byte for byte, without a compile. No warning is lost: a moved project, another program or a
 //! damaged record is a full build.
 //!
 //! Mutants that turn this red: the words are not written, or not given again; the folder of the
-//! project is not compared; an object is kept although the words of one warning are missing.
+//! call counts; an object is kept although the words of one warning are missing.
 //!
 //! Gate: `cargo test --no-default-features --features
 //!        "mlir-build std-surface cross-module-imports" --test warned_build_kept_run`
@@ -77,6 +77,16 @@ fn a_kept_build_gives_its_warnings_again() {
     for _ in 0..2 {
         assert_eq!(build(&dir, 42), (true, first.clone()));
     }
+    // The words have full paths, so a call from another folder finds the object too.
+    std::fs::create_dir_all(dir.join("sub")).expect("a folder");
+    let mut call = Command::new(require_mindc());
+    call.args(["build", "--emit=binary", "--out=../program"]);
+    let out = call.current_dir(dir.join("sub")).output().expect("spawn");
+    let said = String::from_utf8(out.stderr).expect("the words");
+    assert!(
+        said.contains("[CACHE HIT]") && warnings(&said) == 2,
+        "{said}"
+    );
     // A repaired program has no warning, and its next build none either.
     let repaired = MAIN.replace("let b = B { x: 40 };", "let b = A { x: 39 };");
     std::fs::write(dir.join("main.mind"), &repaired).expect("repair");

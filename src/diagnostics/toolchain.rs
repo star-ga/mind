@@ -227,7 +227,7 @@ pub fn tensor_pipeline_note(path: &str) -> Option<String> {
 /// `mlir-opt /usr/lib/llvm-20/bin/mlir-opt (LLVM 20); ...`.
 ///
 /// Spawns nothing: the major is what this process already probed (the tensor
-/// pipeline's [`tensor_pipeline_note`]), else [`installed_major`]. mindc is a
+/// pipeline's [`tensor_pipeline_note`]), else `installed_major`. mindc is a
 /// fresh process per compile, so a `--version` probe here would cost three
 /// process spawns on every successful build.
 #[cfg(feature = "mlir-subprocess")]

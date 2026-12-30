@@ -369,7 +369,7 @@ pub fn run_build(opts: &BuildOpts) -> Result<BuildOutput, BuildError> {
                 ref key,
                 ref object_bytes,
                 ref warnings,
-            } if warnings.as_ref().is_none_or(|w| w.fits(&project_root)) => {
+            } if warnings.as_ref().is_none_or(cache::KeptWarnings::fits) => {
                 // Every hit is named: the artifact did not come from a compile.
                 eprintln!("   [CACHE HIT] {} ({})", entry_path.display(), &key[..8]);
                 // Restore the bytes that probe already verified.
@@ -521,7 +521,7 @@ pub fn run_build(opts: &BuildOpts) -> Result<BuildOutput, BuildError> {
                     compiler_fingerprint: identity,
                     dep_hashes: cache_material.input_inventory.dependencies.clone(),
                     input_inventory: cache_material.input_inventory.clone(),
-                    warnings: cache::KeptWarnings::of(said, &project_root),
+                    warnings: cache::KeptWarnings::of(said),
                 };
                 // Best-effort: cache write failure does not fail the build.
                 let _ = write_object(&c_root, cache_material, &artifact_bytes, &meta);

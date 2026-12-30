@@ -17,7 +17,7 @@
 //! dependency both have would be no function for a file that is clean today.
 //!
 //! A package is read one time, and its files share their tables where they are the same
-//! ([`super::tables`]).
+//! (`super::tables`).
 
 use std::collections::BTreeMap;
 use std::ffi::OsString;

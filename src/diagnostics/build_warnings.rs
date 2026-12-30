@@ -97,6 +97,7 @@ pub(crate) fn say(line: &str) {
 }
 
 /// The warnings counted in this run so far.
+#[cfg(any(feature = "std-surface", test))]
 pub(crate) fn given() -> u64 {
     with_run(|run| run.given)
 }
