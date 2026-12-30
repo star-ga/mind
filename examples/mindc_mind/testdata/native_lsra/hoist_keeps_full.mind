@@ -46,7 +46,7 @@ fn cell(p: i64, n: i64) -> i64 {
     let mut s = 0;
     for i in 0..n {
         s = s + __mind_load_i64(p) * 2;
-        __mind_store_i64(p, i + 9);
+        __mind_store_i64(p, i + 9)
     }
     return s;
 }

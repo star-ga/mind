@@ -9,10 +9,10 @@ fn odd(n: i64) -> i64 {
     while i < n {
         i = i + 1;
         if i % 2 == 0 {
-            continue;
+            continue
         }
         if s > 60 {
-            break;
+            break
         }
         s = s + i;
     }
@@ -25,11 +25,11 @@ fn last(n: i64) -> i64 {
         i = i + 1;
         if i > 2 {
             s = s + 10;
-            continue;
+            continue
         }
         s = s + 1;
         if i >= n {
-            continue;
+            continue
         }
         s = s + 100;
     }

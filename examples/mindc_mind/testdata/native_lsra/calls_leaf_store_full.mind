@@ -1,6 +1,112 @@
 // mind: native_opt = full
-fn st(p: i64, v: i64) -> i64 { __mind_store_i64(p, v); 0 }
-fn pl(a: i64) -> i64 { let t: i64 = a * 2; return t + a; }
-fn big(a: i64) -> i64 { let t: i64 = a * 2 + a * 3 + a * 4 + a * 5 + a * 6 + a * 7 + a * 8 + a * 9 + a * 10 + a * 11 + a * 12 + a * 13 + a * 14 + a * 15 + a * 16 + a * 17 + a * 18 + a * 19 + a * 20 + a * 21 + a * 22; return t; }
-fn f(p: i64, n: i64) -> i64 { let mut s: i64 = 0; let mut i: i64 = 0; while i < 2 { s = s + big(s + i); s = s + big(s + i); s = s + big(s + i); s = s + big(s + i); s = s + big(s + i); s = s + big(s + i); s = s + big(s + i); s = s + big(s + i); s = s + big(s + i); s = s + big(s + i); s = s + big(s + i); s = s + big(s + i); s = s + big(s + i); s = s + big(s + i); s = s + big(s + i); s = s + big(s + i); s = s + big(s + i); s = s + big(s + i); s = s + big(s + i); s = s + big(s + i); s = s + big(s + i); s = s + big(s + i); s = s + big(s + i); s = s + big(s + i); s = s + big(s + i); s = s + big(s + i); s = s + big(s + i); s = s + big(s + i); s = s + big(s + i); s = s + big(s + i); s = s + big(s + i); s = s + big(s + i); s = s + big(s + i); s = s + big(s + i); s = s + big(s + i); s = s + big(s + i); s = s + big(s + i); s = s + big(s + i); s = s + big(s + i); s = s + big(s + i); s = s + big(s + i); s = s + big(s + i); s = s + big(s + i); s = s + big(s + i); s = s + big(s + i); s = s + big(s + i); s = s + big(s + i); s = s + pl(s); s = s + pl(s); s = s + pl(s); s = s + pl(s); s = s + pl(s); s = s + pl(s); s = s + pl(s); s = s + pl(s); s = s + pl(s); s = s + pl(s); s = s + pl(s); s = s + pl(s); i = i + 1; } st(p + 8, 0); st(p + 8, 1); st(p + 8, 2); st(p + 8, 3); st(p + 8, 4); st(p + 8, 5); st(p + 8, 6); st(p + 8, 7); st(p + 8, 8); st(p + 8, 9); st(p + 8, 10); st(p + 8, 11); st(p + 8, 12); st(p + 8, 13); st(p + 8, 14); st(p + 8, 15); st(p + 8, 16); st(p + 8, 17); st(p + 8, 18); st(p + 8, 19); let x: i64 = n + 1; let x: i64 = st(p, x); let y: i64 = st(p + 8, x + 5); return x * 10 + y * 100 + __mind_load_i64(p) + (s & 7); }
-fn main() -> i64 { let p: i64 = __mind_alloc(64); __mind_store_i64(p, 3); __mind_store_i64(p + 8, 4); print(f(p, 7)); print(__mind_load_i64(p)); print(__mind_load_i64(p + 8)); return 0; }
+fn st(p: i64, v: i64) -> i64 {
+    __mind_store_i64(p, v);
+    0
+}
+fn pl(a: i64) -> i64 {
+    let t: i64 = a * 2;
+    return t + a;
+}
+fn big(a: i64) -> i64 {
+    let t: i64 = a * 2 + a * 3 + a * 4 + a * 5 + a * 6 + a * 7 + a * 8 + a * 9 + a * 10 + a * 11 + a * 12 + a * 13 + a * 14 + a * 15 + a * 16 + a * 17 + a * 18 + a * 19 + a * 20 + a * 21 + a * 22;
+    return t;
+}
+fn f(p: i64, n: i64) -> i64 {
+    let mut s: i64 = 0;
+    let mut i: i64 = 0;
+    while i < 2 {
+        s = s + big(s + i);
+        s = s + big(s + i);
+        s = s + big(s + i);
+        s = s + big(s + i);
+        s = s + big(s + i);
+        s = s + big(s + i);
+        s = s + big(s + i);
+        s = s + big(s + i);
+        s = s + big(s + i);
+        s = s + big(s + i);
+        s = s + big(s + i);
+        s = s + big(s + i);
+        s = s + big(s + i);
+        s = s + big(s + i);
+        s = s + big(s + i);
+        s = s + big(s + i);
+        s = s + big(s + i);
+        s = s + big(s + i);
+        s = s + big(s + i);
+        s = s + big(s + i);
+        s = s + big(s + i);
+        s = s + big(s + i);
+        s = s + big(s + i);
+        s = s + big(s + i);
+        s = s + big(s + i);
+        s = s + big(s + i);
+        s = s + big(s + i);
+        s = s + big(s + i);
+        s = s + big(s + i);
+        s = s + big(s + i);
+        s = s + big(s + i);
+        s = s + big(s + i);
+        s = s + big(s + i);
+        s = s + big(s + i);
+        s = s + big(s + i);
+        s = s + big(s + i);
+        s = s + big(s + i);
+        s = s + big(s + i);
+        s = s + big(s + i);
+        s = s + big(s + i);
+        s = s + big(s + i);
+        s = s + big(s + i);
+        s = s + big(s + i);
+        s = s + big(s + i);
+        s = s + big(s + i);
+        s = s + big(s + i);
+        s = s + big(s + i);
+        s = s + pl(s);
+        s = s + pl(s);
+        s = s + pl(s);
+        s = s + pl(s);
+        s = s + pl(s);
+        s = s + pl(s);
+        s = s + pl(s);
+        s = s + pl(s);
+        s = s + pl(s);
+        s = s + pl(s);
+        s = s + pl(s);
+        s = s + pl(s);
+        i = i + 1;
+    }
+    st(p + 8, 0);
+    st(p + 8, 1);
+    st(p + 8, 2);
+    st(p + 8, 3);
+    st(p + 8, 4);
+    st(p + 8, 5);
+    st(p + 8, 6);
+    st(p + 8, 7);
+    st(p + 8, 8);
+    st(p + 8, 9);
+    st(p + 8, 10);
+    st(p + 8, 11);
+    st(p + 8, 12);
+    st(p + 8, 13);
+    st(p + 8, 14);
+    st(p + 8, 15);
+    st(p + 8, 16);
+    st(p + 8, 17);
+    st(p + 8, 18);
+    st(p + 8, 19);
+    let x: i64 = n + 1;
+    let x: i64 = st(p, x);
+    let y: i64 = st(p + 8, x + 5);
+    return x * 10 + y * 100 + __mind_load_i64(p) + (s & 7);
+}
+fn main() -> i64 {
+    let p: i64 = __mind_alloc(64);
+    __mind_store_i64(p, 3);
+    __mind_store_i64(p + 8, 4);
+    print(f(p, 7));
+    print(__mind_load_i64(p));
+    print(__mind_load_i64(p + 8));
+    return 0;
+}

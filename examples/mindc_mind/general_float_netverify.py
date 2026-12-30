@@ -153,6 +153,11 @@ SUPPORTED += [
     bits_row("-x of 0.0 is -0.0", "(0 - 9223372036854775807 - 1)", "", "let n:f64=-z; ", "__mind_f64_to_bits(n)"),
     bits_row("-(-x) of 0.0 is 0.0", 0, "", "let n:f64=-z; ", "__mind_f64_to_bits(-n)"),
     bits_row("elements from names add as f64", 4615063718147915776, "", "let a=[one, one + 1.5]; ", "__mind_f64_to_bits(a[0] + a[1])"),
+    ("float % float", M("let f:f64=5.5; let g:f64=f % 2.0; return (g * 10.0) as i64;"), 15),
+    ("float % float has the sign of the left side", M("let f:f64=0.0 - 5.5; let g:f64=f % 2.0; return (g * 10.0) as i64 + 100;"), 85),
+    ("float % 0.0 is a NaN", M("let f:f64=5.5; let g:f64=f % 0.0; if g != g { return 7; } return 1;"), 7),
+    ("narrowing cast of float", M("let f:f64=2.5; return (f as i8) as i64;"), 2),
+    ("narrowing cast of a float out of range", M("let f:f64=300.7; let g:f64=0.0 - f; return (f as i8) as i64 + (g as i8) as i64 + 8;"), 7),
     ("as f64 of float source", M("let f:f64=1.5; let g:f64=f as f64; return (g * 4.0) as i64;"), 6),
     # the step on 40,000 bit patterns (a random one, then the same with the exponent of an infinity or a NaN) against integers
     ("the NaN step against integers", M("let mut x:i64=88172645463325252; let mut bad:i64=0; let mut n:i64=0; "
@@ -200,8 +205,8 @@ NAN_STEP = bytes.fromhex("4989C2 490FBAF23F 49BB000000000000F07F 4D39DA 7E0A 48B
 REFUSED = [
     ("mixed float+int binop", M("let f:f64=2.0; return f + 5;")),
     ("f32 let", M("let f:f32=1.5; return 1;")),
-    ("float % float", M("let f:f64=5.0; let g:f64=f % 2.0; return 0;")),
-    ("narrowing cast of float", M("let f:f64=2.5; return f as i8;")),
+    ("mixed float % int", M("let f:f64=2.0; return f % 2;")),
+    ("a float is no i64 result", M("let f:f64=2.5; return f;")),
     ("bare float if cond", M("let f:f64=1.5; if f { return 1; } return 2;")),
     ("bare float while cond", M("let f:f64=1.5; while f { return 0; } return 1;")),
 ]

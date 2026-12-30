@@ -1,31 +1,114 @@
 // mind: native_opt = full
-fn mix(p: i64, n: i64) -> i64 { let mut s: i64 = 7; let mut i: i64 = 0; while i < n { s = (s * 31 + __mind_load_i8(p + i)) % 1000003; i = i + 1; } return s; }
+fn mix(p: i64, n: i64) -> i64 {
+    let mut s: i64 = 7;
+    let mut i: i64 = 0;
+    while i < n {
+        s = (s * 31 + __mind_load_i8(p + i)) % 1000003;
+        i = i + 1;
+    }
+    return s;
+}
 fn draw(at: i64, tex: i64, n: i64, w: i64, h: i64, off: i64) -> i64 {
-    
+
     for x in 0..w {
-        let step: f64 = 0.37; let mut p: f64 = (x as f64) * 0.01;
-        
+        let step: f64 = 0.37;
+        let mut p: f64 = (x as f64) * 0.01;
+
         for y in 0..h {
-            
+
             let k = (p as i64) % 64;
             p += step;
             let i = k * 3;
-            assert((i as u64) <= (189 as u64));
+            assert ((i as u64) <= (189 as u64));
             let s = tex + i;
-            let a0 = k * 1 + 0; let a1 = k * 2 + 1; let a2 = k * 3 + 2; let a3 = k * 4 + 3; let a4 = k * 5 + 4; let a5 = k * 6 + 5; let a6 = k * 7 + 6; let a7 = k * 1 + 7; let a8 = k * 2 + 8; let a9 = k * 3 + 9; let a10 = k * 4 + 10; let a11 = k * 5 + 11; let a12 = k * 6 + 12; let a13 = k * 7 + 13; let a14 = k * 1 + 14; let a15 = k * 2 + 15; let a16 = k * 3 + 16; let a17 = k * 4 + 17; let a18 = k * 5 + 18; let a19 = k * 6 + 19; let a20 = k * 7 + 20; let a21 = k * 1 + 21; let a22 = k * 2 + 22; let a23 = k * 3 + 23; let a24 = k * 4 + 24; let a25 = k * 5 + 25; let a26 = k * 6 + 26; let a27 = k * 7 + 27; let a28 = k * 1 + 28; let a29 = k * 2 + 29; let a30 = k * 3 + 30; let a31 = k * 4 + 31; let a32 = k * 5 + 32; let a33 = k * 6 + 33; let a34 = k * 7 + 34; let a35 = k * 1 + 35; let a36 = k * 2 + 36; let a37 = k * 3 + 37; let a38 = k * 4 + 38; let a39 = k * 5 + 39; let a40 = k * 6 + 40; let a41 = k * 7 + 41; let a42 = k * 1 + 42; let a43 = k * 2 + 43; let a44 = k * 3 + 44; let a45 = k * 4 + 45; let a46 = k * 5 + 46; let a47 = k * 6 + 47; let a48 = k * 7 + 48; let a49 = k * 1 + 49; let a50 = k * 2 + 50; let a51 = k * 3 + 51; let a52 = k * 4 + 52; let a53 = k * 5 + 53; let a54 = k * 6 + 54; let a55 = k * 7 + 55; let a56 = k * 1 + 56; let a57 = k * 2 + 57; let a58 = k * 3 + 58; let a59 = k * 4 + 59; let a60 = k * 5 + 60; let a61 = k * 6 + 61; let a62 = k * 7 + 62; let a63 = k * 1 + 63; let a64 = k * 2 + 64;
-            let o = (y * w + x) * 3 ;
-            assert((o as u64) <= ((n - 3) as u64));
-            __mind_store_i8(at + o, __mind_load_i8(s) + a56 * 2 + a57 * 3 + a58 * 4 + a59 * 5 + a60 * 1 + a61 * 2 + a62 * 3 + a63 * 4 + a64 * 5); __mind_store_i8(at + o + 1, __mind_load_i8(s + 1)); __mind_store_i8(at + o + 2, __mind_load_i8(s + 2));
+            let a0 = k * 1 + 0;
+            let a1 = k * 2 + 1;
+            let a2 = k * 3 + 2;
+            let a3 = k * 4 + 3;
+            let a4 = k * 5 + 4;
+            let a5 = k * 6 + 5;
+            let a6 = k * 7 + 6;
+            let a7 = k * 1 + 7;
+            let a8 = k * 2 + 8;
+            let a9 = k * 3 + 9;
+            let a10 = k * 4 + 10;
+            let a11 = k * 5 + 11;
+            let a12 = k * 6 + 12;
+            let a13 = k * 7 + 13;
+            let a14 = k * 1 + 14;
+            let a15 = k * 2 + 15;
+            let a16 = k * 3 + 16;
+            let a17 = k * 4 + 17;
+            let a18 = k * 5 + 18;
+            let a19 = k * 6 + 19;
+            let a20 = k * 7 + 20;
+            let a21 = k * 1 + 21;
+            let a22 = k * 2 + 22;
+            let a23 = k * 3 + 23;
+            let a24 = k * 4 + 24;
+            let a25 = k * 5 + 25;
+            let a26 = k * 6 + 26;
+            let a27 = k * 7 + 27;
+            let a28 = k * 1 + 28;
+            let a29 = k * 2 + 29;
+            let a30 = k * 3 + 30;
+            let a31 = k * 4 + 31;
+            let a32 = k * 5 + 32;
+            let a33 = k * 6 + 33;
+            let a34 = k * 7 + 34;
+            let a35 = k * 1 + 35;
+            let a36 = k * 2 + 36;
+            let a37 = k * 3 + 37;
+            let a38 = k * 4 + 38;
+            let a39 = k * 5 + 39;
+            let a40 = k * 6 + 40;
+            let a41 = k * 7 + 41;
+            let a42 = k * 1 + 42;
+            let a43 = k * 2 + 43;
+            let a44 = k * 3 + 44;
+            let a45 = k * 4 + 45;
+            let a46 = k * 5 + 46;
+            let a47 = k * 6 + 47;
+            let a48 = k * 7 + 48;
+            let a49 = k * 1 + 49;
+            let a50 = k * 2 + 50;
+            let a51 = k * 3 + 51;
+            let a52 = k * 4 + 52;
+            let a53 = k * 5 + 53;
+            let a54 = k * 6 + 54;
+            let a55 = k * 7 + 55;
+            let a56 = k * 1 + 56;
+            let a57 = k * 2 + 57;
+            let a58 = k * 3 + 58;
+            let a59 = k * 4 + 59;
+            let a60 = k * 5 + 60;
+            let a61 = k * 6 + 61;
+            let a62 = k * 7 + 62;
+            let a63 = k * 1 + 63;
+            let a64 = k * 2 + 64;
+            let o = (y * w + x) * 3;
+            assert ((o as u64) <= ((n - 3) as u64));
+            __mind_store_i8(at + o, __mind_load_i8(s) + a56 * 2 + a57 * 3 + a58 * 4 + a59 * 5 + a60 * 1 + a61 * 2 + a62 * 3 + a63 * 4 + a64 * 5);
+            __mind_store_i8(at + o + 1, __mind_load_i8(s + 1));
+            __mind_store_i8(at + o + 2, __mind_load_i8(s + 2))
         }
     }
     return 0;
 }
 fn main() -> i64 {
-    let tex: i64 = __mind_alloc(256); let at: i64 = __mind_alloc(40000);
-    for i in 0..256 { __mind_store_i8(tex + i, i * 7 % 251); }
-    for i in 0..40000 { __mind_store_i8(at + i, 0); }
-    let w = 40; let h = 30;
+    let tex: i64 = __mind_alloc(256);
+    let at: i64 = __mind_alloc(40000);
+    for i in 0..256 {
+        __mind_store_i8(tex + i, i * 7 % 251)
+    }
+    for i in 0..40000 {
+        __mind_store_i8(at + i, 0)
+    }
+    let w = 40;
+    let h = 30;
     let z = draw(at, tex, w * h * 3, w, h, 5);
-    let out: i64 = __mind_alloc(16); __mind_store_i64(out, mix(at, 40000)); let wr: i64 = __mind_write(1, out, 8, 0 - 1);
+    let out: i64 = __mind_alloc(16);
+    __mind_store_i64(out, mix(at, 40000));
+    let wr: i64 = __mind_write(1, out, 8, 0 - 1);
     return 0;
 }

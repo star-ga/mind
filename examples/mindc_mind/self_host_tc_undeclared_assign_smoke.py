@@ -116,8 +116,8 @@ def assign_arm_source_guard():
     # in the factored form REQUIRE the arm to actually call the method AND the
     # exact predicate to still exist verbatim in resolve.rs (the method body),
     # so drift is caught wherever the predicate lives.
-    # A function inside a function is a binding that no assignment changes.
-    pred = "matches!(bound, None | Some(Binding::Function)) && !self.syms.name_resolvable(name)"
+    # A function inside a function is a function of the file with a name of its own, so it is in no scope.
+    pred = "!self.scopes.contains(name) && !self.syms.name_resolvable(name)"
     if pred in arm:
         pass  # inline form
     elif "self.is_undeclared_assign(name)" in arm and pred in rs:
@@ -129,7 +129,9 @@ def assign_arm_source_guard():
     if "|| self.constant_place(name)" not in arm:
         print("FAIL: Assign arm lost the rule for a constant (constant_place)")
         sys.exit(1)
-    if "undeclared_assign: true" not in arm:
+    with open(os.path.join(os.path.dirname(RESOLVE_RS), "resolve", "name_rules.rs")) as f:
+        place = re.search(r"fn report_place\(.*?\n    \}\n", f.read(), re.S)
+    if "self.report_place(name, *span, suggestion)" not in arm or not place or "(last.undeclared_assign, last.suggestion) = (true, suggestion)" not in place[0]:
         print("FAIL: Assign arm no longer selects undeclared_assign (E2009)")
         sys.exit(1)
 

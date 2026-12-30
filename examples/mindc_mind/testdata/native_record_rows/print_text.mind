@@ -5,8 +5,8 @@ import std.string_edit;
 // form that gives a text stands here beside numbers, which have a line end. Every argument is
 // evaluated before the first byte is written.
 
-const TITLE: String = "title";
-const WORDS: [String; 3] = ["zero", "one", ""];
+const TITLE: String = "title"
+const WORDS: [String; 3] = ["zero", "one", ""]
 
 fn say(n: i64) -> String {
     print("<", n);
@@ -19,8 +19,18 @@ fn empty() -> String {
 
 // A parameter, an `if` of a name and a call, an `if` with an `else if`.
 fn pick(n: i64, s: String) -> i64 {
-    print(if n > 1 { s } else { string_from_i64(n) }, "|");
-    print(if n == 0 { "none" } else if n == 1 { s } else { WORDS[n - 1] }, s, n);
+    print(if n > 1 {
+        s
+    } else {
+        string_from_i64(n)
+    }, "|");
+    print(if n == 0 {
+        "none"
+    } else if n == 1 {
+        s
+    } else {
+        WORDS[n - 1]
+    }, s, n);
     return string_len(s);
 }
 
@@ -35,7 +45,7 @@ fn why(s: String) -> i64 {
 }
 
 fn tail(s: String) {
-    print(s)
+    print(s);
 }
 
 fn main() -> i64 {

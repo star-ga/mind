@@ -1,8 +1,9 @@
 # A line end inside of a statement, native back end. The language text takes it for a blank and ends each statement with a
 # `;`: `return` with its value on the next line, a call, an index, a record and an assignment go on over it. The rows `bare.`
-# have no `;`: the line end ends the statement there, as in the reference parser;
-# a `return` that ends so has no value and gives 0 (docs/errors.md, no_value). One row: id, exit status (REFUSED: no
-# image), program (\n = line end). Read by self_host_native_shadow_scope_smoke.py.
+# have no `;`: the line end ends the statement there, as in the reference parser. The value of a `return` may stand on
+# a later line in both (tests/parser_line_forms_run.rs); a word of a statement is no value, and such a `return` gives 0
+# (docs/errors.md, no_value). In a function without a result the line behind the `return` never runs: the rows `no.result.`.
+# One row: id, exit status (REFUSED: no image), program (\n = line end). Read by self_host_native_shadow_scope_smoke.py.
 return.value	23	fn main() -> i64 {\n    return\n    23;\n}
 return.comment	23	fn main() -> i64 {\n    return // 99;\n    23; // */ /* "\n}
 return.packed	23	fn main()//a\n->i64{let//b\n  x=23;return//c\nx;}
@@ -15,7 +16,30 @@ return.if	4	fn main() -> i64 {\n    let k: i64 = 2;\n    return\n    if k == 1 {
 return.match	5	fn main() -> i64 {\n    let k: i64 = 2;\n    return\n    match k {\n        1 => 3,\n        _ => 5,\n    };\n}
 return.in.if	7	fn main() -> i64 {\n    if 1 == 1 {\n        return\n        7;\n    }\n    return 8;\n}
 return.in.loop	2	fn main() -> i64 {\n    for i in 0..5 {\n        if i == 2 {\n            return\n            i;\n        }\n    }\n    return 8;\n}
-bare.return.value	0	fn main() -> i64 {\n    return\n    6\n}
+bare.return.value	6	fn main() -> i64 {\n    return\n    6\n}
+bare.return.comment	6	fn main() -> i64 {\n    return // the value is below\n\n    6\n}
+bare.return.in.if	47	fn g(k: i64) -> i64 {\n    if k > 0 {\n        return\n        k + 1\n    }\n    return\n    -k + 4\n}\nfn main() -> i64 {\n    return\n    g(3) * 10 + g(0 - 3)\n}
+bare.return.group	9	fn main() -> i64 {\n    return\n    (1 + 2) * 3\n}
+bare.return.match	5	fn main() -> i64 {\n    let k: i64 = 2\n    return\n    match k {\n        1 => 3,\n        _ => 5,\n    }\n}
+bare.return.if.else	56	fn o(k: i64) -> i64 {\n    return\n    if k > 2 { 5 } else { 6 }\n}\nfn main() -> i64 {\n    return o(3) * 10 + o(1)\n}
+bare.return.f64	5	fn f() -> f64 {\n    return\n    2.5 * 2.0\n}\nfn main() -> i64 {\n    return f() as i64\n}
+bare.return.record	37	struct P { x: i64, y: i64 }\nfn m(k: i64) -> P {\n    return\n    P { x: k, y: 7 }\n}\nfn main() -> i64 {\n    let p: P = m(3)\n    return p.x * 10 + p.y\n}
+bare.return.sum	9	fn f(a: i64, b: i64, c: i64) -> i64 {\n    return\n    a + b + c\n}\nfn main() -> i64 {\n    return f(2, 3, 4)\n}
+bare.return.minus	255	fn main() -> i64 {\n    return\n    -1\n}
+bare.return.true	3	fn f() -> bool {\n    return\n    true\n}\nfn main() -> i64 {\n    if f() { return 3 }\n    return 4\n}
+bare.return.brace.beside	6	fn f(a: i64) -> i64 {\n    if a > 0 { return\n    6 }\n    return 1\n}\nfn main() -> i64 {\n    return f(1)\n}
+bare.return.in.loop	12	fn main() -> i64 {\n    let mut i: i64 = 0\n    while i < 9 {\n        i = i + 1\n        if i == 4 {\n            return\n            i * 3\n        }\n    }\n    return 0\n}
+bare.return.in.arm	56	fn w(k: i64) -> i64 {\n    match k {\n        1 => { return\n            5 }\n        _ => {\n            return\n\n            // the value\n            6\n        }\n    }\n}\nfn main() -> i64 {\n    return w(1) * 10 + w(2)\n}
+bare.return.text	3	fn s(k: i64) -> String {\n    return\n    "abc"\n}\nfn main() -> i64 {\n    let t: String = s(1)\n    return\n    t.len\n}
+let.plus.below	5	fn main() -> i64 {\n    let a: i64 = 2\n    let b: i64 = a\n    + 3\n    return b\n}
+let.plus.behind	5	fn main() -> i64 {\n    let a: i64 = 2 +\n    3\n    return a\n}
+let.minus.below	4	fn main() -> i64 {\n    let a: i64 = 7\n    let b: i64 = a\n    - 3\n    return b\n}
+let.star.below	21	fn main() -> i64 {\n    let a: i64 = 7\n    let b: i64 = a\n    * 3\n    return b\n}
+bare.return.word	0	fn main() -> i64 {\n    return\n    assert 1 == 2\n    7\n}
+no.result.call	4	fn q(p: i64) {\n    __mind_store_i64(p, 9);\n}\nfn g(p: i64) {\n    if __mind_load_i64(p) == 4 {\n        return\n        q(p);\n    }\n}\nfn main() -> i64 {\n    let p: i64 = __mind_alloc(8);\n    __mind_store_i64(p, 4);\n    g(p);\n    return __mind_load_i64(p);\n}
+no.result.bare	4	fn q(p: i64) {\n    __mind_store_i64(p, 9);\n}\nfn g(p: i64) {\n    if __mind_load_i64(p) == 4 {\n        return\n        q(p)\n    }\n}\nfn main() -> i64 {\n    let p: i64 = __mind_alloc(8);\n    __mind_store_i64(p, 4);\n    g(p);\n    return __mind_load_i64(p);\n}
+no.result.unit	4	fn q(p: i64) {\n    __mind_store_i64(p, 9);\n}\nfn g(p: i64) -> unit {\n    if __mind_load_i64(p) == 4 {\n        return\n        q(p);\n    }\n}\nfn main() -> i64 {\n    let p: i64 = __mind_alloc(8);\n    __mind_store_i64(p, 4);\n    g(p);\n    return __mind_load_i64(p);\n}
+no.result.assign	4	fn g(p: i64) {\n    let mut j: i64 = 5;\n    if __mind_load_i64(p) == 4 {\n        return\n        j = 9;\n    }\n    __mind_store_i64(p, j);\n}\nfn main() -> i64 {\n    let p: i64 = __mind_alloc(8);\n    __mind_store_i64(p, 4);\n    g(p);\n    return __mind_load_i64(p);\n}
 bare.return.let	0	fn main() -> i64 {\n    return\n    let x: i64 = 1\n    return x;\n}
 empty.return	0	fn main() -> i64 {\n    return\n    ;\n}
 return.end.of.file	REFUSED	fn main() -> i64 { return

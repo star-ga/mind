@@ -19,7 +19,9 @@ fn run(at: i64, n: i64, way: i64, size: i64) -> i64 {
     }
     if way == 2 {
         let k = s < 100;
-        if k { s = s + 7; }
+        if k {
+            s = s + 7;
+        }
     } else {
         let k = [3, 1, 4, 1];
         s = s + k[2];

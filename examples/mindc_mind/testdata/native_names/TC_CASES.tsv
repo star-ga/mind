@@ -35,7 +35,7 @@ unknown_call	kwfire	paths	Foo::baz::bar	0	a path of three names -> E2003
 unknown_call	never	paths	Pt::make	0	a function of a struct
 unknown_call	kwfire	paths	Tr::area	0	a trait has no function without a receiver -> E2003
 unknown_call	never	paths	i64::from	0	a function of a number type
-unknown_call	never	paths	String::from	0	a function of a built-in type
+unknown_call	behind	paths	String::from	0	a function of a built-in type: the host names it since 0.10.9, the port does not yet
 unknown_call	decline	match_hdr	match (	0	`match (` header keyword
 undeclared_assign	program	arm	fn main() -> i64 {\n    let v = 1\n    match v {\n        n => zz = 5,\n        _ => 0,\n    }\n    return 0\n}\n
 undeclared_assign	program	arm_binder	fn main() -> i64 {\n    let v = 1\n    match v {\n        n => n = 5,\n        _ => 0,\n    }\n    return 0\n}\n

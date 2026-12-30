@@ -187,7 +187,7 @@ line.dot.index_next_line	0B	fn main() -> i64 {\n    let t = (4, 5)\n    let n: i
 line.dot.index2_next_line	0B	fn main() -> i64 {\n    let t = ((4, 5), (6, 7))\n    let n: i64 = t\n    .1.0\n    return n\n}
 line.brace.lit_same	13	struct P { x: i64, y: i64 }\nfn main() -> i64 {\n    let p: P = P { x: 6,\n y: 7 }\n    return p.x + p.y\n}
 line.brace.lit_next_line	0B	struct P { x: i64, y: i64 }\nfn main() -> i64 {\n    let p: P = P\n    { x: 6, y: 7 }\n    return p.x + p.y\n}
-line.ret.next_line	0B	fn main() -> i64 {\n    return\n    6\n}
+line.ret.next_line	6	fn main() -> i64 {\n    return\n    6\n}
 line.eq.next_line	0B	fn main() -> i64 {\n    let mut a: i64 = 4\n    a\n    = 9\n    return a\n}
 line.eq.same_line	9	fn main() -> i64 {\n    let mut a: i64 = 4\n    a =\n    9\n    return a\n}
 line.minus.assign_next_line	0B	fn main() -> i64 {\n    let mut a: i64 = 4\n    a\n    -= 9\n    return a\n}

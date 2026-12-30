@@ -3,7 +3,8 @@
 fn arg() -> i64 {
     return (__mind_load_i8(__mind_argv(1)) & 255) - 48;
 }
-#[protection] // # here
+// # here
+#[protection]
 fn run(at: i64, n: i64, size: i64, w: i64) -> i64 {
     let mut s = 0;
     let mut t = 5;

@@ -6,22 +6,28 @@
 //
 // The language text takes a line end for a blank and ends each statement with a `;`:
 // `return` with its value on the next line has one reading. The reference parser also takes
-// a source with no `;` and ends a statement there at the line end, in front of the value of
-// a `return`, a `(`, `[` or `{`, and the `=` of an assignment. The native parse has both:
+// a source with no `;` and ends a statement there at the line end, in front of a `(`, `[`
+// or `{`, and the `=` of an assignment. The native parse has both:
 // such a token goes on with the statement when a `;` ends it, and starts a new one when it
 // does not. The parse for the trace keeps the reading of the reference; a program with two
 // readings gets no trace of the reference (cn_other_put).
+//
+// A `return` at the end of its line asks for the function around it, with a `;` or without
+// (return_below): with a result the value stands on a later line; without one the next line is
+// a statement of its own, which never runs. The same rule as src/parser/line_forms.rs.
 // PART RULE: intrinsics and other parts only.
 
 import std.vec;
 import nb_const_names;
 import nb_lex_kinds;
 import nb_paren;
+import nb_parse_arm;
 import nb_parse_words;
 import nb_parse_type_end;
 import nb_parse_for_names;
 import nb_parse_form;
 import nb_parse_ops;
+import nb_strlit_gate;
 
 // 1 when token i + 1 goes on with the statement of token i: it stands on the same line, or
 // the native parse goes over the line end.
@@ -128,4 +134,41 @@ pub fn line_links(toks: Vec, buf: i64, p: i64) -> i64 {
         return is_ident_as(buf, tok_lo(toks, p), tok_hi(toks, p));
     }
     0
+}
+
+// 1 when the token `at`, the first one behind a `return` and on a later line, is its value: the
+// function has a result, and a value can begin with this token.
+pub fn return_below(toks: Vec, buf: i64, at: i64) -> i64 {
+    let f: i64 = cn_fn(toks);
+    if form_has_result(toks, buf, f) == 0 {
+        return 0;
+    }
+    if form_gives_unit(toks, buf, f) == 1 {
+        return 0;
+    }
+    if tok_kind(toks, at) == tk_ident() {
+        return line_value_word(toks, buf, at);
+    }
+    line_value_kind(tok_kind(toks, at))
+}
+
+// 1 when the word at token `at` begins a value: it is no word of a statement, or `match` or `region`.
+pub fn line_value_word(toks: Vec, buf: i64, at: i64) -> i64 {
+    // "match" and "region" as little-endian words
+    if tok_is_word(toks, buf, at, 448345170285, 5) + tok_is_word(toks, buf, at, 121424788809074, 6) != 0 {
+        return 1;
+    }
+    (slg_stmt_kw(buf, tok_lo(toks, at), tok_hi(toks, at)) == 0) as i64
+}
+
+// 1 when a value can begin with a token of the kind k. A mark that the lexer does not know is
+// refused where it is read.
+pub fn line_value_kind(k: i64) -> i64 {
+    if (k - tk_int()) * (k - tk_float()) * (k - tk_str()) * (k - tk_kw_if()) == 0 {
+        return 1;
+    }
+    if (k - tk_lparen()) * (k - tk_lbracket()) * (k - tk_lbrace()) * (k - tk_unsupported()) == 0 {
+        return 1;
+    }
+    ((k - tk_minus()) * (k - tk_bang()) * (k - tk_amp()) * (k - tk_andand()) * (k - tk_pipe()) * (k - tk_oror()) == 0) as i64
 }

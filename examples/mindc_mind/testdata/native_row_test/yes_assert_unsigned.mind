@@ -16,7 +16,10 @@ fn under(at: i64, n: i64, t: i64, size: i64) -> i64 {
     let mut s = 1;
     for i in 0..n {
         assert ((i + t) as u64) < (size as u64);
-        if (((n - i) * 2) as u64) < 200 { } else { __mind_sys_exit_group(37); }
+        if (((n - i) * 2) as u64) < 200 {
+        } else {
+            __mind_sys_exit_group(37)
+        }
         __mind_store_i64(at, i);
         s = s * 7 + i;
     }
@@ -26,15 +29,33 @@ fn main() -> i64 {
     let at = __mind_alloc(8);
     let k = arg();
     print(upto(at, 40, 0, 120), " ", under(at, 40, 10, 50), "\n");
-    if k == 1 { print(upto(at, 40, 0, 119), "\n"); }
-    if k == 2 { print(upto(at, 40, 0 - 1, 500), "\n"); }
-    if k == 3 { print(upto(at, 40, 0 - 200, 0 - 60), "\n"); }
-    if k == 4 { print(upto(at, 40, 0, 60), "\n"); }
-    if k == 5 { print(under(at, 40, 10, 49), "\n"); }
-    if k == 6 { print(under(at, 40, 0, 0), "\n"); }
-    if k == 7 { print(under(at, 40, 0 - 9, 50), "\n"); }
-    if k == 8 { print(under(at, 100, 0, 100), "\n"); }
-    if k == 9 { print(under(at, 40, 9223372036854775800, 0 - 1), "\n"); }
+    if k == 1 {
+        print(upto(at, 40, 0, 119), "\n");
+    }
+    if k == 2 {
+        print(upto(at, 40, 0 - 1, 500), "\n");
+    }
+    if k == 3 {
+        print(upto(at, 40, 0 - 200, 0 - 60), "\n");
+    }
+    if k == 4 {
+        print(upto(at, 40, 0, 60), "\n");
+    }
+    if k == 5 {
+        print(under(at, 40, 10, 49), "\n");
+    }
+    if k == 6 {
+        print(under(at, 40, 0, 0), "\n");
+    }
+    if k == 7 {
+        print(under(at, 40, 0 - 9, 50), "\n");
+    }
+    if k == 8 {
+        print(under(at, 100, 0, 100), "\n");
+    }
+    if k == 9 {
+        print(under(at, 40, 9223372036854775800, 0 - 1), "\n");
+    }
     print(__mind_load_i64(at), "\n");
     return 0;
 }

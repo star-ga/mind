@@ -4,17 +4,27 @@ fn over(p: i64, n: i64) -> i64 {
     for i in 0..n {
         let x = __mind_load_i64(p + i * 8);
         h = (h * 31 + x / 64) ^ (x % 64);
-        let r = x % 10; let q = x / 10;
+        let r = x % 10;
+        let q = x / 10;
         h = h * 3 + q - r;
-        if x % 7 > 2 { h = h ^ (x / 7 + i); } else { h = h - x % 7 * 5; }
+        if x % 7 > 2 {
+            h = h ^ (x / 7 + i);
+        } else {
+            h = h - x % 7 * 5;
+        }
     }
     return h;
 }
 fn digits(p: i64, n: i64) -> i64 {
     let mut s: i64 = 0;
     for i in 0..n {
-        let mut y = __mind_load_i64(p + i * 8); let mut k: i64 = 1;
-        while y != 0 { s = s * 5 + y % 10 * k; y = y / 10; k = k + 1; }
+        let mut y = __mind_load_i64(p + i * 8);
+        let mut k: i64 = 1;
+        while y != 0 {
+            s = s * 5 + y % 10 * k;
+            y = y / 10;
+            k = k + 1;
+        }
     }
     return s;
 }
@@ -23,16 +33,42 @@ fn moves(p: i64, n: i64) -> i64 {
     let mut h: i64 = 1;
     for i in 0..n {
         let mut x = __mind_load_i64(p + i * 8);
-        h = h + x / 64 - x % 64; h = h * 7 + x / 1000; x = x + 1000; h = h ^ (x % 1000);
-        h = h + x / 48; if i % 2 == 0 { x = x - 77; } h = h * 3 + x % 48;
-        h = h - x / 9; x = if h > 0 { x / 9 + x % 9 } else { x % 9 }; h = h ^ x;
+        h = h + x / 64 - x % 64;
+        h = h * 7 + x / 1000;
+        x = x + 1000;
+        h = h ^ (x % 1000);
+        h = h + x / 48;
+        if i % 2 == 0 {
+            x = x - 77;
+        }
+        h = h * 3 + x % 48;
+        h = h - x / 9;
+        x = if h > 0 {
+            x / 9 + x % 9
+        } else {
+            x % 9
+        };
+        h = h ^ x;
     }
     return h;
 }
 fn main() -> i64 {
     let p = __mind_alloc(80);
-    __mind_store_i64(p, 9223372036854775807); __mind_store_i64(p + 8, 0 - 9223372036854775807 - 1); __mind_store_i64(p + 16, 1000006); __mind_store_i64(p + 24, 0 - 70);
-    __mind_store_i64(p + 32, 0); __mind_store_i64(p + 40, 0 - 1); __mind_store_i64(p + 48, 64); __mind_store_i64(p + 56, 0 - 64); __mind_store_i64(p + 64, 4611686018427387905); __mind_store_i64(p + 72, 99);
-    let a = over(p, 10); let b = digits(p, 10); let c = moves(p, 10);
-    print(a); print(b); print(c); return (((a ^ b ^ c) % 251) + 251) % 251;
+    __mind_store_i64(p, 9223372036854775807);
+    __mind_store_i64(p + 8, 0 - 9223372036854775807 - 1);
+    __mind_store_i64(p + 16, 1000006);
+    __mind_store_i64(p + 24, 0 - 70);
+    __mind_store_i64(p + 32, 0);
+    __mind_store_i64(p + 40, 0 - 1);
+    __mind_store_i64(p + 48, 64);
+    __mind_store_i64(p + 56, 0 - 64);
+    __mind_store_i64(p + 64, 4611686018427387905);
+    __mind_store_i64(p + 72, 99);
+    let a = over(p, 10);
+    let b = digits(p, 10);
+    let c = moves(p, 10);
+    print(a);
+    print(b);
+    print(c);
+    return (((a ^ b ^ c) % 251) + 251) % 251;
 }

@@ -6,7 +6,8 @@ fn small(x: i64) -> i64 {
     x + 1
 }
 fn two(x: i64) -> i64 {
-    assert x != 3, "the first of the line"; assert x != 4, "the second of the line";
+    assert x != 3, "the first of the line";
+    assert x != 4, "the second of the line";
     x * 2
 }
 fn count(n: i64, x: i64) -> i64 {

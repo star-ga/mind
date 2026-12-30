@@ -35,6 +35,8 @@
 // and prefix the message with the newline count of [user_lo, match).
 // ===========================================================================
 
+import nb_lex_kinds;
+
 // Read exactly `want` bytes from `fd` into `buf` (a pipe read may return short).
 // Stops early on EOF/error (n <= 0); returns bytes actually read.
 pub fn nb_read_fully(fd: i64, buf: i64, want: i64, got: i64) -> i64 {
@@ -543,7 +545,7 @@ pub fn nb_main_v2(lay: i64, hdr: i64) -> i64 {
 pub fn nb_compile_image(user_lo: i64, src_len: i64) -> i64 {
     let src: i64 = __mind_alloc(src_len + 16);
     let _r: i64 = nb_read_fully(0, src, src_len, 0);
-    let es: EmitState = selftest_native_elf_stage(src, src_len, user_lo);
+    let es = selftest_native_elf_stage(src, src_len, user_lo);
     let elf_len: i64 = string_len(es.buf);
     if elf_len > 0 {
         let _w: i64 = __mind_write(1, string_addr(es.buf), elf_len, 0 - 1);

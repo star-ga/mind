@@ -139,7 +139,7 @@ VALUE_TABLES = {"native_names/ROWS": 365, "native_names/WIDTHS": 166, "native_na
                 "native_match_head/ROWS": 122, "native_match_head/WIDTHS": 349, "native_u64_f64/ROWS": 30, "native_f64_narrow/ROWS": 108, "native_const_list/ROWS": 48, "native_let_tuple/ROWS": 34, "native_crossed/ROWS": 61, "native_div/ROWS": 226, "native_div/NARROW": 204, "native_div/PLACE": 128,
                 "native_loop_const/ROWS": 216, "native_loop_const/MODULES": 124, "native_loop_const/PAIRS": 130, "native_loop_const/LET": 30,
                 "native_unary/ROWS": 58, "native_form_end/ROWS": 61, "native_std_trim/ROWS": 19,
-                "native_let_head/ROWS": 24, "native_array_count/ROWS": 22, "native_line_end/ROWS": 56, "native_type_store/ROWS": 54, "native_guards/ROWS": 6, "native_std_range/ROWS": 54,
+                "native_let_head/ROWS": 24, "native_array_count/ROWS": 22, "native_line_end/ROWS": 79, "native_type_store/ROWS": 54, "native_guards/ROWS": 6, "native_std_range/ROWS": 54,
                 "native_unfinished/ROWS": 79, "native_numbers/ROWS": 339, "native_numbers/PARTS": 91,
                 "native_forms/EXITS": 234, "native_forms/ORDER": 59, "native_forms/NAMES": 194,
                 "native_const_expr/ROWS": 77, "native_for_scope/ROWS": 10, "native_sys_rows/ROWS": 23, "native_return/ROWS": 31, "native_frame_array/ROWS": 49, "native_index_nested/ROWS": 500}
@@ -375,13 +375,14 @@ def check_paren_rows(st, wd):
     changes no byte in front of the evidence note (whose hash follows the reference, which tells `-(5)` from `-5`)."""
     rows = rows_of("native_parens/ROWS")
     bad = 0
-    for k, want, src, bare in rows:
+    for k, want, src, bare, *other in rows:
         got = native_exit(st, src.replace("\\n", "\n") + "\n", wd, f"pr_{k}", std=False)
         ok = got[0] == "refused" if want == "REFUSED" else got == ("ok", int(want))
         if ok and bare != "-":
             twin = native_exit(st, bare.replace("\\n", "\n") + "\n", wd, f"pb_{k}", std=False)
-            ok = twin == got and code_bytes(wd / f"pr_{k}.nat") == code_bytes(wd / f"pb_{k}.nat")
-            got = got + ("" if ok else f"without parentheses: {twin}",)
+            same = twin == got and code_bytes(wd / f"pr_{k}.nat") == code_bytes(wd / f"pb_{k}.nat")
+            ok = twin == got and same != (other == ["other code"])
+            got = got + ("" if ok else f"without parentheses: {twin}, {'equal' if same else 'other'} code",)
         bad += not ok
         if not ok:
             print(f"  FAIL  paren row {k}: native={got} want={want}")

@@ -30,7 +30,11 @@ fn node(k: i64, count: i64) -> i64 {
     __mind_store_i64(e + 24, 12345);
     __mind_store_i64(e + 32, 12346);
     // Word 5 of a loop is the counter of a range `for`.
-    __mind_store_i64(e + 40, if k == ast_while() { name() } else { 12347 });
+    __mind_store_i64(e + 40, if k == ast_while() {
+        name()
+    } else {
+        12347
+    });
     if row < 0 {
         return e;
     }
@@ -175,15 +179,19 @@ fn reading(text: i64, e: i64, number: i64) -> i64 {
     let fns: i64 = __mind_alloc(8);
     __mind_store_i64(fns, callee(three(e, w, e)));
     let held: i64 = __mind_load_i64(text + 16000 + number * 8);
-    let cv: i64 = if held == 0 { nbcv_new(text, __mind_load_i64(fns), fns, 1, 0, 16777216, 33554432) } else { held };
+    let cv: i64 = if held == 0 {
+        nbcv_new(text, __mind_load_i64(fns), fns, 1, 0, 16777216, 33554432)
+    } else {
+        held
+    };
     __mind_store_i64(text + 16000 + number * 8, cv);
     let mut i: i64 = 2;
     while i < 48 {
         if i == 16 || i == 18 || i == 19 || i == 36 || i == 38 {
-            __mind_store_i64(nbcv_g(cv, i) + 8, 0);
+            __mind_store_i64(nbcv_g(cv, i) + 8, 0)
         } else {
             if i < 26 || i > 31 {
-                __mind_store_i64(cv + i * 8, 0);
+                __mind_store_i64(cv + i * 8, 0)
             }
         }
         i = i + 1;
@@ -258,7 +266,11 @@ fn tables(text: i64, e: i64) -> i64 {
     let c: i64 = nbtf_peel(lx, e, cell) + nbtf_to_f64(text, e) + nbtf_byte(lx, e, cell) + nbtf_factor(lx, e, 2) + nbtf_value(lx, e, 2) + nbtf_bare(lx, r, ctr, 0) + nbtf_loads(text, e);
     // The finder has seen before that a statement of the loop is a `let`, an assignment or a call.
     let k: i64 = nbl_f(e, 0);
-    let _n: i64 = if (k - ast_let()) * (k - ast_assign()) * (k - ast_call()) == 0 { nbtf_loads_from(lx, 0) } else { 0 };
+    let _n: i64 = if (k - ast_let()) * (k - ast_assign()) * (k - ast_call()) == 0 {
+        nbtf_loads_from(lx, 0)
+    } else {
+        0
+    };
     let g: i64 = pair(text);
     let _w: i64 = nbsd_s(nbl_f(g, 0), 11, nbfc_stmt(block, 1));
     let d: i64 = nbcx_ways(g, e, 0);
@@ -320,7 +332,11 @@ fn below(text: i64, k: i64, count: i64) -> i64 {
     while w < 8 {
         let mut j: i64 = 1;
         while j < 40 {
-            let e: i64 = around(k, count, w, node(j, if j == ast_cast() { 64 } else { 2 }));
+            let e: i64 = around(k, count, w, node(j, if j == ast_cast() {
+                64
+            } else {
+                2
+            }));
             if e != 0 {
                 n = n + 1 + all(text, e);
             }
@@ -366,11 +382,19 @@ fn main() -> i64 {
             n = n + 1;
         }
         // the width of a cast, and the comparisons
-        let _c: i64 = all(text, node(k, if k == ast_cast() { 64 } else { op_lt() * (k == ast_binop()) }));
+        let _c: i64 = all(text, node(k, if k == ast_cast() {
+            64
+        } else {
+            op_lt() * (k == ast_binop())
+        }));
         if nw_row(k) >= 0 {
             seen = seen + 1;
         }
-        let _d: i64 = below(text, k, if k == ast_cast() { 1064 } else { 2 });
+        let _d: i64 = below(text, k, if k == ast_cast() {
+            1064
+        } else {
+            2
+        });
         k = k + 1;
     }
     // Each operation, with a node of each kind on each side.

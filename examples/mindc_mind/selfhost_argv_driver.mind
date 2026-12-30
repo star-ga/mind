@@ -95,7 +95,7 @@ pub fn main() -> i64 {
         return 5;
     }
     // Compile with the exact (src, src_len, user_lo) the self-host loop uses.
-    let es: EmitState = selftest_native_elf_stage(src, src_len, user_lo);
+    let es = selftest_native_elf_stage(src, src_len, user_lo);
     // Emit the native ELF to stdout (fd 1), raw write, no libc.
     let _w: i64 = __mind_write(1, string_addr(es.buf), string_len(es.buf), 0 - 1);
     0

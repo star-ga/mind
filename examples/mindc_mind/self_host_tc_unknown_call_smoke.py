@@ -146,14 +146,14 @@ def call_arm_source_guard():
     arm = m.group(1)
     for needle in (
         "self.unknown_variant(callee)",
-        "self.is_fn_value_call(callee)",
+        "self.is_fn_value_call(callee, *span)",
         "!self.call_resolvable(callee)",
     ):
         if needle not in arm:
             print(f"FAIL: Call-arm chain lost `{needle}` — re-ground the port")
             sys.exit(1)
     i_var = arm.index("self.unknown_variant(callee)")
-    i_fv = arm.index("self.is_fn_value_call(callee)")
+    i_fv = arm.index("self.is_fn_value_call(callee, *span)")
     i_cr = arm.index("!self.call_resolvable(callee)")
     if not i_var < i_fv < i_cr:
         print("FAIL: Call-arm precedence reordered — re-ground the port")
@@ -994,6 +994,12 @@ def main():
                 exp = 0
                 ok = got == 0 and live == 0
                 exp_s = "n0"
+            elif mode == "behind":
+                # The Rust host names this fault and the port does not yet: a closed
+                # list of rows. A row is red when the port answers 1 as well.
+                exp = 1
+                ok = got == 0 and live == 1
+                exp_s = "b1"
             else:  # decline — allowed ONLY where live-E2003 does not fire
                 exp = -3
                 ok = got == -3 and live == 0

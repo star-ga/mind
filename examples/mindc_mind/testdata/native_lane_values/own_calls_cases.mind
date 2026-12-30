@@ -1,7 +1,9 @@
 // A text, a file written by a system call of the program itself, and the four bytes at the address of the literals.
 import std.fs;
 
-fn other() -> i64 { 0 }
+fn other() -> i64 {
+    0
+}
 
 fn main() -> i64 {
     print("a line of text\n");

@@ -21,7 +21,7 @@ fn down(n: i64) -> i64 {
     while k != 0 {
         k = k - 1;
         if s > 100000 {
-            break;
+            break
         }
         s = s * 3 + k;
     }

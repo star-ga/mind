@@ -11,7 +11,11 @@ pub fn sayd_read(buf: i64, cap: i64, got: i64) -> i64 {
 }
 
 pub fn sayd_num(p: i64, v: i64) -> i64 {
-    let q: i64 = if v >= 10 { sayd_num(p, v / 10) } else { p };
+    let q: i64 = if v >= 10 {
+        sayd_num(p, v / 10)
+    } else {
+        p
+    };
     __mind_store_i8(q, 48 + v % 10);
     q + 1
 }
@@ -30,7 +34,11 @@ pub fn sayd_line(buf: i64, f: i64, k: i64, why: i64) -> i64 {
     __mind_store_i8(p, 32);
     // f i r e s
     __mind_store_i64(p + 1, 495623235942);
-    let q: i64 = if why == 0 { p + 6 } else { sayd_num(p + 1, why) };
+    let q: i64 = if why == 0 {
+        p + 6
+    } else {
+        sayd_num(p + 1, why)
+    };
     __mind_store_i8(q, 10);
     let _w: i64 = __mind_write(1, o, q + 1 - o, 0 - 1);
     k + 1
@@ -46,11 +54,19 @@ pub fn sayd_list(buf: i64, f: i64, items: i64, n_items: i64, sa: i64, n: i64, k0
         if nbsd_range(buf, sa, i) != 0 && nbsd_len(inner) > 1 {
             k = sayd_line(buf, f, k, nbsd_pair(nbsd_new(buf, f, items, n_items), sa, i));
         }
-        let b: i64 = if nbl_f(s, 0) == ast_while() || nbl_f(s, 0) == ast_if() { nbl_f(s, 4) } else { s };
+        let b: i64 = if nbl_f(s, 0) == ast_while() || nbl_f(s, 0) == ast_if() {
+            nbl_f(s, 4)
+        } else {
+            s
+        };
         if nbsd_is(b, ast_block()) == 1 {
             k = sayd_list(buf, f, items, n_items, nbl_f(b, 3), nbl_f(b, 6), k);
         }
-        let e: i64 = if nbl_f(s, 0) == ast_if() { nbl_f(s, 5) } else { 0 };
+        let e: i64 = if nbl_f(s, 0) == ast_if() {
+            nbl_f(s, 5)
+        } else {
+            0
+        };
         if nbsd_is(e, ast_block()) == 1 {
             k = sayd_list(buf, f, items, n_items, nbl_f(e, 3), nbl_f(e, 6), k);
         }

@@ -1,7 +1,9 @@
 // FIRES. The value is made in five steps; the steps are not needed in the later rounds, but one of them is read by the rest.
 fn sum(at: i64, n: i64) -> i64 {
     let mut s = 1469598103934665603;
-    for i in 0..n { s = (s ^ (__mind_load_i8(at + i) & 255)) * 1099511628211; }
+    for i in 0..n {
+        s = (s ^ (__mind_load_i8(at + i) & 255)) * 1099511628211;
+    }
     return s;
 }
 fn run(at: i64, w: i64, h: i64, top: i64, size: i64) {
@@ -9,10 +11,14 @@ fn run(at: i64, w: i64, h: i64, top: i64, size: i64) {
         for y in 0..h {
             let a = y - top;
             let b = a * a + 5;
-            let c = if b > 100 { b as f64 } else { (a as f64) * 0.5 };
+            let c = if b > 100 {
+                b as f64
+            } else {
+                (a as f64) * 0.5
+            };
             let d = c / (size as f64);
             let v = (d * 640.0) as i64;
-            __mind_store_i8(at + y * w + x, v + x * b);
+            __mind_store_i8(at + y * w + x, v + x * b)
         }
     }
 }

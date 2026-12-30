@@ -3,7 +3,9 @@
 fn draw(at: i64, w: i64, h: i64) -> i64 {
     for x in 0..w {
         let a = 1000 / (9 - x);
-        for y in 0..h { __mind_store_i8(at + y * w + x, a + y); }
+        for y in 0..h {
+            __mind_store_i8(at + y * w + x, a + y)
+        }
     }
     return 0;
 }

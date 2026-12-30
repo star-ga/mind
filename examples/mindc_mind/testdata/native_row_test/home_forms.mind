@@ -58,7 +58,7 @@ fn main() -> i64 {
     let a = arg();
     let at = __mind_alloc(256);
     for i in 0..32 {
-        __mind_store_i64(at + i * 8, i * 1234567);
+        __mind_store_i64(at + i * 8, i * 1234567)
     }
     print(ints(at, 20 + a, a));
     print(ints(at, 3, 0 - a));

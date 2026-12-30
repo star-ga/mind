@@ -3,7 +3,13 @@
 #[constant_time]
 fn pick(t: i64, n: i64, k: i64) -> i64 {
     let mut s = 0;
-    for i in 0..n { let v = __mind_load_i64(t + ((i + k) & 15) * 64) * 3; s = s + v; }
+    for i in 0..n {
+        let v = __mind_load_i64(t + ((i + k) & 15) * 64) * 3;
+        s = s + v;
+    }
     return s;
 }
-fn main() -> i64 { let t = __mind_alloc(1024); return pick(t, 40, 3); }
+fn main() -> i64 {
+    let t = __mind_alloc(1024);
+    return pick(t, 40, 3);
+}
