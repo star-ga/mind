@@ -7,9 +7,9 @@
 use std::path::{Path, PathBuf};
 
 use super::{ConstsGuard, ProjectTableGuard};
-use crate::ast::Module;
 use crate::ir::GlobalEnums;
 use crate::project::module_table::{ModuleTable, is_reserved_root_stem, module_path_of};
+use crate::project::one_read::Shared;
 use crate::project::sources::module_names::second_root;
 
 /// The module path below `root` of `path`, one of the checked `paths`. Of two root files of one folder
@@ -30,7 +30,7 @@ pub(super) fn module_name(path: &Path, paths: &[PathBuf], root: &Path) -> String
 pub(super) fn install(
     table: ModuleTable,
     enums: GlobalEnums,
-    parsed: &[(String, Module)],
+    parsed: &[(String, Shared)],
 ) -> ProjectTableGuard {
     if let Some(files) = &enums.string_project {
         files.are_programs_of_their_own();

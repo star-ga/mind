@@ -68,6 +68,8 @@ impl LintRule for UnusedImport {
         });
 
         let words = Words::of(&code);
+        #[cfg(feature = "cross-module-imports")]
+        let called = std::cell::OnceCell::new();
 
         for item in &ctx.module.items {
             let Node::Import {
@@ -106,7 +108,7 @@ impl LintRule for UnusedImport {
                 if crate::type_checker::cm_imported_export_names(path)
                     .iter()
                     .any(|name| words.starting_with(name) > 0)
-                    || gives_on(ctx.module, &path.join("."))
+                    || gives_on(called.get_or_init(|| callees(ctx.module)), &path.join("."))
                 {
                     continue;
                 }
@@ -131,17 +133,27 @@ impl LintRule for UnusedImport {
     }
 }
 
-/// Does the file call a function that the module `path` gives on with `pub import`?
+/// The names of the calls of a file, each one time: a file asks for each of them behind each of
+/// its imports.
 #[cfg(feature = "cross-module-imports")]
-fn gives_on(module: &crate::ast::Module, path: &str) -> bool {
-    let given = |node: &Node| match node {
-        Node::Call { callee, .. } => {
-            !crate::project::module_table::members::given_by(path, callee).is_empty()
-        }
-        _ => false,
-    };
-    let mut items = module.items.iter();
-    items.any(|item| crate::type_checker::nerve_walk::any(item, &given))
+fn callees(module: &crate::ast::Module) -> std::collections::BTreeSet<&str> {
+    let mut found = std::collections::BTreeSet::new();
+    for item in &module.items {
+        crate::type_checker::nerve_walk::walk(item, &mut |node| {
+            if let Node::Call { callee, .. } = node {
+                found.insert(callee.as_str());
+            }
+        });
+    }
+    found
+}
+
+/// Is one of the `called` functions one that the module `path` gives on with `pub import`?
+#[cfg(feature = "cross-module-imports")]
+fn gives_on(called: &std::collections::BTreeSet<&str>, path: &str) -> bool {
+    let given =
+        |callee: &&str| !crate::project::module_table::members::given_by(path, callee).is_empty();
+    called.iter().any(given)
 }
 
 /// The words of a source with its comments blanked, sorted: a file with many imports asks for

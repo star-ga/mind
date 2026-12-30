@@ -18,6 +18,7 @@ use crate::project::active_module_table::{
     Guard, ResolvedImportMap, ResolvedImportsGuard, lookup_visible_fn_owned, resolve_import,
 };
 use crate::project::module_table::ModuleTable;
+use crate::project::one_read::Tree;
 use crate::project::stdlib::{BUILTIN_STD_MODULES, std_source};
 use crate::qualified_enums::ModuleGuard;
 use crate::type_checker::nerve_walk::{any, walk};
@@ -118,12 +119,12 @@ pub(crate) fn named(module: &Module) -> Option<Module> {
 /// The modules `parsed` of a program for the tables of its constants, each [`named`] as it is
 /// where it is compiled: with `table`, and with the `imports` that a captured project has. The
 /// value of a constant is lowered in its reader, which knows no word of the constant's module.
-pub(crate) fn all_named<'a>(
+pub(crate) fn all_named<'a, M: Tree>(
     table: &ModuleTable,
     imports: Option<&ResolvedImportMap>,
-    parsed: &'a [(String, Module)],
-) -> Cow<'a, [(String, Module)]> {
-    if !parsed.iter().any(|(_, module)| asks(module)) {
+    parsed: &'a [(String, M)],
+) -> Cow<'a, [(String, M)]> {
+    if !parsed.iter().any(|(_, module)| asks(module.borrow())) {
         return Cow::Borrowed(parsed);
     }
     let _table = Guard::install_legacy(table.clone());
@@ -138,14 +139,15 @@ fn asks(module: &Module) -> bool {
 }
 
 /// [`all_named`] with the table of the program that is compiled now.
-pub(crate) fn all_named_here(parsed: &[(String, Module)]) -> Cow<'_, [(String, Module)]> {
-    if !parsed.iter().any(|(_, module)| asks(module)) {
+pub(crate) fn all_named_here<M: Tree>(parsed: &[(String, M)]) -> Cow<'_, [(String, M)]> {
+    if !parsed.iter().any(|(_, module)| asks(module.borrow())) {
         return Cow::Borrowed(parsed);
     }
     let named = parsed.iter().map(|(path, module)| {
         let _reader = ModuleGuard::install(path.clone());
-        let whole = asks(module).then(|| named(module)).flatten();
-        (path.clone(), whole.unwrap_or_else(|| module.clone()))
+        let tree: &Module = module.borrow();
+        let whole = asks(tree).then(|| named(tree)).flatten();
+        (path.clone(), whole.map_or_else(|| module.clone(), M::from))
     });
     Cow::Owned(named.collect())
 }

@@ -14,6 +14,7 @@ use crate::diagnostics::{
     ColorChoice, Diagnostic, DiagnosticEmitter, DiagnosticFormat, Severity, Span,
 };
 use crate::project::active_module_table::owned_consts::given::{Imports, declaration};
+use crate::project::one_read::Tree;
 use crate::type_checker::nerve_walk;
 
 #[path = "block_meaning.rs"]
@@ -217,7 +218,7 @@ fn same<'w>(
 /// reads, which the reader binds to another function, or a name that several imports give.
 fn no_value<'w>(
     world: &'w World,
-    imports: &Imports,
+    imports: &Imports<impl Tree>,
     owner: &'w str,
     name: &str,
     unsure: &mut Option<String>,

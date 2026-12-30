@@ -316,11 +316,31 @@ fn imported_method(_name: &str, _owner: &str) -> bool {
 /// `ty`, written in `module`, with the owner of each struct that has several layouts in the project.
 #[cfg(feature = "cross-module-imports")]
 fn owned(module: &str, ty: &TypeAnn) -> TypeAnn {
-    crate::ir::with_global_enums(|g| {
-        let imports = g.qualified.module_imports.get(module);
+    crate::ir::with_global_enums(|g| Layouts::of(g).owned(module, ty))
+}
+
+/// What [`owned`] reads of the registry of a project.
+#[cfg(feature = "cross-module-imports")]
+#[derive(Clone, Default)]
+struct Layouts {
+    several: std::sync::Arc<BTreeSet<String>>,
+    registry: std::sync::Arc<crate::qualified_enums::Registry>,
+}
+
+#[cfg(feature = "cross-module-imports")]
+impl Layouts {
+    fn of(enums: &crate::ir::GlobalEnums) -> Self {
+        Self {
+            several: enums.owned_layouts.clone(),
+            registry: enums.qualified.clone(),
+        }
+    }
+
+    fn owned(&self, module: &str, ty: &TypeAnn) -> TypeAnn {
+        let imports = self.registry.module_imports.get(module);
         let imports = imports.map_or(&[][..], Vec::as_slice);
-        crate::project::std_struct_schema::own_type(&g.owned_layouts, module, imports, ty)
-    })
+        crate::project::std_struct_schema::own_type(&self.several, module, imports, ty)
+    }
 }
 
 /// The field that `fd` gives back as it is, with the type that `items` declare for it. A float

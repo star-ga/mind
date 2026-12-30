@@ -46,7 +46,7 @@ pub struct GlobalEnums {
     /// The `qualified_structs` keys whose bare name has several layouts in the project: a type
     /// that names such a struct carries its owner (`std_struct_schema::own_layouts`).
     #[cfg(all(feature = "std-surface", feature = "cross-module-imports"))]
-    pub(crate) owned_layouts: std::collections::BTreeSet<String>,
+    pub(crate) owned_layouts: std::sync::Arc<std::collections::BTreeSet<String>>,
     #[cfg(feature = "cross-module-imports")]
     /// Shared: each parse of a file of the program keeps it.
     pub(crate) qualified: std::sync::Arc<crate::qualified_enums::Registry>,

@@ -65,7 +65,9 @@ fn unknown_types(decls: &Decls, module: &Module, refused: &mut Vec<Refused>) {
     #[cfg(feature = "cross-module-imports")]
     let project = crate::ir::with_global_enums(|g| g.string_project.clone());
     #[cfg(feature = "cross-module-imports")]
-    let others = (project.iter().flat_map(|project| &project.modules)).map(|(_, module)| module);
+    let others = project.iter().flat_map(|project| &project.modules);
+    #[cfg(feature = "cross-module-imports")]
+    let others = others.map(|(_, module)| &**module);
     // One file alone has no other module.
     #[cfg(not(feature = "cross-module-imports"))]
     let others = std::iter::empty::<&Module>();

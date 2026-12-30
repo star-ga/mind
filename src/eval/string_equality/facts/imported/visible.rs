@@ -4,13 +4,14 @@
 
 //! The functions that the module table makes visible to the module being analysed.
 
-use std::cell::OnceCell;
-use std::collections::BTreeSet;
+use std::cell::RefCell;
+use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use crate::ast::{Module, TypeAnn};
+use crate::project::active_module_table::one_name::{given_fn, visible_fn};
 use crate::qualified_enums::{ModuleGuard, current_module_path, import_named, type_of_owner};
-use crate::type_checker::cross_module_types::seen::{self, Owned, Seen};
+use crate::type_checker::cross_module_types::seen::Owned;
 
 use super::super::{enums, typed};
 
@@ -19,14 +20,8 @@ pub(super) struct Visible {
     reader: Option<String>,
     /// The modules that a qualifier of the module names.
     libs: BTreeSet<String>,
-    made: OnceCell<Made>,
-}
-
-struct Made {
-    seen: Rc<Seen>,
-    /// The functions of each module of `libs`: `lib.f` stays one where the bare `f` means another
-    /// function or none.
-    given: Vec<Rc<Vec<Owned>>>,
+    /// The answer for each name that was asked: a module calls few of the functions it sees.
+    found: RefCell<BTreeMap<String, Option<Rc<Owned>>>>,
 }
 
 impl Visible {
@@ -37,29 +32,33 @@ impl Visible {
         Self {
             reader: current_module_path(),
             libs: libs.collect(),
-            made: OnceCell::new(),
+            found: RefCell::default(),
         }
     }
 
-    fn made(&self) -> &Made {
-        self.made.get_or_init(|| {
-            let _module = self.reader.as_ref().map(ModuleGuard::install);
-            Made {
-                seen: seen::fns(),
-                given: self.libs.iter().map(|lib| seen::given_by(lib)).collect(),
-            }
-        })
+    /// The function that `name` names: `f`, or `lib.f`.
+    pub(super) fn find(&self, name: &str) -> Option<Rc<Owned>> {
+        if let Some(known) = self.found.borrow().get(name) {
+            return known.clone();
+        }
+        let found = self.search(name).map(Rc::new);
+        let mut all = self.found.borrow_mut();
+        all.insert(name.to_string(), found.clone());
+        found
     }
 
-    /// The function that `name` names: `f`, or `lib.f`.
-    pub(super) fn find(&self, name: &str) -> Option<&Owned> {
-        let Made { seen, given } = self.made();
-        let mut given = given.iter().flat_map(|lib| lib.iter());
+    /// The functions of each module of `libs` count too: `lib.f` stays one where the bare `f` means
+    /// another function or none.
+    fn search(&self, name: &str) -> Option<Owned> {
+        let _module = self.reader.as_ref().map(ModuleGuard::install);
+        let reader = current_module_path();
+        let mut libs = self.libs.iter();
         match name.rsplit_once('.') {
-            Some((module, name)) => (seen.get(name))
+            Some((module, name)) => visible_fn(reader.as_deref(), name)
                 .filter(|(owner, _)| owner == module)
-                .or_else(|| given.find(|(owner, f)| owner == module && f.name == name)),
-            None => (seen.get(name)).or_else(|| given.find(|(_, f)| f.name == name)),
+                .or_else(|| given_fn(libs.find(|lib| *lib == module)?, name)),
+            None => visible_fn(reader.as_deref(), name)
+                .or_else(|| libs.find_map(|lib| given_fn(lib, name))),
         }
     }
 

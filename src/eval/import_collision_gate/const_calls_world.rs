@@ -8,6 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::ast::{FnDefData, Module, Node, Span};
 use crate::project::active_module_table::owned_consts::given::gives_out;
+use crate::project::one_read::Tree;
 use crate::test::std_import_fns::std_link_set::{AMBIENT_STD, runtime_stands_first};
 use crate::type_checker::nerve_walk;
 
@@ -101,10 +102,14 @@ pub(super) struct World<'a> {
 }
 
 impl<'a> World<'a> {
-    pub(super) fn new(project: &'a [(String, Module)], reader: String, items: &'a Module) -> Self {
+    pub(super) fn new(
+        project: &'a [(String, impl Tree)],
+        reader: String,
+        items: &'a Module,
+    ) -> Self {
         let mut units: BTreeMap<String, Unit<'a>> = project
             .iter()
-            .map(|(path, module)| (path.clone(), Unit::of(module)))
+            .map(|(path, module)| (path.clone(), Unit::of(module.borrow())))
             .collect();
         units.insert(reader.clone(), Unit::of(items));
         let mut pending: Vec<String> = units.keys().cloned().collect();

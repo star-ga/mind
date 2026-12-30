@@ -22,6 +22,7 @@ use super::dep_imports::{Package, given_by, packages_of};
 use super::readers::{Case, Read, Readers};
 use super::std_modules::pub_names;
 use super::{declared_imports, module_path_of, segments};
+use crate::project::one_read;
 use crate::project::sources::canonical_project_root;
 use crate::project::sources::module_names::TwoFiles;
 
@@ -34,7 +35,7 @@ impl Pool<'_> {
         while let Some(at) = pending.pop() {
             if seen.insert(at) {
                 let text = fs::read_to_string(&self.walked[at]).unwrap_or_default();
-                for path in declared_imports(&text) {
+                for path in declared_imports(&one_read::source(&self.walked[at], &text)) {
                     pending.extend(self.next(at, &path));
                 }
             }
@@ -64,7 +65,7 @@ impl Pool<'_> {
             names.extend(own);
             if passes_on {
                 let text = fs::read_to_string(&self.walked[at]).unwrap_or_default();
-                for path in declared_imports(&text) {
+                for path in declared_imports(&one_read::source(&self.walked[at], &text)) {
                     let module = path.get(1).filter(|_| path[0] == "std");
                     names.extend(module.map(|name| pub_names(name)).unwrap_or_default());
                 }

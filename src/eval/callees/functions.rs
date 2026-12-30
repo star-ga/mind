@@ -5,12 +5,14 @@
 //! The functions of one table of callees: those that the table holds itself, then those that every
 //! table of the file reads from one list.
 
+#[cfg(feature = "cross-module-imports")]
+use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use super::Callee;
 #[cfg(feature = "cross-module-imports")]
-use super::lists;
+use super::{Layouts, lists};
 use crate::ast::Module;
 #[cfg(feature = "cross-module-imports")]
 use crate::ast::TypeAnn;
@@ -26,9 +28,15 @@ pub(super) struct Functions {
     bundled: Rc<StdFns>,
     #[cfg(feature = "cross-module-imports")]
     seen: Rc<Seen>,
-    /// The results of `seen` that name the owner of a struct with several layouts in the project.
+    /// For the results of `seen` that name a struct with several layouts in the project: each is read
+    /// when a call asks for it, for a file calls few of the functions that it sees.
     #[cfg(feature = "cross-module-imports")]
-    results: BTreeMap<String, TypeAnn>,
+    layouts: Layouts,
+    /// The module that sees them: what it declares itself keeps its spelling.
+    #[cfg(feature = "cross-module-imports")]
+    reader: Option<String>,
+    #[cfg(feature = "cross-module-imports")]
+    results: RefCell<BTreeMap<String, Option<TypeAnn>>>,
 }
 
 impl Functions {
@@ -48,18 +56,10 @@ impl Functions {
 
     #[cfg(feature = "cross-module-imports")]
     fn seen(reader: Option<&str>) -> Self {
-        let seen = seen::fns();
-        let one_layout = crate::ir::with_global_enums(|g| g.owned_layouts.is_empty());
-        let far = |(owner, _): &&Owned| !one_layout && reader != Some(owner);
-        let of = |(owner, f): &Owned| {
-            let written = f.ret_type.as_ref()?;
-            let ty = super::owned(owner, written);
-            (ty != *written).then(|| (f.name.clone(), ty))
-        };
-        let results = seen.iter().filter(far).filter_map(of).collect();
         Self {
-            seen,
-            results,
+            seen: seen::fns(),
+            layouts: crate::ir::with_global_enums(Layouts::of),
+            reader: reader.map(str::to_string),
             ..Self::default()
         }
     }
@@ -121,7 +121,12 @@ impl Functions {
 
     #[cfg(feature = "cross-module-imports")]
     fn callee(&self, (owner, f): &Owned) -> Callee {
-        let named = self.results.get(&f.name).cloned();
+        let mut results = self.results.borrow_mut();
+        let named = results.entry(f.name.clone()).or_insert_with(|| {
+            let far = !self.layouts.several.is_empty() && self.reader.as_ref() != Some(owner);
+            let written = f.ret_type.as_ref().filter(|_| far)?;
+            Some(self.layouts.owned(owner, written)).filter(|ty| ty != written)
+        });
         Callee {
             owner: Some(owner.clone()),
             params: f.param_types.clone(),

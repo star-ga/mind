@@ -581,8 +581,11 @@ pub(crate) fn local_variant_key(name: &str, tags: &BTreeMap<String, i64>) -> Opt
 }
 
 #[cfg(feature = "cross-module-imports")]
-pub(crate) fn rebuild(parsed: &[(String, crate::ast::Module)], enums: &mut crate::ir::GlobalEnums) {
-    use crate::project::module_table::{collect_module_enums, collect_module_exports};
+pub(crate) fn rebuild<M: crate::project::one_read::Tree>(
+    parsed: &[(String, M)],
+    enums: &mut crate::ir::GlobalEnums,
+) {
+    use crate::project::module_table::collect_module_enums;
 
     type Decl = (String, crate::project::module_table::ExportedEnum);
     let mut by_name: BTreeMap<String, Vec<Decl>> = BTreeMap::new();
@@ -592,8 +595,9 @@ pub(crate) fn rebuild(parsed: &[(String, crate::ast::Module)], enums: &mut crate
     let (mut alias_imports, mut passed_on) = (BTreeMap::new(), BTreeMap::new());
     let mut const_types = BTreeMap::new();
     for (path, module) in parsed {
+        let exports = module.exports(path);
+        let module: &crate::ast::Module = module.borrow();
         let _module_guard = ModuleGuard::install(path.clone());
-        let exports = collect_module_exports(path, module);
         let aliases = crate::eval::type_aliases::LocalTypeAliases::new(&module.items);
         alias_imports.insert(path.clone(), module_imports(module));
         let on = canonical_types::passed_on(module);

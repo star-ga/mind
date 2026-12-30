@@ -7,7 +7,8 @@
 use std::collections::BTreeSet;
 
 use super::active_module_table::{ResolvedImportMap, owned_consts};
-use super::module_table::{ModuleTable, collect_module_exports};
+use super::module_table::ModuleTable;
+use super::one_read::Tree;
 use super::single_file_scope::link_import_map;
 use crate::ast::{Module, Node};
 
@@ -24,10 +25,10 @@ fn names<'a>(items: &'a [Node], out: &mut Vec<&'a str>) {
 /// The declarations, by module and name, that do not stand for their bare name: the constant has
 /// no `pub`, an `export` list leaves it out or no module imports its module, and a module that is
 /// imported gives another constant of the name out. A std module always stands.
-fn hidden(parsed: &[(String, Module)]) -> BTreeSet<(String, String)> {
+fn hidden<M: Tree>(parsed: &[(String, M)]) -> BTreeSet<(String, String)> {
     let mut own = Vec::new();
     let files = parsed.iter().filter(|(path, _)| !path.starts_with("std."));
-    files.for_each(|(_, module)| names(&module.items, &mut own));
+    files.for_each(|(_, module)| names(&module.borrow().items, &mut own));
     if own.is_empty() {
         return BTreeSet::new(); // Only a constant of a file can stand aside.
     }
@@ -35,7 +36,8 @@ fn hidden(parsed: &[(String, Module)]) -> BTreeSet<(String, String)> {
     let mut shown = BTreeSet::new();
     let mut others = Vec::new();
     for (path, module) in parsed {
-        let exports = collect_module_exports(path, module);
+        let exports = module.exports(path);
+        let module: &Module = module.borrow();
         let mut declared = Vec::new();
         names(&module.items, &mut declared);
         for name in declared {
@@ -71,10 +73,10 @@ fn hidden(parsed: &[(String, Module)]) -> BTreeSet<(String, String)> {
 ///
 /// A declaration that no reader can mean by the bare name stands aside: see [`hidden`]. A call
 /// that is written with the word of a std module keeps it: see `of_std::all_named`.
-pub(super) fn build_project_consts(
+pub(super) fn build_project_consts<M: Tree>(
     table: &ModuleTable,
     imports: Option<&ResolvedImportMap>,
-    parsed: &[(String, crate::ast::Module)],
+    parsed: &[(String, M)],
 ) -> (
     std::collections::BTreeMap<String, crate::ast::Node>,
     std::collections::BTreeSet<String>,
@@ -152,7 +154,7 @@ pub(super) fn build_project_consts(
     let hidden = hidden(parsed);
     for (path, module) in parsed {
         let skip = |name: &str| hidden.contains(&(path.clone(), name.to_string()));
-        walk(&module.items, &skip, &mut out, &mut poisoned);
+        walk(&module.borrow().items, &skip, &mut out, &mut poisoned);
     }
     owned_consts::add(parsed, &mut out, &hidden);
     (out, poisoned)

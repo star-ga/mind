@@ -7,13 +7,15 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::{canonical_module, last_part, qualifier_matches};
-use crate::ast::{Node, TypeAnn};
+use crate::ast::{Module, Node, TypeAnn};
 use crate::eval::type_aliases::full_names;
+use crate::project::one_read::Tree;
 
 /// `owner.T` for each type parameter of a function of each module.
-fn type_params(parsed: &[(String, crate::ast::Module)]) -> BTreeSet<String> {
+fn type_params<M: Tree>(parsed: &[(String, M)]) -> BTreeSet<String> {
     let mut found = BTreeSet::new();
     for (owner, module) in parsed {
+        let module: &Module = module.borrow();
         let mut pending: Vec<&Node> = module.items.iter().collect();
         while let Some(item) = pending.pop() {
             match item {
@@ -30,9 +32,10 @@ fn type_params(parsed: &[(String, crate::ast::Module)]) -> BTreeSet<String> {
 }
 
 /// `owner.T` for each struct, enum and alias without `pub` of a module that has no `export` list.
-fn private_types(parsed: &[(String, crate::ast::Module)]) -> BTreeSet<String> {
+fn private_types<M: Tree>(parsed: &[(String, M)]) -> BTreeSet<String> {
     let mut found = BTreeSet::new();
     for (owner, module) in parsed {
+        let module: &Module = module.borrow();
         let (mut listed, mut of_module) = (false, Vec::new());
         let mut pending: Vec<&Node> = module.items.iter().collect();
         while let Some(item) = pending.pop() {
@@ -60,8 +63,8 @@ fn private_types(parsed: &[(String, crate::ast::Module)]) -> BTreeSet<String> {
 /// `owner.T` for each name of a type parameter in `params` and of an alias in `aliases`, both
 /// `module.name`, that the module `owner` writes as a type where it is no type parameter: it
 /// means the alias there. A project without such a pair of names is not walked.
-fn written_types<'a>(
-    parsed: &[(String, crate::ast::Module)],
+fn written_types<'a, M: Tree>(
+    parsed: &[(String, M)],
     params: &BTreeSet<String>,
     aliases: impl Iterator<Item = &'a String>,
 ) -> BTreeSet<String> {
@@ -72,6 +75,7 @@ fn written_types<'a>(
     let mut found = BTreeSet::new();
     if !names.is_empty() {
         for (owner, module) in parsed {
+            let module: &Module = module.borrow();
             let written = crate::eval::type_names::written_types(&module.items, &names);
             found.extend(written.iter().map(|name| format!("{owner}.{name}")));
         }
@@ -157,7 +161,7 @@ pub(super) fn resolve_qualified_alias_target(
 
 impl super::Registry {
     /// Note the type parameters of the functions of `parsed`, after the aliases.
-    pub(super) fn note_type_params(&mut self, parsed: &[(String, crate::ast::Module)]) {
+    pub(super) fn note_type_params<M: Tree>(&mut self, parsed: &[(String, M)]) {
         self.type_params = type_params(parsed);
         let names = self
             .type_params
@@ -257,7 +261,8 @@ impl super::Registry {
             return BTreeSet::new();
         }
         // `use r.Name` names the type itself, before each module that has one of this name.
-        let named = imports.iter().filter(|import| last_part(import) == name);
+        let is_named = |import: &&String| import.ends_with(name) && last_part(import) == name;
+        let named = imports.iter().filter(is_named);
         let named = named.flat_map(|import| [canonical_module(import), import.clone()]);
         let named: BTreeSet<String> = named
             .filter(|source| self.exported_types.contains(source))
@@ -265,8 +270,13 @@ impl super::Registry {
         if !named.is_empty() {
             return named;
         }
-        let given = imports.iter().filter_map(|import| {
-            if name.contains('.') {
+        // A program has many imports, and few modules have a type of this name: an import that does
+        // not end as one of them gives none.
+        let dotted = name.contains('.');
+        let ends = self.exported_types.owner_ends(name);
+        let near = |import: &&String| dotted || ends.iter().any(|end| import.ends_with(end));
+        let given = imports.iter().filter(near).filter_map(|import| {
+            if dotted {
                 let direct = format!("{}.{name}", canonical_module(import));
                 return self.exported_types.contains(&direct).then_some(direct);
             }

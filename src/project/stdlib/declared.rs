@@ -14,6 +14,7 @@ use std::sync::{Mutex, PoisonError};
 use super::STDLIB_MIND_SOURCES;
 use super::load::{override_sources, std_source};
 use crate::ast::Module;
+use crate::project::one_read::Shared;
 
 /// Has no directory of the user a say in the text of std?
 pub(crate) fn std_is_bundled() -> bool {
@@ -24,7 +25,12 @@ pub(crate) fn std_is_bundled() -> bool {
 /// place, and of a function with a written result no body. An override is parsed whole: nothing is
 /// known about its layout.
 pub(crate) fn declared_std_module(module: &str) -> Option<&'static Module> {
-    type Seen = BTreeMap<usize, Option<&'static Module>>;
+    shared_std_module(module).map(|shared| &**shared)
+}
+
+/// [`declared_std_module`], for one who keeps it.
+pub(crate) fn shared_std_module(module: &str) -> Option<&'static Shared> {
+    type Seen = BTreeMap<usize, Option<&'static Shared>>;
     static SEEN: Mutex<Seen> = Mutex::new(BTreeMap::new());
     let source = std_source(module)?;
     // Each text lives as long as the process, so its address names it.
@@ -36,7 +42,7 @@ pub(crate) fn declared_std_module(module: &str) -> Option<&'static Module> {
             true => crate::parser::parse(&without_bodies(source)),
             false => crate::parser::parse(source),
         };
-        let read = parsed.ok().map(|module| &*Box::leak(Box::new(module)));
+        let read = parsed.ok().map(|m| &*Box::leak(Box::new(Shared::from(m))));
         *seen().entry(at).or_insert(read)
     })
 }

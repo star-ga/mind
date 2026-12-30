@@ -49,6 +49,7 @@ use std::sync::{Arc, OnceLock};
 use crate::ast::{Module, Node, TypeAnn};
 use crate::project::active_module_table::{Guard, ResolvedImportsGuard};
 use crate::project::module_table::ModuleTable;
+use crate::project::one_read::{Shared, Tree};
 
 use super::facts::enums::pin_records;
 use super::facts::{Decls, Fact, Fns};
@@ -56,6 +57,8 @@ use super::slots::Contradicted;
 
 /// Importing module and written import path → the module it selects.
 type ResolvedImports = BTreeMap<(String, Vec<String>), String>;
+/// Module path → its tree, which the run shares.
+type Modules = Vec<(String, Shared)>;
 
 mod folder;
 
@@ -66,7 +69,7 @@ mod folder;
 /// [`Self::of_program`]).
 #[derive(Debug)]
 pub(crate) struct ProjectModules {
-    pub(crate) modules: Vec<(String, Module)>,
+    pub(crate) modules: Modules,
     /// The names of the `const`s the project's std modules declare.
     std_consts: BTreeSet<String>,
     /// `None` for the files of a folder (see [`folder`]).
@@ -80,7 +83,7 @@ impl ProjectModules {
     /// The project's modules, or `None` when it has fewer than two besides
     /// the bundled std (`std.*`): one module's own analysis then sees every
     /// store into its slots.
-    pub(crate) fn of(parsed: &[(String, Module)]) -> Option<Arc<Self>> {
+    pub(crate) fn of<M: Tree>(parsed: &[(String, M)]) -> Option<Arc<Self>> {
         Self::of_where(parsed, |_| true).map(Arc::new)
     }
 
@@ -89,8 +92,8 @@ impl ProjectModules {
     /// resolution its check installs (see [`install_scope`]). A value moves
     /// between modules only inside one program, so a module the program does
     /// not link stores nothing it reads.
-    pub(crate) fn of_program(
-        parsed: &[(String, Module)],
+    pub(crate) fn of_program<M: Tree>(
+        parsed: &[(String, M)],
         linked: &BTreeSet<String>,
         table: ModuleTable,
         resolved: ResolvedImports,
@@ -102,16 +105,16 @@ impl ProjectModules {
 
     /// The project modules of `parsed` whose path `keep` admits, with the
     /// names of the consts of every std module of `parsed`.
-    fn of_where(parsed: &[(String, Module)], keep: impl Fn(&str) -> bool) -> Option<Self> {
-        let modules: Vec<(String, Module)> = parsed
+    fn of_where<M: Tree>(parsed: &[(String, M)], keep: impl Fn(&str) -> bool) -> Option<Self> {
+        let modules: Modules = parsed
             .iter()
             .filter(|(path, _)| !path.starts_with("std.") && keep(path))
-            .cloned()
+            .map(|(path, module)| (path.clone(), module.clone().into()))
             .collect();
         let std_consts = parsed
             .iter()
             .filter(|(path, _)| path.starts_with("std."))
-            .flat_map(|(_, module)| const_names(module))
+            .flat_map(|(_, module)| const_names(module.borrow()))
             .map(str::to_string)
             .collect();
         (modules.len() > 1).then(|| Self {
@@ -126,12 +129,12 @@ impl ProjectModules {
     pub(super) fn module(&self, path: &str) -> Option<&Module> {
         self.modules
             .iter()
-            .find_map(|(p, module)| (p == path).then_some(module))
+            .find_map(|(p, module)| (p == path).then_some(&**module))
     }
 
     /// `enums` carrying the modules of `parsed` (see [`Self::of`]).
-    pub(crate) fn attach(
-        parsed: &[(String, Module)],
+    pub(crate) fn attach<M: Tree>(
+        parsed: &[(String, M)],
         mut enums: crate::ir::GlobalEnums,
     ) -> crate::ir::GlobalEnums {
         enums.string_project = Self::of(parsed);
@@ -150,8 +153,8 @@ pub(super) struct Summary {
     /// Module path → the element facts that module stores a contradicting
     /// value into.
     elements: BTreeMap<String, Vec<Fact>>,
-    /// Module path → the modules it can exchange a collection with.
-    related: BTreeMap<String, BTreeSet<String>>,
+    /// The modules that each one can exchange a collection with.
+    related: Related,
     /// Every function in which its own module refuses something, once
     /// every store is known, and the code.
     pub(super) refusing: Arc<BTreeMap<String, &'static str>>,
@@ -238,14 +241,9 @@ impl Summary {
     /// (fail closed).
     pub(super) fn seed(&self, path: &str) -> Contradicted {
         let mut seed = self.slots.clone();
-        let elements: Vec<&Fact> = match self.related.get(path) {
-            Some(related) => related
-                .iter()
-                .filter_map(|other| self.elements.get(other))
-                .flatten()
-                .collect(),
-            None => self.elements.values().flatten().collect(),
-        };
+        let of = |other: &String| self.related.are(path, other).unwrap_or(true);
+        let elements = self.elements.iter().filter(|(other, _)| of(other));
+        let elements = elements.flat_map(|(_, elements)| elements);
         for element in elements {
             seed.add_element(element.clone());
         }
@@ -263,7 +261,7 @@ impl Summary {
 /// Walk every module, each with the slots the others store into, until no
 /// module records a new one. Slots are only ever added and are finite, so
 /// this ends.
-fn compute(modules: &[(String, Module)], std_consts: &BTreeSet<String>) -> Summary {
+fn compute(modules: &[(String, Shared)], std_consts: &BTreeSet<String>) -> Summary {
     let _computing = Computing::enter();
     let unseeded = vec![Contradicted::default(); modules.len()];
     let mut summary = Summary {
@@ -338,35 +336,88 @@ fn compute(modules: &[(String, Module)], std_consts: &BTreeSet<String>) -> Summa
 // function assigns to one (a const keeps its value, a `let` refuses with
 // E5005). Upgrade when that changes: relate every module that reaches a
 // module whose binding a function assigns.
-fn related_modules(modules: &[(String, Module)]) -> BTreeMap<String, BTreeSet<String>> {
+fn related_modules(modules: &[(String, Shared)]) -> Related {
+    let names = Names::of(modules);
     let imports: Vec<BTreeSet<usize>> = modules
         .iter()
-        .map(|(path, module)| imported(path, module, modules))
+        .map(|(path, module)| imported(path, module, modules, &names))
         .collect();
-    let mut related: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    let words = modules.len().div_ceil(64);
+    let mut rows = vec![vec![0u64; words]; modules.len()];
     for start in 0..modules.len() {
         // The modules `start` imports, directly or not, itself included.
-        let mut reached = BTreeSet::from([start]);
+        let mut reached = vec![0u64; words];
+        reached[start / 64] |= 1 << (start % 64);
         let mut pending = vec![start];
+        let mut all = Vec::new();
         while let Some(at) = pending.pop() {
+            all.push(at);
             for &next in &imports[at] {
-                if reached.insert(next) {
+                let (word, bit) = (next / 64, 1 << (next % 64));
+                if reached[word] & bit == 0 {
+                    reached[word] |= bit;
                     pending.push(next);
                 }
             }
         }
-        for &a in &reached {
-            let at = related.entry(modules[a].0.clone()).or_default();
-            at.extend(reached.iter().map(|&b| modules[b].0.clone()));
+        for a in all {
+            let row = rows[a].iter_mut().zip(&reached);
+            row.for_each(|(into, from)| *into |= from);
         }
     }
-    related
+    let paths = modules.iter().enumerate();
+    Related {
+        at: paths.map(|(at, (path, _))| (path.clone(), at)).collect(),
+        rows,
+    }
+}
+
+/// Which modules are related: a row of bits for each one.
+#[derive(Debug, Default)]
+struct Related {
+    at: BTreeMap<String, usize>,
+    rows: Vec<Vec<u64>>,
+}
+
+impl Related {
+    /// Is `other` related to the module `path`? `None` when nobody knows that module.
+    fn are(&self, path: &str, other: &str) -> Option<bool> {
+        let row = &self.rows[*self.at.get(path)?];
+        let other = self.at.get(other);
+        Some(other.is_some_and(|at| row[at / 64] & (1 << (at % 64)) != 0))
+    }
+}
+
+/// The modules by the last part of their paths.
+struct Names<'a>(BTreeMap<&'a str, Vec<usize>>);
+
+impl<'a> Names<'a> {
+    fn of(modules: &'a [(String, Shared)]) -> Self {
+        let mut by_end = BTreeMap::<&str, Vec<usize>>::new();
+        for (at, (path, _)) in modules.iter().enumerate() {
+            by_end.entry(last_part(path)).or_default().push(at);
+        }
+        Self(by_end)
+    }
+
+    fn ending(&self, path: &str) -> &[usize] {
+        self.0.get(last_part(path)).map_or(&[][..], Vec::as_slice)
+    }
+}
+
+fn last_part(path: &str) -> &str {
+    path.rsplit('.').next().unwrap_or(path)
 }
 
 /// The indices of the project modules `module` (at `owner`) imports: the
 /// module the build's import resolver selects, and every module whose path
 /// ends with the import's segments.
-fn imported(owner: &str, module: &Module, modules: &[(String, Module)]) -> BTreeSet<usize> {
+fn imported(
+    owner: &str,
+    module: &Module,
+    modules: &[(String, Shared)],
+    names: &Names,
+) -> BTreeSet<usize> {
     let mut found = BTreeSet::new();
     let mut pending: Vec<&Node> = module.items.iter().collect();
     while let Some(item) = pending.pop() {
@@ -378,15 +429,14 @@ fn imported(owner: &str, module: &Module, modules: &[(String, Module)]) -> BTree
                 // no suffix match finds.
                 let resolved =
                     crate::project::active_module_table::resolve_import(Some(owner), path);
-                found.extend(
-                    modules
-                        .iter()
-                        .enumerate()
-                        .filter(|(_, (p, _))| {
-                            *p == name || p.ends_with(&suffix) || resolved.as_ref() == Some(p)
-                        })
-                        .map(|(index, _)| index),
-                );
+                let written = names.ending(&name).iter();
+                let resolved = resolved.as_ref();
+                let selected = resolved.map_or(&[][..], |path| names.ending(path)).iter();
+                let is = |at: &&usize| {
+                    let path = &modules[**at].0;
+                    *path == name || path.ends_with(&suffix) || resolved == Some(path)
+                };
+                found.extend(written.chain(selected).filter(is));
             }
             Node::Block { stmts, .. } => pending.extend(stmts),
             _ => {}
@@ -424,7 +474,7 @@ fn const_names(module: &Module) -> Vec<&str> {
 /// Each module's consts are read with `seeds` (that module's stores, by
 /// position) and the project consts `read` already known.
 fn const_facts(
-    modules: &[(String, Module)],
+    modules: &[(String, Shared)],
     std_consts: &BTreeSet<String>,
     seeds: &[Contradicted],
     read: &Arc<BTreeMap<String, Fact>>,
@@ -464,7 +514,7 @@ fn const_facts(
 }
 
 /// Every function the modules declare, with its parameter types.
-fn declared_fns(modules: &[(String, Module)]) -> Fns {
+fn declared_fns(modules: &[(String, Shared)]) -> Fns {
     let mut fns = Fns::new();
     for (path, module) in modules {
         let mut pending: Vec<&Node> = module.items.iter().collect();

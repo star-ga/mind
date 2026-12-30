@@ -27,9 +27,10 @@ use std::ffi::OsString;
 use std::path::Path;
 use std::sync::{Mutex, OnceLock, PoisonError};
 
-use super::declared::declared_std_module;
+use super::declared::{declared_std_module, shared_std_module};
 use super::{STDLIB_MIND_SOURCES, given_on};
 use crate::ast::{Module, Node, Span};
+use crate::project::one_read::Shared;
 
 /// The standard-library modules whose names resolve with no import: the
 /// modules the bundle carried before it became exhaustive over `std/*.mind`,
@@ -257,6 +258,14 @@ pub fn misplaced_std_import(path: &[String]) -> String {
 /// bundled module they import, transitively, in table order. One that does not parse contributes
 /// nothing, so its import stays unresolved at the use site.
 pub fn parsed_std_modules(roots: impl IntoIterator<Item = String>) -> Vec<(String, Module)> {
+    let shared = shared_std_modules(roots).into_iter();
+    shared
+        .map(|(path, ast)| (path, Module::clone(&ast)))
+        .collect()
+}
+
+/// [`parsed_std_modules`], each tree the one of the process.
+fn shared_std_modules(roots: impl IntoIterator<Item = String>) -> Vec<(String, Shared)> {
     let sources = std_sources();
     let mut queue: VecDeque<String> = IMPLICIT_STD_MODULES
         .iter()
@@ -264,7 +273,7 @@ pub fn parsed_std_modules(roots: impl IntoIterator<Item = String>) -> Vec<(Strin
         .chain(roots)
         .collect();
     let mut seen = BTreeSet::new();
-    let mut loaded: BTreeMap<usize, (String, Module)> = BTreeMap::new();
+    let mut loaded: BTreeMap<usize, (String, Shared)> = BTreeMap::new();
     while let Some(module) = queue.pop_front() {
         let Some(index) = sources.iter().position(|(name, _)| *name == module) else {
             continue;
@@ -272,7 +281,7 @@ pub fn parsed_std_modules(roots: impl IntoIterator<Item = String>) -> Vec<(Strin
         if !seen.insert(index) {
             continue;
         }
-        if let Some(ast) = declared_std_module(&module) {
+        if let Some(ast) = shared_std_module(&module) {
             queue.extend(given_on::plain(ast));
             loaded.insert(index, (module, ast.clone()));
         }
@@ -290,10 +299,20 @@ pub fn parsed_stdlib_modules_for(program: &Module) -> Vec<(String, Module)> {
 pub(crate) fn parsed_stdlib_modules_of(
     files: &[(String, impl std::borrow::Borrow<Module>)],
 ) -> Vec<(String, Module)> {
+    let shared = shared_stdlib_modules_of(files).into_iter();
+    shared
+        .map(|(path, ast)| (path, Module::clone(&ast)))
+        .collect()
+}
+
+/// [`parsed_stdlib_modules_of`], each tree the one of the process.
+pub(crate) fn shared_stdlib_modules_of(
+    files: &[(String, impl std::borrow::Borrow<Module>)],
+) -> Vec<(String, Shared)> {
     let files: Vec<given_on::File> = files.iter().map(|(p, m)| (p.clone(), m.borrow())).collect();
     let given = given_on::joined(&files, declared_std_module);
     let roots = files.iter().flat_map(|(_, file)| std_import_roots(file));
-    parsed_std_modules(roots.chain(given))
+    shared_std_modules(roots.chain(given))
 }
 
 /// The AST of bundled module `module`, parsed once per process on first use.

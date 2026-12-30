@@ -21,8 +21,8 @@ pub(crate) fn given_by(path: &str, name: &str) -> BTreeSet<String> {
         let found = active::with(|table| modules(table, current.as_deref(), import));
         let known = !found.is_empty();
         let has = |m: &ModuleExports| m.names.members.contains(&asked) && (item || !private(m));
-        let found = found.into_iter().filter(has).map(|m| m.module_path);
-        known.then(|| found.collect())
+        let found = found.iter().filter(|m| has(m));
+        known.then(|| found.map(|m| m.module_path.clone()).collect())
     };
     let of_item = || {
         let (module, item) = path.rsplit_once('.')?;

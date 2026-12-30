@@ -113,7 +113,7 @@ pub(crate) fn own_layouts(enums: &mut crate::ir::GlobalEnums) {
     if layouts.is_empty() {
         return;
     }
-    enums.owned_layouts = layouts;
+    enums.owned_layouts = layouts.into();
     for (key, schema) in &mut enums.qualified_structs {
         let imports = &enums.qualified.module_imports;
         let owned = owned_schema(&enums.owned_layouts, imports, key, schema);
