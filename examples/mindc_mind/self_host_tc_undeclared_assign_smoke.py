@@ -75,7 +75,6 @@ import self_host_tc_unknown_ident_smoke as e2002  # noqa: E402
 # The compiler under test is resolved through the SHARED fail-closed resolver,
 # never a bare-name PATH lookup: a PATH `mindc` is another checkout's binary and
 # lets this gate report green about a tree that never built one.
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _selfhost_so import resolve_mindc  # noqa: E402
 
 # One verdict line PER CHECKED CASE, through the shim's own helper. This gate
@@ -498,9 +497,7 @@ def resolution_verdict(src, pos, std_set):
         return -99
     name = name_m.group(0)
     if "::" in name:
-        if name in collect_decl_names(src):
-            return 0
-        if name in std_set:
+        if name in collect_decl_names(src) or name in std_set:
             return 0
         return 1
     sv = scope_verdict(src, pos)

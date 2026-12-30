@@ -97,7 +97,9 @@ impl Case {
         std::fs::read_to_string(self.dir.path().join("runs.log")).map_or(0, |t| t.lines().count())
     }
 
-    /// With `limit` (seconds), the build runs under `timeout`: a hang is status 124.
+    /// With `limit` (seconds), the build runs under `timeout`: a hang is status 124. The order is
+    /// that of one processor: a compiler that starts beside the checks of the host would be a run
+    /// more in `runs.log`, or none, by chance.
     fn build_within(&self, source: &str, limit: Option<&str>) -> (std::process::Output, PathBuf) {
         let source_path = self.dir.path().join("main.mind");
         let output_path = self.dir.path().join("program");
@@ -112,6 +114,7 @@ impl Case {
             .args(["--backend", "native", "--emit", "binary", "--out"])
             .arg(&output_path)
             .env("MINDC_NATIVE_ELF", &self.compiler)
+            .env("MINDC_NATIVE_BESIDE", "off")
             .env(
                 "MINDC_STD_DIR",
                 Path::new(env!("CARGO_MANIFEST_DIR")).join("std"),
@@ -249,22 +252,24 @@ fn a_compiler_without_the_current_mark_is_refused() {
             );
         }
     }
-    // The mark the host selects does not take this refusal. The host check has
-    // no string rule left; the compiler decides. The recording shim writes
-    // image.bin only when the host starts the compiler, so a build that the host
-    // stops for any other reason is red here too.
+    // The mark the host selects does not take this refusal: the same program builds and runs, and
+    // the recording shim writes image.bin only when the host starts the compiler.
     let marked = Case::new(true);
-    let (build, _) = marked.build(int_in_string);
-    let stderr = String::from_utf8_lossy(&build.stderr);
-    assert!(
-        !stderr.contains("does not carry the native-lane-v1 mark"),
-        "{stderr}"
-    );
-    assert!(
-        marked.dir.path().join("image.bin").is_file(),
-        "the host must start the marked compiler: status={:?} {stderr}",
-        build.status.code()
-    );
+    marked.runs(string_result, 7);
+    assert!(marked.dir.path().join("image.bin").is_file());
+    // A number for a text stays refused: by the lane of the host, before it starts the compiler.
+    for source in [int_in_string, string_let] {
+        let marked = Case::new(true);
+        let (build, binary) = marked.build(source);
+        let stderr = String::from_utf8_lossy(&build.stderr);
+        assert_eq!(build.status.code(), Some(3), "{stderr}");
+        assert!(!binary.exists(), "{stderr}");
+        assert!(
+            stderr.contains("(lane.type.mismatch) in fn `main`"),
+            "{stderr}"
+        );
+        assert_eq!(marked.compiler_runs(), 0, "{stderr}");
+    }
 }
 
 const MARKED_FN: &str = "#[raw_memory]\nfn peek(a: i64) -> i64 { return __mind_load_i64(a); }\nfn main() -> i64 { let p: i64 = __mind_alloc(16); __mind_store_i64(p, 7); return peek(p); }\n";
@@ -351,7 +356,7 @@ fn ten_refused_sources_keep_their_key_when_the_word_stands_in_a_comment() {
             "lane.call.arity",
         ),
         (
-            "fn main() -> i64 { let h = 1.5 as i32; return 7; }\n",
+            "fn main() -> i64 { let h = 1.5 as u64; return 7; }\n",
             "lane.source.cast",
         ),
         (

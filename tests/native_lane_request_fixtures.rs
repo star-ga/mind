@@ -19,7 +19,7 @@
 //!   TEXT. A wave refusal that the lane enforces under its own kind is pinned
 //!   here; a refusal that a later lane lifts is edited by that lane.
 //!
-//! The former 13 silent mismatches are pinned named refusals in this suite.
+//! Each of the 13 former silent mismatches is a named refusal or has the value of the MLIR artifact.
 //!
 //! The RED leg (`red=3`) runs the same records through a `mindc` whose
 //! embedded seed predates native-lane-v1, named by `MIND_LANE_PRESEED_MINDC`:
@@ -327,13 +327,13 @@ fn green_group(prefix: &str) -> usize {
 #[test]
 fn wave2_programs_match_mlir_on_the_lane() {
     let ran = green_group("native-wave2");
-    assert!(ran == 0 || ran == 27, "wave2 GREEN records ran: {ran}");
+    assert!(ran == 0 || ran == 43, "wave2 GREEN records ran: {ran}");
 }
 
 #[test]
 fn wave3_programs_match_mlir_on_the_lane() {
     let ran = green_group("native-wave3");
-    assert!(ran == 0 || ran == 12, "wave3 GREEN records ran: {ran}");
+    assert!(ran == 0 || ran == 13, "wave3 GREEN records ran: {ran}");
 }
 
 #[test]
@@ -460,7 +460,7 @@ fn ported_refusals_are_named_and_write_nothing() {
         assert_refused(&case, &native_build(&p, &case, &Compiler::Lane), text);
         ran += 1;
     }
-    assert_eq!(ran, 120, "refusal records checked");
+    assert_eq!(ran, 106, "refusal records checked");
 }
 
 #[test]
@@ -471,9 +471,9 @@ fn the_corpus_is_complete_and_well_formed() {
     ids.dedup();
     assert_eq!(ids.len(), cases.len(), "duplicate record id");
     let count = |f: &dyn Fn(&Case) -> bool| cases.iter().filter(|c| f(c)).count();
-    assert_eq!(count(&|c| matches!(c.expect, Expect::Exit(_))), 54);
+    assert_eq!(count(&|c| matches!(c.expect, Expect::Exit(_))), 71);
     assert_eq!(count(&|c| c.expect == Expect::Parity), 5);
-    assert_eq!(count(&|c| matches!(c.expect, Expect::Refused(_))), 120);
+    assert_eq!(count(&|c| matches!(c.expect, Expect::Refused(_))), 106);
     assert_eq!(count(&|c| c.bounded), 3);
     assert_eq!(count(&|c| c.red), 141);
     for case in &cases {

@@ -109,7 +109,7 @@ mod written;
 mod written_numbers;
 
 use facts::Class;
-pub(crate) use refusals::{LATER, LATER_IS_REFUSED, refusal_code, refusal_help, refusal_message};
+pub(crate) use refusals::{LATER, refusal_code, refusal_help, refusal_message};
 pub(crate) use refused::{Refused, RefusedKind, Soon};
 pub(crate) use text_keys::{mark as mark_text_key, text_key};
 pub(crate) use {addresses::loads_memory, classify::tail};

@@ -262,12 +262,20 @@ const SEED_CLOSE_ERRNO: &str = "import std.net;\nextern \"C\" { fn __errno_locat
 const SAME_SYMBOL: &str = "import std.net;\nextern \"C\" { fn close(fd: i32) -> i32; }\n\
     fn main() -> i64 {\n    let h: i64 = __mind_alloc(8);\n    __mind_store_i64(h, 0 - 1);\n    \
     tcp_close(h);\n    let r: i64 = close((0 - 1) as i32) as i64;\n    return af_inet() + r + 1;\n}\n";
+/// `tcp_write` calls the seed declaration `send`, which only the C library has: -1 for a closed handle.
+const SEED_SEND: &str = "import std.net;\nfn main() -> i64 {\n    let h: i64 = __mind_alloc(8);\n    \
+    __mind_store_i64(h, 0 - 1);\n    return tcp_write(h, h, 1) + af_inet() + 1;\n}\n";
+/// `close` beside `send`: both come from the C library.
+const SEED_SEND_CLOSE: &str = "import std.net;\nfn main() -> i64 {\n    let h: i64 = __mind_alloc(8);\n    \
+    __mind_store_i64(h, 0 - 1);\n    return tcp_write(h, h, 1) + tcp_close(h) + 4;\n}\n";
+/// Both callers close descriptor 0: the first call gives 0 and the second one -1, so `close` acts.
 const TWO_SEED_CALLERS: &str = "import std.net;\nfn main() -> i64 {\n    let h: i64 = __mind_alloc(8);\n    \
-    __mind_store_i64(h, 0 - 1);\n    let u: i64 = __mind_alloc(8);\n    __mind_store_i64(u, 0 - 1);\n    \
-    tcp_close(h);\n    udp_close(u);\n    return af_inet();\n}\n";
+    __mind_store_i64(h, 0);\n    let u: i64 = __mind_alloc(8);\n    __mind_store_i64(u, 0);\n    \
+    let a: i64 = tcp_close(h);\n    let b: i64 = udp_close(u);\n    \
+    return af_inet() + a * 10 + b + 1;\n}\n";
 
 /// (label, program, user declarations it calls, exit code).
-const SEED_MATRIX: [(&str, &str, &[&str], i32); 7] = [
+const SEED_MATRIX: [(&str, &str, &[&str], i32); 9] = [
     ("no seed call", NO_SEED_CALL, &[], 7),
     ("seed call, no declaration reached", SEED_CALL_ONLY, &[], 2),
     ("one seed declaration", SEED_CLOSE, &[], 2),
@@ -278,6 +286,8 @@ const SEED_MATRIX: [(&str, &str, &[&str], i32); 7] = [
         29,
     ),
     ("one symbol in both regions", SAME_SYMBOL, &["close"], 2),
+    ("a declaration of the C library", SEED_SEND, &[], 2),
+    ("the same beside close", SEED_SEND_CLOSE, &[], 2),
     ("two seed callers, one symbol", TWO_SEED_CALLERS, &[], 2),
     (
         "user declarations only",
@@ -286,6 +296,11 @@ const SEED_MATRIX: [(&str, &str, &[&str], i32); 7] = [
         9,
     ),
 ];
+
+/// Does `image` close a descriptor itself: `mov eax, 3 ; syscall` (`nbsy_emit`)?
+fn system_close(image: &[u8]) -> bool {
+    image.windows(7).any(|w| w == b"\xb8\x03\0\0\0\x0f\x05")
+}
 
 /// The std seed modules (manifest `seed` rows, in blob order) and their bytes.
 fn std_seed() -> (Vec<String>, Vec<Vec<u8>>) {
@@ -344,8 +359,9 @@ fn imports(image: &[u8]) -> Vec<String> {
 /// One rule in both compilers: over the matrix, the image stage1 writes imports
 /// exactly the user declarations the program calls plus the seed declarations
 /// the admission model binds, each once, and the program runs to its pinned
-/// exit code. A program that reaches no seed declaration and has no user
-/// declaration stays a static image.
+/// exit code. An image that binds `close` alone makes the system call and imports
+/// nothing (`nbx_sys_rows.mind`). A program that reaches no seed declaration and
+/// has no user declaration stays a static image without that call.
 #[test]
 fn stage1_and_the_admission_model_bind_the_same_seed_declarations() {
     let case = Case::new(true);
@@ -364,21 +380,29 @@ fn stage1_and_the_admission_model_bind_the_same_seed_declarations() {
         let (build, binary) = build_apart(&case, source);
         let stderr = String::from_utf8_lossy(&build.stderr);
         assert_eq!(build.status.code(), Some(0), "{label}: {stderr}");
-        let listed = imports(&std::fs::read(&binary).unwrap());
+        let image = std::fs::read(&binary).unwrap();
+        let system = want.iter().eq(["close"]);
+        assert_eq!(system_close(&image), system, "{label}");
+        if system {
+            want.clear();
+        }
+        let listed = imports(&image);
         let got: BTreeSet<String> = listed.iter().cloned().collect();
         assert_eq!(got, want, "{label}");
         assert_eq!(listed.len(), got.len(), "{label}: {listed:?}");
         assert_eq!(run(&binary).0, exit, "{label}");
     }
-    // Positive count: the matrix binds a seed declaration in four programs.
-    assert_eq!(bound, 4);
+    // Positive count: the seed declarations that the programs of the matrix bind.
+    assert_eq!(bound, 7);
 }
 
-/// The seed `close` runs alike on both backends, alone and beside a user declaration.
+/// The seed `close` runs alike on both backends, alone, beside a user declaration and beside `send`.
 #[test]
 fn seed_declarations_run_alike_on_both_backends() {
     parity("seed close", SEED_CLOSE, 2);
     parity("seed close, user errno", SEED_CLOSE_ERRNO, 29);
+    parity("seed send", SEED_SEND, 2);
+    parity("seed send and close", SEED_SEND_CLOSE, 2);
 }
 
 /// `tcp_close` binds the seed `close`; `main` calls `close` and declares nothing.
@@ -422,8 +446,8 @@ fn exit_of(image: &[u8]) -> i32 {
 /// stage1 holds the user boundary itself: on the flat protocol (no admission)
 /// a call in the user region never binds a seed declaration, so the image
 /// refuses. Through `mindc build` the admission refuses first. Controls on the
-/// same protocol: the seed call alone binds, and a user declaration of the
-/// name gives the user call its own row and the image one import.
+/// same protocol: the seed call alone binds, a user declaration of the name
+/// gives the user call its own row, and `send` is the one import of its image.
 #[test]
 fn a_user_call_never_binds_a_seed_declaration() {
     let case = Case::new(true);
@@ -438,11 +462,16 @@ fn a_user_call_never_binds_a_seed_declaration() {
         None
     );
     let alone = flat(case.compiler(), &seed, SEED_CLOSE).expect("the seed call binds");
-    assert_eq!(imports(&alone), ["close"]);
-    assert_eq!(exit_of(&alone), 2);
     let both = flat(case.compiler(), &seed, SAME_SYMBOL).expect("one symbol");
-    assert_eq!(imports(&both), ["close"]);
-    assert_eq!(exit_of(&both), 2);
+    for image in [&alone, &both] {
+        assert!(imports(image).is_empty() && system_close(image));
+        assert_eq!(exit_of(image), 2);
+    }
+    let send = flat(case.compiler(), &seed, SEED_SEND).expect("the seed call binds");
+    assert_eq!(
+        (&imports(&send)[..], exit_of(&send)),
+        (&["send".to_string()][..], 2)
+    );
 }
 
 /// R15 of `testdata/native_scoped_fixed` (expected admission: refuse).
@@ -474,8 +503,8 @@ fn a_private_seed_helper_never_crosses_the_user_boundary() {
 
 /// The seed-block rules stage1 applies on its own, on a synthetic seed region
 /// (flat protocol): a block and `shut`, its public caller of `close`. The
-/// called declaration binds and runs (`close(-1)` is -1, plus 3). A sibling
-/// outside the table that nothing calls is not read. A called declaration that
+/// called declaration binds and runs (`close(-1)` is -1, plus 3), as a system
+/// call. A sibling outside the table that nothing calls is not read. A called declaration that
 /// does not match its row refuses. A declaration the registry cannot parse
 /// drops every row of its block, before it or after it: fail-closed, the image
 /// refuses.
@@ -492,11 +521,11 @@ fn a_seed_block_binds_by_declaration_and_fails_closed_on_a_parse_error() {
     };
     let close = "    fn close(fd: i32) -> i32;\n";
     let image = build(close).expect("the called declaration binds");
-    assert_eq!(imports(&image), ["close"]);
+    assert!(imports(&image).is_empty() && system_close(&image));
     assert_eq!(exit_of(&image), 2);
     let sibling = format!("{close}    fn open(path: *const u8, flags: i32) -> i32;\n");
     let image = build(&sibling).expect("an unread sibling outside the table");
-    assert_eq!(imports(&image), ["close"]);
+    assert!(imports(&image).is_empty() && system_close(&image));
     assert_eq!(build("    fn close(fd: i64) -> i32;\n"), None);
     let bad = "    fn odd(x i32) -> i32;\n";
     assert_eq!(build(&format!("{close}{bad}")), None);
