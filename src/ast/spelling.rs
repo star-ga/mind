@@ -14,6 +14,10 @@
 
 //! Surface spelling the parser's desugars would otherwise throw away.
 
+use std::fmt;
+use std::ops::{Deref, DerefMut};
+use std::sync::LazyLock;
+
 use super::{Attribute, Node, Span};
 
 /// Surface spelling the parser's desugars would otherwise throw away.
@@ -139,20 +143,80 @@ impl SourceSpelling {
     pub(crate) fn is_pub(&self, item: &Node) -> bool {
         !self.private_starts.contains(&item.span().start())
     }
+}
 
+/// The [`SourceSpelling`] of a module. Most of its tables are empty in most modules, so there is
+/// no record before the parser writes the first row, and a module stays small when it is moved.
+#[derive(Clone, Default)]
+pub struct Spellings(Option<Box<SourceSpelling>>);
+
+impl Deref for Spellings {
+    type Target = SourceSpelling;
+
+    fn deref(&self) -> &SourceSpelling {
+        static NONE: LazyLock<SourceSpelling> = LazyLock::new(SourceSpelling::default);
+        self.0.as_deref().unwrap_or_else(|| &NONE)
+    }
+}
+
+impl DerefMut for Spellings {
+    fn deref_mut(&mut self) -> &mut SourceSpelling {
+        self.0.get_or_insert_default()
+    }
+}
+
+impl PartialEq for Spellings {
+    fn eq(&self, other: &Self) -> bool {
+        **self == **other
+    }
+}
+
+impl fmt::Debug for Spellings {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        (**self).fmt(f)
+    }
+}
+
+impl Spellings {
     /// What a module keeps when items of other files join it: the words of its literals, and those
     /// of the numbers in the files of `joined`.
     pub(crate) fn literals(self, joined: Option<&Self>) -> Self {
-        let mut kept = Self {
-            bool_literals: self.bool_literals,
-            single_floats: self.single_floats,
-            whole_numbers: self.whole_numbers,
-            ..Self::default()
+        let own = self.0.map(|own| *own).unwrap_or_default();
+        let mut kept = SourceSpelling {
+            bool_literals: own.bool_literals,
+            single_floats: own.single_floats,
+            whole_numbers: own.whole_numbers,
+            ..SourceSpelling::default()
         };
         if let Some(joined) = joined {
             kept.single_floats.extend(&joined.single_floats);
             kept.whole_numbers.extend(&joined.whole_numbers);
         }
-        kept
+        Self(Some(Box::new(kept)))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn no_record_reads_as_an_empty_one() {
+        let none = Spellings::default();
+        let mut some = Spellings::default();
+        some.whole_numbers.push((3, 4));
+        assert_ne!(none, some);
+        some.whole_numbers.clear();
+        assert!(some.0.is_some() && none.0.is_none() && none == some);
+        assert_eq!(
+            format!("{none:?}"),
+            format!("{:?}", SourceSpelling::default())
+        );
+        let mut joined = Spellings::default();
+        joined.whole_numbers.push((1, 2));
+        joined.private_starts.insert(5);
+        let kept = none.literals(Some(&joined));
+        assert_eq!(kept.whole_numbers, [(1, 2)]);
+        assert!(kept.private_starts.is_empty());
     }
 }

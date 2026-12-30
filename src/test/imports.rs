@@ -41,8 +41,8 @@ use typecheck_paths::resolve_typecheck_imports;
 #[derive(Default)]
 pub(super) struct EvalSupport {
     pub(super) imported_items: Vec<Node>,
-    /// The numbers of these items that need their text (`SourceSpelling::literals`).
-    pub(super) numbers: crate::ast::SourceSpelling,
+    /// The numbers of these items that need their text (`Spellings::literals`).
+    pub(super) numbers: crate::ast::Spellings,
     pub(super) bindings: EvalBindings,
     pub(super) entry_owner: Option<String>,
     pub(super) setup_error: Option<String>,

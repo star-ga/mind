@@ -125,7 +125,7 @@ pub(crate) struct P<'a> {
     /// Where the statement begins that is an expression or an assignment.
     statement: usize,
     /// Surface spellings the desugars drop, handed to the formatter via `Module::spelling`.
-    spelling: crate::ast::SourceSpelling,
+    spelling: crate::ast::Spellings,
     /// Last segments imported as module qualifiers. Kept linear because import
     /// lists are tiny and this avoids a hasher on the parser hot path.
     imports: Vec<String>,
@@ -305,7 +305,7 @@ impl<'a> P<'a> {
     /// empty for single-file parses.
     fn new(src: &'a str) -> Self {
         Self {
-            spelling: crate::ast::SourceSpelling::default(),
+            spelling: crate::ast::Spellings::default(),
             src,
             b: src.as_bytes(),
             pos: 0,
