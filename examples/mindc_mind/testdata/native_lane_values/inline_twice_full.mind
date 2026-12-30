@@ -1,5 +1,5 @@
 // mind: native_opt = full
-// A parameter that occurs twice stays a call. 7 * 7 = 49.
+// A parameter that occurs twice is bound one time, and the call is put in place. 7 * 7 = 49.
 fn sq(a: i64) -> i64 {
     a * a
 }

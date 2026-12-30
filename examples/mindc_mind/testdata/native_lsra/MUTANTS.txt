@@ -307,7 +307,7 @@
      "stderr": "opt.home.plan", "right": True, "green": ["extern_direct_full", "group_k87_off", "narrow_let_off"]},
     {"id": "home_over_call", "file": "nb_opt_home_plan.mind", "family": "nopt_full",
      "old": "    let lost: i64 = nbh_events_in(hp, s, e) | nbh_taken(hp, s, e) | (nbh_events_in(hp, e, e + 1) & nbh_scratch());\n",
-     "new": "    let lost: i64 = nbh_taken(hp, s, e) | (nbh_events_in(hp, e, e + 1) & nbh_scratch());\n",
+     "new": "    let lost: i64 = nbh_taken(hp, s, e);\n",
      "red": ["group_k87_full", "f64_carry_full", "group_k88_direct_full", "narrow_let_full", "licm_neg_full"],
      "stderr": "opt.home.plan", "right": True, "green": ["extern_direct_full", "group_k87_off"]},
     {"id": "home_other_register", "file": "nb_emit_core.mind", "family": "nopt_full",
