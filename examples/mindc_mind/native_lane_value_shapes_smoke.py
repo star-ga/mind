@@ -636,7 +636,7 @@ def run_native_only(rows: list[dict], compiler: str, mindc: str, env: dict, tmp:
             else:
                 seen += [f"direct: {b}" for b in (_check_elf(row, exe, tmp) if exe.exists()
                                                    else [f"no ELF rc={r.returncode} {r.stderr[-200:]!r}"])]
-                if exe.exists() and (b"opt.level.off " in r.stderr or b"opt.dropped turn " in r.stderr or b"opt.dropped home " in r.stderr or b"opt.dropped rows" in r.stderr or b"opt.dropped kern" in r.stderr or b"opt.dropped move " in r.stderr or b"opt.dropped form " in r.stderr or b"opt.dropped text " in r.stderr or b"opt.dropped once " in r.stderr):  # a check sent a function or a loop back (nb_opt_back.mind, nb_opt_turn_check.mind), or to its slots (nb_opt_drop.mind), or dropped a constant text (nb_opt_text.mind)
+                if exe.exists() and (b"opt.level.off " in r.stderr or b"opt.dropped turn " in r.stderr or b"opt.dropped home " in r.stderr or b"opt.dropped rows" in r.stderr or b"opt.dropped zero" in r.stderr or b"opt.dropped kern" in r.stderr or b"opt.dropped move " in r.stderr or b"opt.dropped form " in r.stderr or b"opt.dropped text " in r.stderr or b"opt.dropped once " in r.stderr):  # a check sent a function or a loop back (nb_opt_back.mind, nb_opt_turn_check.mind), or to its slots (nb_opt_drop.mind), or dropped a constant text (nb_opt_text.mind)
                     seen.append(f"direct: a function lost its level: {r.stderr[-200:]!r}")
         for i, note in enumerate(NOTES if row.get("notes") else ()):
             ran += 1
