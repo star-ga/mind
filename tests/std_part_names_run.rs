@@ -104,3 +104,22 @@ fn a_module_of_the_program_reaches_a_part_too() {
         }
     }
 }
+
+/// A function of the program stands before a part of std: one of the module itself, and one that
+/// the module gets from another file.
+#[test]
+fn a_function_of_the_program_stands_before_a_part() {
+    for (name, args, params) in MOVED {
+        let of = format!("fn {name}({params}) -> f64 {{ return 7.0; }}\n");
+        let far = |imports: &str, own: &str| {
+            format!("{imports}\n{own}pub fn get() -> f64 {{ return {name}({args}); }}\n")
+        };
+        let main = "import far;\n#[test]\nfn t() { assert far.get() == 7.0; }\n";
+        let own = far("import std.detmath;", &of);
+        tested(&format!("std_part_own_{name}"), main, &[("far", &own)], 1);
+        let given = far("import std.detmath;\nimport mine;", "");
+        let mine = format!("pub {of}");
+        let files = [("far", &*given), ("mine", &*mine)];
+        tested(&format!("std_part_mine_{name}"), main, &files, 1);
+    }
+}
