@@ -62,6 +62,8 @@ fn one_name_answers_as_the_whole_walk() {
         import("crate.main", &["side"], "crate.side"),
         import("crate.empty", &["side", "own"], "crate.side"),
         import("crate.empty", &["far"], "crate.far"),
+        // `deep` has a function and a method that both are `box_size`: the name means none.
+        import("crate.far", &["deep"], "crate.deep"),
     ];
     let mut readers: Vec<Option<&str>> = FILES.iter().map(|(path, _)| Some(*path)).collect();
     readers.extend([
