@@ -4,6 +4,7 @@
 # `without` that it writes are the ones of its rows, no other one. Each register of each list is taken out one time: from the model of the proof
 # (nbhx_block for `fill` and `rows`, nbhx_column, nbhx_rem) as written, as read and as kept on some path, and from the mask of the plan (nbhd_at).
 # 10: one byte of each block changes, so the block writes rbx too.
+# 11: two bytes of what brings a register back change: the column pops rsi twice, the fill loads xmm2 from the place of xmm3.
 right			fill: 450 bytes, written rax rcx r10 r11 xmm1 flags load store, read rcx rdx r10 r11 xmm0, some rcx r10 r11
 right			rows: 36 bytes, written rax rcx r10 xmm0 flags load store, read rcx rdx r10 r11 xmm0 xmm1, some nothing
 right			rows model, written, more: r11
@@ -54,3 +55,5 @@ right			rem: 224 bytes, written rax rcx rdx r8 r9 r10 r11 flags, read rax r10, s
 10	182749168425798465	182749168427371329	rows model, written, without: rbx; rows plan without: rbx
 10	0 - 1060681512	0 - 1010349864	column model, written, without: rbx; column plan without: rbx
 10	5316544440087622840	5316544440087622843	rem model, written, without: rbx; rem plan without: rbx
+11	nb_le(c, 6184704, 3)	nb_le(c, 6184448, 3)	column model, written, without: rdi; column plan without: rdi
+11	1163155827811685392	1163147031718663184	fill model, written, without: xmm2 xmm3; fill plan without: xmm2 xmm3
