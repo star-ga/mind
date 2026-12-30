@@ -10,6 +10,8 @@
 //
 // Rust today; the MIND replacement is the type pass of the self-hosted checker.
 
+mod words;
+
 use super::super::call_signature;
 use super::types::{Ty, integer, is_float, is_handle};
 use super::{Stores, Want};
@@ -219,11 +221,10 @@ impl Stores<'_> {
             .any(|n| super::calls::std_fn("std.map", n, callee, span));
         let text = self.class(&parts[0]) == Some(Class::Text);
         if named && !self.no_key(of, span) && text && self.other_class(&parts[0], found) {
-            let text = format!(
-                "`{callee}` of a `{}` takes a text as the key",
-                render_type(of)
-            );
-            self.report(text, arg.span(), TYPE_ERR_CODE);
+            let of = render_type(of);
+            let text = format!("`{callee}` of a `{of}` takes a text as the key");
+            let (text, code) = words::judge(arg, found, text);
+            self.report(text, arg.span(), code);
         }
     }
 
@@ -307,7 +308,8 @@ impl Stores<'_> {
                  type `{from}`{cast}",
                 render_type(same)
             );
-            self.report(text, arg.span(), TYPE_ERR_CODE);
+            let (text, code) = words::judge(arg, &found, text);
+            self.report(text, arg.span(), code);
         }
     }
 
