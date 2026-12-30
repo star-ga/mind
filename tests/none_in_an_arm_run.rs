@@ -46,8 +46,8 @@ fn a_none_in_the_arm_of_none_has_the_type_of_its_place() {
             "text",
             conv("String", "i64", "string_len(x)")
                 + &main(
-                    "print(match conv(Some(\"ab\")) { Some(v) => v, None => 9 }); \
-                     print(match conv(None) { Some(v) => v, None => 9 });",
+                    "let a: i64 = match conv(Some(\"ab\")) { Some(v) => v, None => 9 }; print(a); \
+                     let b: i64 = match conv(None) { Some(v) => v, None => 9 }; print(b);",
                 ),
             "2 9",
         ),
