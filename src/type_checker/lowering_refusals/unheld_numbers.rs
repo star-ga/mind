@@ -2,14 +2,16 @@
 // Licensed under the Apache License, Version 2.0.
 // Part of the MIND project (Machine Intelligence Native Design).
 
-//! E2408 for a written number and E2001 for a value that the type beside it does not hold, where no program
-//! wrote that type: it is the one of the bounds of a loop, or of the payload of another value. In a
-//! variable that has the type of its first value the value of another type is a warning until 0.11.
+//! A written number and a value that the type beside it does not hold, where no program wrote that type: it
+//! is the one of the bounds of a loop, or of the payload of another value. The number is cut with a warning
+//! until 0.11 (E2408), and the value is E2001. In a variable that has the type of its first value the value
+//! of another type is a warning until 0.11.
 
 use super::Refusal;
 use crate::ast::{Module, Span};
 use crate::diagnostics::{NARROWING_CODE, VALUE_CHANGE_CODE, judged};
 use crate::eval::int_types::{Form, Origin, Unheld, What, unheld_places};
+use crate::type_checker::slice_abi::stored::{range::number_outside, wide::LITERAL_RANGE_CODE};
 
 /// The text at `at` with a cast to an `i64`: `(i as i64)`, or `((i + 1) as i64)`.
 fn cast(src: &str, at: Span) -> String {
@@ -44,7 +46,7 @@ fn refusal(place: Unheld, src: &str) -> Refusal {
         _ if waits => VALUE_CHANGE_CODE,
         // The bits of -1 are a mark that programs keep in a `u64`.
         What::Number(n) if n < 0 && ty == "u64" && origin == Origin::First => VALUE_CHANGE_CODE,
-        What::Number(_) => "E2408",
+        What::Number(_) => LITERAL_RANGE_CODE,
         What::Type(_) | What::Unknown => "E2001",
         What::Minus => "E2005",
         What::Below | What::Cut => VALUE_CHANGE_CODE,
@@ -108,6 +110,9 @@ fn refusal(place: Unheld, src: &str) -> Refusal {
     let message = format!("{of} `{ty}`, {why}: write {write}");
     let (message, code) = match undecided {
         true => judged(false, message, code),
+        false if code == LITERAL_RANGE_CODE => {
+            number_outside(message, "the number is an `i64` now, and ")
+        }
         false => (message, code),
     };
     Refusal {

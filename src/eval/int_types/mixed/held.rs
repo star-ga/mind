@@ -111,6 +111,11 @@ pub(super) fn range(node: &Node) -> Option<(i128, i128)> {
     }
 }
 
+/// Does the type `int` not hold each number that `node`, made of literals only, can give?
+pub(in crate::eval::int_types) fn is_outside(node: &Node, int: Int) -> bool {
+    range(node).is_some_and(|(low, high)| !int.holds(low) || !int.holds(high))
+}
+
 /// The number that `node` writes.
 pub(super) fn exact(node: &Node) -> Option<i128> {
     range(node).and_then(|(low, high)| (low == high).then_some(low))

@@ -178,7 +178,7 @@ fn a_record_is_no_number_and_an_enum_only_with_a_warning() {
 
 #[test]
 fn a_written_number_is_in_the_range_of_its_place() {
-    judge("range", 21, 22);
+    judge("range", 9, 34);
 }
 
 #[test]
@@ -352,12 +352,12 @@ fn the_message_names_the_form_to_write() {
     let refused = [
         ("return (-true) as i64;", "as i64"),
         ("A[0] = 5; return n;", "`let mut`"),
-        ("let a: i8 = 200; return a as i64;", "200 as i8"),
         ("let v: array<i64> = [4]; return v[1.5];", "a[i as i64]"),
         ("return g(n) as i64;", "fn g(..) -> u8"),
         ("return k(1.5) as i64;", "fn k(..) -> f32"),
     ];
     let warned = [
+        ("let a: i8 = 200; return a as i64;", "200 as i8"),
         ("let b: bool = n; if b { return 1; }", "n != 0"),
         ("let b: bool = 2; if b { return 1; }", "n != 0"),
         ("let b = n > 2; return -b;", "(b as i64)"),

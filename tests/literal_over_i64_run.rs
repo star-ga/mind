@@ -3,11 +3,11 @@
 // Part of the MIND project (Machine Intelligence Native Design).
 
 //! A decimal literal over the limit of `i64`. E2408 refuses it on each route where the program
-//! computes with it as an `i64` although no type is written (`REFUSED`), and in a place with a
-//! written integer type that does not hold it (`TYPED`). `ACCEPTED` are the twins: a `u64` place,
-//! the smallest `i64`, the largest one, a cast, a radix literal. Mutants: without `literal_place`
-//! and `wide_store` in the store rule the `TYPED` rows pass; without `wide_operands` the operand
-//! rows pass; without the `E2408` filters `mindc test` and the native build keep the
+//! computes with it as an `i64` although no type is written (`REFUSED`). A place with a written
+//! integer type keeps its low bits and warns until release 0.11 (`CUT`). `ACCEPTED` are the twins without a word: a
+//! `u64` place, the smallest `i64`, the largest one, a cast, a radix literal. Mutants: without
+//! `cut_store` in the store rule the `CUT` rows have no warning; without `wide_operands` the
+//! operand rows pass; without the `E2408` filters `mindc test` and the native build keep the
 //! number.
 //!
 //! Gate: `cargo test --features "mlir-build std-surface cross-module-imports"
@@ -25,7 +25,7 @@ mod common;
 mod cut_rows;
 
 use common::{gate, mindc_bin};
-use cut_rows::TYPED;
+use cut_rows::CUT;
 use std::process::{Command, Output};
 
 const BIG: &str = "9223372036854775808";
@@ -202,97 +202,6 @@ const ACCEPTED: &[(&str, &str, &str, &str)] = &[
         "let a: i64 = 9223372036854775807;\nprint(a);",
         "9223372036854775807",
     ),
-    // A sum, a product and a mask keep the 64 bits of the number that is written, with a warning.
-    (
-        "operand_add",
-        "",
-        "let a: i64 = 1;\nprint(a + @);",
-        "-9223372036854775807",
-    ),
-    (
-        "operand_add_left",
-        "",
-        "let a: i64 = 1;\nprint(@ + a);",
-        "-9223372036854775807",
-    ),
-    (
-        "operand_mul",
-        "",
-        "let a: i64 = 3;\nprint(a * @);",
-        "-9223372036854775808",
-    ),
-    (
-        "operand_mul_left",
-        "",
-        "let a: i64 = 3;\nprint(@ * a);",
-        "-9223372036854775808",
-    ),
-    (
-        "operand_sub",
-        "",
-        "let a: i64 = 1;\nprint(a - @);",
-        "-9223372036854775807",
-    ),
-    (
-        "operand_sub_left",
-        "",
-        "let a: i64 = 1;\nprint(@ - a);",
-        "9223372036854775807",
-    ),
-    (
-        "operand_ne",
-        "",
-        "let a: i64 = 1;\nif a != @ { print(1); } else { print(0); }",
-        "1",
-    ),
-    (
-        "operand_ne_left",
-        "",
-        "let a: i64 = 1;\nif @ != a { print(1); } else { print(0); }",
-        "1",
-    ),
-    (
-        "typed_minus",
-        "",
-        "let a: i64 = @ - 1;\nprint(a);",
-        "9223372036854775807",
-    ),
-    (
-        "operand_and",
-        "",
-        "let a: i64 = -1;\nprint(a & @);",
-        "-9223372036854775808",
-    ),
-    (
-        "operand_and_left",
-        "",
-        "let a: i64 = -1;\nprint(@ & a);",
-        "-9223372036854775808",
-    ),
-    (
-        "operand_or",
-        "",
-        "let a: i64 = 1;\nprint(a | @);",
-        "-9223372036854775807",
-    ),
-    (
-        "operand_or_left",
-        "",
-        "let a: i64 = 1;\nprint(@ | a);",
-        "-9223372036854775807",
-    ),
-    (
-        "operand_xor",
-        "",
-        "let a: i64 = 1;\nprint(a ^ @);",
-        "-9223372036854775807",
-    ),
-    (
-        "operand_xor_left",
-        "",
-        "let a: i64 = 1;\nprint(@ ^ a);",
-        "-9223372036854775807",
-    ),
     (
         "min_pattern",
         "",
@@ -322,7 +231,7 @@ fn text(out: &Output) -> String {
 fn a_literal_over_i64_is_refused_on_each_route() {
     let td = tempfile::tempdir().expect("tempdir");
     let mut wrong = Vec::new();
-    for (name, items, body) in REFUSED.iter().chain(TYPED) {
+    for (name, items, body) in REFUSED {
         let file = format!("{name}.mind");
         // `mindc test` needs a test function; the native lane takes a program without one.
         let program = source(items, body);
@@ -374,17 +283,16 @@ fn a_literal_over_i64_is_refused_on_each_route() {
     );
 }
 
-/// Each row builds and prints its value, and `mindc check` says nothing of its literal.
-#[test]
-fn the_values_that_fit_are_unchanged() {
+/// Each row builds and prints its value; `mindc check` warns when `warns`.
+fn runs(rows: &[(&str, &str, &str, &str)], warns: bool) {
     let td = tempfile::tempdir().expect("tempdir");
     let mut wrong = Vec::new();
     let mut ran = 0;
-    for (name, items, body, prints) in ACCEPTED {
+    for (name, items, body, prints) in rows {
         let file = format!("{name}.mind");
         std::fs::write(td.path().join(&file), source(items, body)).expect("write");
         let out = mindc(td.path(), &["check", "--no-fmt", &file]);
-        if !out.status.success() || text(&out).contains("E2408") {
+        if !out.status.success() || text(&out).contains("above the largest") != warns {
             wrong.push(format!("{name} check: {}", text(&out)));
             continue;
         }
@@ -419,4 +327,14 @@ fn the_values_that_fit_are_unchanged() {
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
     assert!(ran > 0, "no image ran");
+}
+
+#[test]
+fn the_values_that_fit_are_unchanged() {
+    runs(ACCEPTED, false);
+}
+
+#[test]
+fn a_typed_place_keeps_the_low_bits_and_warns() {
+    runs(CUT, true);
 }

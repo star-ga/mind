@@ -75,6 +75,11 @@ fn right() -> Vec<(String, String)> {
         ),
         (
             "cut_to_the_element",
+            "let a: array<u8> = [3]\n let c = 2\n let r: array<u8> = if c == 1 { a } else { [263] }\n \
+             return (r[0] as i64) * 10 + r.len();",
+        ),
+        (
+            "cast_to_the_element",
             "let a: array<u8> = [3]\n let c = 2\n let r: array<u8> = if c == 1 { a } else { [263 as u8] }\n \
              return (r[0] as i64) * 10 + r.len();",
         ),

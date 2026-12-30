@@ -32,9 +32,13 @@ fn main() -> i64 { print(f(5), r(5, 3)); return 0; }
 fn f(k: i32) -> i64 { return (k + 1) as i64; }
 fn main() -> i64 { print(f(2147483647)); return 0; }
 
-=== a_literal_that_does_not_fit | refused E2408 | 3000000000
+=== a_literal_that_does_not_fit | once narrowing | release 0.11 refuses it (E2408)
 fn f(k: i32) -> i64 { return k as i64; }
 fn main() -> i64 { return f(3000000000); }
+
+=== a_literal_that_is_cut | prints -1294967296
+fn f(k: i32) -> i64 { return k as i64; }
+fn main() -> i64 { print(f(3000000000)); return 0; }
 
 === an_i64_of_a_call | refused E2001 | i32
 fn f(k: i32) -> i64 { return k as i64; }

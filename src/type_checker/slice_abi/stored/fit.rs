@@ -148,10 +148,12 @@ impl Stores<'_> {
         if self.other_map(node, &found, want) || self.list_fault(node, &found, want) {
             return found;
         }
-        if self.steps(node, want.ty) {
+        if self.steps(node, want.ty, true) {
             return found;
         }
-        self.literal_place(node, want.ty);
+        if self.literal_place(node, want.ty) {
+            return found;
+        }
         // The value of a constant decides for a narrower place only: a place of the same width
         // and the other sign keeps the warning of its type.
         let same = matches!(&found, Ty::Is(ty) | Ty::Free(ty)

@@ -165,7 +165,7 @@ impl Typer<'_> {
         let whole = Ty::of(self.widened.get(&at)?);
         Some(match self.mixed.unheld.asked() {
             true => whole,
-            false => without_width(first, &whole),
+            false => self.with_low_payloads(at, first, without_width(first, &whole)),
         })
     }
 
@@ -221,6 +221,7 @@ impl Typer<'_> {
         let Some(first) = target.later.as_ref().or(target.option.as_ref()) else {
             return;
         };
+        self.again |= self.note_low_payloads(at, value);
         let own = self.unheld_payload(value, ty, &target.ty);
         let before = self.widened.get(&at).map_or(first.clone(), Ty::of);
         let joined = join_payloads(&before, &own);

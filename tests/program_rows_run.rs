@@ -52,6 +52,7 @@ tables!(
     constant_lists,
     tuple_lets,
     i32_parameters,
+    cut_numbers,
     statement_exits,
     arm_names,
     record_order,

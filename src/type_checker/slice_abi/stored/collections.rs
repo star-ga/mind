@@ -33,9 +33,10 @@ impl Stores<'_> {
             return;
         };
         if let Some(part) = argument(of, kind, at) {
-            self.literal_place(value, part);
             let (ty, place) = (part, super::range::PART);
-            if !self.refuse_known(value, super::Want { ty, place }) {
+            let judged = self.literal_place(value, part)
+                || self.refuse_known(value, super::Want { ty, place });
+            if !judged {
                 self.warn_cut(value, found, part);
             }
         }

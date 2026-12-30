@@ -3,7 +3,8 @@
 // Part of the MIND project (Machine Intelligence Native Design).
 
 //! The arguments of a C function. A named or computed constant that the parameter has no room
-//! for is E2001. A literal that its type does not hold is E2408, as in each other place. A value of another integer type, computed while the program
+//! for is E2001. A written number is cut to the width of the parameter, and one outside of its type
+//! gets a warning until release 0.11. A value of another integer type, computed while the program
 //! runs, passes its low bits as before and gets one warning that names the cast.
 
 use libmind::diagnostics::Severity;
@@ -39,7 +40,7 @@ fn a_c_parameter_takes_no_constant_without_room() {
 }
 
 #[test]
-fn a_literal_outside_of_a_c_parameter_is_refused_one_time() {
+fn a_written_number_above_a_c_parameter_is_cut_with_one_warning() {
     for body in [
         "close(4294967296);",
         "close((4294967296));",
@@ -50,10 +51,16 @@ fn a_literal_outside_of_a_c_parameter_is_refused_one_time() {
         "at(0, 4294967296);",
         // A function of the program has the same rule.
         "take(4294967296);",
-        "close(-2147483649);",
-        "toupper(-129);",
     ] {
-        assert_eq!(codes(&program(body)), ["E2408"], "{body}");
+        assert_eq!(codes(&program(body)), ["narrowing"], "{body}");
+    }
+}
+
+/// So is one below the smallest value: 0.10.8 cut it without a word, and release 0.11 refuses it.
+#[test]
+fn a_written_number_below_a_c_parameter_is_cut_with_one_warning() {
+    for body in ["close(-2147483649);", "toupper(-129);"] {
+        assert_eq!(codes(&program(body)), ["narrowing"], "{body}");
     }
 }
 
@@ -96,7 +103,11 @@ fn the_report_of_a_c_argument_names_the_cast() {
             "`(..) as i32`",
         ),
         ("close(BIG);", Severity::Error, "`as i32`"),
-        ("close(4294967296);", Severity::Error, "`4294967296 as i32`"),
+        (
+            "close(4294967296);",
+            Severity::Warning,
+            "`4294967296 as i32`",
+        ),
     ] {
         let source = program(body);
         let module = parser::parse(&source).expect("parses");

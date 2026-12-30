@@ -92,6 +92,8 @@ use type_display::{
 };
 #[cfg(feature = "std-surface")]
 mod slice_abi;
+#[cfg(feature = "std-surface")]
+pub(crate) use slice_abi::stored::range::is_number_outside;
 #[cfg(any(feature = "std-surface", feature = "cross-module-imports"))]
 mod std_imports;
 #[cfg(feature = "std-surface")]

@@ -147,9 +147,9 @@ one that stands there alone.
 A variable without a written type has the type of its first value: `let mut x = u;` with a `u64` is a
 `u64`. A later value of a type that it does not hold, as an `i64` in a `u64` or a `u8`, or the reverse,
 has the warning `value_change`: the variable takes its low bits, so `b = (b + w) % 256` is right. From
-0.11 on it is `E2001`. A number that the type does not hold is `E2408`. Write the type at the `let`, as
-`let mut x: i64 = u as i64;`. A number below 0 in such a `u64` is its bits, with the warning
-`value_change`. A variable that starts at a number and gets a `u64` later is a `u64`.
+0.11 on it is `E2001`. A number that the type does not hold is cut to it, with the warning `narrowing`, and
+is `E2408` from 0.11 on. Write the type at the `let`, as `let mut x: i64 = u as i64;`. A number below 0 in
+such a `u64` is its bits, with the warning `value_change`. A variable that starts at a number and gets a `u64` later is a `u64`.
 
 `let mut o = None;`, `Err(0)` and `Ok(0)` do not say each payload: a later `Some`, `Ok` or `Err` gives
 it. Of several integer types the payload has the one that holds them all, also where one `if` or `match`
@@ -165,14 +165,17 @@ hold in a calculation or as another payload, a result that can need more bits, a
 minus. `v < 300` has the warning `narrowing`. `Some(u as i64)` has one value in both releases, without a
 warning. The default of a sum that gets no payload, as in `let o = None; o.unwrap_or(u) * 200`, has no width
 in 0.10 either and the type of `u` from 0.11 on: `o.unwrap_or(u as i64)` has one value in both releases. The
-payload of the first value, as in `let o = Some(u);`, has the type of `u` in each release.
+payload of the first value, as in `let o = Some(u);`, has the type of `u` in each release. A payload that
+also gets a written number below 0, as in `let mut o = Some(-4);`, is an `i64` in 0.10 with a later `u64`
+too, with the warning `narrowing`; from 0.11 on that number is `E2408`.
 
 A calculation of numbers alone runs in the type of its place (without a place in an `i64`) and wraps
 two's-complement: no step of it is refused. Where the mathematical result of the whole does not fit
 the place, as `255 + 1` in a `u8`, `9223372036854775807 + 1` in an `i64` or `-1` in a `u64`, it has
 the warning `value_change`, and from 0.11 on it is refused; write `-1 as u64` for all bits. A number
-above the largest `i64` under `/`, `%` or `>>` of an `i64` is `E2408`. A single number that does not
-fit its place keeps its own rule. The name of a constant and a cast are no
+above the largest `i64` is read as its low 64 bits under `>>` in the place of an `i64`, with the warning
+`narrowing`, and under `/` and `%` it is `E2408`. A single number that does not fit its place keeps its
+own rule. The name of a constant and a cast are no
 numbers alone, and `<<` keeps the low bits.
 
 An operator on two arrays `[T; N]` gives for each element what it gives for two values of `T`: the
@@ -551,22 +554,27 @@ loop variable or a tuple part without a written type. The result of a generic
 function or of a method, and the payload that `unwrap` gives, are checked as the
 result of a plain function.
 
-A literal is never cut. `E2408` refuses one that its type does not hold in a place with a written
-number type (a binding, a constant, an argument, a result, an element, a key, a field, a payload, an
-assignment): `300` for a `u8`, `-1` for a `u64`, `1.0e40` for an `f32`. The text names the range and
-the cast: `300 as u8` is 44. In a place a hexadecimal, octal or binary literal writes bits: `0xFF`
-in an `i8` is -1, and `0x1FF` is refused. Beside a value of 8 or 16 bits `E2408` refuses such a
-literal where the result is wrong, as in `u + 1000`. A comparison, a pattern, `&`, `|`, `^`, `%`, a
-division by it and `u + -1` give the right value: they build with the warning `narrowing`, and
-release 0.11 refuses them. So does a comparison beside 32 bits; a calculation such as `p +
-3000000000` has 64 bits. A calculation of literals only with a step outside of the type of its place
-(`let x: u8 = 200 + 100`) keeps the low bits, with the warning `narrowing`; a later release refuses
-it.
+A literal that its type does not hold keeps the low bits of that type, with the warning `narrowing`;
+release 0.11 refuses it with `E2408`. The rule is that of each place with a written number type (a
+binding, a constant, an argument, a result, an element, a key, a field, a payload, an assignment):
+`300` for a `u8` is 44, `-200` for an `i8` is 56, and `1.0e40` for an `f32` is infinite. The text names
+the cast that says so, `300 as u8`, and it stays valid. `-1` for a type without a sign has the warning
+`value_change`. In a place a hexadecimal, octal or binary literal writes bits: `0xFF` in an `i8` is -1
+without a warning, and `0x1FF` has one. Beside a value of 8 or 16 bits such a literal has the warning
+too, and the result has the type of that value: with `u: u8` of 5, `u + 1000` is 237. A comparison, a
+pattern, `&`, `|`, `^`, `%`, a division by it and `u + -1` give the right value, and a comparison beside
+32 bits does; a calculation such as `p + 3000000000` has 64 bits. A constant without a written type is
+cut in such a place as its number is (`E2001` from 0.11 on). A calculation of literals only with a step
+outside of the type of its place (`let x: u8 = 200 + 100`) keeps the low bits, with the warning
+`narrowing`; a later release refuses it.
 
-A decimal literal above 9223372036854775807 needs a `u64`. Without one, `E2408` also refuses it
-beside another literal, as a loop bound beside a signed value, and in a value without a written type
-that is more than the literal itself (`let a = 9223372036854775808 / 2`). `print` shows the whole
-number. Write `9223372036854775808u64`, or `9223372036854775808u64 as i64` for the `i64` with these
+A decimal literal above 9223372036854775807 needs a `u64`. In a place with another written integer type
+it keeps the low bits, with that warning: `let a: i64 = 18446744073709551615` is -1. So it does under
+`>>`, and under `+`, `-`, `*`, `&`, `|`, `^`, `==` and `!=` beside a typed value. `E2408` refuses it now
+under `<`, `<=`, `>`, `>=`, `/` and `%`, in a pattern, as a loop bound beside a signed value, as a generic
+argument, and in a value without a written type that is more than the literal itself
+(`let a = 9223372036854775808 / 2`): the answer would be that of a negative number. `print` shows the
+whole number. Write `9223372036854775808u64`, or `9223372036854775808u64 as i64` for the `i64` with these
 bits. `0 - 9223372036854775808` stays. An array element without a written type keeps the 64 bits of
 its literal, which an `i64` reads: `[18446744073709551615, 1][0]` is -1, and a `u64` that takes it
 has the number. A list or a map of `u64`, `usize` or no declared type takes such a literal.
@@ -585,10 +593,10 @@ bits, or `as u64` for the number. A loop counts to such a literal as the number,
 a signed type it has the same warning: write `(n as u64)..0xF000000000000000`. The native back end
 counts with signed numbers and refuses this bound (`native.loop_bound`).
 
-A number below zero beside a `u64` is `E2408` under `/` and `%`, which read it as a large number. Under
+A number below zero beside a `u64` is read as the large number with the same bits under `/` and `%`, with
+the warning `narrowing`; release 0.11 refuses it with `E2408`. Under
 `<`, `<=`, `>` and `>=` the answer is right and is the same for each value: it gets the warning
-`value_change`, and release 0.11 refuses it. A constant without a written type that a narrower place
-cannot hold is `E2001`. The counter of a `for` in a narrower place gets the warning of its type.
+`value_change`, and release 0.11 refuses it. The counter of a `for` in a narrower place gets the warning of its type.
 
 A value that comes out of a variant with named fields, or of an enum of another
 module, is not checked yet: it goes into the place as by a cast.

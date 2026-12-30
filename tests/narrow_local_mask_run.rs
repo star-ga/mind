@@ -93,13 +93,21 @@ fn narrow_local_masks_and_sign_extends() {
         144
     ); // 400 & 0xFF
     assert_eq!(
-        run_returning("    let c: u16 = 70000 as u16\n    return c", "u16"),
+        run_returning("    let c: u16 = 70000\n    return c", "u16"),
         4464
     ); // & 0xFFFF
+    assert_eq!(
+        run_returning("    let c: u16 = 70000 as u16\n    return c", "u16cast"),
+        4464
+    );
     assert_eq!(run_returning("    let c: u8 = 5\n    return c", "u8ok"), 5); // in-range preserved
     // signed narrows sign-extend
     assert_eq!(
-        run_returning("    let d: i8 = 200 as i8\n    return d", "i8"),
+        run_returning("    let d: i8 = 200\n    return d", "i8"),
+        -56
+    );
+    assert_eq!(
+        run_returning("    let d: i8 = 200 as i8\n    return d", "i8cast"),
         -56
     );
     assert_eq!(run_returning("    let d: i8 = 5\n    return d", "i8ok"), 5);

@@ -4,15 +4,17 @@
 
 //! The operators on bits and the minus of a later payload of 8, 16 or 32 bits (`none_arm::later_sum`). In 0.10
 //! it has no width, and from 0.11 on the type of the value that was stored: a shift, a minus and a number
-//! with more bits give another value then, so the check warns.
+//! with more bits give another value then, so the check warns. A payload that gets a written number below 0
+//! is an `i64` in 0.10, and a later `u64` is its type from 0.11 on (E2408).
 // Rust today; the MIND replacement is the type pass of the self-hosted checker.
 
 use super::counted::{Made, Origin};
-use super::held::{How, exact};
+use super::held::{How, ends, exact, range};
 use super::unheld::{Form, What};
-use crate::ast::{BitOp, Node, Span};
+use super::ways::payload_of;
+use crate::ast::{BitOp, Node, Span, TypeAnn};
 use crate::eval::int_types::Typer;
-use crate::eval::int_types::ty::{Int, Ty};
+use crate::eval::int_types::ty::{Int, Ty, generic, payload};
 
 /// The type of a value that is made of such a payload, and where the type comes from.
 fn later(ty: &Ty, made: Made) -> Option<(Int, Origin)> {
@@ -21,6 +23,46 @@ fn later(ty: &Ty, made: Made) -> Option<(Int, Origin)> {
 }
 
 impl Typer<'_> {
+    /// `value` goes into the sum of the `let` at `at`: note each payload that gets a written number below 0.
+    /// Is one of them new?
+    pub(in crate::eval::int_types) fn note_low_payloads(&mut self, at: Span, value: &Node) -> bool {
+        let mut new = false;
+        for end in ends(value) {
+            let Node::Call { callee, args, .. } = end else {
+                continue;
+            };
+            let (Some(part), [number]) = (payload_of(callee), &args[..]) else {
+                continue;
+            };
+            if range(number).is_some_and(|(low, _)| low < 0) {
+                new |= self.mixed.low_payloads.insert((at, part));
+            }
+        }
+        new
+    }
+
+    /// The type `whole` that later values give to the sum of the `let` at `at`, where a payload with such a
+    /// number keeps what `first` says of it: it is no `u64`.
+    pub(in crate::eval::int_types) fn with_low_payloads(
+        &self,
+        at: Span,
+        first: &Ty,
+        whole: Ty,
+    ) -> Ty {
+        let Ty::Is(TypeAnn::Generic { name, args }) = &whole else {
+            return whole;
+        };
+        let low = |part: usize, of: &TypeAnn| {
+            self.mixed.low_payloads.contains(&(at, part)) && Ty::of(of).int() == Some(Int::U64)
+        };
+        let parts = args.iter().enumerate();
+        let parts = parts.map(|(part, of)| match low(part, of) {
+            true => payload(first, part).ann(),
+            false => of.clone(),
+        });
+        generic(name, parts.collect())
+    }
+
     /// Does the check read a result of operands with these origins by the type that release 0.11 gives?
     pub(in crate::eval::int_types) fn reads_later(&self, made: [Made; 2]) -> bool {
         let waits = |made: Made| made.origin().is_some_and(Origin::waits);

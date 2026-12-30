@@ -5,8 +5,9 @@
 //! Right programs that a place of a list, a fixed array or an `f64` takes, and beside each group
 //! a wrong one that stays refused.
 //!
-//! A constant or a literal that fits a part is taken, and one that does not is refused. A whole
-//! number in an `f64` place is that float. A row of a list of rows is read in one step. The literal 0 is "no list" in a field, a parameter and a result. A narrow list
+//! A constant that fits a part is taken and one over its width is refused; a literal above the
+//! largest number is cut to the part, with a warning. A whole number in an `f64` place is that float. A row of a list of rows is read
+//! in one step. The literal 0 is "no list" in a field, a parameter and a result. A narrow list
 //! goes into a wider place while no write through the wider name is seen.
 //!
 //! Gate: `cargo test --features "std-surface mlir-build cross-module-imports" --test list_place_run`
@@ -36,6 +37,22 @@ const RIGHT: &[Right] = &[
     ),
     (
         "literals_in_typed_places",
+        "struct H { x: u8 }\nfn id(x: u8) -> i64 { return x as i64 }\nfn big() -> u8 { return 300 }\n",
+        "let x: u8 = 300\n let h = H { x: 300 }\n \
+         if x as i64 == 44 && h.x as i64 == 44 && id(300) == 44 && big() as i64 == 44 { return 1; }\n \
+         return 2;",
+        1,
+    ),
+    (
+        "signed_and_unsigned_parts",
+        "",
+        "let a: array<i8> = [200, -129]\n let b: array<u32> = [-1, 2]\n let x: u32 = b[0]\n \
+         if a[0] as i64 == -56 && a[1] as i64 == 127 && x as i64 == 4294967295 { return 1; }\n \
+         return 2;",
+        1,
+    ),
+    (
+        "casts_in_typed_places",
         "struct H { x: u8 }\nfn id(x: u8) -> i64 { return x as i64 }\nfn big() -> u8 { return 300 as u8 }\n",
         "let x: u8 = 300 as u8\n let h = H { x: 300 as u8 }\n \
          if x as i64 == 44 && h.x as i64 == 44 && id(300 as u8) == 44 && big() as i64 == 44 { return 1; }\n \
@@ -43,7 +60,7 @@ const RIGHT: &[Right] = &[
         1,
     ),
     (
-        "signed_and_unsigned_parts",
+        "casts_in_signed_and_unsigned_parts",
         "",
         "let a: array<i8> = [200 as i8, -129 as i8]\n let b: array<u32> = [-1 as u32, 2]\n let x: u32 = b[0]\n \
          if a[0] as i64 == -56 && a[1] as i64 == 127 && x as i64 == 4294967295 { return 1; }\n \
@@ -269,10 +286,29 @@ fn a_wrong_program_stays_refused() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
-/// A literal outside of its place is refused one time, and the text names the cast to write. One
+/// A literal above the largest number of its place has one warning; a negative one and one that
+/// writes its bits have none.
+#[test]
+fn a_literal_above_its_place_is_warned_once() {
+    for (name, body, warns) in [
+        ("in_a_let", "let x: u8 = 300\n return 0;", 1),
+        ("in_a_map", "let m: map<i64, u8> = {1: 300}\n return 0;", 1),
+        ("negative", "let a: array<u32> = [-1]\n return 0;", 0),
+        ("in_an_argument", "return id(300);", 1),
+        ("bits", "let a: array<i8> = [0xFF]\n return 0;", 0),
+        ("in_a_c_argument", "return labs(300);", 1),
+    ] {
+        let c = "extern \"C\" { fn labs(x: u8) -> i64; }\nfn id(x: u8) -> i64 { return 0 }\n";
+        let (rc, out) = legs::check(T, name, &program(c, body));
+        let found = out.matches("is above the largest").count();
+        assert_eq!((rc, found), (0, warns), "{name}: {out}");
+    }
+}
+
+/// A literal outside of its place is named one time, with the cast to write: release 0.11 refuses it. One
 /// that writes its bits stands where the place has that many.
 #[test]
-fn a_literal_outside_of_its_place_is_refused_once() {
+fn a_literal_outside_of_its_place_waits_for_its_refusal() {
     for (name, body, cast) in [
         ("in_a_let", "let x: u8 = 300\n return 0;", "`300 as u8`"),
         (
@@ -295,10 +331,11 @@ fn a_literal_outside_of_its_place_is_refused_once() {
         ("in_a_c_argument", "return labs(300);", "`300 as u8`"),
     ] {
         let c = "extern \"C\" { fn labs(x: u8) -> i64; }\nfn id(x: u8) -> i64 { return 0 }\n";
-        let (rc, out) = legs::check(T, name, &program(c, body));
-        let refused = usize::from(!cast.is_empty());
-        let found = out.matches("E2408").count();
-        assert_eq!((rc != 0, found), (refused == 1, refused), "{name}: {out}");
+        // The test above has programs with these names.
+        let (rc, out) = legs::check(T, &format!("{name}_waits"), &program(c, body));
+        let waits = usize::from(!cast.is_empty());
+        let found = out.matches("release 0.11 refuses it (E2408)").count();
+        assert_eq!((rc, found), (0, waits), "{name}: {out}");
         assert!(out.contains(cast), "{name}: {out}");
     }
 }

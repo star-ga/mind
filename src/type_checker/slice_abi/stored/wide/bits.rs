@@ -66,9 +66,14 @@ impl Stores<'_> {
     pub(in super::super) fn names_number(&self, value: &Node) -> bool {
         match value {
             Node::Paren(inner, _) => self.names_number(inner),
-            Node::Lit(Literal::Ident(_), _) => self.over(value, 0).is_some_and(|of| !of.bits),
+            Node::Lit(Literal::Ident(_), _) => self.decimal_over(value),
             _ => false,
         }
+    }
+
+    /// Is `value` decided by a decimal number over the limit?
+    pub(in super::super) fn decimal_over(&self, value: &Node) -> bool {
+        self.over(value, 0).is_some_and(|high| !high.bits)
     }
 
     /// `value` goes where no type is written: it is computed and kept as an `i64`. A name takes a
@@ -80,7 +85,7 @@ impl Stores<'_> {
         place: &str,
         direct: bool,
     ) {
-        if *found == Ty::Int && self.steps(value, &TypeAnn::ScalarI64) {
+        if *found == Ty::Int && self.steps(value, &TypeAnn::ScalarI64, false) {
             return;
         }
         // Beside a typed value on the other way the bits are an `i64` too.

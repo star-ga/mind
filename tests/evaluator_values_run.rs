@@ -53,13 +53,14 @@ fn score() -> i64 {
 #[test]
 fn a_constant_has_its_declared_width() {
     let main = "const K: u8 = 200 + 100;
-const L: i8 = 200 as i8;
+const L: i8 = 200;
+const CAST: i8 = 200 as i8;
 const IN: u8 = 7;
 const NEG: i32 = -3;
 const WIDE: i64 = 200 + 100;
 fn score() -> i64 {
     let k = if K as i64 == 44 { 1 } else { 0 };
-    let l = if L as i64 == -56 { 2 } else { 0 };
+    let l = if L as i64 == -56 && CAST == L { 2 } else { 0 };
     let within = if IN as i64 == 7 { 4 } else { 0 };
     let neg = if NEG as i64 == -3 { 8 } else { 0 };
     let wide = if WIDE == 300 { 16 } else { 0 };

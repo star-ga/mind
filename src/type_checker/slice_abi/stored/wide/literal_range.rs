@@ -2,34 +2,27 @@
 // Licensed under the Apache License, Version 2.0.
 // Part of the MIND project (Machine Intelligence Native Design).
 
-//! A literal is never cut: one outside the range of its type is E2408.
+//! A literal outside the range of its type keeps the low bits of that type, with a warning.
+//! Release 0.11 refuses it (E2408): `OUTSIDE_IS_REFUSED` of `range`.
 //!
 //! A literal has the type of its place, or of the value beside it. A minus before it is a part of
 //! it. In a place, a hexadecimal, octal or binary literal writes bits: `0xFF` stands in an `i8`,
 //! and `0x1FF` does not. Beside a value it is the number that it writes.
 //!
-//! Beside a value the number decides: where 0.10 gives the right value (a comparison, a mask, a
-//! pattern, a remainder), the program builds with a warning until 0.11. Where the number is cut
-//! and the result is wrong (`u + 1000`), it is refused.
-//!
 //! An operand beside 32 bits has a wider type of its own (`p + 3000000000` is an `i64`), so it
-//! loses nothing: only a comparison with it is refused, which could have one answer only. Beside
+//! loses nothing: only a comparison with it is reported, which could have one answer only. Beside
 //! 64 bits `wide_operands` decides, and `number_below_zero` for a number below zero.
 //
 // Rust today; the MIND replacement is the type pass of the self-hosted checker.
 
 use super::super::Stores;
+use super::super::range::{PLACE_KEEPS, number_outside, outside};
 use super::super::types::{Integer, Ty, integer};
-use super::LITERAL_RANGE_CODE;
 use super::joined::Joined;
 use crate::ast::{BinOp, Literal, MatchArm, Node, Span, TypeAnn};
 use crate::diagnostics::NARROWING_CODE;
 use crate::doc::render_type;
 use crate::opt::fold::const_int;
-
-/// The one switch: `true` turns the warning beside a value into the refusal of 0.11.
-const KEPT_IS_REFUSED: bool = false;
-const WAITS: &str = "; this is an error from 0.11 on";
 
 /// The number of a whole literal, with its minus.
 struct Whole {
@@ -75,20 +68,9 @@ fn taken(node: &Node) -> &Node {
     }
 }
 
-pub(super) fn limits(of: Integer) -> (i128, i128) {
+pub(in super::super) fn limits(of: Integer) -> (i128, i128) {
     let top = 1i128 << (of.bits - u32::from(of.signed));
     (if of.signed { -top } else { 0 }, top - 1)
-}
-
-/// Why the type `ty` does not hold `number`; the caller adds what to write.
-fn outside(number: i128, of: Integer, ty: &str) -> Option<String> {
-    let (low, high) = limits(of);
-    if (low..=high).contains(&number) {
-        return None;
-    }
-    Some(format!(
-        "the literal {number} is outside the range of `{ty}`, {low} to {high}"
-    ))
 }
 
 /// The operators between two operands.
@@ -122,29 +104,36 @@ fn wider_form(sides: [&Node; 2], at: usize, float: bool, src: &str) -> Option<St
     Some(format!("{} {sign} {}", parts[0], parts[1]))
 }
 
-/// The fault of the literal `node` in a place of the type `ty`, with the words for it.
-pub(crate) fn place_fault(node: &Node, ty: &TypeAnn, src: &str) -> Option<String> {
+/// The fault of the literal `node` in a place of the type `ty`: the words for it and their code.
+pub(crate) fn place_fault(node: &Node, ty: &TypeAnn, src: &str) -> Option<(String, &'static str)> {
     let (node, name) = (taken(node), render_type(ty));
     if let Some(number) = past_f32(node, ty) {
-        return Some(format!(
-            "{}; write a number of that range, or use `f64`",
-            past_text(number, &name)
-        ));
+        let why = past_text(number, &name);
+        let message = format!("{why}; write a number of that range, or use `f64`");
+        return Some(number_outside(message, "it is infinite now, and "));
     }
     let of = integer(ty)?;
     let found = whole(node, src)?;
     if found.bits && found.number < 1i128 << of.bits {
         return None;
     }
-    let number = found.number;
+    // A literal that writes bits is above no number: it has more bits than its place.
+    let why = match found.bits {
+        true => format!("the literal {} has more bits than `{name}`", found.number),
+        false => outside(found.number, of, &name)?,
+    };
+    Some(cut_in_place(&why, found.number, of, &name))
+}
+
+/// What to write for `number`, which its place of the type `name` does not hold.
+fn cut_in_place(why: &str, number: i128, of: Integer, name: &str) -> (String, &'static str) {
     let suffix = if number > i64::MAX.into() { "u64" } else { "" };
-    outside(number, of, &name).map(|why| {
-        format!(
-            "{why}: write a number of that range, a wider type, or `{number}{suffix} as {name}` \
-             for its low {} bits",
-            of.bits
-        )
-    })
+    let message = format!(
+        "{why}: write a number of that range, a wider type, or `{number}{suffix} as {name}` for its \
+         low {} bits",
+        of.bits
+    );
+    number_outside(message, PLACE_KEEPS)
 }
 
 fn past_text(number: f64, name: &str) -> String {
@@ -219,12 +208,14 @@ fn values<'n>(node: &'n Node, each: &mut dyn FnMut(&'n Node)) {
 }
 
 impl Stores<'_> {
-    /// Refuse the literal `value` in a place of the type `ty` that does not hold it.
-    pub(in super::super) fn literal_place(&mut self, value: &Node, ty: &TypeAnn) {
-        if let Some(message) = place_fault(value, ty, self.src) {
-            self.report(message, value.span(), LITERAL_RANGE_CODE);
+    /// Report the literal `value` in a place of the type `ty` that does not hold it; `true` when it was.
+    pub(in super::super) fn literal_place(&mut self, value: &Node, ty: &TypeAnn) -> bool {
+        if let Some((message, code)) = place_fault(value, ty, self.src) {
+            self.report(message, value.span(), code);
+            return true;
+        }
         // `0 - 1` in a `u64` is the way to write all 64 bits.
-        } else if let Some(of) = integer(ty).filter(|of| of.signed || of.bits < 64) {
+        if let Some(of) = integer(ty).filter(|of| of.signed || of.bits < 64) {
             if let Some(Err(number)) = steps(value, of, self.src) {
                 let ((low, high), name) = (limits(of), render_type(ty));
                 let message = format!(
@@ -236,9 +227,43 @@ impl Stores<'_> {
                 self.report(message, value.span(), NARROWING_CODE);
             }
         }
+        false
     }
 
-    /// Refuse a literal, or a calculation of literals only, that the type of the value beside it
+    /// A constant with a decimal number above the largest `i64`, or a value that such a number
+    /// decides, in a place of the type `want`: it keeps the low bits of the place.
+    pub(in super::super) fn cut_store(&mut self, value: &Node, found: &Ty, want: &TypeAnn) -> bool {
+        let of = integer(want).filter(|of| of.signed || of.bits < 64);
+        let high = self.over(value, 0).filter(|high| !high.bits);
+        let (Ty::High, Some(of), Some(high)) = (found, of, high) else {
+            return false;
+        };
+        if self.step_kept(value, want) {
+            return false;
+        }
+        let (number, name) = (high.number.into(), render_type(want));
+        let Some(why) = outside(number, of, &name) else {
+            return false;
+        };
+        let (message, code) = cut_in_place(&why, number, of, &name);
+        self.report(message, high.at, code);
+        true
+    }
+
+    /// Say that a number of the calculation `value` is above the largest `i64`, although the type `ty`
+    /// holds the result: `9223372036854775808 - 1`. This is right in each release.
+    pub(in super::super) fn high_and_right(&mut self, value: &Node, ty: &TypeAnn) {
+        let Some(high) = self.over(value, 0).filter(|high| !high.bits) else {
+            return;
+        };
+        let of = integer(ty).filter(|of| of.signed || of.bits < 64);
+        if let Some(why) = of.and_then(|of| outside(high.number.into(), of, &render_type(ty))) {
+            let message = format!("{why}, and the result is not: write the result as one number");
+            self.report(message, high.at, NARROWING_CODE);
+        }
+    }
+
+    /// Report a literal, or a calculation of literals only, that the type of the value beside it
     /// does not hold.
     pub(super) fn literal_beside(&mut self, how: Joined, sides: [(&Node, &Ty); 2]) {
         for at in 0..2 {
@@ -267,18 +292,13 @@ impl Stores<'_> {
                     || "write a cast on the value beside it, `(x as i64)`".to_string(),
                     |form| format!("write `{form}`"),
                 );
-                self.outside(format!("{why}: {write}"), node.span(), kept || !sure);
+                let now = match integer(ty).filter(|_| !kept) {
+                    Some(of) => format!("the result keeps its low {} bits now, and ", of.bits),
+                    None => String::new(),
+                };
+                let (message, code) = number_outside(format!("{why}: {write}"), &now);
+                self.report(message, node.span(), code);
             }
-        }
-    }
-
-    /// Report a number outside of the type beside it: a warning when the value of the program is
-    /// `kept`.
-    fn outside(&mut self, message: String, span: Span, kept: bool) {
-        if kept && !KEPT_IS_REFUSED {
-            self.report(message + WAITS, span, NARROWING_CODE);
-        } else {
-            self.report(message, span, LITERAL_RANGE_CODE);
         }
     }
 
@@ -291,7 +311,8 @@ impl Stores<'_> {
         if let (Ty::High, Some(of), Some(high)) = (found, of, self.over(value, 0)) {
             if let Some(message) = outside(high.number.into(), of, &render_type(beside)) {
                 let message = format!("{message}: write a number of that range, or a `u64` value");
-                self.outside(message, high.at, true);
+                let (message, code) = number_outside(message, "");
+                self.report(message, high.at, code);
             }
         }
     }
@@ -315,7 +336,8 @@ impl Stores<'_> {
             let fault = fault.and_then(|of| outside((*word).into(), of, &render_type(ty)));
             if let Some(why) = fault {
                 let message = format!("{why}: remove the arm, or match on the value `as i64`");
-                self.outside(message, head(arm), true);
+                let (message, code) = number_outside(message, "");
+                self.report(message, head(arm), code);
             }
         }
     }
