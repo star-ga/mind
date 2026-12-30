@@ -12,7 +12,8 @@
 //
 // 1. BEHIND THE CONDITION (nbtg_read from nbtq_loop). A record with a goal has it for ever. An open
 //    one (-1) may have got its goal, but not when it stands in front of the body of the loop around.
-// 2. BEHIND THE BODY (nbtg_body). Each record in front of the body is as at place 1.
+// 2. BEHIND THE BODY (nbtg_body). Each record in front of the body is as at place 1. And the body is
+//    whole: the statements that were lowered are those of the source, each one time and in order.
 // 3. BEHIND THE LOOP (nbtg_end). The rule moves the copy, and only open records: the last jump of
 //    the condition and each `break` of this loop to e, each `continue` of it to x, in a loop as
 //    written to h. Then the table is the copy, record for record. The new records stand in [x, e):
@@ -28,10 +29,12 @@
 // read as a turned loop, whatever the step says of it.
 //
 // The notes of nb_opt_turn_check.mind: +24 the copy, 3 words a record, +32 its room, +40 its records,
-// +48 the table. Word +40 of a loop is the end of its body, then x.
+// +48 the table, +56 the statements, the last one first: (next, node, depth), +64 the depth, the
+// statements that are open. Word +40 of a loop is the end of its body, then x.
 // PART RULE: intrinsics and other parts only.
 
 import std.string;
+import nb_ast;
 import nb_cond_jump;
 import nb_opt_home;
 
@@ -83,16 +86,80 @@ pub fn nbtg_exit(hc: i64, behind: i64, kind: i64, which: i64) -> i64 {
     __mind_store_i64(all + 16, q);
     0
 }
+// The lowering of statement `node` of a list begins, or, for 0, the one of the open statement ends.
+pub fn nbtg_statement(hc: i64, node: i64) -> i64 {
+    let all: i64 = nbtg_notes(hc);
+    if all == 0 {
+        return 0;
+    }
+    let depth: i64 = __mind_load_i64(all + 64);
+    if node == 0 {
+        __mind_store_i64(all + 64, depth - 1);
+        return 0;
+    }
+    let q: i64 = __mind_alloc(24);
+    __mind_store_i64(q, __mind_load_i64(all + 56));
+    __mind_store_i64(q + 8, node);
+    __mind_store_i64(q + 16, depth);
+    __mind_store_i64(all + 56, q);
+    __mind_store_i64(all + 64, depth + 1);
+    0
+}
 // The body of loop l is written, and nothing behind it.
 pub fn nbtg_body(hc: i64, l: i64, code: String, jmps: i64, jcell: i64) -> i64 {
     if l == 0 {
         return 0;
     }
     __mind_store_i64(l + 40, string_len(code));
+    let _w: i64 = nbtg_say(l, nbtg_whole(nbtg_notes(hc), l));
     nbtg_say(l, nbtg_read(nbtg_notes(hc), jmps, __mind_load_i64(jcell), code, __mind_load_i64(l + 104)))
 }
 
 // ---- the questions ----
+// 1 when the statements of the body of loop l were lowered, each one time and in the order of the source.
+pub fn nbtg_whole(all: i64, l: i64) -> i64 {
+    let body: i64 = ast_child1(__mind_load_i64(l + 16));
+    let list: i64 = ast_child0(body);
+    let front: i64 = __mind_load_i64(l + 120);
+    let depth: i64 = __mind_load_i64(l + 128);
+    let mut left: i64 = ast_aux(body);
+    let mut q: i64 = __mind_load_i64(all + 56);
+    while q != front {
+        if __mind_load_i64(q + 16) == depth {
+            if left == 0 {
+                return 0;
+            }
+            left = left - 1;
+            if __mind_load_i64(list + left * 8) != __mind_load_i64(q + 8) {
+                return 0;
+            }
+        }
+        q = __mind_load_i64(q);
+    }
+    (left == 0) as i64
+}
+// The goal of record j of a table of n records. A word of another record names a later one: a table that
+// is full has a word that names its own record, and that function is refused. Then -1.
+pub fn nbtg_goal(jmps: i64, j: i64, n: i64) -> i64 {
+    let mut r: i64 = j;
+    let mut goal: i64 = __mind_load_i64(jmps + r * 16 + 8);
+    while goal < 0 - 1 {
+        let next: i64 = nbtg_other(goal, r);
+        if (next <= r) as i64 + (next >= n) as i64 != 0 {
+            return 0 - 1;
+        }
+        r = next;
+        goal = __mind_load_i64(jmps + r * 16 + 8);
+    }
+    goal
+}
+// The record that the word `goal` of record r names.
+pub fn nbtg_other(goal: i64, r: i64) -> i64 {
+    if goal == nbcj_same() {
+        return r + 1;
+    }
+    nbcj_as(goal)
+}
 
 // The jump in front of place `site`: 233, or 15 + 256 * the second byte of a jump on a condition. 0: no jump
 // stands there.
@@ -158,11 +225,7 @@ pub fn nbtg_read(all: i64, jmps: i64, n: i64, code: String, free: i64) -> i64 {
 // other wrong word stays, so that the code without this check is wrong too. The answer is 0.
 pub fn nbtg_wrong(a: i64, b: i64, r: i64, n: i64, jump: i64) -> i64 {
     let goal: i64 = __mind_load_i64(b + 8);
-    let other: i64 = if goal == nbcj_same() {
-        r + 1
-    } else {
-        nbcj_as(goal)
-    };
+    let other: i64 = nbtg_other(goal, r);
     if (goal < 0 - 1) as i64 * ((other <= r) as i64 + (other >= n) as i64) != 0 {
         __mind_store_i64(b + 8, __mind_load_i64(a + 8))
     }

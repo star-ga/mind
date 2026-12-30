@@ -37450,7 +37450,9 @@ pub fn hm_stmts_run(st: NbState, buf: i64, sa: i64, sl: i64, i: i64, params_addr
         return st;
     }
     let node: i64 = __mind_load_i64(sa + i * 8);
+    let _nb: i64 = nbtg_statement(hc, node);
     let s1: NbState = hm_stmt(st, buf, node, params_addr, n_params, calls, is_entry, jmps, jcell, lets, lcell, srt, hc);
+    let _ne: i64 = nbtg_statement(hc, 0);
     hm_stmts_run(s1, buf, sa, sl, i + 1, params_addr, n_params, calls, is_entry, jmps, jcell, lets, lcell, srt, hc)
 }
 

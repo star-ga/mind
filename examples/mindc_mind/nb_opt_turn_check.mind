@@ -29,25 +29,24 @@
 // NOT ASKED HERE:
 // - Whether a temporary of a condition is written before it is read (no expression reads one that it did
 //   not write), and the form of the final run (nb_opt_home_same.mind).
-// - The statements of the body: the body is lowered by the same call with the same arguments in both
-//   forms. A fault that would depend on the turn is not seen.
-// - What is wrong in a loop as written too, a condition or the goal of each `continue`: the way back
-//   would heal nothing.
+// - What a statement of the body writes (only that each one is lowered, one time and in order), and what
+//   is wrong in a loop as written too, a condition or the goal of each `continue`. That comes from the
+//   common lowering: the way back would heal nothing.
 // LIMITS: a `break` in a condition leaves the loop around it from a place in front of the body, so that
 // loop goes back. One loop goes back for each run, and no run gives its memory back: with a hundred
 // refused loops in one function the compiler refuses the program (status 3).
 //
 // Words of the cell of the homes: +304 the notes: +0 the loops, the last one first, +8 the open one,
-// +16 the exits, +24 to +48 for the goals. +312 the refused loops: (next, node).
+// +16 the exits, +24 to +64 for nb_opt_turn_goals.mind. +312 the refused loops: (next, node).
 // A loop: +0 next, +8 the loop around it, +16 node, +24 h, +32 t, +40 x, +48 e, +56 the condition as
 // written, +64 its first temporary, +72 behind the last, +80 the first one of the second copy, +88 1
-// when it is turned, +96 its first jump, +104 the first one of its body, +112 1 when a goal is wrong.
+// when it is turned, +96 its first jump, +104 the first one of its body, +112 1 when a goal is wrong,
+// +120 the statement noted before its body, +128 the depth of its statements.
 // An exit: +0 next, +8 its place, +16 1 `break`, 2 `continue`, +24 its loop, +32 its jump.
 // PART RULE: intrinsics and other parts only.
 
 import std.string;
 import nb_ast;
-import nb_cond_jump;
 import nb_opt_drop;
 import nb_opt_home;
 import nb_opt_home_code;
@@ -68,7 +67,7 @@ pub fn nbtq_cell(hc: i64) -> i64 {
         return 0;
     }
     if __mind_load_i64(hp + 304) == 0 {
-        __mind_store_i64(hp + 304, nbh_fill(__mind_alloc(56), 7, 0))
+        __mind_store_i64(hp + 304, nbh_fill(__mind_alloc(72), 9, 0))
     }
     hp
 }
@@ -81,13 +80,13 @@ pub fn nbtq_loop(hc: i64, node: i64, h: i64, code: String, jmps: i64, j0: i64, j
     }
     let all: i64 = __mind_load_i64(hp + 304);
     let n: i64 = string_len(code) - h;
-    let l: i64 = nbh_fill(__mind_alloc(120), 15, 0);
+    let l: i64 = nbh_fill(__mind_alloc(136), 17, 0);
     let own: i64 = __mind_alloc(n + 8);
     let _c: i64 = nbo_copy_bytes(own, string_addr(code) + h, n, 0);
     let mut j: i64 = j0;
     while j < j1 {
         let site: i64 = __mind_load_i64(jmps + j * 16) - h;
-        let goal: i64 = nbcj_target(jmps, j);
+        let goal: i64 = nbtg_goal(jmps, j, j1);
         let to: i64 = if goal < 0 {
             n + 1
         } else {
@@ -106,6 +105,8 @@ pub fn nbtq_loop(hc: i64, node: i64, h: i64, code: String, jmps: i64, j0: i64, j
     __mind_store_i64(l + 72, id1);
     __mind_store_i64(l + 96, j0);
     __mind_store_i64(l + 104, j1);
+    __mind_store_i64(l + 120, __mind_load_i64(all + 56));
+    __mind_store_i64(l + 128, __mind_load_i64(all + 64));
     // In the body of the loop around no jump in front of that body gets a goal.
     let around: i64 = __mind_load_i64(all + 8);
     let free: i64 = if around == 0 {
