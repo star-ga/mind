@@ -41,14 +41,14 @@ fn no_end(def: &FnDefData, why: &str) -> String {
 /// Does a run that comes to an open end of `def` stop the program (`local_qualifier::stop_ends`)?
 #[cfg(feature = "std-surface")]
 fn stops(facts: &Facts, module: &Module, def: &FnDefData) -> bool {
-    use crate::eval::lower::collection_result::unread_results::{may_be_read, may_drop};
+    use crate::eval::lower::collection_result::unread_results::may_be_read;
     let mut defs = Vec::new();
     functions(&module.items, &mut defs);
     let read = || {
         let own = defs.iter().find(|(_, other)| std::ptr::eq(*other, def));
         own.is_none_or(|(name, _)| may_be_read(module, name))
     };
-    super::empty_ends::has_none(module, facts, def) && (!may_drop(def) || read())
+    super::empty_ends::has_none(module, facts, def) && read()
 }
 
 #[cfg(not(feature = "std-surface"))]

@@ -1,7 +1,8 @@
 # A function whose result type has no empty value (a Result, a reference, an enum whose first variant has a
 # payload, a type with such a part) and that can come to its end without a value. A run that takes no such end
 # prints what it printed before the rule; one that comes to such an end, or to a `return;`, ends there with the
-# status 77. An Option and a number have an empty value and go on. Read by tests/empty_end_run.rs.
+# status 77 where a call may read the value, and goes on where no call does. An Option and a number have an empty
+# value and go on. Read by tests/empty_end_run.rs.
 
 === no_run_reaches_it | prints 5 0 | lane.type.named
 enum C { B(i64), A }
@@ -98,15 +99,74 @@ fn g(n: i64) -> Option<i64> { if n > 5 { return Some(n); } return None; }
 fn f(n: i64) -> Result<i64, i64> { match g(n) { Some(x) => { return Ok(x); }, None => { print(1); return; }, } }
 fn main() -> i64 { match f(9) { Ok(v) => print(v), Err(e) => print(e), } match f(3) { Ok(v) => print(v), Err(e) => print(e), } return 0; }
 
-=== result_nobody_reads | ends 77 | 1
+=== result_nobody_reads | prints 1 9
 fn f(n: i64) -> Result<i64, i64> { if n > 5 { return Ok(7); } }
 fn main() -> i64 { print(1); f(3); print(9); return 0; }
 
-=== bodies_without_a_statement | ends 77 | 2 4
+=== result_that_a_later_call_reads | ends 77 | 1
+fn f(n: i64) -> Result<i64, i64> { if n > 5 { return Ok(7); } }
+fn main() -> i64 { print(1); f(3); print(9); match f(9) { Ok(v) => print(v), Err(e) => print(e), } return 0; }
+
+=== bodies_without_a_statement | prints 2 4 3
 fn a() -> i64 { }
 fn f(n: i64) -> Result<i64, i64> { }
 fn b(n: i64) -> Result<i64, i64> { if n > 5 { return Ok(4); } }
 fn main() -> i64 { a(); print(2); match b(9) { Ok(v) => print(v), Err(e) => print(e), } f(1); print(3); return 0; }
+
+=== bodies_without_a_statement_and_a_read | ends 77 | 2 4 3
+fn a() -> i64 { }
+fn f(n: i64) -> Result<i64, i64> { }
+fn b(n: i64) -> Result<i64, i64> { if n > 5 { return Ok(4); } }
+fn main() -> i64 { a(); print(2); match b(9) { Ok(v) => print(v), Err(e) => print(e), } f(1); print(3); match b(1) { Ok(v) => print(v), Err(e) => print(e), } return 0; }
+
+=== print_that_nobody_reads | prints 5
+struct Bag { n: i64, ids: map<i64, i64> }
+fn bag() -> Bag { let m: map<i64, i64> = {}; return Bag { n: 3, ids: m }; }
+fn put(o: Bag) -> Bag { print(5); }
+fn main() -> i64 { let o = bag(); put(o); return 0; }
+
+=== print_in_a_let_that_nobody_reads | prints 5
+struct Bag { n: i64, ids: map<i64, i64> }
+fn bag() -> Bag { let m: map<i64, i64> = {}; return Bag { n: 3, ids: m }; }
+fn put(o: Bag) -> Bag { print(5); }
+fn main() -> i64 { let o = bag(); let b = put(o); return 0; }
+
+=== print_in_a_let_that_a_line_reads | refused E2001 | no value is read here
+struct Bag { n: i64, ids: map<i64, i64> }
+fn bag() -> Bag { let m: map<i64, i64> = {}; return Bag { n: 3, ids: m }; }
+fn put(o: Bag) -> Bag { print(5); }
+fn main() -> i64 { let o = bag(); let b = put(o); print(b.n); return 0; }
+
+=== print_on_a_way_that_a_line_reads | ends 77 | 5
+struct Bag { n: i64, ids: map<i64, i64> }
+fn bag() -> Bag { let m: map<i64, i64> = {}; return Bag { n: 3, ids: m }; }
+fn put(o: Bag, k: i64) -> Bag { if k > 5 { return o; } print(5); }
+fn main() -> i64 { let o = bag(); let b = put(o, 1); print(b.n); return 0; }
+
+=== print_of_another_file | prints 5
+import m;
+fn main() -> i64 { let o = m.bag(); m.put(o); return 0; }
+--- m
+pub struct Bag { n: i64, ids: map<i64, i64> }
+pub fn bag() -> Bag { let m: map<i64, i64> = {}; return Bag { n: 3, ids: m }; }
+pub fn put(o: Bag) -> Bag { print(5); }
+
+=== print_of_another_file_read | ends 77 | 5
+import m;
+fn main() -> i64 { let o = m.bag(); let b = m.put(o); print(b.n); return 0; }
+--- m
+pub struct Bag { n: i64, ids: map<i64, i64> }
+pub fn bag() -> Bag { let m: map<i64, i64> = {}; return Bag { n: 3, ids: m }; }
+pub fn put(o: Bag) -> Bag { print(5); }
+
+=== call_without_a_result_of_another_file_read | ends 77 | 5
+import m;
+fn main() -> i64 { let o = m.bag(); let b = m.put(o); print(b.n); return 0; }
+--- m
+pub struct Bag { n: i64, ids: map<i64, i64> }
+pub fn bag() -> Bag { let m: map<i64, i64> = {}; return Bag { n: 3, ids: m }; }
+fn show() { print(5); }
+pub fn put(o: Bag) -> Bag { show() }
 
 === three_functions | ends 77 | 5 1 6
 enum C { B(i64), A }
